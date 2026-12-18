@@ -45,6 +45,7 @@ typedef struct
 	guint            container_updates;
 	gdouble          container_burn;
 	gdouble          container_cook;
+	GVariant        *container_props;
 } Bot;
 
 static G_GNUC_UNUSED gchar *
@@ -106,6 +107,7 @@ bot_free(
 	g_hash_table_unref(b->entity_items);
 	g_free(b->mode);
 	g_free(b->container_kind);
+	g_clear_pointer(&b->container_props, g_variant_unref);
 	g_free(b);
 }
 
@@ -253,6 +255,8 @@ bot_pump(
 				bot_read_stacks(slots, b->container, G_N_ELEMENTS(b->container));
 				g_variant_lookup(props, "burn", "d", &b->container_burn);
 				g_variant_lookup(props, "cook", "d", &b->container_cook);
+				g_clear_pointer(&b->container_props, g_variant_unref);
+				b->container_props = g_variant_ref(props);
 				b->container_updates++;
 				break;
 			}

@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T10:20:00-0500
-#+version: 0.4.0
+#+updated: 2026-12-18T11:30:00-0500
+#+version: 0.5.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -14,6 +14,6 @@
 | M2 | inventory, crafting, materials and tools, mining times, drops, explosions and rigid collapse, falling sand, health and hunger, mobs, difficulty; world format 2 | done (0.3.0) |
 | M3 | block entities (chests, furnaces), smelting, scheduled block ticks, flowing water and lava, buckets; world format 3, protocol 3 | done in game code (0.4.0) |
 | M3b | libregnum: block state in voxel values, name palettes in region files, double precision far from the origin | next upstream |
-| M4 | oil reservoirs, prospecting, extraction, pipes and tanks, refining, power, machines | |
+| M4 | oil reservoirs and seeps, the prospector, generators and cables, pumpjacks, pipes, tanks and canisters, refineries; world format 4 | done (0.5.0) |
 | M5 | computers: Lua and tallow runtimes, capabilities (http first), terminal, peripherals, filesystems, modems; opt-in crispy | |
 | M6 | mods (sides, API, data mods), independent region schedules, editor panel, textures, models and sounds | |

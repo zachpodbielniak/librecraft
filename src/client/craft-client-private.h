@@ -155,6 +155,7 @@ struct _CraftClient
 	guint                   container_size;
 	gdouble                 container_burn;   /* furnace fire left, 0..1 */
 	gdouble                 container_cook;   /* furnace progress, 0..1 */
+	GVariant               *container_props;  /* (owned) (nullable) a{sv}: bars and text of a machine window */
 	guint                   palette_page;
 	gboolean                has_target;
 	LrgVoxelRayHit          target;

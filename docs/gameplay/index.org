@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T10:20:00-0500
-#+version: 0.4.0
+#+updated: 2026-12-18T11:30:00-0500
+#+version: 0.5.0
 
 * Modes
 :PROPERTIES:
@@ -63,6 +63,20 @@ Clicks follow the usual model: left picks up or puts down a stack (or swaps), ri
 - Breaking either spills its contents; walking more than 8 blocks away closes the window. Contents and a furnace's fire and progress are saved with the world.
 - *Water and lava* flow: a source spreads one block farther each update (water every 5 ticks out to 7 blocks, lava every 30 ticks out to 3), falls when there is air below rather than spreading, and a flow cut off from its source dries up. Lava touching water hardens: a source into obsidian, a flow into cobblestone. Flowing fluids are blocks of their own (=water_flow_1= ... =water_flow_7=, =lava_flow_1= ... =lava_flow_3=; the number is the distance from the source) until libregnum carries block state. [[file:../images/m3-fluids.png]]
 - *Buckets* (three iron ingots in a V): an empty bucket takes the first source along the view, a full one pours a source into the cell before the first solid block.
+
+* Oil and industry
+:PROPERTIES:
+:CUSTOM_ID: industry
+:END:
+[[file:../images/m4-oil-plant.png]]
+
+1. *Find oil.* Reservoirs lie 64 to 220 blocks below sea level, one at most per 128 × 128 cell (four cells in ten have one), 8 to 20 blocks across and 3 to 7 tall, holding sweet, sour or heavy crude (see [[file:../world/index.org::#oil][the world]]). A third of them, and every heavy one, show an *oil seep* (dark tar, drops bitumen) on the surface above their middle. The *prospector* (iron and glass), used anywhere, names the nearest reservoir within 96 blocks: direction, distance, depth, grade and size, or "right below" when standing over one.
+2. *Power.* A *combustion generator* burns any fuel (coal, wood, bitumen, a canister of refined fuel) into 20 energy a tick, holds 10,000, and pushes up to 80 a tick down *cables* to whatever takes energy.
+3. *Pump.* A *pumpjack* over a reservoir spends 8 energy a tick lifting up to 25 mB a tick of crude, less as the reservoir's pressure falls and half for heavy crude, and pushes it down *pipes*. Every well on a reservoir draws from the same stock (saved in =oil.yaml=); a pumpjack not over a reservoir says so in its window. [[file:../images/m4-pumpjack.png]]
+4. *Store.* A *tank* holds 16,000 mB of one fluid, feeds machines on its pipes (never other tanks), and fills an empty *canister* (tin) put in its left slot with 1,000 mB of a product that has a canister: diesel, gasoline, kerosene, lubricant, heavy oil.
+5. *Refine.* A *refinery* takes crude, one grade at a time, and 60 energy per 100 mB batch (one a second) and splits it by =data/refining.yaml=: sweet crude yields more gasoline, heavy crude mostly heavy oil. Products go down its pipes to tanks. [[file:../images/m4-refinery.png]]
+
+Energy and fluids flow only by pushing: a producer offers what it has to the handlers its cables (or pipes) reach, through up to 1024 conductor blocks, in equal shares; machines touching directly also connect. Every machine opens a window (right click) of its slots and labelled bars.
 
 * Mobs
 :PROPERTIES:
@@ -125,4 +139,4 @@ The single-player world's owner and =server.access.operators= are operators; the
 - *Block state* (libregnum): facing for furnaces and chests, fluid levels in one block each, lit furnaces glowing.
 - *Machines*: processing recipes on the same block-entity base as the furnace.
 - *More materials*: bronze, steel, aluminium, lead and their tools.
-- *Oil* (M4): reservoirs deep underground with pressure, volume and grade; found with core samples and seismic surveys; pumped by derricks and pumpjacks through pipes into tanks; split in a distillation column into gas, gasoline, kerosene, diesel, lubricant, heavy fuel and bitumen; cracked into plastics and rubber. Generators burn fuel into power carried by cables to machines. Wells deplete; spills and flares are hazards.
+- *Industry, next*: seismic surveys and core samples, multiblock derricks and distillation columns, a cracker for plastics and rubber, machines that use lubricant and kerosene, spills and flare stacks as hazards, an empty canister returned when a fuel canister burns.

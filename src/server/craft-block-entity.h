@@ -90,6 +90,12 @@ craft_block_entity_set_position(
 	gint              z
 );
 
+void
+craft_block_entity_set_inventory(
+	CraftBlockEntity *self,
+	CraftInventory   *inventory
+);
+
 CraftInventory *
 craft_block_entity_get_inventory(
 	CraftBlockEntity *self

@@ -510,7 +510,11 @@ open_world(
 	self->smelting = craft_smelting_table_load(self->items, NULL, error);
 	if (self->smelting == NULL)
 		return FALSE;
+	self->refining = craft_refining_table_load(NULL, error);
+	if (self->refining == NULL)
+		return FALSE;
 	craft_fluids_init(self);
+	craft_grid_init(self);
 
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
@@ -566,6 +570,8 @@ open_world(
 		g_message("created world \"%s\" (seed %u, %s, y %d..%d)", self->level->name, self->level->seed,
 		          self->level->generator, self->level->min_y, self->level->max_y);
 	}
+	if (!craft_grid_load_oil(self, error))
+		return FALSE;
 	self->store = lrg_voxel_region_store_new(regions);
 	{
 		g_autofree gchar *block_data = g_build_filename(self->world_dir, "blockdata", NULL);
@@ -637,6 +643,7 @@ save_world(
 		g_thread_pool_push(self->io_pool, GINT_TO_POINTER(1), NULL);
 	}
 
+	craft_grid_save_oil(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -1969,7 +1976,9 @@ craft_server_finalize(
 	g_clear_object(&self->config);
 	g_clear_object(&self->recipes);
 	g_clear_object(&self->smelting);
+	g_clear_object(&self->refining);
 	g_clear_object(&self->block_data);
+	craft_grid_clear(self);
 	g_clear_object(&self->materials);
 	g_clear_object(&self->items);
 	g_clear_object(&self->registry);

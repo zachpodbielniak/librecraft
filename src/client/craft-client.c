@@ -123,6 +123,7 @@ craft_client_finalize(
 	g_clear_object(&self->world);
 	g_clear_object(&self->materials);
 	g_clear_pointer(&self->container_kind, g_free);
+	g_clear_pointer(&self->container_props, g_variant_unref);
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_object(&self->registry);
@@ -724,6 +725,8 @@ pump_packets(
 				self->container_cook = 0.0;
 				g_variant_lookup(props, "burn", "d", &self->container_burn);
 				g_variant_lookup(props, "cook", "d", &self->container_cook);
+				g_clear_pointer(&self->container_props, g_variant_unref);
+				self->container_props = g_variant_ref(props);
 				self->inventory_open = TRUE;
 			}
 			break;

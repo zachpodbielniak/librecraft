@@ -198,6 +198,14 @@ struct _CraftServer
 	CraftRecipeBook        *recipes;      /* (owned) read-only */
 	CraftSmeltingTable     *smelting;     /* (owned) read-only */
 	guint16                 fluid_ids[2][8]; /* [water, lava][level]: level 0 is the source, 0 id: none */
+	CraftRefiningTable     *refining;     /* (owned) read-only */
+	guint16                 cable_id;
+	guint16                 pipe_id;
+
+	/* oil drawn per reservoir cell (craft-grid.c); any region thread, under oil_lock */
+	GMutex                  oil_lock;
+	GHashTable             *oil_pumped;   /* gint64 cell key → guint64 mB */
+	gboolean                oil_dirty;
 	guint                   fluid_max[2];    /* farthest level each spreads */
 	gint                    next_id;      /* atomic: player and entity ids */
 	gboolean                spawn_monsters;
@@ -342,6 +350,13 @@ void         craft_region_add_chunk_data     (CraftServer       *self,
                                               GVariant          *data);
 void         craft_region_tick_blocks        (CraftServer       *self,
                                               CraftTickRegion   *region);
+
+/* cables, pipes and oil (craft-grid.c) */
+void         craft_grid_init                 (CraftServer       *self);
+void         craft_grid_clear                (CraftServer       *self);
+gboolean     craft_grid_load_oil             (CraftServer       *self,
+                                              GError           **error);
+void         craft_grid_save_oil             (CraftServer       *self);
 
 /* fluids (craft-fluids.c) */
 void         craft_fluids_init               (CraftServer       *self);

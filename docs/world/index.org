@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs world
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T11:30:00-0500
+#+version: 0.5.0
 
 * Limits
 :PROPERTIES:
@@ -38,6 +38,12 @@
 | =void= | a 5 × 5 stone platform under the spawn |
 
 Generation is pure: the same seed gives the same chunk in any order on any thread (and on x86-64 and aarch64, built with =-ffp-contract=off=). A seed may be a number or any text (hashed). New worlds pick a dry spawn near 0,0.
+
+* Oil reservoirs
+:PROPERTIES:
+:CUSTOM_ID: oil
+:END:
+=src/common/world/craft-oil.c= places them: the world is cut into 128-block square cells, and each cell has a reservoir with a 40 % chance. Everything about it (position, a horizontal radius of 8 to 20, a vertical radius of 3 to 7, a centre 64 to 220 blocks below sea level kept 12 blocks above the world's floor, grade, pressure 0.4 to 1.0, whether it seeps) is =lrg_voxel_hash3()= of the cell and the world seed. The generator turns the rock (stone or deepslate; caves stay open) inside the ellipsoid into =crude_oil=, and the surface over a seeping reservoir's centre into =oil_seep=; the prospector and pumpjacks compute the same reservoirs without loading any chunk. Volume is the ellipsoid's in buckets ×1000 mB. [[file:../images/m4-reservoir-xray.png]]
 
 * Blocks
 :PROPERTIES:

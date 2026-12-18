@@ -547,6 +547,71 @@ test_block_data_store(
 	g_rmdir(root);
 }
 
+/* reservoirs are a pure function of the seed: same answer twice, inside the world */
+static void
+test_oil_reservoirs(
+	Game          *g,
+	gconstpointer  data
+){
+	CraftOilReservoir a;
+	CraftOilReservoir b;
+	guint found = 0;
+	gint cx;
+	gint cz;
+
+	(void)g;
+	(void)data;
+	for (cz = -8; cz < 8; cz++)
+		for (cx = -8; cx < 8; cx++)
+		{
+			if (!craft_oil_reservoir_in_cell(1234, cx, cz, -256, &a))
+				continue;
+			found++;
+			g_assert_true(craft_oil_reservoir_in_cell(1234, cx, cz, -256, &b));
+			g_assert_cmpint(a.center[0], ==, b.center[0]);
+			g_assert_cmpint(a.center[1], ==, b.center[1]);
+			g_assert_cmpint(a.center[2], ==, b.center[2]);
+			g_assert_cmpint(a.radius_h, ==, b.radius_h);
+			g_assert_cmpuint(a.volume, ==, b.volume);
+			g_assert_cmpint(a.grade, ==, b.grade);
+			/* inside its cell, below sea level, above the bedrock band */
+			g_assert_cmpint(a.center[0] - a.radius_h, >=, cx * CRAFT_OIL_CELL);
+			g_assert_cmpint(a.center[0] + a.radius_h, <, (cx + 1) * CRAFT_OIL_CELL);
+			g_assert_cmpint(a.center[1] + a.radius_v, <, 64);
+			g_assert_cmpint(a.center[1] - a.radius_v, >, -256 + 5);
+			g_assert_true(craft_oil_reservoir_contains(&a, a.center[0], a.center[1], a.center[2]));
+			g_assert_false(craft_oil_reservoir_contains(&a, a.center[0], a.center[1] + a.radius_v + 1, a.center[2]));
+			g_assert_true(craft_oil_reservoir_under(1234, a.center[0], a.center[2], -256, &b));
+			g_assert_cmpuint(a.volume, >, 0);
+		}
+	/* about 40 % of 256 cells */
+	g_assert_cmpuint(found, >, 60);
+	g_assert_cmpuint(found, <, 150);
+	/* a shallow world still keeps them off its floor */
+	if (craft_oil_reservoir_in_cell(1234, 0, 0, -64, &a))
+		g_assert_cmpint(a.center[1] - a.radius_v, >, -64 + 5);
+}
+
+/* data/refining.yaml: per-grade products */
+static void
+test_refining_table(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftRefiningTable) t = craft_refining_table_load(NULL, &error);
+	GHashTable *sweet;
+
+	(void)g;
+	(void)data;
+	g_assert_no_error(error);
+	g_assert_cmpuint(craft_refining_table_get_batch(t), ==, 100);
+	sweet = craft_refining_table_products(t, "sweet_crude");
+	g_assert_nonnull(sweet);
+	g_assert_cmpuint(GPOINTER_TO_UINT(g_hash_table_lookup(sweet, g_intern_static_string("diesel"))), ==, 25);
+	g_assert_null(craft_refining_table_products(t, "water"));
+}
+
 /* sand with nothing under it falls; the column on it follows */
 static void
 test_falling_sand(
@@ -584,6 +649,8 @@ main(
 	g_test_add("/game/smelting-table", Game, NULL, game_setup, test_smelting_table, game_teardown);
 	g_test_add("/game/furnace-step", Game, NULL, game_setup, test_furnace_step, game_teardown);
 	g_test_add("/game/block-data-store", Game, NULL, game_setup, test_block_data_store, game_teardown);
+	g_test_add("/game/oil-reservoirs", Game, NULL, game_setup, test_oil_reservoirs, game_teardown);
+	g_test_add("/game/refining-table", Game, NULL, game_setup, test_refining_table, game_teardown);
 	g_test_add("/game/falling-sand", Game, NULL, game_setup, test_falling_sand, game_teardown);
 	return g_test_run();
 }

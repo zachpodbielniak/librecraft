@@ -1,0 +1,390 @@
+/* craft-grid.c - cables, pipes and the oil in the ground (server side)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * The tick-context functions machines use:
+ *
+ *   push_energy / push_fluid: a breadth-first walk from the machine
+ *     through touching cable (or pipe) blocks finds the handlers they
+ *     reach, in a stable order, and offers each an even share.  The walk
+ *     stays inside the region's shard (a network longer than the region's
+ *     margin is cut there) and stops after 1024 conductor blocks.
+ *
+ *   pump_oil: what has been drawn from each reservoir is one number per
+ *     reservoir cell, shared by every well on it under a mutex (regions
+ *     tick in parallel) and saved in oil.yaml.
+ */
+
+#include "craft-server-private.h"
+
+#include <yaml-glib.h>
+
+#define MAX_CONDUCTORS (1024)
+
+static const gint around[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+
+/**
+ * craft_grid_init: (skip)
+ * @self: the server (registry loaded)
+ */
+void
+craft_grid_init(
+	CraftServer *self
+){
+	self->cable_id = lrg_voxel_block_registry_lookup(self->registry, "cable");
+	self->pipe_id = lrg_voxel_block_registry_lookup(self->registry, "pipe");
+	g_mutex_init(&self->oil_lock);
+	self->oil_pumped = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
+}
+
+/**
+ * craft_grid_clear: (skip)
+ * @self: the server
+ */
+void
+craft_grid_clear(
+	CraftServer *self
+){
+	if (self->oil_pumped == NULL)
+		return;
+	g_clear_pointer(&self->oil_pumped, g_hash_table_unref);
+	g_mutex_clear(&self->oil_lock);
+}
+
+static gboolean
+loaded(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftChunkPos c;
+
+	craft_chunk_pos_from_block(x, y, z, &c);
+	return lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z);
+}
+
+/*
+ * reach:
+ *
+ * The block entities implementing @iface that @from reaches directly or
+ * through a run of @conductor blocks, nearest first.
+ */
+static GPtrArray *
+reach(
+	CraftTickRegion  *region,
+	CraftBlockEntity *from,
+	guint16          conductor,
+	GType            iface
+){
+	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	g_autoptr(GArray) queue = g_array_new(FALSE, FALSE, sizeof(gint) * 3);
+	GPtrArray *found = g_ptr_array_new();
+	gint start[3];
+	guint head;
+	guint conductors = 0;
+
+	craft_block_entity_get_position(from, &start[0], &start[1], &start[2]);
+	{
+		gint64 key = craft_block_key(start[0], start[1], start[2]);
+
+		g_hash_table_add(seen, g_memdup2(&key, sizeof(key)));
+	}
+	g_array_append_vals(queue, start, 1);
+	for (head = 0; head < queue->len; head++)
+	{
+		gint cur[3];
+		guint d;
+
+		memcpy(cur, &g_array_index(queue, gint, head * 3), sizeof(cur));
+		for (d = 0; d < 6; d++)
+		{
+			gint n[3] = { cur[0] + around[d][0], cur[1] + around[d][1], cur[2] + around[d][2] };
+			gint64 key = craft_block_key(n[0], n[1], n[2]);
+			CraftBlockEntity *e;
+
+			if (g_hash_table_contains(seen, &key) || !loaded(region, n[0], n[1], n[2]))
+				continue;
+			g_hash_table_add(seen, g_memdup2(&key, sizeof(key)));
+			e = craft_region_block_entity_at(region, n[0], n[1], n[2]);
+			if (e != NULL && e != from && g_type_is_a(G_OBJECT_TYPE(e), iface))
+			{
+				g_ptr_array_add(found, e);
+				continue;
+			}
+			if (conductor != LRG_VOXEL_AIR && lrg_voxel_world_get_voxel(region->world, n[0], n[1], n[2]) == conductor &&
+			    conductors < MAX_CONDUCTORS)
+			{
+				conductors++;
+				g_array_append_vals(queue, n, 1);
+			}
+		}
+	}
+	return found;
+}
+
+/**
+ * craft_entity_tick_push_energy:
+ * @ctx: the tick context
+ * @from: the block entity giving
+ * @amount: units to give
+ *
+ * Shares @amount among the energy handlers @from reaches by cable.
+ *
+ * Returns: units given
+ */
+guint
+craft_entity_tick_push_energy(
+	CraftEntityTick  *ctx,
+	CraftBlockEntity *from,
+	guint             amount
+){
+	g_autoptr(GPtrArray) to = NULL;
+	guint left = amount;
+	guint i;
+
+	g_return_val_if_fail(ctx != NULL && CRAFT_IS_BLOCK_ENTITY(from), 0);
+	if (amount == 0)
+		return 0;
+	to = reach(ctx->region, from, ctx->server->cable_id, CRAFT_TYPE_ENERGY_HANDLER);
+	for (i = 0; i < to->len && left > 0; i++)
+	{
+		guint share = (left + (to->len - i) - 1) / (to->len - i);
+
+		left -= craft_energy_handler_insert(g_ptr_array_index(to, i), share, FALSE);
+	}
+	return amount - left;
+}
+
+/**
+ * craft_entity_tick_push_fluid:
+ * @ctx: the tick context
+ * @from: the block entity giving
+ * @fluid: the fluid
+ * @amount: millibuckets to give
+ *
+ * Shares @amount among the fluid handlers @from reaches by pipe.  A store
+ * (a tank) does not give to other stores.
+ *
+ * Returns: millibuckets given
+ */
+guint
+craft_entity_tick_push_fluid(
+	CraftEntityTick  *ctx,
+	CraftBlockEntity *from,
+	const gchar      *fluid,
+	guint             amount
+){
+	g_autoptr(GPtrArray) to = NULL;
+	gboolean from_store;
+	guint left = amount;
+	guint n = 0;
+	guint i;
+
+	g_return_val_if_fail(ctx != NULL && CRAFT_IS_BLOCK_ENTITY(from), 0);
+	if (amount == 0 || fluid == NULL)
+		return 0;
+	from_store = CRAFT_IS_FLUID_HANDLER(from) && craft_fluid_handler_is_storage(CRAFT_FLUID_HANDLER(from));
+	to = reach(ctx->region, from, ctx->server->pipe_id, CRAFT_TYPE_FLUID_HANDLER);
+	/* keep only those that would take some */
+	for (i = 0; i < to->len; i++)
+	{
+		CraftFluidHandler *h = g_ptr_array_index(to, i);
+
+		if ((from_store && craft_fluid_handler_is_storage(h)) || craft_fluid_handler_fill(h, fluid, 1, TRUE) == 0)
+			continue;
+		g_ptr_array_index(to, n++) = h;
+	}
+	for (i = 0; i < n && left > 0; i++)
+	{
+		guint share = (left + (n - i) - 1) / (n - i);
+
+		left -= craft_fluid_handler_fill(g_ptr_array_index(to, i), fluid, share, FALSE);
+	}
+	return amount - left;
+}
+
+/**
+ * craft_entity_tick_get_smelting:
+ * @ctx: the tick context
+ *
+ * Returns: (transfer none): the furnace recipes and fuels
+ */
+CraftSmeltingTable *
+craft_entity_tick_get_smelting(
+	CraftEntityTick *ctx
+){
+	g_return_val_if_fail(ctx != NULL, NULL);
+	return ctx->server->smelting;
+}
+
+/**
+ * craft_entity_tick_get_refining:
+ * @ctx: the tick context
+ *
+ * Returns: (transfer none): what refineries make
+ */
+CraftRefiningTable *
+craft_entity_tick_get_refining(
+	CraftEntityTick *ctx
+){
+	g_return_val_if_fail(ctx != NULL, NULL);
+	return ctx->server->refining;
+}
+
+/**
+ * craft_entity_tick_reservoir_under:
+ * @ctx: the tick context
+ * @x: block X
+ * @z: block Z
+ * @out: (out caller-allocates): the reservoir
+ *
+ * Returns: whether a well at (x, z) strikes oil
+ */
+gboolean
+craft_entity_tick_reservoir_under(
+	CraftEntityTick   *ctx,
+	gint               x,
+	gint               z,
+	CraftOilReservoir *out
+){
+	g_return_val_if_fail(ctx != NULL, FALSE);
+	return craft_oil_reservoir_under(ctx->server->level->seed, x, z, ctx->server->level->min_y, out);
+}
+
+static gint64
+reservoir_key(
+	const CraftOilReservoir *r
+){
+	gint cx = (r->center[0] >= 0) ? r->center[0] / CRAFT_OIL_CELL : -((-r->center[0] - 1) / CRAFT_OIL_CELL) - 1;
+	gint cz = (r->center[2] >= 0) ? r->center[2] / CRAFT_OIL_CELL : -((-r->center[2] - 1) / CRAFT_OIL_CELL) - 1;
+
+	return ((gint64)cx << 32) | (guint32)cz;
+}
+
+/**
+ * craft_entity_tick_pump_oil:
+ * @ctx: the tick context
+ * @reservoir: the reservoir a well taps
+ * @wanted: millibuckets wanted
+ * @remaining: (out) (optional): what is left of it afterwards, 0..1
+ *
+ * Draws crude from a reservoir shared by every well on it.
+ *
+ * Returns: millibuckets drawn (less than @wanted when it runs dry)
+ */
+guint64
+craft_entity_tick_pump_oil(
+	CraftEntityTick         *ctx,
+	const CraftOilReservoir *reservoir,
+	guint64                  wanted,
+	gdouble                 *remaining
+){
+	CraftServer *self;
+	g_autoptr(GMutexLocker) locker = NULL;
+	gint64 key;
+	guint64 *pumped;
+	guint64 got;
+
+	g_return_val_if_fail(ctx != NULL && reservoir != NULL, 0);
+	self = ctx->server;
+	key = reservoir_key(reservoir);
+	locker = g_mutex_locker_new(&self->oil_lock);
+	pumped = g_hash_table_lookup(self->oil_pumped, &key);
+	if (pumped == NULL)
+	{
+		pumped = g_new0(guint64, 1);
+		g_hash_table_insert(self->oil_pumped, g_memdup2(&key, sizeof(key)), pumped);
+	}
+	got = MIN(wanted, reservoir->volume - MIN(reservoir->volume, *pumped));
+	*pumped += got;
+	self->oil_dirty = TRUE;
+	if (remaining != NULL)
+		*remaining = reservoir->volume > 0 ? (gdouble)(reservoir->volume - MIN(reservoir->volume, *pumped)) / reservoir->volume : 0.0;
+	return got;
+}
+
+/**
+ * craft_grid_load_oil: (skip)
+ * @self: the server
+ * @error: return location for a #GError
+ *
+ * Reads oil.yaml (absent: nothing pumped yet).
+ *
+ * Returns: %TRUE on success
+ */
+gboolean
+craft_grid_load_oil(
+	CraftServer  *self,
+	GError      **error
+){
+	g_autofree gchar *path = g_build_filename(self->world_dir, "oil.yaml", NULL);
+	g_autoptr(YamlParser) parser = NULL;
+	g_autoptr(GError) local = NULL;
+	YamlNode *root;
+	YamlSequence *list;
+	guint i;
+
+	if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	parser = yaml_parser_new();
+	if (!yaml_parser_load_from_file(parser, path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "%s: %s", path, local->message);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	list = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING &&
+	        yaml_mapping_has_member(yaml_node_get_mapping(root), "reservoirs"))
+	       ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "reservoirs") : NULL;
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+	{
+		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+		YamlSequence *cell = (m != NULL && yaml_mapping_has_member(m, "cell")) ? yaml_mapping_get_sequence_member(m, "cell") : NULL;
+		gint64 key;
+		guint64 pumped;
+
+		if (cell == NULL || yaml_sequence_get_length(cell) != 2)
+			continue;
+		key = ((gint64)yaml_sequence_get_int_element(cell, 0) << 32) | (guint32)yaml_sequence_get_int_element(cell, 1);
+		pumped = (guint64)MAX(yaml_mapping_get_int_member(m, "pumped"), 0);
+		g_hash_table_replace(self->oil_pumped, g_memdup2(&key, sizeof(key)), g_memdup2(&pumped, sizeof(pumped)));
+	}
+	return TRUE;
+}
+
+/**
+ * craft_grid_save_oil: (skip)
+ * @self: the server
+ *
+ * Writes oil.yaml when anything was pumped since the last save.  It is a
+ * generated file (not configuration), so it is written whole.
+ */
+void
+craft_grid_save_oil(
+	CraftServer *self
+){
+	g_autofree gchar *path = g_build_filename(self->world_dir, "oil.yaml", NULL);
+	g_autoptr(GString) text = g_string_new("# Oil drawn from each reservoir (by reservoir cell), in millibuckets.\n"
+	                                       "# Written by the server; reservoirs not listed are untouched.\n"
+	                                       "reservoirs:\n");
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GMutexLocker) locker = g_mutex_locker_new(&self->oil_lock);
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	if (!self->oil_dirty)
+		return;
+	g_hash_table_iter_init(&iter, self->oil_pumped);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		g_string_append_printf(text, "  - { cell: [%d, %d], pumped: %" G_GUINT64_FORMAT " }\n", (gint)(*(gint64 *)k >> 32),
+		                       (gint)(guint32)*(gint64 *)k, *(guint64 *)v);
+	if (g_hash_table_size(self->oil_pumped) == 0)
+		g_string_append(text, "  []\n");
+	if (!g_file_set_contents(path, text->str, (gssize)text->len, &error))
+		g_warning("saving %s: %s", path, error->message);
+	else
+		self->oil_dirty = FALSE;
+}

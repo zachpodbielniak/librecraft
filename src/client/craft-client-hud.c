@@ -306,6 +306,102 @@ draw_slot(
 	return over;
 }
 
+/* a window's title from its kind: "combustion_generator" → "Combustion generator" */
+static const gchar *
+container_title(
+	const gchar *kind
+){
+	static gchar buf[64];
+	gsize i;
+
+	g_strlcpy(buf, kind != NULL ? kind : "", sizeof(buf));
+	for (i = 0; buf[i] != '\0'; i++)
+		if (buf[i] == '_')
+			buf[i] = ' ';
+	buf[0] = g_ascii_toupper(buf[0]);
+	return buf;
+}
+
+/* the window's "bar:" and "text:" entries, sorted by label */
+static GPtrArray *
+machine_lines(
+	CraftClient *self
+){
+	GPtrArray *keys = g_ptr_array_new_with_free_func(g_free);
+	GVariantIter iter;
+	const gchar *key;
+
+	if (self->container_props == NULL)
+		return keys;
+	g_variant_iter_init(&iter, self->container_props);
+	while (g_variant_iter_next(&iter, "{&sv}", &key, NULL))
+		if (g_str_has_prefix(key, "bar:") || g_str_has_prefix(key, "text:"))
+			g_ptr_array_add(keys, g_strdup(key));
+	g_ptr_array_sort_values(keys, (GCompareFunc)g_strcmp0);
+	return keys;
+}
+
+/*
+ * machine_rows:
+ *
+ * How many slot rows a machine window needs: its slots, then a bar every
+ * half row.
+ */
+static gint
+machine_rows(
+	CraftClient *self
+){
+	g_autoptr(GPtrArray) lines = machine_lines(self);
+
+	return MAX(2, (gint)((self->container_size > 0 ? 2u : 0u) + lines->len + 1) / 2);
+}
+
+/*
+ * draw_machine:
+ *
+ * A machine's window: its slots in a row, then one labelled bar per
+ * "bar:<label>" property (0..1) and one line per "text:<line>".
+ *
+ * Returns: the hovered container slot (200 + n), or -1
+ */
+static gint
+draw_machine(
+	CraftClient *self,
+	Layout      *l,
+	gint         top,
+	Vector2      mouse,
+	gint         scale
+){
+	g_autoptr(GPtrArray) lines = machine_lines(self);
+	gint step = l->cell + l->gap;
+	gint y = top;
+	gint hover = -1;
+	guint i;
+
+	for (i = 0; i < self->container_size && i < 9; i++)
+		if (draw_slot(self, &self->container[i], l->x0 + (gint)i * step, y, l->cell, mouse, scale))
+			hover = SLOT_CONTAINER + (gint)i;
+	if (self->container_size > 0)
+		y += step + l->gap;
+	for (i = 0; i < lines->len; i++, y += step / 2)
+	{
+		const gchar *key = g_ptr_array_index(lines, i);
+		gdouble value = 0.0;
+		gint w = 9 * step - l->gap;
+
+		g_variant_lookup(self->container_props, key, "d", &value);
+		if (g_str_has_prefix(key, "text:"))
+		{
+			draw_text_shadow(key + 5, l->x0, y, 8 * scale, RAYWHITE);
+			continue;
+		}
+		DrawRectangle(l->x0, y, w, step / 2 - l->gap, (Color){ 70, 70, 74, 255 });
+		DrawRectangle(l->x0, y, (gint)(w * CLAMP(value, 0.0, 1.0)), step / 2 - l->gap, (Color){ 214, 156, 46, 255 });
+		draw_text_shadow(key + 4, l->x0 + 2 * scale, y + scale, 7 * scale, RAYWHITE);
+	}
+	return hover;
+}
+
 /*
  * draw_container:
  *
@@ -327,6 +423,8 @@ draw_container(
 	gint hover = -1;
 	guint i;
 
+	if (g_strcmp0(self->container_kind, "chest") != 0 && g_strcmp0(self->container_kind, "furnace") != 0)
+		return draw_machine(self, l, top, mouse, scale);
 	if (g_strcmp0(self->container_kind, "chest") == 0)
 	{
 		for (i = 0; i < MIN(self->container_size, 27u); i++)
@@ -395,11 +493,12 @@ craft_client_draw_inventory(
 	if (self->container_kind != NULL)
 	{
 		/* a chest or furnace window takes the crafting grid's place */
-		gint rows = (g_strcmp0(self->container_kind, "chest") == 0) ? 3 : 2;
+		gint rows = (g_strcmp0(self->container_kind, "chest") == 0) ? 3
+		            : (g_strcmp0(self->container_kind, "furnace") == 0) ? 2 : machine_rows(self);
 
 		DrawRectangle(l.x0 - 6 * scale, l.y0 - (rows + 1) * step - 6 * scale, 9 * step + 12 * scale,
 		              (rows + 6) * step + 12 * scale, (Color){ 198, 198, 198, 235 });
-		draw_text_shadow(g_strcmp0(self->container_kind, "chest") == 0 ? "Chest" : "Furnace", l.x0,
+		draw_text_shadow(container_title(self->container_kind), l.x0,
 		                 l.y0 - (rows + 1) * step - 2 * scale, 9 * scale, RAYWHITE);
 		hover = draw_container(self, &l, rows, mouse, scale);
 	}

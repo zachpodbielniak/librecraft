@@ -635,10 +635,9 @@ handle_use_block(
 		craft_region_spawn(self, region, tnt);
 		wear_held(self, s);
 	}
-	else if (craft_region_ensure_block_entity(self, region, x, y, z) != NULL &&
-	         craft_block_entity_get_inventory(craft_region_block_entity_at(region, x, y, z)) != NULL)
+	else if (craft_region_ensure_block_entity(self, region, x, y, z) != NULL)
 	{
-		/* a chest or a furnace: its window replaces the crafting grid */
+		/* a chest, furnace or machine: its window replaces the crafting grid */
 		craft_player_return_grid(self, region, s);
 		s->container_open = TRUE;
 		s->container[0] = x;
@@ -701,11 +700,14 @@ craft_player_send_container(
 	(void)self;
 	s->container_dirty = FALSE;
 	be = s->container_open ? craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) : NULL;
-	if (be == NULL || (inv = craft_block_entity_get_inventory(be)) == NULL)
+	if (be == NULL)
 		return;
+	inv = craft_block_entity_get_inventory(be);
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
 	                                       g_variant_new("(s@a(qqq)@a{sv})", craft_block_entity_get_kind(be),
-	                                                     craft_inventory_to_variant(inv), craft_block_entity_describe(be))));
+	                                                     inv != NULL ? craft_inventory_to_variant(inv)
+	                                                                 : g_variant_new_array(G_VARIANT_TYPE("(qqq)"), NULL, 0),
+	                                                     craft_block_entity_describe(be))));
 }
 
 /*
@@ -811,6 +813,57 @@ container_click(
 		craft_inventory_set(inv, slot, &st);
 	}
 	s->container_dirty = TRUE;
+}
+
+/* ── the prospector ──────────────────────────────────────────────────── */
+
+#define PROSPECT_RANGE (96)
+
+/*
+ * use_prospector:
+ *
+ * Reports the nearest oil reservoir within PROSPECT_RANGE blocks: its
+ * direction and distance, depth, grade, size and how much is left.
+ *
+ * Returns: whether the held item was a prospector
+ */
+static gboolean
+use_prospector(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	const CraftItemDef *def = held_def(self, s);
+	CraftOilReservoir r;
+	gint x = (gint)floor(s->pos[0]);
+	gint z = (gint)floor(s->pos[2]);
+	g_autofree gchar *line = NULL;
+
+	(void)region;
+	if (def == NULL || g_strcmp0(def->name, "prospector") != 0 || s->dead)
+		return FALSE;
+	if (craft_oil_reservoir_under(self->level->seed, x, z, self->level->min_y, &r))
+	{
+		line = g_strdup_printf("Oil right below: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
+		                       craft_oil_grade_to_string(r.grade), (gint)floor(s->pos[1]) - r.center[1], r.volume / 1000);
+	}
+	else if (craft_oil_reservoir_nearest(self->level->seed, x, z, PROSPECT_RANGE, self->level->min_y, &r))
+	{
+		gint dx = r.center[0] - x;
+		gint dz = r.center[2] - z;
+		const gchar *ns = (dz < -abs(dx) / 2) ? "north" : (dz > abs(dx) / 2) ? "south" : "";
+		const gchar *ew = (dx > abs(dz) / 2) ? "east" : (dx < -abs(dz) / 2) ? "west" : "";
+
+		line = g_strdup_printf("Oil %d blocks %s%s%s: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
+		                       (gint)sqrt((gdouble)dx * dx + (gdouble)dz * dz), ns, (*ns != '\0' && *ew != '\0') ? "-" : "",
+		                       ew, craft_oil_grade_to_string(r.grade), (gint)floor(s->pos[1]) - r.center[1], r.volume / 1000);
+	}
+	else
+	{
+		line = g_strdup_printf("No oil within %d blocks.", PROSPECT_RANGE);
+	}
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	return TRUE;
 }
 
 /* ── buckets ─────────────────────────────────────────────────────────── */
@@ -1104,7 +1157,7 @@ craft_player_handle(
 		{
 			const CraftItemDef *def = held_def(self, s);
 
-			if (use_bucket(self, region, s))
+			if (use_bucket(self, region, s) || use_prospector(self, region, s))
 				return TRUE;
 			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
 			{

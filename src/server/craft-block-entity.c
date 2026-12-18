@@ -104,14 +104,25 @@ on_inventory_changed(
 	craft_block_entity_changed(self);
 }
 
-/* subclasses give themselves an inventory in init */
-static void
-take_inventory(
+/**
+ * craft_block_entity_set_inventory:
+ * @self: a block entity without one yet
+ * @inventory: (transfer full): its slots
+ *
+ * Gives a block entity its slots (subclass factories call it once).
+ * Their changes emit #CraftBlockEntity::changed.
+ */
+void
+craft_block_entity_set_inventory(
 	CraftBlockEntity *self,
 	CraftInventory   *inventory
 ){
-	CraftBlockEntityPrivate *p = craft_block_entity_get_instance_private(self);
+	CraftBlockEntityPrivate *p;
 
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	g_return_if_fail(CRAFT_IS_INVENTORY(inventory));
+	p = craft_block_entity_get_instance_private(self);
+	g_return_if_fail(p->inventory == NULL);
 	p->inventory = inventory;
 	p->inventory_handler = g_signal_connect(inventory, "changed", G_CALLBACK(on_inventory_changed), self);
 }
@@ -602,7 +613,7 @@ craft_block_entity_new_for_block(
 	if (g_strcmp0(block, "chest") == 0)
 	{
 		e = g_object_new(CRAFT_TYPE_CHEST, NULL);
-		take_inventory(e, craft_inventory_new(CRAFT_CHEST_SIZE, items));
+		craft_block_entity_set_inventory(e, craft_inventory_new(CRAFT_CHEST_SIZE, items));
 		return e;
 	}
 	if (g_strcmp0(block, "furnace") == 0)
@@ -613,8 +624,8 @@ craft_block_entity_new_for_block(
 		f = g_object_new(CRAFT_TYPE_FURNACE, NULL);
 		f->smelting = g_object_ref(smelting);
 		f->items = g_object_ref(items);
-		take_inventory(CRAFT_BLOCK_ENTITY(f), craft_inventory_new(3, items));
+		craft_block_entity_set_inventory(CRAFT_BLOCK_ENTITY(f), craft_inventory_new(3, items));
 		return CRAFT_BLOCK_ENTITY(f);
 	}
-	return NULL;
+	return craft_machine_new_for_block(block, items, smelting);
 }

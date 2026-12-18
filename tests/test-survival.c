@@ -568,6 +568,127 @@ test_fluids(
 	BOT_WAIT(b, bot_block(b, x + 20, 65, z) == obsidian);
 }
 
+/* the label of the open window's bar starting with @prefix, or NULL */
+static gchar *
+bar_named(
+	Bot         *b,
+	const gchar *prefix
+){
+	GVariantIter iter;
+	const gchar *key;
+
+	if (b->container_props == NULL)
+		return NULL;
+	g_variant_iter_init(&iter, b->container_props);
+	while (g_variant_iter_next(&iter, "{&sv}", &key, NULL))
+		if (g_str_has_prefix(key, prefix))
+			return g_strdup(key);
+	return NULL;
+}
+
+/* the oil chain: prospect, pump, pipe, store, refine, store the products */
+static void
+test_oil(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	CraftOilReservoir r;
+	g_autofree gchar *tp = NULL;
+	gint x;
+	gint z;
+	gint y = 65;
+	guint n;
+
+	(void)data;
+	/* a reservoir near spawn of seed 7, and its centre column */
+	g_assert_true(craft_oil_reservoir_nearest(7, w->x, w->z, 1024, -256, &r));
+	x = r.center[0];
+	z = r.center[2];
+	tp = g_strdup_printf("/tp %d %d %d", x - 2, y, z + 3);
+	command(w, tp);
+	BOT_WAIT(b, bot_block(b, x, 64, z) > 0 && bot_block(b, x + 8, 64, z) > 0);
+
+	/* the prospector finds it right below */
+	command(w, "/give Hero prospector 1");
+	BOT_WAIT(b, bot_count(b, ITEM("prospector")) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("prospector"))));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+	BOT_WAIT(b, bot_chat_contains(b, "Oil right below"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x - 1.5, 65.0, z + 3.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+
+	/*
+	 * x-1 generator | x pumpjack | x+1..x+2 pipe | x+3 tank (crude)
+	 * x+4 refinery  | x+5 tank (products); cables from the generator
+	 * run one row south (z+1) to under the refinery's side.
+	 */
+	{
+		const gchar *block[] = { "combustion_generator", "pumpjack", "pipe", "tank", "refinery", "tank", "cable" };
+		gint at[7][4] = { { -1, -1, 0, 0 }, { 0, 0, 0, 0 }, { 1, 2, 0, 0 }, { 3, 3, 0, 0 }, { 4, 4, 0, 0 }, { 5, 5, 0, 0 },
+		                  { -1, 4, 1, 1 } };
+		guint i;
+
+		for (i = 0; i < G_N_ELEMENTS(block); i++)
+		{
+			g_autofree gchar *line = g_strdup_printf("/fill %d %d %d %d %d %d %s", x + at[i][0], y, z + at[i][2], x + at[i][1], y,
+			                                         z + at[i][3], block[i]);
+
+			command(w, line);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, x + 5, y, z) == (gint)ITEM("tank") && bot_block(b, x + 4, y + 0, z + 1) == (gint)ITEM("cable"));
+	{
+		g_autofree gchar *put = g_strdup_printf("/put %d %d %d coal 64", x - 1, y, z);
+
+		command(w, put);
+	}
+
+	/* the products reach the second tank */
+	{
+		g_autofree gchar *use = g_strdup_printf("/use %d %d %d", x + 5, y, z);
+		gboolean refined = FALSE;
+
+		for (n = 0; n < 60 && !refined; n++)
+		{
+			g_autofree gchar *empty = NULL;
+
+			command(w, use);
+			bot_pump(b, 150);
+			empty = bar_named(b, "bar:Empty");
+			refined = (b->container_props != NULL && empty == NULL && g_strcmp0(b->container_kind, "tank") == 0);
+		}
+		g_assert_true(refined);
+	}
+	/* and the pumpjack shows the reservoir it draws from */
+	{
+		g_autofree gchar *use = g_strdup_printf("/use %d %d %d", x, y, z);
+		g_autofree gchar *bar = NULL;
+
+		command(w, use);
+		BOT_WAIT(b, g_strcmp0(b->container_kind, "pumpjack") == 0);
+		bar = bar_named(b, "bar:Reservoir");
+		g_assert_nonnull(bar);
+	}
+
+	/* depletion is saved */
+	bot_free(w->bot);
+	w->bot = NULL;
+	craft_server_stop(w->server, NULL);
+	{
+		g_autofree gchar *path = g_build_filename(w->dir, "oil.yaml", NULL);
+		g_autofree gchar *text = NULL;
+
+		g_assert_true(g_file_get_contents(path, &text, NULL, NULL));
+		g_assert_nonnull(strstr(text, "pumped:"));
+	}
+	g_clear_object(&w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	g_assert_true(craft_server_start(w->server, FALSE, NULL));
+}
+
 int
 main(
 	int   argc,
@@ -585,5 +706,6 @@ main(
 	g_test_add("/survival/furnace", World, NULL, world_setup, test_furnace, world_teardown);
 	g_test_add("/survival/chest", World, NULL, world_setup, test_chest, world_teardown);
 	g_test_add("/survival/fluids", World, NULL, world_setup, test_fluids, world_teardown);
+	g_test_add("/survival/oil", World, NULL, world_setup, test_oil, world_teardown);
 	return g_test_run();
 }

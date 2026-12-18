@@ -634,8 +634,12 @@ craft_region_explode(
 			min[i] = (gint)floor(pos[i] - reach) - 1;
 			max[i] = (gint)floor(pos[i] + reach) + 1;
 		}
-		/* search higher than the blast: towers fall from above it */
-		max[1] = MIN(max[1] + (gint)(reach * 2.0), min[1] + 63);
+		/*
+		 * Search the full 64 blocks up: a tower whose base was blown out
+		 * must be inside the box whole, or its top would count as support
+		 * from outside and the tower would stay up (or tear apart).
+		 */
+		max[1] = min[1] + 63;
 		craft_world_collapse(region->world, self->materials, min, max, edits);
 		for (i = 0; i < edits->len; i++)
 		{

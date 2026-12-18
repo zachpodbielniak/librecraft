@@ -344,6 +344,62 @@ test_explosion_and_collapse(
 	(void)stone;
 }
 
+/*
+ * A tower with a wide roof whose base is blown out falls as one rigid
+ * piece: the roof keeps its shape around the pillar.  (The collapse scan
+ * once found the landed cells again as a new group and tore the roof off.)
+ */
+static void
+test_collapse_rigid(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(LrgVoxelWorld) world = small_world(g);
+	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	guint16 bricks = ID("stone_bricks");
+	guint16 roof = ID("bricks");
+	gint min[3] = { -2, 0, -2 };
+	gint max[3] = { 22, 60, 22 };
+	gint x;
+	gint y;
+	gint z;
+	gint roof_y = -1;
+	gint pillar_top = -1;
+	guint roof_cells = 0;
+
+	(void)data;
+	/* a 3 x 3 pillar from y 10 to 30 (floating: nothing at 4..9) and a 7 x 7 roof at 31..33 */
+	for (z = 9; z <= 11; z++)
+		for (x = 9; x <= 11; x++)
+			for (y = 10; y <= 30; y++)
+				lrg_voxel_world_set_voxel(world, x, y, z, bricks);
+	for (z = 7; z <= 13; z++)
+		for (x = 7; x <= 13; x++)
+			for (y = 31; y <= 33; y++)
+				lrg_voxel_world_set_voxel(world, x, y, z, roof);
+
+	craft_world_collapse(world, g->materials, min, max, edits);
+
+	/* the pillar now stands on the floor (top of floor is y 3) */
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 10, 4, 10), ==, bricks);
+	for (y = 4; lrg_voxel_world_get_voxel(world, 10, y, 10) == bricks; y++)
+		pillar_top = y;
+	g_assert_cmpint(pillar_top, ==, 24);
+	/* the roof sits right on it, whole */
+	roof_y = pillar_top + 1;
+	for (z = 7; z <= 13; z++)
+		for (x = 7; x <= 13; x++)
+			for (y = roof_y; y <= roof_y + 2; y++)
+				if (lrg_voxel_world_get_voxel(world, x, y, z) == roof)
+					roof_cells++;
+	g_assert_cmpuint(roof_cells, ==, 7 * 7 * 3);
+	/* and nothing of it is left up high */
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 7, 33, 7), ==, LRG_VOXEL_AIR);
+	/* edits are net changes: cells the group both left and landed on are not listed */
+	g_assert_cmpuint(edits->len, >, 0);
+	g_assert_cmpuint(edits->len, <=, 2 * (3 * 3 * 21 + 7 * 7 * 3));
+}
+
 /* sand with nothing under it falls; the column on it follows */
 static void
 test_falling_sand(
@@ -377,6 +433,7 @@ main(
 	g_test_add("/game/inventory-click", Game, NULL, game_setup, test_inventory_click, game_teardown);
 	g_test_add("/game/recipes", Game, NULL, game_setup, test_recipes, game_teardown);
 	g_test_add("/game/explosion-and-collapse", Game, NULL, game_setup, test_explosion_and_collapse, game_teardown);
+	g_test_add("/game/collapse-rigid", Game, NULL, game_setup, test_collapse_rigid, game_teardown);
 	g_test_add("/game/falling-sand", Game, NULL, game_setup, test_falling_sand, game_teardown);
 	return g_test_run();
 }

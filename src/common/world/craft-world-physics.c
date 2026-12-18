@@ -289,9 +289,15 @@ craft_world_collapse(
 				b.mark[idx(&b, x, y, z)] = group;
 				for (head = 0; head < queue->len; head++)
 				{
-					gint *cur = &g_array_index(queue, gint, head * 3);
+					gint cur[3];
 					guint d;
 
+					/*
+					 * Copy the cell out: appending neighbours below may
+					 * reallocate the queue, and a pointer into it would
+					 * then read freed memory.
+					 */
+					memcpy(cur, &g_array_index(queue, gint, head * 3), sizeof(cur));
 					g_array_append_vals(members, cur, 1);
 					if (!loaded(world, cur[0], cur[1], cur[2]))
 						anchored = TRUE;
@@ -365,6 +371,15 @@ craft_world_collapse(
 							gint *cell = &g_array_index(members, gint, m * 3);
 
 							record(edits, cell[0], cell[1] - drop, cell[2], LRG_VOXEL_AIR, ids[m]);
+							/*
+							 * The group came to rest on something: mark where it
+							 * landed as seen, or the scan would find those cells
+							 * again as a new group, split from the cells that
+							 * landed on the group's old (already marked) places,
+							 * and tear the structure apart.
+							 */
+							if (inside(&b, cell[0], cell[1] - drop, cell[2]))
+								b.mark[idx(&b, cell[0], cell[1] - drop, cell[2])] = group;
 						}
 					}
 					g_free(ids);

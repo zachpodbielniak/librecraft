@@ -12,3 +12,5 @@ recipes:
   - { type: shaped, pattern: ["SCS", "CSC", "SCS"], key: { S: sand, C: coal }, result: tnt }
   - { type: shapeless, ingredients: [iron_ingot, flint], result: flint_and_steel }
   - { type: shaped, pattern: ["CC", "CC"], key: { C: clay }, result: bricks }
+  - { type: shaped, pattern: ["PPP", "P P", "PPP"], key: { P: oak_planks }, result: chest }
+  - { type: shaped, pattern: ["I I", " I "], key: { I: iron_ingot }, result: bucket }

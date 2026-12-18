@@ -47,3 +47,7 @@ items:
   - { name: raw_beef, kind: food, food: 3, color: "#b0413e" }
   - { name: cooked_beef, kind: food, food: 8, color: "#7a3b22" }
   - { name: bread, kind: food, food: 5, color: "#c79a4e" }
+  - { name: charcoal, kind: material, color: "#3b3129" }
+  - { name: bucket, kind: material, stack: 16, color: "#c9c9cc" }
+  - { name: water_bucket, kind: material, stack: 1, color: "#3a78c8" }
+  - { name: lava_bucket, kind: material, stack: 1, color: "#e2581c" }

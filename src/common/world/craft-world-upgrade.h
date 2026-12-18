@@ -25,8 +25,10 @@ G_BEGIN_DECLS
  *
  * 1. librecraft 0.1.0: level.yaml without a `format` key.
  * 2. `format` in level.yaml; players carry health, food and an inventory.
+ * 3. blockdata/: block entities (chests, furnaces) and pending block
+ *    ticks (flowing fluids), per section of 4 x 4 chunk columns.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (2)
+#define CRAFT_WORLD_FORMAT_VERSION (3)
 
 /**
  * CraftWorldUpgradeContext:

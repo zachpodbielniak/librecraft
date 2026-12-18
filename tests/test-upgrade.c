@@ -81,6 +81,23 @@ make_v1_world(
 	return dir;
 }
 
+/* a world as librecraft 0.3.0 wrote it: format 2, a furnace placed */
+static gchar *
+make_v2_world(
+	const gchar *parent
+){
+	gchar *dir = g_build_filename(parent, "v2world", NULL);
+
+	write_file(dir, "level.yaml",
+	           "# librecraft world\nformat: 2\nname: \"v2world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 66, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.3.0\"\n");
+	write_file(dir, "players/Smith.yaml",
+	           "# librecraft player\nname: \"Smith\"\nposition: [3.5, 66, 3.5]\nyaw: 0\npitch: 0\n"
+	           "game_mode: survival\nhealth: 18\nfood: 20\ninventory: []\n");
+	return dir;
+}
+
 /* ── backups ─────────────────────────────────────────────────────────── */
 
 static void
@@ -337,6 +354,32 @@ test_real_v1_world(void)
 	rm_rf(root);
 }
 
+/* a 0.3.0 (format 2) world gains blockdata/ and keeps its players */
+static void
+test_real_v2_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = make_v2_world(root);
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *player = NULL;
+	g_autofree gchar *blockdata = g_build_filename(world, "blockdata", NULL);
+
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, 2);
+	{
+		g_autoptr(CraftServer) server = craft_server_new(config, world);
+
+		g_assert_true(craft_server_start(server, FALSE, &error));
+		g_assert_no_error(error);
+		craft_server_stop(server, NULL);
+	}
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, CRAFT_WORLD_FORMAT_VERSION);
+	g_assert_true(g_file_test(blockdata, G_FILE_TEST_IS_DIR));
+	player = read_file(world, "players/Smith.yaml");
+	g_assert_nonnull(strstr(player, "health: 18"));
+	rm_rf(root);
+}
+
 int
 main(
 	int   argc,
@@ -345,6 +388,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/upgrade/backup-roundtrip", test_backup_roundtrip);
 	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
+	g_test_add_func("/upgrade/real-v2-world", test_real_v2_world);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

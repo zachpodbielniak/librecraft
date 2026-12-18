@@ -79,6 +79,32 @@ upgrade_1_to_2(
 	return TRUE;
 }
 
+/* ── format 2 → 3 ────────────────────────────────────────────────────── */
+
+/*
+ * upgrade_2_to_3:
+ *
+ * Format 3 keeps block entities and block ticks in blockdata/.  Format 2
+ * had none (its furnaces were plain blocks: the server gives such a block
+ * its entity when a player first uses it), so the directory starts empty.
+ */
+static gboolean
+upgrade_2_to_3(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *dir = g_build_filename(ctx->world_dir, "blockdata", NULL);
+
+	(void)user_data;
+	if (g_mkdir_with_parents(dir, 0755) != 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create %s: %s", dir, g_strerror(errno));
+		return FALSE;
+	}
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -92,4 +118,6 @@ craft_world_upgrade_add_default_steps(
 	g_return_if_fail(CRAFT_IS_WORLD_UPGRADER(self));
 	craft_world_upgrader_add_step(self, 1, "record the format; give players health, food and an inventory",
 	                              upgrade_1_to_2, NULL, NULL);
+	craft_world_upgrader_add_step(self, 2, "add blockdata/ for block entities and block ticks",
+	                              upgrade_2_to_3, NULL, NULL);
 }

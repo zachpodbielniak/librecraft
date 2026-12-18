@@ -1,0 +1,27 @@
+# Furnace recipes and fuels.
+#
+# smelting:  input → result (count, default 1), taking `seconds` (default 10)
+# fuels:     how many seconds one item burns; a burning fuel smelts one
+#            item every 10 seconds, so coal (80 s) smelts eight
+#
+# Names are item names (every block is an item of the same name).
+smelting:
+  - { input: raw_iron, result: iron_ingot }
+  - { input: raw_copper, result: copper_ingot }
+  - { input: raw_tin, result: tin_ingot }
+  - { input: raw_gold, result: gold_ingot }
+  - { input: sand, result: glass }
+  - { input: cobblestone, result: stone }
+  - { input: clay, result: bricks }
+  - { input: oak_log, result: charcoal }
+  - { input: spruce_log, result: charcoal }
+  - { input: raw_beef, result: cooked_beef, seconds: 5 }
+fuels:
+  - { item: coal, seconds: 80 }
+  - { item: charcoal, seconds: 80 }
+  - { item: oak_log, seconds: 15 }
+  - { item: spruce_log, seconds: 15 }
+  - { item: oak_planks, seconds: 15 }
+  - { item: crafting_table, seconds: 15 }
+  - { item: chest, seconds: 15 }
+  - { item: stick, seconds: 5 }

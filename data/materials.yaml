@@ -49,3 +49,14 @@ materials:
   crafting_table: { hardness: 2.5, tool: axe, resistance: 2.5 }
   tnt: { hardness: 0, resistance: 0 }
   furnace: { hardness: 3.5, tool: pickaxe, tier: 1, resistance: 3.5 }
+  chest: { hardness: 2.5, tool: axe, resistance: 2.5 }
+  water_flow_1: { hardness: -1, resistance: 100, drops: none }
+  water_flow_2: { hardness: -1, resistance: 100, drops: none }
+  water_flow_3: { hardness: -1, resistance: 100, drops: none }
+  water_flow_4: { hardness: -1, resistance: 100, drops: none }
+  water_flow_5: { hardness: -1, resistance: 100, drops: none }
+  water_flow_6: { hardness: -1, resistance: 100, drops: none }
+  water_flow_7: { hardness: -1, resistance: 100, drops: none }
+  lava_flow_1: { hardness: -1, resistance: 100, drops: none }
+  lava_flow_2: { hardness: -1, resistance: 100, drops: none }
+  lava_flow_3: { hardness: -1, resistance: 100, drops: none }

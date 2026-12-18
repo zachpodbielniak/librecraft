@@ -117,3 +117,57 @@ blocks:
     color: "#c8402e"
   - name: furnace
     color: "#5d5e62"
+  # ── added in 0.4.0 (block entities, fluids) ──────────────────────────
+  - name: chest
+    color: "#a8773f"
+  # flowing fluids: the number is the distance from the source
+  - name: water_flow_1
+    mode: liquid
+    color: "#3a78c8a0"
+    light-opacity: 2
+    collidable: false
+  - name: water_flow_2
+    mode: liquid
+    color: "#3a78c8a0"
+    light-opacity: 2
+    collidable: false
+  - name: water_flow_3
+    mode: liquid
+    color: "#3a78c8a0"
+    light-opacity: 2
+    collidable: false
+  - name: water_flow_4
+    mode: liquid
+    color: "#3a78c8a0"
+    light-opacity: 2
+    collidable: false
+  - name: water_flow_5
+    mode: liquid
+    color: "#3a78c8a0"
+    light-opacity: 2
+    collidable: false
+  - name: water_flow_6
+    mode: liquid
+    color: "#3a78c8a0"
+    light-opacity: 2
+    collidable: false
+  - name: water_flow_7
+    mode: liquid
+    color: "#3a78c8a0"
+    light-opacity: 2
+    collidable: false
+  - name: lava_flow_1
+    mode: liquid
+    color: "#e2581ce0"
+    emission: 13
+    collidable: false
+  - name: lava_flow_2
+    mode: liquid
+    color: "#e2581ce0"
+    emission: 12
+    collidable: false
+  - name: lava_flow_3
+    mode: liquid
+    color: "#e2581ce0"
+    emission: 11
+    collidable: false

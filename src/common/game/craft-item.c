@@ -169,6 +169,7 @@ add_def(
 	def->damage = 1.0;
 	def->color[0] = def->color[1] = def->color[2] = 200;
 	def->color[3] = 255;
+	def->icon = -1;
 	g_ptr_array_add(self->defs, def);
 	g_hash_table_insert(self->by_name, def->name, GUINT_TO_POINTER(def->id));
 	return def;
@@ -282,6 +283,9 @@ load_items(
 		if (yaml_mapping_has_member(m, "food"))
 			def->food = (guint)CLAMP(yaml_mapping_get_int_member(m, "food"), 0, 20);
 		parse_color(str_member(m, "color"), def->color);
+		/* icons are cosmetic: an out-of-range index just draws the colour */
+		if (yaml_mapping_has_member(m, "icon"))
+			def->icon = (gint)CLAMP(yaml_mapping_get_int_member(m, "icon"), -1, 4095);
 	}
 	return TRUE;
 }

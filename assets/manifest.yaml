@@ -1,0 +1,132 @@
+# librecraft asset provenance.
+#
+# Every generated asset the game ships: the tool and model that made it,
+# the prompt, the job id at the service, when, what it cost, and where the
+# result lives.  Sources (the individual generated files) are under
+# assets/src/; the files the game loads are under data/ (packed by
+# tools/craft-pack-atlas.sh, or copied as-is).
+#
+# Keys per entry: name, tool, model, job, date, cost, prompt, items (the
+# index -> what it is, in generation order), sources, shipped.
+
+pixellab:
+  - name: block-tiles-terrain
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 3bca2337-28fd-4690-89fa-6f4fbabca064
+    date: 2026-12-18
+    cost: 10 generations
+    prompt: >-
+      Seamless square voxel block face textures, flat front view, chunky pixel
+      art, no border.  1 grey stone, 2 brown dirt, 3 green grass top, 4 dirt
+      side with green grass fringe along the top edge, 5 pale yellow sand,
+      6 grey pebble gravel, 7 blue-grey clay, 8 white snow, 9 pale blue cracked
+      ice, 10 near-black bedrock, 11 layered tan sandstone, 12 dark slate
+      deepslate, 13 purple-black obsidian, 14 grey cobblestone, 15 blue rippled
+      water, 16 glowing orange lava
+    sources: assets/src/blocks/terrain/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 0-15
+
+  - name: block-tiles-wood-ores
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: bfccfe62-9c7f-4547-8237-2914e5bd1c41
+    date: 2026-12-18
+    cost: 10 generations
+    prompt: >-
+      Seamless square voxel block face textures, flat front view, chunky pixel
+      art, no border.  1 oak log bark side, 2 oak log cut top with rings,
+      3 dense green oak leaves, 4 oak wood planks, 5 dark spruce log bark side,
+      6 spruce log cut top, 7 dark green spruce needles, 8 cactus side with
+      spines, 9 stone with coal ore, 10 iron ore, 11 copper ore, 12 tin ore,
+      13 gold ore, 14 dark oily layered shale rock, 15 black glossy crude oil,
+      16 dark rock with oil seeping from cracks
+    sources: assets/src/blocks/wood_ores/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 16-31
+
+  - name: block-tiles-building
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 7cdf5978-9e71-4840-a937-5f2b798363af
+    date: 2026-12-18
+    cost: 10 generations
+    prompt: >-
+      Square voxel block face textures, flat front view, chunky pixel art.
+      1 grey stone bricks, 2 red clay bricks, 3 clear glass pane with thin
+      frame, 4 smooth grey concrete, 5 riveted steel plate block, 6 glowing
+      warm lamp panel, 7 crafting table top, 8 crafting table side, 9 red TNT
+      side, 10 TNT top, 11 stone furnace front unlit, 12 furnace side,
+      13 furnace front burning, 14 wooden chest front, 15 chest top, 16 chest side
+    sources: assets/src/blocks/building/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 32-47
+
+  - name: block-tiles-industry
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: af5f27f7-6a0c-4062-a3c5-1ef3fae0d9b2
+    date: 2026-12-18
+    cost: 10 generations
+    prompt: >-
+      Square industrial voxel block face textures, flat front view, chunky
+      pixel art.  1 insulated copper power cable bundle, 2 steel pipe segment,
+      3 diesel generator front with exhaust grille, 4 generator side with
+      warning stripes, 5 oil pumpjack housing with gears, 6 steel tank side
+      with gauge, 7 steel tank top with hatch, 8 refinery front with valves,
+      9 refinery side with pipes, 10 retro computer front with green terminal,
+      11 computer casing side, 12 industrial machine top casing, 13 cactus top,
+      14 sandstone top, 15 snowy grass side, 16 steel grate floor
+    sources: assets/src/blocks/industry/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 48-63
+
+  - name: item-icons
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack)
+    job: f6f94ff8-ec3f-46f9-ba9c-92e10d94b91b
+    date: 2026-12-18
+    cost: 10 generations
+    prompt: >-
+      inventory item icon for a voxel crafting game, side view, centered,
+      clean pixel art; one description per item, in data/items.yaml order
+      (stick ... heavy oil canister); candidates 40-63 were filler and are
+      not shipped
+    sources: assets/src/items/frame_{0..39}.png
+    shipped: data/textures/items.png icons 0-39 (data/items.yaml `icon:`)
+
+meshy:
+  - name: zombie
+    tool: text-to-3d (smart topology) -> refine -> rig
+    model: meshy-t2.5, 3000 polygons, t-pose
+    jobs: { preview: 01a28ade-e2b4-73c5-9a36-b000fce766a9, refine: 01a28ae1-af14-73c4-9b10-f134f7cfb283, rig: 01a28ae3-cd7e-731f-8179-b8f6b35da431 }
+    date: 2026-12-18
+    cost: 20 credits (preview 5, refine 10, rig 5 with free walk/run)
+    prompt: >-
+      Blocky low-poly zombie for a voxel sandbox game: boxy head, square torso
+      and limbs, ragged teal shirt, dark blue trousers, green skin, stylized
+      chunky proportions, game-ready.  Texture: sickly green skin, torn teal
+      shirt, dark blue trousers, grey shoes, flat colours
+    shipped: data/models/zombie.glb (the rig's walking animation with skin; the
+      mesh is stored at 1/100 and rescaled on load, see craft-client-assets.c)
+
+  - name: spider
+    tool: text-to-3d (smart topology) -> refine
+    model: meshy-t2.5, 3000 polygons
+    jobs: { preview: 01a28ade-f054-72dd-bece-3fb9237f4628, refine: 01a28ae1-ba3a-75fb-887a-84d03805a75c }
+    date: 2026-12-18
+    cost: 15 credits
+    prompt: >-
+      Blocky low-poly giant cave spider: boxy dark brown body and head, eight
+      angular segmented legs spread out, glowing red eyes, standing pose.
+      Texture: dark brown and black hairy body, red eyes, flat colours
+    shipped: data/models/spider.glb (not rigged: Meshy rigs bipeds only; it
+      bobs while walking)
+
+  - name: cow
+    tool: text-to-3d (smart topology) -> refine
+    model: meshy-t2.5, 3000 polygons
+    jobs: { preview: 01a28ade-fb2b-7559-8215-462afae14fc1, refine: 01a28ae1-c427-7478-9eea-ec7d1b0bc0fa }
+    date: 2026-12-18
+    cost: 15 credits
+    prompt: >-
+      Blocky low-poly cow: boxy brown and white body, square head with small
+      horns, four straight block legs, standing side pose.  Texture: brown hide
+      with white patches, pink snout, pale horns, dark hooves, flat colours
+    shipped: data/models/cow.glb (not rigged; it bobs while walking)
+
+totals:
+  pixellab: 50 generations
+  meshy: 50 credits

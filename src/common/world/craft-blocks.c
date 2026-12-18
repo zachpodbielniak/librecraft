@@ -95,3 +95,42 @@ craft_blocks_check_names(
 	}
 	return TRUE;
 }
+
+/**
+ * craft_blocks_untint_textured:
+ * @registry: a block registry
+ *
+ * Sets the colour of every block with at least one atlas tile to white,
+ * keeping its alpha.  The voxel mesher multiplies a face's tile with the
+ * block colour; the colours in `blocks.yaml` are the untextured look (and
+ * the item and particle colours), so a renderer that has the atlas calls
+ * this once to draw the tiles as painted.
+ *
+ * Call it only on a registry no other thread reads (the client's own copy,
+ * the editor's), after the item registry took its colours from it.
+ */
+void
+craft_blocks_untint_textured(
+	LrgVoxelBlockRegistry *registry
+){
+	guint n;
+	guint id;
+
+	g_return_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry));
+
+	n = lrg_voxel_block_registry_get_count(registry);
+	for (id = 1; id < n; id++)
+	{
+		guint8 rgba[4];
+		guint face;
+		gboolean textured = FALSE;
+
+		for (face = 0; face < 6 && !textured; face++)
+			textured = lrg_voxel_block_registry_get_tile(registry, (guint16)id, (LrgVoxelFace)face)
+			           != LRG_VOXEL_BLOCK_NO_TILE;
+		if (!textured)
+			continue;
+		lrg_voxel_block_registry_get_color(registry, (guint16)id, rgba);
+		lrg_voxel_block_registry_set_color(registry, (guint16)id, 255, 255, 255, rgba[3]);
+	}
+}

@@ -77,7 +77,21 @@ typedef struct
 	guint16  item;
 	guint16  count;
 	gint64   born;
+	gfloat   anim;     /* walk-cycle frames played (models, see craft-client-assets.c) */
 } CraftClientEntity;
+
+/* a mob's model, loaded once (craft-client-assets.c) */
+#define CRAFT_CLIENT_N_MOBS (3)
+
+typedef struct
+{
+	gboolean        loaded;
+	Model           model;
+	ModelAnimation *anims;       /* (nullable) the walk cycle of a rigged model */
+	gint            anim_count;
+	gfloat          scale;       /* model units to blocks */
+	gfloat          lift;        /* blocks from the model origin up to its feet */
+} CraftClientMob;
 
 struct _CraftClient
 {
@@ -113,6 +127,9 @@ struct _CraftClient
 	LrgLightSet            *lights;       /* (owned) */
 	LrgSkyDome             *sky;          /* (owned) */
 	LrgShadowRenderer      *shadows;      /* (owned) (nullable) */
+	Texture2D               block_atlas;  /* the voxel atlas, for HUD icons (id 0: none) */
+	Texture2D               item_atlas;   /* item icons (id 0: none) */
+	CraftClientMob          mobs[CRAFT_CLIENT_N_MOBS];
 	gint                    width;
 	gint                    height;
 
@@ -207,6 +224,16 @@ void     craft_client_emit_draw_hud (CraftClient     *self,
                                      gint             scale);
 void     craft_client_draw_inventory (CraftClient     *self);
 void     craft_client_draw_entities  (CraftClient     *self);
+void     craft_client_assets_load    (CraftClient     *self);
+void     craft_client_assets_unload  (CraftClient     *self);
+gboolean craft_client_draw_item_art  (CraftClient        *self,
+                                      const CraftItemDef *def,
+                                      gint                x,
+                                      gint                y,
+                                      gint                size);
+gboolean craft_client_draw_mob       (CraftClient       *self,
+                                      CraftClientEntity *e,
+                                      Vector3            feet);
 void     craft_client_draw_hud         (CraftClient     *self);
 void     craft_client_add_chat         (CraftClient     *self,
                                      const gchar  *text);

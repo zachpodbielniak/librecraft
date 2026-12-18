@@ -9,7 +9,9 @@
 #   name         unique name
 #   kind         material | tool | food            (blocks are added automatically)
 #   stack        largest stack (default 64; tools are 1)
-#   color        "#rrggbb" for icons until textures exist
+#   color        "#rrggbb": the fallback icon and dropped-item colour
+#   icon         index into data/textures/items.png (8 across); blocks use
+#                their side tile from the block atlas
 #   tool         pickaxe | axe | shovel | sword    (kind: tool)
 #   tier         0 hand, 1 wood, 2 stone, 3 copper, 4 iron, 5 steel
 #   speed        mining speed multiplier on blocks it suits
@@ -17,45 +19,45 @@
 #   damage       attack damage (hand: 1)
 #   food         hunger restored (kind: food)
 items:
-  - { name: stick, kind: material, color: "#8a6a42" }
-  - { name: coal, kind: material, color: "#2a2a2c" }
-  - { name: raw_iron, kind: material, color: "#b89a82" }
-  - { name: raw_copper, kind: material, color: "#c4774f" }
-  - { name: raw_tin, kind: material, color: "#c9ccd3" }
-  - { name: raw_gold, kind: material, color: "#e5c046" }
-  - { name: iron_ingot, kind: material, color: "#d8d8d8" }
-  - { name: copper_ingot, kind: material, color: "#d6874f" }
-  - { name: tin_ingot, kind: material, color: "#e6e8ee" }
-  - { name: gold_ingot, kind: material, color: "#f2cf3e" }
-  - { name: flint, kind: material, color: "#3d3b3a" }
-  - { name: shale_oil_residue, kind: material, color: "#1d1915" }
+  - { name: stick, kind: material, color: "#8a6a42", icon: 0 }
+  - { name: coal, kind: material, color: "#2a2a2c", icon: 1 }
+  - { name: raw_iron, kind: material, color: "#b89a82", icon: 2 }
+  - { name: raw_copper, kind: material, color: "#c4774f", icon: 3 }
+  - { name: raw_tin, kind: material, color: "#c9ccd3", icon: 4 }
+  - { name: raw_gold, kind: material, color: "#e5c046", icon: 5 }
+  - { name: iron_ingot, kind: material, color: "#d8d8d8", icon: 6 }
+  - { name: copper_ingot, kind: material, color: "#d6874f", icon: 7 }
+  - { name: tin_ingot, kind: material, color: "#e6e8ee", icon: 8 }
+  - { name: gold_ingot, kind: material, color: "#f2cf3e", icon: 9 }
+  - { name: flint, kind: material, color: "#3d3b3a", icon: 10 }
+  - { name: shale_oil_residue, kind: material, color: "#1d1915", icon: 11 }
 
-  - { name: wooden_pickaxe, kind: tool, tool: pickaxe, tier: 1, speed: 2.0, durability: 59, damage: 2, color: "#a07a48" }
-  - { name: wooden_axe, kind: tool, tool: axe, tier: 1, speed: 2.0, durability: 59, damage: 3, color: "#a07a48" }
-  - { name: wooden_shovel, kind: tool, tool: shovel, tier: 1, speed: 2.0, durability: 59, damage: 2, color: "#a07a48" }
-  - { name: wooden_sword, kind: tool, tool: sword, tier: 1, speed: 1.5, durability: 59, damage: 4, color: "#a07a48" }
-  - { name: stone_pickaxe, kind: tool, tool: pickaxe, tier: 2, speed: 4.0, durability: 131, damage: 3, color: "#7f8287" }
-  - { name: stone_axe, kind: tool, tool: axe, tier: 2, speed: 4.0, durability: 131, damage: 4, color: "#7f8287" }
-  - { name: stone_shovel, kind: tool, tool: shovel, tier: 2, speed: 4.0, durability: 131, damage: 3, color: "#7f8287" }
-  - { name: stone_sword, kind: tool, tool: sword, tier: 2, speed: 1.5, durability: 131, damage: 5, color: "#7f8287" }
-  - { name: copper_pickaxe, kind: tool, tool: pickaxe, tier: 3, speed: 5.0, durability: 190, damage: 3, color: "#d6874f" }
-  - { name: iron_pickaxe, kind: tool, tool: pickaxe, tier: 4, speed: 6.0, durability: 250, damage: 4, color: "#d8d8d8" }
-  - { name: iron_sword, kind: tool, tool: sword, tier: 4, speed: 1.5, durability: 250, damage: 6, color: "#d8d8d8" }
-  - { name: flint_and_steel, kind: tool, durability: 64, damage: 1, color: "#6c6c6c" }
+  - { name: wooden_pickaxe, kind: tool, tool: pickaxe, tier: 1, speed: 2.0, durability: 59, damage: 2, color: "#a07a48", icon: 12 }
+  - { name: wooden_axe, kind: tool, tool: axe, tier: 1, speed: 2.0, durability: 59, damage: 3, color: "#a07a48", icon: 13 }
+  - { name: wooden_shovel, kind: tool, tool: shovel, tier: 1, speed: 2.0, durability: 59, damage: 2, color: "#a07a48", icon: 14 }
+  - { name: wooden_sword, kind: tool, tool: sword, tier: 1, speed: 1.5, durability: 59, damage: 4, color: "#a07a48", icon: 15 }
+  - { name: stone_pickaxe, kind: tool, tool: pickaxe, tier: 2, speed: 4.0, durability: 131, damage: 3, color: "#7f8287", icon: 16 }
+  - { name: stone_axe, kind: tool, tool: axe, tier: 2, speed: 4.0, durability: 131, damage: 4, color: "#7f8287", icon: 17 }
+  - { name: stone_shovel, kind: tool, tool: shovel, tier: 2, speed: 4.0, durability: 131, damage: 3, color: "#7f8287", icon: 18 }
+  - { name: stone_sword, kind: tool, tool: sword, tier: 2, speed: 1.5, durability: 131, damage: 5, color: "#7f8287", icon: 19 }
+  - { name: copper_pickaxe, kind: tool, tool: pickaxe, tier: 3, speed: 5.0, durability: 190, damage: 3, color: "#d6874f", icon: 20 }
+  - { name: iron_pickaxe, kind: tool, tool: pickaxe, tier: 4, speed: 6.0, durability: 250, damage: 4, color: "#d8d8d8", icon: 21 }
+  - { name: iron_sword, kind: tool, tool: sword, tier: 4, speed: 1.5, durability: 250, damage: 6, color: "#d8d8d8", icon: 22 }
+  - { name: flint_and_steel, kind: tool, durability: 64, damage: 1, color: "#6c6c6c", icon: 23 }
 
-  - { name: apple, kind: food, food: 4, color: "#d4322c" }
-  - { name: raw_beef, kind: food, food: 3, color: "#b0413e" }
-  - { name: cooked_beef, kind: food, food: 8, color: "#7a3b22" }
-  - { name: bread, kind: food, food: 5, color: "#c79a4e" }
-  - { name: charcoal, kind: material, color: "#3b3129" }
-  - { name: bucket, kind: material, stack: 16, color: "#c9c9cc" }
-  - { name: water_bucket, kind: material, stack: 1, color: "#3a78c8" }
-  - { name: lava_bucket, kind: material, stack: 1, color: "#e2581c" }
-  - { name: bitumen, kind: material, color: "#231b14" }
-  - { name: prospector, kind: material, stack: 1, color: "#d0b04a" }
-  - { name: canister, kind: material, stack: 16, color: "#7f8a63" }
-  - { name: diesel_canister, kind: material, stack: 16, color: "#c7a63a" }
-  - { name: gasoline_canister, kind: material, stack: 16, color: "#d8c95a" }
-  - { name: kerosene_canister, kind: material, stack: 16, color: "#9fc4d4" }
-  - { name: lubricant_canister, kind: material, stack: 16, color: "#8a6a2a" }
-  - { name: heavy_oil_canister, kind: material, stack: 16, color: "#3a2c1c" }
+  - { name: apple, kind: food, food: 4, color: "#d4322c", icon: 24 }
+  - { name: raw_beef, kind: food, food: 3, color: "#b0413e", icon: 25 }
+  - { name: cooked_beef, kind: food, food: 8, color: "#7a3b22", icon: 26 }
+  - { name: bread, kind: food, food: 5, color: "#c79a4e", icon: 27 }
+  - { name: charcoal, kind: material, color: "#3b3129", icon: 28 }
+  - { name: bucket, kind: material, stack: 16, color: "#c9c9cc", icon: 29 }
+  - { name: water_bucket, kind: material, stack: 1, color: "#3a78c8", icon: 30 }
+  - { name: lava_bucket, kind: material, stack: 1, color: "#e2581c", icon: 31 }
+  - { name: bitumen, kind: material, color: "#231b14", icon: 32 }
+  - { name: prospector, kind: material, stack: 1, color: "#d0b04a", icon: 33 }
+  - { name: canister, kind: material, stack: 16, color: "#7f8a63", icon: 34 }
+  - { name: diesel_canister, kind: material, stack: 16, color: "#c7a63a", icon: 35 }
+  - { name: gasoline_canister, kind: material, stack: 16, color: "#d8c95a", icon: 36 }
+  - { name: kerosene_canister, kind: material, stack: 16, color: "#9fc4d4", icon: 37 }
+  - { name: lubricant_canister, kind: material, stack: 16, color: "#8a6a2a", icon: 38 }
+  - { name: heavy_oil_canister, kind: material, stack: 16, color: "#3a2c1c", icon: 39 }

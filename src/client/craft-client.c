@@ -1236,6 +1236,8 @@ craft_client_run(
 		ToggleFullscreen();
 
 	self->camera = lrg_camera3d_new();
+	/* before the renderer meshes anything: it untints the textured blocks */
+	craft_client_assets_load(self);
 	self->renderer = lrg_voxel_renderer_new(self->world);
 	lrg_voxel_renderer_set_mesh_budget(self->renderer,
 	                                   (guint)craft_config_get_int(self->config, "client.graphics.chunk_uploads_per_frame") * 4);
@@ -1319,6 +1321,7 @@ craft_client_run(
 	}
 	lrg_light_set_set_shadow_renderer(self->lights, NULL);
 	lrg_voxel_renderer_release_gpu(self->renderer);
+	craft_client_assets_unload(self);
 	g_clear_object(&self->shadows);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);

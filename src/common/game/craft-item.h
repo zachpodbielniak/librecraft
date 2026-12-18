@@ -80,6 +80,8 @@ craft_tool_type_get_type(void) G_GNUC_CONST;
  * @damage: attack damage
  * @food: hunger restored when eaten
  * @color: (array fixed-size=4): an RGBA colour for icons
+ * @icon: index into the item icon atlas (`data/textures/items.png`), or -1
+ *   for none (block items draw their block's tiles instead)
  *
  * An immutable item definition, shared by reference (copying refs).
  */
@@ -97,6 +99,7 @@ typedef struct
 	gdouble        damage;
 	guint          food;
 	guint8         color[4];
+	gint           icon;
 
 	/*< private >*/
 	gint           ref_count;

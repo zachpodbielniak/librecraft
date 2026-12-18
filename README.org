@@ -12,13 +12,14 @@
 :END:
 librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the [[file:deps/libregnum][libregnum]] engine. It starts where block games usually do (survival and creative, mining, building, monsters, peaceful mode) and adds an industrial layer: oil to prospect for, extract and refine, fuels that power machinery, and programmable in-game computers that control it. Single-player runs a real server inside the client; the dedicated server takes many players and ticks separate parts of the world in parallel. Saves open in =lrgeditor= for bulk editing. Mods are written in C and run through crispy.
 
-[[file:docs/images/m1-overview-noon.png]]
+[[file:docs/images/m7-blocks-and-icons.png]]
+[[file:docs/images/m7-mobs.png]]
 
 ** Status
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.9.0 covers milestones M0 to M6b of [[file:docs/development/roadmap.org][the roadmap]]; the asset pass (M7) is next:
+Version 0.10.0 covers milestones M0 to M7 of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|
@@ -39,7 +40,8 @@ Version 0.9.0 covers milestones M0 to M6b of [[file:docs/development/roadmap.org
 | Computers: sandboxed tallow (tallow 0.38), opt-in native C (crispy), websocket, real-time clock and shared-folder capabilities | done |
 | Mods: client, server and shared; C compiled by crispy; data mods | done |
 | Lagging regions slow only themselves; the Librecraft panel in lrgeditor | done |
-| Textures, models and sounds | M7 |
+| Block textures, item icons, mob models (a rigged, walking zombie) | done |
+| Sounds and music; a texture array in libregnum | later |
 
 * Quick start
 :PROPERTIES:

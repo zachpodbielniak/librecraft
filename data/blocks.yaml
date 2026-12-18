@@ -9,94 +9,133 @@
 # Keys (docs/world/blocks.org): name, color ("#rrggbb" or "#rrggbbaa"),
 # mode (opaque|cutout|transparent|liquid|invisible), emission (0-15),
 # light-opacity (0-15), collidable, smooth, roughness, metallic, tiles.
+# The texture atlas (tools/craft-pack-atlas.sh packs it from assets/src).
+# tiles: indices into it, row major, 8 across; a textured face drawn by
+# the client multiplies the tile with white, other code keeps the colour.
+atlas:
+  path: "textures/blocks.png"
+  tiles-x: 8
+  tiles-y: 8
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
+    tiles: {all: 0}
     color: "#7f8287"
     roughness: 0.95
   - name: dirt
+    tiles: {all: 1}
     color: "#7a5434"
   - name: grass
+    tiles: {top: 2, side: 3, bottom: 1}
     color: "#5f9e3c"
   - name: sand
+    tiles: {all: 4}
     color: "#d8c78c"
   - name: gravel
+    tiles: {all: 5}
     color: "#87807a"
   - name: clay
+    tiles: {all: 6}
     color: "#a3a8b8"
   - name: snow
+    tiles: {all: 7}
     color: "#f2f5f8"
     roughness: 0.6
   - name: ice
+    tiles: {all: 8}
     mode: transparent
     color: "#a9d4f5d0"
     light-opacity: 2
     roughness: 0.05
   - name: bedrock
+    tiles: {all: 9}
     color: "#2b2b2e"
   - name: water
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8b0"
     light-opacity: 2
     collidable: false
     roughness: 0.1
   - name: lava
+    tiles: {all: 15}
     mode: liquid
     color: "#e2581cf0"
     emission: 15
     collidable: false
   - name: sandstone
+    tiles: {side: 10, top: 61, bottom: 61}
     color: "#cdb57c"
   - name: deepslate
+    tiles: {all: 11}
     color: "#4d4e55"
   - name: obsidian
+    tiles: {all: 12}
     color: "#1c1526"
     roughness: 0.2
   # ── wood and plants ───────────────────────────────────────────────────
   - name: oak_log
+    tiles: {side: 16, top: 17, bottom: 17}
     color: "#6b4a2b"
   - name: oak_leaves
+    tiles: {all: 18}
     mode: cutout
     color: "#3f7d2e"
     light-opacity: 1
   - name: oak_planks
+    tiles: {all: 19}
     color: "#b08454"
   - name: spruce_log
+    tiles: {side: 20, top: 21, bottom: 21}
     color: "#4a3420"
   - name: spruce_leaves
+    tiles: {all: 22}
     mode: cutout
     color: "#2d5a35"
     light-opacity: 1
   - name: cactus
+    tiles: {side: 23, top: 60, bottom: 60}
     color: "#4f8a3a"
   # ── ores and raw materials ────────────────────────────────────────────
   - name: coal_ore
+    tiles: {all: 24}
     color: "#45474b"
   - name: iron_ore
+    tiles: {all: 25}
     color: "#a08a78"
   - name: copper_ore
+    tiles: {all: 26}
     color: "#b5714f"
   - name: tin_ore
+    tiles: {all: 27}
     color: "#b9bcc4"
   - name: gold_ore
+    tiles: {all: 28}
     color: "#d8b33a"
   - name: oil_shale
+    tiles: {all: 29}
     color: "#2f2a24"
   # ── building ──────────────────────────────────────────────────────────
   - name: cobblestone
+    tiles: {all: 13}
     color: "#6f7175"
   - name: stone_bricks
+    tiles: {all: 32}
     color: "#8d9095"
   - name: bricks
+    tiles: {all: 33}
     color: "#a2493a"
   - name: glass
+    tiles: {all: 34}
     mode: transparent
     color: "#cfe9ff70"
     light-opacity: 0
     roughness: 0.05
   - name: concrete
+    tiles: {all: 35}
     color: "#c4c4c0"
   - name: steel_block
+    tiles: {all: 36}
     color: "#9aa3ad"
     metallic: 1.0
     roughness: 0.35
@@ -108,105 +147,130 @@ blocks:
     light-opacity: 0
     collidable: false
   - name: lamp
+    tiles: {all: 37}
     color: "#fff1c2"
     emission: 15
   # ── added in 0.2.0 (survival) ─────────────────────────────────────────
   - name: crafting_table
+    tiles: {side: 39, top: 38, bottom: 19}
     color: "#9c6b3c"
   - name: tnt
+    tiles: {side: 40, top: 41, bottom: 41}
     color: "#c8402e"
   - name: furnace
+    tiles: {side: 42, top: 43, bottom: 43}
     color: "#5d5e62"
     # state 1 (burning, set by the furnace's block entity) draws furnace_lit
     variants:
       1: furnace_lit
   # ── added in 0.4.0 (block entities, fluids) ──────────────────────────
   - name: chest
+    tiles: {side: 45, top: 46, bottom: 46}
     color: "#a8773f"
   # flowing fluids: the number is the distance from the source
   - name: water_flow_1
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8a0"
     light-opacity: 2
     collidable: false
   - name: water_flow_2
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8a0"
     light-opacity: 2
     collidable: false
   - name: water_flow_3
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8a0"
     light-opacity: 2
     collidable: false
   - name: water_flow_4
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8a0"
     light-opacity: 2
     collidable: false
   - name: water_flow_5
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8a0"
     light-opacity: 2
     collidable: false
   - name: water_flow_6
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8a0"
     light-opacity: 2
     collidable: false
   - name: water_flow_7
+    tiles: {all: 14}
     mode: liquid
     color: "#3a78c8a0"
     light-opacity: 2
     collidable: false
   - name: lava_flow_1
+    tiles: {all: 15}
     mode: liquid
     color: "#e2581ce0"
     emission: 13
     collidable: false
   - name: lava_flow_2
+    tiles: {all: 15}
     mode: liquid
     color: "#e2581ce0"
     emission: 12
     collidable: false
   - name: lava_flow_3
+    tiles: {all: 15}
     mode: liquid
     color: "#e2581ce0"
     emission: 11
     collidable: false
   # ── added in 0.5.0 (oil and industry) ────────────────────────────────
   - name: crude_oil
+    tiles: {all: 30}
     mode: liquid
     color: "#1b1712e8"
     light-opacity: 15
     collidable: false
   - name: oil_seep
+    tiles: {all: 31}
     color: "#2a2119"
     roughness: 0.3
   - name: cable
+    tiles: {all: 48}
     color: "#b5652b"
     metallic: 0.8
   - name: pipe
+    tiles: {all: 49}
     color: "#8f9498"
     metallic: 0.7
   - name: combustion_generator
+    tiles: {side: 50, top: 59, bottom: 59}
     color: "#6e3b2c"
     metallic: 0.4
   - name: pumpjack
+    tiles: {side: 52, top: 59, bottom: 59}
     color: "#c9a227"
     metallic: 0.5
   - name: tank
+    tiles: {side: 53, top: 54, bottom: 54}
     color: "#5e7a8c"
     metallic: 0.6
   - name: refinery
+    tiles: {side: 55, top: 59, bottom: 59}
     color: "#9aa3ab"
     metallic: 0.7
   # ── added in 0.6.0 (computers) ───────────────────────────────────────
   - name: computer
+    tiles: {side: 57, top: 58, bottom: 58}
     color: "#c4c7c9"
     emission: 6
   # ── added in 0.9.0 (block states) ────────────────────────────────────
   # how a burning furnace looks (the furnace's variant for state 1); it
   # is never placed itself
   - name: furnace_lit
+    tiles: {side: 44, top: 43, bottom: 43}
     color: "#d8742c"

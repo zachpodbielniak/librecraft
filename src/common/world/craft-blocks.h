@@ -33,6 +33,11 @@ craft_blocks_check_names(
 	GError                **error
 );
 
+void
+craft_blocks_untint_textured(
+	LrgVoxelBlockRegistry *registry
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_BLOCKS_H */

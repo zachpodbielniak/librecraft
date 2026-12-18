@@ -144,7 +144,10 @@ draw_icon(
 	def = craft_item_registry_get(self->items, st->item);
 	c = item_color(self, st->item);
 	dark = (Color){ (guint8)(c.r * 0.65), (guint8)(c.g * 0.65), (guint8)(c.b * 0.65), 255 };
-	if (def == NULL || def->kind == CRAFT_ITEM_KIND_BLOCK)
+	/* the painted icon when there is one; the shapes are the fallback */
+	if (craft_client_draw_item_art(self, def, x, y, size))
+		;
+	else if (def == NULL || def->kind == CRAFT_ITEM_KIND_BLOCK)
 	{
 		DrawRectangle(x + inset, y + inset, w, w / 2, c);
 		DrawRectangle(x + inset, y + inset + w / 2, w, w - w / 2, dark);
@@ -155,19 +158,20 @@ draw_icon(
 		           (Vector2){ (gfloat)(x + size - inset * 2), (gfloat)(y + inset * 2) }, (gfloat)MAX(2, scale * 2),
 		           (Color){ 120, 85, 50, 255 });
 		DrawRectangle(x + size / 2, y + inset, w / 2, w / 3, c);
-		if (def->durability > 0 && st->damage > 0)
-		{
-			gfloat left = 1.0f - (gfloat)st->damage / (gfloat)def->durability;
-
-			DrawRectangle(x + inset, y + size - inset, w, MAX(1, scale), (Color){ 0, 0, 0, 255 });
-			DrawRectangle(x + inset, y + size - inset, (gint)(w * left), MAX(1, scale),
-			              (Color){ (guint8)(255 * (1.0f - left)), (guint8)(255 * left), 0, 255 });
-		}
 	}
 	else
 	{
 		DrawPoly((Vector2){ (gfloat)(x + size / 2), (gfloat)(y + size / 2) }, def->kind == CRAFT_ITEM_KIND_FOOD ? 8 : 5,
 		         (gfloat)w / 2.0f, 0.0f, c);
+	}
+	/* a worn tool's wear, over either picture */
+	if (def != NULL && def->kind == CRAFT_ITEM_KIND_TOOL && def->durability > 0 && st->damage > 0)
+	{
+		gfloat left = 1.0f - (gfloat)st->damage / (gfloat)def->durability;
+
+		DrawRectangle(x + inset, y + size - inset, w, MAX(1, scale), (Color){ 0, 0, 0, 255 });
+		DrawRectangle(x + inset, y + size - inset, (gint)(w * left), MAX(1, scale),
+		              (Color){ (guint8)(255 * (1.0f - left)), (guint8)(255 * left), 0, 255 });
 	}
 	if (st->count > 1)
 	{
@@ -680,8 +684,9 @@ craft_client_draw_inventory(
 /*
  * draw_entities:
  *
- * Simple shapes until models exist: a spinning item cube, a flashing TNT
- * block, and boxy zombies, spiders and cows facing where they walk.
+ * A bobbing item cube, a flashing TNT block, and the mobs with their
+ * models (craft_client_draw_mob), or as boxes facing where they walk when
+ * a model is missing.
  * Positions are interpolated over a server tick.
  */
 void
@@ -719,6 +724,10 @@ craft_client_draw_entities(
 			gboolean flash = ((gint)(age * 4.0f)) % 2 == 1;
 
 			DrawCube(c, 0.98f, 0.98f, 0.98f, flash ? (Color){ 250, 250, 250, 255 } : (Color){ 200, 64, 46, 255 });
+		}
+		else if (craft_client_draw_mob(self, e, p))
+		{
+			/* drawn with its model */
 		}
 		else if (g_strcmp0(e->kind, "zombie") == 0)
 		{

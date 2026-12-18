@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T15:00:00-0500
-#+version: 0.9.0
+#+updated: 2026-12-18T16:00:00-0500
+#+version: 0.10.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -20,4 +20,5 @@
 | M5c | tallow computers (tallow 0.38: resumable suet tasks), opt-in native crispy computers, =/runtime=, websocket, real-time clock and shared-folder capabilities | done (0.9.0) |
 | M6 | mods: manifests, sides, crispy-compiled code mods with commands and HUD hooks, data mods, the shared-mod handshake | done (0.8.0) |
 | M6b | lagging regions no longer hold up the others; the Librecraft panel in lrgeditor | done (0.9.0) |
-| M7 | textures, models and sounds (PixelLab/Meshy, quoted for credits and confirmed first); texture-array rendering upstream | next |
+| M7 | block textures (64 tiles), item icons (40), mob models (zombie rigged and walking, spider, cow); provenance in =assets/manifest.yaml= | done (0.10.0) |
+| M7b | sounds and music; texture-array rendering and facing block state upstream; machine models | next |

@@ -3,23 +3,78 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs assets
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T16:00:00-0500
+#+version: 0.2.0
 
-Status: blocks are flat colours today; the asset pass is milestone M6 (textures may come earlier).
+Status (0.10.0): blocks are textured, items have icons, and zombies, spiders and cows are models; the zombie is rigged and walks.  Sounds and music are not made yet (PixelLab's audio needs a higher plan tier).
 
-* Plan
+[[file:../images/m7-blocks-and-icons.png]]
+[[file:../images/m7-mobs.png]]
+
+* What is shipped
 :PROPERTIES:
-:CUSTOM_ID: plan
+:CUSTOM_ID: shipped
 :END:
-| Asset | Tool | Notes |
-|-------+------+-------|
-| block textures | PixelLab | 32 × 32 tiles; libregnum's voxel renderer takes one atlas today, a texture array is on the upstream list |
-| item icons, UI | PixelLab | |
-| mobs | Meshy (smart topology, rigged) | low polygon budgets |
-| machines, multiblocks | voxel models (=.vox=) | libregnum loads MagicaVoxel and Qubicle |
-| sounds, music | PixelLab | |
+| File | What | Made with |
+|------+------+-----------|
+| =data/textures/blocks.png= | the voxel atlas: 64 tiles of 32 px, 8 across | PixelLab =create_tiles_pro=, four 16-tile sheets |
+| =data/textures/items.png= | 40 item icons of 32 px, 8 across | PixelLab =create_1_direction_object=, one 64-candidate pack |
+| =data/models/zombie.glb= | rigged zombie with its walk cycle | Meshy =meshy-t2.5= smart topology, refined, rigged |
+| =data/models/spider.glb=, =cow.glb= | unrigged models | Meshy =meshy-t2.5= smart topology, refined |
 
-Every generation costs credits: the cost is stated and approved before anything is generated. =assets/manifest.yaml= records each asset's tool, prompt, date and source, so the provenance of everything shipped is known.
+=assets/manifest.yaml= records each one's job ids, prompts, date and cost; =assets/src/= keeps the individual generated tiles and icons.  The pass cost 50 PixelLab generations and 50 Meshy credits.
+
+* Block textures
+:PROPERTIES:
+:CUSTOM_ID: blocks
+:END:
+=data/blocks.yaml= names the atlas at the top (=atlas: { path, tiles-x, tiles-y }=) and gives each block =tiles:= by face: =all=, =side=, =top=, =bottom= or a single face (=pos-x= ... =neg-z=); single faces override =all= and =side=.  A tile's index is its position in the atlas, row major from the top left:
+
+| Tiles | Sheet |
+|-------+-------|
+| 0-15 | terrain: stone, dirt, grass top, grass side, sand, gravel, clay, snow, ice, bedrock, sandstone, deepslate, obsidian, cobblestone, water, lava |
+| 16-31 | wood and ores: oak bark, oak rings, oak leaves, planks, spruce bark, spruce rings, spruce needles, cactus side, coal/iron/copper/tin/gold ore, oil shale, crude oil, oil seep |
+| 32-47 | building: stone bricks, bricks, glass, concrete, steel, lamp, crafting table top/side, TNT side/top, furnace front/side/front lit, chest front/top/side |
+| 48-63 | industry: cable, pipe, generator front/side, pumpjack, tank side/top, refinery front/side, computer front/side, machine top, cactus top, sandstone top, snowy grass side, steel grate |
+
+Blocks have no facing yet, so a machine shows its front on all four sides.  The torch keeps its colour (a cutout with no tile).
+
+The voxel mesher multiplies a face's tile with the block's colour.  The =color:= values stay the untextured look, which the item icons fall back to and dropped items use, so the client calls =craft_blocks_untint_textured()= on its own registry once its window opens: every block with a tile becomes white (keeping its alpha: water and lava stay translucent).  The server never draws and keeps the colours.
+
+* Item icons
+:PROPERTIES:
+:CUSTOM_ID: items
+:END:
+=data/items.yaml= gives each item =icon: N=, an index into =data/textures/items.png=.  Block items have no icon: the HUD draws the block's side tile, inset.  A tool's wear bar draws over its icon.  An item without art, or a data directory without the textures, draws the old coloured shapes.
+
+* Mob models
+:PROPERTIES:
+:CUSTOM_ID: mobs
+:END:
+=src/client/craft-client-assets.c= loads one model per mob kind and fits it into a height and width (zombie 1.9 × 1.0 blocks, spider 0.9 × 1.4, cow 1.4 × 1.0), turned so the model's +Z faces where the mob walks.
+
+- Rigged (zombie): Meshy's rig stores the mesh at 1/100 under an armature node with the inverse scale; raylib skins without node transforms, so every vertex would collapse onto its bone.  The loader scales the vertices by the power of ten that matches the skeleton (from the bind pose) and re-uploads them before the first pose; the walk cycle plays while the mob moves.
+- Unrigged (spider, cow): Meshy only rigs bipeds, so these bob a little while they walk.
+
+A missing or broken model leaves the box figure in its place.
+
+* Making more
+:PROPERTIES:
+:CUSTOM_ID: making-more
+:END:
+1. Quote the cost and get it approved: every generation spends credits.
+2. Generate; download the results into =assets/src/= (a new block sheet is a new directory, appended to =BLOCK_SHEETS= in =tools/craft-pack-atlas.sh=; new icons continue the =frame_N= numbering).
+3. Run =tools/craft-pack-atlas.sh= (needs ImageMagick 7); it rewrites =data/textures/*.png=.  Grow =atlas.tiles-y= in =data/blocks.yaml= when the atlas gets taller.
+4. Point blocks (=tiles:=) and items (=icon:=) at the new indices; never move an existing index.
+5. Add an entry to =assets/manifest.yaml=.
+
+* Still to do
+:PROPERTIES:
+:CUSTOM_ID: todo
+:END:
+- A texture array in libregnum, so textured faces can greedy-merge (today every textured face is its own quad) and atlas bleeding at mip levels is impossible.
+- Facing block state, so a furnace's front is on one side.
+- Sounds and music.
+- Models for machines and multiblocks (=.vox=).
 
 The application icon (=data/icons/librecraft-256.png=) is drawn by a small script, not generated.

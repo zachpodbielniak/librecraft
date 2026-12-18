@@ -7,6 +7,7 @@
 #include <librecraft.h>
 
 #include <glib/gstdio.h>
+#include <string.h>
 
 typedef struct
 {
@@ -67,6 +68,87 @@ test_items(
 	g_assert_cmpuint(pick->max_stack, ==, 1);
 	g_assert_cmpuint(craft_item_registry_get(g->items, ID("apple"))->food, ==, 4);
 	g_assert_null(craft_item_registry_get(g->items, CRAFT_ITEM_NONE));
+}
+
+/* the art: every data item has its own icon, every block but the torch
+ * has a tile on each face inside the atlas, and untinting keeps alpha and
+ * leaves the items' colours alone */
+static void
+test_art(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(GHashTable) icons = g_hash_table_new(g_direct_hash, g_direct_equal);
+	g_autofree gchar *atlas_path = NULL;
+	const gchar *atlas;
+	guint tiles_x = 0;
+	guint tiles_y = 0;
+	guint n_blocks = lrg_voxel_block_registry_get_count(g->blocks);
+	guint16 grass = lrg_voxel_block_registry_lookup(g->blocks, "grass");
+	guint16 water = lrg_voxel_block_registry_lookup(g->blocks, "water");
+	guint16 torch = lrg_voxel_block_registry_lookup(g->blocks, "torch");
+	guint8 before[4];
+	guint8 after[4];
+	guint8 item_rgba[4];
+	guint id;
+
+	(void)data;
+
+	/* the atlas is named and shipped */
+	atlas = lrg_voxel_block_registry_get_atlas(g->blocks, &tiles_x, &tiles_y);
+	g_assert_nonnull(atlas);
+	g_assert_cmpuint(tiles_x, ==, 8);
+	atlas_path = g_build_filename(craft_get_data_dir(), "textures", "blocks.png", NULL);
+	g_assert_true(g_file_test(atlas_path, G_FILE_TEST_IS_REGULAR));
+
+	/* blocks: a tile on every face, inside the atlas */
+	for (id = 1; id < n_blocks; id++)
+	{
+		guint face;
+
+		for (face = 0; face < 6; face++)
+		{
+			guint16 tile = lrg_voxel_block_registry_get_tile(g->blocks, (guint16)id, (LrgVoxelFace)face);
+
+			if (id == torch)
+				g_assert_cmpuint(tile, ==, LRG_VOXEL_BLOCK_NO_TILE);
+			else
+				g_assert_cmpuint(tile, <, tiles_x * tiles_y);
+		}
+	}
+
+	/* items: blocks draw their tiles, every other item has its own icon */
+	for (id = 1; id < craft_item_registry_get_count(g->items); id++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(g->items, (guint16)id);
+
+		if (def->kind == CRAFT_ITEM_KIND_BLOCK)
+		{
+			g_assert_cmpint(def->icon, ==, -1);
+			continue;
+		}
+		g_assert_cmpint(def->icon, >=, 0);
+		g_assert_cmpint(def->icon, <, 40);
+		g_assert_false(g_hash_table_contains(icons, GINT_TO_POINTER(def->icon)));
+		g_hash_table_add(icons, GINT_TO_POINTER(def->icon));
+	}
+
+	/* untinting: textured blocks go white, alpha stays, the torch and the
+	 * item colours (copied at load) do not change */
+	lrg_voxel_block_registry_get_color(g->blocks, grass, before);
+	g_assert_false(before[0] == 255 && before[1] == 255 && before[2] == 255);
+	lrg_voxel_block_registry_get_color(g->blocks, water, before);
+	craft_blocks_untint_textured(g->blocks);
+	lrg_voxel_block_registry_get_color(g->blocks, water, after);
+	g_assert_cmpuint(after[0], ==, 255);
+	g_assert_cmpuint(after[3], ==, before[3]);
+	g_assert_cmpuint(after[3], <, 255);
+	lrg_voxel_block_registry_get_color(g->blocks, grass, after);
+	g_assert_cmpuint(after[0] & after[1] & after[2], ==, 255);
+	lrg_voxel_block_registry_get_color(g->blocks, torch, after);
+	g_assert_false(after[0] == 255 && after[1] == 255 && after[2] == 255);
+	memcpy(item_rgba, craft_item_registry_get(g->items, ID("grass"))->color, 4);
+	g_assert_false(item_rgba[0] == 255 && item_rgba[1] == 255 && item_rgba[2] == 255);
 }
 
 /* breaking times, harvesting and drops */
@@ -640,6 +722,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/game/items", Game, NULL, game_setup, test_items, game_teardown);
+	g_test_add("/game/art", Game, NULL, game_setup, test_art, game_teardown);
 	g_test_add("/game/materials", Game, NULL, game_setup, test_materials, game_teardown);
 	g_test_add("/game/inventory-add", Game, NULL, game_setup, test_inventory_add, game_teardown);
 	g_test_add("/game/inventory-click", Game, NULL, game_setup, test_inventory_click, game_teardown);

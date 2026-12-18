@@ -1,0 +1,145 @@
+-- librecraft shell
+--
+-- Commands: help, ls, cat, write <file>, rm <path>, mkdir <path>, clear,
+-- id, peripherals, info <side>, on <side>, off <side>, lua, reboot,
+-- shutdown.  "= <expression>" evaluates Lua and prints the result.  Any
+-- other word runs rom/programs/<word>.lua or <word>.lua from the
+-- computer's own files.
+
+local commands = {}
+
+local function words(line)
+  local t = {}
+  for w in line:gmatch("%S+") do t[#t + 1] = w end
+  return t
+end
+
+function commands.help()
+  print("help ls cat write rm mkdir clear id")
+  print("peripherals info on off lua reboot shutdown")
+  print("= <lua expression>   programs: " .. table.concat(fs.list("rom/programs"), " "))
+end
+
+function commands.ls(path)
+  local list, err = fs.list(path or "")
+  if not list then print(err); return end
+  for _, name in ipairs(list) do
+    local full = (path and path ~= "" and (path .. "/") or "") .. name
+    print(fs.isDir(full) and (name .. "/") or name)
+  end
+end
+commands.dir = commands.ls
+
+function commands.cat(path)
+  if not path then print("cat <file>"); return end
+  local text, err = fs.read(path)
+  if not text then print(err); return end
+  write(text)
+  if text:sub(-1) ~= "\n" then print() end
+end
+
+-- write <file>: type lines; a line with a single "." ends it
+function commands.write(path)
+  if not path then print("write <file>"); return end
+  local lines = {}
+  print("Type lines; '.' alone ends.")
+  while true do
+    write(": ")
+    local line = read()
+    if line == "." then break end
+    lines[#lines + 1] = line
+  end
+  local ok, err = fs.write(path, table.concat(lines, "\n") .. "\n", false)
+  print(ok and ("wrote " .. path) or err)
+end
+
+function commands.rm(path)
+  if not path then print("rm <path>"); return end
+  local ok, err = fs.delete(path)
+  if not ok then print(err) end
+end
+
+function commands.mkdir(path)
+  if not path then print("mkdir <path>"); return end
+  local ok, err = fs.makeDir(path)
+  if not ok then print(err) end
+end
+
+function commands.clear()
+  term.clear()
+  term.setCursorPos(1, 1)
+end
+
+function commands.id()
+  print("This is computer " .. string.format("%08x", os.getComputerID()))
+end
+
+function commands.peripherals()
+  local names = peripheral.getNames()
+  if #names == 0 then print("no peripherals") end
+  for _, side in ipairs(names) do print(side .. ": " .. peripheral.getType(side)) end
+end
+
+function commands.info(side)
+  if not side then print("info <side>"); return end
+  local info, err = peripheral.call(side, "getInfo")
+  if not info then print(err); return end
+  print(info.kind .. (info.enabled and " (on)" or " (off)"))
+  for label, v in pairs(info.bars) do print(string.format("  %-34s %3d%%", label, math.floor(v * 100 + 0.5))) end
+end
+
+function commands.on(side) peripheral.call(side, "setEnabled", true) end
+function commands.off(side) peripheral.call(side, "setEnabled", false) end
+
+function commands.lua()
+  print("Lua prompt; 'exit' leaves.")
+  local env = setmetatable({}, { __index = _G })
+  while true do
+    write("lua> ")
+    local line = read()
+    if line == "exit" then return end
+    local f, err = loadstring("return " .. line, "=lua")
+    if not f then f, err = loadstring(line, "=lua") end
+    if not f then print(err) else
+      setfenv(f, env)
+      local res = { pcall(f) }
+      if not res[1] then print(res[2]) elseif #res > 1 then print(unpack(res, 2)) end
+    end
+  end
+end
+
+function commands.reboot() os.reboot(); sleep(1) end
+function commands.shutdown() os.shutdown(); sleep(1) end
+
+local function run(line)
+  if line:sub(1, 1) == "=" then
+    local f, err = loadstring("return " .. line:sub(2), "=expr")
+    if not f then print(err); return end
+    local res = { pcall(f) }
+    if not res[1] then print(res[2]) else print(unpack(res, 2)) end
+    return
+  end
+  local w = words(line)
+  if #w == 0 then return end
+  local name = table.remove(w, 1)
+  if commands[name] then
+    local ok, err = pcall(commands[name], unpack(w))
+    if not ok then print(err) end
+    return
+  end
+  for _, path in ipairs({ "rom/programs/" .. name .. ".lua", name .. ".lua", name }) do
+    if fs.exists(path) and not fs.isDir(path) then
+      os.run({}, path, unpack(w))
+      return
+    end
+  end
+  print("No such program: " .. name)
+end
+
+print("Type 'help' for commands.")
+if fs.exists("startup.lua") then run("startup") end
+while true do
+  write("> ")
+  local line = read()
+  run(line)
+end

@@ -28,8 +28,9 @@ G_BEGIN_DECLS
  * 3. blockdata/: block entities (chests, furnaces) and pending block
  *    ticks (flowing fluids), per section of 4 x 4 chunk columns.
  * 4. oil.yaml: what has been pumped from each oil reservoir.
+ * 5. computers/<id>/: the files of each computer.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (4)
+#define CRAFT_WORLD_FORMAT_VERSION (5)
 
 /**
  * CraftWorldUpgradeContext:

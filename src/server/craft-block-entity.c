@@ -15,6 +15,7 @@
 typedef struct
 {
 	gint            pos[3];
+	gboolean        disabled;      /* switched off (by a computer) */
 	CraftInventory *inventory;   /* (owned) (nullable) */
 	gulong          inventory_handler;
 } CraftBlockEntityPrivate;
@@ -51,6 +52,8 @@ craft_block_entity_real_save(
 
 	if (p->inventory != NULL)
 		g_variant_dict_insert_value(state, "items", craft_inventory_to_variant(p->inventory));
+	if (p->disabled)
+		g_variant_dict_insert(state, "disabled", "b", TRUE);
 }
 
 static void
@@ -61,6 +64,7 @@ craft_block_entity_real_load(
 	CraftBlockEntityPrivate *p = craft_block_entity_get_instance_private(self);
 	g_autoptr(GVariant) items = NULL;
 
+	g_variant_lookup(state, "disabled", "b", &p->disabled);
 	if (p->inventory == NULL)
 		return;
 	items = g_variant_lookup_value(state, "items", G_VARIANT_TYPE("a(qqq)"));
@@ -212,6 +216,45 @@ craft_block_entity_get_inventory(
 }
 
 /**
+ * craft_block_entity_get_enabled:
+ * @self: a block entity
+ *
+ * Returns: whether it is switched on (a disabled machine does nothing)
+ */
+gboolean
+craft_block_entity_get_enabled(
+	CraftBlockEntity *self
+){
+	CraftBlockEntityPrivate *p;
+
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), FALSE);
+	p = craft_block_entity_get_instance_private(self);
+	return !p->disabled;
+}
+
+/**
+ * craft_block_entity_set_enabled:
+ * @self: a block entity
+ * @enabled: switch it on or off
+ *
+ * Switches it; a disabled block entity is not ticked.
+ */
+void
+craft_block_entity_set_enabled(
+	CraftBlockEntity *self,
+	gboolean          enabled
+){
+	CraftBlockEntityPrivate *p;
+
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	p = craft_block_entity_get_instance_private(self);
+	if (p->disabled == !enabled)
+		return;
+	p->disabled = !enabled;
+	craft_block_entity_changed(self);
+}
+
+/**
  * craft_block_entity_tick:
  * @self: a block entity
  * @ctx: the region's tick context
@@ -227,7 +270,7 @@ craft_block_entity_tick(
 
 	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
 	klass = CRAFT_BLOCK_ENTITY_GET_CLASS(self);
-	if (klass->tick != NULL)
+	if (klass->tick != NULL && craft_block_entity_get_enabled(self))
 		klass->tick(self, ctx);
 }
 
@@ -627,5 +670,7 @@ craft_block_entity_new_for_block(
 		craft_block_entity_set_inventory(CRAFT_BLOCK_ENTITY(f), craft_inventory_new(3, items));
 		return CRAFT_BLOCK_ENTITY(f);
 	}
+	if (g_strcmp0(block, "computer") == 0)
+		return craft_computer_new(items);
 	return craft_machine_new_for_block(block, items, smelting);
 }

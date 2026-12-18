@@ -129,6 +129,31 @@ upgrade_3_to_4(
 	                                 "reservoirs: []\n", -1, error);
 }
 
+/* ── format 4 → 5 ────────────────────────────────────────────────────── */
+
+/*
+ * upgrade_4_to_5:
+ *
+ * Format 5 keeps each computer's files in computers/<id>/; older worlds
+ * had no computers.
+ */
+static gboolean
+upgrade_4_to_5(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *dir = g_build_filename(ctx->world_dir, "computers", NULL);
+
+	(void)user_data;
+	if (g_mkdir_with_parents(dir, 0755) != 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create %s: %s", dir, g_strerror(errno));
+		return FALSE;
+	}
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -146,4 +171,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_2_to_3, NULL, NULL);
 	craft_world_upgrader_add_step(self, 3, "add oil.yaml for reservoir depletion",
 	                              upgrade_3_to_4, NULL, NULL);
+	craft_world_upgrader_add_step(self, 4, "add computers/ for computer files",
+	                              upgrade_4_to_5, NULL, NULL);
 }

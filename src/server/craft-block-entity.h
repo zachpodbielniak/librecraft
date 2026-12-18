@@ -101,6 +101,17 @@ craft_block_entity_get_inventory(
 	CraftBlockEntity *self
 );
 
+gboolean
+craft_block_entity_get_enabled(
+	CraftBlockEntity *self
+);
+
+void
+craft_block_entity_set_enabled(
+	CraftBlockEntity *self,
+	gboolean          enabled
+);
+
 void
 craft_block_entity_tick(
 	CraftBlockEntity *self,

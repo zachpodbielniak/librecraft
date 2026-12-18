@@ -1,0 +1,939 @@
+/* craft-computer.c - programmable computers
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A computer is a block entity with a terminal (51 x 19 characters), a
+ * folder of its own (computers/<id>/ in the world, under a quota, with
+ * the read-only rom/ of the game data mounted inside), an event queue and
+ * a sandboxed runtime (CraftComputerVm) running its BIOS.
+ *
+ * It runs on its region's tick.  Every tick it turns due timers into
+ * events and resumes the program with each queued event it waits for,
+ * up to a few events a tick.  A program must yield (wait for an event)
+ * within the instruction budget, or it is stopped: computers can never
+ * hold up the server.  The runtime's state is not saved; a computer that
+ * was on boots again when its chunk loads, and its files stay.
+ *
+ * The host API below is the whole world a program sees.  Runtimes bind
+ * it to their language; it is the same for all of them.
+ */
+
+#include "craft-server-private.h"
+
+#include <glib/gstdio.h>
+
+#define EVENTS_PER_TICK (32)
+#define QUEUE_MAX       (256)
+#define TICKS_PER_SEC   (20.0)
+
+typedef struct
+{
+	guint   id;
+	guint64 due;
+} Timer;
+
+struct _CraftComputer
+{
+	CraftBlockEntity   parent_instance;
+
+	CraftItemRegistry *items;          /* (owned) */
+	guint32            id;
+	gboolean           on;
+	gchar             *world_dir;
+	gchar             *rom_dir;
+	CraftComputerLimits limits;
+
+	CraftComputerVm   *vm;             /* (owned) (nullable) while running */
+	gchar             *filter;         /* (nullable) what the program waits for */
+	GQueue            *events;         /* (element-type GVariant) `(sav)` */
+	GArray            *timers;         /* (element-type Timer) */
+	guint              next_timer;
+	guint64            ticks;
+	gboolean           halt;           /* the program asked to stop */
+	gboolean           reboot;         /* ...and start again */
+
+	gunichar           screen[CRAFT_TERM_HEIGHT][CRAFT_TERM_WIDTH];
+	gint               cx;
+	gint               cy;
+	gboolean           screen_dirty;
+
+	CraftEntityTick   *ctx;            /* (unowned) set during a tick only */
+};
+
+G_DEFINE_FINAL_TYPE(CraftComputer, craft_computer, CRAFT_TYPE_BLOCK_ENTITY)
+
+/* ── the runtime interface ───────────────────────────────────────────── */
+
+G_DEFINE_INTERFACE(CraftComputerVm, craft_computer_vm, G_TYPE_OBJECT)
+
+static void
+craft_computer_vm_default_init(
+	CraftComputerVmInterface *iface
+){
+	(void)iface;
+}
+
+/**
+ * craft_computer_vm_boot:
+ * @self: a runtime
+ * @computer: the computer it runs for (its host API)
+ * @bios: the BIOS source
+ * @error: return location for a #GError
+ *
+ * Returns: %TRUE when the BIOS loaded
+ */
+gboolean
+craft_computer_vm_boot(
+	CraftComputerVm  *self,
+	CraftComputer    *computer,
+	const gchar      *bios,
+	GError          **error
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER_VM(self), FALSE);
+	return CRAFT_COMPUTER_VM_GET_IFACE(self)->boot(self, computer, bios, error);
+}
+
+/**
+ * craft_computer_vm_resume:
+ * @self: a booted runtime
+ * @event: (nullable): the event `(sav)`, %NULL for the first run
+ * @budget: instructions it may run before it must wait again
+ * @filter: (out) (transfer full) (optional) (nullable): what it waits for
+ * @message: (out) (transfer full) (optional) (nullable): why it failed
+ *
+ * Returns: whether it waits, ended or failed
+ */
+CraftComputerVmStatus
+craft_computer_vm_resume(
+	CraftComputerVm  *self,
+	GVariant         *event,
+	guint64           budget,
+	gchar           **filter,
+	gchar           **message
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER_VM(self), CRAFT_COMPUTER_VM_FAILED);
+	return CRAFT_COMPUTER_VM_GET_IFACE(self)->resume(self, event, budget, filter, message);
+}
+
+/* ── lifecycle ───────────────────────────────────────────────────────── */
+
+static void
+stop_vm(
+	CraftComputer *self
+){
+	g_clear_object(&self->vm);
+	g_clear_pointer(&self->filter, g_free);
+	g_queue_clear_full(self->events, (GDestroyNotify)g_variant_unref);
+	g_array_set_size(self->timers, 0);
+}
+
+static void
+craft_computer_dispose(
+	GObject *object
+){
+	CraftComputer *self = CRAFT_COMPUTER(object);
+
+	stop_vm(self);
+	g_clear_object(&self->items);
+	G_OBJECT_CLASS(craft_computer_parent_class)->dispose(object);
+}
+
+static void
+craft_computer_finalize(
+	GObject *object
+){
+	CraftComputer *self = CRAFT_COMPUTER(object);
+
+	g_queue_free(self->events);
+	g_array_unref(self->timers);
+	g_free(self->world_dir);
+	g_free(self->rom_dir);
+	g_free(self->filter);
+	G_OBJECT_CLASS(craft_computer_parent_class)->finalize(object);
+}
+
+/* writes a whole line of the terminal, for messages from the host */
+static void
+term_line(
+	CraftComputer *self,
+	const gchar   *text
+){
+	if (self->cx > 0)
+	{
+		self->cx = 0;
+		self->cy++;
+	}
+	if (self->cy >= CRAFT_TERM_HEIGHT)
+	{
+		craft_computer_term_scroll(self, self->cy - CRAFT_TERM_HEIGHT + 1);
+		self->cy = CRAFT_TERM_HEIGHT - 1;
+	}
+	craft_computer_term_write(self, text);
+	self->cx = 0;
+	self->cy++;
+}
+
+/*
+ * run:
+ *
+ * Resumes the program with @event and handles how it stopped.
+ */
+static void
+run(
+	CraftComputer *self,
+	GVariant      *event
+){
+	g_autofree gchar *message = NULL;
+	CraftComputerVmStatus status;
+
+	g_clear_pointer(&self->filter, g_free);
+	status = craft_computer_vm_resume(self->vm, event, self->limits.instructions, &self->filter, &message);
+	if (self->halt)
+	{
+		/* os.shutdown() or os.reboot(): a reboot boots on the next tick */
+		self->halt = FALSE;
+		stop_vm(self);
+		self->on = self->reboot;
+		self->reboot = FALSE;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		return;
+	}
+	if (status == CRAFT_COMPUTER_VM_WAITING)
+		return;
+	if (status == CRAFT_COMPUTER_VM_FAILED)
+		term_line(self, message != NULL ? message : "the program failed");
+	stop_vm(self);
+	self->on = FALSE;
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+}
+
+/* the BIOS from the game data, booted in a fresh runtime */
+static void
+boot(
+	CraftComputer *self
+){
+	g_autofree gchar *path = g_build_filename(self->rom_dir, "..", "bios.lua", NULL);
+	g_autofree gchar *bios = NULL;
+	g_autoptr(GError) error = NULL;
+
+	craft_computer_term_clear(self, FALSE);
+	craft_computer_term_set_cursor(self, 1, 1);
+	if (!g_file_get_contents(path, &bios, NULL, &error))
+	{
+		term_line(self, "no BIOS: the game data is incomplete");
+		self->on = FALSE;
+		return;
+	}
+	self->vm = craft_computer_vm_lua_new(self->limits.memory);
+	if (!craft_computer_vm_boot(self->vm, self, bios, &error))
+	{
+		term_line(self, error->message);
+		stop_vm(self);
+		self->on = FALSE;
+		return;
+	}
+	run(self, NULL);
+}
+
+static void
+craft_computer_tick(
+	CraftBlockEntity *entity,
+	CraftEntityTick  *ctx
+){
+	CraftComputer *self = CRAFT_COMPUTER(entity);
+	guint n;
+	guint i;
+
+	self->ticks++;
+	if (!self->on)
+		return;
+	self->ctx = ctx;
+
+	/* 1. start (or restart) */
+	if (self->vm == NULL)
+		boot(self);
+
+	/* 2. due timers become events */
+	for (i = 0; self->vm != NULL && i < self->timers->len;)
+	{
+		Timer *t = &g_array_index(self->timers, Timer, i);
+
+		if (t->due <= self->ticks)
+		{
+			craft_computer_queue_event(self, g_variant_new_parsed("('timer', [<%u>])", t->id));
+			g_array_remove_index(self->timers, i);
+		}
+		else
+		{
+			i++;
+		}
+	}
+
+	/* 3. resume with what it waits for (others are dropped, as the filter asks) */
+	for (n = 0; n < EVENTS_PER_TICK && self->vm != NULL && !g_queue_is_empty(self->events); n++)
+	{
+		g_autoptr(GVariant) event = g_queue_pop_head(self->events);
+		const gchar *name;
+
+		g_variant_get_child(event, 0, "&s", &name);
+		if (self->filter != NULL && g_strcmp0(name, self->filter) != 0 && g_strcmp0(name, "terminate") != 0)
+			continue;
+		run(self, event);
+	}
+	self->ctx = NULL;
+	if (self->screen_dirty)
+	{
+		self->screen_dirty = FALSE;
+		craft_block_entity_changed(entity);
+	}
+}
+
+static void
+craft_computer_save(
+	CraftBlockEntity *entity,
+	GVariantDict     *state
+){
+	CraftComputer *self = CRAFT_COMPUTER(entity);
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_computer_parent_class)->save(entity, state);
+	g_variant_dict_insert(state, "id", "u", self->id);
+	g_variant_dict_insert(state, "on", "b", self->on);
+}
+
+static void
+craft_computer_load(
+	CraftBlockEntity *entity,
+	GVariant         *state
+){
+	CraftComputer *self = CRAFT_COMPUTER(entity);
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_computer_parent_class)->load(entity, state);
+	g_variant_lookup(state, "id", "u", &self->id);
+	g_variant_lookup(state, "on", "b", &self->on);
+}
+
+static void
+craft_computer_describe(
+	CraftBlockEntity *entity,
+	GVariantDict     *props
+){
+	CraftComputer *self = CRAFT_COMPUTER(entity);
+	GVariantBuilder lines;
+	gint y;
+
+	g_variant_builder_init(&lines, G_VARIANT_TYPE("as"));
+	for (y = 0; y < CRAFT_TERM_HEIGHT; y++)
+	{
+		gchar buf[CRAFT_TERM_WIDTH * 4 + 1];
+		gchar *o = buf;
+		gint x;
+
+		for (x = 0; x < CRAFT_TERM_WIDTH; x++)
+			o += g_unichar_to_utf8(self->screen[y][x], o);
+		*o = '\0';
+		g_variant_builder_add(&lines, "s", buf);
+	}
+	g_variant_dict_insert_value(props, "term", g_variant_builder_end(&lines));
+	g_variant_dict_insert(props, "cursor", "(ii)", self->cx, self->cy);
+	g_variant_dict_insert(props, "on", "b", self->on);
+	g_variant_dict_insert(props, "id", "u", self->id);
+}
+
+static void
+craft_computer_class_init(
+	CraftComputerClass *klass
+){
+	CraftBlockEntityClass *be = CRAFT_BLOCK_ENTITY_CLASS(klass);
+
+	G_OBJECT_CLASS(klass)->dispose = craft_computer_dispose;
+	G_OBJECT_CLASS(klass)->finalize = craft_computer_finalize;
+	be->kind = "computer";
+	be->tick = craft_computer_tick;
+	be->save = craft_computer_save;
+	be->load = craft_computer_load;
+	be->describe = craft_computer_describe;
+}
+
+static void
+craft_computer_init(
+	CraftComputer *self
+){
+	self->events = g_queue_new();
+	self->timers = g_array_new(FALSE, FALSE, sizeof(Timer));
+	self->next_timer = 1;
+	self->id = g_random_int();
+	self->limits.instructions = 100000;
+	self->limits.memory = 1 << 20;
+	self->limits.disk = 2 << 20;
+	craft_computer_term_clear(self, FALSE);
+}
+
+/**
+ * craft_computer_new: (skip)
+ * @items: the item registry (for peripherals listing items)
+ *
+ * Returns: (transfer full): a computer, off
+ */
+CraftBlockEntity *
+craft_computer_new(
+	CraftItemRegistry *items
+){
+	CraftComputer *self = g_object_new(CRAFT_TYPE_COMPUTER, NULL);
+
+	self->items = g_object_ref(items);
+	return CRAFT_BLOCK_ENTITY(self);
+}
+
+/**
+ * craft_computer_configure:
+ * @self: a computer
+ * @world_dir: (type filename): the world (its files go in computers/<id>/)
+ * @rom_dir: (type filename): the read-only rom/ (bios.lua is beside it)
+ * @limits: what it may use
+ *
+ * Tells a computer where it lives (the server does when it is created or
+ * loaded).
+ */
+void
+craft_computer_configure(
+	CraftComputer             *self,
+	const gchar               *world_dir,
+	const gchar               *rom_dir,
+	const CraftComputerLimits *limits
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	g_free(self->world_dir);
+	g_free(self->rom_dir);
+	self->world_dir = g_strdup(world_dir);
+	self->rom_dir = g_strdup(rom_dir);
+	if (limits != NULL)
+		self->limits = *limits;
+}
+
+/**
+ * craft_computer_get_id:
+ * @self: a computer
+ *
+ * Returns: its id (its files are computers/<id as 8 hex digits>/)
+ */
+guint32
+craft_computer_get_id(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	return self->id;
+}
+
+/**
+ * craft_computer_is_on:
+ * @self: a computer
+ *
+ * Returns: whether it runs
+ */
+gboolean
+craft_computer_is_on(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	return self->on;
+}
+
+/**
+ * craft_computer_turn_on:
+ * @self: a computer
+ *
+ * Boots it on its next tick (if it is off).
+ */
+void
+craft_computer_turn_on(
+	CraftComputer *self
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	if (self->on)
+		return;
+	self->on = TRUE;
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+}
+
+/**
+ * craft_computer_queue_event:
+ * @self: a computer
+ * @event: (transfer floating): `(sav)`: the event's name and arguments
+ *
+ * Queues an event for the program (dropped when the queue is full or the
+ * computer is off).
+ */
+void
+craft_computer_queue_event(
+	CraftComputer *self,
+	GVariant      *event
+){
+	g_autoptr(GVariant) owned = NULL;
+
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	owned = g_variant_ref_sink(event);
+	g_return_if_fail(g_variant_is_of_type(owned, G_VARIANT_TYPE("(sav)")));
+	if (!self->on || g_queue_get_length(self->events) >= QUEUE_MAX)
+		return;
+	g_queue_push_tail(self->events, g_steal_pointer(&owned));
+}
+
+/**
+ * craft_computer_input:
+ * @self: a computer
+ * @kind: "char" (@value is one character), "key" (a key name), "paste"
+ *   (text), "terminate" or "reboot"
+ * @value: (nullable): the character, key or text
+ *
+ * Input from a player at its terminal.
+ */
+void
+craft_computer_input(
+	CraftComputer *self,
+	const gchar   *kind,
+	const gchar   *value
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	if (g_strcmp0(kind, "reboot") == 0)
+	{
+		craft_computer_shutdown(self, TRUE);
+		return;
+	}
+	if (!self->on)
+	{
+		craft_computer_turn_on(self);
+		return;
+	}
+	if (g_strcmp0(kind, "terminate") == 0)
+		craft_computer_queue_event(self, g_variant_new_parsed("('terminate', @av [])"));
+	else if ((g_strcmp0(kind, "char") == 0 || g_strcmp0(kind, "key") == 0 || g_strcmp0(kind, "paste") == 0) &&
+	         value != NULL && g_utf8_validate(value, -1, NULL) && strlen(value) <= 4096)
+		craft_computer_queue_event(self, g_variant_new_parsed("(%s, [<%s>])", kind, value));
+}
+
+/**
+ * craft_computer_get_screen:
+ * @self: a computer
+ *
+ * Returns: (transfer full): the terminal as text, rows ending in newlines
+ *   (trailing spaces kept)
+ */
+gchar *
+craft_computer_get_screen(
+	CraftComputer *self
+){
+	GString *s;
+	gint y;
+	gint x;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	s = g_string_new(NULL);
+	for (y = 0; y < CRAFT_TERM_HEIGHT; y++)
+	{
+		for (x = 0; x < CRAFT_TERM_WIDTH; x++)
+			g_string_append_unichar(s, self->screen[y][x]);
+		g_string_append_c(s, '\n');
+	}
+	return g_string_free(s, FALSE);
+}
+
+/* ── the host API: terminal ──────────────────────────────────────────── */
+
+/**
+ * craft_computer_term_write:
+ * @self: a computer
+ * @text: UTF-8 text (control characters show as '?')
+ *
+ * Writes at the cursor, moving it right; text past the right edge is cut
+ * (scrolling and wrapping are the program's business).
+ */
+void
+craft_computer_term_write(
+	CraftComputer *self,
+	const gchar   *text
+){
+	const gchar *p;
+
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	if (text == NULL || !g_utf8_validate(text, -1, NULL))
+		return;
+	for (p = text; *p != '\0'; p = g_utf8_next_char(p))
+	{
+		gunichar c = g_utf8_get_char(p);
+
+		if (self->cx >= 0 && self->cx < CRAFT_TERM_WIDTH && self->cy >= 0 && self->cy < CRAFT_TERM_HEIGHT)
+			self->screen[self->cy][self->cx] = g_unichar_iscntrl(c) ? '?' : c;
+		self->cx++;
+	}
+	self->screen_dirty = TRUE;
+}
+
+/**
+ * craft_computer_term_clear:
+ * @self: a computer
+ * @line_only: clear only the cursor's row
+ *
+ * Blanks the terminal (or a row).  The cursor stays.
+ */
+void
+craft_computer_term_clear(
+	CraftComputer *self,
+	gboolean       line_only
+){
+	gint y;
+	gint x;
+
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	for (y = 0; y < CRAFT_TERM_HEIGHT; y++)
+	{
+		if (line_only && y != self->cy)
+			continue;
+		for (x = 0; x < CRAFT_TERM_WIDTH; x++)
+			self->screen[y][x] = ' ';
+	}
+	self->screen_dirty = TRUE;
+}
+
+/**
+ * craft_computer_term_set_cursor:
+ * @self: a computer
+ * @x: column, from 1
+ * @y: row, from 1
+ *
+ * Moves the cursor (it may leave the screen: writes there are dropped).
+ */
+void
+craft_computer_term_set_cursor(
+	CraftComputer *self,
+	gint           x,
+	gint           y
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	self->cx = CLAMP(x - 1, -1000, 1000);
+	self->cy = CLAMP(y - 1, -1000, 1000);
+	self->screen_dirty = TRUE;
+}
+
+/**
+ * craft_computer_term_get_cursor:
+ * @self: a computer
+ * @x: (out): column, from 1
+ * @y: (out): row, from 1
+ */
+void
+craft_computer_term_get_cursor(
+	CraftComputer *self,
+	gint          *x,
+	gint          *y
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	*x = self->cx + 1;
+	*y = self->cy + 1;
+}
+
+/**
+ * craft_computer_term_scroll:
+ * @self: a computer
+ * @lines: rows to move the text up (negative: down)
+ */
+void
+craft_computer_term_scroll(
+	CraftComputer *self,
+	gint           lines
+){
+	gunichar copy[CRAFT_TERM_HEIGHT][CRAFT_TERM_WIDTH];
+	gint y;
+	gint x;
+
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	memcpy(copy, self->screen, sizeof(copy));
+	for (y = 0; y < CRAFT_TERM_HEIGHT; y++)
+		for (x = 0; x < CRAFT_TERM_WIDTH; x++)
+			self->screen[y][x] = (y + lines >= 0 && y + lines < CRAFT_TERM_HEIGHT) ? copy[y + lines][x] : ' ';
+	self->screen_dirty = TRUE;
+}
+
+/* ── the host API: files ─────────────────────────────────────────────── */
+
+static gchar *
+root_dir(
+	CraftComputer *self
+){
+	g_autofree gchar *name = g_strdup_printf("%08x", self->id);
+
+	return g_build_filename(self->world_dir != NULL ? self->world_dir : ".", "computers", name, NULL);
+}
+
+/**
+ * craft_computer_fs_resolve:
+ * @self: a computer
+ * @path: a program's path ("/" separated; "rom/..." is the game's
+ *   read-only programs)
+ * @writing: the program wants to change it
+ * @error: return location for a #GError
+ *
+ * Maps a program's path to a real one inside the computer's folder (or
+ * rom/).  ".." never climbs out; writing into rom/ is refused.  The
+ * computer's folder is created on first use.
+ *
+ * Returns: (transfer full) (nullable) (type filename): the real path
+ */
+gchar *
+craft_computer_fs_resolve(
+	CraftComputer  *self,
+	const gchar    *path,
+	gboolean        writing,
+	GError        **error
+){
+	g_auto(GStrv) parts = NULL;
+	g_autoptr(GPtrArray) clean = g_ptr_array_new();
+	g_autofree gchar *root = NULL;
+	gboolean rom;
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	if (path == NULL || strlen(path) > 512 || !g_utf8_validate(path, -1, NULL))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "invalid path");
+		return NULL;
+	}
+	/* 1. normalise: no empty parts, ".", or ".." above the top */
+	parts = g_strsplit(path, "/", -1);
+	for (i = 0; parts[i] != NULL; i++)
+	{
+		if (*parts[i] == '\0' || g_strcmp0(parts[i], ".") == 0)
+			continue;
+		if (g_strcmp0(parts[i], "..") == 0)
+		{
+			if (clean->len == 0)
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: outside the computer", path);
+				return NULL;
+			}
+			g_ptr_array_remove_index(clean, clean->len - 1);
+			continue;
+		}
+		if (strchr(parts[i], '\\') != NULL || strchr(parts[i], ':') != NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: invalid name", path);
+			return NULL;
+		}
+		g_ptr_array_add(clean, parts[i]);
+	}
+
+	/* 2. rom/ or the computer's own folder */
+	rom = (clean->len > 0 && g_strcmp0(g_ptr_array_index(clean, 0), "rom") == 0);
+	if (rom && writing)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: read only", path);
+		return NULL;
+	}
+	if (rom)
+	{
+		g_ptr_array_remove_index(clean, 0);
+		root = g_strdup(self->rom_dir);
+	}
+	else
+	{
+		root = root_dir(self);
+		if (g_mkdir_with_parents(root, 0755) != 0)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create the computer's folder");
+			return NULL;
+		}
+	}
+	g_ptr_array_insert(clean, 0, root);
+	g_ptr_array_add(clean, NULL);
+	return g_build_filenamev((gchar **)clean->pdata);
+}
+
+static gsize
+dir_size(
+	const gchar *path,
+	guint        depth
+){
+	g_autoptr(GDir) dir = NULL;
+	const gchar *name;
+	gsize total = 0;
+
+	if (depth > 32 || (dir = g_dir_open(path, 0, NULL)) == NULL)
+		return 0;
+	while ((name = g_dir_read_name(dir)) != NULL)
+	{
+		g_autofree gchar *full = g_build_filename(path, name, NULL);
+		GStatBuf st;
+
+		if (g_lstat(full, &st) != 0)
+			continue;
+		if (S_ISDIR(st.st_mode))
+			total += 512 + dir_size(full, depth + 1);
+		else
+			total += (gsize)st.st_size + 512;
+	}
+	return total;
+}
+
+/**
+ * craft_computer_fs_used:
+ * @self: a computer
+ *
+ * Returns: bytes its files take (each file and folder counts 512 more)
+ */
+gsize
+craft_computer_fs_used(
+	CraftComputer *self
+){
+	g_autofree gchar *root = NULL;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	root = root_dir(self);
+	return dir_size(root, 0);
+}
+
+/**
+ * craft_computer_fs_free:
+ * @self: a computer
+ *
+ * Returns: bytes it may still write
+ */
+gsize
+craft_computer_fs_free(
+	CraftComputer *self
+){
+	gsize used;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	used = craft_computer_fs_used(self);
+	return (used >= self->limits.disk) ? 0 : self->limits.disk - used;
+}
+
+/* ── the host API: time and power ────────────────────────────────────── */
+
+/**
+ * craft_computer_start_timer:
+ * @self: a computer
+ * @seconds: delay (at least one tick)
+ *
+ * Returns: the timer's id; a `timer` event with it arrives after @seconds
+ */
+guint
+craft_computer_start_timer(
+	CraftComputer *self,
+	gdouble        seconds
+){
+	Timer t;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	t.id = self->next_timer++;
+	t.due = self->ticks + (guint64)MAX(1.0, ceil(CLAMP(seconds, 0.0, 86400.0) * TICKS_PER_SEC));
+	if (self->timers->len < QUEUE_MAX)
+		g_array_append_val(self->timers, t);
+	return t.id;
+}
+
+/**
+ * craft_computer_get_clock:
+ * @self: a computer
+ *
+ * Returns: seconds since its chunk loaded (game time, 20 ticks a second)
+ */
+gdouble
+craft_computer_get_clock(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0.0);
+	return self->ticks / TICKS_PER_SEC;
+}
+
+/**
+ * craft_computer_shutdown:
+ * @self: a computer
+ * @reboot: start again on the next tick
+ *
+ * Stops the program after the current event (its files stay).
+ */
+void
+craft_computer_shutdown(
+	CraftComputer *self,
+	gboolean       reboot
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	if (self->ctx != NULL)
+	{
+		/* asked by the program itself: stop once it returns to the host */
+		self->halt = TRUE;
+		self->reboot = reboot;
+		return;
+	}
+	stop_vm(self);
+	self->on = reboot;
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+}
+
+/* ── the host API: peripherals ───────────────────────────────────────── */
+
+static const gchar *const side_names[6] = { "east", "west", "top", "bottom", "south", "north" };
+static const gint side_dirs[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+
+/**
+ * craft_computer_peripheral:
+ * @self: a computer (during its tick)
+ * @side: "north", "south", "east", "west", "top" or "bottom"
+ *
+ * Returns: (transfer none) (nullable): the block entity on that side
+ */
+CraftBlockEntity *
+craft_computer_peripheral(
+	CraftComputer *self,
+	const gchar   *side
+){
+	gint x;
+	gint y;
+	gint z;
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	if (self->ctx == NULL || side == NULL)
+		return NULL;
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	for (i = 0; i < 6; i++)
+		if (g_strcmp0(side, side_names[i]) == 0)
+			return craft_region_block_entity_at(self->ctx->region, x + side_dirs[i][0], y + side_dirs[i][1],
+			                                    z + side_dirs[i][2]);
+	return NULL;
+}
+
+/**
+ * craft_computer_peripheral_names:
+ * @self: a computer (during its tick)
+ *
+ * Returns: (transfer full) (element-type utf8): the sides with a block
+ *   entity
+ */
+GPtrArray *
+craft_computer_peripheral_names(
+	CraftComputer *self
+){
+	GPtrArray *names = g_ptr_array_new();
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), names);
+	for (i = 0; i < 6; i++)
+		if (craft_computer_peripheral(self, side_names[i]) != NULL)
+			g_ptr_array_add(names, (gpointer)side_names[i]);
+	return names;
+}
+
+/**
+ * craft_computer_get_items: (skip)
+ * @self: a computer
+ *
+ * Returns: (transfer none): the item registry
+ */
+CraftItemRegistry *
+craft_computer_get_items(
+	CraftComputer *self
+){
+	return self->items;
+}

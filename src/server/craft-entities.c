@@ -1,0 +1,451 @@
+/* craft-entities.c - the built-in entities: items, TNT and mobs
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#include "librecraft.h"
+
+#include <math.h>
+
+/* ── dropped items ───────────────────────────────────────────────────── */
+
+#define ITEM_DESPAWN_TICKS  (20 * 300)
+#define ITEM_PICKUP_DELAY   (10)
+
+struct _CraftItemEntity
+{
+	CraftEntity    parent_instance;
+	CraftItemStack stack;
+};
+
+G_DEFINE_FINAL_TYPE(CraftItemEntity, craft_item_entity, CRAFT_TYPE_ENTITY)
+
+static void
+craft_item_entity_tick(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	craft_entity_physics(entity, ctx, 24.0, 0.0);
+	if (craft_entity_get_age(entity) > ITEM_DESPAWN_TICKS)
+		craft_entity_remove(entity);
+}
+
+static void
+craft_item_entity_describe(
+	CraftEntity     *entity,
+	GVariantBuilder *extra
+){
+	CraftItemEntity *self = CRAFT_ITEM_ENTITY(entity);
+
+	g_variant_builder_add(extra, "{sv}", "item", g_variant_new_uint16(self->stack.item));
+	g_variant_builder_add(extra, "{sv}", "count", g_variant_new_uint16(self->stack.count));
+}
+
+static void
+craft_item_entity_class_init(
+	CraftItemEntityClass *klass
+){
+	CraftEntityClass *e = CRAFT_ENTITY_CLASS(klass);
+
+	e->kind = "item";
+	e->tick = craft_item_entity_tick;
+	e->describe = craft_item_entity_describe;
+	/* items do not take damage (explosions destroy them) */
+}
+
+static void
+craft_item_entity_init(
+	CraftItemEntity *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.125, 0.25);
+}
+
+/**
+ * craft_item_entity_new:
+ * @stack: what it carries
+ *
+ * Returns: (transfer full): a dropped item
+ */
+CraftEntity *
+craft_item_entity_new(
+	const CraftItemStack *stack
+){
+	CraftItemEntity *self = g_object_new(CRAFT_TYPE_ITEM_ENTITY, NULL);
+
+	self->stack = *stack;
+	return CRAFT_ENTITY(self);
+}
+
+/**
+ * craft_item_entity_get_stack:
+ * @self: a dropped item
+ *
+ * Returns: (transfer none): its stack
+ */
+const CraftItemStack *
+craft_item_entity_get_stack(
+	CraftItemEntity *self
+){
+	g_return_val_if_fail(CRAFT_IS_ITEM_ENTITY(self), NULL);
+	return &self->stack;
+}
+
+/**
+ * craft_item_entity_set_count:
+ * @self: a dropped item
+ * @count: what is left (0 removes it)
+ */
+void
+craft_item_entity_set_count(
+	CraftItemEntity *self,
+	guint            count
+){
+	g_return_if_fail(CRAFT_IS_ITEM_ENTITY(self));
+	self->stack.count = (guint16)count;
+	if (count == 0)
+		craft_entity_remove(CRAFT_ENTITY(self));
+}
+
+/**
+ * craft_item_entity_can_pick_up:
+ * @self: a dropped item
+ *
+ * Returns: whether players may take it yet (a short delay after a drop)
+ */
+gboolean
+craft_item_entity_can_pick_up(
+	CraftItemEntity *self
+){
+	return craft_entity_get_age(CRAFT_ENTITY(self)) >= ITEM_PICKUP_DELAY &&
+	       !craft_entity_is_removed(CRAFT_ENTITY(self));
+}
+
+/* ── primed TNT ──────────────────────────────────────────────────────── */
+
+#define TNT_POWER (4.0)
+
+struct _CraftPrimedTnt
+{
+	CraftEntity parent_instance;
+	guint       fuse;
+};
+
+G_DEFINE_FINAL_TYPE(CraftPrimedTnt, craft_primed_tnt, CRAFT_TYPE_ENTITY)
+
+static void
+craft_primed_tnt_tick(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	CraftPrimedTnt *self = CRAFT_PRIMED_TNT(entity);
+	gdouble pos[3];
+
+	craft_entity_physics(entity, ctx, 24.0, 0.0);
+	if (self->fuse > 0)
+	{
+		self->fuse--;
+		return;
+	}
+	craft_entity_get_position(entity, pos);
+	pos[1] += 0.5;
+	craft_entity_remove(entity);
+	craft_entity_tick_explode(ctx, pos, TNT_POWER);
+}
+
+static void
+craft_primed_tnt_describe(
+	CraftEntity     *entity,
+	GVariantBuilder *extra
+){
+	g_variant_builder_add(extra, "{sv}", "fuse", g_variant_new_uint32(CRAFT_PRIMED_TNT(entity)->fuse));
+}
+
+static void
+craft_primed_tnt_class_init(
+	CraftPrimedTntClass *klass
+){
+	CraftEntityClass *e = CRAFT_ENTITY_CLASS(klass);
+
+	e->kind = "tnt";
+	e->tick = craft_primed_tnt_tick;
+	e->describe = craft_primed_tnt_describe;
+}
+
+static void
+craft_primed_tnt_init(
+	CraftPrimedTnt *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.49, 0.98);
+	self->fuse = 80;
+}
+
+/**
+ * craft_primed_tnt_new:
+ * @fuse_ticks: ticks until it explodes (80 is four seconds)
+ *
+ * Returns: (transfer full): lit TNT
+ */
+CraftEntity *
+craft_primed_tnt_new(
+	guint fuse_ticks
+){
+	CraftPrimedTnt *self = g_object_new(CRAFT_TYPE_PRIMED_TNT, NULL);
+
+	self->fuse = fuse_ticks;
+	return CRAFT_ENTITY(self);
+}
+
+/* ── mobs ────────────────────────────────────────────────────────────── */
+
+#define DESPAWN_RANGE   (128.0)
+#define ATTACK_REACH    (1.6)
+#define ATTACK_COOLDOWN (20)
+
+typedef struct
+{
+	guint   attack_cooldown;
+	gdouble wander[2];   /* passive mobs: current direction */
+	guint   wander_ticks;
+} CraftMobPrivate;
+
+G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(CraftMob, craft_mob, CRAFT_TYPE_ENTITY)
+
+/*
+ * difficulty_scale:
+ *
+ * Hostile damage by difficulty (easy weaker, hard stronger).
+ */
+static gdouble
+difficulty_scale(
+	CraftDifficulty d
+){
+	switch (d)
+	{
+	case CRAFT_DIFFICULTY_EASY: return 0.66;
+	case CRAFT_DIFFICULTY_HARD: return 1.5;
+	case CRAFT_DIFFICULTY_PEACEFUL: return 0.0;
+	case CRAFT_DIFFICULTY_NORMAL:
+	default: return 1.0;
+	}
+}
+
+/*
+ * craft_mob_real_tick:
+ *
+ * Hostile mobs walk at the nearest player in sight and hit it when close;
+ * peaceful ones wander.  Both step up single blocks (step height 1), so
+ * they climb terrain without a jump model.  A hostile mob with no player
+ * within 128 blocks despawns, as do all hostiles on peaceful.
+ */
+static void
+craft_mob_real_tick(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	CraftMob *self = CRAFT_MOB(entity);
+	CraftMobClass *klass = CRAFT_MOB_GET_CLASS(self);
+	CraftMobPrivate *p = craft_mob_get_instance_private(self);
+	gdouble pos[3];
+	gdouble vel[3];
+	gdouble target[3];
+	guint player;
+
+	craft_entity_get_position(entity, pos);
+	craft_entity_get_velocity(entity, vel);
+	if (p->attack_cooldown > 0)
+		p->attack_cooldown--;
+
+	if (klass->hostile)
+	{
+		if (craft_entity_tick_get_difficulty(ctx) == CRAFT_DIFFICULTY_PEACEFUL ||
+		    !craft_entity_tick_find_player(ctx, pos, DESPAWN_RANGE, NULL, NULL))
+		{
+			craft_entity_remove(entity);
+			return;
+		}
+		if (craft_entity_tick_find_player(ctx, pos, klass->sight, &player, target))
+		{
+			gdouble dx = target[0] - pos[0];
+			gdouble dz = target[2] - pos[2];
+			gdouble dy = target[1] - pos[1];
+			gdouble d = sqrt(dx * dx + dz * dz);
+
+			if (d > 0.01)
+			{
+				vel[0] = dx / d * klass->speed;
+				vel[2] = dz / d * klass->speed;
+				craft_entity_set_yaw(entity, atan2(-dx, -dz) * 180.0 / G_PI);
+			}
+			if (d < ATTACK_REACH && fabs(dy) < 2.0 && p->attack_cooldown == 0)
+			{
+				craft_entity_tick_hurt_player(ctx, player,
+				                              klass->attack_damage * difficulty_scale(craft_entity_tick_get_difficulty(ctx)));
+				p->attack_cooldown = ATTACK_COOLDOWN;
+			}
+		}
+		else
+		{
+			vel[0] = vel[2] = 0.0;
+		}
+	}
+	else
+	{
+		if (p->wander_ticks == 0)
+		{
+			guint32 h = (guint32)(craft_entity_get_id(entity) * 2654435761u) ^ (guint32)craft_entity_get_age(entity);
+			gdouble a = (h % 628) / 100.0;
+
+			/* stand still a third of the time */
+			p->wander[0] = (h % 3 == 0) ? 0.0 : cos(a);
+			p->wander[1] = (h % 3 == 0) ? 0.0 : sin(a);
+			p->wander_ticks = 40 + h % 80;
+			if (p->wander[0] != 0.0 || p->wander[1] != 0.0)
+				craft_entity_set_yaw(entity, atan2(-p->wander[0], -p->wander[1]) * 180.0 / G_PI);
+		}
+		p->wander_ticks--;
+		vel[0] = p->wander[0] * klass->speed;
+		vel[2] = p->wander[1] * klass->speed;
+	}
+	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
+	craft_entity_physics(entity, ctx, 32.0, 1.0);
+}
+
+static void
+craft_mob_class_init(
+	CraftMobClass *klass
+){
+	CRAFT_ENTITY_CLASS(klass)->tick = craft_mob_real_tick;
+	klass->speed = 1.0;
+	klass->sight = 16.0;
+	klass->max_health = 10.0;
+}
+
+static void
+craft_mob_init(
+	CraftMob *self
+){
+	(void)self;
+}
+
+/**
+ * craft_mob_is_hostile:
+ * @self: a mob
+ *
+ * Returns: whether it attacks players
+ */
+gboolean
+craft_mob_is_hostile(
+	CraftMob *self
+){
+	g_return_val_if_fail(CRAFT_IS_MOB(self), FALSE);
+	return CRAFT_MOB_GET_CLASS(self)->hostile;
+}
+
+/**
+ * craft_mob_new:
+ * @type: a #CraftMob subtype
+ *
+ * Returns: (transfer full): the mob, at full health
+ */
+CraftEntity *
+craft_mob_new(
+	GType type
+){
+	CraftEntity *mob;
+
+	g_return_val_if_fail(g_type_is_a(type, CRAFT_TYPE_MOB), NULL);
+	mob = g_object_new(type, NULL);
+	craft_entity_set_health(mob, CRAFT_MOB_GET_CLASS(mob)->max_health);
+	return mob;
+}
+
+/* zombie: slow, tough, hits hard */
+struct _CraftZombie { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftZombie, craft_zombie, CRAFT_TYPE_MOB)
+
+static void
+craft_zombie_class_init(
+	CraftZombieClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "zombie";
+	m->hostile = TRUE;
+	m->speed = 2.3;
+	m->attack_damage = 3.0;
+	m->sight = 24.0;
+	m->max_health = 20.0;
+}
+
+static void
+craft_zombie_init(
+	CraftZombie *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.3, 1.95);
+}
+
+/* spider: fast, low and wide */
+struct _CraftSpider { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftSpider, craft_spider, CRAFT_TYPE_MOB)
+
+static void
+craft_spider_class_init(
+	CraftSpiderClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "spider";
+	m->hostile = TRUE;
+	m->speed = 3.2;
+	m->attack_damage = 2.0;
+	m->sight = 16.0;
+	m->max_health = 16.0;
+}
+
+static void
+craft_spider_init(
+	CraftSpider *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.7, 0.9);
+}
+
+/* cow: wanders, drops beef */
+struct _CraftCow { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftCow, craft_cow, CRAFT_TYPE_MOB)
+
+static void
+craft_cow_die(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	CraftItemStack beef = { 0, 0, 0 };
+	gdouble pos[3];
+
+	beef.item = craft_item_registry_lookup(craft_entity_tick_get_items(ctx), "raw_beef");
+	beef.count = (guint16)(1 + craft_entity_get_id(entity) % 3);
+	craft_entity_get_position(entity, pos);
+	pos[1] += 0.5;
+	if (beef.item != CRAFT_ITEM_NONE)
+		craft_entity_tick_spawn_item(ctx, pos, &beef);
+}
+
+static void
+craft_cow_class_init(
+	CraftCowClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "cow";
+	CRAFT_ENTITY_CLASS(klass)->die = craft_cow_die;
+	m->hostile = FALSE;
+	m->speed = 1.0;
+	m->max_health = 10.0;
+}
+
+static void
+craft_cow_init(
+	CraftCow *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.45, 1.4);
+}

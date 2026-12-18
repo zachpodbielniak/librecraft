@@ -1,0 +1,351 @@
+/* craft-test-bot.h - a scripted player for server tests
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Header-only (static functions) so each test binary compiles its own
+ * copy; G_GNUC_UNUSED keeps suites that use part of it warning-free.
+ */
+
+#ifndef CRAFT_TEST_BOT_H
+#define CRAFT_TEST_BOT_H
+
+#include <librecraft.h>
+
+#include <glib/gstdio.h>
+#include <string.h>
+
+typedef struct
+{
+	CraftConnection *conn;
+	guint            id;
+	gdouble          spawn[3];
+	gchar           *mode;
+	GHashTable      *chunks;     /* chunk key → LrgVoxelChunk */
+	GPtrArray       *chat;
+	GHashTable      *entities;   /* id → kind (string) */
+	GHashTable      *entity_items; /* id → item id (items) */
+	guint            block_changes;
+	gint             last_change[4];
+	CraftItemStack   inv[36];
+	CraftItemStack   grid[9];
+	CraftItemStack   cursor;
+	CraftItemStack   output;
+	guint            selected;
+	guint            grid_size;
+	guint            inv_updates;
+	gdouble          health;
+	gdouble          food;
+	gboolean         dead;
+	guint            explosions;
+	gdouble          teleported[3];
+	guint            teleports;
+} Bot;
+
+static G_GNUC_UNUSED gchar *
+bot_tmp_dir(void)
+{
+	g_autoptr(GError) error = NULL;
+	gchar *dir = g_dir_make_tmp("craft-test-XXXXXX", &error);
+
+	g_assert_no_error(error);
+	return dir;
+}
+
+static G_GNUC_UNUSED void
+bot_rm_rf(
+	const gchar *path
+){
+	g_autoptr(GDir) d = g_dir_open(path, 0, NULL);
+	const gchar *n;
+
+	while (d != NULL && (n = g_dir_read_name(d)) != NULL)
+	{
+		g_autofree gchar *c = g_build_filename(path, n, NULL);
+
+		if (g_file_test(c, G_FILE_TEST_IS_DIR) && !g_file_test(c, G_FILE_TEST_IS_SYMLINK))
+			bot_rm_rf(c);
+		else
+			g_remove(c);
+	}
+	g_rmdir(path);
+}
+
+static G_GNUC_UNUSED Bot *
+bot_new(
+	CraftConnection *conn
+){
+	Bot *b = g_new0(Bot, 1);
+
+	b->conn = conn;
+	b->chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
+	b->chat = g_ptr_array_new_with_free_func(g_free);
+	b->entities = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
+	b->entity_items = g_hash_table_new(g_direct_hash, g_direct_equal);
+	b->health = 20.0;
+	b->food = 20.0;
+	b->grid_size = 2;
+	return b;
+}
+
+static G_GNUC_UNUSED void
+bot_free(
+	Bot *b
+){
+	if (!craft_connection_is_closed(b->conn))
+		craft_connection_close(b->conn, "bye");
+	g_object_unref(b->conn);
+	g_hash_table_unref(b->chunks);
+	g_ptr_array_unref(b->chat);
+	g_hash_table_unref(b->entities);
+	g_hash_table_unref(b->entity_items);
+	g_free(b->mode);
+	g_free(b);
+}
+
+static void
+bot_read_stacks(
+	GVariant       *arr,
+	CraftItemStack *out,
+	guint           n
+){
+	GVariantIter iter;
+	guint i = 0;
+
+	g_variant_iter_init(&iter, arr);
+	while (i < n && g_variant_iter_next(&iter, "(qqq)", &out[i].item, &out[i].count, &out[i].damage))
+		i++;
+}
+
+/* reads what arrived within @ms milliseconds */
+static G_GNUC_UNUSED gboolean
+bot_pump(
+	Bot  *b,
+	guint ms
+){
+	gint64 until = g_get_monotonic_time() + (gint64)ms * 1000;
+
+	for (;;)
+	{
+		gint64 left = until - g_get_monotonic_time();
+		g_autoptr(CraftPacket) p = craft_connection_receive(b->conn, MAX(left, 0));
+		GVariant *body;
+
+		if (p == NULL)
+			return !craft_connection_is_closed(b->conn) || left > 0;
+		body = craft_packet_get_body(p);
+		switch (craft_packet_get_packet_type(p))
+		{
+		case CRAFT_PACKET_WELCOME:
+			g_variant_lookup(body, "player-id", "u", &b->id);
+			g_variant_lookup(body, "spawn", "(ddd)", &b->spawn[0], &b->spawn[1], &b->spawn[2]);
+			g_free(b->mode);
+			g_variant_lookup(body, "gamemode", "s", &b->mode);
+			break;
+		case CRAFT_PACKET_CHUNK:
+			{
+				gint x, y, z;
+				g_autoptr(GVariant) blob = NULL;
+				g_autoptr(GBytes) bytes = NULL;
+				CraftChunkPos cp;
+				gint64 key;
+
+				g_variant_get(body, "(iii@ay)", &x, &y, &z, &blob);
+				bytes = g_variant_get_data_as_bytes(blob);
+				cp.x = x;
+				cp.y = y;
+				cp.z = z;
+				key = craft_chunk_pos_key(&cp);
+				g_hash_table_insert(b->chunks, g_memdup2(&key, sizeof(key)), lrg_voxel_chunk_new_from_bytes(bytes, NULL));
+				break;
+			}
+		case CRAFT_PACKET_BLOCK_CHANGE:
+			{
+				guint16 id;
+				CraftChunkPos cp;
+				gint64 key;
+				LrgVoxelChunk *chunk;
+
+				g_variant_get(body, "(iiiq)", &b->last_change[0], &b->last_change[1], &b->last_change[2], &id);
+				b->last_change[3] = id;
+				b->block_changes++;
+				craft_chunk_pos_from_block(b->last_change[0], b->last_change[1], b->last_change[2], &cp);
+				key = craft_chunk_pos_key(&cp);
+				chunk = g_hash_table_lookup(b->chunks, &key);
+				if (chunk != NULL)
+					lrg_voxel_chunk_set(chunk, (guint)(b->last_change[0] & 31), (guint)(b->last_change[1] & 31),
+					                    (guint)(b->last_change[2] & 31), id);
+				break;
+			}
+		case CRAFT_PACKET_CHAT:
+			{
+				const gchar *text;
+
+				g_variant_get(body, "(&s)", &text);
+				g_ptr_array_add(b->chat, g_strdup(text));
+				break;
+			}
+		case CRAFT_PACKET_GAME_MODE:
+			g_free(b->mode);
+			g_variant_get(body, "(s)", &b->mode);
+			break;
+		case CRAFT_PACKET_INVENTORY:
+			{
+				g_autoptr(GVariant) inv = NULL;
+				g_autoptr(GVariant) grid = NULL;
+
+				g_variant_get(body, "(@a(qqq)@a(qqq)(qqq)(qqq)uu)", &inv, &grid,
+				              &b->cursor.item, &b->cursor.count, &b->cursor.damage,
+				              &b->output.item, &b->output.count, &b->output.damage, &b->selected, &b->grid_size);
+				bot_read_stacks(inv, b->inv, 36);
+				bot_read_stacks(grid, b->grid, 9);
+				b->inv_updates++;
+				break;
+			}
+		case CRAFT_PACKET_HEALTH:
+			g_variant_get(body, "(ddb)", &b->health, &b->food, &b->dead);
+			break;
+		case CRAFT_PACKET_ENTITY_ADD:
+			{
+				guint id;
+				const gchar *kind;
+				g_autoptr(GVariant) extra = NULL;
+				guint16 item = 0;
+
+				g_variant_get(body, "(u&sdddd@a{sv})", &id, &kind, NULL, NULL, NULL, NULL, &extra);
+				g_hash_table_replace(b->entities, GUINT_TO_POINTER(id), g_strdup(kind));
+				if (g_variant_lookup(extra, "item", "q", &item))
+					g_hash_table_replace(b->entity_items, GUINT_TO_POINTER(id), GUINT_TO_POINTER(item));
+				break;
+			}
+		case CRAFT_PACKET_ENTITY_REMOVE:
+			{
+				guint id;
+
+				g_variant_get(body, "(u)", &id);
+				g_hash_table_remove(b->entities, GUINT_TO_POINTER(id));
+				g_hash_table_remove(b->entity_items, GUINT_TO_POINTER(id));
+				break;
+			}
+		case CRAFT_PACKET_TELEPORT:
+			g_variant_get(body, "(ddddd)", &b->teleported[0], &b->teleported[1], &b->teleported[2], NULL, NULL);
+			b->teleports++;
+			break;
+		case CRAFT_PACKET_EXPLOSION:
+			b->explosions++;
+			break;
+		case CRAFT_PACKET_KEEPALIVE:
+			craft_connection_send(b->conn, p);
+			break;
+		case CRAFT_PACKET_DISCONNECT:
+			return FALSE;
+		default:
+			break;
+		}
+	}
+}
+
+static G_GNUC_UNUSED gint
+bot_block(
+	Bot *b,
+	gint x,
+	gint y,
+	gint z
+){
+	CraftChunkPos cp;
+	gint64 key;
+	LrgVoxelChunk *chunk;
+
+	craft_chunk_pos_from_block(x, y, z, &cp);
+	key = craft_chunk_pos_key(&cp);
+	chunk = g_hash_table_lookup(b->chunks, &key);
+	if (chunk == NULL)
+		return -1;
+	return lrg_voxel_chunk_get(chunk, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31));
+}
+
+static G_GNUC_UNUSED gboolean
+bot_chat_contains(
+	Bot         *b,
+	const gchar *needle
+){
+	guint i;
+
+	for (i = 0; i < b->chat->len; i++)
+	{
+		if (strstr(g_ptr_array_index(b->chat, i), needle) != NULL)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static G_GNUC_UNUSED guint
+bot_count(
+	Bot     *b,
+	guint16  item
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < 36; i++)
+	{
+		if (b->inv[i].item == item)
+			n += b->inv[i].count;
+	}
+	return n;
+}
+
+static G_GNUC_UNUSED guint
+bot_count_kind(
+	Bot         *b,
+	const gchar *kind
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint n = 0;
+
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		if (g_strcmp0(v, kind) == 0)
+			n++;
+	}
+	return n;
+}
+
+static G_GNUC_UNUSED void
+bot_send(
+	Bot         *b,
+	CraftPacket *packet
+){
+	craft_connection_send(b->conn, packet);
+	craft_packet_unref(packet);
+}
+
+static G_GNUC_UNUSED Bot *
+bot_join(
+	CraftServer *server,
+	const gchar *name
+){
+	CraftConnection *client = NULL;
+	CraftConnection *server_end = NULL;
+	Bot *b;
+
+	craft_local_connection_new_pair(&client, &server_end);
+	craft_server_add_connection(server, server_end);
+	g_object_unref(server_end);
+	b = bot_new(client);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION, name, "test"));
+	return b;
+}
+
+/* waits until @cond holds, pumping the bot */
+#define BOT_WAIT(bot, cond) \
+	G_STMT_START { \
+		guint _n; \
+		for (_n = 0; _n < 400 && !(cond); _n++) \
+			bot_pump((bot), 25); \
+		g_assert_true(cond); \
+	} G_STMT_END
+
+#endif /* CRAFT_TEST_BOT_H */

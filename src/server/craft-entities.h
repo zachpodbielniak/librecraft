@@ -1,0 +1,103 @@
+/* craft-entities.h - the built-in entities: items, TNT and mobs
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_ENTITIES_H
+#define CRAFT_ENTITIES_H
+
+#if !defined(LIBRECRAFT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft.h> can be included directly."
+#endif
+
+#include "craft-entity.h"
+
+G_BEGIN_DECLS
+
+/* a dropped item stack */
+#define CRAFT_TYPE_ITEM_ENTITY (craft_item_entity_get_type())
+G_DECLARE_FINAL_TYPE(CraftItemEntity, craft_item_entity, CRAFT, ITEM_ENTITY, CraftEntity)
+
+CraftEntity *
+craft_item_entity_new(
+	const CraftItemStack *stack
+);
+
+const CraftItemStack *
+craft_item_entity_get_stack(
+	CraftItemEntity *self
+);
+
+void
+craft_item_entity_set_count(
+	CraftItemEntity *self,
+	guint            count
+);
+
+gboolean
+craft_item_entity_can_pick_up(
+	CraftItemEntity *self
+);
+
+/* lit TNT, exploding when its fuse runs out */
+#define CRAFT_TYPE_PRIMED_TNT (craft_primed_tnt_get_type())
+G_DECLARE_FINAL_TYPE(CraftPrimedTnt, craft_primed_tnt, CRAFT, PRIMED_TNT, CraftEntity)
+
+CraftEntity *
+craft_primed_tnt_new(
+	guint fuse_ticks
+);
+
+/* the base of creatures: walking, chasing, attacking, wandering */
+#define CRAFT_TYPE_MOB (craft_mob_get_type())
+G_DECLARE_DERIVABLE_TYPE(CraftMob, craft_mob, CRAFT, MOB, CraftEntity)
+
+/**
+ * CraftMobClass:
+ * @parent_class: the parent class
+ * @hostile: attacks players (and only spawns in the dark, never on peaceful)
+ * @speed: walking speed, blocks per second
+ * @attack_damage: damage per hit on normal difficulty
+ * @sight: how far it notices players
+ * @max_health: health it spawns with
+ *
+ * Mobs share movement and targeting; kinds set their numbers (and may
+ * override the tick for special behaviour).
+ */
+struct _CraftMobClass
+{
+	CraftEntityClass parent_class;
+
+	gboolean hostile;
+	gdouble  speed;
+	gdouble  attack_damage;
+	gdouble  sight;
+	gdouble  max_health;
+
+	/*< private >*/
+	gpointer _reserved[8];
+};
+
+gboolean
+craft_mob_is_hostile(
+	CraftMob *self
+);
+
+#define CRAFT_TYPE_ZOMBIE (craft_zombie_get_type())
+G_DECLARE_FINAL_TYPE(CraftZombie, craft_zombie, CRAFT, ZOMBIE, CraftMob)
+
+#define CRAFT_TYPE_SPIDER (craft_spider_get_type())
+G_DECLARE_FINAL_TYPE(CraftSpider, craft_spider, CRAFT, SPIDER, CraftMob)
+
+#define CRAFT_TYPE_COW (craft_cow_get_type())
+G_DECLARE_FINAL_TYPE(CraftCow, craft_cow, CRAFT, COW, CraftMob)
+
+CraftEntity *
+craft_mob_new(
+	GType type
+);
+
+G_END_DECLS
+
+#endif /* CRAFT_ENTITIES_H */

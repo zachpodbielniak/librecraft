@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (1)
+#define CRAFT_PROTOCOL_VERSION (2)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -51,7 +51,7 @@ G_BEGIN_DECLS
 /**
  * CraftPacketType:
  * @CRAFT_PACKET_HELLO: client → server `(uss)`: protocol version, player name, client version
- * @CRAFT_PACKET_WELCOME: server → client `a{sv}`: the session (player-id u, blocks as,
+ * @CRAFT_PACKET_WELCOME: server → client `a{sv}`: the session (player-id u, blocks as, items as,
  *   min-y i, max-y i, border i, spawn (ddd), gamemode s, motd s,
  *   view-distance u, crispy-computers b)
  * @CRAFT_PACKET_DISCONNECT: either way `(s)`: the reason
@@ -71,6 +71,32 @@ G_BEGIN_DECLS
  *   server: the line to show)
  * @CRAFT_PACKET_GAME_MODE: server → client `(s)`: the player's new game mode
  * @CRAFT_PACKET_TIME: server → client `(t)`: world time in ticks
+ * @CRAFT_PACKET_INVENTORY: server → client `(a(qqq)a(qqq)(qqq)(qqq)uu)`: the 36
+ *   inventory slots, the 9 crafting-grid slots, the cursor, the crafting
+ *   output, the selected hotbar slot and the grid size (2, or 3 while a
+ *   crafting table is open)
+ * @CRAFT_PACKET_SELECT_SLOT: client → server `(u)`: the selected hotbar slot
+ * @CRAFT_PACKET_INV_CLICK: client → server `(uu)`: slot (0-35 inventory,
+ *   36-44 grid, 45 output) and #CraftClickButton
+ * @CRAFT_PACKET_CLOSE_WINDOW: client → server `(u)`: the inventory screen
+ *   closed (grid and cursor go back to the inventory)
+ * @CRAFT_PACKET_CREATIVE_SET: client → server `(uqq)`: creative only: put
+ *   item id and count into a slot (100: the cursor)
+ * @CRAFT_PACKET_DROP: client → server `(b)`: drop the selected stack (TRUE)
+ *   or one item
+ * @CRAFT_PACKET_USE_BLOCK: client → server `(iii)`: use a block (crafting
+ *   table, TNT)
+ * @CRAFT_PACKET_USE_ITEM: client → server `(u)`: use the held item (eat)
+ * @CRAFT_PACKET_DIG_START: client → server `(iii)`: started breaking a block
+ * @CRAFT_PACKET_HEALTH: server → client `(ddb)`: health, food, dead
+ * @CRAFT_PACKET_RESPAWN: client → server `(u)`: respawn after death
+ * @CRAFT_PACKET_ATTACK: client → server `(u)`: hit an entity or player id
+ * @CRAFT_PACKET_ENTITY_ADD: server → client `(usdddda{sv})`: id, kind,
+ *   position, yaw and kind-specific data (`item`: an item id)
+ * @CRAFT_PACKET_ENTITY_MOVE: server → client `(udddd)`: id, position, yaw
+ * @CRAFT_PACKET_ENTITY_REMOVE: server → client `(u)`: id
+ * @CRAFT_PACKET_EXPLOSION: server → client `(dddd)`: centre and power, for
+ *   effects (the blocks come as block changes)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -93,6 +119,22 @@ typedef enum
 	CRAFT_PACKET_CHAT,
 	CRAFT_PACKET_GAME_MODE,
 	CRAFT_PACKET_TIME,
+	CRAFT_PACKET_INVENTORY,
+	CRAFT_PACKET_SELECT_SLOT,
+	CRAFT_PACKET_INV_CLICK,
+	CRAFT_PACKET_CLOSE_WINDOW,
+	CRAFT_PACKET_CREATIVE_SET,
+	CRAFT_PACKET_DROP,
+	CRAFT_PACKET_USE_BLOCK,
+	CRAFT_PACKET_USE_ITEM,
+	CRAFT_PACKET_DIG_START,
+	CRAFT_PACKET_HEALTH,
+	CRAFT_PACKET_RESPAWN,
+	CRAFT_PACKET_ATTACK,
+	CRAFT_PACKET_ENTITY_ADD,
+	CRAFT_PACKET_ENTITY_MOVE,
+	CRAFT_PACKET_ENTITY_REMOVE,
+	CRAFT_PACKET_EXPLOSION,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

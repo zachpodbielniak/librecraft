@@ -1,0 +1,980 @@
+/* craft-player.c - a player's survival rules, inventory and actions
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Everything here runs on the thread ticking the player's region, so it
+ * may touch the region's shard, its entities and its sessions freely.
+ * The server is authoritative: clients predict breaking and placing and
+ * send what they did; every rule (reach, game mode, break time, what the
+ * inventory holds) is checked here, and a refusal sends the truth back.
+ */
+
+#include "craft-server-private.h"
+
+#include <math.h>
+#include <string.h>
+
+#define INVULNERABLE_TICKS (10)
+#define ATTACK_REACH       (4.5)
+#define PICKUP_RANGE       (2.0)
+#define SLOT_GRID          (36)
+#define SLOT_OUTPUT        (45)
+#define SLOT_CURSOR        (100)
+
+/* ── helpers ─────────────────────────────────────────────────────────── */
+
+static const CraftItemDef *
+held_def(
+	CraftServer  *self,
+	CraftSession *s
+){
+	const CraftItemStack *st = craft_inventory_get(s->inventory, s->selected);
+
+	return craft_item_stack_is_empty(st) ? NULL : craft_item_registry_get(self->items, st->item);
+}
+
+static gboolean
+in_reach(
+	CraftSession *s,
+	gdouble       x,
+	gdouble       y,
+	gdouble       z,
+	gdouble       reach
+){
+	gdouble dx = x - s->pos[0];
+	gdouble dy = y - (s->pos[1] + CRAFT_PLAYER_EYE_HEIGHT);
+	gdouble dz = z - s->pos[2];
+
+	return dx * dx + dy * dy + dz * dz <= reach * reach;
+}
+
+static gboolean
+block_loaded(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftChunkPos cp;
+
+	craft_chunk_pos_from_block(x, y, z, &cp);
+	return lrg_voxel_world_has_chunk(region->world, cp.x, cp.y, cp.z);
+}
+
+static gboolean
+overlaps_any_player(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint i;
+
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (s->mode == CRAFT_GAME_MODE_SPECTATOR || s->dead)
+			continue;
+		if (s->pos[0] + CRAFT_PLAYER_HALF_WIDTH > x && s->pos[0] - CRAFT_PLAYER_HALF_WIDTH < x + 1 &&
+		    s->pos[2] + CRAFT_PLAYER_HALF_WIDTH > z && s->pos[2] - CRAFT_PLAYER_HALF_WIDTH < z + 1 &&
+		    s->pos[1] + CRAFT_PLAYER_HEIGHT > y && s->pos[1] < y + 1)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* the client predicted a change the server refused: send the real block */
+static void
+correct_block(
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	if (block_loaded(region, x, y, z))
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BLOCK_CHANGE, "(iiiq)", x, y, z,
+		                                              lrg_voxel_world_get_voxel(region->world, x, y, z)));
+}
+
+static void
+announce(
+	CraftServer *self,
+	gchar       *text
+){
+	ChatLine *line = g_new0(ChatLine, 1);
+
+	line->text = text;
+	line->announce = TRUE;
+	g_async_queue_push(self->chat, line);
+}
+
+/*
+ * wear_held:
+ *
+ * A use of the held tool; it breaks at its durability.
+ */
+static void
+wear_held(
+	CraftServer  *self,
+	CraftSession *s
+){
+	const CraftItemDef *def = held_def(self, s);
+	CraftItemStack st;
+
+	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || def == NULL || def->durability == 0)
+		return;
+	st = *craft_inventory_get(s->inventory, s->selected);
+	st.damage++;
+	if (st.damage >= def->durability)
+		craft_item_stack_clear(&st);
+	craft_inventory_set(s->inventory, s->selected, &st);
+	s->inv_dirty = TRUE;
+}
+
+static void
+take_held(
+	CraftSession *s,
+	guint         n
+){
+	CraftItemStack st = *craft_inventory_get(s->inventory, s->selected);
+
+	st.count = (guint16)(st.count > n ? st.count - n : 0);
+	if (st.count == 0)
+		craft_item_stack_clear(&st);
+	craft_inventory_set(s->inventory, s->selected, &st);
+	s->inv_dirty = TRUE;
+}
+
+/*
+ * give_or_drop:
+ *
+ * Into the inventory; what does not fit lands at the player's feet.
+ */
+static void
+give_or_drop(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftItemStack  *st
+){
+	guint left;
+
+	if (craft_item_stack_is_empty(st))
+		return;
+	left = craft_inventory_add(s->inventory, st);
+	if (left > 0)
+	{
+		CraftItemStack rest = *st;
+		gdouble pos[3] = { s->pos[0], s->pos[1] + 1.0, s->pos[2] };
+
+		rest.count = (guint16)left;
+		craft_region_spawn_item(self, region, pos, &rest, NULL);
+	}
+	craft_item_stack_clear(st);
+	s->inv_dirty = TRUE;
+}
+
+/* ── crafting ────────────────────────────────────────────────────────── */
+
+static void
+grid_stacks(
+	CraftSession   *s,
+	CraftItemStack *out
+){
+	guint i;
+
+	for (i = 0; i < s->grid_size * s->grid_size; i++)
+		out[i] = *craft_inventory_get(s->grid, i);
+}
+
+static void
+recompute_output(
+	CraftServer  *self,
+	CraftSession *s
+){
+	CraftItemStack grid[9];
+	CraftRecipe *r;
+
+	grid_stacks(s, grid);
+	r = craft_recipe_book_find(self->recipes, grid, s->grid_size);
+	if (r != NULL)
+		craft_recipe_get_result(r, &s->output);
+	else
+		craft_item_stack_clear(&s->output);
+}
+
+static void
+consume_grid(
+	CraftSession *s
+){
+	guint i;
+
+	for (i = 0; i < s->grid_size * s->grid_size; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(s->grid, i);
+
+		if (craft_item_stack_is_empty(&st))
+			continue;
+		st.count--;
+		if (st.count == 0)
+			craft_item_stack_clear(&st);
+		craft_inventory_set(s->grid, i, &st);
+	}
+}
+
+/*
+ * take_output:
+ *
+ * Left click on the output takes one craft into the cursor; shift crafts
+ * as many as the grid and the inventory allow.
+ */
+static void
+take_output(
+	CraftServer      *self,
+	CraftTickRegion  *region,
+	CraftSession     *s,
+	CraftClickButton  button
+){
+	guint n;
+
+	if (craft_item_stack_is_empty(&s->output))
+		return;
+	if (button == CRAFT_CLICK_SHIFT)
+	{
+		for (n = 0; n < 64 && !craft_item_stack_is_empty(&s->output); n++)
+		{
+			CraftItemStack made = s->output;
+
+			if (craft_inventory_add(s->inventory, &made) > 0)
+			{
+				/* no room for this one: it lands at the player's feet */
+				give_or_drop(self, region, s, &made);
+			}
+			consume_grid(s);
+			recompute_output(self, s);
+		}
+		return;
+	}
+	if (!craft_item_stack_is_empty(&s->cursor))
+	{
+		const CraftItemDef *def = craft_item_registry_get(self->items, s->output.item);
+
+		if (s->cursor.item != s->output.item || def == NULL || s->cursor.count + s->output.count > def->max_stack)
+			return;
+		s->cursor.count = (guint16)(s->cursor.count + s->output.count);
+	}
+	else
+	{
+		s->cursor = s->output;
+	}
+	consume_grid(s);
+	recompute_output(self, s);
+}
+
+/**
+ * craft_player_return_grid: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ *
+ * Closing the inventory screen: the grid and the cursor go back into the
+ * inventory (or to the ground), and the grid is the 2 x 2 again.
+ */
+void
+craft_player_return_grid(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	guint i;
+
+	for (i = 0; i < 9; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(s->grid, i);
+
+		if (craft_item_stack_is_empty(&st))
+			continue;
+		craft_inventory_set(s->grid, i, NULL);
+		give_or_drop(self, region, s, &st);
+	}
+	give_or_drop(self, region, s, &s->cursor);
+	s->grid_size = 2;
+	craft_item_stack_clear(&s->output);
+	s->inv_dirty = TRUE;
+}
+
+/* ── setup and state ─────────────────────────────────────────────────── */
+
+/**
+ * craft_player_init: (skip)
+ * @self: the server
+ * @s: a new session
+ *
+ * Gives a player its inventory and crafting grid.
+ */
+void
+craft_player_init(
+	CraftServer  *self,
+	CraftSession *s
+){
+	s->inventory = craft_inventory_new(CRAFT_INVENTORY_PLAYER_SIZE, self->items);
+	s->grid = craft_inventory_new(9, self->items);
+	s->grid_size = 2;
+	s->fall_peak = s->pos[1];
+}
+
+/**
+ * craft_player_send_state: (skip)
+ * @s: a player
+ *
+ * Sends the inventory and health when they changed.
+ */
+void
+craft_player_send_state(
+	CraftSession *s
+){
+	if (s->inv_dirty)
+	{
+		g_autoptr(GVariant) grid = g_variant_ref_sink(craft_inventory_to_variant(s->grid));
+
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_INVENTORY,
+		                                       g_variant_new("(@a(qqq)@a(qqq)(qqq)(qqq)uu)",
+		                                                     craft_inventory_to_variant(s->inventory), grid,
+		                                                     s->cursor.item, s->cursor.count, s->cursor.damage,
+		                                                     s->output.item, s->output.count, s->output.damage,
+		                                                     s->selected, s->grid_size)));
+		s->inv_dirty = FALSE;
+	}
+	if (s->health_dirty)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_HEALTH, "(ddb)", s->health, s->food, s->dead));
+		s->health_dirty = FALSE;
+	}
+}
+
+/* ── damage, death, respawn ──────────────────────────────────────────── */
+
+static void
+die(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	guint i;
+	gdouble pos[3] = { s->pos[0], s->pos[1] + 1.0, s->pos[2] };
+
+	s->dead = TRUE;
+	s->health = 0.0;
+	s->digging = FALSE;
+	craft_player_return_grid(self, region, s);
+	if (!self->keep_inventory)
+	{
+		for (i = 0; i < CRAFT_INVENTORY_PLAYER_SIZE; i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+
+			if (!craft_item_stack_is_empty(st))
+			{
+				gdouble vel[3] = { g_random_double_range(-2.0, 2.0), 4.0, g_random_double_range(-2.0, 2.0) };
+
+				craft_region_spawn_item(self, region, pos, st, vel);
+			}
+		}
+		craft_inventory_clear(s->inventory);
+	}
+	s->inv_dirty = TRUE;
+	s->health_dirty = TRUE;
+	announce(self, g_strdup_printf("%s died", s->name));
+}
+
+/**
+ * craft_player_hurt: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @amount: damage (half-hearts)
+ *
+ * Only survival players take damage, with a short invulnerability after
+ * each hit.
+ */
+void
+craft_player_hurt(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gdouble          amount
+){
+	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || s->dead || amount <= 0.0 || s->hurt_cooldown > 0)
+		return;
+	s->health = MAX(0.0, s->health - amount);
+	s->hurt_cooldown = INVULNERABLE_TICKS;
+	s->health_dirty = TRUE;
+	if (s->health <= 0.0)
+		die(self, region, s);
+}
+
+static void
+respawn(
+	CraftServer  *self,
+	CraftSession *s
+){
+	if (!s->dead)
+		return;
+	s->dead = FALSE;
+	s->health = 20.0;
+	s->food = 20.0;
+	s->pos[0] = self->level->spawn[0];
+	s->pos[1] = self->level->spawn[1];
+	s->pos[2] = self->level->spawn[2];
+	s->fall_peak = s->pos[1];
+	s->airborne = FALSE;
+	s->moved = TRUE;
+	if (self->level->hardcore)
+	{
+		s->mode = CRAFT_GAME_MODE_SPECTATOR;
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_GAME_MODE, "(s)", "spectator"));
+	}
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
+	                                              s->yaw, s->pitch));
+	s->health_dirty = TRUE;
+}
+
+/**
+ * craft_player_moved: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player whose move was accepted
+ *
+ * Fall damage: the height fallen beyond three blocks, on landing.
+ */
+void
+craft_player_moved(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || s->dead)
+	{
+		s->fall_peak = s->pos[1];
+		s->airborne = FALSE;
+		return;
+	}
+	if (!s->on_ground)
+	{
+		if (!s->airborne)
+			s->fall_peak = s->pos[1];
+		s->airborne = TRUE;
+		s->fall_peak = MAX(s->fall_peak, s->pos[1]);
+		return;
+	}
+	if (s->airborne)
+	{
+		gdouble fell = s->fall_peak - s->pos[1];
+
+		s->airborne = FALSE;
+		if (fell > 3.5)
+			craft_player_hurt(self, region, s, floor(fell - 3.0));
+	}
+	s->fall_peak = s->pos[1];
+}
+
+/* ── actions ─────────────────────────────────────────────────────────── */
+
+static void
+handle_dig(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 old;
+	const CraftItemDef *tool = held_def(self, s);
+	g_autoptr(GArray) edits = NULL;
+	CraftBlockEdit e;
+
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5) ||
+	    !block_loaded(region, x, y, z) || y < self->level->min_y || y > self->level->max_y)
+		goto refuse;
+	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	if (old == LRG_VOXEL_AIR)
+		goto refuse;
+	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+	{
+		gdouble need = craft_material_table_break_time(self->materials, old, tool);
+		gdouble took;
+
+		if (need < 0.0)
+			goto refuse;
+		took = (g_get_monotonic_time() - s->dig_start) / (gdouble)G_USEC_PER_SEC;
+		/* the client times the dig; allow for latency, never for skipping it */
+		if (need > 0.0 && (!s->digging || s->dig[0] != x || s->dig[1] != y || s->dig[2] != z || took < need * 0.7))
+			goto refuse;
+	}
+	s->digging = FALSE;
+	lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
+	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+	{
+		g_autoptr(GArray) drops = craft_material_table_roll_drops(self->materials, old, tool, g_random_int());
+		gdouble pos[3] = { x + 0.5, y + 0.3, z + 0.5 };
+		guint i;
+
+		for (i = 0; i < drops->len; i++)
+		{
+			gdouble vel[3] = { g_random_double_range(-1.0, 1.0), 3.0, g_random_double_range(-1.0, 1.0) };
+
+			craft_region_spawn_item(self, region, pos, &g_array_index(drops, CraftItemStack, i), vel);
+		}
+		wear_held(self, s);
+	}
+	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	e.x = x;
+	e.y = y;
+	e.z = z;
+	e.old_id = old;
+	e.new_id = LRG_VOXEL_AIR;
+	g_array_append_val(edits, e);
+	craft_region_apply_edits(self, region, edits, 0.0);
+	return;
+
+refuse:
+	s->digging = FALSE;
+	correct_block(region, s, x, y, z);
+}
+
+static void
+handle_place(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint16          id
+){
+	guint16 old;
+	g_autoptr(GArray) edits = NULL;
+	CraftBlockEdit e;
+
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || id == LRG_VOXEL_AIR ||
+	    id >= lrg_voxel_block_registry_get_count(self->registry) ||
+	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5) || !block_loaded(region, x, y, z) ||
+	    y < self->level->min_y || y > self->level->max_y)
+		goto refuse;
+	/* survival places what the hand holds */
+	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, s->selected);
+
+		if (craft_item_stack_is_empty(st) || craft_item_registry_for_block(self->items, id) != st->item)
+			goto refuse;
+	}
+	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	if (old != LRG_VOXEL_AIR && lrg_voxel_block_registry_get_render_mode(self->registry, old) != LRG_VOXEL_RENDER_LIQUID)
+		goto refuse;
+	if (lrg_voxel_block_registry_is_collidable(self->registry, id) && overlaps_any_player(region, x, y, z))
+		goto refuse;
+	lrg_voxel_world_set_voxel(region->world, x, y, z, id);
+	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+		take_held(s, 1);
+	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	e.x = x;
+	e.y = y;
+	e.z = z;
+	e.old_id = old;
+	e.new_id = id;
+	g_array_append_val(edits, e);
+	craft_region_apply_edits(self, region, edits, 0.0);
+	return;
+
+refuse:
+	correct_block(region, s, x, y, z);
+	s->inv_dirty = TRUE;
+}
+
+static void
+handle_use_block(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 id;
+	const gchar *name;
+	const CraftItemDef *held = held_def(self, s);
+
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !block_loaded(region, x, y, z) ||
+	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5))
+		return;
+	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	name = lrg_voxel_block_registry_get_name(self->registry, id);
+	if (g_strcmp0(name, "crafting_table") == 0)
+	{
+		craft_player_return_grid(self, region, s);
+		s->grid_size = 3;
+		s->inv_dirty = TRUE;
+	}
+	else if (g_strcmp0(name, "tnt") == 0 &&
+	         (s->mode == CRAFT_GAME_MODE_CREATIVE || (held != NULL && g_strcmp0(held->name, "flint_and_steel") == 0)))
+	{
+		g_autoptr(CraftEntity) tnt = craft_primed_tnt_new(80);
+		g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+		CraftBlockEdit e = { x, y, z, id, LRG_VOXEL_AIR };
+
+		lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
+		g_array_append_val(edits, e);
+		craft_region_apply_edits(self, region, edits, 0.0);
+		craft_entity_set_position(tnt, x + 0.5, y, z + 0.5);
+		craft_entity_set_velocity(tnt, 0.0, 2.0, 0.0);
+		craft_region_spawn(self, region, tnt);
+		wear_held(self, s);
+	}
+	else if (g_strcmp0(name, "furnace") == 0)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+		                                              "Furnaces start smelting when block entities arrive (milestone M3)."));
+	}
+}
+
+static void
+handle_attack(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	guint            id
+){
+	const CraftItemDef *held = held_def(self, s);
+	gdouble damage = (held != NULL) ? held->damage : 1.0;
+	CraftEntity *target;
+	guint i;
+
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return;
+	target = craft_region_find_entity(region, id);
+	if (target != NULL)
+	{
+		gdouble pos[3];
+		gdouble hw;
+		gdouble h;
+		CraftEntityTick ctx;
+
+		craft_entity_get_position(target, pos);
+		craft_entity_get_size(target, &hw, &h);
+		if (!in_reach(s, pos[0], pos[1] + h / 2.0, pos[2], ATTACK_REACH) || CRAFT_IS_ITEM_ENTITY(target))
+			return;
+		ctx.server = self;
+		ctx.region = region;
+		ctx.dt = 1.0 / self->tick_rate;
+		craft_entity_hurt(target, &ctx, damage, s->id);
+		/* knock it back, away from the player */
+		{
+			gdouble dx = pos[0] - s->pos[0];
+			gdouble dz = pos[2] - s->pos[2];
+			gdouble d = MAX(sqrt(dx * dx + dz * dz), 0.01);
+
+			craft_entity_set_velocity(target, dx / d * 6.0, 5.0, dz / d * 6.0);
+		}
+		wear_held(self, s);
+		return;
+	}
+	if (!self->pvp)
+		return;
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *o = g_ptr_array_index(region->sessions, i);
+
+		if (o->id == id && o != s && in_reach(s, o->pos[0], o->pos[1] + 0.9, o->pos[2], ATTACK_REACH))
+		{
+			craft_player_hurt(self, region, o, damage);
+			wear_held(self, s);
+			return;
+		}
+	}
+}
+
+static void
+handle_drop(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gboolean         all
+){
+	CraftItemStack st = *craft_inventory_get(s->inventory, s->selected);
+	gdouble yaw = s->yaw * G_PI / 180.0;
+	gdouble pitch = s->pitch * G_PI / 180.0;
+	gdouble pos[3] = { s->pos[0], s->pos[1] + CRAFT_PLAYER_EYE_HEIGHT - 0.3, s->pos[2] };
+	gdouble vel[3] = { -sin(yaw) * cos(pitch) * 6.0, sin(pitch) * 6.0 + 2.0, -cos(yaw) * cos(pitch) * 6.0 };
+
+	if (s->dead || craft_item_stack_is_empty(&st))
+		return;
+	if (!all)
+		st.count = 1;
+	take_held(s, st.count);
+	craft_region_spawn_item(self, region, pos, &st, vel);
+}
+
+static void
+handle_click(
+	CraftServer      *self,
+	CraftTickRegion  *region,
+	CraftSession     *s,
+	guint             slot,
+	CraftClickButton  button
+){
+	if (s->dead || button > CRAFT_CLICK_SHIFT)
+		return;
+	if (slot < CRAFT_INVENTORY_PLAYER_SIZE)
+	{
+		craft_inventory_click(s->inventory, slot, button, &s->cursor);
+	}
+	else if (slot >= SLOT_GRID && slot < SLOT_GRID + s->grid_size * s->grid_size)
+	{
+		guint cell = slot - SLOT_GRID;
+
+		if (button == CRAFT_CLICK_SHIFT)
+		{
+			CraftItemStack st = *craft_inventory_get(s->grid, cell);
+
+			craft_inventory_set(s->grid, cell, NULL);
+			give_or_drop(self, region, s, &st);
+		}
+		else
+		{
+			craft_inventory_click(s->grid, cell, button, &s->cursor);
+		}
+		recompute_output(self, s);
+	}
+	else if (slot == SLOT_OUTPUT)
+	{
+		take_output(self, region, s, button);
+	}
+	s->inv_dirty = TRUE;
+}
+
+/**
+ * craft_player_handle: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @packet: a packet it sent
+ *
+ * Returns: %TRUE when the packet was a player action handled here
+ */
+gboolean
+craft_player_handle(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftPacket     *packet
+){
+	GVariant *body = craft_packet_get_body(packet);
+	gint x;
+	gint y;
+	gint z;
+	guint u;
+	guint v;
+
+	switch (craft_packet_get_packet_type(packet))
+	{
+	case CRAFT_PACKET_DIG_START:
+		g_variant_get(body, "(iii)", &x, &y, &z);
+		s->digging = TRUE;
+		s->dig[0] = x;
+		s->dig[1] = y;
+		s->dig[2] = z;
+		s->dig_start = g_get_monotonic_time();
+		return TRUE;
+	case CRAFT_PACKET_DIG:
+		g_variant_get(body, "(iii)", &x, &y, &z);
+		handle_dig(self, region, s, x, y, z);
+		return TRUE;
+	case CRAFT_PACKET_PLACE:
+		{
+			guint16 id;
+
+			g_variant_get(body, "(iiiq)", &x, &y, &z, &id);
+			handle_place(self, region, s, x, y, z, id);
+			return TRUE;
+		}
+	case CRAFT_PACKET_USE_BLOCK:
+		g_variant_get(body, "(iii)", &x, &y, &z);
+		handle_use_block(self, region, s, x, y, z);
+		return TRUE;
+	case CRAFT_PACKET_USE_ITEM:
+		{
+			const CraftItemDef *def = held_def(self, s);
+
+			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
+			{
+				s->food = MIN(20.0, s->food + def->food);
+				take_held(s, 1);
+				s->health_dirty = TRUE;
+			}
+			return TRUE;
+		}
+	case CRAFT_PACKET_INV_CLICK:
+		g_variant_get(body, "(uu)", &u, &v);
+		handle_click(self, region, s, u, (CraftClickButton)v);
+		return TRUE;
+	case CRAFT_PACKET_CLOSE_WINDOW:
+		craft_player_return_grid(self, region, s);
+		return TRUE;
+	case CRAFT_PACKET_CREATIVE_SET:
+		{
+			guint16 item;
+			guint16 count;
+			const CraftItemDef *def;
+			CraftItemStack st;
+
+			g_variant_get(body, "(uqq)", &u, &item, &count);
+			def = craft_item_registry_get(self->items, item);
+			if (s->mode != CRAFT_GAME_MODE_CREATIVE || (item != CRAFT_ITEM_NONE && def == NULL))
+				return TRUE;
+			st.item = item;
+			st.count = (guint16)((def != NULL) ? MIN(count, def->max_stack) : 0);
+			st.damage = 0;
+			if (u < CRAFT_INVENTORY_PLAYER_SIZE)
+				craft_inventory_set(s->inventory, u, &st);
+			else if (u == SLOT_CURSOR && craft_item_stack_is_empty(&st))
+				craft_item_stack_clear(&s->cursor);
+			else if (u == SLOT_CURSOR)
+				s->cursor = st;
+			s->inv_dirty = TRUE;
+			return TRUE;
+		}
+	case CRAFT_PACKET_SELECT_SLOT:
+		g_variant_get(body, "(u)", &u);
+		if (u < CRAFT_INVENTORY_HOTBAR)
+			s->selected = u;
+		s->digging = FALSE;
+		return TRUE;
+	case CRAFT_PACKET_DROP:
+		{
+			gboolean all;
+
+			g_variant_get(body, "(b)", &all);
+			handle_drop(self, region, s, all);
+			return TRUE;
+		}
+	case CRAFT_PACKET_ATTACK:
+		g_variant_get(body, "(u)", &u);
+		handle_attack(self, region, s, u);
+		return TRUE;
+	case CRAFT_PACKET_RESPAWN:
+		respawn(self, s);
+		return TRUE;
+	default:
+		return FALSE;
+	}
+}
+
+/* ── the per-tick rules ──────────────────────────────────────────────── */
+
+/*
+ * pick_up:
+ *
+ * Dropped items close to a living player go into its inventory.
+ */
+static void
+pick_up(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	guint i;
+
+	(void)self;
+	if (s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return;
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		CraftItemEntity *item;
+		gdouble pos[3];
+		gdouble dx;
+		gdouble dy;
+		gdouble dz;
+		guint left;
+
+		if (!CRAFT_IS_ITEM_ENTITY(e) || !craft_item_entity_can_pick_up(CRAFT_ITEM_ENTITY(e)))
+			continue;
+		item = CRAFT_ITEM_ENTITY(e);
+		craft_entity_get_position(e, pos);
+		dx = pos[0] - s->pos[0];
+		dy = pos[1] - (s->pos[1] + 0.5);
+		dz = pos[2] - s->pos[2];
+		if (dx * dx + dy * dy + dz * dz > PICKUP_RANGE * PICKUP_RANGE)
+			continue;
+		left = craft_inventory_add(s->inventory, craft_item_entity_get_stack(item));
+		if (left != craft_item_entity_get_stack(item)->count)
+		{
+			craft_item_entity_set_count(item, left);
+			s->inv_dirty = TRUE;
+		}
+	}
+}
+
+/**
+ * craft_player_tick: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ *
+ * Hunger, regeneration, starving and the void, by difficulty; picking up
+ * items; then the inventory and health go to the client if they changed.
+ */
+void
+craft_player_tick(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftDifficulty d = self->level->difficulty;
+	guint tps = self->tick_rate;
+
+	if (s->hurt_cooldown > 0)
+		s->hurt_cooldown--;
+	if (!s->dead)
+	{
+		pick_up(self, region, s);
+		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+		{
+			/* hunger: a point every 40 s (easy 60 s, hard 30 s), none on peaceful */
+			guint hunger = (d == CRAFT_DIFFICULTY_EASY) ? 60 : (d == CRAFT_DIFFICULTY_HARD) ? 30 : 40;
+
+			if (d != CRAFT_DIFFICULTY_PEACEFUL && ++s->food_ticks >= hunger * tps)
+			{
+				s->food_ticks = 0;
+				s->food = MAX(0.0, s->food - 1.0);
+				s->health_dirty = TRUE;
+			}
+			/* regeneration: every 4 s when well fed, every second on peaceful */
+			if (s->health < 20.0 && (s->food >= 18.0 || d == CRAFT_DIFFICULTY_PEACEFUL) &&
+			    ++s->regen_ticks >= (d == CRAFT_DIFFICULTY_PEACEFUL ? 1 : 4) * tps)
+			{
+				s->regen_ticks = 0;
+				s->health = MIN(20.0, s->health + 1.0);
+				s->health_dirty = TRUE;
+			}
+			/* starving: easy stops at 10, normal at 1, hard kills */
+			if (s->food <= 0.0 && ++s->starve_ticks >= 4 * tps)
+			{
+				gdouble floor_hp = (d == CRAFT_DIFFICULTY_EASY) ? 10.0 : (d == CRAFT_DIFFICULTY_HARD) ? 0.0 : 1.0;
+
+				s->starve_ticks = 0;
+				if (s->health > floor_hp)
+					craft_player_hurt(self, region, s, 1.0);
+			}
+			/* the void below the world */
+			if (s->pos[1] < self->level->min_y - 64)
+				craft_player_hurt(self, region, s, 4.0);
+		}
+	}
+	craft_player_send_state(s);
+}

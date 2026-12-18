@@ -36,6 +36,10 @@ craft_session_new(
 	s->sent = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	s->visible = g_hash_table_new(g_direct_hash, g_direct_equal);
 	s->wanted = g_array_new(FALSE, FALSE, sizeof(gint64));
+	s->visible_entities = g_hash_table_new(g_direct_hash, g_direct_equal);
+	s->grid_size = 2;
+	s->health = 20.0;
+	s->food = 20.0;
 	s->last_heard = g_get_monotonic_time();
 	s->rate_window = s->last_heard;
 	return s;
@@ -57,6 +61,9 @@ craft_session_free(
 	g_hash_table_unref(session->sent);
 	g_hash_table_unref(session->visible);
 	g_array_unref(session->wanted);
+	g_hash_table_unref(session->visible_entities);
+	g_clear_object(&session->inventory);
+	g_clear_object(&session->grid);
 	g_free(session->name);
 	g_free(session->kick);
 	g_free(session);
@@ -103,8 +110,9 @@ player_path(
  */
 gboolean
 craft_session_load(
-	CraftSession   *session,
-	const gchar *world_dir
+	CraftSession      *session,
+	const gchar       *world_dir,
+	CraftItemRegistry *items
 ){
 	g_autofree gchar *path = player_path(world_dir, session->name);
 	g_autoptr(YamlParser) parser = NULL;
@@ -136,6 +144,43 @@ craft_session_load(
 		session->pitch = yaml_mapping_get_double_member(m, "pitch");
 	if (yaml_mapping_has_member(m, "game_mode"))
 		craft_game_mode_from_string(yaml_mapping_get_string_member(m, "game_mode"), &session->mode);
+
+	/* format 2: survival state; items by name so ids may change between versions */
+	if (yaml_mapping_has_member(m, "health"))
+		session->health = CLAMP(yaml_mapping_get_double_member(m, "health"), 0.0, 20.0);
+	if (yaml_mapping_has_member(m, "food"))
+		session->food = CLAMP(yaml_mapping_get_double_member(m, "food"), 0.0, 20.0);
+	if (yaml_mapping_has_member(m, "selected"))
+		session->selected = (guint)CLAMP(yaml_mapping_get_int_member(m, "selected"), 0, CRAFT_INVENTORY_HOTBAR - 1);
+	session->dead = session->health <= 0.0;
+	if (session->inventory != NULL && yaml_mapping_has_member(m, "inventory"))
+	{
+		YamlSequence *inv = yaml_mapping_get_sequence_member(m, "inventory");
+		guint i;
+
+		for (i = 0; inv != NULL && i < yaml_sequence_get_length(inv); i++)
+		{
+			YamlMapping *e = yaml_sequence_get_mapping_element(inv, i);
+			CraftItemStack st;
+			gint64 slot;
+			const gchar *name;
+
+			if (e == NULL || !yaml_mapping_has_member(e, "slot") || !yaml_mapping_has_member(e, "item"))
+				continue;
+			slot = yaml_mapping_get_int_member(e, "slot");
+			name = yaml_mapping_get_string_member(e, "item");
+			st.item = craft_item_registry_lookup(items, name);
+			st.count = (guint16)(yaml_mapping_has_member(e, "count") ? CLAMP(yaml_mapping_get_int_member(e, "count"), 1, 64) : 1);
+			st.damage = (guint16)(yaml_mapping_has_member(e, "damage") ? CLAMP(yaml_mapping_get_int_member(e, "damage"), 0, 65535) : 0);
+			if (st.item == CRAFT_ITEM_NONE)
+			{
+				g_warning("player %s: unknown item \"%s\" dropped from the inventory", session->name, name);
+				continue;
+			}
+			if (slot >= 0 && slot < CRAFT_INVENTORY_PLAYER_SIZE)
+				craft_inventory_set(session->inventory, (guint)slot, &st);
+		}
+	}
 	return TRUE;
 }
 
@@ -146,14 +191,17 @@ craft_session_load(
  */
 void
 craft_session_save(
-	CraftSession   *session,
-	const gchar *world_dir
+	CraftSession      *session,
+	const gchar       *world_dir,
+	CraftItemRegistry *items
 ){
 	g_autofree gchar *path = player_path(world_dir, session->name);
 	g_autofree gchar *dir = g_path_get_dirname(path);
 	g_autofree gchar *text = NULL;
 	g_autoptr(GError) error = NULL;
-	gchar v[5][G_ASCII_DTOSTR_BUF_SIZE];
+	gchar v[7][G_ASCII_DTOSTR_BUF_SIZE];
+	GString *inv = g_string_new(NULL);
+	guint i;
 
 	g_mkdir_with_parents(dir, 0755);
 	g_ascii_dtostr(v[0], sizeof(v[0]), session->pos[0]);
@@ -161,9 +209,23 @@ craft_session_save(
 	g_ascii_dtostr(v[2], sizeof(v[2]), session->pos[2]);
 	g_ascii_dtostr(v[3], sizeof(v[3]), session->yaw);
 	g_ascii_dtostr(v[4], sizeof(v[4]), session->pitch);
+	g_ascii_dtostr(v[5], sizeof(v[5]), session->health);
+	g_ascii_dtostr(v[6], sizeof(v[6]), session->food);
+	for (i = 0; session->inventory != NULL && i < craft_inventory_get_size(session->inventory); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(session->inventory, i);
+		const CraftItemDef *def = craft_item_registry_get(items, st->item);
+
+		if (craft_item_stack_is_empty(st) || def == NULL)
+			continue;
+		g_string_append_printf(inv, "  - { slot: %u, item: %s, count: %u, damage: %u }\n", i, def->name, st->count,
+		                       st->damage);
+	}
 	text = g_strdup_printf("# librecraft player\nname: \"%s\"\nposition: [%s, %s, %s]\nyaw: %s\npitch: %s\n"
-	                       "game_mode: %s\n",
-	                       session->name, v[0], v[1], v[2], v[3], v[4], craft_game_mode_to_string(session->mode));
+	                       "game_mode: %s\nhealth: %s\nfood: %s\nselected: %u\ninventory:%s%s",
+	                       session->name, v[0], v[1], v[2], v[3], v[4], craft_game_mode_to_string(session->mode),
+	                       v[5], v[6], session->selected, inv->len > 0 ? "\n" : " []\n", inv->str);
+	g_string_free(inv, TRUE);
 	if (!g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))
 		g_warning("could not save player %s: %s", session->name, error->message);
 }

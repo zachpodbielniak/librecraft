@@ -45,6 +45,8 @@ craft_tick_region_new(
 	lrg_voxel_world_set_registry(r->world, registry);
 	r->sections = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	r->sessions = g_ptr_array_new();
+	r->entities = g_ptr_array_new_with_free_func(g_object_unref);
+	r->rng = id * 2654435761u + 1u;
 	return r;
 }
 
@@ -61,6 +63,7 @@ craft_tick_region_free(
 	g_object_unref(region->world);
 	g_hash_table_unref(region->sections);
 	g_ptr_array_unref(region->sessions);
+	g_ptr_array_unref(region->entities);
 	g_free(region);
 }
 
@@ -80,13 +83,18 @@ kick(
 		s->kick = g_strdup(reason);
 }
 
-/*
- * broadcast_block:
+/**
+ * craft_region_broadcast_block: (skip)
+ * @region: a region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @id: the new block
  *
  * Tells every client of the region that holds the chunk about a change.
  */
-static void
-broadcast_block(
+void
+craft_region_broadcast_block(
 	CraftTickRegion *region,
 	gint          x,
 	gint          y,
@@ -110,72 +118,147 @@ broadcast_block(
 	}
 }
 
-/*
- * in_reach:
- *
- * Whether the block centre is within reach of the player's eyes (with a
- * block of slack for latency).
- */
-static gboolean
-in_reach(
-	CraftSession *s,
-	gint       x,
-	gint       y,
-	gint       z
-){
-	gdouble dx = (x + 0.5) - s->pos[0];
-	gdouble dy = (y + 0.5) - (s->pos[1] + CRAFT_PLAYER_EYE_HEIGHT);
-	gdouble dz = (z + 0.5) - s->pos[2];
 
-	return dx * dx + dy * dy + dz * dz <= (CRAFT_REACH + 1.5) * (CRAFT_REACH + 1.5);
+/* ── shared helpers (also used by craft-player.c) ────────────────────── */
+
+/**
+ * craft_region_spawn: (skip)
+ * @self: the server
+ * @region: the region it appears in
+ * @entity: (transfer none): a new entity (referenced)
+ *
+ * Gives it an id and adds it to the region; clients see it on the
+ * region's next visibility pass.
+ */
+void
+craft_region_spawn(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftEntity     *entity
+){
+	craft_entity_set_id(entity, craft_server_next_id(self));
+	g_ptr_array_add(region->entities, g_object_ref(entity));
 }
 
-/*
- * block_loaded:
- *
- * Edits are only allowed in chunks this region holds.
+/**
+ * craft_region_spawn_item: (skip)
+ * @self: the server
+ * @region: the region
+ * @pos: (array fixed-size=3): where
+ * @stack: what
+ * @velocity: (nullable) (array fixed-size=3): a throw, or %NULL for a small hop
  */
-static gboolean
-block_loaded(
-	CraftTickRegion *region,
-	gint          x,
-	gint          y,
-	gint          z
+void
+craft_region_spawn_item(
+	CraftServer          *self,
+	CraftTickRegion      *region,
+	const gdouble        *pos,
+	const CraftItemStack *stack,
+	const gdouble        *velocity
 ){
-	CraftChunkPos cp;
+	g_autoptr(CraftEntity) e = NULL;
 
-	craft_chunk_pos_from_block(x, y, z, &cp);
-	return lrg_voxel_world_has_chunk(region->world, cp.x, cp.y, cp.z);
+	if (craft_item_stack_is_empty(stack))
+		return;
+	e = craft_item_entity_new(stack);
+	craft_entity_set_position(e, pos[0], pos[1], pos[2]);
+	if (velocity != NULL)
+		craft_entity_set_velocity(e, velocity[0], velocity[1], velocity[2]);
+	else
+		craft_entity_set_velocity(e, g_random_double_range(-1.0, 1.0), 2.5, g_random_double_range(-1.0, 1.0));
+	craft_region_spawn(self, region, e);
 }
 
-/*
- * box_hits_player:
+/**
+ * craft_region_find_entity: (skip)
+ * @region: a region
+ * @id: an entity id
  *
- * Whether a block at x, y, z would overlap any player of the region:
- * blocks cannot be placed inside people.
+ * Returns: (transfer none) (nullable): the live entity with @id
  */
-static gboolean
-box_hits_player(
+CraftEntity *
+craft_region_find_entity(
 	CraftTickRegion *region,
-	gint          x,
-	gint          y,
-	gint          z
+	guint            id
 ){
 	guint i;
 
-	for (i = 0; i < region->sessions->len; i++)
+	for (i = 0; i < region->entities->len; i++)
 	{
-		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
 
-		if (s->mode == CRAFT_GAME_MODE_SPECTATOR)
-			continue;
-		if (s->pos[0] + CRAFT_PLAYER_HALF_WIDTH > x && s->pos[0] - CRAFT_PLAYER_HALF_WIDTH < x + 1 &&
-		    s->pos[2] + CRAFT_PLAYER_HALF_WIDTH > z && s->pos[2] - CRAFT_PLAYER_HALF_WIDTH < z + 1 &&
-		    s->pos[1] + CRAFT_PLAYER_HEIGHT > y && s->pos[1] < y + 1)
-			return TRUE;
+		if (craft_entity_get_id(e) == id && !craft_entity_is_removed(e))
+			return e;
 	}
-	return FALSE;
+	return NULL;
 }
+
+/**
+ * craft_region_apply_edits: (skip)
+ * @self: the server
+ * @region: the region whose shard changed
+ * @edits: (element-type CraftBlockEdit): changes already made
+ * @drop_chance: chance each destroyed block drops its item (explosions)
+ *
+ * Broadcasts changed blocks, lets falling blocks above emptied cells
+ * fall (broadcasting those too), and rolls drops.
+ */
+void
+craft_region_apply_edits(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	GArray          *edits,
+	gdouble          drop_chance
+){
+	g_autoptr(GArray) falls = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	guint drops = 0;
+	guint i;
+
+	for (i = 0; i < edits->len; i++)
+	{
+		CraftBlockEdit *e = &g_array_index(edits, CraftBlockEdit, i);
+
+		craft_region_broadcast_block(region, e->x, e->y, e->z, e->new_id);
+		if (e->new_id == LRG_VOXEL_AIR)
+			craft_world_settle_falling(region->world, self->materials, e->x, e->y + 1, e->z, falls);
+		if (drop_chance > 0.0 && e->new_id == LRG_VOXEL_AIR && drops < 64 &&
+		    g_random_double() < drop_chance)
+		{
+			g_autoptr(GArray) items = craft_material_table_roll_drops(self->materials, e->old_id, NULL, g_random_int());
+			gdouble pos[3] = { e->x + 0.5, e->y + 0.5, e->z + 0.5 };
+			guint j;
+
+			/* blasts harvest like bare hands do not: anything breakable drops itself */
+			if (items->len == 0 && !craft_material_table_get(self->materials, e->old_id)->drops_nothing)
+			{
+				CraftItemStack self_drop = { e->old_id, 1, 0 };
+
+				g_array_append_val(items, self_drop);
+			}
+			for (j = 0; j < items->len; j++, drops++)
+				craft_region_spawn_item(self, region, pos, &g_array_index(items, CraftItemStack, j), NULL);
+		}
+	}
+	for (i = 0; i < falls->len; i++)
+	{
+		CraftBlockEdit *e = &g_array_index(falls, CraftBlockEdit, i);
+
+		craft_region_broadcast_block(region, e->x, e->y, e->z, e->new_id);
+	}
+}
+
+/**
+ * craft_region_explode: (skip)
+ * @self: the server
+ * @region: the region
+ * @pos: (array fixed-size=3): the centre
+ * @power: blast power
+ *
+ * Destroys blocks, lights TNT it reaches (short fuses), lets what lost
+ * its support fall, hurts and throws entities and players, and tells
+ * clients.  Everything it touches is within 2 x power + 3 blocks, inside
+ * the region.
+ */
 
 /* ── client packets ──────────────────────────────────────────────────── */
 
@@ -192,9 +275,10 @@ handle_move(
 	gdouble limit;
 	CraftLevelInfo *level;
 
-	(void)region;
 	g_variant_get(body, "(dddddb)", &x, &y, &z, &yaw, &pitch, &ground);
 	level = self->level;
+	if (s->dead)
+		return;
 	if (!isfinite(x) || !isfinite(y) || !isfinite(z) || !isfinite(yaw) || !isfinite(pitch))
 	{
 		kick(s, "invalid position");
@@ -225,69 +309,7 @@ handle_move(
 	s->pitch = CLAMP(pitch, -90.0, 90.0);
 	s->on_ground = ground;
 	s->moved = TRUE;
-}
-
-static void
-handle_dig(
-	CraftServer     *self,
-	CraftTickRegion *region,
-	CraftSession    *s,
-	GVariant     *body
-){
-	gint x, y, z;
-	guint16 old;
-	guint16 bedrock;
-
-	g_variant_get(body, "(iii)", &x, &y, &z);
-	if (s->mode == CRAFT_GAME_MODE_SPECTATOR || !in_reach(s, x, y, z) || !block_loaded(region, x, y, z) ||
-	    y < self->level->min_y || y > self->level->max_y)
-		goto refuse;
-	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
-	bedrock = lrg_voxel_block_registry_lookup(self->registry, "bedrock");
-	if (old == LRG_VOXEL_AIR || (old == bedrock && s->mode != CRAFT_GAME_MODE_CREATIVE))
-		goto refuse;
-	lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
-	broadcast_block(region, x, y, z, LRG_VOXEL_AIR);
-	return;
-
-refuse:
-	/* the client predicted the break: put its view right */
-	if (block_loaded(region, x, y, z))
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BLOCK_CHANGE, "(iiiq)", x, y, z,
-		                                        lrg_voxel_world_get_voxel(region->world, x, y, z)));
-}
-
-static void
-handle_place(
-	CraftServer     *self,
-	CraftTickRegion *region,
-	CraftSession    *s,
-	GVariant     *body
-){
-	gint x, y, z;
-	guint16 id;
-	guint16 old;
-
-	g_variant_get(body, "(iiiq)", &x, &y, &z, &id);
-	if (s->mode == CRAFT_GAME_MODE_SPECTATOR || id == LRG_VOXEL_AIR ||
-	    id >= lrg_voxel_block_registry_get_count(self->registry) ||
-	    !in_reach(s, x, y, z) || !block_loaded(region, x, y, z) ||
-	    y < self->level->min_y || y > self->level->max_y)
-		goto refuse;
-	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
-	/* only into air or a liquid, and never inside a player */
-	if (old != LRG_VOXEL_AIR && lrg_voxel_block_registry_get_render_mode(self->registry, old) != LRG_VOXEL_RENDER_LIQUID)
-		goto refuse;
-	if (lrg_voxel_block_registry_is_collidable(self->registry, id) && box_hits_player(region, x, y, z))
-		goto refuse;
-	lrg_voxel_world_set_voxel(region->world, x, y, z, id);
-	broadcast_block(region, x, y, z, id);
-	return;
-
-refuse:
-	if (block_loaded(region, x, y, z))
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BLOCK_CHANGE, "(iiiq)", x, y, z,
-		                                        lrg_voxel_world_get_voxel(region->world, x, y, z)));
+	craft_player_moved(self, region, s);
 }
 
 /*
@@ -329,12 +351,6 @@ read_packets(
 		case CRAFT_PACKET_MOVE:
 			handle_move(self, region, s, body);
 			break;
-		case CRAFT_PACKET_DIG:
-			handle_dig(self, region, s, body);
-			break;
-		case CRAFT_PACKET_PLACE:
-			handle_place(self, region, s, body);
-			break;
 		case CRAFT_PACKET_CHAT:
 			{
 				ChatLine *line = g_new0(ChatLine, 1);
@@ -342,7 +358,7 @@ read_packets(
 
 				g_variant_get(body, "(&s)", &text);
 				line->session_id = s->id;
-				line->text = g_utf8_make_valid(text, MIN(strlen(text), 256));
+				line->text = g_utf8_make_valid(text, (gssize)MIN(strlen(text), 256));
 				g_async_queue_push(self->chat, line);
 				break;
 			}
@@ -352,7 +368,8 @@ read_packets(
 			kick(s, "left the game");
 			break;
 		default:
-			kick(s, "unexpected packet");
+			if (!craft_player_handle(self, region, s, packet))
+				kick(s, "unexpected packet");
 			break;
 		}
 	}
@@ -567,6 +584,561 @@ update_players(
 		((CraftSession *)g_ptr_array_index(region->sessions, i))->moved = FALSE;
 }
 
+
+/* ── explosions ──────────────────────────────────────────────────────── */
+
+void
+craft_region_explode(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	const gdouble   *pos,
+	gdouble          power
+){
+	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	g_autoptr(GArray) kept = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	guint16 tnt = lrg_voxel_block_registry_lookup(self->registry, "tnt");
+	gdouble reach = power * 2.0;
+	gint min[3];
+	gint max[3];
+	CraftEntityTick ctx;
+	guint i;
+
+	power = CLAMP(power, 0.0, CRAFT_MAX_EXPLOSION_POWER);
+	if (craft_config_get_boolean(self->config, "server.gameplay.explosions_break_blocks"))
+	{
+		craft_world_explode(region->world, self->materials, pos, power, g_random_int(), edits);
+		/* TNT caught in the blast lights with a short fuse instead of dropping */
+		for (i = 0; i < edits->len; i++)
+		{
+			CraftBlockEdit *e = &g_array_index(edits, CraftBlockEdit, i);
+
+			if (e->old_id == tnt && tnt != LRG_VOXEL_AIR)
+			{
+				g_autoptr(CraftEntity) lit = craft_primed_tnt_new(10 + g_random_int_range(0, 20));
+
+				craft_entity_set_position(lit, e->x + 0.5, e->y, e->z + 0.5);
+				craft_region_spawn(self, region, lit);
+				craft_region_broadcast_block(region, e->x, e->y, e->z, LRG_VOXEL_AIR);
+			}
+			else
+			{
+				g_array_append_val(kept, *e);
+			}
+		}
+		craft_region_apply_edits(self, region, kept, 1.0 / MAX(power, 1.0));
+
+		/* structures that lost their support come down */
+		g_array_set_size(edits, 0);
+		for (i = 0; i < 3; i++)
+		{
+			min[i] = (gint)floor(pos[i] - reach) - 1;
+			max[i] = (gint)floor(pos[i] + reach) + 1;
+		}
+		/* search higher than the blast: towers fall from above it */
+		max[1] = MIN(max[1] + (gint)(reach * 2.0), min[1] + 63);
+		craft_world_collapse(region->world, self->materials, min, max, edits);
+		for (i = 0; i < edits->len; i++)
+		{
+			CraftBlockEdit *e = &g_array_index(edits, CraftBlockEdit, i);
+
+			craft_region_broadcast_block(region, e->x, e->y, e->z, e->new_id);
+		}
+	}
+
+	/* hurt and throw what is near: damage falls off with distance */
+	ctx.server = self;
+	ctx.region = region;
+	ctx.dt = 1.0 / self->tick_rate;
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble p[3];
+		gdouble d;
+		gdouble f;
+
+		if (craft_entity_is_removed(e))
+			continue;
+		craft_entity_get_position(e, p);
+		d = sqrt((p[0] - pos[0]) * (p[0] - pos[0]) + (p[1] - pos[1]) * (p[1] - pos[1]) + (p[2] - pos[2]) * (p[2] - pos[2]));
+		if (d >= reach)
+			continue;
+		f = 1.0 - d / reach;
+		if (CRAFT_IS_ITEM_ENTITY(e))
+			craft_entity_remove(e);
+		else if (CRAFT_IS_PRIMED_TNT(e))
+			craft_entity_set_velocity(e, (p[0] - pos[0]) * f * 4.0, 6.0 * f, (p[2] - pos[2]) * f * 4.0);
+		else
+		{
+			craft_entity_hurt(e, &ctx, f * 7.0 * power, 0);
+			craft_entity_set_velocity(e, (p[0] - pos[0]) / MAX(d, 0.1) * f * 12.0, 8.0 * f,
+			                          (p[2] - pos[2]) / MAX(d, 0.1) * f * 12.0);
+		}
+	}
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		gdouble d = sqrt((s->pos[0] - pos[0]) * (s->pos[0] - pos[0]) + (s->pos[1] + 0.9 - pos[1]) * (s->pos[1] + 0.9 - pos[1]) +
+		                 (s->pos[2] - pos[2]) * (s->pos[2] - pos[2]));
+
+		if (d < reach)
+			craft_player_hurt(self, region, s, (1.0 - d / reach) * 7.0 * power);
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_EXPLOSION, "(dddd)", pos[0], pos[1], pos[2], power));
+	}
+}
+
+/* ── the entity tick context ─────────────────────────────────────────── */
+
+/**
+ * craft_entity_tick_get_world:
+ * @ctx: a tick context
+ *
+ * Returns: (transfer none): the region's world shard
+ */
+LrgVoxelWorld *
+craft_entity_tick_get_world(
+	CraftEntityTick *ctx
+){
+	return ctx->region->world;
+}
+
+/**
+ * craft_entity_tick_get_dt:
+ * @ctx: a tick context
+ *
+ * Returns: seconds per tick
+ */
+gdouble
+craft_entity_tick_get_dt(
+	CraftEntityTick *ctx
+){
+	return ctx->dt;
+}
+
+/**
+ * craft_entity_tick_get_time:
+ * @ctx: a tick context
+ *
+ * Returns: world time in ticks
+ */
+guint64
+craft_entity_tick_get_time(
+	CraftEntityTick *ctx
+){
+	return ctx->server->level->time;
+}
+
+/**
+ * craft_entity_tick_get_difficulty:
+ * @ctx: a tick context
+ *
+ * Returns: the world's difficulty
+ */
+CraftDifficulty
+craft_entity_tick_get_difficulty(
+	CraftEntityTick *ctx
+){
+	return ctx->server->level->difficulty;
+}
+
+/**
+ * craft_entity_tick_get_items:
+ * @ctx: a tick context
+ *
+ * Returns: (transfer none): the item registry
+ */
+CraftItemRegistry *
+craft_entity_tick_get_items(
+	CraftEntityTick *ctx
+){
+	return ctx->server->items;
+}
+
+/**
+ * craft_entity_tick_find_player:
+ * @ctx: a tick context
+ * @pos: (array fixed-size=3): from where
+ * @range: how far to look
+ * @out_id: (out) (optional): the nearest living survival or creative player
+ * @out_pos: (out caller-allocates) (optional) (array fixed-size=3): its feet
+ *
+ * Returns: whether such a player is within @range (spectators and the
+ *   dead are not found)
+ */
+gboolean
+craft_entity_tick_find_player(
+	CraftEntityTick *ctx,
+	const gdouble   *pos,
+	gdouble          range,
+	guint           *out_id,
+	gdouble         *out_pos
+){
+	CraftSession *best = NULL;
+	gdouble best_d = range * range;
+	guint i;
+
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+		gdouble dx = s->pos[0] - pos[0];
+		gdouble dy = s->pos[1] - pos[1];
+		gdouble dz = s->pos[2] - pos[2];
+		gdouble d = dx * dx + dy * dy + dz * dz;
+
+		if (s->dead || s->kick != NULL || s->mode == CRAFT_GAME_MODE_SPECTATOR || d > best_d)
+			continue;
+		best = s;
+		best_d = d;
+	}
+	if (best == NULL)
+		return FALSE;
+	if (out_id != NULL)
+		*out_id = best->id;
+	if (out_pos != NULL)
+	{
+		out_pos[0] = best->pos[0];
+		out_pos[1] = best->pos[1];
+		out_pos[2] = best->pos[2];
+	}
+	return TRUE;
+}
+
+/**
+ * craft_entity_tick_hurt_player:
+ * @ctx: a tick context
+ * @player: a player id
+ * @amount: damage
+ */
+void
+craft_entity_tick_hurt_player(
+	CraftEntityTick *ctx,
+	guint            player,
+	gdouble          amount
+){
+	guint i;
+
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+		if (s->id == player)
+			craft_player_hurt(ctx->server, ctx->region, s, amount);
+	}
+}
+
+/**
+ * craft_entity_tick_spawn:
+ * @ctx: a tick context
+ * @entity: (transfer none): a new entity
+ */
+void
+craft_entity_tick_spawn(
+	CraftEntityTick *ctx,
+	CraftEntity     *entity
+){
+	craft_region_spawn(ctx->server, ctx->region, entity);
+}
+
+/**
+ * craft_entity_tick_spawn_item:
+ * @ctx: a tick context
+ * @pos: (array fixed-size=3): where
+ * @stack: what
+ */
+void
+craft_entity_tick_spawn_item(
+	CraftEntityTick      *ctx,
+	const gdouble        *pos,
+	const CraftItemStack *stack
+){
+	craft_region_spawn_item(ctx->server, ctx->region, pos, stack, NULL);
+}
+
+/**
+ * craft_entity_tick_explode:
+ * @ctx: a tick context
+ * @pos: (array fixed-size=3): the centre
+ * @power: blast power (TNT 4)
+ */
+void
+craft_entity_tick_explode(
+	CraftEntityTick *ctx,
+	const gdouble   *pos,
+	gdouble          power
+){
+	craft_region_explode(ctx->server, ctx->region, pos, power);
+}
+
+/* ── entities and spawning ───────────────────────────────────────────── */
+
+static guint32
+region_rand(
+	CraftTickRegion *region
+){
+	/* xorshift32: deterministic per region, no locks */
+	region->rng ^= region->rng << 13;
+	region->rng ^= region->rng >> 17;
+	region->rng ^= region->rng << 5;
+	return region->rng;
+}
+
+/*
+ * solid_at / open_at:
+ *
+ * For spawning: a standable floor and two free cells above it.
+ */
+static gboolean
+solid_at(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+
+	return id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_collidable(self->registry, id);
+}
+
+static gboolean
+emits_light_near(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint dx;
+	gint dy;
+	gint dz;
+
+	for (dy = -4; dy <= 4; dy++)
+		for (dz = -6; dz <= 6; dz++)
+			for (dx = -6; dx <= 6; dx++)
+			{
+				guint16 id = lrg_voxel_world_get_voxel(region->world, x + dx, y + dy, z + dz);
+
+				if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_get_emission(self->registry, id) > 0)
+					return TRUE;
+			}
+	return FALSE;
+}
+
+static gboolean
+open_to_sky(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint dy;
+
+	for (dy = 1; dy < 64; dy++)
+	{
+		if (solid_at(self, region, x, y + dy, z))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static guint
+count_mobs(
+	CraftTickRegion *region,
+	gboolean         hostile
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+
+		if (CRAFT_IS_MOB(e) && !craft_entity_is_removed(e) && craft_mob_is_hostile(CRAFT_MOB(e)) == hostile)
+			n++;
+	}
+	return n;
+}
+
+/*
+ * spawn_mobs:
+ *
+ * Once a second: monsters in the dark (at night under the open sky, or
+ * anywhere without sky) away from lights, 24 to 40 blocks from a player;
+ * cows on grass by day.  Caps grow with the region's players.
+ */
+static void
+spawn_mobs(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	guint64 day_tick = self->level->time % 24000;
+	gboolean night = day_tick >= 13000 && day_tick < 23000;
+	guint16 grass = lrg_voxel_block_registry_lookup(self->registry, "grass");
+	guint players = region->sessions->len;
+	guint i;
+
+	if (players == 0)
+		return;
+	for (i = 0; i < players; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		guint attempt;
+
+		if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+			continue;
+		for (attempt = 0; attempt < 3; attempt++)
+		{
+			gdouble a = (region_rand(region) % 6283) / 1000.0;
+			gdouble r = 24.0 + region_rand(region) % 17;
+			gint x = (gint)floor(s->pos[0] + cos(a) * r);
+			gint z = (gint)floor(s->pos[2] + sin(a) * r);
+			gint y;
+			gboolean found = FALSE;
+			gboolean hostile = (region_rand(region) % 4) != 0;
+
+			for (y = (gint)s->pos[1] + 16; y > (gint)s->pos[1] - 24; y--)
+			{
+				if (solid_at(self, region, x, y - 1, z) && !solid_at(self, region, x, y, z) &&
+				    !solid_at(self, region, x, y + 1, z) &&
+				    lrg_voxel_world_get_voxel(region->world, x, y, z) == LRG_VOXEL_AIR)
+				{
+					found = TRUE;
+					break;
+				}
+			}
+			if (!found)
+				continue;
+			if (hostile)
+			{
+				gboolean sky = open_to_sky(self, region, x, y, z);
+
+				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
+				    count_mobs(region, TRUE) >= 8 * players || (sky && !night) || emits_light_near(self, region, x, y, z))
+					continue;
+				{
+					g_autoptr(CraftEntity) mob = craft_mob_new((region_rand(region) % 3 == 0) ? CRAFT_TYPE_SPIDER
+					                                                                           : CRAFT_TYPE_ZOMBIE);
+
+					craft_entity_set_position(mob, x + 0.5, y, z + 0.5);
+					craft_region_spawn(self, region, mob);
+				}
+			}
+			else
+			{
+				if (!self->spawn_animals || night || count_mobs(region, FALSE) >= 6 * players ||
+				    lrg_voxel_world_get_voxel(region->world, x, y - 1, z) != grass || !open_to_sky(self, region, x, y, z) ||
+				    region_rand(region) % 5 != 0)
+					continue;
+				{
+					g_autoptr(CraftEntity) cow = craft_mob_new(CRAFT_TYPE_COW);
+
+					craft_entity_set_position(cow, x + 0.5, y, z + 0.5);
+					craft_region_spawn(self, region, cow);
+				}
+			}
+		}
+	}
+}
+
+/*
+ * tick_entities:
+ *
+ * Every entity ticks once; ones spawned during the pass tick from the
+ * next tick on.
+ */
+static void
+tick_entities(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	CraftEntityTick ctx;
+	guint n = region->entities->len;
+	guint i;
+
+	ctx.server = self;
+	ctx.region = region;
+	ctx.dt = 1.0 / self->tick_rate;
+	for (i = 0; i < n && i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+
+		if (!craft_entity_is_removed(e))
+			craft_entity_tick(e, &ctx);
+	}
+}
+
+/*
+ * update_entities:
+ *
+ * Each client is told about entities within its view distance (add,
+ * move, remove), then removed entities leave the region.
+ */
+static void
+update_entities(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	gdouble range = (gdouble)(self->view_h * CRAFT_CHUNK_SIZE);
+	g_autoptr(GHashTable) moved = g_hash_table_new(g_direct_hash, g_direct_equal);
+	guint i;
+	guint j;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+
+		if (craft_entity_take_moved(e))
+			g_hash_table_add(moved, e);
+	}
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *viewer = g_ptr_array_index(region->sessions, i);
+		GHashTable *now = g_hash_table_new(g_direct_hash, g_direct_equal);
+		GHashTableIter iter;
+		gpointer id;
+
+		for (j = 0; j < region->entities->len; j++)
+		{
+			CraftEntity *e = g_ptr_array_index(region->entities, j);
+			guint eid = craft_entity_get_id(e);
+			gdouble p[3];
+			gdouble dx;
+			gdouble dz;
+
+			if (craft_entity_is_removed(e))
+				continue;
+			craft_entity_get_position(e, p);
+			dx = p[0] - viewer->pos[0];
+			dz = p[2] - viewer->pos[2];
+			if (dx * dx + dz * dz > range * range)
+				continue;
+			g_hash_table_add(now, GUINT_TO_POINTER(eid));
+			if (!g_hash_table_contains(viewer->visible_entities, GUINT_TO_POINTER(eid)))
+				craft_session_send(viewer, craft_packet_new(CRAFT_PACKET_ENTITY_ADD,
+				                   g_variant_new("(usdddd@a{sv})", eid, craft_entity_get_kind(e), p[0], p[1], p[2],
+				                                 craft_entity_get_yaw(e), craft_entity_describe(e))));
+			else if (g_hash_table_contains(moved, e))
+				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_ENTITY_MOVE, "(udddd)", eid, p[0], p[1],
+				                                                   p[2], craft_entity_get_yaw(e)));
+		}
+		g_hash_table_iter_init(&iter, viewer->visible_entities);
+		while (g_hash_table_iter_next(&iter, &id, NULL))
+		{
+			if (!g_hash_table_contains(now, id))
+				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_ENTITY_REMOVE, "(u)", GPOINTER_TO_UINT(id)));
+		}
+		g_hash_table_unref(viewer->visible_entities);
+		viewer->visible_entities = now;
+	}
+	for (i = 0; i < region->entities->len;)
+	{
+		if (craft_entity_is_removed(g_ptr_array_index(region->entities, i)))
+			g_ptr_array_remove_index_fast(region->entities, i);
+		else
+			i++;
+	}
+}
+
 /**
  * craft_tick_region_tick: (skip)
  * @self: the server
@@ -595,8 +1167,19 @@ craft_tick_region_tick(
 		if (s->kick == NULL)
 			update_view(self, region, s);
 	}
+	tick_entities(self, region);
+	if (++region->ticks % self->tick_rate == 0)
+		spawn_mobs(self, region);
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (s->kick == NULL)
+			craft_player_tick(self, region, s);
+	}
 	lrg_voxel_world_end_batch(region->world);
 	update_players(self, region);
+	update_entities(self, region);
 	/* the shard's dirty list is for renderers; the server has none */
 	g_array_unref(lrg_voxel_world_take_dirty_chunks(region->world));
 	region->tick_us = g_get_monotonic_time() - start;

@@ -262,6 +262,109 @@ test_recipes(
 	}
 }
 
+/* a 64 x 64 x 64 test world: stone floor 0..3, chunks loaded around it */
+static LrgVoxelWorld *
+small_world(
+	Game *g
+){
+	LrgVoxelWorld *world = lrg_voxel_world_new();
+	guint16 stone = ID("stone");
+	gint cx;
+	gint cy;
+	gint cz;
+	gint x;
+	gint z;
+
+	lrg_voxel_world_set_registry(world, g->blocks);
+	for (cz = -1; cz <= 2; cz++)
+		for (cy = -1; cy <= 2; cy++)
+			for (cx = -1; cx <= 2; cx++)
+				lrg_voxel_world_ensure_chunk(world, cx, cy, cz);
+	for (z = -16; z < 48; z++)
+		for (x = -16; x < 48; x++)
+		{
+			gint y;
+
+			for (y = 0; y <= 3; y++)
+				lrg_voxel_world_set_voxel(world, x, y, z, stone);
+		}
+	return world;
+}
+
+/* a blast destroys soft blocks and not obsidian; the tower above falls and lands */
+static void
+test_explosion_and_collapse(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(LrgVoxelWorld) world = small_world(g);
+	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	guint16 stone = ID("stone");
+	guint16 obsidian = ID("obsidian");
+	guint16 planks = ID("oak_planks");
+	gdouble center[3] = { 10.5, 5.5, 10.5 };
+	gint min[3] = { 0, 0, 0 };
+	gint max[3] = { 21, 40, 21 };
+	gint y;
+	gint top_landed;
+
+	(void)data;
+	/* a planks tower from y 4 to 30 at (10, 10), an obsidian block beside the blast */
+	for (y = 4; y <= 30; y++)
+		lrg_voxel_world_set_voxel(world, 10, y, 10, planks);
+	lrg_voxel_world_set_voxel(world, 12, 5, 10, obsidian);
+
+	craft_world_explode(world, g->materials, center, 4.0, 1234, edits);
+	g_assert_cmpuint(edits->len, >, 10);
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 10, 5, 10), ==, LRG_VOXEL_AIR);
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 12, 5, 10), ==, obsidian);
+	/* the top of the tower floats now */
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 10, 30, 10), ==, planks);
+
+	g_array_set_size(edits, 0);
+	craft_world_collapse(world, g->materials, min, max, edits);
+	g_assert_cmpuint(edits->len, >, 0);
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 10, 30, 10), ==, LRG_VOXEL_AIR);
+	/* it fell as one piece onto whatever is left below */
+	top_landed = -1;
+	for (y = 30; y >= 0; y--)
+	{
+		if (lrg_voxel_world_get_voxel(world, 10, y, 10) == planks)
+		{
+			top_landed = y;
+			break;
+		}
+	}
+	g_assert_cmpint(top_landed, >=, 0);
+	g_assert_cmpint(top_landed, <, 30);
+	for (; y >= 0 && lrg_voxel_world_get_voxel(world, 10, y, 10) == planks; y--)
+		;
+	/* resting on solid ground */
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 10, y, 10), !=, LRG_VOXEL_AIR);
+	(void)stone;
+}
+
+/* sand with nothing under it falls; the column on it follows */
+static void
+test_falling_sand(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(LrgVoxelWorld) world = small_world(g);
+	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	guint16 sand = ID("sand");
+	guint16 gravel = ID("gravel");
+
+	(void)data;
+	lrg_voxel_world_set_voxel(world, 5, 10, 5, sand);
+	lrg_voxel_world_set_voxel(world, 5, 11, 5, gravel);
+	craft_world_settle_falling(world, g->materials, 5, 10, 5, edits);
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 5, 4, 5), ==, sand);
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 5, 5, 5), ==, gravel);
+	g_assert_cmpuint(lrg_voxel_world_get_voxel(world, 5, 10, 5), ==, LRG_VOXEL_AIR);
+	g_assert_cmpuint(edits->len, ==, 4);
+}
+
 int
 main(
 	int   argc,
@@ -273,5 +376,7 @@ main(
 	g_test_add("/game/inventory-add", Game, NULL, game_setup, test_inventory_add, game_teardown);
 	g_test_add("/game/inventory-click", Game, NULL, game_setup, test_inventory_click, game_teardown);
 	g_test_add("/game/recipes", Game, NULL, game_setup, test_recipes, game_teardown);
+	g_test_add("/game/explosion-and-collapse", Game, NULL, game_setup, test_explosion_and_collapse, game_teardown);
+	g_test_add("/game/falling-sand", Game, NULL, game_setup, test_falling_sand, game_teardown);
 	return g_test_run();
 }

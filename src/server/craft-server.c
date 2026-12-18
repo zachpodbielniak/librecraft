@@ -121,6 +121,20 @@ craft_server_section_of_chunk(
 	return craft_server_section_key(floor_div(cx, self->section_size), floor_div(cz, self->section_size));
 }
 
+/**
+ * craft_server_next_id: (skip)
+ * @self: the server
+ *
+ * Returns: a fresh id for a player or an entity (thread safe: region
+ *   threads spawn entities concurrently)
+ */
+guint
+craft_server_next_id(
+	CraftServer *self
+){
+	return (guint)g_atomic_int_add(&self->next_id, 1) + 1u;
+}
+
 /* ── workers ─────────────────────────────────────────────────────────── */
 
 /*
@@ -477,6 +491,15 @@ open_world(
 	self->registry = craft_blocks_load(NULL, error);
 	if (self->registry == NULL)
 		return FALSE;
+	self->items = craft_item_registry_load(self->registry, NULL, error);
+	if (self->items == NULL)
+		return FALSE;
+	self->materials = craft_material_table_load(self->registry, self->items, NULL, error);
+	if (self->materials == NULL)
+		return FALSE;
+	self->recipes = craft_recipe_book_load(self->items, NULL, error);
+	if (self->recipes == NULL)
+		return FALSE;
 
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
@@ -599,7 +622,7 @@ save_world(
 	g_mutex_unlock(&self->level_lock);
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (g_hash_table_iter_next(&iter, NULL, &value))
-		craft_session_save(value, self->world_dir);
+		craft_session_save(value, self->world_dir, self->items);
 	g_debug("saved %u chunks", saved);
 }
 
@@ -893,6 +916,35 @@ regroup(
 	while (g_hash_table_iter_next(&iter, &k, NULL))
 		move_chunks(self, k);
 
+	/* 7a. entities belong to the region of the section they are in */
+	{
+		g_autoptr(GPtrArray) all = g_ptr_array_new_with_free_func(g_object_unref);
+
+		for (i = 0; i < self->regions->len; i++)
+		{
+			CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+			while (r->entities->len > 0)
+				g_ptr_array_add(all, g_ptr_array_steal_index_fast(r->entities, r->entities->len - 1));
+		}
+		for (i = 0; i < all->len; i++)
+		{
+			CraftEntity *e = g_ptr_array_index(all, i);
+			gdouble p[3];
+			CraftChunkPos c;
+			gint64 skey;
+			CraftTickRegion *owner;
+
+			craft_entity_get_position(e, p);
+			craft_chunk_pos_from_block((gint)floor(p[0]), 0, (gint)floor(p[2]), &c);
+			skey = craft_server_section_of_chunk(self, c.x, c.z);
+			owner = g_hash_table_lookup(self->section_owner, &skey);
+			/* nobody near: it despawns (entities are not saved yet) */
+			if (owner != NULL && !craft_entity_is_removed(e))
+				g_ptr_array_add(owner->entities, g_object_ref(e));
+		}
+	}
+
 	/* 7. regions left with no section are gone (their chunks moved or saved) */
 	for (i = 0; i < self->regions->len;)
 	{
@@ -1035,11 +1087,13 @@ accept_player(
 	CraftSession *s;
 	GVariantBuilder b;
 	g_auto(GStrv) names = craft_blocks_get_names(self->registry);
+	g_auto(GStrv) item_names = craft_item_registry_get_names(self->items);
 	g_autofree gchar *motd = craft_config_get_string(self->config, "server.motd");
 	g_autofree gchar *line = NULL;
 
-	s = craft_session_new(++self->next_session_id, conn, name);
-	if (!craft_session_load(s, self->world_dir))
+	s = craft_session_new(craft_server_next_id(self), conn, name);
+	craft_player_init(self, s);
+	if (!craft_session_load(s, self->world_dir, self->items))
 	{
 		gint r = (gint)craft_config_get_int(self->config, "server.world.spawn_radius");
 		gint dx = (r > 0) ? g_random_int_range(-r, r + 1) : 0;
@@ -1060,6 +1114,7 @@ accept_player(
 	g_variant_builder_init(&b, G_VARIANT_TYPE_VARDICT);
 	g_variant_builder_add(&b, "{sv}", "player-id", g_variant_new_uint32(s->id));
 	g_variant_builder_add(&b, "{sv}", "blocks", g_variant_new_strv((const gchar * const *)names, -1));
+	g_variant_builder_add(&b, "{sv}", "items", g_variant_new_strv((const gchar * const *)item_names, -1));
 	g_variant_builder_add(&b, "{sv}", "min-y", g_variant_new_int32(self->level->min_y));
 	g_variant_builder_add(&b, "{sv}", "max-y", g_variant_new_int32(self->level->max_y));
 	g_variant_builder_add(&b, "{sv}", "border", g_variant_new_int32(self->level->border));
@@ -1072,6 +1127,9 @@ accept_player(
 	g_variant_builder_add(&b, "{sv}", "difficulty", g_variant_new_string(craft_difficulty_to_string(self->level->difficulty)));
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_WELCOME, g_variant_builder_end(&b)));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time));
+	/* the inventory and health go out on the player's first region tick */
+	s->inv_dirty = TRUE;
+	s->health_dirty = TRUE;
 	g_hash_table_insert(self->sessions, GUINT_TO_POINTER(s->id), s);
 
 	line = g_strdup_printf("%s joined the game", name);
@@ -1188,7 +1246,10 @@ drop_players(
 		gpointer ov;
 
 		g_hash_table_steal(self->sessions, GUINT_TO_POINTER(s->id));
-		craft_session_save(s, self->world_dir);
+		/* what was in the crafting grid or on the cursor goes back first */
+		if (s->region != NULL)
+			craft_player_return_grid(self, s->region, s);
+		craft_session_save(s, self->world_dir, self->items);
 		g_message("%s left (%s)", s->name, s->kick != NULL ? s->kick : "disconnected");
 		/* anyone who could see it is told it is gone */
 		g_hash_table_iter_init(&vi, self->sessions);
@@ -1293,7 +1354,8 @@ run_command(
 	{
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
-		                  "spawn, save, stop");
+		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], kill, "
+		                  "difficulty <level>, spawn, save, stop");
 	}
 	else if (g_strcmp0(cmd, "list") == 0)
 	{
@@ -1390,6 +1452,81 @@ run_command(
 		broadcast_time(self);
 		reply(self, from, "time set to %" G_GUINT64_FORMAT, t);
 	}
+	else if (g_strcmp0(cmd, "give") == 0 && argc >= 3)
+	{
+		CraftSession *target = find_session_by_name(self, argv[1]);
+		CraftItemStack st;
+		guint left;
+
+		st.item = craft_item_registry_lookup(self->items, argv[2]);
+		st.count = (guint16)CLAMP(argc >= 4 ? g_ascii_strtoll(argv[3], NULL, 10) : 1, 1, 64 * 36);
+		st.damage = 0;
+		if (target == NULL || st.item == CRAFT_ITEM_NONE)
+			reply(self, from, "usage: give <player> <item> [count]");
+		else
+		{
+			guint total = st.count;
+			guint max = craft_item_registry_get(self->items, st.item)->max_stack;
+
+			/* in stacks of the item's limit */
+			left = 0;
+			while (total > 0)
+			{
+				CraftItemStack part = st;
+
+				part.count = (guint16)MIN(total, max);
+				total -= part.count;
+				left += craft_inventory_add(target->inventory, &part);
+			}
+			target->inv_dirty = TRUE;
+			reply(self, from, "gave %s %u %s", target->name, (guint)st.count - left, argv[2]);
+		}
+	}
+	else if (g_strcmp0(cmd, "summon") == 0 && argc >= 2 && from != NULL && from->region != NULL)
+	{
+		g_autoptr(CraftEntity) e = NULL;
+
+		if (g_strcmp0(argv[1], "zombie") == 0)
+			e = craft_mob_new(CRAFT_TYPE_ZOMBIE);
+		else if (g_strcmp0(argv[1], "spider") == 0)
+			e = craft_mob_new(CRAFT_TYPE_SPIDER);
+		else if (g_strcmp0(argv[1], "cow") == 0)
+			e = craft_mob_new(CRAFT_TYPE_COW);
+		else if (g_strcmp0(argv[1], "tnt") == 0)
+			e = craft_primed_tnt_new(80);
+		if (e == NULL)
+			reply(self, from, "summon: zombie, spider, cow or tnt [x y z]");
+		else
+		{
+			gdouble x = (argc >= 5) ? coordinate(argv[2], from->pos[0]) : from->pos[0] + 3.0;
+			gdouble y = (argc >= 5) ? coordinate(argv[3], from->pos[1]) : from->pos[1];
+			gdouble z = (argc >= 5) ? coordinate(argv[4], from->pos[2]) : from->pos[2];
+
+			craft_entity_set_position(e, x, y, z);
+			craft_region_spawn(self, from->region, e);
+			reply(self, from, "summoned %s", argv[1]);
+		}
+	}
+	else if (g_strcmp0(cmd, "kill") == 0 && from != NULL && from->region != NULL)
+	{
+		from->hurt_cooldown = 0;
+		if (from->mode == CRAFT_GAME_MODE_SURVIVAL)
+			craft_player_hurt(self, from->region, from, 1000.0);
+	}
+	else if (g_strcmp0(cmd, "difficulty") == 0 && argc >= 2)
+	{
+		CraftDifficulty d;
+
+		if (!craft_difficulty_from_string(argv[1], &d))
+			reply(self, from, "difficulties: peaceful, easy, normal, hard");
+		else
+		{
+			g_mutex_lock(&self->level_lock);
+			self->level->difficulty = d;
+			g_mutex_unlock(&self->level_lock);
+			reply(self, from, "difficulty is now %s", argv[1]);
+		}
+	}
 	else if (g_strcmp0(cmd, "spawn") == 0 && from != NULL)
 	{
 		teleport(from, self->level->spawn[0], self->level->spawn[1], self->level->spawn[2]);
@@ -1423,7 +1560,11 @@ pump_chat(
 		                  ? g_hash_table_lookup(self->sessions, GUINT_TO_POINTER(line->session_id))
 		                  : NULL;
 
-		if (line->session_id != 0 && from == NULL)
+		if (line->announce)
+		{
+			broadcast_chat(self, line->text);
+		}
+		else if (line->session_id != 0 && from == NULL)
 		{
 			/* the player left before its line was read */
 		}
@@ -1677,6 +1818,9 @@ craft_server_finalize(
 	CraftServer *self = CRAFT_SERVER(object);
 
 	g_clear_object(&self->config);
+	g_clear_object(&self->recipes);
+	g_clear_object(&self->materials);
+	g_clear_object(&self->items);
 	g_clear_object(&self->registry);
 	g_clear_object(&self->generator);
 	g_clear_object(&self->store);
@@ -1848,6 +1992,10 @@ craft_server_start(
 	self->timeout_us = craft_config_get_int(self->config, "server.network.timeout") * G_USEC_PER_SEC;
 	self->single_threaded = craft_config_get_boolean(self->config, "debug.single_threaded_ticks");
 	self->profile = craft_config_get_boolean(self->config, "debug.profile_ticks");
+	self->spawn_monsters = craft_config_get_boolean(self->config, "server.gameplay.spawn_monsters");
+	self->spawn_animals = craft_config_get_boolean(self->config, "server.gameplay.spawn_animals");
+	self->keep_inventory = craft_config_get_boolean(self->config, "server.gameplay.keep_inventory");
+	self->pvp = craft_config_get_boolean(self->config, "server.gameplay.pvp");
 
 	/*
 	 * Regions must stay at least 64 blocks apart so nothing a tick does

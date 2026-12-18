@@ -60,6 +60,29 @@ struct _CraftSession
 
 	gchar         *kick;          /* (nullable) set by a region: drop with this reason */
 	CraftTickRegion  *region;        /* (unowned) the region that ticks this player */
+
+	/* survival (craft-player.c) */
+	CraftInventory   *inventory;     /* (owned) 36 slots, hotbar first */
+	CraftInventory   *grid;          /* (owned) 9 slots; the first grid_size x grid_size, row-major */
+	guint             grid_size;     /* 2, or 3 at a crafting table */
+	CraftItemStack    cursor;        /* held on the mouse in the inventory screen */
+	CraftItemStack    output;        /* what the grid crafts */
+	guint             selected;      /* hotbar slot */
+	gdouble           health;
+	gdouble           food;
+	guint             food_ticks;
+	guint             regen_ticks;
+	guint             starve_ticks;
+	gboolean          dead;
+	gboolean          airborne;
+	gdouble           fall_peak;
+	gboolean          digging;
+	gint              dig[3];
+	gint64            dig_start;
+	guint             hurt_cooldown;
+	gboolean          inv_dirty;
+	gboolean          health_dirty;
+	GHashTable       *visible_entities; /* entity id set the client was told about */
 };
 
 /*
@@ -77,6 +100,22 @@ struct _CraftTickRegion
 	gboolean       claimed;       /* scratch for regrouping */
 	gint64         tick_us;       /* duration of its last tick */
 	guint          chunk_sends;   /* sends this tick (budget) */
+	GPtrArray     *entities;      /* (element-type CraftEntity) owned */
+	guint64        ticks;         /* ticks run (spawning cadence) */
+	guint32        rng;           /* per-region randomness */
+};
+
+/*
+ * CraftEntityTick:
+ *
+ * The context an entity tick (and a player action) gets: the region it
+ * runs in, on that region's thread.
+ */
+struct _CraftEntityTick
+{
+	CraftServer     *server;
+	CraftTickRegion *region;
+	gdouble          dt;
 };
 
 /*
@@ -98,8 +137,9 @@ typedef struct
  */
 typedef struct
 {
-	guint  session_id;           /* 0: the console */
-	gchar *text;
+	guint    session_id;         /* 0: the console */
+	gchar   *text;
+	gboolean announce;           /* a line to show everyone as is (deaths) */
 } ChatLine;
 
 struct _CraftServer
@@ -127,6 +167,14 @@ struct _CraftServer
 	gboolean                profile;
 	guint16                 port;
 	gchar                  *owner;        /* (nullable) single-player owner, always an operator */
+	CraftItemRegistry      *items;        /* (owned) read-only */
+	CraftMaterialTable     *materials;    /* (owned) read-only */
+	CraftRecipeBook        *recipes;      /* (owned) read-only */
+	gint                    next_id;      /* atomic: player and entity ids */
+	gboolean                spawn_monsters;
+	gboolean                spawn_animals;
+	gboolean                keep_inventory;
+	gboolean                pvp;
 
 	/* owned by the global tick thread */
 	CraftLevelInfo            *level;        /* (owned) guarded by level_lock for readers */
@@ -186,9 +234,11 @@ void         craft_session_free              (CraftSession      *session);
 void         craft_session_send              (CraftSession      *session,
                                            CraftPacket       *packet);
 gboolean     craft_session_load              (CraftSession      *session,
-                                           const gchar    *world_dir);
+                                           const gchar    *world_dir,
+                                           CraftItemRegistry *items);
 void         craft_session_save              (CraftSession      *session,
-                                           const gchar    *world_dir);
+                                           const gchar    *world_dir,
+                                           CraftItemRegistry *items);
 
 /* region ticks (craft-tick-region.c) */
 CraftTickRegion *craft_tick_region_new          (guint                  id,
@@ -198,6 +248,54 @@ void         craft_tick_region_tick          (CraftServer       *self,
                                            CraftTickRegion   *region);
 void         craft_server_request_chunk      (CraftServer       *self,
                                            gint64          key);
+guint        craft_server_next_id            (CraftServer       *self);
+
+/* region helpers shared with craft-player.c (craft-tick-region.c) */
+void         craft_region_broadcast_block    (CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            id);
+void         craft_region_apply_edits        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              GArray            *edits,
+                                              gdouble            drop_chance);
+void         craft_region_spawn              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftEntity       *entity);
+void         craft_region_spawn_item         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *pos,
+                                              const CraftItemStack *stack,
+                                              const gdouble     *velocity);
+void         craft_region_explode            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *pos,
+                                              gdouble            power);
+CraftEntity *craft_region_find_entity        (CraftTickRegion   *region,
+                                              guint              id);
+
+/* players (craft-player.c) */
+void         craft_player_init               (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_player_handle             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftPacket       *packet);
+void         craft_player_tick               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_player_hurt               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gdouble            amount);
+void         craft_player_moved              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_player_send_state         (CraftSession      *s);
+void         craft_player_return_grid        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
 
 G_END_DECLS
 

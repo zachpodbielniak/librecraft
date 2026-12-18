@@ -36,6 +36,22 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CHAT, "chat"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GAME_MODE, "game-mode"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TIME, "time"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_INVENTORY, "inventory"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SELECT_SLOT, "select-slot"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_INV_CLICK, "inv-click"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CLOSE_WINDOW, "close-window"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CREATIVE_SET, "creative-set"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_DROP, "drop"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_USE_BLOCK, "use-block"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_USE_ITEM, "use-item"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_DIG_START, "dig-start"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_HEALTH, "health"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RESPAWN, "respawn"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_ATTACK, "attack"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_ENTITY_ADD, "entity-add"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_ENTITY_MOVE, "entity-move"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_ENTITY_REMOVE, "entity-remove"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_EXPLOSION, "explosion"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -57,7 +73,23 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(u)",         /* PLAYER_REMOVE */
 	"(s)",         /* CHAT */
 	"(s)",         /* GAME_MODE */
-	"(t)"          /* TIME */
+	"(t)",         /* TIME */
+	"(a(qqq)a(qqq)(qqq)(qqq)uu)", /* INVENTORY */
+	"(u)",         /* SELECT_SLOT */
+	"(uu)",        /* INV_CLICK */
+	"(u)",         /* CLOSE_WINDOW */
+	"(uqq)",       /* CREATIVE_SET */
+	"(b)",         /* DROP */
+	"(iii)",       /* USE_BLOCK */
+	"(u)",         /* USE_ITEM */
+	"(iii)",       /* DIG_START */
+	"(ddb)",       /* HEALTH */
+	"(u)",         /* RESPAWN */
+	"(u)",         /* ATTACK */
+	"(usdddda{sv})", /* ENTITY_ADD */
+	"(udddd)",     /* ENTITY_MOVE */
+	"(u)",         /* ENTITY_REMOVE */
+	"(dddd)"       /* EXPLOSION */
 };
 
 #define FLAG_ZLIB (1u << 0)

@@ -1354,7 +1354,7 @@ run_command(
 	{
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
-		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], kill, "
+		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block>, kill, "
 		                  "difficulty <level>, spawn, save, stop");
 	}
 	else if (g_strcmp0(cmd, "list") == 0)
@@ -1505,6 +1505,57 @@ run_command(
 			craft_entity_set_position(e, x, y, z);
 			craft_region_spawn(self, from->region, e);
 			reply(self, from, "summoned %s", argv[1]);
+		}
+	}
+	else if (g_strcmp0(cmd, "fill") == 0 && argc == 8 && from != NULL)
+	{
+		gint a[3];
+		gint b[3];
+		gint lo[3];
+		gint hi[3];
+		guint16 id = (g_strcmp0(argv[7], "air") == 0) ? LRG_VOXEL_AIR : lrg_voxel_block_registry_lookup(self->registry, argv[7]);
+		gint64 volume;
+		guint changed = 0;
+		gint k;
+
+		for (k = 0; k < 3; k++)
+		{
+			a[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
+			b[k] = (gint)floor(coordinate(argv[4 + k], from->pos[k]));
+			lo[k] = MIN(a[k], b[k]);
+			hi[k] = MAX(a[k], b[k]);
+		}
+		volume = (gint64)(hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
+		if (id == LRG_VOXEL_AIR && g_strcmp0(argv[7], "air") != 0)
+			reply(self, from, "no block named %s", argv[7]);
+		else if (volume > 32768)
+			reply(self, from, "fill: at most 32768 blocks (that is %" G_GINT64_FORMAT ")", volume);
+		else
+		{
+			gint x;
+			gint y;
+			gint z;
+
+			/* regions are idle in the global phase: write each loaded cell in its owner's shard */
+			for (z = lo[2]; z <= hi[2]; z++)
+				for (y = MAX(lo[1], self->level->min_y); y <= MIN(hi[1], self->level->max_y); y++)
+					for (x = lo[0]; x <= hi[0]; x++)
+					{
+						CraftChunkPos c;
+						gint64 skey;
+						CraftTickRegion *r;
+
+						craft_chunk_pos_from_block(x, y, z, &c);
+						skey = craft_server_section_of_chunk(self, c.x, c.z);
+						r = g_hash_table_lookup(self->section_owner, &skey);
+						if (r == NULL || !lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z) ||
+						    lrg_voxel_world_get_voxel(r->world, x, y, z) == id)
+							continue;
+						lrg_voxel_world_set_voxel(r->world, x, y, z, id);
+						craft_region_broadcast_block(r, x, y, z, id);
+						changed++;
+					}
+			reply(self, from, "filled %u blocks", changed);
 		}
 	}
 	else if (g_strcmp0(cmd, "kill") == 0 && from != NULL && from->region != NULL)

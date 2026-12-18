@@ -40,6 +40,16 @@ remote_player_free(
 }
 
 static void
+client_entity_free(
+	gpointer data
+){
+	CraftClientEntity *e = data;
+
+	g_free(e->kind);
+	g_free(e);
+}
+
+static void
 chat_line_free(
 	gpointer data
 ){
@@ -111,6 +121,9 @@ craft_client_finalize(
 	g_clear_object(&self->cancellable);
 	g_clear_object(&self->lighting);
 	g_clear_object(&self->world);
+	g_clear_object(&self->materials);
+	g_clear_object(&self->items);
+	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_object(&self->registry);
 	g_clear_pointer(&self->players, g_hash_table_unref);
 	g_clear_pointer(&self->chat, g_ptr_array_unref);
@@ -137,6 +150,10 @@ craft_client_init(
 ){
 	self->cancellable = g_cancellable_new();
 	self->players = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, remote_player_free);
+	self->entities = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, client_entity_free);
+	self->health = 20.0;
+	self->food = 20.0;
+	self->grid_size = 2;
 	self->chat = g_ptr_array_new_with_free_func(chat_line_free);
 	self->pending_commands = g_ptr_array_new_with_free_func(g_free);
 	self->chat_input = g_string_new(NULL);
@@ -157,10 +174,6 @@ craft_client_new(
 	CraftConfig *config
 ){
 	CraftClient *self;
-	static const gchar *const defaults[CRAFT_HOTBAR_SIZE] = {
-		"grass", "dirt", "stone", "cobblestone", "oak_planks", "oak_log", "glass", "bricks", "torch"
-	};
-	guint i;
 
 	g_return_val_if_fail(CRAFT_IS_CONFIG(config), NULL);
 
@@ -172,8 +185,11 @@ craft_client_new(
 	self->world = lrg_voxel_world_new();
 	lrg_voxel_world_set_registry(self->world, self->registry);
 	self->lighting = lrg_voxel_lighting_new(self->world);
-	for (i = 0; i < CRAFT_HOTBAR_SIZE; i++)
-		self->hotbar[i] = lrg_voxel_block_registry_lookup(self->registry, defaults[i]);
+	self->items = craft_item_registry_load(self->registry, NULL, NULL);
+	if (self->items != NULL)
+		self->materials = craft_material_table_load(self->registry, self->items, NULL, NULL);
+	if (self->items == NULL || self->materials == NULL)
+		g_error("librecraft: the game data in %s does not load", craft_get_data_dir());
 	craft_client_load_keys(self);
 	return self;
 }
@@ -357,6 +373,24 @@ craft_client_set_view(
 	self->view_forced = TRUE;
 }
 
+/**
+ * craft_client_set_inventory_open:
+ * @self: a client
+ * @open: show the inventory screen
+ *
+ * Opens or closes the inventory screen (scripted screenshots use it).
+ */
+void
+craft_client_set_inventory_open(
+	CraftClient *self,
+	gboolean     open
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	if (self->inventory_open && !open)
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	self->inventory_open = open;
+}
+
 /* ── packets from the server ─────────────────────────────────────────── */
 
 static void
@@ -392,6 +426,31 @@ handle_welcome(
 		craft_connection_close(self->conn, "incompatible blocks");
 		set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
 		return;
+	}
+	{
+		g_autofree const gchar **items = NULL;
+		g_auto(GStrv) ours = craft_item_registry_get_names(self->items);
+		guint n;
+
+		if (!g_variant_lookup(body, "items", "^a&s", &items) ||
+		    g_strv_length((gchar **)items) != g_strv_length(ours))
+		{
+			craft_connection_close(self->conn, "incompatible items");
+			set_status(self, CRAFT_CLIENT_DISCONNECTED, "Incompatible server: its items differ from this game's");
+			return;
+		}
+		for (n = 0; items[n] != NULL; n++)
+		{
+			if (g_strcmp0(items[n], ours[n]) != 0)
+			{
+				g_autofree gchar *msg = g_strdup_printf("Incompatible server: item %u is \"%s\" there, \"%s\" here",
+				                                        n + 1, items[n], ours[n]);
+
+				craft_connection_close(self->conn, "incompatible items");
+				set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
+				return;
+			}
+		}
 	}
 	/* a server running native-code computers needs the player's consent */
 	if (crispy && self->integrated == NULL &&
@@ -550,6 +609,81 @@ pump_packets(
 			}
 		case CRAFT_PACKET_TIME:
 			g_variant_get(body, "(t)", &self->world_time);
+			break;
+		case CRAFT_PACKET_INVENTORY:
+			{
+				g_autoptr(GVariant) inv = NULL;
+				g_autoptr(GVariant) grid = NULL;
+				guint old_grid = self->grid_size;
+				GVariantIter iter;
+				guint i;
+
+				g_variant_get(body, "(@a(qqq)@a(qqq)(qqq)(qqq)uu)", &inv, &grid,
+				              &self->cursor.item, &self->cursor.count, &self->cursor.damage,
+				              &self->output.item, &self->output.count, &self->output.damage,
+				              &self->selected, &self->grid_size);
+				memset(self->inv, 0, sizeof(self->inv));
+				memset(self->grid, 0, sizeof(self->grid));
+				g_variant_iter_init(&iter, inv);
+				for (i = 0; i < 36 && g_variant_iter_next(&iter, "(qqq)", &self->inv[i].item, &self->inv[i].count,
+				                                          &self->inv[i].damage); i++)
+					;
+				g_variant_iter_init(&iter, grid);
+				for (i = 0; i < 9 && g_variant_iter_next(&iter, "(qqq)", &self->grid[i].item, &self->grid[i].count,
+				                                         &self->grid[i].damage); i++)
+					;
+				self->selected = MIN(self->selected, CRAFT_HOTBAR_SIZE - 1);
+				/* a crafting table opened */
+				if (self->grid_size == 3 && old_grid != 3)
+					self->inventory_open = TRUE;
+				break;
+			}
+		case CRAFT_PACKET_HEALTH:
+			g_variant_get(body, "(ddb)", &self->health, &self->food, &self->dead);
+			break;
+		case CRAFT_PACKET_ENTITY_ADD:
+			{
+				CraftClientEntity *e = g_new0(CraftClientEntity, 1);
+				g_autoptr(GVariant) extra = NULL;
+
+				g_variant_get(body, "(usdddd@a{sv})", &e->id, &e->kind, &e->pos[0], &e->pos[1], &e->pos[2],
+				              &e->yaw, &extra);
+				memcpy(e->prev, e->pos, sizeof(e->pos));
+				g_variant_lookup(extra, "item", "q", &e->item);
+				g_variant_lookup(extra, "count", "q", &e->count);
+				e->born = e->moved_at = g_get_monotonic_time();
+				g_hash_table_replace(self->entities, GUINT_TO_POINTER(e->id), e);
+				break;
+			}
+		case CRAFT_PACKET_ENTITY_MOVE:
+			{
+				guint id;
+				gdouble x, y, z, yaw;
+				CraftClientEntity *e;
+
+				g_variant_get(body, "(udddd)", &id, &x, &y, &z, &yaw);
+				e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id));
+				if (e != NULL)
+				{
+					memcpy(e->prev, e->pos, sizeof(e->pos));
+					e->pos[0] = x;
+					e->pos[1] = y;
+					e->pos[2] = z;
+					e->yaw = yaw;
+					e->moved_at = g_get_monotonic_time();
+				}
+				break;
+			}
+		case CRAFT_PACKET_ENTITY_REMOVE:
+			{
+				guint id;
+
+				g_variant_get(body, "(u)", &id);
+				g_hash_table_remove(self->entities, GUINT_TO_POINTER(id));
+				break;
+			}
+		case CRAFT_PACKET_EXPLOSION:
+			self->shake = 0.35;
 			break;
 		case CRAFT_PACKET_KEEPALIVE:
 			craft_client_send(self, craft_packet_ref(p));
@@ -710,6 +844,16 @@ draw_world(
 		DrawCubeWires(body, 0.6f, 1.5f, 0.35f, (Color){ 20, 30, 60, 255 });
 	}
 
+	craft_client_draw_entities(self);
+
+	/* the block being dug darkens as it nears breaking */
+	if (self->digging && self->dig_progress > 0.0)
+	{
+		Vector3 c = { self->dig[0] + 0.5f, self->dig[1] + 0.5f, self->dig[2] + 0.5f };
+
+		DrawCube(c, 1.01f, 1.01f, 1.01f, (Color){ 0, 0, 0, (guint8)(40 + 150 * MIN(self->dig_progress, 1.0)) });
+	}
+
 	/* the targeted block's outline */
 	if (self->has_target && self->state == CRAFT_CLIENT_PLAYING)
 	{
@@ -737,6 +881,15 @@ handle_global_keys(
 			self->quit = TRUE;
 		return;
 	}
+	if (self->inventory_open)
+	{
+		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) || self->dead)
+		{
+			self->inventory_open = FALSE;
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+		}
+		return;
+	}
 	if (IsKeyPressed(KEY_ESCAPE))
 		self->paused = !self->paused;
 	if (self->paused)
@@ -755,6 +908,8 @@ handle_global_keys(
 		while (GetCharPressed() > 0)
 			;
 	}
+	if (craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) && !self->dead)
+		self->inventory_open = TRUE;
 	if (craft_client_key_pressed(self, CRAFT_KEY_DEBUG))
 		self->debug = !self->debug;
 	if (craft_client_key_pressed(self, CRAFT_KEY_FULLSCREEN))
@@ -790,7 +945,8 @@ static void
 update_cursor(
 	CraftClient *self
 ){
-	gboolean want = (self->state == CRAFT_CLIENT_PLAYING && !self->paused && !self->chat_open && !self->view_forced);
+	gboolean want = (self->state == CRAFT_CLIENT_PLAYING && !self->paused && !self->chat_open && !self->view_forced &&
+	                 !self->inventory_open && !self->dead);
 
 	if (want && !self->cursor_locked)
 	{
@@ -909,6 +1065,7 @@ craft_client_run(
 			craft_client_update_player(self, dt);
 			self->frames_playing++;
 		}
+		self->shake = MAX(0.0, self->shake - dt);
 		lrg_voxel_lighting_update(self->lighting);
 		if (self->integrated != NULL && !craft_server_is_running(self->integrated) && self->state == CRAFT_CLIENT_PLAYING)
 			set_status(self, CRAFT_CLIENT_DISCONNECTED, "The world was stopped");

@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs networking
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T09:10:00-0500
+#+version: 0.3.0
 
 * Connections
 :PROPERTIES:
@@ -48,10 +48,23 @@ Bodies are parsed as untrusted data: an unknown type, unknown flags, a corrupt c
 | PLAYER_ADD / PLAYER_MOVE / PLAYER_REMOVE | server → client | other players in view |
 | CHAT | either | a line (from the client: text or a =/command=) |
 | GAME_MODE, TIME | server → client | the player's mode, world time |
+| INVENTORY | server → client | 36 slots, the crafting grid, the output, the cursor, the grid size (2 or 3), the selected slot; each stack is =(qqq)= item, count, damage |
+| HEALTH | server → client | health, food, dead |
+| ENTITY_ADD / ENTITY_MOVE / ENTITY_REMOVE | server → client | entity id, kind (=item=, =zombie=, =spider=, =cow=, =tnt=), position, yaw, extra =a{sv}= (the item id of an item entity) |
+| EXPLOSION | server → client | centre and power (the client shakes the view) |
+| SELECT_SLOT | client → server | the hotbar slot |
+| INV_CLICK | client → server | slot (0-35 inventory, 36-44 grid, 45 output) and button (left, right, shift) |
+| CLOSE_WINDOW | client → server | the window closed (grid contents go back) |
+| CREATIVE_SET | client → server | slot (100: the cursor), item, count; creative only |
+| DROP | client → server | the whole stack or one |
+| DIG_START | client → server | the block being mined (the server times it) |
+| USE_BLOCK / USE_ITEM | client → server | right click on a block, or with an item in the air |
+| ATTACK | client → server | entity id |
+| RESPAWN | client → server | |
 
 The handshake must complete within ten seconds. The server refuses wrong protocol versions, invalid or duplicate names, a full server and players off the whitelist, always with a reason. The client refuses a server whose block list differs from its own, and a server running crispy computers unless =client.computers.allow_joining_crispy_servers= is set.
 
-Movement is predicted by the client; the server accepts a move within the world and within 12 blocks (64 in creative and spectator) of the last one and otherwise sends a TELEPORT back. Digging and placing are checked for reach (6 blocks), loaded chunks, world height, game mode, bedrock and players in the way; a refusal sends the real block back.
+Movement is predicted by the client; the server accepts a move within the world and within 12 blocks (64 in creative and spectator) of the last one and otherwise sends a TELEPORT back. Digging and placing are checked for reach (6 blocks), loaded chunks, world height, game mode, bedrock and players in the way; a refusal sends the real block back. In survival a DIG is accepted only after a DIG_START on the same block at least 70 % of the material's break time earlier (slack for latency), so a client cannot mine faster than the rules allow. Inventory clicks are applied on the server, which sends the whole INVENTORY back; the client never changes its own stacks. The protocol version is 2 (M2 added the inventory, health and entity packets).
 
 * SRV records
 :PROPERTIES:

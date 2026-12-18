@@ -65,6 +65,20 @@ typedef struct
 	gint64  when;   /* monotonic us it arrived */
 } CraftChatLine;
 
+/* an entity as the server describes it; drawn between its last two positions */
+typedef struct
+{
+	guint    id;
+	gchar   *kind;
+	gdouble  pos[3];
+	gdouble  prev[3];
+	gdouble  yaw;
+	gint64   moved_at;
+	guint16  item;
+	guint16  count;
+	gint64   born;
+} CraftClientEntity;
+
 struct _CraftClient
 {
 	GObject                 parent_instance;
@@ -113,8 +127,30 @@ struct _CraftClient
 	gint64                  last_move_sent;
 	gdouble                 sent_pos[3];
 	gdouble                 attack_cooldown;
-	guint16                 hotbar[CRAFT_HOTBAR_SIZE];
 	guint                   selected;
+
+	/* what the server says we have */
+	CraftItemRegistry      *items;        /* (owned) */
+	CraftMaterialTable     *materials;    /* (owned) break times for the dig progress */
+	CraftItemStack          inv[36];
+	CraftItemStack          grid[9];
+	CraftItemStack          cursor;
+	CraftItemStack          output;
+	guint                   grid_size;
+	gdouble                 health;
+	gdouble                 food;
+	gboolean                dead;
+	GHashTable             *entities;     /* id → CraftClientEntity */
+	gdouble                 shake;        /* seconds of explosion flash left */
+
+	/* digging in survival */
+	gboolean                digging;
+	gint                    dig[3];
+	gdouble                 dig_progress;
+
+	/* the inventory screen */
+	gboolean                inventory_open;
+	guint                   palette_page;
 	gboolean                has_target;
 	LrgVoxelRayHit          target;
 
@@ -153,8 +189,13 @@ void     craft_client_update_player    (CraftClient     *self,
 void     craft_client_eye              (CraftClient     *self,
                                      gdouble      *eye,
                                      gdouble      *dir);
+void     craft_client_set_selected     (CraftClient     *self,
+                                     guint         slot);
+const CraftItemDef *craft_client_held  (CraftClient     *self);
 
 /* craft-client-hud.c */
+void     craft_client_draw_inventory (CraftClient     *self);
+void     craft_client_draw_entities  (CraftClient     *self);
 void     craft_client_draw_hud         (CraftClient     *self);
 void     craft_client_add_chat         (CraftClient     *self,
                                      const gchar  *text);

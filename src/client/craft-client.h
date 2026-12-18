@@ -56,6 +56,12 @@ craft_client_set_view(
 	gdouble   pitch
 );
 
+void
+craft_client_set_inventory_open(
+	CraftClient *self,
+	gboolean     open
+);
+
 gint
 craft_client_run(
 	CraftClient *self

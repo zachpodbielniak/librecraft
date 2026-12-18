@@ -1,28 +1,86 @@
 #+title: Gameplay
-#+description: Modes, controls, commands and the planned systems
+#+description: Modes, survival rules, items, crafting, materials, mobs, explosions, controls, commands and the planned systems
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T09:10:00-0500
+#+version: 0.3.0
 
 * Modes
 :PROPERTIES:
 :CUSTOM_ID: modes
 :END:
-| Mode | Today | Planned |
-|------+-------+---------|
-| survival (default) | walks, jumps, breaks and places blocks | health, hunger, mining time by tool and material, drops, inventory |
-| creative | double tap Space to fly (Shift down, Ctrl faster) | every block and item available |
-| spectator | flies through everything, changes nothing | |
+| Mode | What it does |
+|------+--------------|
+| survival (default) | health and hunger, mining takes time by tool and material, blocks drop items, the inventory is real, monsters attack |
+| creative | double tap Space to fly (Shift down, Ctrl faster); blocks break instantly and drop nothing; the inventory screen has a palette of every item; no damage |
+| spectator | flies through everything, changes nothing, cannot be hurt |
 
-Difficulty (peaceful, easy, normal, hard) is stored per world; monsters (M2) spawn only above peaceful.
+* Difficulty
+:PROPERTIES:
+:CUSTOM_ID: difficulty
+:END:
+Stored per world (=level.yaml=), changed with =/difficulty=.
+
+| | peaceful | easy | normal | hard |
+|-+----------+------+--------+------|
+| hostile mobs | none (existing ones vanish) | spawn | spawn | spawn |
+| hunger | none | a point every 60 s | every 40 s | every 30 s |
+| regeneration | a point a second | every 4 s with food ≥ 18 | same | same |
+| starving | — | stops at 10 health | stops at 1 | kills |
+
+Health and food are 20 points each (ten hearts, ten drumsticks on the HUD). Falling more than three blocks hurts a point per block beyond; the void below the world kills. A death drops the inventory where it happened and shows a death screen; R respawns at the world spawn.
+
+* Items, tools and materials
+:PROPERTIES:
+:CUSTOM_ID: items
+:END:
+- *Items* (=data/items.yaml=): every block is also an item of the same name, registered first, so ids of blocks and their items agree; the file then adds materials (sticks, coal, raw ores, ingots, flint), tools and food. Kinds are =material=, =tool= and =food=; a tool has a type (pickaxe, axe, shovel, sword), a tier (0 hand, 1 wood, 2 stone, 3 copper, 4 iron, 5 steel), a speed, a durability and an attack damage. Only append: saves and the wire use positions in the combined list, and the server sends the names at login so a client with a different list refuses to join.
+- *Materials* (=data/materials.yaml=): per block, the hardness (seconds by hand; =-1= unbreakable in survival), the right tool and the lowest tier that harvests it, the drops (=self=, =none=, or weighted entries with chances), the blast resistance and whether it falls like sand. The right tool divides the break time by its speed; a block that needs a tool the player lacks takes five times as long and drops nothing. Tools lose a point of durability per block and per hit and break at zero.
+
+* Crafting
+:PROPERTIES:
+:CUSTOM_ID: crafting
+:END:
+The inventory screen (E) has a 2 × 2 grid; using a crafting table opens the same screen with a 3 × 3 grid. Recipes are data in =data/recipes/*.yaml=:
+
+#+begin_src yaml
+recipes:
+  - { type: shapeless, ingredients: [oak_log], result: oak_planks, count: 4 }
+  - { type: shaped, pattern: ["C", "S"], key: { C: coal, S: stick }, result: torch, count: 4 }
+#+end_src
+
+Shaped patterns may sit anywhere in the grid and may be mirrored; a pattern that fits in 2 × 2 is also craftable in the inventory. The grid is checked on the server after every click; the output slot shows the result and taking it consumes one of each ingredient (shift-click keeps crafting until the grid runs out, up to 64 times; what does not fit in the inventory drops at the player's feet). Closing the screen returns what is in the grid to the inventory (or drops it).
+
+Clicks follow the usual model: left picks up or puts down a stack (or swaps), right picks up half or puts down one, shift-click moves a stack between the hotbar and the main inventory. In creative a click on the palette puts a full stack on the cursor, and putting the cursor down outside the window deletes it.
+
+* Mobs
+:PROPERTIES:
+:CUSTOM_ID: mobs
+:END:
+| Mob | Kind | Behaviour | Drops |
+|-----+------+-----------+-------|
+| zombie | hostile | walks at the nearest survival player in sight, hits for 3 (× 0.66 easy, × 1.5 hard) once a second within 1.6 blocks | nothing yet |
+| spider | hostile | faster (3.2 vs 2.3 blocks/s), hits for 2 | nothing yet |
+| cow | animal | wanders | 1-3 raw beef |
+| item | — | an item on the ground; picked up within 2 blocks after half a second; despawns after five minutes | — |
+| primed TNT | — | falls, flashes, explodes after its fuse (power 4) | — |
+
+Mobs step up single blocks, so they climb terrain without jumping. Monsters spawn in the dark (at night under the sky, or anywhere without sky, away from light sources) 24 to 40 blocks from a player, up to eight per player in a region; animals spawn on grass in daylight, up to six per player. Hostile mobs with no player within 128 blocks despawn. Players attack the entity under the crosshair (4.5 blocks) with left click; the held tool's damage applies.
+
+* Explosions and collapse
+:PROPERTIES:
+:CUSTOM_ID: explosions
+:END:
+TNT (crafted, or =/summon tnt=) is lit by right-clicking it with flint and steel, by another explosion (a short fuse) or by =/summon=. An explosion of power /p/ casts rays from its centre; each ray loses strength with distance and with the blast resistance of every block it crosses, so obsidian shields what is behind it. Destroyed blocks drop as items with a chance of 1/p, TNT in the blast lights instead of dropping. Entities and players within 2p blocks are hurt and thrown.
+
+After the blast, every connected group of blocks in the area that no longer touches anything outside it falls as one rigid piece until any part of it lands: a tower whose base is blown out drops whole into the crater, roof and all. Sand and gravel fall on their own when the block under them goes. The area searched reaches 64 blocks up so tall structures are seen whole. =server.gameplay.explosions_break_blocks= turns block damage off (entities are still hurt).
 
 * Controls
 :PROPERTIES:
 :CUSTOM_ID: controls
 :END:
-Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click break (held: every quarter second), right click place, middle click pick block, 1-9 and the wheel select a hotbar slot, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), F11 fullscreen, Escape pause (Q quits from the pause screen).
+Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click attack or break (held in survival: a crack overlay shows progress), right click use (crafting table, TNT with flint and steel, eat food) or place, middle click pick block (creative), 1-9 and the wheel select a hotbar slot, E inventory, Q drop one (Ctrl+Q the stack), R respawn when dead, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), F11 fullscreen, Escape pause (Q quits from the pause screen).
 
 * Commands
 :PROPERTIES:
@@ -33,17 +91,25 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/help=, =/list=, =/seed=, =/regions= | everyone | |
 | =/say TEXT= | operators | announces |
 | =/gamemode MODE [PLAYER]= | operators | survival, creative, spectator |
+| =/difficulty peaceful/easy/normal/hard= | operators | |
 | =/tp X Y Z=, =/tp PLAYER= | operators | =~= and =~N= are relative |
 | =/time set day/noon/sunset/night/midnight/TICKS= | operators | a day is 24000 ticks, tick 0 is 06:00 |
+| =/give PLAYER ITEM [COUNT]= | operators | |
+| =/summon zombie/spider/cow/tnt [X Y Z]= | operators | |
+| =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK= | operators | up to 32768 blocks, loaded chunks only; =air= clears |
+| =/kill= | operators | kills the sender |
 | =/spawn=, =/save=, =/stop= | operators | |
 
 The single-player world's owner and =server.access.operators= are operators; the dedicated server's console is too.
 
-* Planned: survival and industry
+[[file:../images/m2-inventory.png]]
+
+[[file:../images/m2-tnt-after.png]]
+
+* Planned
 :PROPERTIES:
 :CUSTOM_ID: planned
 :END:
-- *Crafting* (M2): a 2 × 2 grid in the inventory and a 3 × 3 table, shaped and shapeless recipes, machine processing recipes, all data in =data/recipes/=.
-- *Materials* (M2): stone tiers, woods, copper, tin, bronze, iron, steel, aluminium, lead; hardness, tool tier, blast resistance and flammability feed libregnum's destruction (cracks, explosions, structural collapse).
-- *Monsters* (M2): spawn in the dark by difficulty; none on peaceful.
+- *Smelting and machines* (M3, needs block entities): the furnace, then machine processing recipes.
+- *More materials*: bronze, steel, aluminium, lead and their tools.
 - *Oil* (M4): reservoirs deep underground with pressure, volume and grade; found with core samples and seismic surveys; pumped by derricks and pumpjacks through pipes into tanks; split in a distillation column into gas, gasoline, kerosene, diesel, lubricant, heavy fuel and bitumen; cracked into plastics and rubber. Generators burn fuel into power carried by cables to machines. Wells deplete; spills and flares are hazards.

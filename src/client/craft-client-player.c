@@ -214,7 +214,7 @@ move_player(
 	gdouble wz = 0.0;
 	gdouble len;
 	gdouble speed;
-	gboolean can_input = !self->chat_open && !self->paused;
+	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open;
 	gboolean spectator = (self->mode == CRAFT_GAME_MODE_SPECTATOR);
 
 	if (can_input)
@@ -307,6 +307,170 @@ move_player(
 
 /* ── digging and placing ─────────────────────────────────────────────── */
 
+
+/**
+ * craft_client_held: (skip)
+ * @self: the client
+ *
+ * Returns: (transfer none) (nullable): what the selected hotbar slot holds
+ */
+const CraftItemDef *
+craft_client_held(
+	CraftClient *self
+){
+	const CraftItemStack *st = &self->inv[self->selected];
+
+	if (craft_item_stack_is_empty(st))
+		return NULL;
+	return craft_item_registry_get(self->items, st->item);
+}
+
+/**
+ * craft_client_set_selected: (skip)
+ * @self: the client
+ * @slot: a hotbar slot
+ */
+void
+craft_client_set_selected(
+	CraftClient *self,
+	guint        slot
+){
+	if (slot >= CRAFT_HOTBAR_SIZE || slot == self->selected)
+		return;
+	self->selected = slot;
+	self->digging = FALSE;
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", slot));
+}
+
+/*
+ * ray_box:
+ *
+ * Distance along a ray to an axis-aligned box, or -1 when it misses.
+ */
+static gdouble
+ray_box(
+	const gdouble *o,
+	const gdouble *d,
+	const gdouble *lo,
+	const gdouble *hi
+){
+	gdouble tmin = 0.0;
+	gdouble tmax = 1e9;
+	guint a;
+
+	for (a = 0; a < 3; a++)
+	{
+		if (fabs(d[a]) < 1e-9)
+		{
+			if (o[a] < lo[a] || o[a] > hi[a])
+				return -1.0;
+			continue;
+		}
+		{
+			gdouble t1 = (lo[a] - o[a]) / d[a];
+			gdouble t2 = (hi[a] - o[a]) / d[a];
+
+			if (t1 > t2)
+			{
+				gdouble t = t1;
+
+				t1 = t2;
+				t2 = t;
+			}
+			tmin = MAX(tmin, t1);
+			tmax = MIN(tmax, t2);
+			if (tmin > tmax)
+				return -1.0;
+		}
+	}
+	return tmin;
+}
+
+/*
+ * entity_size:
+ *
+ * The hit box clients use for a kind (the server checks reach only).
+ */
+static void
+entity_size(
+	const gchar *kind,
+	gdouble     *hw,
+	gdouble     *h
+){
+	if (g_strcmp0(kind, "zombie") == 0) { *hw = 0.3; *h = 1.95; }
+	else if (g_strcmp0(kind, "spider") == 0) { *hw = 0.7; *h = 0.9; }
+	else if (g_strcmp0(kind, "cow") == 0) { *hw = 0.45; *h = 1.4; }
+	else if (g_strcmp0(kind, "tnt") == 0) { *hw = 0.49; *h = 0.98; }
+	else { *hw = 0.0; *h = 0.0; }
+}
+
+/*
+ * aimed_entity:
+ *
+ * The creature or player under the crosshair within attack reach and
+ * nearer than @block_dist, or 0.
+ */
+static guint
+aimed_entity(
+	CraftClient   *self,
+	const gdouble *eye,
+	const gdouble *dir,
+	gdouble        block_dist
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+	gdouble best_t = MIN(block_dist, 4.0);
+
+	g_hash_table_iter_init(&iter, self->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftClientEntity *e = v;
+		gdouble hw;
+		gdouble h;
+		gdouble lo[3];
+		gdouble hi[3];
+		gdouble t;
+
+		entity_size(e->kind, &hw, &h);
+		if (h <= 0.0)
+			continue;
+		lo[0] = e->pos[0] - hw; lo[1] = e->pos[1]; lo[2] = e->pos[2] - hw;
+		hi[0] = e->pos[0] + hw; hi[1] = e->pos[1] + h; hi[2] = e->pos[2] + hw;
+		t = ray_box(eye, dir, lo, hi);
+		if (t >= 0.0 && t < best_t)
+		{
+			best_t = t;
+			best = e->id;
+		}
+	}
+	g_hash_table_iter_init(&iter, self->players);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftRemotePlayer *p = v;
+		gdouble lo[3] = { p->pos[0] - 0.3, p->pos[1], p->pos[2] - 0.3 };
+		gdouble hi[3] = { p->pos[0] + 0.3, p->pos[1] + 1.8, p->pos[2] + 0.3 };
+		gdouble t = ray_box(eye, dir, lo, hi);
+
+		if (t >= 0.0 && t < best_t)
+		{
+			best_t = t;
+			best = p->id;
+		}
+	}
+	return best;
+}
+
+static gboolean
+is_usable_block(
+	CraftClient *self,
+	guint16      id
+){
+	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
+
+	return g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0;
+}
+
 /*
  * overlaps_player:
  *
@@ -324,6 +488,62 @@ overlaps_player(
 	       self->pos[1] + CRAFT_PLAYER_HEIGHT > y && self->pos[1] < y + 1;
 }
 
+/*
+ * dig:
+ *
+ * Creative breaks at once (every quarter second while held).  Survival
+ * starts a dig, fills the progress by the material's break time with the
+ * held tool, and breaks when full; letting go or looking away starts over.
+ */
+static void
+dig(
+	CraftClient *self,
+	gdouble      dt
+){
+	LrgVoxelRayHit *t = &self->target;
+	gboolean held = craft_client_key_down(self, CRAFT_KEY_ATTACK);
+
+	if (!self->has_target || !held)
+	{
+		self->digging = FALSE;
+		self->dig_progress = 0.0;
+		return;
+	}
+	if (self->mode == CRAFT_GAME_MODE_CREATIVE)
+	{
+		if (craft_client_key_pressed(self, CRAFT_KEY_ATTACK) || self->attack_cooldown <= 0.0)
+		{
+			lrg_voxel_world_set_voxel(self->world, t->x, t->y, t->z, LRG_VOXEL_AIR);
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", t->x, t->y, t->z));
+			self->attack_cooldown = 0.25;
+		}
+		return;
+	}
+	if (!self->digging || self->dig[0] != t->x || self->dig[1] != t->y || self->dig[2] != t->z)
+	{
+		self->digging = TRUE;
+		self->dig[0] = t->x;
+		self->dig[1] = t->y;
+		self->dig[2] = t->z;
+		self->dig_progress = 0.0;
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", t->x, t->y, t->z));
+	}
+	{
+		gdouble need = craft_material_table_break_time(self->materials, t->id, craft_client_held(self));
+
+		if (need < 0.0)
+			return;
+		self->dig_progress = (need == 0.0) ? 1.0 : self->dig_progress + dt / need;
+	}
+	if (self->dig_progress >= 1.0)
+	{
+		lrg_voxel_world_set_voxel(self->world, t->x, t->y, t->z, LRG_VOXEL_AIR);
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", t->x, t->y, t->z));
+		self->digging = FALSE;
+		self->dig_progress = 0.0;
+	}
+}
+
 static void
 interact(
 	CraftClient *self,
@@ -332,12 +552,22 @@ interact(
 	gdouble eye[3];
 	gdouble dir[3];
 	gfloat wheel;
+	const CraftItemDef *held;
 
 	craft_client_eye(self, eye, dir);
 	self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
 	                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
-	if (self->chat_open || self->paused)
+	if (self->chat_open || self->paused || self->inventory_open)
+	{
+		self->digging = FALSE;
 		return;
+	}
+	if (self->dead)
+	{
+		if (IsKeyPressed(KEY_R))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0));
+		return;
+	}
 
 	/* the hotbar: number keys and the wheel */
 	{
@@ -346,47 +576,66 @@ interact(
 		for (i = 0; i < CRAFT_HOTBAR_SIZE; i++)
 		{
 			if (IsKeyPressed(KEY_ONE + (gint)i))
-				self->selected = i;
+				craft_client_set_selected(self, i);
 		}
 	}
 	wheel = GetMouseWheelMove();
 	if (wheel < 0.0f)
-		self->selected = (self->selected + 1) % CRAFT_HOTBAR_SIZE;
+		craft_client_set_selected(self, (self->selected + 1) % CRAFT_HOTBAR_SIZE);
 	else if (wheel > 0.0f)
-		self->selected = (self->selected + CRAFT_HOTBAR_SIZE - 1) % CRAFT_HOTBAR_SIZE;
+		craft_client_set_selected(self, (self->selected + CRAFT_HOTBAR_SIZE - 1) % CRAFT_HOTBAR_SIZE);
 
 	if (self->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return;
 	self->attack_cooldown = MAX(0.0, self->attack_cooldown - dt);
+	held = craft_client_held(self);
 
-	/* break: at once on a click, then every quarter second while held */
-	if (self->has_target && (craft_client_key_pressed(self, CRAFT_KEY_ATTACK) ||
-	                         (craft_client_key_down(self, CRAFT_KEY_ATTACK) && self->attack_cooldown <= 0.0)))
+	/* a click on a creature (nearer than the block) is an attack */
+	if (craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
 	{
-		LrgVoxelRayHit *t = &self->target;
+		guint id = aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 4.0);
 
-		lrg_voxel_world_set_voxel(self->world, t->x, t->y, t->z, LRG_VOXEL_AIR);
-		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", t->x, t->y, t->z));
-		self->attack_cooldown = 0.25;
-	}
-	else if (self->has_target && craft_client_key_pressed(self, CRAFT_KEY_USE))
-	{
-		LrgVoxelRayHit *t = &self->target;
-		guint16 id = self->hotbar[self->selected];
-
-		if (id != LRG_VOXEL_AIR && t->prev_y >= self->min_y && t->prev_y <= self->max_y &&
-		    !(lrg_voxel_block_registry_is_collidable(self->registry, id) &&
-		      overlaps_player(self, t->prev_x, t->prev_y, t->prev_z)))
+		if (id != 0)
 		{
-			lrg_voxel_world_set_voxel(self->world, t->prev_x, t->prev_y, t->prev_z, id);
-			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", t->prev_x,
-			                                                    t->prev_y, t->prev_z, id));
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", id));
+			self->attack_cooldown = 0.4;
+			return;
 		}
 	}
-	else if (self->has_target && craft_client_key_pressed(self, CRAFT_KEY_PICK_BLOCK))
+	dig(self, dt);
+
+	if (craft_client_key_pressed(self, CRAFT_KEY_USE))
 	{
-		self->hotbar[self->selected] = self->target.id;
+		LrgVoxelRayHit *t = &self->target;
+
+		if (self->has_target && is_usable_block(self, t->id) && !IsKeyDown(KEY_LEFT_SHIFT))
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", t->x, t->y, t->z));
+		}
+		else if (held != NULL && held->kind == CRAFT_ITEM_KIND_FOOD)
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+		}
+		else if (self->has_target && held != NULL && held->kind == CRAFT_ITEM_KIND_BLOCK &&
+		         t->prev_y >= self->min_y && t->prev_y <= self->max_y &&
+		         !(lrg_voxel_block_registry_is_collidable(self->registry, held->block) &&
+		           overlaps_player(self, t->prev_x, t->prev_y, t->prev_z)))
+		{
+			lrg_voxel_world_set_voxel(self->world, t->prev_x, t->prev_y, t->prev_z, held->block);
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", t->prev_x,
+			                                                t->prev_y, t->prev_z, held->block));
+		}
 	}
+	else if (self->has_target && craft_client_key_pressed(self, CRAFT_KEY_PICK_BLOCK) &&
+	         self->mode == CRAFT_GAME_MODE_CREATIVE)
+	{
+		guint16 item = craft_item_registry_for_block(self->items, self->target.id);
+
+		if (item != CRAFT_ITEM_NONE)
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", self->selected, item, 64));
+	}
+	if (craft_client_key_pressed(self, CRAFT_KEY_DROP))
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DROP, "(b)", IsKeyDown(KEY_LEFT_CONTROL)));
 }
 
 /**
@@ -404,7 +653,7 @@ craft_client_update_player(
 ){
 	gint64 now = g_get_monotonic_time();
 
-	if (self->cursor_locked && !self->paused && !self->chat_open && !self->view_forced)
+	if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->view_forced)
 	{
 		Vector2 md = GetMouseDelta();
 
@@ -414,7 +663,7 @@ craft_client_update_player(
 		self->yaw = fmod(self->yaw + 360.0, 360.0);
 	}
 	dt = MIN(dt, 0.1);
-	if (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR)
+	if (!self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
 		move_player(self, dt);
 	interact(self, dt);
 

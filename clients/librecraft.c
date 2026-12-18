@@ -17,6 +17,7 @@ static gchar    *opt_screenshot = NULL;
 static gint      opt_frames = 240;
 static gchar    *opt_view = NULL;
 static gchar   **opt_exec = NULL;
+static gboolean  opt_show_inventory = FALSE;
 static gboolean  opt_generate = FALSE;
 static gboolean  opt_version = FALSE;
 static gboolean  opt_license = FALSE;
@@ -35,6 +36,7 @@ static GOptionEntry entries[] = {
 	  "Play --frames frames, save a PNG to FILE and quit", "FILE" },
 	{ "frames", 0, 0, G_OPTION_ARG_INT, &opt_frames, "Frames to play before --screenshot (default 240)", "N" },
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
+	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
 	{ "generate-yaml-config", 0, 0, G_OPTION_ARG_NONE, &opt_generate,
 	  "Print the complete commented default configuration and exit", NULL },
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
@@ -111,6 +113,8 @@ main(
 		craft_client_queue_command(client, opt_exec[i]);
 	if (opt_screenshot != NULL)
 		craft_client_set_screenshot(client, opt_screenshot, (guint)MAX(opt_frames, 1));
+	if (opt_show_inventory)
+		craft_client_set_inventory_open(client, TRUE);
 	if (opt_view != NULL)
 	{
 		g_auto(GStrv) parts = g_strsplit(opt_view, ",", 2);

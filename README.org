@@ -30,7 +30,8 @@ Version 0.1.0 is the first playable slice (milestones M0 and M1 of [[file:docs/d
 | Parallel tick regions on the server (split and merge as players move) | done |
 | Walking, flying (creative), spectator, breaking and placing blocks, chat, commands | done |
 | Saves (region files), world lock, editing saves in lrgeditor (bulk IPC methods) | done |
-| Inventory, crafting, materials, mobs, survival rules | M2 |
+| Inventory and crafting, materials and tools, health and hunger, mobs, TNT with rigid structural collapse | done |
+| World format versions: =.tar.zst= backups and step-by-step upgrades of old saves | done |
 | Block state, block entities, fluids (libregnum work) | M3 |
 | Oil, refining, power, machines | M4 |
 | Computers (sandboxed Lua and tallow; opt-in crispy) | M5 |

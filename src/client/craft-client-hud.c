@@ -101,19 +101,80 @@ craft_client_handle_chat_input(
 }
 
 /*
- * block_color:
+ * item_color:
  *
- * A block's colour as raylib wants it (alpha forced opaque for swatches).
+ * An item's colour as raylib wants it.
  */
 static Color
-block_color(
+item_color(
 	CraftClient *self,
-	guint16   id
+	guint16      item
 ){
-	guint8 rgba[4];
+	const CraftItemDef *def = craft_item_registry_get(self->items, item);
 
-	lrg_voxel_block_registry_get_color(self->registry, id, rgba);
-	return (Color){ rgba[0], rgba[1], rgba[2], 255 };
+	if (def == NULL)
+		return (Color){ 255, 0, 255, 255 };
+	return (Color){ def->color[0], def->color[1], def->color[2], 255 };
+}
+
+/*
+ * draw_icon:
+ *
+ * An item icon in a cell: blocks as a little cube face (lit top, darker
+ * side), tools as a handle and head, other items as a gem.  The count
+ * goes in the corner, and a tool's wear as a bar.
+ */
+static void
+draw_icon(
+	CraftClient          *self,
+	const CraftItemStack *st,
+	gint                  x,
+	gint                  y,
+	gint                  size,
+	gint                  scale
+){
+	const CraftItemDef *def;
+	Color c;
+	Color dark;
+	gint inset = size / 6;
+	gint w = size - 2 * inset;
+
+	if (craft_item_stack_is_empty(st))
+		return;
+	def = craft_item_registry_get(self->items, st->item);
+	c = item_color(self, st->item);
+	dark = (Color){ (guint8)(c.r * 0.65), (guint8)(c.g * 0.65), (guint8)(c.b * 0.65), 255 };
+	if (def == NULL || def->kind == CRAFT_ITEM_KIND_BLOCK)
+	{
+		DrawRectangle(x + inset, y + inset, w, w / 2, c);
+		DrawRectangle(x + inset, y + inset + w / 2, w, w - w / 2, dark);
+	}
+	else if (def->kind == CRAFT_ITEM_KIND_TOOL)
+	{
+		DrawLineEx((Vector2){ (gfloat)(x + inset), (gfloat)(y + size - inset) },
+		           (Vector2){ (gfloat)(x + size - inset * 2), (gfloat)(y + inset * 2) }, (gfloat)MAX(2, scale * 2),
+		           (Color){ 120, 85, 50, 255 });
+		DrawRectangle(x + size / 2, y + inset, w / 2, w / 3, c);
+		if (def->durability > 0 && st->damage > 0)
+		{
+			gfloat left = 1.0f - (gfloat)st->damage / (gfloat)def->durability;
+
+			DrawRectangle(x + inset, y + size - inset, w, MAX(1, scale), (Color){ 0, 0, 0, 255 });
+			DrawRectangle(x + inset, y + size - inset, (gint)(w * left), MAX(1, scale),
+			              (Color){ (guint8)(255 * (1.0f - left)), (guint8)(255 * left), 0, 255 });
+		}
+	}
+	else
+	{
+		DrawPoly((Vector2){ (gfloat)(x + size / 2), (gfloat)(y + size / 2) }, def->kind == CRAFT_ITEM_KIND_FOOD ? 8 : 5,
+		         (gfloat)w / 2.0f, 0.0f, c);
+	}
+	if (st->count > 1)
+	{
+		const gchar *n = TextFormat("%u", st->count);
+
+		draw_text_shadow(n, x + size - MeasureText(n, 8 * scale) - scale, y + size - 9 * scale, 8 * scale, RAYWHITE);
+	}
 }
 
 static void
@@ -127,38 +188,306 @@ draw_hotbar(
 	gint x0 = (self->width - total) / 2;
 	gint y0 = self->height - cell - 8 * scale;
 	guint i;
-	const gchar *name;
+	const CraftItemDef *def;
 
 	DrawRectangle(x0 - 3 * scale, y0 - 3 * scale, total + 6 * scale, cell + 6 * scale, (Color){ 0, 0, 0, 110 });
 	for (i = 0; i < CRAFT_HOTBAR_SIZE; i++)
 	{
 		gint x = x0 + (gint)i * (cell + gap);
-		guint16 id = self->hotbar[i];
 
 		DrawRectangle(x, y0, cell, cell, (Color){ 40, 40, 44, 200 });
-		if (id != LRG_VOXEL_AIR)
-		{
-			Color c = block_color(self, id);
-			Color dark = { (guint8)(c.r * 0.7), (guint8)(c.g * 0.7), (guint8)(c.b * 0.7), 255 };
-			gint inset = 4 * scale;
-
-			/* a tiny block: lit top, darker side */
-			DrawRectangle(x + inset, y0 + inset, cell - 2 * inset, (cell - 2 * inset) / 2, c);
-			DrawRectangle(x + inset, y0 + inset + (cell - 2 * inset) / 2, cell - 2 * inset,
-			              (cell - 2 * inset) - (cell - 2 * inset) / 2, dark);
-		}
+		draw_icon(self, &self->inv[i], x, y0, cell, scale);
 		if (i == self->selected)
 			DrawRectangleLinesEx((Rectangle){ (gfloat)(x - scale), (gfloat)(y0 - scale), (gfloat)(cell + 2 * scale),
 			                                  (gfloat)(cell + 2 * scale) }, (gfloat)(2 * scale), RAYWHITE);
-		DrawText(TextFormat("%u", i + 1), x + 2 * scale, y0 + scale, 8 * scale, (Color){ 230, 230, 230, 180 });
 	}
-	name = (self->hotbar[self->selected] != LRG_VOXEL_AIR)
-	       ? lrg_voxel_block_registry_get_name(self->registry, self->hotbar[self->selected]) : "";
-	if (name != NULL && *name != '\0')
+	def = craft_client_held(self);
+	if (def != NULL)
 	{
-		gint w = MeasureText(name, 10 * scale);
+		gint w = MeasureText(def->name, 10 * scale);
 
-		draw_text_shadow(name, (self->width - w) / 2, y0 - 16 * scale, 10 * scale, RAYWHITE);
+		draw_text_shadow(def->name, (self->width - w) / 2, y0 - 16 * scale - (self->mode == CRAFT_GAME_MODE_SURVIVAL ? 12 * scale : 0),
+		                 10 * scale, RAYWHITE);
+	}
+
+	/* health and food above the hotbar in survival */
+	if (self->mode == CRAFT_GAME_MODE_SURVIVAL)
+	{
+		gint bar_y = y0 - 12 * scale;
+		gint i2;
+
+		for (i2 = 0; i2 < 10; i2++)
+		{
+			gint hx = x0 + i2 * 9 * scale;
+			gint fx = x0 + total - (i2 + 1) * 9 * scale;
+			gdouble h = self->health - i2 * 2.0;
+			gdouble f = self->food - i2 * 2.0;
+
+			DrawRectangle(hx, bar_y, 8 * scale, 8 * scale, (Color){ 40, 0, 0, 200 });
+			if (h > 0.0)
+				DrawRectangle(hx + scale, bar_y + scale, (gint)(6 * scale * MIN(h, 2.0) / 2.0), 6 * scale,
+				              (Color){ 220, 30, 40, 255 });
+			DrawRectangle(fx, bar_y, 8 * scale, 8 * scale, (Color){ 40, 25, 0, 200 });
+			if (f > 0.0)
+				DrawRectangle(fx + scale, bar_y + scale, (gint)(6 * scale * MIN(f, 2.0) / 2.0), 6 * scale,
+				              (Color){ 200, 140, 60, 255 });
+		}
+	}
+}
+
+/* ── the inventory screen ────────────────────────────────────────────── */
+
+#define SLOT_OUTPUT_ID (45)
+#define PALETTE_COLS   (9)
+#define PALETTE_ROWS   (5)
+
+typedef struct
+{
+	gint cell;
+	gint gap;
+	gint x0;
+	gint y0;
+} Layout;
+
+static void
+slot_rect(
+	Layout *l,
+	guint   slot,
+	guint   grid_size,
+	gint   *x,
+	gint   *y
+){
+	gint step = l->cell + l->gap;
+
+	if (slot < 9)
+	{
+		/* the hotbar row, below the three main rows */
+		*x = l->x0 + (gint)slot * step;
+		*y = l->y0 + 4 * step + l->gap * 3;
+	}
+	else if (slot < 36)
+	{
+		*x = l->x0 + (gint)((slot - 9) % 9) * step;
+		*y = l->y0 + (gint)(1 + (slot - 9) / 9) * step;
+	}
+	else if (slot < 45)
+	{
+		guint c = slot - 36;
+
+		*x = l->x0 + (gint)(c % grid_size) * step;
+		*y = l->y0 - (gint)(grid_size - c / grid_size) * step - l->gap * 2;
+	}
+	else
+	{
+		*x = l->x0 + (gint)(grid_size + 2) * step;
+		*y = l->y0 - (gint)(grid_size + 1) * step / 2 - l->gap * 2;
+	}
+}
+
+/*
+ * draw_inventory:
+ *
+ * The 9 x 4 inventory, the crafting grid (2 x 2, or 3 x 3 at a table)
+ * with its output, and in creative a palette of every item.  Clicks go to
+ * the server as slot clicks; the server's answer redraws.
+ */
+void
+craft_client_draw_inventory(
+	CraftClient *self
+){
+	gint scale = gui_scale(self);
+	Layout l;
+	Vector2 mouse = GetMousePosition();
+	gint hover = -1;
+	gint step;
+	guint gs = self->grid_size;
+	guint slot;
+	gboolean creative = (self->mode == CRAFT_GAME_MODE_CREATIVE);
+
+	l.cell = 20 * scale;
+	l.gap = 2 * scale;
+	step = l.cell + l.gap;
+	l.x0 = (self->width - 9 * step) / 2;
+	l.y0 = self->height / 2 - (creative ? 0 : step);
+
+	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 120 });
+	DrawRectangle(l.x0 - 6 * scale, l.y0 - (gint)(gs + 1) * step - 6 * scale, 9 * step + 12 * scale,
+	              (gint)(gs + 6) * step + 12 * scale, (Color){ 198, 198, 198, 235 });
+	draw_text_shadow(gs == 3 ? "Crafting" : "Inventory", l.x0, l.y0 - (gint)(gs + 1) * step - 2 * scale, 9 * scale, RAYWHITE);
+
+	for (slot = 0; slot <= SLOT_OUTPUT_ID; slot++)
+	{
+		gint x;
+		gint y;
+		const CraftItemStack *st;
+
+		if (slot >= 36 + gs * gs && slot < SLOT_OUTPUT_ID)
+			continue;
+		slot_rect(&l, slot, gs, &x, &y);
+		st = (slot < 36) ? &self->inv[slot] : (slot < SLOT_OUTPUT_ID) ? &self->grid[slot - 36] : &self->output;
+		DrawRectangle(x, y, l.cell, l.cell, (Color){ 139, 139, 139, 255 });
+		DrawRectangleLines(x, y, l.cell, l.cell, (Color){ 55, 55, 55, 255 });
+		draw_icon(self, st, x, y, l.cell, scale);
+		if (mouse.x >= x && mouse.x < x + l.cell && mouse.y >= y && mouse.y < y + l.cell)
+		{
+			hover = (gint)slot;
+			DrawRectangle(x, y, l.cell, l.cell, (Color){ 255, 255, 255, 60 });
+		}
+	}
+	/* the arrow to the output */
+	{
+		gint ax;
+		gint ay;
+
+		slot_rect(&l, SLOT_OUTPUT_ID, gs, &ax, &ay);
+		draw_text_shadow("->", ax - step + l.gap, ay + l.cell / 4, 10 * scale, RAYWHITE);
+	}
+
+	/* creative: every item, a page at a time */
+	if (creative)
+	{
+		guint n = craft_item_registry_get_count(self->items);
+		guint per = PALETTE_COLS * PALETTE_ROWS;
+		guint pages = (n - 1 + per - 1) / per;
+		gint py0 = l.y0 + 6 * step;
+		guint i;
+
+		if (IsKeyPressed(KEY_PAGE_DOWN) || GetMouseWheelMove() < 0.0f)
+			self->palette_page = (self->palette_page + 1) % MAX(pages, 1u);
+		if (IsKeyPressed(KEY_PAGE_UP) || GetMouseWheelMove() > 0.0f)
+			self->palette_page = (self->palette_page + MAX(pages, 1u) - 1) % MAX(pages, 1u);
+		DrawRectangle(l.x0 - 6 * scale, py0 - 4 * scale, 9 * step + 12 * scale, PALETTE_ROWS * step + 16 * scale,
+		              (Color){ 170, 170, 190, 235 });
+		for (i = 0; i < per; i++)
+		{
+			guint16 item = (guint16)(1 + self->palette_page * per + i);
+			CraftItemStack st;
+			gint x = l.x0 + (gint)(i % PALETTE_COLS) * step;
+			gint y = py0 + (gint)(i / PALETTE_COLS) * step;
+
+			if (item >= n)
+				break;
+			st.item = item;
+			st.count = 1;
+			st.damage = 0;
+			DrawRectangle(x, y, l.cell, l.cell, (Color){ 139, 139, 160, 255 });
+			draw_icon(self, &st, x, y, l.cell, scale);
+			if (mouse.x >= x && mouse.x < x + l.cell && mouse.y >= y && mouse.y < y + l.cell)
+			{
+				DrawRectangle(x, y, l.cell, l.cell, (Color){ 255, 255, 255, 60 });
+				draw_text_shadow(craft_item_registry_get(self->items, item)->name, (gint)mouse.x + 12, (gint)mouse.y - 4,
+				                 9 * scale, RAYWHITE);
+				/* a full stack onto the cursor */
+				if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+					craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100, item,
+					                                                craft_item_registry_get(self->items, item)->max_stack));
+			}
+		}
+		draw_text_shadow(TextFormat("page %u / %u (wheel)", self->palette_page + 1, MAX(pages, 1u)), l.x0,
+		                 py0 + PALETTE_ROWS * step + 2 * scale, 8 * scale, RAYWHITE);
+	}
+
+	/* clicks on slots */
+	if (hover >= 0)
+	{
+		const CraftItemStack *st = (hover < 36) ? &self->inv[hover] : (hover < SLOT_OUTPUT_ID) ? &self->grid[hover - 36]
+		                                                                                     : &self->output;
+		guint button = IsKeyDown(KEY_LEFT_SHIFT) ? CRAFT_CLICK_SHIFT : CRAFT_CLICK_LEFT;
+
+		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover, button));
+		else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover, CRAFT_CLICK_RIGHT));
+		if (!craft_item_stack_is_empty(st) && craft_item_stack_is_empty(&self->cursor))
+			draw_text_shadow(craft_item_registry_get(self->items, st->item)->name, (gint)mouse.x + 12,
+			                 (gint)mouse.y - 4, 9 * scale, RAYWHITE);
+	}
+	/* in creative, dropping the cursor outside the panel deletes it */
+	else if (creative && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !craft_item_stack_is_empty(&self->cursor))
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100, 0, 0));
+	}
+	/* the stack on the cursor follows the mouse */
+	draw_icon(self, &self->cursor, (gint)mouse.x - l.cell / 2, (gint)mouse.y - l.cell / 2, l.cell, scale);
+}
+
+/* ── entities ────────────────────────────────────────────────────────── */
+
+/*
+ * draw_entities:
+ *
+ * Simple shapes until models exist: a spinning item cube, a flashing TNT
+ * block, and boxy zombies, spiders and cows facing where they walk.
+ * Positions are interpolated over a server tick.
+ */
+void
+craft_client_draw_entities(
+	CraftClient *self
+){
+	GHashTableIter iter;
+	gpointer v;
+	gint64 now = g_get_monotonic_time();
+
+	g_hash_table_iter_init(&iter, self->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftClientEntity *e = v;
+		gdouble f = MIN(1.0, (now - e->moved_at) / 50000.0);
+		Vector3 p = { (gfloat)(e->prev[0] + (e->pos[0] - e->prev[0]) * f), (gfloat)(e->prev[1] + (e->pos[1] - e->prev[1]) * f),
+		              (gfloat)(e->prev[2] + (e->pos[2] - e->prev[2]) * f) };
+		gfloat age = (gfloat)((now - e->born) / 1e6);
+		gfloat yaw = (gfloat)(e->yaw * G_PI / 180.0);
+		Vector3 fwd = { -sinf(yaw), 0.0f, -cosf(yaw) };
+
+		if (g_strcmp0(e->kind, "item") == 0)
+		{
+			Vector3 c = { p.x, p.y + 0.25f + 0.08f * sinf(age * 3.0f), p.z };
+			Color col = item_color(self, e->item);
+
+			DrawCube(c, 0.25f, 0.25f, 0.25f, col);
+			DrawCubeWires(c, 0.25f, 0.25f, 0.25f, (Color){ 0, 0, 0, 120 });
+		}
+		else if (g_strcmp0(e->kind, "tnt") == 0)
+		{
+			Vector3 c = { p.x, p.y + 0.5f, p.z };
+			gboolean flash = ((gint)(age * 4.0f)) % 2 == 1;
+
+			DrawCube(c, 0.98f, 0.98f, 0.98f, flash ? (Color){ 250, 250, 250, 255 } : (Color){ 200, 64, 46, 255 });
+		}
+		else if (g_strcmp0(e->kind, "zombie") == 0)
+		{
+			Vector3 legs = { p.x, p.y + 0.4f, p.z };
+			Vector3 body = { p.x, p.y + 1.1f, p.z };
+			Vector3 head = { p.x + fwd.x * 0.05f, p.y + 1.7f, p.z + fwd.z * 0.05f };
+			Vector3 arms = { p.x + fwd.x * 0.35f, p.y + 1.3f, p.z + fwd.z * 0.35f };
+
+			DrawCube(legs, 0.5f, 0.8f, 0.3f, (Color){ 50, 60, 120, 255 });
+			DrawCube(body, 0.55f, 0.65f, 0.32f, (Color){ 60, 140, 140, 255 });
+			DrawCube(head, 0.5f, 0.5f, 0.5f, (Color){ 90, 150, 70, 255 });
+			DrawCube(arms, 0.6f, 0.2f, 0.25f, (Color){ 90, 150, 70, 255 });
+		}
+		else if (g_strcmp0(e->kind, "spider") == 0)
+		{
+			Vector3 body = { p.x, p.y + 0.45f, p.z };
+			Vector3 head = { p.x + fwd.x * 0.6f, p.y + 0.5f, p.z + fwd.z * 0.6f };
+			gint leg;
+
+			DrawCube(body, 0.9f, 0.5f, 0.9f, (Color){ 40, 34, 30, 255 });
+			DrawCube(head, 0.5f, 0.45f, 0.5f, (Color){ 55, 45, 40, 255 });
+			for (leg = -1; leg <= 1; leg += 2)
+				DrawCube((Vector3){ p.x, p.y + 0.35f, p.z }, leg < 0 ? 1.6f : 0.2f, 0.1f, leg < 0 ? 0.2f : 1.6f,
+				         (Color){ 25, 20, 18, 255 });
+		}
+		else if (g_strcmp0(e->kind, "cow") == 0)
+		{
+			Vector3 body = { p.x, p.y + 0.9f, p.z };
+			Vector3 head = { p.x + fwd.x * 0.65f, p.y + 1.15f, p.z + fwd.z * 0.65f };
+
+			DrawCube(body, fabsf(fwd.x) > 0.7f ? 1.2f : 0.7f, 0.7f, fabsf(fwd.x) > 0.7f ? 0.7f : 1.2f, (Color){ 90, 62, 40, 255 });
+			DrawCube((Vector3){ body.x, body.y + 0.2f, body.z }, 0.4f, 0.3f, 0.4f, (Color){ 235, 235, 230, 255 });
+			DrawCube(head, 0.45f, 0.45f, 0.45f, (Color){ 70, 48, 32, 255 });
+			DrawCube((Vector3){ p.x, p.y + 0.3f, p.z }, 0.6f, 0.6f, 0.6f, (Color){ 70, 48, 32, 255 });
+		}
 	}
 }
 
@@ -318,6 +647,21 @@ craft_client_draw_hud(
 		draw_debug(self, scale);
 	if (craft_config_get_boolean(self->config, "client.graphics.show_fps") && !self->debug)
 		draw_text_shadow(TextFormat("%d fps", GetFPS()), 4 * scale, 4 * scale, 9 * scale, RAYWHITE);
+	if (self->inventory_open)
+		craft_client_draw_inventory(self);
+	if (self->shake > 0.0)
+		DrawRectangle(0, 0, self->width, self->height, (Color){ 255, 240, 200, (guint8)(self->shake / 0.35 * 120) });
+	if (self->dead)
+	{
+		const gchar *t1 = "You died";
+		const gchar *t2 = "press R to respawn";
+
+		DrawRectangle(0, 0, self->width, self->height, (Color){ 120, 0, 0, 120 });
+		draw_text_shadow(t1, (self->width - MeasureText(t1, 30 * scale)) / 2, self->height / 2 - 40 * scale, 30 * scale,
+		                 RAYWHITE);
+		draw_text_shadow(t2, (self->width - MeasureText(t2, 10 * scale)) / 2, self->height / 2 + 4 * scale, 10 * scale,
+		                 RAYWHITE);
+	}
 	if (self->paused)
 	{
 		const gchar *t1 = "Paused";

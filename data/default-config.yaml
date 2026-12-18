@@ -346,6 +346,10 @@ server:
     # Range 0 to 1024. Default: 16.
     spawn_radius: 16
 
+    # Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world.
+    # Default: "".
+    backup_directory: ""
+
     # Seconds between saves of changed chunks; 0 saves only on shutdown.
     # Range 0 to 86400. Default: 300.
     autosave_interval: 300

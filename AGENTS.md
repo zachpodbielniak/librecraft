@@ -11,7 +11,8 @@ src/craft-version.h.in         version header template (generated into build/<ty
 src/common/core/            CraftError, version/license/data dirs (craft-info), value types and enums (craft-types)
 src/common/config/          the configuration schema (single source of truth) and CraftConfig
 src/common/net/             CraftPacket, CraftConnection (GInterface) + local/socket implementations, SRV-aware addresses
-src/common/world/           block registry helpers, CraftWorldGenerator, level.yaml (CraftLevelInfo), world lock, CraftWorldEdit
+src/common/world/           block registry, CraftWorldGenerator, level.yaml (CraftLevelInfo), world lock, CraftWorldEdit,
+                            backups (.tar.zst) and the format upgrade chain
 src/server/                 CraftServer (global tick), tick regions, sessions
 src/client/                 CraftClient (window, player, HUD), integrated server hookup
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
@@ -70,6 +71,10 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 
 - `data/blocks.yaml`: only append blocks (ids are positions; saves store ids). The server sends names at login and clients refuse a mismatch.
 - A world directory: `level.yaml`, `regions/` (libregnum region files), `players/`, `world.rvworld` + `world.rlevel` + `editor/` (for lrgeditor), `session.lock` (one server or editor at a time).
+
+## Save format changes
+
+Any change to what a world directory holds bumps `CRAFT_WORLD_FORMAT_VERSION` and adds one converter from the previous format in `src/common/world/craft-world-upgrade-steps.c`, plus a fixture in `tests/test-upgrade.c`. Old worlds are backed up as `.tar.zst` and converted step by step on open; never break loading of an older format. See docs/architecture/save-format.org.
 
 ## Upstream work
 

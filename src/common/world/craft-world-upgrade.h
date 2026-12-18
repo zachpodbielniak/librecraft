@@ -1,0 +1,147 @@
+/* craft-world-upgrade.h - bringing old worlds up to the current save format
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_WORLD_UPGRADE_H
+#define CRAFT_WORLD_UPGRADE_H
+
+#if !defined(LIBRECRAFT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft.h> can be included directly."
+#endif
+
+#include <glib-object.h>
+#include <yaml-glib.h>
+
+G_BEGIN_DECLS
+
+/**
+ * CRAFT_WORLD_FORMAT_VERSION:
+ *
+ * The save format this build writes.  Every incompatible change to what
+ * a world directory holds bumps it and adds one upgrade step from the
+ * previous version (src/common/world/craft-world-upgrade-steps.c).
+ *
+ * 1. librecraft 0.1.0: level.yaml without a `format` key.
+ * 2. `format` in level.yaml; players carry health, food and an inventory.
+ */
+#define CRAFT_WORLD_FORMAT_VERSION (2)
+
+/**
+ * CraftWorldUpgradeContext:
+ * @world_dir: the world being upgraded
+ * @from_version: the format the step reads
+ * @to_version: the format the step writes (@from_version + 1)
+ *
+ * What a step is given.  Steps work on the files directly (they run
+ * before anything parses the world with current code), with the helpers
+ * below for the YAML files.
+ */
+typedef struct
+{
+	const gchar *world_dir;
+	guint        from_version;
+	guint        to_version;
+} CraftWorldUpgradeContext;
+
+/**
+ * CraftWorldUpgradeFunc:
+ * @ctx: the step's context
+ * @user_data: data given with the step
+ * @error: return location for a #GError
+ *
+ * Converts a world from @ctx->from_version to @ctx->to_version in place.
+ * A step may assume its input is exactly that version and must leave a
+ * complete world of the next version (or fail, and the world is
+ * restored from the backup).
+ *
+ * Returns: %TRUE on success
+ */
+typedef gboolean (*CraftWorldUpgradeFunc) (CraftWorldUpgradeContext  *ctx,
+                                           gpointer                   user_data,
+                                           GError                   **error);
+
+#define CRAFT_TYPE_WORLD_UPGRADER (craft_world_upgrader_get_type())
+G_DECLARE_FINAL_TYPE(CraftWorldUpgrader, craft_world_upgrader, CRAFT, WORLD_UPGRADER, GObject)
+
+CraftWorldUpgrader *
+craft_world_upgrader_new(
+	guint base_version
+);
+
+CraftWorldUpgrader *
+craft_world_upgrader_new_default(void);
+
+void
+craft_world_upgrader_add_step(
+	CraftWorldUpgrader    *self,
+	guint                  from_version,
+	const gchar           *description,
+	CraftWorldUpgradeFunc  func,
+	gpointer               user_data,
+	GDestroyNotify         destroy
+);
+
+guint
+craft_world_upgrader_get_target_version(
+	CraftWorldUpgrader *self
+);
+
+void
+craft_world_upgrader_set_backup_dir(
+	CraftWorldUpgrader *self,
+	const gchar        *dir
+);
+
+gboolean
+craft_world_upgrader_upgrade(
+	CraftWorldUpgrader  *self,
+	const gchar         *world_dir,
+	gchar              **out_backup,
+	GError             **error
+);
+
+guint
+craft_world_read_format_version(
+	const gchar  *world_dir,
+	GError      **error
+);
+
+gboolean
+craft_world_write_format_version(
+	const gchar  *world_dir,
+	guint         version,
+	GError      **error
+);
+
+/**
+ * CraftWorldYamlEdit:
+ * @root: the document's top-level mapping, to change in place
+ * @user_data: data for the edit
+ * @error: return location for a #GError
+ *
+ * An edit of one YAML file of a world (see craft_world_upgrade_edit_yaml()).
+ *
+ * Returns: %TRUE on success
+ */
+typedef gboolean (*CraftWorldYamlEdit) (YamlMapping  *root,
+                                        gpointer      user_data,
+                                        GError      **error);
+
+gboolean
+craft_world_upgrade_edit_yaml(
+	const gchar         *path,
+	CraftWorldYamlEdit   edit,
+	gpointer             user_data,
+	GError             **error
+);
+
+void
+craft_world_upgrade_add_default_steps(
+	CraftWorldUpgrader *self
+);
+
+G_END_DECLS
+
+#endif /* CRAFT_WORLD_UPGRADE_H */

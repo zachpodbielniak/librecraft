@@ -1,0 +1,95 @@
+/* craft-world-upgrade-steps.c - the built-in world format converters
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * One function per format change, each converting format N to N + 1 and
+ * nothing else.  To change the save format:
+ *
+ *   1. bump CRAFT_WORLD_FORMAT_VERSION (craft-world-upgrade.h) and note
+ *      what the new format is in its comment;
+ *   2. add `upgrade_N_to_N1()` here and register it in
+ *      craft_world_upgrade_add_default_steps();
+ *   3. add a format-N fixture world to the upgrade tests.
+ *
+ * Steps never call code that parses the *current* format (CraftLevelInfo,
+ * sessions): that code changes later, and an old step must keep working
+ * on the files exactly as format N wrote them.
+ */
+
+#include "librecraft.h"
+
+#include <string.h>
+
+/* ── format 1 → 2 ────────────────────────────────────────────────────── */
+
+/*
+ * add_survival_stats:
+ *
+ * Format 2 players have health, food and an inventory (empty for players
+ * who joined before survival existed).
+ */
+static gboolean
+add_survival_stats(
+	YamlMapping  *root,
+	gpointer      user_data,
+	GError      **error
+){
+	(void)user_data;
+	(void)error;
+	if (!yaml_mapping_has_member(root, "health"))
+		yaml_mapping_set_int_member(root, "health", 20);
+	if (!yaml_mapping_has_member(root, "food"))
+		yaml_mapping_set_int_member(root, "food", 20);
+	if (!yaml_mapping_has_member(root, "inventory"))
+	{
+		g_autoptr(YamlSequence) empty = yaml_sequence_new();
+
+		yaml_mapping_set_sequence_member(root, "inventory", empty);
+	}
+	return TRUE;
+}
+
+static gboolean
+upgrade_1_to_2(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *players = g_build_filename(ctx->world_dir, "players", NULL);
+	g_autoptr(GDir) dir = NULL;
+	const gchar *name;
+
+	(void)user_data;
+	if (!g_file_test(players, G_FILE_TEST_IS_DIR))
+		return TRUE;
+	dir = g_dir_open(players, 0, error);
+	if (dir == NULL)
+		return FALSE;
+	while ((name = g_dir_read_name(dir)) != NULL)
+	{
+		g_autofree gchar *path = NULL;
+
+		if (!g_str_has_suffix(name, ".yaml"))
+			continue;
+		path = g_build_filename(players, name, NULL);
+		if (!craft_world_upgrade_edit_yaml(path, add_survival_stats, NULL, error))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/**
+ * craft_world_upgrade_add_default_steps:
+ * @self: an upgrader
+ *
+ * Registers every built-in converter.
+ */
+void
+craft_world_upgrade_add_default_steps(
+	CraftWorldUpgrader *self
+){
+	g_return_if_fail(CRAFT_IS_WORLD_UPGRADER(self));
+	craft_world_upgrader_add_step(self, 1, "record the format; give players health, food and an inventory",
+	                              upgrade_1_to_2, NULL, NULL);
+}

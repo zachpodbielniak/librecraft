@@ -1,0 +1,353 @@
+/* test-upgrade.c - world backups and the format upgrade chain
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#include <librecraft.h>
+
+#include <glib/gstdio.h>
+#include <string.h>
+
+static gchar *
+tmp_dir(void)
+{
+	g_autoptr(GError) error = NULL;
+	gchar *d = g_dir_make_tmp("craft-upgrade-XXXXXX", &error);
+
+	g_assert_no_error(error);
+	return d;
+}
+
+static void
+rm_rf(
+	const gchar *path
+){
+	g_autoptr(GDir) d = g_dir_open(path, 0, NULL);
+	const gchar *n;
+
+	while (d != NULL && (n = g_dir_read_name(d)) != NULL)
+	{
+		g_autofree gchar *c = g_build_filename(path, n, NULL);
+
+		if (g_file_test(c, G_FILE_TEST_IS_DIR))
+			rm_rf(c);
+		else
+			g_remove(c);
+	}
+	g_rmdir(path);
+}
+
+static void
+write_file(
+	const gchar *dir,
+	const gchar *rel,
+	const gchar *text
+){
+	g_autofree gchar *path = g_build_filename(dir, rel, NULL);
+	g_autofree gchar *parent = g_path_get_dirname(path);
+
+	g_mkdir_with_parents(parent, 0755);
+	g_assert_true(g_file_set_contents(path, text, -1, NULL));
+}
+
+static gchar *
+read_file(
+	const gchar *dir,
+	const gchar *rel
+){
+	g_autofree gchar *path = g_build_filename(dir, rel, NULL);
+	gchar *text = NULL;
+
+	g_assert_true(g_file_get_contents(path, &text, NULL, NULL));
+	return text;
+}
+
+/* a world as librecraft 0.1.0 wrote it: level.yaml without `format` */
+static gchar *
+make_v1_world(
+	const gchar *parent
+){
+	gchar *dir = g_build_filename(parent, "oldworld", NULL);
+
+	write_file(dir, "level.yaml",
+	           "# librecraft world\nname: \"oldworld\"\nseed: 42\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 66, 0.5]\ngame_mode: creative\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 2000\ncreated: \"2026-12-01T00:00:00Z\"\nversion: \"0.1.0\"\n");
+	write_file(dir, "players/Ancient.yaml",
+	           "# librecraft player\nname: \"Ancient\"\nposition: [3.5, 66, 3.5]\nyaw: 10\npitch: 0\n"
+	           "game_mode: creative\n");
+	write_file(dir, "regions/notes.txt", "region files would be here\n");
+	return dir;
+}
+
+/* ── backups ─────────────────────────────────────────────────────────── */
+
+static void
+test_backup_roundtrip(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = make_v1_world(root);
+	g_autofree gchar *archive = NULL;
+	g_autofree gchar *back = g_build_filename(root, "restored", NULL);
+	g_autofree gchar *magic = NULL;
+	g_autofree gchar *player = NULL;
+	g_autoptr(GError) error = NULL;
+	gsize len;
+
+	/* the lock file is never archived */
+	write_file(world, "session.lock", "");
+	archive = craft_world_backup_create(world, NULL, "test", &error);
+	g_assert_no_error(error);
+	g_assert_true(g_str_has_suffix(archive, ".tar.zst"));
+	g_assert_true(strstr(archive, "/backups/oldworld-test-") != NULL);
+	/* zstd frame magic: 28 b5 2f fd */
+	g_assert_true(g_file_get_contents(archive, &magic, &len, NULL));
+	g_assert_cmpuint(len, >, 4);
+	g_assert_cmpint((guint8)magic[0], ==, 0x28);
+	g_assert_cmpint((guint8)magic[1], ==, 0xb5);
+	g_assert_cmpint((guint8)magic[2], ==, 0x2f);
+	g_assert_cmpint((guint8)magic[3], ==, 0xfd);
+
+	g_assert_true(craft_world_backup_restore(archive, back, &error));
+	g_assert_no_error(error);
+	player = read_file(back, "players/Ancient.yaml");
+	g_assert_nonnull(strstr(player, "Ancient"));
+	{
+		g_autofree gchar *lock = g_build_filename(back, "session.lock", NULL);
+
+		g_assert_false(g_file_test(lock, G_FILE_TEST_EXISTS));
+	}
+
+	/* restoring over a changed world puts it back exactly */
+	write_file(world, "players/Ancient.yaml", "garbage: true\n");
+	write_file(world, "stray.txt", "should vanish\n");
+	g_assert_true(craft_world_backup_restore(archive, world, &error));
+	g_assert_no_error(error);
+	{
+		g_autofree gchar *again = read_file(world, "players/Ancient.yaml");
+		g_autofree gchar *stray = g_build_filename(world, "stray.txt", NULL);
+
+		g_assert_nonnull(strstr(again, "position"));
+		g_assert_false(g_file_test(stray, G_FILE_TEST_EXISTS));
+	}
+	rm_rf(root);
+}
+
+/* ── the chain ───────────────────────────────────────────────────────── */
+
+typedef struct
+{
+	GString *order;   /* which steps ran, in order */
+	guint    fail_at; /* a step that fails (0: none) */
+} Trace;
+
+static gboolean
+add_key(
+	YamlMapping  *root,
+	gpointer      user_data,
+	GError      **error
+){
+	(void)error;
+	yaml_mapping_set_string_member(root, user_data, "yes");
+	return TRUE;
+}
+
+/*
+ * test_step:
+ *
+ * Each test step records itself and leaves a mark (`stepN: yes`) in
+ * level.yaml, so the test sees the order and the cumulative result.
+ */
+static gboolean
+test_step(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	Trace *t = user_data;
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "level.yaml", NULL);
+	g_autofree gchar *key = g_strdup_printf("step%u", ctx->from_version);
+
+	g_string_append_printf(t->order, "%u>%u ", ctx->from_version, ctx->to_version);
+	/* the world is exactly the step's input format */
+	g_assert_cmpuint(craft_world_read_format_version(ctx->world_dir, NULL), ==, ctx->from_version);
+	if (t->fail_at == ctx->from_version)
+	{
+		/* half-done damage the restore must undo */
+		write_file(ctx->world_dir, "players/Ancient.yaml", "half: converted\n");
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_FAILED, "step %u exploded", ctx->from_version);
+		return FALSE;
+	}
+	return craft_world_upgrade_edit_yaml(path, add_key, key, error);
+}
+
+static CraftWorldUpgrader *
+four_step_upgrader(
+	Trace *t
+){
+	CraftWorldUpgrader *u = craft_world_upgrader_new(1);
+	guint v;
+
+	for (v = 1; v <= 4; v++)
+		craft_world_upgrader_add_step(u, v, "test step", test_step, t, NULL);
+	return u;
+}
+
+/* a world four formats behind goes through every converter, in order, once */
+static void
+test_chain_several_versions(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = make_v1_world(root);
+	Trace t = { g_string_new(NULL), 0 };
+	g_autoptr(CraftWorldUpgrader) u = four_step_upgrader(&t);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *backup = NULL;
+	g_autofree gchar *level = NULL;
+
+	g_assert_cmpuint(craft_world_upgrader_get_target_version(u), ==, 5);
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, 1);
+	g_assert_true(craft_world_upgrader_upgrade(u, world, &backup, &error));
+	g_assert_no_error(error);
+	g_assert_cmpstr(t.order->str, ==, "1>2 2>3 3>4 4>5 ");
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, 5);
+	level = read_file(world, "level.yaml");
+	g_assert_nonnull(strstr(level, "step1:"));
+	g_assert_nonnull(strstr(level, "step4:"));
+	/* comments survive the edits */
+	g_assert_nonnull(strstr(level, "# librecraft world"));
+	g_assert_nonnull(backup);
+	g_assert_true(strstr(backup, "-v1-") != NULL);
+	g_assert_true(g_file_test(backup, G_FILE_TEST_IS_REGULAR));
+
+	/* a current world is left alone: no steps, no backup */
+	g_string_truncate(t.order, 0);
+	g_clear_pointer(&backup, g_free);
+	g_assert_true(craft_world_upgrader_upgrade(u, world, &backup, &error));
+	g_assert_null(backup);
+	g_assert_cmpstr(t.order->str, ==, "");
+
+	/* a world from the middle starts where it is */
+	g_assert_true(craft_world_write_format_version(world, 3, &error));
+	g_assert_true(craft_world_upgrader_upgrade(u, world, NULL, &error));
+	g_assert_cmpstr(t.order->str, ==, "3>4 4>5 ");
+	g_string_free(t.order, TRUE);
+	rm_rf(root);
+}
+
+/* a missing converter is found before anything changes */
+static void
+test_chain_gap(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = make_v1_world(root);
+	Trace t = { g_string_new(NULL), 0 };
+	g_autoptr(CraftWorldUpgrader) u = craft_world_upgrader_new(1);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *backups = g_build_filename(root, "backups", NULL);
+
+	craft_world_upgrader_add_step(u, 1, "a", test_step, &t, NULL);
+	craft_world_upgrader_add_step(u, 3, "c", test_step, &t, NULL);
+	g_assert_false(craft_world_upgrader_upgrade(u, world, NULL, &error));
+	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_VERSION_MISMATCH);
+	g_assert_cmpstr(t.order->str, ==, "");
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, 1);
+	g_assert_false(g_file_test(backups, G_FILE_TEST_EXISTS));
+	g_string_free(t.order, TRUE);
+	rm_rf(root);
+}
+
+/* a world from a newer game is refused untouched */
+static void
+test_newer_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = make_v1_world(root);
+	g_autoptr(CraftWorldUpgrader) u = craft_world_upgrader_new_default();
+	g_autoptr(GError) error = NULL;
+
+	g_assert_true(craft_world_write_format_version(world, CRAFT_WORLD_FORMAT_VERSION + 7, &error));
+	g_assert_false(craft_world_upgrader_upgrade(u, world, NULL, &error));
+	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_VERSION_MISMATCH);
+	g_assert_nonnull(strstr(error->message, "newer"));
+	rm_rf(root);
+}
+
+/* a failing step leaves the world exactly as it was, and says where the backup is */
+static void
+test_failure_restores(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = make_v1_world(root);
+	Trace t = { g_string_new(NULL), 3 };
+	g_autoptr(CraftWorldUpgrader) u = four_step_upgrader(&t);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *player = NULL;
+	g_autofree gchar *level = NULL;
+
+	g_assert_false(craft_world_upgrader_upgrade(u, world, NULL, &error));
+	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD);
+	g_assert_nonnull(strstr(error->message, "step 3 exploded"));
+	g_assert_nonnull(strstr(error->message, ".tar.zst"));
+	g_assert_cmpstr(t.order->str, ==, "1>2 2>3 3>4 ");
+	/* back to format 1, steps 1 and 2 undone, the half-converted player restored */
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, 1);
+	level = read_file(world, "level.yaml");
+	g_assert_null(strstr(level, "step1"));
+	player = read_file(world, "players/Ancient.yaml");
+	g_assert_nonnull(strstr(player, "position"));
+	g_string_free(t.order, TRUE);
+	rm_rf(root);
+}
+
+/* the real chain: a 0.1.0 world opens in today's server */
+static void
+test_real_v1_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = make_v1_world(root);
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *player = NULL;
+	g_autofree gchar *backups = g_build_filename(root, "backups", NULL);
+
+	{
+		g_autoptr(CraftServer) server = craft_server_new(config, world);
+
+		g_assert_true(craft_server_start(server, FALSE, &error));
+		g_assert_no_error(error);
+		craft_server_stop(server, NULL);
+	}
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, CRAFT_WORLD_FORMAT_VERSION);
+	player = read_file(world, "players/Ancient.yaml");
+	g_assert_nonnull(strstr(player, "health: 20"));
+	g_assert_nonnull(strstr(player, "inventory"));
+	g_assert_nonnull(strstr(player, "# librecraft player"));
+	g_assert_true(g_file_test(backups, G_FILE_TEST_IS_DIR));
+	{
+		g_autoptr(CraftLevelInfo) level = NULL;
+		g_autofree gchar *path = g_build_filename(world, "level.yaml", NULL);
+
+		level = craft_level_info_load(path, &error);
+		g_assert_no_error(error);
+		g_assert_cmpuint(level->seed, ==, 42);
+		g_assert_cmpint(level->max_y, ==, 255);
+	}
+	rm_rf(root);
+}
+
+int
+main(
+	int   argc,
+	char *argv[]
+){
+	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/upgrade/backup-roundtrip", test_backup_roundtrip);
+	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
+	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
+	g_test_add_func("/upgrade/newer-world", test_newer_world);
+	g_test_add_func("/upgrade/failure-restores", test_failure_restores);
+	g_test_add_func("/upgrade/real-v1-world", test_real_v1_world);
+	return g_test_run();
+}

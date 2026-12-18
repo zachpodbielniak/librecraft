@@ -90,6 +90,13 @@ craft_world_edit_open(
 	self->lock_fd = craft_world_lock_acquire(world_dir, error);
 	if (self->lock_fd < 0)
 		return NULL;
+	{
+		g_autoptr(CraftWorldUpgrader) upgrader = craft_world_upgrader_new_default();
+
+		/* bulk edits write the current format, so the world must be current */
+		if (!craft_world_upgrader_upgrade(upgrader, world_dir, NULL, error))
+			return NULL;
+	}
 	self->level = craft_level_info_load(level_path, error);
 	if (self->level == NULL)
 		return NULL;

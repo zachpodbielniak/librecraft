@@ -206,6 +206,7 @@ craft_level_info_save(
 	text = g_strdup_printf(
 		"# librecraft world: written by the server, safe to read.\n"
 		"# seed, generator, min_y and max_y are fixed when the world is made.\n"
+		"format: %u\n"
 		"name: \"%s\"\n"
 		"seed: %u\n"
 		"generator: %s\n"
@@ -219,7 +220,7 @@ craft_level_info_save(
 		"time: %" G_GUINT64_FORMAT "\n"
 		"created: \"%s\"\n"
 		"version: \"%s\"\n",
-		info->name, info->seed, info->generator, info->min_y, info->max_y, info->border,
+		(guint)CRAFT_WORLD_FORMAT_VERSION, info->name, info->seed, info->generator, info->min_y, info->max_y, info->border,
 		sx, sy, sz, craft_game_mode_to_string(info->game_mode), craft_difficulty_to_string(info->difficulty),
 		info->hardcore ? "true" : "false", info->time,
 		info->created != NULL ? info->created : "", CRAFT_VERSION_STRING);

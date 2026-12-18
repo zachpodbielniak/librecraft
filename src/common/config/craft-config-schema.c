@@ -205,6 +205,8 @@ static const CraftConfigOption schema[] = {
 	  "Distance from 0,0 to the world border along X and Z, in blocks." },
 	{ "server.world.spawn_radius", I, NF, "16", NULL, 0, 1024, NULL,
 	  "New players appear within this many blocks of the spawn point." },
+	{ "server.world.backup_directory", T, NF, "", NULL, 0, 0, NULL,
+	  "Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world." },
 	{ "server.world.autosave_interval", I, NF, "300", NULL, 0, 86400, NULL,
 	  "Seconds between saves of changed chunks; 0 saves only on shutdown." },
 
@@ -872,7 +874,7 @@ craft_config_schema_render_org(void)
 		"#+categories: librecraft configuration reference\n"
 		"#+created: 2026-12-18T00:00:00-0500\n"
 		"#+updated: 2026-12-18T00:00:00-0500\n"
-		"#+version: 0.1.0\n"
+		"#+version: " CRAFT_VERSION_STRING "\n"
 		"\n"
 		"Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. "
 		"See [[file:index.org][configuration]] for where files live and how saving keeps your comments.\n");

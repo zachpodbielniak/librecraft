@@ -31,6 +31,8 @@
 #include "common/world/craft-world-generator.h"
 #include "common/world/craft-level-info.h"
 #include "common/world/craft-world-lock.h"
+#include "common/world/craft-world-backup.h"
+#include "common/world/craft-world-upgrade.h"
 #include "common/world/craft-world-edit.h"
 #include "server/craft-server.h"
 #include "common/config/craft-config-schema.h"

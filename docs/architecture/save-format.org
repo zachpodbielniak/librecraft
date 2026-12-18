@@ -8,7 +8,7 @@
 
 | Path | Content |
 |------+---------|
-| =level.yaml= | name, seed, generator, =min_y=, =max_y=, border, spawn, default game mode, difficulty, hardcore, time, creation date, version |
+| =level.yaml= | =format= (the save format version), name, seed, generator, =min_y=, =max_y=, border, spawn, default game mode, difficulty, hardcore, time, creation date, version |
 | =regions/r.X.Y.Z.rvreg= | libregnum region files: 16³ chunks each, zlib-compressed chunks with checksums, written atomically. Only chunks that changed are stored; the rest regenerate from the seed |
 | =players/<name>.yaml= | position, look, game mode |
 | =world.rvworld= | the world as a libregnum voxel world (blocks, recipe, seed, =regions=) |
@@ -17,3 +17,33 @@
 | =session.lock= | held (flock) by the server or editor that has the world open |
 
 Block ids in region files are positions in =data/blocks.yaml=; blocks are only ever appended. A name-to-id palette stored with the regions (so mods can add and remove blocks safely) is on the upstream list for libregnum.
+
+* Format versions and upgrades
+:PROPERTIES:
+:CUSTOM_ID: upgrades
+:END:
+Every world records the save format it was written in: =format= in =level.yaml= (worlds from librecraft 0.1.0, which predate the key, are format 1). =CRAFT_WORLD_FORMAT_VERSION= is the format this build writes.
+
+| Format | Written by | What changed |
+|--------+------------+--------------|
+| 1 | 0.1.0 | the first format: no =format= key |
+| 2 | 0.2.0 | =format= in =level.yaml=; players carry =health=, =food= and an =inventory= |
+
+When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
+
+1. It checks that a converter exists for every version between the world's and the current one, so it never starts what it cannot finish.
+2. It writes a full backup: =<backup dir>/<world>-v<N>-<YYYYmmdd-HHMMSS>.tar.zst=, a pax tar compressed with zstd by libarchive (=tar --zstd -tf= lists it). The backup directory is =server.world.backup_directory=, by default =backups/= beside the world (=saves/backups/= for single-player). The session lock is not archived; the archive is written under a temporary name and renamed when complete.
+3. It runs the converters in order, N → N+1 → ... → current, recording the new format in =level.yaml= after each, so a world several versions behind goes through exactly the steps every world went through.
+4. If a converter fails, the backup is restored and the error names both the failure and the archive.
+
+A world from a newer format than the build knows is refused untouched. Restoring checks that every archive entry is a relative path without =..= before extracting, and extracts without following symlinks.
+
+To restore a backup by hand, stop the server and either use =craft_world_backup_restore()= or: =mkdir world && tar --zstd -xf backups/world-v1-20261218-120000.tar.zst -C world=.
+
+* Changing the save format
+:PROPERTIES:
+:CUSTOM_ID: changing
+:END:
+1. Bump =CRAFT_WORLD_FORMAT_VERSION= in =craft-world-upgrade.h= and add the new format to its comment and to the table above.
+2. Write =upgrade_N_to_N1()= in =src/common/world/craft-world-upgrade-steps.c= and register it in =craft_world_upgrade_add_default_steps()=. A step works on the files as format N wrote them (=craft_world_upgrade_edit_yaml()= keeps comments; region files through =LrgVoxelRegionStore=) and never calls code that parses the current format.
+3. Add a format-N world to =tests/test-upgrade.c= and check it opens in today's server.

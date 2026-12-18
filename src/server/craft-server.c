@@ -504,6 +504,17 @@ open_world(
 	}
 	else
 	{
+		g_autoptr(CraftWorldUpgrader) upgrader = craft_world_upgrader_new_default();
+		g_autofree gchar *backup_dir = craft_config_get_string(self->config, "server.world.backup_directory");
+		g_autofree gchar *backup = NULL;
+
+		/* an older save format is backed up and converted before anything reads it */
+		craft_world_upgrader_set_backup_dir(upgrader, backup_dir);
+		if (!craft_world_upgrader_upgrade(upgrader, self->world_dir, &backup, error))
+			return FALSE;
+		if (backup != NULL)
+			g_message("upgraded %s to world format %u; the old world is in %s", self->world_dir,
+			          (guint)CRAFT_WORLD_FORMAT_VERSION, backup);
 		self->level = craft_level_info_load(level_path, error);
 		if (self->level == NULL)
 			return FALSE;

@@ -14,12 +14,12 @@
 
 #+begin_example
 gcc make pkgconf-pkg-config git ShellCheck glib2-devel libdex-devel json-glib-devel libyaml-devel
-zlib-ng-compat-devel openssl-devel libpq-devel sqlite-devel readline-devel libsoup3-devel fribidi-devel
+libarchive-devel zlib-ng-compat-devel openssl-devel libpq-devel sqlite-devel readline-devel libsoup3-devel fribidi-devel
 luajit-devel libffi-devel gobject-introspection-devel mesa-libGL-devel libX11-devel libXrandr-devel
 libXinerama-devel libXcursor-devel libXi-devel wayland-devel libxkbcommon-devel alsa-lib-devel openxr-devel
 #+end_example
 
-=make install-deps= installs them with the distribution's package manager, except on an ostree/bootc system (Silverblue, Immutablue, Hyacinth Macaw), where it refuses: there the packages belong in the image build. Most of the list is what libregnum needs (graylib/raylib, its database and scripting backends); libffi and gobject-introspection are for tallow's suet VM (computers, M5) and libsoup3 for the computers' opt-in http API.
+=make install-deps= installs them with the distribution's package manager, except on an ostree/bootc system (Silverblue, Immutablue, Hyacinth Macaw), where it refuses: there the packages belong in the image build. Most of the list is what libregnum needs (graylib/raylib, its database and scripting backends); libffi and gobject-introspection are for tallow's suet VM (computers, M5) libsoup3 for the computers' opt-in http API, and libarchive for world backups.
 
 * Building
 :PROPERTIES:

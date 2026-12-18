@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.1.0
+#+version: 0.2.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -158,6 +158,7 @@ The world a dedicated server plays, and defaults for new worlds. Height limits a
 - =server.world.sea_level= (integer, -8192 to 8191, default =64=) :: Water surface height for the default generator.
 - =server.world.border= (integer, 1024 to 1048576, default =1000000=) :: Distance from 0,0 to the world border along X and Z, in blocks.
 - =server.world.spawn_radius= (integer, 0 to 1024, default =16=) :: New players appear within this many blocks of the spawn point.
+- =server.world.backup_directory= (string, default =""=) :: Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world.
 - =server.world.autosave_interval= (integer, 0 to 86400, default =300=) :: Seconds between saves of changed chunks; 0 saves only on shutdown.
 
 ** =server.gameplay=

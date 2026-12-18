@@ -1,0 +1,604 @@
+# librecraft configuration
+#
+# Generated from src/common/config/lc-config-schema.c by `make config-files`.
+# Every option is listed with its default.  The client reads
+# ~/.config/librecraft/config.yaml ($LIBRECRAFT_CONFIG overrides); a dedicated
+# server reads ./server.yaml (--config overrides).  Write your own with:
+#
+#   librecraft --generate-yaml-config > ~/.config/librecraft/config.yaml
+#
+# Missing options use their defaults, so you may delete any you do not change.
+# Comments you add are kept when the game saves settings changed in its menus.
+
+# Settings of the game client (the `librecraft` program).
+client:
+
+  # Who you are in game.
+  player:
+
+    # Your player name: 3 to 16 letters, digits or underscores. Shown to other players and used as your save key on servers.
+    # Default: "Player".
+    name: "Player"
+
+  # The game window.
+  display:
+
+    # Window width in pixels (ignored in fullscreen).
+    # Range 320 to 16384. Default: 1280. Needs a restart.
+    width: 1280
+
+    # Window height in pixels (ignored in fullscreen).
+    # Range 240 to 16384. Default: 720. Needs a restart.
+    height: 720
+
+    # Start in fullscreen (toggle in game with the fullscreen key).
+    # true or false. Default: false.
+    fullscreen: false
+
+    # Synchronise frames with the display refresh.
+    # true or false. Default: true. Needs a restart.
+    vsync: true
+
+    # Frame rate cap; 0 leaves it to vsync (or unlimited without vsync).
+    # Range 0 to 1000. Default: 0.
+    fps_limit: 0
+
+    # Scale of menus and the HUD; 0 picks one from the window size.
+    # Range 0 to 6. Default: 0.
+    gui_scale: 0
+
+  # Rendering quality and performance.
+  graphics:
+
+    # How many chunks (32 blocks each) you see horizontally. The server's own view distance caps it.
+    # Range 2 to 48. Default: 12.
+    view_distance: 12
+
+    # How many chunks you see above and below you.
+    # Range 1 to 24. Default: 6.
+    vertical_view_distance: 6
+
+    # Vertical field of view in degrees.
+    # Range 30 to 120. Default: 75.
+    fov: 75
+
+    # Darken corners where blocks meet.
+    # true or false. Default: true.
+    ambient_occlusion: true
+
+    # Blend light between neighbouring blocks instead of flat per-face light.
+    # true or false. Default: true.
+    smooth_lighting: true
+
+    # Cloud rendering.
+    # One of: off|fast|fancy. Default: fancy.
+    clouds: fancy
+
+    # How many particles (block breaking, smoke, flames) are drawn.
+    # One of: all|decreased|minimal. Default: all.
+    particles: all
+
+    # Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
+    # true or false. Default: true.
+    shadows: true
+
+    # Threads that build chunk meshes; 0 uses one per CPU core minus two (at least one).
+    # Range 0 to 256. Default: 0. Needs a restart.
+    mesh_workers: 0
+
+    # Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even.
+    # Range 1 to 256. Default: 8.
+    chunk_uploads_per_frame: 8
+
+    # Show frames per second in the corner.
+    # true or false. Default: false.
+    show_fps: false
+
+  # Sound volumes from 0.0 (muted) to 1.0 (full).
+  audio:
+
+    # Overall volume.
+    # Range 0 to 1. Default: 1.0.
+    master_volume: 1.0
+
+    # Music volume.
+    # Range 0 to 1. Default: 0.5.
+    music_volume: 0.5
+
+    # Block, mob and machine sounds.
+    # Range 0 to 1. Default: 1.0.
+    effects_volume: 1.0
+
+    # Wind, water, caves and weather.
+    # Range 0 to 1. Default: 0.8.
+    ambient_volume: 0.8
+
+  # Mouse and keyboard.
+  controls:
+
+    # Mouse look speed multiplier.
+    # Range 0.05 to 5. Default: 1.0.
+    mouse_sensitivity: 1.0
+
+    # Moving the mouse up looks down.
+    # true or false. Default: false.
+    invert_y: false
+
+    # Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE, LEFT_SHIFT, RIGHT_SHIFT, LEFT_CONTROL, RIGHT_CONTROL, LEFT_ALT, RIGHT_ALT, UP, DOWN, LEFT, RIGHT, SLASH, GRAVE, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE.
+    keys:
+
+      # Walk forward.
+      # Default: "W".
+      forward: "W"
+
+      # Walk backward.
+      # Default: "S".
+      back: "S"
+
+      # Strafe left.
+      # Default: "A".
+      left: "A"
+
+      # Strafe right.
+      # Default: "D".
+      right: "D"
+
+      # Jump; double tap to fly in creative.
+      # Default: "SPACE".
+      jump: "SPACE"
+
+      # Sneak; descend while flying.
+      # Default: "LEFT_SHIFT".
+      sneak: "LEFT_SHIFT"
+
+      # Sprint.
+      # Default: "LEFT_CONTROL".
+      sprint: "LEFT_CONTROL"
+
+      # Break blocks and attack.
+      # Default: "MOUSE_LEFT".
+      attack: "MOUSE_LEFT"
+
+      # Place blocks and use things.
+      # Default: "MOUSE_RIGHT".
+      use: "MOUSE_RIGHT"
+
+      # Select the block you are looking at.
+      # Default: "MOUSE_MIDDLE".
+      pick_block: "MOUSE_MIDDLE"
+
+      # Open the inventory.
+      # Default: "E".
+      inventory: "E"
+
+      # Drop the held item.
+      # Default: "Q".
+      drop: "Q"
+
+      # Open chat.
+      # Default: "T".
+      chat: "T"
+
+      # Open chat with a `/` typed.
+      # Default: "SLASH".
+      command: "SLASH"
+
+      # Toggle the debug overlay.
+      # Default: "F3".
+      debug: "F3"
+
+      # Save a screenshot.
+      # Default: "F2".
+      screenshot: "F2"
+
+      # Toggle fullscreen.
+      # Default: "F11".
+      fullscreen: "F11"
+
+  # Joining servers.
+  multiplayer:
+
+    # Your server list as name=address entries. An address is host, host:port or [ipv6]:port; without a port the _librecraft._tcp SRV record of host is looked up, then port 26565 is used.
+    # A list of strings. Default: empty.
+    # servers:
+      # - "Home=play.example.com"
+      # - "LAN=192.168.1.10:26565"
+
+    # The address joined last (filled in by the game).
+    # Default: "".
+    last_server: ""
+
+    # Look up _librecraft._tcp SRV records for addresses given without a port.
+    # true or false. Default: true.
+    resolve_srv: true
+
+    # Seconds to wait for a server to answer.
+    # Range 1 to 300. Default: 10.
+    connect_timeout: 10
+
+  # In-game computers, as far as this client is concerned.
+  computers:
+
+    # Allow computers in single-player worlds to run crispy (native C) programs. Native programs run with this program's full privileges: enable only for code you trust.
+    # true or false. Default: false. SECURITY: read the description before changing.
+    crispy_enabled: false
+
+    # Join servers that run crispy computers without asking first. Native programs run on the server, not on your machine, but such servers trust every player with native code.
+    # true or false. Default: false. SECURITY: read the description before changing.
+    allow_joining_crispy_servers: false
+
+  # Client-side mods (side `client` or `both`).
+  mods:
+
+    # Load mods at all.
+    # true or false. Default: true. Needs a restart.
+    enabled: true
+
+    # Extra directories searched for mods, after ~/.local/share/librecraft/mods and the installed mods directory.
+    # A list of strings. Default: empty.
+    # paths:
+      # - "~/.local/share/librecraft/mods"
+
+    # Mod ids never loaded, even when found.
+    # A list of strings. Default: empty.
+    # disabled:
+      # - "example_hud"
+
+  # Screenshots.
+  screenshots:
+
+    # Where screenshots go; empty uses the XDG pictures directory's librecraft folder.
+    # Default: "".
+    directory: ""
+
+  # The server single-player worlds run on inside the client. Its gameplay settings are in the `server` section of this file.
+  integrated_server:
+
+    # Where single-player worlds are kept; empty uses ~/.local/share/librecraft/saves.
+    # Default: "".
+    saves_directory: ""
+
+    # Let others on your network join your single-player world on server.network.port.
+    # true or false. Default: false.
+    open_to_lan: false
+
+# Settings of a server: `librecraft-server` and the single-player server inside the client.
+server:
+
+  # Message shown in the server list.
+  # Default: "A librecraft server".
+  motd: "A librecraft server"
+
+  # Listening and connections.
+  network:
+
+    # Address to listen on; `::` is every IPv6 and IPv4 address.
+    # Default: "::". Needs a restart.
+    bind_address: "::"
+
+    # TCP port; 0 picks a free one (printed at startup). Publish an SRV record (_librecraft._tcp.example.com. SRV 0 5 PORT host.example.com.) so players can join with just a host name on a non-default port.
+    # Range 0 to 65535. Default: 26565. Needs a restart.
+    port: 26565
+
+    # Players allowed online at once.
+    # Range 1 to 100000. Default: 20.
+    max_players: 20
+
+    # Seconds without traffic before a player is disconnected.
+    # Range 5 to 600. Default: 30.
+    timeout: 30
+
+    # Packets at least this many bytes are zlib-compressed; 0 compresses everything.
+    # Range 0 to 1048576. Default: 256.
+    compression_threshold: 256
+
+    # Packets a player may send per second before being disconnected for flooding.
+    # Range 10 to 100000. Default: 500.
+    max_packets_per_second: 500
+
+    # Encrypt connections with TLS.
+    tls:
+
+      # Require TLS; clients connect with TLS automatically when the server asks.
+      # true or false. Default: false. Needs a restart.
+      enabled: false
+
+      # PEM certificate chain file.
+      # Default: "". Needs a restart.
+      certificate: ""
+
+      # PEM private key file.
+      # Default: "". Needs a restart.
+      key: ""
+
+  # The world a dedicated server plays, and defaults for new worlds. Height limits are fixed when a world is created.
+  world:
+
+    # World save directory, relative to the server's working directory.
+    # Default: "world". Needs a restart.
+    directory: "world"
+
+    # Seed for a new world: a number, or any text (hashed). Empty picks a random seed.
+    # Default: "".
+    # seed: "librecraft"
+
+    # Terrain generator for a new world.
+    # One of: default|flat|void. Default: default.
+    generator: default
+
+    # Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
+    # Range -8192 to 0. Default: -256.
+    min_y: -256
+
+    # Highest block of a new world. Rounded up to one below a multiple of 32.
+    # Range 31 to 8191. Default: 511.
+    max_y: 511
+
+    # Water surface height for the default generator.
+    # Range -8192 to 8191. Default: 64.
+    sea_level: 64
+
+    # Distance from 0,0 to the world border along X and Z, in blocks.
+    # Range 1024 to 1048576. Default: 1000000.
+    border: 1000000
+
+    # New players appear within this many blocks of the spawn point.
+    # Range 0 to 1024. Default: 16.
+    spawn_radius: 16
+
+    # Seconds between saves of changed chunks; 0 saves only on shutdown.
+    # Range 0 to 86400. Default: 300.
+    autosave_interval: 300
+
+  # Rules of play. Worlds keep their own values once created; these are the defaults.
+  gameplay:
+
+    # Mode for players joining for the first time.
+    # One of: survival|creative|spectator. Default: survival.
+    default_gamemode: survival
+
+    # Peaceful spawns no monsters and regenerates health; harder levels mean more and stronger monsters.
+    # One of: peaceful|easy|normal|hard. Default: normal.
+    difficulty: normal
+
+    # Death is permanent: a dead player becomes a spectator.
+    # true or false. Default: false.
+    hardcore: false
+
+    # Players can hurt each other.
+    # true or false. Default: true.
+    pvp: true
+
+    # Do not kick survival players who appear to fly (needed by some mods).
+    # true or false. Default: false.
+    allow_flight: false
+
+    # Players keep their items when they die.
+    # true or false. Default: false.
+    keep_inventory: false
+
+    # Monsters spawn in the dark (never on peaceful).
+    # true or false. Default: true.
+    spawn_monsters: true
+
+    # Animals spawn on grass.
+    # true or false. Default: true.
+    spawn_animals: true
+
+    # Seconds in one full day and night.
+    # Range 60 to 86400. Default: 1200.
+    day_length: 1200
+
+    # Explosions destroy terrain (structural collapse follows).
+    # true or false. Default: true.
+    explosions_break_blocks: true
+
+    # Fire spreads to flammable blocks.
+    # true or false. Default: true.
+    fire_spreads: true
+
+  # Threads and limits. The world is split into tick regions that run in parallel; see docs/architecture/threading.org.
+  performance:
+
+    # Simulation ticks per second.
+    # Range 1 to 100. Default: 20. Needs a restart.
+    tick_rate: 20
+
+    # Threads that tick regions in parallel; 0 uses one per CPU core.
+    # Range 0 to 1024. Default: 0. Needs a restart.
+    tick_threads: 0
+
+    # Threads for world generation, lighting and compression; 0 uses half the CPU cores (at least two).
+    # Range 0 to 1024. Default: 0. Needs a restart.
+    worker_threads: 0
+
+    # Threads that read and write region files.
+    # Range 1 to 64. Default: 2. Needs a restart.
+    io_threads: 2
+
+    # Width of a region section in chunks; sections are the unit tick regions are built from.
+    # Range 1 to 64. Default: 4. Needs a restart.
+    region_section_size: 4
+
+    # Sections within this many sections of each other tick together in one region. Must keep at least 64 blocks between regions.
+    # Range 1 to 32. Default: 2. Needs a restart.
+    region_merge_radius: 2
+
+    # Chunks sent around each player horizontally.
+    # Range 2 to 48. Default: 12.
+    view_distance: 12
+
+    # Chunks sent above and below each player.
+    # Range 1 to 24. Default: 6.
+    vertical_view_distance: 6
+
+    # Chunks around players in which blocks, fluids, machines and mobs are ticked.
+    # Range 2 to 48. Default: 8.
+    simulation_distance: 8
+
+    # Chunks sent to one player per tick.
+    # Range 1 to 1024. Default: 16.
+    chunk_sends_per_tick: 16
+
+    # Seconds a chunk with no player nearby stays loaded.
+    # Range 0 to 3600. Default: 30.
+    chunk_unload_delay: 30
+
+  # Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more.
+  computers:
+
+    # Computers can be crafted and run.
+    # true or false. Default: true.
+    enabled: true
+
+    # Language of a newly placed computer: lua (sandboxed LuaJIT), tallow (the sandboxed suet VM) or crispy (native C, only when crispy_enabled).
+    # One of: lua|tallow|crispy. Default: lua.
+    default_runtime: lua
+
+    # Allow Lua computers.
+    # true or false. Default: true.
+    lua_enabled: true
+
+    # Allow tallow computers.
+    # true or false. Default: true.
+    tallow_enabled: true
+
+    # Allow crispy computers: native C with this server's full privileges, no sandbox. Every player who can place a computer can then run any code on the server. Clients are warned before joining.
+    # true or false. Default: false. SECURITY: read the description before changing.
+    crispy_enabled: false
+
+    # Instructions one computer may run per tick before it is paused until the next.
+    # Range 1000 to 100000000. Default: 100000.
+    instructions_per_tick: 100000
+
+    # Bytes of memory one computer may use.
+    # Range 65536 to 1073741824. Default: 1048576.
+    max_memory: 1048576
+
+    # Bytes of files one computer may store.
+    # Range 0 to 1073741824. Default: 2097152.
+    max_disk: 2097152
+
+    # Running computers one player may own; 0 is unlimited.
+    # Range 0 to 100000. Default: 0.
+    max_per_player: 0
+
+    # Opt-in access beyond the game for Lua and tallow programs. Each is off unless enabled here.
+    capabilities:
+
+      # The `http` API: programs make web requests through the server, answered as events.
+      http:
+
+        # Enable the http API.
+        # true or false. Default: false. SECURITY: read the description before changing.
+        enabled: false
+
+        # Host name patterns programs may reach (`*` and `?` wildcards). Empty allows none.
+        # A list of strings. Default: empty. SECURITY: read the description before changing.
+        allow_hosts: []
+
+        # Refuse addresses on loopback, private, link-local and unique-local ranges even when a host name matches.
+        # true or false. Default: true. SECURITY: read the description before changing.
+        deny_private_ranges: true
+
+        # Largest response body delivered to a program.
+        # Range 1024 to 1073741824. Default: 1048576.
+        max_response_bytes: 1048576
+
+        # Requests one computer may start per minute.
+        # Range 1 to 100000. Default: 60.
+        requests_per_minute: 60
+
+      # The `websocket` API (uses http.allow_hosts and http.deny_private_ranges).
+      websocket:
+
+        # Enable the websocket API.
+        # true or false. Default: false. SECURITY: read the description before changing.
+        enabled: false
+
+      # The real wall-clock time, not just game time.
+      real_time_clock:
+
+        # Let programs read the server's real date and time.
+        # true or false. Default: false.
+        enabled: false
+
+      # A directory every computer can read and write, for sharing programs.
+      shared_fs:
+
+        # Mount the shared directory at /shared in every computer.
+        # true or false. Default: false. SECURITY: read the description before changing.
+        enabled: false
+
+        # The shared directory, relative to the world directory.
+        # Default: "computers-shared".
+        directory: "computers-shared"
+
+  # Server-side mods (side `server` or `both`).
+  mods:
+
+    # Load mods at all.
+    # true or false. Default: true. Needs a restart.
+    enabled: true
+
+    # Directories searched for mods, after `mods` in the working directory and the installed mods directory.
+    # A list of strings. Default: empty.
+    # paths:
+      # - "mods"
+
+    # Mod ids never loaded, even when found.
+    # A list of strings. Default: empty.
+    # disabled:
+      # - "example_command"
+
+    # Refuse clients whose `both` mods differ from the server's (id, version and hash).
+    # true or false. Default: true.
+    require_matching_client_mods: true
+
+  # Who may join and who administers the server.
+  access:
+
+    # Only players listed in whitelist may join.
+    # true or false. Default: false.
+    whitelist_enabled: false
+
+    # Player names allowed to join while the whitelist is enabled.
+    # A list of strings. Default: empty.
+    # whitelist:
+      # - "alice"
+      # - "bob"
+
+    # Player names allowed to use administrator commands. In single-player the world's owner always is one.
+    # A list of strings. Default: empty.
+    # operators:
+      # - "alice"
+
+# Diagnostic output.
+logging:
+
+  # Least severe messages printed. G_MESSAGES_DEBUG=all overrides it.
+  # One of: error|warning|message|info|debug. Default: message.
+  level: message
+
+  # Also append messages to this file; empty writes to stderr only.
+  # Default: "".
+  file: ""
+
+# Developer aids. Leave these off for normal play.
+debug:
+
+  # Tick every region one after another on one thread (same code path), to tell threading bugs from logic bugs.
+  # true or false. Default: false. Needs a restart.
+  single_threaded_ticks: false
+
+  # Log regions whose tick takes longer than its budget.
+  # true or false. Default: false.
+  profile_ticks: false
+
+  # Draw tick region borders in the debug overlay.
+  # true or false. Default: false.
+  show_regions: false
+
+  # Log every packet sent and received at debug level.
+  # true or false. Default: false.
+  log_packets: false

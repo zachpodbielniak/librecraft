@@ -1,0 +1,47 @@
+#+title: Editing worlds in lrgeditor
+#+description: Opening librecraft worlds in lrgeditor and bulk operations
+#+authors: Zach Podbielniak
+#+categories: librecraft docs editor
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+* Opening a world
+:PROPERTIES:
+:CUSTOM_ID: opening
+:END:
+Every world directory is a libregnum voxel world: =world.rvworld= names the block registry, the generator recipe and seed, and the =regions= directory the game writes; =world.rlevel= is a level holding it. Stop the server first (it holds =session.lock=), then:
+
+#+begin_src sh
+make lrgeditor        # builds deps/libregnum's editor
+lrgeditor-librecraft --project ~/.local/share/librecraft/saves/world --level ~/.local/share/librecraft/saves/world/world.rlevel
+#+end_src
+
+=lrgeditor-librecraft= (installed by =make install-local=) is =lrgeditor --module .../librecraft-editor.so=; =$LRGEDITOR= picks another lrgeditor binary. The editor's own voxel tools (brushes, boxes, fills) work on the world as for any libregnum world.
+
+* Bulk operations
+:PROPERTIES:
+:CUSTOM_ID: bulk
+:END:
+The module adds IPC methods, driven with =lrgeditorctl=:
+
+| Method | Parameters | Result |
+|--------+------------+--------|
+| =lc.info= | =world?= | name, seed, generator, height limits, block names |
+| =lc.count= | =world?=, =min=, =max= | block name → count in the box |
+| =lc.fill= | =world?=, =min=, =max=, =block=, =force?= | =changed= |
+| =lc.replace= | =world?=, =min=, =max=, =from=, =to=, =force?= | =changed= |
+
+#+begin_src sh
+lrgeditorctl call lc.count '{"min":[-8,60,-8],"max":[8,90,8]}'
+lrgeditorctl call lc.fill '{"min":[-6,70,-6],"max":[6,95,6],"block":"glass"}'
+lrgeditorctl call lc.replace '{"min":[-48,0,-48],"max":[48,200,48],"from":"snow","to":"steel_block"}'
+#+end_src
+
+=world= defaults to the editor's project directory. Blocks are names (="air"= too) or ids. A box may span up to 65,536 chunks. The work is done by =LcWorldEdit= in liblibrecraft: chunks are read from the region files or generated with the game's own generator (so untouched land comes out exactly as the game makes it), changed, and written back, one at a time. The editor then reloads the world. A write refuses while the editor holds unsaved voxel edits of the world (save them, or pass =force: true= to drop them).
+
+* Known issue
+:PROPERTIES:
+:CUSTOM_ID: known-issue
+:END:
+On a software-GL Xvfb display the editor loaded the world (16 chunks) but its streamer meshed none, so the viewport stayed empty; the IPC methods worked. This needs checking on a real display and, if it persists, fixing in libregnum's editor streaming.

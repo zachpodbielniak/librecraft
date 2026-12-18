@@ -1,0 +1,35 @@
+#+title: Computers
+#+description: Programmable in-game computers and their sandboxes
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+Status: designed, not built (milestone M5). This records the decisions.
+
+* Runtimes
+:PROPERTIES:
+:CUSTOM_ID: runtimes
+:END:
+Computers run on the server (never on players' machines), on their own worker pool, paused after =server.computers.instructions_per_tick= each tick. Three runtimes share one host API (screen, files, peripherals, signals, events, modems) behind the =LcComputerVm= interface:
+
+| Runtime | Sandbox | Default |
+|---------+---------+---------|
+| *Lua* (LuaJIT, interpreter mode) | one state per computer; only =base= (no bytecode loading or file access), =string=, =table=, =math=, =bit=, =coroutine=; no =io=, =os=, =ffi=, =debug=, =jit=, =package=; an instruction-count hook enforces the budget and a memory cap; programs are coroutines so waiting for an event spans ticks | yes |
+| *tallow* (the suet bytecode VM) | suet's driver allowlist: =tallow_suet_set_sandbox=, restricted GIR, step, memory and depth limits; host functions are the only way out. Never Landlock/seccomp in-process (that would confine the whole server) | allowed |
+| *crispy* (native C) | none: full server privileges. Off unless =server.computers.crispy_enabled= (and =client.computers.crispy_enabled= for single-player); clients refuse to join such servers unless =client.computers.allow_joining_crispy_servers= | opt-in |
+
+crispy cannot be sandboxed (it compiles C with gcc into the host process), which is why the default runtimes are interpreters.
+
+* Capabilities
+:PROPERTIES:
+:CUSTOM_ID: capabilities
+:END:
+Lua and tallow programs reach nothing beyond the game's API unless the server grants it in =server.computers.capabilities=: =http= (host allow-list, private ranges refused, size and rate limits; requests run asynchronously on the server and answer as events), =websocket=, =real_time_clock=, =shared_fs=. For tallow the grants also map onto suet capability strings (=net.connect:443=). Both runtimes check the same =LcComputerCapabilities= policy.
+
+* Needed upstream
+:PROPERTIES:
+:CUSTOM_ID: upstream
+:END:
+suet runs a call to completion or a limit; long-running programs need resumable, sliced execution (run N steps, return a continuation, or yield through a host request). That is a change to tallow, made on a branch there.

@@ -1,0 +1,274 @@
+#+title: Configuration options
+#+description: Every librecraft configuration option, generated from the schema
+#+authors: Zach Podbielniak
+#+categories: librecraft configuration reference
+#+created: 2026-12-18T00:00:00-0500
+#+updated: 2026-12-18T00:00:00-0500
+#+version: 0.1.0
+
+Generated from =src/common/config/lc-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
+
+* =client=
+
+Settings of the game client (the `librecraft` program).
+
+
+** =client.player=
+
+Who you are in game.
+
+- =client.player.name= (string, default =Player=) :: Your player name: 3 to 16 letters, digits or underscores. Shown to other players and used as your save key on servers.
+
+** =client.display=
+
+The game window.
+
+- =client.display.width= (integer, 320 to 16384, default =1280=, restart) :: Window width in pixels (ignored in fullscreen).
+- =client.display.height= (integer, 240 to 16384, default =720=, restart) :: Window height in pixels (ignored in fullscreen).
+- =client.display.fullscreen= (boolean, default =false=) :: Start in fullscreen (toggle in game with the fullscreen key).
+- =client.display.vsync= (boolean, default =true=, restart) :: Synchronise frames with the display refresh.
+- =client.display.fps_limit= (integer, 0 to 1000, default =0=) :: Frame rate cap; 0 leaves it to vsync (or unlimited without vsync).
+- =client.display.gui_scale= (integer, 0 to 6, default =0=) :: Scale of menus and the HUD; 0 picks one from the window size.
+
+** =client.graphics=
+
+Rendering quality and performance.
+
+- =client.graphics.view_distance= (integer, 2 to 48, default =12=) :: How many chunks (32 blocks each) you see horizontally. The server's own view distance caps it.
+- =client.graphics.vertical_view_distance= (integer, 1 to 24, default =6=) :: How many chunks you see above and below you.
+- =client.graphics.fov= (integer, 30 to 120, default =75=) :: Vertical field of view in degrees.
+- =client.graphics.ambient_occlusion= (boolean, default =true=) :: Darken corners where blocks meet.
+- =client.graphics.smooth_lighting= (boolean, default =true=) :: Blend light between neighbouring blocks instead of flat per-face light.
+- =client.graphics.clouds= (choice: off|fast|fancy, default =fancy=) :: Cloud rendering.
+- =client.graphics.particles= (choice: all|decreased|minimal, default =all=) :: How many particles (block breaking, smoke, flames) are drawn.
+- =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
+- =client.graphics.mesh_workers= (integer, 0 to 256, default =0=, restart) :: Threads that build chunk meshes; 0 uses one per CPU core minus two (at least one).
+- =client.graphics.chunk_uploads_per_frame= (integer, 1 to 256, default =8=) :: Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even.
+- =client.graphics.show_fps= (boolean, default =false=) :: Show frames per second in the corner.
+
+** =client.audio=
+
+Sound volumes from 0.0 (muted) to 1.0 (full).
+
+- =client.audio.master_volume= (number, 0 to 1, default =1.0=) :: Overall volume.
+- =client.audio.music_volume= (number, 0 to 1, default =0.5=) :: Music volume.
+- =client.audio.effects_volume= (number, 0 to 1, default =1.0=) :: Block, mob and machine sounds.
+- =client.audio.ambient_volume= (number, 0 to 1, default =0.8=) :: Wind, water, caves and weather.
+
+** =client.controls=
+
+Mouse and keyboard.
+
+- =client.controls.mouse_sensitivity= (number, 0.05 to 5, default =1.0=) :: Mouse look speed multiplier.
+- =client.controls.invert_y= (boolean, default =false=) :: Moving the mouse up looks down.
+
+*** =client.controls.keys=
+
+Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE, LEFT_SHIFT, RIGHT_SHIFT, LEFT_CONTROL, RIGHT_CONTROL, LEFT_ALT, RIGHT_ALT, UP, DOWN, LEFT, RIGHT, SLASH, GRAVE, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE.
+
+- =client.controls.keys.forward= (string, default =W=) :: Walk forward.
+- =client.controls.keys.back= (string, default =S=) :: Walk backward.
+- =client.controls.keys.left= (string, default =A=) :: Strafe left.
+- =client.controls.keys.right= (string, default =D=) :: Strafe right.
+- =client.controls.keys.jump= (string, default =SPACE=) :: Jump; double tap to fly in creative.
+- =client.controls.keys.sneak= (string, default =LEFT_SHIFT=) :: Sneak; descend while flying.
+- =client.controls.keys.sprint= (string, default =LEFT_CONTROL=) :: Sprint.
+- =client.controls.keys.attack= (string, default =MOUSE_LEFT=) :: Break blocks and attack.
+- =client.controls.keys.use= (string, default =MOUSE_RIGHT=) :: Place blocks and use things.
+- =client.controls.keys.pick_block= (string, default =MOUSE_MIDDLE=) :: Select the block you are looking at.
+- =client.controls.keys.inventory= (string, default =E=) :: Open the inventory.
+- =client.controls.keys.drop= (string, default =Q=) :: Drop the held item.
+- =client.controls.keys.chat= (string, default =T=) :: Open chat.
+- =client.controls.keys.command= (string, default =SLASH=) :: Open chat with a `/` typed.
+- =client.controls.keys.debug= (string, default =F3=) :: Toggle the debug overlay.
+- =client.controls.keys.screenshot= (string, default =F2=) :: Save a screenshot.
+- =client.controls.keys.fullscreen= (string, default =F11=) :: Toggle fullscreen.
+
+** =client.multiplayer=
+
+Joining servers.
+
+- =client.multiplayer.servers= (list, default empty) :: Your server list as name=address entries. An address is host, host:port or [ipv6]:port; without a port the _librecraft._tcp SRV record of host is looked up, then port 26565 is used.
+- =client.multiplayer.last_server= (string, default =""=) :: The address joined last (filled in by the game).
+- =client.multiplayer.resolve_srv= (boolean, default =true=) :: Look up _librecraft._tcp SRV records for addresses given without a port.
+- =client.multiplayer.connect_timeout= (integer, 1 to 300, default =10=) :: Seconds to wait for a server to answer.
+
+** =client.computers=
+
+In-game computers, as far as this client is concerned.
+
+- =client.computers.crispy_enabled= (boolean, default =false=, *security*) :: Allow computers in single-player worlds to run crispy (native C) programs. Native programs run with this program's full privileges: enable only for code you trust.
+- =client.computers.allow_joining_crispy_servers= (boolean, default =false=, *security*) :: Join servers that run crispy computers without asking first. Native programs run on the server, not on your machine, but such servers trust every player with native code.
+
+** =client.mods=
+
+Client-side mods (side `client` or `both`).
+
+- =client.mods.enabled= (boolean, default =true=, restart) :: Load mods at all.
+- =client.mods.paths= (list, default empty) :: Extra directories searched for mods, after ~/.local/share/librecraft/mods and the installed mods directory.
+- =client.mods.disabled= (list, default empty) :: Mod ids never loaded, even when found.
+
+** =client.screenshots=
+
+Screenshots.
+
+- =client.screenshots.directory= (string, default =""=) :: Where screenshots go; empty uses the XDG pictures directory's librecraft folder.
+
+** =client.integrated_server=
+
+The server single-player worlds run on inside the client. Its gameplay settings are in the `server` section of this file.
+
+- =client.integrated_server.saves_directory= (string, default =""=) :: Where single-player worlds are kept; empty uses ~/.local/share/librecraft/saves.
+- =client.integrated_server.open_to_lan= (boolean, default =false=) :: Let others on your network join your single-player world on server.network.port.
+
+* =server=
+
+Settings of a server: `librecraft-server` and the single-player server inside the client.
+
+- =server.motd= (string, default =A librecraft server=) :: Message shown in the server list.
+
+** =server.network=
+
+Listening and connections.
+
+- =server.network.bind_address= (string, default =::=, restart) :: Address to listen on; `::` is every IPv6 and IPv4 address.
+- =server.network.port= (integer, 0 to 65535, default =26565=, restart) :: TCP port; 0 picks a free one (printed at startup). Publish an SRV record (_librecraft._tcp.example.com. SRV 0 5 PORT host.example.com.) so players can join with just a host name on a non-default port.
+- =server.network.max_players= (integer, 1 to 100000, default =20=) :: Players allowed online at once.
+- =server.network.timeout= (integer, 5 to 600, default =30=) :: Seconds without traffic before a player is disconnected.
+- =server.network.compression_threshold= (integer, 0 to 1048576, default =256=) :: Packets at least this many bytes are zlib-compressed; 0 compresses everything.
+- =server.network.max_packets_per_second= (integer, 10 to 100000, default =500=) :: Packets a player may send per second before being disconnected for flooding.
+
+*** =server.network.tls=
+
+Encrypt connections with TLS.
+
+- =server.network.tls.enabled= (boolean, default =false=, restart) :: Require TLS; clients connect with TLS automatically when the server asks.
+- =server.network.tls.certificate= (string, default =""=, restart) :: PEM certificate chain file.
+- =server.network.tls.key= (string, default =""=, restart) :: PEM private key file.
+
+** =server.world=
+
+The world a dedicated server plays, and defaults for new worlds. Height limits are fixed when a world is created.
+
+- =server.world.directory= (string, default =world=, restart) :: World save directory, relative to the server's working directory.
+- =server.world.seed= (string, default =""=) :: Seed for a new world: a number, or any text (hashed). Empty picks a random seed.
+- =server.world.generator= (choice: default|flat|void, default =default=) :: Terrain generator for a new world.
+- =server.world.min_y= (integer, -8192 to 0, default =-256=) :: Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
+- =server.world.max_y= (integer, 31 to 8191, default =511=) :: Highest block of a new world. Rounded up to one below a multiple of 32.
+- =server.world.sea_level= (integer, -8192 to 8191, default =64=) :: Water surface height for the default generator.
+- =server.world.border= (integer, 1024 to 1048576, default =1000000=) :: Distance from 0,0 to the world border along X and Z, in blocks.
+- =server.world.spawn_radius= (integer, 0 to 1024, default =16=) :: New players appear within this many blocks of the spawn point.
+- =server.world.autosave_interval= (integer, 0 to 86400, default =300=) :: Seconds between saves of changed chunks; 0 saves only on shutdown.
+
+** =server.gameplay=
+
+Rules of play. Worlds keep their own values once created; these are the defaults.
+
+- =server.gameplay.default_gamemode= (choice: survival|creative|spectator, default =survival=) :: Mode for players joining for the first time.
+- =server.gameplay.difficulty= (choice: peaceful|easy|normal|hard, default =normal=) :: Peaceful spawns no monsters and regenerates health; harder levels mean more and stronger monsters.
+- =server.gameplay.hardcore= (boolean, default =false=) :: Death is permanent: a dead player becomes a spectator.
+- =server.gameplay.pvp= (boolean, default =true=) :: Players can hurt each other.
+- =server.gameplay.allow_flight= (boolean, default =false=) :: Do not kick survival players who appear to fly (needed by some mods).
+- =server.gameplay.keep_inventory= (boolean, default =false=) :: Players keep their items when they die.
+- =server.gameplay.spawn_monsters= (boolean, default =true=) :: Monsters spawn in the dark (never on peaceful).
+- =server.gameplay.spawn_animals= (boolean, default =true=) :: Animals spawn on grass.
+- =server.gameplay.day_length= (integer, 60 to 86400, default =1200=) :: Seconds in one full day and night.
+- =server.gameplay.explosions_break_blocks= (boolean, default =true=) :: Explosions destroy terrain (structural collapse follows).
+- =server.gameplay.fire_spreads= (boolean, default =true=) :: Fire spreads to flammable blocks.
+
+** =server.performance=
+
+Threads and limits. The world is split into tick regions that run in parallel; see docs/architecture/threading.org.
+
+- =server.performance.tick_rate= (integer, 1 to 100, default =20=, restart) :: Simulation ticks per second.
+- =server.performance.tick_threads= (integer, 0 to 1024, default =0=, restart) :: Threads that tick regions in parallel; 0 uses one per CPU core.
+- =server.performance.worker_threads= (integer, 0 to 1024, default =0=, restart) :: Threads for world generation, lighting and compression; 0 uses half the CPU cores (at least two).
+- =server.performance.io_threads= (integer, 1 to 64, default =2=, restart) :: Threads that read and write region files.
+- =server.performance.region_section_size= (integer, 1 to 64, default =4=, restart) :: Width of a region section in chunks; sections are the unit tick regions are built from.
+- =server.performance.region_merge_radius= (integer, 1 to 32, default =2=, restart) :: Sections within this many sections of each other tick together in one region. Must keep at least 64 blocks between regions.
+- =server.performance.view_distance= (integer, 2 to 48, default =12=) :: Chunks sent around each player horizontally.
+- =server.performance.vertical_view_distance= (integer, 1 to 24, default =6=) :: Chunks sent above and below each player.
+- =server.performance.simulation_distance= (integer, 2 to 48, default =8=) :: Chunks around players in which blocks, fluids, machines and mobs are ticked.
+- =server.performance.chunk_sends_per_tick= (integer, 1 to 1024, default =16=) :: Chunks sent to one player per tick.
+- =server.performance.chunk_unload_delay= (integer, 0 to 3600, default =30=) :: Seconds a chunk with no player nearby stays loaded.
+
+** =server.computers=
+
+Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more.
+
+- =server.computers.enabled= (boolean, default =true=) :: Computers can be crafted and run.
+- =server.computers.default_runtime= (choice: lua|tallow|crispy, default =lua=) :: Language of a newly placed computer: lua (sandboxed LuaJIT), tallow (the sandboxed suet VM) or crispy (native C, only when crispy_enabled).
+- =server.computers.lua_enabled= (boolean, default =true=) :: Allow Lua computers.
+- =server.computers.tallow_enabled= (boolean, default =true=) :: Allow tallow computers.
+- =server.computers.crispy_enabled= (boolean, default =false=, *security*) :: Allow crispy computers: native C with this server's full privileges, no sandbox. Every player who can place a computer can then run any code on the server. Clients are warned before joining.
+- =server.computers.instructions_per_tick= (integer, 1000 to 100000000, default =100000=) :: Instructions one computer may run per tick before it is paused until the next.
+- =server.computers.max_memory= (integer, 65536 to 1073741824, default =1048576=) :: Bytes of memory one computer may use.
+- =server.computers.max_disk= (integer, 0 to 1073741824, default =2097152=) :: Bytes of files one computer may store.
+- =server.computers.max_per_player= (integer, 0 to 100000, default =0=) :: Running computers one player may own; 0 is unlimited.
+
+*** =server.computers.capabilities=
+
+Opt-in access beyond the game for Lua and tallow programs. Each is off unless enabled here.
+
+
+**** =server.computers.capabilities.http=
+
+The `http` API: programs make web requests through the server, answered as events.
+
+- =server.computers.capabilities.http.enabled= (boolean, default =false=, *security*) :: Enable the http API.
+- =server.computers.capabilities.http.allow_hosts= (list, default empty, *security*) :: Host name patterns programs may reach (`*` and `?` wildcards). Empty allows none.
+- =server.computers.capabilities.http.deny_private_ranges= (boolean, default =true=, *security*) :: Refuse addresses on loopback, private, link-local and unique-local ranges even when a host name matches.
+- =server.computers.capabilities.http.max_response_bytes= (integer, 1024 to 1073741824, default =1048576=) :: Largest response body delivered to a program.
+- =server.computers.capabilities.http.requests_per_minute= (integer, 1 to 100000, default =60=) :: Requests one computer may start per minute.
+
+**** =server.computers.capabilities.websocket=
+
+The `websocket` API (uses http.allow_hosts and http.deny_private_ranges).
+
+- =server.computers.capabilities.websocket.enabled= (boolean, default =false=, *security*) :: Enable the websocket API.
+
+**** =server.computers.capabilities.real_time_clock=
+
+The real wall-clock time, not just game time.
+
+- =server.computers.capabilities.real_time_clock.enabled= (boolean, default =false=) :: Let programs read the server's real date and time.
+
+**** =server.computers.capabilities.shared_fs=
+
+A directory every computer can read and write, for sharing programs.
+
+- =server.computers.capabilities.shared_fs.enabled= (boolean, default =false=, *security*) :: Mount the shared directory at /shared in every computer.
+- =server.computers.capabilities.shared_fs.directory= (string, default =computers-shared=) :: The shared directory, relative to the world directory.
+
+** =server.mods=
+
+Server-side mods (side `server` or `both`).
+
+- =server.mods.enabled= (boolean, default =true=, restart) :: Load mods at all.
+- =server.mods.paths= (list, default empty) :: Directories searched for mods, after `mods` in the working directory and the installed mods directory.
+- =server.mods.disabled= (list, default empty) :: Mod ids never loaded, even when found.
+- =server.mods.require_matching_client_mods= (boolean, default =true=) :: Refuse clients whose `both` mods differ from the server's (id, version and hash).
+
+** =server.access=
+
+Who may join and who administers the server.
+
+- =server.access.whitelist_enabled= (boolean, default =false=) :: Only players listed in whitelist may join.
+- =server.access.whitelist= (list, default empty) :: Player names allowed to join while the whitelist is enabled.
+- =server.access.operators= (list, default empty) :: Player names allowed to use administrator commands. In single-player the world's owner always is one.
+
+* =logging=
+
+Diagnostic output.
+
+- =logging.level= (choice: error|warning|message|info|debug, default =message=) :: Least severe messages printed. G_MESSAGES_DEBUG=all overrides it.
+- =logging.file= (string, default =""=) :: Also append messages to this file; empty writes to stderr only.
+
+* =debug=
+
+Developer aids. Leave these off for normal play.
+
+- =debug.single_threaded_ticks= (boolean, default =false=, restart) :: Tick every region one after another on one thread (same code path), to tell threading bugs from logic bugs.
+- =debug.profile_ticks= (boolean, default =false=) :: Log regions whose tick takes longer than its budget.
+- =debug.show_regions= (boolean, default =false=) :: Draw tick region borders in the debug overlay.
+- =debug.log_packets= (boolean, default =false=) :: Log every packet sent and received at debug level.

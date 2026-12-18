@@ -1,0 +1,25 @@
+#+title: librecraft documentation
+#+description: Where to find everything about librecraft
+#+authors: Zach Podbielniak
+#+categories: librecraft docs index
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. These documents describe how to build and run it, how it is put together, and where it is going. Each topic is a directory with its own index.
+
+| Topic | What is there |
+|-------+---------------|
+| [[file:getting-started/index.org][Getting started]] | build packages, building, installing, your first world, running a server |
+| [[file:architecture/index.org][Architecture]] | libraries and programs, GObject types, threading and tick regions, save format |
+| [[file:configuration/index.org][Configuration]] | where settings live, how saving keeps comments, [[file:configuration/options.org][every option]] |
+| [[file:networking/index.org][Networking]] | connections, the protocol, SRV records |
+| [[file:world/index.org][World]] | height and border limits, generation, blocks |
+| [[file:gameplay/index.org][Gameplay]] | modes, controls, commands, and the planned survival and industry systems |
+| [[file:computers/index.org][Computers]] | the design of programmable in-game computers and their sandboxes |
+| [[file:modding/index.org][Modding]] | the design of client, server and shared mods |
+| [[file:editor/index.org][Editor]] | opening worlds in lrgeditor, bulk operations over IPC |
+| [[file:assets/index.org][Assets]] | how textures, models and sounds are made and tracked |
+| [[file:development/index.org][Development]] | testing, conventions, the roadmap, work needed upstream in libregnum and tallow |
+
+Screenshots are in [[file:images/][images/]].

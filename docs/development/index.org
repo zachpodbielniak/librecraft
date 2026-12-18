@@ -1,0 +1,12 @@
+#+title: Development
+#+description: Testing, conventions, roadmap and upstream work
+#+authors: Zach Podbielniak
+#+categories: librecraft docs development
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+- [[file:testing.org][Testing]]: the suites and how to run them.
+- [[file:roadmap.org][Roadmap]]: milestones.
+- [[file:upstream.org][Upstream work]]: what libregnum and tallow need.
+- Conventions: see [[file:../../AGENTS.md][AGENTS.md]].

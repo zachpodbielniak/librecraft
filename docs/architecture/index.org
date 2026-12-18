@@ -1,0 +1,12 @@
+#+title: Architecture
+#+description: How librecraft is put together
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+- [[file:overview.org][Overview]]: libraries, programs and dependencies.
+- [[file:gobject-types.org][GObject types]]: which contract each type uses and why.
+- [[file:threading.org][Threading and tick regions]]: the server's parallel tick, the client's threads.
+- [[file:save-format.org][Save format]]: what a world directory holds.

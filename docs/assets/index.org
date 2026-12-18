@@ -1,0 +1,25 @@
+#+title: Assets
+#+description: How textures, models and sounds are made and tracked
+#+authors: Zach Podbielniak
+#+categories: librecraft docs assets
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+Status: blocks are flat colours today; the asset pass is milestone M6 (textures may come earlier).
+
+* Plan
+:PROPERTIES:
+:CUSTOM_ID: plan
+:END:
+| Asset | Tool | Notes |
+|-------+------+-------|
+| block textures | PixelLab | 32 × 32 tiles; libregnum's voxel renderer takes one atlas today, a texture array is on the upstream list |
+| item icons, UI | PixelLab | |
+| mobs | Meshy (smart topology, rigged) | low polygon budgets |
+| machines, multiblocks | voxel models (=.vox=) | libregnum loads MagicaVoxel and Qubicle |
+| sounds, music | PixelLab | |
+
+Every generation costs credits: the cost is stated and approved before anything is generated. =assets/manifest.yaml= records each asset's tool, prompt, date and source, so the provenance of everything shipped is known.
+
+The application icon (=data/icons/librecraft-256.png=) is drawn by a small script, not generated.

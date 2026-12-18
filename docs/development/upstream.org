@@ -1,0 +1,38 @@
+#+title: Upstream work
+#+description: What librecraft needs from libregnum and tallow
+#+authors: Zach Podbielniak
+#+categories: librecraft docs development upstream
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+Changes go to those repositories on feature branches, with tests and docs, and the submodule pointer moves here once they are merged.
+
+* libregnum
+:PROPERTIES:
+:CUSTOM_ID: libregnum
+:END:
+| # | Change | Why | Needed by |
+|---+--------+-----+-----------|
+| 1 | 32-bit voxel values (id + state) through chunks, palettes, chunk bytes, region files, edit batches and the mesher | facing, on/off, fluid levels | M3 |
+| 2 | a block-name palette stored with region files, remapped on load | adding or removing mods must not scramble saves | M3 |
+| 3 | per-chunk block-entity storage with save and edit-batch hooks | chests, machines, computers | M3 |
+| 4 | a scheduled and random block-tick queue per world | fluids, crops, machines | M3 |
+| 5 | double-precision AABB movement and camera-relative chunk rendering | far from the origin floats jitter (from about 2,000 blocks for the mover) | M3 |
+| 6 | a texture-array path for voxels, and greedy merging of faces with the same tile | many block textures, smaller meshes | M6 |
+| 7 | destruction emitting edit batches | multiplayer explosions must replicate | M2 |
+| 8 | SRV-aware =LrgNetClient= connect and an in-process transport | other libregnum games; librecraft has its own today | optional |
+| 9 | data-mod loading, providers from discovered mods, a =side= field | mods | M6 |
+| 10 | dex =_async= loaders on a thread-pool scheduler; region-wide editor bulk operations; crispy in the editor's script runner | async loading, editor | later |
+| 11 | a build without graphics (=BUILD_GRAPHICS=0=) | dedicated servers without GL libraries | later |
+| 12 | editor: a recipe-streamed world showed 16 chunks and no meshes under Xvfb | see [[file:../editor/index.org::#known-issue][the known issue]] | check first |
+
+Moving chunks between tick-region shards turned out to need no change: =lrg_voxel_world_insert_chunk()= and =lrg_voxel_world_remove_chunk()= already do it.
+
+Two libregnum docs disagree with its code: =docs/modules/voxel/performance.org= and =docs/engine-audit.org= say the streamer uses libdex workers and lights on workers; the code uses a =GThreadPool= and lights on the owning thread.
+
+* tallow
+:PROPERTIES:
+:CUSTOM_ID: tallow
+:END:
+Resumable, sliced execution in suet (run N steps, return a continuation or yield through a host request), so computer programs can run across ticks and wait for events. Needed by M5.

@@ -1,0 +1,17 @@
+#+title: Roadmap
+#+description: librecraft milestones
+#+authors: Zach Podbielniak
+#+categories: librecraft docs development roadmap
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+| Milestone | Content | State |
+|-----------+---------+-------|
+| M0 | build system, deps, configuration (embedded, generated, comment-preserving), CLI, tests, docs | done (0.1.0) |
+| M1 | world on libregnum, integrated and dedicated server, local and TCP connections, SRV, parallel tick regions, walking/flying, breaking/placing, chat and commands, saves, lrgeditor module | done (0.1.0) |
+| M2 | inventory, crafting, materials and tools, mining times, drops, destruction (cracks, explosions, collapse), health, monsters, difficulty | next |
+| M3 | libregnum: block state, block entities, block ticks, id palettes in saves, double precision; then fluids | |
+| M4 | oil reservoirs, prospecting, extraction, pipes and tanks, refining, power, machines | |
+| M5 | computers: Lua and tallow runtimes, capabilities (http first), terminal, peripherals, filesystems, modems; opt-in crispy | |
+| M6 | mods (sides, API, data mods), independent region schedules, editor panel, textures, models and sounds | |

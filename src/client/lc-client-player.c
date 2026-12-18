@@ -1,0 +1,427 @@
+/* lc-client-player.c - the local player: controls, movement, digging and placing
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Movement is predicted here, against the client's copy of the world,
+ * with libregnum's block-game AABB mover; the server checks it and puts
+ * the player back when it disagrees.  Digging and placing show at once
+ * and are corrected by the server's answer when refused.
+ */
+
+#include "lc-client-private.h"
+
+#include <math.h>
+#include <string.h>
+
+/* ── key bindings ────────────────────────────────────────────────────── */
+
+typedef struct
+{
+	const gchar *name;
+	gint         code;
+} KeyName;
+
+/* mouse buttons share the code space, offset so they never clash */
+#define MOUSE_BASE (1000)
+
+static const KeyName key_names[] = {
+	{ "SPACE", KEY_SPACE }, { "ESCAPE", KEY_ESCAPE }, { "ENTER", KEY_ENTER }, { "TAB", KEY_TAB },
+	{ "BACKSPACE", KEY_BACKSPACE }, { "LEFT_SHIFT", KEY_LEFT_SHIFT }, { "RIGHT_SHIFT", KEY_RIGHT_SHIFT },
+	{ "LEFT_CONTROL", KEY_LEFT_CONTROL }, { "RIGHT_CONTROL", KEY_RIGHT_CONTROL },
+	{ "LEFT_ALT", KEY_LEFT_ALT }, { "RIGHT_ALT", KEY_RIGHT_ALT }, { "UP", KEY_UP }, { "DOWN", KEY_DOWN },
+	{ "LEFT", KEY_LEFT }, { "RIGHT", KEY_RIGHT }, { "SLASH", KEY_SLASH }, { "GRAVE", KEY_GRAVE },
+	{ "F1", KEY_F1 }, { "F2", KEY_F2 }, { "F3", KEY_F3 }, { "F4", KEY_F4 }, { "F5", KEY_F5 },
+	{ "F6", KEY_F6 }, { "F7", KEY_F7 }, { "F8", KEY_F8 }, { "F9", KEY_F9 }, { "F10", KEY_F10 },
+	{ "F11", KEY_F11 }, { "F12", KEY_F12 },
+	{ "MOUSE_LEFT", MOUSE_BASE + MOUSE_BUTTON_LEFT }, { "MOUSE_RIGHT", MOUSE_BASE + MOUSE_BUTTON_RIGHT },
+	{ "MOUSE_MIDDLE", MOUSE_BASE + MOUSE_BUTTON_MIDDLE }
+};
+
+static const gchar *const key_options[LC_N_KEYS] = {
+	"client.controls.keys.forward", "client.controls.keys.back", "client.controls.keys.left",
+	"client.controls.keys.right", "client.controls.keys.jump", "client.controls.keys.sneak",
+	"client.controls.keys.sprint", "client.controls.keys.attack", "client.controls.keys.use",
+	"client.controls.keys.pick_block", "client.controls.keys.inventory", "client.controls.keys.drop",
+	"client.controls.keys.chat", "client.controls.keys.command", "client.controls.keys.debug",
+	"client.controls.keys.screenshot", "client.controls.keys.fullscreen"
+};
+
+/*
+ * key_code:
+ *
+ * A raylib key (or mouse button + MOUSE_BASE) for a configured name:
+ * single letters and digits map directly, the rest by table.  -1 when
+ * the name is unknown.
+ */
+static gint
+key_code(
+	const gchar *name
+){
+	guint i;
+
+	if (name == NULL || *name == '\0')
+		return -1;
+	if (name[1] == '\0' && g_ascii_isalpha(name[0]))
+		return KEY_A + (g_ascii_toupper(name[0]) - 'A');
+	if (name[1] == '\0' && g_ascii_isdigit(name[0]))
+		return KEY_ZERO + (name[0] - '0');
+	for (i = 0; i < G_N_ELEMENTS(key_names); i++)
+	{
+		if (g_ascii_strcasecmp(key_names[i].name, name) == 0)
+			return key_names[i].code;
+	}
+	return -1;
+}
+
+/**
+ * lc_client_load_keys: (skip)
+ * @self: the client
+ *
+ * Reads the key bindings; an unknown name keeps the schema default.
+ */
+void
+lc_client_load_keys(
+	LcClient *self
+){
+	guint i;
+
+	for (i = 0; i < LC_N_KEYS; i++)
+	{
+		g_autofree gchar *name = lc_config_get_string(self->config, key_options[i]);
+		gint code = key_code(name);
+
+		if (code < 0)
+		{
+			const LcConfigOption *opt = lc_config_schema_lookup(key_options[i]);
+
+			g_warning("%s: unknown key \"%s\"; using %s", key_options[i], name, opt->default_value);
+			code = key_code(opt->default_value);
+		}
+		self->keys[i] = code;
+	}
+	self->sensitivity = lc_config_get_double(self->config, "client.controls.mouse_sensitivity");
+	self->invert_y = lc_config_get_boolean(self->config, "client.controls.invert_y");
+}
+
+/**
+ * lc_client_key_down: (skip)
+ * @self: the client
+ * @key: an action
+ *
+ * Returns: whether its key or button is held
+ */
+gboolean
+lc_client_key_down(
+	LcClient *self,
+	LcKey     key
+){
+	gint code = self->keys[key];
+
+	if (code >= MOUSE_BASE)
+		return IsMouseButtonDown(code - MOUSE_BASE);
+	return code >= 0 && IsKeyDown(code);
+}
+
+/**
+ * lc_client_key_pressed: (skip)
+ * @self: the client
+ * @key: an action
+ *
+ * Returns: whether its key or button went down this frame
+ */
+gboolean
+lc_client_key_pressed(
+	LcClient *self,
+	LcKey     key
+){
+	gint code = self->keys[key];
+
+	if (code >= MOUSE_BASE)
+		return IsMouseButtonPressed(code - MOUSE_BASE);
+	return code >= 0 && IsKeyPressed(code);
+}
+
+/* ── looking ─────────────────────────────────────────────────────────── */
+
+/**
+ * lc_client_eye: (skip)
+ * @self: the client
+ * @eye: (out) (array fixed-size=3): the eye position
+ * @dir: (out) (array fixed-size=3): the unit view direction
+ */
+void
+lc_client_eye(
+	LcClient *self,
+	gdouble  *eye,
+	gdouble  *dir
+){
+	gdouble yaw = self->yaw * G_PI / 180.0;
+	gdouble pitch = self->pitch * G_PI / 180.0;
+
+	eye[0] = self->pos[0];
+	eye[1] = self->pos[1] + LC_PLAYER_EYE_HEIGHT;
+	eye[2] = self->pos[2];
+	dir[0] = -sin(yaw) * cos(pitch);
+	dir[1] = sin(pitch);
+	dir[2] = -cos(yaw) * cos(pitch);
+}
+
+/* ── moving ──────────────────────────────────────────────────────────── */
+
+#define GRAVITY        (32.0)
+#define TERMINAL_SPEED (78.0)
+#define JUMP_SPEED     (9.0)
+#define WALK_SPEED     (4.317)
+#define SPRINT_SPEED   (5.612)
+#define SNEAK_SPEED    (1.31)
+#define FLY_SPEED      (10.9)
+#define FLY_SPRINT     (21.6)
+
+/*
+ * ground_ready:
+ *
+ * Physics waits until the chunks around the feet arrived: unloaded
+ * chunks read as air, and falling through the world while they stream in
+ * is no fun.
+ */
+static gboolean
+ground_ready(
+	LcClient *self
+){
+	LcChunkPos c;
+
+	lc_chunk_pos_from_block((gint)floor(self->pos[0]), (gint)floor(self->pos[1]), (gint)floor(self->pos[2]), &c);
+	return lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z) &&
+	       (c.y <= (self->min_y >> LC_CHUNK_SHIFT) || lrg_voxel_world_has_chunk(self->world, c.x, c.y - 1, c.z));
+}
+
+/*
+ * move_player:
+ *
+ * Walking with gravity in survival, free flight in creative (double tap
+ * jump) and spectator (which also passes through blocks).
+ */
+static void
+move_player(
+	LcClient *self,
+	gdouble   dt
+){
+	gdouble yaw = self->yaw * G_PI / 180.0;
+	gdouble fx = -sin(yaw);
+	gdouble fz = -cos(yaw);
+	gdouble wx = 0.0;
+	gdouble wz = 0.0;
+	gdouble len;
+	gdouble speed;
+	gboolean can_input = !self->chat_open && !self->paused;
+	gboolean spectator = (self->mode == LC_GAME_MODE_SPECTATOR);
+
+	if (can_input)
+	{
+		if (lc_client_key_down(self, LC_KEY_FORWARD)) { wx += fx; wz += fz; }
+		if (lc_client_key_down(self, LC_KEY_BACK)) { wx -= fx; wz -= fz; }
+		if (lc_client_key_down(self, LC_KEY_LEFT)) { wx += fz; wz -= fx; }
+		if (lc_client_key_down(self, LC_KEY_RIGHT)) { wx -= fz; wz += fx; }
+
+		/* creative: double tap jump to start or stop flying */
+		if (lc_client_key_pressed(self, LC_KEY_JUMP) && self->mode == LC_GAME_MODE_CREATIVE)
+		{
+			gdouble now = GetTime();
+
+			if (now - self->last_jump_tap < 0.3)
+			{
+				self->flying = !self->flying;
+				self->vel[1] = 0.0;
+			}
+			self->last_jump_tap = now;
+		}
+	}
+	if (spectator)
+		self->flying = TRUE;
+	else if (self->mode == LC_GAME_MODE_SURVIVAL)
+		self->flying = FALSE;
+
+	len = sqrt(wx * wx + wz * wz);
+	if (len > 0.0)
+	{
+		wx /= len;
+		wz /= len;
+	}
+	if (self->flying)
+		speed = (can_input && lc_client_key_down(self, LC_KEY_SPRINT)) ? FLY_SPRINT : FLY_SPEED;
+	else if (can_input && lc_client_key_down(self, LC_KEY_SNEAK))
+		speed = SNEAK_SPEED;
+	else
+		speed = (can_input && lc_client_key_down(self, LC_KEY_SPRINT)) ? SPRINT_SPEED : WALK_SPEED;
+	self->vel[0] = wx * speed;
+	self->vel[2] = wz * speed;
+
+	if (self->flying)
+	{
+		self->vel[1] = 0.0;
+		if (can_input && lc_client_key_down(self, LC_KEY_JUMP))
+			self->vel[1] = speed * 0.75;
+		if (can_input && lc_client_key_down(self, LC_KEY_SNEAK))
+			self->vel[1] = -speed * 0.75;
+	}
+	else
+	{
+		if (can_input && self->on_ground && lc_client_key_down(self, LC_KEY_JUMP))
+			self->vel[1] = JUMP_SPEED;
+		self->vel[1] = MAX(self->vel[1] - GRAVITY * dt, -TERMINAL_SPEED);
+	}
+
+	if (spectator)
+	{
+		self->pos[0] += self->vel[0] * dt;
+		self->pos[1] += self->vel[1] * dt;
+		self->pos[2] += self->vel[2] * dt;
+		self->on_ground = FALSE;
+		return;
+	}
+	{
+		gfloat feet[3];
+		gfloat motion[3];
+		LrgVoxelMove mv;
+
+		feet[0] = (gfloat)self->pos[0];
+		feet[1] = (gfloat)self->pos[1];
+		feet[2] = (gfloat)self->pos[2];
+		motion[0] = (gfloat)(self->vel[0] * dt);
+		motion[1] = (gfloat)(self->vel[1] * dt);
+		motion[2] = (gfloat)(self->vel[2] * dt);
+		lrg_voxel_world_move_aabb(self->world, feet, (gfloat)LC_PLAYER_HALF_WIDTH, (gfloat)LC_PLAYER_HEIGHT,
+		                          motion, 0.0f, &mv);
+		self->pos[0] = mv.position[0];
+		self->pos[1] = mv.position[1];
+		self->pos[2] = mv.position[2];
+		self->on_ground = mv.grounded;
+		if (mv.hit_y)
+			self->vel[1] = 0.0;
+		if (self->on_ground && self->flying && self->mode == LC_GAME_MODE_CREATIVE &&
+		    !(can_input && lc_client_key_down(self, LC_KEY_JUMP)))
+			self->flying = FALSE;
+	}
+}
+
+/* ── digging and placing ─────────────────────────────────────────────── */
+
+/*
+ * overlaps_player:
+ *
+ * A block in this cell would intersect the local player.
+ */
+static gboolean
+overlaps_player(
+	LcClient *self,
+	gint      x,
+	gint      y,
+	gint      z
+){
+	return self->pos[0] + LC_PLAYER_HALF_WIDTH > x && self->pos[0] - LC_PLAYER_HALF_WIDTH < x + 1 &&
+	       self->pos[2] + LC_PLAYER_HALF_WIDTH > z && self->pos[2] - LC_PLAYER_HALF_WIDTH < z + 1 &&
+	       self->pos[1] + LC_PLAYER_HEIGHT > y && self->pos[1] < y + 1;
+}
+
+static void
+interact(
+	LcClient *self,
+	gdouble   dt
+){
+	gdouble eye[3];
+	gdouble dir[3];
+	gfloat wheel;
+
+	lc_client_eye(self, eye, dir);
+	self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
+	                                           dir[0], dir[1], dir[2], LC_REACH, &self->target);
+	if (self->chat_open || self->paused)
+		return;
+
+	/* the hotbar: number keys and the wheel */
+	{
+		guint i;
+
+		for (i = 0; i < LC_HOTBAR_SIZE; i++)
+		{
+			if (IsKeyPressed(KEY_ONE + (gint)i))
+				self->selected = i;
+		}
+	}
+	wheel = GetMouseWheelMove();
+	if (wheel < 0.0f)
+		self->selected = (self->selected + 1) % LC_HOTBAR_SIZE;
+	else if (wheel > 0.0f)
+		self->selected = (self->selected + LC_HOTBAR_SIZE - 1) % LC_HOTBAR_SIZE;
+
+	if (self->mode == LC_GAME_MODE_SPECTATOR)
+		return;
+	self->attack_cooldown = MAX(0.0, self->attack_cooldown - dt);
+
+	/* break: at once on a click, then every quarter second while held */
+	if (self->has_target && (lc_client_key_pressed(self, LC_KEY_ATTACK) ||
+	                         (lc_client_key_down(self, LC_KEY_ATTACK) && self->attack_cooldown <= 0.0)))
+	{
+		LrgVoxelRayHit *t = &self->target;
+
+		lrg_voxel_world_set_voxel(self->world, t->x, t->y, t->z, LRG_VOXEL_AIR);
+		lc_client_send(self, lc_packet_new_printf(LC_PACKET_DIG, "(iii)", t->x, t->y, t->z));
+		self->attack_cooldown = 0.25;
+	}
+	else if (self->has_target && lc_client_key_pressed(self, LC_KEY_USE))
+	{
+		LrgVoxelRayHit *t = &self->target;
+		guint16 id = self->hotbar[self->selected];
+
+		if (id != LRG_VOXEL_AIR && t->prev_y >= self->min_y && t->prev_y <= self->max_y &&
+		    !(lrg_voxel_block_registry_is_collidable(self->registry, id) &&
+		      overlaps_player(self, t->prev_x, t->prev_y, t->prev_z)))
+		{
+			lrg_voxel_world_set_voxel(self->world, t->prev_x, t->prev_y, t->prev_z, id);
+			lc_client_send(self, lc_packet_new_printf(LC_PACKET_PLACE, "(iiiq)", t->prev_x,
+			                                                    t->prev_y, t->prev_z, id));
+		}
+	}
+	else if (self->has_target && lc_client_key_pressed(self, LC_KEY_PICK_BLOCK))
+	{
+		self->hotbar[self->selected] = self->target.id;
+	}
+}
+
+/**
+ * lc_client_update_player: (skip)
+ * @self: the client
+ * @dt: seconds since the last frame
+ *
+ * Mouse look, movement, the target block and actions, and the position
+ * report to the server (20 times a second, when it changed).
+ */
+void
+lc_client_update_player(
+	LcClient *self,
+	gdouble   dt
+){
+	gint64 now = g_get_monotonic_time();
+
+	if (self->cursor_locked && !self->paused && !self->chat_open && !self->view_forced)
+	{
+		Vector2 md = GetMouseDelta();
+
+		self->yaw -= md.x * 0.12 * self->sensitivity;
+		self->pitch += (self->invert_y ? md.y : -md.y) * 0.12 * self->sensitivity;
+		self->pitch = CLAMP(self->pitch, -89.9, 89.9);
+		self->yaw = fmod(self->yaw + 360.0, 360.0);
+	}
+	dt = MIN(dt, 0.1);
+	if (ground_ready(self) || self->mode == LC_GAME_MODE_SPECTATOR)
+		move_player(self, dt);
+	interact(self, dt);
+
+	if (now - self->last_move_sent >= G_USEC_PER_SEC / 20)
+	{
+		self->last_move_sent = now;
+		lc_client_send(self, lc_packet_new_printf(LC_PACKET_MOVE, "(dddddb)", self->pos[0], self->pos[1],
+		                                                    self->pos[2], self->yaw, self->pitch, self->on_ground));
+	}
+}

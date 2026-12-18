@@ -1,0 +1,136 @@
+/* librecraft.c - the librecraft game client
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#include <librecraft-client.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+static gchar    *opt_config = NULL;
+static gchar    *opt_world = NULL;
+static gchar    *opt_connect = NULL;
+static gchar    *opt_name = NULL;
+static gchar    *opt_screenshot = NULL;
+static gint      opt_frames = 240;
+static gchar    *opt_view = NULL;
+static gchar   **opt_exec = NULL;
+static gboolean  opt_generate = FALSE;
+static gboolean  opt_version = FALSE;
+static gboolean  opt_license = FALSE;
+
+static GOptionEntry entries[] = {
+	{ "config", 'c', 0, G_OPTION_ARG_FILENAME, &opt_config,
+	  "Read FILE instead of ~/.config/librecraft/config.yaml", "FILE" },
+	{ "world", 'w', 0, G_OPTION_ARG_STRING, &opt_world,
+	  "Play the single-player world NAME (created when missing; default \"world\")", "NAME" },
+	{ "connect", 'C', 0, G_OPTION_ARG_STRING, &opt_connect,
+	  "Join the server at ADDRESS (host, host:port or [ipv6]:port; SRV is looked up without a port)", "ADDRESS" },
+	{ "name", 'n', 0, G_OPTION_ARG_STRING, &opt_name, "Play as NAME (overrides client.player.name)", "NAME" },
+	{ "exec", 'e', 0, G_OPTION_ARG_STRING_ARRAY, &opt_exec,
+	  "Send LINE to chat once joined (a /command or a message); repeatable", "LINE" },
+	{ "screenshot", 0, 0, G_OPTION_ARG_FILENAME, &opt_screenshot,
+	  "Play --frames frames, save a PNG to FILE and quit", "FILE" },
+	{ "frames", 0, 0, G_OPTION_ARG_INT, &opt_frames, "Frames to play before --screenshot (default 240)", "N" },
+	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
+	{ "generate-yaml-config", 0, 0, G_OPTION_ARG_NONE, &opt_generate,
+	  "Print the complete commented default configuration and exit", NULL },
+	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
+	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license and exit", NULL },
+	{ NULL, 0, 0, G_OPTION_ARG_NONE, NULL, NULL, NULL }
+};
+
+int
+main(
+	int   argc,
+	char *argv[]
+){
+	g_autoptr(GOptionContext) ctx = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LcConfig) config = NULL;
+	g_autoptr(LcClient) client = NULL;
+	GPtrArray *warnings;
+	guint i;
+
+	ctx = g_option_context_new("- play librecraft");
+	g_option_context_add_main_entries(ctx, entries, NULL);
+	g_option_context_set_description(ctx,
+		"Examples:\n"
+		"  librecraft                              # single-player world \"world\"\n"
+		"  librecraft --world castle               # another single-player world\n"
+		"  librecraft --connect play.example.com   # SRV: _librecraft._tcp.play.example.com\n"
+		"  librecraft --connect 10.0.0.5:30000\n"
+		"  librecraft --generate-yaml-config > ~/.config/librecraft/config.yaml\n"
+		"  librecraft --screenshot shot.png --frames 300 --view 30,-12 --exec \"/gamemode creative\"\n"
+		"\n"
+		"In game: WASD move, Space jump (double tap to fly in creative), mouse to look,\n"
+		"left click break, right click place, 1-9 or wheel pick a block, T chat,\n"
+		"/ command, F3 debug, F2 screenshot, Esc pause.\n"
+		"\n"
+		"License: AGPL-3.0-or-later (see --license)\n");
+	if (!g_option_context_parse(ctx, &argc, &argv, &error))
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		return EXIT_FAILURE;
+	}
+	if (opt_version)
+	{
+		g_print("librecraft %s\n", lc_get_version());
+		return EXIT_SUCCESS;
+	}
+	if (opt_license)
+	{
+		g_print("%s", lc_get_license_text());
+		return EXIT_SUCCESS;
+	}
+	if (opt_generate)
+	{
+		g_print("%s", lc_config_get_default_yaml());
+		return EXIT_SUCCESS;
+	}
+
+	config = lc_config_load(LC_CONFIG_ROLE_CLIENT, opt_config, &error);
+	if (config == NULL)
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		return EXIT_FAILURE;
+	}
+	warnings = lc_config_get_warnings(config);
+	for (i = 0; i < warnings->len; i++)
+		g_printerr("librecraft: %s: %s\n", lc_config_get_path(config), (const gchar *)g_ptr_array_index(warnings, i));
+	if (opt_name != NULL && !lc_config_set_string(config, "client.player.name", opt_name, &error))
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		return EXIT_FAILURE;
+	}
+
+	client = lc_client_new(config);
+	for (i = 0; opt_exec != NULL && opt_exec[i] != NULL; i++)
+		lc_client_queue_command(client, opt_exec[i]);
+	if (opt_screenshot != NULL)
+		lc_client_set_screenshot(client, opt_screenshot, (guint)MAX(opt_frames, 1));
+	if (opt_view != NULL)
+	{
+		g_auto(GStrv) parts = g_strsplit(opt_view, ",", 2);
+
+		if (g_strv_length(parts) != 2)
+		{
+			g_printerr("librecraft: --view takes YAW,PITCH\n");
+			return EXIT_FAILURE;
+		}
+		lc_client_set_view(client, g_ascii_strtod(parts[0], NULL), g_ascii_strtod(parts[1], NULL));
+	}
+
+	if (opt_connect != NULL)
+	{
+		lc_client_connect(client, opt_connect);
+	}
+	else if (!lc_client_start_singleplayer(client, opt_world != NULL ? opt_world : "world", &error))
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		return EXIT_FAILURE;
+	}
+	return lc_client_run(client);
+}

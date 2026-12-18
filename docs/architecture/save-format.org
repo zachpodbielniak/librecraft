@@ -1,0 +1,19 @@
+#+title: Save format
+#+description: What a librecraft world directory holds
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture saves
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+| Path | Content |
+|------+---------|
+| =level.yaml= | name, seed, generator, =min_y=, =max_y=, border, spawn, default game mode, difficulty, hardcore, time, creation date, version |
+| =regions/r.X.Y.Z.rvreg= | libregnum region files: 16³ chunks each, zlib-compressed chunks with checksums, written atomically. Only chunks that changed are stored; the rest regenerate from the seed |
+| =players/<name>.yaml= | position, look, game mode |
+| =world.rvworld= | the world as a libregnum voxel world (blocks, recipe, seed, =regions=) |
+| =world.rlevel= | a libregnum level with one =voxel-world= node, for lrgeditor |
+| =editor/= | copies of =blocks.yaml= and the generator recipe the =.rvworld= names |
+| =session.lock= | held (flock) by the server or editor that has the world open |
+
+Block ids in region files are positions in =data/blocks.yaml=; blocks are only ever appended. A name-to-id palette stored with the regions (so mods can add and remove blocks safely) is on the upstream list for libregnum.

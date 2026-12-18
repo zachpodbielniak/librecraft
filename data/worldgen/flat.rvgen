@@ -1,0 +1,11 @@
+# A flat world: grass at y = 64 over three layers of dirt and stone below,
+# no caves, ores or trees.  Good for building and testing machines.
+generator: noise
+seed: 1
+terrain: { base: 64, amplitude: 0, scale: 0.01, octaves: 1 }
+biomes:
+  - name: flat
+    surface: grass
+    filler: dirt
+    filler-depth: 3
+    stone: stone

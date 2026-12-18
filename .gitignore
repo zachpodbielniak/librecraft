@@ -1,0 +1,4 @@
+# build output
+build/
+# git worktrees for feature work
+trees/

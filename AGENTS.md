@@ -1,0 +1,83 @@
+# librecraft — agent guide
+
+librecraft is a voxel sandbox game (survival/creative, monsters, industry built on oil, programmable computers, mods) written in gnu89 C on GLib/GObject, on top of the libregnum engine. License: AGPL-3.0-or-later. There is no `CLAUDE.md`; this file is the guide for every coding agent.
+
+## Layout
+
+```
+src/librecraft.h            umbrella header of liblibrecraft (headless: shared code + server)
+src/librecraft-client.h     umbrella header of liblibrecraft-client (rendering, input)
+src/lc-version.h.in         version header template (generated into build/<type>/include)
+src/common/core/            LcError, version/license/data dirs (lc-info), value types and enums (lc-types)
+src/common/config/          the configuration schema (single source of truth) and LcConfig
+src/common/net/             LcPacket, LcConnection (GInterface) + local/socket implementations, SRV-aware addresses
+src/common/world/           block registry helpers, LcWorldGenerator, level.yaml (LcLevelInfo), world lock, LcWorldEdit
+src/server/                 LcServer (global tick), tick regions, sessions
+src/client/                 LcClient (window, player, HUD), integrated server hookup
+clients/                    librecraft (client) and librecraft-server (dedicated) entry points
+editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)
+tools/                      lc-genconfig (renders config files), librecraft-install-deps.sh
+data/                       default-config.yaml (generated), blocks.yaml, worldgen/*.rvgen, icons, desktop entry
+tests/                      GTest suites (hermetic; `make tests`)
+docs/                       org-mode documentation, one subdirectory per topic, each with index.org
+deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
+```
+
+## Build and test
+
+- `make` builds libregnum (with our yaml-glib and crispy) and everything here. `make tests` builds and runs the suite. `make help` lists every target.
+- Never `make -j clean all`: run `make clean` then `make`.
+- Zero warnings, always (`-Wall -Wextra -Werror` and more in `config.mk`). Fix warnings in the code; never add `-Wno-*`.
+- `make list-deps` prints the build packages; `make install-deps` refuses on ostree/bootc hosts (Immutablue): packages go into the image build.
+- Screenshots and anything opening a window go through `deps/libregnum/build-aux/xrun.sh` (a private Xvfb), never the user's session.
+- Options: `DEBUG=1`, `ASAN=1`, `UBSAN=1`, `CLIENT=0` (server-only), `EDITOR_MODULE=0`. The editor option is deliberately not called `EDITOR` (that is the user's editor command in the environment).
+
+## Code style
+
+- C: `-std=gnu89`, GCC only. Declarations at block start. Tabs for indentation (4 columns). `/* */` comments only.
+- Names: `lowercase_snake_case` functions and variables, `PascalCase` types, `UPPER_SNAKE_CASE` macros. Prefix `lc_` / `Lc` / `LC_`.
+- Function definitions use the user's layout: return type on its own line, one parameter per line, `){` on the line after the last parameter.
+- Every public function has a GTK-Doc/GObject Introspection comment with ownership annotations. Every new file starts with a description comment and `SPDX-License-Identifier: AGPL-3.0-or-later`.
+- Use `g_autoptr`, `g_autofree`, `g_steal_pointer`, `g_clear_*`. Every cast names its type.
+- Public headers are only included through `librecraft.h` / `librecraft-client.h` (`LIBRECRAFT_INSIDE` / `LIBRECRAFT_COMPILATION` guards).
+- Recoverable failures are `GError` in the `LC_ERROR` domain; `g_return_*` guards are for programming errors only.
+- Comments explain *why*: ownership, threads, decisions, failure behaviour. Complex functions are broken into commented steps.
+
+## Choosing a GObject contract
+
+| Need | Use |
+|------|-----|
+| Concrete object with state/signals, not meant to be subclassed | final type (`G_DECLARE_FINAL_TYPE`): LcServer, LcClient, LcConfig, LcWorldEdit |
+| An extension point mods specialise | derivable/abstract type (LcBlock, LcItem, LcEntity planned in M2) or a libregnum base (LcWorldGenerator derives LrgVoxelGenerator) |
+| Behaviour shared by unrelated types | GInterface with public wrappers: LcConnection |
+| Immutable value passed across threads or signals | boxed type: LcPacket (refcounted), LcBlockPos, LcChunkPos, LcLevelInfo, LcServerTarget, LcConfigOption |
+| Meaningful observable events | signals: `LcConfig::changed::<key>`, `LcServer::player-joined/left/stopped`, `LcConnection::closed` |
+
+## Threading rules (read docs/architecture/threading.org)
+
+- The server's global tick thread owns LcServer's fields, sessions, regions and the section map. Region ticks run in parallel on the tick pool; each region's world shard, sessions and per-session state belong to the one thread ticking it. Never touch another region's shard.
+- Data crosses threads only as immutable boxed values (packets, chunk results, chat lines) through async queues, or through the documented thread-safe objects (LcConnection, LrgVoxelRegionStore, the pending-chunk set under its mutex).
+- Look at a packet before pushing it to a queue: once pushed, the receiver may free it.
+- libregnum worlds/chunks are single-owner. Moving a chunk between shards is insert + remove (keep the modified flag).
+- The client is single-threaded except its connection; raylib calls only on the main thread.
+
+## Configuration
+
+- Add an option as one row in `src/common/config/lc-config-schema.c`, then run `make config-files` (regenerates `data/default-config.yaml` and `docs/configuration/options.org`). `test-config-schema` fails until you do.
+- Never write a setting by rewriting YAML text: use `lc_config_set_*` and `lc_config_save[_async]` so comments survive and conflicts are detected.
+
+## World data
+
+- `data/blocks.yaml`: only append blocks (ids are positions; saves store ids). The server sends names at login and clients refuse a mismatch.
+- A world directory: `level.yaml`, `regions/` (libregnum region files), `players/`, `world.rvworld` + `world.rlevel` + `editor/` (for lrgeditor), `session.lock` (one server or editor at a time).
+
+## Upstream work
+
+Changes needed in libregnum or tallow are made in those repositories on feature branches (in their own `trees/` worktrees), with tests and docs, merged there, and then the submodule pointer is bumped here. See docs/development/upstream.org for the list.
+
+## Workflow
+
+- Conventional Commits (`feat(server): ...`, `fix(net): ...`). Commit only when asked.
+- Feature and bugfix work happens in git worktrees under `./trees/`.
+- Documentation (org-mode, `docs/`) changes in the same change as the code.
+- Generated assets (PixelLab, Meshy) cost credits: quote the cost and get confirmation before generating; record provenance in `assets/manifest.yaml`.

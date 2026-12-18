@@ -1,0 +1,113 @@
+#+title: librecraft
+#+description: A free voxel sandbox game: mine, build, drill for oil, run industry and program computers
+#+authors: Zach Podbielniak
+#+categories: librecraft readme
+#+created: 2026-12-18T07:40:00-0500
+#+updated: 2026-12-18T07:40:00-0500
+#+version: 0.1.0
+
+* librecraft
+:PROPERTIES:
+:CUSTOM_ID: librecraft
+:END:
+librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the [[file:deps/libregnum][libregnum]] engine. It starts where block games usually do (survival and creative, mining, building, monsters, peaceful mode) and adds an industrial layer: oil to prospect for, extract and refine, fuels that power machinery, and programmable in-game computers that control it. Single-player runs a real server inside the client; the dedicated server takes many players and ticks separate parts of the world in parallel. Saves open in =lrgeditor= for bulk editing. Mods are written in C and run through crispy.
+
+[[file:docs/images/m1-overview-noon.png]]
+
+** Status
+:PROPERTIES:
+:CUSTOM_ID: status
+:END:
+Version 0.1.0 is the first playable slice (milestones M0 and M1 of [[file:docs/development/roadmap.org][the roadmap]]):
+
+| Area | State |
+|------+-------|
+| Build, packaging, =install-local=, =install-deps= | done |
+| Configuration: embedded default, =--generate-yaml-config=, comment-preserving saves | done |
+| World generation (biomes, caves, ores, bedrock, deepslate), bounded heights | done |
+| Integrated single-player server and dedicated server over TCP | done |
+| SRV records (=_librecraft._tcp=) for server addresses | done |
+| Parallel tick regions on the server (split and merge as players move) | done |
+| Walking, flying (creative), spectator, breaking and placing blocks, chat, commands | done |
+| Saves (region files), world lock, editing saves in lrgeditor (bulk IPC methods) | done |
+| Inventory, crafting, materials, mobs, survival rules | M2 |
+| Block state, block entities, fluids (libregnum work) | M3 |
+| Oil, refining, power, machines | M4 |
+| Computers (sandboxed Lua and tallow; opt-in crispy) | M5 |
+| Mods, asset pass | M6 |
+
+* Quick start
+:PROPERTIES:
+:CUSTOM_ID: quick-start
+:END:
+#+begin_src sh
+git submodule update --init --recursive
+make list-deps          # the build packages for this distribution
+make                    # libregnum, the libraries, the game, the server, the editor module
+make tests              # the hermetic test suite
+make install-local      # ~/bin/librecraft, ~/bin/librecraft-server, data in ~/.local/share/librecraft
+#+end_src
+
+On Fedora the packages are listed by =make list-deps=. On an immutable host (Silverblue, Immutablue) =make install-deps= refuses and tells you to put them in the image instead. See [[file:docs/getting-started/index.org][getting started]].
+
+* Playing
+:PROPERTIES:
+:CUSTOM_ID: playing
+:END:
+#+begin_src sh
+librecraft                              # single-player world "world"
+librecraft --world castle               # another single-player world
+librecraft --connect play.example.com   # a server (SRV record looked up)
+librecraft --connect 10.0.0.5:30000     # a server on an explicit port
+#+end_src
+
+WASD moves, the mouse looks, Space jumps (double tap to fly in creative), left click breaks, right click places, 1-9 or the wheel pick a block, middle click picks the block you look at, T chats, =/= starts a command, F3 shows the debug overlay, F2 takes a screenshot, Escape pauses. Commands: =/help=, =/gamemode=, =/tp=, =/time set=, =/spawn=, =/list=, =/save=, =/regions=.
+
+* Running a server
+:PROPERTIES:
+:CUSTOM_ID: server
+:END:
+#+begin_src sh
+librecraft-server --generate-yaml-config > server.yaml   # every option, commented
+librecraft-server                                        # reads ./server.yaml, world in ./world
+#+end_src
+
+Publish an SRV record so players can use a plain host name even on a non-default port:
+
+#+begin_example
+_librecraft._tcp.example.com. 3600 IN SRV 0 5 30000 mc.example.com.
+#+end_example
+
+Players then type =example.com=; without a record the client uses port 26565. Type =help= on the server's console for its commands; SIGINT and SIGTERM save and stop it. See [[file:docs/networking/index.org][networking]].
+
+* Configuration
+:PROPERTIES:
+:CUSTOM_ID: configuration
+:END:
+The complete default configuration is compiled into both programs and printed by =--generate-yaml-config=. The client reads =~/.config/librecraft/config.yaml=, a dedicated server =./server.yaml=. Settings the game changes are written back with your comments and unknown keys kept, and never over a file edited on disk since it was read. Every option is described in [[file:docs/configuration/options.org][the options reference]] and in [[file:data/default-config.yaml][data/default-config.yaml]].
+
+* Editing worlds in lrgeditor
+:PROPERTIES:
+:CUSTOM_ID: editor
+:END:
+Every world directory is also a libregnum voxel world. With the server stopped:
+
+#+begin_src sh
+make lrgeditor                                           # build libregnum's editor
+lrgeditor-librecraft --level ~/.local/share/librecraft/saves/world/world.rlevel
+lrgeditorctl call lc.replace '{"min":[-50,0,-50],"max":[50,120,50],"from":"stone","to":"bricks"}'
+#+end_src
+
+See [[file:docs/editor/index.org][the editor guide]].
+
+* Documentation
+:PROPERTIES:
+:CUSTOM_ID: documentation
+:END:
+Start at [[file:docs/index.org][docs/index.org]]. Contributors and coding agents: read [[file:AGENTS.md][AGENTS.md]].
+
+* License
+:PROPERTIES:
+:CUSTOM_ID: license
+:END:
+GNU Affero General Public License, version 3 or later ([[file:LICENSE][LICENSE]]). If you run a modified server, the AGPL requires you to offer its source to its players.

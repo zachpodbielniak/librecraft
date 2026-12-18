@@ -1,0 +1,10 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: librecraft
+Description: librecraft game library (shared code and the authoritative server) for mods and tools
+Version: @VERSION@
+Requires: glib-2.0 gobject-2.0 gio-2.0 gmodule-2.0 libdex-1
+Libs: -L${libdir} -llibrecraft
+Cflags: -I${includedir}/librecraft-@API_VERSION@

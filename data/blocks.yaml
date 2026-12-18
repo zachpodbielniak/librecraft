@@ -1,0 +1,112 @@
+# librecraft block registry (libregnum's voxel block format).
+#
+# A block's id is its position in this list (air is 0, the first entry is
+# 1).  Worlds store ids, so ONLY APPEND: never reorder or delete an entry.
+# Retire a block by renaming it to "unused_<n>".  The server sends the
+# names in id order at login and a client with a different list refuses
+# to join.
+#
+# Keys (docs/world/blocks.org): name, color ("#rrggbb" or "#rrggbbaa"),
+# mode (opaque|cutout|transparent|liquid|invisible), emission (0-15),
+# light-opacity (0-15), collidable, smooth, roughness, metallic, tiles.
+blocks:
+  # ── terrain ───────────────────────────────────────────────────────────
+  - name: stone
+    color: "#7f8287"
+    roughness: 0.95
+  - name: dirt
+    color: "#7a5434"
+  - name: grass
+    color: "#5f9e3c"
+  - name: sand
+    color: "#d8c78c"
+  - name: gravel
+    color: "#87807a"
+  - name: clay
+    color: "#a3a8b8"
+  - name: snow
+    color: "#f2f5f8"
+    roughness: 0.6
+  - name: ice
+    mode: transparent
+    color: "#a9d4f5d0"
+    light-opacity: 2
+    roughness: 0.05
+  - name: bedrock
+    color: "#2b2b2e"
+  - name: water
+    mode: liquid
+    color: "#3a78c8b0"
+    light-opacity: 2
+    collidable: false
+    roughness: 0.1
+  - name: lava
+    mode: liquid
+    color: "#e2581cf0"
+    emission: 15
+    collidable: false
+  - name: sandstone
+    color: "#cdb57c"
+  - name: deepslate
+    color: "#4d4e55"
+  - name: obsidian
+    color: "#1c1526"
+    roughness: 0.2
+  # ── wood and plants ───────────────────────────────────────────────────
+  - name: oak_log
+    color: "#6b4a2b"
+  - name: oak_leaves
+    mode: cutout
+    color: "#3f7d2e"
+    light-opacity: 1
+  - name: oak_planks
+    color: "#b08454"
+  - name: spruce_log
+    color: "#4a3420"
+  - name: spruce_leaves
+    mode: cutout
+    color: "#2d5a35"
+    light-opacity: 1
+  - name: cactus
+    color: "#4f8a3a"
+  # ── ores and raw materials ────────────────────────────────────────────
+  - name: coal_ore
+    color: "#45474b"
+  - name: iron_ore
+    color: "#a08a78"
+  - name: copper_ore
+    color: "#b5714f"
+  - name: tin_ore
+    color: "#b9bcc4"
+  - name: gold_ore
+    color: "#d8b33a"
+  - name: oil_shale
+    color: "#2f2a24"
+  # ── building ──────────────────────────────────────────────────────────
+  - name: cobblestone
+    color: "#6f7175"
+  - name: stone_bricks
+    color: "#8d9095"
+  - name: bricks
+    color: "#a2493a"
+  - name: glass
+    mode: transparent
+    color: "#cfe9ff70"
+    light-opacity: 0
+    roughness: 0.05
+  - name: concrete
+    color: "#c4c4c0"
+  - name: steel_block
+    color: "#9aa3ad"
+    metallic: 1.0
+    roughness: 0.35
+  # ── light ─────────────────────────────────────────────────────────────
+  - name: torch
+    mode: cutout
+    color: "#ffd27a"
+    emission: 14
+    light-opacity: 0
+    collidable: false
+  - name: lamp
+    color: "#fff1c2"
+    emission: 15

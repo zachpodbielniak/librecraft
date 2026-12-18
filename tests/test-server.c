@@ -1,0 +1,657 @@
+/* test-server.c - a real server with scripted players
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Starts LcServer in a temporary world, connects scripted players over an
+ * in-process pair and over TCP, and checks the protocol from the client's
+ * side: welcome, chunks, digging and placing (with broadcast to a second
+ * player), refusals, chat commands, tick regions splitting and merging,
+ * and a restart that reloads the edits.
+ */
+
+#include <librecraft.h>
+
+#include <glib/gstdio.h>
+#include <math.h>
+#include <string.h>
+
+typedef struct
+{
+	LcConnection *conn;
+	guint         id;
+	gdouble       spawn[3];
+	GHashTable   *chunks;   /* chunk key → LrgVoxelChunk */
+	GPtrArray    *chat;     /* received chat lines */
+	GHashTable   *players;  /* other player ids seen */
+	guint         block_changes;
+	gint          last_change[4];
+	gchar        *mode;
+} Bot;
+
+static gchar *
+make_world_dir(void)
+{
+	g_autoptr(GError) error = NULL;
+	gchar *dir = g_dir_make_tmp("lc-server-XXXXXX", &error);
+
+	g_assert_no_error(error);
+	return dir;
+}
+
+static void
+rm_rf(
+	const gchar *path
+){
+	g_autoptr(GFile) f = g_file_new_for_path(path);
+	g_autoptr(GFileEnumerator) e = NULL;
+	GFileInfo *info;
+
+	e = g_file_enumerate_children(f, G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
+	                              G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL, NULL);
+	while (e != NULL && (info = g_file_enumerator_next_file(e, NULL, NULL)) != NULL)
+	{
+		g_autofree gchar *child = g_build_filename(path, g_file_info_get_name(info), NULL);
+
+		if (g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY)
+			rm_rf(child);
+		else
+			g_remove(child);
+		g_object_unref(info);
+	}
+	g_rmdir(path);
+}
+
+/* a small, flat, fast world: everything the tests need in a few chunks */
+static LcConfig *
+test_config(
+	const gchar *generator
+){
+	g_autoptr(GError) error = NULL;
+	LcConfig *c = lc_config_new();
+
+	g_assert_true(lc_config_set_string(c, "server.world.generator", generator, &error));
+	g_assert_true(lc_config_set_string(c, "server.world.seed", "1234", &error));
+	g_assert_true(lc_config_set_int(c, "server.performance.view_distance", 2, &error));
+	g_assert_true(lc_config_set_int(c, "server.performance.vertical_view_distance", 1, &error));
+	g_assert_true(lc_config_set_int(c, "server.performance.chunk_sends_per_tick", 64, &error));
+	g_assert_true(lc_config_set_int(c, "server.performance.chunk_unload_delay", 0, &error));
+	g_assert_true(lc_config_set_int(c, "server.performance.region_section_size", 1, &error));
+	g_assert_true(lc_config_set_int(c, "server.performance.region_merge_radius", 2, &error));
+	g_assert_true(lc_config_set_int(c, "server.world.spawn_radius", 0, &error));
+	g_assert_true(lc_config_set_int(c, "server.world.autosave_interval", 0, &error));
+	g_assert_true(lc_config_set_int(c, "server.network.port", 0, &error));
+	g_assert_true(lc_config_set_string(c, "server.network.bind_address", "127.0.0.1", &error));
+	g_assert_true(lc_config_set_string(c, "server.gameplay.default_gamemode", "creative", &error));
+	g_assert_no_error(error);
+	return c;
+}
+
+static Bot *
+bot_new(
+	LcConnection *conn
+){
+	Bot *b = g_new0(Bot, 1);
+
+	b->conn = conn;
+	b->chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
+	b->chat = g_ptr_array_new_with_free_func(g_free);
+	b->players = g_hash_table_new(g_direct_hash, g_direct_equal);
+	return b;
+}
+
+static void
+bot_free(
+	Bot *b
+){
+	if (!lc_connection_is_closed(b->conn))
+		lc_connection_close(b->conn, "bye");
+	g_object_unref(b->conn);
+	g_hash_table_unref(b->chunks);
+	g_ptr_array_unref(b->chat);
+	g_hash_table_unref(b->players);
+	g_free(b->mode);
+	g_free(b);
+}
+
+/*
+ * bot_pump:
+ *
+ * Reads what arrived within @ms milliseconds and folds it into the bot.
+ * Returns FALSE when the server disconnected it.
+ */
+static gboolean
+bot_pump(
+	Bot  *b,
+	guint ms
+){
+	gint64 until = g_get_monotonic_time() + (gint64)ms * 1000;
+
+	for (;;)
+	{
+		gint64 left = until - g_get_monotonic_time();
+		g_autoptr(LcPacket) p = lc_connection_receive(b->conn, MAX(left, 0));
+		GVariant *body;
+
+		if (p == NULL)
+			return !lc_connection_is_closed(b->conn) || left > 0;
+		body = lc_packet_get_body(p);
+		switch (lc_packet_get_packet_type(p))
+		{
+		case LC_PACKET_WELCOME:
+			g_variant_lookup(body, "player-id", "u", &b->id);
+			g_variant_lookup(body, "spawn", "(ddd)", &b->spawn[0], &b->spawn[1], &b->spawn[2]);
+			g_free(b->mode);
+			g_variant_lookup(body, "gamemode", "s", &b->mode);
+			break;
+		case LC_PACKET_CHUNK:
+			{
+				gint x, y, z;
+				g_autoptr(GVariant) blob = NULL;
+				g_autoptr(GBytes) bytes = NULL;
+				g_autoptr(GError) error = NULL;
+				LrgVoxelChunk *chunk;
+				LcChunkPos cp;
+				gint64 key;
+
+				g_variant_get(body, "(iii@ay)", &x, &y, &z, &blob);
+				bytes = g_variant_get_data_as_bytes(blob);
+				chunk = lrg_voxel_chunk_new_from_bytes(bytes, &error);
+				g_assert_no_error(error);
+				cp.x = x;
+				cp.y = y;
+				cp.z = z;
+				key = lc_chunk_pos_key(&cp);
+				g_hash_table_insert(b->chunks, g_memdup2(&key, sizeof(key)), chunk);
+				break;
+			}
+		case LC_PACKET_CHUNK_UNLOAD:
+			{
+				LcChunkPos cp;
+				gint64 key;
+
+				g_variant_get(body, "(iii)", &cp.x, &cp.y, &cp.z);
+				key = lc_chunk_pos_key(&cp);
+				g_hash_table_remove(b->chunks, &key);
+				break;
+			}
+		case LC_PACKET_BLOCK_CHANGE:
+			{
+				guint16 id;
+
+				g_variant_get(body, "(iiiq)", &b->last_change[0], &b->last_change[1], &b->last_change[2], &id);
+				b->last_change[3] = id;
+				b->block_changes++;
+				break;
+			}
+		case LC_PACKET_CHAT:
+			{
+				const gchar *text;
+
+				g_variant_get(body, "(&s)", &text);
+				g_ptr_array_add(b->chat, g_strdup(text));
+				break;
+			}
+		case LC_PACKET_PLAYER_ADD:
+			{
+				guint id;
+
+				g_variant_get(body, "(u&sddddd)", &id, NULL, NULL, NULL, NULL, NULL, NULL);
+				g_hash_table_add(b->players, GUINT_TO_POINTER(id));
+				break;
+			}
+		case LC_PACKET_PLAYER_REMOVE:
+			{
+				guint id;
+
+				g_variant_get(body, "(u)", &id);
+				g_hash_table_remove(b->players, GUINT_TO_POINTER(id));
+				break;
+			}
+		case LC_PACKET_GAME_MODE:
+			g_free(b->mode);
+			g_variant_get(body, "(s)", &b->mode);
+			break;
+		case LC_PACKET_DISCONNECT:
+			return FALSE;
+		default:
+			break;
+		}
+	}
+}
+
+/* the block at a world position, from the chunks the bot holds (-1: unknown) */
+static gint
+bot_block(
+	Bot *b,
+	gint x,
+	gint y,
+	gint z
+){
+	LcChunkPos cp;
+	gint64 key;
+	LrgVoxelChunk *chunk;
+
+	lc_chunk_pos_from_block(x, y, z, &cp);
+	key = lc_chunk_pos_key(&cp);
+	chunk = g_hash_table_lookup(b->chunks, &key);
+	if (chunk == NULL)
+		return -1;
+	return lrg_voxel_chunk_get(chunk, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31));
+}
+
+static gboolean
+chat_contains(
+	Bot         *b,
+	const gchar *needle
+){
+	guint i;
+
+	for (i = 0; i < b->chat->len; i++)
+	{
+		if (strstr(g_ptr_array_index(b->chat, i), needle) != NULL)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static Bot *
+join_local(
+	LcServer    *server,
+	const gchar *name
+){
+	LcConnection *client = NULL;
+	LcConnection *server_end = NULL;
+	Bot *b;
+
+	lc_local_connection_new_pair(&client, &server_end);
+	lc_server_add_connection(server, server_end);
+	g_object_unref(server_end);
+	b = bot_new(client);
+	lc_connection_send(client, lc_packet_new_printf(LC_PACKET_HELLO, "(uss)", LC_PROTOCOL_VERSION, name, "test"));
+	return b;
+}
+
+/* waits until @cond holds, pumping the bot */
+#define WAIT_FOR(bot, cond) \
+	G_STMT_START { \
+		guint _n; \
+		for (_n = 0; _n < 400 && !(cond); _n++) \
+			bot_pump((bot), 25); \
+		g_assert_true(cond); \
+	} G_STMT_END
+
+/* ── tests ───────────────────────────────────────────────────────────── */
+
+/* join, receive the world around spawn, dig and place, refusals */
+static void
+test_play(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(LcConfig) config = test_config("flat");
+	g_autoptr(LcServer) server = lc_server_new(config, dir);
+	g_autoptr(GError) error = NULL;
+	Bot *alice;
+	Bot *bob;
+	gint sx;
+	gint sz;
+	gint ground;
+	guint16 stone;
+	g_autoptr(LrgVoxelBlockRegistry) reg = lc_blocks_load(NULL, NULL);
+
+	g_assert_true(lc_server_start(server, FALSE, &error));
+	g_assert_no_error(error);
+	alice = join_local(server, "Alice");
+	WAIT_FOR(alice, alice->id != 0);
+	g_assert_cmpstr(alice->mode, ==, "creative");
+	/* the flat world's grass is at y = 64: spawn stands on it */
+	g_assert_cmpfloat(alice->spawn[1], >=, 65.0);
+	sx = (gint)floor(alice->spawn[0]);
+	sz = (gint)floor(alice->spawn[2]);
+	WAIT_FOR(alice, bot_block(alice, sx, 64, sz) > 0 && bot_block(alice, sx + 40, 64, sz) > 0);
+	ground = 64;
+
+	/* a second player sees the first, and the first's edits */
+	bob = join_local(server, "Bob");
+	WAIT_FOR(bob, bob->id != 0 && g_hash_table_contains(bob->players, GUINT_TO_POINTER(alice->id)));
+	WAIT_FOR(bob, bot_block(bob, sx, ground, sz) > 0);
+	WAIT_FOR(alice, chat_contains(alice, "Bob joined"));
+
+	lc_connection_send(alice->conn, lc_packet_new_printf(LC_PACKET_DIG, "(iii)", sx + 1, ground, sz));
+	WAIT_FOR(bob, bob->block_changes > 0 && bob->last_change[3] == 0);
+	g_assert_cmpint(bob->last_change[0], ==, sx + 1);
+
+	stone = lrg_voxel_block_registry_lookup(reg, "stone");
+	lc_connection_send(alice->conn, lc_packet_new_printf(LC_PACKET_PLACE, "(iiiq)", sx + 2, ground + 1, sz, stone));
+	WAIT_FOR(bob, bob->last_change[3] == stone);
+
+	/* out of reach: refused, and the client is told the real block */
+	alice->block_changes = 0;
+	lc_connection_send(alice->conn, lc_packet_new_printf(LC_PACKET_DIG, "(iii)", sx + 30, ground, sz));
+	WAIT_FOR(alice, alice->block_changes > 0);
+	g_assert_cmpint(alice->last_change[3], !=, 0);
+
+	/* chat and a command reply */
+	lc_connection_send(bob->conn, lc_packet_new_printf(LC_PACKET_CHAT, "(s)", "hello there"));
+	WAIT_FOR(alice, chat_contains(alice, "<Bob> hello there"));
+	lc_connection_send(bob->conn, lc_packet_new_printf(LC_PACKET_CHAT, "(s)", "/list"));
+	WAIT_FOR(bob, chat_contains(bob, "2 online"));
+	/* Bob is no operator */
+	lc_connection_send(bob->conn, lc_packet_new_printf(LC_PACKET_CHAT, "(s)", "/gamemode survival"));
+	WAIT_FOR(bob, chat_contains(bob, "operator"));
+
+	/* a duplicate name is refused */
+	{
+		Bot *dup = join_local(server, "alice");
+
+		bot_pump(dup, 300);
+		g_assert_true(lc_connection_is_closed(dup->conn));
+		g_assert_cmpuint(dup->id, ==, 0);
+		bot_free(dup);
+	}
+
+	bot_free(bob);
+	WAIT_FOR(alice, chat_contains(alice, "Bob left"));
+	WAIT_FOR(alice, !g_hash_table_contains(alice->players, GUINT_TO_POINTER(2)));
+	bot_free(alice);
+	lc_server_stop(server, "test over");
+	rm_rf(dir);
+}
+
+/* edits survive a restart; the editor files are written */
+static void
+test_persistence(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(LcConfig) config = test_config("flat");
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = lc_blocks_load(NULL, NULL);
+	guint16 glass = lrg_voxel_block_registry_lookup(reg, "glass");
+	gdouble spawn[3];
+	gint x;
+	gint z;
+
+	{
+		g_autoptr(LcServer) server = lc_server_new(config, dir);
+		Bot *b;
+
+		g_assert_true(lc_server_start(server, FALSE, &error));
+		/* a second server cannot open the same world */
+		{
+			g_autoptr(LcServer) twin = lc_server_new(config, dir);
+			g_autoptr(GError) e2 = NULL;
+
+			g_assert_false(lc_server_start(twin, FALSE, &e2));
+			g_assert_error(e2, LC_ERROR, LC_ERROR_WORLD);
+		}
+		b = join_local(server, "Builder");
+		WAIT_FOR(b, b->id != 0);
+		memcpy(spawn, b->spawn, sizeof(spawn));
+		x = (gint)floor(spawn[0]) + 2;
+		z = (gint)floor(spawn[2]);
+		WAIT_FOR(b, bot_block(b, x, 64, z) > 0);
+		lc_connection_send(b->conn, lc_packet_new_printf(LC_PACKET_PLACE, "(iiiq)", x, 65, z, glass));
+		lc_connection_send(b->conn, lc_packet_new_printf(LC_PACKET_MOVE, "(dddddb)", spawn[0] + 1.0, spawn[1],
+		                                                 spawn[2], 45.0, 10.0, TRUE));
+		WAIT_FOR(b, b->last_change[3] == glass);
+		bot_free(b);
+		lc_server_stop(server, NULL);
+	}
+
+	{
+		g_autofree gchar *rv = g_build_filename(dir, "world.rvworld", NULL);
+		g_autofree gchar *rl = g_build_filename(dir, "world.rlevel", NULL);
+		g_autofree gchar *pl = g_build_filename(dir, "players", "Builder.yaml", NULL);
+
+		g_assert_true(g_file_test(rv, G_FILE_TEST_IS_REGULAR));
+		g_assert_true(g_file_test(rl, G_FILE_TEST_IS_REGULAR));
+		g_assert_true(g_file_test(pl, G_FILE_TEST_IS_REGULAR));
+	}
+
+	{
+		g_autoptr(LcServer) server = lc_server_new(config, dir);
+		Bot *b;
+
+		g_assert_true(lc_server_start(server, FALSE, &error));
+		g_assert_no_error(error);
+		b = join_local(server, "Builder");
+		WAIT_FOR(b, b->id != 0);
+		/* back where it left, and its glass is still there */
+		g_assert_cmpfloat(fabs(b->spawn[0] - (spawn[0] + 1.0)), <, 0.001);
+		WAIT_FOR(b, bot_block(b, x, 65, z) == glass);
+		bot_free(b);
+		lc_server_stop(server, NULL);
+	}
+	rm_rf(dir);
+}
+
+/* players far apart tick in separate regions; meeting merges them */
+static void
+test_regions(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(LcConfig) config = test_config("void");
+	g_autoptr(LcServer) server = lc_server_new(config, dir);
+	g_autoptr(GError) error = NULL;
+	LcServerStats st;
+	Bot *a;
+	Bot *b;
+	guint n;
+
+	g_assert_true(lc_server_start(server, FALSE, &error));
+	a = join_local(server, "North");
+	b = join_local(server, "South");
+	WAIT_FOR(a, a->id != 0);
+	WAIT_FOR(b, b->id != 0);
+	/* together at spawn: one region */
+	for (n = 0; n < 40; n++, bot_pump(a, 25))
+	{
+		lc_server_get_stats(server, &st);
+		if (st.regions == 1 && st.players == 2)
+			break;
+	}
+	g_assert_cmpuint(st.regions, ==, 1);
+
+	/* South walks far away in steps the server accepts (creative: 64 per move) */
+	for (n = 1; n <= 20; n++)
+	{
+		lc_connection_send(b->conn, lc_packet_new_printf(LC_PACKET_MOVE, "(dddddb)", b->spawn[0],
+		                                                 b->spawn[1], b->spawn[2] + n * 50.0, 0.0, 0.0, FALSE));
+		bot_pump(b, 60);
+	}
+	for (n = 0; n < 80; n++, bot_pump(a, 25))
+	{
+		lc_server_get_stats(server, &st);
+		if (st.regions == 2)
+			break;
+	}
+	g_assert_cmpuint(st.regions, ==, 2);
+	/* North no longer sees South */
+	WAIT_FOR(a, !g_hash_table_contains(a->players, GUINT_TO_POINTER(b->id)));
+
+	/* and back, a step at a time (a move longer than 64 is refused): the regions merge again */
+	lc_server_run_command(server, "list");
+	for (n = 20; n > 0; n--)
+	{
+		lc_connection_send(b->conn, lc_packet_new_printf(LC_PACKET_MOVE, "(dddddb)", b->spawn[0],
+		                                                 b->spawn[1], b->spawn[2] + (n - 1) * 50.0, 0.0, 0.0, FALSE));
+		bot_pump(b, 60);
+	}
+	for (n = 0; n < 80; n++, bot_pump(a, 25))
+	{
+		lc_server_get_stats(server, &st);
+		if (st.regions == 1)
+			break;
+	}
+	g_assert_cmpuint(st.regions, ==, 1);
+	WAIT_FOR(a, g_hash_table_contains(a->players, GUINT_TO_POINTER(b->id)));
+
+	bot_free(a);
+	bot_free(b);
+	lc_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
+static void
+on_connected(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      data
+){
+	GSocketConnection **out = data;
+	g_autoptr(GError) error = NULL;
+
+	(void)source;
+	*out = lc_server_address_connect_finish(result, &error);
+	g_assert_no_error(error);
+}
+
+/* the same protocol over TCP, connecting through lc_server_address_connect_async() */
+static void
+test_tcp(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(LcConfig) config = test_config("flat");
+	g_autoptr(LcServer) server = lc_server_new(config, dir);
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GSocketConnection) sock = NULL;
+	g_autofree gchar *address = NULL;
+	Bot *b;
+
+	g_assert_true(lc_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	g_assert_cmpuint(lc_server_get_port(server), >, 0);
+	address = g_strdup_printf("127.0.0.1:%u", lc_server_get_port(server));
+	lc_server_address_connect_async(address, TRUE, 5, NULL, on_connected, &sock);
+	while (sock == NULL)
+		g_main_context_iteration(NULL, TRUE);
+
+	b = bot_new(lc_socket_connection_new(G_IO_STREAM(sock), "test", 256));
+	lc_connection_send(b->conn, lc_packet_new_printf(LC_PACKET_HELLO, "(uss)", LC_PROTOCOL_VERSION, "Remote", "test"));
+	WAIT_FOR(b, b->id != 0);
+	WAIT_FOR(b, g_hash_table_size(b->chunks) > 10);
+
+	/* a wrong protocol version is refused with a reason */
+	{
+		g_autoptr(GSocketConnection) s2 = NULL;
+		Bot *old;
+
+		lc_server_address_connect_async(address, TRUE, 5, NULL, on_connected, &s2);
+		while (s2 == NULL)
+			g_main_context_iteration(NULL, TRUE);
+		old = bot_new(lc_socket_connection_new(G_IO_STREAM(s2), "old", 256));
+		lc_connection_send(old->conn, lc_packet_new_printf(LC_PACKET_HELLO, "(uss)", 999, "Oldie", "test"));
+		WAIT_FOR(old, lc_connection_is_closed(old->conn));
+		g_assert_nonnull(strstr(lc_connection_get_close_reason(old->conn), "protocol version"));
+		bot_free(old);
+	}
+
+	bot_free(b);
+	lc_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
+/* the default generator: bedrock floor, deepslate, air outside the bounds */
+static void
+test_generator(void)
+{
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = lc_blocks_load(NULL, &error);
+	g_autoptr(LcWorldGenerator) gen = NULL;
+	g_autoptr(LrgVoxelChunk) bottom = NULL;
+	g_autoptr(LrgVoxelChunk) below = NULL;
+	g_autoptr(LrgVoxelChunk) deep = NULL;
+	g_autoptr(LrgVoxelChunk) again = NULL;
+	guint16 bedrock = lrg_voxel_block_registry_lookup(reg, "bedrock");
+	guint16 deepslate = lrg_voxel_block_registry_lookup(reg, "deepslate");
+
+	g_assert_no_error(error);
+	gen = lc_world_generator_new(reg, "default", 42, -256, 511, &error);
+	g_assert_no_error(error);
+	bottom = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), 0, -8, 0);
+	g_assert_cmpuint(lrg_voxel_chunk_get(bottom, 3, 0, 7), ==, bedrock);
+	below = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), 0, -9, 0);
+	g_assert_true(lrg_voxel_chunk_is_empty(below));
+	deep = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), 5, -4, 5);
+	g_assert_cmpuint(lrg_voxel_chunk_count_id(deep, deepslate), >, 1000);
+	/* deterministic */
+	again = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), 5, -4, 5);
+	g_assert_cmpuint(lrg_voxel_chunk_checksum(deep), ==, lrg_voxel_chunk_checksum(again));
+	g_assert_cmpuint(lc_world_seed_from_string("12"), ==, 12);
+	g_assert_cmpuint(lc_world_seed_from_string("librecraft"), ==, lc_world_seed_from_string("librecraft"));
+}
+
+/* bulk edits on a stopped world, refused while a server holds it */
+static void
+test_world_edit(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(LcConfig) config = test_config("flat");
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LcServer) server = lc_server_new(config, dir);
+	g_autoptr(LcWorldEdit) edit = NULL;
+	g_autoptr(GHashTable) counts = NULL;
+	LcBlockPos lo = { -3, 64, -3 };
+	LcBlockPos hi = { 3, 70, 3 };
+	LcBlockPos p0 = { 0, 65, 0 };
+	LcBlockPos p1 = { 0, 66, 0 };
+	LcBlockPos huge0 = { -100000, 0, -100000 };
+	LcBlockPos huge1 = { 100000, 10, 100000 };
+	guint16 glass;
+	guint16 grass;
+	gint64 n;
+
+	g_assert_true(lc_server_start(server, FALSE, &error));
+	/* the running server holds the world */
+	g_assert_null(lc_world_edit_open(dir, &error));
+	g_assert_error(error, LC_ERROR, LC_ERROR_WORLD);
+	g_clear_error(&error);
+	lc_server_stop(server, NULL);
+
+	edit = lc_world_edit_open(dir, &error);
+	g_assert_no_error(error);
+	glass = lrg_voxel_block_registry_lookup(lc_world_edit_get_registry(edit), "glass");
+	grass = lrg_voxel_block_registry_lookup(lc_world_edit_get_registry(edit), "grass");
+	/* the flat world: one layer of grass at y = 64 across the box */
+	counts = lc_world_edit_count(edit, &lo, &hi, &error);
+	g_assert_no_error(error);
+	g_assert_cmpint(*(gint64 *)g_hash_table_lookup(counts, "grass"), ==, 49);
+	g_assert_cmpint(lc_world_edit_replace(edit, &lo, &hi, grass, glass, &error), ==, 49);
+	n = lc_world_edit_fill(edit, &p0, &p1, glass, &error);
+	g_assert_cmpint(n, ==, 2);
+	g_assert_no_error(error);
+	/* a box over the limit is refused before doing anything */
+	g_assert_cmpint(lc_world_edit_fill(edit, &huge0, &huge1, glass, &error), ==, -1);
+	g_assert_error(error, LC_ERROR, LC_ERROR_INVALID_ARGUMENT);
+	g_clear_error(&error);
+	lc_world_edit_close(edit);
+
+	/* the server sees the edits */
+	{
+		g_autoptr(LcServer) again = lc_server_new(config, dir);
+		Bot *b;
+
+		g_assert_true(lc_server_start(again, FALSE, &error));
+		b = join_local(again, "Checker");
+		WAIT_FOR(b, b->id != 0);
+		WAIT_FOR(b, bot_block(b, 2, 64, 2) == glass && bot_block(b, 0, 66, 0) == glass);
+		bot_free(b);
+		lc_server_stop(again, NULL);
+	}
+	rm_rf(dir);
+}
+
+int
+main(
+	int   argc,
+	char *argv[]
+){
+	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/server/generator", test_generator);
+	g_test_add_func("/server/play", test_play);
+	g_test_add_func("/server/persistence", test_persistence);
+	g_test_add_func("/server/regions", test_regions);
+	g_test_add_func("/server/tcp", test_tcp);
+	g_test_add_func("/server/world-edit", test_world_edit);
+	return g_test_run();
+}

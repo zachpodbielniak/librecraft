@@ -1,0 +1,49 @@
+#+title: Gameplay
+#+description: Modes, controls, commands and the planned systems
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+* Modes
+:PROPERTIES:
+:CUSTOM_ID: modes
+:END:
+| Mode | Today | Planned |
+|------+-------+---------|
+| survival (default) | walks, jumps, breaks and places blocks | health, hunger, mining time by tool and material, drops, inventory |
+| creative | double tap Space to fly (Shift down, Ctrl faster) | every block and item available |
+| spectator | flies through everything, changes nothing | |
+
+Difficulty (peaceful, easy, normal, hard) is stored per world; monsters (M2) spawn only above peaceful.
+
+* Controls
+:PROPERTIES:
+:CUSTOM_ID: controls
+:END:
+Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click break (held: every quarter second), right click place, middle click pick block, 1-9 and the wheel select a hotbar slot, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), F11 fullscreen, Escape pause (Q quits from the pause screen).
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | Does |
+|---------+-----+------|
+| =/help=, =/list=, =/seed=, =/regions= | everyone | |
+| =/say TEXT= | operators | announces |
+| =/gamemode MODE [PLAYER]= | operators | survival, creative, spectator |
+| =/tp X Y Z=, =/tp PLAYER= | operators | =~= and =~N= are relative |
+| =/time set day/noon/sunset/night/midnight/TICKS= | operators | a day is 24000 ticks, tick 0 is 06:00 |
+| =/spawn=, =/save=, =/stop= | operators | |
+
+The single-player world's owner and =server.access.operators= are operators; the dedicated server's console is too.
+
+* Planned: survival and industry
+:PROPERTIES:
+:CUSTOM_ID: planned
+:END:
+- *Crafting* (M2): a 2 × 2 grid in the inventory and a 3 × 3 table, shaped and shapeless recipes, machine processing recipes, all data in =data/recipes/=.
+- *Materials* (M2): stone tiers, woods, copper, tin, bronze, iron, steel, aluminium, lead; hardness, tool tier, blast resistance and flammability feed libregnum's destruction (cracks, explosions, structural collapse).
+- *Monsters* (M2): spawn in the dark by difficulty; none on peaceful.
+- *Oil* (M4): reservoirs deep underground with pressure, volume and grade; found with core samples and seismic surveys; pumped by derricks and pumpjacks through pipes into tanks; split in a distillation column into gas, gasoline, kerosene, diesel, lubricant, heavy fuel and bitumen; cracked into plastics and rubber. Generators burn fuel into power carried by cables to machines. Wells deplete; spills and flares are hazards.

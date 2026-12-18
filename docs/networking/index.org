@@ -1,0 +1,69 @@
+#+title: Networking
+#+description: Connections, the protocol and SRV records
+#+authors: Zach Podbielniak
+#+categories: librecraft docs networking
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+* Connections
+:PROPERTIES:
+:CUSTOM_ID: connections
+:END:
+Every exchange goes through =LcConnection=, a GInterface with two implementations:
+
+- =LcLocalConnection= — an in-process pair for single-player: packets are passed by reference between threads.
+- =LcSocketConnection= — any GIO stream (TCP today). A reader thread decodes frames into a queue and a writer thread drains the send queue, so the simulation never blocks on the network. TCP_NODELAY is set. Closing sends a disconnect packet with the reason before the stream ends.
+
+The simulation polls (=lc_connection_receive(conn, 0)=) at the start of each tick; sending never blocks.
+
+* Frames
+:PROPERTIES:
+:CUSTOM_ID: frames
+:END:
+| Bytes | Field |
+|-------+-------|
+| 4 | length of the rest, big-endian |
+| 2 | packet type, big-endian |
+| 1 | flags; bit 0: the body is zlib-compressed (then a 4-byte original size follows) |
+| ... | the body: a GVariant of the type's fixed signature |
+
+Bodies are parsed as untrusted data: an unknown type, unknown flags, a corrupt compressed body, more than 4 MiB, or a body not in normal form is a protocol error and drops the connection. Bodies of at least =server.network.compression_threshold= bytes are compressed when that helps.
+
+* Packets
+:PROPERTIES:
+:CUSTOM_ID: packets
+:END:
+| Type | Direction | Body |
+|------+-----------+------|
+| HELLO | client → server | protocol version, player name, client version |
+| WELCOME | server → client | =a{sv}=: player id, block names in id order, min/max y, border, spawn, game mode, motd, view distance, difficulty, crispy-computers |
+| DISCONNECT | either | reason |
+| KEEPALIVE | either | timestamp (the client echoes it) |
+| CHUNK / CHUNK_UNLOAD | server → client | chunk coordinates and libregnum chunk bytes |
+| BLOCK_CHANGE | server → client | x, y, z, block id |
+| MOVE | client → server | feet position, yaw, pitch, on ground |
+| TELEPORT | server → client | the position the client must take |
+| DIG / PLACE | client → server | the block (and id) |
+| PLAYER_ADD / PLAYER_MOVE / PLAYER_REMOVE | server → client | other players in view |
+| CHAT | either | a line (from the client: text or a =/command=) |
+| GAME_MODE, TIME | server → client | the player's mode, world time |
+
+The handshake must complete within ten seconds. The server refuses wrong protocol versions, invalid or duplicate names, a full server and players off the whitelist, always with a reason. The client refuses a server whose block list differs from its own, and a server running crispy computers unless =client.computers.allow_joining_crispy_servers= is set.
+
+Movement is predicted by the client; the server accepts a move within the world and within 12 blocks (64 in creative and spectator) of the last one and otherwise sends a TELEPORT back. Digging and placing are checked for reach (6 blocks), loaded chunks, world height, game mode, bedrock and players in the way; a refusal sends the real block back.
+
+* SRV records
+:PROPERTIES:
+:CUSTOM_ID: srv
+:END:
+An address is =host=, =host:port=, =[ipv6]= or =[ipv6]:port=. With an explicit port, or a literal IP address, it is used as given. Otherwise the client looks up =_librecraft._tcp.<host>= and tries the targets in RFC 2782 order (priority, then weight); with no record it uses =host:26565=. A record whose target is =.= means the domain offers no server.
+
+#+begin_example
+; players type "example.com"; the server runs on mc.example.com port 30000
+_librecraft._tcp.example.com.  3600 IN SRV 0 5 30000 mc.example.com.
+; a backup tried when the first does not answer
+_librecraft._tcp.example.com.  3600 IN SRV 10 5 30000 mc2.example.com.
+#+end_example
+
+=client.multiplayer.resolve_srv: false= turns the lookup off. =lc_server_address_resolve_async()= takes a =GResolver=, which is how the tests check this without DNS.

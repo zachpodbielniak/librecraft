@@ -1,0 +1,54 @@
+# The default overworld: rolling hills around sea level 64, mountains,
+# spaghetti caves, five biomes and ores.  Block names come from
+# ../blocks.yaml.  The world's own seed (level.yaml) replaces `seed`.
+#
+# librecraft adds a bedrock floor at the world's min_y and nothing below
+# it; deep layers (deepslate below y = 0) and oil reservoirs come from
+# the game's own generator on top of this recipe.
+generator: noise
+seed: 1
+terrain: { base: 72, amplitude: 14, scale: 0.0085, octaves: 5 }
+mountains: { amplitude: 110, scale: 0.0024 }
+sea: { level: 64, block: water }
+caves: { scale: 0.028, threshold: 0.07, min-depth: 8 }
+biome-scale: 0.0022
+biomes:
+  - name: tundra
+    temperature: [0.0, 0.3]
+    surface: snow
+    filler: dirt
+    filler-depth: 2
+    stone: stone
+    trees: { density: 0.08, log: spruce_log, leaves: spruce_leaves }
+  - name: desert
+    temperature: [0.68, 1.0]
+    moisture: [0.0, 0.4]
+    surface: sand
+    filler: sandstone
+    filler-depth: 6
+    stone: stone
+  - name: taiga
+    temperature: [0.3, 0.5]
+    moisture: [0.45, 1.0]
+    surface: grass
+    filler: dirt
+    stone: stone
+    trees: { density: 0.4, log: spruce_log, leaves: spruce_leaves }
+  - name: forest
+    moisture: [0.5, 1.0]
+    surface: grass
+    filler: dirt
+    stone: stone
+    trees: { density: 0.45, log: oak_log, leaves: oak_leaves }
+  - name: plains
+    surface: grass
+    filler: dirt
+    stone: stone
+    trees: { density: 0.04, log: oak_log, leaves: oak_leaves }
+ores:
+  - { block: coal_ore, chance: 0.010, min-y: -64, max-y: 160 }
+  - { block: copper_ore, chance: 0.007, min-y: -32, max-y: 96 }
+  - { block: tin_ore, chance: 0.005, min-y: -48, max-y: 64 }
+  - { block: iron_ore, chance: 0.006, min-y: -128, max-y: 72 }
+  - { block: gold_ore, chance: 0.0015, min-y: -240, max-y: 32 }
+  - { block: oil_shale, chance: 0.003, min-y: -240, max-y: -40 }

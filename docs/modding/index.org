@@ -1,0 +1,29 @@
+#+title: Modding
+#+description: Client, server and shared mods
+#+authors: Zach Podbielniak
+#+categories: librecraft docs modding
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+Status: designed, not built (milestone M6). Mods will be C compiled at load time by crispy (or prebuilt shared objects).
+
+* Sides
+:PROPERTIES:
+:CUSTOM_ID: sides
+:END:
+A mod's =mod.yaml= (libregnum's manifest plus our keys) says where it runs:
+
+| =side= | Loaded by | Examples |
+|--------+-----------+----------|
+| =client= | the client | HUD, minimap, shaders, key macros |
+| =server= | dedicated and integrated servers | commands, world generation, game rules |
+| =both= | both | new blocks, items, machines |
+
+At login the server lists its =both= mods (id, version, hash) and a client without the same set is refused (=server.mods.require_matching_client_mods=). A server-only mod may still add data-only content (blocks, items, recipes in YAML, with an asset pack the server sends) that unmodded clients draw. The server never sends code.
+
+* API
+:PROPERTIES:
+:CUSTOM_ID: api
+:END:
+Registries of blocks, items, recipes and entities; subclassing the abstract game types; a typed signal bus (cancellable events such as =block-break= use an accumulator); the installed headers and =librecraft-1.0.pc= so crispy can compile against the game. Mods are trusted native code with the host's privileges; only install mods you trust.

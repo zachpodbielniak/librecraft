@@ -1,0 +1,41 @@
+#+title: Architecture overview
+#+description: Libraries, programs and dependencies
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+* One core, several programs
+:PROPERTIES:
+:CUSTOM_ID: core
+:END:
+| Piece | What it holds | Depends on |
+|-------+---------------+------------|
+| =liblibrecraft= (=src/common=, =src/server=) | configuration, value types, the protocol and connections, world generation and saves, the authoritative server | libregnum, GLib/GIO |
+| =liblibrecraft-client= (=src/client=) | the client: window, rendering, player, HUD | liblibrecraft, libregnum rendering |
+| =librecraft= (=clients/librecraft.c=) | the game: options, then LcClient | the client library |
+| =librecraft-server= (=clients/librecraft-server.c=) | the dedicated server: options, console, signals | liblibrecraft |
+| =librecraft-editor.so= (=editor/=) | the lrgeditor module: bulk world methods | liblibrecraft, libregnum's editor |
+| =lc-genconfig= (=tools/=) | renders the default config and the options reference from the schema | the schema only |
+
+The server never calls the renderer, so a dedicated server and server-side mods link only the headless library (libregnum itself still links raylib; a graphics-free libregnum build is on the upstream list).
+
+* Single-player is multiplayer
+:PROPERTIES:
+:CUSTOM_ID: single-player
+:END:
+Playing alone starts an LcServer inside the client process, on its own threads, and connects to it through an in-process LcConnection pair (=lc_local_connection_new_pair()=): packets cross threads by reference without serialisation. Everything else (the protocol, validation, saving, tick regions) is the same code a dedicated server runs, so single-player can never drift from multiplayer. =client.integrated_server.open_to_lan= also opens the network listener.
+
+* Dependencies
+:PROPERTIES:
+:CUSTOM_ID: dependencies
+:END:
+| Submodule | Use |
+|-----------+-----|
+| =deps/libregnum= | the engine: voxel worlds (cubic 32³ chunks, palette compressed), generation, meshing, lighting, raycasts, AABB movement, region files, rendering, the editor |
+| =deps/yaml-glib= | YAML with comment capture (configuration round trips) and the level/player files |
+| =deps/crispy= | runtime-compiled C: mods (M6) and opt-in native computers (M5) |
+| =deps/tallow= | the tallow language's suet VM: sandboxed computer programs (M5) |
+
+libregnum vendors its own yaml-glib and crispy; the build points it at ours (=YAMLGLIB_DIR=, =CRISPY_DIR=) so one copy of each is linked, and liblibregnum.so exports them to us.

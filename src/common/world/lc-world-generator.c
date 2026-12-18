@@ -1,0 +1,344 @@
+/* lc-world-generator.c - terrain for librecraft worlds
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A subclass of libregnum's LrgVoxelGenerator.  The terrain itself comes
+ * from a noise recipe (data/worldgen/<kind>.rvgen, the same file lrgeditor
+ * reads), and this class adds what makes it a bounded librecraft world:
+ *
+ *   - nothing below min_y or above max_y,
+ *   - a bedrock floor: solid at min_y, thinning out over the next 4 rows,
+ *   - deepslate replacing stone below y = 0, blended over 8 rows.
+ *
+ * Like every LrgVoxelGenerator it is pure: the result depends only on
+ * the recipe, the seed and the chunk coordinate, and it may run on many
+ * worker threads at once.  The "void" kind has no recipe and makes only
+ * a small stone platform at the spawn.
+ */
+
+#include "librecraft.h"
+
+#include <string.h>
+
+struct _LcWorldGenerator
+{
+	LrgVoxelGenerator       parent_instance;
+
+	gchar                  *kind;         /* default, flat, void */
+	gchar                  *recipe_path;  /* (nullable) */
+	LrgVoxelNoiseGenerator *terrain;      /* (owned) (nullable): NULL for void */
+	gint                    min_y;
+	gint                    max_y;
+
+	/* block ids, looked up once (0 when the registry lacks one) */
+	guint16                 bedrock;
+	guint16                 stone;
+	guint16                 deepslate;
+};
+
+G_DEFINE_FINAL_TYPE(LcWorldGenerator, lc_world_generator, LRG_TYPE_VOXEL_GENERATOR)
+
+#define BEDROCK_ROWS   (5)
+#define DEEPSLATE_TOP  (0)
+#define DEEPSLATE_BLEND (8)
+#define VOID_PLATFORM_Y (64)
+
+/*
+ * post_process:
+ *
+ * Applies the world bounds, bedrock and deepslate to a chunk the recipe
+ * filled.  Every random choice is lrg_voxel_hash3() of the cell and the
+ * seed, so it is reproducible on any thread and any platform.
+ */
+static void
+post_process(
+	LcWorldGenerator *self,
+	gint              cx,
+	gint              cy,
+	gint              cz,
+	LrgVoxelChunk    *chunk
+){
+	guint32 seed;
+	gint base_y;
+	gint ly;
+
+	seed = lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self));
+	base_y = cy * LC_CHUNK_SIZE;
+	for (ly = 0; ly < LC_CHUNK_SIZE; ly++)
+	{
+		gint y = base_y + ly;
+		gint lx;
+		gint lz;
+
+		/* the rows nothing touches skip the per-cell work */
+		if (y > MAX(self->min_y + BEDROCK_ROWS, DEEPSLATE_TOP) && y <= self->max_y)
+			continue;
+		for (lz = 0; lz < LC_CHUNK_SIZE; lz++)
+		{
+			for (lx = 0; lx < LC_CHUNK_SIZE; lx++)
+			{
+				gint x = cx * LC_CHUNK_SIZE + lx;
+				gint z = cz * LC_CHUNK_SIZE + lz;
+				guint16 id;
+
+				if (y < self->min_y || y > self->max_y)
+				{
+					lrg_voxel_chunk_set(chunk, (guint)lx, (guint)ly, (guint)lz, LRG_VOXEL_AIR);
+					continue;
+				}
+				/* bedrock: always at min_y, then rarer each row up */
+				if (y < self->min_y + BEDROCK_ROWS && self->bedrock != 0)
+				{
+					guint32 roll = lrg_voxel_hash3(x, y, z, seed ^ 0xbed70cu) % BEDROCK_ROWS;
+
+					if (y == self->min_y || (gint)roll >= y - self->min_y)
+					{
+						lrg_voxel_chunk_set(chunk, (guint)lx, (guint)ly, (guint)lz, self->bedrock);
+						continue;
+					}
+				}
+				/* deepslate replaces plain stone (ores stay ores) */
+				if (y < DEEPSLATE_TOP && self->deepslate != 0)
+				{
+					id = lrg_voxel_chunk_get(chunk, (guint)lx, (guint)ly, (guint)lz);
+					if (id == self->stone)
+					{
+						gint depth = DEEPSLATE_TOP - y;
+
+						if (depth >= DEEPSLATE_BLEND ||
+						    (gint)(lrg_voxel_hash3(x, y, z, seed ^ 0xdee95u) % DEEPSLATE_BLEND) < depth)
+							lrg_voxel_chunk_set(chunk, (guint)lx, (guint)ly, (guint)lz, self->deepslate);
+					}
+				}
+			}
+		}
+	}
+}
+
+static void
+lc_world_generator_generate_chunk(
+	LrgVoxelGenerator *generator,
+	gint               cx,
+	gint               cy,
+	gint               cz,
+	LrgVoxelChunk     *chunk
+){
+	LcWorldGenerator *self = LC_WORLD_GENERATOR(generator);
+	gint low;
+	gint high;
+
+	low = cy * LC_CHUNK_SIZE;
+	high = low + LC_CHUNK_SIZE - 1;
+	/* wholly outside the world: stays air */
+	if (high < self->min_y || low > self->max_y)
+		return;
+
+	if (self->terrain == NULL)
+	{
+		/* void: a 5 x 5 stone platform under the spawn */
+		if (cx == 0 && cz == 0 && VOID_PLATFORM_Y - 1 >= low && VOID_PLATFORM_Y - 1 <= high)
+		{
+			guint lx;
+			guint lz;
+
+			for (lz = 0; lz < 5; lz++)
+				for (lx = 0; lx < 5; lx++)
+					lrg_voxel_chunk_set(chunk, lx, (guint)(VOID_PLATFORM_Y - 1 - low), lz, self->stone);
+		}
+		return;
+	}
+
+	LRG_VOXEL_GENERATOR_GET_CLASS(self->terrain)->generate_chunk(LRG_VOXEL_GENERATOR(self->terrain),
+	                                                            cx, cy, cz, chunk);
+	post_process(self, cx, cy, cz, chunk);
+	lrg_voxel_chunk_compact(chunk);
+}
+
+static void
+on_seed_changed(
+	GObject    *object,
+	GParamSpec *pspec,
+	gpointer    user_data
+){
+	LcWorldGenerator *self = LC_WORLD_GENERATOR(object);
+
+	(void)pspec;
+	(void)user_data;
+	if (self->terrain != NULL)
+		lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self->terrain),
+		                             lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
+}
+
+static void
+lc_world_generator_finalize(
+	GObject *object
+){
+	LcWorldGenerator *self = LC_WORLD_GENERATOR(object);
+
+	g_clear_object(&self->terrain);
+	g_clear_pointer(&self->kind, g_free);
+	g_clear_pointer(&self->recipe_path, g_free);
+	G_OBJECT_CLASS(lc_world_generator_parent_class)->finalize(object);
+}
+
+static void
+lc_world_generator_class_init(
+	LcWorldGeneratorClass *klass
+){
+	G_OBJECT_CLASS(klass)->finalize = lc_world_generator_finalize;
+	LRG_VOXEL_GENERATOR_CLASS(klass)->generate_chunk = lc_world_generator_generate_chunk;
+}
+
+static void
+lc_world_generator_init(
+	LcWorldGenerator *self
+){
+	/* the recipe's seed follows ours */
+	g_signal_connect(self, "notify::seed", G_CALLBACK(on_seed_changed), NULL);
+}
+
+/**
+ * lc_world_generator_new:
+ * @registry: the block registry (names in recipes resolve against it)
+ * @kind: `default`, `flat` or `void`
+ * @seed: the world seed
+ * @min_y: the lowest block of the world
+ * @max_y: the highest block of the world
+ * @error: return location for a #GError
+ *
+ * Returns: (transfer full) (nullable): the generator, or %NULL when the
+ *   kind is unknown or its recipe does not load
+ */
+LcWorldGenerator *
+lc_world_generator_new(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *kind,
+	guint32                 seed,
+	gint                    min_y,
+	gint                    max_y,
+	GError                **error
+){
+	g_autoptr(LcWorldGenerator) self = NULL;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), NULL);
+	g_return_val_if_fail(kind != NULL, NULL);
+
+	if (min_y > max_y)
+	{
+		g_set_error(error, LC_ERROR, LC_ERROR_WORLD, "min_y %d is above max_y %d", min_y, max_y);
+		return NULL;
+	}
+	self = g_object_new(LC_TYPE_WORLD_GENERATOR, NULL);
+	self->kind = g_strdup(kind);
+	self->min_y = min_y;
+	self->max_y = max_y;
+	self->bedrock = lrg_voxel_block_registry_lookup(registry, "bedrock");
+	self->stone = lrg_voxel_block_registry_lookup(registry, "stone");
+	self->deepslate = lrg_voxel_block_registry_lookup(registry, "deepslate");
+
+	if (strcmp(kind, "default") == 0 || strcmp(kind, "flat") == 0)
+	{
+		g_autoptr(GError) local = NULL;
+		g_autofree gchar *file = g_strdup_printf("%s.rvgen", kind);
+
+		self->recipe_path = g_build_filename(lc_get_data_dir(), "worldgen", file, NULL);
+		self->terrain = lrg_voxel_noise_generator_new_from_file(registry, self->recipe_path, &local);
+		if (self->terrain == NULL)
+		{
+			g_set_error(error, LC_ERROR, LC_ERROR_WORLD, "%s: %s", self->recipe_path, local->message);
+			return NULL;
+		}
+	}
+	else if (strcmp(kind, "void") != 0)
+	{
+		g_set_error(error, LC_ERROR, LC_ERROR_WORLD, "unknown world generator \"%s\" (default, flat or void)", kind);
+		return NULL;
+	}
+	lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self), seed);
+	return g_steal_pointer(&self);
+}
+
+/**
+ * lc_world_generator_get_kind:
+ * @self: a generator
+ *
+ * Returns: (transfer none): `default`, `flat` or `void`
+ */
+const gchar *
+lc_world_generator_get_kind(
+	LcWorldGenerator *self
+){
+	g_return_val_if_fail(LC_IS_WORLD_GENERATOR(self), NULL);
+	return self->kind;
+}
+
+/**
+ * lc_world_generator_get_recipe_path:
+ * @self: a generator
+ *
+ * Returns: (transfer none) (nullable): the `.rvgen` file, %NULL for void
+ */
+const gchar *
+lc_world_generator_get_recipe_path(
+	LcWorldGenerator *self
+){
+	g_return_val_if_fail(LC_IS_WORLD_GENERATOR(self), NULL);
+	return self->recipe_path;
+}
+
+/**
+ * lc_world_generator_surface_height:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ *
+ * The terrain height of a column before caves, for choosing a spawn.
+ * Water fills up to sea level above it.
+ *
+ * Returns: the Y of the top solid block
+ */
+gint
+lc_world_generator_surface_height(
+	LcWorldGenerator *self,
+	gint              x,
+	gint              z
+){
+	g_return_val_if_fail(LC_IS_WORLD_GENERATOR(self), 0);
+	if (self->terrain == NULL)
+		return VOID_PLATFORM_Y - 1;
+	return (gint)lrg_voxel_noise_generator_height_at(self->terrain, (gfloat)x, (gfloat)z);
+}
+
+/**
+ * lc_world_seed_from_string:
+ * @text: (nullable): a seed as typed: a number, or any text
+ *
+ * A number is used as is (modulo 2^32); other text is hashed (FNV-1a), so
+ * a word makes a memorable seed.  Empty text picks a random seed.
+ *
+ * Returns: the seed
+ */
+guint32
+lc_world_seed_from_string(
+	const gchar *text
+){
+	gchar *end;
+	gint64 n;
+	guint32 h;
+	const guchar *p;
+
+	if (text == NULL || *text == '\0')
+		return g_random_int();
+	end = NULL;
+	n = g_ascii_strtoll(text, &end, 10);
+	if (end != NULL && *end == '\0')
+		return (guint32)n;
+	h = 2166136261u;
+	for (p = (const guchar *)text; *p != '\0'; p++)
+	{
+		h ^= *p;
+		h *= 16777619u;
+	}
+	return h;
+}

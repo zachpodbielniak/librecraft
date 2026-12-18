@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Librecraft
+GenericName=Voxel Sandbox Game
+Comment=Build, mine, drill for oil and program computers in a voxel world
+Exec=@BIN@
+Icon=org.librecraft.Librecraft
+Terminal=false
+Categories=Game;Simulation;
+Keywords=voxel;sandbox;survival;crafting;
+StartupWMClass=librecraft

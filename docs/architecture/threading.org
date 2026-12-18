@@ -1,0 +1,69 @@
+#+title: Threading and tick regions
+#+description: How the server ticks the world in parallel
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture threading
+#+created: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-18T07:45:00-0500
+#+version: 0.1.0
+
+* Why
+:PROPERTIES:
+:CUSTOM_ID: why
+:END:
+A single simulation thread caps how many players and machines a world can hold. librecraft splits the world into *tick regions* that tick in parallel, so separate groups of players use separate cores, while everything a region does stays inside it.
+
+* Sections and regions
+:PROPERTIES:
+:CUSTOM_ID: regions
+:END:
+- A *section* is =region_section_size= × =region_section_size= chunk columns (default 4 × 4, 128 × 128 blocks, the full world height).
+- A section is *wanted* while it is within some player's view, and for =chunk_unload_delay= seconds after.
+- Wanted sections within =region_merge_radius= sections of each other (default 2) are connected; each connected group is one *region*.
+- Players who can see each other, or whose views touch, are therefore always in the same region, and two regions are at least 64 blocks apart (the server refuses settings that allow less). Nothing a tick does (an explosion, a mob's sight, light) reaches that far, so no region ever needs another's blocks.
+
+When players move apart a region splits; when they meet regions merge. Each existing region keeps the component where it owns the most sections, so as few chunks as possible move.
+
+* Shards
+:PROPERTIES:
+:CUSTOM_ID: shards
+:END:
+libregnum's =LrgVoxelWorld= belongs to one thread. Each region owns its own world (its *shard*) holding exactly its sections' chunks. Moving a chunk between shards is =lrg_voxel_world_insert_chunk()= on the new one and =lrg_voxel_world_remove_chunk()= on the old, keeping the chunk's modified flag: a pointer move, no copy, no lock.
+
+* The tick
+:PROPERTIES:
+:CUSTOM_ID: tick
+:END:
+At =tick_rate= (20) per second the global tick thread runs:
+
+1. *Global phase* (one thread, no region ticking): drop players who left, greet new connections (HELLO → WELCOME), chat and commands, regroup sections into regions (moving or unloading chunks), hand chunks the workers finished to their regions.
+2. *Parallel phase*: every region ticks once on the tick pool (=tick_threads=), and the global tick waits for all. A region reads its players' packets (moves, digs, placements), keeps their views (requests missing chunks, sends loaded ones nearest first, unloads far ones) and tells them about each other.
+3. *Global phase*: the clock, keep-alives, autosave, statistics.
+
+=debug.single_threaded_ticks= runs step 2 serially on the global thread (same code), which tells threading bugs from logic bugs. =/regions= on the console or in chat lists the regions with their sections, chunks, players and tick time; =debug.profile_ticks= logs slow regions.
+
+* Workers
+:PROPERTIES:
+:CUSTOM_ID: workers
+:END:
+| Pool | Threads | Work |
+|------+---------+------|
+| tick | =tick_threads= (0: one per core) | region ticks |
+| worker | =worker_threads= (0: half the cores, at least two) | load a chunk from the region files, or generate it (generators are pure) |
+| I/O | one | write region files in order |
+| network | one per connection direction | read and decode frames, encode and write them |
+| listener | one | accept connections on its own GMainContext |
+
+Workers see only chunks nobody else holds (new ones), the generator, and the internally locked region store. They report through queues the global tick drains.
+
+* The client
+:PROPERTIES:
+:CUSTOM_ID: client
+:END:
+The client draws and reads input on the main thread (raylib's rule). Its connection's reader and writer threads queue packets; each frame drains them (chunk decoding capped per frame), moves the player, and lets lighting and meshing catch up within their budgets. Address resolution and connecting are asynchronous GIO on the default main context, iterated every frame. The integrated server runs on its own threads exactly as above.
+
+* What is not parallel yet
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+- Regions tick in lock-step (all regions, then the next tick); a slow region delays the others' next tick. Independent per-region schedules are planned.
+- The client meshes on the main thread within a budget; worker meshing (=client.graphics.mesh_workers=) is planned.

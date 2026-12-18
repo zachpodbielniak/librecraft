@@ -1,0 +1,925 @@
+/* lc-config-schema.c - every configuration option librecraft knows
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Adding an option is one row here.  Then run `make config-files` to
+ * regenerate data/default-config.yaml and docs/configuration/options.org;
+ * test-config-schema fails until you do, so the shipped default config can
+ * never fall out of sync with what the program reads.
+ *
+ * Rows are ordered as they render: a section row precedes its children and
+ * children are contiguous.  Keys are snake_case.  The client reads
+ * ~/.config/librecraft/config.yaml; a dedicated server reads ./server.yaml.
+ * Both use this one schema: the integrated (single-player) server takes its
+ * settings from the client file's `server` section.
+ */
+
+#include "librecraft.h"
+
+#include <string.h>
+#include <stdlib.h>
+
+#define S  LC_CONFIG_TYPE_SECTION
+#define B  LC_CONFIG_TYPE_BOOLEAN
+#define I  LC_CONFIG_TYPE_INT
+#define D  LC_CONFIG_TYPE_DOUBLE
+#define T  LC_CONFIG_TYPE_STRING
+#define E  LC_CONFIG_TYPE_ENUM
+#define L  LC_CONFIG_TYPE_STRING_LIST
+#define NF LC_CONFIG_FLAG_NONE
+#define CM LC_CONFIG_FLAG_COMMENTED
+#define RS LC_CONFIG_FLAG_RESTART
+#define SC LC_CONFIG_FLAG_SECURITY
+
+static const LcConfigOption schema[] = {
+	/* ── client ─────────────────────────────────────────────────────── */
+	{ "client", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Settings of the game client (the `librecraft` program)." },
+
+	{ "client.player", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Who you are in game." },
+	{ "client.player.name", T, NF, "Player", NULL, 0, 0, NULL,
+	  "Your player name: 3 to 16 letters, digits or underscores. Shown to other players and used as your save key on servers." },
+
+	{ "client.display", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The game window." },
+	{ "client.display.width", I, RS, "1280", NULL, 320, 16384, NULL,
+	  "Window width in pixels (ignored in fullscreen)." },
+	{ "client.display.height", I, RS, "720", NULL, 240, 16384, NULL,
+	  "Window height in pixels (ignored in fullscreen)." },
+	{ "client.display.fullscreen", B, NF, "false", NULL, 0, 0, NULL,
+	  "Start in fullscreen (toggle in game with the fullscreen key)." },
+	{ "client.display.vsync", B, RS, "true", NULL, 0, 0, NULL,
+	  "Synchronise frames with the display refresh." },
+	{ "client.display.fps_limit", I, NF, "0", NULL, 0, 1000, NULL,
+	  "Frame rate cap; 0 leaves it to vsync (or unlimited without vsync)." },
+	{ "client.display.gui_scale", I, NF, "0", NULL, 0, 6, NULL,
+	  "Scale of menus and the HUD; 0 picks one from the window size." },
+
+	{ "client.graphics", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Rendering quality and performance." },
+	{ "client.graphics.view_distance", I, NF, "12", NULL, 2, 48, NULL,
+	  "How many chunks (32 blocks each) you see horizontally. The server's own view distance caps it." },
+	{ "client.graphics.vertical_view_distance", I, NF, "6", NULL, 1, 24, NULL,
+	  "How many chunks you see above and below you." },
+	{ "client.graphics.fov", I, NF, "75", NULL, 30, 120, NULL,
+	  "Vertical field of view in degrees." },
+	{ "client.graphics.ambient_occlusion", B, NF, "true", NULL, 0, 0, NULL,
+	  "Darken corners where blocks meet." },
+	{ "client.graphics.smooth_lighting", B, NF, "true", NULL, 0, 0, NULL,
+	  "Blend light between neighbouring blocks instead of flat per-face light." },
+	{ "client.graphics.clouds", E, NF, "fancy", "off|fast|fancy", 0, 0, NULL,
+	  "Cloud rendering." },
+	{ "client.graphics.particles", E, NF, "all", "all|decreased|minimal", 0, 0, NULL,
+	  "How many particles (block breaking, smoke, flames) are drawn." },
+	{ "client.graphics.shadows", B, NF, "true", NULL, 0, 0, NULL,
+	  "Sun shadows (cascaded shadow maps). Turn off on slow GPUs." },
+	{ "client.graphics.mesh_workers", I, RS, "0", NULL, 0, 256, NULL,
+	  "Threads that build chunk meshes; 0 uses one per CPU core minus two (at least one)." },
+	{ "client.graphics.chunk_uploads_per_frame", I, NF, "8", NULL, 1, 256, NULL,
+	  "Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even." },
+	{ "client.graphics.show_fps", B, NF, "false", NULL, 0, 0, NULL,
+	  "Show frames per second in the corner." },
+
+	{ "client.audio", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Sound volumes from 0.0 (muted) to 1.0 (full)." },
+	{ "client.audio.master_volume", D, NF, "1.0", NULL, 0.0, 1.0, NULL,
+	  "Overall volume." },
+	{ "client.audio.music_volume", D, NF, "0.5", NULL, 0.0, 1.0, NULL,
+	  "Music volume." },
+	{ "client.audio.effects_volume", D, NF, "1.0", NULL, 0.0, 1.0, NULL,
+	  "Block, mob and machine sounds." },
+	{ "client.audio.ambient_volume", D, NF, "0.8", NULL, 0.0, 1.0, NULL,
+	  "Wind, water, caves and weather." },
+
+	{ "client.controls", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Mouse and keyboard." },
+	{ "client.controls.mouse_sensitivity", D, NF, "1.0", NULL, 0.05, 5.0, NULL,
+	  "Mouse look speed multiplier." },
+	{ "client.controls.invert_y", B, NF, "false", NULL, 0, 0, NULL,
+	  "Moving the mouse up looks down." },
+	{ "client.controls.keys", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE, LEFT_SHIFT, RIGHT_SHIFT, LEFT_CONTROL, RIGHT_CONTROL, LEFT_ALT, RIGHT_ALT, UP, DOWN, LEFT, RIGHT, SLASH, GRAVE, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE." },
+	{ "client.controls.keys.forward", T, NF, "W", NULL, 0, 0, NULL, "Walk forward." },
+	{ "client.controls.keys.back", T, NF, "S", NULL, 0, 0, NULL, "Walk backward." },
+	{ "client.controls.keys.left", T, NF, "A", NULL, 0, 0, NULL, "Strafe left." },
+	{ "client.controls.keys.right", T, NF, "D", NULL, 0, 0, NULL, "Strafe right." },
+	{ "client.controls.keys.jump", T, NF, "SPACE", NULL, 0, 0, NULL, "Jump; double tap to fly in creative." },
+	{ "client.controls.keys.sneak", T, NF, "LEFT_SHIFT", NULL, 0, 0, NULL, "Sneak; descend while flying." },
+	{ "client.controls.keys.sprint", T, NF, "LEFT_CONTROL", NULL, 0, 0, NULL, "Sprint." },
+	{ "client.controls.keys.attack", T, NF, "MOUSE_LEFT", NULL, 0, 0, NULL, "Break blocks and attack." },
+	{ "client.controls.keys.use", T, NF, "MOUSE_RIGHT", NULL, 0, 0, NULL, "Place blocks and use things." },
+	{ "client.controls.keys.pick_block", T, NF, "MOUSE_MIDDLE", NULL, 0, 0, NULL, "Select the block you are looking at." },
+	{ "client.controls.keys.inventory", T, NF, "E", NULL, 0, 0, NULL, "Open the inventory." },
+	{ "client.controls.keys.drop", T, NF, "Q", NULL, 0, 0, NULL, "Drop the held item." },
+	{ "client.controls.keys.chat", T, NF, "T", NULL, 0, 0, NULL, "Open chat." },
+	{ "client.controls.keys.command", T, NF, "SLASH", NULL, 0, 0, NULL, "Open chat with a `/` typed." },
+	{ "client.controls.keys.debug", T, NF, "F3", NULL, 0, 0, NULL, "Toggle the debug overlay." },
+	{ "client.controls.keys.screenshot", T, NF, "F2", NULL, 0, 0, NULL, "Save a screenshot." },
+	{ "client.controls.keys.fullscreen", T, NF, "F11", NULL, 0, 0, NULL, "Toggle fullscreen." },
+
+	{ "client.multiplayer", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Joining servers." },
+	{ "client.multiplayer.servers", L, CM, "", NULL, 0, 0, "Home=play.example.com,LAN=192.168.1.10:26565",
+	  "Your server list as name=address entries. An address is host, host:port or [ipv6]:port; without a port the _librecraft._tcp SRV record of host is looked up, then port 26565 is used." },
+	{ "client.multiplayer.last_server", T, NF, "", NULL, 0, 0, NULL,
+	  "The address joined last (filled in by the game)." },
+	{ "client.multiplayer.resolve_srv", B, NF, "true", NULL, 0, 0, NULL,
+	  "Look up _librecraft._tcp SRV records for addresses given without a port." },
+	{ "client.multiplayer.connect_timeout", I, NF, "10", NULL, 1, 300, NULL,
+	  "Seconds to wait for a server to answer." },
+
+	{ "client.computers", S, NF, NULL, NULL, 0, 0, NULL,
+	  "In-game computers, as far as this client is concerned." },
+	{ "client.computers.crispy_enabled", B, SC, "false", NULL, 0, 0, NULL,
+	  "Allow computers in single-player worlds to run crispy (native C) programs. Native programs run with this program's full privileges: enable only for code you trust." },
+	{ "client.computers.allow_joining_crispy_servers", B, SC, "false", NULL, 0, 0, NULL,
+	  "Join servers that run crispy computers without asking first. Native programs run on the server, not on your machine, but such servers trust every player with native code." },
+
+	{ "client.mods", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Client-side mods (side `client` or `both`)." },
+	{ "client.mods.enabled", B, RS, "true", NULL, 0, 0, NULL,
+	  "Load mods at all." },
+	{ "client.mods.paths", L, CM, "", NULL, 0, 0, "~/.local/share/librecraft/mods",
+	  "Extra directories searched for mods, after ~/.local/share/librecraft/mods and the installed mods directory." },
+	{ "client.mods.disabled", L, CM, "", NULL, 0, 0, "example_hud",
+	  "Mod ids never loaded, even when found." },
+
+	{ "client.screenshots", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Screenshots." },
+	{ "client.screenshots.directory", T, NF, "", NULL, 0, 0, NULL,
+	  "Where screenshots go; empty uses the XDG pictures directory's librecraft folder." },
+
+	{ "client.integrated_server", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The server single-player worlds run on inside the client. Its gameplay settings are in the `server` section of this file." },
+	{ "client.integrated_server.saves_directory", T, NF, "", NULL, 0, 0, NULL,
+	  "Where single-player worlds are kept; empty uses ~/.local/share/librecraft/saves." },
+	{ "client.integrated_server.open_to_lan", B, NF, "false", NULL, 0, 0, NULL,
+	  "Let others on your network join your single-player world on server.network.port." },
+
+	/* ── server ─────────────────────────────────────────────────────── */
+	{ "server", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Settings of a server: `librecraft-server` and the single-player server inside the client." },
+	{ "server.motd", T, NF, "A librecraft server", NULL, 0, 0, NULL,
+	  "Message shown in the server list." },
+
+	{ "server.network", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Listening and connections." },
+	{ "server.network.bind_address", T, RS, "::", NULL, 0, 0, NULL,
+	  "Address to listen on; `::` is every IPv6 and IPv4 address." },
+	{ "server.network.port", I, RS, "26565", NULL, 0, 65535, NULL,
+	  "TCP port; 0 picks a free one (printed at startup). Publish an SRV record (_librecraft._tcp.example.com. SRV 0 5 PORT host.example.com.) so players can join with just a host name on a non-default port." },
+	{ "server.network.max_players", I, NF, "20", NULL, 1, 100000, NULL,
+	  "Players allowed online at once." },
+	{ "server.network.timeout", I, NF, "30", NULL, 5, 600, NULL,
+	  "Seconds without traffic before a player is disconnected." },
+	{ "server.network.compression_threshold", I, NF, "256", NULL, 0, 1048576, NULL,
+	  "Packets at least this many bytes are zlib-compressed; 0 compresses everything." },
+	{ "server.network.max_packets_per_second", I, NF, "500", NULL, 10, 100000, NULL,
+	  "Packets a player may send per second before being disconnected for flooding." },
+	{ "server.network.tls", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Encrypt connections with TLS." },
+	{ "server.network.tls.enabled", B, RS, "false", NULL, 0, 0, NULL,
+	  "Require TLS; clients connect with TLS automatically when the server asks." },
+	{ "server.network.tls.certificate", T, RS, "", NULL, 0, 0, NULL,
+	  "PEM certificate chain file." },
+	{ "server.network.tls.key", T, RS, "", NULL, 0, 0, NULL,
+	  "PEM private key file." },
+
+	{ "server.world", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The world a dedicated server plays, and defaults for new worlds. Height limits are fixed when a world is created." },
+	{ "server.world.directory", T, RS, "world", NULL, 0, 0, NULL,
+	  "World save directory, relative to the server's working directory." },
+	{ "server.world.seed", T, CM, "", NULL, 0, 0, "librecraft",
+	  "Seed for a new world: a number, or any text (hashed). Empty picks a random seed." },
+	{ "server.world.generator", E, NF, "default", "default|flat|void", 0, 0, NULL,
+	  "Terrain generator for a new world." },
+	{ "server.world.min_y", I, NF, "-256", NULL, -8192, 0, NULL,
+	  "Lowest block of a new world. Rounded down to a multiple of 32 (one chunk)." },
+	{ "server.world.max_y", I, NF, "511", NULL, 31, 8191, NULL,
+	  "Highest block of a new world. Rounded up to one below a multiple of 32." },
+	{ "server.world.sea_level", I, NF, "64", NULL, -8192, 8191, NULL,
+	  "Water surface height for the default generator." },
+	{ "server.world.border", I, NF, "1000000", NULL, 1024, 1048576, NULL,
+	  "Distance from 0,0 to the world border along X and Z, in blocks." },
+	{ "server.world.spawn_radius", I, NF, "16", NULL, 0, 1024, NULL,
+	  "New players appear within this many blocks of the spawn point." },
+	{ "server.world.autosave_interval", I, NF, "300", NULL, 0, 86400, NULL,
+	  "Seconds between saves of changed chunks; 0 saves only on shutdown." },
+
+	{ "server.gameplay", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Rules of play. Worlds keep their own values once created; these are the defaults." },
+	{ "server.gameplay.default_gamemode", E, NF, "survival", "survival|creative|spectator", 0, 0, NULL,
+	  "Mode for players joining for the first time." },
+	{ "server.gameplay.difficulty", E, NF, "normal", "peaceful|easy|normal|hard", 0, 0, NULL,
+	  "Peaceful spawns no monsters and regenerates health; harder levels mean more and stronger monsters." },
+	{ "server.gameplay.hardcore", B, NF, "false", NULL, 0, 0, NULL,
+	  "Death is permanent: a dead player becomes a spectator." },
+	{ "server.gameplay.pvp", B, NF, "true", NULL, 0, 0, NULL,
+	  "Players can hurt each other." },
+	{ "server.gameplay.allow_flight", B, NF, "false", NULL, 0, 0, NULL,
+	  "Do not kick survival players who appear to fly (needed by some mods)." },
+	{ "server.gameplay.keep_inventory", B, NF, "false", NULL, 0, 0, NULL,
+	  "Players keep their items when they die." },
+	{ "server.gameplay.spawn_monsters", B, NF, "true", NULL, 0, 0, NULL,
+	  "Monsters spawn in the dark (never on peaceful)." },
+	{ "server.gameplay.spawn_animals", B, NF, "true", NULL, 0, 0, NULL,
+	  "Animals spawn on grass." },
+	{ "server.gameplay.day_length", I, NF, "1200", NULL, 60, 86400, NULL,
+	  "Seconds in one full day and night." },
+	{ "server.gameplay.explosions_break_blocks", B, NF, "true", NULL, 0, 0, NULL,
+	  "Explosions destroy terrain (structural collapse follows)." },
+	{ "server.gameplay.fire_spreads", B, NF, "true", NULL, 0, 0, NULL,
+	  "Fire spreads to flammable blocks." },
+
+	{ "server.performance", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Threads and limits. The world is split into tick regions that run in parallel; see docs/architecture/threading.org." },
+	{ "server.performance.tick_rate", I, RS, "20", NULL, 1, 100, NULL,
+	  "Simulation ticks per second." },
+	{ "server.performance.tick_threads", I, RS, "0", NULL, 0, 1024, NULL,
+	  "Threads that tick regions in parallel; 0 uses one per CPU core." },
+	{ "server.performance.worker_threads", I, RS, "0", NULL, 0, 1024, NULL,
+	  "Threads for world generation, lighting and compression; 0 uses half the CPU cores (at least two)." },
+	{ "server.performance.io_threads", I, RS, "2", NULL, 1, 64, NULL,
+	  "Threads that read and write region files." },
+	{ "server.performance.region_section_size", I, RS, "4", NULL, 1, 64, NULL,
+	  "Width of a region section in chunks; sections are the unit tick regions are built from." },
+	{ "server.performance.region_merge_radius", I, RS, "2", NULL, 1, 32, NULL,
+	  "Sections within this many sections of each other tick together in one region. Must keep at least 64 blocks between regions." },
+	{ "server.performance.view_distance", I, NF, "12", NULL, 2, 48, NULL,
+	  "Chunks sent around each player horizontally." },
+	{ "server.performance.vertical_view_distance", I, NF, "6", NULL, 1, 24, NULL,
+	  "Chunks sent above and below each player." },
+	{ "server.performance.simulation_distance", I, NF, "8", NULL, 2, 48, NULL,
+	  "Chunks around players in which blocks, fluids, machines and mobs are ticked." },
+	{ "server.performance.chunk_sends_per_tick", I, NF, "16", NULL, 1, 1024, NULL,
+	  "Chunks sent to one player per tick." },
+	{ "server.performance.chunk_unload_delay", I, NF, "30", NULL, 0, 3600, NULL,
+	  "Seconds a chunk with no player nearby stays loaded." },
+
+	{ "server.computers", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more." },
+	{ "server.computers.enabled", B, NF, "true", NULL, 0, 0, NULL,
+	  "Computers can be crafted and run." },
+	{ "server.computers.default_runtime", E, NF, "lua", "lua|tallow|crispy", 0, 0, NULL,
+	  "Language of a newly placed computer: lua (sandboxed LuaJIT), tallow (the sandboxed suet VM) or crispy (native C, only when crispy_enabled)." },
+	{ "server.computers.lua_enabled", B, NF, "true", NULL, 0, 0, NULL,
+	  "Allow Lua computers." },
+	{ "server.computers.tallow_enabled", B, NF, "true", NULL, 0, 0, NULL,
+	  "Allow tallow computers." },
+	{ "server.computers.crispy_enabled", B, SC, "false", NULL, 0, 0, NULL,
+	  "Allow crispy computers: native C with this server's full privileges, no sandbox. Every player who can place a computer can then run any code on the server. Clients are warned before joining." },
+	{ "server.computers.instructions_per_tick", I, NF, "100000", NULL, 1000, 100000000, NULL,
+	  "Instructions one computer may run per tick before it is paused until the next." },
+	{ "server.computers.max_memory", I, NF, "1048576", NULL, 65536, 1073741824, NULL,
+	  "Bytes of memory one computer may use." },
+	{ "server.computers.max_disk", I, NF, "2097152", NULL, 0, 1073741824, NULL,
+	  "Bytes of files one computer may store." },
+	{ "server.computers.max_per_player", I, NF, "0", NULL, 0, 100000, NULL,
+	  "Running computers one player may own; 0 is unlimited." },
+	{ "server.computers.capabilities", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Opt-in access beyond the game for Lua and tallow programs. Each is off unless enabled here." },
+	{ "server.computers.capabilities.http", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The `http` API: programs make web requests through the server, answered as events." },
+	{ "server.computers.capabilities.http.enabled", B, SC, "false", NULL, 0, 0, NULL,
+	  "Enable the http API." },
+	{ "server.computers.capabilities.http.allow_hosts", L, SC, "", NULL, 0, 0, NULL,
+	  "Host name patterns programs may reach (`*` and `?` wildcards). Empty allows none." },
+	{ "server.computers.capabilities.http.deny_private_ranges", B, SC, "true", NULL, 0, 0, NULL,
+	  "Refuse addresses on loopback, private, link-local and unique-local ranges even when a host name matches." },
+	{ "server.computers.capabilities.http.max_response_bytes", I, NF, "1048576", NULL, 1024, 1073741824, NULL,
+	  "Largest response body delivered to a program." },
+	{ "server.computers.capabilities.http.requests_per_minute", I, NF, "60", NULL, 1, 100000, NULL,
+	  "Requests one computer may start per minute." },
+	{ "server.computers.capabilities.websocket", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The `websocket` API (uses http.allow_hosts and http.deny_private_ranges)." },
+	{ "server.computers.capabilities.websocket.enabled", B, SC, "false", NULL, 0, 0, NULL,
+	  "Enable the websocket API." },
+	{ "server.computers.capabilities.real_time_clock", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The real wall-clock time, not just game time." },
+	{ "server.computers.capabilities.real_time_clock.enabled", B, NF, "false", NULL, 0, 0, NULL,
+	  "Let programs read the server's real date and time." },
+	{ "server.computers.capabilities.shared_fs", S, NF, NULL, NULL, 0, 0, NULL,
+	  "A directory every computer can read and write, for sharing programs." },
+	{ "server.computers.capabilities.shared_fs.enabled", B, SC, "false", NULL, 0, 0, NULL,
+	  "Mount the shared directory at /shared in every computer." },
+	{ "server.computers.capabilities.shared_fs.directory", T, NF, "computers-shared", NULL, 0, 0, NULL,
+	  "The shared directory, relative to the world directory." },
+
+	{ "server.mods", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Server-side mods (side `server` or `both`)." },
+	{ "server.mods.enabled", B, RS, "true", NULL, 0, 0, NULL,
+	  "Load mods at all." },
+	{ "server.mods.paths", L, CM, "", NULL, 0, 0, "mods",
+	  "Directories searched for mods, after `mods` in the working directory and the installed mods directory." },
+	{ "server.mods.disabled", L, CM, "", NULL, 0, 0, "example_command",
+	  "Mod ids never loaded, even when found." },
+	{ "server.mods.require_matching_client_mods", B, NF, "true", NULL, 0, 0, NULL,
+	  "Refuse clients whose `both` mods differ from the server's (id, version and hash)." },
+
+	{ "server.access", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Who may join and who administers the server." },
+	{ "server.access.whitelist_enabled", B, NF, "false", NULL, 0, 0, NULL,
+	  "Only players listed in whitelist may join." },
+	{ "server.access.whitelist", L, CM, "", NULL, 0, 0, "alice,bob",
+	  "Player names allowed to join while the whitelist is enabled." },
+	{ "server.access.operators", L, CM, "", NULL, 0, 0, "alice",
+	  "Player names allowed to use administrator commands. In single-player the world's owner always is one." },
+
+	/* ── logging and debugging ──────────────────────────────────────── */
+	{ "logging", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Diagnostic output." },
+	{ "logging.level", E, NF, "message", "error|warning|message|info|debug", 0, 0, NULL,
+	  "Least severe messages printed. G_MESSAGES_DEBUG=all overrides it." },
+	{ "logging.file", T, NF, "", NULL, 0, 0, NULL,
+	  "Also append messages to this file; empty writes to stderr only." },
+
+	{ "debug", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Developer aids. Leave these off for normal play." },
+	{ "debug.single_threaded_ticks", B, RS, "false", NULL, 0, 0, NULL,
+	  "Tick every region one after another on one thread (same code path), to tell threading bugs from logic bugs." },
+	{ "debug.profile_ticks", B, NF, "false", NULL, 0, 0, NULL,
+	  "Log regions whose tick takes longer than its budget." },
+	{ "debug.show_regions", B, NF, "false", NULL, 0, 0, NULL,
+	  "Draw tick region borders in the debug overlay." },
+	{ "debug.log_packets", B, NF, "false", NULL, 0, 0, NULL,
+	  "Log every packet sent and received at debug level." }
+};
+
+G_DEFINE_ENUM_TYPE(LcConfigType, lc_config_type,
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_TYPE_SECTION, "section"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_TYPE_BOOLEAN, "boolean"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_TYPE_INT, "int"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_TYPE_DOUBLE, "double"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_TYPE_STRING, "string"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_TYPE_ENUM, "enum"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_TYPE_STRING_LIST, "string-list"))
+
+G_DEFINE_FLAGS_TYPE(LcConfigFlags, lc_config_flags,
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_FLAG_NONE, "none"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_FLAG_COMMENTED, "commented"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_FLAG_RESTART, "restart"),
+	G_DEFINE_ENUM_VALUE(LC_CONFIG_FLAG_SECURITY, "security"))
+
+/*
+ * The option boxed type copies by identity: every instance is a static
+ * schema row, so there is nothing to duplicate or free.
+ */
+static gpointer
+option_copy(
+	gpointer boxed
+){
+	return boxed;
+}
+
+static void
+option_free(
+	gpointer boxed
+){
+	(void)boxed;
+}
+
+G_DEFINE_BOXED_TYPE(LcConfigOption, lc_config_option, option_copy, option_free)
+
+/**
+ * lc_config_schema_get_n_options:
+ *
+ * Returns: the number of schema entries, sections included
+ */
+guint
+lc_config_schema_get_n_options(void)
+{
+	return G_N_ELEMENTS(schema);
+}
+
+/**
+ * lc_config_schema_get_option:
+ * @index: entry index, below lc_config_schema_get_n_options()
+ *
+ * Returns: (transfer none) (nullable): the entry, or %NULL out of range
+ */
+const LcConfigOption *
+lc_config_schema_get_option(
+	guint index
+){
+	if (index >= G_N_ELEMENTS(schema))
+		return NULL;
+	return &schema[index];
+}
+
+/**
+ * lc_config_schema_lookup:
+ * @key: a dotted option key
+ *
+ * Returns: (transfer none) (nullable): the entry for @key, or %NULL
+ */
+const LcConfigOption *
+lc_config_schema_lookup(
+	const gchar *key
+){
+	guint i;
+
+	if (key == NULL)
+		return NULL;
+	for (i = 0; i < G_N_ELEMENTS(schema); i++)
+	{
+		if (strcmp(schema[i].key, key) == 0)
+			return &schema[i];
+	}
+	return NULL;
+}
+
+/**
+ * lc_config_option_get_choices:
+ * @option: a schema entry
+ *
+ * Returns: (transfer full) (array zero-terminated=1): an enum option's
+ *   values in schema order (empty for other types)
+ */
+gchar **
+lc_config_option_get_choices(
+	const LcConfigOption *option
+){
+	g_return_val_if_fail(option != NULL, NULL);
+	if (option->type != LC_CONFIG_TYPE_ENUM || option->choices == NULL)
+		return g_new0(gchar *, 1);
+	return g_strsplit(option->choices, "|", -1);
+}
+
+/**
+ * lc_config_option_get_title:
+ * @option: a schema entry
+ *
+ * A short title for a settings row from the last part of the key:
+ * `client.graphics.view_distance` is "View distance".
+ *
+ * Returns: (transfer full): the title
+ */
+gchar *
+lc_config_option_get_title(
+	const LcConfigOption *option
+){
+	const gchar *last;
+	gchar *title;
+	gchar *p;
+
+	g_return_val_if_fail(option != NULL, NULL);
+	last = strrchr(option->key, '.');
+	last = (last != NULL) ? last + 1 : option->key;
+	title = g_strdup(last);
+	for (p = title; *p != '\0'; p++)
+	{
+		if (*p == '_')
+			*p = ' ';
+	}
+	if (title[0] != '\0')
+		title[0] = g_ascii_toupper(title[0]);
+	return title;
+}
+
+/**
+ * lc_config_option_validate:
+ * @option: a schema entry
+ * @value: (nullable): the value as YAML scalar text
+ * @error: return location for a #GError
+ *
+ * Checks that @value is acceptable for @option: booleans are `true` or
+ * `false`, numbers parse fully and sit within min..max, enums are one of
+ * the choices.  Strings accept anything.  String lists are validated
+ * element-wise by the caller (every element is a string).
+ *
+ * Returns: %TRUE if valid
+ */
+gboolean
+lc_config_option_validate(
+	const LcConfigOption  *option,
+	const gchar           *value,
+	GError               **error
+){
+	g_return_val_if_fail(option != NULL, FALSE);
+
+	if (option->type == LC_CONFIG_TYPE_SECTION)
+	{
+		g_set_error(error, LC_ERROR, LC_ERROR_CONFIG,
+		            "%s is a section and takes no value", option->key);
+		return FALSE;
+	}
+	if (value == NULL)
+	{
+		g_set_error(error, LC_ERROR, LC_ERROR_CONFIG, "%s: missing value", option->key);
+		return FALSE;
+	}
+
+	switch (option->type)
+	{
+	case LC_CONFIG_TYPE_BOOLEAN:
+		if (g_ascii_strcasecmp(value, "true") == 0 || g_ascii_strcasecmp(value, "false") == 0)
+			return TRUE;
+		g_set_error(error, LC_ERROR, LC_ERROR_CONFIG,
+		            "%s must be true or false, not \"%s\"", option->key, value);
+		return FALSE;
+
+	case LC_CONFIG_TYPE_INT:
+		{
+			gint64 n;
+			gchar *end;
+
+			end = NULL;
+			n = g_ascii_strtoll(value, &end, 10);
+			if (*value == '\0' || end == NULL || *end != '\0')
+			{
+				g_set_error(error, LC_ERROR, LC_ERROR_CONFIG,
+				            "%s must be an integer, not \"%s\"", option->key, value);
+				return FALSE;
+			}
+			if ((gdouble)n < option->min || (gdouble)n > option->max)
+			{
+				g_set_error(error, LC_ERROR, LC_ERROR_CONFIG,
+				            "%s must be between %.0f and %.0f, not %" G_GINT64_FORMAT,
+				            option->key, option->min, option->max, n);
+				return FALSE;
+			}
+			return TRUE;
+		}
+
+	case LC_CONFIG_TYPE_DOUBLE:
+		{
+			gdouble d;
+			gchar *end;
+
+			end = NULL;
+			d = g_ascii_strtod(value, &end);
+			if (*value == '\0' || end == NULL || *end != '\0' || d != d)
+			{
+				g_set_error(error, LC_ERROR, LC_ERROR_CONFIG,
+				            "%s must be a number, not \"%s\"", option->key, value);
+				return FALSE;
+			}
+			if (d < option->min || d > option->max)
+			{
+				g_set_error(error, LC_ERROR, LC_ERROR_CONFIG,
+				            "%s must be between %g and %g, not %g",
+				            option->key, option->min, option->max, d);
+				return FALSE;
+			}
+			return TRUE;
+		}
+
+	case LC_CONFIG_TYPE_ENUM:
+		{
+			g_auto(GStrv) choices = lc_config_option_get_choices(option);
+
+			if (g_strv_contains((const gchar * const *)choices, value))
+				return TRUE;
+			g_set_error(error, LC_ERROR, LC_ERROR_CONFIG,
+			            "%s must be one of %s, not \"%s\"", option->key, option->choices, value);
+			return FALSE;
+		}
+
+	case LC_CONFIG_TYPE_STRING:
+	case LC_CONFIG_TYPE_STRING_LIST:
+	case LC_CONFIG_TYPE_SECTION:
+	default:
+		return TRUE;
+	}
+}
+
+/* ── rendering ───────────────────────────────────────────────────────── */
+
+/*
+ * key_depth:
+ *
+ * The nesting depth of @key: the number of dots in it.
+ */
+static guint
+key_depth(
+	const gchar *key
+){
+	guint depth;
+
+	depth = 0;
+	for (; *key != '\0'; key++)
+	{
+		if (*key == '.')
+			depth++;
+	}
+	return depth;
+}
+
+/*
+ * key_leaf:
+ *
+ * The last component of a dotted key.
+ */
+static const gchar *
+key_leaf(
+	const gchar *key
+){
+	const gchar *dot;
+
+	dot = strrchr(key, '.');
+	return (dot != NULL) ? dot + 1 : key;
+}
+
+/*
+ * append_indent:
+ *
+ * YAML forbids tabs for indentation, so nesting is two spaces per level.
+ */
+static void
+append_indent(
+	GString *out,
+	guint    depth
+){
+	guint i;
+
+	for (i = 0; i < depth; i++)
+		g_string_append(out, "  ");
+}
+
+/*
+ * append_quoted:
+ *
+ * A double-quoted YAML string with backslash and quote escaped.
+ */
+static void
+append_quoted(
+	GString     *out,
+	const gchar *text
+){
+	g_string_append_c(out, '"');
+	for (; *text != '\0'; text++)
+	{
+		if (*text == '"' || *text == '\\')
+			g_string_append_c(out, '\\');
+		g_string_append_c(out, *text);
+	}
+	g_string_append_c(out, '"');
+}
+
+/*
+ * append_scalar:
+ *
+ * The YAML form of @text for an option of @type: strings are quoted, the
+ * other scalars are written plain.
+ */
+static void
+append_scalar(
+	GString      *out,
+	LcConfigType  type,
+	const gchar  *text
+){
+	if (type == LC_CONFIG_TYPE_STRING)
+		append_quoted(out, text);
+	else
+		g_string_append(out, text);
+}
+
+/*
+ * append_doc:
+ *
+ * The option's documentation as `#` comment lines at @depth, one per
+ * paragraph.  Enum choices and number ranges are appended so the file is
+ * self-describing.
+ */
+static void
+append_doc(
+	GString              *out,
+	const LcConfigOption *opt,
+	guint                 depth
+){
+	g_auto(GStrv) lines = NULL;
+	guint i;
+
+	lines = g_strsplit(opt->doc, "\n", -1);
+	for (i = 0; lines[i] != NULL; i++)
+	{
+		append_indent(out, depth);
+		g_string_append_printf(out, "# %s\n", lines[i]);
+	}
+	append_indent(out, depth);
+	switch (opt->type)
+	{
+	case LC_CONFIG_TYPE_ENUM:
+		g_string_append_printf(out, "# One of: %s. Default: %s.", opt->choices, opt->default_value);
+		break;
+	case LC_CONFIG_TYPE_INT:
+		g_string_append_printf(out, "# Range %.0f to %.0f. Default: %s.", opt->min, opt->max, opt->default_value);
+		break;
+	case LC_CONFIG_TYPE_DOUBLE:
+		g_string_append_printf(out, "# Range %g to %g. Default: %s.", opt->min, opt->max, opt->default_value);
+		break;
+	case LC_CONFIG_TYPE_BOOLEAN:
+		g_string_append_printf(out, "# true or false. Default: %s.", opt->default_value);
+		break;
+	case LC_CONFIG_TYPE_STRING_LIST:
+		g_string_append(out, "# A list of strings. Default: empty.");
+		break;
+	case LC_CONFIG_TYPE_STRING:
+		g_string_append_printf(out, "# Default: \"%s\".", opt->default_value);
+		break;
+	case LC_CONFIG_TYPE_SECTION:
+	default:
+		g_string_truncate(out, out->len - depth * 2);
+		return;
+	}
+	if ((opt->flags & LC_CONFIG_FLAG_RESTART) != 0)
+		g_string_append(out, " Needs a restart.");
+	if ((opt->flags & LC_CONFIG_FLAG_SECURITY) != 0)
+		g_string_append(out, " SECURITY: read the description before changing.");
+	g_string_append_c(out, '\n');
+}
+
+/*
+ * append_list:
+ *
+ * A string list option: `key: []` when empty, else a block sequence.
+ * @prefix is "" or "# " for commented-out options.
+ */
+static void
+append_list(
+	GString     *out,
+	const gchar *leaf,
+	const gchar *csv,
+	guint        depth,
+	const gchar *prefix
+){
+	g_auto(GStrv) items = NULL;
+	guint i;
+
+	append_indent(out, depth);
+	if (csv == NULL || *csv == '\0')
+	{
+		g_string_append_printf(out, "%s%s: []\n", prefix, leaf);
+		return;
+	}
+	g_string_append_printf(out, "%s%s:\n", prefix, leaf);
+	items = g_strsplit(csv, ",", -1);
+	for (i = 0; items[i] != NULL; i++)
+	{
+		append_indent(out, depth + 1);
+		g_string_append_printf(out, "%s- ", prefix);
+		append_quoted(out, items[i]);
+		g_string_append_c(out, '\n');
+	}
+}
+
+/**
+ * lc_config_schema_render_yaml:
+ *
+ * Renders every option as the commented default configuration: the
+ * content of data/default-config.yaml, embedded in the binaries and
+ * printed by `--generate-yaml-config`.
+ *
+ * Returns: (transfer full): the YAML document
+ */
+gchar *
+lc_config_schema_render_yaml(void)
+{
+	GString *out;
+	guint i;
+
+	out = g_string_new(
+		"# librecraft configuration\n"
+		"#\n"
+		"# Generated from src/common/config/lc-config-schema.c by `make config-files`.\n"
+		"# Every option is listed with its default.  The client reads\n"
+		"# ~/.config/librecraft/config.yaml ($LIBRECRAFT_CONFIG overrides); a dedicated\n"
+		"# server reads ./server.yaml (--config overrides).  Write your own with:\n"
+		"#\n"
+		"#   librecraft --generate-yaml-config > ~/.config/librecraft/config.yaml\n"
+		"#\n"
+		"# Missing options use their defaults, so you may delete any you do not change.\n"
+		"# Comments you add are kept when the game saves settings changed in its menus.\n");
+
+	for (i = 0; i < G_N_ELEMENTS(schema); i++)
+	{
+		const LcConfigOption *opt;
+		guint depth;
+		const gchar *leaf;
+		gboolean commented;
+
+		opt = &schema[i];
+		depth = key_depth(opt->key);
+		leaf = key_leaf(opt->key);
+		commented = (opt->flags & LC_CONFIG_FLAG_COMMENTED) != 0;
+
+		g_string_append_c(out, '\n');
+		append_doc(out, opt, depth);
+		if (opt->type == LC_CONFIG_TYPE_SECTION)
+		{
+			append_indent(out, depth);
+			g_string_append_printf(out, "%s:\n", leaf);
+			continue;
+		}
+		if (opt->type == LC_CONFIG_TYPE_STRING_LIST)
+		{
+			append_list(out, leaf, commented ? opt->example : opt->default_value,
+			            depth, commented ? "# " : "");
+			continue;
+		}
+		append_indent(out, depth);
+		g_string_append_printf(out, "%s%s: ", commented ? "# " : "", leaf);
+		append_scalar(out, opt->type,
+		              (commented && opt->example != NULL) ? opt->example : opt->default_value);
+		g_string_append_c(out, '\n');
+	}
+	return g_string_free(out, FALSE);
+}
+
+/*
+ * type_name:
+ *
+ * The human name of an option type for the org reference.
+ */
+static const gchar *
+type_name(
+	LcConfigType type
+){
+	switch (type)
+	{
+	case LC_CONFIG_TYPE_BOOLEAN:     return "boolean";
+	case LC_CONFIG_TYPE_INT:         return "integer";
+	case LC_CONFIG_TYPE_DOUBLE:      return "number";
+	case LC_CONFIG_TYPE_STRING:      return "string";
+	case LC_CONFIG_TYPE_ENUM:        return "choice";
+	case LC_CONFIG_TYPE_STRING_LIST: return "list";
+	case LC_CONFIG_TYPE_SECTION:
+	default:                         return "section";
+	}
+}
+
+/**
+ * lc_config_schema_render_org:
+ *
+ * Renders the option reference: docs/configuration/options.org.  Each
+ * section is a heading (nested by depth) and each option a description
+ * list item with its type, default, range or choices and flags.
+ *
+ * Returns: (transfer full): the org document
+ */
+gchar *
+lc_config_schema_render_org(void)
+{
+	GString *out;
+	guint i;
+
+	out = g_string_new(
+		"#+title: Configuration options\n"
+		"#+description: Every librecraft configuration option, generated from the schema\n"
+		"#+authors: Zach Podbielniak\n"
+		"#+categories: librecraft configuration reference\n"
+		"#+created: 2026-12-18T00:00:00-0500\n"
+		"#+updated: 2026-12-18T00:00:00-0500\n"
+		"#+version: 0.1.0\n"
+		"\n"
+		"Generated from =src/common/config/lc-config-schema.c= by =make config-files=; do not edit by hand. "
+		"See [[file:index.org][configuration]] for where files live and how saving keeps your comments.\n");
+
+	for (i = 0; i < G_N_ELEMENTS(schema); i++)
+	{
+		const LcConfigOption *opt;
+		guint d;
+
+		opt = &schema[i];
+		if (opt->type == LC_CONFIG_TYPE_SECTION)
+		{
+			g_string_append_c(out, '\n');
+			for (d = 0; d <= key_depth(opt->key); d++)
+				g_string_append_c(out, '*');
+			g_string_append_printf(out, " =%s=\n\n%s\n\n", opt->key, opt->doc);
+			continue;
+		}
+		g_string_append_printf(out, "- =%s= (%s", opt->key, type_name(opt->type));
+		if (opt->type == LC_CONFIG_TYPE_INT)
+			g_string_append_printf(out, ", %.0f to %.0f", opt->min, opt->max);
+		else if (opt->type == LC_CONFIG_TYPE_DOUBLE)
+			g_string_append_printf(out, ", %g to %g", opt->min, opt->max);
+		else if (opt->type == LC_CONFIG_TYPE_ENUM)
+			g_string_append_printf(out, ": %s", opt->choices);
+		if (opt->type == LC_CONFIG_TYPE_STRING_LIST)
+			g_string_append(out, ", default empty");
+		else
+			g_string_append_printf(out, ", default =%s=", (*opt->default_value != '\0') ? opt->default_value : "\"\"");
+		if ((opt->flags & LC_CONFIG_FLAG_RESTART) != 0)
+			g_string_append(out, ", restart");
+		if ((opt->flags & LC_CONFIG_FLAG_SECURITY) != 0)
+			g_string_append(out, ", *security*");
+		g_string_append(out, ") :: ");
+		{
+			g_autofree gchar *doc = g_strdup(opt->doc);
+			gchar *p;
+
+			/* org list items are one line: paragraphs become sentences */
+			for (p = doc; *p != '\0'; p++)
+			{
+				if (*p == '\n')
+					*p = ' ';
+			}
+			g_string_append(out, doc);
+		}
+		g_string_append_c(out, '\n');
+	}
+	return g_string_free(out, FALSE);
+}

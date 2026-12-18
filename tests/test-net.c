@@ -12,21 +12,21 @@
 /* ── packets ─────────────────────────────────────────────────────────── */
 
 /* decode what encode produced: the length prefix is stripped by readers */
-static LcPacket *
+static CraftPacket *
 roundtrip(
-	LcPacket *packet,
+	CraftPacket *packet,
 	gsize     threshold
 ){
-	g_autoptr(GBytes) frame = lc_packet_encode(packet, threshold);
+	g_autoptr(GBytes) frame = craft_packet_encode(packet, threshold);
 	gsize len;
 	const guint8 *data = g_bytes_get_data(frame, &len);
 	guint32 length;
 	g_autoptr(GError) error = NULL;
-	LcPacket *out;
+	CraftPacket *out;
 
 	length = ((guint32)data[0] << 24) | ((guint32)data[1] << 16) | ((guint32)data[2] << 8) | data[3];
 	g_assert_cmpuint(length + 4, ==, len);
-	out = lc_packet_decode(data + 4, length, &error);
+	out = craft_packet_decode(data + 4, length, &error);
 	g_assert_no_error(error);
 	return out;
 }
@@ -34,13 +34,13 @@ roundtrip(
 static void
 test_packet_roundtrip(void)
 {
-	g_autoptr(LcPacket) move = lc_packet_new_printf(LC_PACKET_MOVE, "(dddddb)", 1.5, 64.0, -3.25, 90.0, -10.0, TRUE);
-	g_autoptr(LcPacket) back = roundtrip(move, G_MAXSIZE);
+	g_autoptr(CraftPacket) move = craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", 1.5, 64.0, -3.25, 90.0, -10.0, TRUE);
+	g_autoptr(CraftPacket) back = roundtrip(move, G_MAXSIZE);
 	gdouble x, y, z, yaw, pitch;
 	gboolean ground;
 
-	g_assert_cmpint(lc_packet_get_packet_type(back), ==, LC_PACKET_MOVE);
-	g_variant_get(lc_packet_get_body(back), "(dddddb)", &x, &y, &z, &yaw, &pitch, &ground);
+	g_assert_cmpint(craft_packet_get_packet_type(back), ==, CRAFT_PACKET_MOVE);
+	g_variant_get(craft_packet_get_body(back), "(dddddb)", &x, &y, &z, &yaw, &pitch, &ground);
 	g_assert_cmpfloat(x, ==, 1.5);
 	g_assert_cmpfloat(z, ==, -3.25);
 	g_assert_true(ground);
@@ -51,20 +51,20 @@ static void
 test_packet_compression(void)
 {
 	guint8 *blob = g_malloc0(100000);
-	g_autoptr(LcPacket) chunk = NULL;
-	g_autoptr(LcPacket) back = NULL;
+	g_autoptr(CraftPacket) chunk = NULL;
+	g_autoptr(CraftPacket) back = NULL;
 	g_autoptr(GBytes) frame = NULL;
 	g_autoptr(GVariant) bytes = NULL;
 	gint cx, cy, cz;
 	gsize n;
 
 	blob[500] = 7;
-	chunk = lc_packet_new_printf(LC_PACKET_CHUNK, "(iii@ay)", 1, -2, 3,
+	chunk = craft_packet_new_printf(CRAFT_PACKET_CHUNK, "(iii@ay)", 1, -2, 3,
 	                             g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, blob, 100000, 1));
-	frame = lc_packet_encode(chunk, 256);
+	frame = craft_packet_encode(chunk, 256);
 	g_assert_cmpuint(g_bytes_get_size(frame), <, 2000);
 	back = roundtrip(chunk, 256);
-	g_variant_get(lc_packet_get_body(back), "(iii@ay)", &cx, &cy, &cz, &bytes);
+	g_variant_get(craft_packet_get_body(back), "(iii@ay)", &cx, &cy, &cz, &bytes);
 	g_assert_cmpint(cy, ==, -2);
 	g_assert_cmpmem(g_variant_get_fixed_array(bytes, &n, 1), n, blob, 100000);
 	g_free(blob);
@@ -79,21 +79,21 @@ test_packet_malformed(void)
 	const guint8 zlib_junk[] = { 0x00, 0x05, 0x01, 0x00, 0x00, 0x10, 0x00, 0xde, 0xad };
 	g_autoptr(GError) error = NULL;
 
-	g_assert_null(lc_packet_decode(unknown, sizeof(unknown), &error));
-	g_assert_error(error, LC_ERROR, LC_ERROR_PROTOCOL);
+	g_assert_null(craft_packet_decode(unknown, sizeof(unknown), &error));
+	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
 	g_clear_error(&error);
-	g_assert_null(lc_packet_decode(flags, sizeof(flags), &error));
-	g_assert_error(error, LC_ERROR, LC_ERROR_PROTOCOL);
+	g_assert_null(craft_packet_decode(flags, sizeof(flags), &error));
+	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
 	g_clear_error(&error);
-	g_assert_null(lc_packet_decode(zlib_junk, sizeof(zlib_junk), &error));
-	g_assert_error(error, LC_ERROR, LC_ERROR_PROTOCOL);
+	g_assert_null(craft_packet_decode(zlib_junk, sizeof(zlib_junk), &error));
+	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
 	g_clear_error(&error);
 	/* a string body that is not valid UTF-8 / not normal form */
 	{
 		const guint8 chat[] = { 0x00, 0x0f, 0x00, 'h', 'i', 0xff };
 
-		g_assert_null(lc_packet_decode(chat, sizeof(chat), &error));
-		g_assert_error(error, LC_ERROR, LC_ERROR_PROTOCOL);
+		g_assert_null(craft_packet_decode(chat, sizeof(chat), &error));
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
 	}
 }
 
@@ -101,50 +101,50 @@ test_packet_malformed(void)
 
 static void
 check_pair(
-	LcConnection *a,
-	LcConnection *b
+	CraftConnection *a,
+	CraftConnection *b
 ){
-	g_autoptr(LcPacket) hello = lc_packet_new_printf(LC_PACKET_HELLO, "(uss)", LC_PROTOCOL_VERSION, "Alex", "test");
-	g_autoptr(LcPacket) got = NULL;
-	g_autoptr(LcPacket) reply = NULL;
-	g_autoptr(LcPacket) bye = NULL;
+	g_autoptr(CraftPacket) hello = craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION, "Alex", "test");
+	g_autoptr(CraftPacket) got = NULL;
+	g_autoptr(CraftPacket) reply = NULL;
+	g_autoptr(CraftPacket) bye = NULL;
 	const gchar *name;
 	const gchar *reason;
 
-	lc_connection_send(a, hello);
-	got = lc_connection_receive(b, 2 * G_USEC_PER_SEC);
+	craft_connection_send(a, hello);
+	got = craft_connection_receive(b, 2 * G_USEC_PER_SEC);
 	g_assert_nonnull(got);
-	g_assert_cmpint(lc_packet_get_packet_type(got), ==, LC_PACKET_HELLO);
-	g_variant_get(lc_packet_get_body(got), "(u&s&s)", NULL, &name, NULL);
+	g_assert_cmpint(craft_packet_get_packet_type(got), ==, CRAFT_PACKET_HELLO);
+	g_variant_get(craft_packet_get_body(got), "(u&s&s)", NULL, &name, NULL);
 	g_assert_cmpstr(name, ==, "Alex");
 
-	lc_connection_send(b, lc_packet_new_printf(LC_PACKET_KEEPALIVE, "(t)", (guint64)42));
-	reply = lc_connection_receive(a, 2 * G_USEC_PER_SEC);
+	craft_connection_send(b, craft_packet_new_printf(CRAFT_PACKET_KEEPALIVE, "(t)", (guint64)42));
+	reply = craft_connection_receive(a, 2 * G_USEC_PER_SEC);
 	g_assert_nonnull(reply);
-	g_assert_cmpint(lc_packet_get_packet_type(reply), ==, LC_PACKET_KEEPALIVE);
+	g_assert_cmpint(craft_packet_get_packet_type(reply), ==, CRAFT_PACKET_KEEPALIVE);
 
 	/* nothing more: a poll returns at once */
-	g_assert_null(lc_connection_receive(a, 0));
+	g_assert_null(craft_connection_receive(a, 0));
 
 	/* closing one end delivers the reason to the other */
-	lc_connection_close(a, "see you");
-	g_assert_true(lc_connection_is_closed(a));
-	bye = lc_connection_receive(b, 2 * G_USEC_PER_SEC);
+	craft_connection_close(a, "see you");
+	g_assert_true(craft_connection_is_closed(a));
+	bye = craft_connection_receive(b, 2 * G_USEC_PER_SEC);
 	g_assert_nonnull(bye);
-	g_assert_cmpint(lc_packet_get_packet_type(bye), ==, LC_PACKET_DISCONNECT);
-	g_variant_get(lc_packet_get_body(bye), "(&s)", &reason);
+	g_assert_cmpint(craft_packet_get_packet_type(bye), ==, CRAFT_PACKET_DISCONNECT);
+	g_variant_get(craft_packet_get_body(bye), "(&s)", &reason);
 	g_assert_cmpstr(reason, ==, "see you");
 }
 
 static void
 test_local_pair(void)
 {
-	LcConnection *client = NULL;
-	LcConnection *server = NULL;
+	CraftConnection *client = NULL;
+	CraftConnection *server = NULL;
 
-	lc_local_connection_new_pair(&client, &server);
+	craft_local_connection_new_pair(&client, &server);
 	check_pair(client, server);
-	g_assert_true(lc_connection_is_closed(server));
+	g_assert_true(craft_connection_is_closed(server));
 	g_object_unref(client);
 	g_object_unref(server);
 }
@@ -158,8 +158,8 @@ test_socket_pair(void)
 	g_autoptr(GSocket) sb = NULL;
 	g_autoptr(GSocketConnection) ca = NULL;
 	g_autoptr(GSocketConnection) cb = NULL;
-	LcConnection *a;
-	LcConnection *b;
+	CraftConnection *a;
+	CraftConnection *b;
 	guint spins;
 
 	g_assert_cmpint(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), ==, 0);
@@ -167,14 +167,14 @@ test_socket_pair(void)
 	sb = g_socket_new_from_fd(fds[1], NULL);
 	ca = g_socket_connection_factory_create_connection(sa);
 	cb = g_socket_connection_factory_create_connection(sb);
-	a = lc_socket_connection_new(G_IO_STREAM(ca), "a", 64);
-	b = lc_socket_connection_new(G_IO_STREAM(cb), "b", 64);
+	a = craft_socket_connection_new(G_IO_STREAM(ca), "a", 64);
+	b = craft_socket_connection_new(G_IO_STREAM(cb), "b", 64);
 	check_pair(a, b);
 
 	/* b's reader sees the stream end and closes b as well */
-	for (spins = 0; spins < 200 && !lc_connection_is_closed(b); spins++)
+	for (spins = 0; spins < 200 && !craft_connection_is_closed(b); spins++)
 		g_usleep(10000);
-	g_assert_true(lc_connection_is_closed(b));
+	g_assert_true(craft_connection_is_closed(b));
 	g_object_unref(a);
 	g_object_unref(b);
 }
@@ -185,12 +185,12 @@ static void
 test_address_parse(void)
 {
 	struct { const gchar *in; const gchar *host; guint16 port; gboolean has; } ok[] = {
-		{ "example.com", "example.com", LC_DEFAULT_PORT, FALSE },
+		{ "example.com", "example.com", CRAFT_DEFAULT_PORT, FALSE },
 		{ " example.com:1234 ", "example.com", 1234, TRUE },
-		{ "192.168.1.10", "192.168.1.10", LC_DEFAULT_PORT, FALSE },
+		{ "192.168.1.10", "192.168.1.10", CRAFT_DEFAULT_PORT, FALSE },
 		{ "[::1]:9000", "::1", 9000, TRUE },
-		{ "[fe80::1]", "fe80::1", LC_DEFAULT_PORT, FALSE },
-		{ "2001:db8::5", "2001:db8::5", LC_DEFAULT_PORT, FALSE }
+		{ "[fe80::1]", "fe80::1", CRAFT_DEFAULT_PORT, FALSE },
+		{ "2001:db8::5", "2001:db8::5", CRAFT_DEFAULT_PORT, FALSE }
 	};
 	const gchar *bad[] = { "", ":25", "host:", "host:0", "host:70000", "host:12a", "[::1", "[::1]x", "[]:5" };
 	guint i;
@@ -202,7 +202,7 @@ test_address_parse(void)
 		gboolean has;
 		g_autoptr(GError) error = NULL;
 
-		g_assert_true(lc_server_address_parse(ok[i].in, &host, &port, &has, &error));
+		g_assert_true(craft_server_address_parse(ok[i].in, &host, &port, &has, &error));
 		g_assert_no_error(error);
 		g_assert_cmpstr(host, ==, ok[i].host);
 		g_assert_cmpuint(port, ==, ok[i].port);
@@ -214,8 +214,8 @@ test_address_parse(void)
 		guint16 port;
 		g_autoptr(GError) error = NULL;
 
-		g_assert_false(lc_server_address_parse(bad[i], &host, &port, NULL, &error));
-		g_assert_error(error, LC_ERROR, LC_ERROR_ADDRESS);
+		g_assert_false(craft_server_address_parse(bad[i], &host, &port, NULL, &error));
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_ADDRESS);
 	}
 }
 
@@ -316,7 +316,7 @@ on_resolved(
 	GError *error = NULL;
 
 	(void)source;
-	*out = lc_server_address_resolve_finish(result, &error);
+	*out = craft_server_address_resolve_finish(result, &error);
 	if (*out == NULL)
 	{
 		*out = g_ptr_array_new();
@@ -332,7 +332,7 @@ resolve(
 ){
 	GPtrArray *out = NULL;
 
-	lc_server_address_resolve_async(address, TRUE, G_RESOLVER(fake), NULL, on_resolved, &out);
+	craft_server_address_resolve_async(address, TRUE, G_RESOLVER(fake), NULL, on_resolved, &out);
 	while (out == NULL)
 		g_main_context_iteration(NULL, TRUE);
 	return out;
@@ -343,7 +343,7 @@ test_address_srv(void)
 {
 	FakeResolver *fake = g_object_new(fake_resolver_get_type(), NULL);
 	GPtrArray *t;
-	LcServerTarget *first;
+	CraftServerTarget *first;
 
 	/* a record: its targets, in priority order, with their ports */
 	fake->answer = g_list_append(fake->answer, g_srv_target_new("backup.example.com", 30000, 20, 0));
@@ -361,7 +361,7 @@ test_address_srv(void)
 	g_clear_pointer(&fake->asked, g_free);
 	t = resolve("example.com:4000", fake);
 	g_assert_null(fake->asked);
-	g_assert_cmpuint(((LcServerTarget *)g_ptr_array_index(t, 0))->port, ==, 4000);
+	g_assert_cmpuint(((CraftServerTarget *)g_ptr_array_index(t, 0))->port, ==, 4000);
 	g_ptr_array_unref(t);
 
 	/* a literal address never asks DNS for SRV */
@@ -376,14 +376,14 @@ test_address_srv(void)
 	g_assert_cmpstr(fake->asked, ==, "_librecraft._tcp.plain.example.org");
 	first = g_ptr_array_index(t, 0);
 	g_assert_cmpstr(first->host, ==, "plain.example.org");
-	g_assert_cmpuint(first->port, ==, LC_DEFAULT_PORT);
+	g_assert_cmpuint(first->port, ==, CRAFT_DEFAULT_PORT);
 	g_ptr_array_unref(t);
 
 	/* a "." target: the domain says no service */
 	fake->answer = g_list_append(NULL, g_srv_target_new(".", 0, 0, 0));
 	t = resolve("none.example.net", fake);
 	g_assert_cmpuint(t->len, ==, 1);
-	g_assert_error((GError *)g_ptr_array_index(t, 0), LC_ERROR, LC_ERROR_ADDRESS);
+	g_assert_error((GError *)g_ptr_array_index(t, 0), CRAFT_ERROR, CRAFT_ERROR_ADDRESS);
 	g_error_free(g_ptr_array_index(t, 0));
 	g_ptr_array_unref(t);
 

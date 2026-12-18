@@ -10,12 +10,12 @@
 :PROPERTIES:
 :CUSTOM_ID: connections
 :END:
-Every exchange goes through =LcConnection=, a GInterface with two implementations:
+Every exchange goes through =CraftConnection=, a GInterface with two implementations:
 
-- =LcLocalConnection= — an in-process pair for single-player: packets are passed by reference between threads.
-- =LcSocketConnection= — any GIO stream (TCP today). A reader thread decodes frames into a queue and a writer thread drains the send queue, so the simulation never blocks on the network. TCP_NODELAY is set. Closing sends a disconnect packet with the reason before the stream ends.
+- =CraftLocalConnection= — an in-process pair for single-player: packets are passed by reference between threads.
+- =CraftSocketConnection= — any GIO stream (TCP today). A reader thread decodes frames into a queue and a writer thread drains the send queue, so the simulation never blocks on the network. TCP_NODELAY is set. Closing sends a disconnect packet with the reason before the stream ends.
 
-The simulation polls (=lc_connection_receive(conn, 0)=) at the start of each tick; sending never blocks.
+The simulation polls (=craft_connection_receive(conn, 0)=) at the start of each tick; sending never blocks.
 
 * Frames
 :PROPERTIES:
@@ -66,4 +66,4 @@ _librecraft._tcp.example.com.  3600 IN SRV 0 5 30000 mc.example.com.
 _librecraft._tcp.example.com.  3600 IN SRV 10 5 30000 mc2.example.com.
 #+end_example
 
-=client.multiplayer.resolve_srv: false= turns the lookup off. =lc_server_address_resolve_async()= takes a =GResolver=, which is how the tests check this without DNS.
+=client.multiplayer.resolve_srv: false= turns the lookup off. =craft_server_address_resolve_async()= takes a =GResolver=, which is how the tests check this without DNS.

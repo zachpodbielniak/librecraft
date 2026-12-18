@@ -147,7 +147,7 @@ WARN_CFLAGS += -Wold-style-definition
 WARN_CFLAGS += -Wdeclaration-after-statement
 
 ifeq ($(DEBUG),1)
-OPT_CFLAGS := -g3 -O0 -DLC_DEBUG=1
+OPT_CFLAGS := -g3 -O0 -DCRAFT_DEBUG=1
 else
 OPT_CFLAGS := -O2 -g -DNDEBUG
 endif
@@ -177,9 +177,9 @@ LRG_CFLAGS := -isystem $(LIBREGNUM_DIR)/src \
 
 DEFINE_CFLAGS := -D_GNU_SOURCE \
 	-DG_LOG_USE_STRUCTURED \
-	-DLC_DATADIR=\"$(DATADIR)/librecraft\" \
-	-DLC_SYSCONFDIR=\"$(SYSCONFDIR)\" \
-	-DLC_SOURCE_DATADIR=\"$(PROJECT_ROOT)/data\"
+	-DCRAFT_DATADIR=\"$(DATADIR)/librecraft\" \
+	-DCRAFT_SYSCONFDIR=\"$(SYSCONFDIR)\" \
+	-DCRAFT_SOURCE_DATADIR=\"$(PROJECT_ROOT)/data\"
 
 CFLAGS_INC := -I$(PROJECT_ROOT)/src -I$(PROJECT_ROOT)/src/client -I$(PROJECT_ROOT)/$(OUTDIR)/include
 
@@ -217,7 +217,7 @@ CLIENT_LIB_DEVLINK := $(CLIENT_LIB_NAME).so
 CLIENT_BIN  := $(OUTDIR)/librecraft
 SERVER_BIN  := $(OUTDIR)/librecraft-server
 EDITOR_MOD  := $(OUTDIR)/librecraft-editor.so
-GENCONFIG   := $(OUTDIR)/lc-genconfig
+GENCONFIG   := $(OUTDIR)/craft-genconfig
 PC_FILE     := $(OUTDIR)/librecraft-$(API_VERSION).pc
 
 OBJ_DIRS_STAMP    := $(OUTDIR)/.dirs

@@ -10,7 +10,7 @@
 #define LIBRECRAFT_CLIENT_INSIDE
 
 #include <librecraft.h>
-#include "client/lc-client.h"
+#include "client/craft-client.h"
 
 #undef LIBRECRAFT_CLIENT_INSIDE
 

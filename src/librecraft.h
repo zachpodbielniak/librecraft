@@ -17,24 +17,24 @@
 #include <gio/gio.h>
 #include <libregnum.h>
 
-#include "lc-version.h"
+#include "craft-version.h"
 
-#include "common/core/lc-error.h"
-#include "common/core/lc-info.h"
-#include "common/core/lc-types.h"
-#include "common/net/lc-packet.h"
-#include "common/net/lc-connection.h"
-#include "common/net/lc-local-connection.h"
-#include "common/net/lc-socket-connection.h"
-#include "common/net/lc-server-address.h"
-#include "common/world/lc-blocks.h"
-#include "common/world/lc-world-generator.h"
-#include "common/world/lc-level-info.h"
-#include "common/world/lc-world-lock.h"
-#include "common/world/lc-world-edit.h"
-#include "server/lc-server.h"
-#include "common/config/lc-config-schema.h"
-#include "common/config/lc-config.h"
+#include "common/core/craft-error.h"
+#include "common/core/craft-info.h"
+#include "common/core/craft-types.h"
+#include "common/net/craft-packet.h"
+#include "common/net/craft-connection.h"
+#include "common/net/craft-local-connection.h"
+#include "common/net/craft-socket-connection.h"
+#include "common/net/craft-server-address.h"
+#include "common/world/craft-blocks.h"
+#include "common/world/craft-world-generator.h"
+#include "common/world/craft-level-info.h"
+#include "common/world/craft-world-lock.h"
+#include "common/world/craft-world-edit.h"
+#include "server/craft-server.h"
+#include "common/config/craft-config-schema.h"
+#include "common/config/craft-config.h"
 
 #undef LIBRECRAFT_INSIDE
 

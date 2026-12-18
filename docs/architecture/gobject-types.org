@@ -8,16 +8,16 @@
 
 | Type | Kind | Why |
 |------+------+-----|
-| =LcConfig= | final | one configuration document; =changed::<key>= signal, async save |
-| =LcConfigOption= | boxed (static, by identity) | schema rows for UIs and generators |
-| =LcConnection= | GInterface | one contract for the in-process pair and sockets; =closed= signal |
-| =LcLocalConnection=, =LcSocketConnection= | final, implement LcConnection | the two transports |
-| =LcPacket= | boxed, refcounted, immutable | crosses threads and is shared by many connections |
-| =LcBlockPos=, =LcChunkPos=, =LcServerTarget=, =LcLevelInfo= | boxed values | copied between threads and through GIR |
-| =LcGameMode=, =LcDifficulty=, =LcPacketType=, =LcErrorCode=, =LcConfigRole= | GEnum | nicks are the names in config files and packets |
-| =LcWorldGenerator= | final subclass of libregnum's derivable =LrgVoxelGenerator= | adds bounds, bedrock and deepslate to a noise recipe; pure and thread safe |
-| =LcServer= | final | =player-joined=, =player-left=, =stopped= signals (emitted on the tick thread) |
-| =LcWorldEdit= | final | bulk operations on a stopped world |
-| =LcClient= | final | the game client |
+| =CraftConfig= | final | one configuration document; =changed::<key>= signal, async save |
+| =CraftConfigOption= | boxed (static, by identity) | schema rows for UIs and generators |
+| =CraftConnection= | GInterface | one contract for the in-process pair and sockets; =closed= signal |
+| =CraftLocalConnection=, =CraftSocketConnection= | final, implement CraftConnection | the two transports |
+| =CraftPacket= | boxed, refcounted, immutable | crosses threads and is shared by many connections |
+| =CraftBlockPos=, =CraftChunkPos=, =CraftServerTarget=, =CraftLevelInfo= | boxed values | copied between threads and through GIR |
+| =CraftGameMode=, =CraftDifficulty=, =CraftPacketType=, =CraftErrorCode=, =CraftConfigRole= | GEnum | nicks are the names in config files and packets |
+| =CraftWorldGenerator= | final subclass of libregnum's derivable =LrgVoxelGenerator= | adds bounds, bedrock and deepslate to a noise recipe; pure and thread safe |
+| =CraftServer= | final | =player-joined=, =player-left=, =stopped= signals (emitted on the tick thread) |
+| =CraftWorldEdit= | final | bulk operations on a stopped world |
+| =CraftClient= | final | the game client |
 
-Planned extension points (M2 onward) follow the same rule: abstract/derivable types where mods specialise behaviour (=LcBlock=, =LcItem=, =LcEntity=/=LcMob=, =LcBlockEntity=, =LcRecipe=), GInterfaces for capabilities shared by unrelated types (=LcEnergyHandler=, =LcFluidHandler=, =LcItemHandler=, =LcPeripheral=, =LcComputerVm=), boxed values for stacks and events, and cancellable signals with accumulators for mod hooks.
+Planned extension points (M2 onward) follow the same rule: abstract/derivable types where mods specialise behaviour (=CraftBlock=, =CraftItem=, =CraftEntity=/=CraftMob=, =CraftBlockEntity=, =CraftRecipe=), GInterfaces for capabilities shared by unrelated types (=CraftEnergyHandler=, =CraftFluidHandler=, =CraftItemHandler=, =CraftPeripheral=, =CraftComputerVm=), boxed values for stacks and events, and cancellable signals with accumulators for mod hooks.

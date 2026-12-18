@@ -1,0 +1,2047 @@
+/* craft-server.c - the authoritative game server
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * The server runs a fixed-rate tick on its own thread (the *global tick*)
+ * and splits the world into *tick regions* that run in parallel:
+ *
+ *   global phase (one thread)      parallel phase (tick pool)
+ *   ─────────────────────────      ─────────────────────────────
+ *   accept and greet players       region A: its players, its chunks
+ *   drop leaving players           region B: its players, its chunks
+ *   regroup sections into regions  ...
+ *   hand loaded chunks to regions
+ *   chat and commands
+ *   clock, keepalive, autosave
+ *
+ * Regions are built from *sections* (section_size x section_size chunk
+ * columns, the world's full height).  Every section within a player's
+ * view is wanted; wanted sections closer than merge_radius sections to
+ * each other belong to one region, so players who can see each other, or
+ * whose views touch, always tick together.  A region owns an LrgVoxelWorld
+ * *shard* holding exactly its sections' chunks: libregnum worlds are
+ * single-owner, and this keeps them so without a single lock.  When
+ * players separate, a region splits and chunks move to the new shard
+ * (an O(1) pointer move); when they meet, regions merge.
+ *
+ * Chunk loading and generation run on a worker pool and come back
+ * through a queue; region-file writes run on an I/O pool.
+ */
+
+#include "craft-server-private.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <string.h>
+#include <unistd.h>
+
+G_DEFINE_FINAL_TYPE(CraftServer, craft_server, G_TYPE_OBJECT)
+
+enum
+{
+	SIGNAL_PLAYER_JOINED,
+	SIGNAL_PLAYER_LEFT,
+	SIGNAL_STOPPED,
+	N_SIGNALS
+};
+
+static guint signals[N_SIGNALS];
+
+#define HANDSHAKE_TIMEOUT_US (10 * G_USEC_PER_SEC)
+#define KEEPALIVE_EVERY_TICKS (100)
+#define EDITOR_HEIGHT_RANGE_LOW (-2)
+#define EDITOR_HEIGHT_RANGE_HIGH (4)
+
+/* ── sections ────────────────────────────────────────────────────────── */
+
+/**
+ * craft_server_section_key: (skip)
+ * @sx: section X
+ * @sz: section Z
+ *
+ * Returns: the hash key of a section
+ */
+gint64
+craft_server_section_key(
+	gint sx,
+	gint sz
+){
+	return ((gint64)sx << 32) | (gint64)(guint32)sz;
+}
+
+/**
+ * craft_server_section_unpack: (skip)
+ * @key: a section key
+ * @sx: (out): section X
+ * @sz: (out): section Z
+ */
+void
+craft_server_section_unpack(
+	gint64  key,
+	gint   *sx,
+	gint   *sz
+){
+	*sx = (gint)(key >> 32);
+	*sz = (gint)(gint32)(guint32)(key & 0xffffffff);
+}
+
+/*
+ * floor_div:
+ *
+ * Integer division rounding toward negative infinity.
+ */
+static gint
+floor_div(
+	gint a,
+	gint b
+){
+	gint q = a / b;
+
+	if ((a % b != 0) && ((a < 0) != (b < 0)))
+		q--;
+	return q;
+}
+
+/**
+ * craft_server_section_of_chunk: (skip)
+ * @self: the server
+ * @cx: chunk X
+ * @cz: chunk Z
+ *
+ * Returns: the key of the section holding that chunk column
+ */
+gint64
+craft_server_section_of_chunk(
+	CraftServer *self,
+	gint      cx,
+	gint      cz
+){
+	return craft_server_section_key(floor_div(cx, self->section_size), floor_div(cz, self->section_size));
+}
+
+/* ── workers ─────────────────────────────────────────────────────────── */
+
+/*
+ * gen_worker:
+ *
+ * A pool thread loads a chunk from the region files or, when none is
+ * stored, generates it.  The chunk is new, so nothing else holds it.
+ */
+static void
+gen_worker(
+	gpointer data,
+	gpointer user_data
+){
+	CraftServer *self = user_data;
+	gint64 *key = data;
+	CraftChunkPos p;
+	ChunkResult *result;
+	LrgVoxelChunk *chunk = NULL;
+	g_autoptr(GError) error = NULL;
+
+	craft_chunk_pos_from_key(*key, &p);
+	result = g_new0(ChunkResult, 1);
+	result->key = *key;
+	g_free(key);
+
+	if (!lrg_voxel_region_store_load_chunk(self->store, p.x, p.y, p.z, &chunk, &error))
+	{
+		/* a damaged record is regenerated rather than taking the server down */
+		g_warning("chunk %d,%d,%d: %s; regenerating it", p.x, p.y, p.z, error->message);
+		chunk = NULL;
+	}
+	if (chunk != NULL)
+	{
+		result->from_disk = TRUE;
+	}
+	else
+	{
+		chunk = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(self->generator), p.x, p.y, p.z);
+	}
+	result->chunk = chunk;
+	g_async_queue_push(self->loaded, result);
+}
+
+/* region-file writes, one at a time on the I/O pool */
+static void
+io_worker(
+	gpointer data,
+	gpointer user_data
+){
+	CraftServer *self = user_data;
+	g_autoptr(GError) error = NULL;
+
+	(void)data;
+	if (!lrg_voxel_region_store_flush(self->store, &error))
+		g_warning("saving region files: %s", error->message);
+}
+
+static void
+chunk_result_free(
+	gpointer data
+){
+	ChunkResult *r = data;
+
+	g_clear_object(&r->chunk);
+	g_free(r);
+}
+
+static void
+chat_line_free(
+	gpointer data
+){
+	ChatLine *l = data;
+
+	g_free(l->text);
+	g_free(l);
+}
+
+/**
+ * craft_server_request_chunk: (skip)
+ * @self: the server
+ * @key: a chunk key
+ *
+ * Asks the worker pool for a chunk unless it was already asked for.
+ * Thread safe: called by region ticks.
+ */
+void
+craft_server_request_chunk(
+	CraftServer *self,
+	gint64    key
+){
+	gboolean fresh;
+
+	g_mutex_lock(&self->pending_lock);
+	fresh = !g_hash_table_contains(self->pending, &key);
+	if (fresh)
+		g_hash_table_add(self->pending, g_memdup2(&key, sizeof(key)));
+	g_mutex_unlock(&self->pending_lock);
+	if (fresh)
+		g_thread_pool_push(self->gen_pool, g_memdup2(&key, sizeof(key)), NULL);
+}
+
+/* ── tick regions in parallel ────────────────────────────────────────── */
+
+static void
+tick_worker(
+	gpointer data,
+	gpointer user_data
+){
+	CraftServer *self = user_data;
+	CraftTickRegion *region = data;
+
+	craft_tick_region_tick(self, region);
+	g_mutex_lock(&self->barrier_lock);
+	if (--self->barrier_left == 0)
+		g_cond_signal(&self->barrier_cond);
+	g_mutex_unlock(&self->barrier_lock);
+}
+
+/*
+ * run_regions:
+ *
+ * The parallel phase: every region ticks once, then the global tick goes
+ * on.  With debug.single_threaded_ticks the same function runs them one
+ * after another here, which separates threading bugs from logic bugs.
+ */
+static void
+run_regions(
+	CraftServer *self
+){
+	guint i;
+
+	if (self->single_threaded || self->regions->len <= 1)
+	{
+		for (i = 0; i < self->regions->len; i++)
+			craft_tick_region_tick(self, g_ptr_array_index(self->regions, i));
+		return;
+	}
+	g_mutex_lock(&self->barrier_lock);
+	self->barrier_left = self->regions->len;
+	g_mutex_unlock(&self->barrier_lock);
+	for (i = 0; i < self->regions->len; i++)
+		g_thread_pool_push(self->tick_pool, g_ptr_array_index(self->regions, i), NULL);
+	g_mutex_lock(&self->barrier_lock);
+	while (self->barrier_left > 0)
+		g_cond_wait(&self->barrier_cond, &self->barrier_lock);
+	g_mutex_unlock(&self->barrier_lock);
+}
+
+/* ── messages to players ─────────────────────────────────────────────── */
+
+/*
+ * broadcast_chat:
+ *
+ * Sends a line to every player and prints it on the console.
+ */
+static void
+broadcast_chat(
+	CraftServer    *self,
+	const gchar *text
+){
+	g_autoptr(CraftPacket) packet = craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", text);
+	GHashTableIter iter;
+	gpointer value;
+
+	g_message("[chat] %s", text);
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+		craft_connection_send(((CraftSession *)value)->conn, packet);
+}
+
+/*
+ * reply:
+ *
+ * Answers a command: to the player who typed it, or the console.
+ */
+static void
+reply(
+	CraftServer    *self,
+	CraftSession   *to,
+	const gchar *format,
+	...
+) G_GNUC_PRINTF(3, 4);
+
+static void
+reply(
+	CraftServer    *self,
+	CraftSession   *to,
+	const gchar *format,
+	...
+){
+	va_list args;
+	g_autofree gchar *text = NULL;
+
+	(void)self;
+	va_start(args, format);
+	text = g_strdup_vprintf(format, args);
+	va_end(args);
+	if (to == NULL)
+		g_print("%s\n", text);
+	else
+		craft_session_send(to, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", text));
+}
+
+/* ── world files ─────────────────────────────────────────────────────── */
+
+/*
+ * copy_file:
+ *
+ * Copies @src to @dst when they differ (editor sidecars).
+ */
+static void
+copy_file(
+	const gchar *src,
+	const gchar *dst
+){
+	g_autofree gchar *data = NULL;
+	gsize len;
+
+	if (src == NULL || !g_file_get_contents(src, &data, &len, NULL))
+		return;
+	g_file_set_contents(dst, data, (gssize)len, NULL);
+}
+
+/*
+ * write_editor_files:
+ *
+ * Makes the world directory a libregnum voxel world lrgeditor opens:
+ * world.rvworld (blocks, recipe, seed, the region directory the server
+ * writes) and world.rlevel (a level with one voxel-world node), with
+ * copies of the block registry and recipe beside them so the editor needs
+ * nothing from the game's install.
+ */
+static void
+write_editor_files(
+	CraftServer *self
+){
+	g_autofree gchar *dir = g_build_filename(self->world_dir, "editor", NULL);
+	g_autofree gchar *blocks_src = g_build_filename(craft_get_data_dir(), "blocks.yaml", NULL);
+	g_autofree gchar *blocks_dst = g_build_filename(dir, "blocks.yaml", NULL);
+	const gchar *recipe = craft_world_generator_get_recipe_path(self->generator);
+	g_autofree gchar *recipe_dst = NULL;
+	g_autofree gchar *rvworld = NULL;
+	g_autofree gchar *rvworld_path = g_build_filename(self->world_dir, "world.rvworld", NULL);
+	g_autofree gchar *rlevel = NULL;
+	g_autofree gchar *rlevel_path = g_build_filename(self->world_dir, "world.rlevel", NULL);
+	g_autofree gchar *recipe_line = NULL;
+
+	g_mkdir_with_parents(dir, 0755);
+	copy_file(blocks_src, blocks_dst);
+	if (recipe != NULL)
+	{
+		g_autofree gchar *base = g_path_get_basename(recipe);
+
+		recipe_dst = g_build_filename(dir, base, NULL);
+		copy_file(recipe, recipe_dst);
+		recipe_line = g_strdup_printf("recipe: editor/%s\n", base);
+	}
+	rvworld = g_strdup_printf(
+		"# Written by librecraft: open world.rlevel with lrgeditor (or the\n"
+		"# lrgeditor-librecraft wrapper) to edit this world in bulk.  Stop the\n"
+		"# server first: a running server holds session.lock and overwrites\n"
+		"# edited regions.\n"
+		"rvworld: 1\n"
+		"blocks: editor/blocks.yaml\n"
+		"%s"
+		"seed: %u\n"
+		"regions: regions\n"
+		"voxel-size: 1.0\n"
+		"load-radius: 8\n"
+		"height-range: [%d, %d]\n"
+		"lighting: true\n"
+		"save-id: %s\n",
+		recipe_line != NULL ? recipe_line : "", self->level->seed,
+		MAX(EDITOR_HEIGHT_RANGE_LOW, self->level->min_y >> CRAFT_CHUNK_SHIFT),
+		MIN(EDITOR_HEIGHT_RANGE_HIGH, self->level->max_y >> CRAFT_CHUNK_SHIFT), "overworld");
+	g_file_set_contents(rvworld_path, rvworld, -1, NULL);
+	rlevel = g_strdup_printf(
+		"# Written by librecraft: the world as an lrgeditor level.\n"
+		"type: level\n"
+		"name: \"%s\"\n"
+		"default_view: 3d\n"
+		"nodes:\n"
+		"  - name: Overworld\n"
+		"    guid: 1c000000-0000-4000-8000-000000000001\n"
+		"    visual:\n"
+		"      kind: voxel-world\n"
+		"      asset: world.rvworld\n"
+		"  - name: Spawn\n"
+		"    guid: 1c000000-0000-4000-8000-000000000002\n"
+		"    transform:\n"
+		"      location: [%.1f, %.1f, %.1f]\n",
+		self->level->name, self->level->spawn[0], self->level->spawn[1], self->level->spawn[2]);
+	g_file_set_contents(rlevel_path, rlevel, -1, NULL);
+}
+
+/*
+ * find_spawn:
+ *
+ * A dry column near 0,0 for a new world's spawn: the first one, walking
+ * outward, whose terrain is above sea level.
+ */
+static void
+find_spawn(
+	CraftServer *self,
+	gint      sea_level
+){
+	gint r;
+
+	for (r = 0; r <= 512; r += 8)
+	{
+		gint k;
+
+		for (k = 0; k < MAX(1, r); k++)
+		{
+			gdouble a = (gdouble)k / MAX(1, r) * 2.0 * G_PI;
+			gint x = (gint)lrint(cos(a) * r);
+			gint z = (gint)lrint(sin(a) * r);
+			gint h = craft_world_generator_surface_height(self->generator, x, z);
+
+			if (h >= sea_level || g_strcmp0(craft_world_generator_get_kind(self->generator), "default") != 0)
+			{
+				self->level->spawn[0] = x + 0.5;
+				self->level->spawn[1] = MIN(h + 2, self->level->max_y);
+				self->level->spawn[2] = z + 0.5;
+				return;
+			}
+		}
+	}
+	self->level->spawn[1] = sea_level + 2;
+}
+
+/*
+ * open_world:
+ *
+ * Loads level.yaml, or creates a new world from the configuration.
+ */
+static gboolean
+open_world(
+	CraftServer  *self,
+	GError   **error
+){
+	g_autofree gchar *level_path = g_build_filename(self->world_dir, "level.yaml", NULL);
+	g_autofree gchar *regions = g_build_filename(self->world_dir, "regions", NULL);
+	gboolean fresh;
+
+	if (g_mkdir_with_parents(self->world_dir, 0755) != 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create %s: %s", self->world_dir, g_strerror(errno));
+		return FALSE;
+	}
+	self->lock_fd = craft_world_lock_acquire(self->world_dir, error);
+	if (self->lock_fd < 0)
+		return FALSE;
+	self->registry = craft_blocks_load(NULL, error);
+	if (self->registry == NULL)
+		return FALSE;
+
+	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
+	if (fresh)
+	{
+		g_autofree gchar *seed = craft_config_get_string(self->config, "server.world.seed");
+		g_autofree gchar *gen = craft_config_get_string(self->config, "server.world.generator");
+		g_autofree gchar *mode = craft_config_get_string(self->config, "server.gameplay.default_gamemode");
+		g_autofree gchar *diff = craft_config_get_string(self->config, "server.gameplay.difficulty");
+
+		self->level = craft_level_info_new();
+		g_free(self->level->name);
+		self->level->name = g_path_get_basename(self->world_dir);
+		self->level->seed = craft_world_seed_from_string(seed);
+		g_free(self->level->generator);
+		self->level->generator = g_strdup(gen);
+		/* heights snap to whole chunks */
+		self->level->min_y = ((gint)craft_config_get_int(self->config, "server.world.min_y") >> CRAFT_CHUNK_SHIFT)
+		                     << CRAFT_CHUNK_SHIFT;
+		self->level->max_y = (((gint)craft_config_get_int(self->config, "server.world.max_y") >> CRAFT_CHUNK_SHIFT)
+		                      << CRAFT_CHUNK_SHIFT) + CRAFT_CHUNK_SIZE - 1;
+		self->level->border = (gint)craft_config_get_int(self->config, "server.world.border");
+		craft_game_mode_from_string(mode, &self->level->game_mode);
+		craft_difficulty_from_string(diff, &self->level->difficulty);
+		self->level->hardcore = craft_config_get_boolean(self->config, "server.gameplay.hardcore");
+	}
+	else
+	{
+		self->level = craft_level_info_load(level_path, error);
+		if (self->level == NULL)
+			return FALSE;
+	}
+
+	self->generator = craft_world_generator_new(self->registry, self->level->generator, self->level->seed,
+	                                         self->level->min_y, self->level->max_y, error);
+	if (self->generator == NULL)
+		return FALSE;
+	if (fresh)
+	{
+		find_spawn(self, (gint)craft_config_get_int(self->config, "server.world.sea_level"));
+		if (!craft_level_info_save(self->level, level_path, error))
+			return FALSE;
+		g_message("created world \"%s\" (seed %u, %s, y %d..%d)", self->level->name, self->level->seed,
+		          self->level->generator, self->level->min_y, self->level->max_y);
+	}
+	self->store = lrg_voxel_region_store_new(regions);
+	write_editor_files(self);
+	return TRUE;
+}
+
+/*
+ * save_world:
+ *
+ * Copies every modified chunk into the region store (the store copies
+ * them, so the shards may change right after), then writes the region
+ * files (on the I/O pool, or here when @wait), the level and the players.
+ * Runs on the global tick, while no region ticks.
+ */
+static void
+save_world(
+	CraftServer *self,
+	gboolean  wait
+){
+	g_autofree gchar *level_path = g_build_filename(self->world_dir, "level.yaml", NULL);
+	g_autoptr(GError) error = NULL;
+	GHashTableIter iter;
+	gpointer value;
+	guint saved;
+	guint i;
+
+	saved = 0;
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+		g_autoptr(GArray) mod = lrg_voxel_world_get_modified_chunks(r->world);
+		guint j;
+
+		for (j = 0; j + 2 < mod->len; j += 3)
+		{
+			gint cx = g_array_index(mod, gint, j);
+			gint cy = g_array_index(mod, gint, j + 1);
+			gint cz = g_array_index(mod, gint, j + 2);
+			g_autoptr(GError) e = NULL;
+
+			if (lrg_voxel_region_store_save_chunk(self->store, cx, cy, cz,
+			                                      lrg_voxel_world_get_chunk(r->world, cx, cy, cz), &e))
+			{
+				lrg_voxel_world_set_chunk_modified(r->world, cx, cy, cz, FALSE);
+				saved++;
+			}
+			else
+			{
+				g_warning("saving chunk %d,%d,%d: %s", cx, cy, cz, e->message);
+			}
+		}
+	}
+	if (wait)
+	{
+		if (!lrg_voxel_region_store_flush(self->store, &error))
+			g_warning("saving region files: %s", error->message);
+	}
+	else
+	{
+		g_thread_pool_push(self->io_pool, GINT_TO_POINTER(1), NULL);
+	}
+
+	g_mutex_lock(&self->level_lock);
+	if (!craft_level_info_save(self->level, level_path, &error))
+		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
+	g_mutex_unlock(&self->level_lock);
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+		craft_session_save(value, self->world_dir);
+	g_debug("saved %u chunks", saved);
+}
+
+/*
+ * unload_chunk:
+ *
+ * Drops a chunk from its shard, storing it first when modified.
+ */
+static void
+unload_chunk(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint          cx,
+	gint          cy,
+	gint          cz
+){
+	if (lrg_voxel_world_is_chunk_modified(region->world, cx, cy, cz))
+	{
+		g_autoptr(GError) error = NULL;
+
+		if (!lrg_voxel_region_store_save_chunk(self->store, cx, cy, cz,
+		                                       lrg_voxel_world_get_chunk(region->world, cx, cy, cz), &error))
+			g_warning("saving chunk %d,%d,%d: %s", cx, cy, cz, error->message);
+	}
+	lrg_voxel_world_remove_chunk(region->world, cx, cy, cz);
+}
+
+/* ── regrouping regions ──────────────────────────────────────────────── */
+
+/* union-find over section keys */
+typedef struct
+{
+	GHashTable *parent;  /* gint64* → gint64* (both owned by keys table) */
+} UnionFind;
+
+static gint64 *
+uf_find(
+	UnionFind *uf,
+	gint64    *k
+){
+	gint64 *p = g_hash_table_lookup(uf->parent, k);
+
+	while (p != k)
+	{
+		gint64 *pp = g_hash_table_lookup(uf->parent, p);
+
+		/* path halving */
+		g_hash_table_insert(uf->parent, k, pp);
+		k = pp;
+		p = g_hash_table_lookup(uf->parent, k);
+	}
+	return k;
+}
+
+static void
+uf_union(
+	UnionFind *uf,
+	gint64    *a,
+	gint64    *b
+){
+	gint64 *ra = uf_find(uf, a);
+	gint64 *rb = uf_find(uf, b);
+
+	if (ra != rb)
+		g_hash_table_insert(uf->parent, (*ra < *rb) ? rb : ra, (*ra < *rb) ? ra : rb);
+}
+
+/*
+ * move_chunks:
+ *
+ * Sweeps a region's shard after sections changed owners: chunks whose
+ * section another region owns now move there (an O(1) pointer move that
+ * keeps the modified flag), chunks of sections nobody wants are saved and
+ * unloaded.
+ */
+static void
+move_chunks(
+	CraftServer     *self,
+	CraftTickRegion *from
+){
+	g_autoptr(GArray) coords = lrg_voxel_world_get_chunk_coords(from->world);
+	guint i;
+
+	for (i = 0; i + 2 < coords->len; i += 3)
+	{
+		gint cx = g_array_index(coords, gint, i);
+		gint cy = g_array_index(coords, gint, i + 1);
+		gint cz = g_array_index(coords, gint, i + 2);
+		gint64 skey = craft_server_section_of_chunk(self, cx, cz);
+		CraftTickRegion *owner = g_hash_table_lookup(self->section_owner, &skey);
+
+		if (owner == from)
+			continue;
+		if (owner == NULL)
+		{
+			unload_chunk(self, from, cx, cy, cz);
+			continue;
+		}
+		{
+			g_autoptr(LrgVoxelChunk) chunk = g_object_ref(lrg_voxel_world_get_chunk(from->world, cx, cy, cz));
+			gboolean modified = lrg_voxel_world_is_chunk_modified(from->world, cx, cy, cz);
+
+			lrg_voxel_world_insert_chunk(owner->world, cx, cy, cz, chunk);
+			if (modified)
+				lrg_voxel_world_set_chunk_modified(owner->world, cx, cy, cz, TRUE);
+			lrg_voxel_world_remove_chunk(from->world, cx, cy, cz);
+		}
+	}
+}
+
+/*
+ * regroup:
+ *
+ * Recomputes which sections are wanted, groups them into regions (keeping
+ * each existing region where it has the most sections, so shards move as
+ * little as possible), moves or unloads chunks whose section changed, and
+ * assigns every player to the region of the section it stands in.
+ */
+static void
+regroup(
+	CraftServer *self
+){
+	gint64 now = g_get_monotonic_time();
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	GHashTable *wanted;
+	UnionFind uf;
+	GHashTable *components;
+	GHashTable *dirty;
+	gint sr = (self->view_h + self->section_size - 1) / self->section_size + 1;
+	guint i;
+
+	/* 1. sections in some player's view are wanted now */
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+		CraftChunkPos c;
+		gint sx0;
+		gint sz0;
+		gint dx;
+		gint dz;
+
+		craft_chunk_pos_from_block((gint)floor(s->pos[0]), 0, (gint)floor(s->pos[2]), &c);
+		craft_server_section_unpack(craft_server_section_of_chunk(self, c.x, c.z), &sx0, &sz0);
+		for (dz = -sr; dz <= sr; dz++)
+		{
+			for (dx = -sr; dx <= sr; dx++)
+			{
+				gint64 key = craft_server_section_key(sx0 + dx, sz0 + dz);
+				gint64 *t = g_hash_table_lookup(self->section_seen, &key);
+
+				if (t == NULL)
+					g_hash_table_insert(self->section_seen, g_memdup2(&key, sizeof(key)),
+					                    g_memdup2(&now, sizeof(now)));
+				else
+					*t = now;
+			}
+		}
+	}
+
+	/* 2. ...and stay wanted for the unload delay after the last look */
+	wanted = g_hash_table_new(g_int64_hash, g_int64_equal);
+	g_hash_table_iter_init(&iter, self->section_seen);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		if (now - *(gint64 *)v > self->unload_delay_us)
+			g_hash_table_iter_remove(&iter);
+		else
+			g_hash_table_add(wanted, k);
+	}
+
+	/* 3. connect wanted sections within merge_radius of each other */
+	uf.parent = g_hash_table_new(g_int64_hash, g_int64_equal);
+	g_hash_table_iter_init(&iter, wanted);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+		g_hash_table_insert(uf.parent, k, k);
+	g_hash_table_iter_init(&iter, wanted);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		gint sx;
+		gint sz;
+		gint dx;
+		gint dz;
+
+		craft_server_section_unpack(*(gint64 *)k, &sx, &sz);
+		for (dz = -self->merge_radius; dz <= self->merge_radius; dz++)
+		{
+			for (dx = 0; dx <= self->merge_radius; dx++)
+			{
+				gint64 nkey;
+				gpointer nk;
+
+				if (dx == 0 && dz <= 0)
+					continue;
+				nkey = craft_server_section_key(sx + dx, sz + dz);
+				if (g_hash_table_lookup_extended(wanted, &nkey, &nk, NULL))
+					uf_union(&uf, k, nk);
+			}
+		}
+	}
+	components = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)g_ptr_array_unref);
+	g_hash_table_iter_init(&iter, wanted);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		gint64 *root = uf_find(&uf, k);
+		GPtrArray *members = g_hash_table_lookup(components, root);
+
+		if (members == NULL)
+		{
+			members = g_ptr_array_new();
+			g_hash_table_insert(components, root, members);
+		}
+		g_ptr_array_add(members, k);
+	}
+
+	/* 4. each component keeps the unclaimed region owning most of it */
+	dirty = g_hash_table_new(g_direct_hash, g_direct_equal);
+	for (i = 0; i < self->regions->len; i++)
+		((CraftTickRegion *)g_ptr_array_index(self->regions, i))->claimed = FALSE;
+	g_hash_table_iter_init(&iter, components);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		GPtrArray *members = v;
+		GHashTable *votes = g_hash_table_new(g_direct_hash, g_direct_equal);
+		CraftTickRegion *best = NULL;
+		guint best_votes = 0;
+		GHashTableIter vi;
+		gpointer vr;
+		gpointer vc;
+		guint m;
+
+		for (m = 0; m < members->len; m++)
+		{
+			CraftTickRegion *o = g_hash_table_lookup(self->section_owner, g_ptr_array_index(members, m));
+
+			if (o != NULL && !o->claimed)
+				g_hash_table_insert(votes, o,
+				                    GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(votes, o)) + 1));
+		}
+		g_hash_table_iter_init(&vi, votes);
+		while (g_hash_table_iter_next(&vi, &vr, &vc))
+		{
+			if (GPOINTER_TO_UINT(vc) > best_votes ||
+			    (GPOINTER_TO_UINT(vc) == best_votes && best != NULL && ((CraftTickRegion *)vr)->id < best->id))
+			{
+				best = vr;
+				best_votes = GPOINTER_TO_UINT(vc);
+			}
+		}
+		g_hash_table_unref(votes);
+		if (best == NULL)
+		{
+			best = craft_tick_region_new(++self->next_region_id, self->registry);
+			g_ptr_array_add(self->regions, best);
+		}
+		best->claimed = TRUE;
+
+		for (m = 0; m < members->len; m++)
+		{
+			gint64 *key = g_ptr_array_index(members, m);
+			CraftTickRegion *old = g_hash_table_lookup(self->section_owner, key);
+
+			if (old == best)
+				continue;
+			if (old != NULL)
+			{
+				g_hash_table_remove(old->sections, key);
+				g_hash_table_add(dirty, old);
+			}
+			g_hash_table_insert(self->section_owner, g_memdup2(key, sizeof(gint64)), best);
+			g_hash_table_add(best->sections, g_memdup2(key, sizeof(gint64)));
+		}
+	}
+
+	/* 5. sections nobody wants any more lose their owner */
+	g_hash_table_iter_init(&iter, self->section_owner);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		if (!g_hash_table_contains(wanted, k))
+		{
+			g_hash_table_remove(((CraftTickRegion *)v)->sections, k);
+			g_hash_table_add(dirty, v);
+			g_hash_table_iter_remove(&iter);
+		}
+	}
+
+	/* 6. regions that lost sections hand their chunks on or unload them */
+	g_hash_table_iter_init(&iter, dirty);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+		move_chunks(self, k);
+
+	/* 7. regions left with no section are gone (their chunks moved or saved) */
+	for (i = 0; i < self->regions->len;)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		if (g_hash_table_size(r->sections) == 0)
+		{
+			/* the array owns its regions: removing frees it */
+			g_ptr_array_remove_index_fast(self->regions, i);
+		}
+		else
+		{
+			g_ptr_array_set_size(r->sessions, 0);
+			i++;
+		}
+	}
+
+	/* 8. players tick with the region of the section they stand in */
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+		CraftChunkPos c;
+		gint64 skey;
+
+		craft_chunk_pos_from_block((gint)floor(s->pos[0]), 0, (gint)floor(s->pos[2]), &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		s->region = g_hash_table_lookup(self->section_owner, &skey);
+		if (s->region != NULL)
+			g_ptr_array_add(s->region->sessions, s);
+	}
+
+	g_hash_table_unref(dirty);
+	g_hash_table_unref(components);
+	g_hash_table_unref(uf.parent);
+	g_hash_table_unref(wanted);
+}
+
+/*
+ * deliver_chunks:
+ *
+ * Hands chunks the workers finished to the region that owns their
+ * section now; ones nobody wants any more are dropped.
+ */
+static void
+deliver_chunks(
+	CraftServer *self
+){
+	ChunkResult *r;
+
+	while ((r = g_async_queue_try_pop(self->loaded)) != NULL)
+	{
+		CraftChunkPos p;
+		gint64 skey;
+		CraftTickRegion *owner;
+
+		craft_chunk_pos_from_key(r->key, &p);
+		g_mutex_lock(&self->pending_lock);
+		g_hash_table_remove(self->pending, &r->key);
+		g_mutex_unlock(&self->pending_lock);
+		skey = craft_server_section_of_chunk(self, p.x, p.z);
+		owner = g_hash_table_lookup(self->section_owner, &skey);
+		if (owner != NULL && r->chunk != NULL && !lrg_voxel_world_has_chunk(owner->world, p.x, p.y, p.z))
+			lrg_voxel_world_insert_chunk(owner->world, p.x, p.y, p.z, r->chunk);
+		chunk_result_free(r);
+	}
+}
+
+/* ── players joining and leaving ─────────────────────────────────────── */
+
+/*
+ * valid_name:
+ *
+ * 3 to 16 ASCII letters, digits or underscores: safe in file names and
+ * unambiguous in chat.
+ */
+static gboolean
+valid_name(
+	const gchar *name
+){
+	gsize len = strlen(name);
+	gsize i;
+
+	if (len < 3 || len > 16)
+		return FALSE;
+	for (i = 0; i < len; i++)
+	{
+		if (!g_ascii_isalnum(name[i]) && name[i] != '_')
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static CraftSession *
+find_session_by_name(
+	CraftServer    *self,
+	const gchar *name
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		if (g_ascii_strcasecmp(((CraftSession *)v)->name, name) == 0)
+			return v;
+	}
+	return NULL;
+}
+
+static gboolean
+in_list(
+	CraftConfig    *config,
+	const gchar *key,
+	const gchar *name
+){
+	g_auto(GStrv) list = craft_config_get_string_list(config, key);
+	guint i;
+
+	for (i = 0; list[i] != NULL; i++)
+	{
+		if (g_ascii_strcasecmp(list[i], name) == 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/*
+ * accept_player:
+ *
+ * A HELLO passed: create the session, restore the player or put it at
+ * spawn, and send the welcome.  Its region is assigned by the next regroup.
+ */
+static void
+accept_player(
+	CraftServer     *self,
+	CraftConnection *conn,
+	const gchar  *name
+){
+	CraftSession *s;
+	GVariantBuilder b;
+	g_auto(GStrv) names = craft_blocks_get_names(self->registry);
+	g_autofree gchar *motd = craft_config_get_string(self->config, "server.motd");
+	g_autofree gchar *line = NULL;
+
+	s = craft_session_new(++self->next_session_id, conn, name);
+	if (!craft_session_load(s, self->world_dir))
+	{
+		gint r = (gint)craft_config_get_int(self->config, "server.world.spawn_radius");
+		gint dx = (r > 0) ? g_random_int_range(-r, r + 1) : 0;
+		gint dz = (r > 0) ? g_random_int_range(-r, r + 1) : 0;
+		gint x = (gint)floor(self->level->spawn[0]) + dx;
+		gint z = (gint)floor(self->level->spawn[2]) + dz;
+		gint h = craft_world_generator_surface_height(self->generator, x, z);
+
+		/* a random column near spawn, standing on its terrain (or the spawn's height if lower) */
+		s->pos[0] = x + 0.5;
+		s->pos[1] = MIN(MAX((gdouble)h + 2.0, self->level->spawn[1]), (gdouble)self->level->max_y);
+		s->pos[2] = z + 0.5;
+		s->mode = self->level->game_mode;
+	}
+	s->op = (self->owner != NULL && g_ascii_strcasecmp(self->owner, name) == 0) ||
+	        in_list(self->config, "server.access.operators", name);
+
+	g_variant_builder_init(&b, G_VARIANT_TYPE_VARDICT);
+	g_variant_builder_add(&b, "{sv}", "player-id", g_variant_new_uint32(s->id));
+	g_variant_builder_add(&b, "{sv}", "blocks", g_variant_new_strv((const gchar * const *)names, -1));
+	g_variant_builder_add(&b, "{sv}", "min-y", g_variant_new_int32(self->level->min_y));
+	g_variant_builder_add(&b, "{sv}", "max-y", g_variant_new_int32(self->level->max_y));
+	g_variant_builder_add(&b, "{sv}", "border", g_variant_new_int32(self->level->border));
+	g_variant_builder_add(&b, "{sv}", "spawn", g_variant_new("(ddd)", s->pos[0], s->pos[1], s->pos[2]));
+	g_variant_builder_add(&b, "{sv}", "gamemode", g_variant_new_string(craft_game_mode_to_string(s->mode)));
+	g_variant_builder_add(&b, "{sv}", "motd", g_variant_new_string(motd));
+	g_variant_builder_add(&b, "{sv}", "view-distance", g_variant_new_uint32((guint32)self->view_h));
+	g_variant_builder_add(&b, "{sv}", "crispy-computers",
+	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.computers.crispy_enabled")));
+	g_variant_builder_add(&b, "{sv}", "difficulty", g_variant_new_string(craft_difficulty_to_string(self->level->difficulty)));
+	craft_session_send(s, craft_packet_new(CRAFT_PACKET_WELCOME, g_variant_builder_end(&b)));
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time));
+	g_hash_table_insert(self->sessions, GUINT_TO_POINTER(s->id), s);
+
+	line = g_strdup_printf("%s joined the game", name);
+	broadcast_chat(self, line);
+	g_signal_emit(self, signals[SIGNAL_PLAYER_JOINED], 0, name);
+}
+
+/*
+ * pump_handshakes:
+ *
+ * New connections must send a HELLO with our protocol version and a valid
+ * name, within a few seconds, before they become players.
+ */
+static void
+pump_handshakes(
+	CraftServer *self
+){
+	CraftConnection *conn;
+	gint64 now = g_get_monotonic_time();
+	guint i;
+
+	while ((conn = g_async_queue_try_pop(self->incoming)) != NULL)
+	{
+		g_ptr_array_add(self->handshakes, conn);
+		g_hash_table_insert(self->handshake_started, conn, g_memdup2(&now, sizeof(now)));
+	}
+	for (i = 0; i < self->handshakes->len;)
+	{
+		CraftConnection *c = g_ptr_array_index(self->handshakes, i);
+		g_autoptr(CraftPacket) hello = craft_connection_receive(c, 0);
+		const gchar *refuse = NULL;
+		g_autofree gchar *refuse_owned = NULL;
+		guint version;
+		const gchar *name = NULL;
+
+		if (hello == NULL)
+		{
+			gint64 *started = g_hash_table_lookup(self->handshake_started, c);
+
+			if (craft_connection_is_closed(c))
+				refuse = "closed";
+			else if (now - *started > HANDSHAKE_TIMEOUT_US)
+				refuse = "handshake timed out";
+			else
+			{
+				i++;
+				continue;
+			}
+		}
+		else if (craft_packet_get_packet_type(hello) != CRAFT_PACKET_HELLO)
+		{
+			refuse = "expected a hello";
+		}
+		else
+		{
+			g_variant_get(craft_packet_get_body(hello), "(u&s&s)", &version, &name, NULL);
+			if (version != CRAFT_PROTOCOL_VERSION)
+				refuse = refuse_owned = g_strdup_printf("protocol version %u, this server speaks %u",
+				                                        version, CRAFT_PROTOCOL_VERSION);
+			else if (!valid_name(name))
+				refuse = "names are 3 to 16 letters, digits or underscores";
+			else if (find_session_by_name(self, name) != NULL)
+				refuse = "a player with that name is already online";
+			else if (g_hash_table_size(self->sessions) >= self->max_players)
+				refuse = "the server is full";
+			else if (craft_config_get_boolean(self->config, "server.access.whitelist_enabled") &&
+			         !in_list(self->config, "server.access.whitelist", name) &&
+			         g_strcmp0(self->owner, name) != 0)
+				refuse = "you are not on the whitelist";
+		}
+
+		g_ptr_array_remove_index(self->handshakes, i);
+		if (refuse == NULL)
+			accept_player(self, c, name);
+		else
+		{
+			g_message("refused %s: %s", craft_connection_get_description(c), refuse);
+			craft_connection_close(c, refuse);
+		}
+		g_hash_table_remove(self->handshake_started, c);
+		g_object_unref(c);
+	}
+}
+
+/*
+ * drop_players:
+ *
+ * Removes sessions a region marked (or whose connection closed): saves
+ * them, tells everyone, frees them.
+ */
+static void
+drop_players(
+	CraftServer *self
+){
+	GHashTableIter iter;
+	gpointer v;
+	GPtrArray *gone = g_ptr_array_new();
+	guint i;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+
+		if (s->kick != NULL || craft_connection_is_closed(s->conn))
+			g_ptr_array_add(gone, s);
+	}
+	for (i = 0; i < gone->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(gone, i);
+		g_autofree gchar *line = g_strdup_printf("%s left the game", s->name);
+		g_autofree gchar *name = g_strdup(s->name);
+		GHashTableIter vi;
+		gpointer ov;
+
+		g_hash_table_steal(self->sessions, GUINT_TO_POINTER(s->id));
+		craft_session_save(s, self->world_dir);
+		g_message("%s left (%s)", s->name, s->kick != NULL ? s->kick : "disconnected");
+		/* anyone who could see it is told it is gone */
+		g_hash_table_iter_init(&vi, self->sessions);
+		while (g_hash_table_iter_next(&vi, NULL, &ov))
+		{
+			CraftSession *o = ov;
+
+			if (g_hash_table_remove(o->visible, GUINT_TO_POINTER(s->id)))
+				craft_session_send(o, craft_packet_new_printf(CRAFT_PACKET_PLAYER_REMOVE, "(u)", s->id));
+		}
+		if (s->region != NULL)
+			g_ptr_array_remove(s->region->sessions, s);
+		craft_session_free(s);
+		broadcast_chat(self, line);
+		g_signal_emit(self, signals[SIGNAL_PLAYER_LEFT], 0, name);
+	}
+	g_ptr_array_unref(gone);
+}
+
+/* ── chat and commands ───────────────────────────────────────────────── */
+
+static void
+set_game_mode(
+	CraftServer    *self,
+	CraftSession   *target,
+	CraftGameMode   mode
+){
+	(void)self;
+	target->mode = mode;
+	craft_session_send(target, craft_packet_new_printf(CRAFT_PACKET_GAME_MODE, "(s)", craft_game_mode_to_string(mode)));
+}
+
+static void
+teleport(
+	CraftSession *s,
+	gdouble    x,
+	gdouble    y,
+	gdouble    z
+){
+	s->pos[0] = x;
+	s->pos[1] = y;
+	s->pos[2] = z;
+	s->moved = TRUE;
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", x, y, z, s->yaw, s->pitch));
+}
+
+/*
+ * coordinate:
+ *
+ * A command coordinate: a number, or `~` / `~N` relative to @current.
+ */
+static gdouble
+coordinate(
+	const gchar *text,
+	gdouble      current
+){
+	if (text[0] == '~')
+		return current + (text[1] != '\0' ? g_ascii_strtod(text + 1, NULL) : 0.0);
+	return g_ascii_strtod(text, NULL);
+}
+
+/*
+ * broadcast_time:
+ *
+ * Every client's clock follows the world's.
+ */
+static void
+broadcast_time(
+	CraftServer *self
+){
+	g_autoptr(CraftPacket) packet = craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time);
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		craft_connection_send(((CraftSession *)v)->conn, packet);
+}
+
+/*
+ * run_command:
+ *
+ * The commands of a server: typed in chat with a leading `/`, or on the
+ * dedicated server's console (@from NULL, always an operator).
+ */
+static void
+run_command(
+	CraftServer    *self,
+	CraftSession   *from,
+	const gchar *line
+){
+	g_auto(GStrv) argv = NULL;
+	gint argc;
+	gboolean op = (from == NULL) || from->op;
+	const gchar *cmd;
+
+	if (!g_shell_parse_argv(line, &argc, &argv, NULL) || argc == 0)
+		return;
+	cmd = argv[0][0] == '/' ? argv[0] + 1 : argv[0];
+
+	if (g_strcmp0(cmd, "help") == 0)
+	{
+		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
+		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
+		                  "spawn, save, stop");
+	}
+	else if (g_strcmp0(cmd, "list") == 0)
+	{
+		GHashTableIter iter;
+		gpointer v;
+		GString *names = g_string_new(NULL);
+
+		g_hash_table_iter_init(&iter, self->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			g_string_append_printf(names, "%s%s", names->len > 0 ? ", " : "", ((CraftSession *)v)->name);
+		reply(self, from, "%u online: %s", g_hash_table_size(self->sessions), names->str);
+		g_string_free(names, TRUE);
+	}
+	else if (g_strcmp0(cmd, "seed") == 0)
+	{
+		reply(self, from, "seed: %u", self->level->seed);
+	}
+	else if (g_strcmp0(cmd, "regions") == 0)
+	{
+		guint i;
+
+		reply(self, from, "%u tick regions:", self->regions->len);
+		for (i = 0; i < self->regions->len; i++)
+		{
+			CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+			reply(self, from, "  region %u: %u sections, %u chunks, %u players, %.2f ms", r->id,
+			      g_hash_table_size(r->sections), lrg_voxel_world_get_chunk_count(r->world),
+			      r->sessions->len, r->tick_us / 1000.0);
+		}
+	}
+	else if (!op)
+	{
+		reply(self, from, "you need to be an operator for /%s", cmd);
+	}
+	else if (g_strcmp0(cmd, "say") == 0 && argc > 1)
+	{
+		g_autofree gchar *text = g_strjoinv(" ", argv + 1);
+		g_autofree gchar *msg = g_strdup_printf("[%s] %s", from != NULL ? from->name : "Server", text);
+
+		broadcast_chat(self, msg);
+	}
+	else if (g_strcmp0(cmd, "gamemode") == 0 && argc >= 2)
+	{
+		CraftGameMode mode;
+		CraftSession *target = (argc >= 3) ? find_session_by_name(self, argv[2]) : from;
+
+		if (!craft_game_mode_from_string(argv[1], &mode))
+			reply(self, from, "game modes: survival, creative, spectator");
+		else if (target == NULL)
+			reply(self, from, "no such player");
+		else
+		{
+			set_game_mode(self, target, mode);
+			reply(self, from, "%s is now in %s mode", target->name, argv[1]);
+		}
+	}
+	else if (g_strcmp0(cmd, "tp") == 0 && from != NULL && (argc == 4 || argc == 2))
+	{
+		if (argc == 4)
+			teleport(from, coordinate(argv[1], from->pos[0]), coordinate(argv[2], from->pos[1]),
+			         coordinate(argv[3], from->pos[2]));
+		else
+		{
+			CraftSession *to = find_session_by_name(self, argv[1]);
+
+			if (to == NULL)
+				reply(self, from, "no such player");
+			else
+				teleport(from, to->pos[0], to->pos[1], to->pos[2]);
+		}
+	}
+	else if (g_strcmp0(cmd, "time") == 0 && argc == 3 && g_strcmp0(argv[1], "set") == 0)
+	{
+		guint64 day = self->level->time / 24000 * 24000;
+		guint64 t;
+
+		/* names are times of day; a number is ticks into the current day */
+		if (g_strcmp0(argv[2], "day") == 0)
+			t = 1000;
+		else if (g_strcmp0(argv[2], "noon") == 0)
+			t = 6000;
+		else if (g_strcmp0(argv[2], "sunset") == 0)
+			t = 12000;
+		else if (g_strcmp0(argv[2], "night") == 0)
+			t = 14000;
+		else if (g_strcmp0(argv[2], "midnight") == 0)
+			t = 18000;
+		else
+			t = g_ascii_strtoull(argv[2], NULL, 10) % 24000;
+		g_mutex_lock(&self->level_lock);
+		self->level->time = day + t;
+		g_mutex_unlock(&self->level_lock);
+		broadcast_time(self);
+		reply(self, from, "time set to %" G_GUINT64_FORMAT, t);
+	}
+	else if (g_strcmp0(cmd, "spawn") == 0 && from != NULL)
+	{
+		teleport(from, self->level->spawn[0], self->level->spawn[1], self->level->spawn[2]);
+	}
+	else if (g_strcmp0(cmd, "save") == 0)
+	{
+		save_world(self, FALSE);
+		reply(self, from, "saving the world");
+	}
+	else if (g_strcmp0(cmd, "stop") == 0)
+	{
+		g_free(self->stop_reason);
+		self->stop_reason = g_strdup("the server is stopping");
+		g_atomic_int_set(&self->running, 0);
+	}
+	else
+	{
+		reply(self, from, "unknown command /%s (try /help)", cmd);
+	}
+}
+
+static void
+pump_chat(
+	CraftServer *self
+){
+	ChatLine *line;
+
+	while ((line = g_async_queue_try_pop(self->chat)) != NULL)
+	{
+		CraftSession *from = (line->session_id != 0)
+		                  ? g_hash_table_lookup(self->sessions, GUINT_TO_POINTER(line->session_id))
+		                  : NULL;
+
+		if (line->session_id != 0 && from == NULL)
+		{
+			/* the player left before its line was read */
+		}
+		else if (line->text[0] == '/' || line->session_id == 0)
+		{
+			run_command(self, from, line->text);
+		}
+		else if (line->text[0] != '\0')
+		{
+			g_autofree gchar *msg = g_strdup_printf("<%s> %s", from->name, line->text);
+
+			broadcast_chat(self, msg);
+		}
+		chat_line_free(line);
+	}
+}
+
+/* ── the global tick ─────────────────────────────────────────────────── */
+
+static void
+global_phase_begin(
+	CraftServer *self
+){
+	drop_players(self);
+	pump_handshakes(self);
+	pump_chat(self);
+	regroup(self);
+	deliver_chunks(self);
+}
+
+static void
+global_phase_end(
+	CraftServer *self,
+	gint64    tick_start
+){
+	gint64 now = g_get_monotonic_time();
+	gint64 autosave = craft_config_get_int(self->config, "server.world.autosave_interval") * G_USEC_PER_SEC;
+	GHashTableIter iter;
+	gpointer v;
+	gint64 slowest = 0;
+	guint chunks = 0;
+	guint i;
+
+	g_mutex_lock(&self->level_lock);
+	self->level->time++;
+	g_mutex_unlock(&self->level_lock);
+	self->ticks++;
+	if (self->ticks % 20 == 0 || self->ticks % KEEPALIVE_EVERY_TICKS == 0)
+	{
+		g_autoptr(CraftPacket) time = craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time);
+		g_autoptr(CraftPacket) ka = craft_packet_new_printf(CRAFT_PACKET_KEEPALIVE, "(t)", (guint64)now);
+
+		g_hash_table_iter_init(&iter, self->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+		{
+			if (self->ticks % 20 == 0)
+				craft_connection_send(((CraftSession *)v)->conn, time);
+			if (self->ticks % KEEPALIVE_EVERY_TICKS == 0)
+				craft_connection_send(((CraftSession *)v)->conn, ka);
+		}
+	}
+	if (autosave > 0 && now - self->last_autosave >= autosave)
+	{
+		self->last_autosave = now;
+		save_world(self, FALSE);
+	}
+
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		slowest = MAX(slowest, r->tick_us);
+		chunks += lrg_voxel_world_get_chunk_count(r->world);
+		if (self->profile && r->tick_us > G_USEC_PER_SEC / self->tick_rate)
+			g_message("region %u took %.1f ms (%u players)", r->id, r->tick_us / 1000.0, r->sessions->len);
+	}
+	g_mutex_lock(&self->stats_lock);
+	self->stats.ticks = self->ticks;
+	self->stats.regions = self->regions->len;
+	self->stats.chunks = chunks;
+	self->stats.players = g_hash_table_size(self->sessions);
+	self->stats.last_tick_us = g_get_monotonic_time() - tick_start;
+	self->stats.max_region_us = slowest;
+	g_mutex_unlock(&self->stats_lock);
+}
+
+/*
+ * shutdown_world:
+ *
+ * After the last tick: everyone is told why, everything is saved and the
+ * shards are freed.
+ */
+static void
+shutdown_world(
+	CraftServer *self
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint i;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+
+		g_free(s->kick);
+		s->kick = g_strdup(self->stop_reason != NULL ? self->stop_reason : "the server stopped");
+	}
+	save_world(self, TRUE);
+	g_hash_table_remove_all(self->sessions);
+	for (i = 0; i < self->handshakes->len; i++)
+		craft_connection_close(g_ptr_array_index(self->handshakes, i), "the server stopped");
+	g_ptr_array_set_size(self->handshakes, 0);
+	g_hash_table_remove_all(self->handshake_started);
+	g_ptr_array_set_size(self->regions, 0);
+	g_hash_table_remove_all(self->section_owner);
+	g_message("world saved");
+}
+
+static gpointer
+tick_main(
+	gpointer data
+){
+	CraftServer *self = data;
+	gint64 interval = G_USEC_PER_SEC / self->tick_rate;
+	gint64 next = g_get_monotonic_time();
+
+	self->last_autosave = next;
+	while (g_atomic_int_get(&self->running))
+	{
+		gint64 start = g_get_monotonic_time();
+		gint64 now;
+
+		global_phase_begin(self);
+		run_regions(self);
+		global_phase_end(self, start);
+
+		next += interval;
+		now = g_get_monotonic_time();
+		if (next > now)
+			g_usleep((gulong)(next - now));
+		else if (now - next > G_USEC_PER_SEC)
+		{
+			g_message("running %.1f s behind; skipping ahead", (now - next) / (gdouble)G_USEC_PER_SEC);
+			next = now;
+		}
+	}
+	shutdown_world(self);
+	return NULL;
+}
+
+/* ── the network listener ────────────────────────────────────────────── */
+
+static gboolean
+on_incoming(
+	GSocketService    *service,
+	GSocketConnection *connection,
+	GObject           *source,
+	gpointer           user_data
+){
+	CraftServer *self = user_data;
+	g_autoptr(GSocketAddress) remote = g_socket_connection_get_remote_address(connection, NULL);
+	g_autofree gchar *desc = NULL;
+
+	(void)service;
+	(void)source;
+	if (remote != NULL && G_IS_INET_SOCKET_ADDRESS(remote))
+	{
+		g_autofree gchar *ip = g_inet_address_to_string(
+			g_inet_socket_address_get_address(G_INET_SOCKET_ADDRESS(remote)));
+
+		desc = g_strdup_printf("[%s]:%u", ip, g_inet_socket_address_get_port(G_INET_SOCKET_ADDRESS(remote)));
+	}
+	g_async_queue_push(self->incoming, craft_socket_connection_new(G_IO_STREAM(connection), desc,
+	                                                            self->compress_threshold));
+	return TRUE;
+}
+
+static gpointer
+net_main(
+	gpointer data
+){
+	CraftServer *self = data;
+
+	g_main_context_push_thread_default(self->net_context);
+	g_main_loop_run(self->net_loop);
+	g_main_context_pop_thread_default(self->net_context);
+	return NULL;
+}
+
+/*
+ * start_listener:
+ *
+ * Listens on server.network.bind_address:port on the network thread's
+ * context.  Port 0 picks a free port (tests, LAN worlds).
+ */
+static gboolean
+start_listener(
+	CraftServer  *self,
+	GError   **error
+){
+	g_autofree gchar *bind = craft_config_get_string(self->config, "server.network.bind_address");
+	g_autoptr(GInetAddress) addr = g_inet_address_new_from_string(bind);
+	g_autoptr(GSocketAddress) sa = NULL;
+	g_autoptr(GSocketAddress) effective = NULL;
+	g_autoptr(GError) local = NULL;
+	guint16 port = (guint16)craft_config_get_int(self->config, "server.network.port");
+
+	if (addr == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG, "server.network.bind_address \"%s\" is not an address", bind);
+		return FALSE;
+	}
+	self->net_context = g_main_context_new();
+	self->net_loop = g_main_loop_new(self->net_context, FALSE);
+	g_main_context_push_thread_default(self->net_context);
+	self->service = g_socket_service_new();
+	sa = g_inet_socket_address_new(addr, port);
+	if (!g_socket_listener_add_address(G_SOCKET_LISTENER(self->service), sa, G_SOCKET_TYPE_STREAM,
+	                                   G_SOCKET_PROTOCOL_TCP, NULL, &effective, &local))
+	{
+		g_main_context_pop_thread_default(self->net_context);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot listen on %s port %u: %s", bind, port, local->message);
+		return FALSE;
+	}
+	self->port = g_inet_socket_address_get_port(G_INET_SOCKET_ADDRESS(effective));
+	g_signal_connect(self->service, "incoming", G_CALLBACK(on_incoming), self);
+	g_socket_service_start(self->service);
+	g_main_context_pop_thread_default(self->net_context);
+	self->net_thread = g_thread_new("craft-net-listen", net_main, self);
+	g_message("listening on %s port %u", bind, self->port);
+	return TRUE;
+}
+
+/* ── GObject ─────────────────────────────────────────────────────────── */
+
+static void
+craft_server_dispose(
+	GObject *object
+){
+	CraftServer *self = CRAFT_SERVER(object);
+
+	craft_server_stop(self, NULL);
+	G_OBJECT_CLASS(craft_server_parent_class)->dispose(object);
+}
+
+static void
+craft_server_finalize(
+	GObject *object
+){
+	CraftServer *self = CRAFT_SERVER(object);
+
+	g_clear_object(&self->config);
+	g_clear_object(&self->registry);
+	g_clear_object(&self->generator);
+	g_clear_object(&self->store);
+	g_clear_pointer(&self->level, craft_level_info_free);
+	g_clear_pointer(&self->regions, g_ptr_array_unref);
+	g_clear_pointer(&self->section_owner, g_hash_table_unref);
+	g_clear_pointer(&self->section_seen, g_hash_table_unref);
+	g_clear_pointer(&self->sessions, g_hash_table_unref);
+	g_clear_pointer(&self->handshakes, g_ptr_array_unref);
+	g_clear_pointer(&self->handshake_started, g_hash_table_unref);
+	g_clear_pointer(&self->incoming, g_async_queue_unref);
+	g_clear_pointer(&self->loaded, g_async_queue_unref);
+	g_clear_pointer(&self->chat, g_async_queue_unref);
+	g_clear_pointer(&self->pending, g_hash_table_unref);
+	g_clear_pointer(&self->world_dir, g_free);
+	g_clear_pointer(&self->stop_reason, g_free);
+	g_clear_pointer(&self->owner, g_free);
+	g_mutex_clear(&self->level_lock);
+	g_mutex_clear(&self->pending_lock);
+	g_mutex_clear(&self->barrier_lock);
+	g_mutex_clear(&self->stats_lock);
+	g_cond_clear(&self->barrier_cond);
+	craft_world_lock_release(self->lock_fd);
+	G_OBJECT_CLASS(craft_server_parent_class)->finalize(object);
+}
+
+static void
+craft_server_class_init(
+	CraftServerClass *klass
+){
+	GObjectClass *object_class = G_OBJECT_CLASS(klass);
+
+	object_class->dispose = craft_server_dispose;
+	object_class->finalize = craft_server_finalize;
+
+	/**
+	 * CraftServer::player-joined:
+	 * @self: the server
+	 * @name: the player's name
+	 *
+	 * A player passed the handshake.  Emitted on the server's tick
+	 * thread: handlers must be thread safe (or forward to their own
+	 * context with g_main_context_invoke()).
+	 */
+	signals[SIGNAL_PLAYER_JOINED] =
+		g_signal_new("player-joined", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
+		             0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
+
+	/**
+	 * CraftServer::player-left:
+	 * @self: the server
+	 * @name: the player's name
+	 *
+	 * A player left or was dropped.  Emitted on the tick thread.
+	 */
+	signals[SIGNAL_PLAYER_LEFT] =
+		g_signal_new("player-left", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
+		             0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
+
+	/**
+	 * CraftServer::stopped:
+	 * @self: the server
+	 * @reason: why
+	 *
+	 * The server stopped and saved the world.  Emitted on the thread that
+	 * called craft_server_stop().
+	 */
+	signals[SIGNAL_STOPPED] =
+		g_signal_new("stopped", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
+		             0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
+}
+
+static void
+craft_server_init(
+	CraftServer *self
+){
+	self->lock_fd = -1;
+	g_mutex_init(&self->level_lock);
+	g_mutex_init(&self->pending_lock);
+	g_mutex_init(&self->barrier_lock);
+	g_mutex_init(&self->stats_lock);
+	g_cond_init(&self->barrier_cond);
+	self->regions = g_ptr_array_new_with_free_func((GDestroyNotify)craft_tick_region_free);
+	self->section_owner = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	self->section_seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
+	self->sessions = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)craft_session_free);
+	self->handshakes = g_ptr_array_new();
+	self->handshake_started = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
+	self->incoming = g_async_queue_new_full(g_object_unref);
+	self->loaded = g_async_queue_new_full(chunk_result_free);
+	self->chat = g_async_queue_new_full(chat_line_free);
+	self->pending = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+}
+
+/* ── public API ──────────────────────────────────────────────────────── */
+
+/**
+ * craft_server_new:
+ * @config: the configuration (its `server` section is read; referenced)
+ * @world_dir: the world directory (created when missing)
+ *
+ * Returns: (transfer full): a stopped server; craft_server_start() runs it
+ */
+CraftServer *
+craft_server_new(
+	CraftConfig    *config,
+	const gchar *world_dir
+){
+	CraftServer *self;
+
+	g_return_val_if_fail(CRAFT_IS_CONFIG(config), NULL);
+	g_return_val_if_fail(world_dir != NULL, NULL);
+
+	self = g_object_new(CRAFT_TYPE_SERVER, NULL);
+	self->config = g_object_ref(config);
+	self->world_dir = g_strdup(world_dir);
+	return self;
+}
+
+/*
+ * thread_count:
+ *
+ * A configured thread count, where 0 means "decide from the CPU".
+ */
+static gint
+thread_count(
+	CraftConfig    *config,
+	const gchar *key,
+	gint         fallback
+){
+	gint n = (gint)craft_config_get_int(config, key);
+
+	return (n > 0) ? n : MAX(1, fallback);
+}
+
+/**
+ * craft_server_start:
+ * @self: a stopped server
+ * @listen: accept network connections (a dedicated server, or a LAN
+ *   world); %FALSE serves only craft_server_add_connection()
+ * @error: return location for a #GError
+ *
+ * Opens (or creates) the world and starts the tick, worker and network
+ * threads.
+ *
+ * Returns: %TRUE when the server is running
+ */
+gboolean
+craft_server_start(
+	CraftServer  *self,
+	gboolean   listen,
+	GError   **error
+){
+	guint cpus = g_get_num_processors();
+
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), FALSE);
+	g_return_val_if_fail(self->tick_thread == NULL, FALSE);
+
+	self->section_size = (gint)craft_config_get_int(self->config, "server.performance.region_section_size");
+	self->merge_radius = (gint)craft_config_get_int(self->config, "server.performance.region_merge_radius");
+	self->view_h = (gint)craft_config_get_int(self->config, "server.performance.view_distance");
+	self->view_v = (gint)craft_config_get_int(self->config, "server.performance.vertical_view_distance");
+	self->chunk_sends_per_tick = (guint)craft_config_get_int(self->config, "server.performance.chunk_sends_per_tick");
+	self->unload_delay_us = craft_config_get_int(self->config, "server.performance.chunk_unload_delay") * G_USEC_PER_SEC;
+	self->tick_rate = (guint)craft_config_get_int(self->config, "server.performance.tick_rate");
+	self->max_players = (guint)craft_config_get_int(self->config, "server.network.max_players");
+	self->compress_threshold = (gsize)craft_config_get_int(self->config, "server.network.compression_threshold");
+	self->max_packets_per_second = (guint)craft_config_get_int(self->config, "server.network.max_packets_per_second");
+	self->timeout_us = craft_config_get_int(self->config, "server.network.timeout") * G_USEC_PER_SEC;
+	self->single_threaded = craft_config_get_boolean(self->config, "debug.single_threaded_ticks");
+	self->profile = craft_config_get_boolean(self->config, "debug.profile_ticks");
+
+	/*
+	 * Regions must stay at least 64 blocks apart so nothing a tick does
+	 * (explosions, mob sight) can reach into another region.
+	 */
+	if (self->merge_radius * self->section_size * CRAFT_CHUNK_SIZE < 64)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG,
+		            "region_merge_radius x region_section_size must keep regions 64 blocks apart (2 chunks)");
+		return FALSE;
+	}
+	if (!open_world(self, error))
+		return FALSE;
+
+	self->tick_pool = g_thread_pool_new(tick_worker, self,
+	                                    thread_count(self->config, "server.performance.tick_threads", (gint)cpus),
+	                                    FALSE, NULL);
+	self->gen_pool = g_thread_pool_new(gen_worker, self,
+	                                   thread_count(self->config, "server.performance.worker_threads",
+	                                                MAX(2, (gint)cpus / 2)),
+	                                   FALSE, NULL);
+	/* one writer: region files are flushed in order */
+	self->io_pool = g_thread_pool_new(io_worker, self, 1, FALSE, NULL);
+
+	if (listen && !start_listener(self, error))
+		return FALSE;
+	g_atomic_int_set(&self->running, 1);
+	self->tick_thread = g_thread_new("craft-server-tick", tick_main, self);
+	return TRUE;
+}
+
+/**
+ * craft_server_stop:
+ * @self: a server
+ * @reason: (nullable): told to every player
+ *
+ * Stops ticking, saves the world, disconnects everyone and joins every
+ * thread.  Idempotent; also run when the last reference goes.
+ */
+void
+craft_server_stop(
+	CraftServer    *self,
+	const gchar *reason
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+
+	if (self->tick_thread == NULL)
+		return;
+	if (reason != NULL && self->stop_reason == NULL)
+		self->stop_reason = g_strdup(reason);
+	g_atomic_int_set(&self->running, 0);
+	g_thread_join(g_steal_pointer(&self->tick_thread));
+
+	if (self->service != NULL)
+	{
+		g_socket_service_stop(self->service);
+		g_socket_listener_close(G_SOCKET_LISTENER(self->service));
+		g_main_loop_quit(self->net_loop);
+		g_thread_join(g_steal_pointer(&self->net_thread));
+		g_clear_object(&self->service);
+		g_clear_pointer(&self->net_loop, g_main_loop_unref);
+		g_clear_pointer(&self->net_context, g_main_context_unref);
+	}
+	/* queued generation is pointless now; running jobs finish */
+	g_thread_pool_free(g_steal_pointer(&self->gen_pool), TRUE, TRUE);
+	g_thread_pool_free(g_steal_pointer(&self->io_pool), FALSE, TRUE);
+	g_thread_pool_free(g_steal_pointer(&self->tick_pool), FALSE, TRUE);
+	craft_world_lock_release(self->lock_fd);
+	self->lock_fd = -1;
+	g_signal_emit(self, signals[SIGNAL_STOPPED], 0,
+	              self->stop_reason != NULL ? self->stop_reason : "stopped");
+}
+
+/**
+ * craft_server_is_running:
+ * @self: a server
+ *
+ * Returns: %TRUE between a successful start and the last tick (a `/stop`
+ *   command ends it from inside)
+ */
+gboolean
+craft_server_is_running(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), FALSE);
+	return g_atomic_int_get(&self->running) != 0;
+}
+
+/**
+ * craft_server_add_connection:
+ * @self: a running server
+ * @connection: a connection whose peer will send a HELLO (referenced)
+ *
+ * How the integrated server receives its local player.  Thread safe.
+ */
+void
+craft_server_add_connection(
+	CraftServer     *self,
+	CraftConnection *connection
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_return_if_fail(CRAFT_IS_CONNECTION(connection));
+	g_async_queue_push(self->incoming, g_object_ref(connection));
+}
+
+/**
+ * craft_server_run_command:
+ * @self: a running server
+ * @line: a console command (`list`, `say hello`, `stop`, ...)
+ *
+ * Runs on the next tick, as an operator, answering on stdout.  Thread safe.
+ */
+void
+craft_server_run_command(
+	CraftServer    *self,
+	const gchar *line
+){
+	ChatLine *cl;
+
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_return_if_fail(line != NULL);
+
+	cl = g_new0(ChatLine, 1);
+	cl->session_id = 0;
+	cl->text = g_strdup(line);
+	g_async_queue_push(self->chat, cl);
+}
+
+/**
+ * craft_server_get_port:
+ * @self: a server
+ *
+ * Returns: the TCP port it listens on, 0 when not listening
+ */
+guint16
+craft_server_get_port(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), 0);
+	return self->port;
+}
+
+/**
+ * craft_server_get_world_dir:
+ * @self: a server
+ *
+ * Returns: (transfer none): the world directory
+ */
+const gchar *
+craft_server_get_world_dir(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), NULL);
+	return self->world_dir;
+}
+
+/**
+ * craft_server_dup_level:
+ * @self: a started server
+ *
+ * Returns: (transfer full) (nullable): a copy of the level record
+ */
+CraftLevelInfo *
+craft_server_dup_level(
+	CraftServer *self
+){
+	CraftLevelInfo *copy;
+
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), NULL);
+	g_mutex_lock(&self->level_lock);
+	copy = (self->level != NULL) ? craft_level_info_copy(self->level) : NULL;
+	g_mutex_unlock(&self->level_lock);
+	return copy;
+}
+
+/**
+ * craft_server_get_stats:
+ * @self: a server
+ * @out: (out caller-allocates): the latest statistics
+ */
+void
+craft_server_get_stats(
+	CraftServer      *self,
+	CraftServerStats *out
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_return_if_fail(out != NULL);
+	g_mutex_lock(&self->stats_lock);
+	*out = self->stats;
+	g_mutex_unlock(&self->stats_lock);
+}
+
+/**
+ * craft_server_set_owner:
+ * @self: a server, before craft_server_start()
+ * @player_name: (nullable): the single-player world's owner
+ *
+ * The owner is always an operator and always passes the whitelist.
+ */
+void
+craft_server_set_owner(
+	CraftServer    *self,
+	const gchar *player_name
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_free(self->owner);
+	self->owner = g_strdup(player_name);
+}

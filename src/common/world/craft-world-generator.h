@@ -1,0 +1,55 @@
+/* craft-world-generator.h - terrain for librecraft worlds
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_WORLD_GENERATOR_H
+#define CRAFT_WORLD_GENERATOR_H
+
+#if !defined(LIBRECRAFT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft.h> can be included directly."
+#endif
+
+#include <libregnum.h>
+
+G_BEGIN_DECLS
+
+#define CRAFT_TYPE_WORLD_GENERATOR (craft_world_generator_get_type())
+G_DECLARE_FINAL_TYPE(CraftWorldGenerator, craft_world_generator, CRAFT, WORLD_GENERATOR, LrgVoxelGenerator)
+
+CraftWorldGenerator *
+craft_world_generator_new(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *kind,
+	guint32                 seed,
+	gint                    min_y,
+	gint                    max_y,
+	GError                **error
+);
+
+const gchar *
+craft_world_generator_get_kind(
+	CraftWorldGenerator *self
+);
+
+const gchar *
+craft_world_generator_get_recipe_path(
+	CraftWorldGenerator *self
+);
+
+gint
+craft_world_generator_surface_height(
+	CraftWorldGenerator *self,
+	gint              x,
+	gint              z
+);
+
+guint32
+craft_world_seed_from_string(
+	const gchar *text
+);
+
+G_END_DECLS
+
+#endif /* CRAFT_WORLD_GENERATOR_H */

@@ -14,10 +14,10 @@
  * game's own generator so untouched chunks come out exactly as the game
  * would make them.  They are IPC methods, driven by `lrgeditorctl call`:
  *
- *   lc.info     {world?}                                  level and blocks
- *   lc.count    {world?, min:[x,y,z], max:[x,y,z]}        blocks in a box
- *   lc.fill     {world?, min, max, block, force?}          fill a box
- *   lc.replace  {world?, min, max, from, to, force?}       replace in a box
+ *   craft.info     {world?}                                  level and blocks
+ *   craft.count    {world?, min:[x,y,z], max:[x,y,z]}        blocks in a box
+ *   craft.fill     {world?, min, max, block, force?}          fill a box
+ *   craft.replace  {world?, min, max, from, to, force?}       replace in a box
  *
  * `world` defaults to the editor's project directory.  Edits refuse while
  * the editor holds unsaved voxel edits of that world (pass force: true to
@@ -30,26 +30,26 @@
 
 /* ── the game type a module must name ────────────────────────────────── */
 
-#define LC_TYPE_EDITOR_GAME (lc_editor_game_get_type())
-G_DECLARE_FINAL_TYPE(LcEditorGame, lc_editor_game, LC, EDITOR_GAME, LrgGameTemplate)
+#define CRAFT_TYPE_EDITOR_GAME (craft_editor_game_get_type())
+G_DECLARE_FINAL_TYPE(CraftEditorGame, craft_editor_game, CRAFT, EDITOR_GAME, LrgGameTemplate)
 
-struct _LcEditorGame
+struct _CraftEditorGame
 {
 	LrgGameTemplate parent_instance;
 };
 
-G_DEFINE_FINAL_TYPE(LcEditorGame, lc_editor_game, LRG_TYPE_GAME_TEMPLATE)
+G_DEFINE_FINAL_TYPE(CraftEditorGame, craft_editor_game, LRG_TYPE_GAME_TEMPLATE)
 
 static void
-lc_editor_game_class_init(
-	LcEditorGameClass *klass
+craft_editor_game_class_init(
+	CraftEditorGameClass *klass
 ){
 	(void)klass;
 }
 
 static void
-lc_editor_game_init(
-	LcEditorGame *self
+craft_editor_game_init(
+	CraftEditorGame *self
 ){
 	(void)self;
 }
@@ -75,7 +75,7 @@ static gboolean
 get_pos(
 	JsonObject   *params,
 	const gchar  *name,
-	LcBlockPos   *out,
+	CraftBlockPos   *out,
 	GError      **error
 ){
 	JsonArray *a;
@@ -84,7 +84,7 @@ get_pos(
 	    json_node_get_node_type(json_object_get_member(params, name)) != JSON_NODE_ARRAY ||
 	    json_array_get_length((a = json_object_get_array_member(params, name))) != 3)
 	{
-		g_set_error(error, LC_ERROR, LC_ERROR_INVALID_ARGUMENT, "\"%s\" must be [x, y, z]", name);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "\"%s\" must be [x, y, z]", name);
 		return FALSE;
 	}
 	out->x = (gint)json_array_get_int_element(a, 0);
@@ -100,7 +100,7 @@ get_pos(
  */
 static gboolean
 get_block(
-	LcWorldEdit  *edit,
+	CraftWorldEdit  *edit,
 	JsonObject   *params,
 	const gchar  *name,
 	guint16      *out,
@@ -110,7 +110,7 @@ get_block(
 
 	if (params == NULL || !json_object_has_member(params, name))
 	{
-		g_set_error(error, LC_ERROR, LC_ERROR_INVALID_ARGUMENT, "\"%s\" (a block name) is required", name);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "\"%s\" (a block name) is required", name);
 		return FALSE;
 	}
 	n = json_object_get_member(params, name);
@@ -123,10 +123,10 @@ get_block(
 			*out = LRG_VOXEL_AIR;
 			return TRUE;
 		}
-		*out = lrg_voxel_block_registry_lookup(lc_world_edit_get_registry(edit), s);
+		*out = lrg_voxel_block_registry_lookup(craft_world_edit_get_registry(edit), s);
 		if (*out == LRG_VOXEL_AIR)
 		{
-			g_set_error(error, LC_ERROR, LC_ERROR_REGISTRY, "no block named \"%s\"", s);
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "no block named \"%s\"", s);
 			return FALSE;
 		}
 		return TRUE;
@@ -143,7 +143,7 @@ get_block(
  * Opens the world, refusing to throw away the editor's unsaved voxel
  * edits unless asked to.
  */
-static LcWorldEdit *
+static CraftWorldEdit *
 open_for_edit(
 	LrgEditorApp  *app,
 	JsonObject    *params,
@@ -158,11 +158,11 @@ open_for_edit(
 	*out_rvworld = g_build_filename(dir, "world.rvworld", NULL);
 	if (writes && !force && lrg_editor_voxel_store_is_dirty(lrg_editor_app_get_editor(app), *out_rvworld))
 	{
-		g_set_error(error, LC_ERROR, LC_ERROR_CONFLICT,
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFLICT,
 		            "the editor has unsaved edits of this world: save them first, or pass force: true");
 		return NULL;
 	}
-	return lc_world_edit_open(dir, error);
+	return craft_world_edit_open(dir, error);
 }
 
 static JsonNode *
@@ -174,9 +174,9 @@ method_info(
 ){
 	LrgEditorApp *app = user_data;
 	g_autofree gchar *rv = NULL;
-	g_autoptr(LcWorldEdit) edit = NULL;
+	g_autoptr(CraftWorldEdit) edit = NULL;
 	g_autoptr(JsonBuilder) b = json_builder_new();
-	const LcLevelInfo *level;
+	const CraftLevelInfo *level;
 	g_auto(GStrv) names = NULL;
 	guint i;
 
@@ -184,8 +184,8 @@ method_info(
 	edit = open_for_edit(app, params, FALSE, &rv, error);
 	if (edit == NULL)
 		return NULL;
-	level = lc_world_edit_get_level(edit);
-	names = lc_blocks_get_names(lc_world_edit_get_registry(edit));
+	level = craft_world_edit_get_level(edit);
+	names = craft_blocks_get_names(craft_world_edit_get_registry(edit));
 	json_builder_begin_object(b);
 	json_builder_set_member_name(b, "name");
 	json_builder_add_string_value(b, level->name);
@@ -215,11 +215,11 @@ method_count(
 ){
 	LrgEditorApp *app = user_data;
 	g_autofree gchar *rv = NULL;
-	g_autoptr(LcWorldEdit) edit = NULL;
+	g_autoptr(CraftWorldEdit) edit = NULL;
 	g_autoptr(JsonBuilder) b = json_builder_new();
 	g_autoptr(GHashTable) counts = NULL;
-	LcBlockPos min;
-	LcBlockPos max;
+	CraftBlockPos min;
+	CraftBlockPos max;
 	GHashTableIter iter;
 	gpointer k;
 	gpointer v;
@@ -230,7 +230,7 @@ method_count(
 	edit = open_for_edit(app, params, FALSE, &rv, error);
 	if (edit == NULL)
 		return NULL;
-	counts = lc_world_edit_count(edit, &min, &max, error);
+	counts = craft_world_edit_count(edit, &min, &max, error);
 	if (counts == NULL)
 		return NULL;
 	json_builder_begin_object(b);
@@ -252,16 +252,16 @@ method_count(
 static JsonNode *
 finish_edit(
 	LrgEditorApp  *app,
-	LcWorldEdit   *edit,
+	CraftWorldEdit   *edit,
 	const gchar   *rvworld,
 	gint64         changed,
 	GError       **error
 ){
 	JsonNode *out;
 
-	if (changed < 0 || !lc_world_edit_save(edit, error))
+	if (changed < 0 || !craft_world_edit_save(edit, error))
 		return NULL;
-	lc_world_edit_close(edit);
+	craft_world_edit_close(edit);
 	lrg_editor_voxel_store_forget(lrg_editor_app_get_editor(app), rvworld);
 	out = json_node_new(JSON_NODE_OBJECT);
 	json_node_take_object(out, json_object_new());
@@ -278,9 +278,9 @@ method_fill(
 ){
 	LrgEditorApp *app = user_data;
 	g_autofree gchar *rv = NULL;
-	g_autoptr(LcWorldEdit) edit = NULL;
-	LcBlockPos min;
-	LcBlockPos max;
+	g_autoptr(CraftWorldEdit) edit = NULL;
+	CraftBlockPos min;
+	CraftBlockPos max;
 	guint16 block;
 
 	(void)server;
@@ -289,7 +289,7 @@ method_fill(
 	edit = open_for_edit(app, params, TRUE, &rv, error);
 	if (edit == NULL || !get_block(edit, params, "block", &block, error))
 		return NULL;
-	return finish_edit(app, edit, rv, lc_world_edit_fill(edit, &min, &max, block, error), error);
+	return finish_edit(app, edit, rv, craft_world_edit_fill(edit, &min, &max, block, error), error);
 }
 
 static JsonNode *
@@ -301,9 +301,9 @@ method_replace(
 ){
 	LrgEditorApp *app = user_data;
 	g_autofree gchar *rv = NULL;
-	g_autoptr(LcWorldEdit) edit = NULL;
-	LcBlockPos min;
-	LcBlockPos max;
+	g_autoptr(CraftWorldEdit) edit = NULL;
+	CraftBlockPos min;
+	CraftBlockPos max;
 	guint16 from;
 	guint16 to;
 
@@ -313,7 +313,7 @@ method_replace(
 	edit = open_for_edit(app, params, TRUE, &rv, error);
 	if (edit == NULL || !get_block(edit, params, "from", &from, error) || !get_block(edit, params, "to", &to, error))
 		return NULL;
-	return finish_edit(app, edit, rv, lc_world_edit_replace(edit, &min, &max, from, to, error), error);
+	return finish_edit(app, edit, rv, craft_world_edit_replace(edit, &min, &max, from, to, error), error);
 }
 
 /* ── the editor hook ─────────────────────────────────────────────────── */
@@ -328,14 +328,14 @@ librecraft_editor_init(
 	(void)error;
 	if (server == NULL)
 		return TRUE;
-	lrg_editor_server_register_method(server, "lc.info", method_info, app, NULL);
-	lrg_editor_server_register_method(server, "lc.count", method_count, app, NULL);
-	lrg_editor_server_register_method(server, "lc.fill", method_fill, app, NULL);
-	lrg_editor_server_register_method(server, "lc.replace", method_replace, app, NULL);
-	g_message("librecraft editor module %s: lc.info, lc.count, lc.fill, lc.replace", lc_get_version());
+	lrg_editor_server_register_method(server, "craft.info", method_info, app, NULL);
+	lrg_editor_server_register_method(server, "craft.count", method_count, app, NULL);
+	lrg_editor_server_register_method(server, "craft.fill", method_fill, app, NULL);
+	lrg_editor_server_register_method(server, "craft.replace", method_replace, app, NULL);
+	g_message("librecraft editor module %s: craft.info, craft.count, craft.fill, craft.replace", craft_get_version());
 	return TRUE;
 }
 
-LRG_DEFINE_GAME_MODULE(LC_TYPE_EDITOR_GAME, "org.librecraft.Editor", "librecraft", LC_VERSION_STRING)
+LRG_DEFINE_GAME_MODULE(CRAFT_TYPE_EDITOR_GAME, "org.librecraft.Editor", "librecraft", CRAFT_VERSION_STRING)
 
 LRG_DEFINE_GAME_MODULE_EDITOR(librecraft_editor_init)

@@ -1,0 +1,66 @@
+/* craft-client.h - the game client: window, input, rendering and its connection
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_CLIENT_H
+#define CRAFT_CLIENT_H
+
+#if !defined(LIBRECRAFT_CLIENT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft-client.h> can be included directly."
+#endif
+
+#include <librecraft.h>
+
+G_BEGIN_DECLS
+
+#define CRAFT_TYPE_CLIENT (craft_client_get_type())
+G_DECLARE_FINAL_TYPE(CraftClient, craft_client, CRAFT, CLIENT, GObject)
+
+CraftClient *
+craft_client_new(
+	CraftConfig *config
+);
+
+gboolean
+craft_client_start_singleplayer(
+	CraftClient     *self,
+	const gchar  *world_name,
+	GError      **error
+);
+
+void
+craft_client_connect(
+	CraftClient    *self,
+	const gchar *address
+);
+
+void
+craft_client_queue_command(
+	CraftClient    *self,
+	const gchar *line
+);
+
+void
+craft_client_set_screenshot(
+	CraftClient    *self,
+	const gchar *path,
+	guint        settle_frames
+);
+
+void
+craft_client_set_view(
+	CraftClient *self,
+	gdouble   yaw,
+	gdouble   pitch
+);
+
+gint
+craft_client_run(
+	CraftClient *self
+);
+
+G_END_DECLS
+
+#endif /* CRAFT_CLIENT_H */

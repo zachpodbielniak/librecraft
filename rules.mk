@@ -3,6 +3,10 @@
 # Copyright (C) 2026 Zach Podbielniak
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+# Every object waits for `deps`: libregnum generates headers (lrg-version.h,
+# grl-version.h) that ours include, and a parallel fresh build must not
+# race it.
+#
 # The output tree; compile rules also `mkdir -p` their own directory
 # (mkdir -p tolerates concurrent creation), so source directories added
 # later need no Makefile change.
@@ -25,31 +29,31 @@ $(BUILD_FLAGS_STAMP): FORCE
 	@if test -r $@ && cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; fi
 
 # Library objects: LIBRECRAFT_COMPILATION, never the renderer.
-$(OBJDIR)/lib/%.o: src/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP)
+$(OBJDIR)/lib/%.o: src/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP) deps
 	@echo "  CC      $<"
 	@mkdir -p $(@D)
 	@$(CC) $(LIB_CFLAGS) -MMD -MP -c $< -o $@
 
 # Client library objects: may use libregnum's rendering.
-$(OBJDIR)/client/%.o: src/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP)
+$(OBJDIR)/client/%.o: src/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP) deps
 	@echo "  CC      $<"
 	@mkdir -p $(@D)
 	@$(CC) $(CLIENT_CFLAGS) -MMD -MP -c $< -o $@
 
 # Program objects: public headers only.
-$(OBJDIR)/bin/%.o: clients/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP)
+$(OBJDIR)/bin/%.o: clients/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP) deps
 	@echo "  CC      $<"
 	@mkdir -p $(@D)
 	@$(CC) $(BIN_CFLAGS) -MMD -MP -c $< -o $@
 
-$(OBJDIR)/editor/%.o: editor/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP)
+$(OBJDIR)/editor/%.o: editor/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP) deps
 	@echo "  CC      $<"
 	@mkdir -p $(@D)
 	@$(CC) $(CLIENT_CFLAGS) -fPIC -DLRG_GAME_BUILD_MODULE=1 -DLRG_BUILD_EDITOR=1 -DLRG_BUILD_EDITOR_UI=1 $(shell $(PKG_CONFIG) --cflags json-glib-1.0) -MMD -MP -c $< -o $@
 
-# lc-genconfig and its copy of the schema objects must not need the
+# craft-genconfig and its copy of the schema objects must not need the
 # generated default config they produce, so they build in their own tree.
-$(OBJDIR)/genconfig/%.o: %.c $(BUILD_FLAGS_STAMP) $(GEN_VERSION_H) | $(OBJ_DIRS_STAMP)
+$(OBJDIR)/genconfig/%.o: %.c $(BUILD_FLAGS_STAMP) $(GEN_VERSION_H) | $(OBJ_DIRS_STAMP) deps
 	@echo "  CC      $< (genconfig)"
 	@mkdir -p $(@D)
 	@$(CC) $(LIB_CFLAGS) -MMD -MP -c $< -o $@
@@ -60,7 +64,7 @@ $(OUTDIR)/tests/%: tests/%.c $(LIB_SHARED) $(if $(filter 1,$(CLIENT)),$(CLIENT_L
 		$(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP)
 	@echo "  CCLD    $<"
 	@$(CC) $(BIN_CFLAGS) -DLIBRECRAFT_COMPILATION -Itests -MMD -MP \
-		-DLC_TEST_SRCDIR=\"$(PROJECT_ROOT)\" $< -o $@ \
+		-DCRAFT_TEST_SRCDIR=\"$(PROJECT_ROOT)\" $< -o $@ \
 		-Wl,-rpath,'$(abspath $(OUTDIR))' -L$(OUTDIR) \
 		$(if $(filter 1,$(CLIENT)),-llibrecraft-client) -llibrecraft $(LIB_LIBS) $(SAN_FLAGS)
 

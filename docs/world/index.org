@@ -25,7 +25,7 @@
 :PROPERTIES:
 :CUSTOM_ID: generation
 :END:
-=LcWorldGenerator= (a subclass of libregnum's =LrgVoxelGenerator=) runs a libregnum noise recipe from =data/worldgen/=, then:
+=CraftWorldGenerator= (a subclass of libregnum's =LrgVoxelGenerator=) runs a libregnum noise recipe from =data/worldgen/=, then:
 
 - nothing below =min_y= or above =max_y=;
 - a bedrock floor: solid at =min_y=, thinning out over the next four rows;

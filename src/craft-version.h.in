@@ -1,0 +1,38 @@
+/* craft-version.h - librecraft version, generated from craft-version.h.in
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_VERSION_H
+#define CRAFT_VERSION_H
+
+/**
+ * CRAFT_VERSION_MAJOR:
+ *
+ * Major version of librecraft.
+ */
+#define CRAFT_VERSION_MAJOR (@VERSION_MAJOR@)
+
+/**
+ * CRAFT_VERSION_MINOR:
+ *
+ * Minor version of librecraft.
+ */
+#define CRAFT_VERSION_MINOR (@VERSION_MINOR@)
+
+/**
+ * CRAFT_VERSION_MICRO:
+ *
+ * Micro version of librecraft.
+ */
+#define CRAFT_VERSION_MICRO (@VERSION_MICRO@)
+
+/**
+ * CRAFT_VERSION_STRING:
+ *
+ * The version as text, e.g. "0.1.0".
+ */
+#define CRAFT_VERSION_STRING "@VERSION@"
+
+#endif /* CRAFT_VERSION_H */

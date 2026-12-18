@@ -3,7 +3,7 @@
  * Copyright (C) 2026 Zach Podbielniak
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Runs LcServer until SIGINT/SIGTERM or a `stop` command.  Lines typed on
+ * Runs CraftServer until SIGINT/SIGTERM or a `stop` command.  Lines typed on
  * standard input are server commands (list, say, gamemode, save, stop...).
  */
 
@@ -35,7 +35,7 @@ static GOptionEntry entries[] = {
 typedef struct
 {
 	GMainLoop *loop;
-	LcServer  *server;
+	CraftServer  *server;
 } App;
 
 static gboolean
@@ -56,7 +56,7 @@ on_watch(
 ){
 	App *app = data;
 
-	if (!lc_server_is_running(app->server))
+	if (!craft_server_is_running(app->server))
 	{
 		g_main_loop_quit(app->loop);
 		return G_SOURCE_REMOVE;
@@ -83,7 +83,7 @@ on_stdin(
 	{
 		g_strstrip(line);
 		if (*line != '\0')
-			lc_server_run_command(app->server, line);
+			craft_server_run_command(app->server, line);
 	}
 	return G_SOURCE_CONTINUE;
 }
@@ -95,8 +95,8 @@ main(
 ){
 	g_autoptr(GOptionContext) ctx = NULL;
 	g_autoptr(GError) error = NULL;
-	g_autoptr(LcConfig) config = NULL;
-	g_autoptr(LcServer) server = NULL;
+	g_autoptr(CraftConfig) config = NULL;
+	g_autoptr(CraftServer) server = NULL;
 	g_autoptr(GMainLoop) loop = NULL;
 	g_autoptr(GIOChannel) in = NULL;
 	g_autofree gchar *world = NULL;
@@ -109,7 +109,7 @@ main(
 	g_option_context_set_description(ctx,
 		"Examples:\n"
 		"  librecraft-server                          # ./server.yaml, world in ./world\n"
-		"  librecraft-server --config /srv/lc/server.yaml --port 30000\n"
+		"  librecraft-server --config /srv/librecraft/server.yaml --port 30000\n"
 		"  librecraft-server --generate-yaml-config > server.yaml\n"
 		"\n"
 		"Players without a port in their address look up the SRV record\n"
@@ -125,44 +125,44 @@ main(
 	}
 	if (opt_version)
 	{
-		g_print("librecraft-server %s\n", lc_get_version());
+		g_print("librecraft-server %s\n", craft_get_version());
 		return EXIT_SUCCESS;
 	}
 	if (opt_license)
 	{
-		g_print("%s", lc_get_license_text());
+		g_print("%s", craft_get_license_text());
 		return EXIT_SUCCESS;
 	}
 	if (opt_generate)
 	{
-		g_print("%s", lc_config_get_default_yaml());
+		g_print("%s", craft_config_get_default_yaml());
 		return EXIT_SUCCESS;
 	}
 
-	config = lc_config_load(LC_CONFIG_ROLE_SERVER, opt_config, &error);
+	config = craft_config_load(CRAFT_CONFIG_ROLE_SERVER, opt_config, &error);
 	if (config == NULL)
 	{
 		g_printerr("librecraft-server: %s\n", error->message);
 		return EXIT_FAILURE;
 	}
-	warnings = lc_config_get_warnings(config);
+	warnings = craft_config_get_warnings(config);
 	for (i = 0; i < warnings->len; i++)
-		g_printerr("librecraft-server: %s: %s\n", lc_config_get_path(config),
+		g_printerr("librecraft-server: %s: %s\n", craft_config_get_path(config),
 		           (const gchar *)g_ptr_array_index(warnings, i));
-	if (opt_port >= 0 && !lc_config_set_int(config, "server.network.port", opt_port, &error))
+	if (opt_port >= 0 && !craft_config_set_int(config, "server.network.port", opt_port, &error))
 	{
 		g_printerr("librecraft-server: %s\n", error->message);
 		return EXIT_FAILURE;
 	}
-	world = (opt_world != NULL) ? g_strdup(opt_world) : lc_config_get_string(config, "server.world.directory");
+	world = (opt_world != NULL) ? g_strdup(opt_world) : craft_config_get_string(config, "server.world.directory");
 
-	server = lc_server_new(config, world);
-	if (!lc_server_start(server, TRUE, &error))
+	server = craft_server_new(config, world);
+	if (!craft_server_start(server, TRUE, &error))
 	{
 		g_printerr("librecraft-server: %s\n", error->message);
 		return EXIT_FAILURE;
 	}
-	g_message("librecraft-server %s ready: world %s, port %u", lc_get_version(), world, lc_server_get_port(server));
+	g_message("librecraft-server %s ready: world %s, port %u", craft_get_version(), world, craft_server_get_port(server));
 
 	loop = g_main_loop_new(NULL, FALSE);
 	app.loop = loop;
@@ -174,6 +174,6 @@ main(
 	g_io_add_watch(in, G_IO_IN | G_IO_HUP, on_stdin, &app);
 	g_main_loop_run(loop);
 
-	lc_server_stop(server, "the server is shutting down");
+	craft_server_stop(server, "the server is shutting down");
 	return EXIT_SUCCESS;
 }

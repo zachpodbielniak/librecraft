@@ -7,16 +7,16 @@ librecraft is a voxel sandbox game (survival/creative, monsters, industry built 
 ```
 src/librecraft.h            umbrella header of liblibrecraft (headless: shared code + server)
 src/librecraft-client.h     umbrella header of liblibrecraft-client (rendering, input)
-src/lc-version.h.in         version header template (generated into build/<type>/include)
-src/common/core/            LcError, version/license/data dirs (lc-info), value types and enums (lc-types)
-src/common/config/          the configuration schema (single source of truth) and LcConfig
-src/common/net/             LcPacket, LcConnection (GInterface) + local/socket implementations, SRV-aware addresses
-src/common/world/           block registry helpers, LcWorldGenerator, level.yaml (LcLevelInfo), world lock, LcWorldEdit
-src/server/                 LcServer (global tick), tick regions, sessions
-src/client/                 LcClient (window, player, HUD), integrated server hookup
+src/craft-version.h.in         version header template (generated into build/<type>/include)
+src/common/core/            CraftError, version/license/data dirs (craft-info), value types and enums (craft-types)
+src/common/config/          the configuration schema (single source of truth) and CraftConfig
+src/common/net/             CraftPacket, CraftConnection (GInterface) + local/socket implementations, SRV-aware addresses
+src/common/world/           block registry helpers, CraftWorldGenerator, level.yaml (CraftLevelInfo), world lock, CraftWorldEdit
+src/server/                 CraftServer (global tick), tick regions, sessions
+src/client/                 CraftClient (window, player, HUD), integrated server hookup
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)
-tools/                      lc-genconfig (renders config files), librecraft-install-deps.sh
+tools/                      craft-genconfig (renders config files), librecraft-install-deps.sh
 data/                       default-config.yaml (generated), blocks.yaml, worldgen/*.rvgen, icons, desktop entry
 tests/                      GTest suites (hermetic; `make tests`)
 docs/                       org-mode documentation, one subdirectory per topic, each with index.org
@@ -35,36 +35,36 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 ## Code style
 
 - C: `-std=gnu89`, GCC only. Declarations at block start. Tabs for indentation (4 columns). `/* */` comments only.
-- Names: `lowercase_snake_case` functions and variables, `PascalCase` types, `UPPER_SNAKE_CASE` macros. Prefix `lc_` / `Lc` / `LC_`.
+- Names: `lowercase_snake_case` functions and variables, `PascalCase` types, `UPPER_SNAKE_CASE` macros. Prefix `craft_` / `Craft` / `CRAFT_`.
 - Function definitions use the user's layout: return type on its own line, one parameter per line, `){` on the line after the last parameter.
 - Every public function has a GTK-Doc/GObject Introspection comment with ownership annotations. Every new file starts with a description comment and `SPDX-License-Identifier: AGPL-3.0-or-later`.
 - Use `g_autoptr`, `g_autofree`, `g_steal_pointer`, `g_clear_*`. Every cast names its type.
 - Public headers are only included through `librecraft.h` / `librecraft-client.h` (`LIBRECRAFT_INSIDE` / `LIBRECRAFT_COMPILATION` guards).
-- Recoverable failures are `GError` in the `LC_ERROR` domain; `g_return_*` guards are for programming errors only.
+- Recoverable failures are `GError` in the `CRAFT_ERROR` domain; `g_return_*` guards are for programming errors only.
 - Comments explain *why*: ownership, threads, decisions, failure behaviour. Complex functions are broken into commented steps.
 
 ## Choosing a GObject contract
 
 | Need | Use |
 |------|-----|
-| Concrete object with state/signals, not meant to be subclassed | final type (`G_DECLARE_FINAL_TYPE`): LcServer, LcClient, LcConfig, LcWorldEdit |
-| An extension point mods specialise | derivable/abstract type (LcBlock, LcItem, LcEntity planned in M2) or a libregnum base (LcWorldGenerator derives LrgVoxelGenerator) |
-| Behaviour shared by unrelated types | GInterface with public wrappers: LcConnection |
-| Immutable value passed across threads or signals | boxed type: LcPacket (refcounted), LcBlockPos, LcChunkPos, LcLevelInfo, LcServerTarget, LcConfigOption |
-| Meaningful observable events | signals: `LcConfig::changed::<key>`, `LcServer::player-joined/left/stopped`, `LcConnection::closed` |
+| Concrete object with state/signals, not meant to be subclassed | final type (`G_DECLARE_FINAL_TYPE`): CraftServer, CraftClient, CraftConfig, CraftWorldEdit |
+| An extension point mods specialise | derivable/abstract type (CraftBlock, CraftItem, CraftEntity planned in M2) or a libregnum base (CraftWorldGenerator derives LrgVoxelGenerator) |
+| Behaviour shared by unrelated types | GInterface with public wrappers: CraftConnection |
+| Immutable value passed across threads or signals | boxed type: CraftPacket (refcounted), CraftBlockPos, CraftChunkPos, CraftLevelInfo, CraftServerTarget, CraftConfigOption |
+| Meaningful observable events | signals: `CraftConfig::changed::<key>`, `CraftServer::player-joined/left/stopped`, `CraftConnection::closed` |
 
 ## Threading rules (read docs/architecture/threading.org)
 
-- The server's global tick thread owns LcServer's fields, sessions, regions and the section map. Region ticks run in parallel on the tick pool; each region's world shard, sessions and per-session state belong to the one thread ticking it. Never touch another region's shard.
-- Data crosses threads only as immutable boxed values (packets, chunk results, chat lines) through async queues, or through the documented thread-safe objects (LcConnection, LrgVoxelRegionStore, the pending-chunk set under its mutex).
+- The server's global tick thread owns CraftServer's fields, sessions, regions and the section map. Region ticks run in parallel on the tick pool; each region's world shard, sessions and per-session state belong to the one thread ticking it. Never touch another region's shard.
+- Data crosses threads only as immutable boxed values (packets, chunk results, chat lines) through async queues, or through the documented thread-safe objects (CraftConnection, LrgVoxelRegionStore, the pending-chunk set under its mutex).
 - Look at a packet before pushing it to a queue: once pushed, the receiver may free it.
 - libregnum worlds/chunks are single-owner. Moving a chunk between shards is insert + remove (keep the modified flag).
 - The client is single-threaded except its connection; raylib calls only on the main thread.
 
 ## Configuration
 
-- Add an option as one row in `src/common/config/lc-config-schema.c`, then run `make config-files` (regenerates `data/default-config.yaml` and `docs/configuration/options.org`). `test-config-schema` fails until you do.
-- Never write a setting by rewriting YAML text: use `lc_config_set_*` and `lc_config_save[_async]` so comments survive and conflicts are detected.
+- Add an option as one row in `src/common/config/craft-config-schema.c`, then run `make config-files` (regenerates `data/default-config.yaml` and `docs/configuration/options.org`). `test-config-schema` fails until you do.
+- Never write a setting by rewriting YAML text: use `craft_config_set_*` and `craft_config_save[_async]` so comments survive and conflicts are detected.
 
 ## World data
 

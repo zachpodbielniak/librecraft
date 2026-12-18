@@ -14,10 +14,10 @@
 |-------+---------------+------------|
 | =liblibrecraft= (=src/common=, =src/server=) | configuration, value types, the protocol and connections, world generation and saves, the authoritative server | libregnum, GLib/GIO |
 | =liblibrecraft-client= (=src/client=) | the client: window, rendering, player, HUD | liblibrecraft, libregnum rendering |
-| =librecraft= (=clients/librecraft.c=) | the game: options, then LcClient | the client library |
+| =librecraft= (=clients/librecraft.c=) | the game: options, then CraftClient | the client library |
 | =librecraft-server= (=clients/librecraft-server.c=) | the dedicated server: options, console, signals | liblibrecraft |
 | =librecraft-editor.so= (=editor/=) | the lrgeditor module: bulk world methods | liblibrecraft, libregnum's editor |
-| =lc-genconfig= (=tools/=) | renders the default config and the options reference from the schema | the schema only |
+| =craft-genconfig= (=tools/=) | renders the default config and the options reference from the schema | the schema only |
 
 The server never calls the renderer, so a dedicated server and server-side mods link only the headless library (libregnum itself still links raylib; a graphics-free libregnum build is on the upstream list).
 
@@ -25,7 +25,7 @@ The server never calls the renderer, so a dedicated server and server-side mods 
 :PROPERTIES:
 :CUSTOM_ID: single-player
 :END:
-Playing alone starts an LcServer inside the client process, on its own threads, and connects to it through an in-process LcConnection pair (=lc_local_connection_new_pair()=): packets cross threads by reference without serialisation. Everything else (the protocol, validation, saving, tick regions) is the same code a dedicated server runs, so single-player can never drift from multiplayer. =client.integrated_server.open_to_lan= also opens the network listener.
+Playing alone starts an CraftServer inside the client process, on its own threads, and connects to it through an in-process CraftConnection pair (=craft_local_connection_new_pair()=): packets cross threads by reference without serialisation. Everything else (the protocol, validation, saving, tick regions) is the same code a dedicated server runs, so single-player can never drift from multiplayer. =client.integrated_server.open_to_lan= also opens the network listener.
 
 * Dependencies
 :PROPERTIES:

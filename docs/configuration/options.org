@@ -6,7 +6,7 @@
 #+updated: 2026-12-18T00:00:00-0500
 #+version: 0.1.0
 
-Generated from =src/common/config/lc-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
+Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
 * =client=
 

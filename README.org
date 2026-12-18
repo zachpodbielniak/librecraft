@@ -95,7 +95,7 @@ Every world directory is also a libregnum voxel world. With the server stopped:
 #+begin_src sh
 make lrgeditor                                           # build libregnum's editor
 lrgeditor-librecraft --level ~/.local/share/librecraft/saves/world/world.rlevel
-lrgeditorctl call lc.replace '{"min":[-50,0,-50],"max":[50,120,50],"from":"stone","to":"bricks"}'
+lrgeditorctl call craft.replace '{"min":[-50,0,-50],"max":[50,120,50],"from":"stone","to":"bricks"}'
 #+end_src
 
 See [[file:docs/editor/index.org][the editor guide]].

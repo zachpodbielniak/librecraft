@@ -13,7 +13,7 @@
 | =test-config-schema= | every default validates; sections precede their options; the embedded default equals what the schema renders; =data/default-config.yaml= and =docs/configuration/options.org= are current |
 | =test-config= | defaults, validation and fallback, unknown keys kept, setters keep comments and document new keys, =changed::key=, string lists, atomic saves, refusing to overwrite a file edited on disk, async save, path overrides |
 | =test-net= | packet round trip, compression, malformed frames, the local pair, a real socket pair with its threads, address parsing, SRV lookup with a fake resolver (order, explicit port, literal IPs, no record, the "." target) |
-| =test-server= | generator bounds, bedrock, deepslate and determinism; two players over the local pair (chunks, digging and placing seen by the other, refusals, chat, op checks, duplicate names); saving and reloading edits and players, the world lock; regions splitting and merging as a player walks away and back; the protocol over TCP with =lc_server_address_connect_async()=, protocol-version refusal; =LcWorldEdit= count/replace/fill seen by a server afterwards |
+| =test-server= | generator bounds, bedrock, deepslate and determinism; two players over the local pair (chunks, digging and placing seen by the other, refusals, chat, op checks, duplicate names); saving and reloading edits and players, the world lock; regions splitting and merging as a player walks away and back; the protocol over TCP with =craft_server_address_connect_async()=, protocol-version refusal; =CraftWorldEdit= count/replace/fill seen by a server afterwards |
 
 Graphics are checked with scripted screenshots on a private Xvfb display:
 

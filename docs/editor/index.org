@@ -27,18 +27,18 @@ The module adds IPC methods, driven with =lrgeditorctl=:
 
 | Method | Parameters | Result |
 |--------+------------+--------|
-| =lc.info= | =world?= | name, seed, generator, height limits, block names |
-| =lc.count= | =world?=, =min=, =max= | block name → count in the box |
-| =lc.fill= | =world?=, =min=, =max=, =block=, =force?= | =changed= |
-| =lc.replace= | =world?=, =min=, =max=, =from=, =to=, =force?= | =changed= |
+| =craft.info= | =world?= | name, seed, generator, height limits, block names |
+| =craft.count= | =world?=, =min=, =max= | block name → count in the box |
+| =craft.fill= | =world?=, =min=, =max=, =block=, =force?= | =changed= |
+| =craft.replace= | =world?=, =min=, =max=, =from=, =to=, =force?= | =changed= |
 
 #+begin_src sh
-lrgeditorctl call lc.count '{"min":[-8,60,-8],"max":[8,90,8]}'
-lrgeditorctl call lc.fill '{"min":[-6,70,-6],"max":[6,95,6],"block":"glass"}'
-lrgeditorctl call lc.replace '{"min":[-48,0,-48],"max":[48,200,48],"from":"snow","to":"steel_block"}'
+lrgeditorctl call craft.count '{"min":[-8,60,-8],"max":[8,90,8]}'
+lrgeditorctl call craft.fill '{"min":[-6,70,-6],"max":[6,95,6],"block":"glass"}'
+lrgeditorctl call craft.replace '{"min":[-48,0,-48],"max":[48,200,48],"from":"snow","to":"steel_block"}'
 #+end_src
 
-=world= defaults to the editor's project directory. Blocks are names (="air"= too) or ids. A box may span up to 65,536 chunks. The work is done by =LcWorldEdit= in liblibrecraft: chunks are read from the region files or generated with the game's own generator (so untouched land comes out exactly as the game makes it), changed, and written back, one at a time. The editor then reloads the world. A write refuses while the editor holds unsaved voxel edits of the world (save them, or pass =force: true= to drop them).
+=world= defaults to the editor's project directory. Blocks are names (="air"= too) or ids. A box may span up to 65,536 chunks. The work is done by =CraftWorldEdit= in liblibrecraft: chunks are read from the region files or generated with the game's own generator (so untouched land comes out exactly as the game makes it), changed, and written back, one at a time. The editor then reloads the world. A write refuses while the editor holds unsaved voxel edits of the world (save them, or pass =force: true= to drop them).
 
 * Known issue
 :PROPERTIES:

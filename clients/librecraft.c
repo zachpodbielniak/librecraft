@@ -49,8 +49,8 @@ main(
 ){
 	g_autoptr(GOptionContext) ctx = NULL;
 	g_autoptr(GError) error = NULL;
-	g_autoptr(LcConfig) config = NULL;
-	g_autoptr(LcClient) client = NULL;
+	g_autoptr(CraftConfig) config = NULL;
+	g_autoptr(CraftClient) client = NULL;
 	GPtrArray *warnings;
 	guint i;
 
@@ -77,40 +77,40 @@ main(
 	}
 	if (opt_version)
 	{
-		g_print("librecraft %s\n", lc_get_version());
+		g_print("librecraft %s\n", craft_get_version());
 		return EXIT_SUCCESS;
 	}
 	if (opt_license)
 	{
-		g_print("%s", lc_get_license_text());
+		g_print("%s", craft_get_license_text());
 		return EXIT_SUCCESS;
 	}
 	if (opt_generate)
 	{
-		g_print("%s", lc_config_get_default_yaml());
+		g_print("%s", craft_config_get_default_yaml());
 		return EXIT_SUCCESS;
 	}
 
-	config = lc_config_load(LC_CONFIG_ROLE_CLIENT, opt_config, &error);
+	config = craft_config_load(CRAFT_CONFIG_ROLE_CLIENT, opt_config, &error);
 	if (config == NULL)
 	{
 		g_printerr("librecraft: %s\n", error->message);
 		return EXIT_FAILURE;
 	}
-	warnings = lc_config_get_warnings(config);
+	warnings = craft_config_get_warnings(config);
 	for (i = 0; i < warnings->len; i++)
-		g_printerr("librecraft: %s: %s\n", lc_config_get_path(config), (const gchar *)g_ptr_array_index(warnings, i));
-	if (opt_name != NULL && !lc_config_set_string(config, "client.player.name", opt_name, &error))
+		g_printerr("librecraft: %s: %s\n", craft_config_get_path(config), (const gchar *)g_ptr_array_index(warnings, i));
+	if (opt_name != NULL && !craft_config_set_string(config, "client.player.name", opt_name, &error))
 	{
 		g_printerr("librecraft: %s\n", error->message);
 		return EXIT_FAILURE;
 	}
 
-	client = lc_client_new(config);
+	client = craft_client_new(config);
 	for (i = 0; opt_exec != NULL && opt_exec[i] != NULL; i++)
-		lc_client_queue_command(client, opt_exec[i]);
+		craft_client_queue_command(client, opt_exec[i]);
 	if (opt_screenshot != NULL)
-		lc_client_set_screenshot(client, opt_screenshot, (guint)MAX(opt_frames, 1));
+		craft_client_set_screenshot(client, opt_screenshot, (guint)MAX(opt_frames, 1));
 	if (opt_view != NULL)
 	{
 		g_auto(GStrv) parts = g_strsplit(opt_view, ",", 2);
@@ -120,17 +120,17 @@ main(
 			g_printerr("librecraft: --view takes YAW,PITCH\n");
 			return EXIT_FAILURE;
 		}
-		lc_client_set_view(client, g_ascii_strtod(parts[0], NULL), g_ascii_strtod(parts[1], NULL));
+		craft_client_set_view(client, g_ascii_strtod(parts[0], NULL), g_ascii_strtod(parts[1], NULL));
 	}
 
 	if (opt_connect != NULL)
 	{
-		lc_client_connect(client, opt_connect);
+		craft_client_connect(client, opt_connect);
 	}
-	else if (!lc_client_start_singleplayer(client, opt_world != NULL ? opt_world : "world", &error))
+	else if (!craft_client_start_singleplayer(client, opt_world != NULL ? opt_world : "world", &error))
 	{
 		g_printerr("librecraft: %s\n", error->message);
 		return EXIT_FAILURE;
 	}
-	return lc_client_run(client);
+	return craft_client_run(client);
 }

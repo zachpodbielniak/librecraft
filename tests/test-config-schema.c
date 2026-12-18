@@ -14,14 +14,14 @@ test_defaults_valid(void)
 {
 	guint i;
 
-	for (i = 0; i < lc_config_schema_get_n_options(); i++)
+	for (i = 0; i < craft_config_schema_get_n_options(); i++)
 	{
-		const LcConfigOption *opt = lc_config_schema_get_option(i);
+		const CraftConfigOption *opt = craft_config_schema_get_option(i);
 		g_autoptr(GError) error = NULL;
 
-		if (opt->type == LC_CONFIG_TYPE_SECTION || opt->type == LC_CONFIG_TYPE_STRING_LIST)
+		if (opt->type == CRAFT_CONFIG_TYPE_SECTION || opt->type == CRAFT_CONFIG_TYPE_STRING_LIST)
 			continue;
-		g_assert_true(lc_config_option_validate(opt, opt->default_value, &error));
+		g_assert_true(craft_config_option_validate(opt, opt->default_value, &error));
 		g_assert_no_error(error);
 	}
 }
@@ -32,29 +32,29 @@ test_sections_precede_children(void)
 {
 	guint i;
 
-	for (i = 0; i < lc_config_schema_get_n_options(); i++)
+	for (i = 0; i < craft_config_schema_get_n_options(); i++)
 	{
-		const LcConfigOption *opt = lc_config_schema_get_option(i);
+		const CraftConfigOption *opt = craft_config_schema_get_option(i);
 		const gchar *dot = strrchr(opt->key, '.');
 		g_autofree gchar *parent = NULL;
-		const LcConfigOption *sec;
+		const CraftConfigOption *sec;
 		guint j;
 		gboolean before;
 
 		g_assert_nonnull(opt->doc);
 		if (dot == NULL)
 		{
-			g_assert_cmpint(opt->type, ==, LC_CONFIG_TYPE_SECTION);
+			g_assert_cmpint(opt->type, ==, CRAFT_CONFIG_TYPE_SECTION);
 			continue;
 		}
 		parent = g_strndup(opt->key, (gsize)(dot - opt->key));
-		sec = lc_config_schema_lookup(parent);
+		sec = craft_config_schema_lookup(parent);
 		g_assert_nonnull(sec);
-		g_assert_cmpint(sec->type, ==, LC_CONFIG_TYPE_SECTION);
+		g_assert_cmpint(sec->type, ==, CRAFT_CONFIG_TYPE_SECTION);
 		before = FALSE;
 		for (j = 0; j < i; j++)
 		{
-			if (lc_config_schema_get_option(j) == sec)
+			if (craft_config_schema_get_option(j) == sec)
 				before = TRUE;
 		}
 		g_assert_true(before);
@@ -65,21 +65,21 @@ test_sections_precede_children(void)
 static void
 test_embedded_matches_schema(void)
 {
-	g_autofree gchar *rendered = lc_config_schema_render_yaml();
+	g_autofree gchar *rendered = craft_config_schema_render_yaml();
 
-	g_assert_cmpstr(lc_config_get_default_yaml(), ==, rendered);
+	g_assert_cmpstr(craft_config_get_default_yaml(), ==, rendered);
 }
 
 /* the checked-in files are current: `make config-files` was run */
 static void
 test_files_current(void)
 {
-	g_autofree gchar *yaml_path = g_build_filename(LC_TEST_SRCDIR, "data", "default-config.yaml", NULL);
-	g_autofree gchar *org_path = g_build_filename(LC_TEST_SRCDIR, "docs", "configuration", "options.org", NULL);
+	g_autofree gchar *yaml_path = g_build_filename(CRAFT_TEST_SRCDIR, "data", "default-config.yaml", NULL);
+	g_autofree gchar *org_path = g_build_filename(CRAFT_TEST_SRCDIR, "docs", "configuration", "options.org", NULL);
 	g_autofree gchar *yaml = NULL;
 	g_autofree gchar *org = NULL;
-	g_autofree gchar *want_yaml = lc_config_schema_render_yaml();
-	g_autofree gchar *want_org = lc_config_schema_render_org();
+	g_autofree gchar *want_yaml = craft_config_schema_render_yaml();
+	g_autofree gchar *want_org = craft_config_schema_render_org();
 
 	g_assert_true(g_file_get_contents(yaml_path, &yaml, NULL, NULL));
 	g_assert_cmpstr(yaml, ==, want_yaml);
@@ -92,14 +92,14 @@ static void
 test_default_loads_clean(void)
 {
 	g_autoptr(GError) error = NULL;
-	g_autoptr(LcConfig) config = lc_config_new_from_data(lc_config_get_default_yaml(), &error);
+	g_autoptr(CraftConfig) config = craft_config_new_from_data(craft_config_get_default_yaml(), &error);
 
 	g_assert_no_error(error);
 	g_assert_nonnull(config);
-	g_assert_cmpuint(lc_config_get_warnings(config)->len, ==, 0);
-	g_assert_cmpint(lc_config_get_int(config, "server.network.port"), ==, LC_DEFAULT_PORT);
-	g_assert_cmpint(lc_config_get_int(config, "server.world.min_y"), ==, -256);
-	g_assert_cmpint(lc_config_get_int(config, "server.world.max_y"), ==, 511);
+	g_assert_cmpuint(craft_config_get_warnings(config)->len, ==, 0);
+	g_assert_cmpint(craft_config_get_int(config, "server.network.port"), ==, CRAFT_DEFAULT_PORT);
+	g_assert_cmpint(craft_config_get_int(config, "server.world.min_y"), ==, -256);
+	g_assert_cmpint(craft_config_get_int(config, "server.world.max_y"), ==, 511);
 }
 
 int

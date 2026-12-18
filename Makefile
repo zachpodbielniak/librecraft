@@ -40,18 +40,18 @@ SERVER_BIN_OBJECTS := $(OBJDIR)/bin/librecraft-server.o
 EDITOR_SOURCES     := $(sort $(wildcard editor/*.c))
 EDITOR_OBJECTS     := $(patsubst editor/%.c,$(OBJDIR)/editor/%.o,$(EDITOR_SOURCES))
 
-# lc-genconfig links only what the schema needs: never the embedded default
+# craft-genconfig links only what the schema needs: never the embedded default
 # it regenerates.
-GENCONFIG_OBJECTS := $(OBJDIR)/genconfig/tools/lc-genconfig.o \
-	$(OBJDIR)/genconfig/src/common/config/lc-config-schema.o \
-	$(OBJDIR)/genconfig/src/common/core/lc-error.o \
-	$(OBJDIR)/genconfig/src/common/core/lc-info.o
+GENCONFIG_OBJECTS := $(OBJDIR)/genconfig/tools/craft-genconfig.o \
+	$(OBJDIR)/genconfig/src/common/config/craft-config-schema.o \
+	$(OBJDIR)/genconfig/src/common/core/craft-error.o \
+	$(OBJDIR)/genconfig/src/common/core/craft-info.o
 
 TEST_SOURCES := $(sort $(wildcard tests/test-*.c))
 TEST_BINS    := $(patsubst tests/%.c,$(OUTDIR)/tests/%,$(TEST_SOURCES))
 
-GEN_VERSION_H := $(OUTDIR)/include/lc-version.h
-GEN_CONFIG_H  := $(OUTDIR)/include/lc-default-config.h
+GEN_VERSION_H := $(OUTDIR)/include/craft-version.h
+GEN_CONFIG_H  := $(OUTDIR)/include/craft-default-config.h
 GENERATED_HEADERS := $(GEN_VERSION_H) $(GEN_CONFIG_H)
 
 PUBLIC_HEADERS := src/librecraft.h $(sort $(shell find src/common src/server -name '*.h' ! -name '*-private.h' 2>/dev/null))
@@ -83,6 +83,7 @@ deps:
 	@test -f $(GRAYLIB_DIR)/Makefile || \
 		{ echo "graylib missing: run 'git submodule update --init --recursive'"; exit 1; }
 	@echo "  MAKE    libregnum"
+	@$(MAKE) --no-print-directory -C $(LIBREGNUM_DIR) $(LRG_MAKE_FLAGS) deps >/dev/null
 	@$(MAKE) --no-print-directory -C $(LIBREGNUM_DIR) $(LRG_MAKE_FLAGS) lib >/dev/null
 
 .PHONY: lib  ## Build liblibrecraft (and liblibrecraft-client with CLIENT=1)
@@ -104,7 +105,7 @@ lrgeditor: deps
 
 # ── generated headers ───────────────────────────────────────────────────────
 
-$(GEN_VERSION_H): src/lc-version.h.in config.mk | $(OBJ_DIRS_STAMP)
+$(GEN_VERSION_H): src/craft-version.h.in config.mk | $(OBJ_DIRS_STAMP)
 	@sed -e 's/@VERSION_MAJOR@/$(VERSION_MAJOR)/' -e 's/@VERSION_MINOR@/$(VERSION_MINOR)/' \
 		-e 's/@VERSION_MICRO@/$(VERSION_MICRO)/' -e 's/@VERSION@/$(VERSION)/' $< > $@
 
@@ -112,7 +113,7 @@ $(GEN_VERSION_H): src/lc-version.h.in config.mk | $(OBJ_DIRS_STAMP)
 # backslashes and double quotes escaped.
 $(GEN_CONFIG_H): data/default-config.yaml | $(OBJ_DIRS_STAMP)
 	@echo '/* generated from data/default-config.yaml; do not edit */' > $@
-	@echo 'static const gchar lc_default_config_yaml[] =' >> $@
+	@echo 'static const gchar craft_default_config_yaml[] =' >> $@
 	@sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$$/\\n"/' $< >> $@
 	@echo ';' >> $@
 
@@ -185,14 +186,14 @@ test: tests
 # The desktop entry with @BIN@ replaced by the absolute path of the
 # installed client; a path holding a character Exec= would need escaped is
 # refused rather than half-escaped.
-define lc_desktop_file
+define craft_desktop_file
 	@bin=$(1); case "$$bin" in *[\"\`\$$\\%]*) echo "refusing desktop file for $$bin" >&2; exit 1;; esac; \
 	mkdir -p "$$(dirname $(2))"; \
 	sed "s|@BIN@|$$bin|" data/org.librecraft.Librecraft.desktop.in > $(2).tmp && mv -f $(2).tmp $(2)
 endef
 
 # Refresh the hicolor icon cache under $(1) after adding or removing an icon.
-define lc_icon_cache
+define craft_icon_cache
 	-@dir="$(1)/icons/hicolor"; [ -d "$$dir" ] || exit 0; touch "$$dir"; \
 	if [ -f "$$dir/icon-theme.cache" ]; then \
 		for t in gtk4-update-icon-cache gtk-update-icon-cache; do \
@@ -218,20 +219,20 @@ ifeq ($(CLIENT),1)
 endif
 	@# binaries live beside the libraries (their rpath is $$ORIGIN); bin gets wrappers
 	install -m 0755 $(SERVER_BIN) "$(LOCAL_LIBDIR)/librecraft-server"
-	$(call lc_wrapper,$(LOCAL_LIBDIR)/librecraft-server,$(LOCAL_BINDIR)/librecraft-server,$(LOCAL_GAME_DIR))
+	$(call craft_wrapper,$(LOCAL_LIBDIR)/librecraft-server,$(LOCAL_BINDIR)/librecraft-server,$(LOCAL_GAME_DIR))
 ifeq ($(CLIENT),1)
 	install -m 0755 $(CLIENT_BIN) "$(LOCAL_LIBDIR)/librecraft"
-	$(call lc_wrapper,$(LOCAL_LIBDIR)/librecraft,$(LOCAL_BINDIR)/librecraft,$(LOCAL_GAME_DIR))
+	$(call craft_wrapper,$(LOCAL_LIBDIR)/librecraft,$(LOCAL_BINDIR)/librecraft,$(LOCAL_GAME_DIR))
 ifeq ($(EDITOR_MODULE),1)
 	install -m 0755 $(EDITOR_MOD) "$(LOCAL_LIBDIR)/librecraft-editor.so"
-	$(call lc_editor_wrapper,$(LOCAL_LIBDIR)/librecraft-editor.so,$(LOCAL_BINDIR)/lrgeditor-librecraft,$(LOCAL_GAME_DIR))
+	$(call craft_editor_wrapper,$(LOCAL_LIBDIR)/librecraft-editor.so,$(LOCAL_BINDIR)/lrgeditor-librecraft,$(LOCAL_GAME_DIR))
 endif
 endif
 	cd data && find . -type f ! -name '*.in' -exec $(INSTALL_FILE) 0644 {} "$(LOCAL_GAME_DIR)/{}" \;
 ifeq ($(CLIENT),1)
-	$(call lc_desktop_file,"$$(CDPATH= cd -- "$(LOCAL_BINDIR)" && pwd -P)/librecraft",$(LOCAL_DATADIR)/applications/org.librecraft.Librecraft.desktop)
+	$(call craft_desktop_file,"$$(CDPATH= cd -- "$(LOCAL_BINDIR)" && pwd -P)/librecraft",$(LOCAL_DATADIR)/applications/org.librecraft.Librecraft.desktop)
 	$(INSTALL_FILE) 0644 data/icons/librecraft-256.png "$(LOCAL_DATADIR)/icons/hicolor/256x256/apps/org.librecraft.Librecraft.png"
-	$(call lc_icon_cache,$(LOCAL_DATADIR))
+	$(call craft_icon_cache,$(LOCAL_DATADIR))
 	-@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$(LOCAL_DATADIR)/applications" || true
 endif
 	@echo "install-local: $(LOCAL_BINDIR)/librecraft, $(LOCAL_BINDIR)/librecraft-server, data in $(LOCAL_GAME_DIR)"
@@ -250,12 +251,12 @@ uninstall-local:
 	@if [ -d "$(LOCAL_GAME_DIR)" ]; then \
 		find "$(LOCAL_GAME_DIR)" -mindepth 1 -maxdepth 1 ! -name saves ! -name mods -exec rm -rf {} + ; \
 		rmdir "$(LOCAL_GAME_DIR)" 2>/dev/null || true; fi
-	$(call lc_icon_cache,$(LOCAL_DATADIR))
+	$(call craft_icon_cache,$(LOCAL_DATADIR))
 	-@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$(LOCAL_DATADIR)/applications" || true
 
 # A wrapper script in bin that runs the real binary with the data directory
 # it was installed with.  $(1) binary, $(2) wrapper, $(3) data directory.
-define lc_wrapper
+define craft_wrapper
 	@printf '%s\n' '#!/usr/bin/env bash' '# installed by librecraft make install-local' \
 		'export LIBRECRAFT_DATADIR="$${LIBRECRAFT_DATADIR:-$(3)}"' 'exec "$(1)" "$$@"' > "$(2)"
 	@chmod 0755 "$(2)"
@@ -263,7 +264,7 @@ endef
 
 # lrgeditor with the librecraft module; lrgeditor must be on PATH (make
 # lrgeditor builds it in deps/libregnum).
-define lc_editor_wrapper
+define craft_editor_wrapper
 	@printf '%s\n' '#!/usr/bin/env bash' '# installed by librecraft make install-local' \
 		'export LIBRECRAFT_DATADIR="$${LIBRECRAFT_DATADIR:-$(3)}"' \
 		'exec "$${LRGEDITOR:-lrgeditor}" --module "$(1)" "$$@"' > "$(2)"
@@ -287,7 +288,7 @@ ifeq ($(CLIENT),1)
 ifeq ($(EDITOR_MODULE),1)
 	install -m 0755 $(EDITOR_MOD) $(DESTDIR)$(LIBDIR)/librecraft/librecraft-editor.so
 endif
-	$(call lc_desktop_file,$(BINDIR)/librecraft,$(DESTDIR)$(DATADIR)/applications/org.librecraft.Librecraft.desktop)
+	$(call craft_desktop_file,$(BINDIR)/librecraft,$(DESTDIR)$(DATADIR)/applications/org.librecraft.Librecraft.desktop)
 	$(INSTALL_FILE) 0644 data/icons/librecraft-256.png $(DESTDIR)$(DATADIR)/icons/hicolor/256x256/apps/org.librecraft.Librecraft.png
 endif
 	install -m 0644 $(PC_FILE) $(DESTDIR)$(PKGCONFIGDIR)/
@@ -305,7 +306,7 @@ uninstall:
 		$(DESTDIR)$(DATADIR)/icons/hicolor/256x256/apps/org.librecraft.Librecraft.png
 	rm -rf $(DESTDIR)$(INCLUDEDIR)/librecraft-$(API_VERSION) $(DESTDIR)$(DATADIR)/librecraft \
 		$(DESTDIR)$(LIBDIR)/librecraft
-	$(call lc_icon_cache,$(DESTDIR)$(DATADIR))
+	$(call craft_icon_cache,$(DESTDIR)$(DATADIR))
 
 include rules.mk
 

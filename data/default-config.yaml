@@ -1,6 +1,6 @@
 # librecraft configuration
 #
-# Generated from src/common/config/lc-config-schema.c by `make config-files`.
+# Generated from src/common/config/craft-config-schema.c by `make config-files`.
 # Every option is listed with its default.  The client reads
 # ~/.config/librecraft/config.yaml ($LIBRECRAFT_CONFIG overrides); a dedicated
 # server reads ./server.yaml (--config overrides).  Write your own with:

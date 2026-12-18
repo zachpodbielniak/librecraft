@@ -21,13 +21,13 @@ Both use one schema. The client file's =server= section configures the single-pl
 :PROPERTIES:
 :CUSTOM_ID: defaults
 :END:
-=src/common/config/lc-config-schema.c= declares every option once: type, default, range or choices, flags, documentation. =make config-files= renders it into [[file:../../data/default-config.yaml][data/default-config.yaml]] (every option with its comments) and [[file:options.org][options.org]]; the YAML is compiled into both programs (a generated C string) and printed by =--generate-yaml-config=. =test-config-schema= fails when the files and the schema disagree.
+=src/common/config/craft-config-schema.c= declares every option once: type, default, range or choices, flags, documentation. =make config-files= renders it into [[file:../../data/default-config.yaml][data/default-config.yaml]] (every option with its comments) and [[file:options.org][options.org]]; the YAML is compiled into both programs (a generated C string) and printed by =--generate-yaml-config=. =test-config-schema= fails when the files and the schema disagree.
 
 * Saving keeps your comments
 :PROPERTIES:
 :CUSTOM_ID: saving
 :END:
-The file is parsed with yaml-glib's comment capture. Changing a setting replaces one value in the tree and carries its comments over; a new key gets its documentation as a comment. Saving writes atomically (temporary file and rename, mode 0600) and refuses (=LC_ERROR_CONFLICT=) when the file changed on disk since it was read or last written, so an editor open on the same file never loses work. A client whose config file does not exist starts from the full default document, so the first save writes a complete, commented file.
+The file is parsed with yaml-glib's comment capture. Changing a setting replaces one value in the tree and carries its comments over; a new key gets its documentation as a comment. Saving writes atomically (temporary file and rename, mode 0600) and refuses (=CRAFT_ERROR_CONFLICT=) when the file changed on disk since it was read or last written, so an editor open on the same file never loses work. A client whose config file does not exist starts from the full default document, so the first save writes a complete, commented file.
 
 * Options not wired up yet
 :PROPERTIES:

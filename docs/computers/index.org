@@ -12,7 +12,7 @@ Status: designed, not built (milestone M5). This records the decisions.
 :PROPERTIES:
 :CUSTOM_ID: runtimes
 :END:
-Computers run on the server (never on players' machines), on their own worker pool, paused after =server.computers.instructions_per_tick= each tick. Three runtimes share one host API (screen, files, peripherals, signals, events, modems) behind the =LcComputerVm= interface:
+Computers run on the server (never on players' machines), on their own worker pool, paused after =server.computers.instructions_per_tick= each tick. Three runtimes share one host API (screen, files, peripherals, signals, events, modems) behind the =CraftComputerVm= interface:
 
 | Runtime | Sandbox | Default |
 |---------+---------+---------|
@@ -26,7 +26,7 @@ crispy cannot be sandboxed (it compiles C with gcc into the host process), which
 :PROPERTIES:
 :CUSTOM_ID: capabilities
 :END:
-Lua and tallow programs reach nothing beyond the game's API unless the server grants it in =server.computers.capabilities=: =http= (host allow-list, private ranges refused, size and rate limits; requests run asynchronously on the server and answer as events), =websocket=, =real_time_clock=, =shared_fs=. For tallow the grants also map onto suet capability strings (=net.connect:443=). Both runtimes check the same =LcComputerCapabilities= policy.
+Lua and tallow programs reach nothing beyond the game's API unless the server grants it in =server.computers.capabilities=: =http= (host allow-list, private ranges refused, size and rate limits; requests run asynchronously on the server and answer as events), =websocket=, =real_time_clock=, =shared_fs=. For tallow the grants also map onto suet capability strings (=net.connect:443=). Both runtimes check the same =CraftComputerCapabilities= policy.
 
 * Needed upstream
 :PROPERTIES:

@@ -1,0 +1,204 @@
+/* craft-server-private.h - the server's internals shared by its source files
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Ownership and threads (docs/architecture/threading.org):
+ *
+ *   - The *global tick* thread owns CraftServer's fields, the session table,
+ *     the region list and the section map.  It runs between region ticks
+ *     only: while it works no region ticks.
+ *   - During the parallel phase each CraftTickRegion is ticked by exactly one
+ *     pool thread, which owns that region's world shard, its sessions and
+ *     their per-session state.  Regions never touch each other.
+ *   - Worker threads (chunk load/generate, region-file writes) see only
+ *     chunk objects nobody else holds, the generator (pure) and the region
+ *     store (internally locked); they report through `loaded` (an async
+ *     queue) and `pending` (a mutex-guarded set).
+ *   - Connections are thread safe by contract.
+ */
+
+#ifndef CRAFT_SERVER_PRIVATE_H
+#define CRAFT_SERVER_PRIVATE_H
+
+#include "librecraft.h"
+
+G_BEGIN_DECLS
+
+typedef struct _CraftSession    CraftSession;
+typedef struct _CraftTickRegion CraftTickRegion;
+
+/*
+ * CraftSession:
+ *
+ * One player in the world.  Created by the global tick when a HELLO is
+ * accepted, then owned by its region's thread during region ticks.
+ */
+struct _CraftSession
+{
+	guint          id;
+	CraftConnection  *conn;          /* (owned) */
+	gchar         *name;          /* (owned) */
+	CraftGameMode     mode;
+	gboolean       op;
+
+	gdouble        pos[3];        /* feet */
+	gdouble        yaw;
+	gdouble        pitch;
+	gboolean       on_ground;
+	gboolean       moved;         /* since the last broadcast */
+
+	GHashTable    *sent;          /* chunk key set the client holds */
+	GArray        *wanted;        /* (element-type gint64) chunk keys in view, nearest first */
+	CraftChunkPos     wanted_center; /* the chunk @wanted was computed around */
+	gboolean       wanted_valid;
+	GHashTable    *visible;       /* session id set the client was told about */
+
+	gint64         rate_window;   /* start of the current second (monotonic us) */
+	guint          rate_count;    /* packets in it */
+	gint64         last_heard;    /* monotonic us of the last packet */
+
+	gchar         *kick;          /* (nullable) set by a region: drop with this reason */
+	CraftTickRegion  *region;        /* (unowned) the region that ticks this player */
+};
+
+/*
+ * CraftTickRegion:
+ *
+ * A connected group of sections ticked together on one thread.  Its world
+ * shard holds exactly the loaded chunks of its sections.
+ */
+struct _CraftTickRegion
+{
+	guint          id;
+	LrgVoxelWorld *world;         /* (owned) the shard */
+	GHashTable    *sections;      /* section key set */
+	GPtrArray     *sessions;      /* (element-type CraftSession) unowned */
+	gboolean       claimed;       /* scratch for regrouping */
+	gint64         tick_us;       /* duration of its last tick */
+	guint          chunk_sends;   /* sends this tick (budget) */
+};
+
+/*
+ * ChunkResult:
+ *
+ * A worker's answer to a chunk request: a chunk nobody else holds yet.
+ */
+typedef struct
+{
+	gint64         key;
+	LrgVoxelChunk *chunk;         /* (owned) */
+	gboolean       from_disk;     /* loaded (modified once) rather than generated */
+} ChunkResult;
+
+/*
+ * ChatLine:
+ *
+ * Chat and commands cross regions through the global tick.
+ */
+typedef struct
+{
+	guint  session_id;           /* 0: the console */
+	gchar *text;
+} ChatLine;
+
+struct _CraftServer
+{
+	GObject                 parent_instance;
+
+	/* fixed after start (any thread may read) */
+	CraftConfig               *config;       /* (owned) */
+	gchar                  *world_dir;    /* (owned) */
+	LrgVoxelBlockRegistry  *registry;     /* (owned) shared read-only by every shard */
+	CraftWorldGenerator       *generator;    /* (owned) pure, thread safe */
+	LrgVoxelRegionStore    *store;        /* (owned) internally locked */
+	gint                    section_size; /* chunks */
+	gint                    merge_radius; /* sections */
+	gint                    view_h;       /* chunks */
+	gint                    view_v;       /* chunks */
+	guint                   chunk_sends_per_tick;
+	gint64                  unload_delay_us;
+	guint                   tick_rate;
+	guint                   max_players;
+	gsize                   compress_threshold;
+	guint                   max_packets_per_second;
+	gint64                  timeout_us;
+	gboolean                single_threaded;
+	gboolean                profile;
+	guint16                 port;
+	gchar                  *owner;        /* (nullable) single-player owner, always an operator */
+
+	/* owned by the global tick thread */
+	CraftLevelInfo            *level;        /* (owned) guarded by level_lock for readers */
+	GMutex                  level_lock;
+	GPtrArray              *regions;      /* (element-type CraftTickRegion) owned */
+	GHashTable             *section_owner;/* section key → CraftTickRegion */
+	GHashTable             *section_seen; /* section key → monotonic us last wanted */
+	GHashTable             *sessions;     /* id → CraftSession, owned */
+	GPtrArray              *handshakes;   /* (element-type CraftConnection) awaiting HELLO */
+	GHashTable             *handshake_started; /* CraftConnection → monotonic us */
+	guint                   next_session_id;
+	guint                   next_region_id;
+	gint64                  last_autosave;
+	guint64                 ticks;
+	gint                    lock_fd;
+
+	/* cross-thread */
+	GAsyncQueue            *incoming;     /* (element-type CraftConnection) new connections */
+	GAsyncQueue            *loaded;       /* (element-type ChunkResult) */
+	GAsyncQueue            *chat;         /* (element-type ChatLine) */
+	GMutex                  pending_lock;
+	GHashTable             *pending;      /* chunk key set requested from workers */
+	GThreadPool            *tick_pool;
+	GThreadPool            *gen_pool;
+	GThreadPool            *io_pool;
+	GMutex                  barrier_lock;
+	GCond                   barrier_cond;
+	guint                   barrier_left;
+	GMutex                  stats_lock;
+	CraftServerStats           stats;
+
+	GThread                *tick_thread;
+	gint                    running;      /* atomic */
+	gchar                  *stop_reason;
+
+	GMainContext           *net_context;
+	GMainLoop              *net_loop;
+	GThread                *net_thread;
+	GSocketService         *service;
+};
+
+/* sections and keys */
+gint64       craft_server_section_key        (gint            sx,
+                                           gint            sz);
+void         craft_server_section_unpack     (gint64          key,
+                                           gint           *sx,
+                                           gint           *sz);
+gint64       craft_server_section_of_chunk   (CraftServer       *self,
+                                           gint            cx,
+                                           gint            cz);
+
+/* sessions (craft-session.c) */
+CraftSession   *craft_session_new               (guint           id,
+                                           CraftConnection   *conn,
+                                           const gchar    *name);
+void         craft_session_free              (CraftSession      *session);
+void         craft_session_send              (CraftSession      *session,
+                                           CraftPacket       *packet);
+gboolean     craft_session_load              (CraftSession      *session,
+                                           const gchar    *world_dir);
+void         craft_session_save              (CraftSession      *session,
+                                           const gchar    *world_dir);
+
+/* region ticks (craft-tick-region.c) */
+CraftTickRegion *craft_tick_region_new          (guint                  id,
+                                           LrgVoxelBlockRegistry *registry);
+void         craft_tick_region_free          (CraftTickRegion   *region);
+void         craft_tick_region_tick          (CraftServer       *self,
+                                           CraftTickRegion   *region);
+void         craft_server_request_chunk      (CraftServer       *self,
+                                           gint64          key);
+
+G_END_DECLS
+
+#endif /* CRAFT_SERVER_PRIVATE_H */

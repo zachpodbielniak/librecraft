@@ -201,6 +201,15 @@ struct _CraftServer
 	CraftRefiningTable     *refining;     /* (owned) read-only */
 	CraftComputerLimits     computer_limits;
 	gboolean                computers_enabled;
+
+	/* computer networking (craft-computer-net.c) */
+	GAsyncQueue            *modem_queue;   /* ModemMessage, any thread → global tick */
+	GAsyncQueue            *http_results;  /* HttpResult, http thread → global tick */
+	gint                    modem_range;
+	GMutex                  http_lock;
+	GThread                *http_thread;   /* (nullable) started on first request */
+	GMainContext           *http_context;
+	GMainLoop              *http_loop;
 	guint16                 cable_id;
 	guint16                 pipe_id;
 
@@ -359,6 +368,22 @@ void         craft_grid_clear                (CraftServer       *self);
 gboolean     craft_grid_load_oil             (CraftServer       *self,
                                               GError           **error);
 void         craft_grid_save_oil             (CraftServer       *self);
+
+/* computer networking (craft-computer-net.c) */
+void         craft_computer_net_init         (CraftServer       *self);
+void         craft_computer_net_clear        (CraftServer       *self);
+void         craft_computer_net_deliver      (CraftServer       *self);
+void         craft_computer_net_transmit     (CraftServer       *self,
+                                              guint32            sender,
+                                              const gint        *pos,
+                                              guint              channel,
+                                              guint              reply,
+                                              const gchar       *message);
+gboolean     craft_computer_net_http_get     (CraftServer       *self,
+                                              guint32            computer,
+                                              guint              id,
+                                              const gchar       *url,
+                                              GError           **error);
 
 /* fluids (craft-fluids.c) */
 void         craft_fluids_init               (CraftServer       *self);

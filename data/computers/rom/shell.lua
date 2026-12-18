@@ -8,6 +8,17 @@
 
 local commands = {}
 
+-- results with their count, so trailing and leading nils still print
+local function pack(...) return { n = select("#", ...), ... } end
+local function show(res)
+  if not res[1] then print(res[2]); return end
+  if res.n > 1 then
+    local out = {}
+    for i = 2, res.n do out[#out + 1] = tostring(res[i]) end
+    print(table.concat(out, " "))
+  end
+end
+
 local function words(line)
   local t = {}
   for w in line:gmatch("%S+") do t[#t + 1] = w end
@@ -102,8 +113,7 @@ function commands.lua()
     if not f then f, err = loadstring(line, "=lua") end
     if not f then print(err) else
       setfenv(f, env)
-      local res = { pcall(f) }
-      if not res[1] then print(res[2]) elseif #res > 1 then print(unpack(res, 2)) end
+      show(pack(pcall(f)))
     end
   end
 end
@@ -115,8 +125,7 @@ local function run(line)
   if line:sub(1, 1) == "=" then
     local f, err = loadstring("return " .. line:sub(2), "=expr")
     if not f then print(err); return end
-    local res = { pcall(f) }
-    if not res[1] then print(res[2]) else print(unpack(res, 2)) end
+    show(pack(pcall(f)))
     return
   end
   local w = words(line)

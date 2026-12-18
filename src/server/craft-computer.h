@@ -256,6 +256,34 @@ craft_computer_get_items(
 	CraftComputer *self
 );
 
+gboolean
+craft_computer_modem_open(
+	CraftComputer *self,
+	guint          channel,
+	gboolean       open
+);
+
+gboolean
+craft_computer_modem_is_open(
+	CraftComputer *self,
+	guint          channel
+);
+
+gboolean
+craft_computer_modem_transmit(
+	CraftComputer *self,
+	guint          channel,
+	guint          reply,
+	const gchar   *message
+);
+
+guint
+craft_computer_http_get(
+	CraftComputer  *self,
+	const gchar    *url,
+	GError        **error
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_COMPUTER_H */

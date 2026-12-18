@@ -280,6 +280,8 @@ static const CraftConfigOption schema[] = {
 	  "Bytes of files one computer may store." },
 	{ "server.computers.max_per_player", I, NF, "0", NULL, 0, 100000, NULL,
 	  "Running computers one player may own; 0 is unlimited." },
+	{ "server.computers.modem_range", I, NF, "64", NULL, 0, 100000, NULL,
+	  "How far, in blocks, a computer's modem message reaches other computers." },
 	{ "server.computers.capabilities", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Opt-in access beyond the game for Lua and tallow programs. Each is off unless enabled here." },
 	{ "server.computers.capabilities.http", S, NF, NULL, NULL, 0, 0, NULL,

@@ -6,6 +6,8 @@
 
 #include "craft-test-bot.h"
 
+#include <libsoup/soup.h>
+
 #include <math.h>
 
 typedef struct
@@ -766,6 +768,141 @@ test_computer(
 	BOT_WAIT(b, screen_has(b, "too long without yielding"));
 }
 
+/* two computers talk on a modem channel */
+static void
+test_modem(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z - 3;
+	g_autofree gchar *pa = g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x, z, x, z);
+	g_autofree gchar *pb = g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x + 5, z, x + 5, z);
+	g_autofree gchar *opening = g_strdup_printf("/type %d 65 %d =modem.open(5)", x, z);
+	g_autofree gchar *listen = g_strdup_printf("/type %d 65 %d =modem.receive(5, 30)", x, z);
+	g_autofree gchar *send = g_strdup_printf("/type %d 65 %d =modem.transmit(5, 6, 'hello there')", x + 5, z);
+
+	(void)data;
+	command(w, pa);
+	command(w, pb);
+	BOT_WAIT(b, bot_block(b, x + 5, 65, z) == (gint)ITEM("computer"));
+	open_container(b, x, 65, z, "computer");
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+	command(w, opening);
+	command(w, listen);
+	bot_pump(b, 300);
+	{
+		g_autofree gchar *boot_b = g_strdup_printf("/type %d 65 %d id", x + 5, z);
+
+		command(w, boot_b);
+		bot_pump(b, 300);
+	}
+	command(w, send);
+	/* message, reply channel, distance */
+	BOT_WAIT(b, screen_has(b, "hello there 6 5"));
+}
+
+/* a tiny web server for the http test, on its own thread */
+typedef struct
+{
+	GMainContext *context;
+	GMainLoop    *loop;
+	SoupServer   *server;
+	guint         port;
+} WebServer;
+
+static void
+web_handler(
+	SoupServer        *server,
+	SoupServerMessage *msg,
+	const char        *path,
+	GHashTable        *query,
+	gpointer           data
+){
+	(void)server;
+	(void)path;
+	(void)query;
+	(void)data;
+	soup_server_message_set_status(msg, 200, NULL);
+	soup_server_message_set_response(msg, "text/plain", SOUP_MEMORY_STATIC, "oil price: high", 15);
+}
+
+static gpointer
+web_thread(
+	gpointer data
+){
+	WebServer *ws = data;
+
+	g_main_context_push_thread_default(ws->context);
+	g_main_loop_run(ws->loop);
+	g_main_context_pop_thread_default(ws->context);
+	return NULL;
+}
+
+/* http: refused for private addresses and other hosts, answered when allowed */
+static void
+test_http(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	WebServer ws;
+	GThread *thread;
+	g_autoptr(GError) error = NULL;
+	GSList *uris;
+	gint x = w->x + 2;
+	gint z = w->z - 3;
+	g_autofree gchar *place = g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x, z, x, z);
+	g_autofree gchar *get = NULL;
+	g_autofree gchar *other = NULL;
+
+	(void)data;
+	/* the server on a private thread: the test's loop never runs */
+	ws.context = g_main_context_new();
+	g_main_context_push_thread_default(ws.context);
+	ws.server = soup_server_new(NULL, NULL);
+	soup_server_add_handler(ws.server, "/", web_handler, NULL, NULL);
+	g_assert_true(soup_server_listen_local(ws.server, 0, SOUP_SERVER_LISTEN_IPV4_ONLY, &error));
+	g_assert_no_error(error);
+	g_main_context_pop_thread_default(ws.context);
+	uris = soup_server_get_uris(ws.server);
+	ws.port = (guint)g_uri_get_port(uris->data);
+	g_slist_free_full(uris, (GDestroyNotify)g_uri_unref);
+	ws.loop = g_main_loop_new(ws.context, FALSE);
+	thread = g_thread_new("web", web_thread, &ws);
+
+	craft_config_set_boolean(w->config, "server.computers.capabilities.http.enabled", TRUE, NULL);
+	{
+		const gchar *hosts[] = { "127.0.0.1", NULL };
+
+		craft_config_set_string_list(w->config, "server.computers.capabilities.http.allow_hosts", hosts, NULL);
+	}
+	get = g_strdup_printf("/type %d 65 %d =http.get('http://127.0.0.1:%u/price')", x, z, ws.port);
+	other = g_strdup_printf("/type %d 65 %d =http.get('http://example.com/')", x, z);
+	command(w, place);
+	open_container(b, x, 65, z, "computer");
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+
+	/* loopback is private: refused while deny_private_ranges holds */
+	command(w, get);
+	BOT_WAIT(b, screen_has(b, "private address"));
+	/* a host not on the list is refused at once */
+	command(w, other);
+	BOT_WAIT(b, screen_has(b, "not an allowed host"));
+	/* allowed: the body and the status come back */
+	craft_config_set_boolean(w->config, "server.computers.capabilities.http.deny_private_ranges", FALSE, NULL);
+	command(w, get);
+	BOT_WAIT(b, screen_has(b, "oil price: high 200"));
+
+	g_main_loop_quit(ws.loop);
+	g_thread_join(thread);
+	g_object_unref(ws.server);
+	g_main_loop_unref(ws.loop);
+	g_main_context_unref(ws.context);
+	craft_config_set_boolean(w->config, "server.computers.capabilities.http.enabled", FALSE, NULL);
+}
+
 int
 main(
 	int   argc,
@@ -785,5 +922,7 @@ main(
 	g_test_add("/survival/fluids", World, NULL, world_setup, test_fluids, world_teardown);
 	g_test_add("/survival/oil", World, NULL, world_setup, test_oil, world_teardown);
 	g_test_add("/survival/computer", World, NULL, world_setup, test_computer, world_teardown);
+	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
+	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	return g_test_run();
 }

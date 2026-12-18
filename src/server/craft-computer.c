@@ -59,6 +59,10 @@ struct _CraftComputer
 	gboolean           screen_dirty;
 
 	CraftEntityTick   *ctx;            /* (unowned) set during a tick only */
+
+	GHashTable        *channels;       /* open modem channels */
+	GArray            *http_times;     /* (element-type gint64) recent request times, for the rate */
+	guint              next_request;
 };
 
 G_DEFINE_FINAL_TYPE(CraftComputer, craft_computer, CRAFT_TYPE_BLOCK_ENTITY)
@@ -147,6 +151,8 @@ craft_computer_finalize(
 
 	g_queue_free(self->events);
 	g_array_unref(self->timers);
+	g_hash_table_unref(self->channels);
+	g_array_unref(self->http_times);
 	g_free(self->world_dir);
 	g_free(self->rom_dir);
 	g_free(self->filter);
@@ -360,6 +366,9 @@ craft_computer_init(
 	CraftComputer *self
 ){
 	self->events = g_queue_new();
+	self->channels = g_hash_table_new(g_direct_hash, g_direct_equal);
+	self->http_times = g_array_new(FALSE, FALSE, sizeof(gint64));
+	self->next_request = 1;
 	self->timers = g_array_new(FALSE, FALSE, sizeof(Timer));
 	self->next_timer = 1;
 	self->id = g_random_int();
@@ -936,4 +945,125 @@ craft_computer_get_items(
 	CraftComputer *self
 ){
 	return self->items;
+}
+
+/* ── the host API: modems and http ───────────────────────────────────── */
+
+#define MAX_CHANNELS (128)
+
+/**
+ * craft_computer_modem_open:
+ * @self: a computer
+ * @channel: a channel (0..65535)
+ * @open: listen on it or stop
+ *
+ * Returns: %FALSE when too many channels are open already
+ */
+gboolean
+craft_computer_modem_open(
+	CraftComputer *self,
+	guint          channel,
+	gboolean       open
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	if (!open)
+	{
+		g_hash_table_remove(self->channels, GUINT_TO_POINTER(channel + 1));
+		return TRUE;
+	}
+	if (g_hash_table_size(self->channels) >= MAX_CHANNELS || channel > 65535)
+		return FALSE;
+	g_hash_table_add(self->channels, GUINT_TO_POINTER(channel + 1));
+	return TRUE;
+}
+
+/**
+ * craft_computer_modem_is_open:
+ * @self: a computer
+ * @channel: a channel
+ *
+ * Returns: whether it listens on @channel
+ */
+gboolean
+craft_computer_modem_is_open(
+	CraftComputer *self,
+	guint          channel
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	return self->on && g_hash_table_contains(self->channels, GUINT_TO_POINTER(channel + 1));
+}
+
+/**
+ * craft_computer_modem_transmit:
+ * @self: a computer (during its tick)
+ * @channel: the channel
+ * @reply: the channel answers should use
+ * @message: the message (UTF-8, at most 64 KiB)
+ *
+ * Sends to every computer in range listening on @channel; delivery is at
+ * the end of the server tick.
+ *
+ * Returns: %FALSE when the message is invalid
+ */
+gboolean
+craft_computer_modem_transmit(
+	CraftComputer *self,
+	guint          channel,
+	guint          reply,
+	const gchar   *message
+){
+	gint pos[3];
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	if (self->ctx == NULL || message == NULL || strlen(message) > 65536 || !g_utf8_validate(message, -1, NULL) ||
+	    channel > 65535 || reply > 65535)
+		return FALSE;
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &pos[0], &pos[1], &pos[2]);
+	craft_computer_net_transmit(self->ctx->server, self->id, pos, channel, reply, message);
+	return TRUE;
+}
+
+/**
+ * craft_computer_http_get:
+ * @self: a computer (during its tick)
+ * @url: an http or https URL
+ * @error: return location for a #GError
+ *
+ * Starts a GET request, if the server's http capability allows it.
+ *
+ * Returns: the request's id (its answer is an `http_success` or
+ *   `http_failure` event carrying it), or 0 with @error set
+ */
+guint
+craft_computer_http_get(
+	CraftComputer  *self,
+	const gchar    *url,
+	GError        **error
+){
+	CraftServer *server;
+	gint64 now = g_get_monotonic_time();
+	gint64 limit;
+	guint id;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	if (self->ctx == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_FAILED, "no server");
+		return 0;
+	}
+	server = self->ctx->server;
+	/* the rate: requests in the last minute */
+	while (self->http_times->len > 0 && now - g_array_index(self->http_times, gint64, 0) > 60 * G_USEC_PER_SEC)
+		g_array_remove_index(self->http_times, 0);
+	limit = craft_config_get_int(server->config, "server.computers.capabilities.http.requests_per_minute");
+	if ((gint64)self->http_times->len >= limit)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "too many requests; wait a little");
+		return 0;
+	}
+	id = self->next_request++;
+	if (!craft_computer_net_http_get(server, self->id, id, url, error))
+		return 0;
+	g_array_append_val(self->http_times, now);
+	return id;
 }

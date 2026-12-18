@@ -692,6 +692,64 @@ l_per_call(
 	return fail(L, "no such method");
 }
 
+/* modem */
+
+static int
+l_modem_open(
+	lua_State *L
+){
+	lua_pushboolean(L, craft_computer_modem_open(host(L), (guint)luaL_checkinteger(L, 1), TRUE));
+	return 1;
+}
+
+static int
+l_modem_close(
+	lua_State *L
+){
+	craft_computer_modem_open(host(L), (guint)luaL_checkinteger(L, 1), FALSE);
+	return 0;
+}
+
+static int
+l_modem_is_open(
+	lua_State *L
+){
+	lua_pushboolean(L, craft_computer_modem_is_open(host(L), (guint)luaL_checkinteger(L, 1)));
+	return 1;
+}
+
+static int
+l_modem_transmit(
+	lua_State *L
+){
+	lua_Integer ch = luaL_checkinteger(L, 1);
+	lua_Integer reply = luaL_checkinteger(L, 2);
+	const char *msg = luaL_checkstring(L, 3);
+
+	if (ch < 0 || reply < 0)
+		return fail(L, "bad channel");
+	if (!craft_computer_modem_transmit(host(L), (guint)ch, (guint)reply, msg))
+		return fail(L, "cannot send that");
+	lua_pushboolean(L, TRUE);
+	return 1;
+}
+
+/* http */
+
+static int
+l_http_request(
+	lua_State *L
+){
+	const char *url = luaL_checkstring(L, 1);
+	g_autoptr(GError) error = NULL;
+	guint id = craft_computer_http_get(host(L), url, &error);
+
+	if (id == 0)
+		return fail(L, error->message);
+	lua_pushinteger(L, (lua_Integer)id);
+	return 1;
+}
+
 static void
 add(
 	lua_State     *L,
@@ -746,6 +804,17 @@ bind_host(
 	add(L, c, "getType", l_per_type);
 	add(L, c, "call", l_per_call);
 	lua_setglobal(L, "peripheral");
+
+	lua_newtable(L);
+	add(L, c, "open", l_modem_open);
+	add(L, c, "close", l_modem_close);
+	add(L, c, "isOpen", l_modem_is_open);
+	add(L, c, "transmit", l_modem_transmit);
+	lua_setglobal(L, "modem");
+
+	lua_newtable(L);
+	add(L, c, "request", l_http_request);
+	lua_setglobal(L, "http");
 }
 
 /* ── the runtime ─────────────────────────────────────────────────────── */
@@ -836,6 +905,13 @@ vm_resume(
 				lua_pushnumber(self->co, g_variant_get_int32(v));
 			else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN))
 				lua_pushboolean(self->co, g_variant_get_boolean(v));
+			else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BYTESTRING))
+			{
+				gsize len;
+				gconstpointer bytes = g_variant_get_fixed_array(v, &len, 1);
+
+				lua_pushlstring(self->co, bytes, len);
+			}
 			else
 				lua_pushnil(self->co);
 			g_variant_unref(v);

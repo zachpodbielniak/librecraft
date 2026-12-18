@@ -45,6 +45,8 @@ function write(text)
     local c = text:sub(i, i)
     if c == "\n" then
       newline(); lines = lines + 1
+    elseif c == "\t" then
+      term.write(" ")
     else
       local x = term.getCursorPos()
       if x > W then newline(); lines = lines + 1 end
@@ -176,6 +178,28 @@ function peripheral.find(kind)
     if peripheral.getType(side) == kind then return side end
   end
   return nil
+end
+
+-- ── network ────────────────────────────────────────────────────────────
+-- http.get(url): waits for the answer; returns body, status or nil, reason
+function http.get(url)
+  local id, err = http.request(url)
+  if not id then return nil, err end
+  while true do
+    local e, rid, a, b = os.pullEvent()
+    if e == "http_success" and rid == id then return b, a end
+    if e == "http_failure" and rid == id then return nil, a end
+  end
+end
+
+-- modem.receive(channel [, timeout]): the next message on a channel
+function modem.receive(channel, timeout)
+  local timer = timeout and os.startTimer(timeout)
+  while true do
+    local e, a, b, c, d = os.pullEvent()
+    if e == "modem_message" and (channel == nil or a == channel) then return c, b, d end
+    if e == "timer" and a == timer then return nil end
+  end
 end
 
 -- ── boot ───────────────────────────────────────────────────────────────

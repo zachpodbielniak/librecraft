@@ -3,10 +3,10 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs computers
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T12:40:00-0500
-#+version: 0.6.0
+#+updated: 2026-12-18T13:30:00-0500
+#+version: 0.7.0
 
-Status (0.6.0): computers run sandboxed Lua; tallow and crispy runtimes, capabilities (http and the rest) and modems are still to come. [[file:../images/m5-computer-shell.png]]
+Status (0.7.0): computers run sandboxed Lua, talk to each other over modems and, where the server allows it, fetch web pages; the tallow and crispy runtimes and the other capabilities are still to come. [[file:../images/m5-computer-shell.png]]
 
 * Using a computer
 :PROPERTIES:
@@ -28,11 +28,13 @@ What a program sees, defined once in C (=src/server/craft-computer.c=) and bound
 | =fs= | =list(path)=, =exists=, =isDir=, =read(path)= → text, =write(path, text, append)=, =delete=, =makeDir=, =getFreeSpace()=, =isReadOnly=; the BIOS adds =fs.open(path, "r"/"w"/"a")= handles |
 | =os= | =getComputerID()=, =clock()= (seconds of game time), =startTimer(s)= → id (a =timer= event follows), =queueEvent(name, ...)=, =shutdown()=, =reboot()=; the BIOS adds =pullEvent([filter])=, =pullEventRaw=, =run(env, path, ...)=, =version()= |
 | =peripheral= | =getNames()= (the sides with a block entity: =north=, =south=, =east=, =west=, =top=, =bottom=), =getType(side)=, =call(side, method, ...)=; the BIOS adds =isPresent=, =find(kind)= |
+| =modem= | =open(channel)=, =close(channel)=, =isOpen(channel)=, =transmit(channel, reply, message)=; the BIOS adds =receive([channel [, timeout]])= → message, reply channel, distance |
+| =http= | =request(url)= → id (the answer is an =http_success= (id, status, body) or =http_failure= (id, reason) event); the BIOS adds =get(url)= → body, status or nil, reason |
 | globals | =print=, =write=, =read()=, =sleep(s)=, =printError=, =loadfile=, =dofile=, =loadstring= (text only) |
 
 Peripheral methods work on every block entity: =getInfo()= → ={ kind, enabled, bars = { label = fraction } }= (the bars of its window), =getItems()= → a list of ={ name, count }=, =isEnabled()=, =setEnabled(on)= (a switched-off machine does nothing; switching survives saves).
 
-Events are ={ name, args... }=: =char= (a character), =key= (=enter=, =backspace=, =up=, =down=, =left=, =right=, =tab=, =home=, =end=, =delete=), =paste= (text), =timer= (id), =terminate=, and whatever =queueEvent= sends. A program waiting with a filter gets only events of that name (and =terminate=); the rest are dropped.
+Events are ={ name, args... }=: =modem_message= (channel, reply channel, message, distance), =http_success=, =http_failure=, =char= (a character), =key= (=enter=, =backspace=, =up=, =down=, =left=, =right=, =tab=, =home=, =end=, =delete=), =paste= (text), =timer= (id), =terminate=, and whatever =queueEvent= sends. A program waiting with a filter gets only events of that name (and =terminate=); the rest are dropped.
 
 Files live in =computers/<id>/= of the world (8 hex digits), under =server.computers.max_disk= (each file and folder counts 512 bytes more); =rom/= is the game's read-only =data/computers/rom=. Paths cannot climb out (=..= stops at the top).
 
@@ -51,10 +53,18 @@ Computers run on the server (never on players' machines), on their region's tick
 
 crispy cannot be sandboxed (it compiles C with gcc into the host process), which is why the default runtimes are interpreters.
 
+* Modems
+:PROPERTIES:
+:CUSTOM_ID: modems
+:END:
+Every computer has a modem: =modem.transmit()= reaches every other computer within =server.computers.modem_range= blocks (64) that listens on the channel, whatever region it is in (the server delivers at the end of each tick). A computer listens on at most 128 channels; messages are text of at most 64 KiB.
+
 * Capabilities
 :PROPERTIES:
 :CUSTOM_ID: capabilities
 :END:
+*http* (built): off unless =server.computers.capabilities.http.enabled=. A request must be =http= or =https= without user info, to a host matching a pattern in =allow_hosts= (glob; an empty list allows nothing), within =requests_per_minute= per computer. It runs on a service thread of the server: the host is resolved, and when =deny_private_ranges= is on (the default) any loopback, private, link-local, unique-local, carrier-grade NAT, multicast or unspecified address refuses the request; the connection is then pinned to the address that passed (so a second DNS answer cannot redirect it), made directly (no system proxy), without following redirects, with a 15 second timeout, reading at most =max_response_bytes=. The body arrives as bytes.
+
 Lua and tallow programs reach nothing beyond the game's API unless the server grants it in =server.computers.capabilities=: =http= (host allow-list, private ranges refused, size and rate limits; requests run asynchronously on the server and answer as events), =websocket=, =real_time_clock=, =shared_fs=. For tallow the grants also map onto suet capability strings (=net.connect:443=). Both runtimes check the same =CraftComputerCapabilities= policy.
 
 * Needed upstream

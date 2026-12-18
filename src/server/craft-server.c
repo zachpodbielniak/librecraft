@@ -520,6 +520,7 @@ open_world(
 	self->computer_limits.instructions = (guint64)craft_config_get_int(self->config, "server.computers.instructions_per_tick");
 	self->computer_limits.memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
 	self->computer_limits.disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
+	craft_computer_net_init(self);
 
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
@@ -1640,8 +1641,19 @@ run_command(
 			reply(self, from, "type: no computer at %d %d %d", p[0], p[1], p[2]);
 		else
 		{
-			g_autofree gchar *text = g_strjoinv(" ", argv + 4);
+			/* the raw rest of the line: shell parsing would eat the program's quotes */
+			const gchar *text = line;
+			guint skip;
 
+			for (skip = 0; skip < 4; skip++)
+			{
+				while (*text != '\0' && g_ascii_isspace(*text))
+					text++;
+				while (*text != '\0' && !g_ascii_isspace(*text))
+					text++;
+			}
+			while (*text != '\0' && g_ascii_isspace(*text))
+				text++;
 			/* typed as a paste, then Enter, so it reaches read() whole */
 			craft_computer_turn_on(CRAFT_COMPUTER(be));
 			craft_computer_input(CRAFT_COMPUTER(be), "paste", text);
@@ -1780,6 +1792,7 @@ global_phase_begin(
 	drop_players(self);
 	pump_handshakes(self);
 	pump_chat(self);
+	craft_computer_net_deliver(self);
 	regroup(self);
 	deliver_chunks(self);
 }
@@ -2012,6 +2025,7 @@ craft_server_finalize(
 	g_clear_object(&self->refining);
 	g_clear_object(&self->block_data);
 	craft_grid_clear(self);
+	craft_computer_net_clear(self);
 	g_clear_object(&self->materials);
 	g_clear_object(&self->items);
 	g_clear_object(&self->registry);

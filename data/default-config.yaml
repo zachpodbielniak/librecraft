@@ -487,6 +487,10 @@ server:
     # Range 0 to 100000. Default: 0.
     max_per_player: 0
 
+    # How far, in blocks, a computer's modem message reaches other computers.
+    # Range 0 to 100000. Default: 64.
+    modem_range: 64
+
     # Opt-in access beyond the game for Lua and tallow programs. Each is off unless enabled here.
     capabilities:
 

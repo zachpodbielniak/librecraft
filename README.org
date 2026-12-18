@@ -35,8 +35,8 @@ Version 0.1.0 is the first playable slice (milestones M0 and M1 of [[file:docs/d
 | Chests and furnaces (smelting), flowing water and lava, buckets | done |
 | Block state, name palettes, double precision (libregnum work) | M3b |
 | Oil: reservoirs and seeps, prospecting, generators and cables, pumpjacks, pipes, tanks, refineries | done |
-| Computers: sandboxed Lua, terminal, shell, files, peripherals that switch machines | done |
-| Computers: tallow runtime, http and other capabilities, modems, opt-in crispy | M5b |
+| Computers: sandboxed Lua, terminal, shell, files, peripherals that switch machines, modems, opt-in http | done |
+| Computers: tallow runtime, websocket and other capabilities, opt-in crispy | M5c |
 | Mods, asset pass | M6 |
 
 * Quick start

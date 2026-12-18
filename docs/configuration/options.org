@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.6.0
+#+version: 0.7.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -206,6 +206,7 @@ Programmable in-game computers. Programs run on the server in a sandbox with not
 - =server.computers.max_memory= (integer, 65536 to 1073741824, default =1048576=) :: Bytes of memory one computer may use.
 - =server.computers.max_disk= (integer, 0 to 1073741824, default =2097152=) :: Bytes of files one computer may store.
 - =server.computers.max_per_player= (integer, 0 to 100000, default =0=) :: Running computers one player may own; 0 is unlimited.
+- =server.computers.modem_range= (integer, 0 to 100000, default =64=) :: How far, in blocks, a computer's modem message reaches other computers.
 
 *** =server.computers.capabilities=
 

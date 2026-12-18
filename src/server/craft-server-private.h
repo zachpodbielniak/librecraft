@@ -83,6 +83,11 @@ struct _CraftSession
 	gboolean          inv_dirty;
 	gboolean          health_dirty;
 	GHashTable       *visible_entities; /* entity id set the client was told about */
+
+	/* an open container window (chest, furnace): its block, or none */
+	gboolean          container_open;
+	gint              container[3];
+	gboolean          container_dirty;  /* send it at the end of the region tick */
 };
 
 /*
@@ -101,6 +106,11 @@ struct _CraftTickRegion
 	gint64         tick_us;       /* duration of its last tick */
 	guint          chunk_sends;   /* sends this tick (budget) */
 	GPtrArray     *entities;      /* (element-type CraftEntity) owned */
+	GHashTable    *block_entities;/* block key → CraftBlockEntity (owned) */
+	GHashTable    *ticking;       /* block key set of block entities that tick (furnaces) */
+	GSequence     *block_ticks;   /* (element-type CraftBlockTick) owned, by due tick */
+	GHashTable    *tick_index;    /* block key → GSequenceIter in @ticks */
+	guint64        tick_seq;      /* insertion order among equal due ticks */
 	guint64        ticks;         /* ticks run (spawning cadence) */
 	guint32        rng;           /* per-region randomness */
 };
@@ -119,6 +129,20 @@ struct _CraftEntityTick
 };
 
 /*
+ * CraftBlockTick:
+ *
+ * A block due for an update (fluids flowing), in its region's queue.
+ */
+typedef struct
+{
+	gint    x;
+	gint    y;
+	gint    z;
+	guint64 due;      /* region tick it runs on */
+	guint64 seq;      /* scheduling order, for ties */
+} CraftBlockTick;
+
+/*
  * ChunkResult:
  *
  * A worker's answer to a chunk request: a chunk nobody else holds yet.
@@ -128,6 +152,7 @@ typedef struct
 	gint64         key;
 	LrgVoxelChunk *chunk;         /* (owned) */
 	gboolean       from_disk;     /* loaded (modified once) rather than generated */
+	GVariant      *block_data;    /* (owned) (nullable) its block entities and ticks */
 } ChunkResult;
 
 /*
@@ -152,6 +177,7 @@ struct _CraftServer
 	LrgVoxelBlockRegistry  *registry;     /* (owned) shared read-only by every shard */
 	CraftWorldGenerator       *generator;    /* (owned) pure, thread safe */
 	LrgVoxelRegionStore    *store;        /* (owned) internally locked */
+	CraftBlockDataStore    *block_data;   /* (owned) internally locked */
 	gint                    section_size; /* chunks */
 	gint                    merge_radius; /* sections */
 	gint                    view_h;       /* chunks */
@@ -170,6 +196,9 @@ struct _CraftServer
 	CraftItemRegistry      *items;        /* (owned) read-only */
 	CraftMaterialTable     *materials;    /* (owned) read-only */
 	CraftRecipeBook        *recipes;      /* (owned) read-only */
+	CraftSmeltingTable     *smelting;     /* (owned) read-only */
+	guint16                 fluid_ids[2][8]; /* [water, lava][level]: level 0 is the source, 0 id: none */
+	guint                   fluid_max[2];    /* farthest level each spreads */
 	gint                    next_id;      /* atomic: player and entity ids */
 	gboolean                spawn_monsters;
 	gboolean                spawn_animals;
@@ -275,7 +304,69 @@ void         craft_region_explode            (CraftServer       *self,
 CraftEntity *craft_region_find_entity        (CraftTickRegion   *region,
                                               guint              id);
 
+/* block entities and block ticks (craft-block-data.c) */
+gint64       craft_block_key                 (gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_region_blocks_init        (CraftTickRegion   *region);
+void         craft_region_blocks_free        (CraftTickRegion   *region);
+CraftBlockEntity *craft_region_block_entity_at (CraftTickRegion *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+CraftBlockEntity *craft_region_ensure_block_entity (CraftServer *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_region_block_changed      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id,
+                                              guint16            new_id);
+void         craft_region_schedule_tick      (CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint              delay);
+GVariant    *craft_region_chunk_data         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               cx,
+                                              gint               cy,
+                                              gint               cz,
+                                              gboolean           take);
+void         craft_region_add_chunk_data     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              GVariant          *data);
+void         craft_region_tick_blocks        (CraftServer       *self,
+                                              CraftTickRegion   *region);
+
+/* fluids (craft-fluids.c) */
+void         craft_fluids_init               (CraftServer       *self);
+gboolean     craft_fluid_is_fluid            (CraftServer       *self,
+                                              guint16            id);
+gboolean     craft_fluid_is_source           (CraftServer       *self,
+                                              guint16            id);
+guint        craft_fluid_delay               (CraftServer       *self,
+                                              guint16            id);
+void         craft_fluid_update              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+
 /* players (craft-player.c) */
+void         craft_player_use_block          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_player_send_container     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
 void         craft_player_init               (CraftServer       *self,
                                               CraftSession      *s);
 gboolean     craft_player_handle             (CraftServer       *self,

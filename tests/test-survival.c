@@ -112,8 +112,11 @@ test_dig_and_place(
 	bot_pump(b, 650);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x, 64, z));
 	BOT_WAIT(b, bot_block(b, x, 64, z) == 0);
-	/* grass drops dirt, which lands in the hole and is picked up */
+	/* grass drops dirt (thrown a little at random); standing over the hole picks it up */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
 	BOT_WAIT(b, bot_count(b, dirt) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
 
 	/* placing takes it from the hand */
 	g_assert_cmpuint(b->inv[0].item, ==, dirt);
@@ -383,6 +386,188 @@ test_tnt(
 	BOT_WAIT(b, bot_block(b, x, 64, z) == 0 && bot_block(b, x, 63, z) == 0);
 }
 
+/* the slot of @item in the bot's inventory, or -1 */
+static gint
+slot_of(
+	Bot     *b,
+	guint16  item
+){
+	guint i;
+
+	for (i = 0; i < 36; i++)
+		if (b->inv[i].item == item && b->inv[i].count > 0)
+			return (gint)i;
+	return -1;
+}
+
+/* opens the window of the block at (x, y, z) */
+static void
+open_container(
+	Bot         *b,
+	gint         x,
+	gint         y,
+	gint         z,
+	const gchar *kind
+){
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, y, z));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, kind) == 0);
+}
+
+/* a furnace: fuel and food in by shift-click, the fire lights, beef cooks */
+static void
+test_furnace(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z;
+	guint16 furnace = ITEM("furnace");
+	guint16 beef = ITEM("raw_beef");
+	guint16 coal = ITEM("coal");
+	guint16 cooked = ITEM("cooked_beef");
+	guint n;
+
+	(void)data;
+	command(w, "/give Hero furnace 1");
+	BOT_WAIT(b, bot_count(b, furnace) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", x, 65, z, furnace));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)furnace);
+	command(w, "/give Hero raw_beef 2");
+	command(w, "/give Hero coal 1");
+	BOT_WAIT(b, bot_count(b, beef) == 2 && bot_count(b, coal) == 1);
+
+	open_container(b, x, 65, z, "furnace");
+	/* shift-clicks go where each fits: beef to the input, coal to the fuel */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, beef), (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->container[CRAFT_FURNACE_INPUT].item == beef && b->container[CRAFT_FURNACE_INPUT].count == 2);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, coal), (guint)CRAFT_CLICK_SHIFT));
+	/* the coal is lit at once (taken from the fuel slot) and the fire shows */
+	BOT_WAIT(b, b->container_burn > 0.0 && b->container[CRAFT_FURNACE_FUEL].count == 0);
+	g_assert_cmpuint(bot_count(b, coal), ==, 0);
+
+	/* the output slot refuses what a player puts there */
+	command(w, "/give Hero dirt 1");
+	BOT_WAIT(b, bot_count(b, ITEM("dirt")) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, ITEM("dirt")), (guint)CRAFT_CLICK_LEFT));
+	BOT_WAIT(b, b->cursor.item == ITEM("dirt"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + CRAFT_FURNACE_OUTPUT, (guint)CRAFT_CLICK_LEFT));
+	bot_pump(b, 150);
+	g_assert_cmpuint(b->container[CRAFT_FURNACE_OUTPUT].item, ==, CRAFT_ITEM_NONE);
+	g_assert_cmpuint(b->cursor.item, ==, ITEM("dirt"));
+
+	/* five seconds a beef */
+	for (n = 0; n < 400 && b->container[CRAFT_FURNACE_OUTPUT].item != cooked; n++)
+		bot_pump(b, 25);
+	g_assert_cmpuint(b->container[CRAFT_FURNACE_OUTPUT].item, ==, cooked);
+	g_assert_cmpuint(b->container[CRAFT_FURNACE_INPUT].count, ==, 1);
+
+	/* shift takes the output into the inventory */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + CRAFT_FURNACE_OUTPUT, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, cooked) == 1);
+
+	/* breaking the furnace closes the window and spills the rest */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	command(w, "/gamemode creative");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x, 65, z));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == 0);
+	command(w, "/gamemode survival");
+	/* step onto where it stood: the spilled beef is in reach */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, bot_count(b, beef) >= 1);
+}
+
+/* a chest keeps what is put in it across a restart */
+static void
+test_chest(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z + 1;
+	guint16 chest = ITEM("chest");
+	guint16 planks = ITEM("oak_planks");
+
+	(void)data;
+	command(w, "/give Hero chest 1");
+	command(w, "/give Hero oak_planks 40");
+	BOT_WAIT(b, bot_count(b, chest) == 1 && bot_count(b, planks) == 40);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", x, 65, z, chest));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)chest);
+	open_container(b, x, 65, z, "chest");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, planks), (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->container[0].item == planks && b->container[0].count == 40);
+	g_assert_cmpuint(bot_count(b, planks), ==, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	bot_pump(b, 100);
+
+	/* restart */
+	bot_free(w->bot);
+	w->bot = NULL;
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	w->bot = b = bot_join(w->server, "Hero");
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)chest);
+	open_container(b, x, 65, z, "chest");
+	g_assert_cmpuint(b->container[0].item, ==, planks);
+	g_assert_cmpuint(b->container[0].count, ==, 40);
+
+	/* taking half with a right click */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u, (guint)CRAFT_CLICK_RIGHT));
+	BOT_WAIT(b, b->cursor.count == 20 && b->container[0].count == 20);
+}
+
+/* water poured from a bucket spreads seven blocks; lava meeting water hardens */
+static void
+test_fluids(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 bucket = ITEM("water_bucket");
+	gint x = w->x;
+	gint z = w->z;
+	gint f1 = lrg_voxel_block_registry_lookup(w->blocks, "water_flow_1");
+	gint f7 = lrg_voxel_block_registry_lookup(w->blocks, "water_flow_7");
+	gint water = lrg_voxel_block_registry_lookup(w->blocks, "water");
+	gint obsidian = lrg_voxel_block_registry_lookup(w->blocks, "obsidian");
+	g_autofree gchar *fill_lava = NULL;
+	g_autofree gchar *fill_water = NULL;
+
+	(void)data;
+	command(w, "/give Hero water_bucket 1");
+	BOT_WAIT(b, bot_count(b, bucket) == 1);
+	/* look straight down and pour: the source lands at the feet */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, -90.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == water);
+	BOT_WAIT(b, bot_count(b, ITEM("bucket")) == 1 && bot_count(b, bucket) == 0);
+	BOT_WAIT(b, bot_block(b, x + 1, 65, z) == f1);
+	BOT_WAIT(b, bot_block(b, x + 7, 65, z) == f7);
+	bot_pump(b, 500);
+	g_assert_cmpint(bot_block(b, x + 8, 65, z), ==, 0);
+
+	/* the bucket takes the source back; the flow dries up */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+	BOT_WAIT(b, bot_count(b, bucket) == 1);
+	BOT_WAIT(b, bot_block(b, x, 65, z) == 0);
+	BOT_WAIT(b, bot_block(b, x + 7, 65, z) == 0);
+
+	/* lava next to water turns to obsidian */
+	fill_lava = g_strdup_printf("/fill %d 65 %d %d 65 %d lava", x + 20, z, x + 20, z);
+	fill_water = g_strdup_printf("/fill %d 65 %d %d 65 %d water", x + 21, z, x + 21, z);
+	command(w, fill_lava);
+	command(w, fill_water);
+	BOT_WAIT(b, bot_block(b, x + 20, 65, z) == obsidian);
+}
+
 int
 main(
 	int   argc,
@@ -397,5 +582,8 @@ main(
 	g_test_add("/survival/persistence", World, NULL, world_setup, test_persistence, world_teardown);
 	g_test_add("/survival/creative-slots", World, NULL, world_setup, test_creative_slots, world_teardown);
 	g_test_add("/survival/tnt", World, NULL, world_setup, test_tnt, world_teardown);
+	g_test_add("/survival/furnace", World, NULL, world_setup, test_furnace, world_teardown);
+	g_test_add("/survival/chest", World, NULL, world_setup, test_chest, world_teardown);
+	g_test_add("/survival/fluids", World, NULL, world_setup, test_fluids, world_teardown);
 	return g_test_run();
 }

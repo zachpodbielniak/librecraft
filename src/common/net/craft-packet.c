@@ -52,6 +52,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_ENTITY_MOVE, "entity-move"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_ENTITY_REMOVE, "entity-remove"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_EXPLOSION, "explosion"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CONTAINER, "container"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -89,7 +90,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(usdddda{sv})", /* ENTITY_ADD */
 	"(udddd)",     /* ENTITY_MOVE */
 	"(u)",         /* ENTITY_REMOVE */
-	"(dddd)"       /* EXPLOSION */
+	"(dddd)",      /* EXPLOSION */
+	"(sa(qqq)a{sv})" /* CONTAINER */
 };
 
 #define FLAG_ZLIB (1u << 0)

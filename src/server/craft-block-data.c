@@ -1,0 +1,580 @@
+/* craft-block-data.c - block entities and block ticks of a tick region
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Like its chunks, a region owns the block entities and pending block
+ * ticks inside them, and only the region's thread touches them.  They
+ * travel with their chunk: serialised when a chunk unloads or moves to
+ * another region, restored when it loads or arrives.  A pending tick is
+ * stored as ticks left rather than an absolute tick, since every region
+ * counts its own ticks.
+ *
+ * Every block change of the region passes craft_region_block_changed(),
+ * which keeps block entities in step with the blocks (dropping a broken
+ * chest's contents, creating a placed furnace's state) and schedules
+ * fluid updates around the change.
+ */
+
+#include "craft-server-private.h"
+
+#define MAX_BLOCK_TICKS_PER_TICK (4096)
+
+/**
+ * craft_block_key: (skip)
+ * @x: block X (within ±2^21)
+ * @y: block Y (within ±2^11)
+ * @z: block Z (within ±2^21)
+ *
+ * Returns: a key unique to the block inside the world's bounds
+ */
+gint64
+craft_block_key(
+	gint x,
+	gint y,
+	gint z
+){
+	return ((gint64)(x & 0x3fffff) << 34) | ((gint64)(y & 0xfff) << 22) | (gint64)(z & 0x3fffff);
+}
+
+static gint
+tick_compare(
+	gconstpointer a,
+	gconstpointer b,
+	gpointer      data
+){
+	const CraftBlockTick *ta = a;
+	const CraftBlockTick *tb = b;
+
+	(void)data;
+	if (ta->due != tb->due)
+		return (ta->due < tb->due) ? -1 : 1;
+	return (ta->seq < tb->seq) ? -1 : (ta->seq > tb->seq);
+}
+
+/**
+ * craft_region_blocks_init: (skip)
+ * @region: a new region
+ */
+void
+craft_region_blocks_init(
+	CraftTickRegion *region
+){
+	region->block_entities = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
+	region->ticking = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	region->block_ticks = g_sequence_new(g_free);
+	region->tick_index = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+}
+
+static void
+disconnect_entity(
+	gpointer key,
+	gpointer value,
+	gpointer region
+){
+	(void)key;
+	g_signal_handlers_disconnect_by_data(value, region);
+}
+
+/**
+ * craft_region_blocks_free: (skip)
+ * @region: a region being freed (its chunks already saved or moved)
+ */
+void
+craft_region_blocks_free(
+	CraftTickRegion *region
+){
+	g_hash_table_foreach(region->block_entities, disconnect_entity, region);
+	g_clear_pointer(&region->tick_index, g_hash_table_unref);
+	g_clear_pointer(&region->block_ticks, g_sequence_free);
+	g_clear_pointer(&region->ticking, g_hash_table_unref);
+	g_clear_pointer(&region->block_entities, g_hash_table_unref);
+}
+
+/**
+ * craft_region_block_entity_at: (skip)
+ * @region: a region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Returns: (transfer none) (nullable): the block entity there
+ */
+CraftBlockEntity *
+craft_region_block_entity_at(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint64 key = craft_block_key(x, y, z);
+
+	return g_hash_table_lookup(region->block_entities, &key);
+}
+
+static void add_entity (CraftTickRegion  *region,
+                        CraftBlockEntity *entity);
+
+/**
+ * craft_region_ensure_block_entity: (skip)
+ * @self: the server
+ * @region: a region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * The block entity at (x, y, z), created when the block should have one
+ * and has none (a furnace placed before block entities existed).
+ *
+ * Returns: (transfer none) (nullable): the block entity
+ */
+CraftBlockEntity *
+craft_region_ensure_block_entity(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftBlockEntity *e = craft_region_block_entity_at(region, x, y, z);
+	guint16 id;
+
+	if (e != NULL)
+		return e;
+	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	e = craft_block_entity_new_for_block(lrg_voxel_block_registry_get_name(self->registry, id), self->items, self->smelting);
+	if (e == NULL)
+		return NULL;
+	craft_block_entity_set_position(e, x, y, z);
+	add_entity(region, e);
+	return e;
+}
+
+/* ── changes ─────────────────────────────────────────────────────────── */
+
+/*
+ * on_entity_changed:
+ *
+ * A block entity's state changed: its chunk needs saving and every
+ * player looking into it needs the new state.
+ */
+static void
+on_entity_changed(
+	CraftBlockEntity *entity,
+	gpointer          data
+){
+	CraftTickRegion *region = data;
+	gint x;
+	gint y;
+	gint z;
+	CraftChunkPos c;
+	guint i;
+
+	craft_block_entity_get_position(entity, &x, &y, &z);
+	craft_chunk_pos_from_block(x, y, z, &c);
+	if (lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z))
+		lrg_voxel_world_set_chunk_modified(region->world, c.x, c.y, c.z, TRUE);
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (s->container_open && s->container[0] == x && s->container[1] == y && s->container[2] == z)
+			s->container_dirty = TRUE;
+	}
+}
+
+/* adopts @entity (owned) at its position */
+static void
+add_entity(
+	CraftTickRegion  *region,
+	CraftBlockEntity *entity
+){
+	gint x;
+	gint y;
+	gint z;
+	gint64 key;
+
+	craft_block_entity_get_position(entity, &x, &y, &z);
+	key = craft_block_key(x, y, z);
+	g_signal_connect(entity, "changed", G_CALLBACK(on_entity_changed), region);
+	g_hash_table_replace(region->block_entities, g_memdup2(&key, sizeof(key)), entity);
+	if (CRAFT_BLOCK_ENTITY_GET_CLASS(entity)->tick != NULL)
+		g_hash_table_add(region->ticking, g_memdup2(&key, sizeof(key)));
+}
+
+/* closes every window onto the block at (x, y, z) */
+static void
+close_windows(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint i;
+
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (s->container_open && s->container[0] == x && s->container[1] == y && s->container[2] == z)
+		{
+			s->container_open = FALSE;
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqq)@a{sv})", "",
+			                                              NULL, g_variant_new_array(G_VARIANT_TYPE("{sv}"), NULL, 0)));
+		}
+	}
+}
+
+/**
+ * craft_region_schedule_tick: (skip)
+ * @region: a region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @delay: ticks from now (at least 1)
+ *
+ * Schedules a block update.  A block already waiting keeps the earlier of
+ * the two times.
+ */
+void
+craft_region_schedule_tick(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint            delay
+){
+	gint64 key = craft_block_key(x, y, z);
+	GSequenceIter *it = g_hash_table_lookup(region->tick_index, &key);
+	CraftBlockTick *t;
+	guint64 due = region->ticks + MAX(delay, 1u);
+
+	if (it != NULL)
+	{
+		t = g_sequence_get(it);
+		if (t->due <= due)
+			return;
+		g_sequence_remove(it);
+	}
+	t = g_new(CraftBlockTick, 1);
+	t->x = x;
+	t->y = y;
+	t->z = z;
+	t->due = due;
+	t->seq = region->tick_seq++;
+	it = g_sequence_insert_sorted(region->block_ticks, t, tick_compare, NULL);
+	g_hash_table_replace(region->tick_index, g_memdup2(&key, sizeof(key)), it);
+}
+
+/* schedules the fluid at (x, y, z), if there is one */
+static void
+schedule_fluid(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftChunkPos c;
+	guint16 id;
+
+	craft_chunk_pos_from_block(x, y, z, &c);
+	if (!lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z))
+		return;
+	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	if (craft_fluid_is_fluid(self, id))
+		craft_region_schedule_tick(region, x, y, z, craft_fluid_delay(self, id));
+}
+
+/**
+ * craft_region_block_changed: (skip)
+ * @self: the server
+ * @region: the region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @old_id: what was there
+ * @new_id: what is there now
+ *
+ * Keeps block entities and fluids in step with a block change that has
+ * been made: the old block's entity drops its contents and goes, the new
+ * block's entity is created, and fluids at and around the block are
+ * scheduled to update.
+ */
+void
+craft_region_block_changed(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint16          old_id,
+	guint16          new_id
+){
+	static const gint around[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+	gint64 key = craft_block_key(x, y, z);
+	CraftBlockEntity *entity;
+	guint i;
+
+	if (old_id == new_id)
+		return;
+
+	/* 1. the old block's entity goes, scattering what it held */
+	entity = g_hash_table_lookup(region->block_entities, &key);
+	if (entity != NULL)
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(entity);
+		gdouble pos[3] = { x + 0.5, y + 0.5, z + 0.5 };
+
+		close_windows(region, x, y, z);
+		for (i = 0; inv != NULL && i < craft_inventory_get_size(inv); i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(inv, i);
+
+			if (!craft_item_stack_is_empty(st))
+				craft_region_spawn_item(self, region, pos, st, NULL);
+		}
+		g_signal_handlers_disconnect_by_data(entity, region);
+		g_hash_table_remove(region->ticking, &key);
+		g_hash_table_remove(region->block_entities, &key);
+	}
+
+	/* 2. the new block's entity, if it has one */
+	entity = craft_block_entity_new_for_block(lrg_voxel_block_registry_get_name(self->registry, new_id), self->items,
+	                                          self->smelting);
+	if (entity != NULL)
+	{
+		craft_block_entity_set_position(entity, x, y, z);
+		add_entity(region, entity);
+	}
+
+	/* 3. fluids here and around flow into (or out of) the change */
+	schedule_fluid(self, region, x, y, z);
+	for (i = 0; i < 6; i++)
+		schedule_fluid(self, region, x + around[i][0], y + around[i][1], z + around[i][2]);
+}
+
+/* ── moving with chunks ──────────────────────────────────────────────── */
+
+/**
+ * craft_region_chunk_data: (skip)
+ * @self: the server
+ * @region: the region holding the chunk
+ * @cx: chunk X
+ * @cy: chunk Y
+ * @cz: chunk Z
+ * @take: also remove them from the region (the chunk unloads or moves)
+ *
+ * Returns: (transfer full) (nullable): the chunk's block entities and
+ *   pending ticks as %CRAFT_BLOCK_DATA_TYPE_STRING, %NULL when it has none
+ */
+GVariant *
+craft_region_chunk_data(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             cx,
+	gint             cy,
+	gint             cz,
+	gboolean         take
+){
+	GVariantBuilder be;
+	GVariantBuilder tk;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	GSequenceIter *it;
+	guint n = 0;
+	gint x0 = cx * LRG_VOXEL_CHUNK_SIZE;
+	gint y0 = cy * LRG_VOXEL_CHUNK_SIZE;
+	gint z0 = cz * LRG_VOXEL_CHUNK_SIZE;
+
+	(void)self;
+	g_variant_builder_init(&be, G_VARIANT_TYPE("a(iiisa{sv})"));
+	g_variant_builder_init(&tk, G_VARIANT_TYPE("a(iiiu)"));
+
+	/* block entities inside the chunk (few per region: a scan is fine) */
+	g_hash_table_iter_init(&iter, region->block_entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		gint x;
+		gint y;
+		gint z;
+
+		craft_block_entity_get_position(v, &x, &y, &z);
+		if (x < x0 || x >= x0 + LRG_VOXEL_CHUNK_SIZE || y < y0 || y >= y0 + LRG_VOXEL_CHUNK_SIZE ||
+		    z < z0 || z >= z0 + LRG_VOXEL_CHUNK_SIZE)
+			continue;
+		g_variant_builder_add(&be, "(iiis@a{sv})", x, y, z, craft_block_entity_get_kind(v), craft_block_entity_save(v));
+		n++;
+		if (take)
+		{
+			g_signal_handlers_disconnect_by_data(v, region);
+			g_hash_table_remove(region->ticking, k);
+			g_hash_table_iter_remove(&iter);
+		}
+	}
+
+	/* pending ticks inside it, as ticks left */
+	it = g_sequence_get_begin_iter(region->block_ticks);
+	while (!g_sequence_iter_is_end(it))
+	{
+		CraftBlockTick *t = g_sequence_get(it);
+		GSequenceIter *next = g_sequence_iter_next(it);
+
+		if (t->x >= x0 && t->x < x0 + LRG_VOXEL_CHUNK_SIZE && t->y >= y0 && t->y < y0 + LRG_VOXEL_CHUNK_SIZE &&
+		    t->z >= z0 && t->z < z0 + LRG_VOXEL_CHUNK_SIZE)
+		{
+			g_variant_builder_add(&tk, "(iiiu)", t->x, t->y, t->z,
+			                      (guint32)(t->due > region->ticks ? t->due - region->ticks : 1));
+			n++;
+			if (take)
+			{
+				gint64 key = craft_block_key(t->x, t->y, t->z);
+
+				g_hash_table_remove(region->tick_index, &key);
+				g_sequence_remove(it);
+			}
+		}
+		it = next;
+	}
+
+	if (n == 0)
+	{
+		g_variant_builder_clear(&be);
+		g_variant_builder_clear(&tk);
+		return NULL;
+	}
+	return g_variant_ref_sink(g_variant_new("(@a(iiisa{sv})@a(iiiu))", g_variant_builder_end(&be),
+	                                        g_variant_builder_end(&tk)));
+}
+
+/**
+ * craft_region_add_chunk_data: (skip)
+ * @self: the server
+ * @region: the region now holding the chunk
+ * @data: (nullable): what craft_region_chunk_data() or the block data
+ *   store gave for it
+ *
+ * Restores a chunk's block entities and pending ticks.  Entries of an
+ * unknown kind, or whose block no longer matches, are dropped.
+ */
+void
+craft_region_add_chunk_data(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	GVariant        *data
+){
+	g_autoptr(GVariant) entities = NULL;
+	g_autoptr(GVariant) ticks = NULL;
+	GVariantIter iter;
+	gint x;
+	gint y;
+	gint z;
+	const gchar *kind;
+	GVariant *state;
+	guint32 left;
+
+	if (data == NULL || !g_variant_is_of_type(data, G_VARIANT_TYPE(CRAFT_BLOCK_DATA_TYPE_STRING)))
+		return;
+	entities = g_variant_get_child_value(data, 0);
+	ticks = g_variant_get_child_value(data, 1);
+
+	g_variant_iter_init(&iter, entities);
+	while (g_variant_iter_next(&iter, "(iii&s@a{sv})", &x, &y, &z, &kind, &state))
+	{
+		guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+		g_autoptr(CraftBlockEntity) e = craft_block_entity_new_for_block(lrg_voxel_block_registry_get_name(self->registry, id),
+		                                                                 self->items, self->smelting);
+
+		if (e != NULL && g_strcmp0(craft_block_entity_get_kind(e), kind) == 0)
+		{
+			craft_block_entity_set_position(e, x, y, z);
+			craft_block_entity_load(e, state);
+			add_entity(region, g_steal_pointer(&e));
+		}
+		else
+		{
+			g_debug("dropping a stale %s at %d,%d,%d", kind, x, y, z);
+		}
+		g_variant_unref(state);
+	}
+
+	g_variant_iter_init(&iter, ticks);
+	while (g_variant_iter_next(&iter, "(iiiu)", &x, &y, &z, &left))
+		craft_region_schedule_tick(region, x, y, z, left);
+}
+
+/* ── the tick ────────────────────────────────────────────────────────── */
+
+/**
+ * craft_region_tick_blocks: (skip)
+ * @self: the server
+ * @region: the region
+ *
+ * Runs the block updates that are due (up to a cap; the rest wait a
+ * tick), ticks block entities that tick, and refreshes open windows.
+ */
+void
+craft_region_tick_blocks(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	CraftEntityTick ctx;
+	GHashTableIter iter;
+	gpointer k;
+	guint n;
+	guint i;
+
+	/* 1. due block updates (fluids); updates they schedule run later */
+	for (n = 0; n < MAX_BLOCK_TICKS_PER_TICK && g_sequence_get_length(region->block_ticks) > 0; n++)
+	{
+		GSequenceIter *first = g_sequence_get_begin_iter(region->block_ticks);
+		CraftBlockTick t = *(CraftBlockTick *)g_sequence_get(first);
+		gint64 key;
+
+		if (t.due > region->ticks)
+			break;
+		key = craft_block_key(t.x, t.y, t.z);
+		g_hash_table_remove(region->tick_index, &key);
+		g_sequence_remove(first);
+		craft_fluid_update(self, region, t.x, t.y, t.z);
+	}
+
+	/* 2. block entities that tick (a snapshot: a tick may remove one) */
+	ctx.server = self;
+	ctx.region = region;
+	ctx.dt = 1.0 / self->tick_rate;
+	if (g_hash_table_size(region->ticking) > 0)
+	{
+		g_autoptr(GArray) keys = g_array_new(FALSE, FALSE, sizeof(gint64));
+
+		g_hash_table_iter_init(&iter, region->ticking);
+		while (g_hash_table_iter_next(&iter, &k, NULL))
+			g_array_append_val(keys, *(gint64 *)k);
+		for (i = 0; i < keys->len; i++)
+		{
+			CraftBlockEntity *e = g_hash_table_lookup(region->block_entities, &g_array_index(keys, gint64, i));
+
+			if (e != NULL)
+				craft_block_entity_tick(e, &ctx);
+		}
+	}
+
+	/* 3. windows: closed when the player walked off, refreshed when changed */
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (!s->container_open)
+			continue;
+		if (craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) == NULL ||
+		    s->dead || fabs(s->pos[0] - s->container[0] - 0.5) > 8.0 || fabs(s->pos[1] - s->container[1]) > 8.0 ||
+		    fabs(s->pos[2] - s->container[2] - 0.5) > 8.0)
+		{
+			close_windows(region, s->container[0], s->container[1], s->container[2]);
+			continue;
+		}
+		if (s->container_dirty)
+			craft_player_send_container(self, region, s);
+	}
+}

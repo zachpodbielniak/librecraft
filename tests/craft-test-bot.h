@@ -40,6 +40,11 @@ typedef struct
 	guint            explosions;
 	gdouble          teleported[3];
 	guint            teleports;
+	gchar           *container_kind;  /* the open window, NULL when closed */
+	CraftItemStack   container[27];
+	guint            container_updates;
+	gdouble          container_burn;
+	gdouble          container_cook;
 } Bot;
 
 static G_GNUC_UNUSED gchar *
@@ -100,6 +105,7 @@ bot_free(
 	g_hash_table_unref(b->entities);
 	g_hash_table_unref(b->entity_items);
 	g_free(b->mode);
+	g_free(b->container_kind);
 	g_free(b);
 }
 
@@ -234,6 +240,22 @@ bot_pump(
 		case CRAFT_PACKET_EXPLOSION:
 			b->explosions++;
 			break;
+		case CRAFT_PACKET_CONTAINER:
+			{
+				const gchar *kind;
+				g_autoptr(GVariant) slots = NULL;
+				g_autoptr(GVariant) props = NULL;
+
+				g_variant_get(body, "(&s@a(qqq)@a{sv})", &kind, &slots, &props);
+				g_free(b->container_kind);
+				b->container_kind = (*kind != '\0') ? g_strdup(kind) : NULL;
+				memset(b->container, 0, sizeof(b->container));
+				bot_read_stacks(slots, b->container, G_N_ELEMENTS(b->container));
+				g_variant_lookup(props, "burn", "d", &b->container_burn);
+				g_variant_lookup(props, "cook", "d", &b->container_cook);
+				b->container_updates++;
+				break;
+			}
 		case CRAFT_PACKET_KEEPALIVE:
 			craft_connection_send(b->conn, p);
 			break;

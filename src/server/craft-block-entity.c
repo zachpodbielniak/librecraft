@@ -1,0 +1,620 @@
+/* craft-block-entity.c - blocks that carry state: chests, furnaces
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A block entity is the part of a block that an id cannot hold.  The
+ * base keeps the position and an optional inventory and turns inventory
+ * changes into ::changed; subclasses add rules (which slot takes what)
+ * and ticks.  State is saved as a vardict so a subclass can add keys
+ * without a format change; unknown keys are ignored on load.
+ */
+
+#include "librecraft.h"
+
+typedef struct
+{
+	gint            pos[3];
+	CraftInventory *inventory;   /* (owned) (nullable) */
+	gulong          inventory_handler;
+} CraftBlockEntityPrivate;
+
+G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(CraftBlockEntity, craft_block_entity, G_TYPE_OBJECT)
+
+enum
+{
+	SIGNAL_CHANGED,
+	N_SIGNALS
+};
+
+static guint signals[N_SIGNALS];
+
+static void
+craft_block_entity_dispose(
+	GObject *object
+){
+	CraftBlockEntityPrivate *p = craft_block_entity_get_instance_private(CRAFT_BLOCK_ENTITY(object));
+
+	if (p->inventory != NULL && p->inventory_handler != 0)
+		g_clear_signal_handler(&p->inventory_handler, p->inventory);
+	g_clear_object(&p->inventory);
+	G_OBJECT_CLASS(craft_block_entity_parent_class)->dispose(object);
+}
+
+/* the base saves and loads the inventory, the rest is the subclass's */
+static void
+craft_block_entity_real_save(
+	CraftBlockEntity *self,
+	GVariantDict     *state
+){
+	CraftBlockEntityPrivate *p = craft_block_entity_get_instance_private(self);
+
+	if (p->inventory != NULL)
+		g_variant_dict_insert_value(state, "items", craft_inventory_to_variant(p->inventory));
+}
+
+static void
+craft_block_entity_real_load(
+	CraftBlockEntity *self,
+	GVariant         *state
+){
+	CraftBlockEntityPrivate *p = craft_block_entity_get_instance_private(self);
+	g_autoptr(GVariant) items = NULL;
+
+	if (p->inventory == NULL)
+		return;
+	items = g_variant_lookup_value(state, "items", G_VARIANT_TYPE("a(qqq)"));
+	if (items != NULL)
+		craft_inventory_set_from_variant(p->inventory, items);
+}
+
+static void
+craft_block_entity_class_init(
+	CraftBlockEntityClass *klass
+){
+	G_OBJECT_CLASS(klass)->dispose = craft_block_entity_dispose;
+	klass->save = craft_block_entity_real_save;
+	klass->load = craft_block_entity_real_load;
+
+	/**
+	 * CraftBlockEntity::changed:
+	 * @self: the block entity
+	 *
+	 * Its saved or shown state changed (contents, progress).
+	 */
+	signals[SIGNAL_CHANGED] =
+		g_signal_new("changed", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+}
+
+static void
+craft_block_entity_init(
+	CraftBlockEntity *self
+){
+	(void)self;
+}
+
+static void
+on_inventory_changed(
+	CraftInventory   *inventory,
+	gint              slot,
+	CraftBlockEntity *self
+){
+	(void)inventory;
+	(void)slot;
+	craft_block_entity_changed(self);
+}
+
+/* subclasses give themselves an inventory in init */
+static void
+take_inventory(
+	CraftBlockEntity *self,
+	CraftInventory   *inventory
+){
+	CraftBlockEntityPrivate *p = craft_block_entity_get_instance_private(self);
+
+	p->inventory = inventory;
+	p->inventory_handler = g_signal_connect(inventory, "changed", G_CALLBACK(on_inventory_changed), self);
+}
+
+/**
+ * craft_block_entity_get_kind:
+ * @self: a block entity
+ *
+ * Returns: (transfer none): its kind ("chest", "furnace")
+ */
+const gchar *
+craft_block_entity_get_kind(
+	CraftBlockEntity *self
+){
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
+	return CRAFT_BLOCK_ENTITY_GET_CLASS(self)->kind;
+}
+
+/**
+ * craft_block_entity_get_position:
+ * @self: a block entity
+ * @x: (out) (optional): its block X
+ * @y: (out) (optional): its block Y
+ * @z: (out) (optional): its block Z
+ *
+ * Where its block is.
+ */
+void
+craft_block_entity_get_position(
+	CraftBlockEntity *self,
+	gint             *x,
+	gint             *y,
+	gint             *z
+){
+	CraftBlockEntityPrivate *p;
+
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	p = craft_block_entity_get_instance_private(self);
+	if (x != NULL)
+		*x = p->pos[0];
+	if (y != NULL)
+		*y = p->pos[1];
+	if (z != NULL)
+		*z = p->pos[2];
+}
+
+/**
+ * craft_block_entity_set_position:
+ * @self: a block entity
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Places it (the server does, when its block is placed or loaded).
+ */
+void
+craft_block_entity_set_position(
+	CraftBlockEntity *self,
+	gint              x,
+	gint              y,
+	gint              z
+){
+	CraftBlockEntityPrivate *p;
+
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	p = craft_block_entity_get_instance_private(self);
+	p->pos[0] = x;
+	p->pos[1] = y;
+	p->pos[2] = z;
+}
+
+/**
+ * craft_block_entity_get_inventory:
+ * @self: a block entity
+ *
+ * Returns: (transfer none) (nullable): its slots, if it has any
+ */
+CraftInventory *
+craft_block_entity_get_inventory(
+	CraftBlockEntity *self
+){
+	CraftBlockEntityPrivate *p;
+
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
+	p = craft_block_entity_get_instance_private(self);
+	return p->inventory;
+}
+
+/**
+ * craft_block_entity_tick:
+ * @self: a block entity
+ * @ctx: the region's tick context
+ *
+ * Advances it one server tick (if its kind ticks).
+ */
+void
+craft_block_entity_tick(
+	CraftBlockEntity *self,
+	CraftEntityTick  *ctx
+){
+	CraftBlockEntityClass *klass;
+
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	klass = CRAFT_BLOCK_ENTITY_GET_CLASS(self);
+	if (klass->tick != NULL)
+		klass->tick(self, ctx);
+}
+
+/**
+ * craft_block_entity_save:
+ * @self: a block entity
+ *
+ * Returns: (transfer floating): its state as `a{sv}`
+ */
+GVariant *
+craft_block_entity_save(
+	CraftBlockEntity *self
+){
+	GVariantDict d;
+
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
+	g_variant_dict_init(&d, NULL);
+	CRAFT_BLOCK_ENTITY_GET_CLASS(self)->save(self, &d);
+	return g_variant_dict_end(&d);
+}
+
+/**
+ * craft_block_entity_load:
+ * @self: a block entity
+ * @state: `a{sv}` from craft_block_entity_save()
+ *
+ * Restores its state.  Values of the wrong type are ignored.
+ */
+void
+craft_block_entity_load(
+	CraftBlockEntity *self,
+	GVariant         *state
+){
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	g_return_if_fail(state != NULL && g_variant_is_of_type(state, G_VARIANT_TYPE_VARDICT));
+	CRAFT_BLOCK_ENTITY_GET_CLASS(self)->load(self, state);
+}
+
+/**
+ * craft_block_entity_accepts:
+ * @self: a block entity
+ * @slot: one of its slots
+ * @item: an item
+ *
+ * Returns: whether a player may put @item into @slot
+ */
+gboolean
+craft_block_entity_accepts(
+	CraftBlockEntity *self,
+	guint             slot,
+	guint16           item
+){
+	CraftBlockEntityClass *klass;
+
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), FALSE);
+	klass = CRAFT_BLOCK_ENTITY_GET_CLASS(self);
+	return (klass->accepts == NULL) ? TRUE : klass->accepts(self, slot, item);
+}
+
+/**
+ * craft_block_entity_describe:
+ * @self: a block entity
+ *
+ * Returns: (transfer floating): what its window shows beyond the slots,
+ *   as `a{sv}` (empty for a chest)
+ */
+GVariant *
+craft_block_entity_describe(
+	CraftBlockEntity *self
+){
+	GVariantDict d;
+	CraftBlockEntityClass *klass;
+
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
+	klass = CRAFT_BLOCK_ENTITY_GET_CLASS(self);
+	g_variant_dict_init(&d, NULL);
+	if (klass->describe != NULL)
+		klass->describe(self, &d);
+	return g_variant_dict_end(&d);
+}
+
+/**
+ * craft_block_entity_changed:
+ * @self: a block entity
+ *
+ * Emits #CraftBlockEntity::changed (subclasses call it when their own
+ * state changes; inventory changes emit it already).
+ */
+void
+craft_block_entity_changed(
+	CraftBlockEntity *self
+){
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	g_signal_emit(self, signals[SIGNAL_CHANGED], 0);
+}
+
+/* ── chests ──────────────────────────────────────────────────────────── */
+
+struct _CraftChest
+{
+	CraftBlockEntity parent_instance;
+};
+
+G_DEFINE_FINAL_TYPE(CraftChest, craft_chest, CRAFT_TYPE_BLOCK_ENTITY)
+
+static void
+craft_chest_class_init(
+	CraftChestClass *klass
+){
+	CRAFT_BLOCK_ENTITY_CLASS(klass)->kind = "chest";
+}
+
+static void
+craft_chest_init(
+	CraftChest *self
+){
+	(void)self;
+}
+
+/* ── furnaces ────────────────────────────────────────────────────────── */
+
+struct _CraftFurnace
+{
+	CraftBlockEntity    parent_instance;
+
+	CraftSmeltingTable *smelting;     /* (owned) */
+	CraftItemRegistry  *items;        /* (owned) */
+	guint               burn;         /* ticks of fuel left */
+	guint               burn_total;   /* what the current fuel lasted */
+	guint               cook;         /* ticks into the current item */
+};
+
+G_DEFINE_FINAL_TYPE(CraftFurnace, craft_furnace, CRAFT_TYPE_BLOCK_ENTITY)
+
+static void
+craft_furnace_dispose(
+	GObject *object
+){
+	CraftFurnace *self = CRAFT_FURNACE(object);
+
+	g_clear_object(&self->smelting);
+	g_clear_object(&self->items);
+	G_OBJECT_CLASS(craft_furnace_parent_class)->dispose(object);
+}
+
+static void
+craft_furnace_tick(
+	CraftBlockEntity *entity,
+	CraftEntityTick  *ctx
+){
+	(void)ctx;
+	craft_furnace_step(CRAFT_FURNACE(entity));
+}
+
+static void
+craft_furnace_save(
+	CraftBlockEntity *entity,
+	GVariantDict     *state
+){
+	CraftFurnace *self = CRAFT_FURNACE(entity);
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_furnace_parent_class)->save(entity, state);
+	g_variant_dict_insert(state, "burn", "u", self->burn);
+	g_variant_dict_insert(state, "burn-total", "u", self->burn_total);
+	g_variant_dict_insert(state, "cook", "u", self->cook);
+}
+
+static void
+craft_furnace_load(
+	CraftBlockEntity *entity,
+	GVariant         *state
+){
+	CraftFurnace *self = CRAFT_FURNACE(entity);
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_furnace_parent_class)->load(entity, state);
+	g_variant_lookup(state, "burn", "u", &self->burn);
+	g_variant_lookup(state, "burn-total", "u", &self->burn_total);
+	g_variant_lookup(state, "cook", "u", &self->cook);
+	self->burn_total = MAX(self->burn_total, self->burn);
+}
+
+/* input takes what smelts, fuel what burns, the output nothing */
+static gboolean
+craft_furnace_accepts(
+	CraftBlockEntity *entity,
+	guint             slot,
+	guint16           item
+){
+	CraftFurnace *self = CRAFT_FURNACE(entity);
+
+	switch (slot)
+	{
+	case CRAFT_FURNACE_INPUT:
+		return craft_smelting_table_lookup(self->smelting, item) != NULL;
+	case CRAFT_FURNACE_FUEL:
+		return craft_smelting_table_get_fuel(self->smelting, item) > 0;
+	default:
+		return FALSE;
+	}
+}
+
+static void
+craft_furnace_describe(
+	CraftBlockEntity *entity,
+	GVariantDict     *props
+){
+	CraftFurnace *self = CRAFT_FURNACE(entity);
+	const CraftItemStack *in = craft_inventory_get(craft_block_entity_get_inventory(entity), CRAFT_FURNACE_INPUT);
+	const CraftSmeltingRecipe *r = craft_smelting_table_lookup(self->smelting, in->item);
+
+	/* fractions, so the client needs no recipe table */
+	g_variant_dict_insert(props, "burn", "d", self->burn_total > 0 ? (gdouble)self->burn / self->burn_total : 0.0);
+	g_variant_dict_insert(props, "cook", "d", (r != NULL && r->ticks > 0) ? (gdouble)self->cook / r->ticks : 0.0);
+}
+
+static void
+craft_furnace_class_init(
+	CraftFurnaceClass *klass
+){
+	CraftBlockEntityClass *be = CRAFT_BLOCK_ENTITY_CLASS(klass);
+
+	G_OBJECT_CLASS(klass)->dispose = craft_furnace_dispose;
+	be->kind = "furnace";
+	be->tick = craft_furnace_tick;
+	be->save = craft_furnace_save;
+	be->load = craft_furnace_load;
+	be->accepts = craft_furnace_accepts;
+	be->describe = craft_furnace_describe;
+}
+
+static void
+craft_furnace_init(
+	CraftFurnace *self
+){
+	(void)self;
+}
+
+/*
+ * output_fits:
+ *
+ * Whether @r's result can go onto the output slot.
+ */
+static gboolean
+output_fits(
+	CraftFurnace              *self,
+	const CraftSmeltingRecipe *r
+){
+	const CraftItemStack *out = craft_inventory_get(craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self)),
+	                                                CRAFT_FURNACE_OUTPUT);
+	const CraftItemDef *def = craft_item_registry_get(self->items, r->result);
+
+	if (craft_item_stack_is_empty(out))
+		return TRUE;
+	return out->item == r->result && def != NULL && out->count + r->count <= def->max_stack;
+}
+
+/**
+ * craft_furnace_step:
+ * @self: a furnace
+ *
+ * One tick of smelting: lights new fuel when there is something to smelt
+ * and room for it, advances the current item while burning (finishing it
+ * moves one input to the output), and lets progress cool when the fire is
+ * out.  Emits ::changed when anything moved.
+ *
+ * Returns: whether anything changed
+ */
+gboolean
+craft_furnace_step(
+	CraftFurnace *self
+){
+	CraftInventory *inv;
+	CraftItemStack in;
+	CraftItemStack fuel;
+	const CraftSmeltingRecipe *r;
+	gboolean can;
+	gboolean changed = FALSE;
+
+	g_return_val_if_fail(CRAFT_IS_FURNACE(self), FALSE);
+	inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	in = *craft_inventory_get(inv, CRAFT_FURNACE_INPUT);
+	fuel = *craft_inventory_get(inv, CRAFT_FURNACE_FUEL);
+	r = craft_item_stack_is_empty(&in) ? NULL : craft_smelting_table_lookup(self->smelting, in.item);
+	can = (r != NULL && output_fits(self, r));
+
+	/* 1. light the next fuel when the fire is out and there is work */
+	if (self->burn == 0 && can && !craft_item_stack_is_empty(&fuel))
+	{
+		guint ticks = craft_smelting_table_get_fuel(self->smelting, fuel.item);
+
+		if (ticks > 0)
+		{
+			self->burn = self->burn_total = ticks;
+			fuel.count--;
+			if (fuel.count == 0)
+				craft_item_stack_clear(&fuel);
+			craft_inventory_set(inv, CRAFT_FURNACE_FUEL, &fuel);
+			changed = TRUE;
+		}
+	}
+
+	/* 2. burn, and cook while there is something to cook */
+	if (self->burn > 0)
+	{
+		self->burn--;
+		changed = TRUE;
+		if (can)
+		{
+			self->cook++;
+			if (self->cook >= r->ticks)
+			{
+				CraftItemStack out = *craft_inventory_get(inv, CRAFT_FURNACE_OUTPUT);
+
+				self->cook = 0;
+				in.count--;
+				if (in.count == 0)
+					craft_item_stack_clear(&in);
+				craft_inventory_set(inv, CRAFT_FURNACE_INPUT, &in);
+				if (craft_item_stack_is_empty(&out))
+				{
+					out.item = r->result;
+					out.count = r->count;
+					out.damage = 0;
+				}
+				else
+				{
+					out.count = (guint16)(out.count + r->count);
+				}
+				craft_inventory_set(inv, CRAFT_FURNACE_OUTPUT, &out);
+			}
+		}
+		else if (self->cook > 0)
+		{
+			self->cook = 0;
+		}
+	}
+	/* 3. out of fuel: the half-cooked item cools */
+	else if (self->cook > 0)
+	{
+		self->cook = (self->cook > 2) ? self->cook - 2 : 0;
+		changed = TRUE;
+	}
+
+	if (changed)
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	return changed;
+}
+
+/**
+ * craft_furnace_is_burning:
+ * @self: a furnace
+ *
+ * Returns: whether its fire is lit
+ */
+gboolean
+craft_furnace_is_burning(
+	CraftFurnace *self
+){
+	g_return_val_if_fail(CRAFT_IS_FURNACE(self), FALSE);
+	return self->burn > 0;
+}
+
+/* ── the factory ─────────────────────────────────────────────────────── */
+
+/**
+ * craft_block_entity_new_for_block:
+ * @block: a block name
+ * @items: the item registry
+ * @smelting: the furnace recipes
+ *
+ * Returns: (transfer full) (nullable): a new block entity for @block, or
+ *   %NULL when that block carries none
+ */
+CraftBlockEntity *
+craft_block_entity_new_for_block(
+	const gchar        *block,
+	CraftItemRegistry  *items,
+	CraftSmeltingTable *smelting
+){
+	CraftBlockEntity *e;
+
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(items), NULL);
+	if (g_strcmp0(block, "chest") == 0)
+	{
+		e = g_object_new(CRAFT_TYPE_CHEST, NULL);
+		take_inventory(e, craft_inventory_new(CRAFT_CHEST_SIZE, items));
+		return e;
+	}
+	if (g_strcmp0(block, "furnace") == 0)
+	{
+		CraftFurnace *f;
+
+		g_return_val_if_fail(CRAFT_IS_SMELTING_TABLE(smelting), NULL);
+		f = g_object_new(CRAFT_TYPE_FURNACE, NULL);
+		f->smelting = g_object_ref(smelting);
+		f->items = g_object_ref(items);
+		take_inventory(CRAFT_BLOCK_ENTITY(f), craft_inventory_new(3, items));
+		return CRAFT_BLOCK_ENTITY(f);
+	}
+	return NULL;
+}

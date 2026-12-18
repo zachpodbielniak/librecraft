@@ -21,6 +21,9 @@
 #define SLOT_GRID          (36)
 #define SLOT_OUTPUT        (45)
 #define SLOT_CURSOR        (100)
+#define SLOT_CONTAINER     (200)
+#define EYE_HEIGHT         (1.62)
+#define BUCKET_REACH       (5.0)
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
@@ -248,11 +251,8 @@ take_output(
 		{
 			CraftItemStack made = s->output;
 
-			if (craft_inventory_add(s->inventory, &made) > 0)
-			{
-				/* no room for this one: it lands at the player's feet */
-				give_or_drop(self, region, s, &made);
-			}
+			/* into the inventory; what has no room lands at the player's feet */
+			give_or_drop(self, region, s, &made);
 			consume_grid(s);
 			recompute_output(self, s);
 		}
@@ -635,11 +635,289 @@ handle_use_block(
 		craft_region_spawn(self, region, tnt);
 		wear_held(self, s);
 	}
-	else if (g_strcmp0(name, "furnace") == 0)
+	else if (craft_region_ensure_block_entity(self, region, x, y, z) != NULL &&
+	         craft_block_entity_get_inventory(craft_region_block_entity_at(region, x, y, z)) != NULL)
 	{
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
-		                                              "Furnaces start smelting when block entities arrive (milestone M3)."));
+		/* a chest or a furnace: its window replaces the crafting grid */
+		craft_player_return_grid(self, region, s);
+		s->container_open = TRUE;
+		s->container[0] = x;
+		s->container[1] = y;
+		s->container[2] = z;
+		craft_player_send_container(self, region, s);
 	}
+}
+
+/**
+ * craft_player_use_block: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Uses a block as a right click would (the `/use` command; reach is
+ * checked by the caller, not here).
+ */
+void
+craft_player_use_block(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gdouble keep[3] = { s->pos[0], s->pos[1], s->pos[2] };
+
+	/* handle_use_block checks reach from the player: stand next to the block for it */
+	s->pos[0] = x + 0.5;
+	s->pos[1] = y;
+	s->pos[2] = z + 0.5;
+	handle_use_block(self, region, s, x, y, z);
+	s->pos[0] = keep[0];
+	s->pos[1] = keep[1];
+	s->pos[2] = keep[2];
+}
+
+/**
+ * craft_player_send_container: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player with a container window open
+ *
+ * Sends the open container's slots and progress.
+ */
+void
+craft_player_send_container(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftBlockEntity *be;
+	CraftInventory *inv;
+
+	(void)self;
+	s->container_dirty = FALSE;
+	be = s->container_open ? craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) : NULL;
+	if (be == NULL || (inv = craft_block_entity_get_inventory(be)) == NULL)
+		return;
+	craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
+	                                       g_variant_new("(s@a(qqq)@a{sv})", craft_block_entity_get_kind(be),
+	                                                     craft_inventory_to_variant(inv), craft_block_entity_describe(be))));
+}
+
+/*
+ * insert_into:
+ *
+ * Moves as much of @st as the container takes into it: onto stacks of
+ * the same item first, then into empty slots, only slots that accept it.
+ * @st keeps what did not fit.
+ */
+static void
+insert_into(
+	CraftServer      *self,
+	CraftBlockEntity *be,
+	CraftItemStack   *st
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(be);
+	const CraftItemDef *def = craft_item_registry_get(self->items, st->item);
+	guint limit = (def != NULL) ? def->max_stack : 64;
+	guint pass;
+	guint i;
+
+	for (pass = 0; pass < 2 && st->count > 0; pass++)
+	{
+		for (i = 0; i < craft_inventory_get_size(inv) && st->count > 0; i++)
+		{
+			CraftItemStack slot = *craft_inventory_get(inv, i);
+			guint room;
+
+			if (!craft_block_entity_accepts(be, i, st->item))
+				continue;
+			if (pass == 0 && (craft_item_stack_is_empty(&slot) || slot.item != st->item || slot.damage != st->damage))
+				continue;
+			if (pass == 1 && !craft_item_stack_is_empty(&slot))
+				continue;
+			if (pass == 1)
+			{
+				slot = *st;
+				slot.count = 0;
+			}
+			room = limit - MIN(limit, slot.count);
+			room = MIN(room, st->count);
+			if (room == 0)
+				continue;
+			slot.count = (guint16)(slot.count + room);
+			st->count = (guint16)(st->count - room);
+			craft_inventory_set(inv, i, &slot);
+		}
+	}
+	if (st->count == 0)
+		craft_item_stack_clear(st);
+}
+
+/*
+ * container_click:
+ *
+ * A click on a slot of the open container.  A slot that does not take
+ * the cursor's item (a furnace's output, a non-fuel on the fuel slot)
+ * still lets matching items be picked up onto the cursor.  Shift moves
+ * the stack into the player's inventory.
+ */
+static void
+container_click(
+	CraftServer      *self,
+	CraftTickRegion  *region,
+	CraftSession     *s,
+	guint             slot,
+	CraftClickButton  button
+){
+	CraftBlockEntity *be = s->container_open
+	                       ? craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) : NULL;
+	CraftInventory *inv = (be != NULL) ? craft_block_entity_get_inventory(be) : NULL;
+	CraftItemStack st;
+
+	if (inv == NULL || slot >= craft_inventory_get_size(inv))
+		return;
+	st = *craft_inventory_get(inv, slot);
+	if (button == CRAFT_CLICK_SHIFT)
+	{
+		guint left;
+
+		if (craft_item_stack_is_empty(&st))
+			return;
+		left = craft_inventory_add(s->inventory, &st);
+		st.count = (guint16)left;
+		if (left == 0)
+			craft_item_stack_clear(&st);
+		craft_inventory_set(inv, slot, &st);
+	}
+	else if (craft_item_stack_is_empty(&s->cursor) || craft_block_entity_accepts(be, slot, s->cursor.item))
+	{
+		craft_inventory_click(inv, slot, button, &s->cursor);
+	}
+	else if (!craft_item_stack_is_empty(&st) && st.item == s->cursor.item && st.damage == s->cursor.damage)
+	{
+		const CraftItemDef *def = craft_item_registry_get(self->items, st.item);
+		guint limit = (def != NULL) ? def->max_stack : 64;
+		guint moved = MIN((guint)st.count, limit - MIN(limit, (guint)s->cursor.count));
+
+		s->cursor.count = (guint16)(s->cursor.count + moved);
+		st.count = (guint16)(st.count - moved);
+		if (st.count == 0)
+			craft_item_stack_clear(&st);
+		craft_inventory_set(inv, slot, &st);
+	}
+	s->container_dirty = TRUE;
+}
+
+/* ── buckets ─────────────────────────────────────────────────────────── */
+
+/*
+ * use_bucket:
+ *
+ * An empty bucket takes the first fluid source along the player's view;
+ * a full one pours a source into the cell before the first solid block.
+ * The server traces the view itself: the client's ray passes through
+ * fluids, which do not collide.
+ *
+ * Returns: whether the held item was a bucket (the use is consumed)
+ */
+static gboolean
+use_bucket(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	const CraftItemDef *def = held_def(self, s);
+	const gchar *pour;
+	gdouble yaw = s->yaw * G_PI / 180.0;
+	gdouble pitch = s->pitch * G_PI / 180.0;
+	gdouble eye[3] = { s->pos[0], s->pos[1] + EYE_HEIGHT, s->pos[2] };
+	gdouble dir[3] = { -sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch) };
+	gint prev[3] = { G_MININT, 0, 0 };
+	gdouble t;
+
+	if (def == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return FALSE;
+	if (g_strcmp0(def->name, "water_bucket") == 0)
+		pour = "water";
+	else if (g_strcmp0(def->name, "lava_bucket") == 0)
+		pour = "lava";
+	else if (g_strcmp0(def->name, "bucket") == 0)
+		pour = NULL;
+	else
+		return FALSE;
+
+	for (t = 0.0; t <= BUCKET_REACH; t += 0.05)
+	{
+		gint c[3] = { (gint)floor(eye[0] + dir[0] * t), (gint)floor(eye[1] + dir[1] * t), (gint)floor(eye[2] + dir[2] * t) };
+		guint16 id;
+		gboolean solid;
+
+		if (c[0] == prev[0] && c[1] == prev[1] && c[2] == prev[2])
+			continue;
+		if (!block_loaded(region, c[0], c[1], c[2]) || c[1] < self->level->min_y || c[1] > self->level->max_y)
+			break;
+		id = lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2]);
+		solid = (id != LRG_VOXEL_AIR && !craft_fluid_is_fluid(self, id));
+
+		if (pour == NULL && craft_fluid_is_source(self, id))
+		{
+			/* fill: the source goes, the bucket becomes a full one */
+			const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
+			g_autofree gchar *full = g_strdup_printf("%s_bucket", name);
+			CraftItemStack filled = { craft_item_registry_lookup(self->items, full), 1, 0 };
+			g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+			CraftBlockEdit e = { c[0], c[1], c[2], id, LRG_VOXEL_AIR };
+
+			if (filled.item == CRAFT_ITEM_NONE)
+				return TRUE;
+			lrg_voxel_world_set_voxel(region->world, c[0], c[1], c[2], LRG_VOXEL_AIR);
+			g_array_append_val(edits, e);
+			craft_region_apply_edits(self, region, edits, 0.0);
+			if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+			{
+				take_held(s, 1);
+				give_or_drop(self, region, s, &filled);
+			}
+			return TRUE;
+		}
+		if (solid)
+		{
+			/* pour: into the cell before the block, if it is open */
+			if (pour != NULL && prev[0] != G_MININT)
+			{
+				guint16 at = lrg_voxel_world_get_voxel(region->world, prev[0], prev[1], prev[2]);
+				guint16 src = lrg_voxel_block_registry_lookup(self->registry, pour);
+
+				if ((at == LRG_VOXEL_AIR || (craft_fluid_is_fluid(self, at) && !craft_fluid_is_source(self, at))) &&
+				    src != LRG_VOXEL_AIR)
+				{
+					g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+					CraftBlockEdit e = { prev[0], prev[1], prev[2], at, src };
+
+					lrg_voxel_world_set_voxel(region->world, prev[0], prev[1], prev[2], src);
+					g_array_append_val(edits, e);
+					craft_region_apply_edits(self, region, edits, 0.0);
+					if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+					{
+						CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0 };
+
+						take_held(s, 1);
+						give_or_drop(self, region, s, &empty);
+					}
+				}
+			}
+			return TRUE;
+		}
+		prev[0] = c[0];
+		prev[1] = c[1];
+		prev[2] = c[2];
+	}
+	return TRUE;
 }
 
 static void
@@ -729,7 +1007,23 @@ handle_click(
 ){
 	if (s->dead || button > CRAFT_CLICK_SHIFT)
 		return;
-	if (slot < CRAFT_INVENTORY_PLAYER_SIZE)
+	if (slot >= SLOT_CONTAINER)
+	{
+		container_click(self, region, s, slot - SLOT_CONTAINER, button);
+	}
+	else if (slot < CRAFT_INVENTORY_PLAYER_SIZE && button == CRAFT_CLICK_SHIFT && s->container_open &&
+	         craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) != NULL)
+	{
+		/* shift with a container open moves the stack into it */
+		CraftItemStack st = *craft_inventory_get(s->inventory, slot);
+
+		if (!craft_item_stack_is_empty(&st))
+		{
+			insert_into(self, craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]), &st);
+			craft_inventory_set(s->inventory, slot, craft_item_stack_is_empty(&st) ? NULL : &st);
+		}
+	}
+	else if (slot < CRAFT_INVENTORY_PLAYER_SIZE)
 	{
 		craft_inventory_click(s->inventory, slot, button, &s->cursor);
 	}
@@ -810,6 +1104,8 @@ craft_player_handle(
 		{
 			const CraftItemDef *def = held_def(self, s);
 
+			if (use_bucket(self, region, s))
+				return TRUE;
 			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
 			{
 				s->food = MIN(20.0, s->food + def->food);
@@ -823,6 +1119,7 @@ craft_player_handle(
 		handle_click(self, region, s, u, (CraftClickButton)v);
 		return TRUE;
 	case CRAFT_PACKET_CLOSE_WINDOW:
+		s->container_open = FALSE;
 		craft_player_return_grid(self, region, s);
 		return TRUE;
 	case CRAFT_PACKET_CREATIVE_SET:

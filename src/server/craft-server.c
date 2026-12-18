@@ -169,6 +169,9 @@ gen_worker(
 	if (chunk != NULL)
 	{
 		result->from_disk = TRUE;
+		result->block_data = craft_block_data_store_load_chunk(self->block_data, p.x, p.y, p.z, &error);
+		if (error != NULL)
+			g_warning("block data of chunk %d,%d,%d: %s", p.x, p.y, p.z, error->message);
 	}
 	else
 	{
@@ -190,6 +193,9 @@ io_worker(
 	(void)data;
 	if (!lrg_voxel_region_store_flush(self->store, &error))
 		g_warning("saving region files: %s", error->message);
+	g_clear_error(&error);
+	if (!craft_block_data_store_flush(self->block_data, &error))
+		g_warning("saving block data: %s", error->message);
 }
 
 static void
@@ -199,6 +205,7 @@ chunk_result_free(
 	ChunkResult *r = data;
 
 	g_clear_object(&r->chunk);
+	g_clear_pointer(&r->block_data, g_variant_unref);
 	g_free(r);
 }
 
@@ -500,6 +507,10 @@ open_world(
 	self->recipes = craft_recipe_book_load(self->items, NULL, error);
 	if (self->recipes == NULL)
 		return FALSE;
+	self->smelting = craft_smelting_table_load(self->items, NULL, error);
+	if (self->smelting == NULL)
+		return FALSE;
+	craft_fluids_init(self);
 
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
@@ -556,6 +567,11 @@ open_world(
 		          self->level->generator, self->level->min_y, self->level->max_y);
 	}
 	self->store = lrg_voxel_region_store_new(regions);
+	{
+		g_autofree gchar *block_data = g_build_filename(self->world_dir, "blockdata", NULL);
+
+		self->block_data = craft_block_data_store_new(block_data);
+	}
 	write_editor_files(self);
 	return TRUE;
 }
@@ -597,6 +613,8 @@ save_world(
 			if (lrg_voxel_region_store_save_chunk(self->store, cx, cy, cz,
 			                                      lrg_voxel_world_get_chunk(r->world, cx, cy, cz), &e))
 			{
+				craft_block_data_store_save_chunk(self->block_data, cx, cy, cz,
+				                                  craft_region_chunk_data(self, r, cx, cy, cz, FALSE));
 				lrg_voxel_world_set_chunk_modified(r->world, cx, cy, cz, FALSE);
 				saved++;
 			}
@@ -610,6 +628,9 @@ save_world(
 	{
 		if (!lrg_voxel_region_store_flush(self->store, &error))
 			g_warning("saving region files: %s", error->message);
+		g_clear_error(&error);
+		if (!craft_block_data_store_flush(self->block_data, &error))
+			g_warning("saving block data: %s", error->message);
 	}
 	else
 	{
@@ -639,6 +660,8 @@ unload_chunk(
 	gint          cy,
 	gint          cz
 ){
+	g_autoptr(GVariant) data = craft_region_chunk_data(self, region, cx, cy, cz, TRUE);
+
 	if (lrg_voxel_world_is_chunk_modified(region->world, cx, cy, cz))
 	{
 		g_autoptr(GError) error = NULL;
@@ -646,6 +669,8 @@ unload_chunk(
 		if (!lrg_voxel_region_store_save_chunk(self->store, cx, cy, cz,
 		                                       lrg_voxel_world_get_chunk(region->world, cx, cy, cz), &error))
 			g_warning("saving chunk %d,%d,%d: %s", cx, cy, cz, error->message);
+		/* block data changes mark the chunk modified, so this covers them */
+		craft_block_data_store_save_chunk(self->block_data, cx, cy, cz, g_steal_pointer(&data));
 	}
 	lrg_voxel_world_remove_chunk(region->world, cx, cy, cz);
 }
@@ -724,11 +749,13 @@ move_chunks(
 		{
 			g_autoptr(LrgVoxelChunk) chunk = g_object_ref(lrg_voxel_world_get_chunk(from->world, cx, cy, cz));
 			gboolean modified = lrg_voxel_world_is_chunk_modified(from->world, cx, cy, cz);
+			g_autoptr(GVariant) data = craft_region_chunk_data(self, from, cx, cy, cz, TRUE);
 
 			lrg_voxel_world_insert_chunk(owner->world, cx, cy, cz, chunk);
 			if (modified)
 				lrg_voxel_world_set_chunk_modified(owner->world, cx, cy, cz, TRUE);
 			lrg_voxel_world_remove_chunk(from->world, cx, cy, cz);
+			craft_region_add_chunk_data(self, owner, data);
 		}
 	}
 }
@@ -1008,7 +1035,10 @@ deliver_chunks(
 		skey = craft_server_section_of_chunk(self, p.x, p.z);
 		owner = g_hash_table_lookup(self->section_owner, &skey);
 		if (owner != NULL && r->chunk != NULL && !lrg_voxel_world_has_chunk(owner->world, p.x, p.y, p.z))
+		{
 			lrg_voxel_world_insert_chunk(owner->world, p.x, p.y, p.z, r->chunk);
+			craft_region_add_chunk_data(self, owner, r->block_data);
+		}
 		chunk_result_free(r);
 	}
 }
@@ -1354,7 +1384,8 @@ run_command(
 	{
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
-		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block>, kill, "
+		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block>, "
+		                  "use <x y z>, put <x y z item> [count] [slot], kill, "
 		                  "difficulty <level>, spawn, save, stop");
 	}
 	else if (g_strcmp0(cmd, "list") == 0)
@@ -1551,11 +1582,78 @@ run_command(
 						if (r == NULL || !lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z) ||
 						    lrg_voxel_world_get_voxel(r->world, x, y, z) == id)
 							continue;
-						lrg_voxel_world_set_voxel(r->world, x, y, z, id);
-						craft_region_broadcast_block(r, x, y, z, id);
+						{
+							guint16 was = lrg_voxel_world_get_voxel(r->world, x, y, z);
+
+							lrg_voxel_world_set_voxel(r->world, x, y, z, id);
+							craft_region_broadcast_block(r, x, y, z, id);
+							craft_region_block_changed(self, r, x, y, z, was, id);
+						}
 						changed++;
 					}
 			reply(self, from, "filled %u blocks", changed);
+		}
+	}
+	else if (g_strcmp0(cmd, "use") == 0 && argc == 4 && from != NULL && from->region != NULL)
+	{
+		gint p[3];
+		gint k;
+		CraftChunkPos c;
+
+		for (k = 0; k < 3; k++)
+			p[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
+		craft_chunk_pos_from_block(p[0], p[1], p[2], &c);
+		if (!lrg_voxel_world_has_chunk(from->region->world, c.x, c.y, c.z))
+			reply(self, from, "use: that block is not loaded near you");
+		else
+			craft_player_use_block(self, from->region, from, p[0], p[1], p[2]);
+	}
+	else if (g_strcmp0(cmd, "put") == 0 && (argc >= 5 && argc <= 7) && from != NULL)
+	{
+		gint p[3];
+		gint k;
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *r;
+		CraftBlockEntity *be = NULL;
+		CraftInventory *inv;
+		CraftItemStack st;
+		const CraftItemDef *def;
+
+		for (k = 0; k < 3; k++)
+			p[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
+		craft_chunk_pos_from_block(p[0], p[1], p[2], &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		r = g_hash_table_lookup(self->section_owner, &skey);
+		st.item = craft_item_registry_lookup(self->items, argv[4]);
+		def = craft_item_registry_get(self->items, st.item);
+		st.count = (guint16)((argc >= 6) ? CLAMP(g_ascii_strtoll(argv[5], NULL, 10), 1, 64) : 1);
+		st.damage = 0;
+		if (r != NULL && lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z))
+			be = craft_region_ensure_block_entity(self, r, p[0], p[1], p[2]);
+		inv = (be != NULL) ? craft_block_entity_get_inventory(be) : NULL;
+		if (inv == NULL)
+			reply(self, from, "put: no container at %d %d %d", p[0], p[1], p[2]);
+		else if (def == NULL)
+			reply(self, from, "no item named %s", argv[4]);
+		else if (argc == 7)
+		{
+			guint slot = (guint)g_ascii_strtoull(argv[6], NULL, 10);
+
+			if (slot >= craft_inventory_get_size(inv))
+				reply(self, from, "put: no slot %u", slot);
+			else
+			{
+				st.count = (guint16)MIN((guint)st.count, def->max_stack);
+				craft_inventory_set(inv, slot, &st);
+				reply(self, from, "put %u %s into slot %u", st.count, def->name, slot);
+			}
+		}
+		else
+		{
+			guint left = craft_inventory_add(inv, &st);
+
+			reply(self, from, "put %u %s", st.count - left, def->name);
 		}
 	}
 	else if (g_strcmp0(cmd, "kill") == 0 && from != NULL && from->region != NULL)
@@ -1870,6 +1968,8 @@ craft_server_finalize(
 
 	g_clear_object(&self->config);
 	g_clear_object(&self->recipes);
+	g_clear_object(&self->smelting);
+	g_clear_object(&self->block_data);
 	g_clear_object(&self->materials);
 	g_clear_object(&self->items);
 	g_clear_object(&self->registry);

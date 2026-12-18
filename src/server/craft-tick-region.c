@@ -46,6 +46,7 @@ craft_tick_region_new(
 	r->sections = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	r->sessions = g_ptr_array_new();
 	r->entities = g_ptr_array_new_with_free_func(g_object_unref);
+	craft_region_blocks_init(r);
 	r->rng = id * 2654435761u + 1u;
 	return r;
 }
@@ -64,6 +65,7 @@ craft_tick_region_free(
 	g_hash_table_unref(region->sections);
 	g_ptr_array_unref(region->sessions);
 	g_ptr_array_unref(region->entities);
+	craft_region_blocks_free(region);
 	g_free(region);
 }
 
@@ -219,7 +221,8 @@ craft_region_apply_edits(
 		CraftBlockEdit *e = &g_array_index(edits, CraftBlockEdit, i);
 
 		craft_region_broadcast_block(region, e->x, e->y, e->z, e->new_id);
-		if (e->new_id == LRG_VOXEL_AIR)
+		craft_region_block_changed(self, region, e->x, e->y, e->z, e->old_id, e->new_id);
+		if (e->new_id == LRG_VOXEL_AIR || craft_fluid_is_fluid(self, e->new_id))
 			craft_world_settle_falling(region->world, self->materials, e->x, e->y + 1, e->z, falls);
 		if (drop_chance > 0.0 && e->new_id == LRG_VOXEL_AIR && drops < 64 &&
 		    g_random_double() < drop_chance)
@@ -244,6 +247,7 @@ craft_region_apply_edits(
 		CraftBlockEdit *e = &g_array_index(falls, CraftBlockEdit, i);
 
 		craft_region_broadcast_block(region, e->x, e->y, e->z, e->new_id);
+		craft_region_block_changed(self, region, e->x, e->y, e->z, e->old_id, e->new_id);
 	}
 }
 
@@ -619,6 +623,7 @@ craft_region_explode(
 				craft_entity_set_position(lit, e->x + 0.5, e->y, e->z + 0.5);
 				craft_region_spawn(self, region, lit);
 				craft_region_broadcast_block(region, e->x, e->y, e->z, LRG_VOXEL_AIR);
+				craft_region_block_changed(self, region, e->x, e->y, e->z, e->old_id, LRG_VOXEL_AIR);
 			}
 			else
 			{
@@ -645,7 +650,9 @@ craft_region_explode(
 		{
 			CraftBlockEdit *e = &g_array_index(edits, CraftBlockEdit, i);
 
+			/* a falling chest or furnace keeps its block but spills its contents */
 			craft_region_broadcast_block(region, e->x, e->y, e->z, e->new_id);
+			craft_region_block_changed(self, region, e->x, e->y, e->z, e->old_id, e->new_id);
 		}
 	}
 
@@ -1172,6 +1179,7 @@ craft_tick_region_tick(
 			update_view(self, region, s);
 	}
 	tick_entities(self, region);
+	craft_region_tick_blocks(self, region);
 	if (++region->ticks % self->tick_rate == 0)
 		spawn_mobs(self, region);
 	for (i = 0; i < region->sessions->len; i++)

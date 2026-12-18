@@ -6,6 +6,8 @@
 
 #include <librecraft.h>
 
+#include <glib/gstdio.h>
+
 typedef struct
 {
 	LrgVoxelBlockRegistry *blocks;
@@ -400,6 +402,151 @@ test_collapse_rigid(
 	g_assert_cmpuint(edits->len, <=, 2 * (3 * 3 * 21 + 7 * 7 * 3));
 }
 
+/* data/smelting.yaml: recipes and fuels by name, in ticks */
+static void
+test_smelting_table(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftSmeltingTable) t = craft_smelting_table_load(g->items, NULL, &error);
+	const CraftSmeltingRecipe *r;
+
+	(void)data;
+	g_assert_no_error(error);
+	r = craft_smelting_table_lookup(t, craft_item_registry_lookup(g->items, "raw_iron"));
+	g_assert_nonnull(r);
+	g_assert_cmpuint(r->result, ==, craft_item_registry_lookup(g->items, "iron_ingot"));
+	g_assert_cmpuint(r->ticks, ==, 200);
+	g_assert_cmpuint(craft_smelting_table_get_fuel(t, craft_item_registry_lookup(g->items, "coal")), ==, 1600);
+	g_assert_cmpuint(craft_smelting_table_get_fuel(t, craft_item_registry_lookup(g->items, "dirt")), ==, 0);
+	g_assert_null(craft_smelting_table_lookup(t, craft_item_registry_lookup(g->items, "dirt")));
+}
+
+static void
+count_changed(
+	CraftBlockEntity *e,
+	guint            *n
+){
+	(void)e;
+	(*n)++;
+}
+
+/* a furnace step by step: lights fuel, cooks, cools without fuel, saves */
+static void
+test_furnace_step(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(CraftSmeltingTable) t = craft_smelting_table_new();
+	g_autoptr(CraftBlockEntity) e = NULL;
+	g_autoptr(CraftBlockEntity) copy = NULL;
+	g_autoptr(GVariant) saved = NULL;
+	CraftInventory *inv;
+	CraftSmeltingRecipe r = { 0, 0, 1, 3 };
+	CraftItemStack in = { 0, 2, 0 };
+	CraftItemStack fuel = { 0, 1, 0 };
+	guint16 stick = craft_item_registry_lookup(g->items, "stick");
+	guint changed = 0;
+	guint i;
+
+	(void)data;
+	r.input = craft_item_registry_lookup(g->items, "raw_iron");
+	r.result = craft_item_registry_lookup(g->items, "iron_ingot");
+	craft_smelting_table_add(t, &r);
+	craft_smelting_table_set_fuel(t, stick, 5);
+	in.item = r.input;
+	fuel.item = stick;
+
+	e = craft_block_entity_new_for_block("furnace", g->items, t);
+	g_assert_true(CRAFT_IS_FURNACE(e));
+	g_assert_null(craft_block_entity_new_for_block("stone", g->items, t));
+	g_signal_connect(e, "changed", G_CALLBACK(count_changed), &changed);
+	g_assert_true(craft_block_entity_accepts(e, CRAFT_FURNACE_INPUT, r.input));
+	g_assert_false(craft_block_entity_accepts(e, CRAFT_FURNACE_INPUT, stick));
+	g_assert_true(craft_block_entity_accepts(e, CRAFT_FURNACE_FUEL, stick));
+	g_assert_false(craft_block_entity_accepts(e, CRAFT_FURNACE_OUTPUT, r.result));
+
+	/* nothing to do without input */
+	inv = craft_block_entity_get_inventory(e);
+	craft_inventory_set(inv, CRAFT_FURNACE_FUEL, &fuel);
+	g_assert_false(craft_furnace_step(CRAFT_FURNACE(e)));
+	g_assert_cmpuint(craft_inventory_get(inv, CRAFT_FURNACE_FUEL)->count, ==, 1);
+
+	/* three ticks an ingot; the stick burns five */
+	craft_inventory_set(inv, CRAFT_FURNACE_INPUT, &in);
+	for (i = 0; i < 3; i++)
+		g_assert_true(craft_furnace_step(CRAFT_FURNACE(e)));
+	g_assert_true(craft_item_stack_is_empty(craft_inventory_get(inv, CRAFT_FURNACE_FUEL)));
+	g_assert_cmpuint(craft_inventory_get(inv, CRAFT_FURNACE_OUTPUT)->item, ==, r.result);
+	g_assert_cmpuint(craft_inventory_get(inv, CRAFT_FURNACE_OUTPUT)->count, ==, 1);
+	g_assert_cmpuint(craft_inventory_get(inv, CRAFT_FURNACE_INPUT)->count, ==, 1);
+	g_assert_true(craft_furnace_is_burning(CRAFT_FURNACE(e)));
+	g_assert_cmpuint(changed, >, 0);
+
+	/* two more ticks of fire, then it is out with the second ingot unfinished */
+	craft_furnace_step(CRAFT_FURNACE(e));
+	craft_furnace_step(CRAFT_FURNACE(e));
+	g_assert_false(craft_furnace_is_burning(CRAFT_FURNACE(e)));
+	g_assert_cmpuint(craft_inventory_get(inv, CRAFT_FURNACE_OUTPUT)->count, ==, 1);
+
+	/* state survives save and load */
+	saved = g_variant_ref_sink(craft_block_entity_save(e));
+	copy = craft_block_entity_new_for_block("furnace", g->items, t);
+	craft_block_entity_load(copy, saved);
+	inv = craft_block_entity_get_inventory(copy);
+	g_assert_cmpuint(craft_inventory_get(inv, CRAFT_FURNACE_OUTPUT)->item, ==, r.result);
+	g_assert_cmpuint(craft_inventory_get(inv, CRAFT_FURNACE_INPUT)->count, ==, 1);
+	/* the half-done ingot cools off */
+	g_assert_true(craft_furnace_step(CRAFT_FURNACE(copy)));
+	g_assert_false(craft_furnace_step(CRAFT_FURNACE(copy)));
+}
+
+/* chunk block data goes to disk per section and comes back */
+static void
+test_block_data_store(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autofree gchar *root = g_dir_make_tmp("craft-blockdata-XXXXXX", NULL);
+	g_autofree gchar *dir = g_build_filename(root, "blockdata", NULL);
+	g_autofree gchar *file = g_build_filename(dir, "s.-1.0.gvariant", NULL);
+	g_autoptr(GError) error = NULL;
+	GVariant *v;
+
+	(void)g;
+	(void)data;
+	{
+		g_autoptr(CraftBlockDataStore) store = craft_block_data_store_new(dir);
+
+		/* chunk (-1, 2, 3) is in section (-1, 0) */
+		craft_block_data_store_save_chunk(store, -1, 2, 3,
+		                                  g_variant_new_parsed("([(-5, 70, 100, 'chest', {'x': <7>})], [(-5, 71, 100, uint32 4)])"));
+		g_assert_true(craft_block_data_store_flush(store, &error));
+		g_assert_no_error(error);
+		g_assert_true(g_file_test(file, G_FILE_TEST_EXISTS));
+	}
+	{
+		g_autoptr(CraftBlockDataStore) store = craft_block_data_store_new(dir);
+		g_autoptr(GVariant) back = craft_block_data_store_load_chunk(store, -1, 2, 3, &error);
+		g_autoptr(GVariant) none = craft_block_data_store_load_chunk(store, -1, 2, 2, &error);
+
+		g_assert_no_error(error);
+		g_assert_nonnull(back);
+		g_assert_null(none);
+		v = g_variant_get_child_value(back, 0);
+		g_assert_cmpuint(g_variant_n_children(v), ==, 1);
+		g_variant_unref(v);
+
+		/* emptying the only chunk removes the file */
+		craft_block_data_store_save_chunk(store, -1, 2, 3, NULL);
+		g_assert_true(craft_block_data_store_flush(store, &error));
+		g_assert_false(g_file_test(file, G_FILE_TEST_EXISTS));
+	}
+	g_rmdir(dir);
+	g_rmdir(root);
+}
+
 /* sand with nothing under it falls; the column on it follows */
 static void
 test_falling_sand(
@@ -434,6 +581,9 @@ main(
 	g_test_add("/game/recipes", Game, NULL, game_setup, test_recipes, game_teardown);
 	g_test_add("/game/explosion-and-collapse", Game, NULL, game_setup, test_explosion_and_collapse, game_teardown);
 	g_test_add("/game/collapse-rigid", Game, NULL, game_setup, test_collapse_rigid, game_teardown);
+	g_test_add("/game/smelting-table", Game, NULL, game_setup, test_smelting_table, game_teardown);
+	g_test_add("/game/furnace-step", Game, NULL, game_setup, test_furnace_step, game_teardown);
+	g_test_add("/game/block-data-store", Game, NULL, game_setup, test_block_data_store, game_teardown);
 	g_test_add("/game/falling-sand", Game, NULL, game_setup, test_falling_sand, game_teardown);
 	return g_test_run();
 }

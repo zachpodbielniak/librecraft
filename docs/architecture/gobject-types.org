@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs architecture
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T09:10:00-0500
-#+version: 0.3.0
+#+updated: 2026-12-18T10:20:00-0500
+#+version: 0.4.0
 
 | Type | Kind | Why |
 |------+------+-----|
@@ -22,4 +22,6 @@
 
 M2 added the game layer: =CraftItemRegistry= and =CraftMaterialTable= (final, loaded from data), =CraftInventory= (final, the click model), =CraftItemStack= (boxed), =CraftRecipe= (abstract; =CraftShapedRecipe=, =CraftShapelessRecipe=) and =CraftRecipeBook=, and =CraftEntity= (derivable, with =tick=, =hurt=, =die= and =describe= vfuncs and a =removed= signal) with =CraftItemEntity=, =CraftPrimedTnt= and the abstract =CraftMob= (=CraftZombie=, =CraftSpider=, =CraftCow=). Entities reach the world only through the opaque =CraftEntityTick= context their region passes in, so a mod's entity cannot touch another region's shard.
 
-Planned extension points (M3 onward) follow the same rule: abstract/derivable types where mods specialise behaviour (=CraftBlock=, =CraftItem=, =CraftEntity=/=CraftMob=, =CraftBlockEntity=, =CraftRecipe=), GInterfaces for capabilities shared by unrelated types (=CraftEnergyHandler=, =CraftFluidHandler=, =CraftItemHandler=, =CraftPeripheral=, =CraftComputerVm=), boxed values for stacks and events, and cancellable signals with accumulators for mod hooks.
+M3 added =CraftBlockEntity= (derivable: =tick=, =save=, =load=, =accepts=, =describe= vfuncs and a =changed= signal; =CraftChest= and =CraftFurnace= are final), =CraftSmeltingTable= (final, from data) and =CraftBlockDataStore= (final, internally locked: any thread may load or save a chunk's block data). Block entities, like entities, belong to their region and are created by =craft_block_entity_new_for_block()=, the one place that maps a block to its entity type.
+
+Planned extension points (M3b onward) follow the same rule: abstract/derivable types where mods specialise behaviour (=CraftBlock=, =CraftItem=, =CraftEntity=/=CraftMob=, =CraftBlockEntity=, =CraftRecipe=), GInterfaces for capabilities shared by unrelated types (=CraftEnergyHandler=, =CraftFluidHandler=, =CraftItemHandler=, =CraftPeripheral=, =CraftComputerVm=), boxed values for stacks and events, and cancellable signals with accumulators for mod hooks.

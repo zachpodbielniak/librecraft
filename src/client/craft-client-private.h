@@ -150,6 +150,11 @@ struct _CraftClient
 
 	/* the inventory screen */
 	gboolean                inventory_open;
+	gchar                  *container_kind;   /* (owned) (nullable) the open chest/furnace window */
+	CraftItemStack          container[27];
+	guint                   container_size;
+	gdouble                 container_burn;   /* furnace fire left, 0..1 */
+	gdouble                 container_cook;   /* furnace progress, 0..1 */
 	guint                   palette_page;
 	gboolean                has_target;
 	LrgVoxelRayHit          target;

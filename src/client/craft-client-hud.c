@@ -238,6 +238,7 @@ draw_hotbar(
 /* ── the inventory screen ────────────────────────────────────────────── */
 
 #define SLOT_OUTPUT_ID (45)
+#define SLOT_CONTAINER (200)
 #define PALETTE_COLS   (9)
 #define PALETTE_ROWS   (5)
 
@@ -284,6 +285,86 @@ slot_rect(
 	}
 }
 
+/* one slot cell with its stack; returns whether the mouse is over it */
+static gboolean
+draw_slot(
+	CraftClient          *self,
+	const CraftItemStack *st,
+	gint                  x,
+	gint                  y,
+	gint                  cell,
+	Vector2               mouse,
+	gint                  scale
+){
+	gboolean over = (mouse.x >= x && mouse.x < x + cell && mouse.y >= y && mouse.y < y + cell);
+
+	DrawRectangle(x, y, cell, cell, (Color){ 139, 139, 139, 255 });
+	DrawRectangleLines(x, y, cell, cell, (Color){ 55, 55, 55, 255 });
+	draw_icon(self, st, x, y, cell, scale);
+	if (over)
+		DrawRectangle(x, y, cell, cell, (Color){ 255, 255, 255, 60 });
+	return over;
+}
+
+/*
+ * draw_container:
+ *
+ * The open chest (3 x 9) or furnace (input over fuel, a flame for the
+ * fire left, an arrow for the progress, the output) above the inventory.
+ *
+ * Returns: the hovered container slot (200 + n), or -1
+ */
+static gint
+draw_container(
+	CraftClient *self,
+	Layout      *l,
+	gint         rows,
+	Vector2      mouse,
+	gint         scale
+){
+	gint step = l->cell + l->gap;
+	gint top = l->y0 - rows * step - l->gap * 2;
+	gint hover = -1;
+	guint i;
+
+	if (g_strcmp0(self->container_kind, "chest") == 0)
+	{
+		for (i = 0; i < MIN(self->container_size, 27u); i++)
+			if (draw_slot(self, &self->container[i], l->x0 + (gint)(i % 9) * step, top + (gint)(i / 9) * step, l->cell, mouse,
+			              scale))
+				hover = SLOT_CONTAINER + (gint)i;
+		return hover;
+	}
+
+	/* furnace */
+	{
+		gint x_in = l->x0 + 2 * step;
+		gint x_out = l->x0 + 6 * step;
+		gint arrow_x = l->x0 + 3 * step + l->gap * 2;
+		gint arrow_w = 2 * step;
+		gint flame_h = (gint)(l->cell * CLAMP(self->container_burn, 0.0, 1.0));
+
+		if (self->container_size >= 3)
+		{
+			if (draw_slot(self, &self->container[0], x_in, top, l->cell, mouse, scale))
+				hover = SLOT_CONTAINER + 0;
+			if (draw_slot(self, &self->container[1], x_in, top + step, l->cell, mouse, scale))
+				hover = SLOT_CONTAINER + 1;
+			if (draw_slot(self, &self->container[2], x_out, top + step / 2, l->cell, mouse, scale))
+				hover = SLOT_CONTAINER + 2;
+		}
+		/* the flame between input and fuel, the arrow towards the output */
+		DrawRectangle(x_in - step + l->gap, top + l->cell / 2, l->cell / 2, l->cell, (Color){ 60, 60, 60, 200 });
+		if (flame_h > 0)
+			DrawRectangle(x_in - step + l->gap, top + l->cell / 2 + (l->cell - flame_h), l->cell / 2, flame_h,
+			              (Color){ 240, 140, 30, 255 });
+		DrawRectangle(arrow_x, top + step / 2 + l->cell / 3, arrow_w, l->cell / 3, (Color){ 90, 90, 90, 255 });
+		DrawRectangle(arrow_x, top + step / 2 + l->cell / 3, (gint)(arrow_w * CLAMP(self->container_cook, 0.0, 1.0)),
+		              l->cell / 3, (Color){ 250, 250, 250, 255 });
+	}
+	return hover;
+}
+
 /*
  * draw_inventory:
  *
@@ -311,9 +392,24 @@ craft_client_draw_inventory(
 	l.y0 = self->height / 2 - (creative ? 0 : step);
 
 	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 120 });
-	DrawRectangle(l.x0 - 6 * scale, l.y0 - (gint)(gs + 1) * step - 6 * scale, 9 * step + 12 * scale,
-	              (gint)(gs + 6) * step + 12 * scale, (Color){ 198, 198, 198, 235 });
-	draw_text_shadow(gs == 3 ? "Crafting" : "Inventory", l.x0, l.y0 - (gint)(gs + 1) * step - 2 * scale, 9 * scale, RAYWHITE);
+	if (self->container_kind != NULL)
+	{
+		/* a chest or furnace window takes the crafting grid's place */
+		gint rows = (g_strcmp0(self->container_kind, "chest") == 0) ? 3 : 2;
+
+		DrawRectangle(l.x0 - 6 * scale, l.y0 - (rows + 1) * step - 6 * scale, 9 * step + 12 * scale,
+		              (rows + 6) * step + 12 * scale, (Color){ 198, 198, 198, 235 });
+		draw_text_shadow(g_strcmp0(self->container_kind, "chest") == 0 ? "Chest" : "Furnace", l.x0,
+		                 l.y0 - (rows + 1) * step - 2 * scale, 9 * scale, RAYWHITE);
+		hover = draw_container(self, &l, rows, mouse, scale);
+	}
+	else
+	{
+		DrawRectangle(l.x0 - 6 * scale, l.y0 - (gint)(gs + 1) * step - 6 * scale, 9 * step + 12 * scale,
+		              (gint)(gs + 6) * step + 12 * scale, (Color){ 198, 198, 198, 235 });
+		draw_text_shadow(gs == 3 ? "Crafting" : "Inventory", l.x0, l.y0 - (gint)(gs + 1) * step - 2 * scale, 9 * scale,
+		                 RAYWHITE);
+	}
 
 	for (slot = 0; slot <= SLOT_OUTPUT_ID; slot++)
 	{
@@ -321,6 +417,8 @@ craft_client_draw_inventory(
 		gint y;
 		const CraftItemStack *st;
 
+		if (slot >= 36 && self->container_kind != NULL)
+			break;
 		if (slot >= 36 + gs * gs && slot < SLOT_OUTPUT_ID)
 			continue;
 		slot_rect(&l, slot, gs, &x, &y);
@@ -335,6 +433,7 @@ craft_client_draw_inventory(
 		}
 	}
 	/* the arrow to the output */
+	if (self->container_kind == NULL)
 	{
 		gint ax;
 		gint ay;
@@ -390,8 +489,9 @@ craft_client_draw_inventory(
 	/* clicks on slots */
 	if (hover >= 0)
 	{
-		const CraftItemStack *st = (hover < 36) ? &self->inv[hover] : (hover < SLOT_OUTPUT_ID) ? &self->grid[hover - 36]
-		                                                                                     : &self->output;
+		const CraftItemStack *st = (hover >= SLOT_CONTAINER) ? &self->container[hover - SLOT_CONTAINER]
+		                           : (hover < 36) ? &self->inv[hover]
+		                           : (hover < SLOT_OUTPUT_ID) ? &self->grid[hover - 36] : &self->output;
 		guint button = IsKeyDown(KEY_LEFT_SHIFT) ? CRAFT_CLICK_SHIFT : CRAFT_CLICK_LEFT;
 
 		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))

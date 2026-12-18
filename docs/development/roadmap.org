@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T09:10:00-0500
-#+version: 0.3.0
+#+updated: 2026-12-18T10:20:00-0500
+#+version: 0.4.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -12,7 +12,8 @@
 | M1 | world on libregnum, integrated and dedicated server, local and TCP connections, SRV, parallel tick regions, walking/flying, breaking/placing, chat and commands, saves, lrgeditor module | done (0.1.0) |
 | — | save format versions, =.tar.zst= backups, the upgrade chain; =lc= namespace renamed =craft=; libregnum 0.18.0 | done (0.2.0) |
 | M2 | inventory, crafting, materials and tools, mining times, drops, explosions and rigid collapse, falling sand, health and hunger, mobs, difficulty; world format 2 | done (0.3.0) |
-| M3 | libregnum: block state, block entities, block ticks, id palettes in saves, double precision; then fluids and the furnace | next |
+| M3 | block entities (chests, furnaces), smelting, scheduled block ticks, flowing water and lava, buckets; world format 3, protocol 3 | done in game code (0.4.0) |
+| M3b | libregnum: block state in voxel values, name palettes in region files, double precision far from the origin | next upstream |
 | M4 | oil reservoirs, prospecting, extraction, pipes and tanks, refining, power, machines | |
 | M5 | computers: Lua and tallow runtimes, capabilities (http first), terminal, peripherals, filesystems, modems; opt-in crispy | |
 | M6 | mods (sides, API, data mods), independent region schedules, editor panel, textures, models and sounds | |

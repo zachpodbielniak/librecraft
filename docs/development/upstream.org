@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development upstream
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T10:20:00-0500
+#+version: 0.4.0
 
 Changes go to those repositories on feature branches, with tests and docs, and the submodule pointer moves here once they are merged.
 
@@ -14,11 +14,11 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 :END:
 | # | Change | Why | Needed by |
 |---+--------+-----+-----------|
-| 1 | 32-bit voxel values (id + state) through chunks, palettes, chunk bytes, region files, edit batches and the mesher | facing, on/off, fluid levels | M3 |
-| 2 | a block-name palette stored with region files, remapped on load | adding or removing mods must not scramble saves | M3 |
-| 3 | per-chunk block-entity storage with save and edit-batch hooks | chests, machines, computers | M3 |
-| 4 | a scheduled and random block-tick queue per world | fluids, crops, machines | M3 |
-| 5 | double-precision AABB movement and camera-relative chunk rendering | far from the origin floats jitter (from about 2,000 blocks for the mover) | M3 |
+| 1 | 32-bit voxel values (id + state) through chunks, palettes, chunk bytes, region files, edit batches and the mesher | facing, on/off, fluid levels (flowing fluids use one block per level until then) | M3b |
+| 2 | a block-name palette stored with region files, remapped on load | adding or removing mods must not scramble saves | M3b |
+| 3 | per-chunk block-entity storage with save and edit-batch hooks | chests, machines, computers | done in librecraft instead (0.4.0): =CraftBlockEntity= per region, saved in =blockdata/=; upstream only if other games want it |
+| 4 | a scheduled and random block-tick queue per world | fluids, crops, machines | done in librecraft instead (0.4.0): a per-region queue saved with the block data; random ticks still to do |
+| 5 | double-precision AABB movement and camera-relative chunk rendering | far from the origin floats jitter (from about 2,000 blocks for the mover) | M3b |
 | 6 | a texture-array path for voxels, and greedy merging of faces with the same tile | many block textures, smaller meshes | M6 |
 | 7 | destruction emitting edit batches | multiplayer explosions must replicate | M2 |
 | 8 | SRV-aware =LrgNetClient= connect and an in-process transport | other libregnum games; librecraft has its own today | optional |

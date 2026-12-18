@@ -70,7 +70,7 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 ## World data
 
 - `data/blocks.yaml`: only append blocks (ids are positions; saves store ids). The server sends names at login and clients refuse a mismatch.
-- A world directory: `level.yaml`, `regions/` (libregnum region files), `players/`, `world.rvworld` + `world.rlevel` + `editor/` (for lrgeditor), `session.lock` (one server or editor at a time).
+- A world directory: `level.yaml`, `regions/` (libregnum region files), `blockdata/` (block entities and block ticks), `players/`, `world.rvworld` + `world.rlevel` + `editor/` (for lrgeditor), `session.lock` (one server or editor at a time).
 
 ## Save format changes
 

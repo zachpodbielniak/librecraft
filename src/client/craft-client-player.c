@@ -468,7 +468,8 @@ is_usable_block(
 ){
 	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
 
-	return g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0;
+	return g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0 ||
+	       g_strcmp0(name, "chest") == 0;
 }
 
 /*

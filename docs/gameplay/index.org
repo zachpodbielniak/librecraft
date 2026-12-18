@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T09:10:00-0500
-#+version: 0.3.0
+#+updated: 2026-12-18T10:20:00-0500
+#+version: 0.4.0
 
 * Modes
 :PROPERTIES:
@@ -54,6 +54,16 @@ Shaped patterns may sit anywhere in the grid and may be mirrored; a pattern that
 
 Clicks follow the usual model: left picks up or puts down a stack (or swaps), right picks up half or puts down one, shift-click moves a stack between the hotbar and the main inventory. In creative a click on the palette puts a full stack on the cursor, and putting the cursor down outside the window deletes it.
 
+* Furnaces, chests and fluids
+:PROPERTIES:
+:CUSTOM_ID: block-entities
+:END:
+- *Furnace*: right click opens it. The top slot takes what smelts, the one below it fuel; shift-click from the inventory puts each where it belongs. A fuel is lit when there is something to smelt and room in the output; one item takes 10 seconds (raw beef 5); coal and charcoal burn 80 seconds (eight items), logs and planks 15, sticks 5. Without fire a half-done item cools back. The output slot only gives. Recipes and fuels are data: =data/smelting.yaml= (raw ores into ingots, sand into glass, cobblestone into stone, clay into bricks, logs into charcoal, beef). [[file:../images/m3-furnace.png]]
+- *Chest*: 27 slots; right click opens it, shift-click moves stacks between it and the inventory. [[file:../images/m3-chest.png]]
+- Breaking either spills its contents; walking more than 8 blocks away closes the window. Contents and a furnace's fire and progress are saved with the world.
+- *Water and lava* flow: a source spreads one block farther each update (water every 5 ticks out to 7 blocks, lava every 30 ticks out to 3), falls when there is air below rather than spreading, and a flow cut off from its source dries up. Lava touching water hardens: a source into obsidian, a flow into cobblestone. Flowing fluids are blocks of their own (=water_flow_1= ... =water_flow_7=, =lava_flow_1= ... =lava_flow_3=; the number is the distance from the source) until libregnum carries block state. [[file:../images/m3-fluids.png]]
+- *Buckets* (three iron ingots in a V): an empty bucket takes the first source along the view, a full one pours a source into the cell before the first solid block.
+
 * Mobs
 :PROPERTIES:
 :CUSTOM_ID: mobs
@@ -97,6 +107,8 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/give PLAYER ITEM [COUNT]= | operators | |
 | =/summon zombie/spider/cow/tnt [X Y Z]= | operators | |
 | =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK= | operators | up to 32768 blocks, loaded chunks only; =air= clears |
+| =/use X Y Z= | operators | uses the block as a right click would (opens a chest or furnace from anywhere loaded) |
+| =/put X Y Z ITEM [COUNT] [SLOT]= | operators | puts items into a container (into SLOT, replacing it, or wherever they fit) |
 | =/kill= | operators | kills the sender |
 | =/spawn=, =/save=, =/stop= | operators | |
 
@@ -110,6 +122,7 @@ The single-player world's owner and =server.access.operators= are operators; the
 :PROPERTIES:
 :CUSTOM_ID: planned
 :END:
-- *Smelting and machines* (M3, needs block entities): the furnace, then machine processing recipes.
+- *Block state* (libregnum): facing for furnaces and chests, fluid levels in one block each, lit furnaces glowing.
+- *Machines*: processing recipes on the same block-entity base as the furnace.
 - *More materials*: bronze, steel, aluminium, lead and their tools.
 - *Oil* (M4): reservoirs deep underground with pressure, volume and grade; found with core samples and seismic surveys; pumped by derricks and pumpjacks through pipes into tanks; split in a distillation column into gas, gasoline, kerosene, diesel, lubricant, heavy fuel and bitumen; cracked into plastics and rubber. Generators burn fuel into power carried by cables to machines. Wells deplete; spills and flares are hazards.

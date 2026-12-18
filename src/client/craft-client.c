@@ -122,6 +122,7 @@ craft_client_finalize(
 	g_clear_object(&self->lighting);
 	g_clear_object(&self->world);
 	g_clear_object(&self->materials);
+	g_clear_pointer(&self->container_kind, g_free);
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_object(&self->registry);
@@ -387,7 +388,10 @@ craft_client_set_inventory_open(
 ){
 	g_return_if_fail(CRAFT_IS_CLIENT(self));
 	if (self->inventory_open && !open)
+	{
+		g_clear_pointer(&self->container_kind, g_free);
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	}
 	self->inventory_open = open;
 }
 
@@ -685,6 +689,44 @@ pump_packets(
 		case CRAFT_PACKET_EXPLOSION:
 			self->shake = 0.35;
 			break;
+		case CRAFT_PACKET_CONTAINER:
+			{
+				const gchar *kind;
+				g_autoptr(GVariant) slots = NULL;
+				g_autoptr(GVariant) props = NULL;
+				GVariantIter iter;
+				guint16 item;
+				guint16 count;
+				guint16 damage;
+				guint i = 0;
+
+				g_variant_get(body, "(&s@a(qqq)@a{sv})", &kind, &slots, &props);
+				if (*kind == '\0')
+				{
+					/* the server closed it (the block went, or we walked off) */
+					g_clear_pointer(&self->container_kind, g_free);
+					self->inventory_open = FALSE;
+					break;
+				}
+				g_free(self->container_kind);
+				self->container_kind = g_strdup(kind);
+				memset(self->container, 0, sizeof(self->container));
+				g_variant_iter_init(&iter, slots);
+				while (i < G_N_ELEMENTS(self->container) && g_variant_iter_next(&iter, "(qqq)", &item, &count, &damage))
+				{
+					self->container[i].item = item;
+					self->container[i].count = count;
+					self->container[i].damage = damage;
+					i++;
+				}
+				self->container_size = i;
+				self->container_burn = 0.0;
+				self->container_cook = 0.0;
+				g_variant_lookup(props, "burn", "d", &self->container_burn);
+				g_variant_lookup(props, "cook", "d", &self->container_cook);
+				self->inventory_open = TRUE;
+			}
+			break;
 		case CRAFT_PACKET_KEEPALIVE:
 			craft_client_send(self, craft_packet_ref(p));
 			break;
@@ -886,6 +928,7 @@ handle_global_keys(
 		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) || self->dead)
 		{
 			self->inventory_open = FALSE;
+			g_clear_pointer(&self->container_kind, g_free);
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
 		}
 		return;

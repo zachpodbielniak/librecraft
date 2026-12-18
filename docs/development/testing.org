@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development testing
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T09:10:00-0500
-#+version: 0.3.0
+#+updated: 2026-12-18T10:20:00-0500
+#+version: 0.4.0
 
 =make tests= builds and runs every =tests/test-*.c= with =LIBRECRAFT_DATADIR= pointing at the source tree and =G_DEBUG=fatal-criticals=. The suites are hermetic: temporary directories, loopback only, no display, no DNS.
 
@@ -13,9 +13,9 @@
 | =test-config-schema= | every default validates; sections precede their options; the embedded default equals what the schema renders; =data/default-config.yaml= and =docs/configuration/options.org= are current |
 | =test-config= | defaults, validation and fallback, unknown keys kept, setters keep comments and document new keys, =changed::key=, string lists, atomic saves, refusing to overwrite a file edited on disk, async save, path overrides |
 | =test-net= | packet round trip, compression, malformed frames, the local pair, a real socket pair with its threads, address parsing, SRV lookup with a fake resolver (order, explicit port, literal IPs, no record, the "." target) |
-| =test-upgrade= | =.tar.zst= backups (zstd magic, restore, the lock left out, restoring over a changed world); a world four formats behind runs every converter once and in order, comments kept; a current world is left alone; starting mid-chain; a gap in the chain refused before any change; a newer world refused; a failing step restores the backup; a real 0.1.0 world opened by today's server |
-| =test-game= | the item registry (blocks first, ids agree), materials (break times by tool and tier, drops), inventory adding and every click kind, shaped/shapeless/mirrored recipes in 2 × 2 and 3 × 3, an explosion that obsidian survives and the tower above it falling as one piece, a tower with a wide roof falling rigidly, falling sand |
-| =test-survival= | over the local pair: survival digging with timing and drops, placing from the inventory, crafting planks and a table through clicks, zombies and cows spawning, peaceful clearing monsters, death and respawn with the inventory dropped, inventory and health saved and loaded, creative slots, TNT lit and exploding |
+| =test-upgrade= | a real format 2 (0.3.0) world gaining =blockdata/=; =.tar.zst= backups (zstd magic, restore, the lock left out, restoring over a changed world); a world four formats behind runs every converter once and in order, comments kept; a current world is left alone; starting mid-chain; a gap in the chain refused before any change; a newer world refused; a failing step restores the backup; a real 0.1.0 world opened by today's server |
+| =test-game= | the item registry (blocks first, ids agree), materials (break times by tool and tier, drops), inventory adding and every click kind, shaped/shapeless/mirrored recipes in 2 × 2 and 3 × 3, an explosion that obsidian survives and the tower above it falling as one piece, a tower with a wide roof falling rigidly, falling sand, the smelting table, a furnace ticked by hand (lighting, cooking, cooling, save and load), the block-data store (per-section files, removal when emptied) |
+| =test-survival= | over the local pair: survival digging with timing and drops, placing from the inventory, crafting planks and a table through clicks, zombies and cows spawning, peaceful clearing monsters, death and respawn with the inventory dropped, inventory and health saved and loaded, creative slots, TNT lit and exploding, a furnace filled by shift-click cooking beef (the output refusing items, the contents spilling when broken), a chest's contents surviving a restart, water poured from a bucket spreading seven blocks and taken back, lava next to water turning to obsidian |
 | =test-server= | generator bounds, bedrock, deepslate and determinism; two players over the local pair (chunks, digging and placing seen by the other, refusals, chat, op checks, duplicate names); saving and reloading edits and players, the world lock; regions splitting and merging as a player walks away and back; the protocol over TCP with =craft_server_address_connect_async()=, protocol-version refusal; =CraftWorldEdit= count/replace/fill seen by a server afterwards |
 
 Graphics are checked with scripted screenshots on a private Xvfb display (one at a time: parallel runs share the display). =--show-inventory= opens the inventory screen once joined; a config file with =server.world.generator: flat= and a =client.integrated_server.saves_directory= keeps a world between runs for before/after shots:

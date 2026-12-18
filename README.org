@@ -32,7 +32,8 @@ Version 0.1.0 is the first playable slice (milestones M0 and M1 of [[file:docs/d
 | Saves (region files), world lock, editing saves in lrgeditor (bulk IPC methods) | done |
 | Inventory and crafting, materials and tools, health and hunger, mobs, TNT with rigid structural collapse | done |
 | World format versions: =.tar.zst= backups and step-by-step upgrades of old saves | done |
-| Block state, block entities, fluids (libregnum work) | M3 |
+| Chests and furnaces (smelting), flowing water and lava, buckets | done |
+| Block state, name palettes, double precision (libregnum work) | M3b |
 | Oil, refining, power, machines | M4 |
 | Computers (sandboxed Lua and tallow; opt-in crispy) | M5 |
 | Mods, asset pass | M6 |

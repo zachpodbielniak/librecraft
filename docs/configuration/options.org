@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.8.0
+#+version: 0.9.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -241,6 +241,7 @@ A directory every computer can read and write, for sharing programs.
 
 - =server.computers.capabilities.shared_fs.enabled= (boolean, default =false=, *security*) :: Mount the shared directory at /shared in every computer.
 - =server.computers.capabilities.shared_fs.directory= (string, default =computers-shared=) :: The shared directory, relative to the world directory.
+- =server.computers.capabilities.shared_fs.max_size= (integer, 65536 to 1073741824, default =16777216=) :: Bytes the shared directory may hold, across all computers.
 
 ** =server.mods=
 

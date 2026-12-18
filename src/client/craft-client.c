@@ -692,12 +692,14 @@ pump_packets(
 			{
 				gint x, y, z;
 				guint16 id;
+				guint16 state;
 				CraftChunkPos c;
 
-				g_variant_get(body, "(iiiq)", &x, &y, &z, &id);
+				g_variant_get(body, "(iiiqq)", &x, &y, &z, &id, &state);
 				craft_chunk_pos_from_block(x, y, z, &c);
+				/* the state picks the block's variant (a lit furnace) */
 				if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
-					lrg_voxel_world_set_voxel(self->world, x, y, z, id);
+					lrg_voxel_world_set_voxel_full(self->world, x, y, z, id, state);
 				break;
 			}
 		case CRAFT_PACKET_TELEPORT:
@@ -989,9 +991,19 @@ draw_world(
 	gpointer v;
 
 	craft_client_eye(self, eye, dir);
-	feye[0] = (gfloat)eye[0];
-	feye[1] = (gfloat)eye[1];
-	feye[2] = (gfloat)eye[2];
+	/*
+	 * Camera-relative rendering: geometry is drawn relative to an origin
+	 * at the eye's block, so floats stay exact a million blocks out.  The
+	 * camera, the sky, shadows and everything drawn below are in that
+	 * render space (world minus origin); lights keep world positions and
+	 * the light set uploads them relative to the same origin.
+	 */
+	self->origin[0] = floor(eye[0]);
+	self->origin[1] = floor(eye[1]);
+	self->origin[2] = floor(eye[2]);
+	feye[0] = (gfloat)(eye[0] - self->origin[0]);
+	feye[1] = (gfloat)(eye[1] - self->origin[1]);
+	feye[2] = (gfloat)(eye[2] - self->origin[2]);
 	ffwd[0] = (gfloat)dir[0];
 	ffwd[1] = (gfloat)dir[1];
 	ffwd[2] = (gfloat)dir[2];
@@ -999,13 +1011,16 @@ draw_world(
 	lrg_camera3d_set_target_xyz(self->camera, feye[0] + ffwd[0], feye[1] + ffwd[1], feye[2] + ffwd[2]);
 	lrg_camera3d_set_fovy(self->camera, (gfloat)craft_config_get_int(self->config, "client.graphics.fov"));
 
-	lrg_voxel_renderer_update(self->renderer, feye[0], feye[1], feye[2]);
+	lrg_voxel_renderer_set_origin(self->renderer, self->origin[0], self->origin[1], self->origin[2]);
+	lrg_voxel_renderer_update_d(self->renderer, eye[0], eye[1], eye[2]);
 	horizon = apply_sky(self, &day);
-	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, feye[0], feye[1], feye[2], 12, 1.6f);
+	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, eye[0], eye[1], eye[2], 12, 1.6f);
+	lrg_light_set_set_origin(self->lights, self->origin[0], self->origin[1], self->origin[2]);
 
 	if (self->shadows != NULL && day > 0.01f)
 		draw_shadows(self, feye, ffwd);
-	lrg_light_set_apply(self->lights, feye[0], feye[1], feye[2]);
+	/* light selection is by world distance */
+	lrg_light_set_apply(self->lights, (gfloat)eye[0], (gfloat)eye[1], (gfloat)eye[2]);
 	ClearBackground((Color){ horizon.r, horizon.g, horizon.b, 255 });
 	lrg_camera_begin(LRG_CAMERA(self->camera));
 	cam.x = feye[0];
@@ -1019,8 +1034,9 @@ draw_world(
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		CraftRemotePlayer *p = v;
-		Vector3 body = { (gfloat)p->pos[0], (gfloat)(p->pos[1] + 0.75), (gfloat)p->pos[2] };
-		Vector3 head = { (gfloat)p->pos[0], (gfloat)(p->pos[1] + 1.6), (gfloat)p->pos[2] };
+		Vector3 body = { (gfloat)(p->pos[0] - self->origin[0]), (gfloat)(p->pos[1] + 0.75 - self->origin[1]),
+		                 (gfloat)(p->pos[2] - self->origin[2]) };
+		Vector3 head = { body.x, (gfloat)(p->pos[1] + 1.6 - self->origin[1]), body.z };
 
 		DrawCube(body, 0.6f, 1.5f, 0.35f, (Color){ 60, 110, 190, 255 });
 		DrawCube(head, 0.5f, 0.5f, 0.5f, (Color){ 225, 180, 140, 255 });
@@ -1032,7 +1048,8 @@ draw_world(
 	/* the block being dug darkens as it nears breaking */
 	if (self->digging && self->dig_progress > 0.0)
 	{
-		Vector3 c = { self->dig[0] + 0.5f, self->dig[1] + 0.5f, self->dig[2] + 0.5f };
+		Vector3 c = { (gfloat)(self->dig[0] + 0.5 - self->origin[0]), (gfloat)(self->dig[1] + 0.5 - self->origin[1]),
+		              (gfloat)(self->dig[2] + 0.5 - self->origin[2]) };
 
 		DrawCube(c, 1.01f, 1.01f, 1.01f, (Color){ 0, 0, 0, (guint8)(40 + 150 * MIN(self->dig_progress, 1.0)) });
 	}
@@ -1040,7 +1057,8 @@ draw_world(
 	/* the targeted block's outline */
 	if (self->has_target && self->state == CRAFT_CLIENT_PLAYING)
 	{
-		Vector3 c = { self->target.x + 0.5f, self->target.y + 0.5f, self->target.z + 0.5f };
+		Vector3 c = { (gfloat)(self->target.x + 0.5 - self->origin[0]), (gfloat)(self->target.y + 0.5 - self->origin[1]),
+		              (gfloat)(self->target.z + 0.5 - self->origin[2]) };
 
 		DrawCubeWires(c, 1.004f, 1.004f, 1.004f, (Color){ 20, 20, 20, 220 });
 	}

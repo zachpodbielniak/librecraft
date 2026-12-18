@@ -109,6 +109,8 @@ craft_world_edit_open(
 		return NULL;
 	regions = g_build_filename(world_dir, "regions", NULL);
 	self->store = lrg_voxel_region_store_new(regions);
+	/* as the server: region files name their blocks and remap by name */
+	lrg_voxel_region_store_set_registry(self->store, self->registry);
 	return g_steal_pointer(&self);
 }
 

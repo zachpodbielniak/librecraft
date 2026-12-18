@@ -98,8 +98,9 @@ correct_block(
 	gint             z
 ){
 	if (block_loaded(region, x, y, z))
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BLOCK_CHANGE, "(iiiq)", x, y, z,
-		                                              lrg_voxel_world_get_voxel(region->world, x, y, z)));
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BLOCK_CHANGE, "(iiiqq)", x, y, z,
+		                                              lrg_voxel_world_get_voxel(region->world, x, y, z),
+		                                              lrg_voxel_world_get_state(region->world, x, y, z)));
 }
 
 static void

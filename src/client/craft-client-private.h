@@ -82,6 +82,7 @@ typedef struct
 struct _CraftClient
 {
 	GObject                 parent_instance;
+	gdouble           origin[3];     /* this frame's render origin (camera-relative rendering) */
 
 	CraftConfig               *config;       /* (owned) */
 	CraftModHost              *mods;         /* (owned) (nullable) client-side mods */

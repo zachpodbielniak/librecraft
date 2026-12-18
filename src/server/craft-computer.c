@@ -42,6 +42,16 @@
 #define TICK_USEC       (25 * 1000)
 #define TERM_WRITE_MAX  (1024)
 #define MAX_DEPTH       (300)
+#define ENTRY_COST      (512)   /* what a file or directory counts against a quota, besides its bytes */
+
+/*
+ * Fix: CWE-362 Race Condition - regions tick in parallel, so two computers
+ * in different regions may write the one shared folder at once; each
+ * measured the folder, saw room, and both wrote.  Checking and writing in
+ * the shared folder happen under this lock (the computers' own folders
+ * have one writer, their computer's region thread).
+ */
+static GMutex shared_lock;
 
 typedef struct
 {
@@ -58,7 +68,12 @@ struct _CraftComputer
 	gboolean           on;
 	gchar             *world_dir;
 	gchar             *rom_dir;
-	CraftComputerLimits limits;
+	gchar             *shared_dir;     /* (nullable) the shared folder, when granted */
+	gchar             *native_cache;   /* (nullable) where crispy programs are compiled */
+	CraftComputerLimits limits;        /* its string fields are not used: see the copies above */
+	CraftComputerRuntime runtime;      /* what it runs (saved) */
+	gboolean           runtime_set;    /* chosen (or loaded), not just the default */
+	gboolean           running;        /* the program paused mid-run and goes on next tick */
 
 	CraftComputerVm   *vm;             /* (owned) (nullable) while running */
 	gchar             *filter;         /* (nullable) what the program waits for */
@@ -75,10 +90,12 @@ struct _CraftComputer
 	gboolean           screen_dirty;
 
 	CraftEntityTick   *ctx;            /* (unowned) set during a tick only */
+	CraftServer       *net_server;     /* (unowned) the server of the last tick: it outlives its computers */
 
 	GHashTable        *channels;       /* open modem channels */
 	GArray            *http_times;     /* (element-type gint64) recent request times, for the rate */
 	guint              next_request;
+	GHashTable        *sockets;        /* open websocket ids (the http thread holds the connections) */
 	gsize              queue_bytes;    /* what the queued events hold */
 	guint              transmits;      /* modem sends this tick */
 };
@@ -144,6 +161,26 @@ static void
 stop_vm(
 	CraftComputer *self
 ){
+	/*
+	 * Its websockets: the http thread holds them.  They are closed now,
+	 * with the server of the tick that is running or of the last one.
+	 *
+	 * Fix: CWE-404 Improper Resource Shutdown - outside a tick (a player
+	 * rebooting the computer, switching its runtime, its chunk unloading)
+	 * there was no server at hand, the computer forgot its sockets, and
+	 * the connections stayed open on the http thread until the far end
+	 * happened to say something: a quiet one never.  Each boot opened up
+	 * to four more and the computer's own limit no longer counted them.
+	 */
+	if (g_hash_table_size(self->sockets) > 0)
+	{
+		CraftServer *server = (self->ctx != NULL) ? self->ctx->server : self->net_server;
+
+		if (server != NULL)
+			craft_computer_net_websocket_close_all(server, self->id);
+	}
+	g_hash_table_remove_all(self->sockets);
+	self->running = FALSE;
 	g_clear_object(&self->vm);
 	g_clear_pointer(&self->filter, g_free);
 	g_queue_clear_full(self->events, (GDestroyNotify)g_variant_unref);
@@ -172,8 +209,11 @@ craft_computer_finalize(
 	g_array_unref(self->timers);
 	g_hash_table_unref(self->channels);
 	g_array_unref(self->http_times);
+	g_hash_table_unref(self->sockets);
 	g_free(self->world_dir);
 	g_free(self->rom_dir);
+	g_free(self->shared_dir);
+	g_free(self->native_cache);
 	g_free(self->filter);
 	G_OBJECT_CLASS(craft_computer_parent_class)->finalize(object);
 }
@@ -226,6 +266,12 @@ run(
 	}
 	if (status == CRAFT_COMPUTER_VM_WAITING)
 		return;
+	if (status == CRAFT_COMPUTER_VM_RUNNING)
+	{
+		/* paused with its slice used up: it goes on next tick, events wait */
+		self->running = TRUE;
+		return;
+	}
 	if (status == CRAFT_COMPUTER_VM_FAILED)
 		term_line(self, message != NULL ? message : "the program failed");
 	stop_vm(self);
@@ -233,29 +279,87 @@ run(
 	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
 }
 
+/*
+ * new_vm:
+ *
+ * A fresh runtime of the computer's kind and its BIOS (from the game
+ * data: data/computers/bios.lua, tallow/bios.tlw, crispy/bios.c), or
+ * %NULL with @error when the server does not run that kind.
+ */
+static CraftComputerVm *
+new_vm(
+	CraftComputer  *self,
+	gchar         **bios,
+	GError        **error
+){
+	g_autofree gchar *data = g_path_get_dirname(self->rom_dir);
+	g_autofree gchar *path = NULL;
+	g_autoptr(CraftComputerVm) vm = NULL;
+
+	if ((self->limits.runtimes & self->runtime) == 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_DENIED, "this server does not run %s computers",
+		            craft_computer_runtime_to_string(self->runtime));
+		return NULL;
+	}
+	switch (self->runtime)
+	{
+	case CRAFT_COMPUTER_RUNTIME_TALLOW:
+		path = g_build_filename(data, "tallow", "bios.tlw", NULL);
+		vm = craft_computer_vm_tallow_new(self->limits.memory);
+		break;
+	case CRAFT_COMPUTER_RUNTIME_CRISPY:
+	{
+		g_autofree gchar *include = g_build_filename(data, "crispy", NULL);
+
+		path = g_build_filename(data, "crispy", "bios.c", NULL);
+		vm = craft_computer_vm_crispy_new(self->native_cache, include);
+		break;
+	}
+	case CRAFT_COMPUTER_RUNTIME_LUA:
+	default:
+		path = g_build_filename(data, "bios.lua", NULL);
+		vm = craft_computer_vm_lua_new(self->limits.memory);
+		break;
+	}
+	if (vm == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_FAILED, "%s computers are not available in this build",
+		            craft_computer_runtime_to_string(self->runtime));
+		return NULL;
+	}
+	if (!g_file_get_contents(path, bios, NULL, NULL))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "no BIOS: the game data is incomplete");
+		return NULL;
+	}
+	return g_steal_pointer(&vm);
+}
+
 /* the BIOS from the game data, booted in a fresh runtime */
 static void
 boot(
 	CraftComputer *self
 ){
-	g_autofree gchar *path = g_build_filename(self->rom_dir, "..", "bios.lua", NULL);
 	g_autofree gchar *bios = NULL;
 	g_autoptr(GError) error = NULL;
 
 	craft_computer_term_clear(self, FALSE);
 	craft_computer_term_set_cursor(self, 1, 1);
-	if (!g_file_get_contents(path, &bios, NULL, &error))
+	self->vm = new_vm(self, &bios, &error);
+	if (self->vm == NULL)
 	{
-		term_line(self, "no BIOS: the game data is incomplete");
+		term_line(self, error->message);
 		self->on = FALSE;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
 		return;
 	}
-	self->vm = craft_computer_vm_lua_new(self->limits.memory);
 	if (!craft_computer_vm_boot(self->vm, self, bios, &error))
 	{
 		term_line(self, error->message);
 		stop_vm(self);
 		self->on = FALSE;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
 		return;
 	}
 	run(self, NULL);
@@ -273,6 +377,8 @@ craft_computer_tick(
 
 	self->ticks++;
 	self->transmits = 0;
+	if (ctx != NULL)
+		self->net_server = ctx->server;
 	if (!self->on)
 		return;
 	self->ctx = ctx;
@@ -297,8 +403,15 @@ craft_computer_tick(
 		}
 	}
 
-	/* 3. resume with what it waits for (others are dropped, as the filter asks) */
-	for (n = 0; n < EVENTS_PER_TICK && self->vm != NULL && !g_queue_is_empty(self->events); n++)
+	/* 3. a program paused mid-run (tallow, crispy) goes on first; events wait while it runs */
+	if (self->vm != NULL && self->running)
+	{
+		self->running = FALSE;
+		run(self, NULL);
+	}
+
+	/* 4. resume with what it waits for (others are dropped, as the filter asks) */
+	for (n = 0; n < EVENTS_PER_TICK && self->vm != NULL && !self->running && !g_queue_is_empty(self->events); n++)
 	{
 		g_autoptr(GVariant) event = g_queue_pop_head(self->events);
 		const gchar *name;
@@ -330,6 +443,7 @@ craft_computer_save(
 	CRAFT_BLOCK_ENTITY_CLASS(craft_computer_parent_class)->save(entity, state);
 	g_variant_dict_insert(state, "id", "u", self->id);
 	g_variant_dict_insert(state, "on", "b", self->on);
+	g_variant_dict_insert(state, "runtime", "s", craft_computer_runtime_to_string(self->runtime));
 }
 
 static void
@@ -338,10 +452,17 @@ craft_computer_load(
 	GVariant         *state
 ){
 	CraftComputer *self = CRAFT_COMPUTER(entity);
+	const gchar *runtime = NULL;
 
 	CRAFT_BLOCK_ENTITY_CLASS(craft_computer_parent_class)->load(entity, state);
 	g_variant_lookup(state, "id", "u", &self->id);
 	g_variant_lookup(state, "on", "b", &self->on);
+	/* computers saved before 0.9 have none: they were all Lua */
+	if (g_variant_lookup(state, "runtime", "&s", &runtime))
+		self->runtime = craft_computer_runtime_from_string(runtime);
+	else
+		self->runtime = CRAFT_COMPUTER_RUNTIME_LUA;
+	self->runtime_set = TRUE;
 }
 
 static void
@@ -369,6 +490,7 @@ craft_computer_describe(
 	g_variant_dict_insert(props, "cursor", "(ii)", self->cx, self->cy);
 	g_variant_dict_insert(props, "on", "b", self->on);
 	g_variant_dict_insert(props, "id", "u", self->id);
+	g_variant_dict_insert(props, "runtime", "s", craft_computer_runtime_to_string(self->runtime));
 }
 
 static void
@@ -394,6 +516,10 @@ craft_computer_init(
 	self->channels = g_hash_table_new(g_direct_hash, g_direct_equal);
 	self->http_times = g_array_new(FALSE, FALSE, sizeof(gint64));
 	self->next_request = 1;
+	self->sockets = g_hash_table_new(g_direct_hash, g_direct_equal);
+	self->runtime = CRAFT_COMPUTER_RUNTIME_LUA;
+	self->limits.runtimes = CRAFT_COMPUTER_RUNTIME_LUA;
+	self->limits.default_runtime = CRAFT_COMPUTER_RUNTIME_LUA;
 	self->timers = g_array_new(FALSE, FALSE, sizeof(Timer));
 	self->next_timer = 1;
 	self->id = g_random_int();
@@ -401,6 +527,97 @@ craft_computer_init(
 	self->limits.memory = 1 << 20;
 	self->limits.disk = 2 << 20;
 	craft_computer_term_clear(self, FALSE);
+}
+
+/**
+ * craft_computer_peripheral_call:
+ * @self: a computer (during its tick)
+ * @side: the peripheral's side
+ * @method: getInfo, isEnabled, setEnabled or getItems
+ * @args: (nullable): the arguments: setEnabled takes a boolean
+ * @error: return location for a #GError
+ *
+ * The peripheral methods for runtimes that pass values as GVariants
+ * (tallow, crispy); Lua builds its tables directly.  getInfo gives
+ * `a{sv}` (kind, enabled, bars `a{sd}`), isEnabled `b`, getItems
+ * `a(su)`, setEnabled nothing.
+ *
+ * Returns: (transfer full) (nullable): the result (%NULL for none, or on
+ *   error)
+ */
+GVariant *
+craft_computer_peripheral_call(
+	CraftComputer  *self,
+	const gchar    *side,
+	const gchar    *method,
+	GVariant       *args,
+	GError        **error
+){
+	CraftBlockEntity *e;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	e = craft_computer_peripheral(self, side);
+	if (e == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no peripheral there");
+		return NULL;
+	}
+	if (g_strcmp0(method, "getInfo") == 0)
+	{
+		g_autoptr(GVariant) props = g_variant_ref_sink(craft_block_entity_describe(e));
+		GVariantBuilder info;
+		GVariantBuilder bars;
+		GVariantIter iter;
+		const gchar *key;
+		GVariant *value;
+
+		g_variant_builder_init(&bars, G_VARIANT_TYPE("a{sd}"));
+		g_variant_iter_init(&iter, props);
+		while (g_variant_iter_next(&iter, "{&sv}", &key, &value))
+		{
+			if (g_str_has_prefix(key, "bar:") && g_variant_is_of_type(value, G_VARIANT_TYPE_DOUBLE))
+				g_variant_builder_add(&bars, "{sd}", key + 4, g_variant_get_double(value));
+			g_variant_unref(value);
+		}
+		g_variant_builder_init(&info, G_VARIANT_TYPE("a{sv}"));
+		g_variant_builder_add(&info, "{sv}", "kind", g_variant_new_string(craft_block_entity_get_kind(e)));
+		g_variant_builder_add(&info, "{sv}", "enabled", g_variant_new_boolean(craft_block_entity_get_enabled(e)));
+		g_variant_builder_add(&info, "{sv}", "bars", g_variant_builder_end(&bars));
+		return g_variant_ref_sink(g_variant_builder_end(&info));
+	}
+	if (g_strcmp0(method, "isEnabled") == 0)
+		return g_variant_ref_sink(g_variant_new_boolean(craft_block_entity_get_enabled(e)));
+	if (g_strcmp0(method, "setEnabled") == 0)
+	{
+		if (args == NULL || !g_variant_is_of_type(args, G_VARIANT_TYPE_BOOLEAN))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "setEnabled takes true or false");
+			return NULL;
+		}
+		craft_block_entity_set_enabled(e, g_variant_get_boolean(args));
+		return NULL;
+	}
+	if (g_strcmp0(method, "getItems") == 0)
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(e);
+		GVariantBuilder items;
+		guint i;
+
+		g_variant_builder_init(&items, G_VARIANT_TYPE("a(su)"));
+		for (i = 0; inv != NULL && i < craft_inventory_get_size(inv); i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(inv, i);
+			const CraftItemDef *def;
+
+			if (craft_item_stack_is_empty(st))
+				continue;
+			def = craft_item_registry_get(self->items, st->item);
+			g_variant_builder_add(&items, "(su)", def != NULL ? def->name : "?", (guint32)st->count);
+		}
+		return g_variant_ref_sink(g_variant_builder_end(&items));
+	}
+	g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no such method");
+	return NULL;
 }
 
 /**
@@ -441,8 +658,20 @@ craft_computer_configure(
 	g_free(self->rom_dir);
 	self->world_dir = g_strdup(world_dir);
 	self->rom_dir = g_strdup(rom_dir);
-	if (limits != NULL)
-		self->limits = *limits;
+	if (limits == NULL)
+		return;
+	self->limits = *limits;
+	/* the strings are the server's: keep copies, and never read the limits' pointers later */
+	g_clear_pointer(&self->shared_dir, g_free);
+	g_clear_pointer(&self->native_cache, g_free);
+	if (limits->shared_max > 0 && limits->shared_dir != NULL)
+		self->shared_dir = g_strdup(limits->shared_dir);
+	self->native_cache = g_strdup(limits->native_cache);
+	self->limits.shared_dir = NULL;
+	self->limits.native_cache = NULL;
+	/* a computer never placed yet (no saved runtime) gets the server's default */
+	if (!self->runtime_set)
+		self->runtime = (CraftComputerRuntime)limits->default_runtime;
 }
 
 /**
@@ -457,6 +686,99 @@ craft_computer_get_id(
 ){
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
 	return self->id;
+}
+
+/**
+ * craft_computer_runtime_to_string:
+ * @runtime: one runtime
+ *
+ * Returns: (transfer none): its name: "lua", "tallow" or "crispy"
+ */
+const gchar *
+craft_computer_runtime_to_string(
+	CraftComputerRuntime runtime
+){
+	switch (runtime)
+	{
+	case CRAFT_COMPUTER_RUNTIME_TALLOW:
+		return "tallow";
+	case CRAFT_COMPUTER_RUNTIME_CRISPY:
+		return "crispy";
+	case CRAFT_COMPUTER_RUNTIME_LUA:
+	default:
+		return "lua";
+	}
+}
+
+/**
+ * craft_computer_runtime_from_string:
+ * @name: "lua", "tallow" or "crispy"
+ *
+ * Returns: the runtime, or 0 for an unknown name
+ */
+CraftComputerRuntime
+craft_computer_runtime_from_string(
+	const gchar *name
+){
+	if (g_strcmp0(name, "lua") == 0)
+		return CRAFT_COMPUTER_RUNTIME_LUA;
+	if (g_strcmp0(name, "tallow") == 0)
+		return CRAFT_COMPUTER_RUNTIME_TALLOW;
+	if (g_strcmp0(name, "crispy") == 0)
+		return CRAFT_COMPUTER_RUNTIME_CRISPY;
+	return (CraftComputerRuntime)0;
+}
+
+/**
+ * craft_computer_get_runtime:
+ * @self: a computer
+ *
+ * Returns: the language it runs
+ */
+CraftComputerRuntime
+craft_computer_get_runtime(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), CRAFT_COMPUTER_RUNTIME_LUA);
+	return self->runtime;
+}
+
+/**
+ * craft_computer_set_runtime:
+ * @self: a computer
+ * @runtime: the language it should run
+ * @error: return location for a #GError
+ *
+ * Switches what the computer runs; a running computer stops and boots in
+ * the new runtime on its next tick.  Its files stay.
+ *
+ * Returns: %FALSE with @error when the server does not allow @runtime
+ */
+gboolean
+craft_computer_set_runtime(
+	CraftComputer         *self,
+	CraftComputerRuntime   runtime,
+	GError               **error
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	if (runtime != CRAFT_COMPUTER_RUNTIME_LUA && runtime != CRAFT_COMPUTER_RUNTIME_TALLOW &&
+	    runtime != CRAFT_COMPUTER_RUNTIME_CRISPY)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no such runtime");
+		return FALSE;
+	}
+	if ((self->limits.runtimes & runtime) == 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_DENIED, "this server does not run %s computers",
+		            craft_computer_runtime_to_string(runtime));
+		return FALSE;
+	}
+	self->runtime = runtime;
+	self->runtime_set = TRUE;
+	if (self->vm != NULL)
+		stop_vm(self);
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	return TRUE;
 }
 
 /**
@@ -725,6 +1047,58 @@ root_dir(
 	return g_build_filename(self->world_dir != NULL ? self->world_dir : ".", "computers", name, NULL);
 }
 
+/*
+ * clean_path:
+ *
+ * A program's path as its parts: no empty parts or ".", and ".." removed
+ * with the part before it (never above the top).  The one place paths are
+ * understood, so that what the quota looks at (in_shared()) and what is
+ * opened (craft_computer_fs_resolve()) cannot disagree about where a path
+ * goes.  Returns %NULL with @error for a path that is invalid or climbs
+ * out.
+ *
+ * Returns: (transfer container) (element-type utf8) (nullable): the parts,
+ *   each owned (freed with g_free())
+ */
+static GPtrArray *
+clean_path(
+	const gchar  *path,
+	GError      **error
+){
+	g_autoptr(GPtrArray) clean = g_ptr_array_new_with_free_func(g_free);
+	g_auto(GStrv) parts = NULL;
+	guint i;
+
+	if (path == NULL || strlen(path) > 512 || !g_utf8_validate(path, -1, NULL))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "invalid path");
+		return NULL;
+	}
+	parts = g_strsplit(path, "/", -1);
+	for (i = 0; parts[i] != NULL; i++)
+	{
+		if (*parts[i] == '\0' || g_strcmp0(parts[i], ".") == 0)
+			continue;
+		if (g_strcmp0(parts[i], "..") == 0)
+		{
+			if (clean->len == 0)
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: outside the computer", path);
+				return NULL;
+			}
+			g_ptr_array_remove_index(clean, clean->len - 1);
+			continue;
+		}
+		if (strchr(parts[i], '\\') != NULL || strchr(parts[i], ':') != NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: invalid name", path);
+			return NULL;
+		}
+		g_ptr_array_add(clean, g_strdup(parts[i]));
+	}
+	return g_steal_pointer(&clean);
+}
+
 /**
  * craft_computer_fs_resolve:
  * @self: a computer
@@ -746,43 +1120,18 @@ craft_computer_fs_resolve(
 	gboolean        writing,
 	GError        **error
 ){
-	g_auto(GStrv) parts = NULL;
-	g_autoptr(GPtrArray) clean = g_ptr_array_new();
+	g_autoptr(GPtrArray) clean = NULL;
 	g_autofree gchar *root = NULL;
 	gboolean rom;
 	guint i;
 
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
-	if (path == NULL || strlen(path) > 512 || !g_utf8_validate(path, -1, NULL))
-	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "invalid path");
-		return NULL;
-	}
 	/* 1. normalise: no empty parts, ".", or ".." above the top */
-	parts = g_strsplit(path, "/", -1);
-	for (i = 0; parts[i] != NULL; i++)
-	{
-		if (*parts[i] == '\0' || g_strcmp0(parts[i], ".") == 0)
-			continue;
-		if (g_strcmp0(parts[i], "..") == 0)
-		{
-			if (clean->len == 0)
-			{
-				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: outside the computer", path);
-				return NULL;
-			}
-			g_ptr_array_remove_index(clean, clean->len - 1);
-			continue;
-		}
-		if (strchr(parts[i], '\\') != NULL || strchr(parts[i], ':') != NULL)
-		{
-			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: invalid name", path);
-			return NULL;
-		}
-		g_ptr_array_add(clean, parts[i]);
-	}
+	clean = clean_path(path, error);
+	if (clean == NULL)
+		return NULL;
 
-	/* 2. rom/ or the computer's own folder */
+	/* 2. rom/, the shared folder (when the server has one) or the computer's own folder */
 	rom = (clean->len > 0 && g_strcmp0(g_ptr_array_index(clean, 0), "rom") == 0);
 	if (rom && writing)
 	{
@@ -793,6 +1142,16 @@ craft_computer_fs_resolve(
 	{
 		g_ptr_array_remove_index(clean, 0);
 		root = g_strdup(self->rom_dir);
+	}
+	else if (clean->len > 0 && g_strcmp0(g_ptr_array_index(clean, 0), "shared") == 0 && self->shared_dir != NULL)
+	{
+		g_ptr_array_remove_index(clean, 0);
+		root = g_strdup(self->shared_dir);
+		if (g_mkdir_with_parents(root, 0755) != 0)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create the shared folder");
+			return NULL;
+		}
 	}
 	else
 	{
@@ -833,7 +1192,8 @@ craft_computer_fs_resolve(
 			}
 		}
 	}
-	g_ptr_array_insert(clean, 0, root);
+	/* the parts are owned by @clean (and root, once inserted) and freed with it */
+	g_ptr_array_insert(clean, 0, g_steal_pointer(&root));
 	g_ptr_array_add(clean, NULL);
 	return g_build_filenamev((gchar **)clean->pdata);
 }
@@ -904,7 +1264,444 @@ craft_computer_fs_free(
 	return (used >= self->limits.disk) ? 0 : self->limits.disk - used;
 }
 
+/*
+ * in_shared:
+ *
+ * Whether a program's path names something in the shared folder: its
+ * first part after the same clean-up fs_resolve does is "shared".
+ *
+ * Fix: CWE-22 Path Traversal / CWE-770 Allocation of Resources Without
+ * Limits - this used to look at the first part of the raw text, so
+ * "x/../shared/big" was charged to the computer's own quota (which the
+ * shared folder's files never count against) while fs_resolve() opened it
+ * in the shared folder: the shared quota (shared_fs.max_size) was no limit
+ * at all, and "shared/../x" was charged to the shared quota wrongly.  Both
+ * now go through clean_path().
+ */
+static gboolean
+in_shared(
+	CraftComputer *self,
+	const gchar   *path
+){
+	g_autoptr(GPtrArray) clean = NULL;
+
+	if (self->shared_dir == NULL || path == NULL)
+		return FALSE;
+	clean = clean_path(path, NULL);
+	return clean != NULL && clean->len > 0 && g_strcmp0(g_ptr_array_index(clean, 0), "shared") == 0;
+}
+
+/**
+ * craft_computer_fs_free_at:
+ * @self: a computer
+ * @path: a program's path
+ *
+ * The space left where @path would be written: the shared folder has its
+ * own quota (server.computers.capabilities.shared_fs.max_size), shared by
+ * every computer; anything else is the computer's own.
+ *
+ * Returns: bytes that may still be written there
+ */
+gsize
+craft_computer_fs_free_at(
+	CraftComputer *self,
+	const gchar   *path
+){
+	gsize used;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	if (!in_shared(self, path))
+		return craft_computer_fs_free(self);
+	used = dir_size(self->shared_dir, 0);
+	return (used >= self->limits.shared_max) ? 0 : self->limits.shared_max - used;
+}
+
+/**
+ * craft_computer_fs_list:
+ * @self: a computer
+ * @path: a directory
+ * @error: return location for a #GError
+ *
+ * Returns: (transfer full) (element-type utf8) (nullable): the names in
+ *   it, sorted; the root also shows rom (and shared, when there is one)
+ */
+GPtrArray *
+craft_computer_fs_list(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+){
+	g_autofree gchar *real = NULL;
+	g_autoptr(GDir) dir = NULL;
+	g_autoptr(GPtrArray) names = NULL;
+	const gchar *name;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	real = craft_computer_fs_resolve(self, path, FALSE, error);
+	if (real == NULL)
+		return NULL;
+	dir = g_dir_open(real, 0, NULL);
+	if (dir == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "not a directory");
+		return NULL;
+	}
+	names = g_ptr_array_new_with_free_func(g_free);
+	while ((name = g_dir_read_name(dir)) != NULL)
+		g_ptr_array_add(names, g_strdup(name));
+	g_ptr_array_sort_values(names, (GCompareFunc)g_strcmp0);
+	if (g_strcmp0(path, "") == 0 || g_strcmp0(path, "/") == 0)
+	{
+		g_ptr_array_add(names, g_strdup("rom"));
+		if (self->shared_dir != NULL)
+			g_ptr_array_add(names, g_strdup("shared"));
+	}
+	return g_steal_pointer(&names);
+}
+
+/**
+ * craft_computer_fs_exists:
+ * @self: a computer
+ * @path: a program's path
+ *
+ * Returns: whether something is there
+ */
+gboolean
+craft_computer_fs_exists(
+	CraftComputer *self,
+	const gchar   *path
+){
+	g_autofree gchar *real = NULL;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	real = craft_computer_fs_resolve(self, path, FALSE, NULL);
+	return real != NULL && g_file_test(real, G_FILE_TEST_EXISTS);
+}
+
+/**
+ * craft_computer_fs_is_dir:
+ * @self: a computer
+ * @path: a program's path
+ *
+ * Returns: whether it is a directory
+ */
+gboolean
+craft_computer_fs_is_dir(
+	CraftComputer *self,
+	const gchar   *path
+){
+	g_autofree gchar *real = NULL;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	real = craft_computer_fs_resolve(self, path, FALSE, NULL);
+	return real != NULL && g_file_test(real, G_FILE_TEST_IS_DIR);
+}
+
+/**
+ * craft_computer_fs_is_read_only:
+ * @self: a computer
+ * @path: a program's path
+ *
+ * Returns: whether a program may not write there (rom/, or no such place)
+ */
+gboolean
+craft_computer_fs_is_read_only(
+	CraftComputer *self,
+	const gchar   *path
+){
+	g_autofree gchar *real = NULL;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), TRUE);
+	real = craft_computer_fs_resolve(self, path, TRUE, NULL);
+	return real == NULL;
+}
+
+/**
+ * craft_computer_fs_read:
+ * @self: a computer
+ * @path: a file
+ * @error: return location for a #GError
+ *
+ * Returns: (transfer full) (nullable): the file's bytes
+ */
+GBytes *
+craft_computer_fs_read(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+){
+	g_autofree gchar *real = NULL;
+	GStatBuf st;
+	gchar *data = NULL;
+	gsize len;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	real = craft_computer_fs_resolve(self, path, FALSE, error);
+	if (real == NULL)
+		return NULL;
+	/*
+	 * Fix: CWE-770 Allocation of Resources Without Limits - the whole file
+	 * was read into the server before any runtime saw how large it was (the
+	 * disk quota is up to a gigabyte, and a program may read again and
+	 * again).  A file past the memory a computer may use could never be
+	 * handled by its program anyway, so it is refused up front.
+	 */
+	if (g_stat(real, &st) == 0 && (gsize)st.st_size > self->limits.memory && S_ISREG(st.st_mode))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "file too large for memory");
+		return NULL;
+	}
+	if (g_file_test(real, G_FILE_TEST_IS_DIR) || !g_file_get_contents(real, &data, &len, NULL))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "no such file");
+		return NULL;
+	}
+	return g_bytes_new_take(data, len);
+}
+
+/*
+ * missing_entries:
+ *
+ * How many entries writing to @real would create: itself and every
+ * directory above it that is not there yet (each counts ENTRY_COST).
+ */
+static guint
+missing_entries(
+	const gchar *real
+){
+	g_autofree gchar *probe = g_strdup(real);
+	guint missing = 0;
+
+	while (missing <= MAX_DEPTH && !g_file_test(probe, G_FILE_TEST_EXISTS))
+	{
+		gchar *parent = g_path_get_dirname(probe);
+		gboolean top = (g_strcmp0(parent, probe) == 0);
+
+		missing++;
+		g_free(probe);
+		probe = parent;
+		if (top)
+			break;
+	}
+	return missing;
+}
+
+/**
+ * craft_computer_fs_write:
+ * @self: a computer
+ * @path: a file (its directories are created)
+ * @data: (array length=len): the bytes
+ * @len: how many
+ * @append: add to the end instead of replacing
+ * @error: return location for a #GError
+ *
+ * Writes a file, if what it grows by fits the quota of where it goes.
+ *
+ * Returns: %TRUE when written
+ */
+gboolean
+craft_computer_fs_write(
+	CraftComputer  *self,
+	const gchar    *path,
+	const guint8   *data,
+	gsize           len,
+	gboolean        append,
+	GError        **error
+){
+	g_autofree gchar *real = NULL;
+	g_autofree gchar *dir = NULL;
+	g_autoptr(GMutexLocker) locker = NULL;
+	GStatBuf st;
+	gsize old = 0;
+	gsize growth;
+	FILE *f;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	g_return_val_if_fail(data != NULL || len == 0, FALSE);
+	real = craft_computer_fs_resolve(self, path, TRUE, error);
+	if (real == NULL)
+		return FALSE;
+	/* the shared folder is measured and written by one computer at a time (see shared_lock) */
+	if (in_shared(self, path))
+		locker = g_mutex_locker_new(&shared_lock);
+	if (g_stat(real, &st) == 0)
+	{
+		if (S_ISDIR(st.st_mode))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "is a directory");
+			return FALSE;
+		}
+		old = (gsize)st.st_size;
+	}
+	/*
+	 * Fix: CWE-770 Allocation of Resources Without Limits - the quota
+	 * counts every entry as ENTRY_COST besides its bytes, but a write
+	 * checked only the bytes: with no room left a program could still
+	 * create empty files (and the directories above them) without end, a
+	 * file per call, until the host's inodes were gone.  A new entry is
+	 * checked with its cost.
+	 */
+	growth = (append ? len : (len > old ? len - old : 0));
+	if (growth + (gsize)ENTRY_COST * missing_entries(real) > craft_computer_fs_free_at(self, path))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "out of space");
+		return FALSE;
+	}
+	dir = g_path_get_dirname(real);
+	if (g_mkdir_with_parents(dir, 0755) != 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create the directory");
+		return FALSE;
+	}
+	f = g_fopen(real, append ? "ab" : "wb");
+	if (f == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot open the file");
+		return FALSE;
+	}
+	if (len > 0 && fwrite(data, 1, len, f) != len)
+	{
+		fclose(f);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "write failed");
+		return FALSE;
+	}
+	fclose(f);
+	return TRUE;
+}
+
+static gboolean
+remove_tree(
+	const gchar *path,
+	guint        depth
+){
+	/* Fix: CWE-770 - matches the quota walk's depth; a path cannot be deeper */
+	if (depth > MAX_DEPTH)
+		return FALSE;
+	if (g_file_test(path, G_FILE_TEST_IS_DIR) && !g_file_test(path, G_FILE_TEST_IS_SYMLINK))
+	{
+		g_autoptr(GDir) dir = g_dir_open(path, 0, NULL);
+		const gchar *name;
+
+		while (dir != NULL && (name = g_dir_read_name(dir)) != NULL)
+		{
+			g_autofree gchar *child = g_build_filename(path, name, NULL);
+
+			remove_tree(child, depth + 1);
+		}
+		return g_rmdir(path) == 0;
+	}
+	return g_unlink(path) == 0;
+}
+
+/**
+ * craft_computer_fs_delete:
+ * @self: a computer
+ * @path: a file or directory (with everything in it)
+ * @error: return location for a #GError
+ *
+ * Returns: %TRUE when it is gone
+ */
+gboolean
+craft_computer_fs_delete(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+){
+	g_autofree gchar *real = NULL;
+	g_autofree gchar *root = NULL;
+	g_autofree gchar *shared = NULL;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	real = craft_computer_fs_resolve(self, path, TRUE, error);
+	if (real == NULL)
+		return FALSE;
+	root = craft_computer_fs_resolve(self, "", TRUE, NULL);
+	shared = (self->shared_dir != NULL) ? craft_computer_fs_resolve(self, "shared", TRUE, NULL) : NULL;
+	if (g_strcmp0(real, root) == 0 || g_strcmp0(real, shared) == 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "cannot delete a root");
+		return FALSE;
+	}
+	if (!g_file_test(real, G_FILE_TEST_EXISTS))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "no such file");
+		return FALSE;
+	}
+	if (!remove_tree(real, 0))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot delete it");
+		return FALSE;
+	}
+	return TRUE;
+}
+
+/**
+ * craft_computer_fs_make_dir:
+ * @self: a computer
+ * @path: a directory (its parents are made too)
+ * @error: return location for a #GError
+ *
+ * Returns: %TRUE when it exists afterwards
+ */
+gboolean
+craft_computer_fs_make_dir(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+){
+	g_autofree gchar *real = NULL;
+	g_autoptr(GMutexLocker) locker = NULL;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	real = craft_computer_fs_resolve(self, path, TRUE, error);
+	if (real == NULL)
+		return FALSE;
+	if (in_shared(self, path))
+		locker = g_mutex_locker_new(&shared_lock);
+	/* Fix: CWE-770 - every directory this makes (the parents too) counts, not just one */
+	if (craft_computer_fs_free_at(self, path) < (gsize)ENTRY_COST * missing_entries(real))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "out of space");
+		return FALSE;
+	}
+	if (g_mkdir_with_parents(real, 0755) != 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create the directory");
+		return FALSE;
+	}
+	return TRUE;
+}
+
 /* ── the host API: time and power ────────────────────────────────────── */
+
+/**
+ * craft_computer_real_time:
+ * @self: a computer
+ * @unix_ms: (out): milliseconds since 1970-01-01 UTC
+ * @error: return location for a #GError
+ *
+ * The real time, when the server grants the real_time_clock capability
+ * (programs otherwise know only game time: a server need not tell
+ * players' programs where in the world it is).
+ *
+ * Returns: %TRUE with @unix_ms set, %FALSE with @error when not granted
+ */
+gboolean
+craft_computer_real_time(
+	CraftComputer  *self,
+	gint64         *unix_ms,
+	GError        **error
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	g_return_val_if_fail(unix_ms != NULL, FALSE);
+	if (!self->limits.real_time_clock)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_DENIED, "the real time clock is not enabled on this server");
+		return FALSE;
+	}
+	*unix_ms = g_get_real_time() / 1000;
+	return TRUE;
+}
 
 /**
  * craft_computer_start_timer:
@@ -1157,4 +1954,151 @@ craft_computer_http_get(
 		return 0;
 	g_array_append_val(self->http_times, now);
 	return id;
+}
+
+/* ── the host API: websockets ────────────────────────────────────────── */
+
+#define SOCKETS_MAX (4)
+
+/**
+ * craft_computer_websocket_open:
+ * @self: a computer (during its tick)
+ * @url: a ws or wss URL
+ * @error: return location for a #GError
+ *
+ * Starts connecting, if the server grants the websocket capability (read
+ * live, like http's, so an operator can turn it off at any time).  The
+ * host allow-list, private-range refusal and request rate of http apply.
+ * A computer has at most four sockets open.
+ *
+ * Returns: the socket's id (`websocket_success` or `websocket_failure`
+ *   follows with it; then `websocket_message` and `websocket_closed`),
+ *   or 0 with @error set
+ */
+guint
+craft_computer_websocket_open(
+	CraftComputer  *self,
+	const gchar    *url,
+	GError        **error
+){
+	CraftServer *server;
+	gint64 now = g_get_monotonic_time();
+	gint64 limit;
+	guint id;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	if (self->ctx == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_FAILED, "no server");
+		return 0;
+	}
+	if (g_hash_table_size(self->sockets) >= SOCKETS_MAX)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "too many open websockets");
+		return 0;
+	}
+	server = self->ctx->server;
+	/* the same rate as http: connections in the last minute */
+	while (self->http_times->len > 0 && now - g_array_index(self->http_times, gint64, 0) > 60 * G_USEC_PER_SEC)
+		g_array_remove_index(self->http_times, 0);
+	limit = craft_config_get_int(server->config, "server.computers.capabilities.http.requests_per_minute");
+	if ((gint64)self->http_times->len >= limit)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "too many requests; wait a little");
+		return 0;
+	}
+	id = self->next_request++;
+	if (!craft_computer_net_websocket_open(server, self->id, id, url, error))
+		return 0;
+	g_array_append_val(self->http_times, now);
+	g_hash_table_add(self->sockets, GUINT_TO_POINTER(id));
+	return id;
+}
+
+/**
+ * craft_computer_websocket_send:
+ * @self: a computer (during its tick)
+ * @id: an open socket
+ * @data: (array length=len): the message (sent as text when it is valid
+ *   UTF-8, as binary otherwise)
+ * @len: its length (at most http.max_response_bytes)
+ * @error: return location for a #GError
+ *
+ * Returns: %TRUE when queued for sending
+ */
+gboolean
+craft_computer_websocket_send(
+	CraftComputer  *self,
+	guint           id,
+	const guint8   *data,
+	gsize           len,
+	GError        **error
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	if (self->ctx == NULL || !g_hash_table_contains(self->sockets, GUINT_TO_POINTER(id)))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CLOSED, "no such websocket");
+		return FALSE;
+	}
+	if (self->transmits >= TRANSMITS_PER_TICK)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "too many messages this tick");
+		return FALSE;
+	}
+	self->transmits++;
+	return craft_computer_net_websocket_send(self->ctx->server, self->id, id, data, len, error);
+}
+
+/**
+ * craft_computer_websocket_close:
+ * @self: a computer (during its tick)
+ * @id: a socket
+ *
+ * Closes it; no more events come for it.
+ */
+void
+craft_computer_websocket_close(
+	CraftComputer *self,
+	guint          id
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	if (!g_hash_table_remove(self->sockets, GUINT_TO_POINTER(id)) || self->ctx == NULL)
+		return;
+	craft_computer_net_websocket_close(self->ctx->server, self->id, id);
+}
+
+/**
+ * craft_computer_websocket_is_open:
+ * @self: a computer
+ * @id: a socket id
+ *
+ * The server asks this before it hands the computer a websocket event:
+ * a socket the computer closed (or forgot when it stopped) is closed on
+ * the http thread instead.
+ *
+ * Returns: whether the computer still has that socket
+ */
+gboolean
+craft_computer_websocket_is_open(
+	CraftComputer *self,
+	guint          id
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	return self->on && self->vm != NULL && g_hash_table_contains(self->sockets, GUINT_TO_POINTER(id));
+}
+
+/**
+ * craft_computer_websocket_forget: (skip)
+ * @self: a computer
+ * @id: a socket the http thread closed
+ *
+ * Drops a socket the far end (or the network) closed.
+ */
+void
+craft_computer_websocket_forget(
+	CraftComputer *self,
+	guint          id
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	g_hash_table_remove(self->sockets, GUINT_TO_POINTER(id));
 }

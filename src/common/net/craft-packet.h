@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (4)
+#define CRAFT_PROTOCOL_VERSION (5)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -59,7 +59,8 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_CHUNK: server → client `(iiiay)`: chunk x, y, z and its libregnum
  *   chunk bytes (LVCK)
  * @CRAFT_PACKET_CHUNK_UNLOAD: server → client `(iii)`: forget a chunk
- * @CRAFT_PACKET_BLOCK_CHANGE: server → client `(iiiq)`: x, y, z, block id
+ * @CRAFT_PACKET_BLOCK_CHANGE: server → client `(iiiqq)`: x, y, z, block id,
+ *   block state (0 for most blocks; protocol 5)
  * @CRAFT_PACKET_MOVE: client → server `(dddddb)`: feet x, y, z, yaw, pitch, on ground
  * @CRAFT_PACKET_TELEPORT: server → client `(ddddd)`: x, y, z, yaw, pitch the client must adopt
  * @CRAFT_PACKET_DIG: client → server `(iii)`: break the block

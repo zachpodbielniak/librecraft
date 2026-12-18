@@ -542,6 +542,10 @@ server:
         # Default: "computers-shared".
         directory: "computers-shared"
 
+        # Bytes the shared directory may hold, across all computers.
+        # Range 65536 to 1073741824. Default: 16777216.
+        max_size: 16777216
+
   # Server-side mods (side `server` or `both`).
   mods:
 

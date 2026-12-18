@@ -447,6 +447,8 @@ test_furnace(
 	/* the coal is lit at once (taken from the fuel slot) and the fire shows */
 	BOT_WAIT(b, b->container_burn > 0.0 && b->container[CRAFT_FURNACE_FUEL].count == 0);
 	g_assert_cmpuint(bot_count(b, coal), ==, 0);
+	/* the block itself shows it: state 1, the furnace_lit variant */
+	BOT_WAIT(b, b->last_change[0] == x && b->last_change[1] == 65 && b->last_change[2] == z && b->last_state == 1);
 
 	/* the output slot refuses what a player puts there */
 	command(w, "/give Hero dirt 1");
@@ -903,6 +905,126 @@ test_http(
 	craft_config_set_boolean(w->config, "server.computers.capabilities.http.enabled", FALSE, NULL);
 }
 
+/* the echo side of the websocket test: answers each message in capitals */
+static void
+on_echo_message(
+	SoupWebsocketConnection *conn,
+	gint                     type,
+	GBytes                  *message,
+	gpointer                 data
+){
+	g_autofree gchar *text = g_ascii_strup(g_bytes_get_data(message, NULL), (gssize)g_bytes_get_size(message));
+
+	(void)type;
+	(void)data;
+	soup_websocket_connection_send_text(conn, text);
+}
+
+/* how many connections the echo side has seen closed (its thread bumps it, the test reads it) */
+static gint echo_closed = 0;
+
+static void
+on_echo_closed(
+	SoupWebsocketConnection *conn,
+	gpointer                 data
+){
+	(void)data;
+	g_atomic_int_inc(&echo_closed);
+	g_object_unref(conn);
+}
+
+static void
+echo_handler(
+	SoupServer              *server,
+	SoupServerMessage       *msg,
+	const char              *path,
+	SoupWebsocketConnection *conn,
+	gpointer                 data
+){
+	(void)server;
+	(void)msg;
+	(void)path;
+	(void)data;
+	g_object_ref(conn);
+	g_signal_connect(conn, "message", G_CALLBACK(on_echo_message), NULL);
+	g_signal_connect(conn, "closed", G_CALLBACK(on_echo_closed), NULL);
+}
+
+/* websocket: refused until enabled, then a round trip through the http thread */
+static void
+test_websocket(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	WebServer ws;
+	GThread *thread;
+	g_autoptr(GError) error = NULL;
+	GSList *uris;
+	gint x = w->x + 2;
+	gint z = w->z - 3;
+	g_autofree gchar *place = g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x, z, x, z);
+	g_autofree gchar *talk = NULL;
+	g_autofree gchar *keep = NULL;
+	g_autofree gchar *switch_runtime = NULL;
+
+	(void)data;
+	ws.context = g_main_context_new();
+	g_main_context_push_thread_default(ws.context);
+	ws.server = soup_server_new(NULL, NULL);
+	soup_server_add_websocket_handler(ws.server, "/echo", NULL, NULL, echo_handler, NULL, NULL);
+	g_assert_true(soup_server_listen_local(ws.server, 0, SOUP_SERVER_LISTEN_IPV4_ONLY, &error));
+	g_assert_no_error(error);
+	g_main_context_pop_thread_default(ws.context);
+	uris = soup_server_get_uris(ws.server);
+	ws.port = (guint)g_uri_get_port(uris->data);
+	g_slist_free_full(uris, (GDestroyNotify)g_uri_unref);
+	ws.loop = g_main_loop_new(ws.context, FALSE);
+	thread = g_thread_new("web", web_thread, &ws);
+
+	talk = g_strdup_printf("/type %d 65 %d =(function() local s, err = websocket.open('ws://127.0.0.1:%u/echo') "
+	                       "if not s then return err end s.send('pump oil') local r = s.receive(10) s.close() "
+	                       "return 'got ' .. tostring(r) end)()", x, z, ws.port);
+	command(w, place);
+	open_container(b, x, 65, z, "computer");
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+	/* off by default */
+	command(w, talk);
+	BOT_WAIT(b, screen_has(b, "not enabled"));
+	{
+		const gchar *hosts[] = { "127.0.0.1", NULL };
+
+		craft_config_set_string_list(w->config, "server.computers.capabilities.http.allow_hosts", hosts, NULL);
+	}
+	craft_config_set_boolean(w->config, "server.computers.capabilities.http.deny_private_ranges", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.computers.capabilities.websocket.enabled", TRUE, NULL);
+	command(w, talk);
+	BOT_WAIT(b, screen_has(b, "got PUMP OIL"));
+
+	/*
+	 * A computer stopped from outside its tick (a player switching its
+	 * runtime) closes the sockets it had open: the far end sees the
+	 * connection end, it is not left open until it speaks.
+	 */
+	g_atomic_int_set(&echo_closed, 0);
+	keep = g_strdup_printf("/type %d 65 %d =(function() local s, err = websocket.open('ws://127.0.0.1:%u/echo') "
+	                       "if not s then return err end s.send('stay') local r = s.receive(10) "
+	                       "return 'kept ' .. tostring(r) end)()", x, z, ws.port);
+	command(w, keep);
+	BOT_WAIT(b, screen_has(b, "kept STAY"));
+	g_assert_cmpint(g_atomic_int_get(&echo_closed), ==, 0);
+	switch_runtime = g_strdup_printf("/runtime %d 65 %d tallow", x, z);
+	command(w, switch_runtime);
+	BOT_WAIT(b, g_atomic_int_get(&echo_closed) >= 1);
+
+	g_main_loop_quit(ws.loop);
+	g_thread_join(thread);
+	g_object_unref(ws.server);
+	g_main_loop_unref(ws.loop);
+	g_main_context_unref(ws.context);
+	craft_config_set_boolean(w->config, "server.computers.capabilities.websocket.enabled", FALSE, NULL);
+}
+
 int
 main(
 	int   argc,
@@ -924,5 +1046,6 @@ main(
 	g_test_add("/survival/computer", World, NULL, world_setup, test_computer, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
+	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();
 }

@@ -19,7 +19,7 @@
 | chunk | 32 × 32 × 32 | libregnum's cubic chunks |
 | view distance | 12 chunks around, 6 above and below | =server.performance.view_distance=, =vertical_view_distance= |
 
-768 blocks of height is 24 rows of cubic chunks. Only the rows near a player load, and all-air or all-stone chunks are stored as a single palette entry, so the extra depth (oil reservoirs between -64 and -240) and sky cost almost nothing. Positions far from the origin need libregnum's movement and rendering to use double precision; until that lands (see [[file:../development/upstream.org][upstream work]]) expect jitter tens of thousands of blocks out.
+768 blocks of height is 24 rows of cubic chunks. Only the rows near a player load, and all-air or all-stone chunks are stored as a single palette entry, so the extra depth (oil reservoirs between -64 and -240) and sky cost almost nothing. Far from the origin everything stays exact (0.9.0, libregnum 0.19): players and mobs move with the double-precision mover (=lrg_voxel_world_move_aabb_d()=), and the client renders camera-relative: each frame the render origin is the eye's block, the voxel renderer draws chunks relative to it (=lrg_voxel_renderer_set_origin()=), the light set uploads lights relative to it, and the camera, sky, entities and outlines are drawn in that render space. [[file:../images/m3b-far-precision.png]] shows a wall built at x = z = 1,000,000.
 
 * Generation
 :PROPERTIES:
@@ -50,3 +50,11 @@ Generation is pure: the same seed gives the same chunk in any order on any threa
 :CUSTOM_ID: blocks
 :END:
 =data/blocks.yaml= is a libregnum block registry: a block's id is its position. Append only. Today's 34 blocks are terrain (stone, dirt, grass, sand, gravel, clay, snow, ice, bedrock, water, lava, sandstone, deepslate, obsidian), wood and plants, ores (coal, iron, copper, tin, gold, oil shale), building blocks (cobblestone, stone bricks, bricks, glass, concrete, steel) and light (torch, lamp). They are coloured, not textured, until the asset pass.
+
+** Block state
+:PROPERTIES:
+:CUSTOM_ID: block-state
+:END:
+Since 0.9.0 (libregnum 0.19) every voxel may carry a 16-bit state beside its id (a separate palette-compressed layer, free for chunks without states). Setting a block resets its state. The registry maps (block, state) to the block whose looks are drawn: =furnace= lists =variants: { 1: furnace_lit }=, so a burning furnace shows orange while collision and light stay the furnace's. A block entity says what state its block should show (=CraftBlockEntityClass.block_state=); after each tick the region writes it into the world and sends a BLOCK_CHANGE with the state, and the chunk is saved with it. [[file:../images/m3b-furnace-lit-state.png]]
+
+=furnace_lit= exists only to be drawn; it is listed (and creative players can place it, as a plain block) because every block is also an item.

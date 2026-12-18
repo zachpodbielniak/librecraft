@@ -697,8 +697,10 @@ craft_client_draw_entities(
 	{
 		CraftClientEntity *e = v;
 		gdouble f = MIN(1.0, (now - e->moved_at) / 50000.0);
-		Vector3 p = { (gfloat)(e->prev[0] + (e->pos[0] - e->prev[0]) * f), (gfloat)(e->prev[1] + (e->pos[1] - e->prev[1]) * f),
-		              (gfloat)(e->prev[2] + (e->pos[2] - e->prev[2]) * f) };
+		/* render space: relative to the frame's origin (see draw_world) */
+		Vector3 p = { (gfloat)(e->prev[0] + (e->pos[0] - e->prev[0]) * f - self->origin[0]),
+		              (gfloat)(e->prev[1] + (e->pos[1] - e->prev[1]) * f - self->origin[1]),
+		              (gfloat)(e->prev[2] + (e->pos[2] - e->prev[2]) * f - self->origin[2]) };
 		gfloat age = (gfloat)((now - e->born) / 1e6);
 		gfloat yaw = (gfloat)(e->yaw * G_PI / 180.0);
 		Vector3 fwd = { -sinf(yaw), 0.0f, -cosf(yaw) };

@@ -19,6 +19,9 @@
  *   craft.fill     {world?, min, max, block, force?}          fill a box
  *   craft.replace  {world?, min, max, from, to, force?}       replace in a box
  *
+ * The same operations have a panel, "Librecraft" (View > Panels): two
+ * corners, a block (or from/to) and buttons, with the answer below.
+ *
  * `world` defaults to the editor's project directory.  Edits refuse while
  * the editor holds unsaved voxel edits of that world (pass force: true to
  * drop them); afterwards the world is reloaded so the viewport shows the
@@ -316,6 +319,219 @@ method_replace(
 	return finish_edit(app, edit, rv, craft_world_edit_replace(edit, &min, &max, from, to, error), error);
 }
 
+/* ── the panel ───────────────────────────────────────────────────────── */
+
+/*
+ * CraftEditorPanel:
+ *
+ * The widgets of the Librecraft panel.  Owned by the panel widget (freed
+ * when it is destroyed); the editor app outlives it.
+ */
+typedef struct
+{
+	LrgEditorApp *app;
+	LrgTextInput *min;
+	LrgTextInput *max;
+	LrgTextInput *block;
+	LrgTextInput *to;
+	LrgLabel     *result;
+} CraftEditorPanel;
+
+/* "x y z" (spaces or commas) as a JSON array member of @params */
+static gboolean
+put_pos(
+	JsonObject   *params,
+	const gchar  *name,
+	const gchar  *text,
+	GError      **error
+){
+	g_auto(GStrv) parts = g_strsplit_set(text != NULL ? text : "", " ,", -1);
+	JsonArray *a = json_array_new();
+	guint i;
+
+	for (i = 0; parts[i] != NULL; i++)
+	{
+		gchar *end = NULL;
+		gint64 v;
+
+		if (*parts[i] == '\0')
+			continue;
+		v = g_ascii_strtoll(parts[i], &end, 10);
+		if (end == NULL || *end != '\0')
+			break;
+		json_array_add_int_element(a, v);
+	}
+	if (parts[i] != NULL || json_array_get_length(a) != 3)
+	{
+		json_array_unref(a);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: type three numbers, x y z", name);
+		return FALSE;
+	}
+	json_object_set_array_member(params, name, a);
+	return TRUE;
+}
+
+typedef JsonNode *(*MethodFunc) (LrgEditorServer *server, JsonObject *params, gpointer user_data, GError **error);
+
+/* runs @method with what the panel holds and shows the answer */
+static void
+panel_run(
+	CraftEditorPanel *p,
+	MethodFunc        method,
+	gboolean          box,
+	const gchar      *block_key,
+	const gchar      *to_key
+){
+	g_autoptr(JsonObject) params = json_object_new();
+	g_autoptr(GError) error = NULL;
+	g_autoptr(JsonNode) out = NULL;
+	g_autofree gchar *text = NULL;
+
+	if (box && (!put_pos(params, "min", lrg_text_input_get_text(p->min), &error) ||
+	            !put_pos(params, "max", lrg_text_input_get_text(p->max), &error)))
+	{
+		lrg_label_set_text(p->result, error->message);
+		return;
+	}
+	if (block_key != NULL)
+		json_object_set_string_member(params, block_key, lrg_text_input_get_text(p->block));
+	if (to_key != NULL)
+		json_object_set_string_member(params, to_key, lrg_text_input_get_text(p->to));
+	out = method(NULL, params, p->app, &error);
+	if (out == NULL)
+	{
+		lrg_label_set_text(p->result, error != NULL ? error->message : "failed");
+		return;
+	}
+	text = json_to_string(out, TRUE);
+	lrg_label_set_text(p->result, text);
+}
+
+static void
+on_info(
+	LrgWidget *button,
+	gpointer   data
+){
+	(void)button;
+	panel_run(data, method_info, FALSE, NULL, NULL);
+}
+
+static void
+on_count(
+	LrgWidget *button,
+	gpointer   data
+){
+	(void)button;
+	panel_run(data, method_count, TRUE, NULL, NULL);
+}
+
+static void
+on_fill(
+	LrgWidget *button,
+	gpointer   data
+){
+	(void)button;
+	panel_run(data, method_fill, TRUE, "block", NULL);
+}
+
+static void
+on_replace(
+	LrgWidget *button,
+	gpointer   data
+){
+	(void)button;
+	panel_run(data, method_replace, TRUE, "from", "to");
+}
+
+/* adds @child (transfer full) to @box: the container keeps its own reference */
+static void
+adopt(
+	LrgContainer *box,
+	gpointer      child
+){
+	lrg_container_add_child(box, LRG_WIDGET(child));
+	g_object_unref(child);
+}
+
+/* a captioned row: the caption, then @child (transfer none: the caller adopts nothing) */
+static void
+add_row(
+	LrgContainer *box,
+	const gchar  *caption,
+	LrgWidget    *child
+){
+	LrgHBox *row = lrg_hbox_new();
+
+	lrg_container_set_spacing(LRG_CONTAINER(row), 6.0f);
+	adopt(LRG_CONTAINER(row), lrg_label_new(caption));
+	lrg_container_add_child(LRG_CONTAINER(row), child);
+	adopt(box, row);
+}
+
+static LrgButton *
+add_button(
+	LrgContainer     *row,
+	const gchar      *label,
+	GCallback         handler,
+	CraftEditorPanel *p
+){
+	LrgButton *b = lrg_button_new(label);
+
+	g_signal_connect(b, "clicked", handler, p);
+	adopt(row, b);
+	return b;
+}
+
+/*
+ * add_panel:
+ *
+ * Builds the Librecraft panel and docks it beside the inspector.  The
+ * state struct lives as long as the panel's content box.
+ */
+static void
+add_panel(
+	LrgEditorApp *app
+){
+	CraftEditorPanel *p = g_new0(CraftEditorPanel, 1);
+	LrgVBox *box = lrg_vbox_new();
+	LrgHBox *buttons = lrg_hbox_new();
+	LrgDockPanel *panel;
+
+	p->app = app;
+	g_object_set_data_full(G_OBJECT(box), "craft-panel", p, g_free);
+	lrg_container_set_spacing(LRG_CONTAINER(box), 6.0f);
+	lrg_container_set_padding(LRG_CONTAINER(box), 8.0f);
+	adopt(LRG_CONTAINER(box), lrg_label_new("Bulk edits of the saved world"));
+	p->min = lrg_text_input_new_with_placeholder("x y z");
+	p->max = lrg_text_input_new_with_placeholder("x y z");
+	p->block = lrg_text_input_new_with_placeholder("stone (fill), or from (replace)");
+	p->to = lrg_text_input_new_with_placeholder("air (replace: to)");
+	add_row(LRG_CONTAINER(box), "corner", LRG_WIDGET(p->min));
+	add_row(LRG_CONTAINER(box), "corner", LRG_WIDGET(p->max));
+	add_row(LRG_CONTAINER(box), "block ", LRG_WIDGET(p->block));
+	add_row(LRG_CONTAINER(box), "to    ", LRG_WIDGET(p->to));
+	/* the rows hold the inputs now; the panel's pointers are borrowed */
+	g_object_unref(p->min);
+	g_object_unref(p->max);
+	g_object_unref(p->block);
+	g_object_unref(p->to);
+	lrg_container_set_spacing(LRG_CONTAINER(buttons), 6.0f);
+	add_button(LRG_CONTAINER(buttons), "Info", G_CALLBACK(on_info), p);
+	add_button(LRG_CONTAINER(buttons), "Count", G_CALLBACK(on_count), p);
+	add_button(LRG_CONTAINER(buttons), "Fill", G_CALLBACK(on_fill), p);
+	add_button(LRG_CONTAINER(buttons), "Replace", G_CALLBACK(on_replace), p);
+	adopt(LRG_CONTAINER(box), buttons);
+	p->result = lrg_label_new("");
+	adopt(LRG_CONTAINER(box), p->result);
+
+	panel = lrg_dock_panel_new("librecraft", "Librecraft");
+	lrg_dock_panel_set_closable(panel, TRUE);
+	lrg_dock_panel_set_child(panel, LRG_WIDGET(box));
+	g_object_unref(box);
+	lrg_editor_app_add_panel(app, panel, "tab:inspector");
+	g_object_unref(panel);
+}
+
 /* ── the editor hook ─────────────────────────────────────────────────── */
 
 static gboolean
@@ -326,6 +542,7 @@ librecraft_editor_init(
 	LrgEditorServer *server = lrg_editor_app_get_server(app);
 
 	(void)error;
+	add_panel(app);
 	if (server == NULL)
 		return TRUE;
 	lrg_editor_server_register_method(server, "craft.info", method_info, app, NULL);

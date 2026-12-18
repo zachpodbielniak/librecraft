@@ -412,3 +412,115 @@ craft_item_registry_get_names(
 	g_ptr_array_add(out, NULL);
 	return (gchar **)g_ptr_array_free(out, FALSE);
 }
+
+/* ── saved contents by name ──────────────────────────────────────────── */
+
+/*
+ * Item ids are positions (the blocks, then items.yaml), so a block added
+ * to blocks.yaml moves every later item.  Saved contents therefore carry
+ * the names too: `items` `a(qqq)` (id, count, damage) is joined by
+ * `item-names` `as`, one name per entry, and loading prefers the names.
+ */
+
+/**
+ * craft_item_registry_name_state_items:
+ * @self: the item registry the ids are from
+ * @state: (transfer floating): a saved block entity `a{sv}`
+ *
+ * Returns: (transfer full): @state with `item-names` added for its
+ *   `items` (or @state itself, referenced, when it has none)
+ */
+GVariant *
+craft_item_registry_name_state_items(
+	CraftItemRegistry *self,
+	GVariant          *state
+){
+	g_autoptr(GVariant) owned = NULL;
+	g_autoptr(GVariant) items = NULL;
+	GVariantDict dict;
+	GVariantBuilder names;
+	GVariantIter iter;
+	guint16 item;
+	guint16 count;
+	guint16 damage;
+
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), NULL);
+	g_return_val_if_fail(state != NULL, NULL);
+	/* a floating state (straight from craft_block_entity_save()) is taken over */
+	owned = g_variant_ref_sink(state);
+	items = g_variant_lookup_value(owned, "items", G_VARIANT_TYPE("a(qqq)"));
+	if (items == NULL)
+		return g_variant_ref(owned);
+	g_variant_builder_init(&names, G_VARIANT_TYPE("as"));
+	g_variant_iter_init(&iter, items);
+	while (g_variant_iter_next(&iter, "(qqq)", &item, &count, &damage))
+	{
+		const CraftItemDef *def = (item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self, item) : NULL;
+
+		g_variant_builder_add(&names, "s", def != NULL ? def->name : "");
+	}
+	g_variant_dict_init(&dict, owned);
+	g_variant_dict_insert_value(&dict, "item-names", g_variant_builder_end(&names));
+	return g_variant_ref_sink(g_variant_dict_end(&dict));
+}
+
+/**
+ * craft_item_registry_resolve_state_items:
+ * @self: the item registry to load into
+ * @state: (transfer floating): a saved block entity `a{sv}`
+ *
+ * The other way: when @state has `item-names`, its `items` get the ids
+ * those names have now (an unknown name empties its slot, with a
+ * warning).  Older saves without names keep their ids.
+ *
+ * Returns: (transfer full): the state to load
+ */
+GVariant *
+craft_item_registry_resolve_state_items(
+	CraftItemRegistry *self,
+	GVariant          *state
+){
+	g_autoptr(GVariant) owned = NULL;
+	g_autoptr(GVariant) items = NULL;
+	g_autoptr(GVariant) names = NULL;
+	GVariantDict dict;
+	GVariantBuilder out;
+	gsize i;
+
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), NULL);
+	g_return_val_if_fail(state != NULL, NULL);
+	/* a floating state (straight from craft_block_entity_save()) is taken over */
+	owned = g_variant_ref_sink(state);
+	items = g_variant_lookup_value(owned, "items", G_VARIANT_TYPE("a(qqq)"));
+	names = g_variant_lookup_value(owned, "item-names", G_VARIANT_TYPE("as"));
+	if (items == NULL || names == NULL || g_variant_n_children(names) != g_variant_n_children(items))
+		return g_variant_ref(owned);
+	g_variant_builder_init(&out, G_VARIANT_TYPE("a(qqq)"));
+	for (i = 0; i < g_variant_n_children(items); i++)
+	{
+		guint16 item;
+		guint16 count;
+		guint16 damage;
+		const gchar *name;
+
+		g_variant_get_child(items, i, "(qqq)", &item, &count, &damage);
+		g_variant_get_child(names, i, "&s", &name);
+		if (*name == '\0')
+			item = CRAFT_ITEM_NONE;
+		else
+		{
+			item = craft_item_registry_lookup(self, name);
+			if (item == CRAFT_ITEM_NONE)
+			{
+				g_warning("saved contents: unknown item \"%s\" dropped", name);
+				count = 0;
+				damage = 0;
+			}
+		}
+		g_variant_builder_add(&out, "(qqq)", item, item == CRAFT_ITEM_NONE ? 0 : count, damage);
+	}
+	g_variant_dict_init(&dict, owned);
+	g_variant_dict_insert_value(&dict, "items", g_variant_builder_end(&out));
+	return g_variant_ref_sink(g_variant_dict_end(&dict));
+}
+

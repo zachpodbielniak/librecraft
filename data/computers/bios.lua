@@ -192,6 +192,34 @@ function http.get(url)
   end
 end
 
+-- websocket.open(url): waits until connected; returns a socket or nil, reason.
+-- socket.send(text), socket.receive([timeout]) -> message or nil when
+-- closed or timed out, socket.close()
+function websocket.open(url)
+  local id, err = websocket.connect(url)
+  if not id then return nil, err end
+  while true do
+    local e, rid, a = os.pullEvent()
+    if e == "websocket_success" and rid == id then break end
+    if e == "websocket_failure" and rid == id then return nil, a end
+  end
+  local closed = false
+  local s = {}
+  function s.send(text) return websocket.send(id, text) end
+  function s.receive(timeout)
+    if closed then return nil end
+    local timer = timeout and os.startTimer(timeout)
+    while true do
+      local e, rid, a = os.pullEvent()
+      if e == "websocket_message" and rid == id then return a end
+      if e == "websocket_closed" and rid == id then closed = true; return nil end
+      if e == "timer" and rid == timer then return nil end
+    end
+  end
+  function s.close() closed = true; websocket.close(id) end
+  return s
+end
+
 -- modem.receive(channel [, timeout]): the next message on a channel
 function modem.receive(channel, timeout)
   local timer = timeout and os.startTimer(timeout)

@@ -9,9 +9,9 @@
 | Path | Content |
 |------+---------|
 | =level.yaml= | =format= (the save format version), name, seed, generator, =min_y=, =max_y=, border, spawn, default game mode, difficulty, hardcore, time, creation date, version |
-| =regions/r.X.Y.Z.rvreg= | libregnum region files: 16³ chunks each, zlib-compressed chunks with checksums, written atomically. Only chunks that changed are stored; the rest regenerate from the seed |
+| =regions/r.X.Y.Z.rvreg= | libregnum region files (format 2 since libregnum 0.19): the names of the block ids they use, then 16³ chunks each, zlib-compressed with checksums, written atomically. Chunks may carry block states (a lit furnace). Only chunks that changed are stored; the rest regenerate from the seed |
 | =players/<name>.yaml= | position, look, game mode, health, food, inventory |
-| =blockdata/s.SX.SZ.gvariant= | block entities (chests, furnaces: kind and state as a vardict) and pending block ticks (flowing fluids: ticks left) of every chunk of one 4 × 4 chunk-column section that has any; GVariant =a((iii)v)= keyed by chunk, each value =(a(iiisa{sv})a(iiiu))=; written atomically, removed when empty |
+| =blockdata/s.SX.SZ.gvariant= | block entities (chests, furnaces: kind and state as a vardict; contents as =items= =a(qqq)= ids plus =item-names= =as=, loaded by name) and pending block ticks (flowing fluids: ticks left) of every chunk of one 4 × 4 chunk-column section that has any; GVariant =a((iii)v)= keyed by chunk, each value =(a(iiisa{sv})a(iiiu))=; written atomically, removed when empty |
 | =world.rvworld= | the world as a libregnum voxel world (blocks, recipe, seed, =regions=) |
 | =world.rlevel= | a libregnum level with one =voxel-world= node, for lrgeditor |
 | =editor/= | copies of =blocks.yaml= and the generator recipe the =.rvworld= names |
@@ -19,7 +19,7 @@
 | =computers/<id>/= | each computer's files (=id= is 8 hex digits, kept in the computer's block data) |
 | =session.lock= | held (flock) by the server or editor that has the world open |
 
-Block ids in region files are positions in =data/blocks.yaml=; blocks are only ever appended. A name-to-id palette stored with the regions (so mods can add and remove blocks safely) is on the upstream list for libregnum.
+Block ids are positions in =data/blocks.yaml= and item ids are the blocks followed by =data/items.yaml=; both lists are only ever appended to. Saves no longer depend on that: region files name their blocks and are remapped by name when they load (a block that no longer exists becomes air, with a warning), players' inventories and block entities' contents name their items. A remapped chunk is written back in the new ids.
 
 * Format versions and upgrades
 :PROPERTIES:
@@ -34,6 +34,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 3 | 0.4.0 | =blockdata/= for block entities and block ticks (the converter creates it empty; a furnace placed in format 2 gets its state the first time it is used) |
 | 4 | 0.5.0 | =oil.yaml= (the converter writes an empty one) |
 | 5 | 0.6.0 | =computers/= for computer files (the converter creates it) |
+| 6 | 0.9.0 | region files name their blocks and chunks may hold block states (the converter rewrites every stored chunk through a store that knows the names); block entities' contents carry item names (the converter renumbers format-5 contents for the one block 0.9.0 added, =furnace_lit=, then names them) |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

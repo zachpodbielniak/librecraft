@@ -475,21 +475,18 @@ craft_entity_physics(
 ){
 	CraftEntityPrivate *p = PRIV(self);
 	gdouble dt = craft_entity_tick_get_dt(ctx);
-	gfloat feet[3];
-	gfloat motion[3];
-	LrgVoxelMove mv;
+	gdouble motion[3];
+	LrgVoxelMoveD mv;
 
 	p->vel[1] = MAX(p->vel[1] - gravity * dt, -60.0);
-	feet[0] = (gfloat)p->pos[0];
-	feet[1] = (gfloat)p->pos[1];
-	feet[2] = (gfloat)p->pos[2];
-	motion[0] = (gfloat)(p->vel[0] * dt);
-	motion[1] = (gfloat)(p->vel[1] * dt);
-	motion[2] = (gfloat)(p->vel[2] * dt);
-	if (motion[0] == 0.0f && motion[1] == 0.0f && motion[2] == 0.0f)
+	motion[0] = p->vel[0] * dt;
+	motion[1] = p->vel[1] * dt;
+	motion[2] = p->vel[2] * dt;
+	if (motion[0] == 0.0 && motion[1] == 0.0 && motion[2] == 0.0)
 		return;
-	lrg_voxel_world_move_aabb(craft_entity_tick_get_world(ctx), feet, (gfloat)p->half_width, (gfloat)p->height,
-	                          motion, (gfloat)step_height, &mv);
+	/* in double: mobs far from the origin collide as exactly as near it */
+	lrg_voxel_world_move_aabb_d(craft_entity_tick_get_world(ctx), p->pos, p->half_width, p->height,
+	                            motion, step_height, &mv);
 	if (fabs(mv.position[0] - p->pos[0]) > 1e-4 || fabs(mv.position[1] - p->pos[1]) > 1e-4 ||
 	    fabs(mv.position[2] - p->pos[2]) > 1e-4)
 		p->moved = TRUE;

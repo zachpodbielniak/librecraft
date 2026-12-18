@@ -28,7 +28,7 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 
 ## Build and test
 
-- `make` builds libregnum (with our yaml-glib and crispy) and everything here. `make tests` builds and runs the suite. `make help` lists every target.
+- `make` builds libregnum (with our yaml-glib and crispy), tallow's libtallow-suet (`make -C deps/tallow suet`) and everything here. `make tests` builds and runs the suite. `make help` lists every target.
 - Never `make -j clean all`: run `make clean` then `make`.
 - Zero warnings, always (`-Wall -Wextra -Werror` and more in `config.mk`). Fix warnings in the code; never add `-Wno-*`.
 - `make list-deps` prints the build packages; `make install-deps` refuses on ostree/bootc hosts (Immutablue): packages go into the image build.

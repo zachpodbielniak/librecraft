@@ -26,6 +26,7 @@ typedef struct
 	GHashTable   *players;  /* other player ids seen */
 	guint         block_changes;
 	gint          last_change[4];
+	guint16       last_state;    /* the state of the last block change */
 	gchar        *mode;
 } Bot;
 
@@ -179,7 +180,7 @@ bot_pump(
 			{
 				guint16 id;
 
-				g_variant_get(body, "(iiiq)", &b->last_change[0], &b->last_change[1], &b->last_change[2], &id);
+				g_variant_get(body, "(iiiqq)", &b->last_change[0], &b->last_change[1], &b->last_change[2], &id, &b->last_state);
 				b->last_change[3] = id;
 				b->block_changes++;
 				break;
@@ -492,6 +493,99 @@ test_regions(void)
 	rm_rf(dir);
 }
 
+typedef struct
+{
+	GMutex lock;
+	guint  slow_ticks;    /* ticks of the region holding South */
+	guint  fast_ticks;    /* ticks of the region holding North */
+} LagCount;
+
+/* South's region takes 300 ms a tick; North's is quick */
+static void
+lag_hook(
+	CraftServer *server,
+	guint        region,
+	const gchar *player,
+	gpointer     data
+){
+	LagCount *c = data;
+
+	(void)server;
+	(void)region;
+	g_mutex_lock(&c->lock);
+	if (g_strcmp0(player, "South") == 0)
+		c->slow_ticks++;
+	else if (g_strcmp0(player, "North") == 0)
+		c->fast_ticks++;
+	g_mutex_unlock(&c->lock);
+	if (g_strcmp0(player, "South") == 0)
+		g_usleep(300 * 1000);
+}
+
+/* a region that lags slows only itself: the others keep their 20 ticks a second */
+static void
+test_region_lag(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(CraftConfig) config = test_config("void");
+	g_autoptr(CraftServer) server = craft_server_new(config, dir);
+	g_autoptr(GError) error = NULL;
+	CraftServerStats st;
+	LagCount count;
+	Bot *a;
+	Bot *b;
+	guint n;
+	guint fast0;
+	guint slow0;
+	gint64 t0;
+
+	memset(&count, 0, sizeof(count));
+	g_mutex_init(&count.lock);
+	craft_server_set_region_tick_hook(server, lag_hook, &count);
+	g_assert_true(craft_server_start(server, FALSE, &error));
+	a = join_local(server, "North");
+	b = join_local(server, "South");
+	WAIT_FOR(a, a->id != 0);
+	WAIT_FOR(b, b->id != 0);
+	for (n = 1; n <= 20; n++)
+	{
+		craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0],
+		                                                 b->spawn[1], b->spawn[2] + n * 50.0, 0.0, 0.0, FALSE));
+		bot_pump(b, 60);
+	}
+	for (n = 0; n < 200; n++, bot_pump(a, 25))
+	{
+		craft_server_get_stats(server, &st);
+		if (st.regions == 2)
+			break;
+	}
+	g_assert_cmpuint(st.regions, ==, 2);
+
+	/* two seconds: North's region ticks about 40 times, South's about 6 */
+	g_mutex_lock(&count.lock);
+	fast0 = count.fast_ticks;
+	slow0 = count.slow_ticks;
+	g_mutex_unlock(&count.lock);
+	t0 = g_get_monotonic_time();
+	while (g_get_monotonic_time() - t0 < 2 * G_USEC_PER_SEC)
+		bot_pump(a, 50);
+	g_mutex_lock(&count.lock);
+	g_assert_cmpuint(count.fast_ticks - fast0, >=, 25);
+	g_assert_cmpuint(count.slow_ticks - slow0, <=, 10);
+	g_mutex_unlock(&count.lock);
+	craft_server_get_stats(server, &st);
+	g_assert_cmpuint(st.lagged_ticks, >, 0);
+	/* the full global phase still runs: a command gets its answer */
+	craft_connection_send(a->conn, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/list"));
+	WAIT_FOR(a, chat_contains(a, "2 online"));
+
+	bot_free(a);
+	bot_free(b);
+	craft_server_stop(server, NULL);
+	g_mutex_clear(&count.lock);
+	rm_rf(dir);
+}
+
 static void
 on_connected(
 	GObject      *source,
@@ -651,6 +745,7 @@ main(
 	g_test_add_func("/server/play", test_play);
 	g_test_add_func("/server/persistence", test_persistence);
 	g_test_add_func("/server/regions", test_regions);
+	g_test_add_func("/server/region-lag", test_region_lag);
 	g_test_add_func("/server/tcp", test_tcp);
 	g_test_add_func("/server/world-edit", test_world_edit);
 	return g_test_run();

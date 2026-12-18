@@ -425,6 +425,14 @@ craft_furnace_tick(
 	craft_furnace_step(CRAFT_FURNACE(entity));
 }
 
+/* a burning furnace shows its lit variant (blocks.yaml: furnace variants) */
+static guint16
+craft_furnace_block_state(
+	CraftBlockEntity *entity
+){
+	return craft_furnace_is_burning(CRAFT_FURNACE(entity)) ? 1 : 0;
+}
+
 static void
 craft_furnace_save(
 	CraftBlockEntity *entity,
@@ -499,6 +507,7 @@ craft_furnace_class_init(
 	be->load = craft_furnace_load;
 	be->accepts = craft_furnace_accepts;
 	be->describe = craft_furnace_describe;
+	be->block_state = craft_furnace_block_state;
 }
 
 static void

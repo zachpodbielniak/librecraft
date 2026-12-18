@@ -37,6 +37,9 @@ G_BEGIN_DECLS
  * @CRAFT_COMPUTER_VM_HALTED: the program ended (the computer turns off)
  * @CRAFT_COMPUTER_VM_FAILED: the program raised an error, or ran too long
  *   without yielding, or ran out of memory
+ * @CRAFT_COMPUTER_VM_RUNNING: the program used its share of this tick and
+ *   wants to go on: it is resumed with no event on the next tick (runtimes
+ *   that can pause anywhere: tallow, crispy)
  *
  * What a runtime reports after running a program until it stops.
  */
@@ -44,7 +47,8 @@ typedef enum
 {
 	CRAFT_COMPUTER_VM_WAITING,
 	CRAFT_COMPUTER_VM_HALTED,
-	CRAFT_COMPUTER_VM_FAILED
+	CRAFT_COMPUTER_VM_FAILED,
+	CRAFT_COMPUTER_VM_RUNNING
 } CraftComputerVmStatus;
 
 typedef struct _CraftComputer CraftComputer;
@@ -58,8 +62,10 @@ G_DECLARE_INTERFACE(CraftComputerVm, craft_computer_vm, CRAFT, COMPUTER_VM, GObj
  * @boot: loads the BIOS (a program in the runtime's language) for
  *   @computer; the host API binds to it
  * @resume: runs the program with @event (`(sav)`: name and arguments, or
- *   %NULL to start) until it waits again, ends or fails, executing at most
- *   @budget instructions (going past is a failure: "too long without
+ *   %NULL to start, or to go on after %CRAFT_COMPUTER_VM_RUNNING) until it
+ *   waits again, ends or fails, executing at most @budget instructions; a
+ *   runtime that can pause returns %CRAFT_COMPUTER_VM_RUNNING when the
+ *   budget is used up, one that cannot fails ("too long without
  *   yielding"); a waiting program's filter goes to @filter
  *
  * A sandboxed language runtime for computers.  Runtimes run only what
@@ -105,6 +111,23 @@ craft_computer_vm_lua_new(
 	gsize max_memory
 );
 
+#define CRAFT_TYPE_COMPUTER_VM_TALLOW (craft_computer_vm_tallow_get_type())
+G_DECLARE_FINAL_TYPE(CraftComputerVmTallow, craft_computer_vm_tallow, CRAFT, COMPUTER_VM_TALLOW, GObject)
+
+CraftComputerVm *
+craft_computer_vm_tallow_new(
+	gsize max_memory
+);
+
+#define CRAFT_TYPE_COMPUTER_VM_CRISPY (craft_computer_vm_crispy_get_type())
+G_DECLARE_FINAL_TYPE(CraftComputerVmCrispy, craft_computer_vm_crispy, CRAFT, COMPUTER_VM_CRISPY, GObject)
+
+CraftComputerVm *
+craft_computer_vm_crispy_new(
+	const gchar *cache_dir,
+	const gchar *include_dir
+);
+
 /* ── the computer ────────────────────────────────────────────────────── */
 
 #define CRAFT_TYPE_COMPUTER (craft_computer_get_type())
@@ -112,18 +135,60 @@ G_DECLARE_FINAL_TYPE(CraftComputer, craft_computer, CRAFT, COMPUTER, CraftBlockE
 
 /**
  * CraftComputerLimits:
- * @instructions: instructions a program may run between two yields
+ * @instructions: instructions a program may run between two yields (one
+ *   tick's slice for runtimes that can pause)
  * @memory: bytes a program may use
  * @disk: bytes of files a computer may keep
+ * @runtimes: the runtimes the server allows, a #CraftComputerRuntime mask
+ * @default_runtime: the runtime a new computer gets
+ * @real_time_clock: programs may read the real date and time
+ * @shared_max: bytes the shared folder (/shared) may hold; 0: no shared
+ *   folder
+ * @shared_dir: (nullable) (type filename): the shared folder, inside the
+ *   world (the server owns the string, for as long as it runs)
+ * @native_cache: (nullable) (type filename): where crispy runtimes put
+ *   compiled programs
  *
  * What the server allows one computer.
  */
 typedef struct
 {
-	guint64 instructions;
-	gsize   memory;
-	gsize   disk;
+	guint64      instructions;
+	gsize        memory;
+	gsize        disk;
+	guint        runtimes;
+	guint        default_runtime;
+	gboolean     real_time_clock;
+	gsize        shared_max;
+	const gchar *shared_dir;
+	const gchar *native_cache;
 } CraftComputerLimits;
+
+/**
+ * CraftComputerRuntime:
+ * @CRAFT_COMPUTER_RUNTIME_LUA: sandboxed Lua (LuaJIT, the JIT off)
+ * @CRAFT_COMPUTER_RUNTIME_TALLOW: sandboxed tallow (the suet VM)
+ * @CRAFT_COMPUTER_RUNTIME_CRISPY: native C compiled by crispy: no
+ *   sandbox, opt-in only
+ *
+ * The languages a computer can run; also flags, for what a server allows.
+ */
+typedef enum
+{
+	CRAFT_COMPUTER_RUNTIME_LUA    = 1 << 0,
+	CRAFT_COMPUTER_RUNTIME_TALLOW = 1 << 1,
+	CRAFT_COMPUTER_RUNTIME_CRISPY = 1 << 2
+} CraftComputerRuntime;
+
+const gchar *
+craft_computer_runtime_to_string(
+	CraftComputerRuntime runtime
+);
+
+CraftComputerRuntime
+craft_computer_runtime_from_string(
+	const gchar *name
+);
 
 void
 craft_computer_configure(
@@ -218,6 +283,87 @@ craft_computer_fs_free(
 	CraftComputer *self
 );
 
+gsize
+craft_computer_fs_free_at(
+	CraftComputer *self,
+	const gchar   *path
+);
+
+GPtrArray *
+craft_computer_fs_list(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+);
+
+gboolean
+craft_computer_fs_exists(
+	CraftComputer *self,
+	const gchar   *path
+);
+
+gboolean
+craft_computer_fs_is_dir(
+	CraftComputer *self,
+	const gchar   *path
+);
+
+gboolean
+craft_computer_fs_is_read_only(
+	CraftComputer *self,
+	const gchar   *path
+);
+
+GBytes *
+craft_computer_fs_read(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+);
+
+gboolean
+craft_computer_fs_write(
+	CraftComputer  *self,
+	const gchar    *path,
+	const guint8   *data,
+	gsize           len,
+	gboolean        append,
+	GError        **error
+);
+
+gboolean
+craft_computer_fs_delete(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+);
+
+gboolean
+craft_computer_fs_make_dir(
+	CraftComputer  *self,
+	const gchar    *path,
+	GError        **error
+);
+
+gboolean
+craft_computer_real_time(
+	CraftComputer  *self,
+	gint64         *unix_ms,
+	GError        **error
+);
+
+CraftComputerRuntime
+craft_computer_get_runtime(
+	CraftComputer *self
+);
+
+gboolean
+craft_computer_set_runtime(
+	CraftComputer         *self,
+	CraftComputerRuntime   runtime,
+	GError               **error
+);
+
 guint
 craft_computer_start_timer(
 	CraftComputer *self,
@@ -244,6 +390,15 @@ CraftBlockEntity *
 craft_computer_peripheral(
 	CraftComputer *self,
 	const gchar   *side
+);
+
+GVariant *
+craft_computer_peripheral_call(
+	CraftComputer  *self,
+	const gchar    *side,
+	const gchar    *method,
+	GVariant       *args,
+	GError        **error
 );
 
 CraftBlockEntity *
@@ -282,6 +437,34 @@ craft_computer_http_get(
 	CraftComputer  *self,
 	const gchar    *url,
 	GError        **error
+);
+
+guint
+craft_computer_websocket_open(
+	CraftComputer  *self,
+	const gchar    *url,
+	GError        **error
+);
+
+gboolean
+craft_computer_websocket_send(
+	CraftComputer  *self,
+	guint           id,
+	const guint8   *data,
+	gsize           len,
+	GError        **error
+);
+
+void
+craft_computer_websocket_close(
+	CraftComputer *self,
+	guint          id
+);
+
+gboolean
+craft_computer_websocket_is_open(
+	CraftComputer *self,
+	guint          id
 );
 
 G_END_DECLS

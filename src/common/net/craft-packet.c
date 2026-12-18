@@ -65,7 +65,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(t)",         /* KEEPALIVE */
 	"(iiiay)",     /* CHUNK */
 	"(iii)",       /* CHUNK_UNLOAD */
-	"(iiiq)",      /* BLOCK_CHANGE */
+	"(iiiqq)",     /* BLOCK_CHANGE */
 	"(dddddb)",    /* MOVE */
 	"(ddddd)",     /* TELEPORT */
 	"(iii)",       /* DIG */

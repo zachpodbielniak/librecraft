@@ -1,0 +1,173 @@
+/* bios.tlw - the shell of tallow librecraft computers
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Runs on the server's suet VM, sandboxed: the `craft` module is the
+ * whole world it sees.  Commands: help, ls [DIR], cat FILE,
+ * write FILE TEXT..., append FILE TEXT..., rm PATH, mkdir DIR,
+ * run FILE.tlw, peripherals, call SIDE METHOD [ARGS], id, clock, time,
+ * clear, reboot, shutdown.  startup.tlw runs first when it exists.
+ */
+
+import craft;
+
+fn ls(dir: str) {
+	match craft.list(dir) {
+		ok names => {
+			for name in names {
+				var full: own str = name.dup();
+				if dir != "" {
+					full = "${dir}/${name}";
+				}
+				if craft.is_dir(full) {
+					print("${name}/");
+				} else {
+					print(name);
+				}
+			}
+		},
+		err e => print(e.message),
+	}
+}
+
+fn cat(path: str) {
+	match craft.read_file(path) {
+		ok text => {
+			/* print adds the newline a file usually ends with */
+			if text.ends_with("\n") {
+				print(text.strip_suffix("\n"));
+			} else {
+				print(text);
+			}
+		},
+		err e => print(e.message),
+	}
+}
+
+fn save(path: str, text: str, append: bool) {
+	var body: own str = text.dup();
+	if append {
+		body = "${text}\n";
+	}
+	match craft.write_file(path, body, append) {
+		ok _ => {},
+		err e => print(e.message),
+	}
+}
+
+fn run(path: str) {
+	match craft.run(path) {
+		ok code => {
+			if code != 0 {
+				print("${path} failed");
+			}
+		},
+		err e => print(e.message),
+	}
+}
+
+fn peripherals() {
+	let list = craft.peripherals();
+	if list.len() == 0 {
+		print("none");
+	}
+	for p in list {
+		print(p);
+	}
+}
+
+fn call(line: str) {
+	let words = line.split(" ");
+	if words.len() < 3 {
+		print("call SIDE METHOD [ARGS]");
+		return;
+	}
+	match craft.call(words[1], words[2], craft.rest(line, 3)) {
+		ok out => print(out),
+		err e => print(e.message),
+	}
+}
+
+fn help() {
+	print("help ls cat write append rm mkdir run peripherals");
+	print("call SIDE METHOD [ARGS] id clock time clear");
+	print("reboot shutdown");
+}
+
+/* runs one command line; false leaves the shell */
+fn command(line: str) -> bool {
+	let words = line.split(" ");
+	if words.len() == 0 || words[0] == "" {
+		return true;
+	}
+	let cmd = words[0];
+	var arg: own str = "";
+	if words.len() > 1 {
+		arg = words[1].dup();
+	}
+	if cmd == "help" {
+		help();
+	} else if cmd == "ls" {
+		ls(arg);
+	} else if cmd == "cat" && arg != "" {
+		cat(arg);
+	} else if cmd == "write" && arg != "" {
+		save(arg, craft.rest(line, 2), false);
+	} else if cmd == "append" && arg != "" {
+		save(arg, craft.rest(line, 2), true);
+	} else if cmd == "rm" && arg != "" {
+		match craft.remove(arg) {
+			ok _ => {},
+			err e => print(e.message),
+		}
+	} else if cmd == "mkdir" && arg != "" {
+		match craft.make_dir(arg) {
+			ok _ => {},
+			err e => print(e.message),
+		}
+	} else if cmd == "run" && arg != "" {
+		run(arg);
+	} else if cmd == "peripherals" {
+		peripherals();
+	} else if cmd == "call" {
+		call(line);
+	} else if cmd == "id" {
+		print("${craft.id()}");
+	} else if cmd == "clock" {
+		print("${craft.clock()}");
+	} else if cmd == "time" {
+		match craft.epoch_utc() {
+			ok ms => print("${ms / 1000} s since 1970 (UTC)"),
+			err e => print(e.message),
+		}
+	} else if cmd == "clear" {
+		craft.clear();
+		craft.set_cursor(1, 1);
+	} else if cmd == "reboot" {
+		craft.shutdown(true);
+		return false;
+	} else if cmd == "shutdown" {
+		craft.shutdown(false);
+		return false;
+	} else {
+		print("unknown command; try help");
+	}
+	return true;
+}
+
+fn main() {
+	craft.clear();
+	craft.set_cursor(1, 1);
+	print("librecraft tallow shell");
+	if craft.exists("startup.tlw") {
+		run("startup.tlw");
+	}
+	while true {
+		craft.write("> ");
+		let line = craft.read_line();
+		if !command(line) {
+			return;
+		}
+	}
+}

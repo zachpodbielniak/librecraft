@@ -243,6 +243,43 @@ craft_server_request_chunk(
 		g_thread_pool_push(self->gen_pool, g_memdup2(&key, sizeof(key)), NULL);
 }
 
+/**
+ * craft_server_set_region_tick_hook: (skip)
+ * @self: the server, not yet started
+ * @hook: (nullable): called at the start of each region tick
+ * @data: its data
+ *
+ * Installs a hook on region ticks, for tests and profiling.
+ */
+void
+craft_server_set_region_tick_hook(
+	CraftServer         *self,
+	CraftRegionTickHook  hook,
+	gpointer             data
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	self->region_hook = hook;
+	self->region_hook_data = data;
+}
+
+/**
+ * craft_server_get_level_time: (skip)
+ * @self: the server
+ *
+ * Returns: the level's time in ticks (any thread)
+ */
+guint64
+craft_server_get_level_time(
+	CraftServer *self
+){
+	guint64 t;
+
+	g_mutex_lock(&self->level_lock);
+	t = self->level->time;
+	g_mutex_unlock(&self->level_lock);
+	return t;
+}
+
 /* ── tick regions in parallel ────────────────────────────────────────── */
 
 static void
@@ -254,39 +291,109 @@ tick_worker(
 	CraftTickRegion *region = data;
 
 	craft_tick_region_tick(self, region);
+	/* the lock orders everything the tick wrote before the global thread's next look */
 	g_mutex_lock(&self->barrier_lock);
-	if (--self->barrier_left == 0)
-		g_cond_signal(&self->barrier_cond);
+	region->busy = FALSE;
+	self->barrier_left--;
+	g_cond_broadcast(&self->barrier_cond);
+	g_mutex_unlock(&self->barrier_lock);
+}
+
+/*
+ * all_idle:
+ *
+ * Whether no region is in the middle of a tick: then the global tick may
+ * touch any of them.  Only the global thread starts ticks, so the answer
+ * stays true until it starts some.
+ */
+static gboolean
+all_idle(
+	CraftServer *self
+){
+	gboolean idle;
+
+	g_mutex_lock(&self->barrier_lock);
+	idle = (self->barrier_left == 0);
+	g_mutex_unlock(&self->barrier_lock);
+	return idle;
+}
+
+/* whether @region is idle (the global thread may touch it) */
+static gboolean
+region_idle(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	gboolean idle;
+
+	g_mutex_lock(&self->barrier_lock);
+	idle = !region->busy;
+	g_mutex_unlock(&self->barrier_lock);
+	return idle;
+}
+
+/*
+ * wait_idle:
+ *
+ * Waits for every region to finish its tick (shutdown, and callers
+ * outside the tick loop that need the whole world).
+ */
+static void
+wait_idle(
+	CraftServer *self
+){
+	g_mutex_lock(&self->barrier_lock);
+	while (self->barrier_left > 0)
+		g_cond_wait(&self->barrier_cond, &self->barrier_lock);
 	g_mutex_unlock(&self->barrier_lock);
 }
 
 /*
  * run_regions:
  *
- * The parallel phase: every region ticks once, then the global tick goes
- * on.  With debug.single_threaded_ticks the same function runs them one
- * after another here, which separates threading bugs from logic bugs.
+ * The parallel phase.  Every idle region starts a tick on the pool; the
+ * global tick waits for them until @deadline (most of the tick's time).
+ * A region still running then keeps running: it is not waited for, so a
+ * region that lags (a huge machine farm, a flood of TNT) slows only
+ * itself.  It skips the ticks it misses (counted in its `lagged`) and
+ * starts again on the first global tick after it finishes; meanwhile the
+ * global tick does only what never touches a region (see
+ * global_phase_begin).  With debug.single_threaded_ticks all regions run
+ * here, one after another, and nobody lags.
  */
 static void
 run_regions(
-	CraftServer *self
+	CraftServer *self,
+	gint64       deadline
 ){
 	guint i;
 
-	if (self->single_threaded || self->regions->len <= 1)
+	if (self->single_threaded)
 	{
 		for (i = 0; i < self->regions->len; i++)
 			craft_tick_region_tick(self, g_ptr_array_index(self->regions, i));
 		return;
 	}
 	g_mutex_lock(&self->barrier_lock);
-	self->barrier_left = self->regions->len;
-	g_mutex_unlock(&self->barrier_lock);
 	for (i = 0; i < self->regions->len; i++)
-		g_thread_pool_push(self->tick_pool, g_ptr_array_index(self->regions, i), NULL);
-	g_mutex_lock(&self->barrier_lock);
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		if (r->busy)
+		{
+			r->lagged++;
+			self->lagged_ticks++;
+			continue;
+		}
+		r->busy = TRUE;
+		self->barrier_left++;
+		g_thread_pool_push(self->tick_pool, r, NULL);
+	}
 	while (self->barrier_left > 0)
-		g_cond_wait(&self->barrier_cond, &self->barrier_lock);
+	{
+		if (!g_cond_wait_until(&self->barrier_cond, &self->barrier_lock, deadline))
+			break;
+	}
 	g_mutex_unlock(&self->barrier_lock);
 }
 
@@ -406,6 +513,99 @@ craft_server_get_mods(
  * The server side of every enabled mod, then their data: recipes and
  * smelting entries merged into the game's.
  */
+/*
+ * shared_dir_ok:
+ *
+ * The shared folder must be one plain name inside the world directory
+ * that is none of the world's own entries: a value like "." or "regions"
+ * would hand every computer the world's data.
+ */
+static gboolean
+shared_dir_ok(
+	const gchar *name
+){
+	static const gchar *const reserved[] = {
+		"regions", "blockdata", "players", "computers", "editor", "backups",
+		"level.yaml", "oil.yaml", "world.rvworld", "world.rlevel", "session.lock", NULL
+	};
+	guint i;
+
+	if (name == NULL || *name == '\0' || *name == '.' || strchr(name, '/') != NULL || strchr(name, '\\') != NULL)
+		return FALSE;
+	for (i = 0; reserved[i] != NULL; i++)
+		if (g_ascii_strcasecmp(name, reserved[i]) == 0)
+			return FALSE;
+	return TRUE;
+}
+
+/*
+ * configure_computers:
+ *
+ * What computers may do on this server, from server.computers.*: the
+ * runtimes it allows and the capabilities it grants.  crispy (native,
+ * unsandboxed) needs server.computers.crispy_enabled, and in single-player
+ * (an integrated server: it has an owner) client.computers.crispy_enabled
+ * too, since the client's own config started the server.
+ */
+static void
+configure_computers(
+	CraftServer *self
+){
+	CraftComputerLimits *l = &self->computer_limits;
+	g_autofree gchar *def = craft_config_get_string(self->config, "server.computers.default_runtime");
+	g_autofree gchar *shared = craft_config_get_string(self->config, "server.computers.capabilities.shared_fs.directory");
+	gboolean crispy;
+
+	memset(l, 0, sizeof(*l));
+	l->instructions = (guint64)craft_config_get_int(self->config, "server.computers.instructions_per_tick");
+	l->memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
+	l->disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
+
+	/* 1. runtimes */
+	if (craft_config_get_boolean(self->config, "server.computers.lua_enabled"))
+		l->runtimes |= CRAFT_COMPUTER_RUNTIME_LUA;
+	if (craft_config_get_boolean(self->config, "server.computers.tallow_enabled"))
+		l->runtimes |= CRAFT_COMPUTER_RUNTIME_TALLOW;
+	crispy = craft_config_get_boolean(self->config, "server.computers.crispy_enabled");
+	if (crispy && self->owner != NULL && !craft_config_get_boolean(self->config, "client.computers.crispy_enabled"))
+	{
+		g_message("crispy computers stay off: single-player needs client.computers.crispy_enabled as well");
+		crispy = FALSE;
+	}
+	if (crispy)
+	{
+		l->runtimes |= CRAFT_COMPUTER_RUNTIME_CRISPY;
+		g_warning("crispy computers are enabled: every player who can place a computer can run native code on this server");
+	}
+	l->default_runtime = craft_computer_runtime_from_string(def);
+	if ((l->runtimes & l->default_runtime) == 0)
+	{
+		/* the default is not allowed: the first allowed one, Lua first */
+		l->default_runtime = (l->runtimes & CRAFT_COMPUTER_RUNTIME_LUA) ? CRAFT_COMPUTER_RUNTIME_LUA :
+		                     (l->runtimes & CRAFT_COMPUTER_RUNTIME_TALLOW) ? CRAFT_COMPUTER_RUNTIME_TALLOW :
+		                     CRAFT_COMPUTER_RUNTIME_CRISPY;
+	}
+	self->computers_enabled = craft_config_get_boolean(self->config, "server.computers.enabled") && l->runtimes != 0;
+	self->crispy_computers = (self->computers_enabled && (l->runtimes & CRAFT_COMPUTER_RUNTIME_CRISPY) != 0);
+
+	/* 2. capabilities */
+	l->real_time_clock = craft_config_get_boolean(self->config, "server.computers.capabilities.real_time_clock.enabled");
+	if (craft_config_get_boolean(self->config, "server.computers.capabilities.shared_fs.enabled") &&
+	    !shared_dir_ok(shared))
+		g_warning("server.computers.capabilities.shared_fs.directory \"%s\" is not a plain name of its own "
+		          "in the world directory: no shared folder", shared != NULL ? shared : "");
+	else if (craft_config_get_boolean(self->config, "server.computers.capabilities.shared_fs.enabled"))
+	{
+		g_free(self->computer_shared_dir);
+		self->computer_shared_dir = g_build_filename(self->world_dir, shared, NULL);
+		l->shared_dir = self->computer_shared_dir;
+		l->shared_max = (gsize)craft_config_get_int(self->config, "server.computers.capabilities.shared_fs.max_size");
+	}
+	g_free(self->computer_native_cache);
+	self->computer_native_cache = g_build_filename(g_get_user_cache_dir(), "librecraft", "computers", NULL);
+	l->native_cache = self->computer_native_cache;
+}
+
 static void
 load_mods(
 	CraftServer *self
@@ -651,11 +851,7 @@ open_world(
 		return FALSE;
 	craft_fluids_init(self);
 	craft_grid_init(self);
-	self->computers_enabled = craft_config_get_boolean(self->config, "server.computers.enabled") &&
-	                          craft_config_get_boolean(self->config, "server.computers.lua_enabled");
-	self->computer_limits.instructions = (guint64)craft_config_get_int(self->config, "server.computers.instructions_per_tick");
-	self->computer_limits.memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
-	self->computer_limits.disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
+	configure_computers(self);
 	craft_computer_net_init(self);
 	load_mods(self);
 
@@ -716,6 +912,8 @@ open_world(
 	if (!craft_grid_load_oil(self, error))
 		return FALSE;
 	self->store = lrg_voxel_region_store_new(regions);
+	/* region files name their blocks: a changed block list (mods) is remapped by name on load */
+	lrg_voxel_region_store_set_registry(self->store, self->registry);
 	{
 		g_autofree gchar *block_data = g_build_filename(self->world_dir, "blockdata", NULL);
 
@@ -1171,19 +1369,30 @@ deliver_chunks(
 	CraftServer *self
 ){
 	ChunkResult *r;
+	GQueue later = G_QUEUE_INIT;
+	guint held = g_queue_get_length(self->held_chunks);
 
-	while ((r = g_async_queue_try_pop(self->loaded)) != NULL)
+	/* first what waited for a busy region, then what the workers finished */
+	while ((r = (held > 0) ? g_queue_pop_head(self->held_chunks) : g_async_queue_try_pop(self->loaded)) != NULL)
 	{
 		CraftChunkPos p;
 		gint64 skey;
 		CraftTickRegion *owner;
 
+		if (held > 0)
+			held--;
 		craft_chunk_pos_from_key(r->key, &p);
+		skey = craft_server_section_of_chunk(self, p.x, p.z);
+		owner = g_hash_table_lookup(self->section_owner, &skey);
+		/* a region in a late tick owns its shard: the chunk waits for it */
+		if (owner != NULL && r->chunk != NULL && !region_idle(self, owner))
+		{
+			g_queue_push_tail(&later, r);
+			continue;
+		}
 		g_mutex_lock(&self->pending_lock);
 		g_hash_table_remove(self->pending, &r->key);
 		g_mutex_unlock(&self->pending_lock);
-		skey = craft_server_section_of_chunk(self, p.x, p.z);
-		owner = g_hash_table_lookup(self->section_owner, &skey);
 		if (owner != NULL && r->chunk != NULL && !lrg_voxel_world_has_chunk(owner->world, p.x, p.y, p.z))
 		{
 			lrg_voxel_world_insert_chunk(owner->world, p.x, p.y, p.z, r->chunk);
@@ -1191,6 +1400,8 @@ deliver_chunks(
 		}
 		chunk_result_free(r);
 	}
+	while ((r = g_queue_pop_head(&later)) != NULL)
+		g_queue_push_tail(self->held_chunks, r);
 }
 
 /* ── players joining and leaving ─────────────────────────────────────── */
@@ -1303,7 +1514,7 @@ accept_player(
 	g_variant_builder_add(&b, "{sv}", "motd", g_variant_new_string(motd));
 	g_variant_builder_add(&b, "{sv}", "view-distance", g_variant_new_uint32((guint32)self->view_h));
 	g_variant_builder_add(&b, "{sv}", "crispy-computers",
-	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.computers.crispy_enabled")));
+	                      g_variant_new_boolean(self->crispy_computers));
 	g_variant_builder_add(&b, "{sv}", "difficulty", g_variant_new_string(craft_difficulty_to_string(self->level->difficulty)));
 	g_variant_builder_add(&b, "{sv}", "mods",
 	                      self->mods != NULL ? craft_mod_host_describe_shared(self->mods)
@@ -1540,7 +1751,7 @@ run_command(
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
 		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block>, "
-		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, kill, "
+		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop");
 		if (g_hash_table_size(self->commands) > 0)
 		{
@@ -1580,9 +1791,9 @@ run_command(
 		{
 			CraftTickRegion *r = g_ptr_array_index(self->regions, i);
 
-			reply(self, from, "  region %u: %u sections, %u chunks, %u players, %.2f ms", r->id,
-			      g_hash_table_size(r->sections), lrg_voxel_world_get_chunk_count(r->world),
-			      r->sessions->len, r->tick_us / 1000.0);
+			reply(self, from, "  region %u: %u sections, %u chunks, %u players, %.2f ms, %" G_GUINT64_FORMAT " ticks lagged",
+			      r->id, g_hash_table_size(r->sections), lrg_voxel_world_get_chunk_count(r->world),
+			      r->sessions->len, r->tick_us / 1000.0, r->lagged);
 		}
 	}
 	else if (!op)
@@ -1814,6 +2025,38 @@ run_command(
 			craft_computer_input(CRAFT_COMPUTER(be), "key", "enter");
 		}
 	}
+	else if (g_strcmp0(cmd, "runtime") == 0 && (argc == 4 || argc == 5) && from != NULL)
+	{
+		/* /runtime X Y Z [lua|tallow|crispy]: show or change what a computer runs */
+		gint p[3];
+		gint k;
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *r;
+		CraftBlockEntity *be = NULL;
+
+		for (k = 0; k < 3; k++)
+			p[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
+		craft_chunk_pos_from_block(p[0], p[1], p[2], &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		r = g_hash_table_lookup(self->section_owner, &skey);
+		if (r != NULL && lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z))
+			be = craft_region_block_entity_at(r, p[0], p[1], p[2]);
+		if (be == NULL || !CRAFT_IS_COMPUTER(be))
+			reply(self, from, "runtime: no computer at %d %d %d", p[0], p[1], p[2]);
+		else if (argc == 4)
+			reply(self, from, "runtime: %s",
+			      craft_computer_runtime_to_string(craft_computer_get_runtime(CRAFT_COMPUTER(be))));
+		else
+		{
+			g_autoptr(GError) error = NULL;
+
+			if (!craft_computer_set_runtime(CRAFT_COMPUTER(be), craft_computer_runtime_from_string(argv[4]), &error))
+				reply(self, from, "runtime: %s", error->message);
+			else
+				reply(self, from, "runtime: now %s (it boots again)", argv[4]);
+		}
+	}
 	else if (g_strcmp0(cmd, "put") == 0 && (argc >= 5 && argc <= 7) && from != NULL)
 	{
 		gint p[3];
@@ -1951,10 +2194,35 @@ pump_chat(
 
 /* ── the global tick ─────────────────────────────────────────────────── */
 
+/*
+ * global_phase_begin:
+ *
+ * The global tick's work before the regions run.  Most of it reaches into
+ * regions (players leaving touch every session, commands edit the world,
+ * regrouping moves chunks, deliveries reach computers), so it runs only
+ * while every region is idle.  While one still runs a late tick, only
+ * chunk deliveries to idle regions happen; the rest (queued, nothing is
+ * lost) runs on the first global tick after it finishes.
+ */
 static void
 global_phase_begin(
 	CraftServer *self
 ){
+	if (!all_idle(self))
+	{
+		/*
+		 * Regions that keep lagging in turn could keep the world from ever
+		 * being idle at this point: after a second without a full phase,
+		 * wait for them once.
+		 */
+		if (++self->partial_phases < (guint)self->tick_rate)
+		{
+			deliver_chunks(self);
+			return;
+		}
+		wait_idle(self);
+	}
+	self->partial_phases = 0;
 	drop_players(self);
 	pump_handshakes(self);
 	pump_chat(self);
@@ -1994,7 +2262,7 @@ global_phase_end(
 				craft_connection_send(((CraftSession *)v)->conn, ka);
 		}
 	}
-	if (autosave > 0 && now - self->last_autosave >= autosave)
+	if (autosave > 0 && now - self->last_autosave >= autosave && all_idle(self))
 	{
 		self->last_autosave = now;
 		save_world(self, FALSE);
@@ -2004,6 +2272,9 @@ global_phase_end(
 	{
 		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
 
+		/* a busy region's shard is its thread's: count it next time */
+		if (!region_idle(self, r))
+			continue;
 		slowest = MAX(slowest, r->tick_us);
 		chunks += lrg_voxel_world_get_chunk_count(r->world);
 		if (self->profile && r->tick_us > G_USEC_PER_SEC / self->tick_rate)
@@ -2016,6 +2287,7 @@ global_phase_end(
 	self->stats.players = g_hash_table_size(self->sessions);
 	self->stats.last_tick_us = g_get_monotonic_time() - tick_start;
 	self->stats.max_region_us = slowest;
+	self->stats.lagged_ticks = self->lagged_ticks;
 	g_mutex_unlock(&self->stats_lock);
 }
 
@@ -2067,7 +2339,8 @@ tick_main(
 		gint64 now;
 
 		global_phase_begin(self);
-		run_regions(self);
+		/* the regions get most of the tick; the global phase the rest */
+		run_regions(self, start + interval * 4 / 5);
 		global_phase_end(self, start);
 
 		next += interval;
@@ -2080,6 +2353,8 @@ tick_main(
 			next = now;
 		}
 	}
+	/* the last late ticks finish before anything is saved */
+	wait_idle(self);
 	shutdown_world(self);
 	return NULL;
 }
@@ -2213,11 +2488,14 @@ craft_server_finalize(
 	g_clear_pointer(&self->world_dir, g_free);
 	g_clear_pointer(&self->stop_reason, g_free);
 	g_clear_pointer(&self->owner, g_free);
+	g_clear_pointer(&self->computer_shared_dir, g_free);
+	g_clear_pointer(&self->computer_native_cache, g_free);
 	g_mutex_clear(&self->level_lock);
 	g_mutex_clear(&self->pending_lock);
 	g_mutex_clear(&self->barrier_lock);
 	g_mutex_clear(&self->stats_lock);
 	g_cond_clear(&self->barrier_cond);
+	g_queue_free_full(self->held_chunks, (GDestroyNotify)chunk_result_free);
 	craft_world_lock_release(self->lock_fd);
 	G_OBJECT_CLASS(craft_server_parent_class)->finalize(object);
 }
@@ -2278,6 +2556,7 @@ craft_server_init(
 	g_mutex_init(&self->barrier_lock);
 	g_mutex_init(&self->stats_lock);
 	g_cond_init(&self->barrier_cond);
+	self->held_chunks = g_queue_new();
 	self->regions = g_ptr_array_new_with_free_func((GDestroyNotify)craft_tick_region_free);
 	self->section_owner = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	self->section_seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);

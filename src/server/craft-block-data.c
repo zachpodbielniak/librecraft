@@ -212,6 +212,35 @@ add_entity(
 		g_hash_table_add(region->ticking, g_memdup2(&key, sizeof(key)));
 }
 
+/*
+ * sync_block_state:
+ *
+ * Writes the state a block entity asks for (CraftBlockEntityClass
+ * block_state) into its voxel and tells the clients that hold the chunk,
+ * when it changed.  The chunk is marked modified by the world, so the
+ * state is saved with it.
+ */
+static void
+sync_block_state(
+	CraftTickRegion  *region,
+	CraftBlockEntity *e
+){
+	CraftBlockEntityClass *klass = CRAFT_BLOCK_ENTITY_GET_CLASS(e);
+	guint16 want;
+	gint x;
+	gint y;
+	gint z;
+
+	if (klass->block_state == NULL)
+		return;
+	want = klass->block_state(e);
+	craft_block_entity_get_position(e, &x, &y, &z);
+	if (lrg_voxel_world_get_state(region->world, x, y, z) == want)
+		return;
+	lrg_voxel_world_set_state(region->world, x, y, z, want);
+	craft_region_broadcast_block_state(region, x, y, z, lrg_voxel_world_get_voxel(region->world, x, y, z), want);
+}
+
 /* closes every window onto the block at (x, y, z) */
 static void
 close_windows(
@@ -414,7 +443,12 @@ craft_region_chunk_data(
 		if (x < x0 || x >= x0 + LRG_VOXEL_CHUNK_SIZE || y < y0 || y >= y0 + LRG_VOXEL_CHUNK_SIZE ||
 		    z < z0 || z >= z0 + LRG_VOXEL_CHUNK_SIZE)
 			continue;
-		g_variant_builder_add(&be, "(iiis@a{sv})", x, y, z, craft_block_entity_get_kind(v), craft_block_entity_save(v));
+		{
+			/* contents carry item names too: ids move when blocks are added */
+			g_autoptr(GVariant) named = craft_item_registry_name_state_items(self->items, craft_block_entity_save(v));
+
+			g_variant_builder_add(&be, "(iiis@a{sv})", x, y, z, craft_block_entity_get_kind(v), named);
+		}
 		n++;
 		if (take)
 		{
@@ -498,8 +532,10 @@ craft_region_add_chunk_data(
 
 		if (e != NULL && g_strcmp0(craft_block_entity_get_kind(e), kind) == 0)
 		{
+			g_autoptr(GVariant) resolved = craft_item_registry_resolve_state_items(self->items, state);
+
 			craft_block_entity_set_position(e, x, y, z);
-			craft_block_entity_load(e, state);
+			craft_block_entity_load(e, resolved);
 			add_entity(self, region, g_steal_pointer(&e));
 		}
 		else
@@ -566,7 +602,10 @@ craft_region_tick_blocks(
 			CraftBlockEntity *e = g_hash_table_lookup(region->block_entities, &g_array_index(keys, gint64, i));
 
 			if (e != NULL)
+			{
 				craft_block_entity_tick(e, &ctx);
+				sync_block_state(region, e);
+			}
 		}
 	}
 

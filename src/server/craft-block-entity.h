@@ -32,6 +32,9 @@ G_DECLARE_DERIVABLE_TYPE(CraftBlockEntity, craft_block_entity, CRAFT, BLOCK_ENTI
  *   player (%NULL: anything anywhere)
  * @describe: adds what its window shows beyond the slots (progress) to a
  *   vardict
+ * @block_state: (nullable): the block state its block should show (a lit
+ *   furnace: 1); after each tick the region writes it into the world and
+ *   tells clients, which draw the block's variant for it.  %NULL: 0
  *
  * The base of every block entity: the state a block carries beyond its
  * id.  A block entity belongs to its block's tick region, is created when
@@ -57,9 +60,10 @@ struct _CraftBlockEntityClass
 	                      guint16           item);
 	void     (*describe) (CraftBlockEntity *self,
 	                      GVariantDict     *props);
+	guint16  (*block_state) (CraftBlockEntity *self);
 
 	/*< private >*/
-	gpointer _reserved[8];
+	gpointer _reserved[7];
 };
 
 CraftBlockEntity *

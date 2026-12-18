@@ -29,6 +29,8 @@ G_DECLARE_FINAL_TYPE(CraftServer, craft_server, CRAFT, SERVER, GObject)
  * @players: players online
  * @last_tick_us: duration of the last full tick, microseconds
  * @max_region_us: slowest region in the last tick, microseconds
+ * @lagged_ticks: region ticks skipped so far because a region was still
+ *   running its previous one (it lags; the others do not wait for it)
  *
  * A snapshot for status displays (`/regions`, the debug overlay).
  */
@@ -40,6 +42,7 @@ typedef struct
 	guint   players;
 	gint64  last_tick_us;
 	gint64  max_region_us;
+	guint64 lagged_ticks;
 } CraftServerStats;
 
 CraftServer *
@@ -91,6 +94,28 @@ craft_server_get_world_dir(
 CraftLevelInfo *
 craft_server_dup_level(
 	CraftServer *self
+);
+
+/**
+ * CraftRegionTickHook:
+ * @server: the server
+ * @region: the tick region's id
+ * @player: (nullable): the name of a player in it, if any
+ * @data: the hook's data
+ *
+ * Called at the start of every region tick, on that region's thread (for
+ * tests and profiling: it must not touch the world or the server).
+ */
+typedef void (*CraftRegionTickHook) (CraftServer *server,
+                                     guint        region,
+                                     const gchar *player,
+                                     gpointer     data);
+
+void
+craft_server_set_region_tick_hook(
+	CraftServer         *self,
+	CraftRegionTickHook  hook,
+	gpointer             data
 );
 
 void

@@ -154,6 +154,212 @@ upgrade_4_to_5(
 	return TRUE;
 }
 
+/* ── format 5 → 6 ────────────────────────────────────────────────────── */
+
+/* blocks this build added after format 5: they sit at the end of blocks.yaml */
+#define BLOCKS_ADDED_IN_6 (1)
+
+/*
+ * shift_state_items:
+ *
+ * A format 5 block entity's contents, by id in the 0.8 numbering (the
+ * blocks then items.yaml, without the blocks added since), renumbered for
+ * this build and given names (craft_item_registry_name_state_items()).
+ */
+static GVariant *
+shift_state_items(
+	CraftItemRegistry *items,
+	guint              old_blocks,
+	GVariant          *state
+){
+	g_autoptr(GVariant) old = g_variant_lookup_value(state, "items", G_VARIANT_TYPE("a(qqq)"));
+	g_autoptr(GVariant) named = g_variant_lookup_value(state, "item-names", G_VARIANT_TYPE("as"));
+	GVariantBuilder out;
+	GVariantDict dict;
+	GVariantIter iter;
+	guint16 item;
+	guint16 count;
+	guint16 damage;
+
+	if (old == NULL)
+		return g_variant_ref(state);
+	/*
+	 * Fix: CWE-682 Incorrect Calculation (the step is not repeatable) - a state that already carries
+	 * `item-names` was written by this step (a first run that stopped
+	 * before the world's version was raised, or a world saved by this
+	 * build): its ids are current.  Shifting them again would turn every
+	 * item past the blocks into the next one.
+	 */
+	if (named != NULL)
+		return g_variant_ref(state);
+	g_variant_builder_init(&out, G_VARIANT_TYPE("a(qqq)"));
+	g_variant_iter_init(&iter, old);
+	while (g_variant_iter_next(&iter, "(qqq)", &item, &count, &damage))
+	{
+		/* ids past the old blocks were items.yaml entries: the new blocks come before them now */
+		if (item != CRAFT_ITEM_NONE && item > old_blocks && item <= G_MAXUINT16 - BLOCKS_ADDED_IN_6)
+			item = (guint16)(item + BLOCKS_ADDED_IN_6);
+		g_variant_builder_add(&out, "(qqq)", item, count, damage);
+	}
+	g_variant_dict_init(&dict, state);
+	g_variant_dict_insert_value(&dict, "items", g_variant_builder_end(&out));
+	return craft_item_registry_name_state_items(items, g_variant_dict_end(&dict));
+}
+
+/*
+ * rename_block_data:
+ *
+ * Rewrites every blockdata/ section file: each block entity's contents
+ * renumbered and named (see shift_state_items()); block ticks as they were.
+ */
+static gboolean
+rename_block_data(
+	const gchar        *world_dir,
+	CraftItemRegistry  *items,
+	guint               old_blocks,
+	GError            **error
+){
+	g_autofree gchar *dir = g_build_filename(world_dir, "blockdata", NULL);
+	g_autoptr(GDir) d = g_dir_open(dir, 0, NULL);
+	const gchar *name;
+
+	while (d != NULL && (name = g_dir_read_name(d)) != NULL)
+	{
+		g_autofree gchar *path = NULL;
+		g_autofree gchar *contents = NULL;
+		gsize length;
+		g_autoptr(GBytes) bytes = NULL;
+		g_autoptr(GVariant) root = NULL;
+		g_autoptr(GVariant) written = NULL;
+		GVariantBuilder sections;
+		GVariantIter iter;
+		gint cx;
+		gint cy;
+		gint cz;
+		GVariant *chunk;
+
+		if (!g_str_has_suffix(name, ".gvariant"))
+			continue;
+		path = g_build_filename(dir, name, NULL);
+		if (!g_file_get_contents(path, &contents, &length, error))
+			return FALSE;
+		bytes = g_bytes_new_take(g_steal_pointer(&contents), length);
+		root = g_variant_ref_sink(g_variant_new_from_bytes(G_VARIANT_TYPE("a((iii)v)"), bytes, FALSE));
+		if (!g_variant_is_normal_form(root))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "%s: damaged block data", path);
+			return FALSE;
+		}
+		g_variant_builder_init(&sections, G_VARIANT_TYPE("a((iii)v)"));
+		g_variant_iter_init(&iter, root);
+		while (g_variant_iter_next(&iter, "((iii)v)", &cx, &cy, &cz, &chunk))
+		{
+			g_autoptr(GVariant) owned = chunk;
+			g_autoptr(GVariant) entities = NULL;
+			g_autoptr(GVariant) ticks = NULL;
+			GVariantBuilder be;
+			GVariantIter ei;
+			gint x;
+			gint y;
+			gint z;
+			const gchar *kind;
+			GVariant *state;
+
+			/*
+			 * Fix: CWE-459 Incomplete Cleanup / data loss - a chunk entry of any
+			 * other shape was left out of the rewritten file, and so lost.  What
+			 * this step does not understand is carried over untouched.
+			 */
+			if (!g_variant_is_of_type(owned, G_VARIANT_TYPE(CRAFT_BLOCK_DATA_TYPE_STRING)))
+			{
+				g_variant_builder_add(&sections, "((iii)v)", cx, cy, cz, owned);
+				continue;
+			}
+			entities = g_variant_get_child_value(owned, 0);
+			ticks = g_variant_get_child_value(owned, 1);
+			g_variant_builder_init(&be, G_VARIANT_TYPE("a(iiisa{sv})"));
+			g_variant_iter_init(&ei, entities);
+			while (g_variant_iter_next(&ei, "(iii&s@a{sv})", &x, &y, &z, &kind, &state))
+			{
+				g_autoptr(GVariant) old_state = state;
+				g_autoptr(GVariant) named = shift_state_items(items, old_blocks, old_state);
+
+				g_variant_builder_add(&be, "(iiis@a{sv})", x, y, z, kind, named);
+			}
+			g_variant_builder_add(&sections, "((iii)v)", cx, cy, cz,
+			                      g_variant_new("(@a(iiisa{sv})@a(iiiu))", g_variant_builder_end(&be), ticks));
+		}
+		written = g_variant_ref_sink(g_variant_builder_end(&sections));
+		if (!g_file_set_contents(path, g_variant_get_data(written), (gssize)g_variant_get_size(written), error))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/*
+ * upgrade_5_to_6:
+ *
+ * Format 6 block entities save their contents by item name as well as
+ * id; format 5 ids were numbered without the blocks added since (item
+ * ids are the blocks, then items.yaml), so they are renumbered first.
+ *
+ * Format 6 region files carry the name of every block id they use
+ * (libregnum 0.19's region format 2), so a world whose blocks are added,
+ * removed or reordered (mods) loads by name; chunks may also hold block
+ * states (a lit furnace).  Older files name nothing: their ids are this
+ * build's, since blocks.yaml only ever grows at the end.  Each stored
+ * chunk is read and written back through a store that knows the block
+ * names, so every region file names its blocks from now on.
+ */
+static gboolean
+upgrade_5_to_6(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *regions = g_build_filename(ctx->world_dir, "regions", NULL);
+	g_autoptr(LrgVoxelBlockRegistry) blocks = NULL;
+	g_autoptr(LrgVoxelRegionStore) store = NULL;
+	g_autoptr(GArray) chunks = NULL;
+	guint i;
+
+	(void)user_data;
+	blocks = craft_blocks_load(NULL, error);
+	if (blocks == NULL)
+		return FALSE;
+	/* 1. block entity contents: renumbered for the added blocks, and named */
+	{
+		g_autoptr(CraftItemRegistry) items = craft_item_registry_load(blocks, NULL, error);
+
+		if (items == NULL)
+			return FALSE;
+		if (!rename_block_data(ctx->world_dir, items,
+		                       lrg_voxel_block_registry_get_count(blocks) - 1 - BLOCKS_ADDED_IN_6, error))
+			return FALSE;
+	}
+	/* 2. region files name their blocks */
+	if (!g_file_test(regions, G_FILE_TEST_IS_DIR))
+		return TRUE;
+	store = lrg_voxel_region_store_new(regions);
+	lrg_voxel_region_store_set_registry(store, blocks);
+	chunks = lrg_voxel_region_store_list_chunks(store, error);
+	if (chunks == NULL)
+		return FALSE;
+	for (i = 0; i + 2 < chunks->len; i += 3)
+	{
+		gint cx = g_array_index(chunks, gint, i);
+		gint cy = g_array_index(chunks, gint, i + 1);
+		gint cz = g_array_index(chunks, gint, i + 2);
+		g_autoptr(LrgVoxelChunk) chunk = NULL;
+
+		if (!lrg_voxel_region_store_load_chunk(store, cx, cy, cz, &chunk, error))
+			return FALSE;
+		if (chunk != NULL && !lrg_voxel_region_store_save_chunk(store, cx, cy, cz, chunk, error))
+			return FALSE;
+	}
+	return lrg_voxel_region_store_flush(store, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -173,4 +379,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_3_to_4, NULL, NULL);
 	craft_world_upgrader_add_step(self, 4, "add computers/ for computer files",
 	                              upgrade_4_to_5, NULL, NULL);
+	craft_world_upgrader_add_step(self, 5, "name the blocks in every region file",
+	                              upgrade_5_to_6, NULL, NULL);
 }

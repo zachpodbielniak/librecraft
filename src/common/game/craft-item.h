@@ -195,6 +195,18 @@ craft_item_registry_get_names(
 	CraftItemRegistry *self
 );
 
+GVariant *
+craft_item_registry_name_state_items(
+	CraftItemRegistry *self,
+	GVariant          *state
+);
+
+GVariant *
+craft_item_registry_resolve_state_items(
+	CraftItemRegistry *self,
+	GVariant          *state
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_ITEM_H */

@@ -310,6 +310,8 @@ static const CraftConfigOption schema[] = {
 	  "Mount the shared directory at /shared in every computer." },
 	{ "server.computers.capabilities.shared_fs.directory", T, NF, "computers-shared", NULL, 0, 0, NULL,
 	  "The shared directory, relative to the world directory." },
+	{ "server.computers.capabilities.shared_fs.max_size", I, NF, "16777216", NULL, 65536, 1073741824, NULL,
+	  "Bytes the shared directory may hold, across all computers." },
 
 	{ "server.mods", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Server-side mods (side `server` or `both`)." },

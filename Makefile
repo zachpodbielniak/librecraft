@@ -82,7 +82,7 @@ all: deps lib $(BINS)
 # libregnum decides its own incrementality; command-line variables must not
 # leak through MAKEFLAGS into its vendored sub-makes, LRG_MAKE_FLAGS passes
 # what it needs.
-.PHONY: deps  ## Build the vendored libregnum (with our yaml-glib and crispy)
+.PHONY: deps  ## Build the vendored libregnum (with our yaml-glib and crispy) and tallow's libtallow-suet
 deps: MAKEOVERRIDES :=
 deps:
 	@test -f $(GRAYLIB_DIR)/Makefile || \
@@ -90,6 +90,10 @@ deps:
 	@echo "  MAKE    libregnum"
 	@$(MAKE) --no-print-directory -C $(LIBREGNUM_DIR) $(LRG_MAKE_FLAGS) deps >/dev/null
 	@$(MAKE) --no-print-directory -C $(LIBREGNUM_DIR) $(LRG_MAKE_FLAGS) lib >/dev/null
+	@test -f $(TALLOW_DIR)/Makefile || \
+		{ echo "tallow missing: run 'git submodule update --init deps/tallow'"; exit 1; }
+	@echo "  MAKE    tallow (libtallow-suet)"
+	@$(MAKE) --no-print-directory -C $(TALLOW_DIR) suet >/dev/null
 
 .PHONY: lib  ## Build liblibrecraft (and liblibrecraft-client with CLIENT=1)
 lib: $(GENERATED_HEADERS) $(LIB_SHARED) $(PC_FILE) $(if $(filter 1,$(CLIENT)),$(CLIENT_LIB_SHARED))
@@ -222,6 +226,10 @@ install-local: all
 	install -m 0755 $(LIB_SHARED) "$(LOCAL_LIBDIR)/"
 	ln -sf $(notdir $(LIB_SHARED)) "$(LOCAL_LIBDIR)/$(LIB_SONAME)"
 	install -m 0755 $(LRG_SHARED) "$(LOCAL_LIBDIR)/liblibregnum.so.0"
+	install -m 0755 $(TALLOW_BUILDDIR)/libtallow-suet-1.0.so "$(LOCAL_LIBDIR)/libtallow-suet-1.0.so.0"
+	install -m 0755 $(TALLOW_BUILDDIR)/libtallow-rt-1.0.so "$(LOCAL_LIBDIR)/libtallow-rt-1.0.so.0"
+	@# tallow computers compile against tallow's standard library
+	cd $(TALLOW_DIR)/std && find . -type f -exec $(INSTALL_FILE) 0644 {} "$(LOCAL_GAME_DIR)/tallow-std/{}" \;
 ifeq ($(CLIENT),1)
 	install -m 0755 $(CLIENT_LIB_SHARED) "$(LOCAL_LIBDIR)/"
 	ln -sf $(notdir $(CLIENT_LIB_SHARED)) "$(LOCAL_LIBDIR)/$(CLIENT_LIB_SONAME)"
@@ -289,6 +297,9 @@ install: all
 	ln -sf $(notdir $(LIB_SHARED)) $(DESTDIR)$(LIBDIR)/$(LIB_SONAME)
 	ln -sf $(LIB_SONAME) $(DESTDIR)$(LIBDIR)/$(LIB_DEVLINK)
 	$(INSTALL_FILE) 0755 $(LRG_SHARED) $(DESTDIR)$(LIBDIR)/librecraft/liblibregnum.so.0
+	$(INSTALL_FILE) 0755 $(TALLOW_BUILDDIR)/libtallow-suet-1.0.so $(DESTDIR)$(LIBDIR)/librecraft/libtallow-suet-1.0.so.0
+	$(INSTALL_FILE) 0755 $(TALLOW_BUILDDIR)/libtallow-rt-1.0.so $(DESTDIR)$(LIBDIR)/librecraft/libtallow-rt-1.0.so.0
+	cd $(TALLOW_DIR)/std && find . -type f -exec $(INSTALL_FILE) 0644 {} $(DESTDIR)$(DATADIR)/librecraft/tallow-std/{} \;
 ifeq ($(CLIENT),1)
 	install -m 0755 $(CLIENT_BIN) $(DESTDIR)$(BINDIR)/
 	install -m 0755 $(CLIENT_LIB_SHARED) $(DESTDIR)$(LIBDIR)/

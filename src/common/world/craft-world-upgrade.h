@@ -29,8 +29,10 @@ G_BEGIN_DECLS
  *    ticks (flowing fluids), per section of 4 x 4 chunk columns.
  * 4. oil.yaml: what has been pumped from each oil reservoir.
  * 5. computers/<id>/: the files of each computer.
+ * 6. region files name their blocks (and remap by name on load); chunks
+ *    may hold block states.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (5)
+#define CRAFT_WORLD_FORMAT_VERSION (6)
 
 /**
  * CraftWorldUpgradeContext:

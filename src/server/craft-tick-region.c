@@ -103,6 +103,29 @@ craft_region_broadcast_block(
 	gint          z,
 	guint16       id
 ){
+	craft_region_broadcast_block_state(region, x, y, z, id, 0);
+}
+
+/**
+ * craft_region_broadcast_block_state: (skip)
+ * @region: the region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @id: the block
+ * @state: its state (0 for a plain block)
+ *
+ * Tells every player holding the chunk what the block now is.
+ */
+void
+craft_region_broadcast_block_state(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint16          id,
+	guint16          state
+){
 	CraftChunkPos cp;
 	gint64 key;
 	g_autoptr(CraftPacket) packet = NULL;
@@ -110,7 +133,7 @@ craft_region_broadcast_block(
 
 	craft_chunk_pos_from_block(x, y, z, &cp);
 	key = craft_chunk_pos_key(&cp);
-	packet = craft_packet_new_printf(CRAFT_PACKET_BLOCK_CHANGE, "(iiiq)", x, y, z, id);
+	packet = craft_packet_new_printf(CRAFT_PACKET_BLOCK_CHANGE, "(iiiqq)", x, y, z, id, state);
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
@@ -735,7 +758,7 @@ guint64
 craft_entity_tick_get_time(
 	CraftEntityTick *ctx
 ){
-	return ctx->server->level->time;
+	return craft_server_get_level_time(ctx->server);
 }
 
 /**
@@ -982,7 +1005,7 @@ spawn_mobs(
 	CraftServer     *self,
 	CraftTickRegion *region
 ){
-	guint64 day_tick = self->level->time % 24000;
+	guint64 day_tick = craft_server_get_level_time(self) % 24000;
 	gboolean night = day_tick >= 13000 && day_tick < 23000;
 	guint16 grass = lrg_voxel_block_registry_lookup(self->registry, "grass");
 	guint players = region->sessions->len;
@@ -1165,6 +1188,10 @@ craft_tick_region_tick(
 	gint64 start = g_get_monotonic_time();
 	guint i;
 
+	if (self->region_hook != NULL)
+		self->region_hook(self, region->id,
+		                  region->sessions->len > 0 ? ((CraftSession *)g_ptr_array_index(region->sessions, 0))->name : NULL,
+		                  self->region_hook_data);
 	lrg_voxel_world_begin_batch(region->world);
 	for (i = 0; i < region->sessions->len; i++)
 	{

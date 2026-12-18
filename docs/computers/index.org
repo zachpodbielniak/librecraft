@@ -3,16 +3,16 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs computers
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T13:30:00-0500
-#+version: 0.7.0
+#+updated: 2026-12-18T14:00:00-0500
+#+version: 0.9.0
 
-Status (0.7.0): computers run sandboxed Lua, talk to each other over modems and, where the server allows it, fetch web pages; the tallow and crispy runtimes and the other capabilities are still to come. [[file:../images/m5-computer-shell.png]]
+Status (0.9.0): computers run sandboxed Lua (the default) or sandboxed tallow, or, where the server opts in, native C compiled by crispy. They talk over modems and, where the server grants it, use http, websockets, the real time and a shared folder. [[file:../images/m5-computer-shell.png]] [[file:../images/m5c-tallow-computer.png]]
 
 * Using a computer
 :PROPERTIES:
 :CUSTOM_ID: using
 :END:
-Craft one (iron, copper, glass), place it and right click: it boots and its terminal opens (51 × 19 characters). Every key types; Escape leaves (the computer keeps running), Ctrl+T sends =terminate= to the program, Ctrl+R reboots, Ctrl+V pastes. A computer that was on boots again when its chunk loads; what a program held in memory is lost, its files are not. Operators can drive one from chat: =/use X Y Z= opens it, =/type X Y Z TEXT= types a line.
+Craft one (iron, copper, glass), place it and right click: it boots and its terminal opens (51 × 19 characters). Every key types; Escape leaves (the computer keeps running), Ctrl+T sends =terminate= to the program, Ctrl+R reboots, Ctrl+V pastes. A computer that was on boots again when its chunk loads; what a program held in memory is lost, its files are not. Operators can drive one from chat: =/use X Y Z= opens it, =/type X Y Z TEXT= types a line, =/runtime X Y Z [lua|tallow|crispy]= shows or changes what it runs (it boots again; its files stay). A new computer runs =server.computers.default_runtime=.
 
 The shell (=rom/shell.lua=) knows =help=, =ls=, =cat=, =write FILE= (lines until a lone =.=), =rm=, =mkdir=, =clear=, =id=, =peripherals=, =info SIDE=, =on SIDE=, =off SIDE=, =lua= (a prompt), =reboot=, =shutdown=, and =\= EXPRESSION= to evaluate Lua; any other word runs =rom/programs/WORD.lua= or the computer's own =WORD.lua=. =startup.lua= in the computer's files runs at boot. Bundled programs: =monitor= (every neighbouring machine's bars, each second; [[file:../images/m5-computer-monitor.png]]) and =keepfull TANK MACHINE= (switches a machine to keep a tank between 20 and 90 %).
 
@@ -25,33 +25,71 @@ What a program sees, defined once in C (=src/server/craft-computer.c=) and bound
 | Table | Functions |
 |-------+-----------|
 | =term= | =write(text)=, =clear()=, =clearLine()=, =setCursorPos(x, y)=, =getCursorPos()=, =getSize()=, =scroll(n)= |
-| =fs= | =list(path)=, =exists=, =isDir=, =read(path)= → text, =write(path, text, append)=, =delete=, =makeDir=, =getFreeSpace()=, =isReadOnly=; the BIOS adds =fs.open(path, "r"/"w"/"a")= handles |
-| =os= | =getComputerID()=, =clock()= (seconds of game time), =startTimer(s)= → id (a =timer= event follows), =queueEvent(name, ...)=, =shutdown()=, =reboot()=; the BIOS adds =pullEvent([filter])=, =pullEventRaw=, =run(env, path, ...)=, =version()= |
+| =fs= | =list(path)=, =exists=, =isDir=, =read(path)= → text, =write(path, text, append)=, =delete=, =makeDir=, =getFreeSpace([path])=, =isReadOnly=; the BIOS adds =fs.open(path, "r"/"w"/"a")= handles |
+| =os= | =getComputerID()=, =clock()= (seconds of game time), =startTimer(s)= → id (a =timer= event follows), =queueEvent(name, ...)=, =shutdown()=, =reboot()=, =epoch("ingame"|"utc")= (milliseconds; =utc= needs the real_time_clock capability); the BIOS adds =pullEvent([filter])=, =pullEventRaw=, =run(env, path, ...)=, =version()= |
 | =peripheral= | =getNames()= (the sides with a block entity: =north=, =south=, =east=, =west=, =top=, =bottom=), =getType(side)=, =call(side, method, ...)=; the BIOS adds =isPresent=, =find(kind)= |
 | =modem= | =open(channel)=, =close(channel)=, =isOpen(channel)=, =transmit(channel, reply, message)=; the BIOS adds =receive([channel [, timeout]])= → message, reply channel, distance |
 | =http= | =request(url)= → id (the answer is an =http_success= (id, status, body) or =http_failure= (id, reason) event); the BIOS adds =get(url)= → body, status or nil, reason |
+| =websocket= | =connect(url)= → id, =send(id, text)=, =close(id)=; the BIOS adds =open(url)= → a socket (=send=, =receive([timeout])=, =close=) |
 | globals | =print=, =write=, =read()=, =sleep(s)=, =printError=, =loadfile=, =dofile=, =loadstring= (text only) |
 
 Peripheral methods work on every block entity: =getInfo()= → ={ kind, enabled, bars = { label = fraction } }= (the bars of its window), =getItems()= → a list of ={ name, count }=, =isEnabled()=, =setEnabled(on)= (a switched-off machine does nothing; switching survives saves).
 
 Events are ={ name, args... }=: =modem_message= (channel, reply channel, message, distance), =http_success=, =http_failure=, =char= (a character), =key= (=enter=, =backspace=, =up=, =down=, =left=, =right=, =tab=, =home=, =end=, =delete=), =paste= (text), =timer= (id), =terminate=, and whatever =queueEvent= sends. A program waiting with a filter gets only events of that name (and =terminate=); the rest are dropped.
 
-Files live in =computers/<id>/= of the world (8 hex digits), under =server.computers.max_disk= (each file and folder counts 512 bytes more); =rom/= is the game's read-only =data/computers/rom=. Paths cannot climb out (=..= stops at the top).
+Files live in =computers/<id>/= of the world (8 hex digits), under =server.computers.max_disk= (each file and folder counts 512 bytes more); =rom/= is the game's read-only =data/computers/rom=; =shared/= is the shared folder when the server grants it (its own quota). Paths cannot climb out (=..= stops at the top).
 
 
 * Runtimes
 :PROPERTIES:
 :CUSTOM_ID: runtimes
 :END:
-Computers run on the server (never on players' machines), on their region's tick. A program must wait for an event within =server.computers.instructions_per_tick= instructions or it is stopped ("too long without yielding"); a program that catches that error keeps failing until it yields. Memory is capped by =server.computers.max_memory= (our allocator refuses growth past it). The budget cannot be caught: =pcall=, =xpcall= and =coroutine.resume= rethrow it. A resume also stops after 100 ms of wall-clock time, and a computer gets at most 25 ms of events per tick. Lua patterns whose worst case is too expensive are refused ("pattern too expensive"; a heuristic that may also refuse some large legitimate ones). Events carry at most 64 KiB, a computer queues at most 1 MiB, and a computer sends at most 16 modem messages per tick. Files are found through no symbolic link, and the quota counts every depth. Turning =server.computers.enabled= or =lua_enabled= off keeps computers from starting. Three runtimes share one host API (screen, files, peripherals, signals, events, modems) behind the =CraftComputerVm= interface:
+Computers run on the server (never on players' machines), on their region's tick, behind the =CraftComputerVm= interface (=boot=, =resume=). =resume= runs the program with an event until it waits for the next one, ends or fails, within =server.computers.instructions_per_tick= instructions; a runtime that can pause anywhere returns =RUNNING= when the budget is used up and goes on next tick (events wait meanwhile). A computer gets at most 25 ms of a tick. Each runtime binds the same host API (=src/server/craft-computer.c=: terminal, files, peripherals, timers, modems, http, websockets) to its language.
 
-| Runtime | Sandbox | Default |
-|---------+---------+---------|
-| *Lua* (LuaJIT, interpreter mode; built) | one state per computer; only =base= (=loadstring= refuses bytecode; =dofile=, =loadfile=, =load=, =print=, =collectgarbage=, =gcinfo=, =newproxy= removed), =string= (no =dump=, =rep= capped), =table=, =math=, =bit=, =coroutine=; no =io=, =os= (the host's =os= table replaces it), =ffi=, =debug=, =jit=, =package=; an instruction-count hook enforces the budget and a memory cap; programs are coroutines so waiting for an event spans ticks | yes |
-| *tallow* (the suet bytecode VM; next) | suet's driver allowlist: =tallow_suet_set_sandbox=, restricted GIR, step, memory and depth limits; host functions are the only way out. Never Landlock/seccomp in-process (that would confine the whole server) | allowed |
-| *crispy* (native C; later) | none: full server privileges. Off unless =server.computers.crispy_enabled= (and =client.computers.crispy_enabled= for single-player); clients refuse to join such servers unless =client.computers.allow_joining_crispy_servers= | opt-in |
+| Runtime | Language and sandbox | When |
+|---------+----------------------+------|
+| *Lua* (=craft-computer-vm-lua.c=) | LuaJIT in interpreter mode; one state per computer; only =base= (=loadstring= refuses bytecode; =dofile=, =loadfile=, =load=, =print=, =collectgarbage=, =gcinfo=, =newproxy= removed), =string= (no =dump=, =rep= capped), =table=, =math=, =bit=, =coroutine=; no =io=, =os= (the host's replaces it), =ffi=, =debug=, =jit=, =package=. An instruction hook enforces the budget (a program must yield within it: "too long without yielding", which =pcall= cannot catch), our allocator the memory cap, 100 ms of wall clock per resume; expensive patterns are refused | default; =lua_enabled= |
+| *tallow* (=craft-computer-vm-tallow.c=) | Tallow on libtallow-suet's bytecode VM (tallow 0.38): sandbox on with no capability (no server files, network, processes or environment), GIR restricted to nothing, =max_memory= and a call-depth limit. A program is a suet task: it runs in slices of the tick's budget and simply continues next tick, so long computations are fine. The host module =craft= is the only way out | =tallow_enabled= |
+| *crispy* (=craft-computer-vm-crispy.c=) | native C compiled by gcc through crispy: *no sandbox*, the server's full privileges. Off unless =server.computers.crispy_enabled= (and, in single-player, =client.computers.crispy_enabled= too); clients refuse to join a server that runs them unless =client.computers.allow_joining_crispy_servers= | opt-in |
 
-crispy cannot be sandboxed (it compiles C with gcc into the host process), which is why the default runtimes are interpreters.
+** Tallow programs
+:PROPERTIES:
+:CUSTOM_ID: tallow
+:END:
+The BIOS (=data/computers/tallow/bios.tlw=) is a shell: =help=, =ls [DIR]=, =cat FILE=, =write FILE TEXT...=, =append FILE TEXT...=, =rm=, =mkdir=, =run FILE.tlw=, =peripherals=, =call SIDE METHOD [ARGS]=, =id=, =clock=, =time=, =clear=, =reboot=, =shutdown=; =startup.tlw= runs at boot. A program is a file with a =main()=; =import craft;= gives it the host module:
+
+#+begin_src tallow
+import craft;
+
+fn main() {
+	for p in craft.peripherals() {
+		print(p);
+	}
+	let e = craft.pull_event("timer");
+	print("event ${e[0]}");
+}
+#+end_src
+
+| Function | Does |
+|----------+------|
+| =write(text)=, =clear()=, =set_cursor(x, y)=, =cursor_x()=, =cursor_y()=, =scroll(n)= | the terminal; =print= writes a line (wrapping and scrolling) |
+| =pull_event(filter) -> [str]= | waits for an event (="" any; =terminate= always comes): its name, then its arguments as text |
+| =read_line() -> str= | a line from the keyboard, edited and echoed by the computer |
+| =queue_event(name, arg)= | an event to itself |
+| =read_file(path) -> str ! GError=, =write_file(path, text, append)=, =list(path)=, =remove(path)=, =make_dir(path)=, =exists=, =is_dir=, =free_space(path)= | files |
+| =peripherals() -> [str]= ("side kind"), =call(side, method, args) -> str ! GError= | peripherals; arguments and results are GVariant text (=call("east", "setEnabled", "false")=) |
+| =start_timer(s)=, =clock()=, =epoch_utc() ! GError=, =id()=, =shutdown(reboot)= | time and power |
+| =modem_open(ch, open)=, =modem_transmit(ch, reply, text)=, =http_request(url) ! GError=, =websocket_connect(url) ! GError=, =websocket_send(id, text)=, =websocket_close(id)= | the network (answers come as events) |
+| =run(path) -> i64 ! GError= | runs another program from the computer's files (its own VM, at most 8 deep): 0 when it ended well |
+| =rest(line, n) -> str= | the words of a line after the first =n= |
+
+** Native programs (crispy)
+:PROPERTIES:
+:CUSTOM_ID: crispy
+:END:
+A native program is one C file with =int craft_native_main(const CraftNative *api)=; =data/computers/crispy/craft-native.h= is its whole API (the same functions, as a table of function pointers; returned strings are freed with =api->release=). The BIOS (=crispy/bios.c=) is a shell with =ls=, =cat=, =write=, =append=, =rm=, =mkdir=, =run FILE.c=, =peripherals=, =call=, =id=, =clock=, =clear=, =reboot=, =shutdown=; =startup.c= runs at boot.
+
+The program runs on a thread of its own (native code cannot be paused). Every call it makes into the game waits until the computer's region thread answers it during the computer's tick, so the world is never touched by another thread and a call takes up to a tick. When the computer stops, calls fail and =pull_event= returns -1: the program must return; one that never calls back keeps its thread but can no longer reach the game. Programs are compiled into =$XDG_CACHE_HOME/librecraft/computers/= under a name derived from their source's hash: the player's file name never reaches gcc's command line.
 
 * Modems
 :PROPERTIES:
@@ -63,12 +101,17 @@ Every computer has a modem: =modem.transmit()= reaches every other computer with
 :PROPERTIES:
 :CUSTOM_ID: capabilities
 :END:
-*http* (built): off unless =server.computers.capabilities.http.enabled=. A request must be =http= or =https= without user info, to a host matching a pattern in =allow_hosts= (glob; an empty list allows nothing), within =requests_per_minute= per computer. It runs on a service thread of the server: the host is resolved, and when =deny_private_ranges= is on (the default) any loopback, private, link-local, unique-local, carrier-grade NAT, multicast or unspecified address refuses the request; the connection is then pinned to the address that passed (so a second DNS answer cannot redirect it), made directly (no system proxy), without following redirects, with a 15 second timeout, reading at most =max_response_bytes=. The body arrives as bytes.
+Programs reach nothing beyond the game unless the server grants it in =server.computers.capabilities= (each off by default):
 
-Lua and tallow programs reach nothing beyond the game's API unless the server grants it in =server.computers.capabilities=: =http= (host allow-list, private ranges refused, size and rate limits; requests run asynchronously on the server and answer as events), =websocket=, =real_time_clock=, =shared_fs=. For tallow the grants also map onto suet capability strings (=net.connect:443=). Both runtimes check the same =CraftComputerCapabilities= policy.
+- *http*: =enabled=. A request must be =http= or =https= without user info, to a host matching a pattern in =allow_hosts= (glob; an empty list allows nothing), within =requests_per_minute= per computer. It runs on a service thread of the server: the host is resolved, and when =deny_private_ranges= is on (the default) any loopback, private, link-local, unique-local, carrier-grade NAT, multicast or unspecified address refuses the request; the connection is then pinned to the address that passed (so a second DNS answer cannot redirect it), made directly (no system proxy), without following redirects, with a 15 second socket timeout and a 45 second deadline, reading at most =max_response_bytes=. The body arrives as bytes in =http_success= (id, status, body) or =http_failure= (id, reason).
+- *websocket* (0.9): =enabled=. =ws= and =wss= URLs, checked and pinned exactly as http (its =allow_hosts=, =deny_private_ranges=, =requests_per_minute=); at most 4 open sockets per computer and 16 messages a tick; messages up to =max_response_bytes=. Events: =websocket_success= (id), =websocket_failure= (id, reason), =websocket_message= (id, data), =websocket_closed= (id). The sockets live on the http thread; those of a computer that stops are closed. Lua's BIOS wraps it as =websocket.open(url)= → a socket with =send=, =receive([timeout])=, =close=.
+- *real_time_clock* (0.9): =enabled=. The real date and time (=os.epoch("utc")= in Lua, =craft.epoch_utc()= in tallow); otherwise programs know only game time (=os.epoch("ingame")=, =os.clock()=).
+- *shared_fs* (0.9): =enabled=, =directory= (one plain name inside the world, default =computers-shared=; a name of the world's own entries such as =regions=, or one starting with a dot, turns the folder off with a warning), =max_size= (bytes, shared by all computers). Mounted at =shared/= in every computer, read and write, under its own quota; the same path rules apply (no =..= out, no symbolic links).
+
+Capabilities are read live: an operator turning one off stops new requests at once.
 
 * Needed upstream
 :PROPERTIES:
 :CUSTOM_ID: upstream
 :END:
-suet runs a call to completion or a limit; long-running programs need resumable, sliced execution (run N steps, return a continuation, or yield through a host request). That is a change to tallow, made on a branch there.
+Nothing now: resumable, sliced execution came with tallow 0.38 (=tallow_suet_begin_call()=, =tallow_suet_task_resume()=, =tallow_suet_host_yield()=).

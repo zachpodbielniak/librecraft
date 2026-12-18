@@ -14,11 +14,11 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 :END:
 | # | Change | Why | Needed by |
 |---+--------+-----+-----------|
-| 1 | 32-bit voxel values (id + state) through chunks, palettes, chunk bytes, region files, edit batches and the mesher | facing, on/off, fluid levels (flowing fluids use one block per level until then) | M3b |
-| 2 | a block-name palette stored with region files, remapped on load | adding or removing mods must not scramble saves | M3b |
+| 1 | per-voxel block state: a second palette-compressed layer through chunks, chunk bytes, edit batches, snapshots, the world and the mesher, with registry variants | the lit furnace; facing and levels later | done (libregnum 0.19.0) |
+| 2 | a block-name palette stored with region files, remapped on load | adding or removing mods must not scramble saves | done (libregnum 0.19.0) |
 | 3 | per-chunk block-entity storage with save and edit-batch hooks | chests, machines, computers | done in librecraft instead (0.4.0): =CraftBlockEntity= per region, saved in =blockdata/=; upstream only if other games want it |
 | 4 | a scheduled and random block-tick queue per world | fluids, crops, machines | done in librecraft instead (0.4.0): a per-region queue saved with the block data; random ticks still to do |
-| 5 | double-precision AABB movement and camera-relative chunk rendering | far from the origin floats jitter (from about 2,000 blocks for the mover) | M3b |
+| 5 | double-precision AABB movement and camera-relative chunk rendering | far from the origin floats jitter (from about 2,000 blocks for the mover) | done (libregnum 0.19.0) |
 | 6 | a texture-array path for voxels, and greedy merging of faces with the same tile | many block textures, smaller meshes | M6 |
 | 7 | destruction emitting edit batches | multiplayer explosions must replicate | M2 |
 | 8 | SRV-aware =LrgNetClient= connect and an in-process transport | other libregnum games; librecraft has its own today | optional |
@@ -35,4 +35,4 @@ Two libregnum docs disagree with its code: =docs/modules/voxel/performance.org= 
 :PROPERTIES:
 :CUSTOM_ID: tallow
 :END:
-Resumable, sliced execution in suet (run N steps, return a continuation or yield through a host request), so computer programs can run across ticks and wait for events. Needed by M5.
+Resumable, sliced execution in suet: done in tallow 0.38.0 (=tallow_suet_begin_call()=, =tallow_suet_task_resume()= in step-budgeted slices, =tallow_suet_host_yield()= from host functions, =tallow_suet_task_cancel()=). One live task per =TallowSuet=, so each computer and each program it runs has its own.

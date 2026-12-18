@@ -577,7 +577,7 @@ l_noop(
 	return 0;
 }
 
-/* fs */
+/* fs: the host does the work (craft-computer.c), the same for every runtime */
 
 static int
 l_fs_list(
@@ -585,22 +585,10 @@ l_fs_list(
 ){
 	const char *path = luaL_checkstring(L, 1);
 	g_autoptr(GError) error = NULL;
-	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, FALSE, &error);
-	g_autoptr(GDir) dir = NULL;
-	g_autoptr(GPtrArray) names = g_ptr_array_new_with_free_func(g_free);
-	const gchar *name;
+	g_autoptr(GPtrArray) names = craft_computer_fs_list(host(L), path, &error);
 
-	if (real == NULL)
+	if (names == NULL)
 		return fail(L, error->message);
-	dir = g_dir_open(real, 0, NULL);
-	if (dir == NULL)
-		return fail(L, "not a directory");
-	while ((name = g_dir_read_name(dir)) != NULL)
-		g_ptr_array_add(names, g_strdup(name));
-	g_ptr_array_sort_values(names, (GCompareFunc)g_strcmp0);
-	/* the root shows rom/ too */
-	if (g_strcmp0(path, "") == 0 || g_strcmp0(path, "/") == 0)
-		g_ptr_array_add(names, g_strdup("rom"));
 	if (!protected_push(L, push_names_cb, names))
 		return fail(L, "out of memory");
 	return 1;
@@ -610,10 +598,7 @@ static int
 l_fs_exists(
 	lua_State *L
 ){
-	const char *path = luaL_checkstring(L, 1);
-	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, FALSE, NULL);
-
-	lua_pushboolean(L, real != NULL && g_file_test(real, G_FILE_TEST_EXISTS));
+	lua_pushboolean(L, craft_computer_fs_exists(host(L), luaL_checkstring(L, 1)));
 	return 1;
 }
 
@@ -621,10 +606,7 @@ static int
 l_fs_is_dir(
 	lua_State *L
 ){
-	const char *path = luaL_checkstring(L, 1);
-	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, FALSE, NULL);
-
-	lua_pushboolean(L, real != NULL && g_file_test(real, G_FILE_TEST_IS_DIR));
+	lua_pushboolean(L, craft_computer_fs_is_dir(host(L), luaL_checkstring(L, 1)));
 	return 1;
 }
 
@@ -634,22 +616,19 @@ l_fs_read(
 ){
 	const char *path = luaL_checkstring(L, 1);
 	g_autoptr(GError) error = NULL;
-	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, FALSE, &error);
-	g_autofree gchar *data = NULL;
-	gsize len;
+	g_autoptr(GBytes) bytes = craft_computer_fs_read(host(L), path, &error);
 	Blob blob;
+	gsize len;
 
-	if (real == NULL)
+	if (bytes == NULL)
 		return fail(L, error->message);
-	if (g_file_test(real, G_FILE_TEST_IS_DIR) || !g_file_get_contents(real, &data, &len, NULL))
-		return fail(L, "no such file");
 	/*
 	 * Fix: CWE-401 Memory Leak - a file bigger than the Lua heap made
 	 * lua_pushlstring() raise "not enough memory" and longjmp over the
-	 * g_autofree buffer; a loop of pcall(fs.read, big) leaked the host's
+	 * g_autoptr buffer; a loop of pcall(fs.read, big) leaked the host's
 	 * memory at the speed of the program.
 	 */
-	blob.data = data;
+	blob.data = (const gchar *)g_bytes_get_data(bytes, &len);
 	blob.len = len;
 	if (!protected_push(L, push_blob_cb, &blob))
 		return fail(L, "file too large for memory");
@@ -664,81 +643,23 @@ l_fs_write(
 	const char *path = luaL_checkstring(L, 1);
 	const char *data = luaL_checklstring(L, 2, &len);
 	gboolean append = lua_toboolean(L, 3);
-	CraftComputer *c = host(L);
 	g_autoptr(GError) error = NULL;
-	g_autofree gchar *real = craft_computer_fs_resolve(c, path, TRUE, &error);
-	g_autofree gchar *dir = NULL;
-	GStatBuf st;
-	gsize old = 0;
-	FILE *f;
 
-	if (real == NULL)
+	if (!craft_computer_fs_write(host(L), path, (const guint8 *)data, len, append, &error))
 		return fail(L, error->message);
-	if (g_stat(real, &st) == 0)
-	{
-		if (S_ISDIR(st.st_mode))
-			return fail(L, "is a directory");
-		old = (gsize)st.st_size;
-	}
-	/* the quota: what the file grows by must fit */
-	if ((append ? len : (len > old ? len - old : 0)) > craft_computer_fs_free(c))
-		return fail(L, "out of space");
-	dir = g_path_get_dirname(real);
-	if (g_mkdir_with_parents(dir, 0755) != 0)
-		return fail(L, "cannot create the directory");
-	f = g_fopen(real, append ? "ab" : "wb");
-	if (f == NULL)
-		return fail(L, "cannot open the file");
-	if (len > 0 && fwrite(data, 1, len, f) != len)
-	{
-		fclose(f);
-		return fail(L, "write failed");
-	}
-	fclose(f);
 	lua_pushboolean(L, TRUE);
 	return 1;
-}
-
-static gboolean
-remove_tree(
-	const gchar *path,
-	guint        depth
-){
-	/* Fix: CWE-770 - matches the quota walk's depth (craft-computer.c); a path cannot be deeper */
-	if (depth > 300)
-		return FALSE;
-	if (g_file_test(path, G_FILE_TEST_IS_DIR) && !g_file_test(path, G_FILE_TEST_IS_SYMLINK))
-	{
-		g_autoptr(GDir) dir = g_dir_open(path, 0, NULL);
-		const gchar *name;
-
-		while (dir != NULL && (name = g_dir_read_name(dir)) != NULL)
-		{
-			g_autofree gchar *child = g_build_filename(path, name, NULL);
-
-			remove_tree(child, depth + 1);
-		}
-		return g_rmdir(path) == 0;
-	}
-	return g_unlink(path) == 0;
 }
 
 static int
 l_fs_delete(
 	lua_State *L
 ){
-	const char *path = luaL_checkstring(L, 1);
 	g_autoptr(GError) error = NULL;
-	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, TRUE, &error);
-	g_autofree gchar *root = craft_computer_fs_resolve(host(L), "", TRUE, NULL);
 
-	if (real == NULL)
+	if (!craft_computer_fs_delete(host(L), luaL_checkstring(L, 1), &error))
 		return fail(L, error->message);
-	if (g_strcmp0(real, root) == 0)
-		return fail(L, "cannot delete the root");
-	if (!g_file_test(real, G_FILE_TEST_EXISTS))
-		return fail(L, "no such file");
-	lua_pushboolean(L, remove_tree(real, 0));
+	lua_pushboolean(L, TRUE);
 	return 1;
 }
 
@@ -746,15 +667,11 @@ static int
 l_fs_make_dir(
 	lua_State *L
 ){
-	const char *path = luaL_checkstring(L, 1);
 	g_autoptr(GError) error = NULL;
-	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, TRUE, &error);
 
-	if (real == NULL)
+	if (!craft_computer_fs_make_dir(host(L), luaL_checkstring(L, 1), &error))
 		return fail(L, error->message);
-	if (craft_computer_fs_free(host(L)) < 512)
-		return fail(L, "out of space");
-	lua_pushboolean(L, g_mkdir_with_parents(real, 0755) == 0);
+	lua_pushboolean(L, TRUE);
 	return 1;
 }
 
@@ -762,7 +679,9 @@ static int
 l_fs_free(
 	lua_State *L
 ){
-	lua_pushnumber(L, (lua_Number)craft_computer_fs_free(host(L)));
+	const char *path = luaL_optstring(L, 1, "");
+
+	lua_pushnumber(L, (lua_Number)craft_computer_fs_free_at(host(L), path));
 	return 1;
 }
 
@@ -770,10 +689,7 @@ static int
 l_fs_is_read_only(
 	lua_State *L
 ){
-	const char *path = luaL_checkstring(L, 1);
-	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, TRUE, NULL);
-
-	lua_pushboolean(L, real == NULL);
+	lua_pushboolean(L, craft_computer_fs_is_read_only(host(L), luaL_checkstring(L, 1)));
 	return 1;
 }
 
@@ -1024,6 +940,71 @@ l_modem_transmit(
 	return 1;
 }
 
+/* os.epoch: "ingame" (game seconds x 1000, always) or "utc" (the real_time_clock capability) */
+static int
+l_os_epoch(
+	lua_State *L
+){
+	const char *kind = luaL_optstring(L, 1, "ingame");
+	g_autoptr(GError) error = NULL;
+	gint64 ms;
+
+	if (g_strcmp0(kind, "ingame") == 0)
+	{
+		lua_pushnumber(L, floor(craft_computer_get_clock(host(L)) * 1000.0));
+		return 1;
+	}
+	if (g_strcmp0(kind, "utc") != 0)
+		return fail(L, "epoch kind is \"ingame\" or \"utc\"");
+	if (!craft_computer_real_time(host(L), &ms, &error))
+		return fail(L, error->message);
+	lua_pushnumber(L, (lua_Number)ms);
+	return 1;
+}
+
+/* websocket */
+
+static int
+l_ws_connect(
+	lua_State *L
+){
+	g_autoptr(GError) error = NULL;
+	guint id = craft_computer_websocket_open(host(L), luaL_checkstring(L, 1), &error);
+
+	if (id == 0)
+		return fail(L, error->message);
+	lua_pushinteger(L, (lua_Integer)id);
+	return 1;
+}
+
+static int
+l_ws_send(
+	lua_State *L
+){
+	size_t len;
+	lua_Integer id = luaL_checkinteger(L, 1);
+	const char *data = luaL_checklstring(L, 2, &len);
+	g_autoptr(GError) error = NULL;
+
+	if (id <= 0 || id > G_MAXUINT)
+		return fail(L, "bad socket");
+	if (!craft_computer_websocket_send(host(L), (guint)id, (const guint8 *)data, len, &error))
+		return fail(L, error->message);
+	lua_pushboolean(L, TRUE);
+	return 1;
+}
+
+static int
+l_ws_close(
+	lua_State *L
+){
+	lua_Integer id = luaL_checkinteger(L, 1);
+
+	if (id > 0 && id <= G_MAXUINT)
+		craft_computer_websocket_close(host(L), (guint)id);
+	return 0;
+}
+
 /* http */
 
 static int
@@ -1087,6 +1068,7 @@ bind_host(
 	add(L, c, "queueEvent", l_os_queue_event);
 	add(L, c, "shutdown", l_os_shutdown);
 	add(L, c, "reboot", l_os_reboot);
+	add(L, c, "epoch", l_os_epoch);
 	lua_setglobal(L, "os");
 
 	lua_newtable(L);
@@ -1105,6 +1087,12 @@ bind_host(
 	lua_newtable(L);
 	add(L, c, "request", l_http_request);
 	lua_setglobal(L, "http");
+
+	lua_newtable(L);
+	add(L, c, "connect", l_ws_connect);
+	add(L, c, "send", l_ws_send);
+	add(L, c, "close", l_ws_close);
+	lua_setglobal(L, "websocket");
 }
 
 /* ── the runtime ─────────────────────────────────────────────────────── */

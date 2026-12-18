@@ -117,6 +117,9 @@ blocks:
     color: "#c8402e"
   - name: furnace
     color: "#5d5e62"
+    # state 1 (burning, set by the furnace's block entity) draws furnace_lit
+    variants:
+      1: furnace_lit
   # ── added in 0.4.0 (block entities, fluids) ──────────────────────────
   - name: chest
     color: "#a8773f"
@@ -202,3 +205,8 @@ blocks:
   - name: computer
     color: "#c4c7c9"
     emission: 6
+  # ── added in 0.9.0 (block states) ────────────────────────────────────
+  # how a burning furnace looks (the furnace's variant for state 1); it
+  # is never placed itself
+  - name: furnace_lit
+    color: "#d8742c"

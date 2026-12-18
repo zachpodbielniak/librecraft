@@ -18,7 +18,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.1.0 is the first playable slice (milestones M0 and M1 of [[file:docs/development/roadmap.org][the roadmap]]):
+Version 0.9.0 covers milestones M0 to M6b of [[file:docs/development/roadmap.org][the roadmap]]; the asset pass (M7) is next:
 
 | Area | State |
 |------+-------|
@@ -33,12 +33,13 @@ Version 0.1.0 is the first playable slice (milestones M0 and M1 of [[file:docs/d
 | Inventory and crafting, materials and tools, health and hunger, mobs, TNT with rigid structural collapse | done |
 | World format versions: =.tar.zst= backups and step-by-step upgrades of old saves | done |
 | Chests and furnaces (smelting), flowing water and lava, buckets | done |
-| Block state, name palettes, double precision (libregnum work) | M3b |
+| Block state (the lit furnace), block-name palettes in saves, exact movement and rendering a million blocks out (libregnum 0.19) | done |
 | Oil: reservoirs and seeps, prospecting, generators and cables, pumpjacks, pipes, tanks, refineries | done |
 | Computers: sandboxed Lua, terminal, shell, files, peripherals that switch machines, modems, opt-in http | done |
-| Computers: tallow runtime, websocket and other capabilities, opt-in crispy | M5c |
+| Computers: sandboxed tallow (tallow 0.38), opt-in native C (crispy), websocket, real-time clock and shared-folder capabilities | done |
 | Mods: client, server and shared; C compiled by crispy; data mods | done |
-| Editor panel, region schedules, asset pass | M6b |
+| Lagging regions slow only themselves; the Librecraft panel in lrgeditor | done |
+| Textures, models and sounds | M7 |
 
 * Quick start
 :PROPERTIES:

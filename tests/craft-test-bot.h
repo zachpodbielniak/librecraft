@@ -27,6 +27,7 @@ typedef struct
 	GHashTable      *entity_items; /* id → item id (items) */
 	guint            block_changes;
 	gint             last_change[4];
+	guint16          last_state;    /* the state of the last block change */
 	CraftItemStack   inv[36];
 	CraftItemStack   grid[9];
 	CraftItemStack   cursor;
@@ -174,7 +175,7 @@ bot_pump(
 				gint64 key;
 				LrgVoxelChunk *chunk;
 
-				g_variant_get(body, "(iiiq)", &b->last_change[0], &b->last_change[1], &b->last_change[2], &id);
+				g_variant_get(body, "(iiiqq)", &b->last_change[0], &b->last_change[1], &b->last_change[2], &id, &b->last_state);
 				b->last_change[3] = id;
 				b->block_changes++;
 				craft_chunk_pos_from_block(b->last_change[0], b->last_change[1], b->last_change[2], &cp);

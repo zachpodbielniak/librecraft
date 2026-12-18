@@ -16,7 +16,7 @@
 PROJECT_ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
 VERSION_MAJOR := 0
-VERSION_MINOR := 8
+VERSION_MINOR := 9
 VERSION_MICRO := 0
 VERSION       := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 API_VERSION   := 1.0
@@ -97,6 +97,12 @@ LRG_SHARED   := $(LRG_LIBDIR)/liblibregnum.so.0.0.0
 
 # Flags forwarded to the libregnum sub-make.  Our yaml-glib and crispy
 # replace libregnum's vendored copies so exactly one of each is linked.
+# tallow: only libtallow-suet (and the libtallow-rt it links), built in its
+# own tree; tallow computers run on it.  Release, like the other deps.
+TALLOW_BUILDDIR := $(TALLOW_DIR)/build/release
+TALLOW_CFLAGS   := -isystem $(TALLOW_DIR)/src/libtallow-suet -isystem $(TALLOW_DIR)/src/runtime
+TALLOW_LIBS     := -L$(TALLOW_BUILDDIR) -ltallow-suet-1.0 -ltallow-rt-1.0 -Wl,-rpath,$(TALLOW_BUILDDIR)
+
 LRG_MAKE_FLAGS := DEBUG=$(DEBUG) STEAM=0 CAD=0 MCP=0 AI=0 \
 	BUILD_GIR=0 BUILD_EXAMPLES=0 BUILD_TESTS=0 \
 	GRAYLIB_DIR=$(GRAYLIB_DIR) YAMLGLIB_DIR=$(YAMLGLIB_DIR) CRISPY_DIR=$(CRISPY_DIR)
@@ -106,7 +112,8 @@ LRG_MAKE_FLAGS := DEBUG=$(DEBUG) STEAM=0 CAD=0 MCP=0 AI=0 \
 # =============================================================================
 
 DEPS_REQUIRED := glib-2.0 gobject-2.0 gio-2.0 gio-unix-2.0 gmodule-2.0 \
-	json-glib-1.0 yaml-0.1 libdex-1 zlib luajit libarchive libsoup-3.0
+	json-glib-1.0 yaml-0.1 libdex-1 zlib luajit libarchive libsoup-3.0 \
+	libffi girepository-2.0
 
 probe = $(shell $(PKG_CONFIG) --exists $(1) 2>/dev/null && echo 1 || echo 0)
 
@@ -184,7 +191,7 @@ DEFINE_CFLAGS := -D_GNU_SOURCE \
 CFLAGS_INC := -I$(PROJECT_ROOT)/src -I$(PROJECT_ROOT)/src/client -I$(PROJECT_ROOT)/$(OUTDIR)/include
 
 BASE_CFLAGS := $(CSTD) $(WARN_CFLAGS) $(OPT_CFLAGS) $(SAN_FLAGS) \
-	$(DEFINE_CFLAGS) $(CFLAGS_INC) $(LRG_CFLAGS) $(LRG_FEATURE_CFLAGS) $(DEP_CFLAGS)
+	$(DEFINE_CFLAGS) $(CFLAGS_INC) $(LRG_CFLAGS) $(TALLOW_CFLAGS) $(LRG_FEATURE_CFLAGS) $(DEP_CFLAGS)
 
 LIB_CFLAGS    := $(BASE_CFLAGS) -fPIC -DLIBRECRAFT_COMPILATION -DG_LOG_DOMAIN=\"Librecraft\"
 CLIENT_CFLAGS := $(BASE_CFLAGS) -fPIC -DLIBRECRAFT_COMPILATION -DG_LOG_DOMAIN=\"Librecraft-Client\"
@@ -194,7 +201,7 @@ BIN_CFLAGS    := $(BASE_CFLAGS) -DG_LOG_DOMAIN=\"Librecraft\"
 # symbols (lrg_*, grl_*) from the one copy the game uses.
 LRG_LIBS := -L$(LRG_LIBDIR) -llibregnum -Wl,-rpath,$(LRG_LIBDIR)
 
-LIB_LIBS := $(LRG_LIBS) $(LRG_FEATURE_LIBS) $(DEP_LIBS) -lm
+LIB_LIBS := $(LRG_LIBS) $(TALLOW_LIBS) $(LRG_FEATURE_LIBS) $(DEP_LIBS) -lm
 
 # Executables export their symbols so crispy mods can call back into the host.
 EXE_LDFLAGS := $(SAN_FLAGS) -Wl,--export-dynamic

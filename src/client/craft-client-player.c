@@ -281,18 +281,15 @@ move_player(
 		return;
 	}
 	{
-		gfloat feet[3];
-		gfloat motion[3];
-		LrgVoxelMove mv;
+		gdouble motion[3];
+		LrgVoxelMoveD mv;
 
-		feet[0] = (gfloat)self->pos[0];
-		feet[1] = (gfloat)self->pos[1];
-		feet[2] = (gfloat)self->pos[2];
-		motion[0] = (gfloat)(self->vel[0] * dt);
-		motion[1] = (gfloat)(self->vel[1] * dt);
-		motion[2] = (gfloat)(self->vel[2] * dt);
-		lrg_voxel_world_move_aabb(self->world, feet, (gfloat)CRAFT_PLAYER_HALF_WIDTH, (gfloat)CRAFT_PLAYER_HEIGHT,
-		                          motion, 0.0f, &mv);
+		/* in double: exact however far from the origin the player walks */
+		motion[0] = self->vel[0] * dt;
+		motion[1] = self->vel[1] * dt;
+		motion[2] = self->vel[2] * dt;
+		lrg_voxel_world_move_aabb_d(self->world, self->pos, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT,
+		                            motion, 0.0, &mv);
 		self->pos[0] = mv.position[0];
 		self->pos[1] = mv.position[1];
 		self->pos[2] = mv.position[2];

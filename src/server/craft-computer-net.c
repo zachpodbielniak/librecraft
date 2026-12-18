@@ -21,6 +21,13 @@
  * answer comes back through a queue and the global tick delivers it to
  * the computer by id as `http_success` (id, status, body) or
  * `http_failure` (id, reason).
+ *
+ * Websockets (opt-in: server.computers.capabilities.websocket) are
+ * checked and pinned the same way and then live on the http thread, in
+ * self->sockets.  What happens to them (connected, a message, closed)
+ * comes back as NetEvents and the global tick hands each to its computer
+ * if that computer still has the socket open; a socket nobody knows any
+ * more (the computer stopped, or its chunk unloaded) is closed instead.
  */
 
 #include "craft-server-private.h"
@@ -31,6 +38,21 @@
 #define HTTP_CHUNK           (65536)
 #define HTTP_DEADLINE_SECONDS (45)
 #define MODEM_QUEUE_MAX      (4096)
+
+/*
+ * Fix: CWE-770 Allocation of Resources Without Limits - a far end may send
+ * messages as fast as the network carries them, each up to
+ * http.max_response_bytes, and the http thread queued every one for the
+ * global tick, which hands out 4096 a tick: the queue (and the memory
+ * behind it) grew without bound.  NET_EVENTS_MAX caps the queued events,
+ * NET_MESSAGE_BYTES_MAX the bytes of messages among them (all servers of
+ * the process together); a message past either is dropped.
+ */
+#define NET_EVENTS_MAX         (4096)
+#define NET_MESSAGE_BYTES_MAX  (8 * 1024 * 1024)
+#define NET_ERROR_MAX          (256)
+
+static gint message_bytes_queued = 0;
 
 typedef struct
 {
@@ -53,9 +75,36 @@ typedef struct
 
 typedef struct
 {
+	guint32   computer;
+	guint     id;
+	GVariant *event;     /* `(sav)` */
+	gint      bytes;     /* counted in message_bytes_queued (a websocket message) */
+} NetEvent;
+
+typedef struct
+{
+	CraftServer             *server;
+	guint32                  computer;
+	guint                    id;
+	SoupSession             *session;
+	SoupWebsocketConnection *conn;
+} WsConn;
+
+typedef struct
+{
 	CraftServer  *server;
 	guint32       computer;
 	guint         id;
+	gboolean      close_all;   /* every socket of @computer */
+	GBytes       *data;        /* (nullable) a message to send; none: close */
+} WsCommand;
+
+typedef struct
+{
+	CraftServer  *server;
+	guint32       computer;
+	guint         id;
+	gboolean      websocket;   /* connect a websocket instead of a GET */
 	GUri         *uri;
 	gsize         max_bytes;
 	gboolean      deny_private;
@@ -89,6 +138,121 @@ http_result_free(
 }
 
 static void
+net_event_free(
+	gpointer data
+){
+	NetEvent *e = data;
+
+	if (e->bytes > 0)
+		g_atomic_int_add(&message_bytes_queued, -e->bytes);
+	g_variant_unref(e->event);
+	g_free(e);
+}
+
+static void
+push_event(
+	CraftServer *self,
+	guint32      computer,
+	guint        id,
+	GVariant    *event
+){
+	NetEvent *e = g_new0(NetEvent, 1);
+
+	e->computer = computer;
+	e->id = id;
+	e->event = g_variant_ref_sink(event);
+	g_async_queue_push(self->net_events, e);
+}
+
+/*
+ * push_message:
+ *
+ * push_event() for a websocket message, which a far end may send without
+ * end: dropped when the queue or its bytes are at their caps (see
+ * NET_EVENTS_MAX).  The count includes events other than messages; those
+ * are one per socket event and never the flood.
+ */
+static void
+push_message(
+	CraftServer *self,
+	guint32      computer,
+	guint        id,
+	GVariant    *event,
+	gsize        len
+){
+	NetEvent *e;
+	gint bytes = (gint)MIN(len + 64, (gsize)G_MAXINT / 2);
+
+	g_variant_ref_sink(event);
+	if (g_async_queue_length(self->net_events) >= NET_EVENTS_MAX ||
+	    g_atomic_int_get(&message_bytes_queued) + bytes > NET_MESSAGE_BYTES_MAX)
+	{
+		g_variant_unref(event);
+		return;
+	}
+	e = g_new0(NetEvent, 1);
+	e->computer = computer;
+	e->id = id;
+	e->event = event;
+	e->bytes = bytes;
+	g_atomic_int_add(&message_bytes_queued, bytes);
+	g_async_queue_push(self->net_events, e);
+}
+
+/*
+ * clean_text:
+ *
+ * A text from the network (a libsoup error naming what the far end sent)
+ * made safe to put into an event: valid UTF-8 (a %s of g_variant_new_parsed()
+ * criticals on anything else) and short.
+ *
+ * Fix: CWE-20 Improper Input Validation - the message of a failed request
+ * was passed on as it came.
+ */
+static gchar *
+clean_text(
+	const gchar *text
+){
+	const gchar *source = (text != NULL) ? text : "";
+	g_autofree gchar *valid = g_utf8_make_valid(source, (gssize)strnlen(source, NET_ERROR_MAX * 4));
+	gchar *cut = valid + NET_ERROR_MAX;
+
+	if (strlen(valid) > NET_ERROR_MAX)
+	{
+		/* back to the start of a character */
+		while (cut > valid && ((guchar)*cut & 0xc0) == 0x80)
+			cut--;
+		*cut = '\0';
+	}
+	return g_steal_pointer(&valid);
+}
+
+static gint64
+socket_key(
+	guint32 computer,
+	guint   id
+){
+	return (gint64)(((guint64)computer << 32) | (guint64)id);
+}
+
+static void
+ws_conn_free(
+	gpointer data
+){
+	WsConn *w = data;
+
+	if (w->conn != NULL)
+	{
+		g_signal_handlers_disconnect_by_data(w->conn, w);
+		if (soup_websocket_connection_get_state(w->conn) == SOUP_WEBSOCKET_STATE_OPEN)
+			soup_websocket_connection_close(w->conn, SOUP_WEBSOCKET_CLOSE_GOING_AWAY, NULL);
+		g_object_unref(w->conn);
+	}
+	g_clear_object(&w->session);
+	g_free(w);
+}
+
+static void
 http_request_free(
 	HttpRequest *req
 ){
@@ -117,6 +281,8 @@ craft_computer_net_init(
 ){
 	self->modem_queue = g_async_queue_new_full(modem_message_free);
 	self->http_results = g_async_queue_new_full(http_result_free);
+	self->net_events = g_async_queue_new_full(net_event_free);
+	self->sockets = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, ws_conn_free);
 	self->modem_range = (gint)craft_config_get_int(self->config, "server.computers.modem_range");
 }
 
@@ -148,10 +314,13 @@ craft_computer_net_clear(
 		g_thread_join(self->http_thread);
 		self->http_thread = NULL;
 	}
+	/* the thread is gone: its sockets may be dropped from here */
+	g_clear_pointer(&self->sockets, g_hash_table_unref);
 	g_clear_pointer(&self->http_loop, g_main_loop_unref);
 	g_clear_pointer(&self->http_context, g_main_context_unref);
 	g_clear_pointer(&self->modem_queue, g_async_queue_unref);
 	g_clear_pointer(&self->http_results, g_async_queue_unref);
+	g_clear_pointer(&self->net_events, g_async_queue_unref);
 }
 
 /* ── modems ──────────────────────────────────────────────────────────── */
@@ -279,6 +448,33 @@ deliver_http(
 	}
 }
 
+typedef struct
+{
+	NetEvent *e;
+	gboolean  done;
+	gboolean  closed;    /* the event says the socket is gone anyway */
+} SocketDelivery;
+
+static void
+deliver_socket(
+	CraftComputer *c,
+	gpointer       data
+){
+	SocketDelivery *d = data;
+	const gchar *name;
+
+	if (d->done || craft_computer_get_id(c) != d->e->computer)
+		return;
+	g_variant_get_child(d->e->event, 0, "&s", &name);
+	d->closed = (g_strcmp0(name, "websocket_closed") == 0 || g_strcmp0(name, "websocket_failure") == 0);
+	if (!craft_computer_websocket_is_open(c, d->e->id))
+		return;
+	d->done = TRUE;
+	craft_computer_queue_event(c, d->e->event);
+	if (d->closed)
+		craft_computer_websocket_forget(c, d->e->id);
+}
+
 /**
  * craft_computer_net_deliver: (skip)
  * @self: the server
@@ -292,6 +488,7 @@ craft_computer_net_deliver(
 ){
 	ModemMessage *m;
 	HttpResult *r;
+	NetEvent *e;
 	guint n;
 
 	for (n = 0; n < 1024 && (m = g_async_queue_try_pop(self->modem_queue)) != NULL; n++)
@@ -307,6 +504,16 @@ craft_computer_net_deliver(
 
 		each_computer(self, deliver_http, &d);
 		http_result_free(r);
+	}
+	for (n = 0; n < 4096 && (e = g_async_queue_try_pop(self->net_events)) != NULL; n++)
+	{
+		SocketDelivery d = { e, FALSE, FALSE };
+
+		each_computer(self, deliver_socket, &d);
+		/* nobody wants it (stopped, unloaded, or closed it itself): close it on the http thread */
+		if (!d.done && !d.closed)
+			craft_computer_net_websocket_close(self, e->computer, e->id);
+		net_event_free(e);
 	}
 }
 
@@ -326,7 +533,8 @@ finish(
 	r->status = (req->msg != NULL) ? soup_message_get_status(req->msg) : 0;
 	if (ok)
 		r->body = g_byte_array_free_to_bytes(g_steal_pointer(&req->body));
-	r->error = g_strdup(error);
+	/* Fix: CWE-20 - the reason goes into a GVariant text format: valid UTF-8 and short */
+	r->error = (error != NULL) ? clean_text(error) : NULL;
 	g_async_queue_push(req->server->http_results, r);
 	http_request_free(req);
 }
@@ -450,6 +658,80 @@ on_sent(
 }
 
 static void
+on_ws_message(
+	SoupWebsocketConnection *conn,
+	gint                     type,
+	GBytes                  *message,
+	gpointer                 data
+){
+	WsConn *w = data;
+	gsize len;
+	const gchar *bytes = g_bytes_get_data(message, &len);
+	GVariantBuilder args;
+
+	(void)conn;
+	(void)type;
+	/* the bytes as they came (text or binary), one variant deep */
+	g_variant_builder_init(&args, G_VARIANT_TYPE("av"));
+	g_variant_builder_add(&args, "v", g_variant_new_uint32(w->id));
+	g_variant_builder_add(&args, "v", g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, bytes, len, 1));
+	push_message(w->server, w->computer, w->id, g_variant_new("(sav)", "websocket_message", &args), len);
+}
+
+static void
+on_ws_closed(
+	SoupWebsocketConnection *conn,
+	gpointer                 data
+){
+	WsConn *w = data;
+	gint64 key = socket_key(w->computer, w->id);
+
+	(void)conn;
+	push_event(w->server, w->computer, w->id, g_variant_new_parsed("('websocket_closed', [<%u>])", w->id));
+	/* frees @w: nothing touches it after this */
+	g_hash_table_remove(w->server->sockets, &key);
+}
+
+static void
+on_ws_connected(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      data
+){
+	HttpRequest *req = data;
+	g_autoptr(GError) error = NULL;
+	SoupWebsocketConnection *conn = soup_session_websocket_connect_finish(SOUP_SESSION(source), result, &error);
+	WsConn *w;
+	gint64 *key;
+
+	if (conn == NULL)
+	{
+		g_autofree gchar *reason = clean_text(error->message);
+
+		push_event(req->server, req->computer, req->id,
+		           g_variant_new_parsed("('websocket_failure', [<%u>, <%s>])", req->id, reason));
+		http_request_free(req);
+		return;
+	}
+	w = g_new0(WsConn, 1);
+	w->server = req->server;
+	w->computer = req->computer;
+	w->id = req->id;
+	w->conn = conn;
+	w->session = g_steal_pointer(&req->session);
+	/* a message larger than a response may be is refused by libsoup (the socket closes) */
+	soup_websocket_connection_set_max_incoming_payload_size(conn, req->max_bytes);
+	g_signal_connect(conn, "message", G_CALLBACK(on_ws_message), w);
+	g_signal_connect(conn, "closed", G_CALLBACK(on_ws_closed), w);
+	key = g_new(gint64, 1);
+	*key = socket_key(w->computer, w->id);
+	g_hash_table_replace(req->server->sockets, key, w);
+	push_event(req->server, req->computer, req->id, g_variant_new_parsed("('websocket_success', [<%u>])", req->id));
+	/* connected: the deadline was for connecting only */
+	http_request_free(req);
+}
+
+static void
 on_resolved(
 	GObject      *source,
 	GAsyncResult *result,
@@ -493,6 +775,12 @@ on_resolved(
 	req->msg = soup_message_new_from_uri(SOUP_METHOD_GET, req->uri);
 	/* redirects are the program's business (and stay on the pinned address anyway) */
 	soup_message_add_flags(req->msg, SOUP_MESSAGE_NO_REDIRECT);
+	if (req->websocket)
+	{
+		soup_session_websocket_connect_async(req->session, req->msg, NULL, NULL, G_PRIORITY_DEFAULT, req->cancel,
+		                                     on_ws_connected, req);
+		return;
+	}
 	soup_session_send_async(req->session, req->msg, G_PRIORITY_DEFAULT, req->cancel, on_sent, req);
 }
 
@@ -528,6 +816,92 @@ start_request(
 	return G_SOURCE_REMOVE;
 }
 
+/*
+ * start:
+ *
+ * Checks @url against the policy (the scheme, the host allow-list) and
+ * starts the request or connection on the http thread.  Any thread.
+ */
+static gboolean
+start(
+	CraftServer  *self,
+	guint32       computer,
+	guint         id,
+	const gchar  *url,
+	gboolean      websocket,
+	GError      **error
+){
+	g_autoptr(GUri) uri = NULL;
+	g_auto(GStrv) allow = NULL;
+	const gchar *scheme;
+	const gchar *host;
+	const gchar *http_scheme;
+	gboolean secure;
+	gboolean allowed = FALSE;
+	HttpRequest *req;
+	guint i;
+
+	/* 1. a well-formed URL of the right kind; a websocket is connected as http(s) */
+	uri = g_uri_parse(url, G_URI_FLAGS_ENCODED, NULL);
+	scheme = (uri != NULL) ? g_uri_get_scheme(uri) : NULL;
+	host = (uri != NULL) ? g_uri_get_host(uri) : NULL;
+	secure = (g_strcmp0(scheme, websocket ? "wss" : "https") == 0);
+	if (uri == NULL || host == NULL || (!secure && g_strcmp0(scheme, websocket ? "ws" : "http") != 0) ||
+	    g_uri_get_userinfo(uri) != NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT,
+		            websocket ? "not a ws or wss URL" : "not an http or https URL");
+		return FALSE;
+	}
+	http_scheme = secure ? "https" : "http";
+	/* 2. the host is on the allow-list (empty: nothing is) */
+	allow = craft_config_get_string_list(self->config, "server.computers.capabilities.http.allow_hosts");
+	for (i = 0; allow != NULL && allow[i] != NULL && !allowed; i++)
+		allowed = g_pattern_match_simple(allow[i], host);
+	if (!allowed)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_DENIED, "%s is not an allowed host", host);
+		return FALSE;
+	}
+
+	/* 3. start the service thread the first time */
+	g_mutex_lock(&self->http_lock);
+	if (self->http_thread == NULL)
+	{
+		self->http_context = g_main_context_new();
+		self->http_loop = g_main_loop_new(self->http_context, FALSE);
+		self->http_thread = g_thread_new("craft-http", http_thread_main, self);
+	}
+	g_mutex_unlock(&self->http_lock);
+
+	req = g_new0(HttpRequest, 1);
+	req->cancel = g_cancellable_new();
+	req->server = self;
+	req->computer = computer;
+	req->id = id;
+	req->websocket = websocket;
+	req->max_bytes = (gsize)craft_config_get_int(self->config, "server.computers.capabilities.http.max_response_bytes");
+	req->deny_private = craft_config_get_boolean(self->config, "server.computers.capabilities.http.deny_private_ranges");
+	/* the port is explicit from here on: the pinned address needs it */
+	req->uri = g_uri_build(G_URI_FLAGS_ENCODED, http_scheme, NULL, host,
+	                       g_uri_get_port(uri) > 0 ? g_uri_get_port(uri) : (secure ? 443 : 80),
+	                       g_uri_get_path(uri), g_uri_get_query(uri), NULL);
+	/*
+	 * Fix: CWE-362 Race Condition - g_main_context_invoke() runs the
+	 * function right here when the service thread has not yet started its
+	 * loop (the first request), putting the resolver and libsoup callbacks
+	 * on this region thread's default context where nothing dispatches
+	 * them.  An idle source always runs on the service thread.
+	 */
+	{
+		g_autoptr(GSource) idle = g_idle_source_new();
+
+		g_source_set_callback(idle, start_request, req, NULL);
+		g_source_attach(idle, self->http_context);
+	}
+	return TRUE;
+}
+
 /**
  * craft_computer_net_http_get: (skip)
  * @self: the server
@@ -550,72 +924,215 @@ craft_computer_net_http_get(
 	const gchar  *url,
 	GError      **error
 ){
-	g_autoptr(GUri) uri = NULL;
-	g_auto(GStrv) allow = NULL;
-	const gchar *scheme;
-	const gchar *host;
-	gboolean allowed = FALSE;
-	HttpRequest *req;
-	guint i;
-
 	if (!craft_config_get_boolean(self->config, "server.computers.capabilities.http.enabled"))
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "http is not enabled on this server");
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_DENIED, "http is not enabled on this server");
 		return FALSE;
 	}
-	/* 1. a well-formed http(s) URL */
-	uri = g_uri_parse(url, G_URI_FLAGS_ENCODED, NULL);
-	scheme = (uri != NULL) ? g_uri_get_scheme(uri) : NULL;
-	host = (uri != NULL) ? g_uri_get_host(uri) : NULL;
-	if (uri == NULL || host == NULL || (g_strcmp0(scheme, "http") != 0 && g_strcmp0(scheme, "https") != 0) ||
-	    g_uri_get_userinfo(uri) != NULL)
-	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "not an http or https URL");
-		return FALSE;
-	}
-	/* 2. the host is on the allow-list (empty: nothing is) */
-	allow = craft_config_get_string_list(self->config, "server.computers.capabilities.http.allow_hosts");
-	for (i = 0; allow != NULL && allow[i] != NULL && !allowed; i++)
-		allowed = g_pattern_match_simple(allow[i], host);
-	if (!allowed)
-	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s is not an allowed host", host);
-		return FALSE;
-	}
+	return start(self, computer, id, url, FALSE, error);
+}
 
-	/* 3. start the service thread the first time */
-	g_mutex_lock(&self->http_lock);
-	if (self->http_thread == NULL)
-	{
-		self->http_context = g_main_context_new();
-		self->http_loop = g_main_loop_new(self->http_context, FALSE);
-		self->http_thread = g_thread_new("craft-http", http_thread_main, self);
-	}
-	g_mutex_unlock(&self->http_lock);
+/* ── websockets ──────────────────────────────────────────────────────── */
 
-	req = g_new0(HttpRequest, 1);
-	req->cancel = g_cancellable_new();
-	req->server = self;
-	req->computer = computer;
-	req->id = id;
-	req->max_bytes = (gsize)craft_config_get_int(self->config, "server.computers.capabilities.http.max_response_bytes");
-	req->deny_private = craft_config_get_boolean(self->config, "server.computers.capabilities.http.deny_private_ranges");
-	/* the port is explicit from here on: the pinned address needs it */
-	req->uri = g_uri_build(G_URI_FLAGS_ENCODED, scheme, NULL, host,
-	                       g_uri_get_port(uri) > 0 ? g_uri_get_port(uri) : (g_strcmp0(scheme, "https") == 0 ? 443 : 80),
-	                       g_uri_get_path(uri), g_uri_get_query(uri), NULL);
+/**
+ * craft_computer_net_websocket_open: (skip)
+ * @self: the server
+ * @computer: the computer's id
+ * @id: the socket's id (the computer's)
+ * @url: a ws or wss URL
+ * @error: return location for a #GError
+ *
+ * Checks the URL as http does and connects on the http thread.
+ *
+ * Returns: %TRUE when connecting started
+ */
+gboolean
+craft_computer_net_websocket_open(
+	CraftServer  *self,
+	guint32       computer,
+	guint         id,
+	const gchar  *url,
+	GError      **error
+){
+	if (!craft_config_get_boolean(self->config, "server.computers.capabilities.websocket.enabled"))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_DENIED, "websockets are not enabled on this server");
+		return FALSE;
+	}
+	return start(self, computer, id, url, TRUE, error);
+}
+
+static void
+ws_command_free(
+	gpointer data
+){
+	WsCommand *c = data;
+
+	g_clear_pointer(&c->data, g_bytes_unref);
+	g_free(c);
+}
+
+/* on the http thread: sends, closes one socket, or closes all of a computer's */
+static gboolean
+run_ws_command(
+	gpointer data
+){
+	WsCommand *c = data;
+	WsConn *w;
+	gint64 key = socket_key(c->computer, c->id);
+
+	if (c->close_all)
+	{
+		g_autoptr(GPtrArray) conns = g_ptr_array_new_with_free_func(g_object_unref);
+		GHashTableIter iter;
+		gpointer v;
+		guint i;
+
+		/* collected first: closing may emit "closed", which removes from the table */
+		g_hash_table_iter_init(&iter, c->server->sockets);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+		{
+			w = v;
+			if (w->computer == c->computer)
+				g_ptr_array_add(conns, g_object_ref(w->conn));
+		}
+		for (i = 0; i < conns->len; i++)
+			if (soup_websocket_connection_get_state(g_ptr_array_index(conns, i)) == SOUP_WEBSOCKET_STATE_OPEN)
+				soup_websocket_connection_close(g_ptr_array_index(conns, i), SOUP_WEBSOCKET_CLOSE_NORMAL, NULL);
+		return G_SOURCE_REMOVE;
+	}
+	w = g_hash_table_lookup(c->server->sockets, &key);
+	if (w == NULL || soup_websocket_connection_get_state(w->conn) != SOUP_WEBSOCKET_STATE_OPEN)
+		return G_SOURCE_REMOVE;
 	/*
-	 * Fix: CWE-362 Race Condition - g_main_context_invoke() runs the
-	 * function right here when the service thread has not yet started its
-	 * loop (the first request), putting the resolver and libsoup callbacks
-	 * on this region thread's default context where nothing dispatches
-	 * them.  An idle source always runs on the service thread.
+	 * Fix: CWE-416 Use After Free - a send or close that fails may emit
+	 * "closed" before it returns, and on_ws_closed() frees @w and with it
+	 * the last reference to the connection the call is running on.  Hold
+	 * the connection for the call.
 	 */
 	{
-		g_autoptr(GSource) idle = g_idle_source_new();
+		g_autoptr(SoupWebsocketConnection) conn = g_object_ref(w->conn);
 
-		g_source_set_callback(idle, start_request, req, NULL);
-		g_source_attach(idle, self->http_context);
+		if (c->data == NULL)
+		{
+			soup_websocket_connection_close(conn, SOUP_WEBSOCKET_CLOSE_NORMAL, NULL);
+			return G_SOURCE_REMOVE;
+		}
+		{
+			gsize len;
+			const gchar *bytes = g_bytes_get_data(c->data, &len);
+
+			/* text when it is text (what most servers expect), binary otherwise */
+			if (memchr(bytes, '\0', len) == NULL && g_utf8_validate(bytes, (gssize)len, NULL))
+			{
+				g_autofree gchar *text = g_strndup(bytes, len);
+
+				soup_websocket_connection_send_text(conn, text);
+			}
+			else
+			{
+				soup_websocket_connection_send_binary(conn, bytes, len);
+			}
+		}
 	}
+	return G_SOURCE_REMOVE;
+}
+
+static void
+post_ws_command(
+	CraftServer *self,
+	WsCommand   *c
+){
+	g_autoptr(GSource) idle = NULL;
+
+	/* no thread yet: no socket was ever opened, so there is nothing to do */
+	g_mutex_lock(&self->http_lock);
+	if (self->http_context == NULL)
+	{
+		g_mutex_unlock(&self->http_lock);
+		ws_command_free(c);
+		return;
+	}
+	idle = g_idle_source_new();
+	g_source_set_callback(idle, run_ws_command, c, ws_command_free);
+	g_source_attach(idle, self->http_context);
+	g_mutex_unlock(&self->http_lock);
+}
+
+/**
+ * craft_computer_net_websocket_send: (skip)
+ * @self: the server
+ * @computer: the computer's id
+ * @id: its socket
+ * @data: (array length=len): the message
+ * @len: its length
+ * @error: return location for a #GError
+ *
+ * Returns: %TRUE when queued for the http thread
+ */
+gboolean
+craft_computer_net_websocket_send(
+	CraftServer   *self,
+	guint32        computer,
+	guint          id,
+	const guint8  *data,
+	gsize          len,
+	GError       **error
+){
+	WsCommand *c;
+
+	if (len > (gsize)craft_config_get_int(self->config, "server.computers.capabilities.http.max_response_bytes"))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "message too large");
+		return FALSE;
+	}
+	c = g_new0(WsCommand, 1);
+	c->server = self;
+	c->computer = computer;
+	c->id = id;
+	c->data = g_bytes_new(data, len);
+	post_ws_command(self, c);
 	return TRUE;
+}
+
+/**
+ * craft_computer_net_websocket_close: (skip)
+ * @self: the server
+ * @computer: the computer's id
+ * @id: its socket
+ *
+ * Closes a socket on the http thread (any thread may ask).
+ */
+void
+craft_computer_net_websocket_close(
+	CraftServer *self,
+	guint32      computer,
+	guint        id
+){
+	WsCommand *c = g_new0(WsCommand, 1);
+
+	c->server = self;
+	c->computer = computer;
+	c->id = id;
+	post_ws_command(self, c);
+}
+
+/**
+ * craft_computer_net_websocket_close_all: (skip)
+ * @self: the server
+ * @computer: the computer's id
+ *
+ * Closes every socket of a computer (it stopped).
+ */
+void
+craft_computer_net_websocket_close_all(
+	CraftServer *self,
+	guint32      computer
+){
+	WsCommand *c = g_new0(WsCommand, 1);
+
+	c->server = self;
+	c->computer = computer;
+	c->close_all = TRUE;
+	post_ws_command(self, c);
 }

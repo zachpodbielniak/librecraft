@@ -104,6 +104,8 @@ struct _CraftTickRegion
 	GPtrArray     *sessions;      /* (element-type CraftSession) unowned */
 	gboolean       claimed;       /* scratch for regrouping */
 	gint64         tick_us;       /* duration of its last tick */
+	gboolean       busy;          /* running a tick on the pool (guarded by the server's barrier_lock) */
+	guint64        lagged;        /* ticks it skipped because it was still running */
 	guint          chunk_sends;   /* sends this tick (budget) */
 	GPtrArray     *entities;      /* (element-type CraftEntity) owned */
 	GHashTable    *block_entities;/* block key → CraftBlockEntity (owned) */
@@ -201,12 +203,17 @@ struct _CraftServer
 	CraftRefiningTable     *refining;     /* (owned) read-only */
 	CraftModHost           *mods;          /* (owned) (nullable) */
 	GHashTable             *commands;      /* name → ModCommand (owned); global tick only */
-	CraftComputerLimits     computer_limits;
+	CraftComputerLimits     computer_limits;   /* its strings point at the two below */
 	gboolean                computers_enabled;
+	gboolean                crispy_computers;  /* native computers allowed (told to clients) */
+	gchar                  *computer_shared_dir;   /* (nullable) */
+	gchar                  *computer_native_cache;
 
 	/* computer networking (craft-computer-net.c) */
 	GAsyncQueue            *modem_queue;   /* ModemMessage, any thread → global tick */
 	GAsyncQueue            *http_results;  /* HttpResult, http thread → global tick */
+	GAsyncQueue            *net_events;    /* NetEvent (websocket events), http thread → global tick */
+	GHashTable             *sockets;       /* http thread only: (computer << 32 | id) → WsConn */
 	gint                    modem_range;
 	GMutex                  http_lock;
 	GThread                *http_thread;   /* (nullable) started on first request */
@@ -250,9 +257,14 @@ struct _CraftServer
 	GThreadPool            *tick_pool;
 	GThreadPool            *gen_pool;
 	GThreadPool            *io_pool;
-	GMutex                  barrier_lock;
+	GMutex                  barrier_lock;  /* guards every region's busy flag and barrier_left */
 	GCond                   barrier_cond;
-	guint                   barrier_left;
+	guint                   barrier_left;  /* regions still running a tick */
+	GQueue                 *held_chunks;   /* ChunkResult for regions that were busy; global tick only */
+	guint64                 lagged_ticks;  /* region ticks skipped because the region was still busy */
+	CraftRegionTickHook     region_hook;   /* (nullable) set before start */
+	gpointer                region_hook_data;
+	guint                   partial_phases;/* global phases in a row that waited for a lagging region */
 	GMutex                  stats_lock;
 	CraftServerStats           stats;
 
@@ -306,6 +318,12 @@ void         craft_region_broadcast_block    (CraftTickRegion   *region,
                                               gint               y,
                                               gint               z,
                                               guint16            id);
+void         craft_region_broadcast_block_state (CraftTickRegion *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            id,
+                                              guint16            state);
 void         craft_region_apply_edits        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               GArray            *edits,
@@ -371,6 +389,9 @@ gboolean     craft_grid_load_oil             (CraftServer       *self,
                                               GError           **error);
 void         craft_grid_save_oil             (CraftServer       *self);
 
+/* the level's time; regions read it while the global tick may advance it */
+guint64      craft_server_get_level_time     (CraftServer       *self);
+
 /* computer networking (craft-computer-net.c) */
 void         craft_computer_net_init         (CraftServer       *self);
 void         craft_computer_net_clear        (CraftServer       *self);
@@ -386,6 +407,24 @@ gboolean     craft_computer_net_http_get     (CraftServer       *self,
                                               guint              id,
                                               const gchar       *url,
                                               GError           **error);
+gboolean     craft_computer_net_websocket_open (CraftServer     *self,
+                                              guint32            computer,
+                                              guint              id,
+                                              const gchar       *url,
+                                              GError           **error);
+gboolean     craft_computer_net_websocket_send (CraftServer     *self,
+                                              guint32            computer,
+                                              guint              id,
+                                              const guint8      *data,
+                                              gsize              len,
+                                              GError           **error);
+void         craft_computer_net_websocket_close (CraftServer    *self,
+                                              guint32            computer,
+                                              guint              id);
+void         craft_computer_net_websocket_close_all (CraftServer *self,
+                                              guint32            computer);
+void         craft_computer_websocket_forget (CraftComputer     *self,
+                                              guint              id);
 
 /* fluids (craft-fluids.c) */
 void         craft_fluids_init               (CraftServer       *self);

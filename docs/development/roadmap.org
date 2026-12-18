@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T14:30:00-0500
-#+version: 0.8.0
+#+updated: 2026-12-18T15:00:00-0500
+#+version: 0.9.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -13,10 +13,11 @@
 | — | save format versions, =.tar.zst= backups, the upgrade chain; =lc= namespace renamed =craft=; libregnum 0.18.0 | done (0.2.0) |
 | M2 | inventory, crafting, materials and tools, mining times, drops, explosions and rigid collapse, falling sand, health and hunger, mobs, difficulty; world format 2 | done (0.3.0) |
 | M3 | block entities (chests, furnaces), smelting, scheduled block ticks, flowing water and lava, buckets; world format 3, protocol 3 | done in game code (0.4.0) |
-| M3b | libregnum: block state in voxel values, name palettes in region files, double precision far from the origin | next upstream |
+| M3b | libregnum 0.19: per-voxel block state with registry variants (the lit furnace), block-name palettes in region files (remapped on load), double-precision movement and camera-relative rendering; contents saved by item name; world format 6, protocol 5 | done (0.9.0) |
 | M4 | oil reservoirs and seeps, the prospector, generators and cables, pumpjacks, pipes, tanks and canisters, refineries; world format 4 | done (0.5.0) |
 | M5 | computers: sandboxed Lua, terminal, shell and programs, files with a quota, timers and events, peripherals that read and switch machines; world format 5, protocol 4 | done (0.6.0) |
 | M5b | modems between computers, the http capability | done (0.7.0) |
-| M5c | the tallow runtime (needs resumable execution in tallow), websocket and the other capabilities, opt-in crispy | next |
+| M5c | tallow computers (tallow 0.38: resumable suet tasks), opt-in native crispy computers, =/runtime=, websocket, real-time clock and shared-folder capabilities | done (0.9.0) |
 | M6 | mods: manifests, sides, crispy-compiled code mods with commands and HUD hooks, data mods, the shared-mod handshake | done (0.8.0) |
-| M6b | independent region schedules, an editor panel, textures, models and sounds (PixelLab/Meshy, with a cost quote first) | |
+| M6b | lagging regions no longer hold up the others; the Librecraft panel in lrgeditor | done (0.9.0) |
+| M7 | textures, models and sounds (PixelLab/Meshy, quoted for credits and confirmed first); texture-array rendering upstream | next |

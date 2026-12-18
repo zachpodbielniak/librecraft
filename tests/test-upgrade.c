@@ -385,6 +385,284 @@ test_real_v2_world(void)
 	rm_rf(root);
 }
 
+/* a 0.8.0 (format 5) world: its chest contents renumbered past the new block, and named */
+static void
+test_real_v5_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v5world", NULL);
+	g_autofree gchar *section = NULL;
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(blocks, NULL, NULL);
+	g_autoptr(GVariant) file = NULL;
+	g_autoptr(GVariant) after = NULL;
+	g_autoptr(GVariant) entities = NULL;
+	g_autoptr(GVariant) state = NULL;
+	g_autoptr(GVariant) slots = NULL;
+	g_autoptr(GVariant) names = NULL;
+	g_autofree gchar *contents = NULL;
+	gsize length;
+	guint16 beef = craft_item_registry_lookup(items, "cooked_beef");
+	guint16 stone = craft_item_registry_lookup(items, "stone");
+	guint16 id;
+	guint16 count;
+	guint16 damage;
+	const gchar *name;
+
+	/* 1. the world as 0.8.0 left it: cooked_beef was one id lower then */
+	write_file(world, "level.yaml",
+	           "# librecraft world\nformat: 5\nname: \"v5world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 66, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.8.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	{
+		GVariantBuilder slots_b;
+		GVariantDict chest;
+		GVariantBuilder ents;
+		GVariantBuilder root_b;
+
+		g_variant_builder_init(&slots_b, G_VARIANT_TYPE("a(qqq)"));
+		g_variant_builder_add(&slots_b, "(qqq)", (guint16)(beef - 1), (guint16)5, (guint16)0);
+		g_variant_builder_add(&slots_b, "(qqq)", stone, (guint16)9, (guint16)0);
+		g_variant_builder_add(&slots_b, "(qqq)", (guint16)0, (guint16)0, (guint16)0);
+		g_variant_dict_init(&chest, NULL);
+		g_variant_dict_insert_value(&chest, "items", g_variant_builder_end(&slots_b));
+		g_variant_builder_init(&ents, G_VARIANT_TYPE("a(iiisa{sv})"));
+		g_variant_builder_add(&ents, "(iiis@a{sv})", 1, 65, 1, "chest", g_variant_dict_end(&chest));
+		g_variant_builder_init(&root_b, G_VARIANT_TYPE("a((iii)v)"));
+		g_variant_builder_add(&root_b, "((iii)v)", 0, 2, 0,
+		                      g_variant_new("(@a(iiisa{sv})@a(iiiu))", g_variant_builder_end(&ents),
+		                                    g_variant_new_array(G_VARIANT_TYPE("(iiiu)"), NULL, 0)));
+		file = g_variant_ref_sink(g_variant_builder_end(&root_b));
+		section = g_build_filename(world, "blockdata", "s.0.0.gvariant", NULL);
+		write_file(world, "blockdata/s.0.0.gvariant", "");
+		g_assert_true(g_file_set_contents(section, g_variant_get_data(file), (gssize)g_variant_get_size(file), NULL));
+	}
+
+	/* 2. opened by this build */
+	{
+		g_autoptr(CraftServer) server = craft_server_new(config, world);
+
+		g_assert_true(craft_server_start(server, FALSE, &error));
+		g_assert_no_error(error);
+		craft_server_stop(server, NULL);
+	}
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, CRAFT_WORLD_FORMAT_VERSION);
+
+	/* 3. the beef is beef again, the stone stone, and both are named */
+	g_assert_true(g_file_get_contents(section, &contents, &length, NULL));
+	after = g_variant_ref_sink(g_variant_new_from_data(G_VARIANT_TYPE("a((iii)v)"), contents, length, FALSE, NULL, NULL));
+	{
+		g_autoptr(GVariant) chunk = g_variant_get_child_value(after, 0);
+		g_autoptr(GVariant) boxed = g_variant_get_child_value(chunk, 1);
+		g_autoptr(GVariant) data = g_variant_get_variant(boxed);
+
+		entities = g_variant_get_child_value(data, 0);
+	}
+	g_variant_get_child(entities, 0, "(iii&s@a{sv})", NULL, NULL, NULL, NULL, &state);
+	slots = g_variant_lookup_value(state, "items", G_VARIANT_TYPE("a(qqq)"));
+	names = g_variant_lookup_value(state, "item-names", G_VARIANT_TYPE("as"));
+	g_assert_nonnull(names);
+	g_variant_get_child(slots, 0, "(qqq)", &id, &count, &damage);
+	g_assert_cmpuint(id, ==, beef);
+	g_assert_cmpuint(count, ==, 5);
+	g_variant_get_child(names, 0, "&s", &name);
+	g_assert_cmpstr(name, ==, "cooked_beef");
+	g_variant_get_child(slots, 1, "(qqq)", &id, &count, &damage);
+	g_assert_cmpuint(id, ==, stone);
+	g_variant_get_child(names, 1, "&s", &name);
+	g_assert_cmpstr(name, ==, "stone");
+	g_variant_get_child(names, 2, "&s", &name);
+	g_assert_cmpstr(name, ==, "");
+	rm_rf(root);
+}
+
+/* a format 5 world on disk, with @section as blockdata/s.0.0.gvariant (the raw bytes) */
+static gchar *
+make_v5_world(
+	const gchar  *root,
+	const guint8 *section,
+	gsize         length
+){
+	g_autofree gchar *world = g_build_filename(root, "v5world", NULL);
+	g_autofree gchar *path = NULL;
+
+	write_file(world, "level.yaml",
+	           "# librecraft world\nformat: 5\nname: \"v5world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 66, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.8.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/s.0.0.gvariant", "");
+	path = g_build_filename(world, "blockdata", "s.0.0.gvariant", NULL);
+	g_assert_true(g_file_set_contents(path, (const gchar *)section, (gssize)length, NULL));
+	return g_steal_pointer(&world);
+}
+
+/* a chest's section: one entity with @slots (and @names when given) */
+static GVariant *
+chest_section(
+	GVariant *slots,
+	GVariant *names,
+	GVariant *extra_chunk
+){
+	GVariantDict chest;
+	GVariantBuilder ents;
+	GVariantBuilder root_b;
+
+	g_variant_dict_init(&chest, NULL);
+	g_variant_dict_insert_value(&chest, "items", slots);
+	if (names != NULL)
+		g_variant_dict_insert_value(&chest, "item-names", names);
+	g_variant_builder_init(&ents, G_VARIANT_TYPE("a(iiisa{sv})"));
+	g_variant_builder_add(&ents, "(iiis@a{sv})", 1, 65, 1, "chest", g_variant_dict_end(&chest));
+	g_variant_builder_init(&root_b, G_VARIANT_TYPE("a((iii)v)"));
+	g_variant_builder_add(&root_b, "((iii)v)", 0, 2, 0,
+	                      g_variant_new("(@a(iiisa{sv})@a(iiiu))", g_variant_builder_end(&ents),
+	                                    g_variant_new_array(G_VARIANT_TYPE("(iiiu)"), NULL, 0)));
+	if (extra_chunk != NULL)
+		g_variant_builder_add(&root_b, "((iii)v)", 5, 5, 5, extra_chunk);
+	return g_variant_ref_sink(g_variant_builder_end(&root_b));
+}
+
+/* opens @world in a server; returns whether it started */
+static gboolean
+open_once(
+	const gchar  *world,
+	GError      **error
+){
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftServer) server = craft_server_new(config, world);
+	gboolean ok = craft_server_start(server, FALSE, error);
+
+	if (ok)
+		craft_server_stop(server, NULL);
+	return ok;
+}
+
+/* a damaged blockdata file stops the upgrade (and the world is put back), it is not guessed at */
+static void
+test_v5_damaged_blockdata(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	/* not a valid serialisation of a((iii)v): a length that runs past the data */
+	const guint8 junk[] = { 0xff, 0xff, 0xff, 0x7f, 0x01, 0x02, 0x03 };
+	g_autofree gchar *world = make_v5_world(root, junk, sizeof(junk));
+	g_autoptr(GError) error = NULL;
+
+	g_assert_false(open_once(world, &error));
+	g_assert_nonnull(error);
+	g_assert_nonnull(strstr(error->message, "damaged"));
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, 5);
+	rm_rf(root);
+}
+
+/* what the step does not understand is carried over, and a state it already named is not shifted twice */
+static void
+test_v5_unknown_and_named(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(blocks, NULL, NULL);
+	guint16 beef = craft_item_registry_lookup(items, "cooked_beef");
+	GVariantBuilder slots_b;
+	GVariantBuilder names_b;
+	g_autoptr(GVariant) section = NULL;
+	g_autoptr(GVariant) after = NULL;
+	g_autoptr(GVariant) strange = g_variant_new_string("keep me");
+	g_autofree gchar *world = NULL;
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *contents = NULL;
+	g_autoptr(GError) error = NULL;
+	gsize length;
+	guint found = 0;
+	gsize i;
+
+	/* a state that already has names (ids are this build's), next to a chunk of another shape */
+	g_variant_builder_init(&slots_b, G_VARIANT_TYPE("a(qqq)"));
+	g_variant_builder_add(&slots_b, "(qqq)", beef, (guint16)5, (guint16)0);
+	g_variant_builder_init(&names_b, G_VARIANT_TYPE("as"));
+	g_variant_builder_add(&names_b, "s", "cooked_beef");
+	section = chest_section(g_variant_builder_end(&slots_b), g_variant_builder_end(&names_b), g_variant_ref(strange));
+	world = make_v5_world(root, g_variant_get_data(section), g_variant_get_size(section));
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	path = g_build_filename(world, "blockdata", "s.0.0.gvariant", NULL);
+	g_assert_true(g_file_get_contents(path, &contents, &length, NULL));
+	after = g_variant_ref_sink(g_variant_new_from_data(G_VARIANT_TYPE("a((iii)v)"), contents, length, FALSE, NULL, NULL));
+	for (i = 0; i < g_variant_n_children(after); i++)
+	{
+		g_autoptr(GVariant) chunk = g_variant_get_child_value(after, i);
+		g_autoptr(GVariant) boxed = g_variant_get_child_value(chunk, 1);
+		g_autoptr(GVariant) data = g_variant_get_variant(boxed);
+
+		if (g_variant_is_of_type(data, G_VARIANT_TYPE_STRING))
+		{
+			g_assert_cmpstr(g_variant_get_string(data, NULL), ==, "keep me");
+			found++;
+		}
+		else
+		{
+			g_autoptr(GVariant) entities = g_variant_get_child_value(data, 0);
+			g_autoptr(GVariant) state = NULL;
+			g_autoptr(GVariant) slots = NULL;
+			guint16 id;
+			guint16 count;
+			guint16 damage;
+
+			g_variant_get_child(entities, 0, "(iii&s@a{sv})", NULL, NULL, NULL, NULL, &state);
+			slots = g_variant_lookup_value(state, "items", G_VARIANT_TYPE("a(qqq)"));
+			g_variant_get_child(slots, 0, "(qqq)", &id, &count, &damage);
+			g_assert_cmpuint(id, ==, beef);
+			found += 10;
+		}
+	}
+	g_assert_cmpuint(found, ==, 11);
+	rm_rf(root);
+}
+
+/* saved contents load by name: an item that moved keeps its slot */
+static void
+test_contents_by_name(void)
+{
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(blocks, NULL, NULL);
+	guint16 beef = craft_item_registry_lookup(items, "cooked_beef");
+	GVariantBuilder slots_b;
+	GVariantBuilder names_b;
+	GVariantDict d;
+	g_autoptr(GVariant) loaded = NULL;
+	g_autoptr(GVariant) slots = NULL;
+	guint16 id;
+	guint16 count;
+	guint16 damage;
+
+	/* ids from some other numbering: the names win */
+	g_variant_builder_init(&slots_b, G_VARIANT_TYPE("a(qqq)"));
+	g_variant_builder_add(&slots_b, "(qqq)", (guint16)(beef + 7), (guint16)3, (guint16)0);
+	g_variant_builder_add(&slots_b, "(qqq)", (guint16)1, (guint16)4, (guint16)0);
+	g_variant_builder_init(&names_b, G_VARIANT_TYPE("as"));
+	g_variant_builder_add(&names_b, "s", "cooked_beef");
+	g_variant_builder_add(&names_b, "s", "no_such_item");
+	g_variant_dict_init(&d, NULL);
+	g_variant_dict_insert_value(&d, "items", g_variant_builder_end(&slots_b));
+	g_variant_dict_insert_value(&d, "item-names", g_variant_builder_end(&names_b));
+	/* the unknown name is dropped with a warning (structured logs: not fatal here) */
+	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
+	loaded = craft_item_registry_resolve_state_items(items, g_variant_dict_end(&d));
+	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL | G_LOG_LEVEL_WARNING);
+	slots = g_variant_lookup_value(loaded, "items", G_VARIANT_TYPE("a(qqq)"));
+	g_variant_get_child(slots, 0, "(qqq)", &id, &count, &damage);
+	g_assert_cmpuint(id, ==, beef);
+	g_assert_cmpuint(count, ==, 3);
+	g_variant_get_child(slots, 1, "(qqq)", &id, &count, &damage);
+	g_assert_cmpuint(id, ==, CRAFT_ITEM_NONE);
+	g_assert_cmpuint(count, ==, 0);
+}
+
 int
 main(
 	int   argc,
@@ -394,6 +672,10 @@ main(
 	g_test_add_func("/upgrade/backup-roundtrip", test_backup_roundtrip);
 	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
 	g_test_add_func("/upgrade/real-v2-world", test_real_v2_world);
+	g_test_add_func("/upgrade/real-v5-world", test_real_v5_world);
+	g_test_add_func("/upgrade/contents-by-name", test_contents_by_name);
+	g_test_add_func("/upgrade/v5-damaged-blockdata", test_v5_damaged_blockdata);
+	g_test_add_func("/upgrade/v5-unknown-and-named", test_v5_unknown_and_named);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

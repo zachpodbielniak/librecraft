@@ -40,6 +40,12 @@ lrgeditorctl call craft.replace '{"min":[-48,0,-48],"max":[48,200,48],"from":"sn
 
 =world= defaults to the editor's project directory. Blocks are names (="air"= too) or ids. A box may span up to 65,536 chunks. The work is done by =CraftWorldEdit= in liblibrecraft: chunks are read from the region files or generated with the game's own generator (so untouched land comes out exactly as the game makes it), changed, and written back, one at a time. The editor then reloads the world. A write refuses while the editor holds unsaved voxel edits of the world (save them, or pass =force: true= to drop them).
 
+** The Librecraft panel
+:PROPERTIES:
+:CUSTOM_ID: panel
+:END:
+The module also docks a *Librecraft* panel beside the inspector (View > Panels reopens it): two corners (=x y z=), a block (=fill=, or =from= for =replace=), =to=, and the buttons Info, Count, Fill and Replace. Each button runs the method of the same name on the project's world and shows its answer (or its error) below. [[file:../images/m6-editor-panel.png]]
+
 * Known issue
 :PROPERTIES:
 :CUSTOM_ID: known-issue

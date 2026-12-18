@@ -25,3 +25,9 @@ fuels:
   - { item: crafting_table, seconds: 15 }
   - { item: chest, seconds: 15 }
   - { item: stick, seconds: 5 }
+  # refined fuels (the canister burns with them)
+  - { item: diesel_canister, seconds: 400 }
+  - { item: gasoline_canister, seconds: 300 }
+  - { item: kerosene_canister, seconds: 250 }
+  - { item: heavy_oil_canister, seconds: 150 }
+  - { item: bitumen, seconds: 40 }

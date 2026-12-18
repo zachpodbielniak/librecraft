@@ -375,6 +375,11 @@ test_real_v2_world(void)
 	}
 	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, CRAFT_WORLD_FORMAT_VERSION);
 	g_assert_true(g_file_test(blockdata, G_FILE_TEST_IS_DIR));
+	{
+		g_autofree gchar *oil = read_file(world, "oil.yaml");
+
+		g_assert_nonnull(strstr(oil, "reservoirs"));
+	}
 	player = read_file(world, "players/Smith.yaml");
 	g_assert_nonnull(strstr(player, "health: 18"));
 	rm_rf(root);

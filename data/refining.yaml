@@ -1,0 +1,15 @@
+# What a refinery makes from crude.
+#
+# Every grade of crude is its own fluid (sweet_crude, sour_crude,
+# heavy_crude); a refinery takes `batch` millibuckets of crude and
+# `energy` units per batch, and fills its product tanks with these
+# millibuckets.  Products are fluids that pipes carry to tanks; a tank
+# fills an empty canister with 1000 mB of a product that has a
+# <product>_canister item.
+batch: 100
+energy: 60
+ticks: 20
+grades:
+  sweet_crude: { gasoline: 35, kerosene: 20, diesel: 25, lubricant: 10, heavy_oil: 10 }
+  sour_crude:  { gasoline: 25, kerosene: 15, diesel: 25, lubricant: 10, heavy_oil: 25 }
+  heavy_crude: { gasoline: 10, kerosene: 10, diesel: 20, lubricant: 15, heavy_oil: 45 }

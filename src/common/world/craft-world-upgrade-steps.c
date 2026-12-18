@@ -105,6 +105,30 @@ upgrade_2_to_3(
 	return TRUE;
 }
 
+/* ── format 3 → 4 ────────────────────────────────────────────────────── */
+
+/*
+ * upgrade_3_to_4:
+ *
+ * Format 4 records the oil drawn from each reservoir in oil.yaml.  Older
+ * worlds had no wells, so every reservoir is untouched.
+ */
+static gboolean
+upgrade_3_to_4(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "oil.yaml", NULL);
+
+	(void)user_data;
+	if (g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	return g_file_set_contents(path, "# Oil drawn from each reservoir (by reservoir cell), in millibuckets.\n"
+	                                 "# Written by the server; reservoirs not listed are untouched.\n"
+	                                 "reservoirs: []\n", -1, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -120,4 +144,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_1_to_2, NULL, NULL);
 	craft_world_upgrader_add_step(self, 2, "add blockdata/ for block entities and block ticks",
 	                              upgrade_2_to_3, NULL, NULL);
+	craft_world_upgrader_add_step(self, 3, "add oil.yaml for reservoir depletion",
+	                              upgrade_3_to_4, NULL, NULL);
 }

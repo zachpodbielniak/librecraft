@@ -35,6 +35,8 @@ struct _CraftWorldGenerator
 	guint16                 bedrock;
 	guint16                 stone;
 	guint16                 deepslate;
+	guint16                 crude_oil;
+	guint16                 oil_seep;
 };
 
 G_DEFINE_FINAL_TYPE(CraftWorldGenerator, craft_world_generator, LRG_TYPE_VOXEL_GENERATOR)
@@ -116,6 +118,72 @@ post_process(
 	}
 }
 
+/*
+ * place_oil:
+ *
+ * Fills the part of any reservoir inside this chunk with crude (only rock
+ * turns to oil: caves cutting through a reservoir stay open), and marks
+ * the surface above a seeping reservoir with an oil seep.
+ */
+static void
+place_oil(
+	CraftWorldGenerator *self,
+	gint                 cx,
+	gint                 cy,
+	gint                 cz,
+	LrgVoxelChunk       *chunk
+){
+	guint32 seed = lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self));
+	gint x0 = cx * CRAFT_CHUNK_SIZE;
+	gint y0 = cy * CRAFT_CHUNK_SIZE;
+	gint z0 = cz * CRAFT_CHUNK_SIZE;
+	CraftOilReservoir r;
+	gint cell_x;
+	gint cell_z;
+
+	if (self->crude_oil == 0)
+		return;
+	/* a chunk lies in one cell (128 is a multiple of 32) */
+	cell_x = (x0 >= 0) ? x0 / CRAFT_OIL_CELL : -((-x0 - 1) / CRAFT_OIL_CELL) - 1;
+	cell_z = (z0 >= 0) ? z0 / CRAFT_OIL_CELL : -((-z0 - 1) / CRAFT_OIL_CELL) - 1;
+	if (!craft_oil_reservoir_in_cell(seed, cell_x, cell_z, self->min_y, &r))
+		return;
+
+	/* the body */
+	if (y0 + CRAFT_CHUNK_SIZE > r.center[1] - r.radius_v && y0 <= r.center[1] + r.radius_v &&
+	    x0 + CRAFT_CHUNK_SIZE > r.center[0] - r.radius_h && x0 <= r.center[0] + r.radius_h &&
+	    z0 + CRAFT_CHUNK_SIZE > r.center[2] - r.radius_h && z0 <= r.center[2] + r.radius_h)
+	{
+		gint lx;
+		gint ly;
+		gint lz;
+
+		for (ly = 0; ly < CRAFT_CHUNK_SIZE; ly++)
+			for (lz = 0; lz < CRAFT_CHUNK_SIZE; lz++)
+				for (lx = 0; lx < CRAFT_CHUNK_SIZE; lx++)
+				{
+					guint16 id;
+
+					if (!craft_oil_reservoir_contains(&r, x0 + lx, y0 + ly, z0 + lz))
+						continue;
+					id = lrg_voxel_chunk_get(chunk, (guint)lx, (guint)ly, (guint)lz);
+					if (id == self->stone || id == self->deepslate)
+						lrg_voxel_chunk_set(chunk, (guint)lx, (guint)ly, (guint)lz, self->crude_oil);
+				}
+	}
+
+	/* the seep: the surface block over the centre turns to tar */
+	if (r.seep && self->oil_seep != 0 && r.center[0] >= x0 && r.center[0] < x0 + CRAFT_CHUNK_SIZE &&
+	    r.center[2] >= z0 && r.center[2] < z0 + CRAFT_CHUNK_SIZE)
+	{
+		gint top = (gint)lrg_voxel_noise_generator_height_at(self->terrain, (gfloat)r.center[0], (gfloat)r.center[2]);
+
+		if (top >= y0 && top < y0 + CRAFT_CHUNK_SIZE &&
+		    lrg_voxel_chunk_get(chunk, (guint)(r.center[0] - x0), (guint)(top - y0), (guint)(r.center[2] - z0)) != LRG_VOXEL_AIR)
+			lrg_voxel_chunk_set(chunk, (guint)(r.center[0] - x0), (guint)(top - y0), (guint)(r.center[2] - z0), self->oil_seep);
+	}
+}
+
 static void
 craft_world_generator_generate_chunk(
 	LrgVoxelGenerator *generator,
@@ -152,6 +220,7 @@ craft_world_generator_generate_chunk(
 	LRG_VOXEL_GENERATOR_GET_CLASS(self->terrain)->generate_chunk(LRG_VOXEL_GENERATOR(self->terrain),
 	                                                            cx, cy, cz, chunk);
 	post_process(self, cx, cy, cz, chunk);
+	place_oil(self, cx, cy, cz, chunk);
 	lrg_voxel_chunk_compact(chunk);
 }
 
@@ -236,6 +305,8 @@ craft_world_generator_new(
 	self->bedrock = lrg_voxel_block_registry_lookup(registry, "bedrock");
 	self->stone = lrg_voxel_block_registry_lookup(registry, "stone");
 	self->deepslate = lrg_voxel_block_registry_lookup(registry, "deepslate");
+	self->crude_oil = lrg_voxel_block_registry_lookup(registry, "crude_oil");
+	self->oil_seep = lrg_voxel_block_registry_lookup(registry, "oil_seep");
 
 	if (strcmp(kind, "default") == 0 || strcmp(kind, "flat") == 0)
 	{

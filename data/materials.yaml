@@ -60,3 +60,11 @@ materials:
   lava_flow_1: { hardness: -1, resistance: 100, drops: none }
   lava_flow_2: { hardness: -1, resistance: 100, drops: none }
   lava_flow_3: { hardness: -1, resistance: 100, drops: none }
+  crude_oil: { hardness: -1, resistance: 100, drops: none }
+  oil_seep: { hardness: 0.8, tool: shovel, resistance: 0.8, drops: [{ item: bitumen, count: 2 }] }
+  cable: { hardness: 0.5, resistance: 1 }
+  pipe: { hardness: 1, tool: pickaxe, resistance: 3 }
+  combustion_generator: { hardness: 3.5, tool: pickaxe, tier: 2, resistance: 6 }
+  pumpjack: { hardness: 4, tool: pickaxe, tier: 2, resistance: 6 }
+  tank: { hardness: 3, tool: pickaxe, tier: 2, resistance: 6 }
+  refinery: { hardness: 4, tool: pickaxe, tier: 2, resistance: 6 }

@@ -14,3 +14,12 @@ recipes:
   - { type: shaped, pattern: ["CC", "CC"], key: { C: clay }, result: bricks }
   - { type: shaped, pattern: ["PPP", "P P", "PPP"], key: { P: oak_planks }, result: chest }
   - { type: shaped, pattern: ["I I", " I "], key: { I: iron_ingot }, result: bucket }
+  # industry (0.5.0)
+  - { type: shapeless, ingredients: [copper_ingot, copper_ingot, copper_ingot], result: cable, count: 8 }
+  - { type: shaped, pattern: ["III"], key: { I: iron_ingot }, result: pipe, count: 8 }
+  - { type: shaped, pattern: ["IGI", "I I"], key: { I: iron_ingot, G: glass }, result: prospector }
+  - { type: shaped, pattern: [" I ", "I I", "III"], key: { I: tin_ingot }, result: canister, count: 4 }
+  - { type: shaped, pattern: ["III", "CFC", "III"], key: { I: iron_ingot, C: copper_ingot, F: furnace }, result: combustion_generator }
+  - { type: shaped, pattern: ["III", " P ", "IPI"], key: { I: iron_ingot, P: pipe }, result: pumpjack }
+  - { type: shaped, pattern: ["IGI", "G G", "IGI"], key: { I: iron_ingot, G: glass }, result: tank }
+  - { type: shaped, pattern: ["IPI", "CFC", "IPI"], key: { I: iron_ingot, P: pipe, C: copper_ingot, F: furnace }, result: refinery }

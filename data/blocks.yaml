@@ -171,3 +171,30 @@ blocks:
     color: "#e2581ce0"
     emission: 11
     collidable: false
+  # ── added in 0.5.0 (oil and industry) ────────────────────────────────
+  - name: crude_oil
+    mode: liquid
+    color: "#1b1712e8"
+    light-opacity: 15
+    collidable: false
+  - name: oil_seep
+    color: "#2a2119"
+    roughness: 0.3
+  - name: cable
+    color: "#b5652b"
+    metallic: 0.8
+  - name: pipe
+    color: "#8f9498"
+    metallic: 0.7
+  - name: combustion_generator
+    color: "#6e3b2c"
+    metallic: 0.4
+  - name: pumpjack
+    color: "#c9a227"
+    metallic: 0.5
+  - name: tank
+    color: "#5e7a8c"
+    metallic: 0.6
+  - name: refinery
+    color: "#9aa3ab"
+    metallic: 0.7

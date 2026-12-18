@@ -325,6 +325,22 @@ test_play(void)
 	stone = lrg_voxel_block_registry_lookup(reg, "stone");
 	craft_connection_send(alice->conn, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", sx + 2, ground + 1, sz, stone));
 	WAIT_FOR(bob, bob->last_change[3] == stone);
+	g_assert_cmpuint(bob->last_state, ==, 0);
+
+	/* a furnace placed while looking towards -X (yaw 90) faces east,
+	 * back at Alice: facing 1 in state bits 8-9 */
+	{
+		guint16 furnace = lrg_voxel_block_registry_lookup(reg, "furnace");
+
+		craft_connection_send(alice->conn, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", alice->spawn[0],
+		                                                           alice->spawn[1], alice->spawn[2], 90.0, 0.0, TRUE));
+		bot_pump(alice, 100);
+		craft_connection_send(alice->conn, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", sx - 2, ground + 1, sz,
+		                                                           furnace));
+		WAIT_FOR(bob, bob->last_change[3] == furnace);
+		g_assert_cmpint(bob->last_change[0], ==, sx - 2);
+		g_assert_cmpuint(bob->last_state, ==, (guint)LRG_VOXEL_FACING_EAST << CRAFT_BLOCK_STATE_FACING_SHIFT);
+	}
 
 	/* out of reach: refused, and the client is told the real block */
 	alice->block_changes = 0;

@@ -1916,16 +1916,27 @@ run_command(
 			reply(self, from, "summoned %s", argv[1]);
 		}
 	}
-	else if (g_strcmp0(cmd, "fill") == 0 && argc == 8 && from != NULL)
+	else if (g_strcmp0(cmd, "fill") == 0 && (argc == 8 || argc == 9) && from != NULL)
 	{
+		static const gchar *const facings[] = { "north", "east", "south", "west" };
 		gint a[3];
 		gint b[3];
 		gint lo[3];
 		gint hi[3];
 		guint16 id = (g_strcmp0(argv[7], "air") == 0) ? LRG_VOXEL_AIR : lrg_voxel_block_registry_lookup(self->registry, argv[7]);
+		guint16 state = 0;
+		gint facing = -1;
 		gint64 volume;
 		guint changed = 0;
 		gint k;
+
+		/* an optional facing for facing blocks: north (-Z) .. west (-X) */
+		if (argc == 9)
+			for (k = 0; k < 4; k++)
+				if (g_ascii_strcasecmp(argv[8], facings[k]) == 0)
+					facing = k;
+		if (facing >= 0)
+			state = lrg_voxel_block_registry_state_with_facing(self->registry, id, 0, (guint)facing);
 
 		for (k = 0; k < 3; k++)
 		{
@@ -1937,6 +1948,8 @@ run_command(
 		volume = (gint64)(hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
 		if (id == LRG_VOXEL_AIR && g_strcmp0(argv[7], "air") != 0)
 			reply(self, from, "no block named %s", argv[7]);
+		else if (argc == 9 && facing < 0)
+			reply(self, from, "fill: facing is north, east, south or west, not %s", argv[8]);
 		else if (volume > 32768)
 			reply(self, from, "fill: at most 32768 blocks (that is %" G_GINT64_FORMAT ")", volume);
 		else
@@ -1958,14 +1971,18 @@ run_command(
 						skey = craft_server_section_of_chunk(self, c.x, c.z);
 						r = g_hash_table_lookup(self->section_owner, &skey);
 						if (r == NULL || !lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z) ||
-						    lrg_voxel_world_get_voxel(r->world, x, y, z) == id)
+						    (lrg_voxel_world_get_voxel(r->world, x, y, z) == id &&
+						     lrg_voxel_world_get_state(r->world, x, y, z) == state))
 							continue;
 						{
 							guint16 was = lrg_voxel_world_get_voxel(r->world, x, y, z);
 
 							lrg_voxel_world_set_voxel(r->world, x, y, z, id);
-							craft_region_broadcast_block(r, x, y, z, id);
-							craft_region_block_changed(self, r, x, y, z, was, id);
+							if (state != 0)
+								lrg_voxel_world_set_state(r->world, x, y, z, state);
+							craft_region_broadcast_block_state(r, x, y, z, id, state);
+							if (was != id)
+								craft_region_block_changed(self, r, x, y, z, was, id);
 						}
 						changed++;
 					}

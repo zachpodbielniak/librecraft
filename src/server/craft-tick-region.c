@@ -243,7 +243,9 @@ craft_region_apply_edits(
 	{
 		CraftBlockEdit *e = &g_array_index(edits, CraftBlockEdit, i);
 
-		craft_region_broadcast_block(region, e->x, e->y, e->z, e->new_id);
+		/* with the block's state as it now is (a placed block's facing) */
+		craft_region_broadcast_block_state(region, e->x, e->y, e->z, e->new_id,
+		                                   lrg_voxel_world_get_state(region->world, e->x, e->y, e->z));
 		craft_region_block_changed(self, region, e->x, e->y, e->z, e->old_id, e->new_id);
 		if (e->new_id == LRG_VOXEL_AIR || craft_fluid_is_fluid(self, e->new_id))
 			craft_world_settle_falling(region->world, self->materials, e->x, e->y + 1, e->z, falls);

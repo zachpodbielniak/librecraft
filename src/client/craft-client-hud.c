@@ -824,8 +824,9 @@ draw_debug(
 	g_string_append_printf(s, "chunk %d %d %d   facing %s (%.0f / %.0f)\n", c.x, c.y, c.z, facing, self->yaw, self->pitch);
 	g_string_append_printf(s, "mode %s%s   %s\n", craft_game_mode_to_string(self->mode), self->flying ? " (flying)" : "",
 	                       self->integrated != NULL ? "single-player" : (self->address != NULL ? self->address : ""));
-	g_string_append_printf(s, "chunks %u  drawn %u  triangles %" G_GUINT64_FORMAT "\n",
-	                       lrg_voxel_world_get_chunk_count(self->world), rs.drawn, (guint64)rs.triangles);
+	g_string_append_printf(s, "chunks %u  drawn %u  triangles %" G_GUINT64_FORMAT "  %s\n",
+	                       lrg_voxel_world_get_chunk_count(self->world), rs.drawn, (guint64)rs.triangles,
+	                       lrg_voxel_renderer_get_texture_array(self->renderer) ? "texture array" : "atlas");
 	g_string_append_printf(s, "day %" G_GUINT64_FORMAT "  time %02d:%02d   players %u\n", self->world_time / 24000,
 	                       (gint)fmod(self->world_time / 1000.0 + 6.0, 24.0),
 	                       (gint)fmod(self->world_time * 0.06, 60.0), g_hash_table_size(self->players) + 1);

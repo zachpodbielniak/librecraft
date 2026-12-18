@@ -21,4 +21,5 @@
 | M6 | mods: manifests, sides, crispy-compiled code mods with commands and HUD hooks, data mods, the shared-mod handshake | done (0.8.0) |
 | M6b | lagging regions no longer hold up the others; the Librecraft panel in lrgeditor | done (0.9.0) |
 | M7 | block textures (64 tiles), item icons (40), mob models (zombie rigged and walking, spider, cow); provenance in =assets/manifest.yaml= | done (0.10.0) |
-| M7b | sounds and music; texture-array rendering and facing block state upstream; machine models | next |
+| M7b | libregnum 0.20: texture-array rendering (textured faces greedy-merge; =client.graphics.texture_array=) and facing blocks (furnace, chest, generator, refinery and computer face whoever placed them) | done (0.11.0) |
+| M7c | sounds and music; machine models | next |

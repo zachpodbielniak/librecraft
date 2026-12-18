@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.10.0
+#+version: 0.11.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -39,6 +39,7 @@ Rendering quality and performance.
 - =client.graphics.fov= (integer, 30 to 120, default =75=) :: Vertical field of view in degrees.
 - =client.graphics.ambient_occlusion= (boolean, default =true=) :: Darken corners where blocks meet.
 - =client.graphics.smooth_lighting= (boolean, default =true=) :: Blend light between neighbouring blocks instead of flat per-face light.
+- =client.graphics.texture_array= (boolean, default =true=) :: Draw block textures from a GPU texture array, so textured faces merge into far fewer triangles. Turn off if blocks look wrong on an old GPU; the atlas is used then.
 - =client.graphics.clouds= (choice: off|fast|fancy, default =fancy=) :: Cloud rendering.
 - =client.graphics.particles= (choice: all|decreased|minimal, default =all=) :: How many particles (block breaking, smoke, flames) are drawn.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.

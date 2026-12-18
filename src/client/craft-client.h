@@ -62,6 +62,12 @@ craft_client_set_inventory_open(
 	gboolean     open
 );
 
+void
+craft_client_set_debug_visible(
+	CraftClient *self,
+	gboolean     visible
+);
+
 gint
 craft_client_run(
 	CraftClient *self

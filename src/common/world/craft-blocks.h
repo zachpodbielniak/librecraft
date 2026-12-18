@@ -15,6 +15,24 @@
 
 G_BEGIN_DECLS
 
+/**
+ * CRAFT_BLOCK_STATE_FACING_SHIFT:
+ *
+ * Where a facing block (`facing: horizontal` in blocks.yaml) keeps its
+ * facing: state bits 8-9 (libregnum's `facing-shift`). Every facing
+ * block must use it; craft_blocks_load() refuses one that does not.
+ */
+#define CRAFT_BLOCK_STATE_FACING_SHIFT (8)
+
+/**
+ * CRAFT_BLOCK_STATE_OWN_MASK:
+ *
+ * The state bits a block entity owns (a furnace's "lit" flag): the low
+ * byte. The block entity sync rewrites only these, so a burning furnace
+ * keeps facing the way it was placed.
+ */
+#define CRAFT_BLOCK_STATE_OWN_MASK (0x00ff)
+
 LrgVoxelBlockRegistry *
 craft_blocks_load(
 	const gchar  *data_dir,
@@ -36,6 +54,13 @@ craft_blocks_check_names(
 void
 craft_blocks_untint_textured(
 	LrgVoxelBlockRegistry *registry
+);
+
+guint16
+craft_blocks_placed_state(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id,
+	gdouble                yaw_degrees
 );
 
 G_END_DECLS

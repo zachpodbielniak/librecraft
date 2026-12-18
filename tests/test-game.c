@@ -151,6 +151,67 @@ test_art(
 	g_assert_false(item_rgba[0] == 255 && item_rgba[1] == 255 && item_rgba[2] == 255);
 }
 
+/* facing blocks: which face, the state a placement gets, the lit
+ * variant through the facing bits, and the shift craft_blocks_load()
+ * insists on */
+static void
+test_facing(
+	Game          *g,
+	gconstpointer  data
+){
+	static const gchar *facing[] = { "furnace", "chest", "combustion_generator", "refinery", "computer" };
+	static const gchar *plain[] = { "stone", "pumpjack", "tank", "crafting_table", "furnace_lit" };
+	guint16 furnace = lrg_voxel_block_registry_lookup(g->blocks, "furnace");
+	guint16 stone = lrg_voxel_block_registry_lookup(g->blocks, "stone");
+	guint i;
+
+	(void)data;
+	for (i = 0; i < G_N_ELEMENTS(facing); i++)
+	{
+		guint16 id = lrg_voxel_block_registry_lookup(g->blocks, facing[i]);
+		guint shift = 0;
+
+		g_assert_true(lrg_voxel_block_registry_get_facing(g->blocks, id, &shift));
+		g_assert_cmpuint(shift, ==, CRAFT_BLOCK_STATE_FACING_SHIFT);
+		/* the front tile differs from the sides */
+		g_assert_cmpuint(lrg_voxel_block_registry_get_tile(g->blocks, id, LRG_VOXEL_FACE_NEG_Z), !=,
+		                 lrg_voxel_block_registry_get_tile(g->blocks, id, LRG_VOXEL_FACE_POS_X));
+	}
+	for (i = 0; i < G_N_ELEMENTS(plain); i++)
+		g_assert_false(lrg_voxel_block_registry_get_facing(g->blocks,
+		                                                   lrg_voxel_block_registry_lookup(g->blocks, plain[i]), NULL));
+
+	/* the front looks back at the placer: yaw 0 looks towards -Z */
+	g_assert_cmpuint(craft_blocks_placed_state(g->blocks, furnace, 0.0), ==, LRG_VOXEL_FACING_SOUTH << 8);
+	g_assert_cmpuint(craft_blocks_placed_state(g->blocks, furnace, 90.0), ==, LRG_VOXEL_FACING_EAST << 8);
+	g_assert_cmpuint(craft_blocks_placed_state(g->blocks, furnace, 180.0), ==, LRG_VOXEL_FACING_NORTH << 8);
+	g_assert_cmpuint(craft_blocks_placed_state(g->blocks, furnace, 270.0), ==, LRG_VOXEL_FACING_WEST << 8);
+	g_assert_cmpuint(craft_blocks_placed_state(g->blocks, furnace, -100.0), ==, LRG_VOXEL_FACING_WEST << 8);
+	g_assert_cmpuint(craft_blocks_placed_state(g->blocks, stone, 90.0), ==, 0);
+
+	/* lit (bit 0) and facing west: still the lit variant */
+	g_assert_cmpuint(lrg_voxel_block_registry_get_variant(g->blocks, furnace, (LRG_VOXEL_FACING_WEST << 8) | 1), ==,
+	                 lrg_voxel_block_registry_lookup(g->blocks, "furnace_lit"));
+
+	/* a facing block with another shift is refused */
+	{
+		g_autofree gchar *dir = g_dir_make_tmp("craft-facing-XXXXXX", NULL);
+		g_autofree gchar *path = g_build_filename(dir, "blocks.yaml", NULL);
+		g_autoptr(GError) error = NULL;
+		LrgVoxelBlockRegistry *bad;
+
+		g_assert_true(g_file_set_contents(path,
+		                                  "blocks:\n  - name: box\n    facing: horizontal\n    facing-shift: 0\n",
+		                                  -1, NULL));
+		bad = craft_blocks_load(dir, &error);
+		g_assert_null(bad);
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY);
+		g_assert_nonnull(strstr(error->message, "facing-shift"));
+		g_remove(path);
+		g_rmdir(dir);
+	}
+}
+
 /* breaking times, harvesting and drops */
 static void
 test_materials(
@@ -723,6 +784,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/game/items", Game, NULL, game_setup, test_items, game_teardown);
 	g_test_add("/game/art", Game, NULL, game_setup, test_art, game_teardown);
+	g_test_add("/game/facing", Game, NULL, game_setup, test_facing, game_teardown);
 	g_test_add("/game/materials", Game, NULL, game_setup, test_materials, game_teardown);
 	g_test_add("/game/inventory-add", Game, NULL, game_setup, test_inventory_add, game_teardown);
 	g_test_add("/game/inventory-click", Game, NULL, game_setup, test_inventory_click, game_teardown);

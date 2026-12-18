@@ -69,6 +69,8 @@ static const CraftConfigOption schema[] = {
 	  "Darken corners where blocks meet." },
 	{ "client.graphics.smooth_lighting", B, NF, "true", NULL, 0, 0, NULL,
 	  "Blend light between neighbouring blocks instead of flat per-face light." },
+	{ "client.graphics.texture_array", B, NF, "true", NULL, 0, 0, NULL,
+	  "Draw block textures from a GPU texture array, so textured faces merge into far fewer triangles. Turn off if blocks look wrong on an old GPU; the atlas is used then." },
 	{ "client.graphics.clouds", E, NF, "fancy", "off|fast|fancy", 0, 0, NULL,
 	  "Cloud rendering." },
 	{ "client.graphics.particles", E, NF, "all", "all|decreased|minimal", 0, 0, NULL,

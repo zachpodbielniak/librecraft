@@ -58,3 +58,16 @@ Generation is pure: the same seed gives the same chunk in any order on any threa
 Since 0.9.0 (libregnum 0.19) every voxel may carry a 16-bit state beside its id (a separate palette-compressed layer, free for chunks without states). Setting a block resets its state. The registry maps (block, state) to the block whose looks are drawn: =furnace= lists =variants: { 1: furnace_lit }=, so a burning furnace shows orange while collision and light stay the furnace's. A block entity says what state its block should show (=CraftBlockEntityClass.block_state=); after each tick the region writes it into the world and sends a BLOCK_CHANGE with the state, and the chunk is saved with it. [[file:../images/m3b-furnace-lit-state.png]]
 
 =furnace_lit= exists only to be drawn; it is listed (and creative players can place it, as a plain block) because every block is also an item.
+
+** Facing
+:PROPERTIES:
+:CUSTOM_ID: facing
+:END:
+Since 0.11.0 (libregnum 0.20) the furnace, chest, combustion generator, refinery and computer face the player who placed them: =blocks.yaml= marks them =facing: horizontal= with a =front:= tile, and libregnum turns their four side tiles by two bits of the block state.
+
+- *Bits.* The facing lives in state bits 8-9 (=facing-shift: 8=, =CRAFT_BLOCK_STATE_FACING_SHIFT=); =craft_blocks_load()= refuses a facing block with any other shift, data mods included. The low byte (=CRAFT_BLOCK_STATE_OWN_MASK=) belongs to the block entity: the furnace's lit bit. The region's block-entity sync rewrites only the low byte, so a burning furnace keeps its facing, and libregnum's variant lookup ignores the facing bits, so =variants: { 1: furnace_lit }= matches a lit furnace facing any way.
+- *Placing.* =craft_blocks_placed_state()= turns the placer's yaw into the facing whose front looks back at them (=lrg_voxel_facing_toward()=). The server sets it after placing and the BLOCK_CHANGE broadcast carries it; the client predicts the same state so the block does not turn when the server's answer arrives.
+- *Old worlds* need no conversion: a furnace placed before 0.11.0 has facing 0 and shows its front to the north (-Z); its lit bit is where it was. No world format or protocol change: states already travelled in chunks, region files and BLOCK_CHANGE.
+- *Icons.* Block items draw their block's =neg-z= tile, which for a facing block is now its front.
+
+[[file:../images/m7b-facing.png]]

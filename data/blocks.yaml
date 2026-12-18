@@ -8,10 +8,15 @@
 #
 # Keys (docs/world/blocks.org): name, color ("#rrggbb" or "#rrggbbaa"),
 # mode (opaque|cutout|transparent|liquid|invisible), emission (0-15),
-# light-opacity (0-15), collidable, smooth, roughness, metallic, tiles.
+# light-opacity (0-15), collidable, smooth, roughness, metallic, tiles,
+# variants, facing.
 # The texture atlas (tools/craft-pack-atlas.sh packs it from assets/src).
 # tiles: indices into it, row major, 8 across; a textured face drawn by
 # the client multiplies the tile with white, other code keeps the colour.
+# Facing blocks (facing: horizontal) turn their side tiles to look at the
+# player who placed them: `front` is the face that looks at them.  The
+# facing lives in state bits 8-9 (facing-shift: 8, required); the low byte
+# is the block entity's (a lit furnace).
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
@@ -158,15 +163,20 @@ blocks:
     tiles: {side: 40, top: 41, bottom: 41}
     color: "#c8402e"
   - name: furnace
-    tiles: {side: 42, top: 43, bottom: 43}
+    tiles: {side: 43, front: 42, top: 43, bottom: 43}
     color: "#5d5e62"
-    # state 1 (burning, set by the furnace's block entity) draws furnace_lit
+    facing: horizontal
+    facing-shift: 8
+    # state bit 0 (burning, set by the furnace's block entity) draws
+    # furnace_lit; bits 8-9 are the facing
     variants:
       1: furnace_lit
   # ── added in 0.4.0 (block entities, fluids) ──────────────────────────
   - name: chest
-    tiles: {side: 45, top: 46, bottom: 46}
+    tiles: {side: 47, front: 45, top: 46, bottom: 46}
     color: "#a8773f"
+    facing: horizontal
+    facing-shift: 8
   # flowing fluids: the number is the distance from the source
   - name: water_flow_1
     tiles: {all: 14}
@@ -248,9 +258,11 @@ blocks:
     color: "#8f9498"
     metallic: 0.7
   - name: combustion_generator
-    tiles: {side: 50, top: 59, bottom: 59}
+    tiles: {side: 51, front: 50, top: 59, bottom: 59}
     color: "#6e3b2c"
     metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
   - name: pumpjack
     tiles: {side: 52, top: 59, bottom: 59}
     color: "#c9a227"
@@ -260,17 +272,21 @@ blocks:
     color: "#5e7a8c"
     metallic: 0.6
   - name: refinery
-    tiles: {side: 55, top: 59, bottom: 59}
+    tiles: {side: 56, front: 55, top: 59, bottom: 59}
     color: "#9aa3ab"
     metallic: 0.7
+    facing: horizontal
+    facing-shift: 8
   # ── added in 0.6.0 (computers) ───────────────────────────────────────
   - name: computer
-    tiles: {side: 57, top: 58, bottom: 58}
+    tiles: {side: 58, front: 57, top: 58, bottom: 58}
     color: "#c4c7c9"
     emission: 6
+    facing: horizontal
+    facing-shift: 8
   # ── added in 0.9.0 (block states) ────────────────────────────────────
   # how a burning furnace looks (the furnace's variant for state 1); it
   # is never placed itself
   - name: furnace_lit
-    tiles: {side: 44, top: 43, bottom: 43}
+    tiles: {side: 43, front: 44, top: 43, bottom: 43}
     color: "#d8742c"

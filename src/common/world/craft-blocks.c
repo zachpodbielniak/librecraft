@@ -9,6 +9,8 @@
  * in id order and the client checks its own registry agrees.
  */
 
+#include <math.h>
+
 #include "librecraft.h"
 
 /**
@@ -33,6 +35,27 @@ craft_blocks_load(
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
 		return NULL;
+	}
+	/* facing lives in state bits 8-9 everywhere: the low byte belongs to
+	 * block entities (see CRAFT_BLOCK_STATE_OWN_MASK) */
+	{
+		guint n = lrg_voxel_block_registry_get_count(registry);
+		guint id;
+
+		for (id = 1; id < n; id++)
+		{
+			guint shift = 0;
+
+			if (lrg_voxel_block_registry_get_facing(registry, (guint16)id, &shift) &&
+			    shift != CRAFT_BLOCK_STATE_FACING_SHIFT)
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY,
+				            "%s: block '%s' must use facing-shift: %d (it uses %u)", path,
+				            lrg_voxel_block_registry_get_name(registry, (guint16)id),
+				            CRAFT_BLOCK_STATE_FACING_SHIFT, shift);
+				return NULL;
+			}
+		}
 	}
 	return g_steal_pointer(&registry);
 }
@@ -133,4 +156,37 @@ craft_blocks_untint_textured(
 		lrg_voxel_block_registry_get_color(registry, (guint16)id, rgba);
 		lrg_voxel_block_registry_set_color(registry, (guint16)id, 255, 255, 255, rgba[3]);
 	}
+}
+
+/**
+ * craft_blocks_placed_state:
+ * @registry: the block registry
+ * @id: the block being placed
+ * @yaw_degrees: the placing player's yaw (0 looks towards -Z, increasing
+ *   turns left, as the client's camera)
+ *
+ * The state a freshly placed block starts with: a facing block faces the
+ * player who placed it (its front looks back along their view), every
+ * other block gets 0. The client predicts with it and the server
+ * decides with it, so both agree.
+ *
+ * Returns: the initial block state
+ */
+guint16
+craft_blocks_placed_state(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id,
+	gdouble                yaw_degrees
+){
+	gdouble yaw;
+	guint facing;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), 0);
+
+	if (!lrg_voxel_block_registry_get_facing(registry, id, NULL))
+		return 0;
+	/* the view looks along (-sin yaw, -cos yaw); the front looks back */
+	yaw = yaw_degrees * G_PI / 180.0;
+	facing = lrg_voxel_facing_toward(sin(yaw), cos(yaw));
+	return lrg_voxel_block_registry_state_with_facing(registry, id, 0, facing);
 }

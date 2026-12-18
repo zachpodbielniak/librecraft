@@ -6,7 +6,7 @@
 #+updated: 2026-12-18T16:00:00-0500
 #+version: 0.2.0
 
-Status (0.10.0): blocks are textured, items have icons, and zombies, spiders and cows are models; the zombie is rigged and walks.  Sounds and music are not made yet (PixelLab's audio needs a higher plan tier).
+Status (0.11.0): blocks are textured, items have icons, and zombies, spiders and cows are models; the zombie is rigged and walks.  Sounds and music are not made yet (PixelLab's audio needs a higher plan tier).
 
 [[file:../images/m7-blocks-and-icons.png]]
 [[file:../images/m7-mobs.png]]
@@ -28,7 +28,7 @@ Status (0.10.0): blocks are textured, items have icons, and zombies, spiders and
 :PROPERTIES:
 :CUSTOM_ID: blocks
 :END:
-=data/blocks.yaml= names the atlas at the top (=atlas: { path, tiles-x, tiles-y }=) and gives each block =tiles:= by face: =all=, =side=, =top=, =bottom= or a single face (=pos-x= ... =neg-z=); single faces override =all= and =side=.  A tile's index is its position in the atlas, row major from the top left:
+=data/blocks.yaml= names the atlas at the top (=atlas: { path, tiles-x, tiles-y }=) and gives each block =tiles:= by face: =all=, =side=, =top=, =bottom=, =front= / =back= (=neg-z= / =pos-z=) or a single face (=pos-x= ... =neg-z=); single faces override =all= and =side=.  A facing block's =front= is the face that turns to look at whoever placed it (see [[file:../world/index.org::#facing][facing]]).  A tile's index is its position in the atlas, row major from the top left:
 
 | Tiles | Sheet |
 |-------+-------|
@@ -37,15 +37,15 @@ Status (0.10.0): blocks are textured, items have icons, and zombies, spiders and
 | 32-47 | building: stone bricks, bricks, glass, concrete, steel, lamp, crafting table top/side, TNT side/top, furnace front/side/front lit, chest front/top/side |
 | 48-63 | industry: cable, pipe, generator front/side, pumpjack, tank side/top, refinery front/side, computer front/side, machine top, cactus top, sandstone top, snowy grass side, steel grate |
 
-Blocks have no facing yet, so a machine shows its front on all four sides.  The torch keeps its colour (a cutout with no tile).
+The furnace, chest, combustion generator, refinery and computer face whoever placed them (=front:= tiles, 0.11.0); the pumpjack, tank and crafting table look the same from every side.  The torch keeps its colour (a cutout with no tile).
 
-The voxel mesher multiplies a face's tile with the block's colour.  The =color:= values stay the untextured look, which the item icons fall back to and dropped items use, so the client calls =craft_blocks_untint_textured()= on its own registry once its window opens: every block with a tile becomes white (keeping its alpha: water and lava stay translucent).  The server never draws and keeps the colours.
+The voxel mesher multiplies a face's tile with the block's colour.  The client draws the tiles from a GPU texture array (libregnum 0.20, =client.graphics.texture_array=, on by default): the atlas is cut into one layer per tile, so textured faces merge into large quads like untextured ones and a flat field of grass is a handful of triangles instead of two per block.  Where the GPU has no texture arrays libregnum warns and falls back to the atlas.  The =color:= values stay the untextured look, which the item icons fall back to and dropped items use, so the client calls =craft_blocks_untint_textured()= on its own registry once its window opens: every block with a tile becomes white (keeping its alpha: water and lava stay translucent).  The server never draws and keeps the colours.
 
 * Item icons
 :PROPERTIES:
 :CUSTOM_ID: items
 :END:
-=data/items.yaml= gives each item =icon: N=, an index into =data/textures/items.png=.  Block items have no icon: the HUD draws the block's side tile, inset.  A tool's wear bar draws over its icon.  An item without art, or a data directory without the textures, draws the old coloured shapes.
+=data/items.yaml= gives each item =icon: N=, an index into =data/textures/items.png=.  Block items have no icon: the HUD draws the block's =neg-z= tile (a facing block's front), inset.  A tool's wear bar draws over its icon.  An item without art, or a data directory without the textures, draws the old coloured shapes.
 
 * Mob models
 :PROPERTIES:

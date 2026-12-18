@@ -620,7 +620,12 @@ interact(
 		         !(lrg_voxel_block_registry_is_collidable(self->registry, held->block) &&
 		           overlaps_player(self, t->prev_x, t->prev_y, t->prev_z)))
 		{
+			guint16 state = craft_blocks_placed_state(self->registry, held->block, self->yaw);
+
+			/* predict the facing the server will choose (same function) */
 			lrg_voxel_world_set_voxel(self->world, t->prev_x, t->prev_y, t->prev_z, held->block);
+			if (state != 0)
+				lrg_voxel_world_set_state(self->world, t->prev_x, t->prev_y, t->prev_z, state);
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", t->prev_x,
 			                                                t->prev_y, t->prev_z, held->block));
 		}

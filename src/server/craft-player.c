@@ -580,6 +580,14 @@ handle_place(
 	if (lrg_voxel_block_registry_is_collidable(self->registry, id) && overlaps_any_player(region, x, y, z))
 		goto refuse;
 	lrg_voxel_world_set_voxel(region->world, x, y, z, id);
+	/* a facing block (furnace, chest, machines) faces whoever placed it;
+	 * the edit broadcast below carries the state */
+	{
+		guint16 state = craft_blocks_placed_state(self->registry, id, s->yaw);
+
+		if (state != 0)
+			lrg_voxel_world_set_state(region->world, x, y, z, state);
+	}
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 		take_held(s, 1);
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));

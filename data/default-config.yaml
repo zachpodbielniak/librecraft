@@ -70,6 +70,10 @@ client:
     # true or false. Default: true.
     smooth_lighting: true
 
+    # Draw block textures from a GPU texture array, so textured faces merge into far fewer triangles. Turn off if blocks look wrong on an old GPU; the atlas is used then.
+    # true or false. Default: true.
+    texture_array: true
+
     # Cloud rendering.
     # One of: off|fast|fancy. Default: fancy.
     clouds: fancy

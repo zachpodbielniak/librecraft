@@ -428,6 +428,7 @@ test_furnace(
 	guint16 beef = ITEM("raw_beef");
 	guint16 coal = ITEM("coal");
 	guint16 cooked = ITEM("cooked_beef");
+	guint16 placed;
 	guint n;
 
 	(void)data;
@@ -435,6 +436,9 @@ test_furnace(
 	BOT_WAIT(b, bot_count(b, furnace) == 1);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", x, 65, z, furnace));
 	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)furnace);
+	/* the placement's state: the facing (bits 8-9), nothing lit yet */
+	placed = b->last_state;
+	g_assert_cmpuint(placed & CRAFT_BLOCK_STATE_OWN_MASK, ==, 0);
 	command(w, "/give Hero raw_beef 2");
 	command(w, "/give Hero coal 1");
 	BOT_WAIT(b, bot_count(b, beef) == 2 && bot_count(b, coal) == 1);
@@ -447,8 +451,10 @@ test_furnace(
 	/* the coal is lit at once (taken from the fuel slot) and the fire shows */
 	BOT_WAIT(b, b->container_burn > 0.0 && b->container[CRAFT_FURNACE_FUEL].count == 0);
 	g_assert_cmpuint(bot_count(b, coal), ==, 0);
-	/* the block itself shows it: state 1, the furnace_lit variant */
-	BOT_WAIT(b, b->last_change[0] == x && b->last_change[1] == 65 && b->last_change[2] == z && b->last_state == 1);
+	/* the block itself shows it: lit bit 1 (the furnace_lit variant), and
+	 * the facing it was placed with stays */
+	BOT_WAIT(b, b->last_change[0] == x && b->last_change[1] == 65 && b->last_change[2] == z &&
+	         b->last_state == (placed | 1));
 
 	/* the output slot refuses what a player puts there */
 	command(w, "/give Hero dirt 1");

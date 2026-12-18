@@ -490,6 +490,23 @@ craft_client_computer_input(
 }
 
 /**
+ * craft_client_set_debug_visible:
+ * @self: a client
+ * @visible: show the F3 debug overlay
+ *
+ * Shows or hides the debug overlay, as F3 does (scripted screenshots use
+ * it to show the renderer's triangle count).
+ */
+void
+craft_client_set_debug_visible(
+	CraftClient *self,
+	gboolean     visible
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->debug = visible ? TRUE : FALSE;
+}
+
+/**
  * craft_client_set_inventory_open:
  * @self: a client
  * @open: show the inventory screen
@@ -1246,6 +1263,10 @@ craft_client_run(
 	                                              * CRAFT_CHUNK_SIZE));
 	lrg_voxel_mesher_set_ambient_occlusion(lrg_voxel_renderer_get_mesher(self->renderer),
 	                                       craft_config_get_boolean(self->config, "client.graphics.ambient_occlusion"));
+	/* textured faces merge in texture-array mode; libregnum falls back to
+	 * the atlas (with a warning) where GL has no texture arrays */
+	lrg_voxel_renderer_set_texture_array(self->renderer,
+	                                     craft_config_get_boolean(self->config, "client.graphics.texture_array"));
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);

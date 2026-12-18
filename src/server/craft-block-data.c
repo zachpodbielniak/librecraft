@@ -226,6 +226,7 @@ sync_block_state(
 	CraftBlockEntity *e
 ){
 	CraftBlockEntityClass *klass = CRAFT_BLOCK_ENTITY_GET_CLASS(e);
+	guint16 cur;
 	guint16 want;
 	gint x;
 	gint y;
@@ -233,9 +234,11 @@ sync_block_state(
 
 	if (klass->block_state == NULL)
 		return;
-	want = klass->block_state(e);
 	craft_block_entity_get_position(e, &x, &y, &z);
-	if (lrg_voxel_world_get_state(region->world, x, y, z) == want)
+	/* the entity owns the low byte (lit); the rest (facing) stays */
+	cur = lrg_voxel_world_get_state(region->world, x, y, z);
+	want = (guint16)((cur & ~CRAFT_BLOCK_STATE_OWN_MASK) | (klass->block_state(e) & CRAFT_BLOCK_STATE_OWN_MASK));
+	if (cur == want)
 		return;
 	lrg_voxel_world_set_state(region->world, x, y, z, want);
 	craft_region_broadcast_block_state(region, x, y, z, lrg_voxel_world_get_voxel(region->world, x, y, z), want);

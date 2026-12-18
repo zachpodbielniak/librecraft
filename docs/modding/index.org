@@ -1,29 +1,79 @@
 #+title: Modding
-#+description: Client, server and shared mods
+#+description: Client, server and shared mods: manifest, sides, the C API, data mods
 #+authors: Zach Podbielniak
 #+categories: librecraft docs modding
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T14:30:00-0500
+#+version: 0.8.0
 
-Status: designed, not built (milestone M6). Mods will be C compiled at load time by crispy (or prebuilt shared objects).
+Mods are C, compiled when the game loads them by crispy (gcc), or data only. A mod runs inside the game with the game's privileges: installing one is like installing a program, and the server never sends code to players. [[file:../images/m6-mods.png]]
+
+* A mod
+:PROPERTIES:
+:CUSTOM_ID: manifest
+:END:
+A directory with a =mod.yaml=:
+
+#+begin_src yaml
+id: example_command      # [a-z0-9_], 1 to 64 long, unique
+name: Example command
+version: "1.0"
+side: server             # client | server | both
+api: 1                   # the mod API it needs (this build offers 1)
+source: example_command.c   # optional: a .c file inside the mod
+#+end_src
+
+and, optionally, data the server merges into the game's: =recipes/*.yaml= (same format as =data/recipes=) and =smelting.yaml= (same as =data/smelting.yaml=). A mod without =source= is a data mod. Three examples live in =mods/= (=make install-mods-local= copies them): =example_command= (server: =/hello=, =/mods=, a greeting), =example_hud= (client: a clock on the HUD), =example_recipes= (server data: gravel into flint).
 
 * Sides
 :PROPERTIES:
 :CUSTOM_ID: sides
 :END:
-A mod's =mod.yaml= (libregnum's manifest plus our keys) says where it runs:
+| Side | Loaded by | Use |
+|------+-----------+-----|
+| =server= | dedicated and integrated servers | commands, rules, recipes; players need nothing |
+| =client= | clients | HUD and rendering |
+| =both= | both | content both must agree on; a joining client must have the same version |
 
-| =side= | Loaded by | Examples |
-|--------+-----------+----------|
-| =client= | the client | HUD, minimap, shaders, key macros |
-| =server= | dedicated and integrated servers | commands, world generation, game rules |
-| =both= | both | new blocks, items, machines |
+Single-player loads the client side in the client and the server side in its integrated server, so a =both= mod is initialised twice in one process, once per side (=craft_mod_get_running_side()= tells which).
 
-At login the server lists its =both= mods (id, version, hash) and a client without the same set is refused (=server.mods.require_matching_client_mods=). A server-only mod may still add data-only content (blocks, items, recipes in YAML, with an asset pack the server sends) that unmodded clients draw. The server never sends code.
+The server lists its =both= mods (id and version) in WELCOME. When =server.mods.require_matching_client_mods= is on (the default) a client whose =both= mods differ refuses to join, naming what is missing or different.
 
-* API
+* Loading
+:PROPERTIES:
+:CUSTOM_ID: loading
+:END:
+- Where: =server.mods.paths= and =client.mods.paths= (lists of directories holding mod directories; =~/= is home); the first path wins when two hold the same id. =server.mods.disabled= / =client.mods.disabled= list ids to skip; =*.mods.enabled= turns mods off altogether.
+- Compiling: the source is compiled with the flags the game was built with (our headers, libregnum's, raylib's, the dependencies'; =craft-mod-flags.h=) into =$XDG_CACHE_HOME/librecraft/mods/<id>-<hash>.so=; the hash covers the source, the flags and the game's version, so an unchanged mod is not recompiled. A failed compile is logged with gcc's messages and the mod is skipped.
+- Running: the object is opened with =g_module_open()= (local symbols, so mods do not clash), kept resident (a handler a mod forgot to remove never points at unloaded code), and its =craft_mod_init= is called. Broken manifests, unknown sides, a newer =api=, or a =source= outside the mod are skipped with a warning.
+- Stopping: =craft_mod_shutdown=, if exported, runs when the server stops or the client closes, last loaded first.
+
+* The C API
 :PROPERTIES:
 :CUSTOM_ID: api
 :END:
-Registries of blocks, items, recipes and entities; subclassing the abstract game types; a typed signal bus (cancellable events such as =block-break= use an accumulator); the installed headers and =librecraft-1.0.pc= so crispy can compile against the game. Mods are trusted native code with the host's privileges; only install mods you trust.
+#+begin_src c
+#include <librecraft.h>          /* server and shared types; clients: <librecraft-client.h> and <raylib.h> */
+#include <gmodule.h>
+
+G_MODULE_EXPORT gboolean craft_mod_init (CraftMod *mod, GError **error);   /* required */
+G_MODULE_EXPORT void     craft_mod_shutdown (CraftMod *mod);                /* optional */
+#+end_src
+
+| Call | Gives |
+|------+-------|
+| =craft_mod_get_host(mod)= | the =CraftServer= (server side) or =CraftClient= (client side) |
+| =craft_mod_get_id=, =_get_version=, =_get_name=, =_get_directory=, =_get_side=, =_get_running_side= | the manifest and where it runs |
+| =craft_server_add_command(server, name, help, func, data, destroy)= | a chat command; =func= gets the player's name (=NULL= for the console) and the words after the command, and returns the reply. It runs on the global tick, with no region ticking. Built-in commands win over added ones of the same name; =/help= lists added ones |
+| =craft_server_broadcast(server, text)= | a chat line to everyone (from the global tick: commands and the signals below) |
+| =craft_server_get_mods(server)= | the server's mods |
+| =CraftServer::player-joined=, =::player-left=, =::stopped= | signals, on the global tick |
+| =CraftClient::draw-hud= (width, height, scale) | emitted on the main thread after the game's HUD: draw with raylib |
+
+Everything else in =librecraft.h= is there too (registries, inventories, block entities, entities); a mod that touches region state must do it from a region's tick, as the game's own code does (see [[file:../architecture/threading.org][threading]]).
+
+* Next
+:PROPERTIES:
+:CUSTOM_ID: next
+:END:
+Cancellable hooks for block breaking and placing, mod-defined blocks and items (they need registry palettes in saves first; see [[file:../development/upstream.org][upstream]]), mod block entities and entities through registries, and a mod list screen.

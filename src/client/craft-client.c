@@ -117,6 +117,9 @@ craft_client_finalize(
 ){
 	CraftClient *self = CRAFT_CLIENT(object);
 
+	if (self->mods != NULL)
+		craft_mod_host_unload(self->mods);
+	g_clear_object(&self->mods);
 	g_clear_object(&self->config);
 	g_clear_object(&self->cancellable);
 	g_clear_object(&self->lighting);
@@ -138,12 +141,69 @@ craft_client_finalize(
 	G_OBJECT_CLASS(craft_client_parent_class)->finalize(object);
 }
 
+enum
+{
+	SIGNAL_DRAW_HUD,
+	N_CLIENT_SIGNALS
+};
+
+static guint client_signals[N_CLIENT_SIGNALS];
+
 static void
 craft_client_class_init(
 	CraftClientClass *klass
 ){
 	G_OBJECT_CLASS(klass)->dispose = craft_client_dispose;
 	G_OBJECT_CLASS(klass)->finalize = craft_client_finalize;
+
+	/**
+	 * CraftClient::draw-hud:
+	 * @self: the client
+	 * @width: the window's width in pixels
+	 * @height: its height
+	 * @scale: the GUI scale
+	 *
+	 * Emitted on the main thread while the HUD is drawn, after the game's
+	 * own HUD: client mods draw here with raylib.
+	 */
+	client_signals[SIGNAL_DRAW_HUD] =
+		g_signal_new("draw-hud", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+		             G_TYPE_NONE, 3, G_TYPE_INT, G_TYPE_INT, G_TYPE_INT);
+}
+
+/*
+ * craft_client_emit_draw_hud:
+ *
+ * Lets client mods draw over the HUD.
+ */
+void
+craft_client_emit_draw_hud(
+	CraftClient *self,
+	gint         scale
+){
+	g_signal_emit(self, client_signals[SIGNAL_DRAW_HUD], 0, self->width, self->height, scale);
+}
+
+/*
+ * load_mods:
+ *
+ * The client side of every enabled mod (HUD mods, and `both` mods a server
+ * may require).
+ */
+static void
+load_mods(
+	CraftClient *self
+){
+	g_auto(GStrv) paths = NULL;
+	g_auto(GStrv) disabled = NULL;
+	g_autofree gchar *cache = g_build_filename(g_get_user_cache_dir(), "librecraft", "mods", NULL);
+
+	if (!craft_config_get_boolean(self->config, "client.mods.enabled"))
+		return;
+	paths = craft_config_get_string_list(self->config, "client.mods.paths");
+	disabled = craft_config_get_string_list(self->config, "client.mods.disabled");
+	self->mods = craft_mod_host_new(CRAFT_MOD_SIDE_CLIENT, G_OBJECT(self), cache);
+	craft_mod_host_load(self->mods, (const gchar * const *)paths, (const gchar * const *)disabled, NULL);
 }
 
 static void
@@ -193,6 +253,7 @@ craft_client_new(
 	if (self->items == NULL || self->materials == NULL)
 		g_error("librecraft: the game data in %s does not load", craft_get_data_dir());
 	craft_client_load_keys(self);
+	load_mods(self);
 	return self;
 }
 
@@ -505,6 +566,30 @@ handle_welcome(
 				                                        n + 1, items[n], ours[n]);
 
 				craft_connection_close(self->conn, "incompatible items");
+				set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
+				return;
+			}
+		}
+	}
+	/* a server may require the same `both` mods the client has */
+	{
+		g_autoptr(GVariant) mods = g_variant_lookup_value(body, "mods", G_VARIANT_TYPE("a(ss)"));
+		gboolean required = FALSE;
+
+		g_variant_lookup(body, "mods-required", "b", &required);
+		if (mods != NULL && required)
+		{
+			g_autoptr(CraftModHost) none = NULL;
+			g_autofree gchar *problem = NULL;
+
+			if (self->mods == NULL)
+				none = craft_mod_host_new(CRAFT_MOD_SIDE_CLIENT, G_OBJECT(self), g_get_user_cache_dir());
+			problem = craft_mod_host_check_shared(self->mods != NULL ? self->mods : none, mods);
+			if (problem != NULL)
+			{
+				g_autofree gchar *msg = g_strdup_printf("This server needs the same mods: %s", problem);
+
+				craft_connection_close(self->conn, "mods differ");
 				set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
 				return;
 			}

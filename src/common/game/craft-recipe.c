@@ -561,3 +561,23 @@ craft_recipe_book_load(
 	}
 	return g_steal_pointer(&self);
 }
+
+/**
+ * craft_recipe_book_merge:
+ * @self: a book
+ * @other: recipes to add (a mod's)
+ *
+ * Adds every recipe of @other; @other is left as it was.
+ */
+void
+craft_recipe_book_merge(
+	CraftRecipeBook *self,
+	CraftRecipeBook *other
+){
+	guint i;
+
+	g_return_if_fail(CRAFT_IS_RECIPE_BOOK(self));
+	g_return_if_fail(CRAFT_IS_RECIPE_BOOK(other));
+	for (i = 0; i < other->recipes->len; i++)
+		craft_recipe_book_add(self, g_ptr_array_index(other->recipes, i));
+}

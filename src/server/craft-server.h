@@ -105,6 +105,44 @@ craft_server_set_owner(
 	const gchar *player_name
 );
 
+/**
+ * CraftCommandFunc:
+ * @server: the server
+ * @player: (nullable): who typed it (%NULL: the console)
+ * @args: (array zero-terminated=1): the words after the command's name
+ * @user_data: what was registered with it
+ *
+ * A chat command added by a mod.  It runs on the server's global tick,
+ * when no region is ticking.
+ *
+ * Returns: (transfer full) (nullable): the reply to the player, or %NULL
+ */
+typedef gchar *(*CraftCommandFunc) (CraftServer         *server,
+                                    const gchar         *player,
+                                    const gchar * const *args,
+                                    gpointer             user_data);
+
+void
+craft_server_add_command(
+	CraftServer      *self,
+	const gchar      *name,
+	const gchar      *help,
+	CraftCommandFunc  func,
+	gpointer          user_data,
+	GDestroyNotify    destroy
+);
+
+void
+craft_server_broadcast(
+	CraftServer *self,
+	const gchar *text
+);
+
+GPtrArray *
+craft_server_get_mods(
+	CraftServer *self
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_SERVER_H */

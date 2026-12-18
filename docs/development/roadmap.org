@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T13:30:00-0500
-#+version: 0.7.0
+#+updated: 2026-12-18T14:30:00-0500
+#+version: 0.8.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -18,4 +18,5 @@
 | M5 | computers: sandboxed Lua, terminal, shell and programs, files with a quota, timers and events, peripherals that read and switch machines; world format 5, protocol 4 | done (0.6.0) |
 | M5b | modems between computers, the http capability | done (0.7.0) |
 | M5c | the tallow runtime (needs resumable execution in tallow), websocket and the other capabilities, opt-in crispy | next |
-| M6 | mods (sides, API, data mods), independent region schedules, editor panel, textures, models and sounds | |
+| M6 | mods: manifests, sides, crispy-compiled code mods with commands and HUD hooks, data mods, the shared-mod handshake | done (0.8.0) |
+| M6b | independent region schedules, an editor panel, textures, models and sounds (PixelLab/Meshy, with a cost quote first) | |

@@ -41,6 +41,7 @@
 #include "common/game/craft-smelting.h"
 #include "common/world/craft-block-data-store.h"
 #include "common/world/craft-world-edit.h"
+#include "common/mod/craft-mod.h"
 #include "server/craft-entity.h"
 #include "server/craft-entities.h"
 #include "server/craft-block-entity.h"

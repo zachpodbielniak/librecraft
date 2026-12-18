@@ -1,0 +1,7 @@
+# An example data mod: recipes and fuels only, no code.  Server side:
+# recipes are the server's to check, so players need nothing installed.
+id: example_recipes
+name: Example recipes
+version: "1.0"
+side: server
+api: 1

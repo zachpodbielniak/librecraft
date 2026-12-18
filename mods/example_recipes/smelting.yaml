@@ -1,0 +1,3 @@
+# Added by the example_recipes mod: gravel smelts into flint too.
+smelting:
+  - { input: gravel, result: flint, seconds: 5 }

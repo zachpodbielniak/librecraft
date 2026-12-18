@@ -96,6 +96,12 @@ craft_recipe_book_add(
 	CraftRecipe     *recipe
 );
 
+void
+craft_recipe_book_merge(
+	CraftRecipeBook *self,
+	CraftRecipeBook *other
+);
+
 guint
 craft_recipe_book_get_count(
 	CraftRecipeBook *self

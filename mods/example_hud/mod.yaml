@@ -1,0 +1,7 @@
+# An example client mod: draws on the HUD.
+id: example_hud
+name: Example HUD
+version: "1.0"
+side: client
+api: 1
+source: example_hud.c

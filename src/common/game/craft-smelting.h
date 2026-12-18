@@ -59,6 +59,12 @@ craft_smelting_table_set_fuel(
 	guint               ticks
 );
 
+void
+craft_smelting_table_merge(
+	CraftSmeltingTable *self,
+	CraftSmeltingTable *other
+);
+
 const CraftSmeltingRecipe *
 craft_smelting_table_lookup(
 	CraftSmeltingTable *self,

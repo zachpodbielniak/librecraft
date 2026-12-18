@@ -13,12 +13,14 @@ src/common/config/          the configuration schema (single source of truth) an
 src/common/net/             CraftPacket, CraftConnection (GInterface) + local/socket implementations, SRV-aware addresses
 src/common/world/           block registry, CraftWorldGenerator, level.yaml (CraftLevelInfo), world lock, CraftWorldEdit,
                             backups (.tar.zst) and the format upgrade chain
-src/server/                 CraftServer (global tick), tick regions, sessions
+src/common/mod/             CraftModHost and CraftMod: discovery, sides, crispy compilation, the shared-mod handshake
+src/server/                 CraftServer (global tick), tick regions, sessions, block entities, machines, computers
 src/client/                 CraftClient (window, player, HUD), integrated server hookup
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)
 tools/                      craft-genconfig (renders config files), librecraft-install-deps.sh
 data/                       default-config.yaml (generated), blocks.yaml, worldgen/*.rvgen, icons, desktop entry
+mods/                       example mods (server command, client HUD, data recipes)
 tests/                      GTest suites (hermetic; `make tests`)
 docs/                       org-mode documentation, one subdirectory per topic, each with index.org
 deps/                       git submodules: libregnum, yaml-glib, crispy, tallow

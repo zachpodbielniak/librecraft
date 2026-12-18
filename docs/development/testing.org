@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development testing
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T13:30:00-0500
-#+version: 0.7.0
+#+updated: 2026-12-18T14:30:00-0500
+#+version: 0.8.0
 
 =make tests= builds and runs every =tests/test-*.c= with =LIBRECRAFT_DATADIR= pointing at the source tree and =G_DEBUG=fatal-criticals=. The suites are hermetic: temporary directories, loopback only, no display, no DNS.
 
@@ -17,6 +17,7 @@
 | =test-game= | the item registry (blocks first, ids agree), materials (break times by tool and tier, drops), inventory adding and every click kind, shaped/shapeless/mirrored recipes in 2 × 2 and 3 × 3, an explosion that obsidian survives and the tower above it falling as one piece, a tower with a wide roof falling rigidly, falling sand, the smelting table, a furnace ticked by hand (lighting, cooking, cooling, save and load), the block-data store (per-section files, removal when emptied), reservoirs (deterministic, inside their cell and the world's depth), the refining table |
 | =test-survival= | over the local pair: survival digging with timing and drops, placing from the inventory, crafting planks and a table through clicks, zombies and cows spawning, peaceful clearing monsters, death and respawn with the inventory dropped, inventory and health saved and loaded, creative slots, TNT lit and exploding, a furnace filled by shift-click cooking beef (the output refusing items, the contents spilling when broken), a chest's contents surviving a restart, water poured from a bucket spreading seven blocks and taken back, lava next to water turning to obsidian, a computer reading a neighbouring tank, switching it off and a runaway program stopped, two computers talking on a modem channel, http refused for a private address and a host off the list and answered (body and status) by a local test server once allowed, the oil chain at a real reservoir (prospector, generator on coal, pumpjack, pipes, crude tank, refinery, products in a second tank, depletion in =oil.yaml=) |
 | =test-computer= | the Lua sandbox (no io, debug, ffi, jit, package, file loading, =string.dump=; bytecode refused; =string.rep= capped), a loop that never yields stopped, memory exhaustion stopped, events delivered as yield results, paths kept inside the computer, rom read-only, the disk quota, the real BIOS and shell answering typed input, id and power saved |
+| =test-mods= | the example server mod compiled by crispy (commands, the join greeting, =/help= listing it, the compile cache), a data mod's recipe merged, sides, the disabled list, broken manifests, a newer API and a source outside the mod skipped, the shared-mod description and the client's mismatch report |
 | =test-server= | generator bounds, bedrock, deepslate and determinism; two players over the local pair (chunks, digging and placing seen by the other, refusals, chat, op checks, duplicate names); saving and reloading edits and players, the world lock; regions splitting and merging as a player walks away and back; the protocol over TCP with =craft_server_address_connect_async()=, protocol-version refusal; =CraftWorldEdit= count/replace/fill seen by a server afterwards |
 
 Graphics are checked with scripted screenshots on a private Xvfb display (one at a time: parallel runs share the display). =--show-inventory= opens the inventory screen once joined; a config file with =server.world.generator: flat= and a =client.integrated_server.saves_directory= keeps a world between runs for before/after shots:

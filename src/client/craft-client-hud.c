@@ -911,6 +911,7 @@ craft_client_draw_hud(
 		draw_debug(self, scale);
 	if (craft_config_get_boolean(self->config, "client.graphics.show_fps") && !self->debug)
 		draw_text_shadow(TextFormat("%d fps", GetFPS()), 4 * scale, 4 * scale, 9 * scale, RAYWHITE);
+	craft_client_emit_draw_hud(self, scale);
 	if (self->inventory_open)
 		craft_client_draw_inventory(self);
 	if (self->shake > 0.0)

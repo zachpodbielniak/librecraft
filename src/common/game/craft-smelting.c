@@ -232,3 +232,28 @@ craft_smelting_table_get_fuel(
 	g_return_val_if_fail(CRAFT_IS_SMELTING_TABLE(self), 0);
 	return GPOINTER_TO_UINT(g_hash_table_lookup(self->fuels, GUINT_TO_POINTER((guint)item)));
 }
+
+/**
+ * craft_smelting_table_merge:
+ * @self: a table
+ * @other: recipes and fuels to add (a mod's); on the same input or fuel,
+ *   @other wins
+ */
+void
+craft_smelting_table_merge(
+	CraftSmeltingTable *self,
+	CraftSmeltingTable *other
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	g_return_if_fail(CRAFT_IS_SMELTING_TABLE(self));
+	g_return_if_fail(CRAFT_IS_SMELTING_TABLE(other));
+	g_hash_table_iter_init(&iter, other->recipes);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		craft_smelting_table_add(self, v);
+	g_hash_table_iter_init(&iter, other->fuels);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		craft_smelting_table_set_fuel(self, (guint16)GPOINTER_TO_UINT(k), GPOINTER_TO_UINT(v));
+}

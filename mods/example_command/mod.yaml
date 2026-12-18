@@ -1,0 +1,7 @@
+# An example server mod: chat commands and a greeting.
+id: example_command
+name: Example command
+version: "1.0"
+side: server
+api: 1
+source: example_command.c

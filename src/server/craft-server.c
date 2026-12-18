@@ -312,6 +312,142 @@ broadcast_chat(
 		craft_connection_send(((CraftSession *)value)->conn, packet);
 }
 
+/* ── commands and mods ───────────────────────────────────────────────── */
+
+typedef struct
+{
+	gchar            *help;
+	CraftCommandFunc  func;
+	gpointer          data;
+	GDestroyNotify    destroy;
+} ModCommand;
+
+static void
+mod_command_free(
+	gpointer data
+){
+	ModCommand *c = data;
+
+	if (c->destroy != NULL)
+		c->destroy(c->data);
+	g_free(c->help);
+	g_free(c);
+}
+
+/**
+ * craft_server_add_command:
+ * @self: a server
+ * @name: the command's name, without the slash
+ * @help: (nullable): one line for /help
+ * @func: (scope notified): what it does
+ * @user_data: (closure): passed to @func
+ * @destroy: (nullable): frees @user_data when the server goes
+ *
+ * Adds a chat command (for mods).  Built-in commands win over added ones
+ * of the same name; a later addition replaces an earlier one.
+ */
+void
+craft_server_add_command(
+	CraftServer      *self,
+	const gchar      *name,
+	const gchar      *help,
+	CraftCommandFunc  func,
+	gpointer          user_data,
+	GDestroyNotify    destroy
+){
+	ModCommand *c;
+
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_return_if_fail(name != NULL && func != NULL);
+	c = g_new0(ModCommand, 1);
+	c->help = g_strdup(help);
+	c->func = func;
+	c->data = user_data;
+	c->destroy = destroy;
+	g_hash_table_replace(self->commands, g_strdup(name), c);
+}
+
+/**
+ * craft_server_broadcast:
+ * @self: a server
+ * @text: a line
+ *
+ * Sends a chat line to every player.  Call it on the global tick (from a
+ * command, or a player-joined/left handler).
+ */
+void
+craft_server_broadcast(
+	CraftServer *self,
+	const gchar *text
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_return_if_fail(text != NULL);
+	broadcast_chat(self, text);
+}
+
+/**
+ * craft_server_get_mods:
+ * @self: a server
+ *
+ * Returns: (transfer none) (element-type CraftMod) (nullable): the mods
+ *   it loaded
+ */
+GPtrArray *
+craft_server_get_mods(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), NULL);
+	return self->mods != NULL ? craft_mod_host_get_mods(self->mods) : NULL;
+}
+
+/*
+ * load_mods:
+ *
+ * The server side of every enabled mod, then their data: recipes and
+ * smelting entries merged into the game's.
+ */
+static void
+load_mods(
+	CraftServer *self
+){
+	g_auto(GStrv) paths = NULL;
+	g_auto(GStrv) disabled = NULL;
+	g_autofree gchar *cache = g_build_filename(g_get_user_cache_dir(), "librecraft", "mods", NULL);
+	GPtrArray *mods;
+	guint i;
+
+	if (!craft_config_get_boolean(self->config, "server.mods.enabled"))
+		return;
+	paths = craft_config_get_string_list(self->config, "server.mods.paths");
+	disabled = craft_config_get_string_list(self->config, "server.mods.disabled");
+	self->mods = craft_mod_host_new(CRAFT_MOD_SIDE_SERVER, G_OBJECT(self), cache);
+	craft_mod_host_load(self->mods, (const gchar * const *)paths, (const gchar * const *)disabled, NULL);
+	mods = craft_mod_host_get_mods(self->mods);
+	for (i = 0; i < mods->len; i++)
+	{
+		CraftMod *m = g_ptr_array_index(mods, i);
+		g_autofree gchar *smelting = g_build_filename(craft_mod_get_directory(m), "smelting.yaml", NULL);
+		g_autoptr(GError) error = NULL;
+		g_autoptr(CraftRecipeBook) book = craft_recipe_book_load(self->items, craft_mod_get_directory(m), &error);
+
+		if (book != NULL)
+			craft_recipe_book_merge(self->recipes, book);
+		else
+			g_warning("mod %s: recipes: %s", craft_mod_get_id(m), error->message);
+		if (g_file_test(smelting, G_FILE_TEST_EXISTS))
+		{
+			g_autoptr(GError) e2 = NULL;
+			g_autoptr(CraftSmeltingTable) table = craft_smelting_table_load(self->items, smelting, &e2);
+
+			if (table != NULL)
+				craft_smelting_table_merge(self->smelting, table);
+			else
+				g_warning("mod %s: %s", craft_mod_get_id(m), e2->message);
+		}
+	}
+}
+
+
 /*
  * reply:
  *
@@ -521,6 +657,7 @@ open_world(
 	self->computer_limits.memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
 	self->computer_limits.disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
 	craft_computer_net_init(self);
+	load_mods(self);
 
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
@@ -1168,6 +1305,11 @@ accept_player(
 	g_variant_builder_add(&b, "{sv}", "crispy-computers",
 	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.computers.crispy_enabled")));
 	g_variant_builder_add(&b, "{sv}", "difficulty", g_variant_new_string(craft_difficulty_to_string(self->level->difficulty)));
+	g_variant_builder_add(&b, "{sv}", "mods",
+	                      self->mods != NULL ? craft_mod_host_describe_shared(self->mods)
+	                                         : g_variant_new_array(G_VARIANT_TYPE("(ss)"), NULL, 0));
+	g_variant_builder_add(&b, "{sv}", "mods-required",
+	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.mods.require_matching_client_mods")));
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_WELCOME, g_variant_builder_end(&b)));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time));
 	/* the inventory and health go out on the player's first region tick */
@@ -1400,6 +1542,18 @@ run_command(
 		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block>, "
 		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, kill, "
 		                  "difficulty <level>, spawn, save, stop");
+		if (g_hash_table_size(self->commands) > 0)
+		{
+			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
+			GList *l;
+
+			for (l = names; l != NULL; l = l->next)
+			{
+				ModCommand *c = g_hash_table_lookup(self->commands, l->data);
+
+				reply(self, from, "/%s: %s (mod)", (const gchar *)l->data, c->help != NULL ? c->help : "");
+			}
+		}
 	}
 	else if (g_strcmp0(cmd, "list") == 0)
 	{
@@ -1745,7 +1899,19 @@ run_command(
 	}
 	else
 	{
-		reply(self, from, "unknown command /%s (try /help)", cmd);
+		ModCommand *c = g_hash_table_lookup(self->commands, cmd);
+
+		if (c == NULL)
+		{
+			reply(self, from, "unknown command /%s (try /help)", cmd);
+		}
+		else
+		{
+			g_autofree gchar *answer = c->func(self, from != NULL ? from->name : NULL, (const gchar * const *)argv + 1, c->data);
+
+			if (answer != NULL)
+				reply(self, from, "%s", answer);
+		}
 	}
 }
 
@@ -2023,6 +2189,8 @@ craft_server_finalize(
 	g_clear_object(&self->recipes);
 	g_clear_object(&self->smelting);
 	g_clear_object(&self->refining);
+	g_clear_object(&self->mods);
+	g_clear_pointer(&self->commands, g_hash_table_unref);
 	g_clear_object(&self->block_data);
 	craft_grid_clear(self);
 	craft_computer_net_clear(self);
@@ -2119,6 +2287,7 @@ craft_server_init(
 	self->incoming = g_async_queue_new_full(g_object_unref);
 	self->loaded = g_async_queue_new_full(chunk_result_free);
 	self->chat = g_async_queue_new_full(chat_line_free);
+	self->commands = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, mod_command_free);
 	self->pending = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 }
 
@@ -2272,6 +2441,8 @@ craft_server_stop(
 	g_thread_pool_free(g_steal_pointer(&self->tick_pool), FALSE, TRUE);
 	craft_world_lock_release(self->lock_fd);
 	self->lock_fd = -1;
+	if (self->mods != NULL)
+		craft_mod_host_unload(self->mods);
 	g_signal_emit(self, signals[SIGNAL_STOPPED], 0,
 	              self->stop_reason != NULL ? self->stop_reason : "stopped");
 }

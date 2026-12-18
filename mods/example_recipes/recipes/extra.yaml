@@ -1,0 +1,3 @@
+# Added by the example_recipes mod.
+recipes:
+  - { type: shapeless, ingredients: [gravel, gravel, gravel], result: flint }

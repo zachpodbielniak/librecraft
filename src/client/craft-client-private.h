@@ -84,6 +84,7 @@ struct _CraftClient
 	GObject                 parent_instance;
 
 	CraftConfig               *config;       /* (owned) */
+	CraftModHost              *mods;         /* (owned) (nullable) client-side mods */
 	CraftClientState           state;
 	gchar                  *status;       /* (owned) what the screen says while not playing */
 	gchar                  *address;      /* (owned) (nullable) remote address */
@@ -201,6 +202,8 @@ const CraftItemDef *craft_client_held  (CraftClient     *self);
 
 /* craft-client-hud.c */
 void     craft_client_computer_input (CraftClient     *self);
+void     craft_client_emit_draw_hud (CraftClient     *self,
+                                     gint             scale);
 void     craft_client_draw_inventory (CraftClient     *self);
 void     craft_client_draw_entities  (CraftClient     *self);
 void     craft_client_draw_hud         (CraftClient     *self);

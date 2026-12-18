@@ -689,6 +689,83 @@ test_oil(
 	g_assert_true(craft_server_start(w->server, FALSE, NULL));
 }
 
+/* the open computer's screen as text, rows joined by newlines */
+static gchar *
+screen_of(
+	Bot *b
+){
+	g_autoptr(GVariant) lines = NULL;
+	GString *s = g_string_new(NULL);
+	gsize i;
+
+	if (b->container_props != NULL)
+		lines = g_variant_lookup_value(b->container_props, "term", G_VARIANT_TYPE("as"));
+	for (i = 0; lines != NULL && i < g_variant_n_children(lines); i++)
+	{
+		const gchar *row;
+
+		g_variant_get_child(lines, i, "&s", &row);
+		g_string_append(s, row);
+		g_string_append_c(s, '\n');
+	}
+	return g_string_free(s, FALSE);
+}
+
+static gboolean
+screen_has(
+	Bot         *b,
+	const gchar *text
+){
+	g_autofree gchar *screen = screen_of(b);
+
+	return strstr(screen, text) != NULL;
+}
+
+/* types a line at the open computer */
+static void
+type_line(
+	Bot         *b,
+	const gchar *line
+){
+	const gchar *p;
+
+	for (p = line; *p != '\0'; p++)
+	{
+		gchar one[2] = { *p, '\0' };
+
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "char", one));
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", "enter"));
+}
+
+/* a computer sees the tank beside it and switches it off */
+static void
+test_computer(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z - 2;
+	g_autofree gchar *place = g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x, z, x, z);
+	g_autofree gchar *tank = g_strdup_printf("/fill %d 65 %d %d 65 %d tank", x + 1, z, x + 1, z);
+
+	(void)data;
+	command(w, place);
+	command(w, tank);
+	BOT_WAIT(b, bot_block(b, x + 1, 65, z) == (gint)ITEM("tank"));
+	open_container(b, x, 65, z, "computer");
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+	type_line(b, "peripherals");
+	BOT_WAIT(b, screen_has(b, "east: tank"));
+	type_line(b, "off east");
+	type_line(b, "=peripheral.call('east', 'isEnabled')");
+	BOT_WAIT(b, screen_has(b, "\nfalse"));
+	/* a runaway program is stopped, and the computer turns off */
+	type_line(b, "=(function() while true do end end)()");
+	BOT_WAIT(b, screen_has(b, "too long without yielding"));
+}
+
 int
 main(
 	int   argc,
@@ -707,5 +784,6 @@ main(
 	g_test_add("/survival/chest", World, NULL, world_setup, test_chest, world_teardown);
 	g_test_add("/survival/fluids", World, NULL, world_setup, test_fluids, world_teardown);
 	g_test_add("/survival/oil", World, NULL, world_setup, test_oil, world_teardown);
+	g_test_add("/survival/computer", World, NULL, world_setup, test_computer, world_teardown);
 	return g_test_run();
 }

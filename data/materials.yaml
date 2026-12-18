@@ -68,3 +68,4 @@ materials:
   pumpjack: { hardness: 4, tool: pickaxe, tier: 2, resistance: 6 }
   tank: { hardness: 3, tool: pickaxe, tier: 2, resistance: 6 }
   refinery: { hardness: 4, tool: pickaxe, tier: 2, resistance: 6 }
+  computer: { hardness: 2, tool: pickaxe, resistance: 4 }

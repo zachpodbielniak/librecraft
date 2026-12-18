@@ -375,6 +375,59 @@ craft_client_set_view(
 	self->view_forced = TRUE;
 }
 
+/*
+ * craft_client_computer_input:
+ *
+ * Sends what was typed this frame to the open computer: characters,
+ * named keys, Ctrl+V as a paste, Ctrl+T (terminate) and Ctrl+R (reboot).
+ */
+void
+craft_client_computer_input(
+	CraftClient *self
+){
+	static const struct { gint key; const gchar *name; } keys[] = {
+		{ KEY_ENTER, "enter" }, { KEY_KP_ENTER, "enter" }, { KEY_BACKSPACE, "backspace" }, { KEY_TAB, "tab" },
+		{ KEY_UP, "up" }, { KEY_DOWN, "down" }, { KEY_LEFT, "left" }, { KEY_RIGHT, "right" },
+		{ KEY_HOME, "home" }, { KEY_END, "end" }, { KEY_DELETE, "delete" }
+	};
+	gboolean ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+	gint c;
+	guint i;
+
+	if (ctrl)
+	{
+		if (IsKeyPressed(KEY_T))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "terminate", ""));
+		if (IsKeyPressed(KEY_R))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "reboot", ""));
+		if (IsKeyPressed(KEY_V))
+		{
+			const gchar *clip = GetClipboardText();
+
+			if (clip != NULL && g_utf8_validate(clip, -1, NULL))
+			{
+				g_autofree gchar *cut = g_utf8_substring(clip, 0, MIN(g_utf8_strlen(clip, -1), 4096));
+
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "paste", cut));
+			}
+		}
+		while (GetCharPressed() > 0)
+			;
+		return;
+	}
+	while ((c = GetCharPressed()) > 0)
+	{
+		gchar buf[8];
+		gint n = g_unichar_to_utf8((gunichar)c, buf);
+
+		buf[n] = '\0';
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "char", buf));
+	}
+	for (i = 0; i < G_N_ELEMENTS(keys); i++)
+		if (IsKeyPressed(keys[i].key) || IsKeyPressedRepeat(keys[i].key))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", keys[i].name));
+}
+
 /**
  * craft_client_set_inventory_open:
  * @self: a client
@@ -924,6 +977,19 @@ handle_global_keys(
 	{
 		if (IsKeyPressed(KEY_ESCAPE) && self->state == CRAFT_CLIENT_DISCONNECTED)
 			self->quit = TRUE;
+		return;
+	}
+	if (self->inventory_open && g_strcmp0(self->container_kind, "computer") == 0)
+	{
+		/* at a computer every key types; only Escape leaves */
+		if (IsKeyPressed(KEY_ESCAPE) || self->dead)
+		{
+			self->inventory_open = FALSE;
+			g_clear_pointer(&self->container_kind, g_free);
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+			return;
+		}
+		craft_client_computer_input(self);
 		return;
 	}
 	if (self->inventory_open)

@@ -470,7 +470,7 @@ is_usable_block(
 
 	return g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0 ||
 	       g_strcmp0(name, "chest") == 0 || g_strcmp0(name, "combustion_generator") == 0 || g_strcmp0(name, "pumpjack") == 0 ||
-	       g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0;
+	       g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0 || g_strcmp0(name, "computer") == 0;
 }
 
 /*

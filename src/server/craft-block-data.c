@@ -112,7 +112,8 @@ craft_region_block_entity_at(
 	return g_hash_table_lookup(region->block_entities, &key);
 }
 
-static void add_entity (CraftTickRegion  *region,
+static void add_entity (CraftServer      *self,
+                        CraftTickRegion  *region,
                         CraftBlockEntity *entity);
 
 /**
@@ -146,7 +147,7 @@ craft_region_ensure_block_entity(
 	if (e == NULL)
 		return NULL;
 	craft_block_entity_set_position(e, x, y, z);
-	add_entity(region, e);
+	add_entity(self, region, e);
 	return e;
 }
 
@@ -186,6 +187,7 @@ on_entity_changed(
 /* adopts @entity (owned) at its position */
 static void
 add_entity(
+	CraftServer      *self,
 	CraftTickRegion  *region,
 	CraftBlockEntity *entity
 ){
@@ -193,6 +195,14 @@ add_entity(
 	gint y;
 	gint z;
 	gint64 key;
+
+	/* a computer learns where its files go and what it may use */
+	if (CRAFT_IS_COMPUTER(entity))
+	{
+		g_autofree gchar *rom = g_build_filename(craft_get_data_dir(), "computers", "rom", NULL);
+
+		craft_computer_configure(CRAFT_COMPUTER(entity), self->world_dir, rom, &self->computer_limits);
+	}
 
 	craft_block_entity_get_position(entity, &x, &y, &z);
 	key = craft_block_key(x, y, z);
@@ -345,7 +355,7 @@ craft_region_block_changed(
 	if (entity != NULL)
 	{
 		craft_block_entity_set_position(entity, x, y, z);
-		add_entity(region, entity);
+		add_entity(self, region, entity);
 	}
 
 	/* 3. fluids here and around flow into (or out of) the change */
@@ -490,7 +500,7 @@ craft_region_add_chunk_data(
 		{
 			craft_block_entity_set_position(e, x, y, z);
 			craft_block_entity_load(e, state);
-			add_entity(region, g_steal_pointer(&e));
+			add_entity(self, region, g_steal_pointer(&e));
 		}
 		else
 		{

@@ -45,6 +45,7 @@
 #include "server/craft-entities.h"
 #include "server/craft-block-entity.h"
 #include "server/craft-machine.h"
+#include "server/craft-computer.h"
 #include "common/world/craft-world-physics.h"
 #include "server/craft-server.h"
 #include "common/config/craft-config-schema.h"

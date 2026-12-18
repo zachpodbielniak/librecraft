@@ -200,6 +200,7 @@ void     craft_client_set_selected     (CraftClient     *self,
 const CraftItemDef *craft_client_held  (CraftClient     *self);
 
 /* craft-client-hud.c */
+void     craft_client_computer_input (CraftClient     *self);
 void     craft_client_draw_inventory (CraftClient     *self);
 void     craft_client_draw_entities  (CraftClient     *self);
 void     craft_client_draw_hud         (CraftClient     *self);

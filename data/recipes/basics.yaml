@@ -23,3 +23,5 @@ recipes:
   - { type: shaped, pattern: ["III", " P ", "IPI"], key: { I: iron_ingot, P: pipe }, result: pumpjack }
   - { type: shaped, pattern: ["IGI", "G G", "IGI"], key: { I: iron_ingot, G: glass }, result: tank }
   - { type: shaped, pattern: ["IPI", "CFC", "IPI"], key: { I: iron_ingot, P: pipe, C: copper_ingot, F: furnace }, result: refinery }
+  # computers (0.6.0)
+  - { type: shaped, pattern: ["III", "CGC", "III"], key: { I: iron_ingot, C: copper_ingot, G: glass }, result: computer }

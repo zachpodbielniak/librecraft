@@ -635,9 +635,18 @@ handle_use_block(
 		craft_region_spawn(self, region, tnt);
 		wear_held(self, s);
 	}
+	else if (g_strcmp0(name, "computer") == 0 && !self->computers_enabled)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Computers are turned off on this server."));
+	}
 	else if (craft_region_ensure_block_entity(self, region, x, y, z) != NULL)
 	{
-		/* a chest, furnace or machine: its window replaces the crafting grid */
+		CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
+
+		/* a computer starts when someone sits down at it */
+		if (CRAFT_IS_COMPUTER(be))
+			craft_computer_turn_on(CRAFT_COMPUTER(be));
+		/* a chest, furnace, machine or computer: its window replaces the crafting grid */
 		craft_player_return_grid(self, region, s);
 		s->container_open = TRUE;
 		s->container[0] = x;
@@ -1171,6 +1180,19 @@ craft_player_handle(
 		g_variant_get(body, "(uu)", &u, &v);
 		handle_click(self, region, s, u, (CraftClickButton)v);
 		return TRUE;
+	case CRAFT_PACKET_COMPUTER_INPUT:
+		{
+			const gchar *kind;
+			const gchar *value;
+			CraftBlockEntity *be = s->container_open
+			                       ? craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2])
+			                       : NULL;
+
+			g_variant_get(body, "(&s&s)", &kind, &value);
+			if (be != NULL && CRAFT_IS_COMPUTER(be) && !s->dead)
+				craft_computer_input(CRAFT_COMPUTER(be), kind, value);
+			return TRUE;
+		}
 	case CRAFT_PACKET_CLOSE_WINDOW:
 		s->container_open = FALSE;
 		craft_player_return_grid(self, region, s);

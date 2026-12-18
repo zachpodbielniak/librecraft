@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs configuration
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T12:40:00-0500
+#+version: 0.6.0
 
 * Files
 :PROPERTIES:
@@ -33,4 +33,4 @@ The file is parsed with yaml-glib's comment capture. Changing a setting replaces
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-The schema already lists the settings of planned systems so the file format is stable. In 0.1.0 these are read by nothing yet (checked against the code): =client.graphics.smooth_lighting=, =vertical_view_distance=, =clouds=, =particles=, =mesh_workers=; =client.audio.*=; =client.multiplayer.servers= (there is no server list screen yet); =client.computers.crispy_enabled=; =client.mods.*=; =server.network.tls.*=; =server.gameplay.hardcore= (stored in new worlds only), =pvp=, =allow_flight=, =keep_inventory=, =spawn_monsters=, =spawn_animals=, =day_length=, =explosions_break_blocks=, =fire_spreads=; =server.performance.io_threads= (region files are written by one thread so they stay in order), =simulation_distance=; =server.computers.*= except =crispy_enabled= (announced to clients); =server.mods.*=; =logging.*=; =debug.show_regions=, =debug.log_packets=. =server.world.border= is stored and sent and limits movement, but nothing draws it yet.
+The schema already lists the settings of planned systems so the file format is stable. In 0.6.0 these are read by nothing yet (checked against the code): =client.graphics.smooth_lighting=, =vertical_view_distance=, =clouds=, =particles=, =mesh_workers=; =client.audio.*=; =client.multiplayer.servers= (there is no server list screen yet); =client.computers.crispy_enabled=; =client.mods.*=; =server.network.tls.*=; =server.gameplay.allow_flight=, =day_length=, =fire_spreads=; =server.performance.io_threads= (region files are written by one thread so they stay in order), =simulation_distance=; =server.computers.tallow_enabled=, =default_runtime=, =max_per_player=, =capabilities.*= (=crispy_enabled= is announced to clients); =server.mods.*=; =logging.*=; =debug.show_regions=, =debug.log_packets=. =server.world.border= is stored and sent and limits movement, but nothing draws it yet.

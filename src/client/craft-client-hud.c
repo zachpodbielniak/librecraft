@@ -470,6 +470,66 @@ draw_container(
  * with its output, and in creative a palette of every item.  Clicks go to
  * the server as slot clicks; the server's answer redraws.
  */
+/*
+ * draw_terminal:
+ *
+ * A computer's screen: 51 x 19 characters on a fixed grid, the cursor as
+ * a block, a frame around, and how to leave.
+ */
+static void
+draw_terminal(
+	CraftClient *self
+){
+	gint scale = gui_scale(self);
+	gint size = 9 * scale;
+	gint cw = (gint)(size * 0.62f) + 1;
+	gint ch = size + scale;
+	gint w = CRAFT_TERM_WIDTH * cw;
+	gint h = CRAFT_TERM_HEIGHT * ch;
+	gint x0 = (self->width - w) / 2;
+	gint y0 = (self->height - h) / 2;
+	g_autoptr(GVariant) lines = NULL;
+	gint cx = 0;
+	gint cy = 0;
+	gboolean on = FALSE;
+	gsize n = 0;
+	gsize row;
+
+	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 140 });
+	DrawRectangle(x0 - 8 * scale, y0 - 8 * scale, w + 16 * scale, h + 24 * scale, (Color){ 196, 199, 201, 255 });
+	DrawRectangle(x0 - 2 * scale, y0 - 2 * scale, w + 4 * scale, h + 4 * scale, (Color){ 16, 18, 20, 255 });
+	if (self->container_props != NULL)
+	{
+		lines = g_variant_lookup_value(self->container_props, "term", G_VARIANT_TYPE("as"));
+		g_variant_lookup(self->container_props, "cursor", "(ii)", &cx, &cy);
+		g_variant_lookup(self->container_props, "on", "b", &on);
+	}
+	for (row = 0; lines != NULL && row < g_variant_n_children(lines); row++)
+	{
+		const gchar *text;
+		const gchar *p;
+		gint col = 0;
+
+		g_variant_get_child(lines, row, "&s", &text);
+		for (p = text; *p != '\0' && col < CRAFT_TERM_WIDTH; p = g_utf8_next_char(p), col++)
+		{
+			gchar one[8];
+			gint len = g_unichar_to_utf8(g_utf8_get_char(p), one);
+
+			one[len] = '\0';
+			if (one[0] != ' ')
+				DrawText(one, x0 + col * cw, y0 + (gint)row * ch, size, (Color){ 220, 230, 220, 255 });
+		}
+		n++;
+	}
+	/* the cursor blinks */
+	if (on && cx >= 0 && cx < CRAFT_TERM_WIDTH && cy >= 0 && cy < CRAFT_TERM_HEIGHT && ((gint)(GetTime() * 2.0)) % 2 == 0)
+		DrawRectangle(x0 + cx * cw, y0 + cy * ch + size - 2 * scale, cw, 2 * scale, (Color){ 220, 230, 220, 255 });
+	draw_text_shadow(on ? "Esc leaves  Ctrl+T stops a program  Ctrl+R reboots" : "Off: press a key to start  Esc leaves",
+	                 x0, y0 + h + 4 * scale, 8 * scale, (Color){ 40, 40, 44, 255 });
+	(void)n;
+}
+
 void
 craft_client_draw_inventory(
 	CraftClient *self
@@ -483,6 +543,11 @@ craft_client_draw_inventory(
 	guint slot;
 	gboolean creative = (self->mode == CRAFT_GAME_MODE_CREATIVE);
 
+	if (g_strcmp0(self->container_kind, "computer") == 0)
+	{
+		draw_terminal(self);
+		return;
+	}
 	l.cell = 20 * scale;
 	l.gap = 2 * scale;
 	step = l.cell + l.gap;

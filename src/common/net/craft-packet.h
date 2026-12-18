@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (3)
+#define CRAFT_PROTOCOL_VERSION (4)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -100,6 +100,9 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_CONTAINER: server → client `(sa(qqq)a{sv})`: the open
  *   container window: kind ("chest", "furnace"; "" closes it), its slots,
  *   and what it shows beyond them (a furnace's `burn` and `cook`, 0..1)
+ * @CRAFT_PACKET_COMPUTER_INPUT: client → server `(ss)`: input to the open
+ *   computer: kind ("char", "key", "paste", "terminate", "reboot") and
+ *   value
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -139,6 +142,7 @@ typedef enum
 	CRAFT_PACKET_ENTITY_REMOVE,
 	CRAFT_PACKET_EXPLOSION,
 	CRAFT_PACKET_CONTAINER,
+	CRAFT_PACKET_COMPUTER_INPUT,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

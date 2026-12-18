@@ -515,6 +515,11 @@ open_world(
 		return FALSE;
 	craft_fluids_init(self);
 	craft_grid_init(self);
+	self->computers_enabled = craft_config_get_boolean(self->config, "server.computers.enabled") &&
+	                          craft_config_get_boolean(self->config, "server.computers.lua_enabled");
+	self->computer_limits.instructions = (guint64)craft_config_get_int(self->config, "server.computers.instructions_per_tick");
+	self->computer_limits.memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
+	self->computer_limits.disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
 
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
@@ -1392,7 +1397,7 @@ run_command(
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
 		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block>, "
-		                  "use <x y z>, put <x y z item> [count] [slot], kill, "
+		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, kill, "
 		                  "difficulty <level>, spawn, save, stop");
 	}
 	else if (g_strcmp0(cmd, "list") == 0)
@@ -1614,6 +1619,34 @@ run_command(
 			reply(self, from, "use: that block is not loaded near you");
 		else
 			craft_player_use_block(self, from->region, from, p[0], p[1], p[2]);
+	}
+	else if (g_strcmp0(cmd, "type") == 0 && argc >= 5 && from != NULL)
+	{
+		gint p[3];
+		gint k;
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *r;
+		CraftBlockEntity *be = NULL;
+
+		for (k = 0; k < 3; k++)
+			p[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
+		craft_chunk_pos_from_block(p[0], p[1], p[2], &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		r = g_hash_table_lookup(self->section_owner, &skey);
+		if (r != NULL && lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z))
+			be = craft_region_block_entity_at(r, p[0], p[1], p[2]);
+		if (be == NULL || !CRAFT_IS_COMPUTER(be))
+			reply(self, from, "type: no computer at %d %d %d", p[0], p[1], p[2]);
+		else
+		{
+			g_autofree gchar *text = g_strjoinv(" ", argv + 4);
+
+			/* typed as a paste, then Enter, so it reaches read() whole */
+			craft_computer_turn_on(CRAFT_COMPUTER(be));
+			craft_computer_input(CRAFT_COMPUTER(be), "paste", text);
+			craft_computer_input(CRAFT_COMPUTER(be), "key", "enter");
+		}
 	}
 	else if (g_strcmp0(cmd, "put") == 0 && (argc >= 5 && argc <= 7) && from != NULL)
 	{

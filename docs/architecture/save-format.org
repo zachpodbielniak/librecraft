@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs architecture saves
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T11:30:00-0500
-#+version: 0.5.0
+#+updated: 2026-12-18T12:40:00-0500
+#+version: 0.6.0
 
 | Path | Content |
 |------+---------|
@@ -16,6 +16,7 @@
 | =world.rlevel= | a libregnum level with one =voxel-world= node, for lrgeditor |
 | =editor/= | copies of =blocks.yaml= and the generator recipe the =.rvworld= names |
 | =oil.yaml= | millibuckets pumped from each reservoir, by reservoir cell (written by the server; absent cells are untouched) |
+| =computers/<id>/= | each computer's files (=id= is 8 hex digits, kept in the computer's block data) |
 | =session.lock= | held (flock) by the server or editor that has the world open |
 
 Block ids in region files are positions in =data/blocks.yaml=; blocks are only ever appended. A name-to-id palette stored with the regions (so mods can add and remove blocks safely) is on the upstream list for libregnum.
@@ -32,6 +33,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 2 | 0.2.0 | =format= in =level.yaml=; players carry =health=, =food= and an =inventory= |
 | 3 | 0.4.0 | =blockdata/= for block entities and block ticks (the converter creates it empty; a furnace placed in format 2 gets its state the first time it is used) |
 | 4 | 0.5.0 | =oil.yaml= (the converter writes an empty one) |
+| 5 | 0.6.0 | =computers/= for computer files (the converter creates it) |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

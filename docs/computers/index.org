@@ -3,22 +3,51 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs computers
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-18T12:40:00-0500
+#+version: 0.6.0
 
-Status: designed, not built (milestone M5). This records the decisions.
+Status (0.6.0): computers run sandboxed Lua; tallow and crispy runtimes, capabilities (http and the rest) and modems are still to come. [[file:../images/m5-computer-shell.png]]
+
+* Using a computer
+:PROPERTIES:
+:CUSTOM_ID: using
+:END:
+Craft one (iron, copper, glass), place it and right click: it boots and its terminal opens (51 × 19 characters). Every key types; Escape leaves (the computer keeps running), Ctrl+T sends =terminate= to the program, Ctrl+R reboots, Ctrl+V pastes. A computer that was on boots again when its chunk loads; what a program held in memory is lost, its files are not. Operators can drive one from chat: =/use X Y Z= opens it, =/type X Y Z TEXT= types a line.
+
+The shell (=rom/shell.lua=) knows =help=, =ls=, =cat=, =write FILE= (lines until a lone =.=), =rm=, =mkdir=, =clear=, =id=, =peripherals=, =info SIDE=, =on SIDE=, =off SIDE=, =lua= (a prompt), =reboot=, =shutdown=, and =\= EXPRESSION= to evaluate Lua; any other word runs =rom/programs/WORD.lua= or the computer's own =WORD.lua=. =startup.lua= in the computer's files runs at boot. Bundled programs: =monitor= (every neighbouring machine's bars, each second; [[file:../images/m5-computer-monitor.png]]) and =keepfull TANK MACHINE= (switches a machine to keep a tank between 20 and 90 %).
+
+* The host API
+:PROPERTIES:
+:CUSTOM_ID: api
+:END:
+What a program sees, defined once in C (=src/server/craft-computer.c=) and bound to each runtime:
+
+| Table | Functions |
+|-------+-----------|
+| =term= | =write(text)=, =clear()=, =clearLine()=, =setCursorPos(x, y)=, =getCursorPos()=, =getSize()=, =scroll(n)= |
+| =fs= | =list(path)=, =exists=, =isDir=, =read(path)= → text, =write(path, text, append)=, =delete=, =makeDir=, =getFreeSpace()=, =isReadOnly=; the BIOS adds =fs.open(path, "r"/"w"/"a")= handles |
+| =os= | =getComputerID()=, =clock()= (seconds of game time), =startTimer(s)= → id (a =timer= event follows), =queueEvent(name, ...)=, =shutdown()=, =reboot()=; the BIOS adds =pullEvent([filter])=, =pullEventRaw=, =run(env, path, ...)=, =version()= |
+| =peripheral= | =getNames()= (the sides with a block entity: =north=, =south=, =east=, =west=, =top=, =bottom=), =getType(side)=, =call(side, method, ...)=; the BIOS adds =isPresent=, =find(kind)= |
+| globals | =print=, =write=, =read()=, =sleep(s)=, =printError=, =loadfile=, =dofile=, =loadstring= (text only) |
+
+Peripheral methods work on every block entity: =getInfo()= → ={ kind, enabled, bars = { label = fraction } }= (the bars of its window), =getItems()= → a list of ={ name, count }=, =isEnabled()=, =setEnabled(on)= (a switched-off machine does nothing; switching survives saves).
+
+Events are ={ name, args... }=: =char= (a character), =key= (=enter=, =backspace=, =up=, =down=, =left=, =right=, =tab=, =home=, =end=, =delete=), =paste= (text), =timer= (id), =terminate=, and whatever =queueEvent= sends. A program waiting with a filter gets only events of that name (and =terminate=); the rest are dropped.
+
+Files live in =computers/<id>/= of the world (8 hex digits), under =server.computers.max_disk= (each file and folder counts 512 bytes more); =rom/= is the game's read-only =data/computers/rom=. Paths cannot climb out (=..= stops at the top).
+
 
 * Runtimes
 :PROPERTIES:
 :CUSTOM_ID: runtimes
 :END:
-Computers run on the server (never on players' machines), on their own worker pool, paused after =server.computers.instructions_per_tick= each tick. Three runtimes share one host API (screen, files, peripherals, signals, events, modems) behind the =CraftComputerVm= interface:
+Computers run on the server (never on players' machines), on their region's tick. A program must wait for an event within =server.computers.instructions_per_tick= instructions or it is stopped ("too long without yielding"); a program that catches that error keeps failing until it yields. Memory is capped by =server.computers.max_memory= (our allocator refuses growth past it). Turning =server.computers.enabled= or =lua_enabled= off keeps computers from starting. Three runtimes share one host API (screen, files, peripherals, signals, events, modems) behind the =CraftComputerVm= interface:
 
 | Runtime | Sandbox | Default |
 |---------+---------+---------|
-| *Lua* (LuaJIT, interpreter mode) | one state per computer; only =base= (no bytecode loading or file access), =string=, =table=, =math=, =bit=, =coroutine=; no =io=, =os=, =ffi=, =debug=, =jit=, =package=; an instruction-count hook enforces the budget and a memory cap; programs are coroutines so waiting for an event spans ticks | yes |
-| *tallow* (the suet bytecode VM) | suet's driver allowlist: =tallow_suet_set_sandbox=, restricted GIR, step, memory and depth limits; host functions are the only way out. Never Landlock/seccomp in-process (that would confine the whole server) | allowed |
-| *crispy* (native C) | none: full server privileges. Off unless =server.computers.crispy_enabled= (and =client.computers.crispy_enabled= for single-player); clients refuse to join such servers unless =client.computers.allow_joining_crispy_servers= | opt-in |
+| *Lua* (LuaJIT, interpreter mode; built) | one state per computer; only =base= (=loadstring= refuses bytecode; =dofile=, =loadfile=, =load=, =print=, =collectgarbage=, =gcinfo=, =newproxy= removed), =string= (no =dump=, =rep= capped), =table=, =math=, =bit=, =coroutine=; no =io=, =os= (the host's =os= table replaces it), =ffi=, =debug=, =jit=, =package=; an instruction-count hook enforces the budget and a memory cap; programs are coroutines so waiting for an event spans ticks | yes |
+| *tallow* (the suet bytecode VM; next) | suet's driver allowlist: =tallow_suet_set_sandbox=, restricted GIR, step, memory and depth limits; host functions are the only way out. Never Landlock/seccomp in-process (that would confine the whole server) | allowed |
+| *crispy* (native C; later) | none: full server privileges. Off unless =server.computers.crispy_enabled= (and =client.computers.crispy_enabled= for single-player); clients refuse to join such servers unless =client.computers.allow_joining_crispy_servers= | opt-in |
 
 crispy cannot be sandboxed (it compiles C with gcc into the host process), which is why the default runtimes are interpreters.
 

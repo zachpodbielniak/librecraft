@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T11:30:00-0500
-#+version: 0.5.0
+#+updated: 2026-12-18T12:40:00-0500
+#+version: 0.6.0
 
 * Modes
 :PROPERTIES:
@@ -78,6 +78,12 @@ Clicks follow the usual model: left picks up or puts down a stack (or swaps), ri
 
 Energy and fluids flow only by pushing: a producer offers what it has to the handlers its cables (or pipes) reach, through up to 1024 conductor blocks, in equal shares; machines touching directly also connect. Every machine opens a window (right click) of its slots and labelled bars.
 
+* Computers
+:PROPERTIES:
+:CUSTOM_ID: computers
+:END:
+Programmable in Lua; they read and switch neighbouring machines. See [[file:../computers/index.org][computers]].
+
 * Mobs
 :PROPERTIES:
 :CUSTOM_ID: mobs
@@ -122,6 +128,7 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/summon zombie/spider/cow/tnt [X Y Z]= | operators | |
 | =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK= | operators | up to 32768 blocks, loaded chunks only; =air= clears |
 | =/use X Y Z= | operators | uses the block as a right click would (opens a chest or furnace from anywhere loaded) |
+| =/type X Y Z TEXT= | operators | types a line at a computer (turning it on) |
 | =/put X Y Z ITEM [COUNT] [SLOT]= | operators | puts items into a container (into SLOT, replacing it, or wherever they fit) |
 | =/kill= | operators | kills the sender |
 | =/spawn=, =/save=, =/stop= | operators | |

@@ -198,3 +198,7 @@ blocks:
   - name: refinery
     color: "#9aa3ab"
     metallic: 0.7
+  # ── added in 0.6.0 (computers) ───────────────────────────────────────
+  - name: computer
+    color: "#c4c7c9"
+    emission: 6

@@ -199,6 +199,8 @@ struct _CraftServer
 	CraftSmeltingTable     *smelting;     /* (owned) read-only */
 	guint16                 fluid_ids[2][8]; /* [water, lava][level]: level 0 is the source, 0 id: none */
 	CraftRefiningTable     *refining;     /* (owned) read-only */
+	CraftComputerLimits     computer_limits;
+	gboolean                computers_enabled;
 	guint16                 cable_id;
 	guint16                 pipe_id;
 

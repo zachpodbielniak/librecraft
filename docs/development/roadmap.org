@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T11:30:00-0500
-#+version: 0.5.0
+#+updated: 2026-12-18T12:40:00-0500
+#+version: 0.6.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -15,5 +15,6 @@
 | M3 | block entities (chests, furnaces), smelting, scheduled block ticks, flowing water and lava, buckets; world format 3, protocol 3 | done in game code (0.4.0) |
 | M3b | libregnum: block state in voxel values, name palettes in region files, double precision far from the origin | next upstream |
 | M4 | oil reservoirs and seeps, the prospector, generators and cables, pumpjacks, pipes, tanks and canisters, refineries; world format 4 | done (0.5.0) |
-| M5 | computers: Lua and tallow runtimes, capabilities (http first), terminal, peripherals, filesystems, modems; opt-in crispy | |
+| M5 | computers: sandboxed Lua, terminal, shell and programs, files with a quota, timers and events, peripherals that read and switch machines; world format 5, protocol 4 | done (0.6.0) |
+| M5b | the tallow runtime (needs resumable execution in tallow), capabilities (http first), modems, opt-in crispy | next |
 | M6 | mods (sides, API, data mods), independent region schedules, editor panel, textures, models and sounds | |

@@ -34,8 +34,21 @@
 
 #include <glib/gstdio.h>
 
-#define HOOK_STEP     (1000)
+/*
+ * Fix: CWE-400 Uncontrolled Resource Consumption - the hook used to fire
+ * every 1000 VM instructions, and the budget was counted in instructions
+ * only.  A C builtin (string.rep, upper, reverse, fs.read, ...) costs far
+ * more than one instruction and is invisible to the count, so 100000
+ * instructions could mean 30000 megabyte-sized memcpy()s and stall the
+ * region's tick for many seconds.  A finer step plus a wall-clock
+ * deadline checked in the same hook bounds the real time spent.
+ */
+#define HOOK_STEP     (100)
 #define MAX_STRING    (1 << 20)
+#define WALL_USEC     (100 * 1000)         /* real time one resume may take */
+#define RESERVE_BYTES (16 * 1024)          /* headroom for host-side error results */
+#define MAX_EVENT_BYTES (64 * 1024)        /* payload of one os.queueEvent() */
+#define MAX_PATTERN_COST (5e7)             /* steps one pattern call may need */
 
 struct _CraftComputerVmLua
 {
@@ -50,6 +63,9 @@ struct _CraftComputerVmLua
 	gboolean       counted;     /* our allocator counts memory */
 	guint64        budget;
 	guint64        used;
+	gint64         deadline;    /* monotonic time the current resume must end by */
+	gboolean       killed;      /* the budget ran out in this resume: no error may be caught */
+	gboolean       reserve;     /* a host function is pushing a small result: allow headroom */
 };
 
 static void craft_computer_vm_lua_iface_init (CraftComputerVmInterface *iface);
@@ -77,8 +93,15 @@ vm_alloc(
 		self->allocated -= MIN(self->allocated, osize);
 		return NULL;
 	}
-	/* growth past the limit fails; Lua raises "not enough memory" */
-	if (nsize > osize && self->allocated + (nsize - osize) > self->max_memory)
+	/*
+	 * growth past the limit fails; Lua raises "not enough memory".
+	 * Fix: CWE-401 Memory Leak - a host function that holds C resources
+	 * and then pushes an error string would longjmp over its cleanup when
+	 * that one allocation failed.  While `reserve` is set (only around
+	 * such small pushes) a little headroom is granted so they cannot fail.
+	 */
+	if (nsize > osize &&
+	    self->allocated + (nsize - osize) > self->max_memory + (self->reserve ? RESERVE_BYTES : 0))
 		return NULL;
 	p = realloc(ptr, nsize);
 	if (p != NULL)
@@ -108,8 +131,18 @@ hook(
 
 	(void)ar;
 	self->used += HOOK_STEP;
-	if (self->used > self->budget)
+	if (self->used > self->budget || g_get_monotonic_time() > self->deadline)
+	{
+		/*
+		 * Fix: CWE-400 / CWE-835 - pcall() could swallow this error and
+		 * keep looping forever (`while true do pcall(function() while
+		 * true do end end) end`), hanging the region thread.  `killed`
+		 * lets the pcall/xpcall/coroutine.resume wrappers (guard_source)
+		 * rethrow instead of returning false.
+		 */
+		self->killed = TRUE;
 		luaL_error(L, "too long without yielding");
+	}
 	if (!self->counted && (gsize)lua_gc(L, LUA_GCCOUNT, 0) * 1024u > self->max_memory)
 		luaL_error(L, "out of memory");
 }
@@ -165,6 +198,154 @@ safe_rep(
 	return 1;
 }
 
+/*
+ * pattern_cost:
+ *
+ * Estimates the worst-case steps Lua's backtracking matcher needs for a
+ * pattern against a subject of @slen bytes: (start positions) x
+ * (subject length ^ quantifiers that something follows).  A quantifier
+ * that ends the pattern cannot make a later item fail, so it adds no
+ * backtracking; %b counts as one.
+ */
+static gdouble
+pattern_cost(
+	const gchar *p,
+	gsize        plen,
+	gsize        slen,
+	gboolean     anchor_ok
+){
+	gboolean anchored = (anchor_ok && plen > 0 && p[0] == '^');
+	gsize i = anchored ? 1 : 0;
+	gint open = 0;       /* quantified items so far that nothing has followed yet */
+	gint settled = 0;    /* quantified items that something followed */
+	gdouble n = (gdouble)slen + 1.0;
+
+	while (i < plen)
+	{
+		gboolean quantified = FALSE;
+
+		if (p[i] == '(' || p[i] == ')')
+		{
+			i++;
+			continue;
+		}
+		/* one single-character class (or %b, %f) */
+		if (p[i] == '%' && i + 1 < plen)
+		{
+			if (p[i + 1] == 'b')
+			{
+				i += 4;
+				quantified = TRUE;
+			}
+			else
+			{
+				i += 2;
+			}
+		}
+		else if (p[i] == '[')
+		{
+			i++;
+			if (i < plen && p[i] == '^')
+				i++;
+			do
+			{
+				if (i >= plen)
+					break;
+				if (p[i++] == '%' && i < plen)
+					i++;
+			} while (i < plen && p[i] != ']');
+			i++;
+		}
+		else
+		{
+			i++;
+		}
+		/* something follows every quantified item seen before this one */
+		settled += open;
+		open = 0;
+		if (i < plen && (p[i] == '*' || p[i] == '+' || p[i] == '-' || p[i] == '?'))
+		{
+			quantified = TRUE;
+			i++;
+		}
+		if (quantified)
+			open = 1;
+	}
+	return (anchored ? 1.0 : n) * pow(n, (gdouble)settled);
+}
+
+/*
+ * string.find/match/gmatch/gsub, refused when the pattern could run for
+ * ages.  upvalue 1 is the original function; upvalue 2 says whether '^'
+ * anchors (not in gmatch).
+ *
+ * Fix: CWE-1333 Inefficient Regular Expression Complexity (ReDoS) - the
+ * count hook only runs between VM instructions, so one call such as
+ * ("a"):rep(500000):find(".-.-.-b") ran for hours inside C with nothing
+ * able to stop it, hanging the region thread (and, via the global tick,
+ * the server).
+ */
+static int
+guarded_pattern(
+	lua_State *L
+){
+	size_t slen;
+	size_t plen;
+	const char *s = luaL_checklstring(L, 1, &slen);
+	const char *p = luaL_checklstring(L, 2, &plen);
+	int top = lua_gettop(L);
+
+	(void)s;
+	/* string.find(s, p, init, true) is a plain search: linear */
+	if (!(lua_toboolean(L, lua_upvalueindex(3)) && top >= 4 && lua_toboolean(L, 4)) &&
+	    pattern_cost(p, plen, slen, lua_toboolean(L, lua_upvalueindex(2))) > MAX_PATTERN_COST)
+		return luaL_error(L, "pattern too expensive");
+	lua_pushvalue(L, lua_upvalueindex(1));
+	lua_insert(L, 1);
+	lua_call(L, top, LUA_MULTRET);
+	return lua_gettop(L);
+}
+
+/* killed(): did the budget run out in this resume? (see the hook) */
+static int
+l_killed(
+	lua_State *L
+){
+	lua_pushboolean(L, vm_of(L)->killed);
+	return 1;
+}
+
+/*
+ * Lua side of the guard: pcall, xpcall and coroutine.resume hand the error
+ * back as usual, except after the budget ran out, when they rethrow it so
+ * the program cannot loop on catching "too long without yielding".  Done in
+ * Lua (not C) so that a program can still yield across them.
+ */
+static const gchar guard_source[] =
+	"local killed, pcall, xpcall, resume, error = ...\n"
+	"local function check(ok, ...)\n"
+	"  if not ok and killed() then error((...), 0) end\n"
+	"  return ok, ...\n"
+	"end\n"
+	"_G.pcall = function(...) return check(pcall(...)) end\n"
+	"_G.xpcall = function(...) return check(xpcall(...)) end\n"
+	"coroutine.resume = function(...) return check(resume(...)) end\n";
+
+/* replaces string.<name> by a guarded_pattern closure */
+static void
+guard_string_function(
+	lua_State  *L,
+	const char *name,
+	gboolean    anchors,
+	gboolean    has_plain
+){
+	lua_getfield(L, -1, name);
+	lua_pushboolean(L, anchors);
+	lua_pushboolean(L, has_plain);
+	lua_pushcclosure(L, guarded_pattern, 3);
+	lua_setfield(L, -2, name);
+}
+
 static void
 open_lib(
 	lua_State     *L,
@@ -212,7 +393,23 @@ sandbox(
 	lua_setfield(L, -2, "dump");
 	lua_pushcfunction(L, safe_rep);
 	lua_setfield(L, -2, "rep");
+	guard_string_function(L, "find", TRUE, TRUE);
+	guard_string_function(L, "match", TRUE, FALSE);
+	guard_string_function(L, "gmatch", FALSE, FALSE);
+	guard_string_function(L, "gsub", TRUE, FALSE);
 	lua_pop(L, 1);
+
+	/* the error-catching wrappers: the originals become upvalues only */
+	if (luaL_loadbuffer(L, guard_source, sizeof(guard_source) - 1, "=guard") != 0)
+		lua_error(L);
+	lua_pushcfunction(L, l_killed);
+	lua_getglobal(L, "pcall");
+	lua_getglobal(L, "xpcall");
+	lua_getglobal(L, "coroutine");
+	lua_getfield(L, -1, "resume");
+	lua_remove(L, -2);
+	lua_getglobal(L, "error");
+	lua_call(L, 5, 0);
 }
 
 /* ── the host API ────────────────────────────────────────────────────── */
@@ -229,9 +426,79 @@ fail(
 	lua_State   *L,
 	const gchar *message
 ){
+	CraftComputerVmLua *vm = vm_of(L);
+
+	/*
+	 * Fix: CWE-401 Memory Leak - most callers still own a g_autofree path
+	 * or GError here.  With the Lua heap full, creating the message string
+	 * raised "not enough memory", a longjmp over those cleanups, and a
+	 * program spamming a failing call leaked the host's memory.  The
+	 * reserve makes this small push succeed.
+	 */
+	vm->reserve = TRUE;
 	lua_pushnil(L);
 	lua_pushstring(L, message);
+	vm->reserve = FALSE;
 	return 2;
+}
+
+/*
+ * protected_push:
+ *
+ * Runs @f(@ud), which pushes one result onto the Lua stack, under
+ * lua_pcall: allocating a large result can raise "not enough memory", and
+ * a longjmp over the caller's g_autofree/g_autoptr locals would leak them
+ * (CWE-401).  On failure nothing is left on the stack.
+ *
+ * Returns: whether the result was pushed
+ */
+static gboolean
+protected_push(
+	lua_State     *L,
+	lua_CFunction  f,
+	gpointer       ud
+){
+	lua_pushcfunction(L, f);
+	lua_pushlightuserdata(L, ud);
+	if (lua_pcall(L, 1, 1, 0) != 0)
+	{
+		lua_pop(L, 1);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+/* ud: a GPtrArray of names, pushed as a Lua array of strings */
+static int
+push_names_cb(
+	lua_State *L
+){
+	GPtrArray *names = lua_touserdata(L, 1);
+	guint i;
+
+	lua_createtable(L, (int)names->len, 0);
+	for (i = 0; i < names->len; i++)
+	{
+		lua_pushstring(L, g_ptr_array_index(names, i));
+		lua_rawseti(L, -2, (int)i + 1);
+	}
+	return 1;
+}
+
+typedef struct
+{
+	const gchar *data;
+	gsize        len;
+} Blob;
+
+static int
+push_blob_cb(
+	lua_State *L
+){
+	const Blob *b = lua_touserdata(L, 1);
+
+	lua_pushlstring(L, b->data, b->len);
+	return 1;
 }
 
 /* term */
@@ -322,7 +589,6 @@ l_fs_list(
 	g_autoptr(GDir) dir = NULL;
 	g_autoptr(GPtrArray) names = g_ptr_array_new_with_free_func(g_free);
 	const gchar *name;
-	guint i;
 
 	if (real == NULL)
 		return fail(L, error->message);
@@ -335,12 +601,8 @@ l_fs_list(
 	/* the root shows rom/ too */
 	if (g_strcmp0(path, "") == 0 || g_strcmp0(path, "/") == 0)
 		g_ptr_array_add(names, g_strdup("rom"));
-	lua_createtable(L, (int)names->len, 0);
-	for (i = 0; i < names->len; i++)
-	{
-		lua_pushstring(L, g_ptr_array_index(names, i));
-		lua_rawseti(L, -2, (int)i + 1);
-	}
+	if (!protected_push(L, push_names_cb, names))
+		return fail(L, "out of memory");
 	return 1;
 }
 
@@ -375,12 +637,22 @@ l_fs_read(
 	g_autofree gchar *real = craft_computer_fs_resolve(host(L), path, FALSE, &error);
 	g_autofree gchar *data = NULL;
 	gsize len;
+	Blob blob;
 
 	if (real == NULL)
 		return fail(L, error->message);
 	if (g_file_test(real, G_FILE_TEST_IS_DIR) || !g_file_get_contents(real, &data, &len, NULL))
 		return fail(L, "no such file");
-	lua_pushlstring(L, data, len);
+	/*
+	 * Fix: CWE-401 Memory Leak - a file bigger than the Lua heap made
+	 * lua_pushlstring() raise "not enough memory" and longjmp over the
+	 * g_autofree buffer; a loop of pcall(fs.read, big) leaked the host's
+	 * memory at the speed of the program.
+	 */
+	blob.data = data;
+	blob.len = len;
+	if (!protected_push(L, push_blob_cb, &blob))
+		return fail(L, "file too large for memory");
 	return 1;
 }
 
@@ -432,7 +704,8 @@ remove_tree(
 	const gchar *path,
 	guint        depth
 ){
-	if (depth > 32)
+	/* Fix: CWE-770 - matches the quota walk's depth (craft-computer.c); a path cannot be deeper */
+	if (depth > 300)
 		return FALSE;
 	if (g_file_test(path, G_FILE_TEST_IS_DIR) && !g_file_test(path, G_FILE_TEST_IS_SYMLINK))
 	{
@@ -553,9 +826,21 @@ l_os_queue_event(
 	GVariantBuilder args;
 	int n = lua_gettop(L);
 	int i;
+	gsize total;
 
 	if (!g_utf8_validate(name, -1, NULL))
 		return 0;
+	/*
+	 * Fix: CWE-770 Allocation of Resources Without Limits - one string
+	 * could be passed as all 32 arguments (and 256 such events queued), so
+	 * a 1 MiB Lua heap pinned gigabytes of host memory in GVariants.  The
+	 * payload of an event is capped, like a modem message.
+	 */
+	for (i = 2, total = strlen(name); i <= n && i < 34; i++)
+		if (lua_type(L, i) == LUA_TSTRING)
+			total += lua_objlen(L, i);
+	if (total > MAX_EVENT_BYTES)
+		return luaL_error(L, "event too large");
 	g_variant_builder_init(&args, G_VARIANT_TYPE("av"));
 	for (i = 2; i <= n && i < 34; i++)
 		g_variant_builder_add(&args, "v", to_variant(L, i));
@@ -586,14 +871,10 @@ l_per_names(
 	lua_State *L
 ){
 	g_autoptr(GPtrArray) names = craft_computer_peripheral_names(host(L));
-	guint i;
 
-	lua_createtable(L, (int)names->len, 0);
-	for (i = 0; i < names->len; i++)
-	{
-		lua_pushstring(L, g_ptr_array_index(names, i));
-		lua_rawseti(L, -2, (int)i + 1);
-	}
+	/* Fix: CWE-401 - see protected_push(): `names` must not be leaked by a memory error */
+	if (!protected_push(L, push_names_cb, names))
+		return fail(L, "out of memory");
 	return 1;
 }
 
@@ -652,7 +933,16 @@ l_per_call(
 		return fail(L, "no peripheral there");
 	if (g_strcmp0(method, "getInfo") == 0)
 	{
+		CraftComputerVmLua *vm = vm_of(L);
+
+		/*
+		 * Fix: CWE-401 - push_info() holds a GVariant while it builds
+		 * tables; the reserve keeps those small allocations from raising
+		 * a memory error (and leaking the GVariant) at a full heap.
+		 */
+		vm->reserve = TRUE;
 		push_info(L, e);
+		vm->reserve = FALSE;
 		return 1;
 	}
 	if (g_strcmp0(method, "isEnabled") == 0)
@@ -862,6 +1152,65 @@ vm_boot(
 	return TRUE;
 }
 
+typedef struct
+{
+	lua_State *co;          /* where the arguments end up */
+	const gchar *name;
+	GPtrArray *args;        /* (element-type GVariant) unwrapped arguments */
+	int        count;       /* values pushed onto @co */
+} EventPush;
+
+/*
+ * Runs on the main thread under lua_cpcall: the values are built there and
+ * moved to the BIOS coroutine.
+ *
+ * Fix: CWE-248 Uncaught Exception / CWE-400 - the host used to call
+ * lua_pushstring() and friends directly on the suspended coroutine.  A
+ * program that fills its heap and then yields made the next push raise
+ * "not enough memory" outside any protected call, which in LuaJIT calls the
+ * panic handler: abort() of the whole server.  Here an allocation failure
+ * is a plain error return and only that computer is stopped.
+ */
+static int
+push_event_cb(
+	lua_State *L
+){
+	EventPush *ep = lua_touserdata(L, 1);
+	guint i;
+
+	if (!lua_checkstack(L, 40) || !lua_checkstack(ep->co, 40))
+		return luaL_error(L, "not enough memory");
+	lua_pushstring(L, ep->name);
+	ep->count = 1;
+	for (i = 0; i < ep->args->len && ep->count < 33; i++)
+	{
+		GVariant *v = g_ptr_array_index(ep->args, i);
+
+		if (g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
+			lua_pushstring(L, g_variant_get_string(v, NULL));
+		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_DOUBLE))
+			lua_pushnumber(L, g_variant_get_double(v));
+		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32))
+			lua_pushnumber(L, g_variant_get_uint32(v));
+		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_INT32))
+			lua_pushnumber(L, g_variant_get_int32(v));
+		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN))
+			lua_pushboolean(L, g_variant_get_boolean(v));
+		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BYTESTRING))
+		{
+			gsize len;
+			gconstpointer bytes = g_variant_get_fixed_array(v, &len, 1);
+
+			lua_pushlstring(L, bytes, len);
+		}
+		else
+			lua_pushnil(L);
+		ep->count++;
+	}
+	lua_xmove(L, ep->co, ep->count);
+	return 0;
+}
+
 static CraftComputerVmStatus
 vm_resume(
 	CraftComputerVm  *vm,
@@ -884,43 +1233,31 @@ vm_resume(
 	if (self->started && event != NULL)
 	{
 		g_autoptr(GVariant) args = g_variant_get_child_value(event, 1);
-		const gchar *name;
+		g_autoptr(GPtrArray) unwrapped = g_ptr_array_new_with_free_func((GDestroyNotify)g_variant_unref);
+		EventPush ep;
 		GVariantIter iter;
 		GVariant *v;
 
-		lua_checkstack(self->co, 40);
-		g_variant_get_child(event, 0, "&s", &name);
-		lua_pushstring(self->co, name);
-		nargs = 1;
 		g_variant_iter_init(&iter, args);
-		while (nargs < 33 && g_variant_iter_next(&iter, "v", &v))
+		while (unwrapped->len < 32 && g_variant_iter_next(&iter, "v", &v))
+			g_ptr_array_add(unwrapped, v);
+		ep.co = self->co;
+		g_variant_get_child(event, 0, "&s", &ep.name);
+		ep.args = unwrapped;
+		ep.count = 0;
+		if (lua_cpcall(self->L, push_event_cb, &ep) != 0)
 		{
-			if (g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
-				lua_pushstring(self->co, g_variant_get_string(v, NULL));
-			else if (g_variant_is_of_type(v, G_VARIANT_TYPE_DOUBLE))
-				lua_pushnumber(self->co, g_variant_get_double(v));
-			else if (g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32))
-				lua_pushnumber(self->co, g_variant_get_uint32(v));
-			else if (g_variant_is_of_type(v, G_VARIANT_TYPE_INT32))
-				lua_pushnumber(self->co, g_variant_get_int32(v));
-			else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN))
-				lua_pushboolean(self->co, g_variant_get_boolean(v));
-			else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BYTESTRING))
-			{
-				gsize len;
-				gconstpointer bytes = g_variant_get_fixed_array(v, &len, 1);
-
-				lua_pushlstring(self->co, bytes, len);
-			}
-			else
-				lua_pushnil(self->co);
-			g_variant_unref(v);
-			nargs++;
+			if (message != NULL)
+				*message = g_strdup("not enough memory");
+			return CRAFT_COMPUTER_VM_FAILED;
 		}
+		nargs = ep.count;
 	}
 	self->started = TRUE;
 	self->budget = budget;
 	self->used = 0;
+	self->killed = FALSE;
+	self->deadline = g_get_monotonic_time() + WALL_USEC;
 	status = lua_resume(self->co, nargs);
 
 	if (status == LUA_YIELD)
@@ -933,7 +1270,19 @@ vm_resume(
 	if (status == 0)
 		return CRAFT_COMPUTER_VM_HALTED;
 	if (message != NULL)
-		*message = g_strdup(lua_isstring(self->co, -1) ? lua_tostring(self->co, -1) : "error");
+	{
+		/*
+		 * Fix: CWE-248 - lua_tostring() on a number allocates (it converts
+		 * in place), and this runs outside any protected call; only strings
+		 * are read, numbers are formatted by us.
+		 */
+		if (lua_type(self->co, -1) == LUA_TSTRING)
+			*message = g_strdup(lua_tostring(self->co, -1));
+		else if (lua_type(self->co, -1) == LUA_TNUMBER)
+			*message = g_strdup_printf("%g", (gdouble)lua_tonumber(self->co, -1));
+		else
+			*message = g_strdup("error");
+	}
 	return CRAFT_COMPUTER_VM_FAILED;
 }
 

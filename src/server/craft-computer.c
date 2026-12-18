@@ -27,6 +27,22 @@
 #define QUEUE_MAX       (256)
 #define TICKS_PER_SEC   (20.0)
 
+/*
+ * Fix: CWE-770 / CWE-400 - limits the count-only queue never had:
+ * QUEUE_MAX_BYTES caps what queued events may hold (256 events of 64 KiB
+ * each, times many computers, was host memory a program could pin),
+ * TRANSMITS_PER_TICK caps modem sends (the global queue grew without
+ * bound while delivery drains 1024 a tick), TICK_USEC stops a computer
+ * from running further events in a tick once it has used its share of the
+ * tick, TERM_WRITE_MAX caps the bytes one terminal write looks at, and
+ * MAX_DEPTH is deeper than any path (512 bytes) can reach.
+ */
+#define QUEUE_MAX_BYTES (1 << 20)
+#define TRANSMITS_PER_TICK (16)
+#define TICK_USEC       (25 * 1000)
+#define TERM_WRITE_MAX  (1024)
+#define MAX_DEPTH       (300)
+
 typedef struct
 {
 	guint   id;
@@ -63,6 +79,8 @@ struct _CraftComputer
 	GHashTable        *channels;       /* open modem channels */
 	GArray            *http_times;     /* (element-type gint64) recent request times, for the rate */
 	guint              next_request;
+	gsize              queue_bytes;    /* what the queued events hold */
+	guint              transmits;      /* modem sends this tick */
 };
 
 G_DEFINE_FINAL_TYPE(CraftComputer, craft_computer, CRAFT_TYPE_BLOCK_ENTITY)
@@ -129,6 +147,7 @@ stop_vm(
 	g_clear_object(&self->vm);
 	g_clear_pointer(&self->filter, g_free);
 	g_queue_clear_full(self->events, (GDestroyNotify)g_variant_unref);
+	self->queue_bytes = 0;
 	g_array_set_size(self->timers, 0);
 }
 
@@ -248,10 +267,12 @@ craft_computer_tick(
 	CraftEntityTick  *ctx
 ){
 	CraftComputer *self = CRAFT_COMPUTER(entity);
+	gint64 started = g_get_monotonic_time();
 	guint n;
 	guint i;
 
 	self->ticks++;
+	self->transmits = 0;
 	if (!self->on)
 		return;
 	self->ctx = ctx;
@@ -282,10 +303,14 @@ craft_computer_tick(
 		g_autoptr(GVariant) event = g_queue_pop_head(self->events);
 		const gchar *name;
 
+		self->queue_bytes -= MIN(self->queue_bytes, g_variant_get_size(event));
 		g_variant_get_child(event, 0, "&s", &name);
 		if (self->filter != NULL && g_strcmp0(name, self->filter) != 0 && g_strcmp0(name, "terminate") != 0)
 			continue;
 		run(self, event);
+		/* Fix: CWE-400 - 32 events x the instruction budget is a whole tick; the rest wait for the next */
+		if (g_get_monotonic_time() - started > TICK_USEC)
+			break;
 	}
 	self->ctx = NULL;
 	if (self->screen_dirty)
@@ -485,6 +510,10 @@ craft_computer_queue_event(
 	g_return_if_fail(g_variant_is_of_type(owned, G_VARIANT_TYPE("(sav)")));
 	if (!self->on || g_queue_get_length(self->events) >= QUEUE_MAX)
 		return;
+	/* a single event may exceed the cap (a big http body) only into an empty queue */
+	if (!g_queue_is_empty(self->events) && self->queue_bytes + g_variant_get_size(owned) > QUEUE_MAX_BYTES)
+		return;
+	self->queue_bytes += g_variant_get_size(owned);
 	g_queue_push_tail(self->events, g_steal_pointer(&owned));
 }
 
@@ -562,10 +591,28 @@ craft_computer_term_write(
 	CraftComputer *self,
 	const gchar   *text
 ){
+	g_autofree gchar *cut = NULL;
 	const gchar *p;
+	const gchar *bad;
 
 	g_return_if_fail(CRAFT_IS_COMPUTER(self));
-	if (text == NULL || !g_utf8_validate(text, -1, NULL))
+	if (text == NULL)
+		return;
+	/*
+	 * Fix: CWE-400 - a program may write a megabyte-long string, 30000
+	 * times per resume: validating and walking all of it each time was
+	 * tens of gigabytes of host-side work the instruction budget never
+	 * saw.  Past TERM_WRITE_MAX bytes the text is far off the 51-column
+	 * screen anyway, so only the (valid) head is looked at.
+	 */
+	if (strnlen(text, TERM_WRITE_MAX + 1) > TERM_WRITE_MAX)
+	{
+		cut = g_strndup(text, TERM_WRITE_MAX);
+		text = cut;
+		if (!g_utf8_validate(cut, -1, &bad))
+			cut[bad - cut] = '\0';
+	}
+	if (!g_utf8_validate(text, -1, NULL))
 		return;
 	for (p = text; *p != '\0'; p = g_utf8_next_char(p))
 	{
@@ -573,7 +620,8 @@ craft_computer_term_write(
 
 		if (self->cx >= 0 && self->cx < CRAFT_TERM_WIDTH && self->cy >= 0 && self->cy < CRAFT_TERM_HEIGHT)
 			self->screen[self->cy][self->cx] = g_unichar_iscntrl(c) ? '?' : c;
-		self->cx++;
+		if (self->cx < 100000)
+			self->cx++;
 	}
 	self->screen_dirty = TRUE;
 }
@@ -619,8 +667,9 @@ craft_computer_term_set_cursor(
 	gint           y
 ){
 	g_return_if_fail(CRAFT_IS_COMPUTER(self));
-	self->cx = CLAMP(x - 1, -1000, 1000);
-	self->cy = CLAMP(y - 1, -1000, 1000);
+	/* Fix: CWE-190 - clamp before subtracting: x - 1 overflowed (undefined) for INT_MIN */
+	self->cx = CLAMP(x, -999, 1001) - 1;
+	self->cy = CLAMP(y, -999, 1001) - 1;
 	self->screen_dirty = TRUE;
 }
 
@@ -656,6 +705,8 @@ craft_computer_term_scroll(
 	gint x;
 
 	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	/* Fix: CWE-190 - y + lines overflowed (undefined behaviour) for huge @lines */
+	lines = CLAMP(lines, -CRAFT_TERM_HEIGHT, CRAFT_TERM_HEIGHT);
 	memcpy(copy, self->screen, sizeof(copy));
 	for (y = 0; y < CRAFT_TERM_HEIGHT; y++)
 		for (x = 0; x < CRAFT_TERM_WIDTH; x++)
@@ -752,6 +803,36 @@ craft_computer_fs_resolve(
 			return NULL;
 		}
 	}
+	/*
+	 * Fix: CWE-59 Link Following - nothing a program does can create a
+	 * symlink, but one in the folder (a restored backup, a copied world,
+	 * an admin's hand) would let every path below it read and write
+	 * wherever it points.  Refuse any link on the way, the folder itself
+	 * included.  (rom/ is the game's own data and may be a link.)
+	 */
+	if (!rom)
+	{
+		g_autofree gchar *walk = g_strdup(root);
+		GStatBuf st;
+
+		if (g_lstat(walk, &st) == 0 && S_ISLNK(st.st_mode))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "the computer's folder is a link");
+			return NULL;
+		}
+		for (i = 0; i < clean->len; i++)
+		{
+			gchar *next = g_build_filename(walk, g_ptr_array_index(clean, i), NULL);
+
+			g_free(walk);
+			walk = next;
+			if (g_lstat(walk, &st) == 0 && S_ISLNK(st.st_mode))
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s: symbolic links are not followed", path);
+				return NULL;
+			}
+		}
+	}
 	g_ptr_array_insert(clean, 0, root);
 	g_ptr_array_add(clean, NULL);
 	return g_build_filenamev((gchar **)clean->pdata);
@@ -766,7 +847,13 @@ dir_size(
 	const gchar *name;
 	gsize total = 0;
 
-	if (depth > 32 || (dir = g_dir_open(path, 0, NULL)) == NULL)
+	/*
+	 * Fix: CWE-770 - the walk gave up at depth 32, so files below that
+	 * were never counted: a program made a 100-deep directory (a path may
+	 * be 512 bytes) and wrote 2 MiB files into it without end.  MAX_DEPTH
+	 * is more than 512 bytes of "a/" can reach.
+	 */
+	if (depth > MAX_DEPTH || (dir = g_dir_open(path, 0, NULL)) == NULL)
 		return 0;
 	while ((name = g_dir_read_name(dir)) != NULL)
 	{
@@ -834,6 +921,9 @@ craft_computer_start_timer(
 	Timer t;
 
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	/* Fix: CWE-681 - NaN made the (guint64) conversion below undefined */
+	if (isnan(seconds))
+		seconds = 0.0;
 	t.id = self->next_timer++;
 	t.due = self->ticks + (guint64)MAX(1.0, ceil(CLAMP(seconds, 0.0, 86400.0) * TICKS_PER_SEC));
 	if (self->timers->len < QUEUE_MAX)
@@ -1016,8 +1106,9 @@ craft_computer_modem_transmit(
 
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
 	if (self->ctx == NULL || message == NULL || strlen(message) > 65536 || !g_utf8_validate(message, -1, NULL) ||
-	    channel > 65535 || reply > 65535)
+	    channel > 65535 || reply > 65535 || self->transmits >= TRANSMITS_PER_TICK)
 		return FALSE;
+	self->transmits++;
 	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &pos[0], &pos[1], &pos[2]);
 	craft_computer_net_transmit(self->ctx->server, self->id, pos, channel, reply, message);
 	return TRUE;

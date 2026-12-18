@@ -29,6 +29,8 @@
 
 #define HTTP_TIMEOUT_SECONDS (15)
 #define HTTP_CHUNK           (65536)
+#define HTTP_DEADLINE_SECONDS (45)
+#define MODEM_QUEUE_MAX      (4096)
 
 typedef struct
 {
@@ -61,6 +63,8 @@ typedef struct
 	SoupMessage  *msg;
 	GInputStream *stream;
 	GByteArray   *body;
+	GCancellable *cancel;     /* fires at the overall deadline */
+	GSource      *deadline;   /* (nullable) the deadline's timeout */
 } HttpRequest;
 
 static void
@@ -88,6 +92,12 @@ static void
 http_request_free(
 	HttpRequest *req
 ){
+	if (req->deadline != NULL)
+	{
+		g_source_destroy(req->deadline);
+		g_source_unref(req->deadline);
+	}
+	g_clear_object(&req->cancel);
 	g_clear_object(&req->stream);
 	g_clear_object(&req->msg);
 	g_clear_object(&req->session);
@@ -166,8 +176,16 @@ craft_computer_net_transmit(
 	guint        reply,
 	const gchar *message
 ){
-	ModemMessage *m = g_new0(ModemMessage, 1);
+	ModemMessage *m;
 
+	/*
+	 * Fix: CWE-770 Allocation of Resources Without Limits - delivery drains
+	 * 1024 messages a tick, but a program could queue tens of thousands of
+	 * 64 KiB messages in one resume; past this the extras are dropped.
+	 */
+	if (g_async_queue_length(self->modem_queue) >= MODEM_QUEUE_MAX)
+		return;
+	m = g_new0(ModemMessage, 1);
 	m->sender = sender;
 	memcpy(m->pos, pos, sizeof(m->pos));
 	m->channel = channel;
@@ -320,26 +338,58 @@ finish(
  * local, site-local/ULA, multicast, unspecified, and carrier-grade NAT.
  */
 static gboolean
+is_private_v4(
+	const guint8 *b
+){
+	return b[0] == 0 || b[0] == 10 || b[0] == 127 || (b[0] == 100 && (b[1] & 0xc0) == 64) ||
+	       (b[0] == 169 && b[1] == 254) || (b[0] == 172 && (b[1] & 0xf0) == 16) ||
+	       (b[0] == 192 && b[1] == 0 && b[2] == 0) || (b[0] == 192 && b[1] == 168) ||
+	       (b[0] == 198 && (b[1] & 0xfe) == 18) || b[0] >= 224;
+}
+
+static gboolean
 is_private(
 	GInetAddress *a
 ){
+	const guint8 *b = g_inet_address_to_bytes(a);
+	guint i;
+	gboolean zeros10 = TRUE;
+
 	if (g_inet_address_get_is_loopback(a) || g_inet_address_get_is_link_local(a) || g_inet_address_get_is_site_local(a) ||
 	    g_inet_address_get_is_multicast(a) || g_inet_address_get_is_any(a))
 		return TRUE;
 	if (g_inet_address_get_family(a) == G_SOCKET_FAMILY_IPV4)
-	{
-		const guint8 *b = g_inet_address_to_bytes(a);
+		return is_private_v4(b);
 
-		return (b[0] == 100 && (b[1] & 0xc0) == 64) || b[0] == 0 || (b[0] == 192 && b[1] == 0 && b[2] == 0) ||
-		       b[0] >= 240;
-	}
-	else
+	/* unique local fc00::/7 */
+	if ((b[0] & 0xfe) == 0xfc)
+		return TRUE;
+	/*
+	 * Fix: CWE-918 Server-Side Request Forgery - an AAAA record of
+	 * ::ffff:127.0.0.1 (or ::ffff:169.254.169.254, 10.x, ...) is none of
+	 * loopback, link-local or site-local to GLib's IPv6 tests, yet a
+	 * dual-stack socket connects to the IPv4 address inside it.  The same
+	 * goes for the other ways of embedding an IPv4 address: the deprecated
+	 * IPv4-compatible ::a.b.c.d, NAT64 64:ff9b::/96 and 6to4 2002::/16.
+	 * The embedded address is held to the IPv4 rules.
+	 */
+	for (i = 0; i < 10; i++)
+		zeros10 = zeros10 && b[i] == 0;
+	if (zeros10 && ((b[10] == 0xff && b[11] == 0xff) || (b[10] == 0 && b[11] == 0)))
+		return is_private_v4(b + 12);
+	if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b)
 	{
-		const guint8 *b = g_inet_address_to_bytes(a);
+		gboolean rest = TRUE;
 
-		/* unique local fc00::/7 */
-		return (b[0] & 0xfe) == 0xfc;
+		for (i = 4; i < 12; i++)
+			rest = rest && b[i] == 0;
+		if (rest)
+			return is_private_v4(b + 12);
 	}
+	if (b[0] == 0x20 && b[1] == 0x02)
+		return is_private_v4(b + 2);
+	/* Teredo 2001::/32 and documentation 2001:db8::/32 carry no public service */
+	return (b[0] == 0x20 && b[1] == 0x01 && ((b[2] == 0x00 && b[3] == 0x00) || (b[2] == 0x0d && b[3] == 0xb8)));
 }
 
 static void on_read (GObject *source, GAsyncResult *result, gpointer data);
@@ -348,7 +398,7 @@ static void
 read_more(
 	HttpRequest *req
 ){
-	g_input_stream_read_bytes_async(req->stream, HTTP_CHUNK, G_PRIORITY_DEFAULT, NULL, on_read, req);
+	g_input_stream_read_bytes_async(req->stream, HTTP_CHUNK, G_PRIORITY_DEFAULT, req->cancel, on_read, req);
 }
 
 static void
@@ -443,7 +493,18 @@ on_resolved(
 	req->msg = soup_message_new_from_uri(SOUP_METHOD_GET, req->uri);
 	/* redirects are the program's business (and stay on the pinned address anyway) */
 	soup_message_add_flags(req->msg, SOUP_MESSAGE_NO_REDIRECT);
-	soup_session_send_async(req->session, req->msg, G_PRIORITY_DEFAULT, NULL, on_sent, req);
+	soup_session_send_async(req->session, req->msg, G_PRIORITY_DEFAULT, req->cancel, on_sent, req);
+}
+
+static gboolean
+on_deadline(
+	gpointer data
+){
+	HttpRequest *req = data;
+
+	/* whatever is pending ends with G_IO_ERROR_CANCELLED and finish() cleans up */
+	g_cancellable_cancel(req->cancel);
+	return G_SOURCE_REMOVE;
 }
 
 static gboolean
@@ -453,7 +514,17 @@ start_request(
 	HttpRequest *req = data;
 	g_autoptr(GResolver) resolver = g_resolver_get_default();
 
-	g_resolver_lookup_by_name_async(resolver, g_uri_get_host(req->uri), NULL, on_resolved, req);
+	/*
+	 * Fix: CWE-400 / CWE-770 - libsoup's timeout is per socket operation, so
+	 * a server sending one byte every 14 seconds (or a resolver that never
+	 * answers) kept the request, its session and its socket alive for hours,
+	 * and 60 such requests a minute per computer piled up.  The whole
+	 * request now has a deadline.
+	 */
+	req->deadline = g_timeout_source_new_seconds(HTTP_DEADLINE_SECONDS);
+	g_source_set_callback(req->deadline, on_deadline, req, NULL);
+	g_source_attach(req->deadline, g_main_context_get_thread_default());
+	g_resolver_lookup_by_name_async(resolver, g_uri_get_host(req->uri), req->cancel, on_resolved, req);
 	return G_SOURCE_REMOVE;
 }
 
@@ -523,6 +594,7 @@ craft_computer_net_http_get(
 	g_mutex_unlock(&self->http_lock);
 
 	req = g_new0(HttpRequest, 1);
+	req->cancel = g_cancellable_new();
 	req->server = self;
 	req->computer = computer;
 	req->id = id;
@@ -532,6 +604,18 @@ craft_computer_net_http_get(
 	req->uri = g_uri_build(G_URI_FLAGS_ENCODED, scheme, NULL, host,
 	                       g_uri_get_port(uri) > 0 ? g_uri_get_port(uri) : (g_strcmp0(scheme, "https") == 0 ? 443 : 80),
 	                       g_uri_get_path(uri), g_uri_get_query(uri), NULL);
-	g_main_context_invoke(self->http_context, start_request, req);
+	/*
+	 * Fix: CWE-362 Race Condition - g_main_context_invoke() runs the
+	 * function right here when the service thread has not yet started its
+	 * loop (the first request), putting the resolver and libsoup callbacks
+	 * on this region thread's default context where nothing dispatches
+	 * them.  An idle source always runs on the service thread.
+	 */
+	{
+		g_autoptr(GSource) idle = g_idle_source_new();
+
+		g_source_set_callback(idle, start_request, req, NULL);
+		g_source_attach(idle, self->http_context);
+	}
 	return TRUE;
 }

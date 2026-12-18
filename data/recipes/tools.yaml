@@ -1,0 +1,13 @@
+# Tools: a head of the material over a stick handle.
+recipes:
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: oak_planks, S: stick }, result: wooden_pickaxe }
+  - { type: shaped, pattern: ["MM", "MS", " S"], key: { M: oak_planks, S: stick }, result: wooden_axe }
+  - { type: shaped, pattern: ["M", "S", "S"], key: { M: oak_planks, S: stick }, result: wooden_shovel }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: oak_planks, S: stick }, result: wooden_sword }
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: cobblestone, S: stick }, result: stone_pickaxe }
+  - { type: shaped, pattern: ["MM", "MS", " S"], key: { M: cobblestone, S: stick }, result: stone_axe }
+  - { type: shaped, pattern: ["M", "S", "S"], key: { M: cobblestone, S: stick }, result: stone_shovel }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: cobblestone, S: stick }, result: stone_sword }
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: copper_ingot, S: stick }, result: copper_pickaxe }
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: iron_ingot, S: stick }, result: iron_pickaxe }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: iron_ingot, S: stick }, result: iron_sword }

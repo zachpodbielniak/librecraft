@@ -1,0 +1,51 @@
+# How blocks break, by block name.  Blocks not listed take 1 second by
+# hand, need no tool, drop themselves and resist explosions like dirt.
+#
+#   hardness    seconds to break by hand when no tool is needed (0: instant;
+#               -1: unbreakable in survival).  The right tool divides the
+#               time by its speed; a block that needs a tool the player
+#               lacks takes 5x as long and drops nothing.
+#   tool        pickaxe | axe | shovel | none
+#   tier        lowest tool tier that harvests it (0: any)
+#   drops       what it drops: "self" (default), "none", or a list of
+#               { item, count, chance } (chance 0..1, default 1)
+#   resistance  how much blast it absorbs (dirt 0.5, stone 6, obsidian 1200)
+#   falls       sand-like: falls when nothing is under it (default false)
+materials:
+  stone: { hardness: 1.5, tool: pickaxe, tier: 1, resistance: 6, drops: [{ item: cobblestone }] }
+  dirt: { hardness: 0.5, tool: shovel, resistance: 0.5 }
+  grass: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  sand: { hardness: 0.5, tool: shovel, resistance: 0.5, falls: true }
+  gravel: { hardness: 0.6, tool: shovel, resistance: 0.6, falls: true, drops: [{ item: gravel, chance: 0.9 }, { item: flint, chance: 0.1 }] }
+  clay: { hardness: 0.6, tool: shovel, resistance: 0.6 }
+  snow: { hardness: 0.2, tool: shovel, resistance: 0.1 }
+  ice: { hardness: 0.5, tool: pickaxe, resistance: 0.5, drops: none }
+  bedrock: { hardness: -1, resistance: 3600000 }
+  water: { hardness: -1, resistance: 100, drops: none }
+  lava: { hardness: -1, resistance: 100, drops: none }
+  sandstone: { hardness: 0.8, tool: pickaxe, tier: 1, resistance: 0.8 }
+  deepslate: { hardness: 3.0, tool: pickaxe, tier: 1, resistance: 6 }
+  obsidian: { hardness: 50, tool: pickaxe, tier: 4, resistance: 1200 }
+  oak_log: { hardness: 2.0, tool: axe, resistance: 2 }
+  oak_leaves: { hardness: 0.2, resistance: 0.2, drops: [{ item: apple, chance: 0.05 }] }
+  oak_planks: { hardness: 2.0, tool: axe, resistance: 3 }
+  spruce_log: { hardness: 2.0, tool: axe, resistance: 2 }
+  spruce_leaves: { hardness: 0.2, resistance: 0.2, drops: none }
+  cactus: { hardness: 0.4, resistance: 0.4 }
+  coal_ore: { hardness: 3.0, tool: pickaxe, tier: 1, resistance: 3, drops: [{ item: coal }] }
+  iron_ore: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 3, drops: [{ item: raw_iron }] }
+  copper_ore: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 3, drops: [{ item: raw_copper, count: 2 }] }
+  tin_ore: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 3, drops: [{ item: raw_tin }] }
+  gold_ore: { hardness: 3.0, tool: pickaxe, tier: 4, resistance: 3, drops: [{ item: raw_gold }] }
+  oil_shale: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 2, drops: [{ item: shale_oil_residue }] }
+  cobblestone: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  stone_bricks: { hardness: 1.5, tool: pickaxe, tier: 1, resistance: 6 }
+  bricks: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  glass: { hardness: 0.3, resistance: 0.3, drops: none }
+  concrete: { hardness: 1.8, tool: pickaxe, tier: 1, resistance: 9 }
+  steel_block: { hardness: 5.0, tool: pickaxe, tier: 4, resistance: 12 }
+  torch: { hardness: 0, resistance: 0 }
+  lamp: { hardness: 0.3, resistance: 0.3 }
+  crafting_table: { hardness: 2.5, tool: axe, resistance: 2.5 }
+  tnt: { hardness: 0, resistance: 0 }
+  furnace: { hardness: 3.5, tool: pickaxe, tier: 1, resistance: 3.5 }

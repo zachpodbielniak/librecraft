@@ -1,0 +1,563 @@
+/* craft-recipe.c - crafting recipes and the recipe book
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A grid is width x width stacks, row-major (2 in the inventory, 3 at a
+ * crafting table).  A shaped recipe matches its pattern anywhere in the
+ * grid, as written or mirrored left to right, with every other cell
+ * empty.  A shapeless recipe matches when the non-empty cells are exactly
+ * its ingredients in any order.  Each matching cell gives up one item.
+ */
+
+#include "librecraft.h"
+
+#include <yaml-glib.h>
+#include <string.h>
+
+/* ── CraftRecipe ─────────────────────────────────────────────────────── */
+
+typedef struct
+{
+	guint16 result;
+	guint16 count;
+} CraftRecipePrivate;
+
+G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(CraftRecipe, craft_recipe, G_TYPE_OBJECT)
+
+static void
+craft_recipe_class_init(
+	CraftRecipeClass *klass
+){
+	(void)klass;
+}
+
+static void
+craft_recipe_init(
+	CraftRecipe *self
+){
+	(void)self;
+}
+
+/**
+ * craft_recipe_matches:
+ * @self: a recipe
+ * @grid: (array): @width x @width stacks, row-major
+ * @width: the grid's side (2 or 3)
+ *
+ * Returns: whether @grid crafts this recipe
+ */
+gboolean
+craft_recipe_matches(
+	CraftRecipe          *self,
+	const CraftItemStack *grid,
+	guint                 width
+){
+	CraftRecipeClass *klass;
+
+	g_return_val_if_fail(CRAFT_IS_RECIPE(self), FALSE);
+	g_return_val_if_fail(grid != NULL, FALSE);
+	klass = CRAFT_RECIPE_GET_CLASS(self);
+	if (klass->matches == NULL)
+		return FALSE;
+	return klass->matches(self, grid, width);
+}
+
+/**
+ * craft_recipe_get_result:
+ * @self: a recipe
+ * @out: (out caller-allocates): what it makes
+ */
+void
+craft_recipe_get_result(
+	CraftRecipe    *self,
+	CraftItemStack *out
+){
+	CraftRecipePrivate *priv = craft_recipe_get_instance_private(self);
+
+	g_return_if_fail(out != NULL);
+	out->item = priv->result;
+	out->count = priv->count;
+	out->damage = 0;
+}
+
+/**
+ * craft_recipe_set_result:
+ * @self: a recipe
+ * @item: the item made
+ * @count: how many
+ */
+void
+craft_recipe_set_result(
+	CraftRecipe *self,
+	guint16      item,
+	guint16      count
+){
+	CraftRecipePrivate *priv = craft_recipe_get_instance_private(self);
+
+	priv->result = item;
+	priv->count = MAX(count, 1);
+}
+
+/* ── shaped ──────────────────────────────────────────────────────────── */
+
+struct _CraftShapedRecipe
+{
+	CraftRecipe parent_instance;
+
+	guint       width;
+	guint       height;
+	guint16    *cells;   /* row-major, CRAFT_ITEM_NONE for empty */
+};
+
+G_DEFINE_FINAL_TYPE(CraftShapedRecipe, craft_shaped_recipe, CRAFT_TYPE_RECIPE)
+
+/*
+ * shaped_fits:
+ *
+ * The pattern placed at (ox, oy), mirrored or not, matches exactly.
+ */
+static gboolean
+shaped_fits(
+	CraftShapedRecipe    *self,
+	const CraftItemStack *grid,
+	guint                 width,
+	guint                 ox,
+	guint                 oy,
+	gboolean              mirror
+){
+	guint x;
+	guint y;
+
+	for (y = 0; y < width; y++)
+	{
+		for (x = 0; x < width; x++)
+		{
+			const CraftItemStack *g = &grid[y * width + x];
+			guint16 want = CRAFT_ITEM_NONE;
+
+			if (x >= ox && x < ox + self->width && y >= oy && y < oy + self->height)
+			{
+				guint px = mirror ? (self->width - 1 - (x - ox)) : (x - ox);
+
+				want = self->cells[(y - oy) * self->width + px];
+			}
+			if (want == CRAFT_ITEM_NONE ? !craft_item_stack_is_empty(g) : (craft_item_stack_is_empty(g) || g->item != want))
+				return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+static gboolean
+craft_shaped_recipe_matches(
+	CraftRecipe          *recipe,
+	const CraftItemStack *grid,
+	guint                 width
+){
+	CraftShapedRecipe *self = CRAFT_SHAPED_RECIPE(recipe);
+	guint ox;
+	guint oy;
+
+	if (self->width > width || self->height > width)
+		return FALSE;
+	for (oy = 0; oy + self->height <= width; oy++)
+	{
+		for (ox = 0; ox + self->width <= width; ox++)
+		{
+			if (shaped_fits(self, grid, width, ox, oy, FALSE) || shaped_fits(self, grid, width, ox, oy, TRUE))
+				return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static void
+craft_shaped_recipe_finalize(
+	GObject *object
+){
+	g_free(CRAFT_SHAPED_RECIPE(object)->cells);
+	G_OBJECT_CLASS(craft_shaped_recipe_parent_class)->finalize(object);
+}
+
+static void
+craft_shaped_recipe_class_init(
+	CraftShapedRecipeClass *klass
+){
+	G_OBJECT_CLASS(klass)->finalize = craft_shaped_recipe_finalize;
+	CRAFT_RECIPE_CLASS(klass)->matches = craft_shaped_recipe_matches;
+}
+
+static void
+craft_shaped_recipe_init(
+	CraftShapedRecipe *self
+){
+	(void)self;
+}
+
+/**
+ * craft_shaped_recipe_new:
+ * @width: pattern width (1..3)
+ * @height: pattern height (1..3)
+ * @cells: (array): @width x @height item ids, row-major (0 empty)
+ *
+ * Returns: (transfer full): the recipe (set its result)
+ */
+CraftRecipe *
+craft_shaped_recipe_new(
+	guint          width,
+	guint          height,
+	const guint16 *cells
+){
+	CraftShapedRecipe *self;
+
+	g_return_val_if_fail(width >= 1 && width <= 3 && height >= 1 && height <= 3, NULL);
+	self = g_object_new(CRAFT_TYPE_SHAPED_RECIPE, NULL);
+	self->width = width;
+	self->height = height;
+	self->cells = g_memdup2(cells, sizeof(guint16) * width * height);
+	return CRAFT_RECIPE(self);
+}
+
+/* ── shapeless ───────────────────────────────────────────────────────── */
+
+struct _CraftShapelessRecipe
+{
+	CraftRecipe parent_instance;
+
+	GArray     *ingredients;  /* guint16, sorted */
+};
+
+G_DEFINE_FINAL_TYPE(CraftShapelessRecipe, craft_shapeless_recipe, CRAFT_TYPE_RECIPE)
+
+static gint
+cmp_u16(
+	gconstpointer a,
+	gconstpointer b
+){
+	return (gint)*(const guint16 *)a - (gint)*(const guint16 *)b;
+}
+
+static gboolean
+craft_shapeless_recipe_matches(
+	CraftRecipe          *recipe,
+	const CraftItemStack *grid,
+	guint                 width
+){
+	CraftShapelessRecipe *self = CRAFT_SHAPELESS_RECIPE(recipe);
+	g_autoptr(GArray) have = g_array_new(FALSE, FALSE, sizeof(guint16));
+	guint i;
+
+	for (i = 0; i < width * width; i++)
+	{
+		if (!craft_item_stack_is_empty(&grid[i]))
+			g_array_append_val(have, grid[i].item);
+	}
+	if (have->len != self->ingredients->len)
+		return FALSE;
+	g_array_sort(have, cmp_u16);
+	return memcmp(have->data, self->ingredients->data, sizeof(guint16) * have->len) == 0;
+}
+
+static void
+craft_shapeless_recipe_finalize(
+	GObject *object
+){
+	g_array_unref(CRAFT_SHAPELESS_RECIPE(object)->ingredients);
+	G_OBJECT_CLASS(craft_shapeless_recipe_parent_class)->finalize(object);
+}
+
+static void
+craft_shapeless_recipe_class_init(
+	CraftShapelessRecipeClass *klass
+){
+	G_OBJECT_CLASS(klass)->finalize = craft_shapeless_recipe_finalize;
+	CRAFT_RECIPE_CLASS(klass)->matches = craft_shapeless_recipe_matches;
+}
+
+static void
+craft_shapeless_recipe_init(
+	CraftShapelessRecipe *self
+){
+	self->ingredients = g_array_new(FALSE, FALSE, sizeof(guint16));
+}
+
+/**
+ * craft_shapeless_recipe_new:
+ * @ingredients: (array length=n): item ids, in any order
+ * @n: how many (1..9)
+ *
+ * Returns: (transfer full): the recipe (set its result)
+ */
+CraftRecipe *
+craft_shapeless_recipe_new(
+	const guint16 *ingredients,
+	guint          n
+){
+	CraftShapelessRecipe *self;
+
+	g_return_val_if_fail(n >= 1 && n <= 9, NULL);
+	self = g_object_new(CRAFT_TYPE_SHAPELESS_RECIPE, NULL);
+	g_array_append_vals(self->ingredients, ingredients, n);
+	g_array_sort(self->ingredients, cmp_u16);
+	return CRAFT_RECIPE(self);
+}
+
+/* ── the book ────────────────────────────────────────────────────────── */
+
+struct _CraftRecipeBook
+{
+	GObject    parent_instance;
+	GPtrArray *recipes;   /* (element-type CraftRecipe) */
+};
+
+G_DEFINE_FINAL_TYPE(CraftRecipeBook, craft_recipe_book, G_TYPE_OBJECT)
+
+static void
+craft_recipe_book_finalize(
+	GObject *object
+){
+	g_ptr_array_unref(CRAFT_RECIPE_BOOK(object)->recipes);
+	G_OBJECT_CLASS(craft_recipe_book_parent_class)->finalize(object);
+}
+
+static void
+craft_recipe_book_class_init(
+	CraftRecipeBookClass *klass
+){
+	G_OBJECT_CLASS(klass)->finalize = craft_recipe_book_finalize;
+}
+
+static void
+craft_recipe_book_init(
+	CraftRecipeBook *self
+){
+	self->recipes = g_ptr_array_new_with_free_func(g_object_unref);
+}
+
+/**
+ * craft_recipe_book_new:
+ *
+ * Returns: (transfer full): an empty book
+ */
+CraftRecipeBook *
+craft_recipe_book_new(void)
+{
+	return g_object_new(CRAFT_TYPE_RECIPE_BOOK, NULL);
+}
+
+/**
+ * craft_recipe_book_add:
+ * @self: a book
+ * @recipe: (transfer none): a recipe (referenced)
+ */
+void
+craft_recipe_book_add(
+	CraftRecipeBook *self,
+	CraftRecipe     *recipe
+){
+	g_return_if_fail(CRAFT_IS_RECIPE_BOOK(self));
+	g_return_if_fail(CRAFT_IS_RECIPE(recipe));
+	g_ptr_array_add(self->recipes, g_object_ref(recipe));
+}
+
+/**
+ * craft_recipe_book_get_count:
+ * @self: a book
+ *
+ * Returns: the number of recipes
+ */
+guint
+craft_recipe_book_get_count(
+	CraftRecipeBook *self
+){
+	g_return_val_if_fail(CRAFT_IS_RECIPE_BOOK(self), 0);
+	return self->recipes->len;
+}
+
+/**
+ * craft_recipe_book_find:
+ * @self: a book
+ * @grid: (array): @width x @width stacks
+ * @width: 2 or 3
+ *
+ * Returns: (transfer none) (nullable): the first recipe @grid makes
+ */
+CraftRecipe *
+craft_recipe_book_find(
+	CraftRecipeBook      *self,
+	const CraftItemStack *grid,
+	guint                 width
+){
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_RECIPE_BOOK(self), NULL);
+	for (i = 0; i < self->recipes->len; i++)
+	{
+		CraftRecipe *r = g_ptr_array_index(self->recipes, i);
+
+		if (craft_recipe_matches(r, grid, width))
+			return r;
+	}
+	return NULL;
+}
+
+/*
+ * item_named:
+ *
+ * An item id by name, with an error naming the file for unknown ones.
+ */
+static guint16
+item_named(
+	CraftItemRegistry  *items,
+	const gchar        *name,
+	const gchar        *path,
+	GError            **error
+){
+	guint16 id = craft_item_registry_lookup(items, name);
+
+	if (id == CRAFT_ITEM_NONE)
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: unknown item \"%s\"", path, name != NULL ? name : "");
+	return id;
+}
+
+static CraftRecipe *
+parse_recipe(
+	CraftItemRegistry  *items,
+	YamlMapping        *m,
+	const gchar        *path,
+	GError            **error
+){
+	const gchar *type = yaml_mapping_has_member(m, "type") ? yaml_mapping_get_string_member(m, "type") : "shaped";
+	guint16 result = item_named(items, yaml_mapping_has_member(m, "result")
+	                                   ? yaml_mapping_get_string_member(m, "result") : NULL, path, error);
+	guint16 count = (guint16)(yaml_mapping_has_member(m, "count") ? CLAMP(yaml_mapping_get_int_member(m, "count"), 1, 64) : 1);
+	CraftRecipe *recipe = NULL;
+
+	if (result == CRAFT_ITEM_NONE)
+		return NULL;
+	if (g_strcmp0(type, "shapeless") == 0)
+	{
+		YamlSequence *ing = yaml_mapping_get_sequence_member(m, "ingredients");
+		guint16 ids[9];
+		guint n = ing != NULL ? yaml_sequence_get_length(ing) : 0;
+		guint i;
+
+		if (n < 1 || n > 9)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: a shapeless recipe needs 1 to 9 ingredients", path);
+			return NULL;
+		}
+		for (i = 0; i < n; i++)
+		{
+			ids[i] = item_named(items, yaml_sequence_get_string_element(ing, i), path, error);
+			if (ids[i] == CRAFT_ITEM_NONE)
+				return NULL;
+		}
+		recipe = craft_shapeless_recipe_new(ids, n);
+	}
+	else
+	{
+		YamlSequence *pattern = yaml_mapping_get_sequence_member(m, "pattern");
+		YamlMapping *key = yaml_mapping_get_mapping_member(m, "key");
+		guint16 cells[9];
+		guint h = pattern != NULL ? yaml_sequence_get_length(pattern) : 0;
+		guint w = 0;
+		guint x;
+		guint y;
+
+		for (y = 0; y < h; y++)
+			w = MAX(w, (guint)strlen(yaml_sequence_get_string_element(pattern, y)));
+		if (h < 1 || h > 3 || w < 1 || w > 3 || key == NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: a shaped recipe needs a 1-3 x 1-3 pattern and a key", path);
+			return NULL;
+		}
+		for (y = 0; y < h; y++)
+		{
+			const gchar *row = yaml_sequence_get_string_element(pattern, y);
+
+			for (x = 0; x < w; x++)
+			{
+				gchar c = (x < strlen(row)) ? row[x] : ' ';
+				gchar k[2] = { c, '\0' };
+
+				cells[y * w + x] = CRAFT_ITEM_NONE;
+				if (c == ' ')
+					continue;
+				if (!yaml_mapping_has_member(key, k))
+				{
+					g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: '%c' is not in the key", path, c);
+					return NULL;
+				}
+				cells[y * w + x] = item_named(items, yaml_mapping_get_string_member(key, k), path, error);
+				if (cells[y * w + x] == CRAFT_ITEM_NONE)
+					return NULL;
+			}
+		}
+		recipe = craft_shaped_recipe_new(w, h, cells);
+	}
+	craft_recipe_set_result(recipe, result, count);
+	return recipe;
+}
+
+/**
+ * craft_recipe_book_load:
+ * @items: the item registry
+ * @data_dir: (nullable): the data directory (every .yaml file in its `recipes` directory is read,
+ *   sorted by name), or %NULL for the default
+ * @error: return location for a #GError
+ *
+ * Returns: (transfer full) (nullable): the book
+ */
+CraftRecipeBook *
+craft_recipe_book_load(
+	CraftItemRegistry  *items,
+	const gchar        *data_dir,
+	GError            **error
+){
+	g_autoptr(CraftRecipeBook) self = craft_recipe_book_new();
+	g_autofree gchar *dir_path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), "recipes", NULL);
+	g_autoptr(GDir) dir = NULL;
+	g_autoptr(GPtrArray) files = g_ptr_array_new_with_free_func(g_free);
+	const gchar *name;
+	guint f;
+
+	dir = g_dir_open(dir_path, 0, NULL);
+	if (dir == NULL)
+		return g_steal_pointer(&self);
+	while ((name = g_dir_read_name(dir)) != NULL)
+	{
+		if (g_str_has_suffix(name, ".yaml"))
+			g_ptr_array_add(files, g_build_filename(dir_path, name, NULL));
+	}
+	g_ptr_array_sort_values(files, (GCompareFunc)g_strcmp0);
+	for (f = 0; f < files->len; f++)
+	{
+		const gchar *path = g_ptr_array_index(files, f);
+		g_autoptr(YamlParser) parser = yaml_parser_new();
+		g_autoptr(GError) local = NULL;
+		YamlNode *root;
+		YamlSequence *list;
+		guint i;
+
+		if (!yaml_parser_load_from_file(parser, path, &local))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
+			return NULL;
+		}
+		root = yaml_parser_get_root(parser);
+		list = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+		       ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "recipes") : NULL;
+		for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+		{
+			YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+			g_autoptr(CraftRecipe) r = (m != NULL) ? parse_recipe(items, m, path, error) : NULL;
+
+			if (r == NULL)
+				return NULL;
+			craft_recipe_book_add(self, r);
+		}
+	}
+	return g_steal_pointer(&self);
+}

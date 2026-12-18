@@ -1,0 +1,49 @@
+# librecraft items.
+#
+# Every block is also an item with the block's name (one stack of 64),
+# registered first, so `stone` is both.  The items below come after.
+# Players and saves refer to items by name; ids on the wire are positions
+# in that combined list, sent by the server at login.  ONLY APPEND.
+#
+# Keys:
+#   name         unique name
+#   kind         material | tool | food            (blocks are added automatically)
+#   stack        largest stack (default 64; tools are 1)
+#   color        "#rrggbb" for icons until textures exist
+#   tool         pickaxe | axe | shovel | sword    (kind: tool)
+#   tier         0 hand, 1 wood, 2 stone, 3 copper, 4 iron, 5 steel
+#   speed        mining speed multiplier on blocks it suits
+#   durability   uses before it breaks
+#   damage       attack damage (hand: 1)
+#   food         hunger restored (kind: food)
+items:
+  - { name: stick, kind: material, color: "#8a6a42" }
+  - { name: coal, kind: material, color: "#2a2a2c" }
+  - { name: raw_iron, kind: material, color: "#b89a82" }
+  - { name: raw_copper, kind: material, color: "#c4774f" }
+  - { name: raw_tin, kind: material, color: "#c9ccd3" }
+  - { name: raw_gold, kind: material, color: "#e5c046" }
+  - { name: iron_ingot, kind: material, color: "#d8d8d8" }
+  - { name: copper_ingot, kind: material, color: "#d6874f" }
+  - { name: tin_ingot, kind: material, color: "#e6e8ee" }
+  - { name: gold_ingot, kind: material, color: "#f2cf3e" }
+  - { name: flint, kind: material, color: "#3d3b3a" }
+  - { name: shale_oil_residue, kind: material, color: "#1d1915" }
+
+  - { name: wooden_pickaxe, kind: tool, tool: pickaxe, tier: 1, speed: 2.0, durability: 59, damage: 2, color: "#a07a48" }
+  - { name: wooden_axe, kind: tool, tool: axe, tier: 1, speed: 2.0, durability: 59, damage: 3, color: "#a07a48" }
+  - { name: wooden_shovel, kind: tool, tool: shovel, tier: 1, speed: 2.0, durability: 59, damage: 2, color: "#a07a48" }
+  - { name: wooden_sword, kind: tool, tool: sword, tier: 1, speed: 1.5, durability: 59, damage: 4, color: "#a07a48" }
+  - { name: stone_pickaxe, kind: tool, tool: pickaxe, tier: 2, speed: 4.0, durability: 131, damage: 3, color: "#7f8287" }
+  - { name: stone_axe, kind: tool, tool: axe, tier: 2, speed: 4.0, durability: 131, damage: 4, color: "#7f8287" }
+  - { name: stone_shovel, kind: tool, tool: shovel, tier: 2, speed: 4.0, durability: 131, damage: 3, color: "#7f8287" }
+  - { name: stone_sword, kind: tool, tool: sword, tier: 2, speed: 1.5, durability: 131, damage: 5, color: "#7f8287" }
+  - { name: copper_pickaxe, kind: tool, tool: pickaxe, tier: 3, speed: 5.0, durability: 190, damage: 3, color: "#d6874f" }
+  - { name: iron_pickaxe, kind: tool, tool: pickaxe, tier: 4, speed: 6.0, durability: 250, damage: 4, color: "#d8d8d8" }
+  - { name: iron_sword, kind: tool, tool: sword, tier: 4, speed: 1.5, durability: 250, damage: 6, color: "#d8d8d8" }
+  - { name: flint_and_steel, kind: tool, durability: 64, damage: 1, color: "#6c6c6c" }
+
+  - { name: apple, kind: food, food: 4, color: "#d4322c" }
+  - { name: raw_beef, kind: food, food: 3, color: "#b0413e" }
+  - { name: cooked_beef, kind: food, food: 8, color: "#7a3b22" }
+  - { name: bread, kind: food, food: 5, color: "#c79a4e" }

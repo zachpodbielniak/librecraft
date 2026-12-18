@@ -99,3 +99,18 @@ help:
 	@echo "         LOCAL_BINDIR=~/bin LOCAL_DATADIR=~/.local/share LIBREGNUM_DIR=/path DISTRO=fedora|debian|arch"
 
 -include $(shell find $(OUTDIR) -name '*.d' 2>/dev/null)
+
+# compile_commands.json for clangd and other tooling: every source with the
+# flags its rule uses.
+.PHONY: compile-commands  ## Write compile_commands.json for editors (clangd)
+compile-commands:
+	@{ echo '['; first=1; \
+	for f in $(LIB_SOURCES) $(CLIENT_LIB_SOURCES) $(wildcard clients/*.c editor/*.c tests/*.c tools/*.c); do \
+		case "$$f" in src/client/*|editor/*) flags='$(CLIENT_CFLAGS) -DLRG_BUILD_EDITOR=1 -DLRG_BUILD_EDITOR_UI=1';; \
+		tests/*|tools/*) flags='$(BIN_CFLAGS) -DLIBRECRAFT_COMPILATION -Itests';; clients/*) flags='$(BIN_CFLAGS)';; \
+		*) flags='$(LIB_CFLAGS)';; esac; \
+		[ $$first -eq 1 ] || echo ','; first=0; \
+		printf '{"directory":"%s","file":"%s","command":"%s %s -c %s"}' "$(PROJECT_ROOT)" "$$f" "$(CC)" \
+			"$$(printf '%s' "$$flags" | sed 's/\\/\\\\/g; s/"/\\"/g')" "$$f"; \
+	done; echo; echo ']'; } > compile_commands.json
+	@echo "compile-commands: compile_commands.json"

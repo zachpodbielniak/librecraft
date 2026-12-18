@@ -1,0 +1,14 @@
+# Crafting recipes.  shaped: rows of a pattern (up to 3 x 3; space is
+# empty) and a key; shapeless: a list of ingredients.  A recipe whose
+# pattern fits in 2 x 2 is also craftable in the inventory grid.
+recipes:
+  - { type: shapeless, ingredients: [oak_log], result: oak_planks, count: 4 }
+  - { type: shapeless, ingredients: [spruce_log], result: oak_planks, count: 4 }
+  - { type: shaped, pattern: ["P", "P"], key: { P: oak_planks }, result: stick, count: 4 }
+  - { type: shaped, pattern: ["PP", "PP"], key: { P: oak_planks }, result: crafting_table }
+  - { type: shaped, pattern: ["C", "S"], key: { C: coal, S: stick }, result: torch, count: 4 }
+  - { type: shaped, pattern: ["CCC", "C C", "CCC"], key: { C: cobblestone }, result: furnace }
+  - { type: shaped, pattern: ["SS", "SS"], key: { S: cobblestone }, result: stone_bricks, count: 4 }
+  - { type: shaped, pattern: ["SCS", "CSC", "SCS"], key: { S: sand, C: coal }, result: tnt }
+  - { type: shapeless, ingredients: [iron_ingot, flint], result: flint_and_steel }
+  - { type: shaped, pattern: ["CC", "CC"], key: { C: clay }, result: bricks }

@@ -110,3 +110,10 @@ blocks:
   - name: lamp
     color: "#fff1c2"
     emission: 15
+  # ── added in 0.2.0 (survival) ─────────────────────────────────────────
+  - name: crafting_table
+    color: "#9c6b3c"
+  - name: tnt
+    color: "#c8402e"
+  - name: furnace
+    color: "#5d5e62"

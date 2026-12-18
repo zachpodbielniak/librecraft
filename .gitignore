@@ -2,3 +2,4 @@
 build/
 # git worktrees for feature work
 trees/
+compile_commands.json

@@ -1,0 +1,414 @@
+/* craft-item.c - items, stacks and the item registry
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Item ids: 0 is "no item"; ids 1..N are the blocks in block-id order
+ * (so a block item's id equals its block id), then the entries of
+ * data/items.yaml.  Saves store item *names*; the network uses ids, with
+ * the names sent at login and checked by the client.
+ */
+
+#include "librecraft.h"
+
+#include <yaml-glib.h>
+#include <string.h>
+
+G_DEFINE_ENUM_TYPE(CraftItemKind, craft_item_kind,
+	G_DEFINE_ENUM_VALUE(CRAFT_ITEM_KIND_BLOCK, "block"),
+	G_DEFINE_ENUM_VALUE(CRAFT_ITEM_KIND_MATERIAL, "material"),
+	G_DEFINE_ENUM_VALUE(CRAFT_ITEM_KIND_TOOL, "tool"),
+	G_DEFINE_ENUM_VALUE(CRAFT_ITEM_KIND_FOOD, "food"))
+
+G_DEFINE_ENUM_TYPE(CraftToolType, craft_tool_type,
+	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_NONE, "none"),
+	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_PICKAXE, "pickaxe"),
+	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_AXE, "axe"),
+	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_SHOVEL, "shovel"),
+	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_SWORD, "sword"))
+
+/* ── CraftItemDef ────────────────────────────────────────────────────── */
+
+G_DEFINE_BOXED_TYPE(CraftItemDef, craft_item_def, craft_item_def_ref, craft_item_def_unref)
+
+/**
+ * craft_item_def_ref:
+ * @def: a definition
+ *
+ * Returns: (transfer full): @def
+ */
+CraftItemDef *
+craft_item_def_ref(
+	CraftItemDef *def
+){
+	g_return_val_if_fail(def != NULL, NULL);
+	g_atomic_int_inc(&def->ref_count);
+	return def;
+}
+
+/**
+ * craft_item_def_unref:
+ * @def: (nullable): a definition
+ */
+void
+craft_item_def_unref(
+	CraftItemDef *def
+){
+	if (def == NULL || !g_atomic_int_dec_and_test(&def->ref_count))
+		return;
+	g_free(def->name);
+	g_free(def);
+}
+
+/* ── CraftItemStack ──────────────────────────────────────────────────── */
+
+G_DEFINE_BOXED_TYPE(CraftItemStack, craft_item_stack, craft_item_stack_copy, craft_item_stack_free)
+
+/**
+ * craft_item_stack_copy:
+ * @stack: a stack
+ *
+ * Returns: (transfer full): a copy
+ */
+CraftItemStack *
+craft_item_stack_copy(
+	const CraftItemStack *stack
+){
+	g_return_val_if_fail(stack != NULL, NULL);
+	return g_memdup2(stack, sizeof(CraftItemStack));
+}
+
+/**
+ * craft_item_stack_free:
+ * @stack: (nullable): a stack
+ */
+void
+craft_item_stack_free(
+	CraftItemStack *stack
+){
+	g_free(stack);
+}
+
+/**
+ * craft_item_stack_is_empty:
+ * @stack: a stack
+ *
+ * Returns: %TRUE for an empty slot
+ */
+gboolean
+craft_item_stack_is_empty(
+	const CraftItemStack *stack
+){
+	return stack == NULL || stack->item == CRAFT_ITEM_NONE || stack->count == 0;
+}
+
+/**
+ * craft_item_stack_clear:
+ * @stack: a stack to empty
+ */
+void
+craft_item_stack_clear(
+	CraftItemStack *stack
+){
+	g_return_if_fail(stack != NULL);
+	stack->item = CRAFT_ITEM_NONE;
+	stack->count = 0;
+	stack->damage = 0;
+}
+
+/* ── CraftItemRegistry ───────────────────────────────────────────────── */
+
+struct _CraftItemRegistry
+{
+	GObject     parent_instance;
+
+	GPtrArray  *defs;     /* (element-type CraftItemDef) index = id; [0] is NULL */
+	GHashTable *by_name;  /* name → id */
+};
+
+G_DEFINE_FINAL_TYPE(CraftItemRegistry, craft_item_registry, G_TYPE_OBJECT)
+
+static void
+craft_item_registry_finalize(
+	GObject *object
+){
+	CraftItemRegistry *self = CRAFT_ITEM_REGISTRY(object);
+
+	g_ptr_array_unref(self->defs);
+	g_hash_table_unref(self->by_name);
+	G_OBJECT_CLASS(craft_item_registry_parent_class)->finalize(object);
+}
+
+static void
+craft_item_registry_class_init(
+	CraftItemRegistryClass *klass
+){
+	G_OBJECT_CLASS(klass)->finalize = craft_item_registry_finalize;
+}
+
+static void
+craft_item_registry_init(
+	CraftItemRegistry *self
+){
+	self->defs = g_ptr_array_new_with_free_func((GDestroyNotify)craft_item_def_unref);
+	g_ptr_array_add(self->defs, NULL);
+	self->by_name = g_hash_table_new(g_str_hash, g_str_equal);
+}
+
+static CraftItemDef *
+add_def(
+	CraftItemRegistry *self,
+	const gchar       *name
+){
+	CraftItemDef *def = g_new0(CraftItemDef, 1);
+
+	def->ref_count = 1;
+	def->id = (guint16)self->defs->len;
+	def->name = g_strdup(name);
+	def->max_stack = 64;
+	def->damage = 1.0;
+	def->color[0] = def->color[1] = def->color[2] = 200;
+	def->color[3] = 255;
+	g_ptr_array_add(self->defs, def);
+	g_hash_table_insert(self->by_name, def->name, GUINT_TO_POINTER(def->id));
+	return def;
+}
+
+/*
+ * parse_color:
+ *
+ * "#rrggbb" or "#rrggbbaa" into @out; anything else leaves it.
+ */
+static void
+parse_color(
+	const gchar *text,
+	guint8      *out
+){
+	guint len;
+	guint i;
+
+	if (text == NULL || text[0] != '#')
+		return;
+	len = (guint)strlen(text + 1);
+	if (len != 6 && len != 8)
+		return;
+	for (i = 0; i < len / 2; i++)
+	{
+		gint hi = g_ascii_xdigit_value(text[1 + 2 * i]);
+		gint lo = g_ascii_xdigit_value(text[2 + 2 * i]);
+
+		if (hi < 0 || lo < 0)
+			return;
+		out[i] = (guint8)(hi * 16 + lo);
+	}
+}
+
+static const gchar *
+str_member(
+	YamlMapping *m,
+	const gchar *key
+){
+	return yaml_mapping_has_member(m, key) ? yaml_mapping_get_string_member(m, key) : NULL;
+}
+
+/*
+ * load_items:
+ *
+ * Reads data/items.yaml into definitions after the block items.
+ */
+static gboolean
+load_items(
+	CraftItemRegistry  *self,
+	const gchar        *path,
+	GError            **error
+){
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autoptr(GError) local = NULL;
+	YamlNode *root;
+	YamlSequence *list;
+	guint i;
+
+	if (!yaml_parser_load_from_file(parser, path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	if (root == NULL || yaml_node_get_node_type(root) != YAML_NODE_MAPPING ||
+	    !yaml_mapping_has_member(yaml_node_get_mapping(root), "items"))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: expected an `items:` list", path);
+		return FALSE;
+	}
+	list = yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "items");
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+	{
+		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+		const gchar *name = (m != NULL) ? str_member(m, "name") : NULL;
+		const gchar *kind;
+		const gchar *tool;
+		CraftItemDef *def;
+
+		if (name == NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: item %u has no name", path, i + 1);
+			return FALSE;
+		}
+		if (g_hash_table_contains(self->by_name, name))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: \"%s\" is defined twice", path, name);
+			return FALSE;
+		}
+		def = add_def(self, name);
+		kind = str_member(m, "kind");
+		def->kind = (g_strcmp0(kind, "tool") == 0) ? CRAFT_ITEM_KIND_TOOL :
+		            (g_strcmp0(kind, "food") == 0) ? CRAFT_ITEM_KIND_FOOD : CRAFT_ITEM_KIND_MATERIAL;
+		tool = str_member(m, "tool");
+		def->tool = (g_strcmp0(tool, "pickaxe") == 0) ? CRAFT_TOOL_PICKAXE :
+		            (g_strcmp0(tool, "axe") == 0) ? CRAFT_TOOL_AXE :
+		            (g_strcmp0(tool, "shovel") == 0) ? CRAFT_TOOL_SHOVEL :
+		            (g_strcmp0(tool, "sword") == 0) ? CRAFT_TOOL_SWORD : CRAFT_TOOL_NONE;
+		if (def->kind == CRAFT_ITEM_KIND_TOOL)
+			def->max_stack = 1;
+		if (yaml_mapping_has_member(m, "stack"))
+			def->max_stack = (guint)CLAMP(yaml_mapping_get_int_member(m, "stack"), 1, 64);
+		if (yaml_mapping_has_member(m, "tier"))
+			def->tier = (guint)CLAMP(yaml_mapping_get_int_member(m, "tier"), 0, 10);
+		def->speed = yaml_mapping_has_member(m, "speed") ? yaml_mapping_get_double_member(m, "speed") : 1.0;
+		if (yaml_mapping_has_member(m, "durability"))
+			def->durability = (guint)CLAMP(yaml_mapping_get_int_member(m, "durability"), 0, 65535);
+		if (yaml_mapping_has_member(m, "damage"))
+			def->damage = yaml_mapping_get_double_member(m, "damage");
+		if (yaml_mapping_has_member(m, "food"))
+			def->food = (guint)CLAMP(yaml_mapping_get_int_member(m, "food"), 0, 20);
+		parse_color(str_member(m, "color"), def->color);
+	}
+	return TRUE;
+}
+
+/**
+ * craft_item_registry_load:
+ * @blocks: the block registry (each block becomes an item)
+ * @data_dir: (nullable): the data directory, or %NULL for craft_get_data_dir()
+ * @error: return location for a #GError
+ *
+ * Returns: (transfer full) (nullable): the registry
+ */
+CraftItemRegistry *
+craft_item_registry_load(
+	LrgVoxelBlockRegistry  *blocks,
+	const gchar            *data_dir,
+	GError                **error
+){
+	g_autoptr(CraftItemRegistry) self = NULL;
+	g_autofree gchar *path = NULL;
+	guint n;
+	guint id;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(blocks), NULL);
+
+	self = g_object_new(CRAFT_TYPE_ITEM_REGISTRY, NULL);
+	n = lrg_voxel_block_registry_get_count(blocks);
+	for (id = 1; id < n; id++)
+	{
+		CraftItemDef *def = add_def(self, lrg_voxel_block_registry_get_name(blocks, (guint16)id));
+
+		def->kind = CRAFT_ITEM_KIND_BLOCK;
+		def->block = (guint16)id;
+		lrg_voxel_block_registry_get_color(blocks, (guint16)id, def->color);
+		def->color[3] = 255;
+	}
+	path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), "items.yaml", NULL);
+	if (!load_items(self, path, error))
+		return NULL;
+	return g_steal_pointer(&self);
+}
+
+/**
+ * craft_item_registry_get_count:
+ * @self: a registry
+ *
+ * Returns: the number of ids, 0 (no item) included
+ */
+guint
+craft_item_registry_get_count(
+	CraftItemRegistry *self
+){
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), 0);
+	return self->defs->len;
+}
+
+/**
+ * craft_item_registry_get:
+ * @self: a registry
+ * @id: an item id
+ *
+ * Returns: (transfer none) (nullable): the definition, %NULL for 0 or an
+ *   unknown id
+ */
+const CraftItemDef *
+craft_item_registry_get(
+	CraftItemRegistry *self,
+	guint16            id
+){
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), NULL);
+	if (id == CRAFT_ITEM_NONE || id >= self->defs->len)
+		return NULL;
+	return g_ptr_array_index(self->defs, id);
+}
+
+/**
+ * craft_item_registry_lookup:
+ * @self: a registry
+ * @name: an item name
+ *
+ * Returns: its id, or %CRAFT_ITEM_NONE
+ */
+guint16
+craft_item_registry_lookup(
+	CraftItemRegistry *self,
+	const gchar       *name
+){
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), CRAFT_ITEM_NONE);
+	if (name == NULL)
+		return CRAFT_ITEM_NONE;
+	return (guint16)GPOINTER_TO_UINT(g_hash_table_lookup(self->by_name, name));
+}
+
+/**
+ * craft_item_registry_for_block:
+ * @self: a registry
+ * @block: a block id
+ *
+ * Returns: the item that places @block (the same id), or %CRAFT_ITEM_NONE
+ */
+guint16
+craft_item_registry_for_block(
+	CraftItemRegistry *self,
+	guint16            block
+){
+	const CraftItemDef *def = craft_item_registry_get(self, block);
+
+	return (def != NULL && def->kind == CRAFT_ITEM_KIND_BLOCK) ? block : CRAFT_ITEM_NONE;
+}
+
+/**
+ * craft_item_registry_get_names:
+ * @self: a registry
+ *
+ * Returns: (transfer full) (array zero-terminated=1): names in id order
+ *   from id 1
+ */
+gchar **
+craft_item_registry_get_names(
+	CraftItemRegistry *self
+){
+	GPtrArray *out = g_ptr_array_new();
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), NULL);
+	for (i = 1; i < self->defs->len; i++)
+		g_ptr_array_add(out, g_strdup(((CraftItemDef *)g_ptr_array_index(self->defs, i))->name));
+	g_ptr_array_add(out, NULL);
+	return (gchar **)g_ptr_array_free(out, FALSE);
+}

@@ -44,6 +44,7 @@ struct _CraftWebSocketConnection
 	GMainLoop               *loop;         /* (owned) (nullable) our own loop (client), quit when closed */
 	SoupWebsocketConnection *ws;           /* (owned) context only; cleared once closed */
 	gchar                   *description;  /* (owned) */
+	gchar                   *peer_address; /* (owned) (nullable) the real client, set by the server */
 	gsize                    compress_threshold;
 
 	GAsyncQueue             *inbound;      /* (owned) element-type CraftPacket */
@@ -343,6 +344,31 @@ craft_websocket_connection_is_closed(
 }
 
 static const gchar *
+craft_websocket_connection_get_peer_address(
+	CraftConnection *conn
+){
+	return CRAFT_WEBSOCKET_CONNECTION(conn)->peer_address;
+}
+
+/**
+ * craft_websocket_connection_set_peer_address: (skip)
+ * @conn: a server-side WebSocket connection, before anyone else holds it
+ * @address: (nullable): the client's address (through trusted proxies)
+ *
+ * Records the address craft_connection_get_peer_address() reports.
+ */
+void
+craft_websocket_connection_set_peer_address(
+	CraftConnection *conn,
+	const gchar     *address
+){
+	CraftWebSocketConnection *self = CRAFT_WEBSOCKET_CONNECTION(conn);
+
+	g_free(self->peer_address);
+	self->peer_address = g_strdup(address);
+}
+
+static const gchar *
 craft_websocket_connection_get_description(
 	CraftConnection *conn
 ){
@@ -358,6 +384,7 @@ craft_websocket_connection_iface_init(
 	iface->close = craft_websocket_connection_close;
 	iface->is_closed = craft_websocket_connection_is_closed;
 	iface->get_description = craft_websocket_connection_get_description;
+	iface->get_peer_address = craft_websocket_connection_get_peer_address;
 }
 
 /* ── GObject ─────────────────────────────────────────────────────────── */
@@ -376,6 +403,7 @@ craft_websocket_connection_finalize(
 	g_byte_array_unref(self->rx);
 	g_async_queue_unref(self->inbound);
 	g_free(self->description);
+	g_free(self->peer_address);
 	g_clear_pointer(&self->loop, g_main_loop_unref);
 	g_main_context_unref(self->context);
 	G_OBJECT_CLASS(craft_websocket_connection_parent_class)->finalize(object);

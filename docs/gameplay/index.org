@@ -179,6 +179,7 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/put X Y Z ITEM [COUNT] [SLOT]= | operators | puts items into a container (into SLOT, replacing it, or wherever they fit) |
 | =/kill= | operators | kills the sender |
 | =/kick PLAYER [REASON]= | operators | disconnects a player with the reason |
+| =/auth=, =/auth keys=, =/auth add NAME KEY=, =/auth reload= | operators | who may join and with which keys ([[file:../networking/auth.org][authentication]]) |
 | =/portal code=, =/portal password NEW= | everyone | sign in to the [[file:../portal/index.org][web portal]]: a one-time code, or one's own password |
 | =/portal users=, =add NAME ROLE PASSWORD=, =role NAME ROLE=, =remove NAME=, =setup= | operators | the web portal's accounts |
 | =/spawn=, =/save=, =/stop= | operators | |

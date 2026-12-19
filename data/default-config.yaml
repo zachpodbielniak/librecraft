@@ -20,6 +20,17 @@ client:
     # Default: "Player".
     name: "Player"
 
+  # Keys that prove who you are to servers that ask (as SSH keys do). Make one with `librecraft --generate-key` and give the server's operator its .pub line.
+  auth:
+
+    # Where your keys are (unencrypted Ed25519 keys in OpenSSH format, offered in file-name order); empty: keys/ beside this configuration file.
+    # Default: "".
+    keys_directory: ""
+
+    # Also offer ~/.ssh/id_ed25519 (unencrypted), after your own keys.
+    # true or false. Default: false.
+    offer_ssh_key: false
+
   # The game window.
   display:
 
@@ -733,6 +744,26 @@ server:
     # A list of strings. Default: empty.
     # operators:
       # - "alice"
+
+    # How a player proves who they are before joining. Without it a player is whoever they say they are.
+    auth:
+
+      # Ways in, any of which admits a player: none (everyone), key (a key listed in authorized_keys, proven by signing a challenge, as SSH does), address (an address or network listed in allowed_addresses). The single-player host is always in.
+      # A list of strings. Default: empty. SECURITY: read the description before changing.
+      methods:
+        - "none"
+
+      # The public keys the key method accepts, in OpenSSH's authorized_keys format (name="alice" before a key ties it to that player name). A relative path is beside the configuration file. Edits apply at the next join.
+      # Default: "authorized_keys". SECURITY: read the description before changing.
+      authorized_keys: "authorized_keys"
+
+      # Addresses and networks the address method admits (the real client of a WebSocket, through trusted proxies).
+      # A list of strings. Default: empty. SECURITY: read the description before changing.
+      allowed_addresses: []
+
+      # Keys a client may offer before it is disconnected.
+      # Range 1 to 64. Default: 6. SECURITY: read the description before changing.
+      max_attempts: 6
 
 # Diagnostic output.
 logging:

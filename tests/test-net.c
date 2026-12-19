@@ -6,6 +6,7 @@
 
 #include <librecraft.h>
 
+#include <glib/gstdio.h>
 #include <string.h>
 #include <sys/socket.h>
 
@@ -390,6 +391,81 @@ test_address_srv(void)
 	g_object_unref(fake);
 }
 
+/*
+ * the player's keys: keys/ beside the configuration file unless set,
+ * made there (never twice under one name), offered in name order, with
+ * files that are not keys skipped
+ */
+static void
+test_auth_keys(void)
+{
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *tmp = g_dir_make_tmp("craft-keys-XXXXXX", &error);
+	g_autofree gchar *config_path = g_build_filename(tmp, "config.yaml", NULL);
+	g_autofree gchar *want_dir = g_build_filename(tmp, "keys", NULL);
+	g_autofree gchar *dir = NULL;
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *junk = NULL;
+	g_autofree gchar *custom = g_build_filename(tmp, "elsewhere", NULL);
+	g_autofree gchar *custom_got = NULL;
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(LrgAuthKey) main_key = NULL;
+	g_autoptr(LrgAuthKey) work_key = NULL;
+	g_autoptr(LrgAuthKeyring) ring = NULL;
+
+	g_assert_no_error(error);
+	craft_config_set_path(config, config_path);
+	craft_config_set_string(config, "client.player.name", "Tester_1", NULL);
+	dir = craft_auth_get_keys_directory(config);
+	g_assert_cmpstr(dir, ==, want_dir);
+
+	main_key = craft_auth_generate_key(config, NULL, &path, &error);
+	g_assert_no_error(error);
+	g_assert_nonnull(main_key);
+	g_assert_true(g_str_has_suffix(path, "/keys/" CRAFT_AUTH_DEFAULT_KEY));
+	g_assert_cmpstr(lrg_auth_key_get_comment(main_key), ==, "Tester_1@librecraft");
+	work_key = craft_auth_generate_key(config, "a_work", NULL, &error);
+	g_assert_no_error(error);
+	g_assert_null(craft_auth_generate_key(config, NULL, NULL, &error));
+	g_assert_error(error, LRG_AUTH_ERROR, LRG_AUTH_ERROR_EXISTS);
+	g_clear_error(&error);
+	junk = g_build_filename(want_dir, "README", NULL);
+	g_assert_true(g_file_set_contents(junk, "my keys", -1, NULL));
+
+	ring = craft_auth_load_keyring(config, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(lrg_auth_keyring_get_n_keys(ring), ==, 2);
+	g_assert_true(lrg_auth_key_equal(lrg_auth_keyring_get_key(ring, 0), work_key));
+	g_assert_true(lrg_auth_key_equal(lrg_auth_keyring_get_key(ring, 1), main_key));
+	g_assert_cmpuint(lrg_auth_keyring_get_skipped(ring)->len, ==, 1);
+
+	/* a directory of one's own; ~/ is home */
+	craft_config_set_string(config, "client.auth.keys_directory", custom, NULL);
+	custom_got = craft_auth_get_keys_directory(config);
+	g_assert_cmpstr(custom_got, ==, custom);
+	craft_config_set_string(config, "client.auth.keys_directory", "~/lc-keys", NULL);
+	{
+		g_autofree gchar *home = craft_auth_get_keys_directory(config);
+		g_autofree gchar *want = g_build_filename(g_get_home_dir(), "lc-keys", NULL);
+
+		g_assert_cmpstr(home, ==, want);
+	}
+	{
+		g_autofree gchar *f1 = g_build_filename(want_dir, CRAFT_AUTH_DEFAULT_KEY, NULL);
+		g_autofree gchar *f2 = g_build_filename(want_dir, CRAFT_AUTH_DEFAULT_KEY ".pub", NULL);
+		g_autofree gchar *f3 = g_build_filename(want_dir, "a_work", NULL);
+		g_autofree gchar *f4 = g_build_filename(want_dir, "a_work.pub", NULL);
+
+		g_remove(f1);
+		g_remove(f2);
+		g_remove(f3);
+		g_remove(f4);
+		g_remove(junk);
+		g_rmdir(want_dir);
+		g_rmdir(tmp);
+	}
+}
+
 int
 main(
 	int   argc,
@@ -403,5 +479,6 @@ main(
 	g_test_add_func("/net/connection/socket-pair", test_socket_pair);
 	g_test_add_func("/net/address/parse", test_address_parse);
 	g_test_add_func("/net/address/srv", test_address_srv);
+	g_test_add_func("/net/auth-keys", test_auth_keys);
 	return g_test_run();
 }

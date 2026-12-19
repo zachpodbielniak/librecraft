@@ -47,9 +47,10 @@ struct _CraftConnectionInterface
 	                                  const gchar  *reason);
 	gboolean      (*is_closed)       (CraftConnection *self);
 	const gchar * (*get_description) (CraftConnection *self);
+	const gchar * (*get_peer_address) (CraftConnection *self);
 
 	/*< private >*/
-	gpointer _reserved[8];
+	gpointer _reserved[7];
 };
 
 void
@@ -72,6 +73,11 @@ craft_connection_close(
 
 gboolean
 craft_connection_is_closed(
+	CraftConnection *self
+);
+
+const gchar *
+craft_connection_get_peer_address(
 	CraftConnection *self
 );
 

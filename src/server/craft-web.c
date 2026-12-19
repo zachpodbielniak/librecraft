@@ -344,6 +344,8 @@ on_websocket(
 	g_atomic_int_inc(&r->web->open_sockets);
 	g_signal_connect_object(ws, "closed", G_CALLBACK(on_socket_closed), r->web, 0);
 	conn = craft_websocket_connection_new_for_socket(ws, r->web->context, desc, r->compress_threshold);
+	/* the real client (through trusted proxies), for the server's address list */
+	craft_websocket_connection_set_peer_address(conn, remote);
 	r->func(r->web, conn, r->user_data);
 }
 

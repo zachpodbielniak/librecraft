@@ -1,0 +1,124 @@
+#+title: Player authentication
+#+description: Who may join a server: anyone, players holding a listed key (SSH-style), or listed addresses
+#+authors: Zach Podbielniak
+#+categories: librecraft docs networking auth
+#+created: 2026-12-19T17:50:00-0500
+#+updated: 2026-12-19T17:50:00-0500
+#+version: 0.1.0
+
+* Why
+:PROPERTIES:
+:CUSTOM_ID: why
+:END:
+Before 0.19 a player was whoever they said they were: anyone could join under an operator's name and be an operator. Since 0.19 (protocol 7) a server decides who may join with one or more methods, any of which lets a player in:
+
+| Method | A player is in when |
+|--------+---------------------|
+| =none= | always (the default: a server works as before) |
+| =key= | they prove they hold a private key the server lists, by signing a fresh challenge, as SSH does |
+| =address= | they connect from a listed address or network (a LAN, a VPN) |
+
+The single-player host (the in-process connection of the integrated server) is always in. The pieces are libregnum's player-authentication module (=LrgAuthKey=, =LrgAuthKeyring=, =LrgAuthAuthorizedKeys=, =LrgAuthPolicy=, libregnum 0.25), so other games on the engine get the same thing.
+
+* Server: setting it up
+:PROPERTIES:
+:CUSTOM_ID: server
+:END:
+In =server.yaml=:
+
+#+begin_src yaml
+server:
+  access:
+    auth:
+      methods: [key, address]            # either lets a player in
+      authorized_keys: 'authorized_keys' # beside server.yaml
+      allowed_addresses: ['192.168.1.0/24', '::1']
+      max_attempts: 6
+#+end_src
+
+The server says how it admits players at startup (=auth: key, address (3 keys in /srv/librecraft/authorized_keys, 2 addresses)=). A method or an address that does not parse stops the server instead of starting it open.
+
+** authorized_keys
+OpenSSH's format: one public key per line as a player's =.pub= file has it, =#= comments allowed. =name="alice"= before a key ties it to that player name (any case); a key without it may join under any name. A key may appear on several lines for several names.
+
+#+begin_example
+# alice's laptop and desktop
+name="alice" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwHAhIh... alice@librecraft
+name="alice" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPvrx5oh... alice@desktop
+# the build bot, any name
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq1c... bot
+#+end_example
+
+Edits apply at the next join (the file is read again when it changes); no restart. Only Ed25519 keys are accepted.
+
+** Commands (operators and the console)
+| Command | Does |
+|---------+------|
+| =/auth= | how players are admitted, how many keys and addresses |
+| =/auth keys= | every listed key: its name, fingerprint and comment |
+| =/auth add NAME ssh-ed25519 KEY [comment]= | appends =name="NAME" KEY= to the file (comments and order kept) |
+| =/auth reload= | reads the file now |
+
+The log says who got in with which key (=alice proved their key SHA256:... (alice@laptop) from [203.0.113.4]:51234=) and every refused key with why (not listed, listed for another name, a bad signature).
+
+* Players: keys
+:PROPERTIES:
+:CUSTOM_ID: client
+:END:
+A player's keys are unencrypted Ed25519 keys in OpenSSH's format in =~/.config/librecraft/keys/= (=client.auth.keys_directory= to choose another), offered to a server that asks in file-name order until one is accepted, as SSH offers its keys.
+
+#+begin_src bash
+librecraft --generate-key            # keys/id_ed25519 and id_ed25519.pub; prints the public line
+librecraft --generate-key=work       # another key, offered after id_ed25519 (file-name order)
+librecraft --list-keys               # what servers will be offered, in order
+#+end_src
+
+Or in the game: Multiplayer → *Keys...* lists the keys (with fingerprints), *Generate Key* makes one and puts its public line on the clipboard, *Copy Public Key* copies the selected one. Send the public line (never the private file) to the server's operator.
+
+An existing SSH key works: copy an unencrypted =~/.ssh/id_ed25519= into the keys directory, or set =client.auth.offer_ssh_key: true= to offer it after your own keys. Keys made by librecraft are ordinary OpenSSH keys (=ssh-keygen -y -f KEY= reads them). Encrypted keys are skipped (the game cannot stop to ask for a passphrase): remove the passphrase with =ssh-keygen -p= first. Files in the directory that are not keys are skipped and logged.
+
+When a server accepts none of the keys, the game says so and how to fix it: with no keys, how to make one; otherwise that the operator needs one of your public keys.
+
+[[file:../images/m13-keys.png]]
+
+* The exchange (protocol 7)
+:PROPERTIES:
+:CUSTOM_ID: protocol
+:END:
+#+begin_example
+client                                              server
+HELLO (version, name, game version)        ──▶     version, name, room, whitelist;
+                                                    host / listed address / method none: WELCOME
+                                           ◀──     AUTH_CHALLENGE (32-byte nonce, "librecraft-join-v1")
+AUTH_KEY (public line, signature, fingerprint) ─▶  listed for this name? signature right?
+                                           ◀──     WELCOME, or AUTH_REFUSED (attempts left) → next key
+...                                                after max_attempts: disconnected
+VIEW_DISTANCE (after WELCOME since protocol 7)
+#+end_example
+
+- The signature covers =lrg_auth_build_message("librecraft-join-v1", nonce, player name)=: a fixed prefix and each field length-prefixed. A fresh nonce per connection means a recorded signature cannot be replayed; the name inside means a key tied to alice cannot be used to join as bob; the context means a signature for librecraft is worthless anywhere else.
+- The client is only told that a key was refused, never why (the log has that).
+- The whole handshake has 10 seconds.
+- Without TLS a man in the middle could relay the exchange to the real server, as with any challenge on a plain connection; for a server on the internet use =wss://= through an HTTPS proxy (see [[file:web.org][the web listener]]) or a tunnel.
+
+* Addresses
+:PROPERTIES:
+:CUSTOM_ID: addresses
+:END:
+The address method looks at the connection's peer: the remote IP for TCP, and for a WebSocket the real client a trusted proxy names (=server.web.trusted_proxies=, see [[file:web.org::#proxies][real client addresses]]). Entries are addresses (=10.0.0.5=, =::1=) or networks (=10.0.0.0/8=); an IPv4 client on an IPv6 socket (=::ffff:10.0.0.5=) matches its IPv4 entry. Without =address= in the methods the list is not used.
+
+* Security notes
+:PROPERTIES:
+:CUSTOM_ID: auth-security
+:END:
+- The in-process single-player host is recognised by its connection type, never by a missing address: a remote connection whose address cannot be read is treated as the address "unknown", which no list matches.
+- The client answers a challenge only while it is joining, and only for the context =librecraft-join-v1=; any other context is ignored, so a server cannot collect signatures meant for something else.
+- A key line over 4096 bytes is refused before it is decoded; an unreadable authorized_keys file on reload empties the list (a removed key is never still admitted); =/auth add= starts a new line when the file does not end with one.
+- *Known limit:* the signature covers the nonce, the context and the player name but not the connection, so a malicious server a player chooses to join can relay another server's challenge to that player and join it as them (as with any challenge-response without channel binding). Only join servers you trust; the keys themselves are never exposed.
+- The address method believes what =server.web.trusted_proxies= say (=CF-Connecting-IP= and =X-Real-IP= before =X-Forwarded-For=): list only proxies that overwrite those headers, and do not put a proxy's own address in =allowed_addresses=.
+
+* Tests
+:PROPERTIES:
+:CUSTOM_ID: tests
+:END:
+=/server/auth-keys= (two keys, the second accepted; a key tied to another name; unknown keys up to the limit; no keys; a reply that is not a key; a key added to the file while the server runs; the in-process host), =/server/auth-addresses= (outside the list refused without a challenge; keys or addresses with the address listed; bad methods and addresses stop the server), =/net/auth-keys= (the keys directory, generating, the order, skipped files). libregnum's =tests/test-auth.c= covers the keys, keyrings, lists and policies themselves.

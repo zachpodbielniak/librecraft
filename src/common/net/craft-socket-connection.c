@@ -26,6 +26,7 @@ struct _CraftSocketConnection
 
 	GIOStream    *stream;       /* (owned) */
 	gchar        *description;  /* (owned) */
+	gchar        *peer_address; /* (owned) (nullable) the remote IP */
 	gsize         compress_threshold;
 
 	GAsyncQueue  *inbound;      /* (owned) element-type CraftPacket */
@@ -241,6 +242,13 @@ craft_socket_connection_get_description(
 	return CRAFT_SOCKET_CONNECTION(conn)->description;
 }
 
+static const gchar *
+craft_socket_connection_get_peer_address(
+	CraftConnection *conn
+){
+	return CRAFT_SOCKET_CONNECTION(conn)->peer_address;
+}
+
 static void
 craft_socket_connection_iface_init(
 	CraftConnectionInterface *iface
@@ -250,6 +258,7 @@ craft_socket_connection_iface_init(
 	iface->close = craft_socket_connection_close;
 	iface->is_closed = craft_socket_connection_is_closed;
 	iface->get_description = craft_socket_connection_get_description;
+	iface->get_peer_address = craft_socket_connection_get_peer_address;
 }
 
 /* ── GObject ─────────────────────────────────────────────────────────── */
@@ -285,6 +294,7 @@ craft_socket_connection_finalize(
 	g_clear_object(&self->stream);
 	g_clear_object(&self->cancellable);
 	g_clear_pointer(&self->description, g_free);
+	g_clear_pointer(&self->peer_address, g_free);
 	g_clear_pointer(&self->inbound, g_async_queue_unref);
 	if (self->outbound != NULL)
 	{
@@ -344,6 +354,22 @@ craft_socket_connection_new(
 	self->stream = g_object_ref(stream);
 	self->description = g_strdup(description != NULL ? description : "remote");
 	self->compress_threshold = compress_threshold;
+	{
+		/* the remote IP, for the server's address list (TLS wraps the socket) */
+		GIOStream *base = stream;
+		g_autoptr(GSocketAddress) remote = NULL;
+
+		if (G_IS_TLS_CONNECTION(stream))
+			g_object_get(stream, "base-io-stream", &base, NULL);
+		else
+			g_object_ref(base);
+		if (G_IS_SOCKET_CONNECTION(base))
+			remote = g_socket_connection_get_remote_address(G_SOCKET_CONNECTION(base), NULL);
+		if (remote != NULL && G_IS_INET_SOCKET_ADDRESS(remote))
+			self->peer_address = g_inet_address_to_string(
+				g_inet_socket_address_get_address(G_INET_SOCKET_ADDRESS(remote)));
+		g_object_unref(base);
+	}
 	if (G_IS_SOCKET_CONNECTION(stream))
 	{
 		GSocket *sock = g_socket_connection_get_socket(G_SOCKET_CONNECTION(stream));

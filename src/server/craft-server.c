@@ -1721,11 +1721,204 @@ accept_player(
 	g_signal_emit(self, signals[SIGNAL_PLAYER_JOINED], 0, name);
 }
 
+/* ── authentication ──────────────────────────────────────────────────── */
+
+/* the longest public key line (key type, base64, comment) a client may offer */
+#define MAX_AUTH_LINE (4096)
+
+/* a connection that was sent a challenge and is offering keys */
+typedef struct
+{
+	gchar   *name;      /* the player name from its HELLO */
+	GBytes  *nonce;     /* the challenge it signs */
+	guint    attempts;  /* keys offered so far */
+} AuthWait;
+
+static void
+auth_wait_free(
+	gpointer data
+){
+	AuthWait *w = data;
+
+	g_free(w->name);
+	g_bytes_unref(w->nonce);
+	g_free(w);
+}
+
+/*
+ * config_relative_path:
+ *
+ * @file as given, or (relative) beside the configuration file (the
+ * working directory without one).
+ */
+static gchar *
+config_relative_path(
+	CraftServer *self,
+	const gchar *file
+){
+	const gchar *config_path = craft_config_get_path(self->config);
+	g_autofree gchar *dir = NULL;
+
+	if (file == NULL || file[0] == '\0')
+		return NULL;
+	if (g_path_is_absolute(file))
+		return g_strdup(file);
+	dir = (config_path != NULL) ? g_path_get_dirname(config_path) : g_get_current_dir();
+	return g_build_filename(dir, file, NULL);
+}
+
+/*
+ * setup_auth:
+ *
+ * server.access.auth: the methods, the authorized keys and the address
+ * list, as an LrgAuthPolicy (libregnum) the global tick uses.  A method
+ * or address that does not parse stops the server: an operator who meant
+ * to lock it down must not find it open.
+ */
+static gboolean
+setup_auth(
+	CraftServer  *self,
+	GError      **error
+){
+	g_auto(GStrv) methods = craft_config_get_string_list(self->config, "server.access.auth.methods");
+	g_auto(GStrv) addresses = craft_config_get_string_list(self->config, "server.access.auth.allowed_addresses");
+	g_autofree gchar *joined = g_strjoinv(",", methods);
+	g_autofree gchar *file = craft_config_get_string(self->config, "server.access.auth.authorized_keys");
+	g_autoptr(LrgAuthAuthorizedKeys) keys = lrg_auth_authorized_keys_new();
+	g_autoptr(GError) local = NULL;
+	LrgAuthMethods m;
+	GPtrArray *skipped;
+	guint i;
+
+	if (!lrg_auth_methods_from_string(joined, &m, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG, "server.access.auth.methods: %s", local->message);
+		return FALSE;
+	}
+	self->auth = lrg_auth_policy_new(m);
+	for (i = 0; addresses[i] != NULL; i++)
+	{
+		if (addresses[i][0] == '\0')
+			continue;
+		if (!lrg_auth_policy_add_address(self->auth, addresses[i], &local))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG, "server.access.auth.allowed_addresses: %s",
+			            local->message);
+			return FALSE;
+		}
+	}
+	self->auth_keys_path = config_relative_path(self, file);
+	if (self->auth_keys_path != NULL &&
+	    !lrg_auth_authorized_keys_load_file(keys, self->auth_keys_path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG, "server.access.auth.authorized_keys: %s", local->message);
+		return FALSE;
+	}
+	skipped = lrg_auth_authorized_keys_get_skipped(keys);
+	for (i = 0; i < skipped->len; i++)
+		g_warning("%s: %s (skipped)", self->auth_keys_path, (const gchar *)g_ptr_array_index(skipped, i));
+	lrg_auth_policy_set_authorized_keys(self->auth, keys);
+	self->auth_max_attempts = (guint)craft_config_get_int(self->config, "server.access.auth.max_attempts");
+
+	if (m & LRG_AUTH_METHOD_NONE)
+		g_message("auth: none (anyone may join)");
+	else
+		g_message("auth: %s%s%s (%u key%s in %s, %u address%s)", (m & LRG_AUTH_METHOD_KEY) ? "key" : "",
+		          (m & LRG_AUTH_METHOD_KEY) && (m & LRG_AUTH_METHOD_ADDRESS) ? ", " : "",
+		          (m & LRG_AUTH_METHOD_ADDRESS) ? "address" : "", lrg_auth_authorized_keys_get_n_entries(keys),
+		          lrg_auth_authorized_keys_get_n_entries(keys) == 1 ? "" : "s",
+		          self->auth_keys_path != NULL ? self->auth_keys_path : "(none)",
+		          lrg_auth_policy_get_n_addresses(self->auth), lrg_auth_policy_get_n_addresses(self->auth) == 1 ? "" : "es");
+	return TRUE;
+}
+
+/*
+ * admission_refusal:
+ *
+ * Why @name may not join right now (taken, full, not whitelisted), or
+ * %NULL.  Checked at the hello and again once a key is accepted (a
+ * player may have joined under the name meanwhile).
+ */
+static const gchar *
+admission_refusal(
+	CraftServer *self,
+	const gchar *name
+){
+	if (find_session_by_name(self, name) != NULL)
+		return "a player with that name is already online";
+	if (g_hash_table_size(self->sessions) >= self->max_players)
+		return "the server is full";
+	if (craft_config_get_boolean(self->config, "server.access.whitelist_enabled") &&
+	    !in_list(self->config, "server.access.whitelist", name) && g_strcmp0(self->owner, name) != 0)
+		return "you are not on the whitelist";
+	return NULL;
+}
+
+/*
+ * check_offered_key:
+ *
+ * An AUTH_KEY from a challenged connection.  Returns TRUE when it let the
+ * player in; otherwise either tells the client to try its next key or
+ * sets @out_refuse once its attempts are used up.
+ */
+static gboolean
+check_offered_key(
+	CraftServer   *self,
+	CraftConnection *c,
+	AuthWait      *wait,
+	CraftPacket   *packet,
+	const gchar  **out_refuse
+){
+	g_autoptr(GVariant) sig_v = NULL;
+	g_autoptr(GBytes) signature = NULL;
+	g_autoptr(LrgAuthKey) key = NULL;
+	g_autofree gchar *fp = NULL;
+	const gchar *line = NULL;
+	const gchar *claimed = NULL;
+	LrgAuthResult result;
+	guint left;
+
+	g_variant_get(craft_packet_get_body(packet), "(&s@ay&s)", &line, &sig_v, &claimed);
+	signature = g_variant_get_data_as_bytes(sig_v);
+	/*
+	 * Fix: CWE-400 (resource exhaustion): a pre-login client may send packets up to
+	 * CRAFT_PACKET_MAX_SIZE; a public key line is ~100 bytes, so a long one is
+	 * rejected before any base64 decoding or copying.
+	 */
+	if (strlen(line) > MAX_AUTH_LINE)
+		result = LRG_AUTH_RESULT_MALFORMED;
+	else
+		result = lrg_auth_policy_check_key(self->auth, CRAFT_AUTH_CONTEXT, wait->nonce, wait->name, line, signature, &key);
+	fp = (key != NULL) ? lrg_auth_key_get_fingerprint(key) : g_strdup("?");
+	if (result == LRG_AUTH_RESULT_ACCEPTED)
+	{
+		g_message("%s proved their key %s (%s) from %s", wait->name, fp,
+		          lrg_auth_key_get_comment(key) != NULL ? lrg_auth_key_get_comment(key) : "no comment",
+		          craft_connection_get_description(c));
+		return TRUE;
+	}
+	wait->attempts++;
+	g_message("%s offered key %s from %s: %s", wait->name, fp, craft_connection_get_description(c),
+	          lrg_auth_result_to_string(result));
+	if (wait->attempts >= self->auth_max_attempts)
+	{
+		*out_refuse = "none of your keys is accepted here";
+		return FALSE;
+	}
+	left = self->auth_max_attempts - wait->attempts;
+	craft_connection_send(c, craft_packet_new_printf(CRAFT_PACKET_AUTH_REFUSED, "(us)", left,
+	                                                 "this key is not accepted"));
+	return FALSE;
+}
+
 /*
  * pump_handshakes:
  *
- * New connections must send a HELLO with our protocol version and a valid
- * name, within a few seconds, before they become players.
+ * New connections: a HELLO (version, name, room on the server), then the
+ * auth policy: the single-player host, a listed address or a server open
+ * to all is in at once; otherwise, if keys are taken, the connection gets
+ * a challenge and offers keys (AUTH_KEY) until one is accepted or its
+ * attempts run out.  Everything in HANDSHAKE_TIMEOUT_US.
  */
 static void
 pump_handshakes(
@@ -1743,13 +1936,14 @@ pump_handshakes(
 	for (i = 0; i < self->handshakes->len;)
 	{
 		CraftConnection *c = g_ptr_array_index(self->handshakes, i);
-		g_autoptr(CraftPacket) hello = craft_connection_receive(c, 0);
+		AuthWait *wait = g_hash_table_lookup(self->auth_waits, c);
+		g_autoptr(CraftPacket) packet = craft_connection_receive(c, 0);
 		const gchar *refuse = NULL;
 		g_autofree gchar *refuse_owned = NULL;
+		g_autofree gchar *name = NULL;
 		guint version;
-		const gchar *name = NULL;
 
-		if (hello == NULL)
+		if (packet == NULL)
 		{
 			gint64 *started = g_hash_table_lookup(self->handshake_started, c);
 
@@ -1763,29 +1957,76 @@ pump_handshakes(
 				continue;
 			}
 		}
-		else if (craft_packet_get_packet_type(hello) != CRAFT_PACKET_HELLO)
+		else if (wait != NULL)
+		{
+			/* challenged: only keys now */
+			if (craft_packet_get_packet_type(packet) != CRAFT_PACKET_AUTH_KEY)
+				refuse = "expected a key";
+			else if (check_offered_key(self, c, wait, packet, &refuse))
+				name = g_strdup(wait->name);
+			else if (refuse == NULL)
+			{
+				i++;
+				continue;
+			}
+		}
+		else if (craft_packet_get_packet_type(packet) != CRAFT_PACKET_HELLO)
 		{
 			refuse = "expected a hello";
 		}
 		else
 		{
-			g_variant_get(craft_packet_get_body(hello), "(u&s&s)", &version, &name, NULL);
+			const gchar *hello_name = NULL;
+
+			g_variant_get(craft_packet_get_body(packet), "(u&s&s)", &version, &hello_name, NULL);
 			if (version != CRAFT_PROTOCOL_VERSION)
 				refuse = refuse_owned = g_strdup_printf("protocol version %u, this server speaks %u",
 				                                        version, CRAFT_PROTOCOL_VERSION);
-			else if (!valid_name(name))
+			else if (!valid_name(hello_name))
 				refuse = "names are 3 to 16 letters, digits or underscores";
-			else if (find_session_by_name(self, name) != NULL)
-				refuse = "a player with that name is already online";
-			else if (g_hash_table_size(self->sessions) >= self->max_players)
-				refuse = "the server is full";
-			else if (craft_config_get_boolean(self->config, "server.access.whitelist_enabled") &&
-			         !in_list(self->config, "server.access.whitelist", name) &&
-			         g_strcmp0(self->owner, name) != 0)
-				refuse = "you are not on the whitelist";
+			else
+				refuse = admission_refusal(self, hello_name);
+			if (refuse == NULL)
+			{
+				const gchar *address = craft_connection_get_peer_address(c);
+
+				/*
+				 * The in-process host is always in, and only it.  Fix: CWE-287 / CWE-636
+				 * (fail open): a missing peer address used to mean "the host", so a remote
+				 * connection whose address could not be read (a socket that is not an
+				 * inet socket, one already reset) skipped authentication.  The host is
+				 * now recognised by its type; anything else without an address is
+				 * judged as "unknown", which no address list matches.
+				 */
+				if (CRAFT_IS_LOCAL_CONNECTION(c) ||
+				    lrg_auth_policy_allows_address(self->auth, address != NULL ? address : "unknown"))
+					name = g_strdup(hello_name);
+				else if (lrg_auth_policy_wants_key(self->auth, address != NULL ? address : "unknown"))
+				{
+					AuthWait *w = g_new0(AuthWait, 1);
+					g_autoptr(GBytes) nonce = lrg_auth_new_nonce();
+
+					w->name = g_strdup(hello_name);
+					w->nonce = g_bytes_ref(nonce);
+					g_hash_table_insert(self->auth_waits, c, w);
+					craft_connection_send(c, craft_packet_new_printf(CRAFT_PACKET_AUTH_CHALLENGE, "(@ays)",
+						g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, nonce, TRUE), CRAFT_AUTH_CONTEXT));
+					i++;
+					continue;
+				}
+				else
+				{
+					refuse = "this server admits listed addresses only";
+				}
+			}
 		}
 
+		/* in by key: someone may have taken the name or the last slot meanwhile */
+		if (refuse == NULL && name != NULL && wait != NULL)
+			refuse = admission_refusal(self, name);
+
 		g_ptr_array_remove_index(self->handshakes, i);
+		g_hash_table_remove(self->auth_waits, c);
 		if (refuse == NULL)
 			accept_player(self, c, name);
 		else
@@ -2194,6 +2435,122 @@ pump_late_replies(
 }
 
 /*
+ * auth_command:
+ *
+ * /auth (operators): how players get in, the listed keys, adding a key
+ * (appended to the authorized_keys file, tied to a name) and reloading.
+ */
+static void
+auth_command(
+	CraftServer  *self,
+	CraftSession *from,
+	gint          argc,
+	gchar       **argv
+){
+	LrgAuthAuthorizedKeys *keys = lrg_auth_policy_get_authorized_keys(self->auth);
+	const gchar *sub = (argc >= 2) ? argv[1] : "";
+	g_autoptr(GError) error = NULL;
+	guint i;
+
+	if (sub[0] == '\0')
+	{
+		LrgAuthMethods m = lrg_auth_policy_get_methods(self->auth);
+
+		reply(self, from, "auth: %s%s%s%s%s; %u key%s, %u address%s listed (/auth keys, /auth add NAME KEY, /auth reload)",
+		      (m & LRG_AUTH_METHOD_NONE) ? "none " : "", (m & LRG_AUTH_METHOD_KEY) ? "key " : "",
+		      (m & LRG_AUTH_METHOD_ADDRESS) ? "address " : "", self->auth_keys_path != NULL ? "from " : "",
+		      self->auth_keys_path != NULL ? self->auth_keys_path : "", lrg_auth_authorized_keys_get_n_entries(keys),
+		      lrg_auth_authorized_keys_get_n_entries(keys) == 1 ? "" : "s", lrg_auth_policy_get_n_addresses(self->auth),
+		      lrg_auth_policy_get_n_addresses(self->auth) == 1 ? "" : "es");
+	}
+	else if (g_strcmp0(sub, "keys") == 0)
+	{
+		lrg_auth_authorized_keys_reload_if_changed(keys, NULL);
+		reply(self, from, "%u authorized key%s:", lrg_auth_authorized_keys_get_n_entries(keys),
+		      lrg_auth_authorized_keys_get_n_entries(keys) == 1 ? "" : "s");
+		for (i = 0; i < lrg_auth_authorized_keys_get_n_entries(keys); i++)
+		{
+			const gchar *who = NULL;
+			LrgAuthKey *k = lrg_auth_authorized_keys_get_entry(keys, i, &who);
+			g_autofree gchar *fp = lrg_auth_key_get_fingerprint(k);
+
+			reply(self, from, "  %s  %s  %s", who != NULL ? who : "(any name)", fp,
+			      lrg_auth_key_get_comment(k) != NULL ? lrg_auth_key_get_comment(k) : "");
+		}
+	}
+	else if (g_strcmp0(sub, "reload") == 0)
+	{
+		if (self->auth_keys_path == NULL ||
+		    !lrg_auth_authorized_keys_load_file(keys, self->auth_keys_path, &error))
+			reply(self, from, "auth: %s", error != NULL ? error->message : "no authorized_keys file is set");
+		else
+			reply(self, from, "auth: %u keys from %s", lrg_auth_authorized_keys_get_n_entries(keys),
+			      self->auth_keys_path);
+	}
+	else if (g_strcmp0(sub, "add") == 0 && argc >= 5)
+	{
+		g_autofree gchar *line = g_strjoinv(" ", argv + 3);
+		g_autoptr(LrgAuthKey) key = NULL;
+		g_autofree gchar *pub = NULL;
+		g_autofree gchar *entry = NULL;
+		g_autofree gchar *fp = NULL;
+		g_autoptr(GFile) file = NULL;
+		g_autoptr(GFileOutputStream) out = NULL;
+
+		if (!valid_name(argv[2]))
+		{
+			reply(self, from, "auth: %s is not a player name", argv[2]);
+			return;
+		}
+		key = lrg_auth_key_new_from_public_line(line, &error);
+		if (key == NULL)
+		{
+			reply(self, from, "auth: %s", error->message);
+			return;
+		}
+		if (self->auth_keys_path == NULL)
+		{
+			reply(self, from, "auth: server.access.auth.authorized_keys is empty");
+			return;
+		}
+		/* appended, so the operator's comments and order stay */
+		pub = lrg_auth_key_get_public_line(key);
+		/*
+		 * Fix: CWE-93 (line format): when the file's last line has no newline the
+		 * entry would be glued onto it as that line's comment, and the new key
+		 * would silently not be listed.  Start on a fresh line in that case.
+		 * (@argv[2] is a validated player name and @pub is rebuilt from the parsed
+		 * key with control characters stripped, so neither can carry a newline or
+		 * a quote.)
+		 */
+		{
+			g_autofree gchar *existing = NULL;
+			gsize existing_len = 0;
+			gboolean needs_newline;
+
+			needs_newline = g_file_get_contents(self->auth_keys_path, &existing, &existing_len, NULL) &&
+			                existing_len > 0 && existing[existing_len - 1] != '\n';
+			entry = g_strdup_printf("%sname=\"%s\" %s\n", needs_newline ? "\n" : "", argv[2], pub);
+		}
+		file = g_file_new_for_path(self->auth_keys_path);
+		out = g_file_append_to(file, G_FILE_CREATE_NONE, NULL, &error);
+		if (out == NULL || !g_output_stream_write_all(G_OUTPUT_STREAM(out), entry, strlen(entry), NULL, NULL, &error) ||
+		    !g_output_stream_close(G_OUTPUT_STREAM(out), NULL, &error))
+		{
+			reply(self, from, "auth: %s", error->message);
+			return;
+		}
+		lrg_auth_authorized_keys_load_file(keys, self->auth_keys_path, NULL);
+		fp = lrg_auth_key_get_fingerprint(key);
+		reply(self, from, "auth: %s may join with %s", argv[2], fp);
+	}
+	else
+	{
+		reply(self, from, "usage: /auth, /auth keys, /auth reload, /auth add NAME ssh-ed25519 KEY [comment]");
+	}
+}
+
+/*
  * run_command:
  *
  * The commands of a server: typed in chat with a leading `/`, or on the
@@ -2221,7 +2578,7 @@ run_command(
 		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
-		                  "kick <player> [reason], portal <code|password|users|add|role|remove|setup>");
+		                  "kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
 		if (g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
@@ -2272,6 +2629,10 @@ run_command(
 	else if (!op)
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
+	}
+	else if (g_strcmp0(cmd, "auth") == 0)
+	{
+		auth_command(self, from, argc, argv);
 	}
 	else if (g_strcmp0(cmd, "kick") == 0 && argc >= 2)
 	{
@@ -3564,6 +3925,9 @@ craft_server_finalize(
 ){
 	CraftServer *self = CRAFT_SERVER(object);
 
+	g_clear_object(&self->auth);
+	g_clear_pointer(&self->auth_keys_path, g_free);
+	g_clear_pointer(&self->auth_waits, g_hash_table_unref);
 	g_clear_object(&self->portal);
 	g_clear_object(&self->map);
 	g_clear_object(&self->portal_accounts);
@@ -3688,6 +4052,7 @@ craft_server_init(
 	self->commands = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, mod_command_free);
 	self->pending = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	self->pending_saves = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, save_item_release);
+	self->auth_waits = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, auth_wait_free);
 }
 
 /* ── public API ──────────────────────────────────────────────────────── */
@@ -3782,6 +4147,8 @@ craft_server_start(
 		            "region_merge_radius x region_section_size must keep regions 64 blocks apart (2 chunks)");
 		return FALSE;
 	}
+	if (!setup_auth(self, error))
+		return FALSE;
 	if (!open_world(self, error))
 		return FALSE;
 

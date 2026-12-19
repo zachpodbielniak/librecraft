@@ -29,6 +29,16 @@ typedef struct
 	gint          last_change[4];
 	guint16       last_state;    /* the state of the last block change */
 	gchar        *mode;
+	/* key authentication: the keys it offers in order, as the game client does */
+	LrgAuthKeyring *keys;        /* (nullable) */
+	gchar        *name;          /* the name it said hello with */
+	GBytes       *nonce;
+	gchar        *context;
+	guint         next_key;
+	guint         challenges;
+	guint         refusals;
+	gboolean      junk_reply;    /* answer a challenge with a chat line instead */
+	GBytes       *replay_nonce;  /* (unowned) (nullable) sign this (another connection's) nonce instead */
 } Bot;
 
 static gchar *
@@ -113,7 +123,40 @@ bot_free(
 	g_ptr_array_unref(b->chat);
 	g_hash_table_unref(b->players);
 	g_free(b->mode);
+	g_clear_object(&b->keys);
+	g_free(b->name);
+	g_clear_pointer(&b->nonce, g_bytes_unref);
+	g_free(b->context);
 	g_free(b);
+}
+
+/* signs the challenge with the next key; out of keys, hangs up as the client does */
+static void
+bot_offer_key(
+	Bot *b
+){
+	LrgAuthKey *key = (b->keys != NULL) ? lrg_auth_keyring_get_key(b->keys, b->next_key) : NULL;
+	g_autoptr(GBytes) msg = NULL;
+	g_autoptr(GBytes) sig = NULL;
+	g_autofree gchar *line = NULL;
+
+	if (b->junk_reply)
+	{
+		craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "let me in"));
+		return;
+	}
+	if (key == NULL)
+	{
+		craft_connection_close(b->conn, "no key accepted");
+		return;
+	}
+	b->next_key++;
+	msg = lrg_auth_build_message(b->context, (b->replay_nonce != NULL) ? b->replay_nonce : b->nonce, b->name);
+	sig = lrg_auth_key_sign(key, msg, NULL);
+	line = lrg_auth_key_get_public_line(key);
+	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_AUTH_KEY, "(s@ays)", line,
+	                                                       g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, sig, TRUE),
+	                                                       "test"));
 }
 
 /*
@@ -140,6 +183,24 @@ bot_pump(
 		body = craft_packet_get_body(p);
 		switch (craft_packet_get_packet_type(p))
 		{
+		case CRAFT_PACKET_AUTH_CHALLENGE:
+			{
+				g_autoptr(GVariant) nonce = NULL;
+				const gchar *context = NULL;
+
+				g_variant_get(body, "(@ay&s)", &nonce, &context);
+				g_clear_pointer(&b->nonce, g_bytes_unref);
+				g_free(b->context);
+				b->nonce = g_variant_get_data_as_bytes(nonce);
+				b->context = g_strdup(context);
+				b->challenges++;
+				bot_offer_key(b);
+				break;
+			}
+		case CRAFT_PACKET_AUTH_REFUSED:
+			b->refusals++;
+			bot_offer_key(b);
+			break;
 		case CRAFT_PACKET_WELCOME:
 			g_variant_lookup(body, "player-id", "u", &b->id);
 			g_variant_lookup(body, "spawn", "(ddd)", &b->spawn[0], &b->spawn[1], &b->spawn[2]);
@@ -1119,6 +1180,267 @@ test_world_edit(void)
 	rm_rf(dir);
 }
 
+/* ── authentication (protocol 7) ─────────────────────────────────────── */
+
+/* a TCP bot that says hello as @name and holds @keys (taken; nullable) */
+static Bot *
+auth_bot(
+	CraftServer    *server,
+	const gchar    *name,
+	LrgAuthKeyring *keys
+){
+	g_autofree gchar *address = g_strdup_printf("127.0.0.1:%u", craft_server_get_port(server));
+	g_autoptr(GSocketConnection) sock = NULL;
+	Bot *b;
+
+	craft_server_address_connect_async(address, FALSE, 5, NULL, on_connected, &sock);
+	while (sock == NULL)
+		g_main_context_iteration(NULL, TRUE);
+	b = bot_new(craft_socket_connection_new(G_IO_STREAM(sock), name, 256));
+	b->keys = keys;
+	b->name = g_strdup(name);
+	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION, name, "test"));
+	return b;
+}
+
+static LrgAuthKeyring *
+keyring_of(
+	LrgAuthKey *first,
+	...
+) G_GNUC_NULL_TERMINATED;
+
+static LrgAuthKeyring *
+keyring_of(
+	LrgAuthKey *first,
+	...
+){
+	LrgAuthKeyring *ring = lrg_auth_keyring_new();
+	va_list args;
+	LrgAuthKey *k;
+
+	va_start(args, first);
+	for (k = first; k != NULL; k = va_arg(args, LrgAuthKey *))
+		lrg_auth_keyring_add(ring, k);
+	va_end(args);
+	return ring;
+}
+
+static void
+append_key(
+	const gchar *path,
+	const gchar *name,
+	LrgAuthKey  *key
+){
+	g_autofree gchar *old = NULL;
+	g_autofree gchar *line = lrg_auth_key_get_public_line(key);
+	g_autofree gchar *text = NULL;
+
+	if (!g_file_get_contents(path, &old, NULL, NULL))
+		old = g_strdup("# test keys\n");
+	text = g_strdup_printf("%sname=\"%s\" %s\n", old, name, line);
+	g_assert_true(g_file_set_contents(path, text, -1, NULL));
+}
+
+/*
+ * key authentication: a client offering two keys gets in with the second;
+ * a key tied to another name, unknown keys past the attempt limit, no key
+ * at all and a reply that is not a key are refused; a key added to the
+ * file while the server runs works at once; the single-player host (an
+ * in-process connection) needs no key
+ */
+static void
+test_auth_keys(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autofree gchar *keyfile = g_build_filename(dir, "authorized_keys", NULL);
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgAuthKey) alice = lrg_auth_key_generate("alice", NULL);
+	g_autoptr(LrgAuthKey) bob = lrg_auth_key_generate("bob", NULL);
+	g_autoptr(LrgAuthKey) junk1 = lrg_auth_key_generate(NULL, NULL);
+	g_autoptr(LrgAuthKey) junk2 = lrg_auth_key_generate(NULL, NULL);
+	g_autoptr(LrgAuthKey) junk3 = lrg_auth_key_generate(NULL, NULL);
+	const gchar *methods[] = { "key", NULL };
+	Bot *b;
+
+	append_key(keyfile, "Alice_1", alice);
+	g_assert_true(craft_config_set_string_list(config, "server.access.auth.methods", methods, &error));
+	g_assert_true(craft_config_set_string(config, "server.access.auth.authorized_keys", keyfile, &error));
+	g_assert_true(craft_config_set_int(config, "server.access.auth.max_attempts", 3, &error));
+	g_assert_no_error(error);
+	server = craft_server_new(config, dir);
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+
+	/* two keys: the first is not listed, the second is (for this name) */
+	b = auth_bot(server, "Alice_1", keyring_of(bob, alice, NULL));
+	WAIT_FOR(b, b->id != 0);
+	g_assert_cmpuint(b->challenges, ==, 1);
+	g_assert_cmpuint(b->refusals, ==, 1);
+	bot_free(b);
+
+	/* alice's key under another name */
+	b = auth_bot(server, "Mallory", keyring_of(alice, NULL));
+	WAIT_FOR(b, craft_connection_is_closed(b->conn));
+	g_assert_cmpuint(b->id, ==, 0);
+	g_assert_cmpuint(b->refusals, ==, 1);
+	bot_free(b);
+
+	/* unknown keys until the server's limit */
+	b = auth_bot(server, "Spammer", keyring_of(junk1, junk2, junk3, bob, NULL));
+	WAIT_FOR(b, craft_connection_is_closed(b->conn));
+	g_assert_cmpuint(b->id, ==, 0);
+	g_assert_nonnull(strstr(craft_connection_get_close_reason(b->conn), "none of your keys"));
+	g_assert_cmpuint(b->next_key, ==, 3);
+	bot_free(b);
+
+	/* no keys at all */
+	b = auth_bot(server, "Nobody", NULL);
+	WAIT_FOR(b, craft_connection_is_closed(b->conn));
+	g_assert_cmpuint(b->challenges, ==, 1);
+	g_assert_cmpuint(b->id, ==, 0);
+	bot_free(b);
+
+	/* something other than a key */
+	b = auth_bot(server, "Talker", NULL);
+	b->junk_reply = TRUE;
+	WAIT_FOR(b, craft_connection_is_closed(b->conn));
+	g_assert_nonnull(strstr(craft_connection_get_close_reason(b->conn), "expected a key"));
+	bot_free(b);
+
+	/* an operator adds bob's key: it works for the very next join */
+	append_key(keyfile, "Bob_2", bob);
+	b = auth_bot(server, "bob_2", keyring_of(bob, NULL));
+	WAIT_FOR(b, b->id != 0);
+	g_assert_cmpuint(b->refusals, ==, 0);
+	bot_free(b);
+
+	/* the in-process host never needs one */
+	b = join_local(server, "Host");
+	WAIT_FOR(b, b->id != 0);
+	g_assert_cmpuint(b->challenges, ==, 0);
+	bot_free(b);
+
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
+/*
+ * a signature made for one connection's challenge is worthless on another
+ * (the nonce is fresh per challenge), and a challenge's own context and
+ * name are signed (replay, CWE-294)
+ */
+static void
+test_auth_replay(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autofree gchar *keyfile = g_build_filename(dir, "authorized_keys", NULL);
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgAuthKey) alice = lrg_auth_key_generate("alice", NULL);
+	const gchar *methods[] = { "key", NULL };
+	Bot *first;
+	Bot *second;
+
+	append_key(keyfile, "Alice_1", alice);
+	g_assert_true(craft_config_set_string_list(config, "server.access.auth.methods", methods, &error));
+	g_assert_true(craft_config_set_string(config, "server.access.auth.authorized_keys", keyfile, &error));
+	server = craft_server_new(config, dir);
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+
+	/* an eavesdropper's connection that only collects a nonce */
+	first = auth_bot(server, "Alice_1", NULL);
+	first->junk_reply = TRUE;
+	WAIT_FOR(first, first->nonce != NULL);
+	g_assert_nonnull(first->nonce);
+
+	/* the key's owner would sign this for the first connection; offering it on a second fails */
+	second = auth_bot(server, "Alice_1", keyring_of(alice, NULL));
+	second->replay_nonce = first->nonce;
+	WAIT_FOR(second, craft_connection_is_closed(second->conn));
+	g_assert_cmpuint(second->id, ==, 0);
+	bot_free(second);
+	bot_free(first);
+
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
+/* address authentication, alone and beside keys; bad settings stop the server */
+static void
+test_auth_addresses(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(GError) error = NULL;
+	const gchar *addr_only[] = { "address", NULL };
+	const gchar *both[] = { "key", "address", NULL };
+	const gchar *elsewhere[] = { "10.0.0.0/8", NULL };
+	const gchar *local[] = { "10.0.0.0/8", "127.0.0.1", NULL };
+	const gchar *bad_method[] = { "password", NULL };
+	const gchar *bad_address[] = { "not-an-address", NULL };
+	Bot *b;
+
+	/* only 10/8: a connection from 127.0.0.1 is turned away without a challenge */
+	{
+		g_autoptr(CraftConfig) config = test_config("flat");
+		g_autoptr(CraftServer) server = NULL;
+
+		craft_config_set_string_list(config, "server.access.auth.methods", addr_only, NULL);
+		craft_config_set_string_list(config, "server.access.auth.allowed_addresses", elsewhere, NULL);
+		server = craft_server_new(config, dir);
+		g_assert_true(craft_server_start(server, TRUE, &error));
+		b = auth_bot(server, "Outsider", NULL);
+		WAIT_FOR(b, craft_connection_is_closed(b->conn));
+		g_assert_nonnull(strstr(craft_connection_get_close_reason(b->conn), "listed addresses"));
+		g_assert_cmpuint(b->challenges, ==, 0);
+		bot_free(b);
+		craft_server_stop(server, NULL);
+	}
+
+	/* keys or addresses: 127.0.0.1 is listed, so no challenge */
+	{
+		g_autoptr(CraftConfig) config = test_config("flat");
+		g_autoptr(CraftServer) server = NULL;
+
+		craft_config_set_string_list(config, "server.access.auth.methods", both, NULL);
+		craft_config_set_string_list(config, "server.access.auth.allowed_addresses", local, NULL);
+		server = craft_server_new(config, dir);
+		g_assert_true(craft_server_start(server, TRUE, &error));
+		b = auth_bot(server, "Neighbour", NULL);
+		WAIT_FOR(b, b->id != 0);
+		g_assert_cmpuint(b->challenges, ==, 0);
+		bot_free(b);
+		craft_server_stop(server, NULL);
+	}
+
+	/* a method or an address that does not parse: the server does not start open */
+	{
+		g_autoptr(CraftConfig) config = test_config("flat");
+		g_autoptr(CraftServer) server = NULL;
+
+		craft_config_set_string_list(config, "server.access.auth.methods", bad_method, NULL);
+		server = craft_server_new(config, dir);
+		g_assert_false(craft_server_start(server, TRUE, &error));
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG);
+		g_clear_error(&error);
+	}
+	{
+		g_autoptr(CraftConfig) config = test_config("flat");
+		g_autoptr(CraftServer) server = NULL;
+
+		craft_config_set_string_list(config, "server.access.auth.methods", addr_only, NULL);
+		craft_config_set_string_list(config, "server.access.auth.allowed_addresses", bad_address, NULL);
+		server = craft_server_new(config, dir);
+		g_assert_false(craft_server_start(server, TRUE, &error));
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG);
+		g_clear_error(&error);
+	}
+	rm_rf(dir);
+}
+
 int
 main(
 	int   argc,
@@ -1133,6 +1455,9 @@ main(
 	g_test_add_func("/server/regions", test_regions);
 	g_test_add_func("/server/region-lag", test_region_lag);
 	g_test_add_func("/server/tcp", test_tcp);
+	g_test_add_func("/server/auth-keys", test_auth_keys);
+	g_test_add_func("/server/auth-addresses", test_auth_addresses);
+	g_test_add_func("/server/auth-replay", test_auth_replay);
 	g_test_add_func("/server/websocket", test_websocket);
 	g_test_add_func("/server/web-routes", test_web_routes);
 	g_test_add_func("/server/world-edit", test_world_edit);

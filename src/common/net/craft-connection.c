@@ -126,6 +126,31 @@ craft_connection_is_closed(
 }
 
 /**
+ * craft_connection_get_peer_address:
+ * @self: a connection
+ *
+ * The address of the other end, for decisions (the server's address
+ * list): the remote IP of a TCP connection, the real client of a
+ * WebSocket (through trusted proxies).
+ *
+ * Returns: (transfer none) (nullable): the address, or %NULL for an
+ *   in-process connection (the single-player host)
+ */
+const gchar *
+craft_connection_get_peer_address(
+	CraftConnection *self
+){
+	CraftConnectionInterface *iface;
+
+	g_return_val_if_fail(CRAFT_IS_CONNECTION(self), NULL);
+
+	iface = CRAFT_CONNECTION_GET_IFACE(self);
+	if (iface->get_peer_address == NULL)
+		return NULL;
+	return iface->get_peer_address(self);
+}
+
+/**
  * craft_connection_get_description:
  * @self: a connection
  *

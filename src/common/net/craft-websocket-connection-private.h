@@ -27,6 +27,12 @@ craft_websocket_connection_new_for_socket(
 	gsize                    compress_threshold
 );
 
+void
+craft_websocket_connection_set_peer_address(
+	CraftConnection *conn,
+	const gchar     *address
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_WEBSOCKET_CONNECTION_PRIVATE_H */

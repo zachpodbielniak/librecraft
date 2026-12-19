@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.18.1
+#+version: 0.19.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -18,6 +18,13 @@ Settings of the game client (the `librecraft` program).
 Who you are in game.
 
 - =client.player.name= (string, default =Player=) :: Your player name: 3 to 16 letters, digits or underscores. Shown to other players and used as your save key on servers.
+
+** =client.auth=
+
+Keys that prove who you are to servers that ask (as SSH keys do). Make one with `librecraft --generate-key` and give the server's operator its .pub line.
+
+- =client.auth.keys_directory= (string, default =""=) :: Where your keys are (unencrypted Ed25519 keys in OpenSSH format, offered in file-name order); empty: keys/ beside this configuration file.
+- =client.auth.offer_ssh_key= (boolean, default =false=) :: Also offer ~/.ssh/id_ed25519 (unencrypted), after your own keys.
 
 ** =client.display=
 
@@ -317,6 +324,15 @@ Who may join and who administers the server.
 - =server.access.whitelist_enabled= (boolean, default =false=) :: Only players listed in whitelist may join.
 - =server.access.whitelist= (list, default empty) :: Player names allowed to join while the whitelist is enabled.
 - =server.access.operators= (list, default empty) :: Player names allowed to use administrator commands. In single-player the world's owner always is one.
+
+*** =server.access.auth=
+
+How a player proves who they are before joining. Without it a player is whoever they say they are.
+
+- =server.access.auth.methods= (list, default empty, *security*) :: Ways in, any of which admits a player: none (everyone), key (a key listed in authorized_keys, proven by signing a challenge, as SSH does), address (an address or network listed in allowed_addresses). The single-player host is always in.
+- =server.access.auth.authorized_keys= (string, default =authorized_keys=, *security*) :: The public keys the key method accepts, in OpenSSH's authorized_keys format (name="alice" before a key ties it to that player name). A relative path is beside the configuration file. Edits apply at the next join.
+- =server.access.auth.allowed_addresses= (list, default empty, *security*) :: Addresses and networks the address method admits (the real client of a WebSocket, through trusted proxies).
+- =server.access.auth.max_attempts= (integer, 1 to 64, default =6=, *security*) :: Keys a client may offer before it is disconnected.
 
 * =logging=
 

@@ -49,6 +49,7 @@ typedef enum
 	CRAFT_MENU_DIRECT_CONNECT,
 	CRAFT_MENU_SETTINGS,
 	CRAFT_MENU_PAUSE,
+	CRAFT_MENU_KEYS,
 	CRAFT_N_MENUS
 } CraftMenuScreen;
 
@@ -193,6 +194,13 @@ struct _CraftClient
 	CraftClientState           state;
 	gchar                  *status;       /* (owned) what the screen says while not playing */
 	gchar                  *address;      /* (owned) (nullable) remote address */
+
+	/* key authentication (protocol 7): the keys offered to a server that
+	 * asks, in order, and where the offering stands */
+	LrgAuthKeyring         *keyring;      /* (owned) (nullable) loaded when a challenge comes */
+	GBytes                 *auth_nonce;   /* (owned) (nullable) the server's challenge */
+	gchar                  *auth_context; /* (owned) (nullable) */
+	guint                   auth_next;    /* the next key to offer */
 	CraftClientMenu        *menu;         /* (owned) the title and pause menus */
 	gchar                  *mesh_signature;   /* (owned) (nullable) the mesh settings last applied */
 	gchar                  *shadow_signature; /* (owned) (nullable) the shadow settings last applied */

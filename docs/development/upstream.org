@@ -32,6 +32,7 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 | 10 | dex =_async= loaders on a thread-pool scheduler; region-wide editor bulk operations; crispy in the editor's script runner | async loading, editor | later |
 | 11 | a build without graphics (=BUILD_GRAPHICS=0=) | dedicated servers without GL libraries | later |
 | 12 | editor: a recipe-streamed world showed 16 chunks and no meshes under Xvfb | see [[file:../editor/index.org::#known-issue][the known issue]] | check first |
+| 13 | player authentication: Ed25519 keys in OpenSSH formats, keyrings, authorized_keys with names, address lists, a none/key/address policy and the signed challenge (=src/auth/=) | servers knowing who joins (SSH-style keys, LAN addresses) | done (libregnum 0.25.0, librecraft 0.19.0) |
 
 Moving chunks between tick-region shards turned out to need no change: =lrg_voxel_world_insert_chunk()= and =lrg_voxel_world_remove_chunk()= already do it.
 

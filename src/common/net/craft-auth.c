@@ -1,0 +1,127 @@
+/* craft-auth.c - the player's side of key authentication
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#include "librecraft.h"
+
+#include <string.h>
+
+/**
+ * craft_auth_get_keys_directory:
+ * @config: the client's configuration
+ *
+ * Where the player's keys are: client.auth.keys_directory, or keys/
+ * beside the configuration file (`~/.config/librecraft/keys`).
+ *
+ * Returns: (transfer full): the directory
+ */
+gchar *
+craft_auth_get_keys_directory(
+	CraftConfig *config
+){
+	g_autofree gchar *set = NULL;
+	g_autofree gchar *config_path = NULL;
+	g_autofree gchar *dir = NULL;
+
+	g_return_val_if_fail(CRAFT_IS_CONFIG(config), NULL);
+
+	set = craft_config_get_string(config, "client.auth.keys_directory");
+	if (set != NULL && set[0] != '\0')
+	{
+		/* ~/ means home, as a player would write it */
+		if (g_str_has_prefix(set, "~/"))
+			return g_build_filename(g_get_home_dir(), set + 2, NULL);
+		return g_steal_pointer(&set);
+	}
+	config_path = (craft_config_get_path(config) != NULL) ? g_strdup(craft_config_get_path(config))
+	                                                     : craft_config_get_default_path(CRAFT_CONFIG_ROLE_CLIENT);
+	dir = g_path_get_dirname(config_path);
+	return g_build_filename(dir, "keys", NULL);
+}
+
+/**
+ * craft_auth_load_keyring:
+ * @config: the client's configuration
+ * @error: return location for a #GError
+ *
+ * The player's keys, in the order they are offered: every usable key in
+ * the keys directory by file name, then (with client.auth.offer_ssh_key)
+ * `~/.ssh/id_ed25519`.  Files that are not usable keys are skipped and
+ * logged; a missing directory is no keys.
+ *
+ * Returns: (transfer full) (nullable): the keyring
+ */
+LrgAuthKeyring *
+craft_auth_load_keyring(
+	CraftConfig  *config,
+	GError      **error
+){
+	g_autoptr(LrgAuthKeyring) ring = lrg_auth_keyring_new();
+	g_autofree gchar *dir = NULL;
+	GPtrArray *skipped;
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_CONFIG(config), NULL);
+
+	dir = craft_auth_get_keys_directory(config);
+	if (!lrg_auth_keyring_load_directory(ring, dir, error))
+		return NULL;
+	skipped = lrg_auth_keyring_get_skipped(ring);
+	for (i = 0; i < skipped->len; i++)
+		g_message("keys: %s/%s (skipped)", dir, (const gchar *)g_ptr_array_index(skipped, i));
+	if (craft_config_get_boolean(config, "client.auth.offer_ssh_key"))
+	{
+		g_autofree gchar *ssh = g_build_filename(g_get_home_dir(), ".ssh", "id_ed25519", NULL);
+		g_autoptr(GError) why = NULL;
+		g_autoptr(LrgAuthKey) key = NULL;
+
+		if (g_file_test(ssh, G_FILE_TEST_IS_REGULAR))
+		{
+			key = lrg_auth_key_new_from_private_file(ssh, &why);
+			if (key != NULL)
+				lrg_auth_keyring_add(ring, key);
+			else
+				g_message("keys: %s (skipped): %s", ssh, why->message);
+		}
+	}
+	return g_steal_pointer(&ring);
+}
+
+/**
+ * craft_auth_generate_key:
+ * @config: the client's configuration (where the keys directory is)
+ * @name: (nullable): the key's file name; %NULL for %CRAFT_AUTH_DEFAULT_KEY
+ * @out_path: (out) (optional) (transfer full): where the private key went
+ * @error: return location for a #GError
+ *
+ * Makes a new key in the keys directory (never overwriting one), labelled
+ * with the player's name.
+ *
+ * Returns: (transfer full) (nullable): the key
+ */
+LrgAuthKey *
+craft_auth_generate_key(
+	CraftConfig  *config,
+	const gchar  *name,
+	gchar       **out_path,
+	GError      **error
+){
+	g_autofree gchar *dir = NULL;
+	g_autofree gchar *player = NULL;
+	g_autofree gchar *comment = NULL;
+	LrgAuthKey *key;
+
+	g_return_val_if_fail(CRAFT_IS_CONFIG(config), NULL);
+
+	if (name == NULL || name[0] == '\0')
+		name = CRAFT_AUTH_DEFAULT_KEY;
+	dir = craft_auth_get_keys_directory(config);
+	player = craft_config_get_string(config, "client.player.name");
+	comment = g_strdup_printf("%s@librecraft", player != NULL ? player : "player");
+	key = lrg_auth_keyring_generate(dir, name, comment, error);
+	if (key != NULL && out_path != NULL)
+		*out_path = g_build_filename(dir, name, NULL);
+	return key;
+}

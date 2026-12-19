@@ -20,6 +20,16 @@ static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
 static gboolean  opt_show_debug = FALSE;
 static gboolean  opt_no_audio = FALSE;
+static gchar    *opt_generate_key = NULL;
+static gboolean  opt_list_keys = FALSE;
+
+static gboolean
+take_key_name(
+	const gchar  *option,
+	const gchar  *value,
+	gpointer      data,
+	GError      **error
+);
 static gchar    *opt_menu = NULL;
 static gboolean  opt_show_pause = FALSE;
 static gboolean  opt_generate = FALSE;
@@ -46,12 +56,90 @@ static GOptionEntry entries[] = {
 	  "Open on a menu screen: title, worlds, new-world, multiplayer, direct-connect, settings (for screenshots)", "SCREEN" },
 	{ "show-pause", 0, 0, G_OPTION_ARG_NONE, &opt_show_pause, "Open the pause menu once joined (for screenshots)", NULL },
 	{ "no-audio", 0, 0, G_OPTION_ARG_NONE, &opt_no_audio, "Open no audio device: play silently (tests, screenshots); the settings are untouched", NULL },
+	{ "generate-key", 0, G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, (gpointer)take_key_name,
+	  "Make a key (in ~/.config/librecraft/keys; NAME defaults to id_ed25519), print its public line and exit", "NAME" },
+	{ "list-keys", 0, 0, G_OPTION_ARG_NONE, &opt_list_keys,
+	  "Print the keys offered to servers that ask, in order, and exit", NULL },
 	{ "generate-yaml-config", 0, 0, G_OPTION_ARG_NONE, &opt_generate,
 	  "Print the complete commented default configuration and exit", NULL },
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license and exit", NULL },
 	{ NULL, 0, 0, G_OPTION_ARG_NONE, NULL, NULL, NULL }
 };
+
+/* --generate-key takes an optional NAME */
+static gboolean
+take_key_name(
+	const gchar  *option,
+	const gchar  *value,
+	gpointer      data,
+	GError      **error
+){
+	(void)option;
+	(void)data;
+	(void)error;
+	g_free(opt_generate_key);
+	opt_generate_key = g_strdup(value != NULL ? value : "");
+	return TRUE;
+}
+
+/* --generate-key: a new key in the keys directory, its public line printed */
+static int
+generate_key(
+	CraftConfig *config,
+	const gchar *name
+){
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *path = NULL;
+	g_autoptr(LrgAuthKey) key = craft_auth_generate_key(config, name[0] != '\0' ? name : NULL, &path, &error);
+	g_autofree gchar *line = NULL;
+	g_autofree gchar *fp = NULL;
+
+	if (key == NULL)
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		return EXIT_FAILURE;
+	}
+	line = lrg_auth_key_get_public_line(key);
+	fp = lrg_auth_key_get_fingerprint(key);
+	g_printerr("librecraft: made %s (%s)\n"
+	           "Send this line to the operator of a server that wants keys (it is public; %s stays private):\n",
+	           path, fp, path);
+	g_print("%s\n", line);
+	return EXIT_SUCCESS;
+}
+
+/* --list-keys: what a server that asks will be offered, in order */
+static int
+list_keys(
+	CraftConfig *config
+){
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *dir = craft_auth_get_keys_directory(config);
+	g_autoptr(LrgAuthKeyring) ring = craft_auth_load_keyring(config, &error);
+	guint i;
+
+	if (ring == NULL)
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		return EXIT_FAILURE;
+	}
+	if (lrg_auth_keyring_get_n_keys(ring) == 0)
+	{
+		g_printerr("librecraft: no keys in %s (make one with --generate-key)\n", dir);
+		return EXIT_SUCCESS;
+	}
+	for (i = 0; i < lrg_auth_keyring_get_n_keys(ring); i++)
+	{
+		LrgAuthKey *key = lrg_auth_keyring_get_key(ring, i);
+		g_autofree gchar *line = lrg_auth_key_get_public_line(key);
+		g_autofree gchar *fp = lrg_auth_key_get_fingerprint(key);
+		const gchar *file = lrg_auth_keyring_get_key_name(ring, i);
+
+		g_print("# %u: %s %s\n%s\n", i + 1, file != NULL ? file : "~/.ssh/id_ed25519", fp, line);
+	}
+	return EXIT_SUCCESS;
+}
 
 int
 main(
@@ -75,6 +163,9 @@ main(
 		"  librecraft --connect 10.0.0.5:30000\n"
 		"  librecraft --connect wss://play.example.com/librecraft   # behind an HTTPS proxy\n"
 		"  librecraft --generate-yaml-config > ~/.config/librecraft/config.yaml\n"
+		"  librecraft --generate-key               # a key for servers that want one; send them the .pub line\n"
+		"  librecraft --generate-key=work          # another key, offered after id_ed25519 (name order)\n"
+		"  librecraft --list-keys\n"
 		"  librecraft --screenshot shot.png --frames 300 --view 30,-12 --exec \"/gamemode creative\"\n"
 		"\n"
 		"In game: WASD move, Space jump (double tap to fly in creative), mouse to look,\n"
@@ -117,6 +208,10 @@ main(
 		g_printerr("librecraft: %s\n", error->message);
 		return EXIT_FAILURE;
 	}
+	if (opt_generate_key != NULL)
+		return generate_key(config, opt_generate_key);
+	if (opt_list_keys)
+		return list_keys(config);
 
 	client = craft_client_new(config);
 	for (i = 0; opt_exec != NULL && opt_exec[i] != NULL; i++)

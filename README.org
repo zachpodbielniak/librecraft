@@ -97,6 +97,8 @@ Players then type =example.com=; without a record the client uses port 26565. Ty
 
 Behind HTTPS instead (nginx, Caddy or a Cloudflare Tunnel in front): turn on the web listener (=server.web.enabled: true=, plain HTTP on 127.0.0.1:26580), point the proxy at it, and players join =wss://play.example.com/librecraft=. =/api/status= answers health checks. See [[file:docs/networking/web.org][the web listener]].
 
+Who may join: anyone (the default), players holding a listed key, or listed addresses (=server.access.auth.methods: [key, address]=). Keys work like SSH keys: =librecraft --generate-key= (or Multiplayer → Keys...) makes one, the player sends the =.pub= line to the operator, who adds it to =authorized_keys= (=name="alice"= ties it to a player name) or runs =/auth add alice ssh-ed25519 ...=. See [[file:docs/networking/auth.org][player authentication]].
+
 The same port can serve a web portal (=server.web.portal.enabled: true=): a live map with every player on it, who is online, the chat, and for administrators a console and accounts. The server prints a setup code for the first administrator; players sign in with =/portal code= in game. See [[file:docs/portal/index.org][the web portal]].
 
 * Configuration

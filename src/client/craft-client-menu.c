@@ -102,6 +102,12 @@ struct _CraftClientMenu
 	gfloat           server_scroll;
 	gint             server_edit;  /* the server edited, or -1 to add one */
 
+	/* the player's keys (for servers that ask for one) */
+	LrgAuthKeyring  *keys;         /* (nullable) read when the screen opens */
+	gint             key_sel;
+	gfloat           key_scroll;
+	gchar           *key_note;     /* (nullable) what the last button did */
+
 	/* settings */
 	SettingsTab      tab;
 	gfloat           settings_scroll;
@@ -180,12 +186,19 @@ craft_client_menu_free(
 	g_clear_pointer(&menu->worlds, g_ptr_array_unref);
 	g_clear_pointer(&menu->server_names, g_ptr_array_unref);
 	g_clear_pointer(&menu->server_addrs, g_ptr_array_unref);
+	g_clear_object(&menu->keys);
+	g_free(menu->key_note);
 	g_free(menu->saves_dir);
 	g_free(menu->notice);
 	g_free(menu);
 }
 
 /* ── data behind the screens ─────────────────────────────────────────── */
+
+static void
+load_keys(
+	CraftClient *self
+);
 
 static void
 set_notice(
@@ -357,6 +370,12 @@ enter_screen(
 			g_string_truncate(m->fields[FIELD_SERVER_ADDRESS], 0);
 		}
 		m->focus = FIELD_SERVER_ADDRESS;
+		break;
+	case CRAFT_MENU_KEYS:
+		load_keys(self);
+		m->key_sel = (m->keys != NULL && lrg_auth_keyring_get_n_keys(m->keys) > 0) ? 0 : -1;
+		m->key_scroll = 0.0f;
+		g_clear_pointer(&m->key_note, g_free);
 		break;
 	case CRAFT_MENU_DIRECT_CONNECT:
 		{
@@ -1530,13 +1549,161 @@ screen_servers(
 		craft_client_menu_open(self, CRAFT_MENU_EDIT_SERVER);
 	}
 	y += 24 * u;
-	if (button(self, row_rect(self, y, list_w, 3, 0), "Edit", have_sel))
+	if (button(self, row_rect(self, y, list_w, 4, 0), "Edit", have_sel))
 	{
 		m->server_edit = m->server_sel;
 		craft_client_menu_open(self, CRAFT_MENU_EDIT_SERVER);
 	}
-	if (button(self, row_rect(self, y, list_w, 3, 1), "Delete", have_sel))
+	if (button(self, row_rect(self, y, list_w, 4, 1), "Delete", have_sel))
 		craft_client_menu_open(self, CRAFT_MENU_DELETE_SERVER);
+	if (button(self, row_rect(self, y, list_w, 4, 2), "Keys...", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_KEYS);
+	if (button(self, row_rect(self, y, list_w, 4, 3), "Back", TRUE) || esc)
+		go_back(self);
+}
+
+/* ── keys ────────────────────────────────────────────────────────────── */
+
+/* (re)reads the keys a server that asks will be offered, in order */
+static void
+load_keys(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	g_autoptr(GError) error = NULL;
+
+	g_clear_object(&m->keys);
+	m->keys = craft_auth_load_keyring(self->config, &error);
+	if (m->keys == NULL)
+	{
+		g_free(m->key_note);
+		m->key_note = g_strdup(error->message);
+		m->keys = lrg_auth_keyring_new();
+	}
+}
+
+/* a key file name not taken yet: id_ed25519, then key2, key3 ... */
+static gchar *
+free_key_name(
+	CraftClient *self
+){
+	g_autofree gchar *dir = craft_auth_get_keys_directory(self->config);
+	gint n;
+
+	for (n = 1; n < 1000; n++)
+	{
+		g_autofree gchar *name = (n == 1) ? g_strdup(CRAFT_AUTH_DEFAULT_KEY) : g_strdup_printf("key%d", n);
+		g_autofree gchar *path = g_build_filename(dir, name, NULL);
+
+		if (!g_file_test(path, G_FILE_TEST_EXISTS))
+			return g_steal_pointer(&name);
+	}
+	return NULL;
+}
+
+/*
+ * screen_keys:
+ *
+ * The keys offered to servers that ask for one (in this order), a button
+ * that makes a new one and one that copies the selected key's public
+ * line, which is what a server's operator adds.
+ */
+static void
+screen_keys(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint list_w = MIN(340 * u, self->width - 20 * u);
+	gint row_h = 28 * u;
+	gint top = 28 * u;
+	gint bottom = self->height - 84 * u;
+	Rectangle area = { (gfloat)((self->width - list_w) / 2), (gfloat)top, (gfloat)list_w, (gfloat)(bottom - top) };
+	gint n = (m->keys != NULL) ? (gint)lrg_auth_keyring_get_n_keys(m->keys) : 0;
+	gboolean have_sel = m->key_sel >= 0 && m->key_sel < n;
+	g_autofree gchar *dir = craft_auth_get_keys_directory(self->config);
+	g_autofree gchar *help = NULL;
+	gint i;
+	gint y;
+
+	draw_background(self, 150);
+	draw_title_bar(self, "Your Keys");
+	m->key_scroll = scroll_list(m, area, m->key_scroll, (gfloat)(n * row_h));
+	if (n > 0 && IsKeyPressed(KEY_DOWN))
+		m->key_sel = MIN(m->key_sel + 1, n - 1);
+	if (n > 0 && IsKeyPressed(KEY_UP))
+		m->key_sel = MAX(m->key_sel - 1, 0);
+
+	DrawRectangleRec(area, (Color){ 0, 0, 0, 90 });
+	if (n == 0)
+		text_wrapped("No keys yet. Servers that ask for a key need one: generate it, then send the public key to "
+		             "the server's operator.", self->width / 2, top + 40 * u, list_w - 20 * u, 10 * u,
+		             (Color){ 200, 200, 205, 255 });
+	BeginScissorMode((gint)area.x, (gint)area.y, (gint)area.width, (gint)area.height);
+	m->clip = area;
+	for (i = 0; i < n; i++)
+	{
+		Rectangle r = { area.x, area.y + (gfloat)(i * row_h) - m->key_scroll, area.width, (gfloat)(row_h - 2 * u) };
+		LrgAuthKey *key = lrg_auth_keyring_get_key(m->keys, (guint)i);
+		const gchar *file = lrg_auth_keyring_get_key_name(m->keys, (guint)i);
+		const gchar *comment = lrg_auth_key_get_comment(key);
+		g_autofree gchar *fp = lrg_auth_key_get_fingerprint(key);
+		g_autofree gchar *head = g_strdup_printf("%u. %s%s%s", i + 1, file != NULL ? file : "~/.ssh/id_ed25519",
+		                                         comment != NULL ? "  " : "", comment != NULL ? comment : "");
+		g_autofree gchar *line1 = text_fit(head, 10 * u, (gint)r.width - 12 * u);
+		g_autofree gchar *line2 = text_fit(fp, 8 * u, (gint)r.width - 12 * u);
+
+		if (r.y + r.height < area.y || r.y > area.y + area.height)
+			continue;
+		if (i == m->key_sel)
+			panel(r, (Color){ 0, 0, 0, 150 }, (Color){ 220, 220, 225, 255 }, u);
+		else if (hovered(m, r))
+			DrawRectangleRec(r, (Color){ 255, 255, 255, 25 });
+		DrawText(line1, (gint)r.x + 6 * u, (gint)r.y + 4 * u, 10 * u, RAYWHITE);
+		DrawText(line2, (gint)r.x + 6 * u, (gint)r.y + 15 * u, 8 * u, (Color){ 150, 150, 155, 255 });
+		if (hit(m, r))
+		{
+			m->clicked = FALSE;
+			m->key_sel = i;
+		}
+	}
+	EndScissorMode();
+	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+	help = g_strdup_printf("%s%sKeys live in %s and are offered in this order, like SSH keys. Servers never see the "
+	                       "private half.", m->key_note != NULL ? m->key_note : "", m->key_note != NULL ? " " : "", dir);
+	text_wrapped(help, self->width / 2, bottom + 4 * u, list_w, 8 * u, (Color){ 170, 170, 175, 255 });
+
+	y = bottom + 32 * u;
+	if (button(self, row_rect(self, y, list_w, 3, 0), "Generate Key", TRUE))
+	{
+		g_autoptr(GError) error = NULL;
+		g_autofree gchar *name = free_key_name(self);
+		g_autoptr(LrgAuthKey) key = (name != NULL) ? craft_auth_generate_key(self->config, name, NULL, &error) : NULL;
+
+		g_free(m->key_note);
+		if (key != NULL)
+		{
+			g_autofree gchar *line = lrg_auth_key_get_public_line(key);
+
+			SetClipboardText(line);
+			m->key_note = g_strdup_printf("Made %s; its public key is on the clipboard.", name);
+		}
+		else
+		{
+			m->key_note = g_strdup_printf("No key made: %s", error != NULL ? error->message : "no free name");
+		}
+		load_keys(self);
+		m->key_sel = (gint)lrg_auth_keyring_get_n_keys(m->keys) - 1;
+	}
+	if (button(self, row_rect(self, y, list_w, 3, 1), "Copy Public Key", have_sel))
+	{
+		g_autofree gchar *line = lrg_auth_key_get_public_line(lrg_auth_keyring_get_key(m->keys, (guint)m->key_sel));
+
+		SetClipboardText(line);
+		g_free(m->key_note);
+		m->key_note = g_strdup("Copied the public key: send it to the server's operator.");
+	}
 	if (button(self, row_rect(self, y, list_w, 3, 2), "Back", TRUE) || esc)
 		go_back(self);
 }
@@ -2170,6 +2337,9 @@ craft_client_menu_draw(
 		break;
 	case CRAFT_MENU_DIRECT_CONNECT:
 		screen_direct_connect(self, esc);
+		break;
+	case CRAFT_MENU_KEYS:
+		screen_keys(self, esc);
 		break;
 	case CRAFT_MENU_SETTINGS:
 		screen_settings(self, esc);

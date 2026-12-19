@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (6)
+#define CRAFT_PROTOCOL_VERSION (7)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -105,9 +105,16 @@ G_BEGIN_DECLS
  *   computer: kind ("char", "key", "paste", "terminate", "reboot") and
  *   value
  * @CRAFT_PACKET_VIEW_DISTANCE: client → server `(uu)`: how many chunks the
- *   client draws horizontally and vertically (sent after HELLO, and again
- *   when it changes); the server sends no further, nor further than its
- *   own view distance (protocol 6)
+ *   client draws horizontally and vertically (sent once WELCOME arrives,
+ *   and again when it changes); the server sends no further, nor further
+ *   than its own view distance (protocol 6; after WELCOME since 7)
+ * @CRAFT_PACKET_AUTH_CHALLENGE: server → client `(ays)`: the server wants
+ *   a key: a fresh nonce and the context to sign it in (protocol 7)
+ * @CRAFT_PACKET_AUTH_KEY: client → server `(says)`: a public key line
+ *   (`ssh-ed25519 ...`), its signature of lrg_auth_build_message(context,
+ *   nonce, player name), and its fingerprint for the server's log
+ * @CRAFT_PACKET_AUTH_REFUSED: server → client `(us)`: that key was not
+ *   accepted: attempts left and a reason; the client offers its next key
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -149,6 +156,9 @@ typedef enum
 	CRAFT_PACKET_CONTAINER,
 	CRAFT_PACKET_COMPUTER_INPUT,
 	CRAFT_PACKET_VIEW_DISTANCE,
+	CRAFT_PACKET_AUTH_CHALLENGE,
+	CRAFT_PACKET_AUTH_KEY,
+	CRAFT_PACKET_AUTH_REFUSED,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

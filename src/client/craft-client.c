@@ -211,6 +211,9 @@ craft_client_finalize(
 		g_string_free(self->chat_input, TRUE);
 	g_free(self->status);
 	g_free(self->address);
+	g_clear_object(&self->keyring);
+	g_clear_pointer(&self->auth_nonce, g_bytes_unref);
+	g_free(self->auth_context);
 	g_free(self->shot_path);
 	g_free(self->mesh_signature);
 	g_free(self->shadow_signature);
@@ -360,12 +363,12 @@ send_hello(
 ){
 	g_autofree gchar *name = craft_config_get_string(self->config, "client.player.name");
 
+	/* a new connection: any earlier server's challenge is forgotten */
+	g_clear_pointer(&self->auth_nonce, g_bytes_unref);
+	g_clear_pointer(&self->auth_context, g_free);
+	g_clear_object(&self->keyring);
+	self->auth_next = 0;
 	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION, name, CRAFT_VERSION_STRING));
-	/* the view distances let the server send only what this client draws */
-	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)",
-	                                                (guint)craft_config_get_int(self->config, "client.graphics.view_distance"),
-	                                                (guint)craft_config_get_int(self->config,
-	                                                                            "client.graphics.vertical_view_distance")));
 	set_status(self, CRAFT_CLIENT_CONNECTING, "Joining the world...");
 }
 
@@ -668,7 +671,7 @@ craft_client_open_menu(
 	static const struct { const gchar *name; CraftMenuScreen screen; } screens[] = {
 		{ "title", CRAFT_MENU_TITLE }, { "worlds", CRAFT_MENU_WORLDS }, { "new-world", CRAFT_MENU_NEW_WORLD },
 		{ "multiplayer", CRAFT_MENU_SERVERS }, { "direct-connect", CRAFT_MENU_DIRECT_CONNECT },
-		{ "settings", CRAFT_MENU_SETTINGS }
+		{ "settings", CRAFT_MENU_SETTINGS }, { "keys", CRAFT_MENU_KEYS }
 	};
 	guint i;
 
@@ -1056,6 +1059,13 @@ handle_welcome(
 		return;
 	}
 
+	/* in: the view distances let the server send only what this client
+	 * draws (after the welcome since protocol 7: before it, the server
+	 * may still be checking keys) */
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)",
+	                                                (guint)craft_config_get_int(self->config, "client.graphics.view_distance"),
+	                                                (guint)craft_config_get_int(self->config,
+	                                                                            "client.graphics.vertical_view_distance")));
 	set_status(self, CRAFT_CLIENT_PLAYING, "");
 	if (motd != NULL && self->integrated == NULL)
 		craft_client_add_chat(self, motd);
@@ -1063,6 +1073,102 @@ handle_welcome(
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
 		                                          (const gchar *)g_ptr_array_index(self->pending_commands, i)));
 	g_ptr_array_set_size(self->pending_commands, 0);
+}
+
+/*
+ * offer_next_key:
+ *
+ * The server wants a key: sign its challenge with the next key of the
+ * keyring and send it.  Out of keys, give up with a message saying how
+ * to get in (no keys at all: how to make one).
+ */
+static void
+offer_next_key(
+	CraftClient *self
+){
+	g_autofree gchar *name = craft_config_get_string(self->config, "client.player.name");
+	g_autoptr(GBytes) message = NULL;
+	g_autoptr(GBytes) signature = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *line = NULL;
+	g_autofree gchar *fp = NULL;
+	g_autofree gchar *status = NULL;
+	LrgAuthKey *key;
+	guint n;
+
+	if (self->keyring == NULL)
+	{
+		self->keyring = craft_auth_load_keyring(self->config, &error);
+		if (self->keyring == NULL)
+		{
+			g_message("keys: %s", error->message);
+			self->keyring = lrg_auth_keyring_new();
+		}
+	}
+	n = lrg_auth_keyring_get_n_keys(self->keyring);
+	key = lrg_auth_keyring_get_key(self->keyring, self->auth_next);
+	if (key == NULL)
+	{
+		g_autofree gchar *dir = craft_auth_get_keys_directory(self->config);
+		g_autofree gchar *msg = NULL;
+
+		if (n == 0)
+			msg = g_strdup_printf("This server wants a key and you have none. Make one with "
+			                      "`librecraft --generate-key`, then send the server's operator the line "
+			                      "in %s/%s.pub.", dir, CRAFT_AUTH_DEFAULT_KEY);
+		else
+			msg = g_strdup_printf("This server accepts none of your %u key%s (in %s). Send its operator "
+			                      "your public key (`librecraft --list-keys` prints them).", n, n == 1 ? "" : "s", dir);
+		craft_connection_close(self->conn, "no key accepted");
+		set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
+		return;
+	}
+	self->auth_next++;
+	message = lrg_auth_build_message(self->auth_context, self->auth_nonce, name);
+	signature = lrg_auth_key_sign(key, message, &error);
+	if (signature == NULL)
+	{
+		g_message("keys: cannot sign with %s: %s", lrg_auth_keyring_get_key_name(self->keyring, self->auth_next - 1),
+		          error->message);
+		offer_next_key(self);
+		return;
+	}
+	line = lrg_auth_key_get_public_line(key);
+	fp = lrg_auth_key_get_fingerprint(key);
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_AUTH_KEY, "(s@ays)", line,
+	                                                g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, signature, TRUE),
+	                                                fp));
+	status = g_strdup_printf("Proving who you are (key %u of %u)...", self->auth_next, n);
+	set_status(self, CRAFT_CLIENT_CONNECTING, status);
+}
+
+static void
+handle_auth_challenge(
+	CraftClient *self,
+	GVariant    *body
+){
+	g_autoptr(GVariant) nonce = NULL;
+	const gchar *context = NULL;
+
+	g_variant_get(body, "(@ay&s)", &nonce, &context);
+	/*
+	 * Fix: CWE-345 / CWE-863 (signing what a server chooses): only a join in
+	 * progress is answered, and only for the context this game uses.  A server
+	 * that named another context (or challenged a client already playing) could
+	 * collect a signature valid wherever that context is accepted.
+	 */
+	if (self->state != CRAFT_CLIENT_CONNECTING || g_strcmp0(context, CRAFT_AUTH_CONTEXT) != 0)
+	{
+		/* the context is the server's text: not logged (CWE-117) */
+		g_message("keys: ignoring a challenge that is not for joining");
+		return;
+	}
+	g_clear_pointer(&self->auth_nonce, g_bytes_unref);
+	g_free(self->auth_context);
+	self->auth_nonce = g_variant_get_data_as_bytes(nonce);
+	self->auth_context = g_strdup(context);
+	self->auth_next = 0;
+	offer_next_key(self);
 }
 
 static void
@@ -1184,6 +1290,14 @@ pump_packets(
 		{
 		case CRAFT_PACKET_WELCOME:
 			handle_welcome(self, body);
+			break;
+		case CRAFT_PACKET_AUTH_CHALLENGE:
+			handle_auth_challenge(self, body);
+			break;
+		case CRAFT_PACKET_AUTH_REFUSED:
+			/* that key was not it: the next one */
+			if (self->auth_nonce != NULL && self->state == CRAFT_CLIENT_CONNECTING)
+				offer_next_key(self);
 			break;
 		case CRAFT_PACKET_CHUNK:
 			handle_chunk(self, body);

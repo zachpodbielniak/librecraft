@@ -116,7 +116,8 @@ main(
 		"  _librecraft._tcp.example.com. SRV 0 5 26565 host.example.com.\n"
 		"\n"
 		"Console commands: help, list, say <text>, gamemode <mode> <player>, kick <player>, save, regions, stop,\n"
-		"  portal users/add/role/remove/setup (web portal accounts)\n"
+		"  portal users/add/role/remove/setup (web portal accounts),\n"
+		"  auth / auth keys / auth add NAME ssh-ed25519 KEY / auth reload (who may join)\n"
 		"\n"
 		"License: AGPL-3.0-or-later (see --license)\n");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))

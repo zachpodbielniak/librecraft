@@ -314,6 +314,12 @@ struct _CraftServer
 	CraftWeb               *web;          /* (owned) (nullable) server.web: WebSockets and routes */
 	gchar                  *web_motd;     /* (owned) server.motd as read at start, for /api/status */
 
+	/* player authentication (server.access.auth): global tick only */
+	LrgAuthPolicy          *auth;            /* (owned) */
+	gchar                  *auth_keys_path;  /* (owned) (nullable) the authorized_keys file */
+	guint                   auth_max_attempts;
+	GHashTable             *auth_waits;      /* CraftConnection (in handshakes) -> AuthWait */
+
 	/* the web portal (server.web.portal): its state is the network thread's */
 	CraftPortal            *portal;          /* (owned) (nullable) */
 	CraftPortalAccounts    *portal_accounts; /* (owned) (nullable) thread safe */

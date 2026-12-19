@@ -28,6 +28,7 @@
 #include "common/net/craft-socket-connection.h"
 #include "common/net/craft-websocket-connection.h"
 #include "common/net/craft-server-address.h"
+#include "common/net/craft-auth.h"
 #include "common/world/craft-blocks.h"
 #include "common/world/craft-oil.h"
 #include "common/world/craft-world-generator.h"

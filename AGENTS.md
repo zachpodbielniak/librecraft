@@ -10,7 +10,8 @@ src/librecraft-client.h     umbrella header of liblibrecraft-client (rendering, 
 src/craft-version.h.in         version header template (generated into build/<type>/include)
 src/common/core/            CraftError, version/license/data dirs (craft-info), value types and enums (craft-types)
 src/common/config/          the configuration schema (single source of truth) and CraftConfig
-src/common/net/             CraftPacket, CraftConnection (GInterface) + local/socket implementations, SRV-aware addresses
+src/common/net/             CraftPacket, CraftConnection (GInterface) + local/socket implementations, SRV-aware addresses,
+                            the player's keys (craft-auth: keyring, --generate-key; on libregnum's LrgAuth*)
 src/common/world/           block registry, CraftWorldGenerator, level.yaml (CraftLevelInfo), world lock, CraftWorldEdit,
                             backups (.tar.zst) and the format upgrade chain
 src/common/mod/             CraftModHost and CraftMod: discovery, sides, crispy compilation, the shared-mod handshake

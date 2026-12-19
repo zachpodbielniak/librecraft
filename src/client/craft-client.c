@@ -1580,6 +1580,8 @@ craft_client_run(
 	 * ground, the inside of hills) are not drawn (libregnum 0.22) */
 	lrg_voxel_renderer_set_occlusion_culling(self->renderer,
 	                                         craft_config_get_boolean(self->config, "client.graphics.occlusion_culling"));
+	lrg_voxel_renderer_set_shadow_sky_culling(self->renderer,
+	                                          craft_config_get_boolean(self->config, "client.graphics.shadow_sky_culling"));
 	/* far chunks meshed downsampled (libregnum 0.22.1): full detail within
 	 * lod_distance chunks, half beyond, a quarter beyond twice that */
 	lrg_voxel_renderer_set_lod(self->renderer, (guint)craft_config_get_int(self->config, "client.graphics.lod_levels"),

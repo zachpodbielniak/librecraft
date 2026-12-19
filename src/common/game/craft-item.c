@@ -25,7 +25,8 @@ G_DEFINE_ENUM_TYPE(CraftToolType, craft_tool_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_PICKAXE, "pickaxe"),
 	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_AXE, "axe"),
 	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_SHOVEL, "shovel"),
-	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_SWORD, "sword"))
+	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_SWORD, "sword"),
+	G_DEFINE_ENUM_VALUE(CRAFT_TOOL_HOE, "hoe"))
 
 /* ── CraftItemDef ────────────────────────────────────────────────────── */
 
@@ -268,7 +269,8 @@ load_items(
 		def->tool = (g_strcmp0(tool, "pickaxe") == 0) ? CRAFT_TOOL_PICKAXE :
 		            (g_strcmp0(tool, "axe") == 0) ? CRAFT_TOOL_AXE :
 		            (g_strcmp0(tool, "shovel") == 0) ? CRAFT_TOOL_SHOVEL :
-		            (g_strcmp0(tool, "sword") == 0) ? CRAFT_TOOL_SWORD : CRAFT_TOOL_NONE;
+		            (g_strcmp0(tool, "sword") == 0) ? CRAFT_TOOL_SWORD :
+		            (g_strcmp0(tool, "hoe") == 0) ? CRAFT_TOOL_HOE : CRAFT_TOOL_NONE;
 		if (def->kind == CRAFT_ITEM_KIND_TOOL)
 			def->max_stack = 1;
 		if (yaml_mapping_has_member(m, "stack"))

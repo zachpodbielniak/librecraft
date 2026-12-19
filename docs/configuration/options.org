@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.14.1
+#+version: 0.15.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -49,6 +49,7 @@ Rendering quality and performance.
 - =client.graphics.lod_levels= (integer, 0 to 3, default =2=, restart) :: Levels of detail for far chunks: 0 draws every chunk at full detail; each level halves the resolution once more, so far terrain costs a quarter (then a sixteenth) of the triangles.
 - =client.graphics.lod_distance= (integer, 1 to 48, default =4=, restart) :: Chunks around you drawn at full detail; beyond them level 1, beyond twice as far level 2, and so on.
 - =client.graphics.occlusion_culling= (boolean, default =true=, restart) :: Skip chunks you cannot see through open cells (caves under the ground, the inside of hills). Turn off only to debug rendering.
+- =client.graphics.shadow_sky_culling= (boolean, default =true=, restart) :: Leave chunks no sunlight reaches (deep rock, dark caves) out of the sun's shadow maps: they cannot shadow anything sunlit.
 - =client.graphics.lighting_thread= (boolean, default =true=, restart) :: Compute block and sky light on a thread of its own instead of the main thread. Turn off only to debug lighting.
 - =client.graphics.light_updates_per_frame= (integer, 4096 to 16777216, default =131072=) :: With lighting_thread off: light cells the main thread may update per frame. Higher lights new terrain sooner, lower keeps frame times even.
 - =client.graphics.show_fps= (boolean, default =false=) :: Show frames per second in the corner.
@@ -159,10 +160,10 @@ The world a dedicated server plays, and defaults for new worlds. Height limits a
 
 - =server.world.directory= (string, default =world=, restart) :: World save directory, relative to the server's working directory.
 - =server.world.seed= (string, default =""=) :: Seed for a new world: a number, or any text (hashed). Empty picks a random seed.
-- =server.world.generator= (choice: default|flat|void, default =default=) :: Terrain generator for a new world.
+- =server.world.generator= (choice: overworld|classic|default|flat|void, default =overworld=) :: Terrain generator for a new world: overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
 - =server.world.min_y= (integer, -8192 to 0, default =-256=) :: Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
 - =server.world.max_y= (integer, 31 to 8191, default =511=) :: Highest block of a new world. Rounded up to one below a multiple of 32.
-- =server.world.sea_level= (integer, -8192 to 8191, default =64=) :: Water surface height for the default generator.
+- =server.world.sea_level= (integer, -8192 to 8191, default =64=) :: Water surface height for the classic generator (the overworld's is in data/worldgen/overworld.yaml).
 - =server.world.border= (integer, 1024 to 1048576, default =1000000=) :: Distance from 0,0 to the world border along X and Z, in blocks.
 - =server.world.spawn_radius= (integer, 0 to 1024, default =16=) :: New players appear within this many blocks of the spawn point.
 - =server.world.backup_directory= (string, default =""=) :: Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world.

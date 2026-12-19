@@ -20,8 +20,12 @@ clients/                    librecraft (client) and librecraft-server (dedicated
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)
 tools/                      craft-genconfig (renders config files), librecraft-install-deps.sh,
                             craft-pack-atlas.sh (packs generated tiles/icons into data/textures),
+                            craft-derive-textures.py (derives tiles/icons from existing art, free),
+                            craft-worldmap.c (`make worldmap`: a biome map of a seed, for tuning),
                             craft-loop-crossfade.py, craft-glb-texture.py (audio loops, model textures)
-data/                       default-config.yaml (generated), blocks.yaml, items.yaml, worldgen/*.rvgen,
+data/                       default-config.yaml (generated), blocks.yaml, items.yaml, materials.yaml,
+                            tags.yaml (recipe tags), loot.yaml (structure chests), recipes/, smelting.yaml,
+                            worldgen/overworld.yaml (the overworld generator), worldgen/*.rvgen (classic, flat),
                             textures/ (atlases), models/ (mob and machine .glb), sounds/, music/,
                             icons, desktop entry
 assets/                     manifest.yaml (provenance of generated art), src/ (the generated pieces)
@@ -76,7 +80,8 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 
 ## World data
 
-- `data/blocks.yaml`: only append blocks (ids are positions; saves store ids). The server sends names at login and clients refuse a mismatch.
+- `data/blocks.yaml`: only append blocks (ids are positions; saves store ids). The server sends names at login and clients refuse a mismatch. A block and an item may not share a name (every block is also an item).
+- World generation (`src/common/world/craft-overworld*.c`) must stay pure: every random choice is a hash of a position and the seed, never `g_random_*`, and decorations crossing chunk borders are drawn by every chunk they touch. Retune `data/worldgen/overworld.yaml` and check with `make worldmap`. A change that alters already generated terrain for existing worlds needs a new generator kind, not an edit (old worlds keep their kind).
 - A world directory: `level.yaml`, `regions/` (libregnum region files), `blockdata/` (block entities and block ticks), `oil.yaml` (reservoir depletion), `computers/<id>/` (computer files), `players/`, `world.rvworld` + `world.rlevel` + `editor/` (for lrgeditor), `session.lock` (one server or editor at a time).
 
 ## Save format changes

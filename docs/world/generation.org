@@ -1,0 +1,171 @@
+#+title: The overworld generator
+#+description: Terrain, biomes of three sizes, caves, ores, plants, trees and structures (0.15.0)
+#+authors: Zach Podbielniak
+#+categories: librecraft docs world generation
+#+created: 2026-12-18T22:30:00-0500
+#+updated: 2026-12-18T22:30:00-0500
+#+version: 0.15.0
+
+* Overview
+:PROPERTIES:
+:CUSTOM_ID: overview
+:END:
+New worlds use the =overworld= generator (=server.world.generator=). Worlds made before 0.15 keep the generator they were made with (=classic=, called =default= until format 7), so chunks generated later still match the old ones. The code is =src/common/world/craft-overworld.c= (terrain, biomes, caves, ores, plants, trees, features) and =craft-overworld-structures.c= (structures), behind =CraftWorldGenerator=; everything a player may want to tune is data in =data/worldgen/overworld.yaml=.
+
+A chunk is made in five passes:
+
+1. *Columns.* Every column of the chunk column, plus 8 blocks around it, gets a terrain height and a biome. The result is cached per chunk column (the 24 chunks stacked in a column share it; up to 384 columns are kept).
+2. *Rock and soil.* Surface, filler and stone by biome; badlands bands; water up to sea level (ice on frozen biomes); rock strata (granite, marble, basalt) in big 3D blobs.
+3. *Caves.* Cheese caverns, spaghetti tunnels and noodle passages from 3D noise, rare huge caverns with lakes and pillars, and ravines; lava fills anything open below the lava level.
+4. *Ores and cave decoration.* Ore veins, then moss and grass on lush cave floors, glow crystals in ceilings and dripstone spikes in deep caves.
+5. *Surface.* Plants, trees and features (lakes, ponds, boulders, ice spikes, lava pools, magma), then structures.
+
+Everything is a pure function of the recipe, the seed and the coordinates: random choices are hashes of positions (=lrg_voxel_hash3()=). A decoration crossing chunk borders (a tree, a lake, a pyramid) is drawn by every chunk it touches, each keeping its own part, so the world does not depend on the order chunks are made in or on which thread makes them. A chunk takes about 2.3 ms (test-overworld measures it).
+
+=tools/craft-worldmap.c= (=make worldmap=) renders a biome map of a seed, coloured by biome and shaded by height, to check changes to the recipe:
+
+#+begin_src sh
+make worldmap
+build/release/craft-worldmap --seed librecraft --scale 24 -o map.ppm && magick map.ppm map.png
+#+end_src
+
+[[file:../images/m9-worldmap.png]]
+
+[[file:../images/m9-badlands.png]] [[file:../images/m9-taiga-mushrooms.png]] [[file:../images/m9-oasis-volcanic.png]]
+
+* Terrain
+:PROPERTIES:
+:CUSTOM_ID: terrain
+:END:
+Heights come from smooth noise fields, so they never have seams:
+
+| Field | Key | What it shapes |
+|-------+-----+----------------|
+| continent | =terrain.continent-scale= | deep ocean (under -0.45), ocean, the shelf, coasts, then land rising inland; biased towards land so about a third of the world is sea |
+| erosion | =terrain.erosion-scale= | low erosion inland is mountainous, high erosion flattens the hills |
+| ridges | =terrain.ridge-scale=, =mountain-height= | ridged noise cubed: the peaks of a mountain range, up to about 64 + 190 |
+| hills | =terrain.hill-scale=, =hill-amplitude= | rolling hills, scaled by the biome's =hills= |
+| rivers | =terrain.river-scale=, =river-width= | a valley along the zero line of a noise field, cut down below sea level so water fills its bed; rivers cut canyons through mountains |
+
+Biomes nudge the terrain: =height= raises or lowers it (swamps sit 5 lower so water pools in them), =hills= scales the hills, =terrace= turns slopes into steps of 8 (badlands). These are blended over a 7 × 7 grid of biome samples 4 blocks apart (a gaussian over about 24 blocks), so borders between biomes are slopes, not cliffs.
+
+* Biomes
+:PROPERTIES:
+:CUSTOM_ID: biomes
+:END:
+Biomes come in three sizes, plus the ones the terrain itself makes:
+
+| Size | Chosen by | Scale | Examples |
+|------+-----------+-------+----------|
+| =large= | the continental climate: temperature and humidity at a scale of about 2.4 km | kilometres | snowy_tundra, taiga, plains, forest, desert, savanna, jungle |
+| =medium= | the regional climate (about 600 m) inside a large biome listed in =host= | hundreds of blocks | birch_forest, deep_forest, swamp, snowy_taiga, badlands |
+| =small= | patches covering about =rarity= of their host | tens of blocks | flower_field, oasis, mushroom_glade, volcanic_field, ice_spikes |
+| =role= | the terrain: under sea level, on a coast, in a river bed, high on a mountain | follows the terrain | ocean, deep_ocean, frozen_ocean, beach, snowy_beach, river, frozen_river, peaks |
+
+Coordinates are warped before the climate is read (28 blocks of noise), so borders are ragged. A role's =temperature= range picks between its variants (a frozen ocean where it is colder than 0.2).
+
+A biome entry:
+
+#+begin_src yaml
+- name: badlands
+  size: medium
+  host: [desert, savanna]
+  temperature: [0.55, 1.0]
+  humidity: [0.0, 0.4]
+  surface: red_sand          # the top block
+  filler: red_sand           # under it, filler-depth deep
+  filler-depth: 3
+  underwater: sand           # the top blocks under water (default gravel)
+  stone-cap: sandstone       # rock just under the filler (deserts)
+  bands: [orange_terracotta, white_terracotta, red_terracotta]  # 3-block strata above sea level
+  height: 18                 # terrain shaping, blended (see Terrain)
+  hills: 1.6
+  terrace: 0.85
+  snow-line: 175             # snow covers the surface above this (default: the recipe's)
+  frozen: false              # ice on the water
+  trees: [{ kind: cactus, density: 0.02 }]     # chance per 4 x 4 cell
+  plants: [{ block: dead_bush, density: 0.01 }] # chance per column
+  features: [{ kind: lake, density: 0.0004 }]   # chance per column
+#+end_src
+
+Tree kinds: =oak=, =birch=, =spruce=, =acacia= (a bent trunk and a flat crown), =jungle= (tall, two canopies), =palm=, =giant_mushroom= (a red dome or a brown flat cap on a stem), =cactus=. No trees grow above y 165 except spruce (to 190), none over a cave mouth. Feature kinds: =boulder=, =lake= (a basin of water with a clay bed, only on flat ground), =pond= (rimmed with sand), =lava_pool= (rimmed with magma over basalt), =ice_spike= (packed ice up to 24 high), =magma= (surface blocks). Sugar cane only grows at the water's edge.
+
+=/biome= tells an operator the biome they stand in; =/locate biome NAME= finds the nearest.
+
+* Caves
+:PROPERTIES:
+:CUSTOM_ID: caves
+:END:
+| Kind | Keys | Look |
+|------+------+------|
+| cheese | =caves.cheese= | big open caverns; the threshold falls from =threshold= at y 0 to =deep-threshold= at y -120, so the deep is more open |
+| spaghetti | =caves.spaghetti= | long winding tunnels where two noise fields are both near zero; on dry land they may break the surface (cave entrances) |
+| noodles | =caves.noodle= | thin twisting passages below =max-y= |
+| caverns | =caves.caverns= | in a share (=chance=) of 320-block cells, a huge ellipsoid chamber (40-88 wide, 16-34 tall) between =min-y= and =max-y=, with a lake in its lower part and dripstone pillars |
+| ravines | =caves.ravines= | in a share of 224-block cells, a winding crack 80-150 long, up to 9 wide, from 6-28 below its middle up to the surface |
+
+The three noise kinds are sampled every 4 blocks and interpolated, which makes caves smooth and generation fast; the same interpolation answers "is this a cave?" for a single block (trees and plants check it). Caves keep =roof= blocks of rock under the surface (spaghetti aside), and 6 more under the sea floor so the ocean does not hang over open caves. They never remove water, lava, ice, bedrock or crude oil. Below =lava-level= (y -200) open space is lava.
+
+In lush cave zones (a 2D noise field) floors turn to moss with grass on it and glow crystals are three times as common. Deep caves (below y -30) grow dripstone spikes. Glow crystals give light 12, so caves are not pitch black.
+
+* Rock and ores
+:PROPERTIES:
+:CUSTOM_ID: ores
+:END:
+Strata replace plain stone in big 3D blobs: granite (y -128 to 220), marble (-100 to 160) and basalt (below -140). Deepslate replaces the remaining stone below y 0 (blended over 8 rows), as with every generator.
+
+Ores are veins: per 32-block chunk, =veins= tries spread over the ore's height range (a chunk holding part of the range gets that share), each a random walk of =size= blocks that replaces rock (gravel, dirt and clay veins also replace soil). An ore may be limited to =biomes=; the recipe lists some ores twice for a richer biome band:
+
+| Ore | Where | Tool tier |
+|-----+-------+-----------|
+| coal | -64 to 192 | wood |
+| copper | -32 to 112 | stone |
+| tin | -48 to 72 | stone |
+| iron | -160 to 80 | stone |
+| lead | -140 to 32 | copper |
+| bauxite (aluminium) | 0 to 140 in savanna, jungle, badlands, desert, volcanic field, plains | stone |
+| gold | -240 to 24, and 30 to 140 in badlands | iron |
+| sulfur | -240 to -80, and 20 to 140 in volcanic fields | stone |
+| ruby | -240 to -100, and -60 to 40 in desert, badlands, savanna | steel |
+| sapphire | -240 to -100, and 110 to 320 in peaks and the snowy biomes | steel |
+| oil shale | -240 to -40 | wood |
+
+Oil reservoirs are placed as with the other generators ([[file:index.org::#oil][Oil reservoirs]]).
+
+* Structures
+:PROPERTIES:
+:CUSTOM_ID: structures
+:END:
+Each structure type has a builder in =craft-overworld-structures.c= and a placement rule: a grid cell, a chance of one per cell, the biomes it may stand in, and whether it stands on the ground or underground. =overworld.yaml= may retune the rule:
+
+#+begin_src yaml
+structures:
+  - { name: watchtower, cell: 384, chance: 0.4, biomes: [plains, taiga] }
+#+end_src
+
+| Structure | Where | What |
+|-----------+-------+------|
+| =dungeon= | underground, y -150 to 40, 80-block cells, 45 % | a mossy cobblestone room with one or two loot chests, cobwebs, a torch and doorways into the caves |
+| =mineshaft= | underground, y -60 to 30, 288-block cells, 40 % | a hub with up to four corridors of 16-42 blocks, plank floors and frames, torches, cobwebs and the odd chest; the floor steps up and down |
+| =desert_pyramid= | deserts, 448-block cells, 55 % | a stepped sandstone pyramid with a hall and a hidden chamber of three chests below it (and sometimes TNT under that) |
+| =ruined_cabin= | plains, forests, taiga, tundra, savanna; 288-block cells, 30 % | a log and plank cabin with a bed, a crafting table, a chest and holes in the roof |
+| =oil_derrick= | beside the seep of an oil reservoir with a seep, half of them | an abandoned steel derrick over an old well pipe, with a chest of canisters and pipes: a hint for prospectors |
+| =ruined_lab= | anywhere on land, 640-block cells, 35 % | a concrete and glass building with a lamp, bookshelves, a chest and an old computer (it works: sit at it) |
+| =watchtower= | plains, taiga, savanna, peaks, tundra, badlands; 512-block cells, 30 % | a stone brick tower with a winding stair and a chest on its battlements |
+
+[[file:../images/m9-pyramid.png]]
+
+Structures sit on the ground at their origin's height, with a foundation filled down under them. =/locate structure NAME= finds the nearest; =craft_world_generator_locate()= is the same search for code.
+
+** Loot chests
+A structure's chests are =loot_chest= blocks whose state names a loot table (the low byte) and a facing (bits 8-9). The generator only places the block; the server turns it into a real chest filled from =data/loot.yaml= the first time a player opens it (or breaks it, which drops the loot and a chest). The fill is seeded by the chest's position and the world seed, so it is the same whoever finds it. Tables:
+
+#+begin_src yaml
+tables:
+  dungeon:
+    rolls: [3, 7]         # this many picks
+    entries:
+      - { item: bread, weight: 10, min: 1, max: 3 }
+#+end_src
+
+Each roll picks an entry by weight and puts min..max of it in a random empty slot.

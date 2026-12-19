@@ -10,7 +10,7 @@
 :PROPERTIES:
 :CUSTOM_ID: opening
 :END:
-Every world directory is a libregnum voxel world: =world.rvworld= names the block registry, the generator recipe and seed, and the =regions= directory the game writes; =world.rlevel= is a level holding it. Stop the server first (it holds =session.lock=), then:
+Every world directory is a libregnum voxel world: =world.rvworld= names the block registry, the generator and seed, and the =regions= directory the game writes; =world.rlevel= is a level holding it. A classic or flat world names its =.rvgen= recipe, which lrgeditor runs itself. An overworld world (0.15) says =generator: librecraft=: the module registers a libregnum generator factory of that name (=lrg_voxel_generator_register_factory()=, libregnum 0.24) that builds the world's own =CraftWorldGenerator= from =level.yaml=, so chunks the game never saved look exactly as the game would make them. Opening an overworld therefore needs the module (=lrgeditor-librecraft=, or =--module librecraft-editor.so=). Stop the server first (it holds =session.lock=), then:
 
 #+begin_src sh
 make lrgeditor        # builds deps/libregnum's editor

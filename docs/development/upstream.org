@@ -17,13 +17,15 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 | 1 | per-voxel block state: a second palette-compressed layer through chunks, chunk bytes, edit batches, snapshots, the world and the mesher, with registry variants | the lit furnace; facing and levels later | done (libregnum 0.19.0) |
 | 2 | a block-name palette stored with region files, remapped on load | adding or removing mods must not scramble saves | done (libregnum 0.19.0) |
 | 3 | per-chunk block-entity storage with save and edit-batch hooks | chests, machines, computers | done in librecraft instead (0.4.0): =CraftBlockEntity= per region, saved in =blockdata/=; upstream only if other games want it |
-| 4 | a scheduled and random block-tick queue per world | fluids, crops, machines | done in librecraft instead (0.4.0): a per-region queue saved with the block data; random ticks still to do |
+| 4 | a scheduled and random block-tick queue per world | fluids, crops, machines | done in librecraft instead (0.4.0): a per-region queue saved with the block data; random ticks in =craft-nature.c= (0.15.0) |
 | 5 | double-precision AABB movement and camera-relative chunk rendering | far from the origin floats jitter (from about 2,000 blocks for the mover) | done (libregnum 0.19.0) |
 | 6 | a texture-array path for voxels, and greedy merging of faces with the same tile | many block textures, smaller meshes | done (libregnum 0.20.0): =lrg_voxel_renderer_set_texture_array()=, the light set's =albedoArray= |
 | 6b | facing blocks: side tiles turned by two state bits (=facing: horizontal=, =facing-shift=), variants ignoring them | machines that look at whoever placed them | done (libregnum 0.20.0) |
 | 6c | chunk meshing on worker threads in =LrgVoxelRenderer= (snapshots of a chunk and its neighbours) | the client's main thread stalled meshing bursts of new chunks | done (libregnum 0.21.0) |
 | 6d | lighting on a thread of its own (=lrg_voxel_lighting_set_threaded()=), visibility culling in the renderer | the flood fill and drawing caves nobody sees cost the client's frame | done (libregnum 0.22.0) |
 | 6e | level-of-detail meshes in =LrgVoxelRenderer= (=set_lod()=) | far terrain cost as many triangles as near terrain | done (libregnum 0.22.1) |
+| 6f | cross-shaped blocks (=shape: cross=, =lrg_voxel_block_registry_set_shape()=) and shadow sky culling (=lrg_voxel_renderer_set_shadow_sky_culling()=: chunks no sky light reaches leave the shadow maps) | plants; underground chunks drawn into every shadow cascade | done (libregnum 0.23.0) |
+| 6g | named generator factories for =.rvworld= (=generator:= key, =lrg_voxel_generator_register_factory()=) | lrgeditor shows an overworld's unsaved chunks through the game's own generator | done (libregnum 0.24.0) |
 | 7 | destruction emitting edit batches | multiplayer explosions must replicate | M2 |
 | 8 | SRV-aware =LrgNetClient= connect and an in-process transport | other libregnum games; librecraft has its own today | optional |
 | 9 | data-mod loading, providers from discovered mods, a =side= field | mods | M6 |

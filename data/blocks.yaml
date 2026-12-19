@@ -9,7 +9,7 @@
 # Keys (docs/world/blocks.org): name, color ("#rrggbb" or "#rrggbbaa"),
 # mode (opaque|cutout|transparent|liquid|invisible), emission (0-15),
 # light-opacity (0-15), collidable, smooth, roughness, metallic, tiles,
-# variants, facing.
+# variants, facing, shape (cube|cross: two crossed quads, for plants).
 # The texture atlas (tools/craft-pack-atlas.sh packs it from assets/src).
 # tiles: indices into it, row major, 8 across; a textured face drawn by
 # the client multiplies the tile with white, other code keeps the colour.
@@ -20,7 +20,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 8
+  tiles-y: 16
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -290,3 +290,262 @@ blocks:
   - name: furnace_lit
     tiles: {side: 43, front: 44, top: 43, bottom: 43}
     color: "#d8742c"
+  # ── added in 0.15.0 (the overworld: woods, stone, plants, farming) ───
+  - name: spruce_planks
+    tiles: {all: 64}
+    color: "#7a5532"
+  - name: birch_log
+    tiles: {side: 65, top: 66, bottom: 66}
+    color: "#d8d2c0"
+  - name: birch_leaves
+    tiles: {all: 67}
+    mode: cutout
+    color: "#7fa84a"
+    light-opacity: 1
+  - name: birch_planks
+    tiles: {all: 68}
+    color: "#c9b27c"
+  - name: acacia_log
+    tiles: {side: 69, top: 70, bottom: 70}
+    color: "#6d6660"
+  - name: acacia_leaves
+    tiles: {all: 71}
+    mode: cutout
+    color: "#7d8f2e"
+    light-opacity: 1
+  - name: acacia_planks
+    tiles: {all: 72}
+    color: "#b86232"
+  - name: jungle_log
+    tiles: {side: 73, top: 74, bottom: 74}
+    color: "#5a4426"
+  - name: jungle_leaves
+    tiles: {all: 75}
+    mode: cutout
+    color: "#2f8a26"
+    light-opacity: 1
+  - name: jungle_planks
+    tiles: {all: 76}
+    color: "#a2714f"
+  - name: granite
+    tiles: {all: 77}
+    color: "#a26b58"
+  - name: marble
+    tiles: {all: 78}
+    color: "#e4e2dc"
+    roughness: 0.4
+  - name: basalt
+    tiles: {side: 79, top: 80, bottom: 80}
+    color: "#45464b"
+  - name: mossy_cobblestone
+    tiles: {all: 81}
+    color: "#6f7d5d"
+  - name: cracked_stone_bricks
+    tiles: {all: 82}
+    color: "#7c7c7a"
+  - name: mossy_stone_bricks
+    tiles: {all: 83}
+    color: "#73806a"
+  - name: red_sand
+    tiles: {all: 84}
+    color: "#c06a2e"
+  - name: mud
+    tiles: {all: 85}
+    color: "#4a3d33"
+  - name: moss_block
+    tiles: {all: 86}
+    color: "#5d8a32"
+  - name: podzol
+    tiles: {top: 87, side: 88, bottom: 1}
+    color: "#6a4a26"
+  - name: packed_ice
+    tiles: {all: 89}
+    color: "#8fb3e8"
+    roughness: 0.1
+  - name: white_terracotta
+    tiles: {all: 90}
+    color: "#d2b2a1"
+  - name: orange_terracotta
+    tiles: {all: 91}
+    color: "#a2532a"
+  - name: red_terracotta
+    tiles: {all: 92}
+    color: "#8f3d2e"
+  - name: yellow_terracotta
+    tiles: {all: 93}
+    color: "#b98424"
+  - name: brown_terracotta
+    tiles: {all: 94}
+    color: "#4e3424"
+  - name: magma
+    tiles: {all: 95}
+    color: "#8a3a14"
+    emission: 6
+  - name: dripstone
+    tiles: {all: 96}
+    color: "#a48669"
+  - name: lead_ore
+    tiles: {all: 97}
+    color: "#6f7480"
+  - name: bauxite_ore
+    tiles: {all: 98}
+    color: "#9b5a3c"
+  - name: sulfur_ore
+    tiles: {all: 99}
+    color: "#b9ad4a"
+  - name: ruby_ore
+    tiles: {all: 100}
+    color: "#8a5258"
+  - name: sapphire_ore
+    tiles: {all: 101}
+    color: "#58648a"
+  - name: glow_crystal
+    tiles: {all: 102}
+    color: "#8fe6f0"
+    emission: 12
+  - name: tall_grass
+    tiles: {all: 103}
+    shape: cross
+    mode: cutout
+    color: "#6fa83e"
+    light-opacity: 0
+    collidable: false
+  - name: fern
+    tiles: {all: 104}
+    shape: cross
+    mode: cutout
+    color: "#4f8a36"
+    light-opacity: 0
+    collidable: false
+  - name: poppy
+    tiles: {all: 105}
+    shape: cross
+    mode: cutout
+    color: "#c8322a"
+    light-opacity: 0
+    collidable: false
+  - name: dandelion
+    tiles: {all: 106}
+    shape: cross
+    mode: cutout
+    color: "#e8d03a"
+    light-opacity: 0
+    collidable: false
+  - name: bluebell
+    tiles: {all: 107}
+    shape: cross
+    mode: cutout
+    color: "#4a62c8"
+    light-opacity: 0
+    collidable: false
+  - name: dead_bush
+    tiles: {all: 108}
+    shape: cross
+    mode: cutout
+    color: "#8a6a3a"
+    light-opacity: 0
+    collidable: false
+  - name: red_mushroom
+    tiles: {all: 109}
+    shape: cross
+    mode: cutout
+    color: "#c83a2e"
+    light-opacity: 0
+    collidable: false
+  - name: brown_mushroom
+    tiles: {all: 110}
+    shape: cross
+    mode: cutout
+    color: "#9a7a5a"
+    emission: 1
+    light-opacity: 0
+    collidable: false
+  - name: sapling
+    tiles: {all: 111}
+    shape: cross
+    mode: cutout
+    color: "#4f8a2e"
+    light-opacity: 0
+    collidable: false
+  - name: sugar_cane
+    tiles: {all: 112}
+    shape: cross
+    mode: cutout
+    color: "#8ac25a"
+    light-opacity: 0
+    collidable: false
+  # a wheat crop: state 0-3 is its growth stage (3 is ripe), drawn by the
+  # wheat_stage_* variants below (never placed themselves)
+  - name: wheat_crop
+    tiles: {all: 113}
+    shape: cross
+    mode: cutout
+    color: "#7ab24a"
+    light-opacity: 0
+    collidable: false
+    variants:
+      1: wheat_stage_1
+      2: wheat_stage_2
+      3: wheat_ripe
+  - name: wheat_stage_1
+    tiles: {all: 114}
+    shape: cross
+    mode: cutout
+    color: "#8ab84a"
+    light-opacity: 0
+    collidable: false
+  - name: wheat_stage_2
+    tiles: {all: 115}
+    shape: cross
+    mode: cutout
+    color: "#b8b84a"
+    light-opacity: 0
+    collidable: false
+  - name: wheat_ripe
+    tiles: {all: 116}
+    shape: cross
+    mode: cutout
+    color: "#d8b84a"
+    light-opacity: 0
+    collidable: false
+  - name: red_mushroom_cap
+    tiles: {all: 117}
+    color: "#b8302a"
+  - name: brown_mushroom_cap
+    tiles: {all: 118}
+    color: "#8f6a4a"
+  - name: mushroom_stem
+    tiles: {all: 119}
+    color: "#d8d0bf"
+  - name: bronze_block
+    tiles: {all: 120}
+    color: "#b07a3a"
+    metallic: 0.9
+    roughness: 0.35
+  - name: bed
+    tiles: {top: 121, side: 122, bottom: 19}
+    color: "#b8302a"
+  - name: farmland
+    tiles: {top: 123, side: 1, bottom: 1}
+    color: "#5a3e26"
+  - name: hay_bale
+    tiles: {side: 124, top: 125, bottom: 125}
+    color: "#c8a63a"
+  - name: cobweb
+    tiles: {all: 126}
+    shape: cross
+    mode: cutout
+    color: "#e8e8ea"
+    light-opacity: 1
+    collidable: false
+  - name: bookshelf
+    tiles: {side: 127, top: 19, bottom: 19}
+    color: "#8a6232"
+  # a generated chest still holding its loot table (state low byte) and
+  # facing (bits 8-9); the server fills a real chest from data/loot.yaml
+  # the first time it is opened or broken
+  - name: loot_chest
+    tiles: {side: 47, front: 45, top: 46, bottom: 46}
+    color: "#9c6b3c"
+    facing: horizontal
+    facing-shift: 8

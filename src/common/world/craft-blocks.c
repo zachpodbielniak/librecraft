@@ -190,3 +190,28 @@ craft_blocks_placed_state(
 	facing = lrg_voxel_facing_toward(sin(yaw), cos(yaw));
 	return lrg_voxel_block_registry_state_with_facing(registry, id, 0, facing);
 }
+
+/**
+ * craft_blocks_is_replaceable:
+ * @registry: the block registry
+ * @id: a block id
+ *
+ * Whether placing a block may simply replace @id: air, fluids, and low
+ * plants (tall grass, ferns, dead bushes).  The client aims a placement
+ * at such a block itself instead of beside it, and the server agrees.
+ *
+ * Returns: %TRUE when @id gives way to a placed block
+ */
+gboolean
+craft_blocks_is_replaceable(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+){
+	const gchar *name;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), FALSE);
+	if (id == LRG_VOXEL_AIR || lrg_voxel_block_registry_get_render_mode(registry, id) == LRG_VOXEL_RENDER_LIQUID)
+		return TRUE;
+	name = lrg_voxel_block_registry_get_name(registry, id);
+	return g_strcmp0(name, "tall_grass") == 0 || g_strcmp0(name, "fern") == 0 || g_strcmp0(name, "dead_bush") == 0;
+}

@@ -889,7 +889,11 @@ write_editor_files(
 
 	g_mkdir_with_parents(dir, 0755);
 	copy_file(blocks_src, blocks_dst);
-	if (recipe != NULL)
+	/* an overworld's untouched chunks come from the game's own generator:
+	 * the editor module registers it as `librecraft` (libregnum 0.24) */
+	if (recipe != NULL && !g_str_has_suffix(recipe, ".rvgen"))
+		recipe_line = g_strdup("generator: librecraft\n");
+	else if (recipe != NULL)
 	{
 		g_autofree gchar *base = g_path_get_basename(recipe);
 
@@ -959,7 +963,7 @@ find_spawn(
 			gint z = (gint)lrint(sin(a) * r);
 			gint h = craft_world_generator_surface_height(self->generator, x, z);
 
-			if (h >= sea_level || g_strcmp0(craft_world_generator_get_kind(self->generator), "default") != 0)
+			if (craft_world_generator_is_land(self->generator, x, z) && h >= sea_level)
 			{
 				self->level->spawn[0] = x + 0.5;
 				self->level->spawn[1] = MIN(h + 2, self->level->max_y);
@@ -1010,6 +1014,9 @@ open_world(
 		return FALSE;
 	self->refining = craft_refining_table_load(NULL, error);
 	if (self->refining == NULL)
+		return FALSE;
+	craft_nature_lookup(self);
+	if (!craft_nature_init(self, error))
 		return FALSE;
 	craft_fluids_init(self);
 	craft_grid_init(self);
@@ -1854,9 +1861,18 @@ coordinate(
 	const gchar *text,
 	gdouble      current
 ){
+	gdouble v;
+
 	if (text[0] == '~')
-		return current + (text[1] != '\0' ? g_ascii_strtod(text + 1, NULL) : 0.0);
-	return g_ascii_strtod(text, NULL);
+		v = current + (text[1] != '\0' ? g_ascii_strtod(text + 1, NULL) : 0.0);
+	else
+		v = g_ascii_strtod(text, NULL);
+	/* Fix: CWE-681/CWE-190 — callers floor this into a gint: NaN, inf or 1e300 ("/grow 1e300 0 0",
+	 * "/fill ... nan") made that cast undefined and the fill volume maths overflow; clamp to a
+	 * range whose span still fits a gint */
+	if (v != v)
+		return 0.0;
+	return CLAMP(v, -1.0e9, 1.0e9);
 }
 
 /*
@@ -1875,6 +1891,19 @@ broadcast_time(
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 		craft_connection_send(((CraftSession *)v)->conn, packet);
+}
+
+/**
+ * craft_server_broadcast_time: (skip)
+ * @self: the server
+ *
+ * Tells every player the time of day (global tick only).
+ */
+void
+craft_server_broadcast_time(
+	CraftServer *self
+){
+	broadcast_time(self);
 }
 
 /*
@@ -1902,9 +1931,9 @@ run_command(
 	{
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
-		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block>, "
+		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
-		                  "difficulty <level>, spawn, save, stop");
+		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>");
 		if (g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
@@ -1988,6 +2017,51 @@ run_command(
 			else
 				teleport(from, to->pos[0], to->pos[1], to->pos[2]);
 		}
+	}
+	else if (g_strcmp0(cmd, "grow") == 0 && argc == 4 && from != NULL)
+	{
+		gint p[3];
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *r;
+		gint k;
+
+		for (k = 0; k < 3; k++)
+			p[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
+		craft_chunk_pos_from_block(p[0], p[1], p[2], &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		r = g_hash_table_lookup(self->section_owner, &skey);
+		/* regions are idle in the global phase */
+		if (r == NULL || !lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z))
+			reply(self, from, "grow: that block is not loaded");
+		else if (craft_nature_grow(self, r, p[0], p[1], p[2]))
+			reply(self, from, "grew the block at %d %d %d", p[0], p[1], p[2]);
+		else
+			reply(self, from, "grow: nothing grows at %d %d %d", p[0], p[1], p[2]);
+	}
+	else if (g_strcmp0(cmd, "biome") == 0)
+	{
+		gint bx = (from != NULL) ? (gint)floor(from->pos[0]) : (gint)floor(self->level->spawn[0]);
+		gint bz = (from != NULL) ? (gint)floor(from->pos[2]) : (gint)floor(self->level->spawn[2]);
+		const gchar *biome = craft_world_generator_biome_at(self->generator, bx, bz);
+
+		reply(self, from, "biome at %d %d: %s", bx, bz, (biome != NULL) ? biome : "(none)");
+	}
+	else if (g_strcmp0(cmd, "locate") == 0 && argc == 3)
+	{
+		gint lx = (from != NULL) ? (gint)floor(from->pos[0]) : (gint)floor(self->level->spawn[0]);
+		gint lz = (from != NULL) ? (gint)floor(from->pos[2]) : (gint)floor(self->level->spawn[2]);
+		gint fx;
+		gint fy;
+		gint fz;
+
+		/* searching is pure generator work: safe on the global tick */
+		/* the search runs on the global tick: keep it to about a second */
+		if (craft_world_generator_locate(self->generator, argv[1], argv[2], lx, lz, 4000, &fx, &fy, &fz))
+			reply(self, from, "%s %s at %d %d %d (%d blocks away)", argv[1], argv[2], fx, fy, fz,
+			      (gint)sqrt((gdouble)(fx - lx) * (fx - lx) + (gdouble)(fz - lz) * (fz - lz)));
+		else
+			reply(self, from, "no %s \"%s\" within 4000 blocks", argv[1], argv[2]);
 	}
 	else if (g_strcmp0(cmd, "time") == 0 && argc == 3 && g_strcmp0(argv[1], "set") == 0)
 	{
@@ -2082,12 +2156,18 @@ run_command(
 		guint changed = 0;
 		gint k;
 
-		/* an optional facing for facing blocks: north (-Z) .. west (-X) */
-		if (argc == 9)
+		/* an optional facing for facing blocks: north (-Z) .. west (-X), or a
+		 * raw block state as a number (a crop's stage, a loot chest's table) */
+		if (argc == 9 && g_ascii_isdigit(argv[8][0]))
+		{
+			state = (guint16)MIN(g_ascii_strtoull(argv[8], NULL, 10), G_MAXUINT16);
+			facing = 4;
+		}
+		else if (argc == 9)
 			for (k = 0; k < 4; k++)
 				if (g_ascii_strcasecmp(argv[8], facings[k]) == 0)
 					facing = k;
-		if (facing >= 0)
+		if (facing >= 0 && facing < 4)
 			state = lrg_voxel_block_registry_state_with_facing(self->registry, id, 0, (guint)facing);
 
 		for (k = 0; k < 3; k++)
@@ -2395,6 +2475,7 @@ global_phase_begin(
 	drop_players(self);
 	pump_handshakes(self);
 	pump_chat(self);
+	craft_nature_sleep_check(self);
 	craft_computer_net_deliver(self);
 	regroup(self);
 	deliver_chunks(self);
@@ -2633,6 +2714,7 @@ craft_server_finalize(
 	g_clear_object(&self->recipes);
 	g_clear_object(&self->smelting);
 	g_clear_object(&self->refining);
+	g_clear_pointer(&self->loot, g_hash_table_unref);
 	g_clear_object(&self->mods);
 	g_clear_pointer(&self->commands, g_hash_table_unref);
 	g_clear_object(&self->block_data);

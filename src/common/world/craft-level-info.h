@@ -20,7 +20,7 @@ G_BEGIN_DECLS
  * CraftLevelInfo:
  * @name: the world's display name
  * @seed: the generator seed
- * @generator: `default`, `flat` or `void`
+ * @generator: `overworld`, `classic`, `flat` or `void`
  * @min_y: lowest block (a multiple of 32)
  * @max_y: highest block (one below a multiple of 32)
  * @border: distance from 0,0 to the world border on X and Z

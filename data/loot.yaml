@@ -1,0 +1,82 @@
+# Loot tables for the chests in generated structures.  A table rolls
+# `rolls` times (a [min, max] range); each roll picks one entry by
+# weight and gives min..max of it.  Names are items (blocks too).
+#
+# The generator marks each loot chest with its table; the server fills
+# a real chest from here the first time a player opens or breaks it.
+tables:
+  dungeon:
+    rolls: [3, 7]
+    entries:
+      - { item: bread, weight: 10, min: 1, max: 3 }
+      - { item: coal, weight: 10, min: 2, max: 8 }
+      - { item: iron_ingot, weight: 8, min: 1, max: 4 }
+      - { item: gold_ingot, weight: 4, min: 1, max: 3 }
+      - { item: gunpowder, weight: 6, min: 1, max: 4 }
+      - { item: wheat_seeds, weight: 6, min: 2, max: 6 }
+      - { item: bucket, weight: 3, min: 1, max: 1 }
+      - { item: iron_pickaxe, weight: 2, min: 1, max: 1 }
+      - { item: ruby, weight: 1, min: 1, max: 2 }
+  mineshaft:
+    rolls: [2, 5]
+    entries:
+      - { item: torch, weight: 12, min: 4, max: 12 }
+      - { item: coal, weight: 10, min: 3, max: 10 }
+      - { item: raw_iron, weight: 8, min: 1, max: 5 }
+      - { item: raw_copper, weight: 8, min: 2, max: 8 }
+      - { item: raw_lead, weight: 5, min: 1, max: 4 }
+      - { item: bread, weight: 6, min: 1, max: 3 }
+      - { item: stone_pickaxe, weight: 4, min: 1, max: 1 }
+      - { item: iron_pickaxe, weight: 2, min: 1, max: 1 }
+      - { item: sapphire, weight: 1, min: 1, max: 1 }
+  pyramid:
+    rolls: [4, 8]
+    entries:
+      - { item: gold_ingot, weight: 10, min: 2, max: 7 }
+      - { item: ruby, weight: 4, min: 1, max: 3 }
+      - { item: sapphire, weight: 3, min: 1, max: 2 }
+      - { item: bread, weight: 6, min: 1, max: 4 }
+      - { item: gunpowder, weight: 8, min: 2, max: 6 }
+      - { item: golden_sword, weight: 3, min: 1, max: 1 }
+      - { item: book, weight: 4, min: 1, max: 3 }
+  cabin:
+    rolls: [2, 5]
+    entries:
+      - { item: bread, weight: 10, min: 1, max: 4 }
+      - { item: apple, weight: 10, min: 1, max: 5 }
+      - { item: wheat_seeds, weight: 8, min: 2, max: 8 }
+      - { item: sapling, weight: 6, min: 1, max: 4 }
+      - { item: wooden_hoe, weight: 4, min: 1, max: 1 }
+      - { item: stone_axe, weight: 4, min: 1, max: 1 }
+      - { item: torch, weight: 6, min: 2, max: 8 }
+      - { item: book, weight: 3, min: 1, max: 2 }
+  derrick:
+    rolls: [3, 6]
+    entries:
+      - { item: canister, weight: 10, min: 1, max: 4 }
+      - { item: diesel_canister, weight: 6, min: 1, max: 2 }
+      - { item: kerosene_canister, weight: 4, min: 1, max: 2 }
+      - { item: pipe, weight: 8, min: 4, max: 16 }
+      - { item: steel_ingot, weight: 6, min: 1, max: 4 }
+      - { item: prospector, weight: 3, min: 1, max: 1 }
+      - { item: bitumen, weight: 6, min: 2, max: 8 }
+  lab:
+    rolls: [3, 6]
+    entries:
+      - { item: copper_ingot, weight: 10, min: 2, max: 8 }
+      - { item: aluminium_ingot, weight: 6, min: 1, max: 5 }
+      - { item: cable, weight: 8, min: 4, max: 16 }
+      - { item: glass, weight: 6, min: 2, max: 8 }
+      - { item: paper, weight: 6, min: 2, max: 8 }
+      - { item: book, weight: 4, min: 1, max: 3 }
+      - { item: lamp, weight: 3, min: 1, max: 2 }
+      - { item: computer, weight: 1, min: 1, max: 1 }
+  tower:
+    rolls: [2, 5]
+    entries:
+      - { item: iron_sword, weight: 4, min: 1, max: 1 }
+      - { item: bronze_ingot, weight: 8, min: 2, max: 6 }
+      - { item: bread, weight: 8, min: 1, max: 4 }
+      - { item: torch, weight: 8, min: 4, max: 10 }
+      - { item: sapphire, weight: 2, min: 1, max: 2 }
+      - { item: gold_ingot, weight: 4, min: 1, max: 4 }

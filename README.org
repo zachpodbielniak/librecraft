@@ -21,7 +21,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.14.1 covers milestones M0 to M8c of [[file:docs/development/roadmap.org][the roadmap]]:
+Version 0.15.0 covers milestones M0 to M9 of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|
@@ -47,6 +47,8 @@ Version 0.14.1 covers milestones M0 to M8c of [[file:docs/development/roadmap.or
 | Sounds, music that follows where you are, machine hums; pumpjack, refinery, generator and tank models | done |
 | Chunk meshing on worker threads, saves serialised off the tick, view distance sent to the server; lit, shadow-casting models | done |
 | Lighting on its own thread, visibility culling, level of detail for far chunks, chunk decoding on a pool, shadow quality, a frame profiler | done |
+| The overworld: continents, rivers, mountain ranges, 25 biomes in three sizes, vast caves (caverns, ravines, lush caves), rock strata, 11 ores, seven structures with loot; underground chunks skip the sun's shadow maps (libregnum 0.23) | done |
+| Five woods, granite, marble, basalt, terracotta, bronze, steel, lead, aluminium, rubies and sapphires, full tool sets, recipe tags; farming, saplings, sugar cane, beds; crossed-quad plants (libregnum 0.23) | done |
 
 * Quick start
 :PROPERTIES:

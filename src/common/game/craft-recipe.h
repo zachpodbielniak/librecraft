@@ -114,6 +114,13 @@ craft_recipe_book_find(
 	guint                 width
 );
 
+GHashTable *
+craft_item_tags_load(
+	CraftItemRegistry  *items,
+	const gchar        *data_dir,
+	GError            **error
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_RECIPE_H */

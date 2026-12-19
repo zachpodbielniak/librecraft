@@ -1,0 +1,9 @@
+# Item tags: a recipe may name `#tag` instead of an item, meaning any one
+# member (data/recipes/*.yaml).  Every cell of one key letter takes the
+# same member.  Mods may add their own file entries here.
+tags:
+  planks: [oak_planks, spruce_planks, birch_planks, acacia_planks, jungle_planks]
+  logs: [oak_log, spruce_log, birch_log, acacia_log, jungle_log]
+  stone_like: [cobblestone, granite, marble, basalt]
+  flowers: [poppy, dandelion, bluebell]
+  mushrooms: [red_mushroom, brown_mushroom]

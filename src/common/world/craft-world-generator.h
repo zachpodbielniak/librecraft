@@ -45,6 +45,36 @@ craft_world_generator_surface_height(
 	gint              z
 );
 
+const gchar *
+craft_world_generator_biome_at(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+);
+
+gboolean
+craft_world_generator_is_land(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+);
+
+gboolean
+craft_world_generator_locate(
+	CraftWorldGenerator *self,
+	const gchar         *what,
+	const gchar         *name,
+	gint                 x,
+	gint                 z,
+	gint                 radius,
+	gint                *out_x,
+	gint                *out_y,
+	gint                *out_z
+);
+
+void
+craft_world_generator_register_factory(void);
+
 guint32
 craft_world_seed_from_string(
 	const gchar *text

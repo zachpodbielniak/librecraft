@@ -1049,6 +1049,118 @@ test_websocket(
 	craft_config_set_boolean(w->config, "server.computers.capabilities.websocket.enabled", FALSE, NULL);
 }
 
+/*
+ * 0.15 nature: a hoe tills, seeds plant, /grow ripens, ripe wheat drops
+ * wheat; a plant loses its ground and breaks; a sapling grows a tree; a
+ * loot chest opens as a filled chest; a bed at night brings the morning.
+ */
+static void
+test_nature(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z;
+	gint crop = lrg_voxel_block_registry_lookup(w->blocks, "wheat_crop");
+	gint farmland = lrg_voxel_block_registry_lookup(w->blocks, "farmland");
+	gint poppy = lrg_voxel_block_registry_lookup(w->blocks, "poppy");
+	gint sapling = lrg_voxel_block_registry_lookup(w->blocks, "sapling");
+	gint log = lrg_voxel_block_registry_lookup(w->blocks, "oak_log");
+	gint chest = lrg_voxel_block_registry_lookup(w->blocks, "chest");
+	guint16 hoe = ITEM("wooden_hoe");
+	guint16 seeds = ITEM("wheat_seeds");
+	guint16 wheat = ITEM("wheat");
+	g_autofree gchar *line = NULL;
+	guint i;
+	gboolean any;
+
+	(void)data;
+	/* 1. till and plant */
+	command(w, "/give Hero wooden_hoe 1");
+	command(w, "/give Hero wheat_seeds 4");
+	BOT_WAIT(b, bot_count(b, hoe) == 1 && bot_count(b, seeds) == 4);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, hoe)));
+	bot_pump(b, 50);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 64, z));
+	BOT_WAIT(b, bot_block(b, x, 64, z) == farmland);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, seeds)));
+	bot_pump(b, 50);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 64, z));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == crop);
+	g_assert_cmpuint(bot_count(b, seeds), ==, 3);
+
+	/* 2. three growths ripen it; breaking it gives wheat and seeds */
+	line = g_strdup_printf("/grow %d 65 %d", x, z);
+	for (i = 0; i < 3; i++)
+		command(w, line);
+	BOT_WAIT(b, bot_state(b, x, 65, z) == 3);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", x, 65, z));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x, 65, z));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, bot_count(b, wheat) == 1 && bot_count(b, seeds) >= 4);
+
+	/* 3. a flower whose ground goes breaks */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d poppy", x + 2, z, x + 2, z);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x + 2, 65, z) == poppy);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 64 %d %d 64 %d air", x + 2, z, x + 2, z);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x + 2, 65, z) == 0);
+
+	/* 4. a sapling grows into a tree */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d sapling", x + 4, z + 3, x + 4, z + 3);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x + 4, 65, z + 3) == sapling);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/grow %d 65 %d", x + 4, z + 3);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x + 4, 65, z + 3) == log && bot_block(b, x + 4, 67, z + 3) == log);
+
+	/* 5. a dungeon loot chest opens as a chest with loot */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d loot_chest 1", x + 1, z - 2, x + 1, z - 2);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x + 1, 65, z - 2) == lrg_voxel_block_registry_lookup(w->blocks, "loot_chest"));
+	open_container(b, x + 1, 65, z - 2, "chest");
+	g_assert_cmpint(bot_block(b, x + 1, 65, z - 2), ==, chest);
+	any = FALSE;
+	for (i = 0; i < 27; i++)
+		any = any || (b->container[i].item != 0 && b->container[i].count > 0);
+	g_assert_true(any);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	bot_pump(b, 50);
+
+	/* 6. a bed at night: spawn set, and the night skipped */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d bed", x - 1, z + 2, x - 1, z + 2);
+	command(w, line);
+	command(w, "/time set midnight");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x - 1, 65, z + 2));
+	BOT_WAIT(b, bot_chat_contains(b, "You lie down"));
+	BOT_WAIT(b, bot_chat_contains(b, "Good morning"));
+
+	/* 7. hostile numbers in commands are clamped, not undefined behaviour */
+	command(w, "/grow 1e300 nan -1e300");
+	BOT_WAIT(b, bot_chat_contains(b, "not loaded"));
+	command(w, "/fill 0 0 0 nan inf 5 air");
+
+	/* 8. a tall cane stack whose ground goes breaks without unbounded recursion
+	 * (the nesting is bounded: the stack's top may be left to its random tick) */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 65 %d %d 144 %d sugar_cane", x - 3, z - 3, x - 3, z - 3);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x - 3, 100, z - 3) != 0);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 64 %d %d 64 %d air", x - 3, z - 3, x - 3, z - 3);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x - 3, 65, z - 3) == 0 && bot_block(b, x - 3, 100, z - 3) == 0);
+}
+
 int
 main(
 	int   argc,
@@ -1065,6 +1177,7 @@ main(
 	g_test_add("/survival/tnt", World, NULL, world_setup, test_tnt, world_teardown);
 	g_test_add("/survival/furnace", World, NULL, world_setup, test_furnace, world_teardown);
 	g_test_add("/survival/chest", World, NULL, world_setup, test_chest, world_teardown);
+	g_test_add("/survival/nature", World, NULL, world_setup, test_nature, world_teardown);
 	g_test_add("/survival/fluids", World, NULL, world_setup, test_fluids, world_teardown);
 	g_test_add("/survival/oil", World, NULL, world_setup, test_oil, world_teardown);
 	g_test_add("/survival/computer", World, NULL, world_setup, test_computer, world_teardown);

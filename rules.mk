@@ -41,6 +41,11 @@ $(OBJDIR)/client/%.o: src/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_
 	@$(CC) $(CLIENT_CFLAGS) -MMD -MP -c $< -o $@
 
 # Program objects: public headers only.
+$(OBJDIR)/bin/tools/%.o: tools/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP) deps
+	@echo "  CC      $<"
+	@mkdir -p $(@D)
+	@$(CC) $(BIN_CFLAGS) -MMD -MP -c $< -o $@
+
 $(OBJDIR)/bin/%.o: clients/%.c $(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP) deps
 	@echo "  CC      $<"
 	@mkdir -p $(@D)

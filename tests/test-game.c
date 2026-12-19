@@ -87,6 +87,7 @@ test_art(
 	guint16 grass = lrg_voxel_block_registry_lookup(g->blocks, "grass");
 	guint16 water = lrg_voxel_block_registry_lookup(g->blocks, "water");
 	guint16 torch = lrg_voxel_block_registry_lookup(g->blocks, "torch");
+	gint icon_slots = 0;
 	guint8 before[4];
 	guint8 after[4];
 	guint8 item_rgba[4];
@@ -117,6 +118,21 @@ test_art(
 		}
 	}
 
+	/* the icon atlas: 32 px icons, 8 across (its size from the PNG header) */
+	{
+		g_autofree gchar *items_png = g_build_filename(craft_get_data_dir(), "textures", "items.png", NULL);
+		g_autofree gchar *png = NULL;
+		gsize png_len = 0;
+
+		g_assert_true(g_file_get_contents(items_png, &png, &png_len, NULL));
+		g_assert_cmpuint(png_len, >, 24);
+		icon_slots = (gint)((((guint)(guchar)png[16] << 24) | ((guint)(guchar)png[17] << 16) |
+		                     ((guint)(guchar)png[18] << 8) | (guint)(guchar)png[19]) / 32 *
+		                    ((((guint)(guchar)png[20] << 24) | ((guint)(guchar)png[21] << 16) |
+		                      ((guint)(guchar)png[22] << 8) | (guint)(guchar)png[23]) / 32));
+		g_assert_cmpint(icon_slots, >=, 77);
+	}
+
 	/* items: blocks draw their tiles, every other item has its own icon */
 	for (id = 1; id < craft_item_registry_get_count(g->items); id++)
 	{
@@ -128,7 +144,7 @@ test_art(
 			continue;
 		}
 		g_assert_cmpint(def->icon, >=, 0);
-		g_assert_cmpint(def->icon, <, 40);
+		g_assert_cmpint(def->icon, <, icon_slots);
 		g_assert_false(g_hash_table_contains(icons, GINT_TO_POINTER(def->icon)));
 		g_hash_table_add(icons, GINT_TO_POINTER(def->icon));
 	}
@@ -405,6 +421,65 @@ test_recipes(
 		fill(grid, 9, ids);
 		g_assert_null(craft_recipe_book_find(g->recipes, grid, 3));
 	}
+	/* tags (0.15): any one kind of planks makes a table, a mix does not */
+	{
+		guint16 B = ID("birch_planks");
+		guint16 J = ID("jungle_planks");
+		guint16 same[4] = { B, B, B, B };
+		guint16 mixed[4] = { B, J, B, J };
+
+		fill(grid, 4, same);
+		r = craft_recipe_book_find(g->recipes, grid, 2);
+		g_assert_nonnull(r);
+		craft_recipe_get_result(r, &out);
+		g_assert_cmpuint(out.item, ==, ID("crafting_table"));
+		fill(grid, 4, mixed);
+		g_assert_null(craft_recipe_book_find(g->recipes, grid, 2));
+	}
+	/* bronze: three copper and a tin, in any order */
+	{
+		guint16 Cu = ID("copper_ingot");
+		guint16 ids[4] = { Cu, ID("tin_ingot"), Cu, Cu };
+
+		fill(grid, 4, ids);
+		r = craft_recipe_book_find(g->recipes, grid, 2);
+		g_assert_nonnull(r);
+		craft_recipe_get_result(r, &out);
+		g_assert_cmpuint(out.item, ==, ID("bronze_ingot"));
+		g_assert_cmpuint(out.count, ==, 4);
+	}
+}
+
+/* data/tags.yaml loads, and an unknown tag in a recipe is an error */
+static void
+test_tags(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GHashTable) tags = craft_item_tags_load(g->items, NULL, &error);
+	g_autofree gchar *dir = g_dir_make_tmp("craft-tags-XXXXXX", NULL);
+	g_autofree gchar *recipes = g_build_filename(dir, "recipes", NULL);
+	g_autofree gchar *file = g_build_filename(recipes, "bad.yaml", NULL);
+	g_autoptr(CraftRecipeBook) book = NULL;
+	GPtrArray *planks;
+
+	(void)data;
+	g_assert_no_error(error);
+	planks = g_hash_table_lookup(tags, "planks");
+	g_assert_nonnull(planks);
+	g_assert_cmpuint(planks->len, ==, 5);
+	g_assert_cmpuint(g_hash_table_size(tags), >=, 4);
+
+	g_assert_cmpint(g_mkdir_with_parents(recipes, 0755), ==, 0);
+	g_assert_true(g_file_set_contents(file, "recipes:\n  - { type: shapeless, ingredients: [\"#nope\"], result: stick }\n",
+	                                  -1, NULL));
+	book = craft_recipe_book_load(g->items, dir, &error);
+	g_assert_null(book);
+	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY);
+	g_remove(file);
+	g_rmdir(recipes);
+	g_rmdir(dir);
 }
 
 /* a 64 x 64 x 64 test world: stone floor 0..3, chunks loaded around it */
@@ -789,6 +864,7 @@ main(
 	g_test_add("/game/inventory-add", Game, NULL, game_setup, test_inventory_add, game_teardown);
 	g_test_add("/game/inventory-click", Game, NULL, game_setup, test_inventory_click, game_teardown);
 	g_test_add("/game/recipes", Game, NULL, game_setup, test_recipes, game_teardown);
+	g_test_add("/game/tags", Game, NULL, game_setup, test_tags, game_teardown);
 	g_test_add("/game/explosion-and-collapse", Game, NULL, game_setup, test_explosion_and_collapse, game_teardown);
 	g_test_add("/game/collapse-rigid", Game, NULL, game_setup, test_collapse_rigid, game_teardown);
 	g_test_add("/game/smelting-table", Game, NULL, game_setup, test_smelting_table, game_teardown);

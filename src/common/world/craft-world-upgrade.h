@@ -31,8 +31,11 @@ G_BEGIN_DECLS
  * 5. computers/<id>/: the files of each computer.
  * 6. region files name their blocks (and remap by name on load); chunks
  *    may hold block states.
+ * 7. level.yaml's classic generator is `classic` (was `default`); players
+ *    may carry a bed `spawn`; chunks may hold the 0.15 blocks (loot chests
+ *    with their loot table in the state, crops with their stage).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (6)
+#define CRAFT_WORLD_FORMAT_VERSION (7)
 
 /**
  * CraftWorldUpgradeContext:

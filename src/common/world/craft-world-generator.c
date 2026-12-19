@@ -5,7 +5,9 @@
  *
  * A subclass of libregnum's LrgVoxelGenerator.  The terrain itself comes
  * from a noise recipe (data/worldgen/<kind>.rvgen, the same file lrgeditor
- * reads), and this class adds what makes it a bounded librecraft world:
+ * reads) for the `classic` kind, or from the overworld generator
+ * (craft-overworld.c, data/worldgen/overworld.yaml) for `overworld`, and
+ * this class adds what makes it a bounded librecraft world:
  *
  *   - nothing below min_y or above max_y,
  *   - a bedrock floor: solid at min_y, thinning out over the next 4 rows,
@@ -18,6 +20,7 @@
  */
 
 #include "librecraft.h"
+#include "craft-overworld-private.h"
 
 #include <string.h>
 
@@ -25,9 +28,10 @@ struct _CraftWorldGenerator
 {
 	LrgVoxelGenerator       parent_instance;
 
-	gchar                  *kind;         /* default, flat, void */
+	gchar                  *kind;         /* overworld, classic, flat, void */
 	gchar                  *recipe_path;  /* (nullable) */
-	LrgVoxelNoiseGenerator *terrain;      /* (owned) (nullable): NULL for void */
+	LrgVoxelNoiseGenerator *terrain;      /* (owned) (nullable): classic and flat */
+	CraftOverworld         *overworld;    /* (owned) (nullable): overworld */
 	gint                    min_y;
 	gint                    max_y;
 
@@ -176,7 +180,7 @@ place_oil(
 	if (r.seep && self->oil_seep != 0 && r.center[0] >= x0 && r.center[0] < x0 + CRAFT_CHUNK_SIZE &&
 	    r.center[2] >= z0 && r.center[2] < z0 + CRAFT_CHUNK_SIZE)
 	{
-		gint top = (gint)lrg_voxel_noise_generator_height_at(self->terrain, (gfloat)r.center[0], (gfloat)r.center[2]);
+		gint top = craft_world_generator_surface_height(self, r.center[0], r.center[2]);
 
 		if (top >= y0 && top < y0 + CRAFT_CHUNK_SIZE &&
 		    lrg_voxel_chunk_get(chunk, (guint)(r.center[0] - x0), (guint)(top - y0), (guint)(r.center[2] - z0)) != LRG_VOXEL_AIR)
@@ -202,6 +206,14 @@ craft_world_generator_generate_chunk(
 	if (high < self->min_y || low > self->max_y)
 		return;
 
+	if (self->overworld != NULL)
+	{
+		craft_overworld_generate(self->overworld, cx, cy, cz, chunk);
+		post_process(self, cx, cy, cz, chunk);
+		place_oil(self, cx, cy, cz, chunk);
+		lrg_voxel_chunk_compact(chunk);
+		return;
+	}
 	if (self->terrain == NULL)
 	{
 		/* void: a 5 x 5 stone platform under the spawn */
@@ -237,6 +249,8 @@ on_seed_changed(
 	if (self->terrain != NULL)
 		lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self->terrain),
 		                             lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
+	if (self->overworld != NULL)
+		craft_overworld_set_seed(self->overworld, lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 }
 
 static void
@@ -246,6 +260,7 @@ craft_world_generator_finalize(
 	CraftWorldGenerator *self = CRAFT_WORLD_GENERATOR(object);
 
 	g_clear_object(&self->terrain);
+	g_clear_pointer(&self->overworld, craft_overworld_free);
 	g_clear_pointer(&self->kind, g_free);
 	g_clear_pointer(&self->recipe_path, g_free);
 	G_OBJECT_CLASS(craft_world_generator_parent_class)->finalize(object);
@@ -270,7 +285,8 @@ craft_world_generator_init(
 /**
  * craft_world_generator_new:
  * @registry: the block registry (names in recipes resolve against it)
- * @kind: `default`, `flat` or `void`
+ * @kind: `overworld`, `classic` (also accepted as `default`, its name
+ *   before 0.15), `flat` or `void`
  * @seed: the world seed
  * @min_y: the lowest block of the world
  * @max_y: the highest block of the world
@@ -298,6 +314,9 @@ craft_world_generator_new(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "min_y %d is above max_y %d", min_y, max_y);
 		return NULL;
 	}
+	/* `default` was the classic terrain's name before 0.15 */
+	if (strcmp(kind, "default") == 0)
+		kind = "classic";
 	self = g_object_new(CRAFT_TYPE_WORLD_GENERATOR, NULL);
 	self->kind = g_strdup(kind);
 	self->min_y = min_y;
@@ -308,10 +327,17 @@ craft_world_generator_new(
 	self->crude_oil = lrg_voxel_block_registry_lookup(registry, "crude_oil");
 	self->oil_seep = lrg_voxel_block_registry_lookup(registry, "oil_seep");
 
-	if (strcmp(kind, "default") == 0 || strcmp(kind, "flat") == 0)
+	if (strcmp(kind, "overworld") == 0)
+	{
+		self->recipe_path = g_build_filename(craft_get_data_dir(), "worldgen", "overworld.yaml", NULL);
+		self->overworld = craft_overworld_new(registry, self->recipe_path, seed, min_y, max_y, error);
+		if (self->overworld == NULL)
+			return NULL;
+	}
+	else if (strcmp(kind, "classic") == 0 || strcmp(kind, "flat") == 0)
 	{
 		g_autoptr(GError) local = NULL;
-		g_autofree gchar *file = g_strdup_printf("%s.rvgen", kind);
+		g_autofree gchar *file = g_strdup_printf("%s.rvgen", (strcmp(kind, "classic") == 0) ? "default" : kind);
 
 		self->recipe_path = g_build_filename(craft_get_data_dir(), "worldgen", file, NULL);
 		self->terrain = lrg_voxel_noise_generator_new_from_file(registry, self->recipe_path, &local);
@@ -323,7 +349,7 @@ craft_world_generator_new(
 	}
 	else if (strcmp(kind, "void") != 0)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (default, flat or void)", kind);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld, classic, flat or void)", kind);
 		return NULL;
 	}
 	lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self), seed);
@@ -334,7 +360,7 @@ craft_world_generator_new(
  * craft_world_generator_get_kind:
  * @self: a generator
  *
- * Returns: (transfer none): `default`, `flat` or `void`
+ * Returns: (transfer none): `overworld`, `classic`, `flat` or `void`
  */
 const gchar *
 craft_world_generator_get_kind(
@@ -348,7 +374,8 @@ craft_world_generator_get_kind(
  * craft_world_generator_get_recipe_path:
  * @self: a generator
  *
- * Returns: (transfer none) (nullable): the `.rvgen` file, %NULL for void
+ * Returns: (transfer none) (nullable): the recipe: an `.rvgen` file (classic,
+ *   flat), `overworld.yaml` (overworld), %NULL for void
  */
 const gchar *
 craft_world_generator_get_recipe_path(
@@ -376,9 +403,151 @@ craft_world_generator_surface_height(
 	gint              z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
+	if (self->overworld != NULL)
+		return craft_overworld_surface_height(self->overworld, x, z);
 	if (self->terrain == NULL)
 		return VOID_PLATFORM_Y - 1;
 	return (gint)lrg_voxel_noise_generator_height_at(self->terrain, (gfloat)x, (gfloat)z);
+}
+
+/**
+ * craft_world_generator_biome_at:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ *
+ * Returns: (transfer none) (nullable): the biome's name, or %NULL when
+ *   the generator has no biomes (flat, void)
+ */
+const gchar *
+craft_world_generator_biome_at(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
+	if (self->overworld != NULL)
+		return craft_overworld_biome_at(self->overworld, x, z);
+	if (self->terrain != NULL && g_strcmp0(self->kind, "classic") == 0)
+		return lrg_voxel_noise_generator_get_biome_name(self->terrain,
+		                                                lrg_voxel_noise_generator_biome_at(self->terrain, (gfloat)x, (gfloat)z));
+	return NULL;
+}
+
+/**
+ * craft_world_generator_is_land:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ *
+ * Returns: whether a player spawning at the column stands on dry land
+ */
+gboolean
+craft_world_generator_is_land(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	if (self->overworld != NULL)
+		return craft_overworld_is_land(self->overworld, x, z);
+	if (self->terrain != NULL && g_strcmp0(self->kind, "classic") == 0)
+		return craft_world_generator_surface_height(self, x, z) >= 64;
+	return TRUE;
+}
+
+/**
+ * craft_world_generator_locate:
+ * @self: a generator
+ * @what: `biome` or `structure`
+ * @name: the biome or structure (`dungeon`, `mineshaft`, `desert_pyramid`,
+ *   `ruined_cabin`, `oil_derrick`, `ruined_lab`, `watchtower`)
+ * @x: block X to search from
+ * @z: block Z to search from
+ * @radius: how far to search, in blocks
+ * @out_x: (out): the X found
+ * @out_y: (out): the Y found (a structure's floor; a biome's surface)
+ * @out_z: (out): the Z found
+ *
+ * Finds the nearest biome or structure, for `/locate` and tests.  Only
+ * the overworld generator has them.
+ *
+ * Returns: whether one was found within @radius
+ */
+gboolean
+craft_world_generator_locate(
+	CraftWorldGenerator *self,
+	const gchar         *what,
+	const gchar         *name,
+	gint                 x,
+	gint                 z,
+	gint                 radius,
+	gint                *out_x,
+	gint                *out_y,
+	gint                *out_z
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	g_return_val_if_fail(what != NULL && name != NULL, FALSE);
+	g_return_val_if_fail(out_x != NULL && out_y != NULL && out_z != NULL, FALSE);
+
+	if (self->overworld == NULL)
+		return FALSE;
+	if (strcmp(what, "structure") == 0)
+		return craft_overworld_locate_structure(self->overworld, name, x, z, radius, out_x, out_y, out_z);
+	if (strcmp(what, "biome") == 0 && craft_overworld_locate_biome(self->overworld, name, x, z, radius, out_x, out_z))
+	{
+		*out_y = craft_overworld_surface_height(self->overworld, *out_x, *out_z) + 1;
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/*
+ * librecraft_factory:
+ *
+ * libregnum's generator factory for `generator: librecraft` in a
+ * world.rvworld: the world's own CraftWorldGenerator, made from the kind,
+ * seed and height limits in level.yaml beside it.
+ */
+static LrgVoxelGenerator *
+librecraft_factory(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *recipe,
+	guint32                 seed,
+	const gchar            *base_dir,
+	gpointer                user_data,
+	GError                **error
+){
+	g_autofree gchar *level_path = g_build_filename(base_dir, "level.yaml", NULL);
+	g_autoptr(GError) local = NULL;
+	g_autoptr(CraftLevelInfo) level = NULL;
+	CraftWorldGenerator *gen;
+
+	(void)recipe;
+	(void)user_data;
+	(void)seed;   /* level.yaml's seed is the world's; the .rvworld copy is a hint */
+	level = craft_level_info_load(level_path, &local);
+	if (level == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s", local->message);
+		return NULL;
+	}
+	gen = craft_world_generator_new(registry, level->generator, level->seed, level->min_y, level->max_y, error);
+	return (gen != NULL) ? LRG_VOXEL_GENERATOR(gen) : NULL;
+}
+
+/**
+ * craft_world_generator_register_factory:
+ *
+ * Registers the `librecraft` generator factory with libregnum (0.24), so
+ * anything that loads a librecraft world.rvworld (lrgeditor with the
+ * librecraft module) makes untouched chunks with the world's own
+ * generator.  Safe to call more than once.
+ */
+void
+craft_world_generator_register_factory(void)
+{
+	lrg_voxel_generator_register_factory("librecraft", librecraft_factory, NULL, NULL);
 }
 
 /**

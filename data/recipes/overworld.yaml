@@ -1,0 +1,56 @@
+# Recipes added in 0.15.0: new woods and stone, farming, metals, gems.
+recipes:
+  # woods
+  - { type: shapeless, ingredients: [birch_log], result: birch_planks, count: 4 }
+  - { type: shapeless, ingredients: [acacia_log], result: acacia_planks, count: 4 }
+  - { type: shapeless, ingredients: [jungle_log], result: jungle_planks, count: 4 }
+  - { type: shaped, pattern: ["P P", " P "], key: { P: "#planks" }, result: bowl, count: 4 }
+  - { type: shaped, pattern: ["PPP", "BBB", "PPP"], key: { P: "#planks", B: book }, result: bookshelf }
+  - { type: shaped, pattern: ["WWW", "PPP"], key: { W: hay_bale, P: "#planks" }, result: bed }
+  # stone
+  - { type: shapeless, ingredients: [cobblestone, moss_block], result: mossy_cobblestone }
+  - { type: shapeless, ingredients: [stone_bricks, moss_block], result: mossy_stone_bricks }
+  - { type: shaped, pattern: ["SS", "SS"], key: { S: granite }, result: stone_bricks, count: 4 }
+  - { type: shaped, pattern: ["GG", "GG"], key: { G: glow_crystal }, result: lamp }
+  # farming and food
+  - { type: shaped, pattern: ["WWW", "WWW", "WWW"], key: { W: wheat }, result: hay_bale }
+  - { type: shapeless, ingredients: [hay_bale], result: wheat, count: 9 }
+  - { type: shaped, pattern: ["WWW"], key: { W: wheat }, result: bread }
+  - { type: shapeless, ingredients: [red_mushroom, brown_mushroom, bowl], result: mushroom_stew }
+  - { type: shapeless, ingredients: [sugar_cane], result: sugar }
+  - { type: shaped, pattern: ["CCC"], key: { C: sugar_cane }, result: paper, count: 3 }
+  - { type: shapeless, ingredients: [paper, paper, paper], result: book }
+  # gunpowder (TNT needs it now)
+  - { type: shapeless, ingredients: [sulfur, charcoal, charcoal], result: gunpowder, count: 2 }
+  - { type: shapeless, ingredients: [sulfur, coal, coal], result: gunpowder, count: 2 }
+  # metals: bronze is alloyed in the grid; steel comes from the furnace
+  - { type: shapeless, ingredients: [copper_ingot, copper_ingot, copper_ingot, tin_ingot], result: bronze_ingot, count: 4 }
+  - { type: shaped, pattern: ["III", "III", "III"], key: { I: bronze_ingot }, result: bronze_block }
+  - { type: shapeless, ingredients: [bronze_block], result: bronze_ingot, count: 9 }
+  - { type: shaped, pattern: ["III", "III", "III"], key: { I: steel_ingot }, result: steel_block }
+  - { type: shapeless, ingredients: [steel_block], result: steel_ingot, count: 9 }
+  # hoes
+  - { type: shaped, pattern: ["MM", " S", " S"], key: { M: "#planks", S: stick }, result: wooden_hoe }
+  - { type: shaped, pattern: ["MM", " S", " S"], key: { M: "#stone_like", S: stick }, result: stone_hoe }
+  - { type: shaped, pattern: ["MM", " S", " S"], key: { M: iron_ingot, S: stick }, result: iron_hoe }
+  # full tool sets
+  - { type: shaped, pattern: ["MM", "MS", " S"], key: { M: copper_ingot, S: stick }, result: copper_axe }
+  - { type: shaped, pattern: ["M", "S", "S"], key: { M: copper_ingot, S: stick }, result: copper_shovel }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: copper_ingot, S: stick }, result: copper_sword }
+  - { type: shaped, pattern: ["MM", "MS", " S"], key: { M: iron_ingot, S: stick }, result: iron_axe }
+  - { type: shaped, pattern: ["M", "S", "S"], key: { M: iron_ingot, S: stick }, result: iron_shovel }
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: bronze_ingot, S: stick }, result: bronze_pickaxe }
+  - { type: shaped, pattern: ["MM", "MS", " S"], key: { M: bronze_ingot, S: stick }, result: bronze_axe }
+  - { type: shaped, pattern: ["M", "S", "S"], key: { M: bronze_ingot, S: stick }, result: bronze_shovel }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: bronze_ingot, S: stick }, result: bronze_sword }
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: steel_ingot, S: stick }, result: steel_pickaxe }
+  - { type: shaped, pattern: ["MM", "MS", " S"], key: { M: steel_ingot, S: stick }, result: steel_axe }
+  - { type: shaped, pattern: ["M", "S", "S"], key: { M: steel_ingot, S: stick }, result: steel_shovel }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: steel_ingot, S: stick }, result: steel_sword }
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: gold_ingot, S: stick }, result: golden_pickaxe }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: gold_ingot, S: stick }, result: golden_sword }
+  - { type: shaped, pattern: ["M", "M", "S"], key: { M: ruby, S: steel_ingot }, result: ruby_sword }
+  - { type: shaped, pattern: ["MMM", " S ", " S "], key: { M: sapphire, S: steel_ingot }, result: sapphire_pickaxe }
+  # industry with the new metals: lead-lined tanks, aluminium cable
+  - { type: shapeless, ingredients: [aluminium_ingot, aluminium_ingot, aluminium_ingot], result: cable, count: 12 }
+  - { type: shaped, pattern: ["LGL", "G G", "LGL"], key: { L: lead_ingot, G: glass }, result: tank }

@@ -12,8 +12,9 @@
 #   color        "#rrggbb": the fallback icon and dropped-item colour
 #   icon         index into data/textures/items.png (8 across); blocks use
 #                their side tile from the block atlas
-#   tool         pickaxe | axe | shovel | sword    (kind: tool)
-#   tier         0 hand, 1 wood, 2 stone, 3 copper, 4 iron, 5 steel
+#   tool         pickaxe | axe | shovel | sword | hoe   (kind: tool)
+#   tier         0 hand, 1 wood, 2 stone, 3 copper, 4 iron/bronze, 5 steel,
+#                6 gem (sapphire); gold is fast but tier 2
 #   speed        mining speed multiplier on blocks it suits
 #   durability   uses before it breaks
 #   damage       attack damage (hand: 1)
@@ -61,3 +62,42 @@ items:
   - { name: kerosene_canister, kind: material, stack: 16, color: "#9fc4d4", icon: 37 }
   - { name: lubricant_canister, kind: material, stack: 16, color: "#8a6a2a", icon: 38 }
   - { name: heavy_oil_canister, kind: material, stack: 16, color: "#3a2c1c", icon: 39 }
+
+  # added in 0.15.0: farming, new metals and gems, full tool sets
+  - { name: wheat_seeds, kind: material, color: "#6a8a2a", icon: 40 }
+  - { name: wheat, kind: material, color: "#d8b84a", icon: 41 }
+  - { name: raw_lead, kind: material, color: "#6f7480", icon: 42 }
+  - { name: lead_ingot, kind: material, color: "#7e8796", icon: 43 }
+  - { name: raw_bauxite, kind: material, color: "#9b5a3c", icon: 44 }
+  - { name: aluminium_ingot, kind: material, color: "#e2e6ea", icon: 45 }
+  - { name: sulfur, kind: material, color: "#e2d24a", icon: 46 }
+  - { name: gunpowder, kind: material, color: "#4a4a4c", icon: 47 }
+  - { name: ruby, kind: material, color: "#d02a3a", icon: 48 }
+  - { name: sapphire, kind: material, color: "#2a4ad0", icon: 49 }
+  - { name: bronze_ingot, kind: material, color: "#b07a3a", icon: 50 }
+  - { name: steel_ingot, kind: material, color: "#8a94a2", icon: 51 }
+  - { name: wooden_hoe, kind: tool, tool: hoe, tier: 1, speed: 1.0, durability: 59, damage: 1, color: "#a07a48", icon: 52 }
+  - { name: stone_hoe, kind: tool, tool: hoe, tier: 2, speed: 1.0, durability: 131, damage: 1, color: "#7f8287", icon: 53 }
+  - { name: iron_hoe, kind: tool, tool: hoe, tier: 4, speed: 1.0, durability: 250, damage: 1, color: "#d8d8d8", icon: 54 }
+  - { name: copper_axe, kind: tool, tool: axe, tier: 3, speed: 5.0, durability: 190, damage: 5, color: "#d6874f", icon: 55 }
+  - { name: copper_shovel, kind: tool, tool: shovel, tier: 3, speed: 5.0, durability: 190, damage: 3, color: "#d6874f", icon: 56 }
+  - { name: copper_sword, kind: tool, tool: sword, tier: 3, speed: 1.5, durability: 190, damage: 5, color: "#d6874f", icon: 57 }
+  - { name: iron_axe, kind: tool, tool: axe, tier: 4, speed: 6.0, durability: 250, damage: 6, color: "#d8d8d8", icon: 58 }
+  - { name: iron_shovel, kind: tool, tool: shovel, tier: 4, speed: 6.0, durability: 250, damage: 4, color: "#d8d8d8", icon: 59 }
+  - { name: bronze_pickaxe, kind: tool, tool: pickaxe, tier: 4, speed: 5.5, durability: 320, damage: 4, color: "#b07a3a", icon: 60 }
+  - { name: bronze_axe, kind: tool, tool: axe, tier: 4, speed: 5.5, durability: 320, damage: 6, color: "#b07a3a", icon: 61 }
+  - { name: bronze_shovel, kind: tool, tool: shovel, tier: 4, speed: 5.5, durability: 320, damage: 4, color: "#b07a3a", icon: 62 }
+  - { name: bronze_sword, kind: tool, tool: sword, tier: 4, speed: 1.5, durability: 320, damage: 6, color: "#b07a3a", icon: 63 }
+  - { name: steel_pickaxe, kind: tool, tool: pickaxe, tier: 5, speed: 8.0, durability: 900, damage: 5, color: "#8a94a2", icon: 64 }
+  - { name: steel_axe, kind: tool, tool: axe, tier: 5, speed: 8.0, durability: 900, damage: 7, color: "#8a94a2", icon: 65 }
+  - { name: steel_shovel, kind: tool, tool: shovel, tier: 5, speed: 8.0, durability: 900, damage: 5, color: "#8a94a2", icon: 66 }
+  - { name: steel_sword, kind: tool, tool: sword, tier: 5, speed: 1.5, durability: 900, damage: 7, color: "#8a94a2", icon: 67 }
+  - { name: golden_pickaxe, kind: tool, tool: pickaxe, tier: 2, speed: 12.0, durability: 40, damage: 2, color: "#f2cf3e", icon: 68 }
+  - { name: golden_sword, kind: tool, tool: sword, tier: 2, speed: 1.5, durability: 40, damage: 4, color: "#f2cf3e", icon: 69 }
+  - { name: ruby_sword, kind: tool, tool: sword, tier: 6, speed: 1.5, durability: 1500, damage: 9, color: "#d02a3a", icon: 70 }
+  - { name: sapphire_pickaxe, kind: tool, tool: pickaxe, tier: 6, speed: 10.0, durability: 1500, damage: 5, color: "#2a4ad0", icon: 71 }
+  - { name: bowl, kind: material, color: "#8a6232", icon: 72 }
+  - { name: mushroom_stew, kind: food, food: 6, stack: 1, color: "#8a5a3a", icon: 73 }
+  - { name: sugar, kind: material, color: "#f2f2f2", icon: 74 }
+  - { name: paper, kind: material, color: "#efece2", icon: 75 }
+  - { name: book, kind: material, color: "#7a4a2a", icon: 76 }

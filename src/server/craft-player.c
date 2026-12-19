@@ -412,6 +412,8 @@ craft_player_hurt(
 		return;
 	s->health = MAX(0.0, s->health - amount);
 	s->hurt_cooldown = INVULNERABLE_TICKS;
+	/* pain wakes a sleeper */
+	s->sleeping = FALSE;
 	s->health_dirty = TRUE;
 	if (s->health <= 0.0)
 		die(self, region, s);
@@ -427,9 +429,17 @@ respawn(
 	s->dead = FALSE;
 	s->health = 20.0;
 	s->food = 20.0;
-	s->pos[0] = self->level->spawn[0];
-	s->pos[1] = self->level->spawn[1];
-	s->pos[2] = self->level->spawn[2];
+	/* at the player's bed if it still stands, else the world's spawn */
+	if (s->has_spawn && s->region != NULL &&
+	    lrg_voxel_world_has_chunk(s->region->world, (gint)floor(s->spawn[0]) >> CRAFT_CHUNK_SHIFT,
+	                              ((gint)floor(s->spawn[1]) - 1) >> CRAFT_CHUNK_SHIFT, (gint)floor(s->spawn[2]) >> CRAFT_CHUNK_SHIFT) &&
+	    lrg_voxel_world_get_voxel(s->region->world, (gint)floor(s->spawn[0]), (gint)floor(s->spawn[1]) - 1,
+	                              (gint)floor(s->spawn[2])) != self->nature.bed)
+		s->has_spawn = FALSE;
+	s->pos[0] = s->has_spawn ? s->spawn[0] : self->level->spawn[0];
+	s->pos[1] = s->has_spawn ? s->spawn[1] : self->level->spawn[1];
+	s->pos[2] = s->has_spawn ? s->spawn[2] : self->level->spawn[2];
+	s->sleeping = FALSE;
 	s->fall_peak = s->pos[1];
 	s->airborne = FALSE;
 	s->moved = TRUE;
@@ -517,7 +527,17 @@ handle_dig(
 			goto refuse;
 	}
 	s->digging = FALSE;
-	lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
+	{
+		guint16 state = lrg_voxel_world_get_state(region->world, x, y, z);
+
+		lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
+		/* crops and loot chests drop by their state, in every mode but creative */
+		if (s->mode == CRAFT_GAME_MODE_SURVIVAL && craft_nature_dig(self, region, x, y, z, old, state))
+		{
+			wear_held(self, s);
+			goto edited;
+		}
+	}
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
 		g_autoptr(GArray) drops = craft_material_table_roll_drops(self->materials, old, tool, g_random_int());
@@ -532,6 +552,7 @@ handle_dig(
 		}
 		wear_held(self, s);
 	}
+edited:
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 	e.x = x;
 	e.y = y;
@@ -575,9 +596,12 @@ handle_place(
 			goto refuse;
 	}
 	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
-	if (old != LRG_VOXEL_AIR && lrg_voxel_block_registry_get_render_mode(self->registry, old) != LRG_VOXEL_RENDER_LIQUID)
+	if (!craft_blocks_is_replaceable(self->registry, old))
 		goto refuse;
 	if (lrg_voxel_block_registry_is_collidable(self->registry, id) && overlaps_any_player(region, x, y, z))
+		goto refuse;
+	/* plants need ground */
+	if (!craft_nature_can_place(self, region, x, y, z, id))
 		goto refuse;
 	lrg_voxel_world_set_voxel(region->world, x, y, z, id);
 	/* a facing block (furnace, chest, machines) faces whoever placed it;
@@ -620,6 +644,9 @@ handle_use_block(
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !block_loaded(region, x, y, z) ||
 	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5))
+		return;
+	/* farming, beds and loot chests first (a loot chest becomes a chest) */
+	if (craft_nature_use_block(self, region, s, x, y, z, held))
 		return;
 	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	name = lrg_voxel_block_registry_get_name(self->registry, id);

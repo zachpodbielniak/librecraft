@@ -748,6 +748,58 @@ test_generator(void)
 	g_assert_cmpuint(craft_world_seed_from_string("librecraft"), ==, craft_world_seed_from_string("librecraft"));
 }
 
+/* an overworld's world.rvworld names the librecraft generator, and
+ * libregnum's loader builds the world's own generator from it */
+static void
+test_overworld_rvworld(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(CraftConfig) config = test_config("overworld");
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *rv = g_build_filename(dir, "world.rvworld", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
+	g_autoptr(LrgVoxelGenerator) via = NULL;
+	g_autoptr(CraftWorldGenerator) direct = NULL;
+	g_autoptr(LrgVoxelChunk) a = NULL;
+	g_autoptr(LrgVoxelChunk) b = NULL;
+	g_autoptr(LrgVoxelWorldComponent) comp = NULL;
+	g_autoptr(CraftLevelInfo) level = NULL;
+	g_autofree gchar *level_path = g_build_filename(dir, "level.yaml", NULL);
+
+	{
+		g_autoptr(CraftServer) server = craft_server_new(config, dir);
+
+		g_assert_true(craft_server_start(server, FALSE, &error));
+		g_assert_no_error(error);
+		craft_server_stop(server, NULL);
+	}
+	g_assert_true(g_file_get_contents(rv, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "generator: librecraft"));
+	g_assert_null(strstr(text, "recipe:"));
+
+	/* without the factory the world does not load; with it, it does */
+	comp = lrg_voxel_world_component_new();
+	g_assert_false(lrg_voxel_world_component_load_asset(comp, rv, &error));
+	g_assert_nonnull(error);
+	g_clear_error(&error);
+	craft_world_generator_register_factory();
+	g_assert_true(lrg_voxel_world_component_load_asset(comp, rv, &error));
+	g_assert_no_error(error);
+
+	/* and it is the world's generator: the same chunk as the game's */
+	level = craft_level_info_load(level_path, &error);
+	g_assert_no_error(error);
+	via = lrg_voxel_generator_new_from_factory("librecraft", reg, NULL, 0, dir, &error);
+	g_assert_no_error(error);
+	direct = craft_world_generator_new(reg, "overworld", level->seed, level->min_y, level->max_y, &error);
+	g_assert_no_error(error);
+	a = lrg_voxel_generator_generate(via, 1, 2, -1);
+	b = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(direct), 1, 2, -1);
+	g_assert_cmpuint(lrg_voxel_chunk_checksum(a), ==, lrg_voxel_chunk_checksum(b));
+	g_assert_true(lrg_voxel_generator_unregister_factory("librecraft"));
+}
+
 /* bulk edits on a stopped world, refused while a server holds it */
 static void
 test_world_edit(void)
@@ -822,5 +874,6 @@ main(
 	g_test_add_func("/server/region-lag", test_region_lag);
 	g_test_add_func("/server/tcp", test_tcp);
 	g_test_add_func("/server/world-edit", test_world_edit);
+	g_test_add_func("/server/overworld-rvworld", test_overworld_rvworld);
 	return g_test_run();
 }

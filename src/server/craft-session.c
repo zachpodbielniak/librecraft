@@ -10,6 +10,7 @@
 
 #include "craft-server-private.h"
 
+#include <math.h>
 #include <yaml-glib.h>
 
 /**
@@ -150,6 +151,30 @@ craft_session_load(
 		session->health = CLAMP(yaml_mapping_get_double_member(m, "health"), 0.0, 20.0);
 	if (yaml_mapping_has_member(m, "food"))
 		session->food = CLAMP(yaml_mapping_get_double_member(m, "food"), 0.0, 20.0);
+	/* 0.15: a bed's spawn point */
+	if (yaml_mapping_has_member(m, "spawn"))
+	{
+		YamlSequence *sp = yaml_mapping_get_sequence_member(m, "spawn");
+
+		if (sp != NULL && yaml_sequence_get_length(sp) == 3)
+		{
+			gdouble sv[3];
+			guint k;
+
+			for (k = 0; k < 3; k++)
+				sv[k] = yaml_sequence_get_double_element(sp, k);
+			/* Fix: CWE-20/CWE-681 — respawn() floors these into gints and teleports there: refuse
+			 * NaN, inf and absurd values from a hand-edited player file instead of trusting them */
+			if (isfinite(sv[0]) && isfinite(sv[1]) && isfinite(sv[2]) && fabs(sv[0]) <= 2.0e6 &&
+			    fabs(sv[1]) <= 1.0e5 && fabs(sv[2]) <= 2.0e6)
+			{
+				session->has_spawn = TRUE;
+				session->spawn[0] = sv[0];
+				session->spawn[1] = sv[1];
+				session->spawn[2] = sv[2];
+			}
+		}
+	}
 	if (yaml_mapping_has_member(m, "selected"))
 		session->selected = (guint)CLAMP(yaml_mapping_get_int_member(m, "selected"), 0, CRAFT_INVENTORY_HOTBAR - 1);
 	session->dead = session->health <= 0.0;
@@ -200,6 +225,7 @@ craft_session_save(
 	g_autofree gchar *text = NULL;
 	g_autoptr(GError) error = NULL;
 	gchar v[7][G_ASCII_DTOSTR_BUF_SIZE];
+	g_autofree gchar *spawn = NULL;
 	GString *inv = g_string_new(NULL);
 	guint i;
 
@@ -221,10 +247,19 @@ craft_session_save(
 		g_string_append_printf(inv, "  - { slot: %u, item: %s, count: %u, damage: %u }\n", i, def->name, st->count,
 		                       st->damage);
 	}
+	if (session->has_spawn)
+	{
+		gchar sp[3][G_ASCII_DTOSTR_BUF_SIZE];
+
+		g_ascii_dtostr(sp[0], sizeof(sp[0]), session->spawn[0]);
+		g_ascii_dtostr(sp[1], sizeof(sp[1]), session->spawn[1]);
+		g_ascii_dtostr(sp[2], sizeof(sp[2]), session->spawn[2]);
+		spawn = g_strdup_printf("spawn: [%s, %s, %s]\n", sp[0], sp[1], sp[2]);
+	}
 	text = g_strdup_printf("# librecraft player\nname: \"%s\"\nposition: [%s, %s, %s]\nyaw: %s\npitch: %s\n"
-	                       "game_mode: %s\nhealth: %s\nfood: %s\nselected: %u\ninventory:%s%s",
+	                       "game_mode: %s\nhealth: %s\nfood: %s\nselected: %u\n%sinventory:%s%s",
 	                       session->name, v[0], v[1], v[2], v[3], v[4], craft_game_mode_to_string(session->mode),
-	                       v[5], v[6], session->selected, inv->len > 0 ? "\n" : " []\n", inv->str);
+	                       v[5], v[6], session->selected, (spawn != NULL) ? spawn : "", inv->len > 0 ? "\n" : " []\n", inv->str);
 	g_string_free(inv, TRUE);
 	if (!g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))
 		g_warning("could not save player %s: %s", session->name, error->message);

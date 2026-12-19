@@ -156,8 +156,17 @@ upgrade_4_to_5(
 
 /* ── format 5 → 6 ────────────────────────────────────────────────────── */
 
-/* blocks this build added after format 5: they sit at the end of blocks.yaml */
+/* blocks added with format 6: they sit at the end of blocks.yaml */
 #define BLOCKS_ADDED_IN_6 (1)
+
+/*
+ * How many blocks (air aside) blocks.yaml had when format 6 was current.
+ * Item ids are the blocks, then items.yaml, so a format 6 item id past
+ * this many was an items.yaml entry; later builds append blocks, which
+ * moves those entries up by the number added.  Never derive this from
+ * the running build's registry: it keeps growing.
+ */
+#define BLOCKS_AT_FORMAT_6 (58)
 
 /*
  * shift_state_items:
@@ -170,6 +179,7 @@ static GVariant *
 shift_state_items(
 	CraftItemRegistry *items,
 	guint              old_blocks,
+	guint              now_blocks,
 	GVariant          *state
 ){
 	g_autoptr(GVariant) old = g_variant_lookup_value(state, "items", G_VARIANT_TYPE("a(qqq)"));
@@ -199,6 +209,10 @@ shift_state_items(
 		/* ids past the old blocks were items.yaml entries: the new blocks come before them now */
 		if (item != CRAFT_ITEM_NONE && item > old_blocks && item <= G_MAXUINT16 - BLOCKS_ADDED_IN_6)
 			item = (guint16)(item + BLOCKS_ADDED_IN_6);
+		/* then from the format 6 numbering to this build's, to name it */
+		if (item != CRAFT_ITEM_NONE && item > BLOCKS_AT_FORMAT_6 && now_blocks >= BLOCKS_AT_FORMAT_6 &&
+		    item <= G_MAXUINT16 - (now_blocks - BLOCKS_AT_FORMAT_6))
+			item = (guint16)(item + (now_blocks - BLOCKS_AT_FORMAT_6));
 		g_variant_builder_add(&out, "(qqq)", item, count, damage);
 	}
 	g_variant_dict_init(&dict, state);
@@ -217,6 +231,7 @@ rename_block_data(
 	const gchar        *world_dir,
 	CraftItemRegistry  *items,
 	guint               old_blocks,
+	guint               now_blocks,
 	GError            **error
 ){
 	g_autofree gchar *dir = g_build_filename(world_dir, "blockdata", NULL);
@@ -282,7 +297,7 @@ rename_block_data(
 			while (g_variant_iter_next(&ei, "(iii&s@a{sv})", &x, &y, &z, &kind, &state))
 			{
 				g_autoptr(GVariant) old_state = state;
-				g_autoptr(GVariant) named = shift_state_items(items, old_blocks, old_state);
+				g_autoptr(GVariant) named = shift_state_items(items, old_blocks, now_blocks, old_state);
 
 				g_variant_builder_add(&be, "(iiis@a{sv})", x, y, z, kind, named);
 			}
@@ -333,8 +348,8 @@ upgrade_5_to_6(
 
 		if (items == NULL)
 			return FALSE;
-		if (!rename_block_data(ctx->world_dir, items,
-		                       lrg_voxel_block_registry_get_count(blocks) - 1 - BLOCKS_ADDED_IN_6, error))
+		if (!rename_block_data(ctx->world_dir, items, BLOCKS_AT_FORMAT_6 - BLOCKS_ADDED_IN_6,
+		                       lrg_voxel_block_registry_get_count(blocks) - 1, error))
 			return FALSE;
 	}
 	/* 2. region files name their blocks */
@@ -360,6 +375,66 @@ upgrade_5_to_6(
 	return lrg_voxel_region_store_flush(store, error);
 }
 
+/* ── format 6 → 7 ────────────────────────────────────────────────────── */
+
+/*
+ * upgrade_6_to_7:
+ *
+ * Format 7 (0.15) names the classic terrain generator `classic` (it was
+ * `default`; new worlds use `overworld`), and players may carry a bed's
+ * `spawn`.  Only level.yaml's `generator` changes: an old world keeps
+ * the terrain it was made with, so new chunks still match old ones.
+ * Edited as text so its comments and every other key stay as they are.
+ */
+static gboolean
+upgrade_6_to_7(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "level.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_auto(GStrv) lines = NULL;
+	GString *out;
+	guint i;
+
+	(void)user_data;
+	if (!g_file_get_contents(path, &text, NULL, error))
+		return FALSE;
+	lines = g_strsplit(text, "\n", -1);
+	out = g_string_new(NULL);
+	for (i = 0; lines[i] != NULL; i++)
+	{
+		const gchar *l = lines[i];
+
+		if (g_str_has_prefix(l, "generator:"))
+		{
+			g_autofree gchar *v = g_strstrip(g_strdup(l + strlen("generator:")));
+			gchar *hash = strstr(v, " #");
+
+			/* Fix: CWE-20 — `generator: default  # note` kept the old name (and the world then failed to load) */
+			if (hash != NULL)
+			{
+				*hash = '\0';
+				g_strchomp(v);
+			}
+
+			if (g_strcmp0(v, "default") == 0 || g_strcmp0(v, "\"default\"") == 0 || g_strcmp0(v, "'default'") == 0)
+				l = "generator: classic";
+		}
+		g_string_append(out, l);
+		if (lines[i + 1] != NULL)
+			g_string_append_c(out, '\n');
+	}
+	if (!g_file_set_contents(path, out->str, (gssize)out->len, error))
+	{
+		g_string_free(out, TRUE);
+		return FALSE;
+	}
+	g_string_free(out, TRUE);
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -381,4 +456,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_4_to_5, NULL, NULL);
 	craft_world_upgrader_add_step(self, 5, "name the blocks in every region file",
 	                              upgrade_5_to_6, NULL, NULL);
+	craft_world_upgrader_add_step(self, 6, "call the classic terrain generator `classic`",
+	                              upgrade_6_to_7, NULL, NULL);
 }

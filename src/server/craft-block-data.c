@@ -390,7 +390,11 @@ craft_region_block_changed(
 		add_entity(self, region, entity);
 	}
 
-	/* 3. fluids here and around flow into (or out of) the change */
+	/* 3. a plant standing on a block that went (or turned soft) breaks */
+	if (!lrg_voxel_block_registry_is_collidable(self->registry, new_id))
+		craft_nature_support(self, region, x, y, z);
+
+	/* 4. fluids here and around flow into (or out of) the change */
 	schedule_fluid(self, region, x, y, z);
 	for (i = 0; i < 6; i++)
 		schedule_fluid(self, region, x + around[i][0], y + around[i][1], z + around[i][2]);
@@ -573,6 +577,9 @@ craft_region_tick_blocks(
 	gpointer k;
 	guint n;
 	guint i;
+
+	/* 0. random ticks: crops, saplings and cane grow */
+	craft_nature_random_ticks(self, region);
 
 	/* 1. due block updates (fluids); updates they schedule run later */
 	for (n = 0; n < MAX_BLOCK_TICKS_PER_TICK && g_sequence_get_length(region->block_ticks) > 0; n++)

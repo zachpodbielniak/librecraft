@@ -8,6 +8,12 @@
  * grid, as written or mirrored left to right, with every other cell
  * empty.  A shapeless recipe matches when the non-empty cells are exactly
  * its ingredients in any order.  Each matching cell gives up one item.
+ *
+ * Recipe files may name a tag instead of an item: `#planks` is any item
+ * data/tags.yaml lists under `planks`.  The loader expands a recipe with
+ * tags into one recipe per member (per combination when it names several
+ * tags), so every cell of one key letter takes the same member: four oak
+ * planks or four spruce planks make a crafting table, a mix does not.
  */
 
 #include "librecraft.h"
@@ -421,10 +427,51 @@ item_named(
 	return id;
 }
 
+/* a name with tags replaced by the member chosen for them */
+static const gchar *
+resolve(
+	GHashTable  *subst,
+	const gchar *name
+){
+	const gchar *member;
+
+	if (name != NULL && name[0] == '#' && subst != NULL && (member = g_hash_table_lookup(subst, name + 1)) != NULL)
+		return member;
+	return name;
+}
+
+/* the first tag @m names that @subst has not chosen a member for yet */
+static const gchar *
+open_tag(
+	YamlMapping *m,
+	GHashTable  *subst
+){
+	YamlSequence *ing = yaml_mapping_has_member(m, "ingredients") ? yaml_mapping_get_sequence_member(m, "ingredients") : NULL;
+	YamlMapping *key = yaml_mapping_has_member(m, "key") ? yaml_mapping_get_mapping_member(m, "key") : NULL;
+	guint i;
+
+	for (i = 0; ing != NULL && i < yaml_sequence_get_length(ing); i++)
+	{
+		const gchar *n = yaml_sequence_get_string_element(ing, i);
+
+		if (n != NULL && n[0] == '#' && !g_hash_table_contains(subst, n + 1))
+			return n + 1;
+	}
+	for (i = 0; key != NULL && i < yaml_mapping_get_size(key); i++)
+	{
+		const gchar *n = yaml_node_get_scalar(yaml_mapping_get_value(key, i));
+
+		if (n != NULL && n[0] == '#' && !g_hash_table_contains(subst, n + 1))
+			return n + 1;
+	}
+	return NULL;
+}
+
 static CraftRecipe *
 parse_recipe(
 	CraftItemRegistry  *items,
 	YamlMapping        *m,
+	GHashTable         *subst,
 	const gchar        *path,
 	GError            **error
 ){
@@ -450,7 +497,7 @@ parse_recipe(
 		}
 		for (i = 0; i < n; i++)
 		{
-			ids[i] = item_named(items, yaml_sequence_get_string_element(ing, i), path, error);
+			ids[i] = item_named(items, resolve(subst, yaml_sequence_get_string_element(ing, i)), path, error);
 			if (ids[i] == CRAFT_ITEM_NONE)
 				return NULL;
 		}
@@ -490,7 +537,7 @@ parse_recipe(
 					g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: '%c' is not in the key", path, c);
 					return NULL;
 				}
-				cells[y * w + x] = item_named(items, yaml_mapping_get_string_member(key, k), path, error);
+				cells[y * w + x] = item_named(items, resolve(subst, yaml_mapping_get_string_member(key, k)), path, error);
 				if (cells[y * w + x] == CRAFT_ITEM_NONE)
 					return NULL;
 			}
@@ -499,6 +546,128 @@ parse_recipe(
 	}
 	craft_recipe_set_result(recipe, result, count);
 	return recipe;
+}
+
+/*
+ * add_expanded:
+ *
+ * Adds the recipe @m describes to @book, once per choice of member for
+ * each tag it names (@subst holds the choices made so far).
+ */
+/* one recipe line may expand to at most this many recipes */
+#define MAX_EXPANSIONS (1024)
+
+static gboolean
+add_expanded(
+	CraftRecipeBook    *book,
+	CraftItemRegistry  *items,
+	GHashTable         *tags,
+	YamlMapping        *m,
+	GHashTable         *subst,
+	guint              *made,
+	const gchar        *path,
+	GError            **error
+){
+	const gchar *tag = open_tag(m, subst);
+	GPtrArray *members;
+	guint i;
+
+	if (tag == NULL)
+	{
+		g_autoptr(CraftRecipe) r = NULL;
+
+		/* several big tags in one recipe multiply: refuse a runaway */
+		if (++(*made) > MAX_EXPANSIONS)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY,
+			            "%s: a recipe expands to more than %u recipes; name fewer tags in it", path, MAX_EXPANSIONS);
+			return FALSE;
+		}
+		r = parse_recipe(items, m, subst, path, error);
+		if (r == NULL)
+			return FALSE;
+		craft_recipe_book_add(book, r);
+		return TRUE;
+	}
+	members = g_hash_table_lookup(tags, tag);
+	if (members == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: unknown tag \"#%s\" (data/tags.yaml)", path, tag);
+		return FALSE;
+	}
+	for (i = 0; i < members->len; i++)
+	{
+		gboolean ok;
+
+		g_hash_table_insert(subst, (gpointer)tag, g_ptr_array_index(members, i));
+		ok = add_expanded(book, items, tags, m, subst, made, path, error);
+		g_hash_table_remove(subst, tag);
+		if (!ok)
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/**
+ * craft_item_tags_load:
+ * @items: (nullable): the item registry, to check the members exist
+ * @data_dir: (nullable): the data directory, or %NULL for the default
+ * @error: return location for a #GError
+ *
+ * Reads data/tags.yaml: `tags: { name: [item, ...] }`.  A missing file is
+ * no tags.
+ *
+ * Returns: (transfer full) (element-type utf8 GPtrArray): tag name to its
+ *   member item names
+ */
+GHashTable *
+craft_item_tags_load(
+	CraftItemRegistry  *items,
+	const gchar        *data_dir,
+	GError            **error
+){
+	g_autoptr(GHashTable) tags = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_ptr_array_unref);
+	g_autofree gchar *path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), "tags.yaml", NULL);
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autoptr(GError) local = NULL;
+	YamlNode *root;
+	YamlMapping *map;
+	guint i;
+
+	if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		return g_steal_pointer(&tags);
+	if (!yaml_parser_load_from_file(parser, path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
+		return NULL;
+	}
+	root = yaml_parser_get_root(parser);
+	map = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+	      ? yaml_mapping_get_mapping_member(yaml_node_get_mapping(root), "tags") : NULL;
+	for (i = 0; map != NULL && i < yaml_mapping_get_size(map); i++)
+	{
+		YamlNode *v = yaml_mapping_get_value(map, i);
+		YamlSequence *seq = (yaml_node_get_node_type(v) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(v) : NULL;
+		GPtrArray *members = g_ptr_array_new_with_free_func(g_free);
+		guint k;
+
+		for (k = 0; seq != NULL && k < yaml_sequence_get_length(seq); k++)
+		{
+			const gchar *n = yaml_sequence_get_string_element(seq, k);
+
+			/* Fix: CWE-476 — a non-string member gave a NULL name that later crashed or confused expansion */
+			if (n == NULL || (items != NULL && craft_item_registry_lookup(items, n) == CRAFT_ITEM_NONE))
+			{
+				g_ptr_array_unref(members);
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: tag %s: unknown item \"%s\"", path,
+				            yaml_mapping_get_key(map, i), n != NULL ? n : "");
+				return NULL;
+			}
+			g_ptr_array_add(members, g_strdup(n));
+		}
+		g_hash_table_insert(tags, g_strdup(yaml_mapping_get_key(map, i)), members);
+	}
+	return g_steal_pointer(&tags);
 }
 
 /**
@@ -520,9 +689,13 @@ craft_recipe_book_load(
 	g_autofree gchar *dir_path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), "recipes", NULL);
 	g_autoptr(GDir) dir = NULL;
 	g_autoptr(GPtrArray) files = g_ptr_array_new_with_free_func(g_free);
+	g_autoptr(GHashTable) tags = NULL;
 	const gchar *name;
 	guint f;
 
+	tags = craft_item_tags_load(items, data_dir, error);
+	if (tags == NULL)
+		return NULL;
 	dir = g_dir_open(dir_path, 0, NULL);
 	if (dir == NULL)
 		return g_steal_pointer(&self);
@@ -552,11 +725,16 @@ craft_recipe_book_load(
 		for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
 		{
 			YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
-			g_autoptr(CraftRecipe) r = (m != NULL) ? parse_recipe(items, m, path, error) : NULL;
+			g_autoptr(GHashTable) subst = g_hash_table_new(g_str_hash, g_str_equal);
+			guint made = 0;
 
-			if (r == NULL)
+			if (m == NULL)
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: recipes[%u] is not a mapping", path, i);
 				return NULL;
-			craft_recipe_book_add(self, r);
+			}
+			if (!add_expanded(self, items, tags, m, subst, &made, path, error))
+				return NULL;
 		}
 	}
 	return g_steal_pointer(&self);

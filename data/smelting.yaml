@@ -16,6 +16,16 @@ smelting:
   - { input: oak_log, result: charcoal }
   - { input: spruce_log, result: charcoal }
   - { input: raw_beef, result: cooked_beef, seconds: 5 }
+  # 0.15.0
+  - { input: raw_lead, result: lead_ingot }
+  - { input: raw_bauxite, result: aluminium_ingot, seconds: 20 }
+  - { input: iron_ingot, result: steel_ingot, seconds: 30 }
+  - { input: birch_log, result: charcoal }
+  - { input: acacia_log, result: charcoal }
+  - { input: jungle_log, result: charcoal }
+  - { input: red_sand, result: glass }
+  - { input: mud, result: dirt }
+  - { input: stone_bricks, result: cracked_stone_bricks }
 fuels:
   - { item: coal, seconds: 80 }
   - { item: charcoal, seconds: 80 }
@@ -25,6 +35,16 @@ fuels:
   - { item: crafting_table, seconds: 15 }
   - { item: chest, seconds: 15 }
   - { item: stick, seconds: 5 }
+  - { item: birch_log, seconds: 15 }
+  - { item: acacia_log, seconds: 15 }
+  - { item: jungle_log, seconds: 15 }
+  - { item: spruce_planks, seconds: 15 }
+  - { item: birch_planks, seconds: 15 }
+  - { item: acacia_planks, seconds: 15 }
+  - { item: jungle_planks, seconds: 15 }
+  - { item: hay_bale, seconds: 20 }
+  - { item: sapling, seconds: 5 }
+  - { item: bowl, seconds: 5 }
   # refined fuels (the canister burns with them)
   - { item: diesel_canister, seconds: 400 }
   - { item: gasoline_canister, seconds: 300 }

@@ -1,0 +1,156 @@
+/* craft-worldmap.c - render a biome map of a librecraft world seed
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A developer tool for tuning data/worldgen/overworld.yaml: samples the
+ * overworld generator on a grid and writes a binary PPM (P6) image, one
+ * pixel per sample, coloured by biome and shaded by height.  Convert it
+ * with `magick map.ppm map.png` to view.  It uses only the public
+ * generator API (biome and surface height per column), so it shows what
+ * the game makes.
+ */
+
+#include "librecraft.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static gchar   *opt_seed = NULL;
+static gint     opt_size = 384;
+static gint     opt_scale = 16;
+static gint     opt_x = 0;
+static gint     opt_z = 0;
+static gchar   *opt_output = NULL;
+static gboolean opt_license = FALSE;
+
+static const GOptionEntry entries[] = {
+	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (a number or any text; default librecraft)", "SEED" },
+	{ "size", 'n', 0, G_OPTION_ARG_INT, &opt_size, "Image width and height in pixels (default 384)", "PX" },
+	{ "scale", 'k', 0, G_OPTION_ARG_INT, &opt_scale, "Blocks per pixel (default 16)", "BLOCKS" },
+	{ "x", 'x', 0, G_OPTION_ARG_INT, &opt_x, "Block X at the centre (default 0)", "X" },
+	{ "z", 'z', 0, G_OPTION_ARG_INT, &opt_z, "Block Z at the centre (default 0)", "Z" },
+	{ "output", 'o', 0, G_OPTION_ARG_FILENAME, &opt_output, "Write the PPM here (default map.ppm)", "FILE" },
+	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license and exit", NULL },
+	{ NULL }
+};
+
+typedef struct
+{
+	const gchar *name;
+	guint8       rgb[3];
+} BiomeColor;
+
+static const BiomeColor colors[] = {
+	{ "snowy_tundra", { 236, 242, 250 } }, { "taiga", { 46, 99, 76 } },        { "plains", { 140, 190, 90 } },
+	{ "forest", { 52, 128, 48 } },         { "desert", { 230, 210, 140 } },    { "savanna", { 190, 180, 90 } },
+	{ "jungle", { 24, 150, 30 } },         { "birch_forest", { 110, 170, 90 } }, { "deep_forest", { 24, 80, 30 } },
+	{ "swamp", { 76, 100, 60 } },          { "snowy_taiga", { 180, 210, 200 } }, { "badlands", { 200, 100, 50 } },
+	{ "flower_field", { 230, 120, 170 } }, { "oasis", { 60, 200, 160 } },      { "mushroom_glade", { 160, 90, 160 } },
+	{ "volcanic_field", { 60, 50, 50 } },  { "ice_spikes", { 170, 210, 250 } }, { "frozen_ocean", { 140, 170, 220 } },
+	{ "ocean", { 40, 80, 190 } },          { "deep_ocean", { 20, 40, 120 } },  { "snowy_beach", { 240, 240, 220 } },
+	{ "beach", { 240, 225, 160 } },        { "frozen_river", { 160, 200, 240 } }, { "river", { 60, 120, 230 } },
+	{ "peaks", { 150, 150, 155 } },
+};
+
+static void
+color_of(
+	const gchar *name,
+	guint8      *rgb
+){
+	guint i;
+	guint h;
+
+	for (i = 0; i < G_N_ELEMENTS(colors); i++)
+		if (g_strcmp0(colors[i].name, name) == 0)
+		{
+			memcpy(rgb, colors[i].rgb, 3);
+			return;
+		}
+	/* a biome a mod added: a colour from its name */
+	h = g_str_hash(name != NULL ? name : "");
+	rgb[0] = (guint8)(h & 0xff);
+	rgb[1] = (guint8)((h >> 8) & 0xff);
+	rgb[2] = (guint8)((h >> 16) & 0xff);
+}
+
+int
+main(
+	int    argc,
+	char **argv
+){
+	g_autoptr(GOptionContext) ctx = g_option_context_new("- render a biome map of a world seed");
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = NULL;
+	g_autoptr(CraftWorldGenerator) gen = NULL;
+	g_autofree guint8 *pixels = NULL;
+	FILE *out;
+	gint px;
+	gint pz;
+
+	g_option_context_add_main_entries(ctx, entries, NULL);
+	g_option_context_set_description(ctx,
+	                                 "Examples:\n"
+	                                 "  craft-worldmap --seed librecraft -o map.ppm && magick map.ppm map.png\n"
+	                                 "  craft-worldmap --seed 42 --size 512 --scale 32 -x 4000 -z -2000\n\n"
+	                                 "License: AGPL-3.0-or-later (see --license)");
+	if (!g_option_context_parse(ctx, &argc, &argv, &error))
+	{
+		g_printerr("craft-worldmap: %s\n", error->message);
+		return 2;
+	}
+	if (opt_license)
+	{
+		g_print("craft-worldmap is part of librecraft.\n"
+		        "License: AGPL-3.0-or-later <https://www.gnu.org/licenses/agpl-3.0.html>\n");
+		return 0;
+	}
+	opt_size = CLAMP(opt_size, 16, 4096);
+	opt_scale = CLAMP(opt_scale, 1, 1024);
+
+	reg = craft_blocks_load(NULL, &error);
+	if (reg == NULL)
+	{
+		g_printerr("craft-worldmap: %s\n", error->message);
+		return 1;
+	}
+	gen = craft_world_generator_new(reg, "overworld", craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft"),
+	                                -256, 511, &error);
+	if (gen == NULL)
+	{
+		g_printerr("craft-worldmap: %s\n", error->message);
+		return 1;
+	}
+
+	/* sample, colour by biome, darken low ground and brighten high */
+	pixels = g_new0(guint8, (gsize)opt_size * (gsize)opt_size * 3);
+	for (pz = 0; pz < opt_size; pz++)
+		for (px = 0; px < opt_size; px++)
+		{
+			gint x = opt_x + (px - opt_size / 2) * opt_scale;
+			gint z = opt_z + (pz - opt_size / 2) * opt_scale;
+			gint h = craft_world_generator_surface_height(gen, x, z);
+			gfloat shade = CLAMP(0.75f + (gfloat)(h - 64) / 300.0f, 0.45f, 1.25f);
+			guint8 *p = &pixels[((gsize)pz * (gsize)opt_size + (gsize)px) * 3];
+			guint8 rgb[3];
+			gint k;
+
+			color_of(craft_world_generator_biome_at(gen, x, z), rgb);
+			for (k = 0; k < 3; k++)
+				p[k] = (guint8)CLAMP((gint)((gfloat)rgb[k] * shade), 0, 255);
+			/* mark the origin */
+			if (x == 0 && z == 0)
+				p[0] = 255, p[1] = 0, p[2] = 0;
+		}
+
+	out = fopen(opt_output != NULL ? opt_output : "map.ppm", "wb");
+	if (out == NULL)
+	{
+		g_printerr("craft-worldmap: cannot write %s\n", opt_output != NULL ? opt_output : "map.ppm");
+		return 1;
+	}
+	fprintf(out, "P6\n%d %d\n255\n", opt_size, opt_size);
+	fwrite(pixels, 3, (gsize)opt_size * (gsize)opt_size, out);
+	fclose(out);
+	return 0;
+}

@@ -542,6 +542,8 @@ librecraft_editor_init(
 	LrgEditorServer *server = lrg_editor_app_get_server(app);
 
 	(void)error;
+	/* worlds whose world.rvworld says `generator: librecraft` */
+	craft_world_generator_register_factory();
 	add_panel(app);
 	if (server == NULL)
 		return TRUE;

@@ -465,9 +465,17 @@ is_usable_block(
 ){
 	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
 
-	return g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0 ||
-	       g_strcmp0(name, "chest") == 0 || g_strcmp0(name, "combustion_generator") == 0 || g_strcmp0(name, "pumpjack") == 0 ||
-	       g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0 || g_strcmp0(name, "computer") == 0;
+	const CraftItemDef *held = craft_client_held(self);
+
+	if (g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0 ||
+	    g_strcmp0(name, "chest") == 0 || g_strcmp0(name, "combustion_generator") == 0 || g_strcmp0(name, "pumpjack") == 0 ||
+	    g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0 || g_strcmp0(name, "computer") == 0 ||
+	    g_strcmp0(name, "loot_chest") == 0 || g_strcmp0(name, "bed") == 0)
+		return TRUE;
+	/* tools used on blocks: a hoe tills, seeds plant (the server decides) */
+	if (held != NULL && held->tool == CRAFT_TOOL_HOE && (g_strcmp0(name, "dirt") == 0 || g_strcmp0(name, "grass") == 0))
+		return TRUE;
+	return held != NULL && g_strcmp0(held->name, "wheat_seeds") == 0 && g_strcmp0(name, "farmland") == 0;
 }
 
 /*
@@ -554,8 +562,14 @@ interact(
 	const CraftItemDef *held;
 
 	craft_client_eye(self, eye, dir);
-	self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
+	/* visible blocks stop the aim (plants too, which are not collidable);
+	 * fluids do not: the ray goes on to what is under the water */
+	self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_VISIBLE, eye[0], eye[1], eye[2],
 	                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
+	if (self->has_target &&
+	    lrg_voxel_block_registry_get_render_mode(self->registry, self->target.id) == LRG_VOXEL_RENDER_LIQUID)
+		self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
+		                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
 	if (self->chat_open || self->paused || self->inventory_open)
 	{
 		self->digging = FALSE;
@@ -615,17 +629,23 @@ interact(
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
 		}
-		else if (self->has_target && held != NULL && held->kind == CRAFT_ITEM_KIND_BLOCK &&
-		         t->prev_y >= self->min_y && t->prev_y <= self->max_y &&
-		         !(lrg_voxel_block_registry_is_collidable(self->registry, held->block) &&
-		           overlaps_player(self, t->prev_x, t->prev_y, t->prev_z)))
+		else if (self->has_target && held != NULL && held->kind == CRAFT_ITEM_KIND_BLOCK)
 		{
-			guint16 state = craft_blocks_placed_state(self->registry, held->block, self->yaw);
+			/* aimed at tall grass and the like: the block replaces it */
+			gboolean into = craft_blocks_is_replaceable(self->registry, t->id);
+			gint px = into ? t->x : t->prev_x;
+			gint py = into ? t->y : t->prev_y;
+			gint pz = into ? t->z : t->prev_z;
 
-			/* predict the facing the server will choose (same function) */
-			craft_client_set_block(self, t->prev_x, t->prev_y, t->prev_z, held->block, state);
-			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", t->prev_x,
-			                                                t->prev_y, t->prev_z, held->block));
+			if (py >= self->min_y && py <= self->max_y &&
+			    !(lrg_voxel_block_registry_is_collidable(self->registry, held->block) && overlaps_player(self, px, py, pz)))
+			{
+				guint16 state = craft_blocks_placed_state(self->registry, held->block, self->yaw);
+
+				/* predict the facing the server will choose (same function) */
+				craft_client_set_block(self, px, py, pz, held->block, state);
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", px, py, pz, held->block));
+			}
 		}
 	}
 	else if (self->has_target && craft_client_key_pressed(self, CRAFT_KEY_PICK_BLOCK) &&

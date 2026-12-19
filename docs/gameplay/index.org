@@ -35,8 +35,17 @@ Health and food are 20 points each (ten hearts, ten drumsticks on the HUD). Fall
 :PROPERTIES:
 :CUSTOM_ID: items
 :END:
-- *Items* (=data/items.yaml=): every block is also an item of the same name, registered first, so ids of blocks and their items agree; the file then adds materials (sticks, coal, raw ores, ingots, flint), tools and food. Kinds are =material=, =tool= and =food=; a tool has a type (pickaxe, axe, shovel, sword), a tier (0 hand, 1 wood, 2 stone, 3 copper, 4 iron, 5 steel), a speed, a durability and an attack damage. Only append: saves and the wire use positions in the combined list, and the server sends the names at login so a client with a different list refuses to join.
+- *Items* (=data/items.yaml=): every block is also an item of the same name, registered first, so ids of blocks and their items agree; the file then adds materials (sticks, coal, raw ores, ingots, flint), tools and food. Kinds are =material=, =tool= and =food=; a tool has a type (pickaxe, axe, shovel, sword, hoe), a tier (0 hand, 1 wood, 2 stone, 3 copper, 4 iron and bronze, 5 steel, 6 gem; gold is fast but tier 2), a speed, a durability and an attack damage. Only append: saves and the wire use positions in the combined list, and the server sends the names at login so a client with a different list refuses to join.
 - *Materials* (=data/materials.yaml=): per block, the hardness (seconds by hand; =-1= unbreakable in survival), the right tool and the lowest tier that harvests it, the drops (=self=, =none=, or weighted entries with chances), the blast resistance and whether it falls like sand. The right tool divides the break time by its speed; a block that needs a tool the player lacks takes five times as long and drops nothing. Tools lose a point of durability per block and per hit and break at zero.
+
+** Materials and metals (0.15)
+- *Woods*: oak, spruce, birch, acacia and jungle logs, each with its own planks; any planks work in recipes that take planks (see [[#tags][tags]]).
+- *Stone*: granite, marble and basalt in the ground; mossy cobblestone, mossy and cracked stone bricks (moss from lush caves); dripstone, terracotta in five colours (badlands), packed ice, red sand, mud, moss, podzol.
+- *Metals*: copper, tin and iron as before; *bronze* (three copper and a tin, shapeless, make four ingots); *steel* (an iron ingot smelted for 30 s); *lead* (from lead ore); *aluminium* (bauxite smelted for 20 s; it also makes cable). Bronze and steel make blocks of nine.
+- *Gems*: ruby and sapphire, deep or in their biomes, need a steel pickaxe: a ruby sword (damage 9) and a sapphire pickaxe (tier 6) with a steel handle.
+- *Full tool sets*: copper, iron, bronze and steel pickaxes, axes, shovels and swords; gold pickaxe and sword (fast, fragile); wooden, stone and iron hoes.
+- *Gunpowder*: sulfur with two charcoal (or coal) makes two; TNT now takes gunpowder and sand.
+- *Glow crystals* grow in cave ceilings (light 12); four make a lamp.
 
 * Crafting
 :PROPERTIES:
@@ -52,7 +61,36 @@ recipes:
 
 Shaped patterns may sit anywhere in the grid and may be mirrored; a pattern that fits in 2 × 2 is also craftable in the inventory. The grid is checked on the server after every click; the output slot shows the result and taking it consumes one of each ingredient (shift-click keeps crafting until the grid runs out, up to 64 times; what does not fit in the inventory drops at the player's feet). Closing the screen returns what is in the grid to the inventory (or drops it).
 
+** Tags
+:PROPERTIES:
+:CUSTOM_ID: tags
+:END:
+A recipe may name =#tag= instead of an item: any one member of the tag in =data/tags.yaml= (=planks=, =logs=, =stone_like=, =flowers=, =mushrooms=). The loader expands such a recipe into one recipe per member (per combination when it names several tags), so every cell of one key letter takes the same member: four oak planks or four birch planks make a crafting table, a mix of two woods does not.
+
 Clicks follow the usual model: left picks up or puts down a stack (or swaps), right picks up half or puts down one, shift-click moves a stack between the hotbar and the main inventory. In creative a click on the palette puts a full stack on the cursor, and putting the cursor down outside the window deletes it.
+
+* Farming and growing (0.15)
+:PROPERTIES:
+:CUSTOM_ID: farming
+:END:
+- *Tilling*: use a hoe on dirt or grass with air (or a plant) above: farmland.
+- *Wheat*: seeds come from breaking tall grass (one in eight). Use seeds on farmland to plant =wheat_crop=; it grows through four stages (its block state; the client draws each stage) and breaks into wheat and one to three seeds when ripe, one seed before. Three wheat make bread, nine a hay bale.
+- *Random ticks*: every region tick three random blocks of each loaded chunk get a chance to grow: a crop one stage (a third of the time, only on farmland), a sapling into the tree of its biome (one in six; spruce in taiga and tundra, birch in birch forests, acacia in savanna, jungle in jungles and oases, oak elsewhere), sugar cane one block up to three high. Farmland under a solid block packs back to dirt. =/grow X Y Z= (operators) grows a block at once.
+- *Saplings* drop from leaves (one in twenty).
+- *Plants need ground*: saplings and flowers go on soil, sugar cane on sand or soil (or more cane), mushrooms and dead bushes on anything solid; a plant whose ground goes breaks and drops.
+- *Food*: mushroom stew (a red and a brown mushroom in a bowl), sugar and paper from sugar cane, books from paper (bookshelves drop three).
+
+* Beds (0.15)
+:PROPERTIES:
+:CUSTOM_ID: beds
+:END:
+Using a bed sets the player's spawn point to it (saved with the player as =spawn=). At night (13000-23000) the player also lies down; when every living player in the world is in bed, morning comes. Dying respawns at the bed while it stands, else at the world spawn. Craft a bed from three hay bales over three planks.
+
+* Loot and structures (0.15)
+:PROPERTIES:
+:CUSTOM_ID: loot
+:END:
+Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ruined labs and watchtowers hold loot chests ([[file:../world/generation.org::#structures][structures]]). A loot chest becomes an ordinary chest, filled from =data/loot.yaml=, when first opened; breaking it drops its loot and a chest. Derricks stand beside oil seeps: finding one means a reservoir below.
 
 * Furnaces, chests and fluids
 :PROPERTIES:
@@ -126,7 +164,10 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/time set day/noon/sunset/night/midnight/TICKS= | operators | a day is 24000 ticks, tick 0 is 06:00 |
 | =/give PLAYER ITEM [COUNT]= | operators | |
 | =/summon zombie/spider/cow/tnt [X Y Z]= | operators | |
-| =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK [FACING]= | operators | up to 32768 blocks, loaded chunks only; =air= clears; =FACING= (=north=, =east=, =south=, =west=) turns facing blocks |
+| =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK [FACING/STATE]= | operators | up to 32768 blocks, loaded chunks only; =air= clears; =FACING= (=north=, =east=, =south=, =west=) turns facing blocks; a number sets the raw block state (a crop's stage, a loot chest's table) |
+| =/locate structure NAME=, =/locate biome NAME= | operators | the nearest within 4000 blocks (overworld) |
+| =/biome= | operators | the biome you stand in |
+| =/grow X Y Z= | operators | grows a crop, sapling or sugar cane at once |
 | =/use X Y Z= | operators | uses the block as a right click would (opens a chest or furnace from anywhere loaded) |
 | =/type X Y Z TEXT= | operators | types a line at a computer (turning it on) |
 | =/put X Y Z ITEM [COUNT] [SLOT]= | operators | puts items into a container (into SLOT, replacing it, or wherever they fit) |
@@ -145,5 +186,4 @@ The single-player world's owner and =server.access.operators= are operators; the
 :END:
 - *Block state* (libregnum): facing for furnaces and chests, fluid levels in one block each, lit furnaces glowing.
 - *Machines*: processing recipes on the same block-entity base as the furnace.
-- *More materials*: bronze, steel, aluminium, lead and their tools.
 - *Industry, next*: seismic surveys and core samples, multiblock derricks and distillation columns, a cracker for plastics and rubber, machines that use lubricant and kerosene, spills and flare stacks as hazards, an empty canister returned when a fuel canister burns.

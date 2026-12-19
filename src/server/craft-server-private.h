@@ -90,6 +90,11 @@ struct _CraftSession
 	gboolean          container_open;
 	gint              container[3];
 	gboolean          container_dirty;  /* send it at the end of the region tick */
+
+	/* beds (craft-nature.c) */
+	gboolean          has_spawn;        /* a bed set this player's own spawn */
+	gdouble           spawn[3];
+	gboolean          sleeping;
 };
 
 /*
@@ -203,6 +208,19 @@ struct _CraftServer
 	CraftSmeltingTable     *smelting;     /* (owned) read-only */
 	guint16                 fluid_ids[2][8]; /* [water, lava][level]: level 0 is the source, 0 id: none */
 	CraftRefiningTable     *refining;     /* (owned) read-only */
+	GHashTable             *loot;         /* (owned) read-only: table name → loot table (craft-nature.c) */
+	struct
+	{
+		guint16 wheat;
+		guint16 sapling;
+		guint16 sugar_cane;
+		guint16 farmland;
+		guint16 dirt;
+		guint16 grass;
+		guint16 bed;
+		guint16 loot_chest;
+		guint16 chest;
+	}                       nature;       /* block ids craft-nature.c uses */
 	CraftModHost           *mods;          /* (owned) (nullable) */
 	GHashTable             *commands;      /* name → ModCommand (owned); global tick only */
 	CraftComputerLimits     computer_limits;   /* its strings point at the two below */
@@ -388,6 +406,49 @@ GVariant    *craft_region_chunk_data         (CraftServer       *self,
 void         craft_region_add_chunk_data     (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               GVariant          *data);
+/* craft-nature.c */
+gboolean     craft_nature_init               (CraftServer       *self,
+                                              GError           **error);
+void         craft_nature_lookup             (CraftServer       *self);
+void         craft_nature_fill_loot          (CraftServer       *self,
+                                              CraftInventory    *inv,
+                                              const gchar       *table,
+                                              guint32            seed);
+gboolean     craft_nature_can_place          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            id);
+void         craft_nature_support            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_nature_dig                (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old,
+                                              guint16            state);
+void         craft_nature_random_ticks       (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gboolean     craft_nature_use_block          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftItemDef *held);
+void         craft_nature_sleep_check        (CraftServer       *self);
+gboolean     craft_nature_grow               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_server_broadcast_time     (CraftServer       *self);
+
 void         craft_region_tick_blocks        (CraftServer       *self,
                                               CraftTickRegion   *region);
 

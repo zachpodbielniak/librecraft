@@ -25,7 +25,7 @@ craft_level_info_new(void)
 
 	info = g_new0(CraftLevelInfo, 1);
 	info->name = g_strdup("world");
-	info->generator = g_strdup("default");
+	info->generator = g_strdup("overworld");
 	info->min_y = -256;
 	info->max_y = 511;
 	info->border = 1000000;
@@ -141,7 +141,7 @@ craft_level_info_load(
 	info->name = get_string(m, "name", "world");
 	info->seed = (guint32)get_int(m, "seed", 0);
 	g_free(info->generator);
-	info->generator = get_string(m, "generator", "default");
+	info->generator = get_string(m, "generator", "classic");
 	info->min_y = (gint)get_int(m, "min_y", -256);
 	info->max_y = (gint)get_int(m, "max_y", 511);
 	info->border = (gint)get_int(m, "border", 1000000);

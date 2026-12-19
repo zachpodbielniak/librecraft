@@ -72,6 +72,12 @@ craft_blocks_placed_state(
 	gdouble                yaw_degrees
 );
 
+gboolean
+craft_blocks_is_replaceable(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_BLOCKS_H */

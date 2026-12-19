@@ -37,6 +37,8 @@ CLIENT_LIB_OBJECTS := $(patsubst src/%.c,$(OBJDIR)/client/%.o,$(CLIENT_LIB_SOURC
 
 CLIENT_BIN_OBJECTS := $(OBJDIR)/bin/librecraft.o
 SERVER_BIN_OBJECTS := $(OBJDIR)/bin/librecraft-server.o
+WORLDMAP_OBJECTS   := $(OBJDIR)/bin/tools/craft-worldmap.o
+WORLDMAP           := $(OUTDIR)/craft-worldmap
 EDITOR_SOURCES     := $(sort $(wildcard editor/*.c))
 EDITOR_OBJECTS     := $(patsubst editor/%.c,$(OBJDIR)/editor/%.o,$(EDITOR_SOURCES))
 
@@ -104,6 +106,9 @@ client: deps lib $(CLIENT_BIN)
 .PHONY: server  ## Build the dedicated server (librecraft-server)
 server: deps lib $(SERVER_BIN)
 
+.PHONY: worldmap  ## Build craft-worldmap, which renders a biome map of a seed (tuning tool)
+worldmap: deps lib $(WORLDMAP)
+
 .PHONY: editor-module  ## Build the lrgeditor module (librecraft-editor.so)
 editor-module: deps lib $(EDITOR_MOD)
 
@@ -170,6 +175,10 @@ RPATH_FLAGS := -Wl,-rpath,'$(RPATH_ORIGIN)' -Wl,-rpath,'$(RPATH_ORIGIN)/../lib64
 
 $(SERVER_BIN): $(SERVER_BIN_OBJECTS) $(LIB_SHARED)
 	$(CC) $(EXE_LDFLAGS) -o $@ $(SERVER_BIN_OBJECTS) $(RPATH_FLAGS) \
+		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
+
+$(WORLDMAP): $(WORLDMAP_OBJECTS) $(LIB_SHARED)
+	$(CC) $(EXE_LDFLAGS) -o $@ $(WORLDMAP_OBJECTS) $(RPATH_FLAGS) \
 		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
 
 $(CLIENT_BIN): $(CLIENT_BIN_OBJECTS) $(CLIENT_LIB_SHARED) $(LIB_SHARED)

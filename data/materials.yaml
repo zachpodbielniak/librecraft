@@ -27,10 +27,10 @@ materials:
   deepslate: { hardness: 3.0, tool: pickaxe, tier: 1, resistance: 6 }
   obsidian: { hardness: 50, tool: pickaxe, tier: 4, resistance: 1200 }
   oak_log: { hardness: 2.0, tool: axe, resistance: 2 }
-  oak_leaves: { hardness: 0.2, resistance: 0.2, drops: [{ item: apple, chance: 0.05 }] }
+  oak_leaves: { hardness: 0.2, resistance: 0.2, drops: [{ item: apple, chance: 0.05 }, { item: sapling, chance: 0.05 }] }
   oak_planks: { hardness: 2.0, tool: axe, resistance: 3 }
   spruce_log: { hardness: 2.0, tool: axe, resistance: 2 }
-  spruce_leaves: { hardness: 0.2, resistance: 0.2, drops: none }
+  spruce_leaves: { hardness: 0.2, resistance: 0.2, drops: [{ item: sapling, chance: 0.05 }] }
   cactus: { hardness: 0.4, resistance: 0.4 }
   coal_ore: { hardness: 3.0, tool: pickaxe, tier: 1, resistance: 3, drops: [{ item: coal }] }
   iron_ore: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 3, drops: [{ item: raw_iron }] }
@@ -69,3 +69,64 @@ materials:
   tank: { hardness: 3, tool: pickaxe, tier: 2, resistance: 6 }
   refinery: { hardness: 4, tool: pickaxe, tier: 2, resistance: 6 }
   computer: { hardness: 2, tool: pickaxe, resistance: 4 }
+  # 0.15.0: the overworld
+  spruce_planks: { hardness: 2.0, tool: axe, resistance: 3 }
+  birch_log: { hardness: 2.0, tool: axe, resistance: 2 }
+  birch_leaves: { hardness: 0.2, resistance: 0.2, drops: [{ item: sapling, chance: 0.05 }] }
+  birch_planks: { hardness: 2.0, tool: axe, resistance: 3 }
+  acacia_log: { hardness: 2.0, tool: axe, resistance: 2 }
+  acacia_leaves: { hardness: 0.2, resistance: 0.2, drops: [{ item: sapling, chance: 0.05 }] }
+  acacia_planks: { hardness: 2.0, tool: axe, resistance: 3 }
+  jungle_log: { hardness: 2.0, tool: axe, resistance: 2 }
+  jungle_leaves: { hardness: 0.2, resistance: 0.2, drops: [{ item: sapling, chance: 0.025 }] }
+  jungle_planks: { hardness: 2.0, tool: axe, resistance: 3 }
+  granite: { hardness: 1.5, tool: pickaxe, tier: 1, resistance: 6 }
+  marble: { hardness: 1.5, tool: pickaxe, tier: 1, resistance: 6 }
+  basalt: { hardness: 1.25, tool: pickaxe, tier: 1, resistance: 4.2 }
+  mossy_cobblestone: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  cracked_stone_bricks: { hardness: 1.5, tool: pickaxe, tier: 1, resistance: 6 }
+  mossy_stone_bricks: { hardness: 1.5, tool: pickaxe, tier: 1, resistance: 6 }
+  red_sand: { hardness: 0.5, tool: shovel, resistance: 0.5, falls: true }
+  mud: { hardness: 0.5, tool: shovel, resistance: 0.5 }
+  moss_block: { hardness: 0.1, tool: shovel, resistance: 0.1 }
+  podzol: { hardness: 0.5, tool: shovel, resistance: 0.5, drops: [{ item: dirt }] }
+  packed_ice: { hardness: 0.5, tool: pickaxe, resistance: 0.5, drops: none }
+  white_terracotta: { hardness: 1.25, tool: pickaxe, tier: 1, resistance: 4.2 }
+  orange_terracotta: { hardness: 1.25, tool: pickaxe, tier: 1, resistance: 4.2 }
+  red_terracotta: { hardness: 1.25, tool: pickaxe, tier: 1, resistance: 4.2 }
+  yellow_terracotta: { hardness: 1.25, tool: pickaxe, tier: 1, resistance: 4.2 }
+  brown_terracotta: { hardness: 1.25, tool: pickaxe, tier: 1, resistance: 4.2 }
+  magma: { hardness: 0.5, tool: pickaxe, tier: 1, resistance: 0.5 }
+  dripstone: { hardness: 1.5, tool: pickaxe, tier: 1, resistance: 1 }
+  lead_ore: { hardness: 3.0, tool: pickaxe, tier: 3, resistance: 3, drops: [{ item: raw_lead }] }
+  bauxite_ore: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 3, drops: [{ item: raw_bauxite, count: 2 }] }
+  sulfur_ore: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 3, drops: [{ item: sulfur, count: 2 }, { item: sulfur, chance: 0.5 }] }
+  ruby_ore: { hardness: 4.0, tool: pickaxe, tier: 5, resistance: 3, drops: [{ item: ruby }] }
+  sapphire_ore: { hardness: 4.0, tool: pickaxe, tier: 5, resistance: 3, drops: [{ item: sapphire }] }
+  glow_crystal: { hardness: 0.3, tool: pickaxe, resistance: 0.3 }
+  tall_grass: { hardness: 0, resistance: 0, drops: [{ item: wheat_seeds, chance: 0.125 }] }
+  fern: { hardness: 0, resistance: 0, drops: none }
+  poppy: { hardness: 0, resistance: 0 }
+  dandelion: { hardness: 0, resistance: 0 }
+  bluebell: { hardness: 0, resistance: 0 }
+  dead_bush: { hardness: 0, resistance: 0, drops: [{ item: stick, chance: 0.5 }] }
+  red_mushroom: { hardness: 0, resistance: 0 }
+  brown_mushroom: { hardness: 0, resistance: 0 }
+  sapling: { hardness: 0, resistance: 0 }
+  sugar_cane: { hardness: 0, resistance: 0 }
+  # a crop's drops depend on its stage (the server decides)
+  wheat_crop: { hardness: 0, resistance: 0, drops: none }
+  wheat_stage_1: { hardness: 0, resistance: 0, drops: none }
+  wheat_stage_2: { hardness: 0, resistance: 0, drops: none }
+  wheat_ripe: { hardness: 0, resistance: 0, drops: none }
+  red_mushroom_cap: { hardness: 0.2, tool: axe, resistance: 0.2, drops: [{ item: red_mushroom, chance: 0.3 }] }
+  brown_mushroom_cap: { hardness: 0.2, tool: axe, resistance: 0.2, drops: [{ item: brown_mushroom, chance: 0.3 }] }
+  mushroom_stem: { hardness: 0.2, tool: axe, resistance: 0.2, drops: none }
+  bronze_block: { hardness: 5.0, tool: pickaxe, tier: 3, resistance: 6 }
+  bed: { hardness: 0.2, resistance: 0.2 }
+  farmland: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  hay_bale: { hardness: 0.5, resistance: 0.5 }
+  cobweb: { hardness: 2.0, tool: sword, resistance: 4, drops: none }
+  bookshelf: { hardness: 1.5, tool: axe, resistance: 1.5, drops: [{ item: book, count: 3 }] }
+  # a loot chest becomes a chest when broken (the server fills it first)
+  loot_chest: { hardness: 2.5, tool: axe, resistance: 2.5, drops: none }

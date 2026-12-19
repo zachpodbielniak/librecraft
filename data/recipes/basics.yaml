@@ -3,16 +3,16 @@
 # pattern fits in 2 x 2 is also craftable in the inventory grid.
 recipes:
   - { type: shapeless, ingredients: [oak_log], result: oak_planks, count: 4 }
-  - { type: shapeless, ingredients: [spruce_log], result: oak_planks, count: 4 }
-  - { type: shaped, pattern: ["P", "P"], key: { P: oak_planks }, result: stick, count: 4 }
-  - { type: shaped, pattern: ["PP", "PP"], key: { P: oak_planks }, result: crafting_table }
+  - { type: shapeless, ingredients: [spruce_log], result: spruce_planks, count: 4 }
+  - { type: shaped, pattern: ["P", "P"], key: { P: "#planks" }, result: stick, count: 4 }
+  - { type: shaped, pattern: ["PP", "PP"], key: { P: "#planks" }, result: crafting_table }
   - { type: shaped, pattern: ["C", "S"], key: { C: coal, S: stick }, result: torch, count: 4 }
   - { type: shaped, pattern: ["CCC", "C C", "CCC"], key: { C: cobblestone }, result: furnace }
   - { type: shaped, pattern: ["SS", "SS"], key: { S: cobblestone }, result: stone_bricks, count: 4 }
-  - { type: shaped, pattern: ["SCS", "CSC", "SCS"], key: { S: sand, C: coal }, result: tnt }
+  - { type: shaped, pattern: ["GSG", "SGS", "GSG"], key: { S: sand, G: gunpowder }, result: tnt }
   - { type: shapeless, ingredients: [iron_ingot, flint], result: flint_and_steel }
   - { type: shaped, pattern: ["CC", "CC"], key: { C: clay }, result: bricks }
-  - { type: shaped, pattern: ["PPP", "P P", "PPP"], key: { P: oak_planks }, result: chest }
+  - { type: shaped, pattern: ["PPP", "P P", "PPP"], key: { P: "#planks" }, result: chest }
   - { type: shaped, pattern: ["I I", " I "], key: { I: iron_ingot }, result: bucket }
   # industry (0.5.0)
   - { type: shapeless, ingredients: [copper_ingot, copper_ingot, copper_ingot], result: cable, count: 8 }

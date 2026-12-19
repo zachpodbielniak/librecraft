@@ -7,7 +7,10 @@
 # tools/craft-pack-atlas.sh, or copied as-is).
 #
 # Keys per entry: name, tool, model, job, date, cost, prompt, items (the
-# index -> what it is, in generation order), sources, shipped.
+# index -> what it is, in generation order), sources, shipped.  Entries
+# under derived: were made locally from the generated art by a script in
+# tools/ (no service, no cost): they carry source and script instead of a
+# job and a prompt.
 
 pixellab:
   - name: block-tiles-terrain
@@ -199,6 +202,104 @@ meshy:
     processing: the embedded 2048 px base colour textures were resized to 512 px inside the GLB (tools/craft-glb-texture.py)
     shipped: data/models/pumpjack.glb, refinery.glb, generator.glb, tank.glb
 
+derived:
+  - name: block-tiles-nature
+    tool: derived
+    script: tools/craft-derive-textures.py
+    source: >-
+      planks 19 (spruce, birch, acacia, jungle planks), oak bark 16 and oak
+      rings 17 (birch, acacia, jungle logs), oak leaves 18 (birch, acacia,
+      jungle leaves), stone 0 (granite, marble), deepslate 11 (basalt side);
+      recoloured along palette ramps, plus flecks, vines, speckles and veins
+    date: 2026-12-18
+    credits: 0
+    items: >-
+      64 spruce planks, 65 birch log side, 66 birch log top, 67 birch leaves,
+      68 birch planks, 69 acacia log side, 70 acacia log top, 71 acacia
+      leaves, 72 acacia planks, 73 jungle log side, 74 jungle log top,
+      75 jungle leaves, 76 jungle planks, 77 granite, 78 marble, 79 basalt side
+    sources: assets/src/blocks/nature/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 64-79
+
+  - name: block-tiles-stone
+    tool: derived
+    script: tools/craft-derive-textures.py
+    source: >-
+      deepslate 11 (basalt top, Voronoi cells), cobblestone 13 and stone
+      bricks 32 (moss patches, cracks), sand 4 (red sand), dirt 1 (mud,
+      podzol top), grass top 2 (moss block), grass side 3 (podzol side),
+      ice 8 (packed ice), clay 6 (terracottas), lava 15 inverted (magma)
+    date: 2026-12-18
+    credits: 0
+    items: >-
+      80 basalt top, 81 mossy cobblestone, 82 cracked stone bricks, 83 mossy
+      stone bricks, 84 red sand, 85 mud, 86 moss block, 87 podzol top,
+      88 podzol side, 89 packed ice, 90 white terracotta, 91 orange
+      terracotta, 92 red terracotta, 93 yellow terracotta, 94 brown
+      terracotta, 95 magma
+    sources: assets/src/blocks/stone/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 80-95
+
+  - name: block-tiles-plants
+    tool: derived
+    script: tools/craft-derive-textures.py
+    source: >-
+      sandstone 10 turned upright (dripstone), the ores 24-28 (lead, bauxite,
+      sulfur, ruby and sapphire flecks recoloured, some mirrored), oak leaves
+      18 (sapling); the glow crystal and the cutout plants are drawn pixel by
+      pixel with palettes matched to the grass and wood tiles
+    date: 2026-12-18
+    credits: 0
+    items: >-
+      96 dripstone, 97 lead ore, 98 bauxite ore, 99 sulfur ore, 100 ruby ore,
+      101 sapphire ore, 102 glow crystal, 103 tall grass, 104 fern, 105 poppy,
+      106 dandelion, 107 bluebell, 108 dead bush, 109 red mushroom, 110 brown
+      mushroom, 111 sapling (103-111 are alpha-tested cutouts)
+    sources: assets/src/blocks/plants/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 96-111
+
+  - name: block-tiles-crafted
+    tool: derived
+    script: tools/craft-derive-textures.py
+    source: >-
+      concrete 35 (mushroom caps, bed blanket), clay 6 (brown cap), oak bark
+      16 (mushroom stem), steel block 36 (bronze block), planks 19 (bed frame,
+      bookshelf), dirt 1 (farmland), sandstone 10 (hay side), gravel 5 (hay
+      top); sugar cane, wheat stages and cobweb are drawn pixel by pixel
+    date: 2026-12-18
+    credits: 0
+    items: >-
+      112 sugar cane, 113-116 wheat stages 0-3, 117 red mushroom cap,
+      118 brown mushroom cap, 119 mushroom stem, 120 bronze block, 121 bed
+      top, 122 bed side, 123 farmland top, 124 hay bale side, 125 hay bale
+      top, 126 cobweb, 127 bookshelf side (112-116 and 126 are cutouts)
+    sources: assets/src/blocks/crafted/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 112-127
+
+  - name: item-icons-derived
+    tool: derived
+    script: tools/craft-derive-textures.py
+    source: >-
+      tools: the stone pickaxe/axe/shovel/sword icons 16-19 with their head
+      pixels recoloured by material and the stick kept; hoes: the axe icon
+      17's stick with a drawn head; raw ores and ingots: raw iron 2, raw
+      copper 3, iron ingot 6, copper ingot 7, tin ingot 8 recoloured; seeds,
+      wheat, powders, gems, bowls, paper and book drawn pixel by pixel with
+      the icons' outline
+    date: 2026-12-18
+    credits: 0
+    items: >-
+      40 wheat seeds, 41 wheat, 42 raw lead, 43 lead ingot, 44 raw bauxite,
+      45 aluminium ingot, 46 sulfur, 47 gunpowder, 48 ruby, 49 sapphire,
+      50 bronze ingot, 51 steel ingot, 52-54 wooden/stone/iron hoe, 55-57
+      copper axe/shovel/sword, 58-59 iron axe/shovel, 60-63 bronze
+      pickaxe/axe/shovel/sword, 64-67 steel pickaxe/axe/shovel/sword,
+      68-69 golden pickaxe/sword, 70 ruby sword, 71 sapphire pickaxe, 72 bowl,
+      73 mushroom stew, 74 sugar, 75 paper, 76 book
+    sources: assets/src/items/frame_{40..76}.png
+    shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
+
 totals:
   pixellab: 118 generations (50 art, 26 sound effects, 42 music)
   meshy: 110 credits (50 mobs, 60 machines)
+  derived: 0 (64 block tiles and 37 icons made locally)

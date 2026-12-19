@@ -425,7 +425,8 @@ test_real_v5_world(void)
 		GVariantBuilder root_b;
 
 		g_variant_builder_init(&slots_b, G_VARIANT_TYPE("a(qqq)"));
-		g_variant_builder_add(&slots_b, "(qqq)", (guint16)(beef - 1), (guint16)5, (guint16)0);
+		/* cooked_beef in 0.8's numbering: 57 blocks, then items.yaml entry 26 */
+		g_variant_builder_add(&slots_b, "(qqq)", (guint16)84, (guint16)5, (guint16)0);
 		g_variant_builder_add(&slots_b, "(qqq)", stone, (guint16)9, (guint16)0);
 		g_variant_builder_add(&slots_b, "(qqq)", (guint16)0, (guint16)0, (guint16)0);
 		g_variant_dict_init(&chest, NULL);
@@ -544,6 +545,38 @@ open_once(
 }
 
 /* a damaged blockdata file stops the upgrade (and the world is put back), it is not guessed at */
+/* format 6 (0.14): `generator: default` becomes `classic`, the rest stays */
+static void
+test_real_v6_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v6world", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "# librecraft world\nformat: 6\nname: \"v6world\"\nseed: 7\ngenerator: default  # the old name\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.14.1\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	{
+		g_autoptr(CraftServer) server = craft_server_new(config, world);
+
+		g_assert_true(craft_server_start(server, FALSE, &error));
+		g_assert_no_error(error);
+		craft_server_stop(server, NULL);
+	}
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, CRAFT_WORLD_FORMAT_VERSION);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "generator: classic"));
+	g_assert_null(strstr(text, "generator: default"));
+	g_assert_nonnull(strstr(text, "seed: 7"));
+}
+
 static void
 test_v5_damaged_blockdata(void)
 {
@@ -676,6 +709,7 @@ main(
 	g_test_add_func("/upgrade/contents-by-name", test_contents_by_name);
 	g_test_add_func("/upgrade/v5-damaged-blockdata", test_v5_damaged_blockdata);
 	g_test_add_func("/upgrade/v5-unknown-and-named", test_v5_unknown_and_named);
+	g_test_add_func("/upgrade/real-v6-world", test_real_v6_world);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

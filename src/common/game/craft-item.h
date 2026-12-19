@@ -50,6 +50,7 @@ craft_item_kind_get_type(void) G_GNUC_CONST;
  * @CRAFT_TOOL_AXE: wood
  * @CRAFT_TOOL_SHOVEL: dirt, sand, gravel, snow
  * @CRAFT_TOOL_SWORD: fighting
+ * @CRAFT_TOOL_HOE: tilling dirt and grass into farmland (since 0.15)
  *
  * Which blocks a tool is good for.
  */
@@ -59,7 +60,8 @@ typedef enum
 	CRAFT_TOOL_PICKAXE,
 	CRAFT_TOOL_AXE,
 	CRAFT_TOOL_SHOVEL,
-	CRAFT_TOOL_SWORD
+	CRAFT_TOOL_SWORD,
+	CRAFT_TOOL_HOE
 } CraftToolType;
 
 GType

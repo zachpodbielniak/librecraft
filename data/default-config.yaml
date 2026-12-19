@@ -110,6 +110,10 @@ client:
     # true or false. Default: true. Needs a restart.
     occlusion_culling: true
 
+    # Leave chunks no sunlight reaches (deep rock, dark caves) out of the sun's shadow maps: they cannot shadow anything sunlit.
+    # true or false. Default: true. Needs a restart.
+    shadow_sky_culling: true
+
     # Compute block and sky light on a thread of its own instead of the main thread. Turn off only to debug lighting.
     # true or false. Default: true. Needs a restart.
     lighting_thread: true
@@ -350,9 +354,9 @@ server:
     # Default: "".
     # seed: "librecraft"
 
-    # Terrain generator for a new world.
-    # One of: default|flat|void. Default: default.
-    generator: default
+    # Terrain generator for a new world: overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
+    # One of: overworld|classic|default|flat|void. Default: overworld.
+    generator: overworld
 
     # Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
     # Range -8192 to 0. Default: -256.
@@ -362,7 +366,7 @@ server:
     # Range 31 to 8191. Default: 511.
     max_y: 511
 
-    # Water surface height for the default generator.
+    # Water surface height for the classic generator (the overworld's is in data/worldgen/overworld.yaml).
     # Range -8192 to 8191. Default: 64.
     sea_level: 64
 

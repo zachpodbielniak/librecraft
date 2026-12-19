@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay menus
 #+created: 2026-12-19T10:00:00-0500
-#+updated: 2026-12-19T10:00:00-0500
-#+version: 0.16.0
+#+updated: 2026-12-19T12:40:00-0500
+#+version: 0.16.1
 
 * Overview
 :PROPERTIES:
@@ -112,7 +112,7 @@ Mesh settings (ambient occlusion, smooth lighting, distant terrain) remesh the l
 :PROPERTIES:
 :CUSTOM_ID: pause
 :END:
-Escape in a world opens *Back to Game*, *Settings...* and *Save and Quit to Title* (*Disconnect* on a server). Quitting shows "Saving the world..." while the integrated server saves, then the title menu. A single-player world keeps running while the pause menu is open.
+Escape in a world opens *Back to Game*, *Settings...* and *Save and Quit to Title* (*Disconnect* on a server). Quitting shows "Saving the world..." while the integrated server saves, then the title menu. In single player the pause menu pauses the world (0.16.1): nothing moves, grows, burns, cooks or computes, the clock stands still, and the world is saved as it pauses; the menu says "The world is paused". A multiplayer server never pauses. A single-player world opened to LAN pauses only while its host is alone in it: with another player online it keeps running ("The world keeps running while others are playing"), and a player joining a paused world resumes it.
 
 [[file:../images/m10-pause.png]]
 

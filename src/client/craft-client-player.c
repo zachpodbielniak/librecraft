@@ -745,6 +745,13 @@ craft_client_update_player(
 ){
 	gint64 now = g_get_monotonic_time();
 
+	/*
+	 * A paused single-player world stops here too: the player neither
+	 * falls nor drifts, and no movement piles up in the paused server's
+	 * inbox (twenty a second would trip its flood limit on resuming).
+	 */
+	if (craft_client_world_paused(self))
+		return;
 	if (self->cursor_locked && self->look_settle > 0)
 	{
 		/* capturing the cursor moves it to the window's centre: that

@@ -858,6 +858,21 @@ craft_client_set_debug_visible(
 	self->debug = visible ? TRUE : FALSE;
 }
 
+/*
+ * craft_client_world_paused:
+ *
+ * Whether the world itself is paused, not just the menu open: only a
+ * single-player world, and only once its server has stopped ticking (it
+ * does not while a second player is online).
+ */
+gboolean
+craft_client_world_paused(
+	CraftClient *self
+){
+	return self->integrated != NULL && self->state == CRAFT_CLIENT_PLAYING &&
+	       craft_server_is_paused(self->integrated);
+}
+
 /**
  * craft_client_set_paused:
  * @self: a client
@@ -2033,6 +2048,10 @@ craft_client_run(
 		CRAFT_PROF_END(self, CRAFT_PROF_PACKETS);
 		handle_global_keys(self);
 		update_cursor(self);
+		/* single player: the pause menu pauses the world (the server
+		 * decides whether it can: not with a second player online) */
+		if (self->integrated != NULL)
+			craft_server_set_paused(self->integrated, self->state == CRAFT_CLIENT_PLAYING && self->paused);
 		if (self->state == CRAFT_CLIENT_PLAYING)
 		{
 			CRAFT_PROF_BEGIN(self, CRAFT_PROF_PLAYER);

@@ -298,6 +298,9 @@ struct _CraftServer
 
 	GThread                *tick_thread;
 	gint                    running;      /* atomic */
+	gint                    pause_wanted; /* atomic: the single-player host's pause menu is open */
+	gint                    paused;       /* atomic: written by the global tick */
+	guint64                 paused_ticks; /* global tick only: ticks spent paused this time */
 	gchar                  *stop_reason;
 
 	GMainContext           *net_context;

@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs architecture threading
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-19T12:40:00-0500
+#+version: 0.2.0
 
 * Why
 :PROPERTIES:
@@ -38,6 +38,8 @@ At =tick_rate= (20) per second the global tick thread runs:
 1. *Global phase* (one thread, no region ticking): drop players who left, greet new connections (HELLO → WELCOME), chat and commands, regroup sections into regions (moving or unloading chunks), hand chunks the workers finished to their regions.
 2. *Parallel phase*: every idle region starts a tick on the tick pool (=tick_threads=), and the global tick waits for them until four fifths of the tick have passed. A region reads its players' packets (moves, digs, placements), keeps their views (requests missing chunks, sends loaded ones nearest first, unloads far ones) and tells them about each other.
 3. *Global phase*: the clock, keep-alives, autosave, statistics.
+
+*Pausing* (0.16.1): =craft_server_set_paused()= (any thread; the integrated server's host calls it as its pause menu opens and closes) asks the global tick to pause. It does only while the host is the only player, no one is logging in and every region is idle; =craft_server_is_paused()= reports it. A paused tick starts no region and does not advance the clock: it saves the world once on pausing, lets players leave and join (a second player ends the pause), files away generated chunks and keeps sending keep-alives. The host's client stops its own physics and sends no movement while paused, so its inbox holds only keep-alive replies and resuming cannot trip the flood limit.
 
 *Lagging regions* (0.9): a region still running at the deadline keeps running; nobody waits for it. It skips the ticks it misses (counted: =/regions= shows "ticks lagged", =CraftServerStats.lagged_ticks= the total) and starts again on the first tick after it finishes, so a huge machine farm or a TNT chain slows only its own region. Each region's busy flag is guarded by the barrier lock; only the global thread starts ticks. While any region is busy the global phase does only what never touches a region: the clock, keep-alives, statistics of idle regions, and handing loaded chunks to idle regions (chunks for a busy one wait). Joining and leaving, chat and commands, computer deliveries, regrouping and autosave wait (their queues keep everything) for the first global tick at which every region is idle; after a second without one the global tick waits for the busy regions once, so they can never starve. The level's time is read under its lock, since regions read it while the global tick may advance it.
 

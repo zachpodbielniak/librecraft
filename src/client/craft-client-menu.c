@@ -2041,8 +2041,17 @@ screen_pause(
 		self->paused = FALSE;
 		craft_client_request_leave(self);
 	}
-	if (self->integrated != NULL)
-		help_line(m, "The world keeps running while this menu is open", self->width / 2, y + 26 * u);
+	if (craft_client_world_paused(self))
+		help_line(m, "The world is paused", self->width / 2, y + 26 * u);
+	else if (self->integrated != NULL)
+	{
+		CraftServerStats stats;
+
+		/* a moment passes between opening the menu and the world pausing */
+		craft_server_get_stats(self->integrated, &stats);
+		if (stats.players > 1)
+			help_line(m, "The world keeps running while others are playing", self->width / 2, y + 26 * u);
+	}
 }
 
 /*

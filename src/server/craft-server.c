@@ -2592,6 +2592,68 @@ shutdown_world(
 	g_message("world saved");
 }
 
+/* ── pausing (single player) ─────────────────────────────────────────── */
+
+/*
+ * may_pause:
+ *
+ * Whether this tick is a paused one: the host asked (its pause menu is
+ * open) and it is alone in the world.  A second player (open to LAN)
+ * keeps the world running whatever the host does, and so does one still
+ * logging in, which is let in first.  A region still finishing a late
+ * tick is waited for by running normally until it is done.
+ */
+static gboolean
+may_pause(
+	CraftServer *self
+){
+	return g_atomic_int_get(&self->pause_wanted) &&
+	       g_hash_table_size(self->sessions) == 1 &&
+	       self->handshakes->len == 0 &&
+	       all_idle(self);
+}
+
+/*
+ * paused_tick:
+ *
+ * A tick of a paused world: no region runs, so nothing moves, grows,
+ * burns, cooks or computes, and the clock stands still.  The world is
+ * saved once on pausing (the moment a player is most likely to quit).
+ * What still happens: players leaving and joining (a join ends the
+ * pause), chunks finished by the generator are filed away, and the
+ * keepalive goes out so the connection is known to be alive.  The host's
+ * packets wait in its connection; its client sends none but keepalive
+ * replies while paused (see craft_client_world_paused()), so resuming
+ * does not flood the region.
+ */
+static void
+paused_tick(
+	CraftServer *self
+){
+	if (!g_atomic_int_get(&self->paused))
+	{
+		g_atomic_int_set(&self->paused, 1);
+		self->paused_ticks = 0;
+		save_world(self, FALSE);
+		g_message("paused");
+	}
+	self->paused_ticks++;
+	drop_players(self);
+	pump_handshakes(self);
+	deliver_chunks(self);
+	if (self->paused_ticks % KEEPALIVE_EVERY_TICKS == 0)
+	{
+		g_autoptr(CraftPacket) ka = craft_packet_new_printf(CRAFT_PACKET_KEEPALIVE, "(t)",
+		                                                    (guint64)g_get_monotonic_time());
+		GHashTableIter iter;
+		gpointer v;
+
+		g_hash_table_iter_init(&iter, self->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			craft_connection_send(((CraftSession *)v)->conn, ka);
+	}
+}
+
 static gpointer
 tick_main(
 	gpointer data
@@ -2606,10 +2668,20 @@ tick_main(
 		gint64 start = g_get_monotonic_time();
 		gint64 now;
 
-		global_phase_begin(self);
-		/* the regions get most of the tick; the global phase the rest */
-		run_regions(self, start + interval * 4 / 5);
-		global_phase_end(self, start);
+		if (may_pause(self))
+			paused_tick(self);
+		else
+		{
+			if (g_atomic_int_get(&self->paused))
+			{
+				g_atomic_int_set(&self->paused, 0);
+				g_message("resumed after %.1f s", self->paused_ticks / (gdouble)self->tick_rate);
+			}
+			global_phase_begin(self);
+			/* the regions get most of the tick; the global phase the rest */
+			run_regions(self, start + interval * 4 / 5);
+			global_phase_end(self, start);
+		}
 
 		next += interval;
 		now = g_get_monotonic_time();
@@ -3015,6 +3087,42 @@ craft_server_is_running(
 ){
 	g_return_val_if_fail(CRAFT_IS_SERVER(self), FALSE);
 	return g_atomic_int_get(&self->running) != 0;
+}
+
+/**
+ * craft_server_set_paused:
+ * @self: a server
+ * @paused: whether the host's pause menu is open
+ *
+ * Asks a single-player world to pause (the integrated server's host calls
+ * it as its pause menu opens and closes; any thread).  The world pauses
+ * only while the host is its only player: with a second player online
+ * (open to LAN) it keeps running.  craft_server_is_paused() says whether
+ * it has.
+ */
+void
+craft_server_set_paused(
+	CraftServer *self,
+	gboolean     paused
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_atomic_int_set(&self->pause_wanted, paused ? 1 : 0);
+}
+
+/**
+ * craft_server_is_paused:
+ * @self: a server
+ *
+ * Returns: %TRUE while the world is paused (from the first paused tick
+ *   after craft_server_set_paused() until the first running one after it
+ *   is lifted or a second player joins); any thread
+ */
+gboolean
+craft_server_is_paused(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), FALSE);
+	return g_atomic_int_get(&self->paused) != 0;
 }
 
 /**

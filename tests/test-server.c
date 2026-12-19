@@ -375,6 +375,79 @@ test_play(void)
 	rm_rf(dir);
 }
 
+/* the world's clock, in ticks */
+static guint64
+level_time(
+	CraftServer *server
+){
+	CraftLevelInfo *level = craft_server_dup_level(server);
+	guint64 t = level->time;
+
+	craft_level_info_free(level);
+	return t;
+}
+
+/*
+ * single player pauses: the clock and every edit stop while the host
+ * alone asks; a second player resumes the world, and leaving pauses it
+ * again; lifting the request resumes it and the held edit lands
+ */
+static void
+test_pause(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = craft_server_new(config, dir);
+	g_autoptr(GError) error = NULL;
+	Bot *alice;
+	Bot *bob;
+	guint64 t0;
+	gint sx;
+	gint sz;
+
+	g_assert_true(craft_server_start(server, FALSE, &error));
+	g_assert_no_error(error);
+	alice = join_local(server, "Alice");
+	WAIT_FOR(alice, alice->id != 0);
+	sx = (gint)floor(alice->spawn[0]);
+	sz = (gint)floor(alice->spawn[2]);
+	WAIT_FOR(alice, bot_block(alice, sx + 1, 64, sz) > 0);
+	g_assert_false(craft_server_is_paused(server));
+
+	/* paused: the clock stands still and a dig waits */
+	craft_server_set_paused(server, TRUE);
+	WAIT_FOR(alice, craft_server_is_paused(server));
+	t0 = level_time(server);
+	alice->block_changes = 0;
+	craft_connection_send(alice->conn, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", sx + 1, 64, sz));
+	bot_pump(alice, 400);
+	g_assert_cmpuint(level_time(server), ==, t0);
+	g_assert_cmpuint(alice->block_changes, ==, 0);
+	g_assert_true(craft_server_is_paused(server));
+
+	/* a second player: the world runs (Alice's dig with it) */
+	bob = join_local(server, "Bob");
+	WAIT_FOR(bob, bob->id != 0);
+	WAIT_FOR(alice, !craft_server_is_paused(server) && alice->block_changes > 0);
+	g_assert_cmpint(alice->last_change[3], ==, 0);
+	WAIT_FOR(alice, level_time(server) > t0 + 5);
+
+	/* Bob leaves: paused again, still asked */
+	bot_free(bob);
+	WAIT_FOR(alice, craft_server_is_paused(server));
+	t0 = level_time(server);
+	bot_pump(alice, 300);
+	g_assert_cmpuint(level_time(server), ==, t0);
+
+	/* lifted: running again */
+	craft_server_set_paused(server, FALSE);
+	WAIT_FOR(alice, !craft_server_is_paused(server) && level_time(server) > t0 + 5);
+
+	bot_free(alice);
+	craft_server_stop(server, "test over");
+	rm_rf(dir);
+}
+
 /* edits survive a restart; the editor files are written */
 static void
 test_persistence(void)
@@ -868,6 +941,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/server/generator", test_generator);
 	g_test_add_func("/server/play", test_play);
+	g_test_add_func("/server/pause", test_pause);
 	g_test_add_func("/server/view-distance", test_view_distance);
 	g_test_add_func("/server/persistence", test_persistence);
 	g_test_add_func("/server/regions", test_regions);

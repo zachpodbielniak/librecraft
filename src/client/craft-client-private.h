@@ -383,6 +383,7 @@ gchar   *craft_client_audio_describe      (CraftClient     *self);
 void     craft_client_send             (CraftClient     *self,
                                      CraftPacket     *packet);
 gchar   *craft_client_saves_dir        (CraftClient     *self);
+gboolean craft_client_world_paused     (CraftClient     *self);
 void     craft_client_request_world    (CraftClient          *self,
                                         const gchar          *folder,
                                         const CraftLevelInfo *new_level);

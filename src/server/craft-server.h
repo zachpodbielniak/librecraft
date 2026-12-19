@@ -70,6 +70,17 @@ craft_server_is_running(
 );
 
 void
+craft_server_set_paused(
+	CraftServer *self,
+	gboolean     paused
+);
+
+gboolean
+craft_server_is_paused(
+	CraftServer *self
+);
+
+void
 craft_server_add_connection(
 	CraftServer     *self,
 	CraftConnection *connection

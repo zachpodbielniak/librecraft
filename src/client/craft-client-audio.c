@@ -641,12 +641,12 @@ craft_client_audio_update(
 	if (au == NULL)
 		return;
 	au->block_sounds = 0;
-	if (self->state != CRAFT_CLIENT_PLAYING)
+	if (self->state != CRAFT_CLIENT_PLAYING || craft_client_world_paused(self))
 	{
 		guint i;
 
-		/* out of a world no machine hums: a loop left playing without
-		 * updates would repeat its last buffer */
+		/* out of a world (or in a paused one) no machine hums: a loop
+		 * left playing without updates would repeat its last buffer */
 		for (i = 0; i < N_LOOPS; i++)
 			if (au->have_loop[i] && IsMusicStreamPlaying(au->loops[i]))
 				PauseMusicStream(au->loops[i]);

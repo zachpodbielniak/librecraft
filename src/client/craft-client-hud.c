@@ -832,13 +832,15 @@ draw_debug(
 	g_string_append_printf(s, "chunk %d %d %d   facing %s (%.0f / %.0f)\n", c.x, c.y, c.z, facing, self->yaw, self->pitch);
 	g_string_append_printf(s, "mode %s%s   %s\n", craft_game_mode_to_string(self->mode), self->flying ? " (flying)" : "",
 	                       self->integrated != NULL ? "single-player" : (self->address != NULL ? self->address : ""));
-	g_string_append_printf(s, "chunks %u  drawn %u  triangles %" G_GUINT64_FORMAT "  %s\n",
-	                       lrg_voxel_world_get_chunk_count(self->world), rs.drawn, (guint64)rs.triangles,
+	g_string_append_printf(s, "chunks %u  drawn %u  triangles %" G_GUINT64_FORMAT " of %" G_GUINT64_FORMAT "  %s\n",
+	                       lrg_voxel_world_get_chunk_count(self->world), rs.drawn,
+	                       lrg_voxel_renderer_get_drawn_triangles(self->renderer), (guint64)rs.triangles,
 	                       lrg_voxel_renderer_get_texture_array(self->renderer) ? "texture array" : "atlas");
 	{
 		g_autofree gchar *audio = craft_client_audio_describe(self);
+		g_autofree gchar *prof = craft_client_profile_line(self);
 
-		g_string_append_printf(s, "%s\n", audio);
+		g_string_append_printf(s, "%s\n%s\n", audio, prof);
 	}
 	g_string_append_printf(s, "day %" G_GUINT64_FORMAT "  time %02d:%02d   players %u\n", self->world_time / 24000,
 	                       (gint)fmod(self->world_time / 1000.0 + 6.0, 24.0),

@@ -25,6 +25,62 @@
 
 G_DEFINE_FINAL_TYPE(CraftClient, craft_client, G_TYPE_OBJECT)
 
+/*
+ * Chunk bytes are decoded on a small pool so a burst of chunks does not
+ * stall the frame.  Every CHUNK gets a serial; a newer CHUNK for the same
+ * chunk or an unload makes older results stale.  BLOCK_CHANGEs for a
+ * chunk still being decoded are held and applied right after it is
+ * inserted, so their order is kept.
+ */
+typedef struct
+{
+	gint64           key;
+	gint             c[3];
+	guint            serial;
+	GBytes          *bytes;    /* (owned) */
+	LrgVoxelChunk   *chunk;    /* (owned) (nullable) the result */
+	gchar           *error;    /* (owned) (nullable) */
+	GAsyncQueue     *results;  /* (owned) */
+} CraftDecodedChunk;
+
+typedef struct
+{
+	gint    x;
+	gint    y;
+	gint    z;
+	guint16 id;
+	guint16 state;
+} CraftHeldChange;
+
+static void
+decoded_chunk_free(
+	CraftDecodedChunk *d
+){
+	g_clear_pointer(&d->bytes, g_bytes_unref);
+	g_clear_object(&d->chunk);
+	g_free(d->error);
+	g_clear_pointer(&d->results, g_async_queue_unref);
+	g_free(d);
+}
+
+/* decode_worker: a pool thread decodes one chunk's bytes (no shared state) */
+static void
+decode_worker(
+	gpointer data,
+	gpointer user_data
+){
+	CraftDecodedChunk *d = data;
+	g_autoptr(GError) error = NULL;
+
+	(void)user_data;
+	d->chunk = lrg_voxel_chunk_new_from_bytes(d->bytes, &error);
+	if (d->chunk == NULL)
+		d->error = g_strdup(error->message);
+	g_clear_pointer(&d->bytes, g_bytes_unref);
+	g_async_queue_push(d->results, d);
+}
+
+
 /* chunk packets decoded per frame: keeps frames even while the world streams in */
 #define CHUNKS_PER_FRAME (48)
 #define PACKETS_PER_FRAME (2000)
@@ -130,6 +186,18 @@ craft_client_finalize(
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_pointer(&self->machines, g_hash_table_unref);
+	if (self->decode_pool != NULL)
+		g_thread_pool_free(g_steal_pointer(&self->decode_pool), TRUE, TRUE);
+	if (self->decoded != NULL)
+	{
+		CraftDecodedChunk *d;
+
+		while ((d = g_async_queue_try_pop(self->decoded)) != NULL)
+			decoded_chunk_free(d);
+		g_clear_pointer(&self->decoded, g_async_queue_unref);
+	}
+	g_clear_pointer(&self->decoding, g_hash_table_unref);
+	g_clear_pointer(&self->held_changes, g_hash_table_unref);
 	g_clear_object(&self->registry);
 	g_clear_pointer(&self->players, g_hash_table_unref);
 	g_clear_pointer(&self->chat, g_ptr_array_unref);
@@ -248,11 +316,21 @@ craft_client_new(
 	self->world = lrg_voxel_world_new();
 	lrg_voxel_world_set_registry(self->world, self->registry);
 	craft_client_machines_init(self);
+	self->prof_log = g_getenv("LIBRECRAFT_PROFILE") != NULL;
+	/* a quarter of the cores (at least one) decode chunk bytes */
+	self->decoded = g_async_queue_new();
+	self->decoding = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	self->held_changes = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, (GDestroyNotify)g_array_unref);
+	self->decode_pool = g_thread_pool_new(decode_worker, NULL, (gint)MAX(g_get_num_processors() / 4, 1u), FALSE, NULL);
 	self->lighting = lrg_voxel_lighting_new(self->world);
-	/* flood-fill light runs on the main thread: bound it per frame so a
-	 * burst of chunks spreads over frames instead of stalling one */
+	/* flood-fill light runs on a thread of its own (libregnum 0.22): each
+	 * frame only copies back the light of relit chunks.  Without it the
+	 * main thread lights, bounded per frame so a burst of chunks spreads
+	 * over frames instead of stalling one. */
 	lrg_voxel_lighting_set_budget(self->lighting,
 	                              (guint)craft_config_get_int(config, "client.graphics.light_updates_per_frame"));
+	lrg_voxel_lighting_set_threaded(self->lighting,
+	                                craft_config_get_boolean(config, "client.graphics.lighting_thread"));
 	self->items = craft_item_registry_load(self->registry, NULL, NULL);
 	if (self->items != NULL)
 		self->materials = craft_material_table_load(self->registry, self->items, NULL, NULL);
@@ -667,22 +745,78 @@ handle_chunk(
 	CraftClient *self,
 	GVariant *body
 ){
-	gint x, y, z;
 	g_autoptr(GVariant) blob = NULL;
-	g_autoptr(GBytes) bytes = NULL;
-	g_autoptr(GError) error = NULL;
-	g_autoptr(LrgVoxelChunk) chunk = NULL;
+	CraftDecodedChunk *d = g_new0(CraftDecodedChunk, 1);
+	CraftChunkPos p;
+	gint64 *k = g_new(gint64, 1);
 
-	g_variant_get(body, "(iii@ay)", &x, &y, &z, &blob);
-	bytes = g_variant_get_data_as_bytes(blob);
-	chunk = lrg_voxel_chunk_new_from_bytes(bytes, &error);
-	if (chunk == NULL)
+	g_variant_get(body, "(iii@ay)", &d->c[0], &d->c[1], &d->c[2], &blob);
+	p.x = d->c[0];
+	p.y = d->c[1];
+	p.z = d->c[2];
+	d->key = craft_chunk_pos_key(&p);
+	d->bytes = g_variant_get_data_as_bytes(blob);
+	if (++self->decode_serial == 0)
+		self->decode_serial = 1;
+	d->serial = self->decode_serial;
+	d->results = g_async_queue_ref(self->decoded);
+	*k = d->key;
+	g_hash_table_replace(self->decoding, k, GUINT_TO_POINTER(d->serial));
+	g_thread_pool_push(self->decode_pool, d, NULL);
+}
+
+/*
+ * insert_decoded:
+ *
+ * Inserts the decoded chunks that are still wanted (at most @max): the
+ * world (lighting and meshing follow from its signals), the machine
+ * table, then the block changes held for it.
+ */
+static void
+insert_decoded(
+	CraftClient *self,
+	guint        max
+){
+	CraftDecodedChunk *d;
+	guint n = 0;
+
+	while (n < max && (d = g_async_queue_try_pop(self->decoded)) != NULL)
 	{
-		g_warning("bad chunk %d,%d,%d from the server: %s", x, y, z, error->message);
-		return;
+		gpointer serial = g_hash_table_lookup(self->decoding, &d->key);
+
+		if (serial == NULL || GPOINTER_TO_UINT(serial) != d->serial)
+		{
+			decoded_chunk_free(d);
+			continue;
+		}
+		g_hash_table_remove(self->decoding, &d->key);
+		if (d->chunk == NULL)
+			g_warning("bad chunk %d,%d,%d from the server: %s", d->c[0], d->c[1], d->c[2], d->error);
+		else
+		{
+			gint64 t0 = g_get_monotonic_time();
+			GArray *held;
+
+			lrg_voxel_world_insert_chunk(self->world, d->c[0], d->c[1], d->c[2], d->chunk);
+			self->prof_insert += (gdouble)(g_get_monotonic_time() - t0);
+			craft_client_machines_chunk_added(self, d->c[0], d->c[1], d->c[2]);
+			held = g_hash_table_lookup(self->held_changes, &d->key);
+			if (held != NULL)
+			{
+				guint i;
+
+				for (i = 0; i < held->len; i++)
+				{
+					CraftHeldChange *h = &g_array_index(held, CraftHeldChange, i);
+
+					craft_client_set_block(self, h->x, h->y, h->z, h->id, h->state);
+				}
+				g_hash_table_remove(self->held_changes, &d->key);
+			}
+			n++;
+		}
+		decoded_chunk_free(d);
 	}
-	lrg_voxel_world_insert_chunk(self->world, x, y, z, chunk);
-	craft_client_machines_chunk_added(self, x, y, z);
 }
 
 static void
@@ -706,12 +840,14 @@ static void
 pump_packets(
 	CraftClient *self
 ){
-	guint chunks = 0;
 	guint n;
 
 	if (self->conn == NULL)
 		return;
-	for (n = 0; n < PACKETS_PER_FRAME && chunks < CHUNKS_PER_FRAME; n++)
+	/* chunks decoded since the last frame first, so their held changes
+	 * apply before newer packets */
+	insert_decoded(self, CHUNKS_PER_FRAME);
+	for (n = 0; n < PACKETS_PER_FRAME; n++)
 	{
 		g_autoptr(CraftPacket) p = craft_connection_receive(self->conn, 0);
 		GVariant *body;
@@ -726,13 +862,20 @@ pump_packets(
 			break;
 		case CRAFT_PACKET_CHUNK:
 			handle_chunk(self, body);
-			chunks++;
 			break;
 		case CRAFT_PACKET_CHUNK_UNLOAD:
 			{
 				gint x, y, z;
 
 				g_variant_get(body, "(iii)", &x, &y, &z);
+				/* a decode still on its way is dropped when it lands */
+				{
+					CraftChunkPos p = { x, y, z };
+					gint64 key = craft_chunk_pos_key(&p);
+
+					g_hash_table_remove(self->decoding, &key);
+					g_hash_table_remove(self->held_changes, &key);
+				}
 				craft_client_machines_chunk_removed(self, x, y, z);
 				lrg_voxel_world_remove_chunk(self->world, x, y, z);
 				break;
@@ -747,9 +890,26 @@ pump_packets(
 				g_variant_get(body, "(iiiqq)", &x, &y, &z, &id, &state);
 				craft_chunk_pos_from_block(x, y, z, &c);
 				/* the state picks the block's variant (a lit furnace); the
-				 * machine table and the break/place sound follow */
-				if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
-					craft_client_set_block(self, x, y, z, id, state);
+				 * machine table and the break/place sound follow.  A chunk
+				 * still being decoded gets it right after it is inserted. */
+				{
+					gint64 key = craft_chunk_pos_key(&c);
+
+					if (g_hash_table_contains(self->decoding, &key))
+					{
+						GArray *held = g_hash_table_lookup(self->held_changes, &key);
+						CraftHeldChange h = { x, y, z, id, state };
+
+						if (held == NULL)
+						{
+							held = g_array_new(FALSE, FALSE, sizeof(CraftHeldChange));
+							g_hash_table_insert(self->held_changes, g_memdup2(&key, sizeof key), held);
+						}
+						g_array_append_val(held, h);
+					}
+					else if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
+						craft_client_set_block(self, x, y, z, id, state);
+				}
 				break;
 			}
 		case CRAFT_PACKET_TELEPORT:
@@ -1089,13 +1249,19 @@ draw_world(
 	lrg_camera3d_set_fovy(self->camera, (gfloat)craft_config_get_int(self->config, "client.graphics.fov"));
 
 	lrg_voxel_renderer_set_origin(self->renderer, self->origin[0], self->origin[1], self->origin[2]);
+	CRAFT_PROF_BEGIN(self, CRAFT_PROF_MESHING);
 	lrg_voxel_renderer_update_d(self->renderer, eye[0], eye[1], eye[2]);
+	CRAFT_PROF_END(self, CRAFT_PROF_MESHING);
 	horizon = apply_sky(self, &day);
 	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, eye[0], eye[1], eye[2], 12, 1.6f);
 	lrg_light_set_set_origin(self->lights, self->origin[0], self->origin[1], self->origin[2]);
 
 	if (self->shadows != NULL && day > 0.01f)
+	{
+		CRAFT_PROF_BEGIN(self, CRAFT_PROF_SHADOWS);
 		draw_shadows(self, feye, ffwd);
+		CRAFT_PROF_END(self, CRAFT_PROF_SHADOWS);
+	}
 	/* light selection is by world distance */
 	lrg_light_set_apply(self->lights, (gfloat)eye[0], (gfloat)eye[1], (gfloat)eye[2]);
 	ClearBackground((Color){ horizon.r, horizon.g, horizon.b, 255 });
@@ -1104,6 +1270,7 @@ draw_world(
 	cam.y = feye[1];
 	cam.z = feye[2];
 	lrg_sky_dome_draw(self->sky, &cam);
+	CRAFT_PROF_BEGIN(self, CRAFT_PROF_WORLD);
 	lrg_voxel_renderer_draw(self->renderer);
 
 	/* other players: a body and a head, facing where they look */
@@ -1128,6 +1295,7 @@ draw_world(
 	craft_client_draw_entities(self);
 	craft_client_draw_machines(self);
 	self->model_shader = NULL;
+	CRAFT_PROF_END(self, CRAFT_PROF_WORLD);
 
 	/* the block being dug darkens as it nears breaking */
 	if (self->digging && self->dig_progress > 0.0)
@@ -1289,6 +1457,72 @@ take_scripted_screenshot(
 	return TRUE;
 }
 
+static const gchar *const prof_names[CRAFT_N_PROF] = {
+	"packets", "player", "light", "mesh", "shadow", "world", "hud", "present", "frame"
+};
+
+/*
+ * profile_window:
+ *
+ * Every two seconds turns the sums into milliseconds per frame (shown by
+ * F3) and, with LIBRECRAFT_PROFILE set, prints them with the renderer's
+ * and lighting's counts on stderr.  The phases are CPU time on this
+ * thread; "present" includes waiting for the GPU and vsync.
+ */
+static void
+profile_window(
+	CraftClient *self
+){
+	gint64 now = g_get_monotonic_time();
+	guint i;
+
+	self->prof_frames++;
+	if (self->prof_window == 0)
+		self->prof_window = now;
+	if (now - self->prof_window < 2 * G_USEC_PER_SEC)
+		return;
+	for (i = 0; i < CRAFT_N_PROF; i++)
+	{
+		self->prof_avg[i] = self->prof_sum[i] / 1000.0 / MAX(self->prof_frames, 1u);
+		self->prof_sum[i] = 0.0;
+	}
+	if (self->prof_log)
+	{
+		g_autofree gchar *line = craft_client_profile_line(self);
+		LrgVoxelRendererStats rs;
+
+		lrg_voxel_renderer_get_stats(self->renderer, &rs);
+		g_printerr("profile: %.1f fps | %s | insert %.1f | chunks %u drawn %u tris %" G_GUINT64_FORMAT
+		           " pending %u\n",
+		           self->prof_frames * (gdouble)G_USEC_PER_SEC / (gdouble)(now - self->prof_window), line,
+		           self->prof_insert / 1000.0 / MAX(self->prof_frames, 1u),
+		           lrg_voxel_world_get_chunk_count(self->world), rs.drawn,
+		           lrg_voxel_renderer_get_drawn_triangles(self->renderer), rs.pending);
+		self->prof_insert = 0.0;
+	}
+	self->prof_frames = 0;
+	self->prof_window = now;
+}
+
+/**
+ * craft_client_profile_line:
+ * @self: a client
+ *
+ * Returns: (transfer full): the last window's milliseconds per frame by
+ *   phase, for the debug overlay
+ */
+gchar *
+craft_client_profile_line(
+	CraftClient *self
+){
+	GString *s = g_string_new("ms:");
+	guint i;
+
+	for (i = 0; i < CRAFT_N_PROF; i++)
+		g_string_append_printf(s, " %s %.1f", prof_names[i], self->prof_avg[i]);
+	return g_string_free(s, FALSE);
+}
+
 /**
  * craft_client_run:
  * @self: a client that was started or connected
@@ -1342,6 +1576,10 @@ craft_client_run(
 	}
 	lrg_voxel_renderer_set_mesh_budget(self->renderer,
 	                                   (guint)craft_config_get_int(self->config, "client.graphics.chunk_uploads_per_frame"));
+	/* chunks the eye cannot see through open cells (caves under the
+	 * ground, the inside of hills) are not drawn (libregnum 0.22) */
+	lrg_voxel_renderer_set_occlusion_culling(self->renderer,
+	                                         craft_config_get_boolean(self->config, "client.graphics.occlusion_culling"));
 	lrg_voxel_renderer_set_view_distance(self->renderer,
 	                                     (gfloat)((craft_config_get_int(self->config, "client.graphics.view_distance") + 1)
 	                                              * CRAFT_CHUNK_SIZE));
@@ -1364,7 +1602,22 @@ craft_client_run(
 		if (craft_config_get_boolean(self->config, "client.graphics.shadows"))
 		{
 			self->shadows = lrg_shadow_renderer_new();
-			lrg_shadow_renderer_set_sun(self->shadows, 2048, 3, 220.0f, 0.65f);
+			/*
+			 * Every cascade redraws the terrain it covers, so shadows
+			 * cost about as much as the world itself per cascade:
+			 * low 1 x 1024 px over 64 blocks, medium 2 x 1024 over 96,
+			 * high 3 x 2048 over 220.
+			 */
+			{
+				g_autofree gchar *q = craft_config_get_string(self->config, "client.graphics.shadow_quality");
+
+				if (g_strcmp0(q, "high") == 0)
+					lrg_shadow_renderer_set_sun(self->shadows, 2048, 3, 220.0f, 0.65f);
+				else if (g_strcmp0(q, "low") == 0)
+					lrg_shadow_renderer_set_sun(self->shadows, 1024, 1, 64.0f, 0.65f);
+				else
+					lrg_shadow_renderer_set_sun(self->shadows, 1024, 2, 96.0f, 0.7f);
+			}
 			lrg_shadow_renderer_set_filter(self->shadows, 1);
 			lrg_shadow_renderer_set_strength(self->shadows, 0.75f);
 			lrg_light_set_set_shadow_renderer(self->lights, self->shadows);
@@ -1381,26 +1634,39 @@ craft_client_run(
 			;
 		self->width = GetScreenWidth();
 		self->height = GetScreenHeight();
+		CRAFT_PROF_BEGIN(self, CRAFT_PROF_FRAME);
+		CRAFT_PROF_BEGIN(self, CRAFT_PROF_PACKETS);
 		pump_packets(self);
+		CRAFT_PROF_END(self, CRAFT_PROF_PACKETS);
 		handle_global_keys(self);
 		update_cursor(self);
 		if (self->state == CRAFT_CLIENT_PLAYING)
 		{
+			CRAFT_PROF_BEGIN(self, CRAFT_PROF_PLAYER);
 			craft_client_update_player(self, dt);
+			CRAFT_PROF_END(self, CRAFT_PROF_PLAYER);
 			self->frames_playing++;
 		}
 		craft_client_audio_update(self, dt);
 		self->shake = MAX(0.0, self->shake - dt);
+		CRAFT_PROF_BEGIN(self, CRAFT_PROF_LIGHTING);
 		lrg_voxel_lighting_update(self->lighting);
+		CRAFT_PROF_END(self, CRAFT_PROF_LIGHTING);
 		if (self->integrated != NULL && !craft_server_is_running(self->integrated) && self->state == CRAFT_CLIENT_PLAYING)
 			set_status(self, CRAFT_CLIENT_DISCONNECTED, "The world was stopped");
 
 		grl_window_begin_drawing(self->window);
 		if (self->state == CRAFT_CLIENT_PLAYING)
 			draw_world(self);
+		CRAFT_PROF_BEGIN(self, CRAFT_PROF_HUD);
 		craft_client_draw_hud(self);
+		CRAFT_PROF_END(self, CRAFT_PROF_HUD);
 		shot = take_scripted_screenshot(self);
+		CRAFT_PROF_BEGIN(self, CRAFT_PROF_PRESENT);
 		grl_window_end_drawing(self->window);
+		CRAFT_PROF_END(self, CRAFT_PROF_PRESENT);
+		CRAFT_PROF_END(self, CRAFT_PROF_FRAME);
+		profile_window(self);
 		if (shot)
 			break;
 		if (self->shot_path != NULL && self->state == CRAFT_CLIENT_DISCONNECTED)

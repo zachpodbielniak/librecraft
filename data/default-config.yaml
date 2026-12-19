@@ -50,13 +50,13 @@ client:
   # Rendering quality and performance.
   graphics:
 
-    # How many chunks (32 blocks each) you see horizontally. The server's own view distance caps it.
-    # Range 2 to 48. Default: 12.
-    view_distance: 12
+    # How many chunks (32 blocks each) you see horizontally; the server sends no more (and never more than its own view distance). Each step adds a ring of chunks to send, light, mesh and draw: lower it on slow machines.
+    # Range 2 to 48. Default: 10.
+    view_distance: 10
 
-    # How many chunks you see above and below you.
-    # Range 1 to 24. Default: 6.
-    vertical_view_distance: 6
+    # How many chunks you see above and below you (sent by the server the same way).
+    # Range 1 to 24. Default: 4.
+    vertical_view_distance: 4
 
     # Vertical field of view in degrees.
     # Range 30 to 120. Default: 75.
@@ -82,6 +82,10 @@ client:
     # One of: all|decreased|minimal. Default: all.
     particles: all
 
+    # How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
+    # One of: low|medium|high. Default: medium. Needs a restart.
+    shadow_quality: medium
+
     # Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
     # true or false. Default: true.
     shadows: true
@@ -94,7 +98,15 @@ client:
     # Range 1 to 256. Default: 8.
     chunk_uploads_per_frame: 8
 
-    # Light cells the main thread may update per frame (flood-fill lighting of new and edited chunks). Higher lights new terrain sooner, lower keeps frame times even.
+    # Skip chunks you cannot see through open cells (caves under the ground, the inside of hills). Turn off only to debug rendering.
+    # true or false. Default: true. Needs a restart.
+    occlusion_culling: true
+
+    # Compute block and sky light on a thread of its own instead of the main thread. Turn off only to debug lighting.
+    # true or false. Default: true. Needs a restart.
+    lighting_thread: true
+
+    # With lighting_thread off: light cells the main thread may update per frame. Higher lights new terrain sooner, lower keeps frame times even.
     # Range 4096 to 16777216. Default: 131072.
     light_updates_per_frame: 131072
 

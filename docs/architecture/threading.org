@@ -65,6 +65,8 @@ Workers see only chunks nobody else holds (new ones), the generator, and the int
 :END:
 The client draws and reads input on the main thread (raylib's rule). Its connection's reader and writer threads queue packets; each frame drains them (chunk decoding capped per frame), moves the player, and lets lighting and meshing catch up within their budgets. Address resolution and connecting are asynchronous GIO on the default main context, iterated every frame. The integrated server runs on its own threads exactly as above.
 
+Since 0.14.0 the rest of the heavy client work is off the main thread too: chunk bytes are decoded on a small pool (a quarter of the cores; each CHUNK has a serial so a resent chunk or an unload drops an older decode, and BLOCK_CHANGEs for a chunk still being decoded are held and applied right after it is inserted), and lighting runs on a light thread of its own (libregnum 0.22, =lrg_voxel_lighting_set_threaded()=, =client.graphics.lighting_thread=): the main thread copies back the light of relit chunks.  The renderer draws only chunks the eye can see through open cells (=client.graphics.occlusion_culling=).  =LIBRECRAFT_PROFILE=1= prints the main thread's milliseconds per frame by phase every two seconds; F3 shows the same.
+
 Since 0.13.0 chunk meshing is off the main thread: the renderer (libregnum 0.21, =lrg_voxel_renderer_set_mesh_workers()=) copies each changed chunk and its neighbours and meshes the copy on =client.graphics.mesh_workers= threads (0: one per core minus two), installing at most =chunk_uploads_per_frame= finished meshes a frame.  Flood-fill lighting stays on the main thread but is bounded by =client.graphics.light_updates_per_frame= (it was effectively unbounded).  The client also tells the server how far it draws (VIEW_DISTANCE), so it is sent, lit and meshed only that much.
 
 * What is not parallel yet
@@ -72,4 +74,4 @@ Since 0.13.0 chunk meshing is off the main thread: the renderer (libregnum 0.21,
 :CUSTOM_ID: limits
 :END:
 - A region cannot catch up on the ticks it lagged: time inside it runs slower (as in Folia), it is not fast-forwarded.
-- Client lighting (the flood fill) runs on the main thread, within its budget; moving it to workers needs a lighting snapshot that crosses chunk borders.
+- The client's light thread is one thread: lighting a burst of new chunks takes as long as one core needs, while the main thread keeps drawing (new terrain shows unlit, then lit).

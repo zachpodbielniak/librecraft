@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.13.0
+#+version: 0.14.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -34,18 +34,21 @@ The game window.
 
 Rendering quality and performance.
 
-- =client.graphics.view_distance= (integer, 2 to 48, default =12=) :: How many chunks (32 blocks each) you see horizontally. The server's own view distance caps it.
-- =client.graphics.vertical_view_distance= (integer, 1 to 24, default =6=) :: How many chunks you see above and below you.
+- =client.graphics.view_distance= (integer, 2 to 48, default =10=) :: How many chunks (32 blocks each) you see horizontally; the server sends no more (and never more than its own view distance). Each step adds a ring of chunks to send, light, mesh and draw: lower it on slow machines.
+- =client.graphics.vertical_view_distance= (integer, 1 to 24, default =4=) :: How many chunks you see above and below you (sent by the server the same way).
 - =client.graphics.fov= (integer, 30 to 120, default =75=) :: Vertical field of view in degrees.
 - =client.graphics.ambient_occlusion= (boolean, default =true=) :: Darken corners where blocks meet.
 - =client.graphics.smooth_lighting= (boolean, default =true=) :: Blend light between neighbouring blocks instead of flat per-face light.
 - =client.graphics.texture_array= (boolean, default =true=) :: Draw block textures from a GPU texture array, so textured faces merge into far fewer triangles. Turn off if blocks look wrong on an old GPU; the atlas is used then.
 - =client.graphics.clouds= (choice: off|fast|fancy, default =fancy=) :: Cloud rendering.
 - =client.graphics.particles= (choice: all|decreased|minimal, default =all=) :: How many particles (block breaking, smoke, flames) are drawn.
+- =client.graphics.shadow_quality= (choice: low|medium|high, default =medium=, restart) :: How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
 - =client.graphics.mesh_workers= (integer, 0 to 256, default =0=, restart) :: Threads that build chunk meshes off the main thread; 0 uses one per CPU core minus two (at least one).
 - =client.graphics.chunk_uploads_per_frame= (integer, 1 to 256, default =8=) :: Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even.
-- =client.graphics.light_updates_per_frame= (integer, 4096 to 16777216, default =131072=) :: Light cells the main thread may update per frame (flood-fill lighting of new and edited chunks). Higher lights new terrain sooner, lower keeps frame times even.
+- =client.graphics.occlusion_culling= (boolean, default =true=, restart) :: Skip chunks you cannot see through open cells (caves under the ground, the inside of hills). Turn off only to debug rendering.
+- =client.graphics.lighting_thread= (boolean, default =true=, restart) :: Compute block and sky light on a thread of its own instead of the main thread. Turn off only to debug lighting.
+- =client.graphics.light_updates_per_frame= (integer, 4096 to 16777216, default =131072=) :: With lighting_thread off: light cells the main thread may update per frame. Higher lights new terrain sooner, lower keeps frame times even.
 - =client.graphics.show_fps= (boolean, default =false=) :: Show frames per second in the corner.
 
 ** =client.audio=

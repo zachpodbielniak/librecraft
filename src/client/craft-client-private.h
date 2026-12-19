@@ -141,6 +141,21 @@ typedef enum
 
 typedef struct _CraftClientAudio CraftClientAudio;
 
+/* the phases of a frame the profiler times (F3, LIBRECRAFT_PROFILE) */
+typedef enum
+{
+	CRAFT_PROF_PACKETS,
+	CRAFT_PROF_PLAYER,
+	CRAFT_PROF_LIGHTING,
+	CRAFT_PROF_MESHING,
+	CRAFT_PROF_SHADOWS,
+	CRAFT_PROF_WORLD,
+	CRAFT_PROF_HUD,
+	CRAFT_PROF_PRESENT,
+	CRAFT_PROF_FRAME,
+	CRAFT_N_PROF
+} CraftProfPhase;
+
 struct _CraftClient
 {
 	GObject                 parent_instance;
@@ -186,6 +201,20 @@ struct _CraftClient
 	gfloat                  daylight;     /* 0 (night) .. 1 (day), from the sky this frame */
 	Shader                 *model_shader; /* (nullable) borrowed: what models draw with this pass */
 	gboolean                shadow_pass;  /* drawing shadow casters: no animation advance */
+	gint64                  prof_start[CRAFT_N_PROF];
+	gdouble                 prof_sum[CRAFT_N_PROF];  /* µs this window */
+	gdouble                 prof_avg[CRAFT_N_PROF];  /* ms per frame, last window */
+	guint                   prof_frames;
+	gint64                  prof_window;           /* monotonic µs the window began */
+	gboolean                prof_log;              /* LIBRECRAFT_PROFILE: print each window */
+	gdouble                 prof_insert;           /* µs this window: chunks inserted (signals: lighting, meshing) */
+
+	/* chunk bytes decoded off the main thread (craft-client.c) */
+	GThreadPool            *decode_pool;
+	GAsyncQueue            *decoded;      /* CraftDecodedChunk*, finished */
+	GHashTable             *decoding;     /* gint64* chunk key -> GUINT serial in flight */
+	GHashTable             *held_changes; /* gint64* chunk key -> GArray of CraftHeldChange */
+	guint                   decode_serial;
 	gint                    width;
 	gint                    height;
 
@@ -267,6 +296,12 @@ void     craft_client_model_shader        (CraftClient     *self,
                                            Model           *model);
 void     craft_client_draw_model_casters  (CraftClient     *self,
                                            GrlShader       *caster);
+
+/* craft-client.c: the frame profiler */
+#define CRAFT_PROF_BEGIN(self, phase) ((self)->prof_start[(phase)] = g_get_monotonic_time())
+#define CRAFT_PROF_END(self, phase) \
+	((self)->prof_sum[(phase)] += (gdouble)(g_get_monotonic_time() - (self)->prof_start[(phase)]))
+gchar   *craft_client_profile_line        (CraftClient     *self);
 
 /* craft-client-machines.c */
 void     craft_client_machines_init       (CraftClient     *self);

@@ -1,0 +1,23 @@
+<!-- the dashboard: map, status, players and chat, kept live by one
+     Server-Sent Events stream (/events) -->
+<div class="dash" hx-ext="sse" sse-connect="/events">
+	<section class="map-pane">
+		{{{map}}}
+	</section>
+	<aside class="side">
+		<section class="card" aria-label="Server">
+			<div id="status" sse-swap="status">{{{status}}}</div>
+		</section>
+		<section class="card">
+			<h2>Players</h2>
+			<ul id="players" class="players" sse-swap="players">{{{players}}}</ul>
+		</section>
+		<section class="card chat-card">
+			<h2>Chat</h2>
+			<ol id="chat" class="chat" sse-swap="chat" hx-swap="beforeend">{{{chat}}}</ol>
+			{{{chat_form}}}
+		</section>
+	</aside>
+	<div id="feed-players" sse-swap="players-json" hx-swap="none" hidden></div>
+	<div id="feed-map" sse-swap="map" hx-swap="none" hidden></div>
+</div>

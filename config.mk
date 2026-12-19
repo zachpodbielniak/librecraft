@@ -16,7 +16,7 @@
 PROJECT_ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
 VERSION_MAJOR := 0
-VERSION_MINOR := 17
+VERSION_MINOR := 18
 VERSION_MICRO := 0
 VERSION       := $(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 API_VERSION   := 1.0
@@ -86,6 +86,7 @@ LIBREGNUM_DIR ?= $(DEPS_DIR)/libregnum
 YAMLGLIB_DIR  ?= $(DEPS_DIR)/yaml-glib
 CRISPY_DIR    ?= $(DEPS_DIR)/crispy
 TALLOW_DIR    ?= $(DEPS_DIR)/tallow
+HTMX_DIR      ?= $(DEPS_DIR)/htmx-glib
 # graylib (raylib's GObject wrapper) is libregnum's own submodule
 GRAYLIB_DIR   ?= $(LIBREGNUM_DIR)/deps/graylib
 
@@ -102,6 +103,12 @@ LRG_SHARED   := $(LRG_LIBDIR)/liblibregnum.so.0.0.0
 TALLOW_BUILDDIR := $(TALLOW_DIR)/build/release
 TALLOW_CFLAGS   := -isystem $(TALLOW_DIR)/src/libtallow-suet -isystem $(TALLOW_DIR)/src/runtime
 TALLOW_LIBS     := -L$(TALLOW_BUILDDIR) -ltallow-suet-1.0 -ltallow-rt-1.0 -Wl,-rpath,$(TALLOW_BUILDDIR)
+
+# htmx-glib: the web portal's router, sessions, CSRF and templates, linked
+# statically into liblibrecraft (release, like the other deps).
+HTMX_BUILDDIR := $(HTMX_DIR)/build/release
+HTMX_CFLAGS   := -isystem $(HTMX_DIR)/src -isystem $(HTMX_BUILDDIR)
+HTMX_LIBS     := $(HTMX_BUILDDIR)/libhtmx-glib-1.0.a
 
 LRG_MAKE_FLAGS := DEBUG=$(DEBUG) STEAM=0 CAD=0 MCP=0 AI=0 \
 	BUILD_GIR=0 BUILD_EXAMPLES=0 BUILD_TESTS=0 \
@@ -191,7 +198,7 @@ DEFINE_CFLAGS := -D_GNU_SOURCE \
 CFLAGS_INC := -I$(PROJECT_ROOT)/src -I$(PROJECT_ROOT)/src/client -I$(PROJECT_ROOT)/$(OUTDIR)/include
 
 BASE_CFLAGS := $(CSTD) $(WARN_CFLAGS) $(OPT_CFLAGS) $(SAN_FLAGS) \
-	$(DEFINE_CFLAGS) $(CFLAGS_INC) $(LRG_CFLAGS) $(TALLOW_CFLAGS) $(LRG_FEATURE_CFLAGS) $(DEP_CFLAGS)
+	$(DEFINE_CFLAGS) $(CFLAGS_INC) $(LRG_CFLAGS) $(TALLOW_CFLAGS) $(HTMX_CFLAGS) $(LRG_FEATURE_CFLAGS) $(DEP_CFLAGS)
 
 LIB_CFLAGS    := $(BASE_CFLAGS) -fPIC -DLIBRECRAFT_COMPILATION -DG_LOG_DOMAIN=\"Librecraft\"
 CLIENT_CFLAGS := $(BASE_CFLAGS) -fPIC -DLIBRECRAFT_COMPILATION -DG_LOG_DOMAIN=\"Librecraft-Client\"
@@ -201,7 +208,7 @@ BIN_CFLAGS    := $(BASE_CFLAGS) -DG_LOG_DOMAIN=\"Librecraft\"
 # symbols (lrg_*, grl_*) from the one copy the game uses.
 LRG_LIBS := -L$(LRG_LIBDIR) -llibregnum -Wl,-rpath,$(LRG_LIBDIR)
 
-LIB_LIBS := $(LRG_LIBS) $(TALLOW_LIBS) $(LRG_FEATURE_LIBS) $(DEP_LIBS) -lm
+LIB_LIBS := $(HTMX_LIBS) $(LRG_LIBS) $(TALLOW_LIBS) $(LRG_FEATURE_LIBS) $(DEP_LIBS) -lm
 
 # Executables export their symbols so crispy mods can call back into the host.
 EXE_LDFLAGS := $(SAN_FLAGS) -Wl,--export-dynamic

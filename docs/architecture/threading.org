@@ -61,6 +61,12 @@ Workers see only chunks nobody else holds (new ones), the generator, and the int
 
 *Saving* (0.13.0). Autosave and chunk unloads used to serialise and zlib-compress every edited chunk on the tick thread.  Now the tick only copies each edited chunk (a palette copy) and takes its block data into a reference-counted =SaveItem=; the I/O thread stores the items and writes the region files.  Until an item is stored it sits in a pending-saves table under =save_lock=: a worker asked to load that chunk meanwhile takes a copy from there instead of reading stale region files.  The final save at shutdown queues the same way and waits for every I/O job (=save_outstanding= under =save_cond=).
 
+* The web portal
+:PROPERTIES:
+:CUSTOM_ID: portal
+:END:
+The [[file:../portal/index.org][web portal]] (0.18) runs on the network thread with the web listener and never touches the world. Every 5 global ticks (every region idle) the global tick builds a =CraftPortalSnapshot= (players' positions and state, the clock, statistics) and =craft_portal_publish()= moves it to the network thread; chat lines go there the same way from =broadcast_chat()=. Every =server.web.portal.map.refresh_seconds= the global tick also copies each loaded chunk edited since the last look (its revision moved) into the map (=CraftMap=, locked); queuing a save of a chunk drops its copy. The map draws tiles on its own thread pool from those copies, the pending saves, the region files and the (pure) generator, and answers on the network thread. Sign-ins hash passwords in GTasks. Commands from the portal run on the global tick through the chat queue, their replies captured and sent back. Stopping, queued portal commands answer first, then =craft_portal_shutdown()= stops the map's workers and answers everything still waiting while the network loop runs.
+
 * The client
 :PROPERTIES:
 :CUSTOM_ID: client

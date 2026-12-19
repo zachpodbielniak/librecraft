@@ -49,6 +49,7 @@ Version 0.15.0 covers milestones M0 to M9 of [[file:docs/development/roadmap.org
 | Lighting on its own thread, visibility culling, level of detail for far chunks, chunk decoding on a pool, shadow quality, a frame profiler | done |
 | The overworld: continents, rivers, mountain ranges, 25 biomes in three sizes, vast caves (caverns, ravines, lush caves), rock strata, 11 ores, seven structures with loot; underground chunks skip the sun's shadow maps (libregnum 0.23) | done |
 | Five woods, granite, marble, basalt, terracotta, bronze, steel, lead, aluminium, rubies and sapphires, full tool sets, recipe tags; farming, saplings, sugar cane, beds; crossed-quad plants (libregnum 0.23) | done |
+| The web portal (htmx-glib): a live map, who is online, chat both ways, an admin console, kicks, accounts with sign-in codes from the game | done |
 
 * Quick start
 :PROPERTIES:
@@ -95,6 +96,8 @@ _librecraft._tcp.example.com. 3600 IN SRV 0 5 30000 mc.example.com.
 Players then type =example.com=; without a record the client uses port 26565. Type =help= on the server's console for its commands; SIGINT and SIGTERM save and stop it. See [[file:docs/networking/index.org][networking]].
 
 Behind HTTPS instead (nginx, Caddy or a Cloudflare Tunnel in front): turn on the web listener (=server.web.enabled: true=, plain HTTP on 127.0.0.1:26580), point the proxy at it, and players join =wss://play.example.com/librecraft=. =/api/status= answers health checks. See [[file:docs/networking/web.org][the web listener]].
+
+The same port can serve a web portal (=server.web.portal.enabled: true=): a live map with every player on it, who is online, the chat, and for administrators a console and accounts. The server prints a setup code for the first administrator; players sign in with =/portal code= in game. See [[file:docs/portal/index.org][the web portal]].
 
 * Configuration
 :PROPERTIES:

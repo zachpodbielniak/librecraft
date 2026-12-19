@@ -1,0 +1,18 @@
+<!-- sign in: an account's password, or a one-time code from /portal code -->
+<div class="narrow">
+	<h1>Sign in</h1>
+	{{{error}}}
+	<form method="post" action="/login" class="card form">
+		<input type="hidden" name="kind" value="password">
+		<label>Name <input name="name" value="{{name}}" autocomplete="username" required maxlength="16"></label>
+		<label>Password <input type="password" name="secret" autocomplete="current-password" required maxlength="128"></label>
+		<button type="submit">Sign in</button>
+	</form>
+	<form method="post" action="/login" class="card form">
+		<input type="hidden" name="kind" value="code">
+		<p class="muted">No password? Type <code>/portal code</code> in the game's chat for a one-time code.</p>
+		<label>Player name <input name="name" value="{{name}}" autocomplete="username" required maxlength="16"></label>
+		<label>Code <input name="secret" autocomplete="one-time-code" required maxlength="32" placeholder="12345-67890"></label>
+		<button type="submit">Sign in with a code</button>
+	</form>
+</div>

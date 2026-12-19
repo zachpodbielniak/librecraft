@@ -59,6 +59,11 @@ craft_world_generator_is_land(
 	gint                 z
 );
 
+gint
+craft_world_generator_get_sea_level(
+	CraftWorldGenerator *self
+);
+
 gboolean
 craft_world_generator_locate(
 	CraftWorldGenerator *self,

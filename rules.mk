@@ -77,9 +77,10 @@ $(OUTDIR)/tests/%: tests/%.c $(LIB_SHARED) $(if $(filter 1,$(CLIENT)),$(CLIENT_L
 clean:
 	rm -rf $(OUTDIR)
 
-.PHONY: clean-deps  ## Clean the vendored libregnum build
+.PHONY: clean-deps  ## Clean the vendored libregnum and htmx-glib builds
 clean-deps:
 	-$(MAKE) --no-print-directory -C $(LIBREGNUM_DIR) clean >/dev/null 2>&1
+	-$(MAKE) --no-print-directory -C $(HTMX_DIR) clean >/dev/null 2>&1
 
 .PHONY: clean-all  ## Remove every build artifact, deps included
 clean-all: clean-deps

@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs index
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-19T13:45:00-0500
-#+version: 0.1.1
+#+updated: 2026-12-19T15:30:00-0500
+#+version: 0.1.2
 
 librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. These documents describe how to build and run it, how it is put together, and where it is going. Each topic is a directory with its own index.
 
@@ -13,7 +13,8 @@ librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. The
 | [[file:getting-started/index.org][Getting started]] | build packages, building, installing, your first world, running a server |
 | [[file:architecture/index.org][Architecture]] | libraries and programs, GObject types, threading and tick regions, save format |
 | [[file:configuration/index.org][Configuration]] | where settings live, how saving keeps comments, [[file:configuration/options.org][every option]] |
-| [[file:networking/index.org][Networking]] | connections, the protocol, SRV records; [[file:networking/web.org][the web listener]]: WebSockets behind an HTTPS proxy (nginx, Cloudflare Tunnel), /api/status, routes for a web portal |
+| [[file:networking/index.org][Networking]] | connections, the protocol, SRV records; [[file:networking/web.org][the web listener]]: WebSockets behind an HTTPS proxy (nginx, Cloudflare Tunnel), /api/status, routes |
+| [[file:portal/index.org][Web portal]] | the live map, who is online, chat and administration in the browser; accounts, sign-in, security |
 | [[file:world/index.org][World]] | height and border limits, generation, blocks |
 | [[file:gameplay/index.org][Gameplay]] | modes, controls, commands, and the planned survival and industry systems |
 | [[file:gameplay/menus.org][Menus]] | the title menu: worlds (create, rename, back up, delete), servers, settings, the pause menu |

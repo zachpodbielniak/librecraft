@@ -1,0 +1,13 @@
+<!-- the live map; portal.js draws it from map-config and the SSE feeds -->
+<div id="map" class="map" tabindex="0" aria-label="World map (drag to move, scroll to zoom)">
+	<div class="map-layer" id="map-tiles"></div>
+	<div class="map-layer" id="map-markers"></div>
+</div>
+<div class="map-tools">
+	<button type="button" id="map-zoom-in" title="Zoom in">+</button>
+	<button type="button" id="map-zoom-out" title="Zoom out">&minus;</button>
+	<button type="button" id="map-spawn" title="Back to the spawn">Spawn</button>
+	<label class="follow">Follow <select id="map-follow"><option value="">nobody</option></select></label>
+	<span id="map-coords" class="coords">&nbsp;</span>
+</div>
+<script type="application/json" id="map-config">{{{map_config}}}</script>

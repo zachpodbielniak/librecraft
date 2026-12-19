@@ -1,0 +1,14 @@
+<!-- first run: the setup code from the server's log makes the first administrator -->
+<div class="narrow">
+	<h1>Set up the portal</h1>
+	<p>This portal has no accounts yet. The server printed a <strong>setup code</strong> when it started
+	(or run <code>/portal setup</code> on its console). Enter it to create the first administrator.</p>
+	{{{error}}}
+	<form method="post" action="/setup" class="card form">
+		<label>Setup code <input name="code" required maxlength="32" autocomplete="off"></label>
+		<label>Administrator name <input name="name" required maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="username"></label>
+		<label>Password <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+		<label>Again <input type="password" name="password2" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+		<button type="submit">Create the administrator</button>
+	</form>
+</div>

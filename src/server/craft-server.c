@@ -220,6 +220,9 @@ queue_saves(
 
 		g_hash_table_replace(self->pending_saves, g_memdup2(&item->key, sizeof item->key),
 		                     g_atomic_rc_box_acquire(item));
+		/* storage is newest now: the map drops its live copy */
+		if (self->map != NULL)
+			craft_map_forget_chunk(self->map, item->c[0], item->c[1], item->c[2]);
 	}
 	self->save_outstanding++;
 	g_mutex_unlock(&self->save_lock);
@@ -378,6 +381,9 @@ chat_line_free(
 ){
 	ChatLine *l = data;
 
+	/* a portal command that never ran (the server stopped) still answers */
+	if (l->done != NULL)
+		l->done(NULL, l->done_data);
 	g_free(l->text);
 	g_free(l);
 }
@@ -577,6 +583,8 @@ broadcast_chat(
 	gpointer value;
 
 	g_message("[chat] %s", text);
+	if (self->portal != NULL)
+		craft_portal_add_chat(self->portal, text);
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (g_hash_table_iter_next(&iter, NULL, &value))
 		craft_connection_send(((CraftSession *)value)->conn, packet);
@@ -834,11 +842,13 @@ reply(
 	va_list args;
 	g_autofree gchar *text = NULL;
 
-	(void)self;
 	va_start(args, format);
 	text = g_strdup_vprintf(format, args);
 	va_end(args);
-	if (to == NULL)
+	/* a command from the web portal: its answer goes back to the page */
+	if (to == NULL && self->capture != NULL)
+		g_string_append_printf(self->capture, "%s\n", text);
+	else if (to == NULL)
 		g_print("%s\n", text);
 	else
 		craft_session_send(to, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", text));
@@ -1925,6 +1935,264 @@ craft_server_broadcast_time(
 	broadcast_time(self);
 }
 
+/* ── /portal: web portal accounts from the game ──────────────────────── */
+
+/* an answer worked out on another thread, delivered by the global tick */
+typedef struct
+{
+	guint  session_id;   /* 0: the console */
+	gchar *text;
+} LateReply;
+
+static void
+late_reply_free(
+	gpointer data
+){
+	LateReply *r = data;
+
+	g_free(r->text);
+	g_free(r);
+}
+
+typedef struct
+{
+	CraftPortalAccounts *accounts;  /* (owned) */
+	CraftPortal         *portal;    /* (owned) (nullable) told to end the account's old sign-ins */
+	GAsyncQueue         *replies;   /* (owned) */
+	guint                session_id;
+	gchar               *name;
+	CraftPortalRole      role;      /* NONE keeps an existing account's */
+	gchar               *password;  /* wiped */
+} PasswordJob;
+
+static void
+password_job_free(
+	gpointer data
+){
+	PasswordJob *j = data;
+
+	g_object_unref(j->accounts);
+	g_clear_object(&j->portal);
+	g_async_queue_unref(j->replies);
+	g_free(j->name);
+	if (j->password != NULL)
+	{
+		memset(j->password, 0, strlen(j->password));
+		g_free(j->password);
+	}
+	g_free(j);
+}
+
+/* a worker thread: PBKDF2 is slow, the tick must not wait for it */
+static void
+password_job_run(
+	GTask        *task,
+	gpointer      source,
+	gpointer      task_data,
+	GCancellable *cancellable
+){
+	PasswordJob *j = task_data;
+	g_autoptr(GError) error = NULL;
+	LateReply *r = g_new0(LateReply, 1);
+
+	(void)source;
+	(void)cancellable;
+	r->session_id = j->session_id;
+	if (craft_portal_accounts_set_password(j->accounts, j->name, j->role, j->password, &error))
+	{
+		r->text = g_strdup_printf("Web portal account %s saved (%s).", j->name,
+		                          craft_portal_role_to_string(craft_portal_accounts_get_role(j->accounts, j->name)));
+		/* Fix: CWE-613: sessions the old password made must not outlive it */
+		if (j->portal != NULL)
+			craft_portal_forget_sessions(j->portal, j->name);
+	}
+	else
+		r->text = g_strdup_printf("Web portal: %s", error->message);
+	g_async_queue_push(j->replies, r);
+	g_task_return_boolean(task, TRUE);
+}
+
+static void
+password_job_start(
+	CraftServer     *self,
+	CraftSession    *from,
+	const gchar     *name,
+	CraftPortalRole  role,
+	const gchar     *password
+){
+	g_autoptr(GTask) task = g_task_new(NULL, NULL, NULL, NULL);
+	PasswordJob *j = g_new0(PasswordJob, 1);
+
+	j->accounts = g_object_ref(self->portal_accounts);
+	j->portal = (self->portal != NULL) ? g_object_ref(self->portal) : NULL;
+	j->replies = g_async_queue_ref(self->late_replies);
+	j->session_id = (from != NULL) ? from->id : 0;
+	j->name = g_strdup(name);
+	j->role = role;
+	j->password = g_strdup(password);
+	g_task_set_task_data(task, j, password_job_free);
+	g_task_run_in_thread(task, password_job_run);
+}
+
+/*
+ * portal_command:
+ *
+ * /portal: players get a one-time sign-in code or set their own password;
+ * operators (and the console) manage accounts.
+ */
+static void
+portal_command(
+	CraftServer  *self,
+	CraftSession *from,
+	gboolean      op,
+	gint          argc,
+	gchar       **argv
+){
+	const gchar *sub = (argc >= 2) ? argv[1] : "help";
+
+	if (self->portal_accounts == NULL)
+	{
+		reply(self, from, "The web portal is off on this server (server.web.portal.enabled).");
+		return;
+	}
+	if (g_strcmp0(sub, "code") == 0)
+	{
+		CraftPortalRole role;
+		g_autofree gchar *code = NULL;
+
+		if (from == NULL)
+		{
+			reply(self, from, "Only players get sign-in codes; on the console use /portal add.");
+			return;
+		}
+		/*
+		 * An account's role, or what the player is in game, but never more
+		 * than the player is in game.  Fix: CWE-287 / CWE-269: a player's
+		 * name is not authenticated (anyone may join under a name nobody
+		 * is using), so a code must not hand a stranger who typed an
+		 * administrator's name that administrator's portal role: it is
+		 * capped at player unless this session really is an operator.
+		 * The account's password sign-in still gives its full role.
+		 */
+		role = craft_portal_accounts_get_role(self->portal_accounts, from->name);
+		if (role == CRAFT_PORTAL_ROLE_NONE)
+			role = from->op ? CRAFT_PORTAL_ROLE_ADMIN : CRAFT_PORTAL_ROLE_PLAYER;
+		else if (!from->op)
+			role = MIN(role, CRAFT_PORTAL_ROLE_PLAYER);
+		code = craft_portal_accounts_issue_code(self->portal_accounts, from->name, role);
+		reply(self, from, "Web portal code for %s: %.5s-%s (one use, ten minutes)%s%s", from->name, code, code + 5,
+		      self->portal_url != NULL ? ". Sign in at " : "", self->portal_url != NULL ? self->portal_url : "");
+	}
+	else if (g_strcmp0(sub, "password") == 0 && argc == 3)
+	{
+		if (from == NULL)
+		{
+			reply(self, from, "On the console use /portal add NAME ROLE PASSWORD.");
+			return;
+		}
+		/*
+		 * Fix: CWE-287 / CWE-620: only a new account is made from the game.
+		 * Player names are not authenticated, so letting whoever joined
+		 * under an existing account's name set its password would be an
+		 * account takeover (and an administrator's, at that).  The owner
+		 * changes it on the portal's Account page (which asks for the
+		 * current password), or an operator uses /portal add.
+		 */
+		if (craft_portal_accounts_get_role(self->portal_accounts, from->name) != CRAFT_PORTAL_ROLE_NONE)
+		{
+			reply(self, from, "You have a web portal account already: change its password on the portal's Account "
+			                  "page, or ask an operator (/portal add).");
+			return;
+		}
+		password_job_start(self, from, from->name, from->op ? CRAFT_PORTAL_ROLE_ADMIN : CRAFT_PORTAL_ROLE_PLAYER,
+		                   argv[2]);
+		reply(self, from, "Setting your web portal password...");
+	}
+	else if (!op && g_strcmp0(sub, "help") != 0)
+	{
+		reply(self, from, "you need to be an operator for /portal %s", sub);
+	}
+	else if (g_strcmp0(sub, "users") == 0)
+	{
+		g_autoptr(GPtrArray) list = craft_portal_accounts_list(self->portal_accounts);
+		guint i;
+
+		reply(self, from, "%u web portal account%s:", list->len, list->len == 1 ? "" : "s");
+		for (i = 0; i < list->len; i++)
+		{
+			CraftPortalAccountInfo *a = g_ptr_array_index(list, i);
+
+			reply(self, from, "  %s (%s)", a->name, craft_portal_role_to_string(a->role));
+		}
+	}
+	else if (g_strcmp0(sub, "add") == 0 && argc == 5)
+	{
+		CraftPortalRole role = craft_portal_role_from_string(argv[3]);
+
+		if (role == CRAFT_PORTAL_ROLE_NONE || !craft_portal_account_name_valid(argv[2]))
+		{
+			reply(self, from, "usage: /portal add NAME viewer|player|admin PASSWORD");
+			return;
+		}
+		password_job_start(self, from, argv[2], role, argv[4]);
+		reply(self, from, "Saving the web portal account %s...", argv[2]);
+	}
+	else if (g_strcmp0(sub, "role") == 0 && argc == 4)
+	{
+		g_autoptr(GError) error = NULL;
+		CraftPortalRole role = craft_portal_role_from_string(argv[3]);
+
+		if (craft_portal_accounts_set_role(self->portal_accounts, argv[2], role, &error))
+			reply(self, from, "%s is now %s on the web portal.", argv[2], craft_portal_role_to_string(role));
+		else
+			reply(self, from, "Web portal: %s", error->message);
+	}
+	else if (g_strcmp0(sub, "remove") == 0 && argc == 3)
+	{
+		g_autoptr(GError) error = NULL;
+
+		if (craft_portal_accounts_remove(self->portal_accounts, argv[2], &error))
+			reply(self, from, "Deleted the web portal account %s.", argv[2]);
+		else
+			reply(self, from, "Web portal: %s", error->message);
+	}
+	else if (g_strcmp0(sub, "setup") == 0)
+	{
+		g_autofree gchar *code = craft_portal_accounts_dup_setup_code(self->portal_accounts);
+
+		if (code != NULL)
+			reply(self, from, "Web portal setup code: %s (open /setup on the portal)", code);
+		else
+			reply(self, from, "The web portal has accounts already: sign in, or /portal add.");
+	}
+	else
+	{
+		reply(self, from, "/portal code (a one-time sign-in code), /portal password NEWPASSWORD%s",
+		      op ? "; operators: /portal users, add NAME ROLE PASSWORD, role NAME ROLE, remove NAME, setup" : "");
+	}
+}
+
+/* global tick: answers worked out elsewhere reach their player */
+static void
+pump_late_replies(
+	CraftServer *self
+){
+	LateReply *r;
+
+	if (self->late_replies == NULL)
+		return;
+	while ((r = g_async_queue_try_pop(self->late_replies)) != NULL)
+	{
+		CraftSession *to = (r->session_id != 0)
+		                 ? g_hash_table_lookup(self->sessions, GUINT_TO_POINTER(r->session_id))
+		                 : NULL;
+
+		if (r->session_id == 0 || to != NULL)
+			reply(self, to, "%s", r->text);
+		late_reply_free(r);
+	}
+}
+
 /*
  * run_command:
  *
@@ -1952,7 +2220,8 @@ run_command(
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
 		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
-		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>");
+		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
+		                  "kick <player> [reason], portal <code|password|users|add|role|remove|setup>");
 		if (g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
@@ -1996,9 +2265,30 @@ run_command(
 			      r->sessions->len, r->tick_us / 1000.0, r->lagged);
 		}
 	}
+	else if (g_strcmp0(cmd, "portal") == 0)
+	{
+		portal_command(self, from, op, argc, argv);
+	}
 	else if (!op)
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
+	}
+	else if (g_strcmp0(cmd, "kick") == 0 && argc >= 2)
+	{
+		CraftSession *target = find_session_by_name(self, argv[1]);
+		g_autofree gchar *why = (argc > 2) ? g_strjoinv(" ", argv + 2) : g_strdup("Kicked by an operator");
+
+		if (target == NULL)
+		{
+			reply(self, from, "%s is not online", argv[1]);
+		}
+		else
+		{
+			/* drop_players() says goodbye with the reason on the next tick */
+			if (target->kick == NULL)
+				target->kick = g_strdup(why);
+			reply(self, from, "kicked %s: %s", target->name, why);
+		}
 	}
 	else if (g_strcmp0(cmd, "say") == 0 && argc > 1)
 	{
@@ -2161,9 +2451,11 @@ run_command(
 			reply(self, from, "summoned %s", argv[1]);
 		}
 	}
-	else if (g_strcmp0(cmd, "fill") == 0 && (argc == 8 || argc == 9) && from != NULL)
+	else if (g_strcmp0(cmd, "fill") == 0 && (argc == 8 || argc == 9))
 	{
 		static const gchar *const facings[] = { "north", "east", "south", "west" };
+		/* ~ is relative to the player, or to the spawn on the console (and the web portal) */
+		const gdouble *origin = (from != NULL) ? from->pos : self->level->spawn;
 		gint a[3];
 		gint b[3];
 		gint lo[3];
@@ -2191,8 +2483,8 @@ run_command(
 
 		for (k = 0; k < 3; k++)
 		{
-			a[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
-			b[k] = (gint)floor(coordinate(argv[4 + k], from->pos[k]));
+			a[k] = (gint)floor(coordinate(argv[1 + k], origin[k]));
+			b[k] = (gint)floor(coordinate(argv[4 + k], origin[k]));
 			lo[k] = MIN(a[k], b[k]);
 			hi[k] = MAX(a[k], b[k]);
 		}
@@ -2438,7 +2730,18 @@ pump_chat(
 		                  ? g_hash_table_lookup(self->sessions, GUINT_TO_POINTER(line->session_id))
 		                  : NULL;
 
-		if (line->announce)
+		if (line->done != NULL)
+		{
+			g_autofree gchar *output = NULL;
+
+			/* a portal administrator's command: runs as the console, replies captured */
+			self->capture = g_string_new(NULL);
+			run_command(self, NULL, line->text);
+			output = g_string_free(g_steal_pointer(&self->capture), FALSE);
+			line->done(output, line->done_data);
+			line->done = NULL;
+		}
+		else if (line->announce)
 		{
 			broadcast_chat(self, line->text);
 		}
@@ -2458,6 +2761,227 @@ pump_chat(
 		}
 		chat_line_free(line);
 	}
+}
+
+/* ── the web portal ──────────────────────────────────────────────────── */
+
+/* global ticks between snapshots for the portal (4 a second at 20 TPS) */
+#define PORTAL_PUBLISH_TICKS (5)
+/* live chunk copies handed to the map per scan, at most */
+#define MAP_COPIES_PER_SCAN  (256)
+
+/* global tick: what browsers are told about the world */
+static void
+portal_publish(
+	CraftServer *self
+){
+	CraftPortalSnapshot *snap = craft_portal_snapshot_new();
+	CraftServerStats stats;
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+		CraftPortalPlayer *p = g_new0(CraftPortalPlayer, 1);
+
+		p->name = g_strdup(s->name);
+		p->pos[0] = s->pos[0];
+		p->pos[1] = s->pos[1];
+		p->pos[2] = s->pos[2];
+		p->yaw = s->yaw;
+		p->health = s->health;
+		p->food = s->food;
+		p->mode = s->mode;
+		p->op = s->op;
+		p->dead = s->dead;
+		p->sleeping = s->sleeping;
+		g_ptr_array_add(snap->players, p);
+	}
+	craft_server_get_stats(self, &stats);
+	snap->time = self->level->time;
+	snap->paused = craft_server_is_paused(self);
+	snap->max_players = self->max_players;
+	snap->regions = stats.regions;
+	snap->chunks = stats.chunks;
+	snap->tick_ms = stats.last_tick_us / 1000.0;
+	snap->lagged_ticks = stats.lagged_ticks;
+	snap->spawn[0] = self->level->spawn[0];
+	snap->spawn[1] = self->level->spawn[1];
+	snap->spawn[2] = self->level->spawn[2];
+	snap->difficulty = self->level->difficulty;
+	snap->game_mode = self->level->game_mode;
+	snap->world_name = g_strdup(self->level->name);
+	snap->generator = g_strdup(self->level->generator);
+	snap->seed = self->level->seed;
+	snap->border = self->level->border;
+	craft_portal_publish(self->portal, snap);
+}
+
+/*
+ * map_scan:
+ *
+ * Global tick, every region idle: hands the map a copy of every loaded
+ * chunk edited since it last looked (its revision moved), so the map
+ * shows building and digging before the next save.  Chunks no one
+ * changed since they were stored need nothing: the map reads storage.
+ */
+static void
+map_scan(
+	CraftServer *self
+){
+	g_autoptr(GHashTable) now = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	GHashTableIter iter;
+	gpointer k;
+	guint copies = 0;
+	guint i;
+
+	if (self->map_seen == NULL)
+		self->map_seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+		g_autoptr(GArray) coords = lrg_voxel_world_get_chunk_coords(r->world);
+		guint j;
+
+		for (j = 0; j + 2 < coords->len; j += 3)
+		{
+			gint cx = g_array_index(coords, gint, j);
+			gint cy = g_array_index(coords, gint, j + 1);
+			gint cz = g_array_index(coords, gint, j + 2);
+			CraftChunkPos pos = { cx, cy, cz };
+			gint64 key = craft_chunk_pos_key(&pos);
+			LrgVoxelChunk *chunk;
+			guint64 rev;
+			guint64 *seen;
+
+			if (!lrg_voxel_world_is_chunk_modified(r->world, cx, cy, cz))
+				continue;
+			chunk = lrg_voxel_world_get_chunk(r->world, cx, cy, cz);
+			if (chunk == NULL)
+				continue;
+			rev = lrg_voxel_chunk_get_revision(chunk);
+			seen = g_hash_table_lookup(self->map_seen, &key);
+			if (seen == NULL || *seen != rev)
+			{
+				/* too many at once: the rest next scan (their revision still differs) */
+				if (copies >= MAP_COPIES_PER_SCAN)
+					continue;
+				craft_map_update_chunk(self->map, cx, cy, cz, lrg_voxel_chunk_copy(chunk));
+				copies++;
+				if (seen == NULL)
+				{
+					seen = g_new(guint64, 1);
+					g_hash_table_insert(self->map_seen, g_memdup2(&key, sizeof key), seen);
+				}
+				*seen = rev;
+			}
+			g_hash_table_add(now, g_memdup2(&key, sizeof key));
+		}
+	}
+	/* unloaded or saved since: forget them */
+	g_hash_table_iter_init(&iter, self->map_seen);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		if (!g_hash_table_contains(now, k))
+			g_hash_table_iter_remove(&iter);
+	}
+}
+
+/* global tick, every region idle */
+static void
+portal_tick(
+	CraftServer *self
+){
+	gint64 now;
+
+	pump_late_replies(self);
+	if (self->portal == NULL)
+		return;
+	if (self->ticks % PORTAL_PUBLISH_TICKS == 0)
+		portal_publish(self);
+	now = g_get_monotonic_time();
+	if (self->map != NULL && now - self->last_map_scan >= self->map_scan_us)
+	{
+		self->last_map_scan = now;
+		map_scan(self);
+	}
+}
+
+/**
+ * craft_server_queue_portal_chat: (skip)
+ * @self: the server
+ * @name: who wrote it on the portal
+ * @text: the line
+ *
+ * Any thread: a chat line from the web portal, shown to every player as
+ * `[web] <name> text` on the next global tick.
+ */
+void
+craft_server_queue_portal_chat(
+	CraftServer *self,
+	const gchar *name,
+	const gchar *text
+){
+	ChatLine *line;
+
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_return_if_fail(name != NULL && text != NULL);
+	line = g_new0(ChatLine, 1);
+	line->announce = TRUE;
+	line->text = g_strdup_printf("[web] <%s> %s", name, text);
+	g_async_queue_push(self->chat, line);
+}
+
+/**
+ * craft_server_queue_portal_command: (skip)
+ * @self: the server
+ * @line: a command line (`/time set day`)
+ * @done: (scope async): gets the command's replies on the global tick, or
+ *   %NULL output if the server stops first
+ * @user_data: data for @done
+ *
+ * Any thread: runs a command as the console (a portal administrator's).
+ */
+void
+craft_server_queue_portal_command(
+	CraftServer            *self,
+	const gchar            *line,
+	CraftPortalCommandDone  done,
+	gpointer                user_data
+){
+	ChatLine *l;
+
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+	g_return_if_fail(line != NULL && done != NULL);
+	l = g_new0(ChatLine, 1);
+	l->text = g_strdup(line);
+	l->done = done;
+	l->done_data = user_data;
+	g_async_queue_push(self->chat, l);
+}
+
+/* the map's chunk source: a save not written yet, then the region files */
+static gboolean
+map_chunk_source(
+	gpointer        user_data,
+	gint            cx,
+	gint            cy,
+	gint            cz,
+	LrgVoxelChunk **out_chunk
+){
+	CraftServer *self = user_data;
+	CraftChunkPos p = { cx, cy, cz };
+	g_autoptr(GVariant) data = NULL;
+	g_autoptr(GError) error = NULL;
+
+	*out_chunk = NULL;
+	if (take_pending_save(self, craft_chunk_pos_key(&p), out_chunk, &data))
+		return TRUE;
+	if (!lrg_voxel_region_store_load_chunk(self->store, cx, cy, cz, out_chunk, &error))
+		return FALSE;
+	return *out_chunk != NULL;
 }
 
 /* ── the global tick ─────────────────────────────────────────────────── */
@@ -2494,6 +3018,7 @@ global_phase_begin(
 	drop_players(self);
 	pump_handshakes(self);
 	pump_chat(self);
+	portal_tick(self);
 	craft_nature_sleep_check(self);
 	craft_computer_net_deliver(self);
 	regroup(self);
@@ -2820,10 +3345,96 @@ on_root(
 }
 
 /*
+ * accounts_path:
+ *
+ * server.web.portal.auth.accounts_file, a relative path taken from the
+ * configuration file's directory (beside server.yaml, or the client's
+ * config.yaml for a LAN world), or the working directory without one.
+ */
+static gchar *
+accounts_path(
+	CraftServer *self
+){
+	g_autofree gchar *file = craft_config_get_string(self->config, "server.web.portal.auth.accounts_file");
+	const gchar *config_path = craft_config_get_path(self->config);
+	g_autofree gchar *dir = NULL;
+
+	if (file == NULL || file[0] == '\0')
+		return NULL;
+	if (g_path_is_absolute(file))
+		return g_steal_pointer(&file);
+	dir = (config_path != NULL) ? g_path_get_dirname(config_path) : g_get_current_dir();
+	return g_build_filename(dir, file, NULL);
+}
+
+/*
+ * start_portal:
+ *
+ * The web portal (server.web.portal) on the web listener, before it
+ * listens: its accounts, its map (a renderer with its own threads) and
+ * its routes.
+ */
+static gboolean
+start_portal(
+	CraftServer  *self,
+	GError      **error
+){
+	g_autofree gchar *path = accounts_path(self);
+	g_autofree gchar *url = craft_config_get_string(self->config, "server.web.portal.public_url");
+
+	self->portal_accounts = craft_portal_accounts_new(path);
+	if (!craft_portal_accounts_load(self->portal_accounts, error))
+		return FALSE;
+	self->late_replies = g_async_queue_new_full(late_reply_free);
+	if (url != NULL && url[0] != '\0')
+	{
+		gsize len = strlen(url);
+
+		/* without a trailing slash, so "/login" can follow */
+		self->portal_url = g_strndup(url, (len > 1 && url[len - 1] == '/') ? len - 1 : len);
+	}
+	if (craft_config_get_boolean(self->config, "server.web.portal.map.enabled"))
+	{
+		gint radius = (gint)craft_config_get_int(self->config, "server.web.portal.map.radius");
+
+		self->map = craft_map_new(self->registry, self->generator, self->level->min_y, self->level->max_y,
+		                          (guint)craft_config_get_int(self->config, "server.web.portal.map.threads"),
+		                          (guint)craft_config_get_int(self->config, "server.web.portal.map.cache_columns"),
+		                          (guint)craft_config_get_int(self->config, "server.web.portal.map.cache_tiles"));
+		craft_map_set_chunk_source(self->map, map_chunk_source, self, NULL);
+		craft_map_set_limit(self->map, (gint)self->level->spawn[0], (gint)self->level->spawn[2], radius);
+		self->map_scan_us = craft_config_get_int(self->config, "server.web.portal.map.refresh_seconds") * G_USEC_PER_SEC;
+	}
+	self->portal = craft_portal_new(self, self->config, self->web, self->map, self->portal_accounts, error);
+	if (self->portal == NULL)
+		return FALSE;
+	if (craft_config_get_boolean(self->config, "server.web.portal.auth.enabled"))
+	{
+		g_autofree gchar *code = craft_portal_accounts_dup_setup_code(self->portal_accounts);
+
+		if (code != NULL)
+			g_message("web portal: no accounts yet. Open /setup on the portal and enter the setup code %s "
+			          "to create the first administrator (or run /portal add NAME admin PASSWORD here)", code);
+		else
+			g_message("web portal: %u account%s in %s", craft_portal_accounts_count(self->portal_accounts),
+			          craft_portal_accounts_count(self->portal_accounts) == 1 ? "" : "s",
+			          path != NULL ? path : "memory");
+	}
+	else
+	{
+		g_autofree gchar *role = craft_config_get_string(self->config, "server.web.portal.auth.anonymous_role");
+
+		g_message("web portal: sign-in is OFF; every visitor is a %s", role);
+	}
+	return TRUE;
+}
+
+/*
  * start_web:
  *
  * The web listener (server.web), on the network thread's context before
- * that thread starts: the WebSocket path, /api/status and /.
+ * that thread starts: the WebSocket path, /api/status and either the web
+ * portal or a plain answer at /.
  */
 static gboolean
 start_web(
@@ -2847,9 +3458,20 @@ start_web(
 	craft_web_add_websocket(self->web, path, self->compress_threshold, on_web_connection, self, NULL);
 	if (craft_config_get_boolean(self->config, "server.web.status_api"))
 		craft_web_add_handler(self->web, "/api/status", on_status, self, NULL);
-	/* a page someone added for / (a portal) wins over the plain answer */
-	if (!craft_web_has_handler(self->web, "/"))
+	if (craft_config_get_boolean(self->config, "server.web.portal.enabled"))
+	{
+		/* the portal answers / and everything under it nothing else claims */
+		if (!start_portal(self, error))
+		{
+			g_clear_object(&self->web);
+			return FALSE;
+		}
+	}
+	else if (!craft_web_has_handler(self->web, "/"))
+	{
+		/* a page someone added for / wins over the plain answer */
 		craft_web_add_handler(self->web, "/", on_root, self, NULL);
+	}
 	if (!craft_web_listen(self->web, self->net_context, bind, port, error))
 	{
 		g_clear_object(&self->web);
@@ -2918,6 +3540,8 @@ start_listener(
 		return FALSE;
 	}
 	self->net_thread = g_thread_new("craft-net-listen", net_main, self);
+	if (self->portal != NULL)
+		craft_portal_start(self->portal);
 	g_message("listening on %s port %u", bind, self->port);
 	return TRUE;
 }
@@ -2940,6 +3564,12 @@ craft_server_finalize(
 ){
 	CraftServer *self = CRAFT_SERVER(object);
 
+	g_clear_object(&self->portal);
+	g_clear_object(&self->map);
+	g_clear_object(&self->portal_accounts);
+	g_clear_pointer(&self->portal_url, g_free);
+	g_clear_pointer(&self->map_seen, g_hash_table_unref);
+	g_clear_pointer(&self->late_replies, g_async_queue_unref);
 	g_clear_object(&self->web);
 	g_free(self->web_motd);
 	g_clear_object(&self->config);
@@ -3198,6 +3828,17 @@ craft_server_stop(
 	{
 		g_socket_service_stop(self->service);
 		g_socket_listener_close(G_SOCKET_LISTENER(self->service));
+		/* portal commands still queued answer that they never ran */
+		{
+			ChatLine *line;
+
+			while ((line = g_async_queue_try_pop(self->chat)) != NULL)
+				chat_line_free(line);
+		}
+		/* the portal answers whatever waits (tiles, commands, logins) while
+		 * the network loop still runs */
+		if (self->portal != NULL)
+			craft_portal_shutdown(self->portal);
 		/* WebSockets told to close by the last tick get a moment to say so */
 		if (self->web != NULL)
 			craft_web_stop(self->web, 1000);

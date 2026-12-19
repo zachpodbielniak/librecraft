@@ -22,6 +22,7 @@
 #define CRAFT_SERVER_PRIVATE_H
 
 #include "librecraft.h"
+#include "craft-portal-private.h"
 
 G_BEGIN_DECLS
 
@@ -172,9 +173,11 @@ typedef struct
  */
 typedef struct
 {
-	guint    session_id;         /* 0: the console */
-	gchar   *text;
-	gboolean announce;           /* a line to show everyone as is (deaths) */
+	guint                   session_id; /* 0: the console */
+	gchar                  *text;
+	gboolean                announce;   /* a line to show everyone as is (deaths) */
+	CraftPortalCommandDone  done;       /* (nullable) a portal command: gets its replies */
+	gpointer                done_data;
 } ChatLine;
 
 struct _CraftServer
@@ -310,6 +313,17 @@ struct _CraftServer
 	GSocketService         *service;
 	CraftWeb               *web;          /* (owned) (nullable) server.web: WebSockets and routes */
 	gchar                  *web_motd;     /* (owned) server.motd as read at start, for /api/status */
+
+	/* the web portal (server.web.portal): its state is the network thread's */
+	CraftPortal            *portal;          /* (owned) (nullable) */
+	CraftPortalAccounts    *portal_accounts; /* (owned) (nullable) thread safe */
+	CraftMap               *map;             /* (owned) (nullable) thread safe */
+	gchar                  *portal_url;      /* (owned) (nullable) server.web.portal.public_url */
+	GHashTable             *map_seen;        /* global tick: chunk key -> revision handed to the map */
+	gint64                  map_scan_us;     /* how often loaded chunks are checked for edits */
+	gint64                  last_map_scan;   /* global tick: monotonic us */
+	GString                *capture;         /* global tick: replies of the portal command running */
+	GAsyncQueue            *late_replies;    /* LateReply: answers that took a thread (password hashing) */
 };
 
 /* sections and keys */
@@ -547,6 +561,15 @@ void         craft_player_send_state         (CraftSession      *s);
 void         craft_player_return_grid        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
+
+/* the web portal (craft-server.c): any thread */
+void         craft_server_queue_portal_chat  (CraftServer       *self,
+                                              const gchar       *name,
+                                              const gchar       *text);
+void         craft_server_queue_portal_command (CraftServer          *self,
+                                                const gchar          *line,
+                                                CraftPortalCommandDone done,
+                                                gpointer              user_data);
 
 G_END_DECLS
 

@@ -170,7 +170,7 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/time set day/noon/sunset/night/midnight/TICKS= | operators | a day is 24000 ticks, tick 0 is 06:00 |
 | =/give PLAYER ITEM [COUNT]= | operators | |
 | =/summon zombie/spider/cow/tnt [X Y Z]= | operators | |
-| =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK [FACING/STATE]= | operators | up to 32768 blocks, loaded chunks only; =air= clears; =FACING= (=north=, =east=, =south=, =west=) turns facing blocks; a number sets the raw block state (a crop's stage, a loot chest's table) |
+| =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK [FACING/STATE]= | operators | up to 32768 blocks, loaded chunks only (on the console and the web portal =~= is relative to the spawn); =air= clears; =FACING= (=north=, =east=, =south=, =west=) turns facing blocks; a number sets the raw block state (a crop's stage, a loot chest's table) |
 | =/locate structure NAME=, =/locate biome NAME= | operators | the nearest within 4000 blocks (overworld) |
 | =/biome= | operators | the biome you stand in |
 | =/grow X Y Z= | operators | grows a crop, sapling or sugar cane at once |
@@ -178,6 +178,9 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/type X Y Z TEXT= | operators | types a line at a computer (turning it on) |
 | =/put X Y Z ITEM [COUNT] [SLOT]= | operators | puts items into a container (into SLOT, replacing it, or wherever they fit) |
 | =/kill= | operators | kills the sender |
+| =/kick PLAYER [REASON]= | operators | disconnects a player with the reason |
+| =/portal code=, =/portal password NEW= | everyone | sign in to the [[file:../portal/index.org][web portal]]: a one-time code, or one's own password |
+| =/portal users=, =add NAME ROLE PASSWORD=, =role NAME ROLE=, =remove NAME=, =setup= | operators | the web portal's accounts |
 | =/spawn=, =/save=, =/stop= | operators | |
 
 The single-player world's owner and =server.access.operators= are operators; the dedicated server's console is too.

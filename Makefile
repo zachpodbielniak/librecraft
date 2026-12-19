@@ -84,7 +84,7 @@ all: deps lib $(BINS)
 # libregnum decides its own incrementality; command-line variables must not
 # leak through MAKEFLAGS into its vendored sub-makes, LRG_MAKE_FLAGS passes
 # what it needs.
-.PHONY: deps  ## Build the vendored libregnum (with our yaml-glib and crispy) and tallow's libtallow-suet
+.PHONY: deps  ## Build the vendored libregnum (with our yaml-glib and crispy), tallow's libtallow-suet and htmx-glib
 deps: MAKEOVERRIDES :=
 deps:
 	@test -f $(GRAYLIB_DIR)/Makefile || \
@@ -96,6 +96,10 @@ deps:
 		{ echo "tallow missing: run 'git submodule update --init deps/tallow'"; exit 1; }
 	@echo "  MAKE    tallow (libtallow-suet)"
 	@$(MAKE) --no-print-directory -C $(TALLOW_DIR) suet >/dev/null
+	@test -f $(HTMX_DIR)/Makefile || \
+		{ echo "htmx-glib missing: run 'git submodule update --init deps/htmx-glib'"; exit 1; }
+	@echo "  MAKE    htmx-glib (static)"
+	@$(MAKE) --no-print-directory -C $(HTMX_DIR) DEBUG=0 ASAN=0 UBSAN=0 static >/dev/null
 
 .PHONY: lib  ## Build liblibrecraft (and liblibrecraft-client with CLIENT=1)
 lib: $(GENERATED_HEADERS) $(LIB_SHARED) $(PC_FILE) $(if $(filter 1,$(CLIENT)),$(CLIENT_LIB_SHARED))

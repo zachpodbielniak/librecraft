@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.17.0
+#+version: 0.18.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -156,7 +156,7 @@ Encrypt connections with TLS.
 
 ** =server.web=
 
-The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Caddy, a Cloudflare Tunnel). Players connect with a WebSocket (wss://your.domain/librecraft through the proxy); /api/status answers health checks. A future web portal (a live map) will be served here too.
+The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Caddy, a Cloudflare Tunnel). Players connect with a WebSocket (wss://your.domain/librecraft through the proxy); /api/status answers health checks; the web portal (server.web.portal: a live map, who is online, chat) is served here too.
 
 - =server.web.enabled= (boolean, default =false=, restart) :: Listen for the web (the TCP port keeps working either way).
 - =server.web.bind_address= (string, default =127.0.0.1=, restart) :: Address the web listener binds: 127.0.0.1 for a proxy on this machine (cloudflared, nginx), `::` for every address.
@@ -164,6 +164,45 @@ The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Cadd
 - =server.web.websocket_path= (string, default =/librecraft=, restart) :: Path players connect to: ws://HOST:PORT/librecraft directly, or wss://your.domain/librecraft through the proxy.
 - =server.web.status_api= (boolean, default =true=, restart) :: Answer GET /api/status with JSON (version, protocol, motd, players online), for health checks and monitoring.
 - =server.web.trusted_proxies= (list, default empty, restart) :: Proxies (addresses or networks such as 10.0.0.0/8) allowed to name the real client in CF-Connecting-IP, X-Real-IP or X-Forwarded-For; the logs then show the player's address instead of the proxy's. Headers from anyone else are ignored.
+
+*** =server.web.portal=
+
+The web portal at / of the web listener: a live map with every player on it, who is online, the chat (read and write) and, for administrators, the console, kicks and portal accounts. Players sign in with /portal code or /portal password in game; the first administrator with the setup code the server prints at startup.
+
+- =server.web.portal.enabled= (boolean, default =false=, restart) :: Serve the portal (needs server.web.enabled). Without it / answers a line of plain text.
+- =server.web.portal.title= (string, default =""=, restart) :: The portal's title; empty uses server.motd.
+- =server.web.portal.public_url= (string, default =""=, restart) :: Where players reach the portal, told with /portal code ("Sign in at ..."). Informational only.
+
+**** =server.web.portal.auth=
+
+Who may see and do what. Roles: viewer (map, players, chat to read), player (also chat), admin (also console commands, kicks, accounts).
+
+- =server.web.portal.auth.enabled= (boolean, default =true=, *security*) :: Require signing in. Off lets every visitor in as anonymous_role: only for a private network, never behind a public proxy.
+- =server.web.portal.auth.anonymous_role= (choice: viewer|player|admin, default =viewer=, *security*) :: The role of every visitor while auth is off (guests pick a name to chat).
+- =server.web.portal.auth.public_map= (boolean, default =false=, *security*) :: With auth on, let visitors who are not signed in see the map, the players and the chat (read only).
+- =server.web.portal.auth.accounts_file= (string, default =portal-accounts.yaml=, restart) :: Where portal accounts are kept (PBKDF2 password verifiers, mode 0600); a relative path is beside the configuration file. Empty keeps them in memory only.
+- =server.web.portal.auth.session_hours= (integer, 1 to 8760, default =168=, *security*) :: How long a sign-in lasts.
+- =server.web.portal.auth.secure_cookies= (boolean, default =false=, *security*) :: Mark the sign-in cookie Secure (sent over HTTPS only): turn on when the portal is reached through an HTTPS proxy.
+- =server.web.portal.auth.login_attempts_per_minute= (integer, 1 to 1000, default =10=, *security*) :: Sign-in attempts (password, code or setup) allowed per client address per minute.
+
+**** =server.web.portal.chat=
+
+The chat on the portal.
+
+- =server.web.portal.chat.enabled= (boolean, default =true=, restart) :: Show the chat, and let players and administrators write to it (as [web] <name>).
+- =server.web.portal.chat.history= (integer, 10 to 10000, default =200=, restart) :: Chat lines a page shows when it opens.
+
+**** =server.web.portal.map=
+
+The live map: the world from above, drawn on the server as PNG tiles (128 pixels, 1, 2 or 4 blocks a pixel).
+
+- =server.web.portal.map.enabled= (boolean, default =true=, restart) :: Draw the map.
+- =server.web.portal.map.show_players= (boolean, default =true=, restart) :: Show where players are to everyone; off shows positions to administrators only.
+- =server.web.portal.map.radius= (integer, 0 to 1000000, default =16384=, restart) :: Draw only this many blocks around the spawn (0: everywhere). Far tiles cost CPU to generate; this keeps a visitor from making the server draw the whole world.
+- =server.web.portal.map.refresh_seconds= (integer, 1 to 3600, default =5=, restart) :: How often edited chunks are copied to the map (building shows up within this time).
+- =server.web.portal.map.threads= (integer, 1 to 64, default =2=, restart) :: Threads drawing map tiles.
+- =server.web.portal.map.cache_columns= (integer, 0 to 1000000, default =4096=, restart) :: Chunk columns (32 x 32 blocks) kept summarised, about 4 KiB each.
+- =server.web.portal.map.cache_tiles= (integer, 0 to 1000000, default =1024=, restart) :: Drawn tiles kept, some 10 to 30 KiB each.
 
 ** =server.world=
 

@@ -1,0 +1,12 @@
+<!-- a signed-in visitor's own account -->
+<div class="narrow">
+	<h1>{{name}}</h1>
+	<p class="muted">Role: {{role}}</p>
+	<form class="card form" hx-post="/account" hx-target="#account-result">
+		{{{current}}}
+		<label>New password <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+		<label>Again <input type="password" name="password2" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+		<button type="submit">Set the password</button>
+		<div id="account-result"></div>
+	</form>
+</div>

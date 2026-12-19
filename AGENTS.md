@@ -15,7 +15,8 @@ src/common/world/           block registry, CraftWorldGenerator, level.yaml (Cra
                             backups (.tar.zst) and the format upgrade chain
 src/common/mod/             CraftModHost and CraftMod: discovery, sides, crispy compilation, the shared-mod handshake
 src/server/                 CraftServer (global tick), tick regions, sessions, block entities, machines, computers,
-                            CraftWeb (the web listener: WebSockets behind an HTTPS proxy, /api/status, portal routes)
+                            CraftWeb (the web listener on htmx-glib: WebSockets behind an HTTPS proxy, /api/status),
+                            the web portal (CraftPortal: live map via CraftMap, chat, admin; CraftPortalAccounts)
 src/client/                 CraftClient (window, player, HUD), integrated server hookup
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)
@@ -28,12 +29,12 @@ data/                       default-config.yaml (generated), blocks.yaml, items.
                             tags.yaml (recipe tags), loot.yaml (structure chests), recipes/, smelting.yaml,
                             worldgen/overworld.yaml (the overworld generator), worldgen/*.rvgen (classic, flat),
                             textures/ (atlases), models/ (mob and machine .glb), sounds/, music/,
-                            icons, desktop entry
+                            icons, desktop entry, web/ (the portal's templates and static files: htmx)
 assets/                     manifest.yaml (provenance of generated art), src/ (the generated pieces)
 mods/                       example mods (server command, client HUD, data recipes)
 tests/                      GTest suites (hermetic; `make tests`)
 docs/                       org-mode documentation, one subdirectory per topic, each with index.org
-deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
+deps/                       git submodules: libregnum, yaml-glib, crispy, tallow, htmx-glib (the web portal)
 ```
 
 ## Build and test

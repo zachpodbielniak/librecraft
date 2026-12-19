@@ -10,8 +10,12 @@
  *  - a WebSocket path (server.web.websocket_path) where players connect;
  *    each socket becomes a CraftConnection queued like a TCP one;
  *  - HTTP routes added with craft_web_add_handler(): the server adds
- *    /api/status; a web portal (a live map, who is online) is meant to
- *    add its pages and JSON the same way, as may mods.
+ *    /api/status, mods may add their own;
+ *  - everything else goes to htmx-glib's router and middleware (the
+ *    HtmxServer this listener is built on): the web portal mounts its
+ *    pages there (craft-web-private.h).  libsoup sends a path to the
+ *    longest matching handler, so a CraftWebHandler route wins over the
+ *    portal's catch-all, and a WebSocket path over both.
  *
  * Routes see requests through CraftWebRequest, not libsoup, so the public
  * headers (and mods) do not depend on libsoup.  A handler runs on the
@@ -25,9 +29,20 @@
  */
 
 #include "librecraft.h"
+#include "craft-web-private.h"
 #include "common/net/craft-websocket-connection-private.h"
 
 #include <string.h>
+
+/*
+ * The most a request body may hold.  Fix: CWE-400 / CWE-770: libsoup reads
+ * a server request's whole body into memory before any handler sees it, and
+ * nothing bounded it, so one client could make the server buffer gigabytes
+ * (Content-Length or chunked) before the portal's form limits applied.  The
+ * portal's biggest form is a few kilobytes.
+ */
+#define MAX_REQUEST_BODY (64 * 1024)
+#define TOO_BIG_KEY      "craft-web-too-big"
 
 struct _CraftWebRequest
 {
@@ -59,6 +74,7 @@ struct _CraftWeb
 {
 	GObject       parent_instance;
 
+	HtmxServer   *htmx;          /* (owned) router, middleware; owns @server */
 	SoupServer   *server;        /* (owned) used on @context only once listening */
 	GMainContext *context;       /* (owned) (nullable) set by craft_web_listen() */
 	GPtrArray    *proxies;       /* (owned) element-type GInetAddressMask */
@@ -118,8 +134,15 @@ valid_address(
  * real_address:
  *
  * The client's address: the peer's, or (when the peer is a trusted proxy)
- * the one it forwards in CF-Connecting-IP, X-Real-IP or the first entry
- * of X-Forwarded-For.  A header that is not an address is ignored.
+ * the one it forwards in CF-Connecting-IP, X-Real-IP or X-Forwarded-For.
+ * A header that is not an address is ignored.
+ *
+ * X-Forwarded-For is read from the right: each proxy appends the address
+ * it got the request from, so the entries a client wrote itself are the
+ * leftmost ones.  Fix: CWE-348 / CWE-807 (trusting a client-supplied
+ * header): the first entry was taken, so anyone could pick the address
+ * the login rate limiter and the logs see.  The client is the rightmost
+ * entry that is not one of our own trusted proxies.
  */
 static gchar *
 real_address(
@@ -142,13 +165,103 @@ real_address(
 
 		if (xff != NULL)
 		{
-			g_auto(GStrv) parts = g_strsplit(xff, ",", 2);
+			g_auto(GStrv) parts = g_strsplit(xff, ",", -1);
+			gint n = (gint)g_strv_length(parts);
+			gint i;
 
-			if (parts[0] != NULL && (found = valid_address(parts[0])) != NULL)
-				return found;
+			for (i = n - 1; i >= 0; i--)
+			{
+				found = valid_address(parts[i]);
+				if (found == NULL)
+					break;
+				/* the leftmost is the client when every hop was ours */
+				if (i == 0 || !is_trusted(self, found))
+					return found;
+				g_free(found);
+			}
 		}
 	}
 	return g_strdup(peer);
+}
+
+/* ── request bodies ──────────────────────────────────────────────────── */
+
+/* drops the connection of a request that sent too much */
+static void
+refuse_body(
+	SoupServerMessage *msg
+){
+	GSocket *socket = soup_server_message_get_socket(msg);
+
+	g_object_set_data(G_OBJECT(msg), TOO_BIG_KEY, GINT_TO_POINTER(1));
+	g_message("web: dropping %s: request body over %d bytes", soup_server_message_get_remote_host(msg),
+	          MAX_REQUEST_BODY);
+	if (socket != NULL)
+		g_socket_close(socket, NULL);
+}
+
+static void
+on_body_headers(
+	SoupServerMessage *msg,
+	gpointer           user_data
+){
+	(void)user_data;
+	/* a declared length over the limit is refused before a byte is read */
+	if (soup_message_headers_get_content_length(soup_server_message_get_request_headers(msg)) > MAX_REQUEST_BODY)
+		refuse_body(msg);
+}
+
+static void
+on_body_chunk(
+	SoupServerMessage *msg,
+	GBytes            *chunk,
+	gpointer           user_data
+){
+	gsize *total = user_data;
+
+	*total += g_bytes_get_size(chunk);
+	/* a chunked body declares nothing: counted as it arrives */
+	if (*total > MAX_REQUEST_BODY && g_object_get_data(G_OBJECT(msg), TOO_BIG_KEY) == NULL)
+		refuse_body(msg);
+}
+
+static void
+free_total(
+	gpointer  data,
+	GClosure *closure
+){
+	(void)closure;
+	g_free(data);
+}
+
+static void
+on_request_started(
+	SoupServer        *server,
+	SoupServerMessage *msg,
+	gpointer           user_data
+){
+	gsize *total = g_new0(gsize, 1);
+
+	(void)server;
+	(void)user_data;
+	g_signal_connect(msg, "got-headers", G_CALLBACK(on_body_headers), NULL);
+	g_signal_connect_data(msg, "got-chunk", G_CALLBACK(on_body_chunk), total, free_total, 0);
+}
+
+/* the portal's router must not see a request whose body was cut off */
+static void
+body_limit_middleware(
+	HtmxContext        *context,
+	HtmxMiddlewareNext  next,
+	gpointer            next_data,
+	gpointer            user_data
+){
+	SoupServerMessage *msg = htmx_request_get_message(htmx_context_get_request(context));
+
+	(void)user_data;
+	if (msg != NULL && g_object_get_data(G_OBJECT(msg), TOO_BIG_KEY) != NULL)
+		return;
+	next(context, next_data);
 }
 
 /* ── routes ──────────────────────────────────────────────────────────── */
@@ -244,6 +357,7 @@ craft_web_dispose(
 
 	/* dropping libsoup's server frees the routes (their user data) */
 	g_clear_object(&self->server);
+	g_clear_object(&self->htmx);
 	G_OBJECT_CLASS(craft_web_parent_class)->dispose(object);
 }
 
@@ -277,7 +391,16 @@ craft_web_init(
 ){
 	g_autofree gchar *header = g_strdup_printf("librecraft/%s", CRAFT_VERSION_STRING);
 
-	self->server = soup_server_new("server-header", header, NULL);
+	/*
+	 * htmx-glib's server: its SoupServer runs the router (and middleware)
+	 * for every path nothing more specific claims, and wipes request
+	 * bodies (passwords) once they are answered.
+	 */
+	self->htmx = htmx_server_new();
+	self->server = g_object_ref(htmx_server_get_soup_server(self->htmx));
+	g_object_set(self->server, "server-header", header, NULL);
+	g_signal_connect(self->server, "request-started", G_CALLBACK(on_request_started), NULL);
+	htmx_server_use(self->htmx, body_limit_middleware, NULL, NULL);
 	self->proxies = g_ptr_array_new_with_free_func(g_object_unref);
 	self->paths = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	g_mutex_init(&self->stop_lock);
@@ -669,4 +792,75 @@ craft_web_request_respond(
 		length = (gssize)strlen(body);
 	soup_server_message_set_response(request->msg, content_type != NULL ? content_type : "application/octet-stream",
 	                                 SOUP_MEMORY_COPY, body, (gsize)length);
+}
+
+/* ── for the web portal (craft-web-private.h) ────────────────────────── */
+
+/**
+ * craft_web_get_htmx_server: (skip)
+ * @self: a listener
+ *
+ * The htmx-glib server underneath: add routes to its router and
+ * middleware before craft_web_listen().  Its handlers run on the network
+ * thread.
+ *
+ * Returns: (transfer none): the server
+ */
+HtmxServer *
+craft_web_get_htmx_server(
+	CraftWeb *self
+){
+	g_return_val_if_fail(CRAFT_IS_WEB(self), NULL);
+	return self->htmx;
+}
+
+/**
+ * craft_web_get_context: (skip)
+ * @self: a listener
+ *
+ * Returns: (transfer none) (nullable): the network thread's context once
+ *   listening
+ */
+GMainContext *
+craft_web_get_context(
+	CraftWeb *self
+){
+	g_return_val_if_fail(CRAFT_IS_WEB(self), NULL);
+	return self->context;
+}
+
+/**
+ * craft_web_dup_client_address: (skip)
+ * @self: a listener
+ * @msg: a request it received
+ *
+ * The client's address, through trusted proxies (as for the routes).
+ *
+ * Returns: (transfer full): the address
+ */
+gchar *
+craft_web_dup_client_address(
+	CraftWeb          *self,
+	SoupServerMessage *msg
+){
+	g_return_val_if_fail(CRAFT_IS_WEB(self), NULL);
+	g_return_val_if_fail(msg != NULL, NULL);
+	return real_address(self, msg);
+}
+
+/**
+ * craft_web_is_trusted_proxy: (skip)
+ * @self: a listener
+ * @msg: a request it received
+ *
+ * Returns: whether the peer is a trusted proxy (whose X-Forwarded-Proto
+ *   and X-Forwarded-Host may be believed)
+ */
+gboolean
+craft_web_is_trusted_proxy(
+	CraftWeb          *self,
+	SoupServerMessage *msg
+){
+	g_return_val_if_fail(CRAFT_IS_WEB(self), FALSE);
+	return is_trusted(self, soup_server_message_get_remote_host(msg));
 }

@@ -1,10 +1,10 @@
 #+title: The web listener
-#+description: WebSockets for players behind an HTTPS proxy (nginx, Caddy, Cloudflare Tunnel), the status API, and routes for a future web portal
+#+description: WebSockets for players behind an HTTPS proxy (nginx, Caddy, Cloudflare Tunnel), the status API, the web portal and routes
 #+authors: Zach Podbielniak
 #+categories: librecraft docs networking web
 #+created: 2026-12-19T13:30:00-0500
-#+updated: 2026-12-19T13:30:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-19T15:30:00-0500
+#+version: 0.2.0
 
 * Why
 :PROPERTIES:
@@ -100,7 +100,7 @@ Players type =wss://play.example.com/librecraft= in Direct Connect or the server
 :PROPERTIES:
 :CUSTOM_ID: proxies
 :END:
-Behind a proxy every connection comes from the proxy. A peer listed in =server.web.trusted_proxies= (addresses or networks, such as =10.0.0.0/8=) may name the real client, which then shows in the logs: =CF-Connecting-IP= first, then =X-Real-IP=, then the first entry of =X-Forwarded-For=. A header that is not an IP address is ignored. Headers from any other peer are ignored, so nobody can pretend to be another address by sending them. With the listener bound to =127.0.0.1= and the default list, only a proxy on the same machine is trusted.
+Behind a proxy every connection comes from the proxy. A peer listed in =server.web.trusted_proxies= (addresses or networks, such as =10.0.0.0/8=) may name the real client, which then shows in the logs: =CF-Connecting-IP= first, then =X-Real-IP=, then =X-Forwarded-For= read from the right: the rightmost entry that is not itself a trusted proxy is the client (the entries left of it were written by the client and are not believed). A header that is not an IP address is ignored. Headers from any other peer are ignored, so nobody can pretend to be another address by sending them. With the listener bound to =127.0.0.1= and the default list, only a proxy on the same machine is trusted.
 
 * The status API
 :PROPERTIES:
@@ -113,13 +113,13 @@ Behind a proxy every connection comes from the proxy. A peer listed in =server.w
  "players":{"online":3,"max":20},"paused":false,"ticks":123456}
 #+end_src
 
-For health checks (a proxy's, Uptime Kuma's), monitoring and, later, a server list that shows who is online. =GET /= answers with a line saying what the port is; any other path is a 404.
+For health checks (a proxy's, Uptime Kuma's), monitoring and, later, a server list that shows who is online. Without the portal =GET /= answers with a line saying what the port is; with it (=server.web.portal.enabled=) =/= is [[file:../portal/index.org][the web portal]].
 
-* Routes: building a web portal on it
+* Routes
 :PROPERTIES:
 :CUSTOM_ID: routes
 :END:
-The listener is =CraftWeb= (=src/server/craft-web.c=), meant to grow into a web portal: a live map, who is online and where, server statistics. The WebSocket path and =/api/status= are its first routes; more are added the same way:
+The listener is =CraftWeb= (=src/server/craft-web.c=), built on htmx-glib's =HtmxServer=: libsoup sends each request to the longest matching handler, so a WebSocket path and the routes added with =craft_web_add_handler()= (=/api/status=, a mod's) answer their paths, and everything else goes to htmx-glib's router, where [[file:../portal/index.org][the web portal]] mounts its pages. Mods add routes the same way as =/api/status=:
 
 #+begin_src c
 static void
@@ -138,11 +138,11 @@ craft_web_add_handler(craft_server_get_web(server), "/api/players", on_players, 
 
 The rules a portal (or a mod adding pages) follows:
 
-- *Routes are added before the server starts.* =craft_server_get_web()= returns the listener until then; it listens only with =server.web.enabled=. A route for =/= replaces the plain answer there (a portal's index page).
-- *Handlers run on the network thread.* They never touch the world, regions or sessions: those belong to the tick threads (see [[file:../architecture/threading.org][threading]]). They read thread-safe state only: =craft_server_get_stats()=, values fixed at start, and snapshots that the global tick publishes. A map is served the same way: the global tick (or the region threads, each for its chunks) hands immutable snapshots (player positions, a top-down colour per column of changed chunks) to a store the handler reads under a lock. That publisher is the part still to build.
-- *Handlers answer quickly and before returning* (=craft_web_request_respond()=; no answer is a 500). Every route and every player's WebSocket share the thread. Rendering map tiles belongs on a worker pool, with the handler serving what is ready.
-- *No libsoup in public headers.* Handlers see =CraftWebRequest= (method, path, query, headers, the real client address) and answer with a status, a type and a body, so the public API (and mods) do not depend on libsoup.
-- *Static files* (the portal's HTML, scripts and styles) are meant to come from a directory setting, served by a route that refuses paths leaving it; not built yet.
+- *Routes are added before the server starts.* =craft_server_get_web()= returns the listener until then; it listens only with =server.web.enabled=. A route for =/= replaces the plain answer there when the portal is off.
+- *Handlers run on the network thread.* They never touch the world, regions or sessions: those belong to the tick threads (see [[file:../architecture/threading.org][threading]]). They read thread-safe state only: =craft_server_get_stats()=, values fixed at start, and snapshots that the global tick publishes (as the portal's =CraftPortalSnapshot=).
+- *Handlers answer quickly and before returning* (=craft_web_request_respond()=; no answer is a 500). Every route and every player's WebSocket share the thread. The portal shows how slow work is done instead: htmx-glib's deferred responses, answered from worker threads (map tiles, sign-ins).
+- *No libsoup or htmx-glib in public headers.* Handlers see =CraftWebRequest= (method, path, query, headers, the real client address) and answer with a status, a type and a body, so the public API (and mods) depend on neither. The portal reaches htmx-glib through the private =craft-web-private.h=.
+- *Static files*: the portal serves =data/web/static= at =/static/= with htmx-glib (paths leaving the directory are refused).
 
 * Threads and shutdown
 :PROPERTIES:

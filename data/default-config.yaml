@@ -343,7 +343,7 @@ server:
       # Default: "". Needs a restart.
       key: ""
 
-  # The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Caddy, a Cloudflare Tunnel). Players connect with a WebSocket (wss://your.domain/librecraft through the proxy); /api/status answers health checks. A future web portal (a live map) will be served here too.
+  # The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Caddy, a Cloudflare Tunnel). Players connect with a WebSocket (wss://your.domain/librecraft through the proxy); /api/status answers health checks; the web portal (server.web.portal: a live map, who is online, chat) is served here too.
   web:
 
     # Listen for the web (the TCP port keeps working either way).
@@ -371,6 +371,94 @@ server:
     trusted_proxies:
       - "127.0.0.1"
       - "::1"
+
+    # The web portal at / of the web listener: a live map with every player on it, who is online, the chat (read and write) and, for administrators, the console, kicks and portal accounts. Players sign in with /portal code or /portal password in game; the first administrator with the setup code the server prints at startup.
+    portal:
+
+      # Serve the portal (needs server.web.enabled). Without it / answers a line of plain text.
+      # true or false. Default: false. Needs a restart.
+      enabled: false
+
+      # The portal's title; empty uses server.motd.
+      # Default: "". Needs a restart.
+      title: ""
+
+      # Where players reach the portal, told with /portal code ("Sign in at ..."). Informational only.
+      # Default: "". Needs a restart.
+      public_url: ""
+
+      # Who may see and do what. Roles: viewer (map, players, chat to read), player (also chat), admin (also console commands, kicks, accounts).
+      auth:
+
+        # Require signing in. Off lets every visitor in as anonymous_role: only for a private network, never behind a public proxy.
+        # true or false. Default: true. SECURITY: read the description before changing.
+        enabled: true
+
+        # The role of every visitor while auth is off (guests pick a name to chat).
+        # One of: viewer|player|admin. Default: viewer. SECURITY: read the description before changing.
+        anonymous_role: viewer
+
+        # With auth on, let visitors who are not signed in see the map, the players and the chat (read only).
+        # true or false. Default: false. SECURITY: read the description before changing.
+        public_map: false
+
+        # Where portal accounts are kept (PBKDF2 password verifiers, mode 0600); a relative path is beside the configuration file. Empty keeps them in memory only.
+        # Default: "portal-accounts.yaml". Needs a restart.
+        accounts_file: "portal-accounts.yaml"
+
+        # How long a sign-in lasts.
+        # Range 1 to 8760. Default: 168. SECURITY: read the description before changing.
+        session_hours: 168
+
+        # Mark the sign-in cookie Secure (sent over HTTPS only): turn on when the portal is reached through an HTTPS proxy.
+        # true or false. Default: false. SECURITY: read the description before changing.
+        secure_cookies: false
+
+        # Sign-in attempts (password, code or setup) allowed per client address per minute.
+        # Range 1 to 1000. Default: 10. SECURITY: read the description before changing.
+        login_attempts_per_minute: 10
+
+      # The chat on the portal.
+      chat:
+
+        # Show the chat, and let players and administrators write to it (as [web] <name>).
+        # true or false. Default: true. Needs a restart.
+        enabled: true
+
+        # Chat lines a page shows when it opens.
+        # Range 10 to 10000. Default: 200. Needs a restart.
+        history: 200
+
+      # The live map: the world from above, drawn on the server as PNG tiles (128 pixels, 1, 2 or 4 blocks a pixel).
+      map:
+
+        # Draw the map.
+        # true or false. Default: true. Needs a restart.
+        enabled: true
+
+        # Show where players are to everyone; off shows positions to administrators only.
+        # true or false. Default: true. Needs a restart.
+        show_players: true
+
+        # Draw only this many blocks around the spawn (0: everywhere). Far tiles cost CPU to generate; this keeps a visitor from making the server draw the whole world.
+        # Range 0 to 1000000. Default: 16384. Needs a restart.
+        radius: 16384
+
+        # How often edited chunks are copied to the map (building shows up within this time).
+        # Range 1 to 3600. Default: 5. Needs a restart.
+        refresh_seconds: 5
+
+        # Threads drawing map tiles.
+        # Range 1 to 64. Default: 2. Needs a restart.
+        threads: 2
+
+        # Chunk columns (32 x 32 blocks) kept summarised, about 4 KiB each.
+        # Range 0 to 1000000. Default: 4096. Needs a restart.
+        cache_columns: 4096
+
+        # Drawn tiles kept, some 10 to 30 KiB each.
+        # Range 0 to 1000000. Default: 1024. Needs a restart.
+        cache_tiles: 1024
 
   # The world a dedicated server plays, and defaults for new worlds. Height limits are fixed when a world is created.
   world:

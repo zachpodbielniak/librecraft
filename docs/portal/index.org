@@ -1,0 +1,191 @@
+#+title: The web portal
+#+description: A live map, who is online, chat and administration in the browser, served by the server's web listener with htmx-glib
+#+authors: Zach Podbielniak
+#+categories: librecraft docs portal web
+#+created: 2026-12-19T15:30:00-0500
+#+updated: 2026-12-19T15:30:00-0500
+#+version: 0.1.0
+
+* What it is
+:PROPERTIES:
+:CUSTOM_ID: what
+:END:
+Since 0.18 a server can serve a web portal at =/= of its [[file:../networking/web.org][web listener]] (the same port players' WebSockets use). In a browser it shows:
+
+- *a live map*: the world from above, drawn on the server as PNG tiles, with every player as an arrow showing where they look, and the spawn; drag to move, scroll or =+= / =-= to zoom (from 8 pixels a block out to 4 blocks a pixel), follow a player, see the coordinates under the pointer. Building and digging show up within a few seconds without reloading;
+- *who is online*: name, game mode, health, operator; click a name to find them on the map;
+- *the chat*: everything players say, joins and leaves, deaths, announcements, as it happens; signed-in players (and administrators) can write to it, shown in game as =[web] <name> text=;
+- *server status*: players online, the time of day, difficulty, tick time, a paused world; administrators also see regions, loaded chunks and lagging ticks;
+- *administration* (administrators only): a console that runs any server command (=/list=, =/time set day=, =/fill=, =/say=, =/kick=, =/save= ...) and shows its answer, a Kick button beside every player, the world's seed and generator, and the portal's accounts.
+
+Everything live arrives over one Server-Sent Events stream per page; the pages are server-rendered HTML driven by [[https://htmx.org][htmx]] (the browser side) and htmx-glib (the server side).
+
+[[file:../images/m12-portal.png]]
+
+* Turning it on
+:PROPERTIES:
+:CUSTOM_ID: setup
+:END:
+It needs the web listener. In =server.yaml=:
+
+#+begin_src yaml
+server:
+  web:
+    enabled: true
+    port: 26580
+    portal:
+      enabled: true
+      public_url: 'https://play.example.com'   # told to players by /portal code
+      auth:
+        secure_cookies: true                    # reached through an HTTPS proxy
+#+end_src
+
+At startup the server prints a *setup code* while the portal has no accounts:
+
+#+begin_example
+web portal: no accounts yet. Open /setup on the portal and enter the setup code 89d8695fa0 to create the first administrator (or run /portal add NAME admin PASSWORD here)
+#+end_example
+
+Open the portal, enter the code, a name and a password: that is the first administrator. The code works once and disappears as soon as any account exists (=/portal setup= on the console shows it again while there is none). Then put the portal behind the same proxy as the WebSockets ([[file:../networking/web.org::#proxies][nginx, Caddy, Cloudflare Tunnel]]); nothing changes in those configurations. For nginx keep =proxy_set_header Host $host;= (the portal checks that forms are posted from its own host); the live stream turns nginx's buffering off by itself (=X-Accel-Buffering: no=).
+
+Every option is in [[file:../configuration/options.org][the option list]] under =server.web.portal=.
+
+[[file:../images/m12-portal-admin.png]]
+
+* Who may do what
+:PROPERTIES:
+:CUSTOM_ID: roles
+:END:
+| Role | May |
+|------+-----|
+| viewer | see the map, the players, the chat and the status |
+| player | also write in the chat; change their own password |
+| admin | also run console commands, kick players, manage accounts, see the seed and server internals |
+
+** Signing in
+With =server.web.portal.auth.enabled= (the default) a visitor signs in on =/login= in one of two ways:
+
+- *a password*: an account's. A player without an account makes one in game with =/portal password NEWPASSWORD= (an operator's account is an admin, anyone else's a player); a name that has an account already is refused there (see the threat model below) and changes its password on the Account page, which asks for the current one. Administrators make and reset accounts on the admin page or with =/portal add NAME ROLE PASSWORD= on the console.
+- *a one-time code*: a player types =/portal code= in the game's chat and gets =12345-67890=, good once for ten minutes, signing them in with their in-game name and the role their account has (or admin for an operator, player otherwise), but never more than the player is in game: a non-operator whose name matches an administrator's account gets =player=. No password needed; on the portal's Account page they can then set one.
+
+Signed out, a visitor sees nothing but the sign-in page, unless =server.web.portal.auth.public_map= lets anyone see the map, the players and the chat (read only): a public status page.
+
+** Turning sign-in off
+=server.web.portal.auth.enabled: false= lets every visitor in with =server.web.portal.auth.anonymous_role= (=viewer= by default). A guest with the =player= role picks a name to chat. Only for a private network: with =admin= anyone who reaches the port runs console commands. The server says so at startup (=web portal: sign-in is OFF=).
+
+** Accounts from the game and the console
+| Command | Who | Does |
+|---------+-----+------|
+| =/portal code= | players | a one-time sign-in code (in game only) |
+| =/portal password NEWPASSWORD= | players | makes their own account with that password (8 to 128 characters); refused when the name has an account |
+| =/portal users= | operators | lists the accounts |
+| =/portal add NAME ROLE PASSWORD= | operators | makes or updates an account (=viewer=, =player=, =admin=); a password reset ends the account's other sign-ins |
+| =/portal role NAME ROLE= | operators | changes a role (takes effect on the next page load) |
+| =/portal remove NAME= | operators | deletes an account (its sessions end) |
+| =/portal setup= | operators | shows the setup code while there are no accounts |
+
+Account names follow player names: 3 to 16 letters, digits or underscores, any case. The server never logs a password: the portal parses a command the way the server does and stars out everything after =/portal add NAME ROLE= and =/portal password= (however it is spaced or quoted) where it logs the commands it runs.
+
+* The map
+:PROPERTIES:
+:CUSTOM_ID: map
+:END:
+The server draws the map itself (=CraftMap=, =src/server/craft-map.c=); the browser only places PNG tiles. A tile is 128 x 128 pixels; at zoom Z a pixel is 2^Z blocks (Z is 0, 1 or 2), so a tile covers 128, 256 or 512 blocks. The browser scales tiles up for closer views (pixel art stays sharp).
+
+** What a pixel shows
+For each chunk column (32 x 32 blocks) the map makes a summary once: going down from just above the highest block the generator would put there (or the highest stored chunk, for tall buildings), the first block that is not air, invisible or see-through gives the colour (the =color= of [[file:../world/index.org][blocks.yaml]]). Water and glass on the way tint it, more the deeper the water; land is shaded lighter where it rises to the north and darker where it falls. A chunk's content comes from, newest first:
+
+1. a *live copy*: every =refresh_seconds= (5) the global tick hands the map a copy of each loaded chunk edited since it last looked (its revision moved), at most 256 a time;
+2. *storage*: a save not written yet, then the region files;
+3. the *generator*, which rebuilds every chunk nobody changed (it is deterministic, so this is the world as it is).
+
+A save of a chunk drops its live copy (storage is newest then). A changed chunk drops its column's summary and every tile drawn from it, and the browsers showing those tiles are told to reload them.
+
+** Cost and limits
+- Tiles are drawn on the map's own threads (=threads=, 2), never on the network thread. A tile at zoom 0 takes some 0.1 s the first time (generating the chunks it shows), zoom 2 about a second; after that they come from the caches (=cache_columns= summaries of about 4 KiB, =cache_tiles= PNGs of 5 to 30 KiB).
+- At most 512 tiles are drawn or queued at once; a request past that is a 503 at no cost (the browser asks again as the map moves). Tile coordinates must fit a 32-bit block coordinate.
+- Only =radius= blocks around the spawn are drawn (16384 by default; 0 draws everywhere). A request beyond is a 404 that costs nothing, so a visitor cannot make the server generate the far corners of the world.
+- =show_players: false= hides positions from everyone but administrators (the list still shows who is online).
+
+* Live updates
+:PROPERTIES:
+:CUSTOM_ID: live
+:END:
+A page opens =GET /events=, a Server-Sent Events stream, with these events:
+
+| Event | Data | Sent |
+|-------+------+------|
+| =status= | the status box (HTML) | at most once a second, when it changed |
+| =players= | the player list (HTML; administrators' with Kick buttons) | when it changed |
+| =players-json= | =[{"name","x","y","z","yaw","health","mode","dead"}...]= for the map | when it changed |
+| =chat= | one =<li>= per line | as lines arrive |
+| =map= | ={"epoch":N,"tiles":[[x,z]...]}= (zoom-0 tiles that changed) or ={"all":true}= | after a change |
+
+A comment every 15 seconds keeps proxies from closing a quiet stream; the browser reconnects after 3 seconds if it drops. Every 15 seconds (and at once on a sign-out, a deleted or demoted account or a password change) the server looks again at the sign-in each stream was opened with and closes the ones that ended; a stream whose reader stops reading (more than 512 chunks queued unwritten) is closed too, so a stalled client cannot grow the server's memory. The global tick publishes a snapshot 4 times a second; only what changed goes out.
+
+* Routes
+:PROPERTIES:
+:CUSTOM_ID: routes
+:END:
+| Route | Who | What |
+|-------+-----+------|
+| =GET /= | viewer | the dashboard: map, status, players, chat |
+| =GET /login=, =POST /login= | anyone | sign in with a password (=kind=password=) or a code (=kind=code=) |
+| =POST /logout= | signed in | |
+| =GET /setup=, =POST /setup= | while there are no accounts | the first administrator |
+| =GET /account=, =POST /account= | signed in | change one's password |
+| =GET /events= | viewer | the live stream |
+| =GET /chat=, =POST /chat= | viewer, player | the chat history; say a line (=text=, up to 256 characters) |
+| =GET /map/tile/Z/X/Y.png= | viewer | a tile |
+| =GET /api/players=, =GET /api/map= | viewer | JSON: players; the map's settings (tile size, zooms, spawn, radius) |
+| =GET /admin= | admin | administration |
+| =POST /admin/command= | admin | =command=: runs it as the console, answers its output |
+| =POST /admin/kick= | admin | =name= |
+| =POST /admin/accounts=, =/admin/accounts/role=, =/admin/accounts/delete= | admin | accounts |
+| =GET /static/...= | anyone | =data/web/static=: htmx, its SSE extension, the portal's script and styles |
+| =GET /api/status= | anyone | the listener's own status JSON (=server.web.status_api=) |
+
+* Security
+:PROPERTIES:
+:CUSTOM_ID: security
+:END:
+- *Passwords* are kept as PBKDF2-HMAC-SHA256 verifiers (600000 rounds, a 16-byte salt from the kernel) in =server.web.portal.auth.accounts_file= (=portal-accounts.yaml= beside the configuration file, mode 0600). Hashing and checking run on worker threads, never the tick or the network thread. An unknown name costs as much to check as a wrong password. htmx-glib wipes request bodies (where passwords arrive) once answered.
+- *Sessions* are made only by signing in: a random 256-bit id in an =HttpOnly=, =SameSite=Lax= cookie (=Secure= with =secure_cookies=; turn it on behind HTTPS), kept in memory (a restart signs everyone out), at most 4096, expiring after =session_hours= (168). A role is read from the accounts on every request, so a changed role or a deleted account takes effect at once. Changing or resetting an account's password ends its other password sign-ins (the one that changed it stays); one-time-code sign-ins belong to the player, not the password, and stay. A new session id is made at every sign-in, so a planted cookie is never adopted (no session fixation).
+- *Forgery*: every POST must come from the portal's own pages: its =Origin= (or =Referer=) must name the host it was sent to (=Host=, or =X-Forwarded-Host= from a trusted proxy), and a signed-in visitor's POST must carry the session's CSRF token (htmx sends it as =X-CSRF-Token=; plain forms as =_csrf=).
+- *Rate limits*: =login_attempts_per_minute= (10) sign-in attempts per client address (the real one, through trusted proxies: =X-Forwarded-For= is read from the right, so what a client wrote itself is not believed), 5 chat lines then one every 2 seconds per person. Request bodies over 64 KiB (declared or chunked) get the connection dropped before they are buffered.
+- *Headers*: a strict Content-Security-Policy (scripts from the portal only, no inline script, no framing), =X-Frame-Options: DENY=, =nosniff=, =Referrer-Policy: same-origin=.
+- *Escaping*: every name, chat line and command output is HTML-escaped; account names are restricted to letters, digits and underscores.
+- The setup code and one-time codes are compared in constant time and live in memory only; expired codes are dropped whenever a new one is issued.
+- *Logs*: names typed into the sign-in forms are cut to printable ASCII before they are logged (no forged log lines), and no password is logged.
+
+** Threat model: player names are not authenticated
+The game lets anyone join under any name nobody is using, unless the whitelist is on. The portal therefore never lets a /game name/ alone stand for a stronger sign-in: a one-time code is capped at what the player is in game (only a real operator's code is an administrator's), and =/portal password= cannot change an existing account's password. What a name does still give is what the game gives it: a stranger who joins as an /operator's/ name is an operator in game (the same trust the =ops= list has always had) and so can get an administrator's code. Run with =server.access.whitelist_enabled= (or ops that are not guessable) on a server reachable by strangers, and keep =secure_cookies= on behind HTTPS. Another limit: =CF-Connecting-IP= and =X-Real-IP= are believed from a trusted proxy before =X-Forwarded-For=; list only proxies that overwrite them.
+
+Why not htmx-glib's own sessions: its =HtmxSession= makes a session for every request without a cookie and never forgets one, so any client could fill the server's memory; the portal keeps its own small store (created only by signing in, capped, expiring).
+
+* How it is built
+:PROPERTIES:
+:CUSTOM_ID: architecture
+:END:
+| Piece | File | Thread |
+|-------+------+--------|
+| =CraftWeb= on htmx-glib's =HtmxServer= | =src/server/craft-web.c= | network |
+| =CraftPortal=: routes, sessions, the live stream | =src/server/craft-portal.c= | network |
+| =CraftPortalAccounts=: accounts, PBKDF2, codes | =src/server/craft-portal-accounts.c= | any (locked) |
+| =CraftMap=: summaries, tiles, PNG | =src/server/craft-map.c= | its own workers (locked) |
+| snapshots, the edit scan, =/portal=, =/kick= | =src/server/craft-server.c= | global tick |
+| templates, script, styles | =data/web/= | the browser |
+
+- *The world never leaves its threads.* The global tick builds a =CraftPortalSnapshot= (players, time, statistics) and hands it to the portal with =craft_portal_publish()=, which moves it to the network thread; chat lines go the same way (=craft_portal_add_chat()=). Edited chunks reach the map as copies made while every region is idle.
+- *Commands from the portal* go into the same queue as chat (=craft_server_queue_portal_command()=) and run on the global tick as the console; =reply()= collects their answers instead of printing them, and the answer comes back to the waiting request.
+- *Slow answers are deferred*: a sign-in (PBKDF2 in a GTask), a tile (the map's workers) and a console command (the next global tick) answer an htmx-glib deferred response later; the network thread serves everyone else meanwhile.
+- *Shutdown*: queued portal commands answer that they never ran, then =craft_portal_shutdown()= stops the map's workers, closes the live streams and answers every waiting request with 503, all before the web listener stops.
+
+* Extending it
+:PROPERTIES:
+:CUSTOM_ID: extending
+:END:
+- *Pages* are htmx-glib templates in =data/web/templates= (={{name}}= is escaped text, ={{{name}}}= HTML the server built): =layout.html= frames every page; =index.html=, =map.html=, =login.html=, =setup.html=, =account.html=, =admin.html= fill it. Change the look in =data/web/static/portal.css=.
+- *Routes* go on the htmx-glib router of the listener (=craft_web_get_htmx_server()=, private) before it listens; =craft_portal_new()= shows the pattern: read the visitor (=visitor_get()=), check the role, check POSTs (=post_allowed()=), answer, deferring anything slow.
+- *Mods* add routes with the public =craft_web_add_handler()=; a route there wins over the portal for its path.
+- *More data* for the browser: add it to =CraftPortalSnapshot=, fill it in =portal_publish()= on the global tick, and send it as an event in =publish_on_net()=.

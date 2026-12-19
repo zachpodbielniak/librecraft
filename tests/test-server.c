@@ -581,13 +581,15 @@ run_context(
 
 /*
  * routes and trusted proxies on a bare listener: a trusted peer names the
- * client (CF-Connecting-IP first, then X-Forwarded-For's first entry), an
- * untrusted one cannot, and a header that is no address is ignored
+ * client (CF-Connecting-IP first, then X-Forwarded-For read from the right
+ * past our own proxies), an untrusted one cannot, and a header that is no
+ * address is ignored
  */
 static void
 test_web_routes(void)
 {
-	static const gchar *const local[] = { "127.0.0.1", NULL };
+	/* a second proxy of ours (10.x) sits in front of this one */
+	static const gchar *const local[] = { "127.0.0.1", "10.0.0.0/8", NULL };
 	static const gchar *const elsewhere[] = { "10.0.0.0/8", "::1", NULL };
 	g_autoptr(GMainContext) context = g_main_context_new();
 	g_autoptr(GMainLoop) loop = g_main_loop_new(context, FALSE);
@@ -603,6 +605,7 @@ test_web_routes(void)
 		g_autofree gchar *cf = NULL;
 		g_autofree gchar *xff = NULL;
 		g_autofree gchar *junk = NULL;
+		g_autofree gchar *spoof = NULL;
 
 		craft_web_set_trusted_proxies(web, i == 0 ? local : elsewhere);
 		craft_web_add_handler(web, "/who", on_who, NULL, NULL);
@@ -617,10 +620,13 @@ test_web_routes(void)
 		cf = http_get(port, "/who", "CF-Connecting-IP", "203.0.113.7", NULL);
 		xff = http_get(port, "/who", "X-Forwarded-For", "198.51.100.4, 10.1.2.3", NULL);
 		junk = http_get(port, "/who", "X-Forwarded-For", "evil; drop", NULL);
+		/* CWE-348: what a client wrote itself (leftmost) is not believed */
+		spoof = http_get(port, "/who", "X-Forwarded-For", "6.6.6.6, 198.51.100.4, 10.1.2.3", NULL);
 		g_assert_cmpstr(plain, ==, "127.0.0.1");
 		g_assert_cmpstr(cf, ==, i == 0 ? "203.0.113.7" : "127.0.0.1");
 		g_assert_cmpstr(xff, ==, i == 0 ? "198.51.100.4" : "127.0.0.1");
 		g_assert_cmpstr(junk, ==, "127.0.0.1");
+		g_assert_cmpstr(spoof, ==, i == 0 ? "198.51.100.4" : "127.0.0.1");
 
 		craft_web_stop(web, 200);
 		g_main_loop_quit(loop);

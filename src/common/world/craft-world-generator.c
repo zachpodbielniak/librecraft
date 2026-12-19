@@ -457,6 +457,29 @@ craft_world_generator_is_land(
 }
 
 /**
+ * craft_world_generator_get_sea_level:
+ * @self: a generator
+ *
+ * The highest water block of the generator's seas, for anything that
+ * needs to know where open water ends without generating chunks (the
+ * web portal's map starts scanning columns above it).
+ *
+ * Returns: the sea level's Y; %G_MININT when the generator has no sea
+ *   (flat, void)
+ */
+gint
+craft_world_generator_get_sea_level(
+	CraftWorldGenerator *self
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), G_MININT);
+	if (self->overworld != NULL)
+		return self->overworld->sea;
+	if (self->terrain != NULL && g_strcmp0(self->kind, "classic") == 0)
+		return 64;
+	return G_MININT;
+}
+
+/**
  * craft_world_generator_locate:
  * @self: a generator
  * @what: `biome` or `structure`

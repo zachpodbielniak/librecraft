@@ -80,7 +80,8 @@ struct _CraftSession
 	gdouble           fall_peak;
 	gboolean          digging;
 	gint              dig[3];
-	gint64            dig_start;
+	guint             dig_ticks;     /* this player's ticks since the dig started */
+	gboolean          dig_done;      /* the client finished early: held until dig_ticks catch up */
 	guint             hurt_cooldown;
 	gboolean          inv_dirty;
 	gboolean          health_dirty;

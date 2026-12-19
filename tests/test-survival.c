@@ -109,10 +109,21 @@ test_dig_and_place(
 	BOT_WAIT(b, b->block_changes > 0);
 	g_assert_cmpint(bot_block(b, x, 64, z), ==, ITEM("grass"));
 
-	/* grass by hand: 0.6 s */
+	/*
+	 * grass by hand: 0.6 s, 12 game ticks.  A finish sent at once is not
+	 * refused but held until the ticks are done; a paused world holds it
+	 * longer (its ticks stop), and it lands once resumed.
+	 */
+	b->block_changes = 0;
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", x, 64, z));
-	bot_pump(b, 650);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x, 64, z));
+	bot_pump(b, 150);
+	craft_server_set_paused(w->server, TRUE);
+	BOT_WAIT(b, craft_server_is_paused(w->server));
+	bot_pump(b, 900);
+	g_assert_cmpuint(b->block_changes, ==, 0);
+	g_assert_cmpint(bot_block(b, x, 64, z), ==, ITEM("grass"));
+	craft_server_set_paused(w->server, FALSE);
 	BOT_WAIT(b, bot_block(b, x, 64, z) == 0);
 	/* grass drops dirt (thrown a little at random); standing over the hole picks it up */
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));

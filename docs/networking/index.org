@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs networking
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T12:40:00-0500
-#+version: 0.6.0
+#+updated: 2026-12-19T13:30:00-0500
+#+version: 0.6.1
 
 * Connections
 :PROPERTIES:
@@ -67,7 +67,7 @@ Bodies are parsed as untrusted data: an unknown type, unknown flags, a corrupt c
 
 The handshake must complete within ten seconds. The server refuses wrong protocol versions, invalid or duplicate names, a full server and players off the whitelist, always with a reason. The client refuses a server whose block list differs from its own, and a server running crispy computers unless =client.computers.allow_joining_crispy_servers= is set.
 
-Movement is predicted by the client; the server accepts a move within the world and within 12 blocks (64 in creative and spectator) of the last one and otherwise sends a TELEPORT back. Digging and placing are checked for reach (6 blocks), loaded chunks, world height, game mode, bedrock and players in the way; a refusal sends the real block back. In survival a DIG is accepted only after a DIG_START on the same block at least 70 % of the material's break time earlier (slack for latency), so a client cannot mine faster than the rules allow. Inventory clicks are applied on the server, which sends the whole INVENTORY back; the client never changes its own stacks. The protocol version is 6 (0.13.0 added VIEW_DISTANCE; M2 added the inventory, health and entity packets; M3 the container window; M5 computer input; 0.9.0 the block state in BLOCK_CHANGE: the client draws the block's variant for it, and chunk bytes carry states as they are). WELCOME's =crispy-computers= is true only when the server really runs native computers. A computer's window is a CONTAINER of kind =computer= whose vardict carries =term= (19 rows of text), =cursor=, =on= and =id=. INV_CLICK slots 200 and up are the open container's; a container slot refuses what its block does not accept (a furnace's output, a non-fuel on its fuel slot) but still lets matching items be picked up.
+Movement is predicted by the client; the server accepts a move within the world and within 12 blocks (64 in creative and spectator) of the last one and otherwise sends a TELEPORT back. Digging and placing are checked for reach (6 blocks), loaded chunks, world height, game mode, bedrock and players in the way; a refusal sends the real block back. In survival a DIG needs a DIG_START on the same block first, and the break time is counted in that player's game ticks (0.16.2; the material's seconds × the tick rate), not by a clock: a paused world does not mine and a lagging region mines as slowly as it ticks. A DIG that arrives before the ticks are done (lag, jitter, or a client finishing early) is held, not refused: the block breaks on the tick the count catches up, with one tick of slack. So lag never undoes a dig, and no client mines faster than the rules allow. Inventory clicks are applied on the server, which sends the whole INVENTORY back; the client never changes its own stacks. The protocol version is 6 (0.13.0 added VIEW_DISTANCE; M2 added the inventory, health and entity packets; M3 the container window; M5 computer input; 0.9.0 the block state in BLOCK_CHANGE: the client draws the block's variant for it, and chunk bytes carry states as they are). WELCOME's =crispy-computers= is true only when the server really runs native computers. A computer's window is a CONTAINER of kind =computer= whose vardict carries =term= (19 rows of text), =cursor=, =on= and =id=. INV_CLICK slots 200 and up are the open container's; a container slot refuses what its block does not accept (a furnace's output, a non-fuel on its fuel slot) but still lets matching items be picked up.
 
 * SRV records
 :PROPERTIES:

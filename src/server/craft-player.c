@@ -517,16 +517,32 @@ handle_dig(
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
 		gdouble need = craft_material_table_break_time(self->materials, old, tool);
-		gdouble took;
+		guint need_ticks;
 
 		if (need < 0.0)
 			goto refuse;
-		took = (g_get_monotonic_time() - s->dig_start) / (gdouble)G_USEC_PER_SEC;
-		/* the client times the dig; allow for latency, never for skipping it */
-		if (need > 0.0 && (!s->digging || s->dig[0] != x || s->dig[1] != y || s->dig[2] != z || took < need * 0.7))
+		/*
+		 * A dig takes game ticks, counted for this player by its region
+		 * (craft_player_tick): a paused world does not mine, and a
+		 * lagging region mines as slowly as it runs.  The client times
+		 * the dig by its own clock and may finish before the server has
+		 * ticked enough (lag, jitter).  That finish is not refused but
+		 * held: the block breaks on the tick the count catches up, so lag
+		 * never undoes a dig and a client finishing early gains nothing.
+		 * One tick of slack covers the start and the finish arriving in
+		 * different phases of a tick.
+		 */
+		need_ticks = (guint)ceil(need * self->tick_rate);
+		if (need > 0.0 && (!s->digging || s->dig[0] != x || s->dig[1] != y || s->dig[2] != z))
 			goto refuse;
+		if (need > 0.0 && s->dig_ticks + 1 < need_ticks)
+		{
+			s->dig_done = TRUE;
+			return;
+		}
 	}
 	s->digging = FALSE;
+	s->dig_done = FALSE;
 	{
 		guint16 state = lrg_voxel_world_get_state(region->world, x, y, z);
 
@@ -565,6 +581,7 @@ edited:
 
 refuse:
 	s->digging = FALSE;
+	s->dig_done = FALSE;
 	correct_block(region, s, x, y, z);
 }
 
@@ -1180,7 +1197,8 @@ craft_player_handle(
 		s->dig[0] = x;
 		s->dig[1] = y;
 		s->dig[2] = z;
-		s->dig_start = g_get_monotonic_time();
+		s->dig_ticks = 0;
+		s->dig_done = FALSE;
 		return TRUE;
 	case CRAFT_PACKET_DIG:
 		g_variant_get(body, "(iii)", &x, &y, &z);
@@ -1356,6 +1374,13 @@ craft_player_tick(
 
 	if (s->hurt_cooldown > 0)
 		s->hurt_cooldown--;
+	/* the dig's clock; a finish the client sent early lands when it is due */
+	if (s->digging)
+	{
+		s->dig_ticks++;
+		if (s->dig_done)
+			handle_dig(self, region, s, s->dig[0], s->dig[1], s->dig[2]);
+	}
 	if (!s->dead)
 	{
 		pick_up(self, region, s);

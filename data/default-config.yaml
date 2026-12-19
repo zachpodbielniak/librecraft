@@ -98,6 +98,14 @@ client:
     # Range 1 to 256. Default: 8.
     chunk_uploads_per_frame: 8
 
+    # Levels of detail for far chunks: 0 draws every chunk at full detail; each level halves the resolution once more, so far terrain costs a quarter (then a sixteenth) of the triangles.
+    # Range 0 to 3. Default: 2. Needs a restart.
+    lod_levels: 2
+
+    # Chunks around you drawn at full detail; beyond them level 1, beyond twice as far level 2, and so on.
+    # Range 1 to 48. Default: 4. Needs a restart.
+    lod_distance: 4
+
     # Skip chunks you cannot see through open cells (caves under the ground, the inside of hills). Turn off only to debug rendering.
     # true or false. Default: true. Needs a restart.
     occlusion_culling: true

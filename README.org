@@ -21,7 +21,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.14.0 covers milestones M0 to M8b of [[file:docs/development/roadmap.org][the roadmap]]:
+Version 0.14.1 covers milestones M0 to M8c of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|
@@ -46,7 +46,7 @@ Version 0.14.0 covers milestones M0 to M8b of [[file:docs/development/roadmap.or
 | Texture-array rendering, so textured faces merge (libregnum 0.20); machines that face whoever placed them | done |
 | Sounds, music that follows where you are, machine hums; pumpjack, refinery, generator and tank models | done |
 | Chunk meshing on worker threads, saves serialised off the tick, view distance sent to the server; lit, shadow-casting models | done |
-| Lighting on its own thread, visibility culling, chunk decoding on a pool, shadow quality, a frame profiler | done |
+| Lighting on its own thread, visibility culling, level of detail for far chunks, chunk decoding on a pool, shadow quality, a frame profiler | done |
 
 * Quick start
 :PROPERTIES:

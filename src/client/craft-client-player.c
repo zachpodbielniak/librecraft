@@ -512,7 +512,7 @@ dig(
 	{
 		if (craft_client_key_pressed(self, CRAFT_KEY_ATTACK) || self->attack_cooldown <= 0.0)
 		{
-			lrg_voxel_world_set_voxel(self->world, t->x, t->y, t->z, LRG_VOXEL_AIR);
+			craft_client_set_block(self, t->x, t->y, t->z, LRG_VOXEL_AIR, 0);
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", t->x, t->y, t->z));
 			self->attack_cooldown = 0.25;
 		}
@@ -536,7 +536,7 @@ dig(
 	}
 	if (self->dig_progress >= 1.0)
 	{
-		lrg_voxel_world_set_voxel(self->world, t->x, t->y, t->z, LRG_VOXEL_AIR);
+		craft_client_set_block(self, t->x, t->y, t->z, LRG_VOXEL_AIR, 0);
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", t->x, t->y, t->z));
 		self->digging = FALSE;
 		self->dig_progress = 0.0;
@@ -623,9 +623,7 @@ interact(
 			guint16 state = craft_blocks_placed_state(self->registry, held->block, self->yaw);
 
 			/* predict the facing the server will choose (same function) */
-			lrg_voxel_world_set_voxel(self->world, t->prev_x, t->prev_y, t->prev_z, held->block);
-			if (state != 0)
-				lrg_voxel_world_set_state(self->world, t->prev_x, t->prev_y, t->prev_z, state);
+			craft_client_set_block(self, t->prev_x, t->prev_y, t->prev_z, held->block, state);
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", t->prev_x,
 			                                                t->prev_y, t->prev_z, held->block));
 		}

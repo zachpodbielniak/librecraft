@@ -33,6 +33,15 @@ G_BEGIN_DECLS
  */
 #define CRAFT_BLOCK_STATE_OWN_MASK (0x00ff)
 
+/**
+ * CRAFT_MACHINE_STATE_RUNNING:
+ *
+ * State bit 0 of a combustion generator, pumpjack or refinery: it is
+ * working (burning, pumping, refining).  The furnace uses the same bit for
+ * "lit".  Clients play the machine's sound and animate its model.
+ */
+#define CRAFT_MACHINE_STATE_RUNNING (0x0001)
+
 LrgVoxelBlockRegistry *
 craft_blocks_load(
 	const gchar  *data_dir,

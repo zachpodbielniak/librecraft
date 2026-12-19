@@ -6,7 +6,7 @@
 #+updated: 2026-12-18T16:00:00-0500
 #+version: 0.2.0
 
-Status (0.11.0): blocks are textured, items have icons, and zombies, spiders and cows are models; the zombie is rigged and walks.  Sounds and music are not made yet (PixelLab's audio needs a higher plan tier).
+Status (0.12.0): blocks are textured, items have icons, and zombies, spiders and cows are models; the zombie is rigged and walks.  Sounds and music are not made yet (PixelLab's audio needs a higher plan tier).
 
 [[file:../images/m7-blocks-and-icons.png]]
 [[file:../images/m7-mobs.png]]
@@ -21,8 +21,11 @@ Status (0.11.0): blocks are textured, items have icons, and zombies, spiders and
 | =data/textures/items.png= | 40 item icons of 32 px, 8 across | PixelLab =create_1_direction_object=, one 64-candidate pack |
 | =data/models/zombie.glb= | rigged zombie with its walk cycle | Meshy =meshy-t2.5= smart topology, refined, rigged |
 | =data/models/spider.glb=, =cow.glb= | unrigged models | Meshy =meshy-t2.5= smart topology, refined |
+| =data/models/pumpjack.glb=, =refinery.glb=, =generator.glb=, =tank.glb= | machine models drawn in place of their blocks | Meshy =meshy-t2.5= smart topology, refined; textures shrunk to 512 px |
+| =data/sounds/*.ogg= | 18 effects and 4 machine hums (mono Vorbis) | PixelLab =create_sound_effect= |
+| =data/music/<track>_intro.ogg=, =_loop.ogg= | three tracks: day, caves, industry | PixelLab =create_music=, then =make_music_loop= |
 
-=assets/manifest.yaml= records each one's job ids, prompts, date and cost; =assets/src/= keeps the individual generated tiles and icons.  The pass cost 50 PixelLab generations and 50 Meshy credits.
+=assets/manifest.yaml= records each one's job ids, prompts, date and cost; =assets/src/= keeps the individual generated tiles and icons.  The art pass (0.10.0) cost 50 PixelLab generations and 50 Meshy credits; sounds, music and machine models (0.12.0) 68 generations and 60 credits.
 
 * Block textures
 :PROPERTIES:
@@ -58,6 +61,40 @@ The voxel mesher multiplies a face's tile with the block's colour.  The client d
 
 A missing or broken model leaves the box figure in its place.
 
+* Machine models
+:PROPERTIES:
+:CUSTOM_ID: machines
+:END:
+=src/client/craft-client-machines.c= draws the pumpjack, refinery, combustion generator and tank as models instead of textured cubes.
+
+- *Tracking.* The client keeps a table of the machine blocks (and furnaces, for their sound) in the chunks it holds: filled when a chunk arrives (only chunks whose palette holds one are scanned), kept by every block change, emptied per chunk on unload.
+- *Drawing.* Each model is fitted into its block (its longest side spans it, centred, standing on the floor) and turned by the block's facing; models are drawn within 96 blocks.  A running pumpjack nods a few degrees about its long axis.
+- *The cube.* A machine with a model has its block made invisible in the client's own registry, so the mesher leaves a hole the model fills.  Picking uses collision, so the block is still targeted and broken as before, and its item icon still draws from its tiles.  Without the model file the cube stays.
+- *Running.* The server sets state bit 0 (=CRAFT_MACHINE_STATE_RUNNING=) while a generator burns or a pumpjack or refinery works, held for two seconds so bursts of power do not make it flicker.
+
+* Sounds and music
+:PROPERTIES:
+:CUSTOM_ID: audio
+:END:
+=src/client/craft-client-audio.c= plays them through raylib's audio device.
+
+| What | When |
+|-+-|
+| dig (stone, dirt, wood, glass) and place | a block breaks or is placed (the client's own prediction or the server's change), by the block's name; fluids flowing make none, and at most three play a frame |
+| footsteps (grass, stone, wood) | every 2.1 blocks walked on the ground, by the block underfoot |
+| pickup, eat, hurt, splash | an item vanishing at the player's feet, food rising, health falling, entering water |
+| click, computer beep | an inventory click, a computer's screen opening |
+| zombie, spider, cow | each mob near the player, on average every eight seconds |
+| explosion | where a blast happens |
+| furnace, generator, pumpjack, refinery hums | looping at the nearest lit or running one within 16 blocks |
+
+- *Position.* Effects fade from full at two blocks to silent at 24 (hums at 16) and pan to their side; four voices each let a sound overlap itself, with a little pitch spread.
+- *Music.* "industry" plays within 24 blocks of a running machine, "caves" below y = 50 or between 19:00 and 05:00, "day" otherwise.  A track's intro plays once, then its loop repeats without a gap; a change fades the old one out over two seconds.
+- *Volumes.* =client.audio.master_volume= times =effects_volume= (effects), =ambient_volume= (hums) or =music_volume=, read every frame.  A master volume of 0 at start opens no audio device at all.
+- *No device.* Without one (a headless display) the client plays silently; F3 shows what loaded and what is playing.
+
+The effects were normalised (mean near -18 dB, peaks under -1 dB) and made mono with ffmpeg; the hums first had their ends crossfaded into their starts by =tools/craft-loop-crossfade.py=.  =tools/craft-glb-texture.py= shrank the models' embedded textures.
+
 * Making more
 :PROPERTIES:
 :CUSTOM_ID: making-more
@@ -72,9 +109,8 @@ A missing or broken model leaves the box figure in its place.
 :PROPERTIES:
 :CUSTOM_ID: todo
 :END:
-- A texture array in libregnum, so textured faces can greedy-merge (today every textured face is its own quad) and atlas bleeding at mip levels is impossible.
-- Facing block state, so a furnace's front is on one side.
-- Sounds and music.
-- Models for machines and multiblocks (=.vox=).
+- Lighting on models: mob and machine models are drawn with raylib's unlit shader, so they do not darken at night or in shadow.
+- Multiblock structures (=.vox=), and an animated rig for the pumpjack's beam (Meshy rigs bipeds only).
+- Sounds for more blocks and items (doors, tools, fluids flowing).
 
 The application icon (=data/icons/librecraft-256.png=) is drawn by a small script, not generated.

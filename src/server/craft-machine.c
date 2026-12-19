@@ -351,6 +351,16 @@ struct _CraftGenerator
 	guint               burn_total;
 };
 
+/*
+ * MACHINE_RUN_HOLD:
+ *
+ * Ticks a pumpjack or refinery keeps showing "running" (block state bit
+ * 0) after it last worked: energy arrives in bursts, and without the hold
+ * the state (and the client's sound and animation) would flicker and each
+ * flip would cost a BLOCK_CHANGE broadcast.
+ */
+#define MACHINE_RUN_HOLD (40)
+
 static void craft_generator_energy_init (CraftEnergyHandlerInterface *iface);
 
 G_DEFINE_FINAL_TYPE_WITH_CODE(CraftGenerator, craft_generator, CRAFT_TYPE_BLOCK_ENTITY,
@@ -481,6 +491,20 @@ craft_generator_dispose(
 	G_OBJECT_CLASS(craft_generator_parent_class)->dispose(object);
 }
 
+/*
+ * craft_generator_block_state (and the pumpjack's and refinery's below):
+ *
+ * State bit 0 is "running" (CRAFT_MACHINE_STATE_RUNNING): the client plays
+ * the machine's sound and animates its model.  The region keeps the
+ * facing bits around it (CRAFT_BLOCK_STATE_OWN_MASK).
+ */
+static guint16
+craft_generator_block_state(
+	CraftBlockEntity *entity
+){
+	return CRAFT_GENERATOR(entity)->burn > 0 ? CRAFT_MACHINE_STATE_RUNNING : 0;
+}
+
 static void
 craft_generator_class_init(
 	CraftGeneratorClass *klass
@@ -490,6 +514,7 @@ craft_generator_class_init(
 	G_OBJECT_CLASS(klass)->dispose = craft_generator_dispose;
 	be->kind = "combustion_generator";
 	be->tick = craft_generator_tick;
+	be->block_state = craft_generator_block_state;
 	be->save = craft_generator_save;
 	be->load = craft_generator_load;
 	be->accepts = craft_generator_accepts;
@@ -523,6 +548,7 @@ struct _CraftPumpjack
 	CraftOilReservoir reservoir;
 	gdouble           remaining;    /* 0..1 of the reservoir, as last pumped */
 	gdouble           carry;        /* fractional mB not yet pumped */
+	guint             running;      /* ticks left showing "running" */
 };
 
 static void craft_pumpjack_energy_init (CraftEnergyHandlerInterface *iface);
@@ -620,8 +646,11 @@ craft_pumpjack_tick(
 		self->energy -= PUMPJACK_USES;
 		if (got == 0 && want > 0)
 			self->has_oil = (self->remaining > 0.0);
+		self->running = MACHINE_RUN_HOLD;
 		changed = TRUE;
 	}
+	else if (self->running > 0)
+		self->running--;
 
 	/* 3. push the crude down the pipes */
 	if (self->crude > 0 && self->fluid != NULL)
@@ -690,6 +719,13 @@ craft_pumpjack_describe(
 	}
 }
 
+static guint16
+craft_pumpjack_block_state(
+	CraftBlockEntity *entity
+){
+	return CRAFT_PUMPJACK(entity)->running > 0 ? CRAFT_MACHINE_STATE_RUNNING : 0;
+}
+
 static void
 craft_pumpjack_class_init(
 	CraftPumpjackClass *klass
@@ -698,6 +734,7 @@ craft_pumpjack_class_init(
 
 	be->kind = "pumpjack";
 	be->tick = craft_pumpjack_tick;
+	be->block_state = craft_pumpjack_block_state;
 	be->save = craft_pumpjack_save;
 	be->load = craft_pumpjack_load;
 	be->describe = craft_pumpjack_describe;
@@ -951,6 +988,7 @@ struct _CraftRefinery
 	guint             crude_mb;
 	GHashTable       *products;   /* interned product → GUINT mB */
 	guint             progress;   /* ticks into the batch */
+	guint             running;    /* ticks left showing "running" */
 };
 
 static void craft_refinery_energy_init (CraftEnergyHandlerInterface *iface);
@@ -1050,6 +1088,8 @@ craft_refinery_tick(
 		g_hash_table_iter_init(&iter, yields);
 		while (room && g_hash_table_iter_next(&iter, &k, &v))
 			room = GPOINTER_TO_UINT(g_hash_table_lookup(self->products, k)) + GPOINTER_TO_UINT(v) <= REFINERY_PRODUCT;
+		if (room)
+			self->running = MACHINE_RUN_HOLD;
 		if (room && ++self->progress >= craft_refining_table_get_ticks(table))
 		{
 			self->progress = 0;
@@ -1064,6 +1104,9 @@ craft_refinery_tick(
 		}
 		changed = TRUE;
 	}
+
+	else if (self->running > 0)
+		self->running--;
 
 	/* 2. push every product to the tanks */
 	g_hash_table_iter_init(&iter, self->products);
@@ -1166,6 +1209,13 @@ craft_refinery_finalize(
 	G_OBJECT_CLASS(craft_refinery_parent_class)->finalize(object);
 }
 
+static guint16
+craft_refinery_block_state(
+	CraftBlockEntity *entity
+){
+	return CRAFT_REFINERY(entity)->running > 0 ? CRAFT_MACHINE_STATE_RUNNING : 0;
+}
+
 static void
 craft_refinery_class_init(
 	CraftRefineryClass *klass
@@ -1175,6 +1225,7 @@ craft_refinery_class_init(
 	G_OBJECT_CLASS(klass)->finalize = craft_refinery_finalize;
 	be->kind = "refinery";
 	be->tick = craft_refinery_tick;
+	be->block_state = craft_refinery_block_state;
 	be->save = craft_refinery_save;
 	be->load = craft_refinery_load;
 	be->describe = craft_refinery_describe;

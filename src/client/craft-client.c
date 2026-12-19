@@ -129,6 +129,7 @@ craft_client_finalize(
 	g_clear_pointer(&self->container_props, g_variant_unref);
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
+	g_clear_pointer(&self->machines, g_hash_table_unref);
 	g_clear_object(&self->registry);
 	g_clear_pointer(&self->players, g_hash_table_unref);
 	g_clear_pointer(&self->chat, g_ptr_array_unref);
@@ -246,6 +247,7 @@ craft_client_new(
 		self->registry = lrg_voxel_block_registry_new();
 	self->world = lrg_voxel_world_new();
 	lrg_voxel_world_set_registry(self->world, self->registry);
+	craft_client_machines_init(self);
 	self->lighting = lrg_voxel_lighting_new(self->world);
 	self->items = craft_item_registry_load(self->registry, NULL, NULL);
 	if (self->items != NULL)
@@ -652,6 +654,7 @@ handle_chunk(
 		return;
 	}
 	lrg_voxel_world_insert_chunk(self->world, x, y, z, chunk);
+	craft_client_machines_chunk_added(self, x, y, z);
 }
 
 static void
@@ -702,6 +705,7 @@ pump_packets(
 				gint x, y, z;
 
 				g_variant_get(body, "(iii)", &x, &y, &z);
+				craft_client_machines_chunk_removed(self, x, y, z);
 				lrg_voxel_world_remove_chunk(self->world, x, y, z);
 				break;
 			}
@@ -714,9 +718,10 @@ pump_packets(
 
 				g_variant_get(body, "(iiiqq)", &x, &y, &z, &id, &state);
 				craft_chunk_pos_from_block(x, y, z, &c);
-				/* the state picks the block's variant (a lit furnace) */
+				/* the state picks the block's variant (a lit furnace); the
+				 * machine table and the break/place sound follow */
 				if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
-					lrg_voxel_world_set_voxel_full(self->world, x, y, z, id, state);
+					craft_client_set_block(self, x, y, z, id, state);
 				break;
 			}
 		case CRAFT_PACKET_TELEPORT:
@@ -841,12 +846,34 @@ pump_packets(
 				guint id;
 
 				g_variant_get(body, "(u)", &id);
+				/* an item vanishing at our feet is one we picked up */
+				{
+					CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id));
+
+					if (e != NULL && e->item != 0)
+					{
+						gdouble dx = e->pos[0] - self->pos[0];
+						gdouble dy = e->pos[1] - self->pos[1] - 0.8;
+						gdouble dz = e->pos[2] - self->pos[2];
+
+						if (dx * dx + dy * dy + dz * dz < 2.5 * 2.5)
+							craft_client_audio_play(self, CRAFT_SOUND_PICKUP, NULL);
+					}
+				}
 				g_hash_table_remove(self->entities, GUINT_TO_POINTER(id));
 				break;
 			}
 		case CRAFT_PACKET_EXPLOSION:
-			self->shake = 0.35;
-			break;
+			{
+				gdouble pos[3];
+				gdouble power;
+
+				g_variant_get(body, "(dddd)", &pos[0], &pos[1], &pos[2], &power);
+				(void)power;
+				craft_client_audio_play(self, CRAFT_SOUND_EXPLOSION, pos);
+				self->shake = 0.35;
+				break;
+			}
 		case CRAFT_PACKET_CONTAINER:
 			{
 				const gchar *kind;
@@ -866,6 +893,9 @@ pump_packets(
 					self->inventory_open = FALSE;
 					break;
 				}
+				/* a computer's screen opening chirps */
+				if (g_strcmp0(kind, "computer") == 0 && g_strcmp0(self->container_kind, "computer") != 0)
+					craft_client_audio_play(self, CRAFT_SOUND_COMPUTER_BEEP, NULL);
 				g_free(self->container_kind);
 				self->container_kind = g_strdup(kind);
 				memset(self->container, 0, sizeof(self->container));
@@ -1061,6 +1091,7 @@ draw_world(
 	}
 
 	craft_client_draw_entities(self);
+	craft_client_draw_machines(self);
 
 	/* the block being dug darkens as it nears breaking */
 	if (self->digging && self->dig_progress > 0.0)
@@ -1253,8 +1284,10 @@ craft_client_run(
 		ToggleFullscreen();
 
 	self->camera = lrg_camera3d_new();
-	/* before the renderer meshes anything: it untints the textured blocks */
+	/* before the renderer meshes anything: it untints the textured blocks
+	 * and hides the cubes of machines that draw as models */
 	craft_client_assets_load(self);
+	craft_client_audio_init(self);
 	self->renderer = lrg_voxel_renderer_new(self->world);
 	lrg_voxel_renderer_set_mesh_budget(self->renderer,
 	                                   (guint)craft_config_get_int(self->config, "client.graphics.chunk_uploads_per_frame") * 4);
@@ -1303,6 +1336,7 @@ craft_client_run(
 			craft_client_update_player(self, dt);
 			self->frames_playing++;
 		}
+		craft_client_audio_update(self, dt);
 		self->shake = MAX(0.0, self->shake - dt);
 		lrg_voxel_lighting_update(self->lighting);
 		if (self->integrated != NULL && !craft_server_is_running(self->integrated) && self->state == CRAFT_CLIENT_PLAYING)
@@ -1343,6 +1377,7 @@ craft_client_run(
 	lrg_light_set_set_shadow_renderer(self->lights, NULL);
 	lrg_voxel_renderer_release_gpu(self->renderer);
 	craft_client_assets_unload(self);
+	craft_client_audio_shutdown(self);
 	g_clear_object(&self->shadows);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);

@@ -663,9 +663,15 @@ craft_client_draw_inventory(
 		guint button = IsKeyDown(KEY_LEFT_SHIFT) ? CRAFT_CLICK_SHIFT : CRAFT_CLICK_LEFT;
 
 		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover, button));
+			craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
+		}
 		else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover, CRAFT_CLICK_RIGHT));
+			craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
+		}
 		if (!craft_item_stack_is_empty(st) && craft_item_stack_is_empty(&self->cursor))
 			draw_text_shadow(craft_item_registry_get(self->items, st->item)->name, (gint)mouse.x + 12,
 			                 (gint)mouse.y - 4, 9 * scale, RAYWHITE);
@@ -827,6 +833,11 @@ draw_debug(
 	g_string_append_printf(s, "chunks %u  drawn %u  triangles %" G_GUINT64_FORMAT "  %s\n",
 	                       lrg_voxel_world_get_chunk_count(self->world), rs.drawn, (guint64)rs.triangles,
 	                       lrg_voxel_renderer_get_texture_array(self->renderer) ? "texture array" : "atlas");
+	{
+		g_autofree gchar *audio = craft_client_audio_describe(self);
+
+		g_string_append_printf(s, "%s\n", audio);
+	}
 	g_string_append_printf(s, "day %" G_GUINT64_FORMAT "  time %02d:%02d   players %u\n", self->world_time / 24000,
 	                       (gint)fmod(self->world_time / 1000.0 + 6.0, 24.0),
 	                       (gint)fmod(self->world_time * 0.06, 60.0), g_hash_table_size(self->players) + 1);

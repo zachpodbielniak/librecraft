@@ -672,6 +672,24 @@ test_oil(
 		}
 		g_assert_true(refined);
 	}
+	/* the working machines say so in state bit 0 (the client's hums and
+	 * the pumpjack's nodding); the facing bits stay clear (placed by /fill) */
+	BOT_WAIT(b, bot_state(b, x - 1, y, z) == CRAFT_MACHINE_STATE_RUNNING ||
+	            bot_state(b, x, y, z) == CRAFT_MACHINE_STATE_RUNNING);
+	{
+		guint n2;
+		gboolean pumping = FALSE;
+		gboolean refining = FALSE;
+
+		for (n2 = 0; n2 < 200 && !(pumping && refining); n2++)
+		{
+			pumping |= bot_state(b, x, y, z) == CRAFT_MACHINE_STATE_RUNNING;
+			refining |= bot_state(b, x + 4, y, z) == CRAFT_MACHINE_STATE_RUNNING;
+			bot_pump(b, 25);
+		}
+		g_assert_true(pumping);
+		g_assert_true(refining);
+	}
 	/* and the pumpjack shows the reservoir it draws from */
 	{
 		g_autofree gchar *use = g_strdup_printf("/use %d %d %d", x, y, z);

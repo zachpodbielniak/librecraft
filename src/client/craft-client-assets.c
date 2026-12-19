@@ -180,6 +180,7 @@ craft_client_assets_load(
 	self->item_atlas = load_texture("textures/items.png");
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
 		load_mob(&self->mobs[i], &mob_art[i]);
+	craft_client_machines_load_models(self);
 }
 
 /**
@@ -210,6 +211,7 @@ craft_client_assets_unload(
 			UnloadModel(mob->model);
 		memset(mob, 0, sizeof *mob);
 	}
+	craft_client_machines_unload_models(self);
 }
 
 /**

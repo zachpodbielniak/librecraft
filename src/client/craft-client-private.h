@@ -93,6 +93,54 @@ typedef struct
 	gfloat          lift;        /* blocks from the model origin up to its feet */
 } CraftClientMob;
 
+/* a machine drawn as a model instead of a cube (craft-client-machines.c) */
+#define CRAFT_CLIENT_N_MACHINES (4)
+
+typedef struct
+{
+	gboolean loaded;
+	Model    model;
+	gfloat   scale;       /* model units to blocks */
+	gfloat   lift;        /* blocks from the model origin up to its base */
+	gfloat   centre[2];   /* model x, z of its middle, in blocks (subtracted) */
+} CraftClientMachineModel;
+
+/* a block the client keeps an eye on: machines with models or sounds */
+typedef struct
+{
+	gint    x;
+	gint    y;
+	gint    z;
+	guint16 id;
+	guint16 state;
+} CraftClientMachine;
+
+/* every sound effect under data/sounds (craft-client-audio.c) */
+typedef enum
+{
+	CRAFT_SOUND_DIG_STONE,
+	CRAFT_SOUND_DIG_DIRT,
+	CRAFT_SOUND_DIG_WOOD,
+	CRAFT_SOUND_DIG_GLASS,
+	CRAFT_SOUND_PLACE,
+	CRAFT_SOUND_STEP_GRASS,
+	CRAFT_SOUND_STEP_STONE,
+	CRAFT_SOUND_STEP_WOOD,
+	CRAFT_SOUND_PICKUP,
+	CRAFT_SOUND_EAT,
+	CRAFT_SOUND_SPLASH,
+	CRAFT_SOUND_CLICK,
+	CRAFT_SOUND_HURT,
+	CRAFT_SOUND_ZOMBIE,
+	CRAFT_SOUND_SPIDER,
+	CRAFT_SOUND_COW,
+	CRAFT_SOUND_EXPLOSION,
+	CRAFT_SOUND_COMPUTER_BEEP,
+	CRAFT_N_SOUNDS
+} CraftSound;
+
+typedef struct _CraftClientAudio CraftClientAudio;
+
 struct _CraftClient
 {
 	GObject                 parent_instance;
@@ -130,6 +178,10 @@ struct _CraftClient
 	Texture2D               block_atlas;  /* the voxel atlas, for HUD icons (id 0: none) */
 	Texture2D               item_atlas;   /* item icons (id 0: none) */
 	CraftClientMob          mobs[CRAFT_CLIENT_N_MOBS];
+	CraftClientMachineModel machine_models[CRAFT_CLIENT_N_MACHINES];
+	guint16                 machine_ids[CRAFT_CLIENT_N_MACHINES];  /* the block each model draws, 0: none */
+	GHashTable             *machines;     /* gint64 position key → CraftClientMachine (owned) */
+	CraftClientAudio       *audio;        /* (owned) (nullable) sounds and music; NULL without a device */
 	gint                    width;
 	gint                    height;
 
@@ -198,6 +250,48 @@ struct _CraftClient
 	gboolean                quit;
 	gint                    exit_status;
 };
+
+/* craft-client-machines.c */
+void     craft_client_machines_init       (CraftClient     *self);
+void     craft_client_machines_chunk_added (CraftClient    *self,
+                                           gint            cx,
+                                           gint            cy,
+                                           gint            cz);
+void     craft_client_machines_chunk_removed (CraftClient  *self,
+                                             gint          cx,
+                                             gint          cy,
+                                             gint          cz);
+void     craft_client_set_block           (CraftClient     *self,
+                                           gint             x,
+                                           gint             y,
+                                           gint             z,
+                                           guint16          id,
+                                           guint16          state);
+void     craft_client_draw_machines       (CraftClient     *self);
+void     craft_client_machines_load_models (CraftClient    *self);
+void     craft_client_machines_unload_models (CraftClient  *self);
+const CraftClientMachine *
+         craft_client_nearest_machine     (CraftClient     *self,
+                                           guint16          id,
+                                           guint16          state_bit,
+                                           gdouble          range,
+                                           gdouble         *out_distance);
+
+/* craft-client-audio.c */
+void     craft_client_audio_init          (CraftClient     *self);
+void     craft_client_audio_shutdown      (CraftClient     *self);
+void     craft_client_audio_play          (CraftClient     *self,
+                                           CraftSound       sound,
+                                           const gdouble   *pos);
+void     craft_client_audio_block_changed (CraftClient     *self,
+                                           gint             x,
+                                           gint             y,
+                                           gint             z,
+                                           guint16          old_id,
+                                           guint16          new_id);
+void     craft_client_audio_update        (CraftClient     *self,
+                                           gdouble          dt);
+gchar   *craft_client_audio_describe      (CraftClient     *self);
 
 /* craft-client.c */
 void     craft_client_send             (CraftClient     *self,

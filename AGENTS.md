@@ -19,9 +19,11 @@ src/client/                 CraftClient (window, player, HUD), integrated server
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)
 tools/                      craft-genconfig (renders config files), librecraft-install-deps.sh,
-                            craft-pack-atlas.sh (packs generated tiles/icons into data/textures)
+                            craft-pack-atlas.sh (packs generated tiles/icons into data/textures),
+                            craft-loop-crossfade.py, craft-glb-texture.py (audio loops, model textures)
 data/                       default-config.yaml (generated), blocks.yaml, items.yaml, worldgen/*.rvgen,
-                            textures/ (atlases), models/ (mob .glb), icons, desktop entry
+                            textures/ (atlases), models/ (mob and machine .glb), sounds/, music/,
+                            icons, desktop entry
 assets/                     manifest.yaml (provenance of generated art), src/ (the generated pieces)
 mods/                       example mods (server command, client HUD, data recipes)
 tests/                      GTest suites (hermetic; `make tests`)

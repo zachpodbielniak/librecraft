@@ -15,12 +15,13 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 [[file:docs/images/m7-blocks-and-icons.png]]
 [[file:docs/images/m7-mobs.png]]
 [[file:docs/images/m7b-facing.png]]
+[[file:docs/images/m7c-machines.png]]
 
 ** Status
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.11.0 covers milestones M0 to M7b of [[file:docs/development/roadmap.org][the roadmap]]:
+Version 0.12.0 covers milestones M0 to M7c of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|
@@ -43,7 +44,7 @@ Version 0.11.0 covers milestones M0 to M7b of [[file:docs/development/roadmap.or
 | Lagging regions slow only themselves; the Librecraft panel in lrgeditor | done |
 | Block textures, item icons, mob models (a rigged, walking zombie) | done |
 | Texture-array rendering, so textured faces merge (libregnum 0.20); machines that face whoever placed them | done |
-| Sounds and music; machine models | later |
+| Sounds, music that follows where you are, machine hums; pumpjack, refinery, generator and tank models | done |
 
 * Quick start
 :PROPERTIES:

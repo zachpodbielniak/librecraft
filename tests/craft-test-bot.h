@@ -182,8 +182,8 @@ bot_pump(
 				key = craft_chunk_pos_key(&cp);
 				chunk = g_hash_table_lookup(b->chunks, &key);
 				if (chunk != NULL)
-					lrg_voxel_chunk_set(chunk, (guint)(b->last_change[0] & 31), (guint)(b->last_change[1] & 31),
-					                    (guint)(b->last_change[2] & 31), id);
+					lrg_voxel_chunk_set_full(chunk, (guint)(b->last_change[0] & 31), (guint)(b->last_change[1] & 31),
+					                         (guint)(b->last_change[2] & 31), id, b->last_state);
 				break;
 			}
 		case CRAFT_PACKET_CHAT:
@@ -289,6 +289,26 @@ bot_block(
 	if (chunk == NULL)
 		return -1;
 	return lrg_voxel_chunk_get(chunk, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31));
+}
+
+/* the block state the bot last heard for (x, y, z), -1 when not loaded */
+static G_GNUC_UNUSED gint
+bot_state(
+	Bot *b,
+	gint x,
+	gint y,
+	gint z
+){
+	CraftChunkPos cp;
+	gint64 key;
+	LrgVoxelChunk *chunk;
+
+	craft_chunk_pos_from_block(x, y, z, &cp);
+	key = craft_chunk_pos_key(&cp);
+	chunk = g_hash_table_lookup(b->chunks, &key);
+	if (chunk == NULL)
+		return -1;
+	return lrg_voxel_chunk_get_state(chunk, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31));
 }
 
 static G_GNUC_UNUSED gboolean

@@ -87,6 +87,60 @@ pixellab:
     sources: assets/src/items/frame_{0..39}.png
     shipped: data/textures/items.png icons 0-39 (data/items.yaml `icon:`)
 
+  - name: sound-effects
+    tool: create_sound_effect (one clip per call, 44.1 kHz WAV)
+    date: 2026-12-18
+    cost: 26 generations (1 each, 2 for the 3 s clips)
+    items:
+      dig_stone:     { job: d43fb1cb-ad0f-48ac-aabc-73232fc3cb23, seconds: 0.8, prompt: "a stone block breaking apart: short crunchy rock crack with small pebbles scattering" }
+      dig_dirt:      { job: d398441a-b1e2-47af-9cc8-3c2611750dea, seconds: 0.8, prompt: "digging and breaking a block of dirt: a short soft earthy thud with crumbling soil" }
+      dig_wood:      { job: 826df084-ff2e-4bfc-84a9-26ce2171419f, seconds: 0.8, prompt: "a wooden plank block breaking: short dry wood crack and splinter" }
+      dig_glass:     { job: 42faa025-9975-4fe5-830f-dcc7e2e6720e, seconds: 1.0, prompt: "a pane of glass shattering, short bright crash with tinkling shards" }
+      place:         { job: 19b2324b-5e86-4af3-a959-6fa809b1a2f8, seconds: 0.5, prompt: "placing a solid block down: a short muffled thunk" }
+      step_grass:    { job: 11e64e7f-9b16-42f7-9907-8d2c03f5768c, seconds: 0.5, prompt: "a single footstep on grass, soft rustle" }
+      step_stone:    { job: 60926a05-87cc-4888-ae4e-154016b3321c, seconds: 0.5, prompt: "a single footstep on hard stone floor, short dry tap" }
+      step_wood:     { job: e6dbfaa3-216a-47b4-bde4-bb25c3ff0536, seconds: 0.5, prompt: "a single footstep on wooden planks, short hollow knock" }
+      pickup:        { job: ba364b2a-054a-4d60-872e-05e4af079eb8, seconds: 0.5, prompt: "picking up a small item: a quick light pop" }
+      eat:           { job: d3c6dc01-891a-438a-a551-251710221160, seconds: 1.2, prompt: "a person eating: two quick crunchy bites and chewing" }
+      splash:        { job: 9c2554cb-69f7-4eb1-8d44-5d731c67b467, seconds: 1.0, prompt: "something jumping into water: a short splash" }
+      click:         { job: e5cf54e8-369c-455b-97fb-a47bd17accdd, seconds: 0.5, prompt: "soft user interface button click, clean and short" }
+      hurt:          { job: 6dd3d5fb-44b0-49d7-9162-7422d95e4545, seconds: 0.6, prompt: "a man grunting in pain from being hit, short" }
+      zombie:        { job: ad560b51-d142-449b-9b0f-a72204ca4cfd, seconds: 1.5, prompt: "a zombie's low raspy undead groan" }
+      spider:        { job: 8d6e791f-be1e-423a-a6e2-50e0d9c7b9d9, seconds: 1.2, prompt: "a giant spider's short hissing chitter" }
+      cow:           { job: 8fafc0cc-cb46-4754-a85f-cf0a911e5d8f, seconds: 1.5, prompt: "a cow mooing once" }
+      explosion:     { job: f67f6f91-0072-4473-ba3d-fd9b266b462c, seconds: 3.0, prompt: "a powerful TNT explosion: deep boom with rumble and falling debris" }
+      computer_beep: { job: e07b0fd7-a8d3-486b-830c-d0ad3aaa998b, seconds: 0.6, prompt: "a retro computer terminal startup beep, short two-tone chirp" }
+      furnace_loop:  { job: 99598866-88fc-45cb-96e0-ede7060d0a15, seconds: 3.0, prompt: "steady seamless loop of a small coal fire crackling inside a stone furnace, constant level" }
+      generator_loop: { job: 2e53ac05-f084-42e7-bf5a-1c886961258a, seconds: 3.0, prompt: "steady seamless loop of a small diesel generator engine running at constant idle, chugging hum" }
+      pumpjack_loop: { job: 57210e55-d5b1-4820-a179-81b8e50bd824, seconds: 3.0, prompt: "steady loop of an oil pumpjack working: slow rhythmic mechanical creak and clank of the rocking beam, constant level" }
+      refinery_loop: { job: 79ba1702-afd5-49f5-8793-325e6baf0b78, seconds: 3.0, prompt: "steady seamless loop of an industrial refinery: bubbling liquid in pipes with a low machine hum and soft hiss, constant level" }
+    processing: >-
+      ffmpeg: mono, gain to a mean of about -18 dB with peaks under -1 dB
+      (footsteps on grass and stone came out near -45 dB and got +20..24 dB),
+      Vorbis q4.  The four *_loop clips first had their last 0.4 s
+      crossfaded into their start (tools/craft-loop-crossfade.py) so they
+      repeat without a click.
+    shipped: >-
+      data/sounds/<name>.ogg (the generated WAVs are not kept; the job ids
+      fetch them again)
+
+  - name: music
+    tool: create_music (instrumental, 2 takes each) -> make_music_loop (2 takes)
+    date: 2026-12-18
+    cost: 42 generations (3 x 10 for the songs, 3 x 4 for the loops)
+    items:
+      day:      { song: a0858b1a-3414-48d1-a140-0415e660b9e5, loop: dd820793-d4d7-44d0-aef0-60784cbe1924, bpm: 84,
+                  style: "Calm, warm daytime exploration theme for a voxel sandbox game: a gentle felt piano melody over soft sustained string pads, a light plucked acoustic guitar arpeggio, sparse soft percussion, peaceful and open, ending on a held major chord." }
+      caves:    { song: b089d3f3-7f88-438a-b773-3135a8d121bd, loop: d199299e-c4e7-4b89-aa89-a03316ae2a4b, bpm: 68,
+                  style: "Dark, mysterious cave and night ambience music: low droning synth pads, slow echoing celesta notes, a distant deep cello line, subtle dripping-water percussion, tense but quiet, ending on a fading minor drone." }
+      industry: { song: d9891e06-2329-4fdb-a3ac-8b3a7e3640d6, loop: cb2cd8dd-9cbd-4cf1-a382-71d007e7a41e, bpm: 100,
+                  style: "Steady industrial factory theme: a rhythmic metallic percussion groove like machinery, a pulsing analog synth bass, a determined brass-like synth melody, clanking hammer hits on the off-beats, purposeful and driving, ending on a heavy final hit." }
+    notes: take 1 of every song and of every loop was used; the second takes stay in the PixelLab library
+    shipped: >-
+      data/music/<track>_intro.ogg and <track>_loop.ogg (the loop's PixelLab
+      "loop files": intro once, then the loop repeats without a gap; 48 kHz
+      Vorbis as delivered)
+
 meshy:
   - name: zombie
     tool: text-to-3d (smart topology) -> refine -> rig
@@ -112,7 +166,8 @@ meshy:
       Blocky low-poly giant cave spider: boxy dark brown body and head, eight
       angular segmented legs spread out, glowing red eyes, standing pose.
       Texture: dark brown and black hairy body, red eyes, flat colours
-    shipped: data/models/spider.glb (not rigged: Meshy rigs bipeds only; it
+    shipped: >-
+      data/models/spider.glb (not rigged, because Meshy rigs bipeds only; it
       bobs while walking)
 
   - name: cow
@@ -127,6 +182,23 @@ meshy:
       with white patches, pink snout, pale horns, dark hooves, flat colours
     shipped: data/models/cow.glb (not rigged; it bobs while walking)
 
+  - name: machine-models
+    tool: text-to-3d (smart topology) -> refine
+    model: meshy-t2.5, 3000 polygons (tank 2000)
+    date: 2026-12-18
+    cost: 60 credits (4 x preview 5 + refine 10)
+    items:
+      pumpjack:  { preview: 01a28b98-6f8d-74bc-929f-a150e27e17f1, refine: 01a28b9a-b9af-744c-aa0c-0135bf6f1986,
+                   prompt: "Low-poly stylized oil pumpjack, compact game asset fitting a cube footprint: square steel base plate, A-frame samson post, walking beam with curved horse head at the front, counterweight crank at the back, yellow painted steel with dark grey gearbox" }
+      refinery:  { preview: 01a28b98-78ca-71b0-9f59-6e61ee632837, refine: 01a28b9a-c272-74cf-a442-8fe328332603,
+                   prompt: "Low-poly stylized small oil refinery unit, compact game asset on a square base: a tall cylindrical distillation column with ladder rings, two short tanks beside it, pipes and valves connecting them, brushed steel grey with red valve wheels" }
+      generator: { preview: 01a28b98-8380-734d-b692-3555a7613344, refine: 01a28b9a-cacf-77ee-9574-01676cab7d91,
+                   prompt: "Low-poly stylized diesel combustion generator, compact boxy game asset on a square skid base: engine block with front radiator grille, vertical exhaust stack on top, control panel on one side, rust red painted steel with black and yellow hazard stripes" }
+      tank:      { preview: 01a28b98-8c3e-76e4-8915-12a15ce87253, refine: 01a28b9a-d35e-71de-a33c-47fd4b5a1b83,
+                   prompt: "Low-poly stylized upright steel storage tank, game asset: vertical cylinder with domed top and hatch, four short legs on a square base, a round pressure gauge and an outlet valve, blue-grey painted steel" }
+    processing: the embedded 2048 px base colour textures were resized to 512 px inside the GLB (tools/craft-glb-texture.py)
+    shipped: data/models/pumpjack.glb, refinery.glb, generator.glb, tank.glb
+
 totals:
-  pixellab: 50 generations
-  meshy: 50 credits
+  pixellab: 118 generations (50 art, 26 sound effects, 42 music)
+  meshy: 110 credits (50 mobs, 60 machines)

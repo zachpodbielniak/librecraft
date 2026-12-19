@@ -97,6 +97,16 @@ craft_server_get_port(
 	CraftServer *self
 );
 
+guint16
+craft_server_get_web_port(
+	CraftServer *self
+);
+
+CraftWeb *
+craft_server_get_web(
+	CraftServer *self
+);
+
 const gchar *
 craft_server_get_world_dir(
 	CraftServer *self

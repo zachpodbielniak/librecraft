@@ -1,0 +1,151 @@
+#+title: The web listener
+#+description: WebSockets for players behind an HTTPS proxy (nginx, Caddy, Cloudflare Tunnel), the status API, and routes for a future web portal
+#+authors: Zach Podbielniak
+#+categories: librecraft docs networking web
+#+created: 2026-12-19T13:30:00-0500
+#+updated: 2026-12-19T13:30:00-0500
+#+version: 0.1.0
+
+* Why
+:PROPERTIES:
+:CUSTOM_ID: why
+:END:
+The game's own port (=server.network.port=, TCP 26565) is ideal on a LAN or a server with a public address. Many hosts have neither: a home server behind a Cloudflare Tunnel, or a machine where only HTTPS is published through nginx. Such proxies forward HTTP and WebSockets, not raw TCP. So since 0.17 a server can also listen for the web: one plain-HTTP port that an HTTPS terminator in front forwards to. Players connect with =wss://play.example.com/librecraft=; the proxy does TLS and passes =ws://= to the server. The TCP port keeps working at the same time.
+
+The listener never does TLS itself: that is the proxy's job (it has the certificate and renews it). It is off by default.
+
+* Setting it up
+:PROPERTIES:
+:CUSTOM_ID: setup
+:END:
+In =server.yaml=:
+
+#+begin_src yaml
+server:
+  web:
+    enabled: true
+    bind_address: '127.0.0.1'   # the proxy runs on this machine
+    port: 26580
+    websocket_path: '/librecraft'
+    trusted_proxies:
+      - '127.0.0.1'
+      - '::1'
+#+end_src
+
+The server prints =web listener on http://127.0.0.1:26580 (players: ws://.../librecraft)= at startup. =curl http://127.0.0.1:26580/= answers with what the port is, and =/api/status= with JSON; check those before the proxy.
+
+** nginx
+The proxy must forward the WebSocket upgrade, and keep idle sockets open longer than its 60 s default (the server sends a keep-alive every 5 s and a WebSocket ping every 20 s, so 120 s is plenty):
+
+#+begin_src nginx
+server {
+	listen 443 ssl;
+	server_name play.example.com;
+	ssl_certificate     /etc/letsencrypt/live/play.example.com/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/play.example.com/privkey.pem;
+
+	location / {
+		proxy_pass http://127.0.0.1:26580;
+		proxy_http_version 1.1;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_read_timeout 120s;
+		proxy_send_timeout 120s;
+	}
+}
+#+end_src
+
+** Caddy
+Caddy forwards WebSockets and sets =X-Forwarded-For= by itself:
+
+#+begin_example
+play.example.com {
+	reverse_proxy 127.0.0.1:26580
+}
+#+end_example
+
+** Cloudflare Tunnel
+=cloudflared= runs on the server's machine and connects out to Cloudflare, so nothing is opened in the firewall. WebSockets pass through tunnels without extra settings. In the tunnel's =config.yml=:
+
+#+begin_src yaml
+tunnel: <TUNNEL-ID>
+credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
+ingress:
+  - hostname: play.example.com
+    service: http://127.0.0.1:26580
+  - service: http_status:404
+#+end_src
+
+Then =cloudflared tunnel route dns <TUNNEL> play.example.com= and run the tunnel (a quadlet or a systemd unit). Cloudflare sends =CF-Connecting-IP=, which the server trusts from =127.0.0.1= (cloudflared's address here) by default.
+
+** Joining
+[[file:../images/m11-websocket.png]]
+
+Players type =wss://play.example.com/librecraft= in Direct Connect or the server list, or start the game with =librecraft --connect wss://play.example.com/librecraft=. A =wss://= address needs GIO's TLS backend on the player's machine (=glib-networking=; =make list-deps= includes it). An address without =ws://= or =wss://= still means TCP with the SRV lookup.
+
+* The wire
+:PROPERTIES:
+:CUSTOM_ID: wire
+:END:
+- The WebSocket carries the game's byte stream unchanged: the same length-prefixed frames as TCP (see [[file:index.org::#frames][frames]]), the same compression, the same handshake and protocol version.
+- Each binary message is at most 64 KiB (=CRAFT_WEBSOCKET_MESSAGE_MAX=); a frame may span messages and a message may hold several frames. Proxies that limit message sizes never see a large one. Text messages are a protocol error.
+- Closing sends a DISCONNECT packet with the reason, then a close frame (its reason cut to 120 bytes).
+- Both sides send a WebSocket ping every 20 s, so proxies never close an idle socket; the game's own keep-alive still decides timeouts (=server.network.timeout=).
+- The server takes messages of up to 1 MiB from a peer.
+
+* Real client addresses
+:PROPERTIES:
+:CUSTOM_ID: proxies
+:END:
+Behind a proxy every connection comes from the proxy. A peer listed in =server.web.trusted_proxies= (addresses or networks, such as =10.0.0.0/8=) may name the real client, which then shows in the logs: =CF-Connecting-IP= first, then =X-Real-IP=, then the first entry of =X-Forwarded-For=. A header that is not an IP address is ignored. Headers from any other peer are ignored, so nobody can pretend to be another address by sending them. With the listener bound to =127.0.0.1= and the default list, only a proxy on the same machine is trusted.
+
+* The status API
+:PROPERTIES:
+:CUSTOM_ID: status
+:END:
+=GET /api/status= (=server.web.status_api=, on by default):
+
+#+begin_src json
+{"game":"librecraft","version":"0.17.0","protocol":6,"motd":"A librecraft server",
+ "players":{"online":3,"max":20},"paused":false,"ticks":123456}
+#+end_src
+
+For health checks (a proxy's, Uptime Kuma's), monitoring and, later, a server list that shows who is online. =GET /= answers with a line saying what the port is; any other path is a 404.
+
+* Routes: building a web portal on it
+:PROPERTIES:
+:CUSTOM_ID: routes
+:END:
+The listener is =CraftWeb= (=src/server/craft-web.c=), meant to grow into a web portal: a live map, who is online and where, server statistics. The WebSocket path and =/api/status= are its first routes; more are added the same way:
+
+#+begin_src c
+static void
+on_players(
+	CraftWeb        *web,
+	CraftWebRequest *request,
+	gpointer         user_data
+){
+	/* read a snapshot, never the world */
+	craft_web_request_respond(request, 200, "application/json", "[]", -1);
+}
+
+/* before craft_server_start() */
+craft_web_add_handler(craft_server_get_web(server), "/api/players", on_players, server, NULL);
+#+end_src
+
+The rules a portal (or a mod adding pages) follows:
+
+- *Routes are added before the server starts.* =craft_server_get_web()= returns the listener until then; it listens only with =server.web.enabled=. A route for =/= replaces the plain answer there (a portal's index page).
+- *Handlers run on the network thread.* They never touch the world, regions or sessions: those belong to the tick threads (see [[file:../architecture/threading.org][threading]]). They read thread-safe state only: =craft_server_get_stats()=, values fixed at start, and snapshots that the global tick publishes. A map is served the same way: the global tick (or the region threads, each for its chunks) hands immutable snapshots (player positions, a top-down colour per column of changed chunks) to a store the handler reads under a lock. That publisher is the part still to build.
+- *Handlers answer quickly and before returning* (=craft_web_request_respond()=; no answer is a 500). Every route and every player's WebSocket share the thread. Rendering map tiles belongs on a worker pool, with the handler serving what is ready.
+- *No libsoup in public headers.* Handlers see =CraftWebRequest= (method, path, query, headers, the real client address) and answer with a status, a type and a body, so the public API (and mods) do not depend on libsoup.
+- *Static files* (the portal's HTML, scripts and styles) are meant to come from a directory setting, served by a route that refuses paths leaving it; not built yet.
+
+* Threads and shutdown
+:PROPERTIES:
+:CUSTOM_ID: threads
+:END:
+The listener runs on the server's network thread, beside the TCP listener. libsoup's WebSocket objects are not thread safe: each lives on that thread, and =CraftWebSocketConnection= queues outgoing packets for it (sending never blocks a tick) and queues received ones for the tick, like a TCP connection. On the client, a WebSocket gets a thread of its own, which ends when the socket closes. When the server stops, the last tick closes every session; the listener then waits up to a second for those WebSockets to finish closing (so players see the reason) before it stops listening.

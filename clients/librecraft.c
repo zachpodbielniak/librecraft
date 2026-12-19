@@ -32,7 +32,7 @@ static GOptionEntry entries[] = {
 	{ "world", 'w', 0, G_OPTION_ARG_STRING, &opt_world,
 	  "Play the single-player world NAME (created when missing; default \"world\")", "NAME" },
 	{ "connect", 'C', 0, G_OPTION_ARG_STRING, &opt_connect,
-	  "Join the server at ADDRESS (host, host:port or [ipv6]:port; SRV is looked up without a port)", "ADDRESS" },
+	  "Join the server at ADDRESS (host, host:port, [ipv6]:port, or a ws:// / wss:// URL; SRV is looked up without a port)", "ADDRESS" },
 	{ "name", 'n', 0, G_OPTION_ARG_STRING, &opt_name, "Play as NAME (overrides client.player.name)", "NAME" },
 	{ "exec", 'e', 0, G_OPTION_ARG_STRING_ARRAY, &opt_exec,
 	  "Send LINE to chat once joined (a /command or a message); repeatable", "LINE" },
@@ -73,6 +73,7 @@ main(
 		"  librecraft --world castle               # straight into the single-player world \"castle\"\n"
 		"  librecraft --connect play.example.com   # SRV: _librecraft._tcp.play.example.com\n"
 		"  librecraft --connect 10.0.0.5:30000\n"
+		"  librecraft --connect wss://play.example.com/librecraft   # behind an HTTPS proxy\n"
 		"  librecraft --generate-yaml-config > ~/.config/librecraft/config.yaml\n"
 		"  librecraft --screenshot shot.png --frames 300 --view 30,-12 --exec \"/gamemode creative\"\n"
 		"\n"

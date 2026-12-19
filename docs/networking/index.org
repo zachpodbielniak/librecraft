@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs networking
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-19T13:30:00-0500
-#+version: 0.6.1
+#+updated: 2026-12-19T13:45:00-0500
+#+version: 0.7.0
 
 * Connections
 :PROPERTIES:
@@ -14,8 +14,24 @@ Every exchange goes through =CraftConnection=, a GInterface with two implementat
 
 - =CraftLocalConnection= — an in-process pair for single-player: packets are passed by reference between threads.
 - =CraftSocketConnection= — any GIO stream (TCP today). A reader thread decodes frames into a queue and a writer thread drains the send queue, so the simulation never blocks on the network. TCP_NODELAY is set. Closing sends a disconnect packet with the reason before the stream ends.
+- =CraftWebSocketConnection= (0.17) — a WebSocket, for servers behind an HTTPS proxy: the same frames as TCP, carried as a byte stream in binary messages of at most 64 KiB (a frame may span messages). See [[file:web.org][the web listener]].
+
+A connection records why it closed before it reports itself closed (=craft_connection_set_close_reason()=), so a thread that sees it closed always finds the reason.
 
 The simulation polls (=craft_connection_receive(conn, 0)=) at the start of each tick; sending never blocks.
+
+* Addresses
+:PROPERTIES:
+:CUSTOM_ID: addresses
+:END:
+What a player types (=--connect=, Direct Connect, the server list):
+
+| Address | Connects |
+|---------+----------|
+| =host= | TCP; port from the =_librecraft._tcp.host= SRV record, else 26565 |
+| =host:port=, =[ipv6]:port= | TCP to that port, no SRV |
+| =ws://host[:port]/path= | a WebSocket to a server's web listener (plain) |
+| =wss://host[:port]/path= | a WebSocket over TLS, through an HTTPS proxy; needs glib-networking |
 
 * Frames
 :PROPERTIES:

@@ -11,6 +11,7 @@
  */
 
 #include <librecraft.h>
+#include <libsoup/soup.h>
 
 #include <glib/gstdio.h>
 #include <math.h>
@@ -446,6 +447,185 @@ test_pause(void)
 	bot_free(alice);
 	craft_server_stop(server, "test over");
 	rm_rf(dir);
+}
+
+/* ── the web listener ────────────────────────────────────────────────── */
+
+static void
+on_ws_connected(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      data
+){
+	CraftConnection **out = data;
+	g_autoptr(GError) error = NULL;
+
+	(void)source;
+	*out = craft_websocket_connection_connect_finish(result, &error);
+	g_assert_no_error(error);
+}
+
+/* GET http://127.0.0.1:PORT/PATH, optionally with one extra header; the body */
+static gchar *
+http_get(
+	guint16      port,
+	const gchar *path,
+	const gchar *header,
+	const gchar *value,
+	guint       *out_status
+){
+	g_autoptr(SoupSession) session = soup_session_new();
+	g_autofree gchar *url = g_strdup_printf("http://127.0.0.1:%u%s", port, path);
+	g_autoptr(SoupMessage) msg = soup_message_new(SOUP_METHOD_GET, url);
+	g_autoptr(GBytes) body = NULL;
+	g_autoptr(GError) error = NULL;
+
+	if (header != NULL)
+		soup_message_headers_replace(soup_message_get_request_headers(msg), header, value);
+	body = soup_session_send_and_read(session, msg, NULL, &error);
+	g_assert_no_error(error);
+	if (out_status != NULL)
+		*out_status = soup_message_get_status(msg);
+	return g_strndup(g_bytes_get_data(body, NULL), g_bytes_get_size(body));
+}
+
+/*
+ * the protocol over a WebSocket (ws://, as an HTTPS proxy forwards it):
+ * joining, chunks, a packet far larger than one message (a 300 KB chat
+ * line, split and joined again), /api/status, and the server's stop
+ * reaching the player as a reason
+ */
+static void
+test_websocket(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *url = NULL;
+	g_autofree gchar *status = NULL;
+	g_autofree gchar *big = NULL;
+	CraftConnection *conn = NULL;
+	guint code = 0;
+	Bot *b;
+
+	g_assert_true(craft_config_set_boolean(config, "server.web.enabled", TRUE, &error));
+	g_assert_true(craft_config_set_int(config, "server.web.port", 0, &error));
+	g_assert_true(craft_config_set_string(config, "server.motd", "web test", &error));
+	server = craft_server_new(config, dir);
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	g_assert_cmpuint(craft_server_get_web_port(server), >, 0);
+
+	url = g_strdup_printf("ws://127.0.0.1:%u%s", craft_server_get_web_port(server), CRAFT_WEBSOCKET_PATH);
+	g_assert_true(craft_websocket_address_is_url(url));
+	g_assert_true(craft_websocket_address_is_url("  WSS://example.com/librecraft"));
+	g_assert_false(craft_websocket_address_is_url("example.com:26565"));
+	craft_websocket_connection_connect_async(url, 5, 256, NULL, on_ws_connected, &conn);
+	while (conn == NULL)
+		g_main_context_iteration(NULL, TRUE);
+	b = bot_new(conn);
+	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION,
+	                                                       "Webby", "test"));
+	WAIT_FOR(b, b->id != 0);
+	WAIT_FOR(b, g_hash_table_size(b->chunks) > 10);
+
+	/* 300 KB in one packet: five messages on the wire; the server cuts chat to 256 */
+	big = g_strnfill(300 * 1024, 'w');
+	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", big));
+	WAIT_FOR(b, chat_contains(b, "<Webby> wwwwwwww"));
+
+	/* the status API */
+	status = http_get(craft_server_get_web_port(server), "/api/status", NULL, NULL, &code);
+	g_assert_cmpuint(code, ==, 200);
+	g_assert_nonnull(strstr(status, "\"game\":\"librecraft\""));
+	g_assert_nonnull(strstr(status, "\"motd\":\"web test\""));
+	g_assert_nonnull(strstr(status, "\"online\":1"));
+	{
+		g_autofree gchar *missing = http_get(craft_server_get_web_port(server), "/nothing", NULL, NULL, &code);
+
+		g_assert_cmpuint(code, ==, 404);
+	}
+
+	/* stopping tells the player why, through the WebSocket */
+	craft_server_stop(server, "test over");
+	WAIT_FOR(b, craft_connection_is_closed(b->conn));
+	g_assert_nonnull(strstr(craft_connection_get_close_reason(b->conn), "test over"));
+	bot_free(b);
+	rm_rf(dir);
+}
+
+/* answers with the client's address as the listener sees it */
+static void
+on_who(
+	CraftWeb        *web,
+	CraftWebRequest *request,
+	gpointer         user_data
+){
+	(void)web;
+	(void)user_data;
+	craft_web_request_respond(request, 200, "text/plain", craft_web_request_get_remote_address(request), -1);
+}
+
+static gpointer
+run_context(
+	gpointer data
+){
+	GMainLoop *loop = data;
+
+	g_main_context_push_thread_default(g_main_loop_get_context(loop));
+	g_main_loop_run(loop);
+	g_main_context_pop_thread_default(g_main_loop_get_context(loop));
+	return NULL;
+}
+
+/*
+ * routes and trusted proxies on a bare listener: a trusted peer names the
+ * client (CF-Connecting-IP first, then X-Forwarded-For's first entry), an
+ * untrusted one cannot, and a header that is no address is ignored
+ */
+static void
+test_web_routes(void)
+{
+	static const gchar *const local[] = { "127.0.0.1", NULL };
+	static const gchar *const elsewhere[] = { "10.0.0.0/8", "::1", NULL };
+	g_autoptr(GMainContext) context = g_main_context_new();
+	g_autoptr(GMainLoop) loop = g_main_loop_new(context, FALSE);
+	g_autoptr(GError) error = NULL;
+	GThread *thread;
+	guint16 port;
+	guint i;
+
+	for (i = 0; i < 2; i++)
+	{
+		g_autoptr(CraftWeb) web = craft_web_new();
+		g_autofree gchar *plain = NULL;
+		g_autofree gchar *cf = NULL;
+		g_autofree gchar *xff = NULL;
+		g_autofree gchar *junk = NULL;
+
+		craft_web_set_trusted_proxies(web, i == 0 ? local : elsewhere);
+		craft_web_add_handler(web, "/who", on_who, NULL, NULL);
+		g_assert_true(craft_web_has_handler(web, "/who"));
+		g_assert_false(craft_web_has_handler(web, "/"));
+		g_assert_true(craft_web_listen(web, context, "127.0.0.1", 0, &error));
+		g_assert_no_error(error);
+		port = craft_web_get_port(web);
+		thread = g_thread_new("web-test", run_context, loop);
+
+		plain = http_get(port, "/who", NULL, NULL, NULL);
+		cf = http_get(port, "/who", "CF-Connecting-IP", "203.0.113.7", NULL);
+		xff = http_get(port, "/who", "X-Forwarded-For", "198.51.100.4, 10.1.2.3", NULL);
+		junk = http_get(port, "/who", "X-Forwarded-For", "evil; drop", NULL);
+		g_assert_cmpstr(plain, ==, "127.0.0.1");
+		g_assert_cmpstr(cf, ==, i == 0 ? "203.0.113.7" : "127.0.0.1");
+		g_assert_cmpstr(xff, ==, i == 0 ? "198.51.100.4" : "127.0.0.1");
+		g_assert_cmpstr(junk, ==, "127.0.0.1");
+
+		craft_web_stop(web, 200);
+		g_main_loop_quit(loop);
+		g_thread_join(thread);
+	}
 }
 
 /* edits survive a restart; the editor files are written */
@@ -947,6 +1127,8 @@ main(
 	g_test_add_func("/server/regions", test_regions);
 	g_test_add_func("/server/region-lag", test_region_lag);
 	g_test_add_func("/server/tcp", test_tcp);
+	g_test_add_func("/server/websocket", test_websocket);
+	g_test_add_func("/server/web-routes", test_web_routes);
 	g_test_add_func("/server/world-edit", test_world_edit);
 	g_test_add_func("/server/overworld-rvworld", test_overworld_rvworld);
 	return g_test_run();

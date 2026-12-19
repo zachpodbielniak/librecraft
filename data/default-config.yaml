@@ -343,6 +343,35 @@ server:
       # Default: "". Needs a restart.
       key: ""
 
+  # The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Caddy, a Cloudflare Tunnel). Players connect with a WebSocket (wss://your.domain/librecraft through the proxy); /api/status answers health checks. A future web portal (a live map) will be served here too.
+  web:
+
+    # Listen for the web (the TCP port keeps working either way).
+    # true or false. Default: false. Needs a restart.
+    enabled: false
+
+    # Address the web listener binds: 127.0.0.1 for a proxy on this machine (cloudflared, nginx), `::` for every address.
+    # Default: "127.0.0.1". Needs a restart.
+    bind_address: "127.0.0.1"
+
+    # HTTP port; 0 picks a free one (printed at startup). Point the proxy at http://127.0.0.1:PORT (it must forward WebSocket upgrades).
+    # Range 0 to 65535. Default: 26580. Needs a restart.
+    port: 26580
+
+    # Path players connect to: ws://HOST:PORT/librecraft directly, or wss://your.domain/librecraft through the proxy.
+    # Default: "/librecraft". Needs a restart.
+    websocket_path: "/librecraft"
+
+    # Answer GET /api/status with JSON (version, protocol, motd, players online), for health checks and monitoring.
+    # true or false. Default: true. Needs a restart.
+    status_api: true
+
+    # Proxies (addresses or networks such as 10.0.0.0/8) allowed to name the real client in CF-Connecting-IP, X-Real-IP or X-Forwarded-For; the logs then show the player's address instead of the proxy's. Headers from anyone else are ignored.
+    # A list of strings. Default: empty. Needs a restart.
+    trusted_proxies:
+      - "127.0.0.1"
+      - "::1"
+
   # The world a dedicated server plays, and defaults for new worlds. Height limits are fixed when a world is created.
   world:
 

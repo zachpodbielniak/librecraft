@@ -308,6 +308,8 @@ struct _CraftServer
 	GMainLoop              *net_loop;
 	GThread                *net_thread;
 	GSocketService         *service;
+	CraftWeb               *web;          /* (owned) (nullable) server.web: WebSockets and routes */
+	gchar                  *web_motd;     /* (owned) server.motd as read at start, for /api/status */
 };
 
 /* sections and keys */

@@ -14,7 +14,8 @@ src/common/net/             CraftPacket, CraftConnection (GInterface) + local/so
 src/common/world/           block registry, CraftWorldGenerator, level.yaml (CraftLevelInfo), world lock, CraftWorldEdit,
                             backups (.tar.zst) and the format upgrade chain
 src/common/mod/             CraftModHost and CraftMod: discovery, sides, crispy compilation, the shared-mod handshake
-src/server/                 CraftServer (global tick), tick regions, sessions, block entities, machines, computers
+src/server/                 CraftServer (global tick), tick regions, sessions, block entities, machines, computers,
+                            CraftWeb (the web listener: WebSockets behind an HTTPS proxy, /api/status, portal routes)
 src/client/                 CraftClient (window, player, HUD), integrated server hookup
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)

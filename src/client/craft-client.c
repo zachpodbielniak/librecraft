@@ -483,13 +483,52 @@ on_connected(
 	g_object_unref(self);
 }
 
+/* a WebSocket address connected (or failed) */
+static void
+on_websocket_connected(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      user_data
+){
+	CraftClient *self = user_data;
+	g_autoptr(GError) error = NULL;
+	CraftConnection *conn;
+
+	(void)source;
+	conn = craft_websocket_connection_connect_finish(result, &error);
+	if (conn == NULL)
+	{
+		if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+		{
+			g_autofree gchar *msg = g_strdup_printf("Could not connect to %s: %s", self->address, error->message);
+
+			set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
+		}
+		g_object_unref(self);
+		return;
+	}
+	/* cancelled while the handshake finished: the menu moved on */
+	if (g_cancellable_is_cancelled(self->cancellable) || self->state != CRAFT_CLIENT_CONNECTING)
+	{
+		craft_connection_close(conn, "cancelled");
+		g_object_unref(conn);
+		g_object_unref(self);
+		return;
+	}
+	self->conn = conn;
+	send_hello(self);
+	g_object_unref(self);
+}
+
 /**
  * craft_client_connect:
  * @self: a new client
- * @address: `host`, `host:port` or `[ipv6]:port`
+ * @address: `host`, `host:port`, `[ipv6]:port`, or a `ws://` / `wss://`
+ *   URL (a server's web listener, usually behind an HTTPS proxy)
  *
  * Connects in the background (the window shows progress): the SRV record
- * `_librecraft._tcp.<host>` is used when no port is given.
+ * `_librecraft._tcp.<host>` is used when no port is given.  A WebSocket
+ * URL is connected to as written (no SRV).
  */
 void
 craft_client_connect(
@@ -506,6 +545,14 @@ craft_client_connect(
 	msg = g_strdup_printf("Connecting to %s...", address);
 	set_status(self, CRAFT_CLIENT_CONNECTING, msg);
 	craft_config_set_string(self->config, "client.multiplayer.last_server", address, NULL);
+	if (craft_websocket_address_is_url(address))
+	{
+		craft_websocket_connection_connect_async(address,
+		                                         (guint)craft_config_get_int(self->config,
+		                                                                     "client.multiplayer.connect_timeout"),
+		                                         256, self->cancellable, on_websocket_connected, g_object_ref(self));
+		return;
+	}
 	craft_server_address_connect_async(address, craft_config_get_boolean(self->config, "client.multiplayer.resolve_srv"),
 	                                (guint)craft_config_get_int(self->config, "client.multiplayer.connect_timeout"),
 	                                self->cancellable, on_connected, g_object_ref(self));

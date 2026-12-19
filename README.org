@@ -94,6 +94,8 @@ _librecraft._tcp.example.com. 3600 IN SRV 0 5 30000 mc.example.com.
 
 Players then type =example.com=; without a record the client uses port 26565. Type =help= on the server's console for its commands; SIGINT and SIGTERM save and stop it. See [[file:docs/networking/index.org][networking]].
 
+Behind HTTPS instead (nginx, Caddy or a Cloudflare Tunnel in front): turn on the web listener (=server.web.enabled: true=, plain HTTP on 127.0.0.1:26580), point the proxy at it, and players join =wss://play.example.com/librecraft=. =/api/status= answers health checks. See [[file:docs/networking/web.org][the web listener]].
+
 * Configuration
 :PROPERTIES:
 :CUSTOM_ID: configuration

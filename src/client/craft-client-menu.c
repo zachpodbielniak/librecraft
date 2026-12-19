@@ -1513,7 +1513,7 @@ screen_servers(
 	}
 	EndScissorMode();
 	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
-	text_wrapped("Addresses: host, host:port or [ipv6]:port. Without a port the _librecraft._tcp SRV record is used.",
+	text_wrapped("Addresses: host, host:port, [ipv6]:port, or wss://host/path for a server behind an HTTPS proxy. Without a port the _librecraft._tcp SRV record is used.",
 	             self->width / 2, bottom + 4 * u, list_w, 8 * u, (Color){ 170, 170, 175, 255 });
 
 	y = bottom + 32 * u;
@@ -1559,7 +1559,7 @@ screen_edit_server(
 	tab_between(m, order, G_N_ELEMENTS(order));
 	y = form_field(self, y, "Server Name", FIELD_SERVER_NAME, "librecraft server");
 	y = form_field(self, y, "Server Address", FIELD_SERVER_ADDRESS, "play.example.com");
-	help_line(m, "A hostname alone uses its SRV record for the port", self->width / 2, y);
+	help_line(m, "A hostname alone uses its SRV record; wss://host/path goes through HTTPS", self->width / 2, y);
 
 	y = self->height - 30 * u;
 	if ((button(self, row_rect(self, y, bw, 2, 0), "Done", *addr != '\0') || (IsKeyPressed(KEY_ENTER) && *addr != '\0')))
@@ -1642,7 +1642,7 @@ screen_direct_connect(
 	draw_background(self, 150);
 	draw_title_bar(self, "Direct Connect");
 	y = form_field(self, y, "Server Address", FIELD_DIRECT, "play.example.com");
-	help_line(m, "host, host:port or [ipv6]:port", self->width / 2, y);
+	help_line(m, "host, host:port, [ipv6]:port or wss://host/path", self->width / 2, y);
 
 	y = self->height - 30 * u;
 	if ((button(self, row_rect(self, y, bw, 2, 0), "Join Server", *addr != '\0') ||

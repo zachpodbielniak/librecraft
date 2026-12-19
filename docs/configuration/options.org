@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.16.2
+#+version: 0.17.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -153,6 +153,17 @@ Encrypt connections with TLS.
 - =server.network.tls.enabled= (boolean, default =false=, restart) :: Require TLS; clients connect with TLS automatically when the server asks.
 - =server.network.tls.certificate= (string, default =""=, restart) :: PEM certificate chain file.
 - =server.network.tls.key= (string, default =""=, restart) :: PEM private key file.
+
+** =server.web=
+
+The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Caddy, a Cloudflare Tunnel). Players connect with a WebSocket (wss://your.domain/librecraft through the proxy); /api/status answers health checks. A future web portal (a live map) will be served here too.
+
+- =server.web.enabled= (boolean, default =false=, restart) :: Listen for the web (the TCP port keeps working either way).
+- =server.web.bind_address= (string, default =127.0.0.1=, restart) :: Address the web listener binds: 127.0.0.1 for a proxy on this machine (cloudflared, nginx), `::` for every address.
+- =server.web.port= (integer, 0 to 65535, default =26580=, restart) :: HTTP port; 0 picks a free one (printed at startup). Point the proxy at http://127.0.0.1:PORT (it must forward WebSocket upgrades).
+- =server.web.websocket_path= (string, default =/librecraft=, restart) :: Path players connect to: ws://HOST:PORT/librecraft directly, or wss://your.domain/librecraft through the proxy.
+- =server.web.status_api= (boolean, default =true=, restart) :: Answer GET /api/status with JSON (version, protocol, motd, players online), for health checks and monitoring.
+- =server.web.trusted_proxies= (list, default empty, restart) :: Proxies (addresses or networks such as 10.0.0.0/8) allowed to name the real client in CF-Connecting-IP, X-Real-IP or X-Forwarded-For; the logs then show the player's address instead of the proxy's. Headers from anyone else are ignored.
 
 ** =server.world=
 

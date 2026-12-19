@@ -30,6 +30,7 @@
  */
 
 #include "craft-server-private.h"
+#include <json-glib/json-glib.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -2726,6 +2727,138 @@ on_incoming(
 	return TRUE;
 }
 
+/* ── the web listener ────────────────────────────────────────────────── */
+
+/* a player's WebSocket finished its handshake: queued like a TCP connection */
+static void
+on_web_connection(
+	CraftWeb        *web,
+	CraftConnection *connection,
+	gpointer         user_data
+){
+	CraftServer *self = user_data;
+
+	(void)web;
+	g_async_queue_push(self->incoming, g_object_ref(connection));
+}
+
+/*
+ * on_status:
+ *
+ * GET /api/status, on the network thread: only thread-safe state (the
+ * statistics snapshot, the pause flag, values fixed at start).
+ */
+static void
+on_status(
+	CraftWeb        *web,
+	CraftWebRequest *request,
+	gpointer         user_data
+){
+	CraftServer *self = user_data;
+	g_autoptr(JsonBuilder) b = json_builder_new();
+	g_autoptr(JsonGenerator) gen = json_generator_new();
+	g_autoptr(JsonNode) root = NULL;
+	g_autofree gchar *text = NULL;
+	CraftServerStats stats;
+
+	(void)web;
+	if (g_strcmp0(craft_web_request_get_method(request), "GET") != 0 &&
+	    g_strcmp0(craft_web_request_get_method(request), "HEAD") != 0)
+	{
+		craft_web_request_respond(request, 405, "text/plain", "GET only\n", -1);
+		return;
+	}
+	craft_server_get_stats(self, &stats);
+	json_builder_begin_object(b);
+	json_builder_set_member_name(b, "game");
+	json_builder_add_string_value(b, "librecraft");
+	json_builder_set_member_name(b, "version");
+	json_builder_add_string_value(b, CRAFT_VERSION_STRING);
+	json_builder_set_member_name(b, "protocol");
+	json_builder_add_int_value(b, CRAFT_PROTOCOL_VERSION);
+	json_builder_set_member_name(b, "motd");
+	json_builder_add_string_value(b, self->web_motd);
+	json_builder_set_member_name(b, "players");
+	json_builder_begin_object(b);
+	json_builder_set_member_name(b, "online");
+	json_builder_add_int_value(b, stats.players);
+	json_builder_set_member_name(b, "max");
+	json_builder_add_int_value(b, self->max_players);
+	json_builder_end_object(b);
+	json_builder_set_member_name(b, "paused");
+	json_builder_add_boolean_value(b, craft_server_is_paused(self));
+	json_builder_set_member_name(b, "ticks");
+	json_builder_add_int_value(b, (gint64)stats.ticks);
+	json_builder_end_object(b);
+	root = json_builder_get_root(b);
+	json_generator_set_root(gen, root);
+	text = json_generator_to_data(gen, NULL);
+	craft_web_request_respond(request, 200, "application/json", text, -1);
+}
+
+/* GET /: what this port is (for checking a proxy's setup by hand) */
+static void
+on_root(
+	CraftWeb        *web,
+	CraftWebRequest *request,
+	gpointer         user_data
+){
+	CraftServer *self = user_data;
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *text = NULL;
+
+	(void)web;
+	if (g_strcmp0(craft_web_request_get_path(request), "/") != 0)
+	{
+		craft_web_request_respond(request, 404, "text/plain", "not found\n", -1);
+		return;
+	}
+	path = craft_config_get_string(self->config, "server.web.websocket_path");
+	text = g_strdup_printf("librecraft %s server.\nPlayers connect with wss://THIS-HOST%s (or ws:// without TLS).\n",
+	                       CRAFT_VERSION_STRING, path);
+	craft_web_request_respond(request, 200, "text/plain; charset=utf-8", text, -1);
+}
+
+/*
+ * start_web:
+ *
+ * The web listener (server.web), on the network thread's context before
+ * that thread starts: the WebSocket path, /api/status and /.
+ */
+static gboolean
+start_web(
+	CraftServer  *self,
+	GError      **error
+){
+	g_autofree gchar *bind = craft_config_get_string(self->config, "server.web.bind_address");
+	g_autofree gchar *path = craft_config_get_string(self->config, "server.web.websocket_path");
+	g_auto(GStrv) proxies = craft_config_get_string_list(self->config, "server.web.trusted_proxies");
+	guint16 port = (guint16)craft_config_get_int(self->config, "server.web.port");
+
+	if (path == NULL || path[0] != '/')
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG, "server.web.websocket_path must start with /");
+		return FALSE;
+	}
+	self->web_motd = craft_config_get_string(self->config, "server.motd");
+	if (self->web == NULL)
+		self->web = craft_web_new();
+	craft_web_set_trusted_proxies(self->web, (const gchar * const *)proxies);
+	craft_web_add_websocket(self->web, path, self->compress_threshold, on_web_connection, self, NULL);
+	if (craft_config_get_boolean(self->config, "server.web.status_api"))
+		craft_web_add_handler(self->web, "/api/status", on_status, self, NULL);
+	/* a page someone added for / (a portal) wins over the plain answer */
+	if (!craft_web_has_handler(self->web, "/"))
+		craft_web_add_handler(self->web, "/", on_root, self, NULL);
+	if (!craft_web_listen(self->web, self->net_context, bind, port, error))
+	{
+		g_clear_object(&self->web);
+		return FALSE;
+	}
+	g_message("web listener on http://%s:%u (players: ws://...%s)", bind, craft_web_get_port(self->web), path);
+	return TRUE;
+}
+
 static gpointer
 net_main(
 	gpointer data
@@ -2777,6 +2910,13 @@ start_listener(
 	g_signal_connect(self->service, "incoming", G_CALLBACK(on_incoming), self);
 	g_socket_service_start(self->service);
 	g_main_context_pop_thread_default(self->net_context);
+	/* the web listener shares the network thread; set up before it runs */
+	if (craft_config_get_boolean(self->config, "server.web.enabled") && !start_web(self, error))
+	{
+		g_socket_service_stop(self->service);
+		g_socket_listener_close(G_SOCKET_LISTENER(self->service));
+		return FALSE;
+	}
 	self->net_thread = g_thread_new("craft-net-listen", net_main, self);
 	g_message("listening on %s port %u", bind, self->port);
 	return TRUE;
@@ -2800,6 +2940,8 @@ craft_server_finalize(
 ){
 	CraftServer *self = CRAFT_SERVER(object);
 
+	g_clear_object(&self->web);
+	g_free(self->web_motd);
 	g_clear_object(&self->config);
 	g_clear_object(&self->recipes);
 	g_clear_object(&self->smelting);
@@ -3056,8 +3198,12 @@ craft_server_stop(
 	{
 		g_socket_service_stop(self->service);
 		g_socket_listener_close(G_SOCKET_LISTENER(self->service));
+		/* WebSockets told to close by the last tick get a moment to say so */
+		if (self->web != NULL)
+			craft_web_stop(self->web, 1000);
 		g_main_loop_quit(self->net_loop);
 		g_thread_join(g_steal_pointer(&self->net_thread));
+		g_clear_object(&self->web);
 		g_clear_object(&self->service);
 		g_clear_pointer(&self->net_loop, g_main_loop_unref);
 		g_clear_pointer(&self->net_context, g_main_context_unref);
@@ -3177,6 +3323,42 @@ craft_server_get_port(
 ){
 	g_return_val_if_fail(CRAFT_IS_SERVER(self), 0);
 	return self->port;
+}
+
+/**
+ * craft_server_get_web_port:
+ * @self: a server
+ *
+ * Returns: the web listener's port (server.web), 0 when it is off
+ */
+guint16
+craft_server_get_web_port(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), 0);
+	return (self->web != NULL) ? craft_web_get_port(self->web) : 0;
+}
+
+/**
+ * craft_server_get_web:
+ * @self: a running server
+ *
+ * The web listener, for adding routes (a web portal's pages and JSON, a
+ * mod's): add them before craft_server_start(); they are served when
+ * server.web.enabled is on (otherwise the listener never listens).  See
+ * #CraftWebHandler for what a route may touch.
+ *
+ * Returns: (transfer none) (nullable): the listener; %NULL once started
+ *   without server.web.enabled
+ */
+CraftWeb *
+craft_server_get_web(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), NULL);
+	if (self->web == NULL && self->tick_thread == NULL)
+		self->web = craft_web_new();
+	return self->web;
 }
 
 /**

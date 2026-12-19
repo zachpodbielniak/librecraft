@@ -75,6 +75,76 @@ key_code(
 }
 
 /**
+ * craft_client_key_option: (skip)
+ * @key: an action
+ *
+ * Returns: (transfer none): its client.controls.keys option
+ */
+const gchar *
+craft_client_key_option(
+	CraftKey key
+){
+	g_return_val_if_fail(key < CRAFT_N_KEYS, NULL);
+	return key_options[key];
+}
+
+/**
+ * craft_client_key_name: (skip)
+ * @code: a raylib key, or a mouse button + 1000
+ *
+ * The configuration name of a key: what key_code() reads back.
+ *
+ * Returns: (transfer full) (nullable): the name, or %NULL for a key the
+ *   configuration cannot name
+ */
+gchar *
+craft_client_key_name(
+	gint code
+){
+	guint i;
+
+	if (code >= KEY_A && code <= KEY_Z)
+		return g_strdup_printf("%c", 'A' + (code - KEY_A));
+	if (code >= KEY_ZERO && code <= KEY_NINE)
+		return g_strdup_printf("%c", '0' + (code - KEY_ZERO));
+	for (i = 0; i < G_N_ELEMENTS(key_names); i++)
+		if (key_names[i].code == code)
+			return g_strdup(key_names[i].name);
+	return NULL;
+}
+
+/**
+ * craft_client_poll_binding: (skip)
+ *
+ * For rebinding: the key or mouse button that went down this frame, when
+ * the configuration can name it.  Escape is not offered (it leaves
+ * menus).
+ *
+ * Returns: its code, or -1
+ */
+gint
+craft_client_poll_binding(void)
+{
+	gint key;
+	gint b;
+
+	for (b = MOUSE_BUTTON_LEFT; b <= MOUSE_BUTTON_MIDDLE; b++)
+		if (IsMouseButtonPressed(b))
+			return MOUSE_BASE + b;
+	while ((key = GetKeyPressed()) != 0)
+	{
+		g_autofree gchar *name = NULL;
+
+		if (key == KEY_ESCAPE)
+			continue;
+		name = craft_client_key_name(key);
+		if (name != NULL)
+			return key;
+	}
+	return -1;
+}
+
+/**
  * craft_client_load_keys: (skip)
  * @self: the client
  *
@@ -675,7 +745,14 @@ craft_client_update_player(
 ){
 	gint64 now = g_get_monotonic_time();
 
-	if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->view_forced)
+	if (self->cursor_locked && self->look_settle > 0)
+	{
+		/* capturing the cursor moves it to the window's centre: that
+		 * jump is not the player looking around */
+		self->look_settle--;
+		(void)GetMouseDelta();
+	}
+	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->view_forced)
 	{
 		Vector2 md = GetMouseDelta();
 

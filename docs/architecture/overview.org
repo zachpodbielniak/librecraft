@@ -27,6 +27,24 @@ The server never calls the renderer, so a dedicated server and server-side mods 
 :END:
 Playing alone starts an CraftServer inside the client process, on its own threads, and connects to it through an in-process CraftConnection pair (=craft_local_connection_new_pair()=): packets cross threads by reference without serialisation. Everything else (the protocol, validation, saving, tick regions) is the same code a dedicated server runs, so single-player can never drift from multiplayer. =client.integrated_server.open_to_lan= also opens the network listener.
 
+* The client's sessions
+:PROPERTIES:
+:CUSTOM_ID: client-sessions
+:END:
+One window and one CraftClient serve any number of worlds in a row: the title menu starts a world, the pause menu leaves it, the menu starts another. The client's state is one of
+
+| State | Shown | Left by |
+|-------+-------+---------|
+| =MENU= | the title menu and its screens (=src/client/craft-client-menu.c=) | Play, Create, Join |
+| =CONNECTING= | "Loading the world..." or "Connecting to..." with Cancel | the server's welcome (=PLAYING=), an error (=DISCONNECTED=), Cancel (=LEAVING=) |
+| =PLAYING= | the world; paused, the game menu over it | Save and Quit / Disconnect (=LEAVING=), the server closing (=DISCONNECTED=) |
+| =DISCONNECTED= | why, with Back to Title | Back (=LEAVING=) |
+| =LEAVING= | "Saving the world..." | the reset, then =MENU= |
+
+Starting a world (opening and upgrading it, finding a spawn) and leaving one (the integrated server saving) block, so the menu only asks for them (=craft_client_request_world()=, =craft_client_request_leave()=): the frame that shows the status is presented first, and the work runs right after it (=run_pending()=). Leaving resets the session: the connection and the integrated server end, every chunk is removed through the world (its signals drop the meshes and the light), and the player, inventory, chat and entities are forgotten. The window, the GPU resources, the block registry and the mods stay. Chunk decodes still on the pool when a session ends land later and are dropped, since their serials are gone.
+
+The world list is =craft_saves_*()= (=src/common/world/craft-saves.c=): describing a save only reads it, and renaming, backing up and deleting all take the world's =session.lock= first, so a world open in a server or the editor is never changed under it.
+
 * Dependencies
 :PROPERTIES:
 :CUSTOM_ID: dependencies

@@ -16,8 +16,15 @@
  *
  * client.display.gui_scale, or one picked from the window height.
  */
-static gint
-gui_scale(
+/**
+ * craft_client_gui_scale: (skip)
+ * @self: the client
+ *
+ * Returns: client.display.gui_scale, or one picked from the window
+ *   height when it is 0 (auto)
+ */
+gint
+craft_client_gui_scale(
 	CraftClient *self
 ){
 	gint s = (gint)craft_config_get_int(self->config, "client.display.gui_scale");
@@ -25,6 +32,13 @@ gui_scale(
 	if (s > 0)
 		return s;
 	return MAX(1, self->height / 540);
+}
+
+static gint
+gui_scale(
+	CraftClient *self
+){
+	return craft_client_gui_scale(self);
 }
 
 static void
@@ -913,20 +927,9 @@ craft_client_draw_hud(
 	gint cx = self->width / 2;
 	gint cy = self->height / 2;
 
+	/* out of a world the menu draws everything (craft-client-menu.c) */
 	if (self->state != CRAFT_CLIENT_PLAYING)
-	{
-		const gchar *text = self->status != NULL ? self->status : "";
-		gint w = MeasureText(text, 12 * scale);
-
-		ClearBackground((Color){ 24, 26, 32, 255 });
-		draw_text_shadow("librecraft", (self->width - MeasureText("librecraft", 30 * scale)) / 2,
-		                 self->height / 3, 30 * scale, (Color){ 120, 200, 110, 255 });
-		draw_text_shadow(text, (self->width - w) / 2, self->height / 2, 12 * scale, RAYWHITE);
-		if (self->state == CRAFT_CLIENT_DISCONNECTED)
-			draw_text_shadow("press Escape to quit", (self->width - MeasureText("press Escape to quit", 9 * scale)) / 2,
-			                 self->height / 2 + 24 * scale, 9 * scale, (Color){ 200, 200, 200, 255 });
 		return;
-	}
 
 	draw_name_tags(self, scale);
 	/* crosshair */
@@ -953,16 +956,5 @@ craft_client_draw_hud(
 		                 RAYWHITE);
 		draw_text_shadow(t2, (self->width - MeasureText(t2, 10 * scale)) / 2, self->height / 2 + 4 * scale, 10 * scale,
 		                 RAYWHITE);
-	}
-	if (self->paused)
-	{
-		const gchar *t1 = "Paused";
-		const gchar *t2 = "Escape: back to the game    Q: save and quit";
-
-		DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 140 });
-		draw_text_shadow(t1, (self->width - MeasureText(t1, 24 * scale)) / 2, self->height / 2 - 30 * scale,
-		                 24 * scale, RAYWHITE);
-		draw_text_shadow(t2, (self->width - MeasureText(t2, 10 * scale)) / 2, self->height / 2 + 10 * scale,
-		                 10 * scale, (Color){ 220, 220, 220, 255 });
 	}
 }

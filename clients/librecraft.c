@@ -20,6 +20,8 @@ static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
 static gboolean  opt_show_debug = FALSE;
 static gboolean  opt_no_audio = FALSE;
+static gchar    *opt_menu = NULL;
+static gboolean  opt_show_pause = FALSE;
 static gboolean  opt_generate = FALSE;
 static gboolean  opt_version = FALSE;
 static gboolean  opt_license = FALSE;
@@ -40,6 +42,9 @@ static GOptionEntry entries[] = {
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
 	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
 	{ "show-debug", 0, 0, G_OPTION_ARG_NONE, &opt_show_debug, "Show the F3 debug overlay (for screenshots)", NULL },
+	{ "menu", 0, 0, G_OPTION_ARG_STRING, &opt_menu,
+	  "Open on a menu screen: title, worlds, new-world, multiplayer, direct-connect, settings (for screenshots)", "SCREEN" },
+	{ "show-pause", 0, 0, G_OPTION_ARG_NONE, &opt_show_pause, "Open the pause menu once joined (for screenshots)", NULL },
 	{ "no-audio", 0, 0, G_OPTION_ARG_NONE, &opt_no_audio, "Open no audio device: play silently (tests, screenshots); the settings are untouched", NULL },
 	{ "generate-yaml-config", 0, 0, G_OPTION_ARG_NONE, &opt_generate,
 	  "Print the complete commented default configuration and exit", NULL },
@@ -64,8 +69,8 @@ main(
 	g_option_context_add_main_entries(ctx, entries, NULL);
 	g_option_context_set_description(ctx,
 		"Examples:\n"
-		"  librecraft                              # single-player world \"world\"\n"
-		"  librecraft --world castle               # another single-player world\n"
+		"  librecraft                              # the title menu: worlds, servers, settings\n"
+		"  librecraft --world castle               # straight into the single-player world \"castle\"\n"
 		"  librecraft --connect play.example.com   # SRV: _librecraft._tcp.play.example.com\n"
 		"  librecraft --connect 10.0.0.5:30000\n"
 		"  librecraft --generate-yaml-config > ~/.config/librecraft/config.yaml\n"
@@ -73,7 +78,7 @@ main(
 		"\n"
 		"In game: WASD move, Space jump (double tap to fly in creative), mouse to look,\n"
 		"left click break, right click place, 1-9 or wheel pick a block, T chat,\n"
-		"/ command, F3 debug, F2 screenshot, Esc pause.\n"
+		"/ command, F3 debug, F2 screenshot, Esc the game menu.\n"
 		"\n"
 		"License: AGPL-3.0-or-later (see --license)\n");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
@@ -123,6 +128,8 @@ main(
 		craft_client_set_debug_visible(client, TRUE);
 	if (opt_no_audio)
 		craft_client_set_audio_enabled(client, FALSE);
+	if (opt_show_pause)
+		craft_client_set_paused(client, TRUE);
 	if (opt_view != NULL)
 	{
 		g_auto(GStrv) parts = g_strsplit(opt_view, ",", 2);
@@ -135,14 +142,26 @@ main(
 		craft_client_set_view(client, g_ascii_strtod(parts[0], NULL), g_ascii_strtod(parts[1], NULL));
 	}
 
+	/* a world or a server named on the command line skips the menu */
 	if (opt_connect != NULL)
-	{
 		craft_client_connect(client, opt_connect);
-	}
-	else if (!craft_client_start_singleplayer(client, opt_world != NULL ? opt_world : "world", &error))
+	else if (opt_world != NULL)
 	{
-		g_printerr("librecraft: %s\n", error->message);
-		return EXIT_FAILURE;
+		if (!craft_client_start_singleplayer(client, opt_world, &error))
+		{
+			g_printerr("librecraft: %s\n", error->message);
+			return EXIT_FAILURE;
+		}
 	}
+	else if (opt_menu != NULL)
+	{
+		if (!craft_client_open_menu(client, opt_menu))
+		{
+			g_printerr("librecraft: --menu takes title, worlds, new-world, multiplayer, direct-connect or settings\n");
+			return EXIT_FAILURE;
+		}
+	}
+	else
+		craft_client_show_menu(client);
 	return craft_client_run(client);
 }

@@ -31,6 +31,23 @@ craft_client_start_singleplayer(
 );
 
 void
+craft_client_show_menu(
+	CraftClient *self
+);
+
+gboolean
+craft_client_open_menu(
+	CraftClient *self,
+	const gchar *screen
+);
+
+void
+craft_client_set_paused(
+	CraftClient *self,
+	gboolean     paused
+);
+
+void
 craft_client_connect(
 	CraftClient    *self,
 	const gchar *address

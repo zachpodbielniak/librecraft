@@ -16,6 +16,7 @@ librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. The
 | [[file:networking/index.org][Networking]] | connections, the protocol, SRV records |
 | [[file:world/index.org][World]] | height and border limits, generation, blocks |
 | [[file:gameplay/index.org][Gameplay]] | modes, controls, commands, and the planned survival and industry systems |
+| [[file:gameplay/menus.org][Menus]] | the title menu: worlds (create, rename, back up, delete), servers, settings, the pause menu |
 | [[file:computers/index.org][Computers]] | the design of programmable in-game computers and their sandboxes |
 | [[file:modding/index.org][Modding]] | the design of client, server and shared mods |
 | [[file:editor/index.org][Editor]] | opening worlds in lrgeditor, bulk operations over IPC |

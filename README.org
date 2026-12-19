@@ -69,13 +69,13 @@ On Fedora the packages are listed by =make list-deps=. On an immutable host (Sil
 :CUSTOM_ID: playing
 :END:
 #+begin_src sh
-librecraft                              # single-player world "world"
-librecraft --world castle               # another single-player world
+librecraft                              # the title menu: worlds, servers, settings
+librecraft --world castle               # straight into the single-player world "castle"
 librecraft --connect play.example.com   # a server (SRV record looked up)
 librecraft --connect 10.0.0.5:30000     # a server on an explicit port
 #+end_src
 
-WASD moves, the mouse looks, Space jumps (double tap to fly in creative), left click breaks, right click places, 1-9 or the wheel pick a block, middle click picks the block you look at, T chats, =/= starts a command, F3 shows the debug overlay, F2 takes a screenshot, Escape pauses. Commands: =/help=, =/gamemode=, =/tp=, =/time set=, =/spawn=, =/list=, =/save=, =/regions=.
+WASD moves, the mouse looks, Space jumps (double tap to fly in creative), left click breaks, right click places, 1-9 or the wheel pick a block, middle click picks the block you look at, T chats, =/= starts a command, F3 shows the debug overlay, F2 takes a screenshot, Escape opens the game menu (settings, save and quit to the title). The title menu creates, plays, renames, backs up and deletes worlds, keeps a server list and holds every setting ([[file:docs/gameplay/menus.org][menus]]). Commands: =/help=, =/gamemode=, =/tp=, =/time set=, =/spawn=, =/list=, =/save=, =/regions=.
 
 * Running a server
 :PROPERTIES:

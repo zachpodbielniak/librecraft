@@ -20,12 +20,39 @@ G_BEGIN_DECLS
 #define CRAFT_HOTBAR_SIZE (9)
 #define CRAFT_CHAT_LINES  (64)
 
+/*
+ * What the window shows: the title menu, a status screen while a world
+ * starts or a server answers, the world, or why it ended.  LEAVING draws
+ * "Saving..." for one frame before the session is torn down (which
+ * blocks while the integrated server saves).
+ */
 typedef enum
 {
+	CRAFT_CLIENT_MENU,
 	CRAFT_CLIENT_CONNECTING,
 	CRAFT_CLIENT_PLAYING,
-	CRAFT_CLIENT_DISCONNECTED
+	CRAFT_CLIENT_DISCONNECTED,
+	CRAFT_CLIENT_LEAVING
 } CraftClientState;
+
+/* the screens of the menu (craft-client-menu.c) */
+typedef enum
+{
+	CRAFT_MENU_TITLE,
+	CRAFT_MENU_WORLDS,
+	CRAFT_MENU_NEW_WORLD,
+	CRAFT_MENU_EDIT_WORLD,
+	CRAFT_MENU_DELETE_WORLD,
+	CRAFT_MENU_SERVERS,
+	CRAFT_MENU_EDIT_SERVER,
+	CRAFT_MENU_DELETE_SERVER,
+	CRAFT_MENU_DIRECT_CONNECT,
+	CRAFT_MENU_SETTINGS,
+	CRAFT_MENU_PAUSE,
+	CRAFT_N_MENUS
+} CraftMenuScreen;
+
+typedef struct _CraftClientMenu CraftClientMenu;
 
 /* the bindable actions, in the order of client.controls.keys */
 typedef enum
@@ -166,6 +193,12 @@ struct _CraftClient
 	CraftClientState           state;
 	gchar                  *status;       /* (owned) what the screen says while not playing */
 	gchar                  *address;      /* (owned) (nullable) remote address */
+	CraftClientMenu        *menu;         /* (owned) the title and pause menus */
+	gchar                  *mesh_signature;   /* (owned) (nullable) the mesh settings last applied */
+	gchar                  *shadow_signature; /* (owned) (nullable) the shadow settings last applied */
+	guint                   frames_in_menu;   /* for --screenshot of a menu */
+	gchar                  *pending_world;  /* (owned) (nullable) a world to start after this frame */
+	CraftLevelInfo         *pending_level;  /* (owned) (nullable) how to create it, when new */
 
 	/* the connection, and the server when playing alone */
 	CraftConnection           *conn;         /* (owned) (nullable) */
@@ -274,6 +307,7 @@ struct _CraftClient
 	GString                *chat_input;
 	GPtrArray              *chat;         /* (element-type CraftChatLine) */
 	gboolean                cursor_locked;
+	guint                   look_settle;  /* frames of mouse movement ignored after capturing the cursor */
 
 	/* scripted screenshots (--screenshot) */
 	gchar                  *shot_path;
@@ -348,9 +382,28 @@ gchar   *craft_client_audio_describe      (CraftClient     *self);
 /* craft-client.c */
 void     craft_client_send             (CraftClient     *self,
                                      CraftPacket     *packet);
+gchar   *craft_client_saves_dir        (CraftClient     *self);
+void     craft_client_request_world    (CraftClient          *self,
+                                        const gchar          *folder,
+                                        const CraftLevelInfo *new_level);
+void     craft_client_request_leave    (CraftClient     *self);
+void     craft_client_apply_settings   (CraftClient     *self);
+void     craft_client_save_settings    (CraftClient     *self);
+
+/* craft-client-menu.c */
+CraftClientMenu *craft_client_menu_new (void);
+void     craft_client_menu_free        (CraftClientMenu *menu);
+void     craft_client_menu_open        (CraftClient     *self,
+                                        CraftMenuScreen  screen);
+CraftMenuScreen craft_client_menu_get_screen (CraftClient *self);
+void     craft_client_menu_draw        (CraftClient     *self);
+gint     craft_client_gui_scale        (CraftClient     *self);
 
 /* craft-client-player.c */
 void     craft_client_load_keys        (CraftClient     *self);
+const gchar *craft_client_key_option   (CraftKey         key);
+gchar   *craft_client_key_name         (gint             code);
+gint     craft_client_poll_binding     (void);
 gboolean craft_client_key_down         (CraftClient     *self,
                                      CraftKey         key);
 gboolean craft_client_key_pressed      (CraftClient     *self,

@@ -178,6 +178,36 @@ craft_level_info_load(
 	return g_steal_pointer(&info);
 }
 
+/*
+ * quote_yaml:
+ *
+ * @text as a YAML double-quoted scalar: backslashes, quotes and control
+ * characters escaped (UTF-8 is written as is), so any name a player
+ * types reads back unchanged.
+ */
+static gchar *
+quote_yaml(
+	const gchar *text
+){
+	GString *out = g_string_new("\"");
+	const guchar *p;
+
+	for (p = (const guchar *)(text != NULL ? text : ""); *p != '\0'; p++)
+	{
+		if (*p == '\\' || *p == '"')
+		{
+			g_string_append_c(out, '\\');
+			g_string_append_c(out, (gchar)*p);
+		}
+		else if (*p < 0x20 || *p == 0x7f)
+			g_string_append_printf(out, "\\x%02x", *p);
+		else
+			g_string_append_c(out, (gchar)*p);
+	}
+	g_string_append_c(out, '"');
+	return g_string_free(out, FALSE);
+}
+
 /**
  * craft_level_info_save:
  * @info: a record
@@ -193,6 +223,7 @@ craft_level_info_save(
 	GError            **error
 ){
 	g_autofree gchar *text = NULL;
+	g_autofree gchar *name = NULL;
 	g_autoptr(GError) local = NULL;
 	gchar sx[G_ASCII_DTOSTR_BUF_SIZE];
 	gchar sy[G_ASCII_DTOSTR_BUF_SIZE];
@@ -200,6 +231,7 @@ craft_level_info_save(
 
 	g_return_val_if_fail(info != NULL, FALSE);
 
+	name = quote_yaml(info->name);
 	g_ascii_dtostr(sx, sizeof(sx), info->spawn[0]);
 	g_ascii_dtostr(sy, sizeof(sy), info->spawn[1]);
 	g_ascii_dtostr(sz, sizeof(sz), info->spawn[2]);
@@ -207,7 +239,7 @@ craft_level_info_save(
 		"# librecraft world: written by the server, safe to read.\n"
 		"# seed, generator, min_y and max_y are fixed when the world is made.\n"
 		"format: %u\n"
-		"name: \"%s\"\n"
+		"name: %s\n"
 		"seed: %u\n"
 		"generator: %s\n"
 		"min_y: %d\n"
@@ -220,7 +252,7 @@ craft_level_info_save(
 		"time: %" G_GUINT64_FORMAT "\n"
 		"created: \"%s\"\n"
 		"version: \"%s\"\n",
-		(guint)CRAFT_WORLD_FORMAT_VERSION, info->name, info->seed, info->generator, info->min_y, info->max_y, info->border,
+		(guint)CRAFT_WORLD_FORMAT_VERSION, name, info->seed, info->generator, info->min_y, info->max_y, info->border,
 		sx, sy, sz, craft_game_mode_to_string(info->game_mode), craft_difficulty_to_string(info->difficulty),
 		info->hardcore ? "true" : "false", info->time,
 		info->created != NULL ? info->created : "", CRAFT_VERSION_STRING);

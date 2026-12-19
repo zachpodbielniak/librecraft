@@ -1047,6 +1047,24 @@ open_world(
 		craft_game_mode_from_string(mode, &self->level->game_mode);
 		craft_difficulty_from_string(diff, &self->level->difficulty);
 		self->level->hardcore = craft_config_get_boolean(self->config, "server.gameplay.hardcore");
+		/* the title menu's New World screen chose these instead */
+		if (self->new_level != NULL)
+		{
+			if (self->new_level->name != NULL && *self->new_level->name != '\0')
+			{
+				g_free(self->level->name);
+				self->level->name = g_strdup(self->new_level->name);
+			}
+			self->level->seed = self->new_level->seed;
+			if (self->new_level->generator != NULL)
+			{
+				g_free(self->level->generator);
+				self->level->generator = g_strdup(self->new_level->generator);
+			}
+			self->level->game_mode = self->new_level->game_mode;
+			self->level->difficulty = self->new_level->difficulty;
+			self->level->hardcore = self->new_level->hardcore;
+		}
 	}
 	else
 	{
@@ -2740,6 +2758,7 @@ craft_server_finalize(
 	g_clear_pointer(&self->world_dir, g_free);
 	g_clear_pointer(&self->stop_reason, g_free);
 	g_clear_pointer(&self->owner, g_free);
+	g_clear_pointer(&self->new_level, craft_level_info_free);
 	g_clear_pointer(&self->computer_shared_dir, g_free);
 	g_clear_pointer(&self->computer_native_cache, g_free);
 	g_mutex_clear(&self->level_lock);
@@ -3100,6 +3119,29 @@ craft_server_get_stats(
 	g_mutex_lock(&self->stats_lock);
 	*out = self->stats;
 	g_mutex_unlock(&self->stats_lock);
+}
+
+/**
+ * craft_server_set_new_level:
+ * @self: a server, before craft_server_start()
+ * @level: (nullable): the settings of a world created by this start
+ *
+ * When the world directory holds no world yet, it is made with @level's
+ * name, seed, generator, game mode, difficulty and hardcore flag instead
+ * of the server.world and server.gameplay settings (its heights and
+ * border still come from the configuration).  An existing world keeps
+ * its own; @level is then ignored.
+ */
+void
+craft_server_set_new_level(
+	CraftServer          *self,
+	const CraftLevelInfo *level
+){
+	g_return_if_fail(CRAFT_IS_SERVER(self));
+
+	g_clear_pointer(&self->new_level, craft_level_info_free);
+	if (level != NULL)
+		self->new_level = craft_level_info_copy(level);
 }
 
 /**

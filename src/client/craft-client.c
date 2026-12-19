@@ -25,6 +25,11 @@
 
 G_DEFINE_FINAL_TYPE(CraftClient, craft_client, G_TYPE_OBJECT)
 
+static gboolean start_world (CraftClient          *self,
+                             const gchar          *folder,
+                             const CraftLevelInfo *new_level,
+                             GError              **error);
+
 /*
  * Chunk bytes are decoded on a small pool so a burst of chunks does not
  * stall the frame.  Every CHUNK gets a serial; a newer CHUNK for the same
@@ -207,6 +212,11 @@ craft_client_finalize(
 	g_free(self->status);
 	g_free(self->address);
 	g_free(self->shot_path);
+	g_free(self->mesh_signature);
+	g_free(self->shadow_signature);
+	g_free(self->pending_world);
+	g_clear_pointer(&self->pending_level, craft_level_info_free);
+	g_clear_pointer(&self->menu, craft_client_menu_free);
 	G_OBJECT_CLASS(craft_client_parent_class)->finalize(object);
 }
 
@@ -292,6 +302,7 @@ craft_client_init(
 	self->max_y = 511;
 	self->state = CRAFT_CLIENT_CONNECTING;
 	self->status = g_strdup("Starting...");
+	self->menu = craft_client_menu_new();
 }
 
 /**
@@ -376,30 +387,60 @@ craft_client_start_singleplayer(
 	const gchar  *world_name,
 	GError      **error
 ){
+	g_return_val_if_fail(CRAFT_IS_CLIENT(self), FALSE);
+	g_return_val_if_fail(world_name != NULL, FALSE);
+
+	return start_world(self, world_name, NULL, error);
+}
+
+/**
+ * craft_client_saves_dir: (skip)
+ * @self: the client
+ *
+ * Returns: (transfer full): where single-player worlds live
+ */
+gchar *
+craft_client_saves_dir(
+	CraftClient *self
+){
 	g_autofree gchar *saves = craft_config_get_string(self->config, "client.integrated_server.saves_directory");
+
+	return craft_saves_resolve_dir(saves);
+}
+
+/*
+ * start_world:
+ *
+ * Starts the integrated server on @folder (creating the world with
+ * @new_level when the folder holds none) and joins it in-process.
+ */
+static gboolean
+start_world(
+	CraftClient          *self,
+	const gchar          *folder,
+	const CraftLevelInfo *new_level,
+	GError              **error
+){
+	g_autofree gchar *saves = craft_client_saves_dir(self);
 	g_autofree gchar *dir = NULL;
 	g_autofree gchar *player = craft_config_get_string(self->config, "client.player.name");
 	CraftConnection *client_end = NULL;
 	CraftConnection *server_end = NULL;
 
-	g_return_val_if_fail(CRAFT_IS_CLIENT(self), FALSE);
-	g_return_val_if_fail(world_name != NULL, FALSE);
-
-	if (strchr(world_name, '/') != NULL || g_strcmp0(world_name, "..") == 0 || *world_name == '\0')
+	if (strchr(folder, '/') != NULL || g_strcmp0(folder, "..") == 0 || g_strcmp0(folder, ".") == 0 || *folder == '\0')
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "\"%s\" is not a world name", world_name);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "\"%s\" is not a world name", folder);
 		return FALSE;
 	}
-	if (*saves == '\0')
+	if (self->integrated != NULL || self->conn != NULL)
 	{
-		g_autofree gchar *base = craft_get_user_data_dir();
-
-		g_free(saves);
-		saves = g_build_filename(base, "saves", NULL);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_FAILED, "already in a world");
+		return FALSE;
 	}
-	dir = g_build_filename(saves, world_name, NULL);
+	dir = g_build_filename(saves, folder, NULL);
 	self->integrated = craft_server_new(self->config, dir);
 	craft_server_set_owner(self->integrated, player);
+	craft_server_set_new_level(self->integrated, new_level);
 	if (!craft_server_start(self->integrated,
 	                     craft_config_get_boolean(self->config, "client.integrated_server.open_to_lan"), error))
 	{
@@ -468,6 +509,209 @@ craft_client_connect(
 	craft_server_address_connect_async(address, craft_config_get_boolean(self->config, "client.multiplayer.resolve_srv"),
 	                                (guint)craft_config_get_int(self->config, "client.multiplayer.connect_timeout"),
 	                                self->cancellable, on_connected, g_object_ref(self));
+}
+
+/* ── sessions: from the menu into a world and back ─────────────────── */
+
+/*
+ * reset_session:
+ *
+ * Ends the connection (and the integrated server, which saves the world:
+ * this blocks) and forgets everything the server told us, so the next
+ * world starts clean in the same window.  Chunks are removed through the
+ * world, whose signals drop their meshes and light; decodes still on the
+ * pool land later and are dropped (their serials are gone).
+ */
+static void
+reset_session(
+	CraftClient *self
+){
+	CraftDecodedChunk *d;
+
+	g_cancellable_cancel(self->cancellable);
+	g_clear_object(&self->cancellable);
+	self->cancellable = g_cancellable_new();
+	if (self->conn != NULL && !craft_connection_is_closed(self->conn))
+		craft_connection_close(self->conn, "quit");
+	g_clear_object(&self->conn);
+	if (self->integrated != NULL)
+		craft_server_stop(self->integrated, "the host left");
+	g_clear_object(&self->integrated);
+	g_clear_pointer(&self->address, g_free);
+
+	/* the world as the server described it */
+	g_hash_table_remove_all(self->decoding);
+	g_hash_table_remove_all(self->held_changes);
+	while ((d = g_async_queue_try_pop(self->decoded)) != NULL)
+		decoded_chunk_free(d);
+	g_hash_table_remove_all(self->machines);
+	lrg_voxel_world_clear(self->world);
+	g_hash_table_remove_all(self->players);
+	g_hash_table_remove_all(self->entities);
+	g_ptr_array_set_size(self->chat, 0);
+	g_ptr_array_set_size(self->pending_commands, 0);
+	self->min_y = -256;
+	self->max_y = 511;
+	self->border = 0;
+	self->world_time = 0;
+
+	/* the local player */
+	self->player_id = 0;
+	self->mode = CRAFT_GAME_MODE_SURVIVAL;
+	memset(self->pos, 0, sizeof self->pos);
+	memset(self->vel, 0, sizeof self->vel);
+	self->yaw = 0.0;
+	self->pitch = 0.0;
+	self->on_ground = FALSE;
+	self->flying = FALSE;
+	self->selected = 0;
+	memset(self->inv, 0, sizeof self->inv);
+	memset(self->grid, 0, sizeof self->grid);
+	memset(&self->cursor, 0, sizeof self->cursor);
+	memset(&self->output, 0, sizeof self->output);
+	memset(self->container, 0, sizeof self->container);
+	self->container_size = 0;
+	g_clear_pointer(&self->container_kind, g_free);
+	g_clear_pointer(&self->container_props, g_variant_unref);
+	self->grid_size = 2;
+	self->health = 20.0;
+	self->food = 20.0;
+	self->dead = FALSE;
+	self->shake = 0.0;
+	self->digging = FALSE;
+	self->has_target = FALSE;
+	self->inventory_open = FALSE;
+	self->chat_open = FALSE;
+	self->paused = FALSE;
+	self->frames_playing = 0;
+}
+
+/**
+ * craft_client_show_menu:
+ * @self: a client
+ *
+ * Opens on the title menu instead of a world (the game started with no
+ * --world or --connect).
+ */
+void
+craft_client_show_menu(
+	CraftClient *self
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+
+	set_status(self, CRAFT_CLIENT_MENU, "");
+	craft_client_menu_open(self, CRAFT_MENU_TITLE);
+}
+
+/**
+ * craft_client_open_menu:
+ * @self: a client showing the menu
+ * @screen: title, worlds, new-world, multiplayer, direct-connect or
+ *   settings
+ *
+ * Shows one screen of the menu (for --menu screenshots).
+ *
+ * Returns: %FALSE when @screen is not one of those
+ */
+gboolean
+craft_client_open_menu(
+	CraftClient *self,
+	const gchar *screen
+){
+	static const struct { const gchar *name; CraftMenuScreen screen; } screens[] = {
+		{ "title", CRAFT_MENU_TITLE }, { "worlds", CRAFT_MENU_WORLDS }, { "new-world", CRAFT_MENU_NEW_WORLD },
+		{ "multiplayer", CRAFT_MENU_SERVERS }, { "direct-connect", CRAFT_MENU_DIRECT_CONNECT },
+		{ "settings", CRAFT_MENU_SETTINGS }
+	};
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_CLIENT(self), FALSE);
+
+	for (i = 0; i < G_N_ELEMENTS(screens); i++)
+	{
+		if (g_strcmp0(screens[i].name, screen) == 0)
+		{
+			set_status(self, CRAFT_CLIENT_MENU, "");
+			if (screens[i].screen != CRAFT_MENU_TITLE)
+				craft_client_menu_open(self, CRAFT_MENU_TITLE);
+			craft_client_menu_open(self, screens[i].screen);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/**
+ * craft_client_request_world: (skip)
+ * @self: the client, in the menu
+ * @folder: the world's folder in the saves directory
+ * @new_level: (nullable): how to make it when it does not exist yet
+ *
+ * Shows "Loading world..." and starts the world once that frame is on
+ * screen (opening a world blocks while it is upgraded and its spawn is
+ * found).
+ */
+void
+craft_client_request_world(
+	CraftClient          *self,
+	const gchar          *folder,
+	const CraftLevelInfo *new_level
+){
+	g_free(self->pending_world);
+	self->pending_world = g_strdup(folder);
+	g_clear_pointer(&self->pending_level, craft_level_info_free);
+	if (new_level != NULL)
+		self->pending_level = craft_level_info_copy(new_level);
+	set_status(self, CRAFT_CLIENT_CONNECTING, new_level != NULL ? "Creating the world..." : "Loading the world...");
+}
+
+/**
+ * craft_client_request_leave: (skip)
+ * @self: the client
+ *
+ * Shows "Saving..." and goes back to the title menu once that frame is
+ * on screen: the integrated server saves the world while we wait.
+ */
+void
+craft_client_request_leave(
+	CraftClient *self
+){
+	set_status(self, CRAFT_CLIENT_LEAVING, self->integrated != NULL ? "Saving the world..." : "Disconnecting...");
+}
+
+/*
+ * run_pending:
+ *
+ * After a frame was presented: the blocking work its status screen
+ * announced.
+ */
+static void
+run_pending(
+	CraftClient *self
+){
+	if (self->state == CRAFT_CLIENT_LEAVING)
+	{
+		g_clear_pointer(&self->pending_world, g_free);
+		g_clear_pointer(&self->pending_level, craft_level_info_free);
+		reset_session(self);
+		set_status(self, CRAFT_CLIENT_MENU, "");
+		craft_client_menu_open(self, CRAFT_MENU_TITLE);
+		return;
+	}
+	if (self->pending_world != NULL)
+	{
+		g_autofree gchar *folder = g_steal_pointer(&self->pending_world);
+		g_autoptr(GError) error = NULL;
+
+		reset_session(self);
+		if (!start_world(self, folder, self->pending_level, &error))
+		{
+			g_autofree gchar *msg = g_strdup_printf("The world did not open: %s", error->message);
+
+			set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
+		}
+		g_clear_pointer(&self->pending_level, craft_level_info_free);
+	}
 }
 
 /**
@@ -612,6 +856,25 @@ craft_client_set_debug_visible(
 ){
 	g_return_if_fail(CRAFT_IS_CLIENT(self));
 	self->debug = visible ? TRUE : FALSE;
+}
+
+/**
+ * craft_client_set_paused:
+ * @self: a client
+ * @paused: show the pause menu
+ *
+ * Opens the pause menu once a world is joined, as Escape does (for
+ * screenshots of it).
+ */
+void
+craft_client_set_paused(
+	CraftClient *self,
+	gboolean     paused
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->paused = paused ? TRUE : FALSE;
+	if (self->paused)
+		craft_client_menu_open(self, CRAFT_MENU_PAUSE);
 }
 
 /**
@@ -1328,12 +1591,9 @@ handle_global_keys(
 		craft_client_handle_chat_input(self);
 		return;
 	}
+	/* out of a world, the menu and status screens take every key */
 	if (self->state != CRAFT_CLIENT_PLAYING)
-	{
-		if (IsKeyPressed(KEY_ESCAPE) && self->state == CRAFT_CLIENT_DISCONNECTED)
-			self->quit = TRUE;
 		return;
-	}
 	if (self->inventory_open && g_strcmp0(self->container_kind, "computer") == 0)
 	{
 		/* at a computer every key types; only Escape leaves */
@@ -1357,12 +1617,13 @@ handle_global_keys(
 		}
 		return;
 	}
-	if (IsKeyPressed(KEY_ESCAPE))
-		self->paused = !self->paused;
+	/* paused, the pause menu takes the keys (Escape goes back a screen) */
 	if (self->paused)
+		return;
+	if (IsKeyPressed(KEY_ESCAPE))
 	{
-		if (IsKeyPressed(KEY_Q))
-			self->quit = TRUE;
+		self->paused = TRUE;
+		craft_client_menu_open(self, CRAFT_MENU_PAUSE);
 		return;
 	}
 	if (craft_client_key_pressed(self, CRAFT_KEY_CHAT) || craft_client_key_pressed(self, CRAFT_KEY_COMMAND))
@@ -1419,6 +1680,7 @@ update_cursor(
 	{
 		DisableCursor();
 		self->cursor_locked = TRUE;
+		self->look_settle = 2;
 	}
 	else if (!want && self->cursor_locked)
 	{
@@ -1439,9 +1701,17 @@ take_scripted_screenshot(
 ){
 	Image image;
 
-	if (self->shot_path == NULL || self->state != CRAFT_CLIENT_PLAYING)
+	if (self->shot_path == NULL)
 		return FALSE;
-	if (self->frames_playing < self->shot_settle ||
+	/* a menu (--menu) settles in a few frames: nothing streams in */
+	if (self->state == CRAFT_CLIENT_MENU)
+	{
+		if (self->frames_in_menu < MIN(self->shot_settle, 10u))
+			return FALSE;
+	}
+	else if (self->state != CRAFT_CLIENT_PLAYING)
+		return FALSE;
+	else if (self->frames_playing < self->shot_settle ||
 	    ((!lrg_voxel_lighting_is_idle(self->lighting) || !lrg_voxel_renderer_is_meshing_idle(self->renderer)) &&
 	     self->frames_playing < self->shot_settle * 3))
 		return FALSE;
@@ -1523,6 +1793,183 @@ craft_client_profile_line(
 	return g_string_free(s, FALSE);
 }
 
+/* ── settings that apply while the game runs ─────────────────────── */
+
+/*
+ * configure_renderer:
+ *
+ * Pushes the graphics settings into the renderer.  The ones that change
+ * how chunks are meshed (ambient occlusion, smooth lighting, texture
+ * arrays, far detail) remesh every chunk when they changed since the
+ * last call; the rest apply from the next frame.
+ */
+static void
+configure_renderer(
+	CraftClient *self
+){
+	LrgVoxelMesher *mesher = lrg_voxel_renderer_get_mesher(self->renderer);
+	gboolean ao = craft_config_get_boolean(self->config, "client.graphics.ambient_occlusion");
+	gboolean smooth = craft_config_get_boolean(self->config, "client.graphics.smooth_lighting");
+	gboolean array = craft_config_get_boolean(self->config, "client.graphics.texture_array");
+	gint64 lod_levels = craft_config_get_int(self->config, "client.graphics.lod_levels");
+	gint64 lod_distance = craft_config_get_int(self->config, "client.graphics.lod_distance");
+	g_autofree gchar *signature = g_strdup_printf("%d %d %d %" G_GINT64_FORMAT " %" G_GINT64_FORMAT, ao, smooth, array,
+	                                              lod_levels, lod_distance);
+	gint workers;
+
+	/*
+	 * Chunks are meshed on worker threads (libregnum copies each chunk and
+	 * its neighbours, meshes the copy on a pool and installs the result),
+	 * so a burst of new chunks no longer stalls the frame; the budget is
+	 * the meshes installed (and uploaded) per frame.  0 workers means one
+	 * per core minus two, at least one.  The pool is sized once: a change
+	 * applies at the next start.
+	 */
+	if (self->mesh_signature == NULL)
+	{
+		workers = (gint)craft_config_get_int(self->config, "client.graphics.mesh_workers");
+		if (workers <= 0)
+			workers = MAX((gint)g_get_num_processors() - 2, 1);
+		lrg_voxel_renderer_set_mesh_workers(self->renderer, (guint)workers);
+	}
+	lrg_voxel_renderer_set_mesh_budget(self->renderer,
+	                                   (guint)craft_config_get_int(self->config, "client.graphics.chunk_uploads_per_frame"));
+	/* chunks the eye cannot see through open cells (caves under the
+	 * ground, the inside of hills) are not drawn (libregnum 0.22) */
+	lrg_voxel_renderer_set_occlusion_culling(self->renderer,
+	                                         craft_config_get_boolean(self->config, "client.graphics.occlusion_culling"));
+	lrg_voxel_renderer_set_shadow_sky_culling(self->renderer,
+	                                          craft_config_get_boolean(self->config, "client.graphics.shadow_sky_culling"));
+	lrg_voxel_renderer_set_view_distance(self->renderer,
+	                                     (gfloat)((craft_config_get_int(self->config, "client.graphics.view_distance") + 1)
+	                                              * CRAFT_CHUNK_SIZE));
+	lrg_voxel_lighting_set_budget(self->lighting,
+	                              (guint)craft_config_get_int(self->config, "client.graphics.light_updates_per_frame"));
+	if (g_strcmp0(signature, self->mesh_signature) == 0)
+		return;
+
+	/* far chunks meshed downsampled (libregnum 0.22.1): full detail within
+	 * lod_distance chunks, half beyond, a quarter beyond twice that */
+	lrg_voxel_renderer_set_lod(self->renderer, (guint)lod_levels, (guint)lod_distance);
+	lrg_voxel_mesher_set_ambient_occlusion(mesher, ao);
+	lrg_voxel_mesher_set_smooth_lighting(mesher, smooth);
+	/* textured faces merge in texture-array mode; libregnum falls back to
+	 * the atlas (with a warning) where GL has no texture arrays */
+	lrg_voxel_renderer_set_texture_array(self->renderer, array);
+	if (self->mesh_signature != NULL)
+		lrg_voxel_renderer_remesh_all(self->renderer);
+	g_free(self->mesh_signature);
+	self->mesh_signature = g_steal_pointer(&signature);
+}
+
+/*
+ * configure_shadows:
+ *
+ * Makes (or drops) the sun's shadow maps for client.graphics.shadows and
+ * shadow_quality.  Without the lit shader there are no shadows at all.
+ */
+static void
+configure_shadows(
+	CraftClient *self
+){
+	gboolean on = craft_config_get_boolean(self->config, "client.graphics.shadows");
+	g_autofree gchar *quality = craft_config_get_string(self->config, "client.graphics.shadow_quality");
+	g_autofree gchar *signature = g_strdup_printf("%d %s", on, quality);
+
+	if (g_strcmp0(signature, self->shadow_signature) == 0)
+		return;
+	g_free(self->shadow_signature);
+	self->shadow_signature = g_steal_pointer(&signature);
+
+	if (self->shadows != NULL)
+	{
+		lrg_light_set_set_shadow_renderer(self->lights, NULL);
+		g_clear_object(&self->shadows);
+	}
+	if (!on || lrg_light_set_get_shader(self->lights) == NULL)
+		return;
+	self->shadows = lrg_shadow_renderer_new();
+	/*
+	 * Every cascade redraws the terrain it covers, so shadows cost about
+	 * as much as the world itself per cascade: low 1 x 1024 px over 64
+	 * blocks, medium 2 x 1024 over 96, high 3 x 2048 over 220.
+	 */
+	if (g_strcmp0(quality, "high") == 0)
+		lrg_shadow_renderer_set_sun(self->shadows, 2048, 3, 220.0f, 0.65f);
+	else if (g_strcmp0(quality, "low") == 0)
+		lrg_shadow_renderer_set_sun(self->shadows, 1024, 1, 64.0f, 0.65f);
+	else
+		lrg_shadow_renderer_set_sun(self->shadows, 1024, 2, 96.0f, 0.7f);
+	lrg_shadow_renderer_set_filter(self->shadows, 1);
+	lrg_shadow_renderer_set_strength(self->shadows, 0.75f);
+	lrg_light_set_set_shadow_renderer(self->lights, self->shadows);
+}
+
+/**
+ * craft_client_apply_settings: (skip)
+ * @self: the client, with its window open
+ *
+ * Applies changed settings now: keys, mouse, frame rate, fullscreen,
+ * graphics and shadows; the server is told the new view distance.
+ * Volumes and the GUI scale are read every frame anyway.  V-sync, the
+ * window size and the mesh workers apply at the next start.
+ */
+void
+craft_client_apply_settings(
+	CraftClient *self
+){
+	gint fps = (gint)craft_config_get_int(self->config, "client.display.fps_limit");
+
+	craft_client_load_keys(self);
+	if (self->window == NULL)
+		return;
+	grl_window_set_target_fps(self->window,
+	                          fps > 0 ? fps : (craft_config_get_boolean(self->config, "client.display.vsync") ? 0 : 240));
+	if (craft_config_get_boolean(self->config, "client.display.fullscreen") != IsWindowFullscreen())
+		ToggleFullscreen();
+	configure_renderer(self);
+	configure_shadows(self);
+	if (self->state == CRAFT_CLIENT_PLAYING && self->conn != NULL)
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)",
+		                                                (guint)craft_config_get_int(self->config,
+		                                                                            "client.graphics.view_distance"),
+		                                                (guint)craft_config_get_int(self->config,
+		                                                                            "client.graphics.vertical_view_distance")));
+}
+
+/**
+ * craft_client_save_settings: (skip)
+ * @self: the client
+ *
+ * Writes the settings to the configuration file (creating it from the
+ * commented defaults the first time), keeping the user's comments.  A
+ * file changed by hand while the game ran is not overwritten: the
+ * conflict is logged and the chat says so.
+ */
+void
+craft_client_save_settings(
+	CraftClient *self
+){
+	const gchar *path = craft_config_get_path(self->config);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *dir = NULL;
+
+	if (path == NULL)
+		return;
+	dir = g_path_get_dirname(path);
+	if (g_mkdir_with_parents(dir, 0755) != 0)
+	{
+		g_warning("settings not saved: cannot create %s", dir);
+		return;
+	}
+	if (!craft_config_save(self->config, &error))
+	{
+		g_warning("settings not saved: %s", error->message);
+		if (self->state == CRAFT_CLIENT_PLAYING)
+			craft_client_add_chat(self, "Settings not saved: the file changed on disk");
+	}
+}
+
 /**
  * craft_client_run:
  * @self: a client that was started or connected
@@ -1560,75 +2007,15 @@ craft_client_run(
 	craft_client_assets_load(self);
 	craft_client_audio_init(self);
 	self->renderer = lrg_voxel_renderer_new(self->world);
-	/*
-	 * Chunks are meshed on worker threads (libregnum copies each chunk and
-	 * its neighbours, meshes the copy on a pool and installs the result),
-	 * so a burst of new chunks no longer stalls the frame; the budget is
-	 * the meshes installed (and uploaded) per frame.  0 workers means one
-	 * per core minus two, at least one.
-	 */
-	{
-		gint workers = craft_config_get_int(self->config, "client.graphics.mesh_workers");
-
-		if (workers <= 0)
-			workers = MAX((gint)g_get_num_processors() - 2, 1);
-		lrg_voxel_renderer_set_mesh_workers(self->renderer, (guint)workers);
-	}
-	lrg_voxel_renderer_set_mesh_budget(self->renderer,
-	                                   (guint)craft_config_get_int(self->config, "client.graphics.chunk_uploads_per_frame"));
-	/* chunks the eye cannot see through open cells (caves under the
-	 * ground, the inside of hills) are not drawn (libregnum 0.22) */
-	lrg_voxel_renderer_set_occlusion_culling(self->renderer,
-	                                         craft_config_get_boolean(self->config, "client.graphics.occlusion_culling"));
-	lrg_voxel_renderer_set_shadow_sky_culling(self->renderer,
-	                                          craft_config_get_boolean(self->config, "client.graphics.shadow_sky_culling"));
-	/* far chunks meshed downsampled (libregnum 0.22.1): full detail within
-	 * lod_distance chunks, half beyond, a quarter beyond twice that */
-	lrg_voxel_renderer_set_lod(self->renderer, (guint)craft_config_get_int(self->config, "client.graphics.lod_levels"),
-	                           (guint)craft_config_get_int(self->config, "client.graphics.lod_distance"));
-	lrg_voxel_renderer_set_view_distance(self->renderer,
-	                                     (gfloat)((craft_config_get_int(self->config, "client.graphics.view_distance") + 1)
-	                                              * CRAFT_CHUNK_SIZE));
-	lrg_voxel_mesher_set_ambient_occlusion(lrg_voxel_renderer_get_mesher(self->renderer),
-	                                       craft_config_get_boolean(self->config, "client.graphics.ambient_occlusion"));
-	lrg_voxel_mesher_set_smooth_lighting(lrg_voxel_renderer_get_mesher(self->renderer),
-	                                     craft_config_get_boolean(self->config, "client.graphics.smooth_lighting"));
-	/* textured faces merge in texture-array mode; libregnum falls back to
-	 * the atlas (with a warning) where GL has no texture arrays */
-	lrg_voxel_renderer_set_texture_array(self->renderer,
-	                                     craft_config_get_boolean(self->config, "client.graphics.texture_array"));
+	configure_renderer(self);
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);
 	if (lrg_light_set_get_shader(self->lights) == NULL)
 		lrg_voxel_mesher_set_face_shading(lrg_voxel_renderer_get_mesher(self->renderer), TRUE);
 	else
-	{
 		lrg_voxel_renderer_set_shader(self->renderer, lrg_light_set_get_shader(self->lights));
-		if (craft_config_get_boolean(self->config, "client.graphics.shadows"))
-		{
-			self->shadows = lrg_shadow_renderer_new();
-			/*
-			 * Every cascade redraws the terrain it covers, so shadows
-			 * cost about as much as the world itself per cascade:
-			 * low 1 x 1024 px over 64 blocks, medium 2 x 1024 over 96,
-			 * high 3 x 2048 over 220.
-			 */
-			{
-				g_autofree gchar *q = craft_config_get_string(self->config, "client.graphics.shadow_quality");
-
-				if (g_strcmp0(q, "high") == 0)
-					lrg_shadow_renderer_set_sun(self->shadows, 2048, 3, 220.0f, 0.65f);
-				else if (g_strcmp0(q, "low") == 0)
-					lrg_shadow_renderer_set_sun(self->shadows, 1024, 1, 64.0f, 0.65f);
-				else
-					lrg_shadow_renderer_set_sun(self->shadows, 1024, 2, 96.0f, 0.7f);
-			}
-			lrg_shadow_renderer_set_filter(self->shadows, 1);
-			lrg_shadow_renderer_set_strength(self->shadows, 0.75f);
-			lrg_light_set_set_shadow_renderer(self->lights, self->shadows);
-		}
-	}
+	configure_shadows(self);
 
 	while (!self->quit && !grl_window_should_close(self->window))
 	{
@@ -1666,7 +2053,12 @@ craft_client_run(
 			draw_world(self);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_HUD);
 		craft_client_draw_hud(self);
+		/* the title menu, the pause menu and the status screens; they
+		 * read their mouse and keys while they draw */
+		craft_client_menu_draw(self);
 		CRAFT_PROF_END(self, CRAFT_PROF_HUD);
+		if (self->state == CRAFT_CLIENT_MENU)
+			self->frames_in_menu++;
 		shot = take_scripted_screenshot(self);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_PRESENT);
 		grl_window_end_drawing(self->window);
@@ -1675,6 +2067,8 @@ craft_client_run(
 		profile_window(self);
 		if (shot)
 			break;
+		/* starting or leaving a world blocks: its status frame is up now */
+		run_pending(self);
 		if (self->shot_path != NULL && self->state == CRAFT_CLIENT_DISCONNECTED)
 		{
 			g_printerr("librecraft: %s\n", self->status);

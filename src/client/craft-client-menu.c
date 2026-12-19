@@ -1,0 +1,2178 @@
+/* craft-client-menu.c - the title menu, the pause menu and the status screens
+ *
+ * An immediate-mode interface drawn with raylib after the HUD: every
+ * frame each screen lays itself out, draws its widgets and reads the
+ * mouse and keys as it goes (a button reports the click that landed on
+ * it).  The screens:
+ *
+ *   title         Continue, Singleplayer, Multiplayer, Settings, Quit
+ *   worlds        the saves (craft-saves.c): play, create, edit, delete
+ *   new world     name, seed, generator, game mode, difficulty, hardcore
+ *   edit world    rename, back up
+ *   servers       the saved servers (client.multiplayer.servers): join,
+ *                 add, edit, delete, direct connect
+ *   settings      video, audio, controls (key bindings), game
+ *   pause         over the world: resume, settings, save and quit
+ *
+ * and, whatever the screen, the status of a world starting, a server
+ * answering, a world saving, or why the game left a world.  Escape goes
+ * back one screen; Enter does a screen's main action; Tab moves between
+ * text fields.
+ *
+ * Starting or leaving a world never happens here: the menu asks the
+ * client (craft_client_request_world/leave), which shows a status frame
+ * first and does the blocking work after it is on screen.
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#include "craft-client-private.h"
+
+#include <math.h>
+#include <string.h>
+
+/* the text fields of every screen; one has the keyboard at a time */
+typedef enum
+{
+	FIELD_NONE,
+	FIELD_WORLD_NAME,
+	FIELD_SEED,
+	FIELD_RENAME,
+	FIELD_SERVER_NAME,
+	FIELD_SERVER_ADDRESS,
+	FIELD_DIRECT,
+	FIELD_PLAYER_NAME,
+	N_FIELDS
+} FieldId;
+
+/* the settings tabs */
+typedef enum
+{
+	TAB_VIDEO,
+	TAB_AUDIO,
+	TAB_CONTROLS,
+	TAB_GAME,
+	N_TABS
+} SettingsTab;
+
+#define DOUBLE_CLICK_S   (0.4)
+#define NOTICE_US        (6 * G_USEC_PER_SEC)
+#define MAX_NAME_CHARS   (64)
+#define MAX_PLAYER_CHARS (16)
+#define MAX_ADDRESS_CHARS (255)
+
+struct _CraftClientMenu
+{
+	CraftMenuScreen  screen;
+	GArray          *stack;        /* CraftMenuScreen: where Back returns to */
+	gboolean         esc_block;    /* the Escape that opened this screen is not ours */
+	gboolean         returning;    /* entering a screen by Back: keep its selection */
+
+	/* this frame's input and layout */
+	gint             u;            /* the menu's pixel unit (scale) */
+	Vector2          mouse;
+	gboolean         clicked;      /* the left button went down this frame, not yet used */
+	Rectangle        clip;         /* clicks outside are not for the widgets drawn */
+	guint            widget_serial; /* sliders are told apart by their order in the frame */
+	gint             dragging;     /* the slider held, or 0 */
+
+	/* text fields */
+	GString         *fields[N_FIELDS];
+	FieldId          focus;
+
+	/* the world list */
+	gchar           *saves_dir;
+	GPtrArray       *worlds;       /* (element-type CraftWorldSummary) */
+	gint             world_sel;
+	gfloat           world_scroll;
+	gdouble          last_click_at;
+	gint             last_click_row;
+
+	/* a new world */
+	guint            gen_idx;
+	guint            mode_idx;
+	guint            diff_idx;
+	gboolean         hardcore;
+
+	/* the server list */
+	GPtrArray       *server_names; /* (element-type utf8) */
+	GPtrArray       *server_addrs; /* (element-type utf8) */
+	gint             server_sel;
+	gfloat           server_scroll;
+	gint             server_edit;  /* the server edited, or -1 to add one */
+
+	/* settings */
+	SettingsTab      tab;
+	gfloat           settings_scroll;
+	gint             binding;      /* the action waiting for a key, or -1 */
+	gboolean         settings_changed;
+
+	/* a line at the bottom: what an action did, or why it failed */
+	gchar           *notice;
+	gboolean         notice_error;
+	gint64           notice_until;
+};
+
+static const gchar *const generators[] = { "overworld", "classic", "flat", "void" };
+static const gchar *const generator_names[] = { "Overworld", "Classic", "Flat", "Void" };
+static const gchar *const generator_help[] = {
+	"Continents, many biomes, vast caves and structures",
+	"The rolling hills of librecraft 0.14 and earlier",
+	"A flat world of grass on dirt: build anywhere",
+	"Nothing at all but a platform to stand on"
+};
+static const gchar *const mode_names[] = { "Survival", "Creative", "Spectator" };
+static const gchar *const mode_help[] = {
+	"Gather, craft and survive the night",
+	"Every block, flight, no damage",
+	"Fly through everything; change nothing"
+};
+static const gchar *const difficulty_names[] = { "Peaceful", "Easy", "Normal", "Hard" };
+
+static const gchar *const key_labels[CRAFT_N_KEYS] = {
+	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
+	"Use / place", "Pick block", "Inventory", "Drop item", "Chat", "Command", "Debug overlay", "Screenshot",
+	"Fullscreen"
+};
+
+/* ── life cycle ──────────────────────────────────────────────────────── */
+
+/**
+ * craft_client_menu_new: (skip)
+ *
+ * Returns: (transfer full): the menu state, on the title screen
+ */
+CraftClientMenu *
+craft_client_menu_new(void)
+{
+	CraftClientMenu *m = g_new0(CraftClientMenu, 1);
+	guint i;
+
+	m->stack = g_array_new(FALSE, FALSE, sizeof(CraftMenuScreen));
+	m->screen = CRAFT_MENU_TITLE;
+	for (i = 0; i < N_FIELDS; i++)
+		m->fields[i] = g_string_new(NULL);
+	m->world_sel = -1;
+	m->server_sel = -1;
+	m->server_edit = -1;
+	m->binding = -1;
+	m->last_click_row = -1;
+	m->diff_idx = CRAFT_DIFFICULTY_NORMAL;
+	return m;
+}
+
+/**
+ * craft_client_menu_free: (skip)
+ * @menu: (nullable): the menu state
+ */
+void
+craft_client_menu_free(
+	CraftClientMenu *menu
+){
+	guint i;
+
+	if (menu == NULL)
+		return;
+	g_array_unref(menu->stack);
+	for (i = 0; i < N_FIELDS; i++)
+		g_string_free(menu->fields[i], TRUE);
+	g_clear_pointer(&menu->worlds, g_ptr_array_unref);
+	g_clear_pointer(&menu->server_names, g_ptr_array_unref);
+	g_clear_pointer(&menu->server_addrs, g_ptr_array_unref);
+	g_free(menu->saves_dir);
+	g_free(menu->notice);
+	g_free(menu);
+}
+
+/* ── data behind the screens ─────────────────────────────────────────── */
+
+static void
+set_notice(
+	CraftClientMenu *m,
+	gboolean         error,
+	const gchar     *text
+){
+	g_free(m->notice);
+	m->notice = g_strdup(text);
+	m->notice_error = error;
+	m->notice_until = g_get_monotonic_time() + NOTICE_US;
+}
+
+/*
+ * refresh_worlds:
+ *
+ * Reads the saves directory again (after any change, and whenever the
+ * list is opened), keeping the selected world selected.
+ */
+static void
+refresh_worlds(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *selected = NULL;
+	GPtrArray *worlds;
+	guint i;
+
+	if (m->worlds != NULL && m->world_sel >= 0 && (guint)m->world_sel < m->worlds->len)
+		selected = g_strdup(((CraftWorldSummary *)g_ptr_array_index(m->worlds, m->world_sel))->folder);
+	g_free(m->saves_dir);
+	m->saves_dir = craft_client_saves_dir(self);
+	worlds = craft_saves_list(m->saves_dir, &error);
+	if (worlds == NULL)
+	{
+		set_notice(m, TRUE, error->message);
+		worlds = g_ptr_array_new_with_free_func((GDestroyNotify)craft_world_summary_free);
+	}
+	g_clear_pointer(&m->worlds, g_ptr_array_unref);
+	m->worlds = worlds;
+	/* opened afresh, the world played last (the newest) is selected;
+	 * back from editing one, that one stays selected */
+	m->world_sel = worlds->len > 0 ? 0 : -1;
+	for (i = 0; m->returning && selected != NULL && i < worlds->len; i++)
+		if (g_strcmp0(((CraftWorldSummary *)g_ptr_array_index(worlds, i))->folder, selected) == 0)
+			m->world_sel = (gint)i;
+}
+
+static CraftWorldSummary *
+selected_world(
+	CraftClientMenu *m
+){
+	if (m->worlds == NULL || m->world_sel < 0 || (guint)m->world_sel >= m->worlds->len)
+		return NULL;
+	return g_ptr_array_index(m->worlds, m->world_sel);
+}
+
+/*
+ * load_servers:
+ *
+ * client.multiplayer.servers holds `Name=address` entries (an entry
+ * without `=` is its own name).
+ */
+static void
+load_servers(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	g_auto(GStrv) list = craft_config_get_string_list(self->config, "client.multiplayer.servers");
+	guint i;
+
+	g_clear_pointer(&m->server_names, g_ptr_array_unref);
+	g_clear_pointer(&m->server_addrs, g_ptr_array_unref);
+	m->server_names = g_ptr_array_new_with_free_func(g_free);
+	m->server_addrs = g_ptr_array_new_with_free_func(g_free);
+	for (i = 0; list != NULL && list[i] != NULL; i++)
+	{
+		const gchar *eq = strchr(list[i], '=');
+		g_autofree gchar *name = eq != NULL ? g_strndup(list[i], (gsize)(eq - list[i])) : g_strdup(list[i]);
+		g_autofree gchar *addr = g_strdup(eq != NULL ? eq + 1 : list[i]);
+
+		g_strstrip(name);
+		g_strstrip(addr);
+		if (*addr == '\0')
+			continue;
+		g_ptr_array_add(m->server_names, g_strdup(*name != '\0' ? name : addr));
+		g_ptr_array_add(m->server_addrs, g_steal_pointer(&addr));
+	}
+	if (m->server_sel >= (gint)m->server_names->len)
+		m->server_sel = (gint)m->server_names->len - 1;
+}
+
+/* writes the server list back (keeping the file's comments) */
+static void
+save_servers(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	g_autoptr(GPtrArray) list = g_ptr_array_new_with_free_func(g_free);
+	g_autoptr(GError) error = NULL;
+	guint i;
+
+	for (i = 0; i < m->server_names->len; i++)
+		g_ptr_array_add(list, g_strdup_printf("%s=%s", (const gchar *)g_ptr_array_index(m->server_names, i),
+		                                      (const gchar *)g_ptr_array_index(m->server_addrs, i)));
+	g_ptr_array_add(list, NULL);
+	if (!craft_config_set_string_list(self->config, "client.multiplayer.servers",
+	                                  (const gchar * const *)list->pdata, &error))
+	{
+		set_notice(m, TRUE, error->message);
+		return;
+	}
+	craft_client_save_settings(self);
+}
+
+/* ── navigation ──────────────────────────────────────────────────────── */
+
+/*
+ * enter_screen:
+ *
+ * What a screen needs when it opens: fresh data, cleared fields.
+ */
+static void
+enter_screen(
+	CraftClient     *self,
+	CraftMenuScreen  screen
+){
+	CraftClientMenu *m = self->menu;
+	CraftWorldSummary *w;
+
+	m->focus = FIELD_NONE;
+	m->dragging = 0;
+	m->binding = -1;
+	switch (screen)
+	{
+	case CRAFT_MENU_TITLE:
+	case CRAFT_MENU_WORLDS:
+		refresh_worlds(self);
+		if (!m->returning)
+			m->world_scroll = 0.0f;
+		break;
+	case CRAFT_MENU_NEW_WORLD:
+		g_string_assign(m->fields[FIELD_WORLD_NAME], "New World");
+		g_string_truncate(m->fields[FIELD_SEED], 0);
+		m->gen_idx = 0;
+		m->mode_idx = 0;
+		m->diff_idx = CRAFT_DIFFICULTY_NORMAL;
+		m->hardcore = FALSE;
+		m->focus = FIELD_WORLD_NAME;
+		break;
+	case CRAFT_MENU_EDIT_WORLD:
+		w = selected_world(m);
+		g_string_assign(m->fields[FIELD_RENAME], w != NULL ? w->name : "");
+		m->focus = FIELD_RENAME;
+		break;
+	case CRAFT_MENU_SERVERS:
+		load_servers(self);
+		break;
+	case CRAFT_MENU_EDIT_SERVER:
+		if (m->server_edit >= 0 && (guint)m->server_edit < m->server_names->len)
+		{
+			g_string_assign(m->fields[FIELD_SERVER_NAME], g_ptr_array_index(m->server_names, m->server_edit));
+			g_string_assign(m->fields[FIELD_SERVER_ADDRESS], g_ptr_array_index(m->server_addrs, m->server_edit));
+		}
+		else
+		{
+			g_string_assign(m->fields[FIELD_SERVER_NAME], "librecraft server");
+			g_string_truncate(m->fields[FIELD_SERVER_ADDRESS], 0);
+		}
+		m->focus = FIELD_SERVER_ADDRESS;
+		break;
+	case CRAFT_MENU_DIRECT_CONNECT:
+		{
+			g_autofree gchar *last = craft_config_get_string(self->config, "client.multiplayer.last_server");
+
+			g_string_assign(m->fields[FIELD_DIRECT], last);
+			m->focus = FIELD_DIRECT;
+			break;
+		}
+	case CRAFT_MENU_SETTINGS:
+		{
+			g_autofree gchar *name = craft_config_get_string(self->config, "client.player.name");
+
+			g_string_assign(m->fields[FIELD_PLAYER_NAME], name);
+			m->settings_scroll = 0.0f;
+			m->settings_changed = FALSE;
+			break;
+		}
+	case CRAFT_MENU_DELETE_WORLD:
+	case CRAFT_MENU_DELETE_SERVER:
+	case CRAFT_MENU_PAUSE:
+	case CRAFT_N_MENUS:
+	default:
+		break;
+	}
+}
+
+/**
+ * craft_client_menu_open: (skip)
+ * @self: the client
+ * @screen: the screen to show
+ *
+ * Shows @screen; Back returns to the one shown now.  The title and pause
+ * screens start a new history.
+ */
+void
+craft_client_menu_open(
+	CraftClient     *self,
+	CraftMenuScreen  screen
+){
+	CraftClientMenu *m = self->menu;
+
+	if (screen == CRAFT_MENU_TITLE || screen == CRAFT_MENU_PAUSE)
+		g_array_set_size(m->stack, 0);
+	else if (m->screen != screen)
+		g_array_append_val(m->stack, m->screen);
+	m->screen = screen;
+	m->esc_block = TRUE;
+	/* a message belongs to the screen it was shown on */
+	g_clear_pointer(&m->notice, g_free);
+	m->returning = FALSE;
+	enter_screen(self, screen);
+}
+
+/**
+ * craft_client_menu_get_screen: (skip)
+ * @self: the client
+ *
+ * Returns: the screen shown (or shown last)
+ */
+CraftMenuScreen
+craft_client_menu_get_screen(
+	CraftClient *self
+){
+	return self->menu->screen;
+}
+
+/* leaving settings writes them; the others just go */
+static void
+leave_screen(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+
+	if (m->screen == CRAFT_MENU_SETTINGS)
+	{
+		g_autofree gchar *name = g_strstrip(g_strdup(m->fields[FIELD_PLAYER_NAME]->str));
+
+		if (*name != '\0')
+			craft_config_set_string(self->config, "client.player.name", name, NULL);
+		craft_client_apply_settings(self);
+		craft_client_save_settings(self);
+	}
+}
+
+/* Back: the previous screen (from pause, back into the game) */
+static void
+go_back(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	CraftMenuScreen prev;
+
+	leave_screen(self);
+	if (m->stack->len == 0)
+	{
+		if (m->screen == CRAFT_MENU_PAUSE)
+			self->paused = FALSE;
+		return;
+	}
+	prev = g_array_index(m->stack, CraftMenuScreen, m->stack->len - 1);
+	g_array_set_size(m->stack, m->stack->len - 1);
+	m->screen = prev;
+	m->esc_block = TRUE;
+	m->returning = TRUE;
+	enter_screen(self, prev);
+	m->returning = FALSE;
+}
+
+/* ── drawing helpers ─────────────────────────────────────────────────── */
+
+static void
+text_shadow(
+	const gchar *text,
+	gint         x,
+	gint         y,
+	gint         size,
+	Color        color
+){
+	gint off = MAX(1, size / 10);
+
+	DrawText(text, x + off, y + off, size, (Color){ 0, 0, 0, 170 });
+	DrawText(text, x, y, size, color);
+}
+
+static void
+text_centered(
+	const gchar *text,
+	gint         cx,
+	gint         y,
+	gint         size,
+	Color        color
+){
+	text_shadow(text, cx - MeasureText(text, size) / 2, y, size, color);
+}
+
+/*
+ * text_fit:
+ *
+ * @text cut to fit @width pixels at @size, with "..." when cut.
+ */
+static gchar *
+text_fit(
+	const gchar *text,
+	gint         size,
+	gint         width
+){
+	glong len = g_utf8_strlen(text, -1);
+	glong n;
+
+	if (MeasureText(text, size) <= width)
+		return g_strdup(text);
+	for (n = len; n > 0; n--)
+	{
+		g_autofree gchar *head = g_utf8_substring(text, 0, n);
+		g_autofree gchar *cut = g_strconcat(head, "...", NULL);
+
+		if (MeasureText(cut, size) <= width)
+			return g_steal_pointer(&cut);
+	}
+	return g_strdup("...");
+}
+
+/*
+ * text_wrapped:
+ *
+ * Draws @text centred on @cx in lines of at most @width pixels.
+ *
+ * Returns: the height used
+ */
+static gint
+text_wrapped(
+	const gchar *text,
+	gint         cx,
+	gint         y,
+	gint         width,
+	gint         size,
+	Color        color
+){
+	g_auto(GStrv) words = g_strsplit(text, " ", -1);
+	g_autoptr(GString) line = g_string_new(NULL);
+	gint top = y;
+	guint i;
+
+	for (i = 0; words[i] != NULL; i++)
+	{
+		g_autofree gchar *trial = line->len > 0 ? g_strdup_printf("%s %s", line->str, words[i]) : g_strdup(words[i]);
+
+		if (line->len > 0 && MeasureText(trial, size) > width)
+		{
+			text_centered(line->str, cx, y, size, color);
+			y += size + size / 3;
+			g_string_assign(line, words[i]);
+		}
+		else
+			g_string_assign(line, trial);
+	}
+	if (line->len > 0)
+	{
+		text_centered(line->str, cx, y, size, color);
+		y += size + size / 3;
+	}
+	return y - top;
+}
+
+/* whether this frame's click landed in @r (and inside the clip area) */
+static gboolean
+hit(
+	CraftClientMenu *m,
+	Rectangle        r
+){
+	return m->clicked && CheckCollisionPointRec(m->mouse, r) && CheckCollisionPointRec(m->mouse, m->clip);
+}
+
+static gboolean
+hovered(
+	CraftClientMenu *m,
+	Rectangle        r
+){
+	return CheckCollisionPointRec(m->mouse, r) && CheckCollisionPointRec(m->mouse, m->clip);
+}
+
+static void
+panel(
+	Rectangle r,
+	Color     fill,
+	Color     edge,
+	gint      u
+){
+	DrawRectangleRec(r, fill);
+	DrawRectangleLinesEx(r, (gfloat)MAX(1, u), edge);
+}
+
+/*
+ * button:
+ *
+ * A button with @label; a disabled one is drawn greyed and never fires.
+ *
+ * Returns: %TRUE when it was clicked this frame
+ */
+static gboolean
+button(
+	CraftClient *self,
+	Rectangle    r,
+	const gchar *label,
+	gboolean     enabled
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint size = 10 * u;
+	gboolean over = enabled && hovered(m, r);
+	g_autofree gchar *fit = text_fit(label, size, (gint)r.width - 8 * u);
+	Color fill = !enabled ? (Color){ 40, 40, 44, 220 } : over ? (Color){ 92, 110, 150, 235 } : (Color){ 64, 66, 74, 235 };
+	Color edge = over ? (Color){ 235, 235, 245, 255 } : (Color){ 18, 18, 22, 255 };
+
+	panel(r, fill, edge, u);
+	/* a lighter top edge gives the button some depth */
+	DrawRectangle((gint)r.x + u, (gint)r.y + u, (gint)r.width - 2 * u, u,
+	              enabled ? (Color){ 255, 255, 255, 40 } : (Color){ 255, 255, 255, 10 });
+	text_centered(fit, (gint)(r.x + r.width / 2), (gint)(r.y + (r.height - size) / 2), size,
+	              enabled ? (over ? (Color){ 255, 255, 160, 255 } : RAYWHITE) : (Color){ 130, 130, 130, 255 });
+	if (enabled && hit(m, r))
+	{
+		m->clicked = FALSE;
+		craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/*
+ * text_field:
+ *
+ * A one-line text field (typing goes to the focused one, see
+ * type_into_focus()).  @hint is shown greyed while it is empty.
+ */
+static void
+text_field(
+	CraftClient *self,
+	Rectangle    r,
+	FieldId      id,
+	const gchar *hint
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint size = 10 * u;
+	gboolean focused = m->focus == id;
+	GString *text = m->fields[id];
+	gint inner = (gint)r.width - 8 * u;
+	const gchar *shown = text->str;
+	gint w;
+
+	if (hit(m, r))
+	{
+		m->focus = id;
+		m->clicked = FALSE;
+	}
+	panel(r, (Color){ 0, 0, 0, 220 }, focused ? (Color){ 240, 240, 240, 255 } : (Color){ 140, 140, 140, 255 }, u);
+	BeginScissorMode((gint)r.x + u, (gint)r.y, (gint)r.width - 2 * u, (gint)r.height);
+	/* long text scrolls left so the end (and the caret) stays in view */
+	while (*shown != '\0' && MeasureText(shown, size) > inner)
+		shown = g_utf8_next_char(shown);
+	if (text->len == 0 && hint != NULL && !focused)
+		DrawText(hint, (gint)r.x + 4 * u, (gint)(r.y + (r.height - size) / 2), size, (Color){ 120, 120, 120, 255 });
+	else
+		DrawText(shown, (gint)r.x + 4 * u, (gint)(r.y + (r.height - size) / 2), size, RAYWHITE);
+	if (focused && fmod(GetTime(), 1.0) < 0.55)
+	{
+		w = MeasureText(shown, size);
+		DrawRectangle((gint)r.x + 4 * u + w + u, (gint)(r.y + (r.height - size) / 2), MAX(1, u), size, RAYWHITE);
+	}
+	EndScissorMode();
+}
+
+/*
+ * type_into_focus:
+ *
+ * Feeds this frame's typing to the focused field: characters, Backspace
+ * (held, it repeats), Ctrl+V and Ctrl+Backspace (a word).  Fields hold at
+ * most @max characters of one line.
+ */
+static void
+type_into_focus(
+	CraftClientMenu *m
+){
+	GString *text;
+	gint ch;
+	glong max;
+
+	if (m->focus == FIELD_NONE)
+	{
+		while (GetCharPressed() > 0)
+			;
+		return;
+	}
+	text = m->fields[m->focus];
+	max = m->focus == FIELD_PLAYER_NAME ? MAX_PLAYER_CHARS
+	      : (m->focus == FIELD_SERVER_ADDRESS || m->focus == FIELD_DIRECT) ? MAX_ADDRESS_CHARS : MAX_NAME_CHARS;
+	while ((ch = GetCharPressed()) > 0)
+	{
+		gchar buf[8];
+		gint n;
+
+		if (ch < 0x20 || ch == 0x7f || g_utf8_strlen(text->str, -1) >= max)
+			continue;
+		/* player names travel in chat and file names: keep them plain */
+		if (m->focus == FIELD_PLAYER_NAME && !(g_ascii_isalnum(ch) || ch == '_' || ch == '-'))
+			continue;
+		n = g_unichar_to_utf8((gunichar)ch, buf);
+		g_string_append_len(text, buf, n);
+	}
+	if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && text->len > 0)
+	{
+		if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
+		{
+			/* a word, and the spaces before it */
+			while (text->len > 0 && text->str[text->len - 1] == ' ')
+				g_string_truncate(text, text->len - 1);
+			while (text->len > 0 && text->str[text->len - 1] != ' ')
+				g_string_truncate(text, text->len - 1);
+		}
+		else
+		{
+			const gchar *last = g_utf8_find_prev_char(text->str, text->str + text->len);
+
+			g_string_truncate(text, last != NULL ? (gsize)(last - text->str) : 0);
+		}
+	}
+	if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) && IsKeyPressed(KEY_V))
+	{
+		const gchar *clip = GetClipboardText();
+		const gchar *p;
+
+		for (p = clip; p != NULL && *p != '\0' && g_utf8_strlen(text->str, -1) < max; p = g_utf8_next_char(p))
+		{
+			gunichar c = g_utf8_get_char_validated(p, -1);
+			gchar buf[8];
+
+			if (c == (gunichar)-1 || c == (gunichar)-2)
+				break;
+			if (c < 0x20 || c == 0x7f)
+				continue;
+			g_string_append_len(text, buf, g_unichar_to_utf8(c, buf));
+		}
+	}
+}
+
+/*
+ * slider:
+ *
+ * A slider over [@min, @max] in steps of @step, labelled with
+ * @label_text.  Drag anywhere on it.
+ *
+ * Returns: %TRUE when *@value changed
+ */
+static gboolean
+slider(
+	CraftClient *self,
+	Rectangle    r,
+	const gchar *label_text,
+	gdouble     *value,
+	gdouble      min,
+	gdouble      max,
+	gdouble      step
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint id = (gint)++m->widget_serial;
+	gdouble frac = (max > min) ? CLAMP((*value - min) / (max - min), 0.0, 1.0) : 0.0;
+	gboolean over = hovered(m, r);
+	gdouble before = *value;
+	gint knob_w = 8 * u;
+	g_autofree gchar *fit = text_fit(label_text, 10 * u, (gint)r.width - 8 * u);
+
+	if (hit(m, r))
+	{
+		m->dragging = id;
+		m->clicked = FALSE;
+	}
+	if (m->dragging == id)
+	{
+		if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+			m->dragging = 0;
+		else
+		{
+			gdouble f = CLAMP((m->mouse.x - r.x - knob_w / 2.0) / (r.width - knob_w), 0.0, 1.0);
+			gdouble v = min + f * (max - min);
+
+			if (step > 0.0)
+				v = min + floor((v - min) / step + 0.5) * step;
+			*value = CLAMP(v, min, max);
+			frac = (max > min) ? (*value - min) / (max - min) : 0.0;
+		}
+	}
+	panel(r, (Color){ 20, 20, 24, 230 }, over || m->dragging == id ? (Color){ 235, 235, 245, 255 } : (Color){ 18, 18, 22, 255 },
+	      u);
+	{
+		Rectangle k = { r.x + (gfloat)(frac * (r.width - knob_w)), r.y, (gfloat)knob_w, r.height };
+
+		/* see-through, so the label stays readable over it */
+		panel(k, (Color){ 140, 150, 175, 140 }, (Color){ 230, 230, 240, 255 }, u);
+	}
+	text_centered(fit, (gint)(r.x + r.width / 2), (gint)(r.y + (r.height - 10 * u) / 2), 10 * u, RAYWHITE);
+	return *value != before;
+}
+
+/* a lone line of grey help under a widget */
+static void
+help_line(
+	CraftClientMenu *m,
+	const gchar     *text,
+	gint             cx,
+	gint             y
+){
+	text_centered(text, cx, y, 8 * m->u, (Color){ 170, 170, 175, 255 });
+}
+
+/*
+ * draw_tile:
+ *
+ * One face of a block from the voxel atlas into @dst, tinted.
+ *
+ * Returns: %FALSE when the atlas or the block has no tile
+ */
+static gboolean
+draw_tile(
+	CraftClient  *self,
+	guint16       block,
+	LrgVoxelFace  face,
+	Rectangle     dst,
+	Color         tint
+){
+	guint tiles_x = 1;
+	guint16 tile;
+	gfloat tw;
+	Rectangle src;
+
+	if (block == 0 || !IsTextureValid(self->block_atlas))
+		return FALSE;
+	tile = lrg_voxel_block_registry_get_tile(self->registry, block, face);
+	if (tile == LRG_VOXEL_BLOCK_NO_TILE)
+		return FALSE;
+	lrg_voxel_block_registry_get_atlas(self->registry, &tiles_x, NULL);
+	tiles_x = MAX(tiles_x, 1u);
+	tw = (gfloat)self->block_atlas.width / (gfloat)tiles_x;
+	src = (Rectangle){ (gfloat)(tile % tiles_x) * tw, (gfloat)(tile / tiles_x) * tw, tw, tw };
+	DrawTexturePro(self->block_atlas, src, dst, (Vector2){ 0, 0 }, 0.0f, tint);
+	return TRUE;
+}
+
+/*
+ * draw_background:
+ *
+ * A slice of ground drifting past: sky, a grass line, dirt, then stone
+ * with ores and deep rock, drawn from the block atlas.  @dim darkens it
+ * for screens with lists and text.
+ */
+static void
+draw_background(
+	CraftClient *self,
+	guint8       dim
+){
+	gint u = self->menu->u;
+	gint t = 32 * u;
+	gint horizon = self->height * 2 / 5;
+	gint rows = (self->height - horizon) / t + 2;
+	gint cols = self->width / t + 2;
+	gdouble drift = fmod(GetTime() * 6.0 * u, (gdouble)t);
+	gint64 first_col = (gint64)(GetTime() * 6.0 * u / t);
+	static const gchar *const ores[] = { "coal_ore", "iron_ore", "copper_ore", "tin_ore", "gold_ore", "ruby_ore" };
+	guint16 grass = lrg_voxel_block_registry_lookup(self->registry, "grass");
+	guint16 dirt = lrg_voxel_block_registry_lookup(self->registry, "dirt");
+	guint16 stone = lrg_voxel_block_registry_lookup(self->registry, "stone");
+	guint16 deep = lrg_voxel_block_registry_lookup(self->registry, "deepslate");
+	gint r;
+	gint c;
+
+	ClearBackground((Color){ 24, 26, 32, 255 });
+	DrawRectangleGradientV(0, 0, self->width, horizon, (Color){ 74, 120, 190, 255 }, (Color){ 160, 200, 235, 255 });
+	for (r = 0; r < rows; r++)
+	{
+		for (c = 0; c < cols; c++)
+		{
+			Rectangle dst = { (gfloat)(c * t - drift), (gfloat)(horizon + r * t), (gfloat)t, (gfloat)t };
+			guint32 h = (guint32)((first_col + c) * 73856093) ^ (guint32)(r * 19349663);
+			guint16 block;
+			LrgVoxelFace face = LRG_VOXEL_FACE_NEG_Z;
+
+			h = (h ^ (h >> 13)) * 0x5bd1e995u;
+			h ^= h >> 15;
+			if (r == 0)
+				block = grass;
+			else if (r < 4)
+				block = dirt;
+			else if (r > 9)
+				block = deep != 0 ? deep : stone;
+			else if (h % 11u == 0)
+				block = lrg_voxel_block_registry_lookup(self->registry, ores[(h >> 8) % G_N_ELEMENTS(ores)]);
+			else
+				block = stone;
+			if (!draw_tile(self, block, face, dst, WHITE))
+				DrawRectangleRec(dst, r == 0 ? (Color){ 90, 150, 70, 255 } : r < 4 ? (Color){ 120, 85, 60, 255 }
+				                                                                     : (Color){ 110, 110, 115, 255 });
+		}
+	}
+	/* darker with depth, and the screen's own dimming over it all */
+	DrawRectangleGradientV(0, horizon, self->width, self->height - horizon, (Color){ 0, 0, 0, 40 },
+	                       (Color){ 0, 0, 0, 200 });
+	if (dim > 0)
+		DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, dim });
+}
+
+static void
+draw_logo(
+	CraftClient *self,
+	gint         y
+){
+	gint u = self->menu->u;
+	gint size = 40 * u;
+	const gchar *logo = "librecraft";
+	gint w = MeasureText(logo, size);
+	gint x = (self->width - w) / 2;
+
+	/* a heavy drop shadow, then the name in two greens */
+	DrawText(logo, x + 3 * u, y + 3 * u, size, (Color){ 0, 0, 0, 200 });
+	DrawText(logo, x, y, size, (Color){ 96, 190, 90, 255 });
+	BeginScissorMode(0, y, self->width, size / 2);
+	DrawText(logo, x, y, size, (Color){ 150, 230, 130, 255 });
+	EndScissorMode();
+	text_centered("oil, machines and code", self->width / 2, y + size + 4 * u, 10 * u, (Color){ 235, 220, 140, 255 });
+}
+
+static void
+draw_title_bar(
+	CraftClient *self,
+	const gchar *title
+){
+	text_centered(title, self->width / 2, 10 * self->menu->u, 10 * self->menu->u, RAYWHITE);
+}
+
+static void
+draw_notice(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+
+	gint u = m->u;
+	gint w;
+	gint h;
+
+	if (m->notice == NULL || g_get_monotonic_time() > m->notice_until)
+		return;
+	/* a toast over the top of the screen, sized to its text */
+	w = MIN(MeasureText(m->notice, 8 * u) + 16 * u, self->width - 20 * u);
+	h = 8 * u * ((MeasureText(m->notice, 8 * u) / MAX(w - 16 * u, 1)) + 1) + 12 * u;
+	panel((Rectangle){ (gfloat)((self->width - w) / 2), (gfloat)(4 * u), (gfloat)w, (gfloat)h }, (Color){ 10, 10, 14, 235 },
+	      m->notice_error ? (Color){ 200, 80, 70, 255 } : (Color){ 90, 170, 90, 255 }, u);
+	text_wrapped(m->notice, self->width / 2, 10 * u, w - 16 * u, 8 * u,
+	             m->notice_error ? (Color){ 255, 140, 130, 255 } : (Color){ 170, 235, 160, 255 });
+}
+
+/* a row of @n equal buttons, @w wide in all, centred on the screen */
+static Rectangle
+row_rect(
+	CraftClient *self,
+	gint         y,
+	gint         w,
+	gint         n,
+	gint         i
+){
+	gint u = self->menu->u;
+	gint gap = 4 * u;
+	gint bw = (w - gap * (n - 1)) / n;
+	gint x0 = (self->width - w) / 2;
+
+	return (Rectangle){ (gfloat)(x0 + i * (bw + gap)), (gfloat)y, (gfloat)bw, (gfloat)(20 * u) };
+}
+
+/* the wheel scrolls a list; returns the clamped scroll */
+static gfloat
+scroll_list(
+	CraftClientMenu *m,
+	Rectangle        area,
+	gfloat           scroll,
+	gfloat           content
+){
+	gfloat wheel = GetMouseWheelMove();
+
+	if (wheel != 0.0f && CheckCollisionPointRec(m->mouse, area))
+		scroll -= wheel * 24.0f * m->u;
+	return CLAMP(scroll, 0.0f, MAX(0.0f, content - area.height));
+}
+
+/* ── the screens ─────────────────────────────────────────────────────── */
+
+static void
+play_selected(
+	CraftClient *self
+){
+	CraftWorldSummary *w = selected_world(self->menu);
+
+	if (w == NULL)
+		return;
+	if (w->problem != NULL || w->locked)
+	{
+		set_notice(self->menu, TRUE, w->problem != NULL ? w->problem : "That world is open in a server or an editor");
+		return;
+	}
+	craft_client_request_world(self, w->folder, NULL);
+}
+
+static void
+screen_title(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint y = self->height * 2 / 5 + 8 * u;
+	gint w = 200 * u;
+	gint step = 24 * u;
+	CraftWorldSummary *last = (m->worlds != NULL && m->worlds->len > 0) ? g_ptr_array_index(m->worlds, 0) : NULL;
+
+	draw_background(self, 60);
+	draw_logo(self, self->height / 7);
+	if (last != NULL)
+	{
+		g_autofree gchar *label = g_strdup_printf("Continue: %s", last->name);
+
+		if (button(self, row_rect(self, y, w, 1, 0), label, last->problem == NULL && !last->locked))
+			craft_client_request_world(self, last->folder, NULL);
+		y += step;
+	}
+	if (button(self, row_rect(self, y, w, 1, 0), "Singleplayer", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_WORLDS);
+	y += step;
+	if (button(self, row_rect(self, y, w, 1, 0), "Multiplayer", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_SERVERS);
+	y += step + 8 * u;
+	if (button(self, row_rect(self, y, w, 2, 0), "Settings...", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_SETTINGS);
+	if (button(self, row_rect(self, y, w, 2, 1), "Quit Game", TRUE))
+		self->quit = TRUE;
+
+	{
+		g_autofree gchar *version = g_strdup_printf("librecraft %s", CRAFT_VERSION_STRING);
+		const gchar *license = "Free software: AGPL-3.0-or-later";
+
+		text_shadow(version, 4 * u, self->height - 12 * u, 8 * u, RAYWHITE);
+		text_shadow(license, self->width - MeasureText(license, 8 * u) - 4 * u, self->height - 12 * u, 8 * u,
+		            RAYWHITE);
+	}
+}
+
+/*
+ * world_row:
+ *
+ * One save in the list: its name, folder and date, and how it plays (or
+ * why it cannot be played).
+ */
+static void
+world_row(
+	CraftClient       *self,
+	CraftWorldSummary *w,
+	Rectangle          r,
+	gboolean           selected
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint icon = (gint)r.height - 8 * u;
+	gint tx = (gint)r.x + icon + 10 * u;
+	gint tw = (gint)r.width - icon - 14 * u;
+	g_autoptr(GDateTime) when = g_date_time_new_from_unix_local(w->last_played);
+	g_autofree gchar *date = when != NULL ? g_date_time_format(when, "%Y-%m-%d %H:%M") : g_strdup("?");
+	g_autofree gchar *size = g_format_size(w->size);
+	g_autofree gchar *line2 = g_strdup_printf("%s  (%s, %s)", w->folder, date, size);
+	g_autofree gchar *line3 = NULL;
+	g_autofree gchar *fit = NULL;
+	Color line3_color = (Color){ 170, 170, 175, 255 };
+	guint16 block;
+	guint gen;
+
+	if (selected)
+		panel(r, (Color){ 0, 0, 0, 150 }, (Color){ 220, 220, 225, 255 }, u);
+	else if (hovered(m, r))
+		DrawRectangleRec(r, (Color){ 255, 255, 255, 25 });
+
+	/* the world's look: grass for the overworld, stone for the void... */
+	block = lrg_voxel_block_registry_lookup(self->registry, g_strcmp0(w->generator, "void") == 0 ? "stone"
+	                                        : g_strcmp0(w->generator, "flat") == 0 ? "dirt" : "grass");
+	draw_tile(self, block, LRG_VOXEL_FACE_NEG_Z,
+	          (Rectangle){ r.x + 4 * u, r.y + 4 * u, (gfloat)icon, (gfloat)icon }, WHITE);
+
+	if (w->problem != NULL)
+	{
+		line3 = g_strdup_printf("Cannot be played: %s", w->problem);
+		line3_color = (Color){ 255, 120, 110, 255 };
+	}
+	else
+	{
+		for (gen = 0; gen < G_N_ELEMENTS(generators); gen++)
+			if (g_strcmp0(generators[gen], w->generator) == 0)
+				break;
+		line3 = g_strdup_printf("%s%s, %s, %s%s", w->hardcore ? "Hardcore " : "",
+		                        mode_names[MIN((guint)w->game_mode, G_N_ELEMENTS(mode_names) - 1)],
+		                        difficulty_names[MIN((guint)w->difficulty, G_N_ELEMENTS(difficulty_names) - 1)],
+		                        gen < G_N_ELEMENTS(generators) ? generator_names[gen] : w->generator,
+		                        w->locked ? "  (open elsewhere)" : "");
+		if (w->locked)
+			line3_color = (Color){ 240, 210, 110, 255 };
+	}
+	fit = text_fit(w->name, 10 * u, tw);
+	DrawText(fit, tx, (gint)r.y + 4 * u, 10 * u, RAYWHITE);
+	g_free(fit);
+	fit = text_fit(line2, 8 * u, tw);
+	DrawText(fit, tx, (gint)r.y + 16 * u, 8 * u, (Color){ 150, 150, 155, 255 });
+	g_free(fit);
+	fit = text_fit(line3, 8 * u, tw);
+	DrawText(fit, tx, (gint)r.y + 26 * u, 8 * u, line3_color);
+}
+
+static void
+screen_worlds(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint list_w = MIN(300 * u, self->width - 20 * u);
+	gint row_h = 38 * u;
+	gint top = 28 * u;
+	gint bottom = self->height - 56 * u;
+	Rectangle area = { (gfloat)((self->width - list_w) / 2), (gfloat)top, (gfloat)list_w, (gfloat)(bottom - top) };
+	gint n = m->worlds != NULL ? (gint)m->worlds->len : 0;
+	CraftWorldSummary *sel = selected_world(m);
+	gboolean can_play = sel != NULL && sel->problem == NULL && !sel->locked;
+	gboolean can_change = sel != NULL && !sel->locked;
+	gint i;
+	gint y;
+
+	draw_background(self, 150);
+	draw_title_bar(self, "Select World");
+	m->world_scroll = scroll_list(m, area, m->world_scroll, (gfloat)(n * row_h));
+
+	/* keys: arrows pick, Enter plays, Delete deletes */
+	if (n > 0 && IsKeyPressed(KEY_DOWN))
+		m->world_sel = MIN(m->world_sel + 1, n - 1);
+	if (n > 0 && IsKeyPressed(KEY_UP))
+		m->world_sel = MAX(m->world_sel - 1, 0);
+	if (IsKeyPressed(KEY_ENTER) && can_play)
+	{
+		play_selected(self);
+		return;
+	}
+	if (IsKeyPressed(KEY_DELETE) && can_change)
+	{
+		craft_client_menu_open(self, CRAFT_MENU_DELETE_WORLD);
+		return;
+	}
+
+	DrawRectangleRec(area, (Color){ 0, 0, 0, 90 });
+	if (n == 0)
+		text_wrapped("No worlds yet. Create one to start playing.", self->width / 2, top + 40 * u, list_w - 20 * u,
+		             10 * u, (Color){ 200, 200, 205, 255 });
+	BeginScissorMode((gint)area.x, (gint)area.y, (gint)area.width, (gint)area.height);
+	m->clip = area;
+	for (i = 0; i < n; i++)
+	{
+		Rectangle r = { area.x, area.y + (gfloat)(i * row_h) - m->world_scroll, area.width, (gfloat)(row_h - 2 * u) };
+
+		if (r.y + r.height < area.y || r.y > area.y + area.height)
+			continue;
+		world_row(self, g_ptr_array_index(m->worlds, i), r, i == m->world_sel);
+		if (hit(m, r))
+		{
+			gdouble now = GetTime();
+
+			m->clicked = FALSE;
+			/* a second click on the same row soon after plays it */
+			if (m->last_click_row == i && now - m->last_click_at < DOUBLE_CLICK_S && i == m->world_sel)
+			{
+				m->world_sel = i;
+				EndScissorMode();
+				m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+				play_selected(self);
+				return;
+			}
+			m->world_sel = i;
+			m->last_click_row = i;
+			m->last_click_at = now;
+		}
+	}
+	EndScissorMode();
+	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+
+	y = bottom + 6 * u;
+	if (button(self, row_rect(self, y, list_w, 2, 0), "Play Selected World", can_play))
+		play_selected(self);
+	if (button(self, row_rect(self, y, list_w, 2, 1), "Create New World", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_NEW_WORLD);
+	y += 24 * u;
+	if (button(self, row_rect(self, y, list_w, 4, 0), "Edit", can_change))
+		craft_client_menu_open(self, CRAFT_MENU_EDIT_WORLD);
+	if (button(self, row_rect(self, y, list_w, 4, 1), "Delete", can_change))
+		craft_client_menu_open(self, CRAFT_MENU_DELETE_WORLD);
+	if (button(self, row_rect(self, y, list_w, 4, 2), "Refresh", TRUE))
+		refresh_worlds(self);
+	if (button(self, row_rect(self, y, list_w, 4, 3), "Back", TRUE) || esc)
+		go_back(self);
+}
+
+/* the labelled field rows of the forms */
+static gint
+form_field(
+	CraftClient *self,
+	gint         y,
+	const gchar *label,
+	FieldId      id,
+	const gchar *hint
+){
+	gint u = self->menu->u;
+	gint w = MIN(200 * u, self->width - 20 * u);
+	gint x = (self->width - w) / 2;
+
+	text_shadow(label, x, y, 8 * u, (Color){ 200, 200, 205, 255 });
+	text_field(self, (Rectangle){ (gfloat)x, (gfloat)(y + 10 * u), (gfloat)w, (gfloat)(20 * u) }, id, hint);
+	return y + 34 * u;
+}
+
+/* Tab moves the keyboard to the next field of the screen */
+static void
+tab_between(
+	CraftClientMenu *m,
+	const FieldId   *ids,
+	guint            n
+){
+	guint i;
+
+	if (!IsKeyPressed(KEY_TAB) || n == 0)
+		return;
+	for (i = 0; i < n; i++)
+		if (ids[i] == m->focus)
+			break;
+	m->focus = ids[(i + 1) % n];
+}
+
+static void
+create_world(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	g_autofree gchar *name = g_strstrip(g_strdup(m->fields[FIELD_WORLD_NAME]->str));
+	g_autofree gchar *seed = g_strstrip(g_strdup(m->fields[FIELD_SEED]->str));
+	g_autofree gchar *saves = craft_client_saves_dir(self);
+	g_autofree gchar *folder = NULL;
+	CraftLevelInfo *level;
+
+	if (*name == '\0')
+	{
+		g_free(name);
+		name = g_strdup("New World");
+	}
+	folder = craft_saves_folder_for_name(saves, name);
+	level = craft_level_info_new();
+	g_free(level->name);
+	level->name = g_strdup(name);
+	level->seed = craft_world_seed_from_string(seed);
+	g_free(level->generator);
+	level->generator = g_strdup(generators[m->gen_idx]);
+	level->game_mode = (CraftGameMode)m->mode_idx;
+	level->difficulty = (CraftDifficulty)m->diff_idx;
+	level->hardcore = m->hardcore;
+	craft_client_request_world(self, folder, level);
+	craft_level_info_free(level);
+}
+
+static void
+screen_new_world(
+	CraftClient *self,
+	gboolean     esc
+){
+	static const FieldId order[] = { FIELD_WORLD_NAME, FIELD_SEED };
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint w = MIN(200 * u, self->width - 20 * u);
+	gint y = 28 * u;
+	g_autofree gchar *saves = craft_client_saves_dir(self);
+	g_autofree gchar *name = g_strstrip(g_strdup(m->fields[FIELD_WORLD_NAME]->str));
+	g_autofree gchar *folder = craft_saves_folder_for_name(saves, *name != '\0' ? name : "New World");
+	g_autofree gchar *where = g_strdup_printf("Saved in: %s", folder);
+	g_autofree gchar *label = NULL;
+
+	draw_background(self, 150);
+	draw_title_bar(self, "Create New World");
+	tab_between(m, order, G_N_ELEMENTS(order));
+
+	y = form_field(self, y, "World Name", FIELD_WORLD_NAME, "New World");
+	help_line(m, where, self->width / 2, y - 2 * u);
+	y += 10 * u;
+	y = form_field(self, y, "Seed for the world generator", FIELD_SEED, "Leave blank for a random seed");
+	y += 2 * u;
+
+	label = g_strdup_printf("World Type: %s", generator_names[m->gen_idx]);
+	if (button(self, row_rect(self, y, w, 1, 0), label, TRUE))
+		m->gen_idx = (m->gen_idx + 1) % G_N_ELEMENTS(generators);
+	help_line(m, generator_help[m->gen_idx], self->width / 2, y + 22 * u);
+	y += 34 * u;
+	g_free(label);
+	label = g_strdup_printf("Game Mode: %s", mode_names[m->mode_idx]);
+	if (button(self, row_rect(self, y, w, 1, 0), label, TRUE))
+		m->mode_idx = (m->mode_idx + 1) % G_N_ELEMENTS(mode_names);
+	help_line(m, mode_help[m->mode_idx], self->width / 2, y + 22 * u);
+	y += 34 * u;
+	g_free(label);
+	label = g_strdup_printf("Difficulty: %s", difficulty_names[m->diff_idx]);
+	if (button(self, row_rect(self, y, w, 2, 0), label, TRUE))
+		m->diff_idx = (m->diff_idx + 1) % G_N_ELEMENTS(difficulty_names);
+	g_free(label);
+	label = g_strdup_printf("Hardcore: %s", m->hardcore ? "On" : "Off");
+	if (button(self, row_rect(self, y, w, 2, 1), label, TRUE))
+		m->hardcore = !m->hardcore;
+	if (m->hardcore)
+		help_line(m, "One life: the world is lost when you die", self->width / 2, y + 22 * u);
+
+	y = self->height - 30 * u;
+	if (button(self, row_rect(self, y, MIN(310 * u, self->width - 20 * u), 2, 0), "Create New World", TRUE) ||
+	    IsKeyPressed(KEY_ENTER))
+	{
+		create_world(self);
+		return;
+	}
+	if (button(self, row_rect(self, y, MIN(310 * u, self->width - 20 * u), 2, 1), "Cancel", TRUE) || esc)
+		go_back(self);
+}
+
+static void
+screen_edit_world(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	CraftWorldSummary *w = selected_world(m);
+	gint u = m->u;
+	gint bw = MIN(310 * u, self->width - 20 * u);
+	gint y = 28 * u;
+	g_autoptr(GError) error = NULL;
+
+	draw_background(self, 150);
+	draw_title_bar(self, "Edit World");
+	if (w == NULL)
+	{
+		go_back(self);
+		return;
+	}
+	y = form_field(self, y, "World Name", FIELD_RENAME, w->name);
+	{
+		g_autofree gchar *size = g_format_size(w->size);
+		g_autofree gchar *l1 = g_strdup_printf("Folder: %s", w->folder);
+		g_autofree gchar *l2 = g_strdup_printf("Seed: %u    Type: %s", w->seed, w->generator);
+		g_autofree gchar *l3 = g_strdup_printf("Save format %u    %s on disk", w->format, size);
+
+		help_line(m, l1, self->width / 2, y);
+		help_line(m, l2, self->width / 2, y + 12 * u);
+		help_line(m, l3, self->width / 2, y + 24 * u);
+		y += 44 * u;
+	}
+	if (button(self, row_rect(self, y, MIN(200 * u, bw), 1, 0), "Make a Backup", TRUE))
+	{
+		g_autofree gchar *archive = craft_saves_backup(m->saves_dir, w->folder, &error);
+		g_autofree gchar *base = archive != NULL ? g_path_get_basename(archive) : NULL;
+		g_autofree gchar *msg = archive != NULL ? g_strdup_printf("Backed up as backups/%s", base)
+		                                        : g_strdup_printf("No backup: %s", error->message);
+
+		set_notice(m, archive == NULL, msg);
+	}
+
+	y = self->height - 30 * u;
+	if (button(self, row_rect(self, y, bw, 2, 0), "Save", TRUE) || IsKeyPressed(KEY_ENTER))
+	{
+		if (!craft_saves_rename(m->saves_dir, w->folder, m->fields[FIELD_RENAME]->str, &error))
+		{
+			set_notice(m, TRUE, error->message);
+			return;
+		}
+		go_back(self);
+		return;
+	}
+	if (button(self, row_rect(self, y, bw, 2, 1), "Cancel", TRUE) || esc)
+		go_back(self);
+}
+
+static void
+screen_delete_world(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	CraftWorldSummary *w = selected_world(m);
+	gint u = m->u;
+	gint bw = MIN(310 * u, self->width - 20 * u);
+	gint y = self->height / 3;
+
+	draw_background(self, 170);
+	if (w == NULL)
+	{
+		go_back(self);
+		return;
+	}
+	text_centered("Delete this world?", self->width / 2, y, 10 * u, RAYWHITE);
+	{
+		g_autofree gchar *msg = g_strdup_printf("\"%s\" will be removed. A backup is kept in the backups folder "
+		                                        "of the saves (%s), so it can be restored.", w->name, m->saves_dir);
+
+		text_wrapped(msg, self->width / 2, y + 20 * u, bw, 8 * u, (Color){ 200, 200, 205, 255 });
+	}
+	y = self->height - 30 * u;
+	if (button(self, row_rect(self, y, bw, 2, 0), "Delete", TRUE))
+	{
+		g_autoptr(GError) error = NULL;
+		g_autofree gchar *backup = NULL;
+
+		if (craft_saves_delete(m->saves_dir, w->folder, &backup, &error))
+		{
+			g_autofree gchar *base = g_path_get_basename(backup);
+			g_autofree gchar *msg = g_strdup_printf("Deleted \"%s\"; its backup is backups/%s", w->name, base);
+
+			go_back(self);
+			set_notice(m, FALSE, msg);
+		}
+		else
+			set_notice(m, TRUE, error->message);
+		return;
+	}
+	if (button(self, row_rect(self, y, bw, 2, 1), "Cancel", TRUE) || esc)
+		go_back(self);
+}
+
+static void
+join_selected_server(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+
+	if (m->server_sel < 0 || (guint)m->server_sel >= m->server_addrs->len)
+		return;
+	craft_client_connect(self, g_ptr_array_index(m->server_addrs, m->server_sel));
+}
+
+static void
+screen_servers(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint list_w = MIN(300 * u, self->width - 20 * u);
+	gint row_h = 28 * u;
+	gint top = 28 * u;
+	gint bottom = self->height - 84 * u;
+	Rectangle area = { (gfloat)((self->width - list_w) / 2), (gfloat)top, (gfloat)list_w, (gfloat)(bottom - top) };
+	gint n = (gint)m->server_names->len;
+	gboolean have_sel = m->server_sel >= 0 && m->server_sel < n;
+	gint i;
+	gint y;
+
+	draw_background(self, 150);
+	draw_title_bar(self, "Play Multiplayer");
+	m->server_scroll = scroll_list(m, area, m->server_scroll, (gfloat)(n * row_h));
+	if (n > 0 && IsKeyPressed(KEY_DOWN))
+		m->server_sel = MIN(m->server_sel + 1, n - 1);
+	if (n > 0 && IsKeyPressed(KEY_UP))
+		m->server_sel = MAX(m->server_sel - 1, 0);
+	if (IsKeyPressed(KEY_ENTER) && have_sel)
+	{
+		join_selected_server(self);
+		return;
+	}
+
+	DrawRectangleRec(area, (Color){ 0, 0, 0, 90 });
+	if (n == 0)
+		text_wrapped("No servers saved. Add one, or connect directly.", self->width / 2, top + 40 * u,
+		             list_w - 20 * u, 10 * u, (Color){ 200, 200, 205, 255 });
+	BeginScissorMode((gint)area.x, (gint)area.y, (gint)area.width, (gint)area.height);
+	m->clip = area;
+	for (i = 0; i < n; i++)
+	{
+		Rectangle r = { area.x, area.y + (gfloat)(i * row_h) - m->server_scroll, area.width, (gfloat)(row_h - 2 * u) };
+		g_autofree gchar *name = text_fit(g_ptr_array_index(m->server_names, i), 10 * u, (gint)r.width - 12 * u);
+		g_autofree gchar *addr = text_fit(g_ptr_array_index(m->server_addrs, i), 8 * u, (gint)r.width - 12 * u);
+
+		if (r.y + r.height < area.y || r.y > area.y + area.height)
+			continue;
+		if (i == m->server_sel)
+			panel(r, (Color){ 0, 0, 0, 150 }, (Color){ 220, 220, 225, 255 }, u);
+		else if (hovered(m, r))
+			DrawRectangleRec(r, (Color){ 255, 255, 255, 25 });
+		DrawText(name, (gint)r.x + 6 * u, (gint)r.y + 4 * u, 10 * u, RAYWHITE);
+		DrawText(addr, (gint)r.x + 6 * u, (gint)r.y + 15 * u, 8 * u, (Color){ 150, 150, 155, 255 });
+		if (hit(m, r))
+		{
+			gdouble now = GetTime();
+
+			m->clicked = FALSE;
+			if (m->last_click_row == i && now - m->last_click_at < DOUBLE_CLICK_S && i == m->server_sel)
+			{
+				EndScissorMode();
+				m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+				join_selected_server(self);
+				return;
+			}
+			m->server_sel = i;
+			m->last_click_row = i;
+			m->last_click_at = now;
+		}
+	}
+	EndScissorMode();
+	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+	text_wrapped("Addresses: host, host:port or [ipv6]:port. Without a port the _librecraft._tcp SRV record is used.",
+	             self->width / 2, bottom + 4 * u, list_w, 8 * u, (Color){ 170, 170, 175, 255 });
+
+	y = bottom + 32 * u;
+	if (button(self, row_rect(self, y, list_w, 3, 0), "Join Server", have_sel))
+	{
+		join_selected_server(self);
+		return;
+	}
+	if (button(self, row_rect(self, y, list_w, 3, 1), "Direct Connect", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_DIRECT_CONNECT);
+	if (button(self, row_rect(self, y, list_w, 3, 2), "Add Server", TRUE))
+	{
+		m->server_edit = -1;
+		craft_client_menu_open(self, CRAFT_MENU_EDIT_SERVER);
+	}
+	y += 24 * u;
+	if (button(self, row_rect(self, y, list_w, 3, 0), "Edit", have_sel))
+	{
+		m->server_edit = m->server_sel;
+		craft_client_menu_open(self, CRAFT_MENU_EDIT_SERVER);
+	}
+	if (button(self, row_rect(self, y, list_w, 3, 1), "Delete", have_sel))
+		craft_client_menu_open(self, CRAFT_MENU_DELETE_SERVER);
+	if (button(self, row_rect(self, y, list_w, 3, 2), "Back", TRUE) || esc)
+		go_back(self);
+}
+
+static void
+screen_edit_server(
+	CraftClient *self,
+	gboolean     esc
+){
+	static const FieldId order[] = { FIELD_SERVER_NAME, FIELD_SERVER_ADDRESS };
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint bw = MIN(310 * u, self->width - 20 * u);
+	gint y = 40 * u;
+	g_autofree gchar *name = g_strstrip(g_strdup(m->fields[FIELD_SERVER_NAME]->str));
+	g_autofree gchar *addr = g_strstrip(g_strdup(m->fields[FIELD_SERVER_ADDRESS]->str));
+
+	draw_background(self, 150);
+	draw_title_bar(self, m->server_edit >= 0 ? "Edit Server" : "Add Server");
+	tab_between(m, order, G_N_ELEMENTS(order));
+	y = form_field(self, y, "Server Name", FIELD_SERVER_NAME, "librecraft server");
+	y = form_field(self, y, "Server Address", FIELD_SERVER_ADDRESS, "play.example.com");
+	help_line(m, "A hostname alone uses its SRV record for the port", self->width / 2, y);
+
+	y = self->height - 30 * u;
+	if ((button(self, row_rect(self, y, bw, 2, 0), "Done", *addr != '\0') || (IsKeyPressed(KEY_ENTER) && *addr != '\0')))
+	{
+		if (strchr(name, '=') != NULL || strchr(addr, '=') != NULL || strchr(addr, ',') != NULL ||
+		    strchr(name, ',') != NULL)
+		{
+			set_notice(m, TRUE, "Server names and addresses cannot hold '=' or ','");
+			return;
+		}
+		if (m->server_edit >= 0 && (guint)m->server_edit < m->server_names->len)
+		{
+			g_free(m->server_names->pdata[m->server_edit]);
+			g_free(m->server_addrs->pdata[m->server_edit]);
+			m->server_names->pdata[m->server_edit] = g_strdup(*name != '\0' ? name : addr);
+			m->server_addrs->pdata[m->server_edit] = g_strdup(addr);
+		}
+		else
+		{
+			g_ptr_array_add(m->server_names, g_strdup(*name != '\0' ? name : addr));
+			g_ptr_array_add(m->server_addrs, g_strdup(addr));
+			m->server_sel = (gint)m->server_names->len - 1;
+		}
+		save_servers(self);
+		go_back(self);
+		return;
+	}
+	if (button(self, row_rect(self, y, bw, 2, 1), "Cancel", TRUE) || esc)
+		go_back(self);
+}
+
+static void
+screen_delete_server(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint bw = MIN(310 * u, self->width - 20 * u);
+	gint y = self->height / 3;
+
+	draw_background(self, 170);
+	if (m->server_sel < 0 || (guint)m->server_sel >= m->server_names->len)
+	{
+		go_back(self);
+		return;
+	}
+	text_centered("Remove this server from the list?", self->width / 2, y, 10 * u, RAYWHITE);
+	{
+		g_autofree gchar *msg = g_strdup_printf("\"%s\" (%s)", (const gchar *)g_ptr_array_index(m->server_names, m->server_sel),
+		                                        (const gchar *)g_ptr_array_index(m->server_addrs, m->server_sel));
+
+		text_wrapped(msg, self->width / 2, y + 20 * u, bw, 8 * u, (Color){ 200, 200, 205, 255 });
+	}
+	y = self->height - 30 * u;
+	if (button(self, row_rect(self, y, bw, 2, 0), "Remove", TRUE))
+	{
+		g_ptr_array_remove_index(m->server_names, (guint)m->server_sel);
+		g_ptr_array_remove_index(m->server_addrs, (guint)m->server_sel);
+		m->server_sel = MIN(m->server_sel, (gint)m->server_names->len - 1);
+		save_servers(self);
+		go_back(self);
+		return;
+	}
+	if (button(self, row_rect(self, y, bw, 2, 1), "Cancel", TRUE) || esc)
+		go_back(self);
+}
+
+static void
+screen_direct_connect(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint bw = MIN(310 * u, self->width - 20 * u);
+	gint y = self->height / 3;
+	g_autofree gchar *addr = g_strstrip(g_strdup(m->fields[FIELD_DIRECT]->str));
+
+	draw_background(self, 150);
+	draw_title_bar(self, "Direct Connect");
+	y = form_field(self, y, "Server Address", FIELD_DIRECT, "play.example.com");
+	help_line(m, "host, host:port or [ipv6]:port", self->width / 2, y);
+
+	y = self->height - 30 * u;
+	if ((button(self, row_rect(self, y, bw, 2, 0), "Join Server", *addr != '\0') ||
+	     (IsKeyPressed(KEY_ENTER) && *addr != '\0')))
+	{
+		craft_client_connect(self, addr);
+		return;
+	}
+	if (button(self, row_rect(self, y, bw, 2, 1), "Cancel", TRUE) || esc)
+		go_back(self);
+}
+
+/* ── settings ────────────────────────────────────────────────────────── */
+
+/*
+ * The widgets of a setting: each changes one configuration key, applies
+ * at once (craft_client_apply_settings) and is written to the file when
+ * the screen closes.
+ */
+
+static void
+changed(
+	CraftClient *self
+){
+	self->menu->settings_changed = TRUE;
+	craft_client_apply_settings(self);
+}
+
+static void
+set_int_slider(
+	CraftClient *self,
+	Rectangle    r,
+	const gchar *label,
+	const gchar *key,
+	gint         min,
+	gint         max,
+	const gchar *unit
+){
+	gdouble v = (gdouble)craft_config_get_int(self->config, key);
+	g_autofree gchar *text = g_strdup_printf("%s: %d%s", label, (gint)v, unit);
+
+	if (slider(self, r, text, &v, min, max, 1.0) &&
+	    craft_config_set_int(self->config, key, (gint64)v, NULL))
+		changed(self);
+}
+
+static void
+set_percent_slider(
+	CraftClient *self,
+	Rectangle    r,
+	const gchar *label,
+	const gchar *key,
+	gdouble      min,
+	gdouble      max
+){
+	gdouble v = craft_config_get_double(self->config, key);
+	g_autofree gchar *text = v <= 0.0 ? g_strdup_printf("%s: Off", label)
+	                                  : g_strdup_printf("%s: %d%%", label, (gint)floor(v * 100.0 + 0.5));
+
+	if (slider(self, r, text, &v, min, max, 0.01) && craft_config_set_double(self->config, key, v, NULL))
+		changed(self);
+}
+
+static void
+set_toggle(
+	CraftClient *self,
+	Rectangle    r,
+	const gchar *label,
+	const gchar *key,
+	gboolean     restart
+){
+	gboolean v = craft_config_get_boolean(self->config, key);
+	g_autofree gchar *text = g_strdup_printf("%s: %s%s", label, v ? "On" : "Off", restart ? " (restart)" : "");
+
+	if (button(self, r, text, TRUE) && craft_config_set_boolean(self->config, key, !v, NULL))
+		changed(self);
+}
+
+/* an integer setting with a few named values, cycled by clicks */
+static void
+set_int_choice(
+	CraftClient        *self,
+	Rectangle           r,
+	const gchar        *label,
+	const gchar        *key,
+	const gint         *values,
+	const gchar *const *names,
+	guint               n
+){
+	gint64 v = craft_config_get_int(self->config, key);
+	guint i;
+	guint at = 0;
+	g_autofree gchar *text = NULL;
+
+	for (i = 0; i < n; i++)
+		if (values[i] == v)
+			at = i;
+	text = g_strdup_printf("%s: %s", label, names[at]);
+	if (button(self, r, text, TRUE) && craft_config_set_int(self->config, key, values[(at + 1) % n], NULL))
+		changed(self);
+}
+
+/* shadows: off, or on at a quality (two keys, one button) */
+static void
+set_shadows(
+	CraftClient *self,
+	Rectangle    r
+){
+	static const gchar *const qualities[] = { "low", "medium", "high" };
+	static const gchar *const names[] = { "Low", "Medium", "High" };
+	gboolean on = craft_config_get_boolean(self->config, "client.graphics.shadows");
+	g_autofree gchar *q = craft_config_get_string(self->config, "client.graphics.shadow_quality");
+	guint at = 1;
+	guint i;
+	g_autofree gchar *text = NULL;
+
+	for (i = 0; i < G_N_ELEMENTS(qualities); i++)
+		if (g_strcmp0(q, qualities[i]) == 0)
+			at = i;
+	text = g_strdup_printf("Shadows: %s", on ? names[at] : "Off");
+	if (!button(self, r, text, TRUE))
+		return;
+	/* off -> low -> medium -> high -> off */
+	if (!on)
+	{
+		craft_config_set_boolean(self->config, "client.graphics.shadows", TRUE, NULL);
+		craft_config_set_string(self->config, "client.graphics.shadow_quality", "low", NULL);
+	}
+	else if (at + 1 < G_N_ELEMENTS(qualities))
+		craft_config_set_string(self->config, "client.graphics.shadow_quality", qualities[at + 1], NULL);
+	else
+		craft_config_set_boolean(self->config, "client.graphics.shadows", FALSE, NULL);
+	changed(self);
+}
+
+/* the place of the @i'th widget of a tab: two columns when they fit */
+static Rectangle
+grid_cell(
+	CraftClient *self,
+	gint         top,
+	gint         i
+){
+	gint u = self->menu->u;
+	gboolean two = self->width >= 330 * u;
+	gint cw = two ? 150 * u : MIN(200 * u, self->width - 20 * u);
+	gint x0 = two ? self->width / 2 - 155 * u : (self->width - cw) / 2;
+	gint col = two ? i % 2 : 0;
+	gint row = two ? i / 2 : i;
+
+	return (Rectangle){ (gfloat)(x0 + col * (cw + 10 * u)), (gfloat)(top + row * 24 * u) - self->menu->settings_scroll,
+	                    (gfloat)cw, (gfloat)(20 * u) };
+}
+
+static gint
+tab_video(
+	CraftClient *self,
+	gint         top
+){
+	static const gint fps_values[] = { 0, 30, 60, 120, 144, 240 };
+	static const gchar *const fps_names[] = { "Unlimited", "30", "60", "120", "144", "240" };
+	static const gint gui_values[] = { 0, 1, 2, 3, 4, 5, 6 };
+	static const gchar *const gui_names[] = { "Auto", "1", "2", "3", "4", "5", "6" };
+	static const gint lod_values[] = { 0, 1, 2, 3 };
+	static const gchar *const lod_names[] = { "Full", "Simpler", "Simplest", "Lowest" };
+	gint i = 0;
+
+	set_int_slider(self, grid_cell(self, top, i++), "View Distance", "client.graphics.view_distance", 2, 32, " chunks");
+	set_int_slider(self, grid_cell(self, top, i++), "Vertical View", "client.graphics.vertical_view_distance", 1, 12,
+	               " chunks");
+	set_int_slider(self, grid_cell(self, top, i++), "Field of View", "client.graphics.fov", 30, 120, "");
+	set_int_choice(self, grid_cell(self, top, i++), "GUI Scale", "client.display.gui_scale", gui_values, gui_names,
+	               G_N_ELEMENTS(gui_values));
+	set_int_choice(self, grid_cell(self, top, i++), "Max Frame Rate", "client.display.fps_limit", fps_values, fps_names,
+	               G_N_ELEMENTS(fps_values));
+	set_toggle(self, grid_cell(self, top, i++), "V-Sync", "client.display.vsync", TRUE);
+	set_toggle(self, grid_cell(self, top, i++), "Fullscreen", "client.display.fullscreen", FALSE);
+	set_shadows(self, grid_cell(self, top, i++));
+	set_toggle(self, grid_cell(self, top, i++), "Ambient Occlusion", "client.graphics.ambient_occlusion", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Smooth Lighting", "client.graphics.smooth_lighting", FALSE);
+	set_int_choice(self, grid_cell(self, top, i++), "Distant Terrain", "client.graphics.lod_levels", lod_values,
+	               lod_names, G_N_ELEMENTS(lod_values));
+	set_int_slider(self, grid_cell(self, top, i++), "Full Detail Within", "client.graphics.lod_distance", 1, 16,
+	               " chunks");
+	set_toggle(self, grid_cell(self, top, i++), "Show FPS", "client.graphics.show_fps", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Hide Unseen Caves", "client.graphics.occlusion_culling", FALSE);
+	return (i + 1) / 2 * 24 * self->menu->u;
+}
+
+static gint
+tab_audio(
+	CraftClient *self,
+	gint         top
+){
+	gint i = 0;
+
+	set_percent_slider(self, grid_cell(self, top, i++), "Master Volume", "client.audio.master_volume", 0.0, 1.0);
+	set_percent_slider(self, grid_cell(self, top, i++), "Music", "client.audio.music_volume", 0.0, 1.0);
+	set_percent_slider(self, grid_cell(self, top, i++), "Effects", "client.audio.effects_volume", 0.0, 1.0);
+	set_percent_slider(self, grid_cell(self, top, i++), "Machines", "client.audio.ambient_volume", 0.0, 1.0);
+	if (self->audio == NULL)
+		help_line(self->menu, "No sound device is open: the volumes apply when one is.", self->width / 2,
+		          (gint)grid_cell(self, top, i + 1).y);
+	return (i + 1) / 2 * 24 * self->menu->u + 24 * self->menu->u;
+}
+
+/* the key bindings, one row each: a duplicate binding shows red */
+static gint
+tab_controls(
+	CraftClient *self,
+	gint         top
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint w = MIN(310 * u, self->width - 20 * u);
+	gint x = (self->width - w) / 2;
+	gint y;
+	gint i = 0;
+	guint k;
+
+	set_percent_slider(self, grid_cell(self, top, i++), "Mouse Sensitivity", "client.controls.mouse_sensitivity", 0.05,
+	                   5.0);
+	set_toggle(self, grid_cell(self, top, i++), "Invert Mouse", "client.controls.invert_y", FALSE);
+	y = top + 30 * u - (gint)m->settings_scroll;
+	for (k = 0; k < CRAFT_N_KEYS; k++)
+	{
+		Rectangle b = { (gfloat)(x + w - 110 * u), (gfloat)y, (gfloat)(110 * u), (gfloat)(20 * u) };
+		g_autofree gchar *name = craft_client_key_name(self->keys[k]);
+		g_autofree gchar *label = NULL;
+		gboolean dup = FALSE;
+		guint o;
+
+		for (o = 0; o < CRAFT_N_KEYS; o++)
+			if (o != k && self->keys[o] == self->keys[k])
+				dup = TRUE;
+		text_shadow(key_labels[k], x, y + 6 * u, 10 * u, RAYWHITE);
+		if (m->binding == (gint)k)
+			label = g_strdup("> press a key <");
+		else
+			label = g_strdup(name != NULL ? name : "?");
+		if (dup && m->binding != (gint)k)
+			DrawRectangleLinesEx((Rectangle){ b.x - 2 * u, b.y - 2 * u, b.width + 4 * u, b.height + 4 * u },
+			                     (gfloat)u, (Color){ 230, 80, 70, 255 });
+		if (button(self, b, label, TRUE))
+			m->binding = (gint)k;
+		y += 24 * u;
+	}
+	{
+		Rectangle reset = { (gfloat)(x + (w - 150 * u) / 2), (gfloat)(y + 6 * u), (gfloat)(150 * u), (gfloat)(20 * u) };
+
+		if (button(self, reset, "Reset Keys", TRUE))
+		{
+			for (k = 0; k < CRAFT_N_KEYS; k++)
+			{
+				const CraftConfigOption *opt = craft_config_schema_lookup(craft_client_key_option((CraftKey)k));
+
+				craft_config_set_string(self->config, craft_client_key_option((CraftKey)k), opt->default_value, NULL);
+			}
+			changed(self);
+		}
+	}
+	return 30 * u + (gint)CRAFT_N_KEYS * 24 * u + 32 * u;
+}
+
+static gint
+tab_game(
+	CraftClient *self,
+	gint         top
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint w = MIN(200 * u, self->width - 20 * u);
+	gint x = (self->width - w) / 2;
+	gint y = top - (gint)m->settings_scroll;
+	gint i;
+
+	text_shadow("Player Name", x, y, 8 * u, (Color){ 200, 200, 205, 255 });
+	text_field(self, (Rectangle){ (gfloat)x, (gfloat)(y + 10 * u), (gfloat)w, (gfloat)(20 * u) }, FIELD_PLAYER_NAME,
+	           "Player");
+	help_line(m, "Letters, digits, - and _; used from the next world you join", self->width / 2, y + 32 * u);
+	i = 4;
+	set_toggle(self, grid_cell(self, top, i++), "Open Worlds to LAN", "client.integrated_server.open_to_lan", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Use SRV Records", "client.multiplayer.resolve_srv", FALSE);
+	set_int_slider(self, grid_cell(self, top, i++), "Connect Timeout", "client.multiplayer.connect_timeout", 1, 60, " s");
+	set_toggle(self, grid_cell(self, top, i++), "Client Mods", "client.mods.enabled", TRUE);
+	return (i + 1) / 2 * 24 * u;
+}
+
+static void
+screen_settings(
+	CraftClient *self,
+	gboolean     esc
+){
+	static const gchar *const tab_names[N_TABS] = { "Video", "Audio", "Controls", "Game" };
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint tabs_w = MIN(310 * u, self->width - 20 * u);
+	gint top = 54 * u;
+	gint bottom = self->height - 34 * u;
+	Rectangle area = { 0, (gfloat)top, (gfloat)self->width, (gfloat)(bottom - top) };
+	gint content;
+	guint t;
+
+	/* a key being bound takes the next key or button (Escape cancels) */
+	if (m->binding >= 0)
+	{
+		gint code;
+
+		if (esc)
+		{
+			m->binding = -1;
+			esc = FALSE;
+		}
+		else if ((code = craft_client_poll_binding()) >= 0)
+		{
+			g_autofree gchar *name = craft_client_key_name(code);
+
+			craft_config_set_string(self->config, craft_client_key_option((CraftKey)m->binding), name, NULL);
+			m->binding = -1;
+			m->clicked = FALSE;
+			changed(self);
+		}
+	}
+
+	if (self->state == CRAFT_CLIENT_PLAYING)
+		DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 170 });
+	else
+		draw_background(self, 150);
+	draw_title_bar(self, "Settings");
+	for (t = 0; t < N_TABS; t++)
+	{
+		Rectangle r = row_rect(self, 26 * u, tabs_w, N_TABS, (gint)t);
+
+		if (t == m->tab)
+			DrawRectangleLinesEx((Rectangle){ r.x - u, r.y - u, r.width + 2 * u, r.height + 2 * u }, (gfloat)u,
+			                     (Color){ 255, 255, 160, 255 });
+		if (button(self, r, tab_names[t], TRUE) && m->tab != (SettingsTab)t)
+		{
+			m->tab = (SettingsTab)t;
+			m->settings_scroll = 0.0f;
+			m->binding = -1;
+		}
+	}
+
+	BeginScissorMode(0, top, self->width, bottom - top);
+	m->clip = area;
+	switch (m->tab)
+	{
+	case TAB_AUDIO:
+		content = tab_audio(self, top + 4 * u);
+		break;
+	case TAB_CONTROLS:
+		content = tab_controls(self, top + 4 * u);
+		break;
+	case TAB_GAME:
+		content = tab_game(self, top + 4 * u);
+		break;
+	case TAB_VIDEO:
+	case N_TABS:
+	default:
+		content = tab_video(self, top + 4 * u);
+		break;
+	}
+	EndScissorMode();
+	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+	if (m->dragging == 0)
+		m->settings_scroll = scroll_list(m, area, m->settings_scroll, (gfloat)(content + 8 * u));
+
+	if (button(self, row_rect(self, bottom + 8 * u, MIN(200 * u, self->width - 20 * u), 1, 0), "Done", TRUE) || esc)
+		go_back(self);
+}
+
+static void
+screen_pause(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint w = 200 * u;
+	gint y = self->height / 3;
+
+	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 140 });
+	text_centered("Game Menu", self->width / 2, y - 30 * u, 10 * u, RAYWHITE);
+	if (button(self, row_rect(self, y, w, 1, 0), "Back to Game", TRUE) || esc)
+	{
+		self->paused = FALSE;
+		return;
+	}
+	y += 24 * u;
+	if (button(self, row_rect(self, y, w, 1, 0), "Settings...", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_SETTINGS);
+	y += 32 * u;
+	if (button(self, row_rect(self, y, w, 1, 0), self->integrated != NULL ? "Save and Quit to Title" : "Disconnect",
+	           TRUE))
+	{
+		self->paused = FALSE;
+		craft_client_request_leave(self);
+	}
+	if (self->integrated != NULL)
+		help_line(m, "The world keeps running while this menu is open", self->width / 2, y + 26 * u);
+}
+
+/*
+ * screen_status:
+ *
+ * Whatever the menu screen: a world starting or a server answering
+ * (Cancel goes back to the title), saving on the way out, or the reason a
+ * world ended (Back to Title).
+ */
+static void
+screen_status(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint w = MIN(200 * u, self->width - 20 * u);
+	gint y = self->height / 3;
+	const gchar *status = self->status != NULL ? self->status : "";
+
+	draw_background(self, 150);
+	if (self->state == CRAFT_CLIENT_DISCONNECTED)
+	{
+		text_centered(self->integrated != NULL ? "The world stopped" : "Disconnected", self->width / 2, y, 10 * u,
+		              (Color){ 255, 200, 120, 255 });
+		y += 20 * u + text_wrapped(status, self->width / 2, y + 20 * u, self->width - 40 * u, 10 * u, RAYWHITE);
+		if (button(self, row_rect(self, y + 20 * u, w, 1, 0), "Back to Title Screen", TRUE) || esc ||
+		    IsKeyPressed(KEY_ENTER))
+			craft_client_request_leave(self);
+		return;
+	}
+	/* a little spinner of three blocks says it has not stalled */
+	text_wrapped(status, self->width / 2, y, self->width - 40 * u, 10 * u, RAYWHITE);
+	{
+		gint dots = (gint)(GetTime() * 3.0) % 3;
+		gint i;
+
+		for (i = 0; i < 3; i++)
+			DrawRectangle(self->width / 2 - 14 * u + i * 10 * u, y + 20 * u, 6 * u, 6 * u,
+			              i == dots ? (Color){ 150, 230, 130, 255 } : (Color){ 80, 90, 80, 255 });
+	}
+	if (self->state == CRAFT_CLIENT_CONNECTING &&
+	    (button(self, row_rect(self, self->height - 40 * u, w, 1, 0), "Cancel", TRUE) || esc))
+		craft_client_request_leave(self);
+}
+
+/**
+ * craft_client_menu_draw: (skip)
+ * @self: the client
+ *
+ * Draws (and runs) the menu for this frame: the screen shown when out of
+ * a world, the pause menu over it, or a status screen.  Nothing while
+ * playing unpaused.
+ */
+void
+craft_client_menu_draw(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	gboolean esc;
+
+	if (self->state == CRAFT_CLIENT_PLAYING && !self->paused)
+	{
+		/* the pause menu shows from the screen it was left on next time */
+		m->esc_block = FALSE;
+		return;
+	}
+	/* this frame's input: a click is used by at most one widget */
+	m->u = (gint)craft_config_get_int(self->config, "client.display.gui_scale");
+	if (m->u <= 0)
+		m->u = MAX(1, (self->height + 179) / 360);   /* 720 px: 2, 1080: 3 */
+	m->mouse = GetMousePosition();
+	m->clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+	m->widget_serial = 0;
+	esc = IsKeyPressed(KEY_ESCAPE) && !m->esc_block;
+	m->esc_block = FALSE;
+	/* a click anywhere takes the keyboard from a field; the field clicked
+	 * takes it back as it is drawn */
+	if (m->clicked)
+		m->focus = FIELD_NONE;
+	if (m->binding < 0)
+		type_into_focus(m);
+
+	if (self->state == CRAFT_CLIENT_CONNECTING || self->state == CRAFT_CLIENT_DISCONNECTED ||
+	    self->state == CRAFT_CLIENT_LEAVING)
+	{
+		screen_status(self, esc);
+		return;
+	}
+	if (self->state == CRAFT_CLIENT_PLAYING && m->screen != CRAFT_MENU_PAUSE && m->screen != CRAFT_MENU_SETTINGS)
+		craft_client_menu_open(self, CRAFT_MENU_PAUSE);
+
+	switch (m->screen)
+	{
+	case CRAFT_MENU_WORLDS:
+		screen_worlds(self, esc);
+		break;
+	case CRAFT_MENU_NEW_WORLD:
+		screen_new_world(self, esc);
+		break;
+	case CRAFT_MENU_EDIT_WORLD:
+		screen_edit_world(self, esc);
+		break;
+	case CRAFT_MENU_DELETE_WORLD:
+		screen_delete_world(self, esc);
+		break;
+	case CRAFT_MENU_SERVERS:
+		screen_servers(self, esc);
+		break;
+	case CRAFT_MENU_EDIT_SERVER:
+		screen_edit_server(self, esc);
+		break;
+	case CRAFT_MENU_DELETE_SERVER:
+		screen_delete_server(self, esc);
+		break;
+	case CRAFT_MENU_DIRECT_CONNECT:
+		screen_direct_connect(self, esc);
+		break;
+	case CRAFT_MENU_SETTINGS:
+		screen_settings(self, esc);
+		break;
+	case CRAFT_MENU_PAUSE:
+		screen_pause(self, esc);
+		break;
+	case CRAFT_MENU_TITLE:
+	case CRAFT_N_MENUS:
+	default:
+		screen_title(self);
+		break;
+	}
+	draw_notice(self);
+}

@@ -58,7 +58,7 @@ The game finds its data in =$LIBRECRAFT_DATADIR=, then =~/.local/share/librecraf
 :PROPERTIES:
 :CUSTOM_ID: first-world
 :END:
-=librecraft= starts the single-player world "world" in =~/.local/share/librecraft/saves/world/= (=client.integrated_server.saves_directory= moves it), creating it from the =server= section of your configuration. =librecraft --world NAME= plays another. New worlds start in survival at 08:00; =/gamemode creative= gives flight (double tap Space). The world's owner is always an operator.
+=librecraft= opens on the title menu: *Singleplayer*, then *Create New World*, picks a name, a seed, the world type, the game mode and the difficulty. Worlds live in =~/.local/share/librecraft/saves/= (=client.integrated_server.saves_directory= moves them); the world list plays, renames, backs up and deletes them (see [[file:../gameplay/menus.org][menus]]). =librecraft --world NAME= skips the menu and plays (or creates, from the =server= section of your configuration) the world in folder NAME. New worlds start at 08:00; =/gamemode creative= gives flight (double tap Space). The world's owner is always an operator.
 
 * A dedicated server
 :PROPERTIES:

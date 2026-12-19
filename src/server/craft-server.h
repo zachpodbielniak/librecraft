@@ -125,6 +125,12 @@ craft_server_get_stats(
 );
 
 void
+craft_server_set_new_level(
+	CraftServer          *self,
+	const CraftLevelInfo *level
+);
+
+void
 craft_server_set_owner(
 	CraftServer    *self,
 	const gchar *player_name

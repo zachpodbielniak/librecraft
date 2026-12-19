@@ -34,6 +34,7 @@
 #include "common/world/craft-world-lock.h"
 #include "common/world/craft-world-backup.h"
 #include "common/world/craft-world-upgrade.h"
+#include "common/world/craft-saves.h"
 #include "common/game/craft-item.h"
 #include "common/game/craft-material.h"
 #include "common/game/craft-inventory.h"

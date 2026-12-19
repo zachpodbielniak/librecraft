@@ -417,6 +417,9 @@ choose_track(
 	gdouble hour;
 	guint i;
 
+	/* the title menu and the loading screens play the calm day theme */
+	if (self->state != CRAFT_CLIENT_PLAYING)
+		return TRACK_DAY;
 	for (i = 1; i < N_LOOPS; i++)
 		if (craft_client_nearest_machine(self, au->loop_ids[i], CRAFT_MACHINE_STATE_RUNNING, MACHINE_MUSIC, NULL) != NULL)
 			return TRACK_INDUSTRY;
@@ -639,7 +642,17 @@ craft_client_audio_update(
 		return;
 	au->block_sounds = 0;
 	if (self->state != CRAFT_CLIENT_PLAYING)
+	{
+		guint i;
+
+		/* out of a world no machine hums: a loop left playing without
+		 * updates would repeat its last buffer */
+		for (i = 0; i < N_LOOPS; i++)
+			if (au->have_loop[i] && IsMusicStreamPlaying(au->loops[i]))
+				PauseMusicStream(au->loops[i]);
+		update_music(self, dt);
 		return;
+	}
 	update_music(self, dt);
 	update_loops(self);
 	update_player_sounds(self);

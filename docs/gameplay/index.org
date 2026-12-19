@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T12:40:00-0500
-#+version: 0.6.0
+#+updated: 2026-12-19T10:00:00-0500
+#+version: 0.7.0
 
 * Modes
 :PROPERTIES:
@@ -144,11 +144,17 @@ TNT (crafted, or =/summon tnt=) is lit by right-clicking it with flint and steel
 
 After the blast, every connected group of blocks in the area that no longer touches anything outside it falls as one rigid piece until any part of it lands: a tower whose base is blown out drops whole into the crater, roof and all. Sand and gravel fall on their own when the block under them goes. The area searched reaches 64 blocks up so tall structures are seen whole. =server.gameplay.explosions_break_blocks= turns block damage off (entities are still hurt).
 
+* Menus
+:PROPERTIES:
+:CUSTOM_ID: menus
+:END:
+The game opens on a title menu: worlds (create with a name, seed, type, mode and difficulty; play, rename, back up, delete), a server list, and every setting. Escape in a world opens the game menu. See [[file:menus.org][menus]].
+
 * Controls
 :PROPERTIES:
 :CUSTOM_ID: controls
 :END:
-Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click attack or break (held in survival: a crack overlay shows progress), right click use (crafting table, TNT with flint and steel, eat food) or place, middle click pick block (creative), 1-9 and the wheel select a hotbar slot, E inventory, Q drop one (Ctrl+Q the stack), R respawn when dead, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), F11 fullscreen, Escape pause (Q quits from the pause screen).
+Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click attack or break (held in survival: a crack overlay shows progress), right click use (crafting table, TNT with flint and steel, eat food) or place, middle click pick block (creative), 1-9 and the wheel select a hotbar slot, E inventory, Q drop one (Ctrl+Q the stack), R respawn when dead, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), F11 fullscreen, Escape the game menu (back to the game, settings, save and quit to the title; see [[file:menus.org][menus]]).
 
 * Commands
 :PROPERTIES:

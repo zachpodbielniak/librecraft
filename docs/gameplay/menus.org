@@ -1,0 +1,128 @@
+#+title: Menus
+#+description: The title menu, world management, multiplayer servers, settings and the pause menu
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay menus
+#+created: 2026-12-19T10:00:00-0500
+#+updated: 2026-12-19T10:00:00-0500
+#+version: 0.16.0
+
+* Overview
+:PROPERTIES:
+:CUSTOM_ID: overview
+:END:
+=librecraft= with no arguments opens on the title menu. =--world NAME= and =--connect ADDRESS= still go straight into a world (scripts, tests and screenshots use them); leaving that world returns to the title menu.
+
+| Key | Anywhere in the menu |
+|-----+----------------------|
+| Escape | back one screen (on the pause menu: back to the game) |
+| Enter | the screen's main action (play, create, join, save) |
+| Tab | the next text field |
+| Up / Down | move through the world or server list |
+| Delete | delete the selected world (asks first) |
+| Ctrl+V | paste into a text field; Ctrl+Backspace deletes a word |
+
+A double click on a world or server plays or joins it.
+
+* Title screen
+:PROPERTIES:
+:CUSTOM_ID: title
+:END:
+- *Continue: NAME* plays the world played last (shown only when there is one).
+- *Singleplayer* opens the world list.
+- *Multiplayer* opens the server list.
+- *Settings...* and *Quit Game*.
+
+The version and the license are in the bottom corners.
+
+[[file:../images/m10-title.png]]
+
+* Worlds
+:PROPERTIES:
+:CUSTOM_ID: worlds
+:END:
+The list shows every world in the saves directory (=client.integrated_server.saves_directory=, by default =~/.local/share/librecraft/saves=), the last played first: its name, its folder, when it was last saved, its size on disk, its game mode, difficulty and world type.
+
+A world that cannot be played says why, in red: made by a newer librecraft, or a =level.yaml= that does not load. A world open in a dedicated server or in =lrgeditor= (its =session.lock= is held) says /open elsewhere/; it cannot be played, edited or deleted until that program closes it.
+
+| Button | What it does |
+|--------+--------------|
+| Play Selected World | opens it (an older save format is backed up and upgraded first; see [[file:../architecture/save-format.org][save format]]) |
+| Create New World | the [[#new-world][New World]] screen |
+| Edit | rename the world, or make a backup now |
+| Delete | asks, then backs the world up to =backups/= and removes it |
+| Refresh | reads the saves directory again |
+
+[[file:../images/m10-worlds.png]]
+
+** Backups
+Every deletion writes =saves/backups/FOLDER-deleted-YYYYmmdd-HHMMSS.tar.zst= before anything is removed (no backup, no deletion); *Make a Backup* on the Edit screen writes =FOLDER-manual-....tar.zst=. They are the same archives the format upgrades make, so a deleted world comes back with:
+
+#+begin_src sh
+mkdir -p ~/.local/share/librecraft/saves/castle
+tar --zstd -xf ~/.local/share/librecraft/saves/backups/castle-deleted-20261219-101500.tar.zst \
+    -C ~/.local/share/librecraft/saves/castle
+#+end_src
+
+** Renaming
+A world's name is the =name= key of its =level.yaml=; renaming changes only that key (comments and the save format are kept, so an old world renamed is still upgraded when next played). The folder keeps its name.
+
+* New world
+:PROPERTIES:
+:CUSTOM_ID: new-world
+:END:
+| Field | Notes |
+|-------+-------|
+| World Name | up to 64 characters; the folder is made from its letters, digits, =-= and =_= (shown under the field), with =_2=, =_3=... when taken |
+| Seed | a number is used as is, other text is hashed (so a word makes a memorable seed), empty picks a random seed |
+| World Type | Overworld (biomes, caves, structures), Classic (librecraft 0.14 hills), Flat, Void |
+| Game Mode | Survival, Creative, Spectator |
+| Difficulty | Peaceful, Easy, Normal, Hard |
+| Hardcore | one life |
+
+[[file:../images/m10-new-world.png]]
+
+These go to the integrated server with =craft_server_set_new_level()=; the heights and the world border still come from the =server.world= settings. The screen shows "Creating the world..." while the server finds a spawn and writes =level.yaml=.
+
+* Multiplayer
+:PROPERTIES:
+:CUSTOM_ID: multiplayer
+:END:
+Saved servers are the =client.multiplayer.servers= list (=Name=address= entries), written back to the configuration file with its comments kept. *Add Server*, *Edit* and *Delete* change it; *Direct Connect* joins an address without saving it (and remembers it in =client.multiplayer.last_server=).
+
+An address is =host=, =host:port= or =[ipv6]:port=. Without a port the =_librecraft._tcp.HOST= SRV record is looked up (see [[file:../networking/index.org][networking]]). While the server answers, *Cancel* goes back to the title; a server that refuses the client (another version, other mods, crispy computers not allowed) shows why with *Back to Title Screen*.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+Every change applies at once and is written to the configuration file (=~/.config/librecraft/config.yaml=, created from the commented defaults the first time) when the screen closes, keeping your comments. A file edited by hand while the game ran is not overwritten (the save reports a conflict instead).
+
+| Tab | Settings |
+|-----+----------|
+| Video | view distance, vertical view, field of view, GUI scale, max frame rate, V-Sync (applies on restart), fullscreen, shadows (off, low, medium, high), ambient occlusion, smooth lighting, distant terrain detail and the distance of full detail, show FPS, hiding unseen caves |
+| Audio | master, music, effects and machine volumes |
+| Controls | mouse sensitivity, invert mouse, every key binding (click one, press the new key or mouse button; Escape cancels; a key bound twice is outlined red), Reset Keys |
+| Game | player name, open single-player worlds to LAN, SRV lookups, connect timeout, client mods (applies on restart) |
+
+[[file:../images/m10-settings.png]]
+
+Mesh settings (ambient occlusion, smooth lighting, distant terrain) remesh the loaded chunks once; the view distance is sent to the server so it streams that much.
+
+* Pause menu
+:PROPERTIES:
+:CUSTOM_ID: pause
+:END:
+Escape in a world opens *Back to Game*, *Settings...* and *Save and Quit to Title* (*Disconnect* on a server). Quitting shows "Saving the world..." while the integrated server saves, then the title menu. A single-player world keeps running while the pause menu is open.
+
+[[file:../images/m10-pause.png]]
+
+* Screenshots of the menus
+:PROPERTIES:
+:CUSTOM_ID: screenshots
+:END:
+=--menu SCREEN= opens on =title=, =worlds=, =new-world=, =multiplayer=, =direct-connect= or =settings=; =--show-pause= opens the pause menu once a world is joined. With =--screenshot= they make the images in =docs/images/=:
+
+#+begin_src sh
+deps/libregnum/build-aux/xrun.sh build/release/librecraft --no-audio --menu worlds \
+    --screenshot worlds.png --frames 10
+#+end_src

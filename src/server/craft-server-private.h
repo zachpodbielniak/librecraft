@@ -202,6 +202,7 @@ struct _CraftServer
 	gboolean                profile;
 	guint16                 port;
 	gchar                  *owner;        /* (nullable) single-player owner, always an operator */
+	CraftLevelInfo         *new_level;    /* (owned) (nullable) what a world created now is made with */
 	CraftItemRegistry      *items;        /* (owned) read-only */
 	CraftMaterialTable     *materials;    /* (owned) read-only */
 	CraftRecipeBook        *recipes;      /* (owned) read-only */

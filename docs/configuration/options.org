@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.12.0
+#+version: 0.13.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -43,8 +43,9 @@ Rendering quality and performance.
 - =client.graphics.clouds= (choice: off|fast|fancy, default =fancy=) :: Cloud rendering.
 - =client.graphics.particles= (choice: all|decreased|minimal, default =all=) :: How many particles (block breaking, smoke, flames) are drawn.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
-- =client.graphics.mesh_workers= (integer, 0 to 256, default =0=, restart) :: Threads that build chunk meshes; 0 uses one per CPU core minus two (at least one).
+- =client.graphics.mesh_workers= (integer, 0 to 256, default =0=, restart) :: Threads that build chunk meshes off the main thread; 0 uses one per CPU core minus two (at least one).
 - =client.graphics.chunk_uploads_per_frame= (integer, 1 to 256, default =8=) :: Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even.
+- =client.graphics.light_updates_per_frame= (integer, 4096 to 16777216, default =131072=) :: Light cells the main thread may update per frame (flood-fill lighting of new and edited chunks). Higher lights new terrain sooner, lower keeps frame times even.
 - =client.graphics.show_fps= (boolean, default =false=) :: Show frames per second in the corner.
 
 ** =client.audio=

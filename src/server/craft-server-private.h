@@ -48,6 +48,8 @@ struct _CraftSession
 	gboolean       on_ground;
 	gboolean       moved;         /* since the last broadcast */
 
+	gint           view_h;        /* chunks: the smaller of the server's and the client's */
+	gint           view_v;
 	GHashTable    *sent;          /* chunk key set the client holds */
 	GArray        *wanted;        /* (element-type gint64) chunk keys in view, nearest first */
 	CraftChunkPos     wanted_center; /* the chunk @wanted was computed around */
@@ -257,6 +259,13 @@ struct _CraftServer
 	GThreadPool            *tick_pool;
 	GThreadPool            *gen_pool;
 	GThreadPool            *io_pool;
+	/* chunks on their way to the region files (serialised and compressed on
+	 * the I/O thread, not the tick): a chunk reloaded before its save lands
+	 * comes from here.  save_outstanding counts I/O jobs not finished. */
+	GMutex                  save_lock;
+	GCond                   save_cond;
+	GHashTable             *pending_saves; /* gint64* key → SaveItem* (a reference) */
+	guint                   save_outstanding;
 	GMutex                  barrier_lock;  /* guards every region's busy flag and barrier_left */
 	GCond                   barrier_cond;
 	guint                   barrier_left;  /* regions still running a tick */

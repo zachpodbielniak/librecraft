@@ -22,6 +22,8 @@
 
 #include "craft-client-private.h"
 
+#include <rlgl.h>
+
 #define ICON_PX        (32)
 #define ICONS_ACROSS   (8)
 
@@ -312,11 +314,12 @@ craft_client_draw_mob(
 	if (mob == NULL || !mob->loaded)
 		return FALSE;
 
-	/* the pose: 30 frames a second while walking, held while standing */
-	if (moving)
+	/* the pose: 30 frames a second while walking, held while standing (a
+	 * shadow pass draws the pose the colour pass will) */
+	if (moving && !self->shadow_pass)
 		e->anim += dt * 30.0f;
 	lift = mob->lift;
-	if (mob->anim_count > 0)
+	if (mob->anim_count > 0 && !self->shadow_pass)
 	{
 		ModelAnimation *walk = &mob->anims[0];
 
@@ -327,8 +330,137 @@ craft_client_draw_mob(
 		lift += art->bob * fabsf(sinf(e->anim * 0.35f));
 	}
 
-	/* models face +Z; a yaw of 0 looks toward -Z, so turn half a circle more */
-	DrawModelEx(mob->model, (Vector3){ feet.x, feet.y + lift, feet.z }, (Vector3){ 0.0f, 1.0f, 0.0f },
-	            (gfloat)e->yaw + 180.0f, (Vector3){ mob->scale, mob->scale, mob->scale }, WHITE);
+	/* lit like the terrain around it: the light set's shader, tinted by the
+	 * voxel light at its middle */
+	craft_client_model_shader(self, &mob->model);
+	{
+		guint8 l = (guint8)(255.0f * craft_client_light_at(self, e->pos[0], e->pos[1] + art->height * 0.5,
+		                                                   e->pos[2], self->model_shader == NULL));
+		Color tint = { l, l, l, 255 };
+
+		/* models face +Z; a yaw of 0 looks toward -Z, so turn half a circle more */
+		DrawModelEx(mob->model, (Vector3){ feet.x, feet.y + lift, feet.z }, (Vector3){ 0.0f, 1.0f, 0.0f },
+		            (gfloat)e->yaw + 180.0f, (Vector3){ mob->scale, mob->scale, mob->scale }, tint);
+	}
 	return TRUE;
+}
+
+/* ── lighting of models and boxes ─────────────────────────────────────── */
+
+/**
+ * craft_client_light_at:
+ * @self: a client
+ * @x: world X
+ * @y: world Y
+ * @z: world Z
+ * @with_daylight: scale sky light by the time of day (for things drawn
+ *   unlit; models drawn with the light set get day and night from it)
+ *
+ * How bright the voxel light makes a point, on the curve the mesher uses
+ * for terrain (max of sky and block light, above the mesher's minimum),
+ * so a model or box standing in a cave is as dark as the cave.
+ *
+ * Returns: a brightness factor, 0..1
+ */
+gfloat
+craft_client_light_at(
+	CraftClient *self,
+	gdouble      x,
+	gdouble      y,
+	gdouble      z,
+	gboolean     with_daylight
+){
+	guint8 packed = lrg_voxel_world_get_light(self->world, (gint)floor(x), (gint)floor(y), (gint)floor(z));
+	gfloat sky = (gfloat)(packed >> 4);
+	gfloat block = (gfloat)(packed & 0x0f);
+	gfloat min = (self->renderer != NULL)
+	             ? lrg_voxel_mesher_get_min_light(lrg_voxel_renderer_get_mesher(self->renderer)) : 0.08f;
+	gfloat level;
+
+	if (with_daylight)
+		sky *= 0.25f + 0.75f * self->daylight;
+	level = MAX(sky, block) / 15.0f;
+	return min + (1.0f - min) * powf(CLAMP(level, 0.0f, 1.0f), 1.4f);
+}
+
+/**
+ * craft_client_shade:
+ * @c: a colour
+ * @f: a brightness factor
+ *
+ * Returns: @c's red, green and blue times @f (alpha kept)
+ */
+Color
+craft_client_shade(
+	Color  c,
+	gfloat f
+){
+	f = CLAMP(f, 0.0f, 1.0f);
+	return (Color){ (guint8)(c.r * f), (guint8)(c.g * f), (guint8)(c.b * f), c.a };
+}
+
+/**
+ * craft_client_model_shader:
+ * @self: a client
+ * @model: a mob or machine model about to be drawn
+ *
+ * Points every material of @model at this pass's shader: the light set's
+ * lit shader (sun, ambient, torches, fog, shadows) in the colour pass,
+ * the shadow caster's in a shadow pass, raylib's default when the light
+ * set has no shader.
+ */
+void
+craft_client_model_shader(
+	CraftClient *self,
+	Model       *model
+){
+	Shader shader;
+	gint i;
+
+	if (self->model_shader != NULL)
+		shader = *self->model_shader;
+	else
+	{
+		/* raylib's default shader, as LoadMaterialDefault() hands out */
+		shader.id = rlGetShaderIdDefault();
+		shader.locs = rlGetShaderLocsDefault();
+	}
+	for (i = 0; i < model->materialCount; i++)
+		model->materials[i].shader = shader;
+}
+
+/**
+ * craft_client_draw_model_casters:
+ * @self: a client inside a shadow pass
+ * @caster: the shadow renderer's caster shader
+ *
+ * Draws the mob and machine models into the shadow map, so they cast sun
+ * shadows like terrain (a machine's own cube is hidden, so its model has
+ * to).  Poses are not advanced here.
+ */
+void
+craft_client_draw_model_casters(
+	CraftClient *self,
+	GrlShader   *caster
+){
+	GHashTableIter iter;
+	gpointer v;
+	gint64 now = g_get_monotonic_time();
+
+	self->model_shader = (Shader *)grl_shader_get_handle(caster);
+	self->shadow_pass = TRUE;
+	g_hash_table_iter_init(&iter, self->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftClientEntity *e = v;
+		gdouble f = MIN(1.0, (now - e->moved_at) / 50000.0);
+		Vector3 p = { (gfloat)(e->prev[0] + (e->pos[0] - e->prev[0]) * f - self->origin[0]),
+		              (gfloat)(e->prev[1] + (e->pos[1] - e->prev[1]) * f - self->origin[1]),
+		              (gfloat)(e->prev[2] + (e->pos[2] - e->prev[2]) * f - self->origin[2]) };
+
+		craft_client_draw_mob(self, e, p);
+	}
+	craft_client_draw_machines(self);
+	self->shadow_pass = FALSE;
+	self->model_shader = NULL;
 }

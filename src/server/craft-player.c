@@ -1189,6 +1189,14 @@ craft_player_handle(
 		g_variant_get(body, "(uu)", &u, &v);
 		handle_click(self, region, s, u, (CraftClickButton)v);
 		return TRUE;
+	case CRAFT_PACKET_VIEW_DISTANCE:
+		/* the client draws no further: send (and keep) no more than that,
+		 * nor more than the server allows; at least 2 chunks across, 1 up */
+		g_variant_get(body, "(uu)", &u, &v);
+		s->view_h = CLAMP((gint)MIN(u, 64u), 2, self->view_h);
+		s->view_v = CLAMP((gint)MIN(v, 64u), 1, self->view_v);
+		s->wanted_valid = FALSE;
+		return TRUE;
 	case CRAFT_PACKET_COMPUTER_INPUT:
 		{
 			const gchar *kind;

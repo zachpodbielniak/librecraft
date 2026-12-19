@@ -6,7 +6,7 @@
 #+updated: 2026-12-18T16:00:00-0500
 #+version: 0.2.0
 
-Status (0.12.0): blocks are textured, items have icons, and zombies, spiders and cows are models; the zombie is rigged and walks.  Sounds and music are not made yet (PixelLab's audio needs a higher plan tier).
+Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows and four machines are models (lit like the terrain, casting shadows), the zombie is rigged and walks, and there are sound effects, machine hums and three music tracks.
 
 [[file:../images/m7-blocks-and-icons.png]]
 [[file:../images/m7-mobs.png]]
@@ -95,6 +95,12 @@ A missing or broken model leaves the box figure in its place.
 
 The effects were normalised (mean near -18 dB, peaks under -1 dB) and made mono with ffmpeg; the hums first had their ends crossfaded into their starts by =tools/craft-loop-crossfade.py=.  =tools/craft-glb-texture.py= shrank the models' embedded textures.
 
+* Lighting of models
+:PROPERTIES:
+:CUSTOM_ID: model-lighting
+:END:
+Since 0.13.0 mob and machine models draw with the light set's shader (sun, ambient, torches, fog, sun shadows), the same as terrain, and are tinted by the voxel light where they stand (=craft_client_light_at()=: the mesher's curve over the larger of sky and block light), so a zombie in a cave is as dark as the cave and a pumpjack darkens with the evening.  They are also drawn into the shadow map, so they cast sun shadows; a machine's own cube is hidden, so its model has to.  Boxes still drawn unlit (dropped items, primed TNT, other players, mobs without a model) are shaded by the same light and the time of day.  Without a light set shader the models fall back to raylib's default shader with the daylight-scaled tint.
+
 * Making more
 :PROPERTIES:
 :CUSTOM_ID: making-more
@@ -109,7 +115,6 @@ The effects were normalised (mean near -18 dB, peaks under -1 dB) and made mono 
 :PROPERTIES:
 :CUSTOM_ID: todo
 :END:
-- Lighting on models: mob and machine models are drawn with raylib's unlit shader, so they do not darken at night or in shadow.
 - Multiblock structures (=.vox=), and an animated rig for the pumpjack's beam (Meshy rigs bipeds only).
 - Sounds for more blocks and items (doors, tools, fluids flowing).
 

@@ -182,6 +182,10 @@ struct _CraftClient
 	guint16                 machine_ids[CRAFT_CLIENT_N_MACHINES];  /* the block each model draws, 0: none */
 	GHashTable             *machines;     /* gint64 position key → CraftClientMachine (owned) */
 	CraftClientAudio       *audio;        /* (owned) (nullable) sounds and music; NULL without a device */
+	gboolean                no_audio;     /* --no-audio: never open a device */
+	gfloat                  daylight;     /* 0 (night) .. 1 (day), from the sky this frame */
+	Shader                 *model_shader; /* (nullable) borrowed: what models draw with this pass */
+	gboolean                shadow_pass;  /* drawing shadow casters: no animation advance */
 	gint                    width;
 	gint                    height;
 
@@ -250,6 +254,19 @@ struct _CraftClient
 	gboolean                quit;
 	gint                    exit_status;
 };
+
+/* craft-client-assets.c: lighting of what is not voxel geometry */
+gfloat   craft_client_light_at            (CraftClient     *self,
+                                           gdouble          x,
+                                           gdouble          y,
+                                           gdouble          z,
+                                           gboolean         with_daylight);
+Color    craft_client_shade               (Color            c,
+                                           gfloat           f);
+void     craft_client_model_shader        (CraftClient     *self,
+                                           Model           *model);
+void     craft_client_draw_model_casters  (CraftClient     *self,
+                                           GrlShader       *caster);
 
 /* craft-client-machines.c */
 void     craft_client_machines_init       (CraftClient     *self);

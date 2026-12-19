@@ -455,20 +455,20 @@ refresh_wanted(
 	min_cy = self->level->min_y >> CRAFT_CHUNK_SHIFT;
 	max_cy = self->level->max_y >> CRAFT_CHUNK_SHIFT;
 	list = g_array_new(FALSE, FALSE, sizeof(Wanted));
-	for (dy = -self->view_v; dy <= self->view_v; dy++)
+	for (dy = -s->view_v; dy <= s->view_v; dy++)
 	{
 		gint cy = c.y + dy;
 
 		if (cy < min_cy || cy > max_cy)
 			continue;
-		for (dz = -self->view_h; dz <= self->view_h; dz++)
+		for (dz = -s->view_h; dz <= s->view_h; dz++)
 		{
-			for (dx = -self->view_h; dx <= self->view_h; dx++)
+			for (dx = -s->view_h; dx <= s->view_h; dx++)
 			{
 				Wanted w;
 				CraftChunkPos p;
 
-				if (dx * dx + dz * dz > self->view_h * self->view_h + self->view_h)
+				if (dx * dx + dz * dz > s->view_h * s->view_h + s->view_h)
 					continue;
 				p.x = c.x + dx;
 				p.y = cy;

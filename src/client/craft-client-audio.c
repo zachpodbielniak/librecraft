@@ -195,7 +195,7 @@ craft_client_audio_init(
 	guint i;
 	guint v;
 
-	if (craft_config_get_double(self->config, "client.audio.master_volume") <= 0.0)
+	if (self->no_audio || craft_config_get_double(self->config, "client.audio.master_volume") <= 0.0)
 		return;
 	InitAudioDevice();
 	if (!IsAudioDeviceReady())

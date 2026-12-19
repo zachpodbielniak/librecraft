@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (5)
+#define CRAFT_PROTOCOL_VERSION (6)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -104,6 +104,10 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_COMPUTER_INPUT: client → server `(ss)`: input to the open
  *   computer: kind ("char", "key", "paste", "terminate", "reboot") and
  *   value
+ * @CRAFT_PACKET_VIEW_DISTANCE: client → server `(uu)`: how many chunks the
+ *   client draws horizontally and vertically (sent after HELLO, and again
+ *   when it changes); the server sends no further, nor further than its
+ *   own view distance (protocol 6)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -144,6 +148,7 @@ typedef enum
 	CRAFT_PACKET_EXPLOSION,
 	CRAFT_PACKET_CONTAINER,
 	CRAFT_PACKET_COMPUTER_INPUT,
+	CRAFT_PACKET_VIEW_DISTANCE,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

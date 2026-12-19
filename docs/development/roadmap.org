@@ -23,3 +23,4 @@
 | M7 | block textures (64 tiles), item icons (40), mob models (zombie rigged and walking, spider, cow); provenance in =assets/manifest.yaml= | done (0.10.0) |
 | M7b | libregnum 0.20: texture-array rendering (textured faces greedy-merge; =client.graphics.texture_array=) and facing blocks (furnace, chest, generator, refinery and computer face whoever placed them) | done (0.11.0) |
 | M7c | sounds (18 effects, 4 machine hums) and music (day, caves, industry) through =client.audio=; pumpjack, refinery, generator and tank models; machines show when they run (state bit 0) | done (0.12.0) |
+| M8 | performance and lighting: chunk meshing on worker threads (libregnum 0.21), bounded client lighting, saves serialised on the I/O thread, VIEW_DISTANCE (protocol 6); lit, shadow-casting mob and machine models; =--no-audio= | done (0.13.0) |

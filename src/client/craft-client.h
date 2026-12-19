@@ -63,6 +63,12 @@ craft_client_set_inventory_open(
 );
 
 void
+craft_client_set_audio_enabled(
+	CraftClient *self,
+	gboolean     enabled
+);
+
+void
 craft_client_set_debug_visible(
 	CraftClient *self,
 	gboolean     visible

@@ -135,6 +135,131 @@ craft_server_next_id(
 	return (guint)g_atomic_int_add(&self->next_id, 1) + 1u;
 }
 
+/* ── saving off the tick ──────────────────────────────────────────────── */
+
+/*
+ * SaveItem:
+ *
+ * One chunk to store: a private copy (or the unloaded chunk itself) and
+ * its block data.  Reference counted (g_atomic_rc_box): the I/O job and
+ * the pending-saves table each hold one.  Never changed once made.
+ */
+typedef struct
+{
+	gint64         key;
+	gint           c[3];
+	LrgVoxelChunk *chunk;   /* (owned) */
+	GVariant      *data;    /* (owned) (nullable) block data */
+} SaveItem;
+
+static void
+save_item_clear(
+	gpointer data
+){
+	SaveItem *item = data;
+
+	g_clear_object(&item->chunk);
+	g_clear_pointer(&item->data, g_variant_unref);
+}
+
+static void
+save_item_release(
+	gpointer data
+){
+	g_atomic_rc_box_release_full(data, save_item_clear);
+}
+
+/*
+ * save_item_new:
+ *
+ * A save of chunk (cx, cy, cz) holding @chunk (a reference is taken) and
+ * @data (taken).
+ */
+static SaveItem *
+save_item_new(
+	gint           cx,
+	gint           cy,
+	gint           cz,
+	LrgVoxelChunk *chunk,
+	GVariant      *data
+){
+	SaveItem *item = g_atomic_rc_box_new0(SaveItem);
+	CraftChunkPos p = { cx, cy, cz };
+
+	item->key = craft_chunk_pos_key(&p);
+	item->c[0] = cx;
+	item->c[1] = cy;
+	item->c[2] = cz;
+	item->chunk = g_object_ref(chunk);
+	item->data = data;
+	return item;
+}
+
+/*
+ * queue_saves:
+ *
+ * Hands @items (element-type SaveItem, taken) to the I/O thread, which
+ * stores each and then writes the region files.  Until an item is stored,
+ * a reload of its chunk takes it from the pending table instead of the
+ * region files.  With @wait, returns once every I/O job queued so far is
+ * done (the final save at shutdown).
+ */
+static void
+queue_saves(
+	CraftServer *self,
+	GPtrArray   *items,
+	gboolean     wait
+){
+	guint i;
+
+	g_mutex_lock(&self->save_lock);
+	for (i = 0; i < items->len; i++)
+	{
+		SaveItem *item = g_ptr_array_index(items, i);
+
+		g_hash_table_replace(self->pending_saves, g_memdup2(&item->key, sizeof item->key),
+		                     g_atomic_rc_box_acquire(item));
+	}
+	self->save_outstanding++;
+	g_mutex_unlock(&self->save_lock);
+	g_thread_pool_push(self->io_pool, items, NULL);
+	if (wait)
+	{
+		g_mutex_lock(&self->save_lock);
+		while (self->save_outstanding > 0)
+			g_cond_wait(&self->save_cond, &self->save_lock);
+		g_mutex_unlock(&self->save_lock);
+	}
+}
+
+/*
+ * take_pending_save:
+ *
+ * A copy of chunk @key and its block data when a save of it has not
+ * reached the region files yet.  Any thread.
+ */
+static gboolean
+take_pending_save(
+	CraftServer    *self,
+	gint64          key,
+	LrgVoxelChunk **out_chunk,
+	GVariant      **out_data
+){
+	SaveItem *item;
+
+	g_mutex_lock(&self->save_lock);
+	item = g_hash_table_lookup(self->pending_saves, &key);
+	if (item != NULL)
+		g_atomic_rc_box_acquire(item);
+	g_mutex_unlock(&self->save_lock);
+	if (item == NULL)
+		return FALSE;
+	*out_chunk = lrg_voxel_chunk_copy(item->chunk);
+	*out_data = (item->data != NULL) ? g_variant_ref(item->data) : NULL;
+	save_item_release(item);
+	return TRUE;
+}
+
 /* ── workers ─────────────────────────────────────────────────────────── */
 
 /*
@@ -160,6 +285,14 @@ gen_worker(
 	result->key = *key;
 	g_free(key);
 
+	/* saved a moment ago and not written yet: the newest copy is here */
+	if (take_pending_save(self, result->key, &chunk, &result->block_data))
+	{
+		result->from_disk = TRUE;
+		result->chunk = chunk;
+		g_async_queue_push(self->loaded, result);
+		return;
+	}
 	if (!lrg_voxel_region_store_load_chunk(self->store, p.x, p.y, p.z, &chunk, &error))
 	{
 		/* a damaged record is regenerated rather than taking the server down */
@@ -181,21 +314,50 @@ gen_worker(
 	g_async_queue_push(self->loaded, result);
 }
 
-/* region-file writes, one at a time on the I/O pool */
+/*
+ * io_worker:
+ *
+ * The one I/O thread: stores a batch of chunks (serialising and
+ * compressing them here, not on the tick) and writes the region files.
+ * One thread keeps the saves in order.
+ */
 static void
 io_worker(
 	gpointer data,
 	gpointer user_data
 ){
 	CraftServer *self = user_data;
+	GPtrArray *items = data;
 	g_autoptr(GError) error = NULL;
+	guint i;
 
-	(void)data;
+	for (i = 0; i < items->len; i++)
+	{
+		SaveItem *item = g_ptr_array_index(items, i);
+		g_autoptr(GError) e = NULL;
+
+		if (lrg_voxel_region_store_save_chunk(self->store, item->c[0], item->c[1], item->c[2], item->chunk, &e))
+			craft_block_data_store_save_chunk(self->block_data, item->c[0], item->c[1], item->c[2],
+			                                  (item->data != NULL) ? g_variant_ref(item->data) : NULL);
+		else
+			g_warning("saving chunk %d,%d,%d: %s", item->c[0], item->c[1], item->c[2], e->message);
+		/* stored: a reload reads the store now (unless a newer save replaced it) */
+		g_mutex_lock(&self->save_lock);
+		if (g_hash_table_lookup(self->pending_saves, &item->key) == item)
+			g_hash_table_remove(self->pending_saves, &item->key);
+		g_mutex_unlock(&self->save_lock);
+	}
 	if (!lrg_voxel_region_store_flush(self->store, &error))
 		g_warning("saving region files: %s", error->message);
 	g_clear_error(&error);
 	if (!craft_block_data_store_flush(self->block_data, &error))
 		g_warning("saving block data: %s", error->message);
+	g_ptr_array_unref(items);
+
+	g_mutex_lock(&self->save_lock);
+	self->save_outstanding--;
+	g_cond_broadcast(&self->save_cond);
+	g_mutex_unlock(&self->save_lock);
 }
 
 static void
@@ -940,9 +1102,16 @@ save_world(
 	g_autoptr(GError) error = NULL;
 	GHashTableIter iter;
 	gpointer value;
+	GPtrArray *items;
 	guint saved;
 	guint i;
 
+	/*
+	 * The tick only copies each edited chunk (a palette copy, no
+	 * serialising or compressing) and takes its block data; the I/O thread
+	 * does the rest and reports a failed store.
+	 */
+	items = g_ptr_array_new();
 	saved = 0;
 	for (i = 0; i < self->regions->len; i++)
 	{
@@ -955,34 +1124,14 @@ save_world(
 			gint cx = g_array_index(mod, gint, j);
 			gint cy = g_array_index(mod, gint, j + 1);
 			gint cz = g_array_index(mod, gint, j + 2);
-			g_autoptr(GError) e = NULL;
+			g_autoptr(LrgVoxelChunk) copy = lrg_voxel_chunk_copy(lrg_voxel_world_get_chunk(r->world, cx, cy, cz));
 
-			if (lrg_voxel_region_store_save_chunk(self->store, cx, cy, cz,
-			                                      lrg_voxel_world_get_chunk(r->world, cx, cy, cz), &e))
-			{
-				craft_block_data_store_save_chunk(self->block_data, cx, cy, cz,
-				                                  craft_region_chunk_data(self, r, cx, cy, cz, FALSE));
-				lrg_voxel_world_set_chunk_modified(r->world, cx, cy, cz, FALSE);
-				saved++;
-			}
-			else
-			{
-				g_warning("saving chunk %d,%d,%d: %s", cx, cy, cz, e->message);
-			}
+			g_ptr_array_add(items, save_item_new(cx, cy, cz, copy, craft_region_chunk_data(self, r, cx, cy, cz, FALSE)));
+			lrg_voxel_world_set_chunk_modified(r->world, cx, cy, cz, FALSE);
+			saved++;
 		}
 	}
-	if (wait)
-	{
-		if (!lrg_voxel_region_store_flush(self->store, &error))
-			g_warning("saving region files: %s", error->message);
-		g_clear_error(&error);
-		if (!craft_block_data_store_flush(self->block_data, &error))
-			g_warning("saving block data: %s", error->message);
-	}
-	else
-	{
-		g_thread_pool_push(self->io_pool, GINT_TO_POINTER(1), NULL);
-	}
+	queue_saves(self, items, wait);
 
 	craft_grid_save_oil(self);
 	g_mutex_lock(&self->level_lock);
@@ -1010,15 +1159,15 @@ unload_chunk(
 ){
 	g_autoptr(GVariant) data = craft_region_chunk_data(self, region, cx, cy, cz, TRUE);
 
+	/* block data changes mark the chunk modified, so this covers them; the
+	 * chunk leaves the shard, so the save keeps it instead of a copy */
 	if (lrg_voxel_world_is_chunk_modified(region->world, cx, cy, cz))
 	{
-		g_autoptr(GError) error = NULL;
+		GPtrArray *items = g_ptr_array_new();
 
-		if (!lrg_voxel_region_store_save_chunk(self->store, cx, cy, cz,
-		                                       lrg_voxel_world_get_chunk(region->world, cx, cy, cz), &error))
-			g_warning("saving chunk %d,%d,%d: %s", cx, cy, cz, error->message);
-		/* block data changes mark the chunk modified, so this covers them */
-		craft_block_data_store_save_chunk(self->block_data, cx, cy, cz, g_steal_pointer(&data));
+		g_ptr_array_add(items, save_item_new(cx, cy, cz, lrg_voxel_world_get_chunk(region->world, cx, cy, cz),
+		                                     g_steal_pointer(&data)));
+		queue_saves(self, items, FALSE);
 	}
 	lrg_voxel_world_remove_chunk(region->world, cx, cy, cz);
 }
@@ -1483,6 +1632,9 @@ accept_player(
 	g_autofree gchar *line = NULL;
 
 	s = craft_session_new(craft_server_next_id(self), conn, name);
+	/* the server's view until the client sends VIEW_DISTANCE */
+	s->view_h = self->view_h;
+	s->view_v = self->view_v;
 	craft_player_init(self, s);
 	if (!craft_session_load(s, self->world_dir, self->items))
 	{
@@ -2502,6 +2654,7 @@ craft_server_finalize(
 	g_clear_pointer(&self->loaded, g_async_queue_unref);
 	g_clear_pointer(&self->chat, g_async_queue_unref);
 	g_clear_pointer(&self->pending, g_hash_table_unref);
+	g_clear_pointer(&self->pending_saves, g_hash_table_unref);
 	g_clear_pointer(&self->world_dir, g_free);
 	g_clear_pointer(&self->stop_reason, g_free);
 	g_clear_pointer(&self->owner, g_free);
@@ -2509,6 +2662,8 @@ craft_server_finalize(
 	g_clear_pointer(&self->computer_native_cache, g_free);
 	g_mutex_clear(&self->level_lock);
 	g_mutex_clear(&self->pending_lock);
+	g_mutex_clear(&self->save_lock);
+	g_cond_clear(&self->save_cond);
 	g_mutex_clear(&self->barrier_lock);
 	g_mutex_clear(&self->stats_lock);
 	g_cond_clear(&self->barrier_cond);
@@ -2570,6 +2725,8 @@ craft_server_init(
 	self->lock_fd = -1;
 	g_mutex_init(&self->level_lock);
 	g_mutex_init(&self->pending_lock);
+	g_mutex_init(&self->save_lock);
+	g_cond_init(&self->save_cond);
 	g_mutex_init(&self->barrier_lock);
 	g_mutex_init(&self->stats_lock);
 	g_cond_init(&self->barrier_cond);
@@ -2585,6 +2742,7 @@ craft_server_init(
 	self->chat = g_async_queue_new_full(chat_line_free);
 	self->commands = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, mod_command_free);
 	self->pending = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	self->pending_saves = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, save_item_release);
 }
 
 /* ── public API ──────────────────────────────────────────────────────── */

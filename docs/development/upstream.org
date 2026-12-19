@@ -21,6 +21,7 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 | 5 | double-precision AABB movement and camera-relative chunk rendering | far from the origin floats jitter (from about 2,000 blocks for the mover) | done (libregnum 0.19.0) |
 | 6 | a texture-array path for voxels, and greedy merging of faces with the same tile | many block textures, smaller meshes | done (libregnum 0.20.0): =lrg_voxel_renderer_set_texture_array()=, the light set's =albedoArray= |
 | 6b | facing blocks: side tiles turned by two state bits (=facing: horizontal=, =facing-shift=), variants ignoring them | machines that look at whoever placed them | done (libregnum 0.20.0) |
+| 6c | chunk meshing on worker threads in =LrgVoxelRenderer= (snapshots of a chunk and its neighbours) | the client's main thread stalled meshing bursts of new chunks | done (libregnum 0.21.0) |
 | 7 | destruction emitting edit batches | multiplayer explosions must replicate | M2 |
 | 8 | SRV-aware =LrgNetClient= connect and an in-process transport | other libregnum games; librecraft has its own today | optional |
 | 9 | data-mod loading, providers from discovered mods, a =side= field | mods | M6 |

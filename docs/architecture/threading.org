@@ -51,11 +51,13 @@ At =tick_rate= (20) per second the global tick thread runs:
 |------+---------+------|
 | tick | =tick_threads= (0: one per core) | region ticks |
 | worker | =worker_threads= (0: half the cores, at least two) | load a chunk from the region files, or generate it (generators are pure) |
-| I/O | one | write region files in order |
+| I/O | one | store saved chunks (serialise and compress) and write region files, in order (0.13.0: autosave and unload only copy chunks on the tick) |
 | network | one per connection direction | read and decode frames, encode and write them |
 | listener | one | accept connections on its own GMainContext |
 
 Workers see only chunks nobody else holds (new ones), the generator, and the internally locked region store. They report through queues the global tick drains.
+
+*Saving* (0.13.0). Autosave and chunk unloads used to serialise and zlib-compress every edited chunk on the tick thread.  Now the tick only copies each edited chunk (a palette copy) and takes its block data into a reference-counted =SaveItem=; the I/O thread stores the items and writes the region files.  Until an item is stored it sits in a pending-saves table under =save_lock=: a worker asked to load that chunk meanwhile takes a copy from there instead of reading stale region files.  The final save at shutdown queues the same way and waits for every I/O job (=save_outstanding= under =save_cond=).
 
 * The client
 :PROPERTIES:
@@ -63,9 +65,11 @@ Workers see only chunks nobody else holds (new ones), the generator, and the int
 :END:
 The client draws and reads input on the main thread (raylib's rule). Its connection's reader and writer threads queue packets; each frame drains them (chunk decoding capped per frame), moves the player, and lets lighting and meshing catch up within their budgets. Address resolution and connecting are asynchronous GIO on the default main context, iterated every frame. The integrated server runs on its own threads exactly as above.
 
+Since 0.13.0 chunk meshing is off the main thread: the renderer (libregnum 0.21, =lrg_voxel_renderer_set_mesh_workers()=) copies each changed chunk and its neighbours and meshes the copy on =client.graphics.mesh_workers= threads (0: one per core minus two), installing at most =chunk_uploads_per_frame= finished meshes a frame.  Flood-fill lighting stays on the main thread but is bounded by =client.graphics.light_updates_per_frame= (it was effectively unbounded).  The client also tells the server how far it draws (VIEW_DISTANCE), so it is sent, lit and meshed only that much.
+
 * What is not parallel yet
 :PROPERTIES:
 :CUSTOM_ID: limits
 :END:
 - A region cannot catch up on the ticks it lagged: time inside it runs slower (as in Folia), it is not fast-forwarded.
-- The client meshes on the main thread within a budget; worker meshing (=client.graphics.mesh_workers=) is planned.
+- Client lighting (the flood fill) runs on the main thread, within its budget; moving it to workers needs a lighting snapshot that crosses chunk borders.

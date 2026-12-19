@@ -19,6 +19,7 @@ static gchar    *opt_view = NULL;
 static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
 static gboolean  opt_show_debug = FALSE;
+static gboolean  opt_no_audio = FALSE;
 static gboolean  opt_generate = FALSE;
 static gboolean  opt_version = FALSE;
 static gboolean  opt_license = FALSE;
@@ -39,6 +40,7 @@ static GOptionEntry entries[] = {
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
 	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
 	{ "show-debug", 0, 0, G_OPTION_ARG_NONE, &opt_show_debug, "Show the F3 debug overlay (for screenshots)", NULL },
+	{ "no-audio", 0, 0, G_OPTION_ARG_NONE, &opt_no_audio, "Open no audio device: play silently (tests, screenshots); the settings are untouched", NULL },
 	{ "generate-yaml-config", 0, 0, G_OPTION_ARG_NONE, &opt_generate,
 	  "Print the complete commented default configuration and exit", NULL },
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
@@ -119,6 +121,8 @@ main(
 		craft_client_set_inventory_open(client, TRUE);
 	if (opt_show_debug)
 		craft_client_set_debug_visible(client, TRUE);
+	if (opt_no_audio)
+		craft_client_set_audio_enabled(client, FALSE);
 	if (opt_view != NULL)
 	{
 		g_auto(GStrv) parts = g_strsplit(opt_view, ",", 2);

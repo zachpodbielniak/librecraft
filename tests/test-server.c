@@ -656,6 +656,63 @@ test_tcp(void)
 		bot_free(old);
 	}
 
+	/* a 0.12 client's hello has three fields: refused by version, not read past them */
+	{
+		g_autoptr(GSocketConnection) s3 = NULL;
+		Bot *old;
+
+		craft_server_address_connect_async(address, TRUE, 5, NULL, on_connected, &s3);
+		while (s3 == NULL)
+			g_main_context_iteration(NULL, TRUE);
+		old = bot_new(craft_socket_connection_new(G_IO_STREAM(s3), "old2", 256));
+		craft_connection_send(old->conn, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", 5u, "Older", "0.12.0"));
+		WAIT_FOR(old, craft_connection_is_closed(old->conn));
+		g_assert_nonnull(strstr(craft_connection_get_close_reason(old->conn), "protocol version 5"));
+		bot_free(old);
+	}
+
+	bot_free(b);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
+/* VIEW_DISTANCE: a client that draws 2 chunks across and 1 up is sent no
+ * more than those, nor more than the server's own view */
+static void
+test_view_distance(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = craft_server_new(config, dir);
+	g_autoptr(GError) error = NULL;
+	Bot *b;
+	GHashTableIter iter;
+	gpointer k;
+	guint i;
+
+	g_assert_true(craft_server_start(server, FALSE, &error));
+	g_assert_no_error(error);
+	b = join_local(server, "Near");
+	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)", 2u, 1u));
+	WAIT_FOR(b, b->id != 0 && g_hash_table_size(b->chunks) > 0);
+	/* let the view fill */
+	for (i = 0; i < 40; i++)
+		bot_pump(b, 25);
+	g_assert_cmpuint(g_hash_table_size(b->chunks), >, 0);
+	/* (2 x 2 + 1)^2 columns of 3 rows at most, around the spawn's chunk */
+	g_assert_cmpuint(g_hash_table_size(b->chunks), <=, 75);
+	g_hash_table_iter_init(&iter, b->chunks);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		CraftChunkPos p;
+		CraftChunkPos at;
+
+		craft_chunk_pos_from_key(*(gint64 *)k, &p);
+		craft_chunk_pos_from_block((gint)floor(b->spawn[0]), (gint)floor(b->spawn[1]), (gint)floor(b->spawn[2]), &at);
+		g_assert_cmpint(ABS(p.x - at.x), <=, 2);
+		g_assert_cmpint(ABS(p.z - at.z), <=, 2);
+		g_assert_cmpint(ABS(p.y - at.y), <=, 1);
+	}
 	bot_free(b);
 	craft_server_stop(server, NULL);
 	rm_rf(dir);
@@ -759,6 +816,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/server/generator", test_generator);
 	g_test_add_func("/server/play", test_play);
+	g_test_add_func("/server/view-distance", test_view_distance);
 	g_test_add_func("/server/persistence", test_persistence);
 	g_test_add_func("/server/regions", test_regions);
 	g_test_add_func("/server/region-lag", test_region_lag);

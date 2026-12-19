@@ -78,9 +78,11 @@ static const CraftConfigOption schema[] = {
 	{ "client.graphics.shadows", B, NF, "true", NULL, 0, 0, NULL,
 	  "Sun shadows (cascaded shadow maps). Turn off on slow GPUs." },
 	{ "client.graphics.mesh_workers", I, RS, "0", NULL, 0, 256, NULL,
-	  "Threads that build chunk meshes; 0 uses one per CPU core minus two (at least one)." },
+	  "Threads that build chunk meshes off the main thread; 0 uses one per CPU core minus two (at least one)." },
 	{ "client.graphics.chunk_uploads_per_frame", I, NF, "8", NULL, 1, 256, NULL,
 	  "Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even." },
+	{ "client.graphics.light_updates_per_frame", I, NF, "131072", NULL, 4096, 16777216, NULL,
+	  "Light cells the main thread may update per frame (flood-fill lighting of new and edited chunks). Higher lights new terrain sooner, lower keeps frame times even." },
 	{ "client.graphics.show_fps", B, NF, "false", NULL, 0, 0, NULL,
 	  "Show frames per second in the corner." },
 

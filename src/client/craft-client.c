@@ -249,6 +249,10 @@ craft_client_new(
 	lrg_voxel_world_set_registry(self->world, self->registry);
 	craft_client_machines_init(self);
 	self->lighting = lrg_voxel_lighting_new(self->world);
+	/* flood-fill light runs on the main thread: bound it per frame so a
+	 * burst of chunks spreads over frames instead of stalling one */
+	lrg_voxel_lighting_set_budget(self->lighting,
+	                              (guint)craft_config_get_int(config, "client.graphics.light_updates_per_frame"));
 	self->items = craft_item_registry_load(self->registry, NULL, NULL);
 	if (self->items != NULL)
 		self->materials = craft_material_table_load(self->registry, self->items, NULL, NULL);
@@ -268,6 +272,11 @@ send_hello(
 	g_autofree gchar *name = craft_config_get_string(self->config, "client.player.name");
 
 	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION, name, CRAFT_VERSION_STRING));
+	/* the view distances let the server send only what this client draws */
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)",
+	                                                (guint)craft_config_get_int(self->config, "client.graphics.view_distance"),
+	                                                (guint)craft_config_get_int(self->config,
+	                                                                            "client.graphics.vertical_view_distance")));
 	set_status(self, CRAFT_CLIENT_CONNECTING, "Joining the world...");
 }
 
@@ -489,6 +498,25 @@ craft_client_computer_input(
 	for (i = 0; i < G_N_ELEMENTS(keys); i++)
 		if (IsKeyPressed(keys[i].key) || IsKeyPressedRepeat(keys[i].key))
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", keys[i].name));
+}
+
+/**
+ * craft_client_set_audio_enabled:
+ * @self: a client not yet running
+ * @enabled: %FALSE to play silently
+ *
+ * With audio disabled the client opens no audio device at all (tests and
+ * scripted screenshots: the private Xvfb display does not keep sound off
+ * the speakers).  The client.audio settings are not touched, so nothing
+ * of it is saved.
+ */
+void
+craft_client_set_audio_enabled(
+	CraftClient *self,
+	gboolean     enabled
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->no_audio = !enabled;
 }
 
 /**
@@ -993,6 +1021,7 @@ apply_sky(
 		lrg_light_set_set_directional(self->lights, NULL, NULL);
 	}
 	*out_day = day;
+	self->daylight = day;
 	return horizon;
 }
 
@@ -1018,6 +1047,7 @@ draw_shadows(
 		if (!lrg_shadow_renderer_begin_pass(self->shadows, p))
 			continue;
 		lrg_voxel_renderer_draw_casters(self->renderer, caster);
+		craft_client_draw_model_casters(self, caster);
 		rlDrawRenderBatchActive();
 		lrg_shadow_renderer_end_pass(self->shadows);
 	}
@@ -1085,13 +1115,19 @@ draw_world(
 		                 (gfloat)(p->pos[2] - self->origin[2]) };
 		Vector3 head = { body.x, (gfloat)(p->pos[1] + 1.6 - self->origin[1]), body.z };
 
-		DrawCube(body, 0.6f, 1.5f, 0.35f, (Color){ 60, 110, 190, 255 });
-		DrawCube(head, 0.5f, 0.5f, 0.5f, (Color){ 225, 180, 140, 255 });
+		gfloat lf = craft_client_light_at(self, p->pos[0], p->pos[1] + 1.0, p->pos[2], TRUE);
+
+		DrawCube(body, 0.6f, 1.5f, 0.35f, craft_client_shade((Color){ 60, 110, 190, 255 }, lf));
+		DrawCube(head, 0.5f, 0.5f, 0.5f, craft_client_shade((Color){ 225, 180, 140, 255 }, lf));
 		DrawCubeWires(body, 0.6f, 1.5f, 0.35f, (Color){ 20, 30, 60, 255 });
 	}
 
+	/* models draw lit (the light set's shader) in the colour pass */
+	self->model_shader = (lrg_light_set_get_shader(self->lights) != NULL)
+	                     ? (Shader *)grl_shader_get_handle(lrg_light_set_get_shader(self->lights)) : NULL;
 	craft_client_draw_entities(self);
 	craft_client_draw_machines(self);
+	self->model_shader = NULL;
 
 	/* the block being dug darkens as it nears breaking */
 	if (self->digging && self->dig_progress > 0.0)
@@ -1238,7 +1274,8 @@ take_scripted_screenshot(
 	if (self->shot_path == NULL || self->state != CRAFT_CLIENT_PLAYING)
 		return FALSE;
 	if (self->frames_playing < self->shot_settle ||
-	    (!lrg_voxel_lighting_is_idle(self->lighting) && self->frames_playing < self->shot_settle * 3))
+	    ((!lrg_voxel_lighting_is_idle(self->lighting) || !lrg_voxel_renderer_is_meshing_idle(self->renderer)) &&
+	     self->frames_playing < self->shot_settle * 3))
 		return FALSE;
 	rlDrawRenderBatchActive();
 	image = LoadImageFromScreen();
@@ -1289,13 +1326,29 @@ craft_client_run(
 	craft_client_assets_load(self);
 	craft_client_audio_init(self);
 	self->renderer = lrg_voxel_renderer_new(self->world);
+	/*
+	 * Chunks are meshed on worker threads (libregnum copies each chunk and
+	 * its neighbours, meshes the copy on a pool and installs the result),
+	 * so a burst of new chunks no longer stalls the frame; the budget is
+	 * the meshes installed (and uploaded) per frame.  0 workers means one
+	 * per core minus two, at least one.
+	 */
+	{
+		gint workers = craft_config_get_int(self->config, "client.graphics.mesh_workers");
+
+		if (workers <= 0)
+			workers = MAX((gint)g_get_num_processors() - 2, 1);
+		lrg_voxel_renderer_set_mesh_workers(self->renderer, (guint)workers);
+	}
 	lrg_voxel_renderer_set_mesh_budget(self->renderer,
-	                                   (guint)craft_config_get_int(self->config, "client.graphics.chunk_uploads_per_frame") * 4);
+	                                   (guint)craft_config_get_int(self->config, "client.graphics.chunk_uploads_per_frame"));
 	lrg_voxel_renderer_set_view_distance(self->renderer,
 	                                     (gfloat)((craft_config_get_int(self->config, "client.graphics.view_distance") + 1)
 	                                              * CRAFT_CHUNK_SIZE));
 	lrg_voxel_mesher_set_ambient_occlusion(lrg_voxel_renderer_get_mesher(self->renderer),
 	                                       craft_config_get_boolean(self->config, "client.graphics.ambient_occlusion"));
+	lrg_voxel_mesher_set_smooth_lighting(lrg_voxel_renderer_get_mesher(self->renderer),
+	                                     craft_config_get_boolean(self->config, "client.graphics.smooth_lighting"));
 	/* textured faces merge in texture-array mode; libregnum falls back to
 	 * the atlas (with a warning) where GL has no texture arrays */
 	lrg_voxel_renderer_set_texture_array(self->renderer,

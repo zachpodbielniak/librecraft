@@ -447,14 +447,22 @@ craft_client_draw_machines(
 		/* the model's centre turns with it, so the turned model stays in its block */
 		cx = mm->centre[0] * cosf(rad) + mm->centre[1] * sinf(rad);
 		cz = -mm->centre[0] * sinf(rad) + mm->centre[1] * cosf(rad);
+		craft_client_model_shader(self, &mm->model);
 		if (art->rocks && (m->state & CRAFT_MACHINE_STATE_RUNNING) != 0)
 			mm->model.transform = rotate_x(0.12f * sinf(t * 2.2f + (gfloat)(m->x * 7 + m->z * 13)));
 		else
 			mm->model.transform = rotate_x(0.0f);
-		DrawModelEx(mm->model,
-		            (Vector3){ (gfloat)(m->x + 0.5 - self->origin[0]) - cx,
-		                       (gfloat)(m->y - self->origin[1]) + mm->lift,
-		                       (gfloat)(m->z + 0.5 - self->origin[2]) - cz },
-		            (Vector3){ 0.0f, 1.0f, 0.0f }, yaw, (Vector3){ mm->scale, mm->scale, mm->scale }, WHITE);
+		{
+			/* the block's own cell is solid to light: sample above it */
+			guint8 l = (guint8)(255.0f * craft_client_light_at(self, m->x + 0.5, m->y + 1.2, m->z + 0.5,
+			                                                   self->model_shader == NULL));
+			Color tint = { l, l, l, 255 };
+
+			DrawModelEx(mm->model,
+			            (Vector3){ (gfloat)(m->x + 0.5 - self->origin[0]) - cx,
+			                       (gfloat)(m->y - self->origin[1]) + mm->lift,
+			                       (gfloat)(m->z + 0.5 - self->origin[2]) - cz },
+			            (Vector3){ 0.0f, 1.0f, 0.0f }, yaw, (Vector3){ mm->scale, mm->scale, mm->scale }, tint);
+		}
 	}
 }

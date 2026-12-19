@@ -42,3 +42,11 @@ Two libregnum docs disagree with its code: =docs/modules/voxel/performance.org= 
 :CUSTOM_ID: tallow
 :END:
 Resumable, sliced execution in suet: done in tallow 0.38.0 (=tallow_suet_begin_call()=, =tallow_suet_task_resume()= in step-budgeted slices, =tallow_suet_host_yield()= from host functions, =tallow_suet_task_cancel()=). One live task per =TallowSuet=, so each computer and each program it runs has its own.
+
+* htmx-glib
+:PROPERTIES:
+:CUSTOM_ID: htmx-glib
+:END:
+| # | Change | Why | Needed by |
+|---+--------+-----+-----------|
+| 1 | bounded sessions: signed ids stored only when written to, idle timeout and lifetime, a capped LRU store; CSRF tokens derived from the session id unless rotated (=htmx_session_set_idle_timeout()=, =_set_lifetime()=, =_set_max_sessions()=, =_get_count()=, =_id_is_valid()=) | the session middleware stored a session for every cookie-less request forever | done (htmx-glib 1.1.0, librecraft 0.18.1) |

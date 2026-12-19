@@ -34,7 +34,8 @@ struct _CraftSocketConnection
 	GThread      *reader;       /* (owned) */
 	GThread      *writer;       /* (owned) */
 
-	gint          closed;       /* atomic: 0 open, 1 closed */
+	gint          closing;      /* atomic: set by the one caller that closes it */
+	gint          closed;       /* atomic: 0 open, 1 closed (set after the reason) */
 };
 
 static void craft_socket_connection_iface_init(CraftConnectionInterface *iface);
@@ -47,14 +48,19 @@ G_DEFINE_FINAL_TYPE_WITH_CODE(CraftSocketConnection, craft_socket_connection, G_
  *
  * The one place the connection becomes closed: records the reason, wakes
  * both threads and emits ::closed.  Returns FALSE if it was already closed.
+ * The reason is recorded before the closed flag is set: another thread
+ * that sees the connection closed must find why (it used to find NULL in
+ * that window).
  */
 static gboolean
 mark_closed(
 	CraftSocketConnection *self,
 	const gchar        *reason
 ){
-	if (!g_atomic_int_compare_and_exchange(&self->closed, 0, 1))
+	if (!g_atomic_int_compare_and_exchange(&self->closing, 0, 1))
 		return FALSE;
+	craft_connection_set_close_reason(CRAFT_CONNECTION(self), reason);
+	g_atomic_int_set(&self->closed, 1);
 	g_cancellable_cancel(self->cancellable);
 	g_async_queue_push(self->outbound, STOP_WRITER);
 	craft_connection_emit_closed(CRAFT_CONNECTION(self), reason);

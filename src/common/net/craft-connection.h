@@ -86,6 +86,12 @@ craft_connection_get_close_reason(
 );
 
 void
+craft_connection_set_close_reason(
+	CraftConnection *self,
+	const gchar     *reason
+);
+
+void
 craft_connection_emit_closed(
 	CraftConnection *self,
 	const gchar  *reason

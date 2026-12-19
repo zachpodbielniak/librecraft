@@ -166,6 +166,29 @@ craft_connection_get_close_reason(
 }
 
 /**
+ * craft_connection_set_close_reason:
+ * @self: a connection
+ * @reason: (nullable): why it is closing
+ *
+ * For implementations: records the reason before the connection reports
+ * itself closed, so that a thread seeing craft_connection_is_closed()
+ * return %TRUE always finds a reason (craft_connection_emit_closed()
+ * records it too, for implementations that close in one step).
+ */
+void
+craft_connection_set_close_reason(
+	CraftConnection *self,
+	const gchar     *reason
+){
+	g_return_if_fail(CRAFT_IS_CONNECTION(self));
+
+	G_LOCK(reason_lock);
+	g_object_set_qdata_full(G_OBJECT(self), reason_quark,
+	                        g_strdup(reason != NULL ? reason : "closed"), g_free);
+	G_UNLOCK(reason_lock);
+}
+
+/**
  * craft_connection_emit_closed:
  * @self: a connection
  * @reason: (nullable): why

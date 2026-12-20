@@ -85,6 +85,10 @@ client:
     # true or false. Default: true.
     texture_array: true
 
+    # Flowing water, lava and crude oil move their texture the way they run, waterfalls pour, still water drifts (needs texture_array). Off freezes them.
+    # true or false. Default: true.
+    animated_fluids: true
+
     # Cloud rendering.
     # One of: off|fast|fancy. Default: fancy.
     clouds: fancy

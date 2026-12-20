@@ -60,6 +60,13 @@ craft_client_queue_command(
 );
 
 void
+craft_client_set_screenshot_sequence(
+	CraftClient *self,
+	guint        count,
+	guint        step
+);
+
+void
 craft_client_set_screenshot(
 	CraftClient    *self,
 	const gchar *path,

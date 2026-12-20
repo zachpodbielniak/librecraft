@@ -77,6 +77,8 @@ static const CraftConfigOption schema[] = {
 	  "Blend light between neighbouring blocks instead of flat per-face light." },
 	{ "client.graphics.texture_array", B, NF, "true", NULL, 0, 0, NULL,
 	  "Draw block textures from a GPU texture array, so textured faces merge into far fewer triangles. Turn off if blocks look wrong on an old GPU; the atlas is used then." },
+	{ "client.graphics.animated_fluids", B, NF, "true", NULL, 0, 0, NULL,
+	  "Flowing water, lava and crude oil move their texture the way they run, waterfalls pour, still water drifts (needs texture_array). Off freezes them." },
 	{ "client.graphics.clouds", E, NF, "fancy", "off|fast|fancy", 0, 0, NULL,
 	  "Cloud rendering." },
 	{ "client.graphics.particles", E, NF, "all", "all|decreased|minimal", 0, 0, NULL,

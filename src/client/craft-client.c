@@ -801,6 +801,27 @@ craft_client_set_screenshot(
 }
 
 /**
+ * craft_client_set_screenshot_sequence:
+ * @self: a client
+ * @count: frames to write (1: just the one)
+ * @step: frames between them
+ *
+ * With craft_client_set_screenshot(): writes @count frames, @step frames
+ * apart, as PATH-000.png, PATH-001.png, ... (for animations), then quits.
+ */
+void
+craft_client_set_screenshot_sequence(
+	CraftClient *self,
+	guint        count,
+	guint        step
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->shot_count = count;
+	self->shot_step = MAX(step, 1u);
+	self->shot_index = 0;
+}
+
+/**
  * craft_client_set_view:
  * @self: a client
  * @yaw: degrees, 0 looks toward -Z
@@ -1738,6 +1759,11 @@ draw_world(
 	lrg_camera3d_set_fovy(self->camera, (gfloat)craft_config_get_int(self->config, "client.graphics.fov"));
 
 	lrg_voxel_renderer_set_origin(self->renderer, self->origin[0], self->origin[1], self->origin[2]);
+	/* flowing fluid's texture runs on a clock of its own: it stops while a
+	 * single-player world is paused and stays frozen with the setting off */
+	if (craft_config_get_boolean(self->config, "client.graphics.animated_fluids") && !craft_client_world_paused(self))
+		self->fluid_clock += GetFrameTime();
+	lrg_voxel_renderer_set_animation_time(self->renderer, self->fluid_clock);
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_MESHING);
 	lrg_voxel_renderer_update_d(self->renderer, eye[0], eye[1], eye[2]);
 	CRAFT_PROF_END(self, CRAFT_PROF_MESHING);
@@ -1941,6 +1967,31 @@ take_scripted_screenshot(
 	    ((!lrg_voxel_lighting_is_idle(self->lighting) || !lrg_voxel_renderer_is_meshing_idle(self->renderer)) &&
 	     self->frames_playing < self->shot_settle * 3))
 		return FALSE;
+	/* --sequence: numbered frames @shot_step apart once settled */
+	if (self->shot_count > 1)
+	{
+		g_autofree gchar *base = g_str_has_suffix(self->shot_path, ".png")
+		                         ? g_strndup(self->shot_path, strlen(self->shot_path) - 4) : g_strdup(self->shot_path);
+		g_autofree gchar *path = NULL;
+
+		if (self->shot_index > 0 && self->frames_playing < self->shot_next)
+			return FALSE;
+		path = g_strdup_printf("%s-%03u.png", base, self->shot_index);
+		rlDrawRenderBatchActive();
+		image = LoadImageFromScreen();
+		if (!ExportImage(image, path))
+		{
+			g_printerr("librecraft: could not write %s\n", path);
+			self->exit_status = 1;
+		}
+		UnloadImage(image);
+		self->shot_index++;
+		self->shot_next = self->frames_playing + MAX(self->shot_step, 1u);
+		if (self->shot_index < self->shot_count && self->exit_status == 0)
+			return FALSE;
+		g_message("%u screenshots written to %s-NNN.png", self->shot_index, base);
+		return TRUE;
+	}
 	rlDrawRenderBatchActive();
 	image = LoadImageFromScreen();
 	if (!ExportImage(image, self->shot_path))

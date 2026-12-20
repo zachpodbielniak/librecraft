@@ -40,6 +40,14 @@ Since 0.20 water, lava and crude oil are simulated as volumes: every fluid block
 
 The properties are data: each fluid block's =fluid:= in =data/blocks.yaml= (=density=, =viscosity=, =min-level=, =evaporation=, =momentum=, =interval=, =current=). A mod may add fluids the same way.
 
+** Looks
+:PROPERTIES:
+:CUSTOM_ID: fluids-looks
+:END:
+Fluid surfaces stand at their level and slope between neighbours. Their texture moves (0.21, libregnum 0.27): a flowing surface runs the way the fluid flows, as fast as its current (water quickest, lava slowest), still water drifts gently, and a falling column pours down its sides. The clock stops while a single-player world is paused. =client.graphics.animated_fluids= (Settings > Video > Flowing Fluids) turns it off; it needs =client.graphics.texture_array= (the atlas fallback cannot scroll).
+
+[[file:../images/m15-flowing-fluids.gif]]
+
 ** Buckets
 :PROPERTIES:
 :CUSTOM_ID: fluids-buckets

@@ -314,6 +314,7 @@ struct _CraftClient
 	gdouble                 sensitivity;
 	gboolean                invert_y;
 	gboolean                paused;
+	gdouble                 fluid_clock;    /* seconds flowing textures have run (stops while paused) */
 	gboolean                debug;
 	gboolean                chat_open;
 	GString                *chat_input;
@@ -324,6 +325,10 @@ struct _CraftClient
 	/* scripted screenshots (--screenshot) */
 	gchar                  *shot_path;
 	guint                   shot_settle;
+	guint                   shot_count;     /* --sequence: frames to write (0, 1: one) */
+	guint                   shot_step;      /* frames between them */
+	guint                   shot_index;     /* written so far */
+	guint64                 shot_next;      /* frames_playing of the next one */
 	guint                   frames_playing;
 	gboolean                view_forced;
 	gboolean                quit;

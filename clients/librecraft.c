@@ -15,6 +15,8 @@ static gchar    *opt_connect = NULL;
 static gchar    *opt_name = NULL;
 static gchar    *opt_screenshot = NULL;
 static gint      opt_frames = 240;
+static gint      opt_sequence = 1;
+static gint      opt_sequence_step = 4;
 static gchar    *opt_view = NULL;
 static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
@@ -49,6 +51,9 @@ static GOptionEntry entries[] = {
 	{ "screenshot", 0, 0, G_OPTION_ARG_FILENAME, &opt_screenshot,
 	  "Play --frames frames, save a PNG to FILE and quit", "FILE" },
 	{ "frames", 0, 0, G_OPTION_ARG_INT, &opt_frames, "Frames to play before --screenshot (default 240)", "N" },
+	{ "sequence", 0, 0, G_OPTION_ARG_INT, &opt_sequence,
+	  "With --screenshot: write N frames as PATH-000.png, PATH-001.png, ... (for animations)", "N" },
+	{ "sequence-step", 0, 0, G_OPTION_ARG_INT, &opt_sequence_step, "Frames between --sequence frames (default 4)", "K" },
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
 	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
 	{ "show-debug", 0, 0, G_OPTION_ARG_NONE, &opt_show_debug, "Show the F3 debug overlay (for screenshots)", NULL },
@@ -217,7 +222,10 @@ main(
 	for (i = 0; opt_exec != NULL && opt_exec[i] != NULL; i++)
 		craft_client_queue_command(client, opt_exec[i]);
 	if (opt_screenshot != NULL)
+	{
 		craft_client_set_screenshot(client, opt_screenshot, (guint)MAX(opt_frames, 1));
+		craft_client_set_screenshot_sequence(client, (guint)CLAMP(opt_sequence, 1, 1000), (guint)MAX(opt_sequence_step, 1));
+	}
 	if (opt_show_inventory)
 		craft_client_set_inventory_open(client, TRUE);
 	if (opt_show_debug)

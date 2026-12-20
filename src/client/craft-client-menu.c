@@ -1989,6 +1989,7 @@ tab_video(
 	set_shadows(self, grid_cell(self, top, i++));
 	set_toggle(self, grid_cell(self, top, i++), "Ambient Occlusion", "client.graphics.ambient_occlusion", FALSE);
 	set_toggle(self, grid_cell(self, top, i++), "Smooth Lighting", "client.graphics.smooth_lighting", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Flowing Fluids", "client.graphics.animated_fluids", FALSE);
 	set_int_choice(self, grid_cell(self, top, i++), "Distant Terrain", "client.graphics.lod_levels", lod_values,
 	               lod_names, G_N_ELEMENTS(lod_values));
 	set_int_slider(self, grid_cell(self, top, i++), "Full Detail Within", "client.graphics.lod_distance", 1, 16,

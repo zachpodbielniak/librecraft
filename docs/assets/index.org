@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs assets
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T20:00:00-0500
+#+updated: 2026-12-20T12:00:00-0500
 #+version: 0.2.0
 
 Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows and four machines are models (lit like the terrain, casting shadows), the zombie is rigged and walks, and there are sound effects, machine hums and three music tracks.
@@ -86,18 +86,21 @@ A missing or broken model leaves the box figure in its place.
 |-+-|
 | dig (stone, dirt, wood, glass) and place | a block breaks or is placed (the client's own prediction or the server's change), by the block's name; fluids flowing make none, and at most three play a frame |
 | footsteps (grass, stone, wood) | every 2.1 blocks walked on the ground, by the block underfoot |
-| pickup, eat, hurt, splash | an item vanishing at the player's feet, food rising, health falling, entering water |
+| pickup, eat, hurt | an item vanishing at the player's feet, food rising, health falling |
+| splash (small, medium, big), lava splash, oil glug | the player, a mob or an item getting into water (by how hard), lava or crude oil |
+| swim | every two-thirds of a second while swimming at the surface |
 | click, computer beep | an inventory click, a computer's screen opening |
 | zombie, spider, cow | each mob near the player, on average every eight seconds |
 | explosion | where a blast happens |
 | furnace, generator, pumpjack, refinery hums | looping at the nearest lit or running one within 16 blocks |
+| waterfall, pour, river, lava loops (and the pour slowed for oil) | moving fluid within 24 blocks, from the mesher's waterfalls and running surfaces ([[file:../gameplay/fluids.org::#fluids-sounds][Fluids: Sounds]]) |
 
 - *Position.* Effects fade from full at two blocks to silent at 24 (hums at 16) and pan to their side; four voices each let a sound overlap itself, with a little pitch spread.
 - *Music.* "industry" plays within 24 blocks of a running machine, "caves" below y = 50 or between 19:00 and 05:00, "day" otherwise.  A track's intro plays once, then its loop repeats without a gap; a change fades the old one out over two seconds.
 - *Volumes.* =client.audio.master_volume= times =effects_volume= (effects), =ambient_volume= (hums) or =music_volume=, read every frame.  A master volume of 0 at start opens no audio device at all.
 - *No device.* Without one (a headless display) the client plays silently; F3 shows what loaded and what is playing.
 
-The effects were normalised (mean near -18 dB, peaks under -1 dB) and made mono with ffmpeg; the hums first had their ends crossfaded into their starts by =tools/craft-loop-crossfade.py=.  =tools/craft-glb-texture.py= shrank the models' embedded textures.
+The effects were normalised (mean near -18 dB, peaks under -1 dB) and made mono with ffmpeg; the hums and fluid loops first had their ends crossfaded into their starts by =tools/craft-loop-crossfade.py=.  =tools/craft-glb-texture.py= shrank the models' embedded textures.
 
 * Lighting of models
 :PROPERTIES:

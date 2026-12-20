@@ -6,7 +6,10 @@
  * work: waterfalls' feet spray and ring, running surfaces ring with the
  * current (both found by the mesher, so they cost nothing to look for),
  * and this file adds the game's own events: the player, a mob or an item
- * falling in, and the wake of anything swimming at the surface.
+ * falling in, and the wake of anything swimming at the surface.  Those
+ * events also make their sounds here (craft_client_audio_splash(), and a
+ * stroke while the player swims); the sounds play whatever the particle
+ * setting, the spray only when it is on.
  *
  * Everything here is visual and runs on the client's main thread, the
  * one that owns the client's world copy. The amount follows
@@ -27,6 +30,8 @@
 #define SPLASH_SPEED   (2.5)
 /* entity moves (20 a second) between two wake rings */
 #define ENTITY_WAKE    (5)
+/* seconds between two swim-stroke sounds while the player swims */
+#define SWIM_EVERY     (0.65)
 
 /*
  * particle_level:
@@ -134,6 +139,7 @@ craft_client_splash_reset(
 	if (self->fluid_fx != NULL)
 		lrg_voxel_fluid_fx_clear(self->fluid_fx);
 	self->wake_timer = 0.0;
+	self->swim_timer = 0.0;
 }
 
 /*
@@ -210,26 +216,44 @@ craft_client_splash_player(
 	const LrgVoxelFluidSample *wet,
 	gdouble                    dt
 ){
+	gboolean fx = (self->fluid_fx != NULL && self->fluid_fx_level != 0);
 	gdouble speed;
 
-	if (self->fluid_fx == NULL || self->fluid_fx_level == 0 || wet->fluid == LRG_VOXEL_AIR ||
-	    self->flying || self->mode == CRAFT_GAME_MODE_SPECTATOR)
+	if (wet->fluid == LRG_VOXEL_AIR || self->flying || self->mode == CRAFT_GAME_MODE_SPECTATOR)
 	{
 		self->wake_timer = 0.0;
+		self->swim_timer = 0.0;
 		return;
 	}
-	/* 1. falling in */
-	if (was_fraction < 0.05 && wet->fraction >= 0.05 && self->vel[1] < -SPLASH_SPEED)
-		lrg_voxel_fluid_fx_splash(self->fluid_fx, self->pos[0], wet->surface, self->pos[2], wet->fluid,
-		                          (gfloat)CLAMP(-self->vel[1] / 6.0, 0.3, 3.0));
+	/* 1. getting in: falling in splashes by the speed, wading in plops */
+	if (was_fraction < 0.05 && wet->fraction >= 0.05)
+	{
+		gboolean falling = (self->vel[1] < -SPLASH_SPEED);
+		gfloat strength = falling ? (gfloat)CLAMP(-self->vel[1] / 6.0, 0.3, 3.0) : 0.2f;
 
-	/* 2. a wake while the surface is across the body */
+		craft_client_audio_splash(self, wet->fluid, strength, NULL);
+		if (fx && falling)
+			lrg_voxel_fluid_fx_splash(self->fluid_fx, self->pos[0], wet->surface, self->pos[2], wet->fluid,
+			                          strength);
+	}
+
+	/* 2. a wake (and the sound of swimming) while the surface is across
+	 * the body */
 	speed = sqrt(self->vel[0] * self->vel[0] + self->vel[2] * self->vel[2]);
 	if (wet->fraction <= 0.05 || wet->fraction >= 0.95 || speed < 0.8)
 	{
 		self->wake_timer = 0.0;
+		self->swim_timer = 0.0;
 		return;
 	}
+	self->swim_timer += dt;
+	if (self->swim_timer >= SWIM_EVERY)
+	{
+		self->swim_timer = 0.0;
+		craft_client_audio_play(self, CRAFT_SOUND_SWIM, NULL);
+	}
+	if (!fx)
+		return;
 	self->wake_timer += dt;
 	if (self->wake_timer < WAKE_EVERY)
 		return;
@@ -242,8 +266,8 @@ craft_client_splash_player(
  * craft_client_splash_entity:
  *
  * A mob's or an item's splashes, on each move the server sends (twenty a
- * second): falling into fluid splashes (an item lightly), and moving at
- * the surface leaves a ring every few moves.
+ * second): falling into fluid splashes (an item lightly) and is heard,
+ * and moving at the surface leaves a ring every few moves.
  */
 void
 craft_client_splash_entity(
@@ -251,13 +275,14 @@ craft_client_splash_entity(
 	CraftClientEntity *e
 ){
 	gboolean item = (e->item != 0);
+	gboolean fx = (self->fluid_fx != NULL && self->fluid_fx_level != 0);
 	gdouble  now_surface = 0.0;
 	gdouble  dx;
 	gdouble  dz;
 	guint16  now;
 	guint16  before;
 
-	if (self->fluid_fx == NULL || self->fluid_fx_level == 0)
+	if (!fx && self->audio == NULL)
 		return;
 	now = lrg_voxel_fluid_at_point(self->world, e->pos[0], e->pos[1] + 0.1, e->pos[2], &now_surface);
 	if (now == LRG_VOXEL_AIR)
@@ -277,15 +302,20 @@ craft_client_splash_entity(
 	if (before == LRG_VOXEL_AIR && e->prev[1] > e->pos[1])
 	{
 		gdouble fall = (e->prev[1] - e->pos[1]) * 20.0;
+		gfloat strength = item ? 0.35f : (gfloat)CLAMP(fall / 6.0, 0.3, 2.0);
+		gdouble at[3] = { e->pos[0], now_surface, e->pos[2] };
 
-		lrg_voxel_fluid_fx_splash(self->fluid_fx, e->pos[0], now_surface, e->pos[2], now,
-		                          item ? 0.35f : (gfloat)CLAMP(fall / 6.0, 0.3, 2.0));
+		craft_client_audio_splash(self, now, strength, at);
+		if (fx)
+			lrg_voxel_fluid_fx_splash(self->fluid_fx, e->pos[0], now_surface, e->pos[2], now, strength);
 		return;
 	}
 
 	/* 2. a wake: moving, with the surface near the feet (it swims or
 	 * wades); the cell at the feet must be the top of the body, not water
 	 * with more water over it (a mob walking a lake's floor) */
+	if (!fx)
+		return;
 	dx = e->pos[0] - e->prev[0];
 	dz = e->pos[2] - e->prev[2];
 	if (dx * dx + dz * dz < 0.02 * 0.02 || now_surface - e->pos[1] > 1.2 ||

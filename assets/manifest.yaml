@@ -127,6 +127,29 @@ pixellab:
       data/sounds/<name>.ogg (the generated WAVs are not kept; the job ids
       fetch them again)
 
+  - name: fluid-sounds
+    tool: create_sound_effect (one clip per call, 44.1 kHz WAV)
+    date: 2026-12-20
+    cost: 36 generations (7 for each 10 s loop, 2 for each 2 s clip, 1 for each 1 s clip)
+    items:
+      waterfall_loop: { job: b3dce138-2fdf-4cdd-97bb-274c691d4be9, seconds: 10, prompt: "a steady waterfall pouring into a deep pool, continuous rushing and churning water with heavy splashing, close up, no birds, no music, seamless ambience" }
+      pour_loop:      { job: 4e3341b2-970e-4c1c-aac4-6edcc1d19999, seconds: 10, prompt: "a stream of water pouring and spattering onto wet rocks, continuous hissing splatter with no pool, close up, no birds, no music, seamless ambience" }
+      river_loop:     { job: 495f58d9-eac6-43f3-9eaf-c8797a5e399a, seconds: 10, prompt: "a gentle shallow river flowing over pebbles, continuous babbling and trickling water, close up, no birds, no wind, no music, seamless ambience" }
+      lava_loop:      { job: 6fef043d-7ffc-467c-8c52-905f4a6575f9, seconds: 10, prompt: "thick molten lava bubbling and slowly pouring, deep gloopy pops and low rumbling hiss, continuous, no music, seamless ambience" }
+      splash_small:   { job: ada6ac47-174f-4c6a-9840-1f782ec0456e, seconds: 1, prompt: "a small light splash of a pebble dropping into water, single short plop" }
+      splash_big:     { job: 58f68588-7bfc-4eb2-80e8-7b8dac644db1, seconds: 2, prompt: "a person jumping from height and plunging hard into deep water, one big heavy splash with spray falling back down" }
+      swim:           { job: db3a153e-4bc8-40dd-8e77-b5ad664100b3, seconds: 1, prompt: "a single swimming stroke, an arm sweeping through water with a soft swish and light splash" }
+      lava_splash:    { job: 497e3a4f-5e2d-46dd-984c-c3ce4bbf48c8, seconds: 2, prompt: "an object falling into molten lava, a heavy thick gloop followed by a sizzling hiss and crackle" }
+      oil_splash:     { job: 0f3a9b7a-f56c-4edc-9ad2-b2a8b916801e, seconds: 2, prompt: "an object sinking into thick black crude oil, a slow heavy viscous glug and gloop, muffled" }
+    processing: >-
+      The four *_loop clips first had their last 0.6 s crossfaded into their
+      start (tools/craft-loop-crossfade.py --fade 0.6).  ffmpeg: mono, gain
+      to a mean of about -20 dB (loops), -24 dB (splash_small, swim) or
+      -18 dB (the rest), then alimiter at -1 dB, Vorbis q4.
+    shipped: >-
+      data/sounds/<name>.ogg (the generated WAVs are not kept; the job ids
+      fetch them again)
+
   - name: music
     tool: create_music (instrumental, 2 takes each) -> make_music_loop (2 takes)
     date: 2026-12-18
@@ -300,6 +323,6 @@ derived:
     shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
 
 totals:
-  pixellab: 118 generations (50 art, 26 sound effects, 42 music)
+  pixellab: 154 generations (50 art, 62 sound effects, 42 music)
   meshy: 110 credits (50 mobs, 60 machines)
   derived: 0 (64 block tiles and 37 icons made locally)

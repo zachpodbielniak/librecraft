@@ -165,6 +165,11 @@ typedef enum
 	CRAFT_SOUND_COW,
 	CRAFT_SOUND_EXPLOSION,
 	CRAFT_SOUND_COMPUTER_BEEP,
+	CRAFT_SOUND_SPLASH_SMALL,
+	CRAFT_SOUND_SPLASH_BIG,
+	CRAFT_SOUND_SWIM,
+	CRAFT_SOUND_LAVA_SPLASH,
+	CRAFT_SOUND_OIL_SPLASH,
 	CRAFT_N_SOUNDS
 } CraftSound;
 
@@ -244,6 +249,7 @@ struct _CraftClient
 	LrgVoxelFluidFx        *fluid_fx;     /* (owned) splashes and ripples (craft-client-splash.c) */
 	guint                   fluid_fx_level; /* client.graphics.particles applied: 0 off .. 3 all */
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
+	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	Shader                 *model_shader; /* (nullable) borrowed: what models draw with this pass */
 	gboolean                shadow_pass;  /* drawing shadow casters: no animation advance */
 	gint64                  prof_start[CRAFT_N_PROF];
@@ -399,6 +405,10 @@ void     craft_client_audio_block_changed (CraftClient     *self,
 void     craft_client_audio_update        (CraftClient     *self,
                                            gdouble          dt);
 gchar   *craft_client_audio_describe      (CraftClient     *self);
+void     craft_client_audio_splash        (CraftClient     *self,
+                                           guint16          fluid,
+                                           gfloat           strength,
+                                           const gdouble   *pos);
 
 /* craft-client-splash.c */
 void     craft_client_splash_init         (CraftClient     *self);

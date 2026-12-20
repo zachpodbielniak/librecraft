@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-19T23:10:00-0500
+#+updated: 2026-12-20T12:00:00-0500
 #+version: 0.11.0
 
 | Milestone | Content | State |
@@ -34,3 +34,4 @@
 | M14 | simulated fluids on libregnum 0.26's =LrgVoxelFluidSim=: water, lava and crude oil as finite volumes with pressure (U-bends, dam holes), momentum, viscosity and density layering; sloped surfaces; swimming and buoyancy, breath and drowning, lava burns; mobs and items float or sink by density; buckets scoop and pour 1000 mB (oil bucket); =BLOCK_STATES= (protocol 8); world format 8 | done (0.20.0) |
 | M14b | flowing fluid textures (libregnum 0.27: scrolling vertices and an animation clock): surfaces run with their flow, still water drifts, waterfalls pour; paused with the world; =client.graphics.animated_fluids=; =--sequence= screenshots for animations | done (0.21.0) |
 | M14c | splashes and ripples (libregnum 0.28: mesher-found fluid emitters, =LrgVoxelFluidFx=): spray, mist and rings at waterfalls' feet, drifting rings on rivers, splashes when the player, mobs or items fall in, swimmers' wakes; =client.graphics.particles= (all, decreased, minimal, off) with a Video menu button; F3 counts | done (0.22.0) |
+| M14d | fluid sounds (PixelLab, 36 generations): waterfall, pour, river and lava loops (and the pour slowed for crude oil) played from the mesher's emitters within 24 blocks, louder where many are together, gliding in and out; splashes sized by how hard something lands, lava and oil splashes, swim strokes | done (0.23.0) |

@@ -5,9 +5,11 @@
  *
  * The sounds under data/ (generated, see assets/manifest.yaml):
  *
- *   sounds/<name>.ogg        one-shot effects (mono), and the four machine
+ *   sounds/<name>.ogg        one-shot effects (mono), the four machine
  *                            loops (furnace, generator, pumpjack, refinery)
- *                            crossfaded at their ends so they repeat cleanly
+ *                            and the four fluid loops (waterfall, pour,
+ *                            river, lava), crossfaded at their ends so they
+ *                            repeat cleanly
  *   music/<track>_intro.ogg  each track's opening, played once
  *   music/<track>_loop.ogg   the rest, which repeats without a seam
  *
@@ -15,6 +17,13 @@
  * machine, "caves" underground or at night, "day" otherwise.  A change
  * of track fades the old one out over two seconds and starts the new one
  * from its intro.
+ *
+ * Moving fluid is heard where it is seen: the renderer's meshes already
+ * list every waterfall's foot and every running surface near the eye
+ * (the splash spray uses the same list), and each kind plays its loop
+ * from the nearest one, louder where many are together.  Splashes are
+ * sized by how hard something lands, and lava and crude oil have their
+ * own.
  *
  * Effects are positional: louder near the listener, panned by which side
  * they are on.  Each effect has a few voices (sound aliases), so a burst
@@ -39,12 +48,42 @@
 #define STEP_EVERY      (2.1)    /* blocks walked per footstep */
 #define FADE_SECONDS    (2.0)
 #define BLOCK_SOUNDS_PER_FRAME (3)
+#define FLUID_RANGE     (24.0)   /* blocks: waterfalls and rivers */
+#define FLUID_SCAN      (0.25)   /* seconds between looks for them */
+#define FLUID_GLIDE     (2.5)    /* volume change per second: no pops as they come and go */
 
 static const gchar *const sound_files[CRAFT_N_SOUNDS] = {
 	"dig_stone", "dig_dirt", "dig_wood", "dig_glass", "place",
 	"step_grass", "step_stone", "step_wood", "pickup", "eat",
 	"splash", "click", "hurt", "zombie", "spider", "cow",
-	"explosion", "computer_beep"
+	"explosion", "computer_beep", "splash_small", "splash_big", "swim",
+	"lava_splash", "oil_splash"
+};
+
+/* the fluid loops: what each plays from (the emitters the renderer finds)
+ * and how quickly it gets louder with more of them close together */
+typedef enum
+{
+	FLUID_WATERFALL,   /* water falling into a pool */
+	FLUID_POUR,        /* water falling onto rock */
+	FLUID_RIVER,       /* running water */
+	FLUID_LAVA,        /* lava falling or running */
+	FLUID_OIL,         /* crude oil falling or running: the pour, slowed */
+	N_FLUID_LOOPS
+} FluidLoop;
+
+static const struct
+{
+	const gchar *file;
+	gfloat       pitch;
+	gfloat       crowd;    /* gain added per extra emitter in earshot */
+	gfloat       base;     /* gain of a single emitter */
+} fluid_art[N_FLUID_LOOPS] = {
+	{ "waterfall_loop", 1.0f,  0.15f, 0.70f },
+	{ "pour_loop",      1.0f,  0.15f, 0.60f },
+	{ "river_loop",     1.0f,  0.04f, 0.30f },
+	{ "lava_loop",      1.0f,  0.10f, 0.60f },
+	{ "pour_loop",      0.55f, 0.10f, 0.50f },
 };
 
 /* the machine loops: the block, its file and the state bit that means "on" */
@@ -81,6 +120,17 @@ struct _CraftClientAudio
 	gboolean have_loop[N_LOOPS];
 	guint16  loop_ids[N_LOOPS];
 
+	Music    fluid[N_FLUID_LOOPS];
+	gboolean have_fluid[N_FLUID_LOOPS];
+	gfloat   fluid_gain[N_FLUID_LOOPS];     /* playing now */
+	gfloat   fluid_target[N_FLUID_LOOPS];   /* gliding toward */
+	gfloat   fluid_pan[N_FLUID_LOOPS];
+	guint    fluid_heard[N_FLUID_LOOPS];    /* emitters in earshot, for F3 */
+	gdouble  fluid_scan;                    /* seconds since the last look */
+	guint16  water_id;
+	guint16  lava_id;
+	guint16  oil_id;
+
 	Music    intro[N_TRACKS];
 	Music    body[N_TRACKS];
 	gboolean have_track[N_TRACKS];
@@ -92,7 +142,6 @@ struct _CraftClientAudio
 	guint    block_sounds;   /* block sounds this frame */
 	gdouble  stepped;        /* blocks walked since the last footstep */
 	gdouble  last_pos[3];
-	gboolean was_in_water;
 	gdouble  last_health;
 	gdouble  last_food;
 };
@@ -229,6 +278,21 @@ craft_client_audio_init(
 			SetMusicVolume(au->loops[i], 0.0f);
 		}
 	}
+	for (i = 0; i < N_FLUID_LOOPS; i++)
+	{
+		/* the oil loop is the pour file again: its own stream, since a
+		 * stream plays at one pitch */
+		au->fluid[i] = load_music("sounds", fluid_art[i].file, &au->have_fluid[i]);
+		if (au->have_fluid[i])
+		{
+			au->fluid[i].looping = TRUE;
+			SetMusicVolume(au->fluid[i], 0.0f);
+			SetMusicPitch(au->fluid[i], fluid_art[i].pitch);
+		}
+	}
+	au->water_id = lrg_voxel_block_registry_lookup(self->registry, "water");
+	au->lava_id = lrg_voxel_block_registry_lookup(self->registry, "lava");
+	au->oil_id = lrg_voxel_block_registry_lookup(self->registry, "crude_oil");
 	for (i = 0; i < N_TRACKS; i++)
 	{
 		g_autofree gchar *intro = g_strconcat(track_names[i], "_intro", NULL);
@@ -279,6 +343,9 @@ craft_client_audio_shutdown(
 	for (i = 0; i < N_LOOPS; i++)
 		if (au->have_loop[i])
 			UnloadMusicStream(au->loops[i]);
+	for (i = 0; i < N_FLUID_LOOPS; i++)
+		if (au->have_fluid[i])
+			UnloadMusicStream(au->fluid[i]);
 	for (i = 0; i < N_TRACKS; i++)
 	{
 		if (IsMusicValid(au->intro[i]))
@@ -539,8 +606,8 @@ update_loops(
 /*
  * update_player_sounds:
  *
- * Footsteps by the ground underfoot, a splash on entering water, a grunt
- * when hurt and the crunch of eating (health and food from the server).
+ * Footsteps by the ground underfoot, a grunt when hurt (splashes come
+ * from the physics step, craft_client_splash_player()) and the crunch of eating (health and food from the server).
  */
 static void
 update_player_sounds(
@@ -549,8 +616,6 @@ update_player_sounds(
 	CraftClientAudio *au = self->audio;
 	gdouble dx = self->pos[0] - au->last_pos[0];
 	gdouble dz = self->pos[2] - au->last_pos[2];
-	guint16 at_feet;
-	gboolean in_water;
 
 	memcpy(au->last_pos, self->pos, sizeof au->last_pos);
 	if (self->state != CRAFT_CLIENT_PLAYING || self->dead)
@@ -572,19 +637,208 @@ update_player_sounds(
 		}
 	}
 
-	at_feet = lrg_voxel_world_get_voxel(self->world, (gint)floor(self->pos[0]), (gint)floor(self->pos[1] + 0.1),
-	                                    (gint)floor(self->pos[2]));
-	in_water = is_fluid(self, at_feet);
-	if (in_water && !au->was_in_water)
-		craft_client_audio_play(self, CRAFT_SOUND_SPLASH, NULL);
-	au->was_in_water = in_water;
-
 	if (au->last_health >= 0.0 && self->health < au->last_health - 0.01)
 		craft_client_audio_play(self, CRAFT_SOUND_HURT, NULL);
 	if (au->last_food >= 0.0 && self->food > au->last_food + 0.01)
 		craft_client_audio_play(self, CRAFT_SOUND_EAT, NULL);
 	au->last_health = self->health;
 	au->last_food = self->food;
+}
+
+/**
+ * craft_client_audio_splash:
+ * @self: a client
+ * @fluid: the fluid landed in (a block id)
+ * @strength: how hard: about 0.2 for stepping in, 1 for a jump, 3 for a
+ *   long fall
+ * @pos: (nullable) (array fixed-size=3): where, world coordinates; %NULL
+ *   is the listener (the player's own splash)
+ *
+ * The sound of something entering a fluid: lava sizzles, crude oil glugs,
+ * and water plops, splashes or crashes by @strength.
+ */
+void
+craft_client_audio_splash(
+	CraftClient   *self,
+	guint16        fluid,
+	gfloat         strength,
+	const gdouble *pos
+){
+	CraftClientAudio *au = self->audio;
+	CraftSound sound;
+
+	if (au == NULL || fluid == LRG_VOXEL_AIR)
+		return;
+	if (fluid == au->lava_id)
+		sound = CRAFT_SOUND_LAVA_SPLASH;
+	else if (fluid == au->oil_id)
+		sound = CRAFT_SOUND_OIL_SPLASH;
+	else if (strength < 0.5f)
+		sound = CRAFT_SOUND_SPLASH_SMALL;
+	else if (strength < 1.5f)
+		sound = CRAFT_SOUND_SPLASH;
+	else
+		sound = CRAFT_SOUND_SPLASH_BIG;
+	craft_client_audio_play(self, sound, pos);
+}
+
+/*
+ * fluid_loop_of:
+ *
+ * Which loop an emitter plays, or N_FLUID_LOOPS for none (a fluid without
+ * a sound of its own).
+ */
+static FluidLoop
+fluid_loop_of(
+	CraftClientAudio           *au,
+	const LrgVoxelFluidEmitter *e
+){
+	if (e->block == au->lava_id)
+		return FLUID_LAVA;
+	if (e->block == au->oil_id)
+		return FLUID_OIL;
+	if (e->block != au->water_id)
+		return N_FLUID_LOOPS;
+	switch (e->kind)
+	{
+	case LRG_VOXEL_FLUID_EMITTER_SPLASH:
+		return FLUID_WATERFALL;
+	case LRG_VOXEL_FLUID_EMITTER_IMPACT:
+		return FLUID_POUR;
+	default:
+		return FLUID_RIVER;
+	}
+}
+
+/*
+ * scan_fluids:
+ *
+ * Looks (four times a second) at the waterfalls and running surfaces the
+ * renderer's meshes list near the eye and sets each loop's target: the
+ * loudest single emitter's gain (by distance), raised the more of them
+ * are in earshot, panned toward where they are on balance.
+ */
+static void
+scan_fluids(
+	CraftClient *self
+){
+	CraftClientAudio *au = self->audio;
+	g_autoptr(GArray) emitters = NULL;
+	gdouble eye[3];
+	gdouble dir[3];
+	gfloat loudest[N_FLUID_LOOPS];
+	gfloat pan_sum[N_FLUID_LOOPS];
+	gfloat gain_sum[N_FLUID_LOOPS];
+	guint i;
+
+	memset(loudest, 0, sizeof loudest);
+	memset(pan_sum, 0, sizeof pan_sum);
+	memset(gain_sum, 0, sizeof gain_sum);
+	memset(au->fluid_heard, 0, sizeof au->fluid_heard);
+	craft_client_eye(self, eye, dir);
+	emitters = lrg_voxel_renderer_collect_fluid_emitters(self->renderer, eye[0], eye[1], eye[2], FLUID_RANGE);
+	for (i = 0; i < emitters->len; i++)
+	{
+		const LrgVoxelFluidEmitter *e = &g_array_index(emitters, LrgVoxelFluidEmitter, i);
+		gdouble pos[3] = { e->x, e->y, e->z };
+		FluidLoop loop = fluid_loop_of(au, e);
+		gfloat gain;
+		gfloat pan;
+
+		if (loop == N_FLUID_LOOPS)
+			continue;
+		place(self, pos, FLUID_RANGE, &gain, &pan);
+		if (gain <= 0.001f)
+			continue;
+		/* a thin trickle is quieter than a full fall or a fast river */
+		gain *= (gfloat)CLAMP(0.4 + 0.6 * e->strength, 0.4, 1.0);
+		au->fluid_heard[loop]++;
+		loudest[loop] = MAX(loudest[loop], gain);
+		pan_sum[loop] += pan * gain;
+		gain_sum[loop] += gain;
+	}
+	for (i = 0; i < N_FLUID_LOOPS; i++)
+	{
+		gfloat crowd;
+
+		if (au->fluid_heard[i] == 0)
+		{
+			au->fluid_target[i] = 0.0f;
+			continue;
+		}
+		crowd = fluid_art[i].base + fluid_art[i].crowd * (gfloat)(au->fluid_heard[i] - 1);
+		au->fluid_target[i] = loudest[i] * MIN(crowd, 1.0f);
+		au->fluid_pan[i] = pan_sum[i] / gain_sum[i];
+	}
+}
+
+/*
+ * pause_fluid_loops:
+ *
+ * Silences the fluid loops at once (out of a world, or paused): a stream
+ * left playing without updates would repeat its last buffer.
+ */
+static void
+pause_fluid_loops(
+	CraftClientAudio *au
+){
+	guint i;
+
+	for (i = 0; i < N_FLUID_LOOPS; i++)
+	{
+		au->fluid_gain[i] = 0.0f;
+		au->fluid_target[i] = 0.0f;
+		au->fluid_heard[i] = 0;
+		if (au->have_fluid[i] && IsMusicStreamPlaying(au->fluid[i]))
+			PauseMusicStream(au->fluid[i]);
+	}
+	au->fluid_scan = FLUID_SCAN;
+}
+
+/*
+ * update_fluid_loops:
+ *
+ * Once a frame: rescans now and then, glides each loop's volume toward
+ * its target (so walking past a waterfall's edge or a river's bend never
+ * pops), and keeps the playing ones fed.
+ */
+static void
+update_fluid_loops(
+	CraftClient *self,
+	gdouble      dt
+){
+	CraftClientAudio *au = self->audio;
+	gfloat ambient = volume_of(self, "client.audio.ambient_volume");
+	gfloat step = (gfloat)(FLUID_GLIDE * dt);
+	guint i;
+
+	if (self->renderer == NULL)
+		return;
+	au->fluid_scan += dt;
+	if (au->fluid_scan >= FLUID_SCAN)
+	{
+		au->fluid_scan = 0.0;
+		scan_fluids(self);
+	}
+	for (i = 0; i < N_FLUID_LOOPS; i++)
+	{
+		gfloat d;
+
+		if (!au->have_fluid[i])
+			continue;
+		d = au->fluid_target[i] - au->fluid_gain[i];
+		au->fluid_gain[i] += CLAMP(d, -step, step);
+		if (au->fluid_gain[i] * ambient > 0.001f)
+		{
+			if (!IsMusicStreamPlaying(au->fluid[i]))
+				PlayMusicStream(au->fluid[i]);
+			SetMusicVolume(au->fluid[i], au->fluid_gain[i] * ambient);
+			SetMusicPan(au->fluid[i], au->fluid_pan[i]);
+			UpdateMusicStream(au->fluid[i]);
+		}
+		else if (IsMusicStreamPlaying(au->fluid[i]))
+			PauseMusicStream(au->fluid[i]);
+	}
 }
 
 /*
@@ -628,8 +882,8 @@ update_mobs(
  * @self: a client
  * @dt: seconds since the last frame
  *
- * Once a frame: music, machine hums, the player's own sounds and the
- * mobs'.  Resets the per-frame block-sound budget.
+ * Once a frame: music, machine hums, moving fluid, the player's own
+ * sounds and the mobs'.  Resets the per-frame block-sound budget.
  */
 void
 craft_client_audio_update(
@@ -650,11 +904,13 @@ craft_client_audio_update(
 		for (i = 0; i < N_LOOPS; i++)
 			if (au->have_loop[i] && IsMusicStreamPlaying(au->loops[i]))
 				PauseMusicStream(au->loops[i]);
+		pause_fluid_loops(au);
 		update_music(self, dt);
 		return;
 	}
 	update_music(self, dt);
 	update_loops(self);
+	update_fluid_loops(self, dt);
 	update_player_sounds(self);
 	update_mobs(self, dt);
 }
@@ -676,6 +932,8 @@ craft_client_audio_describe(
 	guint loops = 0;
 	guint hums = 0;
 	guint tracks = 0;
+	guint fluids = 0;
+	guint flowing = 0;
 	guint i;
 
 	if (au == NULL)
@@ -689,8 +947,17 @@ craft_client_audio_describe(
 	}
 	for (i = 0; i < N_TRACKS; i++)
 		tracks += au->have_track[i] ? 1 : 0;
-	return g_strdup_printf("audio: %u/%u sounds, %u/%u hums (%u on), %u/%u tracks; music %s%s",
-	                       sounds, (guint)CRAFT_N_SOUNDS, loops, (guint)N_LOOPS, hums, tracks, (guint)N_TRACKS,
+	for (i = 0; i < N_FLUID_LOOPS; i++)
+	{
+		fluids += au->have_fluid[i] ? 1 : 0;
+		flowing += (au->have_fluid[i] && IsMusicStreamPlaying(au->fluid[i])) ? 1 : 0;
+	}
+	return g_strdup_printf("audio: %u/%u sounds, %u/%u hums (%u on), %u/%u fluid loops (%u on: "
+	                       "falls %u, pours %u, river %u, lava %u, oil %u), %u/%u tracks; music %s%s",
+	                       sounds, (guint)CRAFT_N_SOUNDS, loops, (guint)N_LOOPS, hums, fluids,
+	                       (guint)N_FLUID_LOOPS, flowing, au->fluid_heard[FLUID_WATERFALL],
+	                       au->fluid_heard[FLUID_POUR], au->fluid_heard[FLUID_RIVER], au->fluid_heard[FLUID_LAVA],
+	                       au->fluid_heard[FLUID_OIL], tracks, (guint)N_TRACKS,
 	                       au->track == TRACK_NONE ? "none" : track_names[au->track],
 	                       au->track == TRACK_NONE ? "" : (au->in_body ? " (loop)" : " (intro)"));
 }

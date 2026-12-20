@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay fluids
 #+created: 2026-12-19T12:00:00-0500
-#+updated: 2026-12-19T23:10:00-0500
-#+version: 0.20.0
+#+updated: 2026-12-20T12:00:00-0500
+#+version: 0.23.0
 
 * Fluids
 :PROPERTIES:
@@ -63,6 +63,17 @@ Moving fluid throws spray and rings (0.22, libregnum 0.28's =LrgVoxelFluidFx=):
 - *Settings*: =client.graphics.particles= (Settings > Video > Particles): /all/ plays every waterfall and river within 32 blocks; /decreased/ within 20 blocks with fewer at once; /minimal/ only the splashes of things falling in and wakes; /off/ none. The F3 overlay shows the drops, rings and waterfall/river emitters in play.
 
 [[file:../images/m16-splashes.gif]]
+
+*** Sounds
+:PROPERTIES:
+:CUSTOM_ID: fluids-sounds
+:END:
+Moving fluid is heard where it is seen (0.23):
+
+- *Loops*: a waterfall landing in a pool roars, water falling onto rock spatters, a running surface babbles, lava falls and runs bubble, and crude oil pours slow and low (the spatter, pitched down). They come from the same waterfalls and running surfaces the spray uses (found by the mesher), within 24 blocks of the eye: each kind plays from where its sources are on balance, as loud as its nearest one, louder the more there are together (a wide river is louder than a trickle), and a thin trickle is quieter than a full fall. Volumes glide, so walking past a bend never pops. They use =client.audio.ambient_volume=.
+- *Getting in*: wading in plops; falling in splashes by how hard you land (a small plop, a splash, or a big crash from a long fall). Lava sizzles and crude oil glugs whatever the speed. Mobs and items falling in are heard where they land (an item with a plop).
+- *Swimming*: a stroke every two-thirds of a second while swimming or wading at the surface.
+- The sounds play whatever =client.graphics.particles= says (it only governs the spray), stop while a single-player world is paused, and the F3 audio line counts the waterfalls, pours, river cells, lava and oil in earshot.
 
 ** Buckets
 :PROPERTIES:

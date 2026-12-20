@@ -7,3 +7,5 @@ tags:
   stone_like: [cobblestone, granite, marble, basalt]
   flowers: [poppy, dandelion, bluebell]
   mushrooms: [red_mushroom, brown_mushroom]
+  # blocks lightning can set alight and fire burns away (0.29)
+  flammable: [oak_log, spruce_log, birch_log, acacia_log, jungle_log, oak_leaves, spruce_leaves, birch_leaves, acacia_leaves, jungle_leaves, oak_planks, spruce_planks, birch_planks, acacia_planks, jungle_planks, tall_grass, fern, dead_bush, wheat_crop, wheat_stage_1, wheat_stage_2, wheat_ripe, hay_bale, bookshelf, crafting_table]

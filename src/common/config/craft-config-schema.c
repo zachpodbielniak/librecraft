@@ -355,6 +355,17 @@ static const CraftConfigOption schema[] = {
 	{ "server.fluids.max_cells_per_tick", I, RS, "8192", NULL, 64, 1048576, NULL,
 	  "Fluid cells each tick region updates per tick at most. A flood beyond this slows down instead of slowing the server." },
 
+	{ "server.weather", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Weather and seasons: rain, storms with lightning, snow, and the seasons that shift them. See docs/gameplay/weather.org." },
+	{ "server.weather.enabled", B, NF, "true", NULL, 0, 0, NULL,
+	  "Weather changes. Off, the sky stays clear (an operator's /weather still works)." },
+	{ "server.weather.season_days", I, NF, "8", NULL, 1, 365, NULL,
+	  "Days in each season (a year is four). Winter is colder (snow where it is cool, water freezing), with a weaker sun for solar panels and stronger wind; crops barely grow." },
+	{ "server.weather.lightning", B, NF, "true", NULL, 0, 0, NULL,
+	  "Storms strike lightning near players: it hurts, can start fires (server.gameplay.fire_spreads) and sends surges through power networks that trip breakers or burn devices. A lightning rod takes strikes nearby." },
+	{ "server.weather.change_blocks", B, NF, "true", NULL, 0, 0, NULL,
+	  "Weather changes blocks: snow settles on grass, water freezes in the cold and thaws, rain refills ponds and rain barrels." },
+
 	{ "server.power", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Electricity (data/power.yaml; docs/gameplay/power): generators, solar panels, wind turbines, batteries, inverters and the rest, joined by wires into networks the server solves every tick." },
 	{ "server.power.enabled", B, RS, "true", NULL, 0, 0, NULL,

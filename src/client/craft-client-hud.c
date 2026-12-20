@@ -889,9 +889,10 @@ draw_debug(
 	{
 		g_autofree gchar *audio = craft_client_audio_describe(self);
 		g_autofree gchar *splash = craft_client_splash_describe(self);
+		g_autofree gchar *weather = craft_client_weather_describe(self);
 		g_autofree gchar *prof = craft_client_profile_line(self);
 
-		g_string_append_printf(s, "%s\n%s\n%s\n", audio, splash, prof);
+		g_string_append_printf(s, "%s\n%s\n%s\n%s\n", audio, splash, weather, prof);
 	}
 	g_string_append_printf(s, "day %" G_GUINT64_FORMAT "  time %02d:%02d   players %u\n", self->world_time / 24000,
 	                       (gint)fmod(self->world_time / 1000.0 + 6.0, 24.0),

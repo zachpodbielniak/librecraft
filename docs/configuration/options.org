@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.28.0
+#+version: 0.29.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -266,6 +266,15 @@ Threads and limits. The world is split into tick regions that run in parallel; s
 Water, lava and crude oil are simulated: each cell holds an amount that falls, spreads level, keeps its momentum and is pushed by pressure. What each fluid is like is in blocks.yaml.
 
 - =server.fluids.max_cells_per_tick= (integer, 64 to 1048576, default =8192=, restart) :: Fluid cells each tick region updates per tick at most. A flood beyond this slows down instead of slowing the server.
+
+** =server.weather=
+
+Weather and seasons: rain, storms with lightning, snow, and the seasons that shift them. See docs/gameplay/weather.org.
+
+- =server.weather.enabled= (boolean, default =true=) :: Weather changes. Off, the sky stays clear (an operator's /weather still works).
+- =server.weather.season_days= (integer, 1 to 365, default =8=) :: Days in each season (a year is four). Winter is colder (snow where it is cool, water freezing), with a weaker sun for solar panels and stronger wind; crops barely grow.
+- =server.weather.lightning= (boolean, default =true=) :: Storms strike lightning near players: it hurts, can start fires (server.gameplay.fire_spreads) and sends surges through power networks that trip breakers or burn devices. A lightning rod takes strikes nearby.
+- =server.weather.change_blocks= (boolean, default =true=) :: Weather changes blocks: snow settles on grass, water freezes in the cold and thaws, rain refills ponds and rain barrels.
 
 ** =server.power=
 

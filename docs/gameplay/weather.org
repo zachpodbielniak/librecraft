@@ -1,0 +1,91 @@
+#+title: Weather and seasons
+#+description: Rain, storms, snow and the seasons: where and when they come, what they do to the land, to crops, solar and wind power, and lightning, fire, rain barrels and lightning rods
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay weather
+#+created: 2026-12-20T19:00:00-0500
+#+updated: 2026-12-20T19:00:00-0500
+#+version: 0.29.0
+
+* Weather and seasons
+:PROPERTIES:
+:CUSTOM_ID: weather
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Weather and seasons
+
+[[file:../images/m22-storm.png]]
+
+** The weather
+The sky changes every few minutes (a /spell/ of 6000 ticks, five minutes at 20 ticks a second), and not everywhere at once: the world is split into climate cells 512 blocks across, each drawing its own weather for each spell. Walk a few hundred blocks out of a storm and the sky may be clear.
+
+| Weather | How often (a mild biome) | Sky | Sun on solar panels | Wind on turbines | Crops |
+|-+-+-+-+-+-|
+| Clear | about half the time (more in summer) | blue | full | as usual | as usual |
+| Rain | about a third | grey, darker | 35 % at its heaviest | × 1.3 | × 1.4 |
+| Storm | about one spell in six | dark, lightning | 15 % | × 2.2 | × 1.4 |
+| Snow | rain where it is cold (temperature under 0.3) | white-grey | 30 % | × 1.2 | (the season's) |
+
+- A spell's rain rises to its heaviest halfway through and eases off; it is never lighter than 30 % while it lasts.
+- *Biomes*: deserts and badlands almost never rain (one spell in twenty may still storm). Snowy tundra, ice and peaks are cold all year: their rain is snow. Taiga and mountains are cool: snow in winter. Jungles and savannas are hot.
+- *Indoors*: rain and snow fall only where the sky is open; under a roof, in a cave, nothing falls, and the rain's sound is muffled by how much of the sky around you is covered.
+
+[[file:../images/m22-snow.png]]
+
+** Seasons
+A year is four seasons of =server.weather.season_days= days each (8 by default: a 32-day year). A new world starts in spring.
+
+| Season | Temperature | Sun | Wind | Crops | Weather |
+|-+-+-+-+-+-|
+| Spring | the biome's | 90 % | × 1.0 | × 1.2 | half clear |
+| Summer | +0.15 | full | × 0.8 | × 1.0 | mostly clear |
+| Autumn | −0.05 | 80 % | × 1.2 | × 0.8 | the wettest |
+| Winter | −0.35 | 55 % | × 1.3 | × 0.2 | cool biomes snow |
+
+Plan power for winter: solar panels give about half as much, wind turbines more. Farms nearly stop; store food in autumn.
+
+** What weather does to the land
+- *Snow settles on grass* while it snows (the grass turns to snow), and melts back to grass once it is warm and no longer snowing. Snow the world was made with (snowy biomes) never melts.
+- *Water freezes* in the cold (temperature under 0.15): still, full water under open sky turns to ice, and thaws back to water above 0.3. Ice the world was made with stays.
+- *Rain tops up* open water that is not full (125 mB a time), so a pond you drained slowly refills: water is finite, and rain is how it comes back.
+- These come a block at a time, at random over the land around players: each column gets a turn every few minutes. =server.weather.change_blocks= turns them off.
+
+** Rain barrels
+A rain barrel (planks around an iron ingot at the bottom: =P P=, =P P=, =PIP=) fills under open sky while it rains: one bucket (1000 mB) a turn, up to four. Use an empty bucket on it to take a bucket of water, a water bucket to pour one in. It is the simplest steady water for a farm or a boiler.
+
+** Lightning
+In a storm lightning strikes near every player now and then (about every six seconds at a storm's height, somewhere within 40 blocks). A strike:
+- lights the sky and shows a bolt; its thunder comes later the further away it is (sound travels a block every 1/343 s);
+- hurts anyone within three blocks (6 health) and sets them burning; rain on a burning player puts it out;
+- sets a flammable block alight (logs, planks, leaves, tall grass, hay, bookshelves, crafting tables: =data/tags.yaml=, =flammable=), unless =server.gameplay.fire_spreads= is off;
+- surges into every power network with a wire or device within three blocks: *its breakers trip and its fuses blow*. A network with neither loses a device: the one nearest the strike burns out to scrap (with a bang in the harsh failure mode; nothing happens in the forgiving mode). See [[file:power/protection.org][protection]].
+
+=server.weather.lightning= turns lightning off.
+
+** Lightning rods
+A lightning rod (three copper ingots in a column) takes every strike that would have hit within 24 blocks of it (when it is the top block, open to the sky, from 24 blocks below the strike's top to 40 above): the strike hits the rod instead and does nothing else: no fire, no surge, no hurt. Put one on the highest point of a factory, a farm or a wooden house, high enough to be the top of its column.
+
+** Fire
+Fire burns on top of a flammable block for a few seconds, then goes out; the block under it usually burns away. While it burns it may catch flammable blocks next to it and next to what it burns (=server.gameplay.fire_spreads=); rain puts it out a third of the time it is checked; at most 128 fires burn in one region at once. Standing in fire burns you, like lava's after-burn.
+
+** Commands
+| Command | Who | Does |
+|-+-+-|
+| =/weather= | anyone | the weather where you stand: kind and strength, season, temperature, sun, wind |
+| =/weather clear\vert{}rain\vert{}storm\vert{}snow [seconds]= | operators | that weather everywhere for a while (300 seconds by default; up to a week); =clear 0= hands the sky back at once |
+| =/weather tick <x> <z>= | operators | one weather step on the top block of that column now (testing a barrel, a freeze) |
+| =/lightning [x z]= | operators | a strike at that column (or where you stand); a rod nearby still takes it |
+
+** Settings
+| Option | Default | |
+|-+-+-|
+| =server.weather.enabled= | true | off: always clear (=/weather= still works) |
+| =server.weather.season_days= | 8 | days a season lasts |
+| =server.weather.lightning= | true | storms strike |
+| =server.weather.change_blocks= | true | snow, ice, refilling, barrels |
+| =server.gameplay.fire_spreads= | true | fire catches nearby flammable blocks; lightning lights them |
+| =client.graphics.particles= | all | how much rain and snow is drawn (decreased, minimal, off) |
+| =client.audio.ambient_volume= | | the rain and wind loops |
+
+** How it works
+- *Pure*: the weather at a place is a function of the world seed, its climate cell, the time and its biome (=src/common/world/craft-weather.c=): nothing is stored. An operator's =/weather= lasts until the server restarts or it runs out.
+- *Server* (=src/server/craft-weather-tick.c=): each region, on its own thread, tells its players the weather where they stand once a second when it changed (the WEATHER packet), rolls lightning near players in storms, ticks fires, and applies weather to random surface columns of its loaded chunks. Solar panels and wind turbines see the weather where they stand: the region's sun and wind times the weather's sunlight and wind.
+- *Client* (=src/client/craft-client-weather.c=): libregnum's =LrgVoxelWeatherFx= keeps rain streaks or snow flakes falling around the camera (only under open sky; rain rings on water); the sky, the ambient light and the sun darken with the clouds over a few seconds; lightning flashes, bolts and thunders; the rain and wind loops play.

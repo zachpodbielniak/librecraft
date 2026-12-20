@@ -600,6 +600,7 @@ reset_session(
 	g_hash_table_remove_all(self->players);
 	g_hash_table_remove_all(self->entities);
 	craft_client_splash_reset(self);
+	craft_client_weather_reset(self);
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
 	self->min_y = -256;
@@ -1485,6 +1486,10 @@ pump_packets(
 		case CRAFT_PACKET_TIME:
 			g_variant_get(body, "(t)", &self->world_time);
 			break;
+		case CRAFT_PACKET_WEATHER:
+		case CRAFT_PACKET_LIGHTNING:
+			craft_client_weather_packet(self, craft_packet_get_packet_type(p), body);
+			break;
 		case CRAFT_PACKET_INVENTORY:
 			{
 				g_autoptr(GVariant) inv = NULL;
@@ -1686,6 +1691,8 @@ apply_sky(
 	amb.g = (guint8)lrintf(24.0f + day * (0.32f * zenith.g + 0.24f * horizon.g));
 	amb.b = (guint8)lrintf(42.0f + day * (0.32f * zenith.b + 0.24f * horizon.b));
 	amb.a = 255;
+	/* clouds darken the sky, the ambient and the sun; lightning lights them */
+	craft_client_weather_sky(self, &horizon, &amb, &day);
 	lrg_light_set_set_ambient(self->lights, &amb);
 	if (day > 0.01f)
 	{
@@ -1782,6 +1789,7 @@ draw_world(
 	horizon = apply_sky(self, &day);
 	/* spray and rings move with the frame (and hold still while paused) */
 	craft_client_splash_frame(self, eye, day);
+	craft_client_weather_frame(self, eye, day);
 	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, eye[0], eye[1], eye[2], 12, 1.6f);
 	lrg_light_set_set_origin(self->lights, self->origin[0], self->origin[1], self->origin[2]);
 
@@ -1826,6 +1834,8 @@ draw_world(
 	self->model_shader = NULL;
 	/* spray and rings last: blended over the water, depth not written */
 	craft_client_splash_draw(self);
+	/* rain and snow over everything, then a bolt */
+	craft_client_weather_draw(self);
 	CRAFT_PROF_END(self, CRAFT_PROF_WORLD);
 
 	/* the block being dug darkens as it nears breaking */
@@ -2302,6 +2312,7 @@ craft_client_run(
 	self->renderer = lrg_voxel_renderer_new(self->world);
 	configure_renderer(self);
 	craft_client_splash_init(self);
+	craft_client_weather_init(self);
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);
@@ -2397,6 +2408,7 @@ craft_client_run(
 	craft_client_audio_shutdown(self);
 	g_clear_object(&self->shadows);
 	/* its textures go with the window, so before it closes */
+	craft_client_weather_shutdown(self);
 	craft_client_splash_shutdown(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);

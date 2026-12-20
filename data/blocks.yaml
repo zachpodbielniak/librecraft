@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 24
+  tiles-y: 26
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -818,3 +818,27 @@ blocks:
     mode: cutout
     color: "#aed6f1"
     light-opacity: 1
+  # ── added in 0.29.0 (weather) ─────────────────────────────────────────
+  # lightning sets flammable blocks (tags.yaml: flammable) alight; fire
+  # burns them away and spreads (server.gameplay.fire_spreads); rain puts
+  # it out.  State bits 0-2: its age.
+  - name: fire
+    tiles: {all: 192}
+    shape: cross
+    mode: cutout
+    color: "#ff9a2e"
+    emission: 15
+    light-opacity: 0
+    collidable: false
+  # fills with rain under open sky (state bits 0-2: 0-4 buckets of water);
+  # a bucket takes or pours one
+  - name: rain_barrel
+    tiles: {side: 193, top: 194, bottom: 19}
+    color: "#8a5a2b"
+  # takes lightning that would strike within 24 blocks: no fire, no surge
+  - name: lightning_rod
+    tiles: {all: 195}
+    shape: cross
+    mode: cutout
+    color: "#c87533"
+    light-opacity: 0

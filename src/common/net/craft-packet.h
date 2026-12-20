@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (9)
+#define CRAFT_PROTOCOL_VERSION (10)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -122,6 +122,11 @@ G_BEGIN_DECLS
  *   changes at once, each as in %CRAFT_PACKET_BLOCK_CHANGE (a tick of
  *   flowing fluid; protocol 8). A fluid's state carries only what the
  *   client draws: its amount, rounded and at most full, and its flow.
+ * @CRAFT_PACKET_WEATHER: server → client `(yydddd)`: the weather where the
+ *   player is: kind (#CraftWeatherKind), season (#CraftSeason), intensity
+ *   0..1, temperature 0..1, sunlight 0..1, wind factor (protocol 10)
+ * @CRAFT_PACKET_LIGHTNING: server → client `(iiib)`: lightning struck the
+ *   top of block (x, y, z); whether a lightning rod took it (protocol 10)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -167,6 +172,8 @@ typedef enum
 	CRAFT_PACKET_AUTH_KEY,
 	CRAFT_PACKET_AUTH_REFUSED,
 	CRAFT_PACKET_BLOCK_STATES,
+	CRAFT_PACKET_WEATHER,
+	CRAFT_PACKET_LIGHTNING,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

@@ -31,6 +31,7 @@
 #include "common/net/craft-auth.h"
 #include "common/world/craft-blocks.h"
 #include "common/world/craft-oil.h"
+#include "common/world/craft-weather.h"
 #include "common/world/craft-world-generator.h"
 #include "common/world/craft-level-info.h"
 #include "common/world/craft-world-lock.h"

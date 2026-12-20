@@ -1,0 +1,5 @@
+# Weather (0.29; docs/gameplay/weather.org): rain barrels and lightning
+# rods.  Fire is not crafted: lightning lights it.
+recipes:
+  - { type: shaped, pattern: ["P P", "P P", "PIP"], key: { P: "#planks", I: iron_ingot }, result: rain_barrel }
+  - { type: shaped, pattern: ["C", "C", "C"], key: { C: copper_ingot }, result: lightning_rod }

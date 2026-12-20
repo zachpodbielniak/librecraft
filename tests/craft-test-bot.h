@@ -48,6 +48,13 @@ typedef struct
 	gdouble          container_burn;
 	gdouble          container_cook;
 	GVariant        *container_props;
+	guint            weathers;        /* WEATHER packets */
+	guchar           weather_kind;
+	guchar           weather_season;
+	gdouble          weather_intensity;
+	guint            strikes;         /* LIGHTNING packets */
+	gint             strike[3];
+	gboolean         strike_rod;
 } Bot;
 
 static G_GNUC_UNUSED gchar *
@@ -267,6 +274,14 @@ bot_pump(
 		case CRAFT_PACKET_TELEPORT:
 			g_variant_get(body, "(ddddd)", &b->teleported[0], &b->teleported[1], &b->teleported[2], NULL, NULL);
 			b->teleports++;
+			break;
+		case CRAFT_PACKET_WEATHER:
+			g_variant_get(body, "(yydddd)", &b->weather_kind, &b->weather_season, &b->weather_intensity, NULL, NULL, NULL);
+			b->weathers++;
+			break;
+		case CRAFT_PACKET_LIGHTNING:
+			g_variant_get(body, "(iiib)", &b->strike[0], &b->strike[1], &b->strike[2], &b->strike_rod);
+			b->strikes++;
 			break;
 		case CRAFT_PACKET_EXPLOSION:
 			b->explosions++;

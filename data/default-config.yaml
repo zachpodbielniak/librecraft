@@ -627,6 +627,25 @@ server:
     # Range 64 to 1048576. Default: 8192. Needs a restart.
     max_cells_per_tick: 8192
 
+  # Weather and seasons: rain, storms with lightning, snow, and the seasons that shift them. See docs/gameplay/weather.org.
+  weather:
+
+    # Weather changes. Off, the sky stays clear (an operator's /weather still works).
+    # true or false. Default: true.
+    enabled: true
+
+    # Days in each season (a year is four). Winter is colder (snow where it is cool, water freezing), with a weaker sun for solar panels and stronger wind; crops barely grow.
+    # Range 1 to 365. Default: 8.
+    season_days: 8
+
+    # Storms strike lightning near players: it hurts, can start fires (server.gameplay.fire_spreads) and sends surges through power networks that trip breakers or burn devices. A lightning rod takes strikes nearby.
+    # true or false. Default: true.
+    lightning: true
+
+    # Weather changes blocks: snow settles on grass, water freezes in the cold and thaws, rain refills ponds and rain barrels.
+    # true or false. Default: true.
+    change_blocks: true
+
   # Electricity (data/power.yaml; docs/gameplay/power): generators, solar panels, wind turbines, batteries, inverters and the rest, joined by wires into networks the server solves every tick.
   power:
 

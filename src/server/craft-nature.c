@@ -601,8 +601,20 @@ craft_nature_random_ticks(
 			/* Fix: CWE-843 — a block this registry lacks has id 0 (air): it must not match "air" cells */
 			if (id != LRG_VOXEL_AIR && (id == self->nature.wheat || id == self->nature.sapling || id == self->nature.sugar_cane ||
 			    id == self->nature.farmland))
-				random_tick(self, region, cx * CRAFT_CHUNK_SIZE + (gint)lx, cy * CRAFT_CHUNK_SIZE + (gint)ly,
-				            cz * CRAFT_CHUNK_SIZE + (gint)lz, id, FALSE);
+			{
+				gint x = cx * CRAFT_CHUNK_SIZE + (gint)lx;
+				gint y = cy * CRAFT_CHUNK_SIZE + (gint)ly;
+				gint z = cz * CRAFT_CHUNK_SIZE + (gint)lz;
+				/* the weather and season speed growing up or slow it (rain helps, winter nearly stops it) */
+				gdouble growth = (id == self->nature.farmland) ? 1.0 : craft_weather_growth(self, x, z);
+
+				if (growth < 1.0 && g_random_double() >= growth)
+					continue;
+				random_tick(self, region, x, y, z, id, FALSE);
+				if (growth > 1.0 && g_random_double() < growth - 1.0 &&
+				    lrg_voxel_world_get_voxel(region->world, x, y, z) == id)
+					random_tick(self, region, x, y, z, id, FALSE);
+			}
 		}
 	}
 }

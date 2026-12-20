@@ -1273,6 +1273,7 @@ craft_tick_region_tick(
 	}
 	tick_entities(self, region);
 	craft_region_tick_blocks(self, region);
+	craft_weather_region_tick(self, region);
 	if (++region->ticks % self->tick_rate == 0)
 		spawn_mobs(self, region);
 	for (i = 0; i < region->sessions->len; i++)

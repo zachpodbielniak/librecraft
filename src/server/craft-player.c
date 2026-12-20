@@ -1170,6 +1170,20 @@ use_bucket(
 			}
 			return TRUE;
 		}
+		/* a rain barrel gives a bucket of water or takes one */
+		if (id != LRG_VOXEL_AIR && id == self->weather.rain_barrel && (pour == LRG_VOXEL_AIR || pour == self->fluid.water))
+		{
+			if (craft_weather_use_barrel(self, region, c[0], c[1], c[2], pour != LRG_VOXEL_AIR) &&
+			    s->mode == CRAFT_GAME_MODE_SURVIVAL)
+			{
+				CraftItemStack other = { craft_item_registry_lookup(self->items, pour != LRG_VOXEL_AIR ? "bucket" : "water_bucket"),
+				                         1, 0 };
+
+				take_held(s, 1);
+				give_or_drop(self, region, s, &other);
+			}
+			return TRUE;
+		}
 		if (id != LRG_VOXEL_AIR && !fluid && lrg_voxel_block_registry_is_collidable(self->registry, id))
 		{
 			/* pour: into the cell before the block */

@@ -1,0 +1,788 @@
+/* craft-weather-tick.c - the weather on the server: what each player sees,
+ * lightning, fire, snow, ice and rain on the blocks
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * The weather itself is pure (src/common/world/craft-weather.c): a hash of
+ * the seed, a climate cell and the time, shifted by the biome and the
+ * season.  This file applies it, on the thread of the region that owns the
+ * blocks:
+ *
+ *   players    every second each player is sent the weather where they
+ *              stand (when it changed); rain puts out a burning player;
+ *              standing in fire burns.
+ *   lightning  in a storm, now and then near each player (about every six
+ *              seconds at full strength): it finds the top block, or the
+ *              nearest lightning rod within 24 blocks (searched from 24
+ *              below to 40 above the strike's top), and strikes it.  Off a
+ *              rod it hurts what stands within three blocks, sets a
+ *              flammable block alight and surges into power networks
+ *              within three blocks (craft_power_surge()).  Every player of
+ *              the region within 256 blocks is told (the flash, the
+ *              thunder).
+ *   fire       a block tick every one to two seconds: rain on it puts it
+ *              out a third of the time; on something that does not burn
+ *              it goes out; after
+ *              four ticks it goes out and the block under it usually burns
+ *              away; before that it may catch flammable blocks next to it
+ *              (server.gameplay.fire_spreads), at most 128 fires a region.
+ *   blocks     every tick random surface columns of the loaded chunks
+ *              (one for every 32 chunks, at most 96; each column comes up
+ *              every few minutes): snow settles on grass (state
+ *              bit 0 marks it, so it melts back to grass and snow the
+ *              terrain was made with stays), still water freezes in the
+ *              cold (the same mark), both thaw in the warm; rain tops up
+ *              open water that is not full and adds a bucket to a rain
+ *              barrel.
+ *
+ * Settings come from server.weather.* and server.gameplay.fire_spreads,
+ * read by the global tick (craft_weather_configure()); an operator's
+ * /weather overrides the sky for a while.
+ */
+
+#include "craft-server-private.h"
+
+#include <math.h>
+#include <string.h>
+
+/* lightning: strikes per second per player at full storm */
+#define STRIKES_PER_SECOND  (1.0 / 6.0)
+#define STRIKE_RANGE        (40)     /* blocks from the player */
+#define ROD_RANGE           (24)     /* a rod takes strikes this close */
+#define ROD_BELOW           (24)
+#define ROD_ABOVE           (40)
+#define STRIKE_HURT         (6.0)
+#define STRIKE_REACH        (3)      /* blocks: hurt and surge */
+#define THUNDER_RANGE       (256.0)
+/* fire */
+#define FIRE_MAX            (128)    /* fires a region keeps at once */
+#define FIRE_AGE_OUT        (4)
+#define FIRE_CATCH          (0.2)
+#define FIRE_BURN_AWAY      (0.6)
+#define FIRE_RAIN_OUT       (0.35)   /* a fire tick in the rain goes out this often */
+/* blocks */
+#define COLUMNS_PER_TICK    (96)
+#define RAIN_TOP_UP         (125)    /* mB a sample adds to open water */
+#define BARREL_MAX          (4)      /* buckets a rain barrel holds */
+#define MARK                (1)      /* state bit: snow that fell, ice that froze */
+/* temperatures */
+#define FREEZE_BELOW        (0.15)
+#define THAW_ABOVE          (0.3)
+/* how far up a column is looked at to call the sky open */
+#define SKY_SCAN            (96)
+
+/* ── setup ───────────────────────────────────────────────────────────── */
+
+/**
+ * craft_weather_lookup: (skip)
+ * @self: the server
+ *
+ * Finds the blocks weather uses and the flammable ones (data/tags.yaml:
+ * flammable).
+ */
+void
+craft_weather_lookup(
+	CraftServer *self
+){
+	g_autoptr(GHashTable) tags = NULL;
+	g_autoptr(GError) error = NULL;
+	GPtrArray *names;
+	guint i;
+
+	self->weather.fire = lrg_voxel_block_registry_lookup(self->registry, "fire");
+	self->weather.rain_barrel = lrg_voxel_block_registry_lookup(self->registry, "rain_barrel");
+	self->weather.lightning_rod = lrg_voxel_block_registry_lookup(self->registry, "lightning_rod");
+	self->weather.snow = lrg_voxel_block_registry_lookup(self->registry, "snow");
+	self->weather.ice = lrg_voxel_block_registry_lookup(self->registry, "ice");
+	self->weather.grass = lrg_voxel_block_registry_lookup(self->registry, "grass");
+	self->weather.flammable = g_hash_table_new(g_direct_hash, g_direct_equal);
+	tags = craft_item_tags_load(self->items, NULL, &error);
+	if (tags == NULL)
+	{
+		g_message("weather: no flammable blocks: %s", error->message);
+		return;
+	}
+	names = g_hash_table_lookup(tags, "flammable");
+	for (i = 0; names != NULL && i < names->len; i++)
+	{
+		guint16 id = lrg_voxel_block_registry_lookup(self->registry, g_ptr_array_index(names, i));
+
+		if (id != LRG_VOXEL_AIR)
+			g_hash_table_add(self->weather.flammable, GUINT_TO_POINTER((guint)id));
+	}
+}
+
+/**
+ * craft_weather_configure: (skip)
+ * @self: the server
+ *
+ * Reads the weather settings (global tick: regions read the copies).
+ */
+void
+craft_weather_configure(
+	CraftServer *self
+){
+	self->weather.enabled = craft_config_get_boolean(self->config, "server.weather.enabled");
+	self->weather.season_days = (guint)MAX(1, craft_config_get_int(self->config, "server.weather.season_days"));
+	self->weather.lightning = craft_config_get_boolean(self->config, "server.weather.lightning");
+	self->weather.change_blocks = craft_config_get_boolean(self->config, "server.weather.change_blocks");
+	self->weather.fire_spreads = craft_config_get_boolean(self->config, "server.gameplay.fire_spreads");
+}
+
+/**
+ * craft_weather_force: (skip)
+ * @self: the server
+ * @kind: the weather everywhere
+ * @seconds: for how long (0: back to the natural weather now)
+ *
+ * An operator's /weather (global tick).
+ */
+void
+craft_weather_force(
+	CraftServer      *self,
+	CraftWeatherKind  kind,
+	guint             seconds
+){
+	self->weather.forced = seconds > 0;
+	self->weather.forced_kind = kind;
+	self->weather.forced_until = self->level->time + (guint64)seconds * self->tick_rate;
+}
+
+/**
+ * craft_server_weather_at: (skip)
+ * @self: the server
+ * @x: block X
+ * @z: block Z
+ * @out: (out caller-allocates): the weather there now
+ *
+ * The weather at a place: the natural weather, an operator's /weather
+ * while it lasts, or a clear sky when weather is off.  Safe on a region's
+ * thread during its tick.
+ */
+void
+craft_server_weather_at(
+	CraftServer  *self,
+	gint          x,
+	gint          z,
+	CraftWeather *out
+){
+	const gchar *biome = NULL;
+	guint64 time;
+
+	g_mutex_lock(&self->level_lock);
+	time = self->level->time;
+	g_mutex_unlock(&self->level_lock);
+	if (self->generator != NULL)
+		biome = craft_world_generator_biome_at(self->generator, x, z);
+	craft_weather_at(self->level->seed, x, z, time, MAX(self->weather.season_days, 1u), biome, out);
+	if (self->weather.forced && time < self->weather.forced_until)
+	{
+		out->intensity = 0.85;
+		craft_weather_apply(out, self->weather.forced_kind);
+		/* an operator's snow is snow, wherever */
+		if (self->weather.forced_kind == CRAFT_WEATHER_SNOW)
+			out->kind = CRAFT_WEATHER_SNOW;
+		if (self->weather.forced_kind == CRAFT_WEATHER_CLEAR)
+			out->intensity = 0.0;
+	}
+	else if (!self->weather.enabled)
+	{
+		out->intensity = 0.0;
+		craft_weather_apply(out, CRAFT_WEATHER_CLEAR);
+	}
+}
+
+/* ── blocks ──────────────────────────────────────────────────────────── */
+
+static gboolean
+loaded(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	return lrg_voxel_world_has_chunk(region->world, x >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT);
+}
+
+/* stops: the block takes rain (and lightning): collidable, a fluid or a rod */
+static gboolean
+stops(
+	CraftServer *self,
+	guint16      id
+){
+	return id != LRG_VOXEL_AIR &&
+	       (lrg_voxel_block_registry_is_collidable(self->registry, id) || craft_fluid_is_fluid(self, id) ||
+	        id == self->weather.lightning_rod);
+}
+
+/* sky_open: nothing that takes rain from (x, y, z) up, as far as is loaded */
+static gboolean
+sky_open(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint top = y + SKY_SCAN;
+
+	for (; y < top && y <= self->level->max_y; y++)
+	{
+		if (!loaded(region, x, y, z))
+			return TRUE;
+		if (stops(self, lrg_voxel_world_get_voxel(region->world, x, y, z)))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/* column_top: the highest block that takes rain from @from down to @to, or G_MININT */
+static gint
+column_top(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             z,
+	gint             from,
+	gint             to
+){
+	gint y;
+
+	from = MIN(from, self->level->max_y);
+	to = MAX(to, self->level->min_y);
+	for (y = from; y >= to; y--)
+		if (loaded(region, x, y, z) && stops(self, lrg_voxel_world_get_voxel(region->world, x, y, z)))
+			return y;
+	return G_MININT;
+}
+
+static void
+set_block(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint16          id,
+	guint16          state
+){
+	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	CraftBlockEdit e;
+
+	e.x = x;
+	e.y = y;
+	e.z = z;
+	e.old_id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	e.new_id = id;
+	lrg_voxel_world_set_voxel(region->world, x, y, z, id);
+	lrg_voxel_world_set_state(region->world, x, y, z, state);
+	g_array_append_val(edits, e);
+	craft_region_apply_edits(self, region, edits, 0.0);
+}
+
+static gboolean
+flammable(
+	CraftServer *self,
+	guint16      id
+){
+	return id != LRG_VOXEL_AIR && self->weather.flammable != NULL &&
+	       g_hash_table_contains(self->weather.flammable, GUINT_TO_POINTER((guint)id));
+}
+
+/* light: a fire on top of (x, y, z), when it burns and there is room and room for another fire */
+static gboolean
+light(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint64 key;
+
+	if (self->weather.fire == LRG_VOXEL_AIR || !flammable(self, lrg_voxel_world_get_voxel(region->world, x, y, z)) ||
+	    !loaded(region, x, y + 1, z) || lrg_voxel_world_get_voxel(region->world, x, y + 1, z) != LRG_VOXEL_AIR)
+		return FALSE;
+	if (region->fires == NULL)
+		region->fires = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	if (g_hash_table_size(region->fires) >= FIRE_MAX)
+		return FALSE;
+	key = craft_block_key(x, y + 1, z);
+	g_hash_table_add(region->fires, g_memdup2(&key, sizeof(key)));
+	set_block(self, region, x, y + 1, z, self->weather.fire, 0);
+	craft_region_schedule_tick(region, x, y + 1, z, 20 + g_random_int_range(0, 20));
+	return TRUE;
+}
+
+static void
+put_out(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint64 key = craft_block_key(x, y, z);
+
+	if (region->fires != NULL)
+		g_hash_table_remove(region->fires, &key);
+	if (lrg_voxel_world_get_voxel(region->world, x, y, z) == self->weather.fire)
+		set_block(self, region, x, y, z, LRG_VOXEL_AIR, 0);
+}
+
+/**
+ * craft_weather_fire_tick: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * A block tick of a fire (see the top of this file).
+ *
+ * Returns: whether the block was a fire (the tick was the fire's)
+ */
+gboolean
+craft_weather_fire_tick(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	static const gint around[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 }, { 0, -1, 0 } };
+	guint16 below;
+	guint age;
+	CraftWeather w;
+	guint i;
+
+	if (self->weather.fire == LRG_VOXEL_AIR || lrg_voxel_world_get_voxel(region->world, x, y, z) != self->weather.fire)
+	{
+		gint64 key = craft_block_key(x, y, z);
+
+		if (region->fires != NULL)
+			g_hash_table_remove(region->fires, &key);
+		return FALSE;
+	}
+	age = lrg_voxel_world_get_state(region->world, x, y, z) & 7u;
+	below = loaded(region, x, y - 1, z) ? lrg_voxel_world_get_voxel(region->world, x, y - 1, z) : LRG_VOXEL_AIR;
+	craft_server_weather_at(self, x, z, &w);
+
+	/* rain often puts it out (a storm's strike still burns a while); with
+	 * nothing to burn it goes out */
+	if (((w.kind == CRAFT_WEATHER_RAIN || w.kind == CRAFT_WEATHER_STORM) && w.intensity > 0.0 &&
+	     g_random_double() < FIRE_RAIN_OUT && sky_open(self, region, x, y + 1, z)) ||
+	    (!flammable(self, below) && age >= 1))
+	{
+		put_out(self, region, x, y, z);
+		return TRUE;
+	}
+	/* burnt out: the block under it usually goes too */
+	if (age >= FIRE_AGE_OUT)
+	{
+		put_out(self, region, x, y, z);
+		if (flammable(self, below) && g_random_double() < FIRE_BURN_AWAY)
+			set_block(self, region, x, y - 1, z, LRG_VOXEL_AIR, 0);
+		return TRUE;
+	}
+	/* it catches what burns next to it and next to what it burns */
+	if (self->weather.fire_spreads)
+	{
+		for (i = 0; i < 6; i++)
+		{
+			gint nx = x + around[i][0];
+			gint ny = y - 1 + around[i][1];
+			gint nz = z + around[i][2];
+
+			if (loaded(region, nx, ny, nz) && g_random_double() < FIRE_CATCH)
+				light(self, region, nx, ny, nz);
+			nx = x + around[i][0];
+			ny = y + around[i][1];
+			nz = z + around[i][2];
+			if (loaded(region, nx, ny, nz) && g_random_double() < FIRE_CATCH)
+				light(self, region, nx, ny, nz);
+		}
+	}
+	lrg_voxel_world_set_state(region->world, x, y, z, (guint16)(age + 1));
+	craft_region_schedule_tick(region, x, y, z, 20 + g_random_int_range(0, 20));
+	return TRUE;
+}
+
+/* weather_on_block: what the weather does to one surface block */
+static void
+weather_on_block(
+	CraftServer        *self,
+	CraftTickRegion    *region,
+	gint                x,
+	gint                y,
+	gint                z,
+	const CraftWeather *w
+){
+	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	guint16 state = lrg_voxel_world_get_state(region->world, x, y, z);
+	gboolean wet = (w->kind == CRAFT_WEATHER_RAIN || w->kind == CRAFT_WEATHER_STORM) && w->intensity > 0.0;
+	gboolean snowing = w->kind == CRAFT_WEATHER_SNOW && w->intensity > 0.0;
+
+	if (id == self->fluid.water)
+	{
+		guint amount = lrg_voxel_fluid_state_get_amount(state);
+
+		/* still, full water freezes in the cold (snow or clear) */
+		if (self->weather.ice != LRG_VOXEL_AIR && w->temperature < FREEZE_BELOW && !wet &&
+		    amount >= LRG_VOXEL_FLUID_FULL && lrg_voxel_fluid_state_get_flow(state) == LRG_VOXEL_FLUID_FLOW_NONE)
+			set_block(self, region, x, y, z, self->weather.ice, MARK);
+		/* rain tops up open water that is not full */
+		else if (wet && amount < LRG_VOXEL_FLUID_FULL)
+			craft_fluids_pour(self, region, x, y, z, self->fluid.water, MIN(RAIN_TOP_UP, LRG_VOXEL_FLUID_FULL - amount));
+	}
+	else if (id == self->weather.ice && (state & MARK) != 0 && w->temperature >= THAW_ABOVE)
+	{
+		set_block(self, region, x, y, z, self->fluid.water,
+		          lrg_voxel_fluid_state_new(LRG_VOXEL_FLUID_FULL, LRG_VOXEL_FLUID_FLOW_NONE, FALSE));
+		craft_fluids_wake(self, region, x, y, z);
+	}
+	else if (id == self->weather.grass && snowing && self->weather.snow != LRG_VOXEL_AIR)
+		set_block(self, region, x, y, z, self->weather.snow, MARK);
+	else if (id == self->weather.snow && (state & MARK) != 0 && !snowing && w->temperature >= THAW_ABOVE)
+		set_block(self, region, x, y, z, self->weather.grass, 0);
+	else if (id == self->weather.rain_barrel && wet && (state & 7u) < BARREL_MAX)
+		set_block(self, region, x, y, z, id, (guint16)((state & ~7u) | ((state & 7u) + 1)));
+	else if (id == self->weather.fire && wet && g_random_double() < FIRE_RAIN_OUT)
+		put_out(self, region, x, y, z);
+}
+
+/* surface: the top block that takes rain in the loaded column (x, z), or
+ * G_MININT; whole empty chunks are skipped */
+static gint
+surface(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             z,
+	gint             top_cy,
+	gint             bottom_cy
+){
+	gint cy;
+
+	for (cy = top_cy; cy >= bottom_cy; cy--)
+	{
+		LrgVoxelChunk *chunk = lrg_voxel_world_get_chunk(region->world, x >> CRAFT_CHUNK_SHIFT, cy, z >> CRAFT_CHUNK_SHIFT);
+		gint y;
+
+		if (chunk == NULL || lrg_voxel_chunk_is_empty(chunk))
+			continue;
+		y = column_top(self, region, x, z, cy * CRAFT_CHUNK_SIZE + CRAFT_CHUNK_SIZE - 1, cy * CRAFT_CHUNK_SIZE);
+		if (y != G_MININT)
+			return y;
+	}
+	return G_MININT;
+}
+
+/**
+ * craft_weather_apply_column: (skip)
+ * @self: the server
+ * @region: the region (its thread, or the global tick while regions rest)
+ * @x: block X
+ * @z: block Z
+ *
+ * One weather step on the top block of the loaded column (x, z), when the
+ * sky over it is open (the `/weather tick` operator command, and the
+ * random columns of each tick).
+ *
+ * Returns: the top block's Y, or G_MININT (nothing loaded, or covered)
+ */
+gint
+craft_weather_apply_column(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             z
+){
+	CraftWeather w;
+	gint y = surface(self, region, x, z, self->level->max_y >> CRAFT_CHUNK_SHIFT, self->level->min_y >> CRAFT_CHUNK_SHIFT);
+
+	if (y == G_MININT || !sky_open(self, region, x, y + 1, z))
+		return G_MININT;
+	craft_server_weather_at(self, x, z, &w);
+	weather_on_block(self, region, x, y, z, &w);
+	return y;
+}
+
+/* blocks_tick: random surface columns of the loaded chunk columns, a
+ * quarter of their number a tick (at most COLUMNS_PER_TICK): with a
+ * player's usual view each column comes up every few minutes */
+static void
+blocks_tick(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	g_autoptr(GArray) coords = NULL;
+	guint chunks;
+	guint samples;
+	guint n;
+
+	coords = lrg_voxel_world_get_chunk_coords(region->world);
+	chunks = coords->len / 3;
+	if (chunks == 0)
+		return;
+	/* chunk columns, about: a player's view is some eight chunks tall */
+	samples = CLAMP(chunks / 32u, 1u, (guint)COLUMNS_PER_TICK);
+	for (n = 0; n < samples; n++)
+	{
+		guint c = (guint)g_random_int_range(0, (gint32)chunks);
+		gint cx = g_array_index(coords, gint, c * 3);
+		gint cz = g_array_index(coords, gint, c * 3 + 2);
+
+		craft_weather_apply_column(self, region, cx * CRAFT_CHUNK_SIZE + g_random_int_range(0, CRAFT_CHUNK_SIZE),
+		                           cz * CRAFT_CHUNK_SIZE + g_random_int_range(0, CRAFT_CHUNK_SIZE));
+	}
+}
+
+/* ── lightning ───────────────────────────────────────────────────────── */
+
+/**
+ * craft_weather_strike: (skip)
+ * @self: the server
+ * @region: the region (its thread, or the global tick while regions rest)
+ * @x: block X aimed at
+ * @z: block Z aimed at
+ * @near_y: a height near the ground there (the player's): the column is
+ *   searched 64 blocks up and down from it
+ * @out: (out) (optional) (array fixed-size=3): the block struck
+ * @out_rod: (out) (optional): whether a lightning rod took it
+ *
+ * Lightning: strikes the top block at (@x, @z), or the nearest lightning
+ * rod within 24 blocks; off a rod it hurts, burns and surges (see the top
+ * of this file).  Tells every player of the region within 256 blocks.
+ *
+ * Returns: whether it struck (the column was loaded there)
+ */
+gboolean
+craft_weather_strike(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             z,
+	gint             near_y,
+	gint            *out,
+	gboolean        *out_rod
+){
+	CraftEntityTick ctx;
+	gint top = column_top(self, region, x, z, near_y + 64, near_y - 64);
+	gint t[3] = { x, top, z };
+	gboolean rod = FALSE;
+	gint best = G_MAXINT;
+	gint dx;
+	gint dz;
+	guint i;
+
+	if (top == G_MININT)
+		return FALSE;
+
+	/* 1. the nearest rod open to the sky takes it */
+	if (self->weather.lightning_rod != LRG_VOXEL_AIR)
+		for (dz = -ROD_RANGE; dz <= ROD_RANGE; dz++)
+			for (dx = -ROD_RANGE; dx <= ROD_RANGE; dx++)
+			{
+				gint ry;
+
+				if (dx * dx + dz * dz > ROD_RANGE * ROD_RANGE || dx * dx + dz * dz >= best)
+					continue;
+				ry = column_top(self, region, x + dx, z + dz, top + ROD_ABOVE, top - ROD_BELOW);
+				if (ry != G_MININT && lrg_voxel_world_get_voxel(region->world, x + dx, ry, z + dz) == self->weather.lightning_rod)
+				{
+					best = dx * dx + dz * dz;
+					t[0] = x + dx;
+					t[1] = ry;
+					t[2] = z + dz;
+					rod = TRUE;
+				}
+			}
+
+	/* 2. everyone near sees it and hears it */
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		gdouble ddx = s->pos[0] - (t[0] + 0.5);
+		gdouble ddz = s->pos[2] - (t[2] + 0.5);
+
+		if (ddx * ddx + ddz * ddz <= THUNDER_RANGE * THUNDER_RANGE)
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_LIGHTNING, "(iiib)", t[0], t[1], t[2], rod));
+	}
+	if (out != NULL)
+		memcpy(out, t, sizeof(t));
+	if (out_rod != NULL)
+		*out_rod = rod;
+	if (rod)
+		return TRUE;
+
+	/* 3. off a rod: it hurts what stands near, burns and surges */
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (!s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL && fabs(s->pos[0] - (t[0] + 0.5)) <= STRIKE_REACH &&
+		    fabs(s->pos[2] - (t[2] + 0.5)) <= STRIKE_REACH && fabs(s->pos[1] - (t[1] + 1)) <= STRIKE_REACH + 1)
+		{
+			craft_player_hurt(self, region, s, STRIKE_HURT);
+			s->burn_ticks = MAX(s->burn_ticks, 4u * self->tick_rate);
+		}
+	}
+	ctx.server = self;
+	ctx.region = region;
+	ctx.dt = 1.0 / self->tick_rate;
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble p[3];
+
+		if (craft_entity_is_removed(e))
+			continue;
+		craft_entity_get_position(e, p);
+		if (fabs(p[0] - (t[0] + 0.5)) <= STRIKE_REACH && fabs(p[2] - (t[2] + 0.5)) <= STRIKE_REACH &&
+		    fabs(p[1] - (t[1] + 1)) <= STRIKE_REACH + 1)
+			craft_entity_hurt(e, &ctx, STRIKE_HURT, 0);
+	}
+	if (self->weather.fire_spreads)
+		light(self, region, t[0], t[1], t[2]);
+	craft_power_surge(self, region, t[0], t[1], t[2], STRIKE_REACH);
+	return TRUE;
+}
+
+/* ── the region tick ─────────────────────────────────────────────────── */
+
+static gboolean
+weather_differs(
+	const CraftWeather *a,
+	const CraftWeather *b
+){
+	return a->kind != b->kind || a->season != b->season || fabs(a->intensity - b->intensity) > 0.05 ||
+	       fabs(a->temperature - b->temperature) > 0.02 || fabs(a->sunlight - b->sunlight) > 0.05 ||
+	       fabs(a->wind - b->wind) > 0.05;
+}
+
+/**
+ * craft_weather_send: (skip)
+ * @s: a player
+ * @w: the weather where they are
+ *
+ * Tells the player (and remembers what they were told).
+ */
+void
+craft_weather_send(
+	CraftSession       *s,
+	const CraftWeather *w
+){
+	s->weather = *w;
+	s->weather_sent = TRUE;
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_WEATHER, "(yydddd)", (guchar)w->kind, (guchar)w->season,
+	                                              w->intensity, w->temperature, w->sunlight, w->wind));
+}
+
+/**
+ * craft_weather_region_tick: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ *
+ * The weather's part of a region tick (see the top of this file).
+ */
+void
+craft_weather_region_tick(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	guint tps = MAX(self->tick_rate, 1u);
+	guint i;
+
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		gint px = (gint)floor(s->pos[0]);
+		gint py = (gint)floor(s->pos[1]);
+		gint pz = (gint)floor(s->pos[2]);
+		CraftWeather w;
+
+		if (s->kick != NULL)
+			continue;
+		/* fire burns who stands in it */
+		if (self->weather.fire != LRG_VOXEL_AIR && !s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL &&
+		    loaded(region, px, py, pz) &&
+		    (lrg_voxel_world_get_voxel(region->world, px, py, pz) == self->weather.fire ||
+		     lrg_voxel_world_get_voxel(region->world, px, py + 1, pz) == self->weather.fire))
+			s->burn_ticks = MAX(s->burn_ticks, 2u * tps);
+		/* once a second (each player on their own tick) */
+		if ((region->ticks + s->id) % tps != 0)
+			continue;
+		craft_server_weather_at(self, px, pz, &w);
+		if (!s->weather_sent || weather_differs(&w, &s->weather))
+			craft_weather_send(s, &w);
+		/* rain puts out a burning player */
+		if ((w.kind == CRAFT_WEATHER_RAIN || w.kind == CRAFT_WEATHER_STORM) && w.intensity > 0.0 && s->burn_ticks > 0 &&
+		    sky_open(self, region, px, py + 2, pz))
+			s->burn_ticks = 0;
+		/* lightning, about every six seconds near each player at full storm */
+		if (w.kind == CRAFT_WEATHER_STORM && self->weather.lightning &&
+		    g_random_double() < STRIKES_PER_SECOND * w.intensity)
+			craft_weather_strike(self, region, px + g_random_int_range(-STRIKE_RANGE, STRIKE_RANGE + 1),
+			                     pz + g_random_int_range(-STRIKE_RANGE, STRIKE_RANGE + 1), py, NULL, NULL);
+	}
+	if (self->weather.change_blocks)
+		blocks_tick(self, region);
+}
+
+/**
+ * craft_weather_growth: (skip)
+ * @self: the server
+ * @x: block X of a crop
+ * @z: block Z
+ *
+ * Returns: how fast crops grow there now (1: as usual; rain helps, winter
+ *   nearly stops them)
+ */
+gdouble
+craft_weather_growth(
+	CraftServer *self,
+	gint         x,
+	gint         z
+){
+	CraftWeather w;
+
+	craft_server_weather_at(self, x, z, &w);
+	return w.growth;
+}
+
+/**
+ * craft_weather_use_barrel: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ * @x: block X of a rain barrel
+ * @y: block Y
+ * @z: block Z
+ * @fill: pour a bucket in (%TRUE) or take one out
+ *
+ * Returns: whether a bucket's worth went in or came out
+ */
+gboolean
+craft_weather_use_barrel(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	gboolean         fill
+){
+	guint16 state;
+	guint level;
+
+	if (self->weather.rain_barrel == LRG_VOXEL_AIR ||
+	    lrg_voxel_world_get_voxel(region->world, x, y, z) != self->weather.rain_barrel)
+		return FALSE;
+	state = lrg_voxel_world_get_state(region->world, x, y, z);
+	level = state & 7u;
+	if (fill ? level >= BARREL_MAX : level == 0)
+		return FALSE;
+	level = fill ? level + 1 : level - 1;
+	set_block(self, region, x, y, z, self->weather.rain_barrel, (guint16)((state & ~7u) | level));
+	return TRUE;
+}

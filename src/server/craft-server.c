@@ -1030,6 +1030,8 @@ open_world(
 	if (self->refining == NULL)
 		return FALSE;
 	craft_nature_lookup(self);
+	craft_weather_lookup(self);
+	craft_weather_configure(self);
 	if (!craft_nature_init(self, error))
 		return FALSE;
 	craft_fluids_init(self);
@@ -2654,6 +2656,7 @@ run_command(
 		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
+		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
 		                  "kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
 		if (g_hash_table_size(self->commands) > 0)
 		{
@@ -2702,9 +2705,81 @@ run_command(
 	{
 		portal_command(self, from, op, argc, argv);
 	}
+	else if (g_strcmp0(cmd, "weather") == 0 && argc == 1)
+	{
+		gint wx = (from != NULL) ? (gint)floor(from->pos[0]) : (gint)floor(self->level->spawn[0]);
+		gint wz = (from != NULL) ? (gint)floor(from->pos[2]) : (gint)floor(self->level->spawn[2]);
+		CraftWeather w;
+
+		/* the regions rest in the global phase: reading the weather is safe */
+		craft_server_weather_at(self, wx, wz, &w);
+		reply(self, from, "weather at %d %d: %s (%.0f %%), %s, temperature %.2f, sun %.0f %%, wind x%.1f%s", wx, wz,
+		      craft_weather_kind_to_string(w.kind), w.intensity * 100.0, craft_season_to_string(w.season),
+		      w.temperature, w.sunlight * 100.0, w.wind,
+		      (self->weather.forced && self->level->time < self->weather.forced_until) ? " (set by an operator)" : "");
+	}
 	else if (!op)
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
+	}
+	else if (g_strcmp0(cmd, "weather") == 0 && (argc == 2 || argc == 3))
+	{
+		CraftWeatherKind kind;
+		guint64 seconds = (argc == 3) ? g_ascii_strtoull(argv[2], NULL, 10) : 300;
+
+		if (!craft_weather_kind_from_string(argv[1], &kind) || seconds > 86400 * 7)
+			reply(self, from, "usage: /weather [clear|rain|storm|snow] [seconds, default 300]");
+		else
+		{
+			craft_weather_force(self, kind, (guint)seconds);
+			reply(self, from, "weather: %s for %" G_GUINT64_FORMAT " seconds", argv[1], seconds);
+		}
+	}
+	else if (g_strcmp0(cmd, "weather") == 0 && argc == 4 && g_strcmp0(argv[1], "tick") == 0)
+	{
+		gdouble ref[3] = { self->level->spawn[0], self->level->spawn[1], self->level->spawn[2] };
+		gint p[2];
+		gint y;
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *r;
+
+		if (from != NULL)
+			memcpy(ref, from->pos, sizeof(ref));
+		p[0] = (gint)floor(coordinate(argv[2], ref[0]));
+		p[1] = (gint)floor(coordinate(argv[3], ref[2]));
+		craft_chunk_pos_from_block(p[0], (gint)floor(ref[1]), p[1], &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		r = g_hash_table_lookup(self->section_owner, &skey);
+		/* regions are idle in the global phase */
+		y = (r != NULL) ? craft_weather_apply_column(self, r, p[0], p[1]) : G_MININT;
+		if (y == G_MININT)
+			reply(self, from, "weather tick: nothing under open sky at %d %d", p[0], p[1]);
+		else
+			reply(self, from, "weather ticked the block at %d %d %d", p[0], y, p[1]);
+	}
+	else if (g_strcmp0(cmd, "lightning") == 0 && (argc == 1 || argc == 3))
+	{
+		gdouble ref[3] = { self->level->spawn[0], self->level->spawn[1], self->level->spawn[2] };
+		gint p[2];
+		gint at[3];
+		gboolean rod = FALSE;
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *r;
+
+		if (from != NULL)
+			memcpy(ref, from->pos, sizeof(ref));
+		p[0] = (argc == 3) ? (gint)floor(coordinate(argv[1], ref[0])) : (gint)floor(ref[0]);
+		p[1] = (argc == 3) ? (gint)floor(coordinate(argv[2], ref[2])) : (gint)floor(ref[2]);
+		craft_chunk_pos_from_block(p[0], (gint)floor(ref[1]), p[1], &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		r = g_hash_table_lookup(self->section_owner, &skey);
+		/* regions are idle in the global phase */
+		if (r == NULL || !craft_weather_strike(self, r, p[0], p[1], (gint)floor(ref[1]), at, &rod))
+			reply(self, from, "lightning: nothing loaded at %d %d", p[0], p[1]);
+		else
+			reply(self, from, "lightning struck %s at %d %d %d", rod ? "a lightning rod" : "the block", at[0], at[1], at[2]);
 	}
 	else if (g_strcmp0(cmd, "auth") == 0)
 	{
@@ -3479,6 +3554,9 @@ global_phase_end(
 	self->level->time++;
 	g_mutex_unlock(&self->level_lock);
 	self->ticks++;
+	/* weather settings, once a second (regions read the copies) */
+	if (self->ticks % 20 == 0)
+		craft_weather_configure(self);
 	/* pipelines and transmission lines move between region ticks */
 	craft_net_tick(self);
 	if (self->ticks % 20 == 0 || self->ticks % KEEPALIVE_EVERY_TICKS == 0)
@@ -4025,6 +4103,7 @@ craft_server_finalize(
 	g_clear_object(&self->smelting);
 	g_clear_object(&self->refining);
 	g_clear_pointer(&self->loot, g_hash_table_unref);
+	g_clear_pointer(&self->weather.flammable, g_hash_table_unref);
 	g_clear_object(&self->mods);
 	g_clear_pointer(&self->commands, g_hash_table_unref);
 	g_clear_object(&self->block_data);

@@ -84,7 +84,9 @@ struct _CraftSession
 	gdouble           fall_peak;
 	guint             air;           /* ticks of breath left (CRAFT_PLAYER_AIR_TICKS full) */
 	guint             drown_ticks;   /* since the last drowning hurt */
-	guint             burn_ticks;    /* ticks still burning after leaving lava */
+	guint             burn_ticks;    /* ticks still burning after leaving lava (or fire, lightning) */
+	CraftWeather      weather;       /* what it was last told (craft-weather-tick.c) */
+	gboolean          weather_sent;
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */
@@ -133,6 +135,7 @@ struct _CraftTickRegion
 	guint32        rng;           /* per-region randomness */
 	CraftPowerGrid *power;        /* (owned) (nullable) its electricity (craft-power-grid.c) */
 	GHashTable     *belts;        /* (owned) (nullable) running belt key → (speed << 32 | last tick marked) */
+	GHashTable     *fires;        /* (owned) (nullable) block key set of its fires (craft-weather-tick.c) */
 };
 
 /*
@@ -244,6 +247,26 @@ struct _CraftServer
 		guint16 loot_chest;
 		guint16 chest;
 	}                       nature;       /* block ids craft-nature.c uses */
+	struct
+	{
+		guint16           fire;
+		guint16           rain_barrel;
+		guint16           lightning_rod;
+		guint16           snow;
+		guint16           ice;
+		guint16           grass;
+		GHashTable       *flammable;      /* (owned) block id set (tags.yaml: flammable) */
+		/* settings (global tick writes, regions read while it waits) */
+		gboolean          enabled;
+		guint             season_days;
+		gboolean          lightning;
+		gboolean          change_blocks;
+		gboolean          fire_spreads;
+		/* an operator's /weather */
+		gboolean          forced;
+		CraftWeatherKind  forced_kind;
+		guint64           forced_until;   /* world time */
+	}                       weather;      /* craft-weather-tick.c */
 	CraftModHost           *mods;          /* (owned) (nullable) */
 	GHashTable             *commands;      /* name → ModCommand (owned); global tick only */
 	CraftComputerLimits     computer_limits;   /* its strings point at the two below */
@@ -597,6 +620,52 @@ void         craft_computer_net_websocket_close_all (CraftServer *self,
                                               guint32            computer);
 void         craft_computer_websocket_forget (CraftComputer     *self,
                                               guint              id);
+
+/* weather (craft-weather-tick.c) */
+void         craft_weather_lookup            (CraftServer       *self);
+void         craft_weather_configure         (CraftServer       *self);
+void         craft_weather_force             (CraftServer       *self,
+                                              CraftWeatherKind   kind,
+                                              guint              seconds);
+void         craft_server_weather_at         (CraftServer       *self,
+                                              gint               x,
+                                              gint               z,
+                                              CraftWeather      *out);
+void         craft_weather_region_tick       (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gboolean     craft_weather_fire_tick         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_weather_strike            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               z,
+                                              gint               near_y,
+                                              gint              *out,
+                                              gboolean          *out_rod);
+gint         craft_weather_apply_column      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               z);
+void         craft_weather_send              (CraftSession      *s,
+                                              const CraftWeather *w);
+gdouble      craft_weather_growth            (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+gboolean     craft_weather_use_barrel        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gboolean           fill);
+guint        craft_power_surge               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gint               radius);
 
 /* fluids (craft-fluids.c) */
 void         craft_fluids_init               (CraftServer       *self);

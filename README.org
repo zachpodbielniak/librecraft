@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft readme
 #+created: 2026-12-18T07:40:00-0500
-#+updated: 2026-12-18T07:40:00-0500
+#+updated: 2026-12-20T19:00:00-0500
 #+version: 0.1.0
 
 * librecraft
@@ -21,7 +21,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.15.0 covers milestones M0 to M9 of [[file:docs/development/roadmap.org][the roadmap]]:
+Version 0.29.0 covers milestones M0 to M22 of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|
@@ -51,6 +51,14 @@ Version 0.15.0 covers milestones M0 to M9 of [[file:docs/development/roadmap.org
 | The overworld: continents, rivers, mountain ranges, 25 biomes in three sizes, vast caves (caverns, ravines, lush caves), rock strata, 11 ores, seven structures with loot; underground chunks skip the sun's shadow maps (libregnum 0.23) | done |
 | Five woods, granite, marble, basalt, terracotta, bronze, steel, lead, aluminium, rubies and sapphires, full tool sets, recipe tags; farming, saplings, sugar cane, beds; crossed-quad plants (libregnum 0.23) | done |
 | The web portal (htmx-glib): a live map, who is online, chat both ways, an admin console, kicks, accounts with sign-in codes from the game | done |
+| A title menu: worlds (new, rename, back up, delete), servers, settings with key rebinding; single-player pauses | done |
+| A WebSocket listener for play behind nginx or a Cloudflare tunnel; keys, addresses or nothing to join (SSH-style keys) | done |
+| Flowing fluid textures, splashes and ripples, fluid sounds | done |
+| Electricity: generators by fuel and size, solar and wind, batteries, charge controllers, inverters, transformers, breakers, lighting; computers need power | done (0.25) |
+| Oil II: distillation columns, cracking, plastics and rubber, shale and fracking, asphalt | done (0.26) |
+| Pipelines and transmission lines that run through unloaded chunks; chunk loaders | done (0.27) |
+| Logistics: conveyor belts, inserters, sorters, item pipes | done (0.28) |
+| Weather and seasons: rain, storms, snow, lightning, fire, rain barrels, lightning rods; solar, wind and crops follow the sky | done (0.29) |
 
 * Quick start
 :PROPERTIES:

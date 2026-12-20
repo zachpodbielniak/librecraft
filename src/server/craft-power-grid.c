@@ -589,8 +589,17 @@ craft_power_region_tick(
 		if (CRAFT_IS_POWER_UNIT(dev))
 		{
 			guint sky = GPOINTER_TO_UINT(g_hash_table_lookup(g->sky, dev));
+			CraftPowerEnvironment here = env;
+			CraftWeather w;
+			gint bx;
+			gint bz;
 
-			craft_power_unit_set_environment(CRAFT_POWER_UNIT(dev), &env,
+			/* the weather where it stands: clouds dim the sun, storms blow */
+			craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(dev), &bx, NULL, &bz);
+			craft_server_weather_at(self, bx, bz, &w);
+			here.daylight *= w.sunlight;
+			here.wind *= w.wind;
+			craft_power_unit_set_environment(CRAFT_POWER_UNIT(dev), &here,
 			                                 GPOINTER_TO_UINT(g_hash_table_lookup(g->tower, dev)), sky != 1);
 		}
 	}
@@ -818,4 +827,102 @@ craft_power_is_power_block(
 		return FALSE;
 	return g_hash_table_contains(self->power_wire_of, GUINT_TO_POINTER(id)) ||
 	       g_hash_table_contains(self->power_spec_of, GUINT_TO_POINTER(id));
+}
+
+/**
+ * craft_power_surge: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ * @x: block X of the strike
+ * @y: block Y
+ * @z: block Z
+ * @radius: how far (in blocks, each axis) the surge reaches into wires
+ *   and devices
+ *
+ * Lightning: every network with a wire or device within @radius of the
+ * strike takes a surge.  Its breakers trip and its fuses blow; a network
+ * with neither loses a device to it (the one nearest the strike burns out
+ * to scrap, with a bang in the harsh mode) unless failures are forgiving.
+ *
+ * Returns: breakers and fuses opened plus devices burnt
+ */
+guint
+craft_power_surge(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	gint             radius
+){
+	CraftPowerGrid *g = region->power;
+	CraftPowerFailures failures = failures_now(self);
+	g_autoptr(GArray) burn = g_array_new(FALSE, FALSE, sizeof(gint64));
+	guint opened = 0;
+	guint i;
+
+	if (g == NULL || g->networks == NULL)
+		return 0;
+	for (i = 0; i < g->networks->len; i++)
+	{
+		Network *n = g_ptr_array_index(g->networks, i);
+		gint64 nearest = 0;
+		gint best = G_MAXINT;
+		gboolean touched = FALSE;
+		guint protect = 0;
+		guint j;
+
+		/* 1. does the surge reach it, and which device is nearest */
+		for (j = 0; j < n->conductors->len + n->where->len; j++)
+		{
+			gint64 key = (j < n->conductors->len) ? g_array_index(n->conductors, gint64, j)
+			                                       : g_array_index(n->where, gint64, j - n->conductors->len);
+			gint bx;
+			gint by;
+			gint bz;
+			gint d;
+
+			craft_block_key_to_pos(key, &bx, &by, &bz);
+			d = MAX(MAX(ABS(bx - x), ABS(by - y)), ABS(bz - z));
+			if (d <= radius)
+				touched = TRUE;
+			if (j >= n->conductors->len && d < best)
+			{
+				best = d;
+				nearest = key;
+			}
+		}
+		if (!touched)
+			continue;
+
+		/* 2. its breakers and fuses open */
+		for (j = 0; j < n->nodes->len; j++)
+		{
+			CraftPowerDevice *dev = g_array_index(n->nodes, CraftPowerNode, j).device;
+			const CraftPowerSpec *s;
+
+			if (dev == NULL || !CRAFT_IS_POWER_UNIT(dev))
+				continue;
+			s = craft_power_unit_get_spec(CRAFT_POWER_UNIT(dev));
+			if (s->kind != CRAFT_POWER_KIND_BREAKER && s->kind != CRAFT_POWER_KIND_FUSE)
+				continue;
+			protect++;
+			if (craft_power_unit_is_on(CRAFT_POWER_UNIT(dev)))
+			{
+				craft_power_unit_set_on(CRAFT_POWER_UNIT(dev), FALSE);
+				opened++;
+			}
+		}
+
+		/* 3. unprotected: the nearest device takes it */
+		if (protect == 0 && failures != CRAFT_POWER_FAILURES_FORGIVING && best != G_MAXINT &&
+		    burn->len < MAX_BREAKS_PER_TICK)
+			g_array_append_val(burn, nearest);
+	}
+	for (i = 0; i < burn->len; i++)
+		destroy_block(self, region, g_array_index(burn, gint64, i), failures == CRAFT_POWER_FAILURES_HARSH, TRUE,
+		              "burnt out (lightning)");
+	if (burn->len > 0)
+		g->dirty = TRUE;
+	return opened + burn->len;
 }

@@ -126,6 +126,49 @@ pixellab:
     sources: assets/src/blocks/power_c/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 160-175 (0.26 uses 160-167; the rest are 0.27's)
 
+  - name: block-tiles-weather-deep
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: cfb94113-d093-4a7a-a378-85bac01d5838
+    date: 2026-12-20
+    cost: 10 generations
+    prompt: >-
+      1). a single burning flame, bright orange and yellow tongues of fire
+      rising from the bottom, dark background 2). wooden rain barrel side,
+      vertical oak staves held by two dark iron hoops 3). wooden rain barrel
+      top seen from above, round rim of oak staves with blue rain water
+      inside 4). a thin copper lightning rod, a vertical metal spike with a
+      pointed tip and a small ball, dark background 5). dark basalt bricks,
+      scorched volcanic masonry 6). glowing ember ore, dark rock with bright
+      orange crystals 7). grey volcanic ash ground, soft powdery 8).
+      geothermal vent top, cracked dark rock with a glowing orange steaming
+      hole in the middle
+    processing: >-
+      The sheet came back with two takes of each; reordered so the takes
+      used come first (tile 0 fire, 1 barrel side, 2 barrel top, 3 rod, 4
+      basalt bricks, 5 ember ore, 6 ash, 7 vent; 8-15 the other takes).  The
+      fire's and the rod's dark backgrounds were flood-filled to transparent
+      from the edges (ImageMagick, fuzz 22 % and 12 %).
+    sources: assets/src/blocks/weather/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 192-207 (0.29 uses 192-195; 196-199 are for the Deep)
+
+  - name: weather-sounds
+    tool: create_sound_effect (one clip per call, 44.1 kHz WAV)
+    date: 2026-12-20
+    cost: 20 generations (7 for each 10 s loop, 2 for the 3 s clip, 4 for the 5 s clip)
+    items:
+      rain_loop:    { job: aef74572-fa64-45d3-9a2e-f32a1e0b2ebb, seconds: 10, prompt: "steady medium rain falling outdoors on leaves and ground, continuous even rain ambience, no thunder, no music, seamless" }
+      storm_loop:   { job: 5395a070-2702-4a20-bc05-26e66232755c, seconds: 10, prompt: "strong gusty storm wind howling outdoors, continuous whooshing wind ambience, no rain, no music, seamless" }
+      thunder_near: { job: 31265374-0147-422d-9690-e45a1a8cc512, seconds: 3, prompt: "a close lightning strike, a sharp loud thunder crack followed by a short rumble" }
+      thunder_far:  { job: 3dd9a7de-3f99-40b4-82ac-09b91c29f424, seconds: 5, prompt: "distant thunder, a long low rolling rumble far away, no crack" }
+    processing: >-
+      The two loops had their last 0.6 s crossfaded into their start
+      (tools/craft-loop-crossfade.py --fade 0.6).  ffmpeg: mono, gain to a
+      mean of about -22 dB (loops), -16 dB (thunder_near) or -20 dB
+      (thunder_far), then alimiter at -1 dB, Vorbis q4.
+    shipped: >-
+      data/sounds/<name>.ogg (the generated WAVs are not kept; the job ids
+      fetch them again)
+
   - name: block-tiles-logistics-vehicles-deep
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: a94ef091-ffd9-46ee-a43a-c6182fbd61e4
@@ -389,6 +432,6 @@ derived:
     shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
 
 totals:
-  pixellab: 204 generations (100 art, 62 sound effects, 42 music)
+  pixellab: 234 generations (110 art, 82 sound effects, 42 music)
   meshy: 110 credits (50 mobs, 60 machines)
   derived: 0 (64 block tiles and 37 icons made locally)

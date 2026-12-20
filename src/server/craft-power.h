@@ -432,7 +432,8 @@ craft_power_table_get_wire_at(
  * @night: the sun is down (a daylight switch closes)
  *
  * What the region's solver tells the devices about the world each tick
- * (the weather and seasons change these in a later version).
+ * (each device then sees them through its own weather: clouds dim the
+ * sun, storms and winter blow harder).
  */
 typedef struct
 {

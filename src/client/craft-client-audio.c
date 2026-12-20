@@ -57,8 +57,12 @@ static const gchar *const sound_files[CRAFT_N_SOUNDS] = {
 	"step_grass", "step_stone", "step_wood", "pickup", "eat",
 	"splash", "click", "hurt", "zombie", "spider", "cow",
 	"explosion", "computer_beep", "splash_small", "splash_big", "swim",
-	"lava_splash", "oil_splash"
+	"lava_splash", "oil_splash", "thunder_near", "thunder_far"
 };
+
+/* the weather's loops (0.29): rain, and the wind of a storm or a blizzard */
+#define N_WEATHER_LOOPS (2)
+static const gchar *const weather_files[N_WEATHER_LOOPS] = { "rain_loop", "storm_loop" };
 
 /* the fluid loops: what each plays from (the emitters the renderer finds)
  * and how quickly it gets louder with more of them close together */
@@ -130,6 +134,11 @@ struct _CraftClientAudio
 	guint16  water_id;
 	guint16  lava_id;
 	guint16  oil_id;
+
+	Music    weather[N_WEATHER_LOOPS];
+	gboolean have_weather[N_WEATHER_LOOPS];
+	gfloat   weather_gain[N_WEATHER_LOOPS];
+	gfloat   weather_target[N_WEATHER_LOOPS];
 
 	Music    intro[N_TRACKS];
 	Music    body[N_TRACKS];
@@ -290,6 +299,15 @@ craft_client_audio_init(
 			SetMusicPitch(au->fluid[i], fluid_art[i].pitch);
 		}
 	}
+	for (i = 0; i < N_WEATHER_LOOPS; i++)
+	{
+		au->weather[i] = load_music("sounds", weather_files[i], &au->have_weather[i]);
+		if (au->have_weather[i])
+		{
+			au->weather[i].looping = TRUE;
+			SetMusicVolume(au->weather[i], 0.0f);
+		}
+	}
 	au->water_id = lrg_voxel_block_registry_lookup(self->registry, "water");
 	au->lava_id = lrg_voxel_block_registry_lookup(self->registry, "lava");
 	au->oil_id = lrg_voxel_block_registry_lookup(self->registry, "crude_oil");
@@ -346,6 +364,9 @@ craft_client_audio_shutdown(
 	for (i = 0; i < N_FLUID_LOOPS; i++)
 		if (au->have_fluid[i])
 			UnloadMusicStream(au->fluid[i]);
+	for (i = 0; i < N_WEATHER_LOOPS; i++)
+		if (au->have_weather[i])
+			UnloadMusicStream(au->weather[i]);
 	for (i = 0; i < N_TRACKS; i++)
 	{
 		if (IsMusicValid(au->intro[i]))
@@ -877,6 +898,103 @@ update_mobs(
 	}
 }
 
+/*
+ * update_weather_loops:
+ *
+ * Glides the rain and wind loops toward what the weather asked for
+ * (craft_client_audio_set_weather()), at the ambient volume; @paused
+ * stops them where they are.
+ */
+static void
+update_weather_loops(
+	CraftClient *self,
+	gdouble      dt,
+	gboolean     paused
+){
+	CraftClientAudio *au = self->audio;
+	gfloat ambient = volume_of(self, "client.audio.ambient_volume");
+	gfloat step = (gfloat)(dt * 0.6);
+	guint i;
+
+	for (i = 0; i < N_WEATHER_LOOPS; i++)
+	{
+		if (!au->have_weather[i])
+			continue;
+		if (paused)
+		{
+			if (IsMusicStreamPlaying(au->weather[i]))
+				PauseMusicStream(au->weather[i]);
+			continue;
+		}
+		au->weather_gain[i] += CLAMP(au->weather_target[i] - au->weather_gain[i], -step, step);
+		if (au->weather_gain[i] * ambient > 0.001f)
+		{
+			if (!IsMusicStreamPlaying(au->weather[i]))
+				PlayMusicStream(au->weather[i]);
+			SetMusicVolume(au->weather[i], au->weather_gain[i] * ambient);
+			UpdateMusicStream(au->weather[i]);
+		}
+		else if (IsMusicStreamPlaying(au->weather[i]))
+			PauseMusicStream(au->weather[i]);
+	}
+}
+
+/**
+ * craft_client_audio_set_weather:
+ * @self: a client
+ * @rain: how loud the rain should be, 0..1 (its strength times how open
+ *   the sky is around the player)
+ * @wind: how loud the wind should be, 0..1
+ *
+ * The weather's loops glide toward these over a second or two.
+ */
+void
+craft_client_audio_set_weather(
+	CraftClient *self,
+	gfloat       rain,
+	gfloat       wind
+){
+	CraftClientAudio *au = self->audio;
+
+	if (au == NULL)
+		return;
+	au->weather_target[0] = CLAMP(rain, 0.0f, 1.0f);
+	au->weather_target[1] = CLAMP(wind, 0.0f, 1.0f);
+}
+
+/**
+ * craft_client_audio_thunder:
+ * @self: a client
+ * @distance: blocks to the strike
+ * @pan: 0 (left) .. 1 (right), 0.5 ahead
+ *
+ * Thunder: a crack close by, a rumble further off, fainter with distance
+ * (heard to 256 blocks), at the effects volume.
+ */
+void
+craft_client_audio_thunder(
+	CraftClient *self,
+	gdouble      distance,
+	gfloat       pan
+){
+	CraftClientAudio *au = self->audio;
+	CraftSound sound = (distance < 48.0) ? CRAFT_SOUND_THUNDER_NEAR : CRAFT_SOUND_THUNDER_FAR;
+	gfloat gain;
+	Sound s;
+
+	if (au == NULL || !au->have[sound])
+		return;
+	gain = (gfloat)CLAMP(1.0 - distance / 256.0, 0.0, 1.0) * volume_of(self, "client.audio.effects_volume");
+	if (gain <= 0.001f)
+		return;
+	s = au->sounds[sound][au->next[sound]];
+	au->next[sound] = (au->next[sound] + 1) % VOICES;
+	SetSoundVolume(s, gain);
+	SetSoundPan(s, CLAMP(pan, 0.0f, 1.0f));
+	SetSoundPitch(s, 0.9f + 0.2f * (gfloat)g_random_double());
+	PlaySound(s);
+}
+
 /**
  * craft_client_audio_update:
  * @self: a client
@@ -905,12 +1023,14 @@ craft_client_audio_update(
 			if (au->have_loop[i] && IsMusicStreamPlaying(au->loops[i]))
 				PauseMusicStream(au->loops[i]);
 		pause_fluid_loops(au);
+		update_weather_loops(self, dt, TRUE);
 		update_music(self, dt);
 		return;
 	}
 	update_music(self, dt);
 	update_loops(self);
 	update_fluid_loops(self, dt);
+	update_weather_loops(self, dt, FALSE);
 	update_player_sounds(self);
 	update_mobs(self, dt);
 }

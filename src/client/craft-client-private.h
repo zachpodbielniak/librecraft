@@ -170,6 +170,8 @@ typedef enum
 	CRAFT_SOUND_SWIM,
 	CRAFT_SOUND_LAVA_SPLASH,
 	CRAFT_SOUND_OIL_SPLASH,
+	CRAFT_SOUND_THUNDER_NEAR,
+	CRAFT_SOUND_THUNDER_FAR,
 	CRAFT_N_SOUNDS
 } CraftSound;
 
@@ -250,6 +252,15 @@ struct _CraftClient
 	guint                   fluid_fx_level; /* client.graphics.particles applied: 0 off .. 3 all */
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
+	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
+	CraftWeather            weather;      /* where the player is, from the server */
+	gboolean                has_weather;
+	gfloat                  weather_shown; /* 0 .. 1: the sky's darkening, eased toward the weather */
+	gfloat                  flash;        /* 1 just after lightning, fading */
+	gdouble                 bolt[3];      /* the last strike's top block */
+	gfloat                  bolt_time;    /* seconds the bolt still shows */
+	guint32                 bolt_seed;
+	GArray                 *thunder;      /* (element-type CraftClientThunder) waiting to be heard */
 	Shader                 *model_shader; /* (nullable) borrowed: what models draw with this pass */
 	gboolean                shadow_pass;  /* drawing shadow casters: no animation advance */
 	gint64                  prof_start[CRAFT_N_PROF];
@@ -418,6 +429,27 @@ void     craft_client_splash_frame        (CraftClient     *self,
                                            const gdouble   *eye,
                                            gfloat           daylight);
 void     craft_client_splash_draw         (CraftClient     *self);
+void     craft_client_weather_init        (CraftClient     *self);
+void     craft_client_weather_shutdown    (CraftClient     *self);
+void     craft_client_weather_reset       (CraftClient     *self);
+void     craft_client_weather_packet      (CraftClient     *self,
+                                           CraftPacketType  type,
+                                           GVariant        *body);
+void     craft_client_weather_sky         (CraftClient     *self,
+                                           GrlColor        *horizon,
+                                           GrlColor        *ambient,
+                                           gfloat          *day);
+void     craft_client_weather_frame       (CraftClient     *self,
+                                           const gdouble   *eye,
+                                           gfloat           daylight);
+void     craft_client_weather_draw        (CraftClient     *self);
+gchar   *craft_client_weather_describe    (CraftClient     *self);
+void     craft_client_audio_set_weather   (CraftClient     *self,
+                                           gfloat           rain,
+                                           gfloat           wind);
+void     craft_client_audio_thunder       (CraftClient     *self,
+                                           gdouble          distance,
+                                           gfloat           pan);
 gchar   *craft_client_splash_describe     (CraftClient     *self);
 void     craft_client_splash_player       (CraftClient               *self,
                                            gdouble                    was_fraction,

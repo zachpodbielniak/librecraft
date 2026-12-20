@@ -1232,6 +1232,111 @@ test_transmission(
 	g_assert_cmpuint(bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
 }
 
+/*
+ * weather end to end (0.29): an operator's rain reaches the player as a
+ * WEATHER packet; a rain barrel under open sky fills a bucket a weather
+ * step; lightning on a log pile sets it alight and tells the player where
+ * it struck; a strike next to a solar circuit trips its breaker (the lamp
+ * past it goes out); a lightning rod nearby takes the next strike
+ */
+static void
+test_weather(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z + 9;
+	guint n;
+
+	(void)data;
+	command(w, "/time set 6000");
+
+	/* 1. rain, told to the player */
+	command(w, "/weather rain 600");
+	BOT_WAIT(b, b->weathers > 0 && b->weather_kind == CRAFT_WEATHER_RAIN);
+	g_assert_cmpuint(b->weather_kind, ==, CRAFT_WEATHER_RAIN);
+	g_assert_cmpfloat(b->weather_intensity, >, 0.5);
+
+	/* 2. a rain barrel: a bucket a weather step, at most four */
+	{
+		g_autofree gchar *barrel = g_strdup_printf("/fill %d 65 %d %d 65 %d rain_barrel", x, z, x, z);
+		g_autofree gchar *tick = g_strdup_printf("/weather tick %d %d", x, z);
+
+		command(w, barrel);
+		BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)ITEM("rain_barrel"));
+		for (n = 0; n < 6; n++)
+			command(w, tick);
+		BOT_WAIT(b, (bot_state(b, x, 65, z) & 7u) == 4u);
+		g_assert_cmpuint(bot_state(b, x, 65, z) & 7u, ==, 4u);
+	}
+
+	/* 3. lightning on a log pile: fire on top, and the player is told */
+	{
+		g_autofree gchar *logs = g_strdup_printf("/fill %d 65 %d %d 65 %d oak_log", x + 3, z, x + 3, z);
+		g_autofree gchar *strike = g_strdup_printf("/lightning %d %d", x + 3, z);
+
+		command(w, "/weather storm 600");
+		command(w, logs);
+		BOT_WAIT(b, bot_block(b, x + 3, 65, z) == (gint)ITEM("oak_log"));
+		n = b->strikes;
+		command(w, strike);
+		BOT_WAIT(b, b->strikes > n);
+		g_assert_cmpint(b->strike[0], ==, x + 3);
+		g_assert_cmpint(b->strike[1], ==, 65);
+		g_assert_cmpint(b->strike[2], ==, z);
+		g_assert_false(b->strike_rod);
+		BOT_WAIT(b, bot_block(b, x + 3, 66, z) == (gint)ITEM("fire") || bot_block(b, x + 3, 65, z) != (gint)ITEM("oak_log"));
+		g_assert_true(bot_block(b, x + 3, 66, z) == (gint)ITEM("fire") || bot_block(b, x + 3, 65, z) != (gint)ITEM("oak_log"));
+	}
+
+	/* 4. a surge trips the breaker of a solar circuit */
+	{
+		gint cz = z + 4;
+		g_autofree gchar *panel = g_strdup_printf("/fill %d 65 %d %d 65 %d solar_panel", x, cz, x, cz);
+		g_autofree gchar *wire = g_strdup_printf("/fill %d 65 %d %d 65 %d dc_wire", x + 1, cz, x + 5, cz);
+		g_autofree gchar *ctl = g_strdup_printf("/fill %d 65 %d %d 65 %d charge_controller east", x + 2, cz, x + 2, cz);
+		g_autofree gchar *brk = g_strdup_printf("/fill %d 65 %d %d 65 %d breaker east", x + 4, cz, x + 4, cz);
+		g_autofree gchar *lamp = g_strdup_printf("/fill %d 65 %d %d 65 %d led_lamp", x + 6, cz, x + 6, cz);
+		g_autofree gchar *strike = g_strdup_printf("/lightning %d %d", x + 5, cz);
+
+		/* clear skies light the lamp (a storm's clouds leave too little sun) */
+		command(w, "/weather clear 600");
+		command(w, panel);
+		command(w, wire);
+		command(w, ctl);
+		command(w, brk);
+		command(w, lamp);
+		BOT_WAIT(b, (bot_state(b, x + 6, 65, cz) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+		g_assert_cmpuint(bot_state(b, x + 4, 65, cz) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+		command(w, strike);
+		BOT_WAIT(b, (bot_state(b, x + 4, 65, cz) & CRAFT_MACHINE_STATE_RUNNING) == 0);
+		g_assert_cmpuint(bot_state(b, x + 4, 65, cz) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+		BOT_WAIT(b, (bot_state(b, x + 6, 65, cz) & CRAFT_MACHINE_STATE_RUNNING) == 0);
+		g_assert_cmpuint(bot_state(b, x + 6, 65, cz) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+		/* the breaker is still there: tripped, not burnt */
+		g_assert_cmpint(bot_block(b, x + 4, 65, cz), ==, (gint)ITEM("breaker"));
+	}
+
+	/* 5. a lightning rod on a post takes a strike aimed eight blocks off */
+	{
+		g_autofree gchar *post = g_strdup_printf("/fill %d 65 %d %d 66 %d cobblestone", x + 12, z, x + 12, z);
+		g_autofree gchar *rod = g_strdup_printf("/fill %d 67 %d %d 67 %d lightning_rod", x + 12, z, x + 12, z);
+		g_autofree gchar *strike = g_strdup_printf("/lightning %d %d", x + 4, z + 2);
+
+		command(w, post);
+		command(w, rod);
+		BOT_WAIT(b, bot_block(b, x + 12, 67, z) == (gint)ITEM("lightning_rod"));
+		n = b->strikes;
+		command(w, strike);
+		BOT_WAIT(b, b->strikes > n);
+		g_assert_true(b->strike_rod);
+		g_assert_cmpint(b->strike[0], ==, x + 12);
+		g_assert_cmpint(b->strike[1], ==, 67);
+		g_assert_cmpint(b->strike[2], ==, z);
+	}
+}
+
 /* how many of @item the container at (x, y, z) holds (its window opened from nearby) */
 static guint
 container_count(
@@ -1734,6 +1839,7 @@ main(
 	g_test_add("/survival/fracking", World, "fast", world_setup, test_fracking, world_teardown);
 	g_test_add("/survival/transmission", World, "fast", world_setup, test_transmission, world_teardown);
 	g_test_add("/survival/logistics", World, "fast", world_setup, test_logistics, world_teardown);
+	g_test_add("/survival/weather", World, NULL, world_setup, test_weather, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

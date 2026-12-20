@@ -1,0 +1,398 @@
+/* craft-client-weather.c - rain, snow, storms and lightning on the client
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * The server tells the player the weather where they stand (WEATHER, once
+ * a second when it changes) and every strike within 256 blocks
+ * (LIGHTNING).  Here:
+ *
+ *   falling    libregnum's LrgVoxelWeatherFx keeps rain streaks or snow
+ *              flakes around the eye, only under open sky, landing on what
+ *              they reach (rain rings on water through the splash
+ *              effects).  client.graphics.particles scales how many (off:
+ *              none).  The wind slants them: a storm blows hard.
+ *   sky        clouds darken the sky, the ambient light and the sun (rain
+ *              by up to 45 %, a storm 60 %, snow 30 %), easing over a few
+ *              seconds rather than at once.
+ *   lightning  a flash that lights the sky and fades in a third of a
+ *              second, a jagged bolt from high above down to the block it
+ *              struck for a quarter of a second, and its thunder, delayed
+ *              by the distance (sound travels 343 m/s: a block is a metre).
+ *   sound      the rain loop at the rain's strength times how open the
+ *              sky is around the player (muffled indoors), the wind loop
+ *              in storms and snow.
+ *
+ * A paused single-player world holds everything still.  Everything here
+ * is the main thread's.
+ */
+
+#include "craft-client-private.h"
+
+#include <math.h>
+#include <rlgl.h>
+
+#define FLASH_FADE    (3.0f)    /* per second */
+#define BOLT_SECONDS  (0.25f)
+#define BOLT_HEIGHT   (90.0)    /* blocks above the strike the bolt starts */
+#define SOUND_SPEED   (343.0)   /* blocks per second */
+#define SKY_EASE      (0.4f)    /* per second, toward the weather's darkness */
+
+typedef struct
+{
+	gdouble when;      /* seconds left */
+	gdouble distance;
+	gfloat  pan;
+} CraftClientThunder;
+
+/* the darkness the weather asks for, 0 .. 1 */
+static gfloat
+darkness(
+	CraftClient *self
+){
+	if (!self->has_weather)
+		return 0.0f;
+	switch (self->weather.kind)
+	{
+	case CRAFT_WEATHER_RAIN:
+		return 0.45f * (gfloat)self->weather.intensity;
+	case CRAFT_WEATHER_STORM:
+		return 0.6f * (gfloat)MAX(self->weather.intensity, 0.5);
+	case CRAFT_WEATHER_SNOW:
+		return 0.3f * (gfloat)self->weather.intensity;
+	default:
+		return 0.0f;
+	}
+}
+
+/* how many streaks or flakes the particle setting allows at full strength */
+static guint
+particle_cap(
+	CraftClient *self
+){
+	const gchar *level = craft_config_get_string(self->config, "client.graphics.particles");
+
+	if (g_strcmp0(level, "off") == 0)
+		return 0;
+	if (g_strcmp0(level, "minimal") == 0)
+		return 600;
+	if (g_strcmp0(level, "decreased") == 0)
+		return 1800;
+	return 4096;
+}
+
+/**
+ * craft_client_weather_init:
+ * @self: a client
+ *
+ * Creates the rain and snow for the client's world copy.
+ */
+void
+craft_client_weather_init(
+	CraftClient *self
+){
+	self->weather_fx = lrg_voxel_weather_fx_new(self->world);
+	/* a fixed seed keeps screenshots repeatable */
+	lrg_voxel_weather_fx_set_seed(self->weather_fx, 0x5eaf00d);
+	lrg_voxel_weather_fx_set_range(self->weather_fx, 20.0);
+	if (self->fluid_fx != NULL)
+		lrg_voxel_weather_fx_set_fluid_fx(self->weather_fx, self->fluid_fx);
+	self->thunder = g_array_new(FALSE, FALSE, sizeof(CraftClientThunder));
+}
+
+/**
+ * craft_client_weather_shutdown:
+ * @self: a client
+ *
+ * Frees it, while the window (its texture's GL context) is still open.
+ */
+void
+craft_client_weather_shutdown(
+	CraftClient *self
+){
+	g_clear_object(&self->weather_fx);
+	g_clear_pointer(&self->thunder, g_array_unref);
+}
+
+/**
+ * craft_client_weather_reset:
+ * @self: a client
+ *
+ * Leaving a world: a clear sky until the next one says otherwise.
+ */
+void
+craft_client_weather_reset(
+	CraftClient *self
+){
+	if (self->weather_fx != NULL)
+	{
+		lrg_voxel_weather_fx_clear(self->weather_fx);
+		lrg_voxel_weather_fx_set_precipitation(self->weather_fx, LRG_VOXEL_PRECIPITATION_NONE, 0.0f);
+	}
+	memset(&self->weather, 0, sizeof(self->weather));
+	self->has_weather = FALSE;
+	self->weather_shown = 0.0f;
+	self->flash = 0.0f;
+	self->bolt_time = 0.0f;
+	if (self->thunder != NULL)
+		g_array_set_size(self->thunder, 0);
+	craft_client_audio_set_weather(self, 0.0f, 0.0f);
+}
+
+/**
+ * craft_client_weather_packet:
+ * @self: a client
+ * @type: %CRAFT_PACKET_WEATHER or %CRAFT_PACKET_LIGHTNING
+ * @body: its body
+ *
+ * The weather where the player is, or a strike near them.
+ */
+void
+craft_client_weather_packet(
+	CraftClient     *self,
+	CraftPacketType  type,
+	GVariant        *body
+){
+	if (type == CRAFT_PACKET_WEATHER)
+	{
+		guchar kind;
+		guchar season;
+
+		g_variant_get(body, "(yydddd)", &kind, &season, &self->weather.intensity, &self->weather.temperature,
+		              &self->weather.sunlight, &self->weather.wind);
+		self->weather.kind = (CraftWeatherKind)MIN(kind, (guchar)CRAFT_WEATHER_SNOW);
+		self->weather.season = (CraftSeason)MIN(season, (guchar)CRAFT_SEASON_WINTER);
+		/* a server's numbers are checked like any other input */
+		self->weather.intensity = isfinite(self->weather.intensity) ? CLAMP(self->weather.intensity, 0.0, 1.0) : 0.0;
+		self->weather.temperature = isfinite(self->weather.temperature) ? CLAMP(self->weather.temperature, 0.0, 1.0) : 0.5;
+		self->weather.sunlight = isfinite(self->weather.sunlight) ? CLAMP(self->weather.sunlight, 0.0, 1.0) : 1.0;
+		self->weather.wind = isfinite(self->weather.wind) ? CLAMP(self->weather.wind, 0.0, 5.0) : 1.0;
+		self->has_weather = TRUE;
+	}
+	else if (type == CRAFT_PACKET_LIGHTNING)
+	{
+		gint x;
+		gint y;
+		gint z;
+		gboolean rod;
+		gdouble eye[3];
+		gdouble dir[3];
+		gdouble dx;
+		gdouble dz;
+		gdouble distance;
+		CraftClientThunder t;
+
+		g_variant_get(body, "(iiib)", &x, &y, &z, &rod);
+		craft_client_eye(self, eye, dir);
+		self->bolt[0] = x + 0.5;
+		self->bolt[1] = y + 1.0;
+		self->bolt[2] = z + 0.5;
+		self->bolt_time = BOLT_SECONDS;
+		self->bolt_seed = (guint32)g_random_int();
+		dx = self->bolt[0] - eye[0];
+		dz = self->bolt[2] - eye[2];
+		distance = sqrt(dx * dx + dz * dz);
+		self->flash = (gfloat)CLAMP(1.2 - distance / 200.0, 0.3, 1.0);
+		/* thunder arrives at the speed of sound, from the bolt's side */
+		t.when = MIN(distance, 256.0) / SOUND_SPEED;
+		t.distance = distance;
+		{
+			gdouble right[2] = { -dir[2], dir[0] };
+			gdouble len = sqrt(right[0] * right[0] + right[1] * right[1]);
+			gdouble side = (len > 1e-6 && distance > 1e-6) ? (dx * right[0] + dz * right[1]) / (len * distance) : 0.0;
+
+			t.pan = (gfloat)CLAMP(0.5 - 0.4 * side, 0.0, 1.0);
+		}
+		if (self->thunder != NULL && self->thunder->len < 16)
+			g_array_append_val(self->thunder, t);
+	}
+}
+
+/**
+ * craft_client_weather_sky:
+ * @self: a client
+ * @horizon: (inout): the sky's colour at the horizon
+ * @ambient: (inout): the ambient light
+ * @day: (inout): the sun's strength, 0..1
+ *
+ * Clouds darken the sky, the ambient light and the sun; a lightning flash
+ * lights them.
+ */
+void
+craft_client_weather_sky(
+	CraftClient *self,
+	GrlColor    *horizon,
+	GrlColor    *ambient,
+	gfloat      *day
+){
+	gfloat dark = self->weather_shown;
+	gfloat flash = self->flash;
+	GrlColor zenith;
+	guint8 grey;
+
+	/* the dome itself: its zenith and horizon grey and darken the same way */
+	lrg_sky_dome_get_zenith_color(self->sky, &zenith);
+	grey = (guint8)(0.3f * zenith.r + 0.59f * zenith.g + 0.11f * zenith.b);
+	zenith.r = (guint8)CLAMP((zenith.r * (1.0f - dark * 0.6f) + grey * dark * 0.6f) * (1.0f - dark * 0.65f) + 255.0f * flash * 0.5f, 0.0f, 255.0f);
+	zenith.g = (guint8)CLAMP((zenith.g * (1.0f - dark * 0.6f) + grey * dark * 0.6f) * (1.0f - dark * 0.65f) + 255.0f * flash * 0.5f, 0.0f, 255.0f);
+	zenith.b = (guint8)CLAMP((zenith.b * (1.0f - dark * 0.6f) + grey * dark * 0.6f) * (1.0f - dark * 0.6f) + 255.0f * flash * 0.55f, 0.0f, 255.0f);
+	lrg_sky_dome_set_zenith_color(self->sky, &zenith);
+
+	/* the sky greys toward a cloud colour as well as darkening */
+	grey = (guint8)(0.3f * horizon->r + 0.59f * horizon->g + 0.11f * horizon->b);
+	horizon->r = (guint8)CLAMP((horizon->r * (1.0f - dark * 0.5f) + grey * dark * 0.5f) * (1.0f - dark * 0.6f) + 255.0f * flash * 0.6f, 0.0f, 255.0f);
+	horizon->g = (guint8)CLAMP((horizon->g * (1.0f - dark * 0.5f) + grey * dark * 0.5f) * (1.0f - dark * 0.6f) + 255.0f * flash * 0.6f, 0.0f, 255.0f);
+	horizon->b = (guint8)CLAMP((horizon->b * (1.0f - dark * 0.5f) + grey * dark * 0.5f) * (1.0f - dark * 0.55f) + 255.0f * flash * 0.65f, 0.0f, 255.0f);
+	lrg_sky_dome_set_horizon_color(self->sky, horizon);
+	ambient->r = (guint8)CLAMP(ambient->r * (1.0f - dark * 0.5f) + 200.0f * flash, 0.0f, 255.0f);
+	ambient->g = (guint8)CLAMP(ambient->g * (1.0f - dark * 0.5f) + 200.0f * flash, 0.0f, 255.0f);
+	ambient->b = (guint8)CLAMP(ambient->b * (1.0f - dark * 0.45f) + 220.0f * flash, 0.0f, 255.0f);
+	*day *= 1.0f - dark;
+}
+
+/**
+ * craft_client_weather_frame:
+ * @self: a client
+ * @eye: (array fixed-size=3): the eye, world coordinates
+ * @daylight: the sky's brightness this frame
+ *
+ * One frame: the falling rain or snow, the sky easing toward the weather,
+ * the flash fading, thunder arriving, the loops' volumes.
+ */
+void
+craft_client_weather_frame(
+	CraftClient   *self,
+	const gdouble *eye,
+	gfloat         daylight
+){
+	gboolean paused = craft_client_world_paused(self);
+	gfloat dt = paused ? 0.0f : GetFrameTime();
+	LrgVoxelPrecipitation kind = LRG_VOXEL_PRECIPITATION_NONE;
+	gfloat intensity = (gfloat)self->weather.intensity;
+	gfloat target = darkness(self);
+	gfloat exposure;
+	guint cap;
+	guint i;
+
+	if (self->weather_fx == NULL)
+		return;
+
+	/* 1. the sky eases toward the weather; the flash and bolt fade */
+	self->weather_shown += CLAMP(target - self->weather_shown, -SKY_EASE * dt, SKY_EASE * dt);
+	self->flash = MAX(0.0f, self->flash - FLASH_FADE * dt);
+	self->bolt_time = MAX(0.0f, self->bolt_time - dt);
+
+	/* 2. what falls, how much and how it slants */
+	if (self->has_weather && intensity > 0.0f)
+	{
+		if (self->weather.kind == CRAFT_WEATHER_RAIN || self->weather.kind == CRAFT_WEATHER_STORM)
+			kind = LRG_VOXEL_PRECIPITATION_RAIN;
+		else if (self->weather.kind == CRAFT_WEATHER_SNOW)
+			kind = LRG_VOXEL_PRECIPITATION_SNOW;
+	}
+	if (self->weather.kind == CRAFT_WEATHER_STORM)
+		intensity = MAX(intensity, 0.6f);
+	cap = particle_cap(self);
+	if (lrg_voxel_weather_fx_get_max_particles(self->weather_fx) != cap)
+		lrg_voxel_weather_fx_set_max_particles(self->weather_fx, cap);
+	lrg_voxel_weather_fx_set_precipitation(self->weather_fx, kind, intensity);
+	{
+		/* a breeze from the west, stronger in a storm, veering slowly */
+		gfloat strength = (gfloat)MAX(self->weather.wind - 0.8, 0.0) * 3.0f;
+		gfloat angle = (gfloat)(self->world_time % 24000) / 24000.0f * 2.0f * (gfloat)G_PI;
+
+		lrg_voxel_weather_fx_set_wind(self->weather_fx, strength * cosf(angle * 0.25f), strength * 0.4f * sinf(angle));
+	}
+	lrg_voxel_weather_fx_set_daylight(self->weather_fx, daylight);
+	if (dt > 0.0f)
+		lrg_voxel_weather_fx_update(self->weather_fx, dt, eye[0], eye[1], eye[2]);
+	exposure = lrg_voxel_weather_fx_get_exposure(self->weather_fx);
+
+	/* 3. thunder, as it arrives */
+	for (i = 0; self->thunder != NULL && i < self->thunder->len; )
+	{
+		CraftClientThunder *t = &g_array_index(self->thunder, CraftClientThunder, i);
+
+		t->when -= dt;
+		if (t->when <= 0.0)
+		{
+			craft_client_audio_thunder(self, t->distance, t->pan);
+			g_array_remove_index_fast(self->thunder, i);
+		}
+		else
+			i++;
+	}
+
+	/* 4. the loops: rain muffled indoors, wind in storms and snow */
+	if (paused || self->state != CRAFT_CLIENT_PLAYING)
+		craft_client_audio_set_weather(self, 0.0f, 0.0f);
+	else
+		craft_client_audio_set_weather(self, (kind == LRG_VOXEL_PRECIPITATION_RAIN) ? intensity * (0.25f + 0.75f * exposure) : 0.0f,
+		                               (self->weather.kind == CRAFT_WEATHER_STORM || kind == LRG_VOXEL_PRECIPITATION_SNOW)
+		                               ? intensity * (0.35f + 0.65f * exposure) * (self->weather.kind == CRAFT_WEATHER_STORM ? 1.0f : 0.5f)
+		                               : 0.0f);
+}
+
+/**
+ * craft_client_weather_draw:
+ * @self: a client
+ *
+ * The rain or snow and a lightning bolt; inside the 3D mode, after the
+ * world and the splashes.
+ */
+void
+craft_client_weather_draw(
+	CraftClient *self
+){
+	if (self->weather_fx == NULL)
+		return;
+	lrg_voxel_weather_fx_draw(self->weather_fx, self->renderer);
+	if (self->bolt_time > 0.0f)
+	{
+		/* a jagged path down from high above, the same while it shows */
+		guint32 seed = self->bolt_seed;
+		Vector3 a = { (gfloat)(self->bolt[0] - self->origin[0]), (gfloat)(self->bolt[1] + BOLT_HEIGHT - self->origin[1]),
+		              (gfloat)(self->bolt[2] - self->origin[2]) };
+		guint alpha = (guint)(255.0f * CLAMP(self->bolt_time / BOLT_SECONDS, 0.0f, 1.0f));
+		gint step;
+
+		for (step = 1; step <= 18; step++)
+		{
+			Vector3 b;
+			gfloat jitter = (step == 18) ? 0.0f : 2.2f;
+
+			seed = seed * 1664525u + 1013904223u;
+			b.x = (gfloat)(self->bolt[0] - self->origin[0]) + jitter * ((gfloat)((seed >> 8) & 0xffff) / 32768.0f - 1.0f);
+			seed = seed * 1664525u + 1013904223u;
+			b.z = (gfloat)(self->bolt[2] - self->origin[2]) + jitter * ((gfloat)((seed >> 8) & 0xffff) / 32768.0f - 1.0f);
+			b.y = (gfloat)(self->bolt[1] + BOLT_HEIGHT * (1.0 - step / 18.0) - self->origin[1]);
+			DrawCylinderEx(a, b, 0.12f, 0.12f, 4, (Color){ 230, 235, 255, (guint8)alpha });
+			DrawCylinderEx(a, b, 0.35f, 0.35f, 6, (Color){ 160, 170, 255, (guint8)(alpha / 4) });
+			a = b;
+		}
+	}
+}
+
+/**
+ * craft_client_weather_describe:
+ * @self: a client
+ *
+ * The F3 overlay's line.
+ *
+ * Returns: (transfer full): the line
+ */
+gchar *
+craft_client_weather_describe(
+	CraftClient *self
+){
+	if (!self->has_weather || self->weather_fx == NULL)
+		return g_strdup("Weather: (none yet)");
+	return g_strdup_printf("Weather: %s %.0f %%, %s, temperature %.2f, sun %.0f %%, wind x%.1f; %u falling, "
+	                       "sky open %.0f %%%s",
+	                       craft_weather_kind_to_string(self->weather.kind), self->weather.intensity * 100.0,
+	                       craft_season_to_string(self->weather.season), self->weather.temperature,
+	                       self->weather.sunlight * 100.0, self->weather.wind,
+	                       lrg_voxel_weather_fx_get_particle_count(self->weather_fx),
+	                       lrg_voxel_weather_fx_get_exposure(self->weather_fx) * 100.0,
+	                       lrg_voxel_weather_fx_is_sheltered(self->weather_fx) ? ", sheltered" : "");
+}

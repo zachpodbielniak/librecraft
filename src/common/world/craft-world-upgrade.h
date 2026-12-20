@@ -48,8 +48,10 @@ G_BEGIN_DECLS
  * 11. global networks (0.27): networks.yaml holds every pipeline and
  *    high-voltage line block, the devices at their ends and chunk loaders;
  *    hv_line blocks are no longer a region's wire.
+ * 12. vehicles (0.30): vehicles.yaml holds every vehicle (where it is, its
+ *    fuel, health and cargo by item name).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (11)
+#define CRAFT_WORLD_FORMAT_VERSION (12)
 
 /**
  * CraftWorldUpgradeContext:

@@ -1,0 +1,27 @@
+# Vehicles (0.30; docs/gameplay/vehicles.org).  Each is also an item of
+# its name (data/items.yaml): use it on the ground to put it down.
+#
+# Keys: name, label, mode (land | water | rail), fuel (the canister item
+# that fills it) and fluid (what a fuel pump pours in), tank (mB), burn
+# (mB per block driven), max-speed / reverse (blocks per second on good
+# ground; asphalt adds a quarter), accel / brake (blocks per second
+# squared, times the ground's grip), turn (degrees per second at speed),
+# mass (kg), climb (drives up one-block steps: 0 or 1), seats (1 or 2),
+# cargo (inventory slots), health, half-width / height (its box, blocks),
+# seat-height (the rider's feet above its base).
+vehicles:
+  - { name: motorcycle, label: "Off-road motorcycle", mode: land, fuel: gasoline_canister, fluid: gasoline,
+      tank: 6000, burn: 3.0, max-speed: 22, reverse: 2, accel: 9, brake: 16, turn: 150, mass: 110,
+      climb: 1, seats: 1, cargo: 0, health: 30, half-width: 0.35, height: 1.2, seat-height: 0.55 }
+  - { name: atv, label: "ATV", mode: land, fuel: gasoline_canister, fluid: gasoline,
+      tank: 12000, burn: 4.0, max-speed: 16, reverse: 4, accel: 6, brake: 12, turn: 110, mass: 300,
+      climb: 1, seats: 1, cargo: 9, health: 50, half-width: 0.6, height: 1.2, seat-height: 0.6 }
+  - { name: truck, label: "Pickup truck", mode: land, fuel: diesel_canister, fluid: diesel,
+      tank: 40000, burn: 6.0, max-speed: 20, reverse: 5, accel: 4.5, brake: 10, turn: 70, mass: 2000,
+      climb: 1, seats: 2, cargo: 27, health: 120, half-width: 0.95, height: 1.9, seat-height: 0.9 }
+  - { name: boat, label: "Rowing boat", mode: water,
+      max-speed: 6, reverse: 2, accel: 3, brake: 4, turn: 80, mass: 80,
+      climb: 0, seats: 2, cargo: 0, health: 20, half-width: 0.6, height: 0.6, seat-height: 0.2 }
+  - { name: minecart, label: "Minecart", mode: rail,
+      max-speed: 12, reverse: 12, accel: 1, brake: 8, turn: 0, mass: 150,
+      climb: 1, seats: 1, cargo: 0, health: 30, half-width: 0.45, height: 0.8, seat-height: 0.3 }

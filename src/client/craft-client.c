@@ -107,6 +107,7 @@ client_entity_free(
 	CraftClientEntity *e = data;
 
 	g_free(e->kind);
+	g_free(e->vehicle);
 	g_free(e);
 }
 
@@ -601,6 +602,7 @@ reset_session(
 	g_hash_table_remove_all(self->entities);
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
+	craft_client_vehicles_reset(self);
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
 	self->min_y = -256;
@@ -1486,6 +1488,10 @@ pump_packets(
 		case CRAFT_PACKET_TIME:
 			g_variant_get(body, "(t)", &self->world_time);
 			break;
+		case CRAFT_PACKET_MOUNT:
+		case CRAFT_PACKET_VEHICLE_STATE:
+			craft_client_vehicles_packet(self, craft_packet_get_packet_type(p), body);
+			break;
 		case CRAFT_PACKET_WEATHER:
 		case CRAFT_PACKET_LIGHTNING:
 			craft_client_weather_packet(self, craft_packet_get_packet_type(p), body);
@@ -1531,6 +1537,7 @@ pump_packets(
 				memcpy(e->prev, e->pos, sizeof(e->pos));
 				g_variant_lookup(extra, "item", "q", &e->item);
 				g_variant_lookup(extra, "count", "q", &e->count);
+				g_variant_lookup(extra, "vehicle", "s", &e->vehicle);
 				e->born = e->moved_at = g_get_monotonic_time();
 				g_hash_table_replace(self->entities, GUINT_TO_POINTER(e->id), e);
 				break;
@@ -2313,6 +2320,7 @@ craft_client_run(
 	configure_renderer(self);
 	craft_client_splash_init(self);
 	craft_client_weather_init(self);
+	craft_client_vehicles_init(self);
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);
@@ -2409,6 +2417,7 @@ craft_client_run(
 	g_clear_object(&self->shadows);
 	/* its textures go with the window, so before it closes */
 	craft_client_weather_shutdown(self);
+	craft_client_vehicles_shutdown(self);
 	craft_client_splash_shutdown(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);

@@ -120,3 +120,11 @@ items:
   - { name: fiberglass, kind: material, color: "#eaeded", icon: 88 }
   - { name: frac_sand, kind: material, color: "#d4b483", icon: 89 }
   - { name: natural_gas_canister, kind: material, stack: 16, color: "#2e86c1", icon: 93 }
+  # ── vehicles (0.30; data/vehicles.yaml, docs/gameplay/vehicles.org) ──
+  - { name: engine, kind: material, stack: 16, color: "#5d6d7e", icon: 90 }
+  - { name: tire, kind: material, stack: 16, color: "#1c1c1c", icon: 91 }
+  - { name: motorcycle, kind: material, stack: 1, color: "#c0392b", icon: 94 }
+  - { name: atv, kind: material, stack: 1, color: "#4d6a2b", icon: 95 }
+  - { name: truck, kind: material, stack: 1, color: "#2e5c8a", icon: 96 }
+  - { name: boat, kind: material, stack: 1, color: "#9c6b3c", icon: 97 }
+  - { name: minecart, kind: material, stack: 1, color: "#7f8c8d", icon: 98 }

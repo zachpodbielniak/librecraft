@@ -890,7 +890,7 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 11"));   /* up the whole chain */
+	g_assert_nonnull(strstr(text, "format: 12"));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
@@ -972,6 +972,90 @@ test_hostile_networks(void)
 	rm_rf(root);
 }
 
+/* format 11 (0.27): opens as format 12, with no vehicles */
+static void
+test_real_v11_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v11w", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *vehicles = g_build_filename(world, "vehicles.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 11\nname: \"v11w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.28.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "networks.yaml", "power:\n  []\npipe:\n  []\nends:\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "format: 12"));
+	g_clear_pointer(&text, g_free);
+	/* saved with the world: an empty list */
+	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
+	g_assert_null(strstr(text, "kind:"));
+	rm_rf(root);
+}
+
+/*
+ * vehicles.yaml is input: unknown kinds, positions that are not numbers
+ * or out of the world, fuel past the tank, cargo of unknown items or out
+ * of range are dropped or clamped; the good vehicle survives a save
+ * (parked: nobody loads its area), cargo by name
+ */
+static void
+test_hostile_vehicles(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v12w", NULL);
+	g_autofree gchar *vehicles = g_build_filename(world, "vehicles.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 12\nname: \"v12w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.30.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	write_file(world, "vehicles.yaml",
+	           "vehicles:\n"
+	           "  - { kind: truck, pos: [5000.5, 70, 5000.5], yaw: 90, fuel: 99999999, health: .nan,\n"
+	           "      cargo: [[0, iron_ingot, 5, 0], [1, no_such_item, 3, 0], [99, iron_ingot, 1, 0], [2, iron_ingot, 9999, 0], [3, coal, 2, 0],\n"
+	           "              [4, iron_sword, 40, 0], [5, iron_ingot, -3, 0], [6, iron_ingot, 0, 0], [7, iron_ingot, 1, 70000]] }\n"
+	           "  - { kind: hovercraft, pos: [1, 2, 3] }\n"
+	           "  - { kind: atv, pos: [.nan, 2, 3] }\n"
+	           "  - { kind: atv, pos: [1, 99999, 3] }\n"
+	           "  - { kind: boat, pos: [1, 2] }\n"
+	           "  - 12\n"
+	           "  - { kind: boat, pos: nope }\n");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "fuel: 40000.0"));
+	g_assert_nonnull(strstr(text, "[0, \"iron_ingot\", 5, 0]"));
+	g_assert_nonnull(strstr(text, "[3, \"coal\", 2, 0]"));
+	g_assert_null(strstr(text, "no_such_item"));
+	/* a stack past its item's limit (40 swords), a negative or empty count and
+	 * a damage past 16 bits are not stacks the game makes: dropped */
+	g_assert_null(strstr(text, "iron_sword"));
+	g_assert_null(strstr(text, "[5,"));
+	g_assert_null(strstr(text, "[6,"));
+	g_assert_null(strstr(text, "[7,"));
+	g_assert_nonnull(strstr(text, "kind: \"truck\""));
+	g_assert_null(strstr(text, "9999"));
+	g_assert_null(strstr(text, "hovercraft"));
+	g_assert_null(strstr(text, "kind: \"atv\""));
+	g_assert_null(strstr(text, "kind: \"boat\""));
+	rm_rf(root);
+}
+
 /* saved contents load by name: an item that moved keeps its slot */
 static void
 test_contents_by_name(void)
@@ -1035,5 +1119,7 @@ main(
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);
 	g_test_add_func("/upgrade/v8-damaged-blockdata", test_v8_damaged_blockdata);
 	g_test_add_func("/upgrade/real-v1-world", test_real_v1_world);
+	g_test_add_func("/upgrade/real-v11-world", test_real_v11_world);
+	g_test_add_func("/upgrade/hostile-vehicles", test_hostile_vehicles);
 	return g_test_run();
 }

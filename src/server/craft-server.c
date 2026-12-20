@@ -1037,6 +1037,8 @@ open_world(
 	craft_fluids_init(self);
 	craft_grid_init(self);
 	craft_power_init(self);
+	if (!craft_vehicles_init(self, error))
+		return FALSE;
 	self->net = craft_net_new();
 	g_mutex_init(&self->computer_ids_lock);
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
@@ -1120,6 +1122,8 @@ open_world(
 		return FALSE;
 	if (!craft_net_load(self, error))
 		return FALSE;
+	if (!craft_vehicles_load(self, error))
+		return FALSE;
 	self->store = lrg_voxel_region_store_new(regions);
 	/* region files name their blocks: a changed block list (mods) is remapped by name on load */
 	lrg_voxel_region_store_set_registry(self->store, self->registry);
@@ -1186,6 +1190,7 @@ save_world(
 
 	craft_grid_save_oil(self);
 	craft_net_save(self);
+	craft_vehicles_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -1520,10 +1525,38 @@ regroup(
 			craft_chunk_pos_from_block((gint)floor(p[0]), 0, (gint)floor(p[2]), &c);
 			skey = craft_server_section_of_chunk(self, c.x, c.z);
 			owner = g_hash_table_lookup(self->section_owner, &skey);
-			/* nobody near: it despawns (entities are not saved yet) */
-			if (owner != NULL && !craft_entity_is_removed(e))
+			/* a driven vehicle goes where its driver goes (they tick together) */
+			if (CRAFT_IS_VEHICLE(e) && craft_vehicle_get_rider(CRAFT_VEHICLE(e), 0) != 0)
+			{
+				CraftSession *d = g_hash_table_lookup(self->sessions,
+				                                      GUINT_TO_POINTER(craft_vehicle_get_rider(CRAFT_VEHICLE(e), 0)));
+
+				/* the region the driver is about to be in (sessions are placed
+				 * by their own position, after this) */
+				if (d != NULL)
+				{
+					CraftChunkPos dc;
+					gint64 dkey;
+					CraftTickRegion *dr;
+
+					craft_chunk_pos_from_block((gint)floor(d->pos[0]), 0, (gint)floor(d->pos[2]), &dc);
+					dkey = craft_server_section_of_chunk(self, dc.x, dc.z);
+					dr = g_hash_table_lookup(self->section_owner, &dkey);
+					if (dr != NULL)
+						owner = dr;
+				}
+			}
+			if (craft_entity_is_removed(e))
+				continue;
+			if (owner != NULL)
 				g_ptr_array_add(owner->entities, g_object_ref(e));
+			/* nobody near: a vehicle is parked (saved) until its area loads
+			 * again; anything else despawns */
+			else if (CRAFT_IS_VEHICLE(e))
+				craft_vehicles_park(self, CRAFT_VEHICLE(e));
 		}
+		/* and parked vehicles whose area is back return to it */
+		craft_vehicles_unpark(self);
 	}
 
 	/* 7. regions left with no section are gone (their chunks moved or saved) */
@@ -1557,6 +1590,10 @@ regroup(
 		if (s->region != NULL)
 			g_ptr_array_add(s->region->sessions, s);
 	}
+
+	/* 9. seats and riders agree again (a driver's vehicle came along; a
+	 * passenger left in another region, a wreck or a parked one is let go) */
+	craft_vehicles_reconcile(self);
 
 	g_hash_table_unref(dirty);
 	g_hash_table_unref(components);
@@ -2151,7 +2188,11 @@ drop_players(
 		g_hash_table_steal(self->sessions, GUINT_TO_POINTER(s->id));
 		/* what was in the crafting grid or on the cursor goes back first */
 		if (s->region != NULL)
+		{
 			craft_player_return_grid(self, s->region, s);
+			/* their seat is free again */
+			craft_vehicles_session_left(self, s->region, s);
+		}
 		craft_session_save(s, self->world_dir, self->items);
 		g_message("%s left (%s)", s->name, s->kick != NULL ? s->kick : "disconnected");
 		/* anyone who could see it is told it is gone */
@@ -2653,7 +2694,7 @@ run_command(
 	{
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
-		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt> [x y z], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
+		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt|motorcycle|atv|truck|boat|minecart> [x y z [yaw]], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
 		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
@@ -2950,8 +2991,35 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_COW);
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
+		else if (self->vehicle_table != NULL && craft_vehicle_table_lookup(self->vehicle_table, argv[1]) != NULL)
+		{
+			/* a vehicle (0.30): full tank, facing the summoner's way (or the yaw given after x y z) */
+			const CraftVehicleSpec *spec = craft_vehicle_table_lookup(self->vehicle_table, argv[1]);
+			CraftVehicle *v = craft_vehicle_new(spec, self->items);
+			CraftVehicleState st;
+
+			memset(&st, 0, sizeof(st));
+			st.pos[0] = (argc >= 5) ? coordinate(argv[2], from->pos[0]) : from->pos[0] + 3.0;
+			st.pos[1] = (argc >= 5) ? coordinate(argv[3], from->pos[1]) : from->pos[1];
+			st.pos[2] = (argc >= 5) ? coordinate(argv[4], from->pos[2]) : from->pos[2];
+			st.yaw = (argc >= 6) ? g_ascii_strtod(argv[5], NULL) : from->yaw;
+			st.fuel = spec->tank;
+			/* Fix: CWE-1284 — "nan", "inf" or a position out of the world (the web portal and
+			 * mods run commands too) would put a vehicle where no region, chunk or
+			 * (gint) cast can place it: nothing is summoned */
+			if (!isfinite(st.pos[0]) || !isfinite(st.pos[1]) || !isfinite(st.pos[2]) ||
+			    fabs(st.pos[0]) > self->level->border || fabs(st.pos[2]) > self->level->border ||
+			    st.pos[1] < self->level->min_y || st.pos[1] > self->level->max_y + 1)
+			{
+				g_object_unref(v);
+				reply(self, from, "summon: that place is not in the world");
+				return;
+			}
+			craft_vehicle_set_state(v, &st);
+			e = CRAFT_ENTITY(v);
+		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow or tnt [x y z]");
+			reply(self, from, "summon: zombie, spider, cow, tnt or a vehicle (motorcycle, atv, truck, boat, minecart) [x y z [yaw]]");
 		else
 		{
 			gdouble x = (argc >= 5) ? coordinate(argv[2], from->pos[0]) : from->pos[0] + 3.0;
@@ -4110,6 +4178,7 @@ craft_server_finalize(
 	craft_grid_clear(self);
 	craft_power_clear(self);
 	g_clear_pointer(&self->net, craft_net_free);
+	craft_vehicles_clear(self);
 	if (self->computer_ids != NULL)
 	{
 		g_clear_pointer(&self->computer_ids, g_hash_table_unref);

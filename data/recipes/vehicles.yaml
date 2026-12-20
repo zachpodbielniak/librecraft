@@ -1,0 +1,13 @@
+# Vehicles (0.30; docs/gameplay/vehicles.org): engines, tires, the
+# vehicles themselves, rails and fuel pumps.
+recipes:
+  - { type: shaped, pattern: ["SSS", "SLS", "III"], key: { S: steel_ingot, L: lubricant_canister, I: iron_ingot }, result: engine }
+  - { type: shaped, pattern: [" R ", "RSR", " R "], key: { R: rubber, S: steel_ingot }, result: tire, count: 2 }
+  - { type: shaped, pattern: ["  S", "SEC", "T T"], key: { S: steel_ingot, E: engine, C: circuit_board, T: tire }, result: motorcycle }
+  - { type: shaped, pattern: ["SCS", "SES", "TTT"], key: { S: steel_ingot, E: engine, C: circuit_board, T: tire }, result: atv }
+  - { type: shaped, pattern: ["GSS", "SES", "TCT"], key: { G: glass, S: steel_ingot, E: engine, C: circuit_board, T: tire }, result: truck }
+  - { type: shaped, pattern: ["P P", "PPP"], key: { P: "#planks" }, result: boat }
+  - { type: shaped, pattern: ["I I", "III"], key: { I: iron_ingot }, result: minecart }
+  - { type: shaped, pattern: ["I I", "ISI", "I I"], key: { I: iron_ingot, S: stick }, result: rail, count: 16 }
+  - { type: shaped, pattern: ["RCR", "RWR"], key: { R: rail, C: circuit_board, W: copper_ingot }, result: powered_rail, count: 4 }
+  - { type: shaped, pattern: ["SGS", "SPS", "SCS"], key: { S: steel_ingot, G: glass, P: pipe, C: circuit_board }, result: fuel_pump }

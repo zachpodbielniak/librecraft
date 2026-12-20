@@ -105,6 +105,7 @@ Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ru
 - *Pipelines, transmission lines and chunk loaders* (0.27): global networks that run through unloaded chunks: substations and 10 kV line, pipelines with terminals, pump stations, valves and flow meters, and chunk loaders. See [[file:networks.org][Global networks]].
 - *Logistics* (0.28): conveyor belts run by conveyor drives, inserters, sorters with filters, item pipes; computers set filters. See [[file:logistics.org][Logistics]].
 - *Weather and seasons* (0.29): rain, storms and snow by climate cell and biome, four seasons; snow settling, water freezing, rain refilling ponds and rain barrels; lightning (fire, surges that trip breakers) and lightning rods; solar and wind follow the sky. See [[file:weather.org][Weather and seasons]].
+- *Vehicles* (0.30): off-road motorcycles, ATVs and pickup trucks on gasoline and diesel (canisters and fuel pumps), rowing boats, minecarts on rails and powered rails; grip by ground (asphalt fastest), crashes, cargo, repairs. See [[file:vehicles.org][Vehicles]].
 - *Buckets* (three iron ingots in a V): an empty bucket scoops 1000 mB of the first fluid along the view (from the blocks around it when one holds less), a full one pours 1000 mB into the block before the first solid one. Water, lava and crude oil each have a bucket.
 
 * Oil and industry

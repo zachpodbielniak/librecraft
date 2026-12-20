@@ -1337,6 +1337,302 @@ test_weather(
 	}
 }
 
+/* the newest vehicle the bot can see, or 0 */
+static guint
+newest_vehicle(
+	Bot *b
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint best = 0;
+
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "vehicle") == 0)
+			best = MAX(best, GPOINTER_TO_UINT(k));
+	return best;
+}
+
+/*
+ * vehicles end to end (0.30): a summoned truck (a full tank) is got into;
+ * a move it could make is accepted (fuel burns by the distance), one it
+ * could not (200 blocks in a tick) is refused with where the server keeps
+ * it; getting out puts the player beside it.  An ATV put down from the
+ * player's hand starts empty: it will not drive, a gasoline canister puts
+ * a bucket's worth in (the empty canister back), its cargo box opens, and
+ * a sword breaks it into its item.  The truck is still there after a
+ * restart, its fuel kept.
+ */
+static void
+test_vehicles(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	Bot *b = w->bot;
+	gdouble x = w->x + 0.5;
+	gdouble z = w->z + 4.5;
+	guint truck;
+	guint atv;
+	guint n;
+	gdouble fuel;
+
+	(void)data;
+	command(w, "/weather clear 600");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x, 65.0, z - 3.0, 0.0, 0.0, TRUE));
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon truck %.1f 65 %.1f 90", x, z);
+
+		command(w, summon);
+	}
+	BOT_WAIT(b, newest_vehicle(b) != 0);
+	truck = newest_vehicle(b);
+
+	/* 1. in: the driver, with a full tank */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", truck, FALSE));
+	BOT_WAIT(b, b->mount_id == truck && b->vstates > 0);
+	g_assert_true(b->mount_driver);
+	g_assert_cmpfloat(b->vfuel, ==, 40000.0);
+
+	/* 2. a move it could make: two blocks west after half a second */
+	bot_pump(b, 500);
+	n = b->mounts;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", truck, x - 2.0, 65.0, z, 90.0, 0.0));
+	bot_pump(b, 1200);
+	g_assert_cmpuint(b->mounts, ==, n);
+	BOT_WAIT(b, b->vfuel < 40000.0);
+	g_assert_cmpfloat(fabs(b->vfuel - (40000.0 - 6.0 * 2.0)), <, 0.01);
+	fuel = b->vfuel;
+
+	/* 3. one it could not: 200 blocks in a tick, refused with the server's place */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", truck, x - 202.0, 65.0, z, 90.0, 0.0));
+	BOT_WAIT(b, b->mounts > n);
+	g_assert_cmpuint(b->mount_id, ==, truck);
+	g_assert_cmpfloat(fabs(b->mount_pos[0] - (x - 2.0)), <, 1e-6);
+	/* into the ground: refused too */
+	n = b->mounts;
+	bot_pump(b, 300);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", truck, x - 2.0, 63.0, z, 90.0, 0.0));
+	BOT_WAIT(b, b->mounts > n);
+	g_assert_cmpfloat(fabs(b->mount_pos[1] - 65.0), <, 1e-6);
+
+	/* 4. out: on foot beside it */
+	n = b->teleports;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+	BOT_WAIT(b, b->mount_id == 0 && b->teleports > n);
+	g_assert_cmpfloat(hypot(b->teleported[0] - (x - 2.0), b->teleported[2] - z), <, 3.0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->teleported[0], b->teleported[1], b->teleported[2],
+	                                    0.0, 0.0, TRUE));
+
+	/* 5. an ATV from the hand, looking at the ground ahead: empty */
+	command(w, "/give Hero atv 1");
+	command(w, "/give Hero gasoline_canister 2");
+	command(w, "/give Hero iron_sword 1");
+	BOT_WAIT(b, bot_count(b, ITEM("atv")) == 1 && bot_count(b, ITEM("iron_sword")) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x, 65.0, z - 8.0, 0.0, -60.0, TRUE));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("atv"))));
+	bot_pump(b, 200);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+	BOT_WAIT(b, newest_vehicle(b) != truck && newest_vehicle(b) != 0);
+	atv = newest_vehicle(b);
+	g_assert_cmpuint(bot_count(b, ITEM("atv")), ==, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", atv, FALSE));
+	BOT_WAIT(b, b->mount_id == atv && b->vfuel == 0.0 && b->vtank == 12000.0);
+	/* no fuel: it goes nowhere (a tick's coast at most) */
+	bot_pump(b, 500);
+	n = b->mounts;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", atv, b->mount_pos[0], b->mount_pos[1],
+	                                    b->mount_pos[2] - 3.0, 0.0, 0.0));
+	BOT_WAIT(b, b->mounts > n);
+	/* Fix: CWE-840 — and not in little steps either: a tankless move used to be allowed
+	 * up to 0.6 blocks, in every packet; ten of them are all refused now */
+	{
+		gdouble ax = b->mount_pos[0];
+		gdouble ay = b->mount_pos[1];
+		gdouble az = b->mount_pos[2];
+		guint i;
+
+		bot_pump(b, 500);
+		n = b->mounts;
+		for (i = 1; i <= 10; i++)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", atv, ax, ay, az - 0.5 * (gdouble)i,
+			                                    0.0, 0.0));
+		BOT_WAIT(b, b->mounts >= n + 10);
+		bot_pump(b, 200);
+		g_assert_cmpfloat(fabs(b->mount_pos[2] - az), <, 1e-6);
+		/* standing still is no drive */
+		n = b->mounts;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", atv, ax, ay, az, 0.0, 0.0));
+		bot_pump(b, 300);
+		g_assert_cmpuint(b->mounts, ==, n);
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+	BOT_WAIT(b, b->mount_id == 0);
+
+	/* 6. a canister in: 1000 mB, the empty canister back */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("gasoline_canister"))));
+	bot_pump(b, 200);
+	n = b->vstates;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", atv, FALSE));
+	BOT_WAIT(b, b->vstates > n && b->vfuel == 1000.0);
+	BOT_WAIT(b, bot_count(b, ITEM("canister")) == 1 && bot_count(b, ITEM("gasoline_canister")) == 1);
+
+	/* 7. sneaking: its cargo box */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", atv, TRUE));
+	BOT_WAIT(b, b->container_kind != NULL && g_strcmp0(b->container_kind, "chest") == 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+
+	/* 8. a sword breaks it into its item */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("iron_sword"))));
+	bot_pump(b, 200);
+	for (n = 0; n < 12 && g_hash_table_contains(b->entities, GUINT_TO_POINTER(atv)); n++)
+	{
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", atv));
+		bot_pump(b, 100);
+	}
+	BOT_WAIT(b, !g_hash_table_contains(b->entities, GUINT_TO_POINTER(atv)));
+	{
+		GHashTableIter iter;
+		gpointer v;
+		gboolean dropped = FALSE;
+
+		BOT_WAIT(b, g_hash_table_size(b->entity_items) > 0);
+		g_hash_table_iter_init(&iter, b->entity_items);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			dropped = dropped || GPOINTER_TO_UINT(v) == ITEM("atv");
+		g_assert_true(dropped);
+	}
+
+	/* 9. a restart: the truck is still there, its fuel kept */
+	bot_free(w->bot);
+	w->bot = NULL;
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	w->bot = b = bot_join(w->server, "Hero");
+	BOT_WAIT(b, newest_vehicle(b) != 0);
+	truck = newest_vehicle(b);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x - 2.0, 65.0, z - 3.0, 0.0, 0.0, TRUE));
+	bot_pump(b, 300);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", truck, FALSE));
+	BOT_WAIT(b, b->mount_id == truck && b->vstates > 0);
+	g_assert_cmpfloat(fabs(b->vfuel - fuel), <, 0.2);
+
+	/*
+	 * 10. a driver that cheats (a motorcycle: top speed 22, flat out on
+	 * asphalt 27.5 blocks a second).  Moves sent in a burst earn no more
+	 * than the ticks they come in; nothing flies; a wall is not jumped; a
+	 * step of one block is still climbed; an impact counts once per half
+	 * second.
+	 */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+	BOT_WAIT(b, b->mount_id == 0);
+	{
+		gdouble mx = b->teleported[0];
+		gdouble mz = b->teleported[2] - 3.0;
+		gdouble cx;
+		gdouble cy = 65.0;
+		gdouble cz;
+		guint moto;
+		guint i;
+		gint bx;
+
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->teleported[0], b->teleported[1], b->teleported[2],
+		                                    0.0, 0.0, TRUE));
+		{
+			g_autofree gchar *summon = g_strdup_printf("/summon motorcycle %.1f 65 %.1f 270", mx, mz);
+
+			command(w, summon);
+		}
+		BOT_WAIT(b, newest_vehicle(b) != truck && newest_vehicle(b) != 0);
+		moto = newest_vehicle(b);
+		bot_pump(b, 1000);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", moto, FALSE));
+		BOT_WAIT(b, b->mount_id == moto && b->mount_driver);
+		cx = b->mount_pos[0];
+		cz = b->mount_pos[2];
+
+		/* (a) Fix: CWE-770 / CWE-799 — thirty moves of a block in one burst right after
+		 * getting in: a move used to get a whole tick (and half a block of
+		 * slack) to itself, however many came in the same tick, so the burst
+		 * was all accepted; now it is what the few ticks since earned */
+		bot_pump(b, 100);
+		n = b->mounts;
+		for (i = 1; i <= 30; i++)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, cx + (gdouble)i, cy, cz, 270.0, 0.0));
+		BOT_WAIT(b, b->mounts >= n + 15);
+		bot_pump(b, 300);
+		g_assert_cmpfloat(b->mount_pos[0] - cx, <, 14.0);
+		cx = b->mount_pos[0];
+
+		/* (b) driving at 20 blocks a second is fine: 2 blocks every 100 ms */
+		bot_pump(b, 500);
+		n = b->mounts;
+		for (i = 1; i <= 10; i++)
+		{
+			bot_pump(b, 100);
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, cx + 2.0 * (gdouble)i, cy, cz,
+			                                    270.0, 0.0));
+		}
+		bot_pump(b, 300);
+		g_assert_cmpuint(b->mounts, ==, n);
+		cx += 20.0;
+
+		/* (c) Fix: CWE-840 — no flying: a block up in the air, ten times over */
+		bot_pump(b, 600);
+		n = b->mounts;
+		for (i = 1; i <= 10; i++)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, cx, cy + (gdouble)i, cz, 90.0, 0.0));
+		BOT_WAIT(b, b->mounts >= n + 10);
+		bot_pump(b, 300);
+		g_assert_cmpfloat(b->mount_pos[1], <, cy + 0.5);
+
+		/* (d) a step of one block is climbed, with room for the whole vehicle */
+		bot_pump(b, 1200);
+		bx = (gint)floor(cx);
+		fill(w, bx + 2, 65, (gint)floor(cz), bx + 2, 65, (gint)floor(cz), "stone");
+		n = b->mounts;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, bx + 2.5, 66.0, cz, 270.0, 0.0));
+		bot_pump(b, 400);
+		g_assert_cmpuint(b->mounts, ==, n);
+		cx = bx + 2.5;
+		cy = 66.0;
+
+		/* (e) Fix: CWE-367 — a wall of one block is not jumped: seven blocks in one move
+		 * after a long wait (the credit allows it), a stone wall in between */
+		bot_pump(b, 1500);
+		bx = (gint)floor(cx);
+		fill(w, bx + 2, 66, (gint)floor(cz) - 3, bx + 2, 70, (gint)floor(cz) + 3, "stone");
+		n = b->mounts;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, bx + 5.5, 65.0, cz, 270.0, 0.0));
+		BOT_WAIT(b, b->mounts > n);
+		g_assert_cmpfloat(fabs(b->mount_pos[0] - cx), <, 1e-6);
+		/* (the same distance the other way, no wall: fine) */
+		bot_pump(b, 300);
+		n = b->mounts;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, cx - 3.0, 65.0, cz, 90.0, 0.0));
+		bot_pump(b, 400);
+		g_assert_cmpuint(b->mounts, ==, n);
+		cx -= 3.0;
+		cy = 65.0;
+
+		/* (f) Fix: CWE-770 — an impact is counted once however many packets carry it:
+		 * two of 10 blocks a second hurt a 30 point vehicle by (10 - 6) * 1.5 *
+		 * 110 / 300 = 2.2, not 4.4 */
+		bot_pump(b, 300);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, cx, cy, cz, 270.0, 10.0));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", moto, cx, cy, cz, 270.0, 10.0));
+		BOT_WAIT(b, b->vhealth < 29.5 && b->vhealth > 0.0);
+		bot_pump(b, 1500);
+		g_assert_cmpfloat(b->vhealth, >, 26.5);
+		g_assert_cmpfloat(b->vhealth, <, 29.0);
+	}
+}
+
 /* how many of @item the container at (x, y, z) holds (its window opened from nearby) */
 static guint
 container_count(
@@ -1840,6 +2136,7 @@ main(
 	g_test_add("/survival/transmission", World, "fast", world_setup, test_transmission, world_teardown);
 	g_test_add("/survival/logistics", World, "fast", world_setup, test_logistics, world_teardown);
 	g_test_add("/survival/weather", World, NULL, world_setup, test_weather, world_teardown);
+	g_test_add("/survival/vehicles", World, NULL, world_setup, test_vehicles, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

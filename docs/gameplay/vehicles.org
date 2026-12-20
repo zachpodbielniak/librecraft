@@ -1,0 +1,84 @@
+#+title: Vehicles
+#+description: Off-road motorcycles, ATVs, pickup trucks, rowing boats and minecarts: building them, putting them down, driving, fuel and fuel pumps, cargo, repairs, wrecks, rails
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay vehicles
+#+created: 2026-12-20T21:00:00-0500
+#+updated: 2026-12-20T21:00:00-0500
+#+version: 0.30.0
+
+* Vehicles
+:PROPERTIES:
+:CUSTOM_ID: vehicles
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Vehicles
+
+[[file:../images/m23-vehicles.png]]
+
+| Vehicle | Top speed (asphalt) | Fuel | Tank | Burns | Seats | Cargo | Health | Climbs |
+|-+-+-+-+-+-+-+-+-|
+| Off-road motorcycle | 22 b/s, 79 km/h (99) | gasoline | 6000 mB | 3 mB a block | 1 | — | 30 | one-block steps |
+| ATV | 16 b/s, 58 km/h (72) | gasoline | 12000 mB | 4 mB a block | 1 | 9 slots | 50 | one-block steps |
+| Pickup truck | 20 b/s, 72 km/h (90) | diesel | 40000 mB | 6 mB a block | 2 | 27 slots | 120 | one-block steps |
+| Rowing boat | 6 b/s on water (1 on land) | rowed | — | — | 2 | — | 20 | — |
+| Minecart | 12 b/s on rails (1 off) | powered rails | — | — | 1 | — | 30 | rails up one block |
+
+All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the models are =data/models/<name>.glb=.
+
+** Building them
+| Item | Recipe |
+|-+-|
+| Engine | three steel ingots, a steel ingot each side of a lubricant canister, three iron ingots |
+| Tire (2) | four rubber round a steel ingot |
+| Off-road motorcycle | steel, an engine, a circuit board and two tires (=  S=, =SEC=, =T T=) |
+| ATV | steel round an engine and a circuit board, three tires below (=SCS=, =SES=, =TTT=) |
+| Pickup truck | glass, steel, an engine, a circuit board and three tires (=GSS=, =SES=, =TCT=) |
+| Rowing boat | five planks (=P P=, =PPP=) |
+| Minecart | five iron ingots (=I I=, =III=) |
+| Rail (16) | six iron ingots and a stick (=I I=, =ISI=, =I I=) |
+| Powered rail (4) | rails round a circuit board and a copper ingot |
+| Fuel pump | steel, glass, a pipe and a circuit board |
+
+** Putting one down and getting in
+- Hold the vehicle and use it on the ground: it is put down on the block you look at, facing your way. A boat goes on water, a minecart on a rail. A new vehicle's tank is empty (in creative: full).
+- Use the vehicle (look at it, use key) to get in: the driver's seat first, then the passenger's of a two-seater (truck, boat). *Sneak* to get out: you step out beside it.
+- Operators can =/summon motorcycle|atv|truck|boat|minecart [x y z [yaw]]= one with a full tank.
+
+** Driving
+[[file:../images/m23-driving.png]]
+
+| Key | Does |
+|-+-|
+| forward / back | throttle / brake, then reverse |
+| left / right | steer (only while moving; less on slippery ground) |
+| jump | brake hard |
+| sneak | get out |
+
+- *Ground*: wheels grip asphalt best (and go a quarter faster on it: roads are worth building, see [[file:oil/index.org][asphalt]]); grass and dirt 0.8 of that; sand and gravel half (and slower); snow 0.35; ice 0.15. Water slows wheels to a crawl.
+- *Climbing*: the motorcycle, ATV and truck drive up one-block steps; a two-block wall stops them.
+- *Crashes*: hitting a wall faster than 6 blocks a second, or landing harder than 12, damages the vehicle (more for a heavy one); past 12 the riders are hurt too, and past 14 a motorcycle throws its rider off.
+- *The dashboard* above the hotbar shows the speed, the fuel and the health.
+- In first person the rider's eye is a seated player's; a closed cab (the truck's) is not drawn around its own rider.
+
+** Fuel
+- *A canister*: use a gasoline canister on a motorcycle or ATV (diesel on a truck) to put a bucket's worth in (1000 mB); you get the empty canister back. Canisters are filled at a tank (see [[file:oil/index.org][oil]]).
+- *A fuel pump*: a tank that pipes or canisters fill (16000 mB, one fuel at a time). Use it with an empty hand: it fills your vehicle (or the nearest within five blocks that burns what it holds) as far as the tank goes.
+- Fuel burns by the distance driven; an empty tank coasts to a stop.
+
+** Cargo, repairs, wrecks
+- Sneak and use an ATV or a truck: its cargo box opens like a chest. Cargo stays with the vehicle (and in the save).
+- Use an iron ingot on a damaged vehicle: a quarter of its health back.
+- Hit a vehicle (nobody in it) to break it: it drops its item, with its cargo. One wrecked any other way (crashes, explosions, lightning) leaves two iron ingots and its cargo.
+
+** Boats
+A boat floats at its waterline and is rowed (no fuel): 6 blocks a second on water, a crawl on land. It holds two.
+
+** Minecarts and rails
+- Rails are laid as the ground: a rail /block/ whose top is track; a minecart runs on top of it.
+- A cart keeps to the line: it turns where the line turns (one way only: a T junction stops it), climbs a rail one block up and rolls down one block down, and stops at the end of the line.
+- A *powered rail* with power (12-250 V, AC or DC, 50 W: wire it like a lamp, see [[file:power/index.org][electricity]]) pushes carts on to 12 blocks a second. A rider can shove a cart along slowly with forward; friction brings a coasting cart to rest over a long way.
+
+** Saving
+Vehicles are kept in the world's =vehicles.yaml= with their fuel, health and cargo. A vehicle whose area nobody has loaded is kept (parked) and comes back when someone does.
+
+** How it works
+See [[file:../architecture/vehicles.org][architecture: vehicles]]: the shared physics, the client's prediction and the server's checks.

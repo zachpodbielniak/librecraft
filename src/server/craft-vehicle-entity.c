@@ -1,0 +1,518 @@
+/* craft-vehicle-entity.c - a vehicle in the world: motorcycle, ATV,
+ * truck, boat, minecart
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A CraftVehicle is an entity carrying a CraftVehicleState (the shared
+ * physics' state: position, heading, speed, fuel), its health, who rides
+ * in each seat (session ids), and its cargo: a chest block entity that is
+ * in no block, so the container window serves it as it serves a chest.
+ *
+ * Nobody driving, the server steps it each tick with no input (it rolls
+ * to a stop, falls, a boat floats, a minecart runs on along its rails).
+ * A driver's client steps it and sends where it got to; the server checks
+ * that (src/server/craft-vehicles.c) and moves the entity there.  Crashes
+ * hurt it; at no health it is destroyed (craft-vehicles.c drops what it
+ * leaves).
+ *
+ * CraftVehicleGround reads a registry once: which blocks are rails (and
+ * powered while their RUNNING state bit is set), water, slippery or fast
+ * (by name: asphalt, ice, snow, sand, gravel, grass, dirt).  The client
+ * uses the same table for its own copy of the world.
+ */
+
+#include "librecraft.h"
+
+#include <math.h>
+#include <string.h>
+
+/* ── the ground ──────────────────────────────────────────────────────── */
+
+typedef struct
+{
+	guint8 flags;    /* SOLID, WATER, RAIL, POWERABLE */
+	gfloat grip;
+	gfloat speed;
+} GroundCell;
+
+#define G_SOLID     (1u << 0)
+#define G_WATER     (1u << 1)
+#define G_RAIL      (1u << 2)
+#define G_POWERABLE (1u << 3)
+
+struct _CraftVehicleGround
+{
+	GroundCell *cells;
+	guint       count;
+};
+
+static gboolean
+has(
+	const gchar *name,
+	const gchar *part
+){
+	return name != NULL && strstr(name, part) != NULL;
+}
+
+/**
+ * craft_vehicle_ground_new:
+ * @registry: the block registry
+ *
+ * Returns: (transfer full): what vehicles make of each of its blocks
+ */
+CraftVehicleGround *
+craft_vehicle_ground_new(
+	LrgVoxelBlockRegistry *registry
+){
+	CraftVehicleGround *self;
+	guint i;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), NULL);
+	self = g_new0(CraftVehicleGround, 1);
+	self->count = lrg_voxel_block_registry_get_count(registry);
+	self->cells = g_new0(GroundCell, MAX(self->count, 1u));
+	for (i = 1; i < self->count; i++)
+	{
+		const gchar *name = lrg_voxel_block_registry_get_name(registry, (guint16)i);
+		GroundCell *c = &self->cells[i];
+
+		c->grip = 0.9f;
+		c->speed = 1.0f;
+		if (lrg_voxel_block_registry_is_fluid(registry, (guint16)i))
+		{
+			if (g_strcmp0(name, "water") == 0)
+				c->flags |= G_WATER;
+			continue;
+		}
+		if (!lrg_voxel_block_registry_is_collidable(registry, (guint16)i))
+			continue;
+		c->flags |= G_SOLID;
+		if (g_strcmp0(name, "rail") == 0)
+			c->flags |= G_RAIL;
+		else if (g_strcmp0(name, "powered_rail") == 0)
+			c->flags |= G_RAIL | G_POWERABLE;
+		if (has(name, "asphalt"))
+		{
+			c->grip = 1.0f;
+			c->speed = 1.25f;
+		}
+		else if (has(name, "ice"))
+			c->grip = 0.15f;
+		else if (has(name, "snow"))
+			c->grip = 0.35f;
+		else if (has(name, "sand") || has(name, "gravel"))
+		{
+			c->grip = 0.5f;
+			c->speed = 0.8f;
+		}
+		else if (has(name, "grass") || has(name, "dirt") || has(name, "farmland") || has(name, "clay"))
+		{
+			c->grip = 0.8f;
+			c->speed = 0.9f;
+		}
+	}
+	return self;
+}
+
+/**
+ * craft_vehicle_ground_free:
+ * @self: (nullable): a ground table
+ */
+void
+craft_vehicle_ground_free(
+	CraftVehicleGround *self
+){
+	if (self == NULL)
+		return;
+	g_free(self->cells);
+	g_free(self);
+}
+
+/**
+ * craft_vehicle_ground_cell:
+ * @self: a ground table
+ * @id: a block
+ * @state: its state (a fluid's amount, a powered rail's RUNNING bit)
+ * @out: (out caller-allocates): what a vehicle meets there
+ */
+void
+craft_vehicle_ground_cell(
+	CraftVehicleGround *self,
+	guint16             id,
+	guint16             state,
+	CraftVehicleCell   *out
+){
+	const GroundCell *c;
+
+	g_return_if_fail(self != NULL && out != NULL);
+	memset(out, 0, sizeof(*out));
+	out->grip = 0.8;
+	out->speed = 1.0;
+	if (id == LRG_VOXEL_AIR || id >= self->count)
+		return;
+	c = &self->cells[id];
+	out->solid = (c->flags & G_SOLID) != 0;
+	out->water = (c->flags & G_WATER) != 0;
+	out->rail = (c->flags & G_RAIL) != 0;
+	out->powered = (c->flags & G_POWERABLE) != 0 && (state & CRAFT_MACHINE_STATE_RUNNING) != 0;
+	out->grip = c->grip;
+	out->speed = c->speed;
+	if (out->water)
+		out->surface = CLAMP((gdouble)lrg_voxel_fluid_state_get_amount(state) / LRG_VOXEL_FLUID_FULL, 0.0, 1.0);
+}
+
+/**
+ * craft_vehicle_ground_probe:
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @out: (out caller-allocates): the cell
+ * @data: a #CraftVehicleProbeData
+ *
+ * A #CraftVehicleProbe over a world: blocks of chunks not loaded are
+ * solid (a vehicle never drives into the unknown).
+ */
+void
+craft_vehicle_ground_probe(
+	gint              x,
+	gint              y,
+	gint              z,
+	CraftVehicleCell *out,
+	gpointer          data
+){
+	CraftVehicleProbeData *p = data;
+
+	/* Fix: CWE-476 (NULL dereference / uninitialised cell) — no table or no world
+	 * (the client before its blocks arrived): nothing is known, so a vehicle
+	 * meets a wall rather than a cell the caller never filled in */
+	if (p == NULL || p->ground == NULL || p->world == NULL || !lrg_voxel_world_has_chunk(p->world, x >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT))
+	{
+		memset(out, 0, sizeof(*out));
+		out->solid = TRUE;
+		out->grip = 0.8;
+		out->speed = 1.0;
+		return;
+	}
+	craft_vehicle_ground_cell(p->ground, lrg_voxel_world_get_voxel(p->world, x, y, z),
+	                          lrg_voxel_world_get_state(p->world, x, y, z), out);
+}
+
+/* ── the entity ──────────────────────────────────────────────────────── */
+
+struct _CraftVehicle
+{
+	CraftEntity             parent_instance;
+
+	const CraftVehicleSpec *spec;
+	CraftVehicleState       st;
+	guint                   riders[2];
+	CraftBlockEntity       *cargo;      /* (owned) (nullable) a chest in no block */
+	gboolean                hit_by_player;
+};
+
+G_DEFINE_FINAL_TYPE(CraftVehicle, craft_vehicle, CRAFT_TYPE_ENTITY)
+
+static void
+sync_entity(
+	CraftVehicle *self
+){
+	craft_entity_set_position(CRAFT_ENTITY(self), self->st.pos[0], self->st.pos[1], self->st.pos[2]);
+	craft_entity_set_yaw(CRAFT_ENTITY(self), self->st.yaw);
+}
+
+static void
+craft_vehicle_tick(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	CraftVehicle *self = CRAFT_VEHICLE(entity);
+	CraftVehicleInput none = { 0.0, 0.0, FALSE };
+	CraftVehicleProbeData pd;
+	gdouble before[3];
+	gdouble yaw;
+	gdouble p[3];
+
+	/* a driver's client moves it; it only rests or rolls on alone */
+	if (self->riders[0] != 0 || ctx == NULL)
+		return;
+	pd.ground = craft_entity_tick_vehicle_ground(ctx);
+	pd.world = craft_entity_tick_get_world(ctx);
+	if (pd.ground == NULL)
+		return;
+	/* the entity may have been moved (pushed by an explosion, teleported) */
+	craft_entity_get_position(entity, p);
+	memcpy(self->st.pos, p, sizeof(p));
+	memcpy(before, self->st.pos, sizeof(before));
+	yaw = self->st.yaw;
+	craft_vehicle_step(self->spec, &self->st, &none, craft_vehicle_ground_probe, &pd, craft_entity_tick_get_dt(ctx));
+	if (self->st.crash > 0.0)
+		craft_entity_hurt(entity, ctx, (self->st.crash - 6.0) * 1.5 * self->spec->mass / 300.0, 0);
+	if (memcmp(before, self->st.pos, sizeof(before)) != 0 || yaw != self->st.yaw)
+		sync_entity(self);
+}
+
+static void
+craft_vehicle_hurt(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx,
+	gdouble          amount,
+	guint            attacker
+){
+	CraftVehicle *self = CRAFT_VEHICLE(entity);
+	gdouble health = craft_entity_get_health(entity);
+
+	if (!isfinite(amount) || amount <= 0.0 || craft_entity_is_removed(entity))
+		return;
+	self->hit_by_player = (attacker != 0);
+	health -= amount;
+	craft_entity_set_health(entity, MAX(health, 0.0));
+	if (health <= 0.0)
+		craft_vehicles_destroyed(ctx, self);
+}
+
+static void
+craft_vehicle_describe(
+	CraftEntity     *entity,
+	GVariantBuilder *extra
+){
+	CraftVehicle *self = CRAFT_VEHICLE(entity);
+
+	g_variant_builder_add(extra, "{sv}", "vehicle", g_variant_new_string(self->spec->name));
+	g_variant_builder_add(extra, "{sv}", "riders",
+	                      g_variant_new("(uu)", self->riders[0], self->riders[1]));
+}
+
+static void
+craft_vehicle_dispose(
+	GObject *object
+){
+	CraftVehicle *self = CRAFT_VEHICLE(object);
+
+	g_clear_object(&self->cargo);
+	G_OBJECT_CLASS(craft_vehicle_parent_class)->dispose(object);
+}
+
+static void
+craft_vehicle_class_init(
+	CraftVehicleClass *klass
+){
+	CraftEntityClass *e = CRAFT_ENTITY_CLASS(klass);
+
+	G_OBJECT_CLASS(klass)->dispose = craft_vehicle_dispose;
+	e->kind = "vehicle";
+	e->tick = craft_vehicle_tick;
+	e->hurt = craft_vehicle_hurt;
+	e->describe = craft_vehicle_describe;
+}
+
+static void
+craft_vehicle_init(
+	CraftVehicle *self
+){
+	(void)self;
+}
+
+/**
+ * craft_vehicle_new:
+ * @spec: (transfer none): what it is (the table outlives it)
+ * @items: the item registry (for its cargo)
+ *
+ * Returns: (transfer full): an empty vehicle at full health, heading north
+ */
+CraftVehicle *
+craft_vehicle_new(
+	const CraftVehicleSpec *spec,
+	CraftItemRegistry      *items
+){
+	CraftVehicle *self;
+
+	g_return_val_if_fail(spec != NULL, NULL);
+	self = g_object_new(CRAFT_TYPE_VEHICLE, NULL);
+	self->spec = spec;
+	craft_entity_set_size(CRAFT_ENTITY(self), spec->half_width, spec->height);
+	craft_entity_set_health(CRAFT_ENTITY(self), spec->health);
+	if (spec->cargo > 0 && items != NULL)
+	{
+		self->cargo = g_object_new(CRAFT_TYPE_CHEST, NULL);
+		craft_block_entity_set_inventory(self->cargo, craft_inventory_new(spec->cargo, items));
+	}
+	return self;
+}
+
+/**
+ * craft_vehicle_get_spec:
+ * @self: a vehicle
+ *
+ * Returns: (transfer none): what it is
+ */
+const CraftVehicleSpec *
+craft_vehicle_get_spec(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), NULL);
+	return self->spec;
+}
+
+/**
+ * craft_vehicle_get_state:
+ * @self: a vehicle
+ * @out: (out caller-allocates): its physics state (the position is the
+ *   entity's)
+ */
+void
+craft_vehicle_get_state(
+	CraftVehicle      *self,
+	CraftVehicleState *out
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self) && out != NULL);
+	*out = self->st;
+	craft_entity_get_position(CRAFT_ENTITY(self), out->pos);
+}
+
+/**
+ * craft_vehicle_set_state:
+ * @self: a vehicle
+ * @state: its new physics state (the fuel is clamped to the tank)
+ *
+ * Moves the entity there too.
+ */
+void
+craft_vehicle_set_state(
+	CraftVehicle            *self,
+	const CraftVehicleState *state
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self) && state != NULL);
+	self->st = *state;
+	self->st.fuel = isfinite(self->st.fuel) ? CLAMP(self->st.fuel, 0.0, (gdouble)self->spec->tank) : 0.0;
+	if (!isfinite(self->st.speed))
+		self->st.speed = 0.0;
+	if (!isfinite(self->st.vy))
+		self->st.vy = 0.0;
+	if (!isfinite(self->st.yaw))
+		self->st.yaw = 0.0;
+	/* Fix: CWE-1284 / CWE-20 — a position that is NaN, infinite or absurdly far
+	 * (a /summon with "nan", a hostile file, a bug upstream) would reach the
+	 * entity lists and every (gint) cast of the physics and the region
+	 * assignment (undefined behaviour): keep the position the entity has */
+	if (!isfinite(self->st.pos[0]) || !isfinite(self->st.pos[1]) || !isfinite(self->st.pos[2]) ||
+	    fabs(self->st.pos[0]) > 3.0e7 || fabs(self->st.pos[1]) > 1.0e6 || fabs(self->st.pos[2]) > 3.0e7)
+		craft_entity_get_position(CRAFT_ENTITY(self), self->st.pos);
+	sync_entity(self);
+}
+
+/**
+ * craft_vehicle_get_fuel:
+ * @self: a vehicle
+ *
+ * Returns: mB in its tank
+ */
+gdouble
+craft_vehicle_get_fuel(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), 0.0);
+	return self->st.fuel;
+}
+
+/**
+ * craft_vehicle_add_fuel:
+ * @self: a vehicle
+ * @mb: mB offered (negative: burnt)
+ *
+ * Returns: how much went in (or came out): the tank holds what it holds
+ */
+gdouble
+craft_vehicle_add_fuel(
+	CraftVehicle *self,
+	gdouble       mb
+){
+	gdouble before;
+
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), 0.0);
+	if (!isfinite(mb))
+		return 0.0;
+	before = self->st.fuel;
+	self->st.fuel = CLAMP(self->st.fuel + mb, 0.0, (gdouble)self->spec->tank);
+	return self->st.fuel - before;
+}
+
+/**
+ * craft_vehicle_get_rider:
+ * @self: a vehicle
+ * @seat: 0 (the driver) or 1
+ *
+ * Returns: the session id in that seat, or 0
+ */
+guint
+craft_vehicle_get_rider(
+	CraftVehicle *self,
+	guint         seat
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), 0);
+	return (seat < 2) ? self->riders[seat] : 0;
+}
+
+/**
+ * craft_vehicle_set_rider:
+ * @self: a vehicle
+ * @seat: 0 (the driver) or 1
+ * @session: a session id, or 0 to empty the seat
+ */
+void
+craft_vehicle_set_rider(
+	CraftVehicle *self,
+	guint         seat,
+	guint         session
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	if (seat < 2)
+		self->riders[seat] = session;
+	/* left alone it rolls on from where the driver left it */
+	if (seat == 0 && session == 0)
+		self->st.vy = 0.0;
+}
+
+/**
+ * craft_vehicle_get_cargo:
+ * @self: a vehicle
+ *
+ * Returns: (transfer none) (nullable): its cargo box (a chest in no
+ *   block), or %NULL when it has none
+ */
+CraftBlockEntity *
+craft_vehicle_get_cargo(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), NULL);
+	return self->cargo;
+}
+
+/**
+ * craft_vehicle_set_hit_by_player:
+ * @self: a vehicle
+ * @by_player: whether the last hurt was a player's
+ */
+void
+craft_vehicle_set_hit_by_player(
+	CraftVehicle *self,
+	gboolean      by_player
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	self->hit_by_player = by_player;
+}
+
+/**
+ * craft_vehicle_was_hit_by_player:
+ * @self: a vehicle
+ *
+ * Returns: whether the last hurt was a player's (a vehicle a player
+ *   breaks drops itself; one wrecked any other way leaves scrap)
+ */
+gboolean
+craft_vehicle_was_hit_by_player(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), FALSE);
+	return self->hit_by_player;
+}

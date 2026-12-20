@@ -1,0 +1,814 @@
+/* craft-vehicle.c - vehicles: their specs (data/vehicles.yaml) and the
+ * physics client and server share
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * craft_vehicle_step() is pure: it reads the world only through a probe
+ * the caller gives (the client's copy of the world, or a region's) and
+ * changes only the state it is given.  The driver's client steps its own
+ * vehicle every frame and sends where it got to; the server steps the
+ * vehicles nobody drives and checks what drivers send against the spec
+ * (src/server/craft-vehicle-entity.c).  So both agree on what a vehicle
+ * can do, and a client cannot make one do more.
+ *
+ * Land vehicles: the throttle accelerates by accel × the grip of the
+ * ground under the wheels (asphalt 1, grass and dirt 0.8, sand 0.5, snow
+ * 0.35, ice 0.15), up to max_speed × the ground's speed factor (asphalt
+ * 1.25); braking and reversing likewise; rolling and air drag slow a
+ * coasting vehicle; steering turns at `turn` degrees a second once moving
+ * (less on slippery ground).  Each horizontal axis moves on its own: a
+ * block in the way is driven up when it is one high and the spec climbs
+ * (and there is room above), otherwise the vehicle stops against it and
+ * the impact is reported in `crash`.  Gravity pulls at 24 blocks per
+ * second squared; a hard landing is an impact too.  An empty tank cuts
+ * the throttle; fuel burns by the distance driven.
+ *
+ * Boats float at their waterline on water and are rowed (no fuel); on land
+ * they crawl.  Minecarts run along rails: they keep to the rail's axis,
+ * turn where the line turns, climb a rail one block up and roll down one
+ * block down; a powered rail with power pushes them on; off the rails
+ * they crawl.
+ */
+
+#include "librecraft.h"
+
+#include <math.h>
+#include <string.h>
+#include <yaml-glib.h>
+
+#define GRAVITY        (24.0)
+#define TERMINAL       (50.0)
+#define ROLL_DRAG      (0.8)     /* blocks per second squared, coasting */
+#define AIR_DRAG       (0.004)   /* × speed², per second */
+#define CRASH_WALL     (6.0)     /* hitting a wall faster than this hurts */
+#define CRASH_FALL     (12.0)    /* landing faster than this hurts */
+#define RAIL_FRICTION  (0.15)
+#define RAIL_POWER     (8.0)
+#define RAIL_PUSH      (1.5)
+#define EPS            (1e-4)
+/* the most a step may take: longer steps are split */
+#define MAX_STEP       (0.05)
+
+struct _CraftVehicleTable
+{
+	GPtrArray *specs;   /* (element-type CraftVehicleSpec) owned */
+};
+
+static void
+spec_free(
+	gpointer data
+){
+	CraftVehicleSpec *s = data;
+
+	g_free(s->name);
+	g_free(s->label);
+	g_free(s->fuel);
+	g_free(s->fluid);
+	g_free(s);
+}
+
+static gdouble
+num(
+	YamlMapping *m,
+	const gchar *key,
+	gdouble      fallback,
+	gdouble      lo,
+	gdouble      hi
+){
+	YamlNode *n = yaml_mapping_get_member(m, key);
+	const gchar *text;
+	gchar *end = NULL;
+	gdouble v;
+
+	if (n == NULL || yaml_node_get_node_type(n) != YAML_NODE_SCALAR)
+		return fallback;
+	text = yaml_node_get_scalar(n);
+	if (text == NULL)
+		return fallback;
+	v = g_ascii_strtod(text, &end);
+	if (end == text || !isfinite(v))
+		return fallback;
+	return CLAMP(v, lo, hi);
+}
+
+/* valid_name: 1 to 32 of a-z, 0-9 and _ (what a vehicle's name, an item's name, may be) */
+static gboolean
+valid_name(
+	const gchar *name
+){
+	gsize i;
+	gsize len = strlen(name);
+
+	if (len == 0 || len > 32)
+		return FALSE;
+	for (i = 0; i < len; i++)
+		if (!g_ascii_islower(name[i]) && !g_ascii_isdigit(name[i]) && name[i] != '_')
+			return FALSE;
+	return TRUE;
+}
+
+static gchar *
+str(
+	YamlMapping *m,
+	const gchar *key
+){
+	YamlNode *n = yaml_mapping_get_member(m, key);
+
+	if (n == NULL || yaml_node_get_node_type(n) != YAML_NODE_SCALAR || yaml_node_get_scalar(n) == NULL)
+		return NULL;
+	return g_strdup(yaml_node_get_scalar(n));
+}
+
+/**
+ * craft_vehicle_table_load:
+ * @data_dir: (nullable): the data directory, or %NULL for the default
+ * @error: return location for a #GError
+ *
+ * Reads data/vehicles.yaml (`vehicles: [ { name, mode, max-speed, ... } ]`;
+ * see the file).  Numbers out of range are clamped; a vehicle without a
+ * name, or a second one of a name, is an error.
+ *
+ * Returns: (transfer full) (nullable): the table, or %NULL on error
+ */
+CraftVehicleTable *
+craft_vehicle_table_load(
+	const gchar  *data_dir,
+	GError      **error
+){
+	g_autofree gchar *path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), "vehicles.yaml", NULL);
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autoptr(GError) local = NULL;
+	CraftVehicleTable *self;
+	YamlNode *root;
+	YamlSequence *list;
+	guint i;
+
+	self = g_new0(CraftVehicleTable, 1);
+	self->specs = g_ptr_array_new_with_free_func(spec_free);
+	if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		return self;
+	if (!yaml_parser_load_from_file(parser, path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
+		craft_vehicle_table_free(self);
+		return NULL;
+	}
+	root = yaml_parser_get_root(parser);
+	list = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+	       ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "vehicles") : NULL;
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < 64; i++)
+	{
+		YamlNode *n = yaml_sequence_get_element(list, i);
+		YamlMapping *m = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
+		CraftVehicleSpec *s;
+		g_autofree gchar *mode = NULL;
+
+		if (m == NULL)
+			continue;
+		s = g_new0(CraftVehicleSpec, 1);
+		s->name = str(m, "name");
+		/* Fix: CWE-74 (injection into vehicles.yaml) / CWE-20 — the name is written back
+		 * into the world's vehicles.yaml and matched against item names: only
+		 * [a-z0-9_] up to 32 characters, so a hostile data file cannot smuggle YAML
+		 * syntax or control characters into a save */
+		if (s->name == NULL || !valid_name(s->name) || craft_vehicle_table_lookup(self, s->name) != NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY,
+			            "%s: vehicle %u has no name, a name that is not 1-32 of a-z, 0-9 and _, or a name already used",
+			            path, i);
+			spec_free(s);
+			craft_vehicle_table_free(self);
+			return NULL;
+		}
+		s->label = str(m, "label");
+		if (s->label == NULL)
+			s->label = g_strdup(s->name);
+		mode = str(m, "mode");
+		s->mode = (g_strcmp0(mode, "water") == 0) ? CRAFT_VEHICLE_WATER
+		          : (g_strcmp0(mode, "rail") == 0) ? CRAFT_VEHICLE_RAIL : CRAFT_VEHICLE_LAND;
+		s->fuel = str(m, "fuel");
+		s->fluid = str(m, "fluid");
+		s->tank = (guint)num(m, "tank", 0, 0, 1000000);
+		s->burn = num(m, "burn", 0.0, 0.0, 10000.0);
+		s->max_speed = num(m, "max-speed", 8.0, 0.5, 60.0);
+		s->reverse = num(m, "reverse", 3.0, 0.0, 20.0);
+		s->accel = num(m, "accel", 4.0, 0.1, 40.0);
+		s->brake = num(m, "brake", 8.0, 0.1, 60.0);
+		s->turn = num(m, "turn", 90.0, 0.0, 720.0);
+		s->mass = num(m, "mass", 200.0, 1.0, 100000.0);
+		s->climb = (guint)num(m, "climb", 1, 0, 1);
+		s->seats = (guint)num(m, "seats", 1, 1, 2);
+		s->cargo = (guint)num(m, "cargo", 0, 0, 27);
+		s->health = num(m, "health", 40.0, 1.0, 1000.0);
+		s->half_width = num(m, "half-width", 0.45, 0.2, 1.4);
+		s->height = num(m, "height", 1.0, 0.3, 3.0);
+		s->seat_height = num(m, "seat-height", 0.6, 0.0, 3.0);
+		if (s->fuel == NULL || s->fluid == NULL || s->tank == 0)
+		{
+			g_clear_pointer(&s->fuel, g_free);
+			g_clear_pointer(&s->fluid, g_free);
+			s->tank = 0;
+			s->burn = 0.0;
+		}
+		g_ptr_array_add(self->specs, s);
+	}
+	return self;
+}
+
+/**
+ * craft_vehicle_table_free:
+ * @self: (nullable): a table
+ */
+void
+craft_vehicle_table_free(
+	CraftVehicleTable *self
+){
+	if (self == NULL)
+		return;
+	g_ptr_array_unref(self->specs);
+	g_free(self);
+}
+
+/**
+ * craft_vehicle_table_get_count:
+ * @self: a table
+ *
+ * Returns: how many kinds of vehicle there are
+ */
+guint
+craft_vehicle_table_get_count(
+	CraftVehicleTable *self
+){
+	g_return_val_if_fail(self != NULL, 0);
+	return self->specs->len;
+}
+
+/**
+ * craft_vehicle_table_get:
+ * @self: a table
+ * @index: which
+ *
+ * Returns: (transfer none) (nullable): the spec, or %NULL out of range
+ */
+const CraftVehicleSpec *
+craft_vehicle_table_get(
+	CraftVehicleTable *self,
+	guint              index
+){
+	g_return_val_if_fail(self != NULL, NULL);
+	return (index < self->specs->len) ? g_ptr_array_index(self->specs, index) : NULL;
+}
+
+/**
+ * craft_vehicle_table_lookup:
+ * @self: a table
+ * @name: (nullable): a vehicle's name (its item's)
+ *
+ * Returns: (transfer none) (nullable): the spec, or %NULL
+ */
+const CraftVehicleSpec *
+craft_vehicle_table_lookup(
+	CraftVehicleTable *self,
+	const gchar       *name
+){
+	guint i;
+
+	g_return_val_if_fail(self != NULL, NULL);
+	for (i = 0; name != NULL && i < self->specs->len; i++)
+	{
+		CraftVehicleSpec *s = g_ptr_array_index(self->specs, i);
+
+		if (g_strcmp0(s->name, name) == 0)
+			return s;
+	}
+	return NULL;
+}
+
+/**
+ * craft_vehicle_top_speed:
+ * @spec: a vehicle
+ *
+ * Returns: the fastest it can ever go, blocks per second (its top speed
+ *   on the best ground, powered rails for a minecart): what a server
+ *   allows a driver
+ */
+gdouble
+craft_vehicle_top_speed(
+	const CraftVehicleSpec *spec
+){
+	g_return_val_if_fail(spec != NULL, 0.0);
+	return spec->max_speed * 1.25;
+}
+
+/**
+ * craft_vehicle_coast_distance:
+ * @spec: a vehicle
+ *
+ * Fix: CWE-770 / CWE-840 (business logic: driving with no fuel) — what a
+ * server may allow a driver with an empty tank.  An engine that cuts out
+ * at top speed rolls on against the weakest rolling resistance (grip
+ * floored at 0.3) and the air: v' = -(r + a v²), so it stops after
+ * ln(1 + a v² / r) / (2 a) blocks.  Nothing else drives a vehicle with a
+ * tank, so no coast is longer.
+ *
+ * Returns: the farthest an empty vehicle can roll, in blocks
+ */
+gdouble
+craft_vehicle_coast_distance(
+	const CraftVehicleSpec *spec
+){
+	gdouble v;
+	gdouble r = ROLL_DRAG * 0.3;
+
+	g_return_val_if_fail(spec != NULL, 0.0);
+	v = craft_vehicle_top_speed(spec);
+	return log(1.0 + AIR_DRAG * v * v / r) / (2.0 * AIR_DRAG);
+}
+
+/**
+ * craft_vehicle_seat:
+ * @spec: a vehicle
+ * @state: where it is
+ * @seat: 0 (the driver) or 1 (the passenger)
+ * @out: (out caller-allocates) (array fixed-size=3): the rider's feet
+ *
+ * Where a rider sits: the driver over the middle, a passenger behind.
+ */
+void
+craft_vehicle_seat(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	guint                    seat,
+	gdouble                 *out
+){
+	gdouble yaw = state->yaw * G_PI / 180.0;
+	gdouble back = (seat == 0) ? 0.0 : 0.7;
+
+	out[0] = state->pos[0] + sin(yaw) * back;
+	out[1] = state->pos[1] + spec->seat_height;
+	out[2] = state->pos[2] + cos(yaw) * back;
+}
+
+/* ── physics ─────────────────────────────────────────────────────────── */
+
+static void
+cell(
+	CraftVehicleProbe  probe,
+	gpointer           data,
+	gint               x,
+	gint               y,
+	gint               z,
+	CraftVehicleCell  *out
+){
+	memset(out, 0, sizeof(*out));
+	out->grip = 0.8;
+	out->speed = 1.0;
+	probe(x, y, z, out, data);
+	out->grip = isfinite(out->grip) ? CLAMP(out->grip, 0.0, 1.0) : 0.8;
+	out->speed = isfinite(out->speed) ? CLAMP(out->speed, 0.0, 1.25) : 1.0;
+	out->surface = isfinite(out->surface) ? CLAMP(out->surface, 0.0, 1.0) : 1.0;
+}
+
+/* hits: something solid inside the vehicle's box with its base at @p */
+static gboolean
+hits(
+	const CraftVehicleSpec *spec,
+	CraftVehicleProbe       probe,
+	gpointer                data,
+	const gdouble          *p
+){
+	gint x0 = (gint)floor(p[0] - spec->half_width + EPS);
+	gint x1 = (gint)floor(p[0] + spec->half_width - EPS);
+	gint y0 = (gint)floor(p[1] + EPS);
+	gint y1 = (gint)floor(p[1] + spec->height - EPS);
+	gint z0 = (gint)floor(p[2] - spec->half_width + EPS);
+	gint z1 = (gint)floor(p[2] + spec->half_width - EPS);
+	gint x;
+	gint y;
+	gint z;
+
+	for (y = y0; y <= y1; y++)
+		for (z = z0; z <= z1; z++)
+			for (x = x0; x <= x1; x++)
+			{
+				CraftVehicleCell c;
+
+				cell(probe, data, x, y, z, &c);
+				if (c.solid)
+					return TRUE;
+			}
+	return FALSE;
+}
+
+/* move_axis: moves along one axis; a one-block step is climbed when
+ * @climb; blocked, it reports the impact */
+static gdouble
+move_axis(
+	const CraftVehicleSpec *spec,
+	CraftVehicleState      *st,
+	CraftVehicleProbe       probe,
+	gpointer                data,
+	guint                   axis,
+	gdouble                 d,
+	gboolean                climb
+){
+	gdouble p[3];
+
+	if (d == 0.0)
+		return 0.0;
+	memcpy(p, st->pos, sizeof(p));
+	p[axis] += d;
+	if (!hits(spec, probe, data, p))
+	{
+		st->pos[axis] = p[axis];
+		return d;
+	}
+	if (climb && st->on_ground)
+	{
+		gdouble up[3];
+
+		memcpy(up, p, sizeof(up));
+		up[1] = floor(st->pos[1] + EPS) + 1.0;
+		if (up[1] - st->pos[1] <= 1.0 + EPS && !hits(spec, probe, data, up))
+		{
+			gdouble above[3];
+
+			memcpy(above, st->pos, sizeof(above));
+			above[1] = up[1];
+			if (!hits(spec, probe, data, above))
+			{
+				memcpy(st->pos, up, sizeof(up));
+				return d;
+			}
+		}
+	}
+	return 0.0;
+}
+
+/* the ground under the middle of the base */
+static void
+ground(
+	CraftVehicleProbe  probe,
+	gpointer           data,
+	const gdouble     *p,
+	CraftVehicleCell  *out
+){
+	cell(probe, data, (gint)floor(p[0]), (gint)floor(p[1] - 0.05), (gint)floor(p[2]), out);
+}
+
+static void
+vertical(
+	const CraftVehicleSpec *spec,
+	CraftVehicleState      *st,
+	CraftVehicleProbe       probe,
+	gpointer                data,
+	gdouble                 dt
+){
+	gdouble p[3];
+
+	st->vy = MAX(st->vy - GRAVITY * dt, -TERMINAL);
+	memcpy(p, st->pos, sizeof(p));
+	p[1] += st->vy * dt;
+	if (!hits(spec, probe, data, p))
+	{
+		st->pos[1] = p[1];
+		st->on_ground = FALSE;
+		return;
+	}
+	if (st->vy < 0.0)
+	{
+		/* landed: on top of the block the base reached */
+		st->pos[1] = floor(p[1] + EPS) + 1.0;
+		if (hits(spec, probe, data, st->pos))
+			st->pos[1] = p[1] - st->vy * dt;   /* (wedged: stay) */
+		if (-st->vy > CRASH_FALL)
+			st->crash = MAX(st->crash, -st->vy);
+		st->on_ground = TRUE;
+	}
+	st->vy = 0.0;
+}
+
+/* drive: throttle, brake and drag on @speed with @grip, capped at @top */
+static void
+drive(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *st,
+	const CraftVehicleInput *in,
+	gdouble                  grip,
+	gdouble                  top,
+	gdouble                  dt
+){
+	gdouble throttle = CLAMP(isfinite(in->throttle) ? in->throttle : 0.0, -1.0, 1.0);
+	gdouble v = st->speed;
+
+	if (spec->tank > 0 && st->fuel <= 0.0)
+		throttle = 0.0;
+	if (in->brake)
+	{
+		gdouble b = spec->brake * MAX(grip, 0.3) * dt;
+
+		v = (fabs(v) <= b) ? 0.0 : v - copysign(b, v);
+	}
+	else if (throttle > 0.0)
+		v += (v < 0.0) ? spec->brake * grip * throttle * dt : spec->accel * grip * throttle * dt;
+	else if (throttle < 0.0)
+		v += (v > 0.0) ? spec->brake * grip * throttle * dt : spec->accel * 0.5 * grip * throttle * dt;
+	/* coasting: rolling resistance; always: the air */
+	if (throttle == 0.0 && !in->brake)
+	{
+		gdouble r = ROLL_DRAG * MAX(grip, 0.3) * dt;
+
+		v = (fabs(v) <= r) ? 0.0 : v - copysign(r, v);
+	}
+	v -= copysign(MIN(fabs(v), AIR_DRAG * v * v * dt), v);
+	st->speed = CLAMP(v, -spec->reverse, top);
+}
+
+static void
+step_land(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *st,
+	const CraftVehicleInput *in,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	gdouble                  dt,
+	gboolean                 boat_on_land
+){
+	CraftVehicleCell under;
+	gdouble grip;
+	gdouble top;
+	gdouble yaw;
+	gdouble dx;
+	gdouble dz;
+	gdouble moved;
+	gdouble before = st->speed;
+	gdouble steer = CLAMP(isfinite(in->steer) ? in->steer : 0.0, -1.0, 1.0);
+
+	ground(probe, data, st->pos, &under);
+	grip = st->on_ground ? (under.water ? 0.3 : under.grip) : 0.0;
+	top = spec->max_speed * (under.water ? 0.25 : under.speed);
+	if (boat_on_land)
+	{
+		grip = st->on_ground ? 0.3 : 0.0;
+		top = 1.0;
+	}
+	drive(spec, st, in, grip, top, dt);
+	/* steering bites once moving, less on slippery ground */
+	if (fabs(st->speed) > 0.05)
+		st->yaw -= steer * spec->turn * CLAMP(fabs(st->speed) / 3.0, 0.0, 1.0) * ((st->speed < 0.0) ? -1.0 : 1.0) *
+		           (0.4 + 0.6 * grip) * dt;
+	yaw = st->yaw * G_PI / 180.0;
+	dx = -sin(yaw) * st->speed * dt;
+	dz = -cos(yaw) * st->speed * dt;
+	moved = fabs(move_axis(spec, st, probe, data, 0, dx, spec->climb > 0)) + 0.0;
+	moved += fabs(move_axis(spec, st, probe, data, 2, dz, spec->climb > 0));
+	/* a wall stopped it */
+	if (moved < (fabs(dx) + fabs(dz)) * 0.5 && fabs(before) > 0.5)
+	{
+		if (fabs(before) > CRASH_WALL)
+			st->crash = MAX(st->crash, fabs(before));
+		st->speed = -before * 0.15;
+	}
+	vertical(spec, st, probe, data, dt);
+	if (spec->tank > 0)
+		st->fuel = MAX(0.0, st->fuel - spec->burn * moved);
+}
+
+static void
+step_water(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *st,
+	const CraftVehicleInput *in,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	gdouble                  dt
+){
+	CraftVehicleCell here;
+	CraftVehicleCell below;
+	gint x = (gint)floor(st->pos[0]);
+	gint z = (gint)floor(st->pos[2]);
+	gint y = (gint)floor(st->pos[1] + 0.3);
+	gdouble waterline;
+	gdouble yaw;
+
+	cell(probe, data, x, y, z, &here);
+	cell(probe, data, x, y - 1, z, &below);
+	if (!here.water && !below.water)
+	{
+		step_land(spec, st, in, probe, data, dt, TRUE);
+		return;
+	}
+	/* afloat: it rides at its waterline, a quarter under the surface */
+	waterline = here.water ? y + here.surface : (y - 1) + below.surface;
+	st->vy += ((waterline - 0.25) - st->pos[1]) * 10.0 * dt;
+	st->vy *= MAX(0.0, 1.0 - 4.0 * dt);
+	drive(spec, st, in, 1.0, spec->max_speed, dt);
+	if (fabs(st->speed) > 0.05)
+		st->yaw -= CLAMP(isfinite(in->steer) ? in->steer : 0.0, -1.0, 1.0) * spec->turn *
+		           CLAMP(fabs(st->speed) / 2.0, 0.3, 1.0) * dt;
+	yaw = st->yaw * G_PI / 180.0;
+	{
+		gdouble before = st->speed;
+		gdouble dx = -sin(yaw) * st->speed * dt;
+		gdouble dz = -cos(yaw) * st->speed * dt;
+		gdouble moved = fabs(move_axis(spec, st, probe, data, 0, dx, FALSE)) +
+		                fabs(move_axis(spec, st, probe, data, 2, dz, FALSE));
+
+		if (moved < (fabs(dx) + fabs(dz)) * 0.5 && fabs(before) > 0.5)
+			st->speed = -before * 0.1;
+	}
+	{
+		gdouble p[3];
+
+		memcpy(p, st->pos, sizeof(p));
+		p[1] += st->vy * dt;
+		if (!hits(spec, probe, data, p))
+			st->pos[1] = p[1];
+		else
+			st->vy = 0.0;
+	}
+	st->on_ground = FALSE;
+}
+
+/* rail_at: a rail block carrying a cart whose base is at height @y */
+static gboolean
+rail_at(
+	CraftVehicleProbe  probe,
+	gpointer           data,
+	gint               x,
+	gint               y,
+	gint               z,
+	gboolean          *powered
+){
+	CraftVehicleCell c;
+
+	cell(probe, data, x, y - 1, z, &c);
+	if (powered != NULL)
+		*powered = c.rail && c.powered;
+	return c.rail;
+}
+
+static void
+step_rail(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *st,
+	const CraftVehicleInput *in,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	gdouble                  dt
+){
+	gint bx = (gint)floor(st->pos[0]);
+	gint by = (gint)floor(st->pos[1] + 0.05);
+	gint bz = (gint)floor(st->pos[2]);
+	gboolean powered = FALSE;
+	gint heading;
+	gint fx;
+	gint fz;
+	gdouble along;
+	gdouble v;
+	gdouble d;
+
+	if (!st->on_ground || !rail_at(probe, data, bx, by, bz, &powered))
+	{
+		step_land(spec, st, in, probe, data, dt, TRUE);
+		return;
+	}
+
+	/* 1. on the rail's axis: the heading snapped to a quarter turn, centred across */
+	heading = ((gint)lrint(st->yaw / 90.0) % 4 + 4) % 4;   /* 0 north (-z), 1 west (-x), 2 south, 3 east */
+	st->yaw = heading * 90.0;
+	fx = (heading == 1) ? -1 : (heading == 3) ? 1 : 0;
+	fz = (heading == 0) ? -1 : (heading == 2) ? 1 : 0;
+	if (fx != 0)
+		st->pos[2] = bz + 0.5;
+	else
+		st->pos[0] = bx + 0.5;
+
+	/* 2. speed: power pushes, a rider can shove, friction slows */
+	v = st->speed;
+	if (powered && v >= 0.0)
+		v += RAIL_POWER * dt;
+	if (isfinite(in->throttle) && in->throttle != 0.0)
+		v += CLAMP(in->throttle, -1.0, 1.0) * RAIL_PUSH * dt;
+	if (in->brake)
+		v = (fabs(v) <= spec->brake * dt) ? 0.0 : v - copysign(spec->brake * dt, v);
+	v = (fabs(v) <= RAIL_FRICTION * dt) ? 0.0 : v - copysign(RAIL_FRICTION * dt, v);
+	st->speed = CLAMP(v, -spec->max_speed, spec->max_speed);
+
+	/* 3. where the line goes past this cell's centre: on, up, down, turn or end */
+	d = st->speed * dt;
+	along = (fx != 0) ? (st->pos[0] - (bx + 0.5)) * fx : (st->pos[2] - (bz + 0.5)) * fz;
+	if (d != 0.0)
+	{
+		gint dir = (d > 0.0) ? 1 : -1;
+		gint nx = bx + fx * dir;
+		gint nz = bz + fz * dir;
+		gboolean ahead = rail_at(probe, data, nx, by, nz, NULL) || rail_at(probe, data, nx, by + 1, nz, NULL) ||
+		                 rail_at(probe, data, nx, by - 1, nz, NULL);
+
+		if (!ahead && along * dir < 0.0 && along * dir + fabs(d) >= 0.0)
+		{
+			/* reaching the centre with no rail ahead: turn, or stop there */
+			gint lx = fz;
+			gint lz = -fx;
+			gboolean left = rail_at(probe, data, bx + lx, by, bz + lz, NULL);
+			gboolean right = rail_at(probe, data, bx - lx, by, bz - lz, NULL);
+
+			st->pos[0] = bx + 0.5;
+			st->pos[2] = bz + 0.5;
+			if (left != right)
+			{
+				/* the cart keeps its speed round the bend, facing the way it goes */
+				gint turn = left ? 1 : 3;
+
+				if (dir < 0)
+					turn = (turn + 2) % 4;
+				st->yaw = ((heading + turn) % 4) * 90.0;
+				st->speed = fabs(st->speed);
+			}
+			else
+				st->speed = 0.0;
+			d = 0.0;
+		}
+	}
+	if (d != 0.0)
+	{
+		gdouble yaw = st->yaw * G_PI / 180.0;
+		gdouble before = st->speed;
+		gdouble moved = fabs(move_axis(spec, st, probe, data, 0, -sin(yaw) * d, TRUE)) +
+		                fabs(move_axis(spec, st, probe, data, 2, -cos(yaw) * d, TRUE));
+
+		if (moved < fabs(d) * 0.5)
+		{
+			if (fabs(before) > CRASH_WALL)
+				st->crash = MAX(st->crash, fabs(before));
+			st->speed = 0.0;
+		}
+	}
+	vertical(spec, st, probe, data, dt);
+}
+
+/**
+ * craft_vehicle_step:
+ * @spec: the vehicle
+ * @state: (inout): where it is and how it moves
+ * @input: what the driver does (all zero: nobody drives)
+ * @probe: (scope call): what is at a block
+ * @data: (closure): for @probe
+ * @dt: seconds (longer steps are split into steps of at most 1/20 s;
+ *   at most a second is simulated)
+ *
+ * One step of a vehicle's physics (see the top of this file).  The
+ * state's crash is the largest impact of this call (0: none).
+ */
+void
+craft_vehicle_step(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *state,
+	const CraftVehicleInput *input,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	gdouble                  dt
+){
+	g_return_if_fail(spec != NULL && state != NULL && input != NULL && probe != NULL);
+
+	state->crash = 0.0;
+	if (!isfinite(dt) || dt <= 0.0)
+		return;
+	/* Fix: CWE-1284 / CWE-190 — a position that is not a number or absurdly far
+	 * (hostile network input, a hand-edited file) would be cast to gint in the
+	 * probes (undefined behaviour) and spread NaN into the fuel: such a vehicle
+	 * does not move */
+	if (!isfinite(state->pos[0]) || !isfinite(state->pos[1]) || !isfinite(state->pos[2]) ||
+	    fabs(state->pos[0]) > 1.0e9 || fabs(state->pos[1]) > 1.0e9 || fabs(state->pos[2]) > 1.0e9)
+		return;
+	if (!isfinite(state->fuel))
+		state->fuel = 0.0;
+	dt = MIN(dt, 1.0);
+	if (!isfinite(state->speed))
+		state->speed = 0.0;
+	if (!isfinite(state->vy))
+		state->vy = 0.0;
+	if (!isfinite(state->yaw))
+		state->yaw = 0.0;
+	state->yaw = fmod(state->yaw, 360.0);
+	while (dt > 0.0)
+	{
+		gdouble h = MIN(dt, MAX_STEP);
+
+		switch (spec->mode)
+		{
+		case CRAFT_VEHICLE_WATER:
+			step_water(spec, state, input, probe, data, h);
+			break;
+		case CRAFT_VEHICLE_RAIL:
+			step_rail(spec, state, input, probe, data, h);
+			break;
+		default:
+			step_land(spec, state, input, probe, data, h, FALSE);
+			break;
+		}
+		dt -= h;
+	}
+}

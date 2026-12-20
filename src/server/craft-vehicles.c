@@ -1,0 +1,1495 @@
+/* craft-vehicles.c - vehicles on the server: putting them down, riding,
+ * the driver's moves checked, fuel, repairs, cargo, wrecks, and keeping
+ * them in vehicles.yaml
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ *   put down   using a vehicle's item puts it on the block looked at (a
+ *              boat on water, a minecart on rail), heading the way the
+ *              player looks: empty, or full in creative.
+ *   use        (INTERACT) sneaking: its cargo box opens; with its canister
+ *              held: a bucket's worth of fuel (1000 mB) in, the empty
+ *              canister back; with an iron ingot: a quarter of its health
+ *              back; otherwise the player gets in (the driver's seat, or
+ *              the passenger's of a two-seater).
+ *   driving    the driver's client steps the shared physics and sends
+ *              where the vehicle got to (VEHICLE_MOVE) each tick.  The
+ *              server keeps a credit of distance per driver (what the
+ *              top speed, on the best ground, earns each tick, saved up
+ *              for two seconds at most; moves sent in the same tick do
+ *              not earn another) and accepts a move only within it; the
+ *              path between the two positions must be free of solid
+ *              blocks (a thin wall is not skipped), the end must be in a
+ *              loaded chunk, the vehicle may only climb as far as it
+ *              drove (a step per block) and fall as fast as gravity;
+ *              with an empty tank only the coast of an engine that cut
+ *              out at top speed is left; fuel burns by the distance.
+ *              Anything else is answered with MOUNT carrying where the
+ *              server keeps it, and the client snaps back.  Riders sit in
+ *              its seats: their own MOVEs only turn their heads.
+ *   crashes    a driver reports the impacts its physics saw (a liar only
+ *              spares its own vehicle); they hurt the vehicle and, past
+ *              12 blocks a second, the riders; a motorcycle throws its
+ *              rider past 14.
+ *   wrecks     at no health a vehicle is gone: riders get out, cargo
+ *              spills; broken by a player's hand it drops its item,
+ *              wrecked any other way two iron ingots.
+ *   saving     every vehicle (in loaded areas and parked in unloaded
+ *              ones) goes to vehicles.yaml with its fuel, health and cargo
+ *              by item name; one whose area unloads is parked, not lost,
+ *              and comes back when its area is loaded again.
+ *
+ * Everything here runs on the thread of the region that owns the vehicle
+ * and its riders, but for loading, saving and parking: the global tick,
+ * while the regions rest.
+ */
+
+#include "craft-server-private.h"
+
+#include <math.h>
+#include <string.h>
+#include <yaml-glib.h>
+
+#define USE_REACH        (5.0)
+#define FILL_MB          (1000)
+#define MOVE_SLACK       (1.3)     /* × the top speed's reach between moves */
+#define MOVE_JITTER      (0.6)     /* blocks the credit starts with */
+#define MAX_WINDOW_TICKS (40)      /* the credit saves up this many ticks at most */
+#define CLIMB_START      (1.2)     /* blocks a driver may climb or drop right after getting in */
+#define CLIMB_CAP        (6.0)     /* the most climb credit a drive can save up */
+#define FALL_RATE        (52.0)    /* blocks per second a vehicle may fall (terminal speed 50) */
+#define SWEEP_STEP       (0.25)    /* blocks between the boxes tried along a move */
+#define MAX_SWEEP        (1024)    /* boxes tried along one move at most */
+#define CRASH_COOLDOWN   (10)      /* ticks between two impacts taken from a driver */
+#define MAX_CRASH        (50.0)    /* terminal speed: no impact is faster */
+#define RIDER_HURT_FROM  (12.0)
+#define THROWN_FROM      (14.0)
+#define MAX_PARKED       (4096)
+#define MAX_VEHICLES     (1024)    /* vehicles in one region */
+
+typedef struct
+{
+	gchar            *kind;
+	CraftVehicleState st;
+	gdouble           health;
+	GArray           *cargo;    /* (element-type CraftItemStack) slots by index */
+} Parked;
+
+static void
+parked_free(
+	gpointer data
+){
+	Parked *p = data;
+
+	g_free(p->kind);
+	if (p->cargo != NULL)
+		g_array_unref(p->cargo);
+	g_free(p);
+}
+
+/* ── setup ───────────────────────────────────────────────────────────── */
+
+/**
+ * craft_vehicles_init: (skip)
+ * @self: the server
+ * @error: return location for a #GError
+ *
+ * Reads data/vehicles.yaml and works out the ground table.
+ *
+ * Returns: whether the table loaded
+ */
+gboolean
+craft_vehicles_init(
+	CraftServer  *self,
+	GError      **error
+){
+	self->vehicle_table = craft_vehicle_table_load(NULL, error);
+	if (self->vehicle_table == NULL)
+		return FALSE;
+	self->vehicle_ground = craft_vehicle_ground_new(self->registry);
+	self->parked = g_ptr_array_new_with_free_func(parked_free);
+	return TRUE;
+}
+
+/**
+ * craft_vehicles_clear: (skip)
+ * @self: the server
+ */
+void
+craft_vehicles_clear(
+	CraftServer *self
+){
+	g_clear_pointer(&self->parked, g_ptr_array_unref);
+	g_clear_pointer(&self->vehicle_ground, craft_vehicle_ground_free);
+	g_clear_pointer(&self->vehicle_table, craft_vehicle_table_free);
+}
+
+/**
+ * craft_entity_tick_vehicle_ground: (skip)
+ * @ctx: a tick context
+ *
+ * Returns: (transfer none) (nullable): the server's ground table
+ */
+CraftVehicleGround *
+craft_entity_tick_vehicle_ground(
+	CraftEntityTick *ctx
+){
+	return (ctx != NULL && ctx->server != NULL) ? ctx->server->vehicle_ground : NULL;
+}
+
+/* ── helpers ─────────────────────────────────────────────────────────── */
+
+static CraftVehicle *
+vehicle_in(
+	CraftTickRegion *region,
+	guint            id
+){
+	CraftEntity *e = (id != 0) ? craft_region_find_entity(region, id) : NULL;
+
+	return (e != NULL && CRAFT_IS_VEHICLE(e) && !craft_entity_is_removed(e)) ? CRAFT_VEHICLE(e) : NULL;
+}
+
+static CraftSession *
+session_in(
+	CraftTickRegion *region,
+	guint            id
+){
+	guint i;
+
+	for (i = 0; id != 0 && i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (s->id == id)
+			return s;
+	}
+	return NULL;
+}
+
+/* count_vehicles: how many live vehicles a region ticks */
+static guint
+count_vehicles(
+	CraftTickRegion *region
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+
+		if (CRAFT_IS_VEHICLE(e) && !craft_entity_is_removed(e))
+			n++;
+	}
+	return n;
+}
+
+/* rider_of: the session in @seat of @v, but only when it agrees that it
+ * rides there; a seat held by anyone else (gone, in another region, or in
+ * another vehicle) is emptied.
+ *
+ * Fix: CWE-664 / CWE-362 (dangling session ids) — a seat keeping the id of
+ * a session that left or went to another vehicle or region would keep
+ * dragging that player to the seat (seat_riders), hold the seat for ever,
+ * or hurt/throw the wrong player; the seat must be confirmed by the
+ * rider's own record every time it is used */
+static CraftSession *
+rider_of(
+	CraftTickRegion *region,
+	CraftVehicle    *v,
+	guint            seat
+){
+	guint id = craft_vehicle_get_rider(v, seat);
+	CraftSession *r;
+
+	if (id == 0)
+		return NULL;
+	r = session_in(region, id);
+	if (r == NULL || r->vehicle != craft_entity_get_id(CRAFT_ENTITY(v)) || r->seat != seat)
+	{
+		craft_vehicle_set_rider(v, seat, 0);
+		return NULL;
+	}
+	return r;
+}
+
+static void
+say(
+	CraftSession *s,
+	const gchar  *text
+){
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", text));
+}
+
+/* send_mount: where the server keeps the rider's vehicle (0: on foot) */
+static void
+send_mount(
+	CraftSession *s,
+	CraftVehicle *v
+){
+	CraftVehicleState st;
+
+	if (v == NULL)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_MOUNT, "(ubdddd)", 0, FALSE, s->pos[0], s->pos[1],
+		                                              s->pos[2], s->yaw));
+		return;
+	}
+	craft_vehicle_get_state(v, &st);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_MOUNT, "(ubdddd)", craft_entity_get_id(CRAFT_ENTITY(v)),
+	                                              s->seat == 0, st.pos[0], st.pos[1], st.pos[2], st.yaw));
+}
+
+static void
+send_state(
+	CraftSession *s,
+	CraftVehicle *v
+){
+	const CraftVehicleSpec *spec = craft_vehicle_get_spec(v);
+
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_STATE, "(udddd)", craft_entity_get_id(CRAFT_ENTITY(v)),
+	                                              craft_vehicle_get_fuel(v), (gdouble)spec->tank,
+	                                              craft_entity_get_health(CRAFT_ENTITY(v)), spec->health));
+}
+
+/* box_clear: nothing solid in the vehicle's box at @p, shrunk by @inset
+ * on each side and @vinset at the base and the top (a hair: resting on a
+ * floor or against a wall is no overlap; the boxes tried along a move are
+ * shrunk more, see path_clear) */
+static gboolean
+box_clear(
+	CraftServer            *self,
+	CraftTickRegion        *region,
+	const CraftVehicleSpec *spec,
+	const gdouble          *p,
+	gdouble                 inset,
+	gdouble                 vinset
+){
+	CraftVehicleProbeData pd = { self->vehicle_ground, region->world };
+	gdouble hi = MIN(inset, spec->half_width - 0.01);
+	gdouble vi = MIN(vinset, spec->height * 0.5 - 0.01);
+	gint x0 = (gint)floor(p[0] - spec->half_width + hi);
+	gint x1 = (gint)floor(p[0] + spec->half_width - hi);
+	gint y0 = (gint)floor(p[1] + vi);
+	gint y1 = (gint)floor(p[1] + spec->height - vi);
+	gint z0 = (gint)floor(p[2] - spec->half_width + hi);
+	gint z1 = (gint)floor(p[2] + spec->half_width - hi);
+	gint x;
+	gint y;
+	gint z;
+
+	for (y = y0; y <= y1; y++)
+		for (z = z0; z <= z1; z++)
+			for (x = x0; x <= x1; x++)
+			{
+				CraftVehicleCell c;
+
+				craft_vehicle_ground_probe(x, y, z, &c, &pd);
+				if (c.solid)
+					return FALSE;
+			}
+	return TRUE;
+}
+
+/* leg_clear: the boxes along the straight line @a to @b are free */
+static gboolean
+leg_clear(
+	CraftServer            *self,
+	CraftTickRegion        *region,
+	const CraftVehicleSpec *spec,
+	const gdouble          *a,
+	const gdouble          *b
+){
+	gdouble len = sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]));
+	guint n = (guint)MIN(ceil(len / SWEEP_STEP), (gdouble)MAX_SWEEP);
+	guint k;
+
+	for (k = 1; k <= n; k++)
+	{
+		gdouble f = (gdouble)k / (gdouble)n;
+		gdouble p[3];
+
+		p[0] = a[0] + (b[0] - a[0]) * f;
+		p[1] = a[1] + (b[1] - a[1]) * f;
+		p[2] = a[2] + (b[2] - a[2]) * f;
+		/* half the width, so a wheel brushing a wall on a bend is no hit, but
+		 * any block in the way of the middle (a wall of one block) is */
+		if (!box_clear(self, region, spec, p, spec->half_width * 0.5, 0.15))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/* path_clear: the vehicle can get from @a to @b: up first and then across
+ * when it climbs (the physics steps up onto a block as it meets it), across
+ * first and then down when it drops (gravity acts after the move).
+ *
+ * Fix: CWE-367 / CWE-840 (moving through walls) — only the end of a move
+ * was tested, so a driver could jump any distance its credit allowed
+ * through a wall, a mountain or a floor: the way there is tried too */
+static gboolean
+path_clear(
+	CraftServer            *self,
+	CraftTickRegion        *region,
+	const CraftVehicleSpec *spec,
+	const gdouble          *a,
+	const gdouble          *b
+){
+	gdouble mid[3];
+
+	mid[0] = (b[1] > a[1]) ? a[0] : b[0];
+	mid[1] = (b[1] > a[1]) ? b[1] : a[1];
+	mid[2] = (b[1] > a[1]) ? a[2] : b[2];
+	return leg_clear(self, region, spec, a, mid) && leg_clear(self, region, spec, mid, b);
+}
+
+/* seat the riders of @v where its seats are now */
+static void
+seat_riders(
+	CraftTickRegion *region,
+	CraftVehicle    *v
+){
+	CraftVehicleState st;
+	guint seat;
+
+	craft_vehicle_get_state(v, &st);
+	for (seat = 0; seat < 2; seat++)
+	{
+		CraftSession *r = rider_of(region, v, seat);
+
+		if (r == NULL)
+			continue;
+		craft_vehicle_seat(craft_vehicle_get_spec(v), &st, seat, r->pos);
+		r->on_ground = TRUE;
+		r->fall_peak = r->pos[1];
+		r->moved = TRUE;
+	}
+}
+
+/**
+ * craft_vehicles_dismount: (skip)
+ * @self: the server
+ * @region: the rider's region
+ * @s: a rider
+ *
+ * Gets the player out beside the vehicle (its right, its left, or on
+ * top), on foot, and tells the client.
+ */
+void
+craft_vehicles_dismount(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v;
+
+	if (s->vehicle == 0)
+		return;
+	v = vehicle_in(region, s->vehicle);
+	/* Fix: CWE-639 / CWE-664 — only the seat's own rider empties it (a stale record
+	 * of the player must not throw out whoever sits there now, or move them) */
+	if (v != NULL && craft_vehicle_get_rider(v, s->seat) != s->id)
+		v = NULL;
+	if (v != NULL)
+	{
+		const CraftVehicleSpec *spec = craft_vehicle_get_spec(v);
+		CraftVehicleState st;
+		gdouble yaw;
+		gdouble side = spec->half_width + 0.6;
+		gint k;
+
+		craft_vehicle_set_rider(v, s->seat, 0);
+		craft_vehicle_get_state(v, &st);
+		yaw = st.yaw * G_PI / 180.0;
+		for (k = 0; k < 3; k++)
+		{
+			gdouble p[3];
+			gint bx;
+			gint by;
+			gint bz;
+
+			p[0] = st.pos[0] + ((k == 0) ? -cos(yaw) * side : (k == 1) ? cos(yaw) * side : 0.0);
+			p[1] = st.pos[1] + ((k == 2) ? spec->height : 0.0);
+			p[2] = st.pos[2] + ((k == 0) ? sin(yaw) * side : (k == 1) ? -sin(yaw) * side : 0.0);
+			bx = (gint)floor(p[0]);
+			by = (gint)floor(p[1] + 0.05);
+			bz = (gint)floor(p[2]);
+			/* Fix: CWE-367 (placing a player in the unknown) — beside the vehicle may be
+			 * a chunk this region has not got: air by default, so the player would
+			 * stand in a chunk nobody owns; only a loaded, free spot will do (and
+			 * the vehicle's own place, on top, is always loaded: it is validated) */
+			if (k != 2 && !lrg_voxel_world_has_chunk(region->world, bx >> CRAFT_CHUNK_SHIFT, by >> CRAFT_CHUNK_SHIFT,
+			                                          bz >> CRAFT_CHUNK_SHIFT))
+				continue;
+			if (k == 2 || (!lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(region->world, bx, by, bz)) &&
+			               !lrg_voxel_block_registry_is_collidable(self->registry,
+			                                                      lrg_voxel_world_get_voxel(region->world, bx, by + 1, bz))))
+			{
+				memcpy(s->pos, p, sizeof(p));
+				break;
+			}
+		}
+	}
+	s->vehicle = 0;
+	s->seat = 0;
+	s->fall_peak = s->pos[1];
+	s->airborne = FALSE;
+	s->moved = TRUE;
+	send_mount(s, NULL);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
+	                                              s->yaw, s->pitch));
+}
+
+/* ── wrecks ──────────────────────────────────────────────────────────── */
+
+/**
+ * craft_vehicles_destroyed: (skip)
+ * @ctx: the tick context
+ * @vehicle: a vehicle with no health left
+ *
+ * Gone: its riders get out, its cargo spills, and it leaves its item
+ * (broken by a player) or two iron ingots (wrecked).
+ */
+void
+craft_vehicles_destroyed(
+	CraftEntityTick *ctx,
+	CraftVehicle    *vehicle
+){
+	CraftServer *self;
+	CraftTickRegion *region;
+	CraftBlockEntity *cargo = craft_vehicle_get_cargo(vehicle);
+	CraftItemStack drop;
+	gdouble pos[3];
+	guint seat;
+
+	if (ctx == NULL || craft_entity_is_removed(CRAFT_ENTITY(vehicle)))
+		return;
+	self = ctx->server;
+	region = ctx->region;
+	for (seat = 0; seat < 2; seat++)
+	{
+		CraftSession *r = rider_of(region, vehicle, seat);
+
+		if (r != NULL)
+			craft_vehicles_dismount(self, region, r);
+		craft_vehicle_set_rider(vehicle, seat, 0);
+	}
+	craft_entity_get_position(CRAFT_ENTITY(vehicle), pos);
+	pos[1] += 0.5;
+	if (cargo != NULL)
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(cargo);
+		guint i;
+
+		for (i = 0; i < craft_inventory_get_size(inv); i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(inv, i);
+
+			if (!craft_item_stack_is_empty(st))
+			{
+				craft_region_spawn_item(self, region, pos, st, NULL);
+				/* Fix: CWE-672 / CWE-841 (item duplication) — what spilled is no longer in
+				 * the box: a window opened on it the same tick, or any holder of the
+				 * object, must not be able to take it a second time */
+				craft_inventory_set(inv, i, NULL);
+			}
+		}
+	}
+	memset(&drop, 0, sizeof(drop));
+	if (craft_vehicle_was_hit_by_player(vehicle))
+	{
+		drop.item = craft_item_registry_lookup(self->items, craft_vehicle_get_spec(vehicle)->name);
+		drop.count = 1;
+	}
+	else
+	{
+		drop.item = craft_item_registry_lookup(self->items, "iron_ingot");
+		drop.count = 2;
+	}
+	if (drop.item != CRAFT_ITEM_NONE)
+		craft_region_spawn_item(self, region, pos, &drop, NULL);
+	craft_entity_remove(CRAFT_ENTITY(vehicle));
+}
+
+/* ── putting one down ────────────────────────────────────────────────── */
+
+/**
+ * craft_vehicles_use_item: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player using what they hold
+ *
+ * When they hold a vehicle: puts it down on the block they look at (a
+ * boat on water, a minecart on rail), facing their way.
+ *
+ * Returns: whether the held item was a vehicle (the use is consumed)
+ */
+gboolean
+craft_vehicles_use_item(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+	const CraftItemDef *def = (held != NULL && !craft_item_stack_is_empty(held)) ? craft_item_registry_get(self->items, held->item) : NULL;
+	const CraftVehicleSpec *spec = (def != NULL && self->vehicle_table != NULL) ? craft_vehicle_table_lookup(self->vehicle_table, def->name) : NULL;
+	gdouble yaw;
+	gdouble pitch;
+	gdouble eye[3];
+	gdouble dir[3];
+	gdouble t;
+
+	if (spec == NULL)
+		return FALSE;
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || s->vehicle != 0)
+		return TRUE;
+	yaw = s->yaw * G_PI / 180.0;
+	pitch = s->pitch * G_PI / 180.0;
+	eye[0] = s->pos[0];
+	eye[1] = s->pos[1] + 1.62;
+	eye[2] = s->pos[2];
+	dir[0] = -sin(yaw) * cos(pitch);
+	dir[1] = sin(pitch);
+	dir[2] = -cos(yaw) * cos(pitch);
+	for (t = 0.0; t <= USE_REACH; t += 0.05)
+	{
+		gint c[3] = { (gint)floor(eye[0] + dir[0] * t), (gint)floor(eye[1] + dir[1] * t), (gint)floor(eye[2] + dir[2] * t) };
+		CraftVehicleCell cell;
+		CraftVehicleProbeData pd = { self->vehicle_ground, region->world };
+		CraftVehicleState st;
+		g_autoptr(CraftVehicle) v = NULL;
+
+		if (!lrg_voxel_world_has_chunk(region->world, c[0] >> CRAFT_CHUNK_SHIFT, c[1] >> CRAFT_CHUNK_SHIFT, c[2] >> CRAFT_CHUNK_SHIFT))
+			return TRUE;
+		craft_vehicle_ground_probe(c[0], c[1], c[2], &cell, &pd);
+		if (!cell.solid && !(cell.water && spec->mode == CRAFT_VEHICLE_WATER))
+			continue;
+		/* boats go on water, carts on rails, the rest on anything solid */
+		if ((spec->mode == CRAFT_VEHICLE_RAIL && !cell.rail) || (spec->mode == CRAFT_VEHICLE_WATER && !cell.water && !cell.solid))
+		{
+			say(s, (spec->mode == CRAFT_VEHICLE_RAIL) ? "A minecart goes on a rail." : "Put it down on water or the ground.");
+			return TRUE;
+		}
+		memset(&st, 0, sizeof(st));
+		st.pos[0] = c[0] + 0.5;
+		st.pos[1] = cell.water ? c[1] + cell.surface - 0.25 : c[1] + 1.0;
+		st.pos[2] = c[2] + 0.5;
+		/* a quarter turn of the player's heading for carts, the heading for the rest */
+		st.yaw = (spec->mode == CRAFT_VEHICLE_RAIL) ? lrint(s->yaw / 90.0) * 90.0 : s->yaw;
+		st.on_ground = !cell.water;
+		st.fuel = (s->mode == CRAFT_GAME_MODE_CREATIVE) ? spec->tank : 0.0;
+		if (!box_clear(self, region, spec, st.pos, 0.05, 0.05))
+		{
+			say(s, "There is no room for it there.");
+			return TRUE;
+		}
+		/* Fix: CWE-770 (allocation without limits) — the cap counted every entity of the
+		 * region (items and mobs too), so it neither bounded the vehicles nor let
+		 * a full region of drops be told apart from one full of vehicles: count
+		 * the vehicles, and refuse the item (kept in the hand) at the limit */
+		if (count_vehicles(region) >= MAX_VEHICLES)
+		{
+			say(s, "There are too many vehicles here.");
+			return TRUE;
+		}
+		v = craft_vehicle_new(spec, self->items);
+		craft_vehicle_set_state(v, &st);
+		craft_region_spawn(self, region, CRAFT_ENTITY(v));
+		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+		{
+			CraftItemStack left = *held;
+
+			left.count--;
+			craft_inventory_set(s->inventory, s->selected, left.count > 0 ? &left : NULL);
+			s->inv_dirty = TRUE;
+		}
+		return TRUE;
+	}
+	return TRUE;
+}
+
+/* ── using one ───────────────────────────────────────────────────────── */
+
+/**
+ * craft_vehicles_interact: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: the player
+ * @id: the vehicle's entity id
+ * @sneak: the player sneaks (opens its cargo box)
+ *
+ * Fuel in, a repair, the cargo box, or getting in (see the top of the
+ * file).
+ */
+void
+craft_vehicles_interact(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	guint            id,
+	gboolean         sneak
+){
+	CraftVehicle *v = vehicle_in(region, id);
+	const CraftVehicleSpec *spec;
+	const CraftItemStack *held;
+	const CraftItemDef *def;
+	gdouble pos[3];
+	gdouble d;
+
+	if (v == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || s->vehicle != 0)
+		return;
+	spec = craft_vehicle_get_spec(v);
+	craft_entity_get_position(CRAFT_ENTITY(v), pos);
+	d = sqrt((pos[0] - s->pos[0]) * (pos[0] - s->pos[0]) + (pos[1] - s->pos[1]) * (pos[1] - s->pos[1]) +
+	         (pos[2] - s->pos[2]) * (pos[2] - s->pos[2]));
+	if (d > USE_REACH + spec->half_width)
+		return;
+	held = craft_inventory_get(s->inventory, s->selected);
+	def = (held != NULL && !craft_item_stack_is_empty(held)) ? craft_item_registry_get(self->items, held->item) : NULL;
+
+	/* 1. sneaking: its cargo box, whatever is held */
+	if (sneak)
+	{
+		if (craft_vehicle_get_cargo(v) == NULL)
+		{
+			say(s, "It has no cargo box.");
+			return;
+		}
+		s->container_open = TRUE;
+		s->container_vehicle = id;
+		s->container[0] = (gint)floor(pos[0]);
+		s->container[1] = (gint)floor(pos[1]);
+		s->container[2] = (gint)floor(pos[2]);
+		craft_player_send_container(self, region, s);
+		return;
+	}
+	/* 2. its fuel's canister: a bucket's worth in */
+	if (def != NULL && spec->fuel != NULL && g_strcmp0(def->name, spec->fuel) == 0)
+	{
+		CraftItemStack empty = { craft_item_registry_lookup(self->items, "canister"), 1, 0 };
+		CraftItemStack left = *held;
+
+		if (craft_vehicle_get_fuel(v) + FILL_MB > spec->tank)
+		{
+			say(s, "The tank is full.");
+			return;
+		}
+		craft_vehicle_add_fuel(v, FILL_MB);
+		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+		{
+			left.count--;
+			craft_inventory_set(s->inventory, s->selected, left.count > 0 ? &left : NULL);
+			if (empty.item != CRAFT_ITEM_NONE && !craft_inventory_add(s->inventory, &empty))
+				craft_region_spawn_item(self, region, s->pos, &empty, NULL);
+			s->inv_dirty = TRUE;
+		}
+		send_state(s, v);
+		return;
+	}
+	/* 3. an iron ingot: a quarter of its health back */
+	if (def != NULL && g_strcmp0(def->name, "iron_ingot") == 0 && craft_entity_get_health(CRAFT_ENTITY(v)) < spec->health)
+	{
+		CraftItemStack left = *held;
+
+		craft_entity_set_health(CRAFT_ENTITY(v), MIN(spec->health, craft_entity_get_health(CRAFT_ENTITY(v)) + spec->health / 4.0));
+		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+		{
+			left.count--;
+			craft_inventory_set(s->inventory, s->selected, left.count > 0 ? &left : NULL);
+			s->inv_dirty = TRUE;
+		}
+		send_state(s, v);
+		return;
+	}
+	/* 4. in: the driver's seat, or the passenger's (a seat counts as taken only
+	 * when its rider agrees: see rider_of) */
+	if (rider_of(region, v, 0) == NULL)
+		s->seat = 0;
+	else if (spec->seats > 1 && rider_of(region, v, 1) == NULL)
+		s->seat = 1;
+	else
+	{
+		say(s, "There is no room in it.");
+		return;
+	}
+	craft_vehicle_set_rider(v, s->seat, s->id);
+	s->vehicle = id;
+	/* Fix: CWE-770 / CWE-840 — the move credits start small: a driver earns what
+	 * the vehicle can cover from now on, not what it could have covered
+	 * while the player was somewhere else; a tank that is empty has no
+	 * coast to roll */
+	s->vehicle_tick = region->ticks;
+	s->vehicle_credit[0] = MOVE_JITTER;
+	s->vehicle_credit[1] = CLIMB_START;
+	s->vehicle_credit[2] = CLIMB_START;
+	s->vehicle_coast = (spec->tank == 0 || craft_vehicle_get_fuel(v) > 0.0) ? craft_vehicle_coast_distance(spec) : 0.0;
+	s->vehicle_rejects = 0;
+	seat_riders(region, v);
+	send_mount(s, v);
+	send_state(s, v);
+}
+
+/**
+ * craft_vehicles_use_pump: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player using a fuel pump
+ * @x: the pump's block X
+ * @y: its Y
+ * @z: its Z
+ *
+ * Fills the player's vehicle (or, on foot, the nearest within five
+ * blocks of the pump that burns what it holds) from the pump.
+ *
+ * Returns: whether any fuel went in (otherwise the pump's window opens)
+ */
+gboolean
+craft_vehicles_use_pump(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
+	const gchar *fluid;
+	CraftVehicle *best = NULL;
+	gdouble best_d = 25.0;
+	guint i;
+
+	(void)self;
+	if (be == NULL || !CRAFT_IS_TANK(be))
+		return FALSE;
+	fluid = craft_tank_get_fluid(CRAFT_TANK(be));
+	if (fluid == NULL)
+		return FALSE;
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		const CraftVehicleSpec *spec;
+		gdouble p[3];
+		gdouble d;
+
+		if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e))
+			continue;
+		spec = craft_vehicle_get_spec(CRAFT_VEHICLE(e));
+		if (spec->fluid == NULL || g_strcmp0(spec->fluid, fluid) != 0 || craft_vehicle_get_fuel(CRAFT_VEHICLE(e)) >= spec->tank)
+			continue;
+		craft_entity_get_position(e, p);
+		d = (p[0] - x - 0.5) * (p[0] - x - 0.5) + (p[1] - y) * (p[1] - y) + (p[2] - z - 0.5) * (p[2] - z - 0.5);
+		if (craft_entity_get_id(e) == s->vehicle)
+			d = 0.0;
+		if (d <= best_d)
+		{
+			best_d = d;
+			best = CRAFT_VEHICLE(e);
+		}
+	}
+	if (best == NULL)
+		return FALSE;
+	{
+		const CraftVehicleSpec *spec = craft_vehicle_get_spec(best);
+		guint room = (guint)floor(spec->tank - craft_vehicle_get_fuel(best));
+		guint took = craft_tank_drain(CRAFT_TANK(be), fluid, room);
+		g_autofree gchar *line = NULL;
+
+		craft_vehicle_add_fuel(best, took);
+		line = g_strdup_printf("Pumped %u mB of %s into the %s.", took, fluid, spec->label);
+		say(s, line);
+		if (s->vehicle == craft_entity_get_id(CRAFT_ENTITY(best)))
+			send_state(s, best);
+		return took > 0;
+	}
+}
+
+/**
+ * craft_session_container: (skip)
+ * @region: the player's region
+ * @s: a player
+ *
+ * Returns: (transfer none) (nullable): the block entity of the player's
+ *   open window: a block's, or a vehicle's cargo box
+ */
+CraftBlockEntity *
+craft_session_container(
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v;
+
+	if (!s->container_open)
+		return NULL;
+	if (s->container_vehicle == 0)
+		return craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]);
+	v = vehicle_in(region, s->container_vehicle);
+	return (v != NULL) ? craft_vehicle_get_cargo(v) : NULL;
+}
+
+/* ── driving ─────────────────────────────────────────────────────────── */
+
+/**
+ * craft_vehicles_move: (skip)
+ * @self: the server
+ * @region: the driver's region
+ * @s: the driver
+ * @body: VEHICLE_MOVE's `(uddddd)`: id, x, y, z, yaw, the impact seen
+ *
+ * A driver's move, checked (see the top of the file).
+ */
+void
+craft_vehicles_move(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	GVariant        *body
+){
+	CraftVehicle *v;
+	const CraftVehicleSpec *spec;
+	CraftVehicleState st;
+	guint id;
+	gdouble p[3];
+	gdouble yaw;
+	gdouble crash;
+	gdouble seconds;
+	gdouble rate;
+	gdouble top;
+	gdouble h;
+	gdouble dy;
+	gdouble climb;
+	guint64 elapsed;
+	gboolean ok;
+	gboolean afloat = FALSE;
+	gboolean had_fuel;
+
+	g_variant_get(body, "(uddddd)", &id, &p[0], &p[1], &p[2], &yaw, &crash);
+	v = vehicle_in(region, id);
+	if (v == NULL || s->vehicle != id || s->seat != 0 || craft_vehicle_get_rider(v, 0) != s->id || s->dead)
+		return;
+	spec = craft_vehicle_get_spec(v);
+	craft_vehicle_get_state(v, &st);
+	rate = (gdouble)MAX(self->tick_rate, 1u);
+	top = craft_vehicle_top_speed(spec);
+
+	/* 1. the credits: what the ticks since the last move earn.  A move in the
+	 * same tick as the last earns nothing.
+	 *
+	 * Fix: CWE-770 / CWE-799 (no limit on the rate of moves; speed hack) — every
+	 * move used to get a window of at least one tick plus a fixed slack, however
+	 * many came in the same tick: 25 packets a tick (500 a second is allowed)
+	 * made a vehicle 25 times faster than its top speed, and the same slack
+	 * let it climb 1.2 blocks per packet through the air.  Now the distance
+	 * a driver may cover is a credit that grows with time, is spent by the
+	 * moves, and is saved up for MAX_WINDOW_TICKS at most */
+	elapsed = (region->ticks > s->vehicle_tick) ? region->ticks - s->vehicle_tick : 0;
+	elapsed = MIN(elapsed, (guint64)MAX_WINDOW_TICKS);
+	seconds = (gdouble)elapsed / rate;
+	s->vehicle_tick = region->ticks;
+	s->vehicle_credit[0] = MIN(s->vehicle_credit[0] + top * MOVE_SLACK * seconds,
+	                           top * MOVE_SLACK * (MAX_WINDOW_TICKS / rate) + MOVE_JITTER);
+	s->vehicle_credit[2] = MIN(s->vehicle_credit[2] + FALL_RATE * seconds, FALL_RATE * (MAX_WINDOW_TICKS / rate) + CLIMB_START);
+
+	/* 2. the numbers: finite, and no further than the credit */
+	ok = isfinite(p[0]) && isfinite(p[1]) && isfinite(p[2]) && isfinite(yaw);
+	h = ok ? sqrt((p[0] - st.pos[0]) * (p[0] - st.pos[0]) + (p[2] - st.pos[2]) * (p[2] - st.pos[2])) : 0.0;
+	dy = ok ? p[1] - st.pos[1] : 0.0;
+	ok = ok && h <= s->vehicle_credit[0];
+	ok = ok && fabs(p[0]) <= self->level->border && fabs(p[2]) <= self->level->border &&
+	     p[1] >= self->level->min_y && p[1] <= self->level->max_y + 1;
+
+	/* 3. up: a vehicle gets up only by driving up a step, a block of height
+	 * for a block driven; a boat rides the water's surface up and down.
+	 *
+	 * Fix: CWE-840 (flying) — see above: the climb is a credit that only
+	 * driving earns */
+	if (ok && spec->mode == CRAFT_VEHICLE_WATER)
+	{
+		CraftVehicleProbeData pd = { self->vehicle_ground, region->world };
+		CraftVehicleCell here;
+		CraftVehicleCell below;
+		gint bx = (gint)floor(p[0]);
+		gint by = (gint)floor(p[1] + 0.3);
+		gint bz = (gint)floor(p[2]);
+
+		if (lrg_voxel_world_has_chunk(region->world, bx >> CRAFT_CHUNK_SHIFT, by >> CRAFT_CHUNK_SHIFT, bz >> CRAFT_CHUNK_SHIFT))
+		{
+			craft_vehicle_ground_probe(bx, by, bz, &here, &pd);
+			craft_vehicle_ground_probe(bx, by - 1, bz, &below, &pd);
+			afloat = here.water || below.water;
+		}
+	}
+	climb = s->vehicle_credit[1] + h;
+	ok = ok && (dy <= 0.0 || afloat || dy <= climb);
+	ok = ok && dy >= -s->vehicle_credit[2];
+	/* and a vehicle that went up stands on what it went up onto: no hovering
+	 * (the physics only lifts a vehicle onto the top of a block it met) */
+	if (ok && dy > 0.0 && !afloat)
+	{
+		gdouble below[3];
+
+		below[0] = p[0];
+		below[1] = p[1] - 0.15;
+		below[2] = p[2];
+		ok = !box_clear(self, region, spec, below, 0.05, 0.05);
+	}
+
+	/* 4. an empty tank coasts, but only as far as an engine that cut out at top
+	 * speed rolls.
+	 *
+	 * Fix: CWE-840 (driving with no fuel) — a tankless move used to be allowed up to
+	 * 0.6 blocks, per packet: unlimited moves of 0.6 blocks drove an empty
+	 * vehicle anywhere.  The coast is one budget, refilled only while there
+	 * is fuel */
+	had_fuel = (spec->tank == 0 || st.fuel > 0.0);
+	ok = ok && (had_fuel || h <= s->vehicle_coast);
+
+	/* 5. the world: a loaded chunk, the box free at the end, and a free way there */
+	ok = ok && lrg_voxel_world_has_chunk(region->world, (gint)floor(p[0]) >> CRAFT_CHUNK_SHIFT,
+	                                     (gint)floor(p[1]) >> CRAFT_CHUNK_SHIFT, (gint)floor(p[2]) >> CRAFT_CHUNK_SHIFT);
+	if (ok)
+	{
+		gboolean clear = box_clear(self, region, spec, p, 0.05, 0.05) && path_clear(self, region, spec, st.pos, p);
+
+		if (!clear)
+		{
+			/* a refused way costs the credit it asked for, so a flood of them
+			 * (each takes the server a walk through the world) runs dry */
+			s->vehicle_credit[0] = MAX(s->vehicle_credit[0] - h, 0.0);
+			ok = FALSE;
+		}
+	}
+	if (!ok)
+	{
+		s->vehicle_rejects++;
+		send_mount(s, v);
+		return;
+	}
+
+	/* 6. accepted: spend the credits, burn the fuel, move the vehicle */
+	s->vehicle_rejects = 0;
+	s->vehicle_credit[0] -= h;
+	s->vehicle_credit[1] = MAX(MIN(s->vehicle_credit[1] + h, CLIMB_CAP) - MAX(dy, 0.0), 0.0);
+	s->vehicle_credit[2] -= MAX(-dy, 0.0);
+	if (spec->tank > 0)
+	{
+		if (had_fuel)
+			s->vehicle_coast = craft_vehicle_coast_distance(spec);
+		else
+			s->vehicle_coast = MAX(s->vehicle_coast - h, 0.0);
+		st.fuel = MAX(0.0, st.fuel - spec->burn * h);
+	}
+	memcpy(st.pos, p, sizeof(p));
+	st.yaw = fmod(yaw, 360.0);
+	craft_vehicle_set_state(v, &st);
+	seat_riders(region, v);
+
+	/* 7. impacts the driver's physics saw: no faster than anything falls, and
+	 * not more often than every CRASH_COOLDOWN ticks.
+	 *
+	 * Fix: CWE-770 / CWE-863 (a driver hurting its passenger) — an impact is the
+	 * client's word: 60 in every packet killed the passenger (and the vehicle)
+	 * at once, whatever the vehicle's speed.  It is capped at terminal speed
+	 * and counted once per CRASH_COOLDOWN ticks */
+	if (isfinite(crash) && crash > 6.0 &&
+	    (region->ticks < s->vehicle_crash_tick || region->ticks - s->vehicle_crash_tick >= CRASH_COOLDOWN))
+	{
+		CraftEntityTick ctx;
+		guint seat;
+
+		s->vehicle_crash_tick = region->ticks;
+		ctx.server = self;
+		ctx.region = region;
+		ctx.dt = 1.0 / rate;
+		crash = MIN(crash, MAX_CRASH);
+		for (seat = 0; seat < 2; seat++)
+		{
+			CraftSession *r = rider_of(region, v, seat);
+
+			if (r != NULL && crash > RIDER_HURT_FROM)
+				craft_player_hurt(self, region, r, (crash - RIDER_HURT_FROM) * 0.5);
+			if (r != NULL && spec->mode == CRAFT_VEHICLE_LAND && spec->seats == 1 && spec->half_width < 0.5 &&
+			    crash > THROWN_FROM && r->vehicle != 0)
+				craft_vehicles_dismount(self, region, r);
+		}
+		craft_vehicle_set_hit_by_player(v, FALSE);
+		craft_entity_hurt(CRAFT_ENTITY(v), &ctx, (crash - 6.0) * 1.5 * spec->mass / 300.0, 0);
+	}
+}
+
+/**
+ * craft_vehicles_session_tick: (skip)
+ * @self: the server
+ * @region: the rider's region
+ * @s: a player
+ *
+ * Each tick for a rider: out if the vehicle is gone or they died; the
+ * fuel and health shown once a second.
+ */
+void
+craft_vehicles_session_tick(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v;
+
+	if (s->vehicle == 0)
+		return;
+	v = vehicle_in(region, s->vehicle);
+	if (v == NULL || s->dead || craft_vehicle_get_rider(v, s->seat) != s->id)
+	{
+		if (v != NULL && craft_vehicle_get_rider(v, s->seat) == s->id)
+			craft_vehicle_set_rider(v, s->seat, 0);
+		s->vehicle = 0;
+		s->seat = 0;
+		send_mount(s, NULL);
+		return;
+	}
+	/* a passenger rides along as the driver moves (or the cart rolls) */
+	seat_riders(region, v);
+	if ((region->ticks + s->id) % MAX(self->tick_rate, 1u) == 0)
+		send_state(s, v);
+}
+
+/**
+ * craft_vehicles_session_left: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player leaving (disconnecting)
+ *
+ * Their seat is free again.
+ */
+void
+craft_vehicles_session_left(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v;
+
+	(void)self;
+	if (s->vehicle == 0)
+		return;
+	v = vehicle_in(region, s->vehicle);
+	if (v != NULL && craft_vehicle_get_rider(v, s->seat) == s->id)
+		craft_vehicle_set_rider(v, s->seat, 0);
+	s->vehicle = 0;
+}
+
+/**
+ * craft_vehicles_reconcile: (skip)
+ * @self: the server
+ *
+ * Makes every seat and every rider agree after the regions were
+ * regrouped (global tick, the regions rest): a seat whose session is gone,
+ * rides something else or sits in another region than the vehicle is
+ * emptied; a player whose vehicle is gone, in another region or no longer
+ * theirs is back on foot (and told).
+ *
+ * Fix: CWE-664 / CWE-362 (dangling session ids across regions) — a vehicle and
+ * its riders can be ticked by different regions after a split or merge, or
+ * the vehicle can be parked or wrecked in another region's tick; each side
+ * kept the other's id for ever (a seat that is never free, a player dragged
+ * back into a vehicle they left, a rider id of a session freed long ago)
+ */
+void
+craft_vehicles_reconcile(
+	CraftServer *self
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint i;
+	guint j;
+
+	/* 1. seats: the rider must be a session of the vehicle's region that says so */
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		for (j = 0; j < r->entities->len; j++)
+		{
+			CraftEntity *e = g_ptr_array_index(r->entities, j);
+			guint seat;
+
+			if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e))
+				continue;
+			for (seat = 0; seat < 2; seat++)
+			{
+				guint rider = craft_vehicle_get_rider(CRAFT_VEHICLE(e), seat);
+				CraftSession *s = (rider != 0) ? g_hash_table_lookup(self->sessions, GUINT_TO_POINTER(rider)) : NULL;
+
+				if (rider != 0 && (s == NULL || s->region != r || s->vehicle != craft_entity_get_id(e) || s->seat != seat))
+					craft_vehicle_set_rider(CRAFT_VEHICLE(e), seat, 0);
+			}
+		}
+	}
+
+	/* 2. players: the vehicle must be in their region and hold them in the seat */
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+		CraftEntity *e = (s->vehicle != 0 && s->region != NULL) ? craft_region_find_entity(s->region, s->vehicle) : NULL;
+
+		if (s->vehicle == 0)
+			continue;
+		if (e != NULL && CRAFT_IS_VEHICLE(e) && s->seat < 2 && craft_vehicle_get_rider(CRAFT_VEHICLE(e), s->seat) == s->id)
+			continue;
+		s->vehicle = 0;
+		s->seat = 0;
+		s->fall_peak = s->pos[1];
+		s->airborne = FALSE;
+		send_mount(s, NULL);
+	}
+}
+
+/* ── parking and saving (the global tick) ────────────────────────────── */
+
+static Parked *
+park_record(
+	CraftServer  *self,
+	CraftVehicle *v
+){
+	Parked *p = g_new0(Parked, 1);
+	CraftBlockEntity *cargo = craft_vehicle_get_cargo(v);
+
+	p->kind = g_strdup(craft_vehicle_get_spec(v)->name);
+	craft_vehicle_get_state(v, &p->st);
+	p->st.speed = 0.0;
+	p->st.vy = 0.0;
+	p->health = craft_entity_get_health(CRAFT_ENTITY(v));
+	p->cargo = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
+	if (cargo != NULL)
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(cargo);
+		guint i;
+
+		for (i = 0; i < craft_inventory_get_size(inv); i++)
+			g_array_append_val(p->cargo, *craft_inventory_get(inv, i));
+	}
+	(void)self;
+	return p;
+}
+
+static CraftVehicle *
+unpark(
+	CraftServer  *self,
+	const Parked *p
+){
+	const CraftVehicleSpec *spec = craft_vehicle_table_lookup(self->vehicle_table, p->kind);
+	CraftVehicle *v;
+	CraftBlockEntity *cargo;
+
+	if (spec == NULL)
+		return NULL;
+	v = craft_vehicle_new(spec, self->items);
+	craft_vehicle_set_state(v, &p->st);
+	craft_entity_set_health(CRAFT_ENTITY(v), CLAMP(p->health, 1.0, spec->health));
+	cargo = craft_vehicle_get_cargo(v);
+	if (cargo != NULL && p->cargo != NULL)
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(cargo);
+		guint i;
+
+		for (i = 0; i < p->cargo->len && i < craft_inventory_get_size(inv); i++)
+		{
+			const CraftItemStack *st = &g_array_index(p->cargo, CraftItemStack, i);
+
+			if (!craft_item_stack_is_empty(st))
+				craft_inventory_set(inv, i, st);
+		}
+	}
+	return v;
+}
+
+/**
+ * craft_vehicles_park: (skip)
+ * @self: the server
+ * @vehicle: a vehicle whose area has no region any more
+ *
+ * Keeps it (in vehicles.yaml at the next save) until its area is loaded
+ * again (global tick).
+ */
+void
+craft_vehicles_park(
+	CraftServer  *self,
+	CraftVehicle *vehicle
+){
+	if (self->parked == NULL || self->parked->len >= MAX_PARKED)
+	{
+		/* the list is full: this one (and its cargo) is lost, not duplicated */
+		g_warning("vehicles: %u are parked already, a %s is lost", MAX_PARKED, craft_vehicle_get_spec(vehicle)->name);
+		return;
+	}
+	craft_vehicle_set_rider(vehicle, 0, 0);
+	craft_vehicle_set_rider(vehicle, 1, 0);
+	g_ptr_array_add(self->parked, park_record(self, vehicle));
+}
+
+/**
+ * craft_vehicles_unpark: (skip)
+ * @self: the server
+ *
+ * Parked vehicles whose area a region owns again go back into it, once
+ * the chunk under them is loaded (global tick).
+ */
+void
+craft_vehicles_unpark(
+	CraftServer *self
+){
+	guint i;
+
+	for (i = 0; self->parked != NULL && i < self->parked->len;)
+	{
+		Parked *p = g_ptr_array_index(self->parked, i);
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *owner;
+		CraftVehicle *v;
+
+		craft_chunk_pos_from_block((gint)floor(p->st.pos[0]), (gint)floor(p->st.pos[1] - 0.5), (gint)floor(p->st.pos[2]), &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		owner = g_hash_table_lookup(self->section_owner, &skey);
+		/* Fix: CWE-770 — a region already full of vehicles keeps the rest parked, so
+		 * the cap of craft_vehicles_use_item() holds for what comes back too */
+		if (owner == NULL || !lrg_voxel_world_has_chunk(owner->world, c.x, c.y, c.z) ||
+		    count_vehicles(owner) >= MAX_VEHICLES)
+		{
+			i++;
+			continue;
+		}
+		v = unpark(self, p);
+		if (v != NULL)
+		{
+			craft_region_spawn(self, owner, CRAFT_ENTITY(v));
+			g_object_unref(v);
+		}
+		g_ptr_array_remove_index_fast(self->parked, i);
+	}
+}
+
+/* quoted: @text as a YAML double-quoted scalar.
+ *
+ * Fix: CWE-74 / CWE-93 (injection into a data file) — names went into
+ * vehicles.yaml as they are; one with a newline, a quote or a colon (a mod's
+ * item, a hand-edited table) would add keys or break the file */
+static void
+quoted(
+	GString     *out,
+	const gchar *text
+){
+	const gchar *c;
+
+	g_string_append_c(out, '"');
+	for (c = text; *c != '\0'; c++)
+	{
+		if (*c == '"' || *c == '\\')
+			g_string_append_printf(out, "\\%c", *c);
+		else if ((guchar)*c < 0x20 || *c == 0x7f)
+			g_string_append_printf(out, "\\x%02x", (guint)(guchar)*c);
+		else
+			g_string_append_c(out, *c);
+	}
+	g_string_append_c(out, '"');
+}
+
+static void
+append_record(
+	CraftServer  *self,
+	GString      *text,
+	const Parked *p
+){
+	guint i;
+
+	g_string_append(text, "  - kind: ");
+	quoted(text, p->kind);
+	g_string_append_printf(text, "\n    pos: [%.4f, %.4f, %.4f]\n    yaw: %.3f\n    fuel: %.1f\n    health: %.2f\n",
+	                       p->st.pos[0], p->st.pos[1], p->st.pos[2], p->st.yaw, p->st.fuel, p->health);
+	g_string_append(text, "    cargo:\n");
+	for (i = 0; p->cargo != NULL && i < p->cargo->len; i++)
+	{
+		const CraftItemStack *st = &g_array_index(p->cargo, CraftItemStack, i);
+		const CraftItemDef *def;
+
+		if (craft_item_stack_is_empty(st))
+			continue;
+		def = craft_item_registry_get(self->items, st->item);
+		if (def != NULL)
+		{
+			g_string_append_printf(text, "      - [%u, ", i);
+			quoted(text, def->name);
+			g_string_append_printf(text, ", %u, %u]\n", st->count, st->damage);
+		}
+	}
+}
+
+/**
+ * craft_vehicles_save: (skip)
+ * @self: the server
+ *
+ * Writes vehicles.yaml: every vehicle of every region and every parked
+ * one, cargo by item name (global tick).
+ */
+void
+craft_vehicles_save(
+	CraftServer *self
+){
+	g_autofree gchar *path = NULL;
+	g_autoptr(GString) text = NULL;
+	g_autoptr(GError) error = NULL;
+	guint i;
+	guint j;
+
+	if (self->world_dir == NULL || self->parked == NULL)
+		return;
+	path = g_build_filename(self->world_dir, "vehicles.yaml", NULL);
+	text = g_string_new("# Vehicles: where each one is, its fuel (mB), health and cargo.\n"
+	                    "# Written by the server.\nvehicles:\n");
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		for (j = 0; j < r->entities->len; j++)
+		{
+			CraftEntity *e = g_ptr_array_index(r->entities, j);
+			Parked *p;
+
+			if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e))
+				continue;
+			p = park_record(self, CRAFT_VEHICLE(e));
+			append_record(self, text, p);
+			parked_free(p);
+		}
+	}
+	for (i = 0; i < self->parked->len; i++)
+		append_record(self, text, g_ptr_array_index(self->parked, i));
+	if (!g_file_set_contents(path, text->str, (gssize)text->len, &error))
+		g_warning("saving %s: %s", path, error->message);
+}
+
+static gdouble
+member_num(
+	YamlMapping *m,
+	const gchar *key,
+	gdouble      fallback
+){
+	YamlNode *n = yaml_mapping_get_member(m, key);
+	const gchar *text = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_SCALAR) ? yaml_node_get_scalar(n) : NULL;
+	gchar *end = NULL;
+	gdouble v;
+
+	if (text == NULL)
+		return fallback;
+	v = g_ascii_strtod(text, &end);
+	return (end != text && isfinite(v)) ? v : fallback;
+}
+
+/**
+ * craft_vehicles_load: (skip)
+ * @self: the server
+ * @error: return location for a #GError
+ *
+ * Reads vehicles.yaml (none: no vehicles) into the parked list; each comes
+ * out when its area is loaded.  Entries of an unknown kind or out of the
+ * world are dropped; numbers are clamped; cargo is matched by item name.
+ *
+ * Returns: whether the file (if any) parsed
+ */
+gboolean
+craft_vehicles_load(
+	CraftServer  *self,
+	GError      **error
+){
+	g_autofree gchar *path = g_build_filename(self->world_dir, "vehicles.yaml", NULL);
+	g_autoptr(YamlParser) parser = NULL;
+	g_autoptr(GError) local = NULL;
+	YamlNode *root;
+	YamlSequence *list;
+	guint i;
+
+	if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	parser = yaml_parser_new();
+	if (!yaml_parser_load_from_file(parser, path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s: %s", path, local->message);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	list = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+	       ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "vehicles") : NULL;
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && self->parked->len < MAX_PARKED; i++)
+	{
+		YamlNode *n = yaml_sequence_get_element(list, i);
+		YamlMapping *m = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
+		YamlNode *kn = (m != NULL) ? yaml_mapping_get_member(m, "kind") : NULL;
+		const gchar *kind = (kn != NULL && yaml_node_get_node_type(kn) == YAML_NODE_SCALAR) ? yaml_node_get_scalar(kn) : NULL;
+		const CraftVehicleSpec *spec = craft_vehicle_table_lookup(self->vehicle_table, kind);
+		YamlSequence *pos = (m != NULL) ? yaml_mapping_get_sequence_member(m, "pos") : NULL;
+		YamlSequence *cargo = (m != NULL) ? yaml_mapping_get_sequence_member(m, "cargo") : NULL;
+		Parked *p;
+		guint k;
+
+		if (spec == NULL || pos == NULL || yaml_sequence_get_length(pos) != 3)
+			continue;
+		p = g_new0(Parked, 1);
+		p->kind = g_strdup(spec->name);
+		for (k = 0; k < 3; k++)
+		{
+			YamlNode *c = yaml_sequence_get_element(pos, k);
+			const gchar *t = (c != NULL && yaml_node_get_node_type(c) == YAML_NODE_SCALAR) ? yaml_node_get_scalar(c) : NULL;
+
+			gchar *end = NULL;
+
+			/* Fix: CWE-1284 / CWE-20 — g_ascii_strtod() reads ".nan", "x" or "" as 0: a
+			 * hand-edited position that is no number put the vehicle at the
+			 * world's origin (or at a coordinate of the file's other half).
+			 * Anything that is not wholly a number is NaN, and refused below */
+			p->st.pos[k] = (t != NULL) ? g_ascii_strtod(t, &end) : NAN;
+			if (t == NULL || end == t || *end != '\0')
+				p->st.pos[k] = NAN;
+		}
+		if (!isfinite(p->st.pos[0]) || !isfinite(p->st.pos[1]) || !isfinite(p->st.pos[2]) ||
+		    fabs(p->st.pos[0]) > self->level->border || fabs(p->st.pos[2]) > self->level->border ||
+		    p->st.pos[1] < self->level->min_y || p->st.pos[1] > self->level->max_y + 1)
+		{
+			parked_free(p);
+			continue;
+		}
+		p->st.yaw = fmod(member_num(m, "yaw", 0.0), 360.0);
+		p->st.fuel = CLAMP(member_num(m, "fuel", 0.0), 0.0, (gdouble)spec->tank);
+		p->st.on_ground = TRUE;
+		p->health = CLAMP(member_num(m, "health", spec->health), 1.0, spec->health);
+		p->cargo = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
+		g_array_set_size(p->cargo, spec->cargo);
+		for (k = 0; cargo != NULL && k < yaml_sequence_get_length(cargo); k++)
+		{
+			YamlNode *c = yaml_sequence_get_element(cargo, k);
+			YamlSequence *e = (c != NULL && yaml_node_get_node_type(c) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(c) : NULL;
+			CraftItemStack st;
+			gint64 slot;
+			gint64 count;
+			gint64 damage;
+
+			if (e == NULL || yaml_sequence_get_length(e) != 4)
+				continue;
+			slot = yaml_sequence_get_int_element(e, 0);
+			count = yaml_sequence_get_int_element(e, 2);
+			damage = yaml_sequence_get_int_element(e, 3);
+			st.item = craft_item_registry_lookup(self->items, yaml_sequence_get_string_element(e, 1));
+			/* Fix: CWE-1284 / CWE-20 (item duplication by a hand-edited save) — a count
+			 * past the item's own stack limit (64 swords) is not a stack the
+			 * game makes; such a slot is dropped like a count out of range */
+			if (slot < 0 || slot >= (gint64)spec->cargo || st.item == CRAFT_ITEM_NONE || count <= 0 || count > 64 ||
+			    damage < 0 || damage > G_MAXUINT16 ||
+			    count > (gint64)craft_item_registry_get(self->items, st.item)->max_stack)
+				continue;
+			st.count = (guint16)count;
+			st.damage = (guint16)damage;
+			g_array_index(p->cargo, CraftItemStack, slot) = st;
+		}
+		g_ptr_array_add(self->parked, p);
+	}
+	return TRUE;
+}

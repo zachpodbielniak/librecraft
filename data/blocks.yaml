@@ -842,3 +842,17 @@ blocks:
     mode: cutout
     color: "#c87533"
     light-opacity: 0
+  # ── added in 0.30.0 (vehicles) ─────────────────────────────────────────
+  # a tank (16000 mB, filled by pipes or canisters) that vehicles fill from
+  - name: fuel_pump
+    tiles: {all: 185}
+    color: "#c0392b"
+    metallic: 0.4
+  # rails are laid as the ground: a minecart runs on their top
+  - name: rail
+    tiles: {top: 186, side: 5, bottom: 5}
+    color: "#6e6259"
+  # a rail that pushes minecarts on while it has power (any current, 50 W)
+  - name: powered_rail
+    tiles: {top: 187, side: 5, bottom: 5}
+    color: "#8e3b2f"

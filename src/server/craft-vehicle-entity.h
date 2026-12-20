@@ -1,0 +1,151 @@
+/* craft-vehicle-entity.h - a vehicle in the world: motorcycle, ATV,
+ * truck, boat, minecart
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_VEHICLE_ENTITY_H
+#define CRAFT_VEHICLE_ENTITY_H
+
+#if !defined(LIBRECRAFT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft.h> can be included directly."
+#endif
+
+#include "craft-entity.h"
+#include "craft-block-entity.h"
+#include "../common/game/craft-vehicle.h"
+
+G_BEGIN_DECLS
+
+/**
+ * CraftVehicleGround:
+ *
+ * What wheels, hulls and minecarts make of every block of a registry
+ * (grip, speed, rails, water), worked out once.
+ */
+typedef struct _CraftVehicleGround CraftVehicleGround;
+
+CraftVehicleGround *
+craft_vehicle_ground_new(
+	LrgVoxelBlockRegistry *registry
+);
+
+void
+craft_vehicle_ground_free(
+	CraftVehicleGround *self
+);
+
+void
+craft_vehicle_ground_cell(
+	CraftVehicleGround *self,
+	guint16             id,
+	guint16             state,
+	CraftVehicleCell   *out
+);
+
+void
+craft_vehicle_ground_probe(
+	gint              x,
+	gint              y,
+	gint              z,
+	CraftVehicleCell *out,
+	gpointer          data
+);
+
+/**
+ * CraftVehicleProbeData:
+ * @ground: the registry's ground table
+ * @world: the world to read
+ *
+ * What craft_vehicle_ground_probe() reads (unloaded blocks are solid).
+ */
+typedef struct
+{
+	CraftVehicleGround *ground;
+	LrgVoxelWorld      *world;
+} CraftVehicleProbeData;
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(CraftVehicleGround, craft_vehicle_ground_free)
+
+#define CRAFT_TYPE_VEHICLE (craft_vehicle_get_type())
+G_DECLARE_FINAL_TYPE(CraftVehicle, craft_vehicle, CRAFT, VEHICLE, CraftEntity)
+
+CraftVehicle *
+craft_vehicle_new(
+	const CraftVehicleSpec *spec,
+	CraftItemRegistry      *items
+);
+
+const CraftVehicleSpec *
+craft_vehicle_get_spec(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_get_state(
+	CraftVehicle      *self,
+	CraftVehicleState *out
+);
+
+void
+craft_vehicle_set_state(
+	CraftVehicle            *self,
+	const CraftVehicleState *state
+);
+
+gdouble
+craft_vehicle_get_fuel(
+	CraftVehicle *self
+);
+
+gdouble
+craft_vehicle_add_fuel(
+	CraftVehicle *self,
+	gdouble       mb
+);
+
+guint
+craft_vehicle_get_rider(
+	CraftVehicle *self,
+	guint         seat
+);
+
+void
+craft_vehicle_set_rider(
+	CraftVehicle *self,
+	guint         seat,
+	guint         session
+);
+
+CraftBlockEntity *
+craft_vehicle_get_cargo(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_set_hit_by_player(
+	CraftVehicle *self,
+	gboolean      by_player
+);
+
+gboolean
+craft_vehicle_was_hit_by_player(
+	CraftVehicle *self
+);
+
+/* (the server's side, src/server/craft-vehicles.c) */
+CraftVehicleGround *
+craft_entity_tick_vehicle_ground(
+	CraftEntityTick *ctx
+);
+
+void
+craft_vehicles_destroyed(
+	CraftEntityTick *ctx,
+	CraftVehicle    *vehicle
+);
+
+G_END_DECLS
+
+#endif /* CRAFT_VEHICLE_ENTITY_H */

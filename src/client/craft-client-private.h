@@ -107,6 +107,7 @@ typedef struct
 	gint64   born;
 	gfloat   anim;     /* walk-cycle frames played (models, see craft-client-assets.c) */
 	guint    wake;     /* moves counted for wake rings (craft-client-splash.c) */
+	gchar   *vehicle;  /* (nullable) a vehicle's name (craft-client-vehicle.c) */
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
@@ -133,6 +134,12 @@ typedef struct
 	gfloat   lift;        /* blocks from the model origin up to its base */
 	gfloat   centre[2];   /* model x, z of its middle, in blocks (subtracted) */
 } CraftClientMachineModel;
+
+/* a seated rider's eye above the seat, blocks */
+#define CRAFT_CLIENT_SEATED_EYE (0.95)
+
+/* vehicles drawn with models (craft-client-vehicle.c) */
+#define CRAFT_CLIENT_N_VEHICLES (5)
 
 /* a block the client keeps an eye on: machines with models or sounds */
 typedef struct
@@ -253,6 +260,20 @@ struct _CraftClient
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
+	CraftVehicleTable      *vehicle_table;  /* (owned) (nullable) data/vehicles.yaml (craft-client-vehicle.c) */
+	CraftVehicleGround     *vehicle_ground; /* (owned) */
+	CraftClientMachineModel vehicle_models[CRAFT_CLIENT_N_VEHICLES];
+	guint                   vehicle;      /* the entity id ridden, 0: on foot */
+	gboolean                driving;      /* in the driver's seat */
+	const CraftVehicleSpec *vspec;        /* (nullable) what is ridden */
+	CraftVehicleState       vstate;       /* the driven vehicle, as the local physics has it */
+	gdouble                 vcrash;       /* the largest impact since the last VEHICLE_MOVE */
+	gint64                  vsent;
+	gboolean                vdismount_sent;
+	gdouble                 vfuel;
+	gdouble                 vtank;
+	gdouble                 vhealth;
+	gdouble                 vhealth_max;
 	CraftWeather            weather;      /* where the player is, from the server */
 	gboolean                has_weather;
 	gfloat                  weather_shown; /* 0 .. 1: the sky's darkening, eased toward the weather */
@@ -430,6 +451,26 @@ void     craft_client_splash_frame        (CraftClient     *self,
                                            gfloat           daylight);
 void     craft_client_splash_draw         (CraftClient     *self);
 void     craft_client_weather_init        (CraftClient     *self);
+void     craft_client_vehicles_init       (CraftClient     *self);
+void     craft_client_vehicles_shutdown   (CraftClient     *self);
+void     craft_client_vehicles_reset      (CraftClient     *self);
+const CraftVehicleSpec *craft_client_vehicle_spec (CraftClient       *self,
+                                           CraftClientEntity *e);
+void     craft_client_vehicles_packet     (CraftClient     *self,
+                                           CraftPacketType  type,
+                                           GVariant        *body);
+void     craft_client_vehicles_interact   (CraftClient     *self,
+                                           guint            id);
+gboolean craft_client_vehicles_update     (CraftClient     *self,
+                                           gdouble          dt);
+gboolean craft_client_draw_vehicle        (CraftClient       *self,
+                                           CraftClientEntity *e,
+                                           Vector3            p);
+gchar   *craft_client_vehicles_hud        (CraftClient     *self);
+void     craft_client_audio_set_engine    (CraftClient     *self,
+                                           const gchar     *loop,
+                                           gfloat           gain,
+                                           gfloat           pitch);
 void     craft_client_weather_shutdown    (CraftClient     *self);
 void     craft_client_weather_reset       (CraftClient     *self);
 void     craft_client_weather_packet      (CraftClient     *self,

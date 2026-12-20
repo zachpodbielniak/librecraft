@@ -669,6 +669,36 @@ craft_tank_tick(
 		craft_block_entity_changed(entity);
 }
 
+/**
+ * craft_tank_drain:
+ * @self: a tank (or fuel pump)
+ * @fluid: the fluid wanted
+ * @want: mB wanted
+ *
+ * Takes fluid out (a vehicle filling up at a fuel pump).
+ *
+ * Returns: mB taken: 0 when it holds another fluid or none
+ */
+guint
+craft_tank_drain(
+	CraftTank   *self,
+	const gchar *fluid,
+	guint        want
+){
+	guint took;
+
+	g_return_val_if_fail(CRAFT_IS_TANK(self), 0);
+	if (self->fluid == NULL || g_strcmp0(self->fluid, fluid) != 0)
+		return 0;
+	took = MIN(want, self->amount);
+	self->amount -= took;
+	if (self->amount == 0)
+		self->fluid = NULL;
+	if (took > 0)
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	return took;
+}
+
 static void
 craft_tank_save(
 	CraftBlockEntity *entity,
@@ -1085,7 +1115,8 @@ craft_machine_new_for_block(
 	}
 	if (g_strcmp0(block, "pumpjack") == 0)
 		return g_object_new(CRAFT_TYPE_PUMPJACK, NULL);
-	if (g_strcmp0(block, "tank") == 0)
+	/* a fuel pump (0.30) is a tank that vehicles fill from */
+	if (g_strcmp0(block, "tank") == 0 || g_strcmp0(block, "fuel_pump") == 0)
 	{
 		CraftTank *t = g_object_new(CRAFT_TYPE_TANK, NULL);
 

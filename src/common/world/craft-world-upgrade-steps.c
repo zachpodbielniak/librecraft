@@ -754,6 +754,26 @@ upgrade_10_to_11(
 	return g_file_set_contents(path, text->str, (gssize)text->len, error);
 }
 
+/* ── format 11 → 12 ──────────────────────────────────────────────────── */
+
+/*
+ * upgrade_11_to_12:
+ *
+ * Format 12 (0.30) may hold vehicles.yaml; no vehicles existed before,
+ * so there is nothing to convert: a world without the file has none.
+ */
+static gboolean
+upgrade_11_to_12(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -785,4 +805,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_9_to_10, NULL, NULL);
 	craft_world_upgrader_add_step(self, 10, "list the high-voltage lines in networks.yaml (global networks)",
 	                              upgrade_10_to_11, NULL, NULL);
+	craft_world_upgrader_add_step(self, 11, "make room for vehicles (vehicles.yaml; nothing to convert)",
+	                              upgrade_11_to_12, NULL, NULL);
 }

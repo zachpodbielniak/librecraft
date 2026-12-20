@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (10)
+#define CRAFT_PROTOCOL_VERSION (11)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -127,6 +127,20 @@ G_BEGIN_DECLS
  *   0..1, temperature 0..1, sunlight 0..1, wind factor (protocol 10)
  * @CRAFT_PACKET_LIGHTNING: server → client `(iiib)`: lightning struck the
  *   top of block (x, y, z); whether a lightning rod took it (protocol 10)
+ * @CRAFT_PACKET_INTERACT: client → server `(ub)`: use an entity (a
+ *   vehicle: get in, fuel it, repair it); whether sneaking (its cargo box)
+ *   (protocol 11)
+ * @CRAFT_PACKET_VEHICLE_MOVE: client → server `(uddddd)`: the driver's
+ *   vehicle got to x, y, z heading yaw; the largest impact its physics saw
+ *   since the last one, blocks per second (protocol 11)
+ * @CRAFT_PACKET_DISMOUNT: client → server `(u)`: get out (protocol 11)
+ * @CRAFT_PACKET_MOUNT: server → client `(ubdddd)`: the vehicle the player
+ *   rides (0: none), whether they drive it, and where the server keeps it
+ *   (x, y, z, yaw): sent on getting in and out, and when a move is refused
+ *   (protocol 11)
+ * @CRAFT_PACKET_VEHICLE_STATE: server → client `(udddd)`: a ridden
+ *   vehicle's fuel and tank (mB) and its health and full health
+ *   (protocol 11)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -174,6 +188,11 @@ typedef enum
 	CRAFT_PACKET_BLOCK_STATES,
 	CRAFT_PACKET_WEATHER,
 	CRAFT_PACKET_LIGHTNING,
+	CRAFT_PACKET_INTERACT,
+	CRAFT_PACKET_VEHICLE_MOVE,
+	CRAFT_PACKET_DISMOUNT,
+	CRAFT_PACKET_MOUNT,
+	CRAFT_PACKET_VEHICLE_STATE,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

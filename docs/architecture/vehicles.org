@@ -1,0 +1,58 @@
+#+title: Vehicles: shared physics, prediction and checks
+#+description: How vehicles move: one pure physics step for client and server, the driver's client predicting, the server checking every move, riders, persistence
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture vehicles
+#+created: 2026-12-20T21:00:00-0500
+#+updated: 2026-12-20T21:00:00-0500
+#+version: 0.30.0
+
+* Vehicles
+:PROPERTIES:
+:CUSTOM_ID: architecture-vehicles
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Architecture]]* > Vehicles
+
+** The pieces
+| File | What |
+|-+-|
+| =src/common/game/craft-vehicle.c= | the specs (=data/vehicles.yaml=) and =craft_vehicle_step()=, the pure physics both sides run |
+| =src/server/craft-vehicle-entity.c= | =CraftVehicle= (an entity: physics state, health, riders, a cargo chest in no block) and =CraftVehicleGround= (each block's grip, speed, rail and water, worked out once from the registry) |
+| =src/server/craft-vehicles.c= | the server's side: putting down, using, driving checked, riders, fuel pumps, wrecks, parking and =vehicles.yaml= |
+| =src/client/craft-client-vehicle.c= | the client's side: getting in, driving with the physics, riding along, models, the dashboard, the engine |
+
+** One physics, two sides
+=craft_vehicle_step (spec, state, input, probe, data, dt)= is pure: it reads the world only through the probe it is given (=craft_vehicle_ground_probe()= over a world: the client's copy, or a region's) and changes only the state. Steps longer than 1/20 s are split; at most a second is simulated; non-finite input counts as none.
+
+- *Land*: throttle × accel × grip up to max-speed × the ground's speed factor; brakes and reverse likewise; rolling drag when coasting, air drag always; steering scaled by speed and grip; each horizontal axis moves on its own against the vehicle's box: a one-block step is climbed (when the spec climbs, on the ground, with room above), anything else stops it and reports the impact in =crash=; gravity 24 b/s², a hard landing is an impact too; fuel burns by the horizontal distance.
+- *Water*: afloat, the boat is pulled to its waterline (a quarter under the surface) and rowed; on land it crawls.
+- *Rail*: on a rail the heading snaps to a quarter turn and the cart is centred across the rail; power pushes, a rider shoves, friction slows; at a cell's centre with no rail ahead (level, one up or one down) it turns to the one side rail, or stops; off the rails it crawls.
+
+** Driving: predicted, then checked
+1. The driver's client steps its vehicle every frame with the keys and sends =VEHICLE_MOVE= (id, position, heading, the largest impact since the last) 20 times a second; the vehicle draws where the local physics has it.
+2. The server (the region thread owning vehicle and driver) accepts the move only if:
+   - *distance*: each driver has a credit that grows with the ticks at the spec's top speed (asphalt included) × 1.3, saved for at most 40 ticks; each move spends what it covers. Moves sent within one tick earn nothing, so flooding packets cannot multiply the speed, and pausing cannot bank a jump;
+   - *climbing*: height has its own credit, earned only by driving horizontally (a block of height per block driven, at most 6, 1.2 on getting in), and a move up must end on support (solid within 0.15 below the base); a boat is exempt only while it ends in water;
+   - *walls*: boxes every 0.25 blocks along the path (up then across when climbing, across then down when dropping; the in-between boxes half as wide, so brushing a corner is not a hit) are clear, and the final box (shrunk 0.05) too; moves refused for the world still spend their credit;
+   - *fuel*: an empty tank rolls on no further than the coast distance (=craft_vehicle_coast_distance()=: from top speed against the weakest rolling drag), a budget refilled only by moves made with fuel;
+   - it stays inside the world border and heights, in a chunk the region holds.
+3. Accepted: the entity moves there, fuel burns by the distance, the riders are seated (their positions sent to others as usual), impacts hurt the vehicle (and riders past 12 b/s). Refused: =MOUNT= goes back with where the server keeps the vehicle, and the client snaps there.
+
+A client can lie about impacts: it only spares itself. Reported impacts are capped at terminal speed and counted once every 10 ticks.
+
+** Riders
+A session carries =vehicle= (an entity id) and =seat=; a vehicle its two riders' session ids. A rider's own =MOVE= only turns their head. Each tick a rider is checked (the vehicle gone, they died: out) and seated; once a second the riders get =VEHICLE_STATE= (fuel, tank, health). Leaving the game frees the seat. When the server re-cuts its regions, a driven vehicle goes to the region its driver goes to, so both always tick on one thread; after every re-cut =craft_vehicles_reconcile()= clears seats whose rider does not hold them and puts riders whose vehicle is gone back on foot.
+
+** Cargo
+A vehicle's cargo is a =CraftChest= block entity that is in no block; the container window reaches it through =craft_session_container()= (the session's =container_vehicle=), so clicks, shift-clicks and the distance check treat it like a chest, following the vehicle.
+
+** Persistence (world format 12)
+=vehicles.yaml= lists every vehicle: kind, position, heading, fuel, health and cargo (slot, item *name*, count, damage). On a world's open the list is read into =parked= (unknown kinds, positions not numbers or out of the world, and bad cargo are dropped; numbers clamped). When the server re-cuts its regions, vehicles whose area has a region again (and whose chunk is loaded) go into it; a vehicle whose area no region holds any more is parked rather than despawned. Saving writes the region's vehicles and the parked ones (global tick).
+
+** Packets (protocol 11)
+| Packet | Way | Body |
+|-+-+-|
+| INTERACT | client → server | =(ub)= entity id, sneaking |
+| VEHICLE_MOVE | client → server | =(uddddd)= id, x, y, z, yaw, impact |
+| DISMOUNT | client → server | =(u)= 0 |
+| MOUNT | server → client | =(ubdddd)= id (0: on foot), driving, x, y, z, yaw |
+| VEHICLE_STATE | server → client | =(udddd)= id, fuel, tank, health, full health |

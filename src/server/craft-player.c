@@ -781,6 +781,10 @@ handle_use_block(
 	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	name = lrg_voxel_block_registry_get_name(self->registry, id);
 
+	/* a fuel pump fills the player's vehicle (or one near the pump) when it can */
+	if (g_strcmp0(name, "fuel_pump") == 0 && held == NULL && craft_vehicles_use_pump(self, region, s, x, y, z))
+		return;
+
 	/* electricity: a multimeter reads a network, a wrench sets a device,
 	 * an empty hand flips a switch or resets a breaker */
 	if (craft_power_is_power_block(self, id))
@@ -851,6 +855,7 @@ handle_use_block(
 		/* a chest, furnace, machine or computer: its window replaces the crafting grid */
 		craft_player_return_grid(self, region, s);
 		s->container_open = TRUE;
+		s->container_vehicle = 0;
 		s->container[0] = x;
 		s->container[1] = y;
 		s->container[2] = z;
@@ -910,7 +915,7 @@ craft_player_send_container(
 
 	(void)self;
 	s->container_dirty = FALSE;
-	be = s->container_open ? craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) : NULL;
+	be = craft_session_container(region, s);
 	if (be == NULL)
 		return;
 	inv = craft_block_entity_get_inventory(be);
@@ -987,8 +992,7 @@ container_click(
 	guint             slot,
 	CraftClickButton  button
 ){
-	CraftBlockEntity *be = s->container_open
-	                       ? craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) : NULL;
+	CraftBlockEntity *be = craft_session_container(region, s);
 	CraftInventory *inv = (be != NULL) ? craft_block_entity_get_inventory(be) : NULL;
 	CraftItemStack st;
 
@@ -1296,15 +1300,14 @@ handle_click(
 	{
 		container_click(self, region, s, slot - SLOT_CONTAINER, button);
 	}
-	else if (slot < CRAFT_INVENTORY_PLAYER_SIZE && button == CRAFT_CLICK_SHIFT && s->container_open &&
-	         craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) != NULL)
+	else if (slot < CRAFT_INVENTORY_PLAYER_SIZE && button == CRAFT_CLICK_SHIFT && craft_session_container(region, s) != NULL)
 	{
 		/* shift with a container open moves the stack into it */
 		CraftItemStack st = *craft_inventory_get(s->inventory, slot);
 
 		if (!craft_item_stack_is_empty(&st))
 		{
-			insert_into(self, craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]), &st);
+			insert_into(self, craft_session_container(region, s), &st);
 			craft_inventory_set(s->inventory, slot, craft_item_stack_is_empty(&st) ? NULL : &st);
 		}
 	}
@@ -1390,7 +1393,7 @@ craft_player_handle(
 		{
 			const CraftItemDef *def = held_def(self, s);
 
-			if (use_bucket(self, region, s) || use_prospector(self, region, s))
+			if (craft_vehicles_use_item(self, region, s) || use_bucket(self, region, s) || use_prospector(self, region, s))
 				return TRUE;
 			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
 			{
@@ -1416,17 +1419,30 @@ craft_player_handle(
 		{
 			const gchar *kind;
 			const gchar *value;
-			CraftBlockEntity *be = s->container_open
-			                       ? craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2])
-			                       : NULL;
+			CraftBlockEntity *be = craft_session_container(region, s);
 
 			g_variant_get(body, "(&s&s)", &kind, &value);
 			if (be != NULL && CRAFT_IS_COMPUTER(be) && !s->dead)
 				craft_computer_input(CRAFT_COMPUTER(be), kind, value);
 			return TRUE;
 		}
+	case CRAFT_PACKET_INTERACT:
+		{
+			gboolean sneak;
+
+			g_variant_get(body, "(ub)", &u, &sneak);
+			craft_vehicles_interact(self, region, s, u, sneak);
+			return TRUE;
+		}
+	case CRAFT_PACKET_VEHICLE_MOVE:
+		craft_vehicles_move(self, region, s, body);
+		return TRUE;
+	case CRAFT_PACKET_DISMOUNT:
+		craft_vehicles_dismount(self, region, s);
+		return TRUE;
 	case CRAFT_PACKET_CLOSE_WINDOW:
 		s->container_open = FALSE;
+		s->container_vehicle = 0;
 		craft_player_return_grid(self, region, s);
 		return TRUE;
 	case CRAFT_PACKET_CREATIVE_SET:
@@ -1544,6 +1560,8 @@ craft_player_tick(
 
 	if (s->hurt_cooldown > 0)
 		s->hurt_cooldown--;
+	/* a rider: out when the vehicle is gone or they died, seated otherwise */
+	craft_vehicles_session_tick(self, region, s);
 	/* the dig's clock; a finish the client sent early lands when it is due */
 	if (s->digging)
 	{

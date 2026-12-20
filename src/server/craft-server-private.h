@@ -87,6 +87,14 @@ struct _CraftSession
 	guint             burn_ticks;    /* ticks still burning after leaving lava (or fire, lightning) */
 	CraftWeather      weather;       /* what it was last told (craft-weather-tick.c) */
 	gboolean          weather_sent;
+	guint             vehicle;       /* the entity id of the vehicle ridden, 0: on foot (craft-vehicles.c) */
+	guint             seat;          /* 0: driving, 1: a passenger */
+	guint64           vehicle_tick;  /* the region tick the move credits were last topped up (craft-vehicles.c) */
+	guint             vehicle_rejects;
+	gdouble           vehicle_credit[3]; /* what the driver may still cover: blocks across, up, down */
+	gdouble           vehicle_coast;     /* blocks an empty tank may still roll */
+	guint64           vehicle_crash_tick; /* the region tick of the last impact taken from the driver */
+	guint             container_vehicle; /* the open window is this vehicle's cargo box (0: a block's) */
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */
@@ -267,6 +275,9 @@ struct _CraftServer
 		CraftWeatherKind  forced_kind;
 		guint64           forced_until;   /* world time */
 	}                       weather;      /* craft-weather-tick.c */
+	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
+	CraftVehicleGround     *vehicle_ground; /* (owned) what vehicles make of each block */
+	GPtrArray              *parked;         /* (owned) vehicles of unloaded areas; global tick */
 	CraftModHost           *mods;          /* (owned) (nullable) */
 	GHashTable             *commands;      /* name → ModCommand (owned); global tick only */
 	CraftComputerLimits     computer_limits;   /* its strings point at the two below */
@@ -620,6 +631,47 @@ void         craft_computer_net_websocket_close_all (CraftServer *self,
                                               guint32            computer);
 void         craft_computer_websocket_forget (CraftComputer     *self,
                                               guint              id);
+
+/* vehicles (craft-vehicles.c) */
+gboolean     craft_vehicles_init             (CraftServer       *self,
+                                              GError           **error);
+void         craft_vehicles_clear            (CraftServer       *self);
+gboolean     craft_vehicles_load             (CraftServer       *self,
+                                              GError           **error);
+void         craft_vehicles_save             (CraftServer       *self);
+void         craft_vehicles_park             (CraftServer       *self,
+                                              CraftVehicle      *vehicle);
+void         craft_vehicles_unpark           (CraftServer       *self);
+gboolean     craft_vehicles_use_item         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_vehicles_interact         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              id,
+                                              gboolean           sneak);
+gboolean     craft_vehicles_use_pump         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_vehicles_move             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              GVariant          *body);
+void         craft_vehicles_dismount         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_vehicles_session_tick     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_vehicles_session_left     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_vehicles_reconcile        (CraftServer       *self);
+CraftBlockEntity *craft_session_container    (CraftTickRegion   *region,
+                                              CraftSession      *s);
 
 /* weather (craft-weather-tick.c) */
 void         craft_weather_lookup            (CraftServer       *self);

@@ -363,7 +363,8 @@ close_windows(
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
 
-		if (s->container_open && s->container[0] == x && s->container[1] == y && s->container[2] == z)
+		if (s->container_open && s->container_vehicle == 0 && s->container[0] == x && s->container[1] == y &&
+		    s->container[2] == z)
 		{
 			s->container_open = FALSE;
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqq)@a{sv})", "",
@@ -748,11 +749,33 @@ craft_region_tick_blocks(
 
 		if (!s->container_open)
 			continue;
-		if (craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]) == NULL ||
+		/* a vehicle's cargo box follows the vehicle */
+		if (s->container_vehicle != 0)
+		{
+			CraftEntity *v = craft_region_find_entity(region, s->container_vehicle);
+			gdouble vp[3];
+
+			if (v != NULL)
+			{
+				craft_entity_get_position(v, vp);
+				s->container[0] = (gint)floor(vp[0]);
+				s->container[1] = (gint)floor(vp[1]);
+				s->container[2] = (gint)floor(vp[2]);
+			}
+		}
+		if (craft_session_container(region, s) == NULL ||
 		    s->dead || fabs(s->pos[0] - s->container[0] - 0.5) > 8.0 || fabs(s->pos[1] - s->container[1]) > 8.0 ||
 		    fabs(s->pos[2] - s->container[2] - 0.5) > 8.0)
 		{
-			close_windows(region, s->container[0], s->container[1], s->container[2]);
+			if (s->container_vehicle != 0)
+			{
+				s->container_open = FALSE;
+				s->container_vehicle = 0;
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqq)@a{sv})", "",
+				                                              NULL, g_variant_new_array(G_VARIANT_TYPE("{sv}"), NULL, 0)));
+			}
+			else
+				close_windows(region, s->container[0], s->container[1], s->container[2]);
 			continue;
 		}
 		if (s->container_dirty)

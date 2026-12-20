@@ -64,6 +64,10 @@ static const gchar *const sound_files[CRAFT_N_SOUNDS] = {
 #define N_WEATHER_LOOPS (2)
 static const gchar *const weather_files[N_WEATHER_LOOPS] = { "rain_loop", "storm_loop" };
 
+/* the engines of the vehicle being driven (0.30) */
+#define N_ENGINES (3)
+static const gchar *const engine_files[N_ENGINES] = { "motorcycle_loop", "atv_loop", "truck_loop" };
+
 /* the fluid loops: what each plays from (the emitters the renderer finds)
  * and how quickly it gets louder with more of them close together */
 typedef enum
@@ -139,6 +143,12 @@ struct _CraftClientAudio
 	gboolean have_weather[N_WEATHER_LOOPS];
 	gfloat   weather_gain[N_WEATHER_LOOPS];
 	gfloat   weather_target[N_WEATHER_LOOPS];
+
+	Music    engine[N_ENGINES];
+	gboolean have_engine[N_ENGINES];
+	gint     engine_on;        /* the one running, -1: none */
+	gfloat   engine_gain;
+	gfloat   engine_pitch;
 
 	Music    intro[N_TRACKS];
 	Music    body[N_TRACKS];
@@ -299,6 +309,16 @@ craft_client_audio_init(
 			SetMusicPitch(au->fluid[i], fluid_art[i].pitch);
 		}
 	}
+	for (i = 0; i < N_ENGINES; i++)
+	{
+		au->engine[i] = load_music("sounds", engine_files[i], &au->have_engine[i]);
+		if (au->have_engine[i])
+		{
+			au->engine[i].looping = TRUE;
+			SetMusicVolume(au->engine[i], 0.0f);
+		}
+	}
+	au->engine_on = -1;
 	for (i = 0; i < N_WEATHER_LOOPS; i++)
 	{
 		au->weather[i] = load_music("sounds", weather_files[i], &au->have_weather[i]);
@@ -367,6 +387,9 @@ craft_client_audio_shutdown(
 	for (i = 0; i < N_WEATHER_LOOPS; i++)
 		if (au->have_weather[i])
 			UnloadMusicStream(au->weather[i]);
+	for (i = 0; i < N_ENGINES; i++)
+		if (au->have_engine[i])
+			UnloadMusicStream(au->engine[i]);
 	for (i = 0; i < N_TRACKS; i++)
 	{
 		if (IsMusicValid(au->intro[i]))
@@ -940,6 +963,66 @@ update_weather_loops(
 }
 
 /**
+ * craft_client_audio_set_engine:
+ * @self: a client
+ * @loop: (nullable): the engine loop of the vehicle driven
+ *   ("motorcycle_loop", "atv_loop", "truck_loop"), or %NULL for none
+ * @gain: 0 (off: an empty tank) .. 1
+ * @pitch: the playback rate: higher with speed
+ *
+ * The engine of the vehicle being driven, at the effects volume.
+ */
+void
+craft_client_audio_set_engine(
+	CraftClient *self,
+	const gchar *loop,
+	gfloat       gain,
+	gfloat       pitch
+){
+	CraftClientAudio *au = self->audio;
+	gint which = -1;
+	guint i;
+
+	if (au == NULL)
+		return;
+	for (i = 0; loop != NULL && i < N_ENGINES; i++)
+		if (g_strcmp0(loop, engine_files[i]) == 0 && au->have_engine[i])
+			which = (gint)i;
+	if (which != au->engine_on && au->engine_on >= 0 && IsMusicStreamPlaying(au->engine[au->engine_on]))
+		PauseMusicStream(au->engine[au->engine_on]);
+	au->engine_on = which;
+	au->engine_gain = CLAMP(gain, 0.0f, 1.0f);
+	au->engine_pitch = CLAMP(pitch, 0.5f, 2.5f);
+}
+
+/* update_engine: the engine loop plays while the world does */
+static void
+update_engine(
+	CraftClient *self,
+	gboolean     paused
+){
+	CraftClientAudio *au = self->audio;
+	Music m;
+	gfloat gain;
+
+	if (au->engine_on < 0)
+		return;
+	m = au->engine[au->engine_on];
+	gain = au->engine_gain * volume_of(self, "client.audio.effects_volume") * 0.7f;
+	if (paused || gain <= 0.001f)
+	{
+		if (IsMusicStreamPlaying(m))
+			PauseMusicStream(m);
+		return;
+	}
+	if (!IsMusicStreamPlaying(m))
+		PlayMusicStream(m);
+	SetMusicVolume(m, gain);
+	SetMusicPitch(m, au->engine_pitch);
+	UpdateMusicStream(m);
+}
+
+/**
  * craft_client_audio_set_weather:
  * @self: a client
  * @rain: how loud the rain should be, 0..1 (its strength times how open
@@ -1024,6 +1107,7 @@ craft_client_audio_update(
 				PauseMusicStream(au->loops[i]);
 		pause_fluid_loops(au);
 		update_weather_loops(self, dt, TRUE);
+		update_engine(self, TRUE);
 		update_music(self, dt);
 		return;
 	}
@@ -1031,6 +1115,7 @@ craft_client_audio_update(
 	update_loops(self);
 	update_fluid_loops(self, dt);
 	update_weather_loops(self, dt, FALSE);
+	update_engine(self, FALSE);
 	update_player_sounds(self);
 	update_mobs(self, dt);
 }

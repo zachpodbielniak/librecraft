@@ -228,6 +228,18 @@ draw_hotbar(
 		                 10 * scale, RAYWHITE);
 	}
 
+	/* the dashboard of a vehicle ridden, high over the hotbar */
+	{
+		g_autofree gchar *dash = craft_client_vehicles_hud(self);
+
+		if (dash != NULL)
+		{
+			gint w = MeasureText(dash, 10 * scale);
+
+			draw_text_shadow(dash, (self->width - w) / 2, y0 - 44 * scale, 10 * scale, (Color){ 255, 230, 150, 255 });
+		}
+	}
+
 	/* health and food above the hotbar in survival */
 	if (self->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
@@ -782,6 +794,10 @@ craft_client_draw_entities(
 			gboolean flash = ((gint)(age * 4.0f)) % 2 == 1;
 
 			DrawCube(c, 0.98f, 0.98f, 0.98f, craft_client_shade(flash ? (Color){ 250, 250, 250, 255 } : (Color){ 200, 64, 46, 255 }, lf));
+		}
+		else if (craft_client_draw_vehicle(self, e, p))
+		{
+			/* a vehicle: its model, or a box its size */
 		}
 		else if (craft_client_draw_mob(self, e, p))
 		{

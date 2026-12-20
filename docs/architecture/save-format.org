@@ -16,6 +16,8 @@
 | =world.rlevel= | a libregnum level with one =voxel-world= node, for lrgeditor |
 | =editor/= | copies of =blocks.yaml= and the generator recipe the =.rvworld= names |
 | =oil.yaml= | millibuckets pumped from each reservoir, by reservoir cell (written by the server; absent cells are untouched) |
+| =networks.yaml= | the global networks: pipeline and high-voltage line blocks, their end devices' state, chunk loaders (format 11; [[file:networks.org][global networks]]) |
+| =vehicles.yaml= | every vehicle: kind, position, heading, fuel, health, cargo by item name (format 12; [[file:vehicles.org][vehicles]]) |
 | =computers/<id>/= | each computer's files (=id= is 8 hex digits, kept in the computer's block data) |
 | =session.lock= | held (flock) by the server or editor that has the world open |
 
@@ -37,6 +39,10 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 6 | 0.9.0 | region files name their blocks and chunks may hold block states (the converter rewrites every stored chunk through a store that knows the names); block entities' contents carry item names (the converter renumbers format-5 contents for the one block 0.9.0 added, =furnace_lit=, then names them) |
 | 7 | 0.15.0 | =level.yaml='s classic generator is =classic= (was =default=; the converter renames it as text); players may carry a bed =spawn=; chunks may hold the 0.15 blocks |
 | 8 | 0.20.0 | fluids are simulated: a water, lava or crude oil block's state holds its amount (state 0: full and still); the converter turns the old =water_flow_N= / =lava_flow_N= blocks in every stored chunk into water and lava holding 1000 - 125 N and 1000 - 250 N mB ([[file:../gameplay/fluids.org::#fluids-old-worlds][fluids]]) |
+| 9 | 0.25.0 | electricity: the combustion generator's block entity is a power unit (its burning fuel as =heat-j=); the old =energy= of pumpjacks and refineries is gone; devices may carry =setting=, =on=, =fuel=, =fuel-mb=, =charge-j= (the converter rewrites block data) |
+| 10 | 0.26.0 | =oil.yaml= may list fracked shale sectors (=shale:=) and blockdata may hold plants (columns, crackers, chemical plants, fracking rigs, disposal wells); nothing to convert |
+| 11 | 0.27.0 | =networks.yaml=: every pipeline and high-voltage line block, the devices at their ends and chunk loaders (the converter lists the =hv_line= blocks found in the region files) |
+| 12 | 0.30.0 | =vehicles.yaml=: every vehicle with its position, heading, fuel, health and cargo by item name; nothing to convert (no vehicles existed) |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

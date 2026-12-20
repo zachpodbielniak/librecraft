@@ -230,7 +230,8 @@ craft_client_eye(
 	gdouble pitch = self->pitch * G_PI / 180.0;
 
 	eye[0] = self->pos[0];
-	eye[1] = self->pos[1] + CRAFT_PLAYER_EYE_HEIGHT;
+	/* seated in a vehicle the eye is lower: a sitting player's */
+	eye[1] = self->pos[1] + ((self->vehicle != 0) ? CRAFT_CLIENT_SEATED_EYE : CRAFT_PLAYER_EYE_HEIGHT);
 	eye[2] = self->pos[2];
 	dir[0] = -sin(yaw) * cos(pitch);
 	dir[1] = sin(pitch);
@@ -555,6 +556,11 @@ aimed_entity(
 		gdouble t;
 
 		entity_size(e->kind, &hw, &h);
+		if (craft_client_vehicle_spec(self, e) != NULL)
+		{
+			hw = craft_client_vehicle_spec(self, e)->half_width + 0.3;
+			h = craft_client_vehicle_spec(self, e)->height;
+		}
 		if (h <= 0.0)
 			continue;
 		lo[0] = e->pos[0] - hw; lo[1] = e->pos[1]; lo[2] = e->pos[2] - hw;
@@ -745,6 +751,15 @@ interact(
 	if (craft_client_key_pressed(self, CRAFT_KEY_USE))
 	{
 		LrgVoxelRayHit *t = &self->target;
+		guint aimed = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 5.0) : 0;
+		CraftClientEntity *ae = (aimed != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(aimed)) : NULL;
+
+		/* a vehicle under the crosshair: get in, fuel or repair it, or its cargo */
+		if (ae != NULL && craft_client_vehicle_spec(self, ae) != NULL)
+		{
+			craft_client_vehicles_interact(self, aimed);
+			return;
+		}
 
 		if (self->has_target && is_usable_block(self, t->id) && !IsKeyDown(KEY_LEFT_SHIFT))
 		{
@@ -824,7 +839,10 @@ craft_client_update_player(
 		self->yaw = fmod(self->yaw + 360.0, 360.0);
 	}
 	dt = MIN(dt, 0.1);
-	if (!self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
+	/* in a vehicle the vehicle moves the player */
+	if (craft_client_vehicles_update(self, dt))
+		;
+	else if (!self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
 		move_player(self, dt);
 	interact(self, dt);
 

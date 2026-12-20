@@ -61,6 +61,11 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_BLOCK_STATES, "block-states"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_WEATHER, "weather"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_LIGHTNING, "lightning"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_INTERACT, "interact"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_VEHICLE_MOVE, "vehicle-move"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_DISMOUNT, "dismount"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_MOUNT, "mount"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_VEHICLE_STATE, "vehicle-state"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -107,7 +112,12 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(us)",        /* AUTH_REFUSED */
 	"(a(iiiqq))",  /* BLOCK_STATES */
 	"(yydddd)",    /* WEATHER */
-	"(iiib)"       /* LIGHTNING */
+	"(iiib)",      /* LIGHTNING */
+	"(ub)",        /* INTERACT */
+	"(uddddd)",    /* VEHICLE_MOVE */
+	"(u)",         /* DISMOUNT */
+	"(ubdddd)",    /* MOUNT */
+	"(udddd)"      /* VEHICLE_STATE */
 };
 
 #define FLAG_ZLIB (1u << 0)

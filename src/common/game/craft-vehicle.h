@@ -1,0 +1,225 @@
+/* craft-vehicle.h - vehicles: their specs (data/vehicles.yaml) and the
+ * physics client and server share
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_VEHICLE_H
+#define CRAFT_VEHICLE_H
+
+#if !defined(LIBRECRAFT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft.h> can be included directly."
+#endif
+
+#include <glib-object.h>
+
+G_BEGIN_DECLS
+
+/**
+ * CraftVehicleMode:
+ * @CRAFT_VEHICLE_LAND: drives on the ground (wheels)
+ * @CRAFT_VEHICLE_WATER: floats and is rowed on water; crawls on land
+ * @CRAFT_VEHICLE_RAIL: runs on rails; crawls off them
+ *
+ * Where a vehicle goes.
+ */
+typedef enum
+{
+	CRAFT_VEHICLE_LAND,
+	CRAFT_VEHICLE_WATER,
+	CRAFT_VEHICLE_RAIL
+} CraftVehicleMode;
+
+/**
+ * CraftVehicleSpec:
+ * @name: the vehicle and its item (motorcycle, atv, truck, boat, minecart)
+ * @label: what players read
+ * @mode: where it goes
+ * @fuel: the canister it burns (gasoline_canister, diesel_canister), or
+ *   %NULL for none
+ * @fluid: the fluid it burns (gasoline, diesel), or %NULL
+ * @tank: mB its tank holds
+ * @burn: mB burnt per block driven
+ * @max_speed: blocks per second, flat out on good ground
+ * @reverse: blocks per second backwards
+ * @accel: blocks per second squared
+ * @brake: blocks per second squared
+ * @turn: degrees per second at speed
+ * @mass: kilograms (how hard it hits, how it climbs)
+ * @climb: blocks it drives up without a ramp (0 or 1)
+ * @seats: 1 or 2
+ * @cargo: inventory slots (0: none)
+ * @health: hit points
+ * @half_width: half its width, blocks (collision)
+ * @height: its height, blocks
+ * @seat_height: the rider's feet above its base
+ *
+ * One kind of vehicle.
+ */
+typedef struct
+{
+	gchar            *name;
+	gchar            *label;
+	CraftVehicleMode  mode;
+	gchar            *fuel;
+	gchar            *fluid;
+	guint             tank;
+	gdouble           burn;
+	gdouble           max_speed;
+	gdouble           reverse;
+	gdouble           accel;
+	gdouble           brake;
+	gdouble           turn;
+	gdouble           mass;
+	guint             climb;
+	guint             seats;
+	guint             cargo;
+	gdouble           health;
+	gdouble           half_width;
+	gdouble           height;
+	gdouble           seat_height;
+} CraftVehicleSpec;
+
+typedef struct _CraftVehicleTable CraftVehicleTable;
+
+/**
+ * CraftVehicleCell:
+ * @solid: blocks a vehicle
+ * @water: a fluid a boat floats on (its surface: @surface)
+ * @rail: rail, which carries a minecart
+ * @powered: a powered rail with power
+ * @grip: how well wheels hold, 0..1 (asphalt 1, ice 0.15)
+ * @speed: a factor on the top speed (asphalt 1.25)
+ * @surface: the fluid's surface height in the cell, 0..1
+ *
+ * What a vehicle meets in one block.
+ */
+typedef struct
+{
+	gboolean solid;
+	gboolean water;
+	gboolean rail;
+	gboolean powered;
+	gdouble  grip;
+	gdouble  speed;
+	gdouble  surface;
+} CraftVehicleCell;
+
+/**
+ * CraftVehicleProbe:
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @out: (out caller-allocates): the cell
+ * @data: the caller's data
+ *
+ * Tells the physics what is at a block (the client's copy of the world,
+ * or a region's).
+ */
+typedef void (*CraftVehicleProbe) (gint              x,
+                                   gint              y,
+                                   gint              z,
+                                   CraftVehicleCell *out,
+                                   gpointer          data);
+
+/**
+ * CraftVehicleState:
+ * @pos: the base's centre, world coordinates
+ * @yaw: heading, degrees (the player's convention: forward is -sin, -cos)
+ * @speed: along the heading, blocks per second (negative: backwards)
+ * @vy: vertical speed
+ * @fuel: mB in the tank
+ * @on_ground: resting on something
+ * @crash: the last step's impact, blocks per second (hitting a wall,
+ *   landing hard); 0 when none
+ *
+ * Where a vehicle is and how it moves.
+ */
+typedef struct
+{
+	gdouble  pos[3];
+	gdouble  yaw;
+	gdouble  speed;
+	gdouble  vy;
+	gdouble  fuel;
+	gboolean on_ground;
+	gdouble  crash;
+} CraftVehicleState;
+
+/**
+ * CraftVehicleInput:
+ * @throttle: -1 (reverse) .. 1 (flat out)
+ * @steer: -1 (left) .. 1 (right)
+ * @brake: braking
+ *
+ * What the driver does.
+ */
+typedef struct
+{
+	gdouble  throttle;
+	gdouble  steer;
+	gboolean brake;
+} CraftVehicleInput;
+
+CraftVehicleTable *
+craft_vehicle_table_load(
+	const gchar  *data_dir,
+	GError      **error
+);
+
+void
+craft_vehicle_table_free(
+	CraftVehicleTable *self
+);
+
+guint
+craft_vehicle_table_get_count(
+	CraftVehicleTable *self
+);
+
+const CraftVehicleSpec *
+craft_vehicle_table_get(
+	CraftVehicleTable *self,
+	guint              index
+);
+
+const CraftVehicleSpec *
+craft_vehicle_table_lookup(
+	CraftVehicleTable *self,
+	const gchar       *name
+);
+
+void
+craft_vehicle_step(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *state,
+	const CraftVehicleInput *input,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	gdouble                  dt
+);
+
+gdouble
+craft_vehicle_top_speed(
+	const CraftVehicleSpec *spec
+);
+
+gdouble
+craft_vehicle_coast_distance(
+	const CraftVehicleSpec *spec
+);
+
+void
+craft_vehicle_seat(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	guint                    seat,
+	gdouble                 *out
+);
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(CraftVehicleTable, craft_vehicle_table_free)
+
+G_END_DECLS
+
+#endif /* CRAFT_VEHICLE_H */

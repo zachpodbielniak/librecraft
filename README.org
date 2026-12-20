@@ -21,7 +21,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.29.0 covers milestones M0 to M22 of [[file:docs/development/roadmap.org][the roadmap]]:
+Version 0.30.0 covers milestones M0 to M23 of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|
@@ -59,6 +59,7 @@ Version 0.29.0 covers milestones M0 to M22 of [[file:docs/development/roadmap.or
 | Pipelines and transmission lines that run through unloaded chunks; chunk loaders | done (0.27) |
 | Logistics: conveyor belts, inserters, sorters, item pipes | done (0.28) |
 | Weather and seasons: rain, storms, snow, lightning, fire, rain barrels, lightning rods; solar, wind and crops follow the sky | done (0.29) |
+| Vehicles: off-road motorcycles, ATVs, pickup trucks, boats, minecarts and rails; fuel pumps, cargo, crashes | done (0.30) |
 
 * Quick start
 :PROPERTIES:

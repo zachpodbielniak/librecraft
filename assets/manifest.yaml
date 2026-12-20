@@ -126,6 +126,53 @@ pixellab:
     sources: assets/src/blocks/power_c/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 160-175 (0.26 uses 160-167; the rest are 0.27's)
 
+  - name: vehicle-models
+    tool: Meshy text-to-3d meshy-t2.5 smart topology (preview 5 credits) + refine (texture, 10 credits)
+    date: 2026-12-20
+    cost: 75 Meshy credits
+    items:
+      motorcycle: { preview: 01a29504-9090-751d-ac1e-19a86b2ac110, refine: 01a2950a-0d93-765e-8148-f729258ead3a, polycount: 3000,
+                    prompt: "Low-poly stylized off-road dirt bike motorcycle, game asset, side view proportions: knobby tires, high front fender, long seat, single-cylinder engine, red and white plastics with black frame" }
+      atv:        { preview: 01a29504-98c0-7535-baff-813c5b12b45f, refine: 01a2950a-16e5-74f6-82de-e62d06c34f07, polycount: 3000,
+                    prompt: "Low-poly stylized four-wheel ATV quad bike, game asset: chunky knobby tires, front and rear cargo racks, handlebar steering, straddle seat, olive green body with black parts" }
+      truck:      { preview: 01a29504-a18a-74a6-915b-a95e2b064157, refine: 01a2950a-1f04-70f1-aada-b77027ceca9e, polycount: 4000,
+                    prompt: "Low-poly stylized boxy utility pickup truck, game asset: two-seat cab, open cargo bed, big off-road tires, steel bumper, faded blue paint" }
+      boat:       { preview: 01a29504-aa39-75d2-99b3-6947465e6c35, refine: 01a2950a-2832-7576-b71c-e8b4de9b1840, polycount: 2000,
+                    prompt: "Low-poly stylized small wooden rowing boat, game asset: open hull of oak planks, two bench seats, a pair of oars resting on the sides" }
+      minecart:   { preview: 01a29504-b559-714f-b0fe-e87b6a303533, refine: 01a2950a-306d-7720-a2f2-866c78b778bd, polycount: 2000,
+                    prompt: "Low-poly stylized open mining minecart, game asset: riveted iron box tub on a low chassis with four small flanged rail wheels, dark grey steel with rust" }
+    processing: the embedded 2048 px base colour textures were resized to 512 px inside the GLB (tools/craft-glb-texture.py); the client turns them 270 degrees to face -Z (src/client/craft-client-vehicle.c)
+    shipped: data/models/motorcycle.glb, atv.glb, truck.glb, boat.glb, minecart.glb
+
+  - name: item-icons-vehicles-deep
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack, per-item descriptions)
+    job: 967c76ab-55eb-49d8-9809-2a1d074592ff
+    date: 2026-12-20
+    cost: 10 generations
+    prompt: >-
+      inventory item icon for a voxel crafting game, side view, centered,
+      clean pixel art; per item: motorcycle, ATV, pickup truck, rowing boat,
+      minecart, ignition key, fuel nozzle, railway track, powered rail
+      (0.30), and for the Deep: ember crystal, sulfur, obsidian shard,
+      portal igniter, geothermal core, magma ball, ash pile
+    sources: assets/src/items/frame_{94..109}.png
+    shipped: data/textures/items.png icons 94-109 (0.30 uses 94-98; the engine and tire use 90-91 from the power sheet)
+
+  - name: engine-sounds
+    tool: create_sound_effect (one clip per call, 44.1 kHz WAV)
+    date: 2026-12-20
+    cost: 6 generations (2 for each 3 s loop)
+    items:
+      motorcycle_loop: { job: e4bac324-4541-43bc-bea4-c753f26c1686, seconds: 3, prompt: "steady loop of a single-cylinder dirt bike motorcycle engine running at mid revs, raspy buzzing two-stroke, constant level, seamless" }
+      atv_loop:        { job: 419f9437-4261-4274-97b0-bcf38bec929e, seconds: 3, prompt: "steady loop of a small ATV quad bike four-stroke engine idling and running, low chugging putter, constant level, seamless" }
+      truck_loop:      { job: 0afcf491-71e6-44c7-85e7-ad0eb79857bd, seconds: 3, prompt: "steady loop of a big diesel pickup truck engine running, deep rumbling diesel clatter, constant level, seamless" }
+    processing: >-
+      The last 0.4 s crossfaded into the start (tools/craft-loop-crossfade.py
+      --fade 0.4); ffmpeg: mono, gain to a mean of about -20 dB, alimiter at
+      -1 dB, Vorbis q4.  The client plays the driven vehicle's loop, its
+      pitch rising with speed.
+    shipped: data/sounds/<name>.ogg
+
   - name: block-tiles-weather-deep
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: cfb94113-d093-4a7a-a378-85bac01d5838
@@ -432,6 +479,6 @@ derived:
     shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
 
 totals:
-  pixellab: 234 generations (110 art, 82 sound effects, 42 music)
-  meshy: 110 credits (50 mobs, 60 machines)
+  pixellab: 250 generations (120 art, 88 sound effects, 42 music)
+  meshy: 185 credits (50 mobs, 60 machines, 75 vehicles)
   derived: 0 (64 block tiles and 37 icons made locally)

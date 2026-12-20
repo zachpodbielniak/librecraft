@@ -55,6 +55,14 @@ typedef struct
 	guint            strikes;         /* LIGHTNING packets */
 	gint             strike[3];
 	gboolean         strike_rod;
+	guint            mounts;          /* MOUNT packets */
+	guint            mount_id;        /* the vehicle ridden, 0: on foot */
+	gboolean         mount_driver;
+	gdouble          mount_pos[4];    /* where the server keeps it: x, y, z, yaw */
+	guint            vstates;         /* VEHICLE_STATE packets */
+	gdouble          vfuel;
+	gdouble          vtank;
+	gdouble          vhealth;
 } Bot;
 
 static G_GNUC_UNUSED gchar *
@@ -282,6 +290,15 @@ bot_pump(
 		case CRAFT_PACKET_LIGHTNING:
 			g_variant_get(body, "(iiib)", &b->strike[0], &b->strike[1], &b->strike[2], &b->strike_rod);
 			b->strikes++;
+			break;
+		case CRAFT_PACKET_MOUNT:
+			g_variant_get(body, "(ubdddd)", &b->mount_id, &b->mount_driver, &b->mount_pos[0], &b->mount_pos[1],
+			              &b->mount_pos[2], &b->mount_pos[3]);
+			b->mounts++;
+			break;
+		case CRAFT_PACKET_VEHICLE_STATE:
+			g_variant_get(body, "(udddd)", NULL, &b->vfuel, &b->vtank, &b->vhealth, NULL);
+			b->vstates++;
 			break;
 		case CRAFT_PACKET_EXPLOSION:
 			b->explosions++;

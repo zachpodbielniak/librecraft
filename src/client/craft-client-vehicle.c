@@ -1,0 +1,447 @@
+/* craft-client-vehicle.c - vehicles on the client: getting in, driving
+ * with the shared physics, riding along, drawing them, the dashboard and
+ * the engine
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Using a vehicle (the use key on it) sends INTERACT; the server answers
+ * MOUNT when the player is in.  The driver steps the shared physics
+ * (craft_vehicle_step(), the same code the server checks against) every
+ * frame over the client's copy of the world, with the keys: forward and
+ * back for the throttle, left and right to steer, jump to brake, sneak to
+ * get out; and sends where it got to twenty times a second
+ * (VEHICLE_MOVE).  A refused move comes back as MOUNT with where the
+ * server keeps the vehicle: the client snaps there.  A passenger sits in
+ * the second seat of the vehicle as the server moves it.  The player's
+ * own feet follow the seat; the mouse still looks around.
+ *
+ * Vehicles draw with their models (data/models/<name>.glb, fitted to
+ * their length, standing on their base, turned to their heading) or as a
+ * box their size; the one being driven draws where the local physics has
+ * it, ahead of the server, and a closed cab (the truck's) is not drawn
+ * around its own rider.  The dashboard shows speed, fuel and health;
+ * the engine loop's pitch follows the speed.
+ */
+
+#include "craft-client-private.h"
+
+#include <math.h>
+#include <string.h>
+
+#define SEND_EVERY (G_USEC_PER_SEC / 20)
+
+/* each vehicle's model: its file, its length in blocks, and the turn that
+ * makes it face -Z (the heading 0 of the physics) */
+static const struct
+{
+	const gchar *name;
+	const gchar *file;
+	gfloat       length;
+	gfloat       yaw_offset;
+	const gchar *engine;
+} vehicle_art[CRAFT_CLIENT_N_VEHICLES] = {
+	{ "motorcycle", "motorcycle.glb", 2.0f, 270.0f, "motorcycle_loop" },
+	{ "atv",        "atv.glb",        2.0f, 270.0f, "atv_loop" },
+	{ "truck",      "truck.glb",      4.6f, 270.0f, "truck_loop" },
+	{ "boat",       "boat.glb",       3.0f, 270.0f, NULL },
+	{ "minecart",   "minecart.glb",   1.3f, 270.0f, NULL },
+};
+
+/* ── setup ───────────────────────────────────────────────────────────── */
+
+/**
+ * craft_client_vehicles_init:
+ * @self: a client whose window is open
+ *
+ * Reads data/vehicles.yaml, works out the ground table for the client's
+ * registry and loads the models (a missing one draws as a box).
+ */
+void
+craft_client_vehicles_init(
+	CraftClient *self
+){
+	g_autoptr(GError) error = NULL;
+	guint i;
+
+	self->vehicle_table = craft_vehicle_table_load(NULL, &error);
+	if (self->vehicle_table == NULL)
+		g_message("librecraft: no vehicles: %s", error->message);
+	self->vehicle_ground = craft_vehicle_ground_new(self->registry);
+	for (i = 0; i < CRAFT_CLIENT_N_VEHICLES; i++)
+	{
+		CraftClientMachineModel *mm = &self->vehicle_models[i];
+		g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "models", vehicle_art[i].file, NULL);
+		BoundingBox box;
+		gfloat w;
+		gfloat d;
+
+		if (!IsWindowReady() || !g_file_test(path, G_FILE_TEST_IS_REGULAR))
+			continue;
+		mm->model = LoadModel(path);
+		if (!IsModelValid(mm->model))
+		{
+			g_message("librecraft: %s does not load; drawing a box instead", path);
+			continue;
+		}
+		mm->loaded = TRUE;
+		box = GetModelBoundingBox(mm->model);
+		w = box.max.x - box.min.x;
+		d = box.max.z - box.min.z;
+		mm->scale = vehicle_art[i].length / MAX(MAX(w, d), 1e-3f);
+		mm->lift = -box.min.y * mm->scale;
+		mm->centre[0] = (box.min.x + box.max.x) * 0.5f * mm->scale;
+		mm->centre[1] = (box.min.z + box.max.z) * 0.5f * mm->scale;
+	}
+}
+
+/**
+ * craft_client_vehicles_shutdown:
+ * @self: a client whose window is still open
+ */
+void
+craft_client_vehicles_shutdown(
+	CraftClient *self
+){
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_N_VEHICLES; i++)
+	{
+		if (self->vehicle_models[i].loaded)
+			UnloadModel(self->vehicle_models[i].model);
+		memset(&self->vehicle_models[i], 0, sizeof self->vehicle_models[i]);
+	}
+	g_clear_pointer(&self->vehicle_ground, craft_vehicle_ground_free);
+	g_clear_pointer(&self->vehicle_table, craft_vehicle_table_free);
+}
+
+/**
+ * craft_client_vehicles_reset:
+ * @self: a client leaving a world
+ */
+void
+craft_client_vehicles_reset(
+	CraftClient *self
+){
+	self->vehicle = 0;
+	self->driving = FALSE;
+	self->vspec = NULL;
+	self->vdismount_sent = FALSE;
+	self->vfuel = self->vtank = self->vhealth = self->vhealth_max = 0.0;
+	craft_client_audio_set_engine(self, NULL, 0.0f, 1.0f);
+}
+
+/* ── looking things up ───────────────────────────────────────────────── */
+
+/**
+ * craft_client_vehicle_spec:
+ * @self: a client
+ * @e: (nullable): an entity
+ *
+ * Returns: (transfer none) (nullable): its vehicle spec, or %NULL when it
+ *   is no vehicle
+ */
+const CraftVehicleSpec *
+craft_client_vehicle_spec(
+	CraftClient       *self,
+	CraftClientEntity *e
+){
+	if (e == NULL || e->vehicle == NULL || self->vehicle_table == NULL)
+		return NULL;
+	return craft_vehicle_table_lookup(self->vehicle_table, e->vehicle);
+}
+
+static guint
+art_of(
+	const gchar *name
+){
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_N_VEHICLES; i++)
+		if (g_strcmp0(vehicle_art[i].name, name) == 0)
+			return i;
+	return G_MAXUINT;
+}
+
+/* where an entity is this frame, between its last two positions */
+static void
+lerp(
+	CraftClientEntity *e,
+	gdouble           *out
+){
+	gdouble f = MIN(1.0, (g_get_monotonic_time() - e->moved_at) / 50000.0);
+	guint k;
+
+	for (k = 0; k < 3; k++)
+		out[k] = e->prev[k] + (e->pos[k] - e->prev[k]) * f;
+}
+
+/* ── packets ─────────────────────────────────────────────────────────── */
+
+/**
+ * craft_client_vehicles_packet:
+ * @self: a client
+ * @type: %CRAFT_PACKET_MOUNT or %CRAFT_PACKET_VEHICLE_STATE
+ * @body: its body
+ *
+ * Getting in, getting out, a refused move (snap to the server's place),
+ * or the dashboard's numbers.
+ */
+void
+craft_client_vehicles_packet(
+	CraftClient     *self,
+	CraftPacketType  type,
+	GVariant        *body
+){
+	if (type == CRAFT_PACKET_MOUNT)
+	{
+		guint id;
+		gboolean driver;
+		gdouble p[3];
+		gdouble yaw;
+		CraftClientEntity *e;
+
+		g_variant_get(body, "(ubdddd)", &id, &driver, &p[0], &p[1], &p[2], &yaw);
+		self->vdismount_sent = FALSE;
+		e = (id != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id)) : NULL;
+		/* Fix: CWE-20 / CWE-1284 (untrusted input from a server) — a position that is finite but
+		 * absurd (1e300) is cast to gint by every probe of the physics and the
+		 * drawing (undefined behaviour); the world is nowhere near 3e7 blocks wide */
+		if (id == 0 || craft_client_vehicle_spec(self, e) == NULL || !isfinite(p[0]) || !isfinite(p[1]) ||
+		    !isfinite(p[2]) || !isfinite(yaw) || fabs(p[0]) > 3.0e7 || fabs(p[1]) > 1.0e6 || fabs(p[2]) > 3.0e7)
+		{
+			self->vehicle = 0;
+			self->driving = FALSE;
+			self->vspec = NULL;
+			craft_client_audio_set_engine(self, NULL, 0.0f, 1.0f);
+			return;
+		}
+		self->vehicle = id;
+		self->driving = driver;
+		self->vspec = craft_client_vehicle_spec(self, e);
+		memset(&self->vstate, 0, sizeof(self->vstate));
+		memcpy(self->vstate.pos, p, sizeof(p));
+		self->vstate.yaw = fmod(yaw, 360.0);
+		self->vstate.on_ground = TRUE;
+		self->vstate.fuel = self->vfuel;
+		self->vcrash = 0.0;
+	}
+	else if (type == CRAFT_PACKET_VEHICLE_STATE)
+	{
+		guint id;
+		gdouble fuel;
+		gdouble tank;
+		gdouble health;
+		gdouble full;
+
+		g_variant_get(body, "(udddd)", &id, &fuel, &tank, &health, &full);
+		if (id != self->vehicle || !isfinite(fuel) || !isfinite(tank) || !isfinite(health) || !isfinite(full))
+			return;
+		/* Fix: CWE-20 — a server's numbers only decorate the dashboard: bounded, so the
+		 * percentages and the engine pitch stay sane whatever it sends */
+		self->vtank = CLAMP(tank, 0.0, 1.0e7);
+		self->vfuel = CLAMP(fuel, 0.0, self->vtank);
+		self->vhealth = CLAMP(health, 0.0, 1.0e7);
+		self->vhealth_max = CLAMP(full, 1.0, 1.0e7);
+		self->vstate.fuel = self->vfuel;
+	}
+}
+
+/**
+ * craft_client_vehicles_interact:
+ * @self: a client
+ * @id: the vehicle aimed at
+ *
+ * The use key on a vehicle: get in, fuel it, repair it, or (sneaking)
+ * open its cargo box.
+ */
+void
+craft_client_vehicles_interact(
+	CraftClient *self,
+	guint        id
+){
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id,
+	                                                craft_client_key_down(self, CRAFT_KEY_SNEAK)));
+}
+
+/* ── riding ──────────────────────────────────────────────────────────── */
+
+/**
+ * craft_client_vehicles_update:
+ * @self: a client
+ * @dt: seconds since the last frame (0 while a world is paused)
+ *
+ * Drives (or rides along) for a frame; the player's feet go to the seat.
+ *
+ * Returns: whether the player is in a vehicle (their own movement does
+ *   not run)
+ */
+gboolean
+craft_client_vehicles_update(
+	CraftClient *self,
+	gdouble      dt
+){
+	gint64 now = g_get_monotonic_time();
+	CraftClientEntity *e;
+
+	if (self->vehicle == 0 || self->vspec == NULL)
+		return FALSE;
+	e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(self->vehicle));
+	/* sneak: out */
+	if (craft_client_key_pressed(self, CRAFT_KEY_SNEAK) && !self->vdismount_sent && !self->chat_open && !self->inventory_open)
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+		self->vdismount_sent = TRUE;
+	}
+	if (self->driving)
+	{
+		CraftVehicleInput in;
+		CraftVehicleProbeData pd = { self->vehicle_ground, self->world };
+		gboolean keys = !self->chat_open && !self->inventory_open && !self->paused;
+
+		memset(&in, 0, sizeof(in));
+		if (keys)
+		{
+			in.throttle = (craft_client_key_down(self, CRAFT_KEY_FORWARD) ? 1.0 : 0.0) -
+			              (craft_client_key_down(self, CRAFT_KEY_BACK) ? 1.0 : 0.0);
+			in.steer = (craft_client_key_down(self, CRAFT_KEY_RIGHT) ? 1.0 : 0.0) -
+			           (craft_client_key_down(self, CRAFT_KEY_LEFT) ? 1.0 : 0.0);
+			in.brake = craft_client_key_down(self, CRAFT_KEY_JUMP);
+		}
+		if (dt > 0.0)
+		{
+			craft_vehicle_step(self->vspec, &self->vstate, &in, craft_vehicle_ground_probe, &pd, dt);
+			self->vcrash = MAX(self->vcrash, self->vstate.crash);
+		}
+		if (now - self->vsent >= SEND_EVERY)
+		{
+			self->vsent = now;
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", self->vehicle,
+			                                                self->vstate.pos[0], self->vstate.pos[1], self->vstate.pos[2],
+			                                                self->vstate.yaw, self->vcrash));
+			self->vcrash = 0.0;
+		}
+		craft_vehicle_seat(self->vspec, &self->vstate, 0, self->pos);
+		{
+			/* the engine: on while there is fuel, higher with speed */
+			guint art = art_of(self->vspec->name);
+			const gchar *engine = (art < CRAFT_CLIENT_N_VEHICLES) ? vehicle_art[art].engine : NULL;
+
+			craft_client_audio_set_engine(self, engine, (self->vspec->tank == 0 || self->vstate.fuel > 0.0) ? 1.0f : 0.0f,
+			                              (gfloat)(0.8 + 0.9 * MIN(fabs(self->vstate.speed) / MAX(self->vspec->max_speed, 1.0), 1.25)));
+		}
+	}
+	else if (e != NULL)
+	{
+		CraftVehicleState st;
+
+		/* a passenger: the second seat of the vehicle as the server moves it */
+		memset(&st, 0, sizeof(st));
+		lerp(e, st.pos);
+		st.yaw = e->yaw;
+		craft_vehicle_seat(self->vspec, &st, 1, self->pos);
+	}
+	self->on_ground = TRUE;
+	memset(self->vel, 0, sizeof(self->vel));
+	return TRUE;
+}
+
+/* ── drawing ─────────────────────────────────────────────────────────── */
+
+/**
+ * craft_client_draw_vehicle:
+ * @self: a client
+ * @e: an entity
+ * @p: where to draw it, render space
+ *
+ * Returns: whether @e was a vehicle (and is drawn)
+ */
+gboolean
+craft_client_draw_vehicle(
+	CraftClient       *self,
+	CraftClientEntity *e,
+	Vector3            p
+){
+	const CraftVehicleSpec *spec = craft_client_vehicle_spec(self, e);
+	guint art;
+	gdouble yaw;
+	gdouble at[3];
+
+	if (spec == NULL)
+		return FALSE;
+	at[0] = p.x + self->origin[0];
+	at[1] = p.y + self->origin[1];
+	at[2] = p.z + self->origin[2];
+	yaw = e->yaw;
+	/* the vehicle being driven draws where the local physics has it */
+	if (e->id == self->vehicle && self->driving)
+	{
+		memcpy(at, self->vstate.pos, sizeof(at));
+		yaw = self->vstate.yaw;
+	}
+	/* a closed cab (the eye inside its box) is not drawn around its own
+	 * rider: its windows are painted, and the road matters more */
+	if (e->id == self->vehicle && spec->seat_height + CRAFT_CLIENT_SEATED_EYE < spec->height)
+		return TRUE;
+	art = art_of(spec->name);
+	{
+		guint8 l = (guint8)(255.0f * craft_client_light_at(self, at[0], at[1] + 0.5, at[2], self->model_shader == NULL));
+		Color tint = { l, l, l, 255 };
+
+		if (art < CRAFT_CLIENT_N_VEHICLES && self->vehicle_models[art].loaded)
+		{
+			CraftClientMachineModel *mm = &self->vehicle_models[art];
+			gfloat ry = (gfloat)yaw + vehicle_art[art].yaw_offset;
+			gfloat rad = ry * (gfloat)G_PI / 180.0f;
+			gfloat cx = mm->centre[0] * cosf(rad) + mm->centre[1] * sinf(rad);
+			gfloat cz = -mm->centre[0] * sinf(rad) + mm->centre[1] * cosf(rad);
+
+			craft_client_model_shader(self, &mm->model);
+			DrawModelEx(mm->model,
+			            (Vector3){ (gfloat)(at[0] - self->origin[0]) - cx, (gfloat)(at[1] - self->origin[1]) + mm->lift,
+			                       (gfloat)(at[2] - self->origin[2]) - cz },
+			            (Vector3){ 0.0f, 1.0f, 0.0f }, ry, (Vector3){ mm->scale, mm->scale, mm->scale }, tint);
+		}
+		else
+		{
+			/* no model: a box its size, longer than wide */
+			gfloat r = (gfloat)(yaw * G_PI / 180.0);
+			gboolean along_x = fabsf(sinf(r)) > 0.7f;
+			gfloat len = (gfloat)spec->half_width * 4.0f;
+			Vector3 c = { (gfloat)(at[0] - self->origin[0]), (gfloat)(at[1] - self->origin[1] + spec->height * 0.5),
+			              (gfloat)(at[2] - self->origin[2]) };
+
+			DrawCube(c, along_x ? len : (gfloat)spec->half_width * 2.0f, (gfloat)spec->height,
+			         along_x ? (gfloat)spec->half_width * 2.0f : len, craft_client_shade((Color){ 120, 120, 130, 255 }, l / 255.0f));
+			DrawCubeWires(c, along_x ? len : (gfloat)spec->half_width * 2.0f, (gfloat)spec->height,
+			              along_x ? (gfloat)spec->half_width * 2.0f : len, (Color){ 20, 20, 20, 200 });
+		}
+	}
+	return TRUE;
+}
+
+/**
+ * craft_client_vehicles_hud:
+ * @self: a client
+ *
+ * Returns: (transfer full) (nullable): the dashboard line, or %NULL on
+ *   foot
+ */
+gchar *
+craft_client_vehicles_hud(
+	CraftClient *self
+){
+	gdouble health;
+
+	if (self->vehicle == 0 || self->vspec == NULL)
+		return NULL;
+	health = (self->vhealth_max > 0.0) ? self->vhealth / self->vhealth_max * 100.0 : 100.0;
+	if (!self->driving)
+		return g_strdup_printf("%s (passenger)   sneak: get out", self->vspec->label);
+	if (self->vspec->tank == 0)
+		return g_strdup_printf("%s   %.0f km/h   health %.0f %%   sneak: get out", self->vspec->label,
+		                       fabs(self->vstate.speed) * 3.6, health);
+	return g_strdup_printf("%s   %.0f km/h   fuel %.0f %%%s   health %.0f %%   sneak: get out", self->vspec->label,
+	                       fabs(self->vstate.speed) * 3.6, self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0,
+	                       (self->vstate.fuel <= 0.0) ? " (EMPTY)" : "", health);
+}

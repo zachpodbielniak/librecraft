@@ -377,6 +377,14 @@ handle_move(
 		kick(s, "invalid position");
 		return;
 	}
+	/* a rider sits where the vehicle puts them: they only look around */
+	if (s->vehicle != 0)
+	{
+		s->yaw = fmod(yaw, 360.0);
+		s->pitch = CLAMP(pitch, -90.0, 90.0);
+		s->moved = TRUE;
+		return;
+	}
 
 	/*
 	 * Movement is predicted by the client.  The server accepts it within

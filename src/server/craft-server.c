@@ -1844,13 +1844,16 @@ setup_auth(
 
 				/*
 				 * Fix: CWE-1286 - a name that normalises to nothing (".", "[]")
-				 * would admit every client whose own text has no host.
+				 * would admit every client whose own text has no host; and
+				 * skipping it could leave the list empty, which accepts any
+				 * name.  A bad entry stops the server, as a bad address does.
 				 */
 				if (normal[0] == '\0')
 				{
-					g_warning("server.access.auth.server_names: '%s' is not a server name (skipped)", names[n]);
+					g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG,
+					            "server.access.auth.server_names: \"%s\" is not a server name", names[n]);
 					g_free(normal);
-					continue;
+					return FALSE;
 				}
 				self->auth_server_names[kept++] = normal;
 			}

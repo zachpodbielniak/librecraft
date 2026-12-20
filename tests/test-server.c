@@ -1587,6 +1587,19 @@ test_auth_addresses(void)
 		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG);
 		g_clear_error(&error);
 	}
+	/* a server name that is no name ("." is nothing once normalised): not
+	 * skipped (an all-bad list would end up empty and accept any name) */
+	{
+		g_autoptr(CraftConfig) config = test_config("flat");
+		g_autoptr(CraftServer) server = NULL;
+		const gchar *bad_names[] = { ".", NULL };
+
+		craft_config_set_string_list(config, "server.access.auth.server_names", bad_names, NULL);
+		server = craft_server_new(config, dir);
+		g_assert_false(craft_server_start(server, TRUE, &error));
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG);
+		g_clear_error(&error);
+	}
 	rm_rf(dir);
 }
 

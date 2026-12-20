@@ -890,10 +890,52 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 10"));
+	g_assert_nonnull(strstr(text, "format: 11"));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
+	rm_rf(root);
+}
+
+/* format 10 (0.26): its high-voltage line blocks (in a chunk nobody loads) are listed in networks.yaml */
+static void
+test_real_v10_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v10world", NULL);
+	g_autofree gchar *regions = NULL;
+	g_autofree gchar *nets = NULL;
+	g_autofree gchar *text = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, NULL);
+	guint16 line = lrg_voxel_block_registry_lookup(blocks, "hv_line");
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 10\nname: \"v10world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.26.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	regions = g_build_filename(world, "regions", NULL);
+	g_assert_cmpint(g_mkdir_with_parents(regions, 0755), ==, 0);
+	{
+		g_autoptr(LrgVoxelRegionStore) store = lrg_voxel_region_store_new(regions);
+		g_autoptr(LrgVoxelChunk) chunk = lrg_voxel_chunk_new();
+
+		lrg_voxel_region_store_set_registry(store, blocks);
+		lrg_voxel_chunk_set(chunk, 1, 2, 3, line);
+		lrg_voxel_chunk_set(chunk, 2, 2, 3, line);
+		g_assert_true(lrg_voxel_region_store_save_chunk(store, 300, 0, 300, chunk, &error));
+		g_assert_true(lrg_voxel_region_store_flush(store, &error));
+		g_assert_no_error(error);
+	}
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	nets = g_build_filename(world, "networks.yaml", NULL);
+	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "[9601, 2, 9603]"));
+	g_assert_nonnull(strstr(text, "[9602, 2, 9603]"));
 	rm_rf(root);
 }
 
@@ -953,6 +995,7 @@ main(
 	g_test_add_func("/upgrade/real-v7-world", test_real_v7_world);
 	g_test_add_func("/upgrade/real-v8-world", test_real_v8_world);
 	g_test_add_func("/upgrade/real-v9-world", test_real_v9_world);
+	g_test_add_func("/upgrade/real-v10-world", test_real_v10_world);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

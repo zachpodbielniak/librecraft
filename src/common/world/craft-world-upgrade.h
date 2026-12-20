@@ -45,8 +45,11 @@ G_BEGIN_DECLS
  * 10. the oil chain of 0.26: oil.yaml may list fracked shale sectors
  *    (`shale:`), and blockdata holds plants (kind "plant": distillation
  *    columns, crackers, chemical plants, fracking rigs, disposal wells).
+ * 11. global networks (0.27): networks.yaml holds every pipeline and
+ *    high-voltage line block, the devices at their ends and chunk loaders;
+ *    hv_line blocks are no longer a region's wire.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (10)
+#define CRAFT_WORLD_FORMAT_VERSION (11)
 
 /**
  * CraftWorldUpgradeContext:

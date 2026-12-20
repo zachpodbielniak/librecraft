@@ -22,6 +22,7 @@
 #define CRAFT_SERVER_PRIVATE_H
 
 #include "librecraft.h"
+#include <yaml-glib.h>
 #include "craft-portal-private.h"
 
 G_BEGIN_DECLS
@@ -29,6 +30,7 @@ G_BEGIN_DECLS
 typedef struct _CraftSession    CraftSession;
 typedef struct _CraftTickRegion CraftTickRegion;
 typedef struct _CraftPowerGrid CraftPowerGrid;
+typedef struct _CraftGlobalNet CraftGlobalNet;
 
 /*
  * CraftSession:
@@ -265,7 +267,8 @@ struct _CraftServer
 	guint16                 cable_id;
 	guint16                 pipe_id;
 	CraftPowerTable        *power;             /* (owned) (nullable) data/power.yaml */
-	GHashTable             *shale_pumped;      /* (guarded by oil_lock) shale sector key → guint64 mB drawn */
+	GHashTable             *shale_pumped;
+	CraftGlobalNet         *net;               /* (owned) pipelines, transmission lines, chunk loaders */      /* (guarded by oil_lock) shale sector key → guint64 mB drawn */
 	GHashTable             *power_wire_of;     /* block id → const CraftPowerWire * */
 	GHashTable             *power_spec_of;     /* block id → const CraftPowerSpec * */
 	CraftPowerFailures      power_failures_survival;
@@ -430,6 +433,30 @@ void         craft_block_key_to_pos          (gint64             key,
                                               gint              *x,
                                               gint              *y,
                                               gint              *z);
+
+/* global networks (craft-network.c) */
+CraftGlobalNet *craft_net_new                (void);
+void         craft_net_free                  (CraftGlobalNet    *n);
+void         craft_net_set_placer            (const gchar       *name);
+void         craft_net_block_changed         (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id,
+                                              guint16            new_id);
+guint        craft_net_owner_loaders         (CraftServer       *self,
+                                              const gchar       *owner);
+void         craft_net_tick                  (CraftServer       *self);
+void         craft_net_loaders_wanted        (CraftServer       *self,
+                                              GHashTable        *wanted,
+                                              gint64             now);
+void         craft_net_save                  (CraftServer       *self);
+gboolean     craft_net_load                  (CraftServer       *self,
+                                              GError           **error);
+void         craft_net_endpoint_append_state (CraftNetEndpoint  *self,
+                                              GString           *text);
+void         craft_net_endpoint_load_state   (CraftNetEndpoint  *self,
+                                              YamlMapping       *m);
 
 /* electricity (craft-power-grid.c) */
 CraftPowerGrid *craft_power_grid_new         (void);

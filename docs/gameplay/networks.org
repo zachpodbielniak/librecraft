@@ -1,0 +1,40 @@
+#+title: Pipelines, transmission lines and chunk loaders
+#+description: Global networks that cross the world and keep running where nobody is: building pipelines and high-voltage lines, their devices, and chunk loaders
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay networks
+#+created: 2026-12-20T16:30:00-0500
+#+updated: 2026-12-20T16:30:00-0500
+#+version: 0.27.0
+
+* Global networks
+:PROPERTIES:
+:CUSTOM_ID: networks
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Pipelines, transmission lines and chunk loaders
+
+[[file:../images/m20-networks.png]]
+
+Ordinary pipes and wires work only where the world is loaded (around players), and a region's power network stops at its edge. *Pipelines* and *high-voltage lines* (0.27) are different: the server keeps them as a map of their blocks, so they carry crude, fuel, gas and power across the world through chunks nobody has loaded.
+
+** Transmission lines
+1. At the source, feed a *substation* from a 400-500 V AC network (a gas turbine, or a transformer to 480 V from your generators), and switch it to *sending* with a wrench.
+2. Lay *high-voltage line* blocks from it to wherever the power is needed, touching one another (they run at 10 kV, any length).
+3. At the far end, a *substation* (receiving, the default) touching the line gives 480 V AC to its own network: industrial cable, a transformer down to 240 V, and so on.
+
+The line carries what the receivers' networks ask for: each receiving substation reports its network's need, the senders take that much (shared between them) from theirs, and the line loses I² R (0.01 ohm a block at 10 kV: 125 W of 50 kW over a kilometre). A substation handles 1 MW. Its window shows sending or receiving, what the line carries and what is wanted here. High-voltage line is no wire of a region since 0.27: devices touching it do nothing; only substations join it.
+
+** Pipelines
+1. *Pipeline* blocks (steel; they turn like other facing blocks) touching one another form a pipeline. *Pump stations*, *valves* and *flow meters* are pipeline blocks too.
+2. A *pipeline terminal* touching it joins it to ordinary pipes: *injecting* (a wrench switches it) takes fluid from its pipes into the line; *delivering* (the default) pushes what arrives into its pipes (tanks, machines).
+3. Capacity: 25 mB a tick by itself, plus 100 for every running *pump station* (400-500 V AC, 20 kW), at most 1000. A pump station drives 512 blocks of pipeline: a longer line with too few runs slower.
+4. *Batches*: a pipeline carries one fluid at a time, the first injecting terminal's that some delivering terminal will take (a delivering terminal holds one fluid until it has passed it all on). When the fluid changes, 2 % of that tick's flow is lost to mixing at the interface. Run separate lines for products that must not wait for each other.
+5. *Valves* pass only while open: use one with an empty hand, or a computer (=setEnabled=). A closed valve cuts the line in two.
+6. *Flow meters* (and valves and pump stations) show the line's flow in their window.
+
+** Chunk loaders
+A *chunk loader* (obsidian, glow crystals, a circuit board) on 200-500 V AC keeps the 3 × 3 × 3 chunks around it loaded and ticking while it gets its 2 kW, with nobody near. It glows while it runs. Use it at a remote well, a pump station on a long line or a farm. Players may place =server.gameplay.chunk_loaders_per_player= of them (2 by default; operators any number); each loaded area costs the server its ticking.
+
+** What runs where nobody is
+- The lines themselves always run: the server moves power and fluid along them every tick from the saved map.
+- Their ends run only where their chunks are loaded (or kept loaded by a chunk loader): an unloaded injecting terminal injects nothing new, an unloaded delivering terminal fills up and the line backs up.
+- A pump station in an unloaded chunk keeps the state it had when its chunk unloaded: put a chunk loader by remote pump stations to keep their power honest.

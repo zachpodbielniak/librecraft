@@ -442,6 +442,9 @@ craft_region_block_changed(
 	if (old_id == new_id)
 		return;
 
+	/* a pipeline, line or one of their devices joins or leaves the global graph */
+	craft_net_block_changed(self, x, y, z, old_id, new_id);
+
 	/* a wire or a power device changed: the region's networks are found again */
 	if (craft_power_is_power_block(self, old_id) || craft_power_is_power_block(self, new_id))
 		craft_power_grid_mark_dirty(region->power);

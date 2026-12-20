@@ -310,6 +310,8 @@ static const CraftConfigOption schema[] = {
 	  "Players can hurt each other." },
 	{ "server.gameplay.allow_flight", B, NF, "false", NULL, 0, 0, NULL,
 	  "Do not kick survival players who appear to fly (needed by some mods)." },
+	{ "server.gameplay.chunk_loaders_per_player", I, NF, "2", NULL, 0, 64, NULL,
+	  "Chunk loaders a player may place (operators any number). A powered chunk loader keeps the 3 x 3 x 3 chunks around it loaded and ticking with nobody near: remote pump stations, wells, farms. Each loaded area costs the server its ticking; 0 lets only operators place them." },
 	{ "server.gameplay.keep_inventory", B, NF, "false", NULL, 0, 0, NULL,
 	  "Players keep their items when they die." },
 	{ "server.gameplay.spawn_monsters", B, NF, "true", NULL, 0, 0, NULL,

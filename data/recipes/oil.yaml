@@ -11,3 +11,11 @@ recipes:
   - { type: shapeless, ingredients: [bitumen, gravel, sand], result: asphalt, count: 4 }
   # fibreglass blades are lighter than aluminium ones (and the same blade)
   - { type: shaped, pattern: [" F", "FF", "F "], key: { F: fiberglass }, result: turbine_blade }
+  # global networks (0.27)
+  - { type: shaped, pattern: ["SSS", "   ", "SSS"], key: { S: steel_ingot }, result: pipeline, count: 6 }
+  - { type: shaped, pattern: ["SPS", "MBM", "SPS"], key: { S: steel_ingot, P: pipeline, M: electric_motor, B: circuit_board }, result: pump_station }
+  - { type: shaped, pattern: ["SPS", "SBS", "SpS"], key: { S: steel_ingot, P: pipeline, B: circuit_board, p: pipe }, result: pipeline_terminal }
+  - { type: shaped, pattern: [" I ", "PPP"], key: { I: iron_ingot, P: pipeline }, result: pipeline_valve, count: 3 }
+  - { type: shaped, pattern: [" B ", "PPP"], key: { B: circuit_board, P: pipeline }, result: flow_meter, count: 3 }
+  - { type: shaped, pattern: ["SCS", "CTC", "SBS"], key: { S: steel_ingot, C: industrial_cable, T: transformer, B: circuit_board }, result: substation }
+  - { type: shaped, pattern: ["OGO", "GBG", "OGO"], key: { O: obsidian, G: glow_crystal, B: circuit_board }, result: chunk_loader }

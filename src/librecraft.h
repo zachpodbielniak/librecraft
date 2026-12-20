@@ -51,6 +51,7 @@
 #include "server/craft-machine.h"
 #include "server/craft-power.h"
 #include "server/craft-industry.h"
+#include "server/craft-network.h"
 #include "server/craft-computer.h"
 #include "common/world/craft-world-physics.h"
 #include "server/craft-web.h"

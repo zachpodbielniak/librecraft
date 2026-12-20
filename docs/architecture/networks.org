@@ -1,0 +1,43 @@
+#+title: Global networks
+#+description: How pipelines, transmission lines and chunk loaders work on the global tick: the saved graph, endpoints shared with regions, components, flows and networks.yaml
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture networks
+#+created: 2026-12-20T16:30:00-0500
+#+updated: 2026-12-20T16:30:00-0500
+#+version: 0.27.0
+
+* Global networks
+:PROPERTIES:
+:CUSTOM_ID: global-networks
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Architecture]]* > Global networks
+
+Players read about using them in [[file:../gameplay/networks.org][gameplay/networks]]; this is how they work.
+
+** The graph (=CraftGlobalNet=, =src/server/craft-network.c=)
+- *Nodes*: the position of every conductor block, per kind: =hv_line= (power); =pipeline=, =pump_station=, =pipeline_valve=, =flow_meter= (pipe).
+- *Ends*: every device block (=substation=, =pipeline_terminal=, =pump_station=, =pipeline_valve=, =flow_meter=, =chunk_loader=) with its =CraftNetEndpoint= and owner.
+- Region threads report block changes (=craft_region_block_changed()= → =craft_net_block_changed()=) under the network's mutex; the graph is marked dirty. A device block the graph does not know (a world from before it was saved) joins it when its block entity first asks for its endpoint.
+- Saved whole to =networks.yaml= (positions per kind, ends with their state) with the world, and read when the world opens.
+
+** Endpoints (=CraftNetEndpoint=, =craft-network-unit.c=)
+A refcounted value with its own mutex shared between a device (=CraftNetUnit=, a block entity in a region) and the global tick: a substation's energy and the demand it reports or is given, a terminal's fluid, a pump station's or chunk loader's "running", a valve's "open", the line's flow. A device gets its endpoint from =craft_entity_tick_net_endpoint()= in its tick, and talks to its region's power solver through =CraftPowerDevice= like any device:
+- a *receiving substation* is a 480 V source offering what the line delivered (a token milliwatt when empty, so the solver reports its network's need in =asked=, which becomes the endpoint's demand);
+- a *sending substation* is a load wanting its share of the line's need, its energy waiting in the endpoint;
+- pump stations and chunk loaders are loads; "running" is 90 % of their watts.
+
+** The global tick (=craft_net_tick()=)
+Between region ticks, under the network's mutex:
+1. A valve whose state changed since the components were found marks the graph dirty.
+2. *Components* when dirty: breadth first over each kind's nodes (a closed valve conducts nothing), with each component's length; each end joins its own node's component or a neighbouring node's of its kind.
+3. *Each transmission line*: =craft_net_flow_power()=: receivers' demand for the tick (capped by their room), I² R at 10 kV over half the length, senders give in proportion to what they hold, each sender learns its share of the need.
+4. *Each pipeline*: =craft_net_flow_fluid()=: the batch (the first sender's fluid some receiver takes), as much as =craft_net_pipeline_capacity(length, running pumps)=, senders hold and receivers have room for; 2 % lost when the batch changes (the line's last fluid kept per component).
+5. Flow meters, valves and pump stations get the line's flow.
+
+The flow functions are pure (tests drive them with endpoints and no server).
+
+** Chunk loaders
+=craft_net_loaders_wanted()= runs in the server's section step on the global tick: every running chunk loader marks the sections of the 3 × 3 chunks around it as wanted (as a player's view does) and asks for its 3 × 3 × 3 chunks to be loaded. The per-player limit is checked when a player places one (=handle_place()=, owners recorded through a thread-local =craft_net_set_placer()=).
+
+** Formats
+World format 11 adds =networks.yaml=; the converter from 10 scans the region files for =hv_line= blocks (a region wire before 0.27) and lists them.

@@ -669,6 +669,76 @@ upgrade_9_to_10(
 	return TRUE;
 }
 
+/* ── format 10 → 11 ──────────────────────────────────────────────────── */
+
+/*
+ * upgrade_10_to_11:
+ *
+ * Format 11 (0.27) keeps global networks as a graph in networks.yaml (so
+ * they run where nothing is loaded): every high-voltage line block a
+ * format 10 world already has is found in its region files and listed
+ * there.  No pipelines or substations existed before.
+ */
+static gboolean
+upgrade_10_to_11(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *regions = g_build_filename(ctx->world_dir, "regions", NULL);
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "networks.yaml", NULL);
+	g_autoptr(GString) text = g_string_new("# Global networks (pipelines, transmission lines) and chunk loaders.\n"
+	                                       "# Written by the server; positions are blocks.\npower:\n");
+	g_autoptr(LrgVoxelBlockRegistry) blocks = NULL;
+	g_autoptr(LrgVoxelRegionStore) store = NULL;
+	g_autoptr(GArray) chunks = NULL;
+	guint16 line;
+	guint found = 0;
+	guint i;
+
+	(void)user_data;
+	if (g_file_test(regions, G_FILE_TEST_IS_DIR))
+	{
+		blocks = craft_blocks_load(NULL, error);
+		if (blocks == NULL)
+			return FALSE;
+		line = lrg_voxel_block_registry_lookup(blocks, "hv_line");
+		store = lrg_voxel_region_store_new(regions);
+		lrg_voxel_region_store_set_registry(store, blocks);
+		chunks = lrg_voxel_region_store_list_chunks(store, error);
+		if (chunks == NULL)
+			return FALSE;
+		for (i = 0; line != LRG_VOXEL_AIR && i + 2 < chunks->len; i += 3)
+		{
+			gint cx = g_array_index(chunks, gint, i);
+			gint cy = g_array_index(chunks, gint, i + 1);
+			gint cz = g_array_index(chunks, gint, i + 2);
+			g_autoptr(LrgVoxelChunk) chunk = NULL;
+			guint x;
+			guint y;
+			guint z;
+
+			if (!lrg_voxel_region_store_load_chunk(store, cx, cy, cz, &chunk, error))
+				return FALSE;
+			if (chunk == NULL || lrg_voxel_chunk_count_id(chunk, line) == 0)
+				continue;
+			for (z = 0; z < LRG_VOXEL_CHUNK_SIZE; z++)
+				for (y = 0; y < LRG_VOXEL_CHUNK_SIZE; y++)
+					for (x = 0; x < LRG_VOXEL_CHUNK_SIZE; x++)
+						if (lrg_voxel_chunk_get(chunk, x, y, z) == line)
+						{
+							g_string_append_printf(text, "  - [%d, %d, %d]\n", cx * LRG_VOXEL_CHUNK_SIZE + (gint)x,
+							                       cy * LRG_VOXEL_CHUNK_SIZE + (gint)y, cz * LRG_VOXEL_CHUNK_SIZE + (gint)z);
+							found++;
+						}
+		}
+	}
+	if (found == 0)
+		g_string_append(text, "  []\n");
+	g_string_append(text, "pipe:\n  []\nends:\n  []\n");
+	return g_file_set_contents(path, text->str, (gssize)text->len, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -698,4 +768,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_8_to_9, NULL, NULL);
 	craft_world_upgrader_add_step(self, 9, "make room for fracked shale (oil.yaml) and oil plants (nothing to convert)",
 	                              upgrade_9_to_10, NULL, NULL);
+	craft_world_upgrader_add_step(self, 10, "list the high-voltage lines in networks.yaml (global networks)",
+	                              upgrade_10_to_11, NULL, NULL);
 }

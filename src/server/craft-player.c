@@ -715,6 +715,14 @@ handle_place(
 	/* plants need ground */
 	if (!craft_nature_can_place(self, region, x, y, z, id))
 		goto refuse;
+	/* a player may own only so many chunk loaders (operators any number) */
+	if (g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, id), "chunk_loader") == 0 && !s->op &&
+	    craft_net_owner_loaders(self, s->name) >= (guint)craft_config_get_int(self->config, "server.gameplay.chunk_loaders_per_player"))
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+		                                              "You have as many chunk loaders as this server allows."));
+		goto refuse;
+	}
 	lrg_voxel_world_set_voxel(region->world, x, y, z, id);
 	/* a facing block (furnace, chest, machines) faces whoever placed it;
 	 * the edit broadcast below carries the state */
@@ -733,7 +741,10 @@ handle_place(
 	e.old_id = old;
 	e.new_id = id;
 	g_array_append_val(edits, e);
+	/* the global network learns who owns a chunk loader */
+	craft_net_set_placer(s->name);
 	craft_region_apply_edits(self, region, edits, 0.0);
+	craft_net_set_placer(NULL);
 	return;
 
 refuse:

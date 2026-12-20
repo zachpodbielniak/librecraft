@@ -1135,6 +1135,103 @@ test_fracking(
 	}
 }
 
+/*
+ * a transmission line through unloaded chunks (0.27): at the source a gas
+ * turbine on natural gas feeds a sending substation and a chunk loader
+ * (which keeps the source ticking with nobody near); 160 blocks of
+ * high-voltage line run east; at the far end a receiving substation powers
+ * a second chunk loader, whose lit state the player sees standing there
+ */
+static void
+test_transmission(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x0 = w->x + 4;
+	gint z0 = w->z + 6;
+	gint y = 65;
+	gint len = 160;
+	gint far = x0 + 4 + len;
+	gint seg;
+	guint n;
+
+	(void)data;
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d %d %d %d %d %d gas_turbine", x0, y, z0, x0, y, z0),
+			g_strdup_printf("/put %d %d %d natural_gas_canister 16", x0, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", x0 + 1, y, z0, x0 + 2, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", x0 + 2, y, z0 + 1, x0 + 2, y, z0 + 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d chunk_loader", x0 + 2, y, z0 + 2, x0 + 2, y, z0 + 2),
+			g_strdup_printf("/fill %d %d %d %d %d %d substation", x0 + 3, y, z0, x0 + 3, y, z0),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, x0 + 3, y, z0) == (gint)ITEM("substation"));
+
+	/* the source substation sends: a wrench on it */
+	command(w, "/give Hero wrench 1");
+	BOT_WAIT(b, slot_of(b, ITEM("wrench")) >= 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("wrench"))));
+	{
+		g_autofree gchar *tp = g_strdup_printf("/tp %d %d %d", x0 + 3, y, z0 - 2);
+
+		command(w, tp);
+		bot_pump(b, 200);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x0 + 3.5, (gdouble)y, z0 - 1.5, 0.0, 0.0, TRUE));
+		bot_pump(b, 100);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x0 + 3, y, z0));
+		bot_pump(b, 300);
+	}
+
+	/* the line, 40 blocks at a time as the player walks east */
+	for (seg = 0; seg < len; seg += 40)
+	{
+		g_autofree gchar *tp = g_strdup_printf("/tp %d %d %d", x0 + 4 + seg + 20, y + 2, z0 - 3);
+		g_autofree gchar *line = g_strdup_printf("/fill %d %d %d %d %d %d hv_line", x0 + 4 + seg, y, z0,
+		                                         x0 + 4 + MIN(seg + 39, len - 1), y, z0);
+
+		command(w, tp);
+		BOT_WAIT(b, bot_block(b, x0 + 4 + seg + 20, 64, z0) > 0);
+		command(w, line);
+		BOT_WAIT(b, bot_block(b, x0 + 4 + MIN(seg + 39, len - 1), y, z0) == (gint)ITEM("hv_line"));
+	}
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/tp %d %d %d", far + 1, y + 1, z0 - 3),
+			g_strdup_printf("/fill %d %d %d %d %d %d substation", far, y, z0, far, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", far + 1, y, z0, far + 1, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d chunk_loader", far + 2, y, z0, far + 2, y, z0),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	/* an empty hand from here on (the wrench would switch what it touches) */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 8u));
+	/* the source is 160 blocks away: only its chunk loader keeps it going */
+	for (n = 0; n < 200 && (bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING) == 0; n++)
+		bot_pump(b, 100);
+	{
+		g_autofree gchar *sub = window_text(w, far, y, z0);
+
+		g_test_message("far substation: %s", sub);
+		g_assert_nonnull(strstr(sub, "Receiving"));
+	}
+	g_assert_cmpuint(bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+}
+
 /* a computer sees the tank beside it and switches it off */
 static void
 test_computer(
@@ -1554,6 +1651,7 @@ main(
 	g_test_add("/survival/power-spam", World, NULL, world_setup, test_power_spam, world_teardown);
 	g_test_add("/survival/power-chain", World, NULL, world_setup, test_power_chain, world_teardown);
 	g_test_add("/survival/fracking", World, "fast", world_setup, test_fracking, world_teardown);
+	g_test_add("/survival/transmission", World, "fast", world_setup, test_transmission, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

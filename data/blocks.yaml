@@ -733,3 +733,44 @@ blocks:
     tiles: {all: 166}
     color: "#2b2b2b"
     roughness: 0.95
+  # ── added in 0.27.0 (global networks; docs/gameplay/networks.org) ─────
+  # pipelines: pipeline, pump stations, valves and flow meters join where
+  # they touch, and run while unloaded; terminals join them to pipes
+  - name: pipeline
+    tiles: {side: 169, top: 169, bottom: 169, front: 168, back: 168}
+    color: "#5d6d7e"
+    metallic: 0.8
+    facing: horizontal
+    facing-shift: 8
+  - name: pump_station
+    tiles: {side: 167, front: 170, back: 170, top: 159, bottom: 159}
+    color: "#1a5276"
+    metallic: 0.6
+    facing: horizontal
+    facing-shift: 8
+  - name: pipeline_terminal
+    tiles: {side: 167, front: 171, back: 167, top: 159, bottom: 159}
+    color: "#d4ac0d"
+    metallic: 0.6
+    facing: horizontal
+    facing-shift: 8
+  - name: pipeline_valve
+    tiles: {side: 172, top: 169, bottom: 169}
+    color: "#c0392b"
+    metallic: 0.6
+  - name: flow_meter
+    tiles: {side: 173, top: 169, bottom: 169}
+    color: "#5d6d7e"
+    metallic: 0.6
+  # transmission: hv_line blocks between substations (480 V AC to 10 kV)
+  - name: substation
+    tiles: {side: 143, front: 143, back: 151, top: 174, bottom: 159}
+    color: "#566573"
+    metallic: 0.7
+    facing: horizontal
+    facing-shift: 8
+  - name: chunk_loader
+    tiles: {all: 175}
+    color: "#17202a"
+    emission: 7
+    emission-state: {mask: 0x1, value: 0x1}

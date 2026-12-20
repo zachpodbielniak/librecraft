@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.26.0
+#+version: 0.27.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -237,6 +237,7 @@ Rules of play. Worlds keep their own values once created; these are the defaults
 - =server.gameplay.hardcore= (boolean, default =false=) :: Death is permanent: a dead player becomes a spectator.
 - =server.gameplay.pvp= (boolean, default =true=) :: Players can hurt each other.
 - =server.gameplay.allow_flight= (boolean, default =false=) :: Do not kick survival players who appear to fly (needed by some mods).
+- =server.gameplay.chunk_loaders_per_player= (integer, 0 to 64, default =2=) :: Chunk loaders a player may place (operators any number). A powered chunk loader keeps the 3 x 3 x 3 chunks around it loaded and ticking with nobody near: remote pump stations, wells, farms. Each loaded area costs the server its ticking; 0 lets only operators place them.
 - =server.gameplay.keep_inventory= (boolean, default =false=) :: Players keep their items when they die.
 - =server.gameplay.spawn_monsters= (boolean, default =true=) :: Monsters spawn in the dark (never on peaceful).
 - =server.gameplay.spawn_animals= (boolean, default =true=) :: Animals spawn on grass.

@@ -1035,6 +1035,7 @@ open_world(
 	craft_fluids_init(self);
 	craft_grid_init(self);
 	craft_power_init(self);
+	self->net = craft_net_new();
 	g_mutex_init(&self->computer_ids_lock);
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
 	configure_computers(self);
@@ -1115,6 +1116,8 @@ open_world(
 	}
 	if (!craft_grid_load_oil(self, error))
 		return FALSE;
+	if (!craft_net_load(self, error))
+		return FALSE;
 	self->store = lrg_voxel_region_store_new(regions);
 	/* region files name their blocks: a changed block list (mods) is remapped by name on load */
 	lrg_voxel_region_store_set_registry(self->store, self->registry);
@@ -1180,6 +1183,7 @@ save_world(
 	queue_saves(self, items, wait);
 
 	craft_grid_save_oil(self);
+	craft_net_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -1356,6 +1360,9 @@ regroup(
 			}
 		}
 	}
+
+	/* ...and around every powered chunk loader (0.27) */
+	craft_net_loaders_wanted(self, self->section_seen, now);
 
 	/* 2. ...and stay wanted for the unload delay after the last look */
 	wanted = g_hash_table_new(g_int64_hash, g_int64_equal);
@@ -3472,6 +3479,8 @@ global_phase_end(
 	self->level->time++;
 	g_mutex_unlock(&self->level_lock);
 	self->ticks++;
+	/* pipelines and transmission lines move between region ticks */
+	craft_net_tick(self);
 	if (self->ticks % 20 == 0 || self->ticks % KEEPALIVE_EVERY_TICKS == 0)
 	{
 		g_autoptr(CraftPacket) time = craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time);
@@ -4021,6 +4030,7 @@ craft_server_finalize(
 	g_clear_object(&self->block_data);
 	craft_grid_clear(self);
 	craft_power_clear(self);
+	g_clear_pointer(&self->net, craft_net_free);
 	if (self->computer_ids != NULL)
 	{
 		g_clear_pointer(&self->computer_ids, g_hash_table_unref);

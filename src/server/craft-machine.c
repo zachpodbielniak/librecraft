@@ -1062,6 +1062,13 @@ craft_machine_new_for_block(
 	CraftItemRegistry  *items,
 	CraftSmeltingTable *smelting
 ){
+	/* global networks' devices (0.27): substations, terminals, pumps, valves, meters, loaders */
+	{
+		CraftBlockEntity *unit = craft_net_unit_new_for_block(block);
+
+		if (unit != NULL)
+			return unit;
+	}
 	/* the oil chain of 0.26: columns, crackers, chemical plants, rigs, wells */
 	{
 		CraftBlockEntity *plant = craft_plant_new_for_block(block, items);

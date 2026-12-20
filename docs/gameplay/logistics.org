@@ -1,0 +1,41 @@
+#+title: Logistics
+#+description: Conveyor belts and their drives, inserters, sorters and item pipes: moving items without carrying them, and computers controlling them
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay logistics
+#+created: 2026-12-20T17:30:00-0500
+#+updated: 2026-12-20T17:30:00-0500
+#+version: 0.28.0
+
+* Logistics
+:PROPERTIES:
+:CUSTOM_ID: logistics
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Logistics
+
+[[file:../images/m21-logistics.png]]
+
+| Block | Does | Power | Recipe |
+|-+-+-+-|
+| Conveyor belt | carries items 1.5 blocks a second | (its drive) | rubber over iron → 6 |
+| Fast conveyor | 3 blocks a second | (its drive) | belts and a circuit board → 2 |
+| Express conveyor | 6 blocks a second | (its drive) | fast belts, a circuit board, steel → 2 |
+| Conveyor drive | runs the belts it touches, up to 64 in a chain | 750 W, 200-250 V AC | iron, a motor, a belt |
+| Inserter | moves an item from behind it to in front, once a second | 60 W | iron, a motor, a circuit board |
+| Fast inserter | the same, four times a second | 150 W | circuit boards, iron, a motor, an inserter |
+| Sorter | items matching its filter to the front, the rest to its right | 80 W | glass, circuit boards, an inserter |
+| Item pipe | carries what an inserter puts in it to the nearest inventory that takes it | — | glass and copper → 4 |
+
+** Belts
+- A belt carries the dropped items lying on it toward its *back*: it turns to face you when placed, so place belts standing at the start, looking the way the items should go.
+- Belts move only while a powered *conveyor drive* touches the run: a drive runs up to 64 touching belts (any speed, each at its own).
+- At the end of a run (where the next block is no belt), items wait in the middle of the last belt for an inserter; they are never shoved off.
+- Anything dropped on a running belt rides it, players' drops too.
+
+** Inserters and sorters
+- An inserter takes one item from *behind* it and puts it *in front*. Like belts, it faces you when placed: stand where the items should go.
+- *Takes from*: an inventory's outputs only (a chest's any slot, a furnace's or electric furnace's output, a chemical plant's product, a column's bitumen, a generator's empty canisters, a tank's full canisters), or an item lying on the belt (or ground) behind it.
+- *Puts into*: an inventory, into the first slot that takes it (a furnace's input or fuel, a chest anywhere; never a machine's output), down an *item pipe* to the nearest inventory along it that takes it, onto a belt (one item to a spot: it waits for the last one to move on), or onto open ground. When nothing takes it, the item goes back where it came from.
+- *Filter*: put any one item in an inserter's or sorter's slot (only its kind counts). An inserter with a filter moves only that kind; a sorter sends that kind in front and everything else to its *right* (as you face the same way it does).
+
+** Computers
+On an inserter or sorter, =setFilter("coal")= sets its filter (=setFilter()= clears it: the slot's item filters again), =setEnabled(false)= stops it and =getItems()= reads its slot; a drive's =setEnabled= stops its belts. With =getItems()= on chests a computer can route items by stock: see [[file:../computers/index.org][computers]].

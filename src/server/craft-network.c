@@ -39,6 +39,27 @@
 
 #define TRANSMIX   (0.02)
 
+/*
+ * Fix: CWE-400 / CWE-770 uncontrolled resource consumption: pipeline and
+ * line blocks are cheap to place, so a griefer could grow the graph (memory,
+ * networks.yaml, the per-tick walk of the ends) without bound.  Blocks past
+ * these caps are refused at placement (craft_net_has_room()) and, should
+ * one get in anyway (an operator's /fill), are simply left out of the graph.
+ */
+#define NET_MAX_NODES   (262144u)   /* conductor blocks per kind */
+#define NET_MAX_ENDS    (8192u)     /* devices, all kinds */
+
+/* longest owner or fluid name read back from networks.yaml */
+#define NET_MAX_NAME    (64u)
+
+/*
+ * Fix: CWE-400: a rebuild of the components walks every node.  A valve
+ * toggled every tick (a computer can) would make that walk run every tick;
+ * a dirty graph of N nodes waits N / NET_REBUILD_NODES_PER_TICK ticks
+ * between rebuilds (nothing for small networks, ~0.1 s per 2k nodes).
+ */
+#define NET_REBUILD_NODES_PER_TICK   (2048u)
+
 static const gint dirs[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
 
 typedef struct
@@ -58,6 +79,10 @@ struct _CraftGlobalNet
 	GHashTable *batch;           /* pipe component → interned fluid it carried last tick */
 	GHashTable *length[2];       /* component → GUINT blocks */
 	gboolean    dirty;
+	gboolean    built;           /* the components were found at least once */
+	guint64     ticks;           /* craft_net_tick() calls */
+	guint64     last_rebuild;    /* ticks at the last component search */
+	gboolean    warned_full;     /* the caps were hit (warn once) */
 	gboolean    changed;         /* to save */
 };
 
@@ -160,6 +185,16 @@ add_block(
 	gint nk = node_kind(block);
 	gint ek = end_kind(block);
 
+	/* Fix: CWE-770 allocation without limits: a full graph takes no more blocks */
+	if ((nk >= 0 && g_hash_table_size(n->nodes[nk]) >= NET_MAX_NODES) ||
+	    (ek >= 0 && g_hash_table_size(n->ends) >= NET_MAX_ENDS))
+	{
+		if (!n->warned_full)
+			g_warning("global networks are full (%u conductor blocks per kind, %u devices): '%s' is left out",
+			          NET_MAX_NODES, NET_MAX_ENDS, block);
+		n->warned_full = TRUE;
+		return;
+	}
 	if (nk >= 0 && !g_hash_table_contains(n->nodes[nk], &key))
 	{
 		g_hash_table_insert(n->nodes[nk], g_memdup2(&key, sizeof(key)), GUINT_TO_POINTER(0));
@@ -201,6 +236,37 @@ remove_block(
 	if (g_hash_table_remove(n->ends, &key))
 		n->dirty = TRUE;
 	n->changed = TRUE;
+}
+
+/**
+ * craft_net_has_room: (skip)
+ * @self: the server
+ * @block: the name of a block about to be placed
+ *
+ * Whether the global graph can take @block (the caps keep a griefer from
+ * growing it without bound).  Blocks that are no part of a network always fit.
+ *
+ * Returns: %FALSE when the graph is full for that kind of block
+ */
+gboolean
+craft_net_has_room(
+	CraftServer *self,
+	const gchar *block
+){
+	CraftGlobalNet *n = self->net;
+	gint nk = node_kind(block);
+	gint ek = end_kind(block);
+	gboolean room = TRUE;
+
+	if (n == NULL || (nk < 0 && ek < 0))
+		return TRUE;
+	g_mutex_lock(&n->lock);
+	if (nk >= 0 && g_hash_table_size(n->nodes[nk]) >= NET_MAX_NODES)
+		room = FALSE;
+	if (ek >= 0 && g_hash_table_size(n->ends) >= NET_MAX_ENDS)
+		room = FALSE;
+	g_mutex_unlock(&n->lock);
+	return room;
 }
 
 /**
@@ -360,24 +426,37 @@ find_components(
 	for (kind = 0; kind < 2; kind++)
 	{
 		g_autoptr(GArray) queue = g_array_new(FALSE, FALSE, sizeof(gint64));
+		g_autoptr(GArray) order = g_array_sized_new(FALSE, FALSE, sizeof(gint64), g_hash_table_size(n->nodes[kind]));
+		guint o;
 
 		g_hash_table_remove_all(n->length[kind]);
-		g_hash_table_iter_init(&iter, n->nodes[kind]);
-		while (g_hash_table_iter_next(&iter, &k, &v))
-			g_hash_table_iter_replace(&iter, GUINT_TO_POINTER(0));
+		/*
+		 * Fix: CWE-407 inefficient algorithmic complexity: the search used to start
+		 * its hash iteration over after every component (inserting a key
+		 * invalidates an iterator), which is O(components x nodes): thousands of
+		 * lone pipeline blocks made it quadratic.  The keys are listed once and
+		 * each visited once, so the whole search is O(nodes).
+		 */
 		g_hash_table_iter_init(&iter, n->nodes[kind]);
 		while (g_hash_table_iter_next(&iter, &k, &v))
 		{
+			g_array_append_val(order, *(gint64 *)k);
+			g_hash_table_iter_replace(&iter, GUINT_TO_POINTER(0));
+		}
+		for (o = 0; o < order->len; o++)
+		{
+			gint64 first = g_array_index(order, gint64, o);
 			guint comp;
 			guint head;
 			guint len = 0;
 
-			if (GPOINTER_TO_UINT(v) != 0 || (kind == CRAFT_NET_PIPE && !conducts(n, *(gint64 *)k)))
+			if (GPOINTER_TO_UINT(g_hash_table_lookup(n->nodes[kind], &first)) != 0 ||
+			    (kind == CRAFT_NET_PIPE && !conducts(n, first)))
 				continue;
 			comp = next++;
 			g_array_set_size(queue, 0);
-			g_array_append_val(queue, *(gint64 *)k);
-			g_hash_table_insert(n->nodes[kind], g_memdup2(k, sizeof(gint64)), GUINT_TO_POINTER(comp));
+			g_array_append_val(queue, first);
+			g_hash_table_insert(n->nodes[kind], g_memdup2(&first, sizeof(first)), GUINT_TO_POINTER(comp));
 			for (head = 0; head < queue->len; head++)
 			{
 				gint x;
@@ -400,8 +479,6 @@ find_components(
 				}
 			}
 			g_hash_table_insert(n->length[kind], GUINT_TO_POINTER(comp), GUINT_TO_POINTER(len));
-			/* hashing re-inserts invalidate the iterator: start over */
-			g_hash_table_iter_init(&iter, n->nodes[kind]);
 		}
 	}
 
@@ -434,6 +511,8 @@ find_components(
 	}
 	g_hash_table_remove_all(n->batch);
 	n->dirty = FALSE;
+	n->built = TRUE;
+	n->last_rebuild = n->ticks;
 }
 
 /**
@@ -468,7 +547,9 @@ craft_net_tick(
 		if (e->kind == CRAFT_NET_UNIT_VALVE && e->seen_open != craft_net_endpoint_get_running(e->ep))
 			n->dirty = TRUE;
 	}
-	if (n->dirty)
+	n->ticks++;
+	if (n->dirty && (!n->built || n->ticks - n->last_rebuild >=
+	                 (g_hash_table_size(n->nodes[0]) + g_hash_table_size(n->nodes[1])) / NET_REBUILD_NODES_PER_TICK))
 		find_components(n);
 
 	/* 2. group the ends by component: senders, receivers, pumps, meters */
@@ -573,6 +654,7 @@ craft_net_loaders_wanted(
 	gpointer k;
 	gpointer v;
 	g_autoptr(GArray) at = g_array_new(FALSE, FALSE, sizeof(gint64));
+	g_autoptr(GArray) ghosts = g_array_new(FALSE, FALSE, sizeof(gint64));
 	guint i;
 
 	if (self->net == NULL)
@@ -600,6 +682,26 @@ craft_net_loaders_wanted(
 
 		craft_block_key_to_pos(g_array_index(at, gint64, i), &x, &y, &z);
 		craft_chunk_pos_from_block(x, y, z, &c);
+		/*
+		 * Fix: CWE-613 / CWE-672 a "running" flag outliving its device: a loader's
+		 * state is kept while its chunk is unloaded and only its own region tick
+		 * clears it.  Were its block gone by a path that never reported it
+		 * (the world edited offline), nothing would ever tick it and it would keep
+		 * these chunks loaded forever.  Where its chunk is loaded the block is
+		 * checked and a stale entry dropped.
+		 */
+		{
+			gint64 skey0 = craft_server_section_of_chunk(self, c.x, c.z);
+			CraftTickRegion *home = g_hash_table_lookup(self->section_owner, &skey0);
+
+			if (home != NULL && lrg_voxel_world_has_chunk(home->world, c.x, c.y, c.z) &&
+			    g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(home->world, x, y, z)),
+			              "chunk_loader") != 0)
+			{
+				g_array_append_val(ghosts, g_array_index(at, gint64, i));
+				continue;
+			}
+		}
 		for (dz = -1; dz <= 1; dz++)
 			for (dx = -1; dx <= 1; dx++)
 			{
@@ -620,9 +722,53 @@ craft_net_loaders_wanted(
 				}
 			}
 	}
+
+	/* drop the stale entries found above */
+	if (ghosts->len > 0)
+	{
+		g_mutex_lock(&self->net->lock);
+		for (i = 0; i < ghosts->len; i++)
+			remove_block(self->net, g_array_index(ghosts, gint64, i));
+		g_mutex_unlock(&self->net->lock);
+	}
 }
 
 /* ── saving ──────────────────────────────────────────────────────────── */
+
+/**
+ * craft_net_yaml_quote: (skip)
+ * @text: (nullable): any string
+ *
+ * Fix: CWE-117 / CWE-116 improper output neutralization: owner names (player
+ * input) and fluid names went into networks.yaml through g_strescape(), which
+ * writes octal escapes (\303) a YAML double-quoted scalar does not know, or
+ * through no escaping at all; either breaks the file, and craft_net_load()
+ * then refuses to open the world.  This writes a valid double-quoted scalar:
+ * backslash and quote escaped, control characters as \xNN, invalid UTF-8
+ * replaced.
+ *
+ * Returns: (transfer full): @text as a quoted YAML scalar, quotes included
+ */
+gchar *
+craft_net_yaml_quote(
+	const gchar *text
+){
+	g_autofree gchar *valid = g_utf8_make_valid(text != NULL ? text : "", -1);
+	GString *out = g_string_new("\"");
+	const guchar *c;
+
+	for (c = (const guchar *)valid; *c != '\0'; c++)
+	{
+		if (*c == '"' || *c == '\\')
+			g_string_append_printf(out, "\\%c", (gchar)*c);
+		else if (*c < 0x20 || *c == 0x7f)
+			g_string_append_printf(out, "\\x%02X", (guint)*c);
+		else
+			g_string_append_c(out, (gchar)*c);
+	}
+	g_string_append_c(out, '"');
+	return g_string_free(out, FALSE);
+}
 
 static const gchar *const kind_names[] = {
 	"substation", "terminal", "pump_station", "valve", "flow_meter", "chunk_loader"
@@ -682,10 +828,10 @@ craft_net_save(
 		gint x;
 		gint y;
 		gint z;
-		g_autofree gchar *owner = g_strescape(e->owner, NULL);
+		g_autofree gchar *owner = craft_net_yaml_quote(e->owner);
 
 		craft_block_key_to_pos(*(gint64 *)k, &x, &y, &z);
-		g_string_append_printf(text, "  - { at: [%d, %d, %d], kind: %s, owner: \"%s\", ", x, y, z, kind_names[e->kind], owner);
+		g_string_append_printf(text, "  - { at: [%d, %d, %d], kind: %s, owner: %s, ", x, y, z, kind_names[e->kind], owner);
 		craft_net_endpoint_append_state(e->ep, text);
 		g_string_append(text, " }\n");
 	}
@@ -695,6 +841,26 @@ craft_net_save(
 	g_mutex_unlock(&n->lock);
 	if (!g_file_set_contents(path, text->str, (gssize)text->len, &error))
 		g_warning("saving %s: %s", path, error->message);
+}
+
+/*
+ * Fix: CWE-190 / CWE-20 a position read from networks.yaml is cast to a gint
+ * and packed into a 22/12/22 bit key: a value out of range would wrap onto
+ * another block.  Only positions inside the key's range are taken.
+ */
+static gboolean
+pos_in_range(
+	YamlSequence *p,
+	gint64       *key
+){
+	gint64 x = yaml_sequence_get_int_element(p, 0);
+	gint64 y = yaml_sequence_get_int_element(p, 1);
+	gint64 z = yaml_sequence_get_int_element(p, 2);
+
+	if (x < -(1 << 21) || x >= (1 << 21) || y < -(1 << 11) || y >= (1 << 11) || z < -(1 << 21) || z >= (1 << 21))
+		return FALSE;
+	*key = craft_block_key((gint)x, (gint)y, (gint)z);
+	return TRUE;
 }
 
 /**
@@ -744,10 +910,14 @@ craft_net_load(
 			YamlSequence *p = (el != NULL && yaml_node_get_node_type(el) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(el) : NULL;
 			gint64 key;
 
-			if (p == NULL || yaml_sequence_get_length(p) != 3)
+			/* Fix: CWE-770 / CWE-400 the file is input: a huge list must not grow the graph past its caps */
+			if (g_hash_table_size(n->nodes[kind]) >= NET_MAX_NODES)
+			{
+				g_warning("%s: more than %u %s blocks: the rest are ignored", path, NET_MAX_NODES, name);
+				break;
+			}
+			if (p == NULL || yaml_sequence_get_length(p) != 3 || !pos_in_range(p, &key))
 				continue;
-			key = craft_block_key((gint)yaml_sequence_get_int_element(p, 0), (gint)yaml_sequence_get_int_element(p, 1),
-			                      (gint)yaml_sequence_get_int_element(p, 2));
 			g_hash_table_insert(n->nodes[kind], g_memdup2(&key, sizeof(key)), GUINT_TO_POINTER(0));
 		}
 	}
@@ -756,27 +926,34 @@ craft_net_load(
 
 		for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
 		{
-			YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+			YamlNode *el = yaml_sequence_get_element(list, i);
+			YamlMapping *m = (el != NULL && yaml_node_get_node_type(el) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(el) : NULL;
 			YamlSequence *p = (m != NULL && yaml_mapping_has_member(m, "at")) ? yaml_mapping_get_sequence_member(m, "at") : NULL;
 			const gchar *kind_name = (m != NULL && yaml_mapping_has_member(m, "kind")) ? yaml_mapping_get_string_member(m, "kind") : NULL;
+			const gchar *owner_name = (m != NULL && yaml_mapping_has_member(m, "owner")) ? yaml_mapping_get_string_member(m, "owner") : NULL;
 			NetEnd *e;
 			gint64 key;
 			guint j;
 			gint ek = -1;
 
-			if (p == NULL || yaml_sequence_get_length(p) != 3 || kind_name == NULL)
+			if (g_hash_table_size(n->ends) >= NET_MAX_ENDS)
+			{
+				g_warning("%s: more than %u devices: the rest are ignored", path, NET_MAX_ENDS);
+				break;
+			}
+			if (p == NULL || yaml_sequence_get_length(p) != 3 || kind_name == NULL || !pos_in_range(p, &key))
 				continue;
 			for (j = 0; j < G_N_ELEMENTS(kind_names); j++)
 				if (g_strcmp0(kind_name, kind_names[j]) == 0)
 					ek = (gint)j;
 			if (ek < 0)
 				continue;
-			key = craft_block_key((gint)yaml_sequence_get_int_element(p, 0), (gint)yaml_sequence_get_int_element(p, 1),
-			                      (gint)yaml_sequence_get_int_element(p, 2));
 			e = g_new0(NetEnd, 1);
 			e->kind = (CraftNetUnitKind)ek;
 			e->ep = craft_net_endpoint_new();
-			e->owner = g_strdup(yaml_mapping_has_member(m, "owner") ? yaml_mapping_get_string_member(m, "owner") : "");
+			/* an owner is a player's name: bounded, valid UTF-8 */
+			e->owner = (owner_name != NULL && strlen(owner_name) <= NET_MAX_NAME && g_utf8_validate(owner_name, -1, NULL))
+			           ? g_strdup(owner_name) : g_strdup("");
 			craft_net_endpoint_load_state(e->ep, m);
 			e->seen_open = TRUE;
 			g_hash_table_replace(n->ends, g_memdup2(&key, sizeof(key)), e);

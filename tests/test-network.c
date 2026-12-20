@@ -13,6 +13,7 @@
 #include <librecraft.h>
 
 #include <string.h>
+#include <yaml-glib.h>
 
 #define DT (0.05)
 
@@ -257,6 +258,99 @@ test_devices(void)
 	craft_net_endpoint_unref(loader_ep);
 }
 
+/* what goes into networks.yaml (a player's name, a fluid's name) reads back as it was, whatever it holds */
+static void
+test_yaml_quote(void)
+{
+	const gchar *const samples[] = {
+		"Zach", "", "a\"b\\c", "evil\n  - { at: [0, 0, 0], kind: chunk_loader }", "caf\xc3\xa9", "tab\there", "x\x07y", "\x7f", NULL
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(samples); i++)
+	{
+		g_autofree gchar *quoted = craft_net_yaml_quote(samples[i]);
+		g_autofree gchar *doc = g_strdup_printf("owner: %s\nnext: 1\n", quoted);
+		g_autoptr(YamlParser) parser = yaml_parser_new();
+		g_autoptr(GError) error = NULL;
+		YamlMapping *m;
+
+		g_assert_true(yaml_parser_load_from_data(parser, doc, -1, &error));
+		g_assert_no_error(error);
+		m = yaml_node_get_mapping(yaml_parser_get_root(parser));
+		g_assert_nonnull(m);
+		/* nothing escaped the scalar: still one owner and one other key */
+		g_assert_cmpuint(yaml_mapping_get_size(m), ==, 2);
+		g_assert_cmpstr(yaml_mapping_get_string_member(m, "owner"), ==, samples[i] != NULL ? samples[i] : "");
+	}
+	{
+		/* invalid UTF-8 is replaced, not written raw */
+		g_autofree gchar *quoted = craft_net_yaml_quote("bad\xff\xfe");
+		g_autofree gchar *doc = g_strdup_printf("owner: %s\n", quoted);
+		g_autoptr(YamlParser) parser = yaml_parser_new();
+
+		g_assert_true(yaml_parser_load_from_data(parser, doc, -1, NULL));
+	}
+}
+
+/* edge cases of the flows: no senders, no receivers, many senders, nothing blows up */
+static void
+test_flow_edges(void)
+{
+	CraftNetEndpoint *eps[64];
+	CraftBlockEntity *devs[64];
+	CraftNetEndpoint *one[1];
+	CraftNetFlow flow;
+	guint i;
+
+	memset(&flow, 0, sizeof(flow));
+	flow.dt = DT;
+	flow.length = 10;
+	g_assert_cmpfloat(craft_net_flow_power(&flow), ==, 0.0);
+	g_assert_cmpuint(craft_net_flow_fluid(&flow, 0.02), ==, 0);
+	/* a zero or NaN dt falls back to a tick */
+	flow.dt = 0.0;
+	g_assert_cmpfloat(craft_net_flow_power(&flow), ==, 0.0);
+	/* receivers and nobody to send */
+	one[0] = craft_net_endpoint_new();
+	flow.receivers = one;
+	flow.n_receivers = 1;
+	g_assert_cmpfloat(craft_net_flow_power(&flow), ==, 0.0);
+	g_assert_cmpuint(craft_net_flow_fluid(&flow, 0.02), ==, 0);
+	flow.receivers = NULL;
+	flow.n_receivers = 0;
+	craft_net_endpoint_unref(one[0]);
+
+	/* many full senders into one empty receiver: bounded by the line and the receiver's room, never wrapped */
+	for (i = 0; i < G_N_ELEMENTS(eps); i++)
+	{
+		g_autofree gchar *none = NULL;
+
+		devs[i] = device("pipeline_terminal", &eps[i]);
+		none = craft_power_device_configure(CRAFT_POWER_DEVICE(devs[i]));
+		g_assert_cmpuint(craft_fluid_handler_fill(CRAFT_FLUID_HANDLER(devs[i]), "diesel", 4000, FALSE), ==, 4000);
+	}
+	one[0] = craft_net_endpoint_new();
+	flow.dt = DT;
+	flow.senders = eps;
+	flow.n_senders = G_N_ELEMENTS(eps);
+	flow.receivers = one;
+	flow.n_receivers = 1;
+	flow.pumps = 100;
+	g_assert_cmpuint(craft_net_flow_fluid(&flow, 0.02), ==, 1000);
+	g_assert_cmpuint(craft_net_endpoint_get_millibuckets(one[0]), ==, 1000);
+	for (i = 0; i < 10; i++)
+		craft_net_flow_fluid(&flow, 0.02);
+	g_assert_cmpuint(craft_net_endpoint_get_millibuckets(one[0]), ==, 4000);
+	g_assert_cmpuint(craft_net_flow_fluid(&flow, 0.02), ==, 0);
+	craft_net_endpoint_unref(one[0]);
+	for (i = 0; i < G_N_ELEMENTS(eps); i++)
+	{
+		craft_net_endpoint_unref(eps[i]);
+		g_object_unref(devs[i]);
+	}
+}
+
 int
 main(
 	int   argc,
@@ -267,5 +361,7 @@ main(
 	g_test_add_func("/network/capacity", test_capacity);
 	g_test_add_func("/network/pipeline", test_pipeline);
 	g_test_add_func("/network/devices", test_devices);
+	g_test_add_func("/network/yaml-quote", test_yaml_quote);
+	g_test_add_func("/network/flow-edges", test_flow_edges);
 	return g_test_run();
 }

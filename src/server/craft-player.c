@@ -715,6 +715,13 @@ handle_place(
 	/* plants need ground */
 	if (!craft_nature_can_place(self, region, x, y, z, id))
 		goto refuse;
+	/* Fix: CWE-770 the global networks are capped: no more pipeline, line or device blocks once full */
+	if (!craft_net_has_room(self, lrg_voxel_block_registry_get_name(self->registry, id)))
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+		                                              "The server's pipelines and transmission lines are full."));
+		goto refuse;
+	}
 	/* a player may own only so many chunk loaders (operators any number) */
 	if (g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, id), "chunk_loader") == 0 && !s->op &&
 	    craft_net_owner_loaders(self, s->name) >= (guint)craft_config_get_int(self->config, "server.gameplay.chunk_loaders_per_player"))

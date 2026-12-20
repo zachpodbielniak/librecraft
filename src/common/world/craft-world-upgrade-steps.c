@@ -718,14 +718,29 @@ upgrade_10_to_11(
 			guint y;
 			guint z;
 
-			if (!lrg_voxel_region_store_load_chunk(store, cx, cy, cz, &chunk, error))
-				return FALSE;
+			/*
+			 * Fix: CWE-754 improper check of an exceptional condition: one damaged chunk
+			 * must not make the whole world impossible to upgrade (and open).  It is
+			 * skipped with a warning, as the server would skip it on load; the
+			 * lines it held are lost with it.
+			 */
+			{
+				g_autoptr(GError) damaged = NULL;
+
+				if (!lrg_voxel_region_store_load_chunk(store, cx, cy, cz, &chunk, &damaged))
+				{
+					g_warning("upgrade 10 to 11: skipping damaged chunk %d %d %d: %s", cx, cy, cz,
+					          damaged != NULL ? damaged->message : "?");
+					continue;
+				}
+			}
 			if (chunk == NULL || lrg_voxel_chunk_count_id(chunk, line) == 0)
 				continue;
 			for (z = 0; z < LRG_VOXEL_CHUNK_SIZE; z++)
 				for (y = 0; y < LRG_VOXEL_CHUNK_SIZE; y++)
 					for (x = 0; x < LRG_VOXEL_CHUNK_SIZE; x++)
-						if (lrg_voxel_chunk_get(chunk, x, y, z) == line)
+						/* Fix: CWE-770 no more than networks.yaml may hold (craft-network.c: NET_MAX_NODES) */
+						if (found < 262144u && lrg_voxel_chunk_get(chunk, x, y, z) == line)
 						{
 							g_string_append_printf(text, "  - [%d, %d, %d]\n", cx * LRG_VOXEL_CHUNK_SIZE + (gint)x,
 							                       cy * LRG_VOXEL_CHUNK_SIZE + (gint)y, cz * LRG_VOXEL_CHUNK_SIZE + (gint)z);

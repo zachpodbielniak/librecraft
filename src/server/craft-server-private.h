@@ -438,6 +438,8 @@ void         craft_block_key_to_pos          (gint64             key,
 /* global networks (craft-network.c) */
 CraftGlobalNet *craft_net_new                (void);
 void         craft_net_free                  (CraftGlobalNet    *n);
+gboolean     craft_net_has_room              (CraftServer       *self,
+                                              const gchar       *block);
 void         craft_net_set_placer            (const gchar       *name);
 void         craft_net_block_changed         (CraftServer       *self,
                                               gint               x,

@@ -212,6 +212,11 @@ craft_net_flow_fluid(
 	gdouble             transmix
 );
 
+gchar *
+craft_net_yaml_quote(
+	const gchar *text
+);
+
 guint
 craft_net_pipeline_capacity(
 	guint length,

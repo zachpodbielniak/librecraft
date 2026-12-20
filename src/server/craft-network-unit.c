@@ -265,8 +265,11 @@ craft_net_endpoint_append_state(
 ){
 	LOCKED(self);
 
-	g_string_append_printf(text, "sending: %s, joules: %.3f, fluid: \"%s\", mb: %u, running: %s",
-	                       self->sending ? "true" : "false", self->joules, self->fluid != NULL ? self->fluid : "",
+	/* Fix: CWE-116 the fluid's name is quoted and escaped like any untrusted string */
+	g_autofree gchar *fluid = craft_net_yaml_quote(self->fluid);
+
+	g_string_append_printf(text, "sending: %s, joules: %.3f, fluid: %s, mb: %u, running: %s",
+	                       self->sending ? "true" : "false", isfinite(self->joules) ? self->joules : 0.0, fluid,
 	                       self->mb, self->running ? "true" : "false");
 }
 
@@ -299,7 +302,8 @@ craft_net_endpoint_load_state(
 		const gchar *fluid = yaml_mapping_get_string_member(m, "fluid");
 		gint64 mb = yaml_mapping_get_int_member(m, "mb");
 
-		if (fluid != NULL && fluid[0] != '\0' && mb > 0)
+		/* Fix: CWE-770 interned strings live forever: only a short, valid name is interned */
+		if (fluid != NULL && fluid[0] != '\0' && strlen(fluid) <= 64 && g_utf8_validate(fluid, -1, NULL) && mb > 0)
 		{
 			self->fluid = g_intern_string(fluid);
 			self->mb = (guint)MIN(mb, (gint64)ENDPOINT_MB);
@@ -340,7 +344,11 @@ craft_net_flow_power(
 	{
 		LOCKED(flow->senders[i]);
 
-		sent += flow->senders[i]->joules;
+		/* Fix: CWE-1339 / CWE-369 a NaN or infinite energy would poison every share: it counts as empty */
+		if (isfinite(flow->senders[i]->joules))
+			sent += CLAMP(flow->senders[i]->joules, 0.0, flow->senders[i]->cap_j);
+		else
+			flow->senders[i]->joules = 0.0;
 	}
 	for (i = 0; i < flow->n_receivers; i++)
 	{
@@ -361,7 +369,7 @@ craft_net_flow_power(
 	{
 		LOCKED(flow->senders[i]);
 
-		flow->senders[i]->joules -= (sent > 0.0) ? flow->senders[i]->joules * (moved / sent) : 0.0;
+		flow->senders[i]->joules -= (sent > 0.0 && isfinite(flow->senders[i]->joules)) ? flow->senders[i]->joules * (moved / sent) : 0.0;
 		flow->senders[i]->joules = MAX(0.0, flow->senders[i]->joules);
 	}
 	for (i = 0; i < flow->n_receivers; i++)
@@ -429,8 +437,8 @@ craft_net_flow_fluid(
 ){
 	const gchar *fluid = NULL;
 	guint cap;
-	guint have = 0;
-	guint room = 0;
+	guint64 have = 0;
+	guint64 room = 0;
 	guint move;
 	guint deliver;
 	guint left;
@@ -487,7 +495,8 @@ craft_net_flow_fluid(
 		if (flow->receivers[i]->fluid == NULL || flow->receivers[i]->mb == 0 || flow->receivers[i]->fluid == fluid)
 			room += ENDPOINT_MB - MIN(flow->receivers[i]->mb, (guint)ENDPOINT_MB);
 	}
-	move = MIN(cap, MIN(have, room));
+	/* Fix: CWE-190 integer overflow: the sums are 64 bit (a guint of 4000 mB a sender wraps at ~1M ends) */
+	move = (guint)MIN((guint64)cap, MIN(have, room));
 	deliver = move;
 	if (flow->batch != NULL && *flow->batch != NULL && *flow->batch != fluid)
 		deliver = (guint)(move * (1.0 - CLAMP(transmix, 0.0, 1.0)));
@@ -676,11 +685,15 @@ unit_settle(
 		switch (self->kind)
 		{
 		case CRAFT_NET_UNIT_SUBSTATION:
+			/* Fix: CWE-1339 a non-finite flow from the solver must not enter the endpoint's energy */
 			if (self->sending)
-				self->endpoint->joules = MIN(self->endpoint->cap_j, self->endpoint->joules + flow->given * dt);
+				self->endpoint->joules = isfinite(flow->given) && isfinite(dt)
+				                         ? CLAMP(self->endpoint->joules + flow->given * dt, 0.0, self->endpoint->cap_j)
+				                         : self->endpoint->joules;
 			else
 			{
-				self->endpoint->joules = MAX(0.0, self->endpoint->joules - flow->taken * dt);
+				self->endpoint->joules = isfinite(flow->taken) && isfinite(dt)
+				                         ? MAX(0.0, self->endpoint->joules - flow->taken * dt) : self->endpoint->joules;
 				/* what its network wanted of it: the line's job next tick */
 				self->endpoint->demand = isfinite(flow->asked) ? CLAMP(flow->asked, 0.0, SUBSTATION_WATTS) : 0.0;
 			}

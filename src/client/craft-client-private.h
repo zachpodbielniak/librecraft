@@ -106,6 +106,7 @@ typedef struct
 	guint16  count;
 	gint64   born;
 	gfloat   anim;     /* walk-cycle frames played (models, see craft-client-assets.c) */
+	guint    wake;     /* moves counted for wake rings (craft-client-splash.c) */
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
@@ -240,6 +241,9 @@ struct _CraftClient
 	CraftClientAudio       *audio;        /* (owned) (nullable) sounds and music; NULL without a device */
 	gboolean                no_audio;     /* --no-audio: never open a device */
 	gfloat                  daylight;     /* 0 (night) .. 1 (day), from the sky this frame */
+	LrgVoxelFluidFx        *fluid_fx;     /* (owned) splashes and ripples (craft-client-splash.c) */
+	guint                   fluid_fx_level; /* client.graphics.particles applied: 0 off .. 3 all */
+	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	Shader                 *model_shader; /* (nullable) borrowed: what models draw with this pass */
 	gboolean                shadow_pass;  /* drawing shadow casters: no animation advance */
 	gint64                  prof_start[CRAFT_N_PROF];
@@ -395,6 +399,22 @@ void     craft_client_audio_block_changed (CraftClient     *self,
 void     craft_client_audio_update        (CraftClient     *self,
                                            gdouble          dt);
 gchar   *craft_client_audio_describe      (CraftClient     *self);
+
+/* craft-client-splash.c */
+void     craft_client_splash_init         (CraftClient     *self);
+void     craft_client_splash_shutdown     (CraftClient     *self);
+void     craft_client_splash_reset        (CraftClient     *self);
+void     craft_client_splash_frame        (CraftClient     *self,
+                                           const gdouble   *eye,
+                                           gfloat           daylight);
+void     craft_client_splash_draw         (CraftClient     *self);
+gchar   *craft_client_splash_describe     (CraftClient     *self);
+void     craft_client_splash_player       (CraftClient               *self,
+                                           gdouble                    was_fraction,
+                                           const LrgVoxelFluidSample *wet,
+                                           gdouble                    dt);
+void     craft_client_splash_entity       (CraftClient       *self,
+                                           CraftClientEntity *e);
 
 /* craft-client.c */
 void     craft_client_send             (CraftClient     *self,

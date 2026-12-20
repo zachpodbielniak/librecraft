@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-19T10:00:00-0500
+#+updated: 2026-12-19T23:10:00-0500
 #+version: 0.7.0
 
 * Modes
@@ -99,7 +99,7 @@ Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ru
 - *Furnace*: right click opens it. The top slot takes what smelts, the one below it fuel; shift-click from the inventory puts each where it belongs. A fuel is lit when there is something to smelt and room in the output; one item takes 10 seconds (raw beef 5); coal and charcoal burn 80 seconds (eight items), logs and planks 15, sticks 5. Without fire a half-done item cools back. The output slot only gives. Recipes and fuels are data: =data/smelting.yaml= (raw ores into ingots, sand into glass, cobblestone into stone, clay into bricks, logs into charcoal, beef). [[file:../images/m3-furnace.png]]
 - *Chest*: 27 slots; right click opens it, shift-click moves stacks between it and the inventory. [[file:../images/m3-chest.png]]
 - Breaking either spills its contents; walking more than 8 blocks away closes the window. Contents and a furnace's fire and progress are saved with the world.
-- *Water, lava and crude oil* are simulated volumes (0.20): each block holds an amount that falls, spreads level, keeps its momentum, is pushed by pressure through U-bends and out of holes in dams, and layers by density (oil floats on water); lava touching water hardens into obsidian or cobblestone. Players swim, float, run out of breath and burn; mobs and items float or sink by density. See [[file:fluids.org][Fluids]]. [[file:../images/m14-fluids.png]]
+- *Water, lava and crude oil* are simulated volumes (0.20): each block holds an amount that falls, spreads level, keeps its momentum, is pushed by pressure through U-bends and out of holes in dams, and layers by density (oil floats on water); lava touching water hardens into obsidian or cobblestone. Players swim, float, run out of breath and burn; mobs and items float or sink by density. Waterfalls spray and ring, rivers ripple, and anything falling in splashes (0.22). See [[file:fluids.org][Fluids]]. [[file:../images/m14-fluids.png]]
 - *Buckets* (three iron ingots in a V): an empty bucket scoops 1000 mB of the first fluid along the view (from the blocks around it when one holds less), a full one pours 1000 mB into the block before the first solid one. Water, lava and crude oil each have a bucket.
 
 * Oil and industry

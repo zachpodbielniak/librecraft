@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development upstream
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T10:20:00-0500
+#+updated: 2026-12-19T23:10:00-0500
 #+version: 0.4.0
 
 Changes go to those repositories on feature branches, with tests and docs, and the submodule pointer moves here once they are merged.
@@ -28,6 +28,7 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 | 6g | named generator factories for =.rvworld= (=generator:= key, =lrg_voxel_generator_register_factory()=) | lrgeditor shows an overworld's unsaved chunks through the game's own generator | done (libregnum 0.24.0) |
 | 6h | volumetric fluids: =LrgVoxelFluidSim= (amounts in the block state, pressure, momentum, viscosity, density layering, reactions, washable blocks, chunk hand-over), fluid properties in the registry (=fluid:=), =lrg_voxel_fluid_sample_box()= for swimming, fluid surfaces in the mesher | realistic water, lava and crude oil | done (libregnum 0.26.0) |
 | 6i | scrolling fluid textures: per-vertex scroll (=lrg_voxel_mesh_data_add_vertex_scrolled()=), the mesher scrolling fluid surfaces by flow, =lrgScrollTime= in the array and lit shaders, =lrg_voxel_renderer_set_animation_time()= | flowing water that looks like it flows | done (libregnum 0.27.0) |
+| 6j | fluid effects: =LrgVoxelFluidEmitter= recorded by the mesher with a chunk's fluid (waterfall feet, running surfaces), =lrg_voxel_renderer_collect_fluid_emitters()=, =LrgVoxelFluidFx= (spray, mist, rings; =splash()=, =ripple()=) | splashes and ripples where fluid moves | done (libregnum 0.28.0) |
 | 7 | destruction emitting edit batches | multiplayer explosions must replicate | M2 |
 | 8 | SRV-aware =LrgNetClient= connect and an in-process transport | other libregnum games; librecraft has its own today | optional |
 | 9 | data-mod loading, providers from discovered mods, a =side= field | mods | M6 |

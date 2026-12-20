@@ -599,6 +599,7 @@ reset_session(
 	lrg_voxel_world_clear(self->world);
 	g_hash_table_remove_all(self->players);
 	g_hash_table_remove_all(self->entities);
+	craft_client_splash_reset(self);
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
 	self->min_y = -256;
@@ -1536,6 +1537,8 @@ pump_packets(
 					e->pos[2] = z;
 					e->yaw = yaw;
 					e->moved_at = g_get_monotonic_time();
+					/* falling in, or a wake at the surface */
+					craft_client_splash_entity(self, e);
 				}
 				break;
 			}
@@ -1768,6 +1771,8 @@ draw_world(
 	lrg_voxel_renderer_update_d(self->renderer, eye[0], eye[1], eye[2]);
 	CRAFT_PROF_END(self, CRAFT_PROF_MESHING);
 	horizon = apply_sky(self, &day);
+	/* spray and rings move with the frame (and hold still while paused) */
+	craft_client_splash_frame(self, eye, day);
 	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, eye[0], eye[1], eye[2], 12, 1.6f);
 	lrg_light_set_set_origin(self->lights, self->origin[0], self->origin[1], self->origin[2]);
 
@@ -1810,6 +1815,8 @@ draw_world(
 	craft_client_draw_entities(self);
 	craft_client_draw_machines(self);
 	self->model_shader = NULL;
+	/* spray and rings last: blended over the water, depth not written */
+	craft_client_splash_draw(self);
 	CRAFT_PROF_END(self, CRAFT_PROF_WORLD);
 
 	/* the block being dug darkens as it nears breaking */
@@ -2285,6 +2292,7 @@ craft_client_run(
 	craft_client_audio_init(self);
 	self->renderer = lrg_voxel_renderer_new(self->world);
 	configure_renderer(self);
+	craft_client_splash_init(self);
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);
@@ -2379,6 +2387,8 @@ craft_client_run(
 	craft_client_assets_unload(self);
 	craft_client_audio_shutdown(self);
 	g_clear_object(&self->shadows);
+	/* its textures go with the window, so before it closes */
+	craft_client_splash_shutdown(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);
 	g_clear_object(&self->lights);

@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay fluids
 #+created: 2026-12-19T12:00:00-0500
-#+updated: 2026-12-19T12:00:00-0500
+#+updated: 2026-12-19T23:10:00-0500
 #+version: 0.20.0
 
 * Fluids
@@ -47,6 +47,22 @@ The properties are data: each fluid block's =fluid:= in =data/blocks.yaml= (=den
 Fluid surfaces stand at their level and slope between neighbours. Their texture moves (0.21, libregnum 0.27): a flowing surface runs the way the fluid flows, as fast as its current (water quickest, lava slowest), still water drifts gently, and a falling column pours down its sides. The clock stops while a single-player world is paused. =client.graphics.animated_fluids= (Settings > Video > Flowing Fluids) turns it off; it needs =client.graphics.texture_array= (the atlas fallback cannot scroll).
 
 [[file:../images/m15-flowing-fluids.gif]]
+
+*** Splashes and ripples
+:PROPERTIES:
+:CUSTOM_ID: fluids-splashes
+:END:
+Moving fluid throws spray and rings (0.22, libregnum 0.28's =LrgVoxelFluidFx=):
+
+- *Waterfalls*: where a falling column lands in a pool, spray, mist and spreading rings; where it lands on the ground, spray and mist. Lava falls splash glowing.
+- *Rivers*: running surfaces ring now and then, and the rings drift downstream with the current.
+- *Falling in*: the player, a mob or a dropped item falling into water, lava or oil splashes, harder the faster it falls (an item lightly). Spectators and flying players do not splash.
+- *Wakes*: swimming or wading with the surface across the body leaves a ring every fifth of a second; mobs swimming at the surface leave them too.
+- *Looks*: droplets fly, fall and vanish where they land (some leave a small ring), and pass through waterfalls; rings spread and fade. Both take the fluid's colour, paler, and the light of where they are (darker at night and in caves, lava always bright).
+- *Cost*: the waterfalls and rivers are found by the chunk mesher on its worker threads (nothing scans the world for them), and spray is drawn in one batched pass. A paused single-player world holds the spray where it is.
+- *Settings*: =client.graphics.particles= (Settings > Video > Particles): /all/ plays every waterfall and river within 32 blocks; /decreased/ within 20 blocks with fewer at once; /minimal/ only the splashes of things falling in and wakes; /off/ none. The F3 overlay shows the drops, rings and waterfall/river emitters in play.
+
+[[file:../images/m16-splashes.gif]]
 
 ** Buckets
 :PROPERTIES:

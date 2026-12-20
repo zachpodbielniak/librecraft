@@ -93,8 +93,8 @@ client:
     # One of: off|fast|fancy. Default: fancy.
     clouds: fancy
 
-    # How many particles (block breaking, smoke, flames) are drawn.
-    # One of: all|decreased|minimal. Default: all.
+    # Splash spray and ripples on water, lava and oil. all: waterfalls spray and ring and rivers ripple within 32 blocks; decreased: the same within 20 blocks, fewer at once; minimal: only splashes from something falling in and swimmers' wakes; off: none.
+    # One of: all|decreased|minimal|off. Default: all.
     particles: all
 
     # How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.

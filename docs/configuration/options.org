@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.21.0
+#+version: 0.22.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -49,7 +49,7 @@ Rendering quality and performance.
 - =client.graphics.texture_array= (boolean, default =true=) :: Draw block textures from a GPU texture array, so textured faces merge into far fewer triangles. Turn off if blocks look wrong on an old GPU; the atlas is used then.
 - =client.graphics.animated_fluids= (boolean, default =true=) :: Flowing water, lava and crude oil move their texture the way they run, waterfalls pour, still water drifts (needs texture_array). Off freezes them.
 - =client.graphics.clouds= (choice: off|fast|fancy, default =fancy=) :: Cloud rendering.
-- =client.graphics.particles= (choice: all|decreased|minimal, default =all=) :: How many particles (block breaking, smoke, flames) are drawn.
+- =client.graphics.particles= (choice: all|decreased|minimal|off, default =all=) :: Splash spray and ripples on water, lava and oil. all: waterfalls spray and ring and rivers ripple within 32 blocks; decreased: the same within 20 blocks, fewer at once; minimal: only splashes from something falling in and swimmers' wakes; off: none.
 - =client.graphics.shadow_quality= (choice: low|medium|high, default =medium=, restart) :: How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
 - =client.graphics.mesh_workers= (integer, 0 to 256, default =0=, restart) :: Threads that build chunk meshes off the main thread; 0 uses one per CPU core minus two (at least one).

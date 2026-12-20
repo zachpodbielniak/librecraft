@@ -348,6 +348,8 @@ move_player(
 
 		swimming = lrg_voxel_fluid_sample_box(self->world, lo, hi, &wet) && !self->flying;
 	}
+	/* splashes on falling in, and a wake while swimming at the surface */
+	craft_client_splash_player(self, self->swim_fraction, &wet, dt);
 	self->swim_fluid = wet.fluid;
 	self->swim_fraction = wet.fraction;
 	self->eye_fluid = spectator ? LRG_VOXEL_AIR

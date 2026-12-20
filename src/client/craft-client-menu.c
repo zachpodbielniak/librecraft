@@ -1945,6 +1945,29 @@ set_shadows(
 	changed(self);
 }
 
+/* the particles button: all -> decreased -> minimal -> off -> all */
+static void
+set_particles(
+	CraftClient *self,
+	Rectangle    r
+){
+	static const gchar *const levels[] = { "all", "decreased", "minimal", "off" };
+	static const gchar *const names[] = { "All", "Decreased", "Minimal", "Off" };
+	g_autofree gchar *v = craft_config_get_string(self->config, "client.graphics.particles");
+	g_autofree gchar *text = NULL;
+	guint at = 0;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(levels); i++)
+		if (g_strcmp0(v, levels[i]) == 0)
+			at = i;
+	text = g_strdup_printf("Particles: %s", names[at]);
+	if (!button(self, r, text, TRUE))
+		return;
+	craft_config_set_string(self->config, "client.graphics.particles", levels[(at + 1) % G_N_ELEMENTS(levels)], NULL);
+	changed(self);
+}
+
 /* the place of the @i'th widget of a tab: two columns when they fit */
 static Rectangle
 grid_cell(
@@ -1990,6 +2013,7 @@ tab_video(
 	set_toggle(self, grid_cell(self, top, i++), "Ambient Occlusion", "client.graphics.ambient_occlusion", FALSE);
 	set_toggle(self, grid_cell(self, top, i++), "Smooth Lighting", "client.graphics.smooth_lighting", FALSE);
 	set_toggle(self, grid_cell(self, top, i++), "Flowing Fluids", "client.graphics.animated_fluids", FALSE);
+	set_particles(self, grid_cell(self, top, i++));
 	set_int_choice(self, grid_cell(self, top, i++), "Distant Terrain", "client.graphics.lod_levels", lod_values,
 	               lod_names, G_N_ELEMENTS(lod_values));
 	set_int_slider(self, grid_cell(self, top, i++), "Full Detail Within", "client.graphics.lod_distance", 1, 16,

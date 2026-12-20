@@ -112,6 +112,7 @@ craft_region_blocks_free(
 ){
 	/* the grid holds references to the region's devices */
 	g_clear_pointer(&region->power, craft_power_grid_free);
+	g_clear_pointer(&region->belts, g_hash_table_unref);
 	g_hash_table_foreach(region->block_entities, disconnect_entity, region);
 	g_clear_pointer(&region->tick_index, g_hash_table_unref);
 	g_clear_pointer(&region->block_ticks, g_sequence_free);

@@ -132,6 +132,7 @@ struct _CraftTickRegion
 	guint64        ticks;         /* ticks run (spawning cadence) */
 	guint32        rng;           /* per-region randomness */
 	CraftPowerGrid *power;        /* (owned) (nullable) its electricity (craft-power-grid.c) */
+	GHashTable     *belts;        /* (owned) (nullable) running belt key → (speed << 32 | last tick marked) */
 };
 
 /*

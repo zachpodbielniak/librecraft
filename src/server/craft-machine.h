@@ -164,6 +164,74 @@ craft_entity_tick_block_is(
 	const gchar     *block
 );
 
+CraftBlockEntity *
+craft_entity_tick_block_entity_at(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+);
+
+gboolean
+craft_entity_tick_block_is_loaded(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+);
+
+void
+craft_entity_tick_mark_belt(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	gdouble          speed
+);
+
+gdouble
+craft_entity_tick_belt_speed(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+);
+
+void
+craft_entity_tick_place_item(
+	CraftEntityTick      *ctx,
+	const gdouble        *pos,
+	const CraftItemStack *stack
+);
+
+guint
+craft_entity_tick_items_at(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+);
+
+gboolean
+craft_entity_tick_take_item(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint16          filter,
+	CraftItemStack  *out
+);
+
+gboolean
+craft_entity_tick_insert_via_pipes(
+	CraftEntityTick      *ctx,
+	CraftBlockEntity     *from,
+	gint                  x,
+	gint                  y,
+	gint                  z,
+	const CraftItemStack *stack
+);
+
 guint
 craft_entity_tick_take_fluid(
 	CraftEntityTick *ctx,

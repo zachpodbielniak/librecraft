@@ -122,3 +122,8 @@ devices:
   - { block: substation, label: "Substation", kind: machine, current: ac, min: 400, max: 500, watts: 1000000 }
   - { block: pump_station, label: "Pump station", kind: machine, current: ac, min: 400, max: 500, watts: 20000 }
   - { block: chunk_loader, label: "Chunk loader", kind: machine, current: ac, min: 200, max: 500, watts: 2000 }
+  # logistics of 0.28 (craft-logistics.c)
+  - { block: conveyor_drive, label: "Conveyor drive", kind: machine, current: ac, min: 200, max: 250, watts: 750 }
+  - { block: inserter, label: "Inserter", kind: machine, current: ac, min: 200, max: 250, watts: 60 }
+  - { block: fast_inserter, label: "Fast inserter", kind: machine, current: ac, min: 200, max: 250, watts: 150 }
+  - { block: sorter, label: "Sorter", kind: machine, current: ac, min: 200, max: 250, watts: 80 }

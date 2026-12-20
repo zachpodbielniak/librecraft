@@ -1,0 +1,11 @@
+# Logistics (0.28; docs/gameplay/logistics.org): belts, their drive,
+# inserters, sorters, item pipes.
+recipes:
+  - { type: shaped, pattern: ["RRR", "III"], key: { R: rubber, I: iron_ingot }, result: conveyor_belt, count: 6 }
+  - { type: shaped, pattern: ["BCB"], key: { B: conveyor_belt, C: circuit_board }, result: fast_conveyor, count: 2 }
+  - { type: shaped, pattern: ["BCB", " S "], key: { B: fast_conveyor, C: circuit_board, S: steel_ingot }, result: express_conveyor, count: 2 }
+  - { type: shaped, pattern: ["IMI", "IBI"], key: { I: iron_ingot, M: electric_motor, B: conveyor_belt }, result: conveyor_drive }
+  - { type: shaped, pattern: ["  I", " M ", "IBI"], key: { I: iron_ingot, M: electric_motor, B: circuit_board }, result: inserter }
+  - { type: shaped, pattern: ["CIC", " M ", "IBI"], key: { C: circuit_board, I: iron_ingot, M: electric_motor, B: inserter }, result: fast_inserter }
+  - { type: shaped, pattern: [" G ", "CIC"], key: { G: glass, C: circuit_board, I: inserter }, result: sorter }
+  - { type: shaped, pattern: ["GCG"], key: { G: glass, C: copper_ingot }, result: item_pipe, count: 4 }

@@ -19,6 +19,7 @@
 
 #include "craft-server-private.h"
 
+#include <math.h>
 #include <yaml-glib.h>
 
 #define MAX_CONDUCTORS (1024)
@@ -588,4 +589,258 @@ craft_entity_tick_pour_fluid(
 	if (id == LRG_VOXEL_AIR)
 		return FALSE;
 	return craft_fluids_pour(ctx->server, ctx->region, x, y, z, id, amount);
+}
+
+/* ── logistics (0.28) ────────────────────────────────────────────────── */
+
+/* a belt stays running this many ticks after its drive last marked it */
+#define BELT_HOLD (30)
+
+/**
+ * craft_entity_tick_mark_belt:
+ * @ctx: the tick context
+ * @x: the belt's X
+ * @y: its Y
+ * @z: its Z
+ * @speed: blocks a second it moves items
+ *
+ * A powered conveyor drive keeps a belt running (for BELT_HOLD ticks).
+ */
+void
+craft_entity_tick_mark_belt(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	gdouble          speed
+){
+	gint64 key = craft_block_key(x, y, z);
+	guint64 value;
+
+	g_return_if_fail(ctx != NULL);
+	if (ctx->region->belts == NULL)
+		ctx->region->belts = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
+	value = ((guint64)(guint32)(CLAMP(speed, 0.0, 64.0) * 1000.0) << 32) | (guint32)ctx->region->ticks;
+	g_hash_table_insert(ctx->region->belts, g_memdup2(&key, sizeof(key)), g_memdup2(&value, sizeof(value)));
+}
+
+/**
+ * craft_entity_tick_belt_speed:
+ * @ctx: the tick context
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Returns: blocks a second a running belt at (x, y, z) moves items; 0
+ *   when it is no running belt
+ */
+gdouble
+craft_entity_tick_belt_speed(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint64 key = craft_block_key(x, y, z);
+	guint64 *v;
+
+	g_return_val_if_fail(ctx != NULL, 0.0);
+	if (ctx->region->belts == NULL || (v = g_hash_table_lookup(ctx->region->belts, &key)) == NULL)
+		return 0.0;
+	if ((guint32)ctx->region->ticks - (guint32)*v > BELT_HOLD)
+	{
+		g_hash_table_remove(ctx->region->belts, &key);
+		return 0.0;
+	}
+	return (gdouble)(*v >> 32) / 1000.0;
+}
+
+/**
+ * craft_entity_tick_place_item:
+ * @ctx: the tick context
+ * @pos: (array fixed-size=3): where, world coordinates
+ * @stack: what
+ *
+ * Puts an item stack into the world at rest (an inserter onto a belt),
+ * where craft_entity_tick_spawn_item() would scatter it.
+ */
+void
+craft_entity_tick_place_item(
+	CraftEntityTick      *ctx,
+	const gdouble        *pos,
+	const CraftItemStack *stack
+){
+	gdouble still[3] = { 0.0, 0.0, 0.0 };
+
+	g_return_if_fail(ctx != NULL && pos != NULL && stack != NULL);
+	craft_region_spawn_item(ctx->server, ctx->region, pos, stack, still);
+}
+
+/**
+ * craft_entity_tick_take_item:
+ * @ctx: the tick context
+ * @x: the block X whose space is searched (an item rests on a belt in the
+ *   space above the belt block, so callers pass the belt's Y + 1)
+ * @y: block Y
+ * @z: block Z
+ * @filter: an item to take only, or 0 for any
+ * @out: (out caller-allocates): one item taken
+ *
+ * Takes one item from a dropped stack lying in the block's space (an
+ * inserter picking from a belt).
+ *
+ * Returns: whether one was taken
+ */
+gboolean
+craft_entity_tick_take_item(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint16          filter,
+	CraftItemStack  *out
+){
+	guint i;
+
+	g_return_val_if_fail(ctx != NULL && out != NULL, FALSE);
+	for (i = 0; i < ctx->region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);
+		const CraftItemStack *st;
+		gdouble p[3];
+
+		if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e))
+			continue;
+		craft_entity_get_position(e, p);
+		if (floor(p[0]) != x || floor(p[2]) != z || p[1] < y - 0.1 || p[1] >= y + 1.0)
+			continue;
+		st = craft_item_entity_get_stack(CRAFT_ITEM_ENTITY(e));
+		if (craft_item_stack_is_empty(st) || (filter != 0 && st->item != filter))
+			continue;
+		*out = *st;
+		out->count = 1;
+		if (st->count <= 1)
+			craft_entity_remove(e);
+		else
+			craft_item_entity_set_count(CRAFT_ITEM_ENTITY(e), (guint16)(st->count - 1));
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/**
+ * craft_entity_tick_insert_via_pipes:
+ * @ctx: the tick context
+ * @from: the block entity giving (never given to itself)
+ * @x: the item pipe it gives into: X
+ * @y: Y
+ * @z: Z
+ * @stack: one item
+ *
+ * Sends an item down a run of item pipes into the nearest inventory that
+ * takes it.
+ *
+ * Returns: whether it found a place
+ */
+gboolean
+craft_entity_tick_insert_via_pipes(
+	CraftEntityTick      *ctx,
+	CraftBlockEntity     *from,
+	gint                  x,
+	gint                  y,
+	gint                  z,
+	const CraftItemStack *stack
+){
+	g_autoptr(GPtrArray) to = NULL;
+	guint16 pipe;
+	gint at[3] = { x, y, z };
+	guint i;
+
+	g_return_val_if_fail(ctx != NULL && stack != NULL, FALSE);
+	pipe = lrg_voxel_block_registry_lookup(ctx->server->registry, "item_pipe");
+	if (pipe == LRG_VOXEL_AIR || !loaded(ctx->region, x, y, z) || lrg_voxel_world_get_voxel(ctx->region->world, x, y, z) != pipe)
+		return FALSE;
+	to = reach_at(ctx->region, at, from, pipe, CRAFT_TYPE_BLOCK_ENTITY);
+	for (i = 0; i < to->len; i++)
+		if (craft_logistics_insert(g_ptr_array_index(to, i), stack, ctx->server->items))
+			return TRUE;
+	return FALSE;
+}
+
+/**
+ * craft_entity_tick_block_entity_at:
+ * @ctx: the tick context
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Returns: (transfer none) (nullable): the block entity at (x, y, z) in
+ *   the region, if it has one
+ */
+CraftBlockEntity *
+craft_entity_tick_block_entity_at(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	g_return_val_if_fail(ctx != NULL, NULL);
+	if (!loaded(ctx->region, x, y, z))
+		return NULL;
+	return craft_region_block_entity_at(ctx->region, x, y, z);
+}
+
+/**
+ * craft_entity_tick_block_is_loaded:
+ * @ctx: the tick context
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Returns: whether the block is in a chunk the region holds
+ */
+gboolean
+craft_entity_tick_block_is_loaded(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	g_return_val_if_fail(ctx != NULL, FALSE);
+	return loaded(ctx->region, x, y, z);
+}
+
+/**
+ * craft_entity_tick_items_at:
+ * @ctx: the tick context
+ * @x: block X whose space is looked at
+ * @y: block Y
+ * @z: block Z
+ *
+ * Returns: how many dropped stacks lie in the block's space (an inserter
+ *   waits for a clear spot on a belt)
+ */
+guint
+craft_entity_tick_items_at(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint n = 0;
+	guint i;
+
+	g_return_val_if_fail(ctx != NULL, 0);
+	for (i = 0; i < ctx->region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);
+		gdouble p[3];
+
+		if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e))
+			continue;
+		craft_entity_get_position(e, p);
+		if (floor(p[0]) == x && floor(p[2]) == z && p[1] >= y - 0.1 && p[1] < y + 1.0)
+			n++;
+	}
+	return n;
 }

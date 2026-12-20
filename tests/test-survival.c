@@ -1232,6 +1232,87 @@ test_transmission(
 	g_assert_cmpuint(bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
 }
 
+/* how many of @item the container at (x, y, z) holds (its window opened from nearby) */
+static guint
+container_count(
+	World   *w,
+	gint     x,
+	gint     y,
+	gint     z,
+	guint16  item
+){
+	Bot *b = w->bot;
+	g_autofree gchar *text = window_text(w, x, y, z);
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(b->container); i++)
+		if (b->container[i].item == item)
+			n += b->container[i].count;
+	return n;
+}
+
+/*
+ * logistics end to end (0.28): a chest of cobblestone and dirt; a sorter
+ * (filter: cobblestone) puts cobblestone on a belt run by a powered
+ * conveyor drive and dirt into a chest at its right; at the belt's end an
+ * inserter sends the cobblestone down an item pipe into a second chest;
+ * all on AC wire from a diesel generator on coal
+ */
+static void
+test_logistics(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x0 = w->x + 3;
+	gint z0 = w->z + 5;
+	gint y = 65;
+	guint n;
+
+	(void)data;
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d %d %d %d %d %d cable", x0 - 1, y - 1, z0, x0 + 12, y - 1, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d cable", x0 + 5, y - 1, z0 + 1, x0 + 5, y - 1, z0 + 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d combustion_generator", x0 - 1, y, z0, x0 - 1, y, z0),
+			g_strdup_printf("/put %d %d %d coal 32", x0 - 1, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d chest", x0, y, z0, x0, y, z0),
+			g_strdup_printf("/put %d %d %d cobblestone 8 0", x0, y, z0),
+			g_strdup_printf("/put %d %d %d dirt 4 1", x0, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d chest", x0 + 1, y, z0 + 1, x0 + 1, y, z0 + 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d conveyor_belt west", x0 + 2, y, z0, x0 + 8, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d conveyor_drive", x0 + 5, y, z0 + 1, x0 + 5, y, z0 + 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d inserter east", x0 + 9, y, z0, x0 + 9, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d item_pipe", x0 + 10, y, z0, x0 + 11, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d chest", x0 + 12, y, z0, x0 + 12, y, z0),
+			/* the sorter last: it starts at once, and the belt must be there */
+			g_strdup_printf("/fill %d %d %d %d %d %d sorter east", x0 + 1, y, z0, x0 + 1, y, z0),
+			g_strdup_printf("/put %d %d %d cobblestone 1", x0 + 1, y, z0),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, x0 + 12, y, z0) == (gint)ITEM("chest"));
+	/* 12 items at one a second, and the belt's 7 blocks at 1.5 a second */
+	for (n = 0; n < 120; n++)
+	{
+		bot_pump(b, 250);
+		if (n % 10 == 9 && container_count(w, x0 + 12, y, z0, ITEM("cobblestone")) >= 8)
+			break;
+	}
+	g_assert_cmpuint(container_count(w, x0 + 12, y, z0, ITEM("cobblestone")), ==, 8);
+	g_assert_cmpuint(container_count(w, x0 + 1, y, z0 + 1, ITEM("dirt")), ==, 4);
+	g_assert_cmpuint(container_count(w, x0, y, z0, ITEM("cobblestone")) + container_count(w, x0, y, z0, ITEM("dirt")), ==, 0);
+	/* nothing went into the second chest but cobblestone */
+	g_assert_cmpuint(container_count(w, x0 + 12, y, z0, ITEM("dirt")), ==, 0);
+}
+
 /* a computer sees the tank beside it and switches it off */
 static void
 test_computer(
@@ -1652,6 +1733,7 @@ main(
 	g_test_add("/survival/power-chain", World, NULL, world_setup, test_power_chain, world_teardown);
 	g_test_add("/survival/fracking", World, "fast", world_setup, test_fracking, world_teardown);
 	g_test_add("/survival/transmission", World, "fast", world_setup, test_transmission, world_teardown);
+	g_test_add("/survival/logistics", World, "fast", world_setup, test_logistics, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

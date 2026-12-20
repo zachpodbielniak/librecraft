@@ -968,11 +968,26 @@ l_per_call(
 		}
 		return 1;
 	}
-	/* everything else (getPower...) through the shared call; its answer as Lua */
+	/* everything else (getPower, setFilter...) through the shared call; its answer as Lua */
 	{
 		g_autoptr(GError) error = NULL;
-		g_autoptr(GVariant) result = craft_computer_peripheral_call(c, side, method, NULL, &error);
+		g_autoptr(GVariant) arg = NULL;
+		g_autoptr(GVariant) result = NULL;
 		CraftComputerVmLua *vm = vm_of(L);
+
+		/* a string or number argument passes on (setFilter("coal")); a
+		 * string that is not UTF-8 is refused before it becomes a GVariant */
+		if (lua_type(L, 3) == LUA_TSTRING)
+		{
+			const char *text = lua_tostring(L, 3);
+
+			if (!g_utf8_validate(text, -1, NULL))
+				return fail(L, "not text");
+			arg = g_variant_ref_sink(g_variant_new_string(text));
+		}
+		else if (lua_type(L, 3) == LUA_TNUMBER)
+			arg = g_variant_ref_sink(g_variant_new_double(lua_tonumber(L, 3)));
+		result = craft_computer_peripheral_call(c, side, method, arg, &error);
 
 		if (error != NULL)
 			return fail(L, error->message);

@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 22
+  tiles-y: 24
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -774,3 +774,47 @@ blocks:
     color: "#17202a"
     emission: 7
     emission-state: {mask: 0x1, value: 0x1}
+  # ── added in 0.28.0 (logistics; docs/gameplay/logistics.org) ──────────
+  # belts carry dropped items toward their back while a powered conveyor
+  # drive runs them
+  - name: conveyor_belt
+    tiles: {top: 176, side: 177, front: 177, back: 177, bottom: 159}
+    color: "#2c2c2c"
+    facing: horizontal
+    facing-shift: 8
+  - name: fast_conveyor
+    tiles: {top: 178, side: 177, front: 177, back: 177, bottom: 159}
+    color: "#d4ac0d"
+    facing: horizontal
+    facing-shift: 8
+  - name: express_conveyor
+    tiles: {top: 179, side: 177, front: 177, back: 177, bottom: 159}
+    color: "#a93226"
+    facing: horizontal
+    facing-shift: 8
+  - name: conveyor_drive
+    tiles: {all: 180}
+    color: "#2e4053"
+    metallic: 0.6
+  # inserters take from behind them and put in front (they face whoever
+  # places them: stand where the items should go)
+  - name: inserter
+    tiles: {side: 181, top: 181, front: 181, back: 151, bottom: 159}
+    color: "#e67e22"
+    facing: horizontal
+    facing-shift: 8
+  - name: fast_inserter
+    tiles: {side: 182, top: 182, front: 182, back: 151, bottom: 159}
+    color: "#2e86c1"
+    facing: horizontal
+    facing-shift: 8
+  - name: sorter
+    tiles: {side: 183, top: 183, front: 183, back: 151, bottom: 159}
+    color: "#196f3d"
+    facing: horizontal
+    facing-shift: 8
+  - name: item_pipe
+    tiles: {all: 184}
+    mode: cutout
+    color: "#aed6f1"
+    light-opacity: 1

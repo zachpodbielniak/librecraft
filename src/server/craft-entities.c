@@ -21,11 +21,66 @@ struct _CraftItemEntity
 
 G_DEFINE_FINAL_TYPE(CraftItemEntity, craft_item_entity, CRAFT_TYPE_ENTITY)
 
+/*
+ * ride_belt:
+ *
+ * An item lying on a running belt (0.28) is carried toward the belt's
+ * back (away from whoever placed it) at the belt's speed, and drawn to its
+ * middle so a line of items stays on it.
+ */
+static void
+ride_belt(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	static const gint back_of[4][2] = { { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 0 } };
+	LrgVoxelWorld *world = craft_entity_tick_get_world(ctx);
+	gdouble p[3];
+	gdouble v[3];
+	gint bx;
+	gint by;
+	gint bz;
+	gdouble speed;
+	guint facing;
+
+	craft_entity_get_position(entity, p);
+	bx = (gint)floor(p[0]);
+	by = (gint)floor(p[1] - 0.1);
+	bz = (gint)floor(p[2]);
+	if (!craft_entity_tick_block_is_loaded(ctx, bx, by, bz))
+		return;
+	speed = craft_entity_tick_belt_speed(ctx, bx, by, bz);
+	if (speed <= 0.0)
+		return;
+	facing = (lrg_voxel_world_get_state(world, bx, by, bz) >> CRAFT_BLOCK_STATE_FACING_SHIFT) & 3;
+	craft_entity_get_velocity(entity, v);
+	/* at the end of the run (the next block is no belt and not open air), the
+	 * item waits in the middle of the last belt for an inserter, instead of
+	 * being shoved against (and up onto) what is there */
+	{
+		gint nx = bx + back_of[facing][0];
+		gint nz = bz + back_of[facing][1];
+		gdouble along = (p[0] - (bx + 0.5)) * back_of[facing][0] + (p[2] - (bz + 0.5)) * back_of[facing][1];
+		guint16 next = craft_entity_tick_block_is_loaded(ctx, nx, by, nz) ? lrg_voxel_world_get_voxel(world, nx, by, nz) : LRG_VOXEL_AIR;
+		guint16 above = craft_entity_tick_block_is_loaded(ctx, nx, by + 1, nz) ? lrg_voxel_world_get_voxel(world, nx, by + 1, nz) : LRG_VOXEL_AIR;
+		gboolean end = craft_entity_tick_belt_speed(ctx, nx, by, nz) <= 0.0 &&
+		               (next != LRG_VOXEL_AIR || above != LRG_VOXEL_AIR);
+
+		if (end && along >= 0.0)
+			speed = 0.0;
+	}
+	v[0] = back_of[facing][0] * speed + (back_of[facing][0] == 0 ? (bx + 0.5 - p[0]) * 4.0 : 0.0);
+	v[2] = back_of[facing][1] * speed + (back_of[facing][1] == 0 ? (bz + 0.5 - p[2]) * 4.0 : 0.0);
+	craft_entity_set_velocity(entity, v[0], v[1], v[2]);
+}
+
 static void
 craft_item_entity_tick(
 	CraftEntity     *entity,
 	CraftEntityTick *ctx
 ){
+	if (ctx != NULL)
+		ride_belt(entity, ctx);
 	craft_entity_physics(entity, ctx, 24.0, 0.0);
 	if (craft_entity_get_age(entity) > ITEM_DESPAWN_TICKS)
 		craft_entity_remove(entity);

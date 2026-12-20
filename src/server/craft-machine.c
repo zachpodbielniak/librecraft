@@ -1062,6 +1062,13 @@ craft_machine_new_for_block(
 	CraftItemRegistry  *items,
 	CraftSmeltingTable *smelting
 ){
+	/* logistics (0.28): conveyor drives, inserters, sorters */
+	{
+		CraftBlockEntity *l = craft_logistic_new_for_block(block, items);
+
+		if (l != NULL)
+			return l;
+	}
 	/* global networks' devices (0.27): substations, terminals, pumps, valves, meters, loaders */
 	{
 		CraftBlockEntity *unit = craft_net_unit_new_for_block(block);

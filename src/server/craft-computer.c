@@ -734,6 +734,22 @@ craft_computer_peripheral_call(
 			craft_power_unit_set_on(CRAFT_POWER_UNIT(e), g_variant_get_boolean(args));
 		return NULL;
 	}
+	if (g_strcmp0(method, "setFilter") == 0 && CRAFT_IS_LOGISTIC(e))
+	{
+		const gchar *item = (args != NULL && g_variant_is_of_type(args, G_VARIANT_TYPE_STRING)) ? g_variant_get_string(args, NULL) : NULL;
+
+		if (args != NULL && item == NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "setFilter takes an item's name, or nothing");
+			return NULL;
+		}
+		if (!craft_logistic_set_filter(CRAFT_LOGISTIC(e), item))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no item called that");
+			return NULL;
+		}
+		return NULL;
+	}
 	if (g_strcmp0(method, "getPower") == 0 && CRAFT_IS_POWER_UNIT(e))
 	{
 		CraftPowerUnit *u = CRAFT_POWER_UNIT(e);

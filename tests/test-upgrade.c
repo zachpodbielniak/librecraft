@@ -939,6 +939,39 @@ test_real_v10_world(void)
 	rm_rf(root);
 }
 
+/*
+ * networks.yaml is input: out-of-range positions, unknown kinds, a loader
+ * with a hostile owner, non-finite numbers and wrong types are skipped or
+ * clamped, never a reason for the world not to open
+ */
+static void
+test_hostile_networks(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v11world", NULL);
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 11\nname: \"v11world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.27.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	write_file(world, "networks.yaml",
+	           "power:\n  - [1, 2, 3]\n  - [99999999999, 2, 3]\n  - [1, 2]\n  - nope\n  - [1, 99999, 3]\n"
+	           "pipe: 7\n"
+	           "ends:\n"
+	           "  - { at: [4, 5, 6], kind: chunk_loader, owner: \"a\\\"b\\nc\", sending: yes?, joules: .nan, fluid: \"x\\x01\", mb: 99999999999, running: true }\n"
+	           "  - { at: [4, 5, 7], kind: no_such_kind, owner: 5 }\n"
+	           "  - { at: [4000000000, 5, 7], kind: valve }\n"
+	           "  - 12\n"
+	           "  - { at: nope, kind: valve }\n");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	rm_rf(root);
+}
+
 /* saved contents load by name: an item that moved keeps its slot */
 static void
 test_contents_by_name(void)
@@ -996,6 +1029,7 @@ main(
 	g_test_add_func("/upgrade/real-v8-world", test_real_v8_world);
 	g_test_add_func("/upgrade/real-v9-world", test_real_v9_world);
 	g_test_add_func("/upgrade/real-v10-world", test_real_v10_world);
+	g_test_add_func("/upgrade/hostile-networks", test_hostile_networks);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

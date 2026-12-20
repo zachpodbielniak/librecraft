@@ -41,3 +41,12 @@ The flow functions are pure (tests drive them with endpoints and no server).
 
 ** Formats
 World format 11 adds =networks.yaml=; the converter from 10 scans the region files for =hv_line= blocks (a region wire before 0.27) and lists them.
+
+** Limits and hardening
+- *Caps*: at most 262144 conductor blocks per kind and 8192 devices. A player's placement past them is refused (=craft_net_has_room()=); a block that gets in anyway (an operator's =/fill=) is left out of the graph with one warning. =networks.yaml= is read under the same caps, positions outside the key's range are skipped and owner and fluid names are bounded.
+- *Components* are found in O(nodes) (every node visited once). A dirty graph is rebuilt at most once per nodes / 2048 ticks, so a computer toggling a valve every tick cannot make the server walk a large graph every tick.
+- *Lock order*: the network's mutex before an endpoint's, never the reverse. Region threads take an endpoint's mutex only on its own, and never call into the graph while holding one.
+- *Output*: owner and fluid names are written by =craft_net_yaml_quote()= (a valid double-quoted scalar: control characters as =\xNN=, invalid UTF-8 replaced), so no name can break the file or add entries to it.
+- *Flows*: sums of what senders hold are 64 bit, non-finite energy counts as empty.
+- *Stale loaders*: when a loader's chunk is loaded and its block is no chunk loader, its entry is dropped (it would otherwise keep itself loaded: only its own region tick clears its running flag).
+- The converter from format 10 skips a damaged chunk with a warning instead of failing the whole upgrade.

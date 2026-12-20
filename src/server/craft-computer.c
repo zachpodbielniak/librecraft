@@ -23,6 +23,9 @@
 
 #include <glib/gstdio.h>
 
+/* the region budget's deadline on this thread (craft_computer_set_deadline()) */
+static __thread gint64 region_deadline = 0;
+
 #define EVENTS_PER_TICK (32)
 #define QUEUE_MAX       (256)
 #define TICKS_PER_SEC   (20.0)
@@ -71,6 +74,7 @@ struct _CraftComputer
 	gchar             *shared_dir;     /* (nullable) the shared folder, when granted */
 	gchar             *native_cache;   /* (nullable) where crispy programs are compiled */
 	CraftComputerLimits limits;        /* its string fields are not used: see the copies above */
+	guint64       deferred;            /* ticks its program waited for the region's budget */
 	CraftComputerRuntime runtime;      /* what it runs (saved) */
 	gboolean           runtime_set;    /* chosen (or loaded), not just the default */
 	gboolean           running;        /* the program paused mid-run and goes on next tick */
@@ -403,6 +407,15 @@ craft_computer_tick(
 		}
 	}
 
+	/* the region's budget is spent: the program waits for the next tick */
+	if (self->vm != NULL && region_deadline != 0 && started >= region_deadline &&
+	    (self->running || !g_queue_is_empty(self->events)))
+	{
+		self->deferred++;
+		self->ctx = NULL;
+		return;
+	}
+
 	/* 3. a program paused mid-run (tallow, crispy) goes on first; events wait while it runs */
 	if (self->vm != NULL && self->running)
 	{
@@ -422,7 +435,8 @@ craft_computer_tick(
 			continue;
 		run(self, event);
 		/* Fix: CWE-400 - 32 events x the instruction budget is a whole tick; the rest wait for the next */
-		if (g_get_monotonic_time() - started > TICK_USEC)
+		if (g_get_monotonic_time() - started > TICK_USEC ||
+		    (region_deadline != 0 && g_get_monotonic_time() >= region_deadline))
 			break;
 	}
 	self->ctx = NULL;
@@ -672,6 +686,65 @@ craft_computer_configure(
 	/* a computer never placed yet (no saved runtime) gets the server's default */
 	if (!self->runtime_set)
 		self->runtime = (CraftComputerRuntime)limits->default_runtime;
+}
+
+/*
+ * The region budget: a region's thread sets a deadline before it ticks its
+ * block entities, and a computer whose turn comes after it keeps its
+ * program waiting until the next tick (timers still fall due, events
+ * still queue).  Thread-local, since regions tick in parallel.
+ */
+/* (declared at the top of the file) */
+
+/**
+ * craft_computer_set_deadline:
+ * @deadline: g_get_monotonic_time() past which computers ticked on this
+ *   thread leave their programs for the next tick; 0 for none
+ *
+ * Set by a tick region before it ticks its block entities, from
+ * server.computers.region_budget_ms, so all the computers of one region
+ * together never take more than that of a tick.
+ */
+void
+craft_computer_set_deadline(
+	gint64 deadline
+){
+	region_deadline = deadline;
+}
+
+/**
+ * craft_computer_get_deferred_ticks:
+ * @self: a computer
+ *
+ * Returns: how many ticks its program waited because its region's budget
+ *   was spent before its turn
+ */
+guint64
+craft_computer_get_deferred_ticks(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+
+	return self->deferred;
+}
+
+/**
+ * craft_computer_set_id:
+ * @self: a computer
+ * @id: its new id
+ *
+ * Gives a computer another id (and so other files): the server does this
+ * when a world holds two computers with the same id (a copied build), so
+ * they do not share one disk.
+ */
+void
+craft_computer_set_id(
+	CraftComputer *self,
+	guint32        id
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+
+	self->id = id;
 }
 
 /**

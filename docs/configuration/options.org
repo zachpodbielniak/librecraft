@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.23.0
+#+version: 0.24.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -172,6 +172,7 @@ The web listener: plain HTTP for an HTTPS terminator in front of it (nginx, Cadd
 - =server.web.websocket_path= (string, default =/librecraft=, restart) :: Path players connect to: ws://HOST:PORT/librecraft directly, or wss://your.domain/librecraft through the proxy.
 - =server.web.status_api= (boolean, default =true=, restart) :: Answer GET /api/status with JSON (version, protocol, motd, players online), for health checks and monitoring.
 - =server.web.trusted_proxies= (list, default empty, restart) :: Proxies (addresses or networks such as 10.0.0.0/8) allowed to name the real client in CF-Connecting-IP, X-Real-IP or X-Forwarded-For; the logs then show the player's address instead of the proxy's. Headers from anyone else are ignored.
+- =server.web.address_header= (choice: x-forwarded-for|cf-connecting-ip|x-real-ip, default =x-forwarded-for=, restart) :: Which header a trusted proxy names the client in; only that one is read. x-forwarded-for (the rightmost address no trusted proxy added) suits nginx and Caddy, which append to it but pass a client's own X-Real-IP and CF-Connecting-IP through; cf-connecting-ip only when every request comes through Cloudflare (which overwrites it); x-real-ip only when the proxy sets it itself.
 
 *** =server.web.portal=
 
@@ -275,6 +276,7 @@ Programmable in-game computers. Programs run on the server in a sandbox with not
 - =server.computers.tallow_enabled= (boolean, default =true=) :: Allow tallow computers.
 - =server.computers.crispy_enabled= (boolean, default =false=, *security*) :: Allow crispy computers: native C with this server's full privileges, no sandbox. Every player who can place a computer can then run any code on the server. Clients are warned before joining.
 - =server.computers.instructions_per_tick= (integer, 1000 to 100000000, default =100000=) :: Instructions one computer may run per tick before it is paused until the next.
+- =server.computers.region_budget_ms= (integer, 0 to 1000, default =20=) :: Milliseconds of each tick (50 ms at 20 ticks a second) all the computers of one tick region may use together. Past it the rest wait for the next tick, starting one further along each tick so none waits for good; 0 for no limit (one busy region could then lag the server).
 - =server.computers.max_memory= (integer, 65536 to 1073741824, default =1048576=) :: Bytes of memory one computer may use.
 - =server.computers.max_disk= (integer, 0 to 1073741824, default =2097152=) :: Bytes of files one computer may store.
 - =server.computers.max_per_player= (integer, 0 to 100000, default =0=) :: Running computers one player may own; 0 is unlimited.
@@ -340,6 +342,7 @@ How a player proves who they are before joining. Without it a player is whoever 
 - =server.access.auth.authorized_keys= (string, default =authorized_keys=, *security*) :: The public keys the key method accepts, in OpenSSH's authorized_keys format (name="alice" before a key ties it to that player name). A relative path is beside the configuration file. Edits apply at the next join.
 - =server.access.auth.allowed_addresses= (list, default empty, *security*) :: Addresses and networks the address method admits (the real client of a WebSocket, through trusted proxies).
 - =server.access.auth.max_attempts= (integer, 1 to 64, default =6=, *security*) :: Keys a client may offer before it is disconnected.
+- =server.access.auth.server_names= (list, default empty, *security*) :: The names (and addresses) players connect to this server by, as they type them (before any SRV lookup; for a WebSocket the URL's host). A player's key signature names the server they dialed, and one for any other name is refused, so a server your players also join cannot relay their keys to this one. Empty accepts any name (the server warns at start when the key method is on).
 
 * =logging=
 

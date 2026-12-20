@@ -101,7 +101,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(ss)",        /* COMPUTER_INPUT */
 	"(uu)",        /* VIEW_DISTANCE */
 	"(ays)",       /* AUTH_CHALLENGE */
-	"(says)",      /* AUTH_KEY */
+	"(sayss)",      /* AUTH_KEY */
 	"(us)",        /* AUTH_REFUSED */
 	"(a(iiiqq))"   /* BLOCK_STATES */
 };

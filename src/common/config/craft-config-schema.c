@@ -225,6 +225,8 @@ static const CraftConfigOption schema[] = {
 	  "Answer GET /api/status with JSON (version, protocol, motd, players online), for health checks and monitoring." },
 	{ "server.web.trusted_proxies", L, RS, "127.0.0.1,::1", NULL, 0, 0, NULL,
 	  "Proxies (addresses or networks such as 10.0.0.0/8) allowed to name the real client in CF-Connecting-IP, X-Real-IP or X-Forwarded-For; the logs then show the player's address instead of the proxy's. Headers from anyone else are ignored." },
+	{ "server.web.address_header", E, RS, "x-forwarded-for", "x-forwarded-for|cf-connecting-ip|x-real-ip", 0, 0, NULL,
+	  "Which header a trusted proxy names the client in; only that one is read. x-forwarded-for (the rightmost address no trusted proxy added) suits nginx and Caddy, which append to it but pass a client's own X-Real-IP and CF-Connecting-IP through; cf-connecting-ip only when every request comes through Cloudflare (which overwrites it); x-real-ip only when the proxy sets it itself." },
 
 	{ "server.web.portal", S, NF, NULL, NULL, 0, 0, NULL,
 	  "The web portal at / of the web listener: a live map with every player on it, who is online, the chat (read and write) and, for administrators, the console, kicks and portal accounts. Players sign in with /portal code or /portal password in game; the first administrator with the setup code the server prints at startup." },
@@ -365,6 +367,8 @@ static const CraftConfigOption schema[] = {
 	  "Allow crispy computers: native C with this server's full privileges, no sandbox. Every player who can place a computer can then run any code on the server. Clients are warned before joining." },
 	{ "server.computers.instructions_per_tick", I, NF, "100000", NULL, 1000, 100000000, NULL,
 	  "Instructions one computer may run per tick before it is paused until the next." },
+	{ "server.computers.region_budget_ms", I, NF, "20", NULL, 0, 1000, NULL,
+	  "Milliseconds of each tick (50 ms at 20 ticks a second) all the computers of one tick region may use together. Past it the rest wait for the next tick, starting one further along each tick so none waits for good; 0 for no limit (one busy region could then lag the server)." },
 	{ "server.computers.max_memory", I, NF, "1048576", NULL, 65536, 1073741824, NULL,
 	  "Bytes of memory one computer may use." },
 	{ "server.computers.max_disk", I, NF, "2097152", NULL, 0, 1073741824, NULL,
@@ -433,6 +437,8 @@ static const CraftConfigOption schema[] = {
 	  "Addresses and networks the address method admits (the real client of a WebSocket, through trusted proxies)." },
 	{ "server.access.auth.max_attempts", I, SC, "6", NULL, 1, 64, NULL,
 	  "Keys a client may offer before it is disconnected." },
+	{ "server.access.auth.server_names", L, SC, "", NULL, 0, 0, "play.example.com,192.0.2.10",
+	  "The names (and addresses) players connect to this server by, as they type them (before any SRV lookup; for a WebSocket the URL's host). A player's key signature names the server they dialed, and one for any other name is refused, so a server your players also join cannot relay their keys to this one. Empty accepts any name (the server warns at start when the key method is on)." },
 
 	/* ── logging and debugging ──────────────────────────────────────── */
 	{ "logging", S, NF, NULL, NULL, 0, 0, NULL,

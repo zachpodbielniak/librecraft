@@ -23,8 +23,9 @@
  * snapshots published by the global tick), never the world itself.
  *
  * Behind a proxy every peer is the proxy.  A peer listed in
- * server.web.trusted_proxies may name the real client in CF-Connecting-IP,
- * X-Real-IP or X-Forwarded-For (in that order); anyone else's headers are
+ * server.web.trusted_proxies may name the real client in the one header
+ * server.web.address_header names (X-Forwarded-For by default); anyone
+ * else's headers are
  * ignored, so a player cannot pretend to be someone else's address.
  */
 
@@ -78,6 +79,7 @@ struct _CraftWeb
 	SoupServer   *server;        /* (owned) used on @context only once listening */
 	GMainContext *context;       /* (owned) (nullable) set by craft_web_listen() */
 	GPtrArray    *proxies;       /* (owned) element-type GInetAddressMask */
+	gchar        *address_header; /* (owned) the one header proxies name clients in */
 	GHashTable   *paths;         /* (owned) routes added, for craft_web_has_handler() */
 	guint16       port;
 	gint          open_sockets;  /* atomic: WebSockets not yet closed */
@@ -131,18 +133,54 @@ valid_address(
 }
 
 /*
+ * forwarded_for:
+ *
+ * The client in an X-Forwarded-For list: each proxy appends the address
+ * it got the request from, so the entries a client wrote itself are the
+ * leftmost ones, and the client is the rightmost entry that is not one of
+ * our own trusted proxies (the leftmost when every hop was ours).
+ * Fix: CWE-348 / CWE-807 (trusting a client-supplied header).
+ */
+static gchar *
+forwarded_for(
+	CraftWeb    *self,
+	const gchar *xff
+){
+	g_auto(GStrv) parts = NULL;
+	gint n;
+	gint i;
+
+	if (xff == NULL)
+		return NULL;
+	parts = g_strsplit(xff, ",", -1);
+	n = (gint)g_strv_length(parts);
+	for (i = n - 1; i >= 0; i--)
+	{
+		gchar *found = valid_address(parts[i]);
+
+		if (found == NULL)
+			return NULL;
+		if (i == 0 || !is_trusted(self, found))
+			return found;
+		g_free(found);
+	}
+	return NULL;
+}
+
+/*
  * real_address:
  *
  * The client's address: the peer's, or (when the peer is a trusted proxy)
- * the one it forwards in CF-Connecting-IP, X-Real-IP or X-Forwarded-For.
- * A header that is not an address is ignored.
+ * the one it names in server.web.address_header.  A header that is not an
+ * address, or is missing, leaves the peer's.
  *
- * X-Forwarded-For is read from the right: each proxy appends the address
- * it got the request from, so the entries a client wrote itself are the
- * leftmost ones.  Fix: CWE-348 / CWE-807 (trusting a client-supplied
- * header): the first entry was taken, so anyone could pick the address
- * the login rate limiter and the logs see.  The client is the rightmost
- * entry that is not one of our own trusted proxies.
+ * Fix: CWE-348 / CWE-290 (spoofable client address): every one of
+ * CF-Connecting-IP, X-Real-IP and X-Forwarded-For was read, first found
+ * first.  Behind nginx (which appends to X-Forwarded-For but passes the
+ * other two through as the client sent them) a client chose its own
+ * address with a CF-Connecting-IP header and so got past
+ * server.access.allowed_addresses and the sign-in rate limit.  Only the
+ * header the operator names is believed now.
  */
 static gchar *
 real_address(
@@ -151,37 +189,39 @@ real_address(
 ){
 	const gchar *peer = soup_server_message_get_remote_host(msg);
 	SoupMessageHeaders *h;
-	gchar *found;
+	gchar *found = NULL;
 
 	if (!is_trusted(self, peer))
 		return g_strdup(peer != NULL ? peer : "unknown");
 	h = soup_server_message_get_request_headers(msg);
-	if ((found = valid_address(soup_message_headers_get_one(h, "CF-Connecting-IP"))) != NULL)
-		return found;
-	if ((found = valid_address(soup_message_headers_get_one(h, "X-Real-IP"))) != NULL)
-		return found;
-	{
-		const gchar *xff = soup_message_headers_get_list(h, "X-Forwarded-For");
+	if (g_ascii_strcasecmp(self->address_header, "x-forwarded-for") == 0)
+		found = forwarded_for(self, soup_message_headers_get_list(h, "X-Forwarded-For"));
+	else
+		found = valid_address(soup_message_headers_get_one(h, self->address_header));
+	return (found != NULL) ? found : g_strdup(peer);
+}
 
-		if (xff != NULL)
-		{
-			g_auto(GStrv) parts = g_strsplit(xff, ",", -1);
-			gint n = (gint)g_strv_length(parts);
-			gint i;
+/**
+ * craft_web_set_address_header:
+ * @self: a web listener
+ * @header: x-forwarded-for, cf-connecting-ip or x-real-ip (others read as
+ *   x-forwarded-for)
+ *
+ * Which header trusted proxies name the client in (see real_address()).
+ */
+void
+craft_web_set_address_header(
+	CraftWeb    *self,
+	const gchar *header
+){
+	g_return_if_fail(CRAFT_IS_WEB(self));
 
-			for (i = n - 1; i >= 0; i--)
-			{
-				found = valid_address(parts[i]);
-				if (found == NULL)
-					break;
-				/* the leftmost is the client when every hop was ours */
-				if (i == 0 || !is_trusted(self, found))
-					return found;
-				g_free(found);
-			}
-		}
-	}
-	return g_strdup(peer);
+	g_free(self->address_header);
+	if (header != NULL && (g_ascii_strcasecmp(header, "cf-connecting-ip") == 0 ||
+	                       g_ascii_strcasecmp(header, "x-real-ip") == 0))
+		self->address_header = g_ascii_strdown(header, -1);
+	else
+		self->address_header = g_strdup("x-forwarded-for");
 }
 
 /* ── request bodies ──────────────────────────────────────────────────── */
@@ -370,6 +410,7 @@ craft_web_finalize(
 	CraftWeb *self = CRAFT_WEB(object);
 
 	g_ptr_array_unref(self->proxies);
+	g_free(self->address_header);
 	g_hash_table_unref(self->paths);
 	g_clear_pointer(&self->context, g_main_context_unref);
 	g_mutex_clear(&self->stop_lock);
@@ -404,6 +445,7 @@ craft_web_init(
 	g_signal_connect(self->server, "request-started", G_CALLBACK(on_request_started), NULL);
 	htmx_server_use(self->htmx, body_limit_middleware, NULL, NULL);
 	self->proxies = g_ptr_array_new_with_free_func(g_object_unref);
+	self->address_header = g_strdup("x-forwarded-for");
 	self->paths = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	g_mutex_init(&self->stop_lock);
 	g_cond_init(&self->stop_cond);

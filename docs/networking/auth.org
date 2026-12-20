@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs networking auth
 #+created: 2026-12-19T17:50:00-0500
-#+updated: 2026-12-19T17:50:00-0500
-#+version: 0.1.0
+#+updated: 2026-12-20T13:00:00-0500
+#+version: 0.24.0
 
 * Why
 :PROPERTIES:
@@ -81,7 +81,7 @@ When a server accepts none of the keys, the game says so and how to fix it: with
 
 [[file:../images/m13-keys.png]]
 
-* The exchange (protocol 7)
+* The exchange (protocol 7; bound to the server's name since 9)
 :PROPERTIES:
 :CUSTOM_ID: protocol
 :END:
@@ -89,17 +89,35 @@ When a server accepts none of the keys, the game says so and how to fix it: with
 client                                              server
 HELLO (version, name, game version)        ──▶     version, name, room, whitelist;
                                                     host / listed address / method none: WELCOME
-                                           ◀──     AUTH_CHALLENGE (32-byte nonce, "librecraft-join-v1")
-AUTH_KEY (public line, signature, fingerprint) ─▶  listed for this name? signature right?
+                                           ◀──     AUTH_CHALLENGE (32-byte nonce, "librecraft-join-v2")
+AUTH_KEY (public line, signature,          ─▶      signed for one of server_names?
+          fingerprint, server name dialed)          listed for this name? signature right?
                                            ◀──     WELCOME, or AUTH_REFUSED (attempts left) → next key
 ...                                                after max_attempts: disconnected
 VIEW_DISTANCE (after WELCOME since protocol 7)
 #+end_example
 
-- The signature covers =lrg_auth_build_message("librecraft-join-v1", nonce, player name)=: a fixed prefix and each field length-prefixed. A fresh nonce per connection means a recorded signature cannot be replayed; the name inside means a key tied to alice cannot be used to join as bob; the context means a signature for librecraft is worthless anywhere else.
+- The signature covers =lrg_auth_build_message("librecraft-join-v2 host=<server name>", nonce, player name)=: a fixed prefix and each field length-prefixed. A fresh nonce per connection means a recorded signature cannot be replayed; the name inside means a key tied to alice cannot be used to join as bob; the context means a signature for librecraft is worthless anywhere else; and the server name (protocol 9) means a signature made to join one server is refused by every other.
+- *The server name* is the one the player typed, before any SRV lookup: =play.example.com= from =play.example.com:26565=, =[2001:db8::1]:26565= or =wss://Play.Example.com/librecraft=, in lower case without port, brackets or a trailing dot (=craft_auth_host_of_address()=). The client builds the context itself; the server's challenge only has to say =librecraft-join-v2=.
 - The client is only told that a key was refused, never why (the log has that).
 - The whole handshake has 10 seconds.
-- Without TLS a man in the middle could relay the exchange to the real server, as with any challenge on a plain connection; for a server on the internet use =wss://= through an HTTPS proxy (see [[file:web.org][the web listener]]) or a tunnel.
+- Without TLS a man in the middle on the network path could still relay the exchange to the real server (as with any challenge on a plain connection), since the player did dial the real name; for a server on the internet use =wss://= through an HTTPS proxy (see [[file:web.org][the web listener]]) or a tunnel.
+
+** server_names: stopping relays
+:PROPERTIES:
+:CUSTOM_ID: server-names
+:END:
+Set =server.access.auth.server_names= to every name and address players use for the server:
+
+#+begin_src yaml
+server:
+  access:
+    auth:
+      methods: [key]
+      server_names: [play.example.com, mc.example.com, 192.0.2.10]
+#+end_src
+
+A key offered with a signature for any other name is refused at once ("your key was signed for another server's name"), before the key is even checked. That stops the relay: a server a player joins (=evil.example=) can pass this server's challenge on to the player, but the player signs for =evil.example=, which is not on the list. With the list empty any name is accepted and the server says so at start (a message, since a LAN server reached by changing addresses may want it so).
 
 * Addresses
 :PROPERTIES:
@@ -112,10 +130,10 @@ The address method looks at the connection's peer: the remote IP for TCP, and fo
 :CUSTOM_ID: auth-security
 :END:
 - The in-process single-player host is recognised by its connection type, never by a missing address: a remote connection whose address cannot be read is treated as the address "unknown", which no list matches.
-- The client answers a challenge only while it is joining, and only for the context =librecraft-join-v1=; any other context is ignored, so a server cannot collect signatures meant for something else.
+- The client answers a challenge only while it is joining, and only for the context =librecraft-join-v2=; any other context is ignored, so a server cannot collect signatures meant for something else.
 - A key line over 4096 bytes is refused before it is decoded; an unreadable authorized_keys file on reload empties the list (a removed key is never still admitted); =/auth add= starts a new line when the file does not end with one.
-- *Known limit:* the signature covers the nonce, the context and the player name but not the connection, so a malicious server a player chooses to join can relay another server's challenge to that player and join it as them (as with any challenge-response without channel binding). Only join servers you trust; the keys themselves are never exposed.
-- The address method believes what =server.web.trusted_proxies= say (=CF-Connecting-IP= and =X-Real-IP= before =X-Forwarded-For=): list only proxies that overwrite those headers, and do not put a proxy's own address in =allowed_addresses=.
+- *Relays* (fixed in 0.24, protocol 9): the signature names the server the player dialed, and a server with =server_names= set refuses one made for any other name. Without =server_names= the old limit stands: a malicious server a player joins could relay this server's challenge and join as them.
+- The address method believes what =server.web.trusted_proxies= say, in the one header =server.web.address_header= names (=X-Forwarded-For= by default; 0.24): do not put a proxy's own address in =allowed_addresses=. Before 0.24 every header was read and a client behind nginx could pick its own address with =CF-Connecting-IP=.
 
 * Tests
 :PROPERTIES:

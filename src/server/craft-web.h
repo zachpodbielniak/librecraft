@@ -68,6 +68,12 @@ craft_web_set_trusted_proxies(
 );
 
 void
+craft_web_set_address_header(
+	CraftWeb    *self,
+	const gchar *header
+);
+
+void
 craft_web_add_handler(
 	CraftWeb        *self,
 	const gchar     *path,

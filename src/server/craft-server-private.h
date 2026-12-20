@@ -242,6 +242,9 @@ struct _CraftServer
 	CraftModHost           *mods;          /* (owned) (nullable) */
 	GHashTable             *commands;      /* name → ModCommand (owned); global tick only */
 	CraftComputerLimits     computer_limits;   /* its strings point at the two below */
+	gint64                  computer_region_budget_us; /* server.computers.region_budget_ms */
+	GMutex                  computer_ids_lock;
+	GHashTable             *computer_ids;      /* (guarded) computer id → block key of its owner (gint64, owned) */
 	gboolean                computers_enabled;
 	gboolean                crispy_computers;  /* native computers allowed (told to clients) */
 	gchar                  *computer_shared_dir;   /* (nullable) */
@@ -330,6 +333,7 @@ struct _CraftServer
 	LrgAuthPolicy          *auth;            /* (owned) */
 	gchar                  *auth_keys_path;  /* (owned) (nullable) the authorized_keys file */
 	guint                   auth_max_attempts;
+	gchar                 **auth_server_names; /* (owned) server.access.auth.server_names, normalised */
 	GHashTable             *auth_waits;      /* CraftConnection (in handshakes) -> AuthWait */
 
 	/* the web portal (server.web.portal): its state is the network thread's */

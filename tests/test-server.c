@@ -39,6 +39,7 @@ typedef struct
 	guint         refusals;
 	gboolean      junk_reply;    /* answer a challenge with a chat line instead */
 	GBytes       *replay_nonce;  /* (unowned) (nullable) sign this (another connection's) nonce instead */
+	gchar        *dialed;        /* (nullable) the server name it signs for (default 127.0.0.1) */
 } Bot;
 
 static gchar *
@@ -127,6 +128,7 @@ bot_free(
 	g_free(b->name);
 	g_clear_pointer(&b->nonce, g_bytes_unref);
 	g_free(b->context);
+	g_free(b->dialed);
 	g_free(b);
 }
 
@@ -154,9 +156,9 @@ bot_offer_key(
 	msg = lrg_auth_build_message(b->context, (b->replay_nonce != NULL) ? b->replay_nonce : b->nonce, b->name);
 	sig = lrg_auth_key_sign(key, msg, NULL);
 	line = lrg_auth_key_get_public_line(key);
-	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_AUTH_KEY, "(s@ays)", line,
+	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_AUTH_KEY, "(s@ayss)", line,
 	                                                       g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, sig, TRUE),
-	                                                       "test"));
+	                                                       "test", b->dialed != NULL ? b->dialed : "127.0.0.1"));
 }
 
 /*
@@ -192,7 +194,14 @@ bot_pump(
 				g_clear_pointer(&b->nonce, g_bytes_unref);
 				g_free(b->context);
 				b->nonce = g_variant_get_data_as_bytes(nonce);
-				b->context = g_strdup(context);
+				/* as the client: the server's context must be the game's, and
+				 * the signature is for the name it dialed */
+				g_assert_cmpstr(context, ==, CRAFT_AUTH_CONTEXT);
+				{
+					g_autofree gchar *host = craft_auth_host_of_address(b->dialed != NULL ? b->dialed : "127.0.0.1");
+
+					b->context = craft_auth_context_for_host(host);
+				}
 				b->challenges++;
 				bot_offer_key(b);
 				break;
@@ -550,6 +559,29 @@ http_get(
 	return g_strndup(g_bytes_get_data(body, NULL), g_bytes_get_size(body));
 }
 
+/* a GET with two request headers; returns the body */
+static gchar *
+http_get2(
+	guint16      port,
+	const gchar *path,
+	const gchar *h1,
+	const gchar *v1,
+	const gchar *h2,
+	const gchar *v2
+){
+	g_autoptr(SoupSession) session = soup_session_new();
+	g_autofree gchar *url = g_strdup_printf("http://127.0.0.1:%u%s", port, path);
+	g_autoptr(SoupMessage) msg = soup_message_new(SOUP_METHOD_GET, url);
+	g_autoptr(GBytes) body = NULL;
+	g_autoptr(GError) error = NULL;
+
+	soup_message_headers_replace(soup_message_get_request_headers(msg), h1, v1);
+	soup_message_headers_replace(soup_message_get_request_headers(msg), h2, v2);
+	body = soup_session_send_and_read(session, msg, NULL, &error);
+	g_assert_no_error(error);
+	return g_strndup(g_bytes_get_data(body, NULL), g_bytes_get_size(body));
+}
+
 /*
  * the protocol over a WebSocket (ws://, as an HTTPS proxy forwards it):
  * joining, chunks, a packet far larger than one message (a 300 KB chat
@@ -642,9 +674,11 @@ run_context(
 
 /*
  * routes and trusted proxies on a bare listener: a trusted peer names the
- * client (CF-Connecting-IP first, then X-Forwarded-For read from the right
- * past our own proxies), an untrusted one cannot, and a header that is no
- * address is ignored
+ * client in the one header server.web.address_header picks (by default
+ * X-Forwarded-For, read from the right past our own proxies; then
+ * CF-Connecting-IP), an untrusted one cannot, a header that is no address
+ * is ignored, and a header other than the chosen one is never believed
+ * (behind nginx a client could set CF-Connecting-IP itself)
  */
 static void
 test_web_routes(void)
@@ -659,7 +693,7 @@ test_web_routes(void)
 	guint16 port;
 	guint i;
 
-	for (i = 0; i < 2; i++)
+	for (i = 0; i < 3; i++)
 	{
 		g_autoptr(CraftWeb) web = craft_web_new();
 		g_autofree gchar *plain = NULL;
@@ -667,8 +701,14 @@ test_web_routes(void)
 		g_autofree gchar *xff = NULL;
 		g_autofree gchar *junk = NULL;
 		g_autofree gchar *spoof = NULL;
+		g_autofree gchar *mixed = NULL;
+		/* i 0: trusted, X-Forwarded-For; 1: not trusted; 2: trusted, CF-Connecting-IP */
+		gboolean trusted = (i != 1);
+		gboolean cf_mode = (i == 2);
 
-		craft_web_set_trusted_proxies(web, i == 0 ? local : elsewhere);
+		craft_web_set_trusted_proxies(web, trusted ? local : elsewhere);
+		if (cf_mode)
+			craft_web_set_address_header(web, "cf-connecting-ip");
 		craft_web_add_handler(web, "/who", on_who, NULL, NULL);
 		g_assert_true(craft_web_has_handler(web, "/who"));
 		g_assert_false(craft_web_has_handler(web, "/"));
@@ -683,11 +723,14 @@ test_web_routes(void)
 		junk = http_get(port, "/who", "X-Forwarded-For", "evil; drop", NULL);
 		/* CWE-348: what a client wrote itself (leftmost) is not believed */
 		spoof = http_get(port, "/who", "X-Forwarded-For", "6.6.6.6, 198.51.100.4, 10.1.2.3", NULL);
+		/* CWE-348: a client's own CF-Connecting-IP next to the proxy's X-Forwarded-For */
+		mixed = http_get2(port, "/who", "CF-Connecting-IP", "6.6.6.6", "X-Forwarded-For", "198.51.100.4");
 		g_assert_cmpstr(plain, ==, "127.0.0.1");
-		g_assert_cmpstr(cf, ==, i == 0 ? "203.0.113.7" : "127.0.0.1");
-		g_assert_cmpstr(xff, ==, i == 0 ? "198.51.100.4" : "127.0.0.1");
+		g_assert_cmpstr(cf, ==, cf_mode ? "203.0.113.7" : "127.0.0.1");
+		g_assert_cmpstr(xff, ==, (trusted && !cf_mode) ? "198.51.100.4" : "127.0.0.1");
 		g_assert_cmpstr(junk, ==, "127.0.0.1");
-		g_assert_cmpstr(spoof, ==, i == 0 ? "198.51.100.4" : "127.0.0.1");
+		g_assert_cmpstr(spoof, ==, (trusted && !cf_mode) ? "198.51.100.4" : "127.0.0.1");
+		g_assert_cmpstr(mixed, ==, cf_mode ? "6.6.6.6" : (trusted ? "198.51.100.4" : "127.0.0.1"));
 
 		craft_web_stop(web, 200);
 		g_main_loop_quit(loop);
@@ -1369,6 +1412,82 @@ test_auth_replay(void)
 	rm_rf(dir);
 }
 
+/*
+ * a relay (CWE-294): a signature made for another server's name is
+ * refused when server.access.auth.server_names is set, even with a valid
+ * key and the right nonce; the names compare without case, port or a
+ * trailing dot
+ */
+static void
+test_auth_relay(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autofree gchar *keyfile = g_build_filename(dir, "authorized_keys", NULL);
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgAuthKey) alice = lrg_auth_key_generate("alice", NULL);
+	const gchar *methods[] = { "key", NULL };
+	const gchar *names[] = { "play.example.com", "127.0.0.1", NULL };
+	Bot *b;
+
+	append_key(keyfile, "Alice_1", alice);
+	g_assert_true(craft_config_set_string_list(config, "server.access.auth.methods", methods, &error));
+	g_assert_true(craft_config_set_string(config, "server.access.auth.authorized_keys", keyfile, &error));
+	g_assert_true(craft_config_set_string_list(config, "server.access.auth.server_names", names, &error));
+	server = craft_server_new(config, dir);
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+
+	/* the player meant to join evil.example, which passed this server's challenge on */
+	b = auth_bot(server, "Alice_1", keyring_of(alice, NULL));
+	b->dialed = g_strdup("evil.example:26565");
+	WAIT_FOR(b, craft_connection_is_closed(b->conn));
+	g_assert_cmpuint(b->id, ==, 0);
+	bot_free(b);
+
+	/* the same player dialing this server by one of its names gets in */
+	b = auth_bot(server, "Alice_1", keyring_of(alice, NULL));
+	b->dialed = g_strdup("Play.Example.COM.:26565");
+	WAIT_FOR(b, b->id != 0);
+	g_assert_cmpuint(b->id, !=, 0);
+	bot_free(b);
+
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
+/* the server name a signature is bound to, from every address form */
+static void
+test_auth_host_of_address(void)
+{
+	static const gchar *const cases[][2] = {
+		{ "play.example.com", "play.example.com" },
+		{ "Play.Example.com:26565", "play.example.com" },
+		{ "play.example.com.", "play.example.com" },
+		{ "192.0.2.10:1234", "192.0.2.10" },
+		{ "[2001:db8::1]:26565", "2001:db8::1" },
+		{ "2001:db8::1", "2001:db8::1" },
+		{ "wss://Play.Example.com/librecraft", "play.example.com" },
+		{ "ws://127.0.0.1:26580/librecraft", "127.0.0.1" },
+		{ "ws://[::1]:26580/librecraft", "::1" },
+		{ "", "" },
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(cases); i++)
+	{
+		g_autofree gchar *host = craft_auth_host_of_address(cases[i][0]);
+
+		g_assert_cmpstr(host, ==, cases[i][1]);
+	}
+	{
+		g_autofree gchar *ctx = craft_auth_context_for_host("play.example.com");
+
+		g_assert_cmpstr(ctx, ==, CRAFT_AUTH_CONTEXT " host=play.example.com");
+	}
+}
+
 /* address authentication, alone and beside keys; bad settings stop the server */
 static void
 test_auth_addresses(void)
@@ -1458,6 +1577,8 @@ main(
 	g_test_add_func("/server/auth-keys", test_auth_keys);
 	g_test_add_func("/server/auth-addresses", test_auth_addresses);
 	g_test_add_func("/server/auth-replay", test_auth_replay);
+	g_test_add_func("/server/auth-relay", test_auth_relay);
+	g_test_add_func("/server/auth-host-of-address", test_auth_host_of_address);
 	g_test_add_func("/server/websocket", test_websocket);
 	g_test_add_func("/server/web-routes", test_web_routes);
 	g_test_add_func("/server/world-edit", test_world_edit);

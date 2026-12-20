@@ -238,6 +238,64 @@ test_shell(
 	}
 }
 
+/*
+ * the region budget: once the deadline a region set has passed, a
+ * computer's program waits (its events stay queued, the wait is counted)
+ * and runs them on the next tick with time to spare
+ */
+static void
+test_region_budget(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autofree gchar *before = NULL;
+	g_autofree gchar *after = NULL;
+	g_autofree gchar *ran = NULL;
+	const gchar *typed = "=6*7";
+	const gchar *p;
+	guint i;
+
+	(void)data;
+	craft_computer_turn_on(f->computer);
+	for (i = 0; i < 5; i++)
+		craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+	for (p = typed; *p != '\0'; p++)
+	{
+		gchar one[2] = { *p, '\0' };
+
+		craft_computer_input(f->computer, "char", one);
+	}
+	craft_computer_input(f->computer, "key", "enter");
+	before = craft_computer_get_screen(f->computer);
+
+	/* a deadline already past: nothing runs, the wait is counted */
+	craft_computer_set_deadline(1);
+	for (i = 0; i < 3; i++)
+		craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+	after = craft_computer_get_screen(f->computer);
+	g_assert_cmpstr(after, ==, before);
+	g_assert_cmpuint(craft_computer_get_deferred_ticks(f->computer), ==, 3);
+
+	/* no deadline (or time left): the queued input runs */
+	craft_computer_set_deadline(0);
+	for (i = 0; i < 5; i++)
+		craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+	ran = craft_computer_get_screen(f->computer);
+	g_assert_nonnull(strstr(ran, "\n42 "));
+	g_assert_cmpuint(craft_computer_get_deferred_ticks(f->computer), ==, 3);
+
+	/* a computer with nothing to run is not counted as waiting */
+	craft_computer_set_deadline(1);
+	for (i = 0; i < 3; i++)
+		craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+	craft_computer_set_deadline(0);
+	g_assert_cmpuint(craft_computer_get_deferred_ticks(f->computer), ==, 3);
+
+	/* a new id (the server's fix for a copied computer) is kept and saved */
+	craft_computer_set_id(f->computer, 0x1234abcd);
+	g_assert_cmpuint(craft_computer_get_id(f->computer), ==, 0x1234abcd);
+}
+
 /* the hook's error cannot be caught: pcall/coroutine.resume rethrow it once the budget is gone */
 static void
 test_uncatchable_budget(
@@ -1386,5 +1444,6 @@ main(
 	g_test_add("/computer/tallow-print-bounded", Fixture, NULL, setup, test_tallow_print_bounded, teardown);
 	g_test_add("/computer/tallow-queue-event-bounded", Fixture, NULL, setup, test_tallow_queue_event_bounded, teardown);
 	g_test_add("/computer/tallow-shell", Fixture, NULL, setup, test_tallow_shell, teardown);
+	g_test_add("/computer/region-budget", Fixture, NULL, setup, test_region_budget, teardown);
 	return g_test_run();
 }

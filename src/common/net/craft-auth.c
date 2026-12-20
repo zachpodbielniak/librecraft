@@ -125,3 +125,73 @@ craft_auth_generate_key(
 		*out_path = g_build_filename(dir, name, NULL);
 	return key;
 }
+
+/**
+ * craft_auth_host_of_address:
+ * @address: what the player connects to: `host`, `host:port`, `[v6]:port`,
+ *   a bare IPv6 address, or a `ws://` / `wss://` URL
+ *
+ * The server name in an address, as a key signature is bound to it:
+ * lower case, without a port, a trailing dot or IPv6 brackets.  The name
+ * is the one the player typed (before any SRV lookup), since that is the
+ * server they mean to join.
+ *
+ * Returns: (transfer full): the host; empty when there is none
+ */
+gchar *
+craft_auth_host_of_address(
+	const gchar *address
+){
+	g_autofree gchar *host = NULL;
+	const gchar *colon;
+	gsize len;
+
+	if (address == NULL)
+		return g_strdup("");
+	if (strstr(address, "://") != NULL)
+	{
+		g_autoptr(GUri) uri = g_uri_parse(address, G_URI_FLAGS_NONE, NULL);
+
+		host = g_strdup((uri != NULL && g_uri_get_host(uri) != NULL) ? g_uri_get_host(uri) : "");
+	}
+	else if (address[0] == '[')
+	{
+		const gchar *end = strchr(address, ']');
+
+		host = (end != NULL) ? g_strndup(address + 1, (gsize)(end - address - 1)) : g_strdup(address + 1);
+	}
+	else if ((colon = strchr(address, ':')) != NULL && strchr(colon + 1, ':') == NULL)
+		host = g_strndup(address, (gsize)(colon - address));
+	else
+		host = g_strdup(address);
+	/* GUri keeps IPv6 hosts bracketed in some versions */
+	if (host[0] == '[')
+	{
+		gchar *inner = g_strndup(host + 1, strlen(host + 1) - (g_str_has_suffix(host, "]") ? 1 : 0));
+
+		g_free(host);
+		host = inner;
+	}
+	len = strlen(host);
+	while (len > 0 && host[len - 1] == '.')
+		host[--len] = '\0';
+	return g_ascii_strdown(host, -1);
+}
+
+/**
+ * craft_auth_context_for_host:
+ * @host: a server name as craft_auth_host_of_address() gives it
+ *
+ * The context a join signature is made in: %CRAFT_AUTH_CONTEXT and the
+ * server name.  A server checks it against the names it answers to
+ * (server.access.auth.server_names), so a signature made for one server
+ * is refused by every other.
+ *
+ * Returns: (transfer full): the context
+ */
+gchar *
+craft_auth_context_for_host(
+	const gchar *host
+){
+	return g_strdup_printf("%s host=%s", CRAFT_AUTH_CONTEXT, host != NULL ? host : "");
+}

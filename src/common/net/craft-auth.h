@@ -30,9 +30,12 @@ G_BEGIN_DECLS
  * CRAFT_AUTH_CONTEXT:
  *
  * What a player signs is tied to this, so a signature made to join a
- * librecraft server is worthless anywhere else (protocol 7).
+ * librecraft server is worthless anywhere else (protocol 7).  Since
+ * protocol 9 the signature is also tied to the server name the player
+ * dialed (craft_auth_context_for_host()), so a server the player joins
+ * cannot pass the challenge of another on and join that one as them.
  */
-#define CRAFT_AUTH_CONTEXT "librecraft-join-v1"
+#define CRAFT_AUTH_CONTEXT "librecraft-join-v2"
 
 /**
  * CRAFT_AUTH_DEFAULT_KEY:
@@ -58,6 +61,16 @@ craft_auth_generate_key(
 	const gchar  *name,
 	gchar       **out_path,
 	GError      **error
+);
+
+gchar *
+craft_auth_host_of_address(
+	const gchar *address
+);
+
+gchar *
+craft_auth_context_for_host(
+	const gchar *host
 );
 
 G_END_DECLS

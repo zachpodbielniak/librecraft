@@ -79,7 +79,7 @@ ingress:
   - service: http_status:404
 #+end_src
 
-Then =cloudflared tunnel route dns <TUNNEL> play.example.com= and run the tunnel (a quadlet or a systemd unit). Cloudflare sends =CF-Connecting-IP=, which the server trusts from =127.0.0.1= (cloudflared's address here) by default.
+Then =cloudflared tunnel route dns <TUNNEL> play.example.com= and run the tunnel (a quadlet or a systemd unit). cloudflared sends =X-Forwarded-For= (and =CF-Connecting-IP=), and the server trusts =127.0.0.1= (cloudflared's address here) by default; the default =address_header= (=x-forwarded-for=) works.
 
 ** Joining
 [[file:../images/m11-websocket.png]]
@@ -100,7 +100,15 @@ Players type =wss://play.example.com/librecraft= in Direct Connect or the server
 :PROPERTIES:
 :CUSTOM_ID: proxies
 :END:
-Behind a proxy every connection comes from the proxy. A peer listed in =server.web.trusted_proxies= (addresses or networks, such as =10.0.0.0/8=) may name the real client, which then shows in the logs: =CF-Connecting-IP= first, then =X-Real-IP=, then =X-Forwarded-For= read from the right: the rightmost entry that is not itself a trusted proxy is the client (the entries left of it were written by the client and are not believed). A header that is not an IP address is ignored. Headers from any other peer are ignored, so nobody can pretend to be another address by sending them. With the listener bound to =127.0.0.1= and the default list, only a proxy on the same machine is trusted.
+Behind a proxy every connection comes from the proxy. A peer listed in =server.web.trusted_proxies= (addresses or networks, such as =10.0.0.0/8=) may name the real client, which then shows in the logs, in the *one* header =server.web.address_header= names (0.24):
+
+| =address_header= | Use behind | How it is read |
+|-+-+-|
+| =x-forwarded-for= (default) | nginx, Caddy, HAProxy, cloudflared | read from the right: the rightmost entry that is not itself a trusted proxy is the client (entries left of it were written by the client and are not believed) |
+| =cf-connecting-ip= | only Cloudflare (every request through it) | Cloudflare's edge overwrites it |
+| =x-real-ip= | a proxy that sets it itself (=proxy_set_header X-Real-IP $remote_addr=) | as is |
+
+Only that header is read: before 0.24 =CF-Connecting-IP= and =X-Real-IP= came first, and since nginx passes those through as the client sent them, a client could name any address it liked (and so get past =server.access.auth.allowed_addresses= and the portal's sign-in limit). A header that is not an IP address is ignored. Headers from any other peer are ignored, so nobody can pretend to be another address by sending them. With the listener bound to =127.0.0.1= and the default list, only a proxy on the same machine is trusted.
 
 * The status API
 :PROPERTIES:

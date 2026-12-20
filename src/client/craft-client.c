@@ -1117,6 +1117,7 @@ offer_next_key(
 	g_autofree gchar *line = NULL;
 	g_autofree gchar *fp = NULL;
 	g_autofree gchar *status = NULL;
+	g_autofree gchar *host = NULL;
 	LrgAuthKey *key;
 	guint n;
 
@@ -1149,6 +1150,7 @@ offer_next_key(
 	}
 	self->auth_next++;
 	message = lrg_auth_build_message(self->auth_context, self->auth_nonce, name);
+	host = craft_auth_host_of_address(self->address);
 	signature = lrg_auth_key_sign(key, message, &error);
 	if (signature == NULL)
 	{
@@ -1159,9 +1161,9 @@ offer_next_key(
 	}
 	line = lrg_auth_key_get_public_line(key);
 	fp = lrg_auth_key_get_fingerprint(key);
-	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_AUTH_KEY, "(s@ays)", line,
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_AUTH_KEY, "(s@ayss)", line,
 	                                                g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, signature, TRUE),
-	                                                fp));
+	                                                fp, host));
 	status = g_strdup_printf("Proving who you are (key %u of %u)...", self->auth_next, n);
 	set_status(self, CRAFT_CLIENT_CONNECTING, status);
 }
@@ -1190,7 +1192,14 @@ handle_auth_challenge(
 	g_clear_pointer(&self->auth_nonce, g_bytes_unref);
 	g_free(self->auth_context);
 	self->auth_nonce = g_variant_get_data_as_bytes(nonce);
-	self->auth_context = g_strdup(context);
+	/* signed for the server the player dialed, not anything the server
+	 * says: a server passing another's challenge on gets a signature that
+	 * other server refuses */
+	{
+		g_autofree gchar *host = craft_auth_host_of_address(self->address);
+
+		self->auth_context = craft_auth_context_for_host(host);
+	}
 	self->auth_next = 0;
 	offer_next_key(self);
 }

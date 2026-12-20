@@ -54,6 +54,18 @@
 
 static gint message_bytes_queued = 0;
 
+/*
+ * Fix: CWE-770 Allocation of Resources Without Limits - a computer may call
+ * websocket send() as often as its instruction budget allows, and each
+ * message (up to max_response_bytes) waited for the http thread with no
+ * bound on how many were in flight.  WS_SEND_BYTES_MAX caps the bytes
+ * waiting to be sent (all computers of the process together); a send past
+ * it fails with "send backlog full" and the program may try again later.
+ */
+#define WS_SEND_BYTES_MAX (8 * 1024 * 1024)
+
+static gint ws_send_bytes_queued = 0;
+
 typedef struct
 {
 	guint32  sender;
@@ -97,6 +109,7 @@ typedef struct
 	guint         id;
 	gboolean      close_all;   /* every socket of @computer */
 	GBytes       *data;        /* (nullable) a message to send; none: close */
+	gint          bytes;       /* counted in ws_send_bytes_queued */
 } WsCommand;
 
 typedef struct
@@ -968,6 +981,8 @@ ws_command_free(
 ){
 	WsCommand *c = data;
 
+	if (c->bytes > 0)
+		g_atomic_int_add(&ws_send_bytes_queued, -c->bytes);
 	g_clear_pointer(&c->data, g_bytes_unref);
 	g_free(c);
 }
@@ -1086,11 +1101,18 @@ craft_computer_net_websocket_send(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "message too large");
 		return FALSE;
 	}
+	if ((gsize)g_atomic_int_get(&ws_send_bytes_queued) + len > WS_SEND_BYTES_MAX)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "send backlog full");
+		return FALSE;
+	}
 	c = g_new0(WsCommand, 1);
 	c->server = self;
 	c->computer = computer;
 	c->id = id;
 	c->data = g_bytes_new(data, len);
+	c->bytes = (gint)len;
+	g_atomic_int_add(&ws_send_bytes_queued, c->bytes);
 	post_ws_command(self, c);
 	return TRUE;
 }

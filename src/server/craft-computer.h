@@ -203,6 +203,22 @@ craft_computer_get_id(
 	CraftComputer *self
 );
 
+void
+craft_computer_set_id(
+	CraftComputer *self,
+	guint32        id
+);
+
+void
+craft_computer_set_deadline(
+	gint64 deadline
+);
+
+guint64
+craft_computer_get_deferred_ticks(
+	CraftComputer *self
+);
+
 gboolean
 craft_computer_is_on(
 	CraftComputer *self

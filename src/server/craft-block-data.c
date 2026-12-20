@@ -186,6 +186,67 @@ on_entity_changed(
 	}
 }
 
+/*
+ * claim_computer_id:
+ *
+ * Records that the computer at block @key owns its id.  An id another
+ * position already owns (two computers copied with their data, by a world
+ * edit or the editor) gets a fresh one: the second computer starts with
+ * an empty disk instead of sharing (and fighting over) the first's files.
+ * Positions keep their claims until the computer is broken, so a chunk
+ * unloading and loading again finds its own claim.  Any region thread may
+ * call this: the table is under its own lock.
+ */
+static void
+claim_computer_id(
+	CraftServer   *self,
+	CraftComputer *computer,
+	gint64         key
+){
+	guint32 id = craft_computer_get_id(computer);
+	gint64 *owner;
+
+	g_mutex_lock(&self->computer_ids_lock);
+	owner = g_hash_table_lookup(self->computer_ids, GUINT_TO_POINTER(id));
+	if (owner != NULL && *owner != key)
+	{
+		guint32 fresh;
+
+		do
+			fresh = g_random_int();
+		while (fresh == 0 || g_hash_table_contains(self->computer_ids, GUINT_TO_POINTER(fresh)));
+		g_warning("computer %08x is in the world twice; the copy at %" G_GINT64_FORMAT " is now %08x with an empty disk",
+		          id, key, fresh);
+		craft_computer_set_id(computer, fresh);
+		id = fresh;
+		owner = NULL;
+	}
+	if (owner == NULL)
+		g_hash_table_insert(self->computer_ids, GUINT_TO_POINTER(id), g_memdup2(&key, sizeof(key)));
+	g_mutex_unlock(&self->computer_ids_lock);
+}
+
+/*
+ * release_computer_id:
+ *
+ * The computer at @key was broken: its id is free again.
+ */
+static void
+release_computer_id(
+	CraftServer   *self,
+	CraftComputer *computer,
+	gint64         key
+){
+	guint32 id = craft_computer_get_id(computer);
+	gint64 *owner;
+
+	g_mutex_lock(&self->computer_ids_lock);
+	owner = g_hash_table_lookup(self->computer_ids, GUINT_TO_POINTER(id));
+	if (owner != NULL && *owner == key)
+		g_hash_table_remove(self->computer_ids, GUINT_TO_POINTER(id));
+	g_mutex_unlock(&self->computer_ids_lock);
+}
+
 /* adopts @entity (owned) at its position */
 static void
 add_entity(
@@ -198,16 +259,18 @@ add_entity(
 	gint z;
 	gint64 key;
 
-	/* a computer learns where its files go and what it may use */
+	craft_block_entity_get_position(entity, &x, &y, &z);
+	key = craft_block_key(x, y, z);
+
+	/* a computer learns where its files go and what it may use, and keeps
+	 * an id of its own (a copied build would otherwise share one disk) */
 	if (CRAFT_IS_COMPUTER(entity))
 	{
 		g_autofree gchar *rom = g_build_filename(craft_get_data_dir(), "computers", "rom", NULL);
 
+		claim_computer_id(self, CRAFT_COMPUTER(entity), key);
 		craft_computer_configure(CRAFT_COMPUTER(entity), self->world_dir, rom, &self->computer_limits);
 	}
-
-	craft_block_entity_get_position(entity, &x, &y, &z);
-	key = craft_block_key(x, y, z);
 	g_signal_connect(entity, "changed", G_CALLBACK(on_entity_changed), region);
 	g_hash_table_replace(region->block_entities, g_memdup2(&key, sizeof(key)), entity);
 	if (CRAFT_BLOCK_ENTITY_GET_CLASS(entity)->tick != NULL)
@@ -357,6 +420,8 @@ craft_region_block_changed(
 				craft_region_spawn_item(self, region, pos, st, NULL);
 		}
 		g_signal_handlers_disconnect_by_data(entity, region);
+		if (CRAFT_IS_COMPUTER(entity))
+			release_computer_id(self, CRAFT_COMPUTER(entity), key);
 		g_hash_table_remove(region->ticking, &key);
 		g_hash_table_remove(region->block_entities, &key);
 	}
@@ -599,12 +664,21 @@ craft_region_tick_blocks(
 	{
 		g_autoptr(GArray) keys = g_array_new(FALSE, FALSE, sizeof(gint64));
 
+		guint first;
+
 		g_hash_table_iter_init(&iter, region->ticking);
 		while (g_hash_table_iter_next(&iter, &k, NULL))
 			g_array_append_val(keys, *(gint64 *)k);
+		/* computers share the region's budget: each tick starts one further
+		 * along, so the ones the budget leaves waiting differ every tick and
+		 * none waits for good */
+		first = (guint)(region->ticks % keys->len);
+		craft_computer_set_deadline(self->computer_region_budget_us > 0
+		                            ? g_get_monotonic_time() + self->computer_region_budget_us : 0);
 		for (i = 0; i < keys->len; i++)
 		{
-			CraftBlockEntity *e = g_hash_table_lookup(region->block_entities, &g_array_index(keys, gint64, i));
+			CraftBlockEntity *e = g_hash_table_lookup(region->block_entities,
+			                                          &g_array_index(keys, gint64, (first + i) % keys->len));
 
 			if (e != NULL)
 			{
@@ -612,6 +686,7 @@ craft_region_tick_blocks(
 				sync_block_state(region, e);
 			}
 		}
+		craft_computer_set_deadline(0);
 	}
 
 	/* 3. windows: closed when the player walked off, refreshed when changed */

@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (8)
+#define CRAFT_PROTOCOL_VERSION (9)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -111,9 +111,11 @@ G_BEGIN_DECLS
  *   than its own view distance (protocol 6; after WELCOME since 7)
  * @CRAFT_PACKET_AUTH_CHALLENGE: server → client `(ays)`: the server wants
  *   a key: a fresh nonce and the context to sign it in (protocol 7)
- * @CRAFT_PACKET_AUTH_KEY: client → server `(says)`: a public key line
+ * @CRAFT_PACKET_AUTH_KEY: client → server `(sayss)`: a public key line
  *   (`ssh-ed25519 ...`), its signature of lrg_auth_build_message(context,
- *   nonce, player name), and its fingerprint for the server's log
+ *   nonce, player name) where the context is
+ *   craft_auth_context_for_host(the server name the player dialed), its
+ *   fingerprint for the server's log, and that server name (protocol 9)
  * @CRAFT_PACKET_AUTH_REFUSED: server → client `(us)`: that key was not
  *   accepted: attempts left and a reason; the client offers its next key
  * @CRAFT_PACKET_BLOCK_STATES: server → client `(a(iiiqq))`: many block

@@ -729,6 +729,7 @@ configure_computers(
 
 	memset(l, 0, sizeof(*l));
 	l->instructions = (guint64)craft_config_get_int(self->config, "server.computers.instructions_per_tick");
+	self->computer_region_budget_us = (gint64)craft_config_get_int(self->config, "server.computers.region_budget_ms") * 1000;
 	l->memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
 	l->disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
 
@@ -1031,6 +1032,8 @@ open_world(
 		return FALSE;
 	craft_fluids_init(self);
 	craft_grid_init(self);
+	g_mutex_init(&self->computer_ids_lock);
+	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
 	configure_computers(self);
 	craft_computer_net_init(self);
 	load_mods(self);
@@ -1826,6 +1829,18 @@ setup_auth(
 		g_warning("%s: %s (skipped)", self->auth_keys_path, (const gchar *)g_ptr_array_index(skipped, i));
 	lrg_auth_policy_set_authorized_keys(self->auth, keys);
 	self->auth_max_attempts = (guint)craft_config_get_int(self->config, "server.access.auth.max_attempts");
+	{
+		g_auto(GStrv) names = craft_config_get_string_list(self->config, "server.access.auth.server_names");
+		guint n;
+
+		g_clear_pointer(&self->auth_server_names, g_strfreev);
+		self->auth_server_names = g_new0(gchar *, (names != NULL ? g_strv_length(names) : 0) + 1);
+		for (n = 0; names != NULL && names[n] != NULL; n++)
+			self->auth_server_names[n] = craft_auth_host_of_address(names[n]);
+		if (n == 0 && lrg_auth_policy_wants_key(self->auth, "0.0.0.0"))
+			g_message("warning: server.access.auth.server_names is empty: key signatures are not tied to this server's "
+			          "name, so a server your players also join could relay their keys here");
+	}
 
 	if (m & LRG_AUTH_METHOD_NONE)
 		g_message("auth: none (anyone may join)");
@@ -1882,10 +1897,31 @@ check_offered_key(
 	g_autofree gchar *fp = NULL;
 	const gchar *line = NULL;
 	const gchar *claimed = NULL;
+	const gchar *signed_host = NULL;
+	g_autofree gchar *host = NULL;
+	g_autofree gchar *context = NULL;
 	LrgAuthResult result;
 	guint left;
 
-	g_variant_get(craft_packet_get_body(packet), "(&s@ay&s)", &line, &sig_v, &claimed);
+	g_variant_get(craft_packet_get_body(packet), "(&s@ay&s&s)", &line, &sig_v, &claimed, &signed_host);
+	host = craft_auth_host_of_address(signed_host);
+	/*
+	 * Fix: CWE-294 Authentication Bypass by Capture-replay (a relay): a
+	 * server a player joined could pass this server's challenge on and
+	 * forward the player's signature, joining here as them.  The player
+	 * signs the name they dialed; a signature for a name this server does
+	 * not answer to is refused before it is checked.
+	 */
+	if (self->auth_server_names != NULL && self->auth_server_names[0] != NULL &&
+	    !g_strv_contains((const gchar * const *)self->auth_server_names, host))
+	{
+		/* the name is the client's text: not logged (CWE-117) */
+		g_message("%s offered a key signed for another server's name from %s", wait->name,
+		          craft_connection_get_description(c));
+		*out_refuse = "your key was signed for another server's name (were you sent here through another server?)";
+		return FALSE;
+	}
+	context = craft_auth_context_for_host(host);
 	signature = g_variant_get_data_as_bytes(sig_v);
 	/*
 	 * Fix: CWE-400 (resource exhaustion): a pre-login client may send packets up to
@@ -1895,7 +1931,7 @@ check_offered_key(
 	if (strlen(line) > MAX_AUTH_LINE)
 		result = LRG_AUTH_RESULT_MALFORMED;
 	else
-		result = lrg_auth_policy_check_key(self->auth, CRAFT_AUTH_CONTEXT, wait->nonce, wait->name, line, signature, &key);
+		result = lrg_auth_policy_check_key(self->auth, context, wait->nonce, wait->name, line, signature, &key);
 	fp = (key != NULL) ? lrg_auth_key_get_fingerprint(key) : g_strdup("?");
 	if (result == LRG_AUTH_RESULT_ACCEPTED)
 	{
@@ -3823,6 +3859,11 @@ start_web(
 	if (self->web == NULL)
 		self->web = craft_web_new();
 	craft_web_set_trusted_proxies(self->web, (const gchar * const *)proxies);
+	{
+		g_autofree gchar *header = craft_config_get_string(self->config, "server.web.address_header");
+
+		craft_web_set_address_header(self->web, header);
+	}
 	craft_web_add_websocket(self->web, path, self->compress_threshold, on_web_connection, self, NULL);
 	if (craft_config_get_boolean(self->config, "server.web.status_api"))
 		craft_web_add_handler(self->web, "/api/status", on_status, self, NULL);
@@ -3933,6 +3974,7 @@ craft_server_finalize(
 	CraftServer *self = CRAFT_SERVER(object);
 
 	g_clear_object(&self->auth);
+	g_clear_pointer(&self->auth_server_names, g_strfreev);
 	g_clear_pointer(&self->auth_keys_path, g_free);
 	g_clear_pointer(&self->auth_waits, g_hash_table_unref);
 	g_clear_object(&self->portal);
@@ -3952,6 +3994,11 @@ craft_server_finalize(
 	g_clear_pointer(&self->commands, g_hash_table_unref);
 	g_clear_object(&self->block_data);
 	craft_grid_clear(self);
+	if (self->computer_ids != NULL)
+	{
+		g_clear_pointer(&self->computer_ids, g_hash_table_unref);
+		g_mutex_clear(&self->computer_ids_lock);
+	}
 	craft_computer_net_clear(self);
 	g_clear_object(&self->materials);
 	g_clear_object(&self->items);

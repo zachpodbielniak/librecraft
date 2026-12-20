@@ -1,0 +1,70 @@
+#+title: Dimensions: the Deep
+#+description: How the Deep is one band of the same world (coordinates, regions, saves), its generator, portals and travel, and power networks through portals
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture dimensions
+#+created: 2026-12-20T16:30:00-0500
+#+updated: 2026-12-20T16:30:00-0500
+#+version: 0.31.0
+
+* Dimensions: the Deep
+:PROPERTIES:
+:CUSTOM_ID: dimensions
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Architecture]]* > Dimensions
+
+** A band of the same world
+:PROPERTIES:
+:CUSTOM_ID: band
+:END:
+The Deep is not a second world object. It is a band of X in the one world, far beyond any border the overworld can have:
+
+| | |
+|-+-|
+| =CRAFT_DEEP_START_X= | 1 300 000: everything from here east is the Deep |
+| =CRAFT_DEEP_ORIGIN_X= | 1 600 000: the Deep's x 0 |
+| scale | 8: overworld (x, z) is Deep (x / 8, z / 8) |
+| border | the overworld's border / 8 round the origin; the overworld border's largest value (1 048 576) keeps the band inside the 22-bit block keys |
+
+=craft_dimension_at()= names the world of an x; =craft_dimension_local_x()= gives the Deep's own x; =craft_dimension_in_border()= replaces the overworld's border check everywhere a position is checked (moves, vehicles, summons, regions).
+
+Why a band and not a world per dimension:
+- Every system already works on it unchanged: tick regions (the band's regions are just regions far away, ticked in parallel like any), the region store (the same =regions/= files), chunk sending, lighting, the client's renderer, saving, backups, lrgeditor.
+- A player "carries their dimension" for free: it is their x.
+- The cost: positions in the Deep are big numbers (the client shows Deep-local ones in F3), and the server must keep the overworld out of the band (the border does) and the Deep inside its own (=craft_dimension_in_border=).
+
+** The generator
+:PROPERTIES:
+:CUSTOM_ID: generator
+:END:
+=CraftDeep= (=src/common/world/craft-deep.c=, tuned by =data/worldgen/deep.yaml=) is pure like the overworld: every choice a hash of position and seed. =CraftWorldGenerator= owns one for every world kind and sends any chunk in the band to it, so old worlds (classic, flat, overworld) all get the same Deep.
+
+- Shape: 3D noise stretched vertically (=cave-scale=, =cave-stretch=), most open at =middle=, closed toward the floor and roof; space below =lava-level= is lava.
+- Columns: one chance per =column-cell= square of a basalt column from floor to roof.
+- Ores per solid block (ember below y 96, sulfur), ash patches by noise on floors.
+- Vents: one chance per =vent-cell= square, on the floor above the lava; the generator answers =vent_at= for tests and placement.
+- =surface_height= gives the Deep's floor height (used by arrivals and the biome map).
+
+The weather is fixed (clear, no sun, warm) for any x in the band; mob spawning spawns only the Deep's two kinds there, at any light.
+
+** Portals
+:PROPERTIES:
+:CUSTOM_ID: portals
+:END:
+=src/server/craft-portals.c=, on the region thread of the player and blocks:
+- *Ignite*: an igniter used on a =portal_frame= searches the planes along X and along Z for a whole 4 × 5 frame round an empty 2 × 3 hole; the hole becomes =portal= blocks with state bit 0 set for a plane along Z.
+- *Collapse*: =craft_portals_block_changed= (called from the region's block-change path) floods out from a broken frame or portal block, removing up to 64 portal blocks.
+- *Travel*: =craft_portals_session_tick= counts ticks the player stands in a portal (2 s) and a cooldown after arriving (5 s). On travel it sets =portal_pending= and the target (=craft_dimension_portal_target=), teleports the player there and ignores their client's moves until the chunks are loaded; then it finds a portal within 12 blocks (32 up and down) or clears an 8 × 9 room and builds one on a basalt brick platform, and places the player in it.
+- The player's move handler ignores client positions while =portal_pending= (the client would otherwise move them back).
+
+** Networks through portals
+:PROPERTIES:
+:CUSTOM_ID: networks
+:END:
+Global networks (=src/server/craft-network.c=) treat =portal= blocks as power nodes and keep them in their own set (=portals=, saved as =portals:= in =networks.yaml=, format 13). When finding components, after the six neighbours, a portal node also joins every portal node within =PORTAL_LINK= (8) blocks of the point it leads to. So a transmission line touching a portal in one world and one touching its partner in the other are one network, running while unloaded like any other. Pipelines are not joined.
+
+** Save format 13
+Format 13 adds the =portals:= list to =networks.yaml=. The converter from 12 does nothing (no portal existed before, and the band was never generated). See [[file:save-format.org][Save format]].
+
+** Tests
+- =test-deep=: the band arithmetic (both ways, borders, the portal target), the terrain's shape and openness, vents on floors, the same seed giving the same Deep, the world generator sending the band to the Deep.
+- =/survival/deep=: lighting a frame, travelling down, arriving on a built portal, the geothermal generator on a vent powering its chunk loader, a transmission line through the portal powering a chunk loader at home, travelling back, and the frame collapsing when broken.

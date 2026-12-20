@@ -329,6 +329,7 @@ unit_get_ports(
 	switch (s->kind)
 	{
 	case CRAFT_POWER_KIND_GENERATOR:
+	case CRAFT_POWER_KIND_GEOTHERMAL:
 		ports[0].role = CRAFT_POWER_ROLE_SOURCE;
 		ports[0].voltage = s->voltage;
 		return 1;
@@ -415,6 +416,9 @@ unit_offer(
 		return has_fuel(self) ? s->watts : 0.0;
 	case CRAFT_POWER_KIND_SOLAR:
 		return self->sky ? s->watts * CLAMP(self->env.daylight, 0.0, 1.0) : 0.0;
+	case CRAFT_POWER_KIND_GEOTHERMAL:
+		/* the vent's heat, day and night, with no fuel */
+		return self->env.vent ? s->watts : 0.0;
 	case CRAFT_POWER_KIND_WIND:
 		return wind_watts(self);
 	case CRAFT_POWER_KIND_BATTERY:
@@ -940,6 +944,7 @@ craft_power_unit_describe(
 	case CRAFT_POWER_KIND_GENERATOR:
 	case CRAFT_POWER_KIND_SOLAR:
 	case CRAFT_POWER_KIND_WIND:
+	case CRAFT_POWER_KIND_GEOTHERMAL:
 	{
 		g_autofree gchar *now = watts_text(f0->taken);
 		g_autofree gchar *line = g_strdup_printf("Output %s of %s, %.0f V %s", now, rated, f0->voltage,
@@ -953,6 +958,9 @@ craft_power_unit_describe(
 
 			add_bar(props, fuel, (gdouble)self->fuel_mb / FUEL_TANK_MB);
 		}
+		else if (s->kind == CRAFT_POWER_KIND_GEOTHERMAL)
+			add_bar(props, self->env.vent ? "On a geothermal vent" : "NO VENT: put it on a geothermal vent (the Deep)",
+			        self->env.vent ? 1.0 : 0.0);
 		else if (s->kind == CRAFT_POWER_KIND_SOLAR)
 		{
 			g_autofree gchar *sun = g_strdup_printf("Sun %.0f %%%s", self->env.daylight * 100.0,

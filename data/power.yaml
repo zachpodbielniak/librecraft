@@ -67,6 +67,8 @@ wires:
 
 devices:
   # ── sources ──────────────────────────────────────────────────────────
+  # the Deep (0.31): no fuel, but only on a geothermal vent
+  - { block: geothermal_generator, label: "Geothermal generator", kind: geothermal, current: ac, voltage: 480, watts: 8000 }
   - { block: small_generator, label: "Small generator", kind: generator, current: ac, voltage: 240, watts: 2000,
       efficiency: 0.22, fuels: [gasoline], solid-fuel: false }
   - { block: combustion_generator, label: "Diesel generator", kind: generator, current: ac, voltage: 240, watts: 10000,

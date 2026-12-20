@@ -313,6 +313,8 @@ typedef struct
  * @CRAFT_POWER_KIND_PUMP: a water pump
  * @CRAFT_POWER_KIND_MACHINE: a device with its own class (pumpjack,
  *   refinery, computer) that only takes its spec from the table
+ * @CRAFT_POWER_KIND_GEOTHERMAL: a generator that runs, with no fuel,
+ *   while it stands on a geothermal vent (the Deep, 0.31)
  *
  * What a device in data/power.yaml is.
  */
@@ -331,7 +333,8 @@ typedef enum
 	CRAFT_POWER_KIND_LAMP,
 	CRAFT_POWER_KIND_FURNACE,
 	CRAFT_POWER_KIND_PUMP,
-	CRAFT_POWER_KIND_MACHINE
+	CRAFT_POWER_KIND_MACHINE,
+	CRAFT_POWER_KIND_GEOTHERMAL
 } CraftPowerKind;
 
 /**
@@ -430,6 +433,7 @@ craft_power_table_get_wire_at(
  * @daylight: 0 (night) .. 1 (noon sun overhead)
  * @wind: wind at 10 m above the ground, m/s
  * @night: the sun is down (a daylight switch closes)
+ * @vent: a geothermal vent is under the device (only its own copy says)
  *
  * What the region's solver tells the devices about the world each tick
  * (each device then sees them through its own weather: clouds dim the
@@ -440,6 +444,7 @@ typedef struct
 	gdouble  daylight;
 	gdouble  wind;
 	gboolean night;
+	gboolean vent;
 } CraftPowerEnvironment;
 
 #define CRAFT_TYPE_POWER_UNIT (craft_power_unit_get_type())

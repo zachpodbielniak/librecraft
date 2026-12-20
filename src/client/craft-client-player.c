@@ -521,6 +521,8 @@ entity_size(
 	gdouble     *h
 ){
 	if (g_strcmp0(kind, "zombie") == 0) { *hw = 0.3; *h = 1.95; }
+	else if (g_strcmp0(kind, "ash_wraith") == 0) { *hw = 0.3; *h = 2.1; }
+	else if (g_strcmp0(kind, "magma_brute") == 0) { *hw = 0.5; *h = 2.2; }
 	else if (g_strcmp0(kind, "spider") == 0) { *hw = 0.7; *h = 0.9; }
 	else if (g_strcmp0(kind, "cow") == 0) { *hw = 0.45; *h = 1.4; }
 	else if (g_strcmp0(kind, "tnt") == 0) { *hw = 0.49; *h = 0.98; }
@@ -598,6 +600,13 @@ is_usable_block(
 
 	const CraftItemDef *held = craft_client_held(self);
 
+	/* an empty hand, or a tool meant for blocks (a wrench sets a device, a
+	 * multimeter reads a network, an igniter lights a portal frame): the
+	 * server decides what using the block does (machines, power devices,
+	 * logistics, fuel pumps, switches and breakers open or flip) */
+	if (held == NULL || g_strcmp0(held->name, "wrench") == 0 || g_strcmp0(held->name, "multimeter") == 0 ||
+	    g_strcmp0(held->name, "portal_igniter") == 0)
+		return TRUE;
 	if (g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0 ||
 	    g_strcmp0(name, "chest") == 0 || g_strcmp0(name, "combustion_generator") == 0 || g_strcmp0(name, "pumpjack") == 0 ||
 	    g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0 || g_strcmp0(name, "computer") == 0 ||

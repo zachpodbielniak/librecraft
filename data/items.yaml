@@ -128,3 +128,6 @@ items:
   - { name: truck, kind: material, stack: 1, color: "#2e5c8a", icon: 96 }
   - { name: boat, kind: material, stack: 1, color: "#9c6b3c", icon: 97 }
   - { name: minecart, kind: material, stack: 1, color: "#7f8c8d", icon: 98 }
+  # ── the Deep (0.31; docs/gameplay/deep.org) ──────────────────────────
+  - { name: ember_crystal, kind: material, color: "#e67e22", icon: 103 }
+  - { name: portal_igniter, kind: material, stack: 1, color: "#8e44ad", icon: 106 }

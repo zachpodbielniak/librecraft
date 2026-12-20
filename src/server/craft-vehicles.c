@@ -895,7 +895,7 @@ craft_vehicles_move(
 	h = ok ? sqrt((p[0] - st.pos[0]) * (p[0] - st.pos[0]) + (p[2] - st.pos[2]) * (p[2] - st.pos[2])) : 0.0;
 	dy = ok ? p[1] - st.pos[1] : 0.0;
 	ok = ok && h <= s->vehicle_credit[0];
-	ok = ok && fabs(p[0]) <= self->level->border && fabs(p[2]) <= self->level->border &&
+	ok = ok && craft_dimension_in_border(self->level->border, p[0], p[2]) &&
 	     p[1] >= self->level->min_y && p[1] <= self->level->max_y + 1;
 
 	/* 3. up: a vehicle gets up only by driving up a step, a block of height
@@ -1451,7 +1451,7 @@ craft_vehicles_load(
 				p->st.pos[k] = NAN;
 		}
 		if (!isfinite(p->st.pos[0]) || !isfinite(p->st.pos[1]) || !isfinite(p->st.pos[2]) ||
-		    fabs(p->st.pos[0]) > self->level->border || fabs(p->st.pos[2]) > self->level->border ||
+		    !craft_dimension_in_border(self->level->border, p->st.pos[0], p->st.pos[2]) ||
 		    p->st.pos[1] < self->level->min_y || p->st.pos[1] > self->level->max_y + 1)
 		{
 			parked_free(p);

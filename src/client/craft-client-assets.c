@@ -42,6 +42,9 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "zombie", "zombie.glb", "zombie.glb", 1.9f, 1.0f, 0.0f },
 	{ "spider", "spider.glb", NULL,         0.9f, 1.4f, 0.06f },
 	{ "cow",    "cow.glb",    NULL,         1.4f, 1.0f, 0.04f },
+	/* the Deep's (0.31): rigged, their walk with the skin */
+	{ "ash_wraith",  "ash_wraith.glb",  "ash_wraith.glb",  2.1f, 1.0f, 0.0f },
+	{ "magma_brute", "magma_brute.glb", "magma_brute.glb", 2.2f, 1.4f, 0.0f },
 };
 
 /*

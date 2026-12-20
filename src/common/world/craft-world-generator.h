@@ -33,6 +33,11 @@ craft_world_generator_get_kind(
 	CraftWorldGenerator *self
 );
 
+CraftDeep *
+craft_world_generator_get_deep(
+	CraftWorldGenerator *self
+);
+
 const gchar *
 craft_world_generator_get_recipe_path(
 	CraftWorldGenerator *self

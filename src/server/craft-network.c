@@ -51,6 +51,8 @@
 
 /* longest owner or fluid name read back from networks.yaml */
 #define NET_MAX_NAME    (64u)
+/* a portal joins the portals within this many blocks of where it leads (0.31) */
+#define PORTAL_LINK     (8)
 
 /*
  * Fix: CWE-400: a rebuild of the components walks every node.  A valve
@@ -76,6 +78,7 @@ struct _CraftGlobalNet
 	GMutex      lock;
 	GHashTable *nodes[2];        /* block key → GUINT component (0 until found) */
 	GHashTable *ends;            /* block key → NetEnd (owned) */
+	GHashTable *portals;         /* block key set: portal blocks, power nodes linked to the portal they lead to (0.31) */
 	GHashTable *batch;           /* pipe component → interned fluid it carried last tick */
 	GHashTable *length[2];       /* component → GUINT blocks */
 	gboolean    dirty;
@@ -118,6 +121,7 @@ craft_net_new(void)
 		n->length[k] = g_hash_table_new(g_direct_hash, g_direct_equal);
 	}
 	n->ends = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, end_free);
+	n->portals = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	n->batch = g_hash_table_new(g_direct_hash, g_direct_equal);
 	return n;
 }
@@ -140,6 +144,7 @@ craft_net_free(
 		g_hash_table_unref(n->length[k]);
 	}
 	g_hash_table_unref(n->ends);
+	g_hash_table_unref(n->portals);
 	g_hash_table_unref(n->batch);
 	g_mutex_clear(&n->lock);
 	g_free(n);
@@ -150,7 +155,8 @@ static gint
 node_kind(
 	const gchar *block
 ){
-	if (g_strcmp0(block, "hv_line") == 0)
+	/* a portal block (0.31) carries a line through to the other world */
+	if (g_strcmp0(block, "hv_line") == 0 || g_strcmp0(block, "portal") == 0)
 		return CRAFT_NET_POWER;
 	if (g_strcmp0(block, "pipeline") == 0 || g_strcmp0(block, "pump_station") == 0 ||
 	    g_strcmp0(block, "pipeline_valve") == 0 || g_strcmp0(block, "flow_meter") == 0)
@@ -201,6 +207,8 @@ add_block(
 		n->dirty = TRUE;
 		n->changed = TRUE;
 	}
+	if (nk >= 0 && g_strcmp0(block, "portal") == 0)
+		g_hash_table_add(n->portals, g_memdup2(&key, sizeof(key)));
 	if (ek >= 0 && !g_hash_table_contains(n->ends, &key))
 	{
 		NetEnd *e = g_new0(NetEnd, 1);
@@ -235,6 +243,7 @@ remove_block(
 			n->dirty = TRUE;
 	if (g_hash_table_remove(n->ends, &key))
 		n->dirty = TRUE;
+	g_hash_table_remove(n->portals, &key);
 	n->changed = TRUE;
 }
 
@@ -476,6 +485,33 @@ find_components(
 						continue;
 					g_hash_table_insert(n->nodes[kind], g_memdup2(&nk, sizeof(nk)), GUINT_TO_POINTER(comp));
 					g_array_append_val(queue, nk);
+				}
+				/* a portal (0.31): the portals where it leads are joined to it */
+				if (kind == CRAFT_NET_POWER && g_hash_table_size(n->portals) > 1 &&
+				    g_hash_table_contains(n->portals, &g_array_index(queue, gint64, head)))
+				{
+					GHashTableIter pi;
+					gpointer pk;
+					gdouble tx;
+					gdouble tz;
+
+					craft_dimension_portal_target(x, z, &tx, &tz);
+					g_hash_table_iter_init(&pi, n->portals);
+					while (g_hash_table_iter_next(&pi, &pk, NULL))
+					{
+						gint64 other = *(gint64 *)pk;
+						gpointer have;
+						gint ox;
+						gint oy;
+						gint oz;
+
+						craft_block_key_to_pos(other, &ox, &oy, &oz);
+						if (fabs(ox - tx) > PORTAL_LINK || fabs(oz - tz) > PORTAL_LINK ||
+						    !g_hash_table_lookup_extended(n->nodes[kind], &other, NULL, &have) || GPOINTER_TO_UINT(have) != 0)
+							continue;
+						g_hash_table_insert(n->nodes[kind], g_memdup2(&other, sizeof(other)), GUINT_TO_POINTER(comp));
+						g_array_append_val(queue, other);
+					}
 				}
 			}
 			g_hash_table_insert(n->length[kind], GUINT_TO_POINTER(comp), GUINT_TO_POINTER(len));
@@ -820,6 +856,20 @@ craft_net_save(
 		if (g_hash_table_size(n->nodes[kind]) == 0)
 			g_string_append(text, "  []\n");
 	}
+	/* which power nodes are portal blocks (0.31: format 13) */
+	g_string_append(text, "portals:\n");
+	g_hash_table_iter_init(&iter, n->portals);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		gint x;
+		gint y;
+		gint z;
+
+		craft_block_key_to_pos(*(gint64 *)k, &x, &y, &z);
+		g_string_append_printf(text, "  - [%d, %d, %d]\n", x, y, z);
+	}
+	if (g_hash_table_size(n->portals) == 0)
+		g_string_append(text, "  []\n");
 	g_string_append(text, "ends:\n");
 	g_hash_table_iter_init(&iter, n->ends);
 	while (g_hash_table_iter_next(&iter, &k, &v))
@@ -919,6 +969,29 @@ craft_net_load(
 			if (p == NULL || yaml_sequence_get_length(p) != 3 || !pos_in_range(p, &key))
 				continue;
 			g_hash_table_insert(n->nodes[kind], g_memdup2(&key, sizeof(key)), GUINT_TO_POINTER(0));
+		}
+	}
+	/* portal blocks among the power nodes (0.31): a list of positions, each
+	 * also a power node (the caps hold) */
+	{
+		YamlSequence *list = yaml_mapping_has_member(top, "portals") ? yaml_mapping_get_sequence_member(top, "portals") : NULL;
+
+		for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+		{
+			YamlNode *el = yaml_sequence_get_element(list, i);
+			YamlSequence *p = (el != NULL && yaml_node_get_node_type(el) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(el) : NULL;
+			gint64 key;
+
+			if (g_hash_table_size(n->portals) >= NET_MAX_NODES || g_hash_table_size(n->nodes[CRAFT_NET_POWER]) >= NET_MAX_NODES)
+				break;
+			if (p == NULL || yaml_sequence_get_length(p) != 3 || !pos_in_range(p, &key))
+			{
+				/* dropped: write the cleaned list back at the next save */
+				n->changed = TRUE;
+				continue;
+			}
+			g_hash_table_add(n->portals, g_memdup2(&key, sizeof(key)));
+			g_hash_table_replace(n->nodes[CRAFT_NET_POWER], g_memdup2(&key, sizeof(key)), GUINT_TO_POINTER(0));
 		}
 	}
 	{

@@ -173,6 +173,18 @@ craft_server_weather_at(
 	g_mutex_lock(&self->level_lock);
 	time = self->level->time;
 	g_mutex_unlock(&self->level_lock);
+	/* the Deep (0.31) has no sky: no weather, no sun, a hot still air */
+	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+	{
+		memset(out, 0, sizeof(*out));
+		out->kind = CRAFT_WEATHER_CLEAR;
+		out->season = craft_season_of(time, MAX(self->weather.season_days, 1u));
+		out->temperature = 1.0;
+		out->sunlight = 0.0;
+		out->wind = 0.2;
+		out->growth = 0.3;
+		return;
+	}
 	if (self->generator != NULL)
 		biome = craft_world_generator_biome_at(self->generator, x, z);
 	craft_weather_at(self->level->seed, x, z, time, MAX(self->weather.season_days, 1u), biome, out);

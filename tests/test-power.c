@@ -339,7 +339,7 @@ test_solar_follows(
 	g_autoptr(CraftBlockEntity) panel = unit(f, "solar_panel");
 	g_autoptr(CraftBlockEntity) ctl = unit(f, "charge_controller");
 	g_autoptr(CraftBlockEntity) bat = unit(f, "lead_acid_battery");
-	CraftPowerEnvironment half = { 0.5, 0.0, FALSE };
+	CraftPowerEnvironment half = { 0.5, 0.0, FALSE, FALSE };
 	CraftPowerFlow flows[2];
 	CraftPowerReport r;
 
@@ -768,6 +768,26 @@ test_protection(
 	g_assert_null(craft_power_device_toggle(CRAFT_POWER_DEVICE(g_ptr_array_index(lamps, 0))));
 }
 
+/* a geothermal generator gives its 8 kW only on a vent, with no fuel (0.31) */
+static void
+test_geothermal(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(CraftBlockEntity) gen = unit(f, "geothermal_generator");
+	CraftPowerEnvironment off_vent = { 0.0, 0.0, TRUE, FALSE };
+	CraftPowerEnvironment on_vent = { 0.0, 0.0, TRUE, TRUE };
+	CraftPowerPort ports[8];
+
+	(void)data;
+	craft_power_unit_set_environment(CRAFT_POWER_UNIT(gen), &off_vent, 64, FALSE);
+	g_assert_cmpfloat(craft_power_device_offer(CRAFT_POWER_DEVICE(gen), 0, DT), ==, 0.0);
+	craft_power_unit_set_environment(CRAFT_POWER_UNIT(gen), &on_vent, 64, FALSE);
+	g_assert_cmpfloat(craft_power_device_offer(CRAFT_POWER_DEVICE(gen), 0, DT), ==, 8000.0);
+	g_assert_cmpuint(craft_power_device_get_ports(CRAFT_POWER_DEVICE(gen), ports), >=, 1);
+	g_assert_cmpfloat(ports[0].voltage, ==, 480.0);
+}
+
 /* a wind turbine needs its tower and three blades, and grows with the wind; a meter counts */
 static void
 test_wind_daylight_meter(
@@ -777,10 +797,10 @@ test_wind_daylight_meter(
 	g_autoptr(CraftBlockEntity) wind = unit(f, "wind_turbine");
 	g_autoptr(CraftBlockEntity) day = unit(f, "daylight_sensor");
 	g_autoptr(CraftBlockEntity) meter = unit(f, "power_meter");
-	CraftPowerEnvironment calm = { 1.0, 2.0, FALSE };
-	CraftPowerEnvironment breeze = { 1.0, 7.0, FALSE };
-	CraftPowerEnvironment gale = { 1.0, 14.0, TRUE };
-	CraftPowerEnvironment storm = { 1.0, 30.0, TRUE };
+	CraftPowerEnvironment calm = { 1.0, 2.0, FALSE, FALSE };
+	CraftPowerEnvironment breeze = { 1.0, 7.0, FALSE, FALSE };
+	CraftPowerEnvironment gale = { 1.0, 14.0, TRUE, FALSE };
+	CraftPowerEnvironment storm = { 1.0, 30.0, TRUE, FALSE };
 	gdouble a;
 	gdouble b;
 
@@ -1136,6 +1156,7 @@ main(
 	g_test_add("/power/protection", Fixture, NULL, setup, test_protection, teardown);
 	g_test_add("/power/store-follows-draw", Fixture, NULL, setup, test_store_follows_draw, teardown);
 	g_test_add("/power/wind-daylight-meter", Fixture, NULL, setup, test_wind_daylight_meter, teardown);
+	g_test_add("/power/geothermal", Fixture, NULL, setup, test_geothermal, teardown);
 	g_test_add("/power/save-load", Fixture, NULL, setup, test_save_load, teardown);
 	g_test_add("/power/hostile-device", Fixture, NULL, setup, test_hostile_device, teardown);
 	g_test_add("/power/furnace-output", Fixture, NULL, setup, test_furnace_output, teardown);

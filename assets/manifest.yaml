@@ -364,6 +364,32 @@ meshy:
       with white patches, pink snout, pale horns, dark hooves, flat colours
     shipped: data/models/cow.glb (not rigged; it bobs while walking)
 
+  - name: ash_wraith
+    tool: text-to-3d (smart topology) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    jobs: { preview: 01a29532-8f28-7517-b4f5-949e1bb01605, refine: 01a2954f-2d07-7354-a868-f79cc5e085be, rig: 01a29551-d506-70d7-9476-a5cbf3dc8f03 }
+    date: 2026-12-20
+    cost: 20 credits (preview 5, refine 10, rig 5 with free walk/run)
+    prompt: >-
+      Low-poly stylized ash wraith monster for a game, humanoid in T-pose:
+      gaunt tall figure made of grey ash and charcoal with smouldering orange
+      ember cracks, glowing orange eyes, tattered smoky rags, long thin arms
+    shipped: data/models/ash_wraith.glb (the rig's walking animation with skin,
+      textures shrunk to 512 px by tools/craft-glb-texture.py; the Deep, 0.31)
+
+  - name: magma_brute
+    tool: text-to-3d (smart topology) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    jobs: { preview: 01a29532-9f20-70a9-af28-89041392a028, refine: 01a2954f-3694-731b-ae65-ef947c782fd3, rig: 01a29551-e763-7732-b852-6df2d7a6d455 }
+    date: 2026-12-20
+    cost: 20 credits (preview 5, refine 10, rig 5 with free walk/run)
+    prompt: >-
+      Low-poly stylized magma brute monster for a game, humanoid in T-pose:
+      hulking broad-shouldered body of black basalt rock with glowing orange
+      lava cracks, heavy rock fists, small glowing eyes
+    shipped: data/models/magma_brute.glb (the rig's walking animation with skin,
+      textures shrunk to 512 px by tools/craft-glb-texture.py; the Deep, 0.31)
+
   - name: machine-models
     tool: text-to-3d (smart topology) -> refine
     model: meshy-t2.5, 3000 polygons (tank 2000)
@@ -480,5 +506,5 @@ derived:
 
 totals:
   pixellab: 250 generations (120 art, 88 sound effects, 42 music)
-  meshy: 185 credits (50 mobs, 60 machines, 75 vehicles)
+  meshy: 225 credits (90 mobs, 60 machines, 75 vehicles)
   derived: 0 (64 block tiles and 37 icons made locally)

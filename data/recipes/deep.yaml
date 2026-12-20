@@ -1,0 +1,7 @@
+# The Deep (0.31; docs/gameplay/deep.org): portals, and what the Deep's
+# ores and vents give.
+recipes:
+  - { type: shaped, pattern: ["BBB", "BOB", "BBB"], key: { B: basalt, O: obsidian }, result: portal_frame, count: 4 }
+  - { type: shaped, pattern: [" L", "CS"], key: { L: lamp, C: circuit_board, S: steel_ingot }, result: portal_igniter }
+  - { type: shaped, pattern: ["DD", "DD"], key: { D: deep_rock }, result: basalt_bricks, count: 4 }
+  - { type: shaped, pattern: ["SCS", "EME", "SPS"], key: { S: steel_ingot, C: circuit_board, E: ember_crystal, M: electric_motor, P: pipe }, result: geothermal_generator }

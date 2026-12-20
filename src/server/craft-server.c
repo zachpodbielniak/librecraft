@@ -2694,7 +2694,7 @@ run_command(
 	{
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
-		                  "give <player> <item> [count], summon <zombie|spider|cow|tnt|motorcycle|atv|truck|boat|minecart> [x y z [yaw]], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
+		                  "give <player> <item> [count], summon <zombie|spider|cow|ash_wraith|magma_brute|tnt|motorcycle|atv|truck|boat|minecart> [x y z [yaw]], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
 		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
@@ -2989,6 +2989,10 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_SPIDER);
 		else if (g_strcmp0(argv[1], "cow") == 0)
 			e = craft_mob_new(CRAFT_TYPE_COW);
+		else if (g_strcmp0(argv[1], "ash_wraith") == 0)
+			e = craft_mob_new(CRAFT_TYPE_ASH_WRAITH);
+		else if (g_strcmp0(argv[1], "magma_brute") == 0)
+			e = craft_mob_new(CRAFT_TYPE_MAGMA_BRUTE);
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
 		else if (self->vehicle_table != NULL && craft_vehicle_table_lookup(self->vehicle_table, argv[1]) != NULL)
@@ -3008,7 +3012,7 @@ run_command(
 			 * mods run commands too) would put a vehicle where no region, chunk or
 			 * (gint) cast can place it: nothing is summoned */
 			if (!isfinite(st.pos[0]) || !isfinite(st.pos[1]) || !isfinite(st.pos[2]) ||
-			    fabs(st.pos[0]) > self->level->border || fabs(st.pos[2]) > self->level->border ||
+			    !craft_dimension_in_border(self->level->border, st.pos[0], st.pos[2]) ||
 			    st.pos[1] < self->level->min_y || st.pos[1] > self->level->max_y + 1)
 			{
 				g_object_unref(v);

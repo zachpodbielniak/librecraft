@@ -1,0 +1,19 @@
+# The Deep (0.31; docs/gameplay/deep.org): a hot world of caverns between
+# a bedrock floor and a rock roof, lava seas, basalt columns, ash, ember
+# and sulfur ores and geothermal vents.  Heights are world Y.
+floor: 0            # bedrock from here ...
+floor-depth: 3      # ... this many blocks up
+lava-level: 24      # open space below this is a lava sea
+roof: 112           # rock from here up to the bedrock lid
+lid: 124            # the bedrock lid (above it: air)
+cave-scale: 0.011   # horizontal frequency of the caverns
+cave-stretch: 1.6   # caverns are this much taller than wide
+openness: 0.3       # how open the middle is (higher: more cave)
+middle: 64          # the most open height
+column-cell: 14     # one chance of a basalt column per square this wide
+column-chance: 0.22
+ash-patches: 0.25   # noise above this lays ash on the floor
+ember-ore: 0.006    # per solid block, below y 96
+sulfur-ore: 0.009
+vent-cell: 20       # one geothermal vent per square this wide (where there is floor above the lava)
+vent-chance: 0.55

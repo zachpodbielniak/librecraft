@@ -130,3 +130,12 @@ materials:
   bookshelf: { hardness: 1.5, tool: axe, resistance: 1.5, drops: [{ item: book, count: 3 }] }
   # a loot chest becomes a chest when broken (the server fills it first)
   loot_chest: { hardness: 2.5, tool: axe, resistance: 2.5, drops: none }
+  # the Deep (0.31)
+  deep_rock: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 8 }
+  ash: { hardness: 0.5, tool: shovel, resistance: 0.5 }
+  basalt_bricks: { hardness: 2.5, tool: pickaxe, tier: 1, resistance: 8 }
+  ember_ore: { hardness: 3.5, tool: pickaxe, tier: 3, resistance: 4, drops: [{ item: ember_crystal, count: 1 }, { item: ember_crystal, chance: 0.5 }] }
+  geothermal_vent: { hardness: -1, resistance: 3600000 }
+  portal_frame: { hardness: 20, tool: pickaxe, tier: 4, resistance: 1200 }
+  portal: { hardness: -1, resistance: 3600000, drops: none }
+  geothermal_generator: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 6 }

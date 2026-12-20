@@ -781,6 +781,10 @@ handle_use_block(
 	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	name = lrg_voxel_block_registry_get_name(self->registry, id);
 
+	/* a portal igniter on a portal frame */
+	if (craft_portals_ignite(self, region, s, x, y, z))
+		return;
+
 	/* a fuel pump fills the player's vehicle (or one near the pump) when it can */
 	if (g_strcmp0(name, "fuel_pump") == 0 && held == NULL && craft_vehicles_use_pump(self, region, s, x, y, z))
 		return;
@@ -1562,6 +1566,8 @@ craft_player_tick(
 		s->hurt_cooldown--;
 	/* a rider: out when the vehicle is gone or they died, seated otherwise */
 	craft_vehicles_session_tick(self, region, s);
+	/* standing in a portal, or arriving through one */
+	craft_portals_session_tick(self, region, s);
 	/* the dig's clock; a finish the client sent early lands when it is due */
 	if (s->digging)
 	{

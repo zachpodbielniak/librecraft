@@ -558,6 +558,7 @@ craft_power_region_tick(
 	CraftPowerGrid *g;
 	CraftPowerEnvironment env;
 	CraftPowerFailures failures;
+	guint16 vent;
 	g_autoptr(GArray) burn = NULL;     /* device keys that burn out */
 	g_autoptr(GArray) melt = NULL;     /* conductor keys that melt */
 	g_autoptr(GArray) bangs = NULL;    /* per entry of burn then melt: explode */
@@ -576,6 +577,8 @@ craft_power_region_tick(
 	if (g->devices->len == 0)
 		return;
 	environment(self, &env);
+	env.vent = FALSE;
+	vent = lrg_voxel_block_registry_lookup(self->registry, "geothermal_vent");
 	failures = failures_now(self);
 	burn = g_array_new(FALSE, FALSE, sizeof(gint64));
 	melt = g_array_new(FALSE, FALSE, sizeof(gint64));
@@ -592,13 +595,16 @@ craft_power_region_tick(
 			CraftPowerEnvironment here = env;
 			CraftWeather w;
 			gint bx;
+			gint by;
 			gint bz;
 
 			/* the weather where it stands: clouds dim the sun, storms blow */
-			craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(dev), &bx, NULL, &bz);
+			craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(dev), &bx, &by, &bz);
 			craft_server_weather_at(self, bx, bz, &w);
 			here.daylight *= w.sunlight;
 			here.wind *= w.wind;
+			/* a geothermal generator runs on the vent under it */
+			here.vent = vent != LRG_VOXEL_AIR && lrg_voxel_world_get_voxel(region->world, bx, by - 1, bz) == vent;
 			craft_power_unit_set_environment(CRAFT_POWER_UNIT(dev), &here,
 			                                 GPOINTER_TO_UINT(g_hash_table_lookup(g->tower, dev)), sky != 1);
 		}

@@ -1633,6 +1633,155 @@ test_vehicles(
 	}
 }
 
+/*
+ * the Deep end to end (0.31): a portal frame lit with an igniter fills with
+ * portal; standing in it two seconds takes the player to the Deep (an
+ * eighth of the way out), where a portal is built for them on a platform;
+ * standing in that one brings them back beside the first; breaking the
+ * frame collapses the portal.  A geothermal generator on the Deep's vent
+ * lights a lamp; off the vent it gives nothing.
+ */
+static void
+test_deep(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 4;
+	gint z = w->z - 4;
+	guint16 frame = ITEM("portal_frame");
+	guint16 portal = ITEM("portal");
+	guint n;
+	gdouble deep[3];
+
+	(void)data;
+	/* 1. a frame along X: the hole x+1..x+2, y 65..67 */
+	{
+		g_autofree gchar *ring = g_strdup_printf("/fill %d 64 %d %d 68 %d portal_frame", x, z, x + 3, z);
+		g_autofree gchar *hole = g_strdup_printf("/fill %d 65 %d %d 67 %d air", x + 1, z, x + 2, z);
+
+		command(w, ring);
+		command(w, hole);
+	}
+	command(w, "/give Hero portal_igniter 1");
+	BOT_WAIT(b, bot_count(b, ITEM("portal_igniter")) == 1 && bot_block(b, x, 66, z) == (gint)frame);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 1.5, 65.0, z + 3.5, 0.0, 0.0, TRUE));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("portal_igniter"))));
+	bot_pump(b, 200);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 66, z));
+	BOT_WAIT(b, bot_block(b, x + 1, 65, z) == (gint)portal && bot_block(b, x + 2, 67, z) == (gint)portal);
+
+	/* 1b. home's end of a line through the portal: hv line touching the
+	 * portal, a receiving substation, a chunk loader as the load */
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d hv_line", x + 1, z + 1, x + 1, z + 3),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d substation", x + 1, z + 4, x + 1, z + 4),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d industrial_cable", x + 1, z + 5, x + 1, z + 5),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d chunk_loader", x + 1, z + 6, x + 1, z + 6),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+		BOT_WAIT(b, bot_block(b, x + 1, 65, z + 6) == (gint)ITEM("chunk_loader"));
+		g_assert_cmpuint(bot_state(b, x + 1, 65, z + 6) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+	}
+	command(w, "/give Hero wrench 1");
+	BOT_WAIT(b, slot_of(b, ITEM("wrench")) >= 0);
+
+	/* 2. into it: two seconds later, the Deep; then out of a new portal there */
+	n = b->teleports;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 1.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, b->teleports > n && b->teleported[0] > CRAFT_DEEP_START_X);
+	g_assert_cmpfloat(fabs(b->teleported[0] - (CRAFT_DEEP_ORIGIN_X + (x + 1.5) / 8.0)), <, 2.0);
+	g_assert_cmpfloat(fabs(b->teleported[2] - (z + 0.5) / 8.0), <, 2.0);
+	n = b->teleports;
+	/* the arrival: once the chunks are in, a portal is built and the player steps out */
+	BOT_WAIT(b, b->teleports > n);
+	memcpy(deep, b->teleported, sizeof(deep));
+	g_assert_cmpfloat(deep[0], >, CRAFT_DEEP_START_X);
+	g_test_message("arrived in the Deep at %.1f %.1f %.1f", deep[0], deep[1], deep[2]);
+	/* the new portal: its hole is in front of where they stand */
+	{
+		gint px = (gint)floor(deep[0]);
+		gint py = (gint)floor(deep[1]) + 1;
+		gint pz = (gint)floor(deep[2]) - 1;
+
+		BOT_WAIT(b, bot_block(b, px, py, pz) == (gint)portal || bot_block(b, px - 1, py, pz) == (gint)portal);
+	}
+
+	/* 2b. the Deep's end: a geothermal generator on a vent, its chunk
+	 * loader, a substation set to send, and hv line to the portal */
+	{
+		gint tx = (gint)floor(deep[0]) - 1;     /* the hole's left column */
+		gint yb = (gint)floor(deep[1]) + 1;     /* the hole's bottom */
+		gint tz = (gint)floor(deep[2]) - 1;     /* the portal's plane */
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d %d %d %d %d %d geothermal_vent", tx + 4, yb - 1, tz + 3, tx + 4, yb - 1, tz + 3),
+			g_strdup_printf("/fill %d %d %d %d %d %d geothermal_generator", tx + 4, yb, tz + 3, tx + 4, yb, tz + 3),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", tx + 4, yb, tz + 2, tx + 4, yb, tz + 2),
+			g_strdup_printf("/fill %d %d %d %d %d %d chunk_loader", tx + 3, yb, tz + 2, tx + 3, yb, tz + 2),
+			g_strdup_printf("/fill %d %d %d %d %d %d substation", tx + 4, yb, tz + 1, tx + 4, yb, tz + 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d hv_line", tx, yb, tz + 1, tx + 3, yb, tz + 1),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+		BOT_WAIT(b, bot_block(b, tx + 4, yb, tz + 1) == (gint)ITEM("substation"));
+		/* the generator runs on its vent: the chunk loader beside it is powered */
+		BOT_WAIT(b, (bot_state(b, tx + 3, yb, tz + 2) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+		{
+			g_autofree gchar *gen = window_text(w, tx + 4, yb, tz + 3);
+
+			g_test_message("geothermal generator: %s", gen);
+			g_assert_nonnull(strstr(gen, "On a geothermal vent"));
+		}
+		/* the substation sends: a wrench on it */
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("wrench"))));
+		bot_pump(b, 200);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", tx + 4, yb, tz + 1));
+		bot_pump(b, 300);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 8u));
+		bot_pump(b, 200);
+	}
+
+	/* 3. back: into the Deep's portal, home beside the first one */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", deep[0], deep[1] + 1.0, deep[2] - 1.0, 0.0, 0.0, TRUE));
+	bot_pump(b, 300);
+	n = b->teleports;
+	bot_pump(b, 6000);
+	BOT_WAIT(b, b->teleports > n + 1 && b->teleported[0] < CRAFT_DEEP_START_X);
+	g_assert_cmpfloat(fabs(b->teleported[0] - (x + 1.5)), <, 14.0);
+	g_assert_cmpfloat(fabs(b->teleported[2] - (z + 0.5)), <, 14.0);
+
+	/* 3b. home's chunk loader runs on the Deep's geothermal power, through the portal */
+	for (n = 0; n < 200 && (bot_state(b, x + 1, 65, z + 6) & CRAFT_MACHINE_STATE_RUNNING) == 0; n++)
+		bot_pump(b, 100);
+	{
+		g_autofree gchar *sub = window_text(w, x + 1, 65, z + 4);
+
+		g_test_message("home substation: %s", sub);
+		g_assert_nonnull(strstr(sub, "Receiving"));
+	}
+	g_assert_cmpuint(bot_state(b, x + 1, 65, z + 6) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+
+	/* 4. breaking the frame collapses the portal */
+	{
+		g_autofree gchar *brk = g_strdup_printf("/fill %d 66 %d %d 66 %d air", x, z, x, z);
+
+		command(w, brk);
+		BOT_WAIT(b, bot_block(b, x + 1, 65, z) != (gint)portal && bot_block(b, x + 2, 67, z) != (gint)portal);
+	}
+}
+
 /* how many of @item the container at (x, y, z) holds (its window opened from nearby) */
 static guint
 container_count(
@@ -2137,6 +2286,7 @@ main(
 	g_test_add("/survival/logistics", World, "fast", world_setup, test_logistics, world_teardown);
 	g_test_add("/survival/weather", World, NULL, world_setup, test_weather, world_teardown);
 	g_test_add("/survival/vehicles", World, NULL, world_setup, test_vehicles, world_teardown);
+	g_test_add("/survival/deep", World, NULL, world_setup, test_deep, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

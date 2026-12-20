@@ -95,6 +95,10 @@ struct _CraftSession
 	gdouble           vehicle_coast;     /* blocks an empty tank may still roll */
 	guint64           vehicle_crash_tick; /* the region tick of the last impact taken from the driver */
 	guint             container_vehicle; /* the open window is this vehicle's cargo box (0: a block's) */
+	guint             portal_ticks;  /* ticks stood in a portal (craft-portals.c) */
+	guint             portal_cooldown;
+	gboolean          portal_pending; /* travelled: waiting at @portal_target for the ground */
+	gint              portal_target[3];
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */
@@ -631,6 +635,24 @@ void         craft_computer_net_websocket_close_all (CraftServer *self,
                                               guint32            computer);
 void         craft_computer_websocket_forget (CraftComputer     *self,
                                               guint              id);
+
+/* portals (craft-portals.c) */
+gboolean     craft_portals_ignite            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_portals_block_changed     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id,
+                                              guint16            new_id);
+void         craft_portals_session_tick      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
 
 /* vehicles (craft-vehicles.c) */
 gboolean     craft_vehicles_init             (CraftServer       *self,

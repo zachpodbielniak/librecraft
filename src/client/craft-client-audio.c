@@ -904,7 +904,9 @@ update_mobs(
 		CraftClientEntity *e = v;
 		CraftSound sound;
 
-		if (g_strcmp0(e->kind, "zombie") == 0)
+		/* the Deep's two groan like zombies (0.31: no sounds of their own yet) */
+		if (g_strcmp0(e->kind, "zombie") == 0 || g_strcmp0(e->kind, "ash_wraith") == 0 ||
+		    g_strcmp0(e->kind, "magma_brute") == 0)
 			sound = CRAFT_SOUND_ZOMBIE;
 		else if (g_strcmp0(e->kind, "spider") == 0)
 			sound = CRAFT_SOUND_SPIDER;

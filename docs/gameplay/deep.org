@@ -1,0 +1,106 @@
+#+title: The Deep
+#+description: The hot world under the overworld: what it is, building and lighting a portal, travelling, what lives there, ember crystals, geothermal power, and carrying power home through a portal
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay deep dimensions
+#+created: 2026-12-20T16:30:00-0500
+#+updated: 2026-12-20T16:30:00-0500
+#+version: 0.31.0
+
+* The Deep
+:PROPERTIES:
+:CUSTOM_ID: deep
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The Deep
+
+[[file:../images/m24-deep-cavern.png]]
+
+The Deep is a second world reached through portals: an enclosed cavern world of dark rock, lava seas and tall basalt columns, with no sky, no weather and no sunlight. It is smaller than the overworld by eight: one block walked in the Deep is eight blocks at home, which makes it a fast way to travel.
+
+| | |
+|-+-|
+| Height | bedrock from 0 to 2, lava seas up to y 24, open caverns most of all around y 64, rock from y 112, a bedrock lid at y 124 |
+| Light | none from above: lava, vents, ember ore and your own lamps light it; the whole world is lit a little (you can always see the shapes of the caverns) |
+| Weather | never; it is always warm (no snow, water does not freeze) |
+| Mobs | ash wraiths and magma brutes, and nothing else, in any light (peaceful: none) |
+| Size | the overworld's border divided by 8 |
+
+** Getting there: a portal
+:PROPERTIES:
+:CUSTOM_ID: portal
+:END:
+1. Craft *portal frame* blocks: eight basalt round one obsidian makes four (basalt comes from volcanic fields and the cave layer; obsidian from water meeting lava). A frame takes ten (fourteen with its corners).
+2. Craft a *portal igniter*: a lamp over a steel ingot, beside a circuit board.
+3. Build the frame upright, 4 wide and 5 tall, round a hole 2 wide and 3 tall, along X or along Z. The four corners may be anything (or nothing).
+4. Use the igniter on any frame block. The hole fills with portal and the igniter is used up. A frame with a block in its hole, or one the wrong size, does not light.
+
+#+begin_example
+    F F        F: portal frame
+  F . . F      .: the hole (air)
+  F . . F      the corners are optional
+  F . . F
+    F F
+#+end_example
+
+** Travelling
+:PROPERTIES:
+:CUSTOM_ID: travel
+:END:
+- Stand in the portal (feet or head) for *two seconds*: you go to the other world.
+- Where you arrive: going down, at an eighth of your position (x / 8, z / 8 into the Deep's band); coming home, at eight times it. You wait, unharmed, until the chunks there are loaded.
+- You step out of a portal within 12 blocks of that point when there is one; otherwise a new portal is built for you in a cleared room (8 by 9) on a basalt brick platform: on the ground above at home, on the floor above the lava in the Deep. The way back is always there.
+- A portal does not take you again for five seconds after you arrive.
+- Vehicles do not go through portals (get out first), and spectators are never taken.
+- Breaking any frame or portal block puts the whole portal out (up to 64 blocks at a time).
+- F3 shows your position in the Deep's own coordinates (=Deep x y z=).
+
+** What lives there
+:PROPERTIES:
+:CUSTOM_ID: mobs
+:END:
+| Mob | Health | Hits for | Speed | Drops | |
+|-+-+-+-+-+-|
+| Ash wraith | 14 | 3 | fast (2.2) | sulfur | a tall, thin smoke-and-ash figure; comes at you quickly |
+| Magma brute | 40 | 7 | slow (0.9) | an ember crystal | a big cracked-rock figure glowing with magma; hits very hard |
+
+They spawn in the Deep at any light level, as the overworld's monsters do at night, and do not spawn in the overworld. Both are summonable (=/summon ash_wraith=, =/summon magma_brute=).
+
+** Blocks and items
+:PROPERTIES:
+:CUSTOM_ID: blocks
+:END:
+| | |
+|-+-|
+| Deep rock | the Deep's stone; four make four basalt bricks |
+| Ash | soft floor patches |
+| Basalt bricks | building block (the arrival platforms are made of it) |
+| Ember ore | glows (light 7) below y 96; mined for *ember crystals* |
+| Ember crystal | a furnace fuel that burns 160 seconds (twice coal); goes into the geothermal generator |
+| Geothermal vent | glowing floor block, unbreakable, about one per 20 × 20 area on the cavern floors |
+| Sulfur ore | throughout the rock, as at home |
+
+** Geothermal power
+:PROPERTIES:
+:CUSTOM_ID: geothermal
+:END:
+A *geothermal generator* (steel, a circuit board, two ember crystals, an electric motor, a pipe) placed directly *on a geothermal vent* gives 8 kW of 480 V AC for ever, with no fuel. Anywhere else it gives nothing; its window says whether it is on a vent. 480 V is industrial cable, so it feeds machines directly or a substation to send it a long way (see [[file:power/index.org][Electricity]]).
+
+** Carrying power home through a portal
+:PROPERTIES:
+:CUSTOM_ID: power-portal
+:END:
+Transmission lines (=hv_line=) join through portals: a line touching a portal block in one world is joined to the line touching the portal it leads to (within 8 blocks of where it leads) in the other. This is part of the global network (see [[file:networks.org][Pipelines and transmission lines]]), so it keeps working while the chunks are unloaded. Pipelines do not cross.
+
+A worked build (the one =/survival/deep= tests):
+1. In the Deep, on a vent: the geothermal generator, industrial cable to a substation set to *send* (use a wrench on it), and a chunk loader beside it (it keeps the generator ticking when you leave).
+2. Run =hv_line= from the substation to one of the portal's blocks.
+3. At home: =hv_line= from the portal that leads there to a substation (it receives), then industrial cable to your machines.
+4. The home substation's window shows /Receiving: the line carries .../.
+
+The generator's 8 kW goes to whatever the home side wants, less the line's losses.
+
+** Settings
+None of its own: the Deep follows the world's difficulty (peaceful: no mobs), border (=server.world.border=, divided by 8) and the power failure modes.
+
+* See also
+- [[file:../architecture/dimensions.org][How the Deep is built]] (a band of the same world; the generator; portals; networks through portals)
+- [[file:power/index.org][Electricity]], [[file:networks.org][Pipelines and transmission lines]]

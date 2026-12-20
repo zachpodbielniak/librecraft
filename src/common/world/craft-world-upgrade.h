@@ -50,8 +50,11 @@ G_BEGIN_DECLS
  *    hv_line blocks are no longer a region's wire.
  * 12. vehicles (0.30): vehicles.yaml holds every vehicle (where it is, its
  *    fuel, health and cargo by item name).
+ * 13. the Deep (0.31): networks.yaml lists the portal blocks among the
+ *    power nodes (`portals:`), which join lines between the worlds; the
+ *    Deep itself is a band of the same regions.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (12)
+#define CRAFT_WORLD_FORMAT_VERSION (13)
 
 /**
  * CraftWorldUpgradeContext:

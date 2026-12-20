@@ -774,6 +774,27 @@ upgrade_11_to_12(
 	return TRUE;
 }
 
+/* ── format 12 → 13 ──────────────────────────────────────────────────── */
+
+/*
+ * upgrade_12_to_13:
+ *
+ * Format 13 (0.31) lists portal blocks in networks.yaml; no portals
+ * existed before, and the Deep's band was never generated, so there is
+ * nothing to convert.
+ */
+static gboolean
+upgrade_12_to_13(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -807,4 +828,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_10_to_11, NULL, NULL);
 	craft_world_upgrader_add_step(self, 11, "make room for vehicles (vehicles.yaml; nothing to convert)",
 	                              upgrade_11_to_12, NULL, NULL);
+	craft_world_upgrader_add_step(self, 12, "make room for the Deep and its portals (nothing to convert)",
+	                              upgrade_12_to_13, NULL, NULL);
 }

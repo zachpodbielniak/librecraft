@@ -603,6 +603,7 @@ reset_session(
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
+	self->dimension_shown = -1;
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
 	self->min_y = -256;
@@ -1700,6 +1701,23 @@ apply_sky(
 	amb.a = 255;
 	/* clouds darken the sky, the ambient and the sun; lightning lights them */
 	craft_client_weather_sky(self, &horizon, &amb, &day);
+	/* the Deep (0.31): no sun and no sky; a smouldering red haze, a dim
+	 * warm light everywhere (lava and embers do the rest) */
+	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
+	{
+		GrlColor haze = { 70, 18, 10, 255 };
+
+		lrg_sky_dome_set_zenith_color(self->sky, &haze);
+		haze.r = 120;
+		haze.g = 36;
+		haze.b = 16;
+		lrg_sky_dome_set_horizon_color(self->sky, &haze);
+		horizon = haze;
+		amb.r = 125;
+		amb.g = 72;
+		amb.b = 52;
+		day = 0.0f;
+	}
 	lrg_light_set_set_ambient(self->lights, &amb);
 	if (day > 0.01f)
 	{
@@ -1790,6 +1808,16 @@ draw_world(
 	if (craft_config_get_boolean(self->config, "client.graphics.animated_fluids") && !craft_client_world_paused(self))
 		self->fluid_clock += GetFrameTime();
 	lrg_voxel_renderer_set_animation_time(self->renderer, self->fluid_clock);
+	/* the Deep (0.31) has no sky light: a higher floor of baked light so its
+	 * caverns read as glowing rock, not black; the two worlds are never in
+	 * view together, so crossing over remeshes what is held */
+	if ((gint)craft_dimension_at(eye[0]) != self->dimension_shown)
+	{
+		self->dimension_shown = (gint)craft_dimension_at(eye[0]);
+		lrg_voxel_mesher_set_min_light(lrg_voxel_renderer_get_mesher(self->renderer),
+		                               (self->dimension_shown == CRAFT_DIMENSION_DEEP) ? 0.5f : 0.08f);
+		lrg_voxel_renderer_remesh_all(self->renderer);
+	}
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_MESHING);
 	lrg_voxel_renderer_update_d(self->renderer, eye[0], eye[1], eye[2]);
 	CRAFT_PROF_END(self, CRAFT_PROF_MESHING);

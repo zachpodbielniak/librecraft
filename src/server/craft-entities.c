@@ -510,3 +510,93 @@ craft_cow_init(
 ){
 	craft_entity_set_size(CRAFT_ENTITY(self), 0.45, 1.4);
 }
+
+/* drop_some: a mob's drop at its feet */
+static void
+drop_some(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx,
+	const gchar     *item,
+	guint            count
+){
+	CraftItemStack st = { 0, 0, 0 };
+	gdouble pos[3];
+
+	st.item = craft_item_registry_lookup(craft_entity_tick_get_items(ctx), item);
+	st.count = (guint16)count;
+	craft_entity_get_position(entity, pos);
+	pos[1] += 0.5;
+	if (st.item != CRAFT_ITEM_NONE && st.count > 0)
+		craft_entity_tick_spawn_item(ctx, pos, &st);
+}
+
+/* ash wraith (the Deep, 0.31): quick and frail, sees far, drops sulfur */
+struct _CraftAshWraith { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftAshWraith, craft_ash_wraith, CRAFT_TYPE_MOB)
+
+static void
+craft_ash_wraith_die(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	drop_some(entity, ctx, "sulfur", 1 + craft_entity_get_id(entity) % 2);
+}
+
+static void
+craft_ash_wraith_class_init(
+	CraftAshWraithClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "ash_wraith";
+	CRAFT_ENTITY_CLASS(klass)->die = craft_ash_wraith_die;
+	m->hostile = TRUE;
+	m->speed = 2.2;
+	m->attack_damage = 3.0;
+	m->sight = 24.0;
+	m->max_health = 14.0;
+}
+
+static void
+craft_ash_wraith_init(
+	CraftAshWraith *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.3, 2.1);
+	/* light as ash: it floats on lava */
+	craft_entity_set_density(CRAFT_ENTITY(self), 600.0);
+}
+
+/* magma brute (the Deep, 0.31): slow, tough, hits hard, drops ember crystals */
+struct _CraftMagmaBrute { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftMagmaBrute, craft_magma_brute, CRAFT_TYPE_MOB)
+
+static void
+craft_magma_brute_die(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	drop_some(entity, ctx, "ember_crystal", 1 + craft_entity_get_id(entity) % 2);
+}
+
+static void
+craft_magma_brute_class_init(
+	CraftMagmaBruteClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "magma_brute";
+	CRAFT_ENTITY_CLASS(klass)->die = craft_magma_brute_die;
+	m->hostile = TRUE;
+	m->speed = 0.9;
+	m->attack_damage = 7.0;
+	m->sight = 14.0;
+	m->max_health = 40.0;
+}
+
+static void
+craft_magma_brute_init(
+	CraftMagmaBrute *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.5, 2.2);
+	craft_entity_set_density(CRAFT_ENTITY(self), 2600.0);
+}

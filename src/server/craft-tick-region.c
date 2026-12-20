@@ -377,8 +377,9 @@ handle_move(
 		kick(s, "invalid position");
 		return;
 	}
-	/* a rider sits where the vehicle puts them: they only look around */
-	if (s->vehicle != 0)
+	/* a rider sits where the vehicle puts them, and a traveller waits where
+	 * the portal put them for the ground to load: they only look around */
+	if (s->vehicle != 0 || s->portal_pending)
 	{
 		s->yaw = fmod(yaw, 360.0);
 		s->pitch = CLAMP(pitch, -90.0, 90.0);
@@ -396,7 +397,7 @@ handle_move(
 	dz = z - s->pos[2];
 	limit = (s->mode == CRAFT_GAME_MODE_SURVIVAL) ? 12.0 : 64.0;
 	if (dx * dx + dy * dy + dz * dz > limit * limit ||
-	    fabs(x) > level->border || fabs(z) > level->border ||
+	    !craft_dimension_in_border(level->border, x, z) ||
 	    y < level->min_y - 64 || y > level->max_y + 256)
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)",
@@ -1116,6 +1117,22 @@ spawn_mobs(
 			}
 			if (!found)
 				continue;
+			/* the Deep (0.31): only its own monsters, dark or not (it has no
+			 * sky; its glow does not keep them away), and no animals */
+			if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+			{
+				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
+				    count_mobs(region, TRUE) >= 8 * players || region_rand(region) % 2 != 0)
+					continue;
+				{
+					g_autoptr(CraftEntity) mob = craft_mob_new((region_rand(region) % 3 == 0) ? CRAFT_TYPE_MAGMA_BRUTE
+					                                                                           : CRAFT_TYPE_ASH_WRAITH);
+
+					craft_entity_set_position(mob, x + 0.5, y, z + 0.5);
+					craft_region_spawn(self, region, mob);
+				}
+				continue;
+			}
 			if (hostile)
 			{
 				gboolean sky = open_to_sky(self, region, x, y, z);

@@ -111,7 +111,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (3)
+#define CRAFT_CLIENT_N_MOBS (5)
 
 typedef struct
 {
@@ -264,6 +264,7 @@ struct _CraftClient
 	CraftVehicleGround     *vehicle_ground; /* (owned) */
 	CraftClientMachineModel vehicle_models[CRAFT_CLIENT_N_VEHICLES];
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
+	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
 	gboolean                driving;      /* in the driver's seat */
 	const CraftVehicleSpec *vspec;        /* (nullable) what is ridden */
 	CraftVehicleState       vstate;       /* the driven vehicle, as the local physics has it */

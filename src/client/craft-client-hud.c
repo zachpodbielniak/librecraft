@@ -894,7 +894,11 @@ draw_debug(
 	craft_chunk_pos_from_block((gint)floor(self->pos[0]), (gint)floor(self->pos[1]), (gint)floor(self->pos[2]), &c);
 	facing = (yaw < 45 || yaw >= 315) ? "north (-Z)" : (yaw < 135) ? "west (-X)" : (yaw < 225) ? "south (+Z)" : "east (+X)";
 	g_string_append_printf(s, "librecraft %s  %d fps\n", craft_get_version(), GetFPS());
-	g_string_append_printf(s, "XYZ %.2f / %.2f / %.2f\n", self->pos[0], self->pos[1], self->pos[2]);
+	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
+		g_string_append_printf(s, "XYZ %.2f / %.2f / %.2f  (the Deep; world X %.2f)\n", craft_dimension_local_x(self->pos[0]),
+		                       self->pos[1], self->pos[2], self->pos[0]);
+	else
+		g_string_append_printf(s, "XYZ %.2f / %.2f / %.2f\n", self->pos[0], self->pos[1], self->pos[2]);
 	g_string_append_printf(s, "chunk %d %d %d   facing %s (%.0f / %.0f)\n", c.x, c.y, c.z, facing, self->yaw, self->pitch);
 	g_string_append_printf(s, "mode %s%s   %s\n", craft_game_mode_to_string(self->mode), self->flying ? " (flying)" : "",
 	                       self->integrated != NULL ? "single-player" : (self->address != NULL ? self->address : ""));

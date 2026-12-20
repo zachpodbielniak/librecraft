@@ -43,6 +43,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 10 | 0.26.0 | =oil.yaml= may list fracked shale sectors (=shale:=) and blockdata may hold plants (columns, crackers, chemical plants, fracking rigs, disposal wells); nothing to convert |
 | 11 | 0.27.0 | =networks.yaml=: every pipeline and high-voltage line block, the devices at their ends and chunk loaders (the converter lists the =hv_line= blocks found in the region files) |
 | 12 | 0.30.0 | =vehicles.yaml=: every vehicle with its position, heading, fuel, health and cargo by item name; nothing to convert (no vehicles existed) |
+| 13 | 0.31.0 | =networks.yaml= gains =portals:= (the portal blocks among the power nodes, which join lines between worlds); the Deep is a band of the same =regions/=; nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

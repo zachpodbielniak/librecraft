@@ -93,6 +93,13 @@ G_DECLARE_FINAL_TYPE(CraftSpider, craft_spider, CRAFT, SPIDER, CraftMob)
 #define CRAFT_TYPE_COW (craft_cow_get_type())
 G_DECLARE_FINAL_TYPE(CraftCow, craft_cow, CRAFT, COW, CraftMob)
 
+/* the Deep's mobs (0.31) */
+#define CRAFT_TYPE_ASH_WRAITH (craft_ash_wraith_get_type())
+G_DECLARE_FINAL_TYPE(CraftAshWraith, craft_ash_wraith, CRAFT, ASH_WRAITH, CraftMob)
+
+#define CRAFT_TYPE_MAGMA_BRUTE (craft_magma_brute_get_type())
+G_DECLARE_FINAL_TYPE(CraftMagmaBrute, craft_magma_brute, CRAFT, MAGMA_BRUTE, CraftMob)
+
 CraftEntity *
 craft_mob_new(
 	GType type

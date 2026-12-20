@@ -32,6 +32,7 @@ struct _CraftWorldGenerator
 	gchar                  *recipe_path;  /* (nullable) */
 	LrgVoxelNoiseGenerator *terrain;      /* (owned) (nullable): classic and flat */
 	CraftOverworld         *overworld;    /* (owned) (nullable): overworld */
+	CraftDeep              *deep;         /* (owned) (nullable): the Deep's band (craft-dimension.h), every kind */
 	gint                    min_y;
 	gint                    max_y;
 
@@ -205,6 +206,13 @@ craft_world_generator_generate_chunk(
 	/* wholly outside the world: stays air */
 	if (high < self->min_y || low > self->max_y)
 		return;
+	/* the Deep's band */
+	if (self->deep != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_DEEP)
+	{
+		craft_deep_generate(self->deep, cx, cy, cz, chunk);
+		lrg_voxel_chunk_compact(chunk);
+		return;
+	}
 
 	if (self->overworld != NULL)
 	{
@@ -251,6 +259,8 @@ on_seed_changed(
 		                             lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 	if (self->overworld != NULL)
 		craft_overworld_set_seed(self->overworld, lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
+	if (self->deep != NULL)
+		craft_deep_set_seed(self->deep, lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 }
 
 static void
@@ -261,6 +271,7 @@ craft_world_generator_finalize(
 
 	g_clear_object(&self->terrain);
 	g_clear_pointer(&self->overworld, craft_overworld_free);
+	g_clear_pointer(&self->deep, craft_deep_free);
 	g_clear_pointer(&self->kind, g_free);
 	g_clear_pointer(&self->recipe_path, g_free);
 	G_OBJECT_CLASS(craft_world_generator_parent_class)->finalize(object);
@@ -327,6 +338,14 @@ craft_world_generator_new(
 	self->crude_oil = lrg_voxel_block_registry_lookup(registry, "crude_oil");
 	self->oil_seep = lrg_voxel_block_registry_lookup(registry, "oil_seep");
 
+	/* the Deep (0.31) is the same for every kind of overworld */
+	{
+		g_autofree gchar *deep_path = g_build_filename(craft_get_data_dir(), "worldgen", "deep.yaml", NULL);
+
+		self->deep = craft_deep_new(registry, deep_path, seed, error);
+		if (self->deep == NULL)
+			return NULL;
+	}
 	if (strcmp(kind, "overworld") == 0)
 	{
 		self->recipe_path = g_build_filename(craft_get_data_dir(), "worldgen", "overworld.yaml", NULL);
@@ -377,6 +396,20 @@ craft_world_generator_get_kind(
  * Returns: (transfer none) (nullable): the recipe: an `.rvgen` file (classic,
  *   flat), `overworld.yaml` (overworld), %NULL for void
  */
+/**
+ * craft_world_generator_get_deep:
+ * @self: a generator
+ *
+ * Returns: (transfer none) (nullable): the Deep's generator
+ */
+CraftDeep *
+craft_world_generator_get_deep(
+	CraftWorldGenerator *self
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
+	return self->deep;
+}
+
 const gchar *
 craft_world_generator_get_recipe_path(
 	CraftWorldGenerator *self
@@ -403,6 +436,8 @@ craft_world_generator_surface_height(
 	gint              z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
+	if (self->deep != NULL && craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+		return craft_deep_floor_height(self->deep, x - CRAFT_DEEP_ORIGIN_X, z);
 	if (self->overworld != NULL)
 		return craft_overworld_surface_height(self->overworld, x, z);
 	if (self->terrain == NULL)
@@ -426,6 +461,8 @@ craft_world_generator_biome_at(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
+	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+		return "deep";
 	if (self->overworld != NULL)
 		return craft_overworld_biome_at(self->overworld, x, z);
 	if (self->terrain != NULL && g_strcmp0(self->kind, "classic") == 0)
@@ -449,6 +486,8 @@ craft_world_generator_is_land(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+		return TRUE;
 	if (self->overworld != NULL)
 		return craft_overworld_is_land(self->overworld, x, z);
 	if (self->terrain != NULL && g_strcmp0(self->kind, "classic") == 0)

@@ -836,6 +836,59 @@ push_info(
 	lua_setfield(L, -2, "bars");
 }
 
+/*
+ * push_variant:
+ *
+ * A peripheral's answer as Lua: booleans, numbers, strings, and
+ * dictionaries (a{sv}, a{sd}) as tables, nested to a few levels; anything
+ * else is nil.
+ */
+static void
+push_variant(
+	lua_State *L,
+	GVariant  *v,
+	guint      depth
+){
+	if (v == NULL || depth > 4)
+	{
+		lua_pushnil(L);
+		return;
+	}
+	if (g_variant_is_of_type(v, G_VARIANT_TYPE_VARIANT))
+	{
+		g_autoptr(GVariant) inner = g_variant_get_variant(v);
+
+		push_variant(L, inner, depth + 1);
+	}
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN))
+		lua_pushboolean(L, g_variant_get_boolean(v));
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_DOUBLE))
+		lua_pushnumber(L, g_variant_get_double(v));
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32))
+		lua_pushnumber(L, g_variant_get_uint32(v));
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_INT32))
+		lua_pushnumber(L, g_variant_get_int32(v));
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
+		lua_pushstring(L, g_variant_get_string(v, NULL));
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE("a{s*}")))
+	{
+		GVariantIter iter;
+		const gchar *key;
+		GVariant *value;
+
+		lua_newtable(L);
+		g_variant_iter_init(&iter, v);
+		while (g_variant_iter_next(&iter, "{&s@*}", &key, &value))
+		{
+			push_variant(L, value, depth + 1);
+			lua_setfield(L, -2, key);
+			g_variant_unref(value);
+		}
+	}
+	else
+		lua_pushnil(L);
+}
+
 static int
 l_per_call(
 	lua_State *L
@@ -868,8 +921,16 @@ l_per_call(
 	}
 	if (g_strcmp0(method, "setEnabled") == 0)
 	{
+		g_autoptr(GError) error = NULL;
+		g_autoptr(GVariant) none = NULL;
+		g_autoptr(GVariant) arg = NULL;
+
 		luaL_checktype(L, 3, LUA_TBOOLEAN);
-		craft_block_entity_set_enabled(e, lua_toboolean(L, 3));
+		arg = g_variant_ref_sink(g_variant_new_boolean(lua_toboolean(L, 3)));
+		/* the shared call: it also switches power devices (0.25) */
+		none = craft_computer_peripheral_call(c, side, method, arg, &error);
+		if (error != NULL)
+			return fail(L, error->message);
 		return 0;
 	}
 	if (g_strcmp0(method, "getItems") == 0)
@@ -895,7 +956,21 @@ l_per_call(
 		}
 		return 1;
 	}
-	return fail(L, "no such method");
+	/* everything else (getPower...) through the shared call; its answer as Lua */
+	{
+		g_autoptr(GError) error = NULL;
+		g_autoptr(GVariant) result = craft_computer_peripheral_call(c, side, method, NULL, &error);
+		CraftComputerVmLua *vm = vm_of(L);
+
+		if (error != NULL)
+			return fail(L, error->message);
+		if (result == NULL)
+			return fail(L, "no such method");
+		vm->reserve = TRUE;
+		push_variant(L, result, 0);
+		vm->reserve = FALSE;
+		return 1;
+	}
 }
 
 /* modem */

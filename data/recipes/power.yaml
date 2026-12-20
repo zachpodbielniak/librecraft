@@ -1,0 +1,55 @@
+# Electricity (0.25, data/power.yaml; docs/gameplay/power).
+#
+# The parts first: circuit boards (copper traces on paper-thin board),
+# motors (copper windings on iron), battery cells (lead), solar cells
+# (glass over silicon from sand), turbine blades (aluminium; fibreglass
+# comes with the plastics of a later version).  A wind turbine is the
+# biggest build: a nacelle of steel and motors, three long blades and a
+# tower of at least eight steel sections.
+recipes:
+  # parts and tools
+  - { type: shaped, pattern: ["CCC", "PGP"], key: { C: copper_ingot, P: paper, G: gold_ingot }, result: circuit_board, count: 2 }
+  - { type: shaped, pattern: ["ICI", "CIC", "ICI"], key: { I: iron_ingot, C: copper_ingot }, result: electric_motor }
+  - { type: shaped, pattern: ["L", "S", "L"], key: { L: lead_ingot, S: sulfur }, result: battery_cell }
+  - { type: shaped, pattern: ["GGG", "SCS"], key: { G: glass, S: sand, C: copper_ingot }, result: solar_cell, count: 2 }
+  - { type: shaped, pattern: [" A", "AA", "A "], key: { A: aluminium_ingot }, result: turbine_blade }
+  - { type: shaped, pattern: [" I ", " II", "I  "], key: { I: iron_ingot }, result: wrench }
+  - { type: shaped, pattern: ["CBC", "G G"], key: { C: copper_ingot, B: circuit_board, G: glass }, result: multimeter }
+
+  # wires (the old copper cable is the 240 V AC wire)
+  - { type: shaped, pattern: ["CCC"], key: { C: copper_ingot }, result: dc_wire, count: 8 }
+  - { type: shaped, pattern: ["BCB"], key: { B: bitumen, C: copper_ingot }, result: industrial_cable, count: 4 }
+  - { type: shaped, pattern: ["A", "S", "A"], key: { A: aluminium_ingot, S: steel_ingot }, result: hv_line, count: 4 }
+  - { type: shaped, pattern: ["S S", "SCS", "S S"], key: { S: steel_ingot, C: copper_ingot }, result: wind_tower, count: 2 }
+
+  # sources
+  - { type: shaped, pattern: ["III", "MCB", "III"], key: { I: iron_ingot, M: electric_motor, C: canister, B: circuit_board }, result: small_generator }
+  - { type: shaped, pattern: ["SSS", "MFM", "SBS"], key: { S: steel_ingot, M: electric_motor, F: furnace, B: circuit_board }, result: gas_turbine }
+  - { type: shaped, pattern: ["CCC", "ABA"], key: { C: solar_cell, A: aluminium_ingot, B: circuit_board }, result: solar_panel }
+  - { type: shaped, pattern: ["SMS", "MBM", "SSS"], key: { S: steel_ingot, M: electric_motor, B: circuit_board }, result: wind_turbine }
+
+  # storage
+  - { type: shaped, pattern: ["CCC", "CBC", "III"], key: { C: battery_cell, B: circuit_board, I: iron_ingot }, result: lead_acid_battery }
+  - { type: shaped, pattern: ["ACA", "CBC", "ACA"], key: { A: aluminium_ingot, C: battery_cell, B: circuit_board }, result: lithium_battery }
+
+  # conversion
+  - { type: shaped, pattern: ["IBI", "CBC", "III"], key: { I: iron_ingot, B: circuit_board, C: copper_ingot }, result: inverter }
+  - { type: shaped, pattern: ["IBI", "C C", "III"], key: { I: iron_ingot, B: circuit_board, C: copper_ingot }, result: rectifier }
+  - { type: shaped, pattern: ["SCS", "CIC", "SCS"], key: { S: steel_ingot, C: copper_ingot, I: iron_ingot }, result: transformer }
+  - { type: shaped, pattern: ["IBI", "CIC"], key: { I: iron_ingot, B: circuit_board, C: copper_ingot }, result: dc_converter }
+  - { type: shaped, pattern: ["IBI", "BCB", "III"], key: { I: iron_ingot, B: circuit_board, C: copper_ingot }, result: charge_controller }
+
+  # protection and control
+  - { type: shaped, pattern: ["ICI", "IBI"], key: { I: iron_ingot, C: copper_ingot, B: circuit_board }, result: breaker }
+  - { type: shaped, pattern: ["G", "C", "G"], key: { G: glass, C: copper_ingot }, result: fuse, count: 2 }
+  - { type: shaped, pattern: ["S", "C", "I"], key: { S: stick, C: copper_ingot, I: iron_ingot }, result: power_switch }
+  - { type: shaped, pattern: ["GGG", "CBC"], key: { G: glass, C: solar_cell, B: circuit_board }, result: daylight_sensor }
+  - { type: shaped, pattern: ["IGI", "CBC"], key: { I: iron_ingot, G: glass, C: copper_ingot, B: circuit_board }, result: power_meter }
+
+  # loads
+  - { type: shaped, pattern: [" G ", "GCG", " I "], key: { G: glass, C: copper_ingot, I: iron_ingot }, result: incandescent_lamp, count: 2 }
+  - { type: shaped, pattern: [" G ", "GBG", " A "], key: { G: glass, B: circuit_board, A: aluminium_ingot }, result: led_lamp, count: 4 }
+  - { type: shaped, pattern: ["SGS", "GCG", "SSS"], key: { S: steel_ingot, G: glass, C: copper_ingot }, result: floodlight }
+  - { type: shaped, pattern: ["LS", " S", " S"], key: { L: led_lamp, S: steel_ingot }, result: street_light }
+  - { type: shaped, pattern: ["III", "CFC", "IBI"], key: { I: iron_ingot, C: copper_ingot, F: furnace, B: circuit_board }, result: electric_furnace }
+  - { type: shaped, pattern: ["IMI", "P P", "IPI"], key: { I: iron_ingot, M: electric_motor, P: pipe }, result: water_pump }

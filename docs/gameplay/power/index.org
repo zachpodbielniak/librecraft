@@ -1,0 +1,69 @@
+#+title: Electricity
+#+description: How power works in librecraft: volts, amps, watts, AC and DC, networks, what breaks, and where to start
+#+categories: librecraft docs gameplay power
+#+authors: Zach Podbielniak
+#+created: 2026-12-20T13:30:00-0500
+#+updated: 2026-12-20T13:30:00-0500
+#+version: 0.25.0
+
+* Electricity
+:PROPERTIES:
+:CUSTOM_ID: power
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > Electricity
+
+Since 0.25 machines, lights and computers run on electricity that behaves like the real thing, simplified only where a block game needs it. Generators burn fuel, solar panels and wind turbines harvest, batteries store, inverters and transformers convert, breakers protect, and wire carries it all at a voltage and a current that matter.
+
+| Page | What it covers |
+|-+-|
+| [[file:wiring.org][Wiring]] | the wires, their voltage and ampacity, line loss, how networks form |
+| [[file:generators.org][Generators]] | small generator, diesel generator, gas turbine: fuels and output |
+| [[file:solar-and-wind.org][Solar and wind]] | panels, the wind turbine build, charge controllers |
+| [[file:storage.org][Storage]] | lead-acid and lithium batteries, voltage settings, round-trip loss |
+| [[file:conversion.org][Conversion]] | inverters, rectifiers, transformers, DC-DC converters |
+| [[file:protection.org][Protection and control]] | breakers, fuses, switches, daylight switches, meters, what miswiring does |
+| [[file:lighting-and-appliances.org][Lighting and appliances]] | lamps, the electric furnace, the water pump, machines and computers |
+| [[file:builds.org][Worked builds]] | an off-grid cabin, a diesel-powered refinery, a wind farm |
+
+** The four quantities
+- *Voltage (V)* is the push. Every network sits at one voltage, set by its sources and batteries. A device works only within its range: a 120 V bulb on a 240 V network burns out, a 240 V floodlight on 120 V stays dark.
+- *Current (A)* is the flow: watts divided by volts. Wire has an *ampacity*, the most current it carries without overheating. The same power at a higher voltage is less current, which is why long runs and big loads use high voltage.
+- *Power (W)* is what devices use and sources make, each tick. A 400 W floodlight on a 2 kW generator leaves 1.6 kW for the rest.
+- *Energy (Wh)* is power over time: what fuel holds and batteries store. A 2400 Wh battery runs a 400 W light for six hours (of real time: an in-game day is 20 minutes).
+
+** AC and DC
+Generators, inverters and transformers make *alternating current* (AC); solar panels, wind turbines and batteries are *direct current* (DC). A wire carries one or the other (the 240 V AC wire, the 48 V DC wire...). A device on the wrong kind does nothing (or, by the failure mode, worse). Cross between them with an [[file:conversion.org][inverter]] (DC to AC) or a [[file:conversion.org][rectifier]] (AC to DC).
+
+** Networks
+A *network* is a run of touching wire blocks carrying one current (AC or DC) and every device touching it. AC and DC wire side by side never join; two kinds of the same current splice, at the weaker one's limits. A device that joins two networks (a converter, a breaker, a switch, a meter) does so through its *back* face (input) and *front* face (output): it turns to face you when placed, so place it looking the way the power should flow, from the source side.
+
+Each tick (20 a second) the server solves every network on its own:
+1. The *voltage*: what its sources and batteries set. If they disagree by more than 5 % the network is in *conflict* and nothing runs; without a source it is dead.
+2. Each device against it: the wrong current, too low a voltage (does not run) or more than 110 % of its range (burns, by the failure mode).
+3. *Supply and demand*: sources give what the loads want plus the line loss (they burn only that much fuel); batteries make up a shortfall; what sources have left charges the batteries. Too little supply and every load gets the same fraction (a brownout: lamps go dark below half power, machines stop below 90 %).
+4. *Line loss*: I² × R over half the wire's length, so long thin runs at low voltage waste the most.
+5. *Ampacity*: more current than the wire takes heats it; see [[file:protection.org][what miswiring does]].
+
+A network stays within one region of the server (about 128 blocks around where players are); networks that span the world (transmission lines, pipelines) come in a later version.
+
+** Tools
+- *Multimeter* (copper, a circuit board, glass): use it on a wire or device: the network's voltage, current against the wire's ampacity, supply, demand, loss, its size and any fault, in the chat.
+- *Wrench* (iron): use it on a battery, converter, breaker or fuse to cycle its setting (a voltage or a rating).
+- *Empty hand*: flips a switch or resets a tripped breaker.
+- Every device's window (use it) shows what it does now: output, charge, voltage in and out, faults.
+
+** Where to start
+1. Craft a *small generator* (2 kW) and fill it with gasoline canisters from a refinery, or a *diesel generator* (10 kW, which also burns coal and charcoal).
+2. Run *AC wire* (copper; the old =cable=) from it and put *incandescent lamps* or *LED lamps* on the wire. They light at once.
+3. Add a *breaker* between the generator and anything big, rated for the wire (30 A on AC wire).
+4. For free power: *solar panels* on DC wire into a *charge controller*, then *batteries* at the controller's voltage, then an *inverter* to 240 V AC for everything else: [[file:builds.org::#cabin][the off-grid cabin]].
+
+** Configuration
+| Option | Default | |
+|-+-+-|
+| =server.power.enabled= | true | electricity simulated at all |
+| =server.power.failures_survival= | damage | what miswiring does in a survival world |
+| =server.power.failures_creative= | forgiving | in a creative world |
+| =server.computers.need_power= | true | computers run only while powered |
+
+The numbers (every device's voltage, watts, ratings) are data: =data/power.yaml=. A mod may add devices there.

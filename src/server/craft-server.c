@@ -730,6 +730,8 @@ configure_computers(
 	memset(l, 0, sizeof(*l));
 	l->instructions = (guint64)craft_config_get_int(self->config, "server.computers.instructions_per_tick");
 	self->computer_region_budget_us = (gint64)craft_config_get_int(self->config, "server.computers.region_budget_ms") * 1000;
+	l->needs_power = craft_config_get_boolean(self->config, "server.computers.need_power") &&
+	                 craft_config_get_boolean(self->config, "server.power.enabled");
 	l->memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
 	l->disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
 
@@ -1032,6 +1034,7 @@ open_world(
 		return FALSE;
 	craft_fluids_init(self);
 	craft_grid_init(self);
+	craft_power_init(self);
 	g_mutex_init(&self->computer_ids_lock);
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
 	configure_computers(self);
@@ -4017,6 +4020,7 @@ craft_server_finalize(
 	g_clear_pointer(&self->commands, g_hash_table_unref);
 	g_clear_object(&self->block_data);
 	craft_grid_clear(self);
+	craft_power_clear(self);
 	if (self->computer_ids != NULL)
 	{
 		g_clear_pointer(&self->computer_ids, g_hash_table_unref);

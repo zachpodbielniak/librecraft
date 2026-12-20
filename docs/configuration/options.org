@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.24.0
+#+version: 0.25.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -266,6 +266,14 @@ Water, lava and crude oil are simulated: each cell holds an amount that falls, s
 
 - =server.fluids.max_cells_per_tick= (integer, 64 to 1048576, default =8192=, restart) :: Fluid cells each tick region updates per tick at most. A flood beyond this slows down instead of slowing the server.
 
+** =server.power=
+
+Electricity (data/power.yaml; docs/gameplay/power): generators, solar panels, wind turbines, batteries, inverters and the rest, joined by wires into networks the server solves every tick.
+
+- =server.power.enabled= (boolean, default =true=, restart) :: Simulate electricity. Off, no network is solved: machines that need power (pumpjacks, refineries, lamps) stay off and computers run without it.
+- =server.power.failures_survival= (choice: forgiving|damage|harsh, default =damage=) :: What miswiring does in a survival world: forgiving (overloads brown out, wrong voltages and AC/DC simply do not work), damage (an overloaded wire without a breaker melts after two seconds; a device fed more than 110 % of its voltage burns out and leaves scrap) or harsh (as damage, and burning devices and overloaded high-voltage lines explode).
+- =server.power.failures_creative= (choice: forgiving|damage|harsh, default =forgiving=) :: The same for a creative world.
+
 ** =server.computers=
 
 Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more.
@@ -276,6 +284,7 @@ Programmable in-game computers. Programs run on the server in a sandbox with not
 - =server.computers.tallow_enabled= (boolean, default =true=) :: Allow tallow computers.
 - =server.computers.crispy_enabled= (boolean, default =false=, *security*) :: Allow crispy computers: native C with this server's full privileges, no sandbox. Every player who can place a computer can then run any code on the server. Clients are warned before joining.
 - =server.computers.instructions_per_tick= (integer, 1000 to 100000000, default =100000=) :: Instructions one computer may run per tick before it is paused until the next.
+- =server.computers.need_power= (boolean, default =true=) :: Computers run only while powered (100-250 V AC, 120 W; data/power.yaml), like any other device; a program waits while the power is out and carries on when it is back. Off, they run without power (as before 0.25).
 - =server.computers.region_budget_ms= (integer, 0 to 1000, default =20=) :: Milliseconds of each tick (50 ms at 20 ticks a second) all the computers of one tick region may use together. Past it the rest wait for the next tick, starting one further along each tick so none waits for good; 0 for no limit (one busy region could then lag the server).
 - =server.computers.max_memory= (integer, 65536 to 1073741824, default =1048576=) :: Bytes of memory one computer may use.
 - =server.computers.max_disk= (integer, 0 to 1073741824, default =2097152=) :: Bytes of files one computer may store.

@@ -75,6 +75,8 @@ struct _CraftComputer
 	gchar             *native_cache;   /* (nullable) where crispy programs are compiled */
 	CraftComputerLimits limits;        /* its string fields are not used: see the copies above */
 	guint64       deferred;            /* ticks its program waited for the region's budget */
+	CraftPowerFlow power;              /* what its power supply got last tick */
+	gboolean      unpowered;           /* waiting for power (said so on its screen) */
 	CraftComputerRuntime runtime;      /* what it runs (saved) */
 	gboolean           runtime_set;    /* chosen (or loaded), not just the default */
 	gboolean           running;        /* the program paused mid-run and goes on next tick */
@@ -104,7 +106,91 @@ struct _CraftComputer
 	guint              transmits;      /* modem sends this tick */
 };
 
-G_DEFINE_FINAL_TYPE(CraftComputer, craft_computer, CRAFT_TYPE_BLOCK_ENTITY)
+static void craft_computer_power_init (CraftPowerDeviceInterface *iface);
+
+G_DEFINE_FINAL_TYPE_WITH_CODE(CraftComputer, craft_computer, CRAFT_TYPE_BLOCK_ENTITY,
+                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_POWER_DEVICE, craft_computer_power_init))
+
+/* ── power (0.25): a load of data/power.yaml's "computer" ────────────── */
+
+static const CraftPowerSpec *
+computer_spec(void)
+{
+	CraftPowerTable *table = craft_power_table_get_default();
+
+	return (table != NULL) ? craft_power_table_get_spec(table, "computer") : NULL;
+}
+
+static guint
+computer_ports(
+	CraftPowerDevice *dev,
+	CraftPowerPort   *ports
+){
+	const CraftPowerSpec *spec = computer_spec();
+
+	(void)dev;
+	if (spec == NULL)
+		return 0;
+	memset(ports, 0, sizeof(CraftPowerPort) * 2);
+	ports[0].role = CRAFT_POWER_ROLE_LOAD;
+	ports[0].current = spec->current;
+	ports[0].min_voltage = spec->min_voltage;
+	ports[0].max_voltage = spec->max_voltage;
+	ports[0].faces = CRAFT_POWER_FACES_ALL;
+	return 1;
+}
+
+/* its watts while on, nothing while off */
+static gdouble
+computer_want(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
+){
+	const CraftPowerSpec *spec = computer_spec();
+
+	(void)port;
+	(void)dt;
+	return (spec != NULL && CRAFT_COMPUTER(dev)->on) ? spec->watts : 0.0;
+}
+
+static void
+computer_settle(
+	CraftPowerDevice     *dev,
+	guint                 port,
+	const CraftPowerFlow *flow,
+	gdouble               dt
+){
+	(void)port;
+	(void)dt;
+	CRAFT_COMPUTER(dev)->power = *flow;
+}
+
+static void
+craft_computer_power_init(
+	CraftPowerDeviceInterface *iface
+){
+	iface->get_ports = computer_ports;
+	iface->want = computer_want;
+	iface->settle = computer_settle;
+}
+
+/*
+ * powered:
+ *
+ * Whether the computer may run this tick: it got 90 % of its watts, or
+ * the server does not ask computers for power, or there is no power table.
+ */
+static gboolean
+powered(
+	CraftComputer *self
+){
+	const CraftPowerSpec *spec = computer_spec();
+
+	if (!self->limits.needs_power || spec == NULL || spec->watts <= 0.0)
+		return TRUE;
+	return self->power.given >= spec->watts * 0.9;
+}
 
 /* ── the runtime interface ───────────────────────────────────────────── */
 
@@ -401,6 +487,26 @@ craft_computer_tick(
 		return;
 	}
 
+	/* without power the program waits (a boot too), and carries on when it is back */
+	if (!powered(self))
+	{
+		if (!self->unpowered)
+		{
+			self->unpowered = TRUE;
+			if (self->vm != NULL)
+				term_line(self, "-- power lost: waiting --");
+			self->screen_dirty = TRUE;
+		}
+		self->ctx = NULL;
+		if (self->screen_dirty)
+		{
+			self->screen_dirty = FALSE;
+			craft_block_entity_changed(entity);
+		}
+		return;
+	}
+	self->unpowered = FALSE;
+
 	/* 1. start (or restart) */
 	if (self->vm == NULL)
 		boot(self);
@@ -623,7 +729,35 @@ craft_computer_peripheral_call(
 			return NULL;
 		}
 		craft_block_entity_set_enabled(e, g_variant_get_boolean(args));
+		/* a tripped breaker (or a switch) is reset (switched) by it too */
+		if (CRAFT_IS_POWER_UNIT(e))
+			craft_power_unit_set_on(CRAFT_POWER_UNIT(e), g_variant_get_boolean(args));
 		return NULL;
+	}
+	if (g_strcmp0(method, "getPower") == 0 && CRAFT_IS_POWER_UNIT(e))
+	{
+		CraftPowerUnit *u = CRAFT_POWER_UNIT(e);
+		const CraftPowerSpec *spec = craft_power_unit_get_spec(u);
+		CraftPowerFlow in;
+		CraftPowerFlow out;
+		GVariantBuilder info;
+
+		craft_power_unit_get_flow(u, 0, &in);
+		craft_power_unit_get_flow(u, 1, &out);
+		g_variant_builder_init(&info, G_VARIANT_TYPE("a{sv}"));
+		g_variant_builder_add(&info, "{sv}", "device", g_variant_new_string(spec->label));
+		g_variant_builder_add(&info, "{sv}", "voltage", g_variant_new_double(in.voltage));
+		g_variant_builder_add(&info, "{sv}", "input", g_variant_new_double(in.given));
+		g_variant_builder_add(&info, "{sv}", "output", g_variant_new_double(in.taken + out.taken));
+		g_variant_builder_add(&info, "{sv}", "rated", g_variant_new_double(spec->watts));
+		g_variant_builder_add(&info, "{sv}", "fault",
+		                      g_variant_new_string(craft_power_fault_to_string(in.fault != CRAFT_POWER_FAULT_NONE ? in.fault
+		                                                                                                         : out.fault)));
+		g_variant_builder_add(&info, "{sv}", "charge", g_variant_new_double(craft_power_unit_get_charge(u)));
+		g_variant_builder_add(&info, "{sv}", "setting", g_variant_new_double(craft_power_unit_get_setting(u)));
+		g_variant_builder_add(&info, "{sv}", "on", g_variant_new_boolean(craft_power_unit_is_on(u)));
+		g_variant_builder_add(&info, "{sv}", "kwh", g_variant_new_double(craft_power_unit_get_metered(u) / 1000.0));
+		return g_variant_ref_sink(g_variant_builder_end(&info));
 	}
 	if (g_strcmp0(method, "getItems") == 0)
 	{

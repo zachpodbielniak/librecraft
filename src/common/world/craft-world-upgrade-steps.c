@@ -531,6 +531,123 @@ upgrade_7_to_8(
 	return lrg_voxel_region_store_flush(store, error);
 }
 
+/* ── format 8 → 9 ────────────────────────────────────────────────────── */
+
+/* one format 8 block entity's state in format 9 (@kind may change) */
+static GVariant *
+power_state(
+	const gchar  *kind,
+	GVariant     *state,
+	const gchar **out_kind
+){
+	GVariantDict d;
+	guint burn = 0;
+
+	*out_kind = kind;
+	g_variant_dict_init(&d, state);
+	/* the pumpjack's and refinery's "energy" store is gone: they draw watts */
+	g_variant_dict_remove(&d, "energy");
+	if (g_strcmp0(kind, "combustion_generator") == 0)
+	{
+		/* the generator is a power unit: the fuel burning becomes heat in hand */
+		*out_kind = "power_unit";
+		if (g_variant_dict_lookup(&d, "burn", "u", &burn))
+			g_variant_dict_insert(&d, "heat-j", "d", (gdouble)burn * 15000.0);
+		g_variant_dict_remove(&d, "burn");
+		g_variant_dict_remove(&d, "burn-total");
+	}
+	return g_variant_dict_end(&d);
+}
+
+/*
+ * upgrade_8_to_9:
+ *
+ * Format 9 (0.25) has electricity: the combustion generator's block entity
+ * is a power unit (kind "power_unit", the fuel it was burning kept as heat
+ * in hand, its "E" store dropped), and the pumpjack and refinery lose
+ * their "energy" store (they draw watts from a network).  Only blockdata/
+ * changes; anything this step does not understand is carried over.
+ */
+static gboolean
+upgrade_8_to_9(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *dir = g_build_filename(ctx->world_dir, "blockdata", NULL);
+	g_autoptr(GDir) d = g_dir_open(dir, 0, NULL);
+	const gchar *name;
+
+	(void)user_data;
+	while (d != NULL && (name = g_dir_read_name(d)) != NULL)
+	{
+		g_autofree gchar *path = NULL;
+		g_autofree gchar *contents = NULL;
+		gsize length;
+		g_autoptr(GBytes) bytes = NULL;
+		g_autoptr(GVariant) root = NULL;
+		g_autoptr(GVariant) written = NULL;
+		GVariantBuilder sections;
+		GVariantIter iter;
+		gint cx;
+		gint cy;
+		gint cz;
+		GVariant *chunk;
+
+		if (!g_str_has_suffix(name, ".gvariant"))
+			continue;
+		path = g_build_filename(dir, name, NULL);
+		if (!g_file_get_contents(path, &contents, &length, error))
+			return FALSE;
+		bytes = g_bytes_new_take(g_steal_pointer(&contents), length);
+		root = g_variant_ref_sink(g_variant_new_from_bytes(G_VARIANT_TYPE("a((iii)v)"), bytes, FALSE));
+		if (!g_variant_is_normal_form(root))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "%s: damaged block data", path);
+			return FALSE;
+		}
+		g_variant_builder_init(&sections, G_VARIANT_TYPE("a((iii)v)"));
+		g_variant_iter_init(&iter, root);
+		while (g_variant_iter_next(&iter, "((iii)v)", &cx, &cy, &cz, &chunk))
+		{
+			g_autoptr(GVariant) owned = chunk;
+			g_autoptr(GVariant) entities = NULL;
+			g_autoptr(GVariant) ticks = NULL;
+			GVariantBuilder be;
+			GVariantIter ei;
+			gint x;
+			gint y;
+			gint z;
+			const gchar *kind;
+			GVariant *state;
+
+			if (!g_variant_is_of_type(owned, G_VARIANT_TYPE(CRAFT_BLOCK_DATA_TYPE_STRING)))
+			{
+				g_variant_builder_add(&sections, "((iii)v)", cx, cy, cz, owned);
+				continue;
+			}
+			entities = g_variant_get_child_value(owned, 0);
+			ticks = g_variant_get_child_value(owned, 1);
+			g_variant_builder_init(&be, G_VARIANT_TYPE("a(iiisa{sv})"));
+			g_variant_iter_init(&ei, entities);
+			while (g_variant_iter_next(&ei, "(iii&s@a{sv})", &x, &y, &z, &kind, &state))
+			{
+				g_autoptr(GVariant) old_state = state;
+				const gchar *new_kind = kind;
+				GVariant *now = power_state(kind, old_state, &new_kind);
+
+				g_variant_builder_add(&be, "(iiis@a{sv})", x, y, z, new_kind, now);
+			}
+			g_variant_builder_add(&sections, "((iii)v)", cx, cy, cz,
+			                      g_variant_new("(@a(iiisa{sv})@a(iiiu))", g_variant_builder_end(&be), ticks));
+		}
+		written = g_variant_ref_sink(g_variant_builder_end(&sections));
+		if (!g_file_set_contents(path, g_variant_get_data(written), (gssize)g_variant_get_size(written), error))
+			return FALSE;
+	}
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -556,4 +673,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_6_to_7, NULL, NULL);
 	craft_world_upgrader_add_step(self, 7, "turn the old flowing water and lava into simulated fluid",
 	                              upgrade_7_to_8, NULL, NULL);
+	craft_world_upgrader_add_step(self, 8, "make the combustion generator a power unit and drop the old energy stores",
+	                              upgrade_8_to_9, NULL, NULL);
 }

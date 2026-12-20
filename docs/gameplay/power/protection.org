@@ -1,0 +1,39 @@
+#+title: Protection and control
+#+description: Breakers, fuses, switches, daylight switches, meters, and what miswiring does in each failure mode
+#+categories: librecraft docs gameplay power
+#+authors: Zach Podbielniak
+#+created: 2026-12-20T13:30:00-0500
+#+updated: 2026-12-20T13:30:00-0500
+#+version: 0.25.0
+
+* Protection and control
+:PROPERTIES:
+:CUSTOM_ID: protection
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Electricity]]* > Protection and control
+
+All of these pass power from their *back* to their *front*, at the voltage and current of the back's network.
+
+| Device | Does | Use (empty hand) | Wrench |
+|-+-+-+-|
+| Circuit breaker | trips (opens) when its output is asked for more than its rating for a second | reset / switch | rating: 30, 60, 100, 200, 15 A |
+| Fuse | blows at once on overload, for good | says whether it is blown | rating: 30, 100, 10 A |
+| Switch | passes while on | switch | — |
+| Daylight switch | passes from dusk (12500) to dawn (23500): street lights | — | — |
+| Power meter | passes and counts: watts now, kWh in all (a computer can read it) | — | — |
+
+A tripped breaker or blown fuse passes nothing until reset (a breaker) or broken and replaced (a fuse). Rate a breaker at or below the wire it protects: 30 A for AC wire.
+
+** What miswiring does
+Set per world game mode: =server.power.failures_survival= (default =damage=) and =server.power.failures_creative= (default =forgiving=).
+
+| Mistake | forgiving | damage | harsh |
+|-+-+-+-|
+| more current than the wire's ampacity | held to the ampacity (a brownout) | the wire heats; after two seconds one of its blocks melts (gone) | as damage; a high-voltage line (over 1 kV) explodes |
+| a voltage over the wire's insulation | network dead | the wire melts | as damage, with explosions over 1 kV |
+| over 110 % of a device's voltage | it does not run | it burns out, leaving electronic scrap | it burns out with a bang |
+| under 90 % of its lowest voltage | does not run | does not run | does not run |
+| AC on a DC device or the other way | does not run | does not run | does not run |
+| sources on one network disagree | network dead | network dead | network dead |
+
+A breaker between a source and its wire stops overloads before they melt anything: it trips after a second, the wire takes two.

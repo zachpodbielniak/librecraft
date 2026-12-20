@@ -1,4 +1,4 @@
-/* craft-machine.h - energy, fluids and the industrial machines
+/* craft-machine.h - fluids and the industrial machines
  *
  * Copyright (C) 2026 Zach Podbielniak
  * SPDX-License-Identifier: AGPL-3.0-or-later
@@ -15,50 +15,6 @@
 #include "craft-block-entity.h"
 
 G_BEGIN_DECLS
-
-/* ── energy ──────────────────────────────────────────────────────────── */
-
-#define CRAFT_TYPE_ENERGY_HANDLER (craft_energy_handler_get_type())
-G_DECLARE_INTERFACE(CraftEnergyHandler, craft_energy_handler, CRAFT, ENERGY_HANDLER, GObject)
-
-/**
- * CraftEnergyHandlerInterface:
- * @parent_iface: the parent interface
- * @insert: takes up to @amount units; returns how many it took (or would
- *   take, when @simulate)
- * @get_stored: the units it holds
- * @get_capacity: the most it can hold
- *
- * A block entity that stores energy.  Cables carry energy from producers
- * (which push it) to handlers that take it.
- */
-struct _CraftEnergyHandlerInterface
-{
-	GTypeInterface parent_iface;
-
-	guint (*insert)       (CraftEnergyHandler *self,
-	                       guint               amount,
-	                       gboolean            simulate);
-	guint (*get_stored)   (CraftEnergyHandler *self);
-	guint (*get_capacity) (CraftEnergyHandler *self);
-};
-
-guint
-craft_energy_handler_insert(
-	CraftEnergyHandler *self,
-	guint               amount,
-	gboolean            simulate
-);
-
-guint
-craft_energy_handler_get_stored(
-	CraftEnergyHandler *self
-);
-
-guint
-craft_energy_handler_get_capacity(
-	CraftEnergyHandler *self
-);
 
 /* ── fluids ──────────────────────────────────────────────────────────── */
 
@@ -134,9 +90,6 @@ craft_refining_table_get_ticks(
 
 /* ── the machines ────────────────────────────────────────────────────── */
 
-#define CRAFT_TYPE_GENERATOR (craft_generator_get_type())
-G_DECLARE_FINAL_TYPE(CraftGenerator, craft_generator, CRAFT, GENERATOR, CraftBlockEntity)
-
 #define CRAFT_TYPE_PUMPJACK (craft_pumpjack_get_type())
 G_DECLARE_FINAL_TYPE(CraftPumpjack, craft_pumpjack, CRAFT, PUMPJACK, CraftBlockEntity)
 
@@ -166,18 +119,31 @@ craft_tank_get_amount(
 /* the tick context, for machines (implemented by the server) */
 
 guint
-craft_entity_tick_push_energy(
-	CraftEntityTick  *ctx,
-	CraftBlockEntity *from,
-	guint             amount
-);
-
-guint
 craft_entity_tick_push_fluid(
 	CraftEntityTick  *ctx,
 	CraftBlockEntity *from,
 	const gchar      *fluid,
 	guint             amount
+);
+
+guint
+craft_entity_tick_take_fluid(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	const gchar     *fluid,
+	guint            want
+);
+
+gboolean
+craft_entity_tick_pour_fluid(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	const gchar     *fluid,
+	guint            amount
 );
 
 CraftSmeltingTable *

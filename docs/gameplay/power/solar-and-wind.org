@@ -1,0 +1,33 @@
+#+title: Solar and wind
+#+description: Solar panels, the wind turbine build, and charge controllers into batteries
+#+categories: librecraft docs gameplay power
+#+authors: Zach Podbielniak
+#+created: 2026-12-20T13:30:00-0500
+#+updated: 2026-12-20T13:30:00-0500
+#+version: 0.25.0
+
+* Solar and wind
+:PROPERTIES:
+:CUSTOM_ID: renewables
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Electricity]]* > Solar and wind
+
+Both make DC at a voltage that wanders with the sun and the wind, so they feed a *charge controller*, which charges batteries at a steady voltage.
+
+** Solar panels
+- 400 W at noon in full sun, 40 V DC; nothing at night. Output follows the sun's height: the sine of the time of day from sunrise (0) through noon (6000) to sunset (12000).
+- Only under open sky: any block within 48 above it shades it completely.
+- Recipe: three solar cells (glass, sand and copper) over aluminium and a circuit board.
+- Wire panels together with DC wire: every panel on one wire adds up (ten panels: 4 kW). Run that wire into the *back* of a charge controller.
+
+** The wind turbine
+The biggest build in the game:
+1. A *tower*: at least eight *wind turbine tower* blocks stacked straight up (steel and copper, two per craft). Higher is better: the wind grows with height (the 1/7 power law from 10 m).
+2. The *wind turbine* (nacelle) on top: steel, motors and a circuit board.
+3. Three *turbine blades* (aluminium) in the nacelle's slots.
+4. DC wire from the *foot* of the tower (the tower carries the turbine's cable) to a charge controller.
+
+It gives up to 6 kW at 48 V DC: nothing below 3 m/s of wind at the hub, rising with the cube of the wind to full power at 12 m/s, and nothing above 25 m/s (it stops itself in a storm). The wind rises and falls over the day; its window shows the wind at the hub, the tower's height and the blades. The weather (a later version) will drive it too.
+
+** Charge controllers
+An MPPT controller (97 % efficient, up to 6 kW): its *back* takes 15-150 V DC from panels or a turbine, its *front* charges batteries at 48, 24 or 12 V (the wrench cycles it). When the batteries are full it takes nothing, so nothing is wasted. Set it to the batteries' voltage, or the network is in conflict.

@@ -321,6 +321,65 @@ test_region_budget(
 	g_assert_cmpuint(craft_computer_get_id(f->computer), ==, 0x1234abcd);
 }
 
+/*
+ * power (0.25): a computer that needs it waits without it (no boot, no
+ * program), boots once powered, and its program waits again when the
+ * power goes, saying so on its screen
+ */
+static void
+test_needs_power(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autofree gchar *rom = g_build_filename(craft_get_data_dir(), "computers", "rom", NULL);
+	g_autofree gchar *dark = NULL;
+	g_autofree gchar *lit = NULL;
+	g_autofree gchar *lost = NULL;
+	CraftComputerLimits limits;
+	CraftPowerFlow flow;
+	CraftPowerPort ports[2];
+	guint i;
+
+	(void)data;
+	memset(&limits, 0, sizeof(limits));
+	limits.instructions = 100000;
+	limits.memory = 1 << 20;
+	limits.disk = 16384;
+	limits.runtimes = CRAFT_COMPUTER_RUNTIME_LUA;
+	limits.default_runtime = CRAFT_COMPUTER_RUNTIME_LUA;
+	limits.needs_power = TRUE;
+	craft_computer_configure(f->computer, f->world, rom, &limits);
+
+	/* a 100-250 V AC load of 120 W, wanting nothing while off */
+	g_assert_cmpuint(craft_power_device_get_ports(CRAFT_POWER_DEVICE(f->computer), ports), ==, 1);
+	g_assert_cmpint(ports[0].current, ==, CRAFT_POWER_AC);
+	g_assert_cmpfloat(ports[0].min_voltage, ==, 100.0);
+	g_assert_cmpfloat(craft_power_device_want(CRAFT_POWER_DEVICE(f->computer), 0, 0.05), ==, 0.0);
+	craft_computer_turn_on(f->computer);
+	g_assert_cmpfloat(craft_power_device_want(CRAFT_POWER_DEVICE(f->computer), 0, 0.05), ==, 120.0);
+
+	for (i = 0; i < 5; i++)
+		craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+	dark = craft_computer_get_screen(f->computer);
+	g_assert_null(strstr(dark, "librecraft BIOS"));
+
+	memset(&flow, 0, sizeof(flow));
+	flow.given = 120.0;
+	flow.voltage = 240.0;
+	craft_power_device_settle(CRAFT_POWER_DEVICE(f->computer), 0, &flow, 0.05);
+	for (i = 0; i < 5; i++)
+		craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+	lit = craft_computer_get_screen(f->computer);
+	g_assert_nonnull(strstr(lit, "librecraft BIOS"));
+
+	/* a brownout to half its watts is not enough */
+	flow.given = 60.0;
+	craft_power_device_settle(CRAFT_POWER_DEVICE(f->computer), 0, &flow, 0.05);
+	craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+	lost = craft_computer_get_screen(f->computer);
+	g_assert_nonnull(strstr(lost, "power lost"));
+}
+
 /* the hook's error cannot be caught: pcall/coroutine.resume rethrow it once the budget is gone */
 static void
 test_uncatchable_budget(
@@ -1470,5 +1529,6 @@ main(
 	g_test_add("/computer/tallow-queue-event-bounded", Fixture, NULL, setup, test_tallow_queue_event_bounded, teardown);
 	g_test_add("/computer/tallow-shell", Fixture, NULL, setup, test_tallow_shell, teardown);
 	g_test_add("/computer/region-budget", Fixture, NULL, setup, test_region_budget, teardown);
+	g_test_add("/computer/needs-power", Fixture, NULL, setup, test_needs_power, teardown);
 	return g_test_run();
 }

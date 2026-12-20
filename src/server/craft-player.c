@@ -762,6 +762,42 @@ handle_use_block(
 		return;
 	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	name = lrg_voxel_block_registry_get_name(self->registry, id);
+
+	/* electricity: a multimeter reads a network, a wrench sets a device,
+	 * an empty hand flips a switch or resets a breaker */
+	if (craft_power_is_power_block(self, id))
+	{
+		g_autofree gchar *line = NULL;
+		CraftBlockEntity *pbe = NULL;
+
+		if (held != NULL && g_strcmp0(held->name, "multimeter") == 0)
+		{
+			line = craft_power_describe_at(self, region, x, y, z);
+			if (line == NULL)
+				line = g_strdup("Not on a network: no wire touches it here.");
+		}
+		else
+		{
+			pbe = craft_region_ensure_block_entity(self, region, x, y, z);
+			if (pbe != NULL && CRAFT_IS_POWER_DEVICE(pbe))
+			{
+				if (held != NULL && g_strcmp0(held->name, "wrench") == 0)
+				{
+					line = craft_power_device_configure(CRAFT_POWER_DEVICE(pbe));
+					if (line == NULL)
+						line = g_strdup("Nothing to set on this.");
+				}
+				else if (held == NULL)
+					line = craft_power_device_toggle(CRAFT_POWER_DEVICE(pbe));
+			}
+		}
+		if (line != NULL)
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+			return;
+		}
+	}
+
 	if (g_strcmp0(name, "crafting_table") == 0)
 	{
 		craft_player_return_grid(self, region, s);

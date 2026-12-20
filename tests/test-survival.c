@@ -43,6 +43,8 @@ world_setup(
 	/* no surprise visitors: tests summon what they need */
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
+	/* the computer tests are about programs; powering a computer is test_power_grid's */
+	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
 	w->server = craft_server_new(w->config, w->dir);
 	craft_server_set_owner(w->server, "Hero");
 	g_assert_true(craft_server_start(w->server, FALSE, &error));
@@ -849,6 +851,147 @@ type_line(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", "enter"));
 }
 
+/*
+ * electricity end to end (0.25): a solar panel on DC wire into a charge
+ * controller (which holds the panel's voltage) lights an LED lamp at noon
+ * (its state's lit bit reaches the client) and not at night; cutting the
+ * wire puts it out
+ */
+static void
+test_power_grid(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z + 3;
+	g_autofree gchar *panel = g_strdup_printf("/fill %d 65 %d %d 65 %d solar_panel", x, z, x, z);
+	g_autofree gchar *wire = g_strdup_printf("/fill %d 65 %d %d 65 %d dc_wire", x + 1, z, x + 3, z);
+	g_autofree gchar *ctl = g_strdup_printf("/fill %d 65 %d %d 65 %d charge_controller east", x + 2, z, x + 2, z);
+	g_autofree gchar *lamp = g_strdup_printf("/fill %d 65 %d %d 65 %d led_lamp", x + 4, z, x + 4, z);
+	g_autofree gchar *cut = g_strdup_printf("/fill %d 65 %d %d 65 %d air", x + 1, z, x + 1, z);
+
+	(void)data;
+	command(w, "/time set 6000");
+	command(w, panel);
+	command(w, wire);
+	command(w, ctl);
+	command(w, lamp);
+	BOT_WAIT(b, bot_block(b, x + 4, 65, z) == (gint)ITEM("led_lamp"));
+	BOT_WAIT(b, (bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+	g_assert_cmpuint(bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+	/* night: the panel gives nothing */
+	command(w, "/time set 18000");
+	BOT_WAIT(b, (bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING) == 0);
+	g_assert_cmpuint(bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+	/* day again, then the wire cut */
+	command(w, "/time set 6000");
+	BOT_WAIT(b, (bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+	command(w, cut);
+	BOT_WAIT(b, (bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING) == 0);
+	g_assert_cmpuint(bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+}
+
+/* the window of the device at (x, y, z) as text, for messages and checks */
+static gchar *
+window_text(
+	World       *w,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	Bot *b = w->bot;
+	guint before = b->container_updates;
+	g_autofree gchar *tp = g_strdup_printf("/tp %d %d %d", x, y + 1, z - 2);
+
+	/* within reach of it first */
+	command(w, tp);
+	bot_pump(b, 200);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, (gdouble)y + 1.0, z - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, y, z));
+	BOT_WAIT(b, b->container_updates > before && b->container_props != NULL);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	return g_variant_print(b->container_props, FALSE);
+}
+
+/*
+ * a renewable chain at night (0.25): a wind turbine on a 12-section tower
+ * (its blades put in) and solar panels, through a charge controller into
+ * 48 V batteries, then an inverter to 240 V AC lighting floodlights and an
+ * LED lamp, and a computer
+ */
+static void
+test_power_chain(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint y = 65;
+	gint z = w->z + 4;
+	static const struct { gint dx0; gint dy0; gint dx1; gint dy1; const gchar *what; } build[] = {
+		{ 0, 0, 0, 11, "wind_tower" }, { 0, 12, 0, 12, "wind_turbine" },
+		{ 1, 0, 3, 0, "dc_wire" }, { 1, 1, 3, 1, "solar_panel" },
+		{ 4, 0, 4, 0, "charge_controller east" },
+		{ 5, 0, 7, 0, "dc_wire" }, { 6, 1, 6, 1, "lead_acid_battery" },
+		{ 8, 0, 8, 0, "inverter east" },
+		{ 9, 0, 16, 0, "cable" }, { 10, 1, 10, 1, "floodlight" }, { 13, 1, 13, 1, "led_lamp" },
+	};
+	g_autofree gchar *blades = g_strdup_printf("/put %d %d %d turbine_blade 3", x, y + 12, z);
+	guint i;
+
+	(void)data;
+	command(w, "/time set 18000");
+	for (i = 0; i < G_N_ELEMENTS(build); i++)
+	{
+		g_autofree gchar *line = g_strdup_printf("/fill %d %d %d %d %d %d %s", x + build[i].dx0, y + build[i].dy0, z,
+		                                         x + build[i].dx1, y + build[i].dy1, z, build[i].what);
+
+		command(w, line);
+	}
+	BOT_WAIT(b, bot_block(b, x + 13, y + 1, z) == (gint)ITEM("led_lamp"));
+	command(w, blades);
+	bot_pump(b, 2000);
+	{
+		g_autofree gchar *wind = window_text(w, x, y + 12, z);
+		g_autofree gchar *ctl = window_text(w, x + 4, y, z);
+		g_autofree gchar *bat = window_text(w, x + 6, y + 1, z);
+		g_autofree gchar *inv = window_text(w, x + 8, y, z);
+		g_autofree gchar *lamp = window_text(w, x + 10, y + 1, z);
+
+		g_test_message("wind: %s", wind);
+		g_test_message("controller: %s", ctl);
+		g_test_message("battery: %s", bat);
+		g_test_message("inverter: %s", inv);
+		g_test_message("floodlight: %s", lamp);
+	}
+	BOT_WAIT(b, (bot_state(b, x + 10, y + 1, z) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+	g_assert_cmpuint(bot_state(b, x + 10, y + 1, z) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+	g_assert_cmpuint(bot_state(b, x + 13, y + 1, z) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+
+	/* a computer beside the battery reads it, and switches the inverter off and on */
+	{
+		g_autofree gchar *pc = g_strdup_printf("/fill %d %d %d %d %d %d computer", x + 5, y + 1, z, x + 5, y + 1, z);
+
+		command(w, pc);
+		BOT_WAIT(b, bot_block(b, x + 5, y + 1, z) == (gint)ITEM("computer"));
+		g_free(window_text(w, x + 5, y + 1, z));
+		open_container(b, x + 5, y + 1, z, "computer");
+		BOT_WAIT(b, screen_has(b, "Type 'help'"));
+		type_line(b, "=peripheral.call('east', 'getPower').voltage");
+		{
+			guint n;
+
+			for (n = 0; n < 400 && !screen_has(b, "\n48"); n++)
+				bot_pump(b, 25);
+		}
+		if (!screen_has(b, "\n48"))
+			g_test_message("screen: %s", screen_of(b));
+		g_assert_true(screen_has(b, "\n48"));
+	}
+}
+
 /* a computer sees the tank beside it and switches it off */
 static void
 test_computer(
@@ -1264,6 +1407,8 @@ main(
 	g_test_add("/survival/fluids", World, NULL, world_setup, test_fluids, world_teardown);
 	g_test_add("/survival/oil", World, NULL, world_setup, test_oil, world_teardown);
 	g_test_add("/survival/computer", World, NULL, world_setup, test_computer, world_teardown);
+	g_test_add("/survival/power-grid", World, NULL, world_setup, test_power_grid, world_teardown);
+	g_test_add("/survival/power-chain", World, NULL, world_setup, test_power_chain, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

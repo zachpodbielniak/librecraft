@@ -1,0 +1,29 @@
+#+title: Conversion
+#+description: Inverters, rectifiers, transformers and DC-DC converters: crossing between AC and DC and between voltages
+#+categories: librecraft docs gameplay power
+#+authors: Zach Podbielniak
+#+created: 2026-12-20T13:30:00-0500
+#+updated: 2026-12-20T13:30:00-0500
+#+version: 0.25.0
+
+* Conversion
+:PROPERTIES:
+:CUSTOM_ID: conversion
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Electricity]]* > Conversion
+
+Converters join two networks: power goes in at the *back* (a load on that network) and out at the *front* (a source on the other, setting its voltage). They turn to face you when placed. Between the two sides is one tick of storage, so what comes out is what went in a tick earlier, times the efficiency.
+
+| Device | In (back) | Out (front) | Rating | Efficiency |
+|-+-+-+-+-|
+| Inverter | 10-60 V DC | 240 or 120 V AC | 5 kW | 93 % |
+| Rectifier (charger) | 100-250 V AC | 48, 24 or 12 V DC | 3 kW | 90 % |
+| Transformer | 100 V - 11 kV AC | 480, 240, 120 V or 10 kV AC | 100 kW | 98 % |
+| DC-DC converter | 10-60 V DC | 12, 24 or 48 V DC | 2 kW | 95 % |
+| Charge controller | 15-150 V DC | 48, 24 or 12 V DC | 6 kW | 97 % |
+
+The wrench cycles the output setting (the first is the default). Examples:
+- *Batteries to the house*: 48 V batteries → inverter (240 V) → AC wire → lamps, computer, furnace.
+- *Charging from the grid*: AC wire → rectifier (48 V) → DC wire with the batteries.
+- *A 480 V refinery from a 240 V generator*: not needed (the refinery's motor runs on 200-500 V), but a transformer stepping up to 480 V halves the current on long runs and lets industrial cable carry 96 kW.
+- *Distance*: transformer to 10 kV → high-voltage line → transformer to 240 V at the far end.

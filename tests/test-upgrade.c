@@ -725,6 +725,117 @@ test_v5_unknown_and_named(void)
 	rm_rf(root);
 }
 
+/*
+ * format 8 (0.20 .. 0.24): electricity (0.25) makes the combustion
+ * generator a power unit (its burning fuel kept as heat) and drops the old
+ * "energy" stores; other entities and odd chunks pass through
+ */
+static void
+test_real_v8_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v8world", NULL);
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *contents = NULL;
+	g_autoptr(GVariant) section = NULL;
+	g_autoptr(GVariant) after = NULL;
+	g_autoptr(GError) error = NULL;
+	GVariantDict gen;
+	GVariantDict jack;
+	GVariantDict chest;
+	GVariantBuilder ents;
+	GVariantBuilder root_b;
+	gsize length;
+	guint checked = 0;
+	gsize i;
+
+	g_variant_dict_init(&gen, NULL);
+	g_variant_dict_insert(&gen, "energy", "u", 900u);
+	g_variant_dict_insert(&gen, "burn", "u", 100u);
+	g_variant_dict_insert(&gen, "burn-total", "u", 1600u);
+	g_variant_dict_init(&jack, NULL);
+	g_variant_dict_insert(&jack, "energy", "u", 50u);
+	g_variant_dict_insert(&jack, "crude", "u", 1234u);
+	g_variant_dict_init(&chest, NULL);
+	g_variant_dict_insert(&chest, "note", "s", "untouched");
+	g_variant_builder_init(&ents, G_VARIANT_TYPE("a(iiisa{sv})"));
+	g_variant_builder_add(&ents, "(iiis@a{sv})", 1, 65, 1, "combustion_generator", g_variant_dict_end(&gen));
+	g_variant_builder_add(&ents, "(iiis@a{sv})", 2, 65, 1, "pumpjack", g_variant_dict_end(&jack));
+	g_variant_builder_add(&ents, "(iiis@a{sv})", 3, 65, 1, "chest", g_variant_dict_end(&chest));
+	g_variant_builder_init(&root_b, G_VARIANT_TYPE("a((iii)v)"));
+	g_variant_builder_add(&root_b, "((iii)v)", 0, 2, 0,
+	                      g_variant_new("(@a(iiisa{sv})@a(iiiu))", g_variant_builder_end(&ents),
+	                                    g_variant_new_array(G_VARIANT_TYPE("(iiiu)"), NULL, 0)));
+	g_variant_builder_add(&root_b, "((iii)v)", 5, 5, 5, g_variant_new_string("keep me"));
+	section = g_variant_ref_sink(g_variant_builder_end(&root_b));
+
+	write_file(world, "level.yaml",
+	           "format: 8\nname: \"v8world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.24.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/s.0.0.gvariant", "");
+	path = g_build_filename(world, "blockdata", "s.0.0.gvariant", NULL);
+	g_assert_true(g_file_set_contents(path, g_variant_get_data(section), (gssize)g_variant_get_size(section), NULL));
+
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(path, &contents, &length, NULL));
+	after = g_variant_ref_sink(g_variant_new_from_data(G_VARIANT_TYPE("a((iii)v)"), contents, length, FALSE, NULL, NULL));
+	for (i = 0; i < g_variant_n_children(after); i++)
+	{
+		g_autoptr(GVariant) chunk = g_variant_get_child_value(after, i);
+		g_autoptr(GVariant) boxed = g_variant_get_child_value(chunk, 1);
+		g_autoptr(GVariant) data = g_variant_get_variant(boxed);
+		g_autoptr(GVariant) entities = NULL;
+		gsize j;
+
+		if (g_variant_is_of_type(data, G_VARIANT_TYPE_STRING))
+		{
+			g_assert_cmpstr(g_variant_get_string(data, NULL), ==, "keep me");
+			checked++;
+			continue;
+		}
+		entities = g_variant_get_child_value(data, 0);
+		for (j = 0; j < g_variant_n_children(entities); j++)
+		{
+			g_autoptr(GVariant) state = NULL;
+			const gchar *kind = NULL;
+			gint x;
+			guint u = 0;
+			gdouble heat = 0.0;
+			const gchar *note = NULL;
+
+			g_variant_get_child(entities, j, "(iii&s@a{sv})", &x, NULL, NULL, &kind, &state);
+			g_assert_false(g_variant_lookup(state, "energy", "u", &u));
+			if (x == 1)
+			{
+				/* the generator: a power unit, 100 ticks of fuel kept as 1.5 MJ of heat */
+				g_assert_cmpstr(kind, ==, "power_unit");
+				g_assert_true(g_variant_lookup(state, "heat-j", "d", &heat));
+				g_assert_cmpfloat_with_epsilon(heat, 1.5e6, 1.0);
+				g_assert_false(g_variant_lookup(state, "burn", "u", &u));
+			}
+			else if (x == 2)
+			{
+				g_assert_cmpstr(kind, ==, "pumpjack");
+				g_assert_true(g_variant_lookup(state, "crude", "u", &u));
+				g_assert_cmpuint(u, ==, 1234);
+			}
+			else
+			{
+				g_assert_cmpstr(kind, ==, "chest");
+				g_assert_true(g_variant_lookup(state, "note", "&s", &note));
+				g_assert_cmpstr(note, ==, "untouched");
+			}
+			checked += 10;
+		}
+	}
+	g_assert_cmpuint(checked, ==, 31);
+	rm_rf(root);
+}
+
 /* saved contents load by name: an item that moved keeps its slot */
 static void
 test_contents_by_name(void)
@@ -779,6 +890,7 @@ main(
 	g_test_add_func("/upgrade/v5-unknown-and-named", test_v5_unknown_and_named);
 	g_test_add_func("/upgrade/real-v6-world", test_real_v6_world);
 	g_test_add_func("/upgrade/real-v7-world", test_real_v7_world);
+	g_test_add_func("/upgrade/real-v8-world", test_real_v8_world);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

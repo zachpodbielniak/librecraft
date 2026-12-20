@@ -1,0 +1,777 @@
+/* craft-power-grid.c - a tick region's electricity
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Each tick region keeps its own networks (CraftPowerGrid), on its own
+ * thread, like everything else in its shard:
+ *
+ *   1. Find them: when a wire or a device changed in the region (or once
+ *      a second anyway, which also covers chunks moving between regions),
+ *      every power device's ports are followed onto touching conductor
+ *      blocks and each run of touching wire carrying one current (AC or
+ *      DC; different kinds splice where they touch) is flooded (breadth
+ *      first, in loaded chunks of the region, at most 4096 blocks): one
+ *      network, at the limits of its weakest kind (the lowest insulation
+ *      and ampacity) and the average resistance of its blocks.  A
+ *      converter's back face is its input and its front its output, by the
+ *      block's facing.  Wind turbines count their tower, solar panels look
+ *      up for open sky (both cached here).
+ *   2. Tell the devices the daylight and wind (time of day; the weather
+ *      later) and solve every network (craft_power_solve()).
+ *   3. Deal with what went wrong, by server.power.failures_* for the
+ *      world's game mode: wire carrying more than its ampacity heats, and
+ *      after two seconds of it one of its blocks melts (in the harsh mode
+ *      a high-voltage one explodes); a device fed more than 110 % of its
+ *      voltage burns out (in the harsh mode with a bang) and leaves scrap;
+ *      a voltage over a wire's insulation melts the wire.  The forgiving
+ *      mode never breaks anything: the solver holds an overload to the
+ *      ampacity and wrong voltages simply do not run.
+ *
+ * Long networks that must reach across regions or into unloaded chunks
+ * (transmission lines, pipelines) are the global network's (a later
+ * version): a region's network stops at the region's edge.
+ */
+
+#include "craft-server-private.h"
+
+#include <math.h>
+#include <string.h>
+
+#define MAX_CONDUCTORS   (4096)
+#define REBUILD_TICKS    (20)
+#define HEAT_LIMIT       (2.0)     /* seconds-equivalent of overload before a block melts */
+#define SKY_REACH        (48)
+#define MAX_TOWER        (64)
+
+static const gint dirs[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+
+typedef struct
+{
+	const CraftPowerWire *wire;        /* the kind it was found from */
+	CraftPowerWire        mixed;       /* the limits it runs at: the weakest of its kinds */
+	GArray               *conductors;  /* (element-type gint64) block keys */
+	GArray               *nodes;       /* (element-type CraftPowerNode) */
+	GArray               *where;       /* (element-type gint64) each node's block key */
+	gdouble               heat;
+	guint                 id;
+	CraftPowerReport      report;
+} Network;
+
+struct _CraftPowerGrid
+{
+	gboolean    dirty;
+	guint64     built;        /* region tick it was built at */
+	GPtrArray  *networks;     /* (element-type Network) owned */
+	GHashTable *network_of;   /* conductor key → Network (unowned) */
+	GPtrArray  *devices;      /* (element-type CraftPowerDevice) refs: every device, for orphans */
+	GHashTable *placed;       /* CraftPowerDevice → port mask on a network */
+	GHashTable *tower;        /* CraftPowerUnit → tower height */
+	GHashTable *sky;          /* CraftPowerUnit → open sky (1/2) */
+	GHashTable *heat;         /* first conductor key → heat, kept across rebuilds */
+	guint       next_id;
+};
+
+static void
+network_free(
+	gpointer data
+){
+	Network *n = data;
+
+	g_array_unref(n->conductors);
+	g_array_unref(n->nodes);
+	g_array_unref(n->where);
+	g_free(n);
+}
+
+/**
+ * craft_power_grid_new: (skip)
+ *
+ * Returns: (transfer full): an empty grid for a region
+ */
+CraftPowerGrid *
+craft_power_grid_new(void)
+{
+	CraftPowerGrid *g = g_new0(CraftPowerGrid, 1);
+
+	g->dirty = TRUE;
+	g->networks = g_ptr_array_new_with_free_func(network_free);
+	g->network_of = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	g->devices = g_ptr_array_new_with_free_func(g_object_unref);
+	g->placed = g_hash_table_new(g_direct_hash, g_direct_equal);
+	g->tower = g_hash_table_new(g_direct_hash, g_direct_equal);
+	g->sky = g_hash_table_new(g_direct_hash, g_direct_equal);
+	g->heat = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
+	g->next_id = 1;
+	return g;
+}
+
+/**
+ * craft_power_grid_free: (skip)
+ * @g: (nullable): a grid
+ */
+void
+craft_power_grid_free(
+	CraftPowerGrid *g
+){
+	if (g == NULL)
+		return;
+	g_ptr_array_unref(g->networks);
+	g_hash_table_unref(g->network_of);
+	g_ptr_array_unref(g->devices);
+	g_hash_table_unref(g->placed);
+	g_hash_table_unref(g->tower);
+	g_hash_table_unref(g->sky);
+	g_hash_table_unref(g->heat);
+	g_free(g);
+}
+
+/**
+ * craft_power_grid_mark_dirty: (skip)
+ * @g: (nullable): a region's grid
+ *
+ * A wire or device changed: find the networks again before the next solve.
+ */
+void
+craft_power_grid_mark_dirty(
+	CraftPowerGrid *g
+){
+	if (g != NULL)
+		g->dirty = TRUE;
+}
+
+static gboolean
+loaded(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftChunkPos c;
+
+	craft_chunk_pos_from_block(x, y, z, &c);
+	return lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z);
+}
+
+static void
+key_to_pos(
+	gint64  key,
+	gint   *x,
+	gint   *y,
+	gint   *z
+);
+
+/* the wire a block is, or NULL */
+static const CraftPowerWire *
+wire_at(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 id;
+
+	if (!loaded(region, x, y, z))
+		return NULL;
+	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	return (id != LRG_VOXEL_AIR) ? g_hash_table_lookup(self->power_wire_of, GUINT_TO_POINTER(id)) : NULL;
+}
+
+/* floods the run of @wire from (x,y,z) into a new network */
+static Network *
+flood(
+	CraftServer          *self,
+	CraftTickRegion      *region,
+	CraftPowerGrid       *g,
+	const CraftPowerWire *wire,
+	gint                  x,
+	gint                  y,
+	gint                  z
+){
+	Network *n = g_new0(Network, 1);
+	guint head = 0;
+	gint64 key = craft_block_key(x, y, z);
+
+	gdouble ohms = wire->resistance;
+	gboolean mixed = FALSE;
+
+	n->wire = wire;
+	n->mixed = *wire;
+	n->conductors = g_array_new(FALSE, FALSE, sizeof(gint64));
+	n->nodes = g_array_new(FALSE, FALSE, sizeof(CraftPowerNode));
+	n->where = g_array_new(FALSE, FALSE, sizeof(gint64));
+	n->id = g->next_id++;
+	g_array_append_val(n->conductors, key);
+	g_hash_table_insert(g->network_of, g_memdup2(&key, sizeof(key)), n);
+	while (head < n->conductors->len && n->conductors->len < MAX_CONDUCTORS)
+	{
+		gint cx;
+		gint cy;
+		gint cz;
+		guint d;
+
+		key_to_pos(g_array_index(n->conductors, gint64, head++), &cx, &cy, &cz);
+		for (d = 0; d < 6; d++)
+		{
+			gint nx = cx + dirs[d][0];
+			gint ny = cy + dirs[d][1];
+			gint nz = cz + dirs[d][2];
+			gint64 nk = craft_block_key(nx, ny, nz);
+
+			const CraftPowerWire *other;
+
+			if (g_hash_table_contains(g->network_of, &nk) || (other = wire_at(self, region, nx, ny, nz)) == NULL ||
+			    other->current != wire->current)
+				continue;
+			/* a splice: the network runs at its weakest kind's limits */
+			if (other != wire)
+			{
+				mixed = TRUE;
+				n->mixed.max_voltage = MIN(n->mixed.max_voltage, other->max_voltage);
+				n->mixed.ampacity = MIN(n->mixed.ampacity, other->ampacity);
+			}
+			ohms += other->resistance;
+			g_array_append_val(n->conductors, nk);
+			g_hash_table_insert(g->network_of, g_memdup2(&nk, sizeof(nk)), n);
+		}
+	}
+	n->mixed.resistance = ohms / (gdouble)n->conductors->len;
+	if (mixed)
+		n->mixed.label = NULL;   /* described by its first kind, "and others" */
+	g_ptr_array_add(g->networks, n);
+	return n;
+}
+
+/* craft_block_key()'s inverse */
+static void
+key_to_pos(
+	gint64  key,
+	gint   *x,
+	gint   *y,
+	gint   *z
+){
+	craft_block_key_to_pos(key, x, y, z);
+}
+
+/* the faces a port's mask means for a block facing @facing */
+static guint8
+resolve_faces(
+	guint8 faces,
+	guint  facing
+){
+	/* front: north -Z (5), east +X (0), south +Z (4), west -X (1) */
+	static const guint front[4] = { 5, 0, 4, 1 };
+	static const guint back[4] = { 4, 1, 5, 0 };
+	guint8 out = faces & CRAFT_POWER_FACES_ALL;
+
+	if ((faces & CRAFT_POWER_FACES_FRONT) != 0)
+		out |= (guint8)(1u << front[facing & 3]);
+	if ((faces & CRAFT_POWER_FACES_BACK) != 0)
+		out |= (guint8)(1u << back[facing & 3]);
+	return out;
+}
+
+/* tower blocks straight under a wind turbine */
+static guint
+tower_under(
+	CraftServer          *self,
+	CraftTickRegion      *region,
+	const CraftPowerSpec *spec,
+	gint                  x,
+	gint                  y,
+	gint                  z
+){
+	guint16 tower = (spec->tower != NULL) ? lrg_voxel_block_registry_lookup(self->registry, spec->tower) : 0;
+	guint n = 0;
+
+	while (tower != 0 && n < MAX_TOWER && loaded(region, x, y - 1 - (gint)n, z) &&
+	       lrg_voxel_world_get_voxel(region->world, x, y - 1 - (gint)n, z) == tower)
+		n++;
+	return n;
+}
+
+/* no block (within SKY_REACH, in loaded chunks) above a solar panel */
+static gboolean
+open_sky(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint i;
+
+	for (i = 1; i <= SKY_REACH && loaded(region, x, y + i, z); i++)
+		if (lrg_voxel_world_get_voxel(region->world, x, y + i, z) != LRG_VOXEL_AIR)
+			return FALSE;
+	return TRUE;
+}
+
+static void
+rebuild(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftPowerGrid  *g
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_ptr_array_set_size(g->networks, 0);
+	g_hash_table_remove_all(g->network_of);
+	g_ptr_array_set_size(g->devices, 0);
+	g_hash_table_remove_all(g->placed);
+	g_hash_table_remove_all(g->tower);
+	g_hash_table_remove_all(g->sky);
+	g->dirty = FALSE;
+	g->built = region->ticks;
+
+	g_hash_table_iter_init(&iter, region->block_entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftBlockEntity *be = v;
+		CraftPowerDevice *dev;
+		CraftPowerPort ports[2];
+		guint n_ports;
+		guint mask = 0;
+		guint p;
+		gint x;
+		gint y;
+		gint z;
+		guint facing;
+
+		if (!CRAFT_IS_POWER_DEVICE(be))
+			continue;
+		dev = CRAFT_POWER_DEVICE(be);
+		g_ptr_array_add(g->devices, g_object_ref(dev));
+		craft_block_entity_get_position(be, &x, &y, &z);
+		facing = (lrg_voxel_world_get_state(region->world, x, y, z) >> CRAFT_BLOCK_STATE_FACING_SHIFT) & 3;
+
+		/* the world around a panel or a turbine */
+		if (CRAFT_IS_POWER_UNIT(be))
+		{
+			const CraftPowerSpec *spec = craft_power_unit_get_spec(CRAFT_POWER_UNIT(be));
+
+			if (spec->kind == CRAFT_POWER_KIND_WIND)
+				g_hash_table_insert(g->tower, be, GUINT_TO_POINTER(tower_under(self, region, spec, x, y, z)));
+			else if (spec->kind == CRAFT_POWER_KIND_SOLAR)
+				g_hash_table_insert(g->sky, be, GUINT_TO_POINTER(open_sky(region, x, y, z) ? 2u : 1u));
+		}
+
+		/* each port onto the wires it touches; a port joins a network once */
+		n_ports = craft_power_device_get_ports(dev, ports);
+		for (p = 0; p < n_ports; p++)
+		{
+			guint8 faces = resolve_faces(ports[p].faces, facing);
+			guint d;
+
+			for (d = 0; d < 6; d++)
+			{
+				const CraftPowerWire *wire;
+				Network *net;
+				gint nx = x + dirs[d][0];
+				gint ny = y + dirs[d][1];
+				gint nz = z + dirs[d][2];
+				gint64 nk = craft_block_key(nx, ny, nz);
+				CraftPowerNode node;
+				gint64 here = craft_block_key(x, y, z);
+				guint i;
+				gboolean dup = FALSE;
+
+				if ((faces & (1u << d)) == 0 || (wire = wire_at(self, region, nx, ny, nz)) == NULL)
+					continue;
+				net = g_hash_table_lookup(g->network_of, &nk);
+				if (net == NULL)
+					net = flood(self, region, g, wire, nx, ny, nz);
+				for (i = 0; i < net->nodes->len; i++)
+				{
+					CraftPowerNode *o = &g_array_index(net->nodes, CraftPowerNode, i);
+
+					if (o->device == dev && o->port == p)
+						dup = TRUE;
+				}
+				if (dup)
+					continue;
+				node.device = dev;
+				node.port = p;
+				g_array_append_val(net->nodes, node);
+				g_array_append_val(net->where, here);
+				mask |= 1u << p;
+			}
+		}
+		g_hash_table_insert(g->placed, dev, GUINT_TO_POINTER(mask));
+	}
+
+	/* a network keeps its heat across a rebuild (keyed by its first block) */
+	{
+		guint i;
+
+		for (i = 0; i < g->networks->len; i++)
+		{
+			Network *n = g_ptr_array_index(g->networks, i);
+			gdouble *h = g_hash_table_lookup(g->heat, &g_array_index(n->conductors, gint64, 0));
+
+			n->heat = (h != NULL) ? *h : 0.0;
+		}
+		g_hash_table_remove_all(g->heat);
+	}
+}
+
+/* the sun and the wind at this moment (the weather adds to these later) */
+static void
+environment(
+	CraftServer           *self,
+	CraftPowerEnvironment *env
+){
+	guint64 time;
+	guint64 t;
+	gdouble ticks;
+
+	g_mutex_lock(&self->level_lock);
+	time = self->level->time;
+	g_mutex_unlock(&self->level_lock);
+	t = time % 24000;
+	/* sunrise at 0, noon at 6000, sunset at 12000 */
+	env->daylight = (t < 12000) ? sin(G_PI * (gdouble)t / 12000.0) : 0.0;
+	env->daylight = MAX(0.0, env->daylight);
+	env->night = (t >= 12500 && t < 23500);
+	/* a slow, deterministic breeze between calm and a gale */
+	ticks = (gdouble)time;
+	env->wind = 7.0 + 3.5 * sin(ticks / 9000.0 * 2.0 * G_PI) + 2.0 * sin(ticks / 1700.0 + 1.3) +
+	            0.8 * sin(ticks / 311.0 + 0.4);
+	env->wind = MAX(0.0, env->wind);
+}
+
+static CraftPowerFailures
+failures_now(
+	CraftServer *self
+){
+	CraftGameMode mode;
+
+	g_mutex_lock(&self->level_lock);
+	mode = self->level->game_mode;
+	g_mutex_unlock(&self->level_lock);
+	switch (mode)
+	{
+	case CRAFT_GAME_MODE_SURVIVAL:
+		return self->power_failures_survival;
+	case CRAFT_GAME_MODE_CREATIVE:
+		return self->power_failures_creative;
+	default:
+		return CRAFT_POWER_FAILURES_FORGIVING;
+	}
+}
+
+/* a block melts or burns out: gone, with an optional bang and scrap */
+static void
+destroy_block(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint64           key,
+	gboolean         bang,
+	gboolean         scrap,
+	const gchar     *why
+){
+	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+	CraftBlockEdit e;
+	gdouble pos[3];
+	gint x;
+	gint y;
+	gint z;
+
+	craft_block_key_to_pos(key, &x, &y, &z);
+	e.x = x;
+	e.y = y;
+	e.z = z;
+	e.old_id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	e.new_id = LRG_VOXEL_AIR;
+	if (e.old_id == LRG_VOXEL_AIR)
+		return;
+	pos[0] = x + 0.5;
+	pos[1] = y + 0.5;
+	pos[2] = z + 0.5;
+	g_message("power: %s at %d %d %d %s", lrg_voxel_block_registry_get_name(self->registry, e.old_id), x, y, z, why);
+	lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
+	g_array_append_val(edits, e);
+	craft_region_apply_edits(self, region, edits, 0.0);
+	if (scrap && self->power_scrap != 0)
+	{
+		CraftItemStack st = { self->power_scrap, 1, 0 };
+
+		craft_region_spawn_item(self, region, pos, &st, NULL);
+	}
+	if (bang)
+		craft_region_explode(self, region, pos, 1.5);
+}
+
+/**
+ * craft_power_region_tick: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ *
+ * Solves the region's networks for this tick, before its block entities
+ * tick (so they know what they got).
+ */
+void
+craft_power_region_tick(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	CraftPowerGrid *g;
+	CraftPowerEnvironment env;
+	CraftPowerFailures failures;
+	g_autoptr(GArray) burn = NULL;     /* device keys that burn out */
+	g_autoptr(GArray) melt = NULL;     /* conductor keys that melt */
+	g_autoptr(GArray) bangs = NULL;    /* per entry of burn then melt: explode */
+	gdouble dt = 1.0 / self->tick_rate;
+	guint i;
+
+	if (self->power == NULL || self->power_wire_of == NULL)
+		return;
+	if (region->power == NULL)
+		region->power = craft_power_grid_new();
+	g = region->power;
+	if (g->dirty || region->ticks - g->built >= REBUILD_TICKS)
+		rebuild(self, region, g);
+	if (g->devices->len == 0)
+		return;
+	environment(self, &env);
+	failures = failures_now(self);
+	burn = g_array_new(FALSE, FALSE, sizeof(gint64));
+	melt = g_array_new(FALSE, FALSE, sizeof(gint64));
+	bangs = g_array_new(FALSE, FALSE, sizeof(gboolean));
+
+	/* 1. what the devices see */
+	for (i = 0; i < g->devices->len; i++)
+	{
+		CraftPowerDevice *dev = g_ptr_array_index(g->devices, i);
+
+		if (CRAFT_IS_POWER_UNIT(dev))
+		{
+			guint sky = GPOINTER_TO_UINT(g_hash_table_lookup(g->sky, dev));
+
+			craft_power_unit_set_environment(CRAFT_POWER_UNIT(dev), &env,
+			                                 GPOINTER_TO_UINT(g_hash_table_lookup(g->tower, dev)), sky != 1);
+		}
+	}
+
+	/* 2. ports on no network learn so (a lamp goes out when its wire is cut) */
+	for (i = 0; i < g->devices->len; i++)
+	{
+		CraftPowerDevice *dev = g_ptr_array_index(g->devices, i);
+		guint mask = GPOINTER_TO_UINT(g_hash_table_lookup(g->placed, dev));
+		CraftPowerPort ports[2];
+		guint n = craft_power_device_get_ports(dev, ports);
+		guint p;
+
+		for (p = 0; p < n; p++)
+		{
+			CraftPowerFlow flow;
+
+			if ((mask & (1u << p)) != 0)
+				continue;
+			memset(&flow, 0, sizeof(flow));
+			flow.fault = CRAFT_POWER_FAULT_UNCONNECTED;
+			craft_power_device_settle(dev, p, &flow, dt);
+		}
+	}
+
+	/* 3. solve, and collect what breaks */
+	for (i = 0; i < g->networks->len; i++)
+	{
+		Network *n = g_ptr_array_index(g->networks, i);
+		g_autofree CraftPowerFlow *flows = g_new0(CraftPowerFlow, MAX(n->nodes->len, 1u));
+		guint j;
+
+		if (n->nodes->len == 0)
+			continue;
+		craft_power_solve(&n->mixed, n->conductors->len, (const CraftPowerNode *)(gpointer)n->nodes->data, n->nodes->len,
+		                  dt, failures, n->id, flows, &n->report);
+		if (failures == CRAFT_POWER_FAILURES_FORGIVING)
+			continue;
+
+		/* overload (or too much voltage for the insulation): the wire heats, then melts */
+		if (n->report.overloaded || n->report.fault == CRAFT_POWER_FAULT_INSULATION)
+		{
+			gdouble over = (n->report.fault == CRAFT_POWER_FAULT_INSULATION)
+			               ? 2.0 : pow(n->report.current / n->mixed.ampacity, 2.0) - 1.0;
+
+			n->heat += MAX(0.05, over) * dt;
+		}
+		else
+			n->heat = MAX(0.0, n->heat - dt * 0.5);
+		if (n->heat >= HEAT_LIMIT)
+		{
+			/* the block that melts: a hash of the network and the tick picks it */
+			guint pick = (guint)((region->ticks * 2654435761u + n->id) % n->conductors->len);
+			gboolean bang = (failures == CRAFT_POWER_FAILURES_HARSH && n->report.voltage > 1000.0);
+
+			g_array_append_val(melt, g_array_index(n->conductors, gint64, pick));
+			g_array_append_val(bangs, bang);
+			n->heat = 0.0;
+		}
+
+		/* overvoltage: the device burns out */
+		for (j = 0; j < n->nodes->len; j++)
+		{
+			if (flows[j].fault == CRAFT_POWER_FAULT_OVERVOLTAGE)
+			{
+				gint64 at = g_array_index(n->where, gint64, j);
+				guint k;
+				gboolean seen = FALSE;
+
+				for (k = 0; k < burn->len; k++)
+					seen = seen || (g_array_index(burn, gint64, k) == at);
+				if (!seen)
+					g_array_append_val(burn, at);
+			}
+		}
+	}
+
+	/* keep each network's heat for the next rebuild */
+	for (i = 0; i < g->networks->len; i++)
+	{
+		Network *n = g_ptr_array_index(g->networks, i);
+
+		if (n->heat > 0.0)
+			g_hash_table_insert(g->heat, g_memdup2(&g_array_index(n->conductors, gint64, 0), sizeof(gint64)),
+			                    g_memdup2(&n->heat, sizeof(gdouble)));
+	}
+
+	/* 4. break things (after solving: the grid is rebuilt next tick) */
+	for (i = 0; i < burn->len; i++)
+		destroy_block(self, region, g_array_index(burn, gint64, i), failures == CRAFT_POWER_FAILURES_HARSH, TRUE,
+		              "burnt out (overvoltage)");
+	for (i = 0; i < melt->len; i++)
+		destroy_block(self, region, g_array_index(melt, gint64, i), g_array_index(bangs, gboolean, i), FALSE,
+		              "melted (overloaded)");
+	if (burn->len > 0 || melt->len > 0)
+		g->dirty = TRUE;
+}
+
+/**
+ * craft_power_describe_at: (skip)
+ * @self: the server
+ * @region: the region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * A multimeter's reading of the network a wire or device at a block is
+ * on: voltage, current, supply, demand, loss, members and faults.
+ *
+ * Returns: (transfer full) (nullable): the reading, %NULL when there is
+ *   no network there
+ */
+gchar *
+craft_power_describe_at(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftPowerGrid *g = region->power;
+	gint64 key = craft_block_key(x, y, z);
+	Network *n = NULL;
+	guint i;
+
+	(void)self;
+	if (g == NULL)
+		return NULL;
+	n = g_hash_table_lookup(g->network_of, &key);
+	for (i = 0; n == NULL && i < g->networks->len; i++)
+	{
+		Network *m = g_ptr_array_index(g->networks, i);
+		guint j;
+
+		for (j = 0; j < m->where->len; j++)
+			if (g_array_index(m->where, gint64, j) == key)
+				n = m;
+	}
+	if (n == NULL)
+		return NULL;
+	return g_strdup_printf("%s%s: %.0f V %s, %.1f A of %.0f A (%.0f %%), supply %.0f W, demand %.0f W, loss %.0f W, "
+	                       "%u blocks, %u ports%s%s",
+	                       n->wire->label, n->mixed.label == NULL ? " and others" : "", n->report.voltage,
+	                       n->wire->current == CRAFT_POWER_DC ? "DC" : "AC",
+	                       n->report.current, n->mixed.ampacity,
+	                       n->mixed.ampacity > 0.0 ? 100.0 * n->report.current / n->mixed.ampacity : 0.0,
+	                       n->report.supply, n->report.demand, n->report.loss, n->conductors->len, n->nodes->len,
+	                       n->report.fault != CRAFT_POWER_FAULT_NONE ? "; " : "",
+	                       n->report.fault != CRAFT_POWER_FAULT_NONE ? craft_power_fault_to_string(n->report.fault) : "");
+}
+
+/**
+ * craft_power_init: (skip)
+ * @self: the server (registry and items loaded)
+ *
+ * The power table (the process's default, which every device refers to),
+ * which blocks are wires and devices, and the failure modes from
+ * server.power.*.  Without the table electricity is off: no network is
+ * ever solved.
+ */
+void
+craft_power_init(
+	CraftServer *self
+){
+	CraftPowerTable *table = craft_power_table_get_default();
+	g_autofree gchar *survival = NULL;
+	g_autofree gchar *creative = NULL;
+	guint16 id;
+
+	self->power_wire_of = g_hash_table_new(g_direct_hash, g_direct_equal);
+	self->power_spec_of = g_hash_table_new(g_direct_hash, g_direct_equal);
+	self->power_failures_survival = CRAFT_POWER_FAILURES_DAMAGE;
+	self->power_failures_creative = CRAFT_POWER_FAILURES_FORGIVING;
+	survival = craft_config_get_string(self->config, "server.power.failures_survival");
+	creative = craft_config_get_string(self->config, "server.power.failures_creative");
+	craft_power_failures_from_string(survival, &self->power_failures_survival);
+	craft_power_failures_from_string(creative, &self->power_failures_creative);
+	self->power_scrap = craft_item_registry_lookup(self->items, "electronic_scrap");
+	if (table == NULL || !craft_config_get_boolean(self->config, "server.power.enabled"))
+		return;
+	self->power = g_object_ref(table);
+	for (id = 1; id < lrg_voxel_block_registry_get_count(self->registry); id++)
+	{
+		const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
+		const CraftPowerWire *w = craft_power_table_get_wire(table, name);
+		const CraftPowerSpec *s = craft_power_table_get_spec(table, name);
+
+		if (w != NULL)
+			g_hash_table_insert(self->power_wire_of, GUINT_TO_POINTER(id), (gpointer)w);
+		if (s != NULL)
+			g_hash_table_insert(self->power_spec_of, GUINT_TO_POINTER(id), (gpointer)s);
+	}
+}
+
+/**
+ * craft_power_clear: (skip)
+ * @self: the server
+ */
+void
+craft_power_clear(
+	CraftServer *self
+){
+	g_clear_object(&self->power);
+	g_clear_pointer(&self->power_wire_of, g_hash_table_unref);
+	g_clear_pointer(&self->power_spec_of, g_hash_table_unref);
+}
+
+/**
+ * craft_power_is_power_block: (skip)
+ * @self: the server
+ * @id: a block
+ *
+ * Returns: whether @id is a wire or a power device (changing it changes a
+ *   network)
+ */
+gboolean
+craft_power_is_power_block(
+	CraftServer *self,
+	guint16      id
+){
+	if (self->power_wire_of == NULL || id == LRG_VOXEL_AIR)
+		return FALSE;
+	return g_hash_table_contains(self->power_wire_of, GUINT_TO_POINTER(id)) ||
+	       g_hash_table_contains(self->power_spec_of, GUINT_TO_POINTER(id));
+}

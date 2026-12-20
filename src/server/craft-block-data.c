@@ -38,6 +38,31 @@ craft_block_key(
 	return ((gint64)(x & 0x3fffff) << 34) | ((gint64)(y & 0xfff) << 22) | (gint64)(z & 0x3fffff);
 }
 
+/**
+ * craft_block_key_to_pos: (skip)
+ * @key: a key craft_block_key() made
+ * @x: (out): block X
+ * @y: (out): block Y
+ * @z: (out): block Z
+ *
+ * The block a key names (the bits sign-extended back).
+ */
+void
+craft_block_key_to_pos(
+	gint64  key,
+	gint   *x,
+	gint   *y,
+	gint   *z
+){
+	gint64 kx = (key >> 34) & 0x3fffff;
+	gint64 ky = (key >> 22) & 0xfff;
+	gint64 kz = key & 0x3fffff;
+
+	*x = (gint)((kx & 0x200000) ? kx - 0x400000 : kx);
+	*y = (gint)((ky & 0x800) ? ky - 0x1000 : ky);
+	*z = (gint)((kz & 0x200000) ? kz - 0x400000 : kz);
+}
+
 static gint
 tick_compare(
 	gconstpointer a,
@@ -85,6 +110,8 @@ void
 craft_region_blocks_free(
 	CraftTickRegion *region
 ){
+	/* the grid holds references to the region's devices */
+	g_clear_pointer(&region->power, craft_power_grid_free);
 	g_hash_table_foreach(region->block_entities, disconnect_entity, region);
 	g_clear_pointer(&region->tick_index, g_hash_table_unref);
 	g_clear_pointer(&region->block_ticks, g_sequence_free);
@@ -415,6 +442,10 @@ craft_region_block_changed(
 	if (old_id == new_id)
 		return;
 
+	/* a wire or a power device changed: the region's networks are found again */
+	if (craft_power_is_power_block(self, old_id) || craft_power_is_power_block(self, new_id))
+		craft_power_grid_mark_dirty(region->power);
+
 	/* 1. the old block's entity goes, scattering what it held */
 	entity = g_hash_table_lookup(region->block_entities, &key);
 	if (entity != NULL)
@@ -667,7 +698,10 @@ craft_region_tick_blocks(
 	}
 	craft_fluids_tick(self, region);
 
-	/* 2. block entities that tick (a snapshot: a tick may remove one) */
+	/* 2. electricity first: devices tick knowing what they got */
+	craft_power_region_tick(self, region);
+
+	/* 3. block entities that tick (a snapshot: a tick may remove one) */
 	ctx.server = self;
 	ctx.region = region;
 	ctx.dt = 1.0 / self->tick_rate;
@@ -700,7 +734,7 @@ craft_region_tick_blocks(
 		craft_computer_set_deadline(0);
 	}
 
-	/* 3. windows: closed when the player walked off, refreshed when changed */
+	/* 4. windows: closed when the player walked off, refreshed when changed */
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);

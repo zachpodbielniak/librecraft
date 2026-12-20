@@ -90,6 +90,42 @@ pixellab:
     sources: assets/src/items/frame_{0..39}.png
     shipped: data/textures/items.png icons 0-39 (data/items.yaml `icon:`)
 
+  - name: block-tiles-power
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: [3c67245e-1030-402e-b634-8c3e4ca1e6a3, 9e0ab69c-9457-4ffd-931c-6baafad367f7]
+    date: 2026-12-20
+    cost: 20 generations (10 per sheet)
+    prompt: >-
+      Square voxel block face textures, flat front view, chunky pixel art,
+      industrial electrical equipment.  Sheet a: red DC wire bundle, black
+      armored industrial cable, aluminium high-voltage strands, white steel
+      lattice wind tower, orange portable generator front and side, gas
+      turbine intake and casing, blue solar panel top and aluminium side,
+      white nacelle housing, lead-acid battery, teal lithium battery, blue
+      inverter front, purple rectifier front, transformer cooling fins.
+      Sheet b: green DC-DC converter, yellow charge controller with LCD,
+      breaker panel, cartridge fuses, wall switch, daylight sensor, meter
+      dial, plain steel back panel with an input terminal, incandescent
+      bulb, LED panel, floodlight lens, street light head, electric
+      furnace front (glowing coils) and side, blue pump housing, vented top.
+    sources: assets/src/blocks/power_a/tile_{0..15}.png, assets/src/blocks/power_b/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 128-159
+
+  - name: item-icons-power-and-industry
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack)
+    job: 80c208fd-9e30-4018-964c-726f5238f77c
+    date: 2026-12-20
+    cost: 10 generations
+    prompt: >-
+      inventory item icon for a voxel crafting game, side view, centered,
+      clean pixel art; per item: wrench, multimeter, wind turbine blade,
+      circuit board, solar cell, electric motor, battery cell, electronic
+      scrap (0.25), and for the next versions plastic sheets, rubber,
+      fibreglass, frac sand, engine block, tire, pipeline section, gas
+      canister; candidates 16-63 were filler and are not shipped
+    sources: assets/src/items/frame_{78..93}.png
+    shipped: data/textures/items.png icons 78-85 (0.25 items); 86-93 packed for later items
+
   - name: sound-effects
     tool: create_sound_effect (one clip per call, 44.1 kHz WAV)
     date: 2026-12-18
@@ -323,6 +359,6 @@ derived:
     shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
 
 totals:
-  pixellab: 154 generations (50 art, 62 sound effects, 42 music)
+  pixellab: 184 generations (80 art, 62 sound effects, 42 music)
   meshy: 110 credits (50 mobs, 60 machines)
   derived: 0 (64 block tiles and 37 icons made locally)

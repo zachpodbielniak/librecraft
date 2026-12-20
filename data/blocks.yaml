@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 16
+  tiles-y: 20
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -558,3 +558,142 @@ blocks:
     color: "#9c6b3c"
     facing: horizontal
     facing-shift: 8
+  # ── added in 0.25.0 (electricity; data/power.yaml) ───────────────────
+  # wires: one network per touching run of one kind
+  - name: dc_wire
+    tiles: {all: 128}
+    color: "#c0392b"
+    metallic: 0.6
+  - name: industrial_cable
+    tiles: {all: 129}
+    color: "#2c2c30"
+    metallic: 0.4
+  - name: hv_line
+    tiles: {all: 130}
+    color: "#9aa0a6"
+    metallic: 0.8
+  - name: wind_tower
+    tiles: {all: 131}
+    color: "#e6e8ea"
+    metallic: 0.5
+  # sources
+  - name: small_generator
+    tiles: {side: 133, front: 132, back: 133, top: 159, bottom: 159}
+    color: "#d35400"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+  - name: gas_turbine
+    tiles: {side: 135, front: 134, back: 135, top: 159, bottom: 159}
+    color: "#7f8c8d"
+    metallic: 0.8
+    facing: horizontal
+    facing-shift: 8
+  - name: solar_panel
+    tiles: {top: 136, side: 137, bottom: 137}
+    color: "#1f3a5f"
+    metallic: 0.3
+    roughness: 0.2
+  - name: wind_turbine
+    tiles: {all: 138}
+    color: "#f4f6f7"
+    metallic: 0.4
+  # storage
+  - name: lead_acid_battery
+    tiles: {side: 139, top: 159, bottom: 159}
+    color: "#34495e"
+    roughness: 0.7
+  - name: lithium_battery
+    tiles: {side: 140, top: 159, bottom: 159}
+    color: "#16a085"
+    roughness: 0.5
+  # conversion: input on the back, output on the front
+  - name: inverter
+    tiles: {side: 151, front: 141, back: 151, top: 159, bottom: 159}
+    color: "#2e86c1"
+    metallic: 0.5
+    facing: horizontal
+    facing-shift: 8
+  - name: rectifier
+    tiles: {side: 151, front: 142, back: 151, top: 159, bottom: 159}
+    color: "#8e44ad"
+    metallic: 0.5
+    facing: horizontal
+    facing-shift: 8
+  - name: transformer
+    tiles: {side: 143, front: 143, back: 151, top: 159, bottom: 159}
+    color: "#5d6d7e"
+    metallic: 0.7
+    facing: horizontal
+    facing-shift: 8
+  - name: dc_converter
+    tiles: {side: 151, front: 144, back: 151, top: 159, bottom: 159}
+    color: "#27ae60"
+    metallic: 0.5
+    facing: horizontal
+    facing-shift: 8
+  - name: charge_controller
+    tiles: {side: 151, front: 145, back: 151, top: 159, bottom: 159}
+    color: "#f1c40f"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+  # protection and control: input on the back, output on the front
+  - name: breaker
+    tiles: {side: 151, front: 146, back: 151, top: 159, bottom: 159}
+    color: "#424949"
+    facing: horizontal
+    facing-shift: 8
+  - name: fuse
+    tiles: {side: 151, front: 147, back: 151, top: 159, bottom: 159}
+    color: "#b3b6b7"
+    facing: horizontal
+    facing-shift: 8
+  - name: power_switch
+    tiles: {side: 151, front: 148, back: 151, top: 159, bottom: 159}
+    color: "#717d7e"
+    facing: horizontal
+    facing-shift: 8
+  - name: daylight_sensor
+    tiles: {side: 151, front: 149, back: 151, top: 149, bottom: 159}
+    color: "#d4ac0d"
+    facing: horizontal
+    facing-shift: 8
+  - name: power_meter
+    tiles: {side: 151, front: 150, back: 151, top: 159, bottom: 159}
+    color: "#566573"
+    facing: horizontal
+    facing-shift: 8
+  # loads (lamps emit only while lit: state bit 0)
+  - name: incandescent_lamp
+    tiles: {all: 152}
+    emission: 13
+    emission-state: {mask: 0x1, value: 0x1}
+    color: "#f9e79f"
+  - name: led_lamp
+    tiles: {all: 153}
+    emission: 14
+    emission-state: {mask: 0x1, value: 0x1}
+    color: "#eaf2f8"
+  - name: floodlight
+    tiles: {all: 154}
+    emission: 15
+    emission-state: {mask: 0x1, value: 0x1}
+    color: "#d5d8dc"
+    metallic: 0.6
+  - name: street_light
+    tiles: {all: 155}
+    emission: 15
+    emission-state: {mask: 0x1, value: 0x1}
+    color: "#839192"
+    metallic: 0.6
+  - name: electric_furnace
+    tiles: {side: 157, front: 156, back: 157, top: 159, bottom: 159}
+    color: "#a6acaf"
+    metallic: 0.7
+    facing: horizontal
+    facing-shift: 8
+  - name: water_pump
+    tiles: {side: 158, top: 159, bottom: 159}
+    color: "#2471a3"
+    metallic: 0.6

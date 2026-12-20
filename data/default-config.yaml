@@ -623,6 +623,21 @@ server:
     # Range 64 to 1048576. Default: 8192. Needs a restart.
     max_cells_per_tick: 8192
 
+  # Electricity (data/power.yaml; docs/gameplay/power): generators, solar panels, wind turbines, batteries, inverters and the rest, joined by wires into networks the server solves every tick.
+  power:
+
+    # Simulate electricity. Off, no network is solved: machines that need power (pumpjacks, refineries, lamps) stay off and computers run without it.
+    # true or false. Default: true. Needs a restart.
+    enabled: true
+
+    # What miswiring does in a survival world: forgiving (overloads brown out, wrong voltages and AC/DC simply do not work), damage (an overloaded wire without a breaker melts after two seconds; a device fed more than 110 % of its voltage burns out and leaves scrap) or harsh (as damage, and burning devices and overloaded high-voltage lines explode).
+    # One of: forgiving|damage|harsh. Default: damage.
+    failures_survival: damage
+
+    # The same for a creative world.
+    # One of: forgiving|damage|harsh. Default: forgiving.
+    failures_creative: forgiving
+
   # Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more.
   computers:
 
@@ -649,6 +664,10 @@ server:
     # Instructions one computer may run per tick before it is paused until the next.
     # Range 1000 to 100000000. Default: 100000.
     instructions_per_tick: 100000
+
+    # Computers run only while powered (100-250 V AC, 120 W; data/power.yaml), like any other device; a program waits while the power is out and carries on when it is back. Off, they run without power (as before 0.25).
+    # true or false. Default: true.
+    need_power: true
 
     # Milliseconds of each tick (50 ms at 20 ticks a second) all the computers of one tick region may use together. Past it the rest wait for the next tick, starting one further along each tick so none waits for good; 0 for no limit (one busy region could then lag the server).
     # Range 0 to 1000. Default: 20.

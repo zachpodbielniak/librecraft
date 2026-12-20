@@ -38,8 +38,12 @@ G_BEGIN_DECLS
  *    its amount in its block state, so the old flowing blocks
  *    (water_flow_N, lava_flow_N) become water and lava holding as much as
  *    they used to look; pending block ticks are fluid cells still moving.
+ * 9. electricity (0.25): the combustion generator's block entity is a
+ *    power unit (kind "power_unit", its burning fuel as "heat-j"); the
+ *    pumpjack's and refinery's "energy" is gone; devices may carry
+ *    "setting", "on", "fuel", "fuel-mb", "charge-j" and the like.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (8)
+#define CRAFT_WORLD_FORMAT_VERSION (9)
 
 /**
  * CraftWorldUpgradeContext:

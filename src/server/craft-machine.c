@@ -5,20 +5,21 @@
  *
  * The oil chain as block entities:
  *
- *   combustion_generator  burns any fuel into energy and pushes it down
- *                         cables;
- *   pumpjack              spends energy lifting crude from the reservoir
- *                         under it (the grade decides which crude fluid)
- *                         and pushes it down pipes;
+ *   pumpjack              lifts crude from the reservoir under it while
+ *                         its motor gets power (the grade decides which
+ *                         crude fluid) and pushes it down pipes;
  *   tank                  stores one fluid, feeds machines (never other
  *                         tanks) and fills empty canisters;
- *   refinery              spends energy splitting crude into products by
- *                         data/refining.yaml and pushes them to tanks.
+ *   refinery              splits crude into products by data/refining.yaml
+ *                         while powered and pushes them to tanks.
  *
- * Energy and fluids move only by pushing: a producer offers what it has
- * through the tick context, which finds the handlers its cables or pipes
- * reach and shares it among them.  Fluids are interned strings, so names
- * compare by pointer.  Units: energy in "E", fluids in millibuckets.
+ * Electricity is craft-power.c's (since 0.25): the pumpjack and refinery
+ * are loads (CraftPowerDevice) with the voltage range and watts
+ * data/power.yaml gives them, and work a tick only when they got at least
+ * 90 % of their watts that tick.  Fluids move only by pushing: a producer
+ * offers what it has through the tick context, which finds the handlers
+ * its pipes reach and shares it among them.  Fluids are interned strings,
+ * so names compare by pointer.  Units: watts, millibuckets.
  */
 
 #include "librecraft.h"
@@ -26,70 +27,6 @@
 #include <yaml-glib.h>
 
 /* ── interfaces ──────────────────────────────────────────────────────── */
-
-G_DEFINE_INTERFACE(CraftEnergyHandler, craft_energy_handler, G_TYPE_OBJECT)
-
-static void
-craft_energy_handler_default_init(
-	CraftEnergyHandlerInterface *iface
-){
-	(void)iface;
-}
-
-/**
- * craft_energy_handler_insert:
- * @self: a handler
- * @amount: units offered
- * @simulate: only report how many it would take
- *
- * Returns: how many units it took (or would take)
- */
-guint
-craft_energy_handler_insert(
-	CraftEnergyHandler *self,
-	guint               amount,
-	gboolean            simulate
-){
-	CraftEnergyHandlerInterface *iface;
-
-	g_return_val_if_fail(CRAFT_IS_ENERGY_HANDLER(self), 0);
-	iface = CRAFT_ENERGY_HANDLER_GET_IFACE(self);
-	return (iface->insert != NULL) ? iface->insert(self, amount, simulate) : 0;
-}
-
-/**
- * craft_energy_handler_get_stored:
- * @self: a handler
- *
- * Returns: the units it holds
- */
-guint
-craft_energy_handler_get_stored(
-	CraftEnergyHandler *self
-){
-	CraftEnergyHandlerInterface *iface;
-
-	g_return_val_if_fail(CRAFT_IS_ENERGY_HANDLER(self), 0);
-	iface = CRAFT_ENERGY_HANDLER_GET_IFACE(self);
-	return (iface->get_stored != NULL) ? iface->get_stored(self) : 0;
-}
-
-/**
- * craft_energy_handler_get_capacity:
- * @self: a handler
- *
- * Returns: the most units it can hold
- */
-guint
-craft_energy_handler_get_capacity(
-	CraftEnergyHandler *self
-){
-	CraftEnergyHandlerInterface *iface;
-
-	g_return_val_if_fail(CRAFT_IS_ENERGY_HANDLER(self), 0);
-	iface = CRAFT_ENERGY_HANDLER_GET_IFACE(self);
-	return (iface->get_capacity != NULL) ? iface->get_capacity(self) : 0;
-}
 
 G_DEFINE_INTERFACE(CraftFluidHandler, craft_fluid_handler, G_TYPE_OBJECT)
 
@@ -320,218 +257,82 @@ add_bar(
 	g_variant_dict_insert(props, key, "d", capacity > 0 ? (gdouble)have / capacity : 0.0);
 }
 
-static guint
-energy_take(
-	guint    *stored,
-	guint     capacity,
-	guint     amount,
-	gboolean  simulate
-){
-	guint room = capacity - MIN(capacity, *stored);
-	guint took = MIN(room, amount);
+/* ── machines as loads ───────────────────────────────────────────────── */
 
-	if (!simulate)
-		*stored += took;
-	return took;
-}
-
-/* ── the combustion generator ────────────────────────────────────────── */
-
-#define GENERATOR_CAPACITY (10000)
-#define GENERATOR_MAKES    (20)    /* E per tick while burning */
-#define GENERATOR_PUSHES   (80)    /* E per tick into the cables */
-
-struct _CraftGenerator
-{
-	CraftBlockEntity    parent_instance;
-
-	CraftSmeltingTable *smelting;   /* (owned) */
-	guint               energy;
-	guint               burn;
-	guint               burn_total;
-};
-
-/*
- * MACHINE_RUN_HOLD:
- *
- * Ticks a pumpjack or refinery keeps showing "running" (block state bit
- * 0) after it last worked: energy arrives in bursts, and without the hold
- * the state (and the client's sound and animation) would flicker and each
- * flip would cost a BLOCK_CHANGE broadcast.
- */
+/* ticks a machine keeps showing "running" after it last worked (no flicker) */
 #define MACHINE_RUN_HOLD (40)
 
-static void craft_generator_energy_init (CraftEnergyHandlerInterface *iface);
+/*
+ * A machine's power: its spec (data/power.yaml), what it asked for and
+ * what it got last tick.  A machine works a tick when it got at least 90 %
+ * of its watts; without a power table (electricity off) it always works.
+ */
+typedef struct
+{
+	CraftPowerFlow flow;
+	gdouble        wanted;
+} MachinePower;
 
-G_DEFINE_FINAL_TYPE_WITH_CODE(CraftGenerator, craft_generator, CRAFT_TYPE_BLOCK_ENTITY,
-                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_ENERGY_HANDLER, craft_generator_energy_init))
-
-static guint
-generator_stored(
-	CraftEnergyHandler *h
+static const CraftPowerSpec *
+machine_spec(
+	const gchar *block
 ){
-	return CRAFT_GENERATOR(h)->energy;
+	CraftPowerTable *table = craft_power_table_get_default();
+
+	return (table != NULL) ? craft_power_table_get_spec(table, block) : NULL;
 }
 
 static guint
-generator_capacity(
-	CraftEnergyHandler *h
+machine_ports(
+	const gchar    *block,
+	CraftPowerPort *ports
 ){
-	(void)h;
-	return GENERATOR_CAPACITY;
-}
+	const CraftPowerSpec *spec = machine_spec(block);
 
-static void
-craft_generator_energy_init(
-	CraftEnergyHandlerInterface *iface
-){
-	/* a generator gives energy and takes none: no insert */
-	iface->get_stored = generator_stored;
-	iface->get_capacity = generator_capacity;
-}
-
-static void
-craft_generator_tick(
-	CraftBlockEntity *entity,
-	CraftEntityTick  *ctx
-){
-	CraftGenerator *self = CRAFT_GENERATOR(entity);
-	CraftInventory *inv = craft_block_entity_get_inventory(entity);
-	gboolean changed = FALSE;
-
-	/* 1. light fuel when the store has room for what it makes */
-	if (self->burn == 0 && self->energy + GENERATOR_MAKES <= GENERATOR_CAPACITY)
-	{
-		CraftItemStack fuel = *craft_inventory_get(inv, 0);
-		guint ticks = craft_item_stack_is_empty(&fuel) ? 0 : craft_smelting_table_get_fuel(self->smelting, fuel.item);
-
-		if (ticks > 0)
-		{
-			self->burn = self->burn_total = ticks;
-			fuel.count--;
-			craft_inventory_set(inv, 0, fuel.count > 0 ? &fuel : NULL);
-			changed = TRUE;
-		}
-	}
-	/* 2. burn into the store */
-	if (self->burn > 0)
-	{
-		self->burn--;
-		self->energy = MIN(GENERATOR_CAPACITY, self->energy + GENERATOR_MAKES);
-		changed = TRUE;
-	}
-	/* 3. push down the cables */
-	if (self->energy > 0)
-	{
-		guint given = craft_entity_tick_push_energy(ctx, entity, MIN(self->energy, (guint)GENERATOR_PUSHES));
-
-		if (given > 0)
-		{
-			self->energy -= given;
-			changed = TRUE;
-		}
-	}
-	if (changed)
-		craft_block_entity_changed(entity);
-}
-
-static void
-craft_generator_save(
-	CraftBlockEntity *entity,
-	GVariantDict     *state
-){
-	CraftGenerator *self = CRAFT_GENERATOR(entity);
-
-	CRAFT_BLOCK_ENTITY_CLASS(craft_generator_parent_class)->save(entity, state);
-	g_variant_dict_insert(state, "energy", "u", self->energy);
-	g_variant_dict_insert(state, "burn", "u", self->burn);
-	g_variant_dict_insert(state, "burn-total", "u", self->burn_total);
-}
-
-static void
-craft_generator_load(
-	CraftBlockEntity *entity,
-	GVariant         *state
-){
-	CraftGenerator *self = CRAFT_GENERATOR(entity);
-
-	CRAFT_BLOCK_ENTITY_CLASS(craft_generator_parent_class)->load(entity, state);
-	g_variant_lookup(state, "energy", "u", &self->energy);
-	g_variant_lookup(state, "burn", "u", &self->burn);
-	g_variant_lookup(state, "burn-total", "u", &self->burn_total);
-	self->energy = MIN(self->energy, (guint)GENERATOR_CAPACITY);
-	self->burn_total = MAX(self->burn_total, self->burn);
+	if (spec == NULL)
+		return 0;
+	memset(ports, 0, sizeof(CraftPowerPort) * 2);
+	ports[0].role = CRAFT_POWER_ROLE_LOAD;
+	ports[0].current = spec->current;
+	ports[0].min_voltage = spec->min_voltage;
+	ports[0].max_voltage = spec->max_voltage;
+	ports[0].faces = CRAFT_POWER_FACES_ALL;
+	return 1;
 }
 
 static gboolean
-craft_generator_accepts(
-	CraftBlockEntity *entity,
-	guint             slot,
-	guint16           item
+machine_powered(
+	MachinePower *p,
+	const gchar  *block
 ){
-	return slot == 0 && craft_smelting_table_get_fuel(CRAFT_GENERATOR(entity)->smelting, item) > 0;
+	const CraftPowerSpec *spec = machine_spec(block);
+
+	if (spec == NULL || spec->watts <= 0.0)
+		return TRUE;
+	return p->flow.given >= spec->watts * 0.9;
 }
 
 static void
-craft_generator_describe(
-	CraftBlockEntity *entity,
-	GVariantDict     *props
+machine_power_bar(
+	GVariantDict *props,
+	MachinePower *p,
+	const gchar  *block
 ){
-	CraftGenerator *self = CRAFT_GENERATOR(entity);
+	const CraftPowerSpec *spec = machine_spec(block);
+	g_autofree gchar *key = NULL;
 
-	add_bar(props, "Energy", self->energy, GENERATOR_CAPACITY);
-	add_bar(props, "Fire", self->burn, MAX(self->burn_total, 1u));
-}
-
-static void
-craft_generator_dispose(
-	GObject *object
-){
-	g_clear_object(&CRAFT_GENERATOR(object)->smelting);
-	G_OBJECT_CLASS(craft_generator_parent_class)->dispose(object);
-}
-
-/*
- * craft_generator_block_state (and the pumpjack's and refinery's below):
- *
- * State bit 0 is "running" (CRAFT_MACHINE_STATE_RUNNING): the client plays
- * the machine's sound and animates its model.  The region keeps the
- * facing bits around it (CRAFT_BLOCK_STATE_OWN_MASK).
- */
-static guint16
-craft_generator_block_state(
-	CraftBlockEntity *entity
-){
-	return CRAFT_GENERATOR(entity)->burn > 0 ? CRAFT_MACHINE_STATE_RUNNING : 0;
-}
-
-static void
-craft_generator_class_init(
-	CraftGeneratorClass *klass
-){
-	CraftBlockEntityClass *be = CRAFT_BLOCK_ENTITY_CLASS(klass);
-
-	G_OBJECT_CLASS(klass)->dispose = craft_generator_dispose;
-	be->kind = "combustion_generator";
-	be->tick = craft_generator_tick;
-	be->block_state = craft_generator_block_state;
-	be->save = craft_generator_save;
-	be->load = craft_generator_load;
-	be->accepts = craft_generator_accepts;
-	be->describe = craft_generator_describe;
-}
-
-static void
-craft_generator_init(
-	CraftGenerator *self
-){
-	(void)self;
+	if (spec == NULL)
+		return;
+	if (p->flow.fault != CRAFT_POWER_FAULT_NONE && p->flow.fault != CRAFT_POWER_FAULT_OVERLOAD)
+		key = g_strdup_printf("bar:Power: %s (needs %.0f-%.0f V %s)", craft_power_fault_to_string(p->flow.fault),
+		                      spec->min_voltage, spec->max_voltage, spec->current == CRAFT_POWER_DC ? "DC" : "AC");
+	else
+		key = g_strdup_printf("bar:Power %.0f of %.0f W at %.0f V", p->flow.given, spec->watts, p->flow.voltage);
+	g_variant_dict_insert(props, key, "d", spec->watts > 0.0 ? CLAMP(p->flow.given / spec->watts, 0.0, 1.0) : 0.0);
 }
 
 /* ── the pumpjack ────────────────────────────────────────────────────── */
 
-#define PUMPJACK_CAPACITY  (2000)
-#define PUMPJACK_USES      (8)       /* E per tick while pumping */
 #define PUMPJACK_TANK      (4000)
 #define PUMPJACK_RATE      (25.0)    /* mB per tick at full pressure, sweet */
 #define PUMPJACK_PUSHES    (100)
@@ -540,7 +341,7 @@ struct _CraftPumpjack
 {
 	CraftBlockEntity  parent_instance;
 
-	guint             energy;
+	MachinePower      power;
 	guint             crude;        /* mB in its tank */
 	const gchar      *fluid;        /* interned crude kind, NULL until known */
 	gboolean          looked;       /* searched for a reservoir */
@@ -551,47 +352,55 @@ struct _CraftPumpjack
 	guint             running;      /* ticks left showing "running" */
 };
 
-static void craft_pumpjack_energy_init (CraftEnergyHandlerInterface *iface);
+static void craft_pumpjack_power_init (CraftPowerDeviceInterface *iface);
 
 G_DEFINE_FINAL_TYPE_WITH_CODE(CraftPumpjack, craft_pumpjack, CRAFT_TYPE_BLOCK_ENTITY,
-                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_ENERGY_HANDLER, craft_pumpjack_energy_init))
+                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_POWER_DEVICE, craft_pumpjack_power_init))
 
 static guint
-pumpjack_insert(
-	CraftEnergyHandler *h,
-	guint               amount,
-	gboolean            simulate
+pumpjack_ports(
+	CraftPowerDevice *dev,
+	CraftPowerPort   *ports
 ){
-	CraftPumpjack *self = CRAFT_PUMPJACK(h);
-	guint took = energy_take(&self->energy, PUMPJACK_CAPACITY, amount, simulate);
-
-	if (took > 0 && !simulate)
-		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
-	return took;
+	(void)dev;
+	return machine_ports("pumpjack", ports);
 }
 
-static guint
-pumpjack_stored(
-	CraftEnergyHandler *h
+/* the motor runs while there is oil to lift and room for it */
+static gdouble
+pumpjack_want(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
 ){
-	return CRAFT_PUMPJACK(h)->energy;
-}
+	CraftPumpjack *self = CRAFT_PUMPJACK(dev);
+	const CraftPowerSpec *spec = machine_spec("pumpjack");
 
-static guint
-pumpjack_capacity(
-	CraftEnergyHandler *h
-){
-	(void)h;
-	return PUMPJACK_CAPACITY;
+	(void)port;
+	(void)dt;
+	self->power.wanted = (spec != NULL && (!self->looked || self->has_oil) && self->crude < PUMPJACK_TANK) ? spec->watts : 0.0;
+	return self->power.wanted;
 }
 
 static void
-craft_pumpjack_energy_init(
-	CraftEnergyHandlerInterface *iface
+pumpjack_settle(
+	CraftPowerDevice     *dev,
+	guint                 port,
+	const CraftPowerFlow *flow,
+	gdouble               dt
 ){
-	iface->insert = pumpjack_insert;
-	iface->get_stored = pumpjack_stored;
-	iface->get_capacity = pumpjack_capacity;
+	(void)port;
+	(void)dt;
+	CRAFT_PUMPJACK(dev)->power.flow = *flow;
+}
+
+static void
+craft_pumpjack_power_init(
+	CraftPowerDeviceInterface *iface
+){
+	iface->get_ports = pumpjack_ports;
+	iface->want = pumpjack_want;
+	iface->settle = pumpjack_settle;
 }
 
 static const gchar *
@@ -630,7 +439,7 @@ craft_pumpjack_tick(
 	}
 
 	/* 2. pump: slower as the reservoir's pressure falls, heavy crude at half */
-	if (self->has_oil && self->energy >= PUMPJACK_USES && self->crude < PUMPJACK_TANK)
+	if (self->has_oil && machine_powered(&self->power, "pumpjack") && self->crude < PUMPJACK_TANK)
 	{
 		gdouble rate = PUMPJACK_RATE * self->reservoir.pressure * MAX(0.1, sqrt(self->remaining)) *
 		               (self->reservoir.grade == CRAFT_OIL_HEAVY ? 0.5 : 1.0);
@@ -643,7 +452,6 @@ craft_pumpjack_tick(
 		got = (want > 0) ? craft_entity_tick_pump_oil(ctx, &self->reservoir, want, &self->remaining) : 0;
 		self->carry -= (gdouble)want;
 		self->crude += (guint)got;
-		self->energy -= PUMPJACK_USES;
 		if (got == 0 && want > 0)
 			self->has_oil = (self->remaining > 0.0);
 		self->running = MACHINE_RUN_HOLD;
@@ -675,7 +483,6 @@ craft_pumpjack_save(
 	CraftPumpjack *self = CRAFT_PUMPJACK(entity);
 
 	CRAFT_BLOCK_ENTITY_CLASS(craft_pumpjack_parent_class)->save(entity, state);
-	g_variant_dict_insert(state, "energy", "u", self->energy);
 	g_variant_dict_insert(state, "crude", "u", self->crude);
 }
 
@@ -687,9 +494,7 @@ craft_pumpjack_load(
 	CraftPumpjack *self = CRAFT_PUMPJACK(entity);
 
 	CRAFT_BLOCK_ENTITY_CLASS(craft_pumpjack_parent_class)->load(entity, state);
-	g_variant_lookup(state, "energy", "u", &self->energy);
 	g_variant_lookup(state, "crude", "u", &self->crude);
-	self->energy = MIN(self->energy, (guint)PUMPJACK_CAPACITY);
 	self->crude = MIN(self->crude, (guint)PUMPJACK_TANK);
 }
 
@@ -700,7 +505,7 @@ craft_pumpjack_describe(
 ){
 	CraftPumpjack *self = CRAFT_PUMPJACK(entity);
 
-	add_bar(props, "Energy", self->energy, PUMPJACK_CAPACITY);
+	machine_power_bar(props, &self->power, "pumpjack");
 	add_bar(props, self->fluid != NULL ? self->fluid : "Crude", self->crude, PUMPJACK_TANK);
 	if (self->looked && self->has_oil)
 	{
@@ -974,7 +779,6 @@ craft_tank_get_amount(
 
 /* ── the refinery ────────────────────────────────────────────────────── */
 
-#define REFINERY_CAPACITY  (4000)
 #define REFINERY_CRUDE     (8000)
 #define REFINERY_PRODUCT   (4000)
 #define REFINERY_PUSHES    (50)
@@ -983,7 +787,7 @@ struct _CraftRefinery
 {
 	CraftBlockEntity  parent_instance;
 
-	guint             energy;
+	MachinePower      power;
 	const gchar      *crude;      /* interned, NULL when empty */
 	guint             crude_mb;
 	GHashTable       *products;   /* interned product → GUINT mB */
@@ -991,49 +795,57 @@ struct _CraftRefinery
 	guint             running;    /* ticks left showing "running" */
 };
 
-static void craft_refinery_energy_init (CraftEnergyHandlerInterface *iface);
+static void craft_refinery_power_init (CraftPowerDeviceInterface *iface);
 static void craft_refinery_fluid_init  (CraftFluidHandlerInterface *iface);
 
 G_DEFINE_FINAL_TYPE_WITH_CODE(CraftRefinery, craft_refinery, CRAFT_TYPE_BLOCK_ENTITY,
-                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_ENERGY_HANDLER, craft_refinery_energy_init)
+                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_POWER_DEVICE, craft_refinery_power_init)
                               G_IMPLEMENT_INTERFACE(CRAFT_TYPE_FLUID_HANDLER, craft_refinery_fluid_init))
 
 static guint
-refinery_insert(
-	CraftEnergyHandler *h,
-	guint               amount,
-	gboolean            simulate
+refinery_ports(
+	CraftPowerDevice *dev,
+	CraftPowerPort   *ports
 ){
-	CraftRefinery *self = CRAFT_REFINERY(h);
-	guint took = energy_take(&self->energy, REFINERY_CAPACITY, amount, simulate);
-
-	if (took > 0 && !simulate)
-		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
-	return took;
+	(void)dev;
+	return machine_ports("refinery", ports);
 }
 
-static guint
-refinery_stored(
-	CraftEnergyHandler *h
+/* it draws its watts while it has a batch's crude to work on */
+static gdouble
+refinery_want(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
 ){
-	return CRAFT_REFINERY(h)->energy;
-}
+	CraftRefinery *self = CRAFT_REFINERY(dev);
+	const CraftPowerSpec *spec = machine_spec("refinery");
 
-static guint
-refinery_capacity(
-	CraftEnergyHandler *h
-){
-	(void)h;
-	return REFINERY_CAPACITY;
+	(void)port;
+	(void)dt;
+	self->power.wanted = (spec != NULL && self->crude != NULL && self->crude_mb > 0) ? spec->watts : 0.0;
+	return self->power.wanted;
 }
 
 static void
-craft_refinery_energy_init(
-	CraftEnergyHandlerInterface *iface
+refinery_settle(
+	CraftPowerDevice     *dev,
+	guint                 port,
+	const CraftPowerFlow *flow,
+	gdouble               dt
 ){
-	iface->insert = refinery_insert;
-	iface->get_stored = refinery_stored;
-	iface->get_capacity = refinery_capacity;
+	(void)port;
+	(void)dt;
+	CRAFT_REFINERY(dev)->power.flow = *flow;
+}
+
+static void
+craft_refinery_power_init(
+	CraftPowerDeviceInterface *iface
+){
+	iface->get_ports = refinery_ports;
+	iface->want = refinery_want;
+	iface->settle = refinery_settle;
 }
 
 /* only crude goes in, one kind at a time */
@@ -1079,9 +891,9 @@ craft_refinery_tick(
 	gpointer k;
 	gpointer v;
 
-	/* 1. refine a batch when there is crude, energy and room for every product */
+	/* 1. refine (a tick of a batch) when there is crude, power and room for every product */
 	if (yields != NULL && self->crude_mb >= craft_refining_table_get_batch(table) &&
-	    self->energy >= craft_refining_table_get_energy(table))
+	    machine_powered(&self->power, "refinery"))
 	{
 		gboolean room = TRUE;
 
@@ -1094,7 +906,6 @@ craft_refinery_tick(
 		{
 			self->progress = 0;
 			self->crude_mb -= craft_refining_table_get_batch(table);
-			self->energy -= craft_refining_table_get_energy(table);
 			g_hash_table_iter_init(&iter, yields);
 			while (g_hash_table_iter_next(&iter, &k, &v))
 				g_hash_table_insert(self->products, k,
@@ -1140,7 +951,6 @@ craft_refinery_save(
 	gpointer v;
 
 	CRAFT_BLOCK_ENTITY_CLASS(craft_refinery_parent_class)->save(entity, state);
-	g_variant_dict_insert(state, "energy", "u", self->energy);
 	g_variant_dict_insert(state, "crude", "s", self->crude != NULL ? self->crude : "");
 	g_variant_dict_insert(state, "crude-mb", "u", self->crude_mb);
 	g_variant_dict_insert(state, "progress", "u", self->progress);
@@ -1162,11 +972,9 @@ craft_refinery_load(
 	g_autoptr(GVariant) products = NULL;
 
 	CRAFT_BLOCK_ENTITY_CLASS(craft_refinery_parent_class)->load(entity, state);
-	g_variant_lookup(state, "energy", "u", &self->energy);
 	g_variant_lookup(state, "crude-mb", "u", &self->crude_mb);
 	g_variant_lookup(state, "progress", "u", &self->progress);
 	g_variant_lookup(state, "crude", "&s", &crude);
-	self->energy = MIN(self->energy, (guint)REFINERY_CAPACITY);
 	self->crude_mb = MIN(self->crude_mb, (guint)REFINERY_CRUDE);
 	self->crude = (crude != NULL && *crude != '\0' && self->crude_mb > 0) ? g_intern_string(crude) : NULL;
 	if (self->crude == NULL)
@@ -1194,7 +1002,7 @@ craft_refinery_describe(
 	g_autoptr(GList) keys = g_hash_table_get_keys(self->products);
 	GList *l;
 
-	add_bar(props, "Energy", self->energy, REFINERY_CAPACITY);
+	machine_power_bar(props, &self->power, "refinery");
 	add_bar(props, self->crude != NULL ? self->crude : "Crude", self->crude_mb, REFINERY_CRUDE);
 	keys = g_list_sort(keys, (GCompareFunc)g_strcmp0);
 	for (l = keys; l != NULL; l = l->next)
@@ -1254,14 +1062,6 @@ craft_machine_new_for_block(
 	CraftItemRegistry  *items,
 	CraftSmeltingTable *smelting
 ){
-	if (g_strcmp0(block, "combustion_generator") == 0)
-	{
-		CraftGenerator *g = g_object_new(CRAFT_TYPE_GENERATOR, NULL);
-
-		g->smelting = g_object_ref(smelting);
-		craft_block_entity_set_inventory(CRAFT_BLOCK_ENTITY(g), craft_inventory_new(1, items));
-		return CRAFT_BLOCK_ENTITY(g);
-	}
 	if (g_strcmp0(block, "pumpjack") == 0)
 		return g_object_new(CRAFT_TYPE_PUMPJACK, NULL);
 	if (g_strcmp0(block, "tank") == 0)
@@ -1274,5 +1074,13 @@ craft_machine_new_for_block(
 	}
 	if (g_strcmp0(block, "refinery") == 0)
 		return g_object_new(CRAFT_TYPE_REFINERY, NULL);
+	/* every other device of data/power.yaml (generators, panels, lamps...) */
+	{
+		CraftPowerTable *table = craft_power_table_get_default();
+		const CraftPowerSpec *spec = (table != NULL) ? craft_power_table_get_spec(table, block) : NULL;
+
+		if (spec != NULL && spec->kind != CRAFT_POWER_KIND_MACHINE)
+			return craft_power_unit_new(spec, items, smelting);
+	}
 	return NULL;
 }

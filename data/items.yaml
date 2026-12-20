@@ -103,3 +103,14 @@ items:
   - { name: book, kind: material, color: "#7a4a2a", icon: 76 }
   # ── added in 0.20 (simulated fluids) ──────────────────────────────────
   - { name: oil_bucket, kind: material, stack: 1, color: "#1c140d", icon: 77 }
+  # ── added in 0.25 (electricity) ───────────────────────────────────────
+  # a wrench sets a device (a battery's or converter's voltage, a breaker's
+  # rating); a multimeter reads the network at a wire or device
+  - { name: wrench, kind: material, stack: 1, color: "#7b7d7d", icon: 78 }
+  - { name: multimeter, kind: material, stack: 1, color: "#f4d03f", icon: 79 }
+  - { name: turbine_blade, kind: material, stack: 3, color: "#f2f3f4", icon: 80 }
+  - { name: circuit_board, kind: material, color: "#1e8449", icon: 81 }
+  - { name: solar_cell, kind: material, color: "#1b2631", icon: 82 }
+  - { name: electric_motor, kind: material, color: "#a04000", icon: 83 }
+  - { name: battery_cell, kind: material, color: "#212f3d", icon: 84 }
+  - { name: electronic_scrap, kind: material, color: "#4d5656", icon: 85 }

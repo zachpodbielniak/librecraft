@@ -1,0 +1,60 @@
+#+title: The power solver
+#+description: How electricity is computed: devices and ports, networks found per region, the per-tick solve, converters as one-tick joints, failures, threads and saves
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture power
+#+created: 2026-12-20T13:40:00-0500
+#+updated: 2026-12-20T13:40:00-0500
+#+version: 0.25.0
+
+* The power solver
+:PROPERTIES:
+:CUSTOM_ID: power-solver
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Architecture]]* > The power solver
+
+Electricity (0.25) is a network solver, not a circuit simulator: each network has one voltage, sources and loads exchange watts, and the wire's length and ampacity decide losses and overloads. Players read about using it in [[file:../gameplay/power/index.org][gameplay/power]]; this page is how it is built.
+
+** Pieces
+| Piece | Where | What |
+|-+-+-|
+| =data/power.yaml= | data | every wire (current, insulation, ampacity, ohms per block) and device (kind, voltages, watts, efficiency, settings) |
+| =CraftPowerTable= | =src/server/craft-power.c= | loads it; =craft_power_table_get_default()= is the process's copy, which every device's =CraftPowerSpec= points into (it lives forever) |
+| =CraftPowerDevice= | =craft-power.c= | the GInterface every device implements: =get_ports=, =offer=, =want=, =settle=, and the optional =configure= (wrench) and =toggle= (empty hand) |
+| =CraftPowerUnit= | =craft-power-unit.c= | one final block entity class that plays every kind of =power.yaml= by its spec: generators, solar, wind, batteries, converters, breakers, fuses, switches, daylight switches, meters, lamps, the electric furnace, the water pump |
+| machines | =craft-machine.c=, =craft-computer.c= | the pumpjack, refinery and computer implement =CraftPowerDevice= themselves (spec =kind: machine=) and work a tick only with 90 % of their watts |
+| =craft_power_solve()= | =craft-power.c= | settles one network for one tick, pure but for the device calls (tests drive it without a world) |
+| =CraftPowerGrid= | =craft-power-grid.c= | a tick region's networks: finding them, the environment, solving, failures |
+
+** Ports
+A device has one port or two. A port has a role (=SOURCE=, =STORAGE=, =LOAD=), a current (=AC=, =DC=, =ANY=), the voltage it sets (sources, batteries, and a load that regulates its network: an MPPT controller's input), the range a load (or a following source: panels, turbines) works in, and the faces it connects on: any, down (a turbine into its tower), or =BACK= / =FRONT= markers the grid turns into directions by the block's facing (state bits 8-9: north is -Z).
+
+** Finding networks (per region, on its thread)
+=rebuild()= runs when a wire or a device block changes in the region (=craft_region_block_changed()= marks the grid dirty) and every 20 ticks anyway (covering chunks that moved between regions):
+1. Every block entity implementing =CraftPowerDevice= is visited; for each port and each face it connects on, a touching conductor starts (or joins) a network.
+2. =flood()= is a breadth-first walk over touching conductor blocks *carrying the same current*, in loaded chunks of the region, up to 4096 blocks. Different kinds of one current splice: the network's limits are the lowest insulation and ampacity met and the average resistance per block.
+3. Panels get "open sky" (no block within 48 above), turbines their tower height (the tower block straight below, up to 64): cached until the next rebuild.
+4. A network's heat (from overloads) is kept across rebuilds, keyed by its first conductor.
+
+** The solve (per network, per tick)
+=craft_power_solve(wire, length, nodes, dt, failures, id, flows, report)=:
+1. *Voltage*: the first setter's; another more than 5 % off is a conflict (dead). None: dead. Over the wire's insulation: a fault.
+2. *Ports against it*: wrong current; a load below 90 % of its range (does not run) or above 110 % (=OVERVOLTAGE=, which the grid burns outside the forgiving mode); a following source outside its range gives nothing.
+3. *Offers and wants*: sources' =offer=, batteries' =offer= and =want=, loads' =want=.
+4. *Loss*: I² R with the transfer's current and half the length, at most half the transfer.
+5. *Shares*: sources cover loads plus loss (proportionally: each gives =offer × used / total=, so generators burn only that); batteries cover a shortfall; sources' leftovers charge batteries; loads get one common ratio. In the forgiving mode the transfer is capped at =ampacity × V=.
+6. *Report and settle*: totals; an overload marks every port's flow; each port's =settle= gets =given=, =taken=, =voltage=, =fault=, =asked= (a source's share of what was wanted: breakers trip on it) and the wire's current.
+
+** Converters are one-tick joints
+A converter's input is a load on one network and its output a source on another, with a store between of 1.5 ticks of its rating. The input wants room in the store over its efficiency; the output offers what is in it. So every network is solved on its own, in any order, and power crosses with one tick (50 ms) of delay. Pass-throughs (breakers, fuses, switches, daylight switches, meters) are converters at 100 % that pass the input network's voltage and current on (from the tick before), rated (breakers, fuses) at 1.5 × amps × V.
+
+** Failures
+=server.power.failures_survival= / =failures_creative= by the world's game mode (=CraftPowerFailures=):
+- An overloaded (or over-insulation) network heats by =(I/ampacity)² - 1= per second (at least 0.05) and cools by 0.5 a second; at 2 one of its conductors, picked by a hash of the tick and the network, melts (=destroy_block()=); in the harsh mode a high-voltage network (over 1 kV) explodes there.
+- A device whose flow is =OVERVOLTAGE= burns out: the block is removed, it drops =electronic_scrap=, and in the harsh mode it explodes.
+- Breaking happens after every network was solved, through =craft_region_apply_edits()= (players see it), and marks the grid dirty.
+
+** Threads and limits
+Everything here runs on the region's tick thread, before its block entities tick, so devices know what they got when they tick. A network never leaves its region: global networks (transmission lines, pipelines) that run unloaded are the next milestone's, on the global tick. The table is shared read-only between threads.
+
+** Saves
+A =CraftPowerUnit= saves =setting=, =on=, =blown=, =fuel=, =fuel-mb=, =heat-j=, =charge-j=, =metered-wh=, =progress= in its block data (kind =power_unit=); all are checked on load (clamped, a fuel it does not burn dropped). World format 9 turned 0.24's combustion generators into power units (their burning fuel into =heat-j=) and dropped the pumpjack's and refinery's =energy= store.

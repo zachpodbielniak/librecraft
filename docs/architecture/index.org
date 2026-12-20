@@ -9,4 +9,5 @@
 - [[file:overview.org][Overview]]: libraries, programs and dependencies.
 - [[file:gobject-types.org][GObject types]]: which contract each type uses and why.
 - [[file:threading.org][Threading and tick regions]]: the server's parallel tick, the client's threads.
+- [[file:power.org][The power solver]]: devices and ports, networks per region, the per-tick solve, converters, failures (0.25).
 - [[file:save-format.org][Save format]]: what a world directory holds.

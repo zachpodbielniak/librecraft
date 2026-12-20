@@ -5,15 +5,16 @@
 # The atlas index of a tile is fixed by its sheet and position, and
 # data/blocks.yaml / data/items.yaml refer to tiles by that index, so the
 # sheet order below never changes: new sheets are appended.  The first
-# four sheets were generated (PixelLab); nature, stone, plants and crafted
-# (tiles 64-127) and icons 40 onwards are derived from them by
+# four sheets and power_a/power_b (tiles 128-159, 0.25) were generated
+# (PixelLab); nature, stone, plants and crafted (tiles 64-127) and icons
+# 40 onwards are derived from them by
 # tools/craft-derive-textures.py, so run that first when those change.
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 set -euo pipefail
 
-readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted)
+readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b)
 readonly TILE=32
 
 usage () {
@@ -22,8 +23,8 @@ usage: craft-pack-atlas.sh [--help|--license] [ROOT]
 
 Packs assets/src/blocks/<sheet>/tile_N.png (16 per sheet, sheets in a
 fixed order: terrain wood_ores building industry nature stone plants
-crafted) into data/textures/blocks.png, 8 tiles across (128 tiles, 8x16,
-256x512 px), and assets/src/items/frame_N.png (0, 1, ... up to the first
+crafted power_a power_b) into data/textures/blocks.png, 8 tiles across
+(160 tiles, 8x20, 256x640 px), and assets/src/items/frame_N.png (0, 1, ... up to the first
 missing one) into data/textures/items.png, 8 across.
 ROOT is the source tree (default: the directory above this script).
 

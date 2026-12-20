@@ -148,6 +148,7 @@ G_DECLARE_FINAL_TYPE(CraftComputer, craft_computer, CRAFT, COMPUTER, CraftBlockE
  *   world (the server owns the string, for as long as it runs)
  * @native_cache: (nullable) (type filename): where crispy runtimes put
  *   compiled programs
+ * @needs_power: a computer runs only while powered (server.computers.need_power)
  *
  * What the server allows one computer.
  */
@@ -162,6 +163,7 @@ typedef struct
 	gsize        shared_max;
 	const gchar *shared_dir;
 	const gchar *native_cache;
+	gboolean     needs_power;
 } CraftComputerLimits;
 
 /**

@@ -1,0 +1,31 @@
+#+title: Wiring
+#+description: The wires, their voltage and ampacity, line loss, and how networks form
+#+categories: librecraft docs gameplay power
+#+authors: Zach Podbielniak
+#+created: 2026-12-20T13:30:00-0500
+#+updated: 2026-12-20T13:30:00-0500
+#+version: 0.25.0
+
+* Wiring
+:PROPERTIES:
+:CUSTOM_ID: wiring
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Electricity]]* > Wiring
+
+| Wire | Carries | Insulation | Ampacity | Resistance | Recipe |
+|-+-+-+-+-+-|
+| AC wire (=cable=) | AC | 300 V | 30 A | 0.004 Ω/block | 3 copper ingots → 8 |
+| DC wire (=dc_wire=) | DC | 60 V | 80 A | 0.002 Ω/block | 3 copper ingots in a row → 8 |
+| Industrial cable | AC | 600 V | 200 A | 0.0008 Ω/block | bitumen, copper, bitumen → 4 |
+| High-voltage line (=hv_line=) | AC | 11 kV | 100 A | 0.01 Ω/block | aluminium over steel over aluminium → 4 |
+| Wind turbine tower | DC | 60 V | 150 A | 0.001 Ω/block | steel and copper → 2 (the turbine's cable runs inside) |
+
+- *Insulation*: a network above its wire's voltage faults (the insulation fails): nothing runs, and outside the forgiving mode the wire melts after two seconds.
+- *Ampacity*: what the wire carries at full load: AC wire at 240 V is 30 × 240 = 7.2 kW; industrial cable at 480 V is 96 kW; a high-voltage line at 10 kV is 1 MW.
+- *Line loss*: current² × resistance × half the run's length. 800 W at 240 V (3.3 A) over 200 blocks of AC wire loses 4.4 W; the same 800 W at 24 V DC (33 A) over 200 blocks of DC wire loses 222 W. Keep low-voltage runs short; go up in voltage for distance.
+
+** How networks form
+- A network is every touching wire block carrying the same current: AC wire beside DC wire never joins, but two AC kinds (or two DC kinds) splice where they touch, and the network then runs at its *weakest* kind's limits (the lowest insulation and ampacity) with the average resistance of its blocks. A high-voltage line touching house wire puts 10 kV on 300 V insulation: keep them apart, with a transformer between.
+- A device joins a network when one of its *ports* touches the wire: most devices connect on every face; a wind turbine connects downward into its tower; converters, breakers, switches and meters take power in at the back and give it out at the front.
+- A network is found again whenever a wire or device in it changes, and once a second anyway. It reaches at most 4096 wire blocks and stops at the edge of the server's region (the loaded area around players).
+- Two sources on one network must agree on the voltage (within 5 %): two generators at 240 V share the load, but a 48 V battery and a 24 V battery on one DC wire are a conflict.

@@ -1,0 +1,23 @@
+#+title: Storage
+#+description: Lead-acid and lithium batteries: capacity, voltage settings, charging and round-trip loss
+#+categories: librecraft docs gameplay power
+#+authors: Zach Podbielniak
+#+created: 2026-12-20T13:30:00-0500
+#+updated: 2026-12-20T13:30:00-0500
+#+version: 0.25.0
+
+* Storage
+:PROPERTIES:
+:CUSTOM_ID: storage
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Electricity]]* > Storage
+
+| Battery | Capacity | Charge / discharge | Round trip | Voltages | Recipe |
+|-+-+-+-+-+-|
+| Lead-acid | 2400 Wh | 1.2 kW | 80 % | 48, 24, 12 V DC | battery cells (lead and sulfur), a circuit board, iron |
+| Lithium | 5000 Wh | 3 kW | 95 % | 48, 24, 12 V DC | aluminium, battery cells, a circuit board |
+
+- A battery sits on a DC network at its voltage (48 V at first; the wrench cycles 48 → 24 → 12 V). Every battery on one wire must share it; a bank of four lead-acid blocks is 9.6 kWh at 4.8 kW.
+- It *charges* from whatever its network's sources have left over, and *discharges* when the loads want more than the sources give: it keeps the lights on at night and smooths a generator's peaks.
+- The round trip is lost half on the way in and half on the way out: a lead-acid battery stores 0.89 J of every joule put in and gives out 0.89 J per joule taken from it.
+- Its window shows its charge, its voltage and whether it is charging. The charge lives in the placed block: breaking a battery loses it.

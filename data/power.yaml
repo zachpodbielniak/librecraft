@@ -1,0 +1,113 @@
+# librecraft electricity (docs/gameplay/power/index.org).
+#
+# Power moves through networks: a run of touching conductor blocks of one
+# kind (a wire) and every device whose port touches it.  Each tick every
+# network is solved on its region's thread: the voltage its sources set,
+# what its loads want, what its sources and batteries can give, the line
+# loss of the current over the wire's length, and the wire's ampacity.
+# Devices that join two networks (inverters, transformers, breakers...)
+# take from one and give to the other, one tick later.
+#
+# Units are SI: volts (V), amperes (A), watts (W), watt-hours (Wh), ohms
+# per block (a block is a metre).
+#
+# wires: the conductor blocks.
+#   block         the block's name (data/blocks.yaml)
+#   label         what players read
+#   current       ac | dc: a network carries one; a device port of the
+#                 other kind on it does not work (or burns, by
+#                 server.power.failures_*)
+#   max-voltage   the insulation's limit: a network above it faults
+#   ampacity      the most current it carries without overheating
+#   resistance    ohms per block (line loss is I^2 R over half the length)
+#
+# devices: every block that makes, stores, converts or uses power.
+#   block, label, kind (below), and per kind:
+#   generator    current, voltage, watts, efficiency (fuel energy to
+#                electricity), fuels (fluids it burns, from pipes or
+#                canisters), solid-fuel (burns furnace fuels: true/false)
+#   solar        current dc, min/max (the voltages it works at: it follows
+#                its network's, which a charge controller's input holds at
+#                its maximum power point), watts (in full sun)
+#   wind         current dc, min/max (as solar), watts (rated), rated-wind and
+#                cut-in (m/s), tower (the block it stands on), min-tower
+#                (sections), blades (the item, three needed)
+#   battery      capacity (Wh per block), watts (most charge or
+#                discharge), efficiency (round trip), voltages (the
+#                settings a wrench cycles through)
+#   converter    in: {current, min, max} or {current, voltages} (the
+#                input follows the output setting), and regulate (a
+#                voltage its input holds its network at: an MPPT charge
+#                controller's, which panels and turbines follow), out: {current,
+#                voltages}, watts, efficiency; input on the back face,
+#                output on the front
+#   breaker      amps (the ratings a wrench cycles through): passes power
+#                back to front, trips when more is asked for a second;
+#                use it to reset
+#   fuse         amps: as a breaker, but blows for good (break it and
+#                place a new one)
+#   switch       passes power while on; use it to switch
+#   daylight     a switch that is on from dusk to dawn
+#   meter        passes power and counts it (W now, Wh in all)
+#   lamp         current (ac, dc or any), min/max voltage, watts: lit
+#                (emits its light) while it gets power
+#   furnace      current, min/max, watts: smelts without fuel
+#   pump         current, min/max, watts, rate (mB of water a tick from
+#                the water under it, into pipes)
+#   machine      current, min/max, watts: a machine with its own code
+#                (pumpjack, refinery, computer) uses this spec
+wires:
+  - { block: cable, label: "AC wire (240 V)", current: ac, max-voltage: 300, ampacity: 30, resistance: 0.004 }
+  - { block: dc_wire, label: "DC wire (48 V)", current: dc, max-voltage: 60, ampacity: 80, resistance: 0.002 }
+  - { block: industrial_cable, label: "Industrial cable (480 V)", current: ac, max-voltage: 600, ampacity: 200, resistance: 0.0008 }
+  - { block: hv_line, label: "High-voltage line (10 kV)", current: ac, max-voltage: 11000, ampacity: 100, resistance: 0.01 }
+  # a wind turbine's tower carries its cable down to the ground
+  - { block: wind_tower, label: "Wind turbine tower", current: dc, max-voltage: 60, ampacity: 150, resistance: 0.001 }
+
+devices:
+  # ── sources ──────────────────────────────────────────────────────────
+  - { block: small_generator, label: "Small generator", kind: generator, current: ac, voltage: 240, watts: 2000,
+      efficiency: 0.22, fuels: [gasoline], solid-fuel: false }
+  - { block: combustion_generator, label: "Diesel generator", kind: generator, current: ac, voltage: 240, watts: 10000,
+      efficiency: 0.32, fuels: [diesel, kerosene, heavy_oil], solid-fuel: true }
+  - { block: gas_turbine, label: "Gas turbine", kind: generator, current: ac, voltage: 480, watts: 100000,
+      efficiency: 0.35, fuels: [kerosene, gasoline], solid-fuel: false }
+  - { block: solar_panel, label: "Solar panel", kind: solar, current: dc, min: 20, max: 60, watts: 400 }
+  - { block: wind_turbine, label: "Wind turbine", kind: wind, current: dc, min: 24, max: 60, watts: 6000,
+      rated-wind: 12.0, cut-in: 3.0, tower: wind_tower, min-tower: 8, blades: turbine_blade }
+
+  # ── storage ──────────────────────────────────────────────────────────
+  - { block: lead_acid_battery, label: "Lead-acid battery", kind: battery, capacity: 2400, watts: 1200,
+      efficiency: 0.80, voltages: [48, 24, 12] }
+  - { block: lithium_battery, label: "Lithium battery", kind: battery, capacity: 5000, watts: 3000,
+      efficiency: 0.95, voltages: [48, 24, 12] }
+
+  # ── conversion ───────────────────────────────────────────────────────
+  - { block: inverter, label: "Inverter", kind: converter, watts: 5000, efficiency: 0.93,
+      in: { current: dc, min: 10, max: 60 }, out: { current: ac, voltages: [240, 120] } }
+  - { block: rectifier, label: "Rectifier (battery charger)", kind: converter, watts: 3000, efficiency: 0.90,
+      in: { current: ac, min: 100, max: 250 }, out: { current: dc, voltages: [48, 24, 12] } }
+  - { block: transformer, label: "Transformer", kind: converter, watts: 100000, efficiency: 0.98,
+      in: { current: ac, min: 100, max: 11000 }, out: { current: ac, voltages: [480, 240, 120, 10000] } }
+  - { block: dc_converter, label: "DC-DC converter", kind: converter, watts: 2000, efficiency: 0.95,
+      in: { current: dc, min: 10, max: 60 }, out: { current: dc, voltages: [12, 24, 48] } }
+  - { block: charge_controller, label: "Charge controller (MPPT)", kind: converter, watts: 6000, efficiency: 0.97,
+      in: { current: dc, min: 15, max: 150, regulate: 48 }, out: { current: dc, voltages: [48, 24, 12] } }
+
+  # ── protection and control ───────────────────────────────────────────
+  - { block: breaker, label: "Circuit breaker", kind: breaker, amps: [30, 60, 100, 200, 15] }
+  - { block: fuse, label: "Fuse", kind: fuse, amps: [30, 100, 10] }
+  - { block: power_switch, label: "Switch", kind: switch }
+  - { block: daylight_sensor, label: "Daylight switch", kind: daylight }
+  - { block: power_meter, label: "Power meter", kind: meter }
+
+  # ── loads ────────────────────────────────────────────────────────────
+  - { block: incandescent_lamp, label: "Incandescent lamp", kind: lamp, current: ac, min: 100, max: 130, watts: 60 }
+  - { block: led_lamp, label: "LED lamp", kind: lamp, current: any, min: 12, max: 250, watts: 12 }
+  - { block: floodlight, label: "Floodlight", kind: lamp, current: ac, min: 200, max: 250, watts: 400 }
+  - { block: street_light, label: "Street light", kind: lamp, current: ac, min: 100, max: 277, watts: 150 }
+  - { block: electric_furnace, label: "Electric furnace", kind: furnace, current: ac, min: 200, max: 250, watts: 3000 }
+  - { block: water_pump, label: "Water pump", kind: pump, current: ac, min: 200, max: 250, watts: 750, rate: 20 }
+  - { block: computer, label: "Computer", kind: machine, current: ac, min: 100, max: 250, watts: 120 }
+  - { block: pumpjack, label: "Pumpjack", kind: machine, current: ac, min: 200, max: 500, watts: 3000 }
+  - { block: refinery, label: "Refinery", kind: machine, current: ac, min: 200, max: 500, watts: 5000 }

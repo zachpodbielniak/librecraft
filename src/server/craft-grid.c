@@ -5,9 +5,10 @@
  *
  * The tick-context functions machines use:
  *
- *   push_energy / push_fluid: a breadth-first walk from the machine
- *     through touching cable (or pipe) blocks finds the handlers they
- *     reach, in a stable order, and offers each an even share.  The walk
+ *   push_fluid: a breadth-first walk from the machine through touching
+ *     pipe blocks finds the handlers they reach, in a stable order, and
+ *     offers each an even share (electricity is craft-power-grid.c's
+ *     since 0.25).  The walk
  *     stays inside the region's shard (a network longer than the region's
  *     margin is cut there) and stops after 1024 conductor blocks.
  *
@@ -122,39 +123,6 @@ reach(
 		}
 	}
 	return found;
-}
-
-/**
- * craft_entity_tick_push_energy:
- * @ctx: the tick context
- * @from: the block entity giving
- * @amount: units to give
- *
- * Shares @amount among the energy handlers @from reaches by cable.
- *
- * Returns: units given
- */
-guint
-craft_entity_tick_push_energy(
-	CraftEntityTick  *ctx,
-	CraftBlockEntity *from,
-	guint             amount
-){
-	g_autoptr(GPtrArray) to = NULL;
-	guint left = amount;
-	guint i;
-
-	g_return_val_if_fail(ctx != NULL && CRAFT_IS_BLOCK_ENTITY(from), 0);
-	if (amount == 0)
-		return 0;
-	to = reach(ctx->region, from, ctx->server->cable_id, CRAFT_TYPE_ENERGY_HANDLER);
-	for (i = 0; i < to->len && left > 0; i++)
-	{
-		guint share = (left + (to->len - i) - 1) / (to->len - i);
-
-		left -= craft_energy_handler_insert(g_ptr_array_index(to, i), share, FALSE);
-	}
-	return amount - left;
 }
 
 /**
@@ -387,4 +355,71 @@ craft_grid_save_oil(
 		g_warning("saving %s: %s", path, error->message);
 	else
 		self->oil_dirty = FALSE;
+}
+
+/**
+ * craft_entity_tick_take_fluid:
+ * @ctx: the tick context
+ * @x: block X of the fluid
+ * @y: block Y
+ * @z: block Z
+ * @fluid: the fluid's block name ("water")
+ * @want: millibuckets wanted
+ *
+ * Takes fluid from the world (a pump), as a bucket does: from the cell
+ * and its connected neighbours within two blocks.
+ *
+ * Returns: millibuckets taken
+ */
+guint
+craft_entity_tick_take_fluid(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	const gchar     *fluid,
+	guint            want
+){
+	guint16 id;
+
+	g_return_val_if_fail(ctx != NULL, 0);
+	if (want == 0 || !loaded(ctx->region, x, y, z))
+		return 0;
+	id = lrg_voxel_block_registry_lookup(ctx->server->registry, fluid);
+	if (id == LRG_VOXEL_AIR)
+		return 0;
+	return craft_fluids_take(ctx->server, ctx->region, x, y, z, id, want);
+}
+
+/**
+ * craft_entity_tick_pour_fluid:
+ * @ctx: the tick context
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @fluid: the fluid's block name
+ * @amount: millibuckets
+ *
+ * Puts fluid back into the world (what a pump took but could not pass on).
+ *
+ * Returns: whether it was poured
+ */
+gboolean
+craft_entity_tick_pour_fluid(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	const gchar     *fluid,
+	guint            amount
+){
+	guint16 id;
+
+	g_return_val_if_fail(ctx != NULL, FALSE);
+	if (amount == 0 || !loaded(ctx->region, x, y, z))
+		return FALSE;
+	id = lrg_voxel_block_registry_lookup(ctx->server->registry, fluid);
+	if (id == LRG_VOXEL_AIR)
+		return FALSE;
+	return craft_fluids_pour(ctx->server, ctx->region, x, y, z, id, amount);
 }

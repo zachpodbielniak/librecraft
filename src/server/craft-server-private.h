@@ -28,6 +28,7 @@ G_BEGIN_DECLS
 
 typedef struct _CraftSession    CraftSession;
 typedef struct _CraftTickRegion CraftTickRegion;
+typedef struct _CraftPowerGrid CraftPowerGrid;
 
 /*
  * CraftSession:
@@ -128,6 +129,7 @@ struct _CraftTickRegion
 	guint64        tick_seq;      /* insertion order among equal due ticks */
 	guint64        ticks;         /* ticks run (spawning cadence) */
 	guint32        rng;           /* per-region randomness */
+	CraftPowerGrid *power;        /* (owned) (nullable) its electricity (craft-power-grid.c) */
 };
 
 /*
@@ -262,6 +264,12 @@ struct _CraftServer
 	GMainLoop              *http_loop;
 	guint16                 cable_id;
 	guint16                 pipe_id;
+	CraftPowerTable        *power;             /* (owned) (nullable) data/power.yaml */
+	GHashTable             *power_wire_of;     /* block id → const CraftPowerWire * */
+	GHashTable             *power_spec_of;     /* block id → const CraftPowerSpec * */
+	CraftPowerFailures      power_failures_survival;
+	CraftPowerFailures      power_failures_creative;
+	guint16                 power_scrap;       /* the item a burnt-out device leaves */
 
 	/* oil drawn per reservoir cell (craft-grid.c); any region thread, under oil_lock */
 	GMutex                  oil_lock;
@@ -417,6 +425,26 @@ CraftEntity *craft_region_find_entity        (CraftTickRegion   *region,
 gint64       craft_block_key                 (gint               x,
                                               gint               y,
                                               gint               z);
+void         craft_block_key_to_pos          (gint64             key,
+                                              gint              *x,
+                                              gint              *y,
+                                              gint              *z);
+
+/* electricity (craft-power-grid.c) */
+CraftPowerGrid *craft_power_grid_new         (void);
+void         craft_power_grid_free           (CraftPowerGrid    *g);
+void         craft_power_grid_mark_dirty     (CraftPowerGrid    *g);
+void         craft_power_region_tick         (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gchar       *craft_power_describe_at         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_power_init                (CraftServer       *self);
+void         craft_power_clear               (CraftServer       *self);
+gboolean     craft_power_is_power_block      (CraftServer       *self,
+                                              guint16            id);
 void         craft_region_blocks_init        (CraftTickRegion   *region);
 void         craft_region_blocks_free        (CraftTickRegion   *region);
 CraftBlockEntity *craft_region_block_entity_at (CraftTickRegion *region,

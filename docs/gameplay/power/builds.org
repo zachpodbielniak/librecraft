@@ -1,0 +1,37 @@
+#+title: Worked builds
+#+description: Three builds step by step: an off-grid cabin, a diesel-powered refinery, and a wind farm
+#+categories: librecraft docs gameplay power
+#+authors: Zach Podbielniak
+#+created: 2026-12-20T13:30:00-0500
+#+updated: 2026-12-20T13:30:00-0500
+#+version: 0.25.0
+
+* Worked builds
+:PROPERTIES:
+:CUSTOM_ID: builds
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Electricity]]* > Worked builds
+
+** An off-grid cabin
+:PROPERTIES:
+:CUSTOM_ID: cabin
+:END:
+Lights and a computer from the sun, through the night.
+1. Four *solar panels* on the roof (open sky), joined by *DC wire*: 1.6 kW at noon, 40 V.
+2. The wire into the *back* of a *charge controller* (stand on the panels' side and place it facing away from them). Leave it at 48 V.
+3. DC wire from its *front* to two *lead-acid batteries*, at 48 V (their first setting, like the controller's): 4.8 kWh.
+4. More DC wire from the batteries to the *back* of an *inverter* (240 V).
+5. AC wire from the inverter's *front* through the cabin: *LED lamps* and a *computer*.
+At night the computer (120 W) and five LED lamps (60 W) draw 180 W: the batteries last over a day. Check it with the multimeter on any wire.
+
+** A diesel-powered refinery
+1. A *pumpjack* on an oil reservoir (see the prospector), pipes to a *tank* and a *refinery*.
+2. A *diesel generator* beside them, a *breaker* (30 A) from its side, *AC wire* to the pumpjack and refinery: 3 kW + 5 kW = 8 kW, 33 A at 240 V. Too much for AC wire: use *industrial cable* (200 A) for the trunk, or two generators each feeding one machine on its own wire.
+3. Pipe diesel from the refinery's tank back to the generator: it runs itself as long as there is crude.
+
+** A wind farm feeding a town
+1. Three *wind turbines* on towers of 16 sections: up to 18 kW at 48 V DC.
+2. Each tower's foot on one DC wire into a *charge controller* (48 V) and a bank of *lithium batteries*.
+3. *Inverters* (5 kW each) to 240 V AC, then a *transformer* to 10 kV and a *high-voltage line* across the valley.
+4. At the town a *transformer* back to 240 V, *breakers*, and *street lights* behind a *daylight switch*.
+The line must stay within the server's loaded area until the global transmission lines of a later version.

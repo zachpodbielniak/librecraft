@@ -824,6 +824,248 @@ test_save_load(
 	}
 }
 
+
+/* ── hostile devices, saves and tables ───────────────────────────────── */
+
+typedef struct _HostileDevice
+{
+	GObject parent_instance;
+	gdouble voltage;
+	gdouble offer;
+	CraftPowerFlow flow;
+} HostileDevice;
+
+typedef struct
+{
+	GObjectClass parent_class;
+} HostileDeviceClass;
+
+static void hostile_device_iface_init (CraftPowerDeviceInterface *iface);
+
+static GType hostile_device_get_type (void);
+G_DEFINE_TYPE_WITH_CODE(HostileDevice, hostile_device, G_TYPE_OBJECT,
+                        G_IMPLEMENT_INTERFACE(CRAFT_TYPE_POWER_DEVICE, hostile_device_iface_init))
+
+static void hostile_device_class_init (HostileDeviceClass *klass) { (void)klass; }
+static void hostile_device_init (HostileDevice *self) { (void)self; }
+
+static guint
+hostile_ports(
+	CraftPowerDevice *dev,
+	CraftPowerPort   *ports
+){
+	HostileDevice *self = (HostileDevice *)dev;
+
+	memset(ports, 0, sizeof(CraftPowerPort) * 2);
+	ports[0].role = CRAFT_POWER_ROLE_SOURCE;
+	ports[0].current = CRAFT_POWER_AC;
+	ports[0].voltage = self->voltage;
+	ports[0].min_voltage = 0.0;
+	ports[0].max_voltage = 1e9;
+	ports[0].faces = CRAFT_POWER_FACES_ALL;
+	return 1;
+}
+
+static gdouble
+hostile_offer(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
+){
+	(void)port;
+	(void)dt;
+	return ((HostileDevice *)dev)->offer;
+}
+
+static void
+hostile_settle(
+	CraftPowerDevice     *dev,
+	guint                 port,
+	const CraftPowerFlow *flow,
+	gdouble               dt
+){
+	(void)port;
+	(void)dt;
+	((HostileDevice *)dev)->flow = *flow;
+}
+
+static void
+hostile_device_iface_init(
+	CraftPowerDeviceInterface *iface
+){
+	iface->get_ports = hostile_ports;
+	iface->offer = hostile_offer;
+	iface->settle = hostile_settle;
+}
+
+/*
+ * a device that reports a NaN voltage and offers infinity or 1e308 W must
+ * not turn the network's numbers into NaN: the lamp still gets what the
+ * real generator gives, and everything the solver reports is finite
+ */
+static void
+test_hostile_device(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(CraftBlockEntity) gen = unit(f, "combustion_generator");
+	g_autoptr(CraftBlockEntity) lamp = unit(f, "floodlight");
+	HostileDevice *nan_dev = g_object_new(hostile_device_get_type(), NULL);
+	HostileDevice *big_a = g_object_new(hostile_device_get_type(), NULL);
+	HostileDevice *big_b = g_object_new(hostile_device_get_type(), NULL);
+	CraftPowerFlow flows[5];
+	CraftPowerReport r;
+	guint i;
+
+	(void)data;
+	nan_dev->voltage = NAN;
+	nan_dev->offer = INFINITY;
+	big_a->voltage = 0.0;
+	big_a->offer = 1e308;
+	big_b->voltage = 0.0;
+	big_b->offer = 1e308;
+	g_assert_cmpuint(craft_fluid_handler_fill(CRAFT_FLUID_HANDLER(gen), g_intern_static_string("diesel"), 1000, FALSE), ==, 1000);
+
+	solve(wire(f, "cable"), 3, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, gen, 0u, lamp, 0u, nan_dev, 0u, big_a, 0u, big_b, 0u,
+	      NULL);
+	g_assert_true(isfinite(r.voltage));
+	g_assert_true(isfinite(r.supply));
+	g_assert_true(isfinite(r.delivered));
+	g_assert_true(isfinite(r.loss));
+	g_assert_true(isfinite(r.current));
+	g_assert_cmpfloat(r.voltage, ==, 240.0);
+	for (i = 0; i < 5; i++)
+	{
+		g_assert_true(isfinite(flows[i].given));
+		g_assert_true(isfinite(flows[i].taken));
+		g_assert_true(isfinite(flows[i].asked));
+	}
+	g_assert_cmpfloat_with_epsilon(flows[1].given, 400.0, 1e-6);
+
+	/* a NaN step does not become the arithmetic of a battery either */
+	{
+		g_autoptr(CraftBlockEntity) bat = unit(f, "lead_acid_battery");
+		g_autoptr(CraftBlockEntity) dc_lamp = unit(f, "led_lamp");
+
+		craft_power_solve(wire(f, "dc_wire"), 1, (const CraftPowerNode []){ { CRAFT_POWER_DEVICE(bat), 0 },
+		                  { CRAFT_POWER_DEVICE(dc_lamp), 0 } }, 2, NAN, CRAFT_POWER_FAILURES_DAMAGE, 1, flows, &r);
+		g_assert_true(isfinite(craft_power_unit_get_charge(CRAFT_POWER_UNIT(bat))));
+	}
+
+	g_object_unref(nan_dev);
+	g_object_unref(big_a);
+	g_object_unref(big_b);
+}
+
+/*
+ * the electric furnace checks its output slot again when it finishes: an
+ * input swapped (or an output loaded from a save) since the power was
+ * solved does not get its output overwritten, and a stack never passes 64
+ */
+static void
+test_furnace_output(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(CraftBlockEntity) gen = unit(f, "combustion_generator");
+	g_autoptr(CraftBlockEntity) furnace = unit(f, "electric_furnace");
+	g_autoptr(GVariant) saved = NULL;
+	g_autoptr(GVariant) state = NULL;
+	CraftInventory *inv = craft_block_entity_get_inventory(furnace);
+	CraftPowerFlow flows[2];
+	CraftPowerReport r;
+	GVariantDict d;
+	guint16 iron = craft_item_registry_lookup(f->items, "iron_ingot");
+	guint16 glass = craft_item_registry_lookup(f->items, "glass");
+
+	(void)data;
+	g_assert_cmpuint(craft_fluid_handler_fill(CRAFT_FLUID_HANDLER(gen), g_intern_static_string("diesel"), 1000, FALSE), ==, 1000);
+	/* nearly done, so one more tick finishes it */
+	saved = g_variant_ref_sink(craft_block_entity_save(furnace));
+	g_variant_dict_init(&d, saved);
+	g_variant_dict_insert(&d, "progress", "d", 0.999);
+	state = g_variant_ref_sink(g_variant_dict_end(&d));
+	craft_block_entity_load(furnace, state);
+
+	/* the power is solved with an empty output slot... */
+	give(f, furnace, 0, "sand", 2);
+	solve(wire(f, "cable"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, gen, 0u, furnace, 0u, NULL);
+	g_assert_cmpfloat(flows[1].given, >, 0.0);
+	/* ... then something else stands in it (a save, a swapped input) */
+	give(f, furnace, 1, "iron_ingot", 5);
+	craft_block_entity_tick(furnace, NULL);
+	g_assert_cmpuint(craft_inventory_get(inv, 1)->item, ==, iron);
+	g_assert_cmpuint(craft_inventory_get(inv, 1)->count, ==, 5);
+	g_assert_cmpuint(craft_inventory_get(inv, 0)->count, ==, 2);
+
+	/* a full stack of the result is not grown past 64 (or wrapped) either */
+	give(f, furnace, 1, "glass", 64);
+	craft_block_entity_tick(furnace, NULL);
+	g_assert_cmpuint(craft_inventory_get(inv, 1)->item, ==, glass);
+	g_assert_cmpuint(craft_inventory_get(inv, 1)->count, ==, 64);
+	g_assert_cmpuint(craft_inventory_get(inv, 0)->count, ==, 2);
+
+	/* and with room it does finish */
+	give(f, furnace, 1, "glass", 10);
+	craft_block_entity_tick(furnace, NULL);
+	g_assert_cmpuint(craft_inventory_get(inv, 1)->count, ==, 11);
+	g_assert_cmpuint(craft_inventory_get(inv, 0)->count, ==, 1);
+}
+
+/* a fuel that is no string in power.yaml is not a fuel */
+static void
+test_table_bad_fuel(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autofree gchar *dir = g_dir_make_tmp("craft-power-XXXXXX", NULL);
+	g_autofree gchar *path = NULL;
+	g_autoptr(CraftPowerTable) table = NULL;
+	g_autoptr(GError) error = NULL;
+	const CraftPowerSpec *spec;
+
+	(void)f;
+	(void)data;
+	g_assert_nonnull(dir);
+	write_tmp(dir, "power.yaml",
+	          "wires:\n  - { block: cable, current: ac }\n"
+	          "devices:\n  - { block: small_generator, kind: generator, current: ac, voltage: 240, watts: 2000,\n"
+	          "      fuels: [gasoline, { a: b }, \"\"] }\n", &path);
+	table = craft_power_table_load(path, &error);
+	g_assert_no_error(error);
+	g_assert_nonnull(table);
+	spec = craft_power_table_get_spec(table, "small_generator");
+	g_assert_nonnull(spec);
+	g_assert_cmpuint(spec->fuels->len, ==, 1);
+	g_assert_cmpstr(g_ptr_array_index(spec->fuels, 0), ==, "gasoline");
+	g_remove(path);
+	g_rmdir(dir);
+}
+
+/* a hand-edited legacy "burn" of 4 billion ticks is a bounded amount of heat, not a bottomless tank */
+static void
+test_legacy_burn_bounded(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(CraftBlockEntity) gen = unit(f, "combustion_generator");
+	g_autoptr(GVariant) state = NULL;
+	g_autoptr(GVariant) saved = NULL;
+	GVariantDict d;
+	gdouble heat = -1.0;
+
+	(void)data;
+	g_variant_dict_init(&d, NULL);
+	g_variant_dict_insert(&d, "burn", "u", 4000000000u);
+	state = g_variant_ref_sink(g_variant_dict_end(&d));
+	craft_block_entity_load(gen, state);
+	saved = g_variant_ref_sink(craft_block_entity_save(gen));
+	g_assert_true(g_variant_lookup(saved, "heat-j", "d", &heat));
+	g_assert_true(isfinite(heat));
+	g_assert_cmpfloat(heat, <=, 1e9);
+	g_assert_cmpfloat(heat, >, 0.0);
+}
+
 int
 main(
 	int   argc,
@@ -841,5 +1083,9 @@ main(
 	g_test_add("/power/protection", Fixture, NULL, setup, test_protection, teardown);
 	g_test_add("/power/wind-daylight-meter", Fixture, NULL, setup, test_wind_daylight_meter, teardown);
 	g_test_add("/power/save-load", Fixture, NULL, setup, test_save_load, teardown);
+	g_test_add("/power/hostile-device", Fixture, NULL, setup, test_hostile_device, teardown);
+	g_test_add("/power/furnace-output", Fixture, NULL, setup, test_furnace_output, teardown);
+	g_test_add("/power/legacy-burn-bounded", Fixture, NULL, setup, test_legacy_burn_bounded, teardown);
+	g_test_add("/power/table-bad-fuel", Fixture, NULL, setup, test_table_bad_fuel, teardown);
 	return g_test_run();
 }

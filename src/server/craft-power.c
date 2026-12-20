@@ -41,6 +41,15 @@
 
 /* ── the interface ───────────────────────────────────────────────────── */
 
+/*
+ * Fix: CWE-190 / CWE-682 - a device (or a hand-edited save feeding one)
+ * must not push infinity or an absurd magnitude into the solver: two
+ * offers of 1e308 add up to infinity and the shares become NaN, which
+ * then poisons every battery and fuel store on the network.  A watt count
+ * above this (a terawatt) is clamped.
+ */
+#define MAX_WATTS (1e12)
+
 G_DEFINE_INTERFACE(CraftPowerDevice, craft_power_device, G_TYPE_OBJECT)
 
 static void
@@ -90,7 +99,7 @@ craft_power_device_offer(
 	g_return_val_if_fail(CRAFT_IS_POWER_DEVICE(self), 0.0);
 	iface = CRAFT_POWER_DEVICE_GET_IFACE(self);
 	w = (iface->offer != NULL) ? iface->offer(self, port, dt) : 0.0;
-	return (isfinite(w) && w > 0.0) ? w : 0.0;
+	return (isfinite(w) && w > 0.0) ? MIN(w, MAX_WATTS) : 0.0;
 }
 
 /**
@@ -113,7 +122,7 @@ craft_power_device_want(
 	g_return_val_if_fail(CRAFT_IS_POWER_DEVICE(self), 0.0);
 	iface = CRAFT_POWER_DEVICE_GET_IFACE(self);
 	w = (iface->want != NULL) ? iface->want(self, port, dt) : 0.0;
-	return (isfinite(w) && w > 0.0) ? w : 0.0;
+	return (isfinite(w) && w > 0.0) ? MIN(w, MAX_WATTS) : 0.0;
 }
 
 /**
@@ -458,7 +467,17 @@ read_spec(
 		YamlSequence *seq = yaml_mapping_get_sequence_member(m, "fuels");
 
 		for (i = 0; seq != NULL && i < yaml_sequence_get_length(seq); i++)
-			g_ptr_array_add(s->fuels, (gpointer)g_intern_string(yaml_sequence_get_string_element(seq, i)));
+		{
+			/*
+			 * Fix: CWE-476 - a fuel entry that is not a string (a null or a
+			 * mapping) came back as %NULL and was stored as a fuel, which
+			 * g_strconcat() later cut short at the first %NULL.
+			 */
+			const gchar *fuel = yaml_sequence_get_string_element(seq, i);
+
+			if (fuel != NULL && fuel[0] != '\0')
+				g_ptr_array_add(s->fuels, (gpointer)g_intern_string(fuel));
+		}
 	}
 
 	/* settings: a battery's voltages, a breaker's amperes, a converter's output */
@@ -750,7 +769,8 @@ craft_power_solve(
 	g_return_if_fail(report != NULL);
 	g_return_if_fail(nodes != NULL || n_nodes == 0);
 	memset(report, 0, sizeof(*report));
-	if (dt <= 0.0)
+	/* Fix: CWE-369 / CWE-682 - a NaN or infinite dt passed "dt <= 0" and became every store's arithmetic */
+	if (!(dt > 0.0) || !isfinite(dt))
 		dt = 0.05;
 	slots = g_new0(Slot, MAX(n_nodes, 1u));
 
@@ -763,6 +783,19 @@ craft_power_solve(
 		memset(&slots[i].port, 0, sizeof(CraftPowerPort));
 		if (nodes[i].port < n)
 			slots[i].port = ports[nodes[i].port];
+		/*
+		 * Fix: CWE-1339 / CWE-20 - a port voltage of NaN is neither <= 0 nor
+		 * a number the 5 % agreement test can reject, so it became the
+		 * network's voltage and every share after it NaN.  Anything not
+		 * finite, or negative, is a port that sets nothing (and a limit
+		 * that is not finite is no limit).
+		 */
+		if (!isfinite(slots[i].port.voltage) || slots[i].port.voltage < 0.0)
+			slots[i].port.voltage = 0.0;
+		if (!isfinite(slots[i].port.min_voltage) || slots[i].port.min_voltage < 0.0)
+			slots[i].port.min_voltage = 0.0;
+		if (!isfinite(slots[i].port.max_voltage) || slots[i].port.max_voltage < 0.0)
+			slots[i].port.max_voltage = 1e9;
 		slots[i].ok = (nodes[i].port < n);
 		slots[i].flow.network = network;
 		slots[i].flow.current = wire->current;

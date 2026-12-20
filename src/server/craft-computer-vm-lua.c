@@ -849,7 +849,12 @@ push_variant(
 	GVariant  *v,
 	guint      depth
 ){
-	if (v == NULL || depth > 4)
+	/*
+	 * Fix: CWE-674 / CWE-770 - depth is bounded, and so is the Lua stack: a
+	 * nested answer needs two slots a level, and lua_checkstack() refuses
+	 * (instead of overflowing the C stack of the VM) when there is no room.
+	 */
+	if (v == NULL || depth > 4 || !lua_checkstack(L, 4))
 	{
 		lua_pushnil(L);
 		return;
@@ -876,9 +881,16 @@ push_variant(
 		const gchar *key;
 		GVariant *value;
 
+		guint n = 0;
+
 		lua_newtable(L);
 		g_variant_iter_init(&iter, v);
-		while (g_variant_iter_next(&iter, "{&s@*}", &key, &value))
+		/*
+		 * Fix: CWE-770 - a table is at most this many entries: the caller's
+		 * reserve (RESERVE_BYTES) must cover everything built here, since a
+		 * memory error would longjmp over the GVariant held in the loop.
+		 */
+		while (n++ < 64 && g_variant_iter_next(&iter, "{&s@*}", &key, &value))
 		{
 			push_variant(L, value, depth + 1);
 			lua_setfield(L, -2, key);

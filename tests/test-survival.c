@@ -899,6 +899,48 @@ test_power_grid(
 	g_assert_cmpuint(bot_state(b, x + 4, 65, z) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
 }
 
+/*
+ * a player spamming wire (CWE-400): placing and breaking a wire block over
+ * and over makes the region rebuild its networks at a held-back pace, not
+ * every tick, and the networks it ends with are still right: a lamp on the
+ * far side of the break is lit with the wire in place (a panel and a
+ * battery on the near side), dark with it cut
+ */
+static void
+test_power_spam(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z + 6;
+	g_autofree gchar *wire = g_strdup_printf("/fill %d 65 %d %d 65 %d dc_wire", x, z, x + 4, z);
+	g_autofree gchar *panel = g_strdup_printf("/fill %d 66 %d %d 66 %d solar_panel", x, z, x, z);
+	g_autofree gchar *battery = g_strdup_printf("/fill %d 66 %d %d 66 %d lead_acid_battery", x + 1, z, x + 1, z);
+	g_autofree gchar *lamp = g_strdup_printf("/fill %d 66 %d %d 66 %d led_lamp", x + 4, z, x + 4, z);
+	g_autofree gchar *cut = g_strdup_printf("/fill %d 65 %d %d 65 %d air", x + 2, z, x + 2, z);
+	g_autofree gchar *mend = g_strdup_printf("/fill %d 65 %d %d 65 %d dc_wire", x + 2, z, x + 2, z);
+	guint i;
+
+	(void)data;
+	command(w, "/time set 6000");
+	command(w, wire);
+	command(w, panel);
+	command(w, battery);
+	command(w, lamp);
+	BOT_WAIT(b, (bot_state(b, x + 4, 66, z) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+	for (i = 0; i < 40; i++)
+	{
+		command(w, cut);
+		command(w, mend);
+	}
+	/* ends with the wire in: it lights again; then cut: dark */
+	BOT_WAIT(b, (bot_state(b, x + 4, 66, z) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+	command(w, cut);
+	BOT_WAIT(b, (bot_state(b, x + 4, 66, z) & CRAFT_MACHINE_STATE_RUNNING) == 0);
+	g_assert_cmpuint(bot_state(b, x + 4, 66, z) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+}
+
 /* the window of the device at (x, y, z) as text, for messages and checks */
 static gchar *
 window_text(
@@ -1509,6 +1551,7 @@ main(
 	g_test_add("/survival/oil", World, NULL, world_setup, test_oil, world_teardown);
 	g_test_add("/survival/computer", World, NULL, world_setup, test_computer, world_teardown);
 	g_test_add("/survival/power-grid", World, NULL, world_setup, test_power_grid, world_teardown);
+	g_test_add("/survival/power-spam", World, NULL, world_setup, test_power_spam, world_teardown);
 	g_test_add("/survival/power-chain", World, NULL, world_setup, test_power_chain, world_teardown);
 	g_test_add("/survival/fracking", World, "fast", world_setup, test_fracking, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);

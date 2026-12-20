@@ -476,7 +476,11 @@ unit_want(
 		{
 			gdouble rating = is_passthrough(self) ? pass_rating(self) : s->watts;
 			gdouble eff = is_passthrough(self) ? 1.0 : s->efficiency;
-			gdouble room = MAX(0.0, rating * dt * STORE_TICKS - self->store_j);
+			/* the store holds what its output was asked for last tick (at least 1 %
+			 * of its rating, to start), not its whole rating: a big converter
+			 * on a small load must not keep it lit long after its input goes */
+			gdouble draw = MIN(rating, MAX(self->flow[1].asked * 1.2, rating * 0.001));
+			gdouble room = MAX(0.0, draw * dt * STORE_TICKS - self->store_j);
 
 			if (is_passthrough(self) && !closed(self))
 				return 0.0;
@@ -726,7 +730,21 @@ craft_power_unit_tick(
 			const CraftSmeltingRecipe *r = craft_item_stack_is_empty(in) ? NULL
 			                               : craft_smelting_table_lookup(self->smelting, in->item);
 
-			if (r != NULL && self->flow[0].given > 0.0)
+			const CraftItemStack *out0 = craft_inventory_get(inv, 1);
+
+			/*
+			 * Fix: CWE-682 / CWE-190 / CWE-345 - unit_want() checked that the
+			 * output slot could take this recipe's result when the power was
+			 * solved, but the input (or a loaded save's output slot) can differ
+			 * by now.  Finishing then overwrote whatever stood in the output
+			 * (item loss) and the guint16 count could wrap past 65535.  The
+			 * output is checked again here, the way unit_want() does, and a
+			 * stack never goes over 64.
+			 */
+			if (r != NULL && !craft_item_stack_is_empty(out0) &&
+			    (out0->item != r->result || out0->count + r->count > 64))
+				r = NULL;
+			if (r != NULL && self->flow[0].given > 0.0 && s->watts > 0.0)
 			{
 				self->progress += (self->flow[0].given / s->watts) / MAX(1.0, r->ticks * 0.5);
 				self->running = RUN_HOLD;
@@ -752,7 +770,8 @@ craft_power_unit_tick(
 		break;
 	case CRAFT_POWER_KIND_PUMP:
 		/* water from the fluid under it, into the pipes, while fully powered */
-		if (ctx != NULL && self->flow[0].given >= s->watts * 0.9)
+		/* Fix: CWE-1284 - a pump with no watts in power.yaml ran without any power: "given >= 0" is always true */
+		if (ctx != NULL && s->watts > 0.0 && self->flow[0].given >= s->watts * 0.9)
 		{
 			gint x;
 			gint y;

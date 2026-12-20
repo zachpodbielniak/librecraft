@@ -40,6 +40,23 @@
 
 #define MAX_CONDUCTORS   (4096)
 #define REBUILD_TICKS    (20)
+/*
+ * Fix: CWE-400 / CWE-770 - a player placing and breaking wire every tick
+ * made the region find every network again every tick (a flood over every
+ * conductor and a walk over every block entity).  A change rebuilds at
+ * once when the grid has been quiet; after a rebuild the next one waits
+ * REBUILD_HOLD_MIN ticks plus four ticks' worth per tick the last one cost,
+ * so rebuilding never takes much more than a fifth of the region's tick
+ * (and never longer than the periodic REBUILD_TICKS).
+ */
+#define REBUILD_HOLD_MIN (2)
+/*
+ * Fix: CWE-400 - one overvoltage on a network of thousands of lamps burned
+ * (and, harsh, exploded) every one of them in a single tick.  At most this
+ * many blocks break per region tick; the rest go on the next ones, if the
+ * fault is still there.
+ */
+#define MAX_BREAKS_PER_TICK (8)
 #define HEAT_LIMIT       (2.0)     /* seconds-equivalent of overload before a block melts */
 #define SKY_REACH        (48)
 #define MAX_TOWER        (64)
@@ -61,6 +78,8 @@ typedef struct
 struct _CraftPowerGrid
 {
 	gboolean    dirty;
+	gboolean    built_once;   /* a rebuild has happened (the first is never held) */
+	guint       hold;         /* ticks a dirty grid waits after the last rebuild */
 	guint64     built;        /* region tick it was built at */
 	GPtrArray  *networks;     /* (element-type Network) owned */
 	GHashTable *network_of;   /* conductor key → Network (unowned) */
@@ -315,6 +334,8 @@ rebuild(
 ){
 	GHashTableIter iter;
 	gpointer v;
+	gint64 started = g_get_monotonic_time();
+	gint64 tick_us = G_USEC_PER_SEC / MAX(self->tick_rate, 1u);
 
 	g_ptr_array_set_size(g->networks, 0);
 	g_hash_table_remove_all(g->network_of);
@@ -323,6 +344,7 @@ rebuild(
 	g_hash_table_remove_all(g->tower);
 	g_hash_table_remove_all(g->sky);
 	g->dirty = FALSE;
+	g->built_once = TRUE;
 	g->built = region->ticks;
 
 	g_hash_table_iter_init(&iter, region->block_entities);
@@ -382,12 +404,19 @@ rebuild(
 				net = g_hash_table_lookup(g->network_of, &nk);
 				if (net == NULL)
 					net = flood(self, region, g, wire, nx, ny, nz);
-				for (i = 0; i < net->nodes->len; i++)
+				/*
+				 * Fix: CWE-407 - the duplicate test walked the whole network for
+				 * every port (quadratic in a big one).  A port's earlier
+				 * entries are the newest ones (this device was added last), so
+				 * only its tail needs a look.
+				 */
+				for (i = net->nodes->len; i > 0 && !dup; i--)
 				{
-					CraftPowerNode *o = &g_array_index(net->nodes, CraftPowerNode, i);
+					CraftPowerNode *o = &g_array_index(net->nodes, CraftPowerNode, i - 1);
 
-					if (o->device == dev && o->port == p)
-						dup = TRUE;
+					if (o->device != dev)
+						break;
+					dup = (o->port == p);
 				}
 				if (dup)
 					continue;
@@ -414,6 +443,10 @@ rebuild(
 		}
 		g_hash_table_remove_all(g->heat);
 	}
+
+	/* how long the next change must wait: more for a rebuild that was dear */
+	g->hold = (guint)CLAMP(REBUILD_HOLD_MIN + 4 * (g_get_monotonic_time() - started) / MAX(tick_us, (gint64)1),
+	                       REBUILD_HOLD_MIN, REBUILD_TICKS);
 }
 
 /* the sun and the wind at this moment (the weather adds to these later) */
@@ -484,7 +517,13 @@ destroy_block(
 	e.z = z;
 	e.old_id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	e.new_id = LRG_VOXEL_AIR;
-	if (e.old_id == LRG_VOXEL_AIR)
+	/*
+	 * Fix: CWE-367 / CWE-285 - the key was found when the networks were (a
+	 * rebuild may be held back), and the block there can have been replaced
+	 * since.  Only a wire or a device may melt or burn: never whatever
+	 * someone put in its place (stone, a chest of another player).
+	 */
+	if (e.old_id == LRG_VOXEL_AIR || !craft_power_is_power_block(self, e.old_id))
 		return;
 	pos[0] = x + 0.5;
 	pos[1] = y + 0.5;
@@ -530,7 +569,9 @@ craft_power_region_tick(
 	if (region->power == NULL)
 		region->power = craft_power_grid_new();
 	g = region->power;
-	if (g->dirty || region->ticks - g->built >= REBUILD_TICKS)
+	/* a change rebuilds at once when quiet, then at the pace rebuild() allows; and every REBUILD_TICKS anyway */
+	if ((g->dirty && (!g->built_once || region->ticks < g->built || region->ticks - g->built >= g->hold)) ||
+	    region->ticks < g->built || region->ticks - g->built >= REBUILD_TICKS)
 		rebuild(self, region, g);
 	if (g->devices->len == 0)
 		return;
@@ -605,9 +646,12 @@ craft_power_region_tick(
 			guint pick = (guint)((region->ticks * 2654435761u + n->id) % n->conductors->len);
 			gboolean bang = (failures == CRAFT_POWER_FAILURES_HARSH && n->report.voltage > 1000.0);
 
-			g_array_append_val(melt, g_array_index(n->conductors, gint64, pick));
-			g_array_append_val(bangs, bang);
-			n->heat = 0.0;
+			if (melt->len < MAX_BREAKS_PER_TICK)
+			{
+				g_array_append_val(melt, g_array_index(n->conductors, gint64, pick));
+				g_array_append_val(bangs, bang);
+				n->heat = 0.0;
+			}
 		}
 
 		/* overvoltage: the device burns out */
@@ -621,7 +665,7 @@ craft_power_region_tick(
 
 				for (k = 0; k < burn->len; k++)
 					seen = seen || (g_array_index(burn, gint64, k) == at);
-				if (!seen)
+				if (!seen && burn->len < MAX_BREAKS_PER_TICK)
 					g_array_append_val(burn, at);
 			}
 		}

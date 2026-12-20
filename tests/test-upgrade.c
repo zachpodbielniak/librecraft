@@ -645,6 +645,39 @@ test_real_v7_world(void)
 	rm_rf(root);
 }
 
+/* a damaged format 8 blockdata file stops the upgrade (the world stays format 8), it is not guessed at */
+static void
+test_v8_damaged_blockdata(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v8bad", NULL);
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *contents = NULL;
+	const guint8 junk[] = { 0xff, 0xff, 0xff, 0x7f, 0x01, 0x02, 0x03 };
+	g_autoptr(GError) error = NULL;
+	gsize length = 0;
+
+	write_file(world, "level.yaml",
+	           "format: 8\nname: \"v8bad\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.24.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/s.0.0.gvariant", "");
+	path = g_build_filename(world, "blockdata", "s.0.0.gvariant", NULL);
+	g_assert_true(g_file_set_contents(path, (const gchar *)junk, sizeof(junk), NULL));
+
+	g_assert_false(open_once(world, &error));
+	g_assert_nonnull(error);
+	g_assert_nonnull(strstr(error->message, "damaged"));
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, 8);
+	/* the file is as it was */
+	g_assert_true(g_file_get_contents(path, &contents, &length, NULL));
+	g_assert_cmpuint(length, ==, sizeof(junk));
+	g_assert_cmpint(memcmp(contents, junk, sizeof(junk)), ==, 0);
+	rm_rf(root);
+}
+
 static void
 test_v5_damaged_blockdata(void)
 {
@@ -923,6 +956,7 @@ main(
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);
+	g_test_add_func("/upgrade/v8-damaged-blockdata", test_v8_damaged_blockdata);
 	g_test_add_func("/upgrade/real-v1-world", test_real_v1_world);
 	return g_test_run();
 }

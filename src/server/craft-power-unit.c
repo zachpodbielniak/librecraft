@@ -473,7 +473,11 @@ unit_want(
 		{
 			gdouble rating = is_passthrough(self) ? pass_rating(self) : s->watts;
 			gdouble eff = is_passthrough(self) ? 1.0 : s->efficiency;
-			gdouble room = MAX(0.0, rating * dt * STORE_TICKS - self->store_j);
+			/* the store holds what its output was asked for last tick (at least 1 %
+			 * of its rating, to start), not its whole rating: a big converter
+			 * on a small load must not keep it lit long after its input goes */
+			gdouble draw = MIN(rating, MAX(self->flow[1].asked * 1.2, rating * 0.001));
+			gdouble room = MAX(0.0, draw * dt * STORE_TICKS - self->store_j);
 
 			if (is_passthrough(self) && !closed(self))
 				return 0.0;

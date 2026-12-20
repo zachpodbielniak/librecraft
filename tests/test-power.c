@@ -348,11 +348,31 @@ test_solar_follows(
 	/* alone: nothing sets a voltage */
 	solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, panel, 0u, NULL);
 	g_assert_cmpint(r.fault, ==, CRAFT_POWER_FAULT_NO_VOLTAGE);
-	/* into a controller's input: held at 48 V, 400 W in half sun is 200 W */
-	solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, panel, 0u, ctl, 0u, NULL);
-	g_assert_cmpfloat(r.voltage, ==, 48.0);
-	g_assert_cmpfloat_with_epsilon(flows[0].taken, 200.0, 1e-6);
-	g_assert_cmpfloat_with_epsilon(flows[1].given, 200.0, 1.0);
+	/* into a controller's input (held at 48 V) charging a battery: 400 W in half sun is 200 W */
+	{
+		g_autoptr(CraftBlockEntity) store = unit(f, "lead_acid_battery");
+		CraftPowerFlow out[2];
+		guint i;
+
+		for (i = 0; i < 10; i++)
+		{
+			solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, panel, 0u, ctl, 0u, NULL);
+			solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, out, &r, ctl, 1u, store, 0u, NULL);
+		}
+		solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, panel, 0u, ctl, 0u, NULL);
+		g_assert_cmpfloat(r.voltage, ==, 48.0);
+		g_assert_cmpfloat_with_epsilon(flows[0].taken, 200.0, 1e-6);
+		g_assert_cmpfloat_with_epsilon(flows[1].given, 200.0, 1.0);
+	}
+	/* with nothing to charge it takes (almost) nothing */
+	{
+		g_autoptr(CraftBlockEntity) idle = unit(f, "charge_controller");
+		guint i;
+
+		for (i = 0; i < 5; i++)
+			solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, panel, 0u, idle, 0u, NULL);
+		g_assert_cmpfloat(flows[0].taken, <, 10.0);
+	}
 	/* a 12 V battery (its third setting) holds the wire below the panel's 20 V: it gives nothing */
 	g_free(craft_power_device_configure(CRAFT_POWER_DEVICE(bat)));
 	g_free(craft_power_device_configure(CRAFT_POWER_DEVICE(bat)));
@@ -610,6 +630,39 @@ test_inverter(
 		solve(wire(f, "cable"), 1, CRAFT_POWER_FAILURES_DAMAGE, dc, &r, gen, 0u, inv, 0u, NULL);
 		g_assert_cmpint(dc[1].fault, ==, CRAFT_POWER_FAULT_WRONG_CURRENT);
 	}
+}
+
+/* a big converter on a small load stores only about a tick of that load: cut its input and the load goes dark at once */
+static void
+test_store_follows_draw(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(CraftBlockEntity) bat = unit(f, "lead_acid_battery");
+	g_autoptr(CraftBlockEntity) ctl = unit(f, "charge_controller");
+	g_autoptr(CraftBlockEntity) lamp = unit(f, "led_lamp");
+	g_autoptr(CraftBlockEntity) empty = unit(f, "lead_acid_battery");
+	CraftPowerFlow in[2];
+	CraftPowerFlow out[2];
+	CraftPowerReport r;
+	guint i;
+
+	(void)data;
+	charge_full(bat);
+	/* a battery feeding the controller's input (48 V both), an LED lamp on its output */
+	for (i = 0; i < 10; i++)
+	{
+		solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, in, &r, bat, 0u, ctl, 0u, NULL);
+		solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, out, &r, ctl, 1u, lamp, 0u, NULL);
+	}
+	g_assert_cmpfloat_with_epsilon(out[1].given, 12.0, 1e-6);
+	/* the input gone (an empty battery): within a few ticks the lamp is dark */
+	for (i = 0; i < 4; i++)
+	{
+		solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, in, &r, empty, 0u, ctl, 0u, NULL);
+		solve(wire(f, "dc_wire"), 1, CRAFT_POWER_FAILURES_DAMAGE, out, &r, ctl, 1u, lamp, 0u, NULL);
+	}
+	g_assert_cmpfloat(out[1].given, <, 6.0);
 }
 
 /* a breaker trips after a second of being asked too much, and resets; a fuse blows for good; a switch */
@@ -1081,6 +1134,7 @@ main(
 	g_test_add("/power/generator-fuel-and-charging", Fixture, NULL, setup, test_generator_fuel_and_charging, teardown);
 	g_test_add("/power/inverter", Fixture, NULL, setup, test_inverter, teardown);
 	g_test_add("/power/protection", Fixture, NULL, setup, test_protection, teardown);
+	g_test_add("/power/store-follows-draw", Fixture, NULL, setup, test_store_follows_draw, teardown);
 	g_test_add("/power/wind-daylight-meter", Fixture, NULL, setup, test_wind_daylight_meter, teardown);
 	g_test_add("/power/save-load", Fixture, NULL, setup, test_save_load, teardown);
 	g_test_add("/power/hostile-device", Fixture, NULL, setup, test_hostile_device, teardown);

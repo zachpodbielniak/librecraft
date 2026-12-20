@@ -45,7 +45,7 @@ A device has one port or two. A port has a role (=SOURCE=, =STORAGE=, =LOAD=), a
 6. *Report and settle*: totals; an overload marks every port's flow; each port's =settle= gets =given=, =taken=, =voltage=, =fault=, =asked= (a source's share of what was wanted: breakers trip on it) and the wire's current.
 
 ** Converters are one-tick joints
-A converter's input is a load on one network and its output a source on another, with a store between of 1.5 ticks of its rating. The input wants room in the store over its efficiency; the output offers what is in it. So every network is solved on its own, in any order, and power crosses with one tick (50 ms) of delay. Pass-throughs (breakers, fuses, switches, daylight switches, meters) are converters at 100 % that pass the input network's voltage and current on (from the tick before), rated (breakers, fuses) at 1.5 × amps × V.
+A converter's input is a load on one network and its output a source on another, with a store between of 1.5 ticks of what its output was asked for last tick (at least 0.1 % of its rating, at most all of it), so a big converter on a small load does not keep it going after its input is cut. The input wants room in the store over its efficiency; the output offers what is in it. So every network is solved on its own, in any order, and power crosses with one tick (50 ms) of delay. Pass-throughs (breakers, fuses, switches, daylight switches, meters) are converters at 100 % that pass the input network's voltage and current on (from the tick before), rated (breakers, fuses) at 1.5 × amps × V.
 
 ** Failures
 =server.power.failures_survival= / =failures_creative= by the world's game mode (=CraftPowerFailures=):

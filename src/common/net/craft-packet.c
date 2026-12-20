@@ -58,6 +58,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_AUTH_CHALLENGE, "auth-challenge"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_AUTH_KEY, "auth-key"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_AUTH_REFUSED, "auth-refused"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_BLOCK_STATES, "block-states"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -89,7 +90,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(iii)",       /* USE_BLOCK */
 	"(u)",         /* USE_ITEM */
 	"(iii)",       /* DIG_START */
-	"(ddb)",       /* HEALTH */
+	"(ddbd)",      /* HEALTH */
 	"(u)",         /* RESPAWN */
 	"(u)",         /* ATTACK */
 	"(usdddda{sv})", /* ENTITY_ADD */
@@ -101,7 +102,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(uu)",        /* VIEW_DISTANCE */
 	"(ays)",       /* AUTH_CHALLENGE */
 	"(says)",      /* AUTH_KEY */
-	"(us)"         /* AUTH_REFUSED */
+	"(us)",        /* AUTH_REFUSED */
+	"(a(iiiqq))"   /* BLOCK_STATES */
 };
 
 #define FLAG_ZLIB (1u << 0)

@@ -52,6 +52,14 @@ G_BEGIN_DECLS
 #define CRAFT_PLAYER_EYE_HEIGHT (1.62)
 
 /**
+ * CRAFT_PLAYER_AIR_TICKS:
+ *
+ * Ticks of breath a player has under water (15 seconds at 20 ticks a
+ * second) before drowning starts to hurt.
+ */
+#define CRAFT_PLAYER_AIR_TICKS (300)
+
+/**
  * CRAFT_REACH:
  *
  * Furthest a player may break or place a block, in blocks from the eye.

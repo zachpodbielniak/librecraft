@@ -297,6 +297,7 @@ craft_client_init(
 	self->entities = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, client_entity_free);
 	self->health = 20.0;
 	self->food = 20.0;
+	self->air = 1.0;
 	self->grid_size = 2;
 	self->chat = g_ptr_array_new_with_free_func(chat_line_free);
 	self->pending_commands = g_ptr_array_new_with_free_func(g_free);
@@ -626,6 +627,7 @@ reset_session(
 	self->grid_size = 2;
 	self->health = 20.0;
 	self->food = 20.0;
+	self->air = 1.0;
 	self->dead = FALSE;
 	self->shake = 0.0;
 	self->digging = FALSE;
@@ -1262,6 +1264,44 @@ handle_player_add(
 }
 
 /*
+ * receive_block:
+ *
+ * A block change from the server (BLOCK_CHANGE, or one of BLOCK_STATES).
+ * The state picks the block's variant (a lit furnace) or a fluid's level;
+ * the machine table and the break/place sound follow.  A chunk still
+ * being decoded gets it right after it is inserted.
+ */
+static void
+receive_block(
+	CraftClient *self,
+	gint         x,
+	gint         y,
+	gint         z,
+	guint16      id,
+	guint16      state
+){
+	CraftChunkPos c;
+	gint64 key;
+
+	craft_chunk_pos_from_block(x, y, z, &c);
+	key = craft_chunk_pos_key(&c);
+	if (g_hash_table_contains(self->decoding, &key))
+	{
+		GArray *held = g_hash_table_lookup(self->held_changes, &key);
+		CraftHeldChange h = { x, y, z, id, state };
+
+		if (held == NULL)
+		{
+			held = g_array_new(FALSE, FALSE, sizeof(CraftHeldChange));
+			g_hash_table_insert(self->held_changes, g_memdup2(&key, sizeof key), held);
+		}
+		g_array_append_val(held, h);
+	}
+	else if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
+		craft_client_set_block(self, x, y, z, id, state);
+}
+
+/*
  * pump_packets:
  *
  * Applies what the server sent since the last frame.  Chunk packets are
@@ -1324,37 +1364,47 @@ pump_packets(
 				gint x, y, z;
 				guint16 id;
 				guint16 state;
-				CraftChunkPos c;
 
 				g_variant_get(body, "(iiiqq)", &x, &y, &z, &id, &state);
-				craft_chunk_pos_from_block(x, y, z, &c);
-				/* the state picks the block's variant (a lit furnace); the
-				 * machine table and the break/place sound follow.  A chunk
-				 * still being decoded gets it right after it is inserted. */
-				{
-					gint64 key = craft_chunk_pos_key(&c);
+				receive_block(self, x, y, z, id, state);
+				break;
+			}
+		case CRAFT_PACKET_BLOCK_STATES:
+			{
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+				GVariantIter iter;
+				gint x, y, z;
+				guint16 id;
+				guint16 state;
 
-					if (g_hash_table_contains(self->decoding, &key))
-					{
-						GArray *held = g_hash_table_lookup(self->held_changes, &key);
-						CraftHeldChange h = { x, y, z, id, state };
-
-						if (held == NULL)
-						{
-							held = g_array_new(FALSE, FALSE, sizeof(CraftHeldChange));
-							g_hash_table_insert(self->held_changes, g_memdup2(&key, sizeof key), held);
-						}
-						g_array_append_val(held, h);
-					}
-					else if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
-						craft_client_set_block(self, x, y, z, id, state);
-				}
+				/* a tick of flowing fluid: many cells at once */
+				g_variant_iter_init(&iter, list);
+				while (g_variant_iter_next(&iter, "(iiiqq)", &x, &y, &z, &id, &state))
+					receive_block(self, x, y, z, id, state);
 				break;
 			}
 		case CRAFT_PACKET_TELEPORT:
-			g_variant_get(body, "(ddddd)", &self->pos[0], &self->pos[1], &self->pos[2], &self->yaw, &self->pitch);
-			self->vel[0] = self->vel[1] = self->vel[2] = 0.0;
-			break;
+			{
+				gdouble t[5];
+				guint a;
+				gboolean sane = TRUE;
+
+				/* a server may only put us somewhere real: finite, inside
+				 * the 30-million-block world limit, and an angle */
+				g_variant_get(body, "(ddddd)", &t[0], &t[1], &t[2], &t[3], &t[4]);
+				for (a = 0; a < 5; a++)
+					sane = sane && isfinite(t[a]) && fabs(t[a]) <= 3.0e7;
+				if (!sane)
+				{
+					g_warning("ignoring a teleport to an impossible place");
+					break;
+				}
+				memcpy(self->pos, t, sizeof(self->pos));
+				self->yaw = t[3];
+				self->pitch = t[4];
+				self->vel[0] = self->vel[1] = self->vel[2] = 0.0;
+				break;
+			}
 		case CRAFT_PACKET_PLAYER_ADD:
 			handle_player_add(self, body);
 			break;
@@ -1433,7 +1483,7 @@ pump_packets(
 				break;
 			}
 		case CRAFT_PACKET_HEALTH:
-			g_variant_get(body, "(ddb)", &self->health, &self->food, &self->dead);
+			g_variant_get(body, "(ddbd)", &self->health, &self->food, &self->dead, &self->air);
 			break;
 		case CRAFT_PACKET_ENTITY_ADD:
 			{

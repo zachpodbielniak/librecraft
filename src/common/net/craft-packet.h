@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (7)
+#define CRAFT_PROTOCOL_VERSION (8)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -89,7 +89,8 @@ G_BEGIN_DECLS
  *   table, TNT)
  * @CRAFT_PACKET_USE_ITEM: client → server `(u)`: use the held item (eat)
  * @CRAFT_PACKET_DIG_START: client → server `(iii)`: started breaking a block
- * @CRAFT_PACKET_HEALTH: server → client `(ddb)`: health, food, dead
+ * @CRAFT_PACKET_HEALTH: server → client `(ddbd)`: health, food, dead, and
+ *   (protocol 8) breath left, 0..1 (1: not under water)
  * @CRAFT_PACKET_RESPAWN: client → server `(u)`: respawn after death
  * @CRAFT_PACKET_ATTACK: client → server `(u)`: hit an entity or player id
  * @CRAFT_PACKET_ENTITY_ADD: server → client `(usdddda{sv})`: id, kind,
@@ -115,6 +116,10 @@ G_BEGIN_DECLS
  *   nonce, player name), and its fingerprint for the server's log
  * @CRAFT_PACKET_AUTH_REFUSED: server → client `(us)`: that key was not
  *   accepted: attempts left and a reason; the client offers its next key
+ * @CRAFT_PACKET_BLOCK_STATES: server → client `(a(iiiqq))`: many block
+ *   changes at once, each as in %CRAFT_PACKET_BLOCK_CHANGE (a tick of
+ *   flowing fluid; protocol 8). A fluid's state carries only what the
+ *   client draws: its amount, rounded and at most full, and its flow.
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -159,6 +164,7 @@ typedef enum
 	CRAFT_PACKET_AUTH_CHALLENGE,
 	CRAFT_PACKET_AUTH_KEY,
 	CRAFT_PACKET_AUTH_REFUSED,
+	CRAFT_PACKET_BLOCK_STATES,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

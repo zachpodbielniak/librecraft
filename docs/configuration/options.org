@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.19.0
+#+version: 0.20.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -257,6 +257,12 @@ Threads and limits. The world is split into tick regions that run in parallel; s
 - =server.performance.simulation_distance= (integer, 2 to 48, default =8=) :: Chunks around players in which blocks, fluids, machines and mobs are ticked.
 - =server.performance.chunk_sends_per_tick= (integer, 1 to 1024, default =16=) :: Chunks sent to one player per tick.
 - =server.performance.chunk_unload_delay= (integer, 0 to 3600, default =30=) :: Seconds a chunk with no player nearby stays loaded.
+
+** =server.fluids=
+
+Water, lava and crude oil are simulated: each cell holds an amount that falls, spreads level, keeps its momentum and is pushed by pressure. What each fluid is like is in blocks.yaml.
+
+- =server.fluids.max_cells_per_tick= (integer, 64 to 1048576, default =8192=, restart) :: Fluid cells each tick region updates per tick at most. A flood beyond this slows down instead of slowing the server.
 
 ** =server.computers=
 

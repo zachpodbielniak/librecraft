@@ -11,7 +11,7 @@
 | =level.yaml= | =format= (the save format version), name, seed, generator, =min_y=, =max_y=, border, spawn, default game mode, difficulty, hardcore, time, creation date, version |
 | =regions/r.X.Y.Z.rvreg= | libregnum region files (format 2 since libregnum 0.19): the names of the block ids they use, then 16³ chunks each, zlib-compressed with checksums, written atomically. Chunks may carry block states (a lit furnace). Only chunks that changed are stored; the rest regenerate from the seed |
 | =players/<name>.yaml= | position, look, game mode, health, food, inventory |
-| =blockdata/s.SX.SZ.gvariant= | block entities (chests, furnaces: kind and state as a vardict; contents as =items= =a(qqq)= ids plus =item-names= =as=, loaded by name) and pending block ticks (flowing fluids: ticks left) of every chunk of one 4 × 4 chunk-column section that has any; GVariant =a((iii)v)= keyed by chunk, each value =(a(iiisa{sv})a(iiiu))=; written atomically, removed when empty |
+| =blockdata/s.SX.SZ.gvariant= | block entities (chests, furnaces: kind and state as a vardict; contents as =items= =a(qqq)= ids plus =item-names= =as=, loaded by name) and pending block ticks (fluid still moving, saved due at once; since format 8 they wake libregnum's fluid simulation) of every chunk of one 4 × 4 chunk-column section that has any; GVariant =a((iii)v)= keyed by chunk, each value =(a(iiisa{sv})a(iiiu))=; written atomically, removed when empty |
 | =world.rvworld= | the world as a libregnum voxel world (blocks, recipe, seed, =regions=) |
 | =world.rlevel= | a libregnum level with one =voxel-world= node, for lrgeditor |
 | =editor/= | copies of =blocks.yaml= and the generator recipe the =.rvworld= names |
@@ -35,6 +35,8 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 4 | 0.5.0 | =oil.yaml= (the converter writes an empty one) |
 | 5 | 0.6.0 | =computers/= for computer files (the converter creates it) |
 | 6 | 0.9.0 | region files name their blocks and chunks may hold block states (the converter rewrites every stored chunk through a store that knows the names); block entities' contents carry item names (the converter renumbers format-5 contents for the one block 0.9.0 added, =furnace_lit=, then names them) |
+| 7 | 0.15.0 | =level.yaml='s classic generator is =classic= (was =default=; the converter renames it as text); players may carry a bed =spawn=; chunks may hold the 0.15 blocks |
+| 8 | 0.20.0 | fluids are simulated: a water, lava or crude oil block's state holds its amount (state 0: full and still); the converter turns the old =water_flow_N= / =lava_flow_N= blocks in every stored chunk into water and lava holding 1000 - 125 N and 1000 - 250 N mB ([[file:../gameplay/fluids.org::#fluids-old-worlds][fluids]]) |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

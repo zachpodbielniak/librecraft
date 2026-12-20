@@ -1,0 +1,94 @@
+#+title: Fluids
+#+description: Water, lava and crude oil as simulated volumes: how they flow, pressure, buckets, swimming, breath, burns, buoyancy, and how the server runs and sends them
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay fluids
+#+created: 2026-12-19T12:00:00-0500
+#+updated: 2026-12-19T12:00:00-0500
+#+version: 0.20.0
+
+* Fluids
+:PROPERTIES:
+:CUSTOM_ID: fluids
+:END:
+#+begin_quote
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Fluids
+#+end_quote
+
+Since 0.20 water, lava and crude oil are simulated as volumes: every fluid block holds an amount, in millibuckets (1000 mB fills a block, a bucket holds 1000 mB), and that amount moves. Fluid is finite. Pour a bucket on a field and it runs out into a thin pool; dig a channel out of a pond and the pond drains into it and drops; break a dam at its foot and the water bursts through with the force of the depth behind it. The simulation is libregnum's =LrgVoxelFluidSim= ([[file:../../deps/libregnum/docs/modules/voxel/fluids.org][libregnum fluids]]); this page is how the game uses it.
+
+[[file:../images/m14-fluids.png]]
+
+** How fluid behaves
+:PROPERTIES:
+:CUSTOM_ID: fluids-behaviour
+:END:
+- *Falling.* Fluid fills the block below it before anything else; a column of falling water stands full height (a waterfall).
+- *Spreading.* What is left evens out with the four blocks beside it, by the fluid's viscosity, until it is level. It stops spreading below a thinnest film: water 12 mB, crude oil 40 mB, lava 200 mB (lava cools in thick tongues). Water films thinner than that dry up.
+- *Momentum.* Moving fluid keeps going the way it was going: a burst dam surges forward as a wave instead of oozing out.
+- *Pressure.* A body of fluid pushes through its own depth: the far arm of a U-bend fills to the same height as the near one, water spurts out of a hole dug into the side of a lake well below its surface (and the lake level drops), and an air pocket under water floods. Fluid only moves through open blocks: air, and blocks that do not collide (tall grass, flowers, crops, saplings, torches), which it sweeps away; they drop as items.
+- *Layering.* A denser fluid sinks through a lighter one: water poured on crude oil sinks under it, so oil floats on water.
+- *Lava meets water.* Lava touching water hardens: obsidian where the lava was at least half a block deep, cobblestone where it was thinner.
+- *Rest.* Fluid that has levelled out stops being simulated and costs nothing: generated oceans, lakes and lava pools sit as the generator made them until something nearby changes.
+
+| Fluid | Density (kg/m^3) | Runs | Thinnest film | Updates | Notes |
+|-------+------------------+------+---------------+---------+-------|
+| water | 1000 | freely (viscosity 1.0) | 12 mB, dries up below it | every tick | keeps its momentum well |
+| crude oil | 870 | thickly (0.45) | 40 mB | every 2 ticks | floats on water |
+| lava | 3100 | slowly (0.15) | 200 mB | every 3 ticks | hardens in water, burns |
+
+[[file:../images/m14-oil-lava.png]]
+
+The properties are data: each fluid block's =fluid:= in =data/blocks.yaml= (=density=, =viscosity=, =min-level=, =evaporation=, =momentum=, =interval=, =current=). A mod may add fluids the same way.
+
+** Buckets
+:PROPERTIES:
+:CUSTOM_ID: fluids-buckets
+:END:
+- *Scooping.* An empty bucket takes 1000 mB of the first fluid along the view: from the block it hits and, if that holds less, from the blocks of the same fluid connected to it through the fluid (up to two blocks away, nearest first: never through a wall). With less than 1000 mB within reach it takes nothing and says so. Water, lava and crude oil each have a bucket (=water_bucket=, =lava_bucket=, =oil_bucket=).
+- *Pouring.* A full bucket pours its 1000 mB into the block before the first solid block along the view, or adds it to fluid of its kind there (the excess then pushes on). It does not pour into a different fluid, a spring, or a block that cannot take it all (4095 mB); the bucket then stays full.
+- Creative mode keeps the bucket as it was.
+
+** Swimming
+:PROPERTIES:
+:CUSTOM_ID: fluids-swimming
+:END:
+A body in fluid is buoyed up by the fluid it displaces: a player (density 880) floats in water with the head out, sits high in lava and slowly sinks in crude oil. In fluid:
+
+- walking slows (to 70% in water, 50% in oil, 40% in lava) and the current carries you along;
+- *jump* swims up and *sneak* dives; jumping while swimming into a ledge climbs out;
+- standing in shallow fluid still jumps (less high the deeper it is);
+- a fall into fluid at least a third of a block deep does no damage (a film or a trickle does not break it).
+
+With the eyes under a fluid the view takes on its colour: a light blue veil under water, near darkness in crude oil, a glare in lava.
+
+** Breath and burns
+:PROPERTIES:
+:CUSTOM_ID: fluids-breath
+:END:
+In survival:
+
+- *Breath* lasts 15 seconds with the eyes under water or crude oil (bubbles above the food bar count it down), then drowning hurts 2 a second. In the air it comes back five times as fast.
+- *Lava* hurts 4 twice a second and sets you burning for three seconds after you leave it (1 a second); water puts the fire out.
+
+** Mobs and items
+:PROPERTIES:
+:CUSTOM_ID: fluids-entities
+:END:
+Mobs and dropped items feel the same physics by their density: dropped items (700) float and drift with the current, cows (900) and spiders (950) swim at the surface, zombies (1150) sink and walk the bottom, primed TNT (1600) sinks.
+
+** On the server
+:PROPERTIES:
+:CUSTOM_ID: fluids-server
+:END:
+- *One simulation per tick region*, over the region's own chunks, run every tick after the region's block ticks (=src/server/craft-fluids.c=). Fluid stops at a region's edge until regions merge; regions are far apart from each other by construction.
+- *Waking.* Every block change of the region (a block dug or placed, an explosion, a bucket, =/fill=) wakes the fluid around it. Cells that moved stay awake; the rest sleep.
+- *Budget.* =server.fluids.max_cells_per_tick= (default 8192) bounds the cells a region updates per tick; a bigger flood slows down instead of slowing the server.
+- *Saving.* Fluid still moving is saved with its chunk as pending block ticks (=blockdata/=, due at once; a chunk holding moving fluid is saved even if nothing else in it changed) and wakes again when the chunk loads or moves to another region. When a chunk arrives (loaded or moved in), fluid facing open blocks across its faces wakes: it had stopped at what was an unloaded wall.
+- *Budget.* The simulation's queue is first come, first served: a flood bigger than the budget slows down evenly rather than freezing one end.
+- *Sending.* A tick's changes go to each player in =BLOCK_STATES= packets of up to 8192 changes ([[file:../networking/index.org][protocol 8]]) for the chunks it holds, and only where what it draws changes: the amount rounded to 10 mB and at most full, and the flow direction (which turns the surface texture). Chunks still carry exact amounts.
+
+** Old worlds
+:PROPERTIES:
+:CUSTOM_ID: fluids-old-worlds
+:END:
+Before 0.20 flowing fluid was a block per distance from its source (=water_flow_1= ... =water_flow_7=, =lava_flow_1= ... =lava_flow_3=). Opening such a world (format 7) converts every one of those into water or lava holding what it looked like it held (water_flow_N: 1000 - 125 N mB; lava_flow_N: 1000 - 250 N mB) after the usual backup ([[file:../architecture/save-format.org][save format]]). Sources and generated water are already full, still fluid. Infinite water sources are gone: an ocean is large rather than endless.

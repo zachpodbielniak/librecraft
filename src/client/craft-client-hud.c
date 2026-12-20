@@ -250,7 +250,43 @@ draw_hotbar(
 				DrawRectangle(fx + scale, bar_y + scale, (gint)(6 * scale * MIN(f, 2.0) / 2.0), 6 * scale,
 				              (Color){ 200, 140, 60, 255 });
 		}
+		/* breath, over the food, while it is running out or coming back */
+		if (self->air < 0.999)
+		{
+			gint air_y = bar_y - 10 * scale;
+			gint bubbles = (gint)ceil(self->air * 10.0);
+
+			for (i2 = 0; i2 < bubbles; i2++)
+			{
+				gint ax = x0 + total - (i2 + 1) * 9 * scale;
+
+				DrawCircle(ax + 4 * scale, air_y + 4 * scale, (gfloat)(3.5 * scale), (Color){ 20, 40, 80, 200 });
+				DrawCircle(ax + 4 * scale, air_y + 4 * scale, (gfloat)(2.5 * scale), (Color){ 140, 200, 255, 255 });
+			}
+		}
 	}
+}
+
+/*
+ * draw_fluid_view:
+ *
+ * With the eyes under a fluid, the view takes on its colour: a light blue
+ * veil under water, near darkness in crude oil, a glare in lava.
+ */
+static void
+draw_fluid_view(
+	CraftClient *self
+){
+	guint8 rgba[4];
+	guint8 alpha;
+	const gchar *name;
+
+	if (self->eye_fluid == LRG_VOXEL_AIR || self->dead)
+		return;
+	lrg_voxel_block_registry_get_color(self->registry, self->eye_fluid, rgba);
+	name = lrg_voxel_block_registry_get_name(self->registry, self->eye_fluid);
+	alpha = (g_strcmp0(name, "water") == 0) ? 90 : (g_strcmp0(name, "crude_oil") == 0) ? 235 : 200;
+	DrawRectangle(0, 0, self->width, self->height, (Color){ rgba[0], rgba[1], rgba[2], alpha });
 }
 
 /* ── the inventory screen ────────────────────────────────────────────── */
@@ -931,6 +967,7 @@ craft_client_draw_hud(
 	if (self->state != CRAFT_CLIENT_PLAYING)
 		return;
 
+	draw_fluid_view(self);
 	draw_name_tags(self, scale);
 	/* crosshair */
 	DrawRectangle(cx - 7 * scale, cy - scale / 2, 14 * scale, MAX(1, scale), (Color){ 255, 255, 255, 220 });

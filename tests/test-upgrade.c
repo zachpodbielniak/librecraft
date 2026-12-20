@@ -577,6 +577,74 @@ test_real_v6_world(void)
 	g_assert_nonnull(strstr(text, "seed: 7"));
 }
 
+/* format 7 (0.15 .. 0.19): the old flowing water and lava become simulated fluid holding as much as they looked */
+static void
+test_real_v7_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v7world", NULL);
+	g_autofree gchar *regions = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, NULL);
+	guint16 water = lrg_voxel_block_registry_lookup(blocks, "water");
+	guint16 lava = lrg_voxel_block_registry_lookup(blocks, "lava");
+	guint16 stone = lrg_voxel_block_registry_lookup(blocks, "stone");
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 7\nname: \"v7world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.19.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	/* a far chunk (no player loads it) with a source, flows and lava */
+	regions = g_build_filename(world, "regions", NULL);
+	g_assert_cmpint(g_mkdir_with_parents(regions, 0755), ==, 0);
+	{
+		g_autoptr(LrgVoxelRegionStore) store = lrg_voxel_region_store_new(regions);
+		g_autoptr(LrgVoxelChunk) chunk = lrg_voxel_chunk_new();
+		g_autoptr(LrgVoxelChunk) dry = lrg_voxel_chunk_new();
+
+		lrg_voxel_region_store_set_registry(store, blocks);
+		lrg_voxel_chunk_set(chunk, 0, 0, 0, water);
+		lrg_voxel_chunk_set(chunk, 1, 0, 0, lrg_voxel_block_registry_lookup(blocks, "water_flow_1"));
+		lrg_voxel_chunk_set(chunk, 7, 0, 0, lrg_voxel_block_registry_lookup(blocks, "water_flow_7"));
+		lrg_voxel_chunk_set(chunk, 0, 5, 0, lrg_voxel_block_registry_lookup(blocks, "lava_flow_2"));
+		lrg_voxel_chunk_set(chunk, 3, 3, 3, stone);
+		lrg_voxel_chunk_set(dry, 4, 4, 4, stone);
+		g_assert_true(lrg_voxel_region_store_save_chunk(store, 300, 0, 300, chunk, &error));
+		g_assert_true(lrg_voxel_region_store_save_chunk(store, 301, 0, 300, dry, &error));
+		g_assert_true(lrg_voxel_region_store_flush(store, &error));
+		g_assert_no_error(error);
+	}
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_cmpuint(craft_world_read_format_version(world, NULL), ==, CRAFT_WORLD_FORMAT_VERSION);
+	{
+		g_autoptr(LrgVoxelRegionStore) store = lrg_voxel_region_store_new(regions);
+		g_autoptr(LrgVoxelChunk) chunk = NULL;
+		g_autoptr(LrgVoxelChunk) dry = NULL;
+
+		lrg_voxel_region_store_set_registry(store, blocks);
+		g_assert_true(lrg_voxel_region_store_load_chunk(store, 300, 0, 300, &chunk, &error));
+		g_assert_nonnull(chunk);
+		/* the source is full and still (state 0); flows hold what they showed */
+		g_assert_cmpuint(lrg_voxel_chunk_get(chunk, 0, 0, 0), ==, water);
+		g_assert_cmpuint(lrg_voxel_chunk_get_state(chunk, 0, 0, 0), ==, 0);
+		g_assert_cmpuint(lrg_voxel_chunk_get(chunk, 1, 0, 0), ==, water);
+		g_assert_cmpuint(lrg_voxel_fluid_state_get_amount(lrg_voxel_chunk_get_state(chunk, 1, 0, 0)), ==, 875);
+		g_assert_cmpuint(lrg_voxel_chunk_get(chunk, 7, 0, 0), ==, water);
+		g_assert_cmpuint(lrg_voxel_fluid_state_get_amount(lrg_voxel_chunk_get_state(chunk, 7, 0, 0)), ==, 125);
+		g_assert_cmpuint(lrg_voxel_chunk_get(chunk, 0, 5, 0), ==, lava);
+		g_assert_cmpuint(lrg_voxel_fluid_state_get_amount(lrg_voxel_chunk_get_state(chunk, 0, 5, 0)), ==, 500);
+		g_assert_cmpuint(lrg_voxel_chunk_get(chunk, 3, 3, 3), ==, stone);
+		g_assert_true(lrg_voxel_region_store_load_chunk(store, 301, 0, 300, &dry, &error));
+		g_assert_cmpuint(lrg_voxel_chunk_get(dry, 4, 4, 4), ==, stone);
+		g_assert_no_error(error);
+	}
+	rm_rf(root);
+}
+
 static void
 test_v5_damaged_blockdata(void)
 {
@@ -710,6 +778,7 @@ main(
 	g_test_add_func("/upgrade/v5-damaged-blockdata", test_v5_damaged_blockdata);
 	g_test_add_func("/upgrade/v5-unknown-and-named", test_v5_unknown_and_named);
 	g_test_add_func("/upgrade/real-v6-world", test_real_v6_world);
+	g_test_add_func("/upgrade/real-v7-world", test_real_v7_world);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

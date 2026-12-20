@@ -109,6 +109,17 @@ craft_entity_set_velocity(
 	gdouble      z
 );
 
+void
+craft_entity_set_density(
+	CraftEntity *self,
+	gdouble      density
+);
+
+gdouble
+craft_entity_get_density(
+	CraftEntity *self
+);
+
 gdouble
 craft_entity_get_yaw(
 	CraftEntity *self

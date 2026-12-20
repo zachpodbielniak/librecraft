@@ -59,6 +59,8 @@ craft_item_entity_init(
 	CraftItemEntity *self
 ){
 	craft_entity_set_size(CRAFT_ENTITY(self), 0.125, 0.25);
+	/* dropped things float on water and bob along with it */
+	craft_entity_set_density(CRAFT_ENTITY(self), 700.0);
 }
 
 /**
@@ -177,6 +179,7 @@ craft_primed_tnt_init(
 	CraftPrimedTnt *self
 ){
 	craft_entity_set_size(CRAFT_ENTITY(self), 0.49, 0.98);
+	craft_entity_set_density(CRAFT_ENTITY(self), 1600.0);
 	self->fuse = 80;
 }
 
@@ -383,6 +386,8 @@ craft_zombie_init(
 	CraftZombie *self
 ){
 	craft_entity_set_size(CRAFT_ENTITY(self), 0.3, 1.95);
+	/* zombies sink and walk the bottom */
+	craft_entity_set_density(CRAFT_ENTITY(self), 1150.0);
 }
 
 /* spider: fast, low and wide */
@@ -408,6 +413,7 @@ craft_spider_init(
 	CraftSpider *self
 ){
 	craft_entity_set_size(CRAFT_ENTITY(self), 0.7, 0.9);
+	craft_entity_set_density(CRAFT_ENTITY(self), 950.0);
 }
 
 /* cow: wanders, drops beef */

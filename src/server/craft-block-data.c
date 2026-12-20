@@ -12,8 +12,9 @@
  *
  * Every block change of the region passes craft_region_block_changed(),
  * which keeps block entities in step with the blocks (dropping a broken
- * chest's contents, creating a placed furnace's state) and schedules
- * fluid updates around the change.
+ * chest's contents, creating a placed furnace's state) and wakes the
+ * fluid around the change (craft-fluids.c).  Pending block ticks are
+ * fluid cells still moving, saved with their chunk.
  */
 
 #include "craft-server-private.h"
@@ -89,6 +90,7 @@ craft_region_blocks_free(
 	g_clear_pointer(&region->block_ticks, g_sequence_free);
 	g_clear_pointer(&region->ticking, g_hash_table_unref);
 	g_clear_pointer(&region->block_entities, g_hash_table_unref);
+	g_clear_object(&region->fluids);
 }
 
 /**
@@ -308,26 +310,6 @@ craft_region_schedule_tick(
 	g_hash_table_replace(region->tick_index, g_memdup2(&key, sizeof(key)), it);
 }
 
-/* schedules the fluid at (x, y, z), if there is one */
-static void
-schedule_fluid(
-	CraftServer     *self,
-	CraftTickRegion *region,
-	gint             x,
-	gint             y,
-	gint             z
-){
-	CraftChunkPos c;
-	guint16 id;
-
-	craft_chunk_pos_from_block(x, y, z, &c);
-	if (!lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z))
-		return;
-	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
-	if (craft_fluid_is_fluid(self, id))
-		craft_region_schedule_tick(region, x, y, z, craft_fluid_delay(self, id));
-}
-
 /**
  * craft_region_block_changed: (skip)
  * @self: the server
@@ -340,8 +322,7 @@ schedule_fluid(
  *
  * Keeps block entities and fluids in step with a block change that has
  * been made: the old block's entity drops its contents and goes, the new
- * block's entity is created, and fluids at and around the block are
- * scheduled to update.
+ * block's entity is created, and fluids at and around the block wake.
  */
 void
 craft_region_block_changed(
@@ -353,7 +334,6 @@ craft_region_block_changed(
 	guint16          old_id,
 	guint16          new_id
 ){
-	static const gint around[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
 	gint64 key = craft_block_key(x, y, z);
 	CraftBlockEntity *entity;
 	guint i;
@@ -395,9 +375,7 @@ craft_region_block_changed(
 		craft_nature_support(self, region, x, y, z);
 
 	/* 4. fluids here and around flow into (or out of) the change */
-	schedule_fluid(self, region, x, y, z);
-	for (i = 0; i < 6; i++)
-		schedule_fluid(self, region, x + around[i][0], y + around[i][1], z + around[i][2]);
+	craft_fluids_wake(self, region, x, y, z);
 }
 
 /* ── moving with chunks ──────────────────────────────────────────────── */
@@ -412,7 +390,9 @@ craft_region_block_changed(
  * @take: also remove them from the region (the chunk unloads or moves)
  *
  * Returns: (transfer full) (nullable): the chunk's block entities and
- *   pending ticks as %CRAFT_BLOCK_DATA_TYPE_STRING, %NULL when it has none
+ *   pending ticks as %CRAFT_BLOCK_DATA_TYPE_STRING, %NULL when it has none.
+ *   Fluid cells still moving are pending ticks too (due at once): they
+ *   wake again where the chunk is restored.
  */
 GVariant *
 craft_region_chunk_data(
@@ -487,6 +467,20 @@ craft_region_chunk_data(
 			}
 		}
 		it = next;
+	}
+
+	/* fluid still moving in it: saved as ticks due at once */
+	if (region->fluids != NULL)
+	{
+		g_autoptr(GArray) awake = lrg_voxel_fluid_sim_take_chunk(region->fluids, cx, cy, cz, take);
+		guint i;
+
+		for (i = 0; i + 2 < awake->len; i += 3)
+		{
+			g_variant_builder_add(&tk, "(iiiu)", g_array_index(awake, gint, i), g_array_index(awake, gint, i + 1),
+			                      g_array_index(awake, gint, i + 2), (guint32)1);
+			n++;
+		}
 	}
 
 	if (n == 0)
@@ -581,7 +575,7 @@ craft_region_tick_blocks(
 	/* 0. random ticks: crops, saplings and cane grow */
 	craft_nature_random_ticks(self, region);
 
-	/* 1. due block updates (fluids); updates they schedule run later */
+	/* 1. due block ticks wake their fluid (cells restored with a chunk) */
 	for (n = 0; n < MAX_BLOCK_TICKS_PER_TICK && g_sequence_get_length(region->block_ticks) > 0; n++)
 	{
 		GSequenceIter *first = g_sequence_get_begin_iter(region->block_ticks);
@@ -593,8 +587,9 @@ craft_region_tick_blocks(
 		key = craft_block_key(t.x, t.y, t.z);
 		g_hash_table_remove(region->tick_index, &key);
 		g_sequence_remove(first);
-		craft_fluid_update(self, region, t.x, t.y, t.z);
+		lrg_voxel_fluid_sim_wake_cell(craft_region_fluids(self, region), t.x, t.y, t.z);
 	}
+	craft_fluids_tick(self, region);
 
 	/* 2. block entities that tick (a snapshot: a tick may remove one) */
 	ctx.server = self;

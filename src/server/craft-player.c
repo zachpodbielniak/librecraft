@@ -325,6 +325,7 @@ craft_player_init(
 	s->grid = craft_inventory_new(9, self->items);
 	s->grid_size = 2;
 	s->fall_peak = s->pos[1];
+	s->air = CRAFT_PLAYER_AIR_TICKS;
 }
 
 /**
@@ -351,7 +352,8 @@ craft_player_send_state(
 	}
 	if (s->health_dirty)
 	{
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_HEALTH, "(ddb)", s->health, s->food, s->dead));
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_HEALTH, "(ddbd)", s->health, s->food, s->dead,
+		                                              (gdouble)s->air / CRAFT_PLAYER_AIR_TICKS));
 		s->health_dirty = FALSE;
 	}
 }
@@ -442,6 +444,8 @@ respawn(
 	s->sleeping = FALSE;
 	s->fall_peak = s->pos[1];
 	s->airborne = FALSE;
+	s->air = CRAFT_PLAYER_AIR_TICKS;
+	s->burn_ticks = 0;
 	s->moved = TRUE;
 	if (self->level->hardcore)
 	{
@@ -454,12 +458,98 @@ respawn(
 }
 
 /**
+ * craft_player_in_fluid: (skip)
+ * @s: a player
+ * @out: (out caller-allocates): what the player's body is in
+ *
+ * Returns: whether any of the player's body is in a fluid
+ */
+gboolean
+craft_player_in_fluid(
+	CraftSession        *s,
+	LrgVoxelFluidSample *out
+){
+	gdouble lo[3] = { s->pos[0] - CRAFT_PLAYER_HALF_WIDTH, s->pos[1], s->pos[2] - CRAFT_PLAYER_HALF_WIDTH };
+	gdouble hi[3] = { s->pos[0] + CRAFT_PLAYER_HALF_WIDTH, s->pos[1] + CRAFT_PLAYER_HEIGHT,
+	                  s->pos[2] + CRAFT_PLAYER_HALF_WIDTH };
+
+	if (s->region == NULL)
+	{
+		memset(out, 0, sizeof(*out));
+		return FALSE;
+	}
+	return lrg_voxel_fluid_sample_box(s->region->world, lo, hi, out);
+}
+
+/*
+ * fluid_effects:
+ *
+ * A survival player's breath and burns, once a tick.  Breath runs out over
+ * CRAFT_PLAYER_AIR_TICKS with the eyes under water or crude oil, then
+ * drowning hurts 2 a second; it comes back five times as fast in the air.
+ * Lava hurts 4 twice a second and sets the player burning for three
+ * seconds after (1 a second).
+ */
+static void
+fluid_effects(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	LrgVoxelFluidSample wet;
+	guint16 at_eye = lrg_voxel_fluid_at_point(region->world, s->pos[0], s->pos[1] + CRAFT_PLAYER_EYE_HEIGHT,
+	                                          s->pos[2], NULL);
+	guint tps = MAX(self->tick_rate, 1u);
+	guint before = s->air;
+
+	memset(&wet, 0, sizeof(wet));
+
+	/* breath */
+	if (at_eye != LRG_VOXEL_AIR && at_eye != self->fluid.lava)
+	{
+		if (s->air > 0)
+			s->air--;
+		else if (++s->drown_ticks >= tps)
+		{
+			s->drown_ticks = 0;
+			craft_player_hurt(self, region, s, 2.0);
+		}
+	}
+	else
+	{
+		s->drown_ticks = 0;
+		s->air = MIN(s->air + 5, (guint)CRAFT_PLAYER_AIR_TICKS);
+	}
+	/* the client shows breath in steps: tell it each second and when full */
+	if (s->air != before && (s->air % tps == 0 || s->air == CRAFT_PLAYER_AIR_TICKS))
+		s->health_dirty = TRUE;
+
+	/* lava burns, and keeps burning a while after */
+	if (craft_player_in_fluid(s, &wet) && wet.fluid == self->fluid.lava)
+	{
+		s->burn_ticks = 3 * tps;
+		if (region->ticks % MAX(tps / 2, 1u) == 0)
+			craft_player_hurt(self, region, s, 4.0);
+	}
+	else if (s->burn_ticks > 0)
+	{
+		/* water puts it out */
+		if (wet.fluid == self->fluid.water && wet.volume > 0.0)
+			s->burn_ticks = 0;
+		else if (--s->burn_ticks % tps == 0)
+			craft_player_hurt(self, region, s, 1.0);
+	}
+}
+
+/**
  * craft_player_moved: (skip)
  * @self: the server
  * @region: the player's region
  * @s: a player whose move was accepted
  *
- * Fall damage: the height fallen beyond three blocks, on landing.
+ * Fall damage: the height fallen beyond three blocks, on landing.  Fluid
+ * at least a third of a block deep breaks a fall: a player in it starts
+ * falling afresh.
  */
 void
 craft_player_moved(
@@ -467,7 +557,12 @@ craft_player_moved(
 	CraftTickRegion *region,
 	CraftSession    *s
 ){
-	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || s->dead)
+	LrgVoxelFluidSample wet;
+
+	memset(&wet, 0, sizeof(wet));
+	/* fluid breaks a fall only when it is deep enough to land in (a fifth
+	 * of the body: about a third of a block), not a film or a trickle */
+	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || s->dead || (craft_player_in_fluid(s, &wet) && wet.fraction >= 0.2))
 	{
 		s->fall_peak = s->pos[1];
 		s->airborne = FALSE;
@@ -933,10 +1028,13 @@ use_prospector(
 /*
  * use_bucket:
  *
- * An empty bucket takes the first fluid source along the player's view;
- * a full one pours a source into the cell before the first solid block.
- * The server traces the view itself: the client's ray passes through
- * fluids, which do not collide.
+ * An empty bucket scoops 1000 mB of the first fluid along the player's
+ * view (from the cell hit and, when it holds less, the cells of that
+ * fluid around it); a full one pours 1000 mB into the cell before the
+ * first solid block (or into fluid of its kind there).  The server traces
+ * the view itself: the client's ray passes through fluids, which do not
+ * collide.  Nothing is used up when there is not enough to scoop or
+ * nowhere to pour.
  *
  * Returns: whether the held item was a bucket (the use is consumed)
  */
@@ -947,7 +1045,7 @@ use_bucket(
 	CraftSession    *s
 ){
 	const CraftItemDef *def = held_def(self, s);
-	const gchar *pour;
+	guint16 pour;
 	gdouble yaw = s->yaw * G_PI / 180.0;
 	gdouble pitch = s->pitch * G_PI / 180.0;
 	gdouble eye[3] = { s->pos[0], s->pos[1] + EYE_HEIGHT, s->pos[2] };
@@ -958,11 +1056,13 @@ use_bucket(
 	if (def == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return FALSE;
 	if (g_strcmp0(def->name, "water_bucket") == 0)
-		pour = "water";
+		pour = self->fluid.water;
 	else if (g_strcmp0(def->name, "lava_bucket") == 0)
-		pour = "lava";
+		pour = self->fluid.lava;
+	else if (g_strcmp0(def->name, "oil_bucket") == 0)
+		pour = self->fluid.oil;
 	else if (g_strcmp0(def->name, "bucket") == 0)
-		pour = NULL;
+		pour = LRG_VOXEL_AIR;
 	else
 		return FALSE;
 
@@ -970,29 +1070,30 @@ use_bucket(
 	{
 		gint c[3] = { (gint)floor(eye[0] + dir[0] * t), (gint)floor(eye[1] + dir[1] * t), (gint)floor(eye[2] + dir[2] * t) };
 		guint16 id;
-		gboolean solid;
+		gboolean fluid;
 
 		if (c[0] == prev[0] && c[1] == prev[1] && c[2] == prev[2])
 			continue;
 		if (!block_loaded(region, c[0], c[1], c[2]) || c[1] < self->level->min_y || c[1] > self->level->max_y)
 			break;
 		id = lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2]);
-		solid = (id != LRG_VOXEL_AIR && !craft_fluid_is_fluid(self, id));
+		fluid = craft_fluid_is_fluid(self, id);
 
-		if (pour == NULL && craft_fluid_is_source(self, id))
+		if (pour == LRG_VOXEL_AIR && fluid)
 		{
-			/* fill: the source goes, the bucket becomes a full one */
-			const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
+			/* scoop: a full bucket of this fluid, if there is that much */
+			const gchar *name = (id == self->fluid.oil) ? "oil" : lrg_voxel_block_registry_get_name(self->registry, id);
 			g_autofree gchar *full = g_strdup_printf("%s_bucket", name);
 			CraftItemStack filled = { craft_item_registry_lookup(self->items, full), 1, 0 };
-			g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
-			CraftBlockEdit e = { c[0], c[1], c[2], id, LRG_VOXEL_AIR };
 
 			if (filled.item == CRAFT_ITEM_NONE)
 				return TRUE;
-			lrg_voxel_world_set_voxel(region->world, c[0], c[1], c[2], LRG_VOXEL_AIR);
-			g_array_append_val(edits, e);
-			craft_region_apply_edits(self, region, edits, 0.0);
+			if (craft_fluids_take(self, region, c[0], c[1], c[2], id, LRG_VOXEL_FLUID_FULL) == 0)
+			{
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+				                                              "Not enough here to fill a bucket."));
+				return TRUE;
+			}
 			if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 			{
 				take_held(s, 1);
@@ -1000,31 +1101,17 @@ use_bucket(
 			}
 			return TRUE;
 		}
-		if (solid)
+		if (id != LRG_VOXEL_AIR && !fluid && lrg_voxel_block_registry_is_collidable(self->registry, id))
 		{
-			/* pour: into the cell before the block, if it is open */
-			if (pour != NULL && prev[0] != G_MININT)
+			/* pour: into the cell before the block */
+			if (pour != LRG_VOXEL_AIR && prev[0] != G_MININT &&
+			    craft_fluids_pour(self, region, prev[0], prev[1], prev[2], pour, LRG_VOXEL_FLUID_FULL) &&
+			    s->mode == CRAFT_GAME_MODE_SURVIVAL)
 			{
-				guint16 at = lrg_voxel_world_get_voxel(region->world, prev[0], prev[1], prev[2]);
-				guint16 src = lrg_voxel_block_registry_lookup(self->registry, pour);
+				CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0 };
 
-				if ((at == LRG_VOXEL_AIR || (craft_fluid_is_fluid(self, at) && !craft_fluid_is_source(self, at))) &&
-				    src != LRG_VOXEL_AIR)
-				{
-					g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
-					CraftBlockEdit e = { prev[0], prev[1], prev[2], at, src };
-
-					lrg_voxel_world_set_voxel(region->world, prev[0], prev[1], prev[2], src);
-					g_array_append_val(edits, e);
-					craft_region_apply_edits(self, region, edits, 0.0);
-					if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
-					{
-						CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0 };
-
-						take_held(s, 1);
-						give_or_drop(self, region, s, &empty);
-					}
-				}
+				take_held(s, 1);
+				give_or_drop(self, region, s, &empty);
 			}
 			return TRUE;
 		}
@@ -1415,6 +1502,7 @@ craft_player_tick(
 			/* the void below the world */
 			if (s->pos[1] < self->level->min_y - 64)
 				craft_player_hurt(self, region, s, 4.0);
+			fluid_effects(self, region, s);
 		}
 	}
 	craft_player_send_state(s);

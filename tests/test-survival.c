@@ -544,7 +544,58 @@ test_chest(
 	BOT_WAIT(b, b->cursor.count == 20 && b->container[0].count == 20);
 }
 
-/* water poured from a bucket spreads seven blocks; lava meeting water hardens */
+/* fill: /fill with a block over a box */
+static void
+fill(
+	World       *w,
+	gint         x1,
+	gint         y1,
+	gint         z1,
+	gint         x2,
+	gint         y2,
+	gint         z2,
+	const gchar *block
+){
+	g_autofree gchar *line = g_strdup_printf("/fill %d %d %d %d %d %d %s", x1, y1, z1, x2, y2, z2, block);
+
+	command(w, line);
+}
+
+/* stand at (x, 65, z) looking straight down and use the held item */
+static void
+use_looking_down(
+	World   *w,
+	gdouble  x,
+	gdouble  z
+){
+	Bot *b = w->bot;
+
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x, 65.0, z, 0.0, -90.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+}
+
+/* the amount of water at a cell as the bot last heard it (0: none) */
+static guint
+water_at(
+	World *w,
+	gint   x,
+	gint   y,
+	gint   z
+){
+	gint water = lrg_voxel_block_registry_lookup(w->blocks, "water");
+
+	if (bot_block(w->bot, x, y, z) != water)
+		return 0;
+	return lrg_voxel_fluid_state_get_amount((guint16)bot_state(w->bot, x, y, z));
+}
+
+/*
+ * Fluids hold an amount: a bucket pours 1000 mB, which spreads into a thin
+ * pool on open ground and into a level layer in a pit (which the bucket
+ * scoops back whole); lava meeting water hardens; a
+ * player under water runs out of breath and gets it back in the air.
+ */
 static void
 test_fluids(
 	World         *w,
@@ -554,39 +605,60 @@ test_fluids(
 	guint16 bucket = ITEM("water_bucket");
 	gint x = w->x;
 	gint z = w->z;
-	gint f1 = lrg_voxel_block_registry_lookup(w->blocks, "water_flow_1");
-	gint f7 = lrg_voxel_block_registry_lookup(w->blocks, "water_flow_7");
 	gint water = lrg_voxel_block_registry_lookup(w->blocks, "water");
 	gint obsidian = lrg_voxel_block_registry_lookup(w->blocks, "obsidian");
-	g_autofree gchar *fill_lava = NULL;
-	g_autofree gchar *fill_water = NULL;
+	gint px = x + 10;
+	gint dx;
+	gint dz;
 
 	(void)data;
+	/* 1. poured on open ground, the bucket's 1000 mB run out into a pool */
 	command(w, "/give Hero water_bucket 1");
 	BOT_WAIT(b, bot_count(b, bucket) == 1);
-	/* look straight down and pour: the source lands at the feet */
-	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, -90.0, TRUE));
-	bot_pump(b, 100);
-	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+	use_looking_down(w, x + 0.5, z + 0.5);
 	BOT_WAIT(b, bot_block(b, x, 65, z) == water);
 	BOT_WAIT(b, bot_count(b, ITEM("bucket")) == 1 && bot_count(b, bucket) == 0);
-	BOT_WAIT(b, bot_block(b, x + 1, 65, z) == f1);
-	BOT_WAIT(b, bot_block(b, x + 7, 65, z) == f7);
-	bot_pump(b, 500);
-	g_assert_cmpint(bot_block(b, x + 8, 65, z), ==, 0);
+	BOT_WAIT(b, bot_block(b, x + 2, 65, z) == water && bot_block(b, x, 65, z - 2) == water);
+	BOT_WAIT(b, water_at(w, x, 65, z) < 300 && bot_block(b, x + 3, 65, z) == water);
+	/* nothing climbs: a pool is one layer */
+	g_assert_cmpint(bot_block(b, x, 66, z), ==, 0);
 
-	/* the bucket takes the source back; the flow dries up */
-	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+	/* 2. in a 3 x 3 pit it lies level, and the bucket scoops it all back */
+	fill(w, px - 1, 63, z - 1, px + 1, 64, z + 1, "air");
+	BOT_WAIT(b, bot_block(b, px, 63, z) == 0 && bot_block(b, px + 1, 64, z + 1) == 0);
+	command(w, "/give Hero water_bucket 1");
 	BOT_WAIT(b, bot_count(b, bucket) == 1);
-	BOT_WAIT(b, bot_block(b, x, 65, z) == 0);
-	BOT_WAIT(b, bot_block(b, x + 7, 65, z) == 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, bucket)));
+	use_looking_down(w, px + 0.5, z + 0.5);
+	for (dz = -1; dz <= 1; dz++)
+		for (dx = -1; dx <= 1; dx++)
+			BOT_WAIT(b, water_at(w, px + dx, 63, z + dz) > 60);
+	g_assert_cmpint(bot_block(b, px, 64, z), ==, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("bucket"))));
+	use_looking_down(w, px + 0.5, z + 0.5);
+	BOT_WAIT(b, bot_count(b, bucket) == 1);
+	for (dz = -1; dz <= 1; dz++)
+		for (dx = -1; dx <= 1; dx++)
+			BOT_WAIT(b, bot_block(b, px + dx, 63, z + dz) == 0);
 
-	/* lava next to water turns to obsidian */
-	fill_lava = g_strdup_printf("/fill %d 65 %d %d 65 %d lava", x + 20, z, x + 20, z);
-	fill_water = g_strdup_printf("/fill %d 65 %d %d 65 %d water", x + 21, z, x + 21, z);
-	command(w, fill_lava);
-	command(w, fill_water);
+	/* 3. lava next to water turns to obsidian */
+	fill(w, x + 20, 65, z, x + 20, 65, z, "lava");
+	fill(w, x + 21, 65, z, x + 21, 65, z, "water");
 	BOT_WAIT(b, bot_block(b, x + 20, 65, z) == obsidian);
+
+	/* 4. under water the breath runs out; in the air it comes back */
+	/* (a walled tank within a move's reach of the pit: the server refuses
+	 * moves of more than 12 blocks) */
+	fill(w, x + 13, 65, z - 2, x + 17, 68, z + 2, "stone");
+	fill(w, x + 14, 65, z - 1, x + 16, 68, z + 1, "air");
+	fill(w, x + 14, 65, z - 1, x + 16, 67, z + 1, "water");
+	BOT_WAIT(b, bot_block(b, x + 15, 67, z) == water);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 15.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, b->air < 0.95);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 15.5, 70.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, b->air > 0.999);
+	/* the enclosed water stayed where it was: full, and still there */
+	g_assert_cmpuint(water_at(w, x + 15, 65, z), ==, LRG_VOXEL_FLUID_FULL);
 }
 
 /* the label of the open window's bar starting with @prefix, or NULL */

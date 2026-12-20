@@ -9,7 +9,11 @@
 # Keys (docs/world/blocks.org): name, color ("#rrggbb" or "#rrggbbaa"),
 # mode (opaque|cutout|transparent|liquid|invisible), emission (0-15),
 # light-opacity (0-15), collidable, smooth, roughness, metallic, tiles,
-# variants, facing, shape (cube|cross: two crossed quads, for plants).
+# variants, facing, shape (cube|cross: two crossed quads, for plants),
+# fluid (a simulated fluid: its amount and flow live in the block state;
+# density kg/m^3, viscosity 0-1 (how readily it runs), min-level mB (the
+# thinnest film), evaporation mB/step, momentum 0-1, interval (ticks
+# between updates), current m/s; see docs/gameplay/fluids.org).
 # The texture atlas (tools/craft-pack-atlas.sh packs it from assets/src).
 # tiles: indices into it, row major, 8 across; a textured face drawn by
 # the client multiplies the tile with white, other code keeps the colour.
@@ -62,12 +66,14 @@ blocks:
     light-opacity: 2
     collidable: false
     roughness: 0.1
+    fluid: {density: 1000, viscosity: 1.0, min-level: 12, evaporation: 1, momentum: 0.35, interval: 1, current: 1.6}
   - name: lava
     tiles: {all: 15}
     mode: liquid
     color: "#e2581cf0"
     emission: 15
     collidable: false
+    fluid: {density: 3100, viscosity: 0.15, min-level: 200, evaporation: 0, momentum: 0.1, interval: 3, current: 0.4}
   - name: sandstone
     tiles: {side: 10, top: 61, bottom: 61}
     color: "#cdb57c"
@@ -177,7 +183,9 @@ blocks:
     color: "#a8773f"
     facing: horizontal
     facing-shift: 8
-  # flowing fluids: the number is the distance from the source
+  # flowing fluids of worlds before 0.20 (the number was the distance from
+  # the source); since 0.20 a fluid cell holds an amount in its state, and
+  # opening an old world turns these into water and lava (world format 8)
   - name: water_flow_1
     tiles: {all: 14}
     mode: liquid
@@ -245,6 +253,7 @@ blocks:
     color: "#1b1712e8"
     light-opacity: 15
     collidable: false
+    fluid: {density: 870, viscosity: 0.45, min-level: 40, evaporation: 0, momentum: 0.25, interval: 2, current: 0.9}
   - name: oil_seep
     tiles: {all: 31}
     color: "#2a2119"

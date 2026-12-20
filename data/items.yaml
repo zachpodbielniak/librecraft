@@ -101,3 +101,5 @@ items:
   - { name: sugar, kind: material, color: "#f2f2f2", icon: 74 }
   - { name: paper, kind: material, color: "#efece2", icon: 75 }
   - { name: book, kind: material, color: "#7a4a2a", icon: 76 }
+  # ── added in 0.20 (simulated fluids) ──────────────────────────────────
+  - { name: oil_bucket, kind: material, stack: 1, color: "#1c140d", icon: 77 }

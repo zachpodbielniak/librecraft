@@ -34,8 +34,12 @@ G_BEGIN_DECLS
  * 7. level.yaml's classic generator is `classic` (was `default`); players
  *    may carry a bed `spawn`; chunks may hold the 0.15 blocks (loot chests
  *    with their loot table in the state, crops with their stage).
+ * 8. fluids are simulated (0.20): a water, lava or crude oil cell holds
+ *    its amount in its block state, so the old flowing blocks
+ *    (water_flow_N, lava_flow_N) become water and lava holding as much as
+ *    they used to look; pending block ticks are fluid cells still moving.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (7)
+#define CRAFT_WORLD_FORMAT_VERSION (8)
 
 /**
  * CraftWorldUpgradeContext:

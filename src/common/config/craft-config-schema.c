@@ -344,6 +344,11 @@ static const CraftConfigOption schema[] = {
 	{ "server.performance.chunk_unload_delay", I, NF, "30", NULL, 0, 3600, NULL,
 	  "Seconds a chunk with no player nearby stays loaded." },
 
+	{ "server.fluids", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Water, lava and crude oil are simulated: each cell holds an amount that falls, spreads level, keeps its momentum and is pushed by pressure. What each fluid is like is in blocks.yaml." },
+	{ "server.fluids.max_cells_per_tick", I, RS, "8192", NULL, 64, 1048576, NULL,
+	  "Fluid cells each tick region updates per tick at most. A flood beyond this slows down instead of slowing the server." },
+
 	{ "server.computers", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more." },
 	{ "server.computers.enabled", B, NF, "true", NULL, 0, 0, NULL,

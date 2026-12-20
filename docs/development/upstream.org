@@ -26,6 +26,7 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 | 6e | level-of-detail meshes in =LrgVoxelRenderer= (=set_lod()=) | far terrain cost as many triangles as near terrain | done (libregnum 0.22.1) |
 | 6f | cross-shaped blocks (=shape: cross=, =lrg_voxel_block_registry_set_shape()=) and shadow sky culling (=lrg_voxel_renderer_set_shadow_sky_culling()=: chunks no sky light reaches leave the shadow maps) | plants; underground chunks drawn into every shadow cascade | done (libregnum 0.23.0) |
 | 6g | named generator factories for =.rvworld= (=generator:= key, =lrg_voxel_generator_register_factory()=) | lrgeditor shows an overworld's unsaved chunks through the game's own generator | done (libregnum 0.24.0) |
+| 6h | volumetric fluids: =LrgVoxelFluidSim= (amounts in the block state, pressure, momentum, viscosity, density layering, reactions, washable blocks, chunk hand-over), fluid properties in the registry (=fluid:=), =lrg_voxel_fluid_sample_box()= for swimming, fluid surfaces in the mesher | realistic water, lava and crude oil | done (libregnum 0.26.0) |
 | 7 | destruction emitting edit batches | multiplayer explosions must replicate | M2 |
 | 8 | SRV-aware =LrgNetClient= connect and an in-process transport | other libregnum games; librecraft has its own today | optional |
 | 9 | data-mod loading, providers from discovered mods, a =side= field | mods | M6 |

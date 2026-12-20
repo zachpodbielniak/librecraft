@@ -1152,8 +1152,12 @@ save_world(
 	for (i = 0; i < self->regions->len; i++)
 	{
 		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
-		g_autoptr(GArray) mod = lrg_voxel_world_get_modified_chunks(r->world);
+		g_autoptr(GArray) mod = NULL;
 		guint j;
+
+		/* chunks with moving fluid are saved too: it keeps moving after a restart */
+		craft_fluids_mark_awake_chunks(self, r);
+		mod = lrg_voxel_world_get_modified_chunks(r->world);
 
 		for (j = 0; j + 2 < mod->len; j += 3)
 		{
@@ -1195,9 +1199,10 @@ unload_chunk(
 ){
 	g_autoptr(GVariant) data = craft_region_chunk_data(self, region, cx, cy, cz, TRUE);
 
-	/* block data changes mark the chunk modified, so this covers them; the
-	 * chunk leaves the shard, so the save keeps it instead of a copy */
-	if (lrg_voxel_world_is_chunk_modified(region->world, cx, cy, cz))
+	/* block data changes mark the chunk modified, so this covers them, and
+	 * fluid still moving in it is block data too; the chunk leaves the
+	 * shard, so the save keeps it instead of a copy */
+	if (lrg_voxel_world_is_chunk_modified(region->world, cx, cy, cz) || data != NULL)
 	{
 		GPtrArray *items = g_ptr_array_new();
 
@@ -1289,6 +1294,7 @@ move_chunks(
 				lrg_voxel_world_set_chunk_modified(owner->world, cx, cy, cz, TRUE);
 			lrg_voxel_world_remove_chunk(from->world, cx, cy, cz);
 			craft_region_add_chunk_data(self, owner, data);
+			craft_fluids_chunk_arrived(self, owner, cx, cy, cz);
 		}
 	}
 }
@@ -1582,6 +1588,7 @@ deliver_chunks(
 		{
 			lrg_voxel_world_insert_chunk(owner->world, p.x, p.y, p.z, r->chunk);
 			craft_region_add_chunk_data(self, owner, r->block_data);
+			craft_fluids_chunk_arrived(self, owner, p.x, p.y, p.z);
 		}
 		chunk_result_free(r);
 	}

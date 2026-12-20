@@ -17,6 +17,7 @@ librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. The
 | [[file:portal/index.org][Web portal]] | the live map, who is online, chat and administration in the browser; accounts, sign-in, security |
 | [[file:world/index.org][World]] | height and border limits, generation, blocks |
 | [[file:gameplay/index.org][Gameplay]] | modes, controls, commands, and the planned survival and industry systems |
+| [[file:gameplay/fluids.org][Fluids]] | water, lava and crude oil as simulated volumes: flow, pressure, buckets, swimming, breath, burns, buoyancy, how the server runs and sends them |
 | [[file:gameplay/menus.org][Menus]] | the title menu: worlds (create, rename, back up, delete), servers, settings, the pause menu |
 | [[file:computers/index.org][Computers]] | the design of programmable in-game computers and their sandboxes |
 | [[file:modding/index.org][Modding]] | the design of client, server and shared mods |

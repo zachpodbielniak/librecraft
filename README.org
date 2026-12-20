@@ -35,7 +35,8 @@ Version 0.15.0 covers milestones M0 to M9 of [[file:docs/development/roadmap.org
 | Saves (region files), world lock, editing saves in lrgeditor (bulk IPC methods) | done |
 | Inventory and crafting, materials and tools, health and hunger, mobs, TNT with rigid structural collapse | done |
 | World format versions: =.tar.zst= backups and step-by-step upgrades of old saves | done |
-| Chests and furnaces (smelting), flowing water and lava, buckets | done |
+| Chests and furnaces (smelting), buckets | done |
+| Simulated fluids (water, lava, crude oil): finite volumes with pressure, momentum, viscosity and layering; swimming, buoyancy, breath, burns | done (0.20) |
 | Block state (the lit furnace), block-name palettes in saves, exact movement and rendering a million blocks out (libregnum 0.19) | done |
 | Oil: reservoirs and seeps, prospecting, generators and cables, pumpjacks, pipes, tanks, refineries | done |
 | Computers: sandboxed Lua, terminal, shell, files, peripherals that switch machines, modems, opt-in http | done |

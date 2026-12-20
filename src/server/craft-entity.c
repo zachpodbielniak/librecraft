@@ -21,6 +21,7 @@ typedef struct
 	gboolean on_ground;
 	gboolean moved;
 	guint64  age;
+	gdouble  density;    /* kg/m^3: floats in denser fluid, sinks in lighter */
 } CraftEntityPrivate;
 
 G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(CraftEntity, craft_entity, G_TYPE_OBJECT)
@@ -107,6 +108,7 @@ craft_entity_init(
 	p->height = 0.9;
 	p->health = 1.0;
 	p->moved = TRUE;
+	p->density = 900.0;
 }
 
 /**
@@ -234,6 +236,39 @@ craft_entity_set_velocity(
 	p->vel[0] = x;
 	p->vel[1] = y;
 	p->vel[2] = z;
+}
+
+/**
+ * craft_entity_set_density:
+ * @self: an entity
+ * @density: kilograms per cubic metre (water is 1000)
+ *
+ * How the entity behaves in fluid: lighter than a fluid it floats in it
+ * (partly out of it), heavier it sinks. The default, 900, floats in water
+ * and sinks in crude oil.
+ */
+void
+craft_entity_set_density(
+	CraftEntity *self,
+	gdouble      density
+){
+	g_return_if_fail(CRAFT_IS_ENTITY(self));
+	g_return_if_fail(density > 0.0);
+	PRIV(self)->density = density;
+}
+
+/**
+ * craft_entity_get_density:
+ * @self: an entity
+ *
+ * Returns: its density, kg/m^3
+ */
+gdouble
+craft_entity_get_density(
+	CraftEntity *self
+){
+	g_return_val_if_fail(CRAFT_IS_ENTITY(self), 900.0);
+	return PRIV(self)->density;
 }
 
 /**
@@ -464,7 +499,9 @@ craft_entity_describe(
  * Applies gravity and moves by the velocity with libregnum's block mover;
  * blocked axes stop their velocity, landing applies ground friction to
  * the horizontal speed of things that are not walking (callers set it
- * each tick when they walk).
+ * each tick when they walk).  In fluid the entity is buoyed up by the
+ * fluid it displaces (by its density against the fluid's), slowed by the
+ * fluid's drag and carried along by its current.
  */
 void
 craft_entity_physics(
@@ -477,8 +514,28 @@ craft_entity_physics(
 	gdouble dt = craft_entity_tick_get_dt(ctx);
 	gdouble motion[3];
 	LrgVoxelMoveD mv;
+	LrgVoxelFluidSample wet;
+	gdouble lo[3] = { p->pos[0] - p->half_width, p->pos[1], p->pos[2] - p->half_width };
+	gdouble hi[3] = { p->pos[0] + p->half_width, p->pos[1] + p->height, p->pos[2] + p->half_width };
 
 	p->vel[1] = MAX(p->vel[1] - gravity * dt, -60.0);
+	if (gravity > 0.0 && lrg_voxel_fluid_sample_box(craft_entity_tick_get_world(ctx), lo, hi, &wet))
+	{
+		/* Archimedes: the displaced fluid's weight, against our own */
+		gdouble f = wet.fraction;
+		gdouble drag = (2.0 + 8.0 * (1.0 - wet.viscosity)) * f;
+		gdouble carry = MIN(1.0, f * 1.5) * MIN(1.0, 3.0 * dt);
+		guint a;
+
+		p->vel[1] += gravity * (wet.density / p->density) * f * dt;
+		for (a = 0; a < 3; a++)
+		{
+			p->vel[a] *= exp(-drag * dt);
+			if (a != 1)
+				p->vel[a] += (wet.flow[a] - p->vel[a]) * carry;
+		}
+		p->vel[1] += wet.flow[1] * carry;
+	}
 	motion[0] = p->vel[0] * dt;
 	motion[1] = p->vel[1] * dt;
 	motion[2] = p->vel[2] * dt;

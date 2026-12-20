@@ -16,8 +16,8 @@
 # It writes:
 #   assets/src/blocks/{nature,stone,plants,crafted}/tile_{0..15}.png
 #       (atlas tiles 64-127, packed after the existing four sheets)
-#   assets/src/items/frame_{40..76}.png
-#       (item icons 40-76)
+#   assets/src/items/frame_{40..77}.png
+#       (item icons 40-77; 77, the oil bucket, since 0.20)
 # and never touches the existing tiles or icons.  Run
 # tools/craft-pack-atlas.sh afterwards to rebuild data/textures/*.png.
 #
@@ -1530,6 +1530,18 @@ def i_paper(s: Sources, rng: random.Random) -> Image.Image:
     return outline(img)
 
 
+def i_oil_bucket(s: Sources, rng: random.Random) -> Image.Image:
+    """The water bucket (icon 30) with its water turned to crude oil: the
+    blue pixels mapped onto a near-black brown ramp with a green-gold
+    sheen at the top, the bucket itself untouched."""
+    def watery(x: int, y: int, c: Rgba) -> bool:
+        h, _, sat = colorsys.rgb_to_hls(c[0] / 255.0, c[1] / 255.0,
+                                        c[2] / 255.0)
+        return 0.45 < h < 0.75 and sat > 0.25 and not is_outline(c)
+    return recolor(s.icon(30), ["#0b0806", "#1c140d", "#2e2216", "#4a4024",
+                                "#7d7a3c"], mask=watery)
+
+
 def i_book(s: Sources, rng: random.Random) -> Image.Image:
     img: Image.Image = blank()
     cover: Ramp = ["#3a1e0c", "#5e3418", "#7e4a24", "#9e6434"]
@@ -1663,6 +1675,7 @@ ICONS: list[tuple[int, str, Maker]] = [
     (74, "sugar", i_sugar),
     (75, "paper", i_paper),
     (76, "book", i_book),
+    (77, "oil_bucket", i_oil_bucket),
 ]
 
 

@@ -79,6 +79,9 @@ struct _CraftSession
 	gboolean          dead;
 	gboolean          airborne;
 	gdouble           fall_peak;
+	guint             air;           /* ticks of breath left (CRAFT_PLAYER_AIR_TICKS full) */
+	guint             drown_ticks;   /* since the last drowning hurt */
+	guint             burn_ticks;    /* ticks still burning after leaving lava */
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */
@@ -120,6 +123,7 @@ struct _CraftTickRegion
 	GHashTable    *block_entities;/* block key → CraftBlockEntity (owned) */
 	GHashTable    *ticking;       /* block key set of block entities that tick (furnaces) */
 	GSequence     *block_ticks;   /* (element-type CraftBlockTick) owned, by due tick */
+	LrgVoxelFluidSim *fluids;     /* (owned) (nullable) created on first use (craft-fluids.c) */
 	GHashTable    *tick_index;    /* block key → GSequenceIter in @ticks */
 	guint64        tick_seq;      /* insertion order among equal due ticks */
 	guint64        ticks;         /* ticks run (spawning cadence) */
@@ -211,7 +215,16 @@ struct _CraftServer
 	CraftMaterialTable     *materials;    /* (owned) read-only */
 	CraftRecipeBook        *recipes;      /* (owned) read-only */
 	CraftSmeltingTable     *smelting;     /* (owned) read-only */
-	guint16                 fluid_ids[2][8]; /* [water, lava][level]: level 0 is the source, 0 id: none */
+	struct
+	{
+		guint16 water;
+		guint16 lava;
+		guint16 oil;
+		guint16 obsidian;
+		guint16 cobblestone;
+		guint16 legacy[2][8];  /* the old water_flow_N / lava_flow_N blocks, by level */
+		guint   max_cells;     /* server.fluids.max_cells_per_tick */
+	}                       fluid;        /* craft-fluids.c */
 	CraftRefiningTable     *refining;     /* (owned) read-only */
 	GHashTable             *loot;         /* (owned) read-only: table name → loot table (craft-nature.c) */
 	struct
@@ -251,7 +264,6 @@ struct _CraftServer
 	GMutex                  oil_lock;
 	GHashTable             *oil_pumped;   /* gint64 cell key → guint64 mB */
 	gboolean                oil_dirty;
-	guint                   fluid_max[2];    /* farthest level each spreads */
 	gint                    next_id;      /* atomic: player and entity ids */
 	gboolean                spawn_monsters;
 	gboolean                spawn_animals;
@@ -527,15 +539,41 @@ void         craft_computer_websocket_forget (CraftComputer     *self,
 void         craft_fluids_init               (CraftServer       *self);
 gboolean     craft_fluid_is_fluid            (CraftServer       *self,
                                               guint16            id);
-gboolean     craft_fluid_is_source           (CraftServer       *self,
-                                              guint16            id);
-guint        craft_fluid_delay               (CraftServer       *self,
-                                              guint16            id);
-void         craft_fluid_update              (CraftServer       *self,
+LrgVoxelFluidSim *craft_region_fluids        (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_fluids_wake               (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               gint               x,
                                               gint               y,
                                               gint               z);
+void         craft_fluids_tick               (CraftServer       *self,
+                                              CraftTickRegion   *region);
+guint        craft_fluids_take               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            fluid,
+                                              guint              want);
+gboolean     craft_fluids_pour               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            fluid,
+                                              guint              amount);
+void         craft_fluids_chunk_arrived      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               cx,
+                                              gint               cy,
+                                              gint               cz);
+void         craft_fluids_mark_awake_chunks  (CraftServer       *self,
+                                              CraftTickRegion   *region);
+guint16      craft_fluid_visible_state       (CraftServer       *self,
+                                              guint16            id,
+                                              guint16            state);
+void         craft_region_broadcast_block_states (CraftTickRegion *region,
+                                              GArray            *changes);
 
 /* players (craft-player.c) */
 void         craft_player_use_block          (CraftServer       *self,
@@ -560,6 +598,8 @@ void         craft_player_hurt               (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               gdouble            amount);
+gboolean     craft_player_in_fluid           (CraftSession      *s,
+                                              LrgVoxelFluidSample *out);
 void         craft_player_moved              (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

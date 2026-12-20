@@ -99,8 +99,8 @@ Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ru
 - *Furnace*: right click opens it. The top slot takes what smelts, the one below it fuel; shift-click from the inventory puts each where it belongs. A fuel is lit when there is something to smelt and room in the output; one item takes 10 seconds (raw beef 5); coal and charcoal burn 80 seconds (eight items), logs and planks 15, sticks 5. Without fire a half-done item cools back. The output slot only gives. Recipes and fuels are data: =data/smelting.yaml= (raw ores into ingots, sand into glass, cobblestone into stone, clay into bricks, logs into charcoal, beef). [[file:../images/m3-furnace.png]]
 - *Chest*: 27 slots; right click opens it, shift-click moves stacks between it and the inventory. [[file:../images/m3-chest.png]]
 - Breaking either spills its contents; walking more than 8 blocks away closes the window. Contents and a furnace's fire and progress are saved with the world.
-- *Water and lava* flow: a source spreads one block farther each update (water every 5 ticks out to 7 blocks, lava every 30 ticks out to 3), falls when there is air below rather than spreading, and a flow cut off from its source dries up. Lava touching water hardens: a source into obsidian, a flow into cobblestone. Flowing fluids are blocks of their own (=water_flow_1= ... =water_flow_7=, =lava_flow_1= ... =lava_flow_3=; the number is the distance from the source) until libregnum carries block state. [[file:../images/m3-fluids.png]]
-- *Buckets* (three iron ingots in a V): an empty bucket takes the first source along the view, a full one pours a source into the cell before the first solid block.
+- *Water, lava and crude oil* are simulated volumes (0.20): each block holds an amount that falls, spreads level, keeps its momentum, is pushed by pressure through U-bends and out of holes in dams, and layers by density (oil floats on water); lava touching water hardens into obsidian or cobblestone. Players swim, float, run out of breath and burn; mobs and items float or sink by density. See [[file:fluids.org][Fluids]]. [[file:../images/m14-fluids.png]]
+- *Buckets* (three iron ingots in a V): an empty bucket scoops 1000 mB of the first fluid along the view (from the blocks around it when one holds less), a full one pours 1000 mB into the block before the first solid one. Water, lava and crude oil each have a bucket.
 
 * Oil and industry
 :PROPERTIES:
@@ -194,6 +194,5 @@ The single-player world's owner and =server.access.operators= are operators; the
 :PROPERTIES:
 :CUSTOM_ID: planned
 :END:
-- *Block state* (libregnum): facing for furnaces and chests, fluid levels in one block each, lit furnaces glowing.
 - *Machines*: processing recipes on the same block-entity base as the furnace.
 - *Industry, next*: seismic surveys and core samples, multiblock derricks and distillation columns, a cracker for plastics and rubber, machines that use lubricant and kerosene, spills and flare stacks as hazards, an empty canister returned when a fuel canister burns.

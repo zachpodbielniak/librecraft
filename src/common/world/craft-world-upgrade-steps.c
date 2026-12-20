@@ -435,6 +435,102 @@ upgrade_6_to_7(
 	return TRUE;
 }
 
+/* ── format 7 → 8 ────────────────────────────────────────────────────── */
+
+/*
+ * upgrade_7_to_8:
+ *
+ * Format 8 (0.20) simulates fluids by amount: a fluid cell's block state
+ * holds its millibuckets (state 0 is a full, still cell, so sources and
+ * generated seas need no change).  The old flowing blocks drew water by
+ * distance from its source; each becomes water (or lava) holding what it
+ * looked like it held: water_flow_N (1..7) 1000 - 125 N mB, lava_flow_N
+ * (1..3) 1000 - 250 N mB.  Only chunks holding one of them are written.
+ */
+static gboolean
+upgrade_7_to_8(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *regions = g_build_filename(ctx->world_dir, "regions", NULL);
+	g_autoptr(LrgVoxelBlockRegistry) blocks = NULL;
+	g_autoptr(LrgVoxelRegionStore) store = NULL;
+	g_autoptr(GArray) chunks = NULL;
+	guint16 legacy[2][8];
+	guint16 target[2];
+	guint16 step[2] = { 125, 250 };
+	guint level;
+	guint kind;
+	guint i;
+
+	(void)user_data;
+	if (!g_file_test(regions, G_FILE_TEST_IS_DIR))
+		return TRUE;
+	blocks = craft_blocks_load(NULL, error);
+	if (blocks == NULL)
+		return FALSE;
+	target[0] = lrg_voxel_block_registry_lookup(blocks, "water");
+	target[1] = lrg_voxel_block_registry_lookup(blocks, "lava");
+	for (kind = 0; kind < 2; kind++)
+		for (level = 0; level < 8; level++)
+		{
+			g_autofree gchar *name = g_strdup_printf("%s_flow_%u", kind == 0 ? "water" : "lava", level);
+
+			legacy[kind][level] = (level == 0) ? LRG_VOXEL_AIR : lrg_voxel_block_registry_lookup(blocks, name);
+		}
+
+	store = lrg_voxel_region_store_new(regions);
+	lrg_voxel_region_store_set_registry(store, blocks);
+	chunks = lrg_voxel_region_store_list_chunks(store, error);
+	if (chunks == NULL)
+		return FALSE;
+	for (i = 0; i + 2 < chunks->len; i += 3)
+	{
+		gint cx = g_array_index(chunks, gint, i);
+		gint cy = g_array_index(chunks, gint, i + 1);
+		gint cz = g_array_index(chunks, gint, i + 2);
+		g_autoptr(LrgVoxelChunk) chunk = NULL;
+		gboolean any = FALSE;
+		guint x;
+		guint y;
+		guint z;
+
+		if (!lrg_voxel_region_store_load_chunk(store, cx, cy, cz, &chunk, error))
+			return FALSE;
+		if (chunk == NULL)
+			continue;
+		for (kind = 0; kind < 2 && !any; kind++)
+			for (level = 1; level < 8 && !any; level++)
+				any = legacy[kind][level] != LRG_VOXEL_AIR && lrg_voxel_chunk_count_id(chunk, legacy[kind][level]) > 0;
+		if (!any)
+			continue;
+		for (z = 0; z < LRG_VOXEL_CHUNK_SIZE; z++)
+			for (y = 0; y < LRG_VOXEL_CHUNK_SIZE; y++)
+				for (x = 0; x < LRG_VOXEL_CHUNK_SIZE; x++)
+				{
+					guint16 id = lrg_voxel_chunk_get(chunk, x, y, z);
+
+					if (id == LRG_VOXEL_AIR)
+						continue;
+					for (kind = 0; kind < 2; kind++)
+						for (level = 1; level < 8; level++)
+							if (legacy[kind][level] != LRG_VOXEL_AIR && id == legacy[kind][level] &&
+							    target[kind] != LRG_VOXEL_AIR)
+							{
+								guint amount = (guint)MAX(1000 - (gint)step[kind] * (gint)level, 50);
+
+								lrg_voxel_chunk_set_full(chunk, x, y, z, target[kind],
+								                         lrg_voxel_fluid_state_new(amount, LRG_VOXEL_FLUID_FLOW_NONE,
+								                                                   FALSE));
+							}
+				}
+		if (!lrg_voxel_region_store_save_chunk(store, cx, cy, cz, chunk, error))
+			return FALSE;
+	}
+	return lrg_voxel_region_store_flush(store, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -458,4 +554,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_5_to_6, NULL, NULL);
 	craft_world_upgrader_add_step(self, 6, "call the classic terrain generator `classic`",
 	                              upgrade_6_to_7, NULL, NULL);
+	craft_world_upgrader_add_step(self, 7, "turn the old flowing water and lava into simulated fluid",
+	                              upgrade_7_to_8, NULL, NULL);
 }

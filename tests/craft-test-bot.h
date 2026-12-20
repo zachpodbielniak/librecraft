@@ -37,6 +37,7 @@ typedef struct
 	guint            inv_updates;
 	gdouble          health;
 	gdouble          food;
+	gdouble          air;
 	gboolean         dead;
 	guint            explosions;
 	gdouble          teleported[3];
@@ -186,6 +187,33 @@ bot_pump(
 					                         (guint)(b->last_change[2] & 31), id, b->last_state);
 				break;
 			}
+		case CRAFT_PACKET_BLOCK_STATES:
+			{
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+				GVariantIter iter;
+				gint x;
+				gint y;
+				gint z;
+				guint16 id;
+				guint16 state;
+
+				/* a tick of flowing fluid */
+				g_variant_iter_init(&iter, list);
+				while (g_variant_iter_next(&iter, "(iiiqq)", &x, &y, &z, &id, &state))
+				{
+					CraftChunkPos cp;
+					gint64 key;
+					LrgVoxelChunk *chunk;
+
+					b->block_changes++;
+					craft_chunk_pos_from_block(x, y, z, &cp);
+					key = craft_chunk_pos_key(&cp);
+					chunk = g_hash_table_lookup(b->chunks, &key);
+					if (chunk != NULL)
+						lrg_voxel_chunk_set_full(chunk, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31), id, state);
+				}
+				break;
+			}
 		case CRAFT_PACKET_CHAT:
 			{
 				const gchar *text;
@@ -212,7 +240,7 @@ bot_pump(
 				break;
 			}
 		case CRAFT_PACKET_HEALTH:
-			g_variant_get(body, "(ddb)", &b->health, &b->food, &b->dead);
+			g_variant_get(body, "(ddbd)", &b->health, &b->food, &b->dead, &b->air);
 			break;
 		case CRAFT_PACKET_ENTITY_ADD:
 			{

@@ -269,6 +269,9 @@ struct _CraftClient
 	gboolean                on_ground;
 	gboolean                flying;
 	gdouble                 last_jump_tap;
+	guint16                 swim_fluid;     /* the fluid the body is in (0: dry) */
+	gdouble                 swim_fraction;  /* how much of the body is in it */
+	guint16                 eye_fluid;      /* the fluid over the eyes (0: none) */
 	gint64                  last_move_sent;
 	gdouble                 sent_pos[3];
 	gdouble                 attack_cooldown;
@@ -284,6 +287,7 @@ struct _CraftClient
 	guint                   grid_size;
 	gdouble                 health;
 	gdouble                 food;
+	gdouble                 air;            /* breath left, 0..1 */
 	gboolean                dead;
 	GHashTable             *entities;     /* id → CraftClientEntity */
 	gdouble                 shake;        /* seconds of explosion flash left */

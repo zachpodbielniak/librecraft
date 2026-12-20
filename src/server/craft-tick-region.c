@@ -24,6 +24,7 @@
 #include <string.h>
 
 #define MAX_PACKETS_PER_TICK (256)
+#define BLOCK_STATES_MAX     (8192)   /* changes per BLOCK_STATES packet: 128 KiB */
 
 /**
  * craft_tick_region_new: (skip)
@@ -143,6 +144,69 @@ craft_region_broadcast_block_state(
 	}
 }
 
+/**
+ * craft_region_broadcast_block_states: (skip)
+ * @region: the region
+ * @changes: (element-type LrgVoxelFluidChange): changed cells (their new
+ *   id and state are sent)
+ *
+ * Tells every player what changed in the chunks it holds, in BLOCK_STATES
+ * packets of at most BLOCK_STATES_MAX changes (a packet stays far below
+ * the protocol's size limit however large the flood).
+ */
+void
+craft_region_broadcast_block_states(
+	CraftTickRegion *region,
+	GArray          *changes
+){
+	g_autofree gint64 *keys = NULL;
+	guint i;
+	guint j;
+
+	if (changes == NULL || changes->len == 0 || region->sessions->len == 0)
+		return;
+	keys = g_new(gint64, changes->len);
+	for (j = 0; j < changes->len; j++)
+	{
+		LrgVoxelFluidChange *c = &g_array_index(changes, LrgVoxelFluidChange, j);
+		CraftChunkPos cp;
+
+		craft_chunk_pos_from_block(c->x, c->y, c->z, &cp);
+		keys[j] = craft_chunk_pos_key(&cp);
+	}
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		GVariantBuilder b;
+		guint n = 0;
+
+		g_variant_builder_init(&b, G_VARIANT_TYPE("a(iiiqq)"));
+		for (j = 0; j <= changes->len; j++)
+		{
+			/* send a full packet, and the last one */
+			if (n > 0 && (j == changes->len || n == BLOCK_STATES_MAX))
+			{
+				g_autoptr(CraftPacket) packet = craft_packet_new(CRAFT_PACKET_BLOCK_STATES,
+				                                                 g_variant_new("(@a(iiiqq))", g_variant_builder_end(&b)));
+
+				craft_connection_send(s->conn, packet);
+				g_variant_builder_init(&b, G_VARIANT_TYPE("a(iiiqq)"));
+				n = 0;
+			}
+			if (j == changes->len)
+				break;
+			if (!g_hash_table_contains(s->sent, &keys[j]))
+				continue;
+			{
+				LrgVoxelFluidChange *c = &g_array_index(changes, LrgVoxelFluidChange, j);
+
+				g_variant_builder_add(&b, "(iiiqq)", c->x, c->y, c->z, c->new_id, c->new_state);
+				n++;
+			}
+		}
+		g_variant_builder_clear(&b);
+	}
+}
 
 /* ── shared helpers (also used by craft-player.c) ────────────────────── */
 

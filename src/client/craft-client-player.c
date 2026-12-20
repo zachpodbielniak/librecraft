@@ -247,6 +247,10 @@ craft_client_eye(
 #define SNEAK_SPEED    (1.31)
 #define FLY_SPEED      (10.9)
 #define FLY_SPRINT     (21.6)
+#define BODY_DENSITY   (880.0)  /* kg/m^3: floats in water with the head out */
+#define SWIM_ACCEL     (24.0)   /* jump/sneak in fluid, blocks per second squared */
+#define SWIM_SPEED     (4.0)    /* fastest swimming up or down */
+#define CLIMB_OUT      (6.5)    /* the push out of fluid at a ledge */
 
 /*
  * ground_ready:
@@ -270,7 +274,12 @@ ground_ready(
  * move_player:
  *
  * Walking with gravity in survival, free flight in creative (double tap
- * jump) and spectator (which also passes through blocks).
+ * jump) and spectator (which also passes through blocks).  In fluid the
+ * body is buoyed up by the fluid it displaces (BODY_DENSITY against the
+ * fluid's: it floats in water with the head out, high in lava, and sinks
+ * slowly in crude oil), slowed by the fluid's drag and carried by its
+ * current; jump swims up, sneak dives, and jumping against a ledge
+ * climbs out.
  */
 static void
 move_player(
@@ -286,6 +295,8 @@ move_player(
 	gdouble speed;
 	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open;
 	gboolean spectator = (self->mode == CRAFT_GAME_MODE_SPECTATOR);
+	LrgVoxelFluidSample wet;
+	gboolean swimming = FALSE;
 
 	if (can_input)
 	{
@@ -327,7 +338,46 @@ move_player(
 	self->vel[0] = wx * speed;
 	self->vel[2] = wz * speed;
 
-	if (self->flying)
+	/* what the body is in, and what the eyes are under */
+	memset(&wet, 0, sizeof(wet));
+	if (!spectator)
+	{
+		gdouble lo[3] = { self->pos[0] - CRAFT_PLAYER_HALF_WIDTH, self->pos[1], self->pos[2] - CRAFT_PLAYER_HALF_WIDTH };
+		gdouble hi[3] = { self->pos[0] + CRAFT_PLAYER_HALF_WIDTH, self->pos[1] + CRAFT_PLAYER_HEIGHT,
+		                  self->pos[2] + CRAFT_PLAYER_HALF_WIDTH };
+
+		swimming = lrg_voxel_fluid_sample_box(self->world, lo, hi, &wet) && !self->flying;
+	}
+	self->swim_fluid = wet.fluid;
+	self->swim_fraction = wet.fraction;
+	self->eye_fluid = spectator ? LRG_VOXEL_AIR
+	                  : lrg_voxel_fluid_at_point(self->world, self->pos[0], self->pos[1] + CRAFT_PLAYER_EYE_HEIGHT,
+	                                             self->pos[2], NULL);
+
+	if (swimming)
+	{
+		gdouble f = wet.fraction;
+		gdouble slow = 0.35 + 0.35 * wet.viscosity;   /* water 0.7, oil 0.5, lava 0.4 */
+		gdouble drag = (2.0 + 8.0 * (1.0 - wet.viscosity)) * f;
+		gdouble push = MIN(1.0, f * 1.5);
+
+		/* wading and swimming are slower; the current carries */
+		self->vel[0] = self->vel[0] * (1.0 - f * (1.0 - slow)) + wet.flow[0] * push;
+		self->vel[2] = self->vel[2] * (1.0 - f * (1.0 - slow)) + wet.flow[2] * push;
+
+		/* gravity against the lift of the displaced fluid, then strokes */
+		self->vel[1] += (GRAVITY * (wet.density / BODY_DENSITY) * f - GRAVITY) * dt + wet.flow[1] * push * dt;
+		if (can_input && craft_client_key_down(self, CRAFT_KEY_JUMP))
+			self->vel[1] = MIN(self->vel[1] + SWIM_ACCEL * dt, MAX(self->vel[1], SWIM_SPEED));
+		if (can_input && craft_client_key_down(self, CRAFT_KEY_SNEAK))
+			self->vel[1] = MAX(self->vel[1] - SWIM_ACCEL * dt, MIN(self->vel[1], -SWIM_SPEED));
+		self->vel[1] *= exp(-drag * dt);
+		/* standing in shallow fluid still jumps */
+		if (can_input && self->on_ground && f < 0.5 && craft_client_key_down(self, CRAFT_KEY_JUMP))
+			self->vel[1] = MAX(self->vel[1], JUMP_SPEED * (1.0 - f));
+		self->vel[1] = CLAMP(self->vel[1], -TERMINAL_SPEED, JUMP_SPEED);
+	}
+	else if (self->flying)
 	{
 		self->vel[1] = 0.0;
 		if (can_input && craft_client_key_down(self, CRAFT_KEY_JUMP))
@@ -366,6 +416,9 @@ move_player(
 		self->on_ground = mv.grounded;
 		if (mv.hit_y)
 			self->vel[1] = 0.0;
+		/* swimming into a ledge with jump held: climb out */
+		if (swimming && (mv.hit_x || mv.hit_z) && can_input && craft_client_key_down(self, CRAFT_KEY_JUMP))
+			self->vel[1] = MAX(self->vel[1], CLIMB_OUT);
 		if (self->on_ground && self->flying && self->mode == CRAFT_GAME_MODE_CREATIVE &&
 		    !(can_input && craft_client_key_down(self, CRAFT_KEY_JUMP)))
 			self->flying = FALSE;

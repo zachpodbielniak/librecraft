@@ -16,6 +16,7 @@ src/common/world/           block registry, CraftWorldGenerator, level.yaml (Cra
                             backups (.tar.zst) and the format upgrade chain
 src/common/mod/             CraftModHost and CraftMod: discovery, sides, crispy compilation, the shared-mod handshake
 src/server/                 CraftServer (global tick), tick regions, sessions, block entities, machines, computers,
+                            fluids (craft-fluids.c: one libregnum LrgVoxelFluidSim per region, buckets, BLOCK_STATES),
                             CraftWeb (the web listener on htmx-glib: WebSockets behind an HTTPS proxy, /api/status),
                             the web portal (CraftPortal: live map via CraftMap, chat, admin; CraftPortalAccounts)
 src/client/                 CraftClient (window, player, HUD), integrated server hookup

@@ -175,6 +175,26 @@ craft_auth_host_of_address(
 	len = strlen(host);
 	while (len > 0 && host[len - 1] == '.')
 		host[--len] = '\0';
+	/*
+	 * Fix: CWE-178 Improper Handling of Case / CWE-20 - an IP address has
+	 * many spellings (0:0:0:0:0:0:0:1, ::1, ::0001): a player typing one
+	 * and an operator listing another would never match, and the same
+	 * address could sign for several "names".  An address is reduced to
+	 * its canonical text, a name to lower case.
+	 */
+	{
+		g_autoptr(GInetAddress) inet = g_inet_address_new_from_string(host);
+
+		if (inet != NULL)
+			return g_inet_address_to_string(inet);
+	}
+	/*
+	 * Fix: CWE-400 - a client sends this text itself (AUTH_KEY) up to the
+	 * packet limit; no DNS name is longer than 253 bytes, so anything longer
+	 * has no host (it matches no configured name).
+	 */
+	if (len > 253)
+		return g_strdup("");
 	return g_ascii_strdown(host, -1);
 }
 

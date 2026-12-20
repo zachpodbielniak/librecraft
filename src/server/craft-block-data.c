@@ -262,6 +262,17 @@ add_entity(
 	craft_block_entity_get_position(entity, &x, &y, &z);
 	key = craft_block_key(x, y, z);
 
+	/*
+	 * Fix: CWE-401 - an entity this one replaces is dropped without
+	 * block_changed(): its claim on a computer id would stay for good.
+	 * Released before the new one claims, since both may hold the same id.
+	 */
+	{
+		CraftBlockEntity *old = g_hash_table_lookup(region->block_entities, &key);
+
+		if (old != NULL && old != entity && CRAFT_IS_COMPUTER(old))
+			release_computer_id(self, CRAFT_COMPUTER(old), key);
+	}
 	/* a computer learns where its files go and what it may use, and keeps
 	 * an id of its own (a copied build would otherwise share one disk) */
 	if (CRAFT_IS_COMPUTER(entity))

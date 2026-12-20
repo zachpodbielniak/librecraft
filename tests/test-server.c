@@ -40,6 +40,7 @@ typedef struct
 	gboolean      junk_reply;    /* answer a challenge with a chat line instead */
 	GBytes       *replay_nonce;  /* (unowned) (nullable) sign this (another connection's) nonce instead */
 	gchar        *dialed;        /* (nullable) the server name it signs for (default 127.0.0.1) */
+	gchar        *claimed;       /* (nullable) the name it tells the server it signed for (default: dialed) */
 } Bot;
 
 static gchar *
@@ -129,6 +130,7 @@ bot_free(
 	g_clear_pointer(&b->nonce, g_bytes_unref);
 	g_free(b->context);
 	g_free(b->dialed);
+	g_free(b->claimed);
 	g_free(b);
 }
 
@@ -158,7 +160,9 @@ bot_offer_key(
 	line = lrg_auth_key_get_public_line(key);
 	craft_connection_send(b->conn, craft_packet_new_printf(CRAFT_PACKET_AUTH_KEY, "(s@ayss)", line,
 	                                                       g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, sig, TRUE),
-	                                                       "test", b->dialed != NULL ? b->dialed : "127.0.0.1"));
+	                                                       "test",
+	                                                       b->claimed != NULL ? b->claimed
+	                                                       : (b->dialed != NULL ? b->dialed : "127.0.0.1")));
 }
 
 /*
@@ -1446,6 +1450,18 @@ test_auth_relay(void)
 	g_assert_cmpuint(b->id, ==, 0);
 	bot_free(b);
 
+	/*
+	 * Fix: CWE-294 - the relay rewrites the name the packet claims to one this
+	 * server answers to: the signature was made for the name dialed, so the
+	 * context the server rebuilds differs and the key is refused.
+	 */
+	b = auth_bot(server, "Alice_1", keyring_of(alice, NULL));
+	b->dialed = g_strdup("evil.example");
+	b->claimed = g_strdup("play.example.com");
+	WAIT_FOR(b, craft_connection_is_closed(b->conn) || b->refusals > 0);
+	g_assert_cmpuint(b->id, ==, 0);
+	bot_free(b);
+
 	/* the same player dialing this server by one of its names gets in */
 	b = auth_bot(server, "Alice_1", keyring_of(alice, NULL));
 	b->dialed = g_strdup("Play.Example.COM.:26565");
@@ -1472,6 +1488,13 @@ test_auth_host_of_address(void)
 		{ "ws://127.0.0.1:26580/librecraft", "127.0.0.1" },
 		{ "ws://[::1]:26580/librecraft", "::1" },
 		{ "", "" },
+		/* an address has one spelling, whatever the player or operator typed */
+		{ "0:0:0:0:0:0:0:1", "::1" },
+		{ "[2001:0DB8:0:0:0:0:0:1]:26565", "2001:db8::1" },
+		/* nothing that names no host */
+		{ ".", "" },
+		{ "[]", "" },
+		{ "ws:///path", "" },
 	};
 	guint i;
 
@@ -1480,6 +1503,13 @@ test_auth_host_of_address(void)
 		g_autofree gchar *host = craft_auth_host_of_address(cases[i][0]);
 
 		g_assert_cmpstr(host, ==, cases[i][1]);
+	}
+	/* Fix: CWE-400 - a client's text far past any DNS name is no host */
+	{
+		g_autofree gchar *huge = g_strnfill(100000, 'a');
+		g_autofree gchar *host = craft_auth_host_of_address(huge);
+
+		g_assert_cmpstr(host, ==, "");
 	}
 	{
 		g_autofree gchar *ctx = craft_auth_context_for_host("play.example.com");

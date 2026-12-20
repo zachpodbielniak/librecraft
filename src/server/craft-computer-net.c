@@ -1101,8 +1101,19 @@ craft_computer_net_websocket_send(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "message too large");
 		return FALSE;
 	}
-	if ((gsize)g_atomic_int_get(&ws_send_bytes_queued) + len > WS_SEND_BYTES_MAX)
+	/*
+	 * Fix: CWE-367 TOCTOU / CWE-770 - the check and the addition were two
+	 * steps, so computers on regions ticking in parallel could each pass
+	 * the check and together overshoot the cap, and a len past it could
+	 * overflow the gint counter.  Reserve the bytes first (len is below the
+	 * cap here, so the gint cannot overflow), then give them back when the
+	 * total went past the cap.
+	 */
+	if (len > (gsize)WS_SEND_BYTES_MAX ||
+	    (gsize)g_atomic_int_add(&ws_send_bytes_queued, (gint)len) + len > (gsize)WS_SEND_BYTES_MAX)
 	{
+		if (len <= (gsize)WS_SEND_BYTES_MAX)
+			g_atomic_int_add(&ws_send_bytes_queued, -(gint)len);
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "send backlog full");
 		return FALSE;
 	}
@@ -1111,8 +1122,8 @@ craft_computer_net_websocket_send(
 	c->computer = computer;
 	c->id = id;
 	c->data = g_bytes_new(data, len);
+	/* counted above: ws_command_free() gives it back exactly once */
 	c->bytes = (gint)len;
-	g_atomic_int_add(&ws_send_bytes_queued, c->bytes);
 	post_ws_command(self, c);
 	return TRUE;
 }

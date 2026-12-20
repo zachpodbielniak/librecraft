@@ -1835,8 +1835,27 @@ setup_auth(
 
 		g_clear_pointer(&self->auth_server_names, g_strfreev);
 		self->auth_server_names = g_new0(gchar *, (names != NULL ? g_strv_length(names) : 0) + 1);
-		for (n = 0; names != NULL && names[n] != NULL; n++)
-			self->auth_server_names[n] = craft_auth_host_of_address(names[n]);
+		{
+			guint kept = 0;
+
+			for (n = 0; names != NULL && names[n] != NULL; n++)
+			{
+				gchar *normal = craft_auth_host_of_address(names[n]);
+
+				/*
+				 * Fix: CWE-1286 - a name that normalises to nothing (".", "[]")
+				 * would admit every client whose own text has no host.
+				 */
+				if (normal[0] == '\0')
+				{
+					g_warning("server.access.auth.server_names: '%s' is not a server name (skipped)", names[n]);
+					g_free(normal);
+					continue;
+				}
+				self->auth_server_names[kept++] = normal;
+			}
+			n = kept;
+		}
 		if (n == 0 && lrg_auth_policy_wants_key(self->auth, "0.0.0.0"))
 			g_message("warning: server.access.auth.server_names is empty: key signatures are not tied to this server's "
 			          "name, so a server your players also join could relay their keys here");
@@ -1905,6 +1924,7 @@ check_offered_key(
 
 	g_variant_get(craft_packet_get_body(packet), "(&s@ay&s&s)", &line, &sig_v, &claimed, &signed_host);
 	host = craft_auth_host_of_address(signed_host);
+	/* the host is never empty when names are set (see setup_auth()), so "" never matches */
 	/*
 	 * Fix: CWE-294 Authentication Bypass by Capture-replay (a relay): a
 	 * server a player joined could pass this server's challenge on and

@@ -387,6 +387,20 @@ craft_computer_tick(
 		return;
 	self->ctx = ctx;
 
+	/*
+	 * Fix: CWE-400 Uncontrolled Resource Consumption - booting runs the
+	 * program's first slice, and a program that ends (or crashes) on its own
+	 * boots again every tick, so it went around the region's budget (the
+	 * check below only covers a program already running).  A boot waits for
+	 * the next tick like any other turn.
+	 */
+	if (self->vm == NULL && region_deadline != 0 && started >= region_deadline)
+	{
+		self->deferred++;
+		self->ctx = NULL;
+		return;
+	}
+
 	/* 1. start (or restart) */
 	if (self->vm == NULL)
 		boot(self);

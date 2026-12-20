@@ -291,6 +291,31 @@ test_region_budget(
 	craft_computer_set_deadline(0);
 	g_assert_cmpuint(craft_computer_get_deferred_ticks(f->computer), ==, 3);
 
+	/*
+	 * Fix: CWE-400 - a computer that is on but not booted yet (or whose
+	 * program ended and boots again) waits for the next tick too: booting
+	 * runs the program, which went around the budget
+	 */
+	{
+		g_autoptr(CraftComputer) other = CRAFT_COMPUTER(craft_computer_new(f->items));
+		g_autofree gchar *rom = g_build_filename(craft_get_data_dir(), "computers", "rom", NULL);
+		CraftComputerLimits limits;
+
+		memset(&limits, 0, sizeof(limits));
+		limits.instructions = 100000;
+		limits.memory = 1 << 20;
+		limits.disk = 16384;
+		limits.runtimes = CRAFT_COMPUTER_RUNTIME_LUA;
+		limits.default_runtime = CRAFT_COMPUTER_RUNTIME_LUA;
+		craft_computer_configure(other, f->world, rom, &limits);
+		craft_computer_turn_on(other);
+		craft_computer_set_deadline(1);
+		for (i = 0; i < 3; i++)
+			craft_block_entity_tick(CRAFT_BLOCK_ENTITY(other), NULL);
+		craft_computer_set_deadline(0);
+		g_assert_cmpuint(craft_computer_get_deferred_ticks(other), ==, 3);
+	}
+
 	/* a new id (the server's fix for a copied computer) is kept and saved */
 	craft_computer_set_id(f->computer, 0x1234abcd);
 	g_assert_cmpuint(craft_computer_get_id(f->computer), ==, 0x1234abcd);

@@ -123,6 +123,61 @@ craft_oil_grade_to_string(
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(CraftOilReservoir, craft_oil_reservoir_free)
 
+/* ── shale (0.26) ────────────────────────────────────────────────────── */
+
+/**
+ * CRAFT_SHALE_SECTOR:
+ *
+ * The square of shale (in blocks) one fracked well stimulates and drains;
+ * a second well in the same sector shares what is left.
+ */
+#define CRAFT_SHALE_SECTOR (32)
+
+/**
+ * CraftShalePlay:
+ * @center: the middle of the formation (its layer's middle Y)
+ * @radius: how far it spreads, blocks
+ * @thickness: the layer's thickness, blocks
+ * @richness: oil a block of the rock gives when fracked, millibuckets
+ * @gas_ratio: natural gas per millibucket of oil
+ *
+ * A shale formation: a thin, wide layer of tight rock holding oil and gas
+ * that will not flow to a plain well (a pumpjack draws a trickle) until
+ * it is fracked.  Like reservoirs, plays are a pure function of the seed
+ * and a cell, never stored.
+ */
+typedef struct
+{
+	gint    center[3];
+	gint    radius;
+	gint    thickness;
+	gdouble richness;
+	gdouble gas_ratio;
+} CraftShalePlay;
+
+gboolean
+craft_shale_play_in_cell(
+	guint32         seed,
+	gint            cell_x,
+	gint            cell_z,
+	gint            min_y,
+	CraftShalePlay *out
+);
+
+gboolean
+craft_shale_play_under(
+	guint32         seed,
+	gint            x,
+	gint            z,
+	gint            min_y,
+	CraftShalePlay *out
+);
+
+guint64
+craft_shale_play_sector_volume(
+	const CraftShalePlay *self
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_OIL_H */

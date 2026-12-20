@@ -648,6 +648,27 @@ upgrade_8_to_9(
 	return TRUE;
 }
 
+/* ── format 9 → 10 ───────────────────────────────────────────────────── */
+
+/*
+ * upgrade_9_to_10:
+ *
+ * Format 10 (0.26) adds what a format 9 world cannot hold yet: fracked
+ * shale sectors in oil.yaml (absent: none fracked) and plant block
+ * entities.  Nothing changes in the files; the step records the format.
+ */
+static gboolean
+upgrade_9_to_10(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -675,4 +696,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_7_to_8, NULL, NULL);
 	craft_world_upgrader_add_step(self, 8, "make the combustion generator a power unit and drop the old energy stores",
 	                              upgrade_8_to_9, NULL, NULL);
+	craft_world_upgrader_add_step(self, 9, "make room for fracked shale (oil.yaml) and oil plants (nothing to convert)",
+	                              upgrade_9_to_10, NULL, NULL);
 }

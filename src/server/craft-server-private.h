@@ -265,6 +265,7 @@ struct _CraftServer
 	guint16                 cable_id;
 	guint16                 pipe_id;
 	CraftPowerTable        *power;             /* (owned) (nullable) data/power.yaml */
+	GHashTable             *shale_pumped;      /* (guarded by oil_lock) shale sector key → guint64 mB drawn */
 	GHashTable             *power_wire_of;     /* block id → const CraftPowerWire * */
 	GHashTable             *power_spec_of;     /* block id → const CraftPowerSpec * */
 	CraftPowerFailures      power_failures_survival;

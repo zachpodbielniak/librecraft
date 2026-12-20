@@ -1,9 +1,10 @@
 # What a refinery makes from crude.
 #
 # Every grade of crude is its own fluid (sweet_crude, sour_crude,
-# heavy_crude); a refinery takes `batch` millibuckets of crude and
-# `energy` units per batch, and fills its product tanks with these
-# millibuckets.  Products are fluids that pipes carry to tanks; a tank
+# heavy_crude); a refinery takes `batch` millibuckets of crude per batch
+# (while it gets its watts, data/power.yaml; `energy` is unused since
+# 0.25) and fills its product tanks with these millibuckets.  The
+# distillation column below separates more, and better.  Products are fluids that pipes carry to tanks; a tank
 # fills an empty canister with 1000 mB of a product that has a
 # <product>_canister item.
 batch: 100
@@ -13,3 +14,30 @@ grades:
   sweet_crude: { gasoline: 35, kerosene: 20, diesel: 25, lubricant: 10, heavy_oil: 10 }
   sour_crude:  { gasoline: 25, kerosene: 15, diesel: 25, lubricant: 10, heavy_oil: 25 }
   heavy_crude: { gasoline: 10, kerosene: 10, diesel: 20, lubricant: 15, heavy_oil: 45 }
+
+# ── the distillation column (0.26; docs/gameplay/oil) ───────────────────
+# A column is a base block (distillation_column: it heats the crude, on
+# power) with five distillation_tray blocks stacked straight on it.  Each
+# tray gives off one fraction, lightest at the top, into the pipes that
+# touch that tray; the residue stays at the base and leaves as bitumen
+# (an item, one per 1000 mB).  Per `batch` millibuckets of crude, every
+# `ticks` ticks at full power; yields in millibuckets (the percentages of
+# a real barrel, near enough).
+column:
+  batch: 200
+  ticks: 10
+  trays: [heavy_oil, diesel, kerosene, gasoline, natural_gas]
+  grades:
+    sweet_crude: { heavy_oil: 20, diesel: 50, kerosene: 30, gasoline: 60, natural_gas: 20, residue: 20 }
+    sour_crude:  { heavy_oil: 40, diesel: 50, kerosene: 24, gasoline: 40, natural_gas: 16, residue: 30 }
+    heavy_crude: { heavy_oil: 70, diesel: 36, kerosene: 14, gasoline: 20, natural_gas: 10, residue: 50 }
+
+# ── the cracker (0.26) ──────────────────────────────────────────────────
+# Breaks heavy fractions into light ones and ethylene (the feedstock of
+# plastics), per `batch` mB every `ticks` ticks at full power.
+cracking:
+  batch: 100
+  ticks: 10
+  feeds:
+    heavy_oil: { gasoline: 45, ethylene: 25, natural_gas: 15, diesel: 15 }
+    diesel:    { gasoline: 50, ethylene: 30, natural_gas: 20 }

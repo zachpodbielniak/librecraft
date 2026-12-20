@@ -1,0 +1,69 @@
+#+title: Oil
+#+description: The oil chain: finding oil and shale, conventional wells, the refinery and the distillation column, cracking, chemicals, fracking, natural gas and asphalt
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay oil
+#+created: 2026-12-20T15:00:00-0500
+#+updated: 2026-12-20T15:00:00-0500
+#+version: 0.26.0
+
+* Oil
+:PROPERTIES:
+:CUSTOM_ID: oil
+:END:
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > Oil
+
+[[file:../../images/m19-oil-complex.png]]
+
+| Stage | Block | Takes | Gives |
+|-+-+-+-|
+| find | prospector (item) | — | the nearest reservoir within 96 blocks; whether the ground below is shale |
+| extract (conventional) | pumpjack | 3 kW, 200-500 V AC | crude of the reservoir's grade (sweet, sour, heavy), slower as its pressure falls |
+| extract (shale) | fracking rig | 40 kW, 400-500 V AC; water; frac sand | light (sweet) crude and natural gas, falling off steeply; flowback water at first |
+| dispose | disposal well | 5 kW; flowback | — |
+| refine (simple) | refinery | 5 kW; crude | gasoline, kerosene, diesel, lubricant, heavy oil |
+| refine (full) | distillation column + 5 trays | 20 kW; crude | heavy oil, diesel, kerosene, gasoline, natural gas, each from its own tray; bitumen |
+| crack | cracker | 15 kW; heavy oil or diesel | gasoline, ethylene, natural gas (and diesel from heavy oil) |
+| chemicals | chemical plant | 10 kW; ethylene; items | plastic, rubber, fibreglass |
+| roads | crafting | bitumen, gravel, sand | asphalt |
+
+Every machine here is an electrical load: it works a tick only with 90 % of its watts (see [[file:../power/index.org][electricity]]); its window shows the power it got and what it is waiting for. Fluids move through pipes to anything that takes them: tanks (one fluid each; a tank fills empty canisters with 1000 mB of a fluid that has a canister), machines, generators.
+
+** Finding oil
+- *Reservoirs* (since 0.5): pockets of crude 64-220 blocks below sea level in about 40 % of 128-block cells, sweet, sour or heavy, with a pressure that falls as they are pumped. Some seep to the surface.
+- *Shale plays* (0.26): in about a third of cells, a thin wide layer (4-9 blocks thick, 40-60 blocks across, 90-230 below sea) of tight rock holding 2-6 mB of oil and 0.5-2 mB of gas per mB of oil in every block. A pumpjack gets nothing from it; a fracking rig does. A cell may have both.
+- The *prospector* reports the nearest reservoir and, when you stand over a play, its depth, thickness and richness.
+
+** The distillation column
+1. Place the *distillation column* (the base) facing you, then stack *five distillation trays* straight on top of it.
+2. Pipe crude into the base.
+3. Each tray gives off one fraction, heaviest at the bottom: heavy oil (tray 1), diesel, kerosene, gasoline, natural gas (tray 5, the top). Put pipes against a tray to take its fraction to a tank.
+4. The residue stays in the base and comes out as *bitumen*, one for every 1000 mB, in its slot.
+
+Per 200 mB of crude (a batch every 10 ticks at full power):
+
+| Crude | heavy oil | diesel | kerosene | gasoline | natural gas | residue |
+|-+-+-+-+-+-+-|
+| sweet | 20 | 50 | 30 | 60 | 20 | 20 |
+| sour | 40 | 50 | 24 | 40 | 16 | 30 |
+| heavy | 70 | 36 | 14 | 20 | 10 | 50 |
+
+A fraction whose tank is full (4000 mB inside the column) stops the column: give every tray somewhere to go. The single-block refinery still works and is cheaper, but makes no natural gas or bitumen.
+
+** Cracking and chemicals
+- The *cracker* turns 100 mB of heavy oil into 45 gasoline, 25 ethylene, 15 natural gas and 15 diesel, or 100 mB of diesel into 50 gasoline, 30 ethylene and 20 natural gas.
+- The *chemical plant* (two input slots, one output, ethylene by pipe) runs the first recipe it can: 100 mB of ethylene and a sulfur → 2 rubber; 200 mB of ethylene → plastic; plastic and glass → 2 fibreglass. Rubber makes tires and cable sheathing, fibreglass makes turbine blades (a lighter recipe than aluminium).
+- Data: =data/refining.yaml= (=column:=, =cracking:=) and =data/chemistry.yaml=.
+
+** Fracking
+1. Stand over a shale play (prospector) and place a *fracking rig*.
+2. Feed it *400-500 V AC*: a gas turbine (480 V) or a transformer from industrial cable. It needs 40 kW while drilling and fracking, 10 kW while producing.
+3. It *drills* for 600 ticks (30 seconds).
+4. It *fracks* for 400 ticks: 50 mB of water a tick by pipe (an electric water pump on a pool) and a bag of *frac sand* (sand, sand, gravel) every 20 ticks from its slot.
+5. It *produces*: light crude at up to 40 mB a tick and natural gas with it, both pushed into its pipes. The rate falls with the square of what is left of its 32-block sector: shale wells fall off steeply, so plan new wells. A second rig in the same sector shares what is left (saved in =oil.yaml=).
+6. At first it also returns *flowback*: 30 % of the water it took, as fluid that must be piped to a *disposal well* (or it stops). Two tanks on a rig's pipes fill with whatever comes first: give the crude, the gas and the flowback each their own path.
+
+** Natural gas
+A gas: it moves only in pipes and tanks (no bucket, no pouring), fills *natural gas canisters* at a tank, and fuels the *gas turbine* (100 kW, 480 V) at 36 kJ per mB.
+
+** Asphalt
+Bitumen, gravel and sand make four *asphalt* blocks: smooth roads, for the vehicles of a later version.

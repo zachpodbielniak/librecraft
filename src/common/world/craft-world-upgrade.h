@@ -42,8 +42,11 @@ G_BEGIN_DECLS
  *    power unit (kind "power_unit", its burning fuel as "heat-j"); the
  *    pumpjack's and refinery's "energy" is gone; devices may carry
  *    "setting", "on", "fuel", "fuel-mb", "charge-j" and the like.
+ * 10. the oil chain of 0.26: oil.yaml may list fracked shale sectors
+ *    (`shale:`), and blockdata holds plants (kind "plant": distillation
+ *    columns, crackers, chemical plants, fracking rigs, disposal wells).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (9)
+#define CRAFT_WORLD_FORMAT_VERSION (10)
 
 /**
  * CraftWorldUpgradeContext:

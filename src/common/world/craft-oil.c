@@ -236,3 +236,98 @@ craft_oil_reservoir_nearest(
 	}
 	return found;
 }
+
+/* ── shale ───────────────────────────────────────────────────────────── */
+
+#define SHALE_CHANCE_PERCENT (35)
+
+/**
+ * craft_shale_play_in_cell:
+ * @seed: the world seed
+ * @cell_x: cell X (blocks / %CRAFT_OIL_CELL, rounded down)
+ * @cell_z: cell Z
+ * @min_y: the world's lowest Y
+ * @out: (out caller-allocates): the play
+ *
+ * Whether a cell holds a shale play (about a third do), and where: a layer
+ * 4-9 blocks thick, 90-230 blocks below sea level, spreading 40-60 blocks
+ * from its middle; 2-6 mB of oil per block of rock and 0.5-2 mB of gas
+ * per mB of oil.  Every number is a hash of the seed and the cell, salted
+ * apart from reservoirs, so a cell may hold both.
+ *
+ * Returns: whether the cell has one
+ */
+gboolean
+craft_shale_play_in_cell(
+	guint32         seed,
+	gint            cell_x,
+	gint            cell_z,
+	gint            min_y,
+	CraftShalePlay *out
+){
+	guint32 h = lrg_voxel_hash3(cell_x, 0x0222, cell_z, seed ^ 0x5a1eu);
+	gint depth;
+
+	g_return_val_if_fail(out != NULL, FALSE);
+	if (h % 100 >= SHALE_CHANCE_PERCENT)
+		return FALSE;
+	out->radius = 40 + (gint)(lrg_voxel_hash3(cell_x, 11, cell_z, seed ^ 0x5a20u) % 21);         /* 40..60 */
+	out->thickness = 4 + (gint)(lrg_voxel_hash3(cell_x, 12, cell_z, seed ^ 0x5a21u) % 6);       /* 4..9 */
+	out->center[0] = cell_x * CRAFT_OIL_CELL + CRAFT_OIL_CELL / 2 +
+	                 (gint)(lrg_voxel_hash3(cell_x, 13, cell_z, seed ^ 0x5a22u) % 9) - 4;
+	out->center[2] = cell_z * CRAFT_OIL_CELL + CRAFT_OIL_CELL / 2 +
+	                 (gint)(lrg_voxel_hash3(cell_x, 14, cell_z, seed ^ 0x5a23u) % 9) - 4;
+	depth = 90 + (gint)(lrg_voxel_hash3(cell_x, 15, cell_z, seed ^ 0x5a24u) % 141);            /* 90..230 */
+	out->center[1] = MAX(SEA_LEVEL - depth, min_y + FLOOR_MARGIN + out->thickness);
+	out->richness = 2.0 + (lrg_voxel_hash3(cell_x, 16, cell_z, seed ^ 0x5a25u) % 41) / 10.0;     /* 2..6 */
+	out->gas_ratio = 0.5 + (lrg_voxel_hash3(cell_x, 17, cell_z, seed ^ 0x5a26u) % 16) / 10.0;    /* 0.5..2 */
+	return TRUE;
+}
+
+/**
+ * craft_shale_play_under:
+ * @seed: the world seed
+ * @x: block X
+ * @z: block Z
+ * @min_y: the world's lowest Y
+ * @out: (out caller-allocates): the play
+ *
+ * Returns: whether a well at (x, z) reaches a shale play
+ */
+gboolean
+craft_shale_play_under(
+	guint32         seed,
+	gint            x,
+	gint            z,
+	gint            min_y,
+	CraftShalePlay *out
+){
+	CraftShalePlay p;
+	gdouble dx;
+	gdouble dz;
+
+	g_return_val_if_fail(out != NULL, FALSE);
+	if (!craft_shale_play_in_cell(seed, cell_of(x), cell_of(z), min_y, &p))
+		return FALSE;
+	dx = (gdouble)(x - p.center[0]);
+	dz = (gdouble)(z - p.center[2]);
+	if (dx * dx + dz * dz > (gdouble)p.radius * p.radius)
+		return FALSE;
+	*out = p;
+	return TRUE;
+}
+
+/**
+ * craft_shale_play_sector_volume:
+ * @self: a play
+ *
+ * Returns: the oil one fracked well's sector holds (a
+ *   %CRAFT_SHALE_SECTOR square of the layer), millibuckets
+ */
+guint64
+craft_shale_play_sector_volume(
+	const CraftShalePlay *self
+){
+	g_return_val_if_fail(self != NULL, 0);
+	return (guint64)((gdouble)CRAFT_SHALE_SECTOR * CRAFT_SHALE_SECTOR * self->thickness * self->richness);
+}

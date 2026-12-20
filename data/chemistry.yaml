@@ -1,0 +1,10 @@
+# What a chemical plant makes (0.26; docs/gameplay/oil).
+#
+# Each recipe takes a fluid (millibuckets of it, from pipes) and up to two
+# items (from its two input slots), works `ticks` ticks at full power and
+# puts its result in the output slot.  The plant runs the first recipe
+# whose fluid and items it has.
+recipes:
+  - { fluid: ethylene, mb: 100, items: [sulfur], result: rubber, count: 2, ticks: 40 }
+  - { fluid: ethylene, mb: 200, items: [], result: plastic, count: 1, ticks: 40 }
+  - { fluid: "", mb: 0, items: [plastic, glass], result: fiberglass, count: 2, ticks: 60 }

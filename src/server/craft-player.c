@@ -1016,7 +1016,9 @@ container_click(
  * use_prospector:
  *
  * Reports the nearest oil reservoir within PROSPECT_RANGE blocks: its
- * direction and distance, depth, grade, size and how much is left.
+ * direction and distance, depth, grade, size and how much is left; and,
+ * since 0.26, whether the ground below is a shale play (tight oil and gas
+ * that only a fracking rig gets out).
  *
  * Returns: whether the held item was a prospector
  */
@@ -1056,6 +1058,19 @@ use_prospector(
 		line = g_strdup_printf("No oil within %d blocks.", PROSPECT_RANGE);
 	}
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	{
+		CraftShalePlay play;
+
+		if (craft_shale_play_under(self->level->seed, x, z, self->level->min_y, &play))
+		{
+			g_autofree gchar *shale = g_strdup_printf("Shale below: a %d-block layer %d blocks down, about %.0f mB of oil "
+			                                          "and %.0f mB of gas per block of rock; it needs a fracking rig.",
+			                                          play.thickness, (gint)floor(s->pos[1]) - play.center[1],
+			                                          play.richness, play.richness * play.gas_ratio);
+
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", shale));
+		}
+	}
 	return TRUE;
 }
 

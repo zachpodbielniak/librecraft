@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 20
+  tiles-y: 22
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -697,3 +697,39 @@ blocks:
     tiles: {side: 158, top: 159, bottom: 159}
     color: "#2471a3"
     metallic: 0.6
+  # ── added in 0.26.0 (oil chain II; docs/gameplay/oil) ─────────────────
+  # a distillation column is this base with five distillation_tray blocks
+  # stacked on it
+  - name: distillation_column
+    tiles: {side: 167, front: 160, back: 167, top: 161, bottom: 159}
+    color: "#7b8a8b"
+    metallic: 0.7
+    facing: horizontal
+    facing-shift: 8
+  - name: distillation_tray
+    tiles: {all: 161}
+    color: "#95a5a6"
+    metallic: 0.7
+  - name: cracker
+    tiles: {side: 167, front: 162, back: 167, top: 159, bottom: 159}
+    color: "#a04000"
+    metallic: 0.6
+    facing: horizontal
+    facing-shift: 8
+  - name: chemical_plant
+    tiles: {side: 167, front: 163, back: 167, top: 159, bottom: 159}
+    color: "#d0d3d4"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+  - name: frack_rig
+    tiles: {side: 164, top: 165, bottom: 159}
+    color: "#2c3e50"
+    metallic: 0.6
+  - name: disposal_well
+    tiles: {side: 167, top: 165, bottom: 159}
+    color: "#7f8c8d"
+  - name: asphalt
+    tiles: {all: 166}
+    color: "#2b2b2b"
+    roughness: 0.95

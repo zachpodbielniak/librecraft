@@ -127,6 +127,44 @@ craft_entity_tick_push_fluid(
 );
 
 guint
+craft_entity_tick_push_fluid_at(
+	CraftEntityTick  *ctx,
+	CraftBlockEntity *from,
+	gint              x,
+	gint              y,
+	gint              z,
+	const gchar      *fluid,
+	guint             amount
+);
+
+gboolean
+craft_entity_tick_shale_under(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             z,
+	CraftShalePlay  *out
+);
+
+guint64
+craft_entity_tick_pump_shale(
+	CraftEntityTick      *ctx,
+	const CraftShalePlay *play,
+	gint                  x,
+	gint                  z,
+	guint64               wanted,
+	gdouble              *remaining
+);
+
+gboolean
+craft_entity_tick_block_is(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	const gchar     *block
+);
+
+guint
 craft_entity_tick_take_fluid(
 	CraftEntityTick *ctx,
 	gint             x,

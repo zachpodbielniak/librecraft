@@ -111,6 +111,21 @@ pixellab:
     sources: assets/src/blocks/power_a/tile_{0..15}.png, assets/src/blocks/power_b/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 128-159
 
+  - name: block-tiles-oil-and-networks
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 46e0accf-e7f2-4690-8a1b-da08f251318c
+    date: 2026-12-20
+    cost: 10 generations
+    prompt: >-
+      Square voxel block face textures, flat front view, chunky pixel art,
+      oil refinery and industrial equipment: distillation column base and
+      tray section, cracker reactor, chemical plant, fracking rig side,
+      disposal well top, asphalt, blue riveted steel side panel, pipeline
+      end and run, pipeline pump station, pipeline terminal, valve wheel,
+      flow meter, wooden power pole top, chunk loader core
+    sources: assets/src/blocks/power_c/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 160-175 (0.26 uses 160-167; the rest are 0.27's)
+
   - name: item-icons-power-and-industry
     tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack)
     job: 80c208fd-9e30-4018-964c-726f5238f77c
@@ -359,6 +374,6 @@ derived:
     shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
 
 totals:
-  pixellab: 184 generations (80 art, 62 sound effects, 42 music)
+  pixellab: 194 generations (90 art, 62 sound effects, 42 music)
   meshy: 110 credits (50 mobs, 60 machines)
   derived: 0 (64 block tiles and 37 icons made locally)

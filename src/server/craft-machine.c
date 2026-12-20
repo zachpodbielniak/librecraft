@@ -1062,6 +1062,13 @@ craft_machine_new_for_block(
 	CraftItemRegistry  *items,
 	CraftSmeltingTable *smelting
 ){
+	/* the oil chain of 0.26: columns, crackers, chemical plants, rigs, wells */
+	{
+		CraftBlockEntity *plant = craft_plant_new_for_block(block, items);
+
+		if (plant != NULL)
+			return plant;
+	}
 	if (g_strcmp0(block, "pumpjack") == 0)
 		return g_object_new(CRAFT_TYPE_PUMPJACK, NULL);
 	if (g_strcmp0(block, "tank") == 0)

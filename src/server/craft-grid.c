@@ -37,6 +37,7 @@ craft_grid_init(
 	self->pipe_id = lrg_voxel_block_registry_lookup(self->registry, "pipe");
 	g_mutex_init(&self->oil_lock);
 	self->oil_pumped = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
+	self->shale_pumped = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
 }
 
 /**
@@ -50,6 +51,7 @@ craft_grid_clear(
 	if (self->oil_pumped == NULL)
 		return;
 	g_clear_pointer(&self->oil_pumped, g_hash_table_unref);
+	g_clear_pointer(&self->shale_pumped, g_hash_table_unref);
 	g_mutex_clear(&self->oil_lock);
 }
 
@@ -67,14 +69,16 @@ loaded(
 }
 
 /*
- * reach:
+ * reach_at:
  *
- * The block entities implementing @iface that @from reaches directly or
- * through a run of @conductor blocks, nearest first.
+ * The block entities implementing @iface that the block @start reaches
+ * directly or through a run of @conductor blocks, nearest first, never
+ * @from itself (a multiblock pushes from one of its other blocks).
  */
 static GPtrArray *
-reach(
+reach_at(
 	CraftTickRegion  *region,
+	const gint       *at,
 	CraftBlockEntity *from,
 	guint16          conductor,
 	GType            iface
@@ -86,7 +90,7 @@ reach(
 	guint head;
 	guint conductors = 0;
 
-	craft_block_entity_get_position(from, &start[0], &start[1], &start[2]);
+	memcpy(start, at, sizeof(start));
 	{
 		gint64 key = craft_block_key(start[0], start[1], start[2]);
 
@@ -125,6 +129,7 @@ reach(
 	return found;
 }
 
+
 /**
  * craft_entity_tick_push_fluid:
  * @ctx: the tick context
@@ -144,8 +149,41 @@ craft_entity_tick_push_fluid(
 	const gchar      *fluid,
 	guint             amount
 ){
+	gint at[3];
+
+	g_return_val_if_fail(ctx != NULL && CRAFT_IS_BLOCK_ENTITY(from), 0);
+	craft_block_entity_get_position(from, &at[0], &at[1], &at[2]);
+	return craft_entity_tick_push_fluid_at(ctx, from, at[0], at[1], at[2], fluid, amount);
+}
+
+/**
+ * craft_entity_tick_push_fluid_at:
+ * @ctx: the tick context
+ * @from: the block entity giving (never given to itself)
+ * @x: the block it gives from: X (one of its multiblock's blocks)
+ * @y: Y
+ * @z: Z
+ * @fluid: the fluid
+ * @amount: millibuckets to give
+ *
+ * As craft_entity_tick_push_fluid(), from another block than @from's own
+ * (a distillation column's trays each feed their own pipes).
+ *
+ * Returns: millibuckets given
+ */
+guint
+craft_entity_tick_push_fluid_at(
+	CraftEntityTick  *ctx,
+	CraftBlockEntity *from,
+	gint              x,
+	gint              y,
+	gint              z,
+	const gchar      *fluid,
+	guint             amount
+){
 	g_autoptr(GPtrArray) to = NULL;
 	gboolean from_store;
+	gint at[3] = { x, y, z };
 	guint left = amount;
 	guint n = 0;
 	guint i;
@@ -154,7 +192,7 @@ craft_entity_tick_push_fluid(
 	if (amount == 0 || fluid == NULL)
 		return 0;
 	from_store = CRAFT_IS_FLUID_HANDLER(from) && craft_fluid_handler_is_storage(CRAFT_FLUID_HANDLER(from));
-	to = reach(ctx->region, from, ctx->server->pipe_id, CRAFT_TYPE_FLUID_HANDLER);
+	to = reach_at(ctx->region, at, from, ctx->server->pipe_id, CRAFT_TYPE_FLUID_HANDLER);
 	/* keep only those that would take some */
 	for (i = 0; i < to->len; i++)
 	{
@@ -273,6 +311,109 @@ craft_entity_tick_pump_oil(
 	return got;
 }
 
+static gint
+sector_of(
+	gint v
+){
+	return (v >= 0) ? v / CRAFT_SHALE_SECTOR : -((-v - 1) / CRAFT_SHALE_SECTOR) - 1;
+}
+
+/**
+ * craft_entity_tick_shale_under:
+ * @ctx: the tick context
+ * @x: block X
+ * @z: block Z
+ * @out: (out caller-allocates): the play
+ *
+ * Returns: whether a well at (x, z) reaches a shale play
+ */
+gboolean
+craft_entity_tick_shale_under(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             z,
+	CraftShalePlay  *out
+){
+	g_return_val_if_fail(ctx != NULL, FALSE);
+	return craft_shale_play_under(ctx->server->level->seed, x, z, ctx->server->level->min_y, out);
+}
+
+/**
+ * craft_entity_tick_pump_shale:
+ * @ctx: the tick context
+ * @play: the play a fracked well taps
+ * @x: the well's X
+ * @z: the well's Z
+ * @wanted: millibuckets of oil wanted
+ * @remaining: (out) (optional): what is left of its sector, 0..1
+ *
+ * Draws oil from the %CRAFT_SHALE_SECTOR square of shale around a well,
+ * shared by every well in that square (a rig pulled down and put back
+ * does not find fresh rock), saved in oil.yaml.
+ *
+ * Returns: millibuckets drawn
+ */
+guint64
+craft_entity_tick_pump_shale(
+	CraftEntityTick      *ctx,
+	const CraftShalePlay *play,
+	gint                  x,
+	gint                  z,
+	guint64               wanted,
+	gdouble              *remaining
+){
+	CraftServer *self;
+	g_autoptr(GMutexLocker) locker = NULL;
+	guint64 volume;
+	guint64 *pumped;
+	guint64 got;
+	gint64 key;
+
+	g_return_val_if_fail(ctx != NULL && play != NULL, 0);
+	self = ctx->server;
+	volume = craft_shale_play_sector_volume(play);
+	key = ((gint64)sector_of(x) << 32) | (guint32)sector_of(z);
+	locker = g_mutex_locker_new(&self->oil_lock);
+	pumped = g_hash_table_lookup(self->shale_pumped, &key);
+	if (pumped == NULL)
+	{
+		pumped = g_new0(guint64, 1);
+		g_hash_table_insert(self->shale_pumped, g_memdup2(&key, sizeof(key)), pumped);
+	}
+	got = MIN(wanted, volume - MIN(volume, *pumped));
+	*pumped += got;
+	self->oil_dirty = TRUE;
+	if (remaining != NULL)
+		*remaining = volume > 0 ? (gdouble)(volume - MIN(volume, *pumped)) / volume : 0.0;
+	return got;
+}
+
+/**
+ * craft_entity_tick_block_is:
+ * @ctx: the tick context
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @block: a block name
+ *
+ * Returns: whether the block at (x, y, z) is loaded and is @block (a
+ *   multiblock checking its parts)
+ */
+gboolean
+craft_entity_tick_block_is(
+	CraftEntityTick *ctx,
+	gint             x,
+	gint             y,
+	gint             z,
+	const gchar     *block
+){
+	g_return_val_if_fail(ctx != NULL, FALSE);
+	if (!loaded(ctx->region, x, y, z))
+		return FALSE;
+	return lrg_voxel_world_get_voxel(ctx->region->world, x, y, z) ==
+	       lrg_voxel_block_registry_lookup(ctx->server->registry, block);
+}
+
 /**
  * craft_grid_load_oil: (skip)
  * @self: the server
@@ -319,6 +460,24 @@ craft_grid_load_oil(
 		pumped = (guint64)MAX(yaml_mapping_get_int_member(m, "pumped"), 0);
 		g_hash_table_replace(self->oil_pumped, g_memdup2(&key, sizeof(key)), g_memdup2(&pumped, sizeof(pumped)));
 	}
+	/* fracked shale sectors (format 10) */
+	list = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING &&
+	        yaml_mapping_has_member(yaml_node_get_mapping(root), "shale"))
+	       ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "shale") : NULL;
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+	{
+		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+		YamlSequence *sector = (m != NULL && yaml_mapping_has_member(m, "sector"))
+		                       ? yaml_mapping_get_sequence_member(m, "sector") : NULL;
+		gint64 key;
+		guint64 pumped;
+
+		if (sector == NULL || yaml_sequence_get_length(sector) != 2)
+			continue;
+		key = ((gint64)yaml_sequence_get_int_element(sector, 0) << 32) | (guint32)yaml_sequence_get_int_element(sector, 1);
+		pumped = (guint64)MAX(yaml_mapping_get_int_member(m, "pumped"), 0);
+		g_hash_table_replace(self->shale_pumped, g_memdup2(&key, sizeof(key)), g_memdup2(&pumped, sizeof(pumped)));
+	}
 	return TRUE;
 }
 
@@ -350,6 +509,13 @@ craft_grid_save_oil(
 		g_string_append_printf(text, "  - { cell: [%d, %d], pumped: %" G_GUINT64_FORMAT " }\n", (gint)(*(gint64 *)k >> 32),
 		                       (gint)(guint32)*(gint64 *)k, *(guint64 *)v);
 	if (g_hash_table_size(self->oil_pumped) == 0)
+		g_string_append(text, "  []\n");
+	g_string_append(text, "# Oil drawn from each fracked shale sector (32-block squares), in millibuckets.\nshale:\n");
+	g_hash_table_iter_init(&iter, self->shale_pumped);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		g_string_append_printf(text, "  - { sector: [%d, %d], pumped: %" G_GUINT64_FORMAT " }\n", (gint)(*(gint64 *)k >> 32),
+		                       (gint)(guint32)*(gint64 *)k, *(guint64 *)v);
+	if (g_hash_table_size(self->shale_pumped) == 0)
 		g_string_append(text, "  []\n");
 	if (!g_file_set_contents(path, text->str, (gssize)text->len, &error))
 		g_warning("saving %s: %s", path, error->message);

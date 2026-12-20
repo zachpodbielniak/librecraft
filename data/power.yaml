@@ -71,7 +71,7 @@ devices:
   - { block: combustion_generator, label: "Diesel generator", kind: generator, current: ac, voltage: 240, watts: 10000,
       efficiency: 0.32, fuels: [diesel, kerosene, heavy_oil], solid-fuel: true }
   - { block: gas_turbine, label: "Gas turbine", kind: generator, current: ac, voltage: 480, watts: 100000,
-      efficiency: 0.35, fuels: [kerosene, gasoline], solid-fuel: false }
+      efficiency: 0.35, fuels: [natural_gas, kerosene, gasoline], solid-fuel: false }
   - { block: solar_panel, label: "Solar panel", kind: solar, current: dc, min: 20, max: 60, watts: 400 }
   - { block: wind_turbine, label: "Wind turbine", kind: wind, current: dc, min: 24, max: 60, watts: 6000,
       rated-wind: 12.0, cut-in: 3.0, tower: wind_tower, min-tower: 8, blades: turbine_blade }
@@ -111,3 +111,9 @@ devices:
   - { block: computer, label: "Computer", kind: machine, current: ac, min: 100, max: 250, watts: 120 }
   - { block: pumpjack, label: "Pumpjack", kind: machine, current: ac, min: 200, max: 500, watts: 3000 }
   - { block: refinery, label: "Refinery", kind: machine, current: ac, min: 200, max: 500, watts: 5000 }
+  # the oil chain of 0.26 (craft-industry.c)
+  - { block: distillation_column, label: "Distillation column", kind: machine, current: ac, min: 200, max: 500, watts: 20000 }
+  - { block: cracker, label: "Cracker", kind: machine, current: ac, min: 200, max: 500, watts: 15000 }
+  - { block: chemical_plant, label: "Chemical plant", kind: machine, current: ac, min: 200, max: 500, watts: 10000 }
+  - { block: frack_rig, label: "Fracking rig", kind: machine, current: ac, min: 400, max: 500, watts: 40000 }
+  - { block: disposal_well, label: "Disposal well", kind: machine, current: ac, min: 200, max: 500, watts: 5000 }

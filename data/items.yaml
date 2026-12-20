@@ -114,3 +114,9 @@ items:
   - { name: electric_motor, kind: material, color: "#a04000", icon: 83 }
   - { name: battery_cell, kind: material, color: "#212f3d", icon: 84 }
   - { name: electronic_scrap, kind: material, color: "#4d5656", icon: 85 }
+  # ── added in 0.26 (oil chain II) ──────────────────────────────────────
+  - { name: plastic, kind: material, color: "#f2f3f4", icon: 86 }
+  - { name: rubber, kind: material, color: "#1c1c1c", icon: 87 }
+  - { name: fiberglass, kind: material, color: "#eaeded", icon: 88 }
+  - { name: frac_sand, kind: material, color: "#d4b483", icon: 89 }
+  - { name: natural_gas_canister, kind: material, stack: 16, color: "#2e86c1", icon: 93 }

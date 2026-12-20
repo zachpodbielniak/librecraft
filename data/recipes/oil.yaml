@@ -1,0 +1,13 @@
+# The oil chain of 0.26 (docs/gameplay/oil): the distillation column and
+# its trays, the cracker, the chemical plant, shale fracking, asphalt.
+recipes:
+  - { type: shaped, pattern: ["SPS", "SFS", "SBS"], key: { S: steel_ingot, P: pipe, F: furnace, B: circuit_board }, result: distillation_column }
+  - { type: shaped, pattern: ["SPS", "S S", "SPS"], key: { S: steel_ingot, P: pipe }, result: distillation_tray, count: 2 }
+  - { type: shaped, pattern: ["SPS", "SFS", "SMS"], key: { S: steel_ingot, P: pipe, F: furnace, M: electric_motor }, result: cracker }
+  - { type: shaped, pattern: ["GPG", "SBS", "SMS"], key: { G: glass, P: pipe, S: steel_ingot, B: circuit_board, M: electric_motor }, result: chemical_plant }
+  - { type: shaped, pattern: ["SMS", "MPM", "SBS"], key: { S: steel_ingot, M: electric_motor, P: pipe, B: circuit_board }, result: frack_rig }
+  - { type: shaped, pattern: ["SPS", " P ", " P "], key: { S: steel_ingot, P: pipe }, result: disposal_well }
+  - { type: shapeless, ingredients: [sand, sand, gravel], result: frac_sand, count: 2 }
+  - { type: shapeless, ingredients: [bitumen, gravel, sand], result: asphalt, count: 4 }
+  # fibreglass blades are lighter than aluminium ones (and the same blade)
+  - { type: shaped, pattern: [" F", "FF", "F "], key: { F: fiberglass }, result: turbine_blade }

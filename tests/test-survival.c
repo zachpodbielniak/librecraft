@@ -29,6 +29,11 @@ world_setup(
 ){
 	g_autoptr(GError) error = NULL;
 	const gchar *mode = data != NULL ? data : "survival";
+	/* "fast": survival at 100 ticks a second, for long industrial runs */
+	gboolean fast = (g_strcmp0(mode, "fast") == 0);
+
+	if (fast)
+		mode = "survival";
 
 	w->dir = bot_tmp_dir();
 	w->config = craft_config_new();
@@ -45,6 +50,8 @@ world_setup(
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
 	/* the computer tests are about programs; powering a computer is test_power_grid's */
 	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
+	if (fast)
+		craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
 	w->server = craft_server_new(w->config, w->dir);
 	craft_server_set_owner(w->server, "Hero");
 	g_assert_true(craft_server_start(w->server, FALSE, &error));
@@ -992,6 +999,100 @@ test_power_chain(
 	}
 }
 
+/*
+ * fracking end to end (0.26, at 100 ticks a second): over a shale play, a
+ * fracking rig on industrial cable from a gas turbine burning natural gas
+ * canisters, water from a pool by an electric pump (on its own small
+ * generator), frac sand in its slot; it drills, fracks and produces light
+ * crude into a tank on top of it, with its flowback into a disposal well
+ */
+static void
+test_fracking(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	CraftShalePlay play;
+	gint px = 0;
+	gint pz = 0;
+	gint cx;
+	gint cz;
+	gint y = 65;
+	gboolean found = FALSE;
+	guint n;
+
+	(void)data;
+	/* 1. the nearest shale play to spawn */
+	for (cx = -3; cx <= 3 && !found; cx++)
+		for (cz = -3; cz <= 3 && !found; cz++)
+			if (craft_shale_play_in_cell(7, (w->x >= 0 ? w->x / CRAFT_OIL_CELL : -1) + cx,
+			                             (w->z >= 0 ? w->z / CRAFT_OIL_CELL : -1) + cz, -256, &play))
+			{
+				px = play.center[0];
+				pz = play.center[2];
+				found = TRUE;
+			}
+	g_assert_true(found);
+	{
+		g_autofree gchar *tp = g_strdup_printf("/tp %d %d %d", px - 6, y + 1, pz - 4);
+
+		command(w, tp);
+		BOT_WAIT(b, bot_block(b, px, 64, pz) > 0);
+	}
+
+	/* 2. the site */
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d %d %d %d %d %d frack_rig", px, y, pz, px, y, pz),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", px + 1, y, pz, px + 3, y, pz),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", px + 1, y, pz - 1, px + 1, y, pz - 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d gas_turbine", px + 4, y, pz, px + 4, y, pz),
+			g_strdup_printf("/fill %d %d %d %d %d %d disposal_well", px, y, pz - 1, px, y, pz - 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d tank", px, y + 1, pz, px, y + 1, pz),
+			g_strdup_printf("/fill %d %d %d %d %d %d water", px - 6, y - 1, pz - 2, px - 2, y - 1, pz + 2),
+			g_strdup_printf("/fill %d %d %d %d %d %d water_pump", px - 4, y, pz, px - 4, y, pz),
+			g_strdup_printf("/fill %d %d %d %d %d %d pipe", px - 3, y, pz, px - 1, y, pz),
+			g_strdup_printf("/fill %d %d %d %d %d %d cable", px - 4, y, pz + 1, px - 4, y, pz + 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d small_generator", px - 4, y, pz + 2, px - 4, y, pz + 2),
+			g_strdup_printf("/put %d %d %d natural_gas_canister 16", px + 4, y, pz),
+			g_strdup_printf("/put %d %d %d gasoline_canister 16", px - 4, y, pz + 2),
+			g_strdup_printf("/put %d %d %d frac_sand 64", px, y, pz),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, px - 4, y, pz + 2) == (gint)ITEM("small_generator"));
+
+	/* 3. drill, frack, produce: up to a minute of real time at 100 ticks a second */
+	for (n = 0; n < 240; n++)
+	{
+		g_autofree gchar *tank = NULL;
+
+		bot_pump(b, 250);
+		if (n % 8 != 7)
+			continue;
+		tank = window_text(w, px, y + 1, pz);
+		if (strstr(tank, "sweet_crude") != NULL)
+			break;
+	}
+	{
+		g_autofree gchar *rig = window_text(w, px, y, pz);
+		g_autofree gchar *tank = window_text(w, px, y + 1, pz);
+		g_autofree gchar *well = window_text(w, px, y, pz - 1);
+
+		g_test_message("rig: %s", rig);
+		g_test_message("tank: %s", tank);
+		g_test_message("disposal: %s", well);
+		g_assert_nonnull(strstr(rig, "producing"));
+		g_assert_nonnull(strstr(tank, "sweet_crude"));
+	}
+}
+
 /* a computer sees the tank beside it and switches it off */
 static void
 test_computer(
@@ -1409,6 +1510,7 @@ main(
 	g_test_add("/survival/computer", World, NULL, world_setup, test_computer, world_teardown);
 	g_test_add("/survival/power-grid", World, NULL, world_setup, test_power_grid, world_teardown);
 	g_test_add("/survival/power-chain", World, NULL, world_setup, test_power_chain, world_teardown);
+	g_test_add("/survival/fracking", World, "fast", world_setup, test_fracking, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

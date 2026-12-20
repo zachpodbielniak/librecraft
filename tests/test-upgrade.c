@@ -836,6 +836,34 @@ test_real_v8_world(void)
 	rm_rf(root);
 }
 
+/* format 9 (0.25): opens as format 10, oil.yaml's reservoirs kept and a shale list added at the next save */
+static void
+test_real_v9_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v9world", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *oil = g_build_filename(world, "oil.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 9\nname: \"v9world\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.25.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs:\n  - { cell: [1, -2], pumped: 4242 }\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "format: 10"));
+	g_clear_pointer(&text, g_free);
+	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "4242"));
+	rm_rf(root);
+}
+
 /* saved contents load by name: an item that moved keeps its slot */
 static void
 test_contents_by_name(void)
@@ -891,6 +919,7 @@ main(
 	g_test_add_func("/upgrade/real-v6-world", test_real_v6_world);
 	g_test_add_func("/upgrade/real-v7-world", test_real_v7_world);
 	g_test_add_func("/upgrade/real-v8-world", test_real_v8_world);
+	g_test_add_func("/upgrade/real-v9-world", test_real_v9_world);
 	g_test_add_func("/upgrade/chain-gap", test_chain_gap);
 	g_test_add_func("/upgrade/newer-world", test_newer_world);
 	g_test_add_func("/upgrade/failure-restores", test_failure_restores);

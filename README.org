@@ -19,7 +19,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 
 ** The world
 
-Every world is generated from its seed: continents, rivers and mountain ranges, 25 biomes in three sizes, deep cave systems and structures with loot. These are all from one seed (=oblivion=), with the default colours. See [[file:docs/gameplay/generation.org][world generation]].
+Every world is generated from its seed: continents, rivers and mountain ranges, 25 biomes in three sizes, deep cave systems and structures with loot. These are all from one seed (=oblivion=), with the default colours. See [[file:docs/world/generation.org][world generation]].
 
 #+caption: Badlands mesas over a river valley, with a desert pyramid at their foot
 [[file:docs/images/worldgen-badlands-pyramid.png]]

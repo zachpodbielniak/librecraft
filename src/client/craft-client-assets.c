@@ -50,17 +50,16 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 /*
  * load_texture:
  *
- * A texture under the data directory with nearest-neighbour filtering (the
+ * A texture from @path with nearest-neighbour filtering (the
  * art is pixel art), or an invalid one when the file is not there.
  */
 static Texture2D
 load_texture(
-	const gchar *relative
+	const gchar *path
 ){
-	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), relative, NULL);
 	Texture2D tex = { 0 };
 
-	if (!g_file_test(path, G_FILE_TEST_IS_REGULAR))
+	if (path == NULL || !g_file_test(path, G_FILE_TEST_IS_REGULAR))
 		return tex;
 	tex = LoadTexture(path);
 	if (IsTextureValid(tex))
@@ -180,9 +179,22 @@ craft_client_assets_load(
 ){
 	guint i;
 
+	g_autofree gchar *blocks = NULL;
+	g_autofree gchar *items = NULL;
+	guint tx = 0;
+	guint ty = 0;
+
 	craft_blocks_untint_textured(self->registry);
-	self->block_atlas = load_texture("textures/blocks.png");
-	self->item_atlas = load_texture("textures/items.png");
+	/* the palette's art (0.32): vivid draws a graded copy of the atlases,
+	 * and the voxel renderer meshes from the registry's atlas, so it is
+	 * pointed at the same copy */
+	craft_client_palette_update(self);
+	blocks = craft_client_palette_graded_path(self, "textures/blocks.png");
+	items = craft_client_palette_graded_path(self, "textures/items.png");
+	if (blocks != NULL && lrg_voxel_block_registry_get_atlas(self->registry, &tx, &ty) != NULL)
+		lrg_voxel_block_registry_set_atlas(self->registry, blocks, tx, ty);
+	self->block_atlas = load_texture(blocks);
+	self->item_atlas = load_texture(items);
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
 		load_mob(&self->mobs[i], &mob_art[i]);
 	craft_client_machines_load_models(self);

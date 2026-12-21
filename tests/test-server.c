@@ -463,6 +463,52 @@ level_time(
 }
 
 /*
+ * server.world.daylight_cycle off (0.32): the time of day holds while the
+ * world runs, /time set still moves it, and turning it back on (read once
+ * a second) lets it run again
+ */
+static void
+test_daylight_cycle(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = NULL;
+	g_autoptr(GError) error = NULL;
+	Bot *alice;
+	guint64 t0;
+
+	g_assert_true(craft_config_set_boolean(config, "server.world.daylight_cycle", FALSE, &error));
+	g_assert_no_error(error);
+	server = craft_server_new(config, dir);
+	g_assert_true(craft_server_start(server, FALSE, &error));
+	g_assert_no_error(error);
+	alice = join_local(server, "Alice");
+	WAIT_FOR(alice, alice->id != 0);
+
+	/* held: the world ticks, the clock does not */
+	t0 = level_time(server);
+	bot_pump(alice, 400);
+	g_assert_false(craft_server_is_paused(server));
+	g_assert_cmpuint(level_time(server), ==, t0);
+
+	/* /time set still sets it, and it stays there */
+	craft_server_run_command(server, "time set 6000");
+	WAIT_FOR(alice, level_time(server) % 24000 == 6000);
+	t0 = level_time(server);
+	bot_pump(alice, 300);
+	g_assert_cmpuint(level_time(server), ==, t0);
+
+	/* on again: it runs */
+	g_assert_true(craft_config_set_boolean(config, "server.world.daylight_cycle", TRUE, &error));
+	g_assert_no_error(error);
+	WAIT_FOR(alice, level_time(server) > t0 + 5);
+
+	bot_free(alice);
+	craft_server_stop(server, "test over");
+	rm_rf(dir);
+}
+
+/*
  * single player pauses: the clock and every edit stop while the host
  * alone asks; a second player resumes the world, and leaving pauses it
  * again; lifting the request resumes it and the held edit lands
@@ -1612,6 +1658,7 @@ main(
 	g_test_add_func("/server/generator", test_generator);
 	g_test_add_func("/server/play", test_play);
 	g_test_add_func("/server/pause", test_pause);
+	g_test_add_func("/server/daylight-cycle", test_daylight_cycle);
 	g_test_add_func("/server/view-distance", test_view_distance);
 	g_test_add_func("/server/persistence", test_persistence);
 	g_test_add_func("/server/regions", test_regions);

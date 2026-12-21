@@ -1,0 +1,84 @@
+#+title: The look: vivid and classic colours
+#+description: client.graphics.palette: what the vivid palette changes (sky, light, shading, art, the Deep), how it works, and how to go back to the classic look
+#+authors: Zach Podbielniak
+#+categories: librecraft docs configuration graphics
+#+created: 2026-12-20T18:30:00-0500
+#+updated: 2026-12-20T18:30:00-0500
+#+version: 0.32.0
+
+* The look
+:PROPERTIES:
+:CUSTOM_ID: look
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Configuration]]* > The look
+
+=client.graphics.palette= picks how the world is coloured. Settings > Video > Colours switches it.
+
+| Value | What it looks like |
+|-+-|
+| =vivid= (default since 0.32) | bright and cool: a saturated azure sky over pale cyan horizons, lavender and periwinkle dawns and dusks, blue-lit nights you can see in, faces out of the sun bright and a little cool, soft corner shading, brighter caves, the art lifted and a little cool, the Deep under an indigo haze |
+| =classic= | the look before 0.32: orange dawns and dusks, a darker light out of the sun, full corner shading, the art as painted, the Deep in a red haze |
+
+The sky and light follow a change at once; the art and the mesh shading change at the next start.
+
+[[file:../images/palette-plains-noon.png]]
+[[file:../images/palette-plains-evening.png]]
+[[file:../images/palette-forest.png]]
+[[file:../images/palette-deep.png]]
+
+/Each picture: classic on the left, vivid on the right./
+
+** What vivid changes
+:PROPERTIES:
+:CUSTOM_ID: vivid
+:END:
+All of it lives in =src/client/craft-client-palette.c=.
+
+*** The sky
+The sky dome takes the palette's day cycle in place of libregnum's built-in one (=lrg_sky_dome_clear_keyframes()= and =lrg_sky_dome_add_keyframe()=). The world's day starts at 06:00.
+
+| Time | Zenith | Horizon | Sun |
+|-+-+-+-|
+| 00:00 | =#0E1C44= deep blue | =#22407A= | hidden |
+| 04:30 | =#1A2E66= | =#4A5E9E= | hidden |
+| 06:00 | =#4C7AD0= | =#C4C6F2= periwinkle | =#FFF0DC= pale gold |
+| 08:30 | =#3C8AEE= | =#B2DEFF= | =#FFFAF0= |
+| 12:00 | =#2E86F6= azure | =#BCE8FF= pale cyan | =#FFFFF6= cool white |
+| 15:30 | =#3C8AEE= | =#B2DEFF= | =#FFFAF0= |
+| 18:00 | =#3C5CBC= | =#C4ACEA= lavender | =#FFE8DC= |
+| 19:30 | =#22337A= | =#5A5AAE= violet | hidden |
+
+The horizon colour is also what the world fades into in the distance, so distant hills go pale blue rather than orange or grey.
+
+*** The light
+The lit shader gives a face out of the sun only the ambient light. classic made it a third of the sky's colour on a dark base, so shaded faces were murky. vivid blends mostly the horizon's colour by day (about =(144, 180, 207)= at noon) and a moonlit blue at night (about =(54, 68, 114)=), so faces out of the sun stay bright and slightly cool and nights are dark blue rather than black. Weather still darkens it (clouds, rain) and lightning still flashes it.
+
+*** Shading
+| | classic | vivid |
+|-+-+-|
+| Corner shading (ambient occlusion strength) | 1.0 | 0.6 |
+| Light floor in caves (how dark an unlit face gets) | 0.08 | 0.16 |
+| Light floor in the Deep | 0.5 | 0.62 |
+
+*** The art
+At start the client grades the block and item atlases and draws the graded copies (the voxel renderer is pointed at the graded block atlas). Each pixel is made a quarter more saturated around its own brightness (so the art stays recognisable), its mid-tones are lifted (=x^0.82=), and it is white-balanced a little cool (red down 3 %, blue up 4 %). Transparent pixels are left alone. The copies are written to =~/.cache/librecraft/palette/= (=vivid-2-blocks.png=, =vivid-2-items.png=) afresh each start, so they always follow the shipped art; the shipped PNGs are never changed. If the cache cannot be written, the art is drawn as painted, with a message.
+
+Mob and machine models keep their own textures; the light colours them.
+
+*** The Deep
+| | classic | vivid |
+|-+-+-|
+| Haze overhead | =#46120A= | =#1A1E52= |
+| Haze at eye level (and in the distance) | =#782410= | =#3A4092= indigo |
+| Light everywhere | =(125, 72, 52)= | =(150, 156, 212)= |
+
+Lava, vents and ember ore keep their glow.
+
+** Going back
+Settings > Video > Colours: Classic, or in =config.yaml=:
+
+#+begin_src yaml
+client:
+  graphics:
+    palette: classic
+#+end_src

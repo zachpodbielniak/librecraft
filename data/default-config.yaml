@@ -93,6 +93,10 @@ client:
     # One of: off|fast|fancy. Default: fancy.
     clouds: fancy
 
+    # The look of the world. vivid: bright and cool, a saturated azure sky with pale cyan horizons, lavender dawns and dusks, blue-lit nights, a brighter cooler light out of the sun, softer corner shading, brighter caves, the art lifted and a little cool, the Deep under an indigo haze. classic: the look before 0.32 (orange dawns and dusks, darker shade, the art as painted, the Deep in red). The sky and light change at once; textures and shading at the next start.
+    # One of: vivid|classic. Default: vivid. Needs a restart.
+    palette: vivid
+
     # Splash spray and ripples on water, lava and oil. all: waterfalls spray and ring and rivers ripple within 32 blocks; decreased: the same within 20 blocks, fewer at once; minimal: only splashes from something falling in and swimmers' wakes; off: none.
     # One of: all|decreased|minimal|off. Default: all.
     particles: all
@@ -489,6 +493,10 @@ server:
     # Seed for a new world: a number, or any text (hashed). Empty picks a random seed.
     # Default: "".
     # seed: "librecraft"
+
+    # The time of day moves on (a day is 20 minutes). Off holds it where it is, for building or screenshots; /time set still changes it.
+    # true or false. Default: true.
+    daylight_cycle: true
 
     # Terrain generator for a new world: overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
     # One of: overworld|classic|default|flat|void. Default: overworld.

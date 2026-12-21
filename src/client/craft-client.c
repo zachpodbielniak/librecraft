@@ -604,6 +604,7 @@ reset_session(
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
 	self->dimension_shown = -1;
+	self->sky_palette = -1;
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
 	self->min_y = -256;
@@ -1689,33 +1690,26 @@ apply_sky(
 	GrlColor amb;
 	gfloat day;
 
+	craft_client_palette_sky(self);
 	lrg_sky_dome_set_time_of_day(self->sky, hours);
 	lrg_sky_dome_get_sun_direction(self->sky, &sun);
 	lrg_sky_dome_get_sun_color(self->sky, &sun_color);
 	lrg_sky_dome_get_zenith_color(self->sky, &zenith);
 	lrg_sky_dome_get_horizon_color(self->sky, &horizon);
 	day = CLAMP(sun.y * 4.0f + 0.2f, 0.0f, 1.0f);
-	amb.r = (guint8)lrintf(20.0f + day * (0.32f * zenith.r + 0.24f * horizon.r));
-	amb.g = (guint8)lrintf(24.0f + day * (0.32f * zenith.g + 0.24f * horizon.g));
-	amb.b = (guint8)lrintf(42.0f + day * (0.32f * zenith.b + 0.24f * horizon.b));
-	amb.a = 255;
+	/* the palette (0.32): vivid is brighter and cooler, classic as before */
+	craft_client_palette_ambient(self, &zenith, &horizon, day, &amb);
 	/* clouds darken the sky, the ambient and the sun; lightning lights them */
 	craft_client_weather_sky(self, &horizon, &amb, &day);
-	/* the Deep (0.31): no sun and no sky; a smouldering red haze, a dim
-	 * warm light everywhere (lava and embers do the rest) */
+	/* the Deep (0.31): no sun and no sky; a haze and a light everywhere
+	 * (lava and embers do the rest), coloured by the palette */
 	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
 	{
-		GrlColor haze = { 70, 18, 10, 255 };
+		GrlColor haze;
 
+		craft_client_palette_deep(self, &haze, &horizon, &amb);
 		lrg_sky_dome_set_zenith_color(self->sky, &haze);
-		haze.r = 120;
-		haze.g = 36;
-		haze.b = 16;
-		lrg_sky_dome_set_horizon_color(self->sky, &haze);
-		horizon = haze;
-		amb.r = 125;
-		amb.g = 72;
-		amb.b = 52;
+		lrg_sky_dome_set_horizon_color(self->sky, &horizon);
 		day = 0.0f;
 	}
 	lrg_light_set_set_ambient(self->lights, &amb);
@@ -1815,7 +1809,7 @@ draw_world(
 	{
 		self->dimension_shown = (gint)craft_dimension_at(eye[0]);
 		lrg_voxel_mesher_set_min_light(lrg_voxel_renderer_get_mesher(self->renderer),
-		                               (self->dimension_shown == CRAFT_DIMENSION_DEEP) ? 0.5f : 0.08f);
+		                               craft_client_palette_min_light(self, self->dimension_shown == CRAFT_DIMENSION_DEEP));
 		lrg_voxel_renderer_remesh_all(self->renderer);
 	}
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_MESHING);
@@ -2151,9 +2145,14 @@ configure_renderer(
 	gboolean array = craft_config_get_boolean(self->config, "client.graphics.texture_array");
 	gint64 lod_levels = craft_config_get_int(self->config, "client.graphics.lod_levels");
 	gint64 lod_distance = craft_config_get_int(self->config, "client.graphics.lod_distance");
-	g_autofree gchar *signature = g_strdup_printf("%d %d %d %" G_GINT64_FORMAT " %" G_GINT64_FORMAT, ao, smooth, array,
-	                                              lod_levels, lod_distance);
+	g_autofree gchar *signature = NULL;
 	gint workers;
+
+	/* the palette (0.32) shades the mesh too: corner shading and the light
+	 * floor (set in the draw path when the world shown changes) */
+	craft_client_palette_update(self);
+	signature = g_strdup_printf("%d %d %d %" G_GINT64_FORMAT " %" G_GINT64_FORMAT " %d", ao, smooth, array,
+	                            lod_levels, lod_distance, self->vivid);
 
 	/*
 	 * Chunks are meshed on worker threads (libregnum copies each chunk and
@@ -2190,6 +2189,8 @@ configure_renderer(
 	 * lod_distance chunks, half beyond, a quarter beyond twice that */
 	lrg_voxel_renderer_set_lod(self->renderer, (guint)lod_levels, (guint)lod_distance);
 	lrg_voxel_mesher_set_ambient_occlusion(mesher, ao);
+	lrg_voxel_mesher_set_ao_strength(mesher, craft_client_palette_ao_strength(self));
+	self->dimension_shown = -1;     /* the light floor follows the palette */
 	lrg_voxel_mesher_set_smooth_lighting(mesher, smooth);
 	/* textured faces merge in texture-array mode; libregnum falls back to
 	 * the atlas (with a warning) where GL has no texture arrays */

@@ -1968,6 +1968,22 @@ set_particles(
 	changed(self);
 }
 
+/* the palette button: vivid <-> classic (0.32); the sky and light follow
+ * at once, the art and shading at the next start (the hint says so) */
+static void
+set_palette(
+	CraftClient *self,
+	Rectangle    r
+){
+	g_autofree gchar *v = craft_config_get_string(self->config, "client.graphics.palette");
+	gboolean classic = (g_strcmp0(v, "classic") == 0);
+
+	if (!button(self, r, classic ? "Colours: Classic" : "Colours: Vivid", TRUE))
+		return;
+	craft_config_set_string(self->config, "client.graphics.palette", classic ? "vivid" : "classic", NULL);
+	changed(self);
+}
+
 /* the place of the @i'th widget of a tab: two columns when they fit */
 static Rectangle
 grid_cell(
@@ -2013,6 +2029,7 @@ tab_video(
 	set_toggle(self, grid_cell(self, top, i++), "Ambient Occlusion", "client.graphics.ambient_occlusion", FALSE);
 	set_toggle(self, grid_cell(self, top, i++), "Smooth Lighting", "client.graphics.smooth_lighting", FALSE);
 	set_toggle(self, grid_cell(self, top, i++), "Flowing Fluids", "client.graphics.animated_fluids", FALSE);
+	set_palette(self, grid_cell(self, top, i++));
 	set_particles(self, grid_cell(self, top, i++));
 	set_int_choice(self, grid_cell(self, top, i++), "Distant Terrain", "client.graphics.lod_levels", lod_values,
 	               lod_names, G_N_ELEMENTS(lod_values));

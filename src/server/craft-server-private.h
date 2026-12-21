@@ -337,6 +337,7 @@ struct _CraftServer
 	guint                   next_region_id;
 	gint64                  last_autosave;
 	guint64                 ticks;
+	gboolean                daylight_cycle;  /* server.world.daylight_cycle, read once a second */
 	gint                    lock_fd;
 
 	/* cross-thread */

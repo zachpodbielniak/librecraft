@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.31.0
+#+version: 0.32.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -49,6 +49,7 @@ Rendering quality and performance.
 - =client.graphics.texture_array= (boolean, default =true=) :: Draw block textures from a GPU texture array, so textured faces merge into far fewer triangles. Turn off if blocks look wrong on an old GPU; the atlas is used then.
 - =client.graphics.animated_fluids= (boolean, default =true=) :: Flowing water, lava and crude oil move their texture the way they run, waterfalls pour, still water drifts (needs texture_array). Off freezes them.
 - =client.graphics.clouds= (choice: off|fast|fancy, default =fancy=) :: Cloud rendering.
+- =client.graphics.palette= (choice: vivid|classic, default =vivid=, restart) :: The look of the world. vivid: bright and cool, a saturated azure sky with pale cyan horizons, lavender dawns and dusks, blue-lit nights, a brighter cooler light out of the sun, softer corner shading, brighter caves, the art lifted and a little cool, the Deep under an indigo haze. classic: the look before 0.32 (orange dawns and dusks, darker shade, the art as painted, the Deep in red). The sky and light change at once; textures and shading at the next start.
 - =client.graphics.particles= (choice: all|decreased|minimal|off, default =all=) :: Splash spray and ripples on water, lava and oil. all: waterfalls spray and ring and rivers ripple within 32 blocks; decreased: the same within 20 blocks, fewer at once; minimal: only splashes from something falling in and swimmers' wakes; off: none.
 - =client.graphics.shadow_quality= (choice: low|medium|high, default =medium=, restart) :: How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
@@ -219,6 +220,7 @@ The world a dedicated server plays, and defaults for new worlds. Height limits a
 
 - =server.world.directory= (string, default =world=, restart) :: World save directory, relative to the server's working directory.
 - =server.world.seed= (string, default =""=) :: Seed for a new world: a number, or any text (hashed). Empty picks a random seed.
+- =server.world.daylight_cycle= (boolean, default =true=) :: The time of day moves on (a day is 20 minutes). Off holds it where it is, for building or screenshots; /time set still changes it.
 - =server.world.generator= (choice: overworld|classic|default|flat|void, default =overworld=) :: Terrain generator for a new world: overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
 - =server.world.min_y= (integer, -8192 to 0, default =-256=) :: Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
 - =server.world.max_y= (integer, 31 to 8191, default =511=) :: Highest block of a new world. Rounded up to one below a multiple of 32.

@@ -1032,6 +1032,7 @@ open_world(
 	craft_nature_lookup(self);
 	craft_weather_lookup(self);
 	craft_weather_configure(self);
+	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	if (!craft_nature_init(self, error))
 		return FALSE;
 	craft_fluids_init(self);
@@ -3622,13 +3623,21 @@ global_phase_end(
 	guint chunks = 0;
 	guint i;
 
-	g_mutex_lock(&self->level_lock);
-	self->level->time++;
-	g_mutex_unlock(&self->level_lock);
+	/* the time of day stands still with server.world.daylight_cycle off
+	 * (0.32: for builders and screenshots); /time set still moves it */
+	if (self->daylight_cycle)
+	{
+		g_mutex_lock(&self->level_lock);
+		self->level->time++;
+		g_mutex_unlock(&self->level_lock);
+	}
 	self->ticks++;
 	/* weather settings, once a second (regions read the copies) */
 	if (self->ticks % 20 == 0)
+	{
 		craft_weather_configure(self);
+		self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
+	}
 	/* pipelines and transmission lines move between region ticks */
 	craft_net_tick(self);
 	if (self->ticks % 20 == 0 || self->ticks % KEEPALIVE_EVERY_TICKS == 0)

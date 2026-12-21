@@ -265,6 +265,8 @@ struct _CraftClient
 	CraftClientMachineModel vehicle_models[CRAFT_CLIENT_N_VEHICLES];
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
 	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
+	gboolean                vivid;           /* client.graphics.palette is vivid (craft-client-palette.c) */
+	gint                    sky_palette;     /* the palette the sky dome's keyframes are, -1: none yet */
 	gboolean                driving;      /* in the driver's seat */
 	const CraftVehicleSpec *vspec;        /* (nullable) what is ridden */
 	CraftVehicleState       vstate;       /* the driven vehicle, as the local physics has it */
@@ -559,6 +561,24 @@ void     craft_client_draw_hud         (CraftClient     *self);
 void     craft_client_add_chat         (CraftClient     *self,
                                      const gchar  *text);
 void     craft_client_handle_chat_input(CraftClient     *self);
+
+/* craft-client-palette.c: the look (client.graphics.palette, 0.32) */
+void     craft_client_palette_update(CraftClient *self);
+void     craft_client_palette_sky(CraftClient *self);
+void     craft_client_palette_ambient(CraftClient    *self,
+                                      const GrlColor *zenith,
+                                      const GrlColor *horizon,
+                                      gfloat          day,
+                                      GrlColor       *out);
+void     craft_client_palette_deep(CraftClient *self,
+                                   GrlColor    *zenith,
+                                   GrlColor    *horizon,
+                                   GrlColor    *ambient);
+gfloat   craft_client_palette_min_light(CraftClient *self,
+                                        gboolean     deep);
+gfloat   craft_client_palette_ao_strength(CraftClient *self);
+gchar   *craft_client_palette_graded_path(CraftClient *self,
+                                          const gchar *relative);
 
 G_END_DECLS
 

@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor)
+readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor computing)
 readonly TILE=32
 
 usage () {
@@ -25,7 +25,7 @@ usage: craft-pack-atlas.sh [--help|--license] [ROOT]
 Packs assets/src/blocks/<sheet>/tile_N.png (16 per sheet, sheets in a
 fixed order: terrain wood_ores building industry nature stone plants
 crafted power_a power_b power_c power_d) into data/textures/blocks.png,
-8 tiles across (224 tiles, 8x28, 256x896 px), and assets/src/items/frame_N.png (0, 1, ... up to the first
+8 tiles across (240 tiles, 8x30, 256x960 px), and assets/src/items/frame_N.png (0, 1, ... up to the first
 missing one) into data/textures/items.png, 8 across.
 ROOT is the source tree (default: the directory above this script).
 

@@ -60,6 +60,7 @@
 #include "server/craft-network.h"
 #include "server/craft-logistics.h"
 #include "server/craft-computer.h"
+#include "server/craft-peripherals.h"
 #include "common/world/craft-world-physics.h"
 #include "server/craft-web.h"
 #include "server/craft-server.h"

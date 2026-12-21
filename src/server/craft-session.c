@@ -64,6 +64,11 @@ craft_session_free(
 	g_array_unref(session->wanted);
 	g_hash_table_unref(session->visible_entities);
 	g_clear_object(&session->inventory);
+	/* a pocket computer still running when the server stops (0.39) */
+	if (session->pocket != NULL)
+		craft_computer_set_host(session->pocket, NULL);
+	g_clear_object(&session->pocket);
+	g_clear_object(&session->pocket_host);
 	g_clear_object(&session->grid);
 	g_free(session->name);
 	g_free(session->kick);

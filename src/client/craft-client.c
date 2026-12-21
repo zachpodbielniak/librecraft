@@ -605,6 +605,7 @@ reset_session(
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
 	craft_client_wires_reset(self);
+	craft_client_monitors_reset(self);
 	self->dimension_shown = -1;
 	self->sky_palette = -1;
 	g_ptr_array_set_size(self->chat, 0);
@@ -1475,6 +1476,19 @@ pump_packets(
 		case CRAFT_PACKET_WIRES:
 			craft_client_wires_packet(self, body);
 			break;
+		case CRAFT_PACKET_MONITOR:
+			craft_client_monitors_packet(self, body);
+			break;
+		case CRAFT_PACKET_SOUND:
+			{
+				const gchar *name;
+				gdouble at[3];
+				gdouble pitch;
+
+				g_variant_get(body, "(&sdddd)", &name, &at[0], &at[1], &at[2], &pitch);
+				craft_client_audio_play_named(self, name, at, pitch);
+				break;
+			}
 		case CRAFT_PACKET_TELEPORT:
 			{
 				gdouble t[5];
@@ -1908,6 +1922,8 @@ draw_world(
 	/* light selection is by world distance */
 	lrg_light_set_apply(self->lights, (gfloat)eye[0], (gfloat)eye[1], (gfloat)eye[2]);
 	ClearBackground((Color){ horizon.r, horizon.g, horizon.b, 255 });
+	/* monitor pictures go into their textures before the 3D pass (0.39) */
+	craft_client_monitors_update(self);
 	lrg_camera_begin(LRG_CAMERA(self->camera));
 	cam.x = feye[0];
 	cam.y = feye[1];
@@ -1940,6 +1956,8 @@ draw_world(
 	self->model_shader = NULL;
 	/* overhead wires between utility poles (0.36) */
 	craft_client_wires_draw(self);
+	/* monitor walls' pictures (0.39) */
+	craft_client_monitors_draw(self);
 	/* spray and rings last: blended over the water, depth not written */
 	craft_client_splash_draw(self);
 	/* rain and snow over everything, then a bolt */
@@ -2552,6 +2570,7 @@ craft_client_run(
 	craft_client_floodlights_clear(self);
 	g_clear_pointer(&self->spot_ids, g_array_unref);
 	craft_client_wires_shutdown(self);
+	craft_client_monitors_shutdown(self);
 	g_clear_object(&self->lights);
 	g_clear_object(&self->camera);
 	g_clear_object(&self->window);

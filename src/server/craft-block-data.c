@@ -259,6 +259,42 @@ claim_computer_id(
 	g_mutex_unlock(&self->computer_ids_lock);
 }
 
+static void release_computer_id (CraftServer *self, CraftComputer *computer, gint64 key);
+
+/**
+ * craft_server_claim_computer_id: (skip)
+ * @self: the server
+ * @computer: a computer not placed as a block (a pocket computer, a robot's)
+ * @key: what it is claimed for: any number no block position gives
+ *   (negative, made from what carries it)
+ *
+ * As a placed computer's claim (claim_computer_id()): a copy of an id
+ * already in the world gets a fresh one.
+ */
+void
+craft_server_claim_computer_id(
+	CraftServer   *self,
+	CraftComputer *computer,
+	gint64         key
+){
+	claim_computer_id(self, computer, key);
+}
+
+/**
+ * craft_server_release_computer_id: (skip)
+ * @self: the server
+ * @computer: a computer claimed with craft_server_claim_computer_id()
+ * @key: the key it was claimed for
+ */
+void
+craft_server_release_computer_id(
+	CraftServer   *self,
+	CraftComputer *computer,
+	gint64         key
+){
+	release_computer_id(self, computer, key);
+}
+
 /*
  * release_computer_id:
  *
@@ -278,6 +314,46 @@ release_computer_id(
 	if (owner != NULL && *owner == key)
 		g_hash_table_remove(self->computer_ids, GUINT_TO_POINTER(id));
 	g_mutex_unlock(&self->computer_ids_lock);
+}
+
+/**
+ * craft_region_adopt_computer_id: (skip)
+ * @self: the server
+ * @region: the region of the computer
+ * @computer: a computer just placed
+ * @id: the id its item carried
+ *
+ * A computer placed from an item that remembers its id (0.39) takes that
+ * id back, and with it its files.  If another computer in the world
+ * already owns @id (the item was copied), it keeps its fresh one.
+ */
+void
+craft_region_adopt_computer_id(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftComputer   *computer,
+	guint32          id
+){
+	gint x;
+	gint y;
+	gint z;
+	gint64 key;
+
+	(void)region;
+	if (id == 0 || id == craft_computer_get_id(computer))
+		return;
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(computer), &x, &y, &z);
+	key = craft_block_key(x, y, z);
+	g_mutex_lock(&self->computer_ids_lock);
+	if (g_hash_table_contains(self->computer_ids, GUINT_TO_POINTER(id)))
+	{
+		g_mutex_unlock(&self->computer_ids_lock);
+		return;
+	}
+	g_hash_table_remove(self->computer_ids, GUINT_TO_POINTER(craft_computer_get_id(computer)));
+	g_hash_table_insert(self->computer_ids, GUINT_TO_POINTER(id), g_memdup2(&key, sizeof(key)));
+	g_mutex_unlock(&self->computer_ids_lock);
+	craft_computer_set_id(computer, id);
 }
 
 /* adopts @entity (owned) at its position */

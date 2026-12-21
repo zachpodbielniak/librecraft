@@ -603,6 +603,7 @@ handle_dig(
 	const CraftItemDef *tool = held_def(self, s);
 	g_autoptr(GArray) edits = NULL;
 	CraftBlockEdit e;
+	guint32 computer_id = 0;  /* a computer broken here (0.39) */
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5) ||
 	    !block_loaded(region, x, y, z) || y < self->level->min_y || y > self->level->max_y)
@@ -669,6 +670,12 @@ handle_dig(
 		}
 	}
 	{
+		CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
+
+		if (be != NULL && CRAFT_IS_COMPUTER(be))
+			computer_id = craft_computer_get_id(CRAFT_COMPUTER(be));
+	}
+	{
 		guint16 state = lrg_voxel_world_get_state(region->world, x, y, z);
 
 		lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
@@ -688,8 +695,12 @@ handle_dig(
 		for (i = 0; i < drops->len; i++)
 		{
 			gdouble vel[3] = { g_random_double_range(-1.0, 1.0), 3.0, g_random_double_range(-1.0, 1.0) };
+			CraftItemStack *drop = &g_array_index(drops, CraftItemStack, i);
 
-			craft_region_spawn_item(self, region, pos, &g_array_index(drops, CraftItemStack, i), vel);
+			/* a computer keeps its id in its item, and so its files (0.39) */
+			if (computer_id != 0 && drop->item == craft_item_registry_for_block(self->items, old))
+				drop->data = computer_id;
+			craft_region_spawn_item(self, region, pos, drop, vel);
 		}
 		wear_held(self, s);
 	}
@@ -724,6 +735,7 @@ handle_place(
 	g_autoptr(GArray) edits = NULL;
 	CraftBlockEdit e;
 	gdouble carried = -1.0;   /* a carried device's charge, 0..1; -1: none or full (creative) */
+	guint32 placed_data = 0;  /* the stack's data: a computer's id (0.39) */
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || id == LRG_VOXEL_AIR ||
 	    id >= lrg_voxel_block_registry_get_count(self->registry) ||
@@ -738,6 +750,7 @@ handle_place(
 
 		if (craft_item_stack_is_empty(st) || craft_item_registry_for_block(self->items, id) != st->item)
 			goto refuse;
+		placed_data = st->data;
 		/* a carried work light (0.33) keeps its charge: its wear is how
 		 * much it has used of its durability */
 		def = craft_item_registry_get(self->items, st->item);
@@ -796,6 +809,14 @@ handle_place(
 
 		if (be != NULL && CRAFT_IS_POWER_UNIT(be))
 			craft_power_unit_set_charge(CRAFT_POWER_UNIT(be), carried);
+	}
+	/* a computer picked up with its id gets it (and its files) back (0.39) */
+	if (placed_data != 0)
+	{
+		CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
+
+		if (be != NULL && CRAFT_IS_COMPUTER(be))
+			craft_region_adopt_computer_id(self, region, CRAFT_COMPUTER(be), placed_data);
 	}
 	return;
 
@@ -857,6 +878,21 @@ handle_use_block(
 			s->inv_dirty = TRUE;
 		}
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Wired."));
+		return;
+	}
+
+	/* a monitor (0.39): an advanced one's screen tells its computers where it was
+	 * touched; neither has a window */
+	if (g_strcmp0(name, "monitor") == 0 || g_strcmp0(name, "advanced_monitor") == 0)
+	{
+		CraftBlockEntity *m = craft_region_ensure_block_entity(self, region, x, y, z);
+		gdouble yaw = s->yaw * G_PI / 180.0;
+		gdouble pitch = s->pitch * G_PI / 180.0;
+		gdouble eye[3] = { s->pos[0], s->pos[1] + EYE_HEIGHT, s->pos[2] };
+		gdouble dir[3] = { -sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch) };
+
+		if (m != NULL && CRAFT_IS_MONITOR(m))
+			craft_monitor_touch(CRAFT_MONITOR(m), region, eye, dir);
 		return;
 	}
 
@@ -1543,6 +1579,12 @@ craft_player_handle(
 
 			if (craft_vehicles_use_item(self, region, s) || use_bucket(self, region, s) || use_prospector(self, region, s))
 				return TRUE;
+			/* a pocket computer opens its screen (0.39) */
+			if (def != NULL && g_strcmp0(def->name, "pocket_computer") == 0)
+			{
+				craft_pocket_use(self, region, s);
+				return TRUE;
+			}
 			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
 			{
 				s->food = MIN(20.0, s->food + def->food);
@@ -1754,6 +1796,8 @@ craft_player_tick(
 		s->hurt_cooldown--;
 	/* a rider: out when the vehicle is gone or they died, seated otherwise */
 	craft_vehicles_session_tick(self, region, s);
+	/* a pocket computer runs while its player carries it (0.39) */
+	craft_pocket_session_tick(self, region, s);
 	/* standing in a portal, or arriving through one */
 	craft_portals_session_tick(self, region, s);
 	/* the dig's clock; a finish the client sent early lands when it is due */

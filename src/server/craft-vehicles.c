@@ -1050,6 +1050,9 @@ craft_session_container(
 		return NULL;
 	if (s->container_vehicle == 0)
 		return craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]);
+	/* a pocket computer's screen (0.39) */
+	if (s->container_vehicle == CRAFT_CONTAINER_POCKET)
+		return (s->pocket != NULL) ? CRAFT_BLOCK_ENTITY(s->pocket) : NULL;
 	v = vehicle_in(region, s->container_vehicle);
 	return (v != NULL) ? craft_vehicle_get_cargo(v) : NULL;
 }

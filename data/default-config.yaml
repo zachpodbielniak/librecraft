@@ -720,6 +720,22 @@ server:
     # Range 0 to 100000. Default: 64.
     modem_range: 64
 
+    # Blocks each antenna mast stacked on a radio adds to its range (0.39). A radio also reaches 2 blocks further for every block its antenna's top is above sea level (y 64); storms halve the range, rain and snow take 15%.
+    # Range 0 to 100000. Default: 48.
+    radio_mast_range: 48
+
+    # The farthest, in blocks, any radio reaches however tall its antenna (0.39).
+    # Range 0 to 1000000. Default: 2048.
+    radio_max_range: 2048
+
+    # Blocks a pocket computer's own radio reaches (0.39), for its modem and gps.
+    # Range 0 to 100000. Default: 128.
+    pocket_radio_range: 128
+
+    # Bytes of files one floppy disk holds (0.39). A disk's files are kept in the world's disks/ folder under its id.
+    # Range 4096 to 1073741824. Default: 262144.
+    floppy_size: 262144
+
     # Opt-in access beyond the game for Lua and tallow programs. Each is off unless enabled here.
     capabilities:
 

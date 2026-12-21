@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 28
+  tiles-y: 30
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1219,3 +1219,59 @@ blocks:
       - [0, 15, 0, 16, 16, 16, 212]
     collision-boxes:
       - [0, 0, 4, 16, 11, 16]
+  # ── added in 0.39.0 (computer peripherals; docs/computers/peripherals.org)
+  # a floppy disk drive: computers next to it mount its disk as /disk
+  - name: disk_drive
+    tiles: {side: 225, front: 224, top: 225, bottom: 225}
+    color: "#d8cfb4"
+    facing: horizontal
+    facing-shift: 8
+  # monitors: the front is the screen (the client draws the picture on
+  # it); a rectangle of one kind facing one way joins into a wall
+  - name: monitor
+    tiles: {side: 227, front: 226, top: 227, bottom: 227}
+    color: "#4a4d52"
+    facing: horizontal
+    facing-shift: 8
+  - name: advanced_monitor
+    tiles: {side: 229, front: 228, top: 229, bottom: 229}
+    color: "#b89b4a"
+    facing: horizontal
+    facing-shift: 8
+  - name: speaker
+    tiles: {side: 231, front: 230, top: 231, bottom: 231}
+    color: "#5b3a22"
+    facing: horizontal
+    facing-shift: 8
+  # radios: antenna masts stacked on top lengthen their range
+  - name: radio
+    tiles: {side: 233, front: 232, top: 233, bottom: 233}
+    color: "#5d6b3a"
+    facing: horizontal
+    facing-shift: 8
+  - name: radio_relay
+    tiles: {side: 233, front: 234, top: 233, bottom: 233}
+    color: "#5d6b3a"
+    facing: horizontal
+    facing-shift: 8
+  - name: antenna_mast
+    tiles: {all: 235}
+    color: "#9aa0a6"
+    metallic: 0.8
+    boxes:
+      - [6, 0, 6, 10, 16, 10]
+      - [5, 7, 5, 11, 8, 11]
+  # a cable network joins computers to adapters (and what is next to them)
+  - name: network_cable
+    tiles: {all: 236}
+    color: "#8b8f94"
+    boxes:
+      - [5, 5, 5, 11, 11, 11]
+      - [0, 6, 6, 16, 10, 10]
+      - [6, 6, 0, 10, 10, 16]
+      - [6, 0, 6, 10, 16, 10]
+  - name: network_adapter
+    tiles: {side: 238, front: 237, top: 238, bottom: 238}
+    color: "#2c2f33"
+    facing: horizontal
+    facing-shift: 8

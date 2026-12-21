@@ -734,6 +734,7 @@ configure_computers(
 	                 craft_config_get_boolean(self->config, "server.power.enabled");
 	l->memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
 	l->disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
+	l->floppy = (gsize)craft_config_get_int(self->config, "server.computers.floppy_size");
 
 	/* 1. runtimes */
 	if (craft_config_get_boolean(self->config, "server.computers.lua_enabled"))
@@ -2223,6 +2224,7 @@ drop_players(
 			craft_player_return_grid(self, s->region, s);
 			/* their seat is free again */
 			craft_vehicles_session_left(self, s->region, s);
+			craft_pocket_session_left(self, s);
 		}
 		craft_session_save(s, self->world_dir, self->items);
 		g_message("%s left (%s)", s->name, s->kick != NULL ? s->kick : "disconnected");

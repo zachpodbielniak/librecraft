@@ -106,6 +106,11 @@ struct _CraftComputer
 	guint              transmits;      /* modem sends this tick */
 
 	CraftComputerHost *host;           /* (unowned) (nullable) what carries it: a robot, a pocket computer */
+
+	GHashTable        *net;            /* (nullable) cable network name → block key (gint64), 0.39 */
+	guint64            net_tick;       /* its tick when @net was found */
+	gint               radio_range;    /* the reach of the best radio next to it (0: none), 0.39 */
+	gint               radio_base;     /* a radio of its own (a pocket computer's), 0.39 */
 };
 
 static void craft_computer_power_init (CraftPowerDeviceInterface *iface);
@@ -403,6 +408,8 @@ craft_computer_finalize(
 ){
 	CraftComputer *self = CRAFT_COMPUTER(object);
 
+	g_clear_pointer(&self->net, g_hash_table_unref);
+
 	g_queue_free(self->events);
 	g_array_unref(self->timers);
 	g_hash_table_unref(self->channels);
@@ -580,6 +587,22 @@ craft_computer_tick(
 	if (!self->on)
 		return;
 	self->ctx = ctx;
+
+	/* now and then: the best radio next to it sets how far it reaches (0.39) */
+	if (self->ticks % 20 == 1)
+	{
+		g_autoptr(GPtrArray) names = craft_computer_peripheral_names(self);
+		guint r;
+
+		self->radio_range = self->radio_base;
+		for (r = 0; r < names->len; r++)
+		{
+			CraftBlockEntity *e = craft_computer_peripheral(self, g_ptr_array_index(names, r));
+
+			if (e != NULL && CRAFT_IS_RADIO(e) && !craft_radio_is_relay(CRAFT_RADIO(e)))
+				self->radio_range = MAX(self->radio_range, craft_radio_get_range(CRAFT_RADIO(e)));
+		}
+	}
 
 	/*
 	 * Fix: CWE-400 Uncontrolled Resource Consumption - booting runs the
@@ -1608,6 +1631,56 @@ clean_path(
 	return g_steal_pointer(&clean);
 }
 
+/*
+ * mounted_disk:
+ *
+ * The disk a mount name ("disk", "disk2", ...) stands for: the floppies
+ * in the disk drives this computer reaches, in the order of their
+ * peripheral names (0.39).  Only during the computer's tick (that is when
+ * it can see its peripherals); otherwise, or with no such disk, 0.
+ */
+static guint32
+mounted_disk(
+	CraftComputer *self,
+	const gchar   *mount
+){
+	g_autoptr(GPtrArray) names = NULL;
+	guint64 want;
+	guint64 n = 0;
+	guint i;
+
+	if (self->ctx == NULL || mount == NULL || !g_str_has_prefix(mount, "disk"))
+		return 0;
+	if (mount[4] == '\0')
+		want = 1;
+	else if (!g_ascii_string_to_unsigned(mount + 4, 10, 2, 64, &want, NULL))
+		return 0;
+	names = craft_computer_peripheral_names(self);
+	g_ptr_array_sort_values(names, (GCompareFunc)g_strcmp0);
+	for (i = 0; i < names->len; i++)
+	{
+		CraftBlockEntity *e = craft_computer_peripheral(self, g_ptr_array_index(names, i));
+		guint32 id;
+
+		if (e == NULL || !CRAFT_IS_DISK_DRIVE(e) || (id = craft_disk_drive_get_disk_id(CRAFT_DISK_DRIVE(e))) == 0)
+			continue;
+		if (++n == want)
+			return id;
+	}
+	return 0;
+}
+
+/* where a disk's files are kept */
+static gchar *
+disk_root(
+	CraftComputer *self,
+	guint32        id
+){
+	g_autofree gchar *name = g_strdup_printf("%08x", id);
+
+	return g_build_filename(self->world_dir != NULL ? self->world_dir : ".", "disks", name, NULL);
+}
+
 /**
  * craft_computer_fs_resolve:
  * @self: a computer
@@ -1659,6 +1732,17 @@ craft_computer_fs_resolve(
 		if (g_mkdir_with_parents(root, 0755) != 0)
 		{
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create the shared folder");
+			return NULL;
+		}
+	}
+	else if (clean->len > 0 && mounted_disk(self, g_ptr_array_index(clean, 0)) != 0)
+	{
+		/* a floppy in a disk drive next to it (0.39) */
+		root = disk_root(self, mounted_disk(self, g_ptr_array_index(clean, 0)));
+		g_ptr_array_remove_index(clean, 0);
+		if (g_mkdir_with_parents(root, 0755) != 0)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot create the disk's folder");
 			return NULL;
 		}
 	}
@@ -1819,6 +1903,19 @@ craft_computer_fs_free_at(
 	gsize used;
 
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	/* a floppy has its own size (0.39) */
+	{
+		g_autoptr(GPtrArray) clean = clean_path(path, NULL);
+		guint32 disk = (clean != NULL && clean->len > 0) ? mounted_disk(self, g_ptr_array_index(clean, 0)) : 0;
+
+		if (disk != 0)
+		{
+			g_autofree gchar *root = disk_root(self, disk);
+
+			used = dir_size(root, 0);
+			return (used >= self->limits.floppy) ? 0 : self->limits.floppy - used;
+		}
+	}
 	if (!in_shared(self, path))
 		return craft_computer_fs_free(self);
 	used = dir_size(self->shared_dir, 0);
@@ -1861,9 +1958,20 @@ craft_computer_fs_list(
 	g_ptr_array_sort_values(names, (GCompareFunc)g_strcmp0);
 	if (g_strcmp0(path, "") == 0 || g_strcmp0(path, "/") == 0)
 	{
+		guint n;
+
 		g_ptr_array_add(names, g_strdup("rom"));
 		if (self->shared_dir != NULL)
 			g_ptr_array_add(names, g_strdup("shared"));
+		/* the floppies it reaches (0.39) */
+		for (n = 1; n <= 64; n++)
+		{
+			g_autofree gchar *mount = (n == 1) ? g_strdup("disk") : g_strdup_printf("disk%u", n);
+
+			if (mounted_disk(self, mount) == 0)
+				break;
+			g_ptr_array_add(names, g_steal_pointer(&mount));
+		}
 	}
 	return g_steal_pointer(&names);
 }
@@ -2281,6 +2389,111 @@ craft_computer_shutdown(
 static const gchar *const side_names[6] = { "east", "west", "top", "bottom", "south", "north" };
 static const gint side_dirs[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
 
+/* how often (ticks) a computer looks at its cable network again, and how far it walks */
+#define NET_CHECK_TICKS (20)
+#define NET_MAX_BLOCKS  (1024)
+
+/*
+ * network:
+ *
+ * The peripherals a computer reaches through network cables (0.39): from
+ * a cable or adapter next to it, along cables, to every adapter, and the
+ * block entities next to each adapter (not cables, adapters or
+ * computers).  Each is named by its kind and its adapter's position
+ * ("monitor_12_70_-3").  Found again every NET_CHECK_TICKS, within the
+ * computer's own region (its shard is all it can see).
+ */
+static GHashTable *
+network(
+	CraftComputer *self
+){
+	LrgVoxelWorld *world;
+	LrgVoxelBlockRegistry *reg;
+	guint16 cable;
+	guint16 adapter;
+	g_autoptr(GHashTable) seen = NULL;
+	g_autoptr(GArray) todo = NULL;
+	gint x;
+	gint y;
+	gint z;
+	guint i;
+
+	if (self->ctx == NULL)
+		return self->net;
+	if (self->net != NULL && self->ticks < self->net_tick + NET_CHECK_TICKS)
+		return self->net;
+	g_clear_pointer(&self->net, g_hash_table_unref);
+	self->net = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	self->net_tick = self->ticks;
+	world = self->ctx->region->world;
+	reg = lrg_voxel_world_get_registry(world);
+	cable = lrg_voxel_block_registry_lookup(reg, "network_cable");
+	adapter = lrg_voxel_block_registry_lookup(reg, "network_adapter");
+	if (cable == 0 || adapter == 0)
+		return self->net;
+
+	/* 1. walk the cables from the computer's sides */
+	seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	todo = g_array_new(FALSE, FALSE, sizeof(gint) * 3);
+	craft_computer_get_position(self, &x, &y, &z);
+	g_hash_table_add(seen, g_memdup2(&(gint64){ craft_block_key(x, y, z) }, sizeof(gint64)));
+	g_array_append_val(todo, ((gint[3]){ x, y, z }));
+	while (todo->len > 0 && g_hash_table_size(seen) < NET_MAX_BLOCKS)
+	{
+		gint p[3];
+
+		memcpy(p, &g_array_index(todo, gint, (todo->len - 1) * 3), sizeof(p));
+		g_array_set_size(todo, todo->len - 1);
+		for (i = 0; i < 6; i++)
+		{
+			gint n[3] = { p[0] + side_dirs[i][0], p[1] + side_dirs[i][1], p[2] + side_dirs[i][2] };
+			gint64 key = craft_block_key(n[0], n[1], n[2]);
+			guint16 id;
+
+			if (g_hash_table_contains(seen, &key))
+				continue;
+			id = lrg_voxel_world_get_voxel(world, n[0], n[1], n[2]);
+			if (id != cable && id != adapter)
+				continue;
+			g_hash_table_add(seen, g_memdup2(&key, sizeof(key)));
+			g_array_append_val(todo, n);
+
+			/* 2. an adapter: what is next to it joins under its name */
+			if (id == adapter)
+			{
+				CraftBlockEntity *a = craft_region_block_entity_at(self->ctx->region, n[0], n[1], n[2]);
+				guint k;
+
+				if (a == NULL || !CRAFT_IS_NETWORK_ADAPTER(a))
+					continue;
+				for (k = 0; k < 6; k++)
+				{
+					gint q[3] = { n[0] + side_dirs[k][0], n[1] + side_dirs[k][1], n[2] + side_dirs[k][2] };
+					CraftBlockEntity *e = craft_region_block_entity_at(self->ctx->region, q[0], q[1], q[2]);
+					g_autofree gchar *name = NULL;
+					gint64 at;
+
+					if (e == NULL || CRAFT_IS_NETWORK_ADAPTER(e) || CRAFT_IS_COMPUTER(e))
+						continue;
+					name = g_strconcat(craft_block_entity_get_kind(e),
+					                   craft_network_adapter_get_name(CRAFT_NETWORK_ADAPTER(a)), NULL);
+					/* two of a kind at one adapter: the second by its side */
+					if (g_hash_table_contains(self->net, name))
+					{
+						gchar *other = g_strconcat(name, "_", side_names[k], NULL);
+
+						g_free(name);
+						name = other;
+					}
+					at = craft_block_key(q[0], q[1], q[2]);
+					g_hash_table_insert(self->net, g_steal_pointer(&name), g_memdup2(&at, sizeof(at)));
+				}
+			}
+		}
+	}
+	return self->net;
+}
+
 /**
  * craft_computer_peripheral:
  * @self: a computer (during its tick)
@@ -2309,7 +2522,19 @@ craft_computer_peripheral(
 		if (g_strcmp0(side, side_names[i]) == 0)
 			return craft_region_block_entity_at(self->ctx->region, x + side_dirs[i][0], y + side_dirs[i][1],
 			                                    z + side_dirs[i][2]);
-	return NULL;
+	/* a name on its cable network (0.39) */
+	{
+		GHashTable *net = network(self);
+		const gint64 *at = (net != NULL) ? g_hash_table_lookup(net, side) : NULL;
+		gint bx;
+		gint by;
+		gint bz;
+
+		if (at == NULL)
+			return NULL;
+		craft_block_key_to_pos(*at, &bx, &by, &bz);
+		return craft_region_block_entity_at(self->ctx->region, bx, by, bz);
+	}
 }
 
 /**
@@ -2336,6 +2561,23 @@ craft_computer_peripheral_names(
 	for (i = 0; i < 6; i++)
 		if (craft_computer_peripheral(self, side_names[i]) != NULL)
 			g_ptr_array_add(names, g_strdup(side_names[i]));
+	/* and its cable network's, sorted (0.39) */
+	{
+		GHashTable *net = network(self);
+		g_autoptr(GPtrArray) more = g_ptr_array_new_with_free_func(g_free);
+		GHashTableIter iter;
+		gpointer k;
+
+		if (net != NULL)
+		{
+			g_hash_table_iter_init(&iter, net);
+			while (g_hash_table_iter_next(&iter, &k, NULL))
+				g_ptr_array_add(more, g_strdup(k));
+		}
+		g_ptr_array_sort_values(more, (GCompareFunc)g_strcmp0);
+		for (i = 0; i < more->len; i++)
+			g_ptr_array_add(names, g_strdup(g_ptr_array_index(more, i)));
+	}
 	return names;
 }
 
@@ -2405,6 +2647,54 @@ craft_computer_get_position(
 		craft_computer_host_get_position(self->host, x, y, z);
 	else
 		craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), x, y, z);
+}
+
+/**
+ * craft_computer_set_radio_base:
+ * @self: a computer
+ * @range: blocks its own radio reaches (0: none)
+ *
+ * A computer with a radio built in (a pocket computer) reaches at least
+ * this far, with or without a radio next to it.
+ */
+void
+craft_computer_set_radio_base(
+	CraftComputer *self,
+	gint           range
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	self->radio_base = MAX(0, range);
+	self->radio_range = MAX(self->radio_range, self->radio_base);
+}
+
+/**
+ * craft_computer_get_radio_range:
+ * @self: a computer
+ *
+ * Returns: how far the best radio next to it reaches (0: none), as of
+ *   its last look (every second while it is on)
+ */
+gint
+craft_computer_get_radio_range(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
+	return self->radio_range;
+}
+
+/**
+ * craft_computer_get_tick: (skip)
+ * @self: a computer
+ *
+ * Returns: (transfer none) (nullable): the tick it is running in (set
+ *   only during its tick: a peripheral it calls finds its region here)
+ */
+CraftEntityTick *
+craft_computer_get_tick(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	return self->ctx;
 }
 
 /**
@@ -2497,7 +2787,7 @@ craft_computer_modem_transmit(
 		return FALSE;
 	self->transmits++;
 	craft_computer_get_position(self, &pos[0], &pos[1], &pos[2]);
-	craft_computer_net_transmit(self->ctx->server, self->id, pos, channel, reply, message);
+	craft_computer_net_transmit(self->ctx->server, self->id, pos, self->radio_range, channel, reply, message);
 	return TRUE;
 }
 

@@ -180,6 +180,84 @@ function peripheral.find(kind)
   return nil
 end
 
+-- peripheral.wrap(name): a table whose methods call the peripheral
+-- (0.39): local mon = peripheral.wrap("top"); mon.write("hi")
+function peripheral.wrap(name)
+  if not peripheral.isPresent(name) then return nil end
+  return setmetatable({}, { __index = function(_, method)
+    return function(...) return peripheral.call(name, method, ...) end
+  end })
+end
+
+-- fs.copy(from, to): copies one file (across disks too: "disk/prog.lua")
+function fs.copy(from, to)
+  local data, err = fs.read(from)
+  if not data then return nil, err end
+  return fs.write(to, data, false)
+end
+
+-- ── gps (0.39) ─────────────────────────────────────────────────────────
+-- Four or more computers running "gps host x y z" answer pings on channel
+-- gps.CHANNEL with where they are; the modem tells how far each answer
+-- came from, and three spheres meet in two points the fourth picks from.
+gps = { CHANNEL = 65534 }
+
+local function sub(a, b) return { a[1] - b[1], a[2] - b[2], a[3] - b[3] } end
+local function add(a, b) return { a[1] + b[1], a[2] + b[2], a[3] + b[3] } end
+local function mul(a, k) return { a[1] * k, a[2] * k, a[3] * k } end
+local function dot(a, b) return a[1] * b[1] + a[2] * b[2] + a[3] * b[3] end
+local function cross(a, b)
+  return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
+end
+local function len(a) return math.sqrt(dot(a, a)) end
+
+-- the two points at distances r1, r2, r3 from p1, p2, p3 (nil when apart)
+local function trilaterate(p1, r1, p2, r2, p3, r3)
+  local ex = sub(p2, p1)
+  local d = len(ex)
+  if d == 0 then return nil end
+  ex = mul(ex, 1 / d)
+  local i = dot(ex, sub(p3, p1))
+  local ey = sub(sub(p3, p1), mul(ex, i))
+  local ely = len(ey)
+  if ely == 0 then return nil end
+  ey = mul(ey, 1 / ely)
+  local ez = cross(ex, ey)
+  local j = dot(ey, sub(p3, p1))
+  local x = (r1 * r1 - r2 * r2 + d * d) / (2 * d)
+  local y = (r1 * r1 - r3 * r3 + i * i + j * j) / (2 * j) - (i / j) * x
+  local zz = r1 * r1 - x * x - y * y
+  if zz < -1 then return nil end
+  local z = math.sqrt(math.max(zz, 0))
+  local base = add(p1, add(mul(ex, x), mul(ey, y)))
+  return add(base, mul(ez, z)), add(base, mul(ez, -z))
+end
+
+-- gps.locate([timeout]): x, y, z, or nil when fewer than four hosts answer
+function gps.locate(timeout)
+  local reply = 65000 + os.getComputerID() % 500
+  modem.open(reply)
+  modem.transmit(gps.CHANNEL, reply, "PING")
+  local fixes = {}
+  local timer = os.startTimer(timeout or 2)
+  while #fixes < 4 do
+    local e, a, b, c, d = os.pullEvent()
+    if e == "timer" and a == timer then break end
+    if e == "modem_message" and a == reply then
+      local x, y, z = c:match("^GPS (%-?%d+) (%-?%d+) (%-?%d+)$")
+      if x then fixes[#fixes + 1] = { pos = { tonumber(x), tonumber(y), tonumber(z) }, dist = d } end
+    end
+  end
+  modem.close(reply)
+  if #fixes < 4 then return nil end
+  local a, b = trilaterate(fixes[1].pos, fixes[1].dist, fixes[2].pos, fixes[2].dist, fixes[3].pos, fixes[3].dist)
+  if not a then return nil end
+  -- the fourth host's distance picks the right one (distances are whole blocks)
+  local function err(p) return math.abs(len(sub(p, fixes[4].pos)) - fixes[4].dist) end
+  local p = (not b or err(a) <= err(b)) and a or b
+  return math.floor(p[1] + 0.5), math.floor(p[2] + 0.5), math.floor(p[3] + 0.5)
+end
+
 -- ── network ────────────────────────────────────────────────────────────
 -- http.get(url): waits for the answer; returns body, status or nil, reason
 function http.get(url)

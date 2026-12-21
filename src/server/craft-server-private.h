@@ -39,6 +39,9 @@ typedef struct _CraftGlobalNet CraftGlobalNet;
  * One player in the world.  Created by the global tick when a HELLO is
  * accepted, then owned by its region's thread during region ticks.
  */
+/* container_vehicle when the open window is the player's pocket computer (0.39) */
+#define CRAFT_CONTAINER_POCKET (G_MAXUINT)
+
 struct _CraftSession
 {
 	guint          id;
@@ -95,7 +98,10 @@ struct _CraftSession
 	gdouble           vehicle_credit[3]; /* what the driver may still cover: blocks across, up, down */
 	gdouble           vehicle_coast;     /* blocks an empty tank may still roll */
 	guint64           vehicle_crash_tick; /* the region tick of the last impact taken from the driver */
-	guint             container_vehicle; /* the open window is this vehicle's cargo box (0: a block's) */
+	guint             container_vehicle; /* the open window is this vehicle's cargo box (0: a block's;
+	                                        CRAFT_CONTAINER_POCKET: the pocket computer's screen) */
+	CraftComputer    *pocket;        /* (owned) (nullable) the pocket computer running (craft-pocket.c, 0.39) */
+	GObject          *pocket_host;   /* (owned) (nullable) its host: this player */
 	guint             portal_ticks;  /* ticks stood in a portal (craft-portals.c) */
 	guint             portal_cooldown;
 	gboolean          portal_pending; /* travelled: waiting at @portal_target for the ground */
@@ -305,6 +311,9 @@ struct _CraftServer
 	GAsyncQueue            *net_events;    /* NetEvent (websocket events), http thread → global tick */
 	GHashTable             *sockets;       /* http thread only: (computer << 32 | id) → WsConn */
 	gint                    modem_range;
+	gint                    radio_mast_range;  /* blocks each antenna mast adds (0.39) */
+	gint                    radio_max_range;   /* the farthest a radio reaches */
+	gint                    pocket_radio_range; /* a pocket computer's own radio */
 	GMutex                  http_lock;
 	GThread                *http_thread;   /* (nullable) started on first request */
 	GMainContext           *http_context;
@@ -540,6 +549,24 @@ CraftBlockEntity *craft_region_block_entity_at (CraftTickRegion *region,
                                               gint               x,
                                               gint               y,
                                               gint               z);
+void         craft_server_claim_computer_id  (CraftServer       *self,
+                                              CraftComputer     *computer,
+                                              gint64             key);
+void         craft_server_release_computer_id (CraftServer      *self,
+                                              CraftComputer     *computer,
+                                              gint64             key);
+void         craft_pocket_use                (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_pocket_session_tick       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_pocket_session_left       (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_region_adopt_computer_id  (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftComputer     *computer,
+                                              guint32            id);
 CraftBlockEntity *craft_region_ensure_block_entity (CraftServer *self,
                                               CraftTickRegion   *region,
                                               gint               x,
@@ -629,6 +656,7 @@ void         craft_computer_net_deliver      (CraftServer       *self);
 void         craft_computer_net_transmit     (CraftServer       *self,
                                               guint32            sender,
                                               const gint        *pos,
+                                              gint               range,
                                               guint              channel,
                                               guint              reply,
                                               const gchar       *message);
@@ -835,6 +863,10 @@ gboolean     craft_trade_interact            (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               CraftEntity       *entity);
+gboolean     craft_monitor_touch             (CraftMonitor      *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *eye,
+                                              const gdouble     *dir);
 void         craft_player_open_block         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,

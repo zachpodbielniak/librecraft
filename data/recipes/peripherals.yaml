@@ -1,0 +1,15 @@
+# Computer peripherals (0.39; docs/computers/peripherals.org): disk drives
+# and floppies, monitors, speakers, radios and their masts, cable networks,
+# pocket computers.
+recipes:
+  - { type: shaped, pattern: ["III", "ICI", "IRI"], key: { I: iron_ingot, C: circuit_board, R: rubber }, result: disk_drive }
+  - { type: shaped, pattern: ["PPP", "PCP"], key: { P: plastic, C: copper_ingot }, result: floppy_disk, count: 2 }
+  - { type: shaped, pattern: ["III", "IGI", "III"], key: { I: iron_ingot, G: glass }, result: monitor }
+  - { type: shaped, pattern: ["GGG", "GCG", "GGG"], key: { G: gold_ingot, C: monitor }, result: advanced_monitor, count: 1 }
+  - { type: shaped, pattern: ["PPP", "PCP", "PRP"], key: { P: "#planks", C: circuit_board, R: copper_ingot }, result: speaker }
+  - { type: shaped, pattern: ["III", "ICI", "IBI"], key: { I: iron_ingot, C: circuit_board, B: battery_cell }, result: radio }
+  - { type: shaped, pattern: ["CRC"], key: { C: circuit_board, R: radio }, result: radio_relay }
+  - { type: shaped, pattern: ["I", "I", "I"], key: { I: steel_ingot }, result: antenna_mast, count: 4 }
+  - { type: shaped, pattern: ["PCP"], key: { P: plastic, C: copper_ingot }, result: network_cable, count: 8 }
+  - { type: shaped, pattern: ["PCP", "PNP"], key: { P: plastic, C: circuit_board, N: network_cable }, result: network_adapter }
+  - { type: shaped, pattern: ["GCG", "IBI", "IRI"], key: { G: glass, C: computer, I: iron_ingot, B: battery_cell, R: radio }, result: pocket_computer }

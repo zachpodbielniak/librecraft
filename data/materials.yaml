@@ -170,3 +170,13 @@ materials:
   traffic_cone: { hardness: 0, resistance: 0.5 }
   barricade: { hardness: 0.5, tool: axe, resistance: 2 }
   jersey_barrier: { hardness: 4.0, tool: pickaxe, tier: 1, resistance: 12 }
+  # 0.39: computer peripherals
+  disk_drive: { hardness: 2, tool: pickaxe, resistance: 4 }
+  monitor: { hardness: 2, tool: pickaxe, resistance: 4 }
+  advanced_monitor: { hardness: 2, tool: pickaxe, resistance: 4 }
+  speaker: { hardness: 1.5, tool: axe, resistance: 3 }
+  radio: { hardness: 2, tool: pickaxe, resistance: 4 }
+  radio_relay: { hardness: 2, tool: pickaxe, resistance: 4 }
+  antenna_mast: { hardness: 2, tool: pickaxe, resistance: 6 }
+  network_cable: { hardness: 0.5, resistance: 1 }
+  network_adapter: { hardness: 1.5, tool: pickaxe, resistance: 3 }

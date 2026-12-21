@@ -141,3 +141,8 @@ items:
   - { name: wire_spool, kind: material, stack: 16, color: "#b87333", icon: 113 }
   # 0.37: traders' money (from trade only)
   - { name: coin, kind: material, stack: 64, color: "#e2b33c", icon: 114 }
+  # 0.39: computer peripherals (docs/computers/peripherals.org).  A
+  # floppy's id (its files in <world>/disks/) and a pocket computer's
+  # computer id live in the stack's data, so they are never stacked.
+  - { name: floppy_disk, kind: material, stack: 1, color: "#2e4a7d", icon: 115 }
+  - { name: pocket_computer, kind: material, stack: 1, color: "#c4c7c9", icon: 116 }

@@ -302,6 +302,10 @@ Programmable in-game computers. Programs run on the server in a sandbox with not
 - =server.computers.max_disk= (integer, 0 to 1073741824, default =2097152=) :: Bytes of files one computer may store.
 - =server.computers.max_per_player= (integer, 0 to 100000, default =0=) :: Running computers one player may own; 0 is unlimited.
 - =server.computers.modem_range= (integer, 0 to 100000, default =64=) :: How far, in blocks, a computer's modem message reaches other computers.
+- =server.computers.radio_mast_range= (integer, 0 to 100000, default =48=) :: Blocks each antenna mast stacked on a radio adds to its range (0.39). A radio also reaches 2 blocks further for every block its antenna's top is above sea level (y 64); storms halve the range, rain and snow take 15%.
+- =server.computers.radio_max_range= (integer, 0 to 1000000, default =2048=) :: The farthest, in blocks, any radio reaches however tall its antenna (0.39).
+- =server.computers.pocket_radio_range= (integer, 0 to 100000, default =128=) :: Blocks a pocket computer's own radio reaches (0.39), for its modem and gps.
+- =server.computers.floppy_size= (integer, 4096 to 1073741824, default =262144=) :: Bytes of files one floppy disk holds (0.39). A disk's files are kept in the world's disks/ folder under its id.
 
 *** =server.computers.capabilities=
 

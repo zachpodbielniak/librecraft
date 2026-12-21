@@ -147,6 +147,7 @@ static const gchar *const track_names[N_TRACKS] = { "day", "caves", "industry", 
 
 struct _CraftClientAudio
 {
+	GHashTable *named;   /* name → Sound* (owned), sounds the server names (SOUND, 0.39) */
 	Sound    sounds[CRAFT_N_SOUNDS][VOICES];
 	gboolean have[CRAFT_N_SOUNDS];
 	guint    next[CRAFT_N_SOUNDS];
@@ -414,6 +415,7 @@ craft_client_audio_shutdown(
 
 	if (au == NULL)
 		return;
+	g_clear_pointer(&au->named, g_hash_table_unref);
 	for (i = 0; i < CRAFT_N_SOUNDS; i++)
 	{
 		if (!au->have[i])
@@ -482,6 +484,75 @@ craft_client_audio_play(
 	/* a little pitch spread keeps repeats (steps, digs) from sounding canned */
 	SetSoundPitch(s, 0.92f + 0.16f * (gfloat)g_random_double());
 	PlaySound(s);
+}
+
+static void
+named_sound_free(
+	gpointer data
+){
+	Sound *s = data;
+
+	if (IsSoundValid(*s))
+		UnloadSound(*s);
+	g_free(s);
+}
+
+/**
+ * craft_client_audio_play_named:
+ * @self: a client
+ * @name: a sound file under data/sounds, without ".ogg"
+ * @pos: (nullable) (array fixed-size=3): where it plays
+ * @pitch: 1 as recorded
+ *
+ * Plays a sound the server names (a speaker's note, SOUND packets): each
+ * name is loaded the first time it is heard and kept.  A name that is not
+ * a plain word, or has no file, plays nothing.
+ */
+void
+craft_client_audio_play_named(
+	CraftClient   *self,
+	const gchar   *name,
+	const gdouble *pos,
+	gdouble        pitch
+){
+	CraftClientAudio *au = self->audio;
+	Sound *s;
+	const gchar *p;
+	gfloat gain;
+	gfloat pan;
+
+	if (au == NULL || name == NULL || *name == '\0' || strlen(name) > 48 || !isfinite(pitch))
+		return;
+	/* Fix: CWE-22 - the server names a file: only plain words, never a path */
+	for (p = name; *p != '\0'; p++)
+		if (!g_ascii_islower(*p) && !g_ascii_isdigit(*p) && *p != '_')
+			return;
+	if (au->named == NULL)
+		au->named = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, named_sound_free);
+	s = g_hash_table_lookup(au->named, name);
+	if (s == NULL)
+	{
+		g_autofree gchar *file = g_strconcat(name, ".ogg", NULL);
+		g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "sounds", file, NULL);
+
+		/* at most a few hundred names: a server cannot make us load without end */
+		if (g_hash_table_size(au->named) >= 256)
+			return;
+		s = g_new0(Sound, 1);
+		if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
+			*s = LoadSound(path);
+		g_hash_table_insert(au->named, g_strdup(name), s);
+	}
+	if (!IsSoundValid(*s))
+		return;
+	place(self, pos, EFFECT_RANGE, &gain, &pan);
+	gain *= volume_of(self, "client.audio.effects_volume");
+	if (gain <= 0.001f)
+		return;
+	SetSoundVolume(*s, gain);
+	SetSoundPan(*s, pan);
+	SetSoundPitch(*s, (gfloat)CLAMP(pitch, 0.25, 4.0));
+	PlaySound(*s);
 }
 
 /*

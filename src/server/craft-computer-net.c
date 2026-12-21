@@ -70,10 +70,21 @@ typedef struct
 {
 	guint32  sender;
 	gint     pos[3];
+	gint     range;      /* how far the sender reaches (its radio's, 0.39) */
 	guint    channel;
 	guint    reply;
 	gchar   *message;
 } ModemMessage;
+
+/* a place a message goes out from: its sender, or a relay that heard it (0.39) */
+typedef struct
+{
+	gint pos[3];
+	gint range;
+} Transmitter;
+
+/* relays a message passes through, at most */
+#define RELAY_HOPS (4)
 
 typedef struct
 {
@@ -297,6 +308,9 @@ craft_computer_net_init(
 	self->net_events = g_async_queue_new_full(net_event_free);
 	self->sockets = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, ws_conn_free);
 	self->modem_range = (gint)craft_config_get_int(self->config, "server.computers.modem_range");
+	self->radio_mast_range = (gint)craft_config_get_int(self->config, "server.computers.radio_mast_range");
+	self->radio_max_range = (gint)craft_config_get_int(self->config, "server.computers.radio_max_range");
+	self->pocket_radio_range = (gint)craft_config_get_int(self->config, "server.computers.pocket_radio_range");
 }
 
 static gpointer
@@ -354,6 +368,7 @@ craft_computer_net_transmit(
 	CraftServer *self,
 	guint32      sender,
 	const gint  *pos,
+	gint         range,
 	guint        channel,
 	guint        reply,
 	const gchar *message
@@ -370,6 +385,7 @@ craft_computer_net_transmit(
 	m = g_new0(ModemMessage, 1);
 	m->sender = sender;
 	memcpy(m->pos, pos, sizeof(m->pos));
+	m->range = MAX(range, self->modem_range);
 	m->channel = channel;
 	m->reply = reply;
 	m->message = g_strdup(message);
@@ -390,40 +406,144 @@ each_computer(
 		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
 		GHashTableIter iter;
 		gpointer v;
+		guint k;
 
 		g_hash_table_iter_init(&iter, r->block_entities);
 		while (g_hash_table_iter_next(&iter, NULL, &v))
 			if (CRAFT_IS_COMPUTER(v))
 				fn(v, data);
+		/* the pocket computers its players carry (0.39) */
+		for (k = 0; k < r->sessions->len; k++)
+		{
+			CraftSession *s = g_ptr_array_index(r->sessions, k);
+
+			if (s->pocket != NULL)
+				fn(s->pocket, data);
+		}
 	}
 }
 
 typedef struct
 {
 	ModemMessage *m;
-	gint          range;
+	GArray       *from;   /* (element-type Transmitter) the sender, then the relays that repeat it */
 } Delivery;
 
+static gdouble
+distance(
+	const gint *a,
+	const gint *b
+){
+	return sqrt((gdouble)(a[0] - b[0]) * (a[0] - b[0]) + (gdouble)(a[1] - b[1]) * (a[1] - b[1]) +
+	            (gdouble)(a[2] - b[2]) * (a[2] - b[2]));
+}
+
+/*
+ * deliver_modem:
+ *
+ * A computer hears a message from the first transmitter (the sender,
+ * then relays in the order they repeated it) whose signal reaches it: as
+ * far as the transmitter's range, or its own radio's when that is longer
+ * (a tall antenna hears far).  The distance it is told is to that
+ * transmitter, so gps works out a relay's position, not the sender's.
+ */
 static void
 deliver_modem(
 	CraftComputer *c,
 	gpointer       data
 ){
 	Delivery *d = data;
-	gint x;
-	gint y;
-	gint z;
-	gdouble dist;
+	gint at[3];
+	gint hears;
+	guint i;
 
 	if (craft_computer_get_id(c) == d->m->sender || !craft_computer_modem_is_open(c, d->m->channel))
 		return;
-	craft_computer_get_position(c, &x, &y, &z);
-	dist = sqrt((gdouble)(x - d->m->pos[0]) * (x - d->m->pos[0]) + (gdouble)(y - d->m->pos[1]) * (y - d->m->pos[1]) +
-	            (gdouble)(z - d->m->pos[2]) * (z - d->m->pos[2]));
-	if (dist > d->range)
+	craft_computer_get_position(c, &at[0], &at[1], &at[2]);
+	hears = craft_computer_get_radio_range(c);
+	for (i = 0; i < d->from->len; i++)
+	{
+		const Transmitter *t = &g_array_index(d->from, Transmitter, i);
+		gdouble dist = distance(at, t->pos);
+
+		if (dist > MAX(t->range, hears))
+			continue;
+		craft_computer_queue_event(c, g_variant_new_parsed("('modem_message', [<%u>, <%u>, <%s>, <%i>])", d->m->channel,
+		                                                   d->m->reply, d->m->message, (gint32)floor(dist)));
 		return;
-	craft_computer_queue_event(c, g_variant_new_parsed("('modem_message', [<%u>, <%u>, <%s>, <%i>])", d->m->channel,
-	                                                   d->m->reply, d->m->message, (gint32)floor(dist)));
+	}
+}
+
+/* every radio relay of every region (regions are idle) */
+static GArray *
+all_relays(
+	CraftServer *self
+){
+	GArray *out = g_array_new(FALSE, FALSE, sizeof(Transmitter));
+	guint i;
+
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+		GHashTableIter iter;
+		gpointer v;
+
+		g_hash_table_iter_init(&iter, r->block_entities);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			if (CRAFT_IS_RADIO(v) && craft_radio_is_relay(CRAFT_RADIO(v)))
+			{
+				Transmitter t;
+
+				craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(v), &t.pos[0], &t.pos[1], &t.pos[2]);
+				t.range = craft_radio_get_range(CRAFT_RADIO(v));
+				g_array_append_val(out, t);
+			}
+	}
+	return out;
+}
+
+/*
+ * transmitters:
+ *
+ * Where @m goes out from: its sender, then every relay one of those
+ * reaches (each relay repeats it once, at most RELAY_HOPS deep).
+ */
+static GArray *
+transmitters(
+	ModemMessage *m,
+	GArray       *relays
+){
+	GArray *from = g_array_new(FALSE, FALSE, sizeof(Transmitter));
+	g_autofree gboolean *used = g_new0(gboolean, relays->len + 1);
+	guint level_start = 0;
+	guint hop;
+	Transmitter first;
+
+	memcpy(first.pos, m->pos, sizeof(first.pos));
+	first.range = m->range;
+	g_array_append_val(from, first);
+	for (hop = 0; hop < RELAY_HOPS; hop++)
+	{
+		guint level_end = from->len;
+		guint i;
+		guint j;
+
+		for (i = level_start; i < level_end; i++)
+			for (j = 0; j < relays->len; j++)
+			{
+				const Transmitter *r = &g_array_index(relays, Transmitter, j);
+				Transmitter t = g_array_index(from, Transmitter, i);
+
+				if (used[j] || distance(t.pos, r->pos) > MAX(t.range, r->range))
+					continue;
+				used[j] = TRUE;
+				g_array_append_val(from, *r);
+			}
+		if (from->len == level_end)
+			break;
+		level_start = level_end;
+	}
+	return from;
 }
 
 typedef struct
@@ -504,10 +624,18 @@ craft_computer_net_deliver(
 	NetEvent *e;
 	guint n;
 
+	g_autoptr(GArray) relays = NULL;
+
 	for (n = 0; n < 1024 && (m = g_async_queue_try_pop(self->modem_queue)) != NULL; n++)
 	{
-		Delivery d = { m, self->modem_range };
+		g_autoptr(GArray) from = NULL;
+		Delivery d;
 
+		if (relays == NULL)
+			relays = all_relays(self);
+		from = transmitters(m, relays);
+		d.m = m;
+		d.from = from;
 		each_computer(self, deliver_modem, &d);
 		modem_message_free(m);
 	}

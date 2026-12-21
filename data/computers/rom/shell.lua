@@ -1,8 +1,8 @@
 -- librecraft shell
 --
--- Commands: help, ls, cat, write <file>, rm <path>, mkdir <path>, clear,
--- id, peripherals, info <side>, on <side>, off <side>, lua, reboot,
--- shutdown.  "= <expression>" evaluates Lua and prints the result.  Any
+-- Commands: help, ls, cat, write <file>, rm <path>, mkdir <path>,
+-- cp <from> <to>, clear, id, peripherals, info <side>, on <side>,
+-- off <side>, label [text], eject, lua, reboot, shutdown.  "= <expression>" evaluates Lua and prints the result.  Any
 -- other word runs rom/programs/<word>.lua or <word>.lua from the
 -- computer's own files.
 
@@ -26,8 +26,8 @@ local function words(line)
 end
 
 function commands.help()
-  print("help ls cat write rm mkdir clear id")
-  print("peripherals info on off lua reboot shutdown")
+  print("help ls cat write rm mkdir cp clear id")
+  print("peripherals info on off label eject lua reboot shutdown")
   print("= <lua expression>   programs: " .. table.concat(fs.list("rom/programs"), " "))
 end
 
@@ -74,6 +74,38 @@ function commands.mkdir(path)
   if not path then print("mkdir <path>"); return end
   local ok, err = fs.makeDir(path)
   if not ok then print(err) end
+end
+
+-- cp <from> <to>: copies a file (to and from a floppy: cp prog.lua disk/prog.lua)
+function commands.cp(from, to)
+  if not from or not to then print("cp <from> <to>"); return end
+  local ok, err = fs.copy(from, to)
+  if not ok then print(err) end
+end
+commands.copy = commands.cp
+
+-- the first disk drive this computer reaches
+local function drive()
+  local name = peripheral.find("disk_drive")
+  if not name then print("No disk drive."); return nil end
+  return name
+end
+
+-- label [text]: shows (or sets) the floppy's label
+function commands.label(...)
+  local name = drive()
+  if not name then return end
+  local text = table.concat({ ... }, " ")
+  if text == "" then
+    print(peripheral.call(name, "getDiskLabel") or "(no label)")
+  else
+    peripheral.call(name, "setDiskLabel", text)
+  end
+end
+
+function commands.eject()
+  local name = drive()
+  if name then peripheral.call(name, "ejectDisk") end
 end
 
 function commands.clear()

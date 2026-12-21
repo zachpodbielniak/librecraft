@@ -219,6 +219,7 @@ G_DECLARE_FINAL_TYPE(CraftComputer, craft_computer, CRAFT, COMPUTER, CraftBlockE
  * @native_cache: (nullable) (type filename): where crispy runtimes put
  *   compiled programs
  * @needs_power: a computer runs only while powered (server.computers.need_power)
+ * @floppy: bytes of files a floppy disk holds (0.39)
  *
  * What the server allows one computer.
  */
@@ -234,6 +235,7 @@ typedef struct
 	const gchar *shared_dir;
 	const gchar *native_cache;
 	gboolean     needs_power;
+	gsize        floppy;
 } CraftComputerLimits;
 
 /**
@@ -516,6 +518,22 @@ craft_computer_get_position(
 	gint          *x,
 	gint          *y,
 	gint          *z
+);
+
+void
+craft_computer_set_radio_base(
+	CraftComputer *self,
+	gint           range
+);
+
+gint
+craft_computer_get_radio_range(
+	CraftComputer *self
+);
+
+CraftEntityTick *
+craft_computer_get_tick(
+	CraftComputer *self
 );
 
 void

@@ -741,5 +741,9 @@ craft_block_entity_new_for_block(
 		return craft_computer_new(items);
 	if (g_strcmp0(block, "trade_stall") == 0)
 		return craft_trade_stall_new();
+	/* disk drives, monitors, speakers, radios, adapters (0.39) */
+	e = craft_peripheral_new_for_block(block, items);
+	if (e != NULL)
+		return e;
 	return craft_machine_new_for_block(block, items, smelting);
 }

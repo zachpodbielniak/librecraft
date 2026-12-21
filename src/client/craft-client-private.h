@@ -287,6 +287,7 @@ struct _CraftClient
 	CraftVehicleState       tstate;          /* where the local physics has that trailer */
 	GArray                 *spot_ids;        /* (element-type guint) the beams' spot lights this frame (craft-client-floodlights.c) */
 	GArray                 *wires;           /* (element-type CraftClientWire) overhead spans (craft-client-wires.c, 0.36) */
+	GHashTable             *monitors;        /* (nullable) monitor walls by their corner (craft-client-monitors.c, 0.39) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
 	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
 	gboolean                vivid;           /* client.graphics.palette is vivid (craft-client-palette.c) */
@@ -600,6 +601,16 @@ void     craft_client_handle_chat_input(CraftClient     *self);
 void     craft_client_wires_packet  (CraftClient *self,
                                      GVariant    *body);
 void     craft_client_wires_reset   (CraftClient *self);
+void     craft_client_monitors_packet   (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_monitors_update   (CraftClient *self);
+void     craft_client_monitors_draw     (CraftClient *self);
+void     craft_client_monitors_reset    (CraftClient *self);
+void     craft_client_monitors_shutdown (CraftClient *self);
+void     craft_client_audio_play_named  (CraftClient   *self,
+                                         const gchar   *name,
+                                         const gdouble *pos,
+                                         gdouble        pitch);
 void     craft_client_wires_shutdown(CraftClient *self);
 void     craft_client_wires_draw    (CraftClient *self);
 

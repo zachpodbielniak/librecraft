@@ -199,19 +199,29 @@ craft_disk_drive_tick(
 	if (self->world_dir == NULL || craft_item_stack_is_empty(st) || st->item != self->floppy || st->data != 0)
 		return;
 
-	/* a blank floppy: give it an id no disk has yet (its folder does not exist) */
-	do
+	/* a blank floppy: give it an id no disk has yet (its folder does not exist).
+	 * Fix: CWE-835 - a full or read-only disk made this loop forever; a few
+	 * tries, then the floppy stays blank (and is tried again next tick) */
 	{
-		g_autofree gchar *dir = NULL;
+		guint tries;
+		gboolean made = FALSE;
 
-		id = g_random_int();
-		if (id == 0)
-			continue;
-		dir = disk_dir(self->world_dir, id);
-		if (!g_file_test(dir, G_FILE_TEST_EXISTS) && g_mkdir_with_parents(dir, 0755) == 0)
-			break;
+		for (tries = 0, id = 0; tries < 8 && !made; tries++)
+		{
+			g_autofree gchar *dir = NULL;
+
+			id = g_random_int();
+			if (id == 0)
+				continue;
+			dir = disk_dir(self->world_dir, id);
+			made = !g_file_test(dir, G_FILE_TEST_EXISTS) && g_mkdir_with_parents(dir, 0755) == 0;
+		}
+		if (!made)
+		{
+			g_warning("disk drive: cannot make a folder for a new floppy in %s", self->world_dir);
+			return;
+		}
 	}
-	while (TRUE);
 	named = *st;
 	named.data = id;
 	craft_inventory_set(inv, 0, &named);
@@ -287,14 +297,18 @@ craft_disk_drive_call(
 		else
 		{
 			g_autofree gchar *label = arg_string(args, 0);
+			const gchar *c;
+			gboolean control = FALSE;
 
 			if (label == NULL || *label == '\0')
 			{
 				g_remove(path);
 				return NULL;
 			}
-			/* Fix: CWE-20 - a label is one short line of text */
-			if (strlen(label) > 32 || !g_utf8_validate(label, -1, NULL) || strchr(label, '\n') != NULL)
+			/* Fix: CWE-20 / CWE-150 - a label is one short line of printable text */
+			for (c = label; *c != '\0'; c++)
+				control = control || (guchar)*c < 32 || (guchar)*c == 127;
+			if (strlen(label) > 32 || !g_utf8_validate(label, -1, NULL) || control)
 			{
 				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "a label is one line of up to 32 bytes");
 				return NULL;
@@ -393,6 +407,10 @@ typedef struct
 #define WALL_CHECK_TICKS  (20)
 #define RESEND_TICKS      (100)
 #define SEND_MIN_TICKS    (2)
+/* Fix: CWE-400 / CWE-770 - a large wall's picture is up to 60 KB: it goes
+ * out less often the larger it is (two ticks a 1000 cells, at least
+ * SEND_MIN_TICKS), so an animated wall cannot flood its players */
+#define SEND_CELLS_PER_TICK (500u)
 
 struct _CraftMonitor
 {
@@ -636,7 +654,8 @@ craft_monitor_tick(
 		self->check--;
 
 	/* 2. the wall's picture goes out when it changed, and now and then for players arriving */
-	if (self->is_origin && ((self->dirty && self->ticks >= self->sent_at + SEND_MIN_TICKS) ||
+	if (self->is_origin &&
+	    ((self->dirty && self->ticks >= self->sent_at + MAX(SEND_MIN_TICKS, self->cells->len / SEND_CELLS_PER_TICK)) ||
 	                        self->ticks >= self->sent_at + RESEND_TICKS))
 	{
 		send_near(ctx->region, x, y, z, monitor_packet(self, FALSE));
@@ -766,9 +785,12 @@ craft_monitor_call(
 	}
 	if (g_strcmp0(method, "setCursorPos") == 0)
 	{
-		/* 1-based, as programs count */
-		self->cx = (gint)CLAMP(arg_number(args, 0, 1.0), -1e6, 1e6) - 1;
-		self->cy = (gint)CLAMP(arg_number(args, 1, 1.0), -1e6, 1e6) - 1;
+		/* 1-based, as programs count; Fix: CWE-681 - NaN never reaches a cast */
+		gdouble cx = arg_number(args, 0, 1.0);
+		gdouble cy = arg_number(args, 1, 1.0);
+
+		self->cx = (gint)(isfinite(cx) ? CLAMP(cx, -1e6, 1e6) : 1.0) - 1;
+		self->cy = (gint)(isfinite(cy) ? CLAMP(cy, -1e6, 1e6) : 1.0) - 1;
 		return NULL;
 	}
 	if (g_strcmp0(method, "getCursorPos") == 0)
@@ -804,7 +826,8 @@ craft_monitor_call(
 		return g_variant_ref_sink(g_variant_new_double(self->scale));
 	if (g_strcmp0(method, "scroll") == 0)
 	{
-		gint n = (gint)CLAMP(arg_number(args, 0, 1.0), -1000.0, 1000.0);
+		gdouble nd = arg_number(args, 0, 1.0);
+		gint n = (gint)(isfinite(nd) ? CLAMP(nd, -1000.0, 1000.0) : 0.0);
 		g_autoptr(GArray) old = g_array_copy(self->cells);
 		gint r;
 		gint c;

@@ -85,6 +85,12 @@ typedef struct
 
 /* relays a message passes through, at most */
 #define RELAY_HOPS (4)
+/* Fix: CWE-400 - finding the relays that pass a message on looks at every
+ * relay for every transmitter: relays considered at all, and transmitters a
+ * message may reach, are capped, and messages from the same place share
+ * their transmitter list within one delivery pass */
+#define RELAYS_MAX        (256)
+#define TRANSMITTERS_MAX  (64)
 
 typedef struct
 {
@@ -489,7 +495,7 @@ all_relays(
 		gpointer v;
 
 		g_hash_table_iter_init(&iter, r->block_entities);
-		while (g_hash_table_iter_next(&iter, NULL, &v))
+		while (g_hash_table_iter_next(&iter, NULL, &v) && out->len < RELAYS_MAX)
 			if (CRAFT_IS_RADIO(v) && craft_radio_is_relay(CRAFT_RADIO(v)))
 			{
 				Transmitter t;
@@ -534,7 +540,7 @@ transmitters(
 				const Transmitter *r = &g_array_index(relays, Transmitter, j);
 				Transmitter t = g_array_index(from, Transmitter, i);
 
-				if (used[j] || distance(t.pos, r->pos) > MAX(t.range, r->range))
+				if (used[j] || from->len >= TRANSMITTERS_MAX || distance(t.pos, r->pos) > MAX(t.range, r->range))
 					continue;
 				used[j] = TRUE;
 				g_array_append_val(from, *r);
@@ -625,15 +631,22 @@ craft_computer_net_deliver(
 	guint n;
 
 	g_autoptr(GArray) relays = NULL;
+	g_autoptr(GHashTable) routes = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_array_unref);
 
 	for (n = 0; n < 1024 && (m = g_async_queue_try_pop(self->modem_queue)) != NULL; n++)
 	{
-		g_autoptr(GArray) from = NULL;
+		g_autofree gchar *key = g_strdup_printf("%d,%d,%d,%d", m->pos[0], m->pos[1], m->pos[2], m->range);
+		GArray *from;
 		Delivery d;
 
 		if (relays == NULL)
 			relays = all_relays(self);
-		from = transmitters(m, relays);
+		from = g_hash_table_lookup(routes, key);
+		if (from == NULL)
+		{
+			from = transmitters(m, relays);
+			g_hash_table_insert(routes, g_steal_pointer(&key), from);
+		}
 		d.m = m;
 		d.from = from;
 		each_computer(self, deliver_modem, &d);

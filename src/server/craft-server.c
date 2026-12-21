@@ -2224,8 +2224,9 @@ drop_players(
 			craft_player_return_grid(self, s->region, s);
 			/* their seat is free again */
 			craft_vehicles_session_left(self, s->region, s);
-			craft_pocket_session_left(self, s);
 		}
+		/* its pocket computer stops and lets its id go, region or not */
+		craft_pocket_session_left(self, s);
 		craft_session_save(s, self->world_dir, self->items);
 		g_message("%s left (%s)", s->name, s->kick != NULL ? s->kick : "disconnected");
 		/* anyone who could see it is told it is gone */

@@ -29,6 +29,7 @@
 #define CELL_H      (12)      /* and down */
 #define DRAW_RANGE  (96.0)    /* blocks from the camera */
 #define MAX_WALLS   (512u)
+#define MAX_TEXTURES (48u)    /* walls drawn into textures at once: a server cannot exhaust video memory */
 #define FACE_OFFSET (0.002f)  /* in front of the face, so the screen tile never shows through */
 
 /* the 16 colours monitors use (0 white ... 15 black, as programs number them) */
@@ -236,9 +237,11 @@ craft_client_monitors_update(
 ){
 	GHashTableIter iter;
 	gpointer v;
+	guint textures = 0;
 
 	if (self->monitors == NULL)
 		return;
+	/* 1. walls gone; textures of walls out of range given back */
 	g_hash_table_iter_init(&iter, self->monitors);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
@@ -250,8 +253,27 @@ craft_client_monitors_update(
 			g_hash_table_iter_remove(&iter);
 			continue;
 		}
-		if (w->dirty && d <= DRAW_RANGE)
-			render_wall(w);
+		if (w->has_tex && d > DRAW_RANGE)
+		{
+			UnloadRenderTexture(w->tex);
+			w->has_tex = FALSE;
+			w->dirty = TRUE;
+		}
+		if (w->has_tex)
+			textures++;
+	}
+	/* 2. changed pictures in range, a texture each up to MAX_TEXTURES */
+	g_hash_table_iter_init(&iter, self->monitors);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Wall *w = v;
+		gdouble d = hypot(w->origin[0] + 0.5 - self->pos[0], w->origin[2] + 0.5 - self->pos[2]);
+
+		if (!w->dirty || d > DRAW_RANGE || (!w->has_tex && textures >= MAX_TEXTURES))
+			continue;
+		if (!w->has_tex)
+			textures++;
+		render_wall(w);
 	}
 }
 

@@ -932,3 +932,54 @@ craft_power_surge(
 		g->dirty = TRUE;
 	return opened + burn->len;
 }
+
+/**
+ * craft_power_grid_summarize: (skip)
+ * @self: the server
+ * @region: an idle region (the global tick owns it between region ticks)
+ * @out: (element-type CraftPortalPower): where to add its networks
+ * @max: add no more than this many in all
+ *
+ * Copies what the last solve found for each of the region's networks with
+ * a device on it (bare wire is left out), for the web portal (0.36).
+ */
+void
+craft_power_grid_summarize(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	GPtrArray       *out,
+	guint            max
+){
+	CraftPowerGrid *g = region->power;
+	guint i;
+
+	(void)self;
+	if (g == NULL)
+		return;
+	for (i = 0; i < g->networks->len && out->len < max; i++)
+	{
+		Network *n = g_ptr_array_index(g->networks, i);
+		CraftPortalPower *p;
+		gint64 key;
+
+		if (n->nodes->len == 0 || n->conductors->len == 0)
+			continue;
+		p = g_new0(CraftPortalPower, 1);
+		p->label = g_strdup(n->wire != NULL && n->wire->label != NULL ? n->wire->label : "wire");
+		p->dc = (n->wire != NULL && n->wire->current == CRAFT_POWER_DC);
+		p->voltage = n->report.voltage;
+		p->supply = n->report.supply;
+		p->demand = n->report.demand;
+		p->delivered = n->report.delivered;
+		p->loss = n->report.loss;
+		p->current = n->report.current;
+		p->ampacity = n->mixed.ampacity;
+		p->fault = (n->report.fault != CRAFT_POWER_FAULT_NONE) ? g_strdup(craft_power_fault_to_string(n->report.fault)) : NULL;
+		p->overloaded = n->report.overloaded;
+		p->conductors = n->conductors->len;
+		p->devices = n->nodes->len;
+		key = g_array_index(n->conductors, gint64, 0);
+		craft_block_key_to_pos(key, &p->pos[0], &p->pos[1], &p->pos[2]);
+		g_ptr_array_add(out, p);
+	}
+}

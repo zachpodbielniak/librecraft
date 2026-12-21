@@ -890,7 +890,7 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 14"));   /* up the whole chain */
+	g_assert_nonnull(strstr(text, "format: 15"));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
@@ -994,7 +994,7 @@ test_real_v11_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 14"));
+	g_assert_nonnull(strstr(text, "format: 15"));
 	g_clear_pointer(&text, g_free);
 	/* saved with the world: an empty list */
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
@@ -1029,7 +1029,7 @@ test_real_v12_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 14"));
+	g_assert_nonnull(strstr(text, "format: 15"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(networks, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1065,7 +1065,7 @@ test_real_v13_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 14"));
+	g_assert_nonnull(strstr(text, "format: 15"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1074,6 +1074,52 @@ test_real_v13_world(void)
 	g_assert_null(strstr(text, "towed-by"));
 	g_assert_null(strstr(text, "lights: true"));
 	g_assert_null(strstr(text, "uid: -5"));
+	rm_rf(root);
+}
+
+/*
+ * a real format 14 world (0.35): networks.yaml without poles or spans opens
+ * as 15; spans with an end that is no pole, too long, or doubled are
+ * dropped, the good one kept through a save
+ */
+static void
+test_real_v14_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v14w", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *nets = g_build_filename(world, "networks.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 14\nname: \"v14w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-19T00:00:00Z\"\nversion: \"0.35.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "networks.yaml",
+	           "power:\n  []\npipe:\n  []\nportals:\n  []\n"
+	           "poles:\n  - [0, 70, 0]\n  - [10, 70, 0]\n  - [40, 70, 0]\n"
+	           "spans:\n"
+	           "  - [0, 70, 0, 10, 70, 0]\n"      /* good */
+	           "  - [10, 70, 0, 0, 70, 0]\n"      /* the same span again */
+	           "  - [10, 70, 0, 40, 70, 0]\n"     /* 30 blocks: too long */
+	           "  - [0, 70, 0, 5, 70, 5]\n"       /* no pole there */
+	           "  - [1, 2, 3]\n");                /* not a span */
+	write_file(world, "vehicles.yaml", "vehicles:\n  []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "format: 15"));
+	g_clear_pointer(&text, g_free);
+	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
+	g_test_message("%s", text);
+	g_assert_nonnull(strstr(text, "spans:\n  - [0, 70, 0, 10, 70, 0]\n"));
+	g_assert_null(strstr(text, "[10, 70, 0, 40, 70, 0]"));
+	g_assert_null(strstr(text, "5, 70, 5"));
+	g_assert_null(strstr(text, "[10, 70, 0, 0, 70, 0]"));
 	rm_rf(root);
 }
 
@@ -1198,5 +1244,6 @@ main(
 	g_test_add_func("/upgrade/hostile-vehicles", test_hostile_vehicles);
 	g_test_add_func("/upgrade/real-v12-world", test_real_v12_world);
 	g_test_add_func("/upgrade/real-v13-world", test_real_v13_world);
+	g_test_add_func("/upgrade/real-v14-world", test_real_v14_world);
 	return g_test_run();
 }

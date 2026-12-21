@@ -144,6 +144,8 @@ craft_region_broadcast_block_state(
 	}
 }
 
+static void broadcast_cells (CraftTickRegion *region, GArray *changes, CraftPacketType type);
+
 /**
  * craft_region_broadcast_block_states: (skip)
  * @region: the region
@@ -158,6 +160,33 @@ void
 craft_region_broadcast_block_states(
 	CraftTickRegion *region,
 	GArray          *changes
+){
+	broadcast_cells(region, changes, CRAFT_PACKET_BLOCK_STATES);
+}
+
+/**
+ * craft_region_broadcast_cell_fluids: (skip)
+ * @region: the region
+ * @changes: (element-type LrgVoxelFluidChange): changed waterlogged cells
+ *   (their new fluid and its state are sent; the box block stays)
+ *
+ * As craft_region_broadcast_block_states(), in CELL_FLUIDS packets (0.35.1).
+ */
+void
+craft_region_broadcast_cell_fluids(
+	CraftTickRegion *region,
+	GArray          *changes
+){
+	broadcast_cells(region, changes, CRAFT_PACKET_CELL_FLUIDS);
+}
+
+/* broadcast_cells: the changes of @changes in the chunks each player holds,
+ * as packets of @type with (x, y, z, id, state) entries */
+static void
+broadcast_cells(
+	CraftTickRegion *region,
+	GArray          *changes,
+	CraftPacketType  type
 ){
 	g_autofree gint64 *keys = NULL;
 	guint i;
@@ -186,8 +215,7 @@ craft_region_broadcast_block_states(
 			/* send a full packet, and the last one */
 			if (n > 0 && (j == changes->len || n == BLOCK_STATES_MAX))
 			{
-				g_autoptr(CraftPacket) packet = craft_packet_new(CRAFT_PACKET_BLOCK_STATES,
-				                                                 g_variant_new("(@a(iiiqq))", g_variant_builder_end(&b)));
+				g_autoptr(CraftPacket) packet = craft_packet_new(type, g_variant_new("(@a(iiiqq))", g_variant_builder_end(&b)));
 
 				craft_connection_send(s->conn, packet);
 				g_variant_builder_init(&b, G_VARIANT_TYPE("a(iiiqq)"));

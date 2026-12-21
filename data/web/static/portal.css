@@ -197,3 +197,15 @@ form.inline { display: inline; }
 	.map { min-height: 60vh; }
 	.bar { gap: 0.6rem; flex-wrap: wrap; }
 }
+
+/* the power page (0.36) */
+.power-table { width: 100%; border-collapse: collapse; margin-top: 0.9rem; font-variant-numeric: tabular-nums; }
+.power-table th { text-align: left; color: var(--muted); font-weight: 500; font-size: 0.8rem; }
+.power-table td, .power-table th { padding: 0.4rem 0.45rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.power-table tr.warn td:first-child { box-shadow: inset 3px 0 0 #f0c24b; }
+.power-table tr.bad td:first-child { box-shadow: inset 3px 0 0 #e5534b; }
+.power-table tr.ok td:first-child { box-shadow: inset 3px 0 0 #4fc3a1; }
+.power-table meter { width: 5rem; vertical-align: middle; }
+.power-table .fault { color: #e5534b; font-weight: 600; }
+.power-table .where, .power-table small { color: var(--muted); }
+.power-table .empty { color: var(--muted); text-align: center; padding: 1.2rem; }

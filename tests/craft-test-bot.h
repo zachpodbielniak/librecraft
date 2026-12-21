@@ -57,6 +57,9 @@ typedef struct
 	guchar           weather_season;
 	gdouble          weather_intensity;
 	guint            strikes;         /* LIGHTNING packets */
+	guint            wire_lists;      /* WIRES packets (0.36) */
+	guint            wire_spans;      /* spans in the last one */
+	guint            cell_fluids;     /* CELL_FLUIDS entries (0.36) */
 	gint             strike[3];
 	gboolean         strike_rod;
 	guint            mounts;          /* MOUNT packets */
@@ -342,6 +345,21 @@ bot_pump(
 			g_variant_get(body, "(ddddd)", &b->teleported[0], &b->teleported[1], &b->teleported[2], NULL, NULL);
 			b->teleports++;
 			break;
+		case CRAFT_PACKET_WIRES:
+			{
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+
+				b->wire_spans = (guint)g_variant_n_children(list);
+				b->wire_lists++;
+				break;
+			}
+		case CRAFT_PACKET_CELL_FLUIDS:
+			{
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+
+				b->cell_fluids += (guint)g_variant_n_children(list);
+				break;
+			}
 		case CRAFT_PACKET_WEATHER:
 			g_variant_get(body, "(yydddd)", &b->weather_kind, &b->weather_season, &b->weather_intensity, NULL, NULL, NULL);
 			b->weathers++;

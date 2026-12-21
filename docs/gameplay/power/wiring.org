@@ -19,6 +19,10 @@
 | Industrial cable | AC | 600 V | 200 A | 0.0008 Ω/block | bitumen, copper, bitumen → 4 |
 | High-voltage line (=hv_line=) | AC | 11 kV | 100 A | 0.01 Ω/block | aluminium over steel over aluminium → 4 |
 | Wind turbine tower | DC | 60 V | 150 A | 0.001 Ω/block | steel and copper → 2 (the turbine's cable runs inside) |
+| Power socket (=power_socket=) | AC | 300 V | 15 A | 0.004 Ω/block | white terracotta over AC wire → 2 |
+| Overhead wire (utility poles) | AC | 11 kV | 100 A | 0.01 Ω/block | eight copper ingots round a stick → 4 spools; see [[file:../networks.org::#networks-poles][overhead wires]] |
+
+- *Power socket* (0.36): a small plate on a wall, an end of a 240 V AC wire run. It is wire: a lamp, a work light, a computer or any 240 V load touching it plugs in, and the wire behind it can run inside the wall. It carries 15 A (3.6 kW), half an AC wire: one heavy appliance a socket.
 
 - *Insulation*: a network above its wire's voltage faults (the insulation fails): nothing runs, and outside the forgiving mode the wire melts after two seconds.
 - *Ampacity*: what the wire carries at full load: AC wire at 240 V is 30 × 240 = 7.2 kW; industrial cable at 480 V is 96 kW; a high-voltage line at 10 kV is 1 MW.

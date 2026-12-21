@@ -1099,6 +1099,7 @@ blocks:
     boxes:
       - [0, 0, 7, 16, 16, 9]
   - name: flower_pot
+    fluid-passable: false     # (0.35.1) keeps water out
     tiles: {all: 219}
     color: "#86492a"
     boxes:
@@ -1114,6 +1115,7 @@ blocks:
       - [0, 0, 14, 16, 2, 16]
       - [0, 2, 0, 16, 3, 16, 19]
   - name: toolbox
+    fluid-passable: false     # (0.35.1) keeps water out
     tiles: {all: 222}
     color: "#2a65a8"
     facing: horizontal
@@ -1122,6 +1124,7 @@ blocks:
       - [3, 0, 5, 13, 5, 11]
       - [6, 5, 7.5, 10, 7, 8.5, 209]
   - name: barrel
+    fluid-passable: false     # (0.35.1) keeps water out
     tiles: {all: 220}
     color: "#4b301b"
     boxes:
@@ -1167,3 +1170,35 @@ blocks:
     tiles: {side: 157, top: 38, bottom: 159}
     color: "#a6acaf"
     metallic: 0.5
+  # ── added in 0.36.0 (electricity II) ──────────────────────────────────
+  # a utility pole's top: a crossarm with insulators; wires (a wire spool,
+  # pole to pole) carry power along it like a transmission line; stack pole
+  # posts under it for height
+  - name: utility_pole
+    tiles: {all: 220}
+    color: "#5e3d23"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [6.5, 0, 6.5, 9.5, 16, 9.5]
+      - [0, 12, 7, 16, 13.5, 9]
+      - [1, 13.5, 7.5, 2.5, 15.5, 8.5, 213]
+      - [7.25, 13.5, 7.5, 8.75, 15.5, 8.5, 213]
+      - [13.5, 13.5, 7.5, 15, 15.5, 8.5, 213]
+    collision-boxes:
+      - [6.5, 0, 6.5, 9.5, 16, 9.5]
+  - name: pole_post
+    tiles: {all: 220}
+    color: "#5e3d23"
+    boxes:
+      - [6.5, 0, 6.5, 9.5, 16, 9.5]
+  # a wall socket: the end of a 240 V wire; loads beside it plug in
+  - name: power_socket
+    tiles: {all: 213}
+    color: "#eef4f8"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [5, 4, 15, 11, 10, 16]
+      - [6.5, 6.5, 14.5, 7.5, 7.5, 15, 211]
+      - [8.5, 6.5, 14.5, 9.5, 7.5, 15, 211]

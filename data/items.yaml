@@ -137,3 +137,5 @@ items:
   # a block's own item refined (0.33): a work light carries its battery's
   # charge as its durability (the bar under its icon)
   - { name: work_light, block-item: true, stack: 1, durability: 1000, icon: 112 }
+  # 0.36: copper wire on a spool, a span of overhead wire each
+  - { name: wire_spool, kind: material, stack: 16, color: "#b87333", icon: 113 }

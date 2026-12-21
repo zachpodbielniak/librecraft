@@ -107,6 +107,20 @@ A save of a chunk drops its live copy (storage is newest then). A changed chunk 
 - Only =radius= blocks around the spawn are drawn (16384 by default; 0 draws everywhere). A request beyond is a 404 that costs nothing, so a visitor cannot make the server generate the far corners of the world.
 - =show_players: false= hides positions from everyone but administrators (the list still shows who is online).
 
+* The power page
+:PROPERTIES:
+:CUSTOM_ID: portal-power
+:END:
+[[file:../images/m29-portal-power.png]]
+
+=/power= (0.36, players and administrators) lists every power network in the loaded parts of the world, as the server's last solve found it:
+
+- *Totals*: networks, watts generated, wanted and lost in wires, networks with a fault, networks with no source (unpowered: their served meter reads 0 %), utility poles and overhead spans.
+- *A row a network* with at least one device on it: its wire and current (AC or DC), voltage, supply, demand, a meter of how much of the demand is served, the current against the wire's ampacity, the line loss, faults (insulation, a voltage conflict, overloaded), its wire and device counts, and, for administrators (or everyone when =server.web.portal.show_players= is on), where it is.
+- The table refreshes itself every two seconds (an htmx request answered with the table alone).
+
+How it gets there: a few times a second the global tick, while every region is idle, copies each region's networks (=craft_power_grid_summarize=, at most 512) into the portal snapshot it already sends; the portal's thread only ever reads that copy. Networks in unloaded chunks are not shown; transmission lines and pipelines (global networks) are counted as poles and spans.
+
 * Live updates
 :PROPERTIES:
 :CUSTOM_ID: live
@@ -138,6 +152,7 @@ A comment every 15 seconds keeps proxies from closing a quiet stream; the browse
 | =GET /chat=, =POST /chat= | viewer, player | the chat history; say a line (=text=, up to 256 characters) |
 | =GET /map/tile/Z/X/Y.png= | viewer | a tile |
 | =GET /api/players=, =GET /api/map= | viewer | JSON: players; the map's settings (tile size, zooms, spawn, radius) |
+| =GET /power= | player | the power networks (0.36); refreshed by htmx every two seconds (=HX-Request= answers the table alone) |
 | =GET /admin= | admin | administration |
 | =POST /admin/command= | admin | =command=: runs it as the console, answers its output |
 | =POST /admin/kick= | admin | =name= |

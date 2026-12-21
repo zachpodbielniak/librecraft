@@ -23,6 +23,27 @@ Ordinary pipes and wires work only where the world is loaded (around players), a
 
 The line carries what the receivers' networks ask for: each receiving substation reports its network's need, the senders take that much (shared between them) from theirs, and the line loses I² R (0.01 ohm a block at 10 kV: 125 W of 50 kW over a kilometre). A substation handles 1 MW. Its window shows sending or receiving, what the line carries and what is wanted here. High-voltage line is no wire of a region since 0.27: devices touching it do nothing; only substations join it.
 
+** Overhead wires on utility poles
+:PROPERTIES:
+:CUSTOM_ID: networks-poles
+:END:
+[[file:../images/m29-poles.png]]
+
+Since 0.36 a transmission line can hang in the air: *utility poles* strung with *wire spools* do what a run of high-voltage line blocks does, without a block in every cell.
+
+1. Set *pole posts* (three logs → 3) for height and a *utility pole* on top (planks → 2). The pole's crossarm turns across the way you face as you place it: face along the line.
+2. Hold a *wire spool* (eight copper ingots round a stick → 4) and use it on one pole ("Wire from this pole"), then on another pole within *16 blocks* ("Wired."). Each span uses one spool in survival.
+3. A pole holds four spans: a straight line, a corner, a T or a cross. The same two poles are never wired twice.
+4. A pole is a node of the transmission line like a =hv_line= block: put a *substation* touching the first pole and another touching the last, exactly as with a line of blocks (sending at the source, receiving at the load). Poles and =hv_line= blocks touching one another join the same line.
+5. A span counts its length as line for the losses (0.01 ohm a block at 10 kV).
+6. Breaking either pole cuts its spans; the line on each side carries on alone.
+
+Everyone near a pole sees its wires: three cables a span, from the crossarm's three insulators, sagging about 0.045 blocks for each block of span. Operators can string a span with =/wire X1 Y1 Z1 X2 Y2 Z2= (no spool used).
+
+[[file:../images/m29-poles-close.png]]
+
+The server keeps the poles and spans in =networks.yaml= (=poles:=, =spans:=; world format 15) and sends the whole list to every player when it changes (=WIRES=, protocol 13). A span whose end is no pole, that is longer than 16 blocks, doubled, or past a pole's four, is dropped on load.
+
 ** Pipelines
 1. *Pipeline* blocks (steel; they turn like other facing blocks) touching one another form a pipeline. *Pump stations*, *valves* and *flow meters* are pipeline blocks too.
 2. A *pipeline terminal* touching it joins it to ordinary pipes: *injecting* (a wrench switches it) takes fluid from its pipes into the line; *delivering* (the default) pushes what arrives into its pipes (tanks, machines).

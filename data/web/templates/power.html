@@ -1,0 +1,15 @@
+<!-- the power networks (0.36): the global tick's copy of every loaded
+     network's last solve, refreshed every two seconds
+     SPDX-License-Identifier: AGPL-3.0-or-later -->
+<section class="card power">
+	<h2>Power</h2>
+	<p class="muted">Every power network in the loaded parts of the world: what its sources give, what its loads want,
+	how much of that they get, and how hard its wire works. Networks in unloaded parts are not shown.</p>
+	<div id="power" hx-get="/power" hx-trigger="every 2s" hx-swap="innerHTML">
+		{{{totals}}}
+		<table class="power-table">
+			<thead><tr><th>Network</th><th>Voltage</th><th>Supply</th><th>Demand</th><th>Served</th><th>Wire</th><th>Notes</th></tr></thead>
+			<tbody>{{{rows}}}</tbody>
+		</table>
+	</div>
+</section>

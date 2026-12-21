@@ -55,6 +55,7 @@ typedef struct
 	gint    z;
 	guint16 id;
 	guint16 state;
+	gboolean fluid;   /* a waterlogged cell's fluid (CELL_FLUIDS), not the block */
 } CraftHeldChange;
 
 static void
@@ -603,6 +604,7 @@ reset_session(
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
+	craft_client_wires_reset(self);
 	self->dimension_shown = -1;
 	self->sky_palette = -1;
 	g_ptr_array_set_size(self->chat, 0);
@@ -1278,7 +1280,10 @@ insert_decoded(
 				{
 					CraftHeldChange *h = &g_array_index(held, CraftHeldChange, i);
 
-					craft_client_set_block(self, h->x, h->y, h->z, h->id, h->state);
+					if (h->fluid)
+						lrg_voxel_world_set_fluid(self->world, h->x, h->y, h->z, h->id, h->state);
+					else
+						craft_client_set_block(self, h->x, h->y, h->z, h->id, h->state);
 				}
 				g_hash_table_remove(self->held_changes, &d->key);
 			}
@@ -1324,7 +1329,7 @@ receive_block(
 	if (g_hash_table_contains(self->decoding, &key))
 	{
 		GArray *held = g_hash_table_lookup(self->held_changes, &key);
-		CraftHeldChange h = { x, y, z, id, state };
+		CraftHeldChange h = { x, y, z, id, state, FALSE };
 
 		if (held == NULL)
 		{
@@ -1335,6 +1340,40 @@ receive_block(
 	}
 	else if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
 		craft_client_set_block(self, x, y, z, id, state);
+}
+
+/* receive_fluid: a waterlogged cell's fluid, held like a block change while
+ * its chunk is still being decoded */
+static void
+receive_fluid(
+	CraftClient *self,
+	gint         x,
+	gint         y,
+	gint         z,
+	guint16      id,
+	guint16      state
+){
+	CraftChunkPos c;
+	gint64 key;
+
+	if (id != LRG_VOXEL_AIR && !lrg_voxel_block_registry_is_fluid(self->registry, id))
+		return;   /* a server may only put fluids beside blocks */
+	craft_chunk_pos_from_block(x, y, z, &c);
+	key = craft_chunk_pos_key(&c);
+	if (g_hash_table_contains(self->decoding, &key))
+	{
+		GArray *held = g_hash_table_lookup(self->held_changes, &key);
+		CraftHeldChange h = { x, y, z, id, state, TRUE };
+
+		if (held == NULL)
+		{
+			held = g_array_new(FALSE, FALSE, sizeof(CraftHeldChange));
+			g_hash_table_insert(self->held_changes, g_memdup2(&key, sizeof key), held);
+		}
+		g_array_append_val(held, h);
+	}
+	else if (lrg_voxel_world_has_chunk(self->world, c.x, c.y, c.z))
+		lrg_voxel_world_set_fluid(self->world, x, y, z, id, state);
 }
 
 /*
@@ -1419,6 +1458,23 @@ pump_packets(
 					receive_block(self, x, y, z, id, state);
 				break;
 			}
+		case CRAFT_PACKET_CELL_FLUIDS:
+			{
+				/* fluid beside box blocks (0.35.1): the block stays */
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+				GVariantIter iter;
+				gint x, y, z;
+				guint16 id;
+				guint16 state;
+
+				g_variant_iter_init(&iter, list);
+				while (g_variant_iter_next(&iter, "(iiiqq)", &x, &y, &z, &id, &state))
+					receive_fluid(self, x, y, z, id, state);
+				break;
+			}
+		case CRAFT_PACKET_WIRES:
+			craft_client_wires_packet(self, body);
+			break;
 		case CRAFT_PACKET_TELEPORT:
 			{
 				gdouble t[5];
@@ -1877,6 +1933,8 @@ draw_world(
 	craft_client_draw_entities(self);
 	craft_client_draw_machines(self);
 	self->model_shader = NULL;
+	/* overhead wires between utility poles (0.36) */
+	craft_client_wires_draw(self);
 	/* spray and rings last: blended over the water, depth not written */
 	craft_client_splash_draw(self);
 	/* rain and snow over everything, then a bolt */
@@ -2488,6 +2546,7 @@ craft_client_run(
 	g_clear_object(&self->sky);
 	craft_client_floodlights_clear(self);
 	g_clear_pointer(&self->spot_ids, g_array_unref);
+	craft_client_wires_shutdown(self);
 	g_clear_object(&self->lights);
 	g_clear_object(&self->camera);
 	g_clear_object(&self->window);

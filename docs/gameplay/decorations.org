@@ -64,6 +64,11 @@ Powered lights are wired like any load ([[file:power/lighting-and-appliances.org
 | Traffic cone (4) | four rubber | an orange cone with a reflective band on a black base | |
 | Barricade (2) | three planks over two steel ingots | a hazard-striped bar on two legs | faces |
 | Jersey barrier (2) | four concrete | a concrete road barrier | faces |
+| Utility pole (2, 0.36) | five planks in a T | a wooden pole with a crossarm and three insulators | faces (the arm turns across) |
+| Pole post (3, 0.36) | three logs in a column | a bare pole length, to stack under a utility pole | |
+| Power socket (2, 0.36) | white terracotta over AC wire | a wall plate with two holes; wire, see [[file:power/wiring.org][wiring]] | faces |
+
+Most box blocks hold water when set into it (see [[file:fluids.org::#fluids-waterlogged][waterlogged blocks]]); the barrel, flower pot and toolbox stay dry.
 
 ** How it works
 Box shapes are libregnum's (0.31): a block's =shape: boxes= lists up to 16 boxes in sixteenths of a block, each optionally with its own tile (a metal base under a glowing shade); =collision-boxes= may differ (a fence collides full height). Facing blocks turn their boxes with their facing. See =data/blocks.yaml= for every block's boxes, libregnum's =docs/modules/voxel/box-shapes.org= for the rules (culling, light, ray casts, movement), and [[file:../../AGENTS.md][AGENTS.md]]: new blocks take the shape of what they are.

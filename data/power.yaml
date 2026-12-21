@@ -62,6 +62,8 @@ wires:
   - { block: cable, label: "AC wire (240 V)", current: ac, max-voltage: 300, ampacity: 30, resistance: 0.004 }
   - { block: dc_wire, label: "DC wire (48 V)", current: dc, max-voltage: 60, ampacity: 80, resistance: 0.002 }
   - { block: industrial_cable, label: "Industrial cable (480 V)", current: ac, max-voltage: 600, ampacity: 200, resistance: 0.0008 }
+  # a wall socket (0.36): a 240 V wire end, 15 A
+  - { block: power_socket, label: "Power socket (240 V)", current: ac, max-voltage: 300, ampacity: 15, resistance: 0.004 }
   # a wind turbine's tower carries its cable down to the ground
   - { block: wind_tower, label: "Wind turbine tower", current: dc, max-voltage: 60, ampacity: 150, resistance: 0.001 }
 

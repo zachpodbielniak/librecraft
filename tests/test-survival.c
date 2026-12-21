@@ -1233,6 +1233,181 @@ test_transmission(
 }
 
 /*
+ * overhead wires end to end (0.36): a gas turbine feeds a sending
+ * substation beside a utility pole; twelve blocks east a second pole
+ * stands beside a receiving substation and a chunk loader.  A wire spool
+ * used on the two poles strings a span (the player hears "Wired.", every
+ * player gets the WIRES list, the spool is used up); power crosses it and
+ * the loader runs.  A pole too far, the same span again and a fifth span
+ * are refused.  Breaking the far pole cuts the span: the list empties and
+ * the loader stops.
+ */
+static void
+test_utility_poles(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x0 = w->x + 2;
+	gint z0 = w->z + 8;
+	gint y = 65;
+	gint far = x0 + 16;
+	guint16 spool = ITEM("wire_spool");
+	guint lists;
+	guint n;
+
+	(void)data;
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d %d %d %d %d %d gas_turbine", x0, y, z0, x0, y, z0),
+			g_strdup_printf("/put %d %d %d natural_gas_canister 16", x0, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", x0 + 1, y, z0, x0 + 2, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d substation", x0 + 3, y, z0, x0 + 3, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d utility_pole", x0 + 4, y, z0, x0 + 4, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d utility_pole", far, y, z0, far, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d substation", far + 1, y, z0, far + 1, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", far + 2, y, z0, far + 2, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d chunk_loader", far + 3, y, z0, far + 3, y, z0),
+			g_strdup_printf("/fill %d %d %d %d %d %d utility_pole", far + 20, y, z0 + 2, far + 20, y, z0 + 2),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, far + 3, y, z0) == (gint)ITEM("chunk_loader"));
+	BOT_WAIT(b, bot_block(b, far + 20, y, z0 + 2) == (gint)ITEM("utility_pole"));
+	g_assert_cmpuint(b->wire_spans, ==, 0);
+
+	/* the source substation sends: a wrench on it */
+	command(w, "/give Hero wrench 1");
+	BOT_WAIT(b, slot_of(b, ITEM("wrench")) >= 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("wrench"))));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x0 + 3.5, (gdouble)y, z0 - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x0 + 3, y, z0));
+	bot_pump(b, 300);
+	/* nothing reaches the far end yet */
+	bot_pump(b, 1500);
+	g_assert_cmpuint(bot_state(b, far + 3, y, z0) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+
+	/* 1. two spools; the first pole, then walking over, the second */
+	command(w, "/give Hero wire_spool 2");
+	BOT_WAIT(b, bot_count(b, spool) == 2);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, spool)));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x0 + 4, y, z0));
+	BOT_WAIT(b, bot_chat_contains(b, "Wire from this pole"));
+	lists = b->wire_lists;
+	/* (in two steps: the server refuses a move of more than twelve blocks) */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x0 + 10.5, (gdouble)y, z0 - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", far + 0.5, (gdouble)y, z0 - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", far, y, z0));
+	BOT_WAIT(b, bot_chat_contains(b, "Wired."));
+	BOT_WAIT(b, b->wire_lists > lists && b->wire_spans == 1);
+	BOT_WAIT(b, bot_count(b, spool) == 1);
+
+	/* 2. power crosses the span */
+	for (n = 0; n < 200 && (bot_state(b, far + 3, y, z0) & CRAFT_MACHINE_STATE_RUNNING) == 0; n++)
+		bot_pump(b, 100);
+	{
+		g_autofree gchar *sub = window_text(w, far + 1, y, z0);
+
+		g_test_message("far substation: %s", sub);
+		g_assert_nonnull(strstr(sub, "Receiving"));
+	}
+	g_assert_cmpuint(bot_state(b, far + 3, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+
+	/* 3. refused: the same span again, and a pole twenty blocks off */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", far, y, z0));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x0 + 10.5, (gdouble)y, z0 - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x0 + 4.5, (gdouble)y, z0 - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x0 + 4, y, z0));
+	BOT_WAIT(b, bot_chat_contains(b, "wired already"));
+	g_assert_cmpuint(bot_count(b, spool), ==, 1);
+
+	/* 4. the far pole broken: the span goes, the loader stops */
+	lists = b->wire_lists;
+	{
+		g_autofree gchar *cut = g_strdup_printf("/fill %d %d %d %d %d %d air", far, y, z0, far, y, z0);
+
+		command(w, cut);
+	}
+	BOT_WAIT(b, b->wire_lists > lists && b->wire_spans == 0);
+	for (n = 0; n < 100 && (bot_state(b, far + 3, y, z0) & CRAFT_MACHINE_STATE_RUNNING) != 0; n++)
+		bot_pump(b, 100);
+	g_assert_cmpuint(bot_state(b, far + 3, y, z0) & CRAFT_MACHINE_STATE_RUNNING, ==, 0);
+}
+
+/*
+ * waterlogging end to end (0.36, libregnum 0.32): water in a dug trench; a
+ * fence post set into it keeps its cell's water.  An empty bucket aimed at
+ * the post scoops that water (the post stays, the player is told the cell
+ * changed: CELL_FLUIDS), the full bucket pours it back in.  A barrel
+ * (fluid-passable: false) set into the water dries its cell: a bucket aimed
+ * at it gets nothing.
+ */
+static void
+test_waterlogged(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z - 5;
+	gint post = lrg_voxel_block_registry_lookup(w->blocks, "wood_fence");
+	gint barrel = lrg_voxel_block_registry_lookup(w->blocks, "barrel");
+	guint16 full = ITEM("water_bucket");
+	guint16 empty = ITEM("bucket");
+	guint fluids;
+
+	(void)data;
+	fill(w, x, 64, z, x + 2, 64, z, "air");
+	BOT_WAIT(b, bot_block(b, x + 2, 64, z) == 0);
+	fill(w, x, 64, z, x + 2, 64, z, "water");
+	BOT_WAIT(b, water_at(w, x + 2, 64, z) == LRG_VOXEL_FLUID_FULL);
+	fill(w, x + 1, 64, z, x + 1, 64, z, "wood_fence");
+	fill(w, x + 2, 64, z, x + 2, 64, z, "barrel");
+	BOT_WAIT(b, bot_block(b, x + 1, 64, z) == post && bot_block(b, x + 2, 64, z) == barrel);
+	bot_pump(b, 500);
+	/* the water beside the post stayed level: nothing ran out of its cell */
+	g_assert_cmpuint(water_at(w, x, 64, z), ==, LRG_VOXEL_FLUID_FULL);
+
+	/* 1. scooped from the post's cell: the post stays */
+	command(w, "/give Hero bucket 1");
+	BOT_WAIT(b, bot_count(b, empty) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, empty)));
+	fluids = b->cell_fluids;
+	use_looking_down(w, x + 1.5, z + 0.5);
+	BOT_WAIT(b, bot_count(b, full) == 1);
+	BOT_WAIT(b, b->cell_fluids > fluids);
+	g_assert_cmpint(bot_block(b, x + 1, 64, z), ==, post);
+
+	/* 2. poured back into it */
+	fluids = b->cell_fluids;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, full)));
+	use_looking_down(w, x + 1.5, z + 0.5);
+	BOT_WAIT(b, bot_count(b, empty) == 1 && bot_count(b, full) == 0);
+	BOT_WAIT(b, b->cell_fluids > fluids);
+	g_assert_cmpint(bot_block(b, x + 1, 64, z), ==, post);
+
+	/* 3. the barrel's cell is dry: an empty bucket gets nothing */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, empty)));
+	use_looking_down(w, x + 2.5, z + 0.5);
+	bot_pump(b, 500);
+	g_assert_cmpuint(bot_count(b, full), ==, 0);
+	g_assert_cmpint(bot_block(b, x + 2, 64, z), ==, barrel);
+}
+
+/*
  * weather end to end (0.29): an operator's rain reaches the player as a
  * WEATHER packet; a rain barrel under open sky fills a bucket a weather
  * step; lightning on a log pile sets it alight and tells the player where
@@ -2559,6 +2734,8 @@ main(
 	g_test_add("/survival/towing", World, NULL, world_setup, test_towing, world_teardown);
 	g_test_add("/survival/spectator-keeps-mobs", World, NULL, world_setup, test_spectator_keeps_mobs, world_teardown);
 	g_test_add("/survival/auto-crafter", World, NULL, world_setup, test_auto_crafter, world_teardown);
+	g_test_add("/survival/utility-poles", World, NULL, world_setup, test_utility_poles, world_teardown);
+	g_test_add("/survival/waterlogged", World, NULL, world_setup, test_waterlogged, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

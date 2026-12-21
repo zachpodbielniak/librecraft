@@ -830,6 +830,36 @@ handle_use_block(
 	if (craft_portals_ignite(self, region, s, x, y, z))
 		return;
 
+	/* a wire spool on utility poles (0.36): the first pole, then the second
+	 * strings a span between them (a spool a span in survival) */
+	if (held != NULL && g_strcmp0(held->name, "wire_spool") == 0 && g_strcmp0(name, "utility_pole") == 0)
+	{
+		gint here[3] = { x, y, z };
+		const gchar *why = NULL;
+
+		if (!s->wire_started || (s->wire_from[0] == x && s->wire_from[1] == y && s->wire_from[2] == z))
+		{
+			memcpy(s->wire_from, here, sizeof(here));
+			s->wire_started = TRUE;
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+			                                              "Wire from this pole: now use a pole within 16 blocks."));
+			return;
+		}
+		s->wire_started = FALSE;
+		if (!craft_net_add_span(self, s->wire_from, here, &why))
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", why));
+			return;
+		}
+		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+		{
+			take_held(s, 1);
+			s->inv_dirty = TRUE;
+		}
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Wired."));
+		return;
+	}
+
 	/* a fuel pump fills the player's vehicle (or one near the pump) when it can */
 	if (g_strcmp0(name, "fuel_pump") == 0 && held == NULL && craft_vehicles_use_pump(self, region, s, x, y, z))
 		return;
@@ -1200,6 +1230,33 @@ use_bucket(
 			break;
 		id = lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2]);
 		fluid = craft_fluid_is_fluid(self, id);
+
+		/* a box block that holds fluid (0.36: a fence post in a pond): an
+		 * empty bucket scoops the fluid beside it, a full one pours into its
+		 * cell; the block stays either way */
+		if (!fluid && id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid_passable(self->registry, id))
+		{
+			guint16 lid = LRG_VOXEL_AIR;
+			guint16 lstate = 0;
+
+			if (pour == LRG_VOXEL_AIR && lrg_voxel_world_get_fluid(region->world, c[0], c[1], c[2], &lid, &lstate) &&
+			    lid != LRG_VOXEL_AIR)
+			{
+				id = lid;
+				fluid = TRUE;
+			}
+			else if (pour != LRG_VOXEL_AIR && craft_fluids_pour(self, region, c[0], c[1], c[2], pour, LRG_VOXEL_FLUID_FULL))
+			{
+				if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+				{
+					CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0 };
+
+					take_held(s, 1);
+					give_or_drop(self, region, s, &empty);
+				}
+				return TRUE;
+			}
+		}
 
 		if (pour == LRG_VOXEL_AIR && fluid)
 		{

@@ -82,6 +82,19 @@ Moving fluid is heard where it is seen (0.23):
 - *Scooping.* An empty bucket takes 1000 mB of the first fluid along the view: from the block it hits and, if that holds less, from the blocks of the same fluid connected to it through the fluid (up to two blocks away, nearest first: never through a wall). With less than 1000 mB within reach it takes nothing and says so. Water, lava and crude oil each have a bucket (=water_bucket=, =lava_bucket=, =oil_bucket=).
 - *Pouring.* A full bucket pours its 1000 mB into the block before the first solid block along the view, or adds it to fluid of its kind there (the excess then pushes on). It does not pour into a different fluid, a spring, or a block that cannot take it all (4095 mB); the bucket then stays full.
 - Creative mode keeps the bucket as it was.
+- *Waterlogged blocks* (0.36): aimed at a fence post, a railing, a slab or another open box block standing in fluid, an empty bucket scoops the fluid in its cell (when the cell holds a whole bucket by itself) and a full bucket pours into its cell; the block stays.
+
+** Waterlogged blocks
+:PROPERTIES:
+:CUSTOM_ID: fluids-waterlogged
+:END:
+Since 0.36 (libregnum 0.32) fluid can share a cell with a box-shaped block: a fence post set into a pond keeps the pond's water round it, a railing on a quay stands in the sea, a table on a flooded floor stays wet underneath.
+
+- *Which blocks hold fluid*: every box block that does not fill its whole cell (fences, railings, slabs, posts, poles, lamps, chairs, tables...). Cubes, plants and blocks marked =fluid-passable: false= in =blocks.yaml= stay dry: the barrel, the flower pot and the toolbox. A dry block set into water pushes the water out of its cell.
+- *Placing and breaking*: a fluid-holding block placed into fluid keeps it; breaking it leaves the fluid as an ordinary fluid block.
+- *Flow*: fluid flows into, through and out of these cells like open water (it runs between fence posts, under a table, past a railing), and the cells count for swimming, breath and splashes.
+- *On the wire*: a waterlogged cell's fluid travels in =CELL_FLUIDS= packets (protocol 13) so the block in it stays.
+- *Saves*: chunks with waterlogged cells save in libregnum's chunk format 3; others stay byte for byte as before. Old worlds load with no waterlogged cells.
 
 ** Swimming
 :PROPERTIES:

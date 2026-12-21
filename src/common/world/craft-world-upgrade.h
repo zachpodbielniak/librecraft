@@ -56,8 +56,10 @@ G_BEGIN_DECLS
  * 14. lasting vehicle ids (0.34): vehicles.yaml gives every vehicle a
  *    `uid`, a hitched trailer its tug's (`towed-by`) and a lit light tower
  *    `lights: true`, so hitches and lights survive a restart.
+ * 15. overhead wires (0.36): networks.yaml lists utility poles (`poles:`)
+ *    and the wire spans strung between them (`spans:`).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (14)
+#define CRAFT_WORLD_FORMAT_VERSION (15)
 
 /**
  * CraftWorldUpgradeContext:

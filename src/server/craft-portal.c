@@ -68,6 +68,21 @@ craft_portal_player_free(
 }
 
 /**
+ * craft_portal_power_free:
+ * @power: (transfer full) (nullable): a power network entry
+ */
+void
+craft_portal_power_free(
+	CraftPortalPower *power
+){
+	if (power == NULL)
+		return;
+	g_free(power->label);
+	g_free(power->fault);
+	g_free(power);
+}
+
+/**
  * craft_portal_snapshot_new:
  *
  * Returns: (transfer full): an empty snapshot
@@ -78,6 +93,7 @@ craft_portal_snapshot_new(void)
 	CraftPortalSnapshot *s = g_new0(CraftPortalSnapshot, 1);
 
 	s->players = g_ptr_array_new_with_free_func((GDestroyNotify)craft_portal_player_free);
+	s->power = g_ptr_array_new_with_free_func((GDestroyNotify)craft_portal_power_free);
 	return s;
 }
 
@@ -92,6 +108,7 @@ craft_portal_snapshot_free(
 	if (snapshot == NULL)
 		return;
 	g_ptr_array_unref(snapshot->players);
+	g_ptr_array_unref(snapshot->power);
 	g_free(snapshot->world_name);
 	g_free(snapshot->generator);
 	g_free(snapshot);
@@ -718,6 +735,8 @@ nav_html(
 	(void)self;
 	if (v->role >= CRAFT_PORTAL_ROLE_VIEWER)
 		g_string_append_printf(nav, "<a href=\"/\"%s>Map</a>", g_strcmp0(here, "map") == 0 ? " class=\"here\"" : "");
+	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER)
+		g_string_append_printf(nav, "<a href=\"/power\"%s>Power</a>", g_strcmp0(here, "power") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_ADMIN)
 		g_string_append_printf(nav, "<a href=\"/admin\"%s>Admin</a>",
 		                       g_strcmp0(here, "admin") == 0 ? " class=\"here\"" : "");
@@ -851,6 +870,110 @@ players_html(
 		g_string_append(out, "</li>");
 	}
 	return g_string_free(out, FALSE);
+}
+
+/* watts as people read them */
+static gchar *
+watts(
+	gdouble w
+){
+	if (w >= 1.0e6)
+		return g_strdup_printf("%.2f MW", w / 1.0e6);
+	if (w >= 1.0e3)
+		return g_strdup_printf("%.1f kW", w / 1.0e3);
+	return g_strdup_printf("%.0f W", w);
+}
+
+/* power_html: the power networks as table rows (0.36); positions for
+ * administrators, or everyone when the portal shows players */
+static gchar *
+power_html(
+	CraftPortal *self,
+	gboolean     admin
+){
+	CraftPortalSnapshot *s = self->snapshot;
+	gboolean positions = admin || self->show_players;
+	GString *out = g_string_new(NULL);
+	guint i;
+
+	if (s == NULL || s->power->len == 0)
+	{
+		g_string_append(out, "<tr><td colspan=\"7\" class=\"empty\">No power networks are loaded.</td></tr>");
+		return g_string_free(out, FALSE);
+	}
+	for (i = 0; i < s->power->len; i++)
+	{
+		CraftPortalPower *p = g_ptr_array_index(s->power, i);
+		g_autofree gchar *label = esc(p->label);
+		g_autofree gchar *supply = watts(p->supply);
+		g_autofree gchar *demand = watts(p->demand);
+		g_autofree gchar *loss = watts(p->loss);
+		/* nothing to serve with: no source gives this network a voltage */
+		gdouble served = (p->voltage <= 0.0) ? 0.0 : (p->demand > 0.0) ? MIN(1.0, p->delivered / p->demand) : 1.0;
+		gdouble load = (p->ampacity > 0.0) ? p->current / p->ampacity : 0.0;
+		gboolean dark = (p->voltage <= 0.0);
+		const gchar *state = (p->overloaded || (p->fault != NULL && !dark)) ? "bad" : (served < 0.999 ? "warn" : "ok");
+
+		g_string_append_printf(out, "<tr class=\"%s\"><td>%s <small>%s</small></td>", state, label, p->dc ? "DC" : "AC");
+		g_string_append_printf(out, "<td>%.0f V</td><td>%s</td><td>%s</td>", p->voltage, supply, demand);
+		g_string_append_printf(out, "<td><meter min=\"0\" max=\"1\" low=\"0.5\" high=\"0.99\" optimum=\"1\" value=\"%.3f\" "
+		                       "title=\"%.0f%% served\"></meter> %.0f%%</td>", served, 100.0 * served, 100.0 * served);
+		g_string_append_printf(out, "<td>%.1f A <small>of %.0f A (%.0f%%)</small> · loss %s</td>", p->current, p->ampacity,
+		                       100.0 * load, loss);
+		g_string_append(out, "<td>");
+		if (p->fault != NULL)
+		{
+			g_autofree gchar *fault = esc(p->fault);
+
+			g_string_append_printf(out, "<span class=\"fault\">%s</span> ", fault);
+		}
+		else if (p->overloaded)
+			g_string_append(out, "<span class=\"fault\">overloaded</span> ");
+		g_string_append_printf(out, "%u wire, %u devices", p->conductors, p->devices);
+		if (positions)
+			g_string_append_printf(out, " <span class=\"where\">at %d %d %d</span>", p->pos[0], p->pos[1], p->pos[2]);
+		g_string_append(out, "</td></tr>");
+	}
+	return g_string_free(out, FALSE);
+}
+
+/* power_totals_html: the sums above the table */
+static gchar *
+power_totals_html(
+	CraftPortal *self
+){
+	CraftPortalSnapshot *s = self->snapshot;
+	gdouble supply = 0.0;
+	gdouble demand = 0.0;
+	gdouble loss = 0.0;
+	guint faults = 0;
+	guint dark = 0;
+	guint i;
+	g_autofree gchar *a = NULL;
+	g_autofree gchar *b = NULL;
+	g_autofree gchar *c = NULL;
+
+	for (i = 0; s != NULL && i < s->power->len; i++)
+	{
+		CraftPortalPower *p = g_ptr_array_index(s->power, i);
+
+		supply += p->supply;
+		demand += p->demand;
+		loss += p->loss;
+		if (p->voltage <= 0.0)
+			dark++;
+		else if (p->fault != NULL || p->overloaded)
+			faults++;
+	}
+	a = watts(supply);
+	b = watts(demand);
+	c = watts(loss);
+	return g_strdup_printf("<dl class=\"stats\"><div><dt>Networks</dt><dd>%u</dd></div><div><dt>Generating</dt><dd>%s</dd></div>"
+	                       "<div><dt>Wanted</dt><dd>%s</dd></div><div><dt>Lost in wires</dt><dd>%s</dd></div>"
+	                       "<div><dt>Faults</dt><dd>%u</dd></div><div><dt>Unpowered</dt><dd>%u</dd></div>"
+	                       "<div><dt>Utility poles</dt><dd>%u</dd></div><div><dt>Overhead spans</dt><dd>%u</dd></div></dl>",
+	                       s != NULL ? s->power->len : 0, a, b, c, faults, dark, s != NULL ? s->poles : 0,
+	                       s != NULL ? s->spans : 0);
 }
 
 static gchar *
@@ -2373,6 +2496,34 @@ route_admin(
 	return page(self, &v, "admin", "Administration", content);
 }
 
+/* /power (0.36): the loaded power networks, for players */
+static HtmxResponse *
+route_power(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autoptr(GHashTable) vars = vars_new();
+	g_autofree gchar *content = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_PLAYER)
+		return respond_denied(self, request, &v);
+	g_hash_table_insert(vars, (gpointer)"totals", power_totals_html(self));
+	g_hash_table_insert(vars, (gpointer)"rows", power_html(self, v.role >= CRAFT_PORTAL_ROLE_ADMIN));
+	if (htmx_request_is_htmx(request))
+	{
+		g_autofree gchar *frag = render(self, "power-rows.html", vars);
+
+		return respond_html(frag);
+	}
+	content = render(self, "power.html", vars);
+	return page(self, &v, "power", "Power", content);
+}
+
 static HtmxResponse *
 route_admin_command(
 	HtmxRequest *request,
@@ -2720,6 +2871,7 @@ craft_portal_new(
 	htmx_router_post(router, "/chat", route_chat_post, self);
 	htmx_router_get(router, "/map/tile/:z/:x/:y", route_tile, self);
 	htmx_router_get(router, "/admin", route_admin, self);
+	htmx_router_get(router, "/power", route_power, self);
 	htmx_router_post(router, "/admin/command", route_admin_command, self);
 	htmx_router_post(router, "/admin/kick", route_admin_kick, self);
 	htmx_router_post(router, "/admin/accounts", route_admin_account_set, self);

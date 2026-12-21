@@ -17,6 +17,7 @@
 #include <libsoup/soup.h>
 #include <glib/gstdio.h>
 #include <sys/stat.h>
+#include <math.h>
 #include <string.h>
 #include <zlib.h>
 
@@ -453,6 +454,7 @@ typedef struct
 	SoupSession *session;
 	guint16      port;
 	gchar       *csrf;
+	gboolean     htmx_get;  /* GETs carry HX-Request (an htmx refresh) */
 } Browser;
 
 static void
@@ -465,6 +467,7 @@ browser_init(
 	b->session = soup_session_new();
 	soup_session_add_feature(b->session, SOUP_SESSION_FEATURE(jar));
 	b->port = port;
+	b->htmx_get = FALSE;
 	b->csrf = NULL;
 }
 
@@ -505,6 +508,8 @@ request(
 		msg = soup_message_new(method, url);
 	soup_message_add_flags(msg, SOUP_MESSAGE_NO_REDIRECT);
 	h = soup_message_get_request_headers(msg);
+	if (b->htmx_get && g_strcmp0(method, "GET") == 0)
+		soup_message_headers_replace(h, "HX-Request", "true");
 	if (g_strcmp0(method, "POST") == 0)
 	{
 		soup_message_headers_replace(h, "Origin", origin);
@@ -834,6 +839,12 @@ test_web_open(void)
 		g_assert_cmpuint(status, ==, 403);
 	}
 	{
+		/* the power page is for players (0.36) */
+		g_autofree gchar *body = get(&b, "/power", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 403);
+	}
+	{
 		g_autofree gchar *png = get(&b, "/map/tile/0/0/0.png", &status, NULL);
 
 		g_assert_cmpuint(status, ==, 200);
@@ -862,6 +873,91 @@ join_local(
 	b = bot_new(client);
 	craft_connection_send(client, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION, name, "test"));
 	return b;
+}
+
+/*
+ * the power page (0.36): a generator feeding an auto-crafter down a cable
+ * shows up as one AC network with its supply, demand and wire; the page's
+ * refresh (an htmx request) answers with the rows alone
+ */
+static void
+test_power_page(void)
+{
+	g_autofree gchar *dir = make_dir();
+	g_autofree gchar *world = g_build_filename(dir, "world", NULL);
+	g_autofree gchar *accounts = g_build_filename(dir, "portal-accounts.yaml", NULL);
+	g_autoptr(CraftConfig) config = portal_config(accounts, FALSE);
+	g_autoptr(CraftServer) server = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *page = NULL;
+	Browser b;
+	Bot *bot;
+	guint status = 0;
+	guint i;
+	gint x;
+	gint z;
+
+	g_assert_true(craft_config_set_string(config, "server.web.portal.auth.anonymous_role", "player", &error));
+	server = craft_server_new(config, world);
+	craft_server_set_owner(server, "Boss");
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	browser_init(&b, craft_server_get_web_port(server));
+	page = get(&b, "/power", &status, NULL);
+	g_assert_cmpuint(status, ==, 200);
+	g_assert_nonnull(strstr(page, "No power networks are loaded."));
+	g_assert_nonnull(strstr(page, "href=\"/power\""));
+	g_clear_pointer(&page, g_free);
+
+	bot = join_local(server, "Boss");
+	for (i = 0; i < 400 && bot->id == 0; i++)
+		bot_pump(bot, 25);
+	g_assert_cmpuint(bot->id, !=, 0);
+	x = (gint)floor(bot->spawn[0]) + 2;
+	z = (gint)floor(bot->spawn[2]) + 2;
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x, z, x, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x + 1, z, x + 2, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d auto_crafter", x + 3, z, x + 3, z),
+			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x, z),
+			NULL
+		};
+
+		for (i = 0; lines[i] != NULL; i++)
+		{
+			craft_connection_send(bot->conn, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", lines[i]));
+			g_free(lines[i]);
+		}
+	}
+	/* the snapshot comes a few times a second */
+	for (i = 0; i < 80; i++)
+	{
+		bot_pump(bot, 100);
+		page = get(&b, "/power", &status, NULL);
+		if (strstr(page, "AC wire (240 V)") != NULL && strstr(page, "240 V</td>") != NULL)
+			break;
+		g_clear_pointer(&page, g_free);
+	}
+	g_assert_nonnull(page);
+	g_test_message("%s", strstr(page, "<dl class=\"stats\">"));
+	g_assert_nonnull(strstr(page, "2 wire, 2 devices"));
+	g_assert_nonnull(strstr(page, "<dt>Networks</dt><dd>1</dd>"));
+	g_clear_pointer(&page, g_free);
+	{
+		g_autofree gchar *rows = NULL;
+
+		b.htmx_get = TRUE;
+		rows = get(&b, "/power", &status, NULL);
+		b.htmx_get = FALSE;
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_null(strstr(rows, "<html"));
+		g_assert_nonnull(strstr(rows, "power-table"));
+	}
+	bot_free(bot);
+	browser_clear(&b);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
 }
 
 typedef struct
@@ -1446,6 +1542,7 @@ main(
 	g_test_add_func("/portal/map", test_map);
 	g_test_add_func("/portal/web", test_web);
 	g_test_add_func("/portal/web-open", test_web_open);
+	g_test_add_func("/portal/power", test_power_page);
 	g_test_add_func("/portal/web-security", test_web_security);
 	g_test_add_func("/portal/web-stream-backlog", test_web_stream_backlog);
 	g_test_add_func("/portal/map-security", test_map_security);

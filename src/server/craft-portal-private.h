@@ -51,6 +51,48 @@ typedef struct
 	gboolean       sleeping;
 } CraftPortalPlayer;
 
+/**
+ * CraftPortalPower:
+ * @label: the network's wire (what players read)
+ * @dc: it carries direct current
+ * @voltage: its voltage (0: no source)
+ * @supply: watts its sources and batteries gave
+ * @demand: watts its loads asked for
+ * @delivered: watts its loads and charging batteries got
+ * @loss: watts lost in the wire
+ * @current: amperes in the wire
+ * @ampacity: amperes its weakest wire carries
+ * @fault: (nullable): what is wrong with the whole network
+ * @overloaded: over its ampacity
+ * @conductors: wire blocks
+ * @devices: machines, sources and loads on it
+ * @pos: one of its wire blocks
+ *
+ * One local power network in a #CraftPortalSnapshot (0.36).
+ */
+typedef struct
+{
+	gchar    *label;
+	gboolean  dc;
+	gdouble   voltage;
+	gdouble   supply;
+	gdouble   demand;
+	gdouble   delivered;
+	gdouble   loss;
+	gdouble   current;
+	gdouble   ampacity;
+	gchar    *fault;
+	gboolean  overloaded;
+	guint     conductors;
+	guint     devices;
+	gint      pos[3];
+} CraftPortalPower;
+
+void
+craft_portal_power_free(
+	CraftPortalPower *power
+);
+
 void
 craft_portal_player_free(
 	CraftPortalPlayer *player
@@ -73,6 +115,9 @@ craft_portal_player_free(
  * @generator: (nullable): the world generator
  * @seed: the world seed (shown to administrators only)
  * @border: the world border, blocks from 0
+ * @power: (element-type CraftPortalPower): the loaded power networks (0.36)
+ * @poles: utility poles
+ * @spans: overhead wire spans between them
  *
  * What the global tick tells the portal a few times a second.
  */
@@ -93,6 +138,9 @@ typedef struct
 	gchar           *generator;
 	guint32          seed;
 	gint             border;
+	GPtrArray       *power;
+	guint            poles;
+	guint            spans;
 } CraftPortalSnapshot;
 
 CraftPortalSnapshot *

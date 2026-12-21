@@ -99,6 +99,8 @@ struct _CraftSession
 	guint             portal_cooldown;
 	gboolean          portal_pending; /* travelled: waiting at @portal_target for the ground */
 	gint              portal_target[3];
+	gboolean          wire_started;  /* a wire spool was used on a pole (0.36): */
+	gint              wire_from[3];  /* that pole */
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */
@@ -477,6 +479,15 @@ void         craft_block_key_to_pos          (gint64             key,
 /* global networks (craft-network.c) */
 CraftGlobalNet *craft_net_new                (void);
 void         craft_net_free                  (CraftGlobalNet    *n);
+gboolean     craft_net_add_span              (CraftServer       *self,
+                                              const gint        *a,
+                                              const gint        *b,
+                                              const gchar      **why);
+GVariant    *craft_net_spans                 (CraftServer       *self,
+                                              gboolean           dirty_only);
+void         craft_net_span_counts           (CraftServer       *self,
+                                              guint             *out_poles,
+                                              guint             *out_spans);
 gboolean     craft_net_has_room              (CraftServer       *self,
                                               const gchar       *block);
 void         craft_net_set_placer            (const gchar       *name);
@@ -511,6 +522,10 @@ gchar       *craft_power_describe_at         (CraftServer       *self,
                                               gint               x,
                                               gint               y,
                                               gint               z);
+void         craft_power_grid_summarize      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              GPtrArray         *out,
+                                              guint              max);
 void         craft_power_init                (CraftServer       *self);
 void         craft_power_clear               (CraftServer       *self);
 gboolean     craft_power_is_power_block      (CraftServer       *self,
@@ -787,6 +802,8 @@ guint16      craft_fluid_visible_state       (CraftServer       *self,
                                               guint16            state);
 void         craft_region_broadcast_block_states (CraftTickRegion *region,
                                               GArray            *changes);
+void         craft_region_broadcast_cell_fluids (CraftTickRegion *region,
+                                                 GArray          *changes);
 
 /* players (craft-player.c) */
 void         craft_player_use_block          (CraftServer       *self,

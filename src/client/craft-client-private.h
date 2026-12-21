@@ -55,6 +55,13 @@ typedef enum
 
 typedef struct _CraftClientMenu CraftClientMenu;
 
+/* an overhead wire span: two utility poles (craft-client-wires.c) */
+typedef struct
+{
+	gint a[3];
+	gint b[3];
+} CraftClientWire;
+
 /* the bindable actions, in the order of client.controls.keys */
 typedef enum
 {
@@ -269,6 +276,7 @@ struct _CraftClient
 	guint                   ttrailer;        /* the trailer the driver pulls, predicted here (0.33) */
 	CraftVehicleState       tstate;          /* where the local physics has that trailer */
 	GArray                 *spot_ids;        /* (element-type guint) the beams' spot lights this frame (craft-client-floodlights.c) */
+	GArray                 *wires;           /* (element-type CraftClientWire) overhead spans (craft-client-wires.c, 0.36) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
 	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
 	gboolean                vivid;           /* client.graphics.palette is vivid (craft-client-palette.c) */
@@ -567,6 +575,13 @@ void     craft_client_draw_hud         (CraftClient     *self);
 void     craft_client_add_chat         (CraftClient     *self,
                                      const gchar  *text);
 void     craft_client_handle_chat_input(CraftClient     *self);
+
+/* craft-client-wires.c: overhead wires between utility poles (0.36) */
+void     craft_client_wires_packet  (CraftClient *self,
+                                     GVariant    *body);
+void     craft_client_wires_reset   (CraftClient *self);
+void     craft_client_wires_shutdown(CraftClient *self);
+void     craft_client_wires_draw    (CraftClient *self);
 
 /* craft-client-floodlights.c: beams (0.33) */
 void     craft_client_floodlights_frame(CraftClient   *self,

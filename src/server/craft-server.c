@@ -1789,6 +1789,16 @@ accept_player(
 	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.mods.require_matching_client_mods")));
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_WELCOME, g_variant_builder_end(&b)));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time));
+	/* the overhead wires (0.36): every span, then only when they change */
+	{
+		GVariant *spans = craft_net_spans(self, FALSE);
+
+		if (spans != NULL)
+		{
+			craft_session_send(s, craft_packet_new(CRAFT_PACKET_WIRES, spans));
+			g_variant_unref(spans);
+		}
+	}
 	/* the inventory and health go out on the player's first region tick */
 	s->inv_dirty = TRUE;
 	s->health_dirty = TRUE;
@@ -2714,7 +2724,7 @@ run_command(
 		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
 		                  "give <player> <item> [count], summon <zombie|spider|cow|ash_wraith|magma_brute|tnt|motorcycle|atv|truck|boat|minecart> [x y z [yaw]], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
-		                  "use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
+		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
 		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
 		                  "kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
@@ -3055,6 +3065,34 @@ run_command(
 			reply(self, from, "summoned %s", argv[1]);
 		}
 	}
+	else if (g_strcmp0(cmd, "wire") == 0 && argc == 7)
+	{
+		/* /wire X Y Z X Y Z (0.36): strings a span between two utility poles,
+		 * as a wire spool would (no spool used) */
+		const gdouble *origin = (from != NULL) ? from->pos : self->level->spawn;
+		gint a[3];
+		gint b[3];
+		gint k;
+		const gchar *why = NULL;
+
+		for (k = 0; k < 3; k++)
+		{
+			gdouble av = coordinate(argv[1 + k], origin[k]);
+			gdouble bv = coordinate(argv[4 + k], origin[k]);
+
+			if (!isfinite(av) || !isfinite(bv) || fabs(av) > 3.0e7 || fabs(bv) > 3.0e7)
+			{
+				reply(self, from, "wire: those are not places in the world");
+				return;
+			}
+			a[k] = (gint)floor(av);
+			b[k] = (gint)floor(bv);
+		}
+		if (craft_net_add_span(self, a, b, &why))
+			reply(self, from, "wired %d %d %d to %d %d %d", a[0], a[1], a[2], b[0], b[1], b[2]);
+		else
+			reply(self, from, "wire: %s", why);
+	}
 	else if (g_strcmp0(cmd, "fill") == 0 && (argc == 8 || argc == 9))
 	{
 		static const gchar *const facings[] = { "north", "east", "south", "west" };
@@ -3373,6 +3411,7 @@ pump_chat(
 #define PORTAL_PUBLISH_TICKS (5)
 /* live chunk copies handed to the map per scan, at most */
 #define MAP_COPIES_PER_SCAN  (256)
+#define PORTAL_MAX_NETWORKS  (512)   /* power networks shown on the portal (0.36) */
 
 /* global tick: what browsers are told about the world */
 static void
@@ -3420,6 +3459,15 @@ portal_publish(
 	snap->generator = g_strdup(self->level->generator);
 	snap->seed = self->level->seed;
 	snap->border = self->level->border;
+	/* the power networks (0.36): every region is idle here, so its grid's
+	 * last solve can be read; a copy goes to the portal's thread */
+	{
+		guint r;
+
+		for (r = 0; r < self->regions->len; r++)
+			craft_power_grid_summarize(self, g_ptr_array_index(self->regions, r), snap->power, PORTAL_MAX_NETWORKS);
+		craft_net_span_counts(self, &snap->poles, &snap->spans);
+	}
 	craft_portal_publish(self->portal, snap);
 }
 
@@ -3659,6 +3707,21 @@ global_phase_end(
 	}
 	/* pipelines and transmission lines move between region ticks */
 	craft_net_tick(self);
+	/* strung or cut wires (0.36): everyone is told */
+	{
+		GVariant *spans = craft_net_spans(self, TRUE);
+
+		if (spans != NULL)
+		{
+			GHashTableIter si;
+			gpointer sv;
+
+			g_hash_table_iter_init(&si, self->sessions);
+			while (g_hash_table_iter_next(&si, NULL, &sv))
+				craft_session_send(sv, craft_packet_new(CRAFT_PACKET_WIRES, spans));
+			g_variant_unref(spans);
+		}
+	}
 	if (self->ticks % 20 == 0 || self->ticks % KEEPALIVE_EVERY_TICKS == 0)
 	{
 		g_autoptr(CraftPacket) time = craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time);

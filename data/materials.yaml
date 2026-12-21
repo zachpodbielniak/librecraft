@@ -142,6 +142,9 @@ materials:
   # 0.33: picked up at once (with its charge), never mined
   work_light: { hardness: 0, resistance: 1 }
   auto_crafter: { hardness: 3.0, tool: pickaxe, tier: 1, resistance: 6 }
+  utility_pole: { hardness: 2.0, tool: axe, resistance: 4 }
+  pole_post: { hardness: 2.0, tool: axe, resistance: 4 }
+  power_socket: { hardness: 0.5, resistance: 1 }
   # lights and decorations (0.33): wood by axe, metal and stone by pickaxe
   table_lamp: { hardness: 0.3, resistance: 1 }
   wall_light: { hardness: 0.5, tool: pickaxe, resistance: 2 }

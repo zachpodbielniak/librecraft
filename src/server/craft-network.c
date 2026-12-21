@@ -26,6 +26,13 @@
  *              energy (craft_net_flow_power()) and each pipeline fluid
  *              (craft_net_flow_fluid(), in batches, 2 % lost to mixing when
  *              the fluid changes).
+ *   spans      (0.36) overhead wires between utility poles: a pole is a
+ *              power node, and each of its spans (to a pole at most
+ *              SPAN_MAX blocks away, SPANS_PER_POLE a pole) joins it to
+ *              the other pole like a neighbour, its length counting as
+ *              line for the losses.  Strung with a wire spool
+ *              (craft_net_add_span()), gone with either pole, saved as
+ *              spans: and sent to every player (WIRES) when they change.
  *   loaders    a powered chunk loader keeps the 3 x 3 x 3 chunks around it
  *              loaded and its region ticking (the server asks for them as it
  *              does for players' views).  Players may place at most
@@ -34,6 +41,7 @@
 
 #include "craft-server-private.h"
 
+#include <math.h>
 #include <string.h>
 #include <yaml-glib.h>
 
@@ -53,6 +61,10 @@
 #define NET_MAX_NAME    (64u)
 /* a portal joins the portals within this many blocks of where it leads (0.31) */
 #define PORTAL_LINK     (8)
+/* overhead wires (0.36): blocks a span may reach, spans a pole may hold, spans in all */
+#define SPAN_MAX        (16)
+#define SPANS_PER_POLE  (4)
+#define NET_MAX_SPANS   (16384u)
 
 /*
  * Fix: CWE-400: a rebuild of the components walks every node.  A valve
@@ -79,6 +91,10 @@ struct _CraftGlobalNet
 	GHashTable *nodes[2];        /* block key → GUINT component (0 until found) */
 	GHashTable *ends;            /* block key → NetEnd (owned) */
 	GHashTable *portals;         /* block key set: portal blocks, power nodes linked to the portal they lead to (0.31) */
+	GHashTable *spans;           /* pole key → GArray of gint64 partner pole keys (0.36) */
+	GHashTable *poles;           /* block key set: utility poles */
+	guint       span_count;      /* spans in all (each counted once) */
+	gboolean    spans_dirty;     /* players are to be told (WIRES) */
 	GHashTable *batch;           /* pipe component → interned fluid it carried last tick */
 	GHashTable *length[2];       /* component → GUINT blocks */
 	gboolean    dirty;
@@ -122,6 +138,8 @@ craft_net_new(void)
 	}
 	n->ends = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, end_free);
 	n->portals = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	n->spans = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, (GDestroyNotify)g_array_unref);
+	n->poles = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	n->batch = g_hash_table_new(g_direct_hash, g_direct_equal);
 	return n;
 }
@@ -145,6 +163,8 @@ craft_net_free(
 	}
 	g_hash_table_unref(n->ends);
 	g_hash_table_unref(n->portals);
+	g_hash_table_unref(n->spans);
+	g_hash_table_unref(n->poles);
 	g_hash_table_unref(n->batch);
 	g_mutex_clear(&n->lock);
 	g_free(n);
@@ -156,7 +176,7 @@ node_kind(
 	const gchar *block
 ){
 	/* a portal block (0.31) carries a line through to the other world */
-	if (g_strcmp0(block, "hv_line") == 0 || g_strcmp0(block, "portal") == 0)
+	if (g_strcmp0(block, "hv_line") == 0 || g_strcmp0(block, "portal") == 0 || g_strcmp0(block, "utility_pole") == 0)
 		return CRAFT_NET_POWER;
 	if (g_strcmp0(block, "pipeline") == 0 || g_strcmp0(block, "pump_station") == 0 ||
 	    g_strcmp0(block, "pipeline_valve") == 0 || g_strcmp0(block, "flow_meter") == 0)
@@ -209,6 +229,8 @@ add_block(
 	}
 	if (nk >= 0 && g_strcmp0(block, "portal") == 0)
 		g_hash_table_add(n->portals, g_memdup2(&key, sizeof(key)));
+	if (nk >= 0 && g_strcmp0(block, "utility_pole") == 0)
+		g_hash_table_add(n->poles, g_memdup2(&key, sizeof(key)));
 	if (ek >= 0 && !g_hash_table_contains(n->ends, &key))
 	{
 		NetEnd *e = g_new0(NetEnd, 1);
@@ -231,6 +253,115 @@ add_block(
 	}
 }
 
+/* span_list: the partners of pole @key (created when @make) */
+static GArray *
+span_list(
+	CraftGlobalNet *n,
+	gint64          key,
+	gboolean        make
+){
+	GArray *list = g_hash_table_lookup(n->spans, &key);
+
+	if (list == NULL && make)
+	{
+		list = g_array_new(FALSE, FALSE, sizeof(gint64));
+		g_hash_table_insert(n->spans, g_memdup2(&key, sizeof(key)), list);
+	}
+	return list;
+}
+
+/* span_has: pole @a holds a span to @b */
+static gboolean
+span_has(
+	CraftGlobalNet *n,
+	gint64          a,
+	gint64          b
+){
+	GArray *list = span_list(n, a, FALSE);
+	guint i;
+
+	for (i = 0; list != NULL && i < list->len; i++)
+		if (g_array_index(list, gint64, i) == b)
+			return TRUE;
+	return FALSE;
+}
+
+/* unlink_one: takes @b out of @a's list */
+static void
+unlink_one(
+	CraftGlobalNet *n,
+	gint64          a,
+	gint64          b
+){
+	GArray *list = span_list(n, a, FALSE);
+	guint i;
+
+	for (i = 0; list != NULL && i < list->len; i++)
+		if (g_array_index(list, gint64, i) == b)
+		{
+			g_array_remove_index_fast(list, i);
+			break;
+		}
+	if (list != NULL && list->len == 0)
+		g_hash_table_remove(n->spans, &a);
+}
+
+/* drop_spans: a pole is gone: its spans go, on both ends */
+static void
+drop_spans(
+	CraftGlobalNet *n,
+	gint64          key
+){
+	GArray *list = span_list(n, key, FALSE);
+	g_autoptr(GArray) partners = NULL;
+	guint i;
+
+	if (list == NULL)
+		return;
+	partners = g_array_copy(list);
+	for (i = 0; i < partners->len; i++)
+	{
+		unlink_one(n, g_array_index(partners, gint64, i), key);
+		n->span_count = (n->span_count > 0) ? n->span_count - 1 : 0;
+	}
+	g_hash_table_remove(n->spans, &key);
+	n->dirty = TRUE;
+	n->spans_dirty = TRUE;
+}
+
+/* span_link: a span between two poles (the lock held; no checks) */
+static void
+span_link(
+	CraftGlobalNet *n,
+	gint64          a,
+	gint64          b
+){
+	g_array_append_val(span_list(n, a, TRUE), b);
+	g_array_append_val(span_list(n, b, TRUE), a);
+	n->span_count++;
+	n->dirty = TRUE;
+	n->changed = TRUE;
+	n->spans_dirty = TRUE;
+}
+
+/* span_blocks: a span's length in whole blocks */
+static guint
+span_blocks(
+	gint64 a,
+	gint64 b
+){
+	gint ax;
+	gint ay;
+	gint az;
+	gint bx;
+	gint by;
+	gint bz;
+
+	craft_block_key_to_pos(a, &ax, &ay, &az);
+	craft_block_key_to_pos(b, &bx, &by, &bz);
+	return (guint)ceil(sqrt((gdouble)(ax - bx) * (ax - bx) + (gdouble)(ay - by) * (ay - by) + (gdouble)(az - bz) * (az - bz)));
+}
+
 static void
 remove_block(
 	CraftGlobalNet *n,
@@ -244,6 +375,8 @@ remove_block(
 	if (g_hash_table_remove(n->ends, &key))
 		n->dirty = TRUE;
 	g_hash_table_remove(n->portals, &key);
+	g_hash_table_remove(n->poles, &key);
+	drop_spans(n, key);
 	n->changed = TRUE;
 }
 
@@ -485,6 +618,26 @@ find_components(
 						continue;
 					g_hash_table_insert(n->nodes[kind], g_memdup2(&nk, sizeof(nk)), GUINT_TO_POINTER(comp));
 					g_array_append_val(queue, nk);
+				}
+				/* a pole (0.36): the poles its wires reach are joined to it;
+				 * a span's length counts as line */
+				if (kind == CRAFT_NET_POWER)
+				{
+					gint64 here = g_array_index(queue, gint64, head);
+					GArray *list = span_list(n, here, FALSE);
+					guint si;
+
+					for (si = 0; list != NULL && si < list->len; si++)
+					{
+						gint64 other = g_array_index(list, gint64, si);
+						gpointer have;
+
+						if (!g_hash_table_lookup_extended(n->nodes[kind], &other, NULL, &have) || GPOINTER_TO_UINT(have) != 0)
+							continue;
+						g_hash_table_insert(n->nodes[kind], g_memdup2(&other, sizeof(other)), GUINT_TO_POINTER(comp));
+						g_array_append_val(queue, other);
+						len += span_blocks(here, other) - 1;
+					}
 				}
 				/* a portal (0.31): the portals where it leads are joined to it */
 				if (kind == CRAFT_NET_POWER && g_hash_table_size(n->portals) > 1 &&
@@ -870,6 +1023,47 @@ craft_net_save(
 	}
 	if (g_hash_table_size(n->portals) == 0)
 		g_string_append(text, "  []\n");
+	/* utility poles and their spans (0.36: format 15), each span once */
+	g_string_append(text, "poles:\n");
+	g_hash_table_iter_init(&iter, n->poles);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		gint x;
+		gint y;
+		gint z;
+
+		craft_block_key_to_pos(*(gint64 *)k, &x, &y, &z);
+		g_string_append_printf(text, "  - [%d, %d, %d]\n", x, y, z);
+	}
+	if (g_hash_table_size(n->poles) == 0)
+		g_string_append(text, "  []\n");
+	g_string_append(text, "spans:\n");
+	{
+		guint written = 0;
+
+		g_hash_table_iter_init(&iter, n->spans);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+		{
+			gint64 a = *(gint64 *)k;
+			GArray *list = v;
+			guint si;
+
+			for (si = 0; si < list->len; si++)
+			{
+				gint64 b = g_array_index(list, gint64, si);
+				gint ax, ay, az, bx, by, bz;
+
+				if (a > b)
+					continue;
+				craft_block_key_to_pos(a, &ax, &ay, &az);
+				craft_block_key_to_pos(b, &bx, &by, &bz);
+				g_string_append_printf(text, "  - [%d, %d, %d, %d, %d, %d]\n", ax, ay, az, bx, by, bz);
+				written++;
+			}
+		}
+		if (written == 0)
+			g_string_append(text, "  []\n");
+	}
 	g_string_append(text, "ends:\n");
 	g_hash_table_iter_init(&iter, n->ends);
 	while (g_hash_table_iter_next(&iter, &k, &v))
@@ -910,6 +1104,27 @@ pos_in_range(
 	if (x < -(1 << 21) || x >= (1 << 21) || y < -(1 << 11) || y >= (1 << 11) || z < -(1 << 21) || z >= (1 << 21))
 		return FALSE;
 	*key = craft_block_key((gint)x, (gint)y, (gint)z);
+	return TRUE;
+}
+
+/* span_ends: the two poles of a spans: entry [ax, ay, az, bx, by, bz] */
+static gboolean
+span_ends(
+	YamlSequence *p,
+	gint64       *a,
+	gint64       *b
+){
+	gint64 v[6];
+	guint i;
+
+	for (i = 0; i < 6; i++)
+		v[i] = yaml_sequence_get_int_element(p, i);
+	if (v[0] < -(1 << 21) || v[0] >= (1 << 21) || v[1] < -(1 << 11) || v[1] >= (1 << 11) ||
+	    v[2] < -(1 << 21) || v[2] >= (1 << 21) || v[3] < -(1 << 21) || v[3] >= (1 << 21) ||
+	    v[4] < -(1 << 11) || v[4] >= (1 << 11) || v[5] < -(1 << 21) || v[5] >= (1 << 21))
+		return FALSE;
+	*a = craft_block_key((gint)v[0], (gint)v[1], (gint)v[2]);
+	*b = craft_block_key((gint)v[3], (gint)v[4], (gint)v[5]);
 	return TRUE;
 }
 
@@ -994,6 +1209,54 @@ craft_net_load(
 			g_hash_table_replace(n->nodes[CRAFT_NET_POWER], g_memdup2(&key, sizeof(key)), GUINT_TO_POINTER(0));
 		}
 	}
+	/* utility poles and spans (0.36): poles are power nodes too; a span needs
+	 * two known poles within reach, each holding fewer than its limit */
+	{
+		YamlSequence *list = yaml_mapping_has_member(top, "poles") ? yaml_mapping_get_sequence_member(top, "poles") : NULL;
+
+		for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+		{
+			YamlNode *el = yaml_sequence_get_element(list, i);
+			YamlSequence *p = (el != NULL && yaml_node_get_node_type(el) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(el) : NULL;
+			gint64 key;
+
+			if (g_hash_table_size(n->poles) >= NET_MAX_NODES || g_hash_table_size(n->nodes[CRAFT_NET_POWER]) >= NET_MAX_NODES)
+				break;
+			if (p == NULL || yaml_sequence_get_length(p) != 3 || !pos_in_range(p, &key))
+			{
+				n->changed = TRUE;
+				continue;
+			}
+			g_hash_table_add(n->poles, g_memdup2(&key, sizeof(key)));
+			g_hash_table_replace(n->nodes[CRAFT_NET_POWER], g_memdup2(&key, sizeof(key)), GUINT_TO_POINTER(0));
+		}
+		list = yaml_mapping_has_member(top, "spans") ? yaml_mapping_get_sequence_member(top, "spans") : NULL;
+		for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && n->span_count < NET_MAX_SPANS; i++)
+		{
+			YamlNode *el = yaml_sequence_get_element(list, i);
+			YamlSequence *p = (el != NULL && yaml_node_get_node_type(el) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(el) : NULL;
+			gint64 a;
+			gint64 b;
+			GArray *la;
+			GArray *lb;
+
+			if (p == NULL || yaml_sequence_get_length(p) != 6 || !span_ends(p, &a, &b) ||
+			    !g_hash_table_contains(n->poles, &a) || !g_hash_table_contains(n->poles, &b) || a == b ||
+			    span_blocks(a, b) > SPAN_MAX || span_has(n, a, b))
+			{
+				n->changed = TRUE;
+				continue;
+			}
+			la = span_list(n, a, FALSE);
+			lb = span_list(n, b, FALSE);
+			if ((la != NULL && la->len >= SPANS_PER_POLE) || (lb != NULL && lb->len >= SPANS_PER_POLE))
+			{
+				n->changed = TRUE;
+				continue;
+			}
+			span_link(n, a, b);
+		}
+	}
 	{
 		YamlSequence *list = yaml_mapping_has_member(top, "ends") ? yaml_mapping_get_sequence_member(top, "ends") : NULL;
 
@@ -1035,4 +1298,142 @@ craft_net_load(
 	n->dirty = TRUE;
 	g_mutex_unlock(&n->lock);
 	return TRUE;
+}
+
+/**
+ * craft_net_add_span: (skip)
+ * @self: the server
+ * @a: (array fixed-size=3): one utility pole
+ * @b: (array fixed-size=3): another
+ * @why: (out) (optional) (transfer none): why not, when it is refused
+ *
+ * Strings an overhead wire between two poles (0.36): both must be
+ * utility poles, at most SPAN_MAX blocks apart, each holding fewer than
+ * SPANS_PER_POLE spans, and not already joined.  Any thread (the lock).
+ *
+ * Returns: whether the span was strung
+ */
+gboolean
+craft_net_add_span(
+	CraftServer  *self,
+	const gint   *a,
+	const gint   *b,
+	const gchar **why
+){
+	CraftGlobalNet *n = self->net;
+	gint64 ka;
+	gint64 kb;
+	GArray *la;
+	GArray *lb;
+	const gchar *refused = NULL;
+
+	if (n == NULL)
+	{
+		if (why != NULL)
+			*why = "This world has no power networks.";
+		return FALSE;
+	}
+	ka = craft_block_key(a[0], a[1], a[2]);
+	kb = craft_block_key(b[0], b[1], b[2]);
+	g_mutex_lock(&n->lock);
+	la = span_list(n, ka, FALSE);
+	lb = span_list(n, kb, FALSE);
+	if (!g_hash_table_contains(n->poles, &ka) || !g_hash_table_contains(n->poles, &kb))
+		refused = "Wires go from utility pole to utility pole.";
+	else if (ka == kb)
+		refused = "That is the same pole.";
+	else if (span_blocks(ka, kb) > SPAN_MAX)
+		refused = "Too far: a span reaches 16 blocks at most.";
+	else if (span_has(n, ka, kb))
+		refused = "Those poles are wired already.";
+	else if ((la != NULL && la->len >= SPANS_PER_POLE) || (lb != NULL && lb->len >= SPANS_PER_POLE))
+		refused = "A pole holds four spans at most.";
+	else if (n->span_count >= NET_MAX_SPANS)
+		refused = "The server's wires are full.";
+	else
+		span_link(n, ka, kb);
+	g_mutex_unlock(&n->lock);
+	if (why != NULL)
+		*why = refused;
+	return refused == NULL;
+}
+
+/**
+ * craft_net_spans: (skip)
+ * @self: the server
+ * @dirty_only: only when they changed since the last call (clears it)
+ *
+ * Every span as a WIRES body (each once), or %NULL when @dirty_only and
+ * nothing changed.  Any thread (the lock).
+ *
+ * Returns: (transfer full) (nullable): `(a(iiiiii))`
+ */
+GVariant *
+craft_net_spans(
+	CraftServer *self,
+	gboolean     dirty_only
+){
+	CraftGlobalNet *n = self->net;
+	GVariantBuilder b;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	if (n == NULL)
+		return NULL;
+	g_mutex_lock(&n->lock);
+	if (dirty_only && !n->spans_dirty)
+	{
+		g_mutex_unlock(&n->lock);
+		return NULL;
+	}
+	n->spans_dirty = FALSE;
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a(iiiiii)"));
+	g_hash_table_iter_init(&iter, n->spans);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		gint64 a = *(gint64 *)k;
+		GArray *list = v;
+		guint i;
+
+		for (i = 0; i < list->len; i++)
+		{
+			gint64 o = g_array_index(list, gint64, i);
+			gint ax, ay, az, bx, by, bz;
+
+			if (a > o)
+				continue;
+			craft_block_key_to_pos(a, &ax, &ay, &az);
+			craft_block_key_to_pos(o, &bx, &by, &bz);
+			g_variant_builder_add(&b, "(iiiiii)", ax, ay, az, bx, by, bz);
+		}
+	}
+	g_mutex_unlock(&n->lock);
+	return g_variant_ref_sink(g_variant_new("(@a(iiiiii))", g_variant_builder_end(&b)));
+}
+
+/**
+ * craft_net_span_counts: (skip)
+ * @self: the server
+ * @out_poles: (out): utility poles
+ * @out_spans: (out): spans strung between them
+ *
+ * Any thread (the lock).
+ */
+void
+craft_net_span_counts(
+	CraftServer *self,
+	guint       *out_poles,
+	guint       *out_spans
+){
+	CraftGlobalNet *n = self->net;
+
+	*out_poles = 0;
+	*out_spans = 0;
+	if (n == NULL)
+		return;
+	g_mutex_lock(&n->lock);
+	*out_poles = g_hash_table_size(n->poles);
+	*out_spans = n->span_count;
+	g_mutex_unlock(&n->lock);
 }

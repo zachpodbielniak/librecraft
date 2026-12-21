@@ -28,6 +28,8 @@
 
 #include "craft-server-private.h"
 
+#include <string.h>
+
 #define VISIBLE_STEP (10)   /* mB a client needs to see a change of */
 
 /**
@@ -197,6 +199,7 @@ craft_fluids_tick(
 	LrgVoxelFluidSim *sim = craft_region_fluids(self, region);
 	g_autoptr(GArray) changes = NULL;
 	g_autoptr(GArray) visible = NULL;
+	g_autoptr(GArray) logged = NULL;
 	guint i;
 
 	if (lrg_voxel_fluid_sim_get_awake_count(sim) == 0)
@@ -209,9 +212,21 @@ craft_fluids_tick(
 	if (lrg_voxel_fluid_sim_step(sim, changes) == 0)
 		return;
 	visible = g_array_new(FALSE, FALSE, sizeof(LrgVoxelFluidChange));
+	logged = g_array_new(FALSE, FALSE, sizeof(LrgVoxelFluidChange));
 	for (i = 0; i < changes->len; i++)
 	{
 		LrgVoxelFluidChange c = g_array_index(changes, LrgVoxelFluidChange, i);
+
+		/* a waterlogged cell (0.35.1, libregnum 0.32): the fluid beside a box
+		 * block changed; the block stays (nothing washes away, no edit) */
+		if (c.block != LRG_VOXEL_AIR)
+		{
+			c.old_state = craft_fluid_visible_state(self, c.old_id, c.old_state);
+			c.new_state = craft_fluid_visible_state(self, c.new_id, c.new_state);
+			if (c.old_id != c.new_id || c.old_state != c.new_state)
+				g_array_append_val(logged, c);
+			continue;
+		}
 
 		/* a plant or torch swept away drops; a block entity would follow */
 		if (c.old_id != c.new_id)
@@ -226,6 +241,7 @@ craft_fluids_tick(
 			g_array_append_val(visible, c);
 	}
 	craft_region_broadcast_block_states(region, visible);
+	craft_region_broadcast_cell_fluids(region, logged);
 }
 
 /* ── buckets ─────────────────────────────────────────────────────────── */
@@ -253,6 +269,38 @@ set_amount(
 	lrg_voxel_world_set_voxel_full(region->world, x, y, z, e.new_id,
 	                               (amount > 0) ? lrg_voxel_fluid_state_new(amount, LRG_VOXEL_FLUID_FLOW_NONE, source) : 0);
 	g_array_append_val(edits, e);
+}
+
+/* set_cell_fluid:
+ * Writes @amount of @fluid (0: none) into a waterlogged cell (the box block
+ * stays) and tells the players who hold its chunk (CELL_FLUIDS). */
+static gboolean
+set_cell_fluid(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint16          fluid,
+	guint            amount
+){
+	g_autoptr(GArray) one = g_array_new(FALSE, TRUE, sizeof(LrgVoxelFluidChange));
+	LrgVoxelFluidChange c;
+	guint16 state = (amount > 0) ? lrg_voxel_fluid_state_new(amount, LRG_VOXEL_FLUID_FLOW_NONE, FALSE) : 0;
+	guint16 id = (amount > 0) ? fluid : LRG_VOXEL_AIR;
+
+	memset(&c, 0, sizeof(c));
+	c.x = x;
+	c.y = y;
+	c.z = z;
+	c.block = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	lrg_voxel_world_get_fluid(region->world, x, y, z, &c.old_id, &c.old_state);
+	if (!lrg_voxel_world_set_fluid(region->world, x, y, z, id, state))
+		return FALSE;
+	c.new_id = id;
+	c.new_state = state;
+	g_array_append_val(one, c);
+	craft_region_broadcast_cell_fluids(region, one);
+	return TRUE;
 }
 
 /**
@@ -287,6 +335,27 @@ craft_fluids_take(
 	guint have = 0;
 	guint i;
 
+	/* a waterlogged cell (0.35.1): taken from the cell itself, when it holds
+	 * all of it (a source gives without running dry); the block stays */
+	{
+		guint16 lid = LRG_VOXEL_AIR;
+		guint16 lstate = 0;
+		guint16 at = lrg_voxel_world_get_voxel(region->world, x, y, z);
+
+		if (at != fluid && craft_fluid_is_fluid(self, fluid) && !craft_fluid_is_fluid(self, at) &&
+		    lrg_voxel_world_get_fluid(region->world, x, y, z, &lid, &lstate) && lid == fluid)
+		{
+			guint holds = lrg_voxel_fluid_state_get_amount(lstate);
+
+			if (lrg_voxel_fluid_state_is_source(lstate))
+				return want;
+			if (holds < want)
+				return 0;
+			set_cell_fluid(region, x, y, z, fluid, holds - want);
+			craft_fluids_wake(self, region, x, y, z);
+			return want;
+		}
+	}
 	if (lrg_voxel_world_get_voxel(region->world, x, y, z) != fluid || !craft_fluid_is_fluid(self, fluid))
 		return 0;
 
@@ -412,6 +481,24 @@ craft_fluids_pour(
 		if (at != LRG_VOXEL_AIR)
 			drop_washed(self, region, x, y, z, at);
 		set_amount(region, edits, x, y, z, fluid, MIN(amount, (guint)LRG_VOXEL_FLUID_MAX_AMOUNT), FALSE);
+	}
+	else if (lrg_voxel_block_registry_is_fluid_passable(self->registry, at))
+	{
+		/* a box block that holds fluid (0.35.1): poured in beside it */
+		guint16 lid = LRG_VOXEL_AIR;
+		guint16 lstate = 0;
+		guint total;
+
+		lrg_voxel_world_get_fluid(region->world, x, y, z, &lid, &lstate);
+		if (lid != LRG_VOXEL_AIR && lid != fluid)
+			return FALSE;
+		total = ((lid == fluid) ? lrg_voxel_fluid_state_get_amount(lstate) : 0) + amount;
+		if ((lid == fluid && lrg_voxel_fluid_state_is_source(lstate)) || total > (guint)LRG_VOXEL_FLUID_MAX_AMOUNT)
+			return FALSE;
+		if (!set_cell_fluid(region, x, y, z, fluid, total))
+			return FALSE;
+		craft_fluids_wake(self, region, x, y, z);
+		return TRUE;
 	}
 	else
 		return FALSE;

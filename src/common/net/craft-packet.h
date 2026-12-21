@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (12)
+#define CRAFT_PROTOCOL_VERSION (13)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -145,6 +145,12 @@ G_BEGIN_DECLS
  *   player already sees changed its kind-specific data (the same
  *   dictionary ENTITY_ADD carries: a trailer hitched or unhitched, a light
  *   tower's lights on or off) (protocol 12)
+ * @CRAFT_PACKET_CELL_FLUIDS: server → client `(a(iiiqq))`: fluid in cells
+ *   that hold a box block (waterlogged: a fence in a pond): x, y, z, the
+ *   fluid (0: none) and its state; the block stays (protocol 13)
+ * @CRAFT_PACKET_WIRES: server → client `(a(iiiiii))`: every overhead wire
+ *   span between two utility poles (both ends), the whole list each time
+ *   it changes and on joining (protocol 13)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -198,6 +204,8 @@ typedef enum
 	CRAFT_PACKET_MOUNT,
 	CRAFT_PACKET_VEHICLE_STATE,
 	CRAFT_PACKET_ENTITY_DATA,
+	CRAFT_PACKET_CELL_FLUIDS,
+	CRAFT_PACKET_WIRES,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

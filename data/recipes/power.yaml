@@ -57,3 +57,8 @@ recipes:
   - { type: shaped, pattern: [" L ", "SBS", "S S"], key: { L: led_lamp, S: steel_ingot, B: battery_cell }, result: work_light }
   # 0.35: an auto-crafter
   - { type: shaped, pattern: ["SBS", "MTM", "SSS"], key: { S: steel_ingot, B: circuit_board, M: electric_motor, T: crafting_table }, result: auto_crafter }
+  # 0.36: overhead wires, poles and sockets
+  - { type: shaped, pattern: ["CCC", "CSC", "CCC"], key: { C: copper_ingot, S: stick }, result: wire_spool, count: 4 }
+  - { type: shaped, pattern: ["LLL", " L ", " L "], key: { L: "#planks" }, result: utility_pole, count: 2 }
+  - { type: shaped, pattern: ["L", "L", "L"], key: { L: "#logs" }, result: pole_post, count: 3 }
+  - { type: shaped, pattern: ["W", "C"], key: { W: white_terracotta, C: cable }, result: power_socket, count: 2 }

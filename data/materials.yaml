@@ -141,6 +141,7 @@ materials:
   geothermal_generator: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 6 }
   # 0.33: picked up at once (with its charge), never mined
   work_light: { hardness: 0, resistance: 1 }
+  auto_crafter: { hardness: 3.0, tool: pickaxe, tier: 1, resistance: 6 }
   # lights and decorations (0.33): wood by axe, metal and stone by pickaxe
   table_lamp: { hardness: 0.3, resistance: 1 }
   wall_light: { hardness: 0.5, tool: pickaxe, resistance: 2 }

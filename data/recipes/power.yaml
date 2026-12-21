@@ -55,3 +55,5 @@ recipes:
   - { type: shaped, pattern: ["IMI", "P P", "IPI"], key: { I: iron_ingot, M: electric_motor, P: pipe }, result: water_pump }
   # 0.33
   - { type: shaped, pattern: [" L ", "SBS", "S S"], key: { L: led_lamp, S: steel_ingot, B: battery_cell }, result: work_light }
+  # 0.35: an auto-crafter
+  - { type: shaped, pattern: ["SBS", "MTM", "SSS"], key: { S: steel_ingot, B: circuit_board, M: electric_motor, T: crafting_table }, result: auto_crafter }

@@ -114,6 +114,8 @@ devices:
   # 0.33: an LED table lamp and a wall light (lamps; any voltage like the LED lamp)
   - { block: table_lamp, label: "Table lamp", kind: lamp, current: any, min: 12, max: 250, watts: 10 }
   - { block: wall_light, label: "Wall light", kind: lamp, current: any, min: 12, max: 250, watts: 12 }
+  # an auto-crafter (0.35): crafts its grid's recipe once a second
+  - { block: auto_crafter, label: "Auto-crafter", kind: crafter, current: ac, min: 200, max: 250, watts: 500 }
   # a work light (0.33): 50 W of LED, a 10 Wh battery (twelve minutes, most
   # of a night), charging from any powered cord touching it
   - { block: work_light, label: "Work light", kind: work_light, current: any, min: 12, max: 250, watts: 50, capacity: 10 }

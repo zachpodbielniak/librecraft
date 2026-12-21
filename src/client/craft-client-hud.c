@@ -407,6 +407,17 @@ machine_lines(
 	return keys;
 }
 
+/* the open window is an auto-crafter's (its describe() says layout: crafter) */
+static gboolean
+is_crafter_window(
+	CraftClient *self
+){
+	const gchar *layout = NULL;
+
+	return self->container_props != NULL && g_variant_lookup(self->container_props, "layout", "&s", &layout) &&
+	       g_strcmp0(layout, "crafter") == 0;
+}
+
 /*
  * machine_rows:
  *
@@ -419,6 +430,9 @@ machine_rows(
 ){
 	g_autoptr(GPtrArray) lines = machine_lines(self);
 
+	/* an auto-crafter (0.35): a 3 x 3 grid, then its bars */
+	if (is_crafter_window(self))
+		return 3 + (gint)(lines->len + 1) / 2;
 	return MAX(2, (gint)((self->container_size > 0 ? 2u : 0u) + lines->len + 1) / 2);
 }
 
@@ -444,11 +458,27 @@ draw_machine(
 	gint hover = -1;
 	guint i;
 
-	for (i = 0; i < self->container_size && i < 9; i++)
-		if (draw_slot(self, &self->container[i], l->x0 + (gint)i * step, y, l->cell, mouse, scale))
-			hover = SLOT_CONTAINER + (gint)i;
-	if (self->container_size > 0)
-		y += step + l->gap;
+	if (is_crafter_window(self) && self->container_size >= 10)
+	{
+		/* an auto-crafter (0.35): the grid, an arrow, the output */
+		for (i = 0; i < 9; i++)
+			if (draw_slot(self, &self->container[i], l->x0 + (gint)(i % 3) * step, y + (gint)(i / 3) * step, l->cell, mouse,
+			              scale))
+				hover = SLOT_CONTAINER + (gint)i;
+		DrawRectangle(l->x0 + 3 * step + l->gap * 2, y + step + l->cell / 3, 2 * step - l->gap * 4, l->cell / 3,
+		              (Color){ 200, 200, 205, 255 });
+		if (draw_slot(self, &self->container[9], l->x0 + 5 * step + l->gap, y + step, l->cell, mouse, scale))
+			hover = SLOT_CONTAINER + 9;
+		y += 3 * step + l->gap;
+	}
+	else
+	{
+		for (i = 0; i < self->container_size && i < 9; i++)
+			if (draw_slot(self, &self->container[i], l->x0 + (gint)i * step, y, l->cell, mouse, scale))
+				hover = SLOT_CONTAINER + (gint)i;
+		if (self->container_size > 0)
+			y += step + l->gap;
+	}
 	for (i = 0; i < lines->len; i++, y += step / 2)
 	{
 		const gchar *key = g_ptr_array_index(lines, i);
@@ -626,10 +656,13 @@ craft_client_draw_inventory(
 		/* a chest or furnace window takes the crafting grid's place */
 		gint rows = (g_strcmp0(self->container_kind, "chest") == 0) ? 3
 		            : (g_strcmp0(self->container_kind, "furnace") == 0) ? 2 : machine_rows(self);
+		const gchar *named = NULL;   /* a machine names itself (its window's "title", 0.35), else the kind */
 
 		DrawRectangle(l.x0 - 6 * scale, l.y0 - (rows + 1) * step - 6 * scale, 9 * step + 12 * scale,
 		              (rows + 6) * step + 12 * scale, (Color){ 198, 198, 198, 235 });
-		draw_text_shadow(container_title(self->container_kind), l.x0,
+		if (self->container_props != NULL)
+			g_variant_lookup(self->container_props, "title", "&s", &named);
+		draw_text_shadow(named != NULL ? named : container_title(self->container_kind), l.x0,
 		                 l.y0 - (rows + 1) * step - 2 * scale, 9 * scale, RAYWHITE);
 		hover = draw_container(self, &l, rows, mouse, scale);
 	}

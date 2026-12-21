@@ -15,6 +15,7 @@
 #include "../common/core/craft-types.h"
 #include "../common/game/craft-item.h"
 #include "../common/game/craft-material.h"
+#include "../common/game/craft-recipe.h"
 
 G_BEGIN_DECLS
 
@@ -222,6 +223,11 @@ craft_entity_physics(
 
 LrgVoxelWorld *
 craft_entity_tick_get_world(
+	CraftEntityTick *ctx
+);
+
+CraftRecipeBook *
+craft_entity_tick_get_recipes(
 	CraftEntityTick *ctx
 );
 

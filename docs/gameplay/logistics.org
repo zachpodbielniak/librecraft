@@ -39,3 +39,40 @@
 
 ** Computers
 On an inserter or sorter, =setFilter("coal")= sets its filter (=setFilter()= clears it: the slot's item filters again), =setEnabled(false)= stops it and =getItems()= reads its slot; a drive's =setEnabled= stops its belts. With =getItems()= on chests a computer can route items by stock: see [[file:../computers/index.org][computers]].
+
+** The auto-crafter
+:PROPERTIES:
+:CUSTOM_ID: auto-crafter
+:END:
+[[file:../images/m28-auto-crafter.png]]
+
+An auto-crafter (0.35) crafts on its own: a crafting grid in a powered steel case (200-250 V AC, 500 W while it crafts).
+
+1. *Set its pattern*: open it (use it) and put one of each ingredient where the recipe wants it, as at a crafting table. A grid slot keeps the first item put in it as its pattern, even when it empties.
+2. *Feed it*: inserters, item pipes and belts put items only into the slots patterned for them, the emptiest first, so each slot of a recipe fills evenly. A slot with no pattern takes nothing from automation.
+3. *Power it*: once every patterned slot holds its item and it gets 90 % of its power, it crafts the grid's recipe once a second into its output (up to a stack of 64), one item from each slot.
+4. *Take the output*: an inserter (or pipe) takes from its output slot only; a full output, or an output holding something else, stops it.
+
+A wrench clears the patterns of its empty slots (to change the recipe, empty them first). Its window shows what it makes and how many it has made. Recipe: steel ingots round a circuit board, two electric motors and a crafting table (=SBS=, =MTM=, =SSS=).
+
+** Computers and storage
+:PROPERTIES:
+:CUSTOM_ID: computers
+:END:
+A computer touching two inventories (chests, machines, an auto-crafter) moves items between them itself (0.35), so a computer between your stores and your machines is a programmable sorter:
+
+- =peripheral.call("north", "countItems", "coal")= → how many coal the inventory north of it holds (=countItems()= with no name counts everything).
+- =peripheral.call("north", "pushItems", "south", "coal", 16)= → moves up to 16 coal (at most 64 a call) out of the inventory north of it (a chest's any slot, a machine's output) into what the one south of it takes; it gives how many moved. Without a name it moves anything.
+- On an auto-crafter, =getPattern()= → its nine slot patterns by name (="= for none), =getCrafting()= → ={ item, made }=.
+
+Example: keep a furnace fed from a chest, and its output in another.
+
+#+begin_src lua
+while true do
+  if peripheral.call("west", "countItems", "raw_iron") > 0 then
+    peripheral.call("west", "pushItems", "north", "raw_iron", 8)   -- chest -> furnace
+  end
+  peripheral.call("north", "pushItems", "east")                   -- furnace output -> chest
+  sleep(2)
+end
+#+end_src

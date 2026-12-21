@@ -1394,6 +1394,92 @@ test_spectator_keeps_mobs(
 	BOT_WAIT(b, !g_hash_table_contains(b->entities, GUINT_TO_POINTER(zombie)));
 }
 
+/*
+ * logistics II end to end (0.35): an auto-crafter on a fuelled generator is
+ * given its pattern by a shift-clicked log (grid slot 0), fed logs, and
+ * crafts planks once a second into its output; a computer between it and
+ * a chest moves eight planks across (pushItems) and counts them in the
+ * chest (countItems); its pattern reads back by name (getPattern)
+ */
+static void
+test_auto_crafter(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z + 2;
+	guint16 log = ITEM("oak_log");
+	guint n;
+
+	(void)data;
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x, z, x, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x + 1, z, x + 1, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d auto_crafter", x + 2, z, x + 2, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x + 2, z + 1, x + 2, z + 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d chest", x + 2, z + 2, x + 2, z + 2),
+			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x, z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, x + 2, 65, z + 2) == (gint)ITEM("chest"));
+
+	/* 1. the pattern: one log shift-clicked into the crafter's grid */
+	command(w, "/give Hero oak_log 1");
+	BOT_WAIT(b, bot_count(b, log) == 1);
+	open_container(b, x + 2, 65, z, "power_unit");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, log), (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->container[0].item == log);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(b, 200);
+
+	/* 2. fed: it makes planks, a craft a second */
+	{
+		g_autofree gchar *put = g_strdup_printf("/put %d 65 %d oak_log 8", x + 2, z);
+
+		command(w, put);
+	}
+	for (n = 0; n < 60; n++)
+	{
+		g_autofree gchar *win = window_text(w, x + 2, 65, z);
+
+		if (strstr(win, "Made 3") != NULL || strstr(win, "Made 4") != NULL || strstr(win, "Made 5") != NULL)
+		{
+			g_test_message("crafter: %s", win);
+			g_assert_nonnull(strstr(win, "Makes: oak_planks"));
+			break;
+		}
+		bot_pump(b, 500);
+	}
+	g_assert_cmpuint(n, <, 60);
+
+	/* 3. a computer moves eight planks into the chest and counts them */
+	g_free(window_text(w, x + 2, 65, z + 1));
+	open_container(b, x + 2, 65, z + 1, "computer");
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+	type_line(b, "=peripheral.call('north', 'pushItems', 'south', 'oak_planks', 8)");
+	for (n = 0; n < 400 && !screen_has(b, "\n8"); n++)
+		bot_pump(b, 25);
+	type_line(b, "=peripheral.call('south', 'countItems', 'oak_planks') * 10 + 1");
+	for (n = 0; n < 400 && !screen_has(b, "\n81"); n++)
+		bot_pump(b, 25);
+	type_line(b, "=peripheral.call('north', 'getPattern')[1]");
+	for (n = 0; n < 400 && !screen_has(b, "\noak_log"); n++)
+		bot_pump(b, 25);
+	if (!screen_has(b, "\n81") || !screen_has(b, "\noak_log"))
+		g_test_message("screen: %s", screen_of(b));
+	g_assert_true(screen_has(b, "\n81"));
+	g_assert_true(screen_has(b, "\noak_log"));
+}
+
 /* the position the server last gave an entity, or NULL */
 static const gdouble *
 entity_pos(
@@ -2472,6 +2558,7 @@ main(
 	g_test_add("/survival/deep", World, NULL, world_setup, test_deep, world_teardown);
 	g_test_add("/survival/towing", World, NULL, world_setup, test_towing, world_teardown);
 	g_test_add("/survival/spectator-keeps-mobs", World, NULL, world_setup, test_spectator_keeps_mobs, world_teardown);
+	g_test_add("/survival/auto-crafter", World, NULL, world_setup, test_auto_crafter, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

@@ -317,6 +317,8 @@ typedef struct
  *   (0.33): runs from a powered cord touching it (and charges), else
  *   from the battery; switched by hand; its charge goes with it when it
  *   is picked up
+ * @CRAFT_POWER_KIND_CRAFTER: an auto-crafter (0.35): crafts its grid's
+ *   recipe once a second while powered
  * @CRAFT_POWER_KIND_GEOTHERMAL: a generator that runs, with no fuel,
  *   while it stands on a geothermal vent (the Deep, 0.31)
  *
@@ -339,7 +341,8 @@ typedef enum
 	CRAFT_POWER_KIND_PUMP,
 	CRAFT_POWER_KIND_MACHINE,
 	CRAFT_POWER_KIND_GEOTHERMAL,
-	CRAFT_POWER_KIND_WORK_LIGHT
+	CRAFT_POWER_KIND_WORK_LIGHT,
+	CRAFT_POWER_KIND_CRAFTER
 } CraftPowerKind;
 
 /**
@@ -465,6 +468,18 @@ craft_power_unit_new(
 const CraftPowerSpec *
 craft_power_unit_get_spec(
 	CraftPowerUnit *self
+);
+
+guint16
+craft_power_unit_get_pattern(
+	CraftPowerUnit *self,
+	guint           slot
+);
+
+guint16
+craft_power_unit_get_crafting(
+	CraftPowerUnit *self,
+	guint          *made_out
 );
 
 void

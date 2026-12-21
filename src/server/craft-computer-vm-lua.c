@@ -897,6 +897,21 @@ push_variant(
 			g_variant_unref(value);
 		}
 	}
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_ARRAY) || g_variant_is_of_type(v, G_VARIANT_TYPE_TUPLE))
+	{
+		/* a list (0.35: getPattern's names) as a table from 1, 64 at most */
+		gsize n = MIN(g_variant_n_children(v), (gsize)64);
+		gsize i;
+
+		lua_newtable(L);
+		for (i = 0; i < n; i++)
+		{
+			g_autoptr(GVariant) child = g_variant_get_child_value(v, i);
+
+			push_variant(L, child, depth + 1);
+			lua_rawseti(L, -2, (int)i + 1);
+		}
+	}
 	else
 		lua_pushnil(L);
 }
@@ -975,9 +990,40 @@ l_per_call(
 		g_autoptr(GVariant) result = NULL;
 		CraftComputerVmLua *vm = vm_of(L);
 
+		/* several arguments (0.35: pushItems("right", "coal", 16)) pass on
+		 * as av of strings, numbers and booleans */
+		if (lua_gettop(L) > 3)
+		{
+			GVariantBuilder list;
+			gint k;
+			gint top = MIN(lua_gettop(L), 8);
+
+			g_variant_builder_init(&list, G_VARIANT_TYPE("av"));
+			for (k = 3; k <= top; k++)
+			{
+				if (lua_type(L, k) == LUA_TSTRING)
+				{
+					const char *text = lua_tostring(L, k);
+
+					if (!g_utf8_validate(text, -1, NULL))
+					{
+						g_variant_builder_clear(&list);
+						return fail(L, "not text");
+					}
+					g_variant_builder_add(&list, "v", g_variant_new_string(text));
+				}
+				else if (lua_type(L, k) == LUA_TNUMBER)
+					g_variant_builder_add(&list, "v", g_variant_new_double(lua_tonumber(L, k)));
+				else if (lua_type(L, k) == LUA_TBOOLEAN)
+					g_variant_builder_add(&list, "v", g_variant_new_boolean(lua_toboolean(L, k)));
+				else
+					g_variant_builder_add(&list, "v", g_variant_new_string(""));
+			}
+			arg = g_variant_ref_sink(g_variant_builder_end(&list));
+		}
 		/* a string or number argument passes on (setFilter("coal")); a
 		 * string that is not UTF-8 is refused before it becomes a GVariant */
-		if (lua_type(L, 3) == LUA_TSTRING)
+		else if (lua_type(L, 3) == LUA_TSTRING)
 		{
 			const char *text = lua_tostring(L, 3);
 

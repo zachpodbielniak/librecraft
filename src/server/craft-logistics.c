@@ -97,6 +97,8 @@ output_slots(
 		*first = *last = 2;
 	else if (CRAFT_IS_PLANT(e))
 		*first = *last = (craft_plant_get_kind(CRAFT_PLANT(e)) == CRAFT_PLANT_CHEMICAL) ? 2 : 0;
+	else if (CRAFT_IS_POWER_UNIT(e) && craft_power_unit_get_spec(CRAFT_POWER_UNIT(e))->kind == CRAFT_POWER_KIND_CRAFTER && n >= 10)
+		*first = *last = 9;    /* an auto-crafter's output (0.35) */
 	else if (CRAFT_IS_POWER_UNIT(e) && n >= 2)
 		*first = *last = 1;    /* a generator's empty canisters, an electric furnace's output */
 	else if (g_strcmp0(kind, "tank") == 0 && n >= 2)
@@ -177,6 +179,38 @@ craft_logistics_insert(
 		return FALSE;
 	def = (items != NULL) ? craft_item_registry_get(items, stack->item) : NULL;
 	max = (def != NULL && def->max_stack > 0) ? def->max_stack : 64;
+	/* an auto-crafter (0.35): only into the grid slots patterned for the
+	 * item, the emptiest first, so a recipe's slots fill evenly */
+	if (CRAFT_IS_POWER_UNIT(entity) && craft_power_unit_get_spec(CRAFT_POWER_UNIT(entity))->kind == CRAFT_POWER_KIND_CRAFTER)
+	{
+		gint best = -1;
+		guint best_count = G_MAXUINT;
+
+		for (i = 0; i < 9 && i < craft_inventory_get_size(inv); i++)
+		{
+			const CraftItemStack *have = craft_inventory_get(inv, i);
+			guint count = craft_item_stack_is_empty(have) ? 0 : have->count;
+
+			if (craft_power_unit_get_pattern(CRAFT_POWER_UNIT(entity), i) != stack->item || count >= max)
+				continue;
+			if (count < best_count)
+			{
+				best = (gint)i;
+				best_count = count;
+			}
+		}
+		if (best < 0)
+			return FALSE;
+		{
+			CraftItemStack more = *stack;
+
+			more.count = (guint16)(best_count + 1);
+			more.damage = 0;
+			craft_inventory_set(inv, (guint)best, &more);
+			craft_block_entity_changed(entity);
+		}
+		return TRUE;
+	}
 	/* the slots a machine's outputs are never filled from outside */
 	for (pass = 0; pass < 2; pass++)
 	{

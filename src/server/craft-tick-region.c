@@ -824,6 +824,20 @@ craft_entity_tick_get_dt(
 }
 
 /**
+ * craft_entity_tick_get_recipes:
+ * @ctx: a tick context
+ *
+ * Returns: (transfer none): the server's crafting recipes (read-only; an
+ *   auto-crafter matches its grid against them, 0.35)
+ */
+CraftRecipeBook *
+craft_entity_tick_get_recipes(
+	CraftEntityTick *ctx
+){
+	return ctx->server->recipes;
+}
+
+/**
  * craft_entity_tick_get_time:
  * @ctx: a tick context
  *

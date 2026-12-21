@@ -158,7 +158,15 @@ run_scene(
 	g_autofree gchar *dir = scene_dir();
 	gchar *out = g_strdup_printf("%s/%s.png", dir, name);
 
-	g_test_trap_subprocess(child, 600 * G_USEC_PER_SEC, G_TEST_SUBPROCESS_INHERIT_STDERR);
+	/* the private X server may still be starting when the first scene runs
+	 * (GLFW then finds no display): a failed scene is tried once more */
+	g_test_trap_subprocess(child, 600 * G_USEC_PER_SEC, G_TEST_SUBPROCESS_DEFAULT);
+	if (!g_test_trap_has_passed())
+	{
+		g_test_message("%s failed once; again", child);
+		g_usleep(2 * G_USEC_PER_SEC);
+		g_test_trap_subprocess(child, 600 * G_USEC_PER_SEC, G_TEST_SUBPROCESS_INHERIT_STDERR);
+	}
 	g_test_trap_assert_passed();
 	g_assert_true(g_file_test(out, G_FILE_TEST_IS_REGULAR));
 	g_test_message("%s", out);

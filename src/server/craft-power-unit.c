@@ -33,6 +33,13 @@
  *   furnace     smelts slot 0 into slot 1 in half a furnace's time while
  *               fully powered.
  *   pump        takes water from the fluid under it into pipes.
+ *   crafter     (0.35) an auto-crafter: nine grid slots and an output.
+ *               A grid slot keeps the first item put in it as its
+ *               pattern (a wrench clears the patterns of empty slots);
+ *               inserters and pipes fill only patterned slots, the
+ *               emptiest first.  While it gets 90 % of its watts it
+ *               crafts the grid's recipe once a second into the output
+ *               (a stack of 64 at most), taking one from each slot.
  *   work light  (0.33) a lamp with a battery: switched by hand; while on
  *               it lights from a powered cord touching it, and from its
  *               battery when there is none (or too little); any power it
@@ -56,6 +63,10 @@
 #define STORE_TICKS           (1.5)
 #define WIND_CUT_OUT          (25.0)
 #define RUN_HOLD              (40)
+/* an auto-crafter (0.35): nine grid slots, then its output */
+#define CRAFTER_GRID          (9)
+#define CRAFTER_OUT           (9)
+#define CRAFTER_SLOTS         (10)
 
 struct _CraftPowerUnit
 {
@@ -95,6 +106,9 @@ struct _CraftPowerUnit
 	gdouble                progress;      /* a furnace's smelting, 0..1 */
 	guint                  running;       /* ticks left showing "running" */
 	gboolean               lit;           /* a work light shone this tick (0.33) */
+	guint16                pattern[9];    /* a crafter's grid: the item each slot takes, 0: any (0.35) */
+	guint16                crafting;      /* the item the grid makes now, 0: none */
+	guint                  made;          /* items a crafter has made since it was set down */
 };
 
 static void craft_power_unit_device_init (CraftPowerDeviceInterface *iface);
@@ -319,6 +333,92 @@ burn_for(
 	self->heat_j = MAX(0.0, self->heat_j - heat);
 }
 
+/* ── the auto-crafter (0.35) ─────────────────────────────────────────── */
+
+/*
+ * crafter_tick:
+ * Patterns the slots that got their first item; works out what the grid
+ * makes; and, with power, crafts it once a second into the output.
+ *
+ * Returns: whether anything changed (the block entity is saved)
+ */
+static gboolean
+crafter_tick(
+	CraftPowerUnit  *self,
+	CraftEntityTick *ctx
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	CraftRecipeBook *book = craft_entity_tick_get_recipes(ctx);
+	CraftItemStack grid[CRAFTER_GRID];
+	CraftRecipe *recipe = NULL;
+	CraftItemStack made;
+	const CraftItemStack *out;
+	gboolean changed = FALSE;
+	guint16 was = self->crafting;
+	guint i;
+
+	if (inv == NULL || craft_inventory_get_size(inv) < CRAFTER_SLOTS)
+		return FALSE;
+
+	/* 1. a slot's first item is its pattern */
+	for (i = 0; i < CRAFTER_GRID; i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(inv, i);
+
+		grid[i] = *st;
+		if (!craft_item_stack_is_empty(st))
+		{
+			grid[i].count = 1;
+			if (self->pattern[i] == 0)
+			{
+				self->pattern[i] = st->item;
+				changed = TRUE;
+			}
+		}
+	}
+
+	/* 2. what it makes: the grid as it stands, once every patterned slot
+	 * holds its item (a slot waiting for a refill makes nothing yet) */
+	for (i = 0; i < CRAFTER_GRID; i++)
+		if (self->pattern[i] != 0 && craft_item_stack_is_empty(&grid[i]))
+			break;
+	if (i == CRAFTER_GRID && book != NULL)
+		recipe = craft_recipe_book_find(book, grid, 3);
+	memset(&made, 0, sizeof(made));
+	if (recipe != NULL)
+		craft_recipe_get_result(recipe, &made);
+	out = craft_inventory_get(inv, CRAFTER_OUT);
+	if (made.item != 0 && !craft_item_stack_is_empty(out) &&
+	    (out->item != made.item || out->count + made.count > 64))
+		made.item = 0;   /* the output is full or holds something else */
+	self->crafting = made.item;
+	if (self->crafting != was)
+		changed = TRUE;
+
+	/* 3. with power (90 % of its watts), a craft a second */
+	if (self->crafting == 0 || self->spec->watts <= 0.0 || self->flow[0].given < self->spec->watts * 0.9)
+		return changed;
+	self->running = RUN_HOLD;
+	self->progress += craft_entity_tick_get_dt(ctx);
+	if (self->progress < 1.0)
+		return changed;
+	self->progress = 0.0;
+	for (i = 0; i < CRAFTER_GRID; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(inv, i);
+
+		if (craft_item_stack_is_empty(&st))
+			continue;
+		st.count--;
+		craft_inventory_set(inv, i, st.count > 0 ? &st : NULL);
+	}
+	if (!craft_item_stack_is_empty(out))
+		made.count = (guint16)(made.count + out->count);
+	craft_inventory_set(inv, CRAFTER_OUT, &made);
+	self->made++;
+	return TRUE;
+}
+
 /* ── CraftPowerDevice ────────────────────────────────────────────────── */
 
 static guint
@@ -486,6 +586,10 @@ unit_want(
 	case CRAFT_POWER_KIND_MACHINE:
 		w = s->watts;
 		break;
+	case CRAFT_POWER_KIND_CRAFTER:
+		/* only while its grid makes something */
+		w = (self->crafting != 0) ? s->watts : 0.0;
+		break;
 	default:
 		if (port == 0 && is_two_port(self))
 		{
@@ -612,6 +716,22 @@ unit_configure(
 	CraftPowerUnit *self = CRAFT_POWER_UNIT(dev);
 	const CraftPowerSpec *s = self->spec;
 
+	/* a wrench on an auto-crafter (0.35): the patterns of its empty slots go */
+	if (s->kind == CRAFT_POWER_KIND_CRAFTER)
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+		guint i;
+		guint left = 0;
+
+		for (i = 0; i < CRAFTER_GRID; i++)
+		{
+			if (inv != NULL && craft_item_stack_is_empty(craft_inventory_get(inv, i)))
+				self->pattern[i] = 0;
+			left += (self->pattern[i] != 0);
+		}
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		return g_strdup_printf("%s: the empty slots' patterns cleared (%u kept)", s->label, left);
+	}
 	if (s->settings == NULL || s->settings->len < 2)
 		return NULL;
 	self->setting = (self->setting + 1) % s->settings->len;
@@ -816,6 +936,9 @@ craft_power_unit_tick(
 			changed = TRUE;
 		}
 		break;
+	case CRAFT_POWER_KIND_CRAFTER:
+		changed = crafter_tick(self, ctx);
+		break;
 	case CRAFT_POWER_KIND_PUMP:
 		/* water from the fluid under it, into the pipes, while fully powered */
 		/* Fix: CWE-1284 - a pump with no watts in power.yaml ran without any power: "given >= 0" is always true */
@@ -862,6 +985,11 @@ craft_power_unit_save(
 	g_variant_dict_insert(state, "fuel", "s", self->fuel != NULL ? self->fuel : "");
 	g_variant_dict_insert(state, "fuel-mb", "u", self->fuel_mb);
 	g_variant_dict_insert(state, "heat-j", "d", self->heat_j);
+	if (self->spec->kind == CRAFT_POWER_KIND_CRAFTER)
+		g_variant_dict_insert(state, "made", "u", self->made);
+	if (self->spec->kind == CRAFT_POWER_KIND_CRAFTER)
+		g_variant_dict_insert_value(state, "pattern",
+		                            g_variant_new_fixed_array(G_VARIANT_TYPE_UINT16, self->pattern, CRAFTER_GRID, sizeof(guint16)));
 	g_variant_dict_insert(state, "charge-j", "d", self->charge_j);
 	g_variant_dict_insert(state, "metered-wh", "d", self->metered_wh);
 	g_variant_dict_insert(state, "progress", "d", self->progress);
@@ -879,6 +1007,21 @@ craft_power_unit_load(
 	CRAFT_BLOCK_ENTITY_CLASS(craft_power_unit_parent_class)->load(entity, state);
 	g_variant_lookup(state, "setting", "u", &self->setting);
 	g_variant_lookup(state, "on", "b", &self->on);
+	/* a crafter's patterns (0.35): items the registry knows, nine at most */
+	g_variant_lookup(state, "made", "u", &self->made);
+	{
+		g_autoptr(GVariant) pattern = g_variant_lookup_value(state, "pattern", G_VARIANT_TYPE("aq"));
+
+		if (pattern != NULL && self->spec->kind == CRAFT_POWER_KIND_CRAFTER)
+		{
+			gsize n = 0;
+			const guint16 *p = g_variant_get_fixed_array(pattern, &n, sizeof(guint16));
+			gsize i;
+
+			for (i = 0; i < n && i < CRAFTER_GRID; i++)
+				self->pattern[i] = (self->items != NULL && craft_item_registry_get(self->items, p[i]) != NULL) ? p[i] : 0;
+		}
+	}
 	g_variant_lookup(state, "blown", "b", &self->blown);
 	if (g_variant_lookup(state, "fuel", "&s", &fuel) && fuel != NULL && fuel[0] != '\0' &&
 	    burns_fluid(self, g_intern_string(fuel)))
@@ -924,6 +1067,10 @@ craft_power_unit_accepts(
 
 	switch (self->spec->kind)
 	{
+	case CRAFT_POWER_KIND_CRAFTER:
+		/* a grid slot takes its pattern's item (or anything, unpatterned:
+		 * a player setting the pattern); the output takes nothing */
+		return slot < CRAFTER_GRID && def != NULL && (self->pattern[slot] == 0 || self->pattern[slot] == item);
 	case CRAFT_POWER_KIND_GENERATOR:
 		if (slot != 0 || def == NULL)
 			return FALSE;
@@ -983,6 +1130,9 @@ craft_power_unit_describe(
 	const CraftPowerFlow *f0 = &self->flow[0];
 	g_autofree gchar *rated = watts_text(s->watts);
 
+	/* the window names the device (0.35) */
+	g_variant_dict_insert(props, "title", "s", self->spec->label);
+
 	switch (s->kind)
 	{
 	case CRAFT_POWER_KIND_GENERATOR:
@@ -1028,6 +1178,20 @@ craft_power_unit_describe(
 		                                         f0->given > 0.0 ? "charging" : (f0->taken > 0.0 ? "discharging" : "idle"));
 
 		add_bar(props, line, s->capacity > 0.0 ? self->charge_j / s->capacity : 0.0);
+		break;
+	}
+	case CRAFT_POWER_KIND_CRAFTER:
+	{
+		/* 0.35: what the grid makes, and how many it made; the client
+		 * draws the window as a grid and an output */
+		const CraftItemDef *def = (self->crafting != 0 && self->items != NULL) ? craft_item_registry_get(self->items, self->crafting) : NULL;
+		g_autofree gchar *what = (def != NULL) ? g_strdup_printf("Makes: %s", def->name)
+		                                       : g_strdup("Makes nothing: fill the grid with a recipe");
+		g_autofree gchar *count = g_strdup_printf("Made %u", self->made);
+
+		g_variant_dict_insert(props, "layout", "s", "crafter");
+		add_bar(props, what, self->progress);
+		add_bar(props, count, 0.0);
 		break;
 	}
 	case CRAFT_POWER_KIND_WORK_LIGHT:
@@ -1188,6 +1352,9 @@ craft_power_unit_new(
 	case CRAFT_POWER_KIND_WIND:
 		slots = 3;
 		break;
+	case CRAFT_POWER_KIND_CRAFTER:
+		slots = CRAFTER_SLOTS;
+		break;
 	default:
 		break;
 	}
@@ -1226,6 +1393,43 @@ craft_power_unit_get_charge(
 ){
 	g_return_val_if_fail(CRAFT_IS_POWER_UNIT(self), 0.0);
 	return (self->spec->capacity > 0.0) ? self->charge_j / self->spec->capacity : 0.0;
+}
+
+/**
+ * craft_power_unit_get_pattern:
+ * @self: an auto-crafter
+ * @slot: a grid slot, 0..8
+ *
+ * Returns: the item that slot takes (its pattern), 0 when it has none or
+ *   @self is not an auto-crafter
+ */
+guint16
+craft_power_unit_get_pattern(
+	CraftPowerUnit *self,
+	guint           slot
+){
+	g_return_val_if_fail(CRAFT_IS_POWER_UNIT(self), 0);
+	if (self->spec->kind != CRAFT_POWER_KIND_CRAFTER || slot >= CRAFTER_GRID)
+		return 0;
+	return self->pattern[slot];
+}
+
+/**
+ * craft_power_unit_get_crafting:
+ * @self: an auto-crafter
+ *
+ * Returns: the item its grid makes now (0: none), and @made_out the items
+ *   it has made since it was set down
+ */
+guint16
+craft_power_unit_get_crafting(
+	CraftPowerUnit *self,
+	guint          *made_out
+){
+	g_return_val_if_fail(CRAFT_IS_POWER_UNIT(self), 0);
+	if (made_out != NULL)
+		*made_out = self->made;
+	return self->crafting;
 }
 
 /**

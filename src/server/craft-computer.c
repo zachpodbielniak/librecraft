@@ -663,18 +663,121 @@ craft_computer_init(
 	craft_computer_term_clear(self, FALSE);
 }
 
+/*
+ * push_items:
+ * pushItems(toSide, [name], [count]) on the peripheral @from: up to @count
+ * (default and at most 64) of the item (any, without a name) out of
+ * @from's outputs (a chest's any slot, a machine's output) into what the
+ * peripheral on toSide takes, one at a time; what does not fit stays put.
+ */
+static GVariant *
+push_items(
+	CraftComputer     *self,
+	CraftBlockEntity  *from,
+	GVariant          *args,
+	GError           **error
+){
+	const gchar *to_side = NULL;
+	const gchar *name = NULL;
+	gdouble want = 64.0;
+	CraftBlockEntity *to;
+	guint16 filter = 0;
+	guint32 moved = 0;
+	gsize n;
+
+	/* the arguments: a side (a string alone), or av [side, name, count] */
+	if (args != NULL && g_variant_is_of_type(args, G_VARIANT_TYPE_STRING))
+		to_side = g_variant_get_string(args, NULL);
+	else if (args != NULL && g_variant_is_of_type(args, G_VARIANT_TYPE("av")))
+	{
+		n = g_variant_n_children(args);
+		if (n >= 1)
+		{
+			g_autoptr(GVariant) v = g_variant_get_child_value(args, 0);
+			g_autoptr(GVariant) inner = g_variant_get_variant(v);
+
+			if (g_variant_is_of_type(inner, G_VARIANT_TYPE_STRING))
+				to_side = g_variant_get_string(inner, NULL);
+			to_side = (to_side != NULL) ? g_intern_string(to_side) : NULL;
+		}
+		if (n >= 2)
+		{
+			g_autoptr(GVariant) v = g_variant_get_child_value(args, 1);
+			g_autoptr(GVariant) inner = g_variant_get_variant(v);
+
+			if (g_variant_is_of_type(inner, G_VARIANT_TYPE_STRING))
+				name = g_intern_string(g_variant_get_string(inner, NULL));
+		}
+		if (n >= 3)
+		{
+			g_autoptr(GVariant) v = g_variant_get_child_value(args, 2);
+			g_autoptr(GVariant) inner = g_variant_get_variant(v);
+
+			if (g_variant_is_of_type(inner, G_VARIANT_TYPE_DOUBLE))
+				want = g_variant_get_double(inner);
+		}
+	}
+	if (to_side == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "pushItems takes the side to move to, then an item and a count");
+		return NULL;
+	}
+	to = craft_computer_peripheral(self, to_side);
+	if (to == NULL || to == from)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no other inventory on that side");
+		return NULL;
+	}
+	if (name != NULL && name[0] != '\0')
+	{
+		filter = craft_item_registry_lookup(self->items, name);
+		if (filter == CRAFT_ITEM_NONE)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no item called that");
+			return NULL;
+		}
+	}
+	if (!isfinite(want) || want < 1.0)
+		want = 1.0;
+	want = MIN(want, 64.0);
+
+	/* one at a time: taken out, put in; one that will not go in goes back */
+	while (moved < (guint32)want)
+	{
+		CraftItemStack one;
+
+		if (!craft_logistics_extract(from, filter, &one))
+			break;
+		if (!craft_logistics_insert(to, &one, self->items))
+		{
+			if (!craft_logistics_insert(from, &one, self->items))
+				craft_inventory_add(craft_block_entity_get_inventory(from), &one);
+			break;
+		}
+		moved++;
+	}
+	return g_variant_ref_sink(g_variant_new_uint32(moved));
+}
+
 /**
  * craft_computer_peripheral_call:
  * @self: a computer (during its tick)
  * @side: the peripheral's side
- * @method: getInfo, isEnabled, setEnabled or getItems
+ * @method: getInfo, isEnabled, setEnabled, getItems, setFilter,
+ *   getPower; and (0.35) countItems, pushItems, getPattern, getCrafting
  * @args: (nullable): the arguments: setEnabled takes a boolean
  * @error: return location for a #GError
  *
  * The peripheral methods for runtimes that pass values as GVariants
  * (tallow, crispy); Lua builds its tables directly.  getInfo gives
  * `a{sv}` (kind, enabled, bars `a{sd}`), isEnabled `b`, getItems
- * `a(su)`, setEnabled nothing.
+ * `a(su)`, setEnabled nothing.  countItems takes an item name and gives
+ * `u`; pushItems takes `av` (the side to move to, then optionally an item
+ * name and a count, at most 64) and gives the count moved `u`: the
+ * computer passes items between two inventories it touches, out of the
+ * first's outputs into what the second takes; getPattern gives an
+ * auto-crafter's nine slot patterns `as` ("" for none) and getCrafting
+ * `a{sv}` (item, made).
  *
  * Returns: (transfer full) (nullable): the result (%NULL for none, or on
  *   error)
@@ -793,6 +896,58 @@ craft_computer_peripheral_call(
 			g_variant_builder_add(&items, "(su)", def != NULL ? def->name : "?", (guint32)st->count);
 		}
 		return g_variant_ref_sink(g_variant_builder_end(&items));
+	}
+	/* 0.35: counting, moving, and an auto-crafter's grid */
+	if (g_strcmp0(method, "countItems") == 0)
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(e);
+		const gchar *name = (args != NULL && g_variant_is_of_type(args, G_VARIANT_TYPE_STRING)) ? g_variant_get_string(args, NULL) : NULL;
+		guint16 want = (name != NULL) ? craft_item_registry_lookup(self->items, name) : 0;
+		guint32 total = 0;
+		guint i;
+
+		if (name != NULL && want == CRAFT_ITEM_NONE)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no item called that");
+			return NULL;
+		}
+		for (i = 0; inv != NULL && i < craft_inventory_get_size(inv); i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(inv, i);
+
+			if (!craft_item_stack_is_empty(st) && (want == 0 || st->item == want))
+				total += st->count;
+		}
+		return g_variant_ref_sink(g_variant_new_uint32(total));
+	}
+	if (g_strcmp0(method, "pushItems") == 0)
+		return push_items(self, e, args, error);
+	if (g_strcmp0(method, "getPattern") == 0 && CRAFT_IS_POWER_UNIT(e) &&
+	    craft_power_unit_get_spec(CRAFT_POWER_UNIT(e))->kind == CRAFT_POWER_KIND_CRAFTER)
+	{
+		GVariantBuilder names;
+		guint i;
+
+		g_variant_builder_init(&names, G_VARIANT_TYPE("as"));
+		for (i = 0; i < 9; i++)
+		{
+			const CraftItemDef *def = craft_item_registry_get(self->items, craft_power_unit_get_pattern(CRAFT_POWER_UNIT(e), i));
+
+			g_variant_builder_add(&names, "s", def != NULL ? def->name : "");
+		}
+		return g_variant_ref_sink(g_variant_builder_end(&names));
+	}
+	if (g_strcmp0(method, "getCrafting") == 0 && CRAFT_IS_POWER_UNIT(e) &&
+	    craft_power_unit_get_spec(CRAFT_POWER_UNIT(e))->kind == CRAFT_POWER_KIND_CRAFTER)
+	{
+		guint made = 0;
+		const CraftItemDef *def = craft_item_registry_get(self->items, craft_power_unit_get_crafting(CRAFT_POWER_UNIT(e), &made));
+		GVariantBuilder info;
+
+		g_variant_builder_init(&info, G_VARIANT_TYPE("a{sv}"));
+		g_variant_builder_add(&info, "{sv}", "item", g_variant_new_string(def != NULL ? def->name : ""));
+		g_variant_builder_add(&info, "{sv}", "made", g_variant_new_uint32(made));
+		return g_variant_ref_sink(g_variant_builder_end(&info));
 	}
 	g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no such method");
 	return NULL;

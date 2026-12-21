@@ -20,6 +20,7 @@ typedef struct
 	gboolean removed;
 	gboolean on_ground;
 	gboolean moved;
+	gboolean data_changed;   /* its describe() data changed since it was sent (0.33) */
 	guint64  age;
 	gdouble  density;    /* kg/m^3: floats in denser fluid, sinks in lighter */
 } CraftEntityPrivate;
@@ -414,6 +415,40 @@ craft_entity_get_age(
 ){
 	g_return_val_if_fail(CRAFT_IS_ENTITY(self), 0);
 	return PRIV(self)->age;
+}
+
+/**
+ * craft_entity_mark_data_changed:
+ * @self: an entity
+ *
+ * Says its kind-specific data (what #CraftEntityClass.describe adds)
+ * changed: players who already see it get it again (ENTITY_DATA) at the
+ * region's next entity sync.
+ */
+void
+craft_entity_mark_data_changed(
+	CraftEntity *self
+){
+	g_return_if_fail(CRAFT_IS_ENTITY(self));
+	PRIV(self)->data_changed = TRUE;
+}
+
+/**
+ * craft_entity_take_data_changed:
+ * @self: an entity
+ *
+ * Returns: whether its data changed since the last call (clears it)
+ */
+gboolean
+craft_entity_take_data_changed(
+	CraftEntity *self
+){
+	gboolean changed;
+
+	g_return_val_if_fail(CRAFT_IS_ENTITY(self), FALSE);
+	changed = PRIV(self)->data_changed;
+	PRIV(self)->data_changed = FALSE;
+	return changed;
 }
 
 /**

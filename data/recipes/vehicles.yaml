@@ -11,3 +11,6 @@ recipes:
   - { type: shaped, pattern: ["I I", "ISI", "I I"], key: { I: iron_ingot, S: stick }, result: rail, count: 16 }
   - { type: shaped, pattern: ["RCR", "RWR"], key: { R: rail, C: circuit_board, W: copper_ingot }, result: powered_rail, count: 4 }
   - { type: shaped, pattern: ["SGS", "SPS", "SCS"], key: { S: steel_ingot, G: glass, P: pipe, C: circuit_board }, result: fuel_pump }
+  # trailers (0.33)
+  - { type: shaped, pattern: ["S S", "SPS", "T T"], key: { S: steel_ingot, P: "#planks", T: tire }, result: utility_trailer }
+  - { type: shaped, pattern: ["FFF", " S ", "TGT"], key: { F: floodlight, S: steel_ingot, G: small_generator, T: tire }, result: light_tower }

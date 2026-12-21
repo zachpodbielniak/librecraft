@@ -21,7 +21,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.32.0 covers milestones M0 to M24 of [[file:docs/development/roadmap.org][the roadmap]]:
+Version 0.33.0 covers milestones M0 to M26 of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|
@@ -62,6 +62,7 @@ Version 0.32.0 covers milestones M0 to M24 of [[file:docs/development/roadmap.or
 | Vehicles: off-road motorcycles, ATVs, pickup trucks, boats, minecarts and rails; fuel pumps, cargo, crashes | done (0.30) |
 | The Deep: a cavern world through portals, two new monsters, geothermal power, lines through portals | done (0.31) |
 | A brighter, cooler look (vivid colours: sky, light, art), with the classic look one setting away | done (0.32) |
+| Blocks shaped like what they are (lamps, floodlights, furniture, fences, stairs, site gear), portable work lights, trailers and towing, a light tower | done (0.33) |
 
 * Quick start
 :PROPERTIES:

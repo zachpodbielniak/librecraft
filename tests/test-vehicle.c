@@ -110,7 +110,8 @@ run(
 }
 
 /* test_table:
- * data/vehicles.yaml: five kinds with their fuels and modes. */
+ * data/vehicles.yaml: seven kinds with their fuels and modes; trailers
+ * (0.33) with no seats, tugs with a hitch. */
 static void
 test_table(
 	void
@@ -118,7 +119,21 @@ test_table(
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s;
 
-	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 5);
+	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 7);
+	s = craft_vehicle_table_lookup(t, "light_tower");
+	g_assert_nonnull(s);
+	g_assert_true(s->trailer);
+	g_assert_cmpuint(s->seats, ==, 0);
+	g_assert_cmpuint(s->floodlights, ==, 4);
+	g_assert_cmpfloat(s->idle_burn, >, 0.0);
+	g_assert_cmpfloat(s->tongue, >, 0.0);
+	g_assert_cmpstr(s->fluid, ==, "diesel");
+	g_assert_true(craft_vehicle_table_lookup(t, "utility_trailer")->trailer);
+	g_assert_cmpuint(craft_vehicle_table_lookup(t, "utility_trailer")->cargo, ==, 27);
+	g_assert_cmpfloat(craft_vehicle_table_lookup(t, "truck")->tow, >, 0.0);
+	g_assert_cmpfloat(craft_vehicle_table_lookup(t, "atv")->tow, >, 0.0);
+	g_assert_cmpfloat(craft_vehicle_table_lookup(t, "motorcycle")->tow, ==, 0.0);
+	g_assert_false(craft_vehicle_table_lookup(t, "truck")->trailer);
 	s = craft_vehicle_table_lookup(t, "motorcycle");
 	g_assert_nonnull(s);
 	g_assert_cmpstr(s->fuel, ==, "gasoline_canister");
@@ -134,8 +149,8 @@ test_table(
 	g_assert_cmpint(craft_vehicle_table_lookup(t, "minecart")->mode, ==, CRAFT_VEHICLE_RAIL);
 	g_assert_null(craft_vehicle_table_lookup(t, "hovercraft"));
 	g_assert_null(craft_vehicle_table_lookup(t, NULL));
-	g_assert_nonnull(craft_vehicle_table_get(t, 4));
-	g_assert_null(craft_vehicle_table_get(t, 5));
+	g_assert_nonnull(craft_vehicle_table_get(t, 6));
+	g_assert_null(craft_vehicle_table_get(t, 7));
 	g_assert_cmpfloat(craft_vehicle_top_speed(s), ==, s->max_speed * 1.25);
 }
 
@@ -562,6 +577,79 @@ test_seat(
 	g_assert_cmpfloat(p[2], >, 10.5);
 }
 
+/* test_tow:
+ * craft_vehicle_tow (0.33): the coupler sits on the tug's hitch; driving
+ * straight pulls the trailer straight behind; a turn swings it round, never
+ * more than 75 degrees off the tug's heading; it rests on the ground; a
+ * step up under it lifts it onto the step. */
+static void
+test_tow(
+	void
+){
+	g_autoptr(CraftVehicleTable) t = table();
+	const CraftVehicleSpec *truck = craft_vehicle_table_lookup(t, "truck");
+	const CraftVehicleSpec *tower = craft_vehicle_table_lookup(t, "light_tower");
+	CraftVehicleState tug;
+	CraftVehicleState tr;
+	gdouble hitch[3];
+	gdouble coupler[3];
+	gdouble swing;
+	Map m;
+	gint i;
+
+	map_init(&m, 0.8, 1.0);
+	memset(&tug, 0, sizeof(tug));
+	memset(&tr, 0, sizeof(tr));
+	/* the tug heading north (-z) at the origin; the trailer somewhere behind */
+	tr.pos[2] = 5.0;
+	craft_vehicle_tow(truck, &tug, tower, &tr, probe, &m);
+	craft_vehicle_hitch_point(truck, &tug, hitch);
+	craft_vehicle_coupler_point(tower, &tr, coupler);
+	g_assert_cmpfloat(fabs(hitch[2] - truck->tow), <, 1e-9);
+	g_assert_cmpfloat(fabs(coupler[0] - hitch[0]), <, 1e-9);
+	g_assert_cmpfloat(fabs(coupler[2] - hitch[2]), <, 1e-9);
+	g_assert_cmpfloat(fabs(tr.pos[2] - (truck->tow + tower->tongue)), <, 1e-9);
+	g_assert_cmpfloat(fabs(tr.yaw), <, 1e-9);
+	g_assert_cmpfloat(tr.pos[1], ==, 0.0);   /* on the floor (solid below y 0) */
+
+	/* straight on: pulled straight, a block per block */
+	tug.pos[2] = -10.0;
+	craft_vehicle_tow(truck, &tug, tower, &tr, probe, &m);
+	g_assert_cmpfloat(fabs(tr.pos[2] - (-10.0 + truck->tow + tower->tongue)), <, 1e-9);
+	g_assert_cmpfloat(fabs(tr.pos[0]), <, 1e-9);
+
+	/* a hard turn: the tug spins to head west (90) in place; the trailer
+	 * swings, but stays within 75 degrees of the tug */
+	tug.yaw = 90.0;
+	craft_vehicle_tow(truck, &tug, tower, &tr, probe, &m);
+	swing = fmod(tr.yaw - tug.yaw + 540.0, 360.0) - 180.0;
+	g_assert_cmpfloat(fabs(swing), <=, 75.0 + 1e-6);
+	craft_vehicle_hitch_point(truck, &tug, hitch);
+	craft_vehicle_coupler_point(tower, &tr, coupler);
+	g_assert_cmpfloat(fabs(coupler[0] - hitch[0]), <, 1e-9);
+	g_assert_cmpfloat(fabs(coupler[2] - hitch[2]), <, 1e-9);
+	/* driving on west, it lines up behind */
+	for (i = 0; i < 40; i++)
+	{
+		tug.pos[0] -= 0.5;
+		craft_vehicle_tow(truck, &tug, tower, &tr, probe, &m);
+	}
+	g_assert_cmpfloat(fabs(tr.yaw - 90.0), <, 1.0);
+	g_assert_cmpfloat(fabs(tr.pos[2] - tug.pos[2]), <, 0.1);
+
+	/* a one-block step under the trailer: it rides up onto it */
+	for (i = -3; i <= 3; i++)
+	{
+		gint x;
+
+		for (x = (gint)floor(tr.pos[0]) - 3; x <= (gint)floor(tr.pos[0]) + 3; x++)
+			solid(&m, x, 0, (gint)floor(tr.pos[2]) + i);
+	}
+	craft_vehicle_tow(truck, &tug, tower, &tr, probe, &m);
+	g_assert_cmpfloat(tr.pos[1], ==, 1.0);
+	g_hash_table_unref(m.cells);
+}
+
 int
 main(
 	int    argc,
@@ -581,5 +669,6 @@ main(
 	g_test_add_func("/vehicle/coast", test_coast);
 	g_test_add_func("/vehicle/hostile-table", test_hostile_table);
 	g_test_add_func("/vehicle/seat", test_seat);
+	g_test_add_func("/vehicle/tow", test_tow);
 	return g_test_run();
 }

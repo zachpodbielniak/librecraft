@@ -134,6 +134,39 @@ craft_vehicle_was_hit_by_player(
 	CraftVehicle *self
 );
 
+guint
+craft_vehicle_get_towing(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_set_towing(
+	CraftVehicle *self,
+	guint         trailer
+);
+
+guint
+craft_vehicle_get_towed_by(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_set_towed_by(
+	CraftVehicle *self,
+	guint         tug
+);
+
+gboolean
+craft_vehicle_get_lights(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_set_lights(
+	CraftVehicle *self,
+	gboolean      on
+);
+
 /* (the server's side, src/server/craft-vehicles.c) */
 CraftVehicleGround *
 craft_entity_tick_vehicle_ground(
@@ -144,6 +177,13 @@ void
 craft_vehicles_destroyed(
 	CraftEntityTick *ctx,
 	CraftVehicle    *vehicle
+);
+
+gboolean
+craft_vehicles_tug_present(
+	CraftEntityTick *ctx,
+	guint            tug,
+	guint            trailer
 );
 
 G_END_DECLS

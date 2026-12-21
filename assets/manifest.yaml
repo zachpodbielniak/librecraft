@@ -390,6 +390,44 @@ meshy:
     shipped: data/models/magma_brute.glb (the rig's walking animation with skin,
       textures shrunk to 512 px by tools/craft-glb-texture.py; the Deep, 0.31)
 
+  - name: light_tower
+    tool: text-to-3d (smart topology) -> refine
+    model: meshy-t2.5, 3000 polygons
+    jobs: { preview: 01a29646-0cd9-75ac-9538-710488455e28, refine: 01a2964b-c252-77c4-8acf-fbe4254bdd7d }
+    date: 2026-12-20
+    cost: 15 credits (preview 5, refine 10)
+    prompt: >-
+      Low-poly stylized towable light tower trailer: a single-axle trailer, a
+      tow tongue with a jack stand, a yellow diesel generator enclosure, a
+      telescoping mast with four LED floodlight panels
+    shipped: data/models/light_tower.glb (textures shrunk to 512 px by
+      tools/craft-glb-texture.py; the trailer, 0.33)
+
+  - name: utility_trailer
+    tool: text-to-3d (smart topology) -> refine
+    model: meshy-t2.5, 2500 polygons
+    jobs: { preview: 01a29646-16b0-7253-884e-fb144006818f, refine: 01a2964b-cb7b-72fe-8402-7ae3cd380566 }
+    date: 2026-12-20
+    cost: 15 credits (preview 5, refine 10)
+    prompt: >-
+      Low-poly stylized small utility trailer: an open steel flatbed with low
+      side rails, a single axle, an A-frame tow tongue with a ball coupler,
+      a wooden plank floor
+    shipped: data/models/utility_trailer.glb (textures shrunk to 512 px)
+
+  - name: work_light
+    tool: text-to-3d (smart topology) -> refine
+    model: meshy-t2.5, 1500 polygons
+    jobs: { preview: 01a29646-2146-7550-94de-d050859a40c9, refine: 01a2964b-d4fa-7287-bbfd-b5efe66bc02d }
+    date: 2026-12-20
+    cost: 15 credits (preview 5, refine 10)
+    prompt: >-
+      Low-poly stylized portable LED work light on a tripod stand: an LED
+      floodlight head with a carry handle on a folding yellow tripod
+    shipped: data/models/work_light.glb (textures shrunk to 512 px); its
+      item icon (110-112 for the trailers and it) is cut from the refine
+      previews (assets/src/items/frame_{110,111,112}.png)
+
   - name: machine-models
     tool: text-to-3d (smart topology) -> refine
     model: meshy-t2.5, 3000 polygons (tank 2000)
@@ -408,6 +446,24 @@ meshy:
     shipped: data/models/pumpjack.glb, refinery.glb, generator.glb, tank.glb
 
 derived:
+  - name: block-tiles-decor
+    tool: derived
+    script: tools/craft-derive-textures.py
+    source: >-
+      steel block 36 (dark steel, aluminium, blue paint), concrete 35
+      (lampshade, cushions), bricks 33 (flower pot), oak planks 19 (dark wood,
+      bench green), glass 34 (framed glass); drawn: hazard stripes, rubber,
+      cone orange, reflective white, LED glow, wire
+    date: 2026-12-20
+    credits: 0
+    items: >-
+      208 hazard stripes, 209 dark steel, 210 lampshade, 211 rubber, 212 cone
+      orange, 213 reflective white, 214 LED glow, 215 aluminium, 216 framed
+      glass, 217 blue cushion, 218 teal cushion, 219 flower pot, 220 dark
+      wood, 221 bench green, 222 blue paint, 223 wire
+    sources: assets/src/blocks/decor/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 208-223 (box-shaped blocks' tiles, 0.33)
+
   - name: block-tiles-nature
     tool: derived
     script: tools/craft-derive-textures.py
@@ -506,5 +562,5 @@ derived:
 
 totals:
   pixellab: 250 generations (120 art, 88 sound effects, 42 music)
-  meshy: 225 credits (90 mobs, 60 machines, 75 vehicles)
-  derived: 0 (64 block tiles and 37 icons made locally)
+  meshy: 270 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light)
+  derived: 0 (80 block tiles and 37 icons made locally; the decor sheet, 208-223, since 0.33)

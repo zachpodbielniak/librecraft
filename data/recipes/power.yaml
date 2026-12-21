@@ -53,3 +53,5 @@ recipes:
   - { type: shaped, pattern: ["LS", " S", " S"], key: { L: led_lamp, S: steel_ingot }, result: street_light }
   - { type: shaped, pattern: ["III", "CFC", "IBI"], key: { I: iron_ingot, C: copper_ingot, F: furnace, B: circuit_board }, result: electric_furnace }
   - { type: shaped, pattern: ["IMI", "P P", "IPI"], key: { I: iron_ingot, M: electric_motor, P: pipe }, result: water_pump }
+  # 0.33
+  - { type: shaped, pattern: [" L ", "SBS", "S S"], key: { L: led_lamp, S: steel_ingot, B: battery_cell }, result: work_light }

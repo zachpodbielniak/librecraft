@@ -48,7 +48,20 @@ A vehicle's cargo is a =CraftChest= block entity that is in no block; the contai
 ** Persistence (world format 12)
 =vehicles.yaml= lists every vehicle: kind, position, heading, fuel, health and cargo (slot, item *name*, count, damage). On a world's open the list is read into =parked= (unknown kinds, positions not numbers or out of the world, and bad cargo are dropped; numbers clamped). When the server re-cuts its regions, vehicles whose area has a region again (and whose chunk is loaded) go into it; a vehicle whose area no region holds any more is parked rather than despawned. Saving writes the region's vehicles and the parked ones (global tick).
 
-** Packets (protocol 11)
+** Towing (0.33)
+:PROPERTIES:
+:CUSTOM_ID: towing
+:END:
+A trailer is a vehicle whose spec says =trailer: true= (no seats, no engine); a tug has =tow:= (blocks from its middle back to its hitch) and a trailer =tongue:= (from its middle forward to its coupler).
+
+- *One step, both sides.* =craft_vehicle_tow()= (=src/common/game/craft-vehicle.c=) is pure: it pulls the trailer's axle along the line from where it was to the tug's hitch, keeps the coupler on the hitch, clamps the swing to 75° off the tug's heading, and rests it on the ground under it (a probe of the same ground table as driving). The server runs it after every move it accepts from the tug's driver (=pull_trailer=); the driver's client runs it every frame after its own prediction of the tug, so the trailer it draws keeps up with no lag. Everyone else sees the server's positions (ENTITY_MOVE).
+- *The link.* A tug's =towing= and a trailer's =towed_by= hold each other's entity id. Both ends are undone by =craft_vehicles_unhitch()= (a use, a wreck); a vehicle that is parked loses its link (it comes back as a new entity), and the partner left behind notices on its next tick or move (=craft_vehicles_tug_present()=, =pull_trailer=) and lets go.
+- *Regions.* When entities are handed between tick regions, hitched trailers go second, into the region their tug went into (a driven tug goes with its driver), so the pair always ticks on one thread.
+- *Load.* The driver's client scales the tug's acceleration by =m_tug / (m_tug + m_trailer)= and its top speed by that plus 0.35 (at most 1); the server's move check keeps using the tug's own top speed (lenient: towing only ever slows).
+- *Data.* =towing=, =towed-by= and =lights= are part of a vehicle's ENTITY_ADD data; when they change the server sends ENTITY_DATA (=craft_entity_mark_data_changed()=, any entity can use it) to players who already see it.
+- *The light tower.* Its spec has =floodlights=, =mast= and =idle-burn=: while its lights are on (a sneaking use) its tick burns =idle-burn= mB a second, and an empty tank puts them out. The spawner refuses monsters within 32 blocks of a lit one (=craft_vehicles_light_tower_near()=). The beams are the client's: spot lights in the light set (=craft-client-floodlights.c=).
+
+** Packets (protocol 11, 12)
 | Packet | Way | Body |
 |-+-+-|
 | INTERACT | client → server | =(ub)= entity id, sneaking |
@@ -56,3 +69,4 @@ A vehicle's cargo is a =CraftChest= block entity that is in no block; the contai
 | DISMOUNT | client → server | =(u)= 0 |
 | MOUNT | server → client | =(ubdddd)= id (0: on foot), driving, x, y, z, yaw |
 | VEHICLE_STATE | server → client | =(udddd)= id, fuel, tank, health, full health |
+| ENTITY_DATA | server → client | =(ua{sv})= id and its data again when it changed (protocol 12): =towing=, =towed-by=, =lights= |

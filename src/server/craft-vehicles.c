@@ -35,6 +35,16 @@
  *   wrecks     at no health a vehicle is gone: riders get out, cargo
  *              spills; broken by a player's hand it drops its item,
  *              wrecked any other way two iron ingots.
+ *   trailers   (0.33) a trailer has no engine and no seats.  Used, it is
+ *              hitched to the truck or ATV whose tow hitch is within
+ *              HITCH_REACH of its coupler (back one up to its tongue), or
+ *              unhitched; a hitched trailer is pulled along every move its
+ *              tug's driver makes (craft_vehicle_tow(), the same step the
+ *              driver's client draws), goes into the region its tug goes
+ *              into, and comes unhitched when either is wrecked or parked.
+ *              A light tower's lights switch with a sneaking use: its
+ *              generator burns its diesel while they are on, and no
+ *              monster spawns within LIGHT_TOWER_REACH of one that is lit.
  *   saving     every vehicle (in loaded areas and parked in unloaded
  *              ones) goes to vehicles.yaml with its fuel, health and cargo
  *              by item name; one whose area unloads is parked, not lost,
@@ -67,6 +77,8 @@
 #define THROWN_FROM      (14.0)
 #define MAX_PARKED       (4096)
 #define MAX_VEHICLES     (1024)    /* vehicles in one region */
+#define HITCH_REACH      (2.5)     /* blocks between a coupler and a hitch that hitch */
+#define LIGHT_TOWER_REACH (32.0)   /* blocks round a lit light tower where no monster spawns */
 
 typedef struct
 {
@@ -220,6 +232,22 @@ say(
 	const gchar  *text
 ){
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", text));
+}
+
+/* sayf: say() with a format */
+static void G_GNUC_PRINTF(2, 3)
+sayf(
+	CraftSession *s,
+	const gchar  *format,
+	...
+){
+	g_autofree gchar *text = NULL;
+	va_list ap;
+
+	va_start(ap, format);
+	text = g_strdup_vprintf(format, ap);
+	va_end(ap);
+	say(s, text);
 }
 
 /* send_mount: where the server keeps the rider's vehicle (0: on foot) */
@@ -467,6 +495,7 @@ craft_vehicles_destroyed(
 		return;
 	self = ctx->server;
 	region = ctx->region;
+	craft_vehicles_unhitch(region, vehicle);
 	for (seat = 0; seat < 2; seat++)
 	{
 		CraftSession *r = rider_of(region, vehicle, seat);
@@ -510,6 +539,178 @@ craft_vehicles_destroyed(
 	if (drop.item != CRAFT_ITEM_NONE)
 		craft_region_spawn_item(self, region, pos, &drop, NULL);
 	craft_entity_remove(CRAFT_ENTITY(vehicle));
+}
+
+/* ── trailers (0.33) ─────────────────────────────────────────────────── */
+
+/**
+ * craft_vehicles_unhitch: (skip)
+ * @region: the region of the vehicle
+ * @vehicle: a tug or a trailer
+ *
+ * Undoes its hitch, on both ends (a partner not in @region has its own end
+ * undone when it notices: see pull_trailer and craft_vehicles_tug_present).
+ */
+void
+craft_vehicles_unhitch(
+	CraftTickRegion *region,
+	CraftVehicle    *vehicle
+){
+	CraftVehicle *other;
+
+	other = vehicle_in(region, craft_vehicle_get_towing(vehicle));
+	if (other != NULL)
+		craft_vehicle_set_towed_by(other, 0);
+	other = vehicle_in(region, craft_vehicle_get_towed_by(vehicle));
+	if (other != NULL)
+		craft_vehicle_set_towing(other, 0);
+	craft_vehicle_set_towing(vehicle, 0);
+	craft_vehicle_set_towed_by(vehicle, 0);
+}
+
+/**
+ * craft_vehicles_tug_present: (skip)
+ * @ctx: a region's tick
+ * @tug: a trailer's tug's id
+ * @trailer: the trailer's id
+ *
+ * Returns: whether the vehicle @tug is in the region and still tows
+ *   @trailer (a trailer whose tug is gone unhitches itself)
+ */
+gboolean
+craft_vehicles_tug_present(
+	CraftEntityTick *ctx,
+	guint            tug,
+	guint            trailer
+){
+	CraftVehicle *v = (ctx != NULL) ? vehicle_in(ctx->region, tug) : NULL;
+
+	return v != NULL && craft_vehicle_get_towing(v) == trailer;
+}
+
+/* pull_trailer: a tug moved: its trailer follows (the step its driver's
+ * client draws too); a trailer that is gone comes off the hitch */
+static void
+pull_trailer(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftVehicle    *tug
+){
+	CraftVehicle *trailer = vehicle_in(region, craft_vehicle_get_towing(tug));
+	CraftVehicleProbeData pd = { self->vehicle_ground, region->world };
+	CraftVehicleState ts;
+	CraftVehicleState rs;
+
+	if (craft_vehicle_get_towing(tug) == 0)
+		return;
+	if (trailer == NULL || craft_vehicle_get_towed_by(trailer) != craft_entity_get_id(CRAFT_ENTITY(tug)))
+	{
+		craft_vehicle_set_towing(tug, 0);
+		return;
+	}
+	craft_vehicle_get_state(tug, &ts);
+	craft_vehicle_get_state(trailer, &rs);
+	craft_vehicle_tow(craft_vehicle_get_spec(tug), &ts, craft_vehicle_get_spec(trailer), &rs, craft_vehicle_ground_probe, &pd);
+	craft_vehicle_set_state(trailer, &rs);
+}
+
+/* hitch_or_unhitch: a player used a trailer */
+static void
+hitch_or_unhitch(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftVehicle    *trailer
+){
+	const CraftVehicleSpec *spec = craft_vehicle_get_spec(trailer);
+	CraftVehicleState rs;
+	CraftVehicle *best = NULL;
+	gdouble best_d = HITCH_REACH;
+	gdouble coupler[3];
+	guint i;
+
+	/* hitched: off it comes, where it stands */
+	if (craft_vehicle_get_towed_by(trailer) != 0)
+	{
+		craft_vehicles_unhitch(region, trailer);
+		say(s, "Unhitched.");
+		return;
+	}
+
+	/* the tug whose hitch is nearest its coupler, free, within reach */
+	craft_vehicle_get_state(trailer, &rs);
+	craft_vehicle_coupler_point(spec, &rs, coupler);
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		const CraftVehicleSpec *ts;
+		CraftVehicleState st;
+		gdouble hitch[3];
+		gdouble d;
+
+		if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e) || e == CRAFT_ENTITY(trailer))
+			continue;
+		ts = craft_vehicle_get_spec(CRAFT_VEHICLE(e));
+		if (ts->tow <= 0.0 || ts->trailer || craft_vehicle_get_towing(CRAFT_VEHICLE(e)) != 0)
+			continue;
+		craft_vehicle_get_state(CRAFT_VEHICLE(e), &st);
+		craft_vehicle_hitch_point(ts, &st, hitch);
+		if (fabs(hitch[1] - coupler[1]) > 1.5)
+			continue;
+		d = sqrt((hitch[0] - coupler[0]) * (hitch[0] - coupler[0]) + (hitch[2] - coupler[2]) * (hitch[2] - coupler[2]));
+		if (d < best_d)
+		{
+			best_d = d;
+			best = CRAFT_VEHICLE(e);
+		}
+	}
+	if (best == NULL)
+	{
+		say(s, "Back a truck or an ATV up to its tongue to hitch it.");
+		return;
+	}
+	craft_vehicle_set_towing(best, craft_entity_get_id(CRAFT_ENTITY(trailer)));
+	craft_vehicle_set_towed_by(trailer, craft_entity_get_id(CRAFT_ENTITY(best)));
+	/* the coupler drops onto the hitch */
+	pull_trailer(self, region, best);
+	sayf(s, "Hitched to the %s.", craft_vehicle_get_spec(best)->label);
+}
+
+/**
+ * craft_vehicles_light_tower_near: (skip)
+ * @region: a region
+ * @x: a block X
+ * @y: its Y
+ * @z: its Z
+ *
+ * Returns: whether a lit light tower stands within LIGHT_TOWER_REACH of
+ *   the block (no monster spawns there)
+ */
+gboolean
+craft_vehicles_light_tower_near(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint i;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble p[3];
+		gdouble dx;
+		gdouble dz;
+
+		if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e) || !craft_vehicle_get_lights(CRAFT_VEHICLE(e)))
+			continue;
+		craft_entity_get_position(e, p);
+		dx = p[0] - (x + 0.5);
+		dz = p[2] - (z + 0.5);
+		if (dx * dx + dz * dz <= LIGHT_TOWER_REACH * LIGHT_TOWER_REACH && fabs(p[1] - y) <= 16.0)
+			return TRUE;
+	}
+	return FALSE;
 }
 
 /* ── putting one down ────────────────────────────────────────────────── */
@@ -651,6 +852,21 @@ craft_vehicles_interact(
 	/* 1. sneaking: its cargo box, whatever is held */
 	if (sneak)
 	{
+		/* a light tower (0.33): its lights, and its generator with them */
+		if (craft_vehicle_get_cargo(v) == NULL && spec->floodlights > 0)
+		{
+			gboolean on = !craft_vehicle_get_lights(v);
+
+			craft_vehicle_set_lights(v, on);
+			if (on && !craft_vehicle_get_lights(v))
+				say(s, "Its generator has no diesel: fill it with a diesel canister.");
+			else if (on)
+				sayf(s, "Lights on (%.0f mB of diesel, about %.0f minutes).", craft_vehicle_get_fuel(v),
+				     spec->idle_burn > 0.0 ? craft_vehicle_get_fuel(v) / spec->idle_burn / 60.0 : 0.0);
+			else
+				say(s, "Lights off.");
+			return;
+		}
 		if (craft_vehicle_get_cargo(v) == NULL)
 		{
 			say(s, "It has no cargo box.");
@@ -702,7 +918,13 @@ craft_vehicles_interact(
 		send_state(s, v);
 		return;
 	}
-	/* 4. in: the driver's seat, or the passenger's (a seat counts as taken only
+	/* 4. a trailer (0.33): hitched to the tug backed up to it, or unhitched */
+	if (spec->trailer)
+	{
+		hitch_or_unhitch(self, region, s, v);
+		return;
+	}
+	/* 5. in: the driver's seat, or the passenger's (a seat counts as taken only
 	 * when its rider agrees: see rider_of) */
 	if (rider_of(region, v, 0) == NULL)
 		s->seat = 0;
@@ -983,6 +1205,7 @@ craft_vehicles_move(
 	st.yaw = fmod(yaw, 360.0);
 	craft_vehicle_set_state(v, &st);
 	seat_riders(region, v);
+	pull_trailer(self, region, v);
 
 	/* 7. impacts the driver's physics saw: no faster than anything falls, and
 	 * not more often than every CRASH_COOLDOWN ticks.
@@ -1224,6 +1447,12 @@ craft_vehicles_park(
 	}
 	craft_vehicle_set_rider(vehicle, 0, 0);
 	craft_vehicle_set_rider(vehicle, 1, 0);
+	/* a parked vehicle comes back as a new one: its hitch does not keep
+	 * (the partner left behind notices it is gone, see pull_trailer and
+	 * craft_vehicles_tug_present) */
+	craft_vehicle_set_towing(vehicle, 0);
+	craft_vehicle_set_towed_by(vehicle, 0);
+	craft_vehicle_set_lights(vehicle, FALSE);
 	g_ptr_array_add(self->parked, park_record(self, vehicle));
 }
 

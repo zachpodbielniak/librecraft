@@ -23,5 +23,20 @@
 | Computer | 100-250 V AC | 120 W | — | with =server.computers.need_power=; waits ("power lost") without it and carries on when it is back |
 | Pumpjack | 200-500 V AC | 3 kW | — | its motor; works only at 90 % or more of its watts |
 | Refinery | 200-500 V AC | 5 kW | — | as the pumpjack |
+| Work light (0.33) | 12-250 V, AC or DC, or its battery | 50 W (+50 W charging) | 14 | portable: see below |
 
 A lamp is lit (and lights the area, through libregnum's state-dependent emission) while it gets at least half its watts. Machines show their power on their window: watts got of watts needed, the voltage, or what is wrong.
+
+** Work lights
+:PROPERTIES:
+:CUSTOM_ID: work-light
+:END:
+A tripod LED work light (0.33) with a 10 Wh battery: about twelve minutes lit on a full charge, most of a night.
+
+- *Set it down* from the hand: it faces you. It comes on at once, from its battery.
+- *Use it* (empty hand) to switch it on or off: /Work light: on (battery 86 %)/. A use with something in hand opens its window (on or off, cord or battery, the charge).
+- *A cord:* any wire or device carrying 12-250 V that touches it powers it like an LED lamp, and what it gets beyond the lamp's 50 W charges the battery (up to 50 W more). Unplugged (or a flat network), it runs from the battery.
+- *Pick it up* by breaking it: it comes off at once into your inventory (or at your feet when the inventory is full) and keeps its charge, shown as the bar under its icon. Set it down again anywhere.
+- Lit, it shines a wide beam out of its front (a spot light) as well as lighting round it.
+- Crafted from an LED lamp over three steel ingots round a battery cell (= L =, =SBS=, =S S=).
+

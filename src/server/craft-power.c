@@ -396,6 +396,7 @@ static const struct
 	{ "pump", CRAFT_POWER_KIND_PUMP },
 	{ "machine", CRAFT_POWER_KIND_MACHINE },
 	{ "geothermal", CRAFT_POWER_KIND_GEOTHERMAL },
+	{ "work_light", CRAFT_POWER_KIND_WORK_LIGHT },
 };
 
 /* reads one device; FALSE with @error when it is wrong */

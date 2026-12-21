@@ -15,13 +15,22 @@ vehicles:
       climb: 1, seats: 1, cargo: 0, health: 30, half-width: 0.35, height: 1.2, seat-height: 0.55 }
   - { name: atv, label: "ATV", mode: land, fuel: gasoline_canister, fluid: gasoline,
       tank: 12000, burn: 4.0, max-speed: 16, reverse: 4, accel: 6, brake: 12, turn: 110, mass: 300,
-      climb: 1, seats: 1, cargo: 9, health: 50, half-width: 0.6, height: 1.2, seat-height: 0.6 }
+      climb: 1, seats: 1, cargo: 9, health: 50, half-width: 0.6, height: 1.2, seat-height: 0.6, tow: 1.3 }
   - { name: truck, label: "Pickup truck", mode: land, fuel: diesel_canister, fluid: diesel,
       tank: 40000, burn: 6.0, max-speed: 20, reverse: 5, accel: 4.5, brake: 10, turn: 70, mass: 2000,
-      climb: 1, seats: 2, cargo: 27, health: 120, half-width: 0.95, height: 1.9, seat-height: 0.9 }
+      climb: 1, seats: 2, cargo: 27, health: 120, half-width: 0.95, height: 1.9, seat-height: 0.9, tow: 2.6 }
   - { name: boat, label: "Rowing boat", mode: water,
       max-speed: 6, reverse: 2, accel: 3, brake: 4, turn: 80, mass: 80,
       climb: 0, seats: 2, cargo: 0, health: 20, half-width: 0.6, height: 0.6, seat-height: 0.2 }
   - { name: minecart, label: "Minecart", mode: rail,
       max-speed: 12, reverse: 12, accel: 1, brake: 8, turn: 0, mass: 150,
       climb: 1, seats: 1, cargo: 0, health: 30, half-width: 0.45, height: 0.8, seat-height: 0.3 }
+  # trailers (0.33): no engine or seats; use one to hitch it to the truck or
+  # ATV backed up to its tongue (tow: on the tug, tongue: on the trailer)
+  - { name: utility_trailer, label: "Utility trailer", mode: land, trailer: true, tongue: 2.2,
+      mass: 400, cargo: 27, health: 60, half-width: 0.9, height: 1.0 }
+  # a light tower: a diesel generator and four floodlights on a mast; a
+  # sneaking use switches them (burning idle-burn mB a second)
+  - { name: light_tower, label: "Light tower", mode: land, trailer: true, tongue: 2.0,
+      fuel: diesel_canister, fluid: diesel, tank: 20000, idle-burn: 1.5, floodlights: 4, mast: 6.0,
+      mass: 900, cargo: 0, health: 80, half-width: 0.85, height: 1.6 }

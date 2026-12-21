@@ -313,6 +313,10 @@ typedef struct
  * @CRAFT_POWER_KIND_PUMP: a water pump
  * @CRAFT_POWER_KIND_MACHINE: a device with its own class (pumpjack,
  *   refinery, computer) that only takes its spec from the table
+ * @CRAFT_POWER_KIND_WORK_LIGHT: a portable light with its own battery
+ *   (0.33): runs from a powered cord touching it (and charges), else
+ *   from the battery; switched by hand; its charge goes with it when it
+ *   is picked up
  * @CRAFT_POWER_KIND_GEOTHERMAL: a generator that runs, with no fuel,
  *   while it stands on a geothermal vent (the Deep, 0.31)
  *
@@ -334,7 +338,8 @@ typedef enum
 	CRAFT_POWER_KIND_FURNACE,
 	CRAFT_POWER_KIND_PUMP,
 	CRAFT_POWER_KIND_MACHINE,
-	CRAFT_POWER_KIND_GEOTHERMAL
+	CRAFT_POWER_KIND_GEOTHERMAL,
+	CRAFT_POWER_KIND_WORK_LIGHT
 } CraftPowerKind;
 
 /**
@@ -460,6 +465,12 @@ craft_power_unit_new(
 const CraftPowerSpec *
 craft_power_unit_get_spec(
 	CraftPowerUnit *self
+);
+
+void
+craft_power_unit_set_charge(
+	CraftPowerUnit *self,
+	gdouble         fraction
 );
 
 gdouble

@@ -373,6 +373,9 @@ test_shale(
 			CraftShalePlay b;
 			CraftShalePlay under;
 
+			/* compared byte for byte below: no stray padding */
+			memset(&a, 0, sizeof(a));
+			memset(&b, 0, sizeof(b));
 			if (!craft_shale_play_in_cell(7, cx, cz, -256, &a))
 				continue;
 			found++;

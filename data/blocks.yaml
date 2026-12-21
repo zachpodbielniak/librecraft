@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 26
+  tiles-y: 28
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -151,16 +151,30 @@ blocks:
     metallic: 1.0
     roughness: 0.35
   # ── light ─────────────────────────────────────────────────────────────
+  # (0.33) shaped as what they are, from boxes in sixteenths of a block
+  # (x0 y0 z0 x1 y1 z1 [tile]); a 7th number is that box's own tile
   - name: torch
     mode: cutout
     color: "#ffd27a"
     emission: 14
     light-opacity: 0
     collidable: false
+    tiles: {all: 220}
+    boxes:
+      - [7, 0, 7, 9, 10, 9, 220]
+      - [6.5, 10, 6.5, 9.5, 13, 9.5, 37]
+  # a lantern: a glowing glass body between dark steel caps, a handle
   - name: lamp
     tiles: {all: 37}
     color: "#fff1c2"
     emission: 15
+    boxes:
+      - [4, 0, 4, 12, 1, 12, 209]
+      - [5, 1, 5, 11, 8, 11, 37]
+      - [4, 8, 4, 12, 9, 12, 209]
+      - [7, 9, 7, 9, 11, 9, 209]
+    collision-boxes:
+      - [4, 0, 4, 12, 11, 12]
   # ── added in 0.2.0 (survival) ─────────────────────────────────────────
   - name: crafting_table
     tiles: {side: 39, top: 38, bottom: 19}
@@ -665,28 +679,50 @@ blocks:
     facing: horizontal
     facing-shift: 8
   # loads (lamps emit only while lit: state bit 0)
+  # (0.33) lamps are shaped: a bulb on its socket; an LED panel flush with
+  # the top of its cell (a ceiling light); a floodlight on a yoke whose lens
+  # looks away from whoever set it down (its back); a street light's head on
+  # a post (stack lamp posts under it for height)
   - name: incandescent_lamp
     tiles: {all: 152}
     emission: 13
     emission-state: {mask: 0x1, value: 0x1}
     color: "#f9e79f"
+    boxes:
+      - [5, 0, 5, 11, 2, 11, 209]
+      - [7, 2, 7, 9, 5, 9, 215]
+      - [6, 5, 6, 10, 10, 10, 152]
   - name: led_lamp
     tiles: {all: 153}
     emission: 14
     emission-state: {mask: 0x1, value: 0x1}
     color: "#eaf2f8"
+    boxes:
+      - [1, 15, 1, 15, 16, 15, 215]
+      - [2, 14.5, 2, 14, 15, 14, 214]
   - name: floodlight
-    tiles: {all: 154}
+    tiles: {all: 209}
     emission: 15
     emission-state: {mask: 0x1, value: 0x1}
     color: "#d5d8dc"
     metallic: 0.6
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 0, 4, 12, 1, 12, 209]
+      - [7, 1, 7, 9, 6, 9, 209]
+      - [3, 6, 5, 13, 13, 12, 209]
+      - [4, 7, 12, 12, 12, 13, 214]
   - name: street_light
-    tiles: {all: 155}
+    tiles: {all: 215}
     emission: 15
     emission-state: {mask: 0x1, value: 0x1}
     color: "#839192"
     metallic: 0.6
+    boxes:
+      - [7, 0, 7, 9, 12, 9, 215]
+      - [4, 12, 4, 12, 15, 12, 215]
+      - [5, 11.5, 5, 11, 12, 11, 155]
   - name: electric_furnace
     tiles: {side: 157, front: 156, back: 157, top: 159, bottom: 159}
     color: "#a6acaf"
@@ -893,3 +929,235 @@ blocks:
     tiles: {side: 190, top: 190, bottom: 191}
     color: "#a04000"
     metallic: 0.4
+  # ── added in 0.33.0 (lights and decorations) ──────────────────────────
+  # a portable work light on a tripod: drawn by its model, lit (state bit 0)
+  # while on with power from a cord or its battery; it faces whoever set it
+  # down; breaking it picks it up with its charge
+  - name: work_light
+    tiles: {all: 154}
+    color: "#f4d03f"
+    emission: 14
+    emission-state: {mask: 0x1, value: 0x1}
+    light-opacity: 0
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [3, 0, 3, 13, 14, 13]
+  # lights (powered like lamps; lit by state bit 0)
+  - name: table_lamp
+    tiles: {all: 210}
+    color: "#f0ebe1"
+    emission: 13
+    emission-state: {mask: 0x1, value: 0x1}
+    boxes:
+      - [5, 0, 5, 11, 1, 11, 220]
+      - [7.5, 1, 7.5, 8.5, 7, 8.5, 215]
+      - [4, 7, 4, 12, 13, 12, 210]
+  # against a wall: its plate on the back, toward the wall you faced
+  - name: wall_light
+    tiles: {all: 209}
+    color: "#d6e4f0"
+    emission: 13
+    emission-state: {mask: 0x1, value: 0x1}
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [5, 5, 15, 11, 11, 16, 209]
+      - [6, 6, 12, 10, 10, 15, 153]
+  # decorations (no power): posts and furniture, building pieces, site gear
+  - name: lamp_post
+    tiles: {all: 215}
+    color: "#a9b4be"
+    metallic: 0.6
+    boxes:
+      - [7, 0, 7, 9, 16, 9]
+  - name: table
+    tiles: {all: 19}
+    color: "#9c6b3c"
+    boxes:
+      - [0, 14, 0, 16, 16, 16]
+      - [1, 0, 1, 3, 14, 3]
+      - [13, 0, 1, 15, 14, 3]
+      - [1, 0, 13, 3, 14, 15]
+      - [13, 0, 13, 15, 14, 15]
+  - name: chair
+    tiles: {all: 19}
+    color: "#9c6b3c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 2, 4, 7, 4]
+      - [12, 0, 2, 14, 7, 4]
+      - [2, 0, 12, 4, 7, 14]
+      - [12, 0, 12, 14, 7, 14]
+      - [2, 7, 2, 14, 9, 14, 217]
+      - [2, 9, 12, 14, 16, 14]
+    collision-boxes:
+      - [2, 0, 2, 14, 9, 14]
+      - [2, 9, 12, 14, 16, 14]
+  - name: stool
+    tiles: {all: 220}
+    color: "#4b301b"
+    boxes:
+      - [3, 0, 3, 5, 9, 5]
+      - [11, 0, 3, 13, 9, 5]
+      - [3, 0, 11, 5, 9, 13]
+      - [11, 0, 11, 13, 9, 13]
+      - [3, 9, 3, 13, 11, 13, 218]
+    collision-boxes:
+      - [3, 0, 3, 13, 11, 13]
+  - name: bench
+    tiles: {all: 221}
+    color: "#257042"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 4, 3, 6, 12, 209]
+      - [13, 0, 4, 15, 6, 12, 209]
+      - [0, 6, 3, 16, 8, 12]
+      - [0, 8, 12, 16, 15, 14]
+    collision-boxes:
+      - [0, 0, 3, 16, 8, 12]
+      - [0, 8, 12, 16, 15, 14]
+  # a wall shelf: its back against the wall you faced
+  - name: shelf
+    tiles: {all: 220}
+    color: "#4b301b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 15, 16, 16, 16]
+      - [0, 4, 9, 16, 5, 15]
+      - [0, 10, 9, 16, 11, 15]
+  # a fence and a railing: a post with rails both ways (a row reads as a
+  # fence); too high to jump
+  - name: wood_fence
+    tiles: {all: 19}
+    color: "#9c6b3c"
+    boxes:
+      - [6, 0, 6, 10, 16, 10]
+      - [0, 6, 7, 16, 8, 9]
+      - [0, 12, 7, 16, 14, 9]
+      - [7, 6, 0, 9, 8, 16]
+      - [7, 12, 0, 9, 14, 16]
+    collision-boxes:
+      - [6, 0, 6, 10, 16, 10]
+      - [0, 0, 7, 16, 16, 9]
+      - [7, 0, 0, 9, 16, 16]
+  - name: steel_railing
+    tiles: {all: 215}
+    color: "#a9b4be"
+    metallic: 0.7
+    boxes:
+      - [7, 0, 7, 9, 16, 9]
+      - [0, 14, 7, 16, 16, 9]
+      - [0, 7, 7.5, 16, 8, 8.5]
+      - [7, 14, 0, 9, 16, 16]
+      - [7.5, 7, 0, 8.5, 8, 16]
+    collision-boxes:
+      - [7, 0, 7, 9, 16, 9]
+      - [0, 0, 7, 16, 16, 9]
+      - [7, 0, 0, 9, 16, 16]
+  - name: planks_slab
+    tiles: {all: 19}
+    color: "#9c6b3c"
+    boxes:
+      - [0, 0, 0, 16, 8, 16]
+  - name: stone_slab
+    tiles: {all: 32}
+    color: "#8c8c8c"
+    boxes:
+      - [0, 0, 0, 16, 8, 16]
+  - name: concrete_slab
+    tiles: {all: 35}
+    color: "#bdc3c7"
+    boxes:
+      - [0, 0, 0, 16, 8, 16]
+  # stairs climb away from whoever set them down
+  - name: planks_stairs
+    tiles: {all: 19}
+    color: "#9c6b3c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 8, 16]
+      - [0, 8, 8, 16, 16, 16]
+  - name: stone_stairs
+    tiles: {all: 32}
+    color: "#8c8c8c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 8, 16]
+      - [0, 8, 8, 16, 16, 16]
+  - name: glass_pane
+    tiles: {all: 216}
+    mode: transparent
+    color: "#d6eaf8a0"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 7, 16, 16, 9]
+  - name: flower_pot
+    tiles: {all: 219}
+    color: "#86492a"
+    boxes:
+      - [5, 0, 5, 11, 5, 11]
+      - [5.5, 5, 5.5, 10.5, 5.5, 10.5, 1]
+      - [7, 5.5, 7, 9, 10, 9, 18]
+  - name: pallet
+    tiles: {all: 220}
+    color: "#4b301b"
+    boxes:
+      - [0, 0, 0, 16, 2, 2]
+      - [0, 0, 7, 16, 2, 9]
+      - [0, 0, 14, 16, 2, 16]
+      - [0, 2, 0, 16, 3, 16, 19]
+  - name: toolbox
+    tiles: {all: 222}
+    color: "#2a65a8"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [3, 0, 5, 13, 5, 11]
+      - [6, 5, 7.5, 10, 7, 8.5, 209]
+  - name: barrel
+    tiles: {all: 220}
+    color: "#4b301b"
+    boxes:
+      - [3, 0, 2, 13, 14, 14]
+      - [2, 0, 3, 14, 14, 13]
+      - [2.5, 3, 2.5, 13.5, 4, 13.5, 209]
+      - [2.5, 10, 2.5, 13.5, 11, 13.5, 209]
+  # site gear
+  - name: traffic_cone
+    tiles: {all: 212}
+    color: "#f2661a"
+    boxes:
+      - [2, 0, 2, 14, 1, 14, 211]
+      - [4, 1, 4, 12, 5, 12]
+      - [5, 5, 5, 11, 8, 11, 213]
+      - [6, 8, 6, 10, 12, 10]
+      - [7, 12, 7, 9, 14, 9]
+    collision-boxes:
+      - [3, 0, 3, 13, 14, 13]
+  - name: barricade
+    tiles: {all: 208}
+    color: "#f2c419"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 6, 3, 10, 10, 209]
+      - [13, 0, 6, 15, 10, 10, 209]
+      - [0, 10, 7, 16, 14, 9]
+    collision-boxes:
+      - [0, 0, 6, 16, 16, 10]
+  - name: jersey_barrier
+    tiles: {all: 35}
+    color: "#bdc3c7"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 4, 14]
+      - [0, 4, 4, 16, 10, 12]
+      - [0, 10, 5.5, 16, 16, 10.5]

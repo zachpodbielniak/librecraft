@@ -1,0 +1,69 @@
+#+title: Lights and decorations
+#+description: Blocks that are not cubes: lamps and floodlights, furniture, fences and railings, slabs and stairs, site gear; how box shapes work, how they face, what they collide with
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay decorations
+#+created: 2026-12-20T21:30:00-0500
+#+updated: 2026-12-20T21:30:00-0500
+#+version: 0.33.0
+
+* Lights and decorations
+:PROPERTIES:
+:CUSTOM_ID: decorations
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Lights and decorations
+
+[[file:../images/m26-decorations-day.png]]
+
+Not every block is a cube (0.33). Lamps, floodlights, furniture, fences, railings, slabs, stairs and site gear are built from a few boxes: they look like what they are, you collide only with their boxes (walk under a table, stand beside a lamp post, sit on a slab's half height), the outline you aim with traces their boxes, and light passes through them.
+
+** Shapes that face you
+Blocks marked "faces" below turn when they are set down: their front looks at you. Chairs face you, stairs climb away from you, a shelf, a wall light or a glass pane sits on the far side of its block (against the wall you were looking at), and a floodlight or a work light shines away from you, where you were looking. =/fill= takes a facing too (=north=, =east=, =south=, =west=).
+
+** Lights
+| Block | Power | Light | Shape | |
+|-+-+-+-+-|
+| Torch | none | 14 | a stick with a flame | |
+| Lamp (lantern) | none | 15 | a glass body between steel caps, a handle | |
+| Incandescent lamp | 100-130 V AC, 60 W | 13 | a bulb on its socket | |
+| LED lamp | 12-250 V, 12 W | 14 | a panel flush with the top of its block (a ceiling light) | |
+| Table lamp | 12-250 V, 10 W | 13 | a shade on a stand | |
+| Wall light | 12-250 V, 12 W | 13 | a sconce on the wall | faces |
+| Floodlight | 200-250 V AC, 400 W | 15 | a lamp head on a yoke; a beam out of its lens | faces |
+| Street light | 100-277 V AC, 150 W | 15 | a lamp head on a post; stack lamp posts under it | |
+| Lamp post | none | — | a post to stack street lights on | |
+| Work light | its battery or a cord | 14 | a tripod work light: [[file:power/lighting-and-appliances.org::#work-light][work lights]] | faces |
+| Light tower | its diesel generator | beams | a towed trailer: [[file:vehicles.org::#light-tower][the light tower]] | |
+
+Powered lights are wired like any load ([[file:power/lighting-and-appliances.org][lighting]]). Floodlights, work lights and the light tower also shine beams (spot lights) besides lighting all round them.
+
+** Furniture
+| Block | Recipe | Shape | |
+|-+-+-+-|
+| Table | three planks over two sticks | a top on four legs (walk under it) | |
+| Chair (2) | planks and sticks (=P  =, =PPP=, =S S=) | legs, a cushioned seat, a back | faces |
+| Stool (2) | two planks over two sticks | a cushioned top on four legs | |
+| Bench | six planks over two iron ingots | a green slatted seat and back on steel legs | faces |
+| Shelf (2) | planks, a gap, planks | two boards on a back panel | faces |
+| Barrel | planks round an iron ingot | a hooped barrel | |
+| Flower pot | three bricks | a pot of soil with a sprout | |
+| Pallet (2) | three sticks over three planks | a deck on three stringers | |
+| Toolbox | an iron ingot over three steel ingots | a blue box with a handle | faces |
+
+** Building pieces
+| Block | Recipe | Shape | |
+|-+-+-+-|
+| Wood fence (3) | planks and sticks (=PSP=, =PSP=) | a post with rails both ways; a row reads as a fence; too high to jump | |
+| Steel railing (6) | steel ingots (=SSS=, =S S=) | a post with a top rail and a mid rail both ways | |
+| Planks, stone and concrete slabs (6) | three of the block in a row | half a block | |
+| Planks and stone stairs (4) | the block in a stair | a step and a half block | faces |
+| Glass pane (16) | six glass | a framed pane down the middle | faces |
+
+** Site gear
+| Block | Recipe | Shape | |
+|-+-+-+-|
+| Traffic cone (4) | four rubber | an orange cone with a reflective band on a black base | |
+| Barricade (2) | three planks over two steel ingots | a hazard-striped bar on two legs | faces |
+| Jersey barrier (2) | four concrete | a concrete road barrier | faces |
+
+** How it works
+Box shapes are libregnum's (0.31): a block's =shape: boxes= lists up to 16 boxes in sixteenths of a block, each optionally with its own tile (a metal base under a glowing shade); =collision-boxes= may differ (a fence collides full height). Facing blocks turn their boxes with their facing. See =data/blocks.yaml= for every block's boxes, libregnum's =docs/modules/voxel/box-shapes.org= for the rules (culling, light, ray casts, movement), and [[file:../../AGENTS.md][AGENTS.md]]: new blocks take the shape of what they are.

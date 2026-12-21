@@ -111,12 +111,25 @@ test_art(
 		{
 			guint16 tile = lrg_voxel_block_registry_get_tile(g->blocks, (guint16)id, (LrgVoxelFace)face);
 
-			if (id == torch)
-				g_assert_cmpuint(tile, ==, LRG_VOXEL_BLOCK_NO_TILE);
-			else
-				g_assert_cmpuint(tile, <, tiles_x * tiles_y);
+			g_assert_cmpuint(tile, <, tiles_x * tiles_y);
+		}
+		/* box-shaped blocks (0.33): every box's own tile in the atlas too */
+		{
+			guint n = 0;
+			const LrgVoxelBox *boxes = lrg_voxel_block_registry_get_boxes(g->blocks, (guint16)id, &n);
+			guint k;
+
+			for (k = 0; boxes != NULL && k < n; k++)
+				if (boxes[k].tile != LRG_VOXEL_BOX_NO_TILE)
+					g_assert_cmpint(boxes[k].tile, <, (gint)(tiles_x * tiles_y));
 		}
 	}
+	/* not every block is a cube: lights and decorations are boxes */
+	g_assert_cmpint(lrg_voxel_block_registry_get_shape(g->blocks, lrg_voxel_block_registry_lookup(g->blocks, "floodlight")),
+	                ==, LRG_VOXEL_SHAPE_BOXES);
+	g_assert_cmpint(lrg_voxel_block_registry_get_shape(g->blocks, lrg_voxel_block_registry_lookup(g->blocks, "table")),
+	                ==, LRG_VOXEL_SHAPE_BOXES);
+	(void)torch;
 
 	/* the icon atlas: 32 px icons, 8 across (its size from the PNG header) */
 	{
@@ -138,9 +151,11 @@ test_art(
 	{
 		const CraftItemDef *def = craft_item_registry_get(g->items, (guint16)id);
 
+		/* a block's item draws its tiles, or (0.33, refined with
+		 * block-item: the work light) an icon of its own */
 		if (def->kind == CRAFT_ITEM_KIND_BLOCK)
 		{
-			g_assert_cmpint(def->icon, ==, -1);
+			g_assert_cmpint(def->icon, <, icon_slots);
 			continue;
 		}
 		g_assert_cmpint(def->icon, >=, 0);
@@ -149,8 +164,8 @@ test_art(
 		g_hash_table_add(icons, GINT_TO_POINTER(def->icon));
 	}
 
-	/* untinting: textured blocks go white, alpha stays, the torch and the
-	 * item colours (copied at load) do not change */
+	/* untinting: textured blocks go white, alpha stays, the item colours
+	 * (copied at load) do not change */
 	lrg_voxel_block_registry_get_color(g->blocks, grass, before);
 	g_assert_false(before[0] == 255 && before[1] == 255 && before[2] == 255);
 	lrg_voxel_block_registry_get_color(g->blocks, water, before);
@@ -161,8 +176,9 @@ test_art(
 	g_assert_cmpuint(after[3], <, 255);
 	lrg_voxel_block_registry_get_color(g->blocks, grass, after);
 	g_assert_cmpuint(after[0] & after[1] & after[2], ==, 255);
+	/* the torch is textured too since 0.33 (a stick and a flame): it goes white */
 	lrg_voxel_block_registry_get_color(g->blocks, torch, after);
-	g_assert_false(after[0] == 255 && after[1] == 255 && after[2] == 255);
+	g_assert_cmpuint(after[0] & after[1] & after[2], ==, 255);
 	memcpy(item_rgba, craft_item_registry_get(g->items, ID("grass"))->color, 4);
 	g_assert_false(item_rgba[0] == 255 && item_rgba[1] == 255 && item_rgba[2] == 255);
 }

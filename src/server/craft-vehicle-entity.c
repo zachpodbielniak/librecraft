@@ -209,6 +209,9 @@ struct _CraftVehicle
 	guint                   riders[2];
 	CraftBlockEntity       *cargo;      /* (owned) (nullable) a chest in no block */
 	gboolean                hit_by_player;
+	guint                   towing;     /* the trailer on its hitch, 0: none (0.33) */
+	guint                   towed_by;   /* a trailer's tug, 0: standing alone */
+	gboolean                lights;     /* a light tower's lights are on (and its generator runs) */
 };
 
 G_DEFINE_FINAL_TYPE(CraftVehicle, craft_vehicle, CRAFT_TYPE_ENTITY)
@@ -233,8 +236,26 @@ craft_vehicle_tick(
 	gdouble yaw;
 	gdouble p[3];
 
-	/* a driver's client moves it; it only rests or rolls on alone */
-	if (self->riders[0] != 0 || ctx == NULL)
+	if (ctx == NULL)
+		return;
+	/* a light tower's generator (0.33): burns its fuel while the lights are
+	 * on; an empty tank puts them out */
+	if (self->lights && self->spec->idle_burn > 0.0)
+	{
+		self->st.fuel = MAX(0.0, self->st.fuel - self->spec->idle_burn * craft_entity_tick_get_dt(ctx));
+		if (self->st.fuel <= 0.0 && self->spec->tank > 0)
+		{
+			self->lights = FALSE;
+			craft_entity_mark_data_changed(entity);
+		}
+	}
+	/* a trailer whose tug is gone (wrecked, parked, in another region)
+	 * comes off the hitch where it stands */
+	if (self->towed_by != 0 && !craft_vehicles_tug_present(ctx, self->towed_by, craft_entity_get_id(entity)))
+		craft_vehicle_set_towed_by(self, 0);
+	/* a driver's client moves it, and its tug moves a hitched trailer; it
+	 * only rests or rolls on alone */
+	if (self->riders[0] != 0 || self->towed_by != 0)
 		return;
 	pd.ground = craft_entity_tick_vehicle_ground(ctx);
 	pd.world = craft_entity_tick_get_world(ctx);
@@ -281,6 +302,10 @@ craft_vehicle_describe(
 	g_variant_builder_add(extra, "{sv}", "vehicle", g_variant_new_string(self->spec->name));
 	g_variant_builder_add(extra, "{sv}", "riders",
 	                      g_variant_new("(uu)", self->riders[0], self->riders[1]));
+	/* 0.33: what it tows or is towed by, and its lights */
+	g_variant_builder_add(extra, "{sv}", "towing", g_variant_new_uint32(self->towing));
+	g_variant_builder_add(extra, "{sv}", "towed-by", g_variant_new_uint32(self->towed_by));
+	g_variant_builder_add(extra, "{sv}", "lights", g_variant_new_boolean(self->lights));
 }
 
 static void
@@ -515,4 +540,107 @@ craft_vehicle_was_hit_by_player(
 ){
 	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), FALSE);
 	return self->hit_by_player;
+}
+
+/**
+ * craft_vehicle_get_towing:
+ * @self: a vehicle
+ *
+ * Returns: the id of the trailer on its hitch, 0 for none
+ */
+guint
+craft_vehicle_get_towing(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), 0);
+	return self->towing;
+}
+
+/**
+ * craft_vehicle_set_towing:
+ * @self: a vehicle with a hitch
+ * @trailer: the trailer's id, 0 for none
+ *
+ * Records the trailer on its hitch; players see it at the next sync.
+ */
+void
+craft_vehicle_set_towing(
+	CraftVehicle *self,
+	guint         trailer
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	if (self->towing == trailer)
+		return;
+	self->towing = trailer;
+	craft_entity_mark_data_changed(CRAFT_ENTITY(self));
+}
+
+/**
+ * craft_vehicle_get_towed_by:
+ * @self: a vehicle
+ *
+ * Returns: the id of the vehicle towing it, 0 when it stands alone
+ */
+guint
+craft_vehicle_get_towed_by(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), 0);
+	return self->towed_by;
+}
+
+/**
+ * craft_vehicle_set_towed_by:
+ * @self: a trailer
+ * @tug: the vehicle towing it, 0 to unhitch it
+ *
+ * Records its tug; a hitched trailer does not move by itself (its tug
+ * pulls it); players see it at the next sync.
+ */
+void
+craft_vehicle_set_towed_by(
+	CraftVehicle *self,
+	guint         tug
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	if (self->towed_by == tug)
+		return;
+	self->towed_by = tug;
+	self->st.speed = 0.0;
+	craft_entity_mark_data_changed(CRAFT_ENTITY(self));
+}
+
+/**
+ * craft_vehicle_get_lights:
+ * @self: a vehicle
+ *
+ * Returns: whether its floodlights are on
+ */
+gboolean
+craft_vehicle_get_lights(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), FALSE);
+	return self->lights;
+}
+
+/**
+ * craft_vehicle_set_lights:
+ * @self: a vehicle with floodlights
+ * @on: lights on (its generator runs) or off
+ *
+ * Switches its floodlights; nothing happens to a vehicle without any, and
+ * an empty tank cannot switch them on.  Players see it at the next sync.
+ */
+void
+craft_vehicle_set_lights(
+	CraftVehicle *self,
+	gboolean      on
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	on = on && self->spec->floodlights > 0 && (self->spec->tank == 0 || self->st.fuel > 0.0);
+	if (self->lights == on)
+		return;
+	self->lights = on;
+	craft_entity_mark_data_changed(CRAFT_ENTITY(self));
 }

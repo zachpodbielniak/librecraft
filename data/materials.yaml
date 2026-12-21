@@ -139,3 +139,29 @@ materials:
   portal_frame: { hardness: 20, tool: pickaxe, tier: 4, resistance: 1200 }
   portal: { hardness: -1, resistance: 3600000, drops: none }
   geothermal_generator: { hardness: 3.0, tool: pickaxe, tier: 2, resistance: 6 }
+  # 0.33: picked up at once (with its charge), never mined
+  work_light: { hardness: 0, resistance: 1 }
+  # lights and decorations (0.33): wood by axe, metal and stone by pickaxe
+  table_lamp: { hardness: 0.3, resistance: 1 }
+  wall_light: { hardness: 0.5, tool: pickaxe, resistance: 2 }
+  lamp_post: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  table: { hardness: 1.5, tool: axe, resistance: 3 }
+  chair: { hardness: 1.0, tool: axe, resistance: 3 }
+  stool: { hardness: 1.0, tool: axe, resistance: 3 }
+  bench: { hardness: 1.5, tool: axe, resistance: 3 }
+  shelf: { hardness: 1.0, tool: axe, resistance: 3 }
+  wood_fence: { hardness: 2.0, tool: axe, resistance: 3 }
+  steel_railing: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  planks_slab: { hardness: 2.0, tool: axe, resistance: 3 }
+  stone_slab: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  concrete_slab: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  planks_stairs: { hardness: 2.0, tool: axe, resistance: 3 }
+  stone_stairs: { hardness: 2.0, tool: pickaxe, tier: 1, resistance: 6 }
+  glass_pane: { hardness: 0.3, resistance: 0.3, drops: none }
+  flower_pot: { hardness: 0, resistance: 0.5 }
+  pallet: { hardness: 1.0, tool: axe, resistance: 2 }
+  toolbox: { hardness: 0.5, resistance: 2 }
+  barrel: { hardness: 1.5, tool: axe, resistance: 3 }
+  traffic_cone: { hardness: 0, resistance: 0.5 }
+  barricade: { hardness: 0.5, tool: axe, resistance: 2 }
+  jersey_barrier: { hardness: 4.0, tool: pickaxe, tier: 1, resistance: 12 }

@@ -48,12 +48,19 @@ typedef enum
  * @turn: degrees per second at speed
  * @mass: kilograms (how hard it hits, how it climbs)
  * @climb: blocks it drives up without a ramp (0 or 1)
- * @seats: 1 or 2
+ * @seats: 1 or 2 (0 for a trailer)
  * @cargo: inventory slots (0: none)
  * @health: hit points
  * @half_width: half its width, blocks (collision)
  * @height: its height, blocks
  * @seat_height: the rider's feet above its base
+ * @trailer: it has no engine and is towed (0.33): no seats, no driving
+ * @tow: blocks from its middle back to its tow hitch (0: it tows nothing)
+ * @tongue: a trailer's blocks from its middle forward to its coupler
+ * @idle_burn: mB of fuel a second while it runs standing (a light
+ *   tower's generator with its lights on)
+ * @floodlights: floodlights on its mast (0: none)
+ * @mast: the mast's height raised, blocks above its base
  *
  * One kind of vehicle.
  */
@@ -79,6 +86,12 @@ typedef struct
 	gdouble           half_width;
 	gdouble           height;
 	gdouble           seat_height;
+	gboolean          trailer;
+	gdouble           tow;
+	gdouble           tongue;
+	gdouble           idle_burn;
+	guint             floodlights;
+	gdouble           mast;
 } CraftVehicleSpec;
 
 typedef struct _CraftVehicleTable CraftVehicleTable;
@@ -208,6 +221,30 @@ craft_vehicle_top_speed(
 gdouble
 craft_vehicle_coast_distance(
 	const CraftVehicleSpec *spec
+);
+
+void
+craft_vehicle_hitch_point(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	gdouble                 *out
+);
+
+void
+craft_vehicle_coupler_point(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	gdouble                 *out
+);
+
+void
+craft_vehicle_tow(
+	const CraftVehicleSpec  *tug_spec,
+	const CraftVehicleState *tug,
+	const CraftVehicleSpec  *trailer_spec,
+	CraftVehicleState       *trailer,
+	CraftVehicleProbe        probe,
+	gpointer                 data
 );
 
 void

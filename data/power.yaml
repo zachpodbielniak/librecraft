@@ -111,6 +111,12 @@ devices:
   - { block: powered_rail, label: "Powered rail", kind: lamp, current: any, min: 12, max: 250, watts: 50 }
   - { block: floodlight, label: "Floodlight", kind: lamp, current: ac, min: 200, max: 250, watts: 400 }
   - { block: street_light, label: "Street light", kind: lamp, current: ac, min: 100, max: 277, watts: 150 }
+  # 0.33: an LED table lamp and a wall light (lamps; any voltage like the LED lamp)
+  - { block: table_lamp, label: "Table lamp", kind: lamp, current: any, min: 12, max: 250, watts: 10 }
+  - { block: wall_light, label: "Wall light", kind: lamp, current: any, min: 12, max: 250, watts: 12 }
+  # a work light (0.33): 50 W of LED, a 10 Wh battery (twelve minutes, most
+  # of a night), charging from any powered cord touching it
+  - { block: work_light, label: "Work light", kind: work_light, current: any, min: 12, max: 250, watts: 50, capacity: 10 }
   - { block: electric_furnace, label: "Electric furnace", kind: furnace, current: ac, min: 200, max: 250, watts: 3000 }
   - { block: water_pump, label: "Water pump", kind: pump, current: ac, min: 200, max: 250, watts: 750, rate: 20 }
   - { block: computer, label: "Computer", kind: machine, current: ac, min: 100, max: 250, watts: 120 }

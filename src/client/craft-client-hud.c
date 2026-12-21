@@ -914,6 +914,9 @@ draw_debug(
 
 		g_string_append_printf(s, "%s\n%s\n%s\n%s\n", audio, splash, weather, prof);
 	}
+	/* beams (0.33): spot lights this frame, and point lights in the set */
+	g_string_append_printf(s, "beams %u   lights %u\n", self->spot_ids != NULL ? self->spot_ids->len : 0u,
+	                       self->lights != NULL ? lrg_light_set_get_point_light_count(self->lights) : 0u);
 	g_string_append_printf(s, "day %" G_GUINT64_FORMAT "  time %02d:%02d   players %u\n", self->world_time / 24000,
 	                       (gint)fmod(self->world_time / 1000.0 + 6.0, 24.0),
 	                       (gint)fmod(self->world_time * 0.06, 60.0), g_hash_table_size(self->players) + 1);

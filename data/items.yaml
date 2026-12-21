@@ -131,3 +131,9 @@ items:
   # ── the Deep (0.31; docs/gameplay/deep.org) ──────────────────────────
   - { name: ember_crystal, kind: material, color: "#e67e22", icon: 103 }
   - { name: portal_igniter, kind: material, stack: 1, color: "#8e44ad", icon: 106 }
+  # trailers (0.33)
+  - { name: utility_trailer, kind: material, stack: 1, color: "#566573", icon: 110 }
+  - { name: light_tower, kind: material, stack: 1, color: "#f1c40f", icon: 111 }
+  # a block's own item refined (0.33): a work light carries its battery's
+  # charge as its durability (the bar under its icon)
+  - { name: work_light, block-item: true, stack: 1, durability: 1000, icon: 112 }

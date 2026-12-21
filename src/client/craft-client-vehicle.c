@@ -22,6 +22,12 @@
  * it, ahead of the server, and a closed cab (the truck's) is not drawn
  * around its own rider.  The dashboard shows speed, fuel and health;
  * the engine loop's pitch follows the speed.
+ *
+ * Trailers (0.33) are towed: the server pulls a hitched one along its
+ * tug's moves, and the tug's driver draws it where craft_vehicle_tow()
+ * (the server's own step) puts it behind the locally driven tug, so it
+ * keeps up without lag.  A trailer weighs on its tug: acceleration and top
+ * speed drop by the share of the pair's mass it is.
  */
 
 #include "craft-client-private.h"
@@ -46,6 +52,9 @@ static const struct
 	{ "truck",      "truck.glb",      4.6f, 270.0f, "truck_loop" },
 	{ "boat",       "boat.glb",       3.0f, 270.0f, NULL },
 	{ "minecart",   "minecart.glb",   1.3f, 270.0f, NULL },
+	/* trailers (0.33): the length is the bed and tongue together */
+	{ "utility_trailer", "utility_trailer.glb", 4.4f, 270.0f, NULL },
+	{ "light_tower",     "light_tower.glb",     4.2f, 270.0f, NULL },
 };
 
 /* ── setup ───────────────────────────────────────────────────────────── */
@@ -127,6 +136,7 @@ craft_client_vehicles_reset(
 	self->driving = FALSE;
 	self->vspec = NULL;
 	self->vdismount_sent = FALSE;
+	self->ttrailer = 0;
 	self->vfuel = self->vtank = self->vhealth = self->vhealth_max = 0.0;
 	craft_client_audio_set_engine(self, NULL, 0.0f, 1.0f);
 }
@@ -264,6 +274,71 @@ craft_client_vehicles_interact(
 	                                                craft_client_key_down(self, CRAFT_KEY_SNEAK)));
 }
 
+/* ── towing (0.33) ───────────────────────────────────────────────────── */
+
+/**
+ * craft_client_entity_apply_data:
+ * @e: an entity
+ * @extra: its kind-specific data (ENTITY_ADD or ENTITY_DATA)
+ *
+ * Takes what the client keeps of a vehicle's data: what it tows, what
+ * tows it, its lights.
+ */
+void
+craft_client_entity_apply_data(
+	CraftClientEntity *e,
+	GVariant          *extra
+){
+	if (e == NULL || extra == NULL)
+		return;
+	g_variant_lookup(extra, "towing", "u", &e->towing);
+	g_variant_lookup(extra, "towed-by", "u", &e->towed_by);
+	g_variant_lookup(extra, "lights", "b", &e->lights);
+}
+
+/* the trailer on @tug's hitch, as the server last said, or NULL */
+static CraftClientEntity *
+trailer_of(
+	CraftClient *self,
+	guint        tug
+){
+	CraftClientEntity *t;
+	CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(tug));
+
+	if (e == NULL || e->towing == 0)
+		return NULL;
+	t = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(e->towing));
+	return (t != NULL && t->towed_by == tug && craft_client_vehicle_spec(self, t) != NULL) ? t : NULL;
+}
+
+/*
+ * pull_trailer:
+ * The driver's trailer follows the locally driven tug: started from where
+ * the server last put it, then stepped with the server's own towing step.
+ */
+static void
+pull_trailer(
+	CraftClient *self
+){
+	CraftClientEntity *t = trailer_of(self, self->vehicle);
+	CraftVehicleProbeData pd = { self->vehicle_ground, self->world };
+
+	if (t == NULL)
+	{
+		self->ttrailer = 0;
+		return;
+	}
+	if (self->ttrailer != t->id)
+	{
+		memset(&self->tstate, 0, sizeof(self->tstate));
+		memcpy(self->tstate.pos, t->pos, sizeof(t->pos));
+		self->tstate.yaw = t->yaw;
+		self->ttrailer = t->id;
+	}
+	craft_vehicle_tow(self->vspec, &self->vstate, craft_client_vehicle_spec(self, t), &self->tstate,
+	                  craft_vehicle_ground_probe, &pd);
+}
+
 /* ── riding ──────────────────────────────────────────────────────────── */
 
 /**
@@ -310,8 +385,22 @@ craft_client_vehicles_update(
 		}
 		if (dt > 0.0)
 		{
-			craft_vehicle_step(self->vspec, &self->vstate, &in, craft_vehicle_ground_probe, &pd, dt);
+			/* a trailer weighs on its tug (0.33): its share of the pair's
+			 * mass comes off the acceleration, and less off the top speed */
+			CraftVehicleSpec eff = *self->vspec;
+			CraftClientEntity *t = trailer_of(self, self->vehicle);
+			const CraftVehicleSpec *ts = (t != NULL) ? craft_client_vehicle_spec(self, t) : NULL;
+
+			if (ts != NULL)
+			{
+				gdouble share = self->vspec->mass / (self->vspec->mass + ts->mass);
+
+				eff.accel *= share;
+				eff.max_speed *= MIN(1.0, share + 0.35);
+			}
+			craft_vehicle_step(&eff, &self->vstate, &in, craft_vehicle_ground_probe, &pd, dt);
 			self->vcrash = MAX(self->vcrash, self->vstate.crash);
+			pull_trailer(self);
 		}
 		if (now - self->vsent >= SEND_EVERY)
 		{
@@ -373,11 +462,17 @@ craft_client_draw_vehicle(
 	at[1] = p.y + self->origin[1];
 	at[2] = p.z + self->origin[2];
 	yaw = e->yaw;
-	/* the vehicle being driven draws where the local physics has it */
+	/* the vehicle being driven draws where the local physics has it, and
+	 * so does the trailer it pulls */
 	if (e->id == self->vehicle && self->driving)
 	{
 		memcpy(at, self->vstate.pos, sizeof(at));
 		yaw = self->vstate.yaw;
+	}
+	else if (self->driving && e->id == self->ttrailer && e->towed_by == self->vehicle)
+	{
+		memcpy(at, self->tstate.pos, sizeof(at));
+		yaw = self->tstate.yaw;
 	}
 	/* a closed cab (the eye inside its box) is not drawn around its own
 	 * rider: its windows are painted, and the road matters more */
@@ -438,10 +533,17 @@ craft_client_vehicles_hud(
 	health = (self->vhealth_max > 0.0) ? self->vhealth / self->vhealth_max * 100.0 : 100.0;
 	if (!self->driving)
 		return g_strdup_printf("%s (passenger)   sneak: get out", self->vspec->label);
-	if (self->vspec->tank == 0)
-		return g_strdup_printf("%s   %.0f km/h   health %.0f %%   sneak: get out", self->vspec->label,
-		                       fabs(self->vstate.speed) * 3.6, health);
-	return g_strdup_printf("%s   %.0f km/h   fuel %.0f %%%s   health %.0f %%   sneak: get out", self->vspec->label,
-	                       fabs(self->vstate.speed) * 3.6, self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0,
-	                       (self->vstate.fuel <= 0.0) ? " (EMPTY)" : "", health);
+	{
+		/* towing (0.33): what is on the hitch */
+		CraftClientEntity *t = trailer_of(self, self->vehicle);
+		const CraftVehicleSpec *ts = (t != NULL) ? craft_client_vehicle_spec(self, t) : NULL;
+		g_autofree gchar *towing = (ts != NULL) ? g_strdup_printf("   towing a %s", ts->label) : g_strdup("");
+
+		if (self->vspec->tank == 0)
+			return g_strdup_printf("%s   %.0f km/h   health %.0f %%%s   sneak: get out", self->vspec->label,
+			                       fabs(self->vstate.speed) * 3.6, health, towing);
+		return g_strdup_printf("%s   %.0f km/h   fuel %.0f %%%s   health %.0f %%%s   sneak: get out", self->vspec->label,
+		                       fabs(self->vstate.speed) * 3.6, self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0,
+		                       (self->vstate.fuel <= 0.0) ? " (EMPTY)" : "", health, towing);
+	}
 }

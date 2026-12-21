@@ -108,6 +108,9 @@ typedef struct
 	gfloat   anim;     /* walk-cycle frames played (models, see craft-client-assets.c) */
 	guint    wake;     /* moves counted for wake rings (craft-client-splash.c) */
 	gchar   *vehicle;  /* (nullable) a vehicle's name (craft-client-vehicle.c) */
+	guint    towing;   /* the trailer on its hitch, 0: none (0.33) */
+	guint    towed_by; /* a trailer's tug, 0: standing alone */
+	gboolean lights;   /* a light tower's lights are on */
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
@@ -124,7 +127,7 @@ typedef struct
 } CraftClientMob;
 
 /* a machine drawn as a model instead of a cube (craft-client-machines.c) */
-#define CRAFT_CLIENT_N_MACHINES (4)
+#define CRAFT_CLIENT_N_MACHINES (5)
 
 typedef struct
 {
@@ -139,7 +142,7 @@ typedef struct
 #define CRAFT_CLIENT_SEATED_EYE (0.95)
 
 /* vehicles drawn with models (craft-client-vehicle.c) */
-#define CRAFT_CLIENT_N_VEHICLES (5)
+#define CRAFT_CLIENT_N_VEHICLES (7)
 
 /* a block the client keeps an eye on: machines with models or sounds */
 typedef struct
@@ -263,6 +266,9 @@ struct _CraftClient
 	CraftVehicleTable      *vehicle_table;  /* (owned) (nullable) data/vehicles.yaml (craft-client-vehicle.c) */
 	CraftVehicleGround     *vehicle_ground; /* (owned) */
 	CraftClientMachineModel vehicle_models[CRAFT_CLIENT_N_VEHICLES];
+	guint                   ttrailer;        /* the trailer the driver pulls, predicted here (0.33) */
+	CraftVehicleState       tstate;          /* where the local physics has that trailer */
+	GArray                 *spot_ids;        /* (element-type guint) the beams' spot lights this frame (craft-client-floodlights.c) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
 	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
 	gboolean                vivid;           /* client.graphics.palette is vivid (craft-client-palette.c) */
@@ -561,6 +567,13 @@ void     craft_client_draw_hud         (CraftClient     *self);
 void     craft_client_add_chat         (CraftClient     *self,
                                      const gchar  *text);
 void     craft_client_handle_chat_input(CraftClient     *self);
+
+/* craft-client-floodlights.c: beams (0.33) */
+void     craft_client_floodlights_frame(CraftClient   *self,
+                                        const gdouble *eye);
+void     craft_client_floodlights_clear(CraftClient *self);
+void     craft_client_entity_apply_data(CraftClientEntity *e,
+                                        GVariant          *extra);
 
 /* craft-client-palette.c: the look (client.graphics.palette, 0.32) */
 void     craft_client_palette_update(CraftClient *self);

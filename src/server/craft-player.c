@@ -128,7 +128,8 @@ wear_held(
 	const CraftItemDef *def = held_def(self, s);
 	CraftItemStack st;
 
-	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || def == NULL || def->durability == 0)
+	/* only tools wear by use (a work light's durability is its charge) */
+	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || def == NULL || def->durability == 0 || def->kind != CRAFT_ITEM_KIND_TOOL)
 		return;
 	st = *craft_inventory_get(s->inventory, s->selected);
 	st.damage++;
@@ -638,6 +639,35 @@ handle_dig(
 	}
 	s->digging = FALSE;
 	s->dig_done = FALSE;
+	/* a work light (0.33) is picked up, not broken: into the inventory with
+	 * the charge it holds (as its durability), or at the player's feet */
+	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+	{
+		CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
+
+		if (be != NULL && CRAFT_IS_POWER_UNIT(be) &&
+		    craft_power_unit_get_spec(CRAFT_POWER_UNIT(be))->kind == CRAFT_POWER_KIND_WORK_LIGHT)
+		{
+			CraftItemStack carry;
+			const CraftItemDef *def;
+
+			memset(&carry, 0, sizeof(carry));
+			carry.item = craft_item_registry_for_block(self->items, old);
+			carry.count = 1;
+			def = craft_item_registry_get(self->items, carry.item);
+			if (def != NULL && def->durability > 0)
+				carry.damage = (guint16)lrint((1.0 - craft_power_unit_get_charge(CRAFT_POWER_UNIT(be))) * def->durability);
+			lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
+			if (carry.item != CRAFT_ITEM_NONE && !craft_inventory_add(s->inventory, &carry))
+			{
+				gdouble pos[3] = { x + 0.5, y + 0.3, z + 0.5 };
+
+				craft_region_spawn_item(self, region, pos, &carry, NULL);
+			}
+			s->inv_dirty = TRUE;
+			goto edited;
+		}
+	}
 	{
 		guint16 state = lrg_voxel_world_get_state(region->world, x, y, z);
 
@@ -693,6 +723,7 @@ handle_place(
 	guint16 old;
 	g_autoptr(GArray) edits = NULL;
 	CraftBlockEdit e;
+	gdouble carried = -1.0;   /* a carried device's charge, 0..1; -1: none or full (creative) */
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || id == LRG_VOXEL_AIR ||
 	    id >= lrg_voxel_block_registry_get_count(self->registry) ||
@@ -703,9 +734,15 @@ handle_place(
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
 		const CraftItemStack *st = craft_inventory_get(s->inventory, s->selected);
+		const CraftItemDef *def;
 
 		if (craft_item_stack_is_empty(st) || craft_item_registry_for_block(self->items, id) != st->item)
 			goto refuse;
+		/* a carried work light (0.33) keeps its charge: its wear is how
+		 * much it has used of its durability */
+		def = craft_item_registry_get(self->items, st->item);
+		if (def != NULL && def->kind != CRAFT_ITEM_KIND_TOOL && def->durability > 0)
+			carried = 1.0 - (gdouble)MIN(st->damage, def->durability) / (gdouble)def->durability;
 	}
 	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	if (!craft_blocks_is_replaceable(self->registry, old))
@@ -752,6 +789,14 @@ handle_place(
 	craft_net_set_placer(s->name);
 	craft_region_apply_edits(self, region, edits, 0.0);
 	craft_net_set_placer(NULL);
+	/* the device made for it takes the charge it was carried with */
+	if (carried >= 0.0)
+	{
+		CraftBlockEntity *be = craft_region_ensure_block_entity(self, region, x, y, z);
+
+		if (be != NULL && CRAFT_IS_POWER_UNIT(be))
+			craft_power_unit_set_charge(CRAFT_POWER_UNIT(be), carried);
+	}
 	return;
 
 refuse:

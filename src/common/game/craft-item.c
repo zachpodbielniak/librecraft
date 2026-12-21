@@ -256,6 +256,27 @@ load_items(
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: item %u has no name", path, i + 1);
 			return FALSE;
 		}
+		/* `block-item: true` (0.33) refines the item of a block of that name
+		 * (its stack, durability, icon) instead of adding one: a work light
+		 * carries its charge as its durability */
+		if (g_strcmp0(str_member(m, "block-item"), "true") == 0)
+		{
+			def = g_hash_table_contains(self->by_name, name)
+			      ? g_ptr_array_index(self->defs, GPOINTER_TO_UINT(g_hash_table_lookup(self->by_name, name))) : NULL;
+			if (def == NULL || def->block == LRG_VOXEL_AIR)
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: \"%s\" is marked block-item but is no block",
+				            path, name);
+				return FALSE;
+			}
+			if (yaml_mapping_has_member(m, "stack"))
+				def->max_stack = (guint)CLAMP(yaml_mapping_get_int_member(m, "stack"), 1, 64);
+			if (yaml_mapping_has_member(m, "durability"))
+				def->durability = (guint)CLAMP(yaml_mapping_get_int_member(m, "durability"), 0, 65535);
+			if (yaml_mapping_has_member(m, "icon"))
+				def->icon = (gint)CLAMP(yaml_mapping_get_int_member(m, "icon"), -1, 4095);
+			continue;
+		}
 		if (g_hash_table_contains(self->by_name, name))
 		{
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: \"%s\" is defined twice", path, name);

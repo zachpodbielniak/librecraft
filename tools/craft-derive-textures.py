@@ -18,6 +18,11 @@
 #       (atlas tiles 64-127, packed after the existing four sheets)
 #   assets/src/items/frame_{40..77}.png
 #       (item icons 40-77; 77, the oil bucket, since 0.20)
+#   assets/src/blocks/decor/tile_{0..15}.png
+#       (atlas tiles 208-223, since 0.33: the materials of lights and
+#       decorations built from boxes: hazard stripes, dark steel, lamp
+#       shade, rubber, cone orange, reflective white, LED glow, aluminium,
+#       framed glass, cushions, a pot, dark wood, paints, wire)
 # and never touches the existing tiles or icons.  Run
 # tools/craft-pack-atlas.sh afterwards to rebuild data/textures/*.png.
 #
@@ -57,6 +62,7 @@ CLEAR: tuple[int, int, int, int] = (0, 0, 0, 0)
 # tile_{N % 16}.png.
 OLD_SHEETS: list[str] = ["terrain", "wood_ores", "building", "industry"]
 NEW_SHEETS: list[str] = ["nature", "stone", "plants", "crafted"]
+DECOR_FIRST: int = 208   # the decor sheet (0.33) follows the 13 sheets before it
 
 Rgba = tuple[int, int, int, int]
 Ramp = list[str]
@@ -1567,6 +1573,110 @@ def i_book(s: Sources, rng: random.Random) -> Image.Image:
 # what gets written
 # ---------------------------------------------------------------------------
 
+# ── decor (0.33): the materials of box-shaped lights and decorations ──
+
+
+def flat_noise(rng: random.Random, ramp: Ramp, amount: float) -> Image.Image:
+    """A seamless flat surface: per-pixel noise of AMOUNT about RAMP's middle."""
+    img: Image.Image = blank()
+    px = img.load()
+    for y in range(TILE):
+        for x in range(TILE):
+            t: float = 0.5 + (rng.random() - 0.5) * amount
+            px[x, y] = ramp_at(ramp, t)
+    return img
+
+
+def d_hazard(s: Sources, rng: random.Random) -> Image.Image:
+    # Diagonal yellow and black bands, 8 pixels a period (divides 32, so it
+    # tiles), a little grime on both.
+    img: Image.Image = blank()
+    px = img.load()
+    for y in range(TILE):
+        for x in range(TILE):
+            yellow: bool = ((x + y) // 4) % 2 == 0
+            v: float = 0.45 + rng.random() * 0.25
+            px[x, y] = ramp_at(["#c89a10", "#f2c419", "#ffd84a"] if yellow
+                               else ["#141414", "#222222", "#323232"], v)
+    return img
+
+
+def d_dark_steel(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(36), ["#1e252d", "#2c3540", "#3b4652", "#4d5967"])
+
+
+def d_lampshade(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(35), ["#d9d2c3", "#e6e0d3", "#f0ebe1", "#f8f5ee"],
+                   contrast=0.5)
+
+
+def d_rubber(s: Sources, rng: random.Random) -> Image.Image:
+    return flat_noise(rng, ["#111214", "#1b1d20", "#26292d"], 0.5)
+
+
+def d_cone_orange(s: Sources, rng: random.Random) -> Image.Image:
+    return flat_noise(rng, ["#d4520c", "#f2661a", "#ff8436"], 0.4)
+
+
+def d_reflective(s: Sources, rng: random.Random) -> Image.Image:
+    return flat_noise(rng, ["#d8e2ea", "#eef4f8", "#ffffff"], 0.35)
+
+
+def d_led(s: Sources, rng: random.Random) -> Image.Image:
+    # A bright cool-white LED face: a grid of emitters over a pale lens.
+    img: Image.Image = flat_noise(rng, ["#cfe6ff", "#e4f1ff", "#f4faff"], 0.3)
+    px = img.load()
+    for y in range(2, TILE, 4):
+        for x in range(2, TILE, 4):
+            px[x, y] = (255, 255, 255, 255)
+            px[x + 1, y] = (250, 253, 255, 255)
+    return img
+
+
+def d_aluminium(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(36), ["#8f9aa4", "#a9b4be", "#c3ccd4", "#d9e0e6"])
+
+
+def d_framed_glass(s: Sources, rng: random.Random) -> Image.Image:
+    # Glass with a thin steel frame round it (a pane's face).
+    img: Image.Image = s.tile(34)
+    px = img.load()
+    for i in range(TILE):
+        for (x, y) in ((i, 0), (i, TILE - 1), (0, i), (TILE - 1, i)):
+            px[x, y] = (70, 80, 92, 255)
+    return img
+
+
+def d_cushion_blue(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(35), ["#1d4f8f", "#2763ad", "#3a7ac6", "#5193dc"],
+                   contrast=0.6)
+
+
+def d_cushion_teal(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(35), ["#11625f", "#18807a", "#22a096", "#3abcb0"],
+                   contrast=0.6)
+
+
+def d_pot(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(33), ["#6b3a22", "#86492a", "#9c5a34", "#b06c40"])
+
+
+def d_dark_wood(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(19), ["#3a2414", "#4b301b", "#5e3d23", "#72502e"])
+
+
+def d_bench_green(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(19), ["#1d5a34", "#257042", "#2f8750", "#3da061"])
+
+
+def d_paint_blue(s: Sources, rng: random.Random) -> Image.Image:
+    return recolor(s.tile(36), ["#1f4f8a", "#2a65a8", "#3a7cc4", "#5596dc"])
+
+
+def d_wire(s: Sources, rng: random.Random) -> Image.Image:
+    return flat_noise(rng, ["#2a2d31", "#3a3e44", "#4c5158"], 0.6)
+
+
 Maker = Callable[[Sources, random.Random], Image.Image]
 
 # (atlas index, name, maker); a sheet is 16 consecutive indices from 64.
@@ -1635,6 +1745,25 @@ BLOCKS: list[tuple[int, str, Maker]] = [
     (125, "hay_bale_top", t_hay_top),
     (126, "cobweb", t_cobweb),
     (127, "bookshelf_side", t_bookshelf),
+]
+
+DECOR: list[tuple[int, str, Maker]] = [
+    (208, "hazard_stripes", d_hazard),
+    (209, "dark_steel", d_dark_steel),
+    (210, "lampshade", d_lampshade),
+    (211, "rubber", d_rubber),
+    (212, "cone_orange", d_cone_orange),
+    (213, "reflective_white", d_reflective),
+    (214, "led_glow", d_led),
+    (215, "aluminium", d_aluminium),
+    (216, "framed_glass", d_framed_glass),
+    (217, "cushion_blue", d_cushion_blue),
+    (218, "cushion_teal", d_cushion_teal),
+    (219, "flower_pot", d_pot),
+    (220, "dark_wood", d_dark_wood),
+    (221, "bench_green", d_bench_green),
+    (222, "paint_blue", d_paint_blue),
+    (223, "wire", d_wire),
 ]
 
 ICONS: list[tuple[int, str, Maker]] = [
@@ -1716,6 +1845,8 @@ def main() -> int:
         for index, name, _ in BLOCKS:
             print(f"block {index:3d} {NEW_SHEETS[(index - 64) // 16]}"
                   f"/tile_{index % 16}.png {name}")
+        for index, name, _ in DECOR:
+            print(f"block {index:3d} decor/tile_{index - DECOR_FIRST}.png {name}")
         for index, name, _ in ICONS:
             print(f"icon  {index:3d} frame_{index}.png {name}")
         return 0
@@ -1733,11 +1864,16 @@ def main() -> int:
         folder: str = os.path.join(args.root, "assets", "src", "blocks", sheet)
         os.makedirs(folder, exist_ok=True)
         img.save(os.path.join(folder, f"tile_{index % 16}.png"))
+    for index, name, make in DECOR:
+        img = make(src, rng_for(name))
+        folder = os.path.join(args.root, "assets", "src", "blocks", "decor")
+        os.makedirs(folder, exist_ok=True)
+        img.save(os.path.join(folder, f"tile_{index - DECOR_FIRST}.png"))
     for index, name, make in ICONS:
         img = make(src, rng_for(name))
         img.save(os.path.join(args.root, "assets", "src", "items",
                               f"frame_{index}.png"))
-    print(f"derived {len(BLOCKS)} block tiles and {len(ICONS)} item icons",
+    print(f"derived {len(BLOCKS) + len(DECOR)} block tiles and {len(ICONS)} item icons",
           file=sys.stderr)
     return 0
 

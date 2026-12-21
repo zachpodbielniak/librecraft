@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (11)
+#define CRAFT_PROTOCOL_VERSION (12)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -141,6 +141,10 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_VEHICLE_STATE: server → client `(udddd)`: a ridden
  *   vehicle's fuel and tank (mB) and its health and full health
  *   (protocol 11)
+ * @CRAFT_PACKET_ENTITY_DATA: server → client `(ua{sv})`: an entity the
+ *   player already sees changed its kind-specific data (the same
+ *   dictionary ENTITY_ADD carries: a trailer hitched or unhitched, a light
+ *   tower's lights on or off) (protocol 12)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -193,6 +197,7 @@ typedef enum
 	CRAFT_PACKET_DISMOUNT,
 	CRAFT_PACKET_MOUNT,
 	CRAFT_PACKET_VEHICLE_STATE,
+	CRAFT_PACKET_ENTITY_DATA,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

@@ -1,5 +1,5 @@
 #+title: Vehicles
-#+description: Off-road motorcycles, ATVs, pickup trucks, rowing boats and minecarts: building them, putting them down, driving, fuel and fuel pumps, cargo, repairs, wrecks, rails
+#+description: Off-road motorcycles, ATVs, pickup trucks, rowing boats and minecarts: building them, putting them down, driving, fuel and fuel pumps, cargo, repairs, wrecks, rails; trailers and towing, the light tower
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay vehicles
 #+created: 2026-12-20T21:00:00-0500
@@ -21,6 +21,8 @@
 | Pickup truck | 20 b/s, 72 km/h (90) | diesel | 40000 mB | 6 mB a block | 2 | 27 slots | 120 | one-block steps |
 | Rowing boat | 6 b/s on water (1 on land) | rowed | — | — | 2 | — | 20 | — |
 | Minecart | 12 b/s on rails (1 off) | powered rails | — | — | 1 | — | 30 | rails up one block |
+| Utility trailer (0.33) | towed | — | — | — | — | 27 slots | 60 | as its tug |
+| Light tower (0.33) | towed | diesel (its generator) | 20000 mB | 1.5 mB a second lit | — | — | 80 | as its tug |
 
 All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the models are =data/models/<name>.glb=.
 
@@ -37,6 +39,8 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 | Rail (16) | six iron ingots and a stick (=I I=, =ISI=, =I I=) |
 | Powered rail (4) | rails round a circuit board and a copper ingot |
 | Fuel pump | steel, glass, a pipe and a circuit board |
+| Utility trailer (0.33) | steel, planks and two tires (=S S=, =SPS=, =T T=) |
+| Light tower (0.33) | three floodlights over a steel ingot, a small generator between two tires (=FFF=, = S =, =TGT=) |
 
 ** Putting one down and getting in
 - Hold the vehicle and use it on the ground: it is put down on the block you look at, facing your way. A boat goes on water, a minecart on a rail. A new vehicle's tank is empty (in creative: full).
@@ -76,6 +80,33 @@ A boat floats at its waterline and is rowed (no fuel): 6 blocks a second on wate
 - Rails are laid as the ground: a rail /block/ whose top is track; a minecart runs on top of it.
 - A cart keeps to the line: it turns where the line turns (one way only: a T junction stops it), climbs a rail one block up and rolls down one block down, and stops at the end of the line.
 - A *powered rail* with power (12-250 V, AC or DC, 50 W: wire it like a lamp, see [[file:power/index.org][electricity]]) pushes carts on to 12 blocks a second. A rider can shove a cart along slowly with forward; friction brings a coasting cart to rest over a long way.
+
+** Trailers and towing
+:PROPERTIES:
+:CUSTOM_ID: towing
+:END:
+Trailers (0.33) have no engine and no seats: a truck or an ATV pulls them.
+
+1. Put the trailer down (its item, like any vehicle).
+2. Back a truck or an ATV up to its tongue: the tug's tow hitch (2.6 blocks behind a truck's middle, 1.3 behind an ATV's) must come within 2.5 blocks of the trailer's coupler (the end of its tongue).
+3. Use the trailer (on foot): /Hitched to the Pickup truck/. Its coupler drops onto the hitch.
+4. Drive. The trailer follows the hitch: it tracks inside on bends, and when backing it swings the way a real trailer does; it never swings more than 75° off the tug's heading (no jack-knifing through the tug). It rests on the ground under it.
+5. Use it again to unhitch it where it stands.
+
+- A trailer weighs on its tug: acceleration drops by the trailer's share of the pair's mass, top speed a little less. A truck (2000 kg) with a light tower (900 kg) keeps 69 % of its acceleration; an ATV (300 kg) with one only 25 %: it gets there slowly.
+- A hitched trailer goes wherever its tug goes (between the server's regions too). It comes unhitched when either is wrecked, and when the area is left unloaded (a parked vehicle comes back unhitched).
+- A trailer is refuelled, repaired and broken like any vehicle; a utility trailer's cargo box opens with a sneaking use.
+
+** The light tower
+:PROPERTIES:
+:CUSTOM_ID: light-tower
+:END:
+A trailer with a diesel generator and four LED floodlights on a 6-block mast: light for a night's work site, a road, a mine entrance.
+
+- Fill it with diesel canisters (a use with one, 1000 mB each; it holds 20000 mB).
+- A *sneaking use* switches the lights: on, the generator burns 1.5 mB a second (20000 mB is about 3 hours 40 minutes of real time: eleven whole game days, or 26 nights); /Lights on (… mB of diesel, about … minutes)/. An empty tank puts them out.
+- Lit, it floods the ground in front of it with four beams (spot lights fanned across its front, tilted down) and no monster spawns within 32 blocks of it.
+- Towed with its lights on, it lights the way as it goes.
 
 ** Saving
 Vehicles are kept in the world's =vehicles.yaml= with their fuel, health and cargo. A vehicle whose area nobody has loaded is kept (parked) and comes back when someone does.

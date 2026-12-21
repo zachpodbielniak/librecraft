@@ -1138,7 +1138,8 @@ spawn_mobs(
 				gboolean sky = open_to_sky(self, region, x, y, z);
 
 				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
-				    count_mobs(region, TRUE) >= 8 * players || (sky && !night) || emits_light_near(self, region, x, y, z))
+				    count_mobs(region, TRUE) >= 8 * players || (sky && !night) || emits_light_near(self, region, x, y, z) ||
+				    craft_vehicles_light_tower_near(region, x, y, z))
 					continue;
 				{
 					g_autoptr(CraftEntity) mob = craft_mob_new((region_rand(region) % 3 == 0) ? CRAFT_TYPE_SPIDER
@@ -1205,6 +1206,7 @@ update_entities(
 ){
 	gdouble range = (gdouble)(self->view_h * CRAFT_CHUNK_SIZE);
 	g_autoptr(GHashTable) moved = g_hash_table_new(g_direct_hash, g_direct_equal);
+	g_autoptr(GHashTable) redescribed = g_hash_table_new(g_direct_hash, g_direct_equal);
 	guint i;
 	guint j;
 
@@ -1214,6 +1216,8 @@ update_entities(
 
 		if (craft_entity_take_moved(e))
 			g_hash_table_add(moved, e);
+		if (craft_entity_take_data_changed(e))
+			g_hash_table_add(redescribed, e);
 	}
 	for (i = 0; i < region->sessions->len; i++)
 	{
@@ -1242,9 +1246,16 @@ update_entities(
 				craft_session_send(viewer, craft_packet_new(CRAFT_PACKET_ENTITY_ADD,
 				                   g_variant_new("(usdddd@a{sv})", eid, craft_entity_get_kind(e), p[0], p[1], p[2],
 				                                 craft_entity_get_yaw(e), craft_entity_describe(e))));
-			else if (g_hash_table_contains(moved, e))
-				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_ENTITY_MOVE, "(udddd)", eid, p[0], p[1],
-				                                                   p[2], craft_entity_get_yaw(e)));
+			else
+			{
+				if (g_hash_table_contains(moved, e))
+					craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_ENTITY_MOVE, "(udddd)", eid, p[0], p[1],
+					                                                   p[2], craft_entity_get_yaw(e)));
+				/* its data changed (0.33): a trailer hitched, lights switched */
+				if (g_hash_table_contains(redescribed, e))
+					craft_session_send(viewer, craft_packet_new(CRAFT_PACKET_ENTITY_DATA,
+					                   g_variant_new("(u@a{sv})", eid, craft_entity_describe(e))));
+			}
 		}
 		g_hash_table_iter_init(&iter, viewer->visible_entities);
 		while (g_hash_table_iter_next(&iter, &id, NULL))

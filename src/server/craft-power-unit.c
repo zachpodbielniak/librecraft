@@ -33,6 +33,11 @@
  *   furnace     smelts slot 0 into slot 1 in half a furnace's time while
  *               fully powered.
  *   pump        takes water from the fluid under it into pipes.
+ *   work light  (0.33) a lamp with a battery: switched by hand; while on
+ *               it lights from a powered cord touching it, and from its
+ *               battery when there is none (or too little); any power it
+ *               gets beyond the lamp charges the battery (up to its watts
+ *               again).  Lit while on with power from either.
  */
 
 #include "librecraft.h"
@@ -89,6 +94,7 @@ struct _CraftPowerUnit
 	/* loads */
 	gdouble                progress;      /* a furnace's smelting, 0..1 */
 	guint                  running;       /* ticks left showing "running" */
+	gboolean               lit;           /* a work light shone this tick (0.33) */
 };
 
 static void craft_power_unit_device_init (CraftPowerDeviceInterface *iface);
@@ -459,6 +465,11 @@ unit_want(
 	case CRAFT_POWER_KIND_LAMP:
 		w = s->watts;
 		break;
+	case CRAFT_POWER_KIND_WORK_LIGHT:
+		/* the lamp while on, and as much again to charge while not full */
+		w = (self->on ? s->watts : 0.0) +
+		    ((self->charge_j < s->capacity) ? MIN(s->watts, (s->capacity - self->charge_j) / dt) : 0.0);
+		break;
 	case CRAFT_POWER_KIND_FURNACE:
 		if (inv != NULL && self->smelting != NULL)
 		{
@@ -521,6 +532,33 @@ unit_settle(
 		self->charge_j += flow->given * dt * sqrt(s->efficiency);
 		self->charge_j -= flow->taken * dt / sqrt(s->efficiency);
 		self->charge_j = CLAMP(self->charge_j, 0.0, s->capacity);
+		break;
+	case CRAFT_POWER_KIND_WORK_LIGHT:
+		{
+			/* the cord's power goes to the lamp first, the rest to the
+			 * battery; what the lamp still needs comes from the battery
+			 * (settled with nothing when no cord touches it) */
+			gdouble need = self->on ? s->watts : 0.0;
+			gdouble given = (flow->fault == CRAFT_POWER_FAULT_NONE || flow->fault == CRAFT_POWER_FAULT_OVERLOAD)
+			                ? MAX(flow->given, 0.0) : 0.0;
+			gdouble lamp = MIN(given, need);
+			gdouble short_j = (need - lamp) * dt;
+			gboolean was = self->lit;
+
+			self->charge_j = MIN(s->capacity, self->charge_j + (given - lamp) * dt);
+			if (short_j <= self->charge_j)
+			{
+				self->charge_j -= short_j;
+				self->lit = self->on;
+			}
+			else
+			{
+				/* flat: the battery cannot cover it */
+				self->lit = self->on && lamp >= need * 0.5;
+			}
+			if (self->lit != was)
+				craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		}
 		break;
 	default:
 		if (!is_two_port(self))
@@ -606,6 +644,12 @@ unit_toggle(
 	case CRAFT_POWER_KIND_FUSE:
 		return g_strdup_printf("%s: %s", self->spec->label,
 		                       self->blown ? "blown (break it and place a new one)" : "intact");
+	case CRAFT_POWER_KIND_WORK_LIGHT:
+		self->on = !self->on;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		return g_strdup_printf("%s: %s (battery %.0f %%%s)", self->spec->label, self->on ? "on" : "off",
+		                       self->spec->capacity > 0.0 ? self->charge_j / self->spec->capacity * 100.0 : 0.0,
+		                       (self->on && self->charge_j <= 0.0) ? ": flat, give it a powered cord" : "");
 	default:
 		return NULL;
 	}
@@ -986,6 +1030,19 @@ craft_power_unit_describe(
 		add_bar(props, line, s->capacity > 0.0 ? self->charge_j / s->capacity : 0.0);
 		break;
 	}
+	case CRAFT_POWER_KIND_WORK_LIGHT:
+	{
+		/* 0.33: on or off, lit or not, and the battery */
+		gboolean cord = f0->fault == CRAFT_POWER_FAULT_NONE && f0->given > 0.0;
+		g_autofree gchar *state = g_strdup_printf("%s%s", self->on ? (self->lit ? "On" : "On, but flat") : "Off",
+		                                          cord ? ", on a powered cord" : ", on its battery");
+		g_autofree gchar *line = g_strdup_printf("Battery %.0f of %.0f Wh (%.0f minutes lit)", self->charge_j / 3600.0,
+		                                         s->capacity / 3600.0, s->watts > 0.0 ? self->charge_j / s->watts / 60.0 : 0.0);
+
+		add_bar(props, state, self->lit ? 1.0 : 0.0);
+		add_bar(props, line, s->capacity > 0.0 ? self->charge_j / s->capacity : 0.0);
+		break;
+	}
 	default:
 		if (is_two_port(self))
 		{
@@ -1027,6 +1084,10 @@ craft_power_unit_describe(
 	{
 		CraftPowerFault fault = f0->fault != CRAFT_POWER_FAULT_NONE ? f0->fault : self->flow[1].fault;
 
+		/* a work light on its battery is not "not connected": it needs no cord */
+		if (s->kind == CRAFT_POWER_KIND_WORK_LIGHT && fault == CRAFT_POWER_FAULT_UNCONNECTED)
+			fault = CRAFT_POWER_FAULT_NONE;
+
 		if (fault != CRAFT_POWER_FAULT_NONE && !(is_two_port(self) && self->flow[1].fault == CRAFT_POWER_FAULT_NO_VOLTAGE &&
 		                                         f0->fault == CRAFT_POWER_FAULT_NONE))
 		{
@@ -1047,6 +1108,8 @@ craft_power_unit_block_state(
 	{
 	case CRAFT_POWER_KIND_LAMP:
 		return (self->flow[0].given >= self->spec->watts * 0.5) ? CRAFT_MACHINE_STATE_RUNNING : 0;
+	case CRAFT_POWER_KIND_WORK_LIGHT:
+		return self->lit ? CRAFT_MACHINE_STATE_RUNNING : 0;
 	case CRAFT_POWER_KIND_SWITCH:
 	case CRAFT_POWER_KIND_BREAKER:
 	case CRAFT_POWER_KIND_FUSE:
@@ -1130,6 +1193,10 @@ craft_power_unit_new(
 	}
 	if (slots > 0)
 		craft_block_entity_set_inventory(CRAFT_BLOCK_ENTITY(self), craft_inventory_new(slots, items));
+	/* a new work light comes charged (0.33): one set down from the hand
+	 * then takes its item's charge, one loaded its saved charge */
+	if (spec->kind == CRAFT_POWER_KIND_WORK_LIGHT)
+		self->charge_j = spec->capacity;
 	return CRAFT_BLOCK_ENTITY(self);
 }
 
@@ -1159,6 +1226,26 @@ craft_power_unit_get_charge(
 ){
 	g_return_val_if_fail(CRAFT_IS_POWER_UNIT(self), 0.0);
 	return (self->spec->capacity > 0.0) ? self->charge_j / self->spec->capacity : 0.0;
+}
+
+/**
+ * craft_power_unit_set_charge:
+ * @self: a battery or a work light
+ * @fraction: its charge, 0..1
+ *
+ * Sets what it holds (a work light set down keeps the charge it had when
+ * it was picked up).
+ */
+void
+craft_power_unit_set_charge(
+	CraftPowerUnit *self,
+	gdouble         fraction
+){
+	g_return_if_fail(CRAFT_IS_POWER_UNIT(self));
+	if (!isfinite(fraction))
+		return;
+	self->charge_j = CLAMP(fraction, 0.0, 1.0) * self->spec->capacity;
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
 }
 
 /**

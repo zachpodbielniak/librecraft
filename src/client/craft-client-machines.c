@@ -44,6 +44,8 @@ static const MachineArt machine_art[CRAFT_CLIENT_N_MACHINES] = {
 	{ "refinery",             "refinery.glb",  0.0f, 1.00f, FALSE },
 	{ "combustion_generator", "generator.glb", 0.0f, 1.00f, FALSE },
 	{ "tank",                 "tank.glb",      0.0f, 1.00f, FALSE },
+	/* 0.33: a tripod work light, a little smaller than its block */
+	{ "work_light",           "work_light.glb", 0.0f, 0.85f, FALSE },
 };
 
 /* blocks tracked for sounds only (their cube stays) */

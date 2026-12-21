@@ -1506,6 +1506,8 @@ regroup(
 	/* 7a. entities belong to the region of the section they are in */
 	{
 		g_autoptr(GPtrArray) all = g_ptr_array_new_with_free_func(g_object_unref);
+		g_autoptr(GHashTable) vehicle_owner = g_hash_table_new(g_direct_hash, g_direct_equal);   /* id → region */
+		guint pass;
 
 		for (i = 0; i < self->regions->len; i++)
 		{
@@ -1514,6 +1516,9 @@ regroup(
 			while (r->entities->len > 0)
 				g_ptr_array_add(all, g_ptr_array_steal_index_fast(r->entities, r->entities->len - 1));
 		}
+		/* two passes: everything but hitched trailers, then hitched trailers,
+		 * which go where their tug went (0.33: they tick together) */
+		for (pass = 0; pass < 2; pass++)
 		for (i = 0; i < all->len; i++)
 		{
 			CraftEntity *e = g_ptr_array_index(all, i);
@@ -1521,7 +1526,10 @@ regroup(
 			CraftChunkPos c;
 			gint64 skey;
 			CraftTickRegion *owner;
+			gboolean hitched = CRAFT_IS_VEHICLE(e) && craft_vehicle_get_towed_by(CRAFT_VEHICLE(e)) != 0;
 
+			if ((pass == 0) == hitched)
+				continue;
 			craft_entity_get_position(e, p);
 			craft_chunk_pos_from_block((gint)floor(p[0]), 0, (gint)floor(p[2]), &c);
 			skey = craft_server_section_of_chunk(self, c.x, c.z);
@@ -1547,8 +1555,18 @@ regroup(
 						owner = dr;
 				}
 			}
+			if (hitched)
+			{
+				CraftTickRegion *tr = g_hash_table_lookup(vehicle_owner,
+				                                          GUINT_TO_POINTER(craft_vehicle_get_towed_by(CRAFT_VEHICLE(e))));
+
+				if (tr != NULL)
+					owner = tr;
+			}
 			if (craft_entity_is_removed(e))
 				continue;
+			if (owner != NULL && CRAFT_IS_VEHICLE(e))
+				g_hash_table_insert(vehicle_owner, GUINT_TO_POINTER(craft_entity_get_id(e)), owner);
 			if (owner != NULL)
 				g_ptr_array_add(owner->entities, g_object_ref(e));
 			/* nobody near: a vehicle is parked (saved) until its area loads
@@ -3024,7 +3042,8 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, tnt or a vehicle (motorcycle, atv, truck, boat, minecart) [x y z [yaw]]");
+			reply(self, from, "summon: zombie, spider, cow, ash_wraith, magma_brute, tnt or a vehicle (motorcycle, atv, truck, boat, "
+			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
 		else
 		{
 			gdouble x = (argc >= 5) ? coordinate(argv[2], from->pos[0]) : from->pos[0] + 3.0;

@@ -176,6 +176,16 @@ craft_entity_get_age(
 	CraftEntity *self
 );
 
+void
+craft_entity_mark_data_changed(
+	CraftEntity *self
+);
+
+gboolean
+craft_entity_take_data_changed(
+	CraftEntity *self
+);
+
 gboolean
 craft_entity_take_moved(
 	CraftEntity *self

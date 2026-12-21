@@ -25,6 +25,10 @@ typedef struct
 	GPtrArray       *chat;
 	GHashTable      *entities;   /* id → kind (string) */
 	GHashTable      *entity_items; /* id → item id (items) */
+	GHashTable      *entity_pos;   /* id → gdouble[4]: x, y, z, yaw (0.33) */
+	GHashTable      *entity_towed; /* id → the id towing it (0.33) */
+	GHashTable      *entity_lights; /* ids whose lights are on (0.33) */
+	guint            entity_datas; /* ENTITY_DATA packets (0.33) */
 	guint            block_changes;
 	gint             last_change[4];
 	guint16          last_state;    /* the state of the last block change */
@@ -104,6 +108,9 @@ bot_new(
 	b->chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
 	b->chat = g_ptr_array_new_with_free_func(g_free);
 	b->entities = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
+	b->entity_pos = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
+	b->entity_towed = g_hash_table_new(g_direct_hash, g_direct_equal);
+	b->entity_lights = g_hash_table_new(g_direct_hash, g_direct_equal);
 	b->entity_items = g_hash_table_new(g_direct_hash, g_direct_equal);
 	b->health = 20.0;
 	b->food = 20.0;
@@ -121,6 +128,9 @@ bot_free(
 	g_hash_table_unref(b->chunks);
 	g_ptr_array_unref(b->chat);
 	g_hash_table_unref(b->entities);
+	g_hash_table_unref(b->entity_pos);
+	g_hash_table_unref(b->entity_towed);
+	g_hash_table_unref(b->entity_lights);
 	g_hash_table_unref(b->entity_items);
 	g_free(b->mode);
 	g_free(b->container_kind);
@@ -140,6 +150,29 @@ bot_read_stacks(
 	g_variant_iter_init(&iter, arr);
 	while (i < n && g_variant_iter_next(&iter, "(qqq)", &out[i].item, &out[i].count, &out[i].damage))
 		i++;
+}
+
+/* bot_entity_data: what a vehicle tows or is towed by, and its lights (0.33) */
+static void
+bot_entity_data(
+	Bot      *b,
+	guint     id,
+	GVariant *extra
+){
+	guint towed = 0;
+	gboolean lights = FALSE;
+
+	if (extra == NULL)
+		return;
+	if (g_variant_lookup(extra, "towed-by", "u", &towed))
+		g_hash_table_replace(b->entity_towed, GUINT_TO_POINTER(id), GUINT_TO_POINTER(towed));
+	if (g_variant_lookup(extra, "lights", "b", &lights))
+	{
+		if (lights)
+			g_hash_table_add(b->entity_lights, GUINT_TO_POINTER(id));
+		else
+			g_hash_table_remove(b->entity_lights, GUINT_TO_POINTER(id));
+	}
 }
 
 /* reads what arrived within @ms milliseconds */
@@ -264,10 +297,33 @@ bot_pump(
 				g_autoptr(GVariant) extra = NULL;
 				guint16 item = 0;
 
-				g_variant_get(body, "(u&sdddd@a{sv})", &id, &kind, NULL, NULL, NULL, NULL, &extra);
+				gdouble *p = g_new0(gdouble, 4);
+
+				g_variant_get(body, "(u&sdddd@a{sv})", &id, &kind, &p[0], &p[1], &p[2], &p[3], &extra);
 				g_hash_table_replace(b->entities, GUINT_TO_POINTER(id), g_strdup(kind));
+				g_hash_table_replace(b->entity_pos, GUINT_TO_POINTER(id), p);
 				if (g_variant_lookup(extra, "item", "q", &item))
 					g_hash_table_replace(b->entity_items, GUINT_TO_POINTER(id), GUINT_TO_POINTER(item));
+				bot_entity_data(b, id, extra);
+				break;
+			}
+		case CRAFT_PACKET_ENTITY_MOVE:
+			{
+				guint id;
+				gdouble *p = g_new0(gdouble, 4);
+
+				g_variant_get(body, "(udddd)", &id, &p[0], &p[1], &p[2], &p[3]);
+				g_hash_table_replace(b->entity_pos, GUINT_TO_POINTER(id), p);
+				break;
+			}
+		case CRAFT_PACKET_ENTITY_DATA:
+			{
+				guint id;
+				g_autoptr(GVariant) extra = NULL;
+
+				g_variant_get(body, "(u@a{sv})", &id, &extra);
+				bot_entity_data(b, id, extra);
+				b->entity_datas++;
 				break;
 			}
 		case CRAFT_PACKET_ENTITY_REMOVE:
@@ -277,6 +333,9 @@ bot_pump(
 				g_variant_get(body, "(u)", &id);
 				g_hash_table_remove(b->entities, GUINT_TO_POINTER(id));
 				g_hash_table_remove(b->entity_items, GUINT_TO_POINTER(id));
+				g_hash_table_remove(b->entity_pos, GUINT_TO_POINTER(id));
+				g_hash_table_remove(b->entity_towed, GUINT_TO_POINTER(id));
+				g_hash_table_remove(b->entity_lights, GUINT_TO_POINTER(id));
 				break;
 			}
 		case CRAFT_PACKET_TELEPORT:

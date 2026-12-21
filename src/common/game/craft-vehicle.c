@@ -92,6 +92,22 @@ num(
 	return CLAMP(v, lo, hi);
 }
 
+/* flag: a yes/no member (true, yes, on or 1; anything else or nothing is no) */
+static gboolean
+flag(
+	YamlMapping *m,
+	const gchar *key
+){
+	YamlNode *n = yaml_mapping_get_member(m, key);
+	const gchar *text;
+
+	if (n == NULL || yaml_node_get_node_type(n) != YAML_NODE_SCALAR)
+		return FALSE;
+	text = yaml_node_get_scalar(n);
+	return text != NULL && (g_ascii_strcasecmp(text, "true") == 0 || g_ascii_strcasecmp(text, "yes") == 0 ||
+	                        g_ascii_strcasecmp(text, "on") == 0 || g_strcmp0(text, "1") == 0);
+}
+
 /* valid_name: 1 to 32 of a-z, 0-9 and _ (what a vehicle's name, an item's name, may be) */
 static gboolean
 valid_name(
@@ -198,7 +214,14 @@ craft_vehicle_table_load(
 		s->turn = num(m, "turn", 90.0, 0.0, 720.0);
 		s->mass = num(m, "mass", 200.0, 1.0, 100000.0);
 		s->climb = (guint)num(m, "climb", 1, 0, 1);
-		s->seats = (guint)num(m, "seats", 1, 1, 2);
+		/* trailers (0.33): no engine, no seats; towed by a vehicle with a hitch */
+		s->trailer = flag(m, "trailer");
+		s->seats = s->trailer ? 0 : (guint)num(m, "seats", 1, 1, 2);
+		s->tow = num(m, "tow", 0.0, 0.0, 6.0);
+		s->tongue = s->trailer ? num(m, "tongue", 1.5, 0.3, 6.0) : 0.0;
+		s->idle_burn = num(m, "idle-burn", 0.0, 0.0, 1000.0);
+		s->floodlights = (guint)num(m, "floodlights", 0, 0, 8);
+		s->mast = num(m, "mast", 0.0, 0.0, 12.0);
 		s->cargo = (guint)num(m, "cargo", 0, 0, 27);
 		s->health = num(m, "health", 40.0, 1.0, 1000.0);
 		s->half_width = num(m, "half-width", 0.45, 0.2, 1.4);
@@ -747,6 +770,153 @@ step_rail(
 		}
 	}
 	vertical(spec, st, probe, data, dt);
+}
+
+/* ── towing (0.33) ───────────────────────────────────────────────────── */
+
+/* the most a trailer may swing off its tug's heading, degrees (past it,
+ * it is dragged round: no jack-knifing through the tug) */
+#define MAX_SWING (75.0)
+
+/**
+ * craft_vehicle_hitch_point:
+ * @spec: a vehicle that tows (its @tow > 0)
+ * @state: where it is
+ * @out: (out caller-allocates) (array fixed-size=3): its tow hitch
+ *
+ * The hitch behind it: @tow blocks back from its middle, at its base.
+ */
+void
+craft_vehicle_hitch_point(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	gdouble                 *out
+){
+	gdouble yaw = state->yaw * G_PI / 180.0;
+
+	/* forward is (-sin, -cos): behind is the other way */
+	out[0] = state->pos[0] + sin(yaw) * spec->tow;
+	out[1] = state->pos[1];
+	out[2] = state->pos[2] + cos(yaw) * spec->tow;
+}
+
+/**
+ * craft_vehicle_coupler_point:
+ * @spec: a trailer
+ * @state: where it is
+ * @out: (out caller-allocates) (array fixed-size=3): its coupler
+ *
+ * The coupler at the end of its tongue: @tongue blocks forward of its
+ * middle, at its base.
+ */
+void
+craft_vehicle_coupler_point(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	gdouble                 *out
+){
+	gdouble yaw = state->yaw * G_PI / 180.0;
+
+	out[0] = state->pos[0] - sin(yaw) * spec->tongue;
+	out[1] = state->pos[1];
+	out[2] = state->pos[2] - cos(yaw) * spec->tongue;
+}
+
+/*
+ * settle_y:
+ * The height a trailer rests at, looking down from a little above its
+ * tug's base: on the first solid cell with room above it, within two
+ * blocks up or four down; otherwise its tug's height.
+ */
+static gdouble
+settle_y(
+	const CraftVehicleSpec *spec,
+	CraftVehicleProbe       probe,
+	gpointer                data,
+	const gdouble          *p,
+	gdouble                 tug_y
+){
+	gint top = (gint)floor(tug_y + EPS) + 2;
+	gint y;
+
+	for (y = top; y >= top - 6; y--)
+	{
+		CraftVehicleCell c;
+		gdouble q[3];
+
+		cell(probe, data, (gint)floor(p[0]), y - 1, (gint)floor(p[2]), &c);
+		if (!c.solid && !c.rail)
+			continue;
+		q[0] = p[0];
+		q[1] = (gdouble)y;
+		q[2] = p[2];
+		if (!hits(spec, probe, data, q))
+			return (gdouble)y;
+	}
+	return tug_y;
+}
+
+/**
+ * craft_vehicle_tow:
+ * @tug_spec: the vehicle towing (its @tow > 0)
+ * @tug: where it is now
+ * @trailer_spec: the trailer
+ * @trailer: (inout): where the trailer was; where it is pulled to
+ * @probe: what the world holds
+ * @data: for @probe
+ *
+ * One step of a trailer following its tug.  The trailer's axle is pulled
+ * along the line from where it was to the tug's hitch, and stays @tongue
+ * blocks from it (the coupler sits on the hitch), so it tracks inside on
+ * bends and backs the way real trailers do.  It swings at most MAX_SWING
+ * degrees off the tug's heading, and rests on the ground under it.
+ * Pure: the driver's client and the server compute the same thing.
+ */
+void
+craft_vehicle_tow(
+	const CraftVehicleSpec  *tug_spec,
+	const CraftVehicleState *tug,
+	const CraftVehicleSpec  *trailer_spec,
+	CraftVehicleState       *trailer,
+	CraftVehicleProbe        probe,
+	gpointer                 data
+){
+	gdouble hitch[3];
+	gdouble dx;
+	gdouble dz;
+	gdouble len;
+	gdouble yaw;
+	gdouble swing;
+
+	g_return_if_fail(tug_spec != NULL && tug != NULL && trailer_spec != NULL && trailer != NULL && probe != NULL);
+
+	craft_vehicle_hitch_point(tug_spec, tug, hitch);
+
+	/* 1. the heading: from the trailer's axle toward the hitch */
+	dx = hitch[0] - trailer->pos[0];
+	dz = hitch[2] - trailer->pos[2];
+	len = sqrt(dx * dx + dz * dz);
+	if (len < 1e-6 || !isfinite(len))
+		yaw = tug->yaw;
+	else
+		yaw = atan2(-dx, -dz) * 180.0 / G_PI;   /* forward (-sin, -cos) points at the hitch */
+
+	/* 2. no jack-knife: within MAX_SWING of the tug's heading */
+	swing = fmod(yaw - tug->yaw + 540.0, 360.0) - 180.0;
+	swing = CLAMP(swing, -MAX_SWING, MAX_SWING);
+	yaw = tug->yaw + swing;
+
+	/* 3. the axle: a tongue's length behind the hitch along that heading */
+	trailer->yaw = fmod(yaw + 360.0, 360.0);
+	trailer->pos[0] = hitch[0] + sin(yaw * G_PI / 180.0) * trailer_spec->tongue;
+	trailer->pos[2] = hitch[2] + cos(yaw * G_PI / 180.0) * trailer_spec->tongue;
+
+	/* 4. on the ground under it, rolling at its tug's speed */
+	trailer->pos[1] = settle_y(trailer_spec, probe, data, trailer->pos, tug->pos[1]);
+	trailer->speed = tug->speed;
+	trailer->vy = 0.0;
+	trailer->on_ground = TRUE;
+	trailer->crash = 0.0;
 }
 
 /**

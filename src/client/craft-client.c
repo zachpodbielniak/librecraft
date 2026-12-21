@@ -1540,8 +1540,22 @@ pump_packets(
 				g_variant_lookup(extra, "item", "q", &e->item);
 				g_variant_lookup(extra, "count", "q", &e->count);
 				g_variant_lookup(extra, "vehicle", "s", &e->vehicle);
+				craft_client_entity_apply_data(e, extra);
 				e->born = e->moved_at = g_get_monotonic_time();
 				g_hash_table_replace(self->entities, GUINT_TO_POINTER(e->id), e);
+				break;
+			}
+		case CRAFT_PACKET_ENTITY_DATA:
+			{
+				/* an entity we see changed its data (0.33): hitched, lights */
+				guint id;
+				g_autoptr(GVariant) extra = NULL;
+				CraftClientEntity *e;
+
+				g_variant_get(body, "(u@a{sv})", &id, &extra);
+				e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id));
+				if (e != NULL)
+					craft_client_entity_apply_data(e, extra);
 				break;
 			}
 		case CRAFT_PACKET_ENTITY_MOVE:
@@ -1820,6 +1834,8 @@ draw_world(
 	craft_client_splash_frame(self, eye, day);
 	craft_client_weather_frame(self, eye, day);
 	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, eye[0], eye[1], eye[2], 12, 1.6f);
+	/* beams (0.33): light towers, floodlights and work lights as spot lights */
+	craft_client_floodlights_frame(self, eye);
 	lrg_light_set_set_origin(self->lights, self->origin[0], self->origin[1], self->origin[2]);
 
 	if (self->shadows != NULL && day > 0.01f)
@@ -1876,13 +1892,33 @@ draw_world(
 		DrawCube(c, 1.01f, 1.01f, 1.01f, (Color){ 0, 0, 0, (guint8)(40 + 150 * MIN(self->dig_progress, 1.0)) });
 	}
 
-	/* the targeted block's outline */
+	/* the targeted block's outline: its boxes for a box-shaped block
+	 * (0.33, libregnum's turned boxes), else the cell */
 	if (self->has_target && self->state == CRAFT_CLIENT_PLAYING)
 	{
-		Vector3 c = { (gfloat)(self->target.x + 0.5 - self->origin[0]), (gfloat)(self->target.y + 0.5 - self->origin[1]),
-		              (gfloat)(self->target.z + 0.5 - self->origin[2]) };
+		guint16 id = lrg_voxel_world_get_voxel(self->world, self->target.x, self->target.y, self->target.z);
+		guint16 state = lrg_voxel_world_get_state(self->world, self->target.x, self->target.y, self->target.z);
+		LrgVoxelBox boxes[LRG_VOXEL_BOX_MAX];
+		guint n = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_boxes_of(self->registry, id, state, FALSE, boxes) : 0;
+		guint i;
 
-		DrawCubeWires(c, 1.004f, 1.004f, 1.004f, (Color){ 20, 20, 20, 220 });
+		if (n == 0)
+		{
+			Vector3 c = { (gfloat)(self->target.x + 0.5 - self->origin[0]), (gfloat)(self->target.y + 0.5 - self->origin[1]),
+			              (gfloat)(self->target.z + 0.5 - self->origin[2]) };
+
+			DrawCubeWires(c, 1.004f, 1.004f, 1.004f, (Color){ 20, 20, 20, 220 });
+		}
+		for (i = 0; i < n; i++)
+		{
+			const LrgVoxelBox *bx = &boxes[i];
+			Vector3 c = { (gfloat)(self->target.x - self->origin[0]) + (bx->min[0] + bx->max[0]) * 0.5f,
+			              (gfloat)(self->target.y - self->origin[1]) + (bx->min[1] + bx->max[1]) * 0.5f,
+			              (gfloat)(self->target.z - self->origin[2]) + (bx->min[2] + bx->max[2]) * 0.5f };
+
+			DrawCubeWires(c, bx->max[0] - bx->min[0] + 0.004f, bx->max[1] - bx->min[1] + 0.004f,
+			              bx->max[2] - bx->min[2] + 0.004f, (Color){ 20, 20, 20, 220 });
+		}
 	}
 	lrg_camera_end(LRG_CAMERA(self->camera));
 }
@@ -2450,6 +2486,8 @@ craft_client_run(
 	craft_client_splash_shutdown(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);
+	craft_client_floodlights_clear(self);
+	g_clear_pointer(&self->spot_ids, g_array_unref);
 	g_clear_object(&self->lights);
 	g_clear_object(&self->camera);
 	g_clear_object(&self->window);

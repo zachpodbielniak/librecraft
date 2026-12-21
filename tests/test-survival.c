@@ -1354,6 +1354,122 @@ newest_vehicle(
 	return best;
 }
 
+/* the position the server last gave an entity, or NULL */
+static const gdouble *
+entity_pos(
+	Bot   *b,
+	guint  id
+){
+	return g_hash_table_lookup(b->entity_pos, GUINT_TO_POINTER(id));
+}
+
+/*
+ * towing and lights end to end (0.33): a light tower set down with its
+ * coupler on a truck's hitch is hitched by using it; the truck driven
+ * two blocks pulls it two blocks (the tongue stays on the hitch); a
+ * sneaking use switches its lights on (players see it), a plain use
+ * unhitches it.  A work light set down from the hand lights on its own
+ * battery with no cord, a use switches it off, and breaking it picks it
+ * up into the inventory with its charge.
+ */
+static void
+test_towing(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gdouble x = w->x + 0.5;
+	gdouble z = w->z + 6.5;
+	guint truck;
+	guint tower;
+	const gdouble *tp;
+
+	(void)data;
+	command(w, "/weather clear 600");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x, 65.0, z - 3.0, 0.0, 0.0, TRUE));
+	/* a truck heading 90 (west, -X): its hitch is 2.6 blocks east of it;
+	 * the tower heading the same way, its 2.0-block tongue onto the hitch */
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon truck %.1f 65 %.1f 90", x, z);
+
+		command(w, summon);
+	}
+	BOT_WAIT(b, newest_vehicle(b) != 0);
+	truck = newest_vehicle(b);
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon light_tower %.1f 65 %.1f 90", x + 4.6, z);
+
+		command(w, summon);
+	}
+	BOT_WAIT(b, newest_vehicle(b) != truck);
+	tower = newest_vehicle(b);
+
+	/* 1. hitched by a use */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", tower, FALSE));
+	BOT_WAIT(b, GPOINTER_TO_UINT(g_hash_table_lookup(b->entity_towed, GUINT_TO_POINTER(tower))) == truck);
+
+	/* 2. the truck driven two blocks west pulls it two blocks west */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", truck, FALSE));
+	BOT_WAIT(b, b->mount_id == truck);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", truck, x - 2.0, 65.0, z, 90.0, 0.0));
+	for (tp = NULL; tp == NULL || tp[0] > x + 2.7; tp = entity_pos(b, tower))
+		bot_pump(b, 50);
+	g_test_message("tower at %.2f %.2f %.2f yaw %.1f (truck at %.2f)", tp[0], tp[1], tp[2], tp[3], x - 2.0);
+	g_assert_cmpfloat(fabs(tp[0] - (x + 2.6)), <, 0.05);
+	g_assert_cmpfloat(fabs(tp[2] - z), <, 0.05);
+	g_assert_cmpfloat(fabs(tp[3] - 90.0), <, 0.5);
+
+	/* 3. out, and its lights on with a sneaking use */
+	{
+		guint teleports = b->teleports;
+
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+		BOT_WAIT(b, b->mount_id == 0 && b->teleports > teleports);
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", tower, TRUE));
+	BOT_WAIT(b, g_hash_table_contains(b->entity_lights, GUINT_TO_POINTER(tower)));
+
+	/* 4. unhitched by a use; it stays where it was */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", tower, FALSE));
+	BOT_WAIT(b, GPOINTER_TO_UINT(g_hash_table_lookup(b->entity_towed, GUINT_TO_POINTER(tower))) == 0);
+
+	/* 5. a work light: set down, lit on its battery, switched off, picked up */
+	{
+		guint16 light = ITEM("work_light");
+		/* two blocks from where getting out put the player, away from the truck */
+		gint lx = (gint)floor(b->teleported[0]);
+		gint lz = (gint)floor(b->teleported[2]) + ((b->teleported[2] > z) ? 2 : -2);
+
+		command(w, "/give Hero work_light 1");
+		BOT_WAIT(b, bot_count(b, light) == 1);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, light)));
+		bot_pump(b, 100);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", lx, 65, lz, light));
+		BOT_WAIT(b, bot_block(b, lx, 65, lz) == (gint)light);
+		BOT_WAIT(b, (bot_state(b, lx, 65, lz) & CRAFT_MACHINE_STATE_RUNNING) != 0);
+		/* its window: a use with something in hand (an empty hand switches it) */
+		command(w, "/give Hero stick 1");
+		BOT_WAIT(b, bot_count(b, ITEM("stick")) == 1);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("stick"))));
+		bot_pump(b, 100);
+		{
+			g_autofree gchar *win = window_text(w, lx, 65, lz);
+
+			g_test_message("work light: %s", win);
+			g_assert_nonnull(strstr(win, "on its battery"));
+		}
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 8u));
+		bot_pump(b, 100);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", lx, 65, lz));
+		BOT_WAIT(b, (bot_state(b, lx, 65, lz) & CRAFT_MACHINE_STATE_RUNNING) == 0);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", lx, 65, lz));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", lx, 65, lz));
+		BOT_WAIT(b, bot_block(b, lx, 65, lz) == 0 && bot_count(b, light) == 1);
+		/* it still holds nearly all its charge: a few seconds lit */
+		g_assert_cmpuint(b->inv[slot_of(b, light)].damage, <, 50);
+	}
+}
+
 /*
  * vehicles end to end (0.30): a summoned truck (a full tank) is got into;
  * a move it could make is accepted (fuel burns by the distance), one it
@@ -2287,6 +2403,7 @@ main(
 	g_test_add("/survival/weather", World, NULL, world_setup, test_weather, world_teardown);
 	g_test_add("/survival/vehicles", World, NULL, world_setup, test_vehicles, world_teardown);
 	g_test_add("/survival/deep", World, NULL, world_setup, test_deep, world_teardown);
+	g_test_add("/survival/towing", World, NULL, world_setup, test_towing, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

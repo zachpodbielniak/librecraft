@@ -683,6 +683,12 @@ void         craft_vehicles_move             (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               GVariant          *body);
+void         craft_vehicles_unhitch          (CraftTickRegion   *region,
+                                              CraftVehicle      *vehicle);
+gboolean     craft_vehicles_light_tower_near (CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 void         craft_vehicles_dismount         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

@@ -1,0 +1,30 @@
+# Lights and decorations (0.33): see docs/gameplay/decorations.org.
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+recipes:
+  # lights
+  - { type: shaped, pattern: ["PLP", " S ", " W "], key: { P: paper, L: led_lamp, S: stick, W: "#planks" }, result: table_lamp }
+  - { type: shaped, pattern: ["SLS"], key: { S: steel_ingot, L: led_lamp }, result: wall_light, count: 2 }
+  - { type: shaped, pattern: ["S", "S", "S"], key: { S: steel_ingot }, result: lamp_post, count: 3 }
+  # furniture
+  - { type: shaped, pattern: ["PPP", "S S"], key: { P: "#planks", S: stick }, result: table }
+  - { type: shaped, pattern: ["P  ", "PPP", "S S"], key: { P: "#planks", S: stick }, result: chair, count: 2 }
+  - { type: shaped, pattern: ["PP", "SS"], key: { P: "#planks", S: stick }, result: stool, count: 2 }
+  - { type: shaped, pattern: ["PPP", "PPP", "I I"], key: { P: "#planks", I: iron_ingot }, result: bench }
+  - { type: shaped, pattern: ["PPP", "   ", "PPP"], key: { P: "#planks" }, result: shelf, count: 2 }
+  - { type: shaped, pattern: ["PSP", "PSP"], key: { P: "#planks", S: stick }, result: wood_fence, count: 3 }
+  - { type: shaped, pattern: ["SSS", "S S"], key: { S: steel_ingot }, result: steel_railing, count: 6 }
+  - { type: shaped, pattern: ["PPP"], key: { P: "#planks" }, result: planks_slab, count: 6 }
+  - { type: shaped, pattern: ["SSS"], key: { S: stone_bricks }, result: stone_slab, count: 6 }
+  - { type: shaped, pattern: ["CCC"], key: { C: concrete }, result: concrete_slab, count: 6 }
+  - { type: shaped, pattern: ["P  ", "PP ", "PPP"], key: { P: "#planks" }, result: planks_stairs, count: 4 }
+  - { type: shaped, pattern: ["S  ", "SS ", "SSS"], key: { S: stone_bricks }, result: stone_stairs, count: 4 }
+  - { type: shaped, pattern: ["GGG", "GGG"], key: { G: glass }, result: glass_pane, count: 16 }
+  - { type: shaped, pattern: ["B B", " B "], key: { B: bricks }, result: flower_pot }
+  - { type: shaped, pattern: ["SSS", "PPP"], key: { P: "#planks", S: stick }, result: pallet, count: 2 }
+  - { type: shaped, pattern: [" I ", "SSS"], key: { I: iron_ingot, S: steel_ingot }, result: toolbox }
+  - { type: shaped, pattern: ["P P", "PIP", "PPP"], key: { P: "#planks", I: iron_ingot }, result: barrel }
+  # site gear
+  - { type: shaped, pattern: [" R ", "RRR"], key: { R: rubber }, result: traffic_cone, count: 4 }
+  - { type: shaped, pattern: ["PPP", "S S"], key: { P: "#planks", S: steel_ingot }, result: barricade, count: 2 }
+  - { type: shaped, pattern: [" C ", "CCC"], key: { C: concrete }, result: jersey_barrier, count: 2 }

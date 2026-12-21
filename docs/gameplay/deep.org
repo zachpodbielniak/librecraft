@@ -78,6 +78,9 @@ They spawn in the Deep at any light level, as the overworld's monsters do at nig
 | Geothermal vent | glowing floor block, unbreakable, about one per 20 × 20 area on the cavern floors |
 | Sulfur ore | throughout the rock, as at home |
 
+** Trading camps
+Since 0.37 one 160-block square in about 40 % holds a trading camp on its highest floor above the lava: a basalt-brick pad with torch posts and a *deep dealer*, who buys gems, glow crystals and food and sells ember crystals, magma, basalt bricks, sulfur, obsidian and the odd portal igniter. See [[file:trade.org][settlements and trade]].
+
 ** Geothermal power
 :PROPERTIES:
 :CUSTOM_ID: geothermal

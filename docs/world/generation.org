@@ -152,6 +152,8 @@ structures:
 | =oil_derrick= | beside the seep of an oil reservoir with a seep, half of them | an abandoned steel derrick over an old well pipe, with a chest of canisters and pipes: a hint for prospectors |
 | =ruined_lab= | anywhere on land, 640-block cells, 35 % | a concrete and glass building with a lamp, bookshelves, a chest and an old computer (it works: sit at it) |
 | =watchtower= | plains, taiga, savanna, peaks, tundra, badlands; 512-block cells, 30 % | a stone brick tower with a winding stair and a chest on its battlements |
+| =village= (0.37) | plains, forests, savanna, taiga, deserts, tundra, flower fields; 576-block cells, 60 %, ground within 5 blocks over its footprint | a levelled clearing: a gravel square round a well, trade stalls (a merchant, usually a fuel buyer), torch posts, four houses; see [[file:../gameplay/trade.org][settlements and trade]] |
+| =fuel_outpost= (0.37) | any land; 704-block cells, 45 %, ground within 3 blocks | a concrete yard in a railing with a tank, a fuel pump and a fuel buyer's stall |
 
 [[file:../images/m9-pyramid.png]]
 

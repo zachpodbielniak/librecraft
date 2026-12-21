@@ -1,0 +1,71 @@
+# trade.yaml - what traders buy and sell (0.37)
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Every trader stands at a trade stall; the stall's block state names
+# which of these it is (0 fuel_buyer, 1 merchant, 2 deep_dealer).  Prices
+# are in coins (the `coin` item).
+#
+#   buys:   the trader takes `count` of `item` and pays `price` coins.  A
+#           trader flooded with something pays less for it: each lot sold
+#           adds one to its glut, the price is price / (1 + glut / 6)
+#           (never under 1 coin), and the glut halves every `recovery`
+#           ticks (12000: half a day).
+#   sells:  the trader gives `count` of `item` for `price` coins, `stock`
+#           lots at most; one lot comes back every `restock` ticks.
+#
+# A trader lists at most six of each.  Every item must exist.
+
+recovery: 12000
+restock: 6000
+
+traders:
+  fuel_buyer:
+    label: "Fuel buyer"
+    entity: trader_fuel
+    buys:
+      - { item: diesel_canister, count: 1, price: 9 }
+      - { item: gasoline_canister, count: 1, price: 8 }
+      - { item: kerosene_canister, count: 1, price: 10 }
+      - { item: lubricant_canister, count: 1, price: 12 }
+      - { item: natural_gas_canister, count: 1, price: 7 }
+      - { item: plastic, count: 4, price: 6 }
+    sells:
+      - { item: canister, count: 2, price: 2, stock: 16 }
+      - { item: tire, count: 1, price: 12, stock: 4 }
+      - { item: engine, count: 1, price: 60, stock: 2 }
+      - { item: battery_cell, count: 1, price: 10, stock: 6 }
+      - { item: frac_sand, count: 8, price: 6, stock: 8 }
+  merchant:
+    label: "Merchant"
+    entity: trader_merchant
+    buys:
+      - { item: steel_ingot, count: 2, price: 7 }
+      - { item: wheat, count: 8, price: 3 }
+      - { item: bread, count: 4, price: 4 }
+      - { item: cooked_beef, count: 4, price: 5 }
+      - { item: iron_ingot, count: 4, price: 4 }
+      - { item: copper_ingot, count: 4, price: 3 }
+    sells:
+      - { item: ruby, count: 1, price: 40, stock: 2 }
+      - { item: sapphire, count: 1, price: 40, stock: 2 }
+      - { item: sapling, count: 2, price: 3, stock: 8 }
+      - { item: glow_crystal, count: 1, price: 25, stock: 3 }
+      - { item: circuit_board, count: 1, price: 18, stock: 4 }
+      - { item: wheat_seeds, count: 8, price: 2, stock: 10 }
+  deep_dealer:
+    label: "Deep dealer"
+    entity: trader_deep
+    buys:
+      - { item: glow_crystal, count: 1, price: 12 }
+      - { item: ruby, count: 1, price: 20 }
+      - { item: sapphire, count: 1, price: 20 }
+      - { item: wheat, count: 8, price: 4 }
+      - { item: cooked_beef, count: 4, price: 6 }
+    sells:
+      - { item: ember_crystal, count: 1, price: 15, stock: 6 }
+      - { item: magma, count: 4, price: 6, stock: 6 }
+      - { item: basalt_bricks, count: 16, price: 8, stock: 6 }
+      - { item: sulfur, count: 4, price: 6, stock: 8 }
+      - { item: obsidian, count: 4, price: 10, stock: 4 }
+      - { item: portal_igniter, count: 1, price: 30, stock: 1 }

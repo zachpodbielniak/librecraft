@@ -200,6 +200,7 @@ typedef struct
 	gint              max_y;
 	guint8            biomes[OW_MAX_HOSTS * 2];
 	guint             n_biomes;
+	gint              flat;      /* (0.37) ground within radius may vary this much (0: any) */
 } OwStructure;
 
 /* the loot tables a generated loot chest's state names (low byte) */
@@ -325,6 +326,17 @@ struct _CraftOverworld
 	guint16      b_hay;
 	guint16      b_bricks;
 	guint16      b_crude_oil;
+	/* settlements (0.37); air when the registry lacks them (no settlements) */
+	guint16      b_trade_stall;
+	guint16      b_wood_fence;
+	guint16      b_table;
+	guint16      b_chair;
+	guint16      b_barrel;
+	guint16      b_tank;
+	guint16      b_fuel_pump;
+	guint16      b_steel_railing;
+	guint16      b_traffic_cone;
+	guint16      b_planks_slab;
 
 	GMutex       lock;
 	GHashTable  *areas;       /* gint64 key → OwArea (one ref) */

@@ -1,0 +1,100 @@
+#+title: Settlements and trade
+#+description: Villages, fuel outposts and the Deep's camps; traders, coins, what each buys and sells, how prices fall when you flood a trader and recover, and stock
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay trade
+#+created: 2026-12-20T23:50:00-0500
+#+updated: 2026-12-20T23:50:00-0500
+#+version: 0.37.0
+
+* Settlements and trade
+:PROPERTIES:
+:CUSTOM_ID: trade
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Settlements and trade
+
+[[file:../images/m30-village.png]]
+
+Since 0.37 the world has people in it. Traders buy what your industry makes (fuel, steel, food, plastics) and sell what is hard to make (gems, glow crystals, circuit boards, saplings, Deep goods), for *coins*, which only trade gives. Production finally has somewhere to go.
+
+** Where traders are
+| Settlement | Where | What is there |
+|-+-+-|
+| Village | plains, forests, birch forests, savanna, taiga, deserts, tundra, flower fields; one in about 60 % of 576-block squares, only on fairly level ground (within 5 blocks over its 27 × 21 footprint) | a gravel square round a well, a *merchant*'s stall and (in three villages in four) a *fuel buyer*'s, torch posts and barrels, four houses with beds, tables and chairs, paths, on a levelled clearing |
+| Fuel outpost | any land, one in about 45 % of 704-block squares, on level ground (within 3 blocks) | a concrete yard in a steel railing, a tank, a fuel pump, barrels and cones, and a *fuel buyer*'s stall |
+| Deep camp | the Deep, one in about 40 % of 160-block squares, on the highest floor above the lava | a 7 × 7 basalt-brick pad with torch posts and a *deep dealer*'s stall |
+
+=/locate structure village= and =/locate structure fuel_outpost= find the nearest in the overworld.
+
+Settlements are generated like every structure: only in chunks generated since 0.37. In an older world they appear in parts of the map nobody has visited yet.
+
+** Trading
+[[file:../images/m30-trade-window.png]]
+
+1. Walk up to a stall (the counter with the orange awning) or its trader, and *use* either (right click).
+2. The window shows two columns. *They sell*, on the left: each row is what you pay (coins), an arrow, and what you get, with how many lots are left. *They buy*, on the right: what you give, and the coins you get, marked /wanted/ or /glutted/.
+3. *Click* either slot of a row to make that trade once; *shift-click* to make it up to eight times. Whatever you give comes from your inventory (not the cursor); what you get goes into it, and spills at your feet when it is full.
+4. A trade you cannot make (too few coins, too little to sell, sold out) is refused with a line in the chat.
+
+Traders cannot be hurt, and their stalls cannot be broken in survival. A trader stays by its stall, wanders a few blocks and turns to face a player near it. Traders are not saved: one appears at any stall within 48 blocks of a player that has none (the server looks every five seconds), and goes when its stall does.
+
+** Prices, glut and stock
+- *Buying from you*: each trader pays its listed price for a lot, less as you flood it. Every lot you sell adds one to that item's /glut/; the price is the listed price ÷ (1 + glut ÷ 6), rounded, never under one coin; the glut halves every half day (=recovery=, 12 000 ticks). Selling eight diesel canisters in a row to a fuel buyer pays 9, 8, 8, 7, 6, 6, 6, 5... Spread your sales over traders and days.
+- *Selling to you*: each offer has a stock of lots; one lot comes back every quarter day (=restock=, 6000 ticks) up to the full stock.
+- Each stall keeps its own gluts and stock, saved with the world (its block entity in =blockdata/=, world format 16): two villages are two markets.
+
+** What they trade
+From =data/trade.yaml=; servers and mods may change it.
+
+*** Fuel buyer (villages, fuel outposts)
+| Buys | Pays | | Sells | Costs | Stock |
+|-+-+-+-+-+-|
+| 1 diesel canister | 9 | | 2 empty canisters | 2 | 16 |
+| 1 gasoline canister | 8 | | 1 tire | 12 | 4 |
+| 1 kerosene canister | 10 | | 1 engine | 60 | 2 |
+| 1 lubricant canister | 12 | | 1 battery cell | 10 | 6 |
+| 1 natural gas canister | 7 | | 8 frac sand | 6 | 8 |
+| 4 plastic | 6 | | | | |
+
+*** Merchant (villages)
+| Buys | Pays | | Sells | Costs | Stock |
+|-+-+-+-+-+-|
+| 2 steel ingots | 7 | | 1 ruby | 40 | 2 |
+| 8 wheat | 3 | | 1 sapphire | 40 | 2 |
+| 4 bread | 4 | | 2 saplings | 3 | 8 |
+| 4 cooked beef | 5 | | 1 glow crystal | 25 | 3 |
+| 4 iron ingots | 4 | | 1 circuit board | 18 | 4 |
+| 4 copper ingots | 3 | | 8 wheat seeds | 2 | 10 |
+
+*** Deep dealer (the Deep's camps)
+| Buys | Pays | | Sells | Costs | Stock |
+|-+-+-+-+-+-|
+| 1 glow crystal | 12 | | 1 ember crystal | 15 | 6 |
+| 1 ruby | 20 | | 4 magma | 6 | 6 |
+| 1 sapphire | 20 | | 16 basalt bricks | 8 | 6 |
+| 8 wheat | 4 | | 4 sulfur | 6 | 8 |
+| 4 cooked beef | 6 | | 4 obsidian | 10 | 4 |
+| | | | 1 portal igniter | 30 | 1 |
+
+** data/trade.yaml
+#+begin_src yaml
+recovery: 12000          # ticks for a glut to halve
+restock: 6000            # ticks for a sold-out lot to come back
+traders:                 # in order: a stall's state low byte picks one (0, 1, 2...)
+  fuel_buyer:
+    label: "Fuel buyer"  # the window's title
+    entity: trader_fuel  # (documentation: the entity kind is fixed per index)
+    buys:                # at most six
+      - { item: diesel_canister, count: 1, price: 9 }
+    sells:               # at most six
+      - { item: tire, count: 1, price: 12, stock: 4 }
+#+end_src
+Every item must exist (a wrong name stops the server with the file and trader named); counts and prices are 1-64, stock 1-999. A stall whose number names no trader shows a closed stall.
+
+** Building your own market
+Operators can set a stall anywhere: =/fill X Y Z X Y Z trade_stall STATE=, where =STATE= is the trader (0 fuel buyer, 1 merchant, 2 deep dealer) plus 256 × the facing (0 north, 1 east, 2 south, 3 west): =/fill ~ ~ ~2 ~ ~ ~2 trade_stall 513= puts a merchant two blocks south, facing south. Its trader appears within a few seconds.
+
+** How it works
+- The generators stay pure: a settlement is blocks only; the stall's block state says which trader it is.
+- A stall is a block entity (=CraftTradeStall=) made the first time it is used or staffed. It has no inventory (so inserters, item pipes, computers and breaking cannot take its offers); its window's slots are its offers, worked out when it is opened or traded at.
+- Traders are mobs (=CraftTrader=: =trader_fuel=, =trader_merchant=, =trader_deep=, rigged Meshy models with a walk). Each region looks every 100 ticks through the chunks round its players that changed since it last looked, counting stall blocks first, so finding stalls costs next to nothing.
+- Code: =src/server/craft-trade.c= (table, stall, trader, spawning, trading), =src/common/world/craft-overworld-structures.c= (villages, outposts), =src/common/world/craft-deep.c= (camps), =src/client/craft-client-hud.c= (the window).

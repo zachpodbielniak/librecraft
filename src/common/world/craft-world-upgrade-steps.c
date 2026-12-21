@@ -834,6 +834,25 @@ upgrade_14_to_15(
 	return TRUE;
 }
 
+/*
+ * upgrade_15_to_16:
+ *
+ * Format 16 (0.37) adds trade stalls' block entities to blockdata/.  A
+ * world from before has no stalls (they are new), so nothing to convert;
+ * its chunks generated from now on get settlements.
+ */
+static gboolean
+upgrade_15_to_16(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -873,4 +892,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_13_to_14, NULL, NULL);
 	craft_world_upgrader_add_step(self, 14, "keep overhead wires between utility poles (nothing to convert)",
 	                              upgrade_14_to_15, NULL, NULL);
+	craft_world_upgrader_add_step(self, 15, "settlements and trade stalls (nothing to convert)",
+	                              upgrade_15_to_16, NULL, NULL);
 }

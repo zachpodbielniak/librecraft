@@ -1202,3 +1202,20 @@ blocks:
       - [5, 4, 15, 11, 10, 16]
       - [6.5, 6.5, 14.5, 7.5, 7.5, 15, 211]
       - [8.5, 6.5, 14.5, 9.5, 7.5, 15, 211]
+  # ── added in 0.37.0 (settlements and trade) ───────────────────────────
+  # a trader's counter: state low byte = which trader (data/trade.yaml:
+  # 0 fuel buyer, 1 merchant, 2 deep dealer), bits 8-9 its facing.  Its
+  # trader stands in front of it; using either opens the trade window.
+  - name: trade_stall
+    tiles: {all: 220}
+    color: "#8a5a32"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 4, 16, 10, 16]
+      - [0, 10, 3, 16, 11, 16, 210]
+      - [0, 11, 14, 1, 16, 15]
+      - [15, 11, 14, 16, 16, 15]
+      - [0, 15, 0, 16, 16, 16, 212]
+    collision-boxes:
+      - [0, 0, 4, 16, 11, 16]

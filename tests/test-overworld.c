@@ -240,6 +240,9 @@ test_structures(
 		{ "ruined_lab", "loot_chest" },
 		{ "watchtower", "loot_chest" },
 		{ "oil_derrick", "loot_chest" },
+		/* settlements (0.37): their trade stalls */
+		{ "village", "trade_stall" },
+		{ "fuel_outpost", "trade_stall" },
 	};
 	guint i;
 

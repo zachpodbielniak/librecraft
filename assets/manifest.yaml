@@ -445,6 +445,47 @@ meshy:
     processing: the embedded 2048 px base colour textures were resized to 512 px inside the GLB (tools/craft-glb-texture.py)
     shipped: data/models/pumpjack.glb, refinery.glb, generator.glb, tank.glb
 
+  # ── 0.37: traders (settlements and trade) ─────────────────────────────
+  - name: trader_fuel
+    tool: text-to-3d (smart topology) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    jobs: { preview: 01a2969e-5bc5-7766-9ae4-dd3b27148f99, refine: 01a296ce-d65c-7294-ab42-14e9c002e72e, rig: 01a296d0-2dba-70cb-8d3e-00f57efaf177 }
+    date: 2026-12-20
+    cost: 20 credits (preview 5, refine 10, rig 5 with free walk/run)
+    prompt: >-
+      Low-poly stylized fuel trader character for a voxel game, humanoid in
+      T-pose: a sturdy oil-field worker in dark blue coveralls with a yellow
+      hard hat, work gloves and boots, a reflective vest, friendly face,
+      chunky proportions
+    shipped: data/models/trader_fuel.glb (the rig's walking animation with skin,
+      textures shrunk to 512 px by tools/craft-glb-texture.py)
+
+  - name: trader_merchant
+    tool: text-to-3d (smart topology) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    jobs: { preview: 01a2969e-6443-7714-a7ef-8be51e05fc26, refine: 01a296ce-df03-7197-ac13-6a32c4f3bc4a, rig: 01a296d0-3e92-771f-aa1e-431f3029ccf4 }
+    date: 2026-12-20
+    cost: 20 credits (preview 5, refine 10, rig 5 with free walk/run)
+    prompt: >-
+      Low-poly stylized general merchant character for a voxel game,
+      humanoid in T-pose: a cheerful shopkeeper in a teal apron over a cream
+      shirt, rolled sleeves, brown trousers, a small satchel, short beard,
+      chunky proportions
+    shipped: data/models/trader_merchant.glb (walking animation with skin, 512 px textures)
+
+  - name: trader_deep
+    tool: text-to-3d (smart topology) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    jobs: { preview: 01a2969e-6ddc-7680-a786-0c7e55c6ddcb, refine: 01a296ce-e8d9-7642-9607-d9abcb9234d0, rig: 01a296d0-4f97-7734-a68b-550b5249a103 }
+    date: 2026-12-20
+    cost: 20 credits (preview 5, refine 10, rig 5 with free walk/run)
+    prompt: >-
+      Low-poly stylized mysterious deep-cavern trader character for a voxel
+      game, humanoid in T-pose: a hooded traveller in an indigo cloak with
+      glowing cyan crystal trinkets on a belt, a lantern hanging at the hip,
+      a scarf over the mouth, chunky proportions
+    shipped: data/models/trader_deep.glb (walking animation with skin, 512 px textures)
+
 derived:
   - name: block-tiles-decor
     tool: derived
@@ -562,5 +603,6 @@ derived:
 
 totals:
   pixellab: 250 generations (120 art, 88 sound effects, 42 music)
-  meshy: 270 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light)
+  meshy: 330 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders)
   derived: 0 (80 block tiles and 37 icons made locally; the decor sheet, 208-223, since 0.33)
+

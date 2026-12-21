@@ -139,3 +139,5 @@ items:
   - { name: work_light, block-item: true, stack: 1, durability: 1000, icon: 112 }
   # 0.36: copper wire on a spool, a span of overhead wire each
   - { name: wire_spool, kind: material, stack: 16, color: "#b87333", icon: 113 }
+  # 0.37: traders' money (from trade only)
+  - { name: coin, kind: material, stack: 64, color: "#e2b33c", icon: 114 }

@@ -1035,6 +1035,8 @@ open_world(
 	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	if (!craft_nature_init(self, error))
 		return FALSE;
+	if (!craft_trade_init(self, error))
+		return FALSE;
 	craft_fluids_init(self);
 	craft_grid_init(self);
 	craft_power_init(self);
@@ -4266,6 +4268,7 @@ craft_server_finalize(
 	g_clear_object(&self->smelting);
 	g_clear_object(&self->refining);
 	g_clear_pointer(&self->loot, g_hash_table_unref);
+	craft_trade_clear(self);
 	g_clear_pointer(&self->weather.flammable, g_hash_table_unref);
 	g_clear_object(&self->mods);
 	g_clear_pointer(&self->commands, g_hash_table_unref);

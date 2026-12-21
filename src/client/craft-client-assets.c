@@ -45,6 +45,10 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	/* the Deep's (0.31): rigged, their walk with the skin */
 	{ "ash_wraith",  "ash_wraith.glb",  "ash_wraith.glb",  2.1f, 1.0f, 0.0f },
 	{ "magma_brute", "magma_brute.glb", "magma_brute.glb", 2.2f, 1.4f, 0.0f },
+	/* traders (0.37): rigged, their walk with the skin */
+	{ "trader_fuel",     "trader_fuel.glb",     "trader_fuel.glb",     1.8f, 0.9f, 0.0f },
+	{ "trader_merchant", "trader_merchant.glb", "trader_merchant.glb", 1.8f, 0.9f, 0.0f },
+	{ "trader_deep",     "trader_deep.glb",     "trader_deep.glb",     1.8f, 0.9f, 0.0f },
 };
 
 /*

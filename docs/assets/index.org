@@ -22,6 +22,8 @@ Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows a
 | =data/models/zombie.glb= | rigged zombie with its walk cycle | Meshy =meshy-t2.5= smart topology, refined, rigged |
 | =data/models/spider.glb=, =cow.glb= | unrigged models | Meshy =meshy-t2.5= smart topology, refined |
 | =data/models/pumpjack.glb=, =refinery.glb=, =generator.glb=, =tank.glb= | machine models drawn in place of their blocks | Meshy =meshy-t2.5= smart topology, refined; textures shrunk to 512 px |
+| =data/models/trader_fuel.glb=, =trader_merchant.glb=, =trader_deep.glb= (0.37) | the three traders, rigged with their walk | Meshy =meshy-t2.5= smart topology (t-pose), refined, rigged; textures shrunk to 512 px; 60 credits |
+| =assets/src/items/frame_113.png=, =frame_114.png= (0.36, 0.37) | the wire spool and coin icons | drawn locally (free) |
 | =data/sounds/*.ogg= | 18 effects and 4 machine hums (mono Vorbis) | PixelLab =create_sound_effect= |
 | =data/music/<track>_intro.ogg=, =_loop.ogg= | three tracks: day, caves, industry | PixelLab =create_music=, then =make_music_loop= |
 

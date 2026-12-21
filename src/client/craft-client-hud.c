@@ -499,6 +499,62 @@ draw_machine(
 }
 
 /*
+ * draw_trader:
+ *
+ * A trade window (0.37): what the trader sells on the left, what it buys
+ * on the right, one offer a row: what you give, an arrow, what you get,
+ * and its note (lots left, or whether it is glutted).  Slot 2r and 2r + 1
+ * are row r's; the right column's rows are 6 to 11.  A click on either
+ * trades once, a shift click up to eight times.
+ *
+ * Returns: the hovered container slot (200 + n), or -1
+ */
+static gint
+draw_trader(
+	CraftClient *self,
+	Layout      *l,
+	gint         top,
+	Vector2      mouse,
+	gint         scale
+){
+	gint step = l->cell + l->gap;
+	gint col_w = 9 * step / 2;
+	gint hover = -1;
+	guint r;
+
+	/* the first row holds the column headings */
+	draw_text_shadow("They sell", l->x0, top + step / 3, 7 * scale, RAYWHITE);
+	draw_text_shadow("They buy", l->x0 + col_w, top + step / 3, 7 * scale, RAYWHITE);
+	top += step;
+	for (r = 0; r < 12; r++)
+	{
+		guint give = 2 * r;
+		guint get = give + 1;
+		gint x = l->x0 + ((r < 6) ? 0 : col_w);
+		gint y = top + (gint)(r % 6) * step;
+		g_autofree gchar *key = g_strdup_printf("row:%u", r);
+		const gchar *note = NULL;
+
+		if (get >= self->container_size || (self->container[give].item == 0 && self->container[get].item == 0))
+			continue;
+		if (draw_slot(self, &self->container[give], x, y, l->cell, mouse, scale))
+			hover = SLOT_CONTAINER + (gint)give;
+		/* the arrow */
+		DrawTriangle((Vector2){ (gfloat)(x + step + l->gap), (gfloat)(y + l->cell / 4) },
+		             (Vector2){ (gfloat)(x + step + l->gap), (gfloat)(y + 3 * l->cell / 4) },
+		             (Vector2){ (gfloat)(x + step + l->cell / 2), (gfloat)(y + l->cell / 2) },
+		             (Color){ 90, 90, 90, 255 });
+		if (draw_slot(self, &self->container[get], x + step + l->cell / 2 + l->gap, y, l->cell, mouse, scale))
+			hover = SLOT_CONTAINER + (gint)get;
+		if (self->container_props != NULL && g_variant_lookup(self->container_props, key, "&s", &note))
+			draw_text_shadow(note, x + 2 * step + l->cell / 2 + l->gap * 2, y + l->cell / 3, 6 * scale,
+			                 g_strcmp0(note, "sold out") == 0 || g_strcmp0(note, "glutted") == 0
+			                 ? (Color){ 200, 90, 70, 255 } : RAYWHITE);
+	}
+	return hover;
+}
+
+/*
  * draw_container:
  *
  * The open chest (3 x 9) or furnace (input over fuel, a flame for the
@@ -519,6 +575,8 @@ draw_container(
 	gint hover = -1;
 	guint i;
 
+	if (g_strcmp0(self->container_kind, "trade_stall") == 0)
+		return draw_trader(self, l, top, mouse, scale);
 	if (g_strcmp0(self->container_kind, "chest") != 0 && g_strcmp0(self->container_kind, "furnace") != 0)
 		return draw_machine(self, l, top, mouse, scale);
 	if (g_strcmp0(self->container_kind, "chest") == 0)
@@ -655,7 +713,8 @@ craft_client_draw_inventory(
 	{
 		/* a chest or furnace window takes the crafting grid's place */
 		gint rows = (g_strcmp0(self->container_kind, "chest") == 0) ? 3
-		            : (g_strcmp0(self->container_kind, "furnace") == 0) ? 2 : machine_rows(self);
+		            : (g_strcmp0(self->container_kind, "furnace") == 0) ? 2
+		            : (g_strcmp0(self->container_kind, "trade_stall") == 0) ? 7 : machine_rows(self);
 		const gchar *named = NULL;   /* a machine names itself (its window's "title", 0.35), else the kind */
 
 		DrawRectangle(l.x0 - 6 * scale, l.y0 - (rows + 1) * step - 6 * scale, 9 * step + 12 * scale,

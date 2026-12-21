@@ -425,6 +425,219 @@ build_tower(
 	ow_set(c, x - 1, y + height + 1, z - 1, ow->b_torch);
 }
 
+/* ── settlements (0.37) ──────────────────────────────────────────────── */
+
+/* a trade stall: @trader is data/trade.yaml's index (0 fuel buyer, 1
+ * merchant), @facing the side its customers stand on */
+static void
+stall(
+	OwChunk *c,
+	gint     x,
+	gint     y,
+	gint     z,
+	guint    trader,
+	guint    facing
+){
+	if (c->ow->b_trade_stall == LRG_VOXEL_AIR)
+		return;
+	ow_set_state(c, x, y, z, c->ow->b_trade_stall,
+	             (guint16)(((facing & 3u) << CRAFT_BLOCK_STATE_FACING_SHIFT) | (trader & 0xffu)));
+}
+
+/* level_ground: a settlement's ground made level at @y: filled below with
+ * dirt under a grass top, cleared of hills and trees above */
+static void
+level_ground(
+	OwChunk *c,
+	gint     x0,
+	gint     z0,
+	gint     x1,
+	gint     z1,
+	gint     y
+){
+	const gchar *biome = craft_overworld_biome_at(c->ow, (x0 + x1) / 2, (z0 + z1) / 2);
+	gboolean sandy = g_strcmp0(biome, "desert") == 0;
+
+	foundation(c, x0, z0, x1, z1, y, 6, sandy ? c->ow->b_sand : c->ow->b_dirt);
+	box(c, x0, y - 1, z0, x1, y - 1, z1, sandy ? c->ow->b_sand : c->ow->b_grass);
+	box(c, x0, y, z0, x1, y + 14, z1, LRG_VOXEL_AIR);
+}
+
+/* a fence post with a torch on it (a street lamp of a village) */
+static void
+lamp_post(
+	OwChunk *c,
+	gint     x,
+	gint     y,
+	gint     z
+){
+	guint16 post = (c->ow->b_wood_fence != LRG_VOXEL_AIR) ? c->ow->b_wood_fence : c->ow->b_oak_log;
+
+	ow_set(c, x, y, z, post);
+	ow_set(c, x, y + 1, z, post);
+	ow_set(c, x, y + 2, z, c->ow->b_torch);
+}
+
+/* a small house of planks and logs, its door on side @door (0 north, 1
+ * east, 2 south, 3 west), centred on (@x, @z), floor at @y */
+static void
+house(
+	OwChunk *c,
+	gint     x,
+	gint     y,
+	gint     z,
+	guint    door,
+	guint32  roll
+){
+	CraftOverworld *ow = c->ow;
+	guint16 log = ((roll >> 3) & 1) ? ow->b_spruce_log : ow->b_oak_log;
+	guint16 planks = ((roll >> 3) & 1) ? ow->b_spruce_planks : ow->b_oak_planks;
+	static const gint dx[4] = { 0, 2, 0, -2 };
+	static const gint dz[4] = { -2, 0, 2, 0 };
+	gint k;
+
+	foundation(c, x - 2, z - 2, x + 2, z + 2, y, 4, ow->b_cobblestone);
+	box(c, x - 2, y - 1, z - 2, x + 2, y - 1, z + 2, ow->b_cobblestone);
+	box(c, x - 2, y, z - 2, x + 2, y + 5, z + 2, LRG_VOXEL_AIR);
+	room(c, x - 2, y, z - 2, x + 2, y + 3, z + 2, planks);
+	for (k = 0; k <= 3; k++)
+	{
+		ow_set(c, x - 2, y + k, z - 2, log);
+		ow_set(c, x + 2, y + k, z - 2, log);
+		ow_set(c, x - 2, y + k, z + 2, log);
+		ow_set(c, x + 2, y + k, z + 2, log);
+	}
+	/* a pitched-looking roof: slabs over the walls' top course */
+	if (ow->b_planks_slab != LRG_VOXEL_AIR)
+		box(c, x - 2, y + 4, z - 2, x + 2, y + 4, z + 2, ow->b_planks_slab);
+	box(c, x - 1, y - 1, z - 1, x + 1, y - 1, z + 1, planks);
+	/* the door, windows on the other sides */
+	ow_set(c, x + dx[door & 3u], y, z + dz[door & 3u], LRG_VOXEL_AIR);
+	ow_set(c, x + dx[door & 3u], y + 1, z + dz[door & 3u], LRG_VOXEL_AIR);
+	for (k = 1; k < 4; k++)
+		ow_set(c, x + dx[(door + (guint)k) & 3u], y + 1, z + dz[(door + (guint)k) & 3u], ow->b_glass);
+	/* inside: a bed, a table and a chair, a torch */
+	if (ow->b_bed != LRG_VOXEL_AIR)
+		ow_set(c, x - dx[door & 3u] / 2 + (dz[door & 3u] != 0 ? 1 : 0), y, z - dz[door & 3u] / 2 + (dx[door & 3u] != 0 ? 1 : 0), ow->b_bed);
+	if (ow->b_table != LRG_VOXEL_AIR)
+		ow_set(c, x - dx[door & 3u] / 2 - (dz[door & 3u] != 0 ? 1 : 0), y, z - dz[door & 3u] / 2 - (dx[door & 3u] != 0 ? 1 : 0), ow->b_table);
+	if (ow->b_chair != LRG_VOXEL_AIR && (roll & 1))
+		ow_set(c, x, y, z, ow->b_chair);
+	ow_set(c, x, y + 2, z - dz[door & 3u] / 2 - (dx[door & 3u] != 0 ? 1 : 0) + (dx[door & 3u] != 0 ? 1 : 0), ow->b_torch);
+}
+
+/*
+ * build_village:
+ *
+ * A square of gravel round a well, two trade stalls on its north side (a
+ * merchant, and a fuel buyer in most villages), torch posts at its
+ * corners, and four houses beyond, their doors to the square.
+ */
+static void
+build_village(
+	OwChunk *c,
+	gint     x,
+	gint     y,
+	gint     z,
+	guint32  roll
+){
+	CraftOverworld *ow = c->ow;
+	guint16 path = (ow->b_gravel != LRG_VOXEL_AIR) ? ow->b_gravel : ow->b_cobblestone;
+	gint i;
+	gint j;
+
+	/* 1. the whole village on level ground; the square a gravel floor */
+	level_ground(c, x - 13, z - 7, x + 13, z + 13, y);
+	box(c, x - 6, y - 1, z - 6, x + 6, y - 1, z + 6, path);
+	/* paths from the square to the houses */
+	box(c, x - 8, y - 1, z - 1, x - 7, y - 1, z + 1, path);
+	box(c, x + 7, y - 1, z - 1, x + 8, y - 1, z + 1, path);
+	box(c, x - 4, y - 1, z + 7, x - 4, y - 1, z + 7, path);
+	box(c, x + 4, y - 1, z + 7, x + 4, y - 1, z + 7, path);
+	/* 2. the well: a ring of stone bricks round water */
+	box(c, x - 1, y - 2, z - 1, x + 1, y - 2, z + 1, ow->b_stone_bricks);
+	for (i = -1; i <= 1; i++)
+		for (j = -1; j <= 1; j++)
+			ow_set(c, x + i, y - 1, z + j, (i == 0 && j == 0) ? ow->b_water : ow->b_stone_bricks);
+	ow_set(c, x - 1, y, z - 1, ow->b_stone_bricks);
+	ow_set(c, x + 1, y, z - 1, ow->b_stone_bricks);
+	ow_set(c, x - 1, y, z + 1, ow->b_stone_bricks);
+	ow_set(c, x + 1, y, z + 1, ow->b_stone_bricks);
+	/* 3. the market: stalls facing south onto the square */
+	stall(c, x - 3, y, z - 4, 1, 2);
+	if ((roll & 3u) != 0)
+		stall(c, x + 3, y, z - 4, 0, 2);
+	if (ow->b_barrel != LRG_VOXEL_AIR)
+	{
+		ow_set(c, x - 5, y, z - 5, ow->b_barrel);
+		ow_set(c, x + 5, y, z - 5, ow->b_barrel);
+	}
+	/* 4. torch posts */
+	lamp_post(c, x - 6, y, z - 6);
+	lamp_post(c, x + 6, y, z - 6);
+	lamp_post(c, x - 6, y, z + 6);
+	lamp_post(c, x + 6, y, z + 6);
+	/* 5. houses: west, east and south of the square, doors to it */
+	house(c, x - 10, y, z, 1, roll >> 4);
+	house(c, x + 10, y, z, 3, roll >> 8);
+	house(c, x - 4, y, z + 10, 0, roll >> 12);
+	house(c, x + 4, y, z + 10, 0, roll >> 16);
+}
+
+/*
+ * build_outpost:
+ *
+ * A fuel outpost: a concrete yard inside a steel railing, a tank and a
+ * fuel pump, barrels and cones, and a stall where the fuel buyer works.
+ */
+static void
+build_outpost(
+	OwChunk *c,
+	gint     x,
+	gint     y,
+	gint     z,
+	guint32  roll
+){
+	CraftOverworld *ow = c->ow;
+	guint16 rail = (ow->b_steel_railing != LRG_VOXEL_AIR) ? ow->b_steel_railing : ow->b_cobblestone;
+	gint i;
+
+	level_ground(c, x - 5, z - 5, x + 5, z + 5, y);
+	box(c, x - 4, y - 1, z - 4, x + 4, y - 1, z + 4, ow->b_concrete);
+	/* the railing, open to the south */
+	for (i = -4; i <= 4; i++)
+	{
+		ow_set(c, x + i, y, z - 4, rail);
+		ow_set(c, x - 4, y, z + i, rail);
+		ow_set(c, x + 4, y, z + i, rail);
+		if (i < -1 || i > 1)
+			ow_set(c, x + i, y, z + 4, rail);
+	}
+	/* the tank, the pump beside it, barrels and cones */
+	if (ow->b_tank != LRG_VOXEL_AIR)
+	{
+		ow_set(c, x - 2, y, z - 2, ow->b_tank);
+		ow_set(c, x - 2, y + 1, z - 2, ow->b_tank);
+	}
+	if (ow->b_fuel_pump != LRG_VOXEL_AIR)
+		ow_set(c, x - 2, y, z, ow->b_fuel_pump);
+	if (ow->b_barrel != LRG_VOXEL_AIR)
+	{
+		ow_set(c, x + 3, y, z - 3, ow->b_barrel);
+		if (roll & 1)
+			ow_set(c, x + 2, y, z - 3, ow->b_barrel);
+	}
+	if (ow->b_traffic_cone != LRG_VOXEL_AIR)
+	{
+		ow_set(c, x - 2, y, z + 3, ow->b_traffic_cone);
+		ow_set(c, x + 2, y, z + 3, ow->b_traffic_cone);
+	}
+	/* the fuel buyer's stall, facing the gate */
+	stall(c, x + 2, y, z, 0, 2);
+	ow_set(c, x + 3, y + 2, z - 3, ow->b_torch);
+	ow_set(c, x - 3, y + 2, z + 3, ow->b_torch);
+}
+
 /* ========================================================================
  * placement
  * ======================================================================== */
@@ -440,17 +653,22 @@ typedef struct
 	gint              min_y;
 	gint              max_y;
 	const gchar      *biomes;   /* space separated; NULL: any land */
+	gint              flat;     /* the ground within radius varies at most this much (0: any) */
 } StructureDefault;
 
 static const StructureDefault defaults[] = {
-	{ "dungeon", build_dungeon, 80, 0.45f, 6, FALSE, -150, 40, NULL },
-	{ "mineshaft", build_mineshaft, 288, 0.4f, 52, FALSE, -60, 30, NULL },
-	{ "desert_pyramid", build_pyramid, 448, 0.55f, 11, TRUE, 0, 0, "desert" },
+	{ "dungeon", build_dungeon, 80, 0.45f, 6, FALSE, -150, 40, NULL, 0 },
+	{ "mineshaft", build_mineshaft, 288, 0.4f, 52, FALSE, -60, 30, NULL, 0 },
+	{ "desert_pyramid", build_pyramid, 448, 0.55f, 11, TRUE, 0, 0, "desert", 0 },
 	{ "ruined_cabin", build_cabin, 288, 0.3f, 4, TRUE, 0, 0,
-	  "plains forest birch_forest taiga snowy_tundra snowy_taiga savanna" },
-	{ "oil_derrick", build_derrick, 0, 0.5f, 4, TRUE, 0, 0, NULL },
-	{ "ruined_lab", build_lab, 640, 0.35f, 5, TRUE, 0, 0, NULL },
-	{ "watchtower", build_tower, 512, 0.3f, 3, TRUE, 0, 0, "plains taiga savanna peaks snowy_tundra badlands" },
+	  "plains forest birch_forest taiga snowy_tundra snowy_taiga savanna", 0 },
+	{ "oil_derrick", build_derrick, 0, 0.5f, 4, TRUE, 0, 0, NULL, 0 },
+	{ "ruined_lab", build_lab, 640, 0.35f, 5, TRUE, 0, 0, NULL, 0 },
+	{ "watchtower", build_tower, 512, 0.3f, 3, TRUE, 0, 0, "plains taiga savanna peaks snowy_tundra badlands", 0 },
+	/* settlements (0.37): only in chunks generated since */
+	{ "village", build_village, 576, 0.6f, 13, TRUE, 0, 0,
+	  "plains forest birch_forest savanna taiga desert snowy_tundra flower_field", 5 },
+	{ "fuel_outpost", build_outpost, 704, 0.45f, 5, TRUE, 0, 0, NULL, 3 },
 };
 
 void
@@ -475,6 +693,7 @@ craft_overworld_structures_init(
 		s->surface = defaults[i].surface;
 		s->min_y = defaults[i].min_y;
 		s->max_y = defaults[i].max_y;
+		s->flat = defaults[i].flat;
 		if (defaults[i].biomes == NULL)
 			continue;
 		names = g_strsplit(defaults[i].biomes, " ", -1);
@@ -558,6 +777,24 @@ craft_overworld_structure_at(
 		if (height < self->sea)
 			return FALSE;
 		y = height + 1;
+		/* a settlement wants fairly level ground (0.37): its corners and
+		 * edge middles within `flat` of its centre, and all land */
+		if (s->flat > 0)
+		{
+			gint k;
+
+			for (k = 0; k < 8; k++)
+			{
+				static const gint off[8][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 },
+				                                { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+				gint px = x + off[k][0] * s->radius;
+				gint pz = z + off[k][1] * s->radius;
+				gint ph = craft_overworld_surface_height(self, px, pz);
+
+				if (ABS(ph - height) > s->flat || !craft_overworld_is_land(self, px, pz))
+					return FALSE;
+			}
+		}
 	}
 	else
 		y = s->min_y + (gint)(ow_hash(cell_x, 3, cell_z, h) % (guint)MAX(1, s->max_y - s->min_y));

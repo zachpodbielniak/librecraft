@@ -453,6 +453,16 @@ lookup_blocks(
 	LOOK(b_hay, "hay_bale");
 	LOOK(b_bricks, "bricks");
 	LOOK(b_crude_oil, "crude_oil");
+	LOOK(b_trade_stall, "trade_stall");
+	LOOK(b_wood_fence, "wood_fence");
+	LOOK(b_table, "table");
+	LOOK(b_chair, "chair");
+	LOOK(b_barrel, "barrel");
+	LOOK(b_tank, "tank");
+	LOOK(b_fuel_pump, "fuel_pump");
+	LOOK(b_steel_railing, "steel_railing");
+	LOOK(b_traffic_cone, "traffic_cone");
+	LOOK(b_planks_slab, "planks_slab");
 #undef LOOK
 	/* a missing optional block falls back to a plain one */
 	if (self->b_packed_ice == LRG_VOXEL_AIR)

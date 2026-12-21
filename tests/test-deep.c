@@ -171,6 +171,63 @@ test_vents_floors(
 	g_assert_cmpuint(floors, >, 50);
 }
 
+/* test_camps:
+ * Trading camps (0.37): some in a few camp cells, each on a floor above
+ * the lava, and the chunk at a camp holds its stall (a deep dealer's,
+ * state low byte 2) on a basalt-brick pad. */
+static void
+test_camps(
+	void
+){
+	g_autoptr(LrgVoxelBlockRegistry) reg = blocks();
+	g_autoptr(CraftDeep) deep = craft_deep_new(reg, NULL, 99, NULL);
+	guint16 stall = lrg_voxel_block_registry_lookup(reg, "trade_stall");
+	guint16 bricks = lrg_voxel_block_registry_lookup(reg, "basalt_bricks");
+	guint camps = 0;
+	gboolean checked = FALSE;
+	gint qx;
+	gint qz;
+
+	g_assert_cmpuint(stall, !=, LRG_VOXEL_AIR);
+	for (qx = -6; qx < 6; qx++)
+		for (qz = -6; qz < 6; qz++)
+		{
+			gint x;
+			gint y;
+			gint z;
+
+			if (!craft_deep_camp_at(deep, qx, qz, &x, &y, &z))
+				continue;
+			camps++;
+			g_assert_cmpint(y, >, craft_deep_lava_level(deep));
+			if (!checked)
+			{
+				/* the chunk holding the stall: a stall and a pad under it */
+				gint sx = x;
+				gint sy = y + 1;
+				gint sz = z - 1;
+				gint cx = (sx + CRAFT_DEEP_ORIGIN_X) >> 5;
+				gint cy = sy >> 5;
+				gint cz = sz >> 5;
+				g_autoptr(LrgVoxelChunk) c = lrg_voxel_chunk_new();
+				guint lx = (guint)((sx + CRAFT_DEEP_ORIGIN_X) & 31);
+				guint ly = (guint)(sy & 31);
+				guint lz = (guint)(sz & 31);
+
+				craft_deep_generate(deep, cx, cy, cz, c);
+				g_test_message("a camp at deep %d %d %d", x, y, z);
+				g_assert_cmpuint(lrg_voxel_chunk_get(c, lx, ly, lz), ==, stall);
+				g_assert_cmpuint(lrg_voxel_chunk_get_state(c, lx, ly, lz) & 0xffu, ==, 2);
+				if (ly > 0)
+					g_assert_cmpuint(lrg_voxel_chunk_get(c, lx, ly - 1, lz), ==, bricks);
+				checked = TRUE;
+			}
+		}
+	g_test_message("%u camps in 144 cells", camps);
+	g_assert_cmpuint(camps, >, 10);
+	g_assert_true(checked);
+}
+
 /* test_same_seed:
  * The same seed gives the same chunk; another seed another. */
 static void
@@ -231,6 +288,7 @@ main(
 	g_test_add_func("/deep/terrain", test_terrain);
 	g_test_add_func("/deep/vents-floors", test_vents_floors);
 	g_test_add_func("/deep/same-seed", test_same_seed);
+	g_test_add_func("/deep/camps", test_camps);
 	g_test_add_func("/deep/generator-band", test_generator_band);
 	return g_test_run();
 }

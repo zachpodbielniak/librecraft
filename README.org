@@ -21,7 +21,7 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 :PROPERTIES:
 :CUSTOM_ID: status
 :END:
-Version 0.36.0 covers milestones M0 to M29 of [[file:docs/development/roadmap.org][the roadmap]]:
+Version 0.37.0 covers milestones M0 to M30 of [[file:docs/development/roadmap.org][the roadmap]]:
 
 | Area | State |
 |------+-------|

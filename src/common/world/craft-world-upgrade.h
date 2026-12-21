@@ -58,8 +58,11 @@ G_BEGIN_DECLS
  *    `lights: true`, so hitches and lights survive a restart.
  * 15. overhead wires (0.36): networks.yaml lists utility poles (`poles:`)
  *    and the wire spans strung between them (`spans:`).
+ * 16. settlements (0.37): blockdata/ may hold `trade_stall` block entities
+ *    (a trader's stock, gluts and clock); new chunks hold villages, fuel
+ *    outposts and the Deep's camps.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (15)
+#define CRAFT_WORLD_FORMAT_VERSION (16)
 
 /**
  * CraftWorldUpgradeContext:

@@ -1407,6 +1407,115 @@ test_waterlogged(
 	g_assert_cmpint(bot_block(b, x + 2, 64, z), ==, barrel);
 }
 
+/* how many entities of a kind the bot sees, and one of their ids */
+static guint
+count_kind(
+	Bot         *b,
+	const gchar *kind,
+	guint       *out_id
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint n = 0;
+
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, kind) == 0)
+		{
+			n++;
+			if (out_id != NULL)
+				*out_id = GPOINTER_TO_UINT(k);
+		}
+	return n;
+}
+
+/*
+ * trade end to end (0.37): a merchant's stall set down gets its trader (one,
+ * however long the player stays); using the stall opens its window: rubies
+ * for 40 coins (two in stock), wheat bought at 3 coins the eight.  Selling
+ * 24 wheat with a shift click pays 3, 3, then 2 (the glut), and the row says
+ * so; buying a ruby takes 40 coins and leaves one; a second ruby without
+ * the coins is refused.  Using the trader itself opens the same window.
+ */
+static void
+test_trade(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z - 3;
+	guint16 coin = ITEM("coin");
+	guint16 wheat = ITEM("wheat");
+	guint16 ruby = ITEM("ruby");
+	guint trader = 0;
+	const gchar *note = NULL;
+
+	(void)data;
+	/* merchant (1), facing south (2): 2 << 8 | 1 */
+	{
+		g_autofree gchar *put = g_strdup_printf("/fill %d 65 %d %d 65 %d trade_stall 513", x, z, x, z);
+
+		command(w, put);
+	}
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)ITEM("trade_stall"));
+	/* within a few seconds its trader is there, and only one */
+	{
+		guint n;
+
+		for (n = 0; n < 120 && count_kind(b, "trader_merchant", &trader) == 0; n++)
+			bot_pump(b, 100);
+		g_assert_cmpuint(count_kind(b, "trader_merchant", &trader), ==, 1);
+		bot_pump(b, 6000);
+		g_assert_cmpuint(count_kind(b, "trader_merchant", NULL), ==, 1);
+	}
+
+	/* 1. the window: the stall's offers */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 2.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 8u));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 65, z));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "trade_stall") == 0);
+	g_assert_cmpuint(b->container[0].item, ==, coin);
+	g_assert_cmpuint(b->container[0].count, ==, 40);
+	g_assert_cmpuint(b->container[1].item, ==, ruby);
+	g_assert_true(g_variant_lookup(b->container_props, "row:0", "&s", &note));
+	g_assert_cmpstr(note, ==, "2 left");
+	/* the merchant buys wheat, eight for 3 (its second buy offer: row 7) */
+	g_assert_cmpuint(b->container[14].item, ==, wheat);
+	g_assert_cmpuint(b->container[14].count, ==, 8);
+	g_assert_cmpuint(b->container[15].count, ==, 3);
+
+	/* 2. 24 wheat sold with a shift click: 3 + 3 + 2 coins */
+	command(w, "/give Hero wheat 24");
+	BOT_WAIT(b, bot_count(b, wheat) == 24);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + 15u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, wheat) == 0);
+	BOT_WAIT(b, bot_count(b, coin) == 8);
+	BOT_WAIT(b, b->container[15].count == 2);
+	g_assert_true(g_variant_lookup(b->container_props, "row:7", "&s", &note));
+	g_assert_cmpstr(note, ==, "glutted");
+
+	/* 3. a ruby for 40 coins */
+	command(w, "/give Hero coin 32");
+	BOT_WAIT(b, bot_count(b, coin) == 40);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + 1u, (guint)CRAFT_CLICK_LEFT));
+	BOT_WAIT(b, bot_count(b, ruby) == 1 && bot_count(b, coin) == 0);
+	BOT_WAIT(b, g_variant_lookup(b->container_props, "row:0", "&s", &note) && g_strcmp0(note, "1 left") == 0);
+	/* 4. no coins: refused */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + 1u, (guint)CRAFT_CLICK_LEFT));
+	BOT_WAIT(b, bot_chat_contains(b, "Not enough coins"));
+	g_assert_cmpuint(bot_count(b, ruby), ==, 1);
+
+	/* 5. the trader opens the same window */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(b, 100);
+	g_clear_pointer(&b->container_kind, g_free);   /* (the server does not answer a close) */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", trader, FALSE));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "trade_stall") == 0);
+}
+
 /*
  * weather end to end (0.29): an operator's rain reaches the player as a
  * WEATHER packet; a rain barrel under open sky fills a bucket a weather
@@ -2736,6 +2845,7 @@ main(
 	g_test_add("/survival/auto-crafter", World, NULL, world_setup, test_auto_crafter, world_teardown);
 	g_test_add("/survival/utility-poles", World, NULL, world_setup, test_utility_poles, world_teardown);
 	g_test_add("/survival/waterlogged", World, NULL, world_setup, test_waterlogged, world_teardown);
+	g_test_add("/survival/trade", World, NULL, world_setup, test_trade, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

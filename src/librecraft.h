@@ -53,6 +53,7 @@
 #include "server/craft-entities.h"
 #include "server/craft-block-entity.h"
 #include "server/craft-vehicle-entity.h"
+#include "server/craft-trade.h"
 #include "server/craft-machine.h"
 #include "server/craft-power.h"
 #include "server/craft-industry.h"

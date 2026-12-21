@@ -526,6 +526,7 @@ entity_size(
 	else if (g_strcmp0(kind, "spider") == 0) { *hw = 0.7; *h = 0.9; }
 	else if (g_strcmp0(kind, "cow") == 0) { *hw = 0.45; *h = 1.4; }
 	else if (g_strcmp0(kind, "tnt") == 0) { *hw = 0.49; *h = 0.98; }
+	else if (g_str_has_prefix(kind, "trader_")) { *hw = 0.35; *h = 1.8; }
 	else { *hw = 0.0; *h = 0.0; }
 }
 
@@ -610,7 +611,7 @@ is_usable_block(
 	if (g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0 ||
 	    g_strcmp0(name, "chest") == 0 || g_strcmp0(name, "combustion_generator") == 0 || g_strcmp0(name, "pumpjack") == 0 ||
 	    g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0 || g_strcmp0(name, "computer") == 0 ||
-	    g_strcmp0(name, "loot_chest") == 0 || g_strcmp0(name, "bed") == 0)
+	    g_strcmp0(name, "loot_chest") == 0 || g_strcmp0(name, "bed") == 0 || g_strcmp0(name, "trade_stall") == 0)
 		return TRUE;
 	/* tools used on blocks: a hoe tills, seeds plant (the server decides) */
 	if (held != NULL && held->tool == CRAFT_TOOL_HOE && (g_strcmp0(name, "dirt") == 0 || g_strcmp0(name, "grass") == 0))
@@ -767,6 +768,12 @@ interact(
 		if (ae != NULL && craft_client_vehicle_spec(self, ae) != NULL)
 		{
 			craft_client_vehicles_interact(self, aimed);
+			return;
+		}
+		/* a trader (0.37): its stall's trade window */
+		if (ae != NULL && g_str_has_prefix(ae->kind, "trader_"))
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", aimed, FALSE));
 			return;
 		}
 

@@ -1389,6 +1389,8 @@ craft_tick_region_tick(
 	craft_weather_region_tick(self, region);
 	if (++region->ticks % self->tick_rate == 0)
 		spawn_mobs(self, region);
+	/* traders at the stalls near players (0.37) */
+	craft_trade_region_tick(self, region);
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);

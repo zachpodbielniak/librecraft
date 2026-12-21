@@ -59,6 +59,16 @@ craft_deep_lava_level(
 );
 
 gboolean
+craft_deep_camp_at(
+	CraftDeep *self,
+	gint       qx,
+	gint       qz,
+	gint      *out_x,
+	gint      *out_y,
+	gint      *out_z
+);
+
+gboolean
 craft_deep_vent_at(
 	CraftDeep *self,
 	gint       x,

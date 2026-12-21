@@ -915,6 +915,10 @@ test_power_page(void)
 	g_assert_cmpuint(bot->id, !=, 0);
 	x = (gint)floor(bot->spawn[0]) + 2;
 	z = (gint)floor(bot->spawn[2]) + 2;
+	/* the chunks there first (slow while the whole suite runs) */
+	for (i = 0; i < 1200 && (bot_block(bot, x, 65, z) < 0 || bot_block(bot, x + 3, 65, z) < 0); i++)
+		bot_pump(bot, 25);
+	g_assert_cmpint(bot_block(bot, x + 3, 65, z), >=, 0);
 	{
 		gchar *lines[] = {
 			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x, z, x, z),
@@ -930,13 +934,23 @@ test_power_page(void)
 			g_free(lines[i]);
 		}
 	}
-	/* the snapshot comes a few times a second */
-	for (i = 0; i < 80; i++)
+	{
+		g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, &error);
+		gint crafter = lrg_voxel_block_registry_lookup(blocks, "auto_crafter");
+
+		for (i = 0; i < 1200 && bot_block(bot, x + 3, 65, z) != crafter; i++)
+			bot_pump(bot, 25);
+		g_assert_cmpint(bot_block(bot, x + 3, 65, z), ==, crafter);
+	}
+	/* the snapshot comes a few times a second (up to 30 s: the suite runs in parallel) */
+	for (i = 0; i < 300; i++)
 	{
 		bot_pump(bot, 100);
 		page = get(&b, "/power", &status, NULL);
 		if (strstr(page, "AC wire (240 V)") != NULL && strstr(page, "240 V</td>") != NULL)
 			break;
+		if (i + 1 == 300)
+			g_test_message("last page: %s", page);
 		g_clear_pointer(&page, g_free);
 	}
 	g_assert_nonnull(page);

@@ -144,6 +144,12 @@ Programmable in Lua; they read and switch neighbouring machines. See [[file:../c
 
 Mobs step up single blocks, so they climb terrain without jumping. Monsters spawn in the dark (at night under the sky, or anywhere without sky, away from light sources) 24 to 40 blocks from a player, up to eight per player in a region; animals spawn on grass in daylight, up to six per player. Hostile mobs with no player within 128 blocks despawn (a spectator counts: one watching keeps them, since 0.34), and all of them on peaceful. Players attack the entity under the crosshair (4.5 blocks) with left click; the held tool's damage applies.
 
+* Settlements and trade
+:PROPERTIES:
+:CUSTOM_ID: settlements
+:END:
+Villages, fuel outposts and the Deep's camps have traders who buy what you make and sell what you cannot, for coins: see [[file:trade.org][settlements and trade]].
+
 * Explosions and collapse
 :PROPERTIES:
 :CUSTOM_ID: explosions

@@ -28,6 +28,7 @@
 G_BEGIN_DECLS
 
 typedef struct _CraftSession    CraftSession;
+typedef struct _CraftTradeTable CraftTradeTable;
 typedef struct _CraftTickRegion CraftTickRegion;
 typedef struct _CraftPowerGrid CraftPowerGrid;
 typedef struct _CraftGlobalNet CraftGlobalNet;
@@ -150,6 +151,8 @@ struct _CraftTickRegion
 	CraftPowerGrid *power;        /* (owned) (nullable) its electricity (craft-power-grid.c) */
 	GHashTable     *belts;        /* (owned) (nullable) running belt key → (speed << 32 | last tick marked) */
 	GHashTable     *fires;        /* (owned) (nullable) block key set of its fires (craft-weather-tick.c) */
+	GHashTable     *stalls;       /* (owned) block key set of trade stalls near its players (craft-trade.c) */
+	GHashTable     *stall_scans;  /* (owned) chunk key → its revision + 1 when last searched for stalls */
 };
 
 /*
@@ -249,6 +252,7 @@ struct _CraftServer
 	}                       fluid;        /* craft-fluids.c */
 	CraftRefiningTable     *refining;     /* (owned) read-only */
 	GHashTable             *loot;         /* (owned) read-only: table name → loot table (craft-nature.c) */
+	CraftTradeTable        *trade;        /* (owned) read-only: data/trade.yaml (craft-trade.c, 0.37) */
 	struct
 	{
 		guint16 wheat;
@@ -807,6 +811,31 @@ void         craft_region_broadcast_cell_fluids (CraftTickRegion *region,
 
 /* players (craft-player.c) */
 void         craft_player_use_block          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+/* traders (craft-trade.c, 0.37) */
+gboolean     craft_trade_init                (CraftServer       *self,
+                                              GError           **error);
+void         craft_trade_clear               (CraftServer       *self);
+void         craft_trade_region_tick         (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_trade_prepare             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftTradeStall   *stall);
+void         craft_trade_click               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftTradeStall   *stall,
+                                              guint              slot,
+                                              gboolean           shift);
+gboolean     craft_trade_interact            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftEntity       *entity);
+void         craft_player_open_block         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               gint               x,

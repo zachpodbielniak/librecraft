@@ -926,20 +926,46 @@ handle_use_block(
 	}
 	else if (craft_region_ensure_block_entity(self, region, x, y, z) != NULL)
 	{
-		CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
-
-		/* a computer starts when someone sits down at it */
-		if (CRAFT_IS_COMPUTER(be))
-			craft_computer_turn_on(CRAFT_COMPUTER(be));
-		/* a chest, furnace, machine or computer: its window replaces the crafting grid */
-		craft_player_return_grid(self, region, s);
-		s->container_open = TRUE;
-		s->container_vehicle = 0;
-		s->container[0] = x;
-		s->container[1] = y;
-		s->container[2] = z;
-		craft_player_send_container(self, region, s);
+		craft_player_open_block(self, region, s, x, y, z);
 	}
+}
+
+/**
+ * craft_player_open_block: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @x: block X of a block with an entity (made here when it has none yet)
+ * @y: block Y
+ * @z: block Z
+ *
+ * Opens a block's window: a chest, furnace, machine, computer or trade
+ * stall.  Reach is the caller's to check.
+ */
+void
+craft_player_open_block(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftBlockEntity *be = craft_region_ensure_block_entity(self, region, x, y, z);
+
+	if (be == NULL)
+		return;
+	/* a computer starts when someone sits down at it */
+	if (CRAFT_IS_COMPUTER(be))
+		craft_computer_turn_on(CRAFT_COMPUTER(be));
+	/* its window replaces the crafting grid */
+	craft_player_return_grid(self, region, s);
+	s->container_open = TRUE;
+	s->container_vehicle = 0;
+	s->container[0] = x;
+	s->container[1] = y;
+	s->container[2] = z;
+	craft_player_send_container(self, region, s);
 }
 
 /**
@@ -997,6 +1023,16 @@ craft_player_send_container(
 	be = craft_session_container(region, s);
 	if (be == NULL)
 		return;
+	/* a trade stall (0.37): its offers are its slots, worked out now */
+	if (CRAFT_IS_TRADE_STALL(be))
+	{
+		craft_trade_prepare(self, region, CRAFT_TRADE_STALL(be));
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
+		                                       g_variant_new("(s@a(qqq)@a{sv})", craft_block_entity_get_kind(be),
+		                                                     craft_trade_stall_slots(CRAFT_TRADE_STALL(be)),
+		                                                     craft_block_entity_describe(be))));
+		return;
+	}
 	inv = craft_block_entity_get_inventory(be);
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
 	                                       g_variant_new("(s@a(qqq)@a{sv})", craft_block_entity_get_kind(be),
@@ -1075,6 +1111,12 @@ container_click(
 	CraftInventory *inv = (be != NULL) ? craft_block_entity_get_inventory(be) : NULL;
 	CraftItemStack st;
 
+	/* a trade stall (0.37): a click trades */
+	if (be != NULL && CRAFT_IS_TRADE_STALL(be))
+	{
+		craft_trade_click(self, region, s, CRAFT_TRADE_STALL(be), slot, button == CRAFT_CLICK_SHIFT);
+		return;
+	}
 	if (inv == NULL || slot >= craft_inventory_get_size(inv))
 		return;
 	st = *craft_inventory_get(inv, slot);
@@ -1537,7 +1579,21 @@ craft_player_handle(
 			gboolean sneak;
 
 			g_variant_get(body, "(ub)", &u, &sneak);
-			craft_vehicles_interact(self, region, s, u, sneak);
+			/* a trader (0.37): its stall's window; else a vehicle */
+			{
+				guint ei;
+				gboolean done = FALSE;
+
+				for (ei = 0; ei < region->entities->len && !done; ei++)
+				{
+					CraftEntity *e = g_ptr_array_index(region->entities, ei);
+
+					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e))
+						done = craft_trade_interact(self, region, s, e);
+				}
+				if (!done)
+					craft_vehicles_interact(self, region, s, u, sneak);
+			}
 			return TRUE;
 		}
 	case CRAFT_PACKET_VEHICLE_MOVE:

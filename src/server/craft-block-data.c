@@ -90,6 +90,8 @@ craft_region_blocks_init(
 	region->ticking = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	region->block_ticks = g_sequence_new(g_free);
 	region->tick_index = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	region->stalls = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	region->stall_scans = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 }
 
 static void
@@ -114,6 +116,8 @@ craft_region_blocks_free(
 	g_clear_pointer(&region->power, craft_power_grid_free);
 	g_clear_pointer(&region->belts, g_hash_table_unref);
 	g_clear_pointer(&region->fires, g_hash_table_unref);
+	g_clear_pointer(&region->stalls, g_hash_table_unref);
+	g_clear_pointer(&region->stall_scans, g_hash_table_unref);
 	g_hash_table_foreach(region->block_entities, disconnect_entity, region);
 	g_clear_pointer(&region->tick_index, g_hash_table_unref);
 	g_clear_pointer(&region->block_ticks, g_sequence_free);

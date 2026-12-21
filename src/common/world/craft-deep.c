@@ -20,6 +20,10 @@
  *   vents      one geothermal vent in so many squares of `vent-cell`, on
  *              the highest floor above the lava in its column: the only
  *              place a geothermal generator works.
+ *   camps      (0.37) one trading camp in so many squares of `camp-cell`:
+ *              a 7 x 7 pad of basalt bricks on the highest floor at its
+ *              centre, cleared above, with a deep dealer's stall and
+ *              torches.  Only in chunks generated since 0.37.
  */
 
 #include "librecraft.h"
@@ -48,6 +52,8 @@ struct _CraftDeep
 	gfloat  sulfur;
 	gint    vent_cell;
 	gfloat  vent_chance;
+	gint    camp_cell;
+	gfloat  camp_chance;
 	/* blocks */
 	guint16 b_bedrock;
 	guint16 b_rock;
@@ -57,6 +63,9 @@ struct _CraftDeep
 	guint16 b_ember;
 	guint16 b_sulfur;
 	guint16 b_vent;
+	guint16 b_bricks;
+	guint16 b_stall;
+	guint16 b_torch;
 };
 
 static gdouble
@@ -138,6 +147,11 @@ craft_deep_new(
 	self->b_ember = lrg_voxel_block_registry_lookup(registry, "ember_ore");
 	self->b_sulfur = lrg_voxel_block_registry_lookup(registry, "sulfur_ore");
 	self->b_vent = lrg_voxel_block_registry_lookup(registry, "geothermal_vent");
+	self->camp_cell = (gint)CLAMP(num(m, "camp-cell", 160), 32, 4096);
+	self->camp_chance = (gfloat)CLAMP(num(m, "camp-chance", 0.4), 0.0, 1.0);
+	self->b_bricks = lrg_voxel_block_registry_lookup(registry, "basalt_bricks");
+	self->b_stall = lrg_voxel_block_registry_lookup(registry, "trade_stall");
+	self->b_torch = lrg_voxel_block_registry_lookup(registry, "torch");
 	if (self->b_rock == LRG_VOXEL_AIR)
 		self->b_rock = lrg_voxel_block_registry_lookup(registry, "stone");
 	return self;
@@ -340,6 +354,91 @@ craft_deep_vent_at(
 }
 
 /**
+ * craft_deep_camp_at:
+ * @self: a Deep generator
+ * @qx: a camp cell's X (the Deep's X / camp-cell, rounded down)
+ * @qz: its Z
+ * @out_x: (out): the camp's centre X
+ * @out_y: (out): its floor's Y
+ * @out_z: (out): its centre Z
+ *
+ * Returns: whether the cell has a trading camp
+ */
+gboolean
+craft_deep_camp_at(
+	CraftDeep *self,
+	gint       qx,
+	gint       qz,
+	gint      *out_x,
+	gint      *out_y,
+	gint      *out_z
+){
+	gint c;
+	gint x;
+	gint z;
+	gint y;
+
+	g_return_val_if_fail(self != NULL, FALSE);
+	if (self->b_stall == LRG_VOXEL_AIR || self->b_bricks == LRG_VOXEL_AIR)
+		return FALSE;
+	c = self->camp_cell;
+	if (unit(self, qx, 11, qz, 0x7c01u) >= self->camp_chance)
+		return FALSE;
+	/* the centre 4 blocks or more from the cell's edges: the pad stays in it */
+	x = qx * c + 4 + (gint)(unit(self, qx, 12, qz, 0x7c02u) * (gfloat)(c - 8));
+	z = qz * c + 4 + (gint)(unit(self, qx, 13, qz, 0x7c03u) * (gfloat)(c - 8));
+	y = craft_deep_floor_height(self, x, z);
+	if (y <= self->lava_level + 1 || y + 6 >= self->roof)
+		return FALSE;
+	*out_x = x;
+	*out_y = y;
+	*out_z = z;
+	return TRUE;
+}
+
+/* draw_camp: the part of a camp inside chunk (@x0, @y0, @z0) */
+static void
+draw_camp(
+	CraftDeep     *self,
+	LrgVoxelChunk *chunk,
+	gint           x0,
+	gint           y0,
+	gint           z0,
+	gint           cx,
+	gint           cy,
+	gint           cz
+){
+	gint x;
+	gint y;
+	gint z;
+
+	for (x = cx - 3; x <= cx + 3; x++)
+		for (z = cz - 3; z <= cz + 3; z++)
+			for (y = cy; y <= cy + 5; y++)
+			{
+				guint16 id = (y == cy) ? self->b_bricks : (guint16)LRG_VOXEL_AIR;
+				guint16 state = 0;
+				gboolean corner = (x == cx - 3 || x == cx + 3) && (z == cz - 3 || z == cz + 3);
+
+				if (x < x0 || x >= x0 + CRAFT_CHUNK_SIZE || y < y0 || y >= y0 + CRAFT_CHUNK_SIZE ||
+				    z < z0 || z >= z0 + CRAFT_CHUNK_SIZE)
+					continue;
+				/* basalt-brick posts at the corners, torches on them */
+				if (corner && y <= cy + 2)
+					id = self->b_bricks;
+				else if (corner && y == cy + 3 && self->b_torch != LRG_VOXEL_AIR)
+					id = self->b_torch;
+				/* the deep dealer's stall (trader 2), facing south */
+				else if (x == cx && z == cz - 1 && y == cy + 1)
+				{
+					id = self->b_stall;
+					state = (guint16)((2u << CRAFT_BLOCK_STATE_FACING_SHIFT) | 2u);
+				}
+				lrg_voxel_chunk_set_full(chunk, (guint)(x - x0), (guint)(y - y0), (guint)(z - z0), id, state);
+			}
+}
+
+/**
  * craft_deep_generate:
  * @self: a Deep generator
  * @cx: chunk X (world: the Deep's origin is CRAFT_DEEP_ORIGIN_X)
@@ -414,4 +513,27 @@ craft_deep_generate(
 					lrg_voxel_chunk_set(chunk, (guint)lx, (guint)(vy - y0), (guint)lz, self->b_vent);
 			}
 		}
+	/* trading camps (0.37): every camp cell this chunk touches */
+	{
+		gint c = self->camp_cell;
+		gint qx0 = (x0 >= 0) ? x0 / c : -((-x0 - 1) / c) - 1;
+		gint qz0 = (z0 >= 0) ? z0 / c : -((-z0 - 1) / c) - 1;
+		gint qx1 = (x0 + CRAFT_CHUNK_SIZE - 1 >= 0) ? (x0 + CRAFT_CHUNK_SIZE - 1) / c : -((-(x0 + CRAFT_CHUNK_SIZE - 1) - 1) / c) - 1;
+		gint qz1 = (z0 + CRAFT_CHUNK_SIZE - 1 >= 0) ? (z0 + CRAFT_CHUNK_SIZE - 1) / c : -((-(z0 + CRAFT_CHUNK_SIZE - 1) - 1) / c) - 1;
+		gint qx;
+		gint qz;
+
+		for (qx = qx0; qx <= qx1; qx++)
+			for (qz = qz0; qz <= qz1; qz++)
+			{
+				gint cx;
+				gint cy;
+				gint cz;
+
+				if (craft_deep_camp_at(self, qx, qz, &cx, &cy, &cz) &&
+				    cx + 3 >= x0 && cx - 3 < x0 + CRAFT_CHUNK_SIZE && cz + 3 >= z0 && cz - 3 < z0 + CRAFT_CHUNK_SIZE &&
+				    cy + 5 >= y0 && cy < y0 + CRAFT_CHUNK_SIZE)
+					draw_camp(self, chunk, x0, y0, z0, cx, cy, cz);
+			}
+	}
 }

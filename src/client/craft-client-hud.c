@@ -782,7 +782,7 @@ craft_client_draw_inventory(
 		for (i = 0; i < per; i++)
 		{
 			guint16 item = (guint16)(1 + self->palette_page * per + i);
-			CraftItemStack st;
+			CraftItemStack st = { 0, 0, 0, 0 };
 			gint x = l.x0 + (gint)(i % PALETTE_COLS) * step;
 			gint y = py0 + (gint)(i / PALETTE_COLS) * step;
 

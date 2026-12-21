@@ -108,7 +108,7 @@ test_data_mod(void)
 	r = craft_recipe_book_find(book, grid, 2);
 	g_assert_nonnull(r);
 	{
-		CraftItemStack out;
+		CraftItemStack out = { 0, 0, 0, 0 };
 
 		craft_recipe_get_result(r, &out);
 		g_assert_cmpuint(out.item, ==, craft_item_registry_lookup(items, "flint"));

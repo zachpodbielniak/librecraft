@@ -2983,7 +2983,7 @@ run_command(
 	else if (g_strcmp0(cmd, "give") == 0 && argc >= 3)
 	{
 		CraftSession *target = find_session_by_name(self, argv[1]);
-		CraftItemStack st;
+		CraftItemStack st = { 0, 0, 0, 0 };
 		guint left;
 
 		st.item = craft_item_registry_lookup(self->items, argv[2]);
@@ -3270,7 +3270,7 @@ run_command(
 		CraftTickRegion *r;
 		CraftBlockEntity *be = NULL;
 		CraftInventory *inv;
-		CraftItemStack st;
+		CraftItemStack st = { 0, 0, 0, 0 };
 		const CraftItemDef *def;
 
 		for (k = 0; k < 3; k++)

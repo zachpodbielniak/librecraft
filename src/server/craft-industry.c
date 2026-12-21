@@ -765,7 +765,7 @@ tick_column(
 	{
 		const CraftItemStack *st = craft_inventory_get(inv, 0);
 		guint16 bitumen = craft_item_registry_lookup(self->items, "bitumen");
-		CraftItemStack more = { bitumen, 1, 0 };
+		CraftItemStack more = { bitumen, 1, 0, 0 };
 
 		if (bitumen == 0 || (!craft_item_stack_is_empty(st) && (st->item != bitumen || st->count >= 64)))
 			break;
@@ -856,7 +856,7 @@ tick_chemical(
 	}
 	{
 		const CraftItemStack *out = craft_inventory_get(inv, 2);
-		CraftItemStack made = { craft_item_registry_lookup(self->items, r->result), (guint16)r->count, 0 };
+		CraftItemStack made = { craft_item_registry_lookup(self->items, r->result), (guint16)r->count, 0, 0 };
 
 		if (!craft_item_stack_is_empty(out))
 			made.count = (guint16)(out->count + r->count);

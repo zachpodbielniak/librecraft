@@ -1562,19 +1562,19 @@ pump_packets(
 				GVariantIter iter;
 				guint i;
 
-				g_variant_get(body, "(@a(qqq)@a(qqq)(qqq)(qqq)uu)", &inv, &grid,
-				              &self->cursor.item, &self->cursor.count, &self->cursor.damage,
-				              &self->output.item, &self->output.count, &self->output.damage,
+				g_variant_get(body, "(@a(qqqu)@a(qqqu)(qqqu)(qqqu)uu)", &inv, &grid,
+				              &self->cursor.item, &self->cursor.count, &self->cursor.damage, &self->cursor.data,
+				              &self->output.item, &self->output.count, &self->output.damage, &self->output.data,
 				              &self->selected, &self->grid_size);
 				memset(self->inv, 0, sizeof(self->inv));
 				memset(self->grid, 0, sizeof(self->grid));
 				g_variant_iter_init(&iter, inv);
-				for (i = 0; i < 36 && g_variant_iter_next(&iter, "(qqq)", &self->inv[i].item, &self->inv[i].count,
-				                                          &self->inv[i].damage); i++)
+				for (i = 0; i < 36 && g_variant_iter_next(&iter, "(qqqu)", &self->inv[i].item, &self->inv[i].count,
+				                                          &self->inv[i].damage, &self->inv[i].data); i++)
 					;
 				g_variant_iter_init(&iter, grid);
-				for (i = 0; i < 9 && g_variant_iter_next(&iter, "(qqq)", &self->grid[i].item, &self->grid[i].count,
-				                                         &self->grid[i].damage); i++)
+				for (i = 0; i < 9 && g_variant_iter_next(&iter, "(qqqu)", &self->grid[i].item, &self->grid[i].count,
+				                                         &self->grid[i].damage, &self->grid[i].data); i++)
 					;
 				self->selected = MIN(self->selected, CRAFT_HOTBAR_SIZE - 1);
 				craft_client_audio_inventory_changed(self);
@@ -1678,9 +1678,10 @@ pump_packets(
 				guint16 item;
 				guint16 count;
 				guint16 damage;
+				guint32 data;
 				guint i = 0;
 
-				g_variant_get(body, "(&s@a(qqq)@a{sv})", &kind, &slots, &props);
+				g_variant_get(body, "(&s@a(qqqu)@a{sv})", &kind, &slots, &props);
 				if (*kind == '\0')
 				{
 					/* the server closed it (the block went, or we walked off) */
@@ -1697,11 +1698,12 @@ pump_packets(
 				self->container_kind = g_strdup(kind);
 				memset(self->container, 0, sizeof(self->container));
 				g_variant_iter_init(&iter, slots);
-				while (i < G_N_ELEMENTS(self->container) && g_variant_iter_next(&iter, "(qqq)", &item, &count, &damage))
+				while (i < G_N_ELEMENTS(self->container) && g_variant_iter_next(&iter, "(qqqu)", &item, &count, &damage, &data))
 				{
 					self->container[i].item = item;
 					self->container[i].count = count;
 					self->container[i].damage = damage;
+					self->container[i].data = data;
 					i++;
 				}
 				self->container_size = i;

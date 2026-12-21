@@ -91,7 +91,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(s)",         /* CHAT */
 	"(s)",         /* GAME_MODE */
 	"(t)",         /* TIME */
-	"(a(qqq)a(qqq)(qqq)(qqq)uu)", /* INVENTORY */
+	"(a(qqqu)a(qqqu)(qqqu)(qqqu)uu)", /* INVENTORY */
 	"(u)",         /* SELECT_SLOT */
 	"(uu)",        /* INV_CLICK */
 	"(u)",         /* CLOSE_WINDOW */
@@ -107,7 +107,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(udddd)",     /* ENTITY_MOVE */
 	"(u)",         /* ENTITY_REMOVE */
 	"(dddd)",      /* EXPLOSION */
-	"(sa(qqq)a{sv})", /* CONTAINER */
+	"(sa(qqqu)a{sv})", /* CONTAINER */
 	"(ss)",        /* COMPUTER_INPUT */
 	"(uu)",        /* VIEW_DISTANCE */
 	"(ays)",       /* AUTH_CHALLENGE */

@@ -67,7 +67,7 @@ craft_block_entity_real_load(
 	g_variant_lookup(state, "disabled", "b", &p->disabled);
 	if (p->inventory == NULL)
 		return;
-	items = g_variant_lookup_value(state, "items", G_VARIANT_TYPE("a(qqq)"));
+	items = craft_item_stacks_lookup(state, "items");
 	if (items != NULL)
 		craft_inventory_set_from_variant(p->inventory, items);
 }
@@ -552,8 +552,8 @@ craft_furnace_step(
 	CraftFurnace *self
 ){
 	CraftInventory *inv;
-	CraftItemStack in;
-	CraftItemStack fuel;
+	CraftItemStack in = { 0, 0, 0, 0 };
+	CraftItemStack fuel = { 0, 0, 0, 0 };
 	const CraftSmeltingRecipe *r;
 	gboolean can;
 	gboolean changed = FALSE;

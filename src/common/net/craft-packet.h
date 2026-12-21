@@ -72,7 +72,7 @@ G_BEGIN_DECLS
  *   server: the line to show)
  * @CRAFT_PACKET_GAME_MODE: server → client `(s)`: the player's new game mode
  * @CRAFT_PACKET_TIME: server → client `(t)`: world time in ticks
- * @CRAFT_PACKET_INVENTORY: server → client `(a(qqq)a(qqq)(qqq)(qqq)uu)`: the 36
+ * @CRAFT_PACKET_INVENTORY: server → client `(a(qqqu)a(qqqu)(qqqu)(qqqu)uu)`: the 36
  *   inventory slots, the 9 crafting-grid slots, the cursor, the crafting
  *   output, the selected hotbar slot and the grid size (2, or 3 while a
  *   crafting table is open)
@@ -99,7 +99,7 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_ENTITY_REMOVE: server → client `(u)`: id
  * @CRAFT_PACKET_EXPLOSION: server → client `(dddd)`: centre and power, for
  *   effects (the blocks come as block changes)
- * @CRAFT_PACKET_CONTAINER: server → client `(sa(qqq)a{sv})`: the open
+ * @CRAFT_PACKET_CONTAINER: server → client `(sa(qqqu)a{sv})`: the open
  *   container window: kind ("chest", "furnace"; "" closes it), its slots,
  *   and what it shows beyond them (a furnace's `burn` and `cook`, 0..1)
  * @CRAFT_PACKET_COMPUTER_INPUT: client → server `(ss)`: input to the open

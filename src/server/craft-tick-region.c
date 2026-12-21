@@ -351,7 +351,7 @@ craft_region_apply_edits(
 			/* blasts harvest like bare hands do not: anything breakable drops itself */
 			if (items->len == 0 && !craft_material_table_get(self->materials, e->old_id)->drops_nothing)
 			{
-				CraftItemStack self_drop = { e->old_id, 1, 0 };
+				CraftItemStack self_drop = { e->old_id, 1, 0, 0 };
 
 				g_array_append_val(items, self_drop);
 			}

@@ -133,7 +133,7 @@ give(
 	const gchar      *item,
 	guint             count
 ){
-	CraftItemStack st = { craft_item_registry_lookup(f->items, item), (guint16)count, 0 };
+	CraftItemStack st = { craft_item_registry_lookup(f->items, item), (guint16)count, 0, 0 };
 
 	g_assert_cmpuint(st.item, !=, 0);
 	craft_inventory_set(craft_block_entity_get_inventory(e), slot, &st);

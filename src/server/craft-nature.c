@@ -193,7 +193,7 @@ craft_nature_fill_loot(
 			if (pick < e->weight)
 			{
 				const CraftItemDef *def = craft_item_registry_get(self->items, e->item);
-				CraftItemStack st;
+				CraftItemStack st = { 0, 0, 0, 0 };
 
 				st.item = e->item;
 				st.count = (guint16)g_rand_int_range(rand, (gint32)e->min, (gint32)e->max + 1);
@@ -289,7 +289,7 @@ spawn_drop(
 	guint16          item,
 	guint16          count
 ){
-	CraftItemStack st = { item, count, 0 };
+	CraftItemStack st = { item, count, 0, 0 };
 	gdouble pos[3] = { x + 0.5, y + 0.3, z + 0.5 };
 
 	if (item != CRAFT_ITEM_NONE && count > 0)

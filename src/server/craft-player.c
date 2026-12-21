@@ -126,7 +126,7 @@ wear_held(
 	CraftSession *s
 ){
 	const CraftItemDef *def = held_def(self, s);
-	CraftItemStack st;
+	CraftItemStack st = { 0, 0, 0, 0 };
 
 	/* only tools wear by use (a work light's durability is its charge) */
 	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || def == NULL || def->durability == 0 || def->kind != CRAFT_ITEM_KIND_TOOL)
@@ -344,10 +344,10 @@ craft_player_send_state(
 		g_autoptr(GVariant) grid = g_variant_ref_sink(craft_inventory_to_variant(s->grid));
 
 		craft_session_send(s, craft_packet_new(CRAFT_PACKET_INVENTORY,
-		                                       g_variant_new("(@a(qqq)@a(qqq)(qqq)(qqq)uu)",
+		                                       g_variant_new("(@a(qqqu)@a(qqqu)@(qqqu)@(qqqu)uu)",
 		                                                     craft_inventory_to_variant(s->inventory), grid,
-		                                                     s->cursor.item, s->cursor.count, s->cursor.damage,
-		                                                     s->output.item, s->output.count, s->output.damage,
+		                                                     craft_item_stack_to_variant(&s->cursor),
+		                                                     craft_item_stack_to_variant(&s->output),
 		                                                     s->selected, s->grid_size)));
 		s->inv_dirty = FALSE;
 	}
@@ -648,7 +648,7 @@ handle_dig(
 		if (be != NULL && CRAFT_IS_POWER_UNIT(be) &&
 		    craft_power_unit_get_spec(CRAFT_POWER_UNIT(be))->kind == CRAFT_POWER_KIND_WORK_LIGHT)
 		{
-			CraftItemStack carry;
+			CraftItemStack carry = { 0, 0, 0, 0 };
 			const CraftItemDef *def;
 
 			memset(&carry, 0, sizeof(carry));
@@ -1028,16 +1028,16 @@ craft_player_send_container(
 	{
 		craft_trade_prepare(self, region, CRAFT_TRADE_STALL(be));
 		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
-		                                       g_variant_new("(s@a(qqq)@a{sv})", craft_block_entity_get_kind(be),
+		                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
 		                                                     craft_trade_stall_slots(CRAFT_TRADE_STALL(be)),
 		                                                     craft_block_entity_describe(be))));
 		return;
 	}
 	inv = craft_block_entity_get_inventory(be);
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
-	                                       g_variant_new("(s@a(qqq)@a{sv})", craft_block_entity_get_kind(be),
+	                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
 	                                                     inv != NULL ? craft_inventory_to_variant(inv)
-	                                                                 : g_variant_new_array(G_VARIANT_TYPE("(qqq)"), NULL, 0),
+	                                                                 : g_variant_new_array(G_VARIANT_TYPE(CRAFT_ITEM_STACK_VARIANT), NULL, 0),
 	                                                     craft_block_entity_describe(be))));
 }
 
@@ -1069,7 +1069,7 @@ insert_into(
 
 			if (!craft_block_entity_accepts(be, i, st->item))
 				continue;
-			if (pass == 0 && (craft_item_stack_is_empty(&slot) || slot.item != st->item || slot.damage != st->damage))
+			if (pass == 0 && (craft_item_stack_is_empty(&slot) || !craft_item_stack_can_merge(&slot, st)))
 				continue;
 			if (pass == 1 && !craft_item_stack_is_empty(&slot))
 				continue;
@@ -1109,7 +1109,7 @@ container_click(
 ){
 	CraftBlockEntity *be = craft_session_container(region, s);
 	CraftInventory *inv = (be != NULL) ? craft_block_entity_get_inventory(be) : NULL;
-	CraftItemStack st;
+	CraftItemStack st = { 0, 0, 0, 0 };
 
 	/* a trade stall (0.37): a click trades */
 	if (be != NULL && CRAFT_IS_TRADE_STALL(be))
@@ -1136,7 +1136,7 @@ container_click(
 	{
 		craft_inventory_click(inv, slot, button, &s->cursor);
 	}
-	else if (!craft_item_stack_is_empty(&st) && st.item == s->cursor.item && st.damage == s->cursor.damage)
+	else if (!craft_item_stack_is_empty(&st) && craft_item_stack_can_merge(&st, &s->cursor))
 	{
 		const CraftItemDef *def = craft_item_registry_get(self->items, st.item);
 		guint limit = (def != NULL) ? def->max_stack : 64;
@@ -1291,7 +1291,7 @@ use_bucket(
 			{
 				if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 				{
-					CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0 };
+					CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0, 0 };
 
 					take_held(s, 1);
 					give_or_drop(self, region, s, &empty);
@@ -1305,7 +1305,7 @@ use_bucket(
 			/* scoop: a full bucket of this fluid, if there is that much */
 			const gchar *name = (id == self->fluid.oil) ? "oil" : lrg_voxel_block_registry_get_name(self->registry, id);
 			g_autofree gchar *full = g_strdup_printf("%s_bucket", name);
-			CraftItemStack filled = { craft_item_registry_lookup(self->items, full), 1, 0 };
+			CraftItemStack filled = { craft_item_registry_lookup(self->items, full), 1, 0, 0 };
 
 			if (filled.item == CRAFT_ITEM_NONE)
 				return TRUE;
@@ -1329,7 +1329,7 @@ use_bucket(
 			    s->mode == CRAFT_GAME_MODE_SURVIVAL)
 			{
 				CraftItemStack other = { craft_item_registry_lookup(self->items, pour != LRG_VOXEL_AIR ? "bucket" : "water_bucket"),
-				                         1, 0 };
+				                         1, 0, 0 };
 
 				take_held(s, 1);
 				give_or_drop(self, region, s, &other);
@@ -1343,7 +1343,7 @@ use_bucket(
 			    craft_fluids_pour(self, region, prev[0], prev[1], prev[2], pour, LRG_VOXEL_FLUID_FULL) &&
 			    s->mode == CRAFT_GAME_MODE_SURVIVAL)
 			{
-				CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0 };
+				CraftItemStack empty = { craft_item_registry_lookup(self->items, "bucket"), 1, 0, 0 };
 
 				take_held(s, 1);
 				give_or_drop(self, region, s, &empty);
@@ -1612,7 +1612,7 @@ craft_player_handle(
 			guint16 item;
 			guint16 count;
 			const CraftItemDef *def;
-			CraftItemStack st;
+			CraftItemStack st = { 0, 0, 0, 0 };
 
 			g_variant_get(body, "(uqq)", &u, &item, &count);
 			def = craft_item_registry_get(self->items, item);

@@ -744,7 +744,7 @@ push_items(
 	/* one at a time: taken out, put in; one that will not go in goes back */
 	while (moved < (guint32)want)
 	{
-		CraftItemStack one;
+		CraftItemStack one = { 0, 0, 0, 0 };
 
 		if (!craft_logistics_extract(from, filter, &one))
 			break;

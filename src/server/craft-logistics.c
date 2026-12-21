@@ -225,7 +225,7 @@ craft_logistics_insert(
 				continue;
 			if (!craft_block_entity_accepts(entity, i, stack->item))
 				continue;
-			if (pass == 0 && !craft_item_stack_is_empty(have) && have->item == stack->item && have->count < max)
+			if (pass == 0 && !craft_item_stack_is_empty(have) && craft_item_stack_can_merge(have, stack) && have->count < max)
 			{
 				CraftItemStack more = *have;
 
@@ -499,7 +499,7 @@ craft_logistic_tick(
 	r = front_of[(facing + 1) & 3];
 	{
 		guint16 filter = filter_item(self);
-		CraftItemStack item;
+		CraftItemStack item = { 0, 0, 0, 0 };
 		gboolean match;
 		const gint *to;
 

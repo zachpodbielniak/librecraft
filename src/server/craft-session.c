@@ -186,7 +186,7 @@ craft_session_load(
 		for (i = 0; inv != NULL && i < yaml_sequence_get_length(inv); i++)
 		{
 			YamlMapping *e = yaml_sequence_get_mapping_element(inv, i);
-			CraftItemStack st;
+			CraftItemStack st = { 0, 0, 0, 0 };
 			gint64 slot;
 			const gchar *name;
 
@@ -197,6 +197,8 @@ craft_session_load(
 			st.item = craft_item_registry_lookup(items, name);
 			st.count = (guint16)(yaml_mapping_has_member(e, "count") ? CLAMP(yaml_mapping_get_int_member(e, "count"), 1, 64) : 1);
 			st.damage = (guint16)(yaml_mapping_has_member(e, "damage") ? CLAMP(yaml_mapping_get_int_member(e, "damage"), 0, 65535) : 0);
+			/* data (format 17) is absent from older players: 0 */
+			st.data = (guint32)(yaml_mapping_has_member(e, "data") ? CLAMP(yaml_mapping_get_int_member(e, "data"), 0, G_MAXUINT32) : 0);
 			if (st.item == CRAFT_ITEM_NONE)
 			{
 				g_warning("player %s: unknown item \"%s\" dropped from the inventory", session->name, name);
@@ -244,8 +246,12 @@ craft_session_save(
 
 		if (craft_item_stack_is_empty(st) || def == NULL)
 			continue;
-		g_string_append_printf(inv, "  - { slot: %u, item: %s, count: %u, damage: %u }\n", i, def->name, st->count,
-		                       st->damage);
+		if (st->data != 0)
+			g_string_append_printf(inv, "  - { slot: %u, item: %s, count: %u, damage: %u, data: %u }\n", i, def->name,
+			                       st->count, st->damage, st->data);
+		else
+			g_string_append_printf(inv, "  - { slot: %u, item: %s, count: %u, damage: %u }\n", i, def->name, st->count,
+			                       st->damage);
 	}
 	if (session->has_spawn)
 	{

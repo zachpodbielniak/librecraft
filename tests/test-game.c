@@ -292,8 +292,8 @@ test_inventory_add(
 	gconstpointer  data
 ){
 	g_autoptr(CraftInventory) inv = craft_inventory_new(CRAFT_INVENTORY_PLAYER_SIZE, g->items);
-	CraftItemStack dirt = { ID("dirt"), 100, 0 };
-	CraftItemStack pick = { ID("wooden_pickaxe"), 1, 0 };
+	CraftItemStack dirt = { ID("dirt"), 100, 0, 0 };
+	CraftItemStack pick = { ID("wooden_pickaxe"), 1, 0, 0 };
 	guint i;
 
 	(void)data;
@@ -324,9 +324,9 @@ test_inventory_click(
 	gconstpointer  data
 ){
 	g_autoptr(CraftInventory) inv = craft_inventory_new(CRAFT_INVENTORY_PLAYER_SIZE, g->items);
-	CraftItemStack dirt = { ID("dirt"), 9, 0 };
-	CraftItemStack sand = { ID("sand"), 5, 0 };
-	CraftItemStack cursor = { 0, 0, 0 };
+	CraftItemStack dirt = { ID("dirt"), 9, 0, 0 };
+	CraftItemStack sand = { ID("sand"), 5, 0, 0 };
+	CraftItemStack cursor = { 0, 0, 0, 0 };
 
 	(void)data;
 	craft_inventory_set(inv, 0, &dirt);
@@ -379,7 +379,7 @@ test_recipes(
 	gconstpointer  data
 ){
 	CraftItemStack grid[9];
-	CraftItemStack out;
+	CraftItemStack out = { 0, 0, 0, 0 };
 	CraftRecipe *r;
 	guint16 P = ID("oak_planks");
 	guint16 S = ID("stick");
@@ -678,8 +678,8 @@ test_furnace_step(
 	g_autoptr(GVariant) saved = NULL;
 	CraftInventory *inv;
 	CraftSmeltingRecipe r = { 0, 0, 1, 3 };
-	CraftItemStack in = { 0, 2, 0 };
-	CraftItemStack fuel = { 0, 1, 0 };
+	CraftItemStack in = { 0, 2, 0, 0 };
+	CraftItemStack fuel = { 0, 1, 0, 0 };
 	guint16 stick = craft_item_registry_lookup(g->items, "stick");
 	guint changed = 0;
 	guint i;

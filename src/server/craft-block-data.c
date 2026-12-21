@@ -371,7 +371,7 @@ close_windows(
 		    s->container[2] == z)
 		{
 			s->container_open = FALSE;
-			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqq)@a{sv})", "",
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqqu)@a{sv})", "",
 			                                              NULL, g_variant_new_array(G_VARIANT_TYPE("{sv}"), NULL, 0)));
 		}
 	}
@@ -778,7 +778,7 @@ craft_region_tick_blocks(
 			{
 				s->container_open = FALSE;
 				s->container_vehicle = 0;
-				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqq)@a{sv})", "",
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqqu)@a{sv})", "",
 				                                              NULL, g_variant_new_array(G_VARIANT_TYPE("{sv}"), NULL, 0)));
 			}
 			else

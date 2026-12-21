@@ -115,6 +115,126 @@ craft_item_stack_clear(
 	stack->item = CRAFT_ITEM_NONE;
 	stack->count = 0;
 	stack->damage = 0;
+	stack->data = 0;
+}
+
+/**
+ * craft_item_stack_can_merge:
+ * @a: a stack
+ * @b: another stack
+ *
+ * Whether @a and @b are the same kind of thing and so may share a slot:
+ * the same item, the same wear and the same data (two floppy disks with
+ * different ids never stack).  Counts are not compared.
+ *
+ * Returns: %TRUE when they may merge
+ */
+gboolean
+craft_item_stack_can_merge(
+	const CraftItemStack *a,
+	const CraftItemStack *b
+){
+	g_return_val_if_fail(a != NULL && b != NULL, FALSE);
+	return a->item == b->item && a->damage == b->damage && a->data == b->data;
+}
+
+/**
+ * craft_item_stack_to_variant:
+ * @stack: a stack
+ *
+ * Returns: (transfer floating): @stack as %CRAFT_ITEM_STACK_VARIANT
+ */
+GVariant *
+craft_item_stack_to_variant(
+	const CraftItemStack *stack
+){
+	g_return_val_if_fail(stack != NULL, NULL);
+	return g_variant_new(CRAFT_ITEM_STACK_VARIANT, stack->item, stack->count, stack->damage, stack->data);
+}
+
+/**
+ * craft_item_stack_from_variant:
+ * @variant: a `(qqqu)`, or an older `(qqq)` (data 0)
+ * @out: (out caller-allocates): the stack
+ *
+ * Returns: %FALSE (and an empty @out) for any other type
+ */
+gboolean
+craft_item_stack_from_variant(
+	GVariant       *variant,
+	CraftItemStack *out
+){
+	g_return_val_if_fail(out != NULL, FALSE);
+	memset(out, 0, sizeof(*out));
+	if (variant == NULL)
+		return FALSE;
+	if (g_variant_is_of_type(variant, G_VARIANT_TYPE(CRAFT_ITEM_STACK_VARIANT)))
+	{
+		g_variant_get(variant, CRAFT_ITEM_STACK_VARIANT, &out->item, &out->count, &out->damage, &out->data);
+		return TRUE;
+	}
+	if (g_variant_is_of_type(variant, G_VARIANT_TYPE("(qqq)")))
+	{
+		g_variant_get(variant, "(qqq)", &out->item, &out->count, &out->damage);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/**
+ * craft_item_stacks_normalise:
+ * @variant: (nullable): an `a(qqqu)`, or an older `a(qqq)`
+ *
+ * Saves from world format 16 and before hold stacks without data; this
+ * turns either into the current %CRAFT_ITEM_STACKS_VARIANT so callers
+ * read one type.
+ *
+ * Returns: (transfer full) (nullable): an `a(qqqu)`, or %NULL when
+ *   @variant is %NULL or of another type
+ */
+GVariant *
+craft_item_stacks_normalise(
+	GVariant *variant
+){
+	GVariantBuilder b;
+	GVariantIter iter;
+	guint16 item;
+	guint16 count;
+	guint16 damage;
+
+	if (variant == NULL)
+		return NULL;
+	if (g_variant_is_of_type(variant, G_VARIANT_TYPE(CRAFT_ITEM_STACKS_VARIANT)))
+		return g_variant_ref_sink(variant);
+	if (!g_variant_is_of_type(variant, G_VARIANT_TYPE("a(qqq)")))
+		return NULL;
+	g_variant_builder_init(&b, G_VARIANT_TYPE(CRAFT_ITEM_STACKS_VARIANT));
+	g_variant_iter_init(&iter, variant);
+	while (g_variant_iter_next(&iter, "(qqq)", &item, &count, &damage))
+		g_variant_builder_add(&b, CRAFT_ITEM_STACK_VARIANT, item, count, damage, (guint32)0);
+	return g_variant_ref_sink(g_variant_builder_end(&b));
+}
+
+/**
+ * craft_item_stacks_lookup:
+ * @dict: an `a{sv}`
+ * @key: the key holding stacks
+ *
+ * Looks up stacks saved under @key in either the current or the older
+ * type (see craft_item_stacks_normalise()).
+ *
+ * Returns: (transfer full) (nullable): an `a(qqqu)`, or %NULL
+ */
+GVariant *
+craft_item_stacks_lookup(
+	GVariant    *dict,
+	const gchar *key
+){
+	g_autoptr(GVariant) v = NULL;
+
+	g_return_val_if_fail(dict != NULL && key != NULL, NULL);
+	v = g_variant_lookup_value(dict, key, NULL);
+	return craft_item_stacks_normalise(v);
 }
 
 /* ── CraftItemRegistry ───────────────────────────────────────────────── */
@@ -445,7 +565,7 @@ craft_item_registry_get_names(
 /*
  * Item ids are positions (the blocks, then items.yaml), so a block added
  * to blocks.yaml moves every later item.  Saved contents therefore carry
- * the names too: `items` `a(qqq)` (id, count, damage) is joined by
+ * the names too: `items` `a(qqqu)` (id, count, damage, data) is joined by
  * `item-names` `as`, one name per entry, and loading prefers the names.
  */
 
@@ -470,17 +590,18 @@ craft_item_registry_name_state_items(
 	guint16 item;
 	guint16 count;
 	guint16 damage;
+	guint32 data;
 
 	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), NULL);
 	g_return_val_if_fail(state != NULL, NULL);
 	/* a floating state (straight from craft_block_entity_save()) is taken over */
 	owned = g_variant_ref_sink(state);
-	items = g_variant_lookup_value(owned, "items", G_VARIANT_TYPE("a(qqq)"));
+	items = craft_item_stacks_lookup(owned, "items");
 	if (items == NULL)
 		return g_variant_ref(owned);
 	g_variant_builder_init(&names, G_VARIANT_TYPE("as"));
 	g_variant_iter_init(&iter, items);
-	while (g_variant_iter_next(&iter, "(qqq)", &item, &count, &damage))
+	while (g_variant_iter_next(&iter, CRAFT_ITEM_STACK_VARIANT, &item, &count, &damage, &data))
 	{
 		const CraftItemDef *def = (item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self, item) : NULL;
 
@@ -518,19 +639,27 @@ craft_item_registry_resolve_state_items(
 	g_return_val_if_fail(state != NULL, NULL);
 	/* a floating state (straight from craft_block_entity_save()) is taken over */
 	owned = g_variant_ref_sink(state);
-	items = g_variant_lookup_value(owned, "items", G_VARIANT_TYPE("a(qqq)"));
+	items = craft_item_stacks_lookup(owned, "items");
 	names = g_variant_lookup_value(owned, "item-names", G_VARIANT_TYPE("as"));
-	if (items == NULL || names == NULL || g_variant_n_children(names) != g_variant_n_children(items))
+	if (items == NULL)
 		return g_variant_ref(owned);
-	g_variant_builder_init(&out, G_VARIANT_TYPE("a(qqq)"));
+	if (names == NULL || g_variant_n_children(names) != g_variant_n_children(items))
+	{
+		/* no names: keep the ids, but hand back the current stack type */
+		g_variant_dict_init(&dict, owned);
+		g_variant_dict_insert_value(&dict, "items", items);
+		return g_variant_ref_sink(g_variant_dict_end(&dict));
+	}
+	g_variant_builder_init(&out, G_VARIANT_TYPE(CRAFT_ITEM_STACKS_VARIANT));
 	for (i = 0; i < g_variant_n_children(items); i++)
 	{
 		guint16 item;
 		guint16 count;
 		guint16 damage;
+		guint32 data;
 		const gchar *name;
 
-		g_variant_get_child(items, i, "(qqq)", &item, &count, &damage);
+		g_variant_get_child(items, i, CRAFT_ITEM_STACK_VARIANT, &item, &count, &damage, &data);
 		g_variant_get_child(names, i, "&s", &name);
 		if (*name == '\0')
 			item = CRAFT_ITEM_NONE;
@@ -542,9 +671,11 @@ craft_item_registry_resolve_state_items(
 				g_warning("saved contents: unknown item \"%s\" dropped", name);
 				count = 0;
 				damage = 0;
+				data = 0;
 			}
 		}
-		g_variant_builder_add(&out, "(qqq)", item, item == CRAFT_ITEM_NONE ? 0 : count, damage);
+		g_variant_builder_add(&out, CRAFT_ITEM_STACK_VARIANT, item, item == CRAFT_ITEM_NONE ? 0 : count, damage,
+		                      item == CRAFT_ITEM_NONE ? (guint32)0 : data);
 	}
 	g_variant_dict_init(&dict, owned);
 	g_variant_dict_insert_value(&dict, "items", g_variant_builder_end(&out));

@@ -128,15 +128,37 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC(CraftItemDef, craft_item_def_unref)
  * @item: the item id, %CRAFT_ITEM_NONE for an empty slot
  * @count: how many (0 when empty)
  * @damage: wear on a tool
+ * @data: a word whose meaning belongs to the item: the id of a disk,
+ *   pocket computer or robot, a gun's loaded rounds, a case's reloads
+ *   (0 for most items)
  *
- * A stack of items: a plain value, copied freely.
+ * A stack of items: a plain value, copied freely.  Stacks merge only
+ * when their item, damage and data are all equal
+ * (craft_item_stack_can_merge()).
  */
 typedef struct
 {
 	guint16 item;
 	guint16 count;
 	guint16 damage;
+	guint32 data;
 } CraftItemStack;
+
+/**
+ * CRAFT_ITEM_STACK_VARIANT:
+ *
+ * The GVariant type string of one stack on the wire and in saves:
+ * item, count, damage, data.  Readers also accept the older `(qqq)`
+ * (format 16 and before, data 0): see craft_item_stacks_normalise().
+ */
+#define CRAFT_ITEM_STACK_VARIANT "(qqqu)"
+
+/**
+ * CRAFT_ITEM_STACKS_VARIANT:
+ *
+ * An array of %CRAFT_ITEM_STACK_VARIANT.
+ */
+#define CRAFT_ITEM_STACKS_VARIANT "a(qqqu)"
 
 GType
 craft_item_stack_get_type(void) G_GNUC_CONST;
@@ -160,6 +182,34 @@ craft_item_stack_is_empty(
 void
 craft_item_stack_clear(
 	CraftItemStack *stack
+);
+
+gboolean
+craft_item_stack_can_merge(
+	const CraftItemStack *a,
+	const CraftItemStack *b
+);
+
+GVariant *
+craft_item_stack_to_variant(
+	const CraftItemStack *stack
+);
+
+gboolean
+craft_item_stack_from_variant(
+	GVariant       *variant,
+	CraftItemStack *out
+);
+
+GVariant *
+craft_item_stacks_normalise(
+	GVariant *variant
+);
+
+GVariant *
+craft_item_stacks_lookup(
+	GVariant    *dict,
+	const gchar *key
 );
 
 #define CRAFT_TYPE_ITEM_REGISTRY (craft_item_registry_get_type())

@@ -534,7 +534,7 @@ destroy_block(
 	craft_region_apply_edits(self, region, edits, 0.0);
 	if (scrap && self->power_scrap != 0)
 	{
-		CraftItemStack st = { self->power_scrap, 1, 0 };
+		CraftItemStack st = { self->power_scrap, 1, 0, 0 };
 
 		craft_region_spawn_item(self, region, pos, &st, NULL);
 	}

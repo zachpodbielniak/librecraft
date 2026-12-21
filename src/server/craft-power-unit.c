@@ -351,7 +351,7 @@ crafter_tick(
 	CraftRecipeBook *book = craft_entity_tick_get_recipes(ctx);
 	CraftItemStack grid[CRAFTER_GRID];
 	CraftRecipe *recipe = NULL;
-	CraftItemStack made;
+	CraftItemStack made = { 0, 0, 0, 0 };
 	const CraftItemStack *out;
 	gboolean changed = FALSE;
 	guint16 was = self->crafting;
@@ -862,7 +862,7 @@ take_canister(
 		if (g_strcmp0(name, def->name) == 0 && (self->fuel == NULL || self->fuel == fuel))
 		{
 			CraftItemStack rest = *in;
-			CraftItemStack back = { empty, (guint16)(craft_item_stack_is_empty(out) ? 1 : out->count + 1), 0 };
+			CraftItemStack back = { empty, (guint16)(craft_item_stack_is_empty(out) ? 1 : out->count + 1), 0, 0 };
 
 			rest.count--;
 			craft_inventory_set(inv, 0, rest.count > 0 ? &rest : NULL);
@@ -920,7 +920,7 @@ craft_power_unit_tick(
 				{
 					const CraftItemStack *out = craft_inventory_get(inv, 1);
 					CraftItemStack rest = *in;
-					CraftItemStack made = { r->result, (guint16)((craft_item_stack_is_empty(out) ? 0 : out->count) + r->count), 0 };
+					CraftItemStack made = { r->result, (guint16)((craft_item_stack_is_empty(out) ? 0 : out->count) + r->count), 0, 0 };
 
 					rest.count--;
 					craft_inventory_set(inv, 0, rest.count > 0 ? &rest : NULL);

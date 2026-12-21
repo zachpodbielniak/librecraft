@@ -187,7 +187,7 @@ craft_inventory_add(
 			CraftItemStack *s = &self->slots[i];
 			guint room;
 
-			if (pass == 0 && (s->item != stack->item || s->count == 0 || s->damage != stack->damage))
+			if (pass == 0 && (s->count == 0 || !craft_item_stack_can_merge(s, stack)))
 				continue;
 			if (pass == 1 && !craft_item_stack_is_empty(s))
 				continue;
@@ -195,6 +195,7 @@ craft_inventory_add(
 			{
 				s->item = stack->item;
 				s->damage = stack->damage;
+				s->data = stack->data;
 				s->count = 0;
 			}
 			room = limit - MIN(limit, s->count);
@@ -351,7 +352,7 @@ craft_inventory_click(
 			if (s->count == 0)
 				craft_item_stack_clear(s);
 		}
-		else if (craft_item_stack_is_empty(s) || (s->item == cursor->item && s->damage == cursor->damage))
+		else if (craft_item_stack_is_empty(s) || craft_item_stack_can_merge(s, cursor))
 		{
 			limit = max_stack(self, cursor->item);
 			if (craft_item_stack_is_empty(s))
@@ -371,7 +372,7 @@ craft_inventory_click(
 	case CRAFT_CLICK_LEFT:
 	default:
 		if (!craft_item_stack_is_empty(cursor) && !craft_item_stack_is_empty(s) &&
-		    s->item == cursor->item && s->damage == cursor->damage)
+		    craft_item_stack_can_merge(s, cursor))
 		{
 			guint room;
 
@@ -402,7 +403,8 @@ craft_inventory_click(
  * craft_inventory_to_variant:
  * @self: an inventory
  *
- * Returns: (transfer floating): the slots as `a(qqq)` (item, count, damage)
+ * Returns: (transfer floating): the slots as %CRAFT_ITEM_STACKS_VARIANT
+ *   (item, count, damage, data)
  */
 GVariant *
 craft_inventory_to_variant(
@@ -412,39 +414,37 @@ craft_inventory_to_variant(
 	guint i;
 
 	g_return_val_if_fail(CRAFT_IS_INVENTORY(self), NULL);
-	g_variant_builder_init(&b, G_VARIANT_TYPE("a(qqq)"));
+	g_variant_builder_init(&b, G_VARIANT_TYPE(CRAFT_ITEM_STACKS_VARIANT));
 	for (i = 0; i < self->size; i++)
-		g_variant_builder_add(&b, "(qqq)", self->slots[i].item, self->slots[i].count, self->slots[i].damage);
+		g_variant_builder_add_value(&b, craft_item_stack_to_variant(&self->slots[i]));
 	return g_variant_builder_end(&b);
 }
 
 /**
  * craft_inventory_set_from_variant:
  * @self: an inventory
- * @variant: an `a(qqq)` from craft_inventory_to_variant(); extra entries
- *   are ignored, missing ones leave slots empty
+ * @variant: an `a(qqqu)` from craft_inventory_to_variant() (or an older
+ *   `a(qqq)`); extra entries are ignored, missing ones leave slots empty
  */
 void
 craft_inventory_set_from_variant(
 	CraftInventory *self,
 	GVariant       *variant
 ){
-	GVariantIter iter;
-	guint16 item;
-	guint16 count;
-	guint16 damage;
-	guint i = 0;
+	g_autoptr(GVariant) stacks = NULL;
+	gsize n;
+	gsize i;
 
 	g_return_if_fail(CRAFT_IS_INVENTORY(self));
-	g_return_if_fail(g_variant_is_of_type(variant, G_VARIANT_TYPE("a(qqq)")));
+	stacks = craft_item_stacks_normalise(variant);
+	g_return_if_fail(stacks != NULL);
 	memset(self->slots, 0, sizeof(CraftItemStack) * self->size);
-	g_variant_iter_init(&iter, variant);
-	while (i < self->size && g_variant_iter_next(&iter, "(qqq)", &item, &count, &damage))
+	n = MIN(g_variant_n_children(stacks), (gsize)self->size);
+	for (i = 0; i < n; i++)
 	{
-		self->slots[i].item = item;
-		self->slots[i].count = count;
-		self->slots[i].damage = damage;
-		i++;
+		g_autoptr(GVariant) one = g_variant_get_child_value(stacks, i);
+
+		craft_item_stack_from_variant(one, &self->slots[i]);
 	}
 	g_signal_emit(self, signals[SIGNAL_CHANGED], 0, -1);
 }

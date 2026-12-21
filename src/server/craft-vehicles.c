@@ -490,7 +490,7 @@ craft_vehicles_destroyed(
 	CraftServer *self;
 	CraftTickRegion *region;
 	CraftBlockEntity *cargo = craft_vehicle_get_cargo(vehicle);
-	CraftItemStack drop;
+	CraftItemStack drop = { 0, 0, 0, 0 };
 	gdouble pos[3];
 	guint seat;
 
@@ -888,7 +888,7 @@ craft_vehicles_interact(
 	/* 2. its fuel's canister: a bucket's worth in */
 	if (def != NULL && spec->fuel != NULL && g_strcmp0(def->name, spec->fuel) == 0)
 	{
-		CraftItemStack empty = { craft_item_registry_lookup(self->items, "canister"), 1, 0 };
+		CraftItemStack empty = { craft_item_registry_lookup(self->items, "canister"), 1, 0, 0 };
 		CraftItemStack left = *held;
 
 		if (craft_vehicle_get_fuel(v) + FILL_MB > spec->tank)
@@ -1629,7 +1629,11 @@ append_record(
 		{
 			g_string_append_printf(text, "      - [%u, ", i);
 			quoted(text, def->name);
-			g_string_append_printf(text, ", %u, %u]\n", st->count, st->damage);
+			/* a fifth number, the stack's data, only when set (format 17) */
+			if (st->data != 0)
+				g_string_append_printf(text, ", %u, %u, %u]\n", st->count, st->damage, st->data);
+			else
+				g_string_append_printf(text, ", %u, %u]\n", st->count, st->damage);
 		}
 	}
 }
@@ -1809,13 +1813,16 @@ craft_vehicles_load(
 		{
 			YamlNode *c = yaml_sequence_get_element(cargo, k);
 			YamlSequence *e = (c != NULL && yaml_node_get_node_type(c) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(c) : NULL;
-			CraftItemStack st;
+			CraftItemStack st = { 0, 0, 0, 0 };
 			gint64 slot;
 			gint64 count;
 			gint64 damage;
+			gint64 data = 0;
 
-			if (e == NULL || yaml_sequence_get_length(e) != 4)
+			if (e == NULL || (yaml_sequence_get_length(e) != 4 && yaml_sequence_get_length(e) != 5))
 				continue;
+			if (yaml_sequence_get_length(e) == 5)
+				data = yaml_sequence_get_int_element(e, 4);
 			slot = yaml_sequence_get_int_element(e, 0);
 			count = yaml_sequence_get_int_element(e, 2);
 			damage = yaml_sequence_get_int_element(e, 3);
@@ -1824,11 +1831,12 @@ craft_vehicles_load(
 			 * past the item's own stack limit (64 swords) is not a stack the
 			 * game makes; such a slot is dropped like a count out of range */
 			if (slot < 0 || slot >= (gint64)spec->cargo || st.item == CRAFT_ITEM_NONE || count <= 0 || count > 64 ||
-			    damage < 0 || damage > G_MAXUINT16 ||
+			    damage < 0 || damage > G_MAXUINT16 || data < 0 || data > (gint64)G_MAXUINT32 ||
 			    count > (gint64)craft_item_registry_get(self->items, st.item)->max_stack)
 				continue;
 			st.count = (guint16)count;
 			st.damage = (guint16)damage;
+			st.data = (guint32)data;
 			g_array_index(p->cargo, CraftItemStack, slot) = st;
 		}
 		g_ptr_array_add(self->parked, p);

@@ -414,7 +414,7 @@ craft_trade_stall_new(void)
  * craft_trade_stall_slots:
  * @self: a stall
  *
- * Returns: (transfer full): its window's slots, `a(qqq)` (item, count,
+ * Returns: (transfer full): its window's slots, `a(qqqu)` (item, count,
  *   damage), CRAFT_TRADE_SLOTS of them
  */
 GVariant *
@@ -423,7 +423,7 @@ craft_trade_stall_slots(
 ){
 	g_return_val_if_fail(CRAFT_IS_TRADE_STALL(self), NULL);
 	if (self->slots == NULL)
-		return g_variant_new_array(G_VARIANT_TYPE("(qqq)"), NULL, 0);
+		return g_variant_new_array(G_VARIANT_TYPE(CRAFT_ITEM_STACK_VARIANT), NULL, 0);
 	return g_variant_ref(self->slots);
 }
 
@@ -571,7 +571,7 @@ refresh(
 	catch_up(self, region, stall);
 	tr = trader_of(self, stall->kind);
 	g_ptr_array_set_size(stall->rows, 0);
-	g_variant_builder_init(&b, G_VARIANT_TYPE("a(qqq)"));
+	g_variant_builder_init(&b, G_VARIANT_TYPE(CRAFT_ITEM_STACKS_VARIANT));
 	for (i = 0; i < 2 * CRAFT_TRADE_ROWS; i++)
 	{
 		gboolean sells = i < CRAFT_TRADE_ROWS;
@@ -581,16 +581,16 @@ refresh(
 
 		if (o == NULL)
 		{
-			g_variant_builder_add(&b, "(qqq)", 0, 0, 0);
-			g_variant_builder_add(&b, "(qqq)", 0, 0, 0);
+			g_variant_builder_add(&b, "(qqqu)", 0, 0, 0, (guint32)0);
+			g_variant_builder_add(&b, "(qqqu)", 0, 0, 0, (guint32)0);
 			continue;
 		}
 		if (sells)
 		{
 			guint left = stock_of(stall, o);
 
-			g_variant_builder_add(&b, "(qqq)", self->trade->coin, (guint16)o->price, 0);
-			g_variant_builder_add(&b, "(qqq)", o->item, left > 0 ? (guint16)o->count : 0, 0);
+			g_variant_builder_add(&b, "(qqqu)", self->trade->coin, (guint16)o->price, 0, (guint32)0);
+			g_variant_builder_add(&b, "(qqqu)", o->item, left > 0 ? (guint16)o->count : 0, 0, (guint32)0);
 			if (left > 0)
 				g_ptr_array_add(stall->rows, g_strdup_printf("row:%u=%u left", i, left));
 			else
@@ -600,8 +600,8 @@ refresh(
 		{
 			guint price = buy_price(stall, o);
 
-			g_variant_builder_add(&b, "(qqq)", o->item, (guint16)o->count, 0);
-			g_variant_builder_add(&b, "(qqq)", self->trade->coin, (guint16)price, 0);
+			g_variant_builder_add(&b, "(qqqu)", o->item, (guint16)o->count, 0, (guint32)0);
+			g_variant_builder_add(&b, "(qqqu)", self->trade->coin, (guint16)price, 0, (guint32)0);
 			g_ptr_array_add(stall->rows, g_strdup_printf("row:%u=%s", i, price < o->price ? "glutted" : "wanted"));
 		}
 	}
@@ -648,7 +648,7 @@ give_to(
 	{
 		const CraftItemDef *def = craft_item_registry_get(self->items, item);
 		guint stack = MIN(count, def != NULL ? def->max_stack : 64u);
-		CraftItemStack st = { item, (guint16)stack, 0 };
+		CraftItemStack st = { item, (guint16)stack, 0, 0 };
 		guint left = craft_inventory_add(s->inventory, &st);
 
 		if (left > 0)

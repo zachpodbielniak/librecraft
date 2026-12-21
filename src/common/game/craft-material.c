@@ -306,7 +306,7 @@ craft_material_table_roll_drops(
 		return out;
 	if (mat->drops == NULL)
 	{
-		CraftItemStack s = { block, 1, 0 };
+		CraftItemStack s = { block, 1, 0, 0 };
 
 		g_array_append_val(out, s);
 		return out;
@@ -317,7 +317,7 @@ craft_material_table_roll_drops(
 
 		if (d->chance >= 1.0 || g_rand_double(rand) < d->chance)
 		{
-			CraftItemStack s = { d->item, d->count, 0 };
+			CraftItemStack s = { d->item, d->count, 0, 0 };
 
 			g_array_append_val(out, s);
 		}

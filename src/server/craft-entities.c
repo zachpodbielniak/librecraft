@@ -481,7 +481,7 @@ craft_cow_die(
 	CraftEntity     *entity,
 	CraftEntityTick *ctx
 ){
-	CraftItemStack beef = { 0, 0, 0 };
+	CraftItemStack beef = { 0, 0, 0, 0 };
 	gdouble pos[3];
 
 	beef.item = craft_item_registry_lookup(craft_entity_tick_get_items(ctx), "raw_beef");
@@ -520,7 +520,7 @@ drop_some(
 	const gchar     *item,
 	guint            count
 ){
-	CraftItemStack st = { 0, 0, 0 };
+	CraftItemStack st = { 0, 0, 0, 0 };
 	gdouble pos[3];
 
 	st.item = craft_item_registry_lookup(craft_entity_tick_get_items(ctx), item);

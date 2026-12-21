@@ -151,7 +151,7 @@ bot_read_stacks(
 	guint i = 0;
 
 	g_variant_iter_init(&iter, arr);
-	while (i < n && g_variant_iter_next(&iter, "(qqq)", &out[i].item, &out[i].count, &out[i].damage))
+	while (i < n && g_variant_iter_next(&iter, "(qqqu)", &out[i].item, &out[i].count, &out[i].damage, &out[i].data))
 		i++;
 }
 
@@ -282,9 +282,10 @@ bot_pump(
 				g_autoptr(GVariant) inv = NULL;
 				g_autoptr(GVariant) grid = NULL;
 
-				g_variant_get(body, "(@a(qqq)@a(qqq)(qqq)(qqq)uu)", &inv, &grid,
-				              &b->cursor.item, &b->cursor.count, &b->cursor.damage,
-				              &b->output.item, &b->output.count, &b->output.damage, &b->selected, &b->grid_size);
+				g_variant_get(body, "(@a(qqqu)@a(qqqu)(qqqu)(qqqu)uu)", &inv, &grid,
+				              &b->cursor.item, &b->cursor.count, &b->cursor.damage, &b->cursor.data,
+				              &b->output.item, &b->output.count, &b->output.damage, &b->output.data, &b->selected,
+				              &b->grid_size);
 				bot_read_stacks(inv, b->inv, 36);
 				bot_read_stacks(grid, b->grid, 9);
 				b->inv_updates++;
@@ -386,7 +387,7 @@ bot_pump(
 				g_autoptr(GVariant) slots = NULL;
 				g_autoptr(GVariant) props = NULL;
 
-				g_variant_get(body, "(&s@a(qqq)@a{sv})", &kind, &slots, &props);
+				g_variant_get(body, "(&s@a(qqqu)@a{sv})", &kind, &slots, &props);
 				g_free(b->container_kind);
 				b->container_kind = (*kind != '\0') ? g_strdup(kind) : NULL;
 				memset(b->container, 0, sizeof(b->container));

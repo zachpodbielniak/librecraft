@@ -1226,6 +1226,7 @@ test_contents_by_name(void)
 	guint16 id;
 	guint16 count;
 	guint16 damage;
+	guint32 data;
 
 	/* ids from some other numbering: the names win */
 	g_variant_builder_init(&slots_b, G_VARIANT_TYPE("a(qqq)"));
@@ -1241,13 +1242,52 @@ test_contents_by_name(void)
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL);
 	loaded = craft_item_registry_resolve_state_items(items, g_variant_dict_end(&d));
 	g_log_set_always_fatal(G_LOG_FATAL_MASK | G_LOG_LEVEL_CRITICAL | G_LOG_LEVEL_WARNING);
-	slots = g_variant_lookup_value(loaded, "items", G_VARIANT_TYPE("a(qqq)"));
-	g_variant_get_child(slots, 0, "(qqq)", &id, &count, &damage);
+	/* an older `a(qqq)` comes back as the current `a(qqqu)`, data 0 (format 17) */
+	slots = g_variant_lookup_value(loaded, "items", G_VARIANT_TYPE(CRAFT_ITEM_STACKS_VARIANT));
+	g_assert_nonnull(slots);
+	g_variant_get_child(slots, 0, CRAFT_ITEM_STACK_VARIANT, &id, &count, &damage, &data);
 	g_assert_cmpuint(id, ==, beef);
 	g_assert_cmpuint(count, ==, 3);
-	g_variant_get_child(slots, 1, "(qqq)", &id, &count, &damage);
+	g_assert_cmpuint(data, ==, 0);
+	g_variant_get_child(slots, 1, CRAFT_ITEM_STACK_VARIANT, &id, &count, &damage, &data);
 	g_assert_cmpuint(id, ==, CRAFT_ITEM_NONE);
 	g_assert_cmpuint(count, ==, 0);
+}
+
+/* stacks carry their data (a disk id) through a save by name (format 17) */
+static void
+test_contents_keep_data(void)
+{
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(blocks, NULL, NULL);
+	guint16 beef = craft_item_registry_lookup(items, "cooked_beef");
+	CraftItemStack st = { 0, 0, 0, 0 };
+	g_autoptr(CraftInventory) inv = craft_inventory_new(2, items);
+	g_autoptr(CraftInventory) back = craft_inventory_new(2, items);
+	g_autoptr(GVariant) named = NULL;
+	g_autoptr(GVariant) loaded = NULL;
+	g_autoptr(GVariant) slots = NULL;
+	GVariantDict d;
+
+	st.item = beef;
+	st.count = 2;
+	st.data = 4242;
+	craft_inventory_set(inv, 1, &st);
+	g_variant_dict_init(&d, NULL);
+	g_variant_dict_insert_value(&d, "items", craft_inventory_to_variant(inv));
+	named = craft_item_registry_name_state_items(items, g_variant_dict_end(&d));
+	loaded = craft_item_registry_resolve_state_items(items, g_variant_ref(named));
+	slots = craft_item_stacks_lookup(loaded, "items");
+	craft_inventory_set_from_variant(back, slots);
+	g_assert_cmpuint(craft_inventory_get(back, 1)->item, ==, beef);
+	g_assert_cmpuint(craft_inventory_get(back, 1)->data, ==, 4242);
+	/* stacks with different data never merge */
+	st.data = 7;
+	st.count = 1;
+	g_assert_false(craft_item_stack_can_merge(&st, craft_inventory_get(back, 1)));
+	g_assert_cmpuint(craft_inventory_add(back, &st), ==, 0);
+	g_assert_cmpuint(craft_inventory_get(back, 0)->data, ==, 7);
+	g_assert_cmpuint(craft_inventory_get(back, 1)->count, ==, 2);
 }
 
 int
@@ -1257,6 +1297,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/upgrade/backup-roundtrip", test_backup_roundtrip);
+	g_test_add_func("/upgrade/contents-keep-data", test_contents_keep_data);
 	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
 	g_test_add_func("/upgrade/real-v2-world", test_real_v2_world);
 	g_test_add_func("/upgrade/real-v5-world", test_real_v5_world);

@@ -17,6 +17,25 @@ librecraft is a voxel sandbox game written in C (gnu89) on GLib/GObject and the 
 [[file:docs/images/m7b-facing.png]]
 [[file:docs/images/m7c-machines.png]]
 
+** The world
+
+Every world is generated from its seed: continents, rivers and mountain ranges, 25 biomes in three sizes, deep cave systems and structures with loot. These are all from one seed (=oblivion=), with the default colours. See [[file:docs/gameplay/generation.org][world generation]].
+
+#+caption: Badlands mesas over a river valley, with a desert pyramid at their foot
+[[file:docs/images/worldgen-badlands-pyramid.png]]
+
+#+caption: A village on the plains: houses round a square, trading stalls and lamp posts, beside a mushroom glade
+[[file:docs/images/worldgen-village.png]]
+
+#+caption: An oasis of palms in the desert, with badlands on the horizon
+[[file:docs/images/worldgen-oasis.png]]
+
+#+caption: Snowy taiga with a frozen river, ice spikes and a ruined cabin
+[[file:docs/images/worldgen-snowy-taiga.png]]
+
+#+caption: Deep forest broken by birch groves and giant mushrooms
+[[file:docs/images/worldgen-forest.png]]
+
 ** Status
 :PROPERTIES:
 :CUSTOM_ID: status

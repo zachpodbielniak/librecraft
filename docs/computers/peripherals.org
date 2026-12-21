@@ -1,0 +1,203 @@
+#+title: Computer peripherals
+#+description: Disk drives and floppies, monitors, speakers, radios and gps, cable networks and pocket computers
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers peripherals
+#+created: 2026-12-21T18:30:00-0500
+#+updated: 2026-12-21T18:30:00-0500
+#+version: 0.39.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Peripherals
+
+Since 0.39 a computer can do much more than talk to the machines beside it: it reads and writes floppy disks, draws on screens built into walls, plays music, talks over the radio to computers kilometres away (and works out where it is with gps), reaches peripherals at the far end of a cable, and fits in your pocket. [[file:../images/m32-monitors.png]]
+
+* What a peripheral is
+:PROPERTIES:
+:CUSTOM_ID: what
+:END:
+A peripheral is any block with a block entity that a computer can reach. A computer reaches:
+
+- the six blocks touching it, named by side: =north=, =south=, =east=, =west=, =top=, =bottom=;
+- every peripheral on its cable network, named by kind and position ([[#cables][cable networks]]).
+
+=peripheral.getNames()= lists them, =peripheral.getType(name)= says what each is, and =peripheral.call(name, method, ...)= calls a method. =peripheral.wrap(name)= gives a table that calls for you:
+
+#+begin_src lua
+local mon = peripheral.wrap("north")
+mon.clear()
+mon.write("Hello")
+#+end_src
+
+=peripheral.find(kind)= gives the first name of a kind (=peripheral.find("monitor")=). Every peripheral also answers the methods every block entity has (=getInfo=, =getItems=, =countItems=, ... see [[file:index.org::#api][the host API]]).
+
+None of these peripherals needs power: the computer driving them does (when =server.computers.need_power= is on).
+
+* Disk drives and floppy disks
+:PROPERTIES:
+:CUSTOM_ID: disks
+:END:
+A *disk drive* holds one *floppy disk*. Put a floppy in it (its window has one slot; inserters and pipes can feed it too) and every computer touching the drive sees the floppy's files under =/disk= (=/disk2=, =/disk3= for further drives, in the order of their names).
+
+A floppy is blank until it is first in a drive: then it gets an id, kept in the item itself, so its files go with it wherever it is carried, dropped or stored. A disk holds =server.computers.floppy_size= bytes (256 KiB by default); its files are kept in =<world>/disks/<id>/=, its label beside them.
+
+Floppies are how programs travel: write a program on one computer, copy it to the disk, carry the disk to another computer (or, from 0.40, a robot).
+
+#+begin_example
+> cp quarry.lua disk/quarry.lua
+> label Mining programs
+> eject
+#+end_example
+
+| Method | What it does |
+|--------+--------------|
+| =isDiskPresent()= | whether a floppy (with an id) is in it |
+| =getDiskId()= | its id, or nothing |
+| =getDiskLabel()= / =setDiskLabel(text)= | its label (one line, 32 bytes; empty removes it) |
+| =ejectDisk()= | drops the floppy on top of the drive |
+
+Recipes: disk drive = iron around a circuit board with rubber; floppy disks (2) = plastic around copper.
+
+* Monitors
+:PROPERTIES:
+:CUSTOM_ID: monitors
+:END:
+A *monitor* is a screen; an *advanced monitor* has 16 colours and can be touched. Place them facing you: the face that looks at you is the screen.
+
+** Walls
+Monitors of one kind, facing the same way, side by side in a rectangle up to *8 wide and 6 high* join into one *wall*: one screen across all of them, reached through any of its blocks. A shape that is not a full rectangle (an L, a gap) stays separate monitors. Walls are found again every second, so building or breaking one settles within a second (a program's picture on a wall that changed size is cleared).
+
+A wall shows 8 columns and 5 rows of text per block at text scale 1. =setTextScale(s)= (0.5 to 5 in halves) makes the text larger (fewer, bigger characters) or smaller.
+
+** Drawing
+Monitors take the same calls as a computer's own terminal, plus colours and pixels:
+
+| Method | What it does |
+|--------+--------------|
+| =write(text)= | writes at the cursor (no wrapping) |
+| =clear()=, =clearLine()= | clears the screen, or the cursor's row, to the background colour |
+| =setCursorPos(x, y)=, =getCursorPos()= | the cursor, 1-based |
+| =getSize()= | columns, rows |
+| =scroll(n)= | moves the text up by =n= rows (down when negative) |
+| =setTextColor(c)=, =setBackgroundColor(c)= | colours 0-15 (below) |
+| =isColor()= | an advanced monitor |
+| =setTextScale(s)=, =getTextScale()= | 0.5 to 5 |
+| =getPixelSize()= | width, height in pixels (2 × 3 a character) |
+| =setPixel(x, y, c)= | lights a pixel in colour =c=; =c= -1 clears it.  A character cell has one colour, so a new colour repaints the cell's other lit pixels |
+
+Colours (as =colors= numbers them in ComputerCraft): 0 white, 1 orange, 2 magenta, 3 light blue, 4 yellow, 5 lime, 6 pink, 7 grey, 8 light grey, 9 cyan, 10 purple, 11 blue, 12 brown, 13 green, 14 red, 15 black. An ordinary monitor shows only white and black: dark colours (7, 8, 15) become black, the rest white.
+
+** Touch
+Using (right clicking) an advanced monitor's screen sends =monitor_touch= to every computer touching its wall, with the computer's side the wall is on, the column and the row:
+
+#+begin_src lua
+while true do
+  local _, side, x, y = os.pullEvent("monitor_touch")
+  print("touched", x, y)
+end
+#+end_src
+
+** Bundled programs
+- =clock [monitor]= shows how long the computer has run, large on a monitor.
+- =mon MONITOR TEXT...= writes a line; =mon MONITOR touch= prints touches.
+
+** How it gets to your screen
+The wall's lower left block (as you look at it) holds the picture. When it changes it is sent to the players near it (at most ten times a second) and again every five seconds for players arriving; the client draws it into a texture and lays it over the screen faces. Monitors cost nothing while their picture is still.
+
+* Speakers
+:PROPERTIES:
+:CUSTOM_ID: speakers
+:END:
+A *speaker* plays sounds to the players near it, up to eight a tick (chords).
+
+| Method | What it does |
+|--------+--------------|
+| =playNote(instrument, volume, pitch)= | =instrument= is harp, bass, bell, chime, flute, guitar, xylophone, drum, snare or hat; =pitch= 0-24 semitones over two octaves, 12 as recorded |
+| =playSound(name, volume, pitch)= | one of the game's own sounds by name (=coins=, =breaker=, ...), =pitch= 0.5-2 |
+
+Both answer =true= when the sound went out, =false= when the speaker is busy this tick.
+
+#+begin_src lua
+local s = peripheral.wrap("top")
+for _, n in ipairs({ 12, 16, 19, 24 }) do
+  s.playNote("bell", 1, n)
+  sleep(0.25)
+end
+#+end_src
+
+* Radios, antenna masts and relays
+:PROPERTIES:
+:CUSTOM_ID: radio
+:END:
+Every computer has a modem (=modem.open=, =transmit=, the =modem_message= event) that reaches =server.computers.modem_range= blocks (64). A *radio* next to a computer reaches much further, and further still with an antenna:
+
+- each *antenna mast* stacked straight up on the radio adds =server.computers.radio_mast_range= (48) blocks, up to 32 masts;
+- the antenna's top adds 2 blocks of range for every block it is above sea level (y 64);
+- a storm halves the range, rain or snow takes 15 %;
+- nothing reaches past =server.computers.radio_max_range= (2048).
+
+A radio with 3 masts on a hill at y 100 reaches 64 + 3 × 48 + (103 − 64) × 2 = 286 blocks.
+
+A message reaches a computer when it is within the sender's range, *or* within the receiver's own radio's range (a tall antenna hears far). =peripheral.call("east", "getRange")= and =getMasts()= tell what a radio reaches.
+
+A *radio relay* repeats every message it hears, once, from where it stands and as far as its own antenna reaches; up to four relays can pass a message on. The =distance= a computer is told is to the sender or relay it heard it from.
+
+** gps
+=gps.locate([timeout])= gives the computer's position, worked out from four or more *gps hosts*: computers running =gps host X Y Z= with their own position. Each answers pings on channel 65534; the modem tells how far each answer came from, and four distances give one point. Put the hosts high up, with radios, and not all in one plane (one of them higher or lower than the rest). The shell's =gps locate= prints it.
+
+* Cable networks
+:PROPERTIES:
+:CUSTOM_ID: cables
+:END:
+*Network cables* connect a computer to *network adapters* anywhere along them (up to 1024 cable blocks). An adapter joins every block entity touching it (but cables, adapters and computers) to the network, each named by its kind and the adapter's position: a chest next to an adapter at 12 70 -3 is =chest_12_70_-3= (a second chest at the same adapter gets the side added: =chest_12_70_-3_east=). The names show in =peripheral.getNames()= after the sides, and work in every call:
+
+#+begin_src lua
+local tank = peripheral.wrap("tank_40_64_8")
+print(tank.getInfo().bars.crude_oil)
+#+end_src
+
+A computer looks along its cables again every second. Cables only reach as far as the computer's region of the world ([[file:../architecture/threading.org][tick regions]]); for further, use radios.
+
+* Pocket computers
+:PROPERTIES:
+:CUSTOM_ID: pocket
+:END:
+A *pocket computer* is a whole computer in your inventory. Use it (right click with it in hand, aimed at nothing) and its screen opens; it gets its id the first time, kept in the item. It runs the same programs and keeps its files like any computer, and has a radio of its own reaching =server.computers.pocket_radio_range= (128) blocks: enough for =gps locate= and for talking to the base from the field.
+
+It runs while it is anywhere in your inventory, screen open or closed; when it leaves your inventory it stops. One pocket computer runs at a time: using another switches to it. It has no sides, so no peripherals, and needs no power.
+
+* Computers keep their files when carried
+:PROPERTIES:
+:CUSTOM_ID: carry
+:END:
+A computer broken in survival drops as an item that remembers its id; placed again it boots with the same files. (Before 0.39 a broken computer's files stayed in the world, out of reach.)
+
+* Recipes
+:PROPERTIES:
+:CUSTOM_ID: recipes
+:END:
+| Item | Recipe |
+|------+--------|
+| disk drive | iron ingots around a circuit board, rubber below |
+| floppy disk ×2 | plastic around copper |
+| monitor | iron ingots around glass |
+| advanced monitor | gold ingots around a monitor |
+| speaker | planks around a circuit board, copper below |
+| radio | iron ingots around a circuit board, a battery cell below |
+| radio relay | a radio between two circuit boards |
+| antenna mast ×4 | three steel ingots in a column |
+| network cable ×8 | plastic, copper, plastic |
+| network adapter | plastic, a circuit board and a network cable |
+| pocket computer | glass, a computer, iron, a battery cell, a radio |
+
+* Configuration
+:PROPERTIES:
+:CUSTOM_ID: config
+:END:
+| Option | Default | Meaning |
+|--------+---------+---------|
+| =server.computers.modem_range= | 64 | a modem's reach without a radio |
+| =server.computers.radio_mast_range= | 48 | blocks each antenna mast adds |
+| =server.computers.radio_max_range= | 2048 | the farthest any radio reaches |
+| =server.computers.pocket_radio_range= | 128 | a pocket computer's own radio |
+| =server.computers.floppy_size= | 262144 | bytes a floppy holds |
+
+See [[file:../configuration/options.org][every option]].

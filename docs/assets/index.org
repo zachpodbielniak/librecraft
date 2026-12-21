@@ -27,7 +27,7 @@ Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows a
 | =data/sounds/*.ogg= | 18 effects and 4 machine hums (mono Vorbis) | PixelLab =create_sound_effect= |
 | =data/music/<track>_intro.ogg=, =_loop.ogg= | three tracks: day, caves, industry | PixelLab =create_music=, then =make_music_loop= |
 
-=assets/manifest.yaml= records each one's job ids, prompts, date and cost; =assets/src/= keeps the individual generated tiles and icons.  The art pass (0.10.0) cost 50 PixelLab generations and 50 Meshy credits; sounds, music and machine models (0.12.0) 68 generations and 60 credits; the Deep's voices, electrical, logistics and trade sounds, three ambient loops and the "deep" and "village" tracks (0.38.0) 61 generations.
+=assets/manifest.yaml= records each one's job ids, prompts, date and cost; =assets/src/= keeps the individual generated tiles and icons.  The art pass (0.10.0) cost 50 PixelLab generations and 50 Meshy credits; sounds, music and machine models (0.12.0) 68 generations and 60 credits; the Deep's voices, electrical, logistics and trade sounds, three ambient loops and the "deep" and "village" tracks (0.38.0) 61 generations; the computing tile sheet and the peripheral and robot icons (0.39.0) 20 generations.
 
 * Block textures
 :PROPERTIES:
@@ -45,6 +45,7 @@ Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows a
 | 80-95 | stone (derived): basalt top, mossy cobblestone, cracked stone bricks, mossy stone bricks, red sand, mud, moss block, podzol top/side, packed ice, white/orange/red/yellow/brown terracotta, magma |
 | 96-111 | plants (derived): dripstone, lead/bauxite/sulfur/ruby/sapphire ore, glow crystal, then cutouts: tall grass, fern, poppy, dandelion, bluebell, dead bush, red mushroom, brown mushroom, sapling |
 | 112-127 | crafted (derived): sugar cane and wheat stages 0-3 (cutouts), red/brown mushroom cap, mushroom stem, bronze block, bed top/side, farmland top, hay bale side/top, cobweb (cutout), bookshelf side |
+| 224-239 | computing (0.39, PixelLab): disk drive front, beige casing, monitor front/side, advanced monitor front/side, speaker front/side, radio front/side, radio relay front, antenna mast, network cable, network adapter front/side, robot dock top |
 
 The furnace, chest, combustion generator, refinery and computer face whoever placed them (=front:= tiles, 0.11.0); the pumpjack, tank and crafting table look the same from every side.  The torch keeps its colour (a cutout with no tile).
 

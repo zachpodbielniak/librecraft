@@ -82,6 +82,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 | The Deep: a cavern world through portals, two new monsters, geothermal power, lines through portals | done (0.31) |
 | A brighter, cooler look (vivid colours: sky, light, art), with the classic look one setting away | done (0.32) |
 | Blocks shaped like what they are (lamps, floodlights, furniture, fences, stairs, site gear), portable work lights, trailers and towing, a light tower | done (0.33) |
+| Computer peripherals: floppy disks and drives, monitor walls with colour and touch, speakers, radios with antenna masts, relays and gps, cable networks, pocket computers | done (0.39) |
 
 * Quick start
 :PROPERTIES:

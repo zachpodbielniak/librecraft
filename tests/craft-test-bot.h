@@ -70,6 +70,12 @@ typedef struct
 	gdouble          vfuel;
 	gdouble          vtank;
 	gdouble          vhealth;
+	guint            monitors;        /* MONITOR packets (0.39) */
+	guint            monitor_width;   /* the last one's wall, in blocks */
+	guint            monitor_cols;
+	gchar           *monitor_row;     /* its first row of text */
+	guint            sounds;          /* SOUND packets (0.39) */
+	gchar           *last_sound;
 } Bot;
 
 static G_GNUC_UNUSED gchar *
@@ -137,6 +143,8 @@ bot_free(
 	g_hash_table_unref(b->entity_items);
 	g_free(b->mode);
 	g_free(b->container_kind);
+	g_free(b->monitor_row);
+	g_free(b->last_sound);
 	g_clear_pointer(&b->container_props, g_variant_unref);
 	g_free(b);
 }
@@ -346,6 +354,46 @@ bot_pump(
 			g_variant_get(body, "(ddddd)", &b->teleported[0], &b->teleported[1], &b->teleported[2], NULL, NULL);
 			b->teleports++;
 			break;
+		case CRAFT_PACKET_MONITOR:
+			{
+				g_autoptr(GVariant) cells = NULL;
+				gint o[3];
+				guint8 f;
+				guint8 wd;
+				guint8 ht;
+				guint16 cols;
+				guint16 rows;
+				GString *row = g_string_new(NULL);
+				guint i;
+
+				g_variant_get(body, "(iiiyyyqq@a(uyy))", &o[0], &o[1], &o[2], &f, &wd, &ht, &cols, &rows, &cells);
+				for (i = 0; i < cols && i < g_variant_n_children(cells); i++)
+				{
+					guint32 c;
+					guint8 fg;
+					guint8 bg;
+
+					g_variant_get_child(cells, i, "(uyy)", &c, &fg, &bg);
+					g_string_append_unichar(row, (gunichar)c);
+				}
+				b->monitors++;
+				b->monitor_width = wd;
+				b->monitor_cols = cols;
+				g_free(b->monitor_row);
+				b->monitor_row = g_string_free(row, FALSE);
+				break;
+			}
+		case CRAFT_PACKET_SOUND:
+			{
+				const gchar *name;
+				gdouble at[4];
+
+				g_variant_get(body, "(&sdddd)", &name, &at[0], &at[1], &at[2], &at[3]);
+				b->sounds++;
+				g_free(b->last_sound);
+				b->last_sound = g_strdup(name);
+				break;
+			}
 		case CRAFT_PACKET_WIRES:
 			{
 				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);

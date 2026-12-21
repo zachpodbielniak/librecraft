@@ -643,8 +643,46 @@ derived:
     sources: assets/src/items/frame_{40..76}.png
     shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
 
+  - name: block-tiles-computing
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 238d500c-3960-4e47-aa47-24cb13fcade2
+    date: 2026-12-21
+    cost: 10 generations
+    prompt: >-
+      Square voxel block face textures, flat front view, chunky pixel art,
+      retro computer hardware: disk drive front and side, monitor front and
+      side, advanced monitor front and side, speaker front and cabinet side,
+      radio transceiver front and case side, radio relay front, steel lattice
+      antenna mast, bundled network cable, network adapter front and side,
+      robot charging dock top
+    items: >-
+      224 disk drive front, 225 beige casing, 226 monitor front, 227 monitor
+      side, 228 advanced monitor front, 229 advanced monitor side, 230 speaker
+      front, 231 speaker side, 232 radio front, 233 radio side, 234 radio relay
+      front, 235 antenna mast, 236 network cable, 237 network adapter front,
+      238 network box side, 239 robot dock top (0.40)
+    sources: assets/src/blocks/computing/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 224-239 (0.39)
+
+  - name: item-icons-computing
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack, per-item descriptions)
+    job: 91d86213-32da-4ac1-97bb-b7c183b0c636
+    date: 2026-12-21
+    cost: 10 generations
+    prompt: >-
+      inventory item icon for a voxel crafting game, side view, centered,
+      clean pixel art; per item: floppy disk, pocket computer, worker robot,
+      robot scanner module, robot weapon module, robot battery pack, robot
+      chassis, servo motor (candidates 8-63 filler; 13, a gripper arm, kept)
+    items: >-
+      115 floppy disk, 116 pocket computer, 117 worker robot, 118 scanner
+      module, 119 weapon module, 120 battery pack, 121 robot chassis, 122 servo
+      motor, 123 gripper arm (117-123 for 0.40)
+    sources: assets/src/items/frame_{115..123}.png
+    shipped: data/textures/items.png icons 115-123
+
 totals:
-  pixellab: 311 generations (120 art, 88 sound effects, 42 music, and 61 in 0.38 for 13 sound effects and 2 tracks)
+  pixellab: 331 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, and 20 in 0.39 for a tile sheet and icons)
   meshy: 330 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders)
   derived: 0 (80 block tiles and 37 icons made locally; the decor sheet, 208-223, since 0.33)
 

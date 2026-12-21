@@ -96,7 +96,8 @@ arg_at(
 
 	if (args == NULL)
 		return NULL;
-	if (!g_variant_is_of_type(args, G_VARIANT_TYPE_TUPLE))
+	/* several arguments come as a tuple or an `av` (Lua's), one as itself */
+	if (!g_variant_is_of_type(args, G_VARIANT_TYPE_TUPLE) && !g_variant_is_of_type(args, G_VARIANT_TYPE("av")))
 		return (n == 0) ? g_variant_ref(args) : NULL;
 	if (n >= g_variant_n_children(args))
 		return NULL;
@@ -573,21 +574,22 @@ find_wall(
 	*height = 1;
 }
 
+/*
+ * check_wall:
+ *
+ * Finds the wall @self is part of now; when it changed, the old picture
+ * is withdrawn and a new origin starts a blank one.
+ */
 static void
-craft_monitor_tick(
-	CraftBlockEntity *entity,
-	CraftEntityTick  *ctx
+check_wall(
+	CraftMonitor    *self,
+	CraftEntityTick *ctx
 ){
-	CraftMonitor *self = CRAFT_MONITOR(entity);
 	gint x;
 	gint y;
 	gint z;
 
-	self->ticks++;
-	craft_block_entity_get_position(entity, &x, &y, &z);
-
-	/* 1. now and then: which wall it is part of */
-	if (self->check == 0)
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
 	{
 		gint origin[3];
 		gint width;
@@ -612,10 +614,26 @@ craft_monitor_tick(
 				monitor_resize(self);
 		}
 	}
+}
+
+static void
+craft_monitor_tick(
+	CraftBlockEntity *entity,
+	CraftEntityTick  *ctx
+){
+	CraftMonitor *self = CRAFT_MONITOR(entity);
+	gint x;
+	gint y;
+	gint z;
+
+	self->ticks++;
+	craft_block_entity_get_position(entity, &x, &y, &z);
+
+	/* 1. now and then: which wall it is part of */
+	if (self->check == 0)
+		check_wall(self, ctx);
 	else
-	{
 		self->check--;
-	}
 
 	/* 2. the wall's picture goes out when it changed, and now and then for players arriving */
 	if (self->is_origin && ((self->dirty && self->ticks >= self->sent_at + SEND_MIN_TICKS) ||
@@ -635,11 +653,16 @@ wall_origin(
 ){
 	CraftBlockEntity *o;
 
+	/* a computer asking before the monitor's first tick: find the wall now */
+	if (self->width == 0 && ctx != NULL)
+		check_wall(self, ctx);
 	if (self->is_origin)
 		return self;
 	if (ctx == NULL || self->width == 0)
 		return NULL;
 	o = craft_region_block_entity_at(ctx->region, self->origin[0], self->origin[1], self->origin[2]);
+	if (o != NULL && CRAFT_IS_MONITOR(o) && CRAFT_MONITOR(o)->width == 0)
+		check_wall(CRAFT_MONITOR(o), ctx);
 	return (o != NULL && CRAFT_IS_MONITOR(o) && CRAFT_MONITOR(o)->is_origin) ? CRAFT_MONITOR(o) : NULL;
 }
 

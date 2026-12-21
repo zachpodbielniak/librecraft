@@ -2444,6 +2444,163 @@ test_computer(
 	BOT_WAIT(b, screen_has(b, "too long without yielding"));
 }
 
+/*
+ * peripherals end to end (0.39): a computer behind a 2 x 2 monitor wall
+ * (facing north) sees one 16 x 10 screen and writes on it (the bot gets
+ * the picture); a floppy in a disk drive is given an id and mounted at
+ * /disk; a speaker plays a note to the players near it; a chest on a
+ * cable network is reached by its name
+ */
+static void
+test_peripherals(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z - 4;
+	guint n;
+
+	(void)data;
+	{
+		gchar *lines[] = {
+			/* the wall: x .. x + 1, y 65 .. 66, facing north (state 0) */
+			g_strdup_printf("/fill %d 65 %d %d 66 %d monitor", x, z, x + 1, z),
+			/* the computer behind its lower left block, the drive west of it, a speaker on top */
+			g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x, z + 1, x, z + 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d disk_drive", x - 1, z + 1, x - 1, z + 1),
+			g_strdup_printf("/fill %d 66 %d %d 66 %d speaker", x, z + 1, x, z + 1),
+			/* a cable south to an adapter with a chest beyond */
+			g_strdup_printf("/fill %d 65 %d %d 65 %d network_cable", x, z + 2, x, z + 3),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d network_adapter", x, z + 4, x, z + 4),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d chest", x, z + 5, x, z + 5),
+			g_strdup_printf("/put %d 65 %d floppy_disk 1", x - 1, z + 1),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, x, 65, z + 5) == (gint)ITEM("chest"));
+	/* the wall forms within a second and its picture comes */
+	BOT_WAIT(b, b->monitors > 0 && b->monitor_width == 2);
+	g_assert_cmpuint(b->monitor_cols, ==, 16);
+
+	open_container(b, x, 65, z + 1, "computer");
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+
+	/* 1. the wall is one screen; what is written reaches the players */
+	type_line(b, "=peripheral.call('north', 'getSize')");
+	BOT_WAIT(b, screen_has(b, "\n16 10"));
+	type_line(b, "=peripheral.call('north', 'write', 'HELLO')");
+	BOT_WAIT(b, b->monitor_row != NULL && g_str_has_prefix(b->monitor_row, "HELLO"));
+
+	/* 2. the floppy has an id, mounted at /disk, and keeps what is written */
+	type_line(b, "=fs.write('disk/hello.lua', 'print(42)')");
+	for (n = 0; n < 400 && !screen_has(b, "\ntrue"); n++)
+		bot_pump(b, 25);
+	if (!screen_has(b, "\ntrue"))
+		g_test_message("screen: %s", screen_of(b));
+	g_assert_true(screen_has(b, "\ntrue"));
+	type_line(b, "disk/hello");
+	BOT_WAIT(b, screen_has(b, "\n42"));
+	{
+		g_autofree gchar *disks = g_build_filename(w->dir, "disks", NULL);
+		g_autoptr(GDir) dir = g_dir_open(disks, 0, NULL);
+		const gchar *name;
+		gboolean found = FALSE;
+
+		g_assert_nonnull(dir);
+		while ((name = g_dir_read_name(dir)) != NULL)
+		{
+			g_autofree gchar *file = g_build_filename(disks, name, "hello.lua", NULL);
+
+			found = found || g_file_test(file, G_FILE_TEST_IS_REGULAR);
+		}
+		g_assert_true(found);
+	}
+
+	/* 3. a speaker's note goes to the players near it */
+	type_line(b, "=peripheral.call('top', 'playNote', 'harp', 1, 12)");
+	BOT_WAIT(b, b->sounds > 0 && g_strcmp0(b->last_sound, "note_harp") == 0);
+
+	/* 4. the chest on the cable network, by its adapter's name */
+	{
+		g_autofree gchar *line = g_strdup_printf("=peripheral.isPresent('chest_%d_65_%d') and 'NET' .. 'OK' or 'NO'",
+		                                         x, z + 4);
+
+		type_line(b, line);
+		for (n = 0; n < 400 && !screen_has(b, "\nNETOK"); n++)
+			bot_pump(b, 25);
+		if (!screen_has(b, "\nNETOK"))
+			g_test_message("screen: %s", screen_of(b));
+		g_assert_true(screen_has(b, "\nNETOK"));
+	}
+}
+
+/*
+ * radios (0.39): a radio with three antenna masts on it reaches the
+ * base range, 48 a mast and 2 a block of height above sea level
+ */
+static void
+test_radio(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z - 4;
+	g_autofree gchar *radio = g_strdup_printf("/fill %d 65 %d %d 65 %d radio", x + 1, z, x + 1, z);
+	g_autofree gchar *masts = g_strdup_printf("/fill %d 66 %d %d 68 %d antenna_mast", x + 1, z, x + 1, z);
+	g_autofree gchar *pc = g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x, z, x, z);
+
+	(void)data;
+	command(w, "/weather clear 100000");
+	command(w, radio);
+	command(w, masts);
+	command(w, pc);
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)ITEM("computer"));
+	bot_pump(b, 2500);
+	open_container(b, x, 65, z, "computer");
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+	/* 64 + 3 x 48 + (68 - 64) x 2 */
+	type_line(b, "=peripheral.call('east', 'getRange')");
+	BOT_WAIT(b, screen_has(b, "\n216"));
+}
+
+/*
+ * a pocket computer (0.39): using it opens its screen, gives it an id
+ * kept in its item, and runs programs
+ */
+static void
+test_pocket_computer(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 pocket = ITEM("pocket_computer");
+	guint slot = 0;
+	guint i;
+
+	(void)data;
+	command(w, "/give Hero pocket_computer 1");
+	BOT_WAIT(b, bot_count(b, pocket) == 1);
+	for (i = 0; i < 9; i++)
+		if (b->inv[i].item == pocket)
+			slot = i;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", slot));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0);
+	BOT_WAIT(b, b->inv[slot].data != 0);
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+	type_line(b, "=os.getComputerID() > 0");
+	BOT_WAIT(b, screen_has(b, "\ntrue"));
+}
+
 /* two computers talk on a modem channel */
 static void
 test_modem(
@@ -2847,6 +3004,9 @@ main(
 	g_test_add("/survival/waterlogged", World, NULL, world_setup, test_waterlogged, world_teardown);
 	g_test_add("/survival/trade", World, NULL, world_setup, test_trade, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
+	g_test_add("/survival/peripherals", World, NULL, world_setup, test_peripherals, world_teardown);
+	g_test_add("/survival/radio", World, NULL, world_setup, test_radio, world_teardown);
+	g_test_add("/survival/pocket-computer", World, NULL, world_setup, test_pocket_computer, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

@@ -873,6 +873,8 @@ push_variant(
 		lua_pushnumber(L, g_variant_get_uint32(v));
 	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_INT32))
 		lua_pushnumber(L, g_variant_get_int32(v));
+	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_INT64))
+		lua_pushnumber(L, (lua_Number)g_variant_get_int64(v));
 	else if (g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
 		lua_pushstring(L, g_variant_get_string(v, NULL));
 	else if (g_variant_is_of_type(v, G_VARIANT_TYPE("a{s*}")))
@@ -1037,9 +1039,25 @@ l_per_call(
 
 		if (error != NULL)
 			return fail(L, error->message);
+		/* a method that answers nothing (a monitor's write) returns nothing */
 		if (result == NULL)
-			return fail(L, "no such method");
+			return 0;
 		vm->reserve = TRUE;
+		/* a tuple is several results: local w, h = mon.getSize() (0.39) */
+		if (g_variant_is_of_type(result, G_VARIANT_TYPE_TUPLE) && g_variant_n_children(result) <= 8)
+		{
+			gsize n = g_variant_n_children(result);
+			gsize k;
+
+			for (k = 0; k < n; k++)
+			{
+				g_autoptr(GVariant) child = g_variant_get_child_value(result, k);
+
+				push_variant(L, child, 0);
+			}
+			vm->reserve = FALSE;
+			return (int)n;
+		}
 		push_variant(L, result, 0);
 		vm->reserve = FALSE;
 		return 1;

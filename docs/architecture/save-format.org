@@ -47,6 +47,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 14 | 0.34.0 | =vehicles.yaml= gains each vehicle's =uid=, a hitched trailer's =towed-by= (its tug's uid) and a lit light tower's =lights: true=; nothing to convert (older vehicles get a new uid, unhitched, dark) |
 | 15 | 0.36.0 | =networks.yaml= gains =poles:= (utility poles) and =spans:= (overhead wires between them, each once as =[ax, ay, az, bx, by, bz]=); region chunks with waterlogged cells use libregnum's chunk format 3 (others unchanged); nothing to convert |
 | 16 | 0.37.0 | =blockdata/= may hold =trade_stall= block entities (=trader=, =time=, =glut-time=, =glut= by item name, =stock= by item name); new chunks hold villages, fuel outposts and the Deep's camps; nothing to convert |
+| 17 | 0.39.0 | item stacks carry a data word (a floppy's, pocket computer's or computer's id): blockdata stacks are =a(qqqu)=, players' inventory entries and vehicles' cargo rows may have a fifth number (=data:=, or the fifth element); =disks/<id>/= holds floppies' files (=disks/<id>.label= their labels); older stacks load with data 0, so nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

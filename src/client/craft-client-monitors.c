@@ -200,8 +200,11 @@ render_wall(
 			}
 			else if (cell->c > ' ')
 			{
-				DrawTextCodepoint(GetFontDefault(), (gint)cell->c, (Vector2){ (gfloat)x + 1.0f, (gfloat)y + 2.0f }, 8.0f,
-				                  palette[cell->fg]);
+				/* the default font at its own size: scaled, point sampling drops pixels */
+				Font font = GetFontDefault();
+
+				DrawTextCodepoint(font, (gint)cell->c, (Vector2){ (gfloat)x + 1.0f, (gfloat)y + 1.0f },
+				                  (gfloat)font.baseSize, palette[cell->fg]);
 			}
 		}
 	EndTextureMode();

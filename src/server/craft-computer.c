@@ -302,7 +302,7 @@ notify_changed(
 			iface->changed(self->host);
 		return;
 	}
-	notify_changed(self);
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
 }
 
 /* ── the runtime interface ───────────────────────────────────────────── */

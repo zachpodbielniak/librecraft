@@ -853,6 +853,25 @@ upgrade_15_to_16(
 	return TRUE;
 }
 
+/*
+ * upgrade_16_to_17:
+ *
+ * Format 17 (0.39) gives item stacks a data word and adds disks/.  Every
+ * reader takes an older stack as data 0 (craft_item_stacks_normalise()),
+ * and a world from before has no floppies, so nothing to convert.
+ */
+static gboolean
+upgrade_16_to_17(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -894,4 +913,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_14_to_15, NULL, NULL);
 	craft_world_upgrader_add_step(self, 15, "settlements and trade stalls (nothing to convert)",
 	                              upgrade_15_to_16, NULL, NULL);
+	craft_world_upgrader_add_step(self, 16, "item stacks carry data; floppy disks (nothing to convert)",
+	                              upgrade_16_to_17, NULL, NULL);
 }

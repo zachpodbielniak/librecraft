@@ -61,8 +61,13 @@ G_BEGIN_DECLS
  * 16. settlements (0.37): blockdata/ may hold `trade_stall` block entities
  *    (a trader's stock, gluts and clock); new chunks hold villages, fuel
  *    outposts and the Deep's camps.
+ * 17. stack data (0.39): item stacks carry a data word (a floppy's,
+ *    pocket computer's or computer's id), saved as a fifth number of a
+ *    stack (`a(qqqu)` in blockdata, `data:` in players and vehicles); the
+ *    world may hold disks/ (floppy disks' files, by id).  Older stacks
+ *    (`a(qqq)`, no `data:`) still load, with data 0.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (16)
+#define CRAFT_WORLD_FORMAT_VERSION (17)
 
 /**
  * CraftWorldUpgradeContext:

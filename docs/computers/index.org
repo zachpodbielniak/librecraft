@@ -3,8 +3,10 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs computers
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T14:00:00-0500
-#+version: 0.9.0
+#+updated: 2026-12-21T18:30:00-0500
+#+version: 0.39.0
+
+Since 0.39 computers have peripherals of their own: disk drives and floppies, monitor walls, speakers, radios with antenna masts and gps, cable networks and pocket computers; see [[file:peripherals.org][peripherals]].
 
 Status (0.9.0): computers run sandboxed Lua (the default) or sandboxed tallow, or, where the server opts in, native C compiled by crispy. They talk over modems and, where the server grants it, use http, websockets, the real time and a shared folder. [[file:../images/m5-computer-shell.png]] [[file:../images/m5c-tallow-computer.png]]
 
@@ -14,7 +16,9 @@ Status (0.9.0): computers run sandboxed Lua (the default) or sandboxed tallow, o
 :END:
 Craft one (iron, copper, glass), place it and right click: it boots and its terminal opens (51 × 19 characters). Every key types; Escape leaves (the computer keeps running), Ctrl+T sends =terminate= to the program, Ctrl+R reboots, Ctrl+V pastes. A computer that was on boots again when its chunk loads; what a program held in memory is lost, its files are not. Operators can drive one from chat: =/use X Y Z= opens it, =/type X Y Z TEXT= types a line, =/runtime X Y Z [lua|tallow|crispy]= shows or changes what it runs (it boots again; its files stay). A new computer runs =server.computers.default_runtime=.
 
-The shell (=rom/shell.lua=) knows =help=, =ls=, =cat=, =write FILE= (lines until a lone =.=), =rm=, =mkdir=, =clear=, =id=, =peripherals=, =info SIDE=, =on SIDE=, =off SIDE=, =lua= (a prompt), =reboot=, =shutdown=, and =\= EXPRESSION= to evaluate Lua; any other word runs =rom/programs/WORD.lua= or the computer's own =WORD.lua=. =startup.lua= in the computer's files runs at boot. Bundled programs: =monitor= (every neighbouring machine's bars, each second; [[file:../images/m5-computer-monitor.png]]) and =keepfull TANK MACHINE= (switches a machine to keep a tank between 20 and 90 %).
+The shell (=rom/shell.lua=) knows =help=, =ls=, =cat=, =write FILE= (lines until a lone =.=), =rm=, =mkdir=, =cp FROM TO= (0.39; to and from =disk/=), =label [TEXT]= and =eject= (a floppy in the disk drive, 0.39), =clear=, =id=, =peripherals=, =info SIDE=, =on SIDE=, =off SIDE=, =lua= (a prompt), =reboot=, =shutdown=, and =\= EXPRESSION= to evaluate Lua; any other word runs =rom/programs/WORD.lua= or the computer's own =WORD.lua=. =startup.lua= in the computer's files runs at boot. Bundled programs: =monitor= (every neighbouring machine's bars, each second; [[file:../images/m5-computer-monitor.png]]), =keepfull TANK MACHINE= (switches a machine to keep a tank between 20 and 90 %), and since 0.39 =gps locate= / =gps host X Y Z=, =clock [MONITOR]= and =mon MONITOR TEXT= (see [[file:peripherals.org][peripherals]]).
+
+A computer broken in survival drops as an item that remembers its id; placed again, it has its files back (0.39).
 
 * The host API
 :PROPERTIES:
@@ -25,9 +29,10 @@ What a program sees, defined once in C (=src/server/craft-computer.c=) and bound
 | Table | Functions |
 |-------+-----------|
 | =term= | =write(text)=, =clear()=, =clearLine()=, =setCursorPos(x, y)=, =getCursorPos()=, =getSize()=, =scroll(n)= |
-| =fs= | =list(path)=, =exists=, =isDir=, =read(path)= → text, =write(path, text, append)=, =delete=, =makeDir=, =getFreeSpace([path])=, =isReadOnly=; the BIOS adds =fs.open(path, "r"/"w"/"a")= handles |
+| =fs= | =list(path)=, =exists=, =isDir=, =read(path)= → text, =write(path, text, append)=, =delete=, =makeDir=, =getFreeSpace([path])=, =isReadOnly=; the BIOS adds =fs.open(path, "r"/"w"/"a")= handles and =fs.copy(from, to)= (0.39); a floppy in a disk drive is =disk/= |
 | =os= | =getComputerID()=, =clock()= (seconds of game time), =startTimer(s)= → id (a =timer= event follows), =queueEvent(name, ...)=, =shutdown()=, =reboot()=, =epoch("ingame"|"utc")= (milliseconds; =utc= needs the real_time_clock capability); the BIOS adds =pullEvent([filter])=, =pullEventRaw=, =run(env, path, ...)=, =version()= |
-| =peripheral= | =getNames()= (the sides with a block entity: =north=, =south=, =east=, =west=, =top=, =bottom=), =getType(side)=, =call(side, method, ...)=; the BIOS adds =isPresent=, =find(kind)= |
+| =peripheral= | =getNames()= (the sides with a block entity: =north=, =south=, =east=, =west=, =top=, =bottom=, then the cable network's names, 0.39), =getType(name)=, =call(name, method, ...)= (a tuple answer is several results: =local w, h = call("top", "getSize")=); the BIOS adds =isPresent=, =find(kind)=, =wrap(name)= (0.39) |
+| =gps= | (0.39, the BIOS) =locate([timeout])= → x, y, z or nil, from four gps hosts; =CHANNEL= 65534 |
 | =modem= | =open(channel)=, =close(channel)=, =isOpen(channel)=, =transmit(channel, reply, message)=; the BIOS adds =receive([channel [, timeout]])= → message, reply channel, distance |
 | =http= | =request(url)= → id (the answer is an =http_success= (id, status, body) or =http_failure= (id, reason) event); the BIOS adds =get(url)= → body, status or nil, reason |
 | =websocket= | =connect(url)= → id, =send(id, text)=, =close(id)=; the BIOS adds =open(url)= → a socket (=send=, =receive([timeout])=, =close=) |
@@ -35,7 +40,7 @@ What a program sees, defined once in C (=src/server/craft-computer.c=) and bound
 
 Peripheral methods work on every block entity: =getInfo()= → ={ kind, enabled, bars = { label = fraction } }= (the bars of its window), =getItems()= → a list of ={ name, count }=, =isEnabled()=, =setEnabled(on)= (a switched-off machine does nothing; switching survives saves). On a power device (0.25: generators, panels, batteries, converters, breakers, switches, meters, lamps...) =setEnabled= also switches it (a source gives nothing, a load takes nothing, a switch or breaker opens; =setEnabled(true)= resets a tripped breaker), and =getPower()= → ={ device, voltage, input, output, rated, fault, charge, setting, on, kwh }= (watts in and out last tick, a battery's charge 0..1, a meter's kWh): enough for load shedding, a battery monitor or a generator that starts when the batteries run low. On an inserter or sorter (0.28) =setFilter(name)= sets what it moves (or sends in front) and =setFilter()= clears it. On any inventory (0.35) =countItems([name])= counts what it holds, and =pushItems(toSide, [name], [count])= has the computer move up to =count= (at most 64) of an item out of it (a chest's any slot, a machine's output) into the inventory on =toSide= (another side of the same computer), giving how many moved; on an auto-crafter =getPattern()= gives its nine slot patterns by name and =getCrafting()= ={ item, made }=. A call with several arguments passes them all (Lua; tallow and crispy pass a list). See [[file:../gameplay/logistics.org::#computers][logistics: computers and storage]]. See [[file:../gameplay/power/index.org][electricity]].
 
-Events are ={ name, args... }=: =modem_message= (channel, reply channel, message, distance), =http_success=, =http_failure=, =char= (a character), =key= (=enter=, =backspace=, =up=, =down=, =left=, =right=, =tab=, =home=, =end=, =delete=), =paste= (text), =timer= (id), =terminate=, and whatever =queueEvent= sends. A program waiting with a filter gets only events of that name (and =terminate=); the rest are dropped.
+Events are ={ name, args... }=: =modem_message= (channel, reply channel, message, distance; 0.39: to the sender or the radio relay that repeated it), =monitor_touch= (side, column, row; 0.39), =http_success=, =http_failure=, =char= (a character), =key= (=enter=, =backspace=, =up=, =down=, =left=, =right=, =tab=, =home=, =end=, =delete=), =paste= (text), =timer= (id), =terminate=, and whatever =queueEvent= sends. A program waiting with a filter gets only events of that name (and =terminate=); the rest are dropped.
 
 Files live in =computers/<id>/= of the world (8 hex digits), under =server.computers.max_disk= (each file and folder counts 512 bytes more); =rom/= is the game's read-only =data/computers/rom=; =shared/= is the shared folder when the server grants it (its own quota). Paths cannot climb out (=..= stops at the top).
 

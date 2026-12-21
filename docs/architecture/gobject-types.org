@@ -11,6 +11,8 @@
 | =CraftConfig= | final | one configuration document; =changed::<key>= signal, async save |
 | =CraftConfigOption= | boxed (static, by identity) | schema rows for UIs and generators |
 | =CraftConnection= | GInterface | one contract for the in-process pair and sockets; =closed= signal |
+| =CraftComputerHost= | GInterface (0.39) | what a computer lives in when it is not its own block: position, peripherals by name, power, change notification; the pocket computer's host is its player, a robot's (0.40) the robot |
+| =CraftDiskDrive=, =CraftMonitor=, =CraftSpeaker=, =CraftRadio=, =CraftNetworkAdapter= | final, CraftBlockEntity (0.39) | peripherals; their own methods through the block entity class's =call=, window buttons through =action= |
 | =CraftLocalConnection=, =CraftSocketConnection= | final, implement CraftConnection | the two transports |
 | =CraftPacket= | boxed, refcounted, immutable | crosses threads and is shared by many connections |
 | =CraftBlockPos=, =CraftChunkPos=, =CraftServerTarget=, =CraftLevelInfo= | boxed values | copied between threads and through GIR |

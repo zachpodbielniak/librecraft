@@ -69,6 +69,9 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_ENTITY_DATA, "entity-data"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CELL_FLUIDS, "cell-fluids"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_WIRES, "wires"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CONTAINER_ACTION, "container-action"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_MONITOR, "monitor"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SOUND, "sound"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -123,7 +126,10 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(udddd)",     /* VEHICLE_STATE */
 	"(ua{sv})",    /* ENTITY_DATA */
 	"(a(iiiqq))",  /* CELL_FLUIDS */
-	"(a(iiiiii))"  /* WIRES */
+	"(a(iiiiii))", /* WIRES */
+	"(ss)",        /* CONTAINER_ACTION */
+	"(iiiyyyqqa(uyy))", /* MONITOR */
+	"(sdddd)"      /* SOUND */
 };
 
 #define FLAG_ZLIB (1u << 0)

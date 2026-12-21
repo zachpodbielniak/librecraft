@@ -113,6 +113,31 @@ craft_entity_init(
 }
 
 /**
+ * craft_entity_action:
+ * @self: an entity whose window a player has open (a robot's panel)
+ * @session: (type gpointer): the player's session (CraftSession, private)
+ * @id: the button pressed
+ * @arg: what came with it
+ *
+ * A button in the entity's window was pressed.  Called on the thread
+ * ticking its region.
+ */
+void
+craft_entity_action(
+	CraftEntity *self,
+	gpointer     session,
+	const gchar *id,
+	const gchar *arg
+){
+	CraftEntityClass *klass;
+
+	g_return_if_fail(CRAFT_IS_ENTITY(self));
+	klass = CRAFT_ENTITY_GET_CLASS(self);
+	if (klass->action != NULL && id != NULL)
+		klass->action(self, session, id, arg != NULL ? arg : "");
+}
+
+/**
  * craft_entity_get_kind:
  * @self: an entity
  *

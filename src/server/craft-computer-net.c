@@ -417,7 +417,7 @@ deliver_modem(
 
 	if (craft_computer_get_id(c) == d->m->sender || !craft_computer_modem_is_open(c, d->m->channel))
 		return;
-	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(c), &x, &y, &z);
+	craft_computer_get_position(c, &x, &y, &z);
 	dist = sqrt((gdouble)(x - d->m->pos[0]) * (x - d->m->pos[0]) + (gdouble)(y - d->m->pos[1]) * (y - d->m->pos[1]) +
 	            (gdouble)(z - d->m->pos[2]) * (z - d->m->pos[2]));
 	if (dist > d->range)

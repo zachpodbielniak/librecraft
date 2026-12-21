@@ -61,9 +61,18 @@ struct _CraftBlockEntityClass
 	void     (*describe) (CraftBlockEntity *self,
 	                      GVariantDict     *props);
 	guint16  (*block_state) (CraftBlockEntity *self);
+	GVariant *(*call)    (CraftBlockEntity *self,
+	                      gpointer          computer,
+	                      const gchar      *method,
+	                      GVariant         *args,
+	                      gboolean         *handled,
+	                      GError          **error);
+	void     (*action)   (CraftBlockEntity *self,
+	                      const gchar      *id,
+	                      const gchar      *arg);
 
 	/*< private >*/
-	gpointer _reserved[7];
+	gpointer _reserved[5];
 };
 
 CraftBlockEntity *
@@ -148,6 +157,23 @@ craft_block_entity_describe(
 void
 craft_block_entity_changed(
 	CraftBlockEntity *self
+);
+
+GVariant *
+craft_block_entity_call(
+	CraftBlockEntity *self,
+	gpointer          computer,
+	const gchar      *method,
+	GVariant         *args,
+	gboolean         *handled,
+	GError          **error
+);
+
+void
+craft_block_entity_action(
+	CraftBlockEntity *self,
+	const gchar      *id,
+	const gchar      *arg
 );
 
 /* ── chests ──────────────────────────────────────────────────────────── */

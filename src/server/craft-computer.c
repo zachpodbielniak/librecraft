@@ -104,6 +104,8 @@ struct _CraftComputer
 	GHashTable        *sockets;        /* open websocket ids (the http thread holds the connections) */
 	gsize              queue_bytes;    /* what the queued events hold */
 	guint              transmits;      /* modem sends this tick */
+
+	CraftComputerHost *host;           /* (unowned) (nullable) what carries it: a robot, a pocket computer */
 };
 
 static void craft_computer_power_init (CraftPowerDeviceInterface *iface);
@@ -187,9 +189,115 @@ powered(
 ){
 	const CraftPowerSpec *spec = computer_spec();
 
+	/* a carried computer runs on what its host has (a robot's battery) */
+	if (self->host != NULL)
+		return craft_computer_host_powered(self->host);
 	if (!self->limits.needs_power || spec == NULL || spec->watts <= 0.0)
 		return TRUE;
 	return self->power.given >= spec->watts * 0.9;
+}
+
+/* ── hosts ───────────────────────────────────────────────────────────── */
+
+G_DEFINE_INTERFACE(CraftComputerHost, craft_computer_host, G_TYPE_OBJECT)
+
+static void
+craft_computer_host_default_init(
+	CraftComputerHostInterface *iface
+){
+	(void)iface;
+}
+
+/**
+ * craft_computer_host_get_position:
+ * @self: a host
+ * @x: (out): block x
+ * @y: (out): block y
+ * @z: (out): block z
+ */
+void
+craft_computer_host_get_position(
+	CraftComputerHost *self,
+	gint              *x,
+	gint              *y,
+	gint              *z
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER_HOST(self));
+	CRAFT_COMPUTER_HOST_GET_IFACE(self)->get_position(self, x, y, z);
+}
+
+/**
+ * craft_computer_host_peripheral:
+ * @self: a host
+ * @ctx: the tick it runs in
+ * @name: a peripheral's name
+ *
+ * Returns: (transfer none) (nullable): the block entity called @name
+ */
+CraftBlockEntity *
+craft_computer_host_peripheral(
+	CraftComputerHost *self,
+	CraftEntityTick   *ctx,
+	const gchar       *name
+){
+	CraftComputerHostInterface *iface;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER_HOST(self), NULL);
+	iface = CRAFT_COMPUTER_HOST_GET_IFACE(self);
+	return (iface->peripheral != NULL) ? iface->peripheral(self, ctx, name) : NULL;
+}
+
+/**
+ * craft_computer_host_peripheral_names:
+ * @self: a host
+ * @ctx: the tick it runs in
+ * @names: (element-type utf8): where to add the names (owned strings)
+ */
+void
+craft_computer_host_peripheral_names(
+	CraftComputerHost *self,
+	CraftEntityTick   *ctx,
+	GPtrArray         *names
+){
+	CraftComputerHostInterface *iface;
+
+	g_return_if_fail(CRAFT_IS_COMPUTER_HOST(self));
+	iface = CRAFT_COMPUTER_HOST_GET_IFACE(self);
+	if (iface->peripheral_names != NULL)
+		iface->peripheral_names(self, ctx, names);
+}
+
+/**
+ * craft_computer_host_powered:
+ * @self: a host
+ *
+ * Returns: whether the computer it carries may run (no method: always)
+ */
+gboolean
+craft_computer_host_powered(
+	CraftComputerHost *self
+){
+	CraftComputerHostInterface *iface;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER_HOST(self), FALSE);
+	iface = CRAFT_COMPUTER_HOST_GET_IFACE(self);
+	return (iface->powered != NULL) ? iface->powered(self) : TRUE;
+}
+
+/* the screen or state changed: a block tells the windows open on it, a host its own */
+static void
+notify_changed(
+	CraftComputer *self
+){
+	if (self->host != NULL)
+	{
+		CraftComputerHostInterface *iface = CRAFT_COMPUTER_HOST_GET_IFACE(self->host);
+
+		if (iface->changed != NULL)
+			iface->changed(self->host);
+		return;
+	}
+	notify_changed(self);
 }
 
 /* ── the runtime interface ───────────────────────────────────────────── */
@@ -351,7 +459,7 @@ run(
 		stop_vm(self);
 		self->on = self->reboot;
 		self->reboot = FALSE;
-		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		notify_changed(self);
 		return;
 	}
 	if (status == CRAFT_COMPUTER_VM_WAITING)
@@ -366,7 +474,7 @@ run(
 		term_line(self, message != NULL ? message : "the program failed");
 	stop_vm(self);
 	self->on = FALSE;
-	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	notify_changed(self);
 }
 
 /*
@@ -441,7 +549,7 @@ boot(
 	{
 		term_line(self, error->message);
 		self->on = FALSE;
-		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		notify_changed(self);
 		return;
 	}
 	if (!craft_computer_vm_boot(self->vm, self, bios, &error))
@@ -449,7 +557,7 @@ boot(
 		term_line(self, error->message);
 		stop_vm(self);
 		self->on = FALSE;
-		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		notify_changed(self);
 		return;
 	}
 	run(self, NULL);
@@ -501,7 +609,7 @@ craft_computer_tick(
 		if (self->screen_dirty)
 		{
 			self->screen_dirty = FALSE;
-			craft_block_entity_changed(entity);
+			notify_changed(self);
 		}
 		return;
 	}
@@ -563,7 +671,7 @@ craft_computer_tick(
 	if (self->screen_dirty)
 	{
 		self->screen_dirty = FALSE;
-		craft_block_entity_changed(entity);
+		notify_changed(self);
 	}
 }
 
@@ -799,6 +907,15 @@ craft_computer_peripheral_call(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no peripheral there");
 		return NULL;
 	}
+	/* 1. the peripheral's own methods (a monitor, a disk drive, a speaker) */
+	{
+		gboolean handled = FALSE;
+		GVariant *own = craft_block_entity_call(e, self, method, args, &handled, error);
+
+		if (handled)
+			return own;
+	}
+	/* 2. what every peripheral answers */
 	if (g_strcmp0(method, "getInfo") == 0)
 	{
 		g_autoptr(GVariant) props = g_variant_ref_sink(craft_block_entity_describe(e));
@@ -1169,7 +1286,7 @@ craft_computer_set_runtime(
 	self->runtime_set = TRUE;
 	if (self->vm != NULL)
 		stop_vm(self);
-	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	notify_changed(self);
 	return TRUE;
 }
 
@@ -1201,7 +1318,7 @@ craft_computer_turn_on(
 	if (self->on)
 		return;
 	self->on = TRUE;
-	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	notify_changed(self);
 }
 
 /**
@@ -2156,7 +2273,7 @@ craft_computer_shutdown(
 	}
 	stop_vm(self);
 	self->on = reboot;
-	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	notify_changed(self);
 }
 
 /* ── the host API: peripherals ───────────────────────────────────────── */
@@ -2184,6 +2301,9 @@ craft_computer_peripheral(
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
 	if (self->ctx == NULL || side == NULL)
 		return NULL;
+	/* a carried computer reaches what its host reaches ("front" of a robot) */
+	if (self->host != NULL)
+		return craft_computer_host_peripheral(self->host, self->ctx, side);
 	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
 	for (i = 0; i < 6; i++)
 		if (g_strcmp0(side, side_names[i]) == 0)
@@ -2196,20 +2316,26 @@ craft_computer_peripheral(
  * craft_computer_peripheral_names:
  * @self: a computer (during its tick)
  *
- * Returns: (transfer full) (element-type utf8): the sides with a block
- *   entity
+ * Returns: (transfer full) (element-type utf8): the names it has a
+ *   peripheral on (sides, or its host's names)
  */
 GPtrArray *
 craft_computer_peripheral_names(
 	CraftComputer *self
 ){
-	GPtrArray *names = g_ptr_array_new();
+	GPtrArray *names = g_ptr_array_new_with_free_func(g_free);
 	guint i;
 
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), names);
+	if (self->host != NULL)
+	{
+		if (self->ctx != NULL)
+			craft_computer_host_peripheral_names(self->host, self->ctx, names);
+		return names;
+	}
 	for (i = 0; i < 6; i++)
 		if (craft_computer_peripheral(self, side_names[i]) != NULL)
-			g_ptr_array_add(names, (gpointer)side_names[i]);
+			g_ptr_array_add(names, g_strdup(side_names[i]));
 	return names;
 }
 
@@ -2224,6 +2350,78 @@ craft_computer_get_items(
 	CraftComputer *self
 ){
 	return self->items;
+}
+
+/**
+ * craft_computer_set_host:
+ * @self: a computer
+ * @host: (nullable) (transfer none): what carries it, or %NULL for a
+ *   computer placed as a block
+ *
+ * The host must outlive its computer or clear itself first.
+ */
+void
+craft_computer_set_host(
+	CraftComputer     *self,
+	CraftComputerHost *host
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	g_return_if_fail(host == NULL || CRAFT_IS_COMPUTER_HOST(host));
+	self->host = host;
+}
+
+/**
+ * craft_computer_get_host:
+ * @self: a computer
+ *
+ * Returns: (transfer none) (nullable): what carries it
+ */
+CraftComputerHost *
+craft_computer_get_host(
+	CraftComputer *self
+){
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	return self->host;
+}
+
+/**
+ * craft_computer_get_position:
+ * @self: a computer
+ * @x: (out): block x
+ * @y: (out): block y
+ * @z: (out): block z
+ *
+ * Where it is: its block, or where its host is.
+ */
+void
+craft_computer_get_position(
+	CraftComputer *self,
+	gint          *x,
+	gint          *y,
+	gint          *z
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	if (self->host != NULL)
+		craft_computer_host_get_position(self->host, x, y, z);
+	else
+		craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), x, y, z);
+}
+
+/**
+ * craft_computer_tick_hosted:
+ * @self: a computer with a host
+ * @ctx: the tick of the region its host is in
+ *
+ * Runs one tick of a carried computer (a placed one is ticked as a
+ * block entity).
+ */
+void
+craft_computer_tick_hosted(
+	CraftComputer   *self,
+	CraftEntityTick *ctx
+){
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	craft_block_entity_tick(CRAFT_BLOCK_ENTITY(self), ctx);
 }
 
 /* ── the host API: modems and http ───────────────────────────────────── */
@@ -2298,7 +2496,7 @@ craft_computer_modem_transmit(
 	    channel > 65535 || reply > 65535 || self->transmits >= TRANSMITS_PER_TICK)
 		return FALSE;
 	self->transmits++;
-	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &pos[0], &pos[1], &pos[2]);
+	craft_computer_get_position(self, &pos[0], &pos[1], &pos[2]);
 	craft_computer_net_transmit(self->ctx->server, self->id, pos, channel, reply, message);
 	return TRUE;
 }

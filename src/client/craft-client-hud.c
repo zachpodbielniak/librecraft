@@ -407,6 +407,33 @@ machine_lines(
 	return keys;
 }
 
+/*
+ * machine_buttons:
+ *
+ * The window's buttons (0.39): `button:<n>:<id>` properties whose value
+ * is the label, in order of their keys.
+ */
+static GPtrArray *
+machine_buttons(
+	CraftClient *self
+){
+	GPtrArray *keys = g_ptr_array_new_with_free_func(g_free);
+	GVariantIter iter;
+	const gchar *key;
+
+	if (self->container_props == NULL)
+		return keys;
+	g_variant_iter_init(&iter, self->container_props);
+	while (g_variant_iter_next(&iter, "{&sv}", &key, NULL))
+		if (g_str_has_prefix(key, "button:") && strchr(key + 7, ':') != NULL)
+			g_ptr_array_add(keys, g_strdup(key));
+	g_ptr_array_sort_values(keys, (GCompareFunc)g_strcmp0);
+	return keys;
+}
+
+/* buttons go four to a row */
+#define BUTTONS_PER_ROW (4)
+
 /* the open window is an auto-crafter's (its describe() says layout: crafter) */
 static gboolean
 is_crafter_window(
@@ -429,11 +456,68 @@ machine_rows(
 	CraftClient *self
 ){
 	g_autoptr(GPtrArray) lines = machine_lines(self);
+	g_autoptr(GPtrArray) buttons = machine_buttons(self);
+	gint button_rows = (gint)((buttons->len + BUTTONS_PER_ROW - 1) / BUTTONS_PER_ROW);
 
 	/* an auto-crafter (0.35): a 3 x 3 grid, then its bars */
 	if (is_crafter_window(self))
-		return 3 + (gint)(lines->len + 1) / 2;
-	return MAX(2, (gint)((self->container_size > 0 ? 2u : 0u) + lines->len + 1) / 2);
+		return 3 + (gint)(lines->len + 1) / 2 + button_rows;
+	return MAX(2, (gint)((self->container_size > 0 ? 2u : 0u) + lines->len + 1) / 2 + button_rows);
+}
+
+/*
+ * draw_machine_buttons:
+ *
+ * The window's buttons, four to a row from @top; a click sends the
+ * button's id (#CRAFT_PACKET_CONTAINER_ACTION).  A button whose label
+ * starts with "*" is drawn pressed (the selected mode of a robot), the
+ * star left out.
+ *
+ * Returns: the y below the last row
+ */
+static gint
+draw_machine_buttons(
+	CraftClient *self,
+	Layout      *l,
+	gint         top,
+	Vector2      mouse,
+	gint         scale
+){
+	g_autoptr(GPtrArray) buttons = machine_buttons(self);
+	gint step = l->cell + l->gap;
+	gint w = (9 * step - l->gap) / BUTTONS_PER_ROW - l->gap;
+	gint h = step - l->gap * 2;
+	gint y = top;
+	guint i;
+
+	for (i = 0; i < buttons->len; i++)
+	{
+		const gchar *key = g_ptr_array_index(buttons, i);
+		const gchar *id = strchr(key + 7, ':') + 1;
+		const gchar *label = "";
+		gint x = l->x0 + (gint)(i % BUTTONS_PER_ROW) * (w + l->gap);
+		Rectangle r;
+		gboolean on;
+		gboolean over;
+
+		if (i > 0 && i % BUTTONS_PER_ROW == 0)
+			y += step;
+		g_variant_lookup(self->container_props, key, "&s", &label);
+		on = (*label == '*');
+		if (on)
+			label++;
+		r = (Rectangle){ (gfloat)x, (gfloat)y, (gfloat)w, (gfloat)h };
+		over = CheckCollisionPointRec(mouse, r);
+		DrawRectangleRec(r, on ? (Color){ 214, 156, 46, 255 } : over ? (Color){ 96, 96, 104, 255 } : (Color){ 70, 70, 74, 255 });
+		DrawRectangleLinesEx(r, (gfloat)scale, (Color){ 30, 30, 34, 255 });
+		draw_text_shadow(label, x + (w - MeasureText(label, 8 * scale)) / 2, y + (h - 8 * scale) / 2, 8 * scale, RAYWHITE);
+		if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", id, ""));
+			craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
+		}
+	}
+	return buttons->len > 0 ? y + step : top;
 }
 
 /*
@@ -495,6 +579,7 @@ draw_machine(
 		DrawRectangle(l->x0, y, (gint)(w * CLAMP(value, 0.0, 1.0)), step / 2 - l->gap, (Color){ 214, 156, 46, 255 });
 		draw_text_shadow(key + 4, l->x0 + 2 * scale, y + scale, 7 * scale, RAYWHITE);
 	}
+	draw_machine_buttons(self, l, y + l->gap, mouse, scale);
 	return hover;
 }
 

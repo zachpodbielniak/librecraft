@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (14)
+#define CRAFT_PROTOCOL_VERSION (15)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -151,6 +151,17 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_WIRES: server → client `(a(iiiiii))`: every overhead wire
  *   span between two utility poles (both ends), the whole list each time
  *   it changes and on joining (protocol 13)
+ * @CRAFT_PACKET_CONTAINER_ACTION: client → server `(ss)`: a button in the
+ *   open window was pressed: its id (from a `button:<n>:<id>` property)
+ *   and an argument (protocol 15)
+ * @CRAFT_PACKET_MONITOR: server → client `(iiiyyyqqa(uyy))`: a monitor
+ *   wall's picture: its lower corner block x, y, z, the facing (0 north,
+ *   1 east, 2 south, 3 west), its width and height in blocks, its columns
+ *   and rows, then every cell row by row (character, foreground and
+ *   background colour 0-15).  Width 0 removes the wall (protocol 15)
+ * @CRAFT_PACKET_SOUND: server → client `(sdddd)`: play a sound by name
+ *   (a file under data/sounds without its extension) at x, y, z with a
+ *   pitch (1: as recorded) (protocol 15)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -206,6 +217,9 @@ typedef enum
 	CRAFT_PACKET_ENTITY_DATA,
 	CRAFT_PACKET_CELL_FLUIDS,
 	CRAFT_PACKET_WIRES,
+	CRAFT_PACKET_CONTAINER_ACTION,
+	CRAFT_PACKET_MONITOR,
+	CRAFT_PACKET_SOUND,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

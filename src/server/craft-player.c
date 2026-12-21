@@ -1574,6 +1574,36 @@ craft_player_handle(
 				craft_computer_input(CRAFT_COMPUTER(be), kind, value);
 			return TRUE;
 		}
+	case CRAFT_PACKET_CONTAINER_ACTION:
+		{
+			const gchar *id;
+			const gchar *arg;
+			CraftBlockEntity *be = craft_session_container(region, s);
+
+			g_variant_get(body, "(&s&s)", &id, &arg);
+			/* Fix: CWE-20 - ids and arguments are short words; anything else is not from a button */
+			if (s->dead || strlen(id) > 64 || strlen(arg) > 256 || !g_utf8_validate(arg, -1, NULL))
+				return TRUE;
+			if (be != NULL)
+				craft_block_entity_action(be, id, arg);
+			else if (s->container_open && s->container_vehicle != 0)
+			{
+				/* an entity's window (a robot's panel): the entity in this region with that id */
+				guint ei;
+
+				for (ei = 0; ei < region->entities->len; ei++)
+				{
+					CraftEntity *e = g_ptr_array_index(region->entities, ei);
+
+					if (craft_entity_get_id(e) == s->container_vehicle)
+					{
+						craft_entity_action(e, s, id, arg);
+						break;
+					}
+				}
+			}
+			return TRUE;
+		}
 	case CRAFT_PACKET_INTERACT:
 		{
 			gboolean sneak;

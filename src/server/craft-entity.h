@@ -61,14 +61,26 @@ struct _CraftEntityClass
 	                  CraftEntityTick  *ctx);
 	void (*describe) (CraftEntity      *self,
 	                  GVariantBuilder  *extra);
+	void (*action)   (CraftEntity      *self,
+	                  gpointer          session,
+	                  const gchar      *id,
+	                  const gchar      *arg);
 
 	/*< private >*/
-	gpointer _reserved[8];
+	gpointer _reserved[7];
 };
 
 const gchar *
 craft_entity_get_kind(
 	CraftEntity *self
+);
+
+void
+craft_entity_action(
+	CraftEntity *self,
+	gpointer     session,
+	const gchar *id,
+	const gchar *arg
 );
 
 guint

@@ -367,6 +367,64 @@ craft_block_entity_changed(
 	g_signal_emit(self, signals[SIGNAL_CHANGED], 0);
 }
 
+/**
+ * craft_block_entity_call:
+ * @self: a block entity a computer reaches as a peripheral
+ * @computer: (type CraftComputer): the computer calling (during its tick)
+ * @method: the method's name
+ * @args: (nullable): its argument (a tuple, or one value)
+ * @handled: (out): whether @self knows @method; when not, the computer
+ *   tries the methods every peripheral has (getInfo, getItems, ...)
+ * @error: return location for a #GError
+ *
+ * A peripheral's own methods: a monitor's write(), a disk drive's
+ * getDiskId().  Block entities without any leave @handled %FALSE.
+ *
+ * Returns: (transfer full) (nullable): the result
+ */
+GVariant *
+craft_block_entity_call(
+	CraftBlockEntity *self,
+	gpointer          computer,
+	const gchar      *method,
+	GVariant         *args,
+	gboolean         *handled,
+	GError          **error
+){
+	CraftBlockEntityClass *klass;
+
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
+	g_return_val_if_fail(handled != NULL, NULL);
+	*handled = FALSE;
+	klass = CRAFT_BLOCK_ENTITY_GET_CLASS(self);
+	if (klass->call == NULL)
+		return NULL;
+	return klass->call(self, computer, method, args, handled, error);
+}
+
+/**
+ * craft_block_entity_action:
+ * @self: a block entity with its window open
+ * @id: the button pressed (a `button:<n>:<id>` property's id)
+ * @arg: what came with it (often "")
+ *
+ * A button in its window was pressed (#CRAFT_PACKET_CONTAINER_ACTION).
+ * Called on the thread ticking its region.
+ */
+void
+craft_block_entity_action(
+	CraftBlockEntity *self,
+	const gchar      *id,
+	const gchar      *arg
+){
+	CraftBlockEntityClass *klass;
+
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	klass = CRAFT_BLOCK_ENTITY_GET_CLASS(self);
+	if (klass->action != NULL && id != NULL)
+		klass->action(self, id, arg != NULL ? arg : "");
+}
+
 /* ── chests ──────────────────────────────────────────────────────────── */
 
 struct _CraftChest

@@ -128,6 +128,76 @@ craft_computer_vm_crispy_new(
 	const gchar *include_dir
 );
 
+/* ── hosts: what a computer lives in ─────────────────────────────────── */
+
+#define CRAFT_TYPE_COMPUTER_HOST (craft_computer_host_get_type())
+G_DECLARE_INTERFACE(CraftComputerHost, craft_computer_host, CRAFT, COMPUTER_HOST, GObject)
+
+/**
+ * CraftComputerHostInterface:
+ * @g_iface: the parent interface
+ * @get_position: where the computer is now (the block a robot stands in,
+ *   the player carrying a pocket computer)
+ * @peripheral: the block entity a program reaches by @name ("front",
+ *   "left" for a robot; %NULL: none); called during the computer's tick
+ * @peripheral_names: (nullable): adds the names it has peripherals on to
+ *   @names (owned strings)
+ * @powered: whether the computer may run now (a robot's battery, a
+ *   pocket computer's charge)
+ * @changed: (nullable): the screen or state changed (whoever looks at it
+ *   is told)
+ *
+ * A computer placed as a block is its own host.  A computer carried by
+ * something else (a robot, a pocket computer in a player's inventory) is
+ * given a host with craft_computer_set_host(): the host answers where it
+ * is and what is next to it, and the computer keeps running the same
+ * programs, files and modem.
+ */
+struct _CraftComputerHostInterface
+{
+	GTypeInterface g_iface;
+
+	void              (*get_position)     (CraftComputerHost *self,
+	                                       gint              *x,
+	                                       gint              *y,
+	                                       gint              *z);
+	CraftBlockEntity *(*peripheral)       (CraftComputerHost *self,
+	                                       CraftEntityTick   *ctx,
+	                                       const gchar       *name);
+	void              (*peripheral_names) (CraftComputerHost *self,
+	                                       CraftEntityTick   *ctx,
+	                                       GPtrArray         *names);
+	gboolean          (*powered)          (CraftComputerHost *self);
+	void              (*changed)          (CraftComputerHost *self);
+};
+
+void
+craft_computer_host_get_position(
+	CraftComputerHost *self,
+	gint              *x,
+	gint              *y,
+	gint              *z
+);
+
+CraftBlockEntity *
+craft_computer_host_peripheral(
+	CraftComputerHost *self,
+	CraftEntityTick   *ctx,
+	const gchar       *name
+);
+
+void
+craft_computer_host_peripheral_names(
+	CraftComputerHost *self,
+	CraftEntityTick   *ctx,
+	GPtrArray         *names
+);
+
+gboolean
+craft_computer_host_powered(
+	CraftComputerHost *self
+);
+
 /* ── the computer ────────────────────────────────────────────────────── */
 
 #define CRAFT_TYPE_COMPUTER (craft_computer_get_type())
@@ -427,6 +497,31 @@ craft_computer_new(
 CraftItemRegistry *
 craft_computer_get_items(
 	CraftComputer *self
+);
+
+void
+craft_computer_set_host(
+	CraftComputer     *self,
+	CraftComputerHost *host
+);
+
+CraftComputerHost *
+craft_computer_get_host(
+	CraftComputer *self
+);
+
+void
+craft_computer_get_position(
+	CraftComputer *self,
+	gint          *x,
+	gint          *y,
+	gint          *z
+);
+
+void
+craft_computer_tick_hosted(
+	CraftComputer   *self,
+	CraftEntityTick *ctx
 );
 
 gboolean

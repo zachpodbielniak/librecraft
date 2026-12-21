@@ -142,7 +142,7 @@ Programmable in Lua; they read and switch neighbouring machines. See [[file:../c
 | item | — | an item on the ground; picked up within 2 blocks after half a second; despawns after five minutes | — |
 | primed TNT | — | falls, flashes, explodes after its fuse (power 4) | — |
 
-Mobs step up single blocks, so they climb terrain without jumping. Monsters spawn in the dark (at night under the sky, or anywhere without sky, away from light sources) 24 to 40 blocks from a player, up to eight per player in a region; animals spawn on grass in daylight, up to six per player. Hostile mobs with no player within 128 blocks despawn. Players attack the entity under the crosshair (4.5 blocks) with left click; the held tool's damage applies.
+Mobs step up single blocks, so they climb terrain without jumping. Monsters spawn in the dark (at night under the sky, or anywhere without sky, away from light sources) 24 to 40 blocks from a player, up to eight per player in a region; animals spawn on grass in daylight, up to six per player. Hostile mobs with no player within 128 blocks despawn (a spectator counts: one watching keeps them, since 0.34), and all of them on peaceful. Players attack the entity under the crosshair (4.5 blocks) with left click; the held tool's damage applies.
 
 * Explosions and collapse
 :PROPERTIES:

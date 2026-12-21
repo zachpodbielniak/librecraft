@@ -51,6 +51,13 @@ GENCONFIG_OBJECTS := $(OBJDIR)/genconfig/tools/craft-genconfig.o \
 
 TEST_SOURCES := $(sort $(wildcard tests/test-*.c))
 TEST_BINS    := $(patsubst tests/%.c,$(OUTDIR)/tests/%,$(TEST_SOURCES))
+# client tests (0.34) render scenes in a window: they run under the private
+# X server of libregnum's build-aux/xrun.sh, never the user's display
+ifeq ($(CLIENT),1)
+CLIENT_TEST_SOURCES := $(sort $(wildcard tests/client/test-*.c))
+CLIENT_TEST_BINS    := $(patsubst tests/%.c,$(OUTDIR)/tests/%,$(CLIENT_TEST_SOURCES))
+endif
+XRUN := $(LIBREGNUM_DIR)/build-aux/xrun.sh
 
 GEN_VERSION_H := $(OUTDIR)/include/craft-version.h
 GEN_CONFIG_H  := $(OUTDIR)/include/craft-default-config.h
@@ -196,11 +203,16 @@ $(EDITOR_MOD): $(EDITOR_OBJECTS) $(CLIENT_LIB_SHARED) $(LIB_SHARED)
 # ── tests ───────────────────────────────────────────────────────────────────
 
 .PHONY: tests  ## Build and run the hermetic test suite
-tests: deps lib $(TEST_BINS)
+tests: deps lib $(TEST_BINS) $(CLIENT_TEST_BINS)
 	@failed=0; for t in $(TEST_BINS); do \
 		echo "  TEST    $$(basename $$t)"; \
 		LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data CRAFT_TEST_SOURCE_DIR=$(PROJECT_ROOT) LIBRECRAFT_CONFIG=/nonexistent/config.yaml \
 			G_DEBUG=fatal-criticals $$t -q || failed=1; \
+	done; \
+	for t in $(CLIENT_TEST_BINS); do \
+		echo "  TEST    $$(basename $$t) (client, private X server)"; \
+		LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data CRAFT_TEST_SOURCE_DIR=$(PROJECT_ROOT) LIBRECRAFT_CONFIG=/nonexistent/config.yaml \
+			SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null $(XRUN) $$t -q || failed=1; \
 	done; \
 	if [ $$failed -ne 0 ]; then echo "tests: FAILED"; exit 1; fi; echo "tests: all passed"
 

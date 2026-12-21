@@ -53,8 +53,11 @@ G_BEGIN_DECLS
  * 13. the Deep (0.31): networks.yaml lists the portal blocks among the
  *    power nodes (`portals:`), which join lines between the worlds; the
  *    Deep itself is a band of the same regions.
+ * 14. lasting vehicle ids (0.34): vehicles.yaml gives every vehicle a
+ *    `uid`, a hitched trailer its tug's (`towed-by`) and a lit light tower
+ *    `lights: true`, so hitches and lights survive a restart.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (13)
+#define CRAFT_WORLD_FORMAT_VERSION (14)
 
 /**
  * CraftWorldUpgradeContext:

@@ -44,6 +44,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 11 | 0.27.0 | =networks.yaml=: every pipeline and high-voltage line block, the devices at their ends and chunk loaders (the converter lists the =hv_line= blocks found in the region files) |
 | 12 | 0.30.0 | =vehicles.yaml=: every vehicle with its position, heading, fuel, health and cargo by item name; nothing to convert (no vehicles existed) |
 | 13 | 0.31.0 | =networks.yaml= gains =portals:= (the portal blocks among the power nodes, which join lines between worlds); the Deep is a band of the same =regions/=; nothing to convert |
+| 14 | 0.34.0 | =vehicles.yaml= gains each vehicle's =uid=, a hitched trailer's =towed-by= (its tug's uid) and a lit light tower's =lights: true=; nothing to convert (older vehicles get a new uid, unhitched, dark) |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

@@ -316,8 +316,9 @@ craft_mob_real_tick(
 
 	if (klass->hostile)
 	{
+		/* despawn with nobody near: spectators count as somebody (0.34) */
 		if (craft_entity_tick_get_difficulty(ctx) == CRAFT_DIFFICULTY_PEACEFUL ||
-		    !craft_entity_tick_find_player(ctx, pos, DESPAWN_RANGE, NULL, NULL))
+		    !craft_entity_tick_anyone_near(ctx, pos, DESPAWN_RANGE))
 		{
 			craft_entity_remove(entity);
 			return;

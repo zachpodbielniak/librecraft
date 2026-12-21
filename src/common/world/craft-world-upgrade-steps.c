@@ -795,6 +795,27 @@ upgrade_12_to_13(
 	return TRUE;
 }
 
+/* ── format 13 → 14 ──────────────────────────────────────────────────── */
+
+/*
+ * upgrade_13_to_14:
+ *
+ * Format 14 (0.34) adds optional keys to vehicles.yaml (uid, towed-by,
+ * lights); a vehicle without them gets a new id, unhitched and dark, which
+ * is what it was.  Nothing to convert.
+ */
+static gboolean
+upgrade_13_to_14(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -830,4 +851,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_11_to_12, NULL, NULL);
 	craft_world_upgrader_add_step(self, 12, "make room for the Deep and its portals (nothing to convert)",
 	                              upgrade_12_to_13, NULL, NULL);
+	craft_world_upgrader_add_step(self, 13, "keep vehicles' ids, hitches and lights (nothing to convert)",
+	                              upgrade_13_to_14, NULL, NULL);
 }

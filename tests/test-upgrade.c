@@ -890,7 +890,7 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 13"));   /* up the whole chain */
+	g_assert_nonnull(strstr(text, "format: 14"));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
@@ -972,7 +972,7 @@ test_hostile_networks(void)
 	rm_rf(root);
 }
 
-/* format 11 (0.27): opens as format 13, with no vehicles */
+/* format 11 (0.27): opens as format 14, with no vehicles */
 static void
 test_real_v11_world(void)
 {
@@ -994,7 +994,7 @@ test_real_v11_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 13"));
+	g_assert_nonnull(strstr(text, "format: 14"));
 	g_clear_pointer(&text, g_free);
 	/* saved with the world: an empty list */
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
@@ -1002,7 +1002,7 @@ test_real_v11_world(void)
 	rm_rf(root);
 }
 
-/* format 12 (0.30): opens as format 13; networks.yaml's portals are read
+/* format 12 (0.30): opens as format 14; networks.yaml's portals are read
  * (a good one kept, a malformed and an out-of-range one dropped) and
  * written back under portals: at the next save */
 static void
@@ -1029,12 +1029,51 @@ test_real_v12_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 13"));
+	g_assert_nonnull(strstr(text, "format: 14"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(networks, &text, NULL, NULL));
 	g_test_message("%s", text);
 	g_assert_nonnull(strstr(text, "portals:\n  - [3001, 70, 3000]"));
 	g_assert_null(strstr(text, "99999999"));
+	rm_rf(root);
+}
+
+/* format 13 (0.31): opens as format 14; its vehicles (no uid, towed-by or
+ * lights) come back unhitched and dark, and are written back with a uid;
+ * a hostile uid or tug is ignored */
+static void
+test_real_v13_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v13w", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *vehicles = g_build_filename(world, "vehicles.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 13\nname: \"v13w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-18T00:00:00Z\"\nversion: \"0.31.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "networks.yaml", "power:\n  []\npipe:\n  []\nportals:\n  []\n");
+	write_file(world, "vehicles.yaml",
+	           "vehicles:\n"
+	           "  - { kind: light_tower, pos: [4000.5, 70, 4000.5], yaw: 0, fuel: 100, health: 80, uid: -5, towed-by: x, lights: maybe }\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "format: 14"));
+	g_clear_pointer(&text, g_free);
+	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
+	g_test_message("%s", text);
+	g_assert_nonnull(strstr(text, "kind: \"light_tower\""));
+	g_assert_nonnull(strstr(text, "    uid: "));
+	g_assert_null(strstr(text, "towed-by"));
+	g_assert_null(strstr(text, "lights: true"));
+	g_assert_null(strstr(text, "uid: -5"));
 	rm_rf(root);
 }
 
@@ -1158,5 +1197,6 @@ main(
 	g_test_add_func("/upgrade/real-v11-world", test_real_v11_world);
 	g_test_add_func("/upgrade/hostile-vehicles", test_hostile_vehicles);
 	g_test_add_func("/upgrade/real-v12-world", test_real_v12_world);
+	g_test_add_func("/upgrade/real-v13-world", test_real_v13_world);
 	return g_test_run();
 }

@@ -1354,6 +1354,46 @@ newest_vehicle(
 	return best;
 }
 
+/*
+ * a spectator keeps monsters (0.34): a zombie summoned next to a player
+ * who is only watching is still there a few seconds later (they used to
+ * despawn at once: nobody "near" counted spectators); peaceful still
+ * clears it
+ */
+static void
+test_spectator_keeps_mobs(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint before;
+	guint zombie = 0;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	(void)data;
+	command(w, "/difficulty normal");
+	command(w, "/gamemode spectator Hero");
+	bot_pump(b, 200);
+	before = g_hash_table_size(b->entities);
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon zombie %.1f 65 %.1f", w->x + 3.5, w->z + 0.5);
+
+		command(w, summon);
+	}
+	BOT_WAIT(b, g_hash_table_size(b->entities) > before);
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "zombie") == 0)
+			zombie = GPOINTER_TO_UINT(k);
+	g_assert_cmpuint(zombie, !=, 0);
+	bot_pump(b, 3000);
+	g_assert_true(g_hash_table_contains(b->entities, GUINT_TO_POINTER(zombie)));
+	command(w, "/difficulty peaceful");
+	BOT_WAIT(b, !g_hash_table_contains(b->entities, GUINT_TO_POINTER(zombie)));
+}
+
 /* the position the server last gave an entity, or NULL */
 static const gdouble *
 entity_pos(
@@ -1429,6 +1469,32 @@ test_towing(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", tower, TRUE));
 	BOT_WAIT(b, g_hash_table_contains(b->entity_lights, GUINT_TO_POINTER(tower)));
 
+	/* 3b. a restart (0.34): the tower comes back hitched to the truck, lit */
+	{
+		g_autoptr(GError) error = NULL;
+		GHashTableIter iter;
+		gpointer k;
+
+		bot_free(w->bot);
+		w->bot = NULL;
+		craft_server_stop(w->server, NULL);
+		g_object_unref(w->server);
+		w->server = craft_server_new(w->config, w->dir);
+		craft_server_set_owner(w->server, "Hero");
+		g_assert_true(craft_server_start(w->server, FALSE, &error));
+		g_assert_no_error(error);
+		w->bot = b = bot_join(w->server, "Hero");
+		BOT_WAIT(b, g_hash_table_size(b->entity_lights) > 0);
+		g_hash_table_iter_init(&iter, b->entity_lights);
+		g_assert_true(g_hash_table_iter_next(&iter, &k, NULL));
+		tower = GPOINTER_TO_UINT(k);
+		BOT_WAIT(b, GPOINTER_TO_UINT(g_hash_table_lookup(b->entity_towed, GUINT_TO_POINTER(tower))) != 0);
+		truck = GPOINTER_TO_UINT(g_hash_table_lookup(b->entity_towed, GUINT_TO_POINTER(tower)));
+		g_test_message("after the restart: tower %u hitched to %u, lit", tower, truck);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 0.0, 0.0, TRUE));
+		bot_pump(b, 200);
+	}
+
 	/* 4. unhitched by a use; it stays where it was */
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", tower, FALSE));
 	BOT_WAIT(b, GPOINTER_TO_UINT(g_hash_table_lookup(b->entity_towed, GUINT_TO_POINTER(tower))) == 0);
@@ -1436,9 +1502,10 @@ test_towing(
 	/* 5. a work light: set down, lit on its battery, switched off, picked up */
 	{
 		guint16 light = ITEM("work_light");
-		/* two blocks from where getting out put the player, away from the truck */
-		gint lx = (gint)floor(b->teleported[0]);
-		gint lz = (gint)floor(b->teleported[2]) + ((b->teleported[2] > z) ? 2 : -2);
+		/* two blocks north of the spawn the player stands on, away from the
+		 * truck and the tower (south of it) */
+		gint lx = (gint)floor(b->spawn[0]);
+		gint lz = (gint)floor(b->spawn[2]) - 2;
 
 		command(w, "/give Hero work_light 1");
 		BOT_WAIT(b, bot_count(b, light) == 1);
@@ -2404,6 +2471,7 @@ main(
 	g_test_add("/survival/vehicles", World, NULL, world_setup, test_vehicles, world_teardown);
 	g_test_add("/survival/deep", World, NULL, world_setup, test_deep, world_teardown);
 	g_test_add("/survival/towing", World, NULL, world_setup, test_towing, world_teardown);
+	g_test_add("/survival/spectator-keeps-mobs", World, NULL, world_setup, test_spectator_keeps_mobs, world_teardown);
 	g_test_add("/survival/modem", World, NULL, world_setup, test_modem, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

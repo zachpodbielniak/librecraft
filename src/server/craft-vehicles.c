@@ -86,6 +86,9 @@ typedef struct
 	CraftVehicleState st;
 	gdouble           health;
 	GArray           *cargo;    /* (element-type CraftItemStack) slots by index */
+	guint64           uid;      /* its lasting id (0.34) */
+	guint64           tug_uid;  /* a trailer's tug, by lasting id: hitched again when both are back */
+	gboolean          lights;   /* a light tower's lights */
 } Parked;
 
 static void
@@ -566,6 +569,7 @@ craft_vehicles_unhitch(
 		craft_vehicle_set_towing(other, 0);
 	craft_vehicle_set_towing(vehicle, 0);
 	craft_vehicle_set_towed_by(vehicle, 0);
+	craft_vehicle_set_tug_uid(vehicle, 0);
 }
 
 /**
@@ -671,6 +675,7 @@ hitch_or_unhitch(
 	}
 	craft_vehicle_set_towing(best, craft_entity_get_id(CRAFT_ENTITY(trailer)));
 	craft_vehicle_set_towed_by(trailer, craft_entity_get_id(CRAFT_ENTITY(best)));
+	craft_vehicle_set_tug_uid(trailer, craft_vehicle_get_uid(best));
 	/* the coupler drops onto the hitch */
 	pull_trailer(self, region, best);
 	sayf(s, "Hitched to the %s.", craft_vehicle_get_spec(best)->label);
@@ -1365,6 +1370,68 @@ craft_vehicles_reconcile(
 		s->airborne = FALSE;
 		send_mount(s, NULL);
 	}
+
+	/* 3. hitches by lasting id (0.34): a trailer whose tug is back (after a
+	 * restart, or both parked and returned) is hitched to it again, moved
+	 * into its tug's region when they came back into different ones; a
+	 * tug that tows another trailer now (or is far away) lets the link go */
+	{
+		g_autoptr(GHashTable) by_uid = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);   /* uid → vehicle */
+		g_autoptr(GHashTable) region_of = g_hash_table_new(g_direct_hash, g_direct_equal); /* vehicle → region */
+		g_autoptr(GPtrArray) pending = g_ptr_array_new();
+
+		for (i = 0; i < self->regions->len; i++)
+		{
+			CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+			for (j = 0; j < r->entities->len; j++)
+			{
+				CraftEntity *e = g_ptr_array_index(r->entities, j);
+				CraftVehicle *ve;
+
+				if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e))
+					continue;
+				ve = CRAFT_VEHICLE(e);
+				{
+					guint64 uid = craft_vehicle_get_uid(ve);
+
+					g_hash_table_insert(by_uid, g_memdup2(&uid, sizeof(uid)), ve);
+				}
+				g_hash_table_insert(region_of, ve, r);
+				if (craft_vehicle_get_tug_uid(ve) != 0 && craft_vehicle_get_towed_by(ve) == 0)
+					g_ptr_array_add(pending, ve);
+			}
+		}
+		for (i = 0; i < pending->len; i++)
+		{
+			CraftVehicle *trailer = g_ptr_array_index(pending, i);
+			guint64 want = craft_vehicle_get_tug_uid(trailer);
+			CraftVehicle *tug = g_hash_table_lookup(by_uid, &want);
+			CraftTickRegion *tr = g_hash_table_lookup(region_of, trailer);
+			CraftTickRegion *gr = (tug != NULL) ? g_hash_table_lookup(region_of, tug) : NULL;
+			gdouble a[3];
+			gdouble b[3];
+
+			if (tug == NULL)
+				continue;   /* not back yet: the link waits */
+			craft_entity_get_position(CRAFT_ENTITY(trailer), a);
+			craft_entity_get_position(CRAFT_ENTITY(tug), b);
+			if (craft_vehicle_get_towing(tug) != 0 || craft_vehicle_get_spec(tug)->tow <= 0.0 ||
+			    (a[0] - b[0]) * (a[0] - b[0]) + (a[2] - b[2]) * (a[2] - b[2]) > 12.0 * 12.0)
+			{
+				craft_vehicle_set_tug_uid(trailer, 0);
+				continue;
+			}
+			if (tr != gr && tr != NULL && gr != NULL)
+			{
+				g_object_ref(trailer);
+				g_ptr_array_remove(tr->entities, trailer);
+				g_ptr_array_add(gr->entities, trailer);
+			}
+			craft_vehicle_set_towing(tug, craft_entity_get_id(CRAFT_ENTITY(trailer)));
+			craft_vehicle_set_towed_by(trailer, craft_entity_get_id(CRAFT_ENTITY(tug)));
+		}
+	}
 }
 
 /* ── parking and saving (the global tick) ────────────────────────────── */
@@ -1378,6 +1445,9 @@ park_record(
 	CraftBlockEntity *cargo = craft_vehicle_get_cargo(v);
 
 	p->kind = g_strdup(craft_vehicle_get_spec(v)->name);
+	p->uid = craft_vehicle_get_uid(v);
+	p->tug_uid = craft_vehicle_get_tug_uid(v);
+	p->lights = craft_vehicle_get_lights(v);
 	craft_vehicle_get_state(v, &p->st);
 	p->st.speed = 0.0;
 	p->st.vy = 0.0;
@@ -1407,7 +1477,10 @@ unpark(
 	if (spec == NULL)
 		return NULL;
 	v = craft_vehicle_new(spec, self->items);
+	craft_vehicle_set_uid(v, p->uid);
+	craft_vehicle_set_tug_uid(v, p->tug_uid);
 	craft_vehicle_set_state(v, &p->st);
+	craft_vehicle_set_lights(v, p->lights);
 	craft_entity_set_health(CRAFT_ENTITY(v), CLAMP(p->health, 1.0, spec->health));
 	cargo = craft_vehicle_get_cargo(v);
 	if (cargo != NULL && p->cargo != NULL)
@@ -1447,13 +1520,15 @@ craft_vehicles_park(
 	}
 	craft_vehicle_set_rider(vehicle, 0, 0);
 	craft_vehicle_set_rider(vehicle, 1, 0);
-	/* a parked vehicle comes back as a new one: its hitch does not keep
-	 * (the partner left behind notices it is gone, see pull_trailer and
-	 * craft_vehicles_tug_present) */
+	/* the record keeps its lasting id, its tug's (a trailer) and its lights;
+	 * the entity ids of the hitch do not keep (a parked vehicle comes back
+	 * as a new entity: the partner left behind lets go, see pull_trailer
+	 * and craft_vehicles_tug_present, and the pair is hitched again by
+	 * craft_vehicles_reconcile() when both are back) */
+	g_ptr_array_add(self->parked, park_record(self, vehicle));
 	craft_vehicle_set_towing(vehicle, 0);
 	craft_vehicle_set_towed_by(vehicle, 0);
 	craft_vehicle_set_lights(vehicle, FALSE);
-	g_ptr_array_add(self->parked, park_record(self, vehicle));
 }
 
 /**
@@ -1535,6 +1610,12 @@ append_record(
 	quoted(text, p->kind);
 	g_string_append_printf(text, "\n    pos: [%.4f, %.4f, %.4f]\n    yaw: %.3f\n    fuel: %.1f\n    health: %.2f\n",
 	                       p->st.pos[0], p->st.pos[1], p->st.pos[2], p->st.yaw, p->st.fuel, p->health);
+	/* 0.34: its lasting id, its tug's (a hitched trailer), its lights */
+	g_string_append_printf(text, "    uid: %" G_GUINT64_FORMAT "\n", p->uid);
+	if (p->tug_uid != 0)
+		g_string_append_printf(text, "    towed-by: %" G_GUINT64_FORMAT "\n", p->tug_uid);
+	if (p->lights)
+		g_string_append(text, "    lights: true\n");
 	g_string_append(text, "    cargo:\n");
 	for (i = 0; p->cargo != NULL && i < p->cargo->len; i++)
 	{
@@ -1614,6 +1695,33 @@ member_num(
 	return (end != text && isfinite(v)) ? v : fallback;
 }
 
+/* member_uid: a lasting vehicle id: digits only, 1 .. 2^64-1; anything else 0 */
+static guint64
+member_uid(
+	YamlMapping *m,
+	const gchar *key
+){
+	YamlNode *n = yaml_mapping_get_member(m, key);
+	const gchar *text = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_SCALAR) ? yaml_node_get_scalar(n) : NULL;
+	guint64 v = 0;
+
+	if (text == NULL || !g_ascii_string_to_unsigned(text, 10, 1, G_MAXUINT64, &v, NULL))
+		return 0;
+	return v;
+}
+
+/* member_flag: true only for the word true */
+static gboolean
+member_flag(
+	YamlMapping *m,
+	const gchar *key
+){
+	YamlNode *n = yaml_mapping_get_member(m, key);
+	const gchar *text = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_SCALAR) ? yaml_node_get_scalar(n) : NULL;
+
+	return g_strcmp0(text, "true") == 0;
+}
+
 /**
  * craft_vehicles_load: (skip)
  * @self: the server
@@ -1686,6 +1794,11 @@ craft_vehicles_load(
 			parked_free(p);
 			continue;
 		}
+		/* 0.34: the lasting id, a trailer's tug, a light tower's lights (none in
+		 * older files: a new id, unhitched, off) */
+		p->uid = member_uid(m, "uid");
+		p->tug_uid = spec->trailer ? member_uid(m, "towed-by") : 0;
+		p->lights = spec->floodlights > 0 && member_flag(m, "lights");
 		p->st.yaw = fmod(member_num(m, "yaw", 0.0), 360.0);
 		p->st.fuel = CLAMP(member_num(m, "fuel", 0.0), 0.0, (gdouble)spec->tank);
 		p->st.on_ground = TRUE;

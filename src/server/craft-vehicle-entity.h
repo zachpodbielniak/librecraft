@@ -167,6 +167,28 @@ craft_vehicle_set_lights(
 	gboolean      on
 );
 
+guint64
+craft_vehicle_get_uid(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_set_uid(
+	CraftVehicle *self,
+	guint64       uid
+);
+
+guint64
+craft_vehicle_get_tug_uid(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_set_tug_uid(
+	CraftVehicle *self,
+	guint64       tug_uid
+);
+
 /* (the server's side, src/server/craft-vehicles.c) */
 CraftVehicleGround *
 craft_entity_tick_vehicle_ground(

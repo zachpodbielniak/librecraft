@@ -94,7 +94,7 @@ Trailers (0.33) have no engine and no seats: a truck or an ATV pulls them.
 5. Use it again to unhitch it where it stands.
 
 - A trailer weighs on its tug: acceleration drops by the trailer's share of the pair's mass, top speed a little less. A truck (2000 kg) with a light tower (900 kg) keeps 69 % of its acceleration; an ATV (300 kg) with one only 25 %: it gets there slowly.
-- A hitched trailer goes wherever its tug goes (between the server's regions too). It comes unhitched when either is wrecked, and when the area is left unloaded (a parked vehicle comes back unhitched).
+- A hitched trailer goes wherever its tug goes (between the server's regions too). It comes unhitched only when you unhitch it or either is wrecked: a hitch (and a light tower's lights) is kept across restarts and when the area is left unloaded, and the pair is hitched again when both are back (0.34).
 - A trailer is refuelled, repaired and broken like any vehicle; a utility trailer's cargo box opens with a sneaking use.
 
 ** The light tower

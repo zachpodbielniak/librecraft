@@ -212,6 +212,8 @@ struct _CraftVehicle
 	guint                   towing;     /* the trailer on its hitch, 0: none (0.33) */
 	guint                   towed_by;   /* a trailer's tug, 0: standing alone */
 	gboolean                lights;     /* a light tower's lights are on (and its generator runs) */
+	guint64                 uid;        /* lasting id (0.34): kept in vehicles.yaml, never 0 */
+	guint64                 tug_uid;    /* a trailer's tug's uid while hitched: survives parking and saving */
 };
 
 G_DEFINE_FINAL_TYPE(CraftVehicle, craft_vehicle, CRAFT_TYPE_ENTITY)
@@ -355,6 +357,10 @@ craft_vehicle_new(
 	g_return_val_if_fail(spec != NULL, NULL);
 	self = g_object_new(CRAFT_TYPE_VEHICLE, NULL);
 	self->spec = spec;
+	/* a lasting id for links that outlive the entity id (saves, parking) */
+	do
+		self->uid = ((guint64)g_random_int() << 32) | (guint64)g_random_int();
+	while (self->uid == 0);
 	craft_entity_set_size(CRAFT_ENTITY(self), spec->half_width, spec->height);
 	craft_entity_set_health(CRAFT_ENTITY(self), spec->health);
 	if (spec->cargo > 0 && items != NULL)
@@ -643,4 +649,67 @@ craft_vehicle_set_lights(
 		return;
 	self->lights = on;
 	craft_entity_mark_data_changed(CRAFT_ENTITY(self));
+}
+
+/**
+ * craft_vehicle_get_uid:
+ * @self: a vehicle
+ *
+ * Returns: its lasting id (kept in vehicles.yaml), never 0
+ */
+guint64
+craft_vehicle_get_uid(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), 0);
+	return self->uid;
+}
+
+/**
+ * craft_vehicle_set_uid:
+ * @self: a vehicle
+ * @uid: the lasting id it had (0 is ignored)
+ *
+ * Gives a vehicle coming back from vehicles.yaml or parking its old id.
+ */
+void
+craft_vehicle_set_uid(
+	CraftVehicle *self,
+	guint64       uid
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	if (uid != 0)
+		self->uid = uid;
+}
+
+/**
+ * craft_vehicle_get_tug_uid:
+ * @self: a trailer
+ *
+ * Returns: the lasting id of the vehicle it is hitched to (also while that
+ *   one is parked or not yet loaded), 0 when unhitched
+ */
+guint64
+craft_vehicle_get_tug_uid(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), 0);
+	return self->tug_uid;
+}
+
+/**
+ * craft_vehicle_set_tug_uid:
+ * @self: a trailer
+ * @tug_uid: its tug's lasting id, 0 when unhitched
+ *
+ * Records the hitch by lasting id, so it comes back after a restart or
+ * parking (craft_vehicles_reconcile() links the pair again).
+ */
+void
+craft_vehicle_set_tug_uid(
+	CraftVehicle *self,
+	guint64       tug_uid
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	self->tug_uid = tug_uid;
 }

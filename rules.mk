@@ -68,6 +68,7 @@ $(OBJDIR)/genconfig/%.o: %.c $(BUILD_FLAGS_STAMP) $(GEN_VERSION_H) | $(OBJ_DIRS_
 $(OUTDIR)/tests/%: tests/%.c $(LIB_SHARED) $(if $(filter 1,$(CLIENT)),$(CLIENT_LIB_SHARED)) \
 		$(BUILD_FLAGS_STAMP) $(GENERATED_HEADERS) | $(OBJ_DIRS_STAMP)
 	@echo "  CCLD    $<"
+	@mkdir -p $(@D)
 	@$(CC) $(BIN_CFLAGS) -DLIBRECRAFT_COMPILATION -Itests -MMD -MP \
 		-DCRAFT_TEST_SRCDIR=\"$(PROJECT_ROOT)\" $< -o $@ \
 		-Wl,-rpath,'$(abspath $(OUTDIR))' -L$(OUTDIR) \

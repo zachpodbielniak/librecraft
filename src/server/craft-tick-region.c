@@ -912,6 +912,41 @@ craft_entity_tick_find_player(
 }
 
 /**
+ * craft_entity_tick_anyone_near:
+ * @ctx: the region's tick context
+ * @pos: (array fixed-size=3): a position
+ * @range: blocks
+ *
+ * Whether any player at all (spectators included, not the dead) is within
+ * @range: what keeps a monster from despawning.  A spectator is not a
+ * target (craft_entity_tick_find_player() skips them) but still someone
+ * watching: before 0.34 a world seen only by a spectator lost every monster
+ * at once.
+ *
+ * Returns: whether someone is within @range
+ */
+gboolean
+craft_entity_tick_anyone_near(
+	CraftEntityTick *ctx,
+	const gdouble   *pos,
+	gdouble          range
+){
+	guint i;
+
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+		gdouble dx = s->pos[0] - pos[0];
+		gdouble dy = s->pos[1] - pos[1];
+		gdouble dz = s->pos[2] - pos[2];
+
+		if (!s->dead && s->kick == NULL && dx * dx + dy * dy + dz * dz <= range * range)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/**
  * craft_entity_tick_hurt_player:
  * @ctx: a tick context
  * @player: a player id

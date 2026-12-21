@@ -246,6 +246,13 @@ craft_entity_tick_get_items(
 );
 
 gboolean
+craft_entity_tick_anyone_near(
+	CraftEntityTick *ctx,
+	const gdouble   *pos,
+	gdouble          range
+);
+
+gboolean
 craft_entity_tick_find_player(
 	CraftEntityTick *ctx,
 	const gdouble   *pos,

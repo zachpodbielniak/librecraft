@@ -305,6 +305,8 @@ draw_fluid_view(
 
 #define SLOT_OUTPUT_ID (45)
 #define SLOT_CONTAINER (200)
+
+static gboolean is_robot_window (CraftClient *self);
 #define PALETTE_COLS   (9)
 #define PALETTE_ROWS   (5)
 
@@ -315,6 +317,8 @@ typedef struct
 	gint x0;
 	gint y0;
 } Layout;
+
+static gint draw_robot (CraftClient *self, Layout *l, gint top, Vector2 mouse, gint scale);
 
 static void
 slot_rect(
@@ -662,6 +666,8 @@ draw_container(
 
 	if (g_strcmp0(self->container_kind, "trade_stall") == 0)
 		return draw_trader(self, l, top, mouse, scale);
+	if (is_robot_window(self))
+		return draw_robot(self, l, top, mouse, scale);
 	if (g_strcmp0(self->container_kind, "chest") != 0 && g_strcmp0(self->container_kind, "furnace") != 0)
 		return draw_machine(self, l, top, mouse, scale);
 	if (g_strcmp0(self->container_kind, "chest") == 0)
@@ -715,26 +721,31 @@ draw_container(
  * A computer's screen: 51 x 19 characters on a fixed grid, the cursor as
  * a block, a frame around, and how to leave.
  */
+/*
+ * draw_terminal_box:
+ *
+ * A computer's screen, @size pixels a character high, its top left at
+ * x0, y0 (the frame around it outside that), with @footer under it.
+ */
 static void
-draw_terminal(
-	CraftClient *self
+draw_terminal_box(
+	CraftClient *self,
+	gint         x0,
+	gint         y0,
+	gint         size,
+	const gchar *footer
 ){
 	gint scale = gui_scale(self);
-	gint size = 9 * scale;
 	gint cw = (gint)(size * 0.62f) + 1;
 	gint ch = size + scale;
 	gint w = CRAFT_TERM_WIDTH * cw;
 	gint h = CRAFT_TERM_HEIGHT * ch;
-	gint x0 = (self->width - w) / 2;
-	gint y0 = (self->height - h) / 2;
 	g_autoptr(GVariant) lines = NULL;
 	gint cx = 0;
 	gint cy = 0;
 	gboolean on = FALSE;
-	gsize n = 0;
 	gsize row;
 
-	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 140 });
 	DrawRectangle(x0 - 8 * scale, y0 - 8 * scale, w + 16 * scale, h + 24 * scale, (Color){ 196, 199, 201, 255 });
 	DrawRectangle(x0 - 2 * scale, y0 - 2 * scale, w + 4 * scale, h + 4 * scale, (Color){ 16, 18, 20, 255 });
 	if (self->container_props != NULL)
@@ -759,14 +770,97 @@ draw_terminal(
 			if (one[0] != ' ')
 				DrawText(one, x0 + col * cw, y0 + (gint)row * ch, size, (Color){ 220, 230, 220, 255 });
 		}
-		n++;
 	}
 	/* the cursor blinks */
 	if (on && cx >= 0 && cx < CRAFT_TERM_WIDTH && cy >= 0 && cy < CRAFT_TERM_HEIGHT && ((gint)(GetTime() * 2.0)) % 2 == 0)
 		DrawRectangle(x0 + cx * cw, y0 + cy * ch + size - 2 * scale, cw, 2 * scale, (Color){ 220, 230, 220, 255 });
-	draw_text_shadow(on ? "Esc leaves  Ctrl+T stops a program  Ctrl+R reboots" : "Off: press a key to start  Esc leaves",
+	draw_text_shadow(footer != NULL ? footer
+	                 : on ? "Esc leaves  Ctrl+T stops a program  Ctrl+R reboots" : "Off: press a key to start  Esc leaves",
 	                 x0, y0 + h + 4 * scale, 8 * scale, (Color){ 40, 40, 44, 255 });
-	(void)n;
+}
+
+static void
+draw_terminal(
+	CraftClient *self
+){
+	gint scale = gui_scale(self);
+	gint size = 9 * scale;
+	gint cw = (gint)(size * 0.62f) + 1;
+	gint ch = size + scale;
+
+	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 140 });
+	draw_terminal_box(self, (self->width - CRAFT_TERM_WIDTH * cw) / 2, (self->height - CRAFT_TERM_HEIGHT * ch) / 2, size,
+	                  NULL);
+}
+
+/* the open window is a robot's panel (0.40: a computer window, layout robot) */
+static gboolean
+is_robot_window(
+	CraftClient *self
+){
+	const gchar *layout = NULL;
+
+	return g_strcmp0(self->container_kind, "computer") == 0 && self->container_props != NULL &&
+	       g_variant_lookup(self->container_props, "layout", "&s", &layout) && g_strcmp0(layout, "robot") == 0;
+}
+
+/* a robot panel's rows: cargo (rows of 8), its tool/upgrade/disk row, the buttons */
+static gint
+robot_rows(
+	CraftClient *self
+){
+	g_autoptr(GPtrArray) buttons = machine_buttons(self);
+	guint cargo = 16;
+
+	g_variant_lookup(self->container_props, "slots-cargo", "u", &cargo);
+	return (gint)((cargo + 7) / 8) + 2 + (gint)((buttons->len + BUTTONS_PER_ROW - 1) / BUTTONS_PER_ROW);
+}
+
+/*
+ * draw_robot:
+ *
+ * A robot's panel (0.40) above the player's inventory: its cargo, then
+ * its tool, upgrades and disk (labelled), then its mode buttons (the
+ * selected one lit) and start, stop and reboot.  Its screen, the debug
+ * terminal, is drawn beside the panel by craft_client_draw_inventory().
+ *
+ * Returns: the hovered container slot (200 + n), or -1
+ */
+static gint
+draw_robot(
+	CraftClient *self,
+	Layout      *l,
+	gint         top,
+	Vector2      mouse,
+	gint         scale
+){
+	gint step = l->cell + l->gap;
+	guint cargo = 16;
+	guint i;
+	gint y;
+	gint hover = -1;
+
+	g_variant_lookup(self->container_props, "slots-cargo", "u", &cargo);
+	cargo = MIN(cargo, self->container_size);
+	for (i = 0; i < cargo; i++)
+		if (draw_slot(self, &self->container[i], l->x0 + (gint)(i % 8) * step, top + (gint)(i / 8) * step, l->cell, mouse,
+		              scale))
+			hover = SLOT_CONTAINER + (gint)i;
+	y = top + (gint)((cargo + 7) / 8) * step + l->gap * 2;
+	/* the tool, upgrade and disk slots, two columns apart, each with its name beside it */
+	for (i = cargo; i < self->container_size && i - cargo < 4; i++)
+	{
+		gint x = l->x0 + (gint)(i - cargo) * 2 * step;
+
+		if (draw_slot(self, &self->container[i], x, y, l->cell, mouse, scale))
+			hover = SLOT_CONTAINER + (gint)i;
+		/* named inside while empty: the first is its tool, the last its disk, the rest upgrades */
+		if (craft_item_stack_is_empty(&self->container[i]))
+			DrawText(i == cargo ? "tool" : i + 1 == self->container_size ? "disk" : "upgr", x + scale, y + l->cell / 3,
+			         5 * scale, (Color){ 40, 40, 44, 255 });
+	}
+	draw_machine_buttons(self, l, y + step + l->gap * 2, mouse, scale);
+	return hover;
 }
 
 void
@@ -782,7 +876,7 @@ craft_client_draw_inventory(
 	guint slot;
 	gboolean creative = (self->mode == CRAFT_GAME_MODE_CREATIVE);
 
-	if (g_strcmp0(self->container_kind, "computer") == 0)
+	if (g_strcmp0(self->container_kind, "computer") == 0 && !is_robot_window(self))
 	{
 		draw_terminal(self);
 		return;
@@ -792,12 +886,37 @@ craft_client_draw_inventory(
 	step = l.cell + l.gap;
 	l.x0 = (self->width - 9 * step) / 2;
 	l.y0 = self->height / 2 - (creative ? 0 : step);
+	/* a robot's panel (0.40): its screen on the left, the panel on the right */
+	if (is_robot_window(self))
+	{
+		/* the screen as large as fits beside the panel (at most a computer's size) */
+		gint room = self->width - (9 * step + 12 * scale) - 48 * scale;
+		gint size = CLAMP((gint)((gdouble)room / CRAFT_TERM_WIDTH / 0.62) - 1, 6 * scale, 9 * scale);
+		gint tw = CRAFT_TERM_WIDTH * ((gint)(size * 0.62f) + 1);
+		gint th = CRAFT_TERM_HEIGHT * (size + scale);
+		gint total = tw + 16 * scale + 9 * step + 12 * scale;
+		gint left = MAX(8 * scale, (self->width - total) / 2);
+		gint ty = MAX(8 * scale, (self->height - th) / 2 - 30 * scale);
+		gint line = 0;
+		GVariantIter iter;
+		const gchar *key;
+
+		DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 120 });
+		draw_terminal_box(self, left + 8 * scale, ty, size, "Esc leaves   type to use its shell");
+		/* its status lines (battery, position, pairing code) under its screen, one a line */
+		g_variant_iter_init(&iter, self->container_props);
+		while (g_variant_iter_next(&iter, "{&sv}", &key, NULL))
+			if (g_str_has_prefix(key, "text:"))
+				draw_text_shadow(key + 5, left + 8 * scale, ty + th + 20 * scale + (line++) * 10 * scale, 8 * scale, RAYWHITE);
+		l.x0 = left + tw + 24 * scale;
+	}
 
 	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 120 });
 	if (self->container_kind != NULL)
 	{
 		/* a chest or furnace window takes the crafting grid's place */
 		gint rows = (g_strcmp0(self->container_kind, "chest") == 0) ? 3
+		            : is_robot_window(self) ? robot_rows(self)
 		            : (g_strcmp0(self->container_kind, "furnace") == 0) ? 2
 		            : (g_strcmp0(self->container_kind, "trade_stall") == 0) ? 7 : machine_rows(self);
 		const gchar *named = NULL;   /* a machine names itself (its window's "title", 0.35), else the kind */

@@ -443,6 +443,10 @@ static const CraftConfigOption schema[] = {
 	  "The shared directory, relative to the world directory." },
 	{ "server.computers.capabilities.shared_fs.max_size", I, NF, "16777216", NULL, 65536, 1073741824, NULL,
 	  "Bytes the shared directory may hold, across all computers." },
+	{ "server.robots", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Robots (0.40): mobile computers that move, dig, build and carry (docs/computers/robots.org)." },
+	{ "server.robots.max_per_player", I, NF, "8", NULL, 0, 100000, NULL,
+	  "Robots one player may own (put down or parked); 0 is unlimited. Operators are not limited." },
 
 	{ "server.mods", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Server-side mods (side `server` or `both`)." },

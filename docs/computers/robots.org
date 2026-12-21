@@ -1,0 +1,161 @@
+#+title: Robots
+#+description: Mobile computers that move, dig, build and carry: putting them down, their panel and modes, programming them, docks, the radio, the API
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers robots
+#+created: 2026-12-21T19:30:00-0500
+#+updated: 2026-12-21T19:30:00-0500
+#+version: 0.40.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Robots
+
+A robot is a computer on treads. It runs the same programs as any computer (Lua by default), keeps its own files, and adds a body: it moves a block at a time, turns, digs, places, carries 16 stacks, fights, scans for ore and charges at a dock. You write its programs on a computer (or in its own terminal), bind them to its *modes*, and pick a mode with a button on its panel. [[file:../images/m33-robots.png]]
+
+* Getting one
+:PROPERTIES:
+:CUSTOM_ID: getting
+:END:
+| Item | Recipe |
+|------+--------|
+| servo motor ×2 | iron, copper, an electric motor |
+| robot chassis | steel around, rubber below |
+| worker robot | servo motors, a computer, battery cells, a robot chassis, a radio |
+| scanner module | glass, circuit boards, copper, iron |
+| weapon module | steel, a circuit board, a servo motor, gunpowder |
+| robot dock | gold, copper, a circuit board, iron |
+
+Use the worker robot item on the ground: the robot stands on the block in front of what you look at, facing the way you look, and it is yours. A player may own =server.robots.max_per_player= robots (8; operators any number).
+
+Sneak and use your robot to pick it up: what it carries falls out, and the item remembers its computer (the stack's data) and its charge (the wear bar). Put down again, it has its files, its programs and their modes back.
+
+* The panel
+:PROPERTIES:
+:CUSTOM_ID: panel
+:END:
+Use your robot (its owner or an operator) to open its panel:
+
+- on the left its *screen*, a debug terminal: what its programs print, and its shell (type at it as at any computer);
+- under the screen its battery, where it is and which way it faces, its pairing code and its id;
+- on the right its inventory: 16 cargo slots, then its *tool*, two *upgrade* slots and a *disk* slot;
+- its *mode buttons*, one per mode (the worker robot has four), each showing its number and label; the selected mode is lit;
+- *Start*, *Stop* and *Reboot*.
+
+Below the panel is your own inventory, to move things in and out.
+
+* Modes
+:PROPERTIES:
+:CUSTOM_ID: modes
+:END:
+A mode is a program and a label. Pressing a mode's button selects it: the robot's computer reboots and its shell runs the mode's program (and returns to the prompt when it ends). How many modes a robot has comes from its kind (=data/robots.yaml=): the worker robot has four, and kinds added later may have more or fewer; the panel shows as many buttons as the kind has.
+
+Bind a program to a mode:
+
+- in the robot's own shell: =mode 1 quarry.lua Quarry= (=mode= alone lists them);
+- in a program: =robot.bindMode(1, "quarry.lua")=, =robot.setModeLabel(1, "Quarry")=;
+- from a computer next to its dock: =peripheral.call("top", "upload", "quarry.lua", "quarry.lua", 1, "Quarry")=;
+- over the radio: =robots.command(id, code, "deploy", text, "quarry.lua", 1, "Quarry")=.
+
+Modes are kept in the robot's own files (=.modes=), so they go wherever the robot goes.
+
+* Getting programs into a robot
+:PROPERTIES:
+:CUSTOM_ID: programs
+:END:
+Robots run programs written anywhere:
+
+1. *In its terminal.* Open its panel and use =write= or Lua (=fs.write=) as at any computer.
+2. *On a floppy.* Write the program on a computer, copy it to a floppy in a disk drive (=cp quarry.lua disk/quarry.lua=), take the floppy out, put it in the robot's disk slot: it is the robot's =disk/= (=cp disk/quarry.lua quarry.lua=).
+3. *Through a dock.* A computer touching a robot dock reaches the robot on its pad: =upload(from, to [, mode [, label]])= copies one of the computer's files into the robot.
+4. *Over the radio.* Any computer within radio range (its radio's or the robot's own 128 blocks) that knows the robot's id and pairing code (both on its panel; =robot.getId()=, =robot.getPairingCode()=) can deploy a program, bind it, switch modes, start, stop and read its screen. A pocket computer makes a fine remote control.
+
+* Docks and charging
+:PROPERTIES:
+:CUSTOM_ID: docks
+:END:
+A robot runs on its battery (the worker robot's holds 200 Wh): a block of movement costs 0.25 Wh, a dug block (or an attack) 0.5 Wh, and a running program 12 W. When it is empty its program waits (as an unpowered computer does) and moves are refused with "battery empty".
+
+A *robot dock* is a power load (600 W at 100-250 V AC, see [[file:../gameplay/power/index.org][electricity]]) that charges the robot on its pad (a robot drives onto the dock's block), 90 % of what it draws reaching the battery. Wire it like any machine. A program can also put battery cells from the selected slot into the battery: =robot.refuel()= (50 Wh each).
+
+The dock is also a peripheral for the computers touching it:
+
+| Method | What it does |
+|--------+--------------|
+| =getRobot()= | the robot's id on it, or nothing |
+| =upload(from, to [, mode [, label]])= | copies a file from this computer into the robot (and binds it) |
+| =bindMode(mode, path [, label])= | binds one of the robot's programs |
+| =setMode(mode)= | selects a mode (it reboots into it) |
+| =start()=, =stop()= | switches it on or off |
+| =getTerminal()= | its screen, a list of lines |
+
+* Radio commands
+:PROPERTIES:
+:CUSTOM_ID: radio
+:END:
+=robots.command(id, code, command, ...)= sends a command and waits for the answer (two seconds at most); =robots.send= sends without waiting (the answer is a =robot_reply= event: id, ok, answer). Commands: =deploy= (text, path [, mode [, label]]), =bindMode= (mode, path [, label]), =setMode= (mode), =start=, =stop=, =getTerminal=. A command reaches the robot when it is within the sender's radio range or 128 blocks, and only with the right pairing code.
+
+#+begin_src lua
+local id, code = "3f2a9c0d11e4b7a8", "042517"
+print(robots.command(id, code, "deploy", "robot.forward()", "step.lua", 2, "Step"))
+print(robots.command(id, code, "setMode", 2))
+#+end_src
+
+* The robot API
+:PROPERTIES:
+:CUSTOM_ID: api
+:END:
+On a robot the global =robot= drives it (=host.kind()= is ="robot"=). Moving, turning and digging take time: they return =true= when done, or =false= and why (=blocked=, =another robot is there=, =a player is in the way=, =not loaded=, =battery empty=, =nothing to dig=, =unbreakable=). The rest answer at once.
+
+| Function | What it does |
+|----------+--------------|
+| =forward()=, =back()=, =up()=, =down()= | moves a block (8 ticks); robots never fall |
+| =turnLeft()=, =turnRight()= | a quarter turn (4 ticks) |
+| =dig()=, =digUp()=, =digDown()= | breaks the block there with its tool (as long as a player with that tool would take); drops go into its cargo |
+| =detect()=, =detectUp()=, =detectDown()= | whether something solid is there |
+| =inspect()=, =inspectUp()=, =inspectDown()= | ={ name, state }= of the block there, or nothing |
+| =place()=, =placeUp()=, =placeDown()= | places the selected slot's block |
+| =drop([n])=, =dropUp=, =dropDown= | puts up to =n= of the selected slot into the inventory there (a chest, a machine), or on the ground |
+| =suck([n])=, =suckUp=, =suckDown= | takes up to =n= items from the inventory there, or items lying there |
+| =select(slot)=, =getSelectedSlot()= | the cargo slot place and drop use (1-16) |
+| =getItemCount([slot])=, =getItemDetail([slot])= | what a slot holds (={ name, count, damage }=) |
+| =equip()=, =getToolDetail()= | swaps the selected slot with the tool slot |
+| =attack()= | hits what stands in front with its tool |
+| =getBattery()= | watt-hours now and at most |
+| =refuel()= | battery cells from the selected slot into its battery |
+| =getPosition()=, =getFacing()= | where it is (x, y, z) and which way it faces |
+| =getMode()=, =getModeCount()=, =getModeLabel(n)=, =getModeProgram(n)=, =setModeLabel(n, text)=, =bindMode(n, path)= | its modes |
+| =getId()=, =getPairingCode()= | what radio commands need |
+| =scan([radius])= | with a scanner module: every ore within =radius= (1-8) as ={ name, x, y, z }= offsets from the robot; costs a watt-hour per block of radius |
+
+Its peripherals are named by its own sides: =front=, =back=, =left=, =right=, =top=, =bottom=.
+
+** A tunnel
+#+begin_src lua
+-- tunnel.lua: digs a 1 x 2 tunnel n blocks long, then comes back
+local n = tonumber(({ ... })[1]) or 16
+for i = 1, n do
+  while robot.detect() do robot.dig() end
+  if robot.detectUp() then robot.digUp() end
+  if not robot.forward() then break end
+end
+robot.turnLeft(); robot.turnLeft()
+for i = 1, n do robot.forward() end
+#+end_src
+
+** An ore finder
+#+begin_src lua
+-- needs a scanner module in an upgrade slot
+for _, ore in ipairs(robot.scan(6) or {}) do
+  print(ore.name, ore.x, ore.y, ore.z)
+end
+#+end_src
+
+* Saving
+:PROPERTIES:
+:CUSTOM_ID: saving
+:END:
+Robots keep working while their area is loaded (a chunk loader keeps them going with nobody near). When the area unloads a robot is parked: it stops, and comes back where it was (its program starts again in its mode) when the area loads. The world keeps every robot in =robots.yaml= (kind, id, owner, block, facing, battery, mode, computer, pairing code, inventory by item name); its files are its computer's, in =computers/<id>/=.
+
+* Adding a kind
+:PROPERTIES:
+:CUSTOM_ID: kinds
+:END:
+A kind is an entry in =data/robots.yaml= (=name=, =modes= 1-8, =cargo=, =upgrades=, =battery-wh=, =move-ticks=, =turn-ticks=, =dig-speed=, =move-wh=, =dig-wh=, =idle-w=, =health=), an item of the same name, and a model. A mod can subclass =CraftRobot= (a derivable type) and add methods to its API through its class's =call=.

@@ -74,7 +74,15 @@ typedef struct
 	guint    channel;
 	guint    reply;
 	gchar   *message;
+	/* a robot command (0.40) instead of a message: its robot, code, what, arguments */
+	guint64  robot;
+	gchar    code[8];
+	gchar   *command;
+	GVariant *args;
 } ModemMessage;
+
+/* a robot hears commands this far with its own radio */
+#define ROBOT_RADIO (128)
 
 /* a place a message goes out from: its sender, or a relay that heard it (0.39) */
 typedef struct
@@ -153,6 +161,8 @@ modem_message_free(
 	ModemMessage *m = data;
 
 	g_free(m->message);
+	g_free(m->command);
+	g_clear_pointer(&m->args, g_variant_unref);
 	g_free(m);
 }
 
@@ -398,6 +408,64 @@ craft_computer_net_transmit(
 	g_async_queue_push(self->modem_queue, m);
 }
 
+/**
+ * craft_computer_net_robot: (skip)
+ * @self: the server
+ * @sender: the commanding computer's id
+ * @pos: (array fixed-size=3): where it is
+ * @range: how far its radio reaches
+ * @robot: the robot's lasting id
+ * @code: its pairing code (six digits)
+ * @command: what to do (see craft_robots_command())
+ * @args: (transfer none) (nullable): its arguments
+ *
+ * Queues a radio command for a robot (any region thread); the global tick
+ * delivers it with the messages, and the sender gets `robot_reply`.
+ */
+void
+craft_computer_net_robot(
+	CraftServer *self,
+	guint32      sender,
+	const gint  *pos,
+	gint         range,
+	guint64      robot,
+	const gchar *code,
+	const gchar *command,
+	GVariant    *args
+){
+	ModemMessage *m;
+
+	if (g_async_queue_length(self->modem_queue) >= MODEM_QUEUE_MAX)
+		return;
+	m = g_new0(ModemMessage, 1);
+	m->sender = sender;
+	memcpy(m->pos, pos, sizeof(m->pos));
+	m->range = MAX(range, self->modem_range);
+	m->robot = robot;
+	g_strlcpy(m->code, code, sizeof(m->code));
+	m->command = g_strdup(command);
+	m->args = (args != NULL) ? g_variant_ref_sink(args) : NULL;
+	m->message = g_strdup("");
+	g_async_queue_push(self->modem_queue, m);
+}
+
+typedef struct
+{
+	guint32   computer;
+	GVariant *event;    /* (owned) */
+} Reply;
+
+static void
+deliver_reply(
+	CraftComputer *c,
+	gpointer       data
+){
+	Reply *r = data;
+
+	if (r->event != NULL && craft_computer_get_id(c) == r->computer)
+		craft_computer_queue_event(c, g_steal_pointer(&r->event));
+}
+
 /* every computer of every region, for delivery (regions are idle) */
 static void
 each_computer(
@@ -418,6 +486,14 @@ each_computer(
 		while (g_hash_table_iter_next(&iter, NULL, &v))
 			if (CRAFT_IS_COMPUTER(v))
 				fn(v, data);
+		/* the computers its robots carry (0.40) */
+		for (k = 0; k < r->entities->len; k++)
+		{
+			CraftEntity *e = g_ptr_array_index(r->entities, k);
+
+			if (CRAFT_IS_ROBOT(e) && !craft_entity_is_removed(e))
+				fn(craft_robot_get_computer(CRAFT_ROBOT(e)), data);
+		}
 		/* the pocket computers its players carry (0.39) */
 		for (k = 0; k < r->sessions->len; k++)
 		{
@@ -614,6 +690,68 @@ deliver_socket(
 		craft_computer_websocket_forget(c, d->e->id);
 }
 
+static void each_computer (CraftServer *self, void (*fn) (CraftComputer *c, gpointer data), gpointer data);
+
+/*
+ * deliver_robot:
+ *
+ * A radio command reaches its robot when the robot is within the
+ * sender's range or its own radio's, and the pairing code matches; the
+ * sender is answered with `robot_reply` (robot id, ok, answer or why).
+ */
+static void
+deliver_robot(
+	CraftServer  *self,
+	ModemMessage *m
+){
+	CraftRobot *r = craft_robots_find(self, m->robot);
+	g_autofree gchar *hex = g_strdup_printf("%016" G_GINT64_MODIFIER "x", m->robot);
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GVariant) answer = NULL;
+	GVariantBuilder args;
+	Reply reply;
+	gint at[3];
+	gboolean ok = FALSE;
+	const gchar *why = NULL;
+
+	if (r == NULL)
+		why = "no such robot in range";
+	else
+	{
+		gdouble dx;
+		gdouble dy;
+		gdouble dz;
+
+		craft_robot_get_block(r, at);
+		dx = at[0] - m->pos[0];
+		dy = at[1] - m->pos[1];
+		dz = at[2] - m->pos[2];
+		if (sqrt(dx * dx + dy * dy + dz * dz) > MAX(m->range, ROBOT_RADIO))
+			why = "no such robot in range";
+		/* Fix: CWE-287 - only who knows its code commands a robot */
+		else if (strcmp(m->code, craft_robot_get_pairing(r)) != 0)
+			why = "wrong pairing code";
+		else
+		{
+			answer = craft_robots_command(r, NULL, m->command, m->args, &error);
+			ok = (error == NULL);
+			if (!ok)
+				why = error->message;
+		}
+	}
+	g_variant_builder_init(&args, G_VARIANT_TYPE("av"));
+	g_variant_builder_add(&args, "v", g_variant_new_string(hex));
+	g_variant_builder_add(&args, "v", g_variant_new_boolean(ok));
+	if (ok && answer != NULL)
+		g_variant_builder_add(&args, "v", answer);
+	else if (!ok)
+		g_variant_builder_add(&args, "v", g_variant_new_string(why));
+	reply.computer = m->sender;
+	reply.event = g_variant_ref_sink(g_variant_new("(sav)", "robot_reply", &args));
+	each_computer(self, deliver_reply, &reply);
+	g_clear_pointer(&reply.event, g_variant_unref);
+}
+
 /**
  * craft_computer_net_deliver: (skip)
  * @self: the server
@@ -639,6 +777,13 @@ craft_computer_net_deliver(
 		GArray *from;
 		Delivery d;
 
+		/* a robot command (0.40): to the robot, if near enough and the code is right */
+		if (m->robot != 0)
+		{
+			deliver_robot(self, m);
+			modem_message_free(m);
+			continue;
+		}
 		if (relays == NULL)
 			relays = all_relays(self);
 		from = g_hash_table_lookup(routes, key);

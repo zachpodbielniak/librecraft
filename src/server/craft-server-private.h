@@ -314,6 +314,9 @@ struct _CraftServer
 	gint                    radio_mast_range;  /* blocks each antenna mast adds (0.39) */
 	gint                    radio_max_range;   /* the farthest a radio reaches */
 	gint                    pocket_radio_range; /* a pocket computer's own radio */
+	CraftRobotTable        *robot_table;       /* (owned) data/robots.yaml (0.40) */
+	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
+	guint                   robots_per_player; /* server.robots.max_per_player, 0: no limit */
 	GMutex                  http_lock;
 	GThread                *http_thread;   /* (nullable) started on first request */
 	GMainContext           *http_context;
@@ -555,6 +558,38 @@ void         craft_server_claim_computer_id  (CraftServer       *self,
 void         craft_server_release_computer_id (CraftServer      *self,
                                               CraftComputer     *computer,
                                               gint64             key);
+gboolean     craft_robots_init               (CraftServer       *self,
+                                              GError           **error);
+void         craft_robots_clear              (CraftServer       *self);
+gboolean     craft_robots_load               (CraftServer       *self,
+                                              GError           **error);
+void         craft_robots_save               (CraftServer       *self);
+void         craft_robots_park               (CraftServer       *self,
+                                              CraftRobot        *robot);
+void         craft_robots_unpark             (CraftServer       *self);
+gboolean     craft_robots_summon             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gchar       *kind,
+                                              const gint        *block,
+                                              gint               facing,
+                                              const gchar       *owner);
+gboolean     craft_robots_use_item           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_robots_interact           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              id,
+                                              gboolean           sneak);
+CraftBlockEntity *craft_robots_container     (CraftTickRegion   *region,
+                                              guint              id);
+CraftRobot  *craft_robots_find               (CraftServer       *self,
+                                              guint64            uid);
+GVariant    *craft_robots_command            (CraftRobot        *r,
+                                              CraftComputer     *from,
+                                              const gchar       *method,
+                                              GVariant          *args,
+                                              GError           **error);
 void         craft_pocket_use                (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
@@ -653,6 +688,14 @@ guint64      craft_server_get_level_time     (CraftServer       *self);
 void         craft_computer_net_init         (CraftServer       *self);
 void         craft_computer_net_clear        (CraftServer       *self);
 void         craft_computer_net_deliver      (CraftServer       *self);
+void         craft_computer_net_robot        (CraftServer       *self,
+                                              guint32            sender,
+                                              const gint        *pos,
+                                              gint               range,
+                                              guint64            robot,
+                                              const gchar       *code,
+                                              const gchar       *command,
+                                              GVariant          *args);
 void         craft_computer_net_transmit     (CraftServer       *self,
                                               guint32            sender,
                                               const gint        *pos,

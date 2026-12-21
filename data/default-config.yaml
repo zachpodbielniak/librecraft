@@ -791,6 +791,13 @@ server:
         # Range 65536 to 1073741824. Default: 16777216.
         max_size: 16777216
 
+  # Robots (0.40): mobile computers that move, dig, build and carry (docs/computers/robots.org).
+  robots:
+
+    # Robots one player may own (put down or parked); 0 is unlimited. Operators are not limited.
+    # Range 0 to 100000. Default: 8.
+    max_per_player: 8
+
   # Server-side mods (side `server` or `both`).
   mods:
 

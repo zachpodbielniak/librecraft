@@ -258,6 +258,61 @@ function gps.locate(timeout)
   return math.floor(p[1] + 0.5), math.floor(p[2] + 0.5), math.floor(p[3] + 0.5)
 end
 
+-- ── robots (0.40) ──────────────────────────────────────────────────────
+-- On a robot, `robot` drives it.  Moving, turning and digging take ticks:
+-- they return true when done, or false and why (blocked, battery empty).
+-- Everything else answers at once.  See docs/computers/robots.org.
+if host.kind() == "robot" then
+  robot = {}
+  local function wait(task)
+    while true do
+      local _, t, ok, why = os.pullEvent("robot_done")
+      if t == task then
+        if ok then return true end
+        return false, why
+      end
+    end
+  end
+  local function action(name)
+    return function()
+      local task, why = host.call(name)
+      if not task then return false, why end
+      return wait(task)
+    end
+  end
+  for _, name in ipairs({ "forward", "back", "up", "down", "turnLeft", "turnRight", "dig", "digUp", "digDown" }) do
+    robot[name] = action(name)
+  end
+  local function now(name)
+    return function(...) return host.call(name, ...) end
+  end
+  for _, name in ipairs({ "detect", "detectUp", "detectDown", "inspect", "inspectUp", "inspectDown",
+                          "place", "placeUp", "placeDown", "drop", "dropUp", "dropDown",
+                          "suck", "suckUp", "suckDown", "select", "getSelectedSlot", "getItemCount",
+                          "getItemDetail", "equip", "getToolDetail", "attack", "getBattery", "refuel",
+                          "getPosition", "getFacing", "getMode", "getModeCount", "getModeLabel",
+                          "getModeProgram", "setModeLabel", "bindMode", "getPairingCode", "getId", "scan" }) do
+    robot[name] = now(name)
+  end
+end
+
+-- robots.command(id, code, command, ...): commands a robot over the radio
+-- (it must be within this computer's radio range or its own, 128 blocks):
+--   "deploy", text, path [, mode [, label]]   writes a program into it
+--   "bindMode", n, path [, label] / "setMode", n / "start" / "stop" / "getTerminal"
+-- returns ok, answer (or false, why) once the robot answers (2 s at most).
+-- robots.send() sends without waiting; the answer is a robot_reply event.
+function robots.command(id, code, command, ...)
+  local ok, err = robots.send(id, code, command, ...)
+  if not ok then return false, err end
+  local timer = os.startTimer(2)
+  while true do
+    local e, a, b, c = os.pullEvent()
+    if e == "robot_reply" and a == id then return b, c end
+    if e == "timer" and a == timer then return false, "no answer" end
+  end
+end
+
 -- ── network ────────────────────────────────────────────────────────────
 -- http.get(url): waits for the answer; returns body, status or nil, reason
 function http.get(url)

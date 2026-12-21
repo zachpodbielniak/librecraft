@@ -1275,3 +1275,12 @@ blocks:
     color: "#2c2f33"
     facing: horizontal
     facing-shift: 8
+  # ── added in 0.40.0 (robots; docs/computers/robots.org) ───────────────
+  # a robot dock: a charging pad a robot drives onto (it shares the
+  # dock's block); charges it (a power load) and lets the computers next
+  # to it upload programs into that robot
+  - name: robot_dock
+    tiles: {top: 239, side: 225, bottom: 225}
+    color: "#d4ac0d"
+    boxes:
+      - [0, 0, 0, 16, 2, 16]

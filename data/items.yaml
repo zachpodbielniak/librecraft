@@ -146,3 +146,11 @@ items:
   # computer id live in the stack's data, so they are never stacked.
   - { name: floppy_disk, kind: material, stack: 1, color: "#2e4a7d", icon: 115 }
   - { name: pocket_computer, kind: material, stack: 1, color: "#c4c7c9", icon: 116 }
+  # 0.40: robots (docs/computers/robots.org).  A robot's item carries its
+  # computer's id (the stack's data) and its battery as its wear, so it
+  # comes back with its files when put down again.
+  - { name: worker_robot, kind: material, stack: 1, durability: 1000, color: "#e2b33c", icon: 117 }
+  - { name: scanner_module, kind: material, stack: 1, color: "#2e8b57", icon: 118 }
+  - { name: weapon_module, kind: material, stack: 1, color: "#5d6d7e", icon: 119 }
+  - { name: robot_chassis, kind: material, stack: 16, color: "#9aa0a6", icon: 121 }
+  - { name: servo_motor, kind: material, stack: 64, color: "#2c2c30", icon: 122 }

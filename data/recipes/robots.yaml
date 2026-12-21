@@ -1,0 +1,9 @@
+# Robots (0.40; docs/computers/robots.org): the worker robot and its parts,
+# upgrades, and the dock that charges it.
+recipes:
+  - { type: shaped, pattern: ["I I", "CMC", "I I"], key: { I: iron_ingot, C: copper_ingot, M: electric_motor }, result: servo_motor, count: 2 }
+  - { type: shaped, pattern: ["SSS", "S S", "RRR"], key: { S: steel_ingot, R: rubber }, result: robot_chassis }
+  - { type: shaped, pattern: ["VCV", "BHB", "VRV"], key: { V: servo_motor, C: computer, B: battery_cell, H: robot_chassis, R: radio }, result: worker_robot }
+  - { type: shaped, pattern: [" G ", "CBC", "III"], key: { G: glass, C: circuit_board, B: copper_ingot, I: iron_ingot }, result: scanner_module }
+  - { type: shaped, pattern: ["SSS", "CVG", "SSS"], key: { S: steel_ingot, C: circuit_board, V: servo_motor, G: gunpowder }, result: weapon_module }
+  - { type: shaped, pattern: ["YYY", "CEC", "III"], key: { Y: gold_ingot, C: copper_ingot, E: circuit_board, I: iron_ingot }, result: robot_dock }

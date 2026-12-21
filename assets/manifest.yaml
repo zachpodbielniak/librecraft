@@ -681,8 +681,18 @@ derived:
     sources: assets/src/items/frame_{115..123}.png
     shipped: data/textures/items.png icons 115-123
 
+  - name: robot-model
+    tool: text-to-3d (smart topology) -> refine
+    model: meshy-t2.5, 3000 polygons
+    date: 2026-12-21
+    cost: 15 credits (preview 5 + refine 10)
+    items:
+      worker_robot: { preview: 01a29ae9-1ea4-7195-9afd-3c642da41c54, refine: 01a29ae9-f4c0-7453-aeb8-ff1ddb81a7e0,
+                      prompt: "Low-poly stylized worker robot for a voxel game, compact boxy body fitting a one-block cube footprint: rubber tank treads on both sides, a yellow painted steel chassis with black hazard stripes, a square head with one round camera eye and a small antenna, a short articulated arm with a two-finger gripper on the front, a small screen panel on its back" }
+    shipped: data/models/worker_robot.glb (textures shrunk to 512 px by tools/craft-glb-texture.py); its icon is 117
+
 totals:
   pixellab: 331 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, and 20 in 0.39 for a tile sheet and icons)
-  meshy: 330 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders)
+  meshy: 345 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot)
   derived: 0 (80 block tiles and 37 icons made locally; the decor sheet, 208-223, since 0.33)
 

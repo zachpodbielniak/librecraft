@@ -146,6 +146,13 @@ G_DECLARE_INTERFACE(CraftComputerHost, craft_computer_host, CRAFT, COMPUTER_HOST
  *   pocket computer's charge)
  * @changed: (nullable): the screen or state changed (whoever looks at it
  *   is told)
+ * @describe: (nullable): adds the host's own lines and buttons to the
+ *   computer's window (a robot's modes, battery and position)
+ * @action: (nullable): a button of that window was pressed
+ * @kind: (nullable): what the host is ("robot", "pocket"), for programs
+ * @call: (nullable): the host's own API (`host.call(method, ...)` in a
+ *   program: a robot's moves); leave @handled %FALSE for what it does not
+ *   know
  *
  * A computer placed as a block is its own host.  A computer carried by
  * something else (a robot, a pocket computer in a player's inventory) is
@@ -169,6 +176,18 @@ struct _CraftComputerHostInterface
 	                                       GPtrArray         *names);
 	gboolean          (*powered)          (CraftComputerHost *self);
 	void              (*changed)          (CraftComputerHost *self);
+	void              (*describe)         (CraftComputerHost *self,
+	                                       GVariantDict      *props);
+	void              (*action)           (CraftComputerHost *self,
+	                                       const gchar       *id,
+	                                       const gchar       *arg);
+	GVariant         *(*call)             (CraftComputerHost *self,
+	                                       CraftEntityTick   *ctx,
+	                                       const gchar       *method,
+	                                       GVariant          *args,
+	                                       gboolean          *handled,
+	                                       GError           **error);
+	const gchar      *(*kind)             (CraftComputerHost *self);
 };
 
 void
@@ -196,6 +215,19 @@ craft_computer_host_peripheral_names(
 gboolean
 craft_computer_host_powered(
 	CraftComputerHost *self
+);
+
+const gchar *
+craft_computer_host_kind(
+	CraftComputerHost *self
+);
+
+GVariant *
+craft_computer_host_call(
+	CraftComputer  *computer,
+	const gchar    *method,
+	GVariant       *args,
+	GError        **error
 );
 
 /* ── the computer ────────────────────────────────────────────────────── */
@@ -518,6 +550,16 @@ craft_computer_get_position(
 	gint          *x,
 	gint          *y,
 	gint          *z
+);
+
+gboolean
+craft_computer_robot_send(
+	CraftComputer  *self,
+	const gchar    *robot,
+	const gchar    *code,
+	const gchar    *command,
+	GVariant       *args,
+	GError        **error
 );
 
 void

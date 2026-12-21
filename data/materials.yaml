@@ -180,3 +180,5 @@ materials:
   antenna_mast: { hardness: 2, tool: pickaxe, resistance: 6 }
   network_cable: { hardness: 0.5, resistance: 1 }
   network_adapter: { hardness: 1.5, tool: pickaxe, resistance: 3 }
+  # 0.40: robots
+  robot_dock: { hardness: 2, tool: pickaxe, resistance: 4 }

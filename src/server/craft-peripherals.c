@@ -1430,5 +1430,7 @@ craft_peripheral_new_for_block(
 	}
 	if (g_strcmp0(block, "network_adapter") == 0)
 		return g_object_new(CRAFT_TYPE_NETWORK_ADAPTER, NULL);
+	if (g_strcmp0(block, "robot_dock") == 0)
+		return craft_robot_dock_new();
 	return NULL;
 }

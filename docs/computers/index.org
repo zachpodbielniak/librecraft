@@ -6,6 +6,8 @@
 #+updated: 2026-12-21T18:30:00-0500
 #+version: 0.39.0
 
+Since 0.40 a computer can be a robot: see [[file:robots.org][robots]] (programs, modes, docks, radio commands).
+
 Since 0.39 computers have peripherals of their own: disk drives and floppies, monitor walls, speakers, radios with antenna masts and gps, cable networks and pocket computers; see [[file:peripherals.org][peripherals]].
 
 Status (0.9.0): computers run sandboxed Lua (the default) or sandboxed tallow, or, where the server opts in, native C compiled by crispy. They talk over modems and, where the server grants it, use http, websockets, the real time and a shared folder. [[file:../images/m5-computer-shell.png]] [[file:../images/m5c-tallow-computer.png]]
@@ -32,6 +34,8 @@ What a program sees, defined once in C (=src/server/craft-computer.c=) and bound
 | =fs= | =list(path)=, =exists=, =isDir=, =read(path)= → text, =write(path, text, append)=, =delete=, =makeDir=, =getFreeSpace([path])=, =isReadOnly=; the BIOS adds =fs.open(path, "r"/"w"/"a")= handles and =fs.copy(from, to)= (0.39); a floppy in a disk drive is =disk/= |
 | =os= | =getComputerID()=, =clock()= (seconds of game time), =startTimer(s)= → id (a =timer= event follows), =queueEvent(name, ...)=, =shutdown()=, =reboot()=, =epoch("ingame"|"utc")= (milliseconds; =utc= needs the real_time_clock capability); the BIOS adds =pullEvent([filter])=, =pullEventRaw=, =run(env, path, ...)=, =version()= |
 | =peripheral= | =getNames()= (the sides with a block entity: =north=, =south=, =east=, =west=, =top=, =bottom=, then the cable network's names, 0.39), =getType(name)=, =call(name, method, ...)= (a tuple answer is several results: =local w, h = call("top", "getSize")=); the BIOS adds =isPresent=, =find(kind)=, =wrap(name)= (0.39) |
+| =host= | (0.40) =kind()= (="robot"=, ="pocket"= or nothing), =call(method, ...)= (what carries the computer: a robot's moves; the BIOS's =robot= table wraps it) |
+| =robots= | (0.40) =send(id, code, command, ...)=; the BIOS adds =command(...)= (waits for the =robot_reply=) |
 | =gps= | (0.39, the BIOS) =locate([timeout])= → x, y, z or nil, from four gps hosts; =CHANNEL= 65534 |
 | =modem= | =open(channel)=, =close(channel)=, =isOpen(channel)=, =transmit(channel, reply, message)=; the BIOS adds =receive([channel [, timeout]])= → message, reply channel, distance |
 | =http= | =request(url)= → id (the answer is an =http_success= (id, status, body) or =http_failure= (id, reason) event); the BIOS adds =get(url)= → body, status or nil, reason |

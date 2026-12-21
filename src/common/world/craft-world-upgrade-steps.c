@@ -872,6 +872,24 @@ upgrade_16_to_17(
 	return TRUE;
 }
 
+/*
+ * upgrade_17_to_18:
+ *
+ * Format 18 (0.40) adds robots.yaml.  A world from before has no robots,
+ * so nothing to convert: a world without the file has none.
+ */
+static gboolean
+upgrade_17_to_18(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -915,4 +933,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_15_to_16, NULL, NULL);
 	craft_world_upgrader_add_step(self, 16, "item stacks carry data; floppy disks (nothing to convert)",
 	                              upgrade_16_to_17, NULL, NULL);
+	craft_world_upgrader_add_step(self, 17, "make room for robots (robots.yaml; nothing to convert)",
+	                              upgrade_17_to_18, NULL, NULL);
 }

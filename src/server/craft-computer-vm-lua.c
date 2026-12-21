@@ -918,6 +918,173 @@ push_variant(
 		lua_pushnil(L);
 }
 
+/*
+ * call_args:
+ *
+ * The Lua arguments from index @first on as one GVariant: nothing, a
+ * string or a number alone, or several (0.35: pushItems("right", "coal",
+ * 16)) as an `av` of strings, numbers and booleans (at most six).
+ * Returns %FALSE (and a message pushed) for text that is not UTF-8.
+ */
+static gboolean
+call_args(
+	lua_State  *L,
+	gint        first,
+	GVariant  **out
+){
+	*out = NULL;
+	if (lua_gettop(L) > first)
+	{
+		GVariantBuilder list;
+		gint k;
+		gint top = MIN(lua_gettop(L), first + 5);
+
+		g_variant_builder_init(&list, G_VARIANT_TYPE("av"));
+		for (k = first; k <= top; k++)
+		{
+			if (lua_type(L, k) == LUA_TSTRING)
+			{
+				const char *text = lua_tostring(L, k);
+
+				if (!g_utf8_validate(text, -1, NULL))
+				{
+					g_variant_builder_clear(&list);
+					return FALSE;
+				}
+				g_variant_builder_add(&list, "v", g_variant_new_string(text));
+			}
+			else if (lua_type(L, k) == LUA_TNUMBER)
+				g_variant_builder_add(&list, "v", g_variant_new_double(lua_tonumber(L, k)));
+			else if (lua_type(L, k) == LUA_TBOOLEAN)
+				g_variant_builder_add(&list, "v", g_variant_new_boolean(lua_toboolean(L, k)));
+			else
+				g_variant_builder_add(&list, "v", g_variant_new_string(""));
+		}
+		*out = g_variant_ref_sink(g_variant_builder_end(&list));
+	}
+	/* a string or number argument alone passes on (setFilter("coal")); a
+	 * string that is not UTF-8 is refused before it becomes a GVariant */
+	else if (lua_type(L, first) == LUA_TSTRING)
+	{
+		const char *text = lua_tostring(L, first);
+
+		if (!g_utf8_validate(text, -1, NULL))
+			return FALSE;
+		*out = g_variant_ref_sink(g_variant_new_string(text));
+	}
+	else if (lua_type(L, first) == LUA_TNUMBER)
+		*out = g_variant_ref_sink(g_variant_new_double(lua_tonumber(L, first)));
+	else if (lua_type(L, first) == LUA_TBOOLEAN)
+		*out = g_variant_ref_sink(g_variant_new_boolean(lua_toboolean(L, first)));
+	return TRUE;
+}
+
+/*
+ * push_results:
+ *
+ * An answer as Lua: nothing for none, a tuple as several results (0.39:
+ * local w, h = mon.getSize()), anything else as one value.
+ */
+static int
+push_results(
+	lua_State *L,
+	GVariant  *result
+){
+	CraftComputerVmLua *vm = vm_of(L);
+
+	if (result == NULL)
+		return 0;
+	vm->reserve = TRUE;
+	if (g_variant_is_of_type(result, G_VARIANT_TYPE_TUPLE) && g_variant_n_children(result) <= 8)
+	{
+		gsize n = g_variant_n_children(result);
+		gsize k;
+
+		for (k = 0; k < n; k++)
+		{
+			g_autoptr(GVariant) child = g_variant_get_child_value(result, k);
+
+			push_variant(L, child, 0);
+		}
+		vm->reserve = FALSE;
+		return (int)n;
+	}
+	push_variant(L, result, 0);
+	vm->reserve = FALSE;
+	return 1;
+}
+
+/* a peripheral's method (@side: the peripheral's name) through the shared call */
+static int
+shared_call(
+	lua_State   *L,
+	gint         first,
+	const gchar *side,
+	const gchar *method
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GVariant) arg = NULL;
+	g_autoptr(GVariant) result = NULL;
+
+	if (!call_args(L, first, &arg))
+		return fail(L, "not text");
+	result = craft_computer_peripheral_call(host(L), side, method, arg, &error);
+	if (error != NULL)
+		return fail(L, error->message);
+	return push_results(L, result);
+}
+
+/* host.kind(): what carries this computer ("robot", "pocket"), or nil (0.40) */
+static int
+l_host_kind(
+	lua_State *L
+){
+	CraftComputerHost *h = craft_computer_get_host(host(L));
+	const gchar *kind = (h != NULL) ? craft_computer_host_kind(h) : NULL;
+
+	if (kind == NULL)
+		return 0;
+	lua_pushstring(L, kind);
+	return 1;
+}
+
+/* robots.send(id, code, command, ...): a radio command to a robot (0.40) */
+static int
+l_robots_send(
+	lua_State *L
+){
+	const char *id = luaL_checkstring(L, 1);
+	const char *code = luaL_checkstring(L, 2);
+	const char *command = luaL_checkstring(L, 3);
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GVariant) arg = NULL;
+
+	if (!call_args(L, 4, &arg))
+		return fail(L, "not text");
+	if (!craft_computer_robot_send(host(L), id, code, command, arg, &error))
+		return fail(L, error->message);
+	lua_pushboolean(L, TRUE);
+	return 1;
+}
+
+/* host.call(method, ...): the host's own API (a robot's moves, 0.40) */
+static int
+l_host_call(
+	lua_State *L
+){
+	const char *method = luaL_checkstring(L, 1);
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GVariant) arg = NULL;
+	g_autoptr(GVariant) result = NULL;
+
+	if (!call_args(L, 2, &arg))
+		return fail(L, "not text");
+	result = craft_computer_host_call(host(L), method, arg, &error);
+	if (error != NULL)
+		return fail(L, error->message);
+	return push_results(L, result);
+}
+
 static int
 l_per_call(
 	lua_State *L
@@ -986,82 +1153,7 @@ l_per_call(
 		return 1;
 	}
 	/* everything else (getPower, setFilter...) through the shared call; its answer as Lua */
-	{
-		g_autoptr(GError) error = NULL;
-		g_autoptr(GVariant) arg = NULL;
-		g_autoptr(GVariant) result = NULL;
-		CraftComputerVmLua *vm = vm_of(L);
-
-		/* several arguments (0.35: pushItems("right", "coal", 16)) pass on
-		 * as av of strings, numbers and booleans */
-		if (lua_gettop(L) > 3)
-		{
-			GVariantBuilder list;
-			gint k;
-			gint top = MIN(lua_gettop(L), 8);
-
-			g_variant_builder_init(&list, G_VARIANT_TYPE("av"));
-			for (k = 3; k <= top; k++)
-			{
-				if (lua_type(L, k) == LUA_TSTRING)
-				{
-					const char *text = lua_tostring(L, k);
-
-					if (!g_utf8_validate(text, -1, NULL))
-					{
-						g_variant_builder_clear(&list);
-						return fail(L, "not text");
-					}
-					g_variant_builder_add(&list, "v", g_variant_new_string(text));
-				}
-				else if (lua_type(L, k) == LUA_TNUMBER)
-					g_variant_builder_add(&list, "v", g_variant_new_double(lua_tonumber(L, k)));
-				else if (lua_type(L, k) == LUA_TBOOLEAN)
-					g_variant_builder_add(&list, "v", g_variant_new_boolean(lua_toboolean(L, k)));
-				else
-					g_variant_builder_add(&list, "v", g_variant_new_string(""));
-			}
-			arg = g_variant_ref_sink(g_variant_builder_end(&list));
-		}
-		/* a string or number argument passes on (setFilter("coal")); a
-		 * string that is not UTF-8 is refused before it becomes a GVariant */
-		else if (lua_type(L, 3) == LUA_TSTRING)
-		{
-			const char *text = lua_tostring(L, 3);
-
-			if (!g_utf8_validate(text, -1, NULL))
-				return fail(L, "not text");
-			arg = g_variant_ref_sink(g_variant_new_string(text));
-		}
-		else if (lua_type(L, 3) == LUA_TNUMBER)
-			arg = g_variant_ref_sink(g_variant_new_double(lua_tonumber(L, 3)));
-		result = craft_computer_peripheral_call(c, side, method, arg, &error);
-
-		if (error != NULL)
-			return fail(L, error->message);
-		/* a method that answers nothing (a monitor's write) returns nothing */
-		if (result == NULL)
-			return 0;
-		vm->reserve = TRUE;
-		/* a tuple is several results: local w, h = mon.getSize() (0.39) */
-		if (g_variant_is_of_type(result, G_VARIANT_TYPE_TUPLE) && g_variant_n_children(result) <= 8)
-		{
-			gsize n = g_variant_n_children(result);
-			gsize k;
-
-			for (k = 0; k < n; k++)
-			{
-				g_autoptr(GVariant) child = g_variant_get_child_value(result, k);
-
-				push_variant(L, child, 0);
-			}
-			vm->reserve = FALSE;
-			return (int)n;
-		}
-		push_variant(L, result, 0);
-		vm->reserve = FALSE;
-		return 1;
-	}
+	return shared_call(L, 3, side, method);
 }
 
 /* modem */
@@ -1242,6 +1334,15 @@ bind_host(
 	add(L, c, "getType", l_per_type);
 	add(L, c, "call", l_per_call);
 	lua_setglobal(L, "peripheral");
+
+	lua_newtable(L);
+	add(L, c, "kind", l_host_kind);
+	add(L, c, "call", l_host_call);
+	lua_setglobal(L, "host");
+
+	lua_newtable(L);
+	add(L, c, "send", l_robots_send);
+	lua_setglobal(L, "robots");
 
 	lua_newtable(L);
 	add(L, c, "open", l_modem_open);

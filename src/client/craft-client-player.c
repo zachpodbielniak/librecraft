@@ -613,6 +613,10 @@ is_usable_block(
 	    g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0 || g_strcmp0(name, "computer") == 0 ||
 	    g_strcmp0(name, "loot_chest") == 0 || g_strcmp0(name, "bed") == 0 || g_strcmp0(name, "trade_stall") == 0)
 		return TRUE;
+	/* peripherals (0.39): a drive's slot, a monitor's touch, a radio's range; a robot dock (0.40) */
+	if (g_strcmp0(name, "disk_drive") == 0 || g_strcmp0(name, "monitor") == 0 || g_strcmp0(name, "advanced_monitor") == 0 ||
+	    g_strcmp0(name, "radio") == 0 || g_strcmp0(name, "radio_relay") == 0 || g_strcmp0(name, "robot_dock") == 0)
+		return TRUE;
 	/* tools used on blocks: a hoe tills, seeds plant (the server decides) */
 	if (held != NULL && held->tool == CRAFT_TOOL_HOE && (g_strcmp0(name, "dirt") == 0 || g_strcmp0(name, "grass") == 0))
 		return TRUE;
@@ -770,6 +774,13 @@ interact(
 			craft_client_vehicles_interact(self, aimed);
 			return;
 		}
+		/* a robot (0.40): its panel; sneaking, its owner picks it up */
+		if (ae != NULL && g_strcmp0(ae->kind, "robot") == 0)
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", aimed,
+			                                                craft_client_key_down(self, CRAFT_KEY_SNEAK)));
+			return;
+		}
 		/* a trader (0.37): its stall's trade window */
 		if (ae != NULL && g_str_has_prefix(ae->kind, "trader_"))
 		{
@@ -781,8 +792,11 @@ interact(
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", t->x, t->y, t->z));
 		}
-		else if (held != NULL && held->kind == CRAFT_ITEM_KIND_FOOD)
+		else if (held != NULL && (held->kind == CRAFT_ITEM_KIND_FOOD ||
+		                          (held->kind != CRAFT_ITEM_KIND_BLOCK && held->kind != CRAFT_ITEM_KIND_TOOL)))
 		{
+			/* food, and things that are used rather than placed: a pocket
+			 * computer, a robot or vehicle put down (the server decides) */
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
 		}
 		else if (self->has_target && held != NULL && held->kind == CRAFT_ITEM_KIND_BLOCK)

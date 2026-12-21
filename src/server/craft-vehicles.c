@@ -1054,7 +1054,9 @@ craft_session_container(
 	if (s->container_vehicle == CRAFT_CONTAINER_POCKET)
 		return (s->pocket != NULL) ? CRAFT_BLOCK_ENTITY(s->pocket) : NULL;
 	v = vehicle_in(region, s->container_vehicle);
-	return (v != NULL) ? craft_vehicle_get_cargo(v) : NULL;
+	if (v == NULL)
+		return craft_robots_container(region, s->container_vehicle); /* a robot's panel (0.40) */
+	return craft_vehicle_get_cargo(v);
 }
 
 /* ── driving ─────────────────────────────────────────────────────────── */

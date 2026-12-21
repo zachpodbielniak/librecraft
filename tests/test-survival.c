@@ -2601,6 +2601,170 @@ test_pocket_computer(
 	BOT_WAIT(b, screen_has(b, "\ntrue"));
 }
 
+/*
+ * robots end to end (0.40): a worker robot put down from the hand (looking
+ * at the ground ahead); its panel has four mode buttons; a program written
+ * in its terminal and bound to mode 1 runs when the mode button is
+ * pressed: it moves a block north and turns left (the entity moves, the
+ * screen says west); a computer commands it over the radio with its id and
+ * pairing code (mode 2); picked up sneaking, its item keeps its computer's id
+ */
+static void
+test_robot(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 item = ITEM("worker_robot");
+	guint id = 0;
+	guint slot = 0;
+	guint i;
+	guint n;
+	gdouble start_z;
+	g_autofree gchar *uid = NULL;
+	g_autofree gchar *code = NULL;
+
+	(void)data;
+	command(w, "/give Hero worker_robot 1");
+	BOT_WAIT(b, bot_count(b, item) == 1);
+	for (i = 0; i < 9; i++)
+		if (b->inv[i].item == item)
+			slot = i;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", slot));
+	/* look north and down at the ground two blocks ahead */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 0.0, -40.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(b, count_kind(b, "robot", &id) == 1);
+	BOT_WAIT(b, bot_count(b, item) == 0);
+	BOT_WAIT(b, entity_pos(b, id) != NULL);
+	start_z = entity_pos(b, id)[2];
+
+	/* 1. its panel: four mode buttons, start, stop, reboot */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0 && b->container_props != NULL);
+	{
+		const gchar *layout = NULL;
+		guint modes = 0;
+
+		g_assert_true(g_variant_lookup(b->container_props, "layout", "&s", &layout));
+		g_assert_cmpstr(layout, ==, "robot");
+		g_assert_true(g_variant_lookup(b->container_props, "modes", "u", &modes));
+		g_assert_cmpuint(modes, ==, 4);
+		g_assert_true(g_variant_lookup_value(b->container_props, "button:03:mode4", NULL) != NULL);
+		g_assert_true(g_variant_lookup_value(b->container_props, "button:50:start", NULL) != NULL);
+	}
+	/* it starts off: Start boots its shell */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "start", ""));
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+
+	/* 2. a program bound to mode 1 runs when its button is pressed */
+	/* a dirt block where it will look after its move and turn (west of the block north of it) */
+	{
+		gint bx = (gint)floor(entity_pos(b, id)[0]);
+		gint bz = (gint)floor(entity_pos(b, id)[2]) - 1;
+		g_autofree gchar *dirt = g_strdup_printf("/fill %d 65 %d %d 65 %d dirt", bx - 1, bz, bx - 1, bz);
+
+		command(w, dirt);
+		BOT_WAIT(b, bot_block(b, bx - 1, 65, bz) == (gint)ITEM("dirt"));
+	}
+	type_line(b, "=fs.write('go.lua', 'print(robot.forward()) robot.turnLeft() print(\"FACING \" .. robot.getFacing()) "
+	             "print(\"DUG\", robot.dig(), robot.getItemDetail(1).name)')");
+	BOT_WAIT(b, screen_has(b, "\ntrue"));
+	type_line(b, "mode 1 go.lua Go north");
+	bot_pump(b, 300);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "mode1", ""));
+	for (n = 0; n < 400 && !screen_has(b, "FACING west"); n++)
+		bot_pump(b, 25);
+	if (!screen_has(b, "FACING west"))
+		g_test_message("robot screen: %s", screen_of(b));
+	g_assert_true(screen_has(b, "FACING west"));
+	BOT_WAIT(b, screen_has(b, "DUG true dirt"));
+	for (n = 0; n < 200 && !(entity_pos(b, id) != NULL && entity_pos(b, id)[2] < start_z - 0.9); n++)
+		bot_pump(b, 25);
+	if (n == 200)
+		g_test_message("robot screen: %s (z %f -> %f)", screen_of(b), start_z, entity_pos(b, id)[2]);
+	g_assert_cmpuint(n, <, 200);
+	{
+		const gchar *label = NULL;
+
+		BOT_WAIT(b, g_variant_lookup(b->container_props, "button:00:mode1", "&s", &label) && g_str_has_prefix(label, "*1 Go"));
+	}
+
+	/* 3. a computer commands it over the radio: mode 2 */
+	type_line(b, "=robot.getId() .. ' ' .. robot.getPairingCode()");
+	/* the answer is a row "<16 hex digits> <6 digits>" */
+	for (n = 0; n < 400 && uid == NULL; n++)
+	{
+		g_autofree gchar *screen = screen_of(b);
+		g_auto(GStrv) rows = g_strsplit(screen, "\n", -1);
+		guint r;
+
+		for (r = 0; rows[r] != NULL; r++)
+			if (strlen(g_strstrip(rows[r])) == 23 && rows[r][16] == ' ')
+			{
+				uid = g_strndup(rows[r], 16);
+				code = g_strdup(rows[r] + 17);
+			}
+		if (uid == NULL)
+			bot_pump(b, 25);
+	}
+	if (uid == NULL)
+		g_test_message("robot screen: %s", screen_of(b));
+	g_assert_nonnull(uid);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(b, 100);
+	{
+		gint x = w->x + 3;
+		gint z = w->z + 3;
+		g_autofree gchar *pc = g_strdup_printf("/fill %d 65 %d %d 65 %d computer", x, z, x, z);
+		g_autofree gchar *line = g_strdup_printf("=robots.command('%s', '%s', 'setMode', 2)", uid, code);
+
+		command(w, pc);
+		BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)ITEM("computer"));
+		open_container(b, x, 65, z, "computer");
+		BOT_WAIT(b, screen_has(b, "Type 'help'"));
+		type_line(b, line);
+		for (n = 0; n < 400 && !screen_has(b, "\ntrue true"); n++)
+			bot_pump(b, 25);
+		if (!screen_has(b, "\ntrue true"))
+			g_test_message("computer screen: %s", screen_of(b));
+		g_assert_true(screen_has(b, "\ntrue true"));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+		bot_pump(b, 100);
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0 && b->container_props != NULL);
+	{
+		guint mode = 0;
+
+		BOT_WAIT(b, g_variant_lookup(b->container_props, "mode", "u", &mode) && mode == 2);
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(b, 100);
+
+	/* 4. picked up sneaking: the item keeps its computer's id */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, TRUE));
+	BOT_WAIT(b, bot_count(b, item) == 1);
+	for (i = 0; i < 36; i++)
+		if (b->inv[i].item == item)
+			g_assert_cmpuint(b->inv[i].data, !=, 0);
+	BOT_WAIT(b, count_kind(b, "robot", NULL) == 0);
+
+	/* 5. an operator summons one and opens its panel by its block */
+	{
+		gint x = (gint)floor(b->spawn[0]) + 2;
+		gint z = (gint)floor(b->spawn[2]) - 2;
+		g_autofree gchar *summon = g_strdup_printf("/summon worker_robot %d 65 %d 0", x, z);
+		g_autofree gchar *use = g_strdup_printf("/use %d 65 %d", x, z);
+
+		command(w, summon);
+		BOT_WAIT(b, count_kind(b, "robot", NULL) == 1);
+		command(w, use);
+		BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0);
+	}
+}
+
 /* two computers talk on a modem channel */
 static void
 test_modem(
@@ -3007,6 +3171,7 @@ main(
 	g_test_add("/survival/peripherals", World, NULL, world_setup, test_peripherals, world_teardown);
 	g_test_add("/survival/radio", World, NULL, world_setup, test_radio, world_teardown);
 	g_test_add("/survival/pocket-computer", World, NULL, world_setup, test_pocket_computer, world_teardown);
+	g_test_add("/survival/robot", World, NULL, world_setup, test_robot, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

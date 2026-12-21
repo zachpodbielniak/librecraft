@@ -66,8 +66,12 @@ G_BEGIN_DECLS
  *    stack (`a(qqqu)` in blockdata, `data:` in players and vehicles); the
  *    world may hold disks/ (floppy disks' files, by id).  Older stacks
  *    (`a(qqq)`, no `data:`) still load, with data 0.
+ * 18. robots (0.40): robots.yaml holds every robot (its kind, lasting id,
+ *    owner, block, facing, battery, mode, computer id, pairing code and
+ *    inventory by item name); a robot's computer keeps its files in
+ *    computers/<id>/ like any computer (its modes in .modes there).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (17)
+#define CRAFT_WORLD_FORMAT_VERSION (18)
 
 /**
  * CraftWorldUpgradeContext:

@@ -1043,6 +1043,8 @@ open_world(
 	craft_power_init(self);
 	if (!craft_vehicles_init(self, error))
 		return FALSE;
+	if (!craft_robots_init(self, error))
+		return FALSE;
 	self->net = craft_net_new();
 	g_mutex_init(&self->computer_ids_lock);
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
@@ -1128,6 +1130,8 @@ open_world(
 		return FALSE;
 	if (!craft_vehicles_load(self, error))
 		return FALSE;
+	if (!craft_robots_load(self, error))
+		return FALSE;
 	self->store = lrg_voxel_region_store_new(regions);
 	/* region files name their blocks: a changed block list (mods) is remapped by name on load */
 	lrg_voxel_region_store_set_registry(self->store, self->registry);
@@ -1195,6 +1199,7 @@ save_world(
 	craft_grid_save_oil(self);
 	craft_net_save(self);
 	craft_vehicles_save(self);
+	craft_robots_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -1576,9 +1581,13 @@ regroup(
 			 * again; anything else despawns */
 			else if (CRAFT_IS_VEHICLE(e))
 				craft_vehicles_park(self, CRAFT_VEHICLE(e));
+			/* a robot (0.40) too: parked, its program stopped, until its area is back */
+			else if (CRAFT_IS_ROBOT(e))
+				craft_robots_park(self, CRAFT_ROBOT(e));
 		}
-		/* and parked vehicles whose area is back return to it */
+		/* and parked vehicles and robots whose area is back return to it */
 		craft_vehicles_unpark(self);
+		craft_robots_unpark(self);
 	}
 
 	/* 7. regions left with no section are gone (their chunks moved or saved) */
@@ -3029,6 +3038,29 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_MAGMA_BRUTE);
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
+		else if (self->robot_table != NULL && craft_robot_table_lookup(self->robot_table, argv[1]) != NULL)
+		{
+			/* a robot (0.40): on the block given (or beside the summoner), the facing after it (0-3) */
+			gdouble at[3];
+			gint block[3];
+			gint k;
+
+			for (k = 0; k < 3; k++)
+				at[k] = (argc >= 5) ? coordinate(argv[2 + k], from->pos[k]) : from->pos[k] + (k == 0 ? 2.0 : 0.0);
+			if (!isfinite(at[0]) || !isfinite(at[1]) || !isfinite(at[2]) ||
+			    !craft_dimension_in_border(self->level->border, at[0], at[2]) ||
+			    at[1] < self->level->min_y || at[1] > self->level->max_y)
+			{
+				reply(self, from, "summon: that place is not in the world");
+				return;
+			}
+			for (k = 0; k < 3; k++)
+				block[k] = (gint)floor(at[k]);
+			craft_robots_summon(self, from->region, argv[1], block, (argc >= 6) ? (gint)CLAMP(g_ascii_strtod(argv[5], NULL), 0, 3) : 0,
+			                    from->name);
+			reply(self, from, "summoned %s", argv[1]);
+			return;
+		}
 		else if (self->vehicle_table != NULL && craft_vehicle_table_lookup(self->vehicle_table, argv[1]) != NULL)
 		{
 			/* a vehicle (0.30): full tank, facing the summoner's way (or the yaw given after x y z) */
@@ -3057,7 +3089,7 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, ash_wraith, magma_brute, tnt or a vehicle (motorcycle, atv, truck, boat, "
+			reply(self, from, "summon: zombie, spider, cow, ash_wraith, magma_brute, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
 			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
 		else
 		{
@@ -3191,7 +3223,25 @@ run_command(
 		if (!lrg_voxel_world_has_chunk(from->region->world, c.x, c.y, c.z))
 			reply(self, from, "use: that block is not loaded near you");
 		else
-			craft_player_use_block(self, from->region, from, p[0], p[1], p[2]);
+		{
+			/* a robot standing there (0.40): its panel, as using it would */
+			guint ei;
+			gboolean robot = FALSE;
+
+			for (ei = 0; ei < from->region->entities->len && !robot; ei++)
+			{
+				CraftEntity *e = g_ptr_array_index(from->region->entities, ei);
+				gint b[3];
+
+				if (!CRAFT_IS_ROBOT(e) || craft_entity_is_removed(e))
+					continue;
+				craft_robot_get_block(CRAFT_ROBOT(e), b);
+				if (b[0] == p[0] && b[1] == p[1] && b[2] == p[2])
+					robot = craft_robots_interact(self, from->region, from, craft_entity_get_id(e), FALSE);
+			}
+			if (!robot)
+				craft_player_use_block(self, from->region, from, p[0], p[1], p[2]);
+		}
 	}
 	else if (g_strcmp0(cmd, "type") == 0 && argc >= 5 && from != NULL)
 	{
@@ -3209,6 +3259,23 @@ run_command(
 		r = g_hash_table_lookup(self->section_owner, &skey);
 		if (r != NULL && lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z))
 			be = craft_region_block_entity_at(r, p[0], p[1], p[2]);
+		/* a robot standing there (0.40): its computer */
+		if (r != NULL && be == NULL)
+		{
+			guint ei;
+
+			for (ei = 0; ei < r->entities->len && be == NULL; ei++)
+			{
+				CraftEntity *e = g_ptr_array_index(r->entities, ei);
+				gint b[3];
+
+				if (!CRAFT_IS_ROBOT(e) || craft_entity_is_removed(e))
+					continue;
+				craft_robot_get_block(CRAFT_ROBOT(e), b);
+				if (b[0] == p[0] && b[1] == p[1] && b[2] == p[2])
+					be = CRAFT_BLOCK_ENTITY(craft_robot_get_computer(CRAFT_ROBOT(e)));
+			}
+		}
 		if (be == NULL || !CRAFT_IS_COMPUTER(be))
 			reply(self, from, "type: no computer at %d %d %d", p[0], p[1], p[2]);
 		else
@@ -3249,6 +3316,23 @@ run_command(
 		r = g_hash_table_lookup(self->section_owner, &skey);
 		if (r != NULL && lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z))
 			be = craft_region_block_entity_at(r, p[0], p[1], p[2]);
+		/* a robot standing there (0.40): its computer */
+		if (r != NULL && be == NULL)
+		{
+			guint ei;
+
+			for (ei = 0; ei < r->entities->len && be == NULL; ei++)
+			{
+				CraftEntity *e = g_ptr_array_index(r->entities, ei);
+				gint b[3];
+
+				if (!CRAFT_IS_ROBOT(e) || craft_entity_is_removed(e))
+					continue;
+				craft_robot_get_block(CRAFT_ROBOT(e), b);
+				if (b[0] == p[0] && b[1] == p[1] && b[2] == p[2])
+					be = CRAFT_BLOCK_ENTITY(craft_robot_get_computer(CRAFT_ROBOT(e)));
+			}
+		}
 		if (be == NULL || !CRAFT_IS_COMPUTER(be))
 			reply(self, from, "runtime: no computer at %d %d %d", p[0], p[1], p[2]);
 		else if (argc == 4)
@@ -4280,6 +4364,7 @@ craft_server_finalize(
 	craft_power_clear(self);
 	g_clear_pointer(&self->net, craft_net_free);
 	craft_vehicles_clear(self);
+	craft_robots_clear(self);
 	if (self->computer_ids != NULL)
 	{
 		g_clear_pointer(&self->computer_ids, g_hash_table_unref);

@@ -49,6 +49,8 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "trader_fuel",     "trader_fuel.glb",     "trader_fuel.glb",     1.8f, 0.9f, 0.0f },
 	{ "trader_merchant", "trader_merchant.glb", "trader_merchant.glb", 1.8f, 0.9f, 0.0f },
 	{ "trader_deep",     "trader_deep.glb",     "trader_deep.glb",     1.8f, 0.9f, 0.0f },
+	/* robots (0.40): one model for now (a kind of robot is a spec, not a class) */
+	{ "robot",           "worker_robot.glb",    NULL,                  0.95f, 0.95f, 0.0f },
 };
 
 /*

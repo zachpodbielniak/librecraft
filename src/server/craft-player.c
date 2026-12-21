@@ -1577,7 +1577,8 @@ craft_player_handle(
 		{
 			const CraftItemDef *def = held_def(self, s);
 
-			if (craft_vehicles_use_item(self, region, s) || use_bucket(self, region, s) || use_prospector(self, region, s))
+			if (craft_vehicles_use_item(self, region, s) || craft_robots_use_item(self, region, s) ||
+			    use_bucket(self, region, s) || use_prospector(self, region, s))
 				return TRUE;
 			/* a pocket computer opens its screen (0.39) */
 			if (def != NULL && g_strcmp0(def->name, "pocket_computer") == 0)
@@ -1663,6 +1664,9 @@ craft_player_handle(
 					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e))
 						done = craft_trade_interact(self, region, s, e);
 				}
+				/* a robot (0.40): its panel, or picked up */
+				if (!done)
+					done = craft_robots_interact(self, region, s, u, sneak);
 				if (!done)
 					craft_vehicles_interact(self, region, s, u, sneak);
 			}

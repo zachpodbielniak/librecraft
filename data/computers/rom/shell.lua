@@ -177,6 +177,32 @@ local function run(line)
   print("No such program: " .. name)
 end
 
+-- a robot (0.40): its mode's program runs first; the shell is there when it ends
+if robot then
+  commands.mode = function(n, file, ...)
+    if not n then
+      for i = 1, robot.getModeCount() do
+        print(i .. ": " .. (robot.getModeLabel(i) or "-") .. "  " .. (robot.getModeProgram(i) or "(no program)"))
+      end
+      return
+    end
+    if not file then print("mode <n> <program> [label]"); return end
+    robot.bindMode(tonumber(n), file)
+    local label = table.concat({ ... }, " ")
+    if label ~= "" then robot.setModeLabel(tonumber(n), label) end
+  end
+  local m = robot.getMode()
+  if m and m > 0 then
+    local prog = robot.getModeProgram(m)
+    if prog then
+      print("Mode " .. m .. ": " .. prog)
+      run(prog:gsub("%.lua$", ""))
+    else
+      print("Mode " .. m .. " has no program: mode " .. m .. " <file> [label]")
+    end
+  end
+end
+
 print("Type 'help' for commands.")
 if fs.exists("startup.lua") then run("startup") end
 while true do

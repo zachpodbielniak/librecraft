@@ -289,6 +289,65 @@ craft_computer_host_powered(
 	return (iface->powered != NULL) ? iface->powered(self) : TRUE;
 }
 
+/**
+ * craft_computer_host_kind:
+ * @self: a host
+ *
+ * Returns: (nullable): what it is ("robot", "pocket"), or %NULL
+ */
+const gchar *
+craft_computer_host_kind(
+	CraftComputerHost *self
+){
+	CraftComputerHostInterface *iface;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER_HOST(self), NULL);
+	iface = CRAFT_COMPUTER_HOST_GET_IFACE(self);
+	return (iface->kind != NULL) ? iface->kind(self) : NULL;
+}
+
+/**
+ * craft_computer_host_call:
+ * @computer: a computer (during its tick)
+ * @method: a method of its host's API
+ * @args: (nullable): the arguments
+ * @error: return location for a #GError
+ *
+ * What a program's `host.call(method, ...)` does: its host's own API (a
+ * robot's moves and digs).  A computer with no host, or a host without
+ * the method, fails.
+ *
+ * Returns: (transfer full) (nullable): the answer
+ */
+GVariant *
+craft_computer_host_call(
+	CraftComputer  *computer,
+	const gchar    *method,
+	GVariant       *args,
+	GError        **error
+){
+	CraftComputerHostInterface *iface;
+	gboolean handled = FALSE;
+	GVariant *out;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(computer), NULL);
+	if (computer->host == NULL || computer->ctx == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "this computer has no host API");
+		return NULL;
+	}
+	iface = CRAFT_COMPUTER_HOST_GET_IFACE(computer->host);
+	if (iface->call == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "this computer has no host API");
+		return NULL;
+	}
+	out = iface->call(computer->host, computer->ctx, method, args, &handled, error);
+	if (!handled && (error == NULL || *error == NULL))
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no such method");
+	return out;
+}
+
 /* the screen or state changed: a block tells the windows open on it, a host its own */
 static void
 notify_changed(
@@ -756,6 +815,31 @@ craft_computer_describe(
 	g_variant_dict_insert(props, "on", "b", self->on);
 	g_variant_dict_insert(props, "id", "u", self->id);
 	g_variant_dict_insert(props, "runtime", "s", craft_computer_runtime_to_string(self->runtime));
+	/* a robot's window adds its modes, battery and buttons (0.40) */
+	if (self->host != NULL)
+	{
+		CraftComputerHostInterface *iface = CRAFT_COMPUTER_HOST_GET_IFACE(self->host);
+
+		if (iface->describe != NULL)
+			iface->describe(self->host, props);
+	}
+}
+
+/* a button in a carried computer's window goes to its host (a robot's panel) */
+static void
+craft_computer_action(
+	CraftBlockEntity *entity,
+	const gchar      *id,
+	const gchar      *arg
+){
+	CraftComputer *self = CRAFT_COMPUTER(entity);
+	CraftComputerHostInterface *iface;
+
+	if (self->host == NULL)
+		return;
+	iface = CRAFT_COMPUTER_HOST_GET_IFACE(self->host);
+	if (iface->action != NULL)
+		iface->action(self->host, id, arg);
 }
 
 static void
@@ -771,6 +855,7 @@ craft_computer_class_init(
 	be->save = craft_computer_save;
 	be->load = craft_computer_load;
 	be->describe = craft_computer_describe;
+	be->action = craft_computer_action;
 }
 
 static void
@@ -2712,6 +2797,60 @@ craft_computer_tick_hosted(
 ){
 	g_return_if_fail(CRAFT_IS_COMPUTER(self));
 	craft_block_entity_tick(CRAFT_BLOCK_ENTITY(self), ctx);
+}
+
+/**
+ * craft_computer_robot_send:
+ * @self: a computer (during its tick)
+ * @robot: the robot's id, 16 hex digits
+ * @code: its six-digit pairing code
+ * @command: deploy, bindMode, setMode, start, stop or getTerminal
+ * @args: (nullable): the command's arguments
+ * @error: return location for a #GError
+ *
+ * Sends a robot a command over the radio (0.40); the answer comes as a
+ * `robot_reply` event.  Counts as a modem send.
+ *
+ * Returns: whether it was sent
+ */
+gboolean
+craft_computer_robot_send(
+	CraftComputer  *self,
+	const gchar    *robot,
+	const gchar    *code,
+	const gchar    *command,
+	GVariant       *args,
+	GError        **error
+){
+	static const gchar *const allowed[] = { "deploy", "bindMode", "setMode", "start", "stop", "getTerminal", NULL };
+	guint64 uid;
+	gint pos[3];
+	guint i;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
+	if (self->ctx == NULL || self->transmits >= TRANSMITS_PER_TICK)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "cannot send now");
+		return FALSE;
+	}
+	if (robot == NULL || strlen(robot) != 16 || !g_ascii_string_to_unsigned(robot, 16, 1, G_MAXUINT64, &uid, NULL) ||
+	    code == NULL || strlen(code) != 6)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "a robot id is 16 hex digits, a code 6 digits");
+		return FALSE;
+	}
+	for (i = 0; allowed[i] != NULL && g_strcmp0(allowed[i], command) != 0; i++)
+		;
+	/* Fix: CWE-400 - a deploy carries a program: no larger than a file may be */
+	if (allowed[i] == NULL || (args != NULL && g_variant_get_size(args) > 256 * 1024))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no such command, or too large");
+		return FALSE;
+	}
+	self->transmits++;
+	craft_computer_get_position(self, &pos[0], &pos[1], &pos[2]);
+	craft_computer_net_robot(self->ctx->server, self->id, pos, self->radio_range, uid, code, command, args);
+	return TRUE;
 }
 
 /* ── the host API: modems and http ───────────────────────────────────── */

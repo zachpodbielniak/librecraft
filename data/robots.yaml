@@ -1,0 +1,20 @@
+# Robots (0.40; docs/computers/robots.org): mobile computers.  Each kind
+# is also an item of its name (data/items.yaml): use it on the ground to
+# put the robot down.  Clients draw a kind with data/models/<name>.glb.
+#
+# Keys:
+#   name        the kind (and its item); 1-32 of a-z, 0-9 and _
+#   modes       buttons on its panel, each a program and a label (1-8)
+#   cargo       inventory slots for what it carries (1-27)
+#   upgrades    slots for upgrade modules: a scanner, a weapon (0-4)
+#   battery-wh  watt-hours its battery holds
+#   move-ticks  ticks a block of movement takes (20 ticks a second)
+#   turn-ticks  ticks a quarter turn takes
+#   dig-speed   how fast it digs: 1 is as fast as a player with its tool
+#   move-wh     watt-hours a block of movement costs
+#   dig-wh      watt-hours a dug block (or an attack) costs
+#   idle-w      watts its computer draws while it runs a program
+#   health      hit points
+robots:
+  - { name: worker_robot, modes: 4, cargo: 16, upgrades: 2, battery-wh: 200, move-ticks: 8, turn-ticks: 4,
+      dig-speed: 1.0, move-wh: 0.25, dig-wh: 0.5, idle-w: 12, health: 40 }

@@ -62,7 +62,7 @@ The Deep is a second world reached through portals: an enclosed cavern world of 
 | Ash wraith | 14 | 3 | fast (2.2) | sulfur | a tall, thin smoke-and-ash figure; comes at you quickly |
 | Magma brute | 40 | 7 | slow (0.9) | an ember crystal | a big cracked-rock figure glowing with magma; hits very hard |
 
-They spawn in the Deep at any light level, as the overworld's monsters do at night, and do not spawn in the overworld. Both are summonable (=/summon ash_wraith=, =/summon magma_brute=).
+They spawn in the Deep at any light level, as the overworld's monsters do at night, and do not spawn in the overworld. Both are summonable (=/summon ash_wraith=, =/summon magma_brute=). Since 0.38 each has its own voice (a rasping hiss, a grinding growl), and the Deep plays its own music wherever you are in it.
 
 ** Blocks and items
 :PROPERTIES:

@@ -57,7 +57,30 @@ static const gchar *const sound_files[CRAFT_N_SOUNDS] = {
 	"step_grass", "step_stone", "step_wood", "pickup", "eat",
 	"splash", "click", "hurt", "zombie", "spider", "cow",
 	"explosion", "computer_beep", "splash_small", "splash_big", "swim",
-	"lava_splash", "oil_splash", "thunder_near", "thunder_far"
+	"lava_splash", "oil_splash", "thunder_near", "thunder_far",
+	/* 0.38 */
+	"ash_wraith", "magma_brute", "breaker", "arc", "inserter",
+	"trader", "coins", "crafter", "plug"
+};
+
+/* ambient loops placed at the nearest thing that makes them (0.38): a lit
+ * light tower, an overhead wire, a village (its traders) */
+typedef enum
+{
+	AMB_LIGHT_TOWER,
+	AMB_POWER_LINE,
+	AMB_VILLAGE,
+	N_AMBIENT
+} Ambient;
+
+static const struct
+{
+	const gchar *file;
+	gdouble      range;
+} ambient_art[N_AMBIENT] = {
+	{ "light_tower_loop", 20.0 },
+	{ "power_line_loop",  10.0 },
+	{ "village_loop",     32.0 },
 };
 
 /* the weather's loops (0.29): rain, and the wind of a storm or a blizzard */
@@ -95,7 +118,7 @@ static const struct
 };
 
 /* the machine loops: the block, its file and the state bit that means "on" */
-#define N_LOOPS (4)
+#define N_LOOPS (5)
 static const struct
 {
 	const gchar *block;
@@ -105,6 +128,8 @@ static const struct
 	{ "combustion_generator", "generator_loop" },
 	{ "pumpjack",             "pumpjack_loop" },
 	{ "refinery",             "refinery_loop" },
+	/* 0.38: a running conveyor drive */
+	{ "conveyor_drive",       "conveyor_loop" },
 };
 
 typedef enum
@@ -113,10 +138,12 @@ typedef enum
 	TRACK_DAY,
 	TRACK_CAVES,
 	TRACK_INDUSTRY,
+	TRACK_DEEP,       /* 0.38: anywhere in the Deep */
+	TRACK_VILLAGE,    /* 0.38: by day near traders */
 	N_TRACKS
 } Track;
 
-static const gchar *const track_names[N_TRACKS] = { "day", "caves", "industry" };
+static const gchar *const track_names[N_TRACKS] = { "day", "caves", "industry", "deep", "village" };
 
 struct _CraftClientAudio
 {
@@ -143,6 +170,14 @@ struct _CraftClientAudio
 	gboolean have_weather[N_WEATHER_LOOPS];
 	gfloat   weather_gain[N_WEATHER_LOOPS];
 	gfloat   weather_target[N_WEATHER_LOOPS];
+
+	Music    ambient[N_AMBIENT];
+	gboolean have_ambient[N_AMBIENT];
+	gfloat   ambient_gain[N_AMBIENT];
+
+	guint16  coins_id;        /* the coin item: a trade's chink */
+	guint    coins_had;       /* coins held at the last inventory */
+	gboolean coins_known;
 
 	Music    engine[N_ENGINES];
 	gboolean have_engine[N_ENGINES];
@@ -297,6 +332,15 @@ craft_client_audio_init(
 			SetMusicVolume(au->loops[i], 0.0f);
 		}
 	}
+	for (i = 0; i < N_AMBIENT; i++)
+	{
+		au->ambient[i] = load_music("sounds", ambient_art[i].file, &au->have_ambient[i]);
+		if (au->have_ambient[i])
+		{
+			au->ambient[i].looping = TRUE;
+			SetMusicVolume(au->ambient[i], 0.0f);
+		}
+	}
 	for (i = 0; i < N_FLUID_LOOPS; i++)
 	{
 		/* the oil loop is the pour file again: its own stream, since a
@@ -384,6 +428,9 @@ craft_client_audio_shutdown(
 	for (i = 0; i < N_FLUID_LOOPS; i++)
 		if (au->have_fluid[i])
 			UnloadMusicStream(au->fluid[i]);
+	for (i = 0; i < N_AMBIENT; i++)
+		if (au->have_ambient[i])
+			UnloadMusicStream(au->ambient[i]);
 	for (i = 0; i < N_WEATHER_LOOPS; i++)
 		if (au->have_weather[i])
 			UnloadMusicStream(au->weather[i]);
@@ -479,6 +526,61 @@ is_fluid(
 	       lrg_voxel_block_registry_get_render_mode(self->registry, id) == LRG_VOXEL_RENDER_LIQUID;
 }
 
+/* next_to_socket: a power socket on one of the six sides */
+static gboolean
+next_to_socket(
+	CraftClient *self,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	static const gint d[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+	guint16 socket = lrg_voxel_block_registry_lookup(self->registry, "power_socket");
+	guint i;
+
+	if (socket == LRG_VOXEL_AIR)
+		return FALSE;
+	for (i = 0; i < 6; i++)
+		if (lrg_voxel_world_get_voxel(self->world, x + d[i][0], y + d[i][1], z + d[i][2]) == socket)
+			return TRUE;
+	return FALSE;
+}
+
+/* nearest_trader: the nearest trader within @range, its position into @out */
+static gboolean
+nearest_trader(
+	CraftClient *self,
+	gdouble      range,
+	gdouble     *out
+){
+	GHashTableIter iter;
+	gpointer v;
+	gdouble best = range * range;
+	gboolean found = FALSE;
+
+	g_hash_table_iter_init(&iter, self->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftClientEntity *e = v;
+		gdouble dx;
+		gdouble dy;
+		gdouble dz;
+
+		if (e->kind == NULL || !g_str_has_prefix(e->kind, "trader_"))
+			continue;
+		dx = e->pos[0] - self->pos[0];
+		dy = e->pos[1] - self->pos[1];
+		dz = e->pos[2] - self->pos[2];
+		if (dx * dx + dy * dy + dz * dz < best)
+		{
+			best = dx * dx + dy * dy + dz * dz;
+			memcpy(out, e->pos, sizeof(e->pos));
+			found = TRUE;
+		}
+	}
+	return found;
+}
+
 /**
  * craft_client_audio_block_changed:
  * @self: a client
@@ -507,10 +609,116 @@ craft_client_audio_block_changed(
 	if (au == NULL || au->block_sounds >= BLOCK_SOUNDS_PER_FRAME || is_fluid(self, old_id) || is_fluid(self, new_id))
 		return;
 	au->block_sounds++;
+	{
+		const gchar *was = lrg_voxel_block_registry_get_name(self->registry, old_id);
+		const gchar *now = lrg_voxel_block_registry_get_name(self->registry, new_id);
+
+		/* a wire burning out (overload: it turns to fire) arcs */
+		if (g_strcmp0(now, "fire") == 0 &&
+		    (g_strcmp0(was, "cable") == 0 || g_strcmp0(was, "dc_wire") == 0 || g_strcmp0(was, "industrial_cable") == 0 ||
+		     g_strcmp0(was, "power_socket") == 0))
+		{
+			craft_client_audio_play(self, CRAFT_SOUND_ARC, pos);
+			return;
+		}
+		/* a socket, or a block set against one: plugged in */
+		if (new_id != LRG_VOXEL_AIR && (g_strcmp0(now, "power_socket") == 0 || next_to_socket(self, x, y, z)))
+		{
+			craft_client_audio_play(self, CRAFT_SOUND_PLUG, pos);
+			return;
+		}
+	}
 	if (new_id == LRG_VOXEL_AIR)
 		craft_client_audio_play(self, material_sound(self, old_id, FALSE), pos);
 	else
 		craft_client_audio_play(self, CRAFT_SOUND_PLACE, pos);
+}
+
+/**
+ * craft_client_audio_state_changed:
+ * @self: a client
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @id: the block (unchanged)
+ * @old_state: its state before
+ * @new_state: its state now
+ *
+ * Sounds of machines changing state (0.38): a breaker opening clacks, a
+ * fuse blowing arcs, an inserter swinging whirs, an auto-crafter making
+ * something thunks (their "running" bit going on or off).
+ */
+void
+craft_client_audio_state_changed(
+	CraftClient *self,
+	gint         x,
+	gint         y,
+	gint         z,
+	guint16      id,
+	guint16      old_state,
+	guint16      new_state
+){
+	gdouble pos[3] = { x + 0.5, y + 0.5, z + 0.5 };
+	gboolean was_on = (old_state & CRAFT_MACHINE_STATE_RUNNING) != 0;
+	gboolean is_on = (new_state & CRAFT_MACHINE_STATE_RUNNING) != 0;
+	const gchar *name;
+
+	if (self->audio == NULL || was_on == is_on)
+		return;
+	name = lrg_voxel_block_registry_get_name(self->registry, id);
+	if (g_strcmp0(name, "breaker") == 0 && !is_on)
+		craft_client_audio_play(self, CRAFT_SOUND_BREAKER, pos);
+	else if (g_strcmp0(name, "breaker") == 0 || g_strcmp0(name, "power_switch") == 0)
+		craft_client_audio_play(self, CRAFT_SOUND_CLICK, pos);
+	else if (g_strcmp0(name, "fuse") == 0 && !is_on)
+		craft_client_audio_play(self, CRAFT_SOUND_ARC, pos);
+	else if ((g_strcmp0(name, "inserter") == 0 || g_strcmp0(name, "fast_inserter") == 0) && is_on)
+		craft_client_audio_play(self, CRAFT_SOUND_INSERTER, pos);
+	else if (g_strcmp0(name, "auto_crafter") == 0 && is_on)
+		craft_client_audio_play(self, CRAFT_SOUND_CRAFTER, pos);
+}
+
+/**
+ * craft_client_audio_window_opened:
+ * @self: a client
+ * @kind: the window's kind
+ *
+ * A trade stall's window opening: the trader greets (0.38).
+ */
+void
+craft_client_audio_window_opened(
+	CraftClient *self,
+	const gchar *kind
+){
+	if (self->audio != NULL && g_strcmp0(kind, "trade_stall") == 0)
+		craft_client_audio_play(self, CRAFT_SOUND_TRADER, NULL);
+}
+
+/**
+ * craft_client_audio_inventory_changed:
+ * @self: a client
+ *
+ * The inventory came: coins coming or going at a trade stall chink (0.38).
+ */
+void
+craft_client_audio_inventory_changed(
+	CraftClient *self
+){
+	CraftClientAudio *au = self->audio;
+	guint coins = 0;
+	guint i;
+
+	if (au == NULL)
+		return;
+	if (au->coins_id == 0)
+		au->coins_id = craft_item_registry_lookup(self->items, "coin");
+	for (i = 0; i < 36; i++)
+		if (self->inv[i].item == au->coins_id && au->coins_id != 0)
+			coins += self->inv[i].count;
+	if (au->coins_known && coins != au->coins_had && g_strcmp0(self->container_kind, "trade_stall") == 0)
+		craft_client_audio_play(self, CRAFT_SOUND_COINS, NULL);
+	au->coins_had = coins;
+	au->coins_known = TRUE;
 }
 
 /*
@@ -531,6 +739,9 @@ choose_track(
 	/* the title menu and the loading screens play the calm day theme */
 	if (self->state != CRAFT_CLIENT_PLAYING)
 		return TRACK_DAY;
+	/* the Deep has its own theme wherever you are in it (0.38) */
+	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
+		return TRACK_DEEP;
 	for (i = 1; i < N_LOOPS; i++)
 		if (craft_client_nearest_machine(self, au->loop_ids[i], CRAFT_MACHINE_STATE_RUNNING, MACHINE_MUSIC, NULL) != NULL)
 			return TRACK_INDUSTRY;
@@ -539,6 +750,13 @@ choose_track(
 	hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);
 	if (eye[1] < 50.0 || hour >= 19.0 || hour < 5.0)
 		return TRACK_CAVES;
+	/* by day near traders: the village theme (0.38) */
+	{
+		gdouble where[3];
+
+		if (nearest_trader(self, 40.0, where))
+			return TRACK_VILLAGE;
+	}
 	return TRACK_DAY;
 }
 
@@ -644,6 +862,132 @@ update_loops(
 		}
 		else if (IsMusicStreamPlaying(au->loops[i]))
 			PauseMusicStream(au->loops[i]);
+	}
+}
+
+/* span_distance: how far the listener is from an overhead span (the
+ * straight line between its poles' crossarms), and the nearest point */
+static gdouble
+span_distance(
+	const CraftClientWire *w,
+	const gdouble         *p,
+	gdouble               *out
+){
+	gdouble a[3] = { w->a[0] + 0.5, w->a[1] + 0.9, w->a[2] + 0.5 };
+	gdouble b[3] = { w->b[0] + 0.5, w->b[1] + 0.9, w->b[2] + 0.5 };
+	gdouble ab[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+	gdouble len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+	gdouble t = (len2 > 0.0) ? ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / len2 : 0.0;
+	guint k;
+
+	t = CLAMP(t, 0.0, 1.0);
+	for (k = 0; k < 3; k++)
+		out[k] = a[k] + ab[k] * t;
+	return sqrt((out[0] - p[0]) * (out[0] - p[0]) + (out[1] - p[1]) * (out[1] - p[1]) + (out[2] - p[2]) * (out[2] - p[2]));
+}
+
+/*
+ * update_ambient:
+ *
+ * The ambient loops (0.38), each at the nearest thing that makes it: a lit
+ * light tower's generator, the hum of the nearest overhead wire, the
+ * sounds of a village (its nearest trader, by day).  Volumes glide so a
+ * source coming into range does not pop.
+ */
+static void
+update_ambient(
+	CraftClient *self,
+	gdouble      dt,
+	gboolean     paused
+){
+	CraftClientAudio *au = self->audio;
+	gfloat ambient = volume_of(self, "client.audio.ambient_volume");
+	guint i;
+
+	for (i = 0; i < N_AMBIENT; i++)
+	{
+		gdouble where[3] = { 0.0, 0.0, 0.0 };
+		gboolean found = FALSE;
+		gfloat gain = 0.0f;
+		gfloat pan = 0.0f;
+		gfloat step = (gfloat)(dt * 1.5);
+
+		if (!au->have_ambient[i])
+			continue;
+		if (paused)
+		{
+			if (IsMusicStreamPlaying(au->ambient[i]))
+				PauseMusicStream(au->ambient[i]);
+			continue;
+		}
+		if (i == AMB_LIGHT_TOWER)
+		{
+			GHashTableIter iter;
+			gpointer v;
+			gdouble best = ambient_art[i].range * ambient_art[i].range;
+
+			g_hash_table_iter_init(&iter, self->entities);
+			while (g_hash_table_iter_next(&iter, NULL, &v))
+			{
+				CraftClientEntity *e = v;
+				gdouble d2;
+
+				if (!e->lights)
+					continue;
+				d2 = (e->pos[0] - self->pos[0]) * (e->pos[0] - self->pos[0]) +
+				     (e->pos[2] - self->pos[2]) * (e->pos[2] - self->pos[2]);
+				if (d2 < best)
+				{
+					best = d2;
+					memcpy(where, e->pos, sizeof(where));
+					found = TRUE;
+				}
+			}
+		}
+		else if (i == AMB_POWER_LINE && self->wires != NULL)
+		{
+			gdouble best = ambient_art[i].range;
+			guint k;
+
+			for (k = 0; k < self->wires->len; k++)
+			{
+				gdouble near[3];
+				gdouble d = span_distance(&g_array_index(self->wires, CraftClientWire, k), self->pos, near);
+
+				if (d < best)
+				{
+					best = d;
+					memcpy(where, near, sizeof(where));
+					found = TRUE;
+				}
+			}
+		}
+		else if (i == AMB_VILLAGE)
+		{
+			gdouble hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);
+
+			found = hour >= 6.0 && hour < 19.0 && nearest_trader(self, ambient_art[i].range, where);
+		}
+		if (found)
+		{
+			place(self, where, (gfloat)ambient_art[i].range, &gain, &pan);
+			gain *= ambient;
+		}
+		/* glide toward it */
+		if (au->ambient_gain[i] < gain)
+			au->ambient_gain[i] = MIN(gain, au->ambient_gain[i] + step);
+		else
+			au->ambient_gain[i] = MAX(gain, au->ambient_gain[i] - step);
+		if (au->ambient_gain[i] > 0.001f)
+		{
+			if (!IsMusicStreamPlaying(au->ambient[i]))
+				PlayMusicStream(au->ambient[i]);
+			SetMusicVolume(au->ambient[i], au->ambient_gain[i]);
+			SetMusicPan(au->ambient[i], pan);
+			UpdateMusicStream(au->ambient[i]);
+		}
+		else if (IsMusicStreamPlaying(au->ambient[i]))
+			PauseMusicStream(au->ambient[i]);
 	}
 }
 
@@ -904,10 +1248,13 @@ update_mobs(
 		CraftClientEntity *e = v;
 		CraftSound sound;
 
-		/* the Deep's two groan like zombies (0.31: no sounds of their own yet) */
-		if (g_strcmp0(e->kind, "zombie") == 0 || g_strcmp0(e->kind, "ash_wraith") == 0 ||
-		    g_strcmp0(e->kind, "magma_brute") == 0)
+		/* the Deep's two have their own voices since 0.38 */
+		if (g_strcmp0(e->kind, "zombie") == 0)
 			sound = CRAFT_SOUND_ZOMBIE;
+		else if (g_strcmp0(e->kind, "ash_wraith") == 0)
+			sound = CRAFT_SOUND_ASH_WRAITH;
+		else if (g_strcmp0(e->kind, "magma_brute") == 0)
+			sound = CRAFT_SOUND_MAGMA_BRUTE;
 		else if (g_strcmp0(e->kind, "spider") == 0)
 			sound = CRAFT_SOUND_SPIDER;
 		else if (g_strcmp0(e->kind, "cow") == 0)
@@ -1108,6 +1455,7 @@ craft_client_audio_update(
 			if (au->have_loop[i] && IsMusicStreamPlaying(au->loops[i]))
 				PauseMusicStream(au->loops[i]);
 		pause_fluid_loops(au);
+		update_ambient(self, dt, TRUE);
 		update_weather_loops(self, dt, TRUE);
 		update_engine(self, TRUE);
 		update_music(self, dt);
@@ -1116,6 +1464,7 @@ craft_client_audio_update(
 	update_music(self, dt);
 	update_loops(self);
 	update_fluid_loops(self, dt);
+	update_ambient(self, dt, FALSE);
 	update_weather_loops(self, dt, FALSE);
 	update_engine(self, FALSE);
 	update_player_sounds(self);
@@ -1141,6 +1490,7 @@ craft_client_audio_describe(
 	guint tracks = 0;
 	guint fluids = 0;
 	guint flowing = 0;
+	guint ambients = 0;
 	guint i;
 
 	if (au == NULL)
@@ -1159,9 +1509,11 @@ craft_client_audio_describe(
 		fluids += au->have_fluid[i] ? 1 : 0;
 		flowing += (au->have_fluid[i] && IsMusicStreamPlaying(au->fluid[i])) ? 1 : 0;
 	}
-	return g_strdup_printf("audio: %u/%u sounds, %u/%u hums (%u on), %u/%u fluid loops (%u on: "
+	for (i = 0; i < N_AMBIENT; i++)
+		ambients += (au->have_ambient[i] && IsMusicStreamPlaying(au->ambient[i])) ? 1 : 0;
+	return g_strdup_printf("audio: %u/%u sounds, %u/%u hums (%u on), %u ambient on, %u/%u fluid loops (%u on: "
 	                       "falls %u, pours %u, river %u, lava %u, oil %u), %u/%u tracks; music %s%s",
-	                       sounds, (guint)CRAFT_N_SOUNDS, loops, (guint)N_LOOPS, hums, fluids,
+	                       sounds, (guint)CRAFT_N_SOUNDS, loops, (guint)N_LOOPS, hums, ambients, fluids,
 	                       (guint)N_FLUID_LOOPS, flowing, au->fluid_heard[FLUID_WATERFALL],
 	                       au->fluid_heard[FLUID_POUR], au->fluid_heard[FLUID_RIVER], au->fluid_heard[FLUID_LAVA],
 	                       au->fluid_heard[FLUID_OIL], tracks, (guint)N_TRACKS,

@@ -97,4 +97,5 @@ Operators can set a stall anywhere: =/fill X Y Z X Y Z trade_stall STATE=, where
 - The generators stay pure: a settlement is blocks only; the stall's block state says which trader it is.
 - A stall is a block entity (=CraftTradeStall=) made the first time it is used or staffed. It has no inventory (so inserters, item pipes, computers and breaking cannot take its offers); its window's slots are its offers, worked out when it is opened or traded at.
 - Traders are mobs (=CraftTrader=: =trader_fuel=, =trader_merchant=, =trader_deep=, rigged Meshy models with a walk). Each region looks every 100 ticks through the chunks round its players that changed since it last looked, counting stall blocks first, so finding stalls costs next to nothing.
+- Sounds (0.38): a trader hums a greeting when its window opens and coins chink as they come and go; near a village by day its ambience plays, and its own music track.
 - Code: =src/server/craft-trade.c= (table, stall, trader, spawning, trading), =src/common/world/craft-overworld-structures.c= (villages, outposts), =src/common/world/craft-deep.c= (camps), =src/client/craft-client-hud.c= (the window).

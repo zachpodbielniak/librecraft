@@ -49,7 +49,7 @@ static const MachineArt machine_art[CRAFT_CLIENT_N_MACHINES] = {
 };
 
 /* blocks tracked for sounds only (their cube stays) */
-static const gchar *const sound_only[] = { "furnace", NULL };
+static const gchar *const sound_only[] = { "furnace", "conveyor_drive", NULL };
 
 /*
  * position_key:
@@ -251,8 +251,12 @@ craft_client_set_block(
 	guint16      state
 ){
 	guint16 old = lrg_voxel_world_get_voxel(self->world, x, y, z);
+	guint16 old_state = lrg_voxel_world_get_state(self->world, x, y, z);
 
 	lrg_voxel_world_set_voxel_full(self->world, x, y, z, id, state);
+	/* the same block changing state: a breaker, an inserter (0.38) */
+	if (old == id && old_state != state)
+		craft_client_audio_state_changed(self, x, y, z, id, old_state, state);
 	if (self->machines != NULL)
 		track(self, x, y, z, id, state);
 	if (old != id)

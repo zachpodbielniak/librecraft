@@ -1577,6 +1577,7 @@ pump_packets(
 				                                         &self->grid[i].damage); i++)
 					;
 				self->selected = MIN(self->selected, CRAFT_HOTBAR_SIZE - 1);
+				craft_client_audio_inventory_changed(self);
 				/* a crafting table opened */
 				if (self->grid_size == 3 && old_grid != 3)
 					self->inventory_open = TRUE;
@@ -1687,9 +1688,11 @@ pump_packets(
 					self->inventory_open = FALSE;
 					break;
 				}
-				/* a computer's screen opening chirps */
+				/* a computer's screen opening chirps; a trader greets */
 				if (g_strcmp0(kind, "computer") == 0 && g_strcmp0(self->container_kind, "computer") != 0)
 					craft_client_audio_play(self, CRAFT_SOUND_COMPUTER_BEEP, NULL);
+				if (g_strcmp0(kind, self->container_kind) != 0)
+					craft_client_audio_window_opened(self, kind);
 				g_free(self->container_kind);
 				self->container_kind = g_strdup(kind);
 				memset(self->container, 0, sizeof(self->container));

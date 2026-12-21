@@ -189,6 +189,16 @@ typedef enum
 	CRAFT_SOUND_OIL_SPLASH,
 	CRAFT_SOUND_THUNDER_NEAR,
 	CRAFT_SOUND_THUNDER_FAR,
+	/* 0.38 */
+	CRAFT_SOUND_ASH_WRAITH,
+	CRAFT_SOUND_MAGMA_BRUTE,
+	CRAFT_SOUND_BREAKER,
+	CRAFT_SOUND_ARC,
+	CRAFT_SOUND_INSERTER,
+	CRAFT_SOUND_TRADER,
+	CRAFT_SOUND_COINS,
+	CRAFT_SOUND_CRAFTER,
+	CRAFT_SOUND_PLUG,
 	CRAFT_N_SOUNDS
 } CraftSound;
 
@@ -451,6 +461,16 @@ void     craft_client_audio_block_changed (CraftClient     *self,
                                            gint             z,
                                            guint16          old_id,
                                            guint16          new_id);
+void     craft_client_audio_state_changed (CraftClient     *self,
+                                           gint             x,
+                                           gint             y,
+                                           gint             z,
+                                           guint16          id,
+                                           guint16          old_state,
+                                           guint16          new_state);
+void     craft_client_audio_window_opened (CraftClient     *self,
+                                           const gchar     *kind);
+void     craft_client_audio_inventory_changed (CraftClient *self);
 void     craft_client_audio_update        (CraftClient     *self,
                                            gdouble          dt);
 gchar   *craft_client_audio_describe      (CraftClient     *self);

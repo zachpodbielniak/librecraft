@@ -323,6 +323,48 @@ pixellab:
       "loop files": intro once, then the loop repeats without a gap; 48 kHz
       Vorbis as delivered)
 
+  - name: sounds-0.38
+    tool: create_sound_effect (one clip per call, 44.1 kHz WAV)
+    date: 2026-12-21
+    cost: 61 generations with the two songs and their loops below (13 clips, 2 songs of 2 takes, 2 loops of 2 takes)
+    items:
+      ash_wraith:       { job: 2b6940a4-1b07-4c30-b714-cb7ab2caf376, seconds: 2, prompt: "a ghostly ash wraith monster's breathy hollow hiss and rasping wail, dry crackling embers, eerie" }
+      magma_brute:      { job: c7ab57a6-52ce-4a93-a148-bdf00900b8ee, seconds: 3, prompt: "a huge rock golem made of cooling magma grunting and growling, deep grinding stone and a low bubbling rumble" }
+      light_tower_loop: { job: 25ec5ff3-ef30-4ea2-aa20-dd2c7b0d67bc, seconds: 10, prompt: "a small diesel generator running steadily at idle on a light tower trailer, constant low engine drone and fan hum, seamless loop, no starts or stops" }
+      breaker:          { job: f87eda2b-7266-40eb-9123-6c87212155e4, seconds: 1, prompt: "a circuit breaker tripping: a sharp mechanical clack of an electrical switch snapping off" }
+      arc:              { job: 04bc23b3-e7f0-4d6f-80cd-680ecf4bd50e, seconds: 1.5, prompt: "a short electrical arc: a crackling buzzing spark zap from high voltage" }
+      conveyor_loop:    { job: 266a8d57-0018-42f6-b031-6ae2a51dde88, seconds: 6, prompt: "an industrial conveyor belt running steadily: soft rolling rattle of rollers and a rubber belt, light motor hum, seamless loop" }
+      inserter:         { job: 2d2047e5-73e3-4a33-add0-fd10cfcea25b, seconds: 1, prompt: "a small robotic arm swinging and gripping: a quick servo whir and a mechanical click" }
+      trader:           { job: d19b4988-6c7c-40d5-bec3-2640e74c05ed, seconds: 1.5, prompt: "a friendly merchant greeting a customer with a short warm hum of acknowledgement, no words, cartoonish mumble" }
+      coins:            { job: 0f6873fd-b94d-44fa-86ab-5f4e0ea1c9e6, seconds: 1, prompt: "a few metal coins dropped and clinking together on a wooden counter, a pleasant purchase sound" }
+      village_loop:     { job: 3cdd8af5-cbb9-4cb5-a3d0-04e7033b6d9d, seconds: 10, prompt: "a calm small village during the day: distant soft chatter, a few birds, a gentle breeze, a far-off hammer on wood, seamless ambience" }
+      crafter:          { job: 58ebb4bd-ac63-4979-b8a3-e11428178542, seconds: 1.5, prompt: "an automatic crafting machine finishing an item: a short mechanical press thunk and a pneumatic hiss" }
+      power_line_loop:  { job: 882d4f1b-aa52-40ff-bb2c-5a33256af909, seconds: 6, prompt: "the steady electrical hum and faint crackle of high voltage power lines overhead, seamless loop" }
+      plug:             { job: 3b00e947-ade8-4e29-9c25-3602880d64d7, seconds: 1, prompt: "plugging an electric plug into a wall socket: a firm plastic click" }
+    processing: >-
+      The four *_loop clips had their last 0.6 s crossfaded into their start
+      (tools/craft-loop-crossfade.py --fade 0.6).  ffmpeg: mono, gain to a
+      mean of about -20 dB (loops), -24 dB (plug, inserter) or -18 dB (the
+      rest), then alimiter at -1 dB, Vorbis q4.  village_loop came back
+      very quiet (peak -26 dB, mean -55 dB: sparse sounds), so it was
+      raised by its peak instead (+23 dB, mean -29 dB).
+    shipped: >-
+      data/sounds/<name>.ogg (the generated WAVs are not kept; the job ids
+      fetch them again)
+
+  - name: music-0.38
+    tool: create_music (instrumental, 2 takes each) -> make_music_loop (2 takes)
+    date: 2026-12-21
+    items:
+      deep:    { song: bf7fb203-db1c-4ca8-8892-9b3bb5803195, loop: 68244d10-044d-4b91-812b-205bdd3f2860, bpm: 72,
+                 style: "Mysterious, cool-toned cavern exploration theme for a hot underground world: slow evolving synth pads in a minor key, a glassy bell-like melody, deep sub bass pulses, distant reverberant percussion, wondrous rather than scary, ending on a sustained chord." }
+      village: { song: 5b53e93b-9d80-4331-8791-d0d8dfbda7e7, loop: b4849f10-8d2b-441b-a58b-2d4a30f2cdde, bpm: 96,
+                 style: "Warm, bright village and market theme for an open-world adventure: a lilting flute melody over plucked acoustic guitar and harp arpeggios, light hand percussion and soft strings, cheerful and peaceful, ending on a held major chord." }
+    notes: take 1 of each song and of each loop was used; the second takes stay in the PixelLab library
+    shipped: >-
+      data/music/<track>_intro.ogg and <track>_loop.ogg (the loop's PixelLab
+      "loop files", 48 kHz Vorbis as delivered)
+
 meshy:
   - name: zombie
     tool: text-to-3d (smart topology) -> refine -> rig
@@ -602,7 +644,7 @@ derived:
     shipped: data/textures/items.png icons 40-76 (data/items.yaml `icon:`)
 
 totals:
-  pixellab: 250 generations (120 art, 88 sound effects, 42 music)
+  pixellab: 311 generations (120 art, 88 sound effects, 42 music, and 61 in 0.38 for 13 sound effects and 2 tracks)
   meshy: 330 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders)
   derived: 0 (80 block tiles and 37 icons made locally; the decor sheet, 208-223, since 0.33)
 

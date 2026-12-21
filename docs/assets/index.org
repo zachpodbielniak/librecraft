@@ -27,7 +27,7 @@ Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows a
 | =data/sounds/*.ogg= | 18 effects and 4 machine hums (mono Vorbis) | PixelLab =create_sound_effect= |
 | =data/music/<track>_intro.ogg=, =_loop.ogg= | three tracks: day, caves, industry | PixelLab =create_music=, then =make_music_loop= |
 
-=assets/manifest.yaml= records each one's job ids, prompts, date and cost; =assets/src/= keeps the individual generated tiles and icons.  The art pass (0.10.0) cost 50 PixelLab generations and 50 Meshy credits; sounds, music and machine models (0.12.0) 68 generations and 60 credits.
+=assets/manifest.yaml= records each one's job ids, prompts, date and cost; =assets/src/= keeps the individual generated tiles and icons.  The art pass (0.10.0) cost 50 PixelLab generations and 50 Meshy credits; sounds, music and machine models (0.12.0) 68 generations and 60 credits; the Deep's voices, electrical, logistics and trade sounds, three ambient loops and the "deep" and "village" tracks (0.38.0) 61 generations.
 
 * Block textures
 :PROPERTIES:
@@ -92,13 +92,18 @@ A missing or broken model leaves the box figure in its place.
 | splash (small, medium, big), lava splash, oil glug | the player, a mob or an item getting into water (by how hard), lava or crude oil |
 | swim | every two-thirds of a second while swimming at the surface |
 | click, computer beep | an inventory click, a computer's screen opening |
-| zombie, spider, cow | each mob near the player, on average every eight seconds |
+| zombie, spider, cow, ash wraith, magma brute | each mob near the player, on average every eight seconds (the Deep's two have their own voices since 0.38) |
+| breaker clack, switch click, arc | a breaker opening (a switch or a breaker closing clicks); a fuse blowing, or a wire or socket burning out (0.38) |
+| inserter whir, crafter thunk | an inserter swinging, an auto-crafter making something (their running bit coming on, 0.38) |
+| plug | a power socket set down, or a block set against one (0.38) |
+| trader greeting, coins | a trade stall's window opening; coins coming or going while it is open (0.38) |
 | explosion | where a blast happens |
-| furnace, generator, pumpjack, refinery hums | looping at the nearest lit or running one within 16 blocks |
+| furnace, generator, pumpjack, refinery, conveyor drive hums | looping at the nearest lit or running one within 16 blocks (the conveyor since 0.38) |
+| light tower generator, overhead wire hum, village ambience | looping at the nearest lit light tower within 20 blocks, the nearest point of an overhead wire within 10, and by day the nearest trader within 32; volumes glide in and out (0.38) |
 | waterfall, pour, river, lava loops (and the pour slowed for oil) | moving fluid within 24 blocks, from the mesher's waterfalls and running surfaces ([[file:../gameplay/fluids.org::#fluids-sounds][Fluids: Sounds]]) |
 
 - *Position.* Effects fade from full at two blocks to silent at 24 (hums at 16) and pan to their side; four voices each let a sound overlap itself, with a little pitch spread.
-- *Music.* "industry" plays within 24 blocks of a running machine, "caves" below y = 50 or between 19:00 and 05:00, "day" otherwise.  A track's intro plays once, then its loop repeats without a gap; a change fades the old one out over two seconds.
+- *Music.* "deep" plays anywhere in the Deep (0.38); otherwise "industry" within 24 blocks of a running machine, "caves" below y = 50 or between 19:00 and 05:00, "village" by day within 40 blocks of a trader (0.38), "day" otherwise.  A track's intro plays once, then its loop repeats without a gap; a change fades the old one out over two seconds.
 - *Volumes.* =client.audio.master_volume= times =effects_volume= (effects), =ambient_volume= (hums) or =music_volume=, read every frame.  A master volume of 0 at start opens no audio device at all.
 - *No device.* Without one (a headless display) the client plays silently; F3 shows what loaded and what is playing.
 

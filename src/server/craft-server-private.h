@@ -751,6 +751,11 @@ gboolean     craft_claims_check              (CraftServer       *self,
                                               gint               y,
                                               gint               z,
                                               CraftClaimAction   action);
+gboolean     craft_claims_link_allows        (CraftServer       *self,
+                                              gint               ax,
+                                              gint               az,
+                                              gint               bx,
+                                              gint               bz);
 gboolean     craft_claims_robot_allows       (CraftServer       *self,
                                               const gchar       *owner,
                                               gint               x,

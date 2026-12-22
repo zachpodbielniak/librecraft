@@ -2839,7 +2839,29 @@ claims_json(
 		json_builder_end_object(b);
 	}
 	json_builder_end_array(b);
-	return builder_to_text(b);
+	{
+		g_autofree gchar *text = builder_to_text(b);
+		GString *safe = g_string_new(NULL);
+		const gchar *p;
+
+		/* Fix: CWE-79 (stored XSS) - this JSON is spliced raw into <script id="map-config">
+		 * by the map page, and a claim's name is free text a player sets
+		 * (/claim rename </script><script>...): '<', '>' and '&' only ever occur
+		 * inside JSON strings, so writing them as \u escapes keeps the same data and
+		 * lets none of it end the script element */
+		for (p = text; *p != '\0'; p++)
+		{
+			if (*p == '<')
+				g_string_append(safe, "\\u003c");
+			else if (*p == '>')
+				g_string_append(safe, "\\u003e");
+			else if (*p == '&')
+				g_string_append(safe, "\\u0026");
+			else
+				g_string_append_c(safe, *p);
+		}
+		return g_string_free(safe, FALSE);
+	}
 }
 
 static gchar *

@@ -283,6 +283,10 @@ light_fire(
 
 	if (server->weather.fire == LRG_VOXEL_AIR || lrg_voxel_world_get_voxel(ctx->region->world, x, y, z) != LRG_VOXEL_AIR)
 		return;
+	/* Fix: CWE-863 - a fire arrow does not light a claim that keeps fire out (the
+	 * weather's fire and spreading already ask; a shot did not) */
+	if (!craft_claims_flag(server, x, z, CRAFT_CLAIM_FLAG_FIRE))
+		return;
 	lrg_voxel_world_set_voxel(ctx->region->world, x, y, z, server->weather.fire);
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 	e.x = x;
@@ -513,7 +517,10 @@ craft_projectile_tick(
 		}
 		mat = craft_material_table_get(server->materials, id);
 		/* glass, leaves, panes: they shatter and it flies on (a bullet; an arrow sticks) */
-		if (mat->hardness >= 0.0 && mat->hardness <= 0.5 && self->ammo->velocity > 100.0)
+		/* Fix: CWE-863 - in a claim that keeps explosions out a bullet shatters nothing
+		 * (anyone could shoot out the windows of someone's base); it stops instead */
+		if (mat->hardness >= 0.0 && mat->hardness <= 0.5 && self->ammo->velocity > 100.0 &&
+		    craft_claims_flag(server, c[0], c[2], CRAFT_CLAIM_FLAG_EXPLOSIONS))
 		{
 			g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 			CraftBlockEdit e = { c[0], c[1], c[2], id, LRG_VOXEL_AIR };

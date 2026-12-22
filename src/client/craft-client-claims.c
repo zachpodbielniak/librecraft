@@ -73,6 +73,13 @@ craft_client_claims_packet(
 	g_variant_get(body, "(a(uiiiisssu))", &iter);
 	while (g_variant_iter_next(iter, "(uiiii&s&s&su)", &c.id, &c.x0, &c.z0, &c.x1, &c.z1, &name, &owner, &message, &c.role))
 	{
+		/* Fix: CWE-834 / CWE-190 - the packet comes from the server: a claim with inverted or
+		 * out-of-world corners, or one thousands of times larger than the server allows,
+		 * would overflow x1 + 1 and spin the border loops of craft_client_claims_draw
+		 * for billions of posts a frame; such a claim (and any beyond 4096) is skipped */
+		if (c.x0 > c.x1 || c.z0 > c.z1 || c.x0 < -30000000 || c.z0 < -30000000 || c.x1 > 30000000 || c.z1 > 30000000 ||
+		    (gint64)c.x1 - c.x0 > 65536 || (gint64)c.z1 - c.z0 > 65536 || self->claims->len >= 4096)
+			continue;
 		c.name = g_strdup(name);
 		c.owner = g_strdup(owner);
 		c.message = g_strdup(message);

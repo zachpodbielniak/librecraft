@@ -409,8 +409,14 @@ take_from(
 	CraftItemStack  *out
 ){
 	CraftBlockEntity *src = craft_entity_tick_block_entity_at(ctx, x, y, z);
+	gint sx;
+	gint sy;
+	gint sz;
 
-	(void)self;
+	/* Fix: CWE-284 - an inserter outside a claim must not empty a chest inside it */
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &sx, &sy, &sz);
+	if (!craft_entity_tick_claims_link(ctx, sx, sz, x, z))
+		return FALSE;
 	if (src != NULL && craft_block_entity_get_inventory(src) != NULL)
 		return craft_logistics_extract(src, filter, out);
 	if (craft_logistics_belt_speed(block_at(ctx, x, y, z)) > 0.0 && craft_entity_tick_take_item(ctx, x, y + 1, z, filter, out))
@@ -431,7 +437,14 @@ put_into(
 	CraftBlockEntity *dst = craft_entity_tick_block_entity_at(ctx, x, y, z);
 	const gchar *block;
 	gdouble pos[3] = { x + 0.5, y + 0.15, z + 0.5 };
+	gint sx;
+	gint sy;
+	gint sz;
 
+	/* Fix: CWE-284 - nor may it fill (or drop things on) land of a claim it does not stand in */
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &sx, &sy, &sz);
+	if (!craft_entity_tick_claims_link(ctx, sx, sz, x, z))
+		return FALSE;
 	if (dst != NULL)
 		return craft_block_entity_get_inventory(dst) != NULL && craft_logistics_insert(dst, stack, self->items);
 	if (craft_entity_tick_insert_via_pipes(ctx, CRAFT_BLOCK_ENTITY(self), x, y, z, stack))

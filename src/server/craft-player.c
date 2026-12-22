@@ -1425,7 +1425,13 @@ use_bucket(
 		}
 		if (id != LRG_VOXEL_AIR && !fluid && lrg_voxel_block_registry_is_collidable(self->registry, id))
 		{
-			/* pour: into the cell before the block */
+			/* pour: into the cell before the block.
+			 * Fix: CWE-863 - the claim check above looked at the block hit, not at the air cell
+			 * the fluid goes into: standing outside and aiming at a block on the border poured
+			 * lava or water into the neighbouring claim, so ask about that cell too */
+			if (pour != LRG_VOXEL_AIR && prev[0] != G_MININT &&
+			    !craft_claims_check(self, s, prev[0], prev[1], prev[2], CRAFT_CLAIM_ACTION_BUILD))
+				return TRUE;
 			if (pour != LRG_VOXEL_AIR && prev[0] != G_MININT &&
 			    craft_fluids_pour(self, region, prev[0], prev[1], prev[2], pour, LRG_VOXEL_FLUID_FULL) &&
 			    s->mode == CRAFT_GAME_MODE_SURVIVAL)
@@ -1996,6 +2002,16 @@ craft_player_tick(
 		s->dig_ticks++;
 		if (s->dig_done)
 			handle_dig(self, region, s, s->dig[0], s->dig[1], s->dig[2]);
+	}
+	/* Fix: CWE-863 / CWE-367 (incorrect authorization, check-then-use): a block's window was
+	 * checked for a claim only when opened, so one opened before the claim existed, or
+	 * before the player was untrusted, kept working through INV_CLICK, CONTAINER_ACTION and
+	 * COMPUTER_INPUT: close it once the claim says no (entity windows follow their entity) */
+	if (s->container_open && s->container_vehicle == 0 &&
+	    !craft_claims_allows(self, s->name, s->op, s->container[0], s->container[2], CRAFT_CLAIM_ACTION_USE, NULL))
+	{
+		s->container_open = FALSE;
+		craft_player_return_grid(self, region, s);
 	}
 	/* time played (0.43: claim budgets), one tick's worth */
 	s->played += 1.0 / MAX(self->tick_rate, 1u);

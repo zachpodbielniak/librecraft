@@ -21,6 +21,24 @@
 
 /* ── one claim ───────────────────────────────────────────────────────── */
 
+/* trust is kept by player name, matched as owners are: case aside */
+static guint
+name_hash(
+	gconstpointer key
+){
+	g_autofree gchar *low = g_ascii_strdown(key, -1);
+
+	return g_str_hash(low);
+}
+
+static gboolean
+name_equal(
+	gconstpointer a,
+	gconstpointer b
+){
+	return g_ascii_strcasecmp(a, b) == 0;
+}
+
 /**
  * craft_claim_new:
  * @id: its number
@@ -51,7 +69,7 @@ craft_claim_new(
 	self->z0 = MIN(z0, z1);
 	self->z1 = MAX(z0, z1);
 	self->name = (owner != NULL) ? g_strdup_printf("%s's claim", owner) : g_strdup_printf("Admin claim %u", id);
-	self->trust = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	self->trust = g_hash_table_new_full(name_hash, name_equal, g_free, NULL);
 	return self;
 }
 
@@ -76,7 +94,7 @@ craft_claim_copy(
 	c->name = g_strdup(self->name);
 	c->owner = g_strdup(self->owner);
 	c->message = g_strdup(self->message);
-	c->trust = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	c->trust = g_hash_table_new_full(name_hash, name_equal, g_free, NULL);
 	g_hash_table_iter_init(&iter, self->trust);
 	while (g_hash_table_iter_next(&iter, &k, &v))
 		g_hash_table_insert(c->trust, g_strdup(k), v);

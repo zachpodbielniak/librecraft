@@ -777,6 +777,10 @@ craft_vehicles_use_item(
 			say(s, (spec->mode == CRAFT_VEHICLE_RAIL) ? "A minecart goes on a rail." : "Put it down on water or the ground.");
 			return TRUE;
 		}
+		/* Fix: CWE-863 - a vehicle (a light tower, a cart on someone's rail) is not set down
+		 * in a claim its player may not build in */
+		if (!craft_claims_check(self, s, c[0], c[1], c[2], CRAFT_CLAIM_ACTION_BUILD))
+			return TRUE;
 		memset(&st, 0, sizeof(st));
 		st.pos[0] = c[0] + 0.5;
 		st.pos[1] = cell.water ? c[1] + cell.surface - 0.25 : c[1] + 1.0;

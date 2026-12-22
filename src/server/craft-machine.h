@@ -180,6 +180,15 @@ craft_entity_tick_block_entity_at(
 );
 
 gboolean
+craft_entity_tick_claims_link(
+	CraftEntityTick *ctx,
+	gint             ax,
+	gint             az,
+	gint             bx,
+	gint             bz
+);
+
+gboolean
 craft_entity_tick_block_is_loaded(
 	CraftEntityTick *ctx,
 	gint             x,

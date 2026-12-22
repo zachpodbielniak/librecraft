@@ -336,6 +336,9 @@ craft_robots_use_item(
 		}
 		if (prev[0] == G_MININT)
 			return TRUE;
+		/* Fix: CWE-863 - no robot is set down in a claim its player may not build in */
+		if (!craft_claims_check(self, s, prev[0], prev[1], prev[2], CRAFT_CLAIM_ACTION_BUILD))
+			return TRUE;
 		{
 			g_autoptr(CraftRobot) r = craft_robot_new(spec, self->items);
 			/* the quarter turn the player looks (yaw 0 north, -90 east, 90 west) */

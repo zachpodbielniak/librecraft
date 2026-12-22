@@ -27,6 +27,7 @@
 #include "librecraft.h"
 #include "craft-server-private.h"
 
+#include <glib/gstdio.h>
 #include <yaml-glib.h>
 #include <math.h>
 #include <stdio.h>
@@ -35,6 +36,7 @@
 #define CLAIMS_YAML       "claims.yaml"
 #define AUDIT_LOG         "claims-audit.log"
 #define AUDIT_KEEP        (500)
+#define AUDIT_MAX_BYTES   (4 * 1024 * 1024)  /* claims-audit.log is rotated past this */
 #define MAX_CLAIMS_TOTAL  (65536)
 #define CLAIM_REACH       (128)        /* blocks from a player a claim of theirs may start */
 #define SYNC_RADIUS       (192)        /* claims sent to a player: this far around them */
@@ -137,8 +139,23 @@ craft_claims_audit(
 
 		if (f != NULL)
 		{
-			fprintf(f, "%s\n", line);
-			fclose(f);
+			/* Fix: CWE-770 (unbounded growth) - refusals are logged once a second per
+			 * player for as long as they keep trying, so the file is rotated
+			 * (one old copy) at AUDIT_MAX_BYTES instead of growing for ever */
+			fseek(f, 0, SEEK_END);
+			if (ftell(f) > AUDIT_MAX_BYTES)
+			{
+				g_autofree gchar *old_path = g_strconcat(path, ".1", NULL);
+
+				fclose(f);
+				g_rename(path, old_path);
+				f = fopen(path, "a");
+			}
+			if (f != NULL)
+			{
+				fprintf(f, "%s\n", line);
+				fclose(f);
+			}
 		}
 	}
 	g_mutex_unlock(&self->audit_lock);
@@ -395,6 +412,50 @@ craft_claims_robot_allows(
 	if (craft_claims_allows(self, owner, FALSE, x, z, action, &c))
 		return TRUE;
 	return c != NULL && (c->flags & CRAFT_CLAIM_FLAG_ROBOTS) != 0 && action != CRAFT_CLAIM_ACTION_MANAGE;
+}
+
+/**
+ * craft_claims_link_allows: (skip)
+ * @self: the server
+ * @ax: block X of a machine, inserter or computer (the one acting)
+ * @az: block Z of it
+ * @bx: block X of the inventory it reaches into
+ * @bz: block Z of it
+ *
+ * Region threads: whether a device at A may move items to or from the
+ * block at B.  Reaching into land nobody claimed is fine; reaching into a
+ * claim needs the device to stand in the same claim (or one with the same
+ * owner), so an inserter or a computer set down just outside a border
+ * cannot empty a chest inside it.
+ *
+ * Fix: CWE-284 (improper access control) / CWE-639: logistics and computer
+ * peripherals moved items between neighbouring blocks with no claim check,
+ * bypassing the container protection of handle_use_block.
+ *
+ * Returns: whether the transfer may go ahead
+ */
+gboolean
+craft_claims_link_allows(
+	CraftServer *self,
+	gint         ax,
+	gint         az,
+	gint         bx,
+	gint         bz
+){
+	const CraftClaim *cb;
+	const CraftClaim *ca;
+
+	if (self == NULL || self->claims == NULL || !self->claims_enabled)
+		return TRUE;
+	cb = craft_claim_set_at(self->claims, bx, bz);
+	if (cb == NULL)
+		return TRUE;
+	ca = craft_claim_set_at(self->claims, ax, az);
+	if (ca == NULL)
+		return FALSE;
+	if (ca == cb)
+		return TRUE;
+	return ca->owner != NULL && cb->owner != NULL && g_ascii_strcasecmp(ca->owner, cb->owner) == 0;
 }
 
 /* ── budgets ─────────────────────────────────────────────────────────── */
@@ -886,9 +947,13 @@ craft_claims_command(
 				reply(self, from, "usage: /claim create <x1> <z1> <x2> <z2>");
 				return;
 			}
-		/* near the player: no claiming the far side of the world */
-		if (fabs(from->pos[0] - (v[0] + v[2]) / 2.0) > CLAIM_REACH + MAX(ABS(v[2] - v[0]), ABS(v[3] - v[1])) ||
-		    fabs(from->pos[2] - (v[1] + v[3]) / 2.0) > CLAIM_REACH + MAX(ABS(v[2] - v[0]), ABS(v[3] - v[1])))
+		/* near the player: no claiming the far side of the world.
+		 * Fix: CWE-639 - the old test measured the claim's centre against its own size
+		 * (up to ~600 blocks from the player for a big one), so a typed /claim create
+		 * could stake land far away (a base site, spawn); the player must now stand
+		 * within CLAIM_REACH blocks of the rectangle itself */
+		if (fabs(from->pos[0] - CLAMP(from->pos[0], (gdouble)MIN(v[0], v[2]), (gdouble)MAX(v[0], v[2]) + 1.0)) > CLAIM_REACH ||
+		    fabs(from->pos[2] - CLAMP(from->pos[2], (gdouble)MIN(v[1], v[3]), (gdouble)MAX(v[1], v[3]) + 1.0)) > CLAIM_REACH)
 		{
 			reply(self, from, "Stand on the land you claim.");
 			return;
@@ -936,6 +1001,14 @@ craft_claims_command(
 		if (role == CRAFT_CLAIM_ROLE_COOWNER && role_of(self, c, who, op) < CRAFT_CLAIM_ROLE_OWNER)
 		{
 			reply(self, from, "Only the owner names co-owners.");
+			return;
+		}
+		/* Fix: CWE-863 - a co-owner could demote another co-owner (re-trust as member):
+		 * only the owner changes a co-owner's role, as untrust already required */
+		if (GPOINTER_TO_UINT(g_hash_table_lookup(c->trust, argv[1])) == CRAFT_CLAIM_ROLE_COOWNER &&
+		    role_of(self, c, who, op) < CRAFT_CLAIM_ROLE_OWNER)
+		{
+			reply(self, from, "Only the owner changes a co-owner.");
 			return;
 		}
 		if (g_hash_table_size(c->trust) >= 256 && !g_hash_table_contains(c->trust, argv[1]))
@@ -1022,6 +1095,20 @@ craft_claims_command(
 		{
 			reply(self, from, "No such player name.");
 			return;
+		}
+		/* the recipient's limits hold (no handing claims to another name past them);
+		 * an operator or the console may */
+		if (!op)
+		{
+			guint count = 0;
+			gint64 used = craft_claim_set_area_of(self->claims, argv[1], &count);
+
+			if (count >= (guint)cfg_int(self, "server.claims.max_claims") ||
+			    used + craft_claim_get_area(c) > craft_claims_budget(self, argv[1], NULL))
+			{
+				reply(self, from, "%s cannot hold another claim that size.", argv[1]);
+				return;
+			}
 		}
 		craft_claims_audit(self, "%s gave claim %u to %s", who != NULL ? who : "the console", c->id, argv[1]);
 		g_free(c->owner);

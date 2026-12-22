@@ -791,6 +791,31 @@ craft_entity_tick_block_entity_at(
 }
 
 /**
+ * craft_entity_tick_claims_link:
+ * @ctx: the tick context
+ * @ax: block X of the device that moves items
+ * @az: block Z of it
+ * @bx: block X of the inventory it reaches
+ * @bz: block Z of it
+ *
+ * Fix: CWE-284: an inserter or sorter must not pull from, or push into, a
+ * container inside a claim it does not stand in.
+ *
+ * Returns: whether claims allow the device to reach that block
+ */
+gboolean
+craft_entity_tick_claims_link(
+	CraftEntityTick *ctx,
+	gint             ax,
+	gint             az,
+	gint             bx,
+	gint             bz
+){
+	g_return_val_if_fail(ctx != NULL, FALSE);
+	return craft_claims_link_allows(ctx->server, ax, az, bx, bz);
+}
+
+/**
  * craft_entity_tick_block_is_loaded:
  * @ctx: the tick context
  * @x: block X

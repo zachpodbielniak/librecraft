@@ -2605,8 +2605,14 @@ craft_computer_peripheral(
 	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
 	for (i = 0; i < 6; i++)
 		if (g_strcmp0(side, side_names[i]) == 0)
+		{
+			/* Fix: CWE-284 - a computer outside a claim must not drive a chest or
+			 * machine inside it (pushItems, setEnabled, setFilter ...) */
+			if (!craft_claims_link_allows(self->ctx->server, x, z, x + side_dirs[i][0], z + side_dirs[i][2]))
+				return NULL;
 			return craft_region_block_entity_at(self->ctx->region, x + side_dirs[i][0], y + side_dirs[i][1],
 			                                    z + side_dirs[i][2]);
+		}
 	/* a name on its cable network (0.39) */
 	{
 		GHashTable *net = network(self);
@@ -2618,6 +2624,9 @@ craft_computer_peripheral(
 		if (at == NULL)
 			return NULL;
 		craft_block_key_to_pos(*at, &bx, &by, &bz);
+		/* Fix: CWE-284 - nor over a cable network into a claim it does not stand in */
+		if (!craft_claims_link_allows(self->ctx->server, x, z, bx, bz))
+			return NULL;
 		return craft_region_block_entity_at(self->ctx->region, bx, by, bz);
 	}
 }

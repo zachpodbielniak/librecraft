@@ -125,7 +125,7 @@ In =team= mode research belongs to a team:
 | =/team create <name>= | a team of you (names: 1-16 letters, digits or =_=) |
 | =/team invite <player>= | lets them join |
 | =/team join <name>= | joins it, if invited |
-| =/team leave= | leaves; what the team researched stays the team's |
+| =/team leave= | leaves; what the team researched stays the team's (a team whose last member leaves is gone, research and all) |
 | =/team list= | every team and its members |
 
 A team starts with nothing, even if its members researched things alone before: in =team= mode a player's own research is set aside until they leave their team. Teams hold at most 64 players.

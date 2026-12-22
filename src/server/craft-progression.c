@@ -33,6 +33,7 @@
 #define MAX_TEAMS         (1024)
 #define MAX_TEAM_SIZE     (64)
 #define MAX_SUBJECTS      (65536)
+#define MAX_INVITES       (4096)
 
 typedef struct
 {
@@ -296,7 +297,9 @@ craft_progression_complete(
 	d = done_of(self, key, TRUE);
 	if (d != NULL && !d[node])
 	{
-		Stats *st = stats_of(p, player);
+		/* Fix: CWE-116 / CWE-74 -- the stats are written to progression.yaml
+		 * unquoted: only a valid player name may become a key */
+		Stats *st = craft_claim_name_is_valid(player) ? stats_of(p, player) : NULL;
 
 		d[node] = 1;
 		fresh = TRUE;
@@ -496,7 +499,8 @@ craft_progression_sync(
 	{
 		gint radius = (gint)craft_config_get_int(self->config, "server.web.portal.map.radius");
 
-		radius = (radius <= 0) ? 0 : MAX(radius * 4, 4096);
+		/* clamped first: a huge configured radius must not overflow */
+		radius = (radius <= 0) ? 0 : MAX(MIN(radius, G_MAXINT / 8) * 4, 4096);
 		craft_map_set_limit(self->map, (gint)self->level->spawn[0], (gint)self->level->spawn[2], radius);
 		if (self->portal != NULL)
 			craft_portal_set_map_radius(self->portal, radius);
@@ -510,6 +514,7 @@ craft_progression_sync(
 		g_autofree gchar *key = NULL;
 		GVariantBuilder ids;
 		const gchar *fresh = "";
+		CraftProgressionMode mode;
 		guint i;
 
 		if (s->research_rev == rev + 1)
@@ -521,6 +526,7 @@ craft_progression_sync(
 			if (done[i])
 				g_variant_builder_add(&ids, "s", craft_research_table_get(self->research, i)->id);
 		g_mutex_lock(&p->lock);
+		mode = p->mode;   /* Fix: CWE-362 -- read the mode under the lock, not after it */
 		key = subject_key(p, s->name);
 		{
 			guint node = GPOINTER_TO_UINT(g_hash_table_lookup(p->news, key));
@@ -532,7 +538,7 @@ craft_progression_sync(
 			}
 		}
 		g_mutex_unlock(&p->lock);
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_RESEARCH, "(s@ass)", mode_names[p->mode],
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_RESEARCH, "(s@ass)", mode_names[mode],
 		                                              g_variant_builder_end(&ids), fresh));
 	}
 }
@@ -622,6 +628,12 @@ craft_progression_command(
 			reply(self, from, "Teams are for players.");
 			return;
 		}
+		/* Fix: CWE-74 -- a member's name is written unquoted to progression.yaml */
+		if (!craft_claim_name_is_valid(me))
+		{
+			reply(self, from, "Teams need a name of 1-16 letters, digits or _.");
+			return;
+		}
 		g_mutex_lock(&p->lock);
 		if (g_strcmp0(sub, "create") == 0 && argc == 2)
 		{
@@ -636,6 +648,13 @@ craft_progression_command(
 				GPtrArray *m = g_ptr_array_new_with_free_func(g_free);
 
 				g_ptr_array_add(m, g_strdup(me));
+				/* a new team starts with nothing, even if a team of that name
+				 * was disbanded before: its research went with it */
+				{
+					g_autofree gchar *key = g_strdup_printf("team:%s", argv[1]);
+
+					g_hash_table_remove(p->done, key);
+				}
 				g_hash_table_insert(p->teams, g_strdup(argv[1]), m);
 				g_hash_table_insert(p->team_of, g_strdup(low), g_strdup(argv[1]));
 				p->rev++;
@@ -648,6 +667,9 @@ craft_progression_command(
 
 			if (t == NULL)
 				reply(self, from, "You are not in a team.");
+			else if (g_hash_table_size(p->invites) >= MAX_INVITES)
+				/* Fix: CWE-770 -- invitations are kept in memory: bound them */
+				reply(self, from, "Too many open invitations.");
 			else
 			{
 				g_hash_table_replace(p->invites, g_ascii_strdown(argv[1], -1), g_strdup(t));
@@ -694,7 +716,18 @@ craft_progression_command(
 					}
 				g_hash_table_remove(p->team_of, low);
 				if (m->len == 0)
+				{
+					GHashTableIter it;
+					gpointer iv;
+
+					/* Fix: CWE-613 -- invitations to a disbanded team must not
+					 * outlive it (a new team of that name would honour them) */
+					g_hash_table_iter_init(&it, p->invites);
+					while (g_hash_table_iter_next(&it, NULL, &iv))
+						if (g_strcmp0(iv, tname) == 0)
+							g_hash_table_iter_remove(&it);
 					g_hash_table_remove(p->teams, tname);
+				}
 				p->rev++;
 				reply(self, from, "You left team %s (what it researched stays its own).", tname);
 			}
@@ -828,7 +861,10 @@ craft_progression_save(
 	g_mutex_lock(&p->lock);
 	g_string_append_printf(text, "mode: %s\nsatellites: %u\n", mode_names[p->mode], p->satellites);
 	if (p->first_orbit_by != NULL)
-		g_string_append_printf(text, "first-orbit: { by: %s, time: %" G_GUINT64_FORMAT " }\n", p->first_orbit_by,
+		/* Fix: CWE-74 -- written unquoted: anything but a valid player name is
+		 * saved as "someone" so it cannot add keys to progression.yaml */
+		g_string_append_printf(text, "first-orbit: { by: %s, time: %" G_GUINT64_FORMAT " }\n",
+		                       craft_claim_name_is_valid(p->first_orbit_by) ? p->first_orbit_by : "someone",
 		                       p->first_orbit_time);
 	g_string_append(text, "research:\n");
 	g_hash_table_iter_init(&iter, p->done);

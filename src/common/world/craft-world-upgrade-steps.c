@@ -1056,6 +1056,27 @@ upgrade_25_to_26(
 	                           -1, error);
 }
 
+/* 26 → 27 (0.54): world modes; a world made before them is survival */
+static gboolean
+upgrade_26_to_27(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "level.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *out = NULL;
+
+	(void)user_data;
+	if (!g_file_get_contents(path, &text, NULL, error))
+		return FALSE;
+	/* a line of its own; level.yaml is rewritten whole when the server next saves it */
+	if (g_regex_match_simple("^mode:", text, G_REGEX_MULTILINE, 0))
+		return TRUE;
+	out = g_strdup_printf("%s%smode: survival\n", text, g_str_has_suffix(text, "\n") ? "" : "\n");
+	return g_file_set_contents(path, out, -1, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1117,4 +1138,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_24_to_25, NULL, NULL);
 	craft_world_upgrader_add_step(self, 25, "add economy.yaml for accounts and the ledger",
 	                              upgrade_25_to_26, NULL, NULL);
+	craft_world_upgrader_add_step(self, 26, "world modes: a world made before them is survival",
+	                              upgrade_26_to_27, NULL, NULL);
 }

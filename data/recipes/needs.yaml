@@ -1,0 +1,6 @@
+# Water and warmth (0.54; docs/gameplay/needs.org).
+recipes:
+  - { type: shaped, pattern: ["G G", " G "], key: { G: glass }, result: empty_bottle, count: 3 }
+  - { type: shaped, pattern: [" S ", "SCS", "LLL"], key: { S: stick, C: coal, L: oak_log }, result: campfire }
+  - { type: shaped, pattern: ["WWW", "W W"], key: { W: wool }, result: wool_hat }
+  - { type: shaped, pattern: ["L L", "WLW", "WWW"], key: { L: leather, W: wool }, result: winter_coat }

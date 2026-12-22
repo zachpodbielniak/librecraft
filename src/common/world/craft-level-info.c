@@ -26,6 +26,7 @@ craft_level_info_new(void)
 	info = g_new0(CraftLevelInfo, 1);
 	info->name = g_strdup("world");
 	info->generator = g_strdup("overworld2");
+	info->mode = g_strdup("survival");
 	info->min_y = -256;
 	info->max_y = 511;
 	info->border = 1000000;
@@ -57,6 +58,7 @@ craft_level_info_copy(
 	copy = g_memdup2(info, sizeof(CraftLevelInfo));
 	copy->name = g_strdup(info->name);
 	copy->generator = g_strdup(info->generator);
+	copy->mode = g_strdup(info->mode);
 	copy->created = g_strdup(info->created);
 	copy->version = g_strdup(info->version);
 	return copy;
@@ -74,6 +76,7 @@ craft_level_info_free(
 		return;
 	g_free(info->name);
 	g_free(info->generator);
+	g_free(info->mode);
 	g_free(info->created);
 	g_free(info->version);
 	g_free(info);
@@ -142,6 +145,9 @@ craft_level_info_load(
 	info->seed = (guint32)get_int(m, "seed", 0);
 	g_free(info->generator);
 	info->generator = get_string(m, "generator", "classic");
+	/* (0.54) worlds made before world modes are survival */
+	g_free(info->mode);
+	info->mode = get_string(m, "mode", "survival");
 	info->min_y = (gint)get_int(m, "min_y", -256);
 	info->max_y = (gint)get_int(m, "max_y", 511);
 	info->border = (gint)get_int(m, "border", 1000000);
@@ -237,11 +243,12 @@ craft_level_info_save(
 	g_ascii_dtostr(sz, sizeof(sz), info->spawn[2]);
 	text = g_strdup_printf(
 		"# librecraft world: written by the server, safe to read.\n"
-		"# seed, generator, min_y and max_y are fixed when the world is made.\n"
+		"# seed, generator, mode, min_y and max_y are fixed when the world is made.\n"
 		"format: %u\n"
 		"name: %s\n"
 		"seed: %u\n"
 		"generator: %s\n"
+		"mode: %s\n"
 		"min_y: %d\n"
 		"max_y: %d\n"
 		"border: %d\n"
@@ -252,7 +259,8 @@ craft_level_info_save(
 		"time: %" G_GUINT64_FORMAT "\n"
 		"created: \"%s\"\n"
 		"version: \"%s\"\n",
-		(guint)CRAFT_WORLD_FORMAT_VERSION, name, info->seed, info->generator, info->min_y, info->max_y, info->border,
+		(guint)CRAFT_WORLD_FORMAT_VERSION, name, info->seed, info->generator,
+		(info->mode != NULL && *info->mode != '\0') ? info->mode : "survival", info->min_y, info->max_y, info->border,
 		sx, sy, sz, craft_game_mode_to_string(info->game_mode), craft_difficulty_to_string(info->difficulty),
 		info->hardcore ? "true" : "false", info->time,
 		info->created != NULL ? info->created : "", CRAFT_VERSION_STRING);

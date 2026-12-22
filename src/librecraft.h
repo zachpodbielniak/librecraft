@@ -51,6 +51,8 @@
 #include "common/game/craft-smelting.h"
 #include "common/game/craft-vehicle.h"
 #include "common/game/craft-rail.h"
+#include "common/game/craft-world-mode-table.h"
+#include "common/game/craft-needs.h"
 #include "common/world/craft-block-data-store.h"
 #include "common/world/craft-world-edit.h"
 #include "common/mod/craft-mod.h"
@@ -79,6 +81,7 @@
 #include "common/world/craft-world-physics.h"
 #include "server/craft-web.h"
 #include "server/craft-server.h"
+#include "server/craft-world-mode.h"
 #include "common/config/craft-config-schema.h"
 #include "common/config/craft-config.h"
 

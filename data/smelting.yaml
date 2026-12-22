@@ -11,6 +11,8 @@ smelting:
   - { input: raw_tin, result: tin_ingot }
   - { input: raw_gold, result: gold_ingot }
   - { input: sand, result: glass }
+  # 0.54: boiled clean
+  - { input: dirty_water_bottle, result: water_bottle }
   - { input: cobblestone, result: stone }
   - { input: clay, result: bricks }
   # 0.42: the farm's food, and lime burnt from sandstone

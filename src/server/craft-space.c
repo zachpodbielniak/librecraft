@@ -240,7 +240,7 @@ craft_space_session_tick(
 		left = (st.data >= SUIT_SECONDS) ? 0 : SUIT_SECONDS - st.data;
 	}
 	if (!breathable && left == 0 && s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead)
-		craft_player_hurt(self, region, s, 2.0);
+		craft_player_hurt_by(self, region, s, 2.0, "suffocation");
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_OXYGEN, "(ubb)", left, breathable, slot >= 0));
 	s->oxygen_told = TRUE;
 }

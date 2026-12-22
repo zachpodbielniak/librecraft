@@ -1,0 +1,8 @@
+# An example world mode mod (0.54; docs/modding/modes.org): data only.
+# Its modes/ directory adds a world mode built on the game's wilderness.
+# Server side: the mode runs on the server; players need nothing.
+id: example_mode
+name: Example mode
+version: "1.0"
+side: server
+api: 1

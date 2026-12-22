@@ -337,6 +337,13 @@ struct _CraftClient
 	gboolean                o2_air;          /* life support in reach */
 	gboolean                o2_suit;         /* a space suit worn */
 	gboolean                o2_shown;        /* on the Moon: the gauge is up */
+	gchar                  *world_mode;      /* (owned) (nullable) the world mode (WELCOME, 0.54) */
+	gchar                  *world_mode_label;/* (owned) (nullable) its name for people */
+	gdouble                 thirst;          /* NEEDS (0.54): 0..20 */
+	gdouble                 body_temp;       /* °C */
+	gdouble                 wetness;         /* 0..1 */
+	gdouble                 feels;           /* what the air feels like, °C */
+	guint                   needs_flags;     /* 1 thirst, 2 warmth, 4 sick */
 	gdouble                 rad_click;       /* seconds to the next click */
 	GHashTable             *monitors;        /* (nullable) monitor walls by their corner (craft-client-monitors.c, 0.39) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
@@ -798,6 +805,11 @@ gchar   *craft_client_trains_hud        (CraftClient *self);
 void     craft_client_radiation_frame   (CraftClient *self,
                                          gdouble      dt);
 void     craft_client_oxygen_hud        (CraftClient *self,
+                                         gint         scale);
+void     craft_client_needs_hud         (CraftClient *self,
+                                         gint         x0,
+                                         gint         total,
+                                         gint         bar_y,
                                          gint         scale);
 void     craft_client_moon_draw_earth   (CraftClient *self);
 void     craft_client_radiation_hud     (CraftClient *self,

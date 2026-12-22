@@ -44,6 +44,7 @@ craft_world_summary_copy(
 	copy->path = g_strdup(summary->path);
 	copy->name = g_strdup(summary->name);
 	copy->generator = g_strdup(summary->generator);
+	copy->mode = g_strdup(summary->mode);
 	copy->problem = g_strdup(summary->problem);
 	return copy;
 }
@@ -62,6 +63,7 @@ craft_world_summary_free(
 	g_free(summary->path);
 	g_free(summary->name);
 	g_free(summary->generator);
+	g_free(summary->mode);
 	g_free(summary->problem);
 	g_free(summary);
 }
@@ -235,11 +237,13 @@ craft_saves_describe(
 			s->problem = g_strdup(local->message);
 		s->name = g_strdup(folder);
 		s->generator = g_strdup("?");
+		s->mode = g_strdup("?");
 		return s;
 	}
 	s->name = g_strdup(info->name != NULL && *info->name != '\0' ? info->name : folder);
 	s->seed = info->seed;
 	s->generator = g_strdup(info->generator != NULL ? info->generator : "classic");
+	s->mode = g_strdup(info->mode != NULL ? info->mode : "survival");
 	s->game_mode = info->game_mode;
 	s->difficulty = info->difficulty;
 	s->hardcore = info->hardcore;

@@ -1,0 +1,42 @@
+#+title: Your first night in the wilderness
+#+description: A walkthrough of the wilderness world mode's first day and night: finding and boiling water, a campfire, warm clothes, shelter, and what the HUD is telling you
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T18:00:00-0500
+#+updated: 2026-12-22T18:00:00-0500
+#+version: 0.54.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first night in the wilderness
+
+=wilderness= is survival with two more needs: thirst and the cold. You start with two empty bottles and two loaves of bread, and you get them again each time you respawn. The full rules are in [[file:../needs.org][Thirst and warmth]].
+
+* Reading the HUD
+Over the food bar is a row of *drops*: your thirst. Over the health bar is a *line* telling you how your body is, for example "Comfortable 36.7C air 11C":
+- *Comfortable 36.7C*: your body's state and temperature. Cold below 35, Freezing below 33.5.
+- *air 11C*: what the air feels like where you stand, with the night, the rain, your shelter, nearby fires and your clothes all counted in.
+- *wet*: you are soaked, which makes everything feel colder.
+
+[[file:../../images/m47-campfire.png]]
+
+* Day one, morning: water
+1. Find water: a lake, a river, the sea.
+2. Hold an empty bottle and use it while looking at the water. You get a *dirty water bottle*.
+3. You could drink it, but half the time it makes you sick for a minute (the drops turn brown, and hunger and thirst drain fast). Better to *boil it*: put it in a furnace with fuel. It comes out a *water bottle*.
+4. Drinking a water bottle gives 8 drops of 10 and leaves you the empty bottle. Make more bottles from glass (three glass in a V makes three).
+
+A full row of drops lasts about two thirds of a day. Keep two water bottles on you.
+
+* Day one, afternoon: warmth
+The night is about 6 °C colder than the day, rain takes 3 °C off, and being wet takes up to 8 °C more. In a cold biome you will be shivering long before morning.
+- *A campfire*: three sticks over a coal over three logs. It lights the dark and warms you up to five blocks away.
+- *A roof*: anything solid over your head is worth 5 °C and keeps the rain off.
+- *Clothes*: a wool hat (five wool) adds 4 °C and a winter coat (wool and leather) 12 °C. Leather armour helps a little too.
+- *Stay dry*: get out of the rain. You dry faster by a fire.
+
+* The first night
+Build a small shelter with a roof, put a campfire inside or by the door, and stay close. Your body changes temperature slowly, so a short dash into the cold is fine; a night out in it is not. If the line says *Cold*, you are getting hungry faster. At *Freezing* you take damage every five seconds: get to a fire.
+
+In hot biomes the danger turns around: *Hot* makes you thirsty twice as fast, and *Heatstroke* hurts. Shade and a roof help; so does staying out of the midday sun near lava.
+
+* If you die
+You drop what you carried, as in survival. You come back at your bed (or the world's spawn) with full water, a normal temperature, two empty bottles and two loaves of bread.

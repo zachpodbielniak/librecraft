@@ -235,7 +235,9 @@ static gboolean
 enabled(
 	CraftServer *self
 ){
-	return self->pollution != NULL && craft_config_get_boolean(self->config, "server.pollution.enabled");
+	/* (0.54) a world mode may switch the air's pollution off */
+	return self->pollution != NULL && craft_config_get_boolean(self->config, "server.pollution.enabled") &&
+	       (craft_server_mode_settings(self) == NULL || craft_server_mode_settings(self)->pollution);
 }
 
 /* ── emissions ───────────────────────────────────────────────────────── */

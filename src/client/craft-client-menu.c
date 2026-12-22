@@ -7,7 +7,8 @@
  *
  *   title         Continue, Singleplayer, Multiplayer, Settings, Quit
  *   worlds        the saves (craft-saves.c): play, create, edit, delete
- *   new world     name, seed, generator, game mode, difficulty, hardcore
+ *   new world     name, world mode (0.54), seed, generator, game mode,
+ *                 difficulty, hardcore
  *   edit world    rename, back up
  *   servers       the saved servers (client.multiplayer.servers): join,
  *                 add, edit, delete, direct connect
@@ -90,6 +91,8 @@ struct _CraftClientMenu
 	gint             last_click_row;
 
 	/* a new world */
+	guint            world_mode_idx;
+	GPtrArray       *world_modes;  /* (element-type CraftWorldModeSettings) the modes to pick from (0.54) */
 	guint            gen_idx;
 	guint            mode_idx;
 	guint            diff_idx;
@@ -120,9 +123,10 @@ struct _CraftClientMenu
 	gint64           notice_until;
 };
 
-static const gchar *const generators[] = { "overworld2", "overworld", "classic", "flat", "void" };
-static const gchar *const generator_names[] = { "Overworld", "Overworld (0.45)", "Classic", "Flat", "Void" };
+static const gchar *const generators[] = { "mode", "overworld2", "overworld", "classic", "flat", "void" };
+static const gchar *const generator_names[] = { "The mode's own", "Overworld", "Overworld (0.45)", "Classic", "Flat", "Void" };
 static const gchar *const generator_help[] = {
+	"Whatever the world mode makes its worlds with",
 	"Continents, many biomes, vast caves, grass by climate and open oil pools",
 	"The overworld before 0.46: one grass everywhere, oil only as seeps",
 	"The rolling hills of librecraft 0.14 and earlier",
@@ -136,6 +140,8 @@ static const gchar *const mode_help[] = {
 	"Fly through everything; change nothing"
 };
 static const gchar *const difficulty_names[] = { "Peaceful", "Easy", "Normal", "Hard" };
+
+static void load_world_modes (CraftClient *self);
 
 static const gchar *const key_labels[CRAFT_N_KEYS] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
@@ -187,6 +193,7 @@ craft_client_menu_free(
 	g_clear_pointer(&menu->worlds, g_ptr_array_unref);
 	g_clear_pointer(&menu->server_names, g_ptr_array_unref);
 	g_clear_pointer(&menu->server_addrs, g_ptr_array_unref);
+	g_clear_pointer(&menu->world_modes, g_ptr_array_unref);
 	g_clear_object(&menu->keys);
 	g_free(menu->key_note);
 	g_free(menu->saves_dir);
@@ -347,6 +354,8 @@ enter_screen(
 		g_string_truncate(m->fields[FIELD_SEED], 0);
 		m->gen_idx = 0;
 		m->mode_idx = 0;
+		m->world_mode_idx = 0;
+		load_world_modes(self);
 		m->diff_idx = CRAFT_DIFFICULTY_NORMAL;
 		m->hardcore = FALSE;
 		m->focus = FIELD_WORLD_NAME;
@@ -1119,7 +1128,10 @@ world_row(
 		for (gen = 0; gen < G_N_ELEMENTS(generators); gen++)
 			if (g_strcmp0(generators[gen], w->generator) == 0)
 				break;
-		line3 = g_strdup_printf("%s%s, %s, %s%s", w->hardcore ? "Hardcore " : "",
+		/* (0.54) a world mode other than survival leads the line */
+		line3 = g_strdup_printf("%s%s%s%s, %s, %s%s", (w->mode != NULL && g_strcmp0(w->mode, "survival") != 0) ? w->mode : "",
+		                        (w->mode != NULL && g_strcmp0(w->mode, "survival") != 0) ? ": " : "",
+		                        w->hardcore ? "Hardcore " : "",
 		                        mode_names[MIN((guint)w->game_mode, G_N_ELEMENTS(mode_names) - 1)],
 		                        difficulty_names[MIN((guint)w->difficulty, G_N_ELEMENTS(difficulty_names) - 1)],
 		                        gen < G_N_ELEMENTS(generators) ? generator_names[gen] : w->generator,
@@ -1285,6 +1297,14 @@ create_world(
 	level->seed = craft_world_seed_from_string(seed);
 	g_free(level->generator);
 	level->generator = g_strdup(generators[m->gen_idx]);
+	/* (0.54) the world mode; "mode" lets the server pick the mode's generator */
+	if (m->world_modes != NULL && m->world_mode_idx < m->world_modes->len)
+	{
+		const CraftWorldModeSettings *ws = g_ptr_array_index(m->world_modes, m->world_mode_idx);
+
+		g_free(level->mode);
+		level->mode = g_strdup(ws->name);
+	}
 	level->game_mode = (CraftGameMode)m->mode_idx;
 	level->difficulty = (CraftDifficulty)m->diff_idx;
 	level->hardcore = m->hardcore;
@@ -1315,6 +1335,20 @@ screen_new_world(
 	y = form_field(self, y, "World Name", FIELD_WORLD_NAME, "New World");
 	help_line(m, where, self->width / 2, y - 2 * u);
 	y += 10 * u;
+	/* (0.54) the world mode: its name, and what it is */
+	if (m->world_modes != NULL && m->world_modes->len > 0)
+	{
+		const CraftWorldModeSettings *ws;
+
+		m->world_mode_idx = MIN(m->world_mode_idx, m->world_modes->len - 1);
+		ws = g_ptr_array_index(m->world_modes, m->world_mode_idx);
+		label = g_strdup_printf("World Mode: %s", ws->label);
+		if (button(self, row_rect(self, y, w, 1, 0), label, TRUE))
+			m->world_mode_idx = (m->world_mode_idx + 1) % m->world_modes->len;
+		help_line(m, ws->description, self->width / 2, y + 22 * u);
+		y += 34 * u;
+		g_clear_pointer(&label, g_free);
+	}
 	y = form_field(self, y, "Seed for the world generator", FIELD_SEED, "Leave blank for a random seed");
 	y += 2 * u;
 
@@ -1374,7 +1408,8 @@ screen_edit_world(
 	{
 		g_autofree gchar *size = g_format_size(w->size);
 		g_autofree gchar *l1 = g_strdup_printf("Folder: %s", w->folder);
-		g_autofree gchar *l2 = g_strdup_printf("Seed: %u    Type: %s", w->seed, w->generator);
+		g_autofree gchar *l2 = g_strdup_printf("Seed: %u    Type: %s    Mode: %s", w->seed, w->generator,
+		                                       w->mode != NULL ? w->mode : "survival");
 		g_autofree gchar *l3 = g_strdup_printf("Save format %u    %s on disk", w->format, size);
 
 		help_line(m, l1, self->width / 2, y);
@@ -2397,4 +2432,52 @@ craft_client_menu_draw(
 		break;
 	}
 	draw_notice(self);
+}
+
+/*
+ * load_world_modes:
+ *
+ * The world modes a new world may have (0.54): data/modes, then the
+ * modes/ of every mod in server.mods.paths (the integrated server loads the
+ * same mods), resolved; one that will not resolve is left out with a
+ * warning.  Survival comes first.
+ */
+static void
+load_world_modes(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	g_autoptr(CraftWorldModeTable) table = craft_world_mode_table_new();
+	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "modes", NULL);
+	g_auto(GStrv) paths = craft_config_get_string_list(self->config, "server.mods.paths");
+	g_auto(GStrv) names = NULL;
+	guint i;
+
+	g_clear_pointer(&m->world_modes, g_ptr_array_unref);
+	m->world_modes = g_ptr_array_new_with_free_func((GDestroyNotify)craft_world_mode_settings_unref);
+	if (!craft_world_mode_table_load_dir(table, dir, NULL))
+		g_warning("world modes: %s will not load", dir);
+	for (i = 0; paths != NULL && paths[i] != NULL; i++)
+	{
+		g_autoptr(GDir) d = g_dir_open(paths[i], 0, NULL);
+		const gchar *entry;
+
+		while (d != NULL && (entry = g_dir_read_name(d)) != NULL)
+		{
+			g_autofree gchar *mdir = g_build_filename(paths[i], entry, "modes", NULL);
+
+			craft_world_mode_table_load_dir(table, mdir, NULL);
+		}
+	}
+	names = craft_world_mode_table_list(table);
+	for (i = 0; names[i] != NULL; i++)
+	{
+		g_autoptr(GError) error = NULL;
+		CraftWorldModeSettings *s = craft_world_mode_table_resolve(table, names[i], &error);
+
+		if (s != NULL)
+			g_ptr_array_add(m->world_modes, s);
+		else
+			g_warning("world mode %s: %s", names[i], error->message);
+	}
 }

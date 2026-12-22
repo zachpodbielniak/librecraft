@@ -91,8 +91,11 @@ G_BEGIN_DECLS
  * 26. the economy (0.50): economy.yaml holds the accounts' balances (for
  *    reading), frozen accounts and the ledger ([unix time, from, to, coins,
  *    reason]; "@bank" for coins deposited and withdrawn), replayed on load.
+ * 27. world modes (0.54): level.yaml names the world's mode (`mode:`,
+ *    survival for worlds made before); player files keep thirst and body
+ *    temperature (`thirst:`, `body_temp:`).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (26)
+#define CRAFT_WORLD_FORMAT_VERSION (27)
 
 /**
  * CraftWorldUpgradeContext:

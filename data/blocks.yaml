@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 54
+  tiles-y: 56
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1740,3 +1740,13 @@ blocks:
   - name: habitat_panel
     tiles: {all: 431}
     color: "#f4f6f6"
+  # ── world modes (0.54): survival in the wild (docs/gameplay/needs.org) ─────
+  # a campfire: light, and warmth for five blocks around (data/needs.yaml)
+  - name: campfire
+    mode: cutout
+    color: "#e67e22"
+    emission: 13
+    light-opacity: 0
+    tiles: {side: 13, top: 433, bottom: 13}
+    boxes:
+      - [1, 0, 1, 15, 3, 15]

@@ -972,6 +972,9 @@ craft_progression_load(
 		for (i = 0; fresh && i < G_N_ELEMENTS(mode_names); i++)
 			if (g_strcmp0(mode, mode_names[i]) == 0)
 				p->mode = (CraftProgressionMode)i;
+		/* (0.54) a world mode without research makes a new world without it */
+		if (craft_server_mode_settings(self) != NULL && !craft_server_mode_settings(self)->research)
+			p->mode = CRAFT_PROGRESSION_OFF;
 		return TRUE;
 	}
 	parser = yaml_parser_new();

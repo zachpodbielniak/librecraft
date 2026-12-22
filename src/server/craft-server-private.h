@@ -120,6 +120,14 @@ struct _CraftSession
 	gint              wire_from[3];  /* that pole */
 	gboolean          use_sneak;     /* the last USE_ITEM was made sneaking (0.48) */
 	gboolean          oxygen_told;   /* an OXYGEN gauge is up on their screen (0.52) */
+	/* world modes (0.54) */
+	const gchar      *last_hurt_by;  /* (static) what hurt them last: "fall", "zombie", ... for player_died */
+	gdouble           thirst;        /* 0 (parched) .. 20 (quenched), when the mode has water */
+	gdouble           body_temp;     /* °C, when the mode has warmth */
+	gdouble           wetness;       /* 0 .. 1: soaked by rain or water, drying */
+	guint             needs_ticks;   /* ticks to the next needs update */
+	gboolean          sick;          /* drank dirty water: food and thirst drain fast for a while */
+	guint             sick_seconds;
 	gboolean          track_started; /* a track layer was used once (0.48): */
 	gdouble           track_from[3]; /* where the track begins */
 	guint             track_node;    /* the track end it carries on from (0: a fresh start) */
@@ -308,6 +316,10 @@ struct _CraftServer
 	CraftEconomy           *economy;      /* (owned) accounts, the ledger, the market (0.50, craft-economy.c; its own lock) */
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
+	CraftWorldModeTable    *mode_table;   /* (owned) every world mode known: data/modes and mods' (0.54) */
+	CraftWorldMode         *world_mode;   /* (owned) the world's mode, running (0.54); its settings are immutable */
+	GAsyncQueue            *mode_events;  /* (owned) died/respawned events from region threads, for the global tick's signals */
+	guint64                 mode_ticks;   /* global ticks, for the once-a-second mode-tick */
 	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
 	{
@@ -844,6 +856,71 @@ gchar       *craft_economy_market_html       (CraftServer       *self,
 gchar       *craft_economy_account_html      (CraftServer       *self,
                                               const gchar       *name);
 
+/* craft-world-mode.c (0.54): what a mode's hooks see; valid during one call */
+struct _CraftModeContext
+{
+	CraftServer     *server;
+	CraftTickRegion *region;    /* (nullable) the thread's region (NULL: the global tick) */
+	CraftSession    *session;   /* (nullable) the player, for player hooks */
+	const gchar     *cause;     /* (nullable) player_died: what killed them */
+};
+void         craft_server_modes_load         (CraftServer       *self);
+gboolean     craft_server_mode_start         (CraftServer       *self,
+                                              gboolean           fresh,
+                                              GError           **error);
+void         craft_server_mode_free          (CraftServer       *self);
+void         craft_server_mode_player_joined (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gboolean           first_time);
+CraftDeathRule craft_server_mode_player_died (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_server_mode_player_respawned (CraftServer    *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_server_mode_spawn_tick    (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gboolean     craft_server_mode_can_build     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            block,
+                                              gboolean           placing);
+void         craft_server_mode_block_broken  (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            block);
+void         craft_server_mode_global_tick   (CraftServer       *self);
+void         craft_server_mode_command       (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              gint               argc,
+                                              gchar            **argv);
+const CraftWorldModeSettings *craft_server_mode_settings (CraftServer *self);
+/* craft-server.c: emits a mode event's signal (the global tick only) */
+void         craft_server_emit_mode_event    (CraftServer       *self,
+                                              gint               kind,
+                                              const gchar       *player,
+                                              const gchar       *cause);
+/* craft-player.c: puts a stack into a player's inventory; returns what did not fit (dropped at their feet with a region) */
+guint        craft_session_give_item         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const CraftItemStack *stack);
+/* craft-needs.c (0.54): thirst and body warmth */
+void         craft_needs_session_tick        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_needs_drink               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_needs_reset               (CraftServer       *self,
+                                              CraftSession      *s);
 /* craft-space.c (0.52): the Moon's crew flights, air, suits */
 void         craft_space_init                (CraftServer       *self);
 void         craft_space_free                (CraftServer       *self);
@@ -1529,6 +1606,11 @@ void         craft_player_hurt               (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               gdouble            amount);
+void         craft_player_hurt_by            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gdouble            amount,
+                                              const gchar       *cause);
 gboolean     craft_player_in_fluid           (CraftSession      *s,
                                               LrgVoxelFluidSample *out);
 void         craft_player_moved              (CraftServer       *self,

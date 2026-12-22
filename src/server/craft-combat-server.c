@@ -187,7 +187,7 @@ craft_combat_hurt_player(
 	}
 	if (dmg->burn > 0.0)
 		s->burn_ticks = MAX(s->burn_ticks, (guint)(dmg->burn * self->tick_rate));
-	craft_player_hurt(self, region, s, amount);
+	craft_player_hurt_by(self, region, s, amount, "weapon");
 }
 
 /**
@@ -1109,7 +1109,7 @@ craft_combat_session_tick(
 		if (s->bleed_ticks % self->tick_rate == 0)
 		{
 			s->hurt_cooldown = 0;
-			craft_player_hurt(self, region, s, s->bleed_rate * self->tick_rate);
+			craft_player_hurt_by(self, region, s, s->bleed_rate * self->tick_rate, "bleeding");
 		}
 	}
 }

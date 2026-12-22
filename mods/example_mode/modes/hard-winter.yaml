@@ -1,0 +1,20 @@
+# Hard winter: wilderness, but colder and thirstier, and a warmer kit.
+# Everything not named here is wilderness's (and through it survival's).
+extends: wilderness
+label: Hard winter
+description: Wilderness in a bitter winter. The cold bites twice as fast; start with a coat.
+intro: "Hard winter: the cold bites twice as fast. Keep your coat on and a fire close."
+
+needs:
+  warmth_rate: 2
+  water_rate: 1.5
+
+death:
+  respawn_kit:
+    winter_coat: 1
+    empty_bottle: 2
+    bread: 3
+
+# keys of your own, for a code mod that reads them (craft_world_mode_get_settings()->custom)
+custom:
+  blizzard_chance: 0.25

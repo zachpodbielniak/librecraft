@@ -1,0 +1,8 @@
+# Tree-friendly: survival where trees are left standing.  The rule is code
+# (the class example-tree-friendly, from this mod's example_mode_class.c);
+# the rest is data, built on survival.
+extends: survival
+class: example-tree-friendly
+label: Tree-friendly
+description: Survival, but logs cannot be broken. Find wood in ruins and trade for it.
+intro: "Tree-friendly: the forests are protected. Logs will not break."

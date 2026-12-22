@@ -1,0 +1,20 @@
+#+title: Guides
+#+description: Walkthroughs for players: how to get through your first days in each world mode, step by step, with pictures
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T18:00:00-0500
+#+updated: 2026-12-22T18:00:00-0500
+#+version: 0.54.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > Guides
+
+The reference pages say what everything does. These guides walk you through playing.
+
+- [[file:wilderness.org][Your first night in the wilderness]] (0.54): water, a fire and warm clothes before the cold comes.
+
+More guides arrive with the modes and systems they cover:
+- the grid inventory (0.55)
+- finding things in a city (0.56)
+- your first night in zombie-survival (0.58)
+- your first raid in haul-or-nothing (0.59)
+- living in an RV (0.60)

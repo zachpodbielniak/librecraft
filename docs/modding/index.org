@@ -23,7 +23,7 @@ api: 1                   # the mod API it needs (this build offers 1)
 source: example_command.c   # optional: a .c file inside the mod
 #+end_src
 
-and, optionally, data the server merges into the game's: =recipes/*.yaml= (same format as =data/recipes=) and =smelting.yaml= (same as =data/smelting.yaml=). A mod without =source= is a data mod. Three examples live in =mods/= (=make install-mods-local= copies them): =example_command= (server: =/hello=, =/mods=, a greeting), =example_hud= (client: a clock on the HUD), =example_recipes= (server data: gravel into flint).
+and, optionally, data the server merges into the game's: =recipes/*.yaml= (same format as =data/recipes=) and =smelting.yaml= (same as =data/smelting.yaml=). A mod without =source= is a data mod. A mod may also add [[file:modes.org][world modes]] (0.54), files in its =modes/=. Five examples live in =mods/= (=make install-mods-local= copies them): =example_command= (server: =/hello=, =/mods=, a greeting), =example_hud= (client: a clock on the HUD), =example_recipes= (server data: gravel into flint), =example_mode= (server data: the world mode =hard-winter=) and =example_mode_class= (server code: the world mode =tree-friendly= and its class). See [[file:modes.org][Making world modes]].
 
 * Sides
 :PROPERTIES:

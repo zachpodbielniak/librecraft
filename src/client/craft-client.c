@@ -232,6 +232,8 @@ craft_client_finalize(
 	g_free(self->pending_world);
 	g_clear_pointer(&self->pending_level, craft_level_info_free);
 	g_clear_pointer(&self->menu, craft_client_menu_free);
+	g_clear_pointer(&self->world_mode, g_free);
+	g_clear_pointer(&self->world_mode_label, g_free);
 	G_OBJECT_CLASS(craft_client_parent_class)->finalize(object);
 }
 
@@ -1084,6 +1086,14 @@ handle_welcome(
 	g_variant_lookup(body, "crispy-computers", "b", &crispy);
 	if (mode != NULL)
 		craft_game_mode_from_string(mode, &self->mode);
+	/* (0.54) the world mode; NEEDS turns its bars on */
+	g_clear_pointer(&self->world_mode, g_free);
+	g_clear_pointer(&self->world_mode_label, g_free);
+	g_variant_lookup(body, "world-mode", "s", &self->world_mode);
+	g_variant_lookup(body, "world-mode-label", "s", &self->world_mode_label);
+	self->needs_flags = 0;
+	self->thirst = 20.0;
+	self->body_temp = CRAFT_NEEDS_BODY_NORMAL;
 
 	/* same block ids on both sides, or nothing would look right */
 	if (!g_variant_lookup(body, "blocks", "^a&s", &names) ||
@@ -1567,6 +1577,18 @@ pump_packets(
 			}
 		case CRAFT_PACKET_WIRES:
 			craft_client_wires_packet(self, body);
+			break;
+		case CRAFT_PACKET_NEEDS:
+			/* thirst and warmth (0.54) */
+			g_variant_get(body, "(ddddu)", &self->thirst, &self->body_temp, &self->wetness, &self->feels, &self->needs_flags);
+			if (!isfinite(self->thirst) || !isfinite(self->body_temp) || !isfinite(self->wetness) || !isfinite(self->feels))
+			{
+				self->thirst = 20.0;
+				self->body_temp = CRAFT_NEEDS_BODY_NORMAL;
+				self->wetness = 0.0;
+				self->feels = 18.0;
+			}
+			self->thirst = CLAMP(self->thirst, 0.0, 20.0);
 			break;
 		case CRAFT_PACKET_OXYGEN:
 			/* the Moon (0.52): air and suit; off it, the gauge goes */

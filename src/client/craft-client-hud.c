@@ -245,7 +245,10 @@ draw_hotbar(
 	{
 		gint w = MeasureText(def->name, 10 * scale);
 
-		draw_text_shadow(def->name, (self->width - w) / 2, y0 - 16 * scale - (self->mode == CRAFT_GAME_MODE_SURVIVAL ? 12 * scale : 0),
+		/* above the bars; above the drops and the warmth line too where the mode has them (0.54) */
+		draw_text_shadow(def->name, (self->width - w) / 2,
+		                 y0 - 16 * scale - (self->mode == CRAFT_GAME_MODE_SURVIVAL ? 12 * scale : 0) -
+		                 ((self->mode == CRAFT_GAME_MODE_SURVIVAL && (self->needs_flags & 3u) != 0) ? 10 * scale : 0),
 		                 10 * scale, RAYWHITE);
 	}
 
@@ -302,10 +305,12 @@ draw_hotbar(
 				DrawRectangle(fx + scale, bar_y + scale, (gint)(6 * scale * MIN(f, 2.0) / 2.0), 6 * scale,
 				              (Color){ 200, 140, 60, 255 });
 		}
-		/* breath, over the food, while it is running out or coming back */
+		/* thirst and warmth (0.54): a row of drops over the food */
+		craft_client_needs_hud(self, x0, total, bar_y, scale);
+		/* breath, over the food (and the drops), while it is running out or coming back */
 		if (self->air < 0.999)
 		{
-			gint air_y = bar_y - 10 * scale;
+			gint air_y = bar_y - ((self->needs_flags & 1u) ? 20 : 10) * scale;
 			gint bubbles = (gint)ceil(self->air * 10.0);
 
 			for (i2 = 0; i2 < bubbles; i2++)

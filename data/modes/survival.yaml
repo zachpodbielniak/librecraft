@@ -1,0 +1,33 @@
+# Survival (0.54; docs/gameplay/modes.org): the game as it has always been,
+# and the mode every other mode is built on.  Each key below is its
+# default; a mode that `extends: survival` changes only what it names.
+label: Survival
+description: Gather, craft, build and survive the night. The classic game.
+
+world:
+  generator: overworld2      # what makes a new world of this mode
+  spawn: world               # world (the world's spawn) or scatter (near it)
+
+inventory:
+  system: classic            # classic (36 slots and armour) or grid (0.55)
+  melee_slot: false
+
+death:
+  rule: drop                 # drop, body (0.55) or keep
+  body_days: 3               # how long a body lasts, game days
+  respawn_kit: {}            # item: count, given on first joining and on every respawn
+
+needs:
+  food: true
+  water: false               # thirst (0.54)
+  warmth: false              # body temperature (0.54)
+  water_rate: 1
+  warmth_rate: 1
+
+systems:
+  monsters: true
+  animals: true
+  research: true             # the tech tree, for new worlds (server.progression.mode)
+  pollution: true
+
+bases: claims                # none, claims or hideout (0.59)

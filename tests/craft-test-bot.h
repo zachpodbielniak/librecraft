@@ -70,6 +70,13 @@ typedef struct
 	gboolean         o2_air;
 	gboolean         o2_suit;
 	guint            o2_packets;
+	gdouble          thirst;          /* the last NEEDS (0.54) */
+	gdouble          body_temp;
+	gdouble          wetness;
+	gdouble          feels;
+	guint            needs_flags;
+	guint            needs_packets;
+	gchar           *world_mode;      /* WELCOME's world-mode (0.54) */
 	gdouble          container_cook;
 	GVariant        *container_props;
 	guint            weathers;        /* WEATHER packets */
@@ -155,6 +162,7 @@ bot_free(
 	if (!craft_connection_is_closed(b->conn))
 		craft_connection_close(b->conn, "bye");
 	g_object_unref(b->conn);
+	g_free(b->world_mode);
 	g_hash_table_unref(b->chunks);
 	g_ptr_array_unref(b->chat);
 	g_hash_table_unref(b->entities);
@@ -244,6 +252,8 @@ bot_pump(
 		case CRAFT_PACKET_WELCOME:
 			g_variant_lookup(body, "player-id", "u", &b->id);
 			g_variant_lookup(body, "spawn", "(ddd)", &b->spawn[0], &b->spawn[1], &b->spawn[2]);
+			g_clear_pointer(&b->world_mode, g_free);
+			g_variant_lookup(body, "world-mode", "s", &b->world_mode);
 			g_free(b->mode);
 			g_variant_lookup(body, "gamemode", "s", &b->mode);
 			break;
@@ -349,6 +359,10 @@ bot_pump(
 		case CRAFT_PACKET_OXYGEN:
 			g_variant_get(body, "(ubb)", &b->o2_left, &b->o2_air, &b->o2_suit);
 			b->o2_packets++;
+			break;
+		case CRAFT_PACKET_NEEDS:
+			g_variant_get(body, "(ddddu)", &b->thirst, &b->body_temp, &b->wetness, &b->feels, &b->needs_flags);
+			b->needs_packets++;
 			break;
 		case CRAFT_PACKET_TRAIN_RIDE:
 			{

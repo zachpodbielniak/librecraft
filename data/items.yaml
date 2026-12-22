@@ -385,3 +385,9 @@ items:
   - { name: helium3_cell, kind: material, stack: 16, color: "#6c5ce7", icon: 340 }
   - { name: oxygen_canister, kind: material, stack: 16, color: "#74b9ff", icon: 341 }
   - { name: lunar_rover, kind: material, stack: 1, color: "#bdc3c7", icon: 342 }
+  # world modes (0.54): water and warmth (data/needs.yaml)
+  - { name: empty_bottle, kind: material, stack: 16, color: "#d6eaf8", icon: 343 }
+  - { name: water_bottle, kind: material, stack: 16, color: "#5dade2", icon: 344 }
+  - { name: dirty_water_bottle, kind: material, stack: 16, color: "#7e6b4b", icon: 345 }
+  - { name: wool_hat, kind: material, stack: 1, color: "#c0392b", icon: 346 }
+  - { name: winter_coat, kind: material, stack: 1, color: "#8b5a2b", icon: 347 }

@@ -1,0 +1,12 @@
+# Creative world (0.54): a thin example of `extends:`.  Everyone starts in
+# creative, and nothing hostile spawns.
+extends: survival
+label: Creative world
+description: Build anything with every block, flight and no damage. Nothing hostile spawns.
+
+world:
+  generator: overworld2
+  gamemode: creative
+
+systems:
+  monsters: false

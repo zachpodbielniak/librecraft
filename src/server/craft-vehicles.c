@@ -1251,7 +1251,7 @@ craft_vehicles_move(
 			CraftSession *r = rider_of(region, v, seat);
 
 			if (r != NULL && crash > RIDER_HURT_FROM)
-				craft_player_hurt(self, region, r, (crash - RIDER_HURT_FROM) * 0.5);
+				craft_player_hurt_by(self, region, r, (crash - RIDER_HURT_FROM) * 0.5, "crash");
 			if (r != NULL && spec->mode == CRAFT_VEHICLE_LAND && spec->seats == 1 && spec->half_width < 0.5 &&
 			    crash > THROWN_FROM && r->vehicle != 0)
 				craft_vehicles_dismount(self, region, r);

@@ -644,7 +644,7 @@ craft_weather_strike(
 		if (!s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL && fabs(s->pos[0] - (t[0] + 0.5)) <= STRIKE_REACH &&
 		    fabs(s->pos[2] - (t[2] + 0.5)) <= STRIKE_REACH && fabs(s->pos[1] - (t[1] + 1)) <= STRIKE_REACH + 1)
 		{
-			craft_player_hurt(self, region, s, STRIKE_HURT);
+			craft_player_hurt_by(self, region, s, STRIKE_HURT, "lightning");
 			s->burn_ticks = MAX(s->burn_ticks, 4u * self->tick_rate);
 		}
 	}

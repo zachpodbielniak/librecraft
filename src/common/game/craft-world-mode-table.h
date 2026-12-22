@@ -1,0 +1,232 @@
+/* craft-world-mode-table.h - world modes (0.54): the mode files and their
+ * resolved settings
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_WORLD_MODE_TABLE_H
+#define CRAFT_WORLD_MODE_TABLE_H
+
+#if !defined(LIBRECRAFT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft.h> can be included directly."
+#endif
+
+#include <glib-object.h>
+#include <yaml-glib.h>
+
+G_BEGIN_DECLS
+
+/**
+ * CraftInventorySystem:
+ * @CRAFT_INVENTORY_SYSTEM_CLASSIC: 36 slots and armour (every mode before 0.54)
+ * @CRAFT_INVENTORY_SYSTEM_GRID: gear and grids, Tarkov-like (0.55)
+ *
+ * Which inventory players carry in a world.
+ */
+typedef enum
+{
+	CRAFT_INVENTORY_SYSTEM_CLASSIC,
+	CRAFT_INVENTORY_SYSTEM_GRID
+} CraftInventorySystem;
+
+/**
+ * CraftDeathRule:
+ * @CRAFT_DEATH_RULE_DROP: everything carried falls where the player died
+ * @CRAFT_DEATH_RULE_BODY: a body keeps it, to be looted back (0.55; until
+ *   then it drops)
+ * @CRAFT_DEATH_RULE_KEEP: the player keeps everything
+ *
+ * What happens to a player's things when they die.
+ */
+typedef enum
+{
+	CRAFT_DEATH_RULE_DROP,
+	CRAFT_DEATH_RULE_BODY,
+	CRAFT_DEATH_RULE_KEEP
+} CraftDeathRule;
+
+/**
+ * CraftBaseRule:
+ * @CRAFT_BASE_RULE_NONE: no bases (no claims either)
+ * @CRAFT_BASE_RULE_CLAIMS: land claims, as in survival
+ * @CRAFT_BASE_RULE_HIDEOUT: a hideout: a base core and its safe zone (0.59)
+ *
+ * How players hold ground.
+ */
+typedef enum
+{
+	CRAFT_BASE_RULE_NONE,
+	CRAFT_BASE_RULE_CLAIMS,
+	CRAFT_BASE_RULE_HIDEOUT
+} CraftBaseRule;
+
+/**
+ * CraftWorldModeKitItem:
+ * @item: an item's name
+ * @count: how many
+ *
+ * One line of a respawn kit.
+ */
+typedef struct
+{
+	gchar *item;
+	guint  count;
+} CraftWorldModeKitItem;
+
+/**
+ * CraftWorldModeSpawn:
+ * @mob: what spawns (a mob kind: zombie, spider, ...)
+ * @weight: how often, against the others in the table
+ * @time: "day", "night" or "any"
+ * @zone: where (a zone name the generator knows, or "any")
+ * @group: how many come together (at least 1)
+ *
+ * One line of a mode's spawn table.
+ */
+typedef struct
+{
+	gchar  *mob;
+	guint   weight;
+	gchar  *time;
+	gchar  *zone;
+	guint   group;
+} CraftWorldModeSpawn;
+
+/**
+ * CraftWorldModeSettings:
+ * @name: the mode's name (its file's name)
+ * @label: what menus call it
+ * @description: one or two sentences for the menus
+ * @extends: (nullable): the mode it is built on
+ * @class_name: (nullable): a registered CraftWorldMode subclass to run it
+ * @generator: (nullable): the world generator new worlds of this mode use
+ * @spawn_rule: where new players appear: "world" (the world's spawn) or
+ *   "scatter" (a random place near it)
+ * @default_gamemode: (nullable): the game mode new players get
+ * @inventory: the inventory system
+ * @secure_container: (nullable): the secure container new players have
+ * @melee_slot: players have a melee slot that survives death
+ * @death: what dying does to what a player carries
+ * @body_days: how many game days a body lasts
+ * @respawn_kit: (element-type CraftWorldModeKitItem): what a player gets
+ *   when they first join and each time they respawn
+ * @need_food: hunger
+ * @need_water: thirst (0.54)
+ * @need_warmth: body temperature (0.54)
+ * @water_rate: how fast thirst comes (1: the standard)
+ * @warmth_rate: how fast the body warms and cools (1: the standard)
+ * @monsters: hostile mobs spawn
+ * @animals: animals spawn
+ * @research: the tech tree gates crafting
+ * @pollution: the air is polluted by what burns
+ * @spawns: (element-type CraftWorldModeSpawn): the mode's own spawn table
+ *   (empty: the game's)
+ * @factions: (array zero-terminated=1) (nullable): factions present (0.57)
+ * @bases: how players hold ground
+ * @loot: (element-type utf8 utf8) (nullable): loot table name → its
+ *   replacement in this mode
+ * @intro: (nullable): what a player is told when they join
+ * @custom: (nullable): the resolved `custom:` mapping, for mods' own keys
+ *
+ * A world mode's settings, after `extends:` is resolved: the parent's
+ * settings with the mode's own over them.  Immutable once made: shared
+ * between threads without a lock.
+ */
+typedef struct
+{
+	gchar                 *name;
+	gchar                 *label;
+	gchar                 *description;
+	gchar                 *extends;
+	gchar                 *class_name;
+	gchar                 *generator;
+	gchar                 *spawn_rule;
+	gchar                 *default_gamemode;
+	CraftInventorySystem   inventory;
+	gchar                 *secure_container;
+	gboolean               melee_slot;
+	CraftDeathRule         death;
+	gdouble                body_days;
+	GPtrArray             *respawn_kit;
+	gboolean               need_food;
+	gboolean               need_water;
+	gboolean               need_warmth;
+	gdouble                water_rate;
+	gdouble                warmth_rate;
+	gboolean               monsters;
+	gboolean               animals;
+	gboolean               research;
+	gboolean               pollution;
+	GPtrArray             *spawns;
+	gchar                **factions;
+	CraftBaseRule          bases;
+	GHashTable            *loot;
+	gchar                 *intro;
+	YamlMapping           *custom;
+} CraftWorldModeSettings;
+
+GType
+craft_world_mode_settings_get_type(void) G_GNUC_CONST;
+#define CRAFT_TYPE_WORLD_MODE_SETTINGS (craft_world_mode_settings_get_type())
+
+CraftWorldModeSettings *
+craft_world_mode_settings_ref(
+	CraftWorldModeSettings *settings
+);
+
+void
+craft_world_mode_settings_unref(
+	CraftWorldModeSettings *settings
+);
+
+const gchar *
+craft_world_mode_settings_get_loot(
+	const CraftWorldModeSettings *settings,
+	const gchar                  *table
+);
+
+#define CRAFT_TYPE_WORLD_MODE_TABLE (craft_world_mode_table_get_type())
+G_DECLARE_FINAL_TYPE(CraftWorldModeTable, craft_world_mode_table, CRAFT, WORLD_MODE_TABLE, GObject)
+
+CraftWorldModeTable *
+craft_world_mode_table_new(void);
+
+gboolean
+craft_world_mode_table_load_dir(
+	CraftWorldModeTable  *self,
+	const gchar          *dir,
+	GError              **error
+);
+
+gboolean
+craft_world_mode_table_add_data(
+	CraftWorldModeTable  *self,
+	const gchar          *name,
+	const gchar          *yaml,
+	GError              **error
+);
+
+gchar **
+craft_world_mode_table_list(
+	CraftWorldModeTable *self
+);
+
+gboolean
+craft_world_mode_table_has(
+	CraftWorldModeTable *self,
+	const gchar         *name
+);
+
+CraftWorldModeSettings *
+craft_world_mode_table_resolve(
+	CraftWorldModeTable  *self,
+	const gchar          *name,
+	GError              **error
+);
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(CraftWorldModeSettings, craft_world_mode_settings_unref)
+
+G_END_DECLS
+
+#endif /* CRAFT_WORLD_MODE_TABLE_H */

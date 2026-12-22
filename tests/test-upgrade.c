@@ -9,6 +9,17 @@
 #include <glib/gstdio.h>
 #include <string.h>
 
+
+/* whether a level.yaml's text is at the current world format (the chain runs to the end) */
+static gboolean
+has_current_format(
+	const gchar *text
+){
+	g_autofree gchar *line = g_strdup_printf("format: %u\n", (guint)CRAFT_WORLD_FORMAT_VERSION);
+
+	return text != NULL && strstr(text, line) != NULL;
+}
+
 static gchar *
 tmp_dir(void)
 {
@@ -890,7 +901,7 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));   /* up the whole chain */
+	g_assert_true(has_current_format(text));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
@@ -994,7 +1005,7 @@ test_real_v11_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	/* saved with the world: an empty list */
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
@@ -1029,7 +1040,7 @@ test_real_v12_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(networks, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1065,7 +1076,7 @@ test_real_v13_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1112,7 +1123,7 @@ test_real_v14_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1150,7 +1161,7 @@ test_real_v15_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "[0, 70, 0, 10, 70, 0]"));
@@ -1185,7 +1196,7 @@ test_real_v16_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "\"coal\", 12, 0]"));
@@ -1225,7 +1236,7 @@ test_real_v17_world_robots(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(robots, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "uid: 77"));
@@ -1266,7 +1277,7 @@ test_real_v18_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(player, &text, NULL, NULL));
 	g_assert_cmpstr(text, ==, "name: Ann\nhealth: 20\n");
@@ -1307,7 +1318,7 @@ test_real_v19_world_animals(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(animals, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "kind: cow"));
@@ -1360,7 +1371,7 @@ test_real_v20_world_claims(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(claims, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "owner: Ann"));
@@ -1410,7 +1421,7 @@ test_real_v21_world_progression(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(prog, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "mode: off"));
@@ -1476,7 +1487,7 @@ test_real_v22_world_spills(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_assert_nonnull(strstr(text, "generator: flat"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(spills, &text, NULL, NULL));
@@ -1548,7 +1559,7 @@ test_real_v23_world_pollution(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(air, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "columns:"));
@@ -1581,6 +1592,47 @@ test_real_v23_world_pollution(void)
 	g_assert_null(strstr(text, "9999999"));
 	g_assert_null(strstr(text, "nan"));
 	rm_rf(root);
+}
+
+/*
+ * format 26 (0.53) → 27 (0.54): world modes.  A world made before them is
+ * survival: level.yaml gains `mode: survival`, the server runs the survival
+ * mode, and the world's generator stays the one it was made with (not the
+ * mode's)
+ */
+static void
+test_real_v26_world_mode(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v26m", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+	const gchar *const files[] = { "oil.yaml", "reservoirs: []\n", "progression.yaml",
+	                               "mode: off\nsatellites: 0\nresearch: {}\nteams: {}\nstats: {}\n",
+	                               "spills.yaml", "cells: []\n", "pollution.yaml", "columns: []\nemitted: {}\n",
+	                               "railways.yaml", "nodes: []\nsegments: []\n",
+	                               "economy.yaml", "accounts: {}\nfrozen: []\nledger: []\n",
+	                               "computers/.keep", "", "blockdata/.keep", "", NULL };
+	guint i;
+
+	write_file(world, "level.yaml",
+	           "format: 26\nname: \"w\"\nseed: 7\ngenerator: classic\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-22T00:00:00Z\"\nversion: \"0.53.0\"");
+	for (i = 0; files[i] != NULL; i += 2)
+		write_file(world, files[i], files[i + 1]);
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_nonnull(strstr(text, "\nmode: survival\n"));
+	g_assert_nonnull(strstr(text, "generator: classic\n"));
+	/* the step again changes nothing */
+	g_clear_pointer(&text, g_free);
+	g_assert_true(open_once(world, &error));
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_null(strstr(strstr(text, "\nmode: survival\n") + 1, "\nmode: survival\n"));
 }
 
 /*
@@ -1619,7 +1671,7 @@ test_real_v24_world_railways(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 26"));
+	g_assert_true(has_current_format(text));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(rail, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "segments:"));
@@ -1818,6 +1870,7 @@ main(
 	g_test_add_func("/upgrade/real-v22-world-spills", test_real_v22_world_spills);
 	g_test_add_func("/upgrade/real-v23-world-pollution", test_real_v23_world_pollution);
 	g_test_add_func("/upgrade/real-v24-world-railways", test_real_v24_world_railways);
+	g_test_add_func("/upgrade/real-v26-world-mode", test_real_v26_world_mode);
 	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
 	g_test_add_func("/upgrade/real-v2-world", test_real_v2_world);
 	g_test_add_func("/upgrade/real-v5-world", test_real_v5_world);

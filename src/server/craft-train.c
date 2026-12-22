@@ -2064,7 +2064,7 @@ hit_by_trains(
 			if (fabs(along) > rs->length * 0.5 || fabs(across) > rs->width * 0.5 + 0.3 ||
 			    s->pos[1] < pos[1] - 1.0 || s->pos[1] > pos[1] + rs->height)
 				continue;
-			craft_player_hurt(self, region, s, t->speed * 1.5);
+			craft_player_hurt_by(self, region, s, t->speed * 1.5, "train");
 			s->pos[0] = pos[0] + cos(r) * (across >= 0.0 ? 1.0 : -1.0) * (rs->width * 0.5 + 1.0);
 			s->pos[2] = pos[2] - sin(r) * (across >= 0.0 ? 1.0 : -1.0) * (rs->width * 0.5 + 1.0);
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
@@ -2108,7 +2108,7 @@ craft_railway_session_tick(
 		s->train = 0;
 		s->train_driving = FALSE;
 		send_ride(s);
-		craft_player_hurt(self, region, s, 4.0);
+		craft_player_hurt_by(self, region, s, 4.0, "train");
 		riding = FALSE;
 	}
 	if (riding)

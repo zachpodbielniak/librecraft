@@ -656,9 +656,13 @@ server:
     # true or false. Default: true.
     daylight_cycle: true
 
-    # Terrain generator for a new world: overworld2 (0.46: the overworld with grass by climate and open oil pools), overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
-    # One of: overworld2|overworld|classic|default|flat|void. Default: overworld2.
-    generator: overworld2
+    # World mode for a new world (0.54): survival, or any mode in data/modes/ or a mod's modes/ (zombie-survival, haul-or-nothing, ...). A mode is a world-wide ruleset: its generator, the inventory players carry, what death does, thirst and warmth, what spawns, how players hold ground. A world keeps the mode it was made with. See docs/gameplay/modes.org.
+    # Default: "survival".
+    mode: "survival"
+
+    # Terrain generator for a new world: mode (0.54: the world mode's own; survival's is overworld2), overworld2 (0.46: the overworld with grass by climate and open oil pools), overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
+    # One of: mode|overworld2|overworld|classic|default|flat|void. Default: mode.
+    generator: mode
 
     # Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
     # Range -8192 to 0. Default: -256.

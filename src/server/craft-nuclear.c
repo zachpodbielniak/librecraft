@@ -399,7 +399,7 @@ craft_nuclear_session_tick(
 	s->rad_dose = MAX(0.0, s->rad_dose + rate / 60.0 - 0.5 / 60.0);
 	s->rad_ticks++;
 	if (s->rad_dose >= 100.0 && s->rad_ticks % 5 == 0)
-		craft_player_hurt(self, region, s, s->rad_dose >= 300.0 ? 2.0 : 1.0);
+		craft_player_hurt_by(self, region, s, s->rad_dose >= 300.0 ? 2.0 : 1.0, "radiation");
 	geiger = holding(self, s, "geiger_counter");
 	if (rate > 0.01 || geiger || s->rad_dose > 0.0 || s->rad_told)
 	{

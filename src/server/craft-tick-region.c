@@ -850,7 +850,7 @@ craft_region_explode(
 		                 (s->pos[2] - pos[2]) * (s->pos[2] - pos[2]));
 
 		if (d < reach)
-			craft_player_hurt(self, region, s, (1.0 - d / reach) * 7.0 * power);
+			craft_player_hurt_by(self, region, s, (1.0 - d / reach) * 7.0 * power, "explosion");
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_EXPLOSION, "(dddd)", pos[0], pos[1], pos[2], power));
 	}
 }
@@ -1039,7 +1039,7 @@ craft_entity_tick_hurt_player(
 		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
 
 		if (s->id == player)
-			craft_player_hurt(ctx->server, ctx->region, s, amount);
+			craft_player_hurt_by(ctx->server, ctx->region, s, amount, "mob");
 	}
 }
 
@@ -1234,9 +1234,12 @@ spawn_mobs(
 	gboolean night = day_tick >= 13000 && day_tick < 23000;
 	guint players = region->sessions->len;
 	guint i;
+	gboolean mode_spawned;
 
 	if (players == 0)
 		return;
+	/* (0.54) a world mode with its own spawn table spawns instead of the game's monsters */
+	mode_spawned = craft_server_mode_spawn_tick(self, region);
 	for (i = 0; i < players; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
@@ -1291,6 +1294,8 @@ spawn_mobs(
 			{
 				gboolean sky = open_to_sky(self, region, x, y, z);
 
+				if (mode_spawned)
+					continue;
 				/* a claim may keep monsters out (0.43) */
 				if (!craft_claims_flag(self, x, z, CRAFT_CLAIM_FLAG_MONSTERS))
 					continue;

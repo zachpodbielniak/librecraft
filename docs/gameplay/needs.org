@@ -1,0 +1,93 @@
+#+title: Thirst and warmth
+#+description: Thirst and body warmth (world modes that switch them on): how fast thirst comes, drinks, dirty water and sickness, bottles and boiling, body temperature from the weather, night, rain, shelter, wetness, fires and clothing, cold and heat and what they do, the HUD
+#+categories: librecraft docs gameplay needs
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T18:00:00-0500
+#+updated: 2026-12-22T18:00:00-0500
+#+version: 0.54.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Thirst and warmth
+
+Some [[file:modes.org][world modes]] (=wilderness=, and later zombie-survival and haul-or-nothing) add two needs to hunger: *thirst* and *body warmth* (=needs: { water: true, warmth: true }=). Survival has neither.
+
+[[file:../images/m47-campfire.png]]
+
+* Thirst
+:PROPERTIES:
+:CUSTOM_ID: thirst
+:END:
+Ten drops over the food bar: 20 points, like food.
+- One point goes every 40 seconds, so a full bar lasts about thirteen minutes (two thirds of a day). It goes twice as fast when you are hot, three times while you are sick, and times the mode's =water_rate=.
+- At nothing, you lose a point of health every four seconds.
+- Peaceful worlds never get thirsty (as they never starve).
+
+| Drink | Thirst | Notes |
+|-------+--------+-------|
+| water bottle | 8 | gives back an empty bottle |
+| dirty water bottle | 6 | half the time you get sick for a minute; gives back an empty bottle |
+| milk bucket | 4 | (and food, as before) |
+
+- *Empty bottles*: three glass in a V (=data/recipes/needs.yaml=).
+- *Filling*: use an empty bottle while looking at water within five blocks. You get dirty water.
+- *Boiling*: a furnace turns a dirty water bottle into a water bottle.
+- *Sickness* (from dirty water): hunger and thirst drain three times as fast for a minute. The drops turn brown. "You feel better" when it passes.
+
+Drinks are data: =drinks:= in =data/needs.yaml= (=thirst=, the chance it makes you =sick=, what it =returns=).
+
+* Body warmth
+:PROPERTIES:
+:CUSTOM_ID: warmth
+:END:
+A line over the health bar shows how you are and your body temperature, then the air's temperature (what it feels like) when it fits: "Comfortable 36.7C air 11C", "Cold 34.6C wet".
+
+What the air feels like:
+
+| Source | Effect |
+|--------+--------|
+| the weather's temperature where you stand (by biome and season) | -20 °C (frozen) to +35 °C (scorching) |
+| night | −6 °C |
+| rain or snow reaching you | −3 °C |
+| a roof over you (anything solid within 24 blocks above) | +5 °C |
+| wetness (soaked in water, wetter in rain, drying slowly; faster by a fire) | up to −8 °C |
+| fires and heaters nearby (=heat:= in =data/needs.yaml=) | up to +25 °C |
+| what you wear (=insulation:= in =data/needs.yaml=) | + its insulation |
+
+Your body heads for 37 °C plus 0.12 °C for every degree the air feels above 18 °C (below 18 it goes down), between 30 and 42 °C. It moves slowly, about a fiftieth of the way a second (times the mode's =warmth_rate=) and at most 0.05 °C a second. So a bitter night takes minutes to bite, and a fire takes minutes to undo it.
+
+| Body | State | Effect |
+|------+-------+--------|
+| below 33.5 °C | Freezing | a point of damage every five seconds ("cold"), and hunger as Cold |
+| below 35 °C | Cold | hunger comes faster |
+| 35-38.5 °C | Comfortable | |
+| above 38.5 °C | Hot | thirst twice as fast |
+| above 40 °C | Heatstroke | a point of damage every five seconds ("heat") |
+
+| Heat source | Radius | Heat at the source |
+|-------------+--------+--------------------|
+| campfire | 5 | 16 °C |
+| lava | 5 | 18 °C |
+| fire | 4 | 14 °C |
+| magma | 3 | 10 °C |
+| furnace (lit) | 3 | 10 °C |
+| torch | 2 | 3 °C |
+
+Heat falls off to nothing at the radius. All the heat you stand in is added up, at most 25 °C.
+
+| Clothing | Insulation |
+|----------+------------|
+| winter coat (chest) | 12 °C |
+| wool hat (head) | 4 °C |
+| leather armour | 2-4 °C a piece |
+| hazmat suit | 3 °C |
+| space suit | 15 °C |
+
+The *campfire* is three sticks, a coal and three logs. It gives light and warmth five blocks around. The *wool hat* is five wool. The *winter coat* is wool and leather.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/common/game/craft-needs.c=: the arithmetic (what the air feels like, where the body heads, a second's step, states, thirst a second), pure and tested headless.
+- =src/server/craft-needs.c=: once a second on the player's region thread, when the mode has water or warmth. It reads =data/needs.yaml=, the weather, the blocks around the player and what they wear. It drinks, fills bottles, makes you sick, and sends NEEDS (protocol 24: thirst, body temperature, wetness, what the air feels like, flags).
+- Players' thirst and body temperature are saved in their player files (=thirst:=, =body_temp:=). A respawn starts them full, at 37 °C, dry and well.
+- Tests: =tests/test-modes.c= =/modes/needs-math= checks the arithmetic, and the server test drinks and fills bottles.

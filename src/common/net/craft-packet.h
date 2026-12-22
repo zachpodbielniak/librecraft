@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (23)
+#define CRAFT_PROTOCOL_VERSION (24)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -218,6 +218,11 @@ G_BEGIN_DECLS
  *   support in reach) and whether a suit is worn; off the Moon one with
  *   air and no suit clears the gauge (protocol 23)
  *
+ * @CRAFT_PACKET_NEEDS: server → client `(ddddu)`: thirst (0-20), body
+ *   temperature (°C), wetness (0-1), what the air feels like (°C) and
+ *   flags (1 thirst on, 2 warmth on, 4 sick), once a second where the
+ *   world mode has needs (protocol 24)
+ *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
 typedef enum
@@ -291,6 +296,7 @@ typedef enum
 	CRAFT_PACKET_TRAIN_USE,
 	CRAFT_PACKET_RADIATION,
 	CRAFT_PACKET_OXYGEN,
+	CRAFT_PACKET_NEEDS,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

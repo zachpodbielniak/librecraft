@@ -21,6 +21,8 @@ G_BEGIN_DECLS
  * @name: the world's display name
  * @seed: the generator seed
  * @generator: `overworld`, `classic`, `flat` or `void`
+ * @mode: the world mode (0.54: `survival`, `zombie-survival`, ...;
+ *   data/modes/), fixed when the world is made
  * @min_y: lowest block (a multiple of 32)
  * @max_y: highest block (one below a multiple of 32)
  * @border: distance from 0,0 to the world border on X and Z
@@ -42,6 +44,7 @@ typedef struct
 	gchar        *name;
 	guint32       seed;
 	gchar        *generator;
+	gchar        *mode;
 	gint          min_y;
 	gint          max_y;
 	gint          border;

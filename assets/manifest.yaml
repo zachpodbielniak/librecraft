@@ -13,6 +13,23 @@
 # job and a prompt.
 
 pixellab:
+  - name: camp-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: fdafd3ec-0e09-46c8-bf5d-be8e013a755d
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/blocks/camp/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 432-447 (campfire side and top 432-433 in 0.54; rain barrel, sleeping bag, barricade, spike trap, tent canvas, log pile, water filter, corrugated metal, sandbags, chain link fence for the survival modes)
+
+  - name: survival-icons
+    tool: create_1_direction_object (32 px, sidescroller, 64-candidate pack, 48 per-item descriptions)
+    job: c0a58b12-be16-42c1-b4a0-e83883758914
+    date: 2026-12-22
+    cost: 10 generations
+    items: 0 empty bottle, 1 water bottle, 2 dirty water bottle, 3 wool hat, 4 winter coat, 5-8 secure containers (alpha, beta, gamma, kappa), 9-12 backpacks (daypack, tactical, hiking, raid), 13-15 rigs (chest rig, tactical vest, armored rig), 16-18 cases (ammo, medical, weapon), 19 canned beans, 20 canned soup, 21 energy bar, 22 soda, 23 bandage, 24 painkillers, 25 antibiotics, 26 first aid kit, 27 splint, 28 siphon hose, 29 jerry can, 30 duct tape, 31 lockpick, 32 crowbar, 33 fire axe, 34 baseball bat, 35 machete, 36 flashlight, 37 radio, 38 car battery, 39 spark plug, 40 copper wire, 41 gold watch, 42 cash, 43 dog tags, 44 key, 45 keycard, 46 pocket knife, 47 binoculars
+    sources: assets/src/items/frame_{343..390}.png
+    shipped: data/textures/items.png icons 343-390 (343-347 used from 0.54; the rest by the grid inventory, cities and the new modes)
+
   - name: moon-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: a212108e-2db9-4696-970d-4fcb01cc1b51

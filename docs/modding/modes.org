@@ -1,0 +1,229 @@
+#+title: Making world modes
+#+description: A guide to making your own world modes: data only (a mode file that extends another), with code (a CraftWorldMode subclass for rules data cannot say), and watching any mode with signals; the hooks, the context, mob kinds, threads, your own keys, testing
+#+categories: librecraft docs modding modes
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T18:00:00-0500
+#+updated: 2026-12-22T18:00:00-0500
+#+version: 0.54.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Modding]]* > Making world modes
+
+[[file:../gameplay/modes.org][World modes]] are built so you can make your own from the game's. This guide builds two, both of them working mods in =mods/= that the tests load:
+- =hard-winter=: a data-only mode built on wilderness.
+- =tree-friendly=: a mode with a rule written in C.
+
+There are three ways in. Use the first that is enough:
+
+| You want to | Use | Example |
+|-------------+-----+---------|
+| change settings: rates, kits, spawns, systems, the generator | a mode file that =extends:= another | =mods/example_mode= |
+| a rule data cannot say: refuse some blocks, decide death by cause, spawn by your own logic | a =CraftWorldMode= subclass, named by =class:= | =mods/example_mode_class= |
+| react to what happens in any mode: deaths, respawns, a clock | the server's mode signals | =mods/example_mode_class= (=on_died=) |
+
+* 1. Data only: a mode that extends another
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+A mod is a directory with a =mod.yaml=. A server-side mod with no =source:= is data only:
+
+#+begin_src yaml
+# mods/example_mode/mod.yaml
+id: example_mode
+name: Example mode
+version: "1.0"
+side: server      # modes run on the server; players need nothing installed
+api: 1
+#+end_src
+
+Each file in its =modes/= directory is a mode, named after the file:
+
+#+begin_src yaml
+# mods/example_mode/modes/hard-winter.yaml
+extends: wilderness
+label: Hard winter
+description: Wilderness in a bitter winter. The cold bites twice as fast; start with a coat.
+intro: "Hard winter: the cold bites twice as fast. Keep your coat on and a fire close."
+
+needs:
+  warmth_rate: 2
+  water_rate: 1.5
+
+death:
+  respawn_kit:
+    winter_coat: 1
+    empty_bottle: 2
+    bread: 3
+
+custom:
+  blizzard_chance: 0.25
+#+end_src
+
+What you get:
+- Everything not named stays wilderness's, and through it survival's. =needs:= merges, so =water: true= and =warmth: true= stay. The =respawn_kit= mapping merges too, so the parent's items stay and yours are added. There is no way to take one of the parent's away; write a mode that extends the parent's own parent instead.
+- Lists (=spawns=, =factions=) replace the parent's.
+- =custom:= holds your own keys. The game ignores them and hands them to code (below) as a =YamlMapping=.
+
+Install the mod in a directory listed in =server.mods.paths= (=make install-mods-local= copies the examples). The mode is then in =/mode list= and on the New World screen. Make a world with it there, or with =server.world.mode: hard-winter=. Check it with =/mode info hard-winter=.
+
+Every key is in the [[file:../gameplay/modes.org::#keys][world modes reference]]. A bad value names your file and key when the server starts; a typo in a key is warned about.
+
+* 2. Code: a CraftWorldMode subclass
+:PROPERTIES:
+:CUSTOM_ID: class
+:END:
+Some rules are not settings. The mod =mods/example_mode_class= protects trees: no log may be broken.
+
+The mode file names a class:
+
+#+begin_src yaml
+# mods/example_mode_class/modes/tree-friendly.yaml
+extends: survival
+class: example-tree-friendly
+label: Tree-friendly
+description: Survival, but logs cannot be broken. Find wood in ruins and trade for it.
+intro: "Tree-friendly: the forests are protected. Logs will not break."
+#+end_src
+
+and the mod's C defines and registers the class. =mod.yaml= gains =source: example_mode_class.c=; the server compiles it with crispy when it loads the mod.
+
+#+begin_src c
+#include <librecraft.h>
+#include <gmodule.h>
+
+#define EXAMPLE_TYPE_TREE_FRIENDLY (example_tree_friendly_get_type())
+G_DECLARE_FINAL_TYPE(ExampleTreeFriendly, example_tree_friendly, EXAMPLE, TREE_FRIENDLY, CraftWorldMode)
+
+struct _ExampleTreeFriendly
+{
+	CraftWorldMode parent_instance;
+};
+
+G_DEFINE_FINAL_TYPE(ExampleTreeFriendly, example_tree_friendly, CRAFT_TYPE_WORLD_MODE)
+
+static gboolean
+tree_friendly_can_build(
+	CraftWorldMode   *self,
+	CraftModeContext *ctx,
+	gint              x,
+	gint              y,
+	gint              z,
+	const gchar      *block,
+	gboolean          placing
+){
+	if (!placing && block != NULL && g_str_has_suffix(block, "_log"))
+	{
+		craft_mode_context_tell(ctx, "The forests are protected here.");
+		return FALSE;
+	}
+	/* everything else: whatever the base class (and its settings) says */
+	return CRAFT_WORLD_MODE_CLASS(example_tree_friendly_parent_class)->can_build(self, ctx, x, y, z, block, placing);
+}
+
+static void
+example_tree_friendly_class_init(
+	ExampleTreeFriendlyClass *klass
+){
+	CRAFT_WORLD_MODE_CLASS(klass)->can_build = tree_friendly_can_build;
+}
+
+static void
+example_tree_friendly_init(
+	ExampleTreeFriendly *self
+){
+	(void)self;
+}
+
+G_MODULE_EXPORT gboolean
+craft_mod_init(
+	CraftMod  *mod,
+	GError   **error
+){
+	(void)mod;
+	(void)error;
+	craft_world_mode_register_class("example-tree-friendly", EXAMPLE_TYPE_TREE_FRIENDLY);
+	return TRUE;
+}
+#+end_src
+
+The server loads mods before it starts the world, so the class is registered by the time the world's mode is made. A world whose mode names a class that no loaded mod registered refuses to start, naming the class.
+
+** The hooks
+Override only what you need. Each default does what the mode's settings say, so chain up to keep it.
+
+| Hook | When | Default |
+|------+------+---------|
+| =player_joined (self, ctx, first_time)= | a player comes into the world | tells the =intro=; gives a first-timer the =respawn_kit= |
+| =player_died (self, ctx)= → =CraftDeathRule= | a player died; =craft_mode_context_get_cause()= says of what | the settings' =death.rule= |
+| =player_respawn (self, ctx)= | a player came back after dying | gives the =respawn_kit= |
+| =spawn_tick (self, ctx)= → =gboolean= | once a second for each region with players | the settings' =spawns= table, if any; =TRUE= means the game spawns no monsters there this second |
+| =can_build (self, ctx, x, y, z, block, placing)= → =gboolean= | before a player places or breaks a block (after claims) | =TRUE=; a refusal tells the player |
+| =block_broken (self, ctx, x, y, z, block)= | a player broke a block | nothing |
+| =describe (self)= → text | =/mode= | the name, what it extends, the description |
+
+=craft_world_mode_get_settings(self)= gives the resolved settings, including your =custom:= keys (=settings->custom=, a =YamlMapping=, or =NULL=).
+
+** The context
+A hook sees the game through =CraftModeContext=, valid only during the call:
+
+| Function | Gives or does |
+|----------+---------------|
+| =craft_mode_context_get_server()= | the =CraftServer= |
+| =craft_mode_context_get_player()= | the player's name (=NULL= in a spawn tick) |
+| =craft_mode_context_get_position()= | where they stand |
+| =craft_mode_context_get_cause()= | in =player_died=: "fall", "mob", "weapon", "thirst", "cold", "command", ... |
+| =craft_mode_context_is_night()= | whether it is night |
+| =craft_mode_context_random()= | a random number from the region's own generator |
+| =craft_mode_context_give()= | items into the player's inventory (what does not fit falls at their feet) |
+| =craft_mode_context_tell()= | a line in the player's chat |
+| =craft_mode_context_count_mobs()= | hostile (or other) mobs in the region |
+| =craft_mode_context_find_spawn()= | ground a mob can stand on, so far from a player |
+| =craft_mode_context_spawn()= | a mob of a registered kind, into the region |
+
+** Threads
+Player and spawn hooks run on the thread ticking the player's region, several regions at a time. The context gives only what is safe there. If your class keeps state of its own (counts, timers), lock it with a =GMutex=. Settings never change once made, so reading them needs no lock.
+
+** Mob kinds
+Spawn tables and =/summon= name mobs by kind. =craft_mob_kind_register("my_kind", factory, data)= adds one: =factory= returns a new =CraftEntity= (at full health, unplaced). =craft_mob_kind_new()= makes one, and =craft_mob_kind_list()= lists them.
+
+* 3. Signals: watching any mode
+:PROPERTIES:
+:CUSTOM_ID: signals
+:END:
+Without subclassing, a server mod can listen to:
+
+| Signal | Arguments | When |
+|--------+-----------+------|
+| =mode-player-died= | name, cause | a player died (after the mode's death rule) |
+| =mode-player-respawned= | name | a player respawned (after the kit) |
+| =mode-tick= | the =CraftWorldMode= | once a second |
+
+They are emitted on the server's global tick, with the regions idle, like commands. A handler may run commands (=craft_server_run_command()=) and broadcast. The tree-friendly mod says something when anyone dies:
+
+#+begin_src c
+static void
+on_died(
+	CraftServer *server,
+	const gchar *name,
+	const gchar *cause,
+	gpointer     user_data
+){
+	g_autofree gchar *line = g_strdup_printf("%s was lost to %s. The forest remembers.", name,
+	                                         cause != NULL ? cause : "the wild");
+
+	(void)user_data;
+	craft_server_broadcast(server, line);
+}
+
+/* in craft_mod_init */
+g_signal_connect(server, "mode-player-died", G_CALLBACK(on_died), NULL);
+#+end_src
+
+Disconnect it in =craft_mod_shutdown()=.
+
+* Testing your mode
+:PROPERTIES:
+:CUSTOM_ID: testing
+:END:
+- =/mode info NAME= shows the resolved settings. The server log names any error with its file and key.
+- In C, =craft_world_mode_table_add_data()= and =craft_world_mode_table_resolve()= check a mode without a server. =tests/test-modes.c= does exactly this, and registers a class (=test-strict=) the way a mod would.
+- =tests/test-mods.c= =/mods/mode-mods= runs both example mods: the compiled class refuses to break a log, the handler speaks on a death, and the data mode gives its kit.

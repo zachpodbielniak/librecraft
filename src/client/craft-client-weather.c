@@ -653,3 +653,59 @@ craft_client_moon_draw_earth(
 		             spots[i][3] > 0.5f ? (Color){ 240, 244, 248, 255 } : (Color){ 70, 150, 80, 255 });
 	}
 }
+
+/**
+ * craft_client_needs_hud: (skip)
+ * @self: a client
+ * @x0: the hotbar's left edge
+ * @total: the hotbar's width
+ * @bar_y: the health and food row's top
+ * @scale: the HUD's scale
+ *
+ * Thirst and warmth (0.54), where the world mode has them: ten drops over
+ * the food bar (blue, brown while sick), and over the health bar how the
+ * body is ("Cold 34.6 C", the air it feels, wet; the HUD's font has no
+ * degree sign).
+ */
+void
+craft_client_needs_hud(
+	CraftClient *self,
+	gint         x0,
+	gint         total,
+	gint         bar_y,
+	gint         scale
+){
+	gint row = bar_y - 10 * scale;
+	gint i;
+
+	if (self->needs_flags & 1u)
+	{
+		Color drop = (self->needs_flags & 4u) ? (Color){ 150, 120, 70, 255 } : (Color){ 70, 150, 235, 255 };
+
+		for (i = 0; i < 10; i++)
+		{
+			gint dx = x0 + total - (i + 1) * 9 * scale;
+			gdouble t = self->thirst - i * 2.0;
+
+			DrawRectangle(dx, row, 8 * scale, 8 * scale, (Color){ 0, 20, 40, 200 });
+			if (t > 0.0)
+				DrawRectangle(dx + scale, row + scale, (gint)(6 * scale * MIN(t, 2.0) / 2.0), 6 * scale, drop);
+		}
+	}
+	if (self->needs_flags & 2u)
+	{
+		CraftNeedsState st = craft_needs_state(self->body_temp);
+		Color c = (st <= CRAFT_NEEDS_STATE_COLD) ? (Color){ 140, 200, 255, 255 }
+		          : (st >= CRAFT_NEEDS_STATE_HOT) ? (Color){ 255, 140, 80, 255 } : (Color){ 220, 220, 220, 255 };
+		gint fs = 7 * scale;
+		/* over the health bar only: the air's reading goes when it would run into the drops */
+		const gchar *line = TextFormat("%s %.1fC  air %.0fC%s", craft_needs_state_to_string(st), self->body_temp,
+		                               self->feels, self->wetness > 0.3 ? " wet" : "");
+
+		if (MeasureText(line, fs) > total / 2 - 4 * scale)
+			line = TextFormat("%s %.1fC%s", craft_needs_state_to_string(st), self->body_temp, self->wetness > 0.3 ? " wet" : "");
+
+		DrawText(line, x0 + 1, row + 1, fs, (Color){ 0, 0, 0, 160 });
+		DrawText(line, x0, row, fs, c);
+	}
+}

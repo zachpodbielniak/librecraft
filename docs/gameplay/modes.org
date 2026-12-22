@@ -1,0 +1,131 @@
+#+title: World modes
+#+description: World modes: world-wide rulesets chosen when a world is made (survival, wilderness, creative world, and the modes mods add), everything a mode can say, how modes build on each other, choosing one, /mode, and what is not done yet
+#+categories: librecraft docs gameplay modes
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T18:00:00-0500
+#+updated: 2026-12-22T18:00:00-0500
+#+version: 0.54.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > World modes
+
+A *world mode* is the ruleset of a whole world, picked when the world is made and kept for its life:
+- which generator makes its terrain;
+- which inventory players carry;
+- what happens to what they carry when they die, and what they come back with;
+- whether they get thirsty and cold as well as hungry;
+- what spawns;
+- how players hold ground;
+- which of the game's systems run.
+
+It is not the per-player *game mode* (survival, creative, spectator, =/gamemode=). That still applies inside any world mode: an operator can fly in creative in a zombie-survival world.
+
+[[file:../images/m47-newworld.png]]
+
+* The game's modes
+:PROPERTIES:
+:CUSTOM_ID: modes
+:END:
+| Mode | Built on | What it is |
+|------+----------+------------|
+| =survival= | (the base) | The game as it always was: gather, craft, build, survive the night. Every other mode is built on it. |
+| =creative-world= | survival | Everyone starts in creative; nothing hostile spawns. |
+| =wilderness= | survival | Survival with [[file:needs.org][thirst and the cold]]. Boil your water, dress warm, keep a fire going. Starts (and respawns) with two empty bottles and two loaves of bread. |
+
+Coming in later releases: =zombie-survival= (0.58) and =haul-or-nothing= (0.59), on the city world generator (0.56) with the grid inventory (0.55). Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
+
+* Choosing a mode
+:PROPERTIES:
+:CUSTOM_ID: choosing
+:END:
+- *Single-player*: the New World screen's *World Mode* button cycles through every mode, with its description under it. *World Type* starts at /The mode's own/ (what the mode makes its worlds with). Pick another to override it.
+- *A server*: =server.world.mode= (default =survival=) for the world it creates. =server.world.generator= defaults to =mode=, the mode's own generator.
+- *The world list* names a world's mode when it is not survival. The world's Edit screen shows it too.
+
+A world records its mode in =level.yaml= (=mode:=). Worlds made before 0.54 are survival (world format 27 adds the line). Changing a world's mode afterwards is not offered: its terrain, its players' inventories and its bases were made for that mode. A world whose mode is unknown (a mod that added it has been removed) refuses to start, naming the mode, rather than run by other rules.
+
+* What a mode says
+:PROPERTIES:
+:CUSTOM_ID: keys
+:END:
+A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside a mod. =data/modes/survival.yaml= lists every key with its default. A mode names only what it changes.
+
+| Key | Values (default) | What it does |
+|-----+------------------+--------------|
+| =extends= | a mode's name | builds on that mode (below) |
+| =class= | a registered class name | runs the mode with a mod's code ([[file:../modding/modes.org][Making world modes]]) |
+| =label=, =description= | text | what menus show |
+| =intro= | text | told to each player as they join |
+| =world.generator= | a generator kind (=overworld2=) | what makes a new world of this mode |
+| =world.spawn= | =world=, =scatter= | where new players appear |
+| =world.gamemode= | =survival=, =creative=, =spectator= | the game mode a new world's players get |
+| =inventory.system= | =classic=, =grid= | the inventory (=grid= from 0.55) |
+| =inventory.secure_container= | an item | the secure container players have (0.55) |
+| =inventory.melee_slot= | =true=, =false= | a melee slot kept through death (0.55) |
+| =death.rule= | =drop=, =body=, =keep= | what dying does to what is carried; =body= until 0.55 drops |
+| =death.body_days= | days (3) | how long a body lasts (0.55) |
+| =death.respawn_kit= | =item: count= | given on first joining and on every respawn |
+| =needs.food=, =needs.water=, =needs.warmth= | =true=, =false= | hunger, [[file:needs.org][thirst and body warmth]] |
+| =needs.water_rate=, =needs.warmth_rate= | 0-100 (1) | how fast thirst comes and the body warms or cools |
+| =systems.monsters= | =true= | hostile mobs spawn |
+| =systems.animals= | =true= | animals spawn |
+| =systems.research= | =true= | the tech tree for new worlds ([[file:progression.org][Progression]]) |
+| =systems.pollution= | =true= | [[file:pollution.org][pollution]] |
+| =spawns= | a list | the mode's own spawn table (below) |
+| =factions= | a list of names | factions present (0.57) |
+| =bases= | =none=, =claims=, =hideout= | how ground is held: no claims, [[file:claims.org][land claims]], a hideout (0.59) |
+| =loot= | =table: other_table= | loot tables swapped in this mode |
+| =custom= | anything | a mod's own keys, passed to its code untouched |
+
+A value of the wrong kind refuses the mode with the file and key named ("water_rate: a number from 0 to 100, not \"1000\""). A key the schema does not know is warned about, and the mode still loads. Mods keep their own keys under =custom:=.
+
+** Building on another mode
+=extends: wilderness= starts from wilderness's settings (and through it survival's) and lays the file's own over them. *Mappings merge key by key*:
+
+#+begin_src yaml
+extends: wilderness
+needs:
+  warmth_rate: 2        # water: true and warmth: true stay, from wilderness
+#+end_src
+
+*Lists and plain values replace*: a =spawns= or =factions= list is the child's alone. =extends= chains as deep as you like; a cycle is an error naming the modes in it.
+
+** Spawn tables
+A mode with a =spawns= list does its own monster spawning, in place of the game's:
+
+#+begin_src yaml
+spawns:
+  - { mob: zombie, weight: 6, time: night, group: 3 }
+  - { mob: spider, weight: 1, time: any }
+#+end_src
+
+Once a second, in each region with players, one line is picked by weight among those for the hour (=day=, =night= or =any=). A group of that mob appears 24 to 48 blocks from a player, on ground it can stand on, up to eight hostile mobs a player in the region. =mob= is a mob kind (=/mode= cannot list them yet; the game's are zombie, spider, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, cow, pig, sheep and chicken, and mods add more). =zone= is read and kept for the city generator's zones (0.56).
+
+* /mode
+:PROPERTIES:
+:CUSTOM_ID: command
+:END:
+| Command | What it does |
+|---------+--------------|
+| =/mode= | the world's mode: its name, what it is built on, its description |
+| =/mode list= | every mode this server knows |
+| =/mode info NAME= | a mode's main settings: generator, inventory, death, water, warmth, bases |
+
+Anyone may use it.
+
+* Not done yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- =death.rule: body=, the grid inventory, secure containers and the melee slot arrive with 0.55. Until then =body= drops like =drop=.
+- =factions= and the spawn tables' =zone= wait for the city generator and its people (0.56, 0.57).
+- =bases: hideout= is 0.59. =bases: none= already turns land claims off.
+- =systems= switches only what is listed above (monsters, animals, research for new worlds, pollution).
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/common/game/craft-world-mode-table.c=: the mode files, =extends:= (merging YAML mappings depth first) and the checked, immutable =CraftWorldModeSettings=. Shared by the server and the client (the New World screen).
+- =src/server/craft-world-mode.c=: =CraftWorldMode= (derivable). Its hooks' defaults do what the settings say. The server calls them at joins, deaths, respawns, the spawn tick, and placing and breaking blocks. Also the class and mob kind registries, and =/mode=.
+- =level.yaml= =mode:= (world format 27). WELCOME carries =world-mode=, =world-mode-label=, =needs-water= and =needs-warmth=.
+- Tests: =tests/test-modes.c= covers merging, errors, the game's modes, classes and mob kinds, and a server running a mod's modes (intro, kit, needs, drinking, a death that keeps, the respawn kit, a spawn table, no claims, =/mode=, the signals; a class refusing TNT; a world whose mode is gone). =tests/test-mods.c= covers the example mode mods. =tests/test-upgrade.c= =/upgrade/real-v26-world-mode= covers the upgrade step.

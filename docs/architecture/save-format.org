@@ -57,6 +57,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 24 | 0.47.0 | =pollution.yaml= holds the air: =columns:= rows of [column x, column z, level] (a column is 32 × 32 blocks) and =emitted:= (player → units put in the air in all); bad rows are dropped on load. The converter writes clean air |
 | 25 | 0.48.0 | =railways.yaml= holds the railway: =nodes:= [id, x, y, z, heading x, z, points either side], =segments:= [id, node, side, node, side] (each piece's geometry rebuilt from its nodes), =stations:= (position, mode, name), =signals:=, =masts:=, =towers:=, =levers:= and =trains:= (path, cars with fuel, water, fluid and cargo, schedule); bad rows are dropped on load. The converter writes an empty railway |
 | 26 | 0.50.0 | =economy.yaml= holds the accounts' balances (for reading), =frozen:= and the =ledger:= ([unix time, from, to, coins, reason]; =@bank= for deposits and withdrawals), replayed on load. The converter writes an empty economy |
+| 27 | 0.54.0 | =level.yaml= gains =mode:=, the world's [[file:../gameplay/modes.org][world mode]] (fixed when the world is made); player files gain =thirst:= and =body_temp:=. The converter adds =mode: survival= to a world made before world modes |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

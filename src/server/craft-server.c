@@ -45,6 +45,9 @@ enum
 	SIGNAL_PLAYER_JOINED,
 	SIGNAL_PLAYER_LEFT,
 	SIGNAL_STOPPED,
+	SIGNAL_MODE_PLAYER_DIED,
+	SIGNAL_MODE_PLAYER_RESPAWNED,
+	SIGNAL_MODE_TICK,
 	N_SIGNALS
 };
 
@@ -1130,6 +1133,8 @@ open_world(
 	configure_computers(self);
 	craft_computer_net_init(self);
 	load_mods(self);
+	/* the world modes: the game's and the mods' (0.54) */
+	craft_server_modes_load(self);
 	/* the recipe index is complete (game and mods): finish and serialize it
 	 * once here, before the listener and the ticks start, so every later
 	 * reader (logins on the global tick, the portal's thread) only reads */
@@ -1144,6 +1149,7 @@ open_world(
 	{
 		g_autofree gchar *seed = craft_config_get_string(self->config, "server.world.seed");
 		g_autofree gchar *gen = craft_config_get_string(self->config, "server.world.generator");
+		g_autofree gchar *world_mode = craft_config_get_string(self->config, "server.world.mode");
 		g_autofree gchar *mode = craft_config_get_string(self->config, "server.gameplay.default_gamemode");
 		g_autofree gchar *diff = craft_config_get_string(self->config, "server.gameplay.difficulty");
 
@@ -1153,6 +1159,8 @@ open_world(
 		self->level->seed = craft_world_seed_from_string(seed);
 		g_free(self->level->generator);
 		self->level->generator = g_strdup(gen);
+		g_free(self->level->mode);
+		self->level->mode = g_strdup(world_mode);
 		/* heights snap to whole chunks */
 		self->level->min_y = ((gint)craft_config_get_int(self->config, "server.world.min_y") >> CRAFT_CHUNK_SHIFT)
 		                     << CRAFT_CHUNK_SHIFT;
@@ -1175,6 +1183,11 @@ open_world(
 			{
 				g_free(self->level->generator);
 				self->level->generator = g_strdup(self->new_level->generator);
+			}
+			if (self->new_level->mode != NULL && *self->new_level->mode != '\0')
+			{
+				g_free(self->level->mode);
+				self->level->mode = g_strdup(self->new_level->mode);
 			}
 			self->level->game_mode = self->new_level->game_mode;
 			self->level->difficulty = self->new_level->difficulty;
@@ -1199,6 +1212,10 @@ open_world(
 			return FALSE;
 	}
 
+	/* the world mode (0.54): resolved and running before anything uses it; a new
+	 * world whose generator is "mode" takes the mode's */
+	if (!craft_server_mode_start(self, fresh, error))
+		return FALSE;
 	self->generator = craft_world_generator_new(self->registry, self->level->generator, self->level->seed,
 	                                         self->level->min_y, self->level->max_y, error);
 	if (self->generator == NULL)
@@ -1871,13 +1888,15 @@ accept_player(
 	g_auto(GStrv) item_names = craft_item_registry_get_names(self->items);
 	g_autofree gchar *motd = craft_config_get_string(self->config, "server.motd");
 	g_autofree gchar *line = NULL;
+	gboolean first_time = FALSE;
 
 	s = craft_session_new(craft_server_next_id(self), conn, name);
 	/* the server's view until the client sends VIEW_DISTANCE */
 	s->view_h = self->view_h;
 	s->view_v = self->view_v;
 	craft_player_init(self, s);
-	if (!craft_session_load(s, self->world_dir, self->items))
+	first_time = !craft_session_load(s, self->world_dir, self->items);
+	if (first_time)
 	{
 		gint r = (gint)craft_config_get_int(self->config, "server.world.spawn_radius");
 		gint dx = (r > 0) ? g_random_int_range(-r, r + 1) : 0;
@@ -1909,6 +1928,16 @@ accept_player(
 	g_variant_builder_add(&b, "{sv}", "crispy-computers",
 	                      g_variant_new_boolean(self->crispy_computers));
 	g_variant_builder_add(&b, "{sv}", "difficulty", g_variant_new_string(craft_difficulty_to_string(self->level->difficulty)));
+	/* (0.54) the world mode, for the client's menus and HUD */
+	if (craft_server_mode_settings(self) != NULL)
+	{
+		const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+
+		g_variant_builder_add(&b, "{sv}", "world-mode", g_variant_new_string(ms->name));
+		g_variant_builder_add(&b, "{sv}", "world-mode-label", g_variant_new_string(ms->label));
+		g_variant_builder_add(&b, "{sv}", "needs-water", g_variant_new_boolean(ms->need_water));
+		g_variant_builder_add(&b, "{sv}", "needs-warmth", g_variant_new_boolean(ms->need_warmth));
+	}
 	g_variant_builder_add(&b, "{sv}", "mods",
 	                      self->mods != NULL ? craft_mod_host_describe_shared(self->mods)
 	                                         : g_variant_new_array(G_VARIANT_TYPE("(ss)"), NULL, 0));
@@ -1942,6 +1971,8 @@ accept_player(
 
 	line = g_strdup_printf("%s joined the game", name);
 	broadcast_chat(self, line);
+	/* the world mode (0.54): its intro, and a first-timer's kit */
+	craft_server_mode_player_joined(self, s, first_time);
 	g_signal_emit(self, signals[SIGNAL_PLAYER_JOINED], 0, name);
 }
 
@@ -2933,6 +2964,9 @@ run_command(
 		/* the tech tree and teams (0.44): anyone, operators for the rest */
 		craft_progression_command(self, from, op, g_strcmp0(cmd, "team") == 0, argc - 1, argv + 1);
 	}
+	/* world modes (0.54): anyone may ask */
+	else if (g_strcmp0(cmd, "mode") == 0)
+		craft_server_mode_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "pay") == 0 || g_strcmp0(cmd, "balance") == 0 || g_strcmp0(cmd, "bank") == 0 ||
 	         g_strcmp0(cmd, "vend") == 0 || g_strcmp0(cmd, "economy") == 0)
 	{
@@ -2949,6 +2983,9 @@ run_command(
 		/* railways (0.48): anyone, each subcommand checks its own rights */
 		craft_railway_command(self, from, op, cmd, argc - 1, argv + 1);
 	}
+	else if ((g_strcmp0(cmd, "claim") == 0 || g_strcmp0(cmd, "claims") == 0) && craft_server_mode_settings(self) != NULL &&
+	         craft_server_mode_settings(self)->bases != CRAFT_BASE_RULE_CLAIMS)
+		reply(self, from, "This world's mode (%s) has no land claims.", craft_server_mode_settings(self)->label);
 	else if (g_strcmp0(cmd, "claim") == 0 || g_strcmp0(cmd, "claims") == 0)
 	{
 		/* land claims (0.43): anyone, each subcommand checks its own rights */
@@ -3595,7 +3632,7 @@ run_command(
 	{
 		from->hurt_cooldown = 0;
 		if (from->mode == CRAFT_GAME_MODE_SURVIVAL)
-			craft_player_hurt(self, from->region, from, 1000.0);
+			craft_player_hurt_by(self, from->region, from, 1000.0, "command");
 	}
 	else if (g_strcmp0(cmd, "difficulty") == 0 && argc >= 2)
 	{
@@ -3961,6 +3998,8 @@ global_phase_begin(
 	/* radiation sources age out; cores that melted down blow (0.49) */
 	craft_nuclear_global_tick(self);
 	craft_space_global_tick(self);
+	/* world modes (0.54): their signals, on this thread */
+	craft_server_mode_global_tick(self);
 	portal_tick(self);
 	craft_nature_sleep_check(self);
 	craft_computer_net_deliver(self);
@@ -4582,6 +4621,7 @@ craft_server_finalize(
 	craft_railway_free(self);
 	craft_nuclear_free(self);
 	craft_space_free(self);
+	craft_server_mode_free(self);
 	craft_economy_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
@@ -4675,6 +4715,68 @@ craft_server_class_init(
 	signals[SIGNAL_STOPPED] =
 		g_signal_new("stopped", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
 		             0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
+
+	/**
+	 * CraftServer::mode-player-died:
+	 * @self: the server
+	 * @name: the player
+	 * @cause: (nullable): what killed them ("fall", "zombie", "player:Name", ...)
+	 *
+	 * A player died (0.54), after the world mode decided what happens to
+	 * what they carried.  Emitted on the tick thread, a tick or so after.
+	 */
+	signals[SIGNAL_MODE_PLAYER_DIED] =
+		g_signal_new("mode-player-died", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
+		             0, NULL, NULL, NULL, G_TYPE_NONE, 2, G_TYPE_STRING, G_TYPE_STRING);
+
+	/**
+	 * CraftServer::mode-player-respawned:
+	 * @self: the server
+	 * @name: the player
+	 *
+	 * A player came back after dying and was given the mode's respawn kit
+	 * (0.54).  Emitted on the tick thread.
+	 */
+	signals[SIGNAL_MODE_PLAYER_RESPAWNED] =
+		g_signal_new("mode-player-respawned", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
+		             0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
+
+	/**
+	 * CraftServer::mode-tick:
+	 * @self: the server
+	 * @mode: the world's #CraftWorldMode
+	 *
+	 * Once a second of world time (0.54), for mods that run a mode's
+	 * clockwork without subclassing it.  Emitted on the tick thread with
+	 * the regions idle, like a command: a handler may run commands.
+	 */
+	signals[SIGNAL_MODE_TICK] =
+		g_signal_new("mode-tick", G_TYPE_FROM_CLASS(klass), G_SIGNAL_RUN_LAST,
+		             0, NULL, NULL, NULL, G_TYPE_NONE, 1, CRAFT_TYPE_WORLD_MODE);
+}
+
+/**
+ * craft_server_emit_mode_event: (skip)
+ * @self: the server
+ * @kind: 0 died, 1 respawned, 2 the once-a-second tick
+ * @player: (nullable): the player
+ * @cause: (nullable): a death's cause
+ *
+ * Emits a world mode signal (the global tick only).
+ */
+void
+craft_server_emit_mode_event(
+	CraftServer *self,
+	gint         kind,
+	const gchar *player,
+	const gchar *cause
+){
+	if (kind == 0)
+		g_signal_emit(self, signals[SIGNAL_MODE_PLAYER_DIED], 0, player, cause);
+	else if (kind == 1)
+		g_signal_emit(self, signals[SIGNAL_MODE_PLAYER_RESPAWNED], 0, player);
+	else if (self->world_mode != NULL)
+		g_signal_emit(self, signals[SIGNAL_MODE_TICK], 0, self->world_mode);
 }
 
 static void

@@ -23,6 +23,7 @@ G_BEGIN_DECLS
  * @name: the name shown for it (level.yaml `name`, else @folder)
  * @seed: its seed
  * @generator: its generator kind (overworld, classic, flat, void)
+ * @mode: its world mode (0.54: survival, zombie-survival, ...)
  * @game_mode: the game mode new players start in
  * @difficulty: its difficulty
  * @hardcore: one life
@@ -43,6 +44,7 @@ typedef struct
 	gchar           *name;
 	guint32          seed;
 	gchar           *generator;
+	gchar           *mode;
 	CraftGameMode    game_mode;
 	CraftDifficulty  difficulty;
 	gboolean         hardcore;

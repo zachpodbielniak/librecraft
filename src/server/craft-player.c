@@ -498,6 +498,8 @@ craft_player_init(
 	s->grid_size = 2;
 	s->fall_peak = s->pos[1];
 	s->air = CRAFT_PLAYER_AIR_TICKS;
+	/* (0.54) full of water, at a normal temperature (a saved player's come back on loading) */
+	craft_needs_reset(self, s);
 }
 
 /**
@@ -542,11 +544,17 @@ die(
 	guint i;
 	gdouble pos[3] = { s->pos[0], s->pos[1] + 1.0, s->pos[2] };
 
+	CraftDeathRule rule;
+
 	s->dead = TRUE;
 	s->health = 0.0;
 	s->digging = FALSE;
 	craft_player_return_grid(self, region, s);
-	if (!self->keep_inventory)
+	/* (0.54) the world mode says what happens to what they carried: keep it,
+	 * or drop it (a body, from 0.55, until then drops); the server's
+	 * keep_inventory keeps it whatever the mode says */
+	rule = craft_server_mode_player_died(self, region, s);
+	if (!self->keep_inventory && rule != CRAFT_DEATH_RULE_KEEP)
 	{
 		for (i = 0; i < CRAFT_INVENTORY_PLAYER_SIZE; i++)
 		{
@@ -576,6 +584,67 @@ die(
 	s->inv_dirty = TRUE;
 	s->health_dirty = TRUE;
 	announce(self, g_strdup_printf("%s died", s->name));
+	s->last_hurt_by = NULL;
+}
+
+/**
+ * craft_player_hurt_by: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @amount: damage (half-hearts)
+ * @cause: (nullable): what hurt them ("fall", "mob", ...; a static string):
+ *   a world mode's player_died hook and the mode-player-died signal see
+ *   the last one (0.54)
+ */
+void
+craft_player_hurt_by(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gdouble          amount,
+	const gchar     *cause
+){
+	if (cause != NULL && s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead && amount > 0.0 && s->hurt_cooldown == 0)
+		s->last_hurt_by = cause;
+	craft_player_hurt(self, region, s, amount);
+}
+
+/**
+ * craft_session_give_item: (skip)
+ * @self: the server
+ * @region: (nullable): the player's region (its thread), or NULL on the
+ *   global tick before they are in one
+ * @s: a player
+ * @stack: what to give
+ *
+ * Puts a stack into the player's inventory; what does not fit falls at
+ * their feet when they are in a region, else is lost (a full inventory at
+ * joining).
+ *
+ * Returns: how many did not fit
+ */
+guint
+craft_session_give_item(
+	CraftServer          *self,
+	CraftTickRegion      *region,
+	CraftSession         *s,
+	const CraftItemStack *stack
+){
+	guint left;
+
+	if (stack == NULL || craft_item_stack_is_empty(stack))
+		return 0;
+	left = craft_inventory_add(s->inventory, stack);
+	if (left > 0 && region != NULL)
+	{
+		CraftItemStack rest = *stack;
+
+		rest.count = (guint16)left;
+		craft_region_spawn_item(self, region, s->pos, &rest, NULL);
+	}
+	s->inv_dirty = TRUE;
+	return left;
 }
 
 /**
@@ -641,6 +710,9 @@ respawn(
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
 	                                              s->yaw, s->pitch));
 	s->health_dirty = TRUE;
+	/* (0.54) thirst and warmth start fresh; the mode's respawn kit */
+	craft_needs_reset(self, s);
+	craft_server_mode_player_respawned(self, s->region, s);
 }
 
 /**
@@ -698,7 +770,7 @@ fluid_effects(
 		else if (++s->drown_ticks >= tps)
 		{
 			s->drown_ticks = 0;
-			craft_player_hurt(self, region, s, 2.0);
+			craft_player_hurt_by(self, region, s, 2.0, "drowning");
 		}
 	}
 	else
@@ -715,7 +787,7 @@ fluid_effects(
 	{
 		s->burn_ticks = 3 * tps;
 		if (region->ticks % MAX(tps / 2, 1u) == 0)
-			craft_player_hurt(self, region, s, 4.0);
+			craft_player_hurt_by(self, region, s, 4.0, "lava");
 	}
 	else if (s->burn_ticks > 0)
 	{
@@ -723,7 +795,7 @@ fluid_effects(
 		if (wet.fluid == self->fluid.water && wet.volume > 0.0)
 			s->burn_ticks = 0;
 		else if (--s->burn_ticks % tps == 0)
-			craft_player_hurt(self, region, s, 1.0);
+			craft_player_hurt_by(self, region, s, 1.0, "fire");
 	}
 }
 
@@ -769,7 +841,7 @@ craft_player_moved(
 
 		s->airborne = FALSE;
 		if (fell > 3.5)
-			craft_player_hurt(self, region, s, floor(fell - 3.0));
+			craft_player_hurt_by(self, region, s, floor(fell - 3.0), "fall");
 	}
 	s->fall_peak = s->pos[1];
 }
@@ -799,6 +871,9 @@ handle_dig(
 		goto refuse;
 	/* someone else's claim (0.43) */
 	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD))
+		goto refuse;
+	/* the world mode (0.54) */
+	if (!craft_server_mode_can_build(self, region, s, x, y, z, old, FALSE))
 		goto refuse;
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
@@ -896,6 +971,8 @@ handle_dig(
 edited:
 	/* the leaderboard (0.44) */
 	craft_progression_stat(self, s->name, "mined", 1);
+	/* the world mode (0.54) */
+	craft_server_mode_block_broken(self, region, s, x, y, z, old);
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 	e.x = x;
 	e.y = y;
@@ -935,6 +1012,9 @@ handle_place(
 		goto refuse;
 	/* someone else's claim (0.43) */
 	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD))
+		goto refuse;
+	/* the world mode (0.54) */
+	if (!craft_server_mode_can_build(self, region, s, x, y, z, id, TRUE))
 		goto refuse;
 	/* survival places what the hand holds */
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
@@ -1925,6 +2005,9 @@ craft_player_handle(
 				craft_pocket_use(self, region, s);
 				return TRUE;
 			}
+			/* a drink, or an empty bottle at water (0.54) */
+			if (craft_needs_drink(self, region, s))
+				return TRUE;
 			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
 			{
 				s->food = MIN(20.0, s->food + def->food);
@@ -2210,6 +2293,8 @@ craft_player_tick(
 	craft_nuclear_session_tick(self, region, s);
 	/* the Moon (0.52): air, the suit's oxygen */
 	craft_space_session_tick(self, region, s);
+	/* thirst and warmth, where the world mode has them (0.54) */
+	craft_needs_session_tick(self, region, s);
 	/* a pocket computer runs while its player carries it (0.39) */
 	craft_pocket_session_tick(self, region, s);
 	/* reloads and bleeding (0.41) */
@@ -2273,11 +2358,11 @@ craft_player_tick(
 
 				s->starve_ticks = 0;
 				if (s->health > floor_hp)
-					craft_player_hurt(self, region, s, 1.0);
+					craft_player_hurt_by(self, region, s, 1.0, "starvation");
 			}
 			/* the void below the world */
 			if (s->pos[1] < self->level->min_y - 64)
-				craft_player_hurt(self, region, s, 4.0);
+				craft_player_hurt_by(self, region, s, 4.0, "void");
 			fluid_effects(self, region, s);
 		}
 	}

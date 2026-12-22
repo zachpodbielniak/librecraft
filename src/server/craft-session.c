@@ -158,6 +158,11 @@ craft_session_load(
 		session->health = CLAMP(yaml_mapping_get_double_member(m, "health"), 0.0, 20.0);
 	if (yaml_mapping_has_member(m, "food"))
 		session->food = CLAMP(yaml_mapping_get_double_member(m, "food"), 0.0, 20.0);
+	/* thirst and body temperature (0.54; absent before: full and normal) */
+	if (yaml_mapping_has_member(m, "thirst"))
+		session->thirst = CLAMP(yaml_mapping_get_double_member(m, "thirst"), 0.0, 20.0);
+	if (yaml_mapping_has_member(m, "body_temp"))
+		session->body_temp = CLAMP(yaml_mapping_get_double_member(m, "body_temp"), 28.0, 44.0);
 	/* saturation (0.42): never more than the food it rides on */
 	if (yaml_mapping_has_member(m, "saturation"))
 	{
@@ -326,9 +331,10 @@ craft_session_save(
 		spawn = g_strdup_printf("spawn: [%s, %s, %s]\n", sp[0], sp[1], sp[2]);
 	}
 	text = g_strdup_printf("# librecraft player\nname: \"%s\"\nposition: [%s, %s, %s]\nyaw: %s\npitch: %s\n"
-	                       "game_mode: %s\nhealth: %s\nfood: %s\nsaturation: %s\nplayed: %.0f\nselected: %u\n%s%sinventory:%s%s",
+	                       "game_mode: %s\nhealth: %s\nfood: %s\nsaturation: %s\nthirst: %.2f\nbody_temp: %.2f\n"
+	                       "played: %.0f\nselected: %u\n%s%sinventory:%s%s",
 	                       session->name, v[0], v[1], v[2], v[3], v[4], craft_game_mode_to_string(session->mode),
-	                       v[5], v[6], v[7], session->played, session->selected, (spawn != NULL) ? spawn : "", armour->str,
+	                       v[5], v[6], v[7], session->thirst, session->body_temp, session->played, session->selected, (spawn != NULL) ? spawn : "", armour->str,
 	                       inv->len > 0 ? "\n" : " []\n", inv->str);
 	g_string_free(inv, TRUE);
 	if (!g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))

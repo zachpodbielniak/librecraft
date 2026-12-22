@@ -1,0 +1,8 @@
+# An example world mode mod with code (0.54; docs/modding/modes.org): a
+# CraftWorldMode subclass for what data cannot say, and a signal handler.
+id: example_mode_class
+name: Example mode class
+version: "1.0"
+side: server
+api: 1
+source: example_mode_class.c

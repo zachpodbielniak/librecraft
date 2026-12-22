@@ -1129,7 +1129,33 @@ craft_client_draw_entities(
 		}
 		else if (craft_client_draw_mob(self, e, p))
 		{
-			/* drawn with its model */
+			/* drawn with its model; a leash (0.42) runs from its neck to the
+			 * player holding it or the post it is tied to */
+			guint who = 0;
+			gint post[3];
+			gboolean anchored = FALSE;
+			Vector3 to = { 0.0f, 0.0f, 0.0f };
+
+			if (e->extra != NULL && g_variant_lookup(e->extra, "leash-player", "u", &who))
+			{
+				CraftClientEntity *pe = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(who));
+				const gdouble *at = (who == self->player_id) ? self->pos : (pe != NULL) ? pe->pos : NULL;
+
+				if (at != NULL)
+				{
+					to = (Vector3){ (gfloat)(at[0] - self->origin[0]), (gfloat)(at[1] + 1.0 - self->origin[1]),
+					                (gfloat)(at[2] - self->origin[2]) };
+					anchored = TRUE;
+				}
+			}
+			else if (e->extra != NULL && g_variant_lookup(e->extra, "leash-post", "(iii)", &post[0], &post[1], &post[2]))
+			{
+				to = (Vector3){ (gfloat)(post[0] + 0.5 - self->origin[0]), (gfloat)(post[1] + 0.8 - self->origin[1]),
+				                (gfloat)(post[2] + 0.5 - self->origin[2]) };
+				anchored = TRUE;
+			}
+			if (anchored)
+				DrawLine3D((Vector3){ p.x, p.y + 0.7f, p.z }, to, craft_client_shade((Color){ 139, 90, 43, 255 }, lf));
 		}
 		else if (g_strcmp0(e->kind, "zombie") == 0)
 		{

@@ -1823,6 +1823,146 @@ ICONS: list[tuple[int, str, Maker]] = [
 ]
 
 
+# ---------------------------------------------------------------------------
+# 0.42: the farm's crops, cutout crosses (sheet "crops" 256-271 and the
+# first half of sheet "farm", 272-279), each in four stages
+# ---------------------------------------------------------------------------
+
+LEAF: Ramp = ["#1f4a17", "#2f6a24", "#4a8f2c", "#6fb23e", "#98cf62"]
+
+
+def blob(img: Image.Image, cx: float, cy: float, r: float, ramp: Ramp,
+         rng: random.Random, light: float = 0.6) -> None:
+    """A round clump (a leaf mass, a boll, a fruit), lit from the top left."""
+    for y in range(int(cy - r - 1), int(cy + r + 2)):
+        for x in range(int(cx - r - 1), int(cx + r + 2)):
+            d: float = math.hypot(x - cx, y - cy)
+            if d <= r + rng.uniform(-0.4, 0.3) and 0 <= x < TILE and 0 <= y < TILE:
+                t: float = light + 0.35 * ((cx - x) + (cy - y)) / max(r, 1.0) * 0.5
+                put(img, x, y, ramp_at(ramp, min(0.98, max(0.05, t))))
+
+
+def corn(stage: int, rng: random.Random) -> Image.Image:
+    """Corn: three stout stalks with wide leaves; ripe, tassels and yellow cobs."""
+    img: Image.Image = blank()
+    h: int = [6, 15, 25, 30][stage]
+    for x0 in (6.0, 15.5, 25.0):
+        hh: int = max(3, h - rng.randint(0, 3))
+        blade(img, x0, hh, rng.uniform(-0.03, 0.03), STEM if stage < 3 else
+              ["#4a5a14", "#6e7e22", "#93a236", "#b8c45a"], width=2)
+        for k in range(stage + 1):
+            ly: int = TILE - 2 - (k + 1) * max(2, hh // (stage + 2))
+            side: int = 1 if k % 2 else -1
+            for j in range(1, 5 + stage):
+                put(img, int(x0) + side * j, ly + j // 3, ramp_at(LEAF, 0.35 + 0.08 * (j % 3)))
+        if stage == 3:
+            top: int = TILE - hh
+            for j in range(3):
+                put(img, int(x0) + j - 1, top - 1 - (j % 2), ramp_at(STRAW, 0.8))
+            cy: int = TILE - hh // 2
+            for j in range(6):
+                put(img, int(x0) + 2, cy + j, ramp_at(STRAW, 0.95 if j % 2 else 0.75))
+                put(img, int(x0) + 3, cy + j, ramp_at(STRAW, 0.6))
+    return img
+
+
+def rapeseed(stage: int, rng: random.Random) -> Image.Image:
+    """Rapeseed: branching green stems; ripe, crowded with yellow flowers."""
+    img: Image.Image = blank()
+    h: int = [5, 12, 20, 25][stage]
+    for i in range(7):
+        x0: float = 3 + i * 4.3 + rng.uniform(-0.8, 0.8)
+        hh: int = max(3, h - rng.randint(0, 4))
+        blade(img, x0, hh, rng.uniform(-0.08, 0.08), STEM)
+        if stage >= 2:
+            ramp: Ramp = ["#8a7a10", "#c8b41c", "#f1d43a", "#fff07a"] if stage == 3 else LEAF
+            blob(img, x0 + 0.5, TILE - hh, 1.6 + stage * 0.4, ramp, rng)
+    return img
+
+
+def cotton(stage: int, rng: random.Random) -> Image.Image:
+    """Cotton: a leafy shrub; green bolls, then white fluffy ones."""
+    img: Image.Image = blank()
+    h: int = [5, 12, 18, 22][stage]
+    for i in range(5):
+        x0: float = 5 + i * 5.5 + rng.uniform(-1, 1)
+        hh: int = max(3, h - rng.randint(0, 4))
+        blade(img, x0, hh, rng.uniform(-0.1, 0.1), WOOD if stage == 3 else STEM)
+        if stage >= 1:
+            blob(img, x0 + rng.uniform(-2, 2), TILE - hh + 3, 2.0 + stage * 0.3, LEAF, rng, 0.5)
+        if stage == 2:
+            blob(img, x0, TILE - hh, 1.5, ["#3a5a1a", "#5a8a2a", "#7ab03e", "#a0d060"], rng)
+        if stage == 3:
+            blob(img, x0, TILE - hh, 2.6, ["#b8b8b0", "#d8d8d0", "#eeeeea", "#ffffff"], rng, 0.7)
+    return img
+
+
+def potato(stage: int, rng: random.Random) -> Image.Image:
+    """Potatoes: low leafy clumps; ripe, a little yellow, with white flowers."""
+    img: Image.Image = blank()
+    h: int = [4, 8, 12, 13][stage]
+    ramp: Ramp = LEAF if stage < 3 else ["#4a5a1a", "#6a7e26", "#8ea23a", "#b2c05a"]
+    for i in range(4):
+        cx: float = 5 + i * 7.3 + rng.uniform(-1, 1)
+        blade(img, cx, h // 2 + 1, 0.0, STEM)
+        blob(img, cx, TILE - h, 2.0 + stage * 0.9, ramp, rng, 0.5)
+        if stage == 3:
+            put(img, int(cx), TILE - h - 3, ramp_at(["#c8c8d8", "#f0f0ff"], 0.8))
+            put(img, int(cx) + 1, TILE - h - 3, ramp_at(["#c8a020", "#f0d040"], 0.8))
+    return img
+
+
+def berry_bush(stage: int, rng: random.Random) -> Image.Image:
+    """A berry bush: a growing round bush; ripe, dotted with dark red berries."""
+    img: Image.Image = blank()
+    r: float = [4.0, 7.5, 10.5, 11.0][stage]
+    blob(img, 16, TILE - r - 1, r, LEAF, rng, 0.5)
+    blob(img, 10, TILE - r * 0.8, r * 0.6, LEAF, rng, 0.45)
+    blob(img, 22, TILE - r * 0.8, r * 0.6, LEAF, rng, 0.45)
+    if stage == 3:
+        for _ in range(14):
+            x: int = int(16 + rng.uniform(-r, r))
+            y: int = int(TILE - r - 1 + rng.uniform(-r * 0.8, r * 0.8))
+            put(img, x, y, ramp_at(["#4a0a1a", "#8e2a4a"], 0.9))
+            put(img, x + 1, y, ramp_at(["#4a0a1a", "#8e2a4a"], 0.4))
+    return img
+
+
+def pumpkin(stage: int, rng: random.Random) -> Image.Image:
+    """A pumpkin vine: leaves low over the ground; a green, then orange pumpkin."""
+    img: Image.Image = blank()
+    for i in range(3 + stage):
+        cx: float = 4 + i * (24.0 / (2 + stage)) + rng.uniform(-1, 1)
+        blob(img, cx, TILE - 3 - (i % 2) * 2, 2.0 + stage * 0.6, LEAF, rng, 0.45)
+    if stage >= 2:
+        ramp: Ramp = (["#2a4a12", "#3a6a1a", "#5a8a2a", "#7aae3e"] if stage == 2
+                      else ["#7a3a08", "#b85a12", "#e07a1e", "#f5a04a"])
+        r: float = 4.0 if stage == 2 else 6.5
+        blob(img, 16, TILE - r - 1, r, ramp, rng, 0.55)
+        for y in range(int(TILE - 2 * r - 1), TILE - 1):
+            if rng.random() < 0.8:
+                put(img, 16, y, ramp_at(ramp, 0.25))
+        put(img, 16, int(TILE - 2 * r - 2), ramp_at(STEM, 0.5))
+    return img
+
+
+def crop_maker(draw, stage: int) -> Maker:
+    def make(s: Sources, rng: random.Random) -> Image.Image:
+        return draw(stage, rng)
+    return make
+
+
+# (atlas index, sheet, tile in sheet, name, maker)
+CROPS: list[tuple[int, str, int, str, Maker]] = (
+    [(256 + i, "crops", i, f"corn_{i}", crop_maker(corn, i)) for i in range(4)]
+    + [(260 + i, "crops", 4 + i, f"rapeseed_{i}", crop_maker(rapeseed, i)) for i in range(4)]
+    + [(264 + i, "crops", 8 + i, f"cotton_{i}", crop_maker(cotton, i)) for i in range(4)]
+    + [(268 + i, "crops", 12 + i, f"potato_{i}", crop_maker(potato, i)) for i in range(4)]
+    + [(272 + i, "farm", i, f"berry_bush_{i}", crop_maker(berry_bush, i)) for i in range(4)]
+    + [(276 + i, "farm", 4 + i, f"pumpkin_{i}", crop_maker(pumpkin, i)) for i in range(4)]
+)
+
+
 def check_cross(name: str, img: Image.Image) -> None:
     """CROSS tiles must be alpha 0 or 255 and stand on the bottom row."""
     alphas: set[int] = {img.load()[x, y][3] for x in range(TILE)
@@ -1862,6 +2002,8 @@ def main() -> int:
                   f"/tile_{index % 16}.png {name}")
         for index, name, _ in DECOR:
             print(f"block {index:3d} decor/tile_{index - DECOR_FIRST}.png {name}")
+        for index, sheet, tile, name, _ in CROPS:
+            print(f"block {index:3d} {sheet}/tile_{tile}.png {name}")
         for index, name, _ in ICONS:
             print(f"icon  {index:3d} frame_{index}.png {name}")
         return 0
@@ -1884,11 +2026,17 @@ def main() -> int:
         folder = os.path.join(args.root, "assets", "src", "blocks", "decor")
         os.makedirs(folder, exist_ok=True)
         img.save(os.path.join(folder, f"tile_{index - DECOR_FIRST}.png"))
+    for index, sheet, tile, name, make in CROPS:
+        img = make(src, rng_for(name))
+        check_cross(name, img)
+        folder = os.path.join(args.root, "assets", "src", "blocks", sheet)
+        os.makedirs(folder, exist_ok=True)
+        img.save(os.path.join(folder, f"tile_{tile}.png"))
     for index, name, make in ICONS:
         img = make(src, rng_for(name))
         img.save(os.path.join(args.root, "assets", "src", "items",
                               f"frame_{index}.png"))
-    print(f"derived {len(BLOCKS) + len(DECOR)} block tiles and {len(ICONS)} item icons",
+    print(f"derived {len(BLOCKS) + len(DECOR) + len(CROPS)} block tiles and {len(ICONS)} item icons",
           file=sys.stderr)
     return 0
 

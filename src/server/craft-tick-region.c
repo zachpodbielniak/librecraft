@@ -258,6 +258,35 @@ craft_region_spawn(
 }
 
 /**
+ * craft_region_sound: (skip)
+ * @self: the server
+ * @region: the region
+ * @name: a sound under data/sounds, without ".ogg"
+ * @x: where, world X
+ * @y: world Y
+ * @z: world Z
+ *
+ * Every player in the region hears it (SOUND); the client fades it by
+ * distance.
+ */
+void
+craft_region_sound(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	const gchar     *name,
+	gdouble          x,
+	gdouble          y,
+	gdouble          z
+){
+	guint i;
+
+	(void)self;
+	for (i = 0; i < region->sessions->len; i++)
+		craft_session_send(g_ptr_array_index(region->sessions, i),
+		                   craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", name, x, y, z, 1.0));
+}
+
+/**
  * craft_region_spawn_item: (skip)
  * @self: the server
  * @region: the region

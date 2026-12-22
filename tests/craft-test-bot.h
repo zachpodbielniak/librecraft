@@ -28,6 +28,7 @@ typedef struct
 	GHashTable      *entity_pos;   /* id → gdouble[4]: x, y, z, yaw (0.33) */
 	GHashTable      *entity_towed; /* id → the id towing it (0.33) */
 	GHashTable      *entity_lights; /* ids whose lights are on (0.33) */
+	GHashTable      *entity_extra;  /* id → its latest data, a{sv} (0.42) */
 	guint            entity_datas; /* ENTITY_DATA packets (0.33) */
 	guint            block_changes;
 	gint             last_change[4];
@@ -122,6 +123,7 @@ bot_new(
 	b->entity_towed = g_hash_table_new(g_direct_hash, g_direct_equal);
 	b->entity_lights = g_hash_table_new(g_direct_hash, g_direct_equal);
 	b->entity_items = g_hash_table_new(g_direct_hash, g_direct_equal);
+	b->entity_extra = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)g_variant_unref);
 	b->health = 20.0;
 	b->food = 20.0;
 	b->grid_size = 2;
@@ -142,6 +144,7 @@ bot_free(
 	g_hash_table_unref(b->entity_towed);
 	g_hash_table_unref(b->entity_lights);
 	g_hash_table_unref(b->entity_items);
+	g_hash_table_unref(b->entity_extra);
 	g_free(b->mode);
 	g_free(b->container_kind);
 	g_free(b->monitor_row);
@@ -176,6 +179,7 @@ bot_entity_data(
 
 	if (extra == NULL)
 		return;
+	g_hash_table_replace(b->entity_extra, GUINT_TO_POINTER(id), g_variant_ref(extra));
 	if (g_variant_lookup(extra, "towed-by", "u", &towed))
 		g_hash_table_replace(b->entity_towed, GUINT_TO_POINTER(id), GUINT_TO_POINTER(towed));
 	if (g_variant_lookup(extra, "lights", "b", &lights))
@@ -185,6 +189,19 @@ bot_entity_data(
 		else
 			g_hash_table_remove(b->entity_lights, GUINT_TO_POINTER(id));
 	}
+}
+
+/* bot_entity_has: whether an entity's latest data has @key (0.42: baby, leash-player, sheared) */
+static G_GNUC_UNUSED gboolean
+bot_entity_has(
+	Bot         *b,
+	guint        id,
+	const gchar *key
+){
+	GVariant *extra = g_hash_table_lookup(b->entity_extra, GUINT_TO_POINTER(id));
+	g_autoptr(GVariant) v = (extra != NULL) ? g_variant_lookup_value(extra, key, NULL) : NULL;
+
+	return v != NULL;
 }
 
 /* reads what arrived within @ms milliseconds */
@@ -351,6 +368,7 @@ bot_pump(
 				g_hash_table_remove(b->entity_items, GUINT_TO_POINTER(id));
 				g_hash_table_remove(b->entity_pos, GUINT_TO_POINTER(id));
 				g_hash_table_remove(b->entity_towed, GUINT_TO_POINTER(id));
+				g_hash_table_remove(b->entity_extra, GUINT_TO_POINTER(id));
 				g_hash_table_remove(b->entity_lights, GUINT_TO_POINTER(id));
 				break;
 			}

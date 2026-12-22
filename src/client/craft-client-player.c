@@ -787,6 +787,13 @@ interact(
 			                                                craft_client_key_down(self, CRAFT_KEY_SNEAK)));
 			return;
 		}
+		/* a farm animal (0.42): fed, leashed, sheared or milked with what is held */
+		if (ae != NULL && (g_strcmp0(ae->kind, "cow") == 0 || g_strcmp0(ae->kind, "pig") == 0 ||
+		                   g_strcmp0(ae->kind, "chicken") == 0 || g_strcmp0(ae->kind, "sheep") == 0))
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", aimed, FALSE));
+			return;
+		}
 		/* a trader (0.37): its stall's trade window */
 		if (ae != NULL && g_str_has_prefix(ae->kind, "trader_"))
 		{

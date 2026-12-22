@@ -639,6 +639,12 @@ craft_nature_grow(
 ){
 	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 
+	/* farmland (0.42): one tick of its water, rest and salt */
+	if (id != LRG_VOXEL_AIR && id == self->nature.farmland)
+	{
+		craft_farming_farmland_tick(self, region, x, y, z);
+		return TRUE;
+	}
 	if (id == LRG_VOXEL_AIR ||
 	    (id != self->nature.sapling && id != self->nature.sugar_cane &&
 	     (self->crops == NULL || craft_crop_table_for_block(self->crops, id) == NULL)))

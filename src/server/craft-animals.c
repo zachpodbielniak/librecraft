@@ -790,6 +790,7 @@ craft_animals_interact(
 		if (wool.item != CRAFT_ITEM_NONE)
 			craft_region_spawn_item(self, region, pos, &wool, NULL);
 		wear_held(s, def);
+		craft_region_sound(self, region, "shears", pos[0], pos[1], pos[2]);
 		craft_entity_mark_data_changed(e);
 		return TRUE;
 	}
@@ -797,6 +798,7 @@ craft_animals_interact(
 	if (g_strcmp0(def->name, "bucket") == 0 && CRAFT_IS_COW(e) && p->baby == 0)
 	{
 		use_held(self, s, "milk_bucket");
+		craft_region_sound(self, region, "milk", pos[0], pos[1] + 0.5, pos[2]);
 		return TRUE;
 	}
 	return TRUE;

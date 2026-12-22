@@ -1638,7 +1638,12 @@ pump_packets(
 				g_variant_get(body, "(u@a{sv})", &id, &extra);
 				e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id));
 				if (e != NULL)
+				{
 					craft_client_entity_apply_data(e, extra);
+					/* what it says of itself now (0.42: a baby grown, a leash) */
+					g_clear_pointer(&e->extra, g_variant_unref);
+					e->extra = g_variant_ref(extra);
+				}
 				break;
 			}
 		case CRAFT_PACKET_ENTITY_MOVE:

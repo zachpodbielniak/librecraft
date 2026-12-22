@@ -124,7 +124,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (11)
+#define CRAFT_CLIENT_N_MOBS (14)
 
 typedef struct
 {
@@ -205,6 +205,10 @@ typedef enum
 	/* 0.41 */
 	CRAFT_SOUND_SCRAP_GOLEM,
 	CRAFT_SOUND_CINDER_CRAWLER,
+	/* 0.42 */
+	CRAFT_SOUND_PIG,
+	CRAFT_SOUND_CHICKEN,
+	CRAFT_SOUND_SHEEP,
 	CRAFT_N_SOUNDS
 } CraftSound;
 

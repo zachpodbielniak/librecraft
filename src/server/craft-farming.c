@@ -699,7 +699,10 @@ craft_farming_dig(
 ){
 	crop_drops(self, region, x, y, z, crop, state);
 	if (state + 1u >= crop->stages)
+	{
 		deplete(self, region, x, y - 1, z);
+		craft_region_sound(self, region, "harvest", x + 0.5, y + 0.5, z + 0.5);
+	}
 }
 
 /**
@@ -814,6 +817,7 @@ craft_farming_pick(
 		return FALSE;
 	crop_drops(self, region, x, y, z, crop, st);
 	set_block(self, region, x, y, z, crop->block, (guint16)crop->regrow);
+	craft_region_sound(self, region, "harvest", x + 0.5, y + 0.5, z + 0.5);
 	return TRUE;
 }
 
@@ -1087,7 +1091,12 @@ craft_sprinkler_tick(
 		craft_farming_water(ctx->server, ctx->region, x, y, z, SPRINKLER_REACH);
 	}
 	if (was != self->running)
+	{
 		craft_block_entity_changed(entity);
+		/* it hisses as it starts */
+		if (self->running)
+			craft_region_sound(ctx->server, ctx->region, "sprinkler", x + 0.5, y + 1.0, z + 0.5);
+	}
 }
 
 static void

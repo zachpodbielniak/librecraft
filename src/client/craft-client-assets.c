@@ -54,6 +54,10 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	/* 0.41: the armoured two (the golem rigged; the crawler bobs as it scuttles) */
 	{ "scrap_golem",     "scrap_golem.glb",     "scrap_golem.glb",     2.4f, 1.3f, 0.0f },
 	{ "cinder_crawler",  "cinder_crawler.glb",  NULL,                  0.8f, 1.5f, 0.05f },
+	/* 0.42: the farm's animals (the cow above) */
+	{ "pig",             "pig.glb",             NULL,                  0.9f, 1.3f, 0.04f },
+	{ "chicken",         "chicken.glb",         NULL,                  0.7f, 0.6f, 0.05f },
+	{ "sheep",           "sheep.glb",           NULL,                  1.3f, 1.3f, 0.04f },
 };
 
 /*
@@ -327,6 +331,8 @@ craft_client_draw_mob(
 	gboolean moving = (dx * dx + dz * dz) > 1e-4;
 	gfloat dt = GetFrameTime();
 	gfloat lift;
+	gfloat size = 1.0f;
+	gboolean baby = FALSE;
 	guint i;
 
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
@@ -337,6 +343,9 @@ craft_client_draw_mob(
 		}
 	if (mob == NULL || !mob->loaded)
 		return FALSE;
+	/* a baby animal (0.42) is half size */
+	if (e->extra != NULL && g_variant_lookup(e->extra, "baby", "b", &baby) && baby)
+		size = 0.5f;
 
 	/* the pose: 30 frames a second while walking, held while standing (a
 	 * shadow pass draws the pose the colour pass will) */
@@ -363,8 +372,8 @@ craft_client_draw_mob(
 		Color tint = { l, l, l, 255 };
 
 		/* models face +Z; a yaw of 0 looks toward -Z, so turn half a circle more */
-		DrawModelEx(mob->model, (Vector3){ feet.x, feet.y + lift, feet.z }, (Vector3){ 0.0f, 1.0f, 0.0f },
-		            (gfloat)e->yaw + 180.0f, (Vector3){ mob->scale, mob->scale, mob->scale }, tint);
+		DrawModelEx(mob->model, (Vector3){ feet.x, feet.y + lift * size, feet.z }, (Vector3){ 0.0f, 1.0f, 0.0f },
+		            (gfloat)e->yaw + 180.0f, (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, tint);
 	}
 	return TRUE;
 }

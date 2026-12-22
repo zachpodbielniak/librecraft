@@ -1956,7 +1956,9 @@ craft_robot_call(
 				why = "not allowed here";
 			else if (!spend(self, p->spec->dig_wh))
 				why = "battery empty";
-			else if (!(ok = craft_farming_till(server, ctx->region, at[0], at[1], at[2])))
+			/* hovering over a crop row: the cell is air, its ground is under it */
+			else if (!(ok = craft_farming_till(server, ctx->region, at[0], at[1], at[2])) &&
+			         !(ok = craft_farming_till(server, ctx->region, at[0], at[1] - 1, at[2])))
 				why = "nothing to till";
 			if (ok)
 				wear_tool(self);

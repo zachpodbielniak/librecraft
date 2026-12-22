@@ -492,6 +492,12 @@ void         craft_region_apply_edits        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               GArray            *edits,
                                               gdouble            drop_chance);
+void         craft_region_sound              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gchar       *name,
+                                              gdouble            x,
+                                              gdouble            y,
+                                              gdouble            z);
 void         craft_region_spawn              (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftEntity       *entity);

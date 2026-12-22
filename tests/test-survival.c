@@ -3049,6 +3049,285 @@ test_turret(
 	g_assert_cmpuint(count_kind(b, "zombie", NULL), ==, 1);
 }
 
+/* select the hotbar slot holding @item (it must be in the hotbar) */
+static void
+hold(
+	Bot     *b,
+	guint16  item
+){
+	gint slot = slot_of(b, item);
+
+	g_assert_cmpint(slot, >=, 0);
+	g_assert_cmpint(slot, <, 9);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot));
+	bot_pump(b, 60);
+}
+
+/*
+ * farming (0.42): corn planted on farmland, ripened and harvested; compost
+ * raising the farmland's fertility, ammonium nitrate salting it dead and
+ * lime curing it; water beside it wetting it; a berry bush on grass
+ * picked by hand when ripe and growing back
+ */
+static void
+test_farming(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z + 2;
+	gint farmland = lrg_voxel_block_registry_lookup(w->blocks, "farmland");
+	gint corn_crop = lrg_voxel_block_registry_lookup(w->blocks, "corn_crop");
+	gint bush = lrg_voxel_block_registry_lookup(w->blocks, "berry_bush");
+	g_autofree gchar *line = NULL;
+	guint i;
+
+	(void)data;
+	line = g_strdup_printf("/fill %d 64 %d %d 64 %d farmland", x, z, x + 2, z);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x + 2, 64, z) == farmland);
+	g_assert_cmpuint(craft_farmland_fertility(bot_state(b, x, 64, z)), ==, 4);
+	command(w, "/give Hero corn 4");
+	command(w, "/give Hero compost 1");
+	command(w, "/give Hero ammonium_nitrate 3");
+	command(w, "/give Hero lime 1");
+	command(w, "/give Hero berries 2");
+	BOT_WAIT(b, bot_count(b, ITEM("corn")) == 4 && bot_count(b, ITEM("lime")) == 1 && bot_count(b, ITEM("berries")) == 2);
+
+	/* 1. corn on farmland: three growths ripen it; broken, it gives corn */
+	hold(b, ITEM("corn"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 64, z));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == corn_crop);
+	g_assert_cmpuint(bot_count(b, ITEM("corn")), ==, 3);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/grow %d 65 %d", x, z);
+	for (i = 0; i < 3; i++)
+		command(w, line);
+	BOT_WAIT(b, bot_state(b, x, 65, z) == 3);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", x, 65, z));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x, 65, z));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, bot_count(b, ITEM("corn")) >= 5);
+
+	/* 2. compost: fertility 4 → 6 (the harvest may have taken one) */
+	{
+		guint before = craft_farmland_fertility(bot_state(b, x + 1, 64, z));
+
+		hold(b, ITEM("compost"));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 1, 64, z));
+		BOT_WAIT(b, craft_farmland_fertility(bot_state(b, x + 1, 64, z)) == before + 2);
+	}
+
+	/* 3. ammonium nitrate three times: fertile but salted past use; lime cures it */
+	hold(b, ITEM("ammonium_nitrate"));
+	for (i = 0; i < 3; i++)
+	{
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 2, 64, z));
+		bot_pump(b, 150);
+	}
+	BOT_WAIT(b, craft_farmland_salt(bot_state(b, x + 2, 64, z)) == 6);
+	g_assert_cmpuint(craft_farmland_fertility(bot_state(b, x + 2, 64, z)), ==, 7);
+	g_assert_cmpuint(craft_farmland_salt(bot_state(b, x + 2, 64, z)), >=, CRAFT_FARMLAND_SALT_DEAD);
+	hold(b, ITEM("lime"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 2, 64, z));
+	BOT_WAIT(b, craft_farmland_salt(bot_state(b, x + 2, 64, z)) == 3);
+
+	/* 4. water two blocks off: the farmland's tick wets it */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 64 %d %d 64 %d water", x, z + 2, x, z + 2);
+	command(w, line);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/grow %d 64 %d", x, z);
+	command(w, line);
+	BOT_WAIT(b, (bot_state(b, x, 64, z) & CRAFT_FARMLAND_WET) != 0);
+
+	/* 5. a berry bush on grass: ripe, picked by hand, back to stage 2 */
+	hold(b, ITEM("berries"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 5, 64, z));
+	BOT_WAIT(b, bot_block(b, x + 5, 65, z) == bush);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/grow %d 65 %d", x + 5, z);
+	for (i = 0; i < 3; i++)
+		command(w, line);
+	BOT_WAIT(b, bot_state(b, x + 5, 65, z) == 3);
+	/* empty-handed */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 8u));
+	bot_pump(b, 60);
+	g_assert_cmpuint(b->inv[8].item, ==, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 5, 65, z));
+	BOT_WAIT(b, bot_state(b, x + 5, 65, z) == 2 && bot_block(b, x + 5, 65, z) == bush);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 5.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, bot_count(b, ITEM("berries")) >= 3);
+}
+
+/* the first entity of @kind not in @skip (0: none) */
+static guint
+find_kind(
+	Bot         *b,
+	const gchar *kind,
+	guint        skip
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, kind) == 0 && GPOINTER_TO_UINT(k) != skip)
+			return GPOINTER_TO_UINT(k);
+	return 0;
+}
+
+/*
+ * animals (0.42): two cows fed wheat breed a calf (a baby); a sheep
+ * sheared gives wool; a cow milked fills a bucket; a pig on a leash is
+ * the player's, and tied to a fence post
+ */
+static void
+test_animals(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = (gint)floor(b->spawn[0]);
+	gint z = (gint)floor(b->spawn[2]);
+	guint cow_a;
+	guint cow_b;
+	guint sheep;
+	guint pig;
+	guint calf = 0;
+	guint i;
+	g_autofree gchar *line = NULL;
+
+	(void)data;
+	command(w, "/gamemode creative");
+	command(w, "/give Hero wheat 4");
+	command(w, "/give Hero shears 1");
+	command(w, "/give Hero bucket 1");
+	command(w, "/give Hero leash 1");
+	BOT_WAIT(b, bot_count(b, ITEM("wheat")) == 4 && bot_count(b, ITEM("leash")) == 1 && bot_count(b, ITEM("bucket")) == 1);
+
+	/* 1. two cows, fed: a calf */
+	command(w, "/summon cow ~2 ~ ~");
+	BOT_WAIT(b, (cow_a = find_kind(b, "cow", 0)) != 0);
+	command(w, "/summon cow ~2 ~ ~1");
+	BOT_WAIT(b, (cow_b = find_kind(b, "cow", cow_a)) != 0);
+	hold(b, ITEM("wheat"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", cow_a, FALSE));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", cow_b, FALSE));
+	for (i = 0; i < 200 && calf == 0; i++)
+	{
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+
+		bot_pump(b, 50);
+		g_hash_table_iter_init(&iter, b->entities);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+			if (g_strcmp0(v, "cow") == 0 && bot_entity_has(b, GPOINTER_TO_UINT(k), "baby"))
+				calf = GPOINTER_TO_UINT(k);
+	}
+	g_assert_cmpuint(calf, !=, 0);
+
+	/* 2. milk: a bucket on a grown cow */
+	hold(b, ITEM("bucket"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", cow_a, FALSE));
+	BOT_WAIT(b, bot_count(b, ITEM("milk_bucket")) == 1);
+
+	/* 3. shears on a sheep: wool, and it is sheared */
+	command(w, "/summon sheep ~-2 ~ ~");
+	BOT_WAIT(b, (sheep = find_kind(b, "sheep", 0)) != 0);
+	hold(b, ITEM("shears"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", sheep, FALSE));
+	BOT_WAIT(b, bot_entity_has(b, sheep, "sheared"));
+	BOT_WAIT(b, has_item_entity(b, ITEM("wool")) || bot_count(b, ITEM("wool")) > 0);
+
+	/* 4. a pig on a leash, then tied to a fence post */
+	command(w, "/summon pig ~ ~ ~-2");
+	BOT_WAIT(b, (pig = find_kind(b, "pig", 0)) != 0);
+	hold(b, ITEM("leash"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", pig, FALSE));
+	BOT_WAIT(b, bot_entity_has(b, pig, "leash-player"));
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d wood_fence", x + 1, z - 3, x + 1, z - 3);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, x + 1, 65, z - 3) == lrg_voxel_block_registry_lookup(w->blocks, "wood_fence"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 1, 65, z - 3));
+	BOT_WAIT(b, bot_entity_has(b, pig, "leash-post"));
+	g_assert_true(bot_chat_contains(b, "Tied to the post"));
+}
+
+/*
+ * robot farming (0.42): a robot takes a hoe and corn from a chest, rises
+ * a block, tills the ground under the cell below it, plants corn there
+ * and, once it is ripe, harvests it into its cargo
+ */
+static void
+test_robot_farming(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 item = ITEM("worker_robot");
+	guint id = 0;
+	gint rx;
+	gint rz;
+	guint i;
+	g_autofree gchar *line = NULL;
+
+	(void)data;
+	command(w, "/give Hero worker_robot 1");
+	BOT_WAIT(b, bot_count(b, item) == 1);
+	hold(b, item);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 0.0, -40.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(b, count_kind(b, "robot", &id) == 1);
+	BOT_WAIT(b, entity_pos(b, id) != NULL);
+	rx = (gint)floor(entity_pos(b, id)[0]);
+	rz = (gint)floor(entity_pos(b, id)[2]);
+	/* a chest north of it with a hoe and corn */
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d chest", rx, rz - 1, rx, rz - 1);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, rx, 65, rz - 1) == lrg_voxel_block_registry_lookup(w->blocks, "chest"));
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/put %d 65 %d wooden_hoe 1", rx, rz - 1);
+	command(w, line);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/put %d 65 %d corn 3", rx, rz - 1);
+	command(w, line);
+	bot_pump(b, 200);
+
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0 && b->container_props != NULL);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "start", ""));
+	BOT_WAIT(b, screen_has(b, "Type 'help'"));
+	/* the hoe to slot 1, the corn to 2; equip the hoe; up; till and plant below */
+	/* suck says how many it took */
+	type_line(b, "='GOT ' .. robot.suck(1) .. ' ' .. robot.suck(3)");
+	BOT_WAIT(b, screen_has(b, "GOT 1 3"));
+	type_line(b, "=robot.select(1) and robot.equip() and robot.up() and robot.tillDown()");
+	for (i = 0; i < 200 && bot_block(b, rx, 64, rz) != lrg_voxel_block_registry_lookup(w->blocks, "farmland"); i++)
+		bot_pump(b, 25);
+	g_assert_cmpint(bot_block(b, rx, 64, rz), ==, lrg_voxel_block_registry_lookup(w->blocks, "farmland"));
+	type_line(b, "=robot.select(2) and robot.plantDown()");
+	BOT_WAIT(b, bot_block(b, rx, 65, rz) == lrg_voxel_block_registry_lookup(w->blocks, "corn_crop"));
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/grow %d 65 %d", rx, rz);
+	for (i = 0; i < 3; i++)
+		command(w, line);
+	BOT_WAIT(b, bot_state(b, rx, 65, rz) == 3);
+	type_line(b, "=robot.harvestDown() and ('CORN ' .. robot.getItemCount(2))");
+	BOT_WAIT(b, bot_block(b, rx, 65, rz) == 0);
+	for (i = 0; i < 200 && !screen_has(b, "CORN "); i++)
+		bot_pump(b, 25);
+	if (!screen_has(b, "CORN "))
+		g_test_message("robot screen: %s", screen_of(b));
+	/* 2 left after planting one, plus 2-4 harvested */
+	g_assert_true(screen_has(b, "CORN 4") || screen_has(b, "CORN 5") || screen_has(b, "CORN 6"));
+}
+
 /* two computers talk on a modem channel */
 static void
 test_modem(
@@ -3459,6 +3738,9 @@ main(
 	g_test_add("/survival/firearms", World, NULL, world_setup, test_firearms, world_teardown);
 	g_test_add("/survival/ammo-workshop", World, NULL, world_setup, test_ammo_workshop, world_teardown);
 	g_test_add("/survival/turret", World, NULL, world_setup, test_turret, world_teardown);
+	g_test_add("/survival/farming", World, NULL, world_setup, test_farming, world_teardown);
+	g_test_add("/survival/animals", World, NULL, world_setup, test_animals, world_teardown);
+	g_test_add("/survival/robot-farming", World, NULL, world_setup, test_robot_farming, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

@@ -1,0 +1,62 @@
+#+title: Melee and armour
+#+description: Attack charge, the weapon classes and their abilities, armour slots and values, shields and bleeding
+#+categories: librecraft docs gameplay combat
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T20:00:00-0500
+#+updated: 2026-12-21T20:00:00-0500
+#+version: 0.41.0
+
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Combat]]* > Melee and armour
+
+* Charge
+:PROPERTIES:
+:CUSTOM_ID: charge
+:END:
+Every weapon has a cooldown in ticks (20 a second). An attack does its damage scaled by how far the cooldown has recovered since the last swing: a fifth at once, rising with the square of the charge to the full damage when charged, so clicking as fast as you can does little. Abilities need a full charge (90 % or more).
+
+* Weapon classes
+:PROPERTIES:
+:CUSTOM_ID: classes
+:END:
+| Class | Type | Cooldown | Reach | Ability |
+|-------+------+----------+-------+---------|
+| sword | slash | 12 | 4.5 | *sweep*: a charged hit also strikes the creatures close to its target, for half |
+| axe | slash | 20 | 4.5 | *shield break*: its hits go through a raised shield |
+| spear | pierce | 16 | 6.0 | *reach*: hits from further away |
+| war hammer | blunt | 28 | 4.5 | *crush*: counts only half the target's armour |
+| knife | slash | 6 | 3.5 | *bleed*: a charged hit adds 3 points of bleeding |
+| tools | blunt | 14 | 4.5 | none |
+
+Each class comes in the material tiers (wood, stone, copper, iron, bronze, steel, and rarer). Damage comes from the item.
+
+* Armour
+:PROPERTIES:
+:CUSTOM_ID: armour
+:END:
+Five slots: head, chest, legs, feet and the off hand (a shield). They sit in a column left of the inventory; shift-click a piece to put it on. Armour is lost on death like the rest of the inventory, and it wears down with the damage it takes.
+
+Chest pieces, per type (the other pieces of a set add about half as much again between them):
+
+| Piece | slash | blunt | pierce | ballistic | fire | blast |
+|-------+-------+-------+--------+-----------+------+-------|
+| leather | 3.0 | 3.0 | 1.5 | 0.5 | 2.0 | 1.0 |
+| copper | 4.2 | 4.2 | 2.1 | 0.9 | 2.8 | 1.4 |
+| iron | 6.6 | 6.6 | 3.3 | 1.9 | 4.4 | 2.2 |
+| bronze | 7.2 | 7.2 | 3.6 | 2.2 | 4.8 | 2.4 |
+| steel | 9.0 | 9.0 | 4.5 | 3.3 | 6.0 | 3.0 |
+| aramid vest | 2 | 2 | 5 | 12 | 1 | 4 |
+| plate carrier | 3 | 4 | 6 | 20 | 1 | 6 |
+
+Metal stops blades; only aramid (from the chemical reactor) and ceramic plates (from the arc furnace) stop bullets. A plate carrier's ceramic plates crack: it wears by the damage it stops, so it is good for a few rifle rounds.
+
+* Shields
+:PROPERTIES:
+:CUSTOM_ID: shields
+:END:
+A shield in the off hand may block a hit from the front (within 60° of where you look) while you have not swung for half a second; each shield has its own chance to block. Axe hits go through it, and bullets go through any shield not rated against them (the steel shield is).
+
+* Bleeding
+:PROPERTIES:
+:CUSTOM_ID: bleeding
+:END:
+A knife's charged hit leaves a player bleeding: 3 points over 3 s, a point a second, ignoring armour. A mob takes the bleeding at once.

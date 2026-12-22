@@ -1484,6 +1484,14 @@ def i_steel_ingot(s: Sources, rng: random.Random) -> Image.Image:
     return recolor_icon(s.icon(6), STEEL)
 
 
+def make_die(ramp: list[str]) -> Maker:
+    """A reloading die (0.41): the round-nose mould's icon (253) in a steel
+    of its own colour, one per calibre so the dies tell apart."""
+    def make(s: Sources, rng: random.Random) -> Image.Image:
+        return recolor_icon(s.icon(253), ramp)
+    return make
+
+
 def i_wooden_hoe(s: Sources, rng: random.Random) -> Image.Image:
     return hoe(s, WOOD)
 
@@ -1805,6 +1813,13 @@ ICONS: list[tuple[int, str, Maker]] = [
     (75, "paper", i_paper),
     (76, "book", i_book),
     (77, "oil_bucket", i_oil_bucket),
+    # 0.41: the reloading dies, one steel per calibre
+    (260, "die_38", make_die(["#1c2430", "#2f3d52", "#4a6080", "#7290b8", "#a8c4e4"])),
+    (261, "die_9mm", make_die(["#1c2c20", "#2e4a36", "#48704f", "#6e9c74", "#a4cca8"])),
+    (262, "die_44", make_die(["#30201a", "#4e3426", "#76503a", "#a07658", "#cca88a"])),
+    (263, "die_30", make_die(["#2c1c30", "#48304e", "#6c4a76", "#9670a0", "#c4a4cc"])),
+    (264, "die_12g", make_die(["#30281a", "#504226", "#7a6638", "#a89052", "#d4c088"])),
+    (265, "die_50", make_die(["#301a1a", "#502828", "#783c3c", "#a45a5a", "#d08c8c"])),
 ]
 
 

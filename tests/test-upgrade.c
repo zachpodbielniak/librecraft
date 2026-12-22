@@ -890,7 +890,7 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));   /* up the whole chain */
+	g_assert_nonnull(strstr(text, "format: 19"));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
@@ -994,7 +994,7 @@ test_real_v11_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));
+	g_assert_nonnull(strstr(text, "format: 19"));
 	g_clear_pointer(&text, g_free);
 	/* saved with the world: an empty list */
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
@@ -1029,7 +1029,7 @@ test_real_v12_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));
+	g_assert_nonnull(strstr(text, "format: 19"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(networks, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1065,7 +1065,7 @@ test_real_v13_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));
+	g_assert_nonnull(strstr(text, "format: 19"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1112,7 +1112,7 @@ test_real_v14_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));
+	g_assert_nonnull(strstr(text, "format: 19"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1150,7 +1150,7 @@ test_real_v15_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));
+	g_assert_nonnull(strstr(text, "format: 19"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "[0, 70, 0, 10, 70, 0]"));
@@ -1185,7 +1185,7 @@ test_real_v16_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));
+	g_assert_nonnull(strstr(text, "format: 19"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "\"coal\", 12, 0]"));
@@ -1193,7 +1193,7 @@ test_real_v16_world(void)
 }
 
 /*
- * a real format 17 world (0.39) opens as 18; a robots.yaml (0.40) is input:
+ * a real format 17 world (0.39) opens as 19; a robots.yaml (0.40) is input:
  * an unknown kind, a position out of the world and a slot of an unknown
  * item are dropped, the good robot is kept (parked: nobody loads its
  * area) with its battery, mode, pairing code and cargo by name
@@ -1225,7 +1225,7 @@ test_real_v17_world_robots(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 18"));
+	g_assert_nonnull(strstr(text, "format: 19"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(robots, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "uid: 77"));
@@ -1237,6 +1237,39 @@ test_real_v17_world_robots(void)
 	g_assert_null(strstr(text, "900"));
 	g_assert_null(strstr(text, "uid: 78"));
 	g_assert_null(strstr(text, "uid: 79"));
+	rm_rf(root);
+}
+
+/*
+ * a real format 18 world (0.40) with a robot and a player opens as 19:
+ * the player file and robots.yaml are kept as they were
+ */
+static void
+test_real_v18_world(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v18w", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *player = g_build_filename(world, "players", "Ann.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 18\nname: \"v18w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-21T00:00:00Z\"\nversion: \"0.40.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	write_file(world, "robots.yaml", "robots: []\n");
+	write_file(world, "players/Ann.yaml", "name: Ann\nhealth: 20\n");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "format: 19"));
+	g_clear_pointer(&text, g_free);
+	g_assert_true(g_file_get_contents(player, &text, NULL, NULL));
+	g_assert_cmpstr(text, ==, "name: Ann\nhealth: 20\n");
 	rm_rf(root);
 }
 
@@ -1383,6 +1416,7 @@ main(
 	g_test_add_func("/upgrade/contents-keep-data", test_contents_keep_data);
 	g_test_add_func("/upgrade/real-v16-world", test_real_v16_world);
 	g_test_add_func("/upgrade/real-v17-world-robots", test_real_v17_world_robots);
+	g_test_add_func("/upgrade/real-v18-world", test_real_v18_world);
 	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
 	g_test_add_func("/upgrade/real-v2-world", test_real_v2_world);
 	g_test_add_func("/upgrade/real-v5-world", test_real_v5_world);

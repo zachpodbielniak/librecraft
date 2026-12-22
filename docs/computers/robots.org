@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs computers robots
 #+created: 2026-12-21T19:30:00-0500
-#+updated: 2026-12-21T19:30:00-0500
+#+updated: 2026-12-21T20:30:00-0500
 #+version: 0.40.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Robots
@@ -118,6 +118,7 @@ On a robot the global =robot= drives it (=host.kind()= is ="robot"=). Moving, tu
 | =getItemCount([slot])=, =getItemDetail([slot])= | what a slot holds (={ name, count, damage }=) |
 | =equip()=, =getToolDetail()= | swaps the selected slot with the tool slot |
 | =attack()= | hits what stands in front with its tool |
+| =fire([pitch])= | (0.41) with a gun as its tool, fires one round of its calibre from its cargo the way it faces, tilted by /pitch/ degrees (±60); returns =true=, or =false= and why. See [[file:../gameplay/combat/turrets.org::#robots][Robots with guns]] |
 | =getBattery()= | watt-hours now and at most |
 | =refuel()= | battery cells from the selected slot into its battery |
 | =getPosition()=, =getFacing()= | where it is (x, y, z) and which way it faces |

@@ -1,0 +1,71 @@
+#+title: Sentry turrets
+#+description: The powered sentry turret, its targets, its computer API, and the worker robot's fire()
+#+categories: librecraft docs gameplay combat
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T20:00:00-0500
+#+updated: 2026-12-21T20:00:00-0500
+#+version: 0.41.0
+
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Combat]]* > Sentry turrets
+
+* The turret
+:PROPERTIES:
+:CUSTOM_ID: turret
+:END:
+A sentry turret is a gun on a powered mount: slot 0 takes a gun, slots 1-4 its rounds (inserters and conveyors can feed them). It draws 300 W at 100-250 V AC; without power it does nothing. Powered, it watches 24 blocks around it and shoots the nearest target it can see, at the gun's own rate and spread, with the rounds' own power. Its shots are as loud as the gun, so a turret draws monsters to itself.
+
+Recipe: a gun receiver over steel, an electric motor and a circuit board (see the recipe book).
+
+* Targets
+:PROPERTIES:
+:CUSTOM_ID: targets
+:END:
+Its panel has three buttons:
+
+| Mode | Shoots at |
+|------+-----------|
+| Hostile (default) | monsters |
+| All mobs | every mob, animals too (never players) |
+| Hold fire | nothing by itself; a computer may still fire it |
+
+* As a peripheral
+:PROPERTIES:
+:CUSTOM_ID: api
+:END:
+A computer next to it, or on its cable network, can drive it:
+
+| Call | Does |
+|------+------|
+| =setTargets(mode)= | "hostile", "all" or "none"; returns the mode |
+| =getTargets()= | the mode |
+| =aim(yaw, pitch)= | where the next =fire()= goes, in degrees (yaw 0 is north) |
+| =fire()= | one shot that way on the next tick, in any mode |
+| =getAmmo()= | rounds of any kind in it |
+
+#+begin_src lua
+local t = peripheral.wrap("left")
+t.setTargets("none")
+for yaw = -45, 45, 15 do
+  t.aim(yaw, 0)
+  t.fire()
+  sleep(0.5)
+end
+#+end_src
+
+* Robots with guns
+:PROPERTIES:
+:CUSTOM_ID: robots
+:END:
+A worker robot with a gun in its tool slot (=robot.equip()=) can shoot: =robot.fire([pitch])= fires one round of the gun's calibre from its cargo the way it faces, tilted by /pitch/ degrees (up to ±60), at the gun's rate. It returns =true=, or =false= and why ("no gun equipped", "no rounds", "not ready", "battery flat", "firearms are off"). Each shot costs as much battery as a dig.
+
+#+begin_src lua
+-- a guard mode: turn and shoot at anything in front
+while true do
+  if robot.detect() == false then
+    local ok, why = robot.fire()
+    if not ok and why == "no rounds" then print("out of ammunition") break end
+  end
+  robot.turnRight()
+  sleep(1)
+end
+#+end_src

@@ -1,0 +1,70 @@
+#+title: Bows and firearms
+#+description: Bows and crossbows, the eight guns, reloading, recoil, zoom, fouling and jams, noise, suppressors and reusable brass
+#+categories: librecraft docs gameplay combat
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T20:00:00-0500
+#+updated: 2026-12-21T20:00:00-0500
+#+version: 0.41.0
+
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Combat]]* > Bows and firearms
+
+* Shooting
+:PROPERTIES:
+:CUSTOM_ID: shooting
+:END:
+Hold a bow or a gun and press /use/ (right mouse): a bow draws while held and looses on release (a full draw flies furthest and hits hardest); a gun fires once per press, or keeps firing while held if it is automatic (the SMG). Shots are real projectiles: they fall with gravity, slow with drag, take a moment to arrive and can be dodged. The HUD shows the rounds loaded, the magazine size and the round's name.
+
+| Key | Action |
+|-----+--------|
+| use (right mouse) | draw / fire |
+| R | reload |
+| Z | look through a scope (bolt rifle ×4, anti-materiel rifle ×8) |
+
+* Bows
+:PROPERTIES:
+:CUSTOM_ID: bows
+:END:
+| Weapon | Ammunition | Notes |
+|--------+------------+-------|
+| shortbow | arrows | quick to draw |
+| longbow | arrows | slower draw, flies further and truer |
+| crossbow | crossbow bolts | loaded once (reload), then held ready; bolts pierce 5 |
+
+Arrows come from your inventory, the first that fits. Flint and broadhead arrows; fire arrows set what they hit alight; explosive arrows burst on impact. Fletching takes feathers or paper.
+
+* Guns
+:PROPERTIES:
+:CUSTOM_ID: guns
+:END:
+Built from machined parts (receivers, barrels, springs, stocks) at a crafting table; the parts come from the [[file:ammunition.org::#machines][machining bench]], which runs on power. Only the musket needs nothing but a forge.
+
+| Gun | Calibre | Magazine | Shot every (ticks) | Reload (ticks) | Spread | Recoil | Noise (blocks) |
+|-----+---------+----------+--------------------+----------------+--------+--------+----------------|
+| musket | paper cartridge | 1 | 20 | 80 | 3.0 | 8 | 64 |
+| revolver | .38 | 6 | 5 | 50 | 2.0 | 5 | 48 |
+| pistol | 9 mm | 15 | 4 | 35 | 2.2 | 4 | 48 |
+| SMG (automatic) | 9 mm | 30 | 2 | 45 | 4.0 | 2.5 | 48 |
+| lever rifle | .44 | 8 | 10 | 60 | 1.0 | 6 | 64 |
+| bolt rifle (scope ×4) | .30 | 5 | 24 | 50 | 0.3 | 9 | 96 |
+| pump shotgun | 12 gauge | 6 | 16 | 70 | 1.5 | 10 | 80 |
+| anti-materiel rifle (scope ×8) | .50 | 5 | 30 | 80 | 0.4 | 16 | 160 |
+
+A gun keeps what it has loaded in its stack: the round, how many and the barrel's fouling, so you can carry several guns loaded with different rounds. Reloading takes the gun's reload time and fills it from the first matching round in your inventory; if the gun still holds a different round, those come out into your inventory first. In creative a reload fills the magazine for free.
+
+* Recoil, spread and noise
+:PROPERTIES:
+:CUSTOM_ID: recoil
+:END:
+Each shot kicks the view up by the gun's recoil, and lands within its spread (degrees) of the crosshair. Every shot alerts hostile mobs within its noise radius. A *suppressor* (machined) anywhere in the hotbar makes a gun quieter: its noise radius drops to a quarter and it sounds like a thump.
+
+* Fouling and jams
+:PROPERTIES:
+:CUSTOM_ID: fouling
+:END:
+Black powder and cast lead foul a barrel; jacketed rounds and smokeless powder barely do. Past a fouling of 120 a gun may jam: the shot does not go off, and the next reload clears it. A *cleaning kit* (use it) cleans every gun in the hotbar; it has 20 uses. =server.combat.fouling= scales all of this (0 turns jams off).
+
+* Brass
+:PROPERTIES:
+:CUSTOM_ID: brass
+:END:
+Each shot from a cartridge gun drops its empty case at your feet. Cases go back into the reloading press, so brass is worth picking up.

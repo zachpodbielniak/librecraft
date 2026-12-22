@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs architecture saves
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T12:40:00-0500
+#+updated: 2026-12-21T20:30:00-0500
 #+version: 0.6.0
 
 | Path | Content |
@@ -49,6 +49,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 16 | 0.37.0 | =blockdata/= may hold =trade_stall= block entities (=trader=, =time=, =glut-time=, =glut= by item name, =stock= by item name); new chunks hold villages, fuel outposts and the Deep's camps; nothing to convert |
 | 17 | 0.39.0 | item stacks carry a data word (a floppy's, pocket computer's or computer's id): blockdata stacks are =a(qqqu)=, players' inventory entries and vehicles' cargo rows may have a fifth number (=data:=, or the fifth element); =disks/<id>/= holds floppies' files (=disks/<id>.label= their labels); older stacks load with data 0, so nothing to convert |
 | 18 | 0.40.0 | =robots.yaml= holds every robot: =kind=, =uid=, =owner=, =block=, =facing=, =battery= (Wh), =mode=, =computer= (its computer's id, files in =computers/<id>/=, modes in =.modes= there), =on=, =pairing=, =slots= (slot, item name, count, damage, data); a world without it has no robots; nothing to convert |
+| 19 | 0.41.0 | a player's file may hold =armour:= (what they wear: head, chest, legs, feet, off hand, as inventory rows); =blockdata/= may hold =sentry_turret= block entities (their =mode=) and the workshop machines (=processor=: inventory, =burn=); a gun stack's data word holds its loaded round, count and fouling; nothing to convert (a player without the key wears nothing) |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

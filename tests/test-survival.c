@@ -249,6 +249,8 @@ has_item_entity(
 	return FALSE;
 }
 
+static const gdouble *entity_pos (Bot *b, guint id);
+
 /* a zombie hurts the player; hitting it kills it; a cow drops beef */
 static void
 test_mobs(
@@ -264,6 +266,12 @@ test_mobs(
 	guint i;
 
 	(void)data;
+	/* a sword in hand (0.41: fists at a full charge are too slow for a zombie) */
+	command(w, "/give Hero iron_sword 1");
+	BOT_WAIT(b, bot_count(b, ITEM("iron_sword")) == 1);
+	for (i = 0; i < 9; i++)
+		if (b->inv[i].item == ITEM("iron_sword"))
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
 	command(w, "/summon zombie ~2 ~ ~");
 	BOT_WAIT(b, bot_count_kind(b, "zombie") == 1);
 	BOT_WAIT(b, b->health < 20.0);
@@ -274,12 +282,14 @@ test_mobs(
 		if (g_strcmp0(v, "zombie") == 0)
 			zombie = GPOINTER_TO_UINT(k);
 	}
+	/* charged hits (0.41); it walks into reach by itself */
 	for (i = 0; i < 40 && bot_count_kind(b, "zombie") > 0; i++)
 	{
 		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", zombie));
-		bot_pump(b, 30);
+		bot_pump(b, 650);
 	}
 	BOT_WAIT(b, bot_count_kind(b, "zombie") == 0);
+	g_assert_false(b->dead);
 
 	command(w, "/summon cow ~2 ~ ~");
 	BOT_WAIT(b, bot_count_kind(b, "cow") == 1);
@@ -289,14 +299,22 @@ test_mobs(
 		if (g_strcmp0(v, "cow") == 0)
 			cow = GPOINTER_TO_UINT(k);
 	}
+	/* a full charge between hits (0.41): spamming does a fifth of the damage */
 	for (i = 0; i < 30 && bot_count_kind(b, "cow") > 0; i++)
 	{
+		const gdouble *cp = entity_pos(b, cow);
+
+		/* its knockback carries it off: step up to it */
+		if (cp != NULL)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", cp[0] - 1.5, cp[1], cp[2], -90.0, 0.0, TRUE));
+		bot_pump(b, 100);
 		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", cow));
-		bot_pump(b, 30);
+		bot_pump(b, 650);
 	}
 	BOT_WAIT(b, bot_count_kind(b, "cow") == 0);
-	/* it was knocked back as it died: its beef lies where it fell */
-	BOT_WAIT(b, has_item_entity(b, ITEM("raw_beef")));
+	/* its beef drops where it fell (the player, standing at it, may have
+	 * picked it up already) */
+	BOT_WAIT(b, has_item_entity(b, ITEM("raw_beef")) || bot_count(b, ITEM("raw_beef")) > 0);
 
 	/* eating restores food (and is refused when full) */
 	command(w, "/give Hero apple 1");

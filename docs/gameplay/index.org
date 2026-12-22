@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-19T23:10:00-0500
+#+updated: 2026-12-21T20:30:00-0500
 #+version: 0.7.0
 
 * Modes
@@ -107,6 +107,7 @@ Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ru
 - *Weather and seasons* (0.29): rain, storms and snow by climate cell and biome, four seasons; snow settling, water freezing, rain refilling ponds and rain barrels; lightning (fire, surges that trip breakers) and lightning rods; solar and wind follow the sky. See [[file:weather.org][Weather and seasons]].
 - *Vehicles* (0.30): off-road motorcycles, ATVs and pickup trucks on gasoline and diesel (canisters and fuel pumps), rowing boats, minecarts on rails and powered rails; grip by ground (asphalt fastest), crashes, cargo, repairs. See [[file:vehicles.org][Vehicles]].
 - *Lights and decorations* (0.33): lamps, floodlights, work lights, furniture, fences, railings, slabs, stairs and site gear built from boxes (not cubes), and towed trailers: a utility trailer and a light tower. See [[file:decorations.org][Lights and decorations]] and [[file:vehicles.org::#towing][towing]].
+- *Combat and firearms* (0.41): damage types and armour, five melee classes, bows, eight guns, an ammunition industry from cast lead to armour-piercing and HEI, sentry turrets, scrap golems and cinder crawlers. See [[file:combat/index.org][Combat]].
 - *The Deep* (0.31): a hot cavern world at an eighth of the scale, reached by portals; ash wraiths and magma brutes, ember crystals, geothermal generators on vents, transmission lines through portals. See [[file:deep.org][The Deep]].
 - *Buckets* (three iron ingots in a V): an empty bucket scoops 1000 mB of the first fluid along the view (from the blocks around it when one holds less), a full one pours 1000 mB into the block before the first solid one. Water, lava and crude oil each have a bucket.
 

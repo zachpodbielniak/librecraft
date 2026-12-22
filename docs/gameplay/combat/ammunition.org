@@ -1,0 +1,156 @@
+#+title: Ammunition
+#+description: Every round and what it does, the workshop machines, and the production chains from lead ore to armour-piercing and HEI
+#+categories: librecraft docs gameplay combat
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T20:00:00-0500
+#+updated: 2026-12-21T20:00:00-0500
+#+version: 0.41.0
+
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Combat]]* > Ammunition
+
+The idea: *cast lead is easy, everything that beats armour is hard*. Cast bullets, shot and black powder need lead, a fire and a crafting table. Jacketed rounds need electricity. Armour-piercing needs tungsten that only the deep basalt gives up, a few grains at a time, and an arc furnace that wants an industrial supply. HEI needs the whole chemistry chain plus circuit boards.
+
+* The workshop
+:PROPERTIES:
+:CUSTOM_ID: machines
+:END:
+Every machine is a block with a window: inputs on the left, its tool slot (a mould, a die or a shot pan), fuel if it burns, the output on the right. Inserters and conveyors feed and empty them like any machine. Recipes live in =data/processing.yaml=; mods can add more.
+
+| Machine | Power | What it does |
+|---------+-------+--------------|
+| nitre bed | none (time) | rots plant and animal waste into saltpetre |
+| casting pot | fuel (coal, charcoal, wood) | melts lead into a mould: balls, bullets, SWC, slugs; on a shot tower, shot |
+| rolling mill | 2 kW, 200-250 V AC | rolls copper into sheet |
+| machining bench | 1.5 kW, 200-250 V AC | gun parts, scopes, suppressors, fuzes, flechettes |
+| bullet press | 800 W, 100-250 V AC | cases, primers, jackets, jacketed, hollow-point, AP, tracer, incendiary bullets, HEI projectiles |
+| ore crusher | 3 kW, 200-250 V AC | basalt into tungsten (rarely), ember crystals into dust, aluminium into powder |
+| arc furnace | 40 kW, 440-520 V AC | tungsten carbide, armour-piercing cores, ceramic plates |
+| chemical reactor | 5 kW, 200-520 V AC | ammonia, nitric acid, methanol, nitrocellulose, smokeless powder, RDX, primer compound, tracer compound, incendiary gel, aramid, petroleum coke |
+| reloading press | none (by hand) | case + primer + powder + projectile → cartridges, with the calibre's die |
+
+* Easy: black powder and cast lead
+:PROPERTIES:
+:CUSTOM_ID: easy
+:END:
+| Make | From | Where |
+|------+------+-------|
+| saltpetre | 4 wheat, or 8 seeds, or 2 raw beef + 1 charcoal (→ 3) | nitre bed, 90 s |
+| black powder ×3 | saltpetre + sulfur + charcoal (or coal) | crafting table |
+| lead balls ×4 | a lead ingot (or a spent battery cell → 2) | casting pot + ball mould |
+| cast bullets ×6, cast SWC ×6, slugs ×2 | a lead ingot | casting pot + round-nose, SWC or slug mould |
+| paper cartridges ×2 | paper + black powder + a lead ball | crafting table (the musket's round) |
+
+Moulds are made once at the crafting table and last.
+
+** The shot tower
+:PROPERTIES:
+:CUSTOM_ID: shot-tower
+:END:
+Shot is made the old way: molten lead dropped from a height into water rounds itself as it falls. Put a casting pot with a *shot pan* in its tool slot on top of a column with a clear drop straight down into water. The height of the fall decides the size:
+
+| Drop (blocks of air above the water) | Shot | For |
+|--------------------------------------+------+-----|
+| 8-15 | fine shot ×8 | birdshot |
+| 16-31 | #4 lead shot ×8 | #4 shot |
+| 32 or more | buckshot ×6 | buckshot |
+
+Anything solid in the way, or no water at the bottom, and the pot does nothing.
+
+* Medium: brass, primers, jackets, smokeless powder
+:PROPERTIES:
+:CUSTOM_ID: medium
+:END:
+| Make | From | Where |
+|------+------+-------|
+| copper sheet ×4 | a copper ingot | rolling mill |
+| pistol cases ×8, rifle cases ×6, heavy (.50) cases ×2 | 2, 3 or 4 copper sheet | bullet press |
+| shotgun hulls ×4 | plastic + copper sheet | bullet press |
+| primer compound ×4 | sulfur + saltpetre | chemical reactor |
+| primers ×16 | copper sheet + primer compound | bullet press |
+| bullet jackets ×8 | a copper ingot | bullet press |
+| jacketed (FMJ) bullets ×4 | 4 jackets + 4 cast bullets | bullet press |
+| hollow-point bullets ×4 | 4 jackets + 4 cast SWC | bullet press |
+| ammonia | a natural gas canister | chemical reactor |
+| nitric acid | an ammonia canister | chemical reactor |
+| nitrocellulose ×4 | 2 paper + nitric acid | chemical reactor |
+| smokeless powder ×3 | nitrocellulose | chemical reactor |
+
+Spent cases drop when you fire; pick them up and they go back in the press.
+
+* Hard: armour-piercing, tracer, incendiary, HEI
+:PROPERTIES:
+:CUSTOM_ID: hard
+:END:
+| Make | From | Where |
+|------+------+-------|
+| tungsten concentrate | basalt, 4 % of the time | ore crusher |
+| petroleum coke | 2 bitumen (from the refinery) | chemical reactor |
+| tungsten carbide ×2 | 2 tungsten concentrate + petroleum coke | arc furnace |
+| AP cores ×8 | steel + petroleum coke + tungsten carbide | arc furnace |
+| AP bullets ×4 | 4 jackets + 4 AP cores | bullet press |
+| ember dust ×4 | an ember crystal (the Deep, magma brutes) | ore crusher; cinder crawlers drop it too |
+| aluminium powder ×4 | an aluminium ingot | ore crusher |
+| tracer compound ×4 | aluminium powder + sulfur + ember dust | chemical reactor |
+| incendiary gel ×4 | gasoline + plastic | chemical reactor |
+| tracer / incendiary bullets ×4 | 4 jacketed bullets + compound / gel | bullet press |
+| methanol | natural gas + coal | chemical reactor |
+| RDX ×2 | ammonia + methanol + nitric acid | chemical reactor |
+| impact fuzes ×4 | circuit board + copper sheet + a gun spring | machining bench |
+| HEI projectiles ×2 | 2 jackets + RDX + incendiary gel + an impact fuze | bullet press |
+
+Basalt lies deep (below y −140) and covers the Deep's floors. The arc furnace needs a 480 V industrial supply: see [[file:../power/index.org][Electricity]].
+
+* Armour from the same chains
+:PROPERTIES:
+:CUSTOM_ID: armour
+:END:
+| Make | From | Where |
+|------+------+-------|
+| aramid fabric ×2 | 2 plastic + nitric acid | chemical reactor; aramid helmet and vest at the crafting table |
+| ceramic plate | 2 sand + aluminium powder | arc furnace; the plate carrier at the crafting table |
+
+* Cartridges
+:PROPERTIES:
+:CUSTOM_ID: cartridges
+:END:
+At the reloading press with the calibre's die in its tool slot (each die makes 500 batches): 4 cases + 4 primers + powder + 4 projectiles → 4 rounds (the .50: 2 heavy cases, 2 primers, 4 smokeless powder, 8 bullets or 2 HEI projectiles → 2).
+
+| Round | Damage | Type | Penetration | Pellets | Fouling | Effect | Powder |
+|-------+--------+------+-------------+---------+---------+--------+--------|
+| paper cartridge (musket) | 14 | ballistic | 2 | 1 | 12 | | black |
+| .38 cast round-nose | 6 | ballistic | 1 | 1 | 4 | | black |
+| .38 cast SWC | 7 | ballistic | 1 | 1 | 4 | | black |
+| .38 FMJ | 6.5 | ballistic | 4 | 1 | 1 | | smokeless |
+| .38 JHP | 8.5 | ballistic | 0 | 1 | 1 | | smokeless |
+| 9 mm cast | 6 | ballistic | 1 | 1 | 4 | | black |
+| 9 mm FMJ | 7 | ballistic | 5 | 1 | 1 | | smokeless |
+| 9 mm JHP | 8.5 | ballistic | 0 | 1 | 1 | | smokeless |
+| 9 mm AP | 6.5 | ballistic | 12 | 1 | 1 | | smokeless |
+| 9 mm tracer | 6.5 | ballistic | 3 | 1 | 2 | glowing trail | smokeless |
+| .44 cast SWC | 10 | ballistic | 2 | 1 | 4 | | black |
+| .44 FMJ | 10 | ballistic | 6 | 1 | 1 | | smokeless |
+| .44 JHP | 12.5 | ballistic | 1 | 1 | 1 | | smokeless |
+| .30 cast | 11 | ballistic | 3 | 1 | 4 | | black |
+| .30 FMJ | 12 | ballistic | 9 | 1 | 1 | | smokeless |
+| .30 AP | 11 | ballistic | 18 | 1 | 1 | | smokeless |
+| .30 tracer | 11 | ballistic | 6 | 1 | 2 | glowing trail | smokeless |
+| .30 incendiary | 10 | ballistic | 5 | 1 | 2 | sets fire | smokeless |
+| 12 ga birdshot | 1 | ballistic | 0 | 12 | 2 | | black |
+| 12 ga #4 shot | 1.6 | ballistic | 0 | 9 | 2 | | black |
+| 12 ga buckshot | 3 | ballistic | 1 | 8 | 2 | | black |
+| 12 ga slug | 16 | ballistic | 4 | 1 | 3 | | black |
+| 12 ga flechette | 2 | pierce | 8 | 10 | 2 | | smokeless |
+| 12 ga dragon's breath | 1 | fire | 0 | 10 | 6 | sets fire | black + ember dust |
+| 12 ga rubber baton | 4 | blunt | 0 | 1 | 1 | never kills | black |
+| .50 FMJ | 30 | ballistic | 20 | 1 | 2 | | smokeless |
+| .50 AP | 28 | ballistic | 30 | 1 | 2 | | smokeless |
+| .50 HEI | 26 | ballistic | 12 | 1 | 3 | explodes | smokeless |
+| .50 incendiary | 26 | ballistic | 14 | 1 | 3 | sets fire | smokeless |
+
+Damage is per pellet; the gun scales it (the bolt rifle ×1.2). Arrows and bolts are in [[file:firearms.org::#bows][Bows]].
+
+* Through blocks
+:PROPERTIES:
+:CUSTOM_ID: blocks
+:END:
+A projectile is swept along its whole path each tick. Glass, leaves and panes shatter and let a bullet through (an arrow sticks in them). A fast round (over 100 blocks a second) goes through a block whose hardness × 4 its penetration reaches, losing that much penetration and 30 % of its damage; wood stops cast lead but not AP. At a glancing angle on stone or metal it may ricochet, losing half its damage. HEI rounds and explosive arrows burst where they stop.

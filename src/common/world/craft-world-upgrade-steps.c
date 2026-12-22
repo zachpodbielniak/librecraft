@@ -890,6 +890,25 @@ upgrade_17_to_18(
 	return TRUE;
 }
 
+/*
+ * upgrade_18_to_19:
+ *
+ * Format 19 (0.41) lets a player's file hold what they wear (armour:) and
+ * keeps sentry turrets' targets in blockdata/.  A world from before has
+ * neither: a player without the key wears nothing, so nothing to convert.
+ */
+static gboolean
+upgrade_18_to_19(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -935,4 +954,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_16_to_17, NULL, NULL);
 	craft_world_upgrader_add_step(self, 17, "make room for robots (robots.yaml; nothing to convert)",
 	                              upgrade_17_to_18, NULL, NULL);
+	craft_world_upgrader_add_step(self, 18, "players wear armour; sentry turrets (nothing to convert)",
+	                              upgrade_18_to_19, NULL, NULL);
 }

@@ -294,9 +294,9 @@ items:
   - { name: ceramic_plate, kind: material, color: "#7f8c8d", icon: 258 }
   - { name: aramid_fabric, kind: material, color: "#7f8c8d", icon: 259 }
   # 0.41: reloading dies, one a calibre: the reloading press's tool
-  - { name: die_38, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
-  - { name: die_9mm, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
-  - { name: die_44, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
-  - { name: die_30, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
-  - { name: die_12g, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
-  - { name: die_50, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
+  - { name: die_38, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 260 }
+  - { name: die_9mm, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 261 }
+  - { name: die_44, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 262 }
+  - { name: die_30, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 263 }
+  - { name: die_12g, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 264 }
+  - { name: die_50, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 265 }

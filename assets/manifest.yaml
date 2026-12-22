@@ -691,8 +691,77 @@ derived:
                       prompt: "Low-poly stylized worker robot for a voxel game, compact boxy body fitting a one-block cube footprint: rubber tank treads on both sides, a yellow painted steel chassis with black hazard stripes, a square head with one round camera eye and a small antenna, a short articulated arm with a two-finger gripper on the front, a small screen panel on its back" }
     shipped: data/models/worker_robot.glb (textures shrunk to 512 px by tools/craft-glb-texture.py); its icon is 117
 
+  - name: block-tiles-munitions
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 56a3927e-97be-40d3-a524-2d7d0a6ee7a3
+    date: 2026-12-21
+    cost: 10 generations
+    prompt: >-
+      Square voxel block face textures for the 0.41 workshop: nitre bed,
+      casting pot, machining bench, rolling mill, bullet press, reloading
+      press, arc furnace, ore crusher, chemical reactor, sentry turret,
+      munitions crate, diamond plate
+    sources: assets/src/blocks/munitions/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 240-255 (0.41)
+
+  - name: item-icons-combat
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate packs, per-item descriptions)
+    job: [cba0d2db-a462-4029-ae09-2c7974236260, d9ecbb27-9c25-4f2f-bd9e-1aac796affc8, 5abb99bf-ec2a-460d-9dd6-56318da73104]
+    date: 2026-12-21
+    cost: 30 generations (10 per pack)
+    prompt: >-
+      inventory item icon for a voxel crafting game, side view, centered:
+      weapons, armour, bows, arrows, guns and gun parts, moulds, cases,
+      primers, bullets, shot, cartridges and the chemicals of the
+      ammunition chains
+    sources: assets/src/items/frame_{124..259}.png
+    shipped: data/textures/items.png icons 124-259 (0.41)
+
+  - name: item-icons-dies
+    tool: "tools/craft-derive-textures.py (make_die - the round-nose mould's icon 253 recoloured, one steel per calibre)"
+    date: 2026-12-21
+    cost: 0
+    sources: assets/src/items/frame_{260..265}.png
+    shipped: data/textures/items.png icons 260-265 (0.41)
+
+  - name: combat-sounds
+    tool: create_sound_effect
+    date: 2026-12-22
+    cost: 19 generations (17 clips; the anti-materiel shot and the golem 2 each)
+    items:
+      shot_musket: ddcd7e9f-614b-4c6b-b8e2-95de6bf636b7
+      shot_revolver: c808dea1-5f29-49d2-983f-01a587e57105
+      shot_pistol: ac214a44-addf-4931-b88f-ee3c6626ab2a
+      shot_smg: f3030ade-dd09-4794-baf6-660a4c47ad2a
+      shot_lever_rifle: 7ed36150-5092-425e-aa8d-c2ecf488a36c
+      shot_bolt_rifle: c5453a70-d6a2-4ed8-8464-648f1e54f80a
+      shot_shotgun: 4e8461db-0144-47dc-a7b5-5a064c4d0701
+      shot_anti_materiel_rifle: 9fb9dc54-97e1-4745-9103-5d6dc68c9aa3
+      shot_bow: df6d4717-81ad-4ead-9eb3-3b82f21c8b31
+      shot_crossbow: 71d0c8ba-c24e-4cfb-937e-1766f574085a
+      shot_suppressed: 4419ec1f-e132-431c-ab5d-74026102a4ec
+      gun_reload: 1b50ce08-5942-40c7-bfa0-a8c8df7e0387
+      gun_click: 2ad602b2-b926-4011-b7ff-c9a30b585a76
+      ricochet: a824d97e-4bd0-4ed6-a07b-444572617a0c
+      scrap_golem: 0b6eb601-1ed4-4b63-bf3e-216b55a06962
+      cinder_crawler: 346e2b82-bab0-4d0e-94a7-a12497b9cd89
+      turret_servo: 6ef3e2e8-6b4c-4523-98ab-be40f653468a
+    shipped: data/sounds/<name>.ogg (mono Vorbis q4 by ffmpeg)
+
+  - name: combat-models
+    tool: text-to-3d (smart topology) -> refine; the golem rigged (walking)
+    model: meshy-t2.5, 3000 polygons (turret 2500)
+    date: 2026-12-22
+    cost: 50 credits (3 previews 15, 3 refines 30, a rig 5)
+    items:
+      scrap_golem: { preview: 01a29b26-2de2-74c1-9f53-0840fe4d8d95, refine: 01a29b2c-a809-7658-ae67-968d694b87a2,
+                     rig: 01a29b2e-1834-7702-912f-ac5a9496613b }
+      cinder_crawler: { preview: 01a29b26-36ec-7556-ae63-88ffd0ef4ac4, refine: 01a29b2c-b130-75c4-84fa-e8f710e79844 }
+      sentry_turret: { preview: 01a29b26-3ff5-735f-b785-52fd5ad96f2c, refine: 01a29b2c-ba11-71fa-9bd1-f35a75f37813 }
+    shipped: data/models/{scrap_golem,cinder_crawler,sentry_turret}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py; the golem is its walking clip with skin)
+
 totals:
-  pixellab: 331 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, and 20 in 0.39 for a tile sheet and icons)
-  meshy: 345 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot)
-  derived: 0 (80 block tiles and 37 icons made locally; the decor sheet, 208-223, since 0.33)
+  pixellab: 390 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, and 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects)
+  meshy: 395 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret)
+  derived: 0 (80 block tiles and 43 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41)
 

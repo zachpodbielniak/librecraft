@@ -1,0 +1,75 @@
+#+title: Combat
+#+description: Fighting in librecraft: damage types, melee classes, armour, bows, firearms, the ammunition industry and sentry turrets
+#+categories: librecraft docs gameplay combat
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T20:00:00-0500
+#+updated: 2026-12-21T20:00:00-0500
+#+version: 0.41.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > Combat
+
+Combat since 0.41 is built on *damage types*. Every hit has a type, an amount and a *penetration*; armour and mob hides resist each type differently, and penetration eats into that resistance before it counts. A zombie is soft, so a cast-lead round or a sword is enough. A scrap golem is plated, so it takes armour-piercing rounds, explosives or a war hammer. Cheap ammunition is easy to make; the rounds that beat armour need long production chains.
+
+[[file:../../images/m34-range.png]]
+
+* Pages
+:PROPERTIES:
+:CUSTOM_ID: pages
+:END:
+| Page | What it covers |
+|------+----------------|
+| [[file:melee.org][Melee and armour]] | charge, the five weapon classes and their abilities, armour slots, the armour formula, shields, bleeding |
+| [[file:firearms.org][Bows and firearms]] | bows and crossbows, the eight guns, reloading, recoil, zoom, fouling and jams, noise, suppressors, brass |
+| [[file:ammunition.org][Ammunition]] | every round and what it does, the workshop machines and the production chains from lead ore to HEI |
+| [[file:turrets.org][Sentry turrets]] | the powered turret, its targets, its computer API, and the robot's =fire()= |
+
+* Damage types
+:PROPERTIES:
+:CUSTOM_ID: damage-types
+:END:
+| Type | Comes from |
+|------+------------|
+| slash | swords, axes, knives, a crawler's mandibles |
+| blunt | war hammers, tools, fists, a golem's fists, rubber batons |
+| pierce | spears, arrows, bolts, flechettes, a spider's bite |
+| ballistic | bullets and shot |
+| fire | fire arrows, incendiary rounds, dragon's breath, a wraith's touch, lava |
+| blast | explosions: TNT, explosive arrows, HEI |
+
+* The armour formula
+:PROPERTIES:
+:CUSTOM_ID: formula
+:END:
+A hit of /amount/ against armour value /A/ for its type (the sum of what the target wears, or its hide) with penetration /pen/ does
+
+#+begin_example
+amount × (1 − min(0.8, max(0, A × crush − pen) / 25))
+#+end_example
+
+where /crush/ is 0.5 for a war hammer and 1 otherwise. Armour never stops more than 80 % of a hit. A round whose penetration reaches the armour's value goes through it untouched.
+
+* Mob hides
+:PROPERTIES:
+:CUSTOM_ID: hides
+:END:
+| Mob | slash | blunt | pierce | ballistic | fire | blast | Where |
+|-----+-------+-------+--------+-----------+------+-------+-------|
+| zombie | 0 | 0 | 0 | 0 | 0 | 0 | the surface at night |
+| spider | 0 | 0 | 2 | 0 | 0 | 0 | the surface at night |
+| ash wraith | 2 | 0 | 0 | 4 | 18 | 0 | the Deep |
+| magma brute | 6 | 4 | 6 | 8 | 20 | 2 | the Deep |
+| scrap golem | 14 | 4 | 14 | 16 | 8 | 0 | the surface at night, rarely; drops steel and electronic scrap |
+| cinder crawler | 10 | 6 | 8 | 10 | 22 | 2 | the Deep; drops sulfur and ember dust |
+
+Monsters hear gunfire: a shot alerts every hostile mob within its gun's noise radius, and they walk to where it came from.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+| Option | Default | Meaning |
+|--------+---------+---------|
+| =server.combat.firearms= | true | false disables guns (bows and crossbows still work) |
+| =server.combat.fouling= | 1.0 | how fast barrels foul; 0 turns jams off |
+| =client.controls.keys.reload= | R | reload the held gun |
+| =client.controls.keys.zoom= | Z | look through a scope |

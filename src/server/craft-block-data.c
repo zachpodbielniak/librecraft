@@ -533,6 +533,8 @@ craft_region_block_changed(
 
 	/* a station, signal, points lever, mast or water tower (0.48) */
 	craft_railway_block_changed(self, region, x, y, z, old_id, new_id);
+	/* a reactor or corium dug out (0.49) */
+	craft_nuclear_block_changed(self, x, y, z, old_id);
 
 	/* a wire or a power device changed: the region's networks are found again */
 	if (craft_power_is_power_block(self, old_id) || craft_power_is_power_block(self, new_id))

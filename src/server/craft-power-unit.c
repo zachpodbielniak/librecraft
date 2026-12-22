@@ -148,6 +148,9 @@ fuel_energy(
 	/* compressed in the pipes: a millibucket of it burns like 0.9 mL of diesel */
 	if (g_strcmp0(fuel, "natural_gas") == 0)
 		return 36000.0;
+	/* (0.49) a reactor's steam: what boiling a mB of water took (craft-nuclear.c) */
+	if (g_strcmp0(fuel, "steam") == 0)
+		return 20000.0;
 	return 35000.0;
 }
 

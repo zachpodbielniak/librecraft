@@ -78,6 +78,8 @@ test_terrain(
 	guint16 basalt = lrg_voxel_block_registry_lookup(reg, "basalt");
 	guint16 ember = lrg_voxel_block_registry_lookup(reg, "ember_ore");
 	guint16 vent = lrg_voxel_block_registry_lookup(reg, "geothermal_vent");
+	guint16 uranium = lrg_voxel_block_registry_lookup(reg, "uranium_ore");
+	guint uranium_count = 0;
 	guint counts[8] = { 0 };   /* air, rock, lava, bedrock, basalt, ember, vent, other */
 	guint open_middle = 0;
 	guint open_edges = 0;
@@ -121,6 +123,12 @@ test_terrain(
 							/* lava only below it */
 							if (id == lava)
 								g_assert_cmpint(wy, <, 24);
+							/* pitchblende (0.49) only low down */
+							if (id == uranium)
+							{
+								uranium_count++;
+								g_assert_cmpint(wy, <, 64);
+							}
 							if (id == LRG_VOXEL_AIR && wy >= 50 && wy < 80)
 								open_middle++;
 							if (id == LRG_VOXEL_AIR && wy >= 100 && wy < 112)
@@ -133,6 +141,7 @@ test_terrain(
 	g_assert_cmpuint(counts[2], >, 1000);   /* lava seas */
 	g_assert_cmpuint(counts[4], >, 200);    /* columns */
 	g_assert_cmpuint(counts[5], >, 20);     /* ember ore */
+	g_assert_cmpuint(uranium_count, >, 5);  /* uranium ore (0.49) */
 	g_test_message("open between y 50 and 80: %.1f %%", open_middle * 100.0 / (128.0 * 128.0 * 30.0));
 	g_test_message("air %u rock %u lava %u bedrock %u basalt %u ember %u vent %u other %u", counts[0], counts[1],
 	               counts[2], counts[3], counts[4], counts[5], counts[6], counts[7]);

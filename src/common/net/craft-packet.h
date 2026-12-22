@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (21)
+#define CRAFT_PROTOCOL_VERSION (22)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -209,6 +209,10 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_TRAIN_USE: client → server `(uuy)`: a train's car was
  *   used: train, car, and how (0 use: get in, fuel it, show its load; 1
  *   sneaking: uncouple behind it; 2 hit: pick it up) (protocol 21)
+ * @CRAFT_PACKET_RADIATION: server → client `(ddb)`: the radiation where
+ *   the player is (mSv a minute), their dose (mSv) and whether a Geiger
+ *   counter is in hand, once a second while any of them matters
+ *   (protocol 22)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -281,6 +285,7 @@ typedef enum
 	CRAFT_PACKET_TRAIN_STATE,
 	CRAFT_PACKET_TRAIN_CONTROL,
 	CRAFT_PACKET_TRAIN_USE,
+	CRAFT_PACKET_RADIATION,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

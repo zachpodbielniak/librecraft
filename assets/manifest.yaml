@@ -13,6 +13,22 @@
 # job and a prompt.
 
 pixellab:
+  - name: nuclear-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 3a4d64e9-26d6-478e-89df-08ec74bdb60d
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/blocks/nuclear/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 384-399 (uranium ore, reactor, steam turbine, centrifuge, corium, lead, radiation sign, reinforced concrete; 0.49)
+
+  - name: nuclear-icons
+    tool: create_1_direction_object (32 px, sidescroller, 64-candidate pack, per-item descriptions)
+    job: af26c444-5dd0-42dc-bb46-6163735e16d3
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/items/frame_{329..336}.png (candidates 0-7)
+    shipped: data/textures/items.png icons 329-336 (raw uranium, crushed uranium, yellowcake, enriched uranium, fuel rod, spent fuel rod, Geiger counter, hazmat suit; 0.49)
+
   - name: railway-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: 74a47430-1a9c-4639-93e3-90e630219c95
@@ -451,6 +467,15 @@ pixellab:
       "loop files", 48 kHz Vorbis as delivered)
 
 meshy:
+  - name: nuclear-machines
+    tool: text_to_3d (smart-topology, meshy-t2.5) then refine, textures shrunk to 512 px by tools/craft-glb-texture.py
+    date: 2026-12-22
+    cost: 45 credits
+    tasks:
+      - { model: data/models/reactor_core.glb, preview: 01a29f09-c90c-73c1-babd-ce1311e8873e, refine: 01a29f11-1287-750f-9bb7-308b3f70d3f4 }
+      - { model: data/models/steam_turbine.glb, preview: 01a29f09-d342-702a-8942-6b79c74ab53c, refine: 01a29f11-211d-7797-a7b0-a51044e872ad }
+      - { model: data/models/centrifuge.glb, preview: 01a29f09-e45f-7139-ba80-7ad9d22addb6, refine: 01a29f11-2c38-70bf-b464-7cce04dea164 }
+
   - name: rolling-stock
     tool: text_to_3d (smart-topology, meshy-t2.5, 3000-6000 faces) then refine (textured), textures shrunk to 512 px by tools/craft-glb-texture.py
     date: 2026-12-22
@@ -634,6 +659,12 @@ meshy:
     shipped: data/models/trader_deep.glb (walking animation with skin, 512 px textures)
 
 derived:
+  - name: nuclear-sounds
+    tool: synthesized (Python standard library: a noise burst; a two-tone square klaxon), Vorbis mono
+    date: 2026-12-22
+    cost: none (PixelLab's sound service was down; nothing charged)
+    shipped: data/sounds/geiger_click.ogg, data/sounds/reactor_alarm.ogg (0.49)
+
   - name: block-tiles-decor
     tool: derived
     script: tools/craft-derive-textures.py

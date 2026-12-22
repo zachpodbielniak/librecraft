@@ -627,6 +627,17 @@ server:
     # Range 0 to 100. Default: 1.0.
     rate_scale: 1.0
 
+  # Nuclear power (0.49): reactors, meltdowns and radiation; see docs/gameplay/nuclear.org.
+  nuclear:
+
+    # What a reactor's core does at 1800 degrees: on (a steam explosion, the core left as radioactive corium), contained (only the corium) or off (it is held just below, its rods dropped in).
+    # Default: "on".
+    meltdowns: "on"
+
+    # Multiplies the radiation of reactors and corium: 0 turns radiation off.
+    # Range 0 to 100. Default: 1.0.
+    radiation_scale: 1.0
+
   # Railways (0.48): the railway's rules and every locomotive and car are in data/rolling-stock.yaml; see docs/gameplay/trains.org.
   trains:
 

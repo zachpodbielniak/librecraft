@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 48
+  tiles-y: 50
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1631,3 +1631,48 @@ blocks:
   - name: station_platform
     tiles: {top: 382, side: 368, bottom: 368}
     color: "#c8c8c8"
+  # ── nuclear power (0.49) ─────────────────────────────────────────────
+  # uranium ore (pitchblende): in the Deep's rock
+  - name: uranium_ore
+    tiles: {all: 384}
+    color: "#2f3b2a"
+    emission: 3
+  # a reactor: fuel rods in, control rods, water piped in, steam piped out (drawn as its vessel)
+  - name: reactor_core
+    tiles: {front: 385, side: 386, back: 386, top: 387, bottom: 386}
+    color: "#8a9199"
+    metallic: 0.7
+    facing: horizontal
+    facing-shift: 8
+  # a steam turbine: a generator that burns steam
+  - name: steam_turbine
+    tiles: {front: 396, side: 388, back: 388, top: 389, bottom: 388}
+    color: "#2e6b3a"
+    metallic: 0.6
+    facing: horizontal
+    facing-shift: 8
+  # a gas centrifuge: enriches uranium (a processing machine)
+  - name: centrifuge
+    tiles: {front: 397, side: 390, back: 390, top: 391, bottom: 390}
+    color: "#ecf0f1"
+    facing: horizontal
+    facing-shift: 8
+  # corium: what a melted core leaves; strongly radioactive
+  - name: corium
+    tiles: {all: 392}
+    color: "#3a1c14"
+    emission: 6
+  # lead: the best shielding
+  - name: lead_block
+    tiles: {all: 393}
+    color: "#4b5563"
+  - name: radiation_sign
+    tiles: {all: 394}
+    color: "#f1c40f"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 2, 0, 15, 14, 1]
+  - name: reinforced_concrete
+    tiles: {all: 395}
+    color: "#9aa0a6"

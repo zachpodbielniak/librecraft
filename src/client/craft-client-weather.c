@@ -474,3 +474,62 @@ craft_client_weather_describe(
 	                       lrg_voxel_weather_fx_get_exposure(self->weather_fx) * 100.0,
 	                       lrg_voxel_weather_fx_is_sheltered(self->weather_fx) ? ", sheltered" : "");
 }
+
+/* ── radiation (0.49) ────────────────────────────────────────────────── */
+
+/**
+ * craft_client_radiation_frame: (skip)
+ * @self: a client
+ * @dt: seconds since the last frame
+ *
+ * A Geiger counter in hand clicks, faster the more radiation there is (a
+ * random wait, as a real one counts).
+ */
+void
+craft_client_radiation_frame(
+	CraftClient *self,
+	gdouble      dt
+){
+	gdouble per_second;
+
+	if (!self->rad_geiger)
+		return;
+	/* a few background counts a second, then the field's */
+	per_second = MIN(40.0, 0.3 + self->rad_rate * 4.0);
+	self->rad_click -= dt;
+	if (self->rad_click > 0.0)
+		return;
+	self->rad_click = -log(MAX(1e-6, g_random_double())) / per_second;
+	craft_client_audio_play_named(self, "geiger_click", self->pos, 0.9 + 0.2 * g_random_double());
+}
+
+/**
+ * craft_client_radiation_hud: (skip)
+ * @self: a client drawing its HUD
+ * @scale: the GUI scale
+ *
+ * The Geiger counter's reading, and sickness when the dose is high.
+ */
+void
+craft_client_radiation_hud(
+	CraftClient *self,
+	gint         scale
+){
+	const gchar *line = NULL;
+	Color c = { 200, 240, 140, 255 };
+	gint fs = 9 * scale;
+
+	if (self->rad_geiger)
+		line = TextFormat("Geiger counter: %.2f mSv/min, dose %.0f mSv", self->rad_rate, self->rad_dose);
+	if (self->rad_dose >= 100.0)
+	{
+		line = TextFormat("%s (dose %.0f mSv%s)", self->rad_dose >= 300.0 ? "Severe radiation sickness" : "Radiation sickness",
+		                  self->rad_dose, self->rad_geiger ? TextFormat(", %.2f mSv/min", self->rad_rate) : "");
+		c = (Color){ 240, 120, 100, 255 };
+	}
+	if (line == NULL)
+		return;
+	DrawText(line, 9 * scale, self->height - 54 * scale + 1, fs, (Color){ 0, 0, 0, 160 });
+	DrawText(line, 8 * scale, self->height - 54 * scale, fs, c);
+}
+

@@ -126,6 +126,10 @@ struct _CraftSession
 	guint             train_car;     /* its car */
 	guint             train_seat;    /* the seat (0 in a locomotive: the driver's) */
 	gboolean          train_driving;
+	gdouble           rad_dose;      /* mSv taken in (0.49, craft-nuclear.c) */
+	gdouble           rad_rate;      /* mSv a minute, the last second */
+	guint             rad_ticks;
+	gboolean          rad_told;
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */
@@ -178,6 +182,7 @@ typedef struct _CraftProgress CraftProgress;
 typedef struct _CraftSpills CraftSpills;   /* craft-spills.c (0.46) */
 typedef struct _CraftPollution CraftPollution;   /* craft-pollution.c (0.47) */
 typedef struct _CraftRailway CraftRailway;       /* craft-railway.c, craft-train.c (0.48) */
+typedef struct _CraftNuclear CraftNuclear;       /* craft-nuclear.c (0.49) */
 
 struct _CraftTickRegion
 {
@@ -297,6 +302,7 @@ struct _CraftServer
 	CraftSpills            *spills;       /* (owned) oil on the ground (0.46, craft-spills.c; its own lock) */
 	CraftPollution         *pollution;    /* (owned) the air (0.47, craft-pollution.c; its own lock) */
 	CraftRailway           *railway;      /* (owned) track and trains (0.48, craft-railway.c; its own lock) */
+	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
 	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
 	{
@@ -798,6 +804,27 @@ void         craft_progression_command       (CraftServer       *self,
                                               gint               argc,
                                               gchar            **argv);
 void         craft_progression_save          (CraftServer       *self);
+/* craft-nuclear.c (0.49): reactors, radiation */
+void         craft_nuclear_init              (CraftServer       *self);
+void         craft_nuclear_free              (CraftServer       *self);
+void         craft_nuclear_global_tick       (CraftServer       *self);
+void         craft_nuclear_session_tick      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gdouble      craft_nuclear_dose_rate         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *at);
+void         craft_nuclear_command           (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              gint               argc,
+                                              gchar            **argv);
+void         craft_nuclear_block_changed     (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id);
+
 /* craft-railway.c, craft-train.c (0.48): track and trains */
 gboolean     craft_railway_init              (CraftServer       *self,
                                               GError           **error);

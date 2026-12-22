@@ -626,6 +626,9 @@ reset_session(
 	self->dimension_shown = -1;
 	self->sky_palette = -1;
 	self->air_level = 0.0;
+	self->rad_rate = 0.0;
+	self->rad_dose = 0.0;
+	self->rad_geiger = FALSE;
 	self->smog_shown = 0.0f;
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
@@ -1564,6 +1567,11 @@ pump_packets(
 		case CRAFT_PACKET_WIRES:
 			craft_client_wires_packet(self, body);
 			break;
+		case CRAFT_PACKET_RADIATION:
+			g_variant_get(body, "(ddb)", &self->rad_rate, &self->rad_dose, &self->rad_geiger);
+			if (!isfinite(self->rad_rate) || !isfinite(self->rad_dose))
+				self->rad_rate = self->rad_dose = 0.0;
+			break;
 		case CRAFT_PACKET_RAILWAY:
 		case CRAFT_PACKET_RAIL_SIGNALS:
 		case CRAFT_PACKET_TRAINS:
@@ -2033,6 +2041,7 @@ draw_world(
 	craft_client_splash_frame(self, eye, day);
 	craft_client_weather_frame(self, eye, day);
 	craft_client_smog_frame(self, GetFrameTime());
+	craft_client_radiation_frame(self, GetFrameTime());
 	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, eye[0], eye[1], eye[2], 12, 1.6f);
 	/* beams (0.33): light towers, floodlights and work lights as spot lights */
 	craft_client_floodlights_frame(self, eye);

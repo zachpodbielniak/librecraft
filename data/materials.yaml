@@ -266,3 +266,12 @@ materials:
   catenary_mast: { hardness: 3.0, tool: pickaxe, resistance: 6 }
   water_tower: { hardness: 2.0, tool: axe, resistance: 3 }
   station_platform: { hardness: 1.5, tool: pickaxe, resistance: 6 }
+  # nuclear power (0.49)
+  uranium_ore: { hardness: 4.0, tool: pickaxe, tier: 3, resistance: 6, drops: [{ item: raw_uranium }] }
+  reactor_core: { hardness: 8, tool: pickaxe, tier: 3, resistance: 40 }
+  steam_turbine: { hardness: 4, tool: pickaxe, resistance: 8 }
+  centrifuge: { hardness: 3, tool: pickaxe, resistance: 6 }
+  corium: { hardness: 20, tool: pickaxe, tier: 3, resistance: 60, drops: none }
+  lead_block: { hardness: 3, tool: pickaxe, resistance: 8 }
+  radiation_sign: { hardness: 0.5, tool: pickaxe, resistance: 1 }
+  reinforced_concrete: { hardness: 6, tool: pickaxe, tier: 2, resistance: 60 }

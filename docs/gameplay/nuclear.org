@@ -1,0 +1,119 @@
+#+title: Nuclear power
+#+description: Uranium from the Deep, the fuel chain (crushing, leaching, enrichment in a centrifuge), the reactor (fuel rods, control rods, water in, steam out), steam turbines, the automatic SCRAM, meltdowns and corium, radiation, shielding, dose and sickness, the Geiger counter and hazmat suit, computer control
+#+categories: librecraft docs gameplay power nuclear
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T15:00:00-0500
+#+updated: 2026-12-22T15:00:00-0500
+#+version: 0.49.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Nuclear power
+
+Uranium is found deep in the Deep.  Crushed, leached and enriched it becomes fuel rods; in a reactor they make heat, which boils the water piped in, and the steam drives steam turbines on the power grid: megawatts with no smoke.  Leave a reactor without water, or pull its control rods out and switch off its safety, and its core heats until it melts down: a steam explosion, and corium that poisons everything around it with radiation for as long as it lies there.
+
+[[file:../images/m42-plant.png]]
+
+* The fuel
+:PROPERTIES:
+:CUSTOM_ID: fuel
+:END:
+| Step | Where | What |
+|------+-------+------|
+| uranium ore | the Deep, below y 64 (chunks generated from 0.49 on) | a tier 3 pickaxe; drops raw uranium (pitchblende) |
+| crushing | ore crusher | raw uranium → 2 crushed uranium (6 s) |
+| leaching | chemical reactor | 4 crushed uranium and a nitric acid canister → 2 yellowcake (20 s) |
+| enrichment | gas centrifuge (25 kW, 480 V) | 4 yellowcake → enriched uranium (60 s) |
+| fuel rod | crafting table | 3 enriched uranium in a steel case (six steel) |
+
+A fuel rod lasts an hour at full power; then it is a *spent fuel rod* (take it out of the reactor).
+
+* The reactor
+:PROPERTIES:
+:CUSTOM_ID: reactor
+:END:
+A reactor (lead, steel, pipes and a circuit board) holds nine fuel rods.  Its window shows the core's temperature and heat, its control rods and its water, and has buttons: rods out 10 %, rods in 10 %, SCRAM, and the automatic SCRAM on or off.
+
+- *Control rods* go from 0 % in (pulled out: full power) to 100 % (all in: nothing; a new reactor's rods are all in).  Each fuel rod makes half a megawatt of heat with the rods out, less as they go in (by the 1.5th power of what is out).  The power follows the rods over a few seconds.
+- *Heat* warms the core 10 °C a second for every megawatt nothing takes away.
+- *Water*, piped in (16 000 mB inside), boils once the core is over 100 °C, as fast as the core's heat over 100 °C drives it: the hotter the core, the more steam.  Boiling a mB of water takes 20 kJ.
+- *Steam* goes out by pipe to whatever burns it.  No water, or nowhere for the steam to go, and nothing cools the core.
+
+| Core | What happens |
+|------+--------------|
+| over 700 °C | the alarm sounds |
+| 900 °C | the *automatic SCRAM* drops every rod in (unless switched off); the core cools |
+| 1800 °C | *meltdown* |
+
+* Steam turbines
+:PROPERTIES:
+:CUSTOM_ID: turbine
+:END:
+A steam turbine is a generator (480 V, up to 400 kW, 90 % efficient) whose fuel is steam: pipe the reactor's steam to it and wire it to the grid like any generator.  A rod's half megawatt drives about one turbine at full output.  A reactor and its turbines make no smoke ([[file:pollution.org][pollution]]).
+
+* Meltdown
+:PROPERTIES:
+:CUSTOM_ID: meltdown
+:END:
+At 1800 °C the core melts down (=server.nuclear.meltdowns=):
+- =on= (the default): a steam explosion blows the reactor and what is around it apart, and the core and the block under it are left as *corium*;
+- =contained=: only the corium (no explosion);
+- =off=: the core is held just below, its rods dropped in.
+
+Corium cannot be mined in survival short of a tier 3 pickaxe and twenty seconds a block, drops nothing, and is fiercely radioactive.
+
+[[file:../images/m42-meltdown.png]]
+
+* Radiation
+:PROPERTIES:
+:CUSTOM_ID: radiation
+:END:
+A working reactor gives off radiation by its power (200 mSv a minute at a block for every megawatt), corium 800.  It falls off with the square of the distance (nothing past 48 blocks) and through what stands between:
+
+| Between | Lets through |
+|---------+--------------|
+| lead | 5 % |
+| concrete, reinforced concrete, stone bricks | 30 % |
+| water | 50 % |
+| any other solid block | 70 % |
+
+Build a reactor into a concrete or lead room.  A *hazmat suit* (worn as a chest piece) lets a tenth through.
+
+A player's *dose* (mSv) builds up with the radiation and fades half a mSv a minute.  Above 100 mSv a player has radiation sickness (a hit point every five seconds); above 300, severe sickness (two).  A *Geiger counter* in hand clicks faster the more there is, and shows the rate and your dose; the sickness shows anyway.  =server.nuclear.radiation_scale= multiplies every source (0: no radiation).
+
+* Computers
+:PROPERTIES:
+:CUSTOM_ID: peripheral
+:END:
+A reactor beside a computer is the peripheral =reactor=: =getTemp()=, =getPower()= (MW of heat), =getRods()=, =setRods(n)= (0-100, % in), =getWater()=, =getSteam()= (mB a second boiling), =scram()=.  A controller holding the core at 400 °C:
+
+#+begin_src lua
+local r = peripheral.find("reactor")
+local target, kp, ki, sum = 400, 0.15, 0.002, 0
+while true do
+  local err = r.getTemp() - target
+  sum = math.max(-2000, math.min(2000, sum + err))
+  r.setRods(math.max(0, math.min(100, 50 + kp * err + ki * sum)))
+  if r.getWater() < 1000 then r.scram() end
+  sleep(0.5)
+end
+#+end_src
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+=/reactor X Y Z= shows a reactor's state; operators may also =rods N=, =water N= (adds water) and =auto on|off=.
+
+* Making it
+:PROPERTIES:
+:CUSTOM_ID: research
+:END:
+Research *Nuclear power* (the robotics era, after Heavy industry and Computing; samples: 4 raw uranium and 8 lead ingots) for the centrifuge, yellowcake, enriched uranium, fuel rods, the reactor, the steam turbine, the Geiger counter, the hazmat suit and reinforced concrete.  The lead block (nine lead ingots), the radiation sign and uranium ore's mining need nothing.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/server/craft-nuclear.c=: the reactor block entity (a fluid handler taking water; its rods, heat, boiling and steam pushed by pipe; rod wear in the stack's data word; the alarm; the SCRAM; the meltdown queued for the global tick), corium (a block entity that registers its radiation while loaded), the sources' table (its own lock; a source not renewed for 60 ticks goes), every player's dose rate once a second (the blocks between read by the player's region), sickness, the RADIATION packet (protocol 22), =/reactor=.
+- The steam turbine is a generator in =data/power.yaml= burning the fluid =steam= (=craft-power-unit.c= gives it 20 kJ a mB); the centrifuge is a processing machine (=data/processing.yaml=).
+- Uranium ore: =data/worldgen/deep.yaml= =uranium-ore=, placed by a hash of its own in =craft-deep.c= so the Deep's other ores stay where they were.  No world format change: reactors keep their state in =blockdata/=; radiation sources are found again as chunks load.
+- Tests: =tests/test-nuclear.c= (rods out with no water: it heats, the automatic SCRAM drops the rods and it cools; no SCRAM: a meltdown leaves corium, whose radiation reaches a player, builds a dose and is cut to under a fifth by a lead wall, and a Geiger counter in hand says so; water in, rods partly out: steam through a pipe runs a turbine that powers a centrifuge), =/deep/terrain= (uranium ore below y 64).

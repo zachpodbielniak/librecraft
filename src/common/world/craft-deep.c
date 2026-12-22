@@ -16,7 +16,8 @@
  *   columns    in one square of `column-cell` blocks in so many a basalt
  *              column stands from floor to roof.
  *   floors     open air over rock: ash where a 2D noise is high.
- *   ores       ember ore and sulfur ore scattered through the rock.
+ *   ores       ember ore and sulfur ore scattered through the rock;
+ *              uranium ore (0.49) below y 64.
  *   vents      one geothermal vent in so many squares of `vent-cell`, on
  *              the highest floor above the lava in its column: the only
  *              place a geothermal generator works.
@@ -50,6 +51,7 @@ struct _CraftDeep
 	gfloat  ash;
 	gfloat  ember;
 	gfloat  sulfur;
+	gfloat  uranium;
 	gint    vent_cell;
 	gfloat  vent_chance;
 	gint    camp_cell;
@@ -62,6 +64,7 @@ struct _CraftDeep
 	guint16 b_lava;
 	guint16 b_ember;
 	guint16 b_sulfur;
+	guint16 b_uranium;
 	guint16 b_vent;
 	guint16 b_bricks;
 	guint16 b_stall;
@@ -137,6 +140,7 @@ craft_deep_new(
 	self->ash = (gfloat)CLAMP(num(m, "ash-patches", 0.25), -1.0, 1.0);
 	self->ember = (gfloat)CLAMP(num(m, "ember-ore", 0.006), 0.0, 0.2);
 	self->sulfur = (gfloat)CLAMP(num(m, "sulfur-ore", 0.009), 0.0, 0.2);
+	self->uranium = (gfloat)CLAMP(num(m, "uranium-ore", 0.0), 0.0, 0.2);
 	self->vent_cell = (gint)CLAMP(num(m, "vent-cell", 20), 4, 256);
 	self->vent_chance = (gfloat)CLAMP(num(m, "vent-chance", 0.55), 0.0, 1.0);
 	self->b_bedrock = lrg_voxel_block_registry_lookup(registry, "bedrock");
@@ -146,6 +150,7 @@ craft_deep_new(
 	self->b_lava = lrg_voxel_block_registry_lookup(registry, "lava");
 	self->b_ember = lrg_voxel_block_registry_lookup(registry, "ember_ore");
 	self->b_sulfur = lrg_voxel_block_registry_lookup(registry, "sulfur_ore");
+	self->b_uranium = lrg_voxel_block_registry_lookup(registry, "uranium_ore");
 	self->b_vent = lrg_voxel_block_registry_lookup(registry, "geothermal_vent");
 	self->camp_cell = (gint)CLAMP(num(m, "camp-cell", 160), 32, 4096);
 	self->camp_chance = (gfloat)CLAMP(num(m, "camp-chance", 0.4), 0.0, 1.0);
@@ -494,6 +499,12 @@ craft_deep_generate(
 						id = self->b_ember;
 					else if (r < self->ember + self->sulfur && self->b_sulfur != LRG_VOXEL_AIR)
 						id = self->b_sulfur;
+					/* (0.49) pitchblende, low down, by a hash of its own so the
+					 * other ores stay where they were: only chunks not yet
+					 * generated gain it, and nothing about the rock changes */
+					if (id == self->b_rock && y < 64 && self->b_uranium != LRG_VOXEL_AIR &&
+					    unit(self, x, y, z, 0x235u) < self->uranium)
+						id = self->b_uranium;
 				}
 				else if (y < self->lava_level)
 					id = self->b_lava;     /* state 0: full and still */

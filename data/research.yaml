@@ -94,6 +94,9 @@ nodes:
       unlocks: [computer, disk_drive, floppy_disk, monitor, advanced_monitor, radio, radio_relay, network_cable, pocket_computer] }
   - { id: robotics, name: "Robotics", era: robotics, requires: [computing, machining], samples: { circuit_board: 8, electric_motor: 4 }, seconds: 240,
       unlocks: [servo_motor, robot_chassis, worker_robot, robot_dock, scanner_module, weapon_module, sentry_turret] }
+  - { id: nuclear, name: "Nuclear power", era: robotics, requires: [industry, computing], samples: { raw_uranium: 4, lead_ingot: 8 }, seconds: 300,
+      unlocks: [centrifuge, yellowcake, enriched_uranium, fuel_rod, reactor_core, steam_turbine, geiger_counter, hazmat_suit,
+                reinforced_concrete] }
 
   # ── the Deep ───────────────────────────────────────────────────────────
   - { id: deep, name: "The Deep", era: deep, requires: [steel, powder], samples: { obsidian: 8, ember_crystal: 2 }, seconds: 120,

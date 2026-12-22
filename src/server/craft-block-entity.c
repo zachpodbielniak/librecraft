@@ -812,6 +812,11 @@ craft_block_entity_new_for_block(
 		return craft_sprinkler_new();
 	if (g_strcmp0(block, "sentry_turret") == 0)
 		return craft_turret_new(items);
+	/* nuclear power (0.49) */
+	if (g_strcmp0(block, "reactor_core") == 0)
+		return craft_reactor_new(items);
+	if (g_strcmp0(block, "corium") == 0)
+		return craft_corium_new();
 	/* railways (0.48) */
 	if (g_strcmp0(block, "train_station") == 0)
 		return craft_train_station_new();

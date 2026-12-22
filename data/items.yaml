@@ -369,3 +369,12 @@ items:
   - { name: flatcar, kind: material, stack: 1, color: "#7b5a3c", icon: 326 }
   - { name: passenger_coach, kind: material, stack: 1, color: "#1e5631", icon: 327 }
   - { name: caboose, kind: material, stack: 1, color: "#c0392b", icon: 328 }
+  # nuclear power (0.49)
+  - { name: raw_uranium, kind: material, color: "#2f3b2a", icon: 329 }
+  - { name: crushed_uranium, kind: material, color: "#4a4a4a", icon: 330 }
+  - { name: yellowcake, kind: material, color: "#f1c40f", icon: 331 }
+  - { name: enriched_uranium, kind: material, color: "#2ecc71", icon: 332 }
+  - { name: fuel_rod, kind: material, stack: 1, color: "#27ae60", icon: 333 }
+  - { name: spent_fuel_rod, kind: material, stack: 1, color: "#34495e", icon: 334 }
+  - { name: geiger_counter, kind: material, stack: 1, color: "#f1c40f", icon: 335 }
+  - { name: hazmat_suit, kind: material, stack: 1, color: "#f1c40f", icon: 336 }

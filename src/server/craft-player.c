@@ -2199,6 +2199,8 @@ craft_player_tick(
 	craft_vehicles_session_tick(self, region, s);
 	/* trains (0.48): a rider in their seat, the trains near them, a train's way */
 	craft_railway_session_tick(self, region, s);
+	/* radiation (0.49): the dose, sickness, the Geiger counter */
+	craft_nuclear_session_tick(self, region, s);
 	/* a pocket computer runs while its player carries it (0.39) */
 	craft_pocket_session_tick(self, region, s);
 	/* reloads and bleeding (0.41) */

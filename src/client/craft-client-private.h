@@ -142,7 +142,7 @@ typedef struct
 } CraftClientMob;
 
 /* a machine drawn as a model instead of a cube (craft-client-machines.c) */
-#define CRAFT_CLIENT_N_MACHINES (6)
+#define CRAFT_CLIENT_N_MACHINES (9)
 
 typedef struct
 {
@@ -325,6 +325,11 @@ struct _CraftClient
 	gdouble                 train_dash[6];   /* speed, throttle, brake, fuel, water, power */
 	gchar                  *train_status;    /* (owned) (nullable) */
 	gboolean                train_engine_on;
+	/* radiation (0.49, craft-client-weather.c) */
+	gdouble                 rad_rate;        /* mSv a minute where we stand */
+	gdouble                 rad_dose;        /* mSv taken */
+	gboolean                rad_geiger;      /* a Geiger counter in hand */
+	gdouble                 rad_click;       /* seconds to the next click */
 	GHashTable             *monitors;        /* (nullable) monitor walls by their corner (craft-client-monitors.c, 0.39) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
 	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
@@ -748,6 +753,10 @@ gboolean craft_client_trains_aim        (CraftClient *self,
                                          guint       *car);
 gchar   *craft_client_trains_hud        (CraftClient *self);
 
+void     craft_client_radiation_frame   (CraftClient *self,
+                                         gdouble      dt);
+void     craft_client_radiation_hud     (CraftClient *self,
+                                         gint         scale);
 void     craft_client_smog_frame        (CraftClient *self,
                                          gdouble      dt);
 void     craft_client_smog_hud          (CraftClient *self,

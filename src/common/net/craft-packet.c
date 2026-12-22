@@ -86,6 +86,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_STATE, "train-state"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_CONTROL, "train-control"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_USE, "train-use"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RADIATION, "radiation"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -157,7 +158,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(uuub)",        /* TRAIN_RIDE */
 	"(dddddds)",     /* TRAIN_STATE */
 	"(uddyb)",       /* TRAIN_CONTROL */
-	"(uuy)"          /* TRAIN_USE */
+	"(uuy)",         /* TRAIN_USE */
+	"(ddb)"          /* RADIATION */
 };
 
 #define FLAG_ZLIB (1u << 0)

@@ -94,6 +94,8 @@ armour:
   - { item: aramid_vest, slot: chest, slash: 2, blunt: 2, pierce: 5, ballistic: 12, fire: 1, blast: 4 }
   # ceramic plates stop rifle rounds, and crack after a few: little durability
   - { item: plate_carrier, slot: chest, slash: 3, blunt: 4, pierce: 6, ballistic: 20, fire: 1, blast: 6 }
+  # 0.49: a hazmat suit: little against blows, a tenth of radiation through (craft-nuclear.c)
+  - { item: hazmat_suit, slot: chest, slash: 1, blunt: 1, pierce: 1, ballistic: 1, fire: 4, blast: 2 }
   - { item: wooden_shield, slot: offhand, block: 0.6 }
   - { item: iron_shield, slot: offhand, block: 0.75 }
   - { item: steel_shield, slot: offhand, block: 0.85, ballistic: 4 }

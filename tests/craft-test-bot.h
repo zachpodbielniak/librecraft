@@ -62,6 +62,10 @@ typedef struct
 	gboolean         train_driving;
 	gdouble          train_speed;     /* the last TRAIN_STATE's speed */
 	guint            train_states;
+	gdouble          rad_rate;        /* the last RADIATION (0.49) */
+	gdouble          rad_dose;
+	gboolean         rad_geiger;
+	guint            rad_packets;
 	gdouble          container_cook;
 	GVariant        *container_props;
 	guint            weathers;        /* WEATHER packets */
@@ -334,6 +338,10 @@ bot_pump(
 				b->trains_packets++;
 				break;
 			}
+		case CRAFT_PACKET_RADIATION:
+			g_variant_get(body, "(ddb)", &b->rad_rate, &b->rad_dose, &b->rad_geiger);
+			b->rad_packets++;
+			break;
 		case CRAFT_PACKET_TRAIN_RIDE:
 			{
 				guint car;

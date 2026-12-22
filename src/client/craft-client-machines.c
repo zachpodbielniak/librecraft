@@ -48,6 +48,10 @@ static const MachineArt machine_art[CRAFT_CLIENT_N_MACHINES] = {
 	{ "work_light",           "work_light.glb", 0.0f, 0.85f, FALSE },
 	/* 0.41: the sentry turret on its mount */
 	{ "sentry_turret",        "sentry_turret.glb", 0.0f, 0.90f, FALSE },
+	/* 0.49: nuclear power */
+	{ "reactor_core",         "reactor_core.glb",  0.0f, 1.00f, FALSE },
+	{ "steam_turbine",        "steam_turbine.glb", 0.0f, 1.00f, FALSE },
+	{ "centrifuge",           "centrifuge.glb",    0.0f, 0.95f, FALSE },
 };
 
 /* blocks tracked for sounds only (their cube stays) */

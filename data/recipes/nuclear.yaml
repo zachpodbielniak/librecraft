@@ -1,0 +1,12 @@
+# Nuclear power (0.49; docs/gameplay/nuclear.org).
+recipes:
+  - { type: shaped, pattern: ["SUS", "SUS", "SUS"], key: { S: steel_ingot, U: enriched_uranium }, result: fuel_rod }
+  - { type: shaped, pattern: ["LPL", "RCR", "LPL"], key: { L: lead_block, P: pipe, R: steel_block, C: circuit_board }, result: reactor_core }
+  - { type: shaped, pattern: ["SPS", "TMT", "SSS"], key: { S: steel_ingot, P: pipe, T: turbine_blade, M: electric_motor }, result: steam_turbine }
+  - { type: shaped, pattern: ["SMS", "SPS", "SCS"], key: { S: steel_ingot, M: electric_motor, P: pipe, C: circuit_board }, result: centrifuge }
+  - { type: shapeless, ingredients: [lead_ingot, lead_ingot, lead_ingot, lead_ingot, lead_ingot, lead_ingot, lead_ingot, lead_ingot, lead_ingot], result: lead_block }
+  - { type: shapeless, ingredients: [lead_block], result: lead_ingot, count: 9 }
+  - { type: shaped, pattern: ["CIC", "ICI", "CIC"], key: { C: concrete, I: steel_ingot }, result: reinforced_concrete, count: 4 }
+  - { type: shaped, pattern: ["GCG", "ILI"], key: { G: glass, C: circuit_board, I: iron_ingot, L: lead_ingot }, result: geiger_counter }
+  - { type: shaped, pattern: ["RGR", "RCR", "R R"], key: { R: rubber, G: glass, C: cloth }, result: hazmat_suit }
+  - { type: shapeless, ingredients: [iron_ingot, yellowcake], result: radiation_sign, count: 4 }

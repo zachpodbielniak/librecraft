@@ -1,0 +1,77 @@
+#+title: Gamepads, the Steam Deck and the Steam Frame
+#+description: Playing with a controller: every family libregnum knows, the default buttons, the sticks, rebinding, rumble, the Steam Deck and Steam Frame presets, and what a pad cannot do yet
+#+categories: librecraft docs gameplay controls
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T17:00:00-0500
+#+updated: 2026-12-22T17:00:00-0500
+#+version: 0.51.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Gamepads
+
+Plug in (or pair) a controller and play: the game finds it, says in the chat what it is and which buttons do what (by the controller's own names: A, Cross, B...), and from then on it works alongside the keyboard and mouse.
+
+* Controllers
+:PROPERTIES:
+:CUSTOM_ID: families
+:END:
+Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2), DualShock 4, DualSense and DualSense Edge, Switch Pro (and Joy-Con pairs), Valve's Steam Controller, the Steam Deck's own controls and the Steam Frame's controllers; anything else works as a generic (Xbox-style) pad.  Buttons are bound by *position*, so the bottom face button always jumps; the chat and the train dashboard name it as the controller does (A, Cross, or on a Switch Pro B).
+
+* Default buttons
+:PROPERTIES:
+:CUSTOM_ID: defaults
+:END:
+| Control | Does | Xbox | PlayStation |
+|---------+------+------+-------------|
+| left stick | walk (gently, or past half way as the keys) | | |
+| right stick | look (faster the further it is pushed) | | |
+| bottom face | jump; brake (a train) | A | Cross |
+| right face | sneak; get out | B | Circle |
+| left face | reload; change direction (a train) | X | Square |
+| top face | inventory | Y | Triangle |
+| right trigger | attack, dig, fire | RT | R2 |
+| left trigger | use, place, aim | LT | L2 |
+| bumpers | hotbar back and forward | LB, RB | L1, R1 |
+| left stick click | sprint; the horn (a train) | LS | L3 |
+| right stick click | look through a scope | RS | R3 |
+| d-pad up, down, left, right | chat, drop, the tech tree, the recipe book | | |
+| view | the recipe tracker | View | Create |
+| menu | pause | Menu | Options |
+
+Driving a train, the throttle is forward and back on the left stick.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+Under =client.controls.pad= (see [[file:../configuration/options.org][options]]):
+- =enabled=, =look_speed= (degrees a second, 160), =deadzone= (0.15), =invert_y=, =rumble=;
+- one row per action (=jump=, =sneak=, =sprint=, =attack=, =use=, =pick_block=, =inventory=, =drop=, =chat=, =reload=, =zoom=, =research=, =recipe_book=, =tracker=, =train_reverse=, =horn=), each a *role*: =face-south=, =face-east=, =face-west=, =face-north=, =trigger-left=, =trigger-right=, =page-previous=, =page-next=, =stick-left-click=, =stick-right-click=, =dpad-up=, =dpad-down=, =dpad-left=, =dpad-right=, =view=, =menu=, or empty for none.
+- =preset=: =auto=, =deck=, =frame= or =none= (below).
+
+* Rumble
+:PROPERTIES:
+:CUSTOM_ID: rumble
+:END:
+The pad shakes when you are hurt (by how hard), when an explosion goes off near you, and while you drive a train with the throttle open (a hum).  Force feedback goes through the system's event device (libregnum's =LrgControllerRumble=); a pad without it, or one the system will not open, is left alone.
+
+* Steam Deck and Steam Frame
+:PROPERTIES:
+:CUSTOM_ID: steam
+:END:
+Through Steam Input the Deck's and the Frame's own controls look like an Xbox pad.  With =preset= =auto= the game knows the machine and names the buttons as the Deck or the Frame does; =deck= or =frame= forces it.  The Deck's trackpads act as the mouse through Steam Input (menus, the computer terminal).  On the Steam Frame the game runs as a flat window on the headset with the Frame's controllers: there is no stereo VR mode (libregnum has no OpenXR).
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: later
+:END:
+- Menus, windows and the recipe book are worked with the mouse (or a trackpad); there is no d-pad focus on them yet.
+- There is no on-screen keyboard: chat, signs and the computer terminal need a keyboard.
+- There is no controls screen in the game: bindings are set in the configuration file.
+- No radial menus.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/client/craft-client-pad.c=: the first gamepad.  An =LrgControllerMonitor= finds its family; each action's role resolves through =lrg_controller_preset_lookup()= to the family's button or stick direction; =craft_client_key_down()= and =craft_client_key_pressed()= (every action the keyboard drives) are true for the pad's button too, so nothing else in the client needed to change for buttons.  Sticks, the hotbar bumpers and the menu button are read beside them.  Names come from =lrg_controller_get_button_glyph()=.
+- Tests: =tests/client/test-pad.c= drives an =LrgInputMock=: no pad; an Xbox Series pad (A jumps, the triggers attack, its description); a DualSense (the same positions, its own names); a Switch Pro (the bottom button jumps and is called B); the sticks and the dead zone; rebinding from the configuration and at run time, the bumpers, the menu button; the Deck and Frame presets; unplugging.

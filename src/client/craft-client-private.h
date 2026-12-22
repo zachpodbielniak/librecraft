@@ -92,6 +92,9 @@ typedef enum
 	CRAFT_N_KEYS
 } CraftKey;
 
+/* the first gamepad (craft-client-pad.c, 0.51) */
+typedef struct _CraftPad CraftPad;
+
 typedef struct
 {
 	guint   id;
@@ -325,6 +328,7 @@ struct _CraftClient
 	gdouble                 train_dash[6];   /* speed, throttle, brake, fuel, water, power */
 	gchar                  *train_status;    /* (owned) (nullable) */
 	gboolean                train_engine_on;
+	CraftPad               *pad;             /* (owned) (nullable) the first gamepad (0.51, craft-client-pad.c) */
 	/* radiation (0.49, craft-client-weather.c) */
 	gdouble                 rad_rate;        /* mSv a minute where we stand */
 	gdouble                 rad_dose;        /* mSv taken */
@@ -734,6 +738,34 @@ void     craft_client_recipes_fill      (CraftClient            *self,
 void     craft_client_recipes_save_tracked (CraftClient *self);
 void     craft_client_recipes_load_tracked (CraftClient *self);
 /* craft-client-weather.c: smog (0.47) */
+/* craft-client-pad.c (0.51): gamepads */
+CraftPad    *craft_pad_new                 (LrgInput    *input,
+                                            CraftConfig *config);
+void         craft_pad_free                (CraftPad    *self);
+void         craft_pad_set_role            (CraftPad    *self,
+                                            CraftKey     key,
+                                            const gchar *role);
+gboolean     craft_pad_poll                (CraftPad    *self);
+gboolean     craft_pad_connected           (CraftPad    *self);
+LrgControllerFamily craft_pad_family       (CraftPad    *self);
+gboolean     craft_pad_down                (CraftPad    *self,
+                                            CraftKey     key);
+gboolean     craft_pad_pressed             (CraftPad    *self,
+                                            CraftKey     key);
+void         craft_pad_stick               (CraftPad    *self,
+                                            gboolean     right,
+                                            gdouble     *x,
+                                            gdouble     *y);
+gint         craft_pad_hotbar              (CraftPad    *self);
+gboolean     craft_pad_menu_pressed        (CraftPad    *self);
+const gchar *craft_pad_glyph               (CraftPad    *self,
+                                            CraftKey     key);
+void         craft_pad_rumble              (CraftPad    *self,
+                                            gdouble      strong,
+                                            gdouble      weak,
+                                            guint        ms);
+gchar       *craft_pad_describe            (CraftPad    *self);
+
 /* craft-client-trains.c (0.48) */
 void     craft_client_trains_init       (CraftClient *self);
 void     craft_client_trains_shutdown   (CraftClient *self);

@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.50.0
+#+version: 0.51.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -107,6 +107,33 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.tracker= (string, default =J=) :: Show or hide the recipe tracker's sidebar while playing (0.45).
 - =client.controls.keys.train_reverse= (string, default =X=) :: Driving a train: change direction (standing still) (0.48).
 - =client.controls.keys.horn= (string, default =H=) :: Driving a train: sound the horn (or whistle) while held (0.48).
+
+*** =client.controls.pad=
+
+Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; empty: none). See docs/gameplay/controllers.org.
+
+- =client.controls.pad.enabled= (boolean, default =true=) :: Read the first gamepad.
+- =client.controls.pad.preset= (string, default =auto=) :: auto (a Steam Deck's or Steam Frame's own controls are labelled as theirs), deck, frame or none.
+- =client.controls.pad.look_speed= (number, 10 to 720, default =160=) :: Degrees a second the right stick turns the view, pushed all the way.
+- =client.controls.pad.deadzone= (number, 0 to 0.9, default =0.15=) :: How far a stick moves before it counts.
+- =client.controls.pad.invert_y= (boolean, default =false=) :: Push the right stick up to look down.
+- =client.controls.pad.rumble= (boolean, default =true=) :: Shake the pad when hurt, in explosions, firing, and driving a train.
+- =client.controls.pad.jump= (string, default =face-south=) :: Jump.
+- =client.controls.pad.sneak= (string, default =face-east=) :: Sneak; out of a vehicle or train.
+- =client.controls.pad.sprint= (string, default =stick-left-click=) :: Sprint.
+- =client.controls.pad.attack= (string, default =trigger-right=) :: Attack, dig, fire.
+- =client.controls.pad.use= (string, default =trigger-left=) :: Use, place, aim a gun.
+- =client.controls.pad.pick_block= (string, default =""=) :: Creative: pick the block aimed at (none by default).
+- =client.controls.pad.inventory= (string, default =face-north=) :: The inventory.
+- =client.controls.pad.drop= (string, default =dpad-down=) :: Drop the held item.
+- =client.controls.pad.chat= (string, default =dpad-up=) :: Open the chat.
+- =client.controls.pad.reload= (string, default =face-west=) :: Reload the held gun.
+- =client.controls.pad.zoom= (string, default =stick-right-click=) :: Look through a scope.
+- =client.controls.pad.research= (string, default =dpad-left=) :: The tech tree.
+- =client.controls.pad.recipe_book= (string, default =dpad-right=) :: The recipe book.
+- =client.controls.pad.tracker= (string, default =view=) :: The recipe tracker's sidebar.
+- =client.controls.pad.train_reverse= (string, default =face-west=) :: Driving a train: change direction.
+- =client.controls.pad.horn= (string, default =stick-left-click=) :: Driving a train: the horn.
 
 ** =client.recipes=
 

@@ -1109,6 +1109,9 @@ craft_client_trains_update(
 		self->train_brake = brake;
 	}
 
+	/* (0.51) a driven engine hums in the pad */
+	if (self->train_throttle > 0.05 && craft_config_get_boolean(self->config, "client.controls.pad.rumble") && now - self->train_sent < SEND_EVERY)
+		craft_pad_rumble(self->pad, 0.0, 0.15 + 0.25 * self->train_throttle, 150);
 	/* the engine: louder with the throttle, higher with speed */
 	if (rs->sound != NULL)
 	{
@@ -1117,6 +1120,17 @@ craft_client_trains_update(
 		self->train_engine_on = TRUE;
 	}
 	return TRUE;
+}
+
+/* a key's pad button name, "?" without one */
+static const gchar *
+glyph_or(
+	CraftClient *self,
+	CraftKey     key
+){
+	const gchar *g = craft_pad_glyph(self->pad, key);
+
+	return (g != NULL) ? g : "?";
 }
 
 /**
@@ -1156,7 +1170,11 @@ craft_client_trains_hud(
 	}
 	if (self->train_status != NULL && *self->train_status != '\0')
 		g_string_append_printf(out, "  (%s)", self->train_status);
-	if (self->train_driving)
+	if (self->train_driving && craft_pad_connected(self->pad))
+		g_string_append_printf(out, "\nleft stick throttle   %s brake   %s direction   %s horn   %s get out",
+		                       glyph_or(self, CRAFT_KEY_JUMP), glyph_or(self, CRAFT_KEY_TRAIN_REVERSE),
+		                       glyph_or(self, CRAFT_KEY_HORN), glyph_or(self, CRAFT_KEY_SNEAK));
+	else if (self->train_driving)
 		g_string_append(out, "\nW/S throttle   Space brake   X direction   H horn   Shift get out");
 	else
 		g_string_append(out, "\nShift get out");

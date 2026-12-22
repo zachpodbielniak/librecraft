@@ -191,6 +191,9 @@ craft_client_key_down(
 ){
 	gint code = self->keys[key];
 
+	/* (0.51) or its gamepad button */
+	if (craft_pad_down(self->pad, key))
+		return TRUE;
 	if (code >= MOUSE_BASE)
 		return IsMouseButtonDown(code - MOUSE_BASE);
 	return code >= 0 && IsKeyDown(code);
@@ -210,6 +213,8 @@ craft_client_key_pressed(
 ){
 	gint code = self->keys[key];
 
+	if (craft_pad_pressed(self->pad, key))
+		return TRUE;
 	if (code >= MOUSE_BASE)
 		return IsMouseButtonPressed(code - MOUSE_BASE);
 	return code >= 0 && IsKeyPressed(code);
@@ -308,6 +313,20 @@ move_player(
 		if (craft_client_key_down(self, CRAFT_KEY_BACK)) { wx -= fx; wz -= fz; }
 		if (craft_client_key_down(self, CRAFT_KEY_LEFT)) { wx += fz; wz -= fx; }
 		if (craft_client_key_down(self, CRAFT_KEY_RIGHT)) { wx -= fz; wz += fx; }
+		/* (0.51) the left stick, as far as it is pushed */
+		if (craft_pad_connected(self->pad))
+		{
+			gdouble sx;
+			gdouble sy;
+
+			craft_pad_stick(self->pad, FALSE, &sx, &sy);
+			if (fabs(sx) < 0.5 && fabs(sy) < 0.5)
+			{
+				/* the keys above took half pushes and more: here the gentle ones */
+				wx += fx * -sy - fz * sx;
+				wz += fz * -sy + fx * sx;
+			}
+		}
 
 		/* creative: double tap jump to start or stop flying */
 		if (craft_client_key_pressed(self, CRAFT_KEY_JUMP) && self->mode == CRAFT_GAME_MODE_CREATIVE)
@@ -743,6 +762,9 @@ interact(
 		}
 	}
 	wheel = GetMouseWheelMove();
+	/* (0.51) the bumpers step through the hotbar */
+	if (craft_pad_hotbar(self->pad) != 0)
+		wheel = (gfloat)-craft_pad_hotbar(self->pad);
 	if (wheel < 0.0f)
 		craft_client_set_selected(self, (self->selected + 1) % CRAFT_HOTBAR_SIZE);
 	else if (wheel > 0.0f)
@@ -885,6 +907,13 @@ craft_client_update_player(
 	 * falls nor drifts, and no movement piles up in the paused server's
 	 * inbox (twenty a second would trip its flood limit on resuming).
 	 */
+	/* (0.51) a gamepad appearing or going, said in the chat with its buttons */
+	if (craft_pad_poll(self->pad))
+	{
+		g_autofree gchar *pad = craft_pad_describe(self->pad);
+
+		craft_client_add_chat(self, pad != NULL ? pad : "Gamepad disconnected");
+	}
 	if (craft_client_world_paused(self))
 		return;
 	if (self->cursor_locked && self->look_settle > 0)
@@ -900,6 +929,22 @@ craft_client_update_player(
 
 		self->yaw -= md.x * 0.12 * self->sensitivity;
 		self->pitch += (self->invert_y ? md.y : -md.y) * 0.12 * self->sensitivity;
+		self->pitch = CLAMP(self->pitch, -89.9, 89.9);
+		self->yaw = fmod(self->yaw + 360.0, 360.0);
+	}
+	/* (0.51) the right stick looks, faster the further it is pushed */
+	if (craft_pad_connected(self->pad) && !self->paused && !self->chat_open && !self->inventory_open && !self->research_open &&
+	    !self->view_forced)
+	{
+		gdouble rx;
+		gdouble ry;
+		gdouble speed = craft_config_get_double(self->config, "client.controls.pad.look_speed");
+		gboolean invert = craft_config_get_boolean(self->config, "client.controls.pad.invert_y");
+
+		craft_pad_stick(self->pad, TRUE, &rx, &ry);
+		/* a gentle curve: fine aim near the middle, quick turns at the edge */
+		self->yaw -= rx * fabs(rx) * speed * MIN(dt, 0.1);
+		self->pitch += (invert ? ry * fabs(ry) : -ry * fabs(ry)) * speed * MIN(dt, 0.1);
 		self->pitch = CLAMP(self->pitch, -89.9, 89.9);
 		self->yaw = fmod(self->yaw + 360.0, 360.0);
 	}

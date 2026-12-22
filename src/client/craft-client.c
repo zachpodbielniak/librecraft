@@ -1722,8 +1722,15 @@ pump_packets(
 				break;
 			}
 		case CRAFT_PACKET_HEALTH:
-			g_variant_get(body, "(ddbd)", &self->health, &self->food, &self->dead, &self->air);
-			break;
+			{
+				gdouble was = self->health;
+
+				g_variant_get(body, "(ddbd)", &self->health, &self->food, &self->dead, &self->air);
+				/* (0.51) a hit shakes the pad, by how hard */
+				if (self->health < was && craft_config_get_boolean(self->config, "client.controls.pad.rumble"))
+					craft_pad_rumble(self->pad, MIN(1.0, (was - self->health) / 8.0), 0.4, 200);
+				break;
+			}
 		case CRAFT_PACKET_ENTITY_ADD:
 			{
 				CraftClientEntity *e = g_new0(CraftClientEntity, 1);
@@ -1808,8 +1815,15 @@ pump_packets(
 				gdouble power;
 
 				g_variant_get(body, "(dddd)", &pos[0], &pos[1], &pos[2], &power);
-				(void)power;
 				craft_client_audio_play(self, CRAFT_SOUND_EXPLOSION, pos);
+				/* (0.51) an explosion near shakes the pad */
+				if (craft_config_get_boolean(self->config, "client.controls.pad.rumble") && isfinite(power))
+				{
+					gdouble d = sqrt((pos[0] - self->pos[0]) * (pos[0] - self->pos[0]) + (pos[2] - self->pos[2]) * (pos[2] - self->pos[2]));
+
+					if (d < power * 6.0)
+						craft_pad_rumble(self->pad, 1.0 - d / (power * 6.0), 0.6, 450);
+				}
 				self->shake = 0.35;
 				break;
 			}
@@ -2203,7 +2217,7 @@ handle_global_keys(
 	/* paused, the pause menu takes the keys (Escape goes back a screen) */
 	if (self->paused)
 		return;
-	if (IsKeyPressed(KEY_ESCAPE))
+	if (IsKeyPressed(KEY_ESCAPE) || craft_pad_menu_pressed(self->pad))
 	{
 		self->paused = TRUE;
 		craft_client_menu_open(self, CRAFT_MENU_PAUSE);
@@ -2636,6 +2650,9 @@ craft_client_run(
 	craft_client_weather_init(self);
 	craft_client_vehicles_init(self);
 	craft_client_trains_init(self);
+	/* the first gamepad (0.51) */
+	if (craft_config_get_boolean(self->config, "client.controls.pad.enabled"))
+		self->pad = craft_pad_new(LRG_INPUT(lrg_input_gamepad_new()), self->config);
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);
@@ -2737,6 +2754,7 @@ craft_client_run(
 	craft_client_weather_shutdown(self);
 	craft_client_vehicles_shutdown(self);
 	craft_client_trains_shutdown(self);
+	g_clear_pointer(&self->pad, craft_pad_free);
 	craft_client_splash_shutdown(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);

@@ -274,6 +274,97 @@ client:
       # Default: "H".
       horn: "H"
 
+    # Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; empty: none). See docs/gameplay/controllers.org.
+    pad:
+
+      # Read the first gamepad.
+      # true or false. Default: true.
+      enabled: true
+
+      # auto (a Steam Deck's or Steam Frame's own controls are labelled as theirs), deck, frame or none.
+      # Default: "auto".
+      preset: "auto"
+
+      # Degrees a second the right stick turns the view, pushed all the way.
+      # Range 10 to 720. Default: 160.
+      look_speed: 160
+
+      # How far a stick moves before it counts.
+      # Range 0 to 0.9. Default: 0.15.
+      deadzone: 0.15
+
+      # Push the right stick up to look down.
+      # true or false. Default: false.
+      invert_y: false
+
+      # Shake the pad when hurt, in explosions, firing, and driving a train.
+      # true or false. Default: true.
+      rumble: true
+
+      # Jump.
+      # Default: "face-south".
+      jump: "face-south"
+
+      # Sneak; out of a vehicle or train.
+      # Default: "face-east".
+      sneak: "face-east"
+
+      # Sprint.
+      # Default: "stick-left-click".
+      sprint: "stick-left-click"
+
+      # Attack, dig, fire.
+      # Default: "trigger-right".
+      attack: "trigger-right"
+
+      # Use, place, aim a gun.
+      # Default: "trigger-left".
+      use: "trigger-left"
+
+      # Creative: pick the block aimed at (none by default).
+      # Default: "".
+      pick_block: ""
+
+      # The inventory.
+      # Default: "face-north".
+      inventory: "face-north"
+
+      # Drop the held item.
+      # Default: "dpad-down".
+      drop: "dpad-down"
+
+      # Open the chat.
+      # Default: "dpad-up".
+      chat: "dpad-up"
+
+      # Reload the held gun.
+      # Default: "face-west".
+      reload: "face-west"
+
+      # Look through a scope.
+      # Default: "stick-right-click".
+      zoom: "stick-right-click"
+
+      # The tech tree.
+      # Default: "dpad-left".
+      research: "dpad-left"
+
+      # The recipe book.
+      # Default: "dpad-right".
+      recipe_book: "dpad-right"
+
+      # The recipe tracker's sidebar.
+      # Default: "view".
+      tracker: "view"
+
+      # Driving a train: change direction.
+      # Default: "face-west".
+      train_reverse: "face-west"
+
+      # Driving a train: the horn.
+      # Default: "stick-left-click".
+      horn: "stick-left-click"
+
   # The recipe book (B) and the recipe tracker (0.45).
   recipes:
 

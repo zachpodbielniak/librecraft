@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (16)
+#define CRAFT_PROTOCOL_VERSION (19)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -174,6 +174,13 @@ G_BEGIN_DECLS
  *   mode (off, player, team), the tech tree nodes the player (or their
  *   team) has researched, and the one just researched ("" for none: a
  *   toast) (protocol 18)
+ * @CRAFT_PACKET_RECIPES: server → client `((a(ussuuasa(su)a(su)ddss)a{sas}a{s(ss)}))`:
+ *   the recipe book's index, sent once at login (craft_recipe_index_serialize)
+ *   (protocol 19)
+ * @CRAFT_PACKET_RECIPE_FILL: client → server `(asb)`: fill the crafting
+ *   grid for a recipe: its cells row by row (an item name or "" for
+ *   empty, grid size squared), and %TRUE to fill as many times as the
+ *   inventory allows (protocol 19)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -236,6 +243,8 @@ typedef enum
 	CRAFT_PACKET_RELOAD,
 	CRAFT_PACKET_CLAIMS,
 	CRAFT_PACKET_RESEARCH,
+	CRAFT_PACKET_RECIPES,
+	CRAFT_PACKET_RECIPE_FILL,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

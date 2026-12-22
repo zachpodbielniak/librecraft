@@ -283,6 +283,169 @@ take_output(
 	recompute_output(self, s);
 }
 
+/* how many plain stacks of @item (unworn, no stack data) the inventory holds:
+ * Fill grid never moves a worn tool or a gun with rounds in it */
+static guint
+count_plain(
+	CraftInventory *inv,
+	guint16         item
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < craft_inventory_get_size(inv); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(inv, i);
+
+		if (st->item == item && st->damage == 0 && st->data == 0)
+			n += st->count;
+	}
+	return n;
+}
+
+/* takes @count plain @item out of the inventory (the caller counted first) */
+static void
+take_plain(
+	CraftInventory *inv,
+	guint16         item,
+	guint           count
+){
+	guint i;
+
+	for (i = 0; i < craft_inventory_get_size(inv) && count > 0; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(inv, i);
+		guint take;
+
+		if (st.item != item || st.damage != 0 || st.data != 0 || st.count == 0)
+			continue;
+		take = MIN(count, (guint)st.count);
+		st.count = (guint16)(st.count - take);
+		count -= take;
+		if (st.count == 0)
+			craft_item_stack_clear(&st);
+		craft_inventory_set(inv, i, &st);
+	}
+}
+
+/**
+ * craft_player_fill_grid: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player with its inventory or a crafting table open
+ * @cells: (array length=n): item names row by row ("" for empty)
+ * @n: how many: the grid's size squared
+ * @all: %TRUE to fill as many runs as the inventory allows
+ *
+ * The recipe book's Fill grid (#CRAFT_PACKET_RECIPE_FILL, 0.45).  The
+ * client is not trusted: the cells must make a recipe in the server's
+ * book, every item comes out of the player's own inventory (plain stacks
+ * only), and nothing moves unless one whole run fits.  What was in the
+ * grid goes back to the inventory first.
+ *
+ * Returns: %TRUE when the grid was filled
+ */
+gboolean
+craft_player_fill_grid(
+	CraftServer         *self,
+	CraftTickRegion     *region,
+	CraftSession        *s,
+	const gchar * const *cells,
+	guint                n,
+	gboolean             all
+){
+	CraftItemStack trial[9];
+	guint16 ids[9];
+	guint16 kinds[9];
+	guint per[9];
+	guint n_kinds = 0;
+	guint runs = 64;
+	guint i;
+	guint k;
+
+	/* 1. the shape: as big as the open grid, items that exist */
+	memset(trial, 0, sizeof trial);
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || n != s->grid_size * s->grid_size || n > 9)
+		return FALSE;
+	for (i = 0; i < n; i++)
+	{
+		memset(&trial[i], 0, sizeof trial[i]);
+		ids[i] = CRAFT_ITEM_NONE;
+		if (cells[i] == NULL || cells[i][0] == '\0')
+			continue;
+		if (strlen(cells[i]) > 64)
+			return FALSE;
+		ids[i] = craft_item_registry_lookup(self->items, cells[i]);
+		if (ids[i] == CRAFT_ITEM_NONE)
+			return FALSE;
+		trial[i].item = ids[i];
+		trial[i].count = 1;
+	}
+	/* 2. it must be a recipe (and one the player may craft) */
+	if (craft_recipe_book_find(self->recipes, trial, s->grid_size) == NULL)
+		return FALSE;
+	/* 3. what one run takes, by item */
+	for (i = 0; i < n; i++)
+	{
+		if (ids[i] == CRAFT_ITEM_NONE)
+			continue;
+		for (k = 0; k < n_kinds && kinds[k] != ids[i]; k++)
+			;
+		if (k == n_kinds)
+		{
+			kinds[n_kinds] = ids[i];
+			per[n_kinds++] = 0;
+		}
+		per[k]++;
+	}
+	/* 4. the grid back first, so its items count too */
+	for (i = 0; i < 9; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(s->grid, i);
+
+		if (craft_item_stack_is_empty(&st))
+			continue;
+		craft_inventory_set(s->grid, i, NULL);
+		give_or_drop(self, region, s, &st);
+	}
+	/* 5. how many runs fit: by what the player has and by stack sizes */
+	for (k = 0; k < n_kinds; k++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(self->items, kinds[k]);
+
+		runs = MIN(runs, count_plain(s->inventory, kinds[k]) / per[k]);
+		if (def != NULL)
+			runs = MIN(runs, MAX(def->max_stack, 1u));
+	}
+	if (!all)
+		runs = MIN(runs, 1u);
+	if (runs == 0)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+		                                             "You do not have everything for that recipe yet."));
+		recompute_output(self, s);
+		s->inv_dirty = TRUE;
+		return FALSE;
+	}
+	/* 6. move them */
+	for (k = 0; k < n_kinds; k++)
+		take_plain(s->inventory, kinds[k], per[k] * runs);
+	for (i = 0; i < n; i++)
+	{
+		CraftItemStack st;
+
+		if (ids[i] == CRAFT_ITEM_NONE)
+			continue;
+		memset(&st, 0, sizeof st);
+		st.item = ids[i];
+		st.count = (guint16)runs;
+		craft_inventory_set(s->grid, i, &st);
+	}
+	recompute_output(self, s);
+	s->inv_dirty = TRUE;
+	return TRUE;
+}
+
 /**
  * craft_player_return_grid: (skip)
  * @self: the server
@@ -1794,6 +1957,19 @@ craft_player_handle(
 			g_variant_get(body, "(&s&s)", &kind, &value);
 			if (be != NULL && CRAFT_IS_COMPUTER(be) && !s->dead)
 				craft_computer_input(CRAFT_COMPUTER(be), kind, value);
+			return TRUE;
+		}
+	case CRAFT_PACKET_RECIPE_FILL:
+		{
+			/* the recipe book's Fill grid (0.45): checked by craft_player_fill_grid */
+			g_autofree const gchar **cells = NULL;
+			gboolean all;
+			gsize n;
+
+			g_variant_get(body, "(^a&sb)", &cells, &all);
+			n = cells != NULL ? g_strv_length((gchar **)cells) : 0;
+			if (n <= 9)
+				craft_player_fill_grid(self, region, s, cells, (guint)n, all);
 			return TRUE;
 		}
 	case CRAFT_PACKET_CONTAINER_ACTION:

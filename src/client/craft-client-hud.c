@@ -195,6 +195,27 @@ draw_icon(
 	}
 }
 
+/**
+ * craft_client_draw_stack_icon: (skip)
+ * @self: the client
+ * @st: a stack
+ * @x: left
+ * @y: top
+ * @size: the square's side
+ *
+ * An item's icon as the inventory draws it (the recipe book uses it).
+ */
+void
+craft_client_draw_stack_icon(
+	CraftClient          *self,
+	const CraftItemStack *st,
+	gint                  x,
+	gint                  y,
+	gint                  size
+){
+	draw_icon(self, st, x, y, size, gui_scale(self));
+}
+
 static void
 draw_hotbar(
 	CraftClient *self,
@@ -1368,12 +1389,15 @@ craft_client_draw_hud(
 	if (craft_config_get_boolean(self->config, "client.graphics.show_fps") && !self->debug)
 		draw_text_shadow(TextFormat("%d fps", GetFPS()), 4 * scale, 4 * scale, 9 * scale, RAYWHITE);
 	craft_client_emit_draw_hud(self, scale);
-	if (self->inventory_open)
+	/* the book covers the inventory: its clicks are the book's */
+	if (self->inventory_open && !self->book_open)
 		craft_client_draw_inventory(self);
 	/* a boss's health (0.44) */
 	craft_client_boss_bar(self, scale);
 	/* the tech tree and research toasts (0.44) */
 	craft_client_research_draw(self, scale);
+	/* the recipe book, the tracker's sidebar and its toasts (0.45) */
+	craft_client_recipes_draw(self, scale);
 	if (self->shake > 0.0)
 		DrawRectangle(0, 0, self->width, self->height, (Color){ 255, 240, 200, (guint8)(self->shake / 0.35 * 120) });
 	if (self->dead)

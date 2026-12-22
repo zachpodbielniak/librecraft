@@ -232,6 +232,90 @@ test_crafting(
 	g_assert_cmpuint(bot_count(b, ITEM("stick")), ==, 2);
 }
 
+/* the recipe book's Fill grid (0.45): the server moves the player's own
+ * items into the grid for a real recipe, refuses anything else, and with
+ * "all" fills as many runs as the inventory has */
+static void
+recipe_fill(
+	Bot                 *b,
+	const gchar * const *cells,
+	gboolean             all
+){
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RECIPE_FILL, "(^asb)", cells, all));
+}
+
+static void
+test_recipe_fill(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 log = ITEM("oak_log");
+	guint16 planks = ITEM("oak_planks");
+	const gchar *planks_cells[] = { "oak_log", "", "", "", NULL };
+	const gchar *dirt_cells[] = { "dirt", "", "", "", NULL };
+	const gchar *nine[] = { "oak_log", "", "", "", "", "", "", "", "", NULL };
+	const gchar *pick[] = { "cobblestone", "cobblestone", "cobblestone", "", "stick", "", "", "stick", "", NULL };
+
+	(void)data;
+	command(w, "/give Hero oak_log 3");
+	BOT_WAIT(b, bot_count(b, log) == 3);
+	/* one run: a log into the grid, four planks on offer */
+	recipe_fill(b, planks_cells, FALSE);
+	BOT_WAIT(b, b->grid[0].item == log && b->grid[0].count == 1 && b->output.item == planks);
+	g_assert_cmpuint(bot_count(b, log), ==, 2);
+	/* all: what is in the grid comes back first, then every log goes in */
+	recipe_fill(b, planks_cells, TRUE);
+	BOT_WAIT(b, b->grid[0].count == 3);
+	g_assert_cmpuint(bot_count(b, log), ==, 0);
+	/* not a recipe, and nine cells for a 2 x 2 grid: refused, nothing moves */
+	command(w, "/give Hero dirt 4");
+	BOT_WAIT(b, bot_count(b, ITEM("dirt")) == 4);
+	recipe_fill(b, dirt_cells, FALSE);
+	recipe_fill(b, nine, FALSE);
+	bot_pump(b, 100);
+	g_assert_cmpuint(b->grid[0].item, ==, log);
+	g_assert_cmpuint(b->grid[0].count, ==, 3);
+	g_assert_cmpuint(bot_count(b, ITEM("dirt")), ==, 4);
+	/* a 3 x 3 recipe needs a table: refused in the inventory's grid */
+	command(w, "/give Hero cobblestone 6");
+	command(w, "/give Hero stick 4");
+	BOT_WAIT(b, bot_count(b, ITEM("stick")) == 4);
+	recipe_fill(b, pick, FALSE);
+	bot_pump(b, 100);
+	g_assert_cmpuint(bot_count(b, ITEM("cobblestone")), ==, 6);
+	/* at a crafting table it fills; two runs with all */
+	{
+		gint x = w->x + 2;
+		guint i;
+
+		command(w, "/give Hero crafting_table 1");
+		BOT_WAIT(b, bot_count(b, ITEM("crafting_table")) == 1);
+		for (i = 0; i < 9; i++)
+			if (b->inv[i].item == ITEM("crafting_table"))
+				bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", x, 65, w->z, ITEM("crafting_table")));
+		BOT_WAIT(b, bot_block(b, x, 65, w->z) == (gint)ITEM("crafting_table"));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 65, w->z));
+		BOT_WAIT(b, b->grid_size == 3);
+	}
+	/* the logs left in the old grid went back to the inventory when it closed */
+	recipe_fill(b, pick, TRUE);
+	BOT_WAIT(b, b->output.item == ITEM("stone_pickaxe"));
+	g_assert_cmpuint(b->grid[0].count, ==, 2);
+	g_assert_cmpuint(b->grid[4].count, ==, 2);
+	g_assert_cmpuint(bot_count(b, ITEM("cobblestone")), ==, 0);
+	g_assert_cmpuint(bot_count(b, ITEM("stick")), ==, 0);
+	/* short of something: a message, and the grid goes back to the inventory */
+	{
+		const gchar *torch[] = { "coal", "", "", "stick", "", "", "", "", "", NULL };
+
+		recipe_fill(b, torch, FALSE);
+		BOT_WAIT(b, bot_chat_contains(b, "do not have everything"));
+		BOT_WAIT(b, craft_item_stack_is_empty(&b->grid[0]) && bot_count(b, ITEM("cobblestone")) == 6);
+	}
+}
+
 static gboolean
 has_item_entity(
 	Bot     *b,
@@ -4189,6 +4273,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/survival/dig-and-place", World, NULL, world_setup, test_dig_and_place, world_teardown);
 	g_test_add("/survival/crafting", World, NULL, world_setup, test_crafting, world_teardown);
+	g_test_add("/survival/recipe-fill", World, NULL, world_setup, test_recipe_fill, world_teardown);
 	g_test_add("/survival/mobs", World, NULL, world_setup, test_mobs, world_teardown);
 	g_test_add("/survival/peaceful", World, NULL, world_setup, test_peaceful, world_teardown);
 	g_test_add("/survival/death", World, NULL, world_setup, test_death, world_teardown);

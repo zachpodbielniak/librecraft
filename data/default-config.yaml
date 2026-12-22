@@ -258,6 +258,21 @@ client:
       # Default: "K".
       research: "K"
 
+      # Open the recipe book: search every item, see how it is made and what it is for (0.45).
+      # Default: "B".
+      recipe_book: "B"
+
+      # Show or hide the recipe tracker's sidebar while playing (0.45).
+      # Default: "J".
+      tracker: "J"
+
+  # The recipe book (B) and the recipe tracker (0.45).
+  recipes:
+
+    # Show the recipe tracker's goals (what to gather, what to make next) at the side of the screen while playing (0.45).
+    # true or false. Default: true.
+    hud_tracker: true
+
   # Joining servers.
   multiplayer:
 

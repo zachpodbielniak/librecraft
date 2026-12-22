@@ -88,6 +88,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 | Farming and animals: six new crops, farmland with water, fertility and salt, sprinklers and greenhouses, cows, pigs, sheep and chickens that breed and follow food, leashes, a kitchen, food saturation, ethanol and biodiesel | done (0.42) |
 | Land claims: claim stakes, budgets, roles and flags protecting builds, chests, animals and robots' work; claims on the portal's map, a page to manage your own, and an admin section with an audit log | done (0.43) |
 | Progression: a tech tree from bronze to orbit researched at desks (alone or in teams), a tech tree screen, the Cinder Colossus boss, a rocket and launch pad, satellites that give gps and radio everywhere, and a leaderboard on the portal | done (0.44) |
+| The recipe book (B): search every item, every way it is made and what it is for, click through ingredients, fill the crafting grid, and a tracker that works a goal down to raw materials and the steps in order; a Recipes page on the portal | done (0.45) |
 
 * Quick start
 :PROPERTIES:

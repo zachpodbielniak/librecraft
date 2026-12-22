@@ -194,6 +194,10 @@ craft_client_finalize(
 	g_clear_object(&self->combat);
 	craft_client_claims_free(self);
 	craft_client_research_free(self);
+	craft_client_recipes_shutdown(self);
+	g_clear_pointer(&self->pending_book_item, g_free);
+	g_clear_pointer(&self->pending_book_query, g_free);
+	g_clear_pointer(&self->pending_track, g_strfreev);
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_pointer(&self->machines, g_hash_table_unref);
@@ -308,6 +312,7 @@ craft_client_init(
 	self->chat = g_ptr_array_new_with_free_func(chat_line_free);
 	self->pending_commands = g_ptr_array_new_with_free_func(g_free);
 	self->chat_input = g_string_new(NULL);
+	craft_client_recipes_init(self);
 	self->min_y = -256;
 	self->max_y = 511;
 	self->state = CRAFT_CLIENT_CONNECTING;
@@ -587,6 +592,9 @@ reset_session(
 ){
 	CraftDecodedChunk *d;
 
+	/* the recipe book's index and goals belong to the world being left
+	 * (the goals were saved as they changed) */
+	craft_client_recipes_free(self);
 	g_cancellable_cancel(self->cancellable);
 	g_clear_object(&self->cancellable);
 	self->cancellable = g_cancellable_new();
@@ -1015,6 +1023,33 @@ craft_client_set_research_open(
 ){
 	g_return_if_fail(CRAFT_IS_CLIENT(self));
 	self->research_open = open ? TRUE : FALSE;
+}
+
+/**
+ * craft_client_show_recipes:
+ * @self: a client
+ * @item: (nullable): an item for the recipe book to open on
+ * @query: (nullable): text for its search box
+ * @track: (nullable) (array zero-terminated=1): items to track (one each)
+ *
+ * Opens the recipe book once the server's recipes arrive (scripted
+ * screenshots use it, 0.45).  With only @track the book stays shut and
+ * the tracker's sidebar shows them.
+ */
+void
+craft_client_show_recipes(
+	CraftClient         *self,
+	const gchar         *item,
+	const gchar         *query,
+	const gchar * const *track
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	g_free(self->pending_book_item);
+	self->pending_book_item = g_strdup(item);
+	g_free(self->pending_book_query);
+	self->pending_book_query = g_strdup(query);
+	g_strfreev(self->pending_track);
+	self->pending_track = g_strdupv((gchar **)track);
 }
 
 /* ── packets from the server ─────────────────────────────────────────── */
@@ -1503,6 +1538,9 @@ pump_packets(
 			break;
 		case CRAFT_PACKET_RESEARCH:
 			craft_client_research_packet(self, body);
+			break;
+		case CRAFT_PACKET_RECIPES:
+			craft_client_recipes_packet(self, body);
 			break;
 		case CRAFT_PACKET_CLAIMS:
 			craft_client_claims_packet(self, body);
@@ -2077,6 +2115,12 @@ handle_global_keys(
 		craft_client_computer_input(self);
 		return;
 	}
+	/* the recipe book (0.45): it takes every key while open */
+	if (self->book_open)
+	{
+		craft_client_recipes_input(self);
+		return;
+	}
 	/* the tech tree (0.44): the research key or Escape closes it */
 	if (self->research_open)
 	{
@@ -2086,6 +2130,12 @@ handle_global_keys(
 	}
 	if (self->inventory_open)
 	{
+		/* the book over the player's own grid or a crafting table */
+		if (craft_client_key_pressed(self, CRAFT_KEY_RECIPE_BOOK) && self->container_kind == NULL && !self->dead)
+		{
+			craft_client_recipes_open(self, NULL);
+			return;
+		}
 		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) || self->dead)
 		{
 			self->inventory_open = FALSE;
@@ -2117,6 +2167,13 @@ handle_global_keys(
 		self->inventory_open = TRUE;
 	if (craft_client_key_pressed(self, CRAFT_KEY_RESEARCH) && !self->dead && self->research != NULL)
 		self->research_open = TRUE;
+	if (craft_client_key_pressed(self, CRAFT_KEY_RECIPE_BOOK) && !self->dead)
+		craft_client_recipes_open(self, NULL);
+	if (craft_client_key_pressed(self, CRAFT_KEY_TRACKER))
+	{
+		self->tracker_hud = !self->tracker_hud;
+		craft_config_set_boolean(self->config, "client.recipes.hud_tracker", self->tracker_hud, NULL);
+	}
 	if (craft_client_key_pressed(self, CRAFT_KEY_DEBUG))
 		self->debug = !self->debug;
 	if (craft_client_key_pressed(self, CRAFT_KEY_FULLSCREEN))
@@ -2153,7 +2210,7 @@ update_cursor(
 	CraftClient *self
 ){
 	gboolean want = (self->state == CRAFT_CLIENT_PLAYING && !self->paused && !self->chat_open && !self->view_forced &&
-	                 !self->inventory_open && !self->research_open && !self->dead);
+	                 !self->inventory_open && !self->research_open && !self->book_open && !self->dead);
 
 	if (want && !self->cursor_locked)
 	{

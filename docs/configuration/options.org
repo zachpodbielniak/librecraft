@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.44.0
+#+version: 0.45.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -103,6 +103,14 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.reload= (string, default =R=) :: Reload the held gun, or clear its jam (0.41).
 - =client.controls.keys.zoom= (string, default =Z=) :: Look through a scoped gun's scope while held (0.41).
 - =client.controls.keys.research= (string, default =K=) :: Open the tech tree (0.44).
+- =client.controls.keys.recipe_book= (string, default =B=) :: Open the recipe book: search every item, see how it is made and what it is for (0.45).
+- =client.controls.keys.tracker= (string, default =J=) :: Show or hide the recipe tracker's sidebar while playing (0.45).
+
+** =client.recipes=
+
+The recipe book (B) and the recipe tracker (0.45).
+
+- =client.recipes.hud_tracker= (boolean, default =true=) :: Show the recipe tracker's goals (what to gather, what to make next) at the side of the screen while playing (0.45).
 
 ** =client.multiplayer=
 

@@ -85,6 +85,8 @@ typedef enum
 	CRAFT_KEY_RELOAD,
 	CRAFT_KEY_ZOOM,
 	CRAFT_KEY_RESEARCH,
+	CRAFT_KEY_RECIPE_BOOK,
+	CRAFT_KEY_TRACKER,
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -216,6 +218,7 @@ typedef enum
 } CraftSound;
 
 typedef struct _CraftClientAudio CraftClientAudio;
+typedef struct _CraftClientTracked CraftClientTracked;  /* craft-client-recipes.c */
 
 /* the phases of a frame the profiler times (F3, LIBRECRAFT_PROFILE) */
 typedef enum
@@ -376,6 +379,36 @@ struct _CraftClient
 	gdouble                 research_zoom;
 	gchar                  *research_toast;  /* (owned) (nullable) */
 	gdouble                 research_toast_until;
+
+	/* the recipe book and tracker (0.45, craft-client-recipes.c) */
+	CraftRecipeIndex       *recipe_index;     /* (owned) (nullable) the server's (RECIPES) */
+	gboolean                book_open;
+	GString                *book_query;       /* (owned) the search box */
+	GPtrArray              *book_results;     /* (element-type utf8) names (owned by the registry) */
+	gboolean                book_results_dirty;
+	guint                   book_tab;         /* a category */
+	gboolean                book_can_make;
+	gboolean                book_unlocked_only;
+	guint                   book_scroll;      /* first results row shown */
+	guint                   book_cursor;      /* the keyboard's result */
+	guint                   book_cols;
+	guint                   book_rows;
+	gchar                  *book_selected;    /* (owned) (nullable) the item in the middle */
+	GPtrArray              *book_history;     /* (element-type utf8) (owned) back and forward */
+	guint                   book_history_pos;
+	guint                   book_view;        /* 0 how to make, 1 used in */
+	guint                   book_variant;     /* which recipe of several */
+	gboolean                book_track_prompt;
+	guint                   book_track_count;
+	GPtrArray              *tracked;          /* (element-type CraftClientTracked) (owned) */
+	gboolean                tracker_hud;      /* the sidebar while playing (J) */
+	gint                    tracker_scroll;
+	gdouble                 replan_at;        /* GetTime() of the next plan refresh */
+	gchar                  *track_toast;      /* (owned) (nullable) */
+	gchar                  *pending_book_item;  /* (owned) (nullable) --show-recipes */
+	gchar                  *pending_book_query; /* (owned) (nullable) --recipe-search */
+	gchar                 **pending_track;      /* (owned) (nullable) --track */
+	gdouble                 track_toast_until;
 	guint                   claim_here;      /* the claim the player stands in, 0: none */
 	gchar                  *claim_toast;     /* (owned) (nullable) what the toast says */
 	gdouble                 claim_toast_until;
@@ -616,6 +649,11 @@ void     craft_client_draw_inventory (CraftClient     *self);
 void     craft_client_draw_entities  (CraftClient     *self);
 void     craft_client_assets_load    (CraftClient     *self);
 void     craft_client_assets_unload  (CraftClient     *self);
+void     craft_client_draw_stack_icon (CraftClient          *self,
+                                      const CraftItemStack *st,
+                                      gint                  x,
+                                      gint                  y,
+                                      gint                  size);
 gboolean craft_client_draw_item_art  (CraftClient        *self,
                                       const CraftItemDef *def,
                                       gint                x,
@@ -644,6 +682,22 @@ void     craft_client_draw_rocket_exhaust (CraftClient *self,
                                            gfloat       age);
 void     craft_client_research_draw     (CraftClient *self,
                                          gint         scale);
+/* craft-client-recipes.c: the recipe book and tracker (0.45) */
+void     craft_client_recipes_init      (CraftClient *self);
+void     craft_client_recipes_packet    (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_recipes_free      (CraftClient *self);
+void     craft_client_recipes_shutdown  (CraftClient *self);
+void     craft_client_recipes_open      (CraftClient *self,
+                                         const gchar *name);
+void     craft_client_recipes_input     (CraftClient *self);
+void     craft_client_recipes_draw      (CraftClient *self,
+                                         gint         scale);
+void     craft_client_recipes_fill      (CraftClient            *self,
+                                         const CraftRecipeEntry *e,
+                                         gboolean                all);
+void     craft_client_recipes_save_tracked (CraftClient *self);
+void     craft_client_recipes_load_tracked (CraftClient *self);
 void     craft_client_claims_packet     (CraftClient *self,
                                          GVariant    *body);
 void     craft_client_claims_free       (CraftClient *self);

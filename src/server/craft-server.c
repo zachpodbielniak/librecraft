@@ -809,6 +809,14 @@ load_mods(
 			craft_recipe_book_merge(self->recipes, book);
 		else
 			g_warning("mod %s: recipes: %s", craft_mod_get_id(m), error->message);
+		/* and the recipe book shows them (0.45) */
+		if (self->recipe_index != NULL)
+		{
+			g_autoptr(GError) e3 = NULL;
+
+			if (!craft_recipe_index_load_dir(self->recipe_index, craft_mod_get_directory(m), FALSE, &e3))
+				g_warning("mod %s: recipe book: %s", craft_mod_get_id(m), e3->message);
+		}
 		if (g_file_test(smelting, G_FILE_TEST_EXISTS))
 		{
 			g_autoptr(GError) e2 = NULL;
@@ -1060,6 +1068,11 @@ open_world(
 	self->smelting = craft_smelting_table_load(self->items, NULL, error);
 	if (self->smelting == NULL)
 		return FALSE;
+	/* the recipe book's index (0.45): every way an item is made, sent to
+	 * clients at login; mods add theirs when they load */
+	self->recipe_index = craft_recipe_index_new();
+	if (!craft_recipe_index_load_dir(self->recipe_index, NULL, TRUE, error))
+		return FALSE;
 	self->refining = craft_refining_table_load(NULL, error);
 	if (self->refining == NULL)
 		return FALSE;
@@ -1103,6 +1116,14 @@ open_world(
 	configure_computers(self);
 	craft_computer_net_init(self);
 	load_mods(self);
+	/* the recipe index is complete (game and mods): finish and serialize it
+	 * once here, before the listener and the ticks start, so every later
+	 * reader (logins on the global tick, the portal's thread) only reads */
+	if (self->recipe_index != NULL)
+	{
+		craft_recipe_index_finish(self->recipe_index);
+		self->recipes_wire = g_variant_ref_sink(craft_recipe_index_serialize(self->recipe_index));
+	}
 
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
@@ -1869,6 +1890,13 @@ accept_player(
 	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.mods.require_matching_client_mods")));
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_WELCOME, g_variant_builder_end(&b)));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time));
+	/* the recipe book (0.45): the whole index, serialized once and shared
+	 * by every session (the index is read-only after loading) */
+	if (self->recipes_wire != NULL)
+	{
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_RECIPES, g_variant_new("(@" CRAFT_RECIPE_INDEX_VARIANT_TYPE ")",
+		                                                                            self->recipes_wire)));
+	}
 	/* the overhead wires (0.36): every span, then only when they change */
 	{
 		GVariant *spans = craft_net_spans(self, FALSE);
@@ -4445,6 +4473,8 @@ craft_server_finalize(
 	g_clear_object(&self->config);
 	g_clear_object(&self->recipes);
 	g_clear_object(&self->smelting);
+	g_clear_object(&self->recipe_index);
+	g_clear_pointer(&self->recipes_wire, g_variant_unref);
 	g_clear_object(&self->refining);
 	g_clear_pointer(&self->loot, g_hash_table_unref);
 	craft_trade_clear(self);
@@ -4896,6 +4926,21 @@ craft_server_get_web(
 	if (self->web == NULL && self->tick_thread == NULL)
 		self->web = craft_web_new();
 	return self->web;
+}
+
+/**
+ * craft_server_get_recipe_index: (skip)
+ * @self: a server
+ *
+ * Returns: (transfer none) (nullable): the recipe book's index (game and
+ *   mods), read-only after start-up
+ */
+CraftRecipeIndex *
+craft_server_get_recipe_index(
+	CraftServer *self
+){
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), NULL);
+	return self->recipe_index;
 }
 
 /**

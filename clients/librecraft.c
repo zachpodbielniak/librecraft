@@ -21,6 +21,9 @@ static gchar    *opt_view = NULL;
 static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
 static gboolean  opt_show_research = FALSE;
+static gchar    *opt_show_recipes = NULL;
+static gchar    *opt_recipe_search = NULL;
+static gchar   **opt_track = NULL;
 static gboolean  opt_show_debug = FALSE;
 static gboolean  opt_no_audio = FALSE;
 static gchar    *opt_generate_key = NULL;
@@ -58,6 +61,9 @@ static GOptionEntry entries[] = {
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
 	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
 	{ "show-research", 0, 0, G_OPTION_ARG_NONE, &opt_show_research, "Open the tech tree once joined (for screenshots)", NULL },
+	{ "show-recipes", 0, 0, G_OPTION_ARG_STRING, &opt_show_recipes, "Open the recipe book on ITEM once joined (for screenshots)", "ITEM" },
+	{ "recipe-search", 0, 0, G_OPTION_ARG_STRING, &opt_recipe_search, "Open the recipe book with TEXT in its search box (for screenshots)", "TEXT" },
+	{ "track", 0, 0, G_OPTION_ARG_STRING_ARRAY, &opt_track, "Track ITEM in the recipe tracker once joined; repeatable (for screenshots)", "ITEM" },
 	{ "show-debug", 0, 0, G_OPTION_ARG_NONE, &opt_show_debug, "Show the F3 debug overlay (for screenshots)", NULL },
 	{ "menu", 0, 0, G_OPTION_ARG_STRING, &opt_menu,
 	  "Open on a menu screen: title, worlds, new-world, multiplayer, direct-connect, settings (for screenshots)", "SCREEN" },
@@ -232,6 +238,8 @@ main(
 		craft_client_set_inventory_open(client, TRUE);
 	if (opt_show_research)
 		craft_client_set_research_open(client, TRUE);
+	if (opt_show_recipes != NULL || opt_recipe_search != NULL || opt_track != NULL)
+		craft_client_show_recipes(client, opt_show_recipes, opt_recipe_search, (const gchar * const *)opt_track);
 	if (opt_show_debug)
 		craft_client_set_debug_visible(client, TRUE);
 	if (opt_no_audio)

@@ -1,0 +1,785 @@
+/* test-recipe-index.c - the recipe book's index, search and crafting plans (0.45)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Two kinds of index: the game's own data (every name it mentions must be
+ * a real item, block or fluid; known chains must resolve sensibly) and
+ * small hand-written data directories that pin the planner's rules down
+ * (merging, cycles, choices, unpacking, what the player has, locks).
+ */
+
+#include <librecraft.h>
+
+#include <glib/gstdio.h>
+#include <string.h>
+
+/* ── helpers ─────────────────────────────────────────────────────────── */
+
+typedef struct
+{
+	LrgVoxelBlockRegistry *blocks;
+	CraftItemRegistry     *items;
+	CraftRecipeIndex      *index;
+} Data;
+
+static void
+data_setup(
+	Data          *d,
+	gconstpointer  unused
+){
+	g_autoptr(GError) error = NULL;
+
+	(void)unused;
+	d->blocks = craft_blocks_load(NULL, &error);
+	g_assert_no_error(error);
+	d->items = craft_item_registry_load(d->blocks, NULL, &error);
+	g_assert_no_error(error);
+	d->index = craft_recipe_index_new();
+	g_assert_true(craft_recipe_index_load_dir(d->index, NULL, TRUE, &error));
+	g_assert_no_error(error);
+	craft_recipe_index_finish(d->index);
+}
+
+static void
+data_teardown(
+	Data          *d,
+	gconstpointer  unused
+){
+	(void)unused;
+	g_clear_object(&d->index);
+	g_clear_object(&d->items);
+	g_clear_object(&d->blocks);
+}
+
+/* a data directory with the given files (path, content, ...; NULL ends) */
+static gchar *
+make_dir(
+	const gchar *first,
+	...
+){
+	g_autoptr(GError) error = NULL;
+	gchar *dir = g_dir_make_tmp("craft-recipe-index-XXXXXX", &error);
+	const gchar *path;
+	va_list ap;
+
+	g_assert_no_error(error);
+	va_start(ap, first);
+	for (path = first; path != NULL; path = va_arg(ap, const gchar *))
+	{
+		const gchar *content = va_arg(ap, const gchar *);
+		g_autofree gchar *full = g_build_filename(dir, path, NULL);
+		g_autofree gchar *parent = g_path_get_dirname(full);
+
+		g_assert_cmpint(g_mkdir_with_parents(parent, 0700), ==, 0);
+		g_assert_true(g_file_set_contents(full, content, -1, &error));
+		g_assert_no_error(error);
+	}
+	va_end(ap);
+	return dir;
+}
+
+static void
+remove_dir(
+	const gchar *dir
+){
+	g_autoptr(GFile) f = g_file_new_for_path(dir);
+	g_autoptr(GFileEnumerator) en = NULL;
+	GFileInfo *info;
+
+	en = g_file_enumerate_children(f, G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
+	                               G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, NULL, NULL);
+	while (en != NULL && (info = g_file_enumerator_next_file(en, NULL, NULL)) != NULL)
+	{
+		g_autofree gchar *child = g_build_filename(dir, g_file_info_get_name(info), NULL);
+
+		if (g_file_info_get_file_type(info) == G_FILE_TYPE_DIRECTORY)
+			remove_dir(child);
+		else
+			g_unlink(child);
+		g_object_unref(info);
+	}
+	g_rmdir(dir);
+}
+
+static CraftRecipeIndex *
+index_of(
+	const gchar *dir
+){
+	g_autoptr(GError) error = NULL;
+	CraftRecipeIndex *idx = craft_recipe_index_new();
+
+	g_assert_true(craft_recipe_index_load_dir(idx, dir, TRUE, &error));
+	g_assert_no_error(error);
+	craft_recipe_index_finish(idx);
+	return idx;
+}
+
+static const CraftRecipePlanRaw *
+raw_of(
+	const CraftRecipePlan *p,
+	const gchar           *name
+){
+	guint i;
+
+	for (i = 0; i < p->raw->len; i++)
+		if (g_strcmp0(((CraftRecipePlanRaw *)g_ptr_array_index(p->raw, i))->name, name) == 0)
+			return g_ptr_array_index(p->raw, i);
+	return NULL;
+}
+
+static const CraftRecipePlanStep *
+step_of(
+	const CraftRecipePlan *p,
+	const gchar           *name
+){
+	guint i;
+
+	for (i = 0; i < p->steps->len; i++)
+		if (g_strcmp0(((CraftRecipePlanStep *)g_ptr_array_index(p->steps, i))->name, name) == 0)
+			return g_ptr_array_index(p->steps, i);
+	return NULL;
+}
+
+/* ── the game's own data ─────────────────────────────────────────────── */
+
+/* every name the index mentions is an item, a tag or a fluid it makes or
+ * finds; every recipe has an output; every item can be looked up */
+static void
+test_data_names(
+	Data          *d,
+	gconstpointer  unused
+){
+	g_autoptr(GHashTable) fluids = g_hash_table_new(g_str_hash, g_str_equal);
+	guint n = craft_recipe_index_get_count(d->index);
+	guint made = 0;
+	guint i;
+	guint k;
+
+	(void)unused;
+	g_assert_cmpuint(n, >, 300);
+	/* the fluids: what refining makes, what is found in bulk, what fills */
+	for (i = 0; i < n; i++)
+	{
+		const CraftRecipeEntry *e = craft_recipe_index_get(d->index, i);
+
+		g_assert_cmpuint(e->index, ==, i);
+		g_assert_cmpuint(e->outputs->len, >, 0);
+		for (k = 0; k < e->outputs->len; k++)
+			if (e->kind == CRAFT_RECIPE_KIND_REFINE || (e->kind == CRAFT_RECIPE_KIND_FOUND &&
+			    ((CraftRecipePart *)g_ptr_array_index(e->outputs, k))->count >= 1000))
+				g_hash_table_add(fluids, ((CraftRecipePart *)g_ptr_array_index(e->outputs, k))->name);
+		for (k = 0; k < e->inputs->len; k++)
+			if (e->kind == CRAFT_RECIPE_KIND_REFINE || e->kind == CRAFT_RECIPE_KIND_FILL ||
+			    e->kind == CRAFT_RECIPE_KIND_CHEMISTRY)
+			{
+				const gchar *name = ((CraftRecipePart *)g_ptr_array_index(e->inputs, k))->name;
+
+				if (craft_item_registry_lookup(d->items, name) == CRAFT_ITEM_NONE)
+					g_hash_table_add(fluids, (gpointer)name);
+			}
+	}
+	for (i = 0; i < n; i++)
+	{
+		const CraftRecipeEntry *e = craft_recipe_index_get(d->index, i);
+		GPtrArray *lists[2] = { e->inputs, e->outputs };
+		guint l;
+
+		for (l = 0; l < 2; l++)
+			for (k = 0; k < lists[l]->len; k++)
+			{
+				const gchar *name = ((CraftRecipePart *)g_ptr_array_index(lists[l], k))->name;
+
+				if (name[0] == '#')
+				{
+					g_assert_nonnull(craft_recipe_index_tag_members(d->index, name));
+					continue;
+				}
+				if (craft_item_registry_lookup(d->items, name) == CRAFT_ITEM_NONE && !g_hash_table_contains(fluids, name))
+					g_error("recipe %u (%s at %s) names \"%s\": no item, block or fluid of that name", i,
+					        ((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->name, e->station, name);
+			}
+	}
+	/* every item the crafting files make is in the index */
+	for (i = 1; i < craft_item_registry_get_count(d->items); i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(d->items, (guint16)i);
+
+		if (craft_recipe_index_making(d->index, def->name) != NULL)
+			made++;
+	}
+	g_assert_cmpuint(made, >, craft_item_registry_get_count(d->items) / 2);
+}
+
+static void
+test_data_kinds(
+	Data          *d,
+	gconstpointer  unused
+){
+	guint seen[CRAFT_RECIPE_KIND_FOUND + 1] = { 0 };
+	guint i;
+
+	(void)unused;
+	for (i = 0; i < craft_recipe_index_get_count(d->index); i++)
+		seen[craft_recipe_index_get(d->index, i)->kind]++;
+	/* the game has every kind of source and recipe */
+	for (i = 0; i <= CRAFT_RECIPE_KIND_FOUND; i++)
+		if (seen[i] == 0)
+			g_error("no recipe of kind %u in the game's data", i);
+	/* a few known ones */
+	{
+		GPtrArray *glass = craft_recipe_index_making(d->index, "glass");
+		GPtrArray *iron = craft_recipe_index_making(d->index, "iron_ore");
+		GPtrArray *gas = craft_recipe_index_making(d->index, "gasoline_canister");
+		gboolean smelt = FALSE;
+		gboolean fill = FALSE;
+
+		for (i = 0; glass != NULL && i < glass->len; i++)
+			smelt |= ((CraftRecipeEntry *)g_ptr_array_index(glass, i))->kind == CRAFT_RECIPE_KIND_SMELT;
+		g_assert_true(smelt);
+		g_assert_nonnull(iron);
+		g_assert_cmpint(((CraftRecipeEntry *)g_ptr_array_index(iron, 0))->kind, ==, CRAFT_RECIPE_KIND_FOUND);
+		g_assert_nonnull(strstr(((CraftRecipeEntry *)g_ptr_array_index(iron, 0))->note, "overworld"));
+		for (i = 0; gas != NULL && i < gas->len; i++)
+			fill |= ((CraftRecipeEntry *)g_ptr_array_index(gas, i))->kind == CRAFT_RECIPE_KIND_FILL;
+		g_assert_true(fill);
+	}
+	/* research locks come from research.yaml */
+	{
+		const gchar *id = NULL;
+		const gchar *name = NULL;
+
+		g_assert_true(craft_recipe_index_locked_by(d->index, "musket", &id, &name));
+		g_assert_cmpstr(id, ==, "powder");
+		g_assert_cmpstr(name, ==, "Black powder");
+		g_assert_false(craft_recipe_index_locked_by(d->index, "stick", NULL, NULL));
+	}
+}
+
+static void
+test_data_uses(
+	Data          *d,
+	gconstpointer  unused
+){
+	GPtrArray *uses = craft_recipe_index_using(d->index, "oak_planks");
+	gboolean stick = FALSE;
+	guint i;
+
+	(void)unused;
+	/* #planks recipes count as using oak planks */
+	g_assert_nonnull(uses);
+	for (i = 0; i < uses->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(uses, i);
+
+		if (g_strcmp0(((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->name, "stick") == 0)
+			stick = TRUE;
+	}
+	g_assert_true(stick);
+	/* a dug block is not a use of it */
+	uses = craft_recipe_index_using(d->index, "gravel");
+	for (i = 0; uses != NULL && i < uses->len; i++)
+		g_assert_cmpint(((CraftRecipeEntry *)g_ptr_array_index(uses, i))->kind, !=, CRAFT_RECIPE_KIND_DROP);
+}
+
+/* the bolt rifle down to the ground: ores and logs, never a steel block,
+ * the rifle last, each intermediate once */
+static void
+test_data_plan(
+	Data          *d,
+	gconstpointer  unused
+){
+	g_autoptr(CraftRecipePlan) p = craft_recipe_index_plan(d->index, "bolt_rifle", 1, NULL, NULL, NULL);
+	g_autoptr(GHashTable) seen = g_hash_table_new(g_str_hash, g_str_equal);
+	const CraftRecipePlanStep *last;
+	guint i;
+
+	(void)unused;
+	g_assert_false(p->done);
+	g_assert_cmpuint(p->steps->len, >=, 5);
+	last = g_ptr_array_index(p->steps, p->steps->len - 1);
+	g_assert_cmpstr(last->name, ==, "bolt_rifle");
+	g_assert_cmpuint(last->runs, ==, 1);
+	g_assert_null(raw_of(p, "steel_block"));
+	g_assert_nonnull(raw_of(p, "raw_iron"));
+	for (i = 0; i < p->raw->len; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(p->raw, i);
+
+		g_assert_cmpuint(r->need, >, 0);
+		g_assert_cmpuint(r->have, ==, 0);
+	}
+	for (i = 0; i < p->steps->len; i++)
+	{
+		const CraftRecipePlanStep *s = g_ptr_array_index(p->steps, i);
+
+		g_assert_false(g_hash_table_contains(seen, s->name));
+		g_hash_table_add(seen, s->name);
+		g_assert_false(s->ready);
+		g_assert_cmpuint(s->makes, >=, s->runs);
+	}
+	/* holding the parts skips everything under them */
+	{
+		g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+		g_autoptr(CraftRecipePlan) q = NULL;
+
+		g_hash_table_insert(have, "rifle_scope", GUINT_TO_POINTER(1));
+		g_hash_table_insert(have, "gun_barrel", GUINT_TO_POINTER(1));
+		g_hash_table_insert(have, "gun_receiver", GUINT_TO_POINTER(1));
+		g_hash_table_insert(have, "gun_stock", GUINT_TO_POINTER(1));
+		q = craft_recipe_index_plan(d->index, "bolt_rifle", 1, have, NULL, NULL);
+		g_assert_cmpuint(q->steps->len, ==, 1);
+		g_assert_true(((CraftRecipePlanStep *)g_ptr_array_index(q->steps, 0))->ready);
+		g_assert_cmpuint(q->raw->len, ==, 0);
+	}
+}
+
+/* ── the planner's rules on small data ───────────────────────────────── */
+
+/* a needs 2 b + c; c needs 1 b; b is raw: three b in all, c made once */
+static void
+test_plan_merge(void)
+{
+	g_autofree gchar *dir = make_dir(
+		"recipes/t.yaml",
+		"recipes:\n"
+		"  - { type: shapeless, ingredients: [b, b, c], result: a }\n"
+		"  - { type: shapeless, ingredients: [b], result: c }\n",
+		NULL);
+	g_autoptr(CraftRecipeIndex) idx = index_of(dir);
+	g_autoptr(CraftRecipePlan) p = craft_recipe_index_plan(idx, "a", 2, NULL, NULL, NULL);
+
+	g_assert_cmpuint(p->steps->len, ==, 2);
+	g_assert_cmpstr(((CraftRecipePlanStep *)g_ptr_array_index(p->steps, 0))->name, ==, "c");
+	g_assert_cmpuint(step_of(p, "c")->runs, ==, 2);
+	g_assert_cmpuint(step_of(p, "a")->runs, ==, 2);
+	g_assert_cmpuint(raw_of(p, "b")->need, ==, 6);
+	remove_dir(dir);
+}
+
+/* what the player has is used first, at every level */
+static void
+test_plan_have(void)
+{
+	g_autofree gchar *dir = make_dir(
+		"recipes/t.yaml",
+		"recipes:\n"
+		"  - { type: shapeless, ingredients: [b, c], result: a }\n"
+		"  - { type: shapeless, ingredients: [d, d], result: c, count: 2 }\n",
+		NULL);
+	g_autoptr(CraftRecipeIndex) idx = index_of(dir);
+	g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autoptr(CraftRecipePlan) p = NULL;
+	g_autoptr(CraftRecipePlan) done = NULL;
+
+	g_hash_table_insert(have, "b", GUINT_TO_POINTER(5));
+	g_hash_table_insert(have, "c", GUINT_TO_POINTER(1));
+	g_hash_table_insert(have, "d", GUINT_TO_POINTER(1));
+	/* 4 a: 4 b (have 5), 4 c (have 1: 3 more, 2 runs of 2), 4 d (have 1) */
+	p = craft_recipe_index_plan(idx, "a", 4, have, NULL, NULL);
+	g_assert_cmpuint(step_of(p, "c")->runs, ==, 2);
+	g_assert_cmpuint(step_of(p, "c")->makes, ==, 4);
+	g_assert_false(step_of(p, "c")->ready);
+	g_assert_cmpuint(raw_of(p, "b")->need, ==, 4);
+	g_assert_cmpuint(raw_of(p, "b")->have, ==, 4);
+	g_assert_cmpuint(raw_of(p, "d")->need, ==, 4);
+	g_assert_cmpuint(raw_of(p, "d")->have, ==, 1);
+	/* the most missing first */
+	g_assert_cmpstr(((CraftRecipePlanRaw *)g_ptr_array_index(p->raw, 0))->name, ==, "d");
+	/* already holding enough: done */
+	g_hash_table_insert(have, "a", GUINT_TO_POINTER(3));
+	done = craft_recipe_index_plan(idx, "a", 3, have, NULL, NULL);
+	g_assert_true(done->done);
+	g_assert_cmpuint(done->steps->len, ==, 0);
+	remove_dir(dir);
+}
+
+/* p and q are made from each other: the loop is broken (one of them is
+ * raw) and the plan ends */
+static void
+test_plan_cycle(void)
+{
+	g_autofree gchar *dir = make_dir(
+		"recipes/t.yaml",
+		"recipes:\n"
+		"  - { type: shapeless, ingredients: [q], result: p }\n"
+		"  - { type: shapeless, ingredients: [p], result: q }\n"
+		"  - { type: shapeless, ingredients: [p, x], result: goal }\n",
+		NULL);
+	g_autoptr(CraftRecipeIndex) idx = index_of(dir);
+	g_autoptr(CraftRecipePlan) plan = craft_recipe_index_plan(idx, "goal", 1, NULL, NULL, NULL);
+
+	g_assert_nonnull(raw_of(plan, "x"));
+	g_assert_true(raw_of(plan, "p") != NULL || raw_of(plan, "q") != NULL);
+	g_assert_cmpstr(((CraftRecipePlanStep *)g_ptr_array_index(plan->steps, plan->steps->len - 1))->name, ==, "goal");
+	remove_dir(dir);
+}
+
+/* ingots are smelted from ore, not unpacked from a block made of ingots */
+static void
+test_plan_unpack(void)
+{
+	g_autofree gchar *dir = make_dir(
+		"recipes/t.yaml",
+		"recipes:\n"
+		"  - { type: shapeless, ingredients: [ingot, ingot, ingot, ingot, ingot, ingot, ingot, ingot, ingot], result: block }\n"
+		"  - { type: shapeless, ingredients: [block], result: ingot, count: 9 }\n"
+		"  - { type: shapeless, ingredients: [ingot, ingot], result: tool }\n",
+		"smelting.yaml",
+		"smelting:\n"
+		"  - { input: ore, result: ingot }\n",
+		NULL);
+	g_autoptr(CraftRecipeIndex) idx = index_of(dir);
+	g_autoptr(CraftRecipePlan) p = craft_recipe_index_plan(idx, "tool", 1, NULL, NULL, NULL);
+
+	g_assert_null(raw_of(p, "block"));
+	g_assert_cmpuint(raw_of(p, "ore")->need, ==, 2);
+	g_assert_cmpint(step_of(p, "ingot")->entry->kind, ==, CRAFT_RECIPE_KIND_SMELT);
+	remove_dir(dir);
+}
+
+/* the player's pick wins; a pick that does not make the item is ignored */
+static void
+test_plan_choices(void)
+{
+	g_autofree gchar *dir = make_dir(
+		"recipes/t.yaml",
+		"recipes:\n"
+		"  - { type: shapeless, ingredients: [m], result: x }\n"
+		"  - { type: shapeless, ingredients: [n, n], result: x }\n"
+		"  - { type: shapeless, ingredients: [x], result: y }\n",
+		NULL);
+	g_autoptr(CraftRecipeIndex) idx = index_of(dir);
+	g_autoptr(GHashTable) choices = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autoptr(CraftRecipePlan) a = craft_recipe_index_plan(idx, "y", 1, NULL, NULL, NULL);
+	g_autoptr(CraftRecipePlan) b = NULL;
+	g_autoptr(CraftRecipePlan) c = NULL;
+	GPtrArray *making = craft_recipe_index_making(idx, "x");
+
+	g_assert_nonnull(raw_of(a, "m"));
+	g_hash_table_insert(choices, "x", GUINT_TO_POINTER(((CraftRecipeEntry *)g_ptr_array_index(making, 1))->index + 1));
+	b = craft_recipe_index_plan(idx, "y", 1, NULL, choices, NULL);
+	g_assert_cmpuint(raw_of(b, "n")->need, ==, 2);
+	g_assert_null(raw_of(b, "m"));
+	/* the entry for y is no way to make x: the default is used */
+	g_hash_table_insert(choices, "x", GUINT_TO_POINTER(((CraftRecipeEntry *)g_ptr_array_index(craft_recipe_index_making(idx, "y"), 0))->index + 1));
+	c = craft_recipe_index_plan(idx, "y", 1, NULL, choices, NULL);
+	g_assert_nonnull(raw_of(c, "m"));
+	remove_dir(dir);
+}
+
+/* tags: the member the player has most of; locked steps flagged; tools once */
+static void
+test_plan_tags_locks_tools(void)
+{
+	g_autofree gchar *dir = make_dir(
+		"tags.yaml",
+		"tags:\n"
+		"  wood: [pine, birch]\n",
+		"recipes/t.yaml",
+		"recipes:\n"
+		"  - { type: shaped, pattern: [\"W\", \"W\"], key: { W: \"#wood\" }, result: rod }\n",
+		"processing.yaml",
+		"machines:\n"
+		"  - { block: lathe, label: \"Lathe\", inputs: 1, power: electric, tool: true }\n"
+		"recipes:\n"
+		"  - { machine: lathe, in: { rod: 1 }, tool: chisel, out: peg, count: 1, seconds: 4 }\n",
+		"research.yaml",
+		"nodes:\n"
+		"  - { id: carving, name: \"Carving\", unlocks: [peg] }\n",
+		NULL);
+	g_autoptr(CraftRecipeIndex) idx = index_of(dir);
+	g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autoptr(GHashTable) locked = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autoptr(CraftRecipePlan) p = NULL;
+	const CraftRecipeEntry *lathe;
+
+	g_hash_table_insert(have, "birch", GUINT_TO_POINTER(9));
+	g_hash_table_add(locked, "peg");
+	p = craft_recipe_index_plan(idx, "peg", 3, have, NULL, locked);
+	/* the shaped rod keeps its tag in its cells */
+	g_assert_cmpstr(step_of(p, "rod")->entry->cells[0], ==, "#wood");
+	g_assert_cmpuint(raw_of(p, "birch")->need, ==, 6);
+	g_assert_null(raw_of(p, "pine"));
+	g_assert_true(step_of(p, "rod")->ready);
+	g_assert_cmpuint(raw_of(p, "chisel")->need, ==, 1);
+	g_assert_true(step_of(p, "peg")->locked);
+	g_assert_false(step_of(p, "rod")->locked);
+	lathe = step_of(p, "peg")->entry;
+	g_assert_cmpstr(lathe->station_label, ==, "Lathe");
+	g_assert_cmpstr(lathe->tool, ==, "chisel");
+	g_assert_cmpfloat(lathe->seconds, ==, 4.0);
+	g_assert_true(craft_recipe_index_locked_by(idx, "peg", NULL, NULL));
+	remove_dir(dir);
+}
+
+/* ── search, names and the wire ──────────────────────────────────────── */
+
+static void
+test_search(void)
+{
+	g_autofree gchar *h = craft_recipe_humanize("round_9mm_fmj");
+	g_autofree gchar *t = craft_recipe_humanize("#planks");
+
+	g_assert_cmpstr(h, ==, "Round 9mm fmj");
+	g_assert_cmpstr(t, ==, "Any planks");
+	/* empty matches all; exact beats prefix beats substring beats letters */
+	g_assert_cmpint(craft_recipe_search_score("", "stone", "Stone"), ==, 0);
+	g_assert_cmpint(craft_recipe_search_score("stone", "stone", "Stone"), >,
+	                craft_recipe_search_score("stone", "stone_bricks", "Stone bricks"));
+	g_assert_cmpint(craft_recipe_search_score("stone", "stone_bricks", "Stone bricks"), >,
+	                craft_recipe_search_score("stone", "cobblestone", "Cobblestone"));
+	g_assert_cmpint(craft_recipe_search_score("stone", "cobblestone", "Cobblestone"), >,
+	                craft_recipe_search_score("stne", "cobblestone", "Cobblestone"));
+	/* punctuation and case blind: "9mm" and "9 MM" find round_9mm_fmj */
+	g_assert_cmpint(craft_recipe_search_score("9mm", "round_9mm_fmj", "Round 9mm fmj"), >, 0);
+	g_assert_cmpint(craft_recipe_search_score("9 MM", "round_9mm_fmj", "Round 9mm fmj"), >, 0);
+	/* several words, in any order */
+	g_assert_cmpint(craft_recipe_search_score("fmj 9mm", "round_9mm_fmj", "Round 9mm fmj"), >=, 500);
+	/* one typo in a longer word */
+	g_assert_cmpint(craft_recipe_search_score("pickaxw", "iron_pickaxe", "Iron pickaxe"), >, 0);
+	g_assert_cmpint(craft_recipe_search_score("zzzz", "iron_pickaxe", "Iron pickaxe"), ==, -1);
+	g_assert_cmpint(craft_recipe_search_score("ab", "iron_pickaxe", "Iron pickaxe"), ==, -1);
+}
+
+static void
+test_wire(
+	Data          *d,
+	gconstpointer  unused
+){
+	g_autoptr(GVariant) v = g_variant_ref_sink(craft_recipe_index_serialize(d->index));
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftRecipeIndex) back = NULL;
+	guint i;
+
+	(void)unused;
+	g_assert_true(g_variant_is_of_type(v, G_VARIANT_TYPE(CRAFT_RECIPE_INDEX_VARIANT_TYPE)));
+	back = craft_recipe_index_deserialize(v, &error);
+	g_assert_no_error(error);
+	g_assert_cmpuint(craft_recipe_index_get_count(back), ==, craft_recipe_index_get_count(d->index));
+	for (i = 0; i < craft_recipe_index_get_count(back); i += 37)
+	{
+		const CraftRecipeEntry *a = craft_recipe_index_get(d->index, i);
+		const CraftRecipeEntry *b = craft_recipe_index_get(back, i);
+		guint c;
+
+		g_assert_cmpint(a->kind, ==, b->kind);
+		g_assert_cmpstr(a->station, ==, b->station);
+		g_assert_cmpuint(a->width, ==, b->width);
+		g_assert_cmpuint(a->inputs->len, ==, b->inputs->len);
+		g_assert_cmpuint(a->outputs->len, ==, b->outputs->len);
+		for (c = 0; a->width > 0 && c < 9; c++)
+			g_assert_cmpstr(a->cells[c] != NULL ? a->cells[c] : "", ==, b->cells[c]);
+		g_assert_cmpstr(a->note, ==, b->note);
+	}
+	g_assert_nonnull(craft_recipe_index_tag_members(back, "planks"));
+	g_assert_true(craft_recipe_index_locked_by(back, "musket", NULL, NULL));
+	/* the plan from the copy is the plan from the original */
+	{
+		g_autoptr(CraftRecipePlan) p1 = craft_recipe_index_plan(d->index, "bolt_rifle", 1, NULL, NULL, NULL);
+		g_autoptr(CraftRecipePlan) p2 = craft_recipe_index_plan(back, "bolt_rifle", 1, NULL, NULL, NULL);
+
+		g_assert_cmpuint(p1->steps->len, ==, p2->steps->len);
+		g_assert_cmpuint(p1->raw->len, ==, p2->raw->len);
+	}
+}
+
+/* a hostile server's index is refused whole */
+static void
+test_wire_malformed(void)
+{
+	static const gchar *const bad[] = {
+		/* an unknown kind */
+		"([(uint32 99, 'x', 'X', uint32 0, uint32 0, @as [], @a(su) [], [('a', uint32 1)], 0.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+		/* a 4-wide pattern */
+		"([(uint32 0, 'x', 'X', uint32 4, uint32 1, ['', '', '', '', '', '', '', '', ''], @a(su) [], [('a', uint32 1)], 0.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+		/* a pattern with too few cells */
+		"([(uint32 0, 'x', 'X', uint32 1, uint32 1, ['a'], @a(su) [], [('a', uint32 1)], 0.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+		/* no output */
+		"([(uint32 2, 'x', 'X', uint32 0, uint32 0, @as [], @a(su) [], @a(su) [], 0.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+		/* a control character in a name */
+		"([(uint32 2, 'x', 'X', uint32 0, uint32 0, @as [], @a(su) [], [('a\\nb', uint32 1)], 0.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+		/* a negative time and a chance over one */
+		"([(uint32 2, 'x', 'X', uint32 0, uint32 0, @as [], @a(su) [], [('a', uint32 1)], -1.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+		"([(uint32 2, 'x', 'X', uint32 0, uint32 0, @as [], @a(su) [], [('a', uint32 1)], 1.0, 2.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(bad); i++)
+	{
+		g_autoptr(GError) error = NULL;
+		g_autoptr(GVariant) v = g_variant_ref_sink(g_variant_new_parsed(bad[i]));
+		g_autoptr(CraftRecipeIndex) idx = craft_recipe_index_deserialize(v, &error);
+
+		g_assert_null(idx);
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
+	}
+	/* the wrong type altogether */
+	{
+		g_autoptr(GError) error = NULL;
+		g_autoptr(GVariant) v = g_variant_ref_sink(g_variant_new_string("recipes"));
+
+		g_assert_null(craft_recipe_index_deserialize(v, &error));
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
+	}
+}
+
+/* builds an index variant of @n entries: entry i makes "n<i>" from
+ * "n<i+1>" (a chain @n deep), with @tags tags of @members members each
+ * and every entry also taking @tag_inputs of those tags */
+static GVariant *
+hostile_index(
+	guint n,
+	guint tags,
+	guint members,
+	guint tag_inputs
+){
+	GVariantBuilder entries;
+	GVariantBuilder tagb;
+	guint i;
+	guint k;
+
+	g_variant_builder_init(&entries, G_VARIANT_TYPE("a(ussuuasa(su)a(su)ddss)"));
+	for (i = 0; i < n; i++)
+	{
+		GVariantBuilder ins;
+		GVariantBuilder outs;
+		g_autofree gchar *in = g_strdup_printf("n%u", i + 1);
+		g_autofree gchar *out = g_strdup_printf("n%u", i);
+
+		g_variant_builder_init(&ins, G_VARIANT_TYPE("a(su)"));
+		g_variant_builder_add(&ins, "(su)", in, 1);
+		for (k = 0; k < tag_inputs && k < tags; k++)
+		{
+			g_autofree gchar *t = g_strdup_printf("#t%u", k);
+
+			g_variant_builder_add(&ins, "(su)", t, 1);
+		}
+		g_variant_builder_init(&outs, G_VARIANT_TYPE("a(su)"));
+		g_variant_builder_add(&outs, "(su)", out, 1);
+		g_variant_builder_add(&entries, "(ussuu@as@a(su)@a(su)ddss)", (guint32)CRAFT_RECIPE_KIND_SHAPELESS, "inventory",
+		                      "Inventory grid", 0, 0, g_variant_new_array(G_VARIANT_TYPE_STRING, NULL, 0),
+		                      g_variant_builder_end(&ins), g_variant_builder_end(&outs), 0.0, 1.0, "", "");
+	}
+	g_variant_builder_init(&tagb, G_VARIANT_TYPE("a{sas}"));
+	for (i = 0; i < tags; i++)
+	{
+		GVariantBuilder mb;
+		g_autofree gchar *t = g_strdup_printf("t%u", i);
+
+		g_variant_builder_init(&mb, G_VARIANT_TYPE("as"));
+		for (k = 0; k < members; k++)
+		{
+			g_autofree gchar *m = g_strdup_printf("m%u", k);
+
+			g_variant_builder_add(&mb, "s", m);
+		}
+		g_variant_builder_add(&tagb, "{s@as}", t, g_variant_builder_end(&mb));
+	}
+	return g_variant_ref_sink(g_variant_new("(@a(ussuuasa(su)a(su)ddss)@a{sas}@a{s(ss)})", g_variant_builder_end(&entries),
+	                                        g_variant_builder_end(&tagb), g_variant_new_array(G_VARIANT_TYPE("{s(ss)}"), NULL, 0)));
+}
+
+/* a hostile server cannot hang or crash the client through its index:
+ * deep chains plan quickly (raw past the depth limit), a huge tag fan-out
+ * is refused before it is built, counts and pattern sizes are bounded */
+static void
+test_wire_hostile(void)
+{
+	/* a chain 20000 deep: accepted, and planning it stops at the limit */
+	{
+		g_autoptr(GVariant) v = hostile_index(20000, 0, 0, 0);
+		g_autoptr(GError) error = NULL;
+		g_autoptr(CraftRecipeIndex) idx = craft_recipe_index_deserialize(v, &error);
+		g_autoptr(CraftRecipePlan) p = NULL;
+
+		g_assert_no_error(error);
+		p = craft_recipe_index_plan(idx, "n0", 1, NULL, NULL, NULL);
+		g_assert_cmpuint(p->steps->len, <=, 300);
+		g_assert_cmpuint(p->raw->len, ==, 1);
+	}
+	/* 4000 entries each taking 64 tags of 1000 members: refused whole */
+	{
+		g_autoptr(GVariant) v = hostile_index(4000, 64, 1000, 63);
+		g_autoptr(GError) error = NULL;
+		g_autoptr(CraftRecipeIndex) idx = craft_recipe_index_deserialize(v, &error);
+
+		g_assert_null(idx);
+		g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
+	}
+	/* a count past the limit, and a pattern with a width but no height */
+	{
+		static const gchar *const bad[] = {
+			"([(uint32 2, 'x', 'X', uint32 0, uint32 0, @as [], [('a', uint32 4000000000)], [('b', uint32 1)], 0.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+			"([(uint32 0, 'x', 'X', uint32 2, uint32 0, ['', '', '', '', '', '', '', '', ''], @a(su) [], [('b', uint32 1)], 0.0, 1.0, '', '')], @a{sas} {}, @a{s(ss)} {})",
+		};
+		guint i;
+
+		for (i = 0; i < G_N_ELEMENTS(bad); i++)
+		{
+			g_autoptr(GError) error = NULL;
+			g_autoptr(GVariant) v = g_variant_ref_sink(g_variant_new_parsed(bad[i]));
+
+			g_assert_null(craft_recipe_index_deserialize(v, &error));
+			g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_PROTOCOL);
+		}
+	}
+	/* big counts that are allowed never wrap a plan into "nothing needed" */
+	{
+		g_autoptr(GError) error = NULL;
+		g_autoptr(GVariant) v = g_variant_ref_sink(g_variant_new_parsed(
+			"([(uint32 2, 'x', 'X', uint32 0, uint32 0, @as [], [('a', uint32 1000000)], [('b', uint32 1)], 0.0, 1.0, '', ''),"
+			"  (uint32 2, 'x', 'X', uint32 0, uint32 0, @as [], [('b', uint32 1000000)], [('c', uint32 1)], 0.0, 1.0, '', '')],"
+			" @a{sas} {}, @a{s(ss)} {})"));
+		g_autoptr(CraftRecipeIndex) idx = craft_recipe_index_deserialize(v, &error);
+		g_autoptr(CraftRecipePlan) p = NULL;
+
+		g_assert_no_error(error);
+		p = craft_recipe_index_plan(idx, "c", 5000, NULL, NULL, NULL);
+		g_assert_cmpuint(raw_of(p, "a")->need, ==, G_MAXUINT);
+	}
+}
+
+/* the RECIPES and RECIPE_FILL packets carry their bodies */
+static void
+test_packets(
+	Data          *d,
+	gconstpointer  unused
+){
+	g_autoptr(CraftPacket) recipes = NULL;
+	g_autoptr(CraftPacket) fill = NULL;
+	const gchar *cells[] = { "oak_planks", "", "", "oak_planks", NULL };
+
+	(void)unused;
+	recipes = craft_packet_new(CRAFT_PACKET_RECIPES, g_variant_new("(@" CRAFT_RECIPE_INDEX_VARIANT_TYPE ")",
+	                                                               craft_recipe_index_serialize(d->index)));
+	g_assert_nonnull(recipes);
+	fill = craft_packet_new_printf(CRAFT_PACKET_RECIPE_FILL, "(^asb)", cells, TRUE);
+	g_assert_nonnull(fill);
+	g_assert_cmpstr(craft_packet_type_get_signature(CRAFT_PACKET_RECIPE_FILL), ==, "(asb)");
+	g_assert_cmpint(CRAFT_PROTOCOL_VERSION, >=, 19);
+}
+
+int
+main(
+	int    argc,
+	char **argv
+){
+	g_test_init(&argc, &argv, NULL);
+	g_test_add("/recipe-index/data/names", Data, NULL, data_setup, test_data_names, data_teardown);
+	g_test_add("/recipe-index/data/kinds", Data, NULL, data_setup, test_data_kinds, data_teardown);
+	g_test_add("/recipe-index/data/uses", Data, NULL, data_setup, test_data_uses, data_teardown);
+	g_test_add("/recipe-index/data/plan", Data, NULL, data_setup, test_data_plan, data_teardown);
+	g_test_add_func("/recipe-index/plan/merge", test_plan_merge);
+	g_test_add_func("/recipe-index/plan/have", test_plan_have);
+	g_test_add_func("/recipe-index/plan/cycle", test_plan_cycle);
+	g_test_add_func("/recipe-index/plan/unpack", test_plan_unpack);
+	g_test_add_func("/recipe-index/plan/choices", test_plan_choices);
+	g_test_add_func("/recipe-index/plan/tags-locks-tools", test_plan_tags_locks_tools);
+	g_test_add_func("/recipe-index/search", test_search);
+	g_test_add("/recipe-index/wire", Data, NULL, data_setup, test_wire, data_teardown);
+	g_test_add_func("/recipe-index/wire/malformed", test_wire_malformed);
+	g_test_add_func("/recipe-index/wire/hostile", test_wire_hostile);
+	g_test_add("/recipe-index/packets", Data, NULL, data_setup, test_packets, data_teardown);
+	return g_test_run();
+}

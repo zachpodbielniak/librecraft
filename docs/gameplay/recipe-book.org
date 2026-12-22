@@ -1,0 +1,117 @@
+#+title: The recipe book and the recipe tracker
+#+description: Searching every item, how each one is made and what it is for, clicking through ingredients, filling the crafting grid, and tracking goals down to raw materials
+#+categories: librecraft docs gameplay recipes
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T10:00:00-0500
+#+updated: 2026-12-22T10:00:00-0500
+#+version: 0.45.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The recipe book and the recipe tracker
+
+Nobody should have to remember a recipe, or the recipe for the parts of a recipe. The *recipe book* (press =B=, or the button in the inventory) lists every item in the game: search for one, see every way it is made, click any ingredient to see how /that/ is made, and go back the way you came. Press *Track* on anything and the *recipe tracker* works the whole tree out for you: what to gather, what to craft first, and at which machine, ticking things off as your inventory fills.
+
+[[file:../images/m38-book.png]]
+
+* Opening it
+:PROPERTIES:
+:CUSTOM_ID: open
+:END:
+- =B= (=client.controls.keys.recipe_book=) opens it from anywhere while playing. Inside your inventory or at a crafting table there is also a *Recipe book (B)* button in the top-left corner.
+- =Esc= goes back one page; at the first page it closes the book. =B= closes it too while the search box is empty (once you have typed something, =B= is a letter like any other).
+- Mouse buttons 4 and 5 (back and forward) move through the pages you have visited.
+
+* The three columns
+:PROPERTIES:
+:CUSTOM_ID: columns
+:END:
+** Every item (left)
+- *Search*: just type. The box always has the focus. Matching ignores case, spaces and underscores, so =9mm=, =9 MM= and =round 9mm= all find the 9 mm rounds; several words may come in any order (=fmj 9mm=); one typo in a longer word is forgiven (=pickaxw=). Exact names come first, then names that start with what you typed, then names that contain it.
+- *Categories*: All, Building, Nature, Tools, Combat, Machines, Oil & chem, Food & farm, Computers and Vehicles.
+- *I can make it now* shows only what you could craft from what you carry. *Unlocked only* hides what the tech tree still locks (locked items are dimmed otherwise).
+- The arrow keys move through the results and =Enter= opens one; the wheel scrolls.
+
+[[file:../images/m38-search.png]]
+
+** The item (middle)
+- A *breadcrumb* shows how you got here (/Bolt rifle > Gun barrel > Steel ingot/), with back =<= and forward =>=.
+- *How to make* lists every way to make the item, one card at a time (=<= =>= or the wheel flips between them). Each card is drawn the way the thing is made:
+  | How | The card |
+  |-----+----------|
+  | crafting | the grid exactly as it is laid out, an arrow and the result; under it what it takes in all and how many you have |
+  | smelting | the input, the furnace and the time |
+  | a machine | the inputs (and a tool the machine wears but keeps), the time and chance, the outputs |
+  | refining | a feed's batch and every fraction it splits into, in mB |
+  | filling | an empty canister and 1000 mB of the fluid, at a tank or a fuel pump |
+  | a source | where it comes from: an ore's heights and biomes, a block that drops it, a crop, a trader and its price |
+- *Used in* lists everything the item goes into.
+- *Click any slot* to open that item. Tag slots (/Any planks/) cycle through what fits once a second; clicking opens the one shown.
+- A small square in the corner of each ingredient is *green* when you have enough of it for that card and *red* when you are short.
+- A *locked* item says which research unlocks it, with a button that opens the tech tree.
+- *Fill grid*: on a crafting recipe, with your inventory or a crafting table open, this moves the ingredients from your inventory into the grid for you. Shift-click fills it as many times as your inventory allows. The book closes so you can take the result. Recipes that fit in 2 x 2 fill the inventory's own grid; larger ones need a table.
+
+[[file:../images/m38-fill.png]]
+
+** The tracker (right)
+Every goal you track, resolved down to raw materials:
+
+- *Gather*: the raw materials the whole tree needs, with how many you have of each, the most missing first. Raw means anything the book cannot make from something else: ores, logs, crops, fluids from the ground, things only traders sell.
+- *Then make*: every step in crafting order, each with its station (/Smelt 6 x Steel ingot at Furnace/, /Make 1 x Gun barrel at Machining bench/). A step whose inputs are all in hand is marked =>>= and green. Click a step to open its recipe.
+- *N ways*: when an item can be made more than one way, this button switches the step to the next recipe; the choice is remembered.
+- The header buttons change the count (=+= =-=), move the goal up or down (=^= =v=), and remove it (=x=); clicking the name folds the goal away.
+
+[[file:../images/m38-tracker.png]]
+
+* Tracking
+:PROPERTIES:
+:CUSTOM_ID: tracking
+:END:
+- Press *Track* on any item and type how many you want (=Enter=). Tracking something already tracked adds to its count. Up to twelve goals at once.
+- The plan is worked out like this:
+  - Each item gets one recipe: the one you picked, otherwise the one with the shallowest tree.
+  - Recipes that only unpack a storage block (a steel block into nine ingots) are used only when nothing else works, so ingots are smelted rather than unpacked.
+  - Recipes that would loop back into an item still being worked out are skipped. If that leaves nothing, the item counts as raw.
+  - The same part needed by several branches is counted once: one steel-ingot step feeds both the barrel and the receiver.
+  - What you carry is used first, at every level. Already holding the gun barrel skips everything under it.
+- While playing, the tracker shows as a *sidebar* on the right of the screen. For each goal it shows what is still missing and the next thing to make. =J= (=client.controls.keys.tracker=) shows or hides it; =client.recipes.hud_tracker= remembers the choice.
+- A toast (and a click) says when a goal can be made now; a goal you finish (you hold as many as you tracked) leaves the tracker with a "Done" toast.
+- Goals are kept per world (or per server) in =$XDG_DATA_HOME/librecraft/tracked/=, so they are still there next time. They live on your computer, not in the world: the world's save format does not change. A broken file is ignored with a warning.
+
+* Where the recipes come from
+:PROPERTIES:
+:CUSTOM_ID: index
+:END:
+The server builds one *recipe index* at start-up (=CraftRecipeIndex=, [[file:../../src/common/game/craft-recipe-index.c][craft-recipe-index.c]]) from every file that makes something, and sends it to each player when they join (the =RECIPES= packet, protocol 19). The book always matches the server it is on, mods included.
+
+| File | What it adds |
+|------+--------------|
+| =data/recipes/*.yaml= | crafting (shaped patterns with their tags, shapeless ingredients) |
+| =smelting.yaml= | the furnace |
+| =processing.yaml= | the workshop machines (their labels, tools, times and chances) |
+| =refining.yaml= | the refinery, the distillation column and the cracker |
+| =chemistry.yaml= | the chemical plant |
+| every =*_canister= item | filling a canister with a fluid something makes or the world has |
+| =trade.yaml= | what traders sell, for coins |
+| =materials.yaml= | blocks that drop something else when dug (gravel gives flint) |
+| =crops.yaml= | what a ripe crop gives |
+| =worldgen/overworld.yaml=, =worldgen/deep.yaml= | where each ore is found (heights, biomes) |
+| =research.yaml= | which research node unlocks what |
+| =tags.yaml= | what an "Any ..." ingredient may be |
+
+A data mod's =recipes/= and =smelting.yaml= join the index too. Anything with no entry at all (bedrock, water as a block) is simply not made.
+
+* On the portal
+:PROPERTIES:
+:CUSTOM_ID: portal
+:END:
+The web portal has a read-only *Recipes* page (any viewer) with the same search and click-through, every recipe of an item as a table, what it is used in, and a plan for one from scratch: handy for planning on a second screen or a phone. See [[file:../portal/index.org::#recipes][the portal]].
+
+* For developers
+:PROPERTIES:
+:CUSTOM_ID: dev
+:END:
+- =craft_recipe_index_load_dir()= reads a data directory (the game's with =base= =TRUE=, a mod's with =FALSE=); =craft_recipe_index_finish()= adds the canister fills and builds the making and using maps.
+- =craft_recipe_index_making()= / =craft_recipe_index_using()= answer the book's two questions; =craft_recipe_index_plan()= returns a =CraftRecipePlan= (shopping list and steps) for a goal, given what the player has, their recipe choices and the names still locked for them.
+- =craft_recipe_search_score()= is the search box's ranking; =craft_recipe_humanize()= turns names into labels.
+- =craft_recipe_index_serialize()= / =craft_recipe_index_deserialize()= are the RECIPES body. The client does not trust the server with its memory: entry counts, name lengths, pattern sizes, times and chances are bounded and a malformed index is refused whole.
+- *Fill grid* is the =RECIPE_FILL= packet (=(asb)=: the cells row by row and "as many as possible"). The server checks everything itself: the cells must be a recipe in its own book and fit the open grid, and the items come out of the player's inventory, plain stacks only (never a worn tool or a loaded gun). It is all or nothing for one run. What was in the grid goes back to the inventory first.
+- Tests: =tests/test-recipe-index.c= (the game's data, every planner rule on small data directories, search, the wire), =/survival/recipe-fill= and =/portal/recipes=.

@@ -46,6 +46,7 @@
 #include "common/game/craft-material.h"
 #include "common/game/craft-inventory.h"
 #include "common/game/craft-recipe.h"
+#include "common/game/craft-recipe-index.h"
 #include "common/game/craft-smelting.h"
 #include "common/game/craft-vehicle.h"
 #include "common/world/craft-block-data-store.h"

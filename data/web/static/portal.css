@@ -241,3 +241,12 @@ form.inline { display: inline; }
 }
 .card.claim .flags button.on { background: #2e7d4f; }
 .card.wide { grid-column: 1 / -1; }
+
+/* the recipe book (0.45): one column, readable tables and a wrapping list of names */
+.recipes { max-width: 72rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.recipes h2 { margin: 0.6rem 0 0; font-size: 1.5rem; }
+.recipes h3 { margin: 0.8rem 0 0.2rem; font-size: 1.1rem; color: #c9d1e0; }
+.recipes .table td { vertical-align: top; }
+.recipes ol { margin: 0.2rem 0 0 1.4rem; line-height: 1.6; }
+.recipes .names { line-height: 2; }
+.recipes .names a { display: inline-block; margin-right: 0.9rem; }

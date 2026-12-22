@@ -1746,6 +1746,70 @@ test_progress_portal(void)
 	rm_rf(dir);
 }
 
+/* the Recipes page (0.45): search, an item's recipes and plan, escaping */
+static void
+test_recipes_portal(void)
+{
+	g_autofree gchar *dir = make_dir();
+	g_autofree gchar *world = g_build_filename(dir, "world", NULL);
+	g_autofree gchar *accounts = g_build_filename(dir, "portal-accounts.yaml", NULL);
+	g_autoptr(CraftConfig) config = portal_config(accounts, TRUE);
+	g_autoptr(CraftServer) server = craft_server_new(config, world);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *setup = NULL;
+	Browser b;
+	guint status = 0;
+
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	browser_init(&b, craft_server_get_web_port(server));
+	setup = craft_portal_accounts_dup_setup_code(server->portal_accounts);
+	{
+		g_autoptr(GHashTable) f = form_new("code", setup, "name", "Boss", "password", "boss password",
+		                                   "password2", "boss password", NULL);
+		g_autofree gchar *body = request(&b, "POST", "/setup", f, FALSE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 303);
+	}
+	{
+		g_autofree gchar *page = get(&b, "/recipes", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "href=\"/recipes\" class=\"here\""));
+		g_assert_nonnull(strstr(page, " items</h3>"));
+	}
+	{
+		g_autofree gchar *page = get(&b, "/recipes?q=9mm", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, ">Round 9mm fmj</a>"));
+		g_assert_null(strstr(page, ">Bolt rifle</a>"));
+	}
+	{
+		g_autofree gchar *page = get(&b, "/recipes?item=bolt_rifle", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "<h2>Bolt rifle</h2>"));
+		g_assert_nonnull(strstr(page, "How to make it (1)"));
+		g_assert_nonnull(strstr(page, "href=\"/recipes?item=gun_barrel\""));
+		g_assert_nonnull(strstr(page, "To make one from scratch"));
+		g_assert_nonnull(strstr(page, "Unlocked by research"));
+	}
+	/* a hostile item name is not an item; a hostile query is escaped */
+	{
+		g_autofree gchar *page = get(&b, "/recipes?item=%3Cscript%3E&q=%3Cb%3Ex", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_null(strstr(page, "<script>"));
+		g_assert_null(strstr(page, "<b>x"));
+		g_assert_nonnull(strstr(page, "&lt;b&gt;x"));
+		g_assert_null(strstr(page, "<h2>"));
+	}
+	browser_clear(&b);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
 int
 main(
 	int   argc,
@@ -1764,5 +1828,6 @@ main(
 	g_test_add_func("/portal/map-security", test_map_security);
 	g_test_add_func("/portal/claims", test_claims_portal);
 	g_test_add_func("/portal/progress", test_progress_portal);
+	g_test_add_func("/portal/recipes", test_recipes_portal);
 	return g_test_run();
 }

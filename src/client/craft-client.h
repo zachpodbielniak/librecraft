@@ -93,6 +93,14 @@ craft_client_set_research_open(
 );
 
 void
+craft_client_show_recipes(
+	CraftClient         *self,
+	const gchar         *item,
+	const gchar         *query,
+	const gchar * const *track
+);
+
+void
 craft_client_set_audio_enabled(
 	CraftClient *self,
 	gboolean     enabled

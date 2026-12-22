@@ -45,7 +45,8 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.pick_block", "client.controls.keys.inventory", "client.controls.keys.drop",
 	"client.controls.keys.chat", "client.controls.keys.command", "client.controls.keys.debug",
 	"client.controls.keys.screenshot", "client.controls.keys.fullscreen",
-	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research"
+	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research",
+	"client.controls.keys.recipe_book", "client.controls.keys.tracker"
 };
 
 /*

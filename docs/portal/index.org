@@ -6,7 +6,7 @@
 #+updated: 2026-12-21T21:30:00-0500
 #+version: 0.1.0
 
-See also [[file:claims.org][claims on the portal]] (0.43) and the [[*Progress][Progress page]] (0.44).
+See also [[file:claims.org][claims on the portal]] (0.43), the [[*Progress][Progress page]] (0.44) and the [[*Recipes][Recipes page]] (0.45).
 
 * What it is
 :PROPERTIES:
@@ -214,3 +214,11 @@ Why the portal keeps its own session store: htmx-glib's =HtmxSession= used to st
 (0.44) =/progress=, for anyone who may view the portal, shows the world's progression: the mode (off, by player or by team), how many nodes the tech tree has, the first satellite's record line (who launched it and on which day) and how many satellites are in orbit, and a leaderboard of up to 100 players ranked by nodes researched, then blocks mined, with blocks placed, items crafted, kills and launches. Names are escaped. Once a satellite is up the live map widens to four times the world radius (at least 4096 blocks). See [[file:../gameplay/progression.org][Progression and the endgame]].
 
 [[file:../images/m37-portal-progress.png]]
+
+* Recipes
+:PROPERTIES:
+:CUSTOM_ID: recipes
+:END:
+(0.45) =/recipes=, for anyone who may view the portal, is the recipe book on the web: a search box (=?q=, at most 48 characters, the game's own ranking) over every item the server can make or find, and an item's page (=?item=, an item name only: anything else is ignored) with every way to make it as a table (where, what it takes, what it makes, the time, a note such as an ore's heights), the research that unlocks it, a plan to make one from scratch (what to gather, then each step and its station) and everything it is used in. Every name is a link to its own page; everything shown is escaped. It reads the same index the server sends to players, so mods' recipes are there too. See [[file:../gameplay/recipe-book.org][The recipe book and the recipe tracker]].
+
+[[file:../images/m38-portal-recipes.png]]

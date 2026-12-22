@@ -280,6 +280,8 @@ struct _CraftServer
 	CraftMaterialTable     *materials;    /* (owned) read-only */
 	CraftRecipeBook        *recipes;      /* (owned) read-only */
 	CraftSmeltingTable     *smelting;     /* (owned) read-only */
+	CraftRecipeIndex       *recipe_index; /* (owned) the recipe book's index: game and mods (0.45) */
+	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
 	{
 		guint16 water;
@@ -740,6 +742,9 @@ void         craft_region_add_chunk_data     (CraftServer       *self,
                                               GVariant          *data);
 /* craft-progression.c (0.44) */
 CraftServer *craft_server_get_default        (void);
+/* craft-server.c (0.45): the recipe book's index; read-only once the server
+ * has started, so any thread (the portal's) may read it */
+CraftRecipeIndex *craft_server_get_recipe_index (CraftServer     *self);
 gboolean     craft_endgame_use_altar         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
@@ -1258,6 +1263,12 @@ void         craft_player_moved              (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
 void         craft_player_send_state         (CraftSession      *s);
+gboolean     craft_player_fill_grid          (CraftServer         *self,
+                                              CraftTickRegion     *region,
+                                              CraftSession        *s,
+                                              const gchar * const *cells,
+                                              guint                n,
+                                              gboolean             all);
 void         craft_player_return_grid        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

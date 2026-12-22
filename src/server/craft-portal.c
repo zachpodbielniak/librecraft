@@ -744,7 +744,10 @@ nav_html(
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER)
 		g_string_append_printf(nav, "<a href=\"/power\"%s>Power</a>", g_strcmp0(here, "power") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_VIEWER)
+	{
 		g_string_append_printf(nav, "<a href=\"/progress\"%s>Progress</a>", g_strcmp0(here, "progress") == 0 ? " class=\"here\"" : "");
+		g_string_append_printf(nav, "<a href=\"/recipes\"%s>Recipes</a>", g_strcmp0(here, "recipes") == 0 ? " class=\"here\"" : "");
+	}
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->session != NULL)
 		g_string_append_printf(nav, "<a href=\"/claims\"%s>Claims</a>", g_strcmp0(here, "claims") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_ADMIN)
@@ -2914,6 +2917,232 @@ route_progress(
 	return page(self, &v, "progress", "Progress", content);
 }
 
+/* ── the recipe book (0.45) ───────────────────────────────────────────── */
+
+#define RECIPES_LIST_MAX (300)
+
+/* a name from a query string: item names only (letters, digits, _ and a
+ * leading # for a tag), else NULL */
+static const gchar *
+recipe_name_param(
+	const gchar *s
+){
+	const gchar *p;
+
+	if (s == NULL || s[0] == '\0' || strlen(s) > 64)
+		return NULL;
+	for (p = s; *p != '\0'; p++)
+		if (!g_ascii_isalnum(*p) && *p != '_' && !(*p == '#' && p == s))
+			return NULL;
+	return s;
+}
+
+/* "<a>2 x Iron ingot</a>, ..." for parts, each a link to its page */
+static void
+append_parts(
+	GString   *out,
+	GPtrArray *parts
+){
+	guint i;
+
+	for (i = 0; i < parts->len; i++)
+	{
+		const CraftRecipePart *p = g_ptr_array_index(parts, i);
+		g_autofree gchar *label = craft_recipe_humanize(p->name);
+		g_autofree gchar *l = esc(label);
+		g_autofree gchar *href = g_uri_escape_string(p->name, NULL, TRUE);
+
+		g_string_append_printf(out, "%s%u &times; <a href=\"/recipes?item=%s\">%s</a>", i > 0 ? ", " : "", p->count, href, l);
+	}
+}
+
+/* one recipe as a table row */
+static void
+append_recipe_row(
+	GString                *out,
+	const CraftRecipeEntry *e
+){
+	g_autofree gchar *station = esc(e->station_label);
+	g_autofree gchar *note = esc(e->note);
+	g_autofree gchar *tool = NULL;
+	g_autofree gchar *time = e->seconds > 0.0 ? g_strdup_printf("%.1f s", e->seconds) : g_strdup("");
+
+	g_string_append_printf(out, "<tr><td>%s</td><td>", station);
+	append_parts(out, e->inputs);
+	if (e->tool[0] != '\0')
+	{
+		g_autofree gchar *t = craft_recipe_humanize(e->tool);
+
+		tool = esc(t);
+		g_string_append_printf(out, "%s<em>tool:</em> %s", e->inputs->len > 0 ? "; " : "", tool);
+	}
+	g_string_append(out, "</td><td>");
+	append_parts(out, e->outputs);
+	g_string_append_printf(out, "</td><td>%s</td><td>%s</td></tr>", time, note);
+}
+
+static gint
+name_cmp(
+	gconstpointer a,
+	gconstpointer b
+){
+	return g_strcmp0(*(const gchar *const *)a, *(const gchar *const *)b);
+}
+
+/* the Recipes page: a search over every name the index knows, and an
+ * item's recipes, uses and a crafting plan for one of it */
+static gchar *
+recipes_html(
+	CraftPortal *self,
+	const gchar *query,
+	const gchar *item
+){
+	CraftRecipeIndex *idx = craft_server_get_recipe_index(self->server);
+	GString *out = g_string_new(NULL);
+	g_autofree gchar *q = esc(query != NULL ? query : "");
+	g_autoptr(GHashTable) names = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autoptr(GPtrArray) sorted = g_ptr_array_new();
+	GHashTableIter it;
+	gpointer key;
+	guint i;
+	guint k;
+	guint shown = 0;
+
+	if (idx == NULL)
+	{
+		g_string_append(out, "<p>This server has no recipe index.</p>");
+		return g_string_free(out, FALSE);
+	}
+	g_string_append_printf(out, "<form class=\"form row\" action=\"/recipes\" method=\"get\">"
+	                       "<input name=\"q\" value=\"%s\" placeholder=\"search every item (9mm, steel, fuel...)\" maxlength=\"48\">"
+	                       "<button type=\"submit\">Search</button></form>", q);
+
+	/* the item, when one is asked for */
+	if (item != NULL)
+	{
+		g_autofree gchar *label = craft_recipe_humanize(item);
+		g_autofree gchar *l = esc(label);
+		GPtrArray *making = craft_recipe_index_making(idx, item);
+		GPtrArray *using = craft_recipe_index_using(idx, item);
+		const gchar *node = NULL;
+
+		g_string_append_printf(out, "<h2>%s</h2>", l);
+		if (craft_recipe_index_locked_by(idx, item, NULL, &node))
+		{
+			g_autofree gchar *n = esc(node);
+
+			g_string_append_printf(out, "<p class=\"record\">Unlocked by research: <strong>%s</strong></p>", n);
+		}
+		g_string_append_printf(out, "<h3>How to make it (%u)</h3>", making != NULL ? making->len : 0);
+		if (making != NULL)
+		{
+			g_string_append(out, "<table class=\"table\"><tr><th>At</th><th>Takes</th><th>Makes</th><th>Time</th><th>Note</th></tr>");
+			for (i = 0; i < making->len; i++)
+				append_recipe_row(out, g_ptr_array_index(making, i));
+			g_string_append(out, "</table>");
+		}
+		/* a plan for one, from nothing */
+		{
+			g_autoptr(CraftRecipePlan) plan = craft_recipe_index_plan(idx, item, 1, NULL, NULL, NULL);
+
+			if (plan->steps->len > 0)
+			{
+				g_string_append(out, "<h3>To make one from scratch</h3><p><strong>Gather:</strong> ");
+				for (k = 0; k < plan->raw->len; k++)
+				{
+					const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, k);
+					g_autofree gchar *rl = craft_recipe_humanize(r->name);
+					g_autofree gchar *rle = esc(rl);
+					g_autofree gchar *href = g_uri_escape_string(r->name, NULL, TRUE);
+
+					g_string_append_printf(out, "%s%u &times; <a href=\"/recipes?item=%s\">%s</a>", k > 0 ? ", " : "", r->need, href, rle);
+				}
+				g_string_append(out, "</p><ol>");
+				for (k = 0; k < plan->steps->len; k++)
+				{
+					const CraftRecipePlanStep *s = g_ptr_array_index(plan->steps, k);
+					g_autofree gchar *sl = craft_recipe_humanize(s->name);
+					g_autofree gchar *sle = esc(sl);
+					g_autofree gchar *st = esc(s->entry->station_label);
+
+					g_string_append_printf(out, "<li>%u &times; %s at %s</li>", s->makes, sle, st);
+				}
+				g_string_append(out, "</ol>");
+			}
+		}
+		g_string_append_printf(out, "<h3>Used in (%u)</h3>", using != NULL ? using->len : 0);
+		if (using != NULL)
+		{
+			g_string_append(out, "<table class=\"table\"><tr><th>At</th><th>Takes</th><th>Makes</th><th>Time</th><th>Note</th></tr>");
+			for (i = 0; i < using->len && i < RECIPES_LIST_MAX; i++)
+				append_recipe_row(out, g_ptr_array_index(using, i));
+			g_string_append(out, "</table>");
+		}
+	}
+
+	/* the matching names */
+	for (i = 0; i < craft_recipe_index_get_count(idx); i++)
+	{
+		const CraftRecipeEntry *e = craft_recipe_index_get(idx, i);
+
+		for (k = 0; k < e->outputs->len; k++)
+			g_hash_table_add(names, ((CraftRecipePart *)g_ptr_array_index(e->outputs, k))->name);
+	}
+	g_hash_table_iter_init(&it, names);
+	while (g_hash_table_iter_next(&it, &key, NULL))
+	{
+		g_autofree gchar *label = craft_recipe_humanize(key);
+
+		if (craft_recipe_search_score(query, key, label) > (query != NULL && query[0] != '\0' ? 0 : -1))
+			g_ptr_array_add(sorted, key);
+	}
+	g_ptr_array_sort(sorted, name_cmp);
+	if (item == NULL || (query != NULL && query[0] != '\0'))
+	{
+		g_string_append_printf(out, "<h3>%u items</h3><p class=\"names\">", sorted->len);
+		for (i = 0; i < sorted->len && shown < RECIPES_LIST_MAX; i++, shown++)
+		{
+			const gchar *n = g_ptr_array_index(sorted, i);
+			g_autofree gchar *label = craft_recipe_humanize(n);
+			g_autofree gchar *l = esc(label);
+			g_autofree gchar *href = g_uri_escape_string(n, NULL, TRUE);
+			g_autofree gchar *qq = g_uri_escape_string(query != NULL ? query : "", NULL, TRUE);
+
+			g_string_append_printf(out, "<a href=\"/recipes?item=%s&amp;q=%s\">%s</a> ", href, qq, l);
+		}
+		if (sorted->len > RECIPES_LIST_MAX)
+			g_string_append_printf(out, "&hellip; and %u more: search to narrow it", sorted->len - RECIPES_LIST_MAX);
+		g_string_append(out, "</p>");
+	}
+	return g_string_free(out, FALSE);
+}
+
+static HtmxResponse *
+route_recipes(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *content = NULL;
+	const gchar *q;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_VIEWER)
+		return respond_denied(self, request, &v);
+	q = htmx_request_get_query_param(request, "q");
+	if (q != NULL && strlen(q) > 48)
+		q = NULL;
+	{
+		g_autofree gchar *body = recipes_html(self, q, recipe_name_param(htmx_request_get_query_param(request, "item")));
+
+		content = g_strdup_printf("<div class=\"recipes\">%s</div>", body);
+	}
+	return page(self, &v, "recipes", "Recipes", content);
+}
+
 /* ── land claims (0.43) ──────────────────────────────────────────────── */
 
 #define CLAIMS_MAP_MAX   (4000)
@@ -3420,6 +3649,7 @@ craft_portal_new(
 	htmx_router_get(router, "/power", route_power, self);
 	/* the leaderboard and the orbit record (0.44) */
 	htmx_router_get(router, "/progress", route_progress, self);
+	htmx_router_get(router, "/recipes", route_recipes, self);
 	/* land claims (0.43) */
 	htmx_router_get(router, "/claims", route_claims, self);
 	htmx_router_post(router, "/claims/act", route_claims_act, self);

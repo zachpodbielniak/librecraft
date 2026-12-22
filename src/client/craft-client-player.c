@@ -45,7 +45,7 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.pick_block", "client.controls.keys.inventory", "client.controls.keys.drop",
 	"client.controls.keys.chat", "client.controls.keys.command", "client.controls.keys.debug",
 	"client.controls.keys.screenshot", "client.controls.keys.fullscreen",
-	"client.controls.keys.reload", "client.controls.keys.zoom"
+	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research"
 };
 
 /*
@@ -295,7 +295,7 @@ move_player(
 	gdouble wz = 0.0;
 	gdouble len;
 	gdouble speed;
-	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open;
+	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open && !self->research_open;
 	gboolean spectator = (self->mode == CRAFT_GAME_MODE_SPECTATOR);
 	LrgVoxelFluidSample wet;
 	gboolean swimming = FALSE;
@@ -716,7 +716,7 @@ interact(
 	    lrg_voxel_block_registry_get_render_mode(self->registry, self->target.id) == LRG_VOXEL_RENDER_LIQUID)
 		self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
 		                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
-	if (self->chat_open || self->paused || self->inventory_open)
+	if (self->chat_open || self->paused || self->inventory_open || self->research_open)
 	{
 		self->digging = FALSE;
 		return;
@@ -872,7 +872,7 @@ craft_client_update_player(
 		self->look_settle--;
 		(void)GetMouseDelta();
 	}
-	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->view_forced)
+	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->research_open && !self->view_forced)
 	{
 		Vector2 md = GetMouseDelta();
 

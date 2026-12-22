@@ -58,6 +58,9 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "pig",             "pig.glb",             NULL,                  0.9f, 1.3f, 0.04f },
 	{ "chicken",         "chicken.glb",         NULL,                  0.7f, 0.6f, 0.05f },
 	{ "sheep",           "sheep.glb",           NULL,                  1.3f, 1.3f, 0.04f },
+	/* 0.44: the boss (rigged) and the rocket on its way up */
+	{ "cinder_colossus", "cinder_colossus.glb", "cinder_colossus.glb", 5.0f, 3.0f, 0.0f },
+	{ "rocket",          "rocket.glb",          NULL,                  8.0f, 2.0f, 0.0f },
 };
 
 /*

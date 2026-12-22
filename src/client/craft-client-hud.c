@@ -1364,6 +1364,10 @@ craft_client_draw_hud(
 	craft_client_emit_draw_hud(self, scale);
 	if (self->inventory_open)
 		craft_client_draw_inventory(self);
+	/* a boss's health (0.44) */
+	craft_client_boss_bar(self, scale);
+	/* the tech tree and research toasts (0.44) */
+	craft_client_research_draw(self, scale);
 	if (self->shake > 0.0)
 		DrawRectangle(0, 0, self->width, self->height, (Color){ 255, 240, 200, (guint8)(self->shake / 0.35 * 120) });
 	if (self->dead)

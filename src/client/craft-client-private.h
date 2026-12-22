@@ -84,6 +84,7 @@ typedef enum
 	CRAFT_KEY_FULLSCREEN,
 	CRAFT_KEY_RELOAD,
 	CRAFT_KEY_ZOOM,
+	CRAFT_KEY_RESEARCH,
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -124,7 +125,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (14)
+#define CRAFT_CLIENT_N_MOBS (16)
 
 typedef struct
 {
@@ -209,6 +210,8 @@ typedef enum
 	CRAFT_SOUND_PIG,
 	CRAFT_SOUND_CHICKEN,
 	CRAFT_SOUND_SHEEP,
+	/* 0.44 */
+	CRAFT_SOUND_COLOSSUS,
 	CRAFT_N_SOUNDS
 } CraftSound;
 
@@ -365,6 +368,14 @@ struct _CraftClient
 	CraftItemStack          armour[5];       /* head, chest, legs, feet, off hand (0.41) */
 	CraftCombatTable       *combat;          /* (owned) (nullable) data/combat.yaml (craft-client-combat.c) */
 	GArray                 *claims;          /* (owned) (nullable) the claims around the player (craft-client-claims.c, 0.43) */
+	CraftResearchTable     *research;        /* (owned) (nullable) data/research.yaml (craft-client-research.c, 0.44) */
+	guint8                 *research_done;   /* (owned) a byte a node: researched */
+	gchar                  *research_mode;   /* (owned) (nullable) off, player or team */
+	gboolean                research_open;   /* the tree screen is up */
+	gdouble                 research_pan[2];
+	gdouble                 research_zoom;
+	gchar                  *research_toast;  /* (owned) (nullable) */
+	gdouble                 research_toast_until;
 	guint                   claim_here;      /* the claim the player stands in, 0: none */
 	gchar                  *claim_toast;     /* (owned) (nullable) what the toast says */
 	gdouble                 claim_toast_until;
@@ -622,6 +633,14 @@ void     craft_client_handle_chat_input(CraftClient     *self);
 void     craft_client_wires_packet  (CraftClient *self,
                                      GVariant    *body);
 void     craft_client_wires_reset   (CraftClient *self);
+void     craft_client_research_load     (CraftClient *self);
+void     craft_client_research_packet   (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_research_free     (CraftClient *self);
+void     craft_client_boss_bar          (CraftClient *self,
+                                         gint         scale);
+void     craft_client_research_draw     (CraftClient *self,
+                                         gint         scale);
 void     craft_client_claims_packet     (CraftClient *self,
                                          GVariant    *body);
 void     craft_client_claims_free       (CraftClient *self);

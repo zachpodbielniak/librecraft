@@ -64,7 +64,9 @@ static const gchar *const sound_files[CRAFT_N_SOUNDS] = {
 	/* 0.41 */
 	"scrap_golem", "cinder_crawler",
 	/* 0.42 */
-	"pig", "chicken", "sheep"
+	"pig", "chicken", "sheep",
+	/* 0.44 */
+	"colossus"
 };
 
 /* ambient loops placed at the nearest thing that makes them (0.38): a lit
@@ -1344,6 +1346,8 @@ update_mobs(
 			sound = CRAFT_SOUND_CHICKEN;
 		else if (g_strcmp0(e->kind, "sheep") == 0)
 			sound = CRAFT_SOUND_SHEEP;
+		else if (g_strcmp0(e->kind, "cinder_colossus") == 0)
+			sound = CRAFT_SOUND_COLOSSUS;
 		else
 			continue;
 		if (g_random_double() < dt / 8.0)

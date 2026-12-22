@@ -146,6 +146,7 @@ static const CraftConfigOption schema[] = {
 	{ "client.controls.keys.fullscreen", T, NF, "F11", NULL, 0, 0, NULL, "Toggle fullscreen." },
 	{ "client.controls.keys.reload", T, NF, "R", NULL, 0, 0, NULL, "Reload the held gun, or clear its jam (0.41)." },
 	{ "client.controls.keys.zoom", T, NF, "Z", NULL, 0, 0, NULL, "Look through a scoped gun's scope while held (0.41)." },
+	{ "client.controls.keys.research", T, NF, "T", NULL, 0, 0, NULL, "Open the tech tree (0.44)." },
 
 	{ "client.multiplayer", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Joining servers." },

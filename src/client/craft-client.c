@@ -193,6 +193,7 @@ craft_client_finalize(
 	g_clear_pointer(&self->container_props, g_variant_unref);
 	g_clear_object(&self->combat);
 	craft_client_claims_free(self);
+	craft_client_research_free(self);
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_pointer(&self->machines, g_hash_table_unref);
@@ -353,6 +354,7 @@ craft_client_new(
 	                                craft_config_get_boolean(config, "client.graphics.lighting_thread"));
 	self->items = craft_item_registry_load(self->registry, NULL, NULL);
 	craft_client_combat_load(self);
+	craft_client_research_load(self);
 	if (self->items != NULL)
 		self->materials = craft_material_table_load(self->registry, self->items, NULL, NULL);
 	if (self->items == NULL || self->materials == NULL)
@@ -1483,6 +1485,9 @@ pump_packets(
 		case CRAFT_PACKET_MONITOR:
 			craft_client_monitors_packet(self, body);
 			break;
+		case CRAFT_PACKET_RESEARCH:
+			craft_client_research_packet(self, body);
+			break;
 		case CRAFT_PACKET_CLAIMS:
 			craft_client_claims_packet(self, body);
 			break;
@@ -2056,6 +2061,13 @@ handle_global_keys(
 		craft_client_computer_input(self);
 		return;
 	}
+	/* the tech tree (0.44): T or Escape closes it */
+	if (self->research_open)
+	{
+		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_RESEARCH) || self->dead)
+			self->research_open = FALSE;
+		return;
+	}
 	if (self->inventory_open)
 	{
 		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) || self->dead)
@@ -2087,6 +2099,8 @@ handle_global_keys(
 	}
 	if (craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) && !self->dead)
 		self->inventory_open = TRUE;
+	if (craft_client_key_pressed(self, CRAFT_KEY_RESEARCH) && !self->dead && self->research != NULL)
+		self->research_open = TRUE;
 	if (craft_client_key_pressed(self, CRAFT_KEY_DEBUG))
 		self->debug = !self->debug;
 	if (craft_client_key_pressed(self, CRAFT_KEY_FULLSCREEN))
@@ -2123,7 +2137,7 @@ update_cursor(
 	CraftClient *self
 ){
 	gboolean want = (self->state == CRAFT_CLIENT_PLAYING && !self->paused && !self->chat_open && !self->view_forced &&
-	                 !self->inventory_open && !self->dead);
+	                 !self->inventory_open && !self->research_open && !self->dead);
 
 	if (want && !self->cursor_locked)
 	{

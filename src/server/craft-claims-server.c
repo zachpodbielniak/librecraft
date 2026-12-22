@@ -676,7 +676,7 @@ admin_command(
 	}
 	if (g_strcmp0(sub, "delete") == 0 && argc == 2)
 	{
-		guint id = (guint)g_ascii_strtoull(argv[1][0] == '#' ? argv[1] + 1 : argv[1], NULL, 10);
+		guint id = (guint)g_ascii_strtoull(argv[1][0] == '@' ? argv[1] + 1 : argv[1], NULL, 10);
 		CraftClaim *c = find_mutable(self, id);
 
 		if (c == NULL)
@@ -692,7 +692,7 @@ admin_command(
 	}
 	if (g_strcmp0(sub, "resize") == 0 && argc == 6)
 	{
-		guint id = (guint)g_ascii_strtoull(argv[1][0] == '#' ? argv[1] + 1 : argv[1], NULL, 10);
+		guint id = (guint)g_ascii_strtoull(argv[1][0] == '@' ? argv[1] + 1 : argv[1], NULL, 10);
 		CraftClaim *c = find_mutable(self, id);
 		gint v[4];
 		gint i;
@@ -702,7 +702,7 @@ admin_command(
 				c = NULL;
 		if (c == NULL)
 		{
-			reply(self, from, "usage: /claim resize <#id> <x1> <z1> <x2> <z2>");
+			reply(self, from, "usage: /claim resize <@id> <x1> <z1> <x2> <z2>");
 			return TRUE;
 		}
 		if (MAX(ABS(v[2] - v[0]), ABS(v[3] - v[1])) + 1 > cfg_int(self, "server.claims.max_side") ||
@@ -740,7 +740,7 @@ admin_command(
  * @argc: arguments after "claim"
  * @argv: them
  *
- * Global tick: /claim and its subcommands.  A leading `#<id>` names the
+ * Global tick: /claim and its subcommands.  A leading `@<id>` names the
  * claim (else the one the player stands in); `as <player>` (console only:
  * the portal) runs the rest as that player.
  */
@@ -774,13 +774,14 @@ craft_claims_command(
 		reply(self, from, "claim: use a claim stake on two corners, or: /claim list | info | budget | buy <columns> | "
 		                  "trust <player> [container|member|co-owner] | untrust <player> | flag <pvp|explosions|fire|monsters|robots> <on|off> | "
 		                  "rename <name> | message <text|clear> | transfer <player> | abandon | create <x1 z1 x2 z2>; "
-		                  "a #<id> before any of them names the claim; operators: admin <x1 z1 x2 z2>, delete <#id>, "
-		                  "resize <#id> <x1 z1 x2 z2>, bonus <player> <columns>");
+		                  "an @<id> before any of them names the claim; operators: admin <x1 z1 x2 z2>, delete <@id>, "
+		                  "resize <@id> <x1 z1 x2 z2>, bonus <player> <columns>");
 		return;
 	}
 
 	/* 2. which claim: #id, else where the player stands */
-	if (argv[0][0] == '#')
+	/* '@' (not '#': the command line's parser takes '#' for a comment) */
+	if (argv[0][0] == '@')
 	{
 		c = find_mutable(self, (guint)g_ascii_strtoull(argv[0] + 1, NULL, 10));
 		if (c == NULL)
@@ -909,7 +910,7 @@ craft_claims_command(
 		c = claim_here(self, from);
 	if (c == NULL)
 	{
-		reply(self, from, "You are not in a claim (or name one: /claim #<id> %s).", sub);
+		reply(self, from, "You are not in a claim (or name one: /claim @<id> %s).", sub);
 		return;
 	}
 	if (g_strcmp0(sub, "info") == 0)

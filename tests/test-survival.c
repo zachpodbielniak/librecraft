@@ -3328,6 +3328,121 @@ test_robot_farming(
 	g_assert_true(screen_has(b, "CORN 4") || screen_has(b, "CORN 5") || screen_has(b, "CORN 6"));
 }
 
+/*
+ * land claims (0.43): Hero stakes a claim round the spawn; Rival, a
+ * second (not operator) player, may not break or place in it, nor open
+ * its chest; trusted as container Rival opens the chest but still may not
+ * build; as member Rival builds; TNT in it breaks nothing (explosions are
+ * off by default); Rival's own claim may not overlap it nor be too big;
+ * claims.yaml keeps it with its trust
+ */
+static void
+test_claims(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *hero = w->bot;
+	Bot *rival = NULL;
+	gint x = w->x;
+	gint z = w->z;
+	gint stone = lrg_voxel_block_registry_lookup(w->blocks, "stone");
+	g_autofree gchar *line = NULL;
+	g_autofree gchar *yaml = NULL;
+	g_autofree gchar *path = NULL;
+
+	(void)data;
+	/* 1. Hero stakes the corners */
+	command(w, "/give Hero claim_stake 1");
+	BOT_WAIT(hero, bot_count(hero, ITEM("claim_stake")) == 1);
+	hold(hero, ITEM("claim_stake"));
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x - 3, 64, z - 3));
+	BOT_WAIT(hero, bot_chat_contains(hero, "First corner set"));
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 3, 64, z + 3));
+	BOT_WAIT(hero, bot_chat_contains(hero, "Claimed 49 columns as #1"));
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d stone", x + 1, z + 1, x + 1, z + 1);
+	command(w, line);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d chest", x - 1, z + 1, x - 1, z + 1);
+	command(w, line);
+	BOT_WAIT(hero, bot_block(hero, x + 1, 65, z + 1) == stone);
+
+	/* 2. Rival joins, in creative so digging is instant */
+	rival = bot_join(w->server, "Rival");
+	BOT_WAIT(rival, rival->id != 0 && rival->inv_updates > 0);
+	command(w, "/gamemode creative Rival");
+	BOT_WAIT(rival, g_strcmp0(rival->mode, "creative") == 0);
+	BOT_WAIT(rival, bot_block(rival, x + 1, 65, z + 1) == stone);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	bot_pump(rival, 200);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x + 1, 65, z + 1));
+	BOT_WAIT(rival, bot_chat_contains(rival, "not trusted"));
+	bot_pump(rival, 200);
+	g_assert_cmpint(bot_block(rival, x + 1, 65, z + 1), ==, stone);
+	g_assert_cmpint(bot_block(hero, x + 1, 65, z + 1), ==, stone);
+	/* nor its chest */
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x - 1, 65, z + 1));
+	bot_pump(rival, 300);
+	g_assert_null(rival->container_kind);
+
+	/* 3. trusted with containers: the chest opens, digging is still refused */
+	command(w, "/claim @1 trust Rival container");
+	BOT_WAIT(hero, bot_chat_contains(hero, "Rival is now container"));
+	bot_pump(rival, 200);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x - 1, 65, z + 1));
+	BOT_WAIT(rival, g_strcmp0(rival->container_kind, "chest") == 0);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(rival, 1100);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x + 1, 65, z + 1));
+	bot_pump(rival, 300);
+	g_assert_cmpint(bot_block(rival, x + 1, 65, z + 1), ==, stone);
+
+	/* 4. a member builds */
+	command(w, "/claim @1 trust Rival member");
+	BOT_WAIT(hero, bot_chat_contains(hero, "Rival is now member"));
+	bot_pump(rival, 200);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x + 1, 65, z + 1));
+	BOT_WAIT(rival, bot_block(rival, x + 1, 65, z + 1) == 0);
+	/* and may not change the claim */
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/claim @1 flag pvp on"));
+	BOT_WAIT(rival, bot_chat_contains(rival, "Only its owner and co-owners"));
+
+	/* 5. TNT in it breaks nothing */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d stone", x + 2, z - 2, x + 2, z - 2);
+	command(w, line);
+	BOT_WAIT(hero, bot_block(hero, x + 2, 65, z - 2) == stone);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/summon tnt %d 66 %d", x + 2, z - 2);
+	command(w, line);
+	bot_pump(hero, 5000);
+	g_assert_cmpint(bot_block(hero, x + 2, 65, z - 2), ==, stone);
+
+	/* 6. Rival's own: overlapping refused, too big refused, a small one elsewhere made */
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/claim create 0 0 5 5"));
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/claim create %d %d %d %d", x, z, x + 8, z + 8);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	BOT_WAIT(rival, bot_chat_contains(rival, "overlaps claim #1"));
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/claim create %d %d %d %d", x + 10, z, x + 80, z + 80);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	BOT_WAIT(rival, bot_chat_contains(rival, "left."));
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/claim create %d %d %d %d", x + 10, z, x + 19, z + 9);
+	bot_send(rival, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	BOT_WAIT(rival, bot_chat_contains(rival, "Claimed 100 columns"));
+
+	/* 7. claims.yaml */
+	command(w, "/save");
+	path = g_build_filename(w->dir, "claims.yaml", NULL);
+	BOT_WAIT(hero, g_file_test(path, G_FILE_TEST_EXISTS));
+	g_assert_true(g_file_get_contents(path, &yaml, NULL, NULL));
+	g_assert_nonnull(strstr(yaml, "owner: Hero"));
+	g_assert_nonnull(strstr(yaml, "owner: Rival"));
+	g_assert_nonnull(strstr(yaml, "Rival: member"));
+	bot_free(rival);
+}
+
 /* two computers talk on a modem channel */
 static void
 test_modem(
@@ -3741,6 +3856,7 @@ main(
 	g_test_add("/survival/farming", World, NULL, world_setup, test_farming, world_teardown);
 	g_test_add("/survival/animals", World, NULL, world_setup, test_animals, world_teardown);
 	g_test_add("/survival/robot-farming", World, NULL, world_setup, test_robot_farming, world_teardown);
+	g_test_add("/survival/claims", World, NULL, world_setup, test_claims, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

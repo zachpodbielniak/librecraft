@@ -3063,26 +3063,26 @@ claim_line(
 	if (!form_id(request, &id))
 		return NULL;
 	if (g_strcmp0(what, "delete") == 0 && admin)
-		return g_strdup_printf("/claim delete #%u", id);
+		return g_strdup_printf("/claim delete @%u", id);
 	if (g_strcmp0(what, "resize") == 0 && admin)
 	{
 		gint v[4];
 
 		if (a == NULL || sscanf(a, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) != 4)
 			return NULL;
-		return g_strdup_printf("/claim resize #%u %d %d %d %d", id, v[0], v[1], v[2], v[3]);
+		return g_strdup_printf("/claim resize @%u %d %d %d %d", id, v[0], v[1], v[2], v[3]);
 	}
 	if (g_strcmp0(what, "transfer") == 0 && craft_claim_name_is_valid(a))
-		return g_strdup_printf("/claim %s#%u transfer %s", who, id, a);
+		return g_strdup_printf("/claim %s@%u transfer %s", who, id, a);
 	if (g_strcmp0(what, "abandon") == 0)
-		return g_strdup_printf("/claim %s#%u abandon", who, id);
+		return g_strdup_printf("/claim %s@%u abandon", who, id);
 	if (g_strcmp0(what, "untrust") == 0 && craft_claim_name_is_valid(a))
-		return g_strdup_printf("/claim %s#%u untrust %s", who, id, a);
+		return g_strdup_printf("/claim %s@%u untrust %s", who, id, a);
 	if (g_strcmp0(what, "trust") == 0 && craft_claim_name_is_valid(a) && craft_claim_role_from_string(b, &role))
-		return g_strdup_printf("/claim %s#%u trust %s %s", who, id, a, craft_claim_role_to_string(role));
+		return g_strdup_printf("/claim %s@%u trust %s %s", who, id, a, craft_claim_role_to_string(role));
 	if (g_strcmp0(what, "flag") == 0 && craft_claim_flag_from_string(a) != 0 &&
 	    (g_strcmp0(b, "on") == 0 || g_strcmp0(b, "off") == 0))
-		return g_strdup_printf("/claim %s#%u flag %s %s", who, id, a, b);
+		return g_strdup_printf("/claim %s@%u flag %s %s", who, id, a, b);
 	if ((g_strcmp0(what, "rename") == 0 || g_strcmp0(what, "message") == 0) && a != NULL)
 	{
 		g_autofree gchar *text = clean_line(a, 120);
@@ -3091,7 +3091,7 @@ claim_line(
 		if (text == NULL)
 			text = g_strdup("clear");
 		quoted = g_shell_quote(text);
-		return g_strdup_printf("/claim %s#%u %s %s", who, id, what, quoted);
+		return g_strdup_printf("/claim %s@%u %s %s", who, id, what, quoted);
 	}
 	return NULL;
 }

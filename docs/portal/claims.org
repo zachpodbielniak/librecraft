@@ -1,0 +1,44 @@
+#+title: Claims on the portal
+#+description: Land claims on the live map, a player's My claims page, and the administrators' claims section
+#+categories: librecraft docs portal claims
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T21:30:00-0500
+#+updated: 2026-12-21T21:30:00-0500
+#+version: 0.43.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Portal]]* > Claims
+
+* On the map
+:PROPERTIES:
+:CUSTOM_ID: map
+:END:
+Every claim is drawn on the live map as an outlined box, green for players' claims and red for admin claims, labelled with its name when it is big enough on screen; hovering shows its number and owner. The map's config carries them and the =claims= SSE event updates them as they change.
+
+[[file:../images/m36-portal-map.png]]
+
+* My claims
+:PROPERTIES:
+:CUSTOM_ID: mine
+:END:
+Signed-in players (an account: a guest's name is only a cookie) have a *Claims* page with every claim they own or are trusted in. What they may do there follows their role in game: co-owners trust and untrust players, toggle flags, rename and set the message; owners also name co-owners and abandon. Each form runs =/claim as NAME @id ...= on the server's tick, so the server checks the role, not the page.
+
+* For administrators
+:PROPERTIES:
+:CUSTOM_ID: admin
+:END:
+The admin page's *Land claims* section lists every claim (search by name or owner) with Transfer, Resize and Delete on each, a form to grant (or take back) claim area for a player, and the latest 100 lines of the audit log: every refusal and change. Actions run as the console and their answers appear above the table, which then reloads.
+
+[[file:../images/m36-portal-admin.png]]
+
+* Routes
+:PROPERTIES:
+:CUSTOM_ID: routes
+:END:
+| Route | Who | Does |
+|-------+-----+------|
+| =GET /claims= | signed-in players | the My claims page (its list with =HX-Request=) |
+| =POST /claims/act= | signed-in players | =do= (trust, untrust, flag, rename, message, transfer, abandon), =id=, =a=, =b= |
+| =GET /admin/claims?q== | administrators | the claims table |
+| =POST /admin/claims/act= | administrators | =do= (delete, resize, transfer, bonus and the players' ones), =id=, =a=, =b= |
+
+Forms are POSTed with the CSRF token. A form's values become a command only from checked pieces: names by the player-name rule, roles and flags from fixed lists, coordinates as integers, free text quoted whole.

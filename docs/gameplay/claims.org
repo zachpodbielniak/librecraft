@@ -1,0 +1,104 @@
+#+title: Land claims
+#+description: Claiming land with a stake, budgets, roles and trust, flags, what claims protect, /claim, admin claims and the audit log
+#+categories: librecraft docs gameplay claims
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T21:30:00-0500
+#+updated: 2026-12-21T21:30:00-0500
+#+version: 0.43.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Land claims
+
+A claim is a rectangle of land you own: whole columns from the bottom of the world to the sky. Inside it only you and the players you trust may build, break, farm, open chests or touch your animals; everyone else may walk in and look. Claims also decide whether players may fight, explosions break blocks, fire spreads and monsters spawn there.
+
+[[file:../images/m36-claims.png]]
+
+* Making a claim
+:PROPERTIES:
+:CUSTOM_ID: making
+:END:
+Craft a *claim stake* (a stick and cloth or paper). Use it on a block at one corner of your land ("First corner set"), then on the opposite corner: the columns between them are yours, if:
+
+- each side is at least =server.claims.min_size= (5) and at most =server.claims.max_side= (1024) blocks;
+- it overlaps no other claim;
+- you own fewer than =server.claims.max_claims= (8) claims;
+- it fits your *budget*: the columns you may hold in all.
+
+With a stake in hand you see the borders of the claims around you: *green* your own, *blue* where you are trusted, *red* where you are not. Walking into a claim shows its name, its owner and its entry message.
+
+* Budgets
+:PROPERTIES:
+:CUSTOM_ID: budgets
+:END:
+| Source | Columns |
+|--------+---------|
+| everyone, from the start | =server.claims.base_area= (4096: a 64 × 64 square) |
+| every hour played in the world | =server.claims.area_per_hour= (1024) |
+| bought with coins: =/claim buy <columns>= | =server.claims.coins_per_1000= (10) coins per 1000 |
+| granted by an operator (=/claim bonus=, or the portal) | any |
+
+The total is capped at =server.claims.max_area= (262144). =/claim budget= shows yours.
+
+* Roles
+:PROPERTIES:
+:CUSTOM_ID: roles
+:END:
+| Role | May |
+|------+-----|
+| visitor (anyone) | walk in, look, fight monsters |
+| container | open chests, furnaces, machines and computers, ride vehicles |
+| member | all of that, and build, break, farm, pour and scoop, use beds and wiring, touch animals |
+| co-owner | all of that, and trust and untrust members, set flags, rename it, set its message |
+| owner | all of that, name co-owners, give it away, abandon it |
+
+Operators may build and use everywhere while =server.claims.ops_bypass= is on, and always manage claims. A robot acts as its owner: it may work where its owner may (and anywhere a claim allows visitors' robots).
+
+* Flags
+:PROPERTIES:
+:CUSTOM_ID: flags
+:END:
+| Flag | On | Default |
+|------+----+---------|
+| pvp | players may hurt each other in it (when the server allows it at all) | off |
+| explosions | explosions break its blocks; off, a blast whose reach touches the claim breaks nothing | off |
+| fire | fire spreads in it and lightning sets it alight | off |
+| monsters | monsters spawn in it | on |
+| robots | anyone's robots may work in it, as members | off |
+
+The defaults are =server.claims.default_*=.
+
+* What a claim protects
+:PROPERTIES:
+:CUSTOM_ID: protects
+:END:
+Breaking and placing blocks; using blocks (a block with a window needs the container role, anything else a member's); buckets poured or scooped; tilling, planting, fertilising and picking; hitting anything but monsters; animals (feeding, leashes, shears, milking) and vehicles; robots digging, placing, farming, taking from or putting into containers and attacking; explosions, fire and monsters by its flags. A refusal tells the player once a second and writes a line to the audit log.
+
+Water and lava already flowing still flow across a claim's border: claims stop pouring and scooping, not the fluid simulation.
+
+* /claim
+:PROPERTIES:
+:CUSTOM_ID: command
+:END:
+Without an =@id= a command acts on the claim you stand in; =/claim @3 info= names claim 3.
+
+| Command | Does |
+|---------+------|
+| =/claim list= | your claims and the ones you are trusted in |
+| =/claim info= | a claim's owner, area, flags and trust |
+| =/claim budget= | what you hold of your budget |
+| =/claim buy <columns>= | more budget, for coins |
+| =/claim trust <player> [container\vert{}member\vert{}co-owner]= | trusts a player (member by default) |
+| =/claim untrust <player>= | stops trusting them |
+| =/claim flag <flag> <on\vert{}off>= | sets a flag |
+| =/claim rename <name>= | renames it (48 characters) |
+| =/claim message <text\vert{}clear>= | the entry message (120 characters) |
+| =/claim transfer <player>= | gives it away |
+| =/claim abandon= | gives it up |
+| =/claim create <x1> <z1> <x2> <z2>= | what the stake does (you must stand near it) |
+
+Operators also have =/claim admin= (their next stake makes an *admin claim*, owned by the server; or =/claim admin <x1> <z1> <x2> <z2>=), =/claim delete @id=, =/claim resize @id <x1> <z1> <x2> <z2>= and =/claim bonus <player> <columns>=.
+
+* On disk
+:PROPERTIES:
+:CUSTOM_ID: disk
+:END:
+=claims.yaml= in the world directory holds every claim and the bought or granted area; =claims-audit.log= every refusal and change. The portal's admin page shows the latest 100 audit lines. See [[file:../portal/claims.org][claims on the portal]].

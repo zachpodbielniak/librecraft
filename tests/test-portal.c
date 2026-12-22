@@ -1544,6 +1544,155 @@ test_map_security(void)
 	g_free(results);
 }
 
+/*
+ * land claims on the portal (0.43): the admin page lists them, admin
+ * actions (grant area, resize, rename with a hostile name, delete) run as
+ * console commands, the map's config carries them; a player's own page
+ * needs a signed-in account and acts only as that player
+ */
+static void
+test_claims_portal(void)
+{
+	g_autofree gchar *dir = make_dir();
+	g_autofree gchar *world = g_build_filename(dir, "world", NULL);
+	g_autofree gchar *accounts = g_build_filename(dir, "portal-accounts.yaml", NULL);
+	g_autoptr(CraftConfig) config = portal_config(accounts, TRUE);
+	g_autoptr(CraftServer) server = craft_server_new(config, world);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *setup = NULL;
+	Browser b;
+	Browser ann;
+	Browser stranger;
+	guint status = 0;
+
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	browser_init(&b, craft_server_get_web_port(server));
+	browser_init(&ann, craft_server_get_web_port(server));
+	browser_init(&stranger, craft_server_get_web_port(server));
+	setup = craft_portal_accounts_dup_setup_code(server->portal_accounts);
+	{
+		g_autoptr(GHashTable) f = form_new("code", setup, "name", "Boss", "password", "boss password",
+		                                   "password2", "boss password", NULL);
+		g_autofree gchar *body = request(&b, "POST", "/setup", f, FALSE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 303);
+	}
+	{
+		g_autofree gchar *page = get(&b, "/admin", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "Land claims"));
+		g_assert_nonnull(strstr(page, "No claims."));
+		take_csrf(&b, page);
+	}
+
+	/* an admin claim from the console, then the table and the map show it */
+	{
+		g_autoptr(GHashTable) f = form_new("command", "/claim admin 100 100 120 120", NULL);
+		g_autofree gchar *out = request(&b, "POST", "/admin/command", f, TRUE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(out, "Claimed 441 columns as #1"));
+	}
+	{
+		g_autofree gchar *body = NULL;
+		guint i;
+
+		for (i = 0; i < 40; i++)
+		{
+			g_clear_pointer(&body, g_free);
+			body = get(&b, "/admin/claims?q=Admin", &status, NULL);
+			if (strstr(body, "Admin claim 1") != NULL)
+				break;
+			g_usleep(50000);
+		}
+		g_assert_nonnull(strstr(body, "Admin claim 1"));
+		g_assert_nonnull(strstr(body, "100 100 to 120 120"));
+	}
+	{
+		g_autofree gchar *page = get(&b, "/", &status, NULL);
+
+		g_assert_nonnull(strstr(page, "\"claims\":[{\"id\":1"));
+	}
+
+	/* admin actions: grant area, resize, a hostile name, delete */
+	{
+		g_autoptr(GHashTable) f = form_new("do", "bonus", "a", "Ann", "b", "5000", NULL);
+		g_autofree gchar *out = request(&b, "POST", "/admin/claims/act", f, TRUE, &status, NULL);
+
+		g_assert_nonnull(strstr(out, "Ann may now claim 9096 columns"));
+	}
+	{
+		g_autoptr(GHashTable) f = form_new("do", "resize", "id", "1", "a", "100 100 130 130", NULL);
+		g_autofree gchar *out = request(&b, "POST", "/admin/claims/act", f, TRUE, &status, NULL);
+
+		g_assert_nonnull(strstr(out, "Claim #1 resized"));
+	}
+	{
+		g_autoptr(GHashTable) f = form_new("do", "rename", "id", "1", "a", "x'; /stop \"<b>", NULL);
+		g_autofree gchar *out = request(&b, "POST", "/admin/claims/act", f, TRUE, &status, NULL);
+		g_autofree gchar *table = NULL;
+
+		g_assert_nonnull(strstr(out, "Claim #1 updated"));
+		table = get(&b, "/admin/claims", &status, NULL);
+		/* quoted whole into the name (double quotes dropped), escaped on the page; the server runs on */
+		g_assert_nonnull(strstr(table, "x&apos;; /stop &lt;b&gt;"));
+		g_assert_true(craft_server_is_running(server));
+	}
+	{
+		g_autoptr(GHashTable) f = form_new("do", "nonsense", "id", "1", NULL);
+		g_autofree gchar *out = request(&b, "POST", "/admin/claims/act", f, TRUE, &status, NULL);
+
+		g_assert_nonnull(strstr(out, "not something a claim form sends"));
+	}
+
+	/* a player's own page: an account needed; its actions act only as them */
+	{
+		g_autoptr(GHashTable) f = form_new("name", "Ann", "role", "player", "password", "ann password", NULL);
+		g_autofree gchar *out = request(&b, "POST", "/admin/accounts", f, TRUE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+	}
+	{
+		g_autofree gchar *loc = NULL;
+		g_autofree gchar *body = get(&stranger, "/claims", &status, &loc);
+
+		g_assert_cmpuint(status, ==, 303);
+	}
+	sign_in(&ann, "Ann", "ann password");
+	{
+		g_autofree gchar *page = get(&ann, "/claims", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "no claims yet"));
+	}
+	{
+		g_autoptr(GHashTable) f = form_new("do", "abandon", "id", "1", NULL);
+		g_autofree gchar *out = request(&ann, "POST", "/claims/act", f, TRUE, &status, NULL);
+
+		g_assert_nonnull(strstr(out, "Only its owner and co-owners"));
+	}
+	{
+		/* not an admin's to ask */
+		g_autoptr(GHashTable) f = form_new("do", "delete", "id", "1", NULL);
+		g_autofree gchar *out = request(&ann, "POST", "/admin/claims/act", f, TRUE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 403);
+	}
+	{
+		g_autoptr(GHashTable) f = form_new("do", "delete", "id", "1", NULL);
+		g_autofree gchar *out = request(&b, "POST", "/admin/claims/act", f, TRUE, &status, NULL);
+
+		g_assert_nonnull(strstr(out, "Claim #1 deleted"));
+	}
+	browser_clear(&b);
+	browser_clear(&ann);
+	browser_clear(&stranger);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
 int
 main(
 	int   argc,
@@ -1560,5 +1709,6 @@ main(
 	g_test_add_func("/portal/web-security", test_web_security);
 	g_test_add_func("/portal/web-stream-backlog", test_web_stream_backlog);
 	g_test_add_func("/portal/map-security", test_map_security);
+	g_test_add_func("/portal/claims", test_claims_portal);
 	return g_test_run();
 }

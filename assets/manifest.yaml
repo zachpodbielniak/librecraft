@@ -818,8 +818,15 @@ derived:
       sheep: { preview: 01a29b56-3457-7216-90ce-39303258cd2e, refine: 01a29b5e-af3c-761b-94b8-8d75ad7dddf1 }
     shipped: data/models/{pig,chicken,sheep}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py)
 
+  - name: item-icon-claim-stake
+    tool: "tools/craft-derive-textures.py (i_claim_stake - the stick's icon with a red pennant)"
+    date: 2026-12-22
+    cost: 0
+    sources: assets/src/items/frame_298.png
+    shipped: data/textures/items.png icon 298 (0.43)
+
 totals:
   pixellab: 427 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, and 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects)
   meshy: 440 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep)
-  derived: 0 (104 block tiles and 43 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
+  derived: 0 (104 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

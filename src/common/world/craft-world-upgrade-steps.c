@@ -929,6 +929,25 @@ upgrade_19_to_20(
 	return TRUE;
 }
 
+/*
+ * upgrade_20_to_21:
+ *
+ * Format 21 (0.43) adds claims.yaml (land claims, their trust and flags,
+ * and bought or granted claim area), claims-audit.log, and a player's
+ * time played.  A world from before has no claims: nothing to convert.
+ */
+static gboolean
+upgrade_20_to_21(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -978,4 +997,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_18_to_19, NULL, NULL);
 	craft_world_upgrader_add_step(self, 19, "kept animals, saturation, farmland's water and fertility (nothing to convert)",
 	                              upgrade_19_to_20, NULL, NULL);
+	craft_world_upgrader_add_step(self, 20, "land claims (claims.yaml) and time played (nothing to convert)",
+	                              upgrade_20_to_21, NULL, NULL);
 }

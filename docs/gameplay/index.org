@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-21T21:00:00-0500
+#+updated: 2026-12-21T21:30:00-0500
 #+version: 0.7.0
 
 * Modes
@@ -107,6 +107,7 @@ Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ru
 - *Weather and seasons* (0.29): rain, storms and snow by climate cell and biome, four seasons; snow settling, water freezing, rain refilling ponds and rain barrels; lightning (fire, surges that trip breakers) and lightning rods; solar and wind follow the sky. See [[file:weather.org][Weather and seasons]].
 - *Vehicles* (0.30): off-road motorcycles, ATVs and pickup trucks on gasoline and diesel (canisters and fuel pumps), rowing boats, minecarts on rails and powered rails; grip by ground (asphalt fastest), crashes, cargo, repairs. See [[file:vehicles.org][Vehicles]].
 - *Lights and decorations* (0.33): lamps, floodlights, work lights, furniture, fences, railings, slabs, stairs and site gear built from boxes (not cubes), and towed trailers: a utility trailer and a light tower. See [[file:decorations.org][Lights and decorations]] and [[file:vehicles.org::#towing][towing]].
+- *Land claims* (0.43): a claim stake marks your land; roles from container to co-owner; flags for pvp, explosions, fire, monsters and robots; budgets that grow with play; =/claim=. See [[file:claims.org][Land claims]].
 - *Farming and animals* (0.42): corn, rapeseed, cotton, potatoes, pumpkins and berry bushes; farmland's water, fertility and salt; sprinklers and greenhouses; cows, pigs, sheep and chickens that breed, follow food and are led on leashes; food with saturation; a kitchen; ethanol and biodiesel. See [[file:farming.org][Farming and animals]].
 - *Combat and firearms* (0.41): damage types and armour, five melee classes, bows, eight guns, an ammunition industry from cast lead to armour-piercing and HEI, sentry turrets, scrap golems and cinder crawlers. See [[file:combat/index.org][Combat]].
 - *The Deep* (0.31): a hot cavern world at an eighth of the scale, reached by portals; ash wraiths and magma brutes, ember crystals, geothermal generators on vents, transmission lines through portals. See [[file:deep.org][The Deep]].

@@ -1,0 +1,230 @@
+# rolling-stock.yaml - trains (0.48): the railway's rules and every locomotive and car
+#
+# The order of `stock:` is each kind's number on the wire and in saves:
+# only add at the end.  Lengths, widths and heights are blocks (a block is
+# a metre), masses tonnes, power kW, tractive effort kN, speeds blocks a
+# second.  Every kind is also an item of the same name (data/items.yaml).
+#
+# traction:
+#   steam     coal (or charcoal, coke) in the firebox and water in the tank;
+#             `fuels` is seconds of full power a piece gives, `firebox` how
+#             many seconds it holds, `tank` mB of water and `burn` mB of
+#             water a second at full power
+#   fuel      a canister's fuel in the tank; `fuels` is mB a canister
+#             holds, `tank` mB, `burn` mB a second at full power and `idle`
+#             mB a second standing with the engine running
+#   electric  the overhead line: `draw` watts at full power from whatever
+#             generators feed the masts along the track (a gas turbine
+#             gives 100 kW: the grid's scale, not the wheels')
+#   battery   `tank` kJ of battery, charged under a live overhead line
+#             (drawing `draw` watts while it charges)
+#   (none)    a car: `cargo` item slots, `fluid-tank` mB, `seats` riders
+#
+# cab: where the driver sits, from the middle towards the front as a share
+# of the length (a steam engine's cab is at the back).  flip: the model
+# faces -x.
+
+railway:
+  gauge: 1.5              # blocks between the rails (standard gauge)
+  min-radius: 12          # the tightest curve
+  max-grade: 0.04         # 1 in 25
+  max-length: 64          # the longest piece the track layer lays at once
+  clearance: 5            # blocks kept clear above the rails
+  curve-accel: 6.0        # a curve's speed limit is sqrt(curve-accel x radius)
+  derail: 1.5             # ... and a train leaves the track at this many times it
+  rolling: 0.002          # rolling resistance, a share of the weight
+  brake: 1.2              # blocks/s² at full brake
+  emergency: 2.0          # blocks/s² for the emergency brake (and red signals)
+  coupler: 0.6            # blocks between two coupled cars
+  mast-reach: 24          # blocks of track an overhead line mast feeds either way
+  track-per-block: 1      # railway track items a block of track takes
+
+stock:
+  # ── locomotives ──────────────────────────────────────────────────────
+  - name: steam_locomotive
+    label: Steam locomotive
+    model: steam_locomotive.glb
+    traction: steam
+    fuels: { coal: 40, charcoal: 30, petroleum_coke: 50, bitumen: 35 }
+    firebox: 240
+    tank: 12000
+    burn: 20
+    length: 15
+    width: 3
+    height: 4.6
+    mass: 95
+    power: 900
+    effort: 210
+    max-speed: 16
+    seats: 2
+    cab: -0.22
+    sound: steam_loop
+  - name: gasoline_railcar
+    label: Gasoline railcar
+    model: gasoline_railcar.glb
+    traction: fuel
+    fuels: { gasoline_canister: 1000, ethanol_canister: 1000 }
+    tank: 8000
+    burn: 4
+    idle: 0.1
+    length: 9
+    width: 2.8
+    height: 4.0
+    mass: 24
+    power: 350
+    effort: 60
+    max-speed: 18
+    seats: 2
+    sound: railcar_loop
+  - name: diesel_locomotive
+    label: Diesel locomotive
+    model: diesel_locomotive.glb
+    traction: fuel
+    fuels: { diesel_canister: 1000, biodiesel_canister: 1000 }
+    tank: 16000
+    burn: 7
+    idle: 0.2
+    length: 13
+    width: 3
+    height: 4.4
+    mass: 70
+    power: 1000
+    effort: 160
+    max-speed: 20
+    seats: 2
+    sound: diesel_loop
+  - name: heavy_oil_locomotive
+    label: Fuel oil locomotive
+    model: heavy_oil_locomotive.glb
+    traction: fuel
+    fuels: { heavy_oil_canister: 1000 }
+    tank: 20000
+    burn: 6
+    idle: 0.25
+    length: 14
+    width: 3
+    height: 4.5
+    mass: 85
+    power: 1100
+    effort: 190
+    max-speed: 18
+    seats: 2
+    sound: diesel_loop
+  - name: diesel_electric_locomotive
+    label: Diesel-electric locomotive
+    model: diesel_electric_locomotive.glb
+    traction: fuel
+    fuels: { diesel_canister: 1000, biodiesel_canister: 1000 }
+    tank: 24000
+    burn: 11
+    idle: 0.3
+    length: 17
+    width: 3
+    height: 4.6
+    mass: 115
+    power: 2200
+    effort: 330
+    max-speed: 24
+    seats: 2
+    sound: diesel_electric_loop
+  - name: gas_turbine_locomotive
+    label: Gas turbine locomotive
+    model: gas_turbine_locomotive.glb
+    traction: fuel
+    fuels: { natural_gas_canister: 1000, kerosene_canister: 1000 }
+    tank: 24000
+    burn: 20
+    idle: 1.0
+    length: 18
+    width: 3
+    height: 4.6
+    mass: 100
+    power: 3200
+    effort: 260
+    max-speed: 28
+    seats: 2
+    sound: turbine_loop
+  - name: electric_locomotive
+    label: Electric locomotive
+    model: electric_locomotive.glb
+    traction: electric
+    draw: 150000
+    length: 16
+    width: 3
+    height: 4.6
+    mass: 85
+    power: 3600
+    effort: 300
+    max-speed: 28
+    seats: 2
+    sound: electric_loop
+  - name: battery_locomotive
+    label: Battery locomotive
+    model: battery_locomotive.glb
+    traction: battery
+    tank: 400000
+    draw: 20000
+    length: 9
+    width: 2.8
+    height: 4.0
+    mass: 40
+    power: 500
+    effort: 120
+    max-speed: 14
+    seats: 2
+    sound: electric_loop
+  # ── cars ─────────────────────────────────────────────────────────────
+  - name: boxcar
+    label: Boxcar
+    model: boxcar.glb
+    length: 13
+    width: 3
+    height: 4.4
+    mass: 20
+    max-speed: 28
+    cargo: 27
+  - name: hopper_car
+    label: Hopper car
+    model: hopper_car.glb
+    length: 12
+    width: 3
+    height: 4.0
+    mass: 22
+    max-speed: 28
+    cargo: 36
+  - name: tank_car
+    label: Tank car
+    model: tank_car.glb
+    length: 13
+    width: 3
+    height: 4.2
+    mass: 25
+    max-speed: 28
+    fluid-tank: 32000
+  - name: flatcar
+    label: Flatcar
+    model: flatcar.glb
+    length: 13
+    width: 3
+    height: 1.6
+    mass: 14
+    max-speed: 28
+    cargo: 9
+  - name: passenger_coach
+    label: Passenger coach
+    model: passenger_coach.glb
+    length: 16
+    width: 3
+    height: 4.4
+    mass: 35
+    max-speed: 28
+    seats: 6
+  - name: caboose
+    label: Caboose
+    model: caboose.glb
+    length: 9
+    width: 3
+    height: 4.6
+    mass: 18
+    max-speed: 28
+    seats: 2

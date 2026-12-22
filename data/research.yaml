@@ -48,6 +48,10 @@ nodes:
   - { id: steel, name: "Steel", era: iron, requires: [iron], samples: { iron_ingot: 8, coal: 8 }, seconds: 60,
       unlocks: [steel_ingot, steel_pickaxe, steel_axe, steel_shovel, steel_sword, steel_spear, steel_war_hammer,
                 steel_knife, steel_shield, steel_helmet, steel_chestplate, steel_leggings, steel_boots, sprinkler] }
+  # railways (0.48): steam on iron rails first, engines and electrics later
+  - { id: railways, name: "Railways", era: iron, requires: [steel], samples: { steel_ingot: 8, oak_planks: 8 }, seconds: 60,
+      unlocks: [railway_track, track_layer, ballast, trestle, train_station, rail_signal, points_lever, water_tower,
+                station_platform, steam_locomotive, boxcar, hopper_car, flatcar, passenger_coach, caboose] }
 
   # ── black powder ───────────────────────────────────────────────────────
   - { id: powder, name: "Black powder", era: black_powder, requires: [iron], samples: { saltpetre: 4, sulfur: 4, charcoal: 4 }, seconds: 45,
@@ -69,6 +73,8 @@ nodes:
       unlocks: [conveyor_belt, conveyor_drive, inserter, sorter, auto_crafter, fast_conveyor, fast_inserter] }
   - { id: vehicles, name: "Engines", era: oil_power, requires: [oil, machining], samples: { steel_ingot: 8, rubber: 4 }, seconds: 120,
       unlocks: [engine, tire, motorcycle, atv, truck, utility_trailer, light_tower, fuel_pump] }
+  - { id: rail_engines, name: "Railway engines", era: oil_power, requires: [railways, vehicles], samples: { engine: 2, steel_ingot: 8 }, seconds: 120,
+      unlocks: [gasoline_railcar, diesel_locomotive, heavy_oil_locomotive, diesel_electric_locomotive, tank_car] }
 
   # ── chemistry ──────────────────────────────────────────────────────────
   - { id: chemistry, name: "Chemistry", era: chemistry, requires: [oil, electricity], samples: { natural_gas_canister: 2, sulfur: 4 }, seconds: 120,
@@ -78,6 +84,8 @@ nodes:
   - { id: industry, name: "Heavy industry", era: chemistry, requires: [chemistry], samples: { steel_ingot: 16, frac_sand: 8 }, seconds: 180,
       unlocks: [arc_furnace, ore_crusher, gas_turbine, frack_rig, disposal_well, substation, pump_station, lithium_battery,
                 chunk_loader] }
+  - { id: rail_electric, name: "Electric railways", era: chemistry, requires: [rail_engines, industry], samples: { electric_motor: 4, copper_ingot: 16 }, seconds: 180,
+      unlocks: [gas_turbine_locomotive, electric_locomotive, battery_locomotive, catenary_mast] }
   - { id: armour, name: "Ballistic armour", era: chemistry, requires: [industry], samples: { aramid_fabric: 2, ceramic_plate: 1 }, seconds: 180,
       unlocks: [aramid_helmet, aramid_vest, plate_carrier] }
 

@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.47.0
+#+version: 0.48.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -105,6 +105,8 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.research= (string, default =K=) :: Open the tech tree (0.44).
 - =client.controls.keys.recipe_book= (string, default =B=) :: Open the recipe book: search every item, see how it is made and what it is for (0.45).
 - =client.controls.keys.tracker= (string, default =J=) :: Show or hide the recipe tracker's sidebar while playing (0.45).
+- =client.controls.keys.train_reverse= (string, default =X=) :: Driving a train: change direction (standing still) (0.48).
+- =client.controls.keys.horn= (string, default =H=) :: Driving a train: sound the horn (or whistle) while held (0.48).
 
 ** =client.recipes=
 
@@ -264,6 +266,12 @@ The air (0.47): what burning and industry put in it is in data/pollution.yaml; s
 
 - =server.pollution.enabled= (boolean, default =true=) :: Generators, furnaces, vehicles, machines and fires pollute the air: smog, acid rain that slows crops and wears farmland, and bad air that slows healing. Off: the air stays clean.
 - =server.pollution.rate_scale= (number, 0 to 100, default =1.0=) :: Multiplies every emission: 0.5 halves how dirty everything is, 2 doubles it.
+
+** =server.trains=
+
+Railways (0.48): the railway's rules and every locomotive and car are in data/rolling-stock.yaml; see docs/gameplay/trains.org.
+
+- =server.trains.derailments= (boolean, default =true=) :: Trains leave the track when they take a curve far too fast, hit the end of the track hard or crash into each other (tank cars of crude spill it). Off: they stop instead.
 
 ** =server.oil=
 

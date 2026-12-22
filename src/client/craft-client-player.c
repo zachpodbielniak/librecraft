@@ -46,7 +46,8 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.chat", "client.controls.keys.command", "client.controls.keys.debug",
 	"client.controls.keys.screenshot", "client.controls.keys.fullscreen",
 	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research",
-	"client.controls.keys.recipe_book", "client.controls.keys.tracker"
+	"client.controls.keys.recipe_book", "client.controls.keys.tracker",
+	"client.controls.keys.train_reverse", "client.controls.keys.horn"
 };
 
 /*
@@ -233,7 +234,7 @@ craft_client_eye(
 
 	eye[0] = self->pos[0];
 	/* seated in a vehicle the eye is lower: a sitting player's */
-	eye[1] = self->pos[1] + ((self->vehicle != 0) ? CRAFT_CLIENT_SEATED_EYE : CRAFT_PLAYER_EYE_HEIGHT);
+	eye[1] = self->pos[1] + ((self->vehicle != 0 || self->train != 0) ? CRAFT_CLIENT_SEATED_EYE : CRAFT_PLAYER_EYE_HEIGHT);
 	eye[2] = self->pos[2];
 	dir[0] = -sin(yaw) * cos(pitch);
 	dir[1] = sin(pitch);
@@ -752,6 +753,22 @@ interact(
 	self->attack_cooldown = MAX(0.0, self->attack_cooldown - dt);
 	held = craft_client_held(self);
 
+	/* a train's car (0.48): a hit picks it up (its owner), a use gets in,
+	 * fuels it or shows its load; sneaking, uncouples behind it */
+	if (self->vehicle == 0 && self->train == 0 &&
+	    (craft_client_key_pressed(self, CRAFT_KEY_ATTACK) || craft_client_key_pressed(self, CRAFT_KEY_USE)))
+	{
+		guint tid = 0;
+		guint car = 0;
+
+		if (craft_client_trains_aim(self, eye, dir, self->has_target ? MIN(self->target.distance, 6.0) : 6.0, &tid, &car))
+		{
+			guchar how = craft_client_key_pressed(self, CRAFT_KEY_ATTACK) ? 2 : craft_client_key_down(self, CRAFT_KEY_SNEAK) ? 1 : 0;
+
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", tid, car, how));
+			return;
+		}
+	}
 	/* a click on a creature (nearer than the block) is an attack (a spear reaches further) */
 	if (craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
 	{
@@ -813,7 +830,9 @@ interact(
 		{
 			/* food, and things that are used rather than placed: a pocket
 			 * computer, a robot or vehicle put down (the server decides) */
-			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+			/* (0.48) bit 0: sneaking (the track layer's other use) */
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)",
+			                                                craft_client_key_down(self, CRAFT_KEY_SNEAK) ? 1u : 0u));
 		}
 		else if (self->has_target && held != NULL && held->kind == CRAFT_ITEM_KIND_BLOCK)
 		{
@@ -885,8 +904,10 @@ craft_client_update_player(
 		self->yaw = fmod(self->yaw + 360.0, 360.0);
 	}
 	dt = MIN(dt, 0.1);
-	/* in a vehicle the vehicle moves the player */
+	/* in a vehicle the vehicle moves the player; on a train, the train (0.48) */
 	if (craft_client_vehicles_update(self, dt))
+		;
+	else if (craft_client_trains_update(self, dt))
 		;
 	else if (!self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
 		move_player(self, dt);

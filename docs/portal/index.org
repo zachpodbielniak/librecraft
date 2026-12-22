@@ -6,7 +6,7 @@
 #+updated: 2026-12-21T21:30:00-0500
 #+version: 0.1.0
 
-See also [[file:claims.org][claims on the portal]] (0.43), the [[*Progress][Progress page]] (0.44) the [[*Recipes][Recipes page]] (0.45) and the [[*Air][Air page]] (0.47).
+See also [[file:claims.org][claims on the portal]] (0.43), the [[*Progress][Progress page]] (0.44) the [[*Recipes][Recipes page]] (0.45) the [[*Air][Air page]] (0.47) and the [[*Trains][Trains page]] (0.48).
 
 * What it is
 :PROPERTIES:
@@ -228,3 +228,9 @@ Why the portal keeps its own session store: htmx-glib's =HtmxSession= used to st
 :CUSTOM_ID: air
 :END:
 (0.47) =/pollution=, for anyone who may view the portal, shows the air: the smog, acid rain and bad air marks, the 20 dirtiest columns (by their centre, with their level and what it does) and the 20 players who have put the most in the air (by what they own and drive). Names are escaped. See [[file:../gameplay/pollution.org][Pollution]].
+
+* Trains
+:PROPERTIES:
+:CUSTOM_ID: trains
+:END:
+(0.48) =/trains=, for anyone who may view the portal, lists every train (its number, owner, cars, where it is, its speed and what it is doing) and every station (its name, place and mode). Names are escaped. See [[file:../gameplay/trains.org][Trains]].

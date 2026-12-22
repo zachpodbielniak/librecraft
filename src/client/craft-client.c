@@ -620,6 +620,7 @@ reset_session(
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
+	craft_client_trains_reset(self);
 	craft_client_wires_reset(self);
 	craft_client_monitors_reset(self);
 	self->dimension_shown = -1;
@@ -1563,6 +1564,14 @@ pump_packets(
 		case CRAFT_PACKET_WIRES:
 			craft_client_wires_packet(self, body);
 			break;
+		case CRAFT_PACKET_RAILWAY:
+		case CRAFT_PACKET_RAIL_SIGNALS:
+		case CRAFT_PACKET_TRAINS:
+		case CRAFT_PACKET_TRAIN_RIDE:
+		case CRAFT_PACKET_TRAIN_STATE:
+			/* railways (0.48) */
+			craft_client_trains_packet(self, craft_packet_get_packet_type(p), body);
+			break;
 		case CRAFT_PACKET_MONITOR:
 			craft_client_monitors_packet(self, body);
 			break;
@@ -2069,7 +2078,11 @@ draw_world(
 	                     ? (Shader *)grl_shader_get_handle(lrg_light_set_get_shader(self->lights)) : NULL;
 	craft_client_draw_entities(self);
 	craft_client_draw_machines(self);
+	/* trains (0.48) */
+	craft_client_trains_draw(self);
 	self->model_shader = NULL;
+	/* railway track, overhead lines and signal lamps (0.48) */
+	craft_client_trains_draw_track(self);
 	/* overhead wires between utility poles (0.36) */
 	craft_client_wires_draw(self);
 	/* monitor walls' pictures (0.39) */
@@ -2613,6 +2626,7 @@ craft_client_run(
 	craft_client_splash_init(self);
 	craft_client_weather_init(self);
 	craft_client_vehicles_init(self);
+	craft_client_trains_init(self);
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);
@@ -2713,6 +2727,7 @@ craft_client_run(
 	/* its textures go with the window, so before it closes */
 	craft_client_weather_shutdown(self);
 	craft_client_vehicles_shutdown(self);
+	craft_client_trains_shutdown(self);
 	craft_client_splash_shutdown(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);

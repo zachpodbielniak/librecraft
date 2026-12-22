@@ -1090,6 +1090,9 @@ open_world(
 	/* the air (0.47) */
 	if (!craft_pollution_init(self, error))
 		return FALSE;
+	/* track and trains (0.48) */
+	if (!craft_railway_init(self, error))
+		return FALSE;
 	craft_weather_configure(self);
 	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	if (!craft_nature_init(self, error))
@@ -1216,6 +1219,8 @@ open_world(
 		return FALSE;
 	if (!craft_pollution_load(self, error))
 		return FALSE;
+	if (!craft_railway_load(self, error))
+		return FALSE;
 	default_server = self;
 	if (!craft_claims_load(self, error))
 		return FALSE;
@@ -1296,6 +1301,7 @@ save_world(
 	craft_progression_save(self);
 	craft_spills_save(self);
 	craft_pollution_save(self);
+	craft_railway_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -1919,6 +1925,8 @@ accept_player(
 			g_variant_unref(spans);
 		}
 	}
+	/* the railway (0.48): every piece of track and every signal */
+	craft_railway_session_joined(self, s);
 	/* the inventory and health go out on the player's first region tick */
 	s->inv_dirty = TRUE;
 	s->health_dirty = TRUE;
@@ -2342,6 +2350,8 @@ drop_players(
 			/* their seat is free again */
 			craft_vehicles_session_left(self, s->region, s);
 		}
+		/* a train's seat too (0.48) */
+		craft_railway_session_left(self, s);
 		/* its pocket computer stops and lets its id go, region or not */
 		craft_pocket_session_left(self, s);
 		craft_session_save(s, self->world_dir, self->items);
@@ -2849,7 +2859,7 @@ run_command(
 		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
 		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
-		                  "claim help, research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
+		                  "claim help, track [info|lay|remove|points], train [list|spawn|schedule|auto|go|stop|reverse|rerail|remove], station [list|name|mode], research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
 		if (g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
@@ -2914,6 +2924,11 @@ run_command(
 	{
 		/* the tech tree and teams (0.44): anyone, operators for the rest */
 		craft_progression_command(self, from, op, g_strcmp0(cmd, "team") == 0, argc - 1, argv + 1);
+	}
+	else if (g_strcmp0(cmd, "track") == 0 || g_strcmp0(cmd, "train") == 0 || g_strcmp0(cmd, "station") == 0)
+	{
+		/* railways (0.48): anyone, each subcommand checks its own rights */
+		craft_railway_command(self, from, op, cmd, argc - 1, argv + 1);
 	}
 	else if (g_strcmp0(cmd, "claim") == 0 || g_strcmp0(cmd, "claims") == 0)
 	{
@@ -3962,6 +3977,8 @@ global_phase_end(
 	}
 	/* pipelines and transmission lines move between region ticks */
 	craft_net_tick(self);
+	/* trains run on the global network (0.48); signals settle; track changes are told */
+	craft_railway_global_tick(self);
 	/* strung or cut wires (0.36): everyone is told */
 	{
 		GVariant *spans = craft_net_spans(self, TRUE);
@@ -4540,6 +4557,7 @@ craft_server_finalize(
 	craft_progression_clear(self);
 	craft_spills_free(self);
 	craft_pollution_free(self);
+	craft_railway_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);

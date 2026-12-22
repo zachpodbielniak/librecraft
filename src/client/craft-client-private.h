@@ -87,6 +87,8 @@ typedef enum
 	CRAFT_KEY_RESEARCH,
 	CRAFT_KEY_RECIPE_BOOK,
 	CRAFT_KEY_TRACKER,
+	CRAFT_KEY_TRAIN_REVERSE,
+	CRAFT_KEY_HORN,
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -303,6 +305,26 @@ struct _CraftClient
 	CraftVehicleState       tstate;          /* where the local physics has that trailer */
 	GArray                 *spot_ids;        /* (element-type guint) the beams' spot lights this frame (craft-client-floodlights.c) */
 	GArray                 *wires;           /* (element-type CraftClientWire) overhead spans (craft-client-wires.c, 0.36) */
+	/* railways (0.48, craft-client-trains.c) */
+	CraftRollingStockTable *rolling_stock;   /* (owned) (nullable) data/rolling-stock.yaml */
+	GPtrArray              *rail_segs;       /* (owned) (nullable) the track, with its built meshes */
+	GArray                 *rail_masts;      /* (owned) (nullable) gint[3] each */
+	GArray                 *rail_signals;    /* (owned) (nullable) gint[5] each: x, y, z, facing, aspect */
+	GHashTable             *trains;          /* (owned) (nullable) id → the trains near us */
+	gpointer                train_models;    /* (owned) (nullable) a model per kind */
+	guint                   train;           /* the train ridden, 0: none */
+	guint                   train_car;
+	guint                   train_seat;
+	gboolean                train_driving;
+	gdouble                 train_throttle;  /* the driver's controls */
+	gdouble                 train_brake;
+	gboolean                train_backwards;
+	gboolean                train_horn;
+	gint64                  train_sent;
+	gboolean                train_dismount_sent;
+	gdouble                 train_dash[6];   /* speed, throttle, brake, fuel, water, power */
+	gchar                  *train_status;    /* (owned) (nullable) */
+	gboolean                train_engine_on;
 	GHashTable             *monitors;        /* (nullable) monitor walls by their corner (craft-client-monitors.c, 0.39) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
 	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
@@ -707,6 +729,25 @@ void     craft_client_recipes_fill      (CraftClient            *self,
 void     craft_client_recipes_save_tracked (CraftClient *self);
 void     craft_client_recipes_load_tracked (CraftClient *self);
 /* craft-client-weather.c: smog (0.47) */
+/* craft-client-trains.c (0.48) */
+void     craft_client_trains_init       (CraftClient *self);
+void     craft_client_trains_shutdown   (CraftClient *self);
+void     craft_client_trains_reset      (CraftClient *self);
+void     craft_client_trains_packet     (CraftClient *self,
+                                         CraftPacketType type,
+                                         GVariant    *body);
+gboolean craft_client_trains_update     (CraftClient *self,
+                                         gdouble      dt);
+void     craft_client_trains_draw       (CraftClient *self);
+void     craft_client_trains_draw_track (CraftClient *self);
+gboolean craft_client_trains_aim        (CraftClient *self,
+                                         const gdouble *eye,
+                                         const gdouble *dir,
+                                         gdouble      reach,
+                                         guint       *train,
+                                         guint       *car);
+gchar   *craft_client_trains_hud        (CraftClient *self);
+
 void     craft_client_smog_frame        (CraftClient *self,
                                          gdouble      dt);
 void     craft_client_smog_hud          (CraftClient *self,

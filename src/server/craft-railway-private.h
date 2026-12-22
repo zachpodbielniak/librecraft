@@ -1,0 +1,259 @@
+/* craft-railway-private.h - railways (0.48): the network and its trains,
+ * shared by craft-railway.c (track, lineside blocks, saving, commands)
+ * and craft-train.c (trains: running, driving, schedules, riders)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Threads: everything here is the railway's, under its one recursive
+ * lock.  The global tick moves trains and settles signals; regions read
+ * and write under the lock for their players (riding, driving, laying
+ * track), their stations (loading) and their masts (power).  Nothing is
+ * held across a call into another subsystem that takes its own lock in
+ * the other order: the railway's lock is always the inner one.
+ */
+
+#ifndef CRAFT_RAILWAY_PRIVATE_H
+#define CRAFT_RAILWAY_PRIVATE_H
+
+#include "craft-server-private.h"
+
+G_BEGIN_DECLS
+
+#define RAIL_MAX_NODES     (65536u)
+#define RAIL_MAX_SEGMENTS  (65536u)
+#define RAIL_MAX_TRAINS    (1024u)
+#define RAIL_MAX_CARS      (32u)
+#define RAIL_MAX_STOPS     (16u)
+#define RAIL_MAX_SEATS     (8u)
+#define RAIL_SEND_RANGE    (384.0)
+
+/* one end of a piece of track where it meets a node */
+typedef struct
+{
+	guint  seg;
+	guint8 end;          /* 0: the piece's start, 1: its end */
+} RailEnd;
+
+/*
+ * A node: where pieces of track meet.  It has a heading (dir, x and z),
+ * and two sides: side 1 leaves along +dir, side 0 along -dir.  A train
+ * arriving through one side leaves through the other.  A side holds up to
+ * two pieces: two make a set of points, and `points` says which one is
+ * set.  A signal protects leaving through a side.
+ */
+typedef struct
+{
+	guint    id;
+	gdouble  pos[3];
+	gdouble  dir[2];
+	RailEnd  ends[2][2];
+	guint8   n[2];
+	guint8   points[2];
+	gint64   signal[2];  /* the protecting signal block's key, 0: none */
+	guint8   aspect[2];  /* 0 red, 1 green */
+} RailNode;
+
+typedef struct
+{
+	guint          id;
+	guint          node[2];   /* at its start, at its end */
+	guint8         side[2];   /* the side of each node it hangs on */
+	CraftRailGeom  geom;
+	gboolean       electrified;
+	gint64         mast;      /* the nearest mast feeding it, 0: none */
+} RailSegment;
+
+typedef struct
+{
+	gint64   key;
+	gint     pos[3];
+	gchar   *name;
+	guint    seg;
+	gdouble  s;
+	guint    mode;           /* RailStationMode */
+} RailStation;
+
+typedef enum
+{
+	RAIL_STATION_NONE,
+	RAIL_STATION_LOAD,
+	RAIL_STATION_UNLOAD,
+	RAIL_STATION_BOTH
+} RailStationMode;
+
+typedef struct
+{
+	gint64   key;
+	gint     pos[3];
+	gdouble  want;            /* W asked of it by the trains it feeds this tick */
+	gdouble  asked;           /* what it asked its network for (the last tick) */
+	gdouble  given;           /* what the network gave it */
+	gdouble  ratio;           /* given / asked, 1 when nothing was asked */
+	guint64  settled;         /* the railway tick it last settled */
+} RailMast;
+
+typedef struct
+{
+	gint64   key;
+	gint     pos[3];
+	guint8   facing;          /* 0 north, 1 east, 2 south, 3 west */
+	guint    node;            /* the node it protects */
+	guint8   side;            /* leaving that node by this side */
+} RailSignal;
+
+/* a stop in a train's schedule */
+typedef struct
+{
+	gchar *station;
+	gint   wait;              /* seconds, or RAIL_WAIT_FULL / RAIL_WAIT_EMPTY */
+} RailStop;
+
+#define RAIL_WAIT_FULL  (-1)
+#define RAIL_WAIT_EMPTY (-2)
+
+typedef struct
+{
+	guint16          kind;     /* its CraftRollingStock number */
+	gboolean         flipped;  /* it faces the train's back */
+	gdouble          fuel;     /* mB (fuel), seconds of fire (steam), kJ (battery) */
+	gchar           *fuel_name;/* (nullable) what the tank or fire holds: "diesel", "coal" */
+	gdouble          water;    /* mB (steam) */
+	CraftInventory  *cargo;    /* (owned) (nullable) */
+	gchar           *fluid;    /* (nullable) what its tank holds */
+	gdouble          fluid_mb;
+	guint            riders[RAIL_MAX_SEATS]; /* session ids, 0: free */
+} TrainCar;
+
+/* a piece of track a train covers: dir +1 runs start to end going forwards */
+typedef struct
+{
+	guint  seg;
+	gint8  dir;
+} PathStep;
+
+typedef struct
+{
+	guint      id;
+	gchar     *owner;       /* (nullable) who set it down */
+	GArray    *cars;        /* (element-type TrainCar) front first */
+	GArray    *path;        /* (element-type PathStep) front first */
+	gdouble    front_u;     /* blocks along path[0], from where forwards enters it */
+	gdouble    speed;       /* blocks a second, never negative */
+	gint8      moving;      /* +1 the front leads, -1 the back leads */
+	gdouble    throttle;    /* 0..1 */
+	gdouble    brake;       /* 0..1 */
+	gint8      reverser;    /* +1 forwards, -1 backwards */
+	gboolean   horn;
+	gboolean   derailed;
+	gboolean   held;        /* a red signal or a buffer holds it: emergency brake */
+	gdouble    power;       /* 0..1: the line's supply or the battery, last tick */
+	/* the schedule (automatic running) */
+	GPtrArray *stops;       /* (element-type RailStop) */
+	guint      stop;        /* the stop it heads for */
+	gboolean   automatic;
+	gint64     at_station;  /* the station it stands at, 0: none */
+	gdouble    waited;      /* seconds stood there */
+	gdouble    to_go;       /* blocks to its stop along the route, < 0: no route */
+	gchar     *status;      /* (owned) what it is doing, for riders and the portal */
+	guint64    tick;
+} Train;
+
+struct _CraftRailway
+{
+	GRecMutex                lock;
+	CraftRollingStockTable  *stock;     /* (owned) */
+	GHashTable              *nodes;     /* id → RailNode (owned) */
+	GHashTable              *segments;  /* id → RailSegment (owned) */
+	GHashTable              *stations;  /* key → RailStation (owned) */
+	GHashTable              *masts;     /* key → RailMast (owned) */
+	GHashTable              *signals;   /* key → RailSignal (owned) */
+	GHashTable              *towers;    /* key → key: water towers */
+	GHashTable              *levers;    /* key → key: points levers */
+	GHashTable              *trains;    /* id → Train (owned) */
+	guint                    next_node;
+	guint                    next_seg;
+	guint                    next_train;
+	gboolean                 dirty;     /* the track changed: everyone is told */
+	gboolean                 signals_dirty;
+	gboolean                 power_dirty; /* masts or track changed: feeds again */
+	guint64                  ticks;
+};
+
+/* craft-railway.c, for craft-train.c */
+RailNode    *craft_rail_node              (CraftRailway   *rail,
+                                           guint           id);
+RailSegment *craft_rail_segment           (CraftRailway   *rail,
+                                           guint           id);
+gboolean     craft_rail_next              (CraftRailway   *rail,
+                                           guint           seg,
+                                           gint8           dir,
+                                           gboolean        forwards,
+                                           PathStep       *out);
+guint        craft_rail_exit_node         (CraftRailway   *rail,
+                                           const PathStep *step,
+                                           guint8         *side);
+void         craft_rail_point_at          (CraftRailway   *rail,
+                                           const PathStep *step,
+                                           gdouble         u,
+                                           gdouble        *pos,
+                                           gdouble        *heading);
+gboolean     craft_rail_nearest           (CraftRailway   *rail,
+                                           const gdouble  *p,
+                                           gdouble         within,
+                                           guint          *seg,
+                                           gdouble        *s,
+                                           gdouble        *dist);
+RailStation *craft_rail_station_named     (CraftRailway   *rail,
+                                           const gchar    *name);
+RailMast    *craft_rail_mast_for          (CraftRailway   *rail,
+                                           const gdouble  *p);
+void         craft_railway_quoted         (GString        *out,
+                                           const gchar    *text);
+void         craft_rail_tell              (CraftSession   *s,
+                                           const gchar    *format,
+                                           ...) G_GNUC_PRINTF(2, 3);
+
+/* craft-train.c, for craft-railway.c */
+void         craft_train_free             (gpointer        data);
+Train       *craft_train_place            (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           guint16         kind,
+                                           guint           seg,
+                                           gdouble         s,
+                                           gint8           facing,
+                                           const gchar    *owner,
+                                           gboolean        creative,
+                                           gchar         **why);
+void         craft_train_car_clear        (TrainCar       *car);
+gdouble      craft_train_length           (CraftRailway   *rail,
+                                           Train          *t);
+void         craft_train_car_pose         (CraftRailway   *rail,
+                                           Train          *t,
+                                           guint           index,
+                                           gdouble        *pos,
+                                           gdouble        *yaw);
+gboolean     craft_train_on_segment       (Train          *t,
+                                           guint           seg);
+void         craft_train_save             (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           Train          *t,
+                                           GString        *out);
+Train       *craft_train_load             (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           YamlMapping    *m);
+gchar       *craft_train_describe         (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           Train          *t);
+void         craft_train_tick_all         (CraftServer    *self,
+                                           CraftRailway   *rail);
+gboolean     craft_railway_behind         (CraftServer    *self,
+                                           Train          *t,
+                                           gdouble         gap,
+                                           guint          *seg,
+                                           gdouble        *s,
+                                           gint8          *facing);
+
+G_END_DECLS
+
+#endif /* CRAFT_RAILWAY_PRIVATE_H */

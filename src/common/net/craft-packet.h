@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (20)
+#define CRAFT_PROTOCOL_VERSION (21)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -184,6 +184,31 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_POLLUTION: server → client `(dddd)`: the air where the
  *   player is: its level, and the haze, acid rain and bad air marks
  *   (every two seconds; protocol 20)
+ * @CRAFT_PACKET_RAILWAY: server → client `(a(udddddddddb)a(iii))`: every
+ *   piece of railway track (id; start x, y, z; heading x, z; end x, y,
+ *   z; whether an overhead line feeds it) and every overhead line mast,
+ *   the whole network each time it changes and on joining (protocol 21)
+ * @CRAFT_PACKET_RAIL_SIGNALS: server → client `(a(iiiyy))`: every block
+ *   signal (x, y, z, facing 0-3) and its aspect (0 red, 1 green), when
+ *   any changes and on joining (protocol 21)
+ * @CRAFT_PACKET_TRAINS: server → client `(a(uqda(qdddd)))`: the trains
+ *   near the player, ten times a second: id, flags (1 horn, 2 derailed,
+ *   4 moving, 8 lights), speed, and every car front to back (its kind,
+ *   +0x8000 when it faces backwards; its middle x, y, z at the rail head;
+ *   its heading in degrees) (protocol 21)
+ * @CRAFT_PACKET_TRAIN_RIDE: server → client `(uuub)`: the train the
+ *   player rides (0: none), the car, the seat and whether they drive
+ *   (protocol 21)
+ * @CRAFT_PACKET_TRAIN_STATE: server → client `(dddddds)`: for a rider,
+ *   four times a second: speed, throttle, brake, fuel (0-1, -1 none),
+ *   water (0-1, -1 none), power (0-1: the line's supply or the battery,
+ *   -1 none) and a status line (protocol 21)
+ * @CRAFT_PACKET_TRAIN_CONTROL: client → server `(uddyb)`: the driver's
+ *   train, throttle 0-1, brake 0-1, direction (0 forwards, 1 backwards)
+ *   and the horn (protocol 21)
+ * @CRAFT_PACKET_TRAIN_USE: client → server `(uuy)`: a train's car was
+ *   used: train, car, and how (0 use: get in, fuel it, show its load; 1
+ *   sneaking: uncouple behind it; 2 hit: pick it up) (protocol 21)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -249,6 +274,13 @@ typedef enum
 	CRAFT_PACKET_RECIPES,
 	CRAFT_PACKET_RECIPE_FILL,
 	CRAFT_PACKET_POLLUTION,
+	CRAFT_PACKET_RAILWAY,
+	CRAFT_PACKET_RAIL_SIGNALS,
+	CRAFT_PACKET_TRAINS,
+	CRAFT_PACKET_TRAIN_RIDE,
+	CRAFT_PACKET_TRAIN_STATE,
+	CRAFT_PACKET_TRAIN_CONTROL,
+	CRAFT_PACKET_TRAIN_USE,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

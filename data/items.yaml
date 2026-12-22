@@ -351,3 +351,21 @@ items:
   - { name: oily_sawdust, kind: material, color: "#4a3a22", icon: 310 }
   - { name: pressure_washer, kind: material, stack: 1, durability: 200, color: "#f1c40f", icon: 311 }
   - { name: wellhead_cap, kind: material, stack: 8, color: "#c0392b", icon: 312 }
+  # railways (0.48): track, the track layer, and every locomotive and car
+  # (data/rolling-stock.yaml)
+  - { name: railway_track, kind: material, color: "#7b5a3c", icon: 313 }
+  - { name: track_layer, kind: material, stack: 1, color: "#f1c40f", icon: 314 }
+  - { name: steam_locomotive, kind: material, stack: 1, color: "#1c1c1c", icon: 315 }
+  - { name: gasoline_railcar, kind: material, stack: 1, color: "#f1c40f", icon: 316 }
+  - { name: diesel_locomotive, kind: material, stack: 1, color: "#1e5631", icon: 317 }
+  - { name: heavy_oil_locomotive, kind: material, stack: 1, color: "#5d4037", icon: 318 }
+  - { name: diesel_electric_locomotive, kind: material, stack: 1, color: "#e67e22", icon: 319 }
+  - { name: gas_turbine_locomotive, kind: material, stack: 1, color: "#bdc3c7", icon: 320 }
+  - { name: electric_locomotive, kind: material, stack: 1, color: "#c0392b", icon: 321 }
+  - { name: battery_locomotive, kind: material, stack: 1, color: "#16a085", icon: 322 }
+  - { name: boxcar, kind: material, stack: 1, color: "#8e5a3c", icon: 323 }
+  - { name: hopper_car, kind: material, stack: 1, color: "#95a5a6", icon: 324 }
+  - { name: tank_car, kind: material, stack: 1, color: "#2c2c2c", icon: 325 }
+  - { name: flatcar, kind: material, stack: 1, color: "#7b5a3c", icon: 326 }
+  - { name: passenger_coach, kind: material, stack: 1, color: "#1e5631", icon: 327 }
+  - { name: caboose, kind: material, stack: 1, color: "#c0392b", icon: 328 }

@@ -249,6 +249,25 @@ draw_hotbar(
 		                 10 * scale, RAYWHITE);
 	}
 
+	/* a train's dashboard (0.48): its gauges, then the controls */
+	{
+		g_autofree gchar *dash = craft_client_trains_hud(self);
+
+		if (dash != NULL)
+		{
+			g_auto(GStrv) lines = g_strsplit(dash, "\n", 2);
+			guint k;
+
+			for (k = 0; lines[k] != NULL; k++)
+			{
+				gint w = MeasureText(lines[k], 10 * scale);
+
+				draw_text_shadow(lines[k], (self->width - w) / 2, y0 - (58 - 14 * (gint)k) * scale, 10 * scale,
+				                 k == 0 ? (Color){ 255, 230, 150, 255 } : (Color){ 220, 220, 220, 255 });
+			}
+		}
+	}
+
 	/* the dashboard of a vehicle ridden, high over the hotbar */
 	{
 		g_autofree gchar *dash = craft_client_vehicles_hud(self);

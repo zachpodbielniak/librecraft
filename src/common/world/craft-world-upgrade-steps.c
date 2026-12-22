@@ -1013,6 +1013,28 @@ upgrade_23_to_24(
 	return g_file_set_contents(path, "# Pollution: written by the 0.47 upgrade (the air was clean).\ncolumns: []\nemitted: {}\n", -1, error);
 }
 
+/*
+ * upgrade_24_to_25:
+ *
+ * Format 25 (0.48) adds railways.yaml: railway track (nodes and the
+ * pieces between them), stations, signals, overhead line masts, water
+ * towers, points levers and trains.  A world made before has none.
+ */
+static gboolean
+upgrade_24_to_25(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "railways.yaml", NULL);
+
+	(void)user_data;
+	if (g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	return g_file_set_contents(path, "# Railways: written by the 0.48 upgrade (no track yet).\nnodes: []\nsegments: []\n"
+	                           "stations: []\nsignals: []\nmasts: []\ntowers: []\nlevers: []\ntrains: []\n", -1, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1070,4 +1092,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_22_to_23, NULL, NULL);
 	craft_world_upgrader_add_step(self, 23, "add pollution.yaml for the air",
 	                              upgrade_23_to_24, NULL, NULL);
+	craft_world_upgrader_add_step(self, 24, "add railways.yaml for track and trains",
+	                              upgrade_24_to_25, NULL, NULL);
 }

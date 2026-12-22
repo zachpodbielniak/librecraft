@@ -118,6 +118,14 @@ struct _CraftSession
 	gint              portal_target[3];
 	gboolean          wire_started;  /* a wire spool was used on a pole (0.36): */
 	gint              wire_from[3];  /* that pole */
+	gboolean          use_sneak;     /* the last USE_ITEM was made sneaking (0.48) */
+	gboolean          track_started; /* a track layer was used once (0.48): */
+	gdouble           track_from[3]; /* where the track begins */
+	guint             track_node;    /* the track end it carries on from (0: a fresh start) */
+	guint             train;         /* the train ridden (0.48, craft-train.c), 0: none */
+	guint             train_car;     /* its car */
+	guint             train_seat;    /* the seat (0 in a locomotive: the driver's) */
+	gboolean          train_driving;
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */
@@ -169,6 +177,7 @@ typedef enum
 typedef struct _CraftProgress CraftProgress;
 typedef struct _CraftSpills CraftSpills;   /* craft-spills.c (0.46) */
 typedef struct _CraftPollution CraftPollution;   /* craft-pollution.c (0.47) */
+typedef struct _CraftRailway CraftRailway;       /* craft-railway.c, craft-train.c (0.48) */
 
 struct _CraftTickRegion
 {
@@ -287,6 +296,7 @@ struct _CraftServer
 	CraftRecipeIndex       *recipe_index; /* (owned) the recipe book's index: game and mods (0.45) */
 	CraftSpills            *spills;       /* (owned) oil on the ground (0.46, craft-spills.c; its own lock) */
 	CraftPollution         *pollution;    /* (owned) the air (0.47, craft-pollution.c; its own lock) */
+	CraftRailway           *railway;      /* (owned) track and trains (0.48, craft-railway.c; its own lock) */
 	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
 	{
@@ -788,6 +798,64 @@ void         craft_progression_command       (CraftServer       *self,
                                               gint               argc,
                                               gchar            **argv);
 void         craft_progression_save          (CraftServer       *self);
+/* craft-railway.c, craft-train.c (0.48): track and trains */
+gboolean     craft_railway_init              (CraftServer       *self,
+                                              GError           **error);
+void         craft_railway_free              (CraftServer       *self);
+gboolean     craft_railway_load              (CraftServer       *self,
+                                              GError           **error);
+void         craft_railway_save              (CraftServer       *self);
+void         craft_railway_global_tick       (CraftServer       *self);
+void         craft_railway_session_joined    (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_railway_session_tick      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_railway_session_left      (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_railway_use_item          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_railway_use_block         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gchar       *name,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_railway_handle            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftPacket       *packet);
+gboolean     craft_railway_dismount          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_railway_block_changed     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id,
+                                              guint16            new_id);
+void         craft_railway_command           (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              const gchar       *cmd,
+                                              gint               argc,
+                                              gchar            **argv);
+gboolean     craft_railway_set_schedule      (CraftServer       *self,
+                                              guint              id,
+                                              const gchar *const *stops,
+                                              gchar            **why);
+gint         craft_railway_throw_points      (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gint               which,
+                                              gchar            **why);
+gchar       *craft_railway_portal_html       (CraftServer       *self);
+CraftRollingStockTable *craft_railway_get_stock (CraftServer    *self);
+
 /* craft-pollution.c (0.47): the air */
 gboolean     craft_pollution_init            (CraftServer       *self,
                                               GError           **error);

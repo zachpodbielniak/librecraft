@@ -53,6 +53,15 @@ typedef struct
 	guint            container_updates;
 	gdouble          container_burn;
 	gdouble          air_level;       /* the last POLLUTION (0.47) */
+	guint            rail_pieces;     /* the last RAILWAY's pieces of track (0.48) */
+	guint            rail_signals;    /* the last RAIL_SIGNALS' signals */
+	guint            rail_red;        /* ... of which red */
+	guint            trains_seen;     /* the last TRAINS' trains */
+	guint            trains_packets;
+	guint            train_ride;      /* the last TRAIN_RIDE's train (0: on foot) */
+	gboolean         train_driving;
+	gdouble          train_speed;     /* the last TRAIN_STATE's speed */
+	guint            train_states;
 	gdouble          container_cook;
 	GVariant        *container_props;
 	guint            weathers;        /* WEATHER packets */
@@ -290,6 +299,56 @@ bot_pump(
 					if (chunk != NULL)
 						lrg_voxel_chunk_set_full(chunk, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31), id, state);
 				}
+				break;
+			}
+		case CRAFT_PACKET_RAILWAY:
+			{
+				g_autoptr(GVariant) segs = g_variant_get_child_value(body, 0);
+
+				b->rail_pieces = (guint)g_variant_n_children(segs);
+				break;
+			}
+		case CRAFT_PACKET_RAIL_SIGNALS:
+			{
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+				GVariantIter it;
+				gint sx;
+				gint sy;
+				gint sz;
+				guchar facing;
+				guchar aspect;
+
+				b->rail_signals = (guint)g_variant_n_children(list);
+				b->rail_red = 0;
+				g_variant_iter_init(&it, list);
+				while (g_variant_iter_next(&it, "(iiiyy)", &sx, &sy, &sz, &facing, &aspect))
+					if (aspect == 0)
+						b->rail_red++;
+				break;
+			}
+		case CRAFT_PACKET_TRAINS:
+			{
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+
+				b->trains_seen = (guint)g_variant_n_children(list);
+				b->trains_packets++;
+				break;
+			}
+		case CRAFT_PACKET_TRAIN_RIDE:
+			{
+				guint car;
+				guint seat;
+
+				g_variant_get(body, "(uuub)", &b->train_ride, &car, &seat, &b->train_driving);
+				break;
+			}
+		case CRAFT_PACKET_TRAIN_STATE:
+			{
+				gdouble rest[5];
+				const gchar *status;
+
+				g_variant_get(body, "(dddddd&s)", &b->train_speed, &rest[0], &rest[1], &rest[2], &rest[3], &rest[4], &status);
+				b->train_states++;
 				break;
 			}
 		case CRAFT_PACKET_POLLUTION:

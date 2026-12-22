@@ -531,6 +531,9 @@ craft_region_block_changed(
 	/* a portal's frame or portal broken: the portal goes */
 	craft_portals_block_changed(self, region, x, y, z, old_id, new_id);
 
+	/* a station, signal, points lever, mast or water tower (0.48) */
+	craft_railway_block_changed(self, region, x, y, z, old_id, new_id);
+
 	/* a wire or a power device changed: the region's networks are found again */
 	if (craft_power_is_power_block(self, old_id) || craft_power_is_power_block(self, new_id))
 		craft_power_grid_mark_dirty(region->power);

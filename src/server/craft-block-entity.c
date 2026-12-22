@@ -812,6 +812,11 @@ craft_block_entity_new_for_block(
 		return craft_sprinkler_new();
 	if (g_strcmp0(block, "sentry_turret") == 0)
 		return craft_turret_new(items);
+	/* railways (0.48) */
+	if (g_strcmp0(block, "train_station") == 0)
+		return craft_train_station_new();
+	if (g_strcmp0(block, "catenary_mast") == 0)
+		return craft_catenary_mast_new();
 	if (g_strcmp0(block, "air_quality_monitor") == 0)
 		return craft_air_monitor_new();
 	/* workshop machines (0.41, data/processing.yaml) */

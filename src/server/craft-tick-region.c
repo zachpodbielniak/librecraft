@@ -436,7 +436,7 @@ handle_move(
 	}
 	/* a rider sits where the vehicle puts them, and a traveller waits where
 	 * the portal put them for the ground to load: they only look around */
-	if (s->vehicle != 0 || s->portal_pending)
+	if (s->vehicle != 0 || s->train != 0 || s->portal_pending)
 	{
 		s->yaw = fmod(yaw, 360.0);
 		s->pitch = CLAMP(pitch, -90.0, 90.0);

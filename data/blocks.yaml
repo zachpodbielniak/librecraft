@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 46
+  tiles-y: 48
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1570,3 +1570,64 @@ blocks:
     facing-shift: 8
     boxes:
       - [3, 0, 5, 13, 11, 11]
+  # ── railways (0.48) ──────────────────────────────────────────────────
+  # ballast: the bed the track layer puts under railway track
+  - name: ballast
+    tiles: {all: 368}
+    color: "#8c8c8c"
+  # a trestle: stack them under a track crossing a valley (track over air needs one)
+  - name: trestle
+    tiles: {side: 369, top: 370, bottom: 370}
+    color: "#4a3626"
+    boxes:
+      - [0, 0, 0, 3, 16, 3]
+      - [13, 0, 0, 16, 16, 3]
+      - [0, 0, 13, 3, 16, 16]
+      - [13, 0, 13, 16, 16, 16]
+      - [0, 13, 0, 16, 16, 16, 370]
+      - [3, 6, 0, 13, 9, 2]
+      - [3, 6, 14, 13, 9, 16]
+    collision-boxes:
+      - [0, 0, 0, 16, 16, 16]
+  # a station: within four blocks of a track it is a stop trains are sent to;
+  # it loads and unloads stopped trains from chests and tanks beside it
+  - name: train_station
+    tiles: {front: 371, side: 372, back: 372, top: 373, bottom: 373}
+    color: "#a04030"
+    facing: horizontal
+    facing-shift: 8
+  # a block signal: beside the track, facing the trains it controls
+  - name: rail_signal
+    tiles: {front: 374, side: 375, back: 375, top: 375, bottom: 375}
+    color: "#1c1c1c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [7, 0, 7, 9, 10, 9, 375]
+      - [5, 10, 7, 11, 16, 9]
+    collision-boxes:
+      - [6, 0, 6, 10, 16, 10]
+  # a points lever: throws the nearest set of points (within six blocks)
+  - name: points_lever
+    tiles: {front: 376, side: 377, back: 377, top: 377, bottom: 377}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [3, 0, 4, 13, 6, 12]
+      - [7, 6, 7, 9, 13, 9, 376]
+  # an overhead line mast: beside the track, wired to a power network, it
+  # feeds electric (and charges battery) locomotives on the track around it
+  - name: catenary_mast
+    tiles: {side: 378, top: 379, bottom: 379}
+    color: "#2e6b3a"
+    boxes:
+      - [5, 0, 5, 11, 16, 11]
+  # a water tower: steam locomotives stopped beside it take on water
+  - name: water_tower
+    tiles: {side: 380, top: 381, bottom: 381}
+    color: "#6e4a2c"
+  # a platform: concrete paving with a painted edge
+  - name: station_platform
+    tiles: {top: 382, side: 368, bottom: 368}
+    color: "#c8c8c8"

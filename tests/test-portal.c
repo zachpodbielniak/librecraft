@@ -13,6 +13,7 @@
 #include "server/craft-portal-accounts-private.h"
 #include "server/craft-map-private.h"
 #include "server/craft-server-private.h"
+#include "server/craft-railway-private.h"
 
 #include <libsoup/soup.h>
 #include <glib/gstdio.h>
@@ -1855,6 +1856,99 @@ test_pollution_portal(void)
 	rm_rf(dir);
 }
 
+/* the Trains page (0.48): none, then a train (its owner's name escaped) and a station */
+static void
+test_trains_portal(void)
+{
+	g_autofree gchar *dir = make_dir();
+	g_autofree gchar *world = g_build_filename(dir, "world", NULL);
+	g_autofree gchar *accounts = g_build_filename(dir, "portal-accounts.yaml", NULL);
+	g_autoptr(CraftConfig) config = portal_config(accounts, TRUE);
+	g_autoptr(CraftServer) server = craft_server_new(config, world);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *setup = NULL;
+	Browser b;
+	guint status = 0;
+
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	browser_init(&b, craft_server_get_web_port(server));
+	setup = craft_portal_accounts_dup_setup_code(server->portal_accounts);
+	{
+		g_autoptr(GHashTable) f = form_new("code", setup, "name", "Boss", "password", "boss password",
+		                                   "password2", "boss password", NULL);
+		g_autofree gchar *body = request(&b, "POST", "/setup", f, FALSE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 303);
+	}
+	{
+		g_autofree gchar *page = get(&b, "/trains", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "No trains yet."));
+		g_assert_nonnull(strstr(page, "No stations yet."));
+	}
+	/* a straight piece of track, a train on it, a station beside it */
+	{
+		CraftRailway *rail = server->railway;
+		RailNode *a = g_new0(RailNode, 1);
+		RailNode *z = g_new0(RailNode, 1);
+		RailSegment *sg = g_new0(RailSegment, 1);
+		RailStation *st = g_new0(RailStation, 1);
+		gdouble pa[3] = { 0.5, 65.0, 0.5 };
+		gdouble pb[3] = { 0.5, 65.0, -59.5 };
+		gint64 *key = g_new(gint64, 1);
+		Train *t;
+
+		g_rec_mutex_lock(&rail->lock);
+		g_assert_true(craft_rail_geom_make(pa, NULL, pb, &sg->geom));
+		a->id = 1;
+		z->id = 2;
+		memcpy(a->pos, pa, sizeof(pa));
+		memcpy(z->pos, pb, sizeof(pb));
+		a->dir[1] = -1.0;
+		z->dir[1] = -1.0;
+		sg->id = 1;
+		sg->node[0] = 1;
+		sg->node[1] = 2;
+		sg->side[0] = 1;
+		sg->side[1] = 0;
+		a->ends[1][0].seg = 1;
+		a->n[1] = 1;
+		z->ends[0][0].seg = 1;
+		z->ends[0][0].end = 1;
+		z->n[0] = 1;
+		g_hash_table_insert(rail->nodes, GUINT_TO_POINTER(1), a);
+		g_hash_table_insert(rail->nodes, GUINT_TO_POINTER(2), z);
+		g_hash_table_insert(rail->segments, GUINT_TO_POINTER(1), sg);
+		rail->next_node = 3;
+		rail->next_seg = 2;
+		t = craft_train_place(server, rail, 2, 1, 30.0, -1, "<b>Bad</b>", TRUE, NULL);
+		g_assert_nonnull(t);
+		st->pos[0] = 3;
+		st->pos[1] = 65;
+		st->pos[2] = -10;
+		*key = craft_block_key(3, 65, -10);
+		st->key = *key;
+		st->name = g_strdup("Docks");
+		st->mode = RAIL_STATION_LOAD;
+		g_hash_table_insert(rail->stations, key, st);
+		g_rec_mutex_unlock(&rail->lock);
+	}
+	{
+		g_autofree gchar *page = get(&b, "/trains", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "Diesel locomotive"));
+		g_assert_nonnull(strstr(page, "&lt;b&gt;Bad&lt;/b&gt;"));
+		g_assert_null(strstr(page, "<b>Bad</b>"));
+		g_assert_nonnull(strstr(page, "<td>Docks</td><td>3 65 -10</td><td>load</td>"));
+	}
+	browser_clear(&b);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
 int
 main(
 	int   argc,
@@ -1875,5 +1969,6 @@ main(
 	g_test_add_func("/portal/progress", test_progress_portal);
 	g_test_add_func("/portal/recipes", test_recipes_portal);
 	g_test_add_func("/portal/pollution", test_pollution_portal);
+	g_test_add_func("/portal/trains", test_trains_portal);
 	return g_test_run();
 }

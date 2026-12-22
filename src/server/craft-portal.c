@@ -748,6 +748,7 @@ nav_html(
 		g_string_append_printf(nav, "<a href=\"/progress\"%s>Progress</a>", g_strcmp0(here, "progress") == 0 ? " class=\"here\"" : "");
 		g_string_append_printf(nav, "<a href=\"/recipes\"%s>Recipes</a>", g_strcmp0(here, "recipes") == 0 ? " class=\"here\"" : "");
 		g_string_append_printf(nav, "<a href=\"/pollution\"%s>Air</a>", g_strcmp0(here, "pollution") == 0 ? " class=\"here\"" : "");
+		g_string_append_printf(nav, "<a href=\"/trains\"%s>Trains</a>", g_strcmp0(here, "trains") == 0 ? " class=\"here\"" : "");
 	}
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->session != NULL)
 		g_string_append_printf(nav, "<a href=\"/claims\"%s>Claims</a>", g_strcmp0(here, "claims") == 0 ? " class=\"here\"" : "");
@@ -2995,6 +2996,29 @@ route_pollution(
 	return page(self, &v, "pollution", "Air", body);
 }
 
+/* ── trains (0.48) ───────────────────────────────────────────────────── */
+
+static HtmxResponse *
+route_trains(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *rows = NULL;
+	g_autofree gchar *body = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_VIEWER)
+		return respond_denied(self, request, &v);
+	/* the railway's own lock; everything in it escaped there */
+	rows = craft_railway_portal_html(self->server);
+	body = g_strdup_printf("<section class=\"card\"><h1>Trains</h1>\n%s</section>", rows);
+	return page(self, &v, "trains", "Trains", body);
+}
+
 /* ── the recipe book (0.45) ───────────────────────────────────────────── */
 
 #define RECIPES_LIST_MAX (300)
@@ -3729,6 +3753,7 @@ craft_portal_new(
 	htmx_router_get(router, "/progress", route_progress, self);
 	htmx_router_get(router, "/recipes", route_recipes, self);
 	htmx_router_get(router, "/pollution", route_pollution, self);
+	htmx_router_get(router, "/trains", route_trains, self);
 	/* land claims (0.43) */
 	htmx_router_get(router, "/claims", route_claims, self);
 	htmx_router_post(router, "/claims/act", route_claims_act, self);

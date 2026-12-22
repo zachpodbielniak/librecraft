@@ -83,8 +83,13 @@ G_BEGIN_DECLS
  *    by climate, open oil pools); old worlds keep theirs.
  * 24. pollution (0.47): pollution.yaml holds the air's level per column
  *    (`columns: [cx, cz, level]`) and each player's emissions (`emitted:`).
+ * 25. railways (0.48): railways.yaml holds the track (nodes: id, x, y, z,
+ *    heading, points; segments: id and the nodes and sides they join, the
+ *    geometry rebuilt from them), stations, signals, overhead line masts,
+ *    water towers, points levers and trains (their path, cars, fuel,
+ *    cargo and schedule).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (24)
+#define CRAFT_WORLD_FORMAT_VERSION (25)
 
 /**
  * CraftWorldUpgradeContext:

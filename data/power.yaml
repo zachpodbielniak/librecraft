@@ -162,3 +162,6 @@ devices:
   - { block: launch_pad, label: "Launch pad", kind: machine, current: ac, min: 200, max: 250, watts: 2000 }
   # 0.47: a smoke scrubber takes most of the pollution out of what burns beside it (data/pollution.yaml)
   - { block: scrubber, label: "Smoke scrubber", kind: machine, current: ac, min: 200, max: 250, watts: 1500 }
+  # 0.48: an overhead line mast feeds the electric (and charging battery) locomotives on the
+  # track within reach; it asks its network for what they draw (data/rolling-stock.yaml `draw`)
+  - { block: catenary_mast, label: "Overhead line mast", kind: machine, current: ac, min: 200, max: 11000, watts: 400000 }

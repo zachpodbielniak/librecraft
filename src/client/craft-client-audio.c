@@ -94,8 +94,12 @@ static const struct
 static const gchar *const weather_files[N_WEATHER_LOOPS] = { "rain_loop", "storm_loop" };
 
 /* the engines of the vehicle being driven (0.30) */
-#define N_ENGINES (3)
-static const gchar *const engine_files[N_ENGINES] = { "motorcycle_loop", "atv_loop", "truck_loop" };
+#define N_ENGINES (9)
+static const gchar *const engine_files[N_ENGINES] = {
+	"motorcycle_loop", "atv_loop", "truck_loop",
+	/* locomotives (0.48, data/rolling-stock.yaml `sound`) */
+	"steam_loop", "railcar_loop", "diesel_loop", "diesel_electric_loop", "turbine_loop", "electric_loop"
+};
 
 /* the fluid loops: what each plays from (the emitters the renderer finds)
  * and how quickly it gets louder with more of them close together */

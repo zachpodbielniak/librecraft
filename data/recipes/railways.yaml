@@ -1,0 +1,30 @@
+# Railways (0.48; docs/gameplay/trains.org): track, the track layer, the
+# lineside blocks, and every locomotive and car.
+recipes:
+  # track: steel rails on timber sleepers; the track layer lays it a block at a time
+  - { type: shaped, pattern: ["S S", "PPP", "S S"], key: { S: steel_ingot, P: "#planks" }, result: railway_track, count: 16 }
+  - { type: shaped, pattern: [" SS", " IS", "I  "], key: { S: steel_ingot, I: iron_ingot }, result: track_layer }
+  - { type: shapeless, ingredients: [gravel, gravel, gravel, gravel], result: ballast, count: 4 }
+  - { type: shaped, pattern: ["PPP", "S S", "S S"], key: { P: "#planks", S: stick }, result: trestle, count: 4 }
+  - { type: shaped, pattern: ["BBB", "BCB", "BDB"], key: { B: bricks, C: circuit_board, D: chest }, result: train_station }
+  - { type: shaped, pattern: [" L ", " C ", " I "], key: { L: lamp, C: circuit_board, I: iron_ingot }, result: rail_signal }
+  - { type: shaped, pattern: [" S", "II"], key: { S: steel_ingot, I: iron_ingot }, result: points_lever }
+  - { type: shaped, pattern: ["SCS", " S ", " S "], key: { S: steel_ingot, C: cable }, result: catenary_mast, count: 2 }
+  - { type: shaped, pattern: ["PIP", "PBP", "S S"], key: { P: "#planks", I: iron_ingot, B: bucket, S: stick }, result: water_tower }
+  - { type: shapeless, ingredients: [concrete, concrete, concrete, concrete], result: station_platform, count: 4 }
+  # locomotives: an engine or motors, wheels (steel), a frame (steel) and a cab
+  - { type: shaped, pattern: ["  S", "FBF", "WWW"], key: { S: bricks, F: furnace, B: steel_block, W: steel_ingot }, result: steam_locomotive }
+  - { type: shaped, pattern: [" G ", "SES", "W W"], key: { G: glass, S: steel_ingot, E: engine, W: steel_ingot }, result: gasoline_railcar }
+  - { type: shaped, pattern: ["GE ", "SES", "WBW"], key: { G: glass, E: engine, S: steel_ingot, W: steel_ingot, B: steel_block }, result: diesel_locomotive }
+  - { type: shaped, pattern: ["PE ", "SES", "WBW"], key: { P: pipe, E: engine, S: steel_ingot, W: steel_ingot, B: steel_block }, result: heavy_oil_locomotive }
+  - { type: shaped, pattern: ["GEM", "SCS", "WBW"], key: { G: glass, E: engine, M: electric_motor, S: steel_ingot, C: circuit_board, W: steel_ingot, B: steel_block }, result: diesel_electric_locomotive }
+  - { type: shaped, pattern: ["GTM", "STS", "WBW"], key: { G: glass, T: turbine_blade, M: electric_motor, S: steel_ingot, W: steel_ingot, B: steel_block }, result: gas_turbine_locomotive }
+  - { type: shaped, pattern: ["CKC", "MBM", "WSW"], key: { C: copper_ingot, K: cable, M: electric_motor, B: steel_block, W: steel_ingot, S: circuit_board }, result: electric_locomotive }
+  - { type: shaped, pattern: ["BMB", "SCS", "W W"], key: { B: battery_cell, M: electric_motor, S: steel_ingot, C: circuit_board, W: steel_ingot }, result: battery_locomotive }
+  # cars
+  - { type: shaped, pattern: ["PPP", "PCP", "SSS"], key: { P: "#planks", C: chest, S: steel_ingot }, result: boxcar }
+  - { type: shaped, pattern: ["S S", "SCS", "S S"], key: { S: steel_ingot, C: chest }, result: hopper_car }
+  - { type: shaped, pattern: [" T ", "SSS"], key: { T: tank, S: steel_ingot }, result: tank_car }
+  - { type: shaped, pattern: ["PPP", "S S"], key: { P: "#planks", S: steel_ingot }, result: flatcar }
+  - { type: shaped, pattern: ["GGG", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: passenger_coach }
+  - { type: shaped, pattern: [" G ", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: caboose }

@@ -266,6 +266,14 @@ client:
       # Default: "J".
       tracker: "J"
 
+      # Driving a train: change direction (standing still) (0.48).
+      # Default: "X".
+      train_reverse: "X"
+
+      # Driving a train: sound the horn (or whistle) while held (0.48).
+      # Default: "H".
+      horn: "H"
+
   # The recipe book (B) and the recipe tracker (0.45).
   recipes:
 
@@ -618,6 +626,13 @@ server:
     # Multiplies every emission: 0.5 halves how dirty everything is, 2 doubles it.
     # Range 0 to 100. Default: 1.0.
     rate_scale: 1.0
+
+  # Railways (0.48): the railway's rules and every locomotive and car are in data/rolling-stock.yaml; see docs/gameplay/trains.org.
+  trains:
+
+    # Trains leave the track when they take a curve far too fast, hit the end of the track hard or crash into each other (tank cars of crude spill it). Off: they stop instead.
+    # true or false. Default: true.
+    derailments: true
 
   # Oil on the ground (0.46): how spills behave is in data/spills.yaml; see docs/gameplay/spills.org.
   oil:

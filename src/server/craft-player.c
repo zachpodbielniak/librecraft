@@ -1124,6 +1124,9 @@ handle_use_block(
 		return;
 	}
 
+	/* a points lever (0.48) */
+	if (craft_railway_use_block(self, region, s, name, x, y, z))
+		return;
 	/* a fuel pump fills the player's vehicle (or one near the pump) when it can */
 	if (g_strcmp0(name, "fuel_pump") == 0 && held == NULL && craft_vehicles_use_pump(self, region, s, x, y, z))
 		return;
@@ -1893,8 +1896,12 @@ craft_player_handle(
 	case CRAFT_PACKET_USE_ITEM:
 		{
 			const CraftItemDef *def = held_def(self, s);
+			guint flags = 0;
 
-			if (craft_vehicles_use_item(self, region, s) || craft_robots_use_item(self, region, s) ||
+			/* (0.48) bit 0: the player was sneaking */
+			g_variant_get(body, "(u)", &flags);
+			s->use_sneak = (flags & 1u) != 0;
+			if (craft_railway_use_item(self, region, s) || craft_vehicles_use_item(self, region, s) || craft_robots_use_item(self, region, s) ||
 			    use_bucket(self, region, s) || use_prospector(self, region, s) || craft_spills_use_item(self, region, s))
 				return TRUE;
 			/* a cleaning kit cleans the guns in the hotbar (0.41) */
@@ -2049,8 +2056,12 @@ craft_player_handle(
 		craft_vehicles_move(self, region, s, body);
 		return TRUE;
 	case CRAFT_PACKET_DISMOUNT:
-		craft_vehicles_dismount(self, region, s);
+		if (!craft_railway_dismount(self, region, s))
+			craft_vehicles_dismount(self, region, s);
 		return TRUE;
+	case CRAFT_PACKET_TRAIN_CONTROL:
+	case CRAFT_PACKET_TRAIN_USE:
+		return craft_railway_handle(self, region, s, packet);
 	case CRAFT_PACKET_CLOSE_WINDOW:
 		s->container_open = FALSE;
 		s->container_vehicle = 0;
@@ -2186,6 +2197,8 @@ craft_player_tick(
 		s->hurt_cooldown--;
 	/* a rider: out when the vehicle is gone or they died, seated otherwise */
 	craft_vehicles_session_tick(self, region, s);
+	/* trains (0.48): a rider in their seat, the trains near them, a train's way */
+	craft_railway_session_tick(self, region, s);
 	/* a pocket computer runs while its player carries it (0.39) */
 	craft_pocket_session_tick(self, region, s);
 	/* reloads and bleeding (0.41) */

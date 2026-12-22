@@ -79,6 +79,13 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RECIPES, "recipes"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RECIPE_FILL, "recipe-fill"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_POLLUTION, "pollution"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RAILWAY, "railway"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RAIL_SIGNALS, "rail-signals"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAINS, "trains"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_RIDE, "train-ride"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_STATE, "train-state"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_CONTROL, "train-control"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_USE, "train-use"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -143,7 +150,14 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(sass)",        /* RESEARCH */
 	"((a(ussuuasa(su)a(su)ddss)a{sas}a{s(ss)}))", /* RECIPES */
 	"(asb)",         /* RECIPE_FILL */
-	"(dddd)"         /* POLLUTION */
+	"(dddd)",        /* POLLUTION */
+	"(a(udddddddddb)a(iii))", /* RAILWAY */
+	"(a(iiiyy))",    /* RAIL_SIGNALS */
+	"(a(uqda(qdddd)))", /* TRAINS */
+	"(uuub)",        /* TRAIN_RIDE */
+	"(dddddds)",     /* TRAIN_STATE */
+	"(uddyb)",       /* TRAIN_CONTROL */
+	"(uuy)"          /* TRAIN_USE */
 };
 
 #define FLAG_ZLIB (1u << 0)

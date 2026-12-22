@@ -13,6 +13,37 @@
 # job and a prompt.
 
 pixellab:
+  - name: railway-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 74a47430-1a9c-4639-93e3-90e630219c95
+    date: 2026-12-22
+    cost: 10 generations
+    prompt: >-
+      ballast, trestle side and top, a train station's front, side and roof,
+      a signal's face and post, a points lever's face and box, an overhead
+      line mast and its cap, a water tower's staves and lid, a platform,
+      sleepers on gravel
+    sources: assets/src/blocks/railway/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 368-383 (0.48)
+
+  - name: railway-icons
+    tool: create_1_direction_object (32 px, sidescroller, 64-candidate pack, per-item descriptions)
+    job: f42d13af-43a8-4a3f-8eca-a08f5a7b5fbe
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/items/frame_{313..328}.png (candidates 0-15)
+    shipped: data/textures/items.png icons 313-328 (railway track, track layer, eight locomotives, six cars; 0.48)
+
+  - name: railway-sounds
+    tool: create_sound_effect (crossfaded into loops by tools/craft-loop-crossfade.py, Vorbis mono)
+    date: 2026-12-22
+    cost: 29 generations
+    jobs: >-
+      train_horn ced4c87a, steam_whistle c85f98bb, rail_clack fbe04936,
+      steam_loop 5679a0e2, railcar_loop 2a590918, diesel_loop a5dd67d7,
+      diesel_electric_loop 2e41bd40, turbine_loop 16c75636, electric_loop 4ce85f3c
+    shipped: data/sounds/{train_horn,steam_whistle,rail_clack,steam_loop,railcar_loop,diesel_loop,diesel_electric_loop,turbine_loop,electric_loop}.ogg (0.48)
+
   - name: pollution-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: b43db1dc-5739-439d-a752-b791294a413a
@@ -420,6 +451,26 @@ pixellab:
       "loop files", 48 kHz Vorbis as delivered)
 
 meshy:
+  - name: rolling-stock
+    tool: text_to_3d (smart-topology, meshy-t2.5, 3000-6000 faces) then refine (textured), textures shrunk to 512 px by tools/craft-glb-texture.py
+    date: 2026-12-22
+    cost: 210 credits (14 x 5 preview + 14 x 10 refine)
+    tasks:
+      - { model: data/models/steam_locomotive.glb, preview: 01a29ec7-4a04-725a-9604-eb2d4ae7acbc, refine: 01a29ecb-7f4d-746b-9135-47fda4496e76 }
+      - { model: data/models/gasoline_railcar.glb, preview: 01a29ec7-56be-7481-a933-ba698f7277c4, refine: 01a29ecb-8fdd-775e-9de9-8c9a9afbe0cc }
+      - { model: data/models/diesel_locomotive.glb, preview: 01a29ec7-624e-77c6-9546-2483f0578d65, refine: 01a29ecb-9ce1-74c7-8a0c-22b73e640b74 }
+      - { model: data/models/heavy_oil_locomotive.glb, preview: 01a29ec7-6bfe-75c8-a92e-5b87314792a0, refine: 01a29ecb-a5e6-75ad-8bfc-ceb5ece033c4 }
+      - { model: data/models/diesel_electric_locomotive.glb, preview: 01a29ec7-7659-7060-a76f-b38679eb52a3, refine: 01a29ecb-ae2f-75a7-8f8d-5a798d1bdc6b }
+      - { model: data/models/gas_turbine_locomotive.glb, preview: 01a29ec7-7efd-7032-aa01-81ed5e6719ca, refine: 01a29ecb-b8b1-75bb-ac8f-d13b10181256 }
+      - { model: data/models/electric_locomotive.glb, preview: 01a29ec7-8df0-7291-a167-468f5d2ff8e8, refine: 01a29ecb-c286-77ab-9816-72de627e365f }
+      - { model: data/models/battery_locomotive.glb, preview: 01a29ec7-989a-73ea-ba15-589fc91f3469, refine: 01a29ecb-cc16-74a1-bace-0e435585d1b4 }
+      - { model: data/models/boxcar.glb, preview: 01a29ec7-de70-7518-b939-a2e93954466a, refine: 01a29ecb-fed8-71d6-8b6e-cc09d6708bf5 }
+      - { model: data/models/hopper_car.glb, preview: 01a29ec7-e84b-7135-a1db-5a4b160f553c, refine: 01a29ecc-06eb-724d-818f-078e748bc7c3 }
+      - { model: data/models/tank_car.glb, preview: 01a29ec7-f1ec-76f5-b4ed-8c3f40e5b2d7, refine: 01a29ecc-0f09-707b-a4bd-8c0306ff4c41 }
+      - { model: data/models/flatcar.glb, preview: 01a29ec7-f9cd-704b-b3b9-888797b78a06, refine: 01a29ecc-1898-7347-9b2d-e1df70805022 }
+      - { model: data/models/passenger_coach.glb, preview: 01a29ec8-056d-7672-9ff5-73646f91f30f, refine: 01a29ecc-24ac-7137-9b6a-c426760ca1b6 }
+      - { model: data/models/caboose.glb, preview: 01a29ec8-0eec-7507-afc9-b57eda69d986, refine: 01a29ecc-2ed6-77df-af70-ee18f8b72692 }
+
   - name: zombie
     tool: text-to-3d (smart topology) -> refine -> rig
     model: meshy-t2.5, 3000 polygons, t-pose

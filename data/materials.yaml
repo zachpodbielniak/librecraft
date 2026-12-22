@@ -257,3 +257,12 @@ materials:
   # 0.47: pollution
   scrubber: { hardness: 3, tool: pickaxe, resistance: 6 }
   air_quality_monitor: { hardness: 1, tool: pickaxe, resistance: 1 }
+  # railways (0.48)
+  ballast: { hardness: 0.6, tool: shovel, resistance: 0.8, drops: [{ item: gravel }] }
+  trestle: { hardness: 2.0, tool: axe, resistance: 3 }
+  train_station: { hardness: 2.0, tool: pickaxe, resistance: 6 }
+  rail_signal: { hardness: 1.5, tool: pickaxe, resistance: 4 }
+  points_lever: { hardness: 1.5, tool: pickaxe, resistance: 4 }
+  catenary_mast: { hardness: 3.0, tool: pickaxe, resistance: 6 }
+  water_tower: { hardness: 2.0, tool: axe, resistance: 3 }
+  station_platform: { hardness: 1.5, tool: pickaxe, resistance: 6 }

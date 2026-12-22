@@ -199,6 +199,12 @@ form.inline { display: inline; }
 }
 
 /* the power page (0.36) */
+/* the plain tables: claims (0.43), the leaderboard (0.44) */
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th { text-align: left; color: var(--muted); font-weight: 500; font-size: 0.8rem; }
+.table td, .table th { padding: 0.4rem 0.55rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tr:last-child td { border-bottom: none; }
+.record strong { color: #f0c24b; }
 .power-table { width: 100%; border-collapse: collapse; margin-top: 0.9rem; font-variant-numeric: tabular-nums; }
 .power-table th { text-align: left; color: var(--muted); font-weight: 500; font-size: 0.8rem; }
 .power-table td, .power-table th { padding: 0.4rem 0.45rem; border-bottom: 1px solid var(--line); vertical-align: middle; }

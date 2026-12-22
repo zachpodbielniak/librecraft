@@ -3122,6 +3122,8 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_CINDER_CRAWLER);
 		else if (g_strcmp0(argv[1], "cinder_colossus") == 0)
 			e = craft_mob_new(CRAFT_TYPE_CINDER_COLOSSUS);
+		else if (g_strcmp0(argv[1], "rocket") == 0)
+			e = craft_rocket_new(NULL, FALSE);   /* empty: it climbs and burns out, no satellite (0.44) */
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
 		else if (self->robot_table != NULL && craft_robot_table_lookup(self->robot_table, argv[1]) != NULL)

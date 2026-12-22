@@ -1127,6 +1127,12 @@ craft_client_draw_entities(
 		{
 			/* a vehicle: its model, or a box its size */
 		}
+		else if (g_strcmp0(e->kind, "rocket") == 0)
+		{
+			/* (0.44) its model and its flame and smoke */
+			craft_client_draw_mob(self, e, p);
+			craft_client_draw_rocket_exhaust(self, p, age);
+		}
 		else if (craft_client_draw_mob(self, e, p))
 		{
 			/* drawn with its model; a leash (0.42) runs from its neck to the

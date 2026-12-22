@@ -795,7 +795,7 @@ craft_launch_pad_tick(
 	/* lift-off: the parts and the fuel become the rocket */
 	{
 		CraftInventory *inv = craft_block_entity_get_inventory(entity);
-		g_autoptr(CraftEntity) rocket = craft_rocket_new(craft_block_entity_get_owner(entity));
+		g_autoptr(CraftEntity) rocket = craft_rocket_new(craft_block_entity_get_owner(entity), TRUE);
 		CraftItemStack hull = *craft_inventory_get(inv, PAD_HULL);
 
 		if (missing(self) != NULL)
@@ -810,7 +810,8 @@ craft_launch_pad_tick(
 		craft_inventory_set(inv, PAD_HULL, hull.count > 0 ? &hull : NULL);
 		self->kerosene -= PAD_TANK;
 		self->oxygen -= PAD_TANK;
-		craft_entity_set_position(rocket, x + 0.5, y + 1.0, z + 0.5);
+		/* standing on the pad (a quarter block high) */
+		craft_entity_set_position(rocket, x + 0.5, y + 0.25, z + 0.5);
 		craft_region_spawn(ctx->server, ctx->region, rocket);
 		craft_region_sound(ctx->server, ctx->region, "rocket_launch", x + 0.5, y + 2.0, z + 0.5);
 		craft_block_entity_changed(entity);
@@ -1028,6 +1029,7 @@ struct _CraftRocket
 	CraftEntity parent_instance;
 
 	gchar      *owner;   /* (owned) (nullable) */
+	gboolean    payload; /* it carries a satellite (a pad's); a summoned one is empty */
 	guint       ticks;
 	gdouble     speed;
 };
@@ -1044,13 +1046,16 @@ craft_rocket_tick(
 
 	craft_entity_get_position(entity, pos);
 	self->ticks++;
-	self->speed = MIN(self->speed + 4.0 * ctx->dt * (1.0 + self->ticks / 40.0), 120.0);
+	/* a slow, heavy lift-off for the first seconds, then faster and faster */
+	self->speed = MIN(self->speed + 1.5 * ctx->dt * (1.0 + self->ticks / 40.0), 120.0);
 	pos[1] += self->speed * ctx->dt;
 	craft_entity_set_position(entity, pos[0], pos[1], pos[2]);
 	craft_entity_set_velocity(entity, 0.0, self->speed, 0.0);
 	if (self->ticks >= ROCKET_LIFE || pos[1] > ctx->server->level->max_y + 400)
 	{
-		craft_progression_orbit(ctx->server, self->owner);
+		/* an empty rocket (summoned) only burns out up there */
+		if (self->payload)
+			craft_progression_orbit(ctx->server, self->owner);
 		craft_entity_remove(entity);
 	}
 }
@@ -1098,16 +1103,20 @@ craft_rocket_init(
 /**
  * craft_rocket_new:
  * @owner: (nullable): whose launch it is
+ * @payload: it carries a satellite into orbit (a launch pad's rocket);
+ *   %FALSE for an empty one (`/summon rocket`) that counts for nothing
  *
  * Returns: (transfer full): a rocket on its way up
  */
 CraftEntity *
 craft_rocket_new(
-	const gchar *owner
+	const gchar *owner,
+	gboolean     payload
 ){
 	CraftRocket *self = g_object_new(CRAFT_TYPE_ROCKET, NULL);
 
 	self->owner = g_strdup(owner);
+	self->payload = payload ? TRUE : FALSE;
 	return CRAFT_ENTITY(self);
 }
 
@@ -1294,6 +1303,8 @@ craft_cinder_colossus_class_init(
 	m->attack_type = CRAFT_DAMAGE_BLUNT;
 	m->sight = 40.0;
 	m->max_health = COLOSSUS_HEALTH;
+	/* three blocks wide: it swings from where it stands */
+	m->reach = 3.5;
 }
 
 static void

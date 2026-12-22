@@ -1477,10 +1477,18 @@ blocks:
     color: "#7d5a3c"
     facing: horizontal
     facing-shift: 8
+    # a desk: its top on a drawer pedestal and a side panel
+    boxes:
+      - [0, 12, 0, 16, 16, 16]
+      - [1, 0, 1, 7, 12, 15]
+      - [12, 0, 1, 15, 12, 15]
   # the launch pad: a rocket's parts and fuel go in it; a computer or its panel launches
   - name: launch_pad
     tiles: {top: 307, side: 308, bottom: 308}
     color: "#7f8c8d"
+    # a low concrete pad, not a cube: nine make the square a rocket stands on
+    boxes:
+      - [0, 0, 0, 16, 4, 16]
   # an air separation unit: liquid oxygen into canisters (a power load)
   - name: air_separator
     tiles: {front: 309, side: 310, top: 311, bottom: 310}

@@ -77,7 +77,7 @@ Drag to move, use the wheel to zoom, and hover a node to see its samples, its ti
 :PROPERTIES:
 :CUSTOM_ID: desk
 :END:
-Craft a desk from two books and planks (=B P B / P . P / P P P=). It belongs to whoever places it: it researches for its owner (and their team), whoever presses the buttons.
+Craft a desk from two books and planks (=B P B / P . P / P P P=): a desktop on a drawer pedestal and a side panel. It belongs to whoever places it: it researches for its owner (and their team), whoever presses the buttons.
 
 [[file:../images/m37-desk.png]]
 
@@ -152,6 +152,8 @@ It has 800 health and a boss bar at the top of the screen for everyone within 96
 
 It is armoured: cast lead bounces off it. Bring AP or HEI rounds, explosives, or a war hammer. It drops an ember heart, eight ember crystals and four obsidian.
 
+It stands off at its own reach (3.5 blocks) and swings from there rather than walking into you.
+
 Operators can call one anywhere for testing with =/summon cinder_colossus=.
 
 * The rocket
@@ -179,7 +181,9 @@ A rocket takes every chain in the game:
 3. Open the middle block and put in the engine, three hulls, the guidance unit and the satellite.
 4. Fuel it: kerosene and liquid oxygen canisters go in the fuel slot one at a time, and their empties come out of the slot below it (take them out when there are 16). Pipes can fill its two 16000 mB tanks too.
 5. When it lacks nothing, *Launch* starts a ten-second countdown. It holds without power or with the pad broken, and scrubs if a part is taken out.
-6. At zero the parts and the fuel become the rocket. It climbs through anything and reaches orbit.
+6. At zero the parts and the fuel become the rocket. It lifts off slowly on a plume of flame and smoke, climbs through anything and reaches orbit about 25 seconds later.
+
+The pad blocks are low slabs a quarter of a block high, so a rocket stands on them. Operators can watch a launch without spending anything with =/summon rocket=: an empty rocket that climbs and burns out, carries no satellite and counts for nothing.
 
 ** From a computer
 The middle pad block is the peripheral =launch_pad=: =status()= (what it lacks, or ready), =countdown()= (seconds left, 0 when not counting), =launch()= (true if it started) and =abort()=.

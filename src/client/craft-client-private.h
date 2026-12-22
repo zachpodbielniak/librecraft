@@ -639,6 +639,9 @@ void     craft_client_research_packet   (CraftClient *self,
 void     craft_client_research_free     (CraftClient *self);
 void     craft_client_boss_bar          (CraftClient *self,
                                          gint         scale);
+void     craft_client_draw_rocket_exhaust (CraftClient *self,
+                                           Vector3      p,
+                                           gfloat       age);
 void     craft_client_research_draw     (CraftClient *self,
                                          gint         scale);
 void     craft_client_claims_packet     (CraftClient *self,

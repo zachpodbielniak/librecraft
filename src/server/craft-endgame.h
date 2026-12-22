@@ -39,7 +39,8 @@ G_DECLARE_FINAL_TYPE(CraftRocket, craft_rocket, CRAFT, ROCKET, CraftEntity)
 
 CraftEntity *
 craft_rocket_new(
-	const gchar *owner
+	const gchar *owner,
+	gboolean     payload
 );
 
 #define CRAFT_TYPE_CINDER_COLOSSUS (craft_cinder_colossus_get_type())

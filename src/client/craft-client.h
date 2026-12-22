@@ -87,6 +87,12 @@ craft_client_set_inventory_open(
 );
 
 void
+craft_client_set_research_open(
+	CraftClient *self,
+	gboolean     open
+);
+
+void
 craft_client_set_audio_enabled(
 	CraftClient *self,
 	gboolean     enabled

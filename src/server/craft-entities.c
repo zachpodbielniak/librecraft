@@ -331,14 +331,18 @@ craft_mob_real_tick(
 			gdouble dz = target[2] - pos[2];
 			gdouble dy = target[1] - pos[1];
 			gdouble d = sqrt(dx * dx + dz * dz);
+			/* a big mob (0.44) stands off at its own reach rather than walk into its target */
+			gdouble reach = (klass->reach > 0.0) ? klass->reach : ATTACK_REACH;
 
 			if (d > 0.01)
 			{
-				vel[0] = dx / d * klass->speed;
-				vel[2] = dz / d * klass->speed;
+				gboolean close = (klass->reach > 0.0 && d < reach * 0.8);
+
+				vel[0] = close ? 0.0 : dx / d * klass->speed;
+				vel[2] = close ? 0.0 : dz / d * klass->speed;
 				craft_entity_set_yaw(entity, atan2(-dx, -dz) * 180.0 / G_PI);
 			}
-			if (d < ATTACK_REACH && fabs(dy) < 2.0 && p->attack_cooldown == 0)
+			if (d < reach && fabs(dy) < MAX(2.0, reach * 0.8) && p->attack_cooldown == 0)
 			{
 				/* its own kind of hit (0.41): a spider's bite pierces, a wraith burns */
 				craft_entity_tick_hurt_player_typed(ctx, player,

@@ -1001,6 +1001,22 @@ craft_client_set_inventory_open(
 	self->inventory_open = open;
 }
 
+/**
+ * craft_client_set_research_open:
+ * @self: a client
+ * @open: show the tech tree
+ *
+ * Opens or closes the tech tree screen (scripted screenshots use it, 0.44).
+ */
+void
+craft_client_set_research_open(
+	CraftClient *self,
+	gboolean     open
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->research_open = open ? TRUE : FALSE;
+}
+
 /* ── packets from the server ─────────────────────────────────────────── */
 
 static void

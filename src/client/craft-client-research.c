@@ -20,10 +20,10 @@
 #include <math.h>
 #include <string.h>
 
-#define NODE_W        (150)
-#define NODE_H        (34)
-#define COLUMN_W      (190)
-#define ROW_H         (52)
+#define NODE_W        (168)
+#define NODE_H        (30)
+#define COLUMN_W      (204)
+#define ROW_H         (44)
 #define TOAST_SECONDS (4.0)
 
 /**
@@ -102,6 +102,36 @@ craft_client_research_free(
 	g_clear_pointer(&self->research_toast, g_free);
 }
 
+/*
+ * The tree's unit: at zoom 1 its eras fill the window's width (less a
+ * margin), so the tree is readable at any window size; the wheel zooms
+ * from there.
+ */
+static gfloat
+tree_unit(
+	CraftClient *self
+){
+	guint eras = MAX(craft_research_table_get_n_eras(self->research), 1u);
+	gfloat fit = (gfloat)(self->width - 48) / ((gfloat)eras * COLUMN_W - (COLUMN_W - NODE_W));
+
+	return (gfloat)self->research_zoom * MAX(fit, 0.3f);
+}
+
+/* an item's name as players read it: "wheat_seeds" → "wheat seeds" */
+static void
+append_item(
+	GString     *text,
+	const gchar *name
+){
+	gsize from = text->len;
+	gsize i;
+
+	g_string_append(text, name != NULL ? name : "?");
+	for (i = from; i < text->len; i++)
+		if (text->str[i] == '_')
+			text->str[i] = ' ';
+}
+
 /* where a node is drawn on screen */
 static void
 node_rect(
@@ -110,12 +140,41 @@ node_rect(
 	gint                     scale,
 	Rectangle               *r
 ){
-	gfloat z = (gfloat)self->research_zoom * (gfloat)scale * 0.5f;
+	gfloat z = tree_unit(self);
 
-	r->x = (gfloat)self->research_pan[0] + 40.0f * scale + (gfloat)n->era * COLUMN_W * z;
-	r->y = (gfloat)self->research_pan[1] + 70.0f * scale + (gfloat)n->column * ROW_H * z;
+	r->x = (gfloat)self->research_pan[0] + 24.0f + (gfloat)n->era * COLUMN_W * z;
+	r->y = (gfloat)self->research_pan[1] + 52.0f * scale + (gfloat)n->column * ROW_H * z;
 	r->width = NODE_W * z;
 	r->height = NODE_H * z;
+}
+
+/* a line from a node to one it needs: down within an era, else an elbow */
+static void
+draw_link(
+	Rectangle a,
+	Rectangle b,
+	gboolean  same_era,
+	gfloat    gap,
+	gfloat    thick,
+	Color     c
+){
+	if (same_era)
+	{
+		gfloat x = b.x + 6.0f * thick;
+
+		DrawLineEx((Vector2){ x, b.y + b.height }, (Vector2){ x, a.y }, thick, c);
+		DrawLineEx((Vector2){ x, a.y + a.height / 2 }, (Vector2){ a.x, a.y + a.height / 2 }, thick, c);
+		return;
+	}
+	{
+		gfloat mx = a.x - gap / 2.0f;
+		gfloat y0 = b.y + b.height / 2;
+		gfloat y1 = a.y + a.height / 2;
+
+		DrawLineEx((Vector2){ b.x + b.width, y0 }, (Vector2){ mx, y0 }, thick, c);
+		DrawLineEx((Vector2){ mx, y0 }, (Vector2){ mx, y1 }, thick, c);
+		DrawLineEx((Vector2){ mx, y1 }, (Vector2){ a.x, y1 }, thick, c);
+	}
 }
 
 /**
@@ -168,19 +227,36 @@ craft_client_research_draw(
 	if (g_strcmp0(self->research_mode, "off") == 0)
 		DrawText("Progression is off on this server: everything can be made.", 12 * scale, 26 * scale, 9 * scale,
 		         (Color){ 200, 180, 120, 255 });
+	else
+	{
+		gint lx = 12 * scale;
+		gint ly = 26 * scale;
+		gint sz = 9 * scale;
+
+		DrawRectangle(lx, ly, sz, sz, (Color){ 46, 125, 70, 255 });
+		DrawText("researched", lx + sz + 4, ly, sz, (Color){ 200, 200, 200, 255 });
+		lx += sz + 12 + MeasureText("researched", sz);
+		DrawRectangle(lx, ly, sz, sz, (Color){ 150, 120, 30, 255 });
+		DrawText("ready: research it at a desk", lx + sz + 4, ly, sz, (Color){ 200, 200, 200, 255 });
+		lx += sz + 12 + MeasureText("ready: research it at a desk", sz);
+		DrawRectangle(lx, ly, sz, sz, (Color){ 55, 58, 66, 255 });
+		DrawText("needs more first", lx + sz + 4, ly, sz, (Color){ 200, 200, 200, 255 });
+	}
 
 	/* era headings */
 	for (i = 0; i < craft_research_table_get_n_eras(self->research); i++)
 	{
-		gfloat z = (gfloat)self->research_zoom * (gfloat)scale * 0.5f;
-		gint x = (gint)(self->research_pan[0] + 40.0f * scale + i * COLUMN_W * z);
+		gfloat z = tree_unit(self);
+		gint x = (gint)(self->research_pan[0] + 24.0f + i * COLUMN_W * z);
 		g_autofree gchar *name = g_strdup(craft_research_table_get_era(self->research, i));
 		gchar *p;
 
 		for (p = name; *p != '\0'; p++)
 			if (*p == '_')
 				*p = ' ';
-		DrawText(name, x, (gint)(self->research_pan[1] + 48.0f * scale), (gint)(9 * scale * self->research_zoom),
+		if (name[0] != '\0')
+			name[0] = g_ascii_toupper(name[0]);
+		DrawText(name, x, (gint)(self->research_pan[1] + 52.0f * scale - 14.0f * z), (gint)MAX(8.0f, 11.0f * z),
 		         (Color){ 160, 170, 190, 255 });
 	}
 	/* links first, under the boxes */
@@ -196,8 +272,8 @@ craft_client_research_draw(
 			Rectangle b;
 
 			node_rect(self, r, scale, &b);
-			DrawLineEx((Vector2){ b.x + b.width, b.y + b.height / 2 }, (Vector2){ a.x, a.y + a.height / 2 },
-			           (gfloat)MAX(scale, 1), self->research_done[r->index] ? (Color){ 90, 180, 110, 255 } : (Color){ 90, 90, 100, 255 });
+			draw_link(a, b, r->era == n->era, (COLUMN_W - NODE_W) * tree_unit(self), MAX(1.0f, tree_unit(self) * 1.5f),
+			          self->research_done[r->index] ? (Color){ 90, 180, 110, 255 } : (Color){ 80, 84, 96, 255 });
 		}
 	}
 	/* the nodes */
@@ -211,40 +287,54 @@ craft_client_research_draw(
 
 		node_rect(self, n, scale, &r);
 		DrawRectangleRec(r, fill);
-		DrawRectangleLinesEx(r, (gfloat)MAX(scale / 2, 1), (Color){ 20, 20, 24, 255 });
-		DrawText(n->name, (gint)(r.x + 4 * self->research_zoom * scale * 0.5), (gint)(r.y + r.height / 3),
-		         (gint)MAX(6.0, 8 * scale * self->research_zoom * 0.5), (Color){ 240, 240, 240, 255 });
+		DrawRectangleLinesEx(r, MAX(1.0f, tree_unit(self)), (Color){ 16, 16, 20, 255 });
+		/* the name, shrunk to fit its box */
+		{
+			gint size = (gint)MAX(7.0f, r.height * 0.5f);
+
+			while (size > 7 && MeasureText(n->name, size) > (gint)(r.width - r.height * 0.4f))
+				size--;
+			DrawText(n->name, (gint)(r.x + r.height * 0.2f), (gint)(r.y + (r.height - size) / 2), size, (Color){ 240, 240, 240, 255 });
+		}
 		if (CheckCollisionPointRec(mouse, r))
 			hover = n;
 	}
-	/* what the hovered node takes and gives */
+	/* what the hovered node takes and gives: two lines in one box */
 	if (hover != NULL)
 	{
-		GString *text = g_string_new(NULL);
-		gint y = (gint)mouse.y + 14;
+		g_autoptr(GString) need = g_string_new(NULL);
+		g_autoptr(GString) gives = g_string_new(NULL);
 		gint size = 9 * scale;
+		gint w;
+		gint x = (gint)mouse.x + 12;
+		gint y = (gint)mouse.y + 14;
 
-		g_string_append_printf(text, "%s: %.0f s with", hover->name, hover->seconds);
+		g_string_append_printf(need, "%s: %.0f s with ", hover->name, hover->seconds);
 		for (k = 0; k < hover->n_samples; k++)
 		{
 			const CraftItemDef *d = craft_item_registry_get(self->items, hover->samples[k].item);
 
-			g_string_append_printf(text, " %u %s", hover->samples[k].count, d != NULL ? d->name : "?");
+			g_string_append_printf(need, "%s%u ", k > 0 ? ", " : "", hover->samples[k].count);
+			append_item(need, d != NULL ? d->name : NULL);
 		}
-		DrawRectangle((gint)mouse.x + 10, y - 4, MeasureText(text->str, size) + 12, (size + 4) * 2 + 8, (Color){ 0, 0, 0, 220 });
-		DrawText(text->str, (gint)mouse.x + 16, y, size, (Color){ 250, 240, 200, 255 });
-		g_string_truncate(text, 0);
-		g_string_append(text, "unlocks:");
+		g_string_append(gives, hover->unlocks->len > 0 ? "unlocks: " : "unlocks nothing: it opens the tree");
 		for (k = 0; k < hover->unlocks->len && k < 10; k++)
 		{
 			const CraftItemDef *d = craft_item_registry_get(self->items, g_array_index(hover->unlocks, guint16, k));
 
-			g_string_append_printf(text, " %s", d != NULL ? d->name : "?");
+			if (k > 0)
+				g_string_append(gives, ", ");
+			append_item(gives, d != NULL ? d->name : NULL);
 		}
 		if (hover->unlocks->len > 10)
-			g_string_append_printf(text, " and %u more", hover->unlocks->len - 10);
-		DrawText(text->str, (gint)mouse.x + 16, y + size + 4, size, (Color){ 200, 220, 255, 255 });
-		g_string_free(text, TRUE);
+			g_string_append_printf(gives, " and %u more", hover->unlocks->len - 10);
+		w = MAX(MeasureText(need->str, size), MeasureText(gives->str, size)) + 12;
+		/* kept on screen */
+		if (x + w > self->width)
+			x = MAX(0, self->width - w);
+		DrawRectangle(x, y - 4, w, (size + 4) * 2 + 8, (Color){ 0, 0, 0, 225 });
+		DrawText(need->str, x + 6, y, size, (Color){ 250, 240, 200, 255 });
+		DrawText(gives->str, x + 6, y + size + 4, size, (Color){ 200, 220, 255, 255 });
 	}
 }
 
@@ -292,4 +382,39 @@ craft_client_boss_bar(
 		DrawRectangleLines(x, y, w, 6 * scale, (Color){ 0, 0, 0, 255 });
 		return;
 	}
+}
+
+/**
+ * craft_client_draw_rocket_exhaust: (skip)
+ * @self: a client
+ * @p: the rocket's base in render space
+ * @age: seconds since it appeared
+ *
+ * (0.44) A flickering flame under a climbing rocket and a column of smoke
+ * behind it (no particle system: cones and fading spheres).
+ */
+void
+craft_client_draw_rocket_exhaust(
+	CraftClient *self,
+	Vector3      p,
+	gfloat       age
+){
+	gfloat flick = 0.6f * sinf(age * 41.0f) + 0.3f * sinf(age * 67.0f);
+	gint i;
+
+	(void)self;
+	BeginBlendMode(BLEND_ALPHA);
+	DrawCylinderEx(p, (Vector3){ p.x, p.y - 3.2f - flick, p.z }, 0.55f, 0.05f, 10, (Color){ 240, 120, 30, 200 });
+	DrawCylinderEx(p, (Vector3){ p.x, p.y - 1.8f - flick * 0.5f, p.z }, 0.32f, 0.02f, 10, (Color){ 255, 236, 150, 230 });
+	/* smoke: bigger and fainter further down */
+	for (i = 1; i <= 14; i++)
+	{
+		gfloat d = 3.0f + (gfloat)i * 2.2f;
+		gfloat r = 0.6f + (gfloat)i * 0.22f;
+		guint8 a = (guint8)CLAMP(150 - i * 9, 20, 150);
+		gfloat wob = 0.3f * sinf(age * 2.0f + (gfloat)i);
+
+		DrawSphereEx((Vector3){ p.x + wob, p.y - d, p.z - wob }, r, 6, 8, (Color){ 200, 200, 200, a });
+	}
+	EndBlendMode();
 }

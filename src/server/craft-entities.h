@@ -61,6 +61,9 @@ G_DECLARE_DERIVABLE_TYPE(CraftMob, craft_mob, CRAFT, MOB, CraftEntity)
  * @attack_damage: damage per hit on normal difficulty
  * @sight: how far it notices players
  * @max_health: health it spawns with
+ * @attack_type: a #CraftDamageType for its hits (0.41)
+ * @reach: (0.44) 0 for the usual reach; else it stops this far from its
+ *   target and hits from there (big mobs)
  *
  * Mobs share movement and targeting; kinds set their numbers (and may
  * override the tick for special behaviour).
@@ -75,9 +78,10 @@ struct _CraftMobClass
 	gdouble  sight;
 	gdouble  max_health;
 	gint     attack_type;   /* a #CraftDamageType (0.41): blunt unless set */
+	gdouble  reach;         /* (0.44) 0: the usual; else it stops this far off and hits from there (big mobs) */
 
 	/*< private >*/
-	gpointer _reserved[7];
+	gpointer _reserved[6];
 };
 
 gboolean

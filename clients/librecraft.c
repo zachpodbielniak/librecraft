@@ -20,6 +20,7 @@ static gint      opt_sequence_step = 4;
 static gchar    *opt_view = NULL;
 static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
+static gboolean  opt_show_research = FALSE;
 static gboolean  opt_show_debug = FALSE;
 static gboolean  opt_no_audio = FALSE;
 static gchar    *opt_generate_key = NULL;
@@ -56,6 +57,7 @@ static GOptionEntry entries[] = {
 	{ "sequence-step", 0, 0, G_OPTION_ARG_INT, &opt_sequence_step, "Frames between --sequence frames (default 4)", "K" },
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
 	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
+	{ "show-research", 0, 0, G_OPTION_ARG_NONE, &opt_show_research, "Open the tech tree once joined (for screenshots)", NULL },
 	{ "show-debug", 0, 0, G_OPTION_ARG_NONE, &opt_show_debug, "Show the F3 debug overlay (for screenshots)", NULL },
 	{ "menu", 0, 0, G_OPTION_ARG_STRING, &opt_menu,
 	  "Open on a menu screen: title, worlds, new-world, multiplayer, direct-connect, settings (for screenshots)", "SCREEN" },
@@ -228,6 +230,8 @@ main(
 	}
 	if (opt_show_inventory)
 		craft_client_set_inventory_open(client, TRUE);
+	if (opt_show_research)
+		craft_client_set_research_open(client, TRUE);
 	if (opt_show_debug)
 		craft_client_set_debug_visible(client, TRUE);
 	if (opt_no_audio)

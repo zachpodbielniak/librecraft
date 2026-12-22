@@ -393,6 +393,9 @@ crafter_tick(
 	memset(&made, 0, sizeof(made));
 	if (recipe != NULL)
 		craft_recipe_get_result(recipe, &made);
+	/* only what its owner has researched (0.44) */
+	if (made.item != 0 && !craft_entity_tick_may_make(ctx, craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self)), made.item))
+		made.item = 0;
 	out = craft_inventory_get(inv, CRAFTER_OUT);
 	if (made.item != 0 && !craft_item_stack_is_empty(out) &&
 	    (out->item != made.item || out->count + made.count > 64))

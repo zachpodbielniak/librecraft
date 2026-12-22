@@ -31,6 +31,8 @@ machines:
   - { block: oil_press, label: "Oil press", inputs: 1, power: electric }
   - { block: smoker, label: "Smoker", inputs: 1, power: fuel }
   - { block: electric_stove, label: "Electric stove", inputs: 3, power: electric }
+  # 0.44: the endgame
+  - { block: air_separator, label: "Air separation unit", inputs: 1, power: electric }
 recipes:
   # ── saltpetre: rotting plant and animal waste in a nitre bed, slowly ─
   - { machine: nitre_bed, in: { wheat: 4 }, out: saltpetre, count: 1, seconds: 90 }
@@ -163,3 +165,10 @@ recipes:
   - { machine: electric_stove, in: { milk_bucket: 1 }, out: cheese, count: 2, seconds: 30 }
   - { machine: electric_stove, in: { raw_pork: 2 }, out: cooked_pork, count: 2, seconds: 6 }
   - { machine: electric_stove, in: { egg: 2 }, out: fried_egg, count: 2, seconds: 4 }
+
+  # ── 0.44: the rocket ───────────────────────────────────────────────────
+  # liquid oxygen out of the air, into empty canisters (20 kW at 480 V)
+  - { machine: air_separator, in: { canister: 1 }, out: liquid_oxygen_canister, count: 1, seconds: 30 }
+  - { machine: arc_furnace, in: { aluminium_ingot: 3, copper_ingot: 1 }, out: aluminium_alloy, count: 4, seconds: 20 }
+  - { machine: machining_bench, in: { aluminium_alloy: 8, tungsten_carbide: 1 }, out: rocket_hull, count: 1, seconds: 60 }
+  - { machine: machining_bench, in: { steel_ingot: 4, tungsten_carbide: 2, ember_heart: 1 }, out: turbopump, count: 1, seconds: 120 }

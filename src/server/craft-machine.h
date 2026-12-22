@@ -189,6 +189,13 @@ craft_entity_tick_claims_link(
 );
 
 gboolean
+craft_entity_tick_may_make(
+	CraftEntityTick *ctx,
+	const gchar     *owner,
+	guint16          item
+);
+
+gboolean
 craft_entity_tick_block_is_loaded(
 	CraftEntityTick *ctx,
 	gint             x,

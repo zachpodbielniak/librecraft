@@ -210,6 +210,10 @@ recompute_output(
 		craft_recipe_get_result(r, &s->output);
 	else
 		craft_item_stack_clear(&s->output);
+	/* not yet researched (0.44): nothing comes out */
+	if (!craft_item_stack_is_empty(&s->output) &&
+	    !craft_progression_allows(self, s->name, s->mode == CRAFT_GAME_MODE_CREATIVE, s->output.item))
+		craft_item_stack_clear(&s->output);
 }
 
 static void
@@ -258,6 +262,7 @@ take_output(
 			give_or_drop(self, region, s, &made);
 			consume_grid(s);
 			recompute_output(self, s);
+			craft_progression_stat(self, s->name, "crafted", made.count);
 		}
 		return;
 	}
@@ -273,6 +278,7 @@ take_output(
 	{
 		s->cursor = s->output;
 	}
+	craft_progression_stat(self, s->name, "crafted", s->output.count);
 	consume_grid(s);
 	recompute_output(self, s);
 }
@@ -724,6 +730,8 @@ handle_dig(
 		wear_held(self, s);
 	}
 edited:
+	/* the leaderboard (0.44) */
+	craft_progression_stat(self, s->name, "mined", 1);
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 	e.x = x;
 	e.y = y;
@@ -838,7 +846,13 @@ handle_place(
 
 		if (be != NULL && CRAFT_IS_ROBOT_DOCK(be))
 			craft_robot_dock_set_owner(CRAFT_ROBOT_DOCK(be), s->name);
+		/* whose it is (0.44): research desks, machines making only what is researched */
+		if (be == NULL)
+			be = craft_region_ensure_block_entity(self, region, x, y, z);
+		if (be != NULL)
+			craft_block_entity_set_owner(be, s->name);
 	}
+	craft_progression_stat(self, s->name, "placed", 1);
 	/* a computer picked up with its id gets it (and its files) back (0.39) */
 	if (placed_data != 0)
 	{
@@ -1480,6 +1494,9 @@ handle_attack(
 			return;
 		/* the weapon's class, the swing's charge, its ability (0.41) */
 		craft_combat_melee(self, region, s, target, NULL);
+		/* a kill for the leaderboard (0.44) */
+		if (CRAFT_IS_MOB(target) && (craft_entity_is_removed(target) || craft_entity_get_health(target) <= 0.0))
+			craft_progression_stat(self, s->name, "kills", 1);
 		/* knock it back, away from the player */
 		{
 			gdouble dx = pos[0] - s->pos[0];

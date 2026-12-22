@@ -156,3 +156,7 @@ devices:
   - { block: still, label: "Still", kind: machine, current: ac, min: 200, max: 250, watts: 1500 }
   - { block: oil_press, label: "Oil press", kind: machine, current: ac, min: 200, max: 250, watts: 1000 }
   - { block: electric_stove, label: "Electric stove", kind: machine, current: ac, min: 200, max: 250, watts: 2000 }
+  # 0.44: research and the endgame
+  - { block: research_desk, label: "Research desk", kind: machine, current: ac, min: 100, max: 250, watts: 500 }
+  - { block: air_separator, label: "Air separation unit", kind: machine, current: ac, min: 440, max: 520, watts: 20000 }
+  - { block: launch_pad, label: "Launch pad", kind: machine, current: ac, min: 200, max: 250, watts: 2000 }

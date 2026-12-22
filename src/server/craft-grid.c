@@ -816,6 +816,27 @@ craft_entity_tick_claims_link(
 }
 
 /**
+ * craft_entity_tick_may_make:
+ * @ctx: the tick context
+ * @owner: (nullable): who the machine belongs to
+ * @item: what it would make
+ *
+ * (0.44) A machine makes only what its owner has researched (an owner
+ * unknown, from before 0.44, makes anything).
+ *
+ * Returns: whether @item may be made
+ */
+gboolean
+craft_entity_tick_may_make(
+	CraftEntityTick *ctx,
+	const gchar     *owner,
+	guint16          item
+){
+	g_return_val_if_fail(ctx != NULL, FALSE);
+	return craft_progression_allows(ctx->server, owner, FALSE, item);
+}
+
+/**
  * craft_entity_tick_block_is_loaded:
  * @ctx: the tick context
  * @x: block X

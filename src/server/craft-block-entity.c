@@ -18,6 +18,7 @@ typedef struct
 	gboolean        disabled;      /* switched off (by a computer) */
 	CraftInventory *inventory;   /* (owned) (nullable) */
 	gulong          inventory_handler;
+	gchar          *owner;         /* (owned) (nullable) who put it down (0.44) */
 } CraftBlockEntityPrivate;
 
 G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(CraftBlockEntity, craft_block_entity, G_TYPE_OBJECT)
@@ -39,6 +40,7 @@ craft_block_entity_dispose(
 	if (p->inventory != NULL && p->inventory_handler != 0)
 		g_clear_signal_handler(&p->inventory_handler, p->inventory);
 	g_clear_object(&p->inventory);
+	g_clear_pointer(&p->owner, g_free);
 	G_OBJECT_CLASS(craft_block_entity_parent_class)->dispose(object);
 }
 
@@ -54,6 +56,8 @@ craft_block_entity_real_save(
 		g_variant_dict_insert_value(state, "items", craft_inventory_to_variant(p->inventory));
 	if (p->disabled)
 		g_variant_dict_insert(state, "disabled", "b", TRUE);
+	if (p->owner != NULL)
+		g_variant_dict_insert(state, "owner", "s", p->owner);
 }
 
 static void
@@ -65,6 +69,13 @@ craft_block_entity_real_load(
 	g_autoptr(GVariant) items = NULL;
 
 	g_variant_lookup(state, "disabled", "b", &p->disabled);
+	{
+		const gchar *owner = NULL;
+
+		/* a player's name (0.44): letters, digits and _ only */
+		if (g_variant_lookup(state, "owner", "&s", &owner) && craft_claim_name_is_valid(owner))
+			craft_block_entity_set_owner(self, owner);
+	}
 	if (p->inventory == NULL)
 		return;
 	items = craft_item_stacks_lookup(state, "items");
@@ -213,6 +224,42 @@ craft_block_entity_get_inventory(
 	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
 	p = craft_block_entity_get_instance_private(self);
 	return p->inventory;
+}
+
+/**
+ * craft_block_entity_set_owner:
+ * @self: a block entity
+ * @owner: (nullable): the player who put it down
+ *
+ * (0.44) Whose it is: research desks research for their owner, machines
+ * make only what their owner has researched.
+ */
+void
+craft_block_entity_set_owner(
+	CraftBlockEntity *self,
+	const gchar      *owner
+){
+	CraftBlockEntityPrivate *p;
+
+	g_return_if_fail(CRAFT_IS_BLOCK_ENTITY(self));
+	p = craft_block_entity_get_instance_private(self);
+	g_free(p->owner);
+	p->owner = g_strdup(owner);
+}
+
+/**
+ * craft_block_entity_get_owner:
+ * @self: a block entity
+ *
+ * Returns: (transfer none) (nullable): who put it down (%NULL: unknown,
+ *   placed before 0.44 or by the world)
+ */
+const gchar *
+craft_block_entity_get_owner(
+	CraftBlockEntity *self
+){
+	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
+	return ((CraftBlockEntityPrivate *)craft_block_entity_get_instance_private(self))->owner;
 }
 
 /**

@@ -114,6 +114,17 @@ craft_block_entity_get_inventory(
 	CraftBlockEntity *self
 );
 
+void
+craft_block_entity_set_owner(
+	CraftBlockEntity *self,
+	const gchar      *owner
+);
+
+const gchar *
+craft_block_entity_get_owner(
+	CraftBlockEntity *self
+);
+
 gboolean
 craft_block_entity_get_enabled(
 	CraftBlockEntity *self

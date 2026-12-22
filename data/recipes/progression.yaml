@@ -1,0 +1,10 @@
+# Progression and the endgame (0.44; docs/gameplay/progression.org).
+recipes:
+  - { type: shaped, pattern: ["BPB", "P P", "PPP"], key: { B: book, P: "#planks" }, result: research_desk }
+  - { type: shaped, pattern: ["CPC", "CRC", "CPC"], key: { C: circuit_board, P: plastic, R: radio }, result: guidance_unit }
+  - { type: shaped, pattern: [" T ", "HHH", "S S"], key: { T: turbopump, H: rocket_hull, S: steel_ingot }, result: rocket_engine }
+  - { type: shaped, pattern: ["SCS", "AGA", "SCS"], key: { S: solar_cell, C: circuit_board, A: aluminium_alloy, G: guidance_unit }, result: satellite }
+  - { type: shaped, pattern: ["SSS", "SIS", "SSS"], key: { S: steel_ingot, I: industrial_cable }, result: launch_pad }
+  - { type: shaped, pattern: ["PCP", "MAM", "PCP"], key: { P: pipe, C: circuit_board, M: electric_motor, A: aluminium_alloy }, result: air_separator }
+  - { type: shaped, pattern: ["OEO", "BMB", "BBB"], key: { O: obsidian, E: ember_crystal, B: basalt_bricks, M: magma }, result: colossus_altar }
+  - { type: shaped, pattern: ["EEE", "EGE", "EEE"], key: { E: ember_crystal, G: gold_ingot }, result: cinder_effigy }

@@ -234,3 +234,8 @@ materials:
   smoker: { hardness: 3, tool: pickaxe, resistance: 4 }
   electric_stove: { hardness: 3, tool: pickaxe, resistance: 4 }
   feeding_trough: { hardness: 1.5, tool: axe, resistance: 2 }
+  # 0.44: progression and the endgame
+  research_desk: { hardness: 2, tool: axe, resistance: 3 }
+  launch_pad: { hardness: 6, tool: pickaxe, tier: 4, resistance: 1200 }
+  air_separator: { hardness: 3, tool: pickaxe, resistance: 6 }
+  colossus_altar: { hardness: 50, tool: pickaxe, tier: 4, resistance: 1200 }

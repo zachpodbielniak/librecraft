@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 38
+  tiles-y: 40
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1470,3 +1470,25 @@ blocks:
     color: "#8a6232"
     boxes:
       - [0, 0, 2, 16, 6, 14]
+  # ── 0.44: progression and the endgame ─────────────────────────────────
+  # a research desk: analyses samples to research the tech tree (a power load, a peripheral)
+  - name: research_desk
+    tiles: {front: 305, side: 306, top: 304, bottom: 306}
+    color: "#7d5a3c"
+    facing: horizontal
+    facing-shift: 8
+  # the launch pad: a rocket's parts and fuel go in it; a computer or its panel launches
+  - name: launch_pad
+    tiles: {top: 307, side: 308, bottom: 308}
+    color: "#7f8c8d"
+  # an air separation unit: liquid oxygen into canisters (a power load)
+  - name: air_separator
+    tiles: {front: 309, side: 310, top: 311, bottom: 310}
+    color: "#5d6d7e"
+    facing: horizontal
+    facing-shift: 8
+  # the Cinder Colossus's altar (the Deep only): an effigy on it calls the boss
+  - name: colossus_altar
+    tiles: {top: 312, side: 313, bottom: 313}
+    color: "#4a1c10"
+    emission: 8

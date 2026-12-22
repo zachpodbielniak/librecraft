@@ -335,3 +335,13 @@ items:
   - { name: vegetable_stew, kind: food, food: 9, saturation: 11, stack: 1, color: "#8a6a3a", icon: 297 }
   # 0.43: land claims
   - { name: claim_stake, kind: material, stack: 1, color: "#c0392b", icon: 298 }
+  # 0.44: progression and the endgame
+  - { name: aluminium_alloy, kind: material, color: "#c0c6cc", icon: 299 }
+  - { name: rocket_hull, kind: material, stack: 4, color: "#dfe4ea", icon: 300 }
+  - { name: guidance_unit, kind: material, stack: 1, color: "#2c3e50", icon: 301 }
+  - { name: turbopump, kind: material, stack: 1, color: "#7f8c8d", icon: 302 }
+  - { name: rocket_engine, kind: material, stack: 1, color: "#566573", icon: 303 }
+  - { name: satellite, kind: material, stack: 1, color: "#f1c40f", icon: 304 }
+  - { name: liquid_oxygen_canister, kind: material, color: "#aed6f1", icon: 305 }
+  - { name: ember_heart, kind: material, stack: 1, color: "#e74c3c", icon: 306 }
+  - { name: cinder_effigy, kind: material, stack: 1, color: "#d35400", icon: 307 }

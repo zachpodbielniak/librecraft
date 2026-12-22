@@ -1167,6 +1167,9 @@ open_world(
 		return FALSE;
 	if (!craft_vehicles_load(self, error))
 		return FALSE;
+	/* the tech tree and who has researched what (0.44) */
+	if (!craft_progression_init(self, error) || !craft_progression_load(self, fresh, error))
+		return FALSE;
 	if (!craft_claims_load(self, error))
 		return FALSE;
 	if (!craft_animals_load(self, error))
@@ -1243,6 +1246,7 @@ save_world(
 	craft_robots_save(self);
 	craft_animals_save(self);
 	craft_claims_save(self);
+	craft_progression_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -2789,7 +2793,7 @@ run_command(
 		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
 		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
-		                  "claim help, kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
+		                  "claim help, research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
 		if (g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
@@ -2849,6 +2853,11 @@ run_command(
 		      craft_weather_kind_to_string(w.kind), w.intensity * 100.0, craft_season_to_string(w.season),
 		      w.temperature, w.sunlight * 100.0, w.wind,
 		      (self->weather.forced && self->level->time < self->weather.forced_until) ? " (set by an operator)" : "");
+	}
+	else if (g_strcmp0(cmd, "research") == 0 || g_strcmp0(cmd, "team") == 0)
+	{
+		/* the tech tree and teams (0.44): anyone, operators for the rest */
+		craft_progression_command(self, from, op, g_strcmp0(cmd, "team") == 0, argc - 1, argv + 1);
 	}
 	else if (g_strcmp0(cmd, "claim") == 0 || g_strcmp0(cmd, "claims") == 0)
 	{
@@ -3820,6 +3829,8 @@ global_phase_begin(
 	pump_chat(self);
 	/* the claims around each player (0.43) */
 	craft_claims_sync(self);
+	/* research (0.44) */
+	craft_progression_sync(self);
 	portal_tick(self);
 	craft_nature_sleep_check(self);
 	craft_computer_net_deliver(self);
@@ -4428,6 +4439,7 @@ craft_server_finalize(
 	craft_robots_clear(self);
 	craft_animals_clear(self);
 	craft_claims_clear(self);
+	craft_progression_clear(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);

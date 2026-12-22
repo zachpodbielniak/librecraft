@@ -42,6 +42,7 @@
 #include "common/world/craft-saves.h"
 #include "common/game/craft-item.h"
 #include "common/game/craft-combat.h"
+#include "common/game/craft-research.h"
 #include "common/game/craft-material.h"
 #include "common/game/craft-inventory.h"
 #include "common/game/craft-recipe.h"

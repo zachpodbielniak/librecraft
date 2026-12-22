@@ -170,6 +170,10 @@ G_BEGIN_DECLS
  *   near the player: id, west, north, east and south edges, name, owner
  *   ("" for an admin claim), entry message, and the player's role in it
  *   (a #CraftClaimRole) (protocol 17)
+ * @CRAFT_PACKET_RESEARCH: server → client `(sass)`: the world's progression
+ *   mode (off, player, team), the tech tree nodes the player (or their
+ *   team) has researched, and the one just researched ("" for none: a
+ *   toast) (protocol 18)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -231,6 +235,7 @@ typedef enum
 	CRAFT_PACKET_SHOOT,
 	CRAFT_PACKET_RELOAD,
 	CRAFT_PACKET_CLAIMS,
+	CRAFT_PACKET_RESEARCH,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

@@ -49,6 +49,8 @@ struct _CraftSession
 	gchar         *name;          /* (owned) */
 	CraftGameMode     mode;
 	gboolean       op;
+	guint64        research_rev;      /* (0.44) the research revision it was last sent + 1 */
+	guint          research_seen;     /* the node it was last told it researched + 1 */
 	gboolean       claim_corner_set;  /* (0.43) a claim stake's first corner is set */
 	gint           claim_corner[2];   /* its X and Z */
 	gboolean       claim_admin;       /* an operator's next stake makes an admin claim */
@@ -152,6 +154,20 @@ struct _CraftSession
  * A connected group of sections ticked together on one thread.  Its world
  * shard holds exactly the loaded chunks of its sections.
  */
+/*
+ * CraftProgressionMode:
+ *
+ * A world's progression (0.44): off, each player alone, or by team.
+ */
+typedef enum
+{
+	CRAFT_PROGRESSION_OFF,
+	CRAFT_PROGRESSION_PLAYER,
+	CRAFT_PROGRESSION_TEAM
+} CraftProgressionMode;
+
+typedef struct _CraftProgress CraftProgress;
+
 struct _CraftTickRegion
 {
 	guint          id;
@@ -344,6 +360,8 @@ struct _CraftServer
 	gboolean                firearms;          /* server.combat.firearms */
 	gdouble                 fouling;           /* server.combat.fouling */
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
+	CraftResearchTable     *research;          /* (owned) read-only: data/research.yaml (0.44) */
+	CraftProgress          *progress;          /* (owned) research, teams, stats (craft-progression.c) */
 	GPtrArray              *claim_list;        /* (owned) the claims: global tick only (craft-claims-server.c, 0.43) */
 	CraftClaimSet          *claims;            /* (owned) published copy: regions read it, the portal under claims_lock */
 	GMutex                  claims_lock;
@@ -719,6 +737,45 @@ GVariant    *craft_region_chunk_data         (CraftServer       *self,
 void         craft_region_add_chunk_data     (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               GVariant          *data);
+/* craft-progression.c (0.44) */
+CraftProgressionMode craft_progression_get_mode (CraftServer       *self);
+gboolean     craft_progression_has           (CraftServer       *self,
+                                              const gchar       *player,
+                                              guint              node);
+gboolean     craft_progression_allows        (CraftServer       *self,
+                                              const gchar       *player,
+                                              gboolean           creative,
+                                              guint16            item);
+guint8      *craft_progression_done          (CraftServer       *self,
+                                              const gchar       *player);
+gboolean     craft_progression_complete      (CraftServer       *self,
+                                              const gchar       *player,
+                                              guint              node);
+void         craft_progression_stat          (CraftServer       *self,
+                                              const gchar       *player,
+                                              const gchar       *which,
+                                              guint              delta);
+void         craft_progression_orbit         (CraftServer       *self,
+                                              const gchar       *player);
+guint        craft_progression_satellites    (CraftServer       *self);
+gchar       *craft_progression_record        (CraftServer       *self,
+                                              guint64           *time);
+GPtrArray   *craft_progression_leaderboard   (CraftServer       *self);
+void         craft_progression_sync          (CraftServer       *self);
+void         craft_progression_command       (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              gboolean           team,
+                                              gint               argc,
+                                              gchar            **argv);
+void         craft_progression_save          (CraftServer       *self);
+gboolean     craft_progression_load          (CraftServer       *self,
+                                              gboolean           fresh,
+                                              GError           **error);
+gboolean     craft_progression_init          (CraftServer       *self,
+                                              GError           **error);
+void         craft_progression_clear         (CraftServer       *self);
+
 /* craft-claims-server.c (0.43) */
 void         craft_server_reply              (CraftServer       *self,
                                               CraftSession      *to,

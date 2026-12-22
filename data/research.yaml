@@ -1,0 +1,104 @@
+# research.yaml - the tech tree (0.44; docs/gameplay/progression.org)
+#
+# Copyright (C) 2026 Zach Podbielniak
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# With progression on (server.progression.mode: player or team), anything
+# a node unlocks can be crafted (by hand, at a table or an auto-crafter)
+# or made in a workshop machine only by those who have researched it.
+# Anything no node lists is free from the start.  Creative players have
+# everything.
+#
+# Research happens at a research desk: put the node's samples in, choose
+# the node, and with power the desk analyses them for `seconds`.
+#
+#   eras:    the order the tree is drawn in, left to right
+#   nodes:
+#     id        a short name, used by commands and computers
+#     name      what players see
+#     era       one of eras
+#     requires  nodes that must be researched first
+#     samples   items the desk consumes: item -> count
+#     seconds   analysis time (with power)
+#     unlocks   items and blocks it lets one make
+
+eras: [primitive, bronze, iron, black_powder, oil_power, chemistry, robotics, deep, orbit]
+
+nodes:
+  # ── primitive ──────────────────────────────────────────────────────────
+  - { id: research, name: "Research", era: primitive, requires: [], samples: { oak_log: 4 }, seconds: 10,
+      unlocks: [] }
+  - { id: farming, name: "Farming", era: primitive, requires: [research], samples: { wheat_seeds: 8 }, seconds: 20,
+      unlocks: [wooden_hoe, stone_hoe, compost_bin, feeding_trough, leash, shears] }
+  - { id: archery, name: "Archery", era: primitive, requires: [research], samples: { stick: 8, flint: 4 }, seconds: 20,
+      unlocks: [shortbow, flint_arrow, flint_knife, wooden_spear, wooden_shield] }
+
+  # ── bronze ─────────────────────────────────────────────────────────────
+  - { id: bronze, name: "Bronze working", era: bronze, requires: [research], samples: { copper_ingot: 4, tin_ingot: 2 }, seconds: 30,
+      unlocks: [bronze_ingot, bronze_pickaxe, bronze_axe, bronze_shovel, bronze_sword, bronze_spear, bronze_war_hammer,
+                copper_helmet, copper_chestplate, copper_leggings, copper_boots, bronze_helmet, bronze_chestplate,
+                bronze_leggings, bronze_boots] }
+  - { id: husbandry, name: "Husbandry", era: bronze, requires: [farming], samples: { wheat: 8, leather: 2 }, seconds: 30,
+      unlocks: [smoker, fermenter, longbow, broadhead_arrow] }
+
+  # ── iron ───────────────────────────────────────────────────────────────
+  - { id: iron, name: "Ironworking", era: iron, requires: [bronze], samples: { iron_ingot: 8 }, seconds: 40,
+      unlocks: [iron_war_hammer, iron_spear, iron_knife, iron_shield, iron_helmet, iron_chestplate, iron_leggings,
+                iron_boots, crossbow, crossbow_bolt, bucket] }
+  - { id: steel, name: "Steel", era: iron, requires: [iron], samples: { iron_ingot: 8, coal: 8 }, seconds: 60,
+      unlocks: [steel_ingot, steel_pickaxe, steel_axe, steel_shovel, steel_sword, steel_spear, steel_war_hammer,
+                steel_knife, steel_shield, steel_helmet, steel_chestplate, steel_leggings, steel_boots, sprinkler] }
+
+  # ── black powder ───────────────────────────────────────────────────────
+  - { id: powder, name: "Black powder", era: black_powder, requires: [iron], samples: { saltpetre: 4, sulfur: 4, charcoal: 4 }, seconds: 45,
+      unlocks: [black_powder, gunpowder, tnt, musket, paper_cartridge, fire_arrow, explosive_arrow] }
+  - { id: casting, name: "Bullet casting", era: black_powder, requires: [powder], samples: { lead_ingot: 8 }, seconds: 45,
+      unlocks: [casting_pot, mould_ball, mould_round_nose, mould_swc, mould_slug, shot_pan] }
+
+  # ── oil and power ──────────────────────────────────────────────────────
+  - { id: oil, name: "Oil", era: oil_power, requires: [steel], samples: { bitumen: 4 }, seconds: 60,
+      unlocks: [prospector, pumpjack, tank, refinery, canister, combustion_generator, small_generator] }
+  - { id: electricity, name: "Electricity", era: oil_power, requires: [steel], samples: { copper_ingot: 16 }, seconds: 60,
+      unlocks: [cable, industrial_cable, electric_motor, solar_panel, wind_turbine, lead_acid_battery, inverter,
+                charge_controller, incandescent_lamp, led_lamp, floodlight, electric_furnace, water_pump, utility_pole,
+                wire_spool, greenhouse_heater, electric_stove] }
+  - { id: machining, name: "Machining", era: oil_power, requires: [electricity], samples: { steel_ingot: 8, copper_ingot: 8 }, seconds: 90,
+      unlocks: [machining_bench, rolling_mill, bullet_press, reloading_press, gun_barrel, gun_receiver, gun_spring,
+                gun_stock, revolver, pistol, lever_rifle, shotgun, cleaning_kit] }
+  - { id: logistics, name: "Logistics", era: oil_power, requires: [electricity], samples: { iron_ingot: 16 }, seconds: 60,
+      unlocks: [conveyor_belt, conveyor_drive, inserter, sorter, auto_crafter, fast_conveyor, fast_inserter] }
+  - { id: vehicles, name: "Engines", era: oil_power, requires: [oil, machining], samples: { steel_ingot: 8, rubber: 4 }, seconds: 120,
+      unlocks: [engine, tire, motorcycle, atv, truck, utility_trailer, light_tower, fuel_pump] }
+
+  # ── chemistry ──────────────────────────────────────────────────────────
+  - { id: chemistry, name: "Chemistry", era: chemistry, requires: [oil, electricity], samples: { natural_gas_canister: 2, sulfur: 4 }, seconds: 120,
+      unlocks: [distillation_column, distillation_tray, cracker, chemical_plant, chem_reactor, plastic, rubber, still, oil_press] }
+  - { id: smokeless, name: "Smokeless powder", era: chemistry, requires: [chemistry, machining], samples: { cotton: 8, paper: 8 }, seconds: 120,
+      unlocks: [smg, bolt_rifle, rifle_scope, suppressor] }
+  - { id: industry, name: "Heavy industry", era: chemistry, requires: [chemistry], samples: { steel_ingot: 16, frac_sand: 8 }, seconds: 180,
+      unlocks: [arc_furnace, ore_crusher, gas_turbine, frack_rig, disposal_well, substation, pump_station, lithium_battery,
+                chunk_loader] }
+  - { id: armour, name: "Ballistic armour", era: chemistry, requires: [industry], samples: { aramid_fabric: 2, ceramic_plate: 1 }, seconds: 180,
+      unlocks: [aramid_helmet, aramid_vest, plate_carrier] }
+
+  # ── robotics ───────────────────────────────────────────────────────────
+  - { id: computing, name: "Computing", era: robotics, requires: [electricity], samples: { circuit_board: 4 }, seconds: 90,
+      unlocks: [computer, disk_drive, floppy_disk, monitor, advanced_monitor, radio, radio_relay, network_cable, pocket_computer] }
+  - { id: robotics, name: "Robotics", era: robotics, requires: [computing, machining], samples: { circuit_board: 8, electric_motor: 4 }, seconds: 240,
+      unlocks: [servo_motor, robot_chassis, worker_robot, robot_dock, scanner_module, weapon_module, sentry_turret] }
+
+  # ── the Deep ───────────────────────────────────────────────────────────
+  - { id: deep, name: "The Deep", era: deep, requires: [steel, powder], samples: { obsidian: 8, ember_crystal: 2 }, seconds: 120,
+      unlocks: [portal_igniter, portal_frame, geothermal_generator] }
+  - { id: carbide, name: "Tungsten carbide", era: deep, requires: [deep, industry], samples: { tungsten_concentrate: 4 }, seconds: 240,
+      unlocks: [tungsten_carbide, ap_core, ap_bullet, anti_materiel_rifle] }
+  - { id: colossus, name: "The Cinder Colossus", era: deep, requires: [deep], samples: { ember_crystal: 8, magma: 4 }, seconds: 180,
+      unlocks: [colossus_altar, cinder_effigy] }
+
+  # ── orbit ──────────────────────────────────────────────────────────────
+  - { id: rocketry, name: "Rocketry", era: orbit, requires: [carbide, chemistry], samples: { aluminium_ingot: 16, kerosene_canister: 4 }, seconds: 300,
+      unlocks: [aluminium_alloy, rocket_hull, air_separator, launch_pad] }
+  - { id: guidance, name: "Guidance", era: orbit, requires: [rocketry, robotics], samples: { circuit_board: 16, plastic: 8 }, seconds: 300,
+      unlocks: [guidance_unit, satellite] }
+  - { id: propulsion, name: "Propulsion", era: orbit, requires: [rocketry, colossus], samples: { ember_heart: 1, steel_ingot: 16 }, seconds: 600,
+      unlocks: [turbopump, rocket_engine] }

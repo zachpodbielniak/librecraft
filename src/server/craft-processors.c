@@ -635,6 +635,10 @@ craft_processor_tick(
 	if (self->working == NULL)
 	{
 		self->working = find_recipe(self);
+		/* only what its owner has researched (0.44) */
+		if (self->working != NULL &&
+		    !craft_progression_allows(ctx->server, craft_block_entity_get_owner(entity), FALSE, self->working->out))
+			self->working = NULL;
 		self->progress = 0.0;
 		self->need = (self->working != NULL) ? MAX(1.0, self->working->seconds / ctx->dt) : 0.0;
 	}

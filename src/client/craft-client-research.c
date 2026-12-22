@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * The server says what the player (or their team) has researched
- * (RESEARCH).  The tree screen (the research key, T) draws
+ * (RESEARCH).  The tree screen (the research key, K) draws
  * data/research.yaml: an era a column, its nodes stacked in it, a line
  * from each node to those it needs; researched nodes green, the ones
  * that can be researched now gold, the rest grey.  Drag to pan, the wheel
@@ -162,7 +162,7 @@ craft_client_research_draw(
 		self->research_zoom = CLAMP(self->research_zoom * (GetMouseWheelMove() > 0.0f ? 1.15 : 1.0 / 1.15), 0.4, 3.0);
 
 	DrawRectangle(0, 0, self->width, self->height, (Color){ 12, 14, 20, 235 });
-	DrawText(TextFormat("Tech tree (%s)   drag to move, wheel to zoom, T or Esc to close",
+	DrawText(TextFormat("Tech tree (%s)   drag to move, wheel to zoom, K or Esc to close",
 	                    self->research_mode != NULL ? self->research_mode : "off"),
 	         12 * scale, 10 * scale, 10 * scale, (Color){ 230, 230, 230, 255 });
 	if (g_strcmp0(self->research_mode, "off") == 0)

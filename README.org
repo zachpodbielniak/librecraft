@@ -87,6 +87,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 | Combat and firearms: damage types and armour, melee classes, bows, eight guns, 29 rounds from cast lead to AP and HEI made in a workshop of nine machines (shot towers included), sentry turrets, armoured monsters | done (0.41) |
 | Farming and animals: six new crops, farmland with water, fertility and salt, sprinklers and greenhouses, cows, pigs, sheep and chickens that breed and follow food, leashes, a kitchen, food saturation, ethanol and biodiesel | done (0.42) |
 | Land claims: claim stakes, budgets, roles and flags protecting builds, chests, animals and robots' work; claims on the portal's map, a page to manage your own, and an admin section with an audit log | done (0.43) |
+| Progression: a tech tree from bronze to orbit researched at desks (alone or in teams), a tech tree screen, the Cinder Colossus boss, a rocket and launch pad, satellites that give gps and radio everywhere, and a leaderboard on the portal | done (0.44) |
 
 * Quick start
 :PROPERTIES:

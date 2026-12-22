@@ -1,0 +1,212 @@
+#+title: Progression and the endgame
+#+description: The tech tree, research desks, who research belongs to (players and teams), the Cinder Colossus, the rocket and the launch pad, satellites, the leaderboard
+#+categories: librecraft docs gameplay progression
+#+authors: Zach Podbielniak
+#+created: 2026-12-21T22:00:00-0500
+#+updated: 2026-12-21T22:00:00-0500
+#+version: 0.44.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Progression and the endgame
+
+With progression on, a world has a *tech tree*. What a node of the tree unlocks (a recipe, a machine, a weapon) can be made only by players who have researched it. Research happens at a *research desk*, which analyses samples of what you have already made, so climbing the tree means building the industry under it. At the top sits the endgame: wake and kill the *Cinder Colossus* in the Deep for its ember heart, build a rocket, and put the world's first satellite in orbit.
+
+[[file:../images/m37-tree.png]]
+
+* Turning it on and off
+:PROPERTIES:
+:CUSTOM_ID: modes
+:END:
+=server.progression.mode= says who research belongs to:
+
+| Mode | What it means |
+|------+---------------|
+| =off= | No tree: everything can be made from the start, as before 0.44. |
+| =player= (the default for new worlds) | Each player researches for themself. |
+| =team= | Players in a team share what the team researches. A player in no team researches alone. |
+
+- A world made before 0.44 is upgraded with progression *off* (see [[file:../architecture/save-format.org][save format 22]]), so nothing a player could make yesterday is locked away. An operator turns it on with =/research mode player= or =/research mode team=.
+- Creative players have everything.
+- Anything no node lists is free from the start: wood, stone tools, the crafting table, the furnace, food, building blocks.
+- =server.progression.research_speed= (1.0) multiplies how fast desks work: 2.0 halves every analysis time.
+
+* The tree
+:PROPERTIES:
+:CUSTOM_ID: tree
+:END:
+=data/research.yaml= holds the tree: nine *eras* left to right, each with its nodes. A node lists:
+
+- =requires=: the nodes that must be researched first;
+- =samples=: the items the desk consumes;
+- =seconds=: how long the analysis takes with power;
+- =unlocks=: the items and blocks it lets one make.
+
+| Era | Nodes |
+|-----+-------|
+| Primitive | Research (the root: four oak logs), Farming, Archery |
+| Bronze | Bronze working, Husbandry |
+| Iron | Ironworking, Steel |
+| Black powder | Black powder, Bullet casting |
+| Oil and power | Oil, Electricity, Machining, Logistics, Engines |
+| Chemistry | Chemistry, Smokeless powder, Heavy industry, Ballistic armour |
+| Robotics | Computing, Robotics |
+| The Deep | The Deep, Tungsten carbide, The Cinder Colossus |
+| Orbit | Rocketry, Guidance, Propulsion |
+
+An item is unlocked by one node only. A node's requirements are always nodes listed before it, so the tree has no loops, and every node can be reached from nothing (=test-game= checks both).
+
+** The tech tree screen
+Press *K* (=client.controls.keys.research=) for the tree. Each era is a column; lines join a node to the ones it needs.
+
+- *green*: researched;
+- *gold*: can be researched now (everything it needs is done);
+- *grey*: not yet.
+
+Drag to move, use the wheel to zoom, and hover a node to see its samples, its time and what it unlocks. *K* or *Esc* closes it. When a node is researched a toast says so, and the whole server hears it in chat.
+
+** Commands
+| Command | Who | What |
+|---------+-----+------|
+| =/research list= | anyone | what you have researched and what you can research next |
+| =/research info <node>= | anyone | a node's era, samples, time and unlocks |
+| =/research list <player>= | operators | someone else's |
+| =/research mode off\vert{}player\vert{}team= | operators | the world's mode |
+| =/research grant <player> <node\vert{}all>= | operators | give research (to the player's team in team mode) |
+| =/research revoke <player> <node\vert{}all>= | operators | take it away |
+
+* The research desk
+:PROPERTIES:
+:CUSTOM_ID: desk
+:END:
+Craft a desk from two books and planks (=B P B / P . P / P P P=). It belongs to whoever places it: it researches for its owner (and their team), whoever presses the buttons.
+
+[[file:../images/m37-desk.png]]
+
+1. Give it power: 500 W of AC at 100-250 V (a small generator on a cable will do).
+2. Open it: it lists the nodes its owner can research now, one button each.
+3. Choose one, then put in its samples (four slots). The samples are taken once, when the analysis starts.
+4. With power the analysis runs for the node's time; without power it waits. *Stop* ends it, and samples already taken are lost.
+5. When it finishes the node is researched; the desk chimes and is ready for the next.
+
+If a teammate researches the same node elsewhere first, the desk stops by itself.
+
+** From a computer
+A desk next to a computer (or on its network) is the peripheral =research_desk=:
+
+| Method | Returns |
+|--------+---------|
+| =list()= | the ids of the nodes its owner can research now |
+| =researched()= | the ids already researched |
+| =start(id)= | true if it started |
+| =stop()= | nothing |
+| =progress()= | the node being researched (or "") and how far, 0 to 1 |
+
+#+begin_src lua
+-- research everything reachable, in order, feeding samples by inserter
+local desk = peripheral.wrap("research_desk")
+while true do
+	local id, done = desk.progress()
+	if id == "" then
+		local next = desk.list()[1]
+		if next == nil then break end
+		desk.start(next)
+	end
+	os.sleep(5)
+end
+#+end_src
+
+* Teams
+:PROPERTIES:
+:CUSTOM_ID: teams
+:END:
+In =team= mode research belongs to a team:
+
+| Command | What |
+|---------+------|
+| =/team create <name>= | a team of you (names: 1-16 letters, digits or =_=) |
+| =/team invite <player>= | lets them join |
+| =/team join <name>= | joins it, if invited |
+| =/team leave= | leaves; what the team researched stays the team's |
+| =/team list= | every team and its members |
+
+A team starts with nothing, even if its members researched things alone before: in =team= mode a player's own research is set aside until they leave their team. Teams hold at most 64 players.
+
+* The Cinder Colossus
+:PROPERTIES:
+:CUSTOM_ID: colossus
+:END:
+The boss of the Deep, and the only source of *ember hearts*. The rocket's turbopump needs one, and so does the Propulsion node's analysis, so you will fight it at least twice.
+
+[[file:../images/m37-colossus.png]]
+
+1. Research *The Cinder Colossus* (in the Deep era).
+2. Build a *colossus altar* (obsidian, an ember crystal, basalt bricks and magma) and a *cinder effigy* (eight ember crystals round a gold ingot).
+3. In the Deep, use the effigy on the altar. Up in the overworld the altar is cold. One Colossus is awake at a time near an altar.
+
+It has 800 health and a boss bar at the top of the screen for everyone within 96 blocks; its theme plays while you are near it. It fights in three phases by its health:
+
+| Health | Phase |
+|--------+-------|
+| above two thirds | *ember rain*: burning embers fall round the players near it |
+| one to two thirds | *lava surges*: lava wells up beside a player (the fluid simulation spreads it) |
+| below a third | *crawlers*: it calls cinder crawlers to its side |
+
+It is armoured: cast lead bounces off it. Bring AP or HEI rounds, explosives, or a war hammer. It drops an ember heart, eight ember crystals and four obsidian.
+
+Operators can call one anywhere for testing with =/summon cinder_colossus=.
+
+* The rocket
+:PROPERTIES:
+:CUSTOM_ID: rocket
+:END:
+A rocket takes every chain in the game:
+
+| Part | Made from | Where |
+|------+-----------+-------|
+| Aluminium alloy | 3 aluminium ingots and a copper ingot (4) | arc furnace |
+| Rocket hull (×3) | 8 aluminium alloy and a tungsten carbide | machining bench |
+| Turbopump | 4 steel, 2 tungsten carbide and an *ember heart* | machining bench |
+| Rocket engine | a turbopump over three hulls and two steel ingots | crafting table |
+| Guidance unit | circuit boards, plastic and a radio | crafting table |
+| Satellite (the payload) | solar cells, circuit boards, aluminium alloy and a guidance unit | crafting table |
+| Kerosene (16 canisters) | from the refinery | refinery |
+| Liquid oxygen (16 canisters) | an empty canister in an *air separation unit* (20 kW at 440-520 V, 30 s each) | air separation unit |
+
+** The launch pad
+[[file:../images/m37-launch.png]]
+
+1. Lay a 3 × 3 square of *launch pad* blocks (steel round industrial cable). The middle one is the pad you use; place it last, yourself, since the rocket and its record are its owner's.
+2. Give the middle block power: 2 kW of AC at 200-250 V. Only a pad counting down draws it. The middle block is boxed in by the others, so bring the cable up from below.
+3. Open the middle block and put in the engine, three hulls, the guidance unit and the satellite.
+4. Fuel it: kerosene and liquid oxygen canisters go in the fuel slot one at a time, and their empties come out of the slot below it (take them out when there are 16). Pipes can fill its two 16000 mB tanks too.
+5. When it lacks nothing, *Launch* starts a ten-second countdown. It holds without power or with the pad broken, and scrubs if a part is taken out.
+6. At zero the parts and the fuel become the rocket. It climbs through anything and reaches orbit.
+
+** From a computer
+The middle pad block is the peripheral =launch_pad=: =status()= (what it lacks, or ready), =countdown()= (seconds left, 0 when not counting), =launch()= (true if it started) and =abort()=.
+
+* Satellites
+:PROPERTIES:
+:CUSTOM_ID: satellites
+:END:
+The first satellite changes the world for everyone:
+
+- *GPS everywhere*: =gps.locate()= answers anywhere in the same dimension without GPS hosts (=os.satellite()= is true).
+- *Radio anywhere*: computer and robot modems reach any distance in the same dimension.
+- *The portal map* widens to four times the world radius (at least 4096 blocks), with no need to explore first.
+- *The record*: the portal's Progress page names the player who put the first satellite up, and when.
+
+More satellites add to the count on the Progress page.
+
+* The leaderboard
+:PROPERTIES:
+:CUSTOM_ID: leaderboard
+:END:
+The server counts, per player: nodes researched, blocks mined, blocks placed, items crafted, kills and launches. The portal's *Progress* page ranks players by research (then by blocks mined) and shows the orbit record. See [[file:../portal/index.org][the portal]].
+
+* Saved
+:PROPERTIES:
+:CUSTOM_ID: saved
+:END:
+=progression.yaml= in the world holds the mode, what each player and team researched, teams, stats, satellites and the first orbit. It is read as untrusted input: unknown nodes, bad names, a player in two teams and absurd numbers are dropped or clamped. Block entities save their =owner=.
+
+See also: [[file:../development/roadmap.org][roadmap (M37)]], [[file:../networking/index.org][the RESEARCH packet]].

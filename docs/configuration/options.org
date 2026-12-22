@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.43.0
+#+version: 0.44.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -102,6 +102,7 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.fullscreen= (string, default =F11=) :: Toggle fullscreen.
 - =client.controls.keys.reload= (string, default =R=) :: Reload the held gun, or clear its jam (0.41).
 - =client.controls.keys.zoom= (string, default =Z=) :: Look through a scoped gun's scope while held (0.41).
+- =client.controls.keys.research= (string, default =K=) :: Open the tech tree (0.44).
 
 ** =client.multiplayer=
 
@@ -350,6 +351,13 @@ Fighting (0.41; docs/gameplay/combat/): weapons, armour, bows and guns.
 
 - =server.combat.firearms= (boolean, default =true=) :: Guns fire. Off, every firearm is a club; bows and crossbows still shoot.
 - =server.combat.fouling= (number, 0 to 10, default =1.0=) :: How fast barrels foul (black powder and cast lead most) and how often a fouled gun jams; 0 turns fouling and jams off.
+
+** =server.progression=
+
+Progression (0.44): a tech tree researched at research desks gates what can be made (docs/gameplay/progression.org).
+
+- =server.progression.mode= (choice: off|player|team, default =player=) :: For a new world: off (everything can be made from the start), player (each researches alone) or team (a team shares its research). A world keeps the mode it was made with; an operator changes it with /research mode. Worlds from before 0.44 start off.
+- =server.progression.research_speed= (number, 0 to 100, default =1.0=) :: How fast research desks work: 2 halves every node's time.
 
 ** =server.claims=
 

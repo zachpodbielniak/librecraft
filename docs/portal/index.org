@@ -6,7 +6,7 @@
 #+updated: 2026-12-21T21:30:00-0500
 #+version: 0.1.0
 
-See also [[file:claims.org][claims on the portal]] (0.43).
+See also [[file:claims.org][claims on the portal]] (0.43) and the [[*Progress][Progress page]] (0.44).
 
 * What it is
 :PROPERTIES:
@@ -206,3 +206,11 @@ Why the portal keeps its own session store: htmx-glib's =HtmxSession= used to st
 - *Routes* go on the htmx-glib router of the listener (=craft_web_get_htmx_server()=, private) before it listens; =craft_portal_new()= shows the pattern: read the visitor (=visitor_get()=), check the role, check POSTs (=post_allowed()=), answer, deferring anything slow.
 - *Mods* add routes with the public =craft_web_add_handler()=; a route there wins over the portal for its path.
 - *More data* for the browser: add it to =CraftPortalSnapshot=, fill it in =portal_publish()= on the global tick, and send it as an event in =publish_on_net()=.
+
+* Progress
+:PROPERTIES:
+:CUSTOM_ID: progress
+:END:
+(0.44) =/progress=, for anyone who may view the portal, shows the world's progression: the mode (off, by player or by team), how many nodes the tech tree has, the first satellite's record line (who launched it and on which day) and how many satellites are in orbit, and a leaderboard of up to 100 players ranked by nodes researched, then blocks mined, with blocks placed, items crafted, kills and launches. Names are escaped. Once a satellite is up the live map widens to four times the world radius (at least 4096 blocks). See [[file:../gameplay/progression.org][Progression and the endgame]].
+
+[[file:../images/m37-portal-progress.png]]

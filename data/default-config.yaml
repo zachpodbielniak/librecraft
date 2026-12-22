@@ -254,6 +254,10 @@ client:
       # Default: "Z".
       zoom: "Z"
 
+      # Open the tech tree (0.44).
+      # Default: "K".
+      research: "K"
+
   # Joining servers.
   multiplayer:
 
@@ -809,6 +813,17 @@ server:
     # How fast barrels foul (black powder and cast lead most) and how often a fouled gun jams; 0 turns fouling and jams off.
     # Range 0 to 10. Default: 1.0.
     fouling: 1.0
+
+  # Progression (0.44): a tech tree researched at research desks gates what can be made (docs/gameplay/progression.org).
+  progression:
+
+    # For a new world: off (everything can be made from the start), player (each researches alone) or team (a team shares its research). A world keeps the mode it was made with; an operator changes it with /research mode. Worlds from before 0.44 start off.
+    # One of: off|player|team. Default: player.
+    mode: player
+
+    # How fast research desks work: 2 halves every node's time.
+    # Range 0 to 100. Default: 1.0.
+    research_speed: 1.0
 
   # Land claims (0.43): a claim stake marks two corners; inside, only the owner and those trusted build and use (docs/gameplay/claims.org).
   claims:

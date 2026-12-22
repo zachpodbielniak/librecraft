@@ -2061,7 +2061,7 @@ handle_global_keys(
 		craft_client_computer_input(self);
 		return;
 	}
-	/* the tech tree (0.44): T or Escape closes it */
+	/* the tech tree (0.44): the research key or Escape closes it */
 	if (self->research_open)
 	{
 		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_RESEARCH) || self->dead)

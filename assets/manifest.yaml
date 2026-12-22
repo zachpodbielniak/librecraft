@@ -724,6 +724,16 @@ derived:
     sources: assets/src/items/frame_{260..265}.png
     shipped: data/textures/items.png icons 260-265 (0.41)
 
+  - name: item-icon-38-jhp
+    tool: "derived by hand from frame_180 (the .38 FMJ pair): each copper tip opened into a hollow point"
+    date: 2026-12-22
+    cost: 0
+    note: >-
+      frame_177 held a second anti-materiel rifle candidate from the combat
+      pack, which put the .38 rounds one icon late; it is now the .38 JHP
+    sources: assets/src/items/frame_177.png
+    shipped: data/textures/items.png icon 177 (0.44)
+
   - name: combat-sounds
     tool: create_sound_effect
     date: 2026-12-22

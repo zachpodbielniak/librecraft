@@ -210,11 +210,11 @@ items:
   - { name: bolt_rifle, kind: material, durability: 900, stack: 1, color: "#7f8c8d", icon: 174 }
   - { name: shotgun, kind: material, durability: 700, stack: 1, color: "#7f8c8d", icon: 175 }
   - { name: anti_materiel_rifle, kind: material, durability: 900, stack: 1, color: "#7f8c8d", icon: 176 }
-  - { name: paper_cartridge, kind: material, color: "#7f8c8d", icon: 177 }
-  - { name: round_38_cast_rn, kind: material, color: "#7f8c8d", icon: 178 }
-  - { name: round_38_cast_swc, kind: material, color: "#7f8c8d", icon: 179 }
+  - { name: paper_cartridge, kind: material, color: "#7f8c8d", icon: 178 }
+  - { name: round_38_cast_rn, kind: material, color: "#7f8c8d", icon: 179 }
+  - { name: round_38_cast_swc, kind: material, color: "#7f8c8d", icon: 181 }
   - { name: round_38_fmj, kind: material, color: "#7f8c8d", icon: 180 }
-  - { name: round_38_jhp, kind: material, color: "#7f8c8d", icon: 181 }
+  - { name: round_38_jhp, kind: material, color: "#7f8c8d", icon: 177 }
   - { name: round_9mm_cast, kind: material, color: "#7f8c8d", icon: 182 }
   - { name: round_9mm_fmj, kind: material, color: "#7f8c8d", icon: 183 }
   - { name: round_9mm_jhp, kind: material, color: "#7f8c8d", icon: 184 }

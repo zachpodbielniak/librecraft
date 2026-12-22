@@ -46,6 +46,12 @@
 #define MANURE_EVERY    (9000)    /* 7.5 min, tame animals */
 #define WOOL_REGROW     (6000)
 #define MAX_PARKED      (4096)
+/* Fix: CWE-400 uncontrolled resource consumption: breeding doubled a herd
+ * every few minutes without bound.  No baby when this many animals stand
+ * within CROWD_RANGE of the parents, or the region holds this many in all. */
+#define CROWD_MAX       (24)
+#define CROWD_RANGE     (16.0)
+#define REGION_MAX      (256)
 #define ANIMALS_YAML    "animals.yaml"
 
 typedef enum
@@ -272,6 +278,8 @@ craft_animal_tick(
 		CraftAnimal *mate = NULL;
 		gdouble best = FOLLOW_RANGE * FOLLOW_RANGE;
 		gdouble mp[3] = { 0.0, 0.0, 0.0 };
+		guint crowd = 0;
+		guint total = 0;
 
 		for (i = 0; i < ctx->region->entities->len; i++)
 		{
@@ -280,12 +288,19 @@ craft_animal_tick(
 			gdouble at[3];
 			gdouble d2;
 
-			if (o == entity || G_OBJECT_TYPE(o) != G_OBJECT_TYPE(entity) || craft_entity_is_removed(o))
+			if (o == entity || !CRAFT_IS_ANIMAL(o) || craft_entity_is_removed(o))
+				continue;
+			/* the herd (any animal) near here and in the region, for the breeding cap */
+			craft_entity_get_position(o, at);
+			total++;
+			if ((at[0] - pos[0]) * (at[0] - pos[0]) + (at[2] - pos[2]) * (at[2] - pos[2]) < CROWD_RANGE * CROWD_RANGE)
+				crowd++;
+			if (G_OBJECT_TYPE(o) != G_OBJECT_TYPE(entity))
 				continue;
 			op = craft_animal_get_instance_private(CRAFT_ANIMAL(o));
+			/* a mate is grown and in love too */
 			if (op->love == 0 || op->baby > 0)
 				continue;
-			craft_entity_get_position(o, at);
 			d2 = (at[0] - pos[0]) * (at[0] - pos[0]) + (at[2] - pos[2]) * (at[2] - pos[2]);
 			if (d2 < best)
 			{
@@ -298,7 +313,12 @@ craft_animal_tick(
 		{
 			CraftAnimalPrivate *mpv = craft_animal_get_instance_private(mate);
 
-			if (best < 1.5 * 1.5)
+			if (best < 1.5 * 1.5 && (crowd >= CROWD_MAX || total >= REGION_MAX))
+			{
+				/* too crowded: the love passes without a baby (the food is spent) */
+				p->love = mpv->love = 0;
+			}
+			else if (best < 1.5 * 1.5)
 			{
 				g_autoptr(CraftEntity) baby = craft_mob_new(G_OBJECT_TYPE(entity));
 				CraftAnimalPrivate *bp = craft_animal_get_instance_private(CRAFT_ANIMAL(baby));
@@ -750,10 +770,16 @@ craft_animals_interact(
 	{
 		if (p->leash == LEASH_NONE)
 		{
+			CraftItemStack st = *held;
+
 			p->leash = LEASH_PLAYER;
 			p->leash_player = s->id;
 			p->tame = TRUE;
-			use_held(self, s, NULL);
+			/* spent in every mode: taking it off gives one back, so a
+			 * creative player must not mint them */
+			st.count--;
+			craft_inventory_set(s->inventory, s->selected, st.count > 0 ? &st : NULL);
+			s->inv_dirty = TRUE;
 		}
 		craft_entity_mark_data_changed(e);
 		return TRUE;

@@ -20,6 +20,13 @@
 		</form>
 		<div id="console-out" class="console-out"></div>
 	</section>
+	<section class="card wide">
+		<h2>Land claims</h2>
+		<p class="muted">Every claim on the server. Actions run as the console; their answers appear below.
+		Players manage their own on the Claims page or with <code>/claim</code> in game.</p>
+		<div id="claims-out" class="console-out"></div>
+		<div id="claims" hx-get="/admin/claims" hx-trigger="htmx:afterSettle from:#claims-out delay:300ms">{{{claims}}}</div>
+	</section>
 	<section class="card">
 		<h2>Portal accounts</h2>
 		<p class="muted">Kept in {{accounts_file}}. Players can also make their own: <code>/portal password NEW</code> in game.</p>

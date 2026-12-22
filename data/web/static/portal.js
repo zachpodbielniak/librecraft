@@ -18,6 +18,7 @@
 		var config = JSON.parse(document.getElementById('map-config').textContent);
 		var tilesLayer = document.getElementById('map-tiles');
 		var markerLayer = document.getElementById('map-markers');
+		var claimLayer = document.getElementById('map-claims');
 		var coords = document.getElementById('map-coords');
 		var follow = document.getElementById('map-follow');
 		var tileSize = config.tile;
@@ -27,6 +28,7 @@
 			z: config.spawn[1],
 			scale: 3,                /* index into SCALES */
 			players: config.players || [],
+			claims: config.claims || [],  /* land claims (0.43) */
 			following: '',
 			tiles: {},               /* "z/x/y" -> img */
 			versions: {},            /* "z/x/y" -> number, bumped when a tile changes */
@@ -136,8 +138,38 @@
 			});
 		}
 
+		/* land claims (0.43): an outlined box each, labelled when big enough */
+		function drawClaims() {
+			if (!claimLayer)
+				return;
+			claimLayer.textContent = '';
+			state.claims.forEach(function (c) {
+				var a = toScreen(c.x0, c.z0);
+				var b = toScreen(c.x1 + 1, c.z1 + 1);
+				var el;
+
+				if (b[0] < 0 || b[1] < 0 || a[0] > map.clientWidth || a[1] > map.clientHeight)
+					return;
+				el = document.createElement('div');
+				el.className = 'claim-box' + (c.owner === '' ? ' admin' : '');
+				el.style.left = a[0] + 'px';
+				el.style.top = a[1] + 'px';
+				el.style.width = Math.max(b[0] - a[0], 2) + 'px';
+				el.style.height = Math.max(b[1] - a[1], 2) + 'px';
+				el.title = '#' + c.id + ' ' + c.name + (c.owner ? ' (' + c.owner + ')' : ' (protected)');
+				if (b[0] - a[0] > 60 && b[1] - a[1] > 18) {
+					var l = document.createElement('span');
+					l.className = 'claim-label';
+					l.textContent = c.name;
+					el.appendChild(l);
+				}
+				claimLayer.appendChild(el);
+			});
+		}
+
 		function draw() {
 			drawTiles();
+			drawClaims();
 			drawMarkers();
 		}
 
@@ -277,6 +309,19 @@
 				}
 				fillFollow();
 				centerOnFollowed();
+				draw();
+			});
+		}
+
+		/* live claims (0.43) */
+		var feedClaims = document.getElementById('feed-claims');
+		if (feedClaims) {
+			feedClaims.addEventListener('htmx:sseMessage', function (e) {
+				try {
+					state.claims = JSON.parse(e.detail.data);
+				} catch (err) {
+					return;
+				}
 				draw();
 			});
 		}

@@ -215,7 +215,7 @@ craft_claims_get(
 	CraftClaimSet *set;
 
 	g_mutex_lock(&self->claims_lock);
-	set = craft_claim_set_ref(self->claims);
+	set = (self->claims != NULL) ? craft_claim_set_ref(self->claims) : craft_claim_set_new(NULL);
 	g_mutex_unlock(&self->claims_lock);
 	return set;
 }
@@ -1364,9 +1364,8 @@ craft_claims_clear(
 	g_mutex_lock(&self->claims_lock);
 	g_clear_pointer(&self->claims, craft_claim_set_unref);
 	g_mutex_unlock(&self->claims_lock);
-	g_mutex_clear(&self->claims_lock);
+	/* the locks stay initialised: the portal may still read (an empty set) */
 	g_mutex_lock(&self->audit_lock);
 	g_queue_clear_full(&self->audit, g_free);
 	g_mutex_unlock(&self->audit_lock);
-	g_mutex_clear(&self->audit_lock);
 }

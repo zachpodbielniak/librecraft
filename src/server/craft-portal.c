@@ -36,6 +36,7 @@
 
 #include <htmx-glib.h>
 #include <json-glib/json-glib.h>
+#include <stdio.h>
 #include <string.h>
 
 #define SESSION_COOKIE   "craft_portal"
@@ -181,6 +182,7 @@ struct _CraftPortal
 	gchar                *sent_players[2]; /* last "players" fragments: [0] others, [1] admins */
 	gchar                *sent_status[2];
 	gchar                *sent_json[2];
+	gchar                *sent_claims[2];   /* (0.43) the claims JSON last sent */
 	gint64                last_status;     /* monotonic us of the last "status" event */
 	GPtrArray            *streams;       /* Stream */
 	GHashTable           *pending;       /* HtmxResponse (ref) set: deferred, not answered */
@@ -699,6 +701,10 @@ respond_denied(
 	return respond_text(403, "text/plain; charset=utf-8", "You may not do that.\n");
 }
 
+/* land claims (0.43), further down */
+static gchar *claims_json (CraftPortal *self);
+static gchar *admin_claims_html (CraftPortal *self, const gchar *query);
+
 /* ── rendering ───────────────────────────────────────────────────────── */
 
 static GHashTable *
@@ -737,6 +743,8 @@ nav_html(
 		g_string_append_printf(nav, "<a href=\"/\"%s>Map</a>", g_strcmp0(here, "map") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER)
 		g_string_append_printf(nav, "<a href=\"/power\"%s>Power</a>", g_strcmp0(here, "power") == 0 ? " class=\"here\"" : "");
+	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->session != NULL)
+		g_string_append_printf(nav, "<a href=\"/claims\"%s>Claims</a>", g_strcmp0(here, "claims") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_ADMIN)
 		g_string_append_printf(nav, "<a href=\"/admin\"%s>Admin</a>",
 		                       g_strcmp0(here, "admin") == 0 ? " class=\"here\"" : "");
@@ -1072,8 +1080,12 @@ map_config_json(
 	json_builder_add_boolean_value(b, admin || self->show_players);
 	json_builder_end_object(b);
 	head = builder_to_text(b);
-	/* splice the player list in as a member */
-	out = g_strdup_printf("%.*s,\"players\":%s}", (gint)(strlen(head) - 1), head, players);
+	/* splice the player list and the claims (0.43) in as members */
+	{
+		g_autofree gchar *claims = claims_json(self);
+
+		out = g_strdup_printf("%.*s,\"players\":%s,\"claims\":%s}", (gint)(strlen(head) - 1), head, players, claims);
+	}
 	return out;
 }
 
@@ -1430,6 +1442,12 @@ publish_on_net(
 	broadcast_changed(self, "players", self->sent_players, players_html(self, FALSE), players_html(self, TRUE));
 	broadcast_changed(self, "players-json", self->sent_json, players_json(self, FALSE), players_json(self, TRUE));
 	send_map_changes(self);
+	/* the claims (0.43): the same JSON to everyone who sees the map */
+	{
+		g_autofree gchar *claims = claims_json(self);
+
+		broadcast_changed(self, "claims", self->sent_claims, g_strdup(claims), g_strdup(claims));
+	}
 	return G_SOURCE_REMOVE;
 }
 
@@ -2484,6 +2502,7 @@ route_admin(
 	if (v.role < CRAFT_PORTAL_ROLE_ADMIN)
 		return respond_denied(self, request, &v);
 	g_hash_table_insert(vars, (gpointer)"accounts", accounts_html(self, &v, NULL));
+	g_hash_table_insert(vars, (gpointer)"claims", admin_claims_html(self, NULL));
 	g_hash_table_insert(vars, (gpointer)"status", status_html(self, TRUE));
 	g_hash_table_insert(vars, (gpointer)"world", g_strdup(s != NULL && s->world_name != NULL ? s->world_name : ""));
 	g_hash_table_insert(vars, (gpointer)"generator", g_strdup(s != NULL && s->generator != NULL ? s->generator : ""));
@@ -2749,6 +2768,7 @@ craft_portal_finalize(
 		g_free(self->sent_players[i]);
 		g_free(self->sent_status[i]);
 		g_free(self->sent_json[i]);
+		g_free(self->sent_claims[i]);
 	}
 	g_clear_object(&self->login_limiter);
 	g_clear_object(&self->chat_limiter);
@@ -2779,6 +2799,398 @@ craft_portal_init(
 	g_queue_init(&self->chat);
 	g_mutex_init(&self->stop_lock);
 	g_cond_init(&self->stop_cond);
+}
+
+
+/* ── land claims (0.43) ──────────────────────────────────────────────── */
+
+#define CLAIMS_MAP_MAX   (4000)
+#define CLAIMS_PAGE_MAX  (500)
+
+/* the claims as JSON for the map: [{id, x0, z0, x1, z1, name, owner}] */
+static gchar *
+claims_json(
+	CraftPortal *self
+){
+	g_autoptr(CraftClaimSet) set = craft_claims_get(self->server);
+	g_autoptr(JsonBuilder) b = json_builder_new();
+	guint i;
+
+	json_builder_begin_array(b);
+	for (i = 0; i < craft_claim_set_get_count(set) && i < CLAIMS_MAP_MAX; i++)
+	{
+		const CraftClaim *c = craft_claim_set_get(set, i);
+
+		json_builder_begin_object(b);
+		json_builder_set_member_name(b, "id");
+		json_builder_add_int_value(b, c->id);
+		json_builder_set_member_name(b, "x0");
+		json_builder_add_int_value(b, c->x0);
+		json_builder_set_member_name(b, "z0");
+		json_builder_add_int_value(b, c->z0);
+		json_builder_set_member_name(b, "x1");
+		json_builder_add_int_value(b, c->x1);
+		json_builder_set_member_name(b, "z1");
+		json_builder_add_int_value(b, c->z1);
+		json_builder_set_member_name(b, "name");
+		json_builder_add_string_value(b, c->name);
+		json_builder_set_member_name(b, "owner");
+		json_builder_add_string_value(b, c->owner != NULL ? c->owner : "");
+		json_builder_end_object(b);
+	}
+	json_builder_end_array(b);
+	return builder_to_text(b);
+}
+
+static gchar *
+flags_text(
+	const CraftClaim *c
+){
+	GString *out = g_string_new(NULL);
+	guint f;
+
+	for (f = 0; f < CRAFT_CLAIM_N_FLAGS; f++)
+		if (c->flags & (1u << f))
+			g_string_append_printf(out, "%s%s", out->len > 0 ? ", " : "", craft_claim_flag_to_string(1u << f));
+	if (out->len == 0)
+		g_string_append(out, "none");
+	return g_string_free(out, FALSE);
+}
+
+/*
+ * my_claims_html:
+ *
+ * A signed-in player's claims (owned, or where they are trusted) with
+ * forms for what their role there allows.
+ */
+static gchar *
+my_claims_html(
+	CraftPortal *self,
+	const gchar *name
+){
+	g_autoptr(CraftClaimSet) set = craft_claims_get(self->server);
+	GString *out = g_string_new(NULL);
+	guint i;
+	guint n = 0;
+
+	for (i = 0; i < craft_claim_set_get_count(set); i++)
+	{
+		const CraftClaim *c = craft_claim_set_get(set, i);
+		CraftClaimRole role = craft_claim_get_role(c, name);
+		g_autofree gchar *cname = esc(c->name);
+		g_autofree gchar *owner = esc(c->owner != NULL ? c->owner : "the server");
+		g_autofree gchar *flags = flags_text(c);
+		g_autofree gchar *msg = esc(c->message != NULL ? c->message : "");
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+		guint f;
+
+		if (role == CRAFT_CLAIM_ROLE_VISITOR)
+			continue;
+		n++;
+		g_string_append_printf(out, "<section class=\"card claim\"><h2>#%u %s</h2>"
+		                       "<p class=\"muted\">%s's, %d %d to %d %d (%" G_GINT64_FORMAT " columns); you are %s; allows: %s</p>",
+		                       c->id, cname, owner, c->x0, c->z0, c->x1, c->z1, craft_claim_get_area(c),
+		                       craft_claim_role_to_string(role), flags);
+		/* who is trusted, with a remove button for those who manage it */
+		g_string_append(out, "<table class=\"table\"><tr><th>Player</th><th>Role</th><th></th></tr>");
+		g_hash_table_iter_init(&iter, c->trust);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+		{
+			g_autofree gchar *pn = esc(k);
+
+			g_string_append_printf(out, "<tr><td>%s</td><td>%s</td><td>", pn,
+			                       craft_claim_role_to_string((CraftClaimRole)GPOINTER_TO_UINT(v)));
+			if (role >= CRAFT_CLAIM_ROLE_COOWNER)
+				g_string_append_printf(out, "<button class=\"danger small\" hx-post=\"/claims/act\" hx-target=\"#claims-out\" "
+				                       "hx-vals='{\"id\":\"%u\",\"do\":\"untrust\",\"a\":\"%s\"}'>Remove</button>", c->id, pn);
+			g_string_append(out, "</td></tr>");
+		}
+		g_string_append(out, "</table>");
+		if (role >= CRAFT_CLAIM_ROLE_COOWNER)
+		{
+			g_string_append_printf(out, "<form class=\"form row\" hx-post=\"/claims/act\" hx-target=\"#claims-out\">"
+			                       "<input type=\"hidden\" name=\"id\" value=\"%u\"><input type=\"hidden\" name=\"do\" value=\"trust\">"
+			                       "<input name=\"a\" required maxlength=\"16\" pattern=\"[A-Za-z0-9_]{1,16}\" placeholder=\"player\">"
+			                       "<select name=\"b\"><option>container</option><option selected>member</option>%s</select>"
+			                       "<button type=\"submit\">Trust</button></form>",
+			                       c->id, role == CRAFT_CLAIM_ROLE_OWNER ? "<option>co-owner</option>" : "");
+			g_string_append(out, "<p class=\"flags\">");
+			for (f = 0; f < CRAFT_CLAIM_N_FLAGS; f++)
+			{
+				const gchar *fn = craft_claim_flag_to_string(1u << f);
+				gboolean on = (c->flags & (1u << f)) != 0;
+
+				g_string_append_printf(out, "<button class=\"small%s\" hx-post=\"/claims/act\" hx-target=\"#claims-out\" "
+				                       "hx-vals='{\"id\":\"%u\",\"do\":\"flag\",\"a\":\"%s\",\"b\":\"%s\"}'>%s: %s</button> ",
+				                       on ? " on" : "", c->id, fn, on ? "off" : "on", fn, on ? "on" : "off");
+			}
+			g_string_append(out, "</p>");
+			g_string_append_printf(out, "<form class=\"form row\" hx-post=\"/claims/act\" hx-target=\"#claims-out\">"
+			                       "<input type=\"hidden\" name=\"id\" value=\"%u\"><input type=\"hidden\" name=\"do\" value=\"rename\">"
+			                       "<input name=\"a\" required maxlength=\"48\" value=\"%s\"><button type=\"submit\">Rename</button></form>"
+			                       "<form class=\"form row\" hx-post=\"/claims/act\" hx-target=\"#claims-out\">"
+			                       "<input type=\"hidden\" name=\"id\" value=\"%u\"><input type=\"hidden\" name=\"do\" value=\"message\">"
+			                       "<input name=\"a\" maxlength=\"120\" value=\"%s\" placeholder=\"entry message (clear: none)\">"
+			                       "<button type=\"submit\">Set message</button></form>", c->id, cname, c->id, msg);
+		}
+		if (role == CRAFT_CLAIM_ROLE_OWNER)
+			g_string_append_printf(out, "<button class=\"danger\" hx-post=\"/claims/act\" hx-target=\"#claims-out\" "
+			                       "hx-confirm=\"Abandon claim #%u for good?\" hx-vals='{\"id\":\"%u\",\"do\":\"abandon\"}'>Abandon</button>",
+			                       c->id, c->id);
+		g_string_append(out, "</section>");
+		if (n >= CLAIMS_PAGE_MAX)
+			break;
+	}
+	if (n == 0)
+		g_string_append(out, "<p class=\"muted\">You have no claims yet. Craft a claim stake (a stick and cloth or paper) "
+		                      "and use it on two opposite corners of your land.</p>");
+	return g_string_free(out, FALSE);
+}
+
+/* the admin page's claims table (with a search), budgets and the audit log */
+static gchar *
+admin_claims_html(
+	CraftPortal *self,
+	const gchar *query
+){
+	g_autoptr(CraftClaimSet) set = craft_claims_get(self->server);
+	g_auto(GStrv) audit = craft_claims_get_audit(self->server);
+	GString *out = g_string_new(NULL);
+	g_autofree gchar *q = esc(query != NULL ? query : "");
+	guint i;
+	guint n = 0;
+
+	g_string_append_printf(out, "<form class=\"form row\" hx-get=\"/admin/claims\" hx-target=\"#claims\">"
+	                       "<input name=\"q\" value=\"%s\" placeholder=\"search name or owner\" maxlength=\"48\">"
+	                       "<button type=\"submit\">Search</button></form>", q);
+	g_string_append(out, "<table class=\"table\"><tr><th>#</th><th>Name</th><th>Owner</th><th>Area</th><th>Columns</th>"
+	                      "<th>Allows</th><th>Trusted</th><th>Actions</th></tr>");
+	for (i = 0; i < craft_claim_set_get_count(set) && n < CLAIMS_PAGE_MAX; i++)
+	{
+		const CraftClaim *c = craft_claim_set_get(set, i);
+		g_autofree gchar *cname = esc(c->name);
+		g_autofree gchar *owner = esc(c->owner != NULL ? c->owner : "(admin)");
+		g_autofree gchar *flags = flags_text(c);
+
+		if (query != NULL && query[0] != '\0' &&
+		    g_strstr_len(c->name, -1, query) == NULL && (c->owner == NULL || g_ascii_strcasecmp(c->owner, query) != 0))
+			continue;
+		n++;
+		g_string_append_printf(out, "<tr><td>%u</td><td>%s</td><td>%s</td><td>%d %d to %d %d</td><td>%" G_GINT64_FORMAT "</td>"
+		                       "<td>%s</td><td>%u</td><td>"
+		                       "<form class=\"inline\" hx-post=\"/admin/claims/act\" hx-target=\"#claims-out\">"
+		                       "<input type=\"hidden\" name=\"id\" value=\"%u\"><input type=\"hidden\" name=\"do\" value=\"transfer\">"
+		                       "<input name=\"a\" required maxlength=\"16\" pattern=\"[A-Za-z0-9_]{1,16}\" placeholder=\"new owner\" size=\"10\">"
+		                       "<button class=\"small\" type=\"submit\">Transfer</button></form> "
+		                       "<form class=\"inline\" hx-post=\"/admin/claims/act\" hx-target=\"#claims-out\">"
+		                       "<input type=\"hidden\" name=\"id\" value=\"%u\"><input type=\"hidden\" name=\"do\" value=\"resize\">"
+		                       "<input name=\"a\" required value=\"%d %d %d %d\" pattern=\"-?[0-9]+ -?[0-9]+ -?[0-9]+ -?[0-9]+\" size=\"18\">"
+		                       "<button class=\"small\" type=\"submit\">Resize</button></form> "
+		                       "<button class=\"danger small\" hx-post=\"/admin/claims/act\" hx-target=\"#claims-out\" "
+		                       "hx-confirm=\"Delete claim #%u?\" hx-vals='{\"id\":\"%u\",\"do\":\"delete\"}'>Delete</button></td></tr>",
+		                       c->id, cname, owner, c->x0, c->z0, c->x1, c->z1, craft_claim_get_area(c), flags,
+		                       g_hash_table_size(c->trust), c->id, c->id, c->x0, c->z0, c->x1, c->z1, c->id, c->id);
+	}
+	g_string_append(out, "</table>");
+	if (n == 0)
+		g_string_append(out, "<p class=\"muted\">No claims.</p>");
+	g_string_append(out, "<h3>Claim budgets</h3><form class=\"form row\" hx-post=\"/admin/claims/act\" hx-target=\"#claims-out\">"
+	                      "<input type=\"hidden\" name=\"do\" value=\"bonus\">"
+	                      "<input name=\"a\" required maxlength=\"16\" pattern=\"[A-Za-z0-9_]{1,16}\" placeholder=\"player\">"
+	                      "<input name=\"b\" required pattern=\"-?[0-9]{1,9}\" placeholder=\"columns (+ or -)\">"
+	                      "<button type=\"submit\">Grant area</button></form>");
+	g_string_append(out, "<h3>Audit log</h3><pre class=\"console-output\">");
+	for (i = 0; audit != NULL && audit[i] != NULL && i < 100; i++)
+	{
+		g_autofree gchar *line = esc(audit[i]);
+
+		g_string_append_printf(out, "%s\n", line);
+	}
+	g_string_append(out, "</pre>");
+	return g_string_free(out, FALSE);
+}
+
+/* a claim id from a form (digits only) */
+static gboolean
+form_id(
+	HtmxRequest *request,
+	guint       *out
+){
+	const gchar *id = htmx_request_get_form_value(request, "id");
+	gchar *end = NULL;
+	guint64 v;
+
+	if (id == NULL || id[0] == '\0')
+		return FALSE;
+	v = g_ascii_strtoull(id, &end, 10);
+	if (*end != '\0' || v == 0 || v > G_MAXUINT32)
+		return FALSE;
+	*out = (guint)v;
+	return TRUE;
+}
+
+/*
+ * claim_line:
+ *
+ * The /claim command a claims form asks for, built from checked pieces
+ * only (names by the player-name rule, roles and flags from fixed lists,
+ * free text shell-quoted), or %NULL.  @admin allows the operators' ones.
+ */
+static gchar *
+claim_line(
+	HtmxRequest *request,
+	gboolean     admin,
+	const gchar *as
+){
+	const gchar *what = htmx_request_get_form_value(request, "do");
+	const gchar *a = htmx_request_get_form_value(request, "a");
+	const gchar *b = htmx_request_get_form_value(request, "b");
+	g_autofree gchar *who = (as != NULL) ? g_strdup_printf("as %s ", as) : g_strdup("");
+	CraftClaimRole role;
+	guint id = 0;
+
+	if (g_strcmp0(what, "bonus") == 0 && admin)
+	{
+		gchar *end = NULL;
+		gint64 cols = (b != NULL) ? g_ascii_strtoll(b, &end, 10) : 0;
+
+		if (!craft_claim_name_is_valid(a) || b == NULL || *end != '\0' || cols < -1000000000 || cols > 1000000000)
+			return NULL;
+		return g_strdup_printf("/claim bonus %s %" G_GINT64_FORMAT, a, cols);
+	}
+	if (!form_id(request, &id))
+		return NULL;
+	if (g_strcmp0(what, "delete") == 0 && admin)
+		return g_strdup_printf("/claim delete #%u", id);
+	if (g_strcmp0(what, "resize") == 0 && admin)
+	{
+		gint v[4];
+
+		if (a == NULL || sscanf(a, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) != 4)
+			return NULL;
+		return g_strdup_printf("/claim resize #%u %d %d %d %d", id, v[0], v[1], v[2], v[3]);
+	}
+	if (g_strcmp0(what, "transfer") == 0 && craft_claim_name_is_valid(a))
+		return g_strdup_printf("/claim %s#%u transfer %s", who, id, a);
+	if (g_strcmp0(what, "abandon") == 0)
+		return g_strdup_printf("/claim %s#%u abandon", who, id);
+	if (g_strcmp0(what, "untrust") == 0 && craft_claim_name_is_valid(a))
+		return g_strdup_printf("/claim %s#%u untrust %s", who, id, a);
+	if (g_strcmp0(what, "trust") == 0 && craft_claim_name_is_valid(a) && craft_claim_role_from_string(b, &role))
+		return g_strdup_printf("/claim %s#%u trust %s %s", who, id, a, craft_claim_role_to_string(role));
+	if (g_strcmp0(what, "flag") == 0 && craft_claim_flag_from_string(a) != 0 &&
+	    (g_strcmp0(b, "on") == 0 || g_strcmp0(b, "off") == 0))
+		return g_strdup_printf("/claim %s#%u flag %s %s", who, id, a, b);
+	if ((g_strcmp0(what, "rename") == 0 || g_strcmp0(what, "message") == 0) && a != NULL)
+	{
+		g_autofree gchar *text = clean_line(a, 120);
+		g_autofree gchar *quoted = NULL;
+
+		if (text == NULL)
+			text = g_strdup("clear");
+		quoted = g_shell_quote(text);
+		return g_strdup_printf("/claim %s#%u %s %s", who, id, what, quoted);
+	}
+	return NULL;
+}
+
+static HtmxResponse *
+route_claims(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *list = NULL;
+	g_autofree gchar *content = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	/* a signed-in player only: a guest's name is a cookie anyone can set */
+	if (v.role < CRAFT_PORTAL_ROLE_PLAYER || v.session == NULL || !craft_claim_name_is_valid(v.name))
+		return respond_denied(self, request, &v);
+	list = my_claims_html(self, v.name);
+	if (htmx_request_is_htmx(request))
+		return respond_html(list);
+	/* the list reloads once an action's answer has landed in #claims-out */
+	content = g_strdup_printf("<div id=\"claims-out\" class=\"console-out\"></div>"
+	                          "<div id=\"claims-list\" hx-get=\"/claims\" hx-trigger=\"htmx:afterSettle from:#claims-out delay:300ms\">"
+	                          "%s</div>", list);
+	return page(self, &v, "claims", "My claims", content);
+}
+
+static HtmxResponse *
+route_claims_act(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	HtmxResponse *denied = NULL;
+	g_autofree gchar *line = NULL;
+	HtmxResponse *deferred;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_PLAYER || v.session == NULL || !craft_claim_name_is_valid(v.name))
+		return respond_denied(self, request, &v);
+	if (!post_allowed(self, request, &v, &denied))
+		return denied;
+	/* run as the signed-in player: the server checks their role in the claim */
+	line = claim_line(request, FALSE, v.name);
+	if (line == NULL)
+		return respond_html("<pre class=\"console-output\">That is not something a claim form sends.</pre>");
+	deferred = htmx_response_new_deferred();
+	run_command(self, v.name, line, deferred);
+	return deferred;
+}
+
+static HtmxResponse *
+route_admin_claims(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *html = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_ADMIN)
+		return respond_denied(self, request, &v);
+	html = admin_claims_html(self, htmx_request_get_query_param(request, "q"));
+	return respond_html(html);
+}
+
+static HtmxResponse *
+route_admin_claims_act(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	HtmxResponse *denied = NULL;
+	g_autofree gchar *line = NULL;
+	HtmxResponse *deferred;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_ADMIN)
+		return respond_denied(self, request, &v);
+	if (!post_allowed(self, request, &v, &denied))
+		return denied;
+	line = claim_line(request, TRUE, NULL);
+	if (line == NULL)
+		return respond_html("<pre class=\"console-output\">That is not something a claim form sends.</pre>");
+	deferred = htmx_response_new_deferred();
+	run_command(self, v.name, line, deferred);
+	return deferred;
 }
 
 /**
@@ -2872,6 +3284,11 @@ craft_portal_new(
 	htmx_router_get(router, "/map/tile/:z/:x/:y", route_tile, self);
 	htmx_router_get(router, "/admin", route_admin, self);
 	htmx_router_get(router, "/power", route_power, self);
+	/* land claims (0.43) */
+	htmx_router_get(router, "/claims", route_claims, self);
+	htmx_router_post(router, "/claims/act", route_claims_act, self);
+	htmx_router_get(router, "/admin/claims", route_admin_claims, self);
+	htmx_router_post(router, "/admin/claims/act", route_admin_claims_act, self);
 	htmx_router_post(router, "/admin/command", route_admin_command, self);
 	htmx_router_post(router, "/admin/kick", route_admin_kick, self);
 	htmx_router_post(router, "/admin/accounts", route_admin_account_set, self);

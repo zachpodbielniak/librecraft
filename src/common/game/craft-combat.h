@@ -311,6 +311,14 @@ craft_combat_table_list_guns(
 	CraftCombatTable *self
 );
 
+void
+craft_combat_table_set_default(
+	CraftCombatTable *table
+);
+
+CraftCombatTable *
+craft_combat_table_get_default(void);
+
 /* ── a gun's stack data: what it has loaded ──────────────────────────── */
 
 /**

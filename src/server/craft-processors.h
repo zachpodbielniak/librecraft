@@ -81,6 +81,15 @@ craft_processor_get_machine(
 	CraftProcessor *self
 );
 
+/* the sentry turret (craft-turret.c) */
+#define CRAFT_TYPE_TURRET (craft_turret_get_type())
+G_DECLARE_FINAL_TYPE(CraftTurret, craft_turret, CRAFT, TURRET, CraftBlockEntity)
+
+CraftBlockEntity *
+craft_turret_new(
+	CraftItemRegistry *items
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_PROCESSORS_H */

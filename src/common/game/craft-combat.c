@@ -618,3 +618,33 @@ craft_combat_table_list_guns(
 	g_return_val_if_fail(CRAFT_IS_COMBAT_TABLE(self), NULL);
 	return values_by_item(self->guns);
 }
+
+static CraftCombatTable *default_table = NULL;
+
+/**
+ * craft_combat_table_set_default:
+ * @table: (nullable) (transfer none): the table block entities made from now use
+ *
+ * The server sets this once it has loaded data/combat.yaml: sentry turrets
+ * are made by block name from any region thread and only read it.
+ */
+void
+craft_combat_table_set_default(
+	CraftCombatTable *table
+){
+	if (table != NULL)
+		g_object_ref(table);
+	g_clear_object(&default_table);
+	default_table = table;
+}
+
+/**
+ * craft_combat_table_get_default:
+ *
+ * Returns: (transfer none) (nullable): the server's combat table
+ */
+CraftCombatTable *
+craft_combat_table_get_default(void)
+{
+	return default_table;
+}

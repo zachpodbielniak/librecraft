@@ -289,7 +289,7 @@ if host.kind() == "robot" then
   for _, name in ipairs({ "detect", "detectUp", "detectDown", "inspect", "inspectUp", "inspectDown",
                           "place", "placeUp", "placeDown", "drop", "dropUp", "dropDown",
                           "suck", "suckUp", "suckDown", "select", "getSelectedSlot", "getItemCount",
-                          "getItemDetail", "equip", "getToolDetail", "attack", "getBattery", "refuel",
+                          "getItemDetail", "equip", "getToolDetail", "attack", "fire", "getBattery", "refuel",
                           "getPosition", "getFacing", "getMode", "getModeCount", "getModeLabel",
                           "getModeProgram", "setModeLabel", "bindMode", "getPairingCode", "getId", "scan" }) do
     robot[name] = now(name)

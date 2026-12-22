@@ -1243,8 +1243,10 @@ spawn_mobs(
 				    count_mobs(region, TRUE) >= 8 * players || region_rand(region) % 2 != 0)
 					continue;
 				{
-					g_autoptr(CraftEntity) mob = craft_mob_new((region_rand(region) % 3 == 0) ? CRAFT_TYPE_MAGMA_BRUTE
-					                                                                           : CRAFT_TYPE_ASH_WRAITH);
+					guint roll = region_rand(region) % 6;
+					/* 0.41: cinder crawlers too */
+					g_autoptr(CraftEntity) mob = craft_mob_new(roll < 2 ? CRAFT_TYPE_MAGMA_BRUTE
+					                                           : roll < 4 ? CRAFT_TYPE_CINDER_CRAWLER : CRAFT_TYPE_ASH_WRAITH);
 
 					craft_entity_set_position(mob, x + 0.5, y, z + 0.5);
 					craft_region_spawn(self, region, mob);
@@ -1260,8 +1262,10 @@ spawn_mobs(
 				    craft_vehicles_light_tower_near(region, x, y, z))
 					continue;
 				{
-					g_autoptr(CraftEntity) mob = craft_mob_new((region_rand(region) % 3 == 0) ? CRAFT_TYPE_SPIDER
-					                                                                           : CRAFT_TYPE_ZOMBIE);
+					guint roll = region_rand(region) % 24;
+					/* 0.41: now and then a scrap golem (at night on the surface) */
+					g_autoptr(CraftEntity) mob = craft_mob_new((roll == 0 && sky) ? CRAFT_TYPE_SCRAP_GOLEM
+					                                           : (roll % 3 == 0) ? CRAFT_TYPE_SPIDER : CRAFT_TYPE_ZOMBIE);
 
 					craft_entity_set_position(mob, x + 0.5, y, z + 0.5);
 					craft_region_spawn(self, region, mob);

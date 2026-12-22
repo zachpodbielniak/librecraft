@@ -252,6 +252,7 @@ typedef struct
 	gchar                *owner;          /* (owned) (nullable) who put it down */
 	gint                  block[3];       /* the block it stands in */
 	gint                  facing;         /* 0 north, 1 east, 2 south, 3 west */
+	guint64               fire_ready;     /* region tick its gun may fire again (0.41) */
 	gdouble               battery;        /* watt-hours */
 	guint                 mode;           /* 1..modes; 0: none chosen */
 	gchar                *labels[CRAFT_ROBOT_MAX_MODES];   /* (owned) (nullable) */
@@ -2053,6 +2054,74 @@ craft_robot_call(
 		                  craft_entity_get_id(CRAFT_ENTITY(self)));
 		wear_tool(self);
 		return g_variant_ref_sink(g_variant_new_boolean(TRUE));
+	}
+
+	/*
+	 * 6b. a gun as its tool (0.41): fire(pitch) shoots the way it faces,
+	 * tilted by pitch degrees, one round of the gun's calibre from its
+	 * cargo, at the gun's own rate.  Returns true, or false and why.
+	 */
+	if (g_strcmp0(method, "fire") == 0)
+	{
+		const CraftItemStack *tool = craft_inventory_get(p->inventory, craft_robot_slot_tool(self));
+		const CraftGunSpec *gun = (ctx->server->combat != NULL && !craft_item_stack_is_empty(tool))
+		                          ? craft_combat_table_gun(ctx->server->combat, tool->item) : NULL;
+		gdouble pitch = 0.0;
+		gdouble pos[3];
+		gdouble dir[3];
+		gint at[3];
+		guint i;
+
+		if (gun == NULL || gun->magazine == 0)
+			return g_variant_ref_sink(g_variant_new("(bs)", FALSE, "no gun equipped"));
+		if (!ctx->server->firearms && g_strcmp0(gun->calibre, "bolt") != 0)
+			return g_variant_ref_sink(g_variant_new("(bs)", FALSE, "firearms are off"));
+		if (ctx->region->ticks < p->fire_ready)
+			return g_variant_ref_sink(g_variant_new("(bs)", FALSE, "not ready"));
+		if (args != NULL && g_variant_is_of_type(args, G_VARIANT_TYPE_DOUBLE))
+			pitch = g_variant_get_double(args);
+		else if (args != NULL && g_variant_is_of_type(args, G_VARIANT_TYPE_INT64))
+			pitch = (gdouble)g_variant_get_int64(args);
+		if (!isfinite(pitch))
+			pitch = 0.0;
+		pitch = CLAMP(pitch, -60.0, 60.0) * G_PI / 180.0;
+		for (i = 0; i < craft_inventory_get_size(p->inventory); i++)
+		{
+			CraftItemStack st = *craft_inventory_get(p->inventory, i);
+			const CraftAmmoSpec *ammo = craft_item_stack_is_empty(&st) ? NULL
+			                            : craft_combat_table_ammo(ctx->server->combat, st.item);
+
+			if (ammo == NULL || g_strcmp0(ammo->calibre, gun->calibre) != 0)
+				continue;
+			if (!spend(self, p->spec->dig_wh))
+				return g_variant_ref_sink(g_variant_new("(bs)", FALSE, "battery flat"));
+			craft_entity_get_position(CRAFT_ENTITY(self), pos);
+			neighbour(self, 0, at);
+			dir[0] = (at[0] + 0.5 - pos[0]) * cos(pitch);
+			dir[1] = sin(pitch);
+			dir[2] = (at[2] + 0.5 - pos[2]) * cos(pitch);
+			{
+				gdouble n = sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+
+				if (n <= 0.0)
+					return g_variant_ref_sink(g_variant_new("(bs)", FALSE, "nowhere to aim"));
+				dir[0] /= n;
+				dir[1] /= n;
+				dir[2] /= n;
+			}
+			pos[1] += 0.7;
+			pos[0] += dir[0] * 0.6;
+			pos[2] += dir[2] * 0.6;
+			st.count--;
+			craft_inventory_set(p->inventory, i, st.count > 0 ? &st : NULL);
+			craft_combat_fire(ctx, craft_entity_get_id(CRAFT_ENTITY(self)), FALSE, pos, dir, ammo,
+			                  gun->spread, gun->damage_scale);
+			craft_combat_noise(ctx, pos, gun->noise);
+			p->fire_ready = ctx->region->ticks + gun->fire_ticks;
+			wear_tool(self);
+			return g_variant_ref_sink(g_variant_new("(bs)", TRUE, ""));
+		}
+		return g_variant_ref_sink(g_variant_new("(bs)", FALSE, "no rounds"));
 	}
 
 	/* 7. itself */

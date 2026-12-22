@@ -525,6 +525,8 @@ craft_spider_init(
 struct _CraftCow { CraftMob parent_instance; };
 G_DEFINE_FINAL_TYPE(CraftCow, craft_cow, CRAFT_TYPE_MOB)
 
+static void drop_some (CraftEntity *entity, CraftEntityTick *ctx, const gchar *item, guint count);
+
 static void
 craft_cow_die(
 	CraftEntity     *entity,
@@ -539,6 +541,9 @@ craft_cow_die(
 	pos[1] += 0.5;
 	if (beef.item != CRAFT_ITEM_NONE)
 		craft_entity_tick_spawn_item(ctx, pos, &beef);
+	/* and its hide (0.41): leather for armour */
+	if (craft_entity_get_id(entity) % 3 != 0)
+		drop_some(entity, ctx, "leather", 1);
 }
 
 static void
@@ -618,6 +623,89 @@ craft_ash_wraith_init(
 }
 
 /* magma brute (the Deep, 0.31): slow, tough, hits hard, drops ember crystals */
+/*
+ * the scrap golem (0.41): rusted machinery that walks at night.  Slow and
+ * tough, plated against blades, arrows and bullets (cast lead flattens on
+ * it): armour-piercing rounds, explosives and a war hammer's blunt crush
+ * are what stop it.  It drops scrap steel and electronics.
+ */
+struct _CraftScrapGolem { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftScrapGolem, craft_scrap_golem, CRAFT_TYPE_MOB)
+
+static void
+craft_scrap_golem_die(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	drop_some(entity, ctx, "steel_ingot", 1 + craft_entity_get_id(entity) % 3);
+	drop_some(entity, ctx, "electronic_scrap", 1);
+}
+
+static void
+craft_scrap_golem_class_init(
+	CraftScrapGolemClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "scrap_golem";
+	CRAFT_ENTITY_CLASS(klass)->die = craft_scrap_golem_die;
+	m->hostile = TRUE;
+	m->speed = 1.1;
+	m->attack_damage = 8.0;
+	m->attack_type = CRAFT_DAMAGE_BLUNT;
+	m->sight = 20.0;
+	m->max_health = 60.0;
+}
+
+static void
+craft_scrap_golem_init(
+	CraftScrapGolem *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.7, 2.4);
+	craft_entity_set_health(CRAFT_ENTITY(self), CRAFT_MOB_GET_CLASS(self)->max_health);
+}
+
+/*
+ * the cinder crawler (0.41): a shelled beast of the Deep, low and fast,
+ * its shell hard against blades and bullets and fire; it drops sulfur and
+ * the ember dust tracers and dragon's breath need.
+ */
+struct _CraftCinderCrawler { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftCinderCrawler, craft_cinder_crawler, CRAFT_TYPE_MOB)
+
+static void
+craft_cinder_crawler_die(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	drop_some(entity, ctx, "sulfur", 1 + craft_entity_get_id(entity) % 2);
+	drop_some(entity, ctx, "ember_dust", 2);
+}
+
+static void
+craft_cinder_crawler_class_init(
+	CraftCinderCrawlerClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "cinder_crawler";
+	CRAFT_ENTITY_CLASS(klass)->die = craft_cinder_crawler_die;
+	m->hostile = TRUE;
+	m->speed = 3.0;
+	m->attack_damage = 4.0;
+	m->attack_type = CRAFT_DAMAGE_PIERCE;
+	m->sight = 18.0;
+	m->max_health = 24.0;
+}
+
+static void
+craft_cinder_crawler_init(
+	CraftCinderCrawler *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.8, 0.8);
+	craft_entity_set_health(CRAFT_ENTITY(self), CRAFT_MOB_GET_CLASS(self)->max_health);
+}
+
 struct _CraftMagmaBrute { CraftMob parent_instance; };
 G_DEFINE_FINAL_TYPE(CraftMagmaBrute, craft_magma_brute, CRAFT_TYPE_MOB)
 

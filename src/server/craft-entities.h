@@ -101,6 +101,13 @@ G_DECLARE_FINAL_TYPE(CraftAshWraith, craft_ash_wraith, CRAFT, ASH_WRAITH, CraftM
 #define CRAFT_TYPE_MAGMA_BRUTE (craft_magma_brute_get_type())
 G_DECLARE_FINAL_TYPE(CraftMagmaBrute, craft_magma_brute, CRAFT, MAGMA_BRUTE, CraftMob)
 
+/* 0.41: armoured monsters (their hides in data/combat.yaml) */
+#define CRAFT_TYPE_SCRAP_GOLEM (craft_scrap_golem_get_type())
+G_DECLARE_FINAL_TYPE(CraftScrapGolem, craft_scrap_golem, CRAFT, SCRAP_GOLEM, CraftMob)
+
+#define CRAFT_TYPE_CINDER_CRAWLER (craft_cinder_crawler_get_type())
+G_DECLARE_FINAL_TYPE(CraftCinderCrawler, craft_cinder_crawler, CRAFT, CINDER_CRAWLER, CraftMob)
+
 CraftEntity *
 craft_mob_new(
 	GType type

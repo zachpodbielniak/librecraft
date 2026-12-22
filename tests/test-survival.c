@@ -2781,7 +2781,7 @@ open_near(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, (gdouble)y + 1.0, z - 1.5, 0.0, 0.0, TRUE));
 	bot_pump(b, 100);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, y, z));
-	BOT_WAIT(b, g_strcmp0(b->container_kind, "processor") == 0);
+	BOT_WAIT(b, b->container_kind != NULL && b->container_props != NULL);
 }
 
 /* the slot of the first stack of @item in the bot's inventory, or -1 */
@@ -2959,6 +2959,75 @@ test_ammo_workshop(
 	g_assert_cmpuint(b->container[5].count, ==, 4);
 	/* the die stays, a use worn */
 	g_assert_cmpuint(b->container[4].item, ==, ITEM("die_38"));
+}
+
+/*
+ * a sentry turret (0.41): powered by a small generator over a cable, a
+ * pistol and FMJ rounds in it, it shoots the zombie in front of it by
+ * itself; set to hold fire from its panel, it lets the next one be
+ */
+static void
+test_turret(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z - 6;
+	guint n;
+
+	(void)data;
+	/* the zombie goes for the player: keep the player out of it */
+	command(w, "/gamemode creative");
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x - 2, z, x - 2, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x - 1, z, x - 1, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d sentry_turret", x, z, x, z),
+			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x - 2, z),
+			g_strdup_printf("/put %d 65 %d pistol 1 0", x, z),
+			g_strdup_printf("/put %d 65 %d round_9mm_fmj 30 1", x, z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)ITEM("sentry_turret"));
+	bot_pump(b, 500);
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon zombie %d.5 65 %d.5", x, z - 5);
+
+		command(w, summon);
+	}
+	for (n = 0; n < 200 && count_kind(b, "zombie", NULL) == 0; n++)
+		bot_pump(b, 50);
+	for (n = 0; n < 300 && count_kind(b, "zombie", NULL) > 0; n++)
+		bot_pump(b, 50);
+	g_assert_cmpuint(count_kind(b, "zombie", NULL), ==, 0);
+
+	/* hold fire from its panel: the next zombie lives */
+	open_near(w, x, 65, z);
+	{
+		g_autofree gchar *props = g_variant_print(b->container_props, FALSE);
+
+		g_assert_nonnull(strstr(props, "Sentry turret"));
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "none", ""));
+	bot_pump(b, 300);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon zombie %d.5 65 %d.5", x, z - 5);
+
+		command(w, summon);
+	}
+	for (n = 0; n < 200 && count_kind(b, "zombie", NULL) == 0; n++)
+		bot_pump(b, 50);
+	bot_pump(b, 3000);
+	g_assert_cmpuint(count_kind(b, "zombie", NULL), ==, 1);
 }
 
 /* two computers talk on a modem channel */
@@ -3370,6 +3439,7 @@ main(
 	g_test_add("/survival/robot", World, NULL, world_setup, test_robot, world_teardown);
 	g_test_add("/survival/firearms", World, NULL, world_setup, test_firearms, world_teardown);
 	g_test_add("/survival/ammo-workshop", World, NULL, world_setup, test_ammo_workshop, world_teardown);
+	g_test_add("/survival/turret", World, NULL, world_setup, test_turret, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

@@ -1053,6 +1053,7 @@ open_world(
 	if (self->processing == NULL)
 		return FALSE;
 	craft_processing_table_set_default(self->processing);
+	craft_combat_table_set_default(self->combat);
 	self->firearms = craft_config_get_boolean(self->config, "server.combat.firearms");
 	self->fouling = craft_config_get_double(self->config, "server.combat.fouling");
 	self->net = craft_net_new();
@@ -3047,6 +3048,10 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_ASH_WRAITH);
 		else if (g_strcmp0(argv[1], "magma_brute") == 0)
 			e = craft_mob_new(CRAFT_TYPE_MAGMA_BRUTE);
+		else if (g_strcmp0(argv[1], "scrap_golem") == 0)
+			e = craft_mob_new(CRAFT_TYPE_SCRAP_GOLEM);
+		else if (g_strcmp0(argv[1], "cinder_crawler") == 0)
+			e = craft_mob_new(CRAFT_TYPE_CINDER_CRAWLER);
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
 		else if (self->robot_table != NULL && craft_robot_table_lookup(self->robot_table, argv[1]) != NULL)
@@ -3100,7 +3105,7 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, ash_wraith, magma_brute, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
+			reply(self, from, "summon: zombie, spider, cow, ash_wraith, magma_brute, scrap_golem, cinder_crawler, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
 			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
 		else
 		{
@@ -4376,6 +4381,8 @@ craft_server_finalize(
 	g_clear_pointer(&self->net, craft_net_free);
 	craft_vehicles_clear(self);
 	craft_robots_clear(self);
+	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
+		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);
 	if (self->processing != NULL && craft_processing_table_get_default() == self->processing)
 		craft_processing_table_set_default(NULL);

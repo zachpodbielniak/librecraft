@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor computing munitions crops farm kitchen endgame)
+readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor computing munitions crops farm kitchen endgame grass spills)
 readonly TILE=32
 
 usage () {
@@ -93,6 +93,15 @@ main () {
 	pack "${root}/data/textures/blocks.png" 8 "${tiles[@]}"
 	pack "${root}/data/textures/items.png" 8 "${icons[@]}"
 	echo "packed ${#tiles[@]} block tiles and ${#icons[@]} item icons"
+	# blocks.yaml's atlas grid must match what was packed (8 across)
+	local rows=$(( (${#tiles[@]} + 7) / 8 ))
+	local declared
+	declared="$(grep -m1 -E '^  tiles-y:' "${root}/data/blocks.yaml" | grep -oE '[0-9]+')"
+	if [[ "${declared}" != "${rows}" ]]
+	then
+		echo "craft-pack-atlas.sh: data/blocks.yaml says tiles-y: ${declared}, the atlas has ${rows} rows: update it" >&2
+		exit 1
+	fi
 }
 
 main "$@"

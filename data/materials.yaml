@@ -239,3 +239,18 @@ materials:
   launch_pad: { hardness: 6, tool: pickaxe, tier: 4, resistance: 1200 }
   air_separator: { hardness: 3, tool: pickaxe, resistance: 6 }
   colossus_altar: { hardness: 50, tool: pickaxe, tier: 4, resistance: 1200 }
+  # 0.46: grass types and oil spills
+  meadow_grass: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  dry_grass: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  tundra_grass: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  marsh_grass: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  oil_stained_grass: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: contaminated_soil }] }
+  oil_stained_dirt: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: contaminated_soil }] }
+  oil_stained_sand: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: contaminated_soil }] }
+  oil_stained_gravel: { hardness: 0.7, tool: shovel, resistance: 0.7, drops: [{ item: contaminated_soil }] }
+  oil_soaked_dirt: { hardness: 0.8, tool: shovel, resistance: 0.8, drops: [{ item: contaminated_soil }] }
+  oil_soaked_sand: { hardness: 0.8, tool: shovel, resistance: 0.8, drops: [{ item: contaminated_soil }] }
+  tar_sand: { hardness: 1.2, tool: shovel, resistance: 1.5, drops: [{ item: contaminated_soil, count: 2 }] }
+  scorched_earth: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  oil_film: { hardness: 0.1, resistance: 0.1, drops: none }
+  bioremediation_bed: { hardness: 1.5, tool: shovel, resistance: 2 }

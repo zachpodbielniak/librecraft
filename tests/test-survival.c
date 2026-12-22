@@ -5,6 +5,7 @@
  */
 
 #include "craft-test-bot.h"
+#include "server/craft-server-private.h"
 
 #include <libsoup/soup.h>
 
@@ -313,6 +314,157 @@ test_recipe_fill(
 		recipe_fill(b, torch, FALSE);
 		BOT_WAIT(b, bot_chat_contains(b, "do not have everything"));
 		BOT_WAIT(b, craft_item_stack_is_empty(&b->grid[0]) && bot_count(b, ITEM("cobblestone")) == 6);
+	}
+}
+
+/* a block's name in the bot's view of the world */
+static const gchar *
+block_name_at(
+	World *w,
+	gint   x,
+	gint   y,
+	gint   z
+){
+	gint id = bot_block(w->bot, x, y, z);
+
+	return id > 0 ? lrg_voxel_block_registry_get_name(w->blocks, (guint16)id) : "air";
+}
+
+/* the oil films on the 5 x 5 concrete floor round (x, 64, z) */
+static guint
+films_near(
+	World *w,
+	gint   x,
+	gint   z
+){
+	guint n = 0;
+	gint dx;
+	gint dz;
+
+	for (dz = -2; dz <= 2; dz++)
+		for (dx = -2; dx <= 2; dx++)
+			if (g_strcmp0(block_name_at(w, x + dx, 65, z + dz), "oil_film") == 0)
+				n++;
+	return n;
+}
+
+/* oil spills (0.46): crude in a pit soaks into the dirt and stains it,
+ * goes a block deeper a day, is soaked through by day three and tar by day
+ * ten; on concrete a thin spill settles as a film that sawdust and a
+ * pressure washer clean up; spills.yaml keeps it all */
+static void
+test_spills(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z;
+	g_autofree gchar *cmd = NULL;
+
+	(void)data;
+	/* 1. a 3 x 3 pit one deep in the grass, nine buckets of crude in it */
+	cmd = g_strdup_printf("/fill %d 64 %d %d 64 %d air", x - 1, z - 1, x + 1, z + 1);
+	command(w, cmd);
+	BOT_WAIT(b, bot_block(b, x, 64, z) == 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, 64.0, z + 0.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	command(w, "/spill 9000");
+	BOT_WAIT(b, g_strcmp0(block_name_at(w, x, 64, z), "crude_oil") == 0);
+	/* 2. ten minutes later it has soaked into the dirt under the pit (dirt
+	 * drinks 4 mB a second) */
+	command(w, "/time add 12000");
+	BOT_WAIT(b, g_strcmp0(block_name_at(w, x, 63, z), "oil_stained_dirt") == 0);
+	/* what was left levels back into the middle and soaks in too */
+	command(w, "/time add 12000");
+	BOT_WAIT(b, g_strcmp0(block_name_at(w, x, 64, z), "air") == 0);
+	g_assert_cmpuint(craft_spills_ground_oil(w->server, x, 63, z), >=, 500);
+	/* 3. a day on: half of it a block deeper */
+	command(w, "/time add 24000");
+	BOT_WAIT(b, g_strcmp0(block_name_at(w, x, 62, z), "oil_stained_dirt") == 0);
+	/* 4. three days stained: soaked through; ten: tar */
+	command(w, "/time add 48000");
+	BOT_WAIT(b, g_strcmp0(block_name_at(w, x, 63, z), "oil_soaked_dirt") == 0);
+	command(w, "/time add 168000");
+	BOT_WAIT(b, g_strcmp0(block_name_at(w, x, 63, z), "tar_sand") == 0);
+	/* the tar is dug out as contaminated soil (materials.yaml) */
+	g_assert_cmpuint(craft_spills_count(w->server, TRUE), >, 0);
+
+	/* 5. on concrete: a thin spill settles as a film */
+	{
+		gint cx = w->x - 6;
+		guint films;
+
+		g_free(cmd);
+		cmd = g_strdup_printf("/fill %d 64 %d %d 64 %d concrete", cx - 2, z - 2, cx + 2, z + 2);
+		command(w, cmd);
+		BOT_WAIT(b, g_strcmp0(block_name_at(w, cx, 64, z), "concrete") == 0);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", cx + 0.5, 65.0, z + 0.5, 0.0, -89.0, TRUE));
+		bot_pump(b, 100);
+		command(w, "/spill 150");
+		BOT_WAIT(b, g_strcmp0(block_name_at(w, cx, 65, z), "oil_film") == 0);
+		/* it never stains concrete */
+		g_assert_cmpstr(block_name_at(w, cx, 64, z), ==, "concrete");
+		/* sawdust soaks it up and comes back oily */
+		films = films_near(w, cx, z);
+		command(w, "/give Hero sawdust 4");
+		BOT_WAIT(b, bot_count(b, ITEM("sawdust")) == 4);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", cx + 0.5, 65.0, z + 1.6, 0.0, -60.0, TRUE));
+		bot_pump(b, 100);
+		{
+			guint i;
+
+			for (i = 0; i < 9; i++)
+				if (b->inv[i].item == ITEM("sawdust"))
+					bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+		}
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+		BOT_WAIT(b, films_near(w, cx, z) < films);
+		BOT_WAIT(b, bot_count(b, ITEM("oily_sawdust")) == 1 && bot_count(b, ITEM("sawdust")) == 3);
+		/* a pressure washer cleans another one; washing soil is refused */
+		command(w, "/spill 150");
+		BOT_WAIT(b, g_strcmp0(block_name_at(w, cx, 65, z), "oil_film") == 0);
+		command(w, "/give Hero pressure_washer 1");
+		BOT_WAIT(b, bot_count(b, ITEM("pressure_washer")) == 1);
+		{
+			guint i;
+
+			for (i = 0; i < 9; i++)
+				if (b->inv[i].item == ITEM("pressure_washer"))
+					bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+		}
+		/* aimed at the middle of the floor; a couple of passes as needed */
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", cx + 0.5, 65.0, z + 2.5, 0.0, -45.0, TRUE));
+		bot_pump(b, 100);
+		{
+			guint pass;
+
+			for (pass = 0; pass < 3 && films_near(w, cx, z) > 0; pass++)
+			{
+				bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+				bot_pump(b, 200);
+			}
+		}
+		BOT_WAIT(b, films_near(w, cx, z) == 0);
+		/* each wash wore the washer */
+		{
+			guint i;
+			gboolean worn = FALSE;
+
+			for (i = 0; i < 36; i++)
+				if (b->inv[i].item == ITEM("pressure_washer") && b->inv[i].damage > 0)
+					worn = TRUE;
+			g_assert_true(worn);
+		}
+	}
+	/* 6. spills.yaml keeps the stained ground */
+	command(w, "/save");
+	{
+		g_autofree gchar *path = g_build_filename(w->dir, "spills.yaml", NULL);
+		g_autofree gchar *text = NULL;
+
+		g_assert_true(g_file_get_contents(path, &text, NULL, NULL));
+		g_assert_nonnull(strstr(text, "[ground, "));
 	}
 }
 
@@ -4316,6 +4468,7 @@ main(
 	g_test_add("/survival/progression", World, NULL, world_setup, test_progression, world_teardown);
 	g_test_add("/survival/colossus", World, NULL, world_setup, test_colossus, world_teardown);
 	g_test_add("/survival/launch", World, "fast", world_setup, test_launch, world_teardown);
+	g_test_add("/survival/spills", World, "fast", world_setup, test_spills, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

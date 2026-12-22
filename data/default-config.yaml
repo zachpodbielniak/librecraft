@@ -525,9 +525,9 @@ server:
     # true or false. Default: true.
     daylight_cycle: true
 
-    # Terrain generator for a new world: overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
-    # One of: overworld|classic|default|flat|void. Default: overworld.
-    generator: overworld
+    # Terrain generator for a new world: overworld2 (0.46: the overworld with grass by climate and open oil pools), overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
+    # One of: overworld2|overworld|classic|default|flat|void. Default: overworld2.
+    generator: overworld2
 
     # Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
     # Range -8192 to 0. Default: -256.
@@ -607,6 +607,13 @@ server:
     # Fire spreads to flammable blocks.
     # true or false. Default: true.
     fire_spreads: true
+
+  # Oil on the ground (0.46): how spills behave is in data/spills.yaml; see docs/gameplay/spills.org.
+  oil:
+
+    # Spilled crude soaks into porous ground, stains it and spreads deeper day by day; on concrete and other sealed floors it settles as a film. Off: oil stays a fluid and never touches the ground.
+    # true or false. Default: true.
+    spills: true
 
   # Threads and limits. The world is split into tick regions that run in parallel; see docs/architecture/threading.org.
   performance:

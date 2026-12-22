@@ -44,6 +44,12 @@ struct _CraftFluidHandlerInterface
 };
 
 guint
+craft_tank_get_contents(
+	CraftBlockEntity  *entity,
+	const gchar      **fluid
+);
+
+guint
 craft_fluid_handler_fill(
 	CraftFluidHandler *self,
 	const gchar       *fluid,

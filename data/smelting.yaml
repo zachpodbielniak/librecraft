@@ -61,3 +61,6 @@ fuels:
   - { item: kerosene_canister, seconds: 250 }
   - { item: heavy_oil_canister, seconds: 150 }
   - { item: bitumen, seconds: 40 }
+  # 0.46: sawdust, and the oily sawdust a spill leaves (oil burns well)
+  - { item: sawdust, seconds: 3 }
+  - { item: oily_sawdust, seconds: 20 }

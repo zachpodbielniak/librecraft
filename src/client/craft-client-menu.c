@@ -120,10 +120,11 @@ struct _CraftClientMenu
 	gint64           notice_until;
 };
 
-static const gchar *const generators[] = { "overworld", "classic", "flat", "void" };
-static const gchar *const generator_names[] = { "Overworld", "Classic", "Flat", "Void" };
+static const gchar *const generators[] = { "overworld2", "overworld", "classic", "flat", "void" };
+static const gchar *const generator_names[] = { "Overworld", "Overworld (0.45)", "Classic", "Flat", "Void" };
 static const gchar *const generator_help[] = {
-	"Continents, many biomes, vast caves and structures",
+	"Continents, many biomes, vast caves, grass by climate and open oil pools",
+	"The overworld before 0.46: one grass everywhere, oil only as seeps",
 	"The rolling hills of librecraft 0.14 and earlier",
 	"A flat world of grass on dirt: build anywhere",
 	"Nothing at all but a platform to stand on"

@@ -235,6 +235,9 @@ craft_fluids_tick(
 				drop_washed(self, region, c.x, c.y, c.z, c.old_id);
 			craft_region_block_changed(self, region, c.x, c.y, c.z, c.old_id, c.new_id);
 		}
+		/* crude came to rest or moved here: the spill rules watch it (0.46) */
+		if (c.new_id == self->fluid.oil && c.old_id != c.new_id)
+			craft_spills_watch(self, c.x, c.y, c.z);
 		c.old_state = craft_fluid_visible_state(self, c.old_id, c.old_state);
 		c.new_state = craft_fluid_visible_state(self, c.new_id, c.new_state);
 		if (c.old_id != c.new_id || c.old_state != c.new_state)
@@ -504,6 +507,10 @@ craft_fluids_pour(
 		return FALSE;
 	craft_region_apply_edits(self, region, edits, 0.0);
 	craft_fluids_wake(self, region, x, y, z);
+	/* poured crude (a bucket, a spill, a broken tank) is watched by the
+	 * spill rules (0.46) even if it never moves */
+	if (fluid == self->fluid.oil)
+		craft_spills_watch(self, x, y, z);
 	return TRUE;
 }
 
@@ -547,6 +554,8 @@ craft_fluids_chunk_arrived(
 
 	if (here == NULL)
 		return;
+	/* an open oil pool reaching into it (0.46) */
+	craft_spills_chunk_arrived(self, region, cx, cy, cz);
 	sim = craft_region_fluids(self, region);
 	for (d = 0; d < 6; d++)
 	{

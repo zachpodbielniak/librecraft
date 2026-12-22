@@ -1,0 +1,7 @@
+# Cleaning up oil spills (0.46; docs/gameplay/spills.org).
+recipes:
+  # sawdust: an absorbent, from planks
+  - { type: shapeless, ingredients: ["#planks"], result: sawdust, count: 4 }
+  - { type: shaped, pattern: ["S S", "SCS", "SSS"], key: { S: dirt, C: compost }, result: bioremediation_bed }
+  - { type: shaped, pattern: ["  P", " M ", "T  "], key: { P: pipe, M: electric_motor, T: tank }, result: pressure_washer }
+  - { type: shaped, pattern: ["III", "IVI"], key: { I: steel_ingot, V: pipe }, result: wellhead_cap }

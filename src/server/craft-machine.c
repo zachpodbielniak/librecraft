@@ -572,6 +572,33 @@ static void craft_tank_fluid_init (CraftFluidHandlerInterface *iface);
 G_DEFINE_FINAL_TYPE_WITH_CODE(CraftTank, craft_tank, CRAFT_TYPE_BLOCK_ENTITY,
                               G_IMPLEMENT_INTERFACE(CRAFT_TYPE_FLUID_HANDLER, craft_tank_fluid_init))
 
+/**
+ * craft_tank_get_contents: (skip)
+ * @entity: a block entity
+ * @fluid: (out) (optional) (transfer none): what it holds (interned), or
+ *   %NULL
+ *
+ * What a tank holds (0.46: a broken tank spills its crude).
+ *
+ * Returns: the amount in mB; 0 for an empty tank or anything else
+ */
+guint
+craft_tank_get_contents(
+	CraftBlockEntity  *entity,
+	const gchar      **fluid
+){
+	CraftTank *tank;
+
+	if (fluid != NULL)
+		*fluid = NULL;
+	if (!G_TYPE_CHECK_INSTANCE_TYPE(entity, craft_tank_get_type()))
+		return 0;
+	tank = (CraftTank *)entity;
+	if (fluid != NULL)
+		*fluid = tank->fluid;
+	return tank->fluid != NULL ? tank->amount : 0u;
+}
+
 static guint
 tank_fill(
 	CraftFluidHandler *h,

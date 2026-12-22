@@ -33,6 +33,8 @@ machines:
   - { block: electric_stove, label: "Electric stove", inputs: 3, power: electric }
   # 0.44: the endgame
   - { block: air_separator, label: "Air separation unit", inputs: 1, power: electric }
+  # 0.46: oil spills
+  - { block: bioremediation_bed, label: "Bioremediation bed", inputs: 2, power: none }
 recipes:
   # ── saltpetre: rotting plant and animal waste in a nitre bed, slowly ─
   - { machine: nitre_bed, in: { wheat: 4 }, out: saltpetre, count: 1, seconds: 90 }
@@ -172,3 +174,7 @@ recipes:
   - { machine: arc_furnace, in: { aluminium_ingot: 3, copper_ingot: 1 }, out: aluminium_alloy, count: 4, seconds: 20 }
   - { machine: machining_bench, in: { aluminium_alloy: 8, tungsten_carbide: 1 }, out: rocket_hull, count: 1, seconds: 60 }
   - { machine: machining_bench, in: { steel_ingot: 4, tungsten_carbide: 2, ember_heart: 1 }, out: turbopump, count: 1, seconds: 120 }
+  # ── 0.46: cleaning up oil spills: bacteria in compost eat the oil out of
+  # dug-up soil over a few game days; oily sawdust is fuel ─────────────
+  - { machine: bioremediation_bed, in: { contaminated_soil: 4, compost: 1 }, out: dirt, count: 4, seconds: 1200 }
+  - { machine: bioremediation_bed, in: { contaminated_soil: 2, manure: 1 }, out: dirt, count: 2, seconds: 1200 }

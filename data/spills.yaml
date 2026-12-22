@@ -1,0 +1,71 @@
+# Oil spills (0.46; docs/gameplay/spills.org).  How crude oil that gets
+# loose on the ground behaves, and what it does to the ground.
+#
+# Oil sitting on a *porous* block (grass, dirt, sand, gravel, farmland...)
+# soaks into it; the block stains, and left alone the oil goes deeper and
+# the stain darkens day by day.  Oil on a *sealed* block (concrete, asphalt,
+# steel, brick...) cannot soak in: it settles as a thin film that wipes up.
+#
+# Times are in game days (24000 ticks: 20 minutes at 20 ticks a second).
+# Amounts are mB (1000 mB is a bucket).
+
+# soak: how fast oil sinks into each porous block, mB per second (a bucket
+# on grass takes about three minutes to go in), and what
+# the block becomes once it holds `stain` mB.  Grass types stain as grass;
+# sand drinks fastest, packed clay-rich dirt slowest.
+porous:
+  grass:            { soak: 5, stained: oil_stained_grass }
+  meadow_grass:     { soak: 5, stained: oil_stained_grass }
+  dry_grass:        { soak: 6, stained: oil_stained_grass }
+  tundra_grass:     { soak: 4, stained: oil_stained_grass }
+  marsh_grass:      { soak: 2, stained: oil_stained_grass }
+  podzol:           { soak: 5, stained: oil_stained_dirt }
+  moss_block:       { soak: 5, stained: oil_stained_dirt }
+  dirt:             { soak: 4, stained: oil_stained_dirt }
+  farmland:         { soak: 6, stained: oil_stained_dirt }
+  farmland_wet:     { soak: 6, stained: oil_stained_dirt }
+  farmland_salted:  { soak: 6, stained: oil_stained_dirt }
+  sand:             { soak: 10, stained: oil_stained_sand }
+  red_sand:         { soak: 10, stained: oil_stained_sand }
+  gravel:           { soak: 12, stained: oil_stained_gravel }
+  snow:             { soak: 8, stained: oil_stained_dirt }
+  clay:             { soak: 1, stained: oil_stained_dirt }
+
+# what stained ground becomes: `soaked` after `soaked-days` with at least
+# `soaked-oil` in it, then `tar` after `tar-days` (counted from the first
+# stain).  `clean` is what it goes back to once microbes have eaten the oil
+# (only the first, stained stage recovers on its own).
+stages:
+  oil_stained_grass:  { soaked: oil_soaked_dirt, clean: dirt }
+  oil_stained_dirt:   { soaked: oil_soaked_dirt, clean: dirt }
+  oil_stained_sand:   { soaked: oil_soaked_sand, clean: sand }
+  oil_stained_gravel: { soaked: oil_soaked_dirt, clean: gravel }
+  oil_soaked_dirt:    { tar: tar_sand }
+  oil_soaked_sand:    { tar: tar_sand }
+  tar_sand:           {}
+
+# blocks oil cannot soak into: it settles on them as a film
+sealed: [concrete, concrete_slab, asphalt, steel_block, diamond_plate, stone_bricks, bricks, stone, cobblestone,
+         sandstone, glass, deepslate, granite, marble, basalt, basalt_bricks, launch_pad]
+
+stain: 100          # mB in a block that stains it
+film-max: 200       # a still puddle this thin on a sealed block settles as a film
+soaked-days: 3      # days stained (and holding soaked-oil) before it is soaked through
+soaked-oil: 400
+tar-days: 10        # days from the first stain to tar
+spread-oil: 500     # a block is saturated at this; each day what it holds over it seeps on:
+spread-down: 0.5    #   this share of the excess to the porous block under it
+spread-side: 0.06   #   and this share to each porous neighbour beside it
+decay: 0.12         # lightly stained ground (under soaked-oil) loses this share a day (bacteria)
+clean-below: 40     # a stained block under this goes back to clean ground
+kill-plants: true   # plants on stained ground (and crops) die and drop nothing
+absorb: 250         # mB one sawdust soaks up
+wash-radius: 2      # a pressure washer cleans this far around the block it hits (a 5 x 5 patch)
+
+# open oil pools in the overworld2 generator: a reservoir that reaches the
+# surface opens as a pool instead of a seep this often (by hash: pure)
+pools:
+  chance: 0.25
+  radius: [2, 4]    # the basin, blocks
+  ring: 3           # stained ground around it, blocks
+  watch-range: 64   # a pool spreads its stain only while a player is this near

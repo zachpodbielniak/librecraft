@@ -236,6 +236,31 @@ is_named(
 	return id != LRG_VOXEL_AIR && g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, id), name) == 0;
 }
 
+/**
+ * craft_nature_is_grass: (skip)
+ * @self: the server
+ * @id: a block
+ *
+ * Grass of any climate (0.46): plain grass and the meadow, dry, tundra
+ * and marsh grass the overworld2 generator lays.  Plants grow on all of
+ * them, hoes till them and animals spawn on them.
+ *
+ * Returns: whether @id is a grass block
+ */
+gboolean
+craft_nature_is_grass(
+	CraftServer *self,
+	guint16      id
+){
+	const gchar *name;
+
+	if (id == LRG_VOXEL_AIR)
+		return FALSE;
+	name = lrg_voxel_block_registry_get_name(self->registry, id);
+	return g_strcmp0(name, "grass") == 0 || g_strcmp0(name, "meadow_grass") == 0 || g_strcmp0(name, "dry_grass") == 0 ||
+	       g_strcmp0(name, "tundra_grass") == 0 || g_strcmp0(name, "marsh_grass") == 0;
+}
+
 static gboolean
 is_plant(
 	CraftServer *self,
@@ -329,10 +354,10 @@ craft_nature_can_place(
 	below = lrg_voxel_world_get_voxel(region->world, x, y - 1, z);
 	if (is_named(self, id, "sugar_cane"))
 		return is_named(self, below, "sugar_cane") || is_named(self, below, "sand") || is_named(self, below, "red_sand") ||
-		       is_named(self, below, "dirt") || is_named(self, below, "grass");
+		       is_named(self, below, "dirt") || craft_nature_is_grass(self, below);
 	if (is_named(self, id, "red_mushroom") || is_named(self, id, "brown_mushroom") || is_named(self, id, "dead_bush"))
 		return lrg_voxel_block_registry_is_collidable(self->registry, below);
-	return is_named(self, below, "grass") || is_named(self, below, "dirt") || is_named(self, below, "podzol") ||
+	return craft_nature_is_grass(self, below) || is_named(self, below, "dirt") || is_named(self, below, "podzol") ||
 	       is_named(self, below, "farmland") || is_named(self, below, "moss_block") || is_named(self, below, "mud");
 }
 
@@ -735,7 +760,7 @@ craft_nature_use_block(
 		return craft_farming_use_block(self, region, s, x, y, z, NULL);
 
 	/* a hoe tills dirt and grass with air above */
-	if (held->tool == CRAFT_TOOL_HOE && (id == self->nature.dirt || id == self->nature.grass) &&
+	if (held->tool == CRAFT_TOOL_HOE && (id == self->nature.dirt || craft_nature_is_grass(self, id)) &&
 	    (above == LRG_VOXEL_AIR || is_plant(self, above)) && self->nature.farmland != LRG_VOXEL_AIR)
 	{
 		if (above != LRG_VOXEL_AIR)

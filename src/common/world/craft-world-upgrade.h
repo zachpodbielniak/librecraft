@@ -70,8 +70,19 @@ G_BEGIN_DECLS
  *    owner, block, facing, battery, mode, computer id, pairing code and
  *    inventory by item name); a robot's computer keeps its files in
  *    computers/<id>/ like any computer (its modes in .modes there).
+ * 19. combat (0.41): players gain armour slots; stacks hold a gun's rounds
+ *    and fouling in their data word.
+ * 20. farming (0.42): animals.yaml holds bred and leashed animals.
+ * 21. claims (0.43): claims.yaml holds land claims, trust and flags.
+ * 22. progression (0.44): progression.yaml holds research, teams, stats and
+ *    the orbit record; block entities keep their owner.
+ * 23. oil spills (0.46): spills.yaml holds oil on the ground: stained
+ *    ground and its oil, oil films, watched oil cells and oil waiting to be
+ *    poured (one row each: kind, x, y, z, oil, first stained, last worked,
+ *    fed by a pool).  New worlds may use the `overworld2` generator (grass
+ *    by climate, open oil pools); old worlds keep theirs.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (22)
+#define CRAFT_WORLD_FORMAT_VERSION (23)
 
 /**
  * CraftWorldUpgradeContext:

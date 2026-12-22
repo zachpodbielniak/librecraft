@@ -620,7 +620,9 @@ is_usable_block(
 	    g_strcmp0(name, "radio") == 0 || g_strcmp0(name, "radio_relay") == 0 || g_strcmp0(name, "robot_dock") == 0)
 		return TRUE;
 	/* tools used on blocks: a hoe tills, seeds plant (the server decides) */
-	if (held != NULL && held->tool == CRAFT_TOOL_HOE && (g_strcmp0(name, "dirt") == 0 || g_strcmp0(name, "grass") == 0))
+	if (held != NULL && held->tool == CRAFT_TOOL_HOE &&
+	    (g_strcmp0(name, "dirt") == 0 || g_strcmp0(name, "grass") == 0 || g_strcmp0(name, "meadow_grass") == 0 ||
+	     g_strcmp0(name, "dry_grass") == 0 || g_strcmp0(name, "tundra_grass") == 0 || g_strcmp0(name, "marsh_grass") == 0))
 		return TRUE;
 	return held != NULL && g_strcmp0(held->name, "wheat_seeds") == 0 && g_strcmp0(name, "farmland") == 0;
 }

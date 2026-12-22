@@ -101,6 +101,21 @@ test_art(
 	g_assert_cmpuint(tiles_x, ==, 8);
 	atlas_path = g_build_filename(craft_get_data_dir(), "textures", "blocks.png", NULL);
 	g_assert_true(g_file_test(atlas_path, G_FILE_TEST_IS_REGULAR));
+	/* the grid blocks.yaml declares is the image's (0.46): a grid out of date
+	 * cuts the texture array into the wrong tiles, which bleed at seams */
+	{
+		g_autofree gchar *png = NULL;
+		gsize len = 0;
+		guint32 w;
+		guint32 h;
+
+		g_assert_true(g_file_get_contents(atlas_path, &png, &len, NULL));
+		g_assert_cmpuint(len, >, 24);
+		w = ((guint32)(guchar)png[16] << 24) | ((guint32)(guchar)png[17] << 16) | ((guint32)(guchar)png[18] << 8) | (guchar)png[19];
+		h = ((guint32)(guchar)png[20] << 24) | ((guint32)(guchar)png[21] << 16) | ((guint32)(guchar)png[22] << 8) | (guchar)png[23];
+		g_assert_cmpuint(w, ==, tiles_x * 32);
+		g_assert_cmpuint(h, ==, tiles_y * 32);
+	}
 
 	/* blocks: a tile on every face, inside the atlas */
 	for (id = 1; id < n_blocks; id++)

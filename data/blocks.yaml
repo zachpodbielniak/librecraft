@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 40
+  tiles-y: 44
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1500,3 +1500,58 @@ blocks:
     tiles: {top: 312, side: 313, bottom: 313}
     color: "#4a1c10"
     emission: 8
+  # ── 0.46: grass types and oil spills (docs/gameplay/spills.org) ─────────
+  # grass of other climates (the overworld2 generator lays them by biome)
+  - name: meadow_grass
+    tiles: {top: 323, side: 324, bottom: 1}
+    color: "#6fbf3f"
+  - name: dry_grass
+    tiles: {top: 325, side: 326, bottom: 1}
+    color: "#b8a24a"
+  - name: tundra_grass
+    tiles: {top: 327, side: 328, bottom: 1}
+    color: "#7f9a7a"
+  - name: marsh_grass
+    tiles: {top: 329, side: 330, bottom: 1}
+    color: "#3f6a34"
+  # ground stained by spilled crude (data/spills.yaml): stained, soaked through, tar
+  - name: oil_stained_grass
+    tiles: {top: 336, side: 337, bottom: 338}
+    color: "#3a3a22"
+  - name: oil_stained_dirt
+    tiles: {all: 338}
+    color: "#3b2a1c"
+  - name: oil_stained_sand
+    tiles: {all: 339}
+    color: "#9c8a5a"
+  - name: oil_stained_gravel
+    tiles: {all: 340}
+    color: "#4a4744"
+  - name: oil_soaked_dirt
+    tiles: {all: 341}
+    color: "#1e1712"
+  - name: oil_soaked_sand
+    tiles: {all: 342}
+    color: "#2a2218"
+  - name: tar_sand
+    tiles: {all: 343}
+    color: "#151210"
+    roughness: 0.4
+  # what an oil fire leaves
+  - name: scorched_earth
+    tiles: {all: 344}
+    color: "#2b2622"
+  # a thin film of oil on a sealed floor: wipes up with sawdust or a pressure washer
+  - name: oil_film
+    tiles: {all: 345}
+    color: "#2a2a30b0"
+    mode: transparent
+    collidable: false
+    light-opacity: 0
+    roughness: 0.05
+    boxes:
+      - [0, 0, 0, 16, 1, 16]
+  # turns contaminated soil back into dirt over a few days, fed compost
+  - name: bioremediation_bed
+    tiles: {top: 347, side: 338, bottom: 1}
+    color: "#4a3a22"

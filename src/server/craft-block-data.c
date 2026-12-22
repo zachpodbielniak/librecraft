@@ -543,6 +543,14 @@ craft_region_block_changed(
 		gdouble pos[3] = { x + 0.5, y + 0.5, z + 0.5 };
 
 		close_windows(region, x, y, z);
+		/* a broken tank of crude spills it (0.46): poured on the next spill pass */
+		{
+			const gchar *fluid = NULL;
+			guint amount = craft_tank_get_contents(entity, &fluid);
+
+			if (amount > 0 && fluid != NULL && (g_str_has_suffix(fluid, "_crude") || g_strcmp0(fluid, "crude_oil") == 0))
+				craft_spills_queue(self, x, y, z, amount);
+		}
 		for (i = 0; inv != NULL && i < craft_inventory_get_size(inv); i++)
 		{
 			const CraftItemStack *st = craft_inventory_get(inv, i);
@@ -788,6 +796,7 @@ craft_region_tick_blocks(
 			lrg_voxel_fluid_sim_wake_cell(craft_region_fluids(self, region), t.x, t.y, t.z);
 	}
 	craft_fluids_tick(self, region);
+	craft_spills_tick(self, region);
 
 	/* 2. electricity first: devices tick knowing what they got */
 	craft_power_region_tick(self, region);

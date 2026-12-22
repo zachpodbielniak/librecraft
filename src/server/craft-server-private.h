@@ -167,6 +167,7 @@ typedef enum
 } CraftProgressionMode;
 
 typedef struct _CraftProgress CraftProgress;
+typedef struct _CraftSpills CraftSpills;   /* craft-spills.c (0.46) */
 
 struct _CraftTickRegion
 {
@@ -191,6 +192,7 @@ struct _CraftTickRegion
 	CraftPowerGrid *power;        /* (owned) (nullable) its electricity (craft-power-grid.c) */
 	GHashTable     *belts;        /* (owned) (nullable) running belt key → (speed << 32 | last tick marked) */
 	GHashTable     *fires;        /* (owned) (nullable) block key set of its fires (craft-weather-tick.c) */
+	guint           spill_ticks;  /* ticks counted towards the next spill pass (craft-spills.c) */
 	GHashTable     *stalls;       /* (owned) block key set of trade stalls near its players (craft-trade.c) */
 	GHashTable     *stall_scans;  /* (owned) chunk key → its revision + 1 when last searched for stalls */
 };
@@ -281,6 +283,7 @@ struct _CraftServer
 	CraftRecipeBook        *recipes;      /* (owned) read-only */
 	CraftSmeltingTable     *smelting;     /* (owned) read-only */
 	CraftRecipeIndex       *recipe_index; /* (owned) the recipe book's index: game and mods (0.45) */
+	CraftSpills            *spills;       /* (owned) oil on the ground (0.46, craft-spills.c; its own lock) */
 	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
 	{
@@ -782,6 +785,51 @@ void         craft_progression_command       (CraftServer       *self,
                                               gint               argc,
                                               gchar            **argv);
 void         craft_progression_save          (CraftServer       *self);
+/* craft-spills.c (0.46): oil on the ground */
+gboolean     craft_spills_init               (CraftServer       *self,
+                                              GError           **error);
+void         craft_spills_free               (CraftServer       *self);
+gboolean     craft_spills_load               (CraftServer       *self,
+                                              GError           **error);
+void         craft_spills_save               (CraftServer       *self);
+void         craft_spills_tick               (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_spills_watch              (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_spills_queue              (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint              amount);
+void         craft_spills_chunk_arrived      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               cx,
+                                              gint               cy,
+                                              gint               cz);
+gboolean     craft_spills_burnt              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_spills_use_item           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_spills_command            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              amount);
+gboolean     craft_spills_is_porous          (CraftServer       *self,
+                                              guint16            id);
+guint        craft_spills_stage_of           (CraftServer       *self,
+                                              guint16            id);
+guint        craft_spills_count              (CraftServer       *self,
+                                              gboolean           ground);
+guint        craft_spills_ground_oil         (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 gboolean     craft_progression_load          (CraftServer       *self,
                                               gboolean           fresh,
                                               GError           **error);
@@ -966,6 +1014,8 @@ gboolean     craft_nature_can_place          (CraftServer       *self,
                                               gint               x,
                                               gint               y,
                                               gint               z,
+                                              guint16            id);
+gboolean     craft_nature_is_grass           (CraftServer       *self,
                                               guint16            id);
 void         craft_nature_support            (CraftServer       *self,
                                               CraftTickRegion   *region,

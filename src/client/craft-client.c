@@ -58,6 +58,8 @@ typedef struct
 	gboolean fluid;   /* a waterlogged cell's fluid (CELL_FLUIDS), not the block */
 } CraftHeldChange;
 
+static void flush_pending_commands (CraftClient *self);
+
 static void
 decoded_chunk_free(
 	CraftDecodedChunk *d
@@ -1064,7 +1066,6 @@ handle_welcome(
 	g_autofree gchar *motd = NULL;
 	g_autoptr(GError) error = NULL;
 	gboolean crispy = FALSE;
-	guint i;
 
 	g_variant_lookup(body, "player-id", "u", &self->player_id);
 	g_variant_lookup(body, "min-y", "i", &self->min_y);
@@ -1158,10 +1159,37 @@ handle_welcome(
 	set_status(self, CRAFT_CLIENT_PLAYING, "");
 	if (motd != NULL && self->integrated == NULL)
 		craft_client_add_chat(self, motd);
-	for (i = 0; i < self->pending_commands->len; i++)
-		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
-		                                          (const gchar *)g_ptr_array_index(self->pending_commands, i)));
-	g_ptr_array_set_size(self->pending_commands, 0);
+	flush_pending_commands(self);
+}
+
+/*
+ * flush_pending_commands:
+ *
+ * Sends the queued --exec lines in order.  A line `/sleep SECONDS` (0.46)
+ * is the client's own: it holds the rest back that long (seconds of
+ * playing), so a scripted run can let the world move between commands.
+ */
+static void
+flush_pending_commands(
+	CraftClient *self
+){
+	guint sent = 0;
+
+	if (GetTime() < self->pending_resume)
+		return;
+	while (sent < self->pending_commands->len)
+	{
+		const gchar *line = g_ptr_array_index(self->pending_commands, sent);
+
+		sent++;
+		if (g_str_has_prefix(line, "/sleep "))
+		{
+			self->pending_resume = GetTime() + CLAMP(g_ascii_strtod(line + 7, NULL), 0.0, 600.0);
+			break;
+		}
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	}
+	g_ptr_array_remove_range(self->pending_commands, 0, sent);
 }
 
 /*
@@ -2614,6 +2642,9 @@ craft_client_run(
 			craft_client_update_player(self, dt);
 			CRAFT_PROF_END(self, CRAFT_PROF_PLAYER);
 			self->frames_playing++;
+			/* --exec lines held back by a /sleep */
+			if (self->pending_commands->len > 0)
+				flush_pending_commands(self);
 		}
 		craft_client_audio_update(self, dt);
 		self->shake = MAX(0.0, self->shake - dt);

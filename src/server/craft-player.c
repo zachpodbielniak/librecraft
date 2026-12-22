@@ -1895,7 +1895,7 @@ craft_player_handle(
 			const CraftItemDef *def = held_def(self, s);
 
 			if (craft_vehicles_use_item(self, region, s) || craft_robots_use_item(self, region, s) ||
-			    use_bucket(self, region, s) || use_prospector(self, region, s))
+			    use_bucket(self, region, s) || use_prospector(self, region, s) || craft_spills_use_item(self, region, s))
 				return TRUE;
 			/* a cleaning kit cleans the guns in the hotbar (0.41) */
 			if (def != NULL && g_strcmp0(def->name, "cleaning_kit") == 0 && craft_combat_clean(self, s))

@@ -397,7 +397,8 @@ craft_weather_fire_tick(
 	if (age >= FIRE_AGE_OUT)
 	{
 		put_out(self, region, x, y, z);
-		if (flammable(self, below) && g_random_double() < FIRE_BURN_AWAY)
+		/* burnt oil and stained ground (0.46) leave scorched earth, not a hole */
+		if (flammable(self, below) && !craft_spills_burnt(self, region, x, y - 1, z) && g_random_double() < FIRE_BURN_AWAY)
 			set_block(self, region, x, y - 1, z, LRG_VOXEL_AIR, 0);
 		return TRUE;
 	}

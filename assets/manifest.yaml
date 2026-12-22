@@ -13,6 +13,47 @@
 # job and a prompt.
 
 pixellab:
+  - name: grass-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 914c067a-2cbb-4bbb-8347-6e26911faffc
+    date: 2026-12-22
+    cost: 10 generations
+    prompt: >-
+      Seamless square voxel block face textures, soft chunky pixel art, bright
+      and low noise: fresh grass top and side, meadow, dry savanna, tundra and
+      marsh grass tops and sides, bare patches, clover, lime grass, snowy and
+      trampled grass
+    sources: assets/src/blocks/grass/tile_{0..15}.png
+    shipped: >-
+      data/textures/blocks.png tiles 320-335 (0.46: meadow, dry, tundra and
+      marsh grass); tiles 0 and 2 also replace the old grass top and side
+      (terrain tiles 2 and 3).  The side tiles' top rows (background between
+      the blade tips) were filled from their top tiles by hand, and the plain
+      and meadow grass were darkened by channel (to an average of about 70,
+      135, 40: brighter than the old grass, not neon under the vivid palette).
+
+  - name: spill-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 125c1cf7-9e0c-4089-8fbb-2b59965d0d99
+    date: 2026-12-22
+    cost: 10 generations
+    prompt: >-
+      realistic crude oil contamination: oil-stained grass top and side,
+      stained dirt, sand and gravel, oil-soaked dirt and sand, tar sand,
+      scorched earth, oil film on concrete, contaminated soil, a
+      bioremediation bed, oil sheen on water, a crude pool, oily sawdust, a
+      stained concrete floor
+    sources: assets/src/blocks/spills/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 336-351 (0.46)
+
+  - name: spill-icons
+    tool: create_1_direction_object (32 px, sidescroller, 64-candidate pack, per-item descriptions)
+    job: 053493b0-0ab6-4b21-96ea-445caf6192ec
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/items/frame_{308..312}.png (candidates 0-4)
+    shipped: data/textures/items.png icons 308-312 (contaminated soil, sawdust, oily sawdust, pressure washer, wellhead cap; 0.46)
+
   - name: block-tiles-terrain
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: 3bca2337-28fd-4690-89fa-6f4fbabca064

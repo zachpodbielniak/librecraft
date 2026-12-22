@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.45.0
+#+version: 0.46.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -232,7 +232,7 @@ The world a dedicated server plays, and defaults for new worlds. Height limits a
 - =server.world.directory= (string, default =world=, restart) :: World save directory, relative to the server's working directory.
 - =server.world.seed= (string, default =""=) :: Seed for a new world: a number, or any text (hashed). Empty picks a random seed.
 - =server.world.daylight_cycle= (boolean, default =true=) :: The time of day moves on (a day is 20 minutes). Off holds it where it is, for building or screenshots; /time set still changes it.
-- =server.world.generator= (choice: overworld|classic|default|flat|void, default =overworld=) :: Terrain generator for a new world: overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
+- =server.world.generator= (choice: overworld2|overworld|classic|default|flat|void, default =overworld2=) :: Terrain generator for a new world: overworld2 (0.46: the overworld with grass by climate and open oil pools), overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
 - =server.world.min_y= (integer, -8192 to 0, default =-256=) :: Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
 - =server.world.max_y= (integer, 31 to 8191, default =511=) :: Highest block of a new world. Rounded up to one below a multiple of 32.
 - =server.world.sea_level= (integer, -8192 to 8191, default =64=) :: Water surface height for the classic generator (the overworld's is in data/worldgen/overworld.yaml).
@@ -257,6 +257,12 @@ Rules of play. Worlds keep their own values once created; these are the defaults
 - =server.gameplay.day_length= (integer, 60 to 86400, default =1200=) :: Seconds in one full day and night.
 - =server.gameplay.explosions_break_blocks= (boolean, default =true=) :: Explosions destroy terrain (structural collapse follows).
 - =server.gameplay.fire_spreads= (boolean, default =true=) :: Fire spreads to flammable blocks.
+
+** =server.oil=
+
+Oil on the ground (0.46): how spills behave is in data/spills.yaml; see docs/gameplay/spills.org.
+
+- =server.oil.spills= (boolean, default =true=) :: Spilled crude soaks into porous ground, stains it and spreads deeper day by day; on concrete and other sealed floors it settles as a film. Off: oil stays a fluid and never touches the ground.
 
 ** =server.performance=
 

@@ -27,7 +27,12 @@ Everything is a pure function of the recipe, the seed and the coordinates: rando
 #+begin_src sh
 make worldmap
 build/release/craft-worldmap --seed librecraft --scale 24 -o map.ppm && magick map.ppm map.png
+build/release/craft-worldmap --seed librecraft --pools          # the open oil pools (0.46)
+build/release/craft-worldmap --kind overworld --seed librecraft  # the generator before 0.46
 #+end_src
+
+** overworld2 (0.46)
+New worlds use =overworld2=: the same terrain, made from =data/worldgen/overworld2.yaml= (the overworld's recipe with grass by climate: meadow grass on plains and flower fields, tundra grass in the taiga, dry grass on the savanna, marsh grass in swamps and jungles), plus *open oil pools*.  A seeping reservoir above the sea opens as a pool one time in four (=craft_oil_reservoir_pool()=, a hash of the seed and the reservoir's centre): a basin of crude source cells level with the ground over oil-soaked dirt, a rim of tar sand and a ring of stained ground with dead bushes.  Pools reach across oil cells, so each chunk asks the reservoirs of the cells around it.  Worlds made with =overworld= keep it (an old world's terrain never changes); see [[file:../gameplay/spills.org][grass and oil spills]].
 
 [[file:../images/m9-worldmap.png]]
 

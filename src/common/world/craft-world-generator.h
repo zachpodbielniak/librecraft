@@ -90,6 +90,13 @@ craft_world_seed_from_string(
 	const gchar *text
 );
 
+gboolean
+craft_world_generator_pool(
+	CraftWorldGenerator     *self,
+	const CraftOilReservoir *r,
+	gint                    *radius
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_WORLD_GENERATOR_H */

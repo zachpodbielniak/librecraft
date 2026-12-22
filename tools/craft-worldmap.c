@@ -17,6 +17,8 @@
 #include <string.h>
 
 static gchar   *opt_seed = NULL;
+static gchar   *opt_kind = NULL;
+static gboolean opt_pools = FALSE;
 static gint     opt_size = 384;
 static gint     opt_scale = 16;
 static gint     opt_x = 0;
@@ -26,6 +28,8 @@ static gboolean opt_license = FALSE;
 
 static const GOptionEntry entries[] = {
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (a number or any text; default librecraft)", "SEED" },
+	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld2 (default) or overworld", "KIND" },
+	{ "pools", 0, 0, G_OPTION_ARG_NONE, &opt_pools, "List the open oil pools in the mapped area (overworld2) and exit", NULL },
 	{ "size", 'n', 0, G_OPTION_ARG_INT, &opt_size, "Image width and height in pixels (default 384)", "PX" },
 	{ "scale", 'k', 0, G_OPTION_ARG_INT, &opt_scale, "Blocks per pixel (default 16)", "BLOCKS" },
 	{ "x", 'x', 0, G_OPTION_ARG_INT, &opt_x, "Block X at the centre (default 0)", "X" },
@@ -92,7 +96,8 @@ main(
 	g_option_context_set_description(ctx,
 	                                 "Examples:\n"
 	                                 "  craft-worldmap --seed librecraft -o map.ppm && magick map.ppm map.png\n"
-	                                 "  craft-worldmap --seed 42 --size 512 --scale 32 -x 4000 -z -2000\n\n"
+	                                 "  craft-worldmap --seed 42 --size 512 --scale 32 -x 4000 -z -2000\n"
+	                                 "  craft-worldmap --seed librecraft --pools     # where the oil pools are\n\n"
 	                                 "License: AGPL-3.0-or-later (see --license)");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
 	{
@@ -114,12 +119,44 @@ main(
 		g_printerr("craft-worldmap: %s\n", error->message);
 		return 1;
 	}
-	gen = craft_world_generator_new(reg, "overworld", craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft"),
+	gen = craft_world_generator_new(reg, opt_kind != NULL ? opt_kind : "overworld2", craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft"),
 	                                -256, 511, &error);
 	if (gen == NULL)
 	{
 		g_printerr("craft-worldmap: %s\n", error->message);
 		return 1;
+	}
+
+	/* --pools (0.46): the open oil pools in the area, then exit */
+	if (opt_pools)
+	{
+		guint32 seed = craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft");
+		gint half = opt_size * opt_scale / 2;
+		gint cx;
+		gint cz;
+
+		for (cz = (opt_z - half) / CRAFT_OIL_CELL - 1; cz <= (opt_z + half) / CRAFT_OIL_CELL + 1; cz++)
+			for (cx = (opt_x - half) / CRAFT_OIL_CELL - 1; cx <= (opt_x + half) / CRAFT_OIL_CELL + 1; cx++)
+			{
+				CraftOilReservoir r;
+				gint radius = 0;
+				gint top;
+
+				if (!craft_oil_reservoir_in_cell(seed, cx, cz, -256, &r) || !craft_world_generator_pool(gen, &r, &radius))
+					continue;
+				top = craft_world_generator_surface_height(gen, r.center[0], r.center[2]);
+				/* what the centre really holds once everything is generated
+				 * (a structure may sit on it) */
+				{
+					g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), r.center[0] >> 5, top >> 5,
+					                                                          r.center[2] >> 5);
+					guint16 id = lrg_voxel_chunk_get(c, (guint)(r.center[0] & 31), (guint)(top & 31), (guint)(r.center[2] & 31));
+
+					g_print("pool at %d %d %d, radius %d, in %s: %s\n", r.center[0], top, r.center[2], radius,
+					        craft_world_generator_biome_at(gen, r.center[0], r.center[2]), lrg_voxel_block_registry_get_name(reg, id));
+				}
+			}
+		return 0;
 	}
 
 	/* sample, colour by biome, darken low ground and brighten high */

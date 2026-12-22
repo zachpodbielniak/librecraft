@@ -408,6 +408,7 @@ struct _CraftClient
 	gchar                  *pending_book_item;  /* (owned) (nullable) --show-recipes */
 	gchar                  *pending_book_query; /* (owned) (nullable) --recipe-search */
 	gchar                 **pending_track;      /* (owned) (nullable) --track */
+	gdouble                 pending_resume;     /* GetTime() the queued --exec lines go on at (/sleep, 0.46) */
 	gdouble                 track_toast_until;
 	guint                   claim_here;      /* the claim the player stands in, 0: none */
 	gchar                  *claim_toast;     /* (owned) (nullable) what the toast says */

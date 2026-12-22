@@ -345,3 +345,9 @@ items:
   - { name: liquid_oxygen_canister, kind: material, color: "#aed6f1", icon: 305 }
   - { name: ember_heart, kind: material, stack: 1, color: "#e74c3c", icon: 306 }
   - { name: cinder_effigy, kind: material, stack: 1, color: "#d35400", icon: 307 }
+  # 0.46: oil spills
+  - { name: contaminated_soil, kind: material, color: "#3b2a1c", icon: 308 }
+  - { name: sawdust, kind: material, color: "#e0c98a", icon: 309 }
+  - { name: oily_sawdust, kind: material, color: "#4a3a22", icon: 310 }
+  - { name: pressure_washer, kind: material, stack: 1, durability: 200, color: "#f1c40f", icon: 311 }
+  - { name: wellhead_cap, kind: material, stack: 8, color: "#c0392b", icon: 312 }

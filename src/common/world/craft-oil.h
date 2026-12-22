@@ -89,6 +89,21 @@ craft_oil_reservoir_in_cell(
 	CraftOilReservoir *out
 );
 
+/**
+ * CRAFT_OIL_POOL_RING:
+ *
+ * Blocks of stained ground around an open oil pool's basin (0.46): a
+ * tar rim one block wide, then stained ground.
+ */
+#define CRAFT_OIL_POOL_RING (3)
+
+gboolean
+craft_oil_reservoir_pool(
+	guint32                  seed,
+	const CraftOilReservoir *r,
+	gint                    *radius
+);
+
 gboolean
 craft_oil_reservoir_contains(
 	const CraftOilReservoir *self,

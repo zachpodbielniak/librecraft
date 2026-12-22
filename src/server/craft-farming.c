@@ -756,7 +756,7 @@ craft_farming_can_plant(
 	below = lrg_voxel_world_get_voxel(region->world, x, y - 1, z);
 	if (crop->farmland)
 		return below == self->nature.farmland;
-	return below == self->nature.grass || below == self->nature.dirt || below == self->nature.farmland;
+	return craft_nature_is_grass(self, below) || below == self->nature.dirt || below == self->nature.farmland;
 }
 
 /**
@@ -902,7 +902,7 @@ craft_farming_till(
 	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	above = lrg_voxel_world_get_voxel(region->world, x, y + 1, z);
 	/* only air or a plant (grass, a flower) may be on it: nothing else is cleared */
-	if ((id != self->nature.dirt && id != self->nature.grass) || self->nature.farmland == LRG_VOXEL_AIR ||
+	if ((id != self->nature.dirt && !craft_nature_is_grass(self, id)) || self->nature.farmland == LRG_VOXEL_AIR ||
 	    (above != LRG_VOXEL_AIR && lrg_voxel_block_registry_get_shape(self->registry, above) != LRG_VOXEL_SHAPE_CROSS))
 		return FALSE;
 	if (above != LRG_VOXEL_AIR)

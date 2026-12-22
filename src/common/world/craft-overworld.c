@@ -400,6 +400,11 @@ lookup_blocks(
 	LOOK(b_snow, "snow");
 	LOOK(b_dirt, "dirt");
 	LOOK(b_grass, "grass");
+	/* the grass of other climates (0.46): absent in an old registry is fine */
+	self->b_grass_types[0] = lrg_voxel_block_registry_lookup(r, "meadow_grass");
+	self->b_grass_types[1] = lrg_voxel_block_registry_lookup(r, "dry_grass");
+	self->b_grass_types[2] = lrg_voxel_block_registry_lookup(r, "tundra_grass");
+	self->b_grass_types[3] = lrg_voxel_block_registry_lookup(r, "marsh_grass");
 	LOOK(b_sand, "sand");
 	LOOK(b_red_sand, "red_sand");
 	LOOK(b_gravel, "gravel");
@@ -2042,6 +2047,20 @@ grow_tree(
 	}
 }
 
+/* grass of another climate (0.46): trees and plants grow on it as on grass */
+static gboolean
+ow_is_grass_type(
+	CraftOverworld *self,
+	guint16         id
+){
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(self->b_grass_types); i++)
+		if (id != LRG_VOXEL_AIR && id == self->b_grass_types[i])
+			return TRUE;
+	return FALSE;
+}
+
 /* the block a tree of this kind needs under it */
 static gboolean
 tree_ground_ok(
@@ -2052,7 +2071,7 @@ tree_ground_ok(
 	if (kind == OW_TREE_CACTUS)
 		return b->surface == self->b_sand || b->surface == self->b_red_sand;
 	return b->surface == self->b_grass || b->surface == self->b_podzol || b->surface == self->b_snow ||
-	       b->surface == self->b_moss || b->surface == self->b_dirt;
+	       b->surface == self->b_moss || b->surface == self->b_dirt || ow_is_grass_type(self, b->surface);
 }
 
 static void

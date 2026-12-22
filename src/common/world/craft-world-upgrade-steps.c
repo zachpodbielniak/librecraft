@@ -971,6 +971,28 @@ upgrade_21_to_22(
 	                                 "mode: off\nsatellites: 0\nresearch: {}\nteams: {}\nstats: {}\n", -1, error);
 }
 
+/*
+ * upgrade_22_to_23:
+ *
+ * Format 23 (0.46) adds spills.yaml: oil on the ground (stained ground,
+ * films, watched oil cells; docs/gameplay/spills.org).  A world made before
+ * has none.  Its generator kind is kept: an `overworld` world never gets
+ * the new grass or oil pools, which belong to `overworld2`.
+ */
+static gboolean
+upgrade_22_to_23(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "spills.yaml", NULL);
+
+	(void)user_data;
+	if (g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	return g_file_set_contents(path, "# Oil spills: written by the 0.46 upgrade (the world had none).\ncells: []\n", -1, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1024,4 +1046,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_20_to_21, NULL, NULL);
 	craft_world_upgrader_add_step(self, 21, "research (progression.yaml, off for this world) and owners of machines",
 	                              upgrade_21_to_22, NULL, NULL);
+	craft_world_upgrader_add_step(self, 22, "add spills.yaml for oil on the ground",
+	                              upgrade_22_to_23, NULL, NULL);
 }

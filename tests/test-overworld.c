@@ -307,6 +307,94 @@ test_speed(
 	g_assert_cmpfloat(ms, <, 60.0);
 }
 
+/* overworld2 (0.46): open oil pools, the same every time, and grass by climate */
+static void
+test_overworld2(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftWorldGenerator) g2 = craft_world_generator_new(f->reg, "overworld2", 1234, -256, 511, &error);
+	g_autoptr(CraftWorldGenerator) again = craft_world_generator_new(f->reg, "overworld2", 1234, -256, 511, &error);
+	guint16 oil = lrg_voxel_block_registry_lookup(f->reg, "crude_oil");
+	guint16 tar = lrg_voxel_block_registry_lookup(f->reg, "tar_sand");
+	guint16 seep = lrg_voxel_block_registry_lookup(f->reg, "oil_seep");
+	g_autoptr(GHashTable) grasses = g_hash_table_new(g_direct_hash, g_direct_equal);
+	CraftOilReservoir r;
+	gint radius = 0;
+	gint found = 0;
+	gint cx;
+	gint cz;
+	gint i;
+	gint k;
+
+	(void)data;
+	g_assert_no_error(error);
+	g_assert_cmpstr(craft_world_generator_get_kind(g2), ==, "overworld2");
+	/* 1. a pool: the first seeping reservoir the hash opens */
+	for (cz = -12; cz <= 12 && !found; cz++)
+		for (cx = -12; cx <= 12 && !found; cx++)
+			if (craft_oil_reservoir_in_cell(1234, cx, cz, -256, &r) && craft_world_generator_pool(g2, &r, &radius))
+				found = 1;
+	g_assert_true(found);
+	g_assert_cmpint(radius, >=, 2);
+	g_assert_cmpint(radius, <=, 4);
+	{
+		gint top = craft_world_generator_surface_height(g2, r.center[0], r.center[2]);
+		gint ccx = r.center[0] >> 5;
+		gint ccy = top >> 5;
+		gint ccz = r.center[2] >> 5;
+		g_autoptr(LrgVoxelChunk) a = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(g2), ccx, ccy, ccz);
+		g_autoptr(LrgVoxelChunk) b = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(again), ccx, ccy, ccz);
+		g_autoptr(LrgVoxelChunk) old = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(f->gen), ccx, ccy, ccz);
+		gint lx = r.center[0] - ccx * 32;
+		gint ly = top - ccy * 32;
+		gint lz = r.center[2] - ccz * 32;
+		guint tars = 0;
+		guint16 state;
+
+		/* pure: two generators agree */
+		g_assert_cmpuint(lrg_voxel_chunk_checksum(a), ==, lrg_voxel_chunk_checksum(b));
+		/* crude at the centre, a source (a pool that fills from below) */
+		g_assert_cmpuint(lrg_voxel_chunk_get(a, (guint)lx, (guint)ly, (guint)lz), ==, oil);
+		state = lrg_voxel_chunk_get_state(a, (guint)lx, (guint)ly, (guint)lz);
+		g_assert_true(lrg_voxel_fluid_state_is_source(state));
+		/* a tar rim around it (in this chunk's part of the ring) */
+		for (k = 0; k < 32; k++)
+			for (i = 0; i < 32; i++)
+			{
+				gint y;
+
+				for (y = MAX(0, ly - 4); y < MIN(32, ly + 4); y++)
+					if (lrg_voxel_chunk_get(a, (guint)i, (guint)y, (guint)k) == tar)
+						tars++;
+			}
+		g_assert_cmpuint(tars, >, 0);
+		/* the old overworld has no pool there (a seep at most) */
+		g_assert_true(lrg_voxel_chunk_get(old, (guint)lx, (guint)ly, (guint)lz) != oil);
+		(void)seep;
+	}
+	/* 2. grass by climate: a coarse sample of surfaces finds the new kinds */
+	g_hash_table_add(grasses, GUINT_TO_POINTER((guint)lrg_voxel_block_registry_lookup(f->reg, "meadow_grass")));
+	g_hash_table_add(grasses, GUINT_TO_POINTER((guint)lrg_voxel_block_registry_lookup(f->reg, "dry_grass")));
+	g_hash_table_add(grasses, GUINT_TO_POINTER((guint)lrg_voxel_block_registry_lookup(f->reg, "tundra_grass")));
+	g_hash_table_add(grasses, GUINT_TO_POINTER((guint)lrg_voxel_block_registry_lookup(f->reg, "marsh_grass")));
+	found = 0;
+	for (k = -6; k <= 6 && found < 2; k++)
+		for (i = -6; i <= 6 && found < 2; i++)
+		{
+			gint x = i * 600 + 7;
+			gint z = k * 600 + 7;
+			gint top = craft_world_generator_surface_height(g2, x, z);
+			g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(g2), x >> 5, top >> 5, z >> 5);
+			guint16 id = lrg_voxel_chunk_get(c, (guint)(x & 31), (guint)(top & 31), (guint)(z & 31));
+
+			if (g_hash_table_contains(grasses, GUINT_TO_POINTER((guint)id)))
+				found++;
+		}
+	g_assert_cmpint(found, >=, 1);
+}
+
 int
 main(
 	int    argc,
@@ -320,5 +408,6 @@ main(
 	g_test_add("/overworld/surface", Fixture, NULL, fixture_setup, test_surface, fixture_teardown);
 	g_test_add("/overworld/structures", Fixture, NULL, fixture_setup, test_structures, fixture_teardown);
 	g_test_add("/overworld/speed", Fixture, NULL, fixture_setup, test_speed, fixture_teardown);
+	g_test_add("/overworld/overworld2", Fixture, NULL, fixture_setup, test_overworld2, fixture_teardown);
 	return g_test_run();
 }

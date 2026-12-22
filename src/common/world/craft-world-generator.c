@@ -22,6 +22,7 @@
 #include "librecraft.h"
 #include "craft-overworld-private.h"
 
+#include <math.h>
 #include <string.h>
 
 struct _CraftWorldGenerator
@@ -42,6 +43,21 @@ struct _CraftWorldGenerator
 	guint16                 deepslate;
 	guint16                 crude_oil;
 	guint16                 oil_seep;
+
+	/* open oil pools (0.46, overworld2 only) and what they stain */
+	gboolean                pools;
+	guint16                 tar_sand;
+	guint16                 soaked_dirt;
+	guint16                 stained_grass;
+	guint16                 stained_dirt;
+	guint16                 stained_sand;
+	guint16                 stained_gravel;
+	guint16                 dead_bush;
+	GHashTable             *grassy;   /* block ids that stain as grass */
+	GHashTable             *earthy;   /* dirt-like ids that stain as dirt */
+	guint16                 sand;
+	guint16                 red_sand;
+	guint16                 gravel;
 };
 
 G_DEFINE_FINAL_TYPE(CraftWorldGenerator, craft_world_generator, LRG_TYPE_VOXEL_GENERATOR)
@@ -123,6 +139,153 @@ post_process(
 	}
 }
 
+/**
+ * craft_world_generator_pool:
+ * @self: a generator
+ * @r: a reservoir
+ * @radius: (out) (optional): the pool's basin radius
+ *
+ * Whether @r opens as an oil pool in this world (0.46): the generator
+ * opens pools (overworld2), the reservoir's hash says so
+ * (craft_oil_reservoir_pool()), its centre is above the sea, and the ground
+ * over the basin is level (within a block), so no oil hangs off a slope.
+ * Pure: a function of the seed and the terrain.
+ *
+ * Returns: %TRUE when there is a pool
+ */
+gboolean
+craft_world_generator_pool(
+	CraftWorldGenerator     *self,
+	const CraftOilReservoir *r,
+	gint                    *radius
+){
+	guint32 seed;
+	gint rad = 0;
+	gint level;
+	gint dx;
+	gint dz;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	g_return_val_if_fail(r != NULL, FALSE);
+	seed = lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self));
+	if (!self->pools || self->tar_sand == 0 || !craft_oil_reservoir_pool(seed, r, &rad))
+		return FALSE;
+	level = craft_world_generator_surface_height(self, r->center[0], r->center[2]);
+	if (level <= craft_world_generator_get_sea_level(self))
+		return FALSE;
+	for (dz = -rad - 1; dz <= rad + 1; dz++)
+		for (dx = -rad - 1; dx <= rad + 1; dx++)
+			if (dx * dx + dz * dz <= (rad + 1) * (rad + 1) &&
+			    ABS(craft_world_generator_surface_height(self, r->center[0] + dx, r->center[2] + dz) - level) > 1)
+				return FALSE;
+	if (radius != NULL)
+		*radius = rad;
+	return TRUE;
+}
+
+/*
+ * place_pool:
+ *
+ * An open oil pool (0.46, overworld2) over a seeping reservoir, drawn by
+ * every chunk it touches (each writes only its own cells): a basin of
+ * crude source cells level with the ground at the centre, oil-soaked dirt
+ * under it, a rim of tar and a ring of stained ground with its plants
+ * dead.  Everything is a pure function of the seed and the reservoir.
+ */
+static void
+place_pool(
+	CraftWorldGenerator     *self,
+	const CraftOilReservoir *r,
+	gint                     radius,
+	gint                     x0,
+	gint                     y0,
+	gint                     z0,
+	LrgVoxelChunk           *chunk
+){
+	guint32 seed = lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self));
+	gint outer = radius + 1 + CRAFT_OIL_POOL_RING;
+	gint level = craft_world_generator_surface_height(self, r->center[0], r->center[2]);
+	gint x;
+	gint z;
+
+	/* nothing of it in this chunk's columns or rows */
+	if (r->center[0] + outer < x0 || r->center[0] - outer >= x0 + CRAFT_CHUNK_SIZE ||
+	    r->center[2] + outer < z0 || r->center[2] - outer >= z0 + CRAFT_CHUNK_SIZE ||
+	    level + 4 < y0 || level - 3 - 8 >= y0 + CRAFT_CHUNK_SIZE)
+		return;
+	for (z = MAX(z0, r->center[2] - outer); z < MIN(z0 + CRAFT_CHUNK_SIZE, r->center[2] + outer + 1); z++)
+		for (x = MAX(x0, r->center[0] - outer); x < MIN(x0 + CRAFT_CHUNK_SIZE, r->center[0] + outer + 1); x++)
+		{
+			gdouble d = sqrt((gdouble)((x - r->center[0]) * (x - r->center[0]) + (z - r->center[2]) * (z - r->center[2])));
+			/* a ragged edge: up to half a block either way */
+			gdouble jag = ((lrg_voxel_hash3(x, 0x0902, z, seed) & 0xffu) / 255.0 - 0.5);
+			gint top = craft_world_generator_surface_height(self, x, z);
+			gint y;
+
+			if (d + jag <= (gdouble)radius)
+			{
+				/* the basin: crude down to two blocks at the middle, soaked
+				 * dirt under it, open air above the oil */
+				gint depth = (d + jag <= radius - 1.5) ? 2 : 1;
+
+				for (y = level - depth - 1; y <= MAX(top, level) + 2; y++)
+				{
+					guint16 id;
+					guint16 state = 0;
+
+					if (y < y0 || y >= y0 + CRAFT_CHUNK_SIZE || y < self->min_y + BEDROCK_ROWS || y > self->max_y)
+						continue;
+					if (y == level - depth - 1)
+						id = self->soaked_dirt;
+					else if (y <= level)
+					{
+						id = self->crude_oil;
+						/* a source: the reservoir keeps it full until capped */
+						state = lrg_voxel_fluid_state_new(LRG_VOXEL_FLUID_FULL, LRG_VOXEL_FLUID_FLOW_NONE, TRUE);
+					}
+					else
+						id = LRG_VOXEL_AIR;
+					if (id != LRG_VOXEL_AIR || y > level)
+						lrg_voxel_chunk_set_full(chunk, (guint)(x - x0), (guint)(y - y0), (guint)(z - z0), id, state);
+				}
+				continue;
+			}
+			if (d + jag > (gdouble)outer)
+				continue;
+			if (top < y0 || top >= y0 + CRAFT_CHUNK_SIZE)
+				continue;
+			/* the rim: tar; then the ring of stained ground */
+			{
+				guint16 here = lrg_voxel_chunk_get(chunk, (guint)(x - x0), (guint)(top - y0), (guint)(z - z0));
+				guint16 to = LRG_VOXEL_AIR;
+
+				if (d + jag <= radius + 1.0)
+					to = self->tar_sand;
+				else if (g_hash_table_contains(self->grassy, GUINT_TO_POINTER((guint)here)))
+					to = self->stained_grass;
+				else if (g_hash_table_contains(self->earthy, GUINT_TO_POINTER((guint)here)))
+					to = self->stained_dirt;
+				else if (here == self->sand || here == self->red_sand)
+					to = self->stained_sand;
+				else if (here == self->gravel)
+					to = self->stained_gravel;
+				/* the far edge of the ring is patchy */
+				if (to == LRG_VOXEL_AIR || (d + jag > outer - 1.0 && (lrg_voxel_hash3(x, top, z, seed ^ 0x51u) & 3u) == 0))
+					continue;
+				lrg_voxel_chunk_set(chunk, (guint)(x - x0), (guint)(top - y0), (guint)(z - z0), to);
+				/* what grew there is dead: a dead bush here and there */
+				if (top + 1 < y0 + CRAFT_CHUNK_SIZE)
+				{
+					guint16 above = lrg_voxel_chunk_get(chunk, (guint)(x - x0), (guint)(top + 1 - y0), (guint)(z - z0));
+
+					if (above != LRG_VOXEL_AIR && above != self->crude_oil)
+						lrg_voxel_chunk_set(chunk, (guint)(x - x0), (guint)(top + 1 - y0), (guint)(z - z0),
+						                    ((lrg_voxel_hash3(x, top + 1, z, seed) & 3u) == 0) ? self->dead_bush : LRG_VOXEL_AIR);
+				}
+			}
+		}
+}
+
 /*
  * place_oil:
  *
@@ -151,6 +314,24 @@ place_oil(
 	/* a chunk lies in one cell (128 is a multiple of 32) */
 	cell_x = (x0 >= 0) ? x0 / CRAFT_OIL_CELL : -((-x0 - 1) / CRAFT_OIL_CELL) - 1;
 	cell_z = (z0 >= 0) ? z0 / CRAFT_OIL_CELL : -((-z0 - 1) / CRAFT_OIL_CELL) - 1;
+	/* overworld2's oil pools (0.46): a pool near its cell's edge reaches
+	 * into chunks of the next cell, so the cells around are asked too */
+	if (self->pools && self->tar_sand != 0)
+	{
+		gint dx;
+		gint dz;
+
+		for (dz = -1; dz <= 1; dz++)
+			for (dx = -1; dx <= 1; dx++)
+			{
+				CraftOilReservoir n;
+				gint radius = 0;
+
+				if (craft_oil_reservoir_in_cell(seed, cell_x + dx, cell_z + dz, self->min_y, &n) &&
+				    craft_world_generator_pool(self, &n, &radius))
+					place_pool(self, &n, radius, x0, y0, z0, chunk);
+			}
+	}
 	if (!craft_oil_reservoir_in_cell(seed, cell_x, cell_z, self->min_y, &r))
 		return;
 
@@ -177,6 +358,9 @@ place_oil(
 				}
 	}
 
+	/* overworld2 (0.46): a pool (drawn above) takes the seep's place */
+	if (craft_world_generator_pool(self, &r, NULL))
+		return;
 	/* the seep: the surface block over the centre turns to tar */
 	if (r.seep && self->oil_seep != 0 && r.center[0] >= x0 && r.center[0] < x0 + CRAFT_CHUNK_SIZE &&
 	    r.center[2] >= z0 && r.center[2] < z0 + CRAFT_CHUNK_SIZE)
@@ -274,6 +458,8 @@ craft_world_generator_finalize(
 	g_clear_pointer(&self->deep, craft_deep_free);
 	g_clear_pointer(&self->kind, g_free);
 	g_clear_pointer(&self->recipe_path, g_free);
+	g_clear_pointer(&self->grassy, g_hash_table_unref);
+	g_clear_pointer(&self->earthy, g_hash_table_unref);
 	G_OBJECT_CLASS(craft_world_generator_parent_class)->finalize(object);
 }
 
@@ -337,6 +523,31 @@ craft_world_generator_new(
 	self->deepslate = lrg_voxel_block_registry_lookup(registry, "deepslate");
 	self->crude_oil = lrg_voxel_block_registry_lookup(registry, "crude_oil");
 	self->oil_seep = lrg_voxel_block_registry_lookup(registry, "oil_seep");
+	/* what an oil pool stains (0.46) */
+	{
+		static const gchar *const grassy[] = { "grass", "meadow_grass", "dry_grass", "tundra_grass", "marsh_grass" };
+		static const gchar *const earthy[] = { "dirt", "podzol", "moss_block", "snow", "farmland" };
+		guint i;
+
+		self->tar_sand = lrg_voxel_block_registry_lookup(registry, "tar_sand");
+		self->soaked_dirt = lrg_voxel_block_registry_lookup(registry, "oil_soaked_dirt");
+		self->stained_grass = lrg_voxel_block_registry_lookup(registry, "oil_stained_grass");
+		self->stained_dirt = lrg_voxel_block_registry_lookup(registry, "oil_stained_dirt");
+		self->stained_sand = lrg_voxel_block_registry_lookup(registry, "oil_stained_sand");
+		self->stained_gravel = lrg_voxel_block_registry_lookup(registry, "oil_stained_gravel");
+		self->dead_bush = lrg_voxel_block_registry_lookup(registry, "dead_bush");
+		self->sand = lrg_voxel_block_registry_lookup(registry, "sand");
+		self->red_sand = lrg_voxel_block_registry_lookup(registry, "red_sand");
+		self->gravel = lrg_voxel_block_registry_lookup(registry, "gravel");
+		self->grassy = g_hash_table_new(g_direct_hash, g_direct_equal);
+		self->earthy = g_hash_table_new(g_direct_hash, g_direct_equal);
+		for (i = 0; i < G_N_ELEMENTS(grassy); i++)
+			if (lrg_voxel_block_registry_lookup(registry, grassy[i]) != 0)
+				g_hash_table_add(self->grassy, GUINT_TO_POINTER((guint)lrg_voxel_block_registry_lookup(registry, grassy[i])));
+		for (i = 0; i < G_N_ELEMENTS(earthy); i++)
+			if (lrg_voxel_block_registry_lookup(registry, earthy[i]) != 0)
+				g_hash_table_add(self->earthy, GUINT_TO_POINTER((guint)lrg_voxel_block_registry_lookup(registry, earthy[i])));
+	}
 
 	/* the Deep (0.31) is the same for every kind of overworld */
 	{
@@ -346,9 +557,13 @@ craft_world_generator_new(
 		if (self->deep == NULL)
 			return NULL;
 	}
-	if (strcmp(kind, "overworld") == 0)
+	if (strcmp(kind, "overworld") == 0 || strcmp(kind, "overworld2") == 0)
 	{
-		self->recipe_path = g_build_filename(craft_get_data_dir(), "worldgen", "overworld.yaml", NULL);
+		gboolean two = strcmp(kind, "overworld2") == 0;
+
+		/* overworld2 (0.46): its own recipe (grass by climate) and oil pools */
+		self->pools = two;
+		self->recipe_path = g_build_filename(craft_get_data_dir(), "worldgen", two ? "overworld2.yaml" : "overworld.yaml", NULL);
 		self->overworld = craft_overworld_new(registry, self->recipe_path, seed, min_y, max_y, error);
 		if (self->overworld == NULL)
 			return NULL;

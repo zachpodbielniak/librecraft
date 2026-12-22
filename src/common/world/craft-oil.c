@@ -80,6 +80,38 @@ craft_oil_reservoir_free(
 }
 
 /**
+ * craft_oil_reservoir_pool:
+ * @seed: the world seed
+ * @r: a reservoir
+ * @radius: (out) (optional): the pool's basin radius in blocks (2 to 4)
+ *
+ * Whether a seeping reservoir opens on the surface as a pool of crude
+ * instead of a seep (0.46, the overworld2 generator): one in four, by a
+ * hash of the seed and the reservoir's centre, so the generator, the
+ * prospector and the server agree without loading anything.  These are
+ * part of the generator kind: changing them would change the terrain of
+ * existing overworld2 worlds.
+ *
+ * Returns: %TRUE when @r opens as a pool
+ */
+gboolean
+craft_oil_reservoir_pool(
+	guint32                  seed,
+	const CraftOilReservoir *r,
+	gint                    *radius
+){
+	guint32 h;
+
+	g_return_val_if_fail(r != NULL, FALSE);
+	if (!r->seep)
+		return FALSE;
+	h = lrg_voxel_hash3(r->center[0], 0x0901, r->center[2], seed ^ 0x9e3779b9u);
+	if (radius != NULL)
+		*radius = 2 + (gint)((h >> 8) % 3u);
+	return (h & 0xffu) < 64u;   /* 64 / 256: one in four */
+}
+
+/**
  * craft_oil_reservoir_in_cell:
  * @seed: the world seed
  * @cell_x: cell X (block X / %CRAFT_OIL_CELL, rounded down)

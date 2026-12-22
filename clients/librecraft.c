@@ -51,7 +51,7 @@ static GOptionEntry entries[] = {
 	  "Join the server at ADDRESS (host, host:port, [ipv6]:port, or a ws:// / wss:// URL; SRV is looked up without a port)", "ADDRESS" },
 	{ "name", 'n', 0, G_OPTION_ARG_STRING, &opt_name, "Play as NAME (overrides client.player.name)", "NAME" },
 	{ "exec", 'e', 0, G_OPTION_ARG_STRING_ARRAY, &opt_exec,
-	  "Send LINE to chat once joined (a /command or a message); repeatable", "LINE" },
+	  "Send LINE to chat once joined (a /command or a message; /sleep SECONDS waits before the next); repeatable", "LINE" },
 	{ "screenshot", 0, 0, G_OPTION_ARG_FILENAME, &opt_screenshot,
 	  "Play --frames frames, save a PNG to FILE and quit", "FILE" },
 	{ "frames", 0, 0, G_OPTION_ARG_INT, &opt_frames, "Frames to play before --screenshot (default 240)", "N" },
@@ -180,6 +180,8 @@ main(
 		"  librecraft --generate-key=work          # another key, offered after id_ed25519 (name order)\n"
 		"  librecraft --list-keys\n"
 		"  librecraft --screenshot shot.png --frames 300 --view 30,-12 --exec \"/gamemode creative\"\n"
+		"  librecraft --world castle --show-recipes bolt_rifle --track bolt_rifle   # the recipe book and tracker\n"
+		"  librecraft --exec \"/spill 4000\" --exec \"/sleep 3\" --exec \"/time add 72000\"   # /sleep: a pause between lines\n"
 		"\n"
 		"In game: WASD move, Space jump (double tap to fly in creative), mouse to look,\n"
 		"left click break, right click place, 1-9 or wheel pick a block, T chat,\n"

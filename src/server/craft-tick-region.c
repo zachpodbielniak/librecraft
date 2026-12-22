@@ -1232,7 +1232,6 @@ spawn_mobs(
 ){
 	guint64 day_tick = craft_server_get_level_time(self) % 24000;
 	gboolean night = day_tick >= 13000 && day_tick < 23000;
-	guint16 grass = lrg_voxel_block_registry_lookup(self->registry, "grass");
 	guint players = region->sessions->len;
 	guint i;
 
@@ -1309,7 +1308,7 @@ spawn_mobs(
 			else
 			{
 				if (!self->spawn_animals || night || count_mobs(region, FALSE) >= 6 * players ||
-				    lrg_voxel_world_get_voxel(region->world, x, y - 1, z) != grass || !open_to_sky(self, region, x, y, z) ||
+				    !craft_nature_is_grass(self, lrg_voxel_world_get_voxel(region->world, x, y - 1, z)) || !open_to_sky(self, region, x, y, z) ||
 				    region_rand(region) % 5 != 0)
 					continue;
 				{

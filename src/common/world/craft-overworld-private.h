@@ -273,6 +273,7 @@ struct _CraftOverworld
 	guint16      b_snow;
 	guint16      b_dirt;
 	guint16      b_grass;
+	guint16      b_grass_types[4];   /* meadow, dry, tundra, marsh (0.46; 0 when absent) */
 	guint16      b_sand;
 	guint16      b_red_sand;
 	guint16      b_gravel;

@@ -1084,6 +1084,9 @@ open_world(
 	self->farming.water = lrg_voxel_block_registry_lookup(self->registry, "water");
 	self->farming.heater = lrg_voxel_block_registry_lookup(self->registry, "greenhouse_heater");
 	craft_weather_lookup(self);
+	/* oil on the ground (0.46): after the weather (oil burns) */
+	if (!craft_spills_init(self, error))
+		return FALSE;
 	craft_weather_configure(self);
 	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	if (!craft_nature_init(self, error))
@@ -1206,6 +1209,8 @@ open_world(
 	/* the tech tree and who has researched what (0.44) */
 	if (!craft_progression_init(self, error) || !craft_progression_load(self, fresh, error))
 		return FALSE;
+	if (!craft_spills_load(self, error))
+		return FALSE;
 	default_server = self;
 	if (!craft_claims_load(self, error))
 		return FALSE;
@@ -1284,6 +1289,7 @@ save_world(
 	craft_animals_save(self);
 	craft_claims_save(self);
 	craft_progression_save(self);
+	craft_spills_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -3098,6 +3104,18 @@ run_command(
 		broadcast_time(self);
 		reply(self, from, "time set to %" G_GUINT64_FORMAT, t);
 	}
+	else if (g_strcmp0(cmd, "time") == 0 && argc == 3 && g_strcmp0(argv[1], "add") == 0)
+	{
+		/* /time add TICKS (0.46): move the world on, days at a time (a day is
+		 * 24000); growth, spills and research catch up on their next pass */
+		guint64 t = MIN(g_ascii_strtoull(argv[2], NULL, 10), (guint64)24000 * 3650);
+
+		g_mutex_lock(&self->level_lock);
+		self->level->time += t;
+		g_mutex_unlock(&self->level_lock);
+		broadcast_time(self);
+		reply(self, from, "time moved on %" G_GUINT64_FORMAT " ticks (%.1f days)", t, t / 24000.0);
+	}
 	else if (g_strcmp0(cmd, "give") == 0 && argc >= 3)
 	{
 		CraftSession *target = find_session_by_name(self, argv[1]);
@@ -3127,6 +3145,16 @@ run_command(
 			target->inv_dirty = TRUE;
 			reply(self, from, "gave %s %u %s", target->name, (guint)st.count - left, argv[2]);
 		}
+	}
+	else if (g_strcmp0(cmd, "spill") == 0 && argc == 2 && from != NULL && from->region != NULL)
+	{
+		/* an oil spill at the operator's feet (0.46): /spill AMOUNT (mB) */
+		guint64 amount = g_ascii_strtoull(argv[1], NULL, 10);
+
+		if (amount == 0)
+			reply(self, from, "usage: /spill AMOUNT (mB of crude oil, at most 64000)");
+		else
+			craft_spills_command(self, from->region, from, (guint)MIN(amount, (guint64)64000));
 	}
 	else if (g_strcmp0(cmd, "summon") == 0 && argc >= 2 && from != NULL && from->region != NULL)
 	{
@@ -4492,6 +4520,7 @@ craft_server_finalize(
 	if (default_server == self)
 		default_server = NULL;
 	craft_progression_clear(self);
+	craft_spills_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);

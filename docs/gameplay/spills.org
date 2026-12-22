@@ -1,0 +1,144 @@
+#+title: Grass and oil spills
+#+description: The new grass, grass by climate, and what spilled crude oil does to the ground: soaking in, staining, spreading deeper day by day, films on concrete, fire, natural oil pools and cleaning it all up
+#+categories: librecraft docs gameplay oil environment
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T11:00:00-0500
+#+updated: 2026-12-22T11:00:00-0500
+#+version: 0.46.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Grass and oil spills
+
+Crude oil is a simulated fluid (see [[file:fluids.org][fluids]]): it flows, pools and floats on water.  Since 0.46 it also does to the ground what real crude does.  On *natural ground* it soaks in, stains the soil, and left alone it works its way deeper and wider, darkening into soaked earth and finally tar.  On *man-made floors* (concrete, asphalt, steel, brick, stone) it cannot soak in: it settles as a thin film that wipes up.  New worlds also have *open oil pools* where a reservoir reaches the surface, and the ground around them is already stained.
+
+[[file:../images/m39-palette.png]]
+
+* The new grass
+:PROPERTIES:
+:CUSTOM_ID: grass
+:END:
+- Grass has a new, softer and somewhat brighter texture, in every world.
+- New worlds (the =overworld2= generator, the default since 0.46) lay grass by climate:
+  | Grass | Where |
+  |-------+-------|
+  | meadow grass (with flowers) | plains and flower fields |
+  | dry grass | savanna |
+  | tundra grass | taiga |
+  | marsh grass | swamps and jungles |
+  | grass | everywhere else |
+- Every kind behaves as grass: plants and trees grow on it, hoes till it, animals spawn on it.  Each drops dirt.
+- A world made before 0.46 keeps its generator (=overworld=), so its terrain never changes under it.  Only its grass texture changes.  The title menu offers both: /Overworld/ (=overworld2=) and /Overworld (0.45)/.
+
+[[file:../images/m39-land.png]]
+
+* Spills on natural ground
+:PROPERTIES:
+:CUSTOM_ID: porous
+:END:
+Oil resting on a *porous* block soaks into it at that block's rate:
+
+| Ground | Soaks (mB a second) |
+|--------+---------------------|
+| gravel | 12 |
+| sand, red sand | 10 |
+| snow | 8 |
+| dry grass, farmland | 6 |
+| grass, meadow grass, podzol, moss | 5 |
+| dirt, tundra grass | 4 |
+| marsh grass | 2 |
+| clay | 1 |
+
+A bucket of crude on grass takes about three minutes of play to go in, so a fresh spill can still be scooped up with a bucket or sawdust.
+
+What happens next, day by day (a game day is 20 minutes):
+
+1. *Stained*: a block holding 100 mB turns into its stained form (oil-stained grass, dirt, sand or gravel).  The plants on it (grass, flowers, crops, saplings) die and drop nothing.  Farmland stops being farmland.
+2. *Spreading*: a block is saturated at 500 mB.  Every day, half of what it holds over that seeps into the porous block under it, and a little (6 % each) into the porous ground beside it.  A heavy spill goes about a block deeper every day it is left.
+3. *Soaked*: ground that has been stained for 3 days and still holds 400 mB or more is soaked through (oil-soaked dirt or sand: nearly black and wet).
+4. *Tar*: 10 days after it first stained, soaked ground has weathered into tar sand.
+5. *Recovery*: bacteria eat 12 % a day of the oil in lightly stained ground (under 400 mB).  Once under 40 mB the block is clean again: stained grass becomes dirt (grass spreads back onto it), stained sand becomes sand.  Soaked ground and tar never recover by themselves.
+
+Fresh, one day, three days, ten days, and the same ten-day spill cut open:
+
+[[file:../images/m39-fresh.png]]
+[[file:../images/m39-day1.png]]
+[[file:../images/m39-day3.png]]
+[[file:../images/m39-day10.png]]
+[[file:../images/m39-section.png]]
+
+Every number above is in =data/spills.yaml=, and =server.oil.spills= turns the whole thing off (oil then stays a fluid and never touches the ground).
+
+* Spills on man-made floors
+:PROPERTIES:
+:CUSTOM_ID: sealed
+:END:
+On *sealed* blocks (concrete, concrete slabs, asphalt, steel, diamond plate, bricks, stone bricks, stone, cobblestone, sandstone, glass, deepslate, granite, marble, basalt and the launch pad) oil cannot soak in.  A thin puddle (200 mB or less) that has stopped moving settles as an *oil film*: a dark, glossy sheen one sixteenth of a block thick.  A film does no lasting harm, and it does not stain the floor under it.
+
+[[file:../images/m39-concrete.png]]
+
+* Cleaning up
+:PROPERTIES:
+:CUSTOM_ID: cleanup
+:END:
+| Tool | Made from | What it does |
+|------+-----------+--------------|
+| sawdust | one plank (any) makes four | use it on a film or loose oil: soaks up 250 mB and gives oily sawdust; oily sawdust burns as fuel (20 s) |
+| pressure washer | a pipe, an electric motor and a tank | use it on a sealed floor: cleans every film and puddle in a 5 x 5 patch round the block it is aimed at; 200 uses |
+| a shovel | | stained, soaked and tar ground digs up as contaminated soil (tar gives two) |
+| bioremediation bed | dirt round compost | a workshop machine: 4 contaminated soil and 1 compost (or 2 soil and 1 manure) become clean dirt in 20 minutes of play (one game day) |
+| wellhead cap | steel ingots and a pipe | use it on an oil pool: its oil no longer fills from below, so it can be pumped or soaked away |
+
+- Washing soil with the pressure washer is refused: water only drives the oil deeper.  Dig it out instead.
+- A bucket still scoops a fresh pool of crude (it is fluid until it soaks in).
+- Claims apply to every tool: you clean only where you may build.
+
+* Oil and water, and fire
+:PROPERTIES:
+:CUSTOM_ID: water-fire
+:END:
+- Crude is lighter than water (870 against 1000): a spill on a pond or a river floats and spreads as a dark slick.  It soaks into the banks where it reaches porous ground.
+
+  [[file:../images/m39-water.png]]
+
+- Oil, films and stained ground are *flammable* (lightning, a flint and steel, a spreading fire).  A fire that burns out on top of stained ground leaves *scorched earth* (the oil burnt off); a fire on a film or a pool burns the oil away.
+
+  [[file:../images/m39-fire.png]]
+
+* Natural oil pools
+:PROPERTIES:
+:CUSTOM_ID: pools
+:END:
+In =overworld2= worlds, one in four reservoirs that would show as a seep opens as a pool instead (not under the sea).  A pool is:
+- a basin of crude two to four blocks across its radius, level with the ground, over a bed of oil-soaked dirt;
+- a rim of tar sand;
+- a ring of stained ground three blocks wide, patchy at its edge, with dead bushes.
+
+A pool's oil comes from the reservoir: it never runs dry while it is open, and while a player is within 64 blocks it keeps feeding the ground around it, so its stain slowly spreads (and fades again with distance: each block passes on only a share).  A *wellhead cap* closes it: the pool becomes ordinary oil, and the ground stops being fed.
+
+[[file:../images/m39-pool.png]]
+
+=craft-worldmap --pools= lists the pools of a seed (see [[file:../world/generation.org][world generation]]).
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | What |
+|---------+-----+------|
+| =/spill AMOUNT= | operators | pours AMOUNT mB of crude (at most 64000) around your feet |
+| =/time add TICKS= | operators | moves the world on (24000 a day): growth, spills and research catch up on their next pass |
+
+* Broken tanks
+:PROPERTIES:
+:CUSTOM_ID: tanks
+:END:
+A tank holding crude that is broken (dug, blown up) spills what it held around where it stood.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/server/craft-spills.c= keeps one table, under its own lock, of the cells that matter: oil cells being watched, stained ground and the oil in it, films, and oil waiting to be poured.  Oil gets on the table when the fluid simulation moves it, when it is poured (a bucket, =/spill=, a broken tank) and when a pool's chunk loads.
+- Each tick region works the cells in its own loaded chunks once a second (never another region's), so spills follow the same threading rules as everything else ([[file:../architecture/threading.org][threading]]).  Days are counted in world time, so =/time add= ages a spill at once.
+- The table is saved as =spills.yaml= in the world (world format 23; see [[file:../architecture/save-format.org][save format]]).
+- Pools are part of the =overworld2= generator kind (=craft_oil_reservoir_pool()=: a hash of the seed and the reservoir), so the generator, the prospector and the server agree without loading anything, and editing data cannot reshape existing terrain.
+- Tests: =/survival/spills= (pit, stain, depth, soaked, tar, film, sawdust, washer, =spills.yaml=), =/overworld/overworld2= (pools pure and in place, grass by climate) and the atlas grid check in =/game/art=.

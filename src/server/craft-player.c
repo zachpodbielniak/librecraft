@@ -2233,8 +2233,10 @@ craft_player_tick(
 				s->health_dirty = TRUE;
 			}
 			/* regeneration: every 4 s when well fed, every second on peaceful */
+			/* bad air (0.47) halves it */
 			if (s->health < 20.0 && (s->food >= 18.0 || d == CRAFT_DIFFICULTY_PEACEFUL) &&
-			    ++s->regen_ticks >= (d == CRAFT_DIFFICULTY_PEACEFUL ? 1 : 4) * tps)
+			    ++s->regen_ticks >= (d == CRAFT_DIFFICULTY_PEACEFUL ? 1 : 4) * tps *
+			                         (craft_pollution_bad_air(self, (gint)floor(s->pos[0]), (gint)floor(s->pos[2])) ? 2 : 1))
 			{
 				s->regen_ticks = 0;
 				s->health = MIN(20.0, s->health + 1.0);

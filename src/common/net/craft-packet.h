@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (19)
+#define CRAFT_PROTOCOL_VERSION (20)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -181,6 +181,9 @@ G_BEGIN_DECLS
  *   grid for a recipe: its cells row by row (an item name or "" for
  *   empty, grid size squared), and %TRUE to fill as many times as the
  *   inventory allows (protocol 19)
+ * @CRAFT_PACKET_POLLUTION: server → client `(dddd)`: the air where the
+ *   player is: its level, and the haze, acid rain and bad air marks
+ *   (every two seconds; protocol 20)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -245,6 +248,7 @@ typedef enum
 	CRAFT_PACKET_RESEARCH,
 	CRAFT_PACKET_RECIPES,
 	CRAFT_PACKET_RECIPE_FILL,
+	CRAFT_PACKET_POLLUTION,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

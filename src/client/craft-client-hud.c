@@ -1383,6 +1383,8 @@ craft_client_draw_hud(
 	craft_client_combat_hud(self, scale);
 	/* walking into a claim (0.43) */
 	craft_client_claims_hud(self, scale);
+	/* the air (0.47) */
+	craft_client_smog_hud(self, scale);
 	draw_chat(self, scale);
 	if (self->debug)
 		draw_debug(self, scale);

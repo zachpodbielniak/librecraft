@@ -608,6 +608,17 @@ server:
     # true or false. Default: true.
     fire_spreads: true
 
+  # The air (0.47): what burning and industry put in it is in data/pollution.yaml; see docs/gameplay/pollution.org.
+  pollution:
+
+    # Generators, furnaces, vehicles, machines and fires pollute the air: smog, acid rain that slows crops and wears farmland, and bad air that slows healing. Off: the air stays clean.
+    # true or false. Default: true.
+    enabled: true
+
+    # Multiplies every emission: 0.5 halves how dirty everything is, 2 doubles it.
+    # Range 0 to 100. Default: 1.0.
+    rate_scale: 1.0
+
   # Oil on the ground (0.46): how spills behave is in data/spills.yaml; see docs/gameplay/spills.org.
   oil:
 

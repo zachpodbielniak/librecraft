@@ -168,6 +168,7 @@ typedef enum
 
 typedef struct _CraftProgress CraftProgress;
 typedef struct _CraftSpills CraftSpills;   /* craft-spills.c (0.46) */
+typedef struct _CraftPollution CraftPollution;   /* craft-pollution.c (0.47) */
 
 struct _CraftTickRegion
 {
@@ -193,6 +194,7 @@ struct _CraftTickRegion
 	GHashTable     *belts;        /* (owned) (nullable) running belt key → (speed << 32 | last tick marked) */
 	GHashTable     *fires;        /* (owned) (nullable) block key set of its fires (craft-weather-tick.c) */
 	guint           spill_ticks;  /* ticks counted towards the next spill pass (craft-spills.c) */
+	guint           pollution_ticks; /* towards the next POLLUTION packets (craft-pollution.c) */
 	GHashTable     *stalls;       /* (owned) block key set of trade stalls near its players (craft-trade.c) */
 	GHashTable     *stall_scans;  /* (owned) chunk key → its revision + 1 when last searched for stalls */
 };
@@ -284,6 +286,7 @@ struct _CraftServer
 	CraftSmeltingTable     *smelting;     /* (owned) read-only */
 	CraftRecipeIndex       *recipe_index; /* (owned) the recipe book's index: game and mods (0.45) */
 	CraftSpills            *spills;       /* (owned) oil on the ground (0.46, craft-spills.c; its own lock) */
+	CraftPollution         *pollution;    /* (owned) the air (0.47, craft-pollution.c; its own lock) */
 	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
 	{
@@ -785,6 +788,68 @@ void         craft_progression_command       (CraftServer       *self,
                                               gint               argc,
                                               gchar            **argv);
 void         craft_progression_save          (CraftServer       *self);
+/* craft-pollution.c (0.47): the air */
+gboolean     craft_pollution_init            (CraftServer       *self,
+                                              GError           **error);
+void         craft_pollution_free            (CraftServer       *self);
+gboolean     craft_pollution_load            (CraftServer       *self,
+                                              GError           **error);
+void         craft_pollution_save            (CraftServer       *self);
+void         craft_pollution_step            (CraftServer       *self);
+void         craft_pollution_region_tick     (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_pollution_emit            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gdouble            units,
+                                              const gchar       *owner);
+void         craft_pollution_emit_fuel       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const gchar       *fuel,
+                                              gdouble            mb,
+                                              const gchar       *owner);
+void         craft_pollution_emit_item       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const gchar       *item,
+                                              guint              count,
+                                              const gchar       *owner);
+void         craft_pollution_emit_machine    (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const gchar       *block,
+                                              guint              runs,
+                                              const gchar       *owner);
+void         craft_pollution_emit_fire       (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+void         craft_pollution_absorb          (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+gdouble      craft_pollution_at              (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+gboolean     craft_pollution_acid_rain       (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+gboolean     craft_pollution_bad_air         (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+void         craft_pollution_thresholds      (CraftServer       *self,
+                                              gdouble           *haze,
+                                              gdouble           *acid,
+                                              gdouble           *bad_air);
+GPtrArray   *craft_pollution_report          (CraftServer       *self,
+                                              GPtrArray        **owners);
 /* craft-spills.c (0.46): oil on the ground */
 gboolean     craft_spills_init               (CraftServer       *self,
                                               GError           **error);

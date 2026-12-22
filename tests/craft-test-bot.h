@@ -52,6 +52,7 @@ typedef struct
 	CraftItemStack   container[27];
 	guint            container_updates;
 	gdouble          container_burn;
+	gdouble          air_level;       /* the last POLLUTION (0.47) */
 	gdouble          container_cook;
 	GVariant        *container_props;
 	guint            weathers;        /* WEATHER packets */
@@ -289,6 +290,15 @@ bot_pump(
 					if (chunk != NULL)
 						lrg_voxel_chunk_set_full(chunk, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31), id, state);
 				}
+				break;
+			}
+		case CRAFT_PACKET_POLLUTION:
+			{
+				gdouble haze;
+				gdouble acid;
+				gdouble bad;
+
+				g_variant_get(body, "(dddd)", &b->air_level, &haze, &acid, &bad);
 				break;
 			}
 		case CRAFT_PACKET_CHAT:

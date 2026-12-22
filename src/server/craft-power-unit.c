@@ -85,6 +85,12 @@ struct _CraftPowerUnit
 	const gchar           *fuel;          /* interned fluid in the tank */
 	guint                  fuel_mb;
 	gdouble                heat_j;        /* fuel heat burnt but not yet turned into power */
+	/* what it burnt since its last tick, for the air (0.47): the solver
+	 * settles it where no region is known, its tick tells the air */
+	const gchar           *smoke_fuel;
+	guint                  smoke_mb;
+	guint16                smoke_item;
+	guint                  smoke_items;
 
 	/* batteries, converters and pass-throughs */
 	gdouble                charge_j;      /* a battery's stored energy */
@@ -317,6 +323,10 @@ burn_for(
 			mb = MAX(mb, 1u);
 			self->fuel_mb -= mb;
 			self->heat_j += per * mb;
+			if (self->smoke_fuel != self->fuel)
+				self->smoke_mb = 0;
+			self->smoke_fuel = self->fuel;
+			self->smoke_mb += mb;
 			if (self->fuel_mb == 0)
 				self->fuel = NULL;
 			continue;
@@ -328,6 +338,10 @@ burn_for(
 
 			if (ticks > 0)
 			{
+				if (self->smoke_item != st.item)
+					self->smoke_items = 0;
+				self->smoke_item = st.item;
+				self->smoke_items++;
 				st.count--;
 				craft_inventory_set(inv, 0, st.count > 0 ? &st : NULL);
 				self->heat_j += ticks * SOLID_FUEL_J_PER_TICK;
@@ -893,6 +907,20 @@ craft_power_unit_tick(
 	const CraftPowerSpec *s = self->spec;
 	gboolean changed = FALSE;
 
+	/* what it burnt goes into the air (0.47) */
+	if (self->smoke_mb > 0)
+	{
+		craft_pollution_from_fuel(entity, ctx, self->smoke_fuel, self->smoke_mb);
+		self->smoke_mb = 0;
+	}
+	if (self->smoke_items > 0 && self->items != NULL)
+	{
+		const CraftItemDef *d = craft_item_registry_get(self->items, self->smoke_item);
+
+		if (d != NULL)
+			craft_pollution_from_item(entity, ctx, d->name, self->smoke_items);
+		self->smoke_items = 0;
+	}
 	switch (s->kind)
 	{
 	case CRAFT_POWER_KIND_GENERATOR:

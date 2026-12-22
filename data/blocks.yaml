@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 44
+  tiles-y: 46
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1555,3 +1555,18 @@ blocks:
   - name: bioremediation_bed
     tiles: {top: 347, side: 338, bottom: 1}
     color: "#4a3a22"
+  # ── 0.47: pollution (docs/gameplay/pollution.org) ───────────────────────
+  # a smoke scrubber: beside a burning machine, with power, takes most of its smoke out
+  - name: scrubber
+    tiles: {front: 352, side: 353, top: 354, bottom: 353}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+  # an air quality monitor: shows its column's air, and is a computer peripheral (airq)
+  - name: air_quality_monitor
+    tiles: {front: 355, side: 356, top: 357, bottom: 356}
+    color: "#ecf0f1"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [3, 0, 5, 13, 11, 11]

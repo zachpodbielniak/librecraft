@@ -1087,6 +1087,9 @@ open_world(
 	/* oil on the ground (0.46): after the weather (oil burns) */
 	if (!craft_spills_init(self, error))
 		return FALSE;
+	/* the air (0.47) */
+	if (!craft_pollution_init(self, error))
+		return FALSE;
 	craft_weather_configure(self);
 	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	if (!craft_nature_init(self, error))
@@ -1211,6 +1214,8 @@ open_world(
 		return FALSE;
 	if (!craft_spills_load(self, error))
 		return FALSE;
+	if (!craft_pollution_load(self, error))
+		return FALSE;
 	default_server = self;
 	if (!craft_claims_load(self, error))
 		return FALSE;
@@ -1290,6 +1295,7 @@ save_world(
 	craft_claims_save(self);
 	craft_progression_save(self);
 	craft_spills_save(self);
+	craft_pollution_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -3146,6 +3152,17 @@ run_command(
 			reply(self, from, "gave %s %u %s", target->name, (guint)st.count - left, argv[2]);
 		}
 	}
+	else if (g_strcmp0(cmd, "pollution") == 0 && from != NULL)
+	{
+		/* the air (0.47): /pollution tells the level here; /pollution add N
+		 * (operators) puts N units in this column */
+		gint px = (gint)floor(from->pos[0]);
+		gint pz = (gint)floor(from->pos[2]);
+
+		if (argc == 3 && g_strcmp0(argv[1], "add") == 0)
+			craft_pollution_emit(self, NULL, px, (gint)from->pos[1], pz, CLAMP(g_ascii_strtod(argv[2], NULL), 0.0, 100000.0), NULL);
+		reply(self, from, "the air here: %.0f", craft_pollution_at(self, px, pz));
+	}
 	else if (g_strcmp0(cmd, "spill") == 0 && argc == 2 && from != NULL && from->region != NULL)
 	{
 		/* an oil spill at the operator's feet (0.46): /spill AMOUNT (mB) */
@@ -3936,9 +3953,10 @@ global_phase_end(
 		g_mutex_unlock(&self->level_lock);
 	}
 	self->ticks++;
-	/* weather settings, once a second (regions read the copies) */
+	/* weather settings, once a second (regions read the copies); the air moves */
 	if (self->ticks % 20 == 0)
 	{
+		craft_pollution_step(self);
 		craft_weather_configure(self);
 		self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	}
@@ -4521,6 +4539,7 @@ craft_server_finalize(
 		default_server = NULL;
 	craft_progression_clear(self);
 	craft_spills_free(self);
+	craft_pollution_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);

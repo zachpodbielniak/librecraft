@@ -689,6 +689,88 @@ open_container(
 	BOT_WAIT(b, g_strcmp0(b->container_kind, kind) == 0);
 }
 
+/* the air (0.47): a furnace's coal goes into its column against its owner
+ * (a scrubber without power takes nothing out); the air spreads and drifts;
+ * acid rain and bad air from their marks; pollution.yaml keeps it */
+static void
+test_pollution(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z;
+	guint16 furnace = ITEM("furnace");
+	guint16 coal = ITEM("coal");
+	guint16 beef = ITEM("raw_beef");
+	gdouble haze;
+	gdouble acid;
+	gdouble bad;
+	gdouble before;
+
+	(void)data;
+	craft_pollution_thresholds(w->server, &haze, &acid, &bad);
+	g_assert_cmpfloat(haze, <, acid);
+	g_assert_cmpfloat(acid, <, bad);
+	g_assert_cmpfloat(craft_pollution_at(w->server, x, z), ==, 0.0);
+
+	/* 1. a furnace burning a coal, an unpowered scrubber beside it */
+	command(w, "/give Hero furnace 1");
+	command(w, "/give Hero scrubber 1");
+	command(w, "/give Hero raw_beef 1");
+	command(w, "/give Hero coal 1");
+	BOT_WAIT(b, bot_count(b, furnace) == 1 && bot_count(b, coal) == 1 && bot_count(b, ITEM("scrubber")) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", x, 65, z, furnace));
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)furnace);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("scrubber"))));
+	bot_pump(b, 50);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", x, 66, z, ITEM("scrubber")));
+	BOT_WAIT(b, bot_block(b, x, 66, z) == (gint)ITEM("scrubber"));
+	open_container(b, x, 65, z, "furnace");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, beef), (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->container[CRAFT_FURNACE_INPUT].item == beef);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, coal), (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->container_burn > 0.0);
+	/* a coal is 40 units (data/pollution.yaml); the scrubber had no power */
+	BOT_WAIT(b, craft_pollution_at(w->server, x, z) > 30.0);
+	{
+		g_autoptr(GPtrArray) owners = NULL;
+		g_autoptr(GPtrArray) cols = craft_pollution_report(w->server, &owners);
+
+		g_assert_cmpuint(cols->len, >, 0);
+		g_assert_cmpuint(owners->len, ==, 1);
+		g_assert_true(g_str_has_prefix(g_ptr_array_index(owners, 0), "Hero\t"));
+	}
+
+	/* 2. it spreads to the columns around and fades */
+	before = craft_pollution_at(w->server, x, z);
+	BOT_WAIT(b, craft_pollution_at(w->server, x + 32, z) > 0.0 && craft_pollution_at(w->server, x, z + 32) > 0.0);
+	g_assert_cmpfloat(craft_pollution_at(w->server, x, z), <, before);
+
+	/* 3. the marks: thick enough is acid in rain, thicker is bad air */
+	command(w, "/weather rain");
+	craft_pollution_emit(w->server, NULL, x, 65, z, acid + 50.0, NULL);
+	g_assert_true(craft_pollution_acid_rain(w->server, x, z));
+	g_assert_false(craft_pollution_bad_air(w->server, x, z));
+	craft_pollution_emit(w->server, NULL, x, 65, z, bad, NULL);
+	g_assert_true(craft_pollution_bad_air(w->server, x, z));
+	/* the player is told (POLLUTION every two seconds) */
+	BOT_WAIT(b, b->air_level >= bad);
+	/* far away the air is clean */
+	g_assert_false(craft_pollution_bad_air(w->server, x + 3200, z));
+
+	/* 4. pollution.yaml keeps the field and who made it */
+	command(w, "/save");
+	{
+		g_autofree gchar *path = g_build_filename(w->dir, "pollution.yaml", NULL);
+		g_autofree gchar *text = NULL;
+
+		g_assert_true(g_file_get_contents(path, &text, NULL, NULL));
+		g_assert_nonnull(strstr(text, "columns:\n  - ["));
+		g_assert_nonnull(strstr(text, "  Hero: "));
+	}
+}
+
 /* a furnace: fuel and food in by shift-click, the fire lights, beef cooks */
 static void
 test_furnace(
@@ -4433,6 +4515,7 @@ main(
 	g_test_add("/survival/creative-slots", World, NULL, world_setup, test_creative_slots, world_teardown);
 	g_test_add("/survival/tnt", World, NULL, world_setup, test_tnt, world_teardown);
 	g_test_add("/survival/furnace", World, NULL, world_setup, test_furnace, world_teardown);
+	g_test_add("/survival/pollution", World, "fast", world_setup, test_pollution, world_teardown);
 	g_test_add("/survival/chest", World, NULL, world_setup, test_chest, world_teardown);
 	g_test_add("/survival/nature", World, NULL, world_setup, test_nature, world_teardown);
 	g_test_add("/survival/fluids", World, NULL, world_setup, test_fluids, world_teardown);

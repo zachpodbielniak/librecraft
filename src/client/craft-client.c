@@ -624,6 +624,8 @@ reset_session(
 	craft_client_monitors_reset(self);
 	self->dimension_shown = -1;
 	self->sky_palette = -1;
+	self->air_level = 0.0;
+	self->smog_shown = 0.0f;
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
 	self->min_y = -256;
@@ -1567,6 +1569,9 @@ pump_packets(
 		case CRAFT_PACKET_RESEARCH:
 			craft_client_research_packet(self, body);
 			break;
+		case CRAFT_PACKET_POLLUTION:
+			g_variant_get(body, "(dddd)", &self->air_level, &self->air_haze, &self->air_acid, &self->air_bad);
+			break;
 		case CRAFT_PACKET_RECIPES:
 			craft_client_recipes_packet(self, body);
 			break;
@@ -2018,6 +2023,7 @@ draw_world(
 	/* spray and rings move with the frame (and hold still while paused) */
 	craft_client_splash_frame(self, eye, day);
 	craft_client_weather_frame(self, eye, day);
+	craft_client_smog_frame(self, GetFrameTime());
 	lrg_voxel_lighting_sync_light_set(self->lighting, self->lights, eye[0], eye[1], eye[2], 12, 1.6f);
 	/* beams (0.33): light towers, floodlights and work lights as spot lights */
 	craft_client_floodlights_frame(self, eye);

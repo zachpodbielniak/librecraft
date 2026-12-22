@@ -1,0 +1,4 @@
+# Keeping the air clean (0.47; docs/gameplay/pollution.org).
+recipes:
+  - { type: shaped, pattern: ["IFI", "PMP", "ICI"], key: { I: steel_ingot, F: cloth, P: pipe, M: electric_motor, C: cable }, result: scrubber }
+  - { type: shaped, pattern: ["GCG", "ICI"], key: { G: glass, C: circuit_board, I: iron_ingot }, result: air_quality_monitor }

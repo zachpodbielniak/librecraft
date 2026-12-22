@@ -617,6 +617,11 @@ craft_nature_random_ticks(
 			guint lz = (r >> 10) & 31u;
 			guint16 id = lrg_voxel_chunk_get(chunk, lx, ly, lz);
 
+			/* leaves and grass clean the air of their column a little (0.47) */
+			if (id != LRG_VOXEL_AIR && self->pollution != NULL &&
+			    (craft_nature_is_grass(self, id) || g_str_has_suffix(lrg_voxel_block_registry_get_name(self->registry, id), "_leaves")))
+				craft_pollution_absorb(self, cx * CRAFT_CHUNK_SIZE + (gint)lx, cz * CRAFT_CHUNK_SIZE + (gint)lz);
+
 			/* Fix: CWE-843 — a block this registry lacks has id 0 (air): it must not match "air" cells */
 			if (id != LRG_VOXEL_AIR && (id == self->nature.sapling || id == self->nature.sugar_cane ||
 			    id == self->nature.farmland || (self->crops != NULL && craft_crop_table_for_block(self->crops, id) != NULL)))

@@ -81,8 +81,10 @@ G_BEGIN_DECLS
  *    poured (one row each: kind, x, y, z, oil, first stained, last worked,
  *    fed by a pool).  New worlds may use the `overworld2` generator (grass
  *    by climate, open oil pools); old worlds keep theirs.
+ * 24. pollution (0.47): pollution.yaml holds the air's level per column
+ *    (`columns: [cx, cz, level]`) and each player's emissions (`emitted:`).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (23)
+#define CRAFT_WORLD_FORMAT_VERSION (24)
 
 /**
  * CraftWorldUpgradeContext:

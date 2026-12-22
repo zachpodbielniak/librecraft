@@ -993,6 +993,26 @@ upgrade_22_to_23(
 	return g_file_set_contents(path, "# Oil spills: written by the 0.46 upgrade (the world had none).\ncells: []\n", -1, error);
 }
 
+/*
+ * upgrade_23_to_24:
+ *
+ * Format 24 (0.47) adds pollution.yaml: the air's level per column and
+ * what each player has put in it.  A world made before has clean air.
+ */
+static gboolean
+upgrade_23_to_24(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "pollution.yaml", NULL);
+
+	(void)user_data;
+	if (g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	return g_file_set_contents(path, "# Pollution: written by the 0.47 upgrade (the air was clean).\ncolumns: []\nemitted: {}\n", -1, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1048,4 +1068,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_21_to_22, NULL, NULL);
 	craft_world_upgrader_add_step(self, 22, "add spills.yaml for oil on the ground",
 	                              upgrade_22_to_23, NULL, NULL);
+	craft_world_upgrader_add_step(self, 23, "add pollution.yaml for the air",
+	                              upgrade_23_to_24, NULL, NULL);
 }

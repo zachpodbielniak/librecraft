@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.46.0
+#+version: 0.47.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -257,6 +257,13 @@ Rules of play. Worlds keep their own values once created; these are the defaults
 - =server.gameplay.day_length= (integer, 60 to 86400, default =1200=) :: Seconds in one full day and night.
 - =server.gameplay.explosions_break_blocks= (boolean, default =true=) :: Explosions destroy terrain (structural collapse follows).
 - =server.gameplay.fire_spreads= (boolean, default =true=) :: Fire spreads to flammable blocks.
+
+** =server.pollution=
+
+The air (0.47): what burning and industry put in it is in data/pollution.yaml; see docs/gameplay/pollution.org.
+
+- =server.pollution.enabled= (boolean, default =true=) :: Generators, furnaces, vehicles, machines and fires pollute the air: smog, acid rain that slows crops and wears farmland, and bad air that slows healing. Off: the air stays clean.
+- =server.pollution.rate_scale= (number, 0 to 100, default =1.0=) :: Multiplies every emission: 0.5 halves how dirty everything is, 2 doubles it.
 
 ** =server.oil=
 

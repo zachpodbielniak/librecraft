@@ -1,0 +1,111 @@
+#+title: Pollution
+#+description: What generators, furnaces, vehicles, refineries and fires put in the air; how it spreads, drifts and clears; smog, acid rain and bad air; scrubbers, plants and the air quality monitor
+#+categories: librecraft docs gameplay environment industry
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T12:30:00-0500
+#+updated: 2026-12-22T12:30:00-0500
+#+version: 0.47.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Pollution
+
+Industry has a cost.  Everything that burns (generators, furnaces, smokers, vehicles, fires) and every refinery, column, cracker and chemical plant puts smoke in the air.  The air of a place gets dirtier the more is burnt there, spreads to the places around, drifts east with the wind and slowly clears.  Dirty air shows as smog; dirtier air makes acid rain that slows crops and wears out farmland; the dirtiest is bad to breathe.  Scrubbers, plants and clean power keep it down.
+
+[[file:../images/m40-haze.png]]
+
+* The air
+:PROPERTIES:
+:CUSTOM_ID: air
+:END:
+The air is kept per *column* of 32 × 32 blocks (from bedrock to the sky) as a number:
+
+| Level | What it is | What it does |
+|-------+------------+--------------|
+| 0–99 | clean | nothing |
+| 100 | smog | the sky and the light turn a dull brownish grey; a "Smog" line on screen |
+| 300 | heavy smog | rain falling here is *acid*: crops grow at half speed, and now and then a crop's farmland loses a point of fertility |
+| 600 | bad air | players breathing it heal at half speed |
+
+Once a second:
+- each column shares 1 % of its level with each of its four neighbours;
+- 1 % (times the wind's strength) drifts east, the prevailing wind;
+- 0.2 % is gone (it settles), three times as much while it rains (it is washed out), and a little more each second besides.
+
+So smoke builds up where it is made, spreads into a cloud around it, leans east, and clears over some minutes once the burning stops.
+
+* What pollutes
+:PROPERTIES:
+:CUSTOM_ID: sources
+:END:
+Every number is in =data/pollution.yaml=, and =server.pollution.rate_scale= multiplies them all.
+
+| Source | How much |
+|--------+----------|
+| fluid fuel in a generator, vehicle or rocket | per mB burnt: natural gas and methanol 0.5, ethanol 0.6, biodiesel 0.7, kerosene 0.9, gasoline 1.0, diesel 1.2, heavy oil 2.0, crude 2.5 |
+| solid fuel in a generator, furnace, smoker or casting pot | per item: coal 40, bitumen 45, charcoal 25, ember crystal 20, oily sawdust 15, a log 8, planks 5, a stick 1 |
+| a refinery | 10 a batch |
+| a distillation column | 20 a batch |
+| a cracker | 15 a batch |
+| a chemical plant | 5 a run |
+| a fracking rig | 0.5 every tick it produces |
+| a fire | 0.5 each time it burns (a few times a second) |
+
+A gas turbine at full power burns about 8 mB of gas a second, 4 units a second; a coal furnace kept burning, about half a unit a second.  A few generators and a refinery keep their column smoggy.  A coal-fired district, a heavy-oil fleet or a big refinery makes acid rain.  Clean power (solar, wind, geothermal) puts nothing in the air.
+
+Each emission is counted against whoever owns the block (whoever placed it) or drives the vehicle: the portal's *Air* page ranks them.
+
+* Keeping it down
+:PROPERTIES:
+:CUSTOM_ID: countermeasures
+:END:
+- *Smoke scrubber* (steel, cloth, pipes, an electric motor and cable): a 1.5 kW machine.  Placed against a generator, furnace or industrial machine, *with all the power it wants*, it takes 80 % of that block's smoke out.  Unpowered it does nothing.
+- *Plants*: leaves and grass clean their column a little each time the world's random ticks find one.  Forests around a factory soak up some of its smoke.
+- *Clean power*: solar panels, wind turbines and geothermal generators burn nothing.
+- *Cleaner fuels*: gas burns at a quarter of what heavy oil does.
+
+* The air quality monitor
+:PROPERTIES:
+:CUSTOM_ID: monitor
+:END:
+An air quality monitor (glass, a circuit board and iron) shows its column's level and what it means in its window.  Next to a computer it is a peripheral:
+
+#+begin_src lua
+local airq = peripheral.find("air_quality_monitor")
+print(airq.read())     -- the level, e.g. 142.5
+print(airq.status())   -- "clean", "haze", "acid" or "bad"
+print(airq.limits())   -- 100, 300, 600
+#+end_src
+
+A computer can switch generators off when the air turns acid, and back on when it clears.
+
+[[file:../images/m40-blocks.png]]
+
+* Acid rain
+:PROPERTIES:
+:CUSTOM_ID: acid
+:END:
+[[file:../images/m40-acid.png]]
+
+While it rains on a column at 300 or more, the client says so, crops there grow at half speed, and each time a crop's growth is rolled there is a one-in-ten chance its farmland loses a point of fertility (compost or ammonium nitrate bring it back: see [[file:farming.org][farming]]).
+
+* Commands and the portal
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+- =/pollution= tells you the air where you stand; =/pollution add N= (operators) puts N units there.
+- The portal's *Air* page (any viewer) lists the dirtiest places (by column centre) and who has put the most in the air.  See [[file:../portal/index.org::#air][the portal]].
+
+* Turning it off
+:PROPERTIES:
+:CUSTOM_ID: config
+:END:
+- =server.pollution.enabled= (true): off keeps the air clean (nothing is counted, nothing happens).
+- =server.pollution.rate_scale= (1.0): every emission times this.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/server/craft-pollution.c= keeps the field (column → level) and the per-player totals under its own mutex: regions add from their threads, the global tick steps the air once a second (spread, drift, washout), and every two seconds each region tells its players their column's level (=POLLUTION=, protocol 20).
+- Generators report what they burnt on their next tick (the power solver settles fuel where no region is known); furnaces, workshop machines, refineries and plants report as they burn or finish; vehicles as they drive; fires as they burn.
+- The field is saved as =pollution.yaml= (world format 24).  A hostile file (columns out of the world, levels that are not numbers or absurd, bad names) loses those rows when loaded.
+- Tests: =/survival/pollution= (a furnace's coal against its owner with an unpowered scrubber, spreading, the acid and bad air marks, POLLUTION reaching the player, =pollution.yaml=), =/portal/pollution=, =/upgrade/real-v23-world-pollution=.

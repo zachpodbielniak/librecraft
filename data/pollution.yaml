@@ -1,0 +1,70 @@
+# Pollution (0.47; docs/gameplay/pollution.org).  What burning and
+# industry put in the air, and how the air carries it, clears it and what
+# it does.
+#
+# A gas turbine at full power burns about 8 mB of gas a second (4 units);
+# a few generators and a refinery keep their column hazy; a coal-fired
+# district or a heavy-oil railway makes acid rain.
+#
+# The air is kept per column of 32 x 32 blocks (a chunk column) as a
+# number: 0 is clean air, 100 a visible haze, 300 acid rain, 600 air that
+# is bad to breathe.  Emissions add to the column they happen in.  Once a
+# second every column shares a little with its neighbours, the wind
+# carries some of it east (the prevailing wind), and a little of it is
+# gone (it settles, rain washes it out).
+
+# fuels: units per mB burnt (generators, vehicles, locomotives, rockets).
+# Gas burns cleanest, heavy oil dirtiest.
+fuels:
+  natural_gas: 0.5
+  methanol: 0.5
+  ethanol: 0.6
+  biodiesel: 0.7
+  kerosene: 0.9
+  gasoline: 1.0
+  diesel: 1.2
+  heavy_oil: 2.0
+  crude_oil: 2.5
+
+# solid fuels: units per item burnt (generators, furnaces, smokers, casting
+# pots, locomotive fireboxes)
+items:
+  coal: 40
+  charcoal: 25
+  ember_crystal: 20
+  bitumen: 45
+  oily_sawdust: 15
+  sawdust: 2
+  oak_log: 8
+  spruce_log: 8
+  oak_planks: 5
+  stick: 1
+  crafting_table: 5
+  chest: 5
+
+# machines: units for each batch or run they finish
+machines:
+  refinery: 10
+  distillation_column: 20
+  cracker: 15
+  chemical_plant: 5
+  frack_rig: 0.5             # each tick it produces
+  arc_furnace: 10
+  chem_reactor: 5
+
+fire: 0.5                    # each fire block, each time it burns (a few times a second)
+
+# the air
+spread: 0.01                 # a column shares this much a second with each neighbour
+wind: 0.01                   # and this much drifts east, times the wind's strength
+decay: 0.002                 # this share is gone a second (washed out three times faster in rain)
+clean: 0.02                  # and at least this much
+plants: 0.6                  # leaves and grass, each time a random tick finds one, clean this much
+
+# what it does
+haze: 100                    # from here a column looks smoggy (the client's sky and light)
+acid: 300                    # rain here is acid: crops grow at half speed, farmland loses fertility
+bad-air: 600                 # breathing it, players regenerate at half speed
+
+# a scrubber (a powered machine) beside a burning machine takes this share out
+scrubber: 0.8

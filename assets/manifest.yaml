@@ -13,6 +13,19 @@
 # job and a prompt.
 
 pixellab:
+  - name: pollution-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: b43db1dc-5739-439d-a752-b791294a413a
+    date: 2026-12-22
+    cost: 10 generations
+    prompt: >-
+      industrial: a smoke scrubber's front, side and top; an air quality
+      monitor's front, side and top; soot-blackened brick, limestone,
+      gypsum, sooty steel, a catalytic converter, filter mesh, smog, acid
+      patina, sooty stone, rusty grate
+    sources: assets/src/blocks/pollution/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 352-367 (0.47: the scrubber 352-354, the monitor 355-357; the rest for later)
+
   - name: grass-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: 914c067a-2cbb-4bbb-8347-6e26911faffc

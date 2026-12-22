@@ -657,6 +657,13 @@ craft_processor_tick(
 				if (ticks > 0)
 				{
 					self->burn = self->burn_full = ticks;
+					/* the fuel it lit, into the air (0.47) */
+					{
+						const CraftItemDef *d = craft_item_registry_get(self->items, f.item);
+
+						if (d != NULL)
+							craft_pollution_from_item(entity, ctx, d->name, 1);
+					}
 					f.count--;
 					craft_inventory_set(inv, fuel_slot(self), f.count > 0 ? &f : NULL);
 				}

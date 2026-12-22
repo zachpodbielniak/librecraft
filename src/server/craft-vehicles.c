@@ -1217,6 +1217,9 @@ craft_vehicles_move(
 			s->vehicle_coast = craft_vehicle_coast_distance(spec);
 		else
 			s->vehicle_coast = MAX(s->vehicle_coast - h, 0.0);
+		/* what the engine burnt goes into the air (0.47), against the driver */
+		craft_pollution_emit_fuel(self, region, (gint)floor(p[0]), (gint)floor(p[1]), (gint)floor(p[2]), spec->fluid,
+		                          MIN(st.fuel, spec->burn * h), s->name);
 		st.fuel = MAX(0.0, st.fuel - spec->burn * h);
 	}
 	memcpy(st.pos, p, sizeof(p));

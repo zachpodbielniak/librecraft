@@ -506,6 +506,7 @@ struct _CraftFurnace
 	guint               burn;         /* ticks of fuel left */
 	guint               burn_total;   /* what the current fuel lasted */
 	guint               cook;         /* ticks into the current item */
+	guint16             smoke;        /* a fuel lit since the last tick (0.47), told to the air */
 };
 
 G_DEFINE_FINAL_TYPE(CraftFurnace, craft_furnace, CRAFT_TYPE_BLOCK_ENTITY)
@@ -526,8 +527,18 @@ craft_furnace_tick(
 	CraftBlockEntity *entity,
 	CraftEntityTick  *ctx
 ){
-	(void)ctx;
-	craft_furnace_step(CRAFT_FURNACE(entity));
+	CraftFurnace *self = CRAFT_FURNACE(entity);
+
+	craft_furnace_step(self);
+	/* the fuel it lit goes into the air (0.47) */
+	if (self->smoke != 0)
+	{
+		const CraftItemDef *d = craft_item_registry_get(self->items, self->smoke);
+
+		if (d != NULL)
+			craft_pollution_from_item(entity, ctx, d->name, 1);
+		self->smoke = 0;
+	}
 }
 
 /* a burning furnace shows its lit variant (blocks.yaml: furnace variants) */
@@ -678,6 +689,7 @@ craft_furnace_step(
 		if (ticks > 0)
 		{
 			self->burn = self->burn_total = ticks;
+			self->smoke = fuel.item;
 			fuel.count--;
 			if (fuel.count == 0)
 				craft_item_stack_clear(&fuel);
@@ -800,6 +812,8 @@ craft_block_entity_new_for_block(
 		return craft_sprinkler_new();
 	if (g_strcmp0(block, "sentry_turret") == 0)
 		return craft_turret_new(items);
+	if (g_strcmp0(block, "air_quality_monitor") == 0)
+		return craft_air_monitor_new();
 	/* workshop machines (0.41, data/processing.yaml) */
 	if (smelting != NULL && (e = craft_processor_new_for_block(block, items, smelting)) != NULL)
 		return e;

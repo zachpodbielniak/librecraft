@@ -248,6 +248,84 @@ craft_client_weather_sky(
 	ambient->g = (guint8)CLAMP(ambient->g * (1.0f - dark * 0.5f) + 200.0f * flash, 0.0f, 255.0f);
 	ambient->b = (guint8)CLAMP(ambient->b * (1.0f - dark * 0.45f) + 220.0f * flash, 0.0f, 255.0f);
 	*day *= 1.0f - dark;
+
+	/* smog (0.47): the sky and the light turn a dull brownish grey with the
+	 * air's level, from the haze mark (a hint) to the bad air mark (thick) */
+	if (self->smog_shown > 0.0f)
+	{
+		gfloat s = self->smog_shown;
+		const gfloat smog[3] = { 150.0f, 132.0f, 98.0f };
+
+		horizon->r = (guint8)(horizon->r * (1.0f - 0.7f * s) + smog[0] * 0.7f * s);
+		horizon->g = (guint8)(horizon->g * (1.0f - 0.7f * s) + smog[1] * 0.7f * s);
+		horizon->b = (guint8)(horizon->b * (1.0f - 0.7f * s) + smog[2] * 0.7f * s);
+		lrg_sky_dome_set_horizon_color(self->sky, horizon);
+		lrg_sky_dome_get_zenith_color(self->sky, &zenith);
+		zenith.r = (guint8)(zenith.r * (1.0f - 0.55f * s) + smog[0] * 0.55f * s);
+		zenith.g = (guint8)(zenith.g * (1.0f - 0.55f * s) + smog[1] * 0.55f * s);
+		zenith.b = (guint8)(zenith.b * (1.0f - 0.55f * s) + smog[2] * 0.55f * s);
+		lrg_sky_dome_set_zenith_color(self->sky, &zenith);
+		ambient->r = (guint8)(ambient->r * (1.0f - 0.25f * s) + smog[0] * 0.25f * s);
+		ambient->g = (guint8)(ambient->g * (1.0f - 0.25f * s) + smog[1] * 0.25f * s);
+		ambient->b = (guint8)(ambient->b * (1.0f - 0.3f * s) + smog[2] * 0.3f * s);
+		*day *= 1.0f - 0.3f * s;
+	}
+}
+
+/**
+ * craft_client_smog_frame: (skip)
+ * @self: a client
+ * @dt: seconds since the last frame
+ *
+ * Eases the smog drawn toward the air's level (POLLUTION).
+ */
+void
+craft_client_smog_frame(
+	CraftClient *self,
+	gdouble      dt
+){
+	gfloat want = 0.0f;
+
+	if (self->air_haze > 0.0 && self->air_bad > self->air_haze && self->air_level > self->air_haze * 0.5)
+		want = (gfloat)CLAMP((self->air_level - self->air_haze * 0.5) / (self->air_bad - self->air_haze * 0.5), 0.0, 1.0);
+	self->smog_shown += (want - self->smog_shown) * (gfloat)CLAMP(dt * 0.5, 0.0, 1.0);
+}
+
+/**
+ * craft_client_smog_hud: (skip)
+ * @self: a client
+ * @scale: the GUI scale
+ *
+ * The haze over the view, and a line saying what the air is like when it
+ * is not clean.
+ */
+void
+craft_client_smog_hud(
+	CraftClient *self,
+	gint         scale
+){
+	const gchar *what = NULL;
+	Color c = { 230, 210, 150, 255 };
+
+	if (self->smog_shown > 0.01f)
+		DrawRectangle(0, 0, self->width, self->height, (Color){ 120, 104, 70, (guint8)(70.0f * self->smog_shown) });
+	if (self->air_bad > 0.0 && self->air_level >= self->air_bad)
+	{
+		what = "Bad air: you heal at half speed";
+		c = (Color){ 240, 140, 110, 255 };
+	}
+	else if (self->air_acid > 0.0 && self->air_level >= self->air_acid)
+		what = self->weather_shown > 0.2f ? "Acid rain: crops grow slowly and wear their soil" : "Heavy smog: rain here falls acid";
+	else if (self->air_haze > 0.0 && self->air_level >= self->air_haze)
+		what = "Smog";
+	if (what != NULL)
+	{
+		const gchar *line = TextFormat("%s (air %.0f)", what, self->air_level);
+		gint fs = 9 * scale;
+
+		DrawText(line, 9 * scale, self->height - 42 * scale + 1, fs, (Color){ 0, 0, 0, 160 });
+		DrawText(line, 8 * scale, self->height - 42 * scale, fs, c);
+	}
 }
 
 /**

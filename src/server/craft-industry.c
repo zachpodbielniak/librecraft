@@ -394,6 +394,7 @@ struct _CraftPlant
 	guint              feed_mb;
 	GHashTable        *products;   /* interned fluid → GUINT mB waiting to go out */
 	guint              progress;   /* ticks into the batch or recipe */
+	guint              batches;    /* finished since its tick last told the air (0.47) */
 	guint              residue;    /* a column's residue, mB */
 	const gchar       *status;     /* what stops it, for its window (static) */
 
@@ -747,6 +748,7 @@ tick_column(
 			gpointer v;
 
 			self->progress = 0;
+			self->batches++;
 			use_feed(self, t->column_batch);
 			g_hash_table_iter_init(&iter, yields);
 			while (g_hash_table_iter_next(&iter, &k, &v))
@@ -804,6 +806,7 @@ tick_cracker(
 		if (++self->progress >= t->crack_ticks)
 		{
 			self->progress = 0;
+			self->batches++;
 			use_feed(self, t->crack_batch);
 			g_hash_table_iter_init(&iter, yields);
 			while (g_hash_table_iter_next(&iter, &k, &v))
@@ -843,6 +846,7 @@ tick_chemical(
 	if (++self->progress < r->ticks)
 		return TRUE;
 	self->progress = 0;
+	self->batches++;
 	if (r->fluid != NULL)
 		use_feed(self, r->mb);
 	for (j = 0; j < r->items->len; j++)
@@ -1035,10 +1039,22 @@ craft_plant_tick(
 		break;
 	case CRAFT_PLANT_FRACK:
 		changed = tick_frack(self, ctx, x, y, z);
+		/* a rig at work pollutes every tick it runs */
+		if (self->running > 0 && changed)
+			self->batches++;
 		break;
 	case CRAFT_PLANT_DISPOSAL:
 		changed = tick_disposal(self);
 		break;
+	}
+	/* the air (0.47): what it finished, by its block (data/pollution.yaml) */
+	if (self->batches > 0)
+	{
+		static const gchar *const blocks[] = { "distillation_column", "cracker", "chemical_plant", "frack_rig", "disposal_well" };
+
+		craft_pollution_from_machine(entity, ctx, (guint)self->kind < G_N_ELEMENTS(blocks) ? blocks[self->kind] : NULL,
+		                             self->batches);
+		self->batches = 0;
 	}
 	if (self->running > 0)
 		self->running--;

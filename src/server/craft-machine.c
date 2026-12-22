@@ -962,6 +962,8 @@ craft_refinery_tick(
 		if (room && ++self->progress >= craft_refining_table_get_ticks(table))
 		{
 			self->progress = 0;
+			/* a batch done: its smoke (0.47) */
+			craft_pollution_from_machine(entity, ctx, "refinery", 1);
 			self->crude_mb -= craft_refining_table_get_batch(table);
 			g_hash_table_iter_init(&iter, yields);
 			while (g_hash_table_iter_next(&iter, &k, &v))

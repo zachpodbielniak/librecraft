@@ -67,6 +67,7 @@
 #include "server/craft-robot.h"
 #include "server/craft-processors.h"
 #include "server/craft-farming.h"
+#include "server/craft-pollution.h"
 #include "server/craft-claims.h"
 #include "server/craft-endgame.h"
 #include "common/world/craft-world-physics.h"

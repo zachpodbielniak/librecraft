@@ -78,6 +78,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RESEARCH, "research"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RECIPES, "recipes"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RECIPE_FILL, "recipe-fill"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_POLLUTION, "pollution"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -141,7 +142,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(a(uiiiisssu))", /* CLAIMS */
 	"(sass)",        /* RESEARCH */
 	"((a(ussuuasa(su)a(su)ddss)a{sas}a{s(ss)}))", /* RECIPES */
-	"(asb)"          /* RECIPE_FILL */
+	"(asb)",         /* RECIPE_FILL */
+	"(dddd)"         /* POLLUTION */
 };
 
 #define FLAG_ZLIB (1u << 0)

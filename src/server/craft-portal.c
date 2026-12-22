@@ -747,6 +747,7 @@ nav_html(
 	{
 		g_string_append_printf(nav, "<a href=\"/progress\"%s>Progress</a>", g_strcmp0(here, "progress") == 0 ? " class=\"here\"" : "");
 		g_string_append_printf(nav, "<a href=\"/recipes\"%s>Recipes</a>", g_strcmp0(here, "recipes") == 0 ? " class=\"here\"" : "");
+		g_string_append_printf(nav, "<a href=\"/pollution\"%s>Air</a>", g_strcmp0(here, "pollution") == 0 ? " class=\"here\"" : "");
 	}
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->session != NULL)
 		g_string_append_printf(nav, "<a href=\"/claims\"%s>Claims</a>", g_strcmp0(here, "claims") == 0 ? " class=\"here\"" : "");
@@ -2917,6 +2918,83 @@ route_progress(
 	return page(self, &v, "progress", "Progress", content);
 }
 
+/* ── the air (0.47) ──────────────────────────────────────────────────── */
+
+/* the Air page: the dirtiest places now and who has put the most in the air */
+static gchar *
+pollution_html(
+	CraftPortal *self
+){
+	g_autoptr(GPtrArray) owners = NULL;
+	g_autoptr(GPtrArray) cols = craft_pollution_report(self->server, &owners);
+	GString *out = g_string_new(NULL);
+	gdouble haze;
+	gdouble acid;
+	gdouble bad;
+	guint i;
+
+	craft_pollution_thresholds(self->server, &haze, &acid, &bad);
+	g_string_append_printf(out, "<section class=\"recipes\"><h2>The air</h2>"
+	                       "<p>Levels are per 32 &times; 32 column: smog from <strong>%.0f</strong>, acid rain from "
+	                       "<strong>%.0f</strong>, bad air from <strong>%.0f</strong>.</p>", haze, acid, bad);
+	g_string_append(out, "<h3>Dirtiest places</h3>");
+	if (cols->len == 0)
+		g_string_append(out, "<p>The air is clean everywhere.</p>");
+	else
+	{
+		g_string_append(out, "<table class=\"table\"><tr><th>Around (x z)</th><th>Level</th><th>What it does</th></tr>");
+		for (i = 0; i < cols->len && i < 20; i++)
+		{
+			g_auto(GStrv) f = g_strsplit(g_ptr_array_index(cols, i), " ", 3);
+			gdouble level = (g_strv_length(f) == 3) ? g_ascii_strtod(f[2], NULL) : 0.0;
+
+			if (g_strv_length(f) != 3)
+				continue;
+			g_string_append_printf(out, "<tr><td>%s %s</td><td>%.0f</td><td>%s</td></tr>", f[0], f[1], level,
+			                       level >= bad ? "bad air" : level >= acid ? "acid rain" : level >= haze ? "smog" : "");
+		}
+		g_string_append(out, "</table>");
+	}
+	g_string_append(out, "<h3>Who puts the most in the air</h3>");
+	if (owners->len == 0)
+		g_string_append(out, "<p>Nobody yet.</p>");
+	else
+	{
+		g_string_append(out, "<table class=\"table\"><tr><th>#</th><th>Player</th><th>Units in all</th></tr>");
+		for (i = 0; i < owners->len && i < 20; i++)
+		{
+			g_auto(GStrv) f = g_strsplit(g_ptr_array_index(owners, i), "\t", 2);
+			g_autofree gchar *name = NULL;
+
+			if (g_strv_length(f) != 2)
+				continue;
+			name = esc(f[0]);
+			g_string_append_printf(out, "<tr><td>%u</td><td>%s</td><td>%s</td></tr>", i + 1, name, f[1]);
+		}
+		g_string_append(out, "</table>");
+	}
+	g_string_append(out, "</section>");
+	return g_string_free(out, FALSE);
+}
+
+static HtmxResponse *
+route_pollution(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *body = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_VIEWER)
+		return respond_denied(self, request, &v);
+	body = pollution_html(self);
+	return page(self, &v, "pollution", "Air", body);
+}
+
 /* ── the recipe book (0.45) ───────────────────────────────────────────── */
 
 #define RECIPES_LIST_MAX (300)
@@ -3650,6 +3728,7 @@ craft_portal_new(
 	/* the leaderboard and the orbit record (0.44) */
 	htmx_router_get(router, "/progress", route_progress, self);
 	htmx_router_get(router, "/recipes", route_recipes, self);
+	htmx_router_get(router, "/pollution", route_pollution, self);
 	/* land claims (0.43) */
 	htmx_router_get(router, "/claims", route_claims, self);
 	htmx_router_post(router, "/claims/act", route_claims_act, self);

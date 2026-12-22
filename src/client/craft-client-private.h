@@ -322,6 +322,13 @@ struct _CraftClient
 	gboolean                has_weather;
 	gfloat                  weather_shown; /* 0 .. 1: the sky's darkening, eased toward the weather */
 	gfloat                  flash;        /* 1 just after lightning, fading */
+	/* the air (0.47, POLLUTION): the level where the player is, the marks,
+	 * and the smog drawn (eased toward the level) */
+	gdouble                 air_level;
+	gdouble                 air_haze;
+	gdouble                 air_acid;
+	gdouble                 air_bad;
+	gfloat                  smog_shown;   /* 0 .. 1 */
 	gdouble                 bolt[3];      /* the last strike's top block */
 	gfloat                  bolt_time;    /* seconds the bolt still shows */
 	guint32                 bolt_seed;
@@ -699,6 +706,11 @@ void     craft_client_recipes_fill      (CraftClient            *self,
                                          gboolean                all);
 void     craft_client_recipes_save_tracked (CraftClient *self);
 void     craft_client_recipes_load_tracked (CraftClient *self);
+/* craft-client-weather.c: smog (0.47) */
+void     craft_client_smog_frame        (CraftClient *self,
+                                         gdouble      dt);
+void     craft_client_smog_hud          (CraftClient *self,
+                                         gint         scale);
 void     craft_client_claims_packet     (CraftClient *self,
                                          GVariant    *body);
 void     craft_client_claims_free       (CraftClient *self);

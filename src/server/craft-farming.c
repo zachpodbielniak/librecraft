@@ -471,6 +471,9 @@ craft_farming_growth(
 		growth *= 0.4 + 0.15 * craft_farmland_fertility(st);
 		growth *= 1.0 - 0.1 * salt;
 	}
+	/* acid rain (0.47): crops grow at half speed while it falls */
+	if (craft_pollution_acid_rain(self, x, z))
+		growth *= 0.5;
 	return growth;
 }
 
@@ -504,6 +507,18 @@ craft_farming_grow(
 	if (!force)
 	{
 		odds = crop->chance * craft_farming_growth(self, region, x, y, z, crop);
+		/* acid rain wears the farmland under a crop (0.47): a point of
+		 * fertility now and then */
+		if (crop->farmland && craft_pollution_acid_rain(self, x, z) && g_random_double() < 0.1 &&
+		    lrg_voxel_world_get_voxel(region->world, x, y - 1, z) == self->nature.farmland)
+		{
+			guint16 fst = lrg_voxel_world_get_state(region->world, x, y - 1, z);
+			guint f = craft_farmland_fertility(fst);
+
+			if (f > 0)
+				set_block(self, region, x, y - 1, z, self->nature.farmland,
+				          craft_farmland_state(f - 1, craft_farmland_salt(fst), (fst & CRAFT_FARMLAND_WET) != 0));
+		}
 		if (g_random_double() >= odds)
 			return;
 	}

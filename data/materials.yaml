@@ -254,3 +254,6 @@ materials:
   scorched_earth: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
   oil_film: { hardness: 0.1, resistance: 0.1, drops: none }
   bioremediation_bed: { hardness: 1.5, tool: shovel, resistance: 2 }
+  # 0.47: pollution
+  scrubber: { hardness: 3, tool: pickaxe, resistance: 6 }
+  air_quality_monitor: { hardness: 1, tool: pickaxe, resistance: 1 }

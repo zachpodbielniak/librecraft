@@ -113,6 +113,15 @@ struct _CraftSession
 	guint             dig_ticks;     /* this player's ticks since the dig started */
 	gboolean          dig_done;      /* the client finished early: held until dig_ticks catch up */
 	guint             hurt_cooldown;
+	/* combat (0.41, craft-combat-server.c) */
+	CraftInventory   *armour;        /* (owned) head, chest, legs, feet, off hand */
+	guint64           last_swing;    /* region tick of the last melee swing */
+	guint             bleed_ticks;
+	gdouble           bleed_rate;    /* hit points a tick while bleeding */
+	guint             reload_ticks;  /* a reload under way */
+	guint             reload_slot;   /* the hotbar slot of the gun being reloaded */
+	guint64           ready_tick;    /* the held gun may fire from this region tick */
+	gboolean          jammed;
 	gboolean          inv_dirty;
 	gboolean          health_dirty;
 	GHashTable       *visible_entities; /* entity id set the client was told about */
@@ -317,6 +326,8 @@ struct _CraftServer
 	CraftRobotTable        *robot_table;       /* (owned) data/robots.yaml (0.40) */
 	CraftCombatTable       *combat;            /* (owned) data/combat.yaml (0.41) */
 	CraftProcessingTable   *processing;        /* (owned) data/processing.yaml (0.41) */
+	gboolean                firearms;          /* server.combat.firearms */
+	gdouble                 fouling;           /* server.combat.fouling */
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
 	guint                   robots_per_player; /* server.robots.max_per_player, 0: no limit */
 	GHashTable             *robot_counts;      /* owner → robots, counted by the global tick (robot_counts_lock) */
@@ -562,6 +573,49 @@ void         craft_server_claim_computer_id  (CraftServer       *self,
 void         craft_server_release_computer_id (CraftServer      *self,
                                               CraftComputer     *computer,
                                               gint64             key);
+gdouble      craft_combat_armour_of_player   (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftDamageType    type);
+void         craft_combat_hurt_player        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const CraftDamage *dmg,
+                                              const gdouble     *from);
+void         craft_combat_hurt_entity        (CraftEntityTick   *ctx,
+                                              CraftEntity       *e,
+                                              const CraftDamage *dmg);
+void         craft_combat_noise              (CraftEntityTick   *ctx,
+                                              const gdouble     *pos,
+                                              gdouble            radius);
+void         craft_combat_fire               (CraftEntityTick   *ctx,
+                                              guint              owner,
+                                              gboolean           owner_player,
+                                              const gdouble     *pos,
+                                              const gdouble     *dir,
+                                              const CraftAmmoSpec *ammo,
+                                              gdouble            spread,
+                                              gdouble            scale);
+void         craft_combat_melee              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftEntity       *target,
+                                              CraftSession      *victim);
+gdouble      craft_combat_reach              (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_combat_shoot              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gdouble            yaw,
+                                              gdouble            pitch,
+                                              gdouble            draw);
+void         craft_combat_reload             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_combat_clean              (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_combat_session_tick       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
 gboolean     craft_robots_init               (CraftServer       *self,
                                               GError           **error);
 void         craft_robots_clear              (CraftServer       *self);

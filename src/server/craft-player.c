@@ -22,6 +22,7 @@
 #define SLOT_OUTPUT        (45)
 #define SLOT_CURSOR        (100)
 #define SLOT_CONTAINER     (200)
+#define SLOT_ARMOUR        (46)    /* 46..50: head, chest, legs, feet, off hand (0.41) */
 #define EYE_HEIGHT         (1.62)
 #define BUCKET_REACH       (5.0)
 
@@ -324,6 +325,7 @@ craft_player_init(
 ){
 	s->inventory = craft_inventory_new(CRAFT_INVENTORY_PLAYER_SIZE, self->items);
 	s->grid = craft_inventory_new(9, self->items);
+	s->armour = craft_inventory_new(CRAFT_ARMOUR_N_SLOTS, self->items);
 	s->grid_size = 2;
 	s->fall_peak = s->pos[1];
 	s->air = CRAFT_PLAYER_AIR_TICKS;
@@ -342,13 +344,14 @@ craft_player_send_state(
 	if (s->inv_dirty)
 	{
 		g_autoptr(GVariant) grid = g_variant_ref_sink(craft_inventory_to_variant(s->grid));
+		g_autoptr(GVariant) armour = g_variant_ref_sink(craft_inventory_to_variant(s->armour));
 
 		craft_session_send(s, craft_packet_new(CRAFT_PACKET_INVENTORY,
-		                                       g_variant_new("(@a(qqqu)@a(qqqu)@(qqqu)@(qqqu)uu)",
+		                                       g_variant_new("(@a(qqqu)@a(qqqu)@(qqqu)@(qqqu)uu@a(qqqu))",
 		                                                     craft_inventory_to_variant(s->inventory), grid,
 		                                                     craft_item_stack_to_variant(&s->cursor),
 		                                                     craft_item_stack_to_variant(&s->output),
-		                                                     s->selected, s->grid_size)));
+		                                                     s->selected, s->grid_size, armour)));
 		s->inv_dirty = FALSE;
 	}
 	if (s->health_dirty)
@@ -388,7 +391,19 @@ die(
 			}
 		}
 		craft_inventory_clear(s->inventory);
+		/* what was worn falls too (0.41) */
+		for (i = 0; s->armour != NULL && i < CRAFT_ARMOUR_N_SLOTS; i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(s->armour, i);
+
+			if (!craft_item_stack_is_empty(st))
+				craft_region_spawn_item(self, region, pos, st, NULL);
+		}
+		if (s->armour != NULL)
+			craft_inventory_clear(s->armour);
 	}
+	s->reload_ticks = 0;
+	s->bleed_ticks = 0;
 	s->inv_dirty = TRUE;
 	s->health_dirty = TRUE;
 	announce(self, g_strdup_printf("%s died", s->name));
@@ -1407,9 +1422,8 @@ handle_attack(
 	CraftSession    *s,
 	guint            id
 ){
-	const CraftItemDef *held = held_def(self, s);
-	gdouble damage = (held != NULL) ? held->damage : 1.0;
 	CraftEntity *target;
+	gdouble reach = MAX(ATTACK_REACH, craft_combat_reach(self, s));
 	guint i;
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
@@ -1420,16 +1434,13 @@ handle_attack(
 		gdouble pos[3];
 		gdouble hw;
 		gdouble h;
-		CraftEntityTick ctx;
 
 		craft_entity_get_position(target, pos);
 		craft_entity_get_size(target, &hw, &h);
-		if (!in_reach(s, pos[0], pos[1] + h / 2.0, pos[2], ATTACK_REACH) || CRAFT_IS_ITEM_ENTITY(target))
+		if (!in_reach(s, pos[0], pos[1] + h / 2.0, pos[2], reach) || CRAFT_IS_ITEM_ENTITY(target))
 			return;
-		ctx.server = self;
-		ctx.region = region;
-		ctx.dt = 1.0 / self->tick_rate;
-		craft_entity_hurt(target, &ctx, damage, s->id);
+		/* the weapon's class, the swing's charge, its ability (0.41) */
+		craft_combat_melee(self, region, s, target, NULL);
 		/* knock it back, away from the player */
 		{
 			gdouble dx = pos[0] - s->pos[0];
@@ -1447,9 +1458,9 @@ handle_attack(
 	{
 		CraftSession *o = g_ptr_array_index(region->sessions, i);
 
-		if (o->id == id && o != s && in_reach(s, o->pos[0], o->pos[1] + 0.9, o->pos[2], ATTACK_REACH))
+		if (o->id == id && o != s && in_reach(s, o->pos[0], o->pos[1] + 0.9, o->pos[2], reach))
 		{
-			craft_player_hurt(self, region, o, damage);
+			craft_combat_melee(self, region, s, NULL, o);
 			wear_held(self, s);
 			return;
 		}
@@ -1477,6 +1488,71 @@ handle_drop(
 	craft_region_spawn_item(self, region, pos, &st, vel);
 }
 
+/* the armour slot a stack is worn in, or -1 */
+static gint
+armour_slot_of(
+	CraftServer          *self,
+	const CraftItemStack *st
+){
+	const CraftArmourSpec *a = (craft_item_stack_is_empty(st) || self->combat == NULL)
+	                           ? NULL : craft_combat_table_armour(self->combat, st->item);
+
+	return (a != NULL) ? (gint)a->slot : -1;
+}
+
+/*
+ * armour_click:
+ *
+ * A click on an armour slot (0.41): the cursor's stack goes in when it is
+ * worn there (a shield in the off hand), and what was there comes out.
+ */
+static void
+armour_click(
+	CraftServer      *self,
+	CraftTickRegion  *region,
+	CraftSession     *s,
+	guint             slot,
+	CraftClickButton  button
+){
+	CraftItemStack worn = *craft_inventory_get(s->armour, slot);
+
+	if (button == CRAFT_CLICK_SHIFT)
+	{
+		if (!craft_item_stack_is_empty(&worn))
+		{
+			craft_inventory_set(s->armour, slot, NULL);
+			give_or_drop(self, region, s, &worn);
+		}
+		return;
+	}
+	if (!craft_item_stack_is_empty(&s->cursor) && armour_slot_of(self, &s->cursor) != (gint)slot)
+		return;
+	/* one piece a slot */
+	if (s->cursor.count > 1)
+		return;
+	craft_inventory_set(s->armour, slot, craft_item_stack_is_empty(&s->cursor) ? NULL : &s->cursor);
+	s->cursor = worn;
+	if (craft_item_stack_is_empty(&s->cursor))
+		craft_item_stack_clear(&s->cursor);
+}
+
+/* shift on armour in the inventory: on, into its empty slot */
+static gboolean
+equip(
+	CraftServer  *self,
+	CraftSession *s,
+	guint         slot
+){
+	CraftItemStack st = *craft_inventory_get(s->inventory, slot);
+	gint where = armour_slot_of(self, &st);
+
+	if (where < 0 || !craft_item_stack_is_empty(craft_inventory_get(s->armour, (guint)where)) || st.count != 1)
+		return FALSE;
+	craft_inventory_set(s->armour, (guint)where, &st);
+	craft_inventory_set(s->inventory, slot, NULL);
+	return TRUE;
+}
+
 static void
 handle_click(
 	CraftServer      *self,
@@ -1502,6 +1578,10 @@ handle_click(
 			craft_inventory_set(s->inventory, slot, craft_item_stack_is_empty(&st) ? NULL : &st);
 		}
 	}
+	else if (slot < CRAFT_INVENTORY_PLAYER_SIZE && button == CRAFT_CLICK_SHIFT && equip(self, s, slot))
+	{
+		/* shift on a piece of armour puts it on (0.41) */
+	}
 	else if (slot < CRAFT_INVENTORY_PLAYER_SIZE)
 	{
 		craft_inventory_click(s->inventory, slot, button, &s->cursor);
@@ -1526,6 +1606,10 @@ handle_click(
 	else if (slot == SLOT_OUTPUT)
 	{
 		take_output(self, region, s, button);
+	}
+	else if (slot >= SLOT_ARMOUR && slot < SLOT_ARMOUR + CRAFT_ARMOUR_N_SLOTS)
+	{
+		armour_click(self, region, s, slot - SLOT_ARMOUR, button);
 	}
 	s->inv_dirty = TRUE;
 }
@@ -1587,6 +1671,17 @@ craft_player_handle(
 			if (craft_vehicles_use_item(self, region, s) || craft_robots_use_item(self, region, s) ||
 			    use_bucket(self, region, s) || use_prospector(self, region, s))
 				return TRUE;
+			/* a cleaning kit cleans the guns in the hotbar (0.41) */
+			if (def != NULL && g_strcmp0(def->name, "cleaning_kit") == 0 && craft_combat_clean(self, s))
+			{
+				CraftItemStack kit = *craft_inventory_get(s->inventory, s->selected);
+
+				/* a kit has so many cleanings in it */
+				kit.damage++;
+				craft_inventory_set(s->inventory, s->selected, (def->durability > 0 && kit.damage >= def->durability) ? NULL : &kit);
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Guns cleaned."));
+				return TRUE;
+			}
 			/* a pocket computer opens its screen (0.39) */
 			if (def != NULL && g_strcmp0(def->name, "pocket_computer") == 0)
 			{
@@ -1731,6 +1826,19 @@ craft_player_handle(
 		g_variant_get(body, "(u)", &u);
 		handle_attack(self, region, s, u);
 		return TRUE;
+	case CRAFT_PACKET_SHOOT:
+		{
+			gdouble yaw;
+			gdouble pitch;
+			gdouble draw;
+
+			g_variant_get(body, "(ddd)", &yaw, &pitch, &draw);
+			craft_combat_shoot(self, region, s, yaw, pitch, draw);
+			return TRUE;
+		}
+	case CRAFT_PACKET_RELOAD:
+		craft_combat_reload(self, region, s);
+		return TRUE;
 	case CRAFT_PACKET_RESPAWN:
 		respawn(self, s);
 		return TRUE;
@@ -1809,6 +1917,8 @@ craft_player_tick(
 	craft_vehicles_session_tick(self, region, s);
 	/* a pocket computer runs while its player carries it (0.39) */
 	craft_pocket_session_tick(self, region, s);
+	/* reloads and bleeding (0.41) */
+	craft_combat_session_tick(self, region, s);
 	/* standing in a portal, or arriving through one */
 	craft_portals_session_tick(self, region, s);
 	/* the dig's clock; a finish the client sent early lands when it is due */

@@ -74,9 +74,10 @@ struct _CraftMobClass
 	gdouble  attack_damage;
 	gdouble  sight;
 	gdouble  max_health;
+	gint     attack_type;   /* a #CraftDamageType (0.41): blunt unless set */
 
 	/*< private >*/
-	gpointer _reserved[8];
+	gpointer _reserved[7];
 };
 
 gboolean
@@ -103,6 +104,17 @@ G_DECLARE_FINAL_TYPE(CraftMagmaBrute, craft_magma_brute, CRAFT, MAGMA_BRUTE, Cra
 CraftEntity *
 craft_mob_new(
 	GType type
+);
+
+/* ── projectiles (0.41, craft-combat-server.c) ──────────────────────── */
+
+#define CRAFT_TYPE_PROJECTILE (craft_projectile_get_type())
+G_DECLARE_FINAL_TYPE(CraftProjectile, craft_projectile, CRAFT, PROJECTILE, CraftEntity)
+
+void
+craft_mob_alert(
+	CraftMob      *self,
+	const gdouble *pos
 );
 
 G_END_DECLS

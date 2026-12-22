@@ -72,6 +72,8 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CONTAINER_ACTION, "container-action"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_MONITOR, "monitor"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SOUND, "sound"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SHOOT, "shoot"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RELOAD, "reload"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -94,7 +96,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(s)",         /* CHAT */
 	"(s)",         /* GAME_MODE */
 	"(t)",         /* TIME */
-	"(a(qqqu)a(qqqu)(qqqu)(qqqu)uu)", /* INVENTORY */
+	"(a(qqqu)a(qqqu)(qqqu)(qqqu)uua(qqqu))", /* INVENTORY */
 	"(u)",         /* SELECT_SLOT */
 	"(uu)",        /* INV_CLICK */
 	"(u)",         /* CLOSE_WINDOW */
@@ -129,7 +131,9 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(a(iiiiii))", /* WIRES */
 	"(ss)",        /* CONTAINER_ACTION */
 	"(iiiyyyqqa(uyy))", /* MONITOR */
-	"(sdddd)"      /* SOUND */
+	"(sdddd)",     /* SOUND */
+	"(ddd)",       /* SHOOT */
+	"()"           /* RELOAD */
 };
 
 #define FLAG_ZLIB (1u << 0)

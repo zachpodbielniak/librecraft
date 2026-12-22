@@ -246,6 +246,14 @@ client:
       # Default: "F11".
       fullscreen: "F11"
 
+      # Reload the held gun, or clear its jam (0.41).
+      # Default: "R".
+      reload: "R"
+
+      # Look through a scoped gun's scope while held (0.41).
+      # Default: "Z".
+      zoom: "Z"
+
   # Joining servers.
   multiplayer:
 
@@ -790,6 +798,17 @@ server:
         # Bytes the shared directory may hold, across all computers.
         # Range 65536 to 1073741824. Default: 16777216.
         max_size: 16777216
+
+  # Fighting (0.41; docs/gameplay/combat/): weapons, armour, bows and guns.
+  combat:
+
+    # Guns fire. Off, every firearm is a club; bows and crossbows still shoot.
+    # true or false. Default: true.
+    firearms: true
+
+    # How fast barrels foul (black powder and cast lead most) and how often a fouled gun jams; 0 turns fouling and jams off.
+    # Range 0 to 10. Default: 1.0.
+    fouling: 1.0
 
   # Robots (0.40): mobile computers that move, dig, build and carry (docs/computers/robots.org).
   robots:

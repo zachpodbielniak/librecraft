@@ -139,7 +139,7 @@ static const gchar *const difficulty_names[] = { "Peaceful", "Easy", "Normal", "
 static const gchar *const key_labels[CRAFT_N_KEYS] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
 	"Use / place", "Pick block", "Inventory", "Drop item", "Chat", "Command", "Debug overlay", "Screenshot",
-	"Fullscreen"
+	"Fullscreen", "Reload", "Zoom (scope)"
 };
 
 /* ── life cycle ──────────────────────────────────────────────────────── */

@@ -34,6 +34,7 @@ typedef struct
 	guint16          last_state;    /* the state of the last block change */
 	CraftItemStack   inv[36];
 	CraftItemStack   grid[9];
+	CraftItemStack   armour[5];
 	CraftItemStack   cursor;
 	CraftItemStack   output;
 	guint            selected;
@@ -290,12 +291,15 @@ bot_pump(
 				g_autoptr(GVariant) inv = NULL;
 				g_autoptr(GVariant) grid = NULL;
 
-				g_variant_get(body, "(@a(qqqu)@a(qqqu)(qqqu)(qqqu)uu)", &inv, &grid,
+				g_autoptr(GVariant) armour = NULL;
+
+				g_variant_get(body, "(@a(qqqu)@a(qqqu)(qqqu)(qqqu)uu@a(qqqu))", &inv, &grid,
 				              &b->cursor.item, &b->cursor.count, &b->cursor.damage, &b->cursor.data,
 				              &b->output.item, &b->output.count, &b->output.damage, &b->output.data, &b->selected,
-				              &b->grid_size);
+				              &b->grid_size, &armour);
 				bot_read_stacks(inv, b->inv, 36);
 				bot_read_stacks(grid, b->grid, 9);
+				bot_read_stacks(armour, b->armour, 5);
 				b->inv_updates++;
 				break;
 			}

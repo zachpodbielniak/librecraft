@@ -1012,6 +1012,47 @@ craft_entity_tick_hurt_player(
 }
 
 /**
+ * craft_entity_tick_hurt_player_typed:
+ * @ctx: a tick context
+ * @player: a player id
+ * @amount: damage
+ * @type: a #CraftDamageType
+ * @attacker: the entity's id
+ * @from: (array fixed-size=3): where it struck from (a shield's direction)
+ *
+ * A mob's hit, through the player's armour (0.41).
+ */
+void
+craft_entity_tick_hurt_player_typed(
+	CraftEntityTick *ctx,
+	guint            player,
+	gdouble          amount,
+	gint             type,
+	guint            attacker,
+	const gdouble   *from
+){
+	guint i;
+
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+		if (s->id == player)
+		{
+			CraftDamage d;
+
+			memset(&d, 0, sizeof(d));
+			d.amount = amount;
+			d.type = (CraftDamageType)CLAMP(type, 0, CRAFT_DAMAGE_N_TYPES - 1);
+			d.attacker = attacker;
+			d.lethal = TRUE;
+			d.burn = (d.type == CRAFT_DAMAGE_FIRE) ? 3.0 : 0.0;
+			craft_combat_hurt_player(ctx->server, ctx->region, s, &d, from);
+		}
+	}
+}
+
+/**
  * craft_entity_tick_spawn:
  * @ctx: a tick context
  * @entity: (transfer none): a new entity

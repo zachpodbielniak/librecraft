@@ -284,7 +284,7 @@ items:
   - { name: gun_stock, kind: material, color: "#7f8c8d", icon: 248 }
   - { name: rifle_scope, kind: material, color: "#7f8c8d", icon: 249 }
   - { name: suppressor, kind: material, color: "#7f8c8d", icon: 250 }
-  - { name: cleaning_kit, kind: material, color: "#7f8c8d", icon: 251 }
+  - { name: cleaning_kit, kind: material, stack: 1, durability: 20, color: "#7f8c8d", icon: 251 }
   - { name: mould_ball, kind: material, color: "#7f8c8d", icon: 252 }
   - { name: mould_round_nose, kind: material, color: "#7f8c8d", icon: 253 }
   - { name: mould_swc, kind: material, color: "#7f8c8d", icon: 254 }

@@ -44,7 +44,8 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.sprint", "client.controls.keys.attack", "client.controls.keys.use",
 	"client.controls.keys.pick_block", "client.controls.keys.inventory", "client.controls.keys.drop",
 	"client.controls.keys.chat", "client.controls.keys.command", "client.controls.keys.debug",
-	"client.controls.keys.screenshot", "client.controls.keys.fullscreen"
+	"client.controls.keys.screenshot", "client.controls.keys.fullscreen",
+	"client.controls.keys.reload", "client.controls.keys.zoom"
 };
 
 /*
@@ -748,10 +749,11 @@ interact(
 	self->attack_cooldown = MAX(0.0, self->attack_cooldown - dt);
 	held = craft_client_held(self);
 
-	/* a click on a creature (nearer than the block) is an attack */
+	/* a click on a creature (nearer than the block) is an attack (a spear reaches further) */
 	if (craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
 	{
-		guint id = aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 4.0);
+		gdouble reach = craft_client_combat_reach(self);
+		guint id = aimed_entity(self, eye, dir, self->has_target ? MIN(self->target.distance, reach) : reach);
 
 		if (id != 0)
 		{
@@ -761,6 +763,10 @@ interact(
 		}
 	}
 	dig(self, dt);
+
+	/* a gun or bow in hand takes the use key (0.41) */
+	if (craft_client_combat_update(self, dt))
+		return;
 
 	if (craft_client_key_pressed(self, CRAFT_KEY_USE))
 	{

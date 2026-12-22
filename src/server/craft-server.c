@@ -1053,6 +1053,8 @@ open_world(
 	if (self->processing == NULL)
 		return FALSE;
 	craft_processing_table_set_default(self->processing);
+	self->firearms = craft_config_get_boolean(self->config, "server.combat.firearms");
+	self->fouling = craft_config_get_double(self->config, "server.combat.fouling");
 	self->net = craft_net_new();
 	g_mutex_init(&self->computer_ids_lock);
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);

@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (15)
+#define CRAFT_PROTOCOL_VERSION (16)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -72,7 +72,7 @@ G_BEGIN_DECLS
  *   server: the line to show)
  * @CRAFT_PACKET_GAME_MODE: server → client `(s)`: the player's new game mode
  * @CRAFT_PACKET_TIME: server → client `(t)`: world time in ticks
- * @CRAFT_PACKET_INVENTORY: server → client `(a(qqqu)a(qqqu)(qqqu)(qqqu)uu)`: the 36
+ * @CRAFT_PACKET_INVENTORY: server → client `(a(qqqu)a(qqqu)(qqqu)(qqqu)uua(qqqu))`: the 36
  *   inventory slots, the 9 crafting-grid slots, the cursor, the crafting
  *   output, the selected hotbar slot and the grid size (2, or 3 while a
  *   crafting table is open)
@@ -162,6 +162,10 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_SOUND: server → client `(sdddd)`: play a sound by name
  *   (a file under data/sounds without its extension) at x, y, z with a
  *   pitch (1: as recorded) (protocol 15)
+ * @CRAFT_PACKET_SHOOT: client → server `(ddd)`: fire the held gun or bow:
+ *   the aim's yaw and pitch, a bow's draw 0..1 (protocol 16)
+ * @CRAFT_PACKET_RELOAD: client → server `()`: reload the held gun, or
+ *   clear its jam (protocol 16)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -220,6 +224,8 @@ typedef enum
 	CRAFT_PACKET_CONTAINER_ACTION,
 	CRAFT_PACKET_MONITOR,
 	CRAFT_PACKET_SOUND,
+	CRAFT_PACKET_SHOOT,
+	CRAFT_PACKET_RELOAD,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

@@ -64,6 +64,7 @@ craft_session_free(
 	g_array_unref(session->wanted);
 	g_hash_table_unref(session->visible_entities);
 	g_clear_object(&session->inventory);
+	g_clear_object(&session->armour);
 	/* a pocket computer still running when the server stops (0.39) */
 	if (session->pocket != NULL)
 		craft_computer_set_host(session->pocket, NULL);
@@ -213,6 +214,28 @@ craft_session_load(
 				craft_inventory_set(session->inventory, (guint)slot, &st);
 		}
 	}
+	/* what the player wears (0.41): `armour:` entries like the inventory's */
+	if (session->armour != NULL && yaml_mapping_has_member(m, "armour"))
+	{
+		YamlSequence *worn = yaml_mapping_get_sequence_member(m, "armour");
+		guint i;
+
+		for (i = 0; worn != NULL && i < yaml_sequence_get_length(worn); i++)
+		{
+			YamlMapping *e = yaml_sequence_get_mapping_element(worn, i);
+			CraftItemStack st = { 0, 0, 0, 0 };
+			gint64 slot;
+
+			if (e == NULL || !yaml_mapping_has_member(e, "slot") || !yaml_mapping_has_member(e, "item"))
+				continue;
+			slot = yaml_mapping_get_int_member(e, "slot");
+			st.item = craft_item_registry_lookup(items, yaml_mapping_get_string_member(e, "item"));
+			st.count = 1;
+			st.damage = (guint16)(yaml_mapping_has_member(e, "damage") ? CLAMP(yaml_mapping_get_int_member(e, "damage"), 0, 65535) : 0);
+			if (st.item != CRAFT_ITEM_NONE && slot >= 0 && slot < CRAFT_ARMOUR_N_SLOTS)
+				craft_inventory_set(session->armour, (guint)slot, &st);
+		}
+	}
 	return TRUE;
 }
 
@@ -234,6 +257,7 @@ craft_session_save(
 	gchar v[7][G_ASCII_DTOSTR_BUF_SIZE];
 	g_autofree gchar *spawn = NULL;
 	GString *inv = g_string_new(NULL);
+	g_autoptr(GString) armour = g_string_new(NULL);
 	guint i;
 
 	g_mkdir_with_parents(dir, 0755);
@@ -258,6 +282,24 @@ craft_session_save(
 			g_string_append_printf(inv, "  - { slot: %u, item: %s, count: %u, damage: %u }\n", i, def->name, st->count,
 			                       st->damage);
 	}
+	/* what the player wears (0.41) */
+	if (session->armour != NULL)
+	{
+		gboolean first = TRUE;
+
+		for (i = 0; i < CRAFT_ARMOUR_N_SLOTS; i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(session->armour, i);
+			const CraftItemDef *def = craft_item_registry_get(items, st->item);
+
+			if (craft_item_stack_is_empty(st) || def == NULL)
+				continue;
+			if (first)
+				g_string_append(armour, "armour:\n");
+			first = FALSE;
+			g_string_append_printf(armour, "  - { slot: %u, item: %s, damage: %u }\n", i, def->name, st->damage);
+		}
+	}
 	if (session->has_spawn)
 	{
 		gchar sp[3][G_ASCII_DTOSTR_BUF_SIZE];
@@ -268,9 +310,10 @@ craft_session_save(
 		spawn = g_strdup_printf("spawn: [%s, %s, %s]\n", sp[0], sp[1], sp[2]);
 	}
 	text = g_strdup_printf("# librecraft player\nname: \"%s\"\nposition: [%s, %s, %s]\nyaw: %s\npitch: %s\n"
-	                       "game_mode: %s\nhealth: %s\nfood: %s\nselected: %u\n%sinventory:%s%s",
+	                       "game_mode: %s\nhealth: %s\nfood: %s\nselected: %u\n%s%sinventory:%s%s",
 	                       session->name, v[0], v[1], v[2], v[3], v[4], craft_game_mode_to_string(session->mode),
-	                       v[5], v[6], session->selected, (spawn != NULL) ? spawn : "", inv->len > 0 ? "\n" : " []\n", inv->str);
+	                       v[5], v[6], session->selected, (spawn != NULL) ? spawn : "", armour->str,
+	                       inv->len > 0 ? "\n" : " []\n", inv->str);
 	g_string_free(inv, TRUE);
 	if (!g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))
 		g_warning("could not save player %s: %s", session->name, error->message);

@@ -305,6 +305,7 @@ draw_fluid_view(
 
 #define SLOT_OUTPUT_ID (45)
 #define SLOT_CONTAINER (200)
+#define SLOT_ARMOUR    (46)
 
 static gboolean is_robot_window (CraftClient *self);
 #define PALETTE_COLS   (9)
@@ -958,6 +959,25 @@ craft_client_draw_inventory(
 			DrawRectangle(x, y, l.cell, l.cell, (Color){ 255, 255, 255, 60 });
 		}
 	}
+	/* what the player wears (0.41): a column left of the inventory, head to
+	 * feet, then the off hand (a shield); slots 46..50 */
+	{
+		static const gchar *const names[5] = { "head", "chest", "legs", "feet", "hand" };
+		guint a;
+
+		for (a = 0; a < 5; a++)
+		{
+			/* head, chest and legs beside the three main rows, feet beside the
+			 * hotbar, the off hand one further left */
+			gint x = l.x0 - step - 10 * scale - (a == 4 ? step : 0);
+			gint y = l.y0 + (gint)MIN(a + 1, 4u) * step + (a >= 3 ? l.gap * 3 : 0);
+
+			if (draw_slot(self, &self->armour[a], x, y, l.cell, mouse, scale))
+				hover = SLOT_ARMOUR + (gint)a;
+			if (craft_item_stack_is_empty(&self->armour[a]))
+				DrawText(names[a], x + scale, y + l.cell / 3, 5 * scale, (Color){ 40, 40, 44, 255 });
+		}
+	}
 	/* the arrow to the output */
 	if (self->container_kind == NULL)
 	{
@@ -1016,6 +1036,7 @@ craft_client_draw_inventory(
 	if (hover >= 0)
 	{
 		const CraftItemStack *st = (hover >= SLOT_CONTAINER) ? &self->container[hover - SLOT_CONTAINER]
+		                           : (hover >= SLOT_ARMOUR && hover < SLOT_ARMOUR + 5) ? &self->armour[hover - SLOT_ARMOUR]
 		                           : (hover < 36) ? &self->inv[hover]
 		                           : (hover < SLOT_OUTPUT_ID) ? &self->grid[hover - 36] : &self->output;
 		guint button = IsKeyDown(KEY_LEFT_SHIFT) ? CRAFT_CLICK_SHIFT : CRAFT_CLICK_LEFT;
@@ -1076,7 +1097,13 @@ craft_client_draw_entities(
 		/* boxes draw unlit: shade them by the voxel light and the hour */
 		gfloat lf = craft_client_light_at(self, e->pos[0], e->pos[1] + 0.5, e->pos[2], TRUE);
 
-		if (g_strcmp0(e->kind, "item") == 0)
+		if (g_strcmp0(e->kind, "projectile") == 0)
+		{
+			gdouble at[3] = { p.x + self->origin[0], p.y + self->origin[1], p.z + self->origin[2] };
+
+			craft_client_draw_projectile(self, e, at);
+		}
+		else if (g_strcmp0(e->kind, "item") == 0)
 		{
 			Vector3 c = { p.x, p.y + 0.25f + 0.08f * sinf(age * 3.0f), p.z };
 			Color col = item_color(self, e->item);
@@ -1294,6 +1321,8 @@ craft_client_draw_hud(
 	DrawRectangle(cx - 7 * scale, cy - scale / 2, 14 * scale, MAX(1, scale), (Color){ 255, 255, 255, 220 });
 	DrawRectangle(cx - scale / 2, cy - 7 * scale, MAX(1, scale), 14 * scale, (Color){ 255, 255, 255, 220 });
 	draw_hotbar(self, scale);
+	/* the held gun's rounds, a bow's draw, armour, a scope (0.41) */
+	craft_client_combat_hud(self, scale);
 	draw_chat(self, scale);
 	if (self->debug)
 		draw_debug(self, scale);

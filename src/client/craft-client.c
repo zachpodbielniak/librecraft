@@ -109,6 +109,7 @@ client_entity_free(
 
 	g_free(e->kind);
 	g_free(e->vehicle);
+	g_clear_pointer(&e->extra, g_variant_unref);
 	g_free(e);
 }
 
@@ -190,6 +191,7 @@ craft_client_finalize(
 	g_clear_object(&self->materials);
 	g_clear_pointer(&self->container_kind, g_free);
 	g_clear_pointer(&self->container_props, g_variant_unref);
+	g_clear_object(&self->combat);
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_pointer(&self->machines, g_hash_table_unref);
@@ -349,6 +351,7 @@ craft_client_new(
 	lrg_voxel_lighting_set_threaded(self->lighting,
 	                                craft_config_get_boolean(config, "client.graphics.lighting_thread"));
 	self->items = craft_item_registry_load(self->registry, NULL, NULL);
+	craft_client_combat_load(self);
 	if (self->items != NULL)
 		self->materials = craft_material_table_load(self->registry, self->items, NULL, NULL);
 	if (self->items == NULL || self->materials == NULL)
@@ -1572,14 +1575,22 @@ pump_packets(
 			{
 				g_autoptr(GVariant) inv = NULL;
 				g_autoptr(GVariant) grid = NULL;
+				g_autoptr(GVariant) armour = NULL;
 				guint old_grid = self->grid_size;
 				GVariantIter iter;
 				guint i;
 
-				g_variant_get(body, "(@a(qqqu)@a(qqqu)(qqqu)(qqqu)uu)", &inv, &grid,
+				g_variant_get(body, "(@a(qqqu)@a(qqqu)(qqqu)(qqqu)uu@a(qqqu))", &inv, &grid,
 				              &self->cursor.item, &self->cursor.count, &self->cursor.damage, &self->cursor.data,
 				              &self->output.item, &self->output.count, &self->output.damage, &self->output.data,
-				              &self->selected, &self->grid_size);
+				              &self->selected, &self->grid_size, &armour);
+				/* what the player wears (0.41) */
+				memset(self->armour, 0, sizeof(self->armour));
+				g_variant_iter_init(&iter, armour);
+				for (i = 0; i < G_N_ELEMENTS(self->armour) &&
+				     g_variant_iter_next(&iter, "(qqqu)", &self->armour[i].item, &self->armour[i].count,
+				                         &self->armour[i].damage, &self->armour[i].data); i++)
+					;
 				memset(self->inv, 0, sizeof(self->inv));
 				memset(self->grid, 0, sizeof(self->grid));
 				g_variant_iter_init(&iter, inv);
@@ -1612,6 +1623,7 @@ pump_packets(
 				g_variant_lookup(extra, "count", "q", &e->count);
 				g_variant_lookup(extra, "vehicle", "s", &e->vehicle);
 				craft_client_entity_apply_data(e, extra);
+				e->extra = g_variant_ref(extra);
 				e->born = e->moved_at = g_get_monotonic_time();
 				g_hash_table_replace(self->entities, GUINT_TO_POINTER(e->id), e);
 				break;
@@ -1883,7 +1895,9 @@ draw_world(
 	ffwd[2] = (gfloat)dir[2];
 	lrg_camera3d_set_position_xyz(self->camera, feye[0], feye[1], feye[2]);
 	lrg_camera3d_set_target_xyz(self->camera, feye[0] + ffwd[0], feye[1] + ffwd[1], feye[2] + ffwd[2]);
-	lrg_camera3d_set_fovy(self->camera, (gfloat)craft_config_get_int(self->config, "client.graphics.fov"));
+	/* a scope narrows the view (0.41) */
+	lrg_camera3d_set_fovy(self->camera, (gfloat)(craft_config_get_int(self->config, "client.graphics.fov") /
+	                                             MAX(self->zoom, 1.0)));
 
 	lrg_voxel_renderer_set_origin(self->renderer, self->origin[0], self->origin[1], self->origin[2]);
 	/* flowing fluid's texture runs on a clock of its own: it stops while a

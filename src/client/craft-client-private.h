@@ -82,6 +82,8 @@ typedef enum
 	CRAFT_KEY_DEBUG,
 	CRAFT_KEY_SCREENSHOT,
 	CRAFT_KEY_FULLSCREEN,
+	CRAFT_KEY_RELOAD,
+	CRAFT_KEY_ZOOM,
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -118,6 +120,7 @@ typedef struct
 	guint    towing;   /* the trailer on its hitch, 0: none (0.33) */
 	guint    towed_by; /* a trailer's tug, 0: standing alone */
 	gboolean lights;   /* a light tower's lights are on */
+	GVariant *extra;   /* (owned) (nullable) what the server last said of it (0.41: a projectile's flight) */
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
@@ -352,6 +355,13 @@ struct _CraftClient
 	CraftMaterialTable     *materials;    /* (owned) break times for the dig progress */
 	CraftItemStack          inv[36];
 	CraftItemStack          grid[9];
+	CraftItemStack          armour[5];       /* head, chest, legs, feet, off hand (0.41) */
+	CraftCombatTable       *combat;          /* (owned) (nullable) data/combat.yaml (craft-client-combat.c) */
+	gint64                  next_shot;       /* monotonic us the held gun may fire again */
+	gdouble                 zoom;            /* a scope's magnification now (1: none) */
+	gdouble                 drawing;         /* a bow's draw, 0..1 */
+	gdouble                 reloading;       /* seconds of a reload left */
+	gdouble                 reload_total;
 	CraftItemStack          cursor;
 	CraftItemStack          output;
 	guint                   grid_size;
@@ -601,6 +611,15 @@ void     craft_client_handle_chat_input(CraftClient     *self);
 void     craft_client_wires_packet  (CraftClient *self,
                                      GVariant    *body);
 void     craft_client_wires_reset   (CraftClient *self);
+void     craft_client_combat_load       (CraftClient *self);
+gboolean craft_client_combat_update     (CraftClient *self,
+                                         gdouble      dt);
+gdouble  craft_client_combat_reach      (CraftClient *self);
+void     craft_client_combat_hud        (CraftClient *self,
+                                         gint         scale);
+void     craft_client_draw_projectile   (CraftClient       *self,
+                                         CraftClientEntity *e,
+                                         const gdouble     *at);
 void     craft_client_monitors_packet   (CraftClient *self,
                                          GVariant    *body);
 void     craft_client_monitors_update   (CraftClient *self);

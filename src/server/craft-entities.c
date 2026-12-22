@@ -265,6 +265,8 @@ typedef struct
 	guint   attack_cooldown;
 	gdouble wander[2];   /* passive mobs: current direction */
 	guint   wander_ticks;
+	gdouble alert[3];    /* where a noise was heard (0.41) */
+	guint   alert_ticks; /* ticks it still goes to look */
 } CraftMobPrivate;
 
 G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(CraftMob, craft_mob, CRAFT_TYPE_ENTITY)
@@ -338,9 +340,32 @@ craft_mob_real_tick(
 			}
 			if (d < ATTACK_REACH && fabs(dy) < 2.0 && p->attack_cooldown == 0)
 			{
-				craft_entity_tick_hurt_player(ctx, player,
-				                              klass->attack_damage * difficulty_scale(craft_entity_tick_get_difficulty(ctx)));
+				/* its own kind of hit (0.41): a spider's bite pierces, a wraith burns */
+				craft_entity_tick_hurt_player_typed(ctx, player,
+				                                    klass->attack_damage * difficulty_scale(craft_entity_tick_get_difficulty(ctx)),
+				                                    klass->attack_type, craft_entity_get_id(entity), pos);
 				p->attack_cooldown = ATTACK_COOLDOWN;
+			}
+			p->alert_ticks = 0;
+		}
+		else if (p->alert_ticks > 0)
+		{
+			/* a gunshot heard (0.41): it goes to look */
+			gdouble dx = p->alert[0] - pos[0];
+			gdouble dz = p->alert[2] - pos[2];
+			gdouble d = sqrt(dx * dx + dz * dz);
+
+			p->alert_ticks--;
+			if (d > 1.5)
+			{
+				vel[0] = dx / d * klass->speed;
+				vel[2] = dz / d * klass->speed;
+				craft_entity_set_yaw(entity, atan2(-dx, -dz) * 180.0 / G_PI);
+			}
+			else
+			{
+				vel[0] = vel[2] = 0.0;
+				p->alert_ticks = 0;
 			}
 		}
 		else
@@ -368,6 +393,29 @@ craft_mob_real_tick(
 	}
 	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
 	craft_entity_physics(entity, ctx, 32.0, 1.0);
+}
+
+/**
+ * craft_mob_alert:
+ * @self: a mob
+ * @pos: (array fixed-size=3): where a noise was
+ *
+ * A hostile mob that hears a gunshot comes to look (for ten seconds,
+ * unless it sees a player first).
+ */
+void
+craft_mob_alert(
+	CraftMob      *self,
+	const gdouble *pos
+){
+	CraftMobPrivate *p;
+
+	g_return_if_fail(CRAFT_IS_MOB(self));
+	if (!CRAFT_MOB_GET_CLASS(self)->hostile)
+		return;
+	p = craft_mob_get_instance_private(self);
+	memcpy(p->alert, pos, sizeof(p->alert));
+	p->alert_ticks = 200;
 }
 
 static void
@@ -457,6 +505,7 @@ craft_spider_class_init(
 	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
 
 	CRAFT_ENTITY_CLASS(klass)->kind = "spider";
+	m->attack_type = CRAFT_DAMAGE_PIERCE;
 	m->hostile = TRUE;
 	m->speed = 3.2;
 	m->attack_damage = 2.0;
@@ -551,6 +600,7 @@ craft_ash_wraith_class_init(
 
 	CRAFT_ENTITY_CLASS(klass)->kind = "ash_wraith";
 	CRAFT_ENTITY_CLASS(klass)->die = craft_ash_wraith_die;
+	m->attack_type = CRAFT_DAMAGE_FIRE;
 	m->hostile = TRUE;
 	m->speed = 2.2;
 	m->attack_damage = 3.0;
@@ -587,6 +637,7 @@ craft_magma_brute_class_init(
 
 	CRAFT_ENTITY_CLASS(klass)->kind = "magma_brute";
 	CRAFT_ENTITY_CLASS(klass)->die = craft_magma_brute_die;
+	m->attack_type = CRAFT_DAMAGE_FIRE;
 	m->hostile = TRUE;
 	m->speed = 0.9;
 	m->attack_damage = 7.0;

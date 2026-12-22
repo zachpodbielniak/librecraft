@@ -287,6 +287,16 @@ craft_entity_tick_hurt_player(
 );
 
 void
+craft_entity_tick_hurt_player_typed(
+	CraftEntityTick *ctx,
+	guint            player,
+	gdouble          amount,
+	gint             type,
+	guint            attacker,
+	const gdouble   *from
+);
+
+void
 craft_entity_tick_spawn(
 	CraftEntityTick *ctx,
 	CraftEntity     *entity

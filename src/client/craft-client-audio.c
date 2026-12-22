@@ -146,10 +146,12 @@ typedef enum
 	TRACK_INDUSTRY,
 	TRACK_DEEP,       /* 0.38: anywhere in the Deep */
 	TRACK_VILLAGE,    /* 0.38: by day near traders */
+	TRACK_BOSS,       /* 0.44: a boss near */
+	TRACK_LAUNCH,     /* 0.44: a rocket on its way up */
 	N_TRACKS
 } Track;
 
-static const gchar *const track_names[N_TRACKS] = { "day", "caves", "industry", "deep", "village" };
+static const gchar *const track_names[N_TRACKS] = { "day", "caves", "industry", "deep", "village", "boss", "launch" };
 
 struct _CraftClientAudio
 {
@@ -816,6 +818,28 @@ choose_track(
 	/* the title menu and the loading screens play the calm day theme */
 	if (self->state != CRAFT_CLIENT_PLAYING)
 		return TRACK_DAY;
+	/* a boss near, or a rocket climbing (0.44), outranks every place */
+	{
+		GHashTableIter iter;
+		gpointer v;
+		gboolean rocket = FALSE;
+
+		g_hash_table_iter_init(&iter, self->entities);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+		{
+			CraftClientEntity *e = v;
+			gdouble dx = e->pos[0] - self->pos[0];
+			gdouble dz = e->pos[2] - self->pos[2];
+			const gchar *boss = NULL;
+
+			if (e->extra != NULL && g_variant_lookup(e->extra, "boss", "&s", &boss) && dx * dx + dz * dz < 96.0 * 96.0)
+				return TRACK_BOSS;
+			if (g_strcmp0(e->kind, "rocket") == 0)
+				rocket = TRUE;
+		}
+		if (rocket)
+			return TRACK_LAUNCH;
+	}
 	/* the Deep has its own theme wherever you are in it (0.38) */
 	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
 		return TRACK_DEEP;

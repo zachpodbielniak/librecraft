@@ -948,6 +948,29 @@ upgrade_20_to_21(
 	return TRUE;
 }
 
+/*
+ * upgrade_21_to_22:
+ *
+ * Format 22 (0.44) adds progression.yaml (the tech tree's research, teams,
+ * stats and the orbit record) and block entities' owners.  A world made
+ * before has no research: it plays on with progression off (`mode: off`),
+ * which an operator may change with /research mode.
+ */
+static gboolean
+upgrade_21_to_22(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "progression.yaml", NULL);
+
+	(void)user_data;
+	if (g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	return g_file_set_contents(path, "# Progression: written by the 0.44 upgrade (the world was made before research).\n"
+	                                 "mode: off\nsatellites: 0\nresearch: {}\nteams: {}\nstats: {}\n", -1, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -999,4 +1022,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_19_to_20, NULL, NULL);
 	craft_world_upgrader_add_step(self, 20, "land claims (claims.yaml) and time played (nothing to convert)",
 	                              upgrade_20_to_21, NULL, NULL);
+	craft_world_upgrader_add_step(self, 21, "research (progression.yaml, off for this world) and owners of machines",
+	                              upgrade_21_to_22, NULL, NULL);
 }

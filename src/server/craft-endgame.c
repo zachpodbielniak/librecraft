@@ -572,7 +572,10 @@ pad_want(
 
 	(void)port;
 	(void)dt;
-	return (spec != NULL && craft_block_entity_get_enabled(CRAFT_BLOCK_ENTITY(dev))) ? spec->watts : 0.0;
+	/* only a pad counting down draws: the eight around it (pad blocks
+	 * too, and joined to it) idle at nothing */
+	return (spec != NULL && CRAFT_LAUNCH_PAD(dev)->countdown > 0 && craft_block_entity_get_enabled(CRAFT_BLOCK_ENTITY(dev)))
+	       ? spec->watts : 0.0;
 }
 
 static void

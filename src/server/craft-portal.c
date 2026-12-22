@@ -743,6 +743,8 @@ nav_html(
 		g_string_append_printf(nav, "<a href=\"/\"%s>Map</a>", g_strcmp0(here, "map") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER)
 		g_string_append_printf(nav, "<a href=\"/power\"%s>Power</a>", g_strcmp0(here, "power") == 0 ? " class=\"here\"" : "");
+	if (v->role >= CRAFT_PORTAL_ROLE_VIEWER)
+		g_string_append_printf(nav, "<a href=\"/progress\"%s>Progress</a>", g_strcmp0(here, "progress") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->session != NULL)
 		g_string_append_printf(nav, "<a href=\"/claims\"%s>Claims</a>", g_strcmp0(here, "claims") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_ADMIN)
@@ -2819,6 +2821,99 @@ craft_portal_init(
 }
 
 
+
+/* ── progression (0.44) ──────────────────────────────────────────────── */
+
+static gint
+leader_cmp(
+	gconstpointer a,
+	gconstpointer b
+){
+	const gchar *la = *(const gchar *const *)a;
+	const gchar *lb = *(const gchar *const *)b;
+	g_auto(GStrv) fa = g_strsplit(la, "\t", 7);
+	g_auto(GStrv) fb = g_strsplit(lb, "\t", 7);
+	guint64 ra = (g_strv_length(fa) == 7) ? g_ascii_strtoull(fa[5], NULL, 10) : 0;
+	guint64 rb = (g_strv_length(fb) == 7) ? g_ascii_strtoull(fb[5], NULL, 10) : 0;
+	guint64 ma = (g_strv_length(fa) == 7) ? g_ascii_strtoull(fa[1], NULL, 10) : 0;
+	guint64 mb = (g_strv_length(fb) == 7) ? g_ascii_strtoull(fb[1], NULL, 10) : 0;
+
+	if (ra != rb)
+		return (ra > rb) ? -1 : 1;
+	return (ma > mb) ? -1 : (ma < mb) ? 1 : 0;
+}
+
+/* the progress page: the orbit record, the mode, the leaderboard */
+static gchar *
+progress_html(
+	CraftPortal *self
+){
+	g_autoptr(GPtrArray) rows = craft_progression_leaderboard(self->server);
+	guint64 when = 0;
+	g_autofree gchar *first = craft_progression_record(self->server, &when);
+	CraftProgressionMode mode = craft_progression_get_mode(self->server);
+	static const gchar *const modes[] = { "off: everything can be made", "each player researches alone",
+	                                      "teams share their research" };
+	GString *out = g_string_new(NULL);
+	guint i;
+
+	g_string_append(out, "<section class=\"card\"><h2>The world</h2>");
+	if (first != NULL)
+	{
+		g_autofree gchar *who = esc(first);
+
+		g_string_append_printf(out, "<p class=\"record\">The first satellite reached orbit on day %" G_GUINT64_FORMAT
+		                       ", launched by <strong>%s</strong>. Satellites in orbit: %u.</p>",
+		                       when / 24000 + 1, who, craft_progression_satellites(self->server));
+	}
+	else
+		g_string_append(out, "<p class=\"muted\">No satellite has reached orbit yet.</p>");
+	g_string_append_printf(out, "<p>Progression: %s (%u nodes in the tech tree).</p></section>",
+	                       modes[CLAMP((gint)mode, 0, 2)],
+	                       self->server->research != NULL ? craft_research_table_get_count(self->server->research) : 0);
+	g_ptr_array_sort(rows, leader_cmp);
+	g_string_append(out, "<section class=\"card wide\"><h2>Leaderboard</h2><table class=\"table\"><tr><th>#</th><th>Player</th>"
+	                     "<th>Researched</th><th>Mined</th><th>Placed</th><th>Crafted</th><th>Kills</th><th>Launches</th></tr>");
+	for (i = 0; i < rows->len && i < 100; i++)
+	{
+		g_auto(GStrv) f = g_strsplit(g_ptr_array_index(rows, i), "\t", 7);
+		g_autofree gchar *name = NULL;
+
+		if (g_strv_length(f) != 7)
+			continue;
+		name = esc(f[0]);
+		g_string_append_printf(out, "<tr><td>%u</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",
+		                       i + 1, name, f[5], f[1], f[2], f[4], f[3], f[6]);
+	}
+	g_string_append(out, "</table>");
+	if (rows->len == 0)
+		g_string_append(out, "<p class=\"muted\">Nobody has done anything yet.</p>");
+	g_string_append(out, "</section>");
+	return g_string_free(out, FALSE);
+}
+
+static HtmxResponse *
+route_progress(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *content = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_VIEWER)
+		return respond_denied(self, request, &v);
+	{
+		g_autofree gchar *body = progress_html(self);
+
+		content = g_strdup_printf("<div class=\"admin\">%s</div>", body);
+	}
+	return page(self, &v, "progress", "Progress", content);
+}
+
 /* ── land claims (0.43) ──────────────────────────────────────────────── */
 
 #define CLAIMS_MAP_MAX   (4000)
@@ -3323,6 +3418,8 @@ craft_portal_new(
 	htmx_router_get(router, "/map/tile/:z/:x/:y", route_tile, self);
 	htmx_router_get(router, "/admin", route_admin, self);
 	htmx_router_get(router, "/power", route_power, self);
+	/* the leaderboard and the orbit record (0.44) */
+	htmx_router_get(router, "/progress", route_progress, self);
 	/* land claims (0.43) */
 	htmx_router_get(router, "/claims", route_claims, self);
 	htmx_router_post(router, "/claims/act", route_claims_act, self);

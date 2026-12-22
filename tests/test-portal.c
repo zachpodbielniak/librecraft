@@ -1693,6 +1693,59 @@ test_claims_portal(void)
 	rm_rf(dir);
 }
 
+/*
+ * the progress page (0.44): no orbit yet; after a launch (its name
+ * escaped) the record line and the leaderboard show it
+ */
+static void
+test_progress_portal(void)
+{
+	g_autofree gchar *dir = make_dir();
+	g_autofree gchar *world = g_build_filename(dir, "world", NULL);
+	g_autofree gchar *accounts = g_build_filename(dir, "portal-accounts.yaml", NULL);
+	g_autoptr(CraftConfig) config = portal_config(accounts, TRUE);
+	g_autoptr(CraftServer) server = craft_server_new(config, world);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *setup = NULL;
+	Browser b;
+	guint status = 0;
+
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	browser_init(&b, craft_server_get_web_port(server));
+	setup = craft_portal_accounts_dup_setup_code(server->portal_accounts);
+	{
+		g_autoptr(GHashTable) f = form_new("code", setup, "name", "Boss", "password", "boss password",
+		                                   "password2", "boss password", NULL);
+		g_autofree gchar *body = request(&b, "POST", "/setup", f, FALSE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 303);
+	}
+	{
+		g_autofree gchar *page = get(&b, "/progress", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "No satellite has reached orbit yet."));
+		g_assert_nonnull(strstr(page, "Leaderboard"));
+		g_assert_nonnull(strstr(page, "each player researches alone"));
+	}
+	/* a launch by a player with a hostile name, then another */
+	craft_progression_orbit(server, "<i>Eve");
+	craft_progression_orbit(server, "Ann");
+	{
+		g_autofree gchar *page = get(&b, "/progress", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "launched by <strong>&lt;i&gt;Eve</strong>"));
+		g_assert_null(strstr(page, "<i>Eve"));
+		g_assert_nonnull(strstr(page, "Satellites in orbit: 2."));
+		g_assert_nonnull(strstr(page, "<td>Ann</td>"));
+	}
+	browser_clear(&b);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
 int
 main(
 	int   argc,
@@ -1710,5 +1763,6 @@ main(
 	g_test_add_func("/portal/web-stream-backlog", test_web_stream_backlog);
 	g_test_add_func("/portal/map-security", test_map_security);
 	g_test_add_func("/portal/claims", test_claims_portal);
+	g_test_add_func("/portal/progress", test_progress_portal);
 	return g_test_run();
 }

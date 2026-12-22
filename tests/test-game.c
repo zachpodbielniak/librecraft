@@ -867,6 +867,99 @@ test_falling_sand(
 	g_assert_cmpuint(edits->len, ==, 4);
 }
 
+/*
+ * the tech tree (0.44): data/research.yaml loads; every node is reachable
+ * from nothing, needs only earlier nodes and has samples and a time; an
+ * item is unlocked by one node only; the rocket and the pad come last.
+ * A tree naming a later node, an unknown era or a repeated id is refused.
+ */
+static void
+test_research(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftResearchTable) t = craft_research_table_load(NULL, g->items, &error);
+	g_autofree guint8 *done = NULL;
+	guint n;
+	guint i;
+	guint k;
+	guint reached = 0;
+	gboolean more = TRUE;
+
+	(void)data;
+	g_assert_no_error(error);
+	n = craft_research_table_get_count(t);
+	g_assert_cmpuint(n, >=, 20);
+	g_assert_cmpstr(craft_research_table_get_era(t, 0), ==, "primitive");
+	for (i = 0; i < n; i++)
+	{
+		const CraftResearchNode *node = craft_research_table_get(t, i);
+
+		g_assert_cmpuint(node->index, ==, i);
+		g_assert_cmpuint(node->n_samples, >, 0);
+		g_assert_cmpfloat(node->seconds, >, 0.0);
+		for (k = 0; k < node->requires->len; k++)
+			g_assert_cmpuint(g_array_index(node->requires, guint, k), <, i);
+		for (k = 0; k < node->unlocks->len; k++)
+		{
+			guint16 item = g_array_index(node->unlocks, guint16, k);
+
+			g_assert_cmpuint(item, !=, CRAFT_ITEM_NONE);
+			g_assert_true(craft_research_table_unlocked_by(t, item) == node);
+		}
+		g_assert_true(craft_research_table_lookup(t, node->id) == node);
+	}
+	/* everything is reachable, one node at a time */
+	done = g_new0(guint8, n);
+	while (more)
+	{
+		more = FALSE;
+		for (i = 0; i < n; i++)
+			if (!done[i] && craft_research_node_available(craft_research_table_get(t, i), done))
+			{
+				done[i] = 1;
+				reached++;
+				more = TRUE;
+			}
+	}
+	g_assert_cmpuint(reached, ==, n);
+	/* the endgame sits in the last era; free things stay free */
+	g_assert_nonnull(craft_research_table_unlocked_by(t, ID("satellite")));
+	g_assert_cmpuint(craft_research_table_unlocked_by(t, ID("satellite"))->era, ==,
+	                 craft_research_table_get_n_eras(t) - 1);
+	g_assert_nonnull(craft_research_table_unlocked_by(t, ID("launch_pad")));
+	g_assert_null(craft_research_table_unlocked_by(t, ID("oak_planks")));
+	g_assert_null(craft_research_table_unlocked_by(t, ID("crafting_table")));
+
+	/* broken trees */
+	{
+		static const gchar *const bad[] = {
+			"eras: [a]\nnodes:\n  - { id: x, name: X, era: a, requires: [beta], samples: { stick: 1 }, seconds: 1, unlocks: [] }\n"
+			"  - { id: beta, name: Y, era: a, requires: [], samples: { stick: 1 }, seconds: 1, unlocks: [] }\n",
+			"eras: [a]\nnodes:\n  - { id: x, name: X, era: b, requires: [], samples: { stick: 1 }, seconds: 1, unlocks: [] }\n",
+			"eras: [a]\nnodes:\n  - { id: x, name: X, era: a, requires: [], samples: { stick: 1 }, seconds: 1, unlocks: [] }\n"
+			"  - { id: x, name: X2, era: a, requires: [], samples: { stick: 1 }, seconds: 1, unlocks: [] }\n",
+			NULL
+		};
+		g_autofree gchar *dir = g_dir_make_tmp("craft-research-XXXXXX", NULL);
+		g_autofree gchar *path = g_build_filename(dir, "research.yaml", NULL);
+
+		for (i = 0; bad[i] != NULL; i++)
+		{
+			g_autoptr(GError) e = NULL;
+			g_autoptr(CraftResearchTable) b = NULL;
+
+			g_assert_true(g_file_set_contents(path, bad[i], -1, NULL));
+			b = craft_research_table_load(dir, g->items, &e);
+			g_assert_null(b);
+			g_assert_error(e, CRAFT_ERROR, CRAFT_ERROR_REGISTRY);
+		}
+		g_remove(path);
+		g_rmdir(dir);
+	}
+}
+
 int
 main(
 	int   argc,
@@ -889,5 +982,6 @@ main(
 	g_test_add("/game/oil-reservoirs", Game, NULL, game_setup, test_oil_reservoirs, game_teardown);
 	g_test_add("/game/refining-table", Game, NULL, game_setup, test_refining_table, game_teardown);
 	g_test_add("/game/falling-sand", Game, NULL, game_setup, test_falling_sand, game_teardown);
+	g_test_add("/game/research", Game, NULL, game_setup, test_research, game_teardown);
 	return g_test_run();
 }

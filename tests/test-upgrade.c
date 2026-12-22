@@ -890,7 +890,7 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));   /* up the whole chain */
+	g_assert_nonnull(strstr(text, "format: 22"));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
@@ -994,7 +994,7 @@ test_real_v11_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	/* saved with the world: an empty list */
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
@@ -1029,7 +1029,7 @@ test_real_v12_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(networks, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1065,7 +1065,7 @@ test_real_v13_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1112,7 +1112,7 @@ test_real_v14_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1150,7 +1150,7 @@ test_real_v15_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "[0, 70, 0, 10, 70, 0]"));
@@ -1185,7 +1185,7 @@ test_real_v16_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "\"coal\", 12, 0]"));
@@ -1193,7 +1193,7 @@ test_real_v16_world(void)
 }
 
 /*
- * a real format 17 world (0.39) opens as 21; a robots.yaml (0.40) is input:
+ * a real format 17 world (0.39) opens as 22; a robots.yaml (0.40) is input:
  * an unknown kind, a position out of the world and a slot of an unknown
  * item are dropped, the good robot is kept (parked: nobody loads its
  * area) with its battery, mode, pairing code and cargo by name
@@ -1225,7 +1225,7 @@ test_real_v17_world_robots(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(robots, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "uid: 77"));
@@ -1241,7 +1241,7 @@ test_real_v17_world_robots(void)
 }
 
 /*
- * a real format 18 world (0.40) with a robot and a player opens as 21:
+ * a real format 18 world (0.40) with a robot and a player opens as 22:
  * the player file and robots.yaml are kept as they were
  */
 static void
@@ -1266,7 +1266,7 @@ test_real_v18_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(player, &text, NULL, NULL));
 	g_assert_cmpstr(text, ==, "name: Ann\nhealth: 20\n");
@@ -1274,7 +1274,7 @@ test_real_v18_world(void)
 }
 
 /*
- * a real format 19 world (0.41) opens as 21; animals.yaml (0.42) is input:
+ * a real format 19 world (0.41) opens as 22; animals.yaml (0.42) is input:
  * an unknown kind, a position that is not a number or outside the world
  * are dropped, a post far from its animal is let go, numbers clamped; the
  * good animals are kept (parked: nobody loads their area)
@@ -1307,7 +1307,7 @@ test_real_v19_world_animals(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(animals, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "kind: cow"));
@@ -1322,7 +1322,7 @@ test_real_v19_world_animals(void)
 }
 
 /*
- * a real format 20 world (0.42) opens as 21; claims.yaml (0.43) is input:
+ * a real format 20 world (0.42) opens as 22; claims.yaml (0.43) is input:
  * a bad owner name, a bad or oversized area, a repeated id and a claim
  * overlapping one read before are dropped; names and messages lose their
  * quotes; unknown flags and roles, and the owner trusted in their own
@@ -1360,7 +1360,7 @@ test_real_v20_world_claims(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 21"));
+	g_assert_nonnull(strstr(text, "format: 22"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(claims, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "owner: Ann"));
@@ -1379,6 +1379,71 @@ test_real_v20_world_claims(void)
 	g_assert_nonnull(strstr(text, "next-id: 9"));
 	g_assert_nonnull(strstr(text, "Ann: 500"));
 	g_assert_null(strstr(text, "x y"));
+	rm_rf(root);
+}
+
+/*
+ * a real format 21 world (0.43) opens as 22 with progression off (it was
+ * made before research); a hostile progression.yaml in another world is
+ * input: unknown nodes, bad subject keys, a player in two teams, bad stats
+ * and an orbit record with a bad name are left out
+ */
+static void
+test_real_v21_world_progression(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v21w", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *prog = g_build_filename(world, "progression.yaml", NULL);
+	g_autofree gchar *world2 = g_build_filename(root, "v22w", NULL);
+	g_autofree gchar *prog2 = g_build_filename(world2, "progression.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(GError) error = NULL;
+
+	write_file(world, "level.yaml",
+	           "format: 21\nname: \"v21w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-21T00:00:00Z\"\nversion: \"0.43.0\"\n");
+	write_file(world, "oil.yaml", "reservoirs: []\n");
+	write_file(world, "computers/.keep", "");
+	write_file(world, "blockdata/.keep", "");
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "format: 22"));
+	g_clear_pointer(&text, g_free);
+	g_assert_true(g_file_get_contents(prog, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "mode: off"));
+	g_clear_pointer(&text, g_free);
+
+	/* hostile input in a current world */
+	write_file(world2, "level.yaml",
+	           "format: 22\nname: \"v22w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-21T00:00:00Z\"\nversion: \"0.44.0\"\n");
+	write_file(world2, "oil.yaml", "reservoirs: []\n");
+	write_file(world2, "computers/.keep", "");
+	write_file(world2, "blockdata/.keep", "");
+	write_file(world2, "progression.yaml",
+	           "mode: team\nsatellites: 99999999999\nfirst-orbit: { by: \"x; y\", time: 5 }\n"
+	           "research:\n  \"player:ann\": [research, farming, warp_drive]\n  \"evil:key\": [research]\n"
+	           "  \"player:b@d\": [research]\n"
+	           "teams:\n  reds: [Ann, Bob]\n  blues: [Bob, Cid]\n  \"bad team\": [Dee]\n"
+	           "stats:\n  Ann: [5, 6, 7, 8, 9, 10]\n  \"b@d\": [1, 1, 1, 1, 1, 1]\n");
+	g_assert_true(open_once(world2, &error));
+	g_assert_no_error(error);
+	g_assert_true(g_file_get_contents(prog2, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "mode: team"));
+	g_assert_nonnull(strstr(text, "satellites: 1000000"));
+	g_assert_null(strstr(text, "first-orbit"));
+	g_assert_nonnull(strstr(text, "[research, farming]"));
+	g_assert_null(strstr(text, "warp_drive"));
+	g_assert_null(strstr(text, "evil"));
+	g_assert_null(strstr(text, "b@d"));
+	g_assert_null(strstr(text, "bad team"));
+	g_assert_nonnull(strstr(text, "reds: [Ann, Bob]"));
+	g_assert_nonnull(strstr(text, "blues: [Cid]"));
+	g_assert_nonnull(strstr(text, "Ann: [5, 6, 7, 8, 9, 10]"));
 	rm_rf(root);
 }
 
@@ -1528,6 +1593,7 @@ main(
 	g_test_add_func("/upgrade/real-v18-world", test_real_v18_world);
 	g_test_add_func("/upgrade/real-v19-world-animals", test_real_v19_world_animals);
 	g_test_add_func("/upgrade/real-v20-world-claims", test_real_v20_world_claims);
+	g_test_add_func("/upgrade/real-v21-world-progression", test_real_v21_world_progression);
 	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
 	g_test_add_func("/upgrade/real-v2-world", test_real_v2_world);
 	g_test_add_func("/upgrade/real-v5-world", test_real_v5_world);

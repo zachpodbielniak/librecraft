@@ -3328,6 +3328,377 @@ test_robot_farming(
 	g_assert_true(screen_has(b, "CORN 4") || screen_has(b, "CORN 5") || screen_has(b, "CORN 6"));
 }
 
+/* ── progression (0.44) ──────────────────────────────────────────────── */
+
+/* gives @b one @item and places it at (x, y, z) as theirs */
+static void
+place_owned(
+	World       *w,
+	const gchar *item,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	Bot *b = w->bot;
+	g_autofree gchar *give = g_strdup_printf("/give %s %s 1", "Hero", item);
+
+	command(w, give);
+	BOT_WAIT(b, slot_of(b, ITEM(item)) >= 0);
+	hold(b, ITEM(item));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", x, y, z, ITEM(item)));
+	BOT_WAIT(b, bot_block(b, x, y, z) == (gint)ITEM(item));
+}
+
+/* puts three copper ingots and a tin ingot in @b's 2 x 2 grid */
+static void
+bronze_in_grid(
+	World *w,
+	Bot   *b
+){
+	gint slot;
+
+	slot = slot_of(b, ITEM("copper_ingot"));
+	g_assert_cmpint(slot, >=, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot, CRAFT_CLICK_LEFT));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 36u, CRAFT_CLICK_RIGHT));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 37u, CRAFT_CLICK_RIGHT));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 38u, CRAFT_CLICK_RIGHT));
+	BOT_WAIT(b, craft_item_stack_is_empty(&b->cursor) && b->grid[2].item == ITEM("copper_ingot"));
+	slot = slot_of(b, ITEM("tin_ingot"));
+	g_assert_cmpint(slot, >=, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot, CRAFT_CLICK_LEFT));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 39u, CRAFT_CLICK_RIGHT));
+	BOT_WAIT(b, craft_item_stack_is_empty(&b->cursor) && b->grid[3].item == ITEM("tin_ingot"));
+	(void)w;
+}
+
+/* takes the grid's last ingot out and puts it back: the server looks again */
+static void
+regrid(
+	World *w,
+	Bot   *b
+){
+	/* a window opened since puts the grid back in the inventory */
+	if (b->grid[3].item == CRAFT_ITEM_NONE)
+	{
+		bronze_in_grid(w, b);
+		bot_pump(b, 200);
+		return;
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 39u, CRAFT_CLICK_LEFT));
+	BOT_WAIT(b, b->cursor.item != CRAFT_ITEM_NONE);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 39u, CRAFT_CLICK_LEFT));
+	BOT_WAIT(b, craft_item_stack_is_empty(&b->cursor));
+	bot_pump(b, 200);
+}
+
+/*
+ * the tech tree (0.44): with progression on (the default, by player)
+ * bronze cannot be made until researched; a research desk owned by Hero,
+ * powered by a generator, analyses four oak logs for the first node;
+ * /research grant gives Bronze working and the grid makes bronze; in team
+ * mode Mate, invited and joined, shares the team's research; off frees
+ * everything
+ */
+static void
+test_progression(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *hero = w->bot;
+	Bot *mate = NULL;
+	guint16 bronze = ITEM("bronze_ingot");
+	gint x = w->x + 2;
+	gint z = w->z + 2;
+
+	(void)data;
+	craft_config_set_double(w->config, "server.progression.research_speed", 5.0, NULL);
+
+	/* 1. locked: the grid offers nothing */
+	command(w, "/give Hero copper_ingot 3");
+	command(w, "/give Hero tin_ingot 1");
+	BOT_WAIT(hero, bot_count(hero, ITEM("tin_ingot")) == 1);
+	bronze_in_grid(w, hero);
+	bot_pump(hero, 300);
+	g_assert_cmpuint(hero->output.item, !=, bronze);
+
+	/* 2. a research desk, Hero's, with a generator on a cable */
+	place_owned(w, "research_desk", x, 65, z);
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x + 1, z, x + 1, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x + 2, z, x + 2, z),
+			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x + 2, z),
+			g_strdup_printf("/put %d 65 %d oak_log 4", x, z),
+			NULL
+		};
+		guint n;
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	{
+		g_autofree gchar *desk = window_text(w, x, 65, z);
+
+		g_test_message("desk: %s", desk);
+		g_assert_nonnull(strstr(desk, "research for Hero"));
+		g_assert_nonnull(strstr(desk, "node:research"));
+		/* nothing past the first node yet */
+		g_assert_null(strstr(desk, "node:bronze"));
+	}
+	open_container(hero, x, 65, z, "research_desk");
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "node:research", ""));
+	BOT_WAIT(hero, bot_chat_contains(hero, "Hero researched Research."));
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	{
+		g_autofree gchar *desk = window_text(w, x, 65, z);
+
+		/* the logs were spent; the next nodes are offered */
+		g_assert_nonnull(strstr(desk, "node:bronze"));
+		g_assert_null(strstr(desk, "node:research"));
+	}
+	g_assert_cmpuint(hero->output.item, !=, bronze);
+
+	/* 3. granted: the grid makes bronze */
+	command(w, "/research grant Hero bronze");
+	BOT_WAIT(hero, bot_chat_contains(hero, "Granted bronze Hero."));
+	regrid(w, hero);
+	BOT_WAIT(hero, hero->output.item == bronze && hero->output.count == 4);
+	command(w, "/research info bronze");
+	BOT_WAIT(hero, bot_chat_contains(hero, "Bronze working (bronze, bronze): 30 s with"));
+
+	/* 4. teams: in team mode a team starts with nothing; what it researches is shared */
+	command(w, "/research mode team");
+	BOT_WAIT(hero, bot_chat_contains(hero, "Progression is now team."));
+	command(w, "/team create reds");
+	BOT_WAIT(hero, bot_chat_contains(hero, "Team reds made"));
+	regrid(w, hero);
+	BOT_WAIT(hero, hero->output.item != bronze);
+	command(w, "/team invite Mate");
+	mate = bot_join(w->server, "Mate");
+	BOT_WAIT(mate, mate->id != 0 && mate->inv_updates > 0);
+	bot_send(mate, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/team join blues"));
+	BOT_WAIT(mate, bot_chat_contains(mate, "You have not been invited to blues."));
+	bot_send(mate, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/team join reds"));
+	BOT_WAIT(mate, bot_chat_contains(mate, "You joined team reds"));
+	command(w, "/research grant Hero bronze");
+	command(w, "/give Mate copper_ingot 3");
+	command(w, "/give Mate tin_ingot 1");
+	BOT_WAIT(mate, bot_count(mate, ITEM("tin_ingot")) == 1);
+	bronze_in_grid(w, mate);
+	BOT_WAIT(mate, mate->output.item == bronze);
+	/* a non-operator may not grant */
+	bot_send(mate, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/research grant Mate all"));
+	BOT_WAIT(mate, bot_chat_contains(mate, "research: /research list"));
+
+	/* 5. off: everyone makes everything */
+	command(w, "/research revoke Hero all");
+	command(w, "/research mode off");
+	BOT_WAIT(hero, bot_chat_contains(hero, "Progression is now off."));
+	regrid(w, hero);
+	BOT_WAIT(hero, hero->output.item == bronze);
+
+	/* 6. saved */
+	command(w, "/save");
+	{
+		g_autofree gchar *path = g_build_filename(w->dir, "world", "progression.yaml", NULL);
+		g_autofree gchar *yaml = NULL;
+
+		if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		{
+			g_free(path);
+			path = g_build_filename(w->dir, "progression.yaml", NULL);
+		}
+		BOT_WAIT(hero, g_file_get_contents(path, &yaml, NULL, NULL) && strstr(yaml, "mode: off") != NULL);
+		g_assert_nonnull(strstr(yaml, "reds: [Hero, Mate]"));
+	}
+	bot_free(mate);
+}
+
+/*
+ * the Cinder Colossus (0.44): its altar is cold in the overworld; in the
+ * Deep a cinder effigy wakes it (the effigy spent), it carries a boss bar,
+ * and a second effigy will not wake another
+ */
+static void
+test_colossus(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint X = CRAFT_DEEP_ORIGIN_X;
+	gint Z = 0;
+	guint n;
+	g_autofree gchar *line = NULL;
+
+	(void)data;
+	command(w, "/give Hero cinder_effigy 2");
+	BOT_WAIT(b, bot_count(b, ITEM("cinder_effigy")) == 2);
+
+	/* 1. up here: cold */
+	line = g_strdup_printf("/fill %d 65 %d %d 65 %d colossus_altar", w->x + 2, w->z, w->x + 2, w->z);
+	command(w, line);
+	BOT_WAIT(b, bot_block(b, w->x + 2, 65, w->z) == (gint)ITEM("colossus_altar"));
+	hold(b, ITEM("cinder_effigy"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", w->x + 2, 65, w->z));
+	BOT_WAIT(b, bot_chat_contains(b, "it wakes only in the Deep"));
+	g_assert_cmpuint(bot_count(b, ITEM("cinder_effigy")), ==, 2);
+
+	/* 2. the Deep: a stone room with an altar */
+	n = b->teleports;
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/tp %d 101 %d", X, Z - 2);
+	command(w, line);
+	BOT_WAIT(b, b->teleports > n);
+	BOT_WAIT(b, bot_block(b, X, 100, Z) >= 0 && bot_block(b, X, 100, Z + 6) >= 0);
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 100 %d %d 108 %d air", X - 6, Z - 4, X + 6, Z + 10),
+			g_strdup_printf("/fill %d 99 %d %d 99 %d stone", X - 6, Z - 4, X + 6, Z + 10),
+			g_strdup_printf("/fill %d 100 %d %d 100 %d colossus_altar", X, Z, X, Z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, X, 100, Z) == (gint)ITEM("colossus_altar"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", X + 0.5, 100.0, Z - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 200);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", X, 100, Z));
+	BOT_WAIT(b, bot_chat_contains(b, "Hero woke the Cinder Colossus!"));
+	BOT_WAIT(b, bot_count_kind(b, "cinder_colossus") == 1);
+	BOT_WAIT(b, bot_count(b, ITEM("cinder_effigy")) == 1);
+	{
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+		guint boss = 0;
+
+		g_hash_table_iter_init(&iter, b->entities);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+			if (g_strcmp0(v, "cinder_colossus") == 0)
+				boss = GPOINTER_TO_UINT(k);
+		g_assert_cmpuint(boss, !=, 0);
+		BOT_WAIT(b, bot_entity_has(b, boss, "boss") && bot_entity_has(b, boss, "hp"));
+	}
+	/* 3. one at a time (back by the altar: the Colossus shoves; an
+	 * effigy does not stack, so the next is in another slot) */
+	hold(b, ITEM("cinder_effigy"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", X + 0.5, 100.0, Z - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 300);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", X, 100, Z));
+	BOT_WAIT(b, bot_chat_contains(b, "The Colossus is already awake."));
+	g_assert_cmpuint(bot_count(b, ITEM("cinder_effigy")), ==, 1);
+}
+
+/*
+ * the launch (0.44): a 3 x 3 launch pad, Hero's in the middle, powered;
+ * sixteen canisters each of kerosene and liquid oxygen fill its tanks (the
+ * empties taken out between); an engine, three hulls, a guidance unit and
+ * a satellite; Launch counts down and the rocket reaches orbit: the
+ * world's first satellite, Hero's record
+ */
+static void
+test_launch(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z + 3;
+	guint n;
+
+	(void)data;
+	place_owned(w, "launch_pad", x, 65, z);
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x - 1, z - 1, x - 1, z + 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x + 1, z - 1, x + 1, z + 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x, z - 1, x, z - 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x, z + 1, x, z + 1),
+			/* the middle block takes power: a cable under the pad */
+			g_strdup_printf("/fill %d 64 %d %d 64 %d cable", x, z, x + 3, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x + 3, z, x + 3, z),
+			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x + 3, z),
+			g_strdup_printf("/put %d 65 %d kerosene_canister 16 4", x, z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	/* kerosene in; the empties out to make room for the oxygen */
+	open_container(b, x, 65, z, "launch_pad");
+	BOT_WAIT(b, b->container[5].count == 16);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 205u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, craft_item_stack_is_empty(&b->container[5]));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/put %d 65 %d liquid_oxygen_canister 16 4", x, z),
+			g_strdup_printf("/put %d 65 %d rocket_engine 1 0", x, z),
+			g_strdup_printf("/put %d 65 %d rocket_hull 3 1", x, z),
+			g_strdup_printf("/put %d 65 %d guidance_unit 1 2", x, z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	{
+		g_autofree gchar *pad = NULL;
+
+		for (n = 0; n < 40; n++)
+		{
+			g_free(pad);
+			pad = window_text(w, x, 65, z);
+			if (strstr(pad, "liquid oxygen 16000") != NULL)
+				break;
+		}
+		g_test_message("pad: %s", pad);
+		g_assert_nonnull(strstr(pad, "kerosene 16000 / 16000"));
+		g_assert_nonnull(strstr(pad, "needs a payload: a satellite"));
+	}
+	{
+		g_autofree gchar *put = g_strdup_printf("/put %d 65 %d satellite 1 3", x, z);
+
+		command(w, put);
+	}
+	open_container(b, x, 65, z, "launch_pad");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "launch", ""));
+	bot_pump(b, 1000);
+	{
+		g_autofree gchar *props = g_variant_print(b->container_props, FALSE);
+
+		g_test_message("counting: %s", props);
+	}
+	BOT_WAIT(b, bot_count_kind(b, "rocket") == 1);
+	BOT_WAIT(b, bot_chat_contains(b, "Hero put the world's first satellite in orbit!"));
+	BOT_WAIT(b, bot_count_kind(b, "rocket") == 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	{
+		g_autofree gchar *pad = window_text(w, x, 65, z);
+
+		/* the parts and fuel went up with it */
+		g_assert_nonnull(strstr(pad, "kerosene 0 / 16000"));
+		g_assert_nonnull(strstr(pad, "needs a rocket engine"));
+	}
+}
+
+
 /*
  * land claims (0.43): Hero stakes a claim round the spawn; Rival, a
  * second (not operator) player, may not break or place in it, nor open
@@ -3857,6 +4228,9 @@ main(
 	g_test_add("/survival/animals", World, NULL, world_setup, test_animals, world_teardown);
 	g_test_add("/survival/robot-farming", World, NULL, world_setup, test_robot_farming, world_teardown);
 	g_test_add("/survival/claims", World, NULL, world_setup, test_claims, world_teardown);
+	g_test_add("/survival/progression", World, NULL, world_setup, test_progression, world_teardown);
+	g_test_add("/survival/colossus", World, NULL, world_setup, test_colossus, world_teardown);
+	g_test_add("/survival/launch", World, "fast", world_setup, test_launch, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

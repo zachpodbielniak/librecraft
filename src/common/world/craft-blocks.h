@@ -42,6 +42,25 @@ G_BEGIN_DECLS
  */
 #define CRAFT_MACHINE_STATE_RUNNING (0x0001)
 
+/**
+ * CRAFT_FARMLAND_WET:
+ *
+ * Farmland's state (0.42): bits 0-2 its fertility, stored so that state 0
+ * (all farmland before 0.42) reads as 4; bits 3-5 its salt (0-7); bit 6
+ * set while it is watered.  Use craft_farmland_fertility() and friends.
+ */
+#define CRAFT_FARMLAND_WET          (0x0040)
+/**
+ * CRAFT_FARMLAND_SALT_DEAD:
+ *
+ * Salt at which nothing grows on farmland any more (lime or rest cures it).
+ */
+#define CRAFT_FARMLAND_SALT_DEAD    (5)
+#define craft_farmland_fertility(state)  ((guint)((((state) & 7u) + 4u) & 7u))
+#define craft_farmland_salt(state)       ((guint)(((state) >> 3) & 7u))
+#define craft_farmland_state(fertility, salt, wet) \
+	((guint16)((((guint)(fertility) + 4u) & 7u) | (((guint)(salt) & 7u) << 3) | ((wet) ? CRAFT_FARMLAND_WET : 0u)))
+
 LrgVoxelBlockRegistry *
 craft_blocks_load(
 	const gchar  *data_dir,

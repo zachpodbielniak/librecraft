@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 32
+  tiles-y: 38
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1342,3 +1342,131 @@ blocks:
     color: "#9aa0a6"
     metallic: 0.8
 
+  # ── 0.42: farming and animals ─────────────────────────────────────────
+  # crops (data/crops.yaml): state 0-3 is the stage, the later ones drawn by
+  # their variants (never placed themselves)
+  - name: corn_crop
+    tiles: {all: 256}
+    shape: cross
+    mode: cutout
+    color: "#6aa84f"
+    light-opacity: 0
+    collidable: false
+    variants: {1: corn_stage_1, 2: corn_stage_2, 3: corn_ripe}
+  - {name: corn_stage_1, tiles: {all: 257}, shape: cross, mode: cutout, color: "#6aa84f", light-opacity: 0, collidable: false}
+  - {name: corn_stage_2, tiles: {all: 258}, shape: cross, mode: cutout, color: "#7ab84a", light-opacity: 0, collidable: false}
+  - {name: corn_ripe, tiles: {all: 259}, shape: cross, mode: cutout, color: "#d8c84a", light-opacity: 0, collidable: false}
+  - name: rapeseed_crop
+    tiles: {all: 260}
+    shape: cross
+    mode: cutout
+    color: "#6aa84f"
+    light-opacity: 0
+    collidable: false
+    variants: {1: rapeseed_stage_1, 2: rapeseed_stage_2, 3: rapeseed_ripe}
+  - {name: rapeseed_stage_1, tiles: {all: 261}, shape: cross, mode: cutout, color: "#6aa84f", light-opacity: 0, collidable: false}
+  - {name: rapeseed_stage_2, tiles: {all: 262}, shape: cross, mode: cutout, color: "#b8c84a", light-opacity: 0, collidable: false}
+  - {name: rapeseed_ripe, tiles: {all: 263}, shape: cross, mode: cutout, color: "#f1d43a", light-opacity: 0, collidable: false}
+  - name: cotton_crop
+    tiles: {all: 264}
+    shape: cross
+    mode: cutout
+    color: "#6aa84f"
+    light-opacity: 0
+    collidable: false
+    variants: {1: cotton_stage_1, 2: cotton_stage_2, 3: cotton_ripe}
+  - {name: cotton_stage_1, tiles: {all: 265}, shape: cross, mode: cutout, color: "#6aa84f", light-opacity: 0, collidable: false}
+  - {name: cotton_stage_2, tiles: {all: 266}, shape: cross, mode: cutout, color: "#7a9a4a", light-opacity: 0, collidable: false}
+  - {name: cotton_ripe, tiles: {all: 267}, shape: cross, mode: cutout, color: "#eeeeea", light-opacity: 0, collidable: false}
+  - name: potato_crop
+    tiles: {all: 268}
+    shape: cross
+    mode: cutout
+    color: "#5a9a3f"
+    light-opacity: 0
+    collidable: false
+    variants: {1: potato_stage_1, 2: potato_stage_2, 3: potato_ripe}
+  - {name: potato_stage_1, tiles: {all: 269}, shape: cross, mode: cutout, color: "#5a9a3f", light-opacity: 0, collidable: false}
+  - {name: potato_stage_2, tiles: {all: 270}, shape: cross, mode: cutout, color: "#5a9a3f", light-opacity: 0, collidable: false}
+  - {name: potato_ripe, tiles: {all: 271}, shape: cross, mode: cutout, color: "#8a9a4f", light-opacity: 0, collidable: false}
+  - name: berry_bush
+    tiles: {all: 272}
+    shape: cross
+    mode: cutout
+    color: "#3f7a2f"
+    light-opacity: 0
+    collidable: false
+    variants: {1: berry_bush_stage_1, 2: berry_bush_stage_2, 3: berry_bush_ripe}
+  - {name: berry_bush_stage_1, tiles: {all: 273}, shape: cross, mode: cutout, color: "#3f7a2f", light-opacity: 0, collidable: false}
+  - {name: berry_bush_stage_2, tiles: {all: 274}, shape: cross, mode: cutout, color: "#3f7a2f", light-opacity: 0, collidable: false}
+  - {name: berry_bush_ripe, tiles: {all: 275}, shape: cross, mode: cutout, color: "#8e2a4a", light-opacity: 0, collidable: false}
+  - name: pumpkin_crop
+    tiles: {all: 276}
+    shape: cross
+    mode: cutout
+    color: "#5a9a3f"
+    light-opacity: 0
+    collidable: false
+    variants: {1: pumpkin_stage_1, 2: pumpkin_stage_2, 3: pumpkin_ripe}
+  - {name: pumpkin_stage_1, tiles: {all: 277}, shape: cross, mode: cutout, color: "#5a9a3f", light-opacity: 0, collidable: false}
+  - {name: pumpkin_stage_2, tiles: {all: 278}, shape: cross, mode: cutout, color: "#6a9a3f", light-opacity: 0, collidable: false}
+  - {name: pumpkin_ripe, tiles: {all: 279}, shape: cross, mode: cutout, color: "#d87a2a", light-opacity: 0, collidable: false}
+  - name: pumpkin
+    tiles: {side: 280, top: 281, bottom: 281}
+    color: "#d87a2a"
+  # farmland's looks by its state (craft-blocks.c sets the variants): wet,
+  # and salted past use
+  - {name: farmland_wet, tiles: {top: 282, side: 1, bottom: 1}, color: "#3e2a1a"}
+  - {name: farmland_salted, tiles: {top: 283, side: 1, bottom: 1}, color: "#8a7e6e"}
+  - name: wool
+    tiles: {all: 284}
+    color: "#eeeeea"
+  - name: compost_bin
+    tiles: {side: 285, top: 299, bottom: 285}
+    color: "#6e4a2a"
+    boxes:
+      - [1, 0, 1, 15, 14, 15]
+  # a sprinkler on a water pipe: wets farmland 4 blocks around
+  - name: sprinkler
+    tiles: {all: 286}
+    color: "#7a8a9a"
+    boxes:
+      - [6, 0, 6, 10, 10, 10]
+      - [4, 10, 4, 12, 12, 12]
+  # a greenhouse heater: a power load (a lamp: lit while powered)
+  - name: greenhouse_heater
+    tiles: {all: 287}
+    color: "#c0392b"
+    emission: 6
+    emission-state: {mask: 0x1, value: 0x1}
+    boxes:
+      - [3, 0, 3, 13, 12, 13]
+  - name: fermenter
+    tiles: {side: 288, top: 295, bottom: 288}
+    color: "#8a6a3a"
+  - name: still
+    tiles: {front: 289, side: 289, top: 296, bottom: 289}
+    color: "#b87333"
+    facing: horizontal
+    facing-shift: 8
+  - name: oil_press
+    tiles: {front: 290, side: 290, top: 297, bottom: 290}
+    color: "#6e7379"
+    facing: horizontal
+    facing-shift: 8
+  - name: smoker
+    tiles: {front: 292, side: 291, top: 298, bottom: 291}
+    color: "#4a3a2a"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: electric_stove
+    tiles: {front: 293, side: 293, top: 294, bottom: 293}
+    color: "#dcdcdc"
+    facing: horizontal
+    facing-shift: 8
+  - name: feeding_trough
+    tiles: {all: 300}
+    color: "#8a6232"
+    boxes:
+      - [0, 0, 2, 16, 6, 14]

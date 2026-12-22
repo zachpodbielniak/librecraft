@@ -522,49 +522,6 @@ craft_spider_init(
 }
 
 /* cow: wanders, drops beef */
-struct _CraftCow { CraftMob parent_instance; };
-G_DEFINE_FINAL_TYPE(CraftCow, craft_cow, CRAFT_TYPE_MOB)
-
-static void drop_some (CraftEntity *entity, CraftEntityTick *ctx, const gchar *item, guint count);
-
-static void
-craft_cow_die(
-	CraftEntity     *entity,
-	CraftEntityTick *ctx
-){
-	CraftItemStack beef = { 0, 0, 0, 0 };
-	gdouble pos[3];
-
-	beef.item = craft_item_registry_lookup(craft_entity_tick_get_items(ctx), "raw_beef");
-	beef.count = (guint16)(1 + craft_entity_get_id(entity) % 3);
-	craft_entity_get_position(entity, pos);
-	pos[1] += 0.5;
-	if (beef.item != CRAFT_ITEM_NONE)
-		craft_entity_tick_spawn_item(ctx, pos, &beef);
-	/* and its hide (0.41): leather for armour */
-	if (craft_entity_get_id(entity) % 3 != 0)
-		drop_some(entity, ctx, "leather", 1);
-}
-
-static void
-craft_cow_class_init(
-	CraftCowClass *klass
-){
-	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
-
-	CRAFT_ENTITY_CLASS(klass)->kind = "cow";
-	CRAFT_ENTITY_CLASS(klass)->die = craft_cow_die;
-	m->hostile = FALSE;
-	m->speed = 1.0;
-	m->max_health = 10.0;
-}
-
-static void
-craft_cow_init(
-	CraftCow *self
-){
-	craft_entity_set_size(CRAFT_ENTITY(self), 0.45, 1.4);
-}
 
 /* drop_some: a mob's drop at its feet */
 static void

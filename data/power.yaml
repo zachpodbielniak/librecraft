@@ -72,11 +72,11 @@ devices:
   # the Deep (0.31): no fuel, but only on a geothermal vent
   - { block: geothermal_generator, label: "Geothermal generator", kind: geothermal, current: ac, voltage: 480, watts: 8000 }
   - { block: small_generator, label: "Small generator", kind: generator, current: ac, voltage: 240, watts: 2000,
-      efficiency: 0.22, fuels: [gasoline], solid-fuel: false }
+      efficiency: 0.22, fuels: [gasoline, ethanol], solid-fuel: false }
   - { block: combustion_generator, label: "Diesel generator", kind: generator, current: ac, voltage: 240, watts: 10000,
-      efficiency: 0.32, fuels: [diesel, kerosene, heavy_oil], solid-fuel: true }
+      efficiency: 0.32, fuels: [diesel, biodiesel, kerosene, heavy_oil], solid-fuel: true }
   - { block: gas_turbine, label: "Gas turbine", kind: generator, current: ac, voltage: 480, watts: 100000,
-      efficiency: 0.35, fuels: [natural_gas, kerosene, gasoline], solid-fuel: false }
+      efficiency: 0.35, fuels: [natural_gas, kerosene, gasoline, ethanol], solid-fuel: false }
   - { block: solar_panel, label: "Solar panel", kind: solar, current: dc, min: 20, max: 60, watts: 400 }
   - { block: wind_turbine, label: "Wind turbine", kind: wind, current: dc, min: 24, max: 60, watts: 6000,
       rated-wind: 12.0, cut-in: 3.0, tower: wind_tower, min-tower: 8, blades: turbine_blade }
@@ -151,3 +151,8 @@ devices:
   - { block: inserter, label: "Inserter", kind: machine, current: ac, min: 200, max: 250, watts: 60 }
   - { block: fast_inserter, label: "Fast inserter", kind: machine, current: ac, min: 200, max: 250, watts: 150 }
   - { block: sorter, label: "Sorter", kind: machine, current: ac, min: 200, max: 250, watts: 80 }
+  # 0.42: farming; the greenhouse heater is lit (warm) while powered, like a lamp
+  - { block: greenhouse_heater, label: "Greenhouse heater", kind: lamp, current: ac, min: 200, max: 250, watts: 1500 }
+  - { block: still, label: "Still", kind: machine, current: ac, min: 200, max: 250, watts: 1500 }
+  - { block: oil_press, label: "Oil press", kind: machine, current: ac, min: 200, max: 250, watts: 1000 }
+  - { block: electric_stove, label: "Electric stove", kind: machine, current: ac, min: 200, max: 250, watts: 2000 }

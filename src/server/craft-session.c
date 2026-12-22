@@ -41,6 +41,7 @@ craft_session_new(
 	s->grid_size = 2;
 	s->health = 20.0;
 	s->food = 20.0;
+	s->saturation = 5.0;
 	s->last_heard = g_get_monotonic_time();
 	s->rate_window = s->last_heard;
 	return s;
@@ -157,6 +158,13 @@ craft_session_load(
 		session->health = CLAMP(yaml_mapping_get_double_member(m, "health"), 0.0, 20.0);
 	if (yaml_mapping_has_member(m, "food"))
 		session->food = CLAMP(yaml_mapping_get_double_member(m, "food"), 0.0, 20.0);
+	/* saturation (0.42): never more than the food it rides on */
+	if (yaml_mapping_has_member(m, "saturation"))
+	{
+		gdouble sat = yaml_mapping_get_double_member(m, "saturation");
+
+		session->saturation = isfinite(sat) ? CLAMP(sat, 0.0, session->food) : 0.0;
+	}
 	/* 0.15: a bed's spawn point */
 	if (yaml_mapping_has_member(m, "spawn"))
 	{
@@ -254,7 +262,7 @@ craft_session_save(
 	g_autofree gchar *dir = g_path_get_dirname(path);
 	g_autofree gchar *text = NULL;
 	g_autoptr(GError) error = NULL;
-	gchar v[7][G_ASCII_DTOSTR_BUF_SIZE];
+	gchar v[8][G_ASCII_DTOSTR_BUF_SIZE];
 	g_autofree gchar *spawn = NULL;
 	GString *inv = g_string_new(NULL);
 	g_autoptr(GString) armour = g_string_new(NULL);
@@ -268,6 +276,7 @@ craft_session_save(
 	g_ascii_dtostr(v[4], sizeof(v[4]), session->pitch);
 	g_ascii_dtostr(v[5], sizeof(v[5]), session->health);
 	g_ascii_dtostr(v[6], sizeof(v[6]), session->food);
+	g_ascii_dtostr(v[7], sizeof(v[7]), session->saturation);
 	for (i = 0; session->inventory != NULL && i < craft_inventory_get_size(session->inventory); i++)
 	{
 		const CraftItemStack *st = craft_inventory_get(session->inventory, i);
@@ -310,9 +319,9 @@ craft_session_save(
 		spawn = g_strdup_printf("spawn: [%s, %s, %s]\n", sp[0], sp[1], sp[2]);
 	}
 	text = g_strdup_printf("# librecraft player\nname: \"%s\"\nposition: [%s, %s, %s]\nyaw: %s\npitch: %s\n"
-	                       "game_mode: %s\nhealth: %s\nfood: %s\nselected: %u\n%s%sinventory:%s%s",
+	                       "game_mode: %s\nhealth: %s\nfood: %s\nsaturation: %s\nselected: %u\n%s%sinventory:%s%s",
 	                       session->name, v[0], v[1], v[2], v[3], v[4], craft_game_mode_to_string(session->mode),
-	                       v[5], v[6], session->selected, (spawn != NULL) ? spawn : "", armour->str,
+	                       v[5], v[6], v[7], session->selected, (spawn != NULL) ? spawn : "", armour->str,
 	                       inv->len > 0 ? "\n" : " []\n", inv->str);
 	g_string_free(inv, TRUE);
 	if (!g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))

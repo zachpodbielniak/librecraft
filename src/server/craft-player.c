@@ -447,6 +447,7 @@ respawn(
 	s->dead = FALSE;
 	s->health = 20.0;
 	s->food = 20.0;
+	s->saturation = 5.0;
 	/* at the player's bed if it still stands, else the world's spawn */
 	if (s->has_spawn && s->region != NULL &&
 	    lrg_voxel_world_has_chunk(s->region->world, (gint)floor(s->spawn[0]) >> CRAFT_CHUNK_SHIFT,
@@ -872,6 +873,13 @@ handle_use_block(
 	/* a portal igniter on a portal frame */
 	if (craft_portals_ignite(self, region, s, x, y, z))
 		return;
+
+	/* a fence post ties the animals leashed to this player (0.42) */
+	if (craft_animals_tie(self, region, s, x, y, z) > 0)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Tied to the post."));
+		return;
+	}
 
 	/* a wire spool on utility poles (0.36): the first pole, then the second
 	 * strings a span between them (a spool a span in survival) */
@@ -1691,6 +1699,20 @@ craft_player_handle(
 			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
 			{
 				s->food = MIN(20.0, s->food + def->food);
+				s->saturation = MIN(s->food, s->saturation + def->saturation);
+				/* a bowl or a bucket comes back (0.42) */
+				if (g_str_has_suffix(def->name, "_stew") || g_strcmp0(def->name, "milk_bucket") == 0)
+				{
+					CraftItemStack back = { 0, 1, 0, 0 };
+
+					back.item = craft_item_registry_lookup(self->items, g_strcmp0(def->name, "milk_bucket") == 0 ? "bucket" : "bowl");
+					take_held(s, 1);
+					if (back.item != CRAFT_ITEM_NONE && craft_inventory_add(s->inventory, &back) > 0)
+						craft_region_spawn_item(self, region, s->pos, &back, NULL);
+					s->health_dirty = TRUE;
+					s->inv_dirty = TRUE;
+					return TRUE;
+				}
 				take_held(s, 1);
 				s->health_dirty = TRUE;
 			}
@@ -1766,6 +1788,9 @@ craft_player_handle(
 					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e))
 						done = craft_trade_interact(self, region, s, e);
 				}
+				/* a farm animal (0.42): fed, leashed, sheared, milked */
+				if (!done)
+					done = craft_animals_interact(self, region, s, u);
 				/* a robot (0.40): its panel, or picked up */
 				if (!done)
 					done = craft_robots_interact(self, region, s, u, sneak);
@@ -1939,7 +1964,14 @@ craft_player_tick(
 			if (d != CRAFT_DIFFICULTY_PEACEFUL && ++s->food_ticks >= hunger * tps)
 			{
 				s->food_ticks = 0;
-				s->food = MAX(0.0, s->food - 1.0);
+				/* a good meal's saturation goes first (0.42) */
+				if (s->saturation >= 1.0)
+					s->saturation -= 1.0;
+				else
+				{
+					s->saturation = 0.0;
+					s->food = MAX(0.0, s->food - 1.0);
+				}
 				s->health_dirty = TRUE;
 			}
 			/* regeneration: every 4 s when well fed, every second on peaceful */

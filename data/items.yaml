@@ -48,7 +48,7 @@ items:
 
   - { name: apple, kind: food, food: 4, color: "#d4322c", icon: 24 }
   - { name: raw_beef, kind: food, food: 3, color: "#b0413e", icon: 25 }
-  - { name: cooked_beef, kind: food, food: 8, color: "#7a3b22", icon: 26 }
+  - { name: cooked_beef, kind: food, food: 8, saturation: 12, color: "#7a3b22", icon: 26 }
   - { name: bread, kind: food, food: 5, color: "#c79a4e", icon: 27 }
   - { name: charcoal, kind: material, color: "#3b3129", icon: 28 }
   - { name: bucket, kind: material, stack: 16, color: "#c9c9cc", icon: 29 }
@@ -97,7 +97,7 @@ items:
   - { name: ruby_sword, kind: tool, tool: sword, tier: 6, speed: 1.5, durability: 1500, damage: 9, color: "#d02a3a", icon: 70 }
   - { name: sapphire_pickaxe, kind: tool, tool: pickaxe, tier: 6, speed: 10.0, durability: 1500, damage: 5, color: "#2a4ad0", icon: 71 }
   - { name: bowl, kind: material, color: "#8a6232", icon: 72 }
-  - { name: mushroom_stew, kind: food, food: 6, stack: 1, color: "#8a5a3a", icon: 73 }
+  - { name: mushroom_stew, kind: food, food: 6, saturation: 7, stack: 1, color: "#8a5a3a", icon: 73 }
   - { name: sugar, kind: material, color: "#f2f2f2", icon: 74 }
   - { name: paper, kind: material, color: "#efece2", icon: 75 }
   - { name: book, kind: material, color: "#7a4a2a", icon: 76 }
@@ -300,3 +300,36 @@ items:
   - { name: die_30, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 263 }
   - { name: die_12g, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 264 }
   - { name: die_50, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 265 }
+  # 0.42: farming and animals
+  - { name: corn, kind: food, food: 2, saturation: 1, color: "#e8c84a", icon: 266 }
+  - { name: rapeseed, kind: material, color: "#3a2a1a", icon: 267 }
+  - { name: cotton, kind: material, color: "#f2f2ee", icon: 268 }
+  - { name: cotton_seeds, kind: material, color: "#6a5a3a", icon: 269 }
+  - { name: potato, kind: food, food: 1, saturation: 0.5, color: "#c8a26a", icon: 270 }
+  - { name: baked_potato, kind: food, food: 5, saturation: 6, color: "#b8864a", icon: 271 }
+  - { name: berries, kind: food, food: 2, saturation: 0.5, color: "#8e2a4a", icon: 272 }
+  - { name: pumpkin_seeds, kind: material, color: "#e8d8a8", icon: 273 }
+  - { name: pumpkin_pie, kind: food, food: 8, saturation: 5, color: "#c8742a", icon: 274 }
+  - { name: corn_bread, kind: food, food: 5, saturation: 6, color: "#d8b86a", icon: 275 }
+  - { name: cloth, kind: material, color: "#e8e2d2", icon: 276 }
+  - { name: compost, kind: material, color: "#4a3a22", icon: 277 }
+  - { name: manure, kind: material, color: "#5a4022", icon: 278 }
+  - { name: ammonium_nitrate, kind: material, color: "#eaeaf2", icon: 279 }
+  - { name: lime, kind: material, color: "#ecebe4", icon: 280 }
+  - { name: egg, kind: food, food: 1, saturation: 0.5, color: "#efe6d2", icon: 281 }
+  - { name: fried_egg, kind: food, food: 4, saturation: 5, color: "#f5d76e", icon: 282 }
+  - { name: raw_pork, kind: food, food: 3, saturation: 1.5, color: "#e8a0a0", icon: 283 }
+  - { name: cooked_pork, kind: food, food: 8, saturation: 12, color: "#b8642a", icon: 284 }
+  - { name: raw_chicken, kind: food, food: 2, saturation: 1, color: "#f0c8b0", icon: 285 }
+  - { name: cooked_chicken, kind: food, food: 6, saturation: 7, color: "#c8823a", icon: 286 }
+  - { name: raw_mutton, kind: food, food: 2, saturation: 1, color: "#c85a5a", icon: 287 }
+  - { name: cooked_mutton, kind: food, food: 6, saturation: 9, color: "#8a4a2a", icon: 288 }
+  - { name: milk_bucket, kind: food, food: 3, saturation: 2, stack: 1, color: "#f8f8f8", icon: 289 }
+  - { name: cheese, kind: food, food: 4, saturation: 6, color: "#f1c40f", icon: 290 }
+  - { name: shears, kind: material, durability: 238, stack: 1, color: "#bdc3c7", icon: 291 }
+  - { name: leash, kind: material, color: "#a0522d", icon: 292 }
+  - { name: corn_mash, kind: material, color: "#c8a84a", icon: 293 }
+  - { name: ethanol_canister, kind: material, color: "#76d7c4", icon: 294 }
+  - { name: vegetable_oil_canister, kind: material, color: "#e8c84a", icon: 295 }
+  - { name: biodiesel_canister, kind: material, color: "#a9cce3", icon: 296 }
+  - { name: vegetable_stew, kind: food, food: 9, saturation: 11, stack: 1, color: "#8a6a3a", icon: 297 }

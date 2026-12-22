@@ -367,8 +367,8 @@ craft_nature_support(
 		return;
 	if (lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(region->world, x, y, z)))
 		return;
-	if (is_named(self, above, "wheat_crop"))
-		spawn_drop(self, region, x, y + 1, z, craft_item_registry_lookup(self->items, "wheat_seeds"), 1);
+	if (self->crops != NULL && craft_crop_table_for_block(self->crops, above) != NULL)
+		craft_farming_support_drop(self, region, x, y + 1, z, craft_crop_table_for_block(self->crops, above));
 	else
 	{
 		drops = craft_material_table_roll_drops(self->materials, above, NULL, g_random_int());
@@ -406,17 +406,10 @@ craft_nature_dig(
 	guint16          old,
 	guint16          state
 ){
-	if (is_named(self, old, "wheat_crop"))
+	/* crops (0.42, data/crops.yaml): their harvest by stage */
+	if (self->crops != NULL && craft_crop_table_for_block(self->crops, old) != NULL)
 	{
-		guint16 seeds = craft_item_registry_lookup(self->items, "wheat_seeds");
-
-		if ((state & 3u) == 3u)
-		{
-			spawn_drop(self, region, x, y, z, craft_item_registry_lookup(self->items, "wheat"), 1);
-			spawn_drop(self, region, x, y, z, seeds, (guint16)g_random_int_range(1, 4));
-		}
-		else
-			spawn_drop(self, region, x, y, z, seeds, 1);
+		craft_farming_dig(self, region, x, y, z, craft_crop_table_for_block(self->crops, old), state);
 		return TRUE;
 	}
 	if (is_named(self, old, "loot_chest"))
@@ -521,14 +514,11 @@ random_tick(
 	guint16          id,
 	gboolean         force
 ){
-	if (id == self->nature.wheat)
-	{
-		guint16 st = lrg_voxel_world_get_state(region->world, x, y, z);
+	const CraftCrop *crop = (self->crops != NULL) ? craft_crop_table_for_block(self->crops, id) : NULL;
 
-		if ((st & 3u) < 3u && lrg_voxel_world_get_voxel(region->world, x, y - 1, z) == self->nature.farmland &&
-		    (force || g_random_int_range(0, 3) == 0))
-			set_block(self, region, x, y, z, id, (guint16)((st & 3u) + 1u));
-	}
+	/* a crop (0.42): its own odds, scaled by weather, water, fertility */
+	if (crop != NULL)
+		craft_farming_grow(self, region, x, y, z, crop, force);
 	else if (id == self->nature.sapling)
 	{
 		if (force || g_random_int_range(0, 6) == 0)
@@ -558,6 +548,9 @@ random_tick(
 		/* farmland under a solid block packs back into dirt */
 		if (lrg_voxel_block_registry_is_collidable(self->registry, above))
 			set_block(self, region, x, y, z, self->nature.dirt, 0);
+		/* else its water, rest and salt (0.42) */
+		else
+			craft_farming_farmland_tick(self, region, x, y, z);
 	}
 }
 
@@ -577,7 +570,8 @@ craft_nature_random_ticks(
 	g_autoptr(GArray) coords = NULL;
 	guint i;
 
-	if (self->nature.wheat == LRG_VOXEL_AIR && self->nature.sapling == LRG_VOXEL_AIR)
+	if (self->nature.sapling == LRG_VOXEL_AIR && self->nature.farmland == LRG_VOXEL_AIR &&
+	    (self->crops == NULL || craft_crop_table_get_count(self->crops) == 0))
 		return;
 	coords = lrg_voxel_world_get_chunk_coords(region->world);
 	for (i = 0; i + 2 < coords->len; i += 3)
@@ -599,14 +593,17 @@ craft_nature_random_ticks(
 			guint16 id = lrg_voxel_chunk_get(chunk, lx, ly, lz);
 
 			/* Fix: CWE-843 — a block this registry lacks has id 0 (air): it must not match "air" cells */
-			if (id != LRG_VOXEL_AIR && (id == self->nature.wheat || id == self->nature.sapling || id == self->nature.sugar_cane ||
-			    id == self->nature.farmland))
+			if (id != LRG_VOXEL_AIR && (id == self->nature.sapling || id == self->nature.sugar_cane ||
+			    id == self->nature.farmland || (self->crops != NULL && craft_crop_table_for_block(self->crops, id) != NULL)))
 			{
 				gint x = cx * CRAFT_CHUNK_SIZE + (gint)lx;
 				gint y = cy * CRAFT_CHUNK_SIZE + (gint)ly;
 				gint z = cz * CRAFT_CHUNK_SIZE + (gint)lz;
-				/* the weather and season speed growing up or slow it (rain helps, winter nearly stops it) */
-				gdouble growth = (id == self->nature.farmland) ? 1.0 : craft_weather_growth(self, x, z);
+				/* the weather and season speed growing up or slow it (rain helps, winter nearly stops it);
+				 * crops (0.42) weigh their own (craft_farming_growth) */
+				gdouble growth = (id == self->nature.farmland ||
+				                  (self->crops != NULL && craft_crop_table_for_block(self->crops, id) != NULL))
+				                 ? 1.0 : craft_weather_growth(self, x, z);
 
 				if (growth < 1.0 && g_random_double() >= growth)
 					continue;
@@ -643,7 +640,8 @@ craft_nature_grow(
 	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 
 	if (id == LRG_VOXEL_AIR ||
-	    (id != self->nature.wheat && id != self->nature.sapling && id != self->nature.sugar_cane))
+	    (id != self->nature.sapling && id != self->nature.sugar_cane &&
+	     (self->crops == NULL || craft_crop_table_for_block(self->crops, id) == NULL)))
 		return FALSE;
 	random_tick(self, region, x, y, z, id, TRUE);
 	return TRUE;
@@ -726,8 +724,9 @@ craft_nature_use_block(
 		return TRUE;
 	}
 
+	/* empty-handed: only a ripe bush to pick (0.42) */
 	if (held == NULL)
-		return FALSE;
+		return craft_farming_use_block(self, region, s, x, y, z, NULL);
 
 	/* a hoe tills dirt and grass with air above */
 	if (held->tool == CRAFT_TOOL_HOE && (id == self->nature.dirt || id == self->nature.grass) &&
@@ -750,26 +749,8 @@ craft_nature_use_block(
 		return TRUE;
 	}
 
-	/* seeds plant wheat on farmland */
-	if (g_strcmp0(held->name, "wheat_seeds") == 0 && id == self->nature.farmland && above == LRG_VOXEL_AIR &&
-	    self->nature.wheat != LRG_VOXEL_AIR && loaded(region, x, y + 1, z))
-	{
-		set_block(self, region, x, y + 1, z, self->nature.wheat, 0);
-		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
-		{
-			const CraftItemStack *st = craft_inventory_get(s->inventory, s->selected);
-			CraftItemStack less = *st;
-
-			if (less.count <= 1)
-				less.item = CRAFT_ITEM_NONE, less.count = 0;
-			else
-				less.count--;
-			craft_inventory_set(s->inventory, s->selected, &less);
-			s->inv_dirty = TRUE;
-		}
-		return TRUE;
-	}
-	return FALSE;
+	/* seeds, fertiliser, lime and ripe bushes (0.42, craft-farming.c) */
+	return craft_farming_use_block(self, region, s, x, y, z, held);
 }
 
 /**

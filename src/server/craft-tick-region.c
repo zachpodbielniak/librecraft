@@ -1278,7 +1278,9 @@ spawn_mobs(
 				    region_rand(region) % 5 != 0)
 					continue;
 				{
-					g_autoptr(CraftEntity) cow = craft_mob_new(CRAFT_TYPE_COW);
+					/* 0.42: cows, pigs, sheep and chickens */
+					static const gchar *const kinds[] = { "cow", "pig", "sheep", "chicken" };
+					g_autoptr(CraftEntity) cow = craft_animals_new(kinds[region_rand(region) % G_N_ELEMENTS(kinds)]);
 
 					craft_entity_set_position(cow, x + 0.5, y, z + 0.5);
 					craft_region_spawn(self, region, cow);

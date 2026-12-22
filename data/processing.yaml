@@ -24,6 +24,13 @@ machines:
   - { block: arc_furnace, label: "Arc furnace", inputs: 3, power: electric }
   - { block: ore_crusher, label: "Ore crusher", inputs: 1, power: electric }
   - { block: chem_reactor, label: "Chemical reactor", inputs: 3, power: electric }
+  # 0.42: the farm and the kitchen
+  - { block: compost_bin, label: "Compost bin", inputs: 2, power: none }
+  - { block: fermenter, label: "Fermenter", inputs: 2, power: none }
+  - { block: still, label: "Still", inputs: 1, power: electric }
+  - { block: oil_press, label: "Oil press", inputs: 1, power: electric }
+  - { block: smoker, label: "Smoker", inputs: 1, power: fuel }
+  - { block: electric_stove, label: "Electric stove", inputs: 3, power: electric }
 recipes:
   # ── saltpetre: rotting plant and animal waste in a nitre bed, slowly ─
   - { machine: nitre_bed, in: { wheat: 4 }, out: saltpetre, count: 1, seconds: 90 }
@@ -117,3 +124,42 @@ recipes:
   - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, ap_bullet: 8 }, out: round_50_ap, count: 2, seconds: 8 }
   - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, hei_projectile: 2 }, out: round_50_hei, count: 2, seconds: 8 }
   - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, incendiary_bullet: 8 }, out: round_50_incendiary, count: 2, seconds: 8 }
+
+  # ── 0.42: manure rots into saltpetre fastest ───────────────────────────
+  - { machine: nitre_bed, in: { manure: 4, wheat: 2 }, out: saltpetre, count: 4, seconds: 90 }
+
+  # ── compost: plant waste and manure, slowly ────────────────────────────
+  - { machine: compost_bin, in: { wheat_seeds: 8 }, out: compost, count: 1, seconds: 60 }
+  - { machine: compost_bin, in: { manure: 2, wheat: 2 }, out: compost, count: 3, seconds: 60 }
+  - { machine: compost_bin, in: { manure: 2, corn: 2 }, out: compost, count: 3, seconds: 60 }
+  - { machine: compost_bin, in: { berries: 6 }, out: compost, count: 1, seconds: 60 }
+  - { machine: compost_bin, in: { potato: 4 }, out: compost, count: 1, seconds: 60 }
+
+  # ── biofuels: corn to ethanol, rapeseed to biodiesel ───────────────────
+  - { machine: fermenter, in: { corn: 4 }, out: corn_mash, count: 2, seconds: 60 }
+  - { machine: fermenter, in: { potato: 6 }, out: corn_mash, count: 2, seconds: 60 }
+  - { machine: still, in: { corn_mash: 2 }, out: ethanol_canister, count: 1, seconds: 20 }
+  - { machine: oil_press, in: { rapeseed: 8 }, out: vegetable_oil_canister, count: 1, seconds: 15 }
+  - { machine: oil_press, in: { pumpkin_seeds: 16 }, out: vegetable_oil_canister, count: 1, seconds: 15 }
+  - { machine: chem_reactor, in: { vegetable_oil_canister: 2, methanol_canister: 1 }, out: biodiesel_canister, count: 2, seconds: 20 }
+
+  # ── chemistry for the farm ─────────────────────────────────────────────
+  - { machine: chem_reactor, in: { ammonia_canister: 1, nitric_acid_canister: 1 }, out: ammonium_nitrate, count: 8, seconds: 20 }
+  # cotton is better cellulose than paper
+  - { machine: chem_reactor, in: { cotton: 2, nitric_acid_canister: 1 }, out: nitrocellulose, count: 8, seconds: 15 }
+
+  # ── the smoker: meat faster than a furnace ─────────────────────────────
+  - { machine: smoker, in: { raw_beef: 1 }, out: cooked_beef, count: 1, seconds: 5 }
+  - { machine: smoker, in: { raw_pork: 1 }, out: cooked_pork, count: 1, seconds: 5 }
+  - { machine: smoker, in: { raw_chicken: 1 }, out: cooked_chicken, count: 1, seconds: 5 }
+  - { machine: smoker, in: { raw_mutton: 1 }, out: cooked_mutton, count: 1, seconds: 5 }
+  - { machine: smoker, in: { potato: 1 }, out: baked_potato, count: 1, seconds: 5 }
+  - { machine: smoker, in: { egg: 1 }, out: fried_egg, count: 1, seconds: 4 }
+
+  # ── the electric stove: dishes from several things ─────────────────────
+  - { machine: electric_stove, in: { potato: 2, corn: 1, berries: 1 }, out: vegetable_stew, count: 1, seconds: 10 }
+  - { machine: electric_stove, in: { pumpkin: 1, egg: 1, wheat: 1 }, out: pumpkin_pie, count: 2, seconds: 12 }
+  - { machine: electric_stove, in: { corn: 3, egg: 1 }, out: corn_bread, count: 2, seconds: 10 }
+  - { machine: electric_stove, in: { milk_bucket: 1 }, out: cheese, count: 2, seconds: 30 }
+  - { machine: electric_stove, in: { raw_pork: 2 }, out: cooked_pork, count: 2, seconds: 6 }
+  - { machine: electric_stove, in: { egg: 2 }, out: fried_egg, count: 2, seconds: 4 }

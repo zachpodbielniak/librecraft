@@ -9,6 +9,8 @@
  * the names sent at login and checked by the client.
  */
 
+#include <math.h>
+
 #include "librecraft.h"
 
 #include <yaml-glib.h>
@@ -425,6 +427,12 @@ load_items(
 			def->damage = yaml_mapping_get_double_member(m, "damage");
 		if (yaml_mapping_has_member(m, "food"))
 			def->food = (guint)CLAMP(yaml_mapping_get_int_member(m, "food"), 0, 20);
+		/* saturation (0.42): half its food unless it says; at most 20 */
+		def->saturation = yaml_mapping_has_member(m, "saturation")
+		                  ? yaml_mapping_get_double_member(m, "saturation") : def->food / 2.0;
+		if (!isfinite(def->saturation))
+			def->saturation = 0.0;
+		def->saturation = CLAMP(def->saturation, 0.0, 20.0);
 		parse_color(str_member(m, "color"), def->color);
 		/* icons are cosmetic: an out-of-range index just draws the colour */
 		if (yaml_mapping_has_member(m, "icon"))

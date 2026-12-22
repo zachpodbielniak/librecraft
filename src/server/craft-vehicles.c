@@ -885,8 +885,12 @@ craft_vehicles_interact(
 		craft_player_send_container(self, region, s);
 		return;
 	}
-	/* 2. its fuel's canister: a bucket's worth in */
-	if (def != NULL && spec->fuel != NULL && g_strcmp0(def->name, spec->fuel) == 0)
+	/* 2. its fuel's canister: a bucket's worth in (0.42: a gasoline engine
+	 * runs on ethanol too, a diesel on biodiesel) */
+	if (def != NULL && spec->fuel != NULL &&
+	    (g_strcmp0(def->name, spec->fuel) == 0 ||
+	     (g_strcmp0(spec->fuel, "gasoline_canister") == 0 && g_strcmp0(def->name, "ethanol_canister") == 0) ||
+	     (g_strcmp0(spec->fuel, "diesel_canister") == 0 && g_strcmp0(def->name, "biodiesel_canister") == 0)))
 	{
 		CraftItemStack empty = { craft_item_registry_lookup(self->items, "canister"), 1, 0, 0 };
 		CraftItemStack left = *held;

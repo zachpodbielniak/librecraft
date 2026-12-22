@@ -80,6 +80,7 @@ struct _CraftSession
 	guint             selected;      /* hotbar slot */
 	gdouble           health;
 	gdouble           food;
+	gdouble           saturation;   /* (0.42) eaten up before food; never more than food */
 	guint             food_ticks;
 	guint             regen_ticks;
 	guint             starve_ticks;
@@ -281,6 +282,12 @@ struct _CraftServer
 		guint16 loot_chest;
 		guint16 chest;
 	}                       nature;       /* block ids craft-nature.c uses */
+	CraftCropTable         *crops;        /* (owned) read-only: data/crops.yaml (craft-farming.c, 0.42) */
+	struct
+	{
+		guint16 water;
+		guint16 heater;
+	}                       farming;      /* block ids craft-farming.c uses */
 	struct
 	{
 		guint16           fire;
@@ -330,6 +337,7 @@ struct _CraftServer
 	gboolean                firearms;          /* server.combat.firearms */
 	gdouble                 fouling;           /* server.combat.fouling */
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
+	GPtrArray              *parked_animals;    /* (owned) tame animals whose area is unloaded (craft-animals.c, 0.42) */
 	guint                   robots_per_player; /* server.robots.max_per_player, 0: no limit */
 	GHashTable             *robot_counts;      /* owner → robots, counted by the global tick (robot_counts_lock) */
 	GMutex                  robot_counts_lock;
@@ -688,6 +696,109 @@ GVariant    *craft_region_chunk_data         (CraftServer       *self,
 void         craft_region_add_chunk_data     (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               GVariant          *data);
+/* craft-animals.c (0.42) */
+CraftEntity *craft_animals_new               (const gchar       *kind);
+gboolean     craft_animals_is_post           (CraftServer       *self,
+                                              guint16            id);
+gboolean     craft_animals_interact          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              id);
+guint        craft_animals_tie               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_animals_park              (CraftServer       *self,
+                                              CraftAnimal       *animal);
+void         craft_animals_unpark            (CraftServer       *self);
+void         craft_animals_save              (CraftServer       *self);
+gboolean     craft_animals_load              (CraftServer       *self,
+                                              GError           **error);
+void         craft_animals_init              (CraftServer       *self);
+void         craft_animals_clear             (CraftServer       *self);
+
+/* craft-farming.c (0.42) */
+gdouble      craft_farming_growth            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftCrop   *crop);
+void         craft_farming_grow              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftCrop   *crop,
+                                              gboolean           force);
+void         craft_farming_farmland_tick     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+guint        craft_farming_water             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gint               reach);
+void         craft_farming_dig               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftCrop   *crop,
+                                              guint16            state);
+void         craft_farming_support_drop      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftCrop   *crop);
+gboolean     craft_farming_can_plant         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftCrop   *crop);
+gboolean     craft_farming_plant             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftCrop   *crop);
+gboolean     craft_farming_pick              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_farming_harvest           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              GArray            *into);
+gboolean     craft_farming_till              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_farming_fertilise         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const gchar       *item);
+gboolean     craft_farming_use_block         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              const CraftItemDef *held);
+
 /* craft-nature.c */
 gboolean     craft_nature_init               (CraftServer       *self,
                                               GError           **error);

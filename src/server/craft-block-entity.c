@@ -745,6 +745,8 @@ craft_block_entity_new_for_block(
 	e = craft_peripheral_new_for_block(block, items);
 	if (e != NULL)
 		return e;
+	if (g_strcmp0(block, "sprinkler") == 0)
+		return craft_sprinkler_new();
 	if (g_strcmp0(block, "sentry_turret") == 0)
 		return craft_turret_new(items);
 	/* workshop machines (0.41, data/processing.yaml) */

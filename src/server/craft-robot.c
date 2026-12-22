@@ -755,6 +755,17 @@ finish_dig(
 
 static gboolean can_enter (CraftRobot *self, CraftEntityTick *ctx, const gint *at, const gchar **why);
 
+/* inside the world and loaded (what a robot's dig checks; claims come in 0.43) */
+static gboolean
+in_world(
+	CraftEntityTick *ctx,
+	const gint      *at
+){
+	return at[1] >= ctx->server->level->min_y && at[1] <= ctx->server->level->max_y &&
+	       lrg_voxel_world_has_chunk(ctx->region->world, at[0] >> CRAFT_CHUNK_SHIFT, at[1] >> CRAFT_CHUNK_SHIFT,
+	                                 at[2] >> CRAFT_CHUNK_SHIFT);
+}
+
 static void
 craft_robot_tick(
 	CraftEntity     *entity,
@@ -1920,6 +1931,76 @@ craft_robot_call(
 		less.count--;
 		craft_inventory_set(p->inventory, p->selected, less.count > 0 ? &less : NULL);
 		return g_variant_ref_sink(g_variant_new_boolean(TRUE));
+	}
+
+	/*
+	 * 3b. farming (0.42): till(Down) with a hoe as its tool; plant(Down)
+	 * the selected seed into the cell in front (or below); harvest(Down) a
+	 * ripe crop into its cargo (a bush is picked).  Each costs as much
+	 * battery as a dig.
+	 */
+	if (g_str_has_prefix(method, "till") || g_str_has_prefix(method, "plant") || g_str_has_prefix(method, "harvest"))
+	{
+		gint at[3];
+		gboolean ok = FALSE;
+		const gchar *why = NULL;
+
+		if (g_str_has_prefix(method, "till"))
+		{
+			const CraftItemDef *tool = tool_def(self);
+
+			neighbour(self, dir_of(method + 4), at);
+			if (tool == NULL || tool->tool != CRAFT_TOOL_HOE)
+				why = "no hoe equipped";
+			else if (!in_world(ctx, at))
+				why = "not allowed here";
+			else if (!spend(self, p->spec->dig_wh))
+				why = "battery empty";
+			else if (!(ok = craft_farming_till(server, ctx->region, at[0], at[1], at[2])))
+				why = "nothing to till";
+			if (ok)
+				wear_tool(self);
+		}
+		else if (g_str_has_prefix(method, "plant"))
+		{
+			const CraftItemStack *st = craft_inventory_get(p->inventory, p->selected);
+			const CraftCrop *crop = (server->crops != NULL && !craft_item_stack_is_empty(st))
+			                        ? craft_crop_table_for_seed(server->crops, st->item) : NULL;
+
+			neighbour(self, dir_of(method + 5), at);
+			if (crop == NULL)
+				why = "no seed selected";
+			else if (!in_world(ctx, at))
+				why = "not allowed here";
+			else if (!spend(self, p->spec->dig_wh))
+				why = "battery empty";
+			else if (!(ok = craft_farming_plant(server, ctx->region, at[0], at[1], at[2], crop)))
+				why = "cannot plant there";
+			if (ok)
+			{
+				CraftItemStack less = *st;
+
+				less.count--;
+				craft_inventory_set(p->inventory, p->selected, less.count > 0 ? &less : NULL);
+			}
+		}
+		else
+		{
+			g_autoptr(GArray) got = g_array_new(FALSE, FALSE, sizeof(CraftItemStack));
+			guint i;
+
+			neighbour(self, dir_of(method + 7), at);
+			if (!in_world(ctx, at))
+				why = "not allowed here";
+			else if (!spend(self, p->spec->dig_wh))
+				why = "battery empty";
+			else if (!(ok = craft_farming_harvest(server, ctx->region, at[0], at[1], at[2], got)))
+				why = "nothing ripe";
+			for (i = 0; i < got->len; i++)
+				take_in(self, ctx, &g_array_index(got, CraftItemStack, i));
+		}
+		return ok ? g_variant_ref_sink(g_variant_new_boolean(TRUE))
+		          : g_variant_ref_sink(g_variant_new("(bs)", FALSE, why != NULL ? why : "cannot"));
 	}
 
 	/* 4. items: in and out of the block (or ground) in front, above or below */

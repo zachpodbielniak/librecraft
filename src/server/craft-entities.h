@@ -91,8 +91,59 @@ G_DECLARE_FINAL_TYPE(CraftZombie, craft_zombie, CRAFT, ZOMBIE, CraftMob)
 #define CRAFT_TYPE_SPIDER (craft_spider_get_type())
 G_DECLARE_FINAL_TYPE(CraftSpider, craft_spider, CRAFT, SPIDER, CraftMob)
 
+/**
+ * CraftAnimalClass:
+ * @parent_class: the parent class
+ * @foods: (array zero-terminated=1): what it eats: held, it follows; fed,
+ *   it breeds (and a baby grows faster)
+ * @product: (nullable): what it lays now and then (a chicken's eggs)
+ * @product_every: ticks between them
+ * @adult_width: half width when grown (babies are half of it)
+ * @adult_height: height when grown
+ *
+ * A farm animal (0.42): wanders as a passive mob, follows food, breeds,
+ * grows up, can be led on a leash or tied to a fence post, drops manure
+ * when tame, and is saved (animals.yaml) once tame: bred, fed or leashed.
+ */
+struct _CraftAnimalClass
+{
+	CraftMobClass        parent_class;
+
+	const gchar * const *foods;
+	const gchar         *product;
+	guint                product_every;
+	gdouble              adult_width;
+	gdouble              adult_height;
+
+	/*< private >*/
+	gpointer _reserved[6];
+};
+
+#define CRAFT_TYPE_ANIMAL (craft_animal_get_type())
+G_DECLARE_DERIVABLE_TYPE(CraftAnimal, craft_animal, CRAFT, ANIMAL, CraftMob)
+
+gboolean
+craft_animal_is_baby(
+	CraftAnimal *self
+);
+
+gboolean
+craft_animal_is_tame(
+	CraftAnimal *self
+);
+
 #define CRAFT_TYPE_COW (craft_cow_get_type())
-G_DECLARE_FINAL_TYPE(CraftCow, craft_cow, CRAFT, COW, CraftMob)
+G_DECLARE_FINAL_TYPE(CraftCow, craft_cow, CRAFT, COW, CraftAnimal)
+
+/* 0.42: the farm's other animals */
+#define CRAFT_TYPE_PIG (craft_pig_get_type())
+G_DECLARE_FINAL_TYPE(CraftPig, craft_pig, CRAFT, PIG, CraftAnimal)
+
+#define CRAFT_TYPE_CHICKEN (craft_chicken_get_type())
+G_DECLARE_FINAL_TYPE(CraftChicken, craft_chicken, CRAFT, CHICKEN, CraftAnimal)
+
+#define CRAFT_TYPE_SHEEP (craft_sheep_get_type())
+G_DECLARE_FINAL_TYPE(CraftSheep, craft_sheep, CRAFT, SHEEP, CraftAnimal)
 
 /* the Deep's mobs (0.31) */
 #define CRAFT_TYPE_ASH_WRAITH (craft_ash_wraith_get_type())

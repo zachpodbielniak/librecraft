@@ -81,6 +81,8 @@ craft_tool_type_get_type(void) G_GNUC_CONST;
  * @durability: uses before it breaks (0: never)
  * @damage: attack damage
  * @food: hunger restored when eaten
+ * @saturation: (0.42) how long a meal keeps hunger away: points of
+ *   saturation it gives, used up before food (defaults to half its food)
  * @color: (array fixed-size=4): an RGBA colour for icons
  * @icon: index into the item icon atlas (`data/textures/items.png`), or -1
  *   for none (block items draw their block's tiles instead)
@@ -102,6 +104,7 @@ typedef struct
 	guint          food;
 	guint8         color[4];
 	gint           icon;
+	gdouble        saturation;
 
 	/*< private >*/
 	gint           ref_count;

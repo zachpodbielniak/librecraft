@@ -133,6 +133,12 @@ fuel_energy(
 		return 37400.0;
 	if (g_strcmp0(fuel, "heavy_oil") == 0)
 		return 39800.0;
+	/* biofuels (0.42): ethanol burns two-thirds as hot as gasoline, biodiesel
+	 * a little cooler than diesel */
+	if (g_strcmp0(fuel, "ethanol") == 0)
+		return 23400.0;
+	if (g_strcmp0(fuel, "biodiesel") == 0)
+		return 35700.0;
 	/* compressed in the pipes: a millibucket of it burns like 0.9 mL of diesel */
 	if (g_strcmp0(fuel, "natural_gas") == 0)
 		return 36000.0;

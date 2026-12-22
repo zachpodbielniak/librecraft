@@ -13,6 +13,13 @@ smelting:
   - { input: sand, result: glass }
   - { input: cobblestone, result: stone }
   - { input: clay, result: bricks }
+  # 0.42: the farm's food, and lime burnt from sandstone
+  - { input: raw_pork, result: cooked_pork }
+  - { input: raw_chicken, result: cooked_chicken }
+  - { input: raw_mutton, result: cooked_mutton }
+  - { input: potato, result: baked_potato }
+  - { input: egg, result: fried_egg }
+  - { input: sandstone, result: lime, count: 2 }
   - { input: oak_log, result: charcoal }
   - { input: spruce_log, result: charcoal }
   - { input: raw_beef, result: cooked_beef, seconds: 5 }
@@ -49,6 +56,8 @@ fuels:
   # refined fuels (the canister burns with them)
   - { item: diesel_canister, seconds: 400 }
   - { item: gasoline_canister, seconds: 300 }
+  - { item: ethanol_canister, seconds: 200 }
+  - { item: biodiesel_canister, seconds: 380 }
   - { item: kerosene_canister, seconds: 250 }
   - { item: heavy_oil_canister, seconds: 150 }
   - { item: bitumen, seconds: 40 }

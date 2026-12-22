@@ -104,8 +104,9 @@ materials:
   ruby_ore: { hardness: 4.0, tool: pickaxe, tier: 5, resistance: 3, drops: [{ item: ruby }] }
   sapphire_ore: { hardness: 4.0, tool: pickaxe, tier: 5, resistance: 3, drops: [{ item: sapphire }] }
   glow_crystal: { hardness: 0.3, tool: pickaxe, resistance: 0.3 }
-  tall_grass: { hardness: 0, resistance: 0, drops: [{ item: wheat_seeds, chance: 0.125 }] }
-  fern: { hardness: 0, resistance: 0, drops: none }
+  # wild grass and ferns give the farm's seeds (0.42: corn, rapeseed, cotton; potatoes, berries, pumpkins)
+  tall_grass: { hardness: 0, resistance: 0, drops: [{ item: wheat_seeds, chance: 0.125 }, { item: corn, chance: 0.03 }, { item: rapeseed, chance: 0.03 }, { item: cotton_seeds, chance: 0.03 }] }
+  fern: { hardness: 0, resistance: 0, drops: [{ item: potato, chance: 0.05 }, { item: berries, chance: 0.06 }, { item: pumpkin_seeds, chance: 0.04 }] }
   poppy: { hardness: 0, resistance: 0 }
   dandelion: { hardness: 0, resistance: 0 }
   bluebell: { hardness: 0, resistance: 0 }
@@ -195,4 +196,41 @@ materials:
   sentry_turret: { hardness: 4, tool: pickaxe, resistance: 10 }
   munitions_crate: { hardness: 1.5, tool: axe, resistance: 3 }
   diamond_plate: { hardness: 4, tool: pickaxe, tier: 4, resistance: 12 }
-
+  # 0.42: farming (a crop's drops depend on its stage: the server decides)
+  corn_crop: { hardness: 0, resistance: 0, drops: none }
+  corn_stage_1: { hardness: 0, resistance: 0, drops: none }
+  corn_stage_2: { hardness: 0, resistance: 0, drops: none }
+  corn_ripe: { hardness: 0, resistance: 0, drops: none }
+  rapeseed_crop: { hardness: 0, resistance: 0, drops: none }
+  rapeseed_stage_1: { hardness: 0, resistance: 0, drops: none }
+  rapeseed_stage_2: { hardness: 0, resistance: 0, drops: none }
+  rapeseed_ripe: { hardness: 0, resistance: 0, drops: none }
+  cotton_crop: { hardness: 0, resistance: 0, drops: none }
+  cotton_stage_1: { hardness: 0, resistance: 0, drops: none }
+  cotton_stage_2: { hardness: 0, resistance: 0, drops: none }
+  cotton_ripe: { hardness: 0, resistance: 0, drops: none }
+  potato_crop: { hardness: 0, resistance: 0, drops: none }
+  potato_stage_1: { hardness: 0, resistance: 0, drops: none }
+  potato_stage_2: { hardness: 0, resistance: 0, drops: none }
+  potato_ripe: { hardness: 0, resistance: 0, drops: none }
+  berry_bush: { hardness: 0, resistance: 0, drops: none }
+  berry_bush_stage_1: { hardness: 0, resistance: 0, drops: none }
+  berry_bush_stage_2: { hardness: 0, resistance: 0, drops: none }
+  berry_bush_ripe: { hardness: 0, resistance: 0, drops: none }
+  pumpkin_crop: { hardness: 0, resistance: 0, drops: none }
+  pumpkin_stage_1: { hardness: 0, resistance: 0, drops: none }
+  pumpkin_stage_2: { hardness: 0, resistance: 0, drops: none }
+  pumpkin_ripe: { hardness: 0, resistance: 0, drops: none }
+  pumpkin: { hardness: 1.0, tool: axe, resistance: 1 }
+  farmland_wet: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  farmland_salted: { hardness: 0.6, tool: shovel, resistance: 0.6, drops: [{ item: dirt }] }
+  wool: { hardness: 0.8, resistance: 0.8 }
+  compost_bin: { hardness: 1.5, tool: axe, resistance: 2 }
+  sprinkler: { hardness: 1.5, tool: pickaxe, resistance: 3 }
+  greenhouse_heater: { hardness: 2, tool: pickaxe, resistance: 4 }
+  fermenter: { hardness: 2, tool: axe, resistance: 3 }
+  still: { hardness: 3, tool: pickaxe, resistance: 6 }
+  oil_press: { hardness: 3, tool: pickaxe, resistance: 6 }
+  smoker: { hardness: 3, tool: pickaxe, resistance: 4 }
+  electric_stove: { hardness: 3, tool: pickaxe, resistance: 4 }
+  feeding_trough: { hardness: 1.5, tool: axe, resistance: 2 }

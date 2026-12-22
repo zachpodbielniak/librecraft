@@ -1031,6 +1031,12 @@ open_world(
 	if (self->refining == NULL)
 		return FALSE;
 	craft_nature_lookup(self);
+	/* crops (0.42) */
+	self->crops = craft_crop_table_load(NULL, self->registry, self->items, error);
+	if (self->crops == NULL)
+		return FALSE;
+	self->farming.water = lrg_voxel_block_registry_lookup(self->registry, "water");
+	self->farming.heater = lrg_voxel_block_registry_lookup(self->registry, "greenhouse_heater");
 	craft_weather_lookup(self);
 	craft_weather_configure(self);
 	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
@@ -1043,6 +1049,7 @@ open_world(
 	craft_power_init(self);
 	if (!craft_vehicles_init(self, error))
 		return FALSE;
+	craft_animals_init(self);
 	if (!craft_robots_init(self, error))
 		return FALSE;
 	/* combat and the workshop (0.41) */
@@ -1141,6 +1148,8 @@ open_world(
 		return FALSE;
 	if (!craft_vehicles_load(self, error))
 		return FALSE;
+	if (!craft_animals_load(self, error))
+		return FALSE;
 	if (!craft_robots_load(self, error))
 		return FALSE;
 	self->store = lrg_voxel_region_store_new(regions);
@@ -1211,6 +1220,7 @@ save_world(
 	craft_net_save(self);
 	craft_vehicles_save(self);
 	craft_robots_save(self);
+	craft_animals_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -1595,10 +1605,14 @@ regroup(
 			/* a robot (0.40) too: parked, its program stopped, until its area is back */
 			else if (CRAFT_IS_ROBOT(e))
 				craft_robots_park(self, CRAFT_ROBOT(e));
+			/* a tame animal (0.42) too; a wild one goes */
+			else if (CRAFT_IS_ANIMAL(e))
+				craft_animals_park(self, CRAFT_ANIMAL(e));
 		}
 		/* and parked vehicles and robots whose area is back return to it */
 		craft_vehicles_unpark(self);
 		craft_robots_unpark(self);
+		craft_animals_unpark(self);
 		craft_robots_count(self);
 	}
 
@@ -3046,6 +3060,8 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_COW);
 		else if (g_strcmp0(argv[1], "ash_wraith") == 0)
 			e = craft_mob_new(CRAFT_TYPE_ASH_WRAITH);
+		else if (g_strcmp0(argv[1], "pig") == 0 || g_strcmp0(argv[1], "chicken") == 0 || g_strcmp0(argv[1], "sheep") == 0)
+			e = craft_animals_new(argv[1]);
 		else if (g_strcmp0(argv[1], "magma_brute") == 0)
 			e = craft_mob_new(CRAFT_TYPE_MAGMA_BRUTE);
 		else if (g_strcmp0(argv[1], "scrap_golem") == 0)
@@ -3105,7 +3121,7 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, ash_wraith, magma_brute, scrap_golem, cinder_crawler, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
+			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, cinder_crawler, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
 			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
 		else
 		{
@@ -4381,12 +4397,14 @@ craft_server_finalize(
 	g_clear_pointer(&self->net, craft_net_free);
 	craft_vehicles_clear(self);
 	craft_robots_clear(self);
+	craft_animals_clear(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);
 	if (self->processing != NULL && craft_processing_table_get_default() == self->processing)
 		craft_processing_table_set_default(NULL);
 	g_clear_object(&self->processing);
+	g_clear_object(&self->crops);
 	if (self->computer_ids != NULL)
 	{
 		g_clear_pointer(&self->computer_ids, g_hash_table_unref);

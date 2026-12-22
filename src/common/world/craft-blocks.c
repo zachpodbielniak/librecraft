@@ -57,6 +57,23 @@ craft_blocks_load(
 			}
 		}
 	}
+	/* farmland (0.42) keeps its water, fertility and salt in its state (see
+	 * craft-farming.h): every wet state draws as wet farmland, every dry one
+	 * salted past use as salted farmland */
+	{
+		guint16 farmland = lrg_voxel_block_registry_lookup(registry, "farmland");
+		guint16 wet = lrg_voxel_block_registry_lookup(registry, "farmland_wet");
+		guint16 salted = lrg_voxel_block_registry_lookup(registry, "farmland_salted");
+		guint state;
+
+		for (state = 1; farmland != 0 && state < 128; state++)
+		{
+			if ((state & CRAFT_FARMLAND_WET) != 0 && wet != 0)
+				lrg_voxel_block_registry_set_variant(registry, farmland, (guint16)state, wet);
+			else if (((state >> 3) & 7u) >= CRAFT_FARMLAND_SALT_DEAD && salted != 0)
+				lrg_voxel_block_registry_set_variant(registry, farmland, (guint16)state, salted);
+		}
+	}
 	return g_steal_pointer(&registry);
 }
 

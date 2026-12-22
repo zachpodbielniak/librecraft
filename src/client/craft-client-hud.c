@@ -959,23 +959,28 @@ craft_client_draw_inventory(
 			DrawRectangle(x, y, l.cell, l.cell, (Color){ 255, 255, 255, 60 });
 		}
 	}
-	/* what the player wears (0.41): a column left of the inventory, head to
-	 * feet, then the off hand (a shield); slots 46..50 */
+	/* what the player wears (0.41): its own small panel left of the
+	 * inventory, head to feet then the off hand (a shield), top to bottom
+	 * beside the main rows and the hotbar; slots 46..50.  An empty slot
+	 * shows the letter of what goes there. */
 	{
-		static const gchar *const names[5] = { "head", "chest", "legs", "feet", "hand" };
+		static const gchar *const hints[5] = { "H", "C", "L", "F", "S" };
+		gint pw = l.cell + 12 * scale;
+		gint px = l.x0 - 6 * scale - pw - 4 * scale;
+		gint py = l.y0 - 6 * scale;
 		guint a;
 
+		DrawRectangle(px, py - 10 * scale, pw, 5 * step + 3 * l.gap + 12 * scale + 10 * scale, (Color){ 198, 198, 198, 235 });
+		draw_text_shadow("Wear", px + 3 * scale, py - 8 * scale, 7 * scale, RAYWHITE);
 		for (a = 0; a < 5; a++)
 		{
-			/* head, chest and legs beside the three main rows, feet beside the
-			 * hotbar, the off hand one further left */
-			gint x = l.x0 - step - 10 * scale - (a == 4 ? step : 0);
-			gint y = l.y0 + (gint)MIN(a + 1, 4u) * step + (a >= 3 ? l.gap * 3 : 0);
+			gint x = px + 6 * scale;
+			gint y = l.y0 + (gint)a * step + (a == 4 ? l.gap * 3 : 0);
 
 			if (draw_slot(self, &self->armour[a], x, y, l.cell, mouse, scale))
 				hover = SLOT_ARMOUR + (gint)a;
 			if (craft_item_stack_is_empty(&self->armour[a]))
-				DrawText(names[a], x + scale, y + l.cell / 3, 5 * scale, (Color){ 40, 40, 44, 255 });
+				DrawText(hints[a], x + l.cell / 2 - 3 * scale, y + l.cell / 2 - 5 * scale, 10 * scale, (Color){ 105, 105, 110, 255 });
 		}
 	}
 	/* the arrow to the output */

@@ -120,6 +120,7 @@ struct _CraftSession
 	gdouble           bleed_rate;    /* hit points a tick while bleeding */
 	guint             reload_ticks;  /* a reload under way */
 	guint             reload_slot;   /* the hotbar slot of the gun being reloaded */
+	guint16           reload_item;   /* the gun's item when the reload began (a swap cancels it) */
 	guint64           ready_tick;    /* the held gun may fire from this region tick */
 	gboolean          jammed;
 	gboolean          inv_dirty;

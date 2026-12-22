@@ -2060,7 +2060,7 @@ test_vehicles(
 	for (n = 0; n < 12 && g_hash_table_contains(b->entities, GUINT_TO_POINTER(atv)); n++)
 	{
 		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", atv));
-		bot_pump(b, 100);
+		bot_pump(b, 650);   /* a full charge each (0.41) */
 	}
 	BOT_WAIT(b, !g_hash_table_contains(b->entities, GUINT_TO_POINTER(atv)));
 	{
@@ -2068,11 +2068,12 @@ test_vehicles(
 		gpointer v;
 		gboolean dropped = FALSE;
 
-		BOT_WAIT(b, g_hash_table_size(b->entity_items) > 0);
+		/* it lies where it broke, or the player standing by already has it */
+		BOT_WAIT(b, g_hash_table_size(b->entity_items) > 0 || bot_count(b, ITEM("atv")) > 0);
 		g_hash_table_iter_init(&iter, b->entity_items);
 		while (g_hash_table_iter_next(&iter, NULL, &v))
 			dropped = dropped || GPOINTER_TO_UINT(v) == ITEM("atv");
-		g_assert_true(dropped);
+		g_assert_true(dropped || bot_count(b, ITEM("atv")) > 0);
 	}
 
 	/* 9. a restart: the truck is still there, its fuel kept */

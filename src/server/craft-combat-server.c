@@ -122,7 +122,7 @@ shield_blocks(
 
 	/* raised unless its holder swung in the last half second */
 	if (a == NULL || a->block <= 0.0 || from == NULL || dmg->shield_break ||
-	    (s->region != NULL && s->region->ticks < s->last_swing + 10))
+	    (s->region != NULL && s->region->ticks >= s->last_swing && s->region->ticks < s->last_swing + 10))
 		return FALSE;
 	/* bullets go through all but a shield rated against them */
 	if (dmg->type == CRAFT_DAMAGE_BALLISTIC && a->protect[CRAFT_DAMAGE_BALLISTIC] <= 0.0)
@@ -372,7 +372,10 @@ first_body(
 		else
 		{
 			s = g_ptr_array_index(ctx->region->sessions, i - ctx->region->entities->len);
-			if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || (self->owner_player && s->id == self->owner))
+			/* with pvp off nobody's shot hurts a player: not a player's, a
+			 * robot's nor a turret's (monsters do not shoot) */
+			if (!ctx->server->pvp || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR ||
+			    (self->owner_player && s->id == self->owner))
 				continue;
 			lo[0] = s->pos[0] - 0.3; lo[1] = s->pos[1]; lo[2] = s->pos[2] - 0.3;
 			hi[0] = s->pos[0] + 0.3; hi[1] = s->pos[1] + 1.8; hi[2] = s->pos[2] + 0.3;
@@ -670,7 +673,11 @@ craft_combat_melee(
 	const CraftWeaponSpec *w = (def != NULL && self->combat != NULL) ? craft_combat_table_weapon(self->combat, def->id) : NULL;
 	guint64 now = region->ticks;
 	guint cooldown = (w != NULL) ? w->cooldown : 10;
-	gdouble charge = CLAMP((gdouble)(now - s->last_swing) / (gdouble)MAX(cooldown, 1u), 0.0, 1.0);
+	/* Fix: CWE-191 Integer Underflow - region tick counters are per region, so a
+	 * last_swing taken in another region may be ahead of now; the unsigned
+	 * subtraction wrapped to a huge value and gave every swing full charge */
+	guint64 since = (now >= s->last_swing) ? now - s->last_swing : 0;
+	gdouble charge = CLAMP((gdouble)since / (gdouble)MAX(cooldown, 1u), 0.0, 1.0);
 	CraftDamage d;
 	CraftEntityTick ctx;
 
@@ -812,6 +819,11 @@ craft_combat_shoot(
 		return;
 	/* Fix: CWE-799 - the fire rate and the reload are the server's: a client
 	 * sending SHOOT faster than the gun fires gets no more shots */
+	/* Fix: CWE-682 Incorrect Calculation - ready_tick is a tick of the region the
+	 * last shot was fired in; ticks are per region, so one far ahead of this
+	 * region's (no gun fires for hours) is stale: no fire delay is over 1000 ticks */
+	if (s->ready_tick > region->ticks + 1000u)
+		s->ready_tick = 0;
 	if (region->ticks < s->ready_tick || s->reload_ticks > 0)
 		return;
 	/* the aim may not be far from where the player looks */
@@ -955,6 +967,7 @@ craft_combat_reload(
 	}
 	s->reload_ticks = spec->reload_ticks;
 	s->reload_slot = s->selected;
+	s->reload_item = gun->item;
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", "gun_reload", s->pos[0], s->pos[1] + 1.5,
 	                                              s->pos[2], 1.0));
 }
@@ -1075,7 +1088,9 @@ craft_combat_session_tick(
 	if (s->reload_ticks > 0)
 	{
 		/* switching away from the gun stops the reload */
-		if (s->selected != s->reload_slot)
+		/* Fix: CWE-367 TOCTOU - the gun in the slot may have been swapped (inventory
+		 * click) for one with a shorter reload since the reload began: cancel it */
+		if (s->selected != s->reload_slot || craft_inventory_get(s->inventory, s->reload_slot)->item != s->reload_item)
 			s->reload_ticks = 0;
 		else if (--s->reload_ticks == 0)
 			finish_reload(self, s);

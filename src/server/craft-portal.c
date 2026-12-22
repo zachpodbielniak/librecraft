@@ -1073,7 +1073,7 @@ map_config_json(
 	json_builder_add_double_value(b, s != NULL ? s->spawn[2] : 0.0);
 	json_builder_end_array(b);
 	json_builder_set_member_name(b, "radius");
-	json_builder_add_int_value(b, self->map_radius);
+	json_builder_add_int_value(b, g_atomic_int_get(&self->map_radius));
 	json_builder_set_member_name(b, "epoch");
 	json_builder_add_int_value(b, (gint64)craft_map_get_epoch(self->map));
 	json_builder_set_member_name(b, "showPlayers");
@@ -1449,6 +1449,23 @@ publish_on_net(
 		broadcast_changed(self, "claims", self->sent_claims, g_strdup(claims), g_strdup(claims));
 	}
 	return G_SOURCE_REMOVE;
+}
+
+/**
+ * craft_portal_set_map_radius: (skip)
+ * @self: the portal
+ * @radius: blocks drawn around the spawn (0: everything)
+ *
+ * Any thread (a satellite in orbit, 0.44): what the map page says it may
+ * show.
+ */
+void
+craft_portal_set_map_radius(
+	CraftPortal *self,
+	gint         radius
+){
+	g_return_if_fail(CRAFT_IS_PORTAL(self));
+	g_atomic_int_set(&self->map_radius, radius);
 }
 
 /**

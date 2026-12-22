@@ -703,6 +703,29 @@ l_os_id(
 	return 1;
 }
 
+/* os.satellite() (0.44): with a satellite in orbit, where this computer
+ * is (x, y, z); else nil */
+static int
+l_os_satellite(
+	lua_State *L
+){
+	CraftServer *server = craft_server_get_default();
+	gint x;
+	gint y;
+	gint z;
+
+	if (server == NULL || craft_progression_satellites(server) == 0)
+	{
+		lua_pushnil(L);
+		return 1;
+	}
+	craft_computer_get_position(host(L), &x, &y, &z);
+	lua_pushnumber(L, x);
+	lua_pushnumber(L, y);
+	lua_pushnumber(L, z);
+	return 3;
+}
+
 static int
 l_os_clock(
 	lua_State *L
@@ -1322,6 +1345,7 @@ bind_host(
 	lua_newtable(L);
 	add(L, c, "getComputerID", l_os_id);
 	add(L, c, "clock", l_os_clock);
+	add(L, c, "satellite", l_os_satellite);
 	add(L, c, "startTimer", l_os_start_timer);
 	add(L, c, "queueEvent", l_os_queue_event);
 	add(L, c, "shutdown", l_os_shutdown);

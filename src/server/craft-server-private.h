@@ -362,6 +362,7 @@ struct _CraftServer
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
 	CraftResearchTable     *research;          /* (owned) read-only: data/research.yaml (0.44) */
 	CraftProgress          *progress;          /* (owned) research, teams, stats (craft-progression.c) */
+	gboolean                orbit_map;         /* the map was widened for a satellite */
 	GPtrArray              *claim_list;        /* (owned) the claims: global tick only (craft-claims-server.c, 0.43) */
 	CraftClaimSet          *claims;            /* (owned) published copy: regions read it, the portal under claims_lock */
 	GMutex                  claims_lock;
@@ -738,6 +739,13 @@ void         craft_region_add_chunk_data     (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               GVariant          *data);
 /* craft-progression.c (0.44) */
+CraftServer *craft_server_get_default        (void);
+gboolean     craft_endgame_use_altar         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 CraftProgressionMode craft_progression_get_mode (CraftServer       *self);
 gboolean     craft_progression_has           (CraftServer       *self,
                                               const gchar       *player,

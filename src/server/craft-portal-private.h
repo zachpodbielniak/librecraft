@@ -146,6 +146,7 @@ typedef struct
 CraftPortalSnapshot *
 craft_portal_snapshot_new(void);
 
+
 void
 craft_portal_snapshot_free(
 	CraftPortalSnapshot *snapshot
@@ -175,6 +176,12 @@ craft_portal_new(
 	CraftMap             *map,
 	CraftPortalAccounts  *accounts,
 	GError              **error
+);
+
+void
+craft_portal_set_map_radius(
+	CraftPortal *self,
+	gint         radius
 );
 
 void

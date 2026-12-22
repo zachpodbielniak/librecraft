@@ -235,6 +235,9 @@ end
 
 -- gps.locate([timeout]): x, y, z, or nil when fewer than four hosts answer
 function gps.locate(timeout)
+  -- a satellite in orbit (0.44) answers anywhere at once
+  local sx, sy, sz = os.satellite()
+  if sx then return sx, sy, sz end
   local reply = 65000 + os.getComputerID() % 500
   modem.open(reply)
   modem.transmit(gps.CHANNEL, reply, "PING")

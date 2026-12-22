@@ -884,6 +884,9 @@ handle_use_block(
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !block_loaded(region, x, y, z) ||
 	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5))
 		return;
+	/* the Cinder Colossus's altar (0.44) */
+	if (craft_endgame_use_altar(self, region, s, x, y, z))
+		return;
 	/* a claim stake (0.43) marks a corner wherever it is used */
 	if (held != NULL && g_strcmp0(held->name, "claim_stake") == 0)
 	{

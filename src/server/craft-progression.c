@@ -489,6 +489,19 @@ craft_progression_sync(
 	g_mutex_lock(&p->lock);
 	rev = p->rev;
 	g_mutex_unlock(&p->lock);
+	/* a satellite up: the portal's map sees four times as far (at least
+	 * 4096 blocks); never everything, which would let a visitor make the
+	 * server generate the far ends of the world */
+	if (!self->orbit_map && craft_progression_satellites(self) > 0 && self->map != NULL)
+	{
+		gint radius = (gint)craft_config_get_int(self->config, "server.web.portal.map.radius");
+
+		radius = (radius <= 0) ? 0 : MAX(radius * 4, 4096);
+		craft_map_set_limit(self->map, (gint)self->level->spawn[0], (gint)self->level->spawn[2], radius);
+		if (self->portal != NULL)
+			craft_portal_set_map_radius(self->portal, radius);
+		self->orbit_map = TRUE;
+	}
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{

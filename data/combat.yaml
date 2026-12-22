@@ -160,3 +160,5 @@ mobs:
   # 0.41: cast lead flattens on a scrap golem; AP, HEI, blasts and hammers do not
   - { kind: scrap_golem, slash: 14, blunt: 4, pierce: 14, ballistic: 16, fire: 8, blast: 0 }
   - { kind: cinder_crawler, slash: 10, blunt: 6, pierce: 8, ballistic: 10, fire: 22, blast: 2 }
+  # 0.44: the boss: cast lead bounces off; armour-piercing, explosives and hammers do the work
+  - { kind: cinder_colossus, slash: 18, blunt: 10, pierce: 18, ballistic: 22, fire: 25, blast: 6 }

@@ -792,6 +792,10 @@ craft_block_entity_new_for_block(
 	e = craft_peripheral_new_for_block(block, items);
 	if (e != NULL)
 		return e;
+	if (g_strcmp0(block, "research_desk") == 0)
+		return craft_research_desk_new(items);
+	if (g_strcmp0(block, "launch_pad") == 0)
+		return craft_launch_pad_new(items);
 	if (g_strcmp0(block, "sprinkler") == 0)
 		return craft_sprinkler_new();
 	if (g_strcmp0(block, "sentry_turret") == 0)

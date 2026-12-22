@@ -858,6 +858,21 @@ reply(
 		craft_session_send(to, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", text));
 }
 
+/* the server of this process (0.44): block entities' window and computer
+ * callbacks, which get no tick context, reach the research tree through it */
+static CraftServer *default_server = NULL;
+
+/**
+ * craft_server_get_default: (skip)
+ *
+ * Returns: (transfer none) (nullable): the running server of this process
+ */
+CraftServer *
+craft_server_get_default(void)
+{
+	return default_server;
+}
+
 /**
  * craft_server_reply: (skip)
  * @self: the server
@@ -1170,6 +1185,7 @@ open_world(
 	/* the tech tree and who has researched what (0.44) */
 	if (!craft_progression_init(self, error) || !craft_progression_load(self, fresh, error))
 		return FALSE;
+	default_server = self;
 	if (!craft_claims_load(self, error))
 		return FALSE;
 	if (!craft_animals_load(self, error))
@@ -3104,6 +3120,8 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_SCRAP_GOLEM);
 		else if (g_strcmp0(argv[1], "cinder_crawler") == 0)
 			e = craft_mob_new(CRAFT_TYPE_CINDER_CRAWLER);
+		else if (g_strcmp0(argv[1], "cinder_colossus") == 0)
+			e = craft_mob_new(CRAFT_TYPE_CINDER_COLOSSUS);
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
 		else if (self->robot_table != NULL && craft_robot_table_lookup(self->robot_table, argv[1]) != NULL)
@@ -3157,7 +3175,7 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, cinder_crawler, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
+			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
 			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
 		else
 		{
@@ -4439,6 +4457,8 @@ craft_server_finalize(
 	craft_robots_clear(self);
 	craft_animals_clear(self);
 	craft_claims_clear(self);
+	if (default_server == self)
+		default_server = NULL;
 	craft_progression_clear(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);

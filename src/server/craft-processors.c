@@ -491,10 +491,12 @@ drop_to_water(
 		guint16 id = lrg_voxel_world_get_voxel(world, x, y - h, z);
 		const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(reg, id) : NULL;
 
+		/* the shot falls into water at the bottom (water is replaceable: look first) */
+		if (g_strcmp0(name, "water") == 0)
+			return h - 1;
 		if (id == LRG_VOXEL_AIR || craft_blocks_is_replaceable(reg, id))
 			continue;
-		/* the shot falls into water at the bottom */
-		return (g_strcmp0(name, "water") == 0) ? h - 1 : -1;
+		return -1;
 	}
 	return -1;
 }

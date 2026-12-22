@@ -2765,6 +2765,202 @@ test_robot(
 	}
 }
 
+/* stands next to the block at x, y, z and opens its window */
+static void
+open_near(
+	World       *w,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	Bot *b = w->bot;
+	g_autofree gchar *tp = g_strdup_printf("/tp %d %d %d", x, y + 1, z - 2);
+
+	command(w, tp);
+	bot_pump(b, 200);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, (gdouble)y + 1.0, z - 1.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, y, z));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "processor") == 0);
+}
+
+/* the slot of the first stack of @item in the bot's inventory, or -1 */
+static gint
+slot_with(
+	Bot     *b,
+	guint16  item
+){
+	guint i;
+
+	for (i = 0; i < 36; i++)
+		if (b->inv[i].item == item)
+			return (gint)i;
+	return -1;
+}
+
+/*
+ * firearms end to end (0.41): a pistol and FMJ rounds given; a reload fills
+ * its magazine from the inventory (its stack's data: the round and 15 of
+ * them); shots at a zombie ahead kill it, each shot heard (SOUND) and each
+ * dropping its empty case; a plate carrier shift-clicked goes on
+ */
+static void
+test_firearms(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 pistol = ITEM("pistol");
+	guint16 fmj = ITEM("round_9mm_fmj");
+	guint16 casing = ITEM("pistol_case");
+	guint zombie = 0;
+	gint slot;
+	guint n;
+	gdouble x = b->spawn[0];
+	gdouble z = b->spawn[2];
+
+	(void)data;
+	command(w, "/give Hero pistol 1");
+	command(w, "/give Hero round_9mm_fmj 40");
+	command(w, "/give Hero plate_carrier 1");
+	BOT_WAIT(b, bot_count(b, pistol) == 1 && bot_count(b, fmj) == 40 && bot_count(b, ITEM("plate_carrier")) == 1);
+
+	/* 1. armour: shift on the plate carrier puts it on (the chest slot) */
+	slot = slot_with(b, ITEM("plate_carrier"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->armour[CRAFT_ARMOUR_CHEST].item == ITEM("plate_carrier"));
+
+	/* 2. the pistol in hand, reloaded: fifteen rounds in its data */
+	slot = slot_with(b, pistol);
+	g_assert_cmpint(slot, <, 9);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RELOAD, "()"));
+	BOT_WAIT(b, craft_gun_data_count(b->inv[slot].data) == 15);
+	g_assert_cmpuint(craft_gun_data_round(b->inv[slot].data), ==, fmj);
+	g_assert_cmpuint(bot_count(b, fmj), ==, 25);
+
+	/* 3. a zombie four blocks north, shot until it falls */
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon zombie %.1f 65 %.1f", x, z - 4.0);
+
+		command(w, summon);
+		BOT_WAIT(b, count_kind(b, "zombie", &zombie) == 1);
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x, 65.0, z, 0.0, -8.0, TRUE));
+	bot_pump(b, 100);
+	for (n = 0; n < 40 && count_kind(b, "zombie", NULL) > 0; n++)
+	{
+		const gdouble *zp = entity_pos(b, zombie);
+		gdouble yaw = 0.0;
+		gdouble pitch = -8.0;
+
+		/* aim at its chest wherever it walked */
+		if (zp != NULL)
+		{
+			gdouble dx = zp[0] - x;
+			gdouble dz = zp[2] - z;
+			gdouble dy = zp[1] + 1.0 - (65.0 + 1.62);
+
+			yaw = atan2(-dx, -dz) * 180.0 / G_PI;
+			pitch = atan2(dy, sqrt(dx * dx + dz * dz)) * 180.0 / G_PI;
+		}
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x, 65.0, z, yaw, pitch, TRUE));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SHOOT, "(ddd)", yaw, pitch, 1.0));
+		bot_pump(b, 250);
+	}
+	if (count_kind(b, "zombie", NULL) > 0)
+		g_test_message("the zombie still stands after %u shots", n);
+	g_assert_cmpuint(count_kind(b, "zombie", NULL), ==, 0);
+	g_assert_cmpuint(b->sounds, >, 0);
+	g_assert_cmpstr(b->last_sound, ==, "shot_pistol");
+	/* the cases fell: picked up as the player stands in them, or lying near */
+	BOT_WAIT(b, bot_count(b, casing) > 0 || bot_count_kind(b, "item") > 0);
+	g_assert_cmpuint(craft_gun_data_count(b->inv[slot].data), <, 15);
+}
+
+/*
+ * the ammunition workshop (0.41): a casting pot burning coal casts bullets
+ * in a mould; on a shot tower (a pot over a twelve-block drop into water)
+ * a shot pan makes fine shot; a reloading press with the .38 die makes
+ * cartridges from cases, primers, black powder and cast bullets
+ */
+static void
+test_ammo_workshop(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z - 3;
+	guint n;
+
+	(void)data;
+	{
+		gchar *lines[] = {
+			/* 1. a pot on the ground: lead, coal, a round-nose mould */
+			g_strdup_printf("/fill %d 65 %d %d 65 %d casting_pot", x, z, x, z),
+			g_strdup_printf("/put %d 65 %d lead_ingot 2 0", x, z),
+			g_strdup_printf("/put %d 65 %d coal 4 2", x, z),
+			g_strdup_printf("/put %d 65 %d mould_round_nose 1 3", x, z),
+			/* 2. a shot tower: water at the foot, twelve blocks of air, the pot on a stone ledge */
+			g_strdup_printf("/fill %d 62 %d %d 64 %d water", x + 3, z - 1, x + 5, z + 1),
+			g_strdup_printf("/fill %d 77 %d %d 77 %d casting_pot", x + 4, z, x + 4, z),
+			g_strdup_printf("/fill %d 76 %d %d 76 %d stone", x + 5, z, x + 5, z),
+			g_strdup_printf("/put %d 77 %d lead_ingot 1 0", x + 4, z),
+			g_strdup_printf("/put %d 77 %d coal 4 2", x + 4, z),
+			g_strdup_printf("/put %d 77 %d shot_pan 1 3", x + 4, z),
+			/* 3. a reloading press with the .38 die */
+			g_strdup_printf("/fill %d 65 %d %d 65 %d reloading_press", x - 3, z, x - 3, z),
+			g_strdup_printf("/put %d 65 %d pistol_case 4 0", x - 3, z),
+			g_strdup_printf("/put %d 65 %d primer 4 1", x - 3, z),
+			g_strdup_printf("/put %d 65 %d black_powder 1 2", x - 3, z),
+			g_strdup_printf("/put %d 65 %d cast_bullet 4 3", x - 3, z),
+			g_strdup_printf("/put %d 65 %d die_38 1 4", x - 3, z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_block(b, x - 3, 65, z) == (gint)ITEM("reloading_press"));
+
+	/* the pot's output (slot 4): cast bullets */
+	open_near(w, x, 65, z);
+	for (n = 0; n < 400 && !(b->container[4].item == ITEM("cast_bullet") && b->container[4].count >= 6); n++)
+		bot_pump(b, 50);
+	g_assert_cmpuint(b->container[4].item, ==, ITEM("cast_bullet"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(b, 100);
+
+	/* the tower's: fine shot (a drop of at least 8, short of 16) */
+	open_near(w, x + 4, 77, z);
+	for (n = 0; n < 400 && b->container[4].item != ITEM("fine_shot"); n++)
+		bot_pump(b, 50);
+	if (b->container[4].item != ITEM("fine_shot") && b->container_props != NULL)
+	{
+		g_autofree gchar *props = g_variant_print(b->container_props, FALSE);
+
+		g_test_message("tower: %s; slots %u %u %u %u", props, b->container[0].item, b->container[2].item,
+		               b->container[3].item, b->container[4].item);
+	}
+	g_assert_cmpuint(b->container[4].item, ==, ITEM("fine_shot"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(b, 100);
+
+	/* the press's (slot 5): four .38 cast round-nose cartridges */
+	open_near(w, x - 3, 65, z);
+	for (n = 0; n < 400 && b->container[5].item != ITEM("round_38_cast_rn"); n++)
+		bot_pump(b, 50);
+	g_assert_cmpuint(b->container[5].item, ==, ITEM("round_38_cast_rn"));
+	g_assert_cmpuint(b->container[5].count, ==, 4);
+	/* the die stays, a use worn */
+	g_assert_cmpuint(b->container[4].item, ==, ITEM("die_38"));
+}
+
 /* two computers talk on a modem channel */
 static void
 test_modem(
@@ -3172,6 +3368,8 @@ main(
 	g_test_add("/survival/radio", World, NULL, world_setup, test_radio, world_teardown);
 	g_test_add("/survival/pocket-computer", World, NULL, world_setup, test_pocket_computer, world_teardown);
 	g_test_add("/survival/robot", World, NULL, world_setup, test_robot, world_teardown);
+	g_test_add("/survival/firearms", World, NULL, world_setup, test_firearms, world_teardown);
+	g_test_add("/survival/ammo-workshop", World, NULL, world_setup, test_ammo_workshop, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);
 	return g_test_run();

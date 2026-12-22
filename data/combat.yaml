@@ -1,0 +1,162 @@
+# Combat (0.41; docs/gameplay/combat/): how everything fights.
+#
+# Damage types: slash, blunt, pierce, ballistic, fire, blast.  Armour
+# points against a hit's type, less its penetration (halved first by a war
+# hammer's crush), take a share points / 25 of it, at most 80 %.
+#
+# classes   melee weapon classes: type, cooldown (ticks for a full swing:
+#           a hit sooner does less), reach (blocks), ability (sweep: hits
+#           others near the target; shield-break: shields do not stop it;
+#           reach; crush: armour counts half; bleed: 3 seconds more)
+# weapons   item -> class (anything else hits as a plain blunt weapon)
+# armour    item, slot (head, chest, legs, feet, offhand), armour points
+#           per damage type; a shield (offhand) blocks a share of frontal
+#           melee and arrow hits while its holder sneaks
+# guns      firearms and bows: calibre, magazine (0: a bow, arrows from
+#           the inventory), fire-ticks (between shots), reload-ticks,
+#           draw-ticks (a bow's full draw), spread and recoil (degrees),
+#           noise (blocks within which monsters hear it), automatic,
+#           zoom (a scope), damage-scale
+# ammo      item, calibre, damage, penetration, type, velocity (blocks a
+#           second), pellets, spread, fouling (a barrel's dirt a shot:
+#           black powder and cast lead foul fastest), effect (fire,
+#           explode with radius, tracer, nonlethal), casing (the empty
+#           case it leaves, to reload)
+# mobs      each monster's hide: armour points per damage type
+classes:
+  sword:  { type: slash,  cooldown: 12, reach: 4.5, ability: sweep }
+  axe:    { type: slash,  cooldown: 20, reach: 4.5, ability: shield-break }
+  spear:  { type: pierce, cooldown: 16, reach: 6.0, ability: reach }
+  hammer: { type: blunt,  cooldown: 28, reach: 4.5, ability: crush }
+  knife:  { type: slash,  cooldown: 6,  reach: 3.5, ability: bleed }
+  tool:   { type: blunt,  cooldown: 14, reach: 4.5 }
+weapons:
+  - { item: wooden_sword, class: sword }
+  - { item: stone_sword, class: sword }
+  - { item: copper_sword, class: sword }
+  - { item: iron_sword, class: sword }
+  - { item: bronze_sword, class: sword }
+  - { item: steel_sword, class: sword }
+  - { item: golden_sword, class: sword }
+  - { item: ruby_sword, class: sword }
+  - { item: wooden_axe, class: axe }
+  - { item: stone_axe, class: axe }
+  - { item: copper_axe, class: axe }
+  - { item: iron_axe, class: axe }
+  - { item: bronze_axe, class: axe }
+  - { item: steel_axe, class: axe }
+  - { item: wooden_spear, class: spear }
+  - { item: iron_spear, class: spear }
+  - { item: bronze_spear, class: spear }
+  - { item: steel_spear, class: spear }
+  - { item: iron_war_hammer, class: hammer }
+  - { item: bronze_war_hammer, class: hammer }
+  - { item: steel_war_hammer, class: hammer }
+  - { item: flint_knife, class: knife }
+  - { item: iron_knife, class: knife }
+  - { item: steel_knife, class: knife }
+  - { item: wooden_pickaxe, class: tool }
+  - { item: stone_pickaxe, class: tool }
+  - { item: copper_pickaxe, class: tool }
+  - { item: iron_pickaxe, class: tool }
+  - { item: bronze_pickaxe, class: tool }
+  - { item: steel_pickaxe, class: tool }
+  - { item: golden_pickaxe, class: tool }
+  - { item: sapphire_pickaxe, class: tool }
+  - { item: wooden_shovel, class: tool }
+  - { item: stone_shovel, class: tool }
+  - { item: iron_shovel, class: tool }
+  - { item: copper_shovel, class: tool }
+  - { item: bronze_shovel, class: tool }
+  - { item: steel_shovel, class: tool }
+armour:
+  - { item: leather_helmet, slot: head, slash: 1.0, blunt: 1.0, pierce: 0.5, ballistic: 0.0, fire: 1.0, blast: 0.5 }
+  - { item: leather_chestplate, slot: chest, slash: 3.0, blunt: 3.0, pierce: 1.5, ballistic: 0.5, fire: 2.0, blast: 1.0 }
+  - { item: leather_leggings, slot: legs, slash: 2.0, blunt: 2.0, pierce: 1.0, ballistic: 0.0, fire: 1.0, blast: 1.0 }
+  - { item: leather_boots, slot: feet, slash: 1.0, blunt: 1.0, pierce: 0.5, ballistic: 0.0, fire: 1.0, blast: 0.5 }
+  - { item: copper_helmet, slot: head, slash: 1.4, blunt: 1.4, pierce: 0.7, ballistic: 0.0, fire: 1.4, blast: 0.7 }
+  - { item: copper_chestplate, slot: chest, slash: 4.2, blunt: 4.2, pierce: 2.1, ballistic: 0.9, fire: 2.8, blast: 1.4 }
+  - { item: copper_leggings, slot: legs, slash: 2.8, blunt: 2.8, pierce: 1.4, ballistic: 0.0, fire: 1.4, blast: 1.4 }
+  - { item: copper_boots, slot: feet, slash: 1.4, blunt: 1.4, pierce: 0.7, ballistic: 0.0, fire: 1.4, blast: 0.7 }
+  - { item: iron_helmet, slot: head, slash: 2.2, blunt: 2.2, pierce: 1.1, ballistic: 0.0, fire: 2.2, blast: 1.1 }
+  - { item: iron_chestplate, slot: chest, slash: 6.6, blunt: 6.6, pierce: 3.3, ballistic: 1.9, fire: 4.4, blast: 2.2 }
+  - { item: iron_leggings, slot: legs, slash: 4.4, blunt: 4.4, pierce: 2.2, ballistic: 0.0, fire: 2.2, blast: 2.2 }
+  - { item: iron_boots, slot: feet, slash: 2.2, blunt: 2.2, pierce: 1.1, ballistic: 0.0, fire: 2.2, blast: 1.1 }
+  - { item: bronze_helmet, slot: head, slash: 2.4, blunt: 2.4, pierce: 1.2, ballistic: 0.0, fire: 2.4, blast: 1.2 }
+  - { item: bronze_chestplate, slot: chest, slash: 7.2, blunt: 7.2, pierce: 3.6, ballistic: 2.2, fire: 4.8, blast: 2.4 }
+  - { item: bronze_leggings, slot: legs, slash: 4.8, blunt: 4.8, pierce: 2.4, ballistic: 0.0, fire: 2.4, blast: 2.4 }
+  - { item: bronze_boots, slot: feet, slash: 2.4, blunt: 2.4, pierce: 1.2, ballistic: 0.0, fire: 2.4, blast: 1.2 }
+  - { item: steel_helmet, slot: head, slash: 3.0, blunt: 3.0, pierce: 1.5, ballistic: 0.0, fire: 3.0, blast: 1.5 }
+  - { item: steel_chestplate, slot: chest, slash: 9.0, blunt: 9.0, pierce: 4.5, ballistic: 3.3, fire: 6.0, blast: 3.0 }
+  - { item: steel_leggings, slot: legs, slash: 6.0, blunt: 6.0, pierce: 3.0, ballistic: 0.0, fire: 3.0, blast: 3.0 }
+  - { item: steel_boots, slot: feet, slash: 3.0, blunt: 3.0, pierce: 1.5, ballistic: 0.0, fire: 3.0, blast: 1.5 }
+  - { item: aramid_helmet, slot: head, slash: 1, blunt: 1, pierce: 3, ballistic: 6, fire: 1, blast: 2 }
+  - { item: aramid_vest, slot: chest, slash: 2, blunt: 2, pierce: 5, ballistic: 12, fire: 1, blast: 4 }
+  # ceramic plates stop rifle rounds, and crack after a few: little durability
+  - { item: plate_carrier, slot: chest, slash: 3, blunt: 4, pierce: 6, ballistic: 20, fire: 1, blast: 6 }
+  - { item: wooden_shield, slot: offhand, block: 0.6 }
+  - { item: iron_shield, slot: offhand, block: 0.75 }
+  - { item: steel_shield, slot: offhand, block: 0.85, ballistic: 4 }
+guns:
+  # bows: drawn (hold use), loosed on release; arrows from the inventory
+  - { item: shortbow, calibre: arrow, magazine: 0, fire-ticks: 4, draw-ticks: 14, spread: 0.8, recoil: 0, noise: 4 }
+  - { item: longbow, calibre: arrow, magazine: 0, fire-ticks: 4, draw-ticks: 24, spread: 0.5, recoil: 0, noise: 4, damage-scale: 1.4 }
+  - { item: crossbow, calibre: bolt, magazine: 1, fire-ticks: 4, reload-ticks: 40, spread: 0.3, recoil: 1, noise: 8 }
+  # firearms
+  - { item: musket, calibre: musket, magazine: 1, fire-ticks: 20, reload-ticks: 80, spread: 3.0, recoil: 8, noise: 64 }
+  - { item: revolver, calibre: "38", magazine: 6, fire-ticks: 5, reload-ticks: 50, spread: 2.0, recoil: 5, noise: 48 }
+  - { item: pistol, calibre: 9mm, magazine: 15, fire-ticks: 4, reload-ticks: 35, spread: 2.2, recoil: 4, noise: 48 }
+  - { item: smg, calibre: 9mm, magazine: 30, fire-ticks: 2, reload-ticks: 45, spread: 4.0, recoil: 2.5, noise: 48, automatic: true }
+  - { item: lever_rifle, calibre: "44", magazine: 8, fire-ticks: 10, reload-ticks: 60, spread: 1.0, recoil: 6, noise: 64, damage-scale: 1.15 }
+  - { item: bolt_rifle, calibre: "30", magazine: 5, fire-ticks: 24, reload-ticks: 50, spread: 0.3, recoil: 9, noise: 96, zoom: 4, damage-scale: 1.2 }
+  - { item: shotgun, calibre: 12g, magazine: 6, fire-ticks: 16, reload-ticks: 70, spread: 1.5, recoil: 10, noise: 80 }
+  - { item: anti_materiel_rifle, calibre: "50", magazine: 5, fire-ticks: 30, reload-ticks: 80, spread: 0.4, recoil: 16, noise: 160, zoom: 8 }
+ammo:
+  # arrows and bolts (velocity at full draw)
+  - { item: flint_arrow, calibre: arrow, damage: 5, penetration: 1, type: pierce, velocity: 60, fouling: 0 }
+  - { item: broadhead_arrow, calibre: arrow, damage: 6.5, penetration: 2, type: pierce, velocity: 60, fouling: 0 }
+  - { item: fire_arrow, calibre: arrow, damage: 5, penetration: 1, type: pierce, velocity: 55, fouling: 0, effect: fire }
+  - { item: explosive_arrow, calibre: arrow, damage: 4, penetration: 0, type: pierce, velocity: 50, fouling: 0, effect: explode, radius: 1.5 }
+  - { item: crossbow_bolt, calibre: bolt, damage: 8, penetration: 5, type: pierce, velocity: 80, fouling: 0 }
+  # a musket's paper cartridge: black powder and a cast ball (fouls fast)
+  - { item: paper_cartridge, calibre: musket, damage: 14, penetration: 2, velocity: 90, fouling: 12 }
+  # .38: cast lead is cheap and dirty; FMJ goes through armour; JHP hits soft targets hardest
+  - { item: round_38_cast_rn, calibre: "38", damage: 6, penetration: 1, velocity: 160, fouling: 4, casing: pistol_case }
+  - { item: round_38_cast_swc, calibre: "38", damage: 7, penetration: 1, velocity: 160, fouling: 4, casing: pistol_case }
+  - { item: round_38_fmj, calibre: "38", damage: 6.5, penetration: 4, velocity: 170, fouling: 1, casing: pistol_case }
+  - { item: round_38_jhp, calibre: "38", damage: 8.5, penetration: 0, velocity: 170, fouling: 1, casing: pistol_case }
+  - { item: round_9mm_cast, calibre: 9mm, damage: 6, penetration: 1, velocity: 200, fouling: 4, casing: pistol_case }
+  - { item: round_9mm_fmj, calibre: 9mm, damage: 7, penetration: 5, velocity: 210, fouling: 1, casing: pistol_case }
+  - { item: round_9mm_jhp, calibre: 9mm, damage: 8.5, penetration: 0, velocity: 210, fouling: 1, casing: pistol_case }
+  - { item: round_9mm_ap, calibre: 9mm, damage: 6.5, penetration: 12, velocity: 230, fouling: 1, casing: pistol_case }
+  - { item: round_9mm_tracer, calibre: 9mm, damage: 6.5, penetration: 3, velocity: 210, fouling: 2, effect: tracer, casing: pistol_case }
+  - { item: round_44_cast_swc, calibre: "44", damage: 10, penetration: 2, velocity: 180, fouling: 4, casing: pistol_case }
+  - { item: round_44_fmj, calibre: "44", damage: 10, penetration: 6, velocity: 190, fouling: 1, casing: pistol_case }
+  - { item: round_44_jhp, calibre: "44", damage: 12.5, penetration: 1, velocity: 190, fouling: 1, casing: pistol_case }
+  - { item: round_30_cast, calibre: "30", damage: 11, penetration: 3, velocity: 280, fouling: 4, casing: rifle_case }
+  - { item: round_30_fmj, calibre: "30", damage: 12, penetration: 9, velocity: 300, fouling: 1, casing: rifle_case }
+  - { item: round_30_ap, calibre: "30", damage: 11, penetration: 18, velocity: 320, fouling: 1, casing: rifle_case }
+  - { item: round_30_tracer, calibre: "30", damage: 11, penetration: 6, velocity: 300, fouling: 2, effect: tracer, casing: rifle_case }
+  - { item: round_30_incendiary, calibre: "30", damage: 10, penetration: 5, velocity: 300, fouling: 2, effect: fire, casing: rifle_case }
+  # 12 gauge: shot sizes from the shot tower, slugs, flechettes, dragon's breath, batons
+  - { item: shell_12g_birdshot, calibre: 12g, damage: 1, penetration: 0, velocity: 140, pellets: 12, spread: 8, fouling: 2, casing: shotgun_hull }
+  - { item: shell_12g_shot4, calibre: 12g, damage: 1.6, penetration: 0, velocity: 140, pellets: 9, spread: 6, fouling: 2, casing: shotgun_hull }
+  - { item: shell_12g_buckshot, calibre: 12g, damage: 3, penetration: 1, velocity: 140, pellets: 8, spread: 4, fouling: 2, casing: shotgun_hull }
+  - { item: shell_12g_slug, calibre: 12g, damage: 16, penetration: 4, velocity: 150, spread: 0.5, fouling: 3, casing: shotgun_hull }
+  - { item: shell_12g_flechette, calibre: 12g, damage: 2, penetration: 8, type: pierce, velocity: 160, pellets: 10, spread: 3, fouling: 2, casing: shotgun_hull }
+  - { item: shell_12g_dragons_breath, calibre: 12g, damage: 1, penetration: 0, type: fire, velocity: 90, pellets: 10, spread: 7, fouling: 6, effect: fire, casing: shotgun_hull }
+  - { item: shell_12g_baton, calibre: 12g, damage: 4, penetration: 0, type: blunt, velocity: 70, spread: 1, fouling: 1, effect: nonlethal, casing: shotgun_hull }
+  # .50: armour, vehicles and walls
+  - { item: round_50_fmj, calibre: "50", damage: 30, penetration: 20, velocity: 300, fouling: 2, casing: heavy_case }
+  - { item: round_50_ap, calibre: "50", damage: 28, penetration: 30, velocity: 320, fouling: 2, casing: heavy_case }
+  - { item: round_50_hei, calibre: "50", damage: 26, penetration: 12, velocity: 290, fouling: 3, effect: explode, radius: 2.5, casing: heavy_case }
+  - { item: round_50_incendiary, calibre: "50", damage: 26, penetration: 14, velocity: 300, fouling: 3, effect: fire, casing: heavy_case }
+mobs:
+  - { kind: zombie }
+  - { kind: spider, pierce: 2 }
+  - { kind: cow }
+  - { kind: ash_wraith, fire: 18, ballistic: 4, slash: 2 }
+  - { kind: magma_brute, slash: 6, blunt: 4, pierce: 6, ballistic: 8, fire: 20, blast: 2 }
+  # 0.41: cast lead flattens on a scrap golem; AP, HEI, blasts and hammers do not
+  - { kind: scrap_golem, slash: 14, blunt: 4, pierce: 14, ballistic: 16, fire: 8, blast: 0 }
+  - { kind: cinder_crawler, slash: 10, blunt: 6, pierce: 8, ballistic: 10, fire: 22, blast: 2 }

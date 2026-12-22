@@ -745,5 +745,8 @@ craft_block_entity_new_for_block(
 	e = craft_peripheral_new_for_block(block, items);
 	if (e != NULL)
 		return e;
+	/* workshop machines (0.41, data/processing.yaml) */
+	if (smelting != NULL && (e = craft_processor_new_for_block(block, items, smelting)) != NULL)
+		return e;
 	return craft_machine_new_for_block(block, items, smelting);
 }

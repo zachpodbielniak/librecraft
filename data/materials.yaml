@@ -182,3 +182,17 @@ materials:
   network_adapter: { hardness: 1.5, tool: pickaxe, resistance: 3 }
   # 0.40: robots
   robot_dock: { hardness: 2, tool: pickaxe, resistance: 4 }
+  # 0.41: the workshop
+  nitre_bed: { hardness: 0.8, tool: shovel, resistance: 2 }
+  casting_pot: { hardness: 3, tool: pickaxe, tier: 1, resistance: 6 }
+  machining_bench: { hardness: 3, tool: pickaxe, resistance: 6 }
+  rolling_mill: { hardness: 3, tool: pickaxe, resistance: 6 }
+  bullet_press: { hardness: 3, tool: pickaxe, resistance: 6 }
+  reloading_press: { hardness: 2, tool: pickaxe, resistance: 4 }
+  arc_furnace: { hardness: 4, tool: pickaxe, tier: 4, resistance: 12 }
+  ore_crusher: { hardness: 3, tool: pickaxe, resistance: 6 }
+  chem_reactor: { hardness: 3, tool: pickaxe, resistance: 6 }
+  sentry_turret: { hardness: 4, tool: pickaxe, resistance: 10 }
+  munitions_crate: { hardness: 1.5, tool: axe, resistance: 3 }
+  diamond_plate: { hardness: 4, tool: pickaxe, tier: 4, resistance: 12 }
+

@@ -1,0 +1,119 @@
+# The workshop (0.41; docs/gameplay/combat/ammunition.org): machines that
+# turn inputs into outputs, mostly for the ammunition industry.
+#
+# machines:
+#   block    the machine's block (data/blocks.yaml)
+#   label    what its window says
+#   inputs   input slots (1-4)
+#   power    none (works by itself), fuel (burns furnace fuel from its
+#            fuel slot) or electric (a power load: data/power.yaml)
+#   tool     true: it has a tool slot (a mould, a reloading die) whose
+#            item a recipe needs and wears, but does not use up
+# recipes:
+#   machine, in (item: count, up to the machine's inputs), tool, out,
+#   count, seconds, chance (that the output comes out at all: 1),
+#   drop (a casting pot's: blocks of open fall below it to water, at
+#   least; the recipe with the greatest drop that fits is made)
+machines:
+  - { block: nitre_bed, label: "Nitre bed", inputs: 3, power: none }
+  - { block: casting_pot, label: "Casting pot", inputs: 2, power: fuel, tool: true }
+  - { block: machining_bench, label: "Machining bench", inputs: 3, power: electric }
+  - { block: rolling_mill, label: "Rolling mill", inputs: 1, power: electric }
+  - { block: bullet_press, label: "Bullet press", inputs: 4, power: electric }
+  - { block: reloading_press, label: "Reloading press", inputs: 4, power: none, tool: true }
+  - { block: arc_furnace, label: "Arc furnace", inputs: 3, power: electric }
+  - { block: ore_crusher, label: "Ore crusher", inputs: 1, power: electric }
+  - { block: chem_reactor, label: "Chemical reactor", inputs: 3, power: electric }
+recipes:
+  # ── saltpetre: rotting plant and animal waste in a nitre bed, slowly ─
+  - { machine: nitre_bed, in: { wheat: 4 }, out: saltpetre, count: 1, seconds: 90 }
+  - { machine: nitre_bed, in: { wheat_seeds: 8 }, out: saltpetre, count: 1, seconds: 90 }
+  - { machine: nitre_bed, in: { raw_beef: 2, charcoal: 1 }, out: saltpetre, count: 3, seconds: 90 }
+
+  # ── the casting pot: lead into moulds (fuel-fired) ─────────────────────
+  - { machine: casting_pot, in: { lead_ingot: 1 }, tool: mould_ball, out: lead_ball, count: 4, seconds: 6 }
+  - { machine: casting_pot, in: { lead_ingot: 1 }, tool: mould_round_nose, out: cast_bullet, count: 6, seconds: 6 }
+  - { machine: casting_pot, in: { lead_ingot: 1 }, tool: mould_swc, out: cast_swc_bullet, count: 6, seconds: 6 }
+  - { machine: casting_pot, in: { lead_ingot: 1 }, tool: mould_slug, out: lead_slug, count: 2, seconds: 6 }
+  # a shot tower: the pot on top, a drop, water at the bottom; the higher, the bigger
+  - { machine: casting_pot, in: { lead_ingot: 1 }, tool: shot_pan, out: fine_shot, count: 8, seconds: 8, drop: 8 }
+  - { machine: casting_pot, in: { lead_ingot: 1 }, tool: shot_pan, out: lead_shot, count: 8, seconds: 8, drop: 16 }
+  - { machine: casting_pot, in: { lead_ingot: 1 }, tool: shot_pan, out: buckshot, count: 6, seconds: 8, drop: 32 }
+  # old battery cells give their lead back
+  - { machine: casting_pot, in: { battery_cell: 1 }, tool: mould_ball, out: lead_ball, count: 2, seconds: 8 }
+
+  # ── metalwork ─────────────────────────────────────────────────────────
+  - { machine: rolling_mill, in: { copper_ingot: 1 }, out: copper_sheet, count: 4, seconds: 4 }
+  - { machine: machining_bench, in: { steel_ingot: 2 }, out: gun_barrel, count: 1, seconds: 20 }
+  - { machine: machining_bench, in: { steel_ingot: 3 }, out: gun_receiver, count: 1, seconds: 30 }
+  - { machine: machining_bench, in: { steel_ingot: 1 }, out: gun_spring, count: 4, seconds: 8 }
+  - { machine: machining_bench, in: { oak_planks: 2 }, out: gun_stock, count: 1, seconds: 10 }
+  - { machine: machining_bench, in: { glass: 2, steel_ingot: 1, copper_ingot: 1 }, out: rifle_scope, count: 1, seconds: 25 }
+  - { machine: machining_bench, in: { steel_ingot: 2, aluminium_ingot: 1 }, out: suppressor, count: 1, seconds: 25 }
+  - { machine: machining_bench, in: { circuit_board: 1, copper_sheet: 1, gun_spring: 1 }, out: impact_fuze, count: 4, seconds: 20 }
+  - { machine: machining_bench, in: { iron_ingot: 4 }, out: flechettes, count: 32, seconds: 12 }
+
+  # ── cases, primers, bullets ───────────────────────────────────────────
+  - { machine: bullet_press, in: { copper_sheet: 2 }, out: pistol_case, count: 8, seconds: 6 }
+  - { machine: bullet_press, in: { copper_sheet: 3 }, out: rifle_case, count: 6, seconds: 6 }
+  - { machine: bullet_press, in: { copper_sheet: 4 }, out: heavy_case, count: 2, seconds: 8 }
+  - { machine: bullet_press, in: { plastic: 1, copper_sheet: 1 }, out: shotgun_hull, count: 4, seconds: 6 }
+  - { machine: bullet_press, in: { copper_sheet: 1, primer_compound: 1 }, out: primer, count: 16, seconds: 6 }
+  - { machine: bullet_press, in: { copper_ingot: 1 }, out: bullet_jacket, count: 8, seconds: 4 }
+  - { machine: bullet_press, in: { bullet_jacket: 4, cast_bullet: 4 }, out: jacketed_bullet, count: 4, seconds: 4 }
+  - { machine: bullet_press, in: { bullet_jacket: 4, cast_swc_bullet: 4 }, out: hollow_point_bullet, count: 4, seconds: 4 }
+  - { machine: bullet_press, in: { bullet_jacket: 4, ap_core: 4 }, out: ap_bullet, count: 4, seconds: 6 }
+  - { machine: bullet_press, in: { jacketed_bullet: 4, tracer_compound: 1 }, out: tracer_bullet, count: 4, seconds: 5 }
+  - { machine: bullet_press, in: { jacketed_bullet: 4, incendiary_gel: 1 }, out: incendiary_bullet, count: 4, seconds: 5 }
+  - { machine: bullet_press, in: { bullet_jacket: 2, rdx: 1, incendiary_gel: 1, impact_fuze: 1 }, out: hei_projectile, count: 2, seconds: 12 }
+
+  # ── the rare things: tungsten from Deep basalt, carbide, AP cores ─────
+  - { machine: ore_crusher, in: { basalt: 1 }, out: tungsten_concentrate, count: 1, seconds: 4, chance: 0.04 }
+  - { machine: ore_crusher, in: { ember_crystal: 1 }, out: ember_dust, count: 4, seconds: 3 }
+  - { machine: ore_crusher, in: { aluminium_ingot: 1 }, out: aluminium_powder, count: 4, seconds: 3 }
+  - { machine: arc_furnace, in: { tungsten_concentrate: 2, petroleum_coke: 1 }, out: tungsten_carbide, count: 2, seconds: 30 }
+  - { machine: arc_furnace, in: { steel_ingot: 1, petroleum_coke: 1, tungsten_carbide: 1 }, out: ap_core, count: 8, seconds: 20 }
+  - { machine: arc_furnace, in: { sand: 2, aluminium_powder: 1 }, out: ceramic_plate, count: 1, seconds: 30 }
+
+  # ── chemistry: from natural gas to nitric acid, guncotton and RDX ─────
+  - { machine: chem_reactor, in: { bitumen: 2 }, out: petroleum_coke, count: 1, seconds: 10 }
+  - { machine: chem_reactor, in: { natural_gas_canister: 1, coal: 1 }, out: methanol_canister, count: 1, seconds: 15 }
+  - { machine: chem_reactor, in: { natural_gas_canister: 1 }, out: ammonia_canister, count: 1, seconds: 15 }
+  - { machine: chem_reactor, in: { ammonia_canister: 1 }, out: nitric_acid_canister, count: 1, seconds: 15 }
+  - { machine: chem_reactor, in: { paper: 2, nitric_acid_canister: 1 }, out: nitrocellulose, count: 4, seconds: 15 }
+  - { machine: chem_reactor, in: { nitrocellulose: 1 }, out: smokeless_powder, count: 3, seconds: 10 }
+  - { machine: chem_reactor, in: { ammonia_canister: 1, methanol_canister: 1, nitric_acid_canister: 1 }, out: rdx, count: 2, seconds: 30 }
+  - { machine: chem_reactor, in: { sulfur: 1, saltpetre: 1 }, out: primer_compound, count: 4, seconds: 8 }
+  - { machine: chem_reactor, in: { aluminium_powder: 1, sulfur: 1, ember_dust: 1 }, out: tracer_compound, count: 4, seconds: 10 }
+  - { machine: chem_reactor, in: { gasoline_canister: 1, plastic: 1 }, out: incendiary_gel, count: 4, seconds: 10 }
+  - { machine: chem_reactor, in: { plastic: 2, nitric_acid_canister: 1 }, out: aramid_fabric, count: 2, seconds: 20 }
+
+  # ── the reloading press: case, primer, powder, bullet, with the calibre's die
+  - { machine: reloading_press, tool: die_38, in: { pistol_case: 4, primer: 4, black_powder: 1, cast_bullet: 4 }, out: round_38_cast_rn, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_38, in: { pistol_case: 4, primer: 4, black_powder: 1, cast_swc_bullet: 4 }, out: round_38_cast_swc, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_38, in: { pistol_case: 4, primer: 4, smokeless_powder: 1, jacketed_bullet: 4 }, out: round_38_fmj, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_38, in: { pistol_case: 4, primer: 4, smokeless_powder: 1, hollow_point_bullet: 4 }, out: round_38_jhp, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_9mm, in: { pistol_case: 4, primer: 4, black_powder: 1, cast_bullet: 4 }, out: round_9mm_cast, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_9mm, in: { pistol_case: 4, primer: 4, smokeless_powder: 1, jacketed_bullet: 4 }, out: round_9mm_fmj, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_9mm, in: { pistol_case: 4, primer: 4, smokeless_powder: 1, hollow_point_bullet: 4 }, out: round_9mm_jhp, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_9mm, in: { pistol_case: 4, primer: 4, smokeless_powder: 1, ap_bullet: 4 }, out: round_9mm_ap, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_9mm, in: { pistol_case: 4, primer: 4, smokeless_powder: 1, tracer_bullet: 4 }, out: round_9mm_tracer, count: 4, seconds: 4 }
+  - { machine: reloading_press, tool: die_44, in: { pistol_case: 4, primer: 4, black_powder: 2, cast_swc_bullet: 4 }, out: round_44_cast_swc, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_44, in: { pistol_case: 4, primer: 4, smokeless_powder: 2, jacketed_bullet: 4 }, out: round_44_fmj, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_44, in: { pistol_case: 4, primer: 4, smokeless_powder: 2, hollow_point_bullet: 4 }, out: round_44_jhp, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_30, in: { rifle_case: 4, primer: 4, black_powder: 3, cast_bullet: 4 }, out: round_30_cast, count: 4, seconds: 6 }
+  - { machine: reloading_press, tool: die_30, in: { rifle_case: 4, primer: 4, smokeless_powder: 2, jacketed_bullet: 4 }, out: round_30_fmj, count: 4, seconds: 6 }
+  - { machine: reloading_press, tool: die_30, in: { rifle_case: 4, primer: 4, smokeless_powder: 2, ap_bullet: 4 }, out: round_30_ap, count: 4, seconds: 6 }
+  - { machine: reloading_press, tool: die_30, in: { rifle_case: 4, primer: 4, smokeless_powder: 2, tracer_bullet: 4 }, out: round_30_tracer, count: 4, seconds: 6 }
+  - { machine: reloading_press, tool: die_30, in: { rifle_case: 4, primer: 4, smokeless_powder: 2, incendiary_bullet: 4 }, out: round_30_incendiary, count: 4, seconds: 6 }
+  - { machine: reloading_press, tool: die_12g, in: { shotgun_hull: 4, primer: 4, black_powder: 2, fine_shot: 4 }, out: shell_12g_birdshot, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_12g, in: { shotgun_hull: 4, primer: 4, black_powder: 2, lead_shot: 4 }, out: shell_12g_shot4, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_12g, in: { shotgun_hull: 4, primer: 4, black_powder: 2, buckshot: 4 }, out: shell_12g_buckshot, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_12g, in: { shotgun_hull: 4, primer: 4, black_powder: 2, lead_slug: 4 }, out: shell_12g_slug, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_12g, in: { shotgun_hull: 4, primer: 4, smokeless_powder: 1, flechettes: 16 }, out: shell_12g_flechette, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_12g, in: { shotgun_hull: 4, primer: 4, black_powder: 2, ember_dust: 4 }, out: shell_12g_dragons_breath, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_12g, in: { shotgun_hull: 4, primer: 4, black_powder: 1, rubber: 4 }, out: shell_12g_baton, count: 4, seconds: 5 }
+  - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, jacketed_bullet: 8 }, out: round_50_fmj, count: 2, seconds: 8 }
+  - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, ap_bullet: 8 }, out: round_50_ap, count: 2, seconds: 8 }
+  - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, hei_projectile: 2 }, out: round_50_hei, count: 2, seconds: 8 }
+  - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, incendiary_bullet: 8 }, out: round_50_incendiary, count: 2, seconds: 8 }

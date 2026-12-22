@@ -1045,6 +1045,14 @@ open_world(
 		return FALSE;
 	if (!craft_robots_init(self, error))
 		return FALSE;
+	/* combat and the workshop (0.41) */
+	self->combat = craft_combat_table_load(NULL, self->items, error);
+	if (self->combat == NULL)
+		return FALSE;
+	self->processing = craft_processing_table_load(NULL, self->items, error);
+	if (self->processing == NULL)
+		return FALSE;
+	craft_processing_table_set_default(self->processing);
 	self->net = craft_net_new();
 	g_mutex_init(&self->computer_ids_lock);
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
@@ -4366,6 +4374,10 @@ craft_server_finalize(
 	g_clear_pointer(&self->net, craft_net_free);
 	craft_vehicles_clear(self);
 	craft_robots_clear(self);
+	g_clear_object(&self->combat);
+	if (self->processing != NULL && craft_processing_table_get_default() == self->processing)
+		craft_processing_table_set_default(NULL);
+	g_clear_object(&self->processing);
 	if (self->computer_ids != NULL)
 	{
 		g_clear_pointer(&self->computer_ids, g_hash_table_unref);

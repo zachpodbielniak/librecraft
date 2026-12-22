@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 30
+  tiles-y: 32
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1284,3 +1284,61 @@ blocks:
     color: "#d4ac0d"
     boxes:
       - [0, 0, 0, 16, 2, 16]
+  # ── added in 0.41.0 (combat and the ammunition industry; docs/gameplay/combat/)
+  # the workshop machines (data/processing.yaml); bit 0 of their state: working
+  - name: nitre_bed
+    tiles: {top: 240, side: 241, bottom: 241}
+    color: "#5b4632"
+  - name: casting_pot
+    tiles: {top: 242, side: 243, bottom: 243}
+    color: "#3a3a3e"
+    emission: 6
+  - name: machining_bench
+    tiles: {front: 244, side: 245, top: 255, bottom: 245}
+    color: "#6e7379"
+    facing: horizontal
+    facing-shift: 8
+  - name: rolling_mill
+    tiles: {front: 246, side: 245, top: 255, bottom: 245}
+    color: "#6e7379"
+    facing: horizontal
+    facing-shift: 8
+  - name: bullet_press
+    tiles: {front: 247, side: 245, top: 255, bottom: 245}
+    color: "#a93226"
+    facing: horizontal
+    facing-shift: 8
+  - name: reloading_press
+    tiles: {front: 248, side: 245, top: 255, bottom: 245}
+    color: "#1e8449"
+    facing: horizontal
+    facing-shift: 8
+  - name: arc_furnace
+    tiles: {front: 249, side: 250, top: 250, bottom: 250}
+    color: "#7b3f2a"
+    facing: horizontal
+    facing-shift: 8
+  - name: ore_crusher
+    tiles: {front: 251, side: 245, top: 255, bottom: 245}
+    color: "#566573"
+    facing: horizontal
+    facing-shift: 8
+  - name: chem_reactor
+    tiles: {front: 252, side: 245, top: 255, bottom: 245}
+    color: "#27ae60"
+    facing: horizontal
+    facing-shift: 8
+  # a sentry turret: a gun and its rounds on a powered, computer-driven mount
+  - name: sentry_turret
+    tiles: {all: 253}
+    color: "#5d6b3a"
+    boxes:
+      - [2, 0, 2, 14, 6, 14]
+  - name: munitions_crate
+    tiles: {all: 254}
+    color: "#5d6b3a"
+  - name: diamond_plate
+    tiles: {all: 255}
+    color: "#9aa0a6"
+    metallic: 0.8
+

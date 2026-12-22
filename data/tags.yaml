@@ -4,6 +4,8 @@
 tags:
   planks: [oak_planks, spruce_planks, birch_planks, acacia_planks, jungle_planks]
   logs: [oak_log, spruce_log, birch_log, acacia_log, jungle_log]
+  # 0.41: an arrow's fletching (feathers from chickens; paper will do)
+  fletching: [feather, paper]
   stone_like: [cobblestone, granite, marble, basalt]
   flowers: [poppy, dandelion, bluebell]
   mushrooms: [red_mushroom, brown_mushroom]

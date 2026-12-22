@@ -154,3 +154,149 @@ items:
   - { name: weapon_module, kind: material, stack: 1, color: "#5d6d7e", icon: 119 }
   - { name: robot_chassis, kind: material, stack: 16, color: "#9aa0a6", icon: 121 }
   - { name: servo_motor, kind: material, stack: 64, color: "#2c2c30", icon: 122 }
+  # 0.41: combat (docs/gameplay/combat/): melee weapons, shields, armour,
+  # bows and arrows, firearms, ammunition and what it is made of.  How
+  # each fights is data/combat.yaml; a gun's loaded rounds are its stack's data.
+  - { name: wooden_spear, kind: tool, tool: sword, tier: 1, speed: 1.0, durability: 60, damage: 4, color: "#7f8c8d", icon: 124 }
+  - { name: iron_spear, kind: tool, tool: sword, tier: 4, speed: 1.0, durability: 250, damage: 6, color: "#d8d8d8", icon: 125 }
+  - { name: bronze_spear, kind: tool, tool: sword, tier: 4, speed: 1.0, durability: 300, damage: 6.5, color: "#cd7f32", icon: 126 }
+  - { name: steel_spear, kind: tool, tool: sword, tier: 4, speed: 1.0, durability: 600, damage: 7.5, color: "#9aa0a6", icon: 127 }
+  - { name: iron_war_hammer, kind: tool, tool: sword, tier: 4, speed: 1.0, durability: 250, damage: 9, color: "#d8d8d8", icon: 128 }
+  - { name: bronze_war_hammer, kind: tool, tool: sword, tier: 4, speed: 1.0, durability: 300, damage: 9.5, color: "#cd7f32", icon: 129 }
+  - { name: steel_war_hammer, kind: tool, tool: sword, tier: 4, speed: 1.0, durability: 600, damage: 11, color: "#9aa0a6", icon: 130 }
+  - { name: flint_knife, kind: tool, tool: sword, tier: 1, speed: 1.0, durability: 60, damage: 3, color: "#7f8c8d", icon: 131 }
+  - { name: iron_knife, kind: tool, tool: sword, tier: 1, speed: 1.0, durability: 250, damage: 4, color: "#d8d8d8", icon: 132 }
+  - { name: steel_knife, kind: tool, tool: sword, tier: 1, speed: 1.0, durability: 600, damage: 5, color: "#9aa0a6", icon: 133 }
+  - { name: wooden_shield, kind: material, durability: 120, stack: 1, color: "#7f8c8d", icon: 134 }
+  - { name: iron_shield, kind: material, durability: 300, stack: 1, color: "#d8d8d8", icon: 135 }
+  - { name: steel_shield, kind: material, durability: 600, stack: 1, color: "#9aa0a6", icon: 136 }
+  - { name: leather_helmet, kind: material, durability: 56, stack: 1, color: "#8b5a2b", icon: 137 }
+  - { name: leather_chestplate, kind: material, durability: 80, stack: 1, color: "#8b5a2b", icon: 138 }
+  - { name: leather_leggings, kind: material, durability: 72, stack: 1, color: "#8b5a2b", icon: 139 }
+  - { name: leather_boots, kind: material, durability: 48, stack: 1, color: "#8b5a2b", icon: 140 }
+  - { name: copper_helmet, kind: material, durability: 84, stack: 1, color: "#b87333", icon: 141 }
+  - { name: copper_chestplate, kind: material, durability: 120, stack: 1, color: "#b87333", icon: 142 }
+  - { name: copper_leggings, kind: material, durability: 108, stack: 1, color: "#b87333", icon: 143 }
+  - { name: copper_boots, kind: material, durability: 72, stack: 1, color: "#b87333", icon: 144 }
+  - { name: iron_helmet, kind: material, durability: 168, stack: 1, color: "#d8d8d8", icon: 145 }
+  - { name: iron_chestplate, kind: material, durability: 240, stack: 1, color: "#d8d8d8", icon: 146 }
+  - { name: iron_leggings, kind: material, durability: 216, stack: 1, color: "#d8d8d8", icon: 147 }
+  - { name: iron_boots, kind: material, durability: 144, stack: 1, color: "#d8d8d8", icon: 148 }
+  - { name: bronze_helmet, kind: material, durability: 196, stack: 1, color: "#cd7f32", icon: 149 }
+  - { name: bronze_chestplate, kind: material, durability: 280, stack: 1, color: "#cd7f32", icon: 150 }
+  - { name: bronze_leggings, kind: material, durability: 252, stack: 1, color: "#cd7f32", icon: 151 }
+  - { name: bronze_boots, kind: material, durability: 168, stack: 1, color: "#cd7f32", icon: 152 }
+  - { name: steel_helmet, kind: material, durability: 350, stack: 1, color: "#9aa0a6", icon: 153 }
+  - { name: steel_chestplate, kind: material, durability: 500, stack: 1, color: "#9aa0a6", icon: 154 }
+  - { name: steel_leggings, kind: material, durability: 450, stack: 1, color: "#9aa0a6", icon: 155 }
+  - { name: steel_boots, kind: material, durability: 300, stack: 1, color: "#9aa0a6", icon: 156 }
+  - { name: aramid_helmet, kind: material, durability: 200, stack: 1, color: "#7f8c8d", icon: 157 }
+  - { name: aramid_vest, kind: material, durability: 240, stack: 1, color: "#7f8c8d", icon: 158 }
+  - { name: plate_carrier, kind: material, durability: 40, stack: 1, color: "#7f8c8d", icon: 159 }
+  - { name: shortbow, kind: material, durability: 200, stack: 1, color: "#7f8c8d", icon: 160 }
+  - { name: longbow, kind: material, durability: 300, stack: 1, color: "#7f8c8d", icon: 161 }
+  - { name: crossbow, kind: material, durability: 400, stack: 1, color: "#7f8c8d", icon: 162 }
+  - { name: feather, kind: material, color: "#7f8c8d", icon: 163 }
+  - { name: flint_arrow, kind: material, color: "#7f8c8d", icon: 164 }
+  - { name: broadhead_arrow, kind: material, color: "#7f8c8d", icon: 165 }
+  - { name: fire_arrow, kind: material, color: "#7f8c8d", icon: 166 }
+  - { name: explosive_arrow, kind: material, color: "#7f8c8d", icon: 167 }
+  - { name: crossbow_bolt, kind: material, color: "#7f8c8d", icon: 168 }
+  - { name: musket, kind: material, durability: 300, stack: 1, color: "#7f8c8d", icon: 169 }
+  - { name: revolver, kind: material, durability: 600, stack: 1, color: "#7f8c8d", icon: 170 }
+  - { name: pistol, kind: material, durability: 700, stack: 1, color: "#7f8c8d", icon: 171 }
+  - { name: smg, kind: material, durability: 700, stack: 1, color: "#7f8c8d", icon: 172 }
+  - { name: lever_rifle, kind: material, durability: 700, stack: 1, color: "#7f8c8d", icon: 173 }
+  - { name: bolt_rifle, kind: material, durability: 900, stack: 1, color: "#7f8c8d", icon: 174 }
+  - { name: shotgun, kind: material, durability: 700, stack: 1, color: "#7f8c8d", icon: 175 }
+  - { name: anti_materiel_rifle, kind: material, durability: 900, stack: 1, color: "#7f8c8d", icon: 176 }
+  - { name: paper_cartridge, kind: material, color: "#7f8c8d", icon: 177 }
+  - { name: round_38_cast_rn, kind: material, color: "#7f8c8d", icon: 178 }
+  - { name: round_38_cast_swc, kind: material, color: "#7f8c8d", icon: 179 }
+  - { name: round_38_fmj, kind: material, color: "#7f8c8d", icon: 180 }
+  - { name: round_38_jhp, kind: material, color: "#7f8c8d", icon: 181 }
+  - { name: round_9mm_cast, kind: material, color: "#7f8c8d", icon: 182 }
+  - { name: round_9mm_fmj, kind: material, color: "#7f8c8d", icon: 183 }
+  - { name: round_9mm_jhp, kind: material, color: "#7f8c8d", icon: 184 }
+  - { name: round_9mm_ap, kind: material, color: "#7f8c8d", icon: 185 }
+  - { name: round_9mm_tracer, kind: material, color: "#7f8c8d", icon: 186 }
+  - { name: round_44_cast_swc, kind: material, color: "#7f8c8d", icon: 187 }
+  - { name: round_44_fmj, kind: material, color: "#7f8c8d", icon: 188 }
+  - { name: round_44_jhp, kind: material, color: "#7f8c8d", icon: 189 }
+  - { name: round_30_cast, kind: material, color: "#7f8c8d", icon: 190 }
+  - { name: round_30_fmj, kind: material, color: "#7f8c8d", icon: 191 }
+  - { name: round_30_ap, kind: material, color: "#7f8c8d", icon: 192 }
+  - { name: round_30_tracer, kind: material, color: "#7f8c8d", icon: 193 }
+  - { name: round_30_incendiary, kind: material, color: "#7f8c8d", icon: 194 }
+  - { name: shell_12g_birdshot, kind: material, color: "#7f8c8d", icon: 195 }
+  - { name: shell_12g_shot4, kind: material, color: "#7f8c8d", icon: 196 }
+  - { name: shell_12g_buckshot, kind: material, color: "#7f8c8d", icon: 197 }
+  - { name: shell_12g_slug, kind: material, color: "#7f8c8d", icon: 198 }
+  - { name: shell_12g_flechette, kind: material, color: "#7f8c8d", icon: 199 }
+  - { name: shell_12g_dragons_breath, kind: material, color: "#7f8c8d", icon: 200 }
+  - { name: shell_12g_baton, kind: material, color: "#7f8c8d", icon: 201 }
+  - { name: round_50_fmj, kind: material, color: "#7f8c8d", icon: 202 }
+  - { name: round_50_ap, kind: material, color: "#7f8c8d", icon: 203 }
+  - { name: round_50_hei, kind: material, color: "#7f8c8d", icon: 204 }
+  - { name: round_50_incendiary, kind: material, color: "#7f8c8d", icon: 205 }
+  - { name: saltpetre, kind: material, color: "#7f8c8d", icon: 206 }
+  - { name: black_powder, kind: material, color: "#7f8c8d", icon: 207 }
+  - { name: nitrocellulose, kind: material, color: "#7f8c8d", icon: 208 }
+  - { name: smokeless_powder, kind: material, color: "#7f8c8d", icon: 209 }
+  - { name: ammonia_canister, kind: material, color: "#7f8c8d", icon: 210 }
+  - { name: nitric_acid_canister, kind: material, color: "#7f8c8d", icon: 211 }
+  - { name: methanol_canister, kind: material, color: "#7f8c8d", icon: 212 }
+  - { name: rdx, kind: material, color: "#7f8c8d", icon: 213 }
+  - { name: petroleum_coke, kind: material, color: "#7f8c8d", icon: 214 }
+  - { name: ember_dust, kind: material, color: "#7f8c8d", icon: 215 }
+  - { name: tungsten_concentrate, kind: material, color: "#7f8c8d", icon: 216 }
+  - { name: tungsten_carbide, kind: material, color: "#7f8c8d", icon: 217 }
+  - { name: ap_core, kind: material, color: "#7f8c8d", icon: 218 }
+  - { name: copper_sheet, kind: material, color: "#b87333", icon: 219 }
+  - { name: bullet_jacket, kind: material, color: "#7f8c8d", icon: 220 }
+  - { name: primer_compound, kind: material, color: "#7f8c8d", icon: 221 }
+  - { name: primer, kind: material, color: "#7f8c8d", icon: 222 }
+  - { name: pistol_case, kind: material, color: "#7f8c8d", icon: 223 }
+  - { name: rifle_case, kind: material, color: "#7f8c8d", icon: 224 }
+  - { name: heavy_case, kind: material, color: "#7f8c8d", icon: 225 }
+  - { name: shotgun_hull, kind: material, color: "#7f8c8d", icon: 226 }
+  - { name: cast_bullet, kind: material, color: "#7f8c8d", icon: 227 }
+  - { name: cast_swc_bullet, kind: material, color: "#7f8c8d", icon: 228 }
+  - { name: jacketed_bullet, kind: material, color: "#7f8c8d", icon: 229 }
+  - { name: hollow_point_bullet, kind: material, color: "#7f8c8d", icon: 230 }
+  - { name: ap_bullet, kind: material, color: "#7f8c8d", icon: 231 }
+  - { name: tracer_bullet, kind: material, color: "#7f8c8d", icon: 232 }
+  - { name: incendiary_bullet, kind: material, color: "#7f8c8d", icon: 233 }
+  - { name: hei_projectile, kind: material, color: "#7f8c8d", icon: 234 }
+  - { name: lead_ball, kind: material, color: "#7f8c8d", icon: 235 }
+  - { name: fine_shot, kind: material, color: "#7f8c8d", icon: 236 }
+  - { name: lead_shot, kind: material, color: "#7f8c8d", icon: 237 }
+  - { name: buckshot, kind: material, color: "#7f8c8d", icon: 238 }
+  - { name: lead_slug, kind: material, color: "#7f8c8d", icon: 239 }
+  - { name: flechettes, kind: material, color: "#7f8c8d", icon: 240 }
+  - { name: aluminium_powder, kind: material, color: "#7f8c8d", icon: 241 }
+  - { name: tracer_compound, kind: material, color: "#7f8c8d", icon: 242 }
+  - { name: incendiary_gel, kind: material, color: "#7f8c8d", icon: 243 }
+  - { name: impact_fuze, kind: material, color: "#7f8c8d", icon: 244 }
+  - { name: gun_barrel, kind: material, color: "#7f8c8d", icon: 245 }
+  - { name: gun_receiver, kind: material, color: "#7f8c8d", icon: 246 }
+  - { name: gun_spring, kind: material, color: "#7f8c8d", icon: 247 }
+  - { name: gun_stock, kind: material, color: "#7f8c8d", icon: 248 }
+  - { name: rifle_scope, kind: material, color: "#7f8c8d", icon: 249 }
+  - { name: suppressor, kind: material, color: "#7f8c8d", icon: 250 }
+  - { name: cleaning_kit, kind: material, color: "#7f8c8d", icon: 251 }
+  - { name: mould_ball, kind: material, color: "#7f8c8d", icon: 252 }
+  - { name: mould_round_nose, kind: material, color: "#7f8c8d", icon: 253 }
+  - { name: mould_swc, kind: material, color: "#7f8c8d", icon: 254 }
+  - { name: mould_slug, kind: material, color: "#7f8c8d", icon: 255 }
+  - { name: shot_pan, kind: material, color: "#7f8c8d", icon: 256 }
+  - { name: leather, kind: material, color: "#8b5a2b", icon: 257 }
+  - { name: ceramic_plate, kind: material, color: "#7f8c8d", icon: 258 }
+  - { name: aramid_fabric, kind: material, color: "#7f8c8d", icon: 259 }
+  # 0.41: reloading dies, one a calibre: the reloading press's tool
+  - { name: die_38, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
+  - { name: die_9mm, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
+  - { name: die_44, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
+  - { name: die_30, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
+  - { name: die_12g, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }
+  - { name: die_50, kind: material, stack: 1, durability: 500, color: "#5d6d7e", icon: 253 }

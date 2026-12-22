@@ -95,6 +95,8 @@ output_slots(
 	}
 	else if (g_strcmp0(kind, "furnace") == 0 && n >= 3)
 		*first = *last = 2;
+	else if (CRAFT_IS_PROCESSOR(e))
+		*first = *last = craft_processor_output_slot(CRAFT_PROCESSOR(e));    /* a workshop machine (0.41) */
 	else if (CRAFT_IS_PLANT(e))
 		*first = *last = (craft_plant_get_kind(CRAFT_PLANT(e)) == CRAFT_PLANT_CHEMICAL) ? 2 : 0;
 	else if (CRAFT_IS_POWER_UNIT(e) && craft_power_unit_get_spec(CRAFT_POWER_UNIT(e))->kind == CRAFT_POWER_KIND_CRAFTER && n >= 10)

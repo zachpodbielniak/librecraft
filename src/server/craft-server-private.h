@@ -315,6 +315,8 @@ struct _CraftServer
 	gint                    radio_max_range;   /* the farthest a radio reaches */
 	gint                    pocket_radio_range; /* a pocket computer's own radio */
 	CraftRobotTable        *robot_table;       /* (owned) data/robots.yaml (0.40) */
+	CraftCombatTable       *combat;            /* (owned) data/combat.yaml (0.41) */
+	CraftProcessingTable   *processing;        /* (owned) data/processing.yaml (0.41) */
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
 	guint                   robots_per_player; /* server.robots.max_per_player, 0: no limit */
 	GHashTable             *robot_counts;      /* owner → robots, counted by the global tick (robot_counts_lock) */

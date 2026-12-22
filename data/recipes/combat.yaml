@@ -1,0 +1,83 @@
+# Combat (0.41; docs/gameplay/combat/): weapons, armour, bows and arrows,
+# guns from machined parts, moulds and dies, powder, and the workshop's machines.
+# The rest of the ammunition chain is data/processing.yaml.
+recipes:
+  - { type: shaped, pattern: ["  M", " S ", "S  "], key: { M: "#planks", S: stick }, result: wooden_spear }
+  - { type: shaped, pattern: ["  M", " S ", "S  "], key: { M: iron_ingot, S: stick }, result: iron_spear }
+  - { type: shaped, pattern: ["  M", " S ", "S  "], key: { M: bronze_ingot, S: stick }, result: bronze_spear }
+  - { type: shaped, pattern: ["  M", " S ", "S  "], key: { M: steel_ingot, S: stick }, result: steel_spear }
+  - { type: shaped, pattern: ["MMM", "MMM", " S "], key: { M: iron_ingot, S: stick }, result: iron_war_hammer }
+  - { type: shaped, pattern: ["MMM", "MMM", " S "], key: { M: bronze_ingot, S: stick }, result: bronze_war_hammer }
+  - { type: shaped, pattern: ["MMM", "MMM", " S "], key: { M: steel_ingot, S: stick }, result: steel_war_hammer }
+  - { type: shaped, pattern: ["M", "S"], key: { M: flint, S: stick }, result: flint_knife }
+  - { type: shaped, pattern: ["M", "S"], key: { M: iron_ingot, S: stick }, result: iron_knife }
+  - { type: shaped, pattern: ["M", "S"], key: { M: steel_ingot, S: stick }, result: steel_knife }
+  - { type: shaped, pattern: ["PIP", "PPP", " P "], key: { P: "#planks", I: iron_ingot }, result: wooden_shield }
+  - { type: shaped, pattern: ["III", "III", " I "], key: { I: iron_ingot }, result: iron_shield }
+  - { type: shaped, pattern: ["SGS", "SSS", " S "], key: { S: steel_ingot, G: glass }, result: steel_shield }
+  - { type: shaped, pattern: ["MMM", "M M"], key: { M: leather }, result: leather_helmet }
+  - { type: shaped, pattern: ["M M", "MMM", "MMM"], key: { M: leather }, result: leather_chestplate }
+  - { type: shaped, pattern: ["MMM", "M M", "M M"], key: { M: leather }, result: leather_leggings }
+  - { type: shaped, pattern: ["M M", "M M"], key: { M: leather }, result: leather_boots }
+  - { type: shaped, pattern: ["MMM", "M M"], key: { M: copper_ingot }, result: copper_helmet }
+  - { type: shaped, pattern: ["M M", "MMM", "MMM"], key: { M: copper_ingot }, result: copper_chestplate }
+  - { type: shaped, pattern: ["MMM", "M M", "M M"], key: { M: copper_ingot }, result: copper_leggings }
+  - { type: shaped, pattern: ["M M", "M M"], key: { M: copper_ingot }, result: copper_boots }
+  - { type: shaped, pattern: ["MMM", "M M"], key: { M: iron_ingot }, result: iron_helmet }
+  - { type: shaped, pattern: ["M M", "MMM", "MMM"], key: { M: iron_ingot }, result: iron_chestplate }
+  - { type: shaped, pattern: ["MMM", "M M", "M M"], key: { M: iron_ingot }, result: iron_leggings }
+  - { type: shaped, pattern: ["M M", "M M"], key: { M: iron_ingot }, result: iron_boots }
+  - { type: shaped, pattern: ["MMM", "M M"], key: { M: bronze_ingot }, result: bronze_helmet }
+  - { type: shaped, pattern: ["M M", "MMM", "MMM"], key: { M: bronze_ingot }, result: bronze_chestplate }
+  - { type: shaped, pattern: ["MMM", "M M", "M M"], key: { M: bronze_ingot }, result: bronze_leggings }
+  - { type: shaped, pattern: ["M M", "M M"], key: { M: bronze_ingot }, result: bronze_boots }
+  - { type: shaped, pattern: ["MMM", "M M"], key: { M: steel_ingot }, result: steel_helmet }
+  - { type: shaped, pattern: ["M M", "MMM", "MMM"], key: { M: steel_ingot }, result: steel_chestplate }
+  - { type: shaped, pattern: ["MMM", "M M", "M M"], key: { M: steel_ingot }, result: steel_leggings }
+  - { type: shaped, pattern: ["M M", "M M"], key: { M: steel_ingot }, result: steel_boots }
+  - { type: shaped, pattern: ["AAA", "A A"], key: { A: aramid_fabric }, result: aramid_helmet }
+  - { type: shaped, pattern: ["A A", "AAA", "AAA"], key: { A: aramid_fabric }, result: aramid_vest }
+  - { type: shaped, pattern: ["C", "V", "C"], key: { C: ceramic_plate, V: aramid_vest }, result: plate_carrier }
+  - { type: shaped, pattern: [" SR", "S R", " SR"], key: { S: stick, R: rubber }, result: shortbow }
+  - { type: shaped, pattern: [" PR", "S R", " PR"], key: { P: "#planks", S: stick, R: rubber }, result: longbow }
+  - { type: shaped, pattern: ["IGI", "RPR", " P "], key: { I: iron_ingot, G: gun_spring, R: rubber, P: "#planks" }, result: crossbow }
+  - { type: shaped, pattern: ["F", "S", "Q"], key: { F: flint, S: stick, Q: "#fletching" }, result: flint_arrow, count: 4 }
+  - { type: shaped, pattern: ["I", "S", "Q"], key: { I: iron_ingot, S: stick, Q: "#fletching" }, result: broadhead_arrow, count: 4 }
+  - { type: shapeless, ingredients: [flint_arrow, paper, bitumen], result: fire_arrow }
+  - { type: shapeless, ingredients: [flint_arrow, gunpowder, paper], result: explosive_arrow }
+  - { type: shaped, pattern: ["IS"], key: { I: iron_ingot, S: stick }, result: crossbow_bolt, count: 6 }
+  - { type: shaped, pattern: ["B  ", " S ", "  F"], key: { B: gun_barrel, S: gun_stock, F: flint_and_steel }, result: musket }
+  - { type: shaped, pattern: ["BR", "GS"], key: { B: gun_barrel, R: gun_receiver, G: gun_spring, S: gold_ingot }, result: revolver }
+  - { type: shaped, pattern: ["BR", " G"], key: { B: gun_barrel, R: gun_receiver, G: gun_spring }, result: pistol }
+  - { type: shaped, pattern: ["BRG", " SG"], key: { B: gun_barrel, R: gun_receiver, G: gun_spring, S: gun_stock }, result: smg }
+  - { type: shaped, pattern: ["BRS", "  G"], key: { B: gun_barrel, R: gun_receiver, S: gun_stock, G: gun_spring }, result: lever_rifle }
+  - { type: shaped, pattern: [" C ", "BRS"], key: { C: rifle_scope, B: gun_barrel, R: gun_receiver, S: gun_stock }, result: bolt_rifle }
+  - { type: shaped, pattern: ["BBR", "  S"], key: { B: gun_barrel, R: gun_receiver, S: gun_stock }, result: shotgun }
+  - { type: shaped, pattern: ["BBB", "CRS", "I I"], key: { B: gun_barrel, C: rifle_scope, R: gun_receiver, S: gun_stock, I: steel_ingot }, result: anti_materiel_rifle }
+  - { type: shapeless, ingredients: [stick, paper, lubricant_canister], result: cleaning_kit }
+  - { type: shaped, pattern: ["IFI"], key: { I: iron_ingot, F: flint }, result: mould_ball }
+  - { type: shaped, pattern: ["IFI", "S S"], key: { I: iron_ingot, F: flint, S: stick }, result: mould_round_nose }
+  - { type: shaped, pattern: ["IFI", "SIS"], key: { I: iron_ingot, F: flint, S: stick }, result: mould_swc }
+  - { type: shaped, pattern: ["III", "SFS"], key: { I: iron_ingot, F: flint, S: stick }, result: mould_slug }
+  - { type: shaped, pattern: ["IGI", "III"], key: { I: iron_ingot, G: glass }, result: shot_pan }
+  - { type: shaped, pattern: ["SXS", " S "], key: { S: steel_ingot, X: copper_ingot }, result: die_38 }
+  - { type: shaped, pattern: ["SXS", " S "], key: { S: steel_ingot, X: tin_ingot }, result: die_9mm }
+  - { type: shaped, pattern: ["SXS", " S "], key: { S: steel_ingot, X: bronze_ingot }, result: die_44 }
+  - { type: shaped, pattern: ["SXS", " S "], key: { S: steel_ingot, X: gold_ingot }, result: die_30 }
+  - { type: shaped, pattern: ["SXS", " S "], key: { S: steel_ingot, X: plastic }, result: die_12g }
+  - { type: shaped, pattern: ["SXS", " S "], key: { S: steel_ingot, X: aluminium_ingot }, result: die_50 }
+  - { type: shapeless, ingredients: [saltpetre, sulfur, charcoal], result: black_powder, count: 3 }
+  - { type: shapeless, ingredients: [saltpetre, sulfur, coal], result: black_powder, count: 3 }
+  - { type: shapeless, ingredients: [paper, black_powder, lead_ball], result: paper_cartridge, count: 2 }
+  - { type: shaped, pattern: ["DDD", "DSD", "PPP"], key: { D: dirt, S: saltpetre, P: "#planks" }, result: nitre_bed }
+  - { type: shaped, pattern: ["I I", "IFI", "III"], key: { I: iron_ingot, F: furnace }, result: casting_pot }
+  - { type: shaped, pattern: ["SMS", "IBI", "III"], key: { S: steel_ingot, M: electric_motor, I: iron_ingot, B: circuit_board }, result: machining_bench }
+  - { type: shaped, pattern: ["SSS", "MCM", "III"], key: { S: steel_ingot, M: electric_motor, C: copper_ingot, I: iron_ingot }, result: rolling_mill }
+  - { type: shaped, pattern: ["ISI", "IMI", "IBI"], key: { I: iron_ingot, S: steel_ingot, M: electric_motor, B: circuit_board }, result: bullet_press }
+  - { type: shaped, pattern: ["I I", "ISI", "III"], key: { I: iron_ingot, S: steel_ingot }, result: reloading_press }
+  - { type: shaped, pattern: ["BCB", "BFB", "BBB"], key: { B: bricks, C: copper_ingot, F: furnace }, result: arc_furnace }
+  - { type: shaped, pattern: ["SMS", "S S", "III"], key: { S: steel_ingot, M: electric_motor, I: iron_ingot }, result: ore_crusher }
+  - { type: shaped, pattern: ["GPG", "GCG", "III"], key: { G: glass, P: pipe, C: circuit_board, I: iron_ingot }, result: chem_reactor }
+  - { type: shaped, pattern: [" G ", "SMS", "SBS"], key: { G: gun_receiver, S: steel_ingot, M: electric_motor, B: circuit_board }, result: sentry_turret }
+  - { type: shaped, pattern: ["PIP", "P P", "PIP"], key: { P: "#planks", I: iron_ingot }, result: munitions_crate }
+  - { type: shaped, pattern: ["SS", "SS"], key: { S: steel_ingot }, result: diamond_plate, count: 4 }

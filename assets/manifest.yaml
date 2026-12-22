@@ -825,8 +825,56 @@ derived:
     sources: assets/src/items/frame_298.png
     shipped: data/textures/items.png icon 298 (0.43)
 
+  - name: endgame-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, 16 variations)
+    job: d5007876-f5eb-4517-9626-ba78d02da02e
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/blocks/endgame/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 304-313 (research desk, launch pad, air separator, colossus altar; 0.44); tiles 10-15 kept for later
+
+  - name: endgame-icons
+    tool: create_1_direction_object (icon pack, frames selected)
+    job: 76f8fb84-1efd-49e2-a7c8-87627b99ece3
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/items/frame_{299..307}.png (candidates 0-8)
+    shipped: data/textures/items.png icons 299-307 (aluminium alloy, rocket hull, guidance unit, turbopump, rocket engine, satellite, liquid oxygen canister, ember heart, cinder effigy; 0.44)
+
+  - name: endgame-sounds
+    tool: create_sound_effect
+    date: 2026-12-22
+    cost: 14 generations
+    items:
+      research_done: 7b836a2e-8985-4954-8dad-af1d64ad71bf
+      countdown: 35e1a791-d898-45b5-9a40-cc90b3d35a23
+      rocket_launch: a12deaaf-ce64-42c5-9d19-2d6af8fb0924
+      colossus: fae60696-9295-461a-887f-f97c79439f3b
+    shipped: data/sounds/<name>.ogg (mono Vorbis q4 by ffmpeg)
+
+  - name: endgame-music
+    tool: create_music -> make_music_loop (loop files: intro and loop .ogg)
+    date: 2026-12-22
+    cost: 28 generations (2 songs of 2 takes 20, 2 loops 8)
+    items:
+      boss: { song: 32bd0df4-69e7-4ec2-9ba5-084bede13a8e, loop: 7c053f3f-d924-4aa8-8650-46eb029e635a, bpm: 140,
+              style: "Epic boss battle theme in a volcanic underworld: pounding war drums and low brass ostinato, distorted cello riffs, choir stabs, a driving tense tempo, ending on a heavy sustained chord." }
+      launch: { song: 967cd724-a9c6-465f-9d11-68b8f126d34d, loop: ef8a2b7e-54c5-467a-86f4-b3b2e5c24b24, bpm: 90,
+                style: "Triumphant space launch theme: a slow rising string swell and soft synth pads building to soaring brass fanfare and timpani rolls, hopeful and grand, ending on a bright held major chord." }
+    shipped: data/music/{boss,launch}_{intro,loop}.ogg
+
+  - name: endgame-models
+    tool: text-to-3d (smart topology) -> refine; the Colossus rigged (its walk)
+    model: meshy-t2.5
+    date: 2026-12-22
+    cost: 35 credits (2 previews 10, 2 refines 20, a rig 5)
+    items:
+      cinder_colossus: { preview: 01a29b8c-6123-7276-93a9-602942dd1e83, refine: 01a29b98-b83d-74a9-9cc3-857f43831b8b, rig: 01a29b9a-bea7-76ae-9f5b-1c3384740ddd }
+      rocket: { preview: 01a29b8c-6f4f-77e7-aa9c-feb946175ef0, refine: 01a29b98-bfe8-7281-8902-008a049ecc27 }
+    shipped: data/models/{cinder_colossus,rocket}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py; the Colossus is the walking clip)
+
 totals:
-  pixellab: 427 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, and 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects)
-  meshy: 440 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep)
+  pixellab: 489 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks)
+  meshy: 475 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket)
   derived: 0 (104 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

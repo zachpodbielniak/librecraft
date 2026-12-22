@@ -414,7 +414,8 @@ move_player(
 	{
 		if (can_input && self->on_ground && craft_client_key_down(self, CRAFT_KEY_JUMP))
 			self->vel[1] = JUMP_SPEED;
-		self->vel[1] = MAX(self->vel[1] - GRAVITY * dt, -TERMINAL_SPEED);
+		/* (0.52) the Moon pulls a sixth as hard: jumps go high and land soft */
+		self->vel[1] = MAX(self->vel[1] - GRAVITY * craft_dimension_gravity(craft_dimension_at(self->pos[0])) * dt, -TERMINAL_SPEED);
 	}
 
 	if (spectator)

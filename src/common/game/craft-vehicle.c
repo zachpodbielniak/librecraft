@@ -490,7 +490,8 @@ vertical(
 ){
 	gdouble p[3];
 
-	st->vy = MAX(st->vy - GRAVITY * dt, -TERMINAL);
+	/* (0.52) on the Moon a sixth as hard: a rover floats over a crater's rim */
+	st->vy = MAX(st->vy - GRAVITY * craft_dimension_gravity(craft_dimension_at(st->pos[0])) * dt, -TERMINAL);
 	memcpy(p, st->pos, sizeof(p));
 	p[1] += st->vy * dt;
 	if (!hits(spec, probe, data, p))

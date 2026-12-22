@@ -1,0 +1,11 @@
+# Beyond orbit (0.52; docs/gameplay/moon.org).
+recipes:
+  - { type: shaped, pattern: ["AGA", "AHA", "ACA"], key: { A: aluminium_alloy, G: glass, H: hazmat_suit, C: canister }, result: space_suit }
+  - { type: shaped, pattern: ["AGA", "ALA", "ACA"], key: { A: aluminium_alloy, G: glass, L: life_support, C: circuit_board }, result: crew_capsule }
+  - { type: shaped, pattern: ["SPS", "MCM", "SPS"], key: { S: steel_ingot, P: pipe, M: electric_motor, C: circuit_board }, result: life_support }
+  - { type: shaped, pattern: ["AGA", "AUA", "AAA"], key: { A: aluminium_alloy, G: glass, U: guidance_unit }, result: return_capsule }
+  - { type: shaped, pattern: ["SCS", "PWP", "SCS"], key: { S: steel_ingot, C: copper_ingot, P: pipe, W: circuit_board }, result: electrolyser }
+  - { type: shaped, pattern: ["RCR", "CTC", "RCR"], key: { R: reinforced_concrete, C: circuit_board, T: reactor_core }, result: fusion_reactor }
+  - { type: shaped, pattern: ["SHS", "HHH", "SHS"], key: { S: steel_ingot, H: helium3 }, result: helium3_cell }
+  - { type: shaped, pattern: ["AA", "AG"], key: { A: aluminium_alloy, G: glass }, result: habitat_panel, count: 8 }
+  - { type: shaped, pattern: ["S S", "AMA", "WBW"], key: { S: solar_cell, A: aluminium_alloy, M: electric_motor, W: rubber, B: lithium_battery }, result: lunar_rover }

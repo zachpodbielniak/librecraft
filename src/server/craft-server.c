@@ -1095,6 +1095,7 @@ open_world(
 		return FALSE;
 	/* reactors and radiation (0.49) */
 	craft_nuclear_init(self);
+	craft_space_init(self);
 	/* accounts and the ledger (0.50) */
 	craft_economy_init(self);
 	craft_weather_configure(self);
@@ -3959,6 +3960,7 @@ global_phase_begin(
 	craft_progression_sync(self);
 	/* radiation sources age out; cores that melted down blow (0.49) */
 	craft_nuclear_global_tick(self);
+	craft_space_global_tick(self);
 	portal_tick(self);
 	craft_nature_sleep_check(self);
 	craft_computer_net_deliver(self);
@@ -4579,6 +4581,7 @@ craft_server_finalize(
 	craft_pollution_free(self);
 	craft_railway_free(self);
 	craft_nuclear_free(self);
+	craft_space_free(self);
 	craft_economy_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);

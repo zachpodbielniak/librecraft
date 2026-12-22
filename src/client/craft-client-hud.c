@@ -1405,6 +1405,7 @@ craft_client_draw_hud(
 	/* the air (0.47) */
 	craft_client_smog_hud(self, scale);
 	craft_client_radiation_hud(self, scale);
+	craft_client_oxygen_hud(self, scale);
 	draw_chat(self, scale);
 	if (self->debug)
 		draw_debug(self, scale);

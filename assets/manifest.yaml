@@ -13,6 +13,23 @@
 # job and a prompt.
 
 pixellab:
+  - name: moon-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: a212108e-2db9-4696-970d-4fcb01cc1b51
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/blocks/moon/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 416-431 (regolith, lunar rock, lunar basalt, lunar ice, helium-3 regolith; life support front, side, top; return capsule side, top; fusion reactor front, side, top; electrolyser front, side; habitat panel; 0.52)
+
+  - name: moon-icons
+    tool: create_1_direction_object (32 px, sidescroller, 64-candidate pack, per-item descriptions)
+    job: e2248dec-ed26-43d2-8b33-2e24ee40d355
+    date: 2026-12-22
+    cost: 10 generations
+    items: 0 space suit, 1 crew capsule, 2 helium-3, 3 helium-3 cell, 4 oxygen canister, 5 lunar rover
+    sources: assets/src/items/frame_{337..342}.png
+    shipped: data/textures/items.png icons 337-342 (0.52)
+
   - name: economy-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: 5492bc1e-bb6e-427c-b03a-aba04c219023
@@ -475,6 +492,14 @@ pixellab:
       "loop files", 48 kHz Vorbis as delivered)
 
 meshy:
+  - name: lunar-rover
+    tool: text_to_3d (smart-topology, meshy-t2, 4000 polygons) then refine, textures shrunk to 512 px by tools/craft-glb-texture.py
+    date: 2026-12-22
+    cost: 15 credits (5 preview, 10 refine)
+    job: 01a29f60-9924-779e-8d5a-6df58391e564 (preview), 01a29f62-c5fc-7006-9ca8-c5e0a07dfe5d (refine)
+    prompt: "Apollo-style lunar roving vehicle, open two-seat electric buggy, silver aluminium frame, four wire-mesh wheels, folded antenna dish, low poly game asset"
+    shipped: data/models/lunar_rover.glb (0.52; the client turns it 270 degrees, src/client/craft-client-vehicle.c)
+
   - name: nuclear-machines
     tool: text_to_3d (smart-topology, meshy-t2.5) then refine, textures shrunk to 512 px by tools/craft-glb-texture.py
     date: 2026-12-22

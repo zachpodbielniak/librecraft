@@ -66,6 +66,10 @@ typedef struct
 	gdouble          rad_dose;
 	gboolean         rad_geiger;
 	guint            rad_packets;
+	guint            o2_left;         /* the last OXYGEN (0.52) */
+	gboolean         o2_air;
+	gboolean         o2_suit;
+	guint            o2_packets;
 	gdouble          container_cook;
 	GVariant        *container_props;
 	guint            weathers;        /* WEATHER packets */
@@ -341,6 +345,10 @@ bot_pump(
 		case CRAFT_PACKET_RADIATION:
 			g_variant_get(body, "(ddb)", &b->rad_rate, &b->rad_dose, &b->rad_geiger);
 			b->rad_packets++;
+			break;
+		case CRAFT_PACKET_OXYGEN:
+			g_variant_get(body, "(ubb)", &b->o2_left, &b->o2_air, &b->o2_suit);
+			b->o2_packets++;
 			break;
 		case CRAFT_PACKET_TRAIN_RIDE:
 			{

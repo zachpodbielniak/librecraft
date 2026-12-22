@@ -95,6 +95,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 | Nuclear power: uranium from the Deep, fuel rods, a reactor boiling water for steam turbines; SCRAM, meltdowns and corium; radiation, shielding and sickness | done (0.49) |
 | The economy: accounts, payments, bank terminals, vending machines, a ledger; market and wallet on the portal | done (0.50) |
 | Gamepads: Xbox, PlayStation, Switch Pro, Steam Controller, Steam Deck and Steam Frame controls, bound by position and named as each pad names them; rumble | done (0.51) |
+| The Moon: a crewed launch, low gravity, craters, ice and helium-3; space suits, oxygen and life support; the lunar rover and fusion power | done (0.52) |
 
 * Quick start
 :PROPERTIES:

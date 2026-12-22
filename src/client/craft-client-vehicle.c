@@ -55,6 +55,8 @@ static const struct
 	/* trailers (0.33): the length is the bed and tongue together */
 	{ "utility_trailer", "utility_trailer.glb", 4.4f, 270.0f, NULL },
 	{ "light_tower",     "light_tower.glb",     4.2f, 270.0f, NULL },
+	/* the Moon (0.52): quiet, no engine (and no air to carry a sound) */
+	{ "lunar_rover",     "lunar_rover.glb",     3.0f, 270.0f, NULL },
 };
 
 /* ── setup ───────────────────────────────────────────────────────────── */

@@ -25,6 +25,10 @@ vehicles:
   - { name: minecart, label: "Minecart", mode: rail,
       max-speed: 12, reverse: 12, accel: 1, brake: 8, turn: 0, mass: 150,
       climb: 1, seats: 1, cargo: 0, health: 30, half-width: 0.45, height: 0.8, seat-height: 0.3 }
+  # 0.52: the lunar rover: solar and batteries, so no fuel; quick and light on the Moon's low gravity
+  - { name: lunar_rover, label: "Lunar rover", mode: land,
+      max-speed: 14, reverse: 4, accel: 5, brake: 8, turn: 90, mass: 210,
+      climb: 1, seats: 2, cargo: 9, health: 60, half-width: 0.95, height: 1.3, seat-height: 0.7 }
   # trailers (0.33): no engine or seats; use one to hitch it to the truck or
   # ATV backed up to its tongue (tow: on the tug, tongue: on the trailer)
   - { name: utility_trailer, label: "Utility trailer", mode: land, trailer: true, tongue: 2.2,

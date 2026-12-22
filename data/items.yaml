@@ -378,3 +378,10 @@ items:
   - { name: spent_fuel_rod, kind: material, stack: 1, color: "#34495e", icon: 334 }
   - { name: geiger_counter, kind: material, stack: 1, color: "#f1c40f", icon: 335 }
   - { name: hazmat_suit, kind: material, stack: 1, color: "#f1c40f", icon: 336 }
+  # beyond orbit (0.52)
+  - { name: space_suit, kind: material, stack: 1, color: "#f4f6f6", icon: 337 }
+  - { name: crew_capsule, kind: material, stack: 1, color: "#ecf0f1", icon: 338 }
+  - { name: helium3, kind: material, color: "#a29bfe", icon: 339 }
+  - { name: helium3_cell, kind: material, stack: 16, color: "#6c5ce7", icon: 340 }
+  - { name: oxygen_canister, kind: material, stack: 16, color: "#74b9ff", icon: 341 }
+  - { name: lunar_rover, kind: material, stack: 1, color: "#bdc3c7", icon: 342 }

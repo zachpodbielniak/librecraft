@@ -4016,6 +4016,117 @@ test_launch(
 	}
 }
 
+/*
+ * a crewed launch (0.52): the same pad with a crew capsule for its
+ * payload; with nobody in a suit beside it the launch is scrubbed; with
+ * Hero in a space suit by the pad it lifts off and Hero lands on the Moon
+ */
+static void
+test_crew_launch(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 3;
+	gint z = w->z + 3;
+	guint n;
+	guint before;
+	gint slot;
+
+	(void)data;
+	place_owned(w, "launch_pad", x, 65, z);
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x - 1, z - 1, x - 1, z + 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x + 1, z - 1, x + 1, z + 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x, z - 1, x, z - 1),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x, z + 1, x, z + 1),
+			g_strdup_printf("/fill %d 64 %d %d 64 %d cable", x, z, x + 3, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x + 3, z, x + 3, z),
+			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x + 3, z),
+			g_strdup_printf("/put %d 65 %d kerosene_canister 16 4", x, z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	open_container(b, x, 65, z, "launch_pad");
+	BOT_WAIT(b, b->container[5].count == 16);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 205u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, craft_item_stack_is_empty(&b->container[5]));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/put %d 65 %d liquid_oxygen_canister 16 4", x, z),
+			g_strdup_printf("/put %d 65 %d rocket_engine 1 0", x, z),
+			g_strdup_printf("/put %d 65 %d rocket_hull 3 1", x, z),
+			g_strdup_printf("/put %d 65 %d guidance_unit 1 2", x, z),
+			g_strdup_printf("/put %d 65 %d crew_capsule 1 3", x, z),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	{
+		g_autofree gchar *pad = NULL;
+
+		for (n = 0; n < 40; n++)
+		{
+			g_free(pad);
+			pad = window_text(w, x, 65, z);
+			if (strstr(pad, "liquid oxygen 16000") != NULL)
+				break;
+		}
+		g_test_message("pad: %s", pad);
+		g_assert_null(strstr(pad, "needs a payload"));
+	}
+	/* 1. no crew: scrubbed */
+	open_container(b, x, 65, z, "launch_pad");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "launch", ""));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	{
+		g_autofree gchar *pad = NULL;
+
+		for (n = 0; n < 80; n++)
+		{
+			g_free(pad);
+			pad = window_text(w, x, 65, z);
+			if (strstr(pad, "no crew") != NULL)
+				break;
+			bot_pump(b, 200);
+		}
+		g_test_message("pad: %s", pad);
+		g_assert_nonnull(strstr(pad, "no crew"));
+	}
+	/* 2. Hero suited up beside the pad: off to the Moon */
+	command(w, "/give Hero space_suit 1");
+	BOT_WAIT(b, bot_count(b, ITEM("space_suit")) == 1);
+	slot = slot_with(b, ITEM("space_suit"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->armour[CRAFT_ARMOUR_CHEST].item == ITEM("space_suit"));
+	before = b->teleports;
+	open_container(b, x, 65, z, "launch_pad");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "launch", ""));
+	for (n = 0; n < 120 && b->teleports == before; n++)
+		bot_pump(b, 200);
+	g_assert_cmpuint(b->teleports, >, before);
+	g_assert_cmpint(craft_dimension_at(b->teleported[0]), ==, CRAFT_DIMENSION_MOON);
+	BOT_WAIT(b, bot_chat_contains(b, "the Moon"));
+	{
+		g_autofree gchar *pad = window_text(w, x, 65, z);
+
+		g_assert_nonnull(strstr(pad, "kerosene 0 / 16000"));
+	}
+}
+
 
 /*
  * land claims (0.43): Hero stakes a claim round the spawn; Rival, a
@@ -4551,6 +4662,7 @@ main(
 	g_test_add("/survival/progression", World, NULL, world_setup, test_progression, world_teardown);
 	g_test_add("/survival/colossus", World, NULL, world_setup, test_colossus, world_teardown);
 	g_test_add("/survival/launch", World, "fast", world_setup, test_launch, world_teardown);
+	g_test_add("/survival/crew-launch", World, "fast", world_setup, test_crew_launch, world_teardown);
 	g_test_add("/survival/spills", World, "fast", world_setup, test_spills, world_teardown);
 	g_test_add("/survival/http", World, NULL, world_setup, test_http, world_teardown);
 	g_test_add("/survival/websocket", World, NULL, world_setup, test_websocket, world_teardown);

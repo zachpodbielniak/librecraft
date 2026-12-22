@@ -34,6 +34,7 @@ struct _CraftWorldGenerator
 	LrgVoxelNoiseGenerator *terrain;      /* (owned) (nullable): classic and flat */
 	CraftOverworld         *overworld;    /* (owned) (nullable): overworld */
 	CraftDeep              *deep;         /* (owned) (nullable): the Deep's band (craft-dimension.h), every kind */
+	CraftMoon              *moon;         /* (owned) (nullable): the Moon's band (0.52), every kind */
 	gint                    min_y;
 	gint                    max_y;
 
@@ -390,6 +391,13 @@ craft_world_generator_generate_chunk(
 	/* wholly outside the world: stays air */
 	if (high < self->min_y || low > self->max_y)
 		return;
+	/* the Moon's band */
+	if (self->moon != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_MOON)
+	{
+		craft_moon_generate(self->moon, cx, cy, cz, chunk);
+		lrg_voxel_chunk_compact(chunk);
+		return;
+	}
 	/* the Deep's band */
 	if (self->deep != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_DEEP)
 	{
@@ -445,6 +453,8 @@ on_seed_changed(
 		craft_overworld_set_seed(self->overworld, lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 	if (self->deep != NULL)
 		craft_deep_set_seed(self->deep, lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
+	if (self->moon != NULL)
+		craft_moon_set_seed(self->moon, (guint32)lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 }
 
 static void
@@ -456,6 +466,7 @@ craft_world_generator_finalize(
 	g_clear_object(&self->terrain);
 	g_clear_pointer(&self->overworld, craft_overworld_free);
 	g_clear_pointer(&self->deep, craft_deep_free);
+	g_clear_pointer(&self->moon, craft_moon_free);
 	g_clear_pointer(&self->kind, g_free);
 	g_clear_pointer(&self->recipe_path, g_free);
 	g_clear_pointer(&self->grassy, g_hash_table_unref);
@@ -557,6 +568,9 @@ craft_world_generator_new(
 		if (self->deep == NULL)
 			return NULL;
 	}
+	/* the Moon (0.52), likewise: its band was never generated before, so no
+	 * world's terrain changes */
+	self->moon = craft_moon_new(registry, (guint32)seed);
 	if (strcmp(kind, "overworld") == 0 || strcmp(kind, "overworld2") == 0)
 	{
 		gboolean two = strcmp(kind, "overworld2") == 0;
@@ -653,6 +667,8 @@ craft_world_generator_surface_height(
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
 	if (self->deep != NULL && craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
 		return craft_deep_floor_height(self->deep, x - CRAFT_DEEP_ORIGIN_X, z);
+	if (self->moon != NULL && craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
+		return craft_moon_surface_height(self->moon, x - CRAFT_MOON_ORIGIN_X, z);
 	if (self->overworld != NULL)
 		return craft_overworld_surface_height(self->overworld, x, z);
 	if (self->terrain == NULL)
@@ -678,6 +694,8 @@ craft_world_generator_biome_at(
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
 	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
 		return "deep";
+	if (craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
+		return "moon";
 	if (self->overworld != NULL)
 		return craft_overworld_biome_at(self->overworld, x, z);
 	if (self->terrain != NULL && g_strcmp0(self->kind, "classic") == 0)
@@ -701,7 +719,7 @@ craft_world_generator_is_land(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
-	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP || craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
 		return TRUE;
 	if (self->overworld != NULL)
 		return craft_overworld_is_land(self->overworld, x, z);

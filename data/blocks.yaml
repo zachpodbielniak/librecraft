@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 52
+  tiles-y: 54
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1692,3 +1692,51 @@ blocks:
   - name: market_awning
     tiles: {all: 412}
     color: "#e74c3c"
+  # ── beyond orbit (0.52; docs/gameplay/moon.org) ─────────────────────
+  # the Moon's ground (craft-moon.c): regolith over lunar rock, basalt in the maria,
+  # ice in deep craters' shadow, helium-3 in the top of the regolith
+  - name: regolith
+    tiles: {all: 416}
+    color: "#9a9a96"
+  - name: lunar_rock
+    tiles: {all: 417}
+    color: "#6f6f6c"
+  - name: lunar_basalt
+    tiles: {all: 418}
+    color: "#3c3d40"
+  - name: lunar_ice
+    tiles: {all: 419}
+    color: "#c9e4ef"
+  - name: helium3_regolith
+    tiles: {all: 420}
+    color: "#a8a4b8"
+  # life support: a powered machine; air within eight blocks (craft-space.c)
+  - name: life_support
+    tiles: {front: 421, side: 422, back: 422, top: 423, bottom: 423}
+    color: "#dfe6e9"
+    facing: horizontal
+    facing-shift: 8
+  # a return capsule: use it on the Moon to fly home to the world's spawn
+  - name: return_capsule
+    tiles: {side: 424, top: 425, bottom: 424}
+    color: "#ecf0f1"
+    boxes:
+      - [2, 0, 2, 14, 12, 14]
+      - [4, 12, 4, 12, 15, 12]
+  # a fusion reactor: burns helium-3 cells, 2 MW, clean (data/power.yaml)
+  - name: fusion_reactor
+    tiles: {front: 426, side: 427, back: 427, top: 428, bottom: 428}
+    color: "#5dade2"
+    facing: horizontal
+    facing-shift: 8
+    emission: 10
+  # an electrolyser: lunar ice and an empty canister into an oxygen canister
+  - name: electrolyser
+    tiles: {front: 429, side: 430, back: 430, top: 430, bottom: 430}
+    color: "#85c1e9"
+    facing: horizontal
+    facing-shift: 8
+  # a habitat panel: white aluminium for walls on the Moon
+  - name: habitat_panel
+    tiles: {all: 431}
+    color: "#f4f6f6"

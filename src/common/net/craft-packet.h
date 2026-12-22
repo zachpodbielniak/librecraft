@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (22)
+#define CRAFT_PROTOCOL_VERSION (23)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -213,6 +213,10 @@ G_BEGIN_DECLS
  *   the player is (mSv a minute), their dose (mSv) and whether a Geiger
  *   counter is in hand, once a second while any of them matters
  *   (protocol 22)
+ * @CRAFT_PACKET_OXYGEN: server → client `(ubb)`: on the Moon, once a
+ *   second: the suit's oxygen left (seconds), whether there is air (life
+ *   support in reach) and whether a suit is worn; off the Moon one with
+ *   air and no suit clears the gauge (protocol 23)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -286,6 +290,7 @@ typedef enum
 	CRAFT_PACKET_TRAIN_CONTROL,
 	CRAFT_PACKET_TRAIN_USE,
 	CRAFT_PACKET_RADIATION,
+	CRAFT_PACKET_OXYGEN,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

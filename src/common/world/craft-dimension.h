@@ -41,16 +41,40 @@ G_BEGIN_DECLS
 #define CRAFT_DEEP_SCALE (8)
 
 /**
+ * CRAFT_MOON_ORIGIN_X:
+ *
+ * Where the Moon's (0, 0) is in world coordinates (0.52): far west of any
+ * overworld, the Deep's mirror; like it a band of the one world.
+ */
+#define CRAFT_MOON_ORIGIN_X (-1600000)
+
+/**
+ * CRAFT_MOON_START_X:
+ *
+ * World X at and below which a place is on the Moon.
+ */
+#define CRAFT_MOON_START_X (-1300000)
+
+/**
+ * CRAFT_MOON_GRAVITY:
+ *
+ * The Moon's gravity as a share of the overworld's.
+ */
+#define CRAFT_MOON_GRAVITY (1.0 / 6.0)
+
+/**
  * CraftDimension:
  * @CRAFT_DIMENSION_OVERWORLD: the world above
  * @CRAFT_DIMENSION_DEEP: the hot world below, reached by portals
+ * @CRAFT_DIMENSION_MOON: the Moon (0.52), reached by a crewed rocket
  *
  * Which world a place is in.
  */
 typedef enum
 {
 	CRAFT_DIMENSION_OVERWORLD,
-	CRAFT_DIMENSION_DEEP
+	CRAFT_DIMENSION_DEEP,
+	CRAFT_DIMENSION_MOON
 } CraftDimension;
 
 CraftDimension
@@ -66,6 +90,11 @@ craft_dimension_to_string(
 gdouble
 craft_dimension_local_x(
 	gdouble x
+);
+
+gdouble
+craft_dimension_gravity(
+	CraftDimension dimension
 );
 
 gint

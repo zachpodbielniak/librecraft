@@ -446,7 +446,9 @@ craft_portals_session_tick(
 			s->portal_pending = FALSE;
 		return;
 	}
-	if (s->dead || s->vehicle != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR || !in_portal(self, region, s))
+	/* (0.52) a portal on the Moon leads nowhere: the way home is the return capsule */
+	if (s->dead || s->vehicle != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR || craft_dimension_at(s->pos[0]) == CRAFT_DIMENSION_MOON ||
+	    !in_portal(self, region, s))
 	{
 		s->portal_ticks = 0;
 		return;
@@ -481,4 +483,33 @@ craft_portals_session_tick(
 		          s->portal_target[2]);
 		teleport(s, tx + 0.5, ty + 0.5, tz + 0.5);
 	}
+}
+
+/**
+ * craft_portals_send: (skip)
+ * @self: the server
+ * @s: a player (its region's thread, or the global tick)
+ * @x: block X to arrive at
+ * @y: block Y (feet)
+ * @z: block Z
+ *
+ * Sends a player somewhere far, as a portal does: they wait there, held,
+ * until the ground around has loaded (0.52: the crew capsule, the return
+ * capsule).
+ */
+void
+craft_portals_send(
+	CraftServer  *self,
+	CraftSession *s,
+	gint          x,
+	gint          y,
+	gint          z
+){
+	s->portal_target[0] = x;
+	s->portal_target[1] = y;
+	s->portal_target[2] = z;
+	s->portal_pending = TRUE;
+	s->portal_ticks = 0;
+	s->portal_cooldown = COOLDOWN_SECONDS * MAX(self->tick_rate, 1u);
+	teleport(s, x + 0.5, y + 0.5, z + 0.5);
 }

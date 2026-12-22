@@ -764,7 +764,8 @@ craft_player_moved(
 	}
 	if (s->airborne)
 	{
-		gdouble fell = s->fall_peak - s->pos[1];
+		/* (0.52) a fall hurts by the speed it lands at: on the Moon a sixth's worth */
+		gdouble fell = (s->fall_peak - s->pos[1]) * craft_dimension_gravity(craft_dimension_at(s->pos[0]));
 
 		s->airborne = FALSE;
 		if (fell > 3.5)
@@ -1126,6 +1127,9 @@ handle_use_block(
 
 	/* a points lever (0.48) */
 	if (craft_railway_use_block(self, region, s, name, x, y, z))
+		return;
+	/* the return capsule on the Moon (0.52) */
+	if (craft_space_use_block(self, region, s, name))
 		return;
 	/* a fuel pump fills the player's vehicle (or one near the pump) when it can */
 	if (g_strcmp0(name, "fuel_pump") == 0 && held == NULL && craft_vehicles_use_pump(self, region, s, x, y, z))
@@ -2204,6 +2208,8 @@ craft_player_tick(
 	craft_railway_session_tick(self, region, s);
 	/* radiation (0.49): the dose, sickness, the Geiger counter */
 	craft_nuclear_session_tick(self, region, s);
+	/* the Moon (0.52): air, the suit's oxygen */
+	craft_space_session_tick(self, region, s);
 	/* a pocket computer runs while its player carries it (0.39) */
 	craft_pocket_session_tick(self, region, s);
 	/* reloads and bleeding (0.41) */

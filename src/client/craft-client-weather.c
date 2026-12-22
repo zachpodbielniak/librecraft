@@ -533,3 +533,123 @@ craft_client_radiation_hud(
 	DrawText(line, 8 * scale, self->height - 54 * scale, fs, c);
 }
 
+
+/**
+ * craft_client_oxygen_hud: (skip)
+ * @self: a client
+ * @scale: the HUD's scale
+ *
+ * On the Moon (0.52): a gauge of the suit's oxygen over the hotbar, or
+ * "Air: life support" when it is in reach; red and a warning when low
+ * or when there is neither.
+ */
+void
+craft_client_oxygen_hud(
+	CraftClient *self,
+	gint         scale
+){
+	gint w = 120 * scale;
+	gint h = 6 * scale;
+	gint x = self->width / 2 - w / 2;
+	gint y = self->height - 64 * scale;
+	gint fs = 9 * scale;
+	gfloat f;
+	Color bar;
+	const gchar *line;
+
+	if (!self->o2_shown || craft_dimension_at(self->pos[0]) != CRAFT_DIMENSION_MOON)
+		return;
+	f = (gfloat)MIN(self->o2_left, 600u) / 600.0f;
+	if (self->o2_air)
+	{
+		line = "Air: life support";
+		bar = (Color){ 120, 200, 255, 255 };
+		f = self->o2_suit ? f : 1.0f;
+	}
+	else if (!self->o2_suit)
+	{
+		line = "No air and no space suit!";
+		bar = (Color){ 230, 70, 60, 255 };
+		f = 0.0f;
+	}
+	else
+	{
+		line = TextFormat("Suit oxygen: %u:%02u", self->o2_left / 60, self->o2_left % 60);
+		bar = (self->o2_left < 60) ? (Color){ 230, 70, 60, 255 } : (Color){ 120, 200, 255, 255 };
+	}
+	DrawRectangle(x - 1, y - 1, w + 2, h + 2, (Color){ 0, 0, 0, 170 });
+	DrawRectangle(x, y, (gint)(w * f), h, bar);
+	DrawText(line, x + 1, y - fs - 2 * scale + 1, fs, (Color){ 0, 0, 0, 160 });
+	DrawText(line, x, y - fs - 2 * scale, fs, bar);
+}
+
+/**
+ * craft_client_moon_draw_earth: (skip)
+ * @self: a client
+ *
+ * The Earth hangs in the Moon's black sky (0.52): a blue sphere with
+ * green land and white cloud, far off in the south-east, drawn before
+ * the terrain (so anything nearer covers it).
+ */
+void
+craft_client_moon_draw_earth(
+	CraftClient *self
+){
+	Vector3 dir = { 0.42f, 0.55f, 0.72f };
+	gfloat dist = 180.0f;
+	gfloat r = 14.0f;
+	Vector3 c;
+	Vector3 back;
+	Vector3 u;
+	Vector3 v;
+	gfloat n;
+	guint i;
+	/* land and cloud on the face towards the Moon: across, up (in units of
+	 * the radius), size; kind 0 land, 1 cloud */
+	static const gfloat spots[][4] = {
+		{ -0.35f, 0.25f, 0.34f, 0.0f },
+		{ 0.30f, -0.25f, 0.30f, 0.0f },
+		{ -0.05f, -0.45f, 0.20f, 0.0f },
+		{ 0.10f, 0.55f, 0.22f, 1.0f },
+		{ -0.50f, -0.30f, 0.16f, 1.0f },
+		{ 0.52f, 0.20f, 0.16f, 1.0f },
+	};
+
+	if (craft_dimension_at(self->pos[0]) != CRAFT_DIMENSION_MOON)
+		return;
+	n = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+	dir.x /= n;
+	dir.y /= n;
+	dir.z /= n;
+	c.x = (gfloat)(self->pos[0] - self->origin[0]) + dir.x * dist;
+	c.y = (gfloat)(self->pos[1] + 1.6 - self->origin[1]) + dir.y * dist;
+	c.z = (gfloat)(self->pos[2] - self->origin[2]) + dir.z * dist;
+	/* a frame on the face that looks back: back towards the eye, u across, v up */
+	back.x = -dir.x;
+	back.y = -dir.y;
+	back.z = -dir.z;
+	u.x = dir.z;
+	u.y = 0.0f;
+	u.z = -dir.x;
+	n = sqrtf(u.x * u.x + u.z * u.z);
+	u.x /= n;
+	u.z /= n;
+	v.x = back.y * u.z - back.z * u.y;
+	v.y = back.z * u.x - back.x * u.z;
+	v.z = back.x * u.y - back.y * u.x;
+	DrawSphereEx(c, r, 24, 24, (Color){ 46, 110, 200, 255 });
+	for (i = 0; i < G_N_ELEMENTS(spots); i++)
+	{
+		/* a small sphere just under the near face: it shows as a patch on the disc */
+		gfloat a = spots[i][0];
+		gfloat b = spots[i][1];
+		gfloat depth = sqrtf(MAX(0.0f, 1.0f - a * a - b * b)) * 0.92f;
+		Vector3 p;
+
+		p.x = c.x + (u.x * a + v.x * b + back.x * depth) * r;
+		p.y = c.y + (u.y * a + v.y * b + back.y * depth) * r;
+		p.z = c.z + (u.z * a + v.z * b + back.z * depth) * r;
+		DrawSphereEx(p, r * spots[i][2], 12, 12,
+		             spots[i][3] > 0.5f ? (Color){ 240, 244, 248, 255 } : (Color){ 70, 150, 80, 255 });
+	}
+}

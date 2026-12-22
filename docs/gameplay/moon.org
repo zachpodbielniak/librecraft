@@ -1,0 +1,135 @@
+#+title: The Moon
+#+description: Beyond orbit: the Moon as a band of the world, its terrain (regolith, maria, craters, ice, helium-3), low gravity, the black sky with the Earth in it, the crewed launch and the return capsule, breathing (space suits, oxygen canisters, life support), the electrolyser, the lunar rover, fusion power, and the research behind them
+#+categories: librecraft docs gameplay moon space
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T16:00:00-0500
+#+updated: 2026-12-22T16:00:00-0500
+#+version: 0.52.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The Moon
+
+A satellite was the end of the road; from 0.52 a rocket can carry a crew.  The Moon is grey, quiet and airless: a sixth of the gravity, a black sky with the Earth hanging in it, ice in the shadow of its craters and helium-3 in its dust.  Bring a space suit, build life support, and the helium-3 fuels the cleanest power in the game.
+
+[[file:../images/m45-moon.png]]
+
+* Where it is
+:PROPERTIES:
+:CUSTOM_ID: where
+:END:
+Like the Deep, the Moon is a band of the one world, not a separate save: everything west of x −1 300 000 is the Moon, with its own (0, 0) at x −1 600 000 (=CRAFT_MOON_ORIGIN_X=, =craft-dimension.h=).  Chunks, regions, saving, block entities and machines work there as anywhere.  Its border is a quarter of the overworld's (at least 64 blocks, at most 250 000).  Every world has it, whatever its generator; the band was never generated before 0.52, so no existing terrain changes and the world format stays 26.
+
+Portals do not work on the Moon: the way home is the return capsule.
+
+* The terrain
+:PROPERTIES:
+:CUSTOM_ID: terrain
+:END:
+The Moon's generator (=src/common/world/craft-moon.c=) is pure, like every other: each choice is a hash of the position and the seed, and a crater is drawn by every chunk it reaches.
+
+| Feature | What it is |
+|---------+------------|
+| ground | rolling ground around y 64 (two octaves of value noise, about ±10 blocks) |
+| regolith | the top four blocks: grey dust over lunar rock; bedrock below y 3 |
+| maria | great dark plains (about a third of the surface), a few blocks lower, their top of lunar basalt |
+| craters | one in three cells of 48 × 48 blocks in five: a bowl 8–36 blocks across, a third as deep as it is wide, with a raised rim |
+| ice | the floor of a crater 3.5 blocks deep or more is mostly lunar ice |
+| helium-3 | one regolith block in sixty-four near the surface is helium-3 regolith (violet specks) |
+
+Nothing lives there: no animals, no monsters, no weather.
+
+* Low gravity and the sky
+:PROPERTIES:
+:CUSTOM_ID: gravity
+:END:
+- Players and vehicles fall at a sixth of the overworld's pull (=CRAFT_MOON_GRAVITY=): a jump goes six times as high and lasts much longer.
+- Falls hurt by the speed they land at: a fall on the Moon does a sixth of the damage of the same fall at home.
+- The sky is black by day and night; the sun is hard and white; the shadowed ground is lit a flat grey.  The Earth hangs in the south-east, blue with green land and white cloud.
+
+* Getting there: the crewed launch
+:PROPERTIES:
+:CUSTOM_ID: launch
+:END:
+The launch pad of [[file:progression.org][the endgame]] takes a *crew capsule* in its payload slot instead of a satellite.  Everything else is the same: a 3 × 3 pad, power, a rocket engine, three hull sections, a guidance unit, 16 000 mB each of kerosene and liquid oxygen.
+
+When the countdown ends, every player within five blocks of the pad (and four above or below) who is *wearing a space suit* flies with it.  Each lands on the Moon's surface a few blocks from its origin, held in place until the ground around them has loaded.  With nobody suited up beside the pad the launch is scrubbed ("no crew") and nothing is used.
+
+Build a *return capsule* before you go, and carry it: placed and used on the Moon, it takes its user home to the world's spawn.  Used anywhere else it says so and does nothing.
+
+* Breathing
+:PROPERTIES:
+:CUSTOM_ID: breathing
+:END:
+The Moon has no air.  Once a second there (=craft-space.c=):
+
+1. Within eight blocks (and four and a half up or down) of a working *life support* unit, there is air.  Breathing is free and a worn space suit refills (20 seconds of oxygen a second).
+2. Otherwise a *space suit*, worn in the chest slot, uses a second of its oxygen.  A full suit holds ten minutes.  The oxygen used is kept in the suit's item data, so taking it off does not refill it.
+3. A suit that runs dry takes an *oxygen canister* from its wearer's pockets by itself and is full again; the empty canister goes back into the pockets (or drops at their feet).
+4. With no air, no suit, or an empty suit and no canister, a player in survival suffocates: two hit points a second.
+
+The HUD shows a gauge over the hotbar: "Air: life support", the suit's minutes and seconds left (red under a minute), or "No air and no space suit!".  The server sends it as OXYGEN (protocol 23).
+
+The space suit is also armour, a little better than a hazmat suit against fire.
+
+** Life support
+A 1.5 kW machine (AC, 200–250 V): a small generator runs one, as do solar panels on a battery and an inverter.  It is working while it gets at least 90 % of its power; without power there is no air around it within three seconds.  Life support counts as long as it is loaded; it is not a sealed room: the air is wherever its reach is.
+
+** Oxygen canisters
+The *electrolyser* (8 kW, AC 200–250 V, a workshop machine with two inputs) splits two lunar ice and fills an empty canister: an oxygen canister in 15 seconds.
+
+* The lunar rover
+:PROPERTIES:
+:CUSTOM_ID: rover
+:END:
+Two seats, nine cargo slots, 14 blocks a second, no fuel (solar cells and a lithium battery).  On the Moon's low gravity it floats over crater rims.  Put it down like any vehicle (see [[file:vehicles.org][Vehicles]]).
+
+* Fusion power
+:PROPERTIES:
+:CUSTOM_ID: fusion
+:END:
+Crush helium-3 regolith in an ore crusher: four make one helium-3 (10 s).  Five helium-3 in a steel case make a *helium-3 cell*.  The *fusion reactor* is a 2 MW generator (480 V AC, 95 % efficient) that burns helium-3 cells from its fuel slot, each for 40 000 seconds' worth of furnace heat.  It burns nothing else, gives no smoke and no radiation, and is not on the pollution list.
+
+A helium-3 cell is a furnace fuel too (it has to be, for the fuel slot); burning one in a furnace is a waste.
+
+* Research and recipes
+:PROPERTIES:
+:CUSTOM_ID: research
+:END:
+A new era, *moon*, after orbit:
+
+| Node | Needs | Samples | Unlocks |
+|------+-------+---------+---------|
+| Crewed spaceflight | guidance, propulsion, nuclear | 16 aluminium alloy, 8 rubber | space suit, crew capsule, life support, return capsule, habitat panel |
+| Lunar industry | crewed spaceflight | 16 regolith, 4 lunar ice | electrolyser, oxygen canister, lunar rover |
+| Fusion power | lunar industry | 8 helium-3, 8 reinforced concrete | fusion reactor, helium-3 cell |
+
+The recipes are in =data/recipes/space.yaml= and the recipe book:
+
+| Item | Made from |
+|------+-----------|
+| space suit | a hazmat suit, aluminium alloy, glass, a canister |
+| crew capsule | aluminium alloy, glass, a life support unit, a circuit board |
+| life support | steel, pipes, two electric motors, a circuit board |
+| return capsule | aluminium alloy, glass, a guidance unit |
+| electrolyser | steel, copper, pipes, a circuit board |
+| fusion reactor | reinforced concrete, circuit boards, a reactor core |
+| helium-3 cell | steel and five helium-3 |
+| habitat panel (8) | three aluminium alloy and glass |
+| lunar rover | solar cells, aluminium alloy, an electric motor, rubber, a lithium battery |
+
+[[file:../images/m45-base.png]]
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Sealed habitats (air inside a closed room, found by a flood fill): life support gives air by reach instead.
+- A lander you fly down yourself, and rocket stages: the crew capsule lands its crew directly.
+- Rilles and polar ice caps; the Moon's long day.
+- A "lunar base" line on the portal's record.
+
+* Tests
+:PROPERTIES:
+:CUSTOM_ID: tests
+:END:
+- =tests/test-moon.c=: the band and its gravity; the terrain (heights, regolith over rock and bedrock, ice and helium-3 across a field); the same seed gives the same Moon; the rover's table entry; breathing on a server (no air and no suit hurts, the suit's oxygen runs down, life support on a small generator gives air and refills it, the return capsule takes Hero home).
+- =tests/test-survival.c= =/survival/crew-launch=: a crewed launch with nobody suited up is scrubbed; with Hero in a space suit beside the pad it lifts off and Hero lands on the Moon.

@@ -629,6 +629,7 @@ reset_session(
 	self->rad_rate = 0.0;
 	self->rad_dose = 0.0;
 	self->rad_geiger = FALSE;
+	self->o2_shown = FALSE;
 	self->smog_shown = 0.0f;
 	g_ptr_array_set_size(self->chat, 0);
 	g_ptr_array_set_size(self->pending_commands, 0);
@@ -1567,6 +1568,12 @@ pump_packets(
 		case CRAFT_PACKET_WIRES:
 			craft_client_wires_packet(self, body);
 			break;
+		case CRAFT_PACKET_OXYGEN:
+			/* the Moon (0.52): air and suit; off it, the gauge goes */
+			g_variant_get(body, "(ubb)", &self->o2_left, &self->o2_air, &self->o2_suit);
+			self->o2_left = MIN(self->o2_left, 3600u);
+			self->o2_shown = craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_MOON;
+			break;
 		case CRAFT_PACKET_RADIATION:
 			g_variant_get(body, "(ddb)", &self->rad_rate, &self->rad_dose, &self->rad_geiger);
 			if (!isfinite(self->rad_rate) || !isfinite(self->rad_dose))
@@ -1945,6 +1952,20 @@ apply_sky(
 		lrg_sky_dome_set_horizon_color(self->sky, &horizon);
 		day = 0.0f;
 	}
+	/* the Moon (0.52): no air, so a black sky by day and night, the sun
+	 * hard and white, and the ground lit flat grey where it is not */
+	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_MOON)
+	{
+		GrlColor black = { 4, 4, 8, 255 };
+		GrlColor low = { 10, 10, 16, 255 };
+
+		lrg_sky_dome_set_zenith_color(self->sky, &black);
+		lrg_sky_dome_set_horizon_color(self->sky, &low);
+		horizon = low;
+		amb.r = amb.g = 96;
+		amb.b = 104;
+		day = MAX(day, 0.75f);
+	}
 	lrg_light_set_set_ambient(self->lights, &amb);
 	if (day > 0.01f)
 	{
@@ -2077,6 +2098,8 @@ draw_world(
 	cam.y = feye[1];
 	cam.z = feye[2];
 	lrg_sky_dome_draw(self->sky, &cam);
+	/* the Earth over the Moon (0.52) */
+	craft_client_moon_draw_earth(self);
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_WORLD);
 	lrg_voxel_renderer_draw(self->renderer);
 

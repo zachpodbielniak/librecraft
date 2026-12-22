@@ -119,6 +119,7 @@ struct _CraftSession
 	gboolean          wire_started;  /* a wire spool was used on a pole (0.36): */
 	gint              wire_from[3];  /* that pole */
 	gboolean          use_sneak;     /* the last USE_ITEM was made sneaking (0.48) */
+	gboolean          oxygen_told;   /* an OXYGEN gauge is up on their screen (0.52) */
 	gboolean          track_started; /* a track layer was used once (0.48): */
 	gdouble           track_from[3]; /* where the track begins */
 	guint             track_node;    /* the track end it carries on from (0: a fresh start) */
@@ -183,6 +184,7 @@ typedef struct _CraftSpills CraftSpills;   /* craft-spills.c (0.46) */
 typedef struct _CraftPollution CraftPollution;   /* craft-pollution.c (0.47) */
 typedef struct _CraftRailway CraftRailway;       /* craft-railway.c, craft-train.c (0.48) */
 typedef struct _CraftNuclear CraftNuclear;       /* craft-nuclear.c (0.49) */
+typedef struct _CraftSpace CraftSpace;           /* craft-space.c (0.52) */
 typedef struct _CraftEconomy CraftEconomy;       /* craft-economy.c (0.50) */
 
 struct _CraftTickRegion
@@ -305,6 +307,7 @@ struct _CraftServer
 	CraftRailway           *railway;      /* (owned) track and trains (0.48, craft-railway.c; its own lock) */
 	CraftEconomy           *economy;      /* (owned) accounts, the ledger, the market (0.50, craft-economy.c; its own lock) */
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
+	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
 	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
 	{
@@ -841,6 +844,28 @@ gchar       *craft_economy_market_html       (CraftServer       *self,
 gchar       *craft_economy_account_html      (CraftServer       *self,
                                               const gchar       *name);
 
+/* craft-space.c (0.52): the Moon's crew flights, air, suits */
+void         craft_space_init                (CraftServer       *self);
+void         craft_space_free                (CraftServer       *self);
+void         craft_space_global_tick         (CraftServer       *self);
+void         craft_space_session_tick        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+guint        craft_space_launch_crew         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_space_use_block           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gchar       *name);
+/* craft-portals.c: sends a player far, held until the ground loads (0.52) */
+void         craft_portals_send              (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 /* craft-nuclear.c (0.49): reactors, radiation */
 void         craft_nuclear_init              (CraftServer       *self);
 void         craft_nuclear_free              (CraftServer       *self);

@@ -160,7 +160,7 @@ typedef struct
 #define CRAFT_CLIENT_SEATED_EYE (0.95)
 
 /* vehicles drawn with models (craft-client-vehicle.c) */
-#define CRAFT_CLIENT_N_VEHICLES (7)
+#define CRAFT_CLIENT_N_VEHICLES (8)
 
 /* a block the client keeps an eye on: machines with models or sounds */
 typedef struct
@@ -333,6 +333,10 @@ struct _CraftClient
 	gdouble                 rad_rate;        /* mSv a minute where we stand */
 	gdouble                 rad_dose;        /* mSv taken */
 	gboolean                rad_geiger;      /* a Geiger counter in hand */
+	guint                   o2_left;         /* the suit's oxygen, seconds (OXYGEN, 0.52) */
+	gboolean                o2_air;          /* life support in reach */
+	gboolean                o2_suit;         /* a space suit worn */
+	gboolean                o2_shown;        /* on the Moon: the gauge is up */
 	gdouble                 rad_click;       /* seconds to the next click */
 	GHashTable             *monitors;        /* (nullable) monitor walls by their corner (craft-client-monitors.c, 0.39) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
@@ -787,6 +791,9 @@ gchar   *craft_client_trains_hud        (CraftClient *self);
 
 void     craft_client_radiation_frame   (CraftClient *self,
                                          gdouble      dt);
+void     craft_client_oxygen_hud        (CraftClient *self,
+                                         gint         scale);
+void     craft_client_moon_draw_earth   (CraftClient *self);
 void     craft_client_radiation_hud     (CraftClient *self,
                                          gint         scale);
 void     craft_client_smog_frame        (CraftClient *self,

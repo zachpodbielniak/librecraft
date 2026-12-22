@@ -26,20 +26,20 @@ CraftDimension
 craft_dimension_at(
 	gdouble x
 ){
-	return (x >= CRAFT_DEEP_START_X) ? CRAFT_DIMENSION_DEEP : CRAFT_DIMENSION_OVERWORLD;
+	return (x >= CRAFT_DEEP_START_X) ? CRAFT_DIMENSION_DEEP : (x <= CRAFT_MOON_START_X) ? CRAFT_DIMENSION_MOON : CRAFT_DIMENSION_OVERWORLD;
 }
 
 /**
  * craft_dimension_to_string:
  * @dimension: a world
  *
- * Returns: its name ("overworld", "deep")
+ * Returns: its name ("overworld", "deep", "moon")
  */
 const gchar *
 craft_dimension_to_string(
 	CraftDimension dimension
 ){
-	return (dimension == CRAFT_DIMENSION_DEEP) ? "deep" : "overworld";
+	return (dimension == CRAFT_DIMENSION_DEEP) ? "deep" : (dimension == CRAFT_DIMENSION_MOON) ? "moon" : "overworld";
 }
 
 /**
@@ -52,7 +52,9 @@ gdouble
 craft_dimension_local_x(
 	gdouble x
 ){
-	return (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP) ? x - CRAFT_DEEP_ORIGIN_X : x;
+	CraftDimension d = craft_dimension_at(x);
+
+	return (d == CRAFT_DIMENSION_DEEP) ? x - CRAFT_DEEP_ORIGIN_X : (d == CRAFT_DIMENSION_MOON) ? x - CRAFT_MOON_ORIGIN_X : x;
 }
 
 /**
@@ -67,7 +69,25 @@ craft_dimension_border(
 	CraftDimension dimension,
 	gint           border
 ){
-	return (dimension == CRAFT_DIMENSION_DEEP) ? MAX(border / CRAFT_DEEP_SCALE, 16) : border;
+	if (dimension == CRAFT_DIMENSION_DEEP)
+		return MAX(border / CRAFT_DEEP_SCALE, 16);
+	/* the Moon: a quarter of the overworld's border, at most 250 000 */
+	if (dimension == CRAFT_DIMENSION_MOON)
+		return CLAMP(border / 4, 64, 250000);
+	return border;
+}
+
+/**
+ * craft_dimension_gravity:
+ * @dimension: a world
+ *
+ * Returns: its gravity as a share of the overworld's (the Moon's a sixth)
+ */
+gdouble
+craft_dimension_gravity(
+	CraftDimension dimension
+){
+	return (dimension == CRAFT_DIMENSION_MOON) ? CRAFT_MOON_GRAVITY : 1.0;
 }
 
 /**

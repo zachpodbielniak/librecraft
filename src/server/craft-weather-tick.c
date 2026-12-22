@@ -174,14 +174,15 @@ craft_server_weather_at(
 	time = self->level->time;
 	g_mutex_unlock(&self->level_lock);
 	/* the Deep (0.31) has no sky: no weather, no sun, a hot still air */
-	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+	if (craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
 	{
 		memset(out, 0, sizeof(*out));
 		out->kind = CRAFT_WEATHER_CLEAR;
 		out->season = craft_season_of(time, MAX(self->weather.season_days, 1u));
-		out->temperature = 1.0;
-		out->sunlight = 0.0;
-		out->wind = 0.2;
+		/* the Moon (0.52): no air, so no weather, but the sun, and the cold */
+		out->temperature = (craft_dimension_at(x) == CRAFT_DIMENSION_MOON) ? 0.0 : 1.0;
+		out->sunlight = (craft_dimension_at(x) == CRAFT_DIMENSION_MOON) ? 1.0 : 0.0;
+		out->wind = (craft_dimension_at(x) == CRAFT_DIMENSION_MOON) ? 0.0 : 0.2;
 		out->growth = 0.3;
 		return;
 	}

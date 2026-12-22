@@ -1266,6 +1266,9 @@ spawn_mobs(
 			}
 			if (!found)
 				continue;
+			/* the Moon (0.52): nothing lives there */
+			if (craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
+				continue;
 			/* the Deep (0.31): only its own monsters, dark or not (it has no
 			 * sky; its glow does not keep them away), and no animals */
 			if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)

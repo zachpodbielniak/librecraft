@@ -686,8 +686,8 @@ missing(
 		return "three rocket hull sections";
 	if (g_strcmp0(slot_item(self, PAD_GUIDANCE, NULL), "guidance_unit") != 0)
 		return "a guidance unit";
-	if (g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "satellite") != 0)
-		return "a payload: a satellite";
+	if (g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "satellite") != 0 && g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "crew_capsule") != 0)
+		return "a payload: a satellite or a crew capsule";
 	if (self->kerosene < PAD_TANK)
 		return "kerosene (16000 mB)";
 	if (self->oxygen < PAD_TANK)
@@ -795,12 +795,19 @@ craft_launch_pad_tick(
 	/* lift-off: the parts and the fuel become the rocket */
 	{
 		CraftInventory *inv = craft_block_entity_get_inventory(entity);
-		g_autoptr(CraftEntity) rocket = craft_rocket_new(craft_block_entity_get_owner(entity), TRUE);
+		gboolean crewed = (g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "crew_capsule") == 0);
+		g_autoptr(CraftEntity) rocket = craft_rocket_new(craft_block_entity_get_owner(entity), !crewed);
 		CraftItemStack hull = *craft_inventory_get(inv, PAD_HULL);
 
 		if (missing(self) != NULL)
 		{
 			set_problem(self, "scrubbed: something was taken out");
+			return;
+		}
+		/* (0.52) a crew capsule: the suited players by the pad fly to the Moon */
+		if (crewed && craft_space_launch_crew(ctx->server, ctx->region, x, y, z) == 0)
+		{
+			set_problem(self, "scrubbed: no crew (players in space suits within five blocks of the pad)");
 			return;
 		}
 		craft_inventory_set(inv, PAD_ENGINE, NULL);
@@ -838,7 +845,7 @@ craft_launch_pad_accepts(
 	case PAD_GUIDANCE:
 		return g_strcmp0(name, "guidance_unit") == 0;
 	case PAD_PAYLOAD:
-		return g_strcmp0(name, "satellite") == 0;
+		return g_strcmp0(name, "satellite") == 0 || g_strcmp0(name, "crew_capsule") == 0;
 	case PAD_FUEL_IN:
 		return g_strcmp0(name, "kerosene_canister") == 0 || g_strcmp0(name, "liquid_oxygen_canister") == 0;
 	default:

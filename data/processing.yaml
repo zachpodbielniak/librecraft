@@ -26,6 +26,8 @@ machines:
   - { block: chem_reactor, label: "Chemical reactor", inputs: 3, power: electric }
   # 0.49: enriches uranium
   - { block: centrifuge, label: "Gas centrifuge", inputs: 1, power: electric }
+  # 0.52: splits lunar ice; the oxygen goes into a canister
+  - { block: electrolyser, label: "Electrolyser", inputs: 2, power: electric }
   # 0.42: the farm and the kitchen
   - { block: compost_bin, label: "Compost bin", inputs: 2, power: none }
   - { block: fermenter, label: "Fermenter", inputs: 2, power: none }
@@ -184,3 +186,6 @@ recipes:
   - { machine: ore_crusher, in: { raw_uranium: 1 }, out: crushed_uranium, count: 2, seconds: 6 }
   - { machine: chem_reactor, in: { crushed_uranium: 4, nitric_acid_canister: 1 }, out: yellowcake, count: 2, seconds: 20 }
   - { machine: centrifuge, in: { yellowcake: 4 }, out: enriched_uranium, count: 1, seconds: 60 }
+  # the Moon (0.52): oxygen from ice, helium-3 sifted from its regolith
+  - { machine: electrolyser, in: { lunar_ice: 2, canister: 1 }, out: oxygen_canister, count: 1, seconds: 15 }
+  - { machine: ore_crusher, in: { helium3_regolith: 4 }, out: helium3, count: 1, seconds: 10 }

@@ -166,6 +166,12 @@ devices:
   # 0.49: a steam turbine burns a reactor's steam (20 kJ a mB, piped in)
   - { block: steam_turbine, label: "Steam turbine", kind: generator, current: ac, voltage: 480, watts: 400000,
       efficiency: 0.9, fuels: [steam], solid-fuel: false }
+  # 0.52: the Moon: life support keeps air within eight blocks while it has its power;
+  # the electrolyser makes oxygen; the fusion reactor burns helium-3 cells (data/smelting.yaml), clean
+  - { block: life_support, label: "Life support", kind: machine, current: ac, min: 200, max: 250, watts: 1500 }
+  - { block: electrolyser, label: "Electrolyser", kind: machine, current: ac, min: 200, max: 250, watts: 8000 }
+  - { block: fusion_reactor, label: "Fusion reactor", kind: generator, current: ac, voltage: 480, watts: 2000000,
+      efficiency: 0.95, fuels: [], solid-fuel: true }
   # 0.48: an overhead line mast feeds the electric (and charging battery) locomotives on the
   # track within reach; it asks its network for what they draw (data/rolling-stock.yaml `draw`)
   - { block: catenary_mast, label: "Overhead line mast", kind: machine, current: ac, min: 200, max: 11000, watts: 400000 }

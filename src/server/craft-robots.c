@@ -75,7 +75,7 @@ typedef struct
 	guint           mode;
 	guint32         computer;   /* its computer's id */
 	gboolean        on;
-	gchar           pairing[8];
+	gchar           pairing[16];
 	GArray         *slots;      /* (element-type CraftItemStack) its whole inventory */
 } Parked;
 
@@ -184,6 +184,8 @@ craft_robots_init(
 		return FALSE;
 	self->parked_robots = g_ptr_array_new_with_free_func(parked_free);
 	self->robots_per_player = (guint)craft_config_get_int(self->config, "server.robots.max_per_player");
+	g_mutex_init(&self->robot_counts_lock);
+	self->robot_counts = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	return TRUE;
 }
 
@@ -197,15 +199,48 @@ craft_robots_clear(
 ){
 	g_clear_pointer(&self->parked_robots, g_ptr_array_unref);
 	g_clear_object(&self->robot_table);
+	if (self->robot_counts != NULL)
+	{
+		g_clear_pointer(&self->robot_counts, g_hash_table_unref);
+		g_mutex_clear(&self->robot_counts_lock);
+	}
 }
 
-/* every robot a player owns, loaded or parked (any thread: regions read, parked counted) */
-static guint
-owned_by(
+/*
+ * Fix: CWE-362 / CWE-416 - counting a player's robots walked every
+ * region's entities from a region thread while the others ran.  The global
+ * tick counts them (craft_robots_count(), while regions rest) into
+ * robot_counts; a put-down reads and bumps that count under its lock.
+ */
+static gboolean
+take_robot_slot(
 	CraftServer *self,
 	const gchar *owner
 ){
-	guint n = 0;
+	guint n;
+	gboolean ok;
+
+	g_mutex_lock(&self->robot_counts_lock);
+	n = GPOINTER_TO_UINT(g_hash_table_lookup(self->robot_counts, owner));
+	ok = (n < self->robots_per_player);
+	if (ok)
+		g_hash_table_replace(self->robot_counts, g_strdup(owner), GUINT_TO_POINTER(n + 1));
+	g_mutex_unlock(&self->robot_counts_lock);
+	return ok;
+}
+
+/**
+ * craft_robots_count: (skip)
+ * @self: the server
+ *
+ * Counts every player's robots, loaded and parked (global tick, regions
+ * resting), for the per-player limit.
+ */
+void
+craft_robots_count(
+	CraftServer *self
+){
+	g_autoptr(GHashTable) counts = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	guint i;
 	guint j;
 
@@ -216,15 +251,26 @@ owned_by(
 		for (j = 0; j < r->entities->len; j++)
 		{
 			CraftEntity *e = g_ptr_array_index(r->entities, j);
+			const gchar *owner;
 
-			if (CRAFT_IS_ROBOT(e) && !craft_entity_is_removed(e) && g_strcmp0(craft_robot_get_owner(CRAFT_ROBOT(e)), owner) == 0)
-				n++;
+			if (!CRAFT_IS_ROBOT(e) || craft_entity_is_removed(e) || (owner = craft_robot_get_owner(CRAFT_ROBOT(e))) == NULL)
+				continue;
+			g_hash_table_replace(counts, g_strdup(owner),
+			                     GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(counts, owner)) + 1));
 		}
 	}
 	for (i = 0; self->parked_robots != NULL && i < self->parked_robots->len; i++)
-		if (g_strcmp0(((Parked *)g_ptr_array_index(self->parked_robots, i))->owner, owner) == 0)
-			n++;
-	return n;
+	{
+		const gchar *owner = ((Parked *)g_ptr_array_index(self->parked_robots, i))->owner;
+
+		if (owner != NULL)
+			g_hash_table_replace(counts, g_strdup(owner),
+			                     GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(counts, owner)) + 1));
+	}
+	g_mutex_lock(&self->robot_counts_lock);
+	g_hash_table_unref(self->robot_counts);
+	self->robot_counts = g_steal_pointer(&counts);
+	g_mutex_unlock(&self->robot_counts_lock);
 }
 
 /* ── putting one down ────────────────────────────────────────────────── */
@@ -259,7 +305,7 @@ craft_robots_use_item(
 		return FALSE;
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return TRUE;
-	if (self->robots_per_player > 0 && !s->op && owned_by(self, s->name) >= self->robots_per_player)
+	if (self->robots_per_player > 0 && !s->op && !take_robot_slot(self, s->name))
 	{
 		say(s, "You have as many robots as this server allows.");
 		return TRUE;
@@ -304,7 +350,7 @@ craft_robots_use_item(
 				if (!CRAFT_IS_ROBOT(e))
 					continue;
 				craft_robot_get_block(CRAFT_ROBOT(e), b);
-				if (b[0] == prev[0] && b[1] == prev[1] && b[2] == prev[2])
+				if ((b[0] == prev[0] && b[1] == prev[1] && b[2] == prev[2]) || craft_robot_moving_to(CRAFT_ROBOT(e), prev))
 				{
 					say(s, "Another robot is there.");
 					return TRUE;
@@ -496,6 +542,7 @@ struct _CraftRobotDock
 {
 	CraftBlockEntity parent_instance;
 
+	gchar           *owner;       /* (owned) (nullable) who set it down: it serves only their robots */
 	guint            robot;       /* the entity id of the robot on it (0: none), as of its last tick */
 	gboolean         wants;       /* the robot on it is not full */
 	CraftPowerFlow   power;       /* what it got last tick */
@@ -635,6 +682,10 @@ craft_robot_dock_call(
 	CraftRobot *r = (ctx != NULL) ? robot_on(self, ctx->region) : NULL;
 
 	*handled = TRUE;
+	/* Fix: CWE-284 - a dock serves its own owner's robots (or ownerless
+	 * ones); someone else's robot on it is as good as absent */
+	if (r != NULL && craft_robot_get_owner(r) != NULL && g_strcmp0(craft_robot_get_owner(r), self->owner) != 0)
+		r = NULL;
 	if (g_strcmp0(method, "getRobot") == 0)
 	{
 		g_autofree gchar *hex = NULL;
@@ -659,11 +710,63 @@ craft_robot_dock_call(
 }
 
 static void
+craft_robot_dock_save(
+	CraftBlockEntity *entity,
+	GVariantDict     *state
+){
+	CraftRobotDock *self = CRAFT_ROBOT_DOCK(entity);
+
+	if (self->owner != NULL)
+		g_variant_dict_insert(state, "owner", "s", self->owner);
+}
+
+static void
+craft_robot_dock_load(
+	CraftBlockEntity *entity,
+	GVariant         *state
+){
+	CraftRobotDock *self = CRAFT_ROBOT_DOCK(entity);
+	const gchar *owner = NULL;
+
+	if (g_variant_lookup(state, "owner", "&s", &owner) && strlen(owner) <= 32 && g_utf8_validate(owner, -1, NULL))
+	{
+		g_free(self->owner);
+		self->owner = g_strdup(owner);
+	}
+}
+
+static void
+craft_robot_dock_finalize(
+	GObject *object
+){
+	g_free(CRAFT_ROBOT_DOCK(object)->owner);
+	G_OBJECT_CLASS(craft_robot_dock_parent_class)->finalize(object);
+}
+
+/**
+ * craft_robot_dock_set_owner:
+ * @self: a dock
+ * @owner: (nullable): who set it down
+ */
+void
+craft_robot_dock_set_owner(
+	CraftRobotDock *self,
+	const gchar    *owner
+){
+	g_return_if_fail(CRAFT_IS_ROBOT_DOCK(self));
+	g_free(self->owner);
+	self->owner = g_strdup(owner);
+}
+
+static void
 craft_robot_dock_class_init(
 	CraftRobotDockClass *klass
 ){
 	CraftBlockEntityClass *be = CRAFT_BLOCK_ENTITY_CLASS(klass);
 
+	G_OBJECT_CLASS(klass)->finalize = craft_robot_dock_finalize;
+	be->save = craft_robot_dock_save;
+	be->load = craft_robot_dock_load;
 	be->kind = "robot_dock";
 	be->tick = craft_robot_dock_tick;
 	be->describe = craft_robot_dock_describe;
@@ -737,7 +840,8 @@ cmd_number(
 		d = g_variant_get_double(v);
 	else if (v != NULL && g_variant_is_of_type(v, G_VARIANT_TYPE_INT64))
 		d = (gdouble)g_variant_get_int64(v);
-	return isfinite(d) ? d : 0.0;
+	/* Fix: CWE-681 - a mode number is small: never a huge double cast to guint */
+	return isfinite(d) ? CLAMP(d, 0.0, (gdouble)CRAFT_ROBOT_MAX_MODES + 1.0) : 0.0;
 }
 
 /**
@@ -896,7 +1000,9 @@ craft_robots_park(
 
 	if (self->parked_robots == NULL || self->parked_robots->len >= MAX_PARKED)
 	{
-		g_warning("robots: %u are parked already, one is lost", MAX_PARKED);
+		g_warning("robots: %u are parked already, one is lost (its files stay in computers/%08x)", MAX_PARKED,
+		          craft_computer_get_id(c));
+		craft_server_release_computer_id(self, c, robot_key(craft_computer_get_id(c)));
 		return;
 	}
 	g_ptr_array_add(self->parked_robots, park_record(robot));
@@ -951,13 +1057,10 @@ append_record(
 	guint i;
 
 	g_string_append_printf(text, "  - kind: %s\n    uid: %" G_GUINT64_FORMAT "\n", p->kind, p->uid);
-	if (p->owner != NULL)
-	{
-		gchar *q = g_strescape(p->owner, NULL);
-
-		g_string_append_printf(text, "    owner: \"%s\"\n", q);
-		g_free(q);
-	}
+	/* a player's name is letters, digits and _ (anything else is not written) */
+	if (p->owner != NULL && strspn(p->owner, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") ==
+	    strlen(p->owner))
+		g_string_append_printf(text, "    owner: \"%s\"\n", p->owner);
 	g_string_append_printf(text, "    block: [%d, %d, %d]\n    facing: %d\n    battery: %.3f\n    mode: %u\n"
 	                       "    computer: %u\n    on: %s\n    pairing: \"%s\"\n    slots:\n",
 	                       p->block[0], p->block[1], p->block[2], p->facing, p->battery, p->mode, p->computer,
@@ -1112,7 +1215,7 @@ craft_robots_load(
 		p->computer = (guint32)CLAMP(number(m, "computer", 0), 0, G_MAXUINT32);
 		p->on = g_strcmp0(scalar(m, "on"), "true") == 0;
 		pairing = scalar(m, "pairing");
-		g_strlcpy(p->pairing, pairing != NULL ? pairing : "000000", sizeof(p->pairing));
+		g_strlcpy(p->pairing, pairing != NULL ? pairing : "", sizeof(p->pairing));
 		size = spec->cargo + 1 + spec->upgrades + 1;
 		p->slots = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
 		g_array_set_size(p->slots, size);

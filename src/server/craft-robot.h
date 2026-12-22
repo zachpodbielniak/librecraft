@@ -250,6 +250,12 @@ craft_robot_set_mode_program(
 	const gchar *path
 );
 
+gboolean
+craft_robot_check_pairing(
+	CraftRobot  *self,
+	const gchar *code
+);
+
 const gchar *
 craft_robot_get_pairing(
 	CraftRobot *self
@@ -303,6 +309,12 @@ craft_robot_stop(
 );
 
 gboolean
+craft_robot_moving_to(
+	CraftRobot *self,
+	const gint *block
+);
+
+gboolean
 craft_robot_is_busy(
 	CraftRobot *self
 );
@@ -314,6 +326,12 @@ G_DECLARE_FINAL_TYPE(CraftRobotDock, craft_robot_dock, CRAFT, ROBOT_DOCK, CraftB
 
 CraftBlockEntity *
 craft_robot_dock_new(void);
+
+void
+craft_robot_dock_set_owner(
+	CraftRobotDock *self,
+	const gchar    *owner
+);
 
 G_END_DECLS
 

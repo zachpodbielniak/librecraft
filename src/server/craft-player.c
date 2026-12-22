@@ -810,6 +810,13 @@ handle_place(
 		if (be != NULL && CRAFT_IS_POWER_UNIT(be))
 			craft_power_unit_set_charge(CRAFT_POWER_UNIT(be), carried);
 	}
+	/* a robot dock serves its placer's robots (0.40) */
+	{
+		CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
+
+		if (be != NULL && CRAFT_IS_ROBOT_DOCK(be))
+			craft_robot_dock_set_owner(CRAFT_ROBOT_DOCK(be), s->name);
+	}
 	/* a computer picked up with its id gets it (and its files) back (0.39) */
 	if (placed_data != 0)
 	{

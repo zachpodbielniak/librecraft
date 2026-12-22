@@ -2834,15 +2834,15 @@ craft_computer_robot_send(
 		return FALSE;
 	}
 	if (robot == NULL || strlen(robot) != 16 || !g_ascii_string_to_unsigned(robot, 16, 1, G_MAXUINT64, &uid, NULL) ||
-	    code == NULL || strlen(code) != 6)
+	    code == NULL || strlen(code) < 6 || strlen(code) > 15)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "a robot id is 16 hex digits, a code 6 digits");
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "a robot id is 16 hex digits, its code 6 to 15 characters");
 		return FALSE;
 	}
 	for (i = 0; allowed[i] != NULL && g_strcmp0(allowed[i], command) != 0; i++)
 		;
-	/* Fix: CWE-400 - a deploy carries a program: no larger than a file may be */
-	if (allowed[i] == NULL || (args != NULL && g_variant_get_size(args) > 256 * 1024))
+	/* Fix: CWE-400 - a deploy carries a program: 64 KiB at most over the radio */
+	if (allowed[i] == NULL || (args != NULL && g_variant_get_size(args) > 64 * 1024))
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no such command, or too large");
 		return FALSE;

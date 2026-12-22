@@ -76,13 +76,15 @@ typedef struct
 	gchar   *message;
 	/* a robot command (0.40) instead of a message: its robot, code, what, arguments */
 	guint64  robot;
-	gchar    code[8];
+	gchar    code[16];
 	gchar   *command;
 	GVariant *args;
 } ModemMessage;
 
 /* a robot hears commands this far with its own radio */
 #define ROBOT_RADIO (128)
+/* robot commands delivered a tick, at most */
+#define ROBOT_COMMANDS (64)
 
 /* a place a message goes out from: its sender, or a relay that heard it (0.39) */
 typedef struct
@@ -714,6 +716,8 @@ deliver_robot(
 	gboolean ok = FALSE;
 	const gchar *why = NULL;
 
+	/* Fix: CWE-204 / CWE-307 - one answer for no robot, too far, a wrong
+	 * code or a locked radio: nothing tells a guesser which it was */
 	if (r == NULL)
 		why = "no such robot in range";
 	else
@@ -729,8 +733,8 @@ deliver_robot(
 		if (sqrt(dx * dx + dy * dy + dz * dz) > MAX(m->range, ROBOT_RADIO))
 			why = "no such robot in range";
 		/* Fix: CWE-287 - only who knows its code commands a robot */
-		else if (strcmp(m->code, craft_robot_get_pairing(r)) != 0)
-			why = "wrong pairing code";
+		else if (!craft_robot_check_pairing(r, m->code))
+			why = "no such robot in range";
 		else
 		{
 			answer = craft_robots_command(r, NULL, m->command, m->args, &error);
@@ -769,6 +773,7 @@ craft_computer_net_deliver(
 	guint n;
 
 	g_autoptr(GArray) relays = NULL;
+	guint robot_commands = 0;
 	g_autoptr(GHashTable) routes = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_array_unref);
 
 	for (n = 0; n < 1024 && (m = g_async_queue_try_pop(self->modem_queue)) != NULL; n++)
@@ -777,10 +782,12 @@ craft_computer_net_deliver(
 		GArray *from;
 		Delivery d;
 
-		/* a robot command (0.40): to the robot, if near enough and the code is right */
+		/* a robot command (0.40): to the robot, if near enough and the code is
+		 * right; Fix: CWE-400 - at most ROBOT_COMMANDS a tick, the rest dropped */
 		if (m->robot != 0)
 		{
-			deliver_robot(self, m);
+			if (robot_commands++ < ROBOT_COMMANDS)
+				deliver_robot(self, m);
 			modem_message_free(m);
 			continue;
 		}

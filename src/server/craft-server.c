@@ -1588,6 +1588,7 @@ regroup(
 		/* and parked vehicles and robots whose area is back return to it */
 		craft_vehicles_unpark(self);
 		craft_robots_unpark(self);
+		craft_robots_count(self);
 	}
 
 	/* 7. regions left with no section are gone (their chunks moved or saved) */

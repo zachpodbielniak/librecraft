@@ -2693,7 +2693,7 @@ test_robot(
 
 	/* 3. a computer commands it over the radio: mode 2 */
 	type_line(b, "=robot.getId() .. ' ' .. robot.getPairingCode()");
-	/* the answer is a row "<16 hex digits> <6 digits>" */
+	/* the answer is a row "<16 hex digits> <10 letters and digits>" */
 	for (n = 0; n < 400 && uid == NULL; n++)
 	{
 		g_autofree gchar *screen = screen_of(b);
@@ -2701,7 +2701,7 @@ test_robot(
 		guint r;
 
 		for (r = 0; rows[r] != NULL; r++)
-			if (strlen(g_strstrip(rows[r])) == 23 && rows[r][16] == ' ')
+			if (strlen(g_strstrip(rows[r])) == 27 && rows[r][16] == ' ')
 			{
 				uid = g_strndup(rows[r], 16);
 				code = g_strdup(rows[r] + 17);

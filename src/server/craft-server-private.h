@@ -317,6 +317,8 @@ struct _CraftServer
 	CraftRobotTable        *robot_table;       /* (owned) data/robots.yaml (0.40) */
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
 	guint                   robots_per_player; /* server.robots.max_per_player, 0: no limit */
+	GHashTable             *robot_counts;      /* owner → robots, counted by the global tick (robot_counts_lock) */
+	GMutex                  robot_counts_lock;
 	GMutex                  http_lock;
 	GThread                *http_thread;   /* (nullable) started on first request */
 	GMainContext           *http_context;
@@ -567,6 +569,7 @@ void         craft_robots_save               (CraftServer       *self);
 void         craft_robots_park               (CraftServer       *self,
                                               CraftRobot        *robot);
 void         craft_robots_unpark             (CraftServer       *self);
+void         craft_robots_count              (CraftServer       *self);
 gboolean     craft_robots_summon             (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               const gchar       *kind,

@@ -75,7 +75,7 @@ A robot runs on its battery (the worker robot's holds 200 Wh): a block of moveme
 
 A *robot dock* is a power load (600 W at 100-250 V AC, see [[file:../gameplay/power/index.org][electricity]]) that charges the robot on its pad (a robot drives onto the dock's block), 90 % of what it draws reaching the battery. Wire it like any machine. A program can also put battery cells from the selected slot into the battery: =robot.refuel()= (50 Wh each).
 
-The dock is also a peripheral for the computers touching it:
+The dock is also a peripheral for the computers touching it. A dock serves the robots of whoever set it down (and robots with no owner): someone else's robot on your dock is invisible to its computers.
 
 | Method | What it does |
 |--------+--------------|
@@ -90,10 +90,10 @@ The dock is also a peripheral for the computers touching it:
 :PROPERTIES:
 :CUSTOM_ID: radio
 :END:
-=robots.command(id, code, command, ...)= sends a command and waits for the answer (two seconds at most); =robots.send= sends without waiting (the answer is a =robot_reply= event: id, ok, answer). Commands: =deploy= (text, path [, mode [, label]]), =bindMode= (mode, path [, label]), =setMode= (mode), =start=, =stop=, =getTerminal=. A command reaches the robot when it is within the sender's radio range or 128 blocks, and only with the right pairing code.
+=robots.command(id, code, command, ...)= sends a command and waits for the answer (two seconds at most); =robots.send= sends without waiting (the answer is a =robot_reply= event: id, ok, answer). Commands: =deploy= (text, path [, mode [, label]]), =bindMode= (mode, path [, label]), =setMode= (mode), =start=, =stop=, =getTerminal=. A command reaches the robot when it is within the sender's radio range or 128 blocks, and only with the right pairing code: ten letters and digits from the server's random source. Five wrong codes in a row lock the robot's radio for a minute (doubling with each further miss, up to an hour), and a wrong code, a robot out of range and no robot at all get the same answer, so guessing is hopeless. A deploy carries at most 64 KiB, and a server delivers at most 64 robot commands a tick.
 
 #+begin_src lua
-local id, code = "3f2a9c0d11e4b7a8", "042517"
+local id, code = "3f2a9c0d11e4b7a8", "k7mq2xv9ta"
 print(robots.command(id, code, "deploy", "robot.forward()", "step.lua", 2, "Step"))
 print(robots.command(id, code, "setMode", 2))
 #+end_src

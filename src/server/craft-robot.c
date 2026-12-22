@@ -51,6 +51,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <sys/random.h>
 
 /* the way a facing looks: north, east, south, west */
 static const gint facing_dir[4][2] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
@@ -256,7 +257,9 @@ typedef struct
 	gchar                *labels[CRAFT_ROBOT_MAX_MODES];   /* (owned) (nullable) */
 	gchar                *programs[CRAFT_ROBOT_MAX_MODES]; /* (owned) (nullable) paths in its files */
 	gboolean              modes_loaded;   /* .modes was read from its files */
-	gchar                 pairing[8];     /* six digits for remote commands */
+	gchar                 pairing[16];    /* ten letters and digits for remote commands */
+	guint                 failures;       /* wrong pairing codes in a row */
+	gint64                locked_until;   /* monotonic us: radio commands refused until then */
 	guint                 selected;       /* the cargo slot place/drop work on, 0-based */
 
 	/* the action in progress */
@@ -344,6 +347,8 @@ neighbour(
 
 /* ── modes kept in its files ─────────────────────────────────────────── */
 
+static gboolean valid_field (const gchar *text, gsize max);
+
 #define MODES_FILE ".modes"
 
 /* reads labels and bindings from the robot's own .modes file (once its computer has files) */
@@ -377,10 +382,11 @@ load_modes(
 
 		if (g_strv_length(f) < 3 || !g_ascii_string_to_unsigned(f[0], 10, 1, p->spec->modes, &n, NULL))
 			continue;
+		/* Fix: CWE-20 - a program may write .modes: only valid one-line text is taken */
 		g_free(p->labels[n - 1]);
 		g_free(p->programs[n - 1]);
-		p->labels[n - 1] = (*f[1] != '\0') ? g_strndup(f[1], 24) : NULL;
-		p->programs[n - 1] = (*f[2] != '\0') ? g_strndup(f[2], 128) : NULL;
+		p->labels[n - 1] = (*f[1] != '\0' && valid_field(f[1], 24)) ? g_strdup(f[1]) : NULL;
+		p->programs[n - 1] = (*f[2] != '\0' && valid_field(f[2], 128)) ? g_strdup(f[2]) : NULL;
 	}
 }
 
@@ -694,6 +700,7 @@ finish_dig(
 	g_autoptr(GArray) drops = NULL;
 	g_autoptr(GArray) edits = NULL;
 	CraftBlockEdit e;
+	guint32 computer_id;
 	guint i;
 
 	if (old == LRG_VOXEL_AIR || craft_fluid_is_fluid(server, old))
@@ -701,8 +708,30 @@ finish_dig(
 		done(self, FALSE, "nothing to dig");
 		return;
 	}
-	drops = craft_material_table_roll_drops(server->materials, old, tool_def(self), g_random_int());
-	lrg_voxel_world_set_voxel(ctx->region->world, at[0], at[1], at[2], LRG_VOXEL_AIR);
+	/* as a player's dig: a work light is picked up by hand only (it carries
+	 * its charge), a computer's item keeps its id, crops and loot chests drop
+	 * by their state */
+	{
+		CraftBlockEntity *be = craft_region_block_entity_at(ctx->region, at[0], at[1], at[2]);
+		guint16 state = lrg_voxel_world_get_state(ctx->region->world, at[0], at[1], at[2]);
+
+		if (be != NULL && CRAFT_IS_POWER_UNIT(be) &&
+		    craft_power_unit_get_spec(CRAFT_POWER_UNIT(be))->kind == CRAFT_POWER_KIND_WORK_LIGHT)
+		{
+			done(self, FALSE, "pick that up by hand");
+			return;
+		}
+		if (craft_material_table_break_time(server->materials, old, tool_def(self)) < 0.0)
+		{
+			done(self, FALSE, "unbreakable");
+			return;
+		}
+		computer_id = (be != NULL && CRAFT_IS_COMPUTER(be)) ? craft_computer_get_id(CRAFT_COMPUTER(be)) : 0;
+		drops = craft_material_table_roll_drops(server->materials, old, tool_def(self), g_random_int());
+		lrg_voxel_world_set_voxel(ctx->region->world, at[0], at[1], at[2], LRG_VOXEL_AIR);
+		if (craft_nature_dig(server, ctx->region, at[0], at[1], at[2], old, state))
+			g_array_set_size(drops, 0);
+	}
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 	e.x = at[0];
 	e.y = at[1];
@@ -712,10 +741,18 @@ finish_dig(
 	g_array_append_val(edits, e);
 	craft_region_apply_edits(server, ctx->region, edits, 0.0);
 	for (i = 0; i < drops->len; i++)
-		take_in(self, ctx, &g_array_index(drops, CraftItemStack, i));
+	{
+		CraftItemStack *drop = &g_array_index(drops, CraftItemStack, i);
+
+		if (computer_id != 0 && drop->item == craft_item_registry_for_block(PRIV(self)->items, old))
+			drop->data = computer_id;
+		take_in(self, ctx, drop);
+	}
 	wear_tool(self);
 	done(self, TRUE, NULL);
 }
+
+static gboolean can_enter (CraftRobot *self, CraftEntityTick *ctx, const gint *at, const gchar **why);
 
 static void
 craft_robot_tick(
@@ -763,9 +800,20 @@ craft_robot_tick(
 		{
 			if (p->action == CRAFT_ROBOT_ACTION_MOVE)
 			{
-				memcpy(p->block, p->to, sizeof(p->block));
-				sync_entity(self);
-				done(self, TRUE, NULL);
+				const gchar *why = NULL;
+
+				/* something was put in the way meanwhile: it stays where it was */
+				if (!can_enter(self, ctx, p->to, &why))
+				{
+					sync_entity(self);
+					done(self, FALSE, why);
+				}
+				else
+				{
+					memcpy(p->block, p->to, sizeof(p->block));
+					sync_entity(self);
+					done(self, TRUE, NULL);
+				}
 			}
 			else if (p->action == CRAFT_ROBOT_ACTION_TURN)
 			{
@@ -862,10 +910,24 @@ craft_robot_init(
 ){
 	CraftRobotPrivate *p = PRIV(self);
 
-	g_snprintf(p->pairing, sizeof(p->pairing), "%06u", g_random_int_range(0, 1000000));
-	do
-		p->uid = ((guint64)g_random_int() << 32) | (guint64)g_random_int();
-	while (p->uid == 0);
+	/* Fix: CWE-330 / CWE-338 - the pairing code and id came from GLib's
+	 * Mersenne Twister, whose state a player can recover from their own
+	 * robots: both now come from the kernel's random source */
+	{
+		static const gchar alphabet[] = "abcdefghjkmnpqrstuvwxyz23456789";
+		guint8 bytes[18];
+		guint i;
+
+		if (getrandom(bytes, sizeof(bytes), 0) != (gssize)sizeof(bytes))
+			for (i = 0; i < sizeof(bytes); i++)
+				bytes[i] = (guint8)g_random_int();
+		for (i = 0; i < 10; i++)
+			p->pairing[i] = alphabet[bytes[i] % (sizeof(alphabet) - 1)];
+		p->pairing[10] = '\0';
+		memcpy(&p->uid, bytes + 10, sizeof(p->uid));
+		if (p->uid == 0)
+			p->uid = 1;
+	}
 }
 
 /**
@@ -1275,7 +1337,7 @@ craft_robot_set_mode_program(
  * craft_robot_get_pairing:
  * @self: a robot
  *
- * Returns: (transfer none): the six digits remote commands must give
+ * Returns: (transfer none): the ten letters and digits remote commands must give
  */
 const gchar *
 craft_robot_get_pairing(
@@ -1288,22 +1350,58 @@ craft_robot_get_pairing(
 /**
  * craft_robot_set_pairing:
  * @self: a robot
- * @code: six digits (anything else is ignored)
+ * @code: 6 to 15 letters and digits (anything else is ignored)
  */
 void
 craft_robot_set_pairing(
 	CraftRobot  *self,
 	const gchar *code
 ){
-	guint i;
+	gsize i;
+	gsize len;
 
 	g_return_if_fail(CRAFT_IS_ROBOT(self));
-	if (code == NULL || strlen(code) != 6)
+	len = (code != NULL) ? strlen(code) : 0;
+	if (len < 6 || len >= sizeof(PRIV(self)->pairing))
 		return;
-	for (i = 0; i < 6; i++)
-		if (!g_ascii_isdigit(code[i]))
+	for (i = 0; i < len; i++)
+		if (!g_ascii_isalnum(code[i]))
 			return;
-	memcpy(PRIV(self)->pairing, code, 7);
+	memcpy(PRIV(self)->pairing, code, len + 1);
+}
+
+/**
+ * craft_robot_check_pairing:
+ * @self: a robot
+ * @code: a code a radio command gave
+ *
+ * Fix: CWE-307 - five wrong codes in a row lock the robot's radio for a
+ * minute, doubling each further miss (up to an hour); a right code
+ * clears the count.  Global tick only.
+ *
+ * Returns: whether @code is its code and it is not locked
+ */
+gboolean
+craft_robot_check_pairing(
+	CraftRobot  *self,
+	const gchar *code
+){
+	CraftRobotPrivate *p;
+	gint64 now = g_get_monotonic_time();
+
+	g_return_val_if_fail(CRAFT_IS_ROBOT(self), FALSE);
+	p = PRIV(self);
+	if (now < p->locked_until)
+		return FALSE;
+	if (code != NULL && strcmp(code, p->pairing) == 0)
+	{
+		p->failures = 0;
+		return TRUE;
+	}
+	p->failures++;
+	if (p->failures >= 5)
+		p->locked_until = now + MIN(G_GINT64_CONSTANT(3600000000), G_GINT64_CONSTANT(60000000) << MIN(p->failures - 5, 6u));
+	return FALSE;
 }
 
 /**
@@ -1411,6 +1509,25 @@ craft_robot_stop(
 	sync_entity(self);
 	craft_computer_shutdown(p->computer, FALSE);
 	p->window_dirty = TRUE;
+}
+
+/**
+ * craft_robot_moving_to:
+ * @self: a robot
+ * @block: (array fixed-size=3): a block
+ *
+ * Returns: whether it is moving into @block
+ */
+gboolean
+craft_robot_moving_to(
+	CraftRobot *self,
+	const gint *block
+){
+	CraftRobotPrivate *p;
+
+	g_return_val_if_fail(CRAFT_IS_ROBOT(self), FALSE);
+	p = PRIV(self);
+	return p->action == CRAFT_ROBOT_ACTION_MOVE && p->to[0] == block[0] && p->to[1] == block[1] && p->to[2] == block[2];
 }
 
 /**
@@ -1758,6 +1875,16 @@ craft_robot_call(
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "nothing to place");
 			return NULL;
 		}
+		/* Fix: CWE-770 - a player's limits apply: no chunk loaders (they are
+		 * counted per player), nothing past the global networks' cap, and
+		 * nothing that carries a charge in its item (a work light) */
+		if (g_strcmp0(lrg_voxel_block_registry_get_name(server->registry, def->block), "chunk_loader") == 0 ||
+		    !craft_net_has_room(server, lrg_voxel_block_registry_get_name(server->registry, def->block)) ||
+		    (def->durability > 0 && def->kind != CRAFT_ITEM_KIND_TOOL))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "a robot cannot place that");
+			return NULL;
+		}
 		old = lrg_voxel_world_get_voxel(world, at[0], at[1], at[2]);
 		if (!can_enter(self, ctx, at, &why) || entity_at(self, ctx, at) != NULL ||
 		    !craft_nature_can_place(server, ctx->region, at[0], at[1], at[2], def->block))
@@ -1780,6 +1907,14 @@ craft_robot_call(
 		e.new_id = def->block;
 		g_array_append_val(edits, e);
 		craft_region_apply_edits(server, ctx->region, edits, 0.0);
+		/* a computer placed from an item with its id gets its files back */
+		if (st->data != 0)
+		{
+			CraftBlockEntity *be = craft_region_block_entity_at(ctx->region, at[0], at[1], at[2]);
+
+			if (be != NULL && CRAFT_IS_COMPUTER(be))
+				craft_region_adopt_computer_id(server, ctx->region, CRAFT_COMPUTER(be), st->data);
+		}
 		less = *st;
 		less.count--;
 		craft_inventory_set(p->inventory, p->selected, less.count > 0 ? &less : NULL);

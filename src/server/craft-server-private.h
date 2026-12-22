@@ -49,6 +49,13 @@ struct _CraftSession
 	gchar         *name;          /* (owned) */
 	CraftGameMode     mode;
 	gboolean       op;
+	gboolean       claim_corner_set;  /* (0.43) a claim stake's first corner is set */
+	gint           claim_corner[2];   /* its X and Z */
+	gboolean       claim_admin;       /* an operator's next stake makes an admin claim */
+	gboolean       claims_dirty;      /* send it the claims around it */
+	gdouble        claims_center[2];  /* where it was when last sent them */
+	gint64         claim_denied_us;   /* when it was last told it may not (once a second) */
+	gdouble        played;            /* seconds played in this world (claim budgets) */
 
 	gdouble        pos[3];        /* feet */
 	gdouble        yaw;
@@ -337,6 +344,16 @@ struct _CraftServer
 	gboolean                firearms;          /* server.combat.firearms */
 	gdouble                 fouling;           /* server.combat.fouling */
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
+	GPtrArray              *claim_list;        /* (owned) the claims: global tick only (craft-claims-server.c, 0.43) */
+	CraftClaimSet          *claims;            /* (owned) published copy: regions read it, the portal under claims_lock */
+	GMutex                  claims_lock;
+	guint                   claim_next_id;
+	GHashTable             *claim_bonus;       /* (owned) player name → gint64 columns bought or granted */
+	gboolean                claims_enabled;
+	gboolean                claims_ops_bypass;
+	gboolean                claims_changed;    /* the portal's map needs them again */
+	GMutex                  audit_lock;
+	GQueue                  audit;             /* (element-type utf8) the claims audit log's latest lines */
 	GPtrArray              *parked_animals;    /* (owned) tame animals whose area is unloaded (craft-animals.c, 0.42) */
 	guint                   robots_per_player; /* server.robots.max_per_player, 0: no limit */
 	GHashTable             *robot_counts;      /* owner → robots, counted by the global tick (robot_counts_lock) */
@@ -702,6 +719,62 @@ GVariant    *craft_region_chunk_data         (CraftServer       *self,
 void         craft_region_add_chunk_data     (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               GVariant          *data);
+/* craft-claims-server.c (0.43) */
+void         craft_server_reply              (CraftServer       *self,
+                                              CraftSession      *to,
+                                              const gchar       *text);
+void         craft_claims_audit              (CraftServer       *self,
+                                              const gchar       *format,
+                                              ...) G_GNUC_PRINTF(2, 3);
+gchar      **craft_claims_get_audit          (CraftServer       *self);
+CraftClaimSet *craft_claims_get              (CraftServer       *self);
+gboolean     craft_claims_allows             (CraftServer       *self,
+                                              const gchar       *player,
+                                              gboolean           op,
+                                              gint               x,
+                                              gint               z,
+                                              CraftClaimAction   action,
+                                              const CraftClaim **claim);
+gboolean     craft_claims_flag               (CraftServer       *self,
+                                              gint               x,
+                                              gint               z,
+                                              guint              flag);
+gboolean     craft_claims_area_allows        (CraftServer       *self,
+                                              gint               x0,
+                                              gint               z0,
+                                              gint               x1,
+                                              gint               z1,
+                                              guint              flag);
+gboolean     craft_claims_check              (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              CraftClaimAction   action);
+gboolean     craft_claims_robot_allows       (CraftServer       *self,
+                                              const gchar       *owner,
+                                              gint               x,
+                                              gint               z,
+                                              CraftClaimAction   action);
+gint64       craft_claims_budget             (CraftServer       *self,
+                                              const gchar       *player,
+                                              CraftSession      *s);
+void         craft_claims_use_stake          (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               z);
+void         craft_claims_command            (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              gint               argc,
+                                              gchar            **argv);
+void         craft_claims_sync               (CraftServer       *self);
+void         craft_claims_save               (CraftServer       *self);
+gboolean     craft_claims_load               (CraftServer       *self,
+                                              GError           **error);
+void         craft_claims_init               (CraftServer       *self);
+void         craft_claims_clear              (CraftServer       *self);
+
 /* craft-animals.c (0.42) */
 CraftEntity *craft_animals_new               (const gchar       *kind);
 gboolean     craft_animals_is_post           (CraftServer       *self,

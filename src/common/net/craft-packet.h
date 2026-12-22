@@ -166,6 +166,10 @@ G_BEGIN_DECLS
  *   the aim's yaw and pitch, a bow's draw 0..1 (protocol 16)
  * @CRAFT_PACKET_RELOAD: client → server `()`: reload the held gun, or
  *   clear its jam (protocol 16)
+ * @CRAFT_PACKET_CLAIMS: server → client `(a(uiiiisssu))`: the land claims
+ *   near the player: id, west, north, east and south edges, name, owner
+ *   ("" for an admin claim), entry message, and the player's role in it
+ *   (a #CraftClaimRole) (protocol 17)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -226,6 +230,7 @@ typedef enum
 	CRAFT_PACKET_SOUND,
 	CRAFT_PACKET_SHOOT,
 	CRAFT_PACKET_RELOAD,
+	CRAFT_PACKET_CLAIMS,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

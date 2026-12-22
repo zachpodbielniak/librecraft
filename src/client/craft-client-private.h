@@ -364,6 +364,10 @@ struct _CraftClient
 	CraftItemStack          grid[9];
 	CraftItemStack          armour[5];       /* head, chest, legs, feet, off hand (0.41) */
 	CraftCombatTable       *combat;          /* (owned) (nullable) data/combat.yaml (craft-client-combat.c) */
+	GArray                 *claims;          /* (owned) (nullable) the claims around the player (craft-client-claims.c, 0.43) */
+	guint                   claim_here;      /* the claim the player stands in, 0: none */
+	gchar                  *claim_toast;     /* (owned) (nullable) what the toast says */
+	gdouble                 claim_toast_until;
 	gint64                  next_shot;       /* monotonic us the held gun may fire again */
 	gdouble                 zoom;            /* a scope's magnification now (1: none) */
 	gdouble                 drawing;         /* a bow's draw, 0..1 */
@@ -618,6 +622,12 @@ void     craft_client_handle_chat_input(CraftClient     *self);
 void     craft_client_wires_packet  (CraftClient *self,
                                      GVariant    *body);
 void     craft_client_wires_reset   (CraftClient *self);
+void     craft_client_claims_packet     (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_claims_free       (CraftClient *self);
+void     craft_client_claims_draw       (CraftClient *self);
+void     craft_client_claims_hud        (CraftClient *self,
+                                         gint         scale);
 void     craft_client_combat_load       (CraftClient *self);
 gboolean craft_client_combat_update     (CraftClient *self,
                                          gdouble      dt);

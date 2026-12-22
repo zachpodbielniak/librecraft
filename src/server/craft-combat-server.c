@@ -375,6 +375,7 @@ first_body(
 			/* with pvp off nobody's shot hurts a player: not a player's, a
 			 * robot's nor a turret's (monsters do not shoot) */
 			if (!ctx->server->pvp || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR ||
+			    !craft_claims_flag(ctx->server, (gint)floor(s->pos[0]), (gint)floor(s->pos[2]), CRAFT_CLAIM_FLAG_PVP) ||
 			    (self->owner_player && s->id == self->owner))
 				continue;
 			lo[0] = s->pos[0] - 0.3; lo[1] = s->pos[1]; lo[2] = s->pos[2] - 0.3;

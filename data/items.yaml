@@ -333,3 +333,5 @@ items:
   - { name: vegetable_oil_canister, kind: material, color: "#e8c84a", icon: 295 }
   - { name: biodiesel_canister, kind: material, color: "#a9cce3", icon: 296 }
   - { name: vegetable_stew, kind: food, food: 9, saturation: 11, stack: 1, color: "#8a6a3a", icon: 297 }
+  # 0.43: land claims
+  - { name: claim_stake, kind: material, stack: 1, color: "#c0392b", icon: 298 }

@@ -763,7 +763,10 @@ craft_region_explode(
 	guint i;
 
 	power = CLAMP(power, 0.0, CRAFT_MAX_EXPLOSION_POWER);
-	if (craft_config_get_boolean(self->config, "server.gameplay.explosions_break_blocks"))
+	/* a claim that forbids explosions (0.43) anywhere in its reach: no block breaks */
+	if (craft_config_get_boolean(self->config, "server.gameplay.explosions_break_blocks") &&
+	    craft_claims_area_allows(self, (gint)floor(pos[0] - reach) - 1, (gint)floor(pos[2] - reach) - 1,
+	                             (gint)floor(pos[0] + reach) + 1, (gint)floor(pos[2] + reach) + 1, CRAFT_CLAIM_FLAG_EXPLOSIONS))
 	{
 		craft_world_explode(region->world, self->materials, pos, power, g_random_int(), edits);
 		/* TNT caught in the blast lights with a short fuse instead of dropping */
@@ -1286,6 +1289,9 @@ spawn_mobs(
 			{
 				gboolean sky = open_to_sky(self, region, x, y, z);
 
+				/* a claim may keep monsters out (0.43) */
+				if (!craft_claims_flag(self, x, z, CRAFT_CLAIM_FLAG_MONSTERS))
+					continue;
 				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
 				    count_mobs(region, TRUE) >= 8 * players || (sky && !night) || emits_light_near(self, region, x, y, z) ||
 				    craft_vehicles_light_tower_near(region, x, y, z))

@@ -189,6 +189,13 @@ craft_session_load(
 			}
 		}
 	}
+	/* seconds played (0.43: claim budgets grow with it) */
+	if (yaml_mapping_has_member(m, "played"))
+	{
+		gdouble played = yaml_mapping_get_double_member(m, "played");
+
+		session->played = isfinite(played) ? CLAMP(played, 0.0, 1.0e10) : 0.0;
+	}
 	if (yaml_mapping_has_member(m, "selected"))
 		session->selected = (guint)CLAMP(yaml_mapping_get_int_member(m, "selected"), 0, CRAFT_INVENTORY_HOTBAR - 1);
 	session->dead = session->health <= 0.0;
@@ -319,9 +326,9 @@ craft_session_save(
 		spawn = g_strdup_printf("spawn: [%s, %s, %s]\n", sp[0], sp[1], sp[2]);
 	}
 	text = g_strdup_printf("# librecraft player\nname: \"%s\"\nposition: [%s, %s, %s]\nyaw: %s\npitch: %s\n"
-	                       "game_mode: %s\nhealth: %s\nfood: %s\nsaturation: %s\nselected: %u\n%s%sinventory:%s%s",
+	                       "game_mode: %s\nhealth: %s\nfood: %s\nsaturation: %s\nplayed: %.0f\nselected: %u\n%s%sinventory:%s%s",
 	                       session->name, v[0], v[1], v[2], v[3], v[4], craft_game_mode_to_string(session->mode),
-	                       v[5], v[6], v[7], session->selected, (spawn != NULL) ? spawn : "", armour->str,
+	                       v[5], v[6], v[7], session->played, session->selected, (spawn != NULL) ? spawn : "", armour->str,
 	                       inv->len > 0 ? "\n" : " []\n", inv->str);
 	g_string_free(inv, TRUE);
 	if (!g_file_set_contents_full(path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))

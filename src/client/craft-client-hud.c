@@ -1354,6 +1354,8 @@ craft_client_draw_hud(
 	draw_hotbar(self, scale);
 	/* the held gun's rounds, a bow's draw, armour, a scope (0.41) */
 	craft_client_combat_hud(self, scale);
+	/* walking into a claim (0.43) */
+	craft_client_claims_hud(self, scale);
 	draw_chat(self, scale);
 	if (self->debug)
 		draw_debug(self, scale);

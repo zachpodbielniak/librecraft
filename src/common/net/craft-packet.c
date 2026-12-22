@@ -74,6 +74,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SOUND, "sound"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SHOOT, "shoot"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RELOAD, "reload"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CLAIMS, "claims"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -133,7 +134,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(iiiyyyqqa(uyy))", /* MONITOR */
 	"(sdddd)",     /* SOUND */
 	"(ddd)",       /* SHOOT */
-	"()"           /* RELOAD */
+	"()",          /* RELOAD */
+	"(a(uiiiisssu))" /* CLAIMS */
 };
 
 #define FLAG_ZLIB (1u << 0)

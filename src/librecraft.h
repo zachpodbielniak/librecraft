@@ -65,6 +65,7 @@
 #include "server/craft-robot.h"
 #include "server/craft-processors.h"
 #include "server/craft-farming.h"
+#include "server/craft-claims.h"
 #include "common/world/craft-world-physics.h"
 #include "server/craft-web.h"
 #include "server/craft-server.h"

@@ -313,6 +313,9 @@ light(
 ){
 	gint64 key;
 
+	/* a claim may keep fire out (0.43): it neither spreads in nor strikes alight */
+	if (!craft_claims_flag(self, x, z, CRAFT_CLAIM_FLAG_FIRE))
+		return FALSE;
 	if (self->weather.fire == LRG_VOXEL_AIR || !flammable(self, lrg_voxel_world_get_voxel(region->world, x, y, z)) ||
 	    !loaded(region, x, y + 1, z) || lrg_voxel_world_get_voxel(region->world, x, y + 1, z) != LRG_VOXEL_AIR)
 		return FALSE;

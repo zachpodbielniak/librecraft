@@ -709,6 +709,11 @@ finish_dig(
 		done(self, FALSE, "nothing to dig");
 		return;
 	}
+	if (!craft_claims_robot_allows(server, PRIV(self)->owner, at[0], at[2], CRAFT_CLAIM_ACTION_BUILD))
+	{
+		done(self, FALSE, "claimed land");
+		return;
+	}
 	/* as a player's dig: a work light is picked up by hand only (it carries
 	 * its charge), a computer's item keeps its id, crops and loot chests drop
 	 * by their state */
@@ -755,7 +760,18 @@ finish_dig(
 
 static gboolean can_enter (CraftRobot *self, CraftEntityTick *ctx, const gint *at, const gchar **why);
 
-/* inside the world and loaded (what a robot's dig checks; claims come in 0.43) */
+/* a robot acts as its owner in claims (0.43) */
+static gboolean
+claim_allows(
+	CraftRobot       *self,
+	CraftEntityTick  *ctx,
+	const gint       *at,
+	CraftClaimAction  action
+){
+	return craft_claims_robot_allows(ctx->server, PRIV(self)->owner, at[0], at[2], action);
+}
+
+/* inside the world and loaded (what a robot's dig checks) */
 static gboolean
 in_world(
 	CraftEntityTick *ctx,
@@ -1898,6 +1914,11 @@ craft_robot_call(
 			return NULL;
 		}
 		old = lrg_voxel_world_get_voxel(world, at[0], at[1], at[2]);
+		if (!claim_allows(self, ctx, at, CRAFT_CLAIM_ACTION_BUILD))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "claimed land");
+			return NULL;
+		}
 		if (!can_enter(self, ctx, at, &why) || entity_at(self, ctx, at) != NULL ||
 		    !craft_nature_can_place(server, ctx->region, at[0], at[1], at[2], def->block))
 		{
@@ -1952,7 +1973,7 @@ craft_robot_call(
 			neighbour(self, dir_of(method + 4), at);
 			if (tool == NULL || tool->tool != CRAFT_TOOL_HOE)
 				why = "no hoe equipped";
-			else if (!in_world(ctx, at))
+			else if (!in_world(ctx, at) || !claim_allows(self, ctx, at, CRAFT_CLAIM_ACTION_BUILD))
 				why = "not allowed here";
 			else if (!spend(self, p->spec->dig_wh))
 				why = "battery empty";
@@ -1972,7 +1993,7 @@ craft_robot_call(
 			neighbour(self, dir_of(method + 5), at);
 			if (crop == NULL)
 				why = "no seed selected";
-			else if (!in_world(ctx, at))
+			else if (!in_world(ctx, at) || !claim_allows(self, ctx, at, CRAFT_CLAIM_ACTION_BUILD))
 				why = "not allowed here";
 			else if (!spend(self, p->spec->dig_wh))
 				why = "battery empty";
@@ -1992,7 +2013,7 @@ craft_robot_call(
 			guint i;
 
 			neighbour(self, dir_of(method + 7), at);
-			if (!in_world(ctx, at))
+			if (!in_world(ctx, at) || !claim_allows(self, ctx, at, CRAFT_CLAIM_ACTION_BUILD))
 				why = "not allowed here";
 			else if (!spend(self, p->spec->dig_wh))
 				why = "battery empty";
@@ -2017,6 +2038,9 @@ craft_robot_call(
 
 		neighbour(self, dir_of(method + 4), at);
 		be = craft_region_block_entity_at(ctx->region, at[0], at[1], at[2]);
+		/* a container in someone else's claim (0.43) */
+		if (be != NULL && !claim_allows(self, ctx, at, CRAFT_CLAIM_ACTION_USE))
+			return g_variant_ref_sink(g_variant_new_int64(0));
 		if (drop)
 		{
 			const CraftItemStack *st = craft_inventory_get(p->inventory, p->selected);
@@ -2131,6 +2155,10 @@ craft_robot_call(
 
 		neighbour(self, 0, at);
 		target = entity_at(self, ctx, at);
+		/* only monsters in someone else's claim (0.43) */
+		if (target != NULL && !(CRAFT_IS_MOB(target) && craft_mob_is_hostile(CRAFT_MOB(target))) &&
+		    !claim_allows(self, ctx, at, CRAFT_CLAIM_ACTION_BUILD))
+			return g_variant_ref_sink(g_variant_new_boolean(FALSE));
 		if (target == NULL || CRAFT_IS_ROBOT(target) || !spend(self, p->spec->dig_wh))
 			return g_variant_ref_sink(g_variant_new_boolean(FALSE));
 		craft_entity_hurt(target, ctx, tool != NULL && tool->damage > 0.0 ? tool->damage : 1.0,

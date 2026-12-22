@@ -1492,6 +1492,31 @@ def make_die(ramp: list[str]) -> Maker:
     return make
 
 
+def i_claim_stake(s: Sources, rng: random.Random) -> Image.Image:
+    """A claim stake (0.43): the stick with a red pennant at its top."""
+    img: Image.Image = s.icon(0)
+    px = img.load()
+    top: tuple[int, int] | None = None
+    for y in range(TILE):
+        for x in range(TILE):
+            if px[x, y][3] > 0:
+                top = (x, y)
+                break
+        if top is not None:
+            break
+    if top is None:
+        return img
+    tx, ty = top
+    red: Ramp = ["#5a0c0c", "#8e1a1a", "#c0392b", "#e74c3c"]
+    for row in range(7):
+        for col in range(1, 9 - row):
+            x: int = tx + col
+            y: int = ty + 1 + row
+            if 0 <= x < TILE and 0 <= y < TILE:
+                put(img, x, y, ramp_at(red, 0.85 - 0.08 * row - 0.03 * col))
+    return img
+
+
 def i_wooden_hoe(s: Sources, rng: random.Random) -> Image.Image:
     return hoe(s, WOOD)
 
@@ -1820,6 +1845,8 @@ ICONS: list[tuple[int, str, Maker]] = [
     (263, "die_30", make_die(["#2c1c30", "#48304e", "#6c4a76", "#9670a0", "#c4a4cc"])),
     (264, "die_12g", make_die(["#30281a", "#504226", "#7a6638", "#a89052", "#d4c088"])),
     (265, "die_50", make_die(["#301a1a", "#502828", "#783c3c", "#a45a5a", "#d08c8c"])),
+    # 0.43: the claim stake
+    (298, "claim_stake", i_claim_stake),
 ]
 
 

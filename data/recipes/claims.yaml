@@ -1,0 +1,4 @@
+# Land claims (0.43; docs/gameplay/claims.org): the claim stake marks a claim's corners.
+recipes:
+  - { type: shaped, pattern: [" R", "S "], key: { R: cloth, S: stick }, result: claim_stake }
+  - { type: shaped, pattern: [" R", "S "], key: { R: paper, S: stick }, result: claim_stake }

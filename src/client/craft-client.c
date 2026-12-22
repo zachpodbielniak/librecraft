@@ -192,6 +192,7 @@ craft_client_finalize(
 	g_clear_pointer(&self->container_kind, g_free);
 	g_clear_pointer(&self->container_props, g_variant_unref);
 	g_clear_object(&self->combat);
+	craft_client_claims_free(self);
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_pointer(&self->machines, g_hash_table_unref);
@@ -1482,6 +1483,9 @@ pump_packets(
 		case CRAFT_PACKET_MONITOR:
 			craft_client_monitors_packet(self, body);
 			break;
+		case CRAFT_PACKET_CLAIMS:
+			craft_client_claims_packet(self, body);
+			break;
 		case CRAFT_PACKET_SOUND:
 			{
 				const gchar *name;
@@ -1977,6 +1981,8 @@ draw_world(
 	craft_client_wires_draw(self);
 	/* monitor walls' pictures (0.39) */
 	craft_client_monitors_draw(self);
+	/* claim borders with a stake in hand (0.43) */
+	craft_client_claims_draw(self);
 	/* spray and rings last: blended over the water, depth not written */
 	craft_client_splash_draw(self);
 	/* rain and snow over everything, then a bolt */

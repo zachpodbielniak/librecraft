@@ -810,6 +810,61 @@ server:
     # Range 0 to 10. Default: 1.0.
     fouling: 1.0
 
+  # Land claims (0.43): a claim stake marks two corners; inside, only the owner and those trusted build and use (docs/gameplay/claims.org).
+  claims:
+
+    # Players may claim land. Off, no new claims are made and existing ones protect nothing.
+    # true or false. Default: true.
+    enabled: true
+
+    # Columns (blocks across times blocks along) every player may claim to start with: 4096 is a 64 x 64 square.
+    # Range 0 to 100000000. Default: 4096.
+    base_area: 4096
+
+    # Columns more a player may claim for each hour played.
+    # Range 0 to 100000000. Default: 1024.
+    area_per_hour: 1024
+
+    # The most columns one player may hold however long they play or however much they buy (bought and granted area included).
+    # Range 0 to 1000000000. Default: 262144.
+    max_area: 262144
+
+    # Claims one player may own.
+    # Range 1 to 10000. Default: 8.
+    max_claims: 8
+
+    # A claim's shortest side, in blocks.
+    # Range 1 to 1024. Default: 5.
+    min_size: 5
+
+    # A claim's longest side, in blocks (admin claims too).
+    # Range 16 to 4096. Default: 1024.
+    max_side: 1024
+
+    # Coins /claim buy takes for every 1000 columns more; 0 turns buying off.
+    # Range 0 to 1000000. Default: 10.
+    coins_per_1000: 10
+
+    # Operators may build and use in every claim (they always manage them).
+    # true or false. Default: true.
+    ops_bypass: true
+
+    # A new claim allows players to hurt each other in it (when the server allows it at all).
+    # true or false. Default: false.
+    default_pvp: false
+
+    # Explosions break blocks in a new claim.
+    # true or false. Default: false.
+    default_explosions: false
+
+    # Fire spreads in a new claim.
+    # true or false. Default: false.
+    default_fire: false
+
+    # Monsters spawn in a new claim.
+    # true or false. Default: true.
+    default_monsters: true
+
   # Robots (0.40): mobile computers that move, dig, build and carry (docs/computers/robots.org).
   robots:
 

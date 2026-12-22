@@ -627,6 +627,9 @@ handle_dig(
 	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	if (old == LRG_VOXEL_AIR)
 		goto refuse;
+	/* someone else's claim (0.43) */
+	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD))
+		goto refuse;
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
 		gdouble need = craft_material_table_break_time(self->materials, old, tool);
@@ -758,6 +761,9 @@ handle_place(
 	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5) || !block_loaded(region, x, y, z) ||
 	    y < self->level->min_y || y > self->level->max_y)
 		goto refuse;
+	/* someone else's claim (0.43) */
+	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD))
+		goto refuse;
 	/* survival places what the hand holds */
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
@@ -863,6 +869,18 @@ handle_use_block(
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !block_loaded(region, x, y, z) ||
 	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5))
+		return;
+	/* a claim stake (0.43) marks a corner wherever it is used */
+	if (held != NULL && g_strcmp0(held->name, "claim_stake") == 0)
+	{
+		craft_claims_use_stake(self, s, x, z);
+		return;
+	}
+	/* in someone else's claim: a block with a window (a container, a
+	 * machine, a computer) needs the container role, anything else (farming,
+	 * beds, doors, wiring) a member's */
+	if (!craft_claims_check(self, s, x, y, z,
+	                        craft_region_block_entity_at(region, x, y, z) != NULL ? CRAFT_CLAIM_ACTION_USE : CRAFT_CLAIM_ACTION_BUILD))
 		return;
 	/* farming, beds and loot chests first (a loot chest becomes a chest) */
 	if (craft_nature_use_block(self, region, s, x, y, z, held))
@@ -1338,6 +1356,9 @@ use_bucket(
 			break;
 		id = lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2]);
 		fluid = craft_fluid_is_fluid(self, id);
+		/* a bucket in someone else's claim (0.43): neither poured nor scooped */
+		if ((fluid || id != LRG_VOXEL_AIR) && !craft_claims_check(self, s, c[0], c[1], c[2], CRAFT_CLAIM_ACTION_BUILD))
+			return TRUE;
 
 		/* a box block that holds fluid (0.36: a fence post in a pond): an
 		 * empty bucket scoops the fluid beside it, a full one pours into its
@@ -1447,6 +1468,10 @@ handle_attack(
 		craft_entity_get_size(target, &hw, &h);
 		if (!in_reach(s, pos[0], pos[1] + h / 2.0, pos[2], reach) || CRAFT_IS_ITEM_ENTITY(target))
 			return;
+		/* in someone else's claim (0.43) only monsters may be fought */
+		if (!(CRAFT_IS_MOB(target) && craft_mob_is_hostile(CRAFT_MOB(target))) &&
+		    !craft_claims_check(self, s, (gint)floor(pos[0]), (gint)floor(pos[1]), (gint)floor(pos[2]), CRAFT_CLAIM_ACTION_BUILD))
+			return;
 		/* the weapon's class, the swing's charge, its ability (0.41) */
 		craft_combat_melee(self, region, s, target, NULL);
 		/* knock it back, away from the player */
@@ -1468,6 +1493,10 @@ handle_attack(
 
 		if (o->id == id && o != s && in_reach(s, o->pos[0], o->pos[1] + 0.9, o->pos[2], reach))
 		{
+			/* a claim may forbid fighting (0.43): where either stands */
+			if (!craft_claims_flag(self, (gint)floor(o->pos[0]), (gint)floor(o->pos[2]), CRAFT_CLAIM_FLAG_PVP) ||
+			    !craft_claims_flag(self, (gint)floor(s->pos[0]), (gint)floor(s->pos[2]), CRAFT_CLAIM_FLAG_PVP))
+				return;
 			craft_combat_melee(self, region, s, NULL, o);
 			wear_held(self, s);
 			return;
@@ -1788,6 +1817,21 @@ craft_player_handle(
 					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e))
 						done = craft_trade_interact(self, region, s, e);
 				}
+				/* in someone else's claim (0.43): animals are a member's to touch,
+				 * vehicles a container user's; traders and robots decide for themselves */
+				if (!done)
+				{
+					CraftEntity *e = craft_region_find_entity(region, u);
+					gdouble at[3];
+
+					if (e != NULL && (CRAFT_IS_ANIMAL(e) || CRAFT_IS_VEHICLE(e)))
+					{
+						craft_entity_get_position(e, at);
+						if (!craft_claims_check(self, s, (gint)floor(at[0]), (gint)floor(at[1]), (gint)floor(at[2]),
+						                        CRAFT_IS_ANIMAL(e) ? CRAFT_CLAIM_ACTION_BUILD : CRAFT_CLAIM_ACTION_USE))
+							done = TRUE;
+					}
+				}
 				/* a farm animal (0.42): fed, leashed, sheared, milked */
 				if (!done)
 					done = craft_animals_interact(self, region, s, u);
@@ -1953,6 +1997,8 @@ craft_player_tick(
 		if (s->dig_done)
 			handle_dig(self, region, s, s->dig[0], s->dig[1], s->dig[2]);
 	}
+	/* time played (0.43: claim budgets), one tick's worth */
+	s->played += 1.0 / MAX(self->tick_rate, 1u);
 	if (!s->dead)
 	{
 		pick_up(self, region, s);

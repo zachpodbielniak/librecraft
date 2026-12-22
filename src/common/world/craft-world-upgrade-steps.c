@@ -909,6 +909,26 @@ upgrade_18_to_19(
 	return TRUE;
 }
 
+/*
+ * upgrade_19_to_20:
+ *
+ * Format 20 (0.42) adds animals.yaml (kept animals), a player's
+ * saturation, farmland's water, fertility and salt in its state (state 0,
+ * all older farmland, reads as dry, fertility 4, no salt) and sprinklers
+ * in blockdata/.  Nothing to convert.
+ */
+static gboolean
+upgrade_19_to_20(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -956,4 +976,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_17_to_18, NULL, NULL);
 	craft_world_upgrader_add_step(self, 18, "players wear armour; sentry turrets (nothing to convert)",
 	                              upgrade_18_to_19, NULL, NULL);
+	craft_world_upgrader_add_step(self, 19, "kept animals, saturation, farmland's water and fertility (nothing to convert)",
+	                              upgrade_19_to_20, NULL, NULL);
 }

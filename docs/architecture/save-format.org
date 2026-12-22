@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs architecture saves
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-21T20:30:00-0500
+#+updated: 2026-12-21T21:00:00-0500
 #+version: 0.6.0
 
 | Path | Content |
@@ -50,6 +50,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 17 | 0.39.0 | item stacks carry a data word (a floppy's, pocket computer's or computer's id): blockdata stacks are =a(qqqu)=, players' inventory entries and vehicles' cargo rows may have a fifth number (=data:=, or the fifth element); =disks/<id>/= holds floppies' files (=disks/<id>.label= their labels); older stacks load with data 0, so nothing to convert |
 | 18 | 0.40.0 | =robots.yaml= holds every robot: =kind=, =uid=, =owner=, =block=, =facing=, =battery= (Wh), =mode=, =computer= (its computer's id, files in =computers/<id>/=, modes in =.modes= there), =on=, =pairing=, =slots= (slot, item name, count, damage, data); a world without it has no robots; nothing to convert |
 | 19 | 0.41.0 | a player's file may hold =armour:= (what they wear: head, chest, legs, feet, off hand, as inventory rows); =blockdata/= may hold =sentry_turret= block entities (their =mode=) and the workshop machines (=processor=: inventory, =burn=); a gun stack's data word holds its loaded round, count and fouling; nothing to convert (a player without the key wears nothing) |
+| 20 | 0.42.0 | =animals.yaml= holds kept animals (=kind=, =pos=, =health=, =baby= and =rest= ticks, =sheared=, =wool=, a fence =post=); a player's file has =saturation:=; farmland's state holds its fertility (bits 0-2, stored so 0 reads 4), salt (bits 3-5) and water (bit 6); =blockdata/= may hold =sprinkler= block entities (=water=); nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

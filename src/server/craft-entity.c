@@ -604,6 +604,35 @@ craft_entity_physics(
 	/* in double: mobs far from the origin collide as exactly as near it */
 	lrg_voxel_world_move_aabb_d(craft_entity_tick_get_world(ctx), p->pos, p->half_width, p->height,
 	                            motion, step_height, &mv);
+	/* a fence (0.42) is too tall to step onto: a step that lands on one is
+	 * refused, so pens hold animals (and fences hold out monsters) */
+	if (step_height > 0.0 && mv.position[1] > p->pos[1] + 0.01 && mv.grounded)
+	{
+		LrgVoxelWorld *world = craft_entity_tick_get_world(ctx);
+		LrgVoxelBlockRegistry *reg = lrg_voxel_world_get_registry(world);
+		gint fy = (gint)floor(mv.position[1] - 0.05);
+		gint x0 = (gint)floor(mv.position[0] - p->half_width);
+		gint x1 = (gint)floor(mv.position[0] + p->half_width);
+		gint z0 = (gint)floor(mv.position[2] - p->half_width);
+		gint z1 = (gint)floor(mv.position[2] + p->half_width);
+		gint bx;
+		gint bz;
+
+		/* every cell under its feet, not only its middle: its edge may be the part on the post */
+		for (bx = x0; bx <= x1; bx++)
+			for (bz = z0; bz <= z1; bz++)
+			{
+				guint16 under = lrg_voxel_world_get_voxel(world, bx, fy, bz);
+				const gchar *name = (under != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(reg, under) : NULL;
+
+				if (name != NULL && (g_str_has_suffix(name, "_fence") || g_str_has_suffix(name, "_railing") ||
+				                     g_str_has_suffix(name, "_fence_gate")))
+				{
+					p->vel[0] = p->vel[2] = 0.0;
+					return;
+				}
+			}
+	}
 	if (fabs(mv.position[0] - p->pos[0]) > 1e-4 || fabs(mv.position[1] - p->pos[1]) > 1e-4 ||
 	    fabs(mv.position[2] - p->pos[2]) > 1e-4)
 		p->moved = TRUE;

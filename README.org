@@ -85,6 +85,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 | Computer peripherals: floppy disks and drives, monitor walls with colour and touch, speakers, radios with antenna masts, relays and gps, cable networks, pocket computers | done (0.39) |
 | Robots: programmable worker robots with a panel of modes and a debug screen; programs from their terminal, floppies, docks or the radio; docks that charge them | done (0.40) |
 | Combat and firearms: damage types and armour, melee classes, bows, eight guns, 29 rounds from cast lead to AP and HEI made in a workshop of nine machines (shot towers included), sentry turrets, armoured monsters | done (0.41) |
+| Farming and animals: six new crops, farmland with water, fertility and salt, sprinklers and greenhouses, cows, pigs, sheep and chickens that breed and follow food, leashes, a kitchen, food saturation, ethanol and biodiesel | done (0.42) |
 
 * Quick start
 :PROPERTIES:

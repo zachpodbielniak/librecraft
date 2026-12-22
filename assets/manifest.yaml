@@ -760,8 +760,66 @@ derived:
       sentry_turret: { preview: 01a29b26-3ff5-735f-b785-52fd5ad96f2c, refine: 01a29b2c-ba11-71fa-9bd1-f35a75f37813 }
     shipped: data/models/{scrap_golem,cinder_crawler,sentry_turret}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py; the golem is its walking clip with skin)
 
+  - name: block-tiles-farm-kitchen
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: [306077fa-7c05-4a02-bc9f-4e20a67201ba, 705d2ee4-d617-45b7-8f1b-4b646ddeebe0]
+    date: 2026-12-22
+    cost: 20 generations (10 per sheet)
+    prompt: >-
+      Square voxel block face textures, farm and kitchen blocks: pumpkin,
+      wet and salted farmland, wool, compost bin, sprinkler, greenhouse
+      heater, fermenter, still, oil press, smoker, electric stove, their
+      tops, a feeding trough (and spare farm tiles not yet used)
+    sources: assets/src/blocks/farm/tile_{8..15}.png, assets/src/blocks/kitchen/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 280-303 (0.42)
+
+  - name: block-tiles-crops
+    tool: "tools/craft-derive-textures.py (CROPS - corn, rapeseed, cotton, potato, berry bush, pumpkin; four stages each, cutout crosses)"
+    date: 2026-12-22
+    cost: 0
+    sources: assets/src/blocks/crops/tile_{0..15}.png, assets/src/blocks/farm/tile_{0..7}.png
+    shipped: data/textures/blocks.png tiles 256-279 (0.42)
+
+  - name: item-icons-farming
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack, per-item descriptions)
+    job: 77423685-6b34-476e-bd5a-b9d5ad78ba4d
+    date: 2026-12-22
+    cost: 10 generations
+    prompt: >-
+      inventory item icon for a voxel crafting game, side view, centered:
+      crops and seeds, dishes, cloth, compost, manure, fertiliser, lime,
+      eggs, meats, milk, cheese, shears, a leash, corn mash and the three
+      biofuel canisters
+    sources: assets/src/items/frame_{266..297}.png (candidates 0-31)
+    shipped: data/textures/items.png icons 266-297 (0.42)
+
+  - name: farm-sounds
+    tool: create_sound_effect
+    date: 2026-12-22
+    cost: 7 generations
+    items:
+      pig: 1d176a87-a7fa-48d4-9aab-e383d2d838a0
+      chicken: e6298936-4059-4a57-8f38-22d6320fce8d
+      sheep: eb887355-28cb-497d-837c-d0e864a562be
+      shears: b4f7cedb-31d6-4ab6-a185-ee18e1f8cee4
+      milk: 9bd8eb69-5a7d-4151-8221-c1918e0038ab
+      sprinkler: 9963a5b2-5c1f-4e3d-b912-e16eb3678d82
+      harvest: a1e16ac3-cdd5-4707-95e9-868ee8b0eaea
+    shipped: data/sounds/<name>.ogg (mono Vorbis q4 by ffmpeg)
+
+  - name: farm-animal-models
+    tool: text-to-3d (smart topology) -> refine; unrigged (they bob as they walk, as the cow)
+    model: meshy-t2.5, 3000 polygons (chicken 2500)
+    date: 2026-12-22
+    cost: 45 credits (3 previews 15, 3 refines 30)
+    items:
+      pig: { preview: 01a29b56-251c-74ac-9d8d-fe2126c8f29a, refine: 01a29b5e-9b0f-72c8-afdc-ed39d38a44b8 }
+      chicken: { preview: 01a29b56-2cfc-70d7-b12f-725c515b4249, refine: 01a29b5e-a279-7024-9f74-714daf7a158a }
+      sheep: { preview: 01a29b56-3457-7216-90ce-39303258cd2e, refine: 01a29b5e-af3c-761b-94b8-8d75ad7dddf1 }
+    shipped: data/models/{pig,chicken,sheep}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py)
+
 totals:
-  pixellab: 390 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, and 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects)
-  meshy: 395 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret)
-  derived: 0 (80 block tiles and 43 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41)
+  pixellab: 427 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, and 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects)
+  meshy: 440 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep)
+  derived: 0 (104 block tiles and 43 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

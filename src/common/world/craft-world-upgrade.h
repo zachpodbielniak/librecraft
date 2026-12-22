@@ -71,7 +71,7 @@ G_BEGIN_DECLS
  *    inventory by item name); a robot's computer keeps its files in
  *    computers/<id>/ like any computer (its modes in .modes there).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (19)
+#define CRAFT_WORLD_FORMAT_VERSION (20)
 
 /**
  * CraftWorldUpgradeContext:

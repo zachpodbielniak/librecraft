@@ -1,0 +1,138 @@
+#+title: Farming and animals
+#+description: Crops and how they grow, farmland's water, fertility and salt, sprinklers and greenhouses, fertiliser, animals and breeding, leashes, food and saturation, the kitchen, biofuels, and robots on the farm
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay farming
+#+created: 2026-12-21T21:00:00-0500
+#+updated: 2026-12-21T21:00:00-0500
+#+version: 0.42.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Farming and animals
+
+A farm since 0.42 is more than wheat: six new crops, fields that need water and get tired, animals you breed and keep, a kitchen, and fuel grown rather than drilled. It also feeds the rest of the game: manure makes saltpetre for gunpowder, cotton makes nitrocellulose, and ammonium nitrate comes from the chemical plant.
+
+[[file:../images/m35-fields.png]]
+
+* Crops
+:PROPERTIES:
+:CUSTOM_ID: crops
+:END:
+A hoe tills dirt or grass into farmland; a seed used on farmland plants it. Every crop has four stages and is ripe at the last. Broken ripe it gives its harvest, broken early its seed back. Crops live in =data/crops.yaml= (mods may add more).
+
+| Crop | Planted with | Ripe it gives | Grows | Uses |
+|------+--------------+---------------+-------+------|
+| wheat | wheat seeds | wheat, 1-3 seeds | quick (0.33) | bread, cows, compost |
+| corn | corn | 2-4 corn | 0.25 | food, chickens, pigs, ethanol (fermenter, still) |
+| rapeseed | rapeseed | 2-4 rapeseed | 0.28 | vegetable oil, biodiesel |
+| cotton | cotton seeds | 1-3 cotton, 1-2 seeds | 0.25 | cloth, leashes, nitrocellulose |
+| potatoes | a potato | 2-4 potatoes | 0.30, bears winter | baked potatoes, stew, pigs |
+| pumpkins | pumpkin seeds | a pumpkin, 1-2 seeds | slow (0.20) | pie, seeds for oil |
+| berry bush | berries (on grass or dirt) | 2-3 berries, picked by hand | 0.20 | food, pigs; it grows back |
+
+The number is a crop's chance of a stage on a random tick, before the season, the weather, water and its farmland scale it. A berry bush is not broken to harvest: use it when it is ripe (empty-handed or with anything) and it drops its berries and goes back to its third stage.
+
+*Where to find seeds:* wild tall grass sometimes drops wheat seeds, corn, rapeseed and cotton seeds; ferns drop potatoes, berries and pumpkin seeds; cabin loot chests hold potatoes, corn, pumpkin and cotton seeds.
+
+* Farmland
+:PROPERTIES:
+:CUSTOM_ID: farmland
+:END:
+Farmland keeps three things in its block (so nothing extra is saved):
+
+| | What changes it | What it does |
+|-+-----------------+--------------|
+| *water* | water within 4 blocks (level or one down), rain (not under glass), a sprinkler; it dries a while after | half again as fast; wet farmland is darker |
+| *fertility* 0-7 | tilled at 4; a ripe harvest takes 1 half the time; compost +2, manure +1, ammonium nitrate +4; resting (nothing planted) brings it back up to 4 | growth × 0.4 at 0 up to × 1.45 at 7 |
+| *salt* 0-7 | ammonium nitrate +2 a use; lime −3; resting takes 1 off now and then | growth −10 % a point; at 5 nothing grows and the ground turns pale |
+
+So the cheap way is manure and compost and rotating fields; the fast way is chemical fertiliser, which works until the salt catches up: lime it, or let it rest. Lime comes from burning sandstone in a furnace.
+
+* Seasons, greenhouses and sprinklers
+:PROPERTIES:
+:CUSTOM_ID: greenhouses
+:END:
+Crops follow the [[file:weather.org][seasons]]: rain helps, winter nearly stops them (potatoes bear it best). A *greenhouse* is any crop with glass overhead (within 8 blocks): through winter it keeps at least 60 % of its growth, and a lit *greenhouse heater* within 4 blocks (a 1.5 kW load at 200-250 V AC: [[file:power/index.org][Electricity]]) gives it a summer's.
+
+A *sprinkler* on a water pipe (a water pump feeds it) holds 1000 mB and every two seconds spends 50 mB wetting all farmland within 4 blocks around and up to two below it.
+
+* Animals
+:PROPERTIES:
+:CUSTOM_ID: animals
+:END:
+Cows, pigs, sheep and chickens wander the grasslands by day. Each eats some things; hold one and they follow you.
+
+| Animal | Eats | Gives |
+|--------+------+-------|
+| cow | wheat, corn | beef, leather; *milk* (a bucket on it) |
+| pig | potatoes, corn, berries | pork |
+| sheep | wheat | *wool* (shears; it grows back in 5 minutes), mutton |
+| chicken | wheat seeds, corn, cotton and pumpkin seeds | *eggs* (every 5-10 minutes), feathers, chicken |
+
+- *Breeding:* use its food on a grown animal: it is in love for 30 seconds. Two of a kind in love within 8 blocks walk together and a baby is born. Parents rest 5 minutes before the next.
+- *Babies* are half size, give nothing when killed, and grow up in 10 minutes; each feeding takes 2 minutes off.
+- *Leashes* (cloth): use one on an animal and it follows you, pulled along past 5 blocks; past 16 it snaps and the leash drops. Use the animal again to take it off. Use a fence post while animals are on your leash and they are tied to it: they stay within 4 blocks.
+- *Fences hold them:* animals and monsters cannot step up onto a fence or railing.
+- *Manure:* a kept animal drops manure every 7-15 minutes. It goes in the compost bin and the nitre bed (four manure and two wheat make four saltpetre).
+- *Kept animals are saved.* An animal you have fed, bred or leashed is kept: when nobody is near it is parked and saved in =animals.yaml=, and comes back when its area loads, tied to its post if it was. Wild animals despawn as they always have.
+
+* Food and saturation
+:PROPERTIES:
+:CUSTOM_ID: food
+:END:
+Every food has *food* (hunger points back) and *saturation* (how long it keeps hunger away). Hunger takes saturation first, one point each time; only when it runs out does food go down. Saturation is never more than your food.
+
+| Food | Food | Saturation |
+|------+------+------------|
+| berries, potato, corn, raw meat | 1-3 | ≤ 1.5 |
+| bread, baked potato, corn bread | 5 | 2.5-6 |
+| cooked chicken, cooked mutton | 6 | 7-9 |
+| cooked beef, cooked pork | 8 | 12 |
+| pumpkin pie | 8 | 5 |
+| vegetable stew | 9 | 11 |
+
+Stews give their bowl back, milk its bucket.
+
+* The kitchen and the barn
+:PROPERTIES:
+:CUSTOM_ID: kitchen
+:END:
+All are workshop machines (=data/processing.yaml=): inputs on the left, the output right; inserters feed them.
+
+| Machine | Power | Makes |
+|---------+-------+-------|
+| compost bin | none (60 s) | compost from manure with wheat or corn, seeds, berries or potatoes |
+| smoker | fuel | cooked meats, baked potatoes, fried eggs, twice as fast as a furnace |
+| electric stove | 2 kW, 200-250 V AC | vegetable stew, pumpkin pie, corn bread, cheese (from milk; the bucket goes into it), cooked pork, fried eggs |
+| fermenter | none (60 s) | corn mash from 4 corn (or 6 potatoes) |
+| still | 1.5 kW | ethanol from 2 corn mash |
+| oil press | 1 kW | vegetable oil from 8 rapeseed (or 16 pumpkin seeds) |
+| chemical reactor | 5 kW | biodiesel (2 vegetable oil + methanol → 2), ammonium nitrate (ammonia + nitric acid → 8), nitrocellulose from cotton (2 cotton + nitric acid → 8) |
+
+* Biofuels
+:PROPERTIES:
+:CUSTOM_ID: biofuels
+:END:
+| Fuel | From | Burns in | Energy |
+|------+------+----------+--------|
+| ethanol | corn (or potatoes): fermenter, then still | small generators, gas turbines, gasoline vehicles, furnaces (200 s) | 23.4 kJ/mB, two-thirds of gasoline |
+| biodiesel | rapeseed: oil press, then the reactor with methanol | diesel generators, diesel trucks, furnaces (380 s) | 35.7 kJ/mB, nearly diesel |
+
+A gasoline engine takes an ethanol canister where it takes gasoline; a diesel one takes biodiesel.
+
+* Robots on the farm
+:PROPERTIES:
+:CUSTOM_ID: robots
+:END:
+A worker robot farms hovering one block above the crop row: =robot.tillDown()= (a hoe as its tool) tills the ground under the cell below it, =robot.plantDown()= plants the selected seed there, =robot.harvestDown()= takes a ripe crop into its cargo (or picks a bush). The forms without =Down= work on the block in front. Each costs a dig's battery. See [[file:../computers/robots.org::#api][the robot API]].
+
+#+begin_src lua
+-- a harvest mode: walk a row, harvest what is ripe and replant it
+for i = 1, 16 do
+  if robot.harvestDown() then
+    robot.select(1)          -- seeds in slot 1
+    robot.plantDown()
+  end
+  robot.forward()
+end
+robot.turnLeft() robot.turnLeft()
+for i = 1, 16 do robot.forward() end
+#+end_src

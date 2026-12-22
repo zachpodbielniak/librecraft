@@ -51,6 +51,9 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "trader_deep",     "trader_deep.glb",     "trader_deep.glb",     1.8f, 0.9f, 0.0f },
 	/* robots (0.40): one model for now (a kind of robot is a spec, not a class) */
 	{ "robot",           "worker_robot.glb",    NULL,                  0.95f, 0.95f, 0.0f },
+	/* 0.41: the armoured two (the golem rigged; the crawler bobs as it scuttles) */
+	{ "scrap_golem",     "scrap_golem.glb",     "scrap_golem.glb",     2.4f, 1.3f, 0.0f },
+	{ "cinder_crawler",  "cinder_crawler.glb",  NULL,                  0.8f, 1.5f, 0.05f },
 };
 
 /*

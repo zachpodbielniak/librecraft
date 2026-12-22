@@ -124,7 +124,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (9)
+#define CRAFT_CLIENT_N_MOBS (11)
 
 typedef struct
 {
@@ -137,7 +137,7 @@ typedef struct
 } CraftClientMob;
 
 /* a machine drawn as a model instead of a cube (craft-client-machines.c) */
-#define CRAFT_CLIENT_N_MACHINES (5)
+#define CRAFT_CLIENT_N_MACHINES (6)
 
 typedef struct
 {
@@ -202,6 +202,9 @@ typedef enum
 	CRAFT_SOUND_COINS,
 	CRAFT_SOUND_CRAFTER,
 	CRAFT_SOUND_PLUG,
+	/* 0.41 */
+	CRAFT_SOUND_SCRAP_GOLEM,
+	CRAFT_SOUND_CINDER_CRAWLER,
 	CRAFT_N_SOUNDS
 } CraftSound;
 

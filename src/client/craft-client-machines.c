@@ -46,6 +46,8 @@ static const MachineArt machine_art[CRAFT_CLIENT_N_MACHINES] = {
 	{ "tank",                 "tank.glb",      0.0f, 1.00f, FALSE },
 	/* 0.33: a tripod work light, a little smaller than its block */
 	{ "work_light",           "work_light.glb", 0.0f, 0.85f, FALSE },
+	/* 0.41: the sentry turret on its mount */
+	{ "sentry_turret",        "sentry_turret.glb", 0.0f, 0.90f, FALSE },
 };
 
 /* blocks tracked for sounds only (their cube stays) */

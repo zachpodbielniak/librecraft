@@ -34,6 +34,7 @@ struct _CraftTurret
 	CraftItemRegistry *items;    /* (owned) */
 	gchar            *mode;      /* (owned) hostile, all or none */
 	guint64           ready;     /* region tick it may fire again */
+	guint64           last_shot; /* region tick of its last shot (its servo whirs on a new target) */
 	gdouble           aim[2];    /* a computer's aim: yaw, pitch (degrees) */
 	gboolean          fire_now;  /* a computer asked for one shot */
 	CraftPowerFlow    power;
@@ -260,8 +261,16 @@ craft_turret_tick(
 		self->firing = TRUE;
 		sound = g_strdup_printf("shot_%s", gdef != NULL ? gdef->name : "gun");
 		for (i = 0; i < ctx->region->sessions->len; i++)
-			craft_session_send(g_ptr_array_index(ctx->region->sessions, i),
-			                   craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", sound, muzzle[0], muzzle[1], muzzle[2], 1.0));
+		{
+			CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+			/* after a quiet while, it swings round first */
+			if (ctx->region->ticks > self->last_shot + 40)
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", "turret_servo",
+				                                              muzzle[0], muzzle[1], muzzle[2], 1.0));
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", sound, muzzle[0], muzzle[1], muzzle[2], 1.0));
+		}
+		self->last_shot = ctx->region->ticks;
 		craft_combat_noise(ctx, muzzle, spec->noise);
 		craft_block_entity_changed(entity);
 	}

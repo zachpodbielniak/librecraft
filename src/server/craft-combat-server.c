@@ -547,6 +547,11 @@ craft_projectile_tick(
 						self->vel[k] = -self->vel[k] * 0.6;
 				self->damage *= 0.5;
 				craft_entity_set_position(entity, prev[0] + 0.5, prev[1] + 0.5, prev[2] + 0.5);
+				/* heard by whoever is in the region */
+				for (k = 0; k < ctx->region->sessions->len; k++)
+					craft_session_send(g_ptr_array_index(ctx->region->sessions, k),
+					                   craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", "ricochet", prev[0] + 0.5,
+					                                           prev[1] + 0.5, prev[2] + 0.5, 0.9 + g_random_double() * 0.2));
 				return;
 			}
 		}

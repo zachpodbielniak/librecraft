@@ -60,7 +60,9 @@ static const gchar *const sound_files[CRAFT_N_SOUNDS] = {
 	"lava_splash", "oil_splash", "thunder_near", "thunder_far",
 	/* 0.38 */
 	"ash_wraith", "magma_brute", "breaker", "arc", "inserter",
-	"trader", "coins", "crafter", "plug"
+	"trader", "coins", "crafter", "plug",
+	/* 0.41 */
+	"scrap_golem", "cinder_crawler"
 };
 
 /* ambient loops placed at the nearest thing that makes them (0.38): a lit
@@ -1326,6 +1328,10 @@ update_mobs(
 			sound = CRAFT_SOUND_ASH_WRAITH;
 		else if (g_strcmp0(e->kind, "magma_brute") == 0)
 			sound = CRAFT_SOUND_MAGMA_BRUTE;
+		else if (g_strcmp0(e->kind, "scrap_golem") == 0)
+			sound = CRAFT_SOUND_SCRAP_GOLEM;
+		else if (g_strcmp0(e->kind, "cinder_crawler") == 0)
+			sound = CRAFT_SOUND_CINDER_CRAWLER;
 		else if (g_strcmp0(e->kind, "spider") == 0)
 			sound = CRAFT_SOUND_SPIDER;
 		else if (g_strcmp0(e->kind, "cow") == 0)

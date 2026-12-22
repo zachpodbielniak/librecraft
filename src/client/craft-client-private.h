@@ -746,6 +746,12 @@ void     craft_client_recipes_load_tracked (CraftClient *self);
 CraftPad    *craft_pad_new                 (LrgInput    *input,
                                             CraftConfig *config);
 void         craft_pad_free                (CraftPad    *self);
+void         craft_pad_set_steam           (CraftPad    *self,
+                                            LrgInputSteamController *steam);
+void         craft_pad_look                (CraftPad    *self,
+                                            gdouble     *yaw,
+                                            gdouble     *pitch);
+gboolean     craft_pad_has_gyro            (CraftPad    *self);
 void         craft_pad_set_role            (CraftPad    *self,
                                             CraftKey     key,
                                             const gchar *role);

@@ -2673,9 +2673,24 @@ craft_client_run(
 	craft_client_weather_init(self);
 	craft_client_vehicles_init(self);
 	craft_client_trains_init(self);
-	/* the first gamepad (0.51) */
+	/* the first gamepad (0.51); Valve's pads read from the kernel in front of
+	 * raylib's, so a Steam Controller's grips, trackpads and gyro work (0.53) */
 	if (craft_config_get_boolean(self->config, "client.controls.pad.enabled"))
-		self->pad = craft_pad_new(LRG_INPUT(lrg_input_gamepad_new()), self->config);
+	{
+		if (craft_config_get_boolean(self->config, "client.controls.pad.steam"))
+		{
+			g_autoptr(LrgInputMerge) merge = lrg_input_merge_new();
+			g_autoptr(LrgInput) steam = lrg_input_steam_controller_new();
+			g_autoptr(LrgInput) glfw = LRG_INPUT(lrg_input_gamepad_new());
+
+			lrg_input_merge_add(merge, steam);
+			lrg_input_merge_add(merge, glfw);
+			self->pad = craft_pad_new(LRG_INPUT(g_steal_pointer(&merge)), self->config);
+			craft_pad_set_steam(self->pad, LRG_INPUT_STEAM_CONTROLLER(steam));
+		}
+		else
+			self->pad = craft_pad_new(LRG_INPUT(lrg_input_gamepad_new()), self->config);
+	}
 	self->lights = lrg_light_set_new();
 	self->sky = lrg_sky_dome_new();
 	lrg_sky_dome_set_radius(self->sky, 3000.0f);

@@ -24,6 +24,19 @@
  * controls report as an Xbox pad through Steam Input, but are labelled as
  * the Deck's or the Frame's.  The Frame runs the game as a flat window on
  * the headset with its controllers; there is no stereo VR mode.
+ *
+ * Valve's pads (0.53): with the Steam client closed, libregnum's
+ * LrgInputSteamController reads the 2015 and 2026 Steam Controllers and
+ * the Deck's controls straight from the kernel's hid-steam driver.  It is
+ * merged in front of the ordinary gamepad source (craft_pad_set_steam()),
+ * so its pad is slot 0 and the 2026 pad is named as itself
+ * (steam-controller-2026).  Through it a role may also be a back grip
+ * (back-left-upper L4, back-right-upper R4, back-left-lower L5,
+ * back-right-lower R5), the quick access button or a trackpad click;
+ * the gyro aims (LrgGyroAim, held still by a ratchet button) and the right
+ * trackpad turns the view like a mouse.  Rumble goes through the pad's own
+ * node.  Under the Steam client the pad is Steam's virtual one and none of
+ * this applies.
  */
 
 #include "craft-client-private.h"
@@ -45,11 +58,27 @@ static const gchar *const pad_keys[CRAFT_N_KEYS] = {
 
 typedef struct
 {
-	gboolean bound;
-	gboolean axis;
-	gint     code;
-	gboolean positive;
+	gboolean             bound;
+	gboolean             axis;
+	gint                 code;
+	gboolean             positive;
+	LrgControllerControl extra;   /* a Valve pad's own control (a grip, quick access, a pad click), read from the steam source; UNKNOWN otherwise */
 } PadBinding;
+
+/* the roles only Valve's pads have, read through the steam source */
+static const struct
+{
+	const gchar          *role;
+	LrgControllerControl  control;
+} extra_roles[] = {
+	{ "back-left-upper", LRG_CONTROLLER_CONTROL_BACK_LEFT_UPPER },
+	{ "back-right-upper", LRG_CONTROLLER_CONTROL_BACK_RIGHT_UPPER },
+	{ "back-left-lower", LRG_CONTROLLER_CONTROL_BACK_LEFT_LOWER },
+	{ "back-right-lower", LRG_CONTROLLER_CONTROL_BACK_RIGHT_LOWER },
+	{ "quick-access", LRG_CONTROLLER_CONTROL_QUICK_ACCESS },
+	{ "left-trackpad-click", LRG_CONTROLLER_CONTROL_LEFT_TRACKPAD_CLICK },
+	{ "right-trackpad-click", LRG_CONTROLLER_CONTROL_RIGHT_TRACKPAD_CLICK }
+};
 
 struct _CraftPad
 {
@@ -65,7 +94,29 @@ struct _CraftPad
 	gchar                *preset;     /* auto, deck, frame, none */
 	gdouble               deadzone;
 	gboolean              connected;
+	/* Valve's pads (0.53) */
+	LrgInputSteamController *steam;   /* (owned) (nullable) the hid-steam source, also a part of input */
+	LrgGyroAim           *gyro;       /* (owned) */
+	gchar                *gyro_mode;  /* always, off, touch */
+	gchar                *ratchet_role;
+	PadBinding            ratchet;
+	PadBinding            quick;      /* a second way to the recipe book */
+	gchar                *quick_role;
+	gdouble               trackpad_speed;
+	gboolean              pad_was_touched;
+	gfloat                pad_last[2];
+	gdouble               look[2];    /* degrees of yaw (right) and pitch (up) from the gyro and trackpad since the last craft_pad_look() */
 };
+
+static gboolean binding_down (CraftPad *self, const PadBinding *b);
+
+/* whether slot 0 is a pad of the steam source (it comes first in the merge) */
+static gboolean
+steam_pad(
+	CraftPad *self
+){
+	return self->steam != NULL && lrg_input_steam_controller_get_pad_count(self->steam) > 0;
+}
 
 static void
 resolve(
@@ -73,10 +124,22 @@ resolve(
 	const gchar *role,
 	PadBinding  *out
 ){
+	guint i;
+
 	memset(out, 0, sizeof(*out));
 	if (role == NULL || *role == '\0')
 		return;
 	out->bound = lrg_controller_preset_lookup(self->family, role, &out->axis, &out->code, &out->positive);
+	if (out->bound)
+		return;
+	/* a grip, quick access or a pad click: only where the pad has it (and we read it) */
+	for (i = 0; i < G_N_ELEMENTS(extra_roles); i++)
+		if (g_strcmp0(extra_roles[i].role, role) == 0 && steam_pad(self) &&
+		    lrg_controller_has_control(self->family, extra_roles[i].control))
+		{
+			out->bound = TRUE;
+			out->extra = extra_roles[i].control;
+		}
 }
 
 /* every binding again, for the family the pad (or the host) is now */
@@ -91,6 +154,8 @@ rebind(
 	resolve(self, "page-previous", &self->hot_prev);
 	resolve(self, "page-next", &self->hot_next);
 	resolve(self, "menu", &self->menu);
+	resolve(self, self->ratchet_role, &self->ratchet);
+	resolve(self, self->quick_role, &self->quick);
 }
 
 /* the family to label and bind with: a Deck's or Frame's own controls are theirs */
@@ -136,9 +201,51 @@ craft_pad_new(
 	for (i = 0; i < CRAFT_N_KEYS; i++)
 		if (pad_keys[i] != NULL)
 			self->roles[i] = (config != NULL) ? craft_config_get_string(config, pad_keys[i]) : NULL;
+	/* the gyro and trackpad of Valve's pads (0.53) */
+	self->gyro = lrg_gyro_aim_new();
+	self->gyro_mode = (config != NULL) ? craft_config_get_string(config, "client.controls.pad.gyro") : g_strdup("always");
+	self->ratchet_role = (config != NULL) ? craft_config_get_string(config, "client.controls.pad.gyro_ratchet") : g_strdup("back-right-upper");
+	self->quick_role = (config != NULL) ? craft_config_get_string(config, "client.controls.pad.quick") : g_strdup("quick-access");
+	self->trackpad_speed = (config != NULL) ? craft_config_get_double(config, "client.controls.pad.trackpad_speed") : 180.0;
+	if (config != NULL)
+	{
+		g_autofree gchar *space = craft_config_get_string(config, "client.controls.pad.gyro_space");
+
+		lrg_gyro_aim_set_sensitivity(self->gyro, (gfloat)craft_config_get_double(config, "client.controls.pad.gyro_sensitivity"));
+		lrg_gyro_aim_set_space(self->gyro, g_strcmp0(space, "local") == 0 ? LRG_GYRO_AIM_SPACE_LOCAL : LRG_GYRO_AIM_SPACE_PLAYER);
+		lrg_gyro_aim_set_invert(self->gyro, FALSE, craft_config_get_boolean(config, "client.controls.pad.gyro_invert_y"));
+	}
+	else
+	{
+		lrg_gyro_aim_set_sensitivity(self->gyro, 2.0f);
+		lrg_gyro_aim_set_space(self->gyro, LRG_GYRO_AIM_SPACE_PLAYER);
+	}
 	self->family = LRG_CONTROLLER_FAMILY_UNKNOWN;
 	rebind(self);
 	return self;
+}
+
+/**
+ * craft_pad_set_steam: (skip)
+ * @self: a pad
+ * @steam: (nullable): the hid-steam source, already a part of the pad's
+ *   input (an LrgInputMerge, in front of the gamepad source)
+ *
+ * Gives the pad Valve's pads' own controls: grips, quick access, trackpad
+ * clicks, the gyro, the right trackpad as a mouse, and their rumble.  The
+ * pad polls it once a frame (craft_pad_poll()).
+ */
+void
+craft_pad_set_steam(
+	CraftPad                *self,
+	LrgInputSteamController *steam
+){
+	g_return_if_fail(self != NULL);
+	g_clear_object(&self->steam);
+	if (steam != NULL)
+		self->steam = g_object_ref(steam);
+	lrg_gyro_aim_reset(self->gyro);
+	rebind(self);
 }
 
 /**
@@ -157,10 +264,15 @@ craft_pad_free(
 		lrg_controller_rumble_stop(self->rumble);
 	g_clear_object(&self->rumble);
 	g_clear_object(&self->monitor);
+	g_clear_object(&self->steam);
 	g_clear_object(&self->input);
+	g_clear_object(&self->gyro);
 	for (i = 0; i < CRAFT_N_KEYS; i++)
 		g_free(self->roles[i]);
 	g_free(self->preset);
+	g_free(self->gyro_mode);
+	g_free(self->ratchet_role);
+	g_free(self->quick_role);
 	g_free(self);
 }
 
@@ -184,9 +296,100 @@ craft_pad_set_role(
 	resolve(self, role, &self->bind[key]);
 }
 
+/* the gyro and the right trackpad turn the view (Valve's pads): adds to look[] */
+static void
+steam_look(
+	CraftPad *self
+){
+	gfloat x;
+	gfloat y;
+	gboolean touched = FALSE;
+	gboolean clicked;
+
+	if (!steam_pad(self))
+		return;
+	/* the right trackpad like a mouse: the thumb's movement since the last frame (the 2015
+	 * pad's right trackpad is its right stick already, so only the Deck's and the 2026 pad's) */
+	if (self->family != LRG_CONTROLLER_FAMILY_STEAM_CONTROLLER &&
+	    lrg_input_steam_controller_get_trackpad(self->steam, 0, LRG_CONTROLLER_CONTROL_RIGHT_TRACKPAD, &x, &y, &touched, &clicked) &&
+	    touched && isfinite(x) && isfinite(y))
+	{
+		if (self->pad_was_touched)
+		{
+			/* the whole pad is 2 wide: a full swipe turns trackpad_speed degrees */
+			self->look[0] += (x - self->pad_last[0]) * 0.5 * self->trackpad_speed;
+			self->look[1] -= (y - self->pad_last[1]) * 0.5 * self->trackpad_speed;
+		}
+		self->pad_last[0] = x;
+		self->pad_last[1] = y;
+	}
+	self->pad_was_touched = touched;
+	/* the gyro: always, or only with a thumb on the right trackpad; the ratchet holds it */
+	if (g_strcmp0(self->gyro_mode, "off") != 0 && (g_strcmp0(self->gyro_mode, "touch") != 0 || touched))
+	{
+		LrgControllerMotion m;
+		gfloat yaw = 0.0f;
+		gfloat pitch = 0.0f;
+
+		if (lrg_input_steam_controller_get_motion(self->steam, 0, &m))
+		{
+			lrg_gyro_aim_update(self->gyro, &m, binding_down(self, &self->ratchet), &yaw, &pitch);
+			if (isfinite(yaw) && isfinite(pitch))
+			{
+				self->look[0] += yaw;
+				self->look[1] += pitch;
+			}
+		}
+	}
+	else
+		lrg_gyro_aim_reset(self->gyro);
+}
+
+/**
+ * craft_pad_look: (skip)
+ * @self: (nullable): a pad
+ * @yaw: (out): degrees to turn right since the last call
+ * @pitch: (out): degrees to look up
+ *
+ * What the gyro and the right trackpad of a Valve pad turned the view
+ * (0.53); nothing on other pads.  Taking it clears it.
+ */
+void
+craft_pad_look(
+	CraftPad *self,
+	gdouble  *yaw,
+	gdouble  *pitch
+){
+	*yaw = 0.0;
+	*pitch = 0.0;
+	if (self == NULL)
+		return;
+	if (self->connected)
+	{
+		*yaw = CLAMP(self->look[0], -90.0, 90.0);
+		*pitch = CLAMP(self->look[1], -90.0, 90.0);
+	}
+	self->look[0] = 0.0;
+	self->look[1] = 0.0;
+}
+
+/**
+ * craft_pad_has_gyro: (skip)
+ * @self: (nullable): a pad
+ *
+ * Returns: whether the pad's gyro can be read (a Valve pad whose motion
+ *   sensors node is readable)
+ */
+gboolean
+craft_pad_has_gyro(
+	CraftPad *self
+){
+	return craft_pad_connected(self) && steam_pad(self) && lrg_input_steam_controller_has_motion(self->steam, 0);
+}
+
 /**
  * craft_pad_poll: (skip)
- * @self: a pad
+ * @self: (nullable): a pad
  *
  * Reads the input once a frame (the caller polls a mock itself).
  *
@@ -198,17 +401,30 @@ craft_pad_poll(
 ){
 	LrgControllerFamily f;
 	gboolean connected;
+	gboolean changed = FALSE;
 
+	/* gamepads switched off (client.controls.pad.enabled): no pad at all */
+	if (self == NULL)
+		return FALSE;
+	/* the steam source reads its event nodes when polled; the gamepad source reads raylib's state */
+	if (self->steam != NULL)
+		lrg_input_poll(LRG_INPUT(self->steam));
 	lrg_controller_monitor_poll(self->monitor);
 	connected = lrg_controller_monitor_is_connected(self->monitor);
 	f = connected ? effective_family(self) : LRG_CONTROLLER_FAMILY_UNKNOWN;
-	if (f == self->family && connected == self->connected)
-		return FALSE;
-	self->family = f;
-	self->connected = connected;
-	g_clear_object(&self->rumble);
-	rebind(self);
-	return TRUE;
+	if (f != self->family || connected != self->connected)
+	{
+		self->family = f;
+		self->connected = connected;
+		g_clear_object(&self->rumble);
+		lrg_gyro_aim_reset(self->gyro);
+		self->pad_was_touched = FALSE;
+		rebind(self);
+		changed = TRUE;
+	}
+	if (self->connected)
+		steam_look(self);
+	return changed;
 }
 
 /**
@@ -244,6 +460,8 @@ binding_down(
 ){
 	if (!b->bound)
 		return FALSE;
+	if (b->extra != LRG_CONTROLLER_CONTROL_UNKNOWN)
+		return self->steam != NULL && lrg_input_steam_controller_is_control_down(self->steam, 0, b->extra);
 	if (b->axis)
 	{
 		gfloat v = lrg_input_get_gamepad_axis(self->input, 0, (GrlGamepadAxis)b->code);
@@ -260,6 +478,8 @@ binding_pressed(
 ){
 	if (!b->bound || b->axis)
 		return FALSE;
+	if (b->extra != LRG_CONTROLLER_CONTROL_UNKNOWN)
+		return self->steam != NULL && lrg_input_steam_controller_is_control_pressed(self->steam, 0, b->extra);
 	return lrg_input_is_gamepad_button_pressed(self->input, 0, (GrlGamepadButton)b->code);
 }
 
@@ -304,6 +524,9 @@ craft_pad_pressed(
 ){
 	if (!craft_pad_connected(self) || (guint)key >= CRAFT_N_KEYS)
 		return FALSE;
+	/* (0.53) a Valve pad's quick access button opens the recipe book as well */
+	if (key == CRAFT_KEY_RECIPE_BOOK && binding_pressed(self, &self->quick))
+		return TRUE;
 	return binding_pressed(self, &self->bind[key]);
 }
 
@@ -394,6 +617,8 @@ craft_pad_glyph(
 	b = &self->bind[key];
 	if (!b->bound)
 		return NULL;
+	if (b->extra != LRG_CONTROLLER_CONTROL_UNKNOWN)
+		return lrg_controller_get_glyph(self->family, b->extra);
 	return b->axis ? lrg_controller_get_axis_glyph(self->family, (GrlGamepadAxis)b->code)
 	               : lrg_controller_get_button_glyph(self->family, (GrlGamepadButton)b->code);
 }
@@ -419,6 +644,12 @@ craft_pad_rumble(
 
 	if (!craft_pad_connected(self))
 		return;
+	/* a Valve pad through its own node (the 2015 pad has none in the kernel: quietly nothing) */
+	if (steam_pad(self))
+	{
+		lrg_input_steam_controller_rumble(self->steam, 0, CLAMP(strong, 0.0, 1.0), CLAMP(weak, 0.0, 1.0), MIN(ms, 65535u), NULL);
+		return;
+	}
 	if (self->rumble == NULL)
 	{
 		name = lrg_input_get_gamepad_name(self->input, 0);
@@ -458,6 +689,16 @@ craft_pad_describe(
 
 		if (g != NULL)
 			g_string_append_printf(out, "%s %s %s", i > 0 ? "," : "", g, shown[i].what);
+	}
+	/* (0.53) Valve's pads read from the kernel: the gyro, or why not; lizard mode */
+	if (steam_pad(self))
+	{
+		if (lrg_input_steam_controller_has_motion(self->steam, 0) && g_strcmp0(self->gyro_mode, "off") != 0)
+			g_string_append(out, "; gyro aims");
+		else if (self->family != LRG_CONTROLLER_FAMILY_STEAM_CONTROLLER && g_strcmp0(self->gyro_mode, "off") != 0)
+			g_string_append(out, "; no gyro (its motion sensors are not readable: see the controllers docs)");
+		if (self->family != LRG_CONTROLLER_FAMILY_STEAM_CONTROLLER)
+			g_string_append(out, ". If it moves the mouse instead, hold its menu button for a moment");
 	}
 	return g_string_free(out, FALSE);
 }

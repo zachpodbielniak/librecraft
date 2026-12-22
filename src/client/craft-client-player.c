@@ -902,6 +902,7 @@ craft_client_update_player(
 	gdouble   dt
 ){
 	gint64 now = g_get_monotonic_time();
+	gdouble pad_turn[2];
 
 	/*
 	 * A paused single-player world stops here too: the player neither
@@ -933,6 +934,9 @@ craft_client_update_player(
 		self->pitch = CLAMP(self->pitch, -89.9, 89.9);
 		self->yaw = fmod(self->yaw + 360.0, 360.0);
 	}
+	/* (0.53) what a Valve pad's gyro and right trackpad turned since the last
+	 * frame: taken every frame, so a menu left open does not store up a jump */
+	craft_pad_look(self->pad, &pad_turn[0], &pad_turn[1]);
 	/* (0.51) the right stick looks, faster the further it is pushed */
 	if (craft_pad_connected(self->pad) && !self->paused && !self->chat_open && !self->inventory_open && !self->research_open &&
 	    !self->view_forced)
@@ -946,6 +950,9 @@ craft_client_update_player(
 		/* a gentle curve: fine aim near the middle, quick turns at the edge */
 		self->yaw -= rx * fabs(rx) * speed * MIN(dt, 0.1);
 		self->pitch += (invert ? ry * fabs(ry) : -ry * fabs(ry)) * speed * MIN(dt, 0.1);
+		/* (0.53) a Valve pad's gyro and right trackpad: degrees, as they moved */
+		self->yaw -= pad_turn[0];
+		self->pitch += pad_turn[1];
 		self->pitch = CLAMP(self->pitch, -89.9, 89.9);
 		self->yaw = fmod(self->yaw + 360.0, 360.0);
 	}

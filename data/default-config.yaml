@@ -274,7 +274,7 @@ client:
       # Default: "H".
       horn: "H"
 
-    # Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; empty: none). See docs/gameplay/controllers.org.
+    # Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; on Valve's pads also back-left-upper, back-right-upper, back-left-lower, back-right-lower (the grips: L4 R4 L5 R5), quick-access, left-trackpad-click and right-trackpad-click (0.53); empty: none). See docs/gameplay/controllers.org.
     pad:
 
       # Read the first gamepad.
@@ -301,6 +301,34 @@ client:
       # true or false. Default: true.
       rumble: true
 
+      # Read Valve's pads (the 2015 and 2026 Steam Controllers, the Steam Deck's controls) straight from the kernel's hid-steam driver, without the Steam client: their back grips, quick access button, trackpads, gyro and rumble (0.53). Under the Steam client the pad is Steam's virtual one instead.
+      # true or false. Default: true.
+      steam: true
+
+      # Aim with the pad's gyro where it has one (the 2026 Steam Controller, the Steam Deck): always, off, or touch (only while a thumb is on the right trackpad) (0.53).
+      # Default: "always".
+      gyro: "always"
+
+      # View degrees per degree the pad turns (1: the view turns as far as the pad; 2-4 for a screen across the room).
+      # Range 0.1 to 10. Default: 2.
+      gyro_sensitivity: 2
+
+      # player: turning left turns the view left however the pad is tilted (by gravity); local: around the pad's own axes.
+      # Default: "player".
+      gyro_space: "player"
+
+      # Hold this button to stop the gyro while you re-centre the pad, like lifting a mouse (a role, as above; empty: none).
+      # Default: "back-right-upper".
+      gyro_ratchet: "back-right-upper"
+
+      # Tilt the pad up to look down.
+      # true or false. Default: false.
+      gyro_invert_y: false
+
+      # Degrees the view turns for a swipe across the whole right trackpad (Steam Deck, 2026 Steam Controller), like a mouse.
+      # Range 10 to 720. Default: 180.
+      trackpad_speed: 180
+
       # Jump.
       # Default: "face-south".
       jump: "face-south"
@@ -321,9 +349,9 @@ client:
       # Default: "trigger-left".
       use: "trigger-left"
 
-      # Creative: pick the block aimed at (none by default).
-      # Default: "".
-      pick_block: ""
+      # Creative: pick the block aimed at (a Valve pad's L4 grip; none on pads without grips).
+      # Default: "back-left-upper".
+      pick_block: "back-left-upper"
 
       # The inventory.
       # Default: "face-north".
@@ -356,6 +384,10 @@ client:
       # The recipe tracker's sidebar.
       # Default: "view".
       tracker: "view"
+
+      # Valve's pads: the quick access (...) button opens the recipe book too (0.53).
+      # Default: "quick-access".
+      quick: "quick-access"
 
       # Driving a train: change direction.
       # Default: "face-west".

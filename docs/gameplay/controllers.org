@@ -1,10 +1,10 @@
 #+title: Gamepads, the Steam Deck and the Steam Frame
-#+description: Playing with a controller: every family libregnum knows, the default buttons, the sticks, rebinding, rumble, the Steam Deck and Steam Frame presets, and what a pad cannot do yet
+#+description: Playing with a controller: every family libregnum knows, the default buttons, the sticks, rebinding, rumble, the Steam Deck and Steam Frame presets, the 2015 and 2026 Steam Controllers (grips, quick access, trackpads, gyro aim) without the Steam client, and what a pad cannot do yet
 #+categories: librecraft docs gameplay controls
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T17:00:00-0500
-#+updated: 2026-12-22T17:00:00-0500
-#+version: 0.51.0
+#+updated: 2026-12-22T18:00:00-0500
+#+version: 0.53.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Gamepads
 
@@ -14,7 +14,7 @@ Plug in (or pair) a controller and play: the game finds it, says in the chat wha
 :PROPERTIES:
 :CUSTOM_ID: families
 :END:
-Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2), DualShock 4, DualSense and DualSense Edge, Switch Pro (and Joy-Con pairs), Valve's Steam Controller, the Steam Deck's own controls and the Steam Frame's controllers; anything else works as a generic (Xbox-style) pad.  Buttons are bound by *position*, so the bottom face button always jumps; the chat and the train dashboard name it as the controller does (A, Cross, or on a Switch Pro B).
+Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2), DualShock 4, DualSense and DualSense Edge, Switch Pro (and Joy-Con pairs), Valve's Steam Controller (the 2015 pad and the 2026 one, each named as itself), the Steam Deck's own controls and the Steam Frame's controllers; anything else works as a generic (Xbox-style) pad.  Buttons are bound by *position*, so the bottom face button always jumps; the chat and the train dashboard name it as the controller does (A, Cross, or on a Switch Pro B).
 
 * Default buttons
 :PROPERTIES:
@@ -36,6 +36,11 @@ Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2)
 | d-pad up, down, left, right | chat, drop, the tech tree, the recipe book | | |
 | view | the recipe tracker | View | Create |
 | menu | pause | Menu | Options |
+| upper left grip | pick block (creative) | L4 on Valve's pads | |
+| upper right grip (held) | hold the gyro still while you re-centre the pad | R4 on Valve's pads | |
+| quick access (...) | the recipe book | on the Deck and the 2026 pad | |
+| right trackpad | look, like a mouse | the Deck and the 2026 pad | |
+| gyro | look, by turning the pad | the Deck and the 2026 pad | |
 
 Driving a train, the throttle is forward and back on the left stick.
 
@@ -47,6 +52,7 @@ Under =client.controls.pad= (see [[file:../configuration/options.org][options]])
 - =enabled=, =look_speed= (degrees a second, 160), =deadzone= (0.15), =invert_y=, =rumble=;
 - one row per action (=jump=, =sneak=, =sprint=, =attack=, =use=, =pick_block=, =inventory=, =drop=, =chat=, =reload=, =zoom=, =research=, =recipe_book=, =tracker=, =train_reverse=, =horn=), each a *role*: =face-south=, =face-east=, =face-west=, =face-north=, =trigger-left=, =trigger-right=, =page-previous=, =page-next=, =stick-left-click=, =stick-right-click=, =dpad-up=, =dpad-down=, =dpad-left=, =dpad-right=, =view=, =menu=, or empty for none.
 - =preset=: =auto=, =deck=, =frame= or =none= (below).
+- Valve's pads (0.53): =steam= (read them from the kernel, on by default), =gyro= (=always=, =off=, or =touch=: only with a thumb on the right trackpad), =gyro_sensitivity= (2: view degrees per degree the pad turns), =gyro_space= (=player= or =local=), =gyro_ratchet= (the role held to stop the gyro, =back-right-upper=), =gyro_invert_y=, =trackpad_speed= (180: degrees for a swipe across the right trackpad), =quick= (a second way to the recipe book, =quick-access=).  On those pads an action's role may also be =back-left-upper= (L4), =back-right-upper= (R4), =back-left-lower= (L5), =back-right-lower= (R5), =quick-access=, =left-trackpad-click= or =right-trackpad-click=; on a pad without that control the action is unbound.
 
 * Rumble
 :PROPERTIES:
@@ -60,10 +66,44 @@ The pad shakes when you are hurt (by how hard), when an explosion goes off near 
 :END:
 Through Steam Input the Deck's and the Frame's own controls look like an Xbox pad.  With =preset= =auto= the game knows the machine and names the buttons as the Deck or the Frame does; =deck= or =frame= forces it.  The Deck's trackpads act as the mouse through Steam Input (menus, the computer terminal).  On the Steam Frame the game runs as a flat window on the headset with the Frame's controllers: there is no stereo VR mode (libregnum has no OpenXR).
 
+* Steam Controllers (2015 and 2026) without Steam
+:PROPERTIES:
+:CUSTOM_ID: steam-controller
+:END:
+With the Steam client closed, the game reads Valve's pads straight from the Linux kernel's =hid-steam= driver (libregnum's =LrgInputSteamController=), in front of the ordinary gamepad source.  That gives what the ordinary source cannot see:
+
+| Pad | USB ids (28de:) | Kernel | Grips | Quick access | Trackpads | Gyro | Rumble |
+|-----+-----------------+--------+-------+--------------+-----------+------+--------|
+| Steam Controller (2015), wired / dongle | 1102 / 1142 | any recent | L4, R4 | no | the right one is its right stick | no | no (not in the kernel) |
+| Steam Deck's controls | 1205 | 6.x | L4 R4 L5 R5 | yes | both | yes | yes |
+| Steam Controller (2026): wired, Bluetooth, puck, Steam Machine | 1302–1305 | 7.3 or newer | L4 R4 L5 R5 | yes | both | yes | yes |
+
+- *Names*: the 2026 pad is its own family (=steam-controller-2026=), so the HUD and the chat name its buttons as it prints them (R2, L4, ...); the 2015 pad keeps its own.
+- *The right trackpad* (Deck, 2026 pad) turns the view like a mouse: slide a thumb across it.  Lifting the thumb and putting it down elsewhere does not jump.
+- *The gyro* (Deck, 2026 pad) aims by turning the pad, with a small dead band for steady hands.  Hold R4 to keep the view still while you bring the pad back to the middle, as you would lift a mouse.  =gyro= =touch= aims only while a thumb is on the right trackpad; =off= switches it off.
+- *Lizard mode*: the Deck and the 2026 pad start as a mouse and keyboard.  Hold the menu (☰) button for about half a second to switch the pad to a gamepad (or load =hid_steam= with =lizard_mode=0=).  The chat says so when the pad appears.
+- *Under the Steam client* the pad belongs to Steam: the game sees Steam's virtual Xbox pad (sticks and buttons as Steam's configuration maps them) and none of the above.
+
+When the pad connects, the chat lists its main buttons and whether the gyro works.
+
+** Permissions for the gyro
+The pad's buttons need nothing: logged-in users may read gamepads.  The gyro is a separate "Motion Sensors" device that no stock rule opens to the user, so without this udev rule the pad works but has no gyro (the chat says so):
+
+#+begin_src conf
+# /etc/udev/rules.d/70-lrg-steam-motion.rules
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_ACCELEROMETER}=="1", ATTRS{id/vendor}=="28de", TAG+="uaccess"
+#+end_src
+
+Then =udevadm control --reload=, =udevadm trigger --subsystem-match=input=, and replug the pad.  On Immutablue, ship the rule in the image build so it survives upgrades.
+
 * Not yet
 :PROPERTIES:
 :CUSTOM_ID: later
 :END:
+- The left trackpad and the trackpad clicks have no default use (bind them to any action).
+- The 2026 pad's haptics beyond plain rumble (per-trackpad pulses) need Steam Input.
+- Gyro and trackpad look are not read from Steam's virtual pad (under the Steam client); libregnum's =LrgSteamInput= could, in a build with Steamworks.
+- None of this has been tried on a physical 2026 pad yet: the gyro's directions follow the kernel's convention, and =gyro_invert_y= flips the pitch if a pad disagrees.
 - Menus, windows and the recipe book are worked with the mouse (or a trackpad); there is no d-pad focus on them yet.
 - There is no on-screen keyboard: chat, signs and the computer terminal need a keyboard.
 - There is no controls screen in the game: bindings are set in the configuration file.
@@ -74,4 +114,5 @@ Through Steam Input the Deck's and the Frame's own controls look like an Xbox pa
 :CUSTOM_ID: internals
 :END:
 - =src/client/craft-client-pad.c=: the first gamepad.  An =LrgControllerMonitor= finds its family; each action's role resolves through =lrg_controller_preset_lookup()= to the family's button or stick direction; =craft_client_key_down()= and =craft_client_key_pressed()= (every action the keyboard drives) are true for the pad's button too, so nothing else in the client needed to change for buttons.  Sticks, the hotbar bumpers and the menu button are read beside them.  Names come from =lrg_controller_get_button_glyph()=.
-- Tests: =tests/client/test-pad.c= drives an =LrgInputMock=: no pad; an Xbox Series pad (A jumps, the triggers attack, its description); a DualSense (the same positions, its own names); a Switch Pro (the bottom button jumps and is called B); the sticks and the dead zone; rebinding from the configuration and at run time, the bumpers, the menu button; the Deck and Frame presets; unplugging.
+- Valve's pads (0.53): =src/client/craft-client.c= builds an =LrgInputMerge= of =LrgInputSteamController= (first) and the gamepad source; =craft_pad_set_steam()= gives the pad the steam source, which it polls each frame.  Roles that are not presets but one of Valve's controls resolve to that =LrgControllerControl= when the family has it (=lrg_controller_has_control()=) and are read with =lrg_input_steam_controller_is_control_down()= / =_pressed()=, named with =lrg_controller_get_glyph()=.  =craft_pad_look()= hands the player code the degrees the gyro (=LrgGyroAim=) and the right trackpad turned since the last frame; it is taken every frame, so a menu left open does not store up a jump.  Rumble uses =lrg_input_steam_controller_rumble()= on the pad's own node.
+- Tests: =tests/client/test-pad.c= drives an =LrgInputMock=: no pad; an Xbox Series pad (A jumps, the triggers attack, its description); a DualSense (the same positions, its own names); a Switch Pro (the bottom button jumps and is called B); the sticks and the dead zone; rebinding from the configuration and at run time, the bumpers, the menu button; the Deck and Frame presets; unplugging.  For Valve's pads it builds a fake sysfs tree and event nodes (files of =struct input_event=): a 2026 pad (its family and toast, A, the L4 grip, quick access, a lower grip rebound, rumble failing quietly), its right trackpad and gyro turning the view, the R4 ratchet and =gyro= =off=; a 2015 pad (upper grips, no gyro, no lizard-mode hint); and grips unbound on an Xbox pad.

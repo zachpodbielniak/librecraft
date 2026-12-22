@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.52.0
+#+version: 0.53.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -110,7 +110,7 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 
 *** =client.controls.pad=
 
-Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; empty: none). See docs/gameplay/controllers.org.
+Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; on Valve's pads also back-left-upper, back-right-upper, back-left-lower, back-right-lower (the grips: L4 R4 L5 R5), quick-access, left-trackpad-click and right-trackpad-click (0.53); empty: none). See docs/gameplay/controllers.org.
 
 - =client.controls.pad.enabled= (boolean, default =true=) :: Read the first gamepad.
 - =client.controls.pad.preset= (string, default =auto=) :: auto (a Steam Deck's or Steam Frame's own controls are labelled as theirs), deck, frame or none.
@@ -118,12 +118,19 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 - =client.controls.pad.deadzone= (number, 0 to 0.9, default =0.15=) :: How far a stick moves before it counts.
 - =client.controls.pad.invert_y= (boolean, default =false=) :: Push the right stick up to look down.
 - =client.controls.pad.rumble= (boolean, default =true=) :: Shake the pad when hurt, in explosions, firing, and driving a train.
+- =client.controls.pad.steam= (boolean, default =true=) :: Read Valve's pads (the 2015 and 2026 Steam Controllers, the Steam Deck's controls) straight from the kernel's hid-steam driver, without the Steam client: their back grips, quick access button, trackpads, gyro and rumble (0.53). Under the Steam client the pad is Steam's virtual one instead.
+- =client.controls.pad.gyro= (string, default =always=) :: Aim with the pad's gyro where it has one (the 2026 Steam Controller, the Steam Deck): always, off, or touch (only while a thumb is on the right trackpad) (0.53).
+- =client.controls.pad.gyro_sensitivity= (number, 0.1 to 10, default =2=) :: View degrees per degree the pad turns (1: the view turns as far as the pad; 2-4 for a screen across the room).
+- =client.controls.pad.gyro_space= (string, default =player=) :: player: turning left turns the view left however the pad is tilted (by gravity); local: around the pad's own axes.
+- =client.controls.pad.gyro_ratchet= (string, default =back-right-upper=) :: Hold this button to stop the gyro while you re-centre the pad, like lifting a mouse (a role, as above; empty: none).
+- =client.controls.pad.gyro_invert_y= (boolean, default =false=) :: Tilt the pad up to look down.
+- =client.controls.pad.trackpad_speed= (number, 10 to 720, default =180=) :: Degrees the view turns for a swipe across the whole right trackpad (Steam Deck, 2026 Steam Controller), like a mouse.
 - =client.controls.pad.jump= (string, default =face-south=) :: Jump.
 - =client.controls.pad.sneak= (string, default =face-east=) :: Sneak; out of a vehicle or train.
 - =client.controls.pad.sprint= (string, default =stick-left-click=) :: Sprint.
 - =client.controls.pad.attack= (string, default =trigger-right=) :: Attack, dig, fire.
 - =client.controls.pad.use= (string, default =trigger-left=) :: Use, place, aim a gun.
-- =client.controls.pad.pick_block= (string, default =""=) :: Creative: pick the block aimed at (none by default).
+- =client.controls.pad.pick_block= (string, default =back-left-upper=) :: Creative: pick the block aimed at (a Valve pad's L4 grip; none on pads without grips).
 - =client.controls.pad.inventory= (string, default =face-north=) :: The inventory.
 - =client.controls.pad.drop= (string, default =dpad-down=) :: Drop the held item.
 - =client.controls.pad.chat= (string, default =dpad-up=) :: Open the chat.
@@ -132,6 +139,7 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 - =client.controls.pad.research= (string, default =dpad-left=) :: The tech tree.
 - =client.controls.pad.recipe_book= (string, default =dpad-right=) :: The recipe book.
 - =client.controls.pad.tracker= (string, default =view=) :: The recipe tracker's sidebar.
+- =client.controls.pad.quick= (string, default =quick-access=) :: Valve's pads: the quick access (...) button opens the recipe book too (0.53).
 - =client.controls.pad.train_reverse= (string, default =face-west=) :: Driving a train: change direction.
 - =client.controls.pad.horn= (string, default =stick-left-click=) :: Driving a train: the horn.
 

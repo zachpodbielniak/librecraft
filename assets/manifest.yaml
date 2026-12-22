@@ -13,6 +13,14 @@
 # job and a prompt.
 
 pixellab:
+  - name: economy-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 5492bc1e-bb6e-427c-b03a-aba04c219023
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/blocks/economy/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 400-415 (two of each: vending machine front, side, top 400-405; bank terminal 406-411; awning 412-413; coins 414-415; 0.50 uses 400, 402, 404, 406, 408, 410, 412)
+
   - name: nuclear-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: 3a4d64e9-26d6-478e-89df-08ec74bdb60d

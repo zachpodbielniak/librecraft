@@ -56,6 +56,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 23 | 0.46.0 | =spills.yaml= holds oil on the ground (=cells:=, one row each: kind (=watch=, =ground=, =film=, =pour=), x, y, z, oil in mB, world time first stained, world time last worked, fed by a pool); rows out of the world or with absurd amounts are dropped on load. New worlds may be =overworld2= (grass by climate, oil pools); old worlds keep their generator. The converter writes an empty =spills.yaml= |
 | 24 | 0.47.0 | =pollution.yaml= holds the air: =columns:= rows of [column x, column z, level] (a column is 32 × 32 blocks) and =emitted:= (player → units put in the air in all); bad rows are dropped on load. The converter writes clean air |
 | 25 | 0.48.0 | =railways.yaml= holds the railway: =nodes:= [id, x, y, z, heading x, z, points either side], =segments:= [id, node, side, node, side] (each piece's geometry rebuilt from its nodes), =stations:= (position, mode, name), =signals:=, =masts:=, =towers:=, =levers:= and =trains:= (path, cars with fuel, water, fluid and cargo, schedule); bad rows are dropped on load. The converter writes an empty railway |
+| 26 | 0.50.0 | =economy.yaml= holds the accounts' balances (for reading), =frozen:= and the =ledger:= ([unix time, from, to, coins, reason]; =@bank= for deposits and withdrawals), replayed on load. The converter writes an empty economy |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

@@ -890,7 +890,7 @@ test_real_v9_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));   /* up the whole chain */
+	g_assert_nonnull(strstr(text, "format: 26"));   /* up the whole chain */
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(oil, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "4242"));
@@ -994,7 +994,7 @@ test_real_v11_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	/* saved with the world: an empty list */
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
@@ -1029,7 +1029,7 @@ test_real_v12_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(networks, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1065,7 +1065,7 @@ test_real_v13_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1112,7 +1112,7 @@ test_real_v14_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_test_message("%s", text);
@@ -1150,7 +1150,7 @@ test_real_v15_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(nets, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "[0, 70, 0, 10, 70, 0]"));
@@ -1185,7 +1185,7 @@ test_real_v16_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(vehicles, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "\"coal\", 12, 0]"));
@@ -1225,7 +1225,7 @@ test_real_v17_world_robots(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(robots, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "uid: 77"));
@@ -1266,7 +1266,7 @@ test_real_v18_world(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(player, &text, NULL, NULL));
 	g_assert_cmpstr(text, ==, "name: Ann\nhealth: 20\n");
@@ -1307,7 +1307,7 @@ test_real_v19_world_animals(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(animals, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "kind: cow"));
@@ -1360,7 +1360,7 @@ test_real_v20_world_claims(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(claims, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "owner: Ann"));
@@ -1410,7 +1410,7 @@ test_real_v21_world_progression(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(prog, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "mode: off"));
@@ -1476,7 +1476,7 @@ test_real_v22_world_spills(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_assert_nonnull(strstr(text, "generator: flat"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(spills, &text, NULL, NULL));
@@ -1548,7 +1548,7 @@ test_real_v23_world_pollution(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(air, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "columns:"));
@@ -1619,7 +1619,7 @@ test_real_v24_world_railways(void)
 	g_assert_true(open_once(world, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "format: 25"));
+	g_assert_nonnull(strstr(text, "format: 26"));
 	g_clear_pointer(&text, g_free);
 	g_assert_true(g_file_get_contents(rail, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "segments:"));

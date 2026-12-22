@@ -1989,7 +1989,10 @@ craft_player_handle(
 			/* Fix: CWE-20 - ids and arguments are short words; anything else is not from a button */
 			if (s->dead || strlen(id) > 64 || strlen(arg) > 256 || !g_utf8_validate(arg, -1, NULL))
 				return TRUE;
-			if (be != NULL)
+			/* a vending machine's buttons sell to this player (0.50) */
+			if (be != NULL && craft_economy_vending_action(self, region, s, be, id))
+				;
+			else if (be != NULL)
 				craft_block_entity_action(be, id, arg);
 			else if (s->container_open && s->container_vehicle != 0)
 			{

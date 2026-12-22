@@ -1,0 +1,65 @@
+#+title: The economy
+#+description: Accounts of coins, payments between players, bank terminals, vending machines, the market and wallet pages of the portal, the ledger, frozen accounts, limits
+#+categories: librecraft docs gameplay economy
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T16:00:00-0500
+#+updated: 2026-12-22T16:00:00-0500
+#+version: 0.50.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The economy
+
+Coins were what traders paid and asked ([[file:villages.org][settlements]]).  From 0.50 players trade with each other: everyone has an account, coins go in and out at a bank terminal, players pay each other, and vending machines sell what their owners stock them with to anyone, the money going from account to account.  Every change is written in a ledger, and the ledger is the truth.
+
+[[file:../images/m43-shop.png]]
+
+* Accounts and the bank
+:PROPERTIES:
+:CUSTOM_ID: accounts
+:END:
+- =/balance= shows your coins (an operator: =/balance NAME=).
+- Standing within five blocks of a *bank terminal* (steel, glass and a circuit board): =/bank deposit [COINS]= puts the coins you carry (or that many) in your account; =/bank withdraw COINS= takes them out (at most what your inventory holds; what does not fit drops at your feet).
+- =/pay PLAYER COINS= pays another player, online or not.  They are told if they are on.
+
+Coins are whole numbers.  A payment is at least one coin and at most =server.economy.transfer_cap= (100 000; deposits and withdrawals are not capped); you cannot pay yourself or pay more than you have.
+
+* Vending machines
+:PROPERTIES:
+:CUSTOM_ID: vending
+:END:
+A *vending machine* (iron, glass and two circuit boards) sells one kind of item at its owner's price.  Its owner, standing within five blocks:
+
+| Command | Does |
+|---------+------|
+| =/vend price COINS= | the price of one |
+| =/vend stock= | puts the stack in hand in it (up to nine stacks, one kind) |
+| =/vend take= | empties it back into your inventory |
+
+Anyone using it sees what it sells, how many and the price, with *Buy one* and *Buy ten*: the coins go from the buyer's account to the owner's, the goods into the buyer's inventory.  No one can open it and take its stock; broken (in a claim the breaker may build in), it drops its stock where it stood.
+
+* The ledger
+:PROPERTIES:
+:CUSTOM_ID: ledger
+:END:
+Every deposit, withdrawal, payment, sale and grant is a line in =economy.yaml=: when, from whom, to whom, how much and why (=@bank= is where deposited coins come from and withdrawn ones go).  On loading, the ledger is replayed: balances are what it adds up to, whatever the file's balances say (a difference is logged), and a line spending coins that were never there is dropped.  The most recent 200 000 lines are kept; what older lines did is kept as each account's opening balance (=opening:=), from which the replay starts.
+
+Operators: =/economy freeze NAME= stops an account paying or being paid (=thaw= undoes it); =/economy grant NAME COINS= creates coins (a ledger line "granted").
+
+* The portal
+:PROPERTIES:
+:CUSTOM_ID: portal
+:END:
+- *Market* (any viewer): every vending machine with stock, by item and price, its seller and where it stands; a search box.
+- *Wallet* (a signed-in player): your balance and the last 50 lines of the ledger that touch your account; an admin also sees every account and the last 100 lines.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: later
+:END:
+Contract boards (jobs with a reward held until delivery) and renting out plots of a claim are not in 0.50.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/server/craft-economy.c=: the accounts (keys without case), the frozen set, the ledger, the market's listings (vending machines report themselves every two seconds while loaded; a broken one leaves), economy.yaml (world format 26), the commands (the global tick: the regions rest, so a player's inventory is safe to change there), the vending machine block entity and its sale (the buyer's region thread), the portal's HTML (escaped).  Its own lock.
+- Tests: =tests/test-economy.c= (grants and payments, every refusal, the cap, frozen accounts; the bank only by a terminal; a vending machine stocked and priced by its owner, another player buying ten, ten more, then nothing left and no coins; the ledger written and, with a balance tampered and a line spending coins never had, replayed to the truth), =/portal/economy=.

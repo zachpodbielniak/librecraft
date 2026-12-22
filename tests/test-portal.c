@@ -1949,6 +1949,60 @@ test_trains_portal(void)
 	rm_rf(dir);
 }
 
+/* the Market and Wallet pages (0.50): an account, its ledger, the admin's view */
+static void
+test_economy_portal(void)
+{
+	g_autofree gchar *dir = make_dir();
+	g_autofree gchar *world = g_build_filename(dir, "world", NULL);
+	g_autofree gchar *accounts = g_build_filename(dir, "portal-accounts.yaml", NULL);
+	g_autoptr(CraftConfig) config = portal_config(accounts, TRUE);
+	g_autoptr(CraftServer) server = craft_server_new(config, world);
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *setup = NULL;
+	Browser b;
+	guint status = 0;
+
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	browser_init(&b, craft_server_get_web_port(server));
+	setup = craft_portal_accounts_dup_setup_code(server->portal_accounts);
+	{
+		g_autoptr(GHashTable) f = form_new("code", setup, "name", "Boss", "password", "boss password",
+		                                   "password2", "boss password", NULL);
+		g_autofree gchar *body = request(&b, "POST", "/setup", f, FALSE, &status, NULL);
+
+		g_assert_cmpuint(status, ==, 303);
+	}
+	g_assert_true(craft_economy_transfer(server, "@bank", "Boss", 250, "granted", NULL));
+	g_assert_true(craft_economy_transfer(server, "Boss", "Ann", 50, "pay", NULL));
+	{
+		g_autofree gchar *page = get(&b, "/market", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "Nothing is for sale."));
+	}
+	{
+		g_autofree gchar *page = get(&b, "/market?q=<script>", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_null(strstr(page, "<script>"));
+	}
+	{
+		g_autofree gchar *page = get(&b, "/wallet", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "200 coins"));
+		g_assert_nonnull(strstr(page, "<td>Boss</td><td>Ann</td><td>50</td><td>pay</td>"));
+		/* the admin sees every account */
+		g_assert_nonnull(strstr(page, "Every account"));
+		g_assert_nonnull(strstr(page, "<td>ann</td><td>50</td>"));
+	}
+	browser_clear(&b);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
+
 int
 main(
 	int   argc,
@@ -1970,5 +2024,6 @@ main(
 	g_test_add_func("/portal/recipes", test_recipes_portal);
 	g_test_add_func("/portal/pollution", test_pollution_portal);
 	g_test_add_func("/portal/trains", test_trains_portal);
+	g_test_add_func("/portal/economy", test_economy_portal);
 	return g_test_run();
 }

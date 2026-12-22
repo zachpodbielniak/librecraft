@@ -1035,6 +1035,27 @@ upgrade_24_to_25(
 	                           "stations: []\nsignals: []\nmasts: []\ntowers: []\nlevers: []\ntrains: []\n", -1, error);
 }
 
+/*
+ * upgrade_25_to_26:
+ *
+ * Format 26 (0.50) adds economy.yaml: accounts, frozen accounts and the
+ * ledger.  A world made before has no accounts yet.
+ */
+static gboolean
+upgrade_25_to_26(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "economy.yaml", NULL);
+
+	(void)user_data;
+	if (g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	return g_file_set_contents(path, "# The economy: written by the 0.50 upgrade (no accounts yet).\naccounts: {}\nfrozen: []\nledger: []\n",
+	                           -1, error);
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1094,4 +1115,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_23_to_24, NULL, NULL);
 	craft_world_upgrader_add_step(self, 24, "add railways.yaml for track and trains",
 	                              upgrade_24_to_25, NULL, NULL);
+	craft_world_upgrader_add_step(self, 25, "add economy.yaml for accounts and the ledger",
+	                              upgrade_25_to_26, NULL, NULL);
 }

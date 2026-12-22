@@ -812,6 +812,9 @@ craft_block_entity_new_for_block(
 		return craft_sprinkler_new();
 	if (g_strcmp0(block, "sentry_turret") == 0)
 		return craft_turret_new(items);
+	/* the economy (0.50) */
+	if (g_strcmp0(block, "vending_machine") == 0)
+		return craft_vending_machine_new(items);
 	/* nuclear power (0.49) */
 	if (g_strcmp0(block, "reactor_core") == 0)
 		return craft_reactor_new(items);

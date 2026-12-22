@@ -71,6 +71,7 @@
 #include "server/craft-pollution.h"
 #include "server/craft-railway.h"
 #include "server/craft-nuclear.h"
+#include "server/craft-economy.h"
 #include "server/craft-claims.h"
 #include "server/craft-endgame.h"
 #include "common/world/craft-world-physics.h"

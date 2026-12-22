@@ -1095,6 +1095,8 @@ open_world(
 		return FALSE;
 	/* reactors and radiation (0.49) */
 	craft_nuclear_init(self);
+	/* accounts and the ledger (0.50) */
+	craft_economy_init(self);
 	craft_weather_configure(self);
 	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	if (!craft_nature_init(self, error))
@@ -1223,6 +1225,8 @@ open_world(
 		return FALSE;
 	if (!craft_railway_load(self, error))
 		return FALSE;
+	if (!craft_economy_load(self, error))
+		return FALSE;
 	default_server = self;
 	if (!craft_claims_load(self, error))
 		return FALSE;
@@ -1304,6 +1308,7 @@ save_world(
 	craft_spills_save(self);
 	craft_pollution_save(self);
 	craft_railway_save(self);
+	craft_economy_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -2861,7 +2866,7 @@ run_command(
 		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
 		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
-		                  "claim help, reactor <x y z> [rods N|water N|auto on|off], track [info|lay|remove|points], train [list|spawn|schedule|auto|go|stop|reverse|rerail|remove], station [list|name|mode], research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
+		                  "claim help, pay <player> <coins>, balance, bank [deposit|withdraw], vend [price|stock|take], economy [freeze|thaw|grant], reactor <x y z> [rods N|water N|auto on|off], track [info|lay|remove|points], train [list|spawn|schedule|auto|go|stop|reverse|rerail|remove], station [list|name|mode], research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
 		if (g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
@@ -2926,6 +2931,12 @@ run_command(
 	{
 		/* the tech tree and teams (0.44): anyone, operators for the rest */
 		craft_progression_command(self, from, op, g_strcmp0(cmd, "team") == 0, argc - 1, argv + 1);
+	}
+	else if (g_strcmp0(cmd, "pay") == 0 || g_strcmp0(cmd, "balance") == 0 || g_strcmp0(cmd, "bank") == 0 ||
+	         g_strcmp0(cmd, "vend") == 0 || g_strcmp0(cmd, "economy") == 0)
+	{
+		/* the economy (0.50): each checks its own rights */
+		craft_economy_command(self, from, op, cmd, argc - 1, argv + 1);
 	}
 	else if (g_strcmp0(cmd, "reactor") == 0)
 	{
@@ -4568,6 +4579,7 @@ craft_server_finalize(
 	craft_pollution_free(self);
 	craft_railway_free(self);
 	craft_nuclear_free(self);
+	craft_economy_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);

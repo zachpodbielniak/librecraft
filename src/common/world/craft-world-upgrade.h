@@ -88,8 +88,11 @@ G_BEGIN_DECLS
  *    geometry rebuilt from them), stations, signals, overhead line masts,
  *    water towers, points levers and trains (their path, cars, fuel,
  *    cargo and schedule).
+ * 26. the economy (0.50): economy.yaml holds the accounts' balances (for
+ *    reading), frozen accounts and the ledger ([unix time, from, to, coins,
+ *    reason]; "@bank" for coins deposited and withdrawn), replayed on load.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (25)
+#define CRAFT_WORLD_FORMAT_VERSION (26)
 
 /**
  * CraftWorldUpgradeContext:

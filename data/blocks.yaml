@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 50
+  tiles-y: 52
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1676,3 +1676,19 @@ blocks:
   - name: reinforced_concrete
     tiles: {all: 395}
     color: "#9aa0a6"
+  # ── the economy (0.50) ───────────────────────────────────────────────
+  # a vending machine: its owner stocks it (/vend) and sets a price; anyone buys from their account
+  - name: vending_machine
+    tiles: {front: 400, side: 402, back: 402, top: 404, bottom: 404}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+  # a bank terminal: deposit and withdraw coins within five blocks (/bank)
+  - name: bank_terminal
+    tiles: {front: 406, side: 408, back: 408, top: 410, bottom: 410}
+    color: "#566573"
+    facing: horizontal
+    facing-shift: 8
+  - name: market_awning
+    tiles: {all: 412}
+    color: "#e74c3c"

@@ -535,6 +535,9 @@ craft_region_block_changed(
 	craft_railway_block_changed(self, region, x, y, z, old_id, new_id);
 	/* a reactor or corium dug out (0.49) */
 	craft_nuclear_block_changed(self, x, y, z, old_id);
+	/* a vending machine broken leaves the market (0.50) */
+	if (g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, old_id), "vending_machine") == 0)
+		craft_economy_block_changed(self, region, x, y, z);
 
 	/* a wire or a power device changed: the region's networks are found again */
 	if (craft_power_is_power_block(self, old_id) || craft_power_is_power_block(self, new_id))

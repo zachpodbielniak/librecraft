@@ -183,6 +183,7 @@ typedef struct _CraftSpills CraftSpills;   /* craft-spills.c (0.46) */
 typedef struct _CraftPollution CraftPollution;   /* craft-pollution.c (0.47) */
 typedef struct _CraftRailway CraftRailway;       /* craft-railway.c, craft-train.c (0.48) */
 typedef struct _CraftNuclear CraftNuclear;       /* craft-nuclear.c (0.49) */
+typedef struct _CraftEconomy CraftEconomy;       /* craft-economy.c (0.50) */
 
 struct _CraftTickRegion
 {
@@ -302,6 +303,7 @@ struct _CraftServer
 	CraftSpills            *spills;       /* (owned) oil on the ground (0.46, craft-spills.c; its own lock) */
 	CraftPollution         *pollution;    /* (owned) the air (0.47, craft-pollution.c; its own lock) */
 	CraftRailway           *railway;      /* (owned) track and trains (0.48, craft-railway.c; its own lock) */
+	CraftEconomy           *economy;      /* (owned) accounts, the ledger, the market (0.50, craft-economy.c; its own lock) */
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
 	GVariant               *recipes_wire; /* (owned) (nullable) recipe_index serialized once for RECIPES */
 	struct
@@ -804,6 +806,41 @@ void         craft_progression_command       (CraftServer       *self,
                                               gint               argc,
                                               gchar            **argv);
 void         craft_progression_save          (CraftServer       *self);
+/* craft-economy.c (0.50): accounts, the ledger, vending machines */
+void         craft_economy_init              (CraftServer       *self);
+void         craft_economy_free              (CraftServer       *self);
+gboolean     craft_economy_load              (CraftServer       *self,
+                                              GError           **error);
+void         craft_economy_save              (CraftServer       *self);
+gint64       craft_economy_balance           (CraftServer       *self,
+                                              const gchar       *name);
+gboolean     craft_economy_transfer          (CraftServer       *self,
+                                              const gchar       *from,
+                                              const gchar       *to,
+                                              gint64             amount,
+                                              const gchar       *why,
+                                              gchar            **error);
+gboolean     craft_economy_vending_action    (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftBlockEntity  *entity,
+                                              const gchar       *id);
+void         craft_economy_block_changed     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_economy_command           (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              const gchar       *cmd,
+                                              gint               argc,
+                                              gchar            **argv);
+gchar       *craft_economy_market_html       (CraftServer       *self,
+                                              const gchar       *query);
+gchar       *craft_economy_account_html      (CraftServer       *self,
+                                              const gchar       *name);
+
 /* craft-nuclear.c (0.49): reactors, radiation */
 void         craft_nuclear_init              (CraftServer       *self);
 void         craft_nuclear_free              (CraftServer       *self);

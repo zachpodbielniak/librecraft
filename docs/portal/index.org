@@ -6,7 +6,7 @@
 #+updated: 2026-12-21T21:30:00-0500
 #+version: 0.1.0
 
-See also [[file:claims.org][claims on the portal]] (0.43), the [[*Progress][Progress page]] (0.44) the [[*Recipes][Recipes page]] (0.45) the [[*Air][Air page]] (0.47) and the [[*Trains][Trains page]] (0.48).
+See also [[file:claims.org][claims on the portal]] (0.43), the [[*Progress][Progress page]] (0.44) the [[*Recipes][Recipes page]] (0.45) the [[*Air][Air page]] (0.47), the [[*Trains][Trains page]] (0.48) and the [[*Market and wallet][Market and Wallet pages]] (0.50).
 
 * What it is
 :PROPERTIES:
@@ -234,3 +234,9 @@ Why the portal keeps its own session store: htmx-glib's =HtmxSession= used to st
 :CUSTOM_ID: trains
 :END:
 (0.48) =/trains=, for anyone who may view the portal, lists every train (its number, owner, cars, where it is, its speed and what it is doing) and every station (its name, place and mode). Names are escaped. See [[file:../gameplay/trains.org][Trains]].
+
+* Market and wallet
+:PROPERTIES:
+:CUSTOM_ID: market
+:END:
+(0.50) =/market= (any viewer) lists every vending machine with stock: item, price, stock, seller and place, with a search (letters, digits and _). =/wallet= (a signed-in player) shows your balance and the ledger lines that touch your account; an admin also sees every account and the last 100 lines. See [[file:../gameplay/economy.org][the economy]].

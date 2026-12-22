@@ -749,7 +749,10 @@ nav_html(
 		g_string_append_printf(nav, "<a href=\"/recipes\"%s>Recipes</a>", g_strcmp0(here, "recipes") == 0 ? " class=\"here\"" : "");
 		g_string_append_printf(nav, "<a href=\"/pollution\"%s>Air</a>", g_strcmp0(here, "pollution") == 0 ? " class=\"here\"" : "");
 		g_string_append_printf(nav, "<a href=\"/trains\"%s>Trains</a>", g_strcmp0(here, "trains") == 0 ? " class=\"here\"" : "");
+		g_string_append_printf(nav, "<a href=\"/market\"%s>Market</a>", g_strcmp0(here, "market") == 0 ? " class=\"here\"" : "");
 	}
+	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->name != NULL && (v->session != NULL || v->role >= CRAFT_PORTAL_ROLE_ADMIN))
+		g_string_append_printf(nav, "<a href=\"/wallet\"%s>Wallet</a>", g_strcmp0(here, "wallet") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->session != NULL)
 		g_string_append_printf(nav, "<a href=\"/claims\"%s>Claims</a>", g_strcmp0(here, "claims") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_ADMIN)
@@ -2996,6 +2999,76 @@ route_pollution(
 	return page(self, &v, "pollution", "Air", body);
 }
 
+/* ── the economy (0.50) ──────────────────────────────────────────────── */
+
+/* a search word: letters, digits and _ only, at most 32 (anything else: none) */
+static const gchar *
+market_query(
+	const gchar *q
+){
+	const gchar *c;
+
+	if (q == NULL || strlen(q) > 32)
+		return NULL;
+	for (c = q; *c != '\0'; c++)
+		if (!g_ascii_isalnum(*c) && *c != '_')
+			return NULL;
+	return q;
+}
+
+static HtmxResponse *
+route_market(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	const gchar *q;
+	g_autofree gchar *rows = NULL;
+	g_autofree gchar *qe = NULL;
+	g_autofree gchar *body = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	if (v.role < CRAFT_PORTAL_ROLE_VIEWER)
+		return respond_denied(self, request, &v);
+	q = market_query(htmx_request_get_query_param(request, "q"));
+	rows = craft_economy_market_html(self->server, q);
+	qe = g_markup_escape_text(q != NULL ? q : "", -1);
+	body = g_strdup_printf("<section class=\"card\"><h1>Market</h1>\n"
+	                       "<form method=\"get\" action=\"/market\"><input name=\"q\" value=\"%s\" placeholder=\"item\">"
+	                       "<button>Search</button></form>\n%s</section>", qe, rows);
+	return page(self, &v, "market", "Market", body);
+}
+
+static HtmxResponse *
+route_wallet(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *mine = NULL;
+	g_autofree gchar *all = NULL;
+	g_autofree gchar *body = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	/* Fix: CWE-639 - with auth off v.name is a client cookie anyone can set: only a signed-in session (or an admin) may read a ledger */
+	if (v.role < CRAFT_PORTAL_ROLE_PLAYER || v.name == NULL || (v.session == NULL && v.role < CRAFT_PORTAL_ROLE_ADMIN))
+		return respond_denied(self, request, &v);
+	mine = craft_economy_account_html(self->server, v.name);
+	/* an admin sees every account and the whole ledger too */
+	if (v.role >= CRAFT_PORTAL_ROLE_ADMIN)
+		all = craft_economy_account_html(self->server, NULL);
+	body = g_strdup_printf("<section class=\"card\"><h1>Wallet</h1>\n%s</section>%s%s%s", mine,
+	                       all != NULL ? "<section class=\"card\"><h1>Every account</h1>\n" : "", all != NULL ? all : "",
+	                       all != NULL ? "</section>" : "");
+	return page(self, &v, "wallet", "Wallet", body);
+}
+
 /* ── trains (0.48) ───────────────────────────────────────────────────── */
 
 static HtmxResponse *
@@ -3754,6 +3827,8 @@ craft_portal_new(
 	htmx_router_get(router, "/recipes", route_recipes, self);
 	htmx_router_get(router, "/pollution", route_pollution, self);
 	htmx_router_get(router, "/trains", route_trains, self);
+	htmx_router_get(router, "/market", route_market, self);
+	htmx_router_get(router, "/wallet", route_wallet, self);
 	/* land claims (0.43) */
 	htmx_router_get(router, "/claims", route_claims, self);
 	htmx_router_post(router, "/claims/act", route_claims_act, self);

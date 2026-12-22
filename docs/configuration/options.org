@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.49.0
+#+version: 0.50.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -266,6 +266,12 @@ The air (0.47): what burning and industry put in it is in data/pollution.yaml; s
 
 - =server.pollution.enabled= (boolean, default =true=) :: Generators, furnaces, vehicles, machines and fires pollute the air: smog, acid rain that slows crops and wears farmland, and bad air that slows healing. Off: the air stays clean.
 - =server.pollution.rate_scale= (number, 0 to 100, default =1.0=) :: Multiplies every emission: 0.5 halves how dirty everything is, 2 doubles it.
+
+** =server.economy=
+
+The player economy (0.50): accounts, payments, vending machines; see docs/gameplay/economy.org.
+
+- =server.economy.transfer_cap= (integer, 0 to 1000000000, default =100000=) :: The most coins one payment or purchase may move (0: no limit; deposits and withdrawals at a bank terminal are not capped).
 
 ** =server.nuclear=
 

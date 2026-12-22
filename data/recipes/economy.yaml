@@ -1,0 +1,5 @@
+# The economy (0.50; docs/gameplay/economy.org).
+recipes:
+  - { type: shaped, pattern: ["IGI", "ICI", "ICI"], key: { I: iron_ingot, G: glass, C: circuit_board }, result: vending_machine }
+  - { type: shaped, pattern: ["SGS", "SCS", "SGS"], key: { S: steel_ingot, G: glass, C: circuit_board }, result: bank_terminal }
+  - { type: shaped, pattern: ["WWW"], key: { W: wool }, result: market_awning, count: 3 }

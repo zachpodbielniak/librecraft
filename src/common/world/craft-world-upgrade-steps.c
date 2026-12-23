@@ -1166,6 +1166,19 @@ upgrade_31_to_32(
 	return TRUE;
 }
 
+/* 32 → 33 (0.62): campers may be locked and trust players; none was */
+static gboolean
+upgrade_32_to_33(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1239,4 +1252,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_30_to_31, NULL, NULL);
 	craft_world_upgrader_add_step(self, 31, "campers: interiors in vehicles.yaml (nothing to convert)",
 	                              upgrade_31_to_32, NULL, NULL);
+	craft_world_upgrader_add_step(self, 32, "camper locks (nothing to convert)",
+	                              upgrade_32_to_33, NULL, NULL);
 }

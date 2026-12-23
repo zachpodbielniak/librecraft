@@ -1813,6 +1813,9 @@ handle_attack(
 		craft_entity_get_size(target, &hw, &h);
 		if (!in_reach(s, pos[0], pos[1] + h / 2.0, pos[2], reach) || CRAFT_IS_ITEM_ENTITY(target))
 			return;
+		/* 0.62: a camper is broken by its owner and those they trust only */
+		if (CRAFT_IS_VEHICLE(target) && !craft_mobile_grid_may_touch(CRAFT_VEHICLE(target), s))
+			return;
 		/* in someone else's claim (0.43) only monsters may be fought */
 		if (!(CRAFT_IS_MOB(target) && craft_mob_is_hostile(CRAFT_MOB(target))) &&
 		    !craft_claims_check(self, s, (gint)floor(pos[0]), (gint)floor(pos[1]), (gint)floor(pos[2]), CRAFT_CLAIM_ACTION_BUILD))

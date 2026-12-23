@@ -603,6 +603,120 @@ test_siphon(
 	BOT_WAIT(b, bot_chat_contains(b, "dry"));
 }
 
+
+/* a locked camper is its owner's and the trusted's: the door, the beds, the
+ * cabinets, its walls (no towing it off); /camper says how it stands */
+static void
+test_locks(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	Bot *o;
+	guint id;
+
+	(void)data;
+	id = summon(w, "travel_trailer");
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] + 3.0, w->base[1], w->base[2]);
+	commandf(w, "/camper lock");
+	BOT_WAIT(b, bot_chat_contains(b, "is locked: only you and those you trust get in"));
+	commandf(w, "/camper");
+	BOT_WAIT(b, bot_chat_contains(b, "Travel trailer: Hero's, locked"));
+	o = bot_join(w->server, "Other");
+	BOT_WAIT(o, o->id != 0);
+	/* Other walks up to its door (moves are taken up to 12 blocks a packet) */
+	{
+		gdouble to[3] = { w->base[0] + 3.0, w->base[1], w->base[2] + 0.5 };
+		guint k;
+
+		for (k = 1; k <= 4; k++)
+		{
+			bot_send(o, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", o->spawn[0] + (to[0] - o->spawn[0]) * k / 4.0,
+			                                    o->spawn[1] + (to[1] - o->spawn[1]) * k / 4.0,
+			                                    o->spawn[2] + (to[2] - o->spawn[2]) * k / 4.0, 0.0, 0.0, TRUE));
+			bot_pump(o, 100);
+		}
+	}
+	/* the door (4, 2, 5), and its wall */
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_RV_USE, "(uiiib)", id, 4, 2, 5, FALSE));
+	BOT_WAIT(o, bot_chat_contains(o, "Hero's camper is locked."));
+	g_ptr_array_set_size(o->chat, 0);
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_RV_USE, "(uiiib)", id, 4, 2, 4, TRUE));
+	BOT_WAIT(o, bot_chat_contains(o, "Hero's camper is locked."));
+	/* and by name, not through its walls */
+	g_ptr_array_set_size(o->chat, 0);
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, TRUE));
+	BOT_WAIT(o, bot_chat_contains(o, "That camper is locked."));
+	g_assert_null(o->container_kind);
+	/* trusted: the door opens for Other */
+	commandf(w, "/camper trust Other");
+	BOT_WAIT(b, bot_chat_contains(b, "Other may use your camper as you do."));
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_RV_USE, "(uiiib)", id, 4, 2, 5, FALSE));
+	bot_pump(b, 400);
+	WAIT_LONG(b, cell_at(w, id, 4, 2, 5) == lrg_voxel_block_registry_lookup(w->reg, "camper_door_open"), 10);
+	/* Other may not lock or trust: that is the owner's */
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/camper unlock"));
+	BOT_WAIT(o, bot_chat_contains(o, "camper: it is Hero's"));
+	bot_free(o);
+	/* saved: still locked, still trusting Other */
+	commandf(w, "/save");
+	stop(w);
+	start(w);
+	BOT_WAIT(w->bot, camper_id(w->bot) != 0);
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] + 3.0, w->base[1], w->base[2]);
+	commandf(w, "/camper");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "locked; trusted: Other"));
+}
+
+/* how many of @item the open container holds */
+static guint
+cargo_count(
+	Bot     *b,
+	guint16  item
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < 27; i++)
+		if (b->container[i].item == item)
+			n += b->container[i].count;
+	return n;
+}
+
+/* the grid inventory: a camper's cargo opens beside the grids and takes a
+ * stack with a shift-click */
+static void
+test_grid_cargo(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b;
+	guint id;
+	gint slot = -1;
+	guint i;
+	guint16 bread = ITEM("bread");
+
+	(void)data;
+	stop(w);
+	craft_config_set_string(w->config, "server.gameplay.inventory", "grid", NULL);
+	start(w);
+	b = w->bot;
+	id = summon(w, "travel_trailer");
+	aboard(w);
+	commandf(w, "/give Hero bread 5");
+	BOT_WAIT(b, bot_count(b, bread) == 5);
+	/* a cabinet (1, 3, 5) */
+	use(w, id, 1, 3, 5, FALSE);
+	BOT_WAIT(b, b->container_kind != NULL);
+	for (i = 0; i < G_N_ELEMENTS(b->inv); i++)
+		if (b->inv[i].item == bread)
+			slot = (gint)i;
+	g_assert_cmpint(slot, >=, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_TAKE, "(uu)", (guint)slot, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, bread) == 0);
+	WAIT_LONG(b, cargo_count(b, bread) == 5, 5);
+}
+
 int
 main(
 	int    argc,
@@ -618,5 +732,7 @@ main(
 	g_test_add("/campers/saved", World, NULL, setup, test_saved, teardown);
 	g_test_add("/campers/idle", World, NULL, setup, test_idle, teardown);
 	g_test_add("/campers/siphon", World, NULL, setup, test_siphon, teardown);
+	g_test_add("/campers/locks", World, NULL, setup, test_locks, teardown);
+	g_test_add("/campers/grid-cargo", World, NULL, setup, test_grid_cargo, teardown);
 	return g_test_run();
 }

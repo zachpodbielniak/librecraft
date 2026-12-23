@@ -1120,6 +1120,13 @@ craft_vehicles_interact(
 	held = craft_inventory_get(s->inventory, s->selected);
 	def = (held != NULL && !craft_item_stack_is_empty(held)) ? craft_item_registry_get(self->items, held->item) : NULL;
 
+	/* 0.62: a locked camper is its owner's and the trusted's to hitch, fuel,
+	 * mend or open (a client may name it in INTERACT, not only through its walls) */
+	if (!craft_mobile_grid_may_touch(v, s))
+	{
+		say(s, "That camper is locked.");
+		return;
+	}
 	/* 0. a jerry can (0.60): pour it in, or sneaking, draw fuel out */
 	if (jerry_into(self, s, v, sneak))
 	{

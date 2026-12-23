@@ -53,7 +53,7 @@ enum
 
 static guint signals[N_SIGNALS];
 
-#define STALE_US (1500 * G_TIME_SPAN_MILLISECOND)   /* a chunk request not renewed this long is dropped (0.61) */
+#define STALE_US (3000 * G_TIME_SPAN_MILLISECOND)   /* a chunk request not renewed this long is dropped (0.61) */
 #define HANDSHAKE_TIMEOUT_US (10 * G_USEC_PER_SEC)
 #define KEEPALIVE_EVERY_TICKS (100)
 #define EDITOR_HEIGHT_RANGE_LOW (-2)
@@ -3067,6 +3067,13 @@ run_command(
 	{
 		/* land claims (0.43): anyone, each subcommand checks its own rights */
 		craft_claims_command(self, from, op, argc - 1, argv + 1);
+	}
+	else if (g_strcmp0(cmd, "camper") == 0 && from != NULL)
+	{
+		/* (0.62) a camper's owner, lock and trusted players: anyone may ask, its owner decides */
+		g_autofree gchar *line = craft_mobile_grid_command(self, from, argc - 1, argv + 1);
+
+		reply(self, from, "%s", line);
 	}
 	else if (!op)
 	{

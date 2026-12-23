@@ -111,8 +111,10 @@ G_BEGIN_DECLS
  *    `water:`, `generator:`, `climate:` and `owner:`; a player file may say
  *    `spawn-vehicle:` (a camper's bed: the camper's lasting id and the bed's
  *    cell in its grid). Nothing older has either: nothing to convert.
+ * 33. camper locks (0.62): a camper's record may say `locked: true` and
+ *    `trusted: [names]`; nothing to convert.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (32)
+#define CRAFT_WORLD_FORMAT_VERSION (33)
 
 /**
  * CraftWorldUpgradeContext:

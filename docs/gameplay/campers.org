@@ -47,6 +47,18 @@ Research *Campers* (after Engines and Electricity), then craft one at a crafting
 
 Use it on the ground to set it down, as any vehicle. *Whoever sets it down owns it*: only they (and operators) change what is fitted in it, open its cabinets and fridge, or switch its generator and heater/AC. Anyone may come in, sleep, cook, drink and use its workbench.
 
+* Locks and trusted players
+:PROPERTIES:
+:CUSTOM_ID: locks
+:END:
+=/camper= (standing in a camper, or within eight blocks of one) tells whose it is, whether it is locked and who is trusted. Its owner decides the rest:
+| Command | What |
+|---------+------|
+| =/camper lock=, =/camper unlock= | a locked camper keeps its door, beds, seats, cabinets, stove, sink, workbench and switches to you and those you trust; nobody else hitches it, fuels it, mends it, opens its cargo or breaks it |
+| =/camper trust NAME=, =/camper untrust NAME= | NAME may do everything you do with it but lock, unlock and trust (16 names at most) |
+
+Unlocked, anyone may come in, sleep in its beds, cook, drink and use its workbench, as before; its cabinets, generator, heater/AC and what is fitted in it are the owner's and the trusted's either way. The lock and the trusted are kept with the camper (world format 33). A camper set down before 0.62 has its owner; a summoned one is the summoner's.
+
 * Inside
 :PROPERTIES:
 :CUSTOM_ID: inside
@@ -56,7 +68,7 @@ Walk in through the door on the right side (use it to open it; it is two blocks 
 | Fitting | Use it to |
 |---------+-----------|
 | bed | make it your spawn point. *It travels*: you wake up in that bed wherever the camper is (as long as it stands where the world is loaded; otherwise where it was when you last slept in it). At night you sleep |
-| cabinet, fridge | open the camper's cargo (one store, however many cabinets) |
+| cabinet, fridge | open the camper's cargo (one store, however many cabinets). With the [[file:inventory-grid.org][grid inventory]] it opens beside your grids: shift-click a stack to put it in |
 | stove | cook what you hold (raw meat, potatoes...: anything a furnace makes food of), one at a time, on 25 Wh of the battery |
 | sink | fill an empty bottle, or with nothing to fill, drink from the tap (250 mB of the tank; the water is clean) |
 | workbench | a crafting table (3 × 3) |

@@ -63,6 +63,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 30 | 0.58.0 | player files may say =infected: true= (a zombie's bite, until antibiotics); nothing to convert |
 | 31 | 0.59.0 | =hideouts.yaml= keeps each player's hideout (base core, expansions, outposts, trusted players); stations keep their level, progress and fuel with their block. The converter writes an empty =hideouts.yaml= |
 | 32 | 0.60.0 | a camper's record in =vehicles.yaml= keeps its interior (=grid:=, base64 of the moving voxel grid's bytes), =battery:=, =water:=, =generator:=, =climate:= and =owner:=; a player file may hold =spawn-vehicle: [uid, x, y, z]= (a camper's bed). Nothing to convert |
+| 33 | 0.62.0 | a camper's record in =vehicles.yaml= may say =locked: true= and =trusted: [names]=. Nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

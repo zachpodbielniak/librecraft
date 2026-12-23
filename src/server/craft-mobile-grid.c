@@ -160,15 +160,47 @@ within_reach(
 	return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= REACH * REACH;
 }
 
-/* owner_may: only the camper's owner (or an operator) changes it */
+#define MAX_TRUSTED (16)
+
+/* trusted: the owner, an operator, or a player the owner trusts (0.62) */
+static gboolean
+trusted(
+	CraftSession *s,
+	CraftCamper  *c
+){
+	guint i;
+
+	if (c->owner == NULL || s->op || g_strcmp0(c->owner, s->name) == 0)
+		return TRUE;
+	for (i = 0; c->trusted != NULL && i < c->trusted->len; i++)
+		if (g_strcmp0(g_ptr_array_index(c->trusted, i), s->name) == 0)
+			return TRUE;
+	return FALSE;
+}
+
+/* owner_may: only the camper's owner, the players they trust (0.62) or an
+ * operator change it or reach into it */
 static gboolean
 owner_may(
 	CraftSession *s,
 	CraftCamper  *c
 ){
-	if (c->owner == NULL || s->op || g_strcmp0(c->owner, s->name) == 0)
+	if (trusted(s, c))
 		return TRUE;
 	sayf(s, "This camper is %s's.", c->owner);
+	return FALSE;
+}
+
+/* lock_lets: a locked camper (0.62) keeps its door, beds, seats and fittings
+ * to the owner and the trusted */
+static gboolean
+lock_lets(
+	CraftSession *s,
+	CraftCamper  *c
+){
+	if (!c->locked || trusted(s, c))
+		return TRUE;
+	sayf(s, "%s's camper is locked.", c->owner);
 	return FALSE;
 }
 
@@ -195,6 +227,7 @@ craft_camper_free(
 		return;
 	g_clear_object(&camper->grid);
 	g_free(camper->owner);
+	g_clear_pointer(&camper->trusted, g_ptr_array_unref);
 	g_free(camper);
 }
 
@@ -216,6 +249,13 @@ craft_camper_copy(
 	c = g_new0(CraftCamper, 1);
 	*c = *camper;
 	c->owner = g_strdup(camper->owner);
+	c->trusted = g_ptr_array_new_with_free_func(g_free);
+	{
+		guint i;
+
+		for (i = 0; camper->trusted != NULL && i < camper->trusted->len; i++)
+			g_ptr_array_add(c->trusted, g_strdup(g_ptr_array_index(camper->trusted, i)));
+	}
 	bytes = lrg_voxel_grid_to_bytes(camper->grid);
 	w = lrg_voxel_grid_get_world(camper->grid);
 	c->grid = lrg_voxel_grid_new_from_bytes(lrg_voxel_world_get_registry(w), bytes,
@@ -263,6 +303,7 @@ craft_mobile_grid_attach(
 	c->battery = spec->battery * 0.5;
 	c->water = spec->water * 0.25;
 	c->owner = g_strdup(owner);
+	c->trusted = g_ptr_array_new_with_free_func(g_free);
 	craft_vehicle_set_camper(v, c);
 	pose(v);
 }
@@ -656,9 +697,14 @@ handle_use(
 	const CraftVehicleSpec *spec = craft_vehicle_get_spec(v);
 	CraftCamper *c = craft_vehicle_get_camper(v);
 	guint16 id = lrg_voxel_grid_get_voxel(c->grid, x, y, z, NULL);
+	CraftCamperFixture f = craft_camper_fixture_of(self->registry, id);
 	guint sx;
 
-	switch (craft_camper_fixture_of(self->registry, id))
+	/* 0.62: a locked camper (its fittings, its door, and its walls: no one
+	 * tows it off) is the owner's and the trusted's */
+	if (!lock_lets(s, c))
+		return;
+	switch (f)
 	{
 	case CRAFT_CAMPER_FIXTURE_BED:
 		use_bed(self, s, v, x, y, z);
@@ -918,6 +964,18 @@ craft_mobile_grid_save(
 		g_string_append(text, "    climate: true\n");
 	if (camper->owner != NULL && craft_claim_name_is_valid(camper->owner))
 		g_string_append_printf(text, "    owner: \"%s\"\n", camper->owner);
+	/* 0.62 (world format 33): the lock and the trusted */
+	if (camper->locked)
+		g_string_append(text, "    locked: true\n");
+	if (camper->trusted != NULL && camper->trusted->len > 0)
+	{
+		guint i;
+
+		g_string_append(text, "    trusted: [");
+		for (i = 0; i < camper->trusted->len; i++)
+			g_string_append_printf(text, "%s\"%s\"", i ? ", " : "", (const gchar *)g_ptr_array_index(camper->trusted, i));
+		g_string_append(text, "]\n");
+	}
 }
 
 /**
@@ -984,9 +1042,152 @@ craft_mobile_grid_load(
 		g_free(camper->owner);
 		camper->owner = g_strdup(owner);
 	}
+	camper->locked = yaml_mapping_has_member(m, "locked") && yaml_mapping_get_boolean_member(m, "locked");
+	{
+		YamlSequence *tr = yaml_mapping_has_member(m, "trusted") ? yaml_mapping_get_sequence_member(m, "trusted") : NULL;
+		guint i;
+
+		if (camper->trusted == NULL)
+			camper->trusted = g_ptr_array_new_with_free_func(g_free);
+		/* Fix: CWE-20 — only names a player could have, and no more than the cap */
+		for (i = 0; tr != NULL && i < yaml_sequence_get_length(tr) && camper->trusted->len < MAX_TRUSTED; i++)
+		{
+			const gchar *n = yaml_sequence_get_string_element(tr, i);
+
+			if (n != NULL && craft_claim_name_is_valid(n))
+				g_ptr_array_add(camper->trusted, g_strdup(n));
+		}
+	}
 	/* NaN never gets past CLAMP as a number: zero it */
 	if (!isfinite(camper->battery))
 		camper->battery = 0.0;
 	if (!isfinite(camper->water))
 		camper->water = 0.0;
+}
+
+/**
+ * craft_mobile_grid_may_touch: (skip)
+ * @v: a vehicle
+ * @s: a player
+ *
+ * Returns: whether the player may use or break it as a vehicle (anything
+ *   but a locked camper of someone who does not trust them)
+ */
+gboolean
+craft_mobile_grid_may_touch(
+	CraftVehicle *v,
+	CraftSession *s
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+
+	return c == NULL || !c->locked || trusted(s, c);
+}
+
+/* the camper the player stands in, or the nearest within eight blocks */
+static CraftVehicle *
+camper_near(
+	CraftSession *s
+){
+	CraftTickRegion *region = s->region;
+	CraftVehicle *best;
+	gdouble best_d = 8.0 * 8.0;
+	guint i;
+
+	if (region == NULL)
+		return NULL;
+	best = craft_mobile_grid_aboard(region, s->pos);
+	if (best != NULL)
+		return best;
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble p[3];
+		gdouble d;
+
+		if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e) || craft_vehicle_get_camper(CRAFT_VEHICLE(e)) == NULL)
+			continue;
+		craft_entity_get_position(e, p);
+		d = (p[0] - s->pos[0]) * (p[0] - s->pos[0]) + (p[2] - s->pos[2]) * (p[2] - s->pos[2]);
+		if (d < best_d)
+		{
+			best_d = d;
+			best = CRAFT_VEHICLE(e);
+		}
+	}
+	return best;
+}
+
+/**
+ * craft_mobile_grid_command: (skip)
+ * @self: the server
+ * @from: the player
+ * @argc: the arguments after /camper
+ * @argv: (array length=argc): them
+ *
+ * /camper: who owns the camper you stand in (or the nearest), whether it is
+ * locked, who is trusted; lock, unlock, trust NAME, untrust NAME (the owner).
+ *
+ * Returns: (transfer full): the reply
+ */
+gchar *
+craft_mobile_grid_command(
+	CraftServer   *self,
+	CraftSession  *from,
+	gint           argc,
+	gchar        **argv
+){
+	CraftVehicle *v = camper_near(from);
+	CraftCamper *c = (v != NULL) ? craft_vehicle_get_camper(v) : NULL;
+	const CraftVehicleSpec *spec;
+	guint i;
+
+	(void)self;
+	if (c == NULL)
+		return g_strdup("camper: stand in one, or within eight blocks of one");
+	spec = craft_vehicle_get_spec(v);
+	if (argc == 0)
+	{
+		GString *t = g_string_new(NULL);
+
+		g_string_append_printf(t, "%s: %s's, %s", spec->label, c->owner != NULL ? c->owner : "nobody",
+		                       c->locked ? "locked" : "open");
+		if (c->trusted != NULL && c->trusted->len > 0)
+		{
+			g_string_append(t, "; trusted:");
+			for (i = 0; i < c->trusted->len; i++)
+				g_string_append_printf(t, " %s", (const gchar *)g_ptr_array_index(c->trusted, i));
+		}
+		return g_string_free(t, FALSE);
+	}
+	/* the rest is the owner's (or an operator's) */
+	if (!(c->owner == NULL || from->op || g_strcmp0(c->owner, from->name) == 0))
+		return g_strdup_printf("camper: it is %s's", c->owner);
+	if (c->owner == NULL)
+		c->owner = g_strdup(from->name);
+	if (g_strcmp0(argv[0], "lock") == 0 || g_strcmp0(argv[0], "unlock") == 0)
+	{
+		c->locked = g_strcmp0(argv[0], "lock") == 0;
+		return g_strdup_printf("The %s is %s.", spec->label, c->locked ? "locked: only you and those you trust get in"
+		                                                               : "unlocked");
+	}
+	if ((g_strcmp0(argv[0], "trust") == 0 || g_strcmp0(argv[0], "untrust") == 0) && argc == 2)
+	{
+		gboolean add = g_strcmp0(argv[0], "trust") == 0;
+
+		if (!craft_claim_name_is_valid(argv[1]))
+			return g_strdup("camper: no such name");
+		for (i = 0; i < c->trusted->len; i++)
+			if (g_ascii_strcasecmp(g_ptr_array_index(c->trusted, i), argv[1]) == 0)
+				break;
+		if (add && i == c->trusted->len)
+		{
+			if (c->trusted->len >= MAX_TRUSTED)
+				return g_strdup_printf("camper: %u are trusted already", MAX_TRUSTED);
+			g_ptr_array_add(c->trusted, g_strdup(argv[1]));
+		}
+		else if (!add && i < c->trusted->len)
+			g_ptr_array_remove_index(c->trusted, i);
+		return g_strdup_printf(add ? "%s may use your camper as you do." : "%s no longer may.", argv[1]);
+	}
+	return g_strdup("camper: /camper [lock | unlock | trust NAME | untrust NAME]");
 }

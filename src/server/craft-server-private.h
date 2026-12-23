@@ -305,6 +305,8 @@ typedef struct
 	guint         told_serial; /* the grid's serial the clients were last sent */
 	gdouble       told_battery; /* the battery when last described (a percent's change re-sends) */
 	gchar        *owner;       /* (owned) (nullable) who set it down: only they fit it out */
+	GPtrArray    *trusted;     /* (owned) (element-type utf8) players the owner lets in as themselves (0.62) */
+	gboolean      locked;      /* (0.62) its door, beds, seats and fittings are the owner's and the trusted's */
 	gdouble       pose[4];     /* the grid's pose last tick (x, y, z, yaw): what riders moved by */
 	gboolean      posed;
 } CraftCamper;
@@ -339,6 +341,12 @@ void           craft_mobile_grid_load        (CraftServer       *self,
                                               const CraftVehicleSpec *spec,
                                               YamlMapping       *m);
 CraftCamper   *craft_camper_copy             (CraftCamper       *camper);
+gboolean       craft_mobile_grid_may_touch   (CraftVehicle      *v,
+                                              CraftSession      *s);
+gchar         *craft_mobile_grid_command     (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gint               argc,
+                                              gchar            **argv);
 
 struct _CraftEntityTick
 {

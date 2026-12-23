@@ -725,6 +725,9 @@ craft_grid_inv_take(
 				memset(&s->place[slot], 0, sizeof(s->place[slot]));
 			if (open != NULL)
 				craft_block_entity_changed(open);
+			/* 0.62: a vehicle's cargo is in no block, so nothing else tells the
+			 * window it changed: send it again (the bread shows in the cargo) */
+			s->container_dirty = TRUE;
 		}
 		else
 		{

@@ -99,8 +99,11 @@ G_BEGIN_DECLS
  *    holds bodies with what they keep; grid players' files gain `grid:`
  *    (where each slot sits) and `gear:` (the rig, backpack and secure
  *    container worn).
+ * 29. people and factions (0.57): settlements.yaml says which compounds
+ *    were cleared and when; player files gain `reputation:` (standing with
+ *    each faction).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (28)
+#define CRAFT_WORLD_FORMAT_VERSION (29)
 
 /**
  * CraftWorldUpgradeContext:

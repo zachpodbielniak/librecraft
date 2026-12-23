@@ -89,6 +89,37 @@ craft_mob_is_hostile(
 	CraftMob *self
 );
 
+gboolean
+craft_mob_take_alert(
+	CraftMob *self,
+	gdouble  *out
+);
+
+/**
+ * CraftHuman:
+ *
+ * A person (0.57, src/server/craft-people.c): one of a faction from
+ * data/factions.yaml, carrying a loadout from data/loadouts.yaml, who
+ * sees, hears, shoots, takes cover, flees, loots bodies and holds posts.
+ */
+#define CRAFT_TYPE_HUMAN (craft_human_get_type())
+G_DECLARE_FINAL_TYPE(CraftHuman, craft_human, CRAFT, HUMAN, CraftMob)
+
+CraftEntity *
+craft_human_new(
+	const gchar *kind
+);
+
+const gchar *
+craft_human_get_people_kind(
+	CraftHuman *self
+);
+
+const gchar *
+craft_human_get_faction(
+	CraftHuman *self
+);
+
 #define CRAFT_TYPE_ZOMBIE (craft_zombie_get_type())
 G_DECLARE_FINAL_TYPE(CraftZombie, craft_zombie, CRAFT, ZOMBIE, CraftMob)
 

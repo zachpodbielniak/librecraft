@@ -99,6 +99,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 | World modes: rulesets chosen per world that mods can build on (data, code or signals); wilderness with thirst and the cold | done (0.54) |
 | A Tarkov-like grid inventory: gear sizes your grids, items by size, a secure container, bodies to loot back | done (0.55) |
 | Cities: a world generator with towns, villages, farms, highways, railways and buildings to search (stores, gun shops, pharmacies, homes, offices) | done (0.56) |
+| People and factions: scavs, PMCs, raiders, villagers and survivors who see, shoot, loot and remember; reputation; walled villages and raider compounds with a boss | done (0.57) |
 | The Moon: a crewed launch, low gravity, craters, ice and helium-3; space suits, oxygen and life support; the lunar rover and fusion power | done (0.52) |
 
 * Quick start

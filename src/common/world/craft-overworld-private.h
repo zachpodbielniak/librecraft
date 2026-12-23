@@ -504,6 +504,15 @@ gboolean        craft_overworld_city_rail_row     (CraftOverworld        *ow,
                                                    gint                  *line_z,
                                                    gint                  *bed_y);
 gint            craft_overworld_city_cell_size    (CraftOverworld        *ow);
+void            craft_overworld_city_settlement   (CraftOverworld        *ow,
+                                                   gint                   x,
+                                                   gint                   z,
+                                                   const gchar          **kind,
+                                                   gint                  *cx,
+                                                   gint                  *cz,
+                                                   gint                  *half,
+                                                   gint                  *base,
+                                                   gint                  *pitch);
 
 G_END_DECLS
 

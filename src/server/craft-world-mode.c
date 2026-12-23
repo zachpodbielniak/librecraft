@@ -151,7 +151,9 @@ default_player_respawn(
  * The default spawn tick: with no spawn table, nothing (the game's own
  * spawning goes on).  With one, it replaces the game's monsters: a weighted
  * pick of the lines that fit the hour, a group of them 24 to 48 blocks
- * from a player, up to eight hostile mobs a player in the region.
+ * from a player, up to eight hostile mobs a player in the region.  A line
+ * with a zone spawns only where the city generator's description of the
+ * spot has it (0.57).
  */
 static gboolean
 default_spawn_tick(
@@ -193,6 +195,18 @@ default_spawn_tick(
 		}
 		if (!craft_mode_context_find_spawn(ctx, 24.0, 48.0, &at[0], &at[1], &at[2]))
 			return TRUE;
+		/* a line with a zone (0.57) spawns only where the city generator says
+		 * so: "street", "lot:downtown", "village", "wilderness" (any part of
+		 * craft_world_generator_city_at()'s description); worlds of other
+		 * kinds have no zones, so such a line never spawns there */
+		if (sp->zone != NULL && g_strcmp0(sp->zone, "any") != 0)
+		{
+			g_autofree gchar *what = (ctx->server->generator != NULL)
+			                         ? craft_world_generator_city_at(ctx->server->generator, (gint)floor(at[0]), (gint)floor(at[2])) : NULL;
+
+			if (what == NULL || strstr(what, sp->zone) == NULL)
+				return TRUE;
+		}
 		for (n = 0; n < sp->group; n++)
 			craft_mode_context_spawn(ctx, sp->mob, at[0] + (gdouble)(n % 3) - 1.0, at[1], at[2] + (gdouble)(n / 3) - 1.0);
 		return TRUE;

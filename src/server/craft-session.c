@@ -66,6 +66,7 @@ craft_session_free(
 	g_hash_table_unref(session->visible_entities);
 	g_clear_object(&session->inventory);
 	g_clear_object(&session->armour);
+	g_clear_pointer(&session->reputation, g_hash_table_unref);
 	/* a pocket computer still running when the server stops (0.39) */
 	if (session->pocket != NULL)
 		craft_computer_set_host(session->pocket, NULL);
@@ -259,6 +260,8 @@ craft_session_load(
 	}
 	/* the grid inventory's placements and gear (0.55; reconcile checks them) */
 	craft_grid_inv_load(items, session, m);
+	/* standings with the factions (0.57) */
+	craft_people_load(session, m);
 	return TRUE;
 }
 
@@ -326,6 +329,7 @@ craft_session_save(
 	}
 	/* the grid inventory's placements and gear (0.55) */
 	craft_grid_inv_save_lines(items, session, armour);
+	craft_people_save_lines(session, armour);
 	if (session->has_spawn)
 	{
 		gchar sp[3][G_ASCII_DTOSTR_BUF_SIZE];

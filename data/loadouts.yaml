@@ -1,0 +1,93 @@
+# What people carry (0.57; docs/gameplay/people.org).
+#
+# A loadout: the gun they shoot with (data/combat.yaml) and its round, how
+# many rounds they carry ([min, max], one magazine of them loaded), the
+# melee weapon they fall back on, the armour they wear (one piece per
+# slot, data/combat.yaml), and what else is in their pockets (each item
+# [min, max]).  A person without a gun (or out of rounds) closes in with
+# the melee weapon.  Everything they carry is on their body when they die.
+loadouts:
+  scav_melee:
+    melee: baseball_bat
+    carry: { canned_beans: [0, 1], cash: [0, 12], bandage: [0, 1], empty_bottle: [0, 1] }
+  scav_pistol:
+    gun: pistol
+    ammo: round_9mm_fmj
+    rounds: [8, 24]
+    melee: pocket_knife
+    carry: { canned_beans: [0, 1], cash: [0, 15], bandage: [0, 1], water_bottle: [0, 1] }
+  scav_revolver:
+    gun: revolver
+    ammo: round_38_fmj
+    rounds: [6, 18]
+    melee: pocket_knife
+    carry: { soda: [0, 1], cash: [0, 10], duct_tape: [0, 1] }
+  scav_shotgun:
+    gun: shotgun
+    ammo: shell_12g_buckshot
+    rounds: [4, 12]
+    melee: machete
+    carry: { canned_soup: [0, 1], painkillers: [0, 1], cash: [0, 8] }
+  pmc_rifle:
+    gun: bolt_rifle
+    ammo: round_30_fmj
+    rounds: [10, 25]
+    melee: machete
+    armour: [steel_helmet, plate_carrier]
+    carry: { first_aid_kit: [0, 1], energy_bar: [0, 2], water_bottle: [0, 1], dog_tags: [1, 1], cash: [5, 40] }
+  pmc_smg:
+    gun: smg
+    ammo: round_9mm_fmj
+    rounds: [30, 60]
+    melee: machete
+    armour: [aramid_helmet, aramid_vest]
+    carry: { bandage: [1, 2], energy_bar: [0, 2], dog_tags: [1, 1], cash: [5, 30], keycard: [0, 1] }
+  pmc_shotgun:
+    gun: shotgun
+    ammo: shell_12g_slug
+    rounds: [6, 14]
+    melee: fire_axe
+    armour: [steel_helmet, aramid_vest]
+    carry: { first_aid_kit: [0, 1], dog_tags: [1, 1], cash: [5, 30] }
+  raider_rifle:
+    gun: bolt_rifle
+    ammo: round_30_ap
+    rounds: [10, 20]
+    melee: machete
+    armour: [steel_helmet, plate_carrier]
+    carry: { first_aid_kit: [0, 1], cash: [5, 30], keycard: [0, 1] }
+  raider_smg:
+    gun: smg
+    ammo: round_9mm_ap
+    rounds: [30, 60]
+    melee: machete
+    armour: [aramid_helmet, aramid_vest]
+    carry: { bandage: [1, 2], cash: [5, 30] }
+  raider_shotgun:
+    gun: shotgun
+    ammo: shell_12g_buckshot
+    rounds: [8, 16]
+    melee: fire_axe
+    armour: [steel_helmet, aramid_vest]
+    carry: { painkillers: [0, 1], cash: [5, 25] }
+  boss:
+    gun: smg
+    ammo: round_9mm_ap
+    rounds: [60, 90]
+    melee: fire_axe
+    armour: [steel_helmet, plate_carrier]
+    carry: { first_aid_kit: [1, 2], keycard: [1, 1], gold_watch: [1, 3], cash: [40, 120], gamma_container: [0, 1], raid_backpack: [0, 1] }
+  guard_rifle:
+    gun: lever_rifle
+    ammo: round_44_fmj
+    rounds: [8, 24]
+    melee: machete
+    armour: [iron_helmet, aramid_vest]
+    carry: { bandage: [0, 1], bread: [0, 1] }
+  guard_shotgun:
+    gun: shotgun
+    ammo: shell_12g_buckshot
+    rounds: [6, 18]
+    melee: baseball_bat
+    armour: [iron_helmet]
+    carry: { bandage: [0, 1], apple: [0, 2] }

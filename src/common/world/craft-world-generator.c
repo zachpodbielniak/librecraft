@@ -789,6 +789,58 @@ craft_world_generator_city_cell(
 }
 
 /**
+ * craft_world_generator_settlement:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ * @centre_x: (out) (optional): the settlement's centre X
+ * @centre_z: (out) (optional): its centre Z
+ * @half: (out) (optional): how far its streets reach from the centre (0: none)
+ * @ground: (out) (optional): its ground height (the top block)
+ * @pitch: (out) (optional): how far apart its streets are
+ *
+ * The settlement of the city cell around (@x, @z) (0.57): where the
+ * server puts a village's guards and a compound's garrison.
+ *
+ * Returns: (nullable): its class ("metro", "town", "village", "rural",
+ *   "compound", "wilderness"), %NULL in worlds of other kinds
+ */
+const gchar *
+craft_world_generator_settlement(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                *centre_x,
+	gint                *centre_z,
+	gint                *half,
+	gint                *ground,
+	gint                *pitch
+){
+	const gchar *kind = NULL;
+	gint cx = 0;
+	gint cz = 0;
+	gint h = 0;
+	gint b = 0;
+	gint p = 0;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return NULL;
+	craft_overworld_city_settlement(self->overworld, x, z, &kind, &cx, &cz, &h, &b, &p);
+	if (centre_x != NULL)
+		*centre_x = cx;
+	if (centre_z != NULL)
+		*centre_z = cz;
+	if (half != NULL)
+		*half = h;
+	if (ground != NULL)
+		*ground = b;
+	if (pitch != NULL)
+		*pitch = p;
+	return kind;
+}
+
+/**
  * craft_world_generator_is_land:
  * @self: a generator
  * @x: block X

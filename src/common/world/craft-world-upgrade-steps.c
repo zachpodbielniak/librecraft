@@ -1097,6 +1097,26 @@ upgrade_27_to_28(
 	return TRUE;
 }
 
+/*
+ * 28 → 29 (0.57): people and factions.  settlements.yaml, empty (no
+ * compound has been cleared in a world that had no people); players have
+ * no standing yet (the factions' start is used until they earn one).
+ */
+static gboolean
+upgrade_28_to_29(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "settlements.yaml", NULL);
+
+	(void)user_data;
+	if (!g_file_test(path, G_FILE_TEST_EXISTS) &&
+	    !g_file_set_contents(path, "# written by the 0.57 upgrade (no compound cleared yet)\ncleared: []\n", -1, error))
+		return FALSE;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1162,4 +1182,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_26_to_27, NULL, NULL);
 	craft_world_upgrader_add_step(self, 27, "the grid inventory: containers.yaml and bodies.yaml",
 	                              upgrade_27_to_28, NULL, NULL);
+	craft_world_upgrader_add_step(self, 28, "people and factions: settlements.yaml",
+	                              upgrade_28_to_29, NULL, NULL);
 }

@@ -21,6 +21,28 @@ pixellab:
     sources: assets/src/blocks/camp/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 432-447 (campfire side and top 432-433 in 0.54; rain barrel, sleeping bag, barricade, spike trap, tent canvas, log pile, water filter, corrugated metal, sandbags, chain link fence for the survival modes)
 
+  - name: people-models
+    tool: text-to-3d (smart topology, 8000 faces) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    date: 2026-12-22
+    cost: 140 credits (7 x: preview 5, refine 10, rig 5 with free walk/run)
+    items:
+      scav_a: { preview: 01a2a0a7-b6db-72ae-a20d-f549271654bd, refine: 01a2a0ac-7ee1-7445-82eb-d695141776f6, rig: 01a2a0b9-cc3a-72d0-9d3e-9b138ef992da,
+                prompt: "a ragged civilian survivor in a dirty grey hoodie, torn jeans and worn sneakers, a cloth face mask, a cheap backpack" }
+      scav_b: { preview: 01a2a0a7-c045-7591-9ed1-c2c76a8509a2, refine: 01a2a0ac-899e-77b0-8f21-8742a1758e3c, rig: 01a2a0b9-ddb0-71be-8437-0f4e2280da63,
+                prompt: "a rough civilian in a stained olive work jacket, a beanie, cargo trousers and muddy boots, a scarf over the face" }
+      pmc: { preview: 01a2a0a7-cca7-7388-9e0e-f7d51a6a81ac, refine: 01a2a0ac-92d5-73f0-a21e-6c73374c5adc, rig: 01a2a0b9-f0b3-7488-a46a-ada7f039a169,
+             prompt: "a professional soldier in a tan combat shirt and multicam trousers, a plate carrier, a helmet with a headset" }
+      raider: { preview: 01a2a0a7-d60b-7469-ab50-b0424fcbba27, refine: 01a2a0ac-a0c8-711d-b44e-62d26cdf3c39, rig: 01a2a0ba-021e-75bf-9c8d-3e46f7523ede,
+                prompt: "a compound guard in black tactical clothes, a balaclava, a dark chest rig full of magazines, a military helmet" }
+      raider_boss: { preview: 01a2a0a7-de6c-7604-9bdc-576f43ee379a, refine: 01a2a0ac-a8e5-7352-9819-4d8870ee08b2, rig: 01a2a0ba-13f2-762a-a903-626187c6d4a9,
+                     prompt: "a huge armoured warlord in heavy black and red plate armour, a full face helmet with a visor" }
+      village_guard: { preview: 01a2a0a7-e90f-7791-bee4-5d70149ed25b, refine: 01a2a0ac-b1b9-7036-bb4b-660bfc8f986f, rig: 01a2a0ba-24e8-70b2-b35c-000fa137803e,
+                       prompt: "a friendly militia defender in a green field jacket with a blue armband, a brimmed patrol cap, a padded vest" }
+      survivor: { preview: 01a2a0a7-f5b2-7752-80ea-785f730e1503, refine: 01a2a0ac-bb3b-720a-9ad2-fa457384f44b, rig: 01a2a0ba-3604-7541-b45b-a014fab90e08,
+                  prompt: "a weathered survivor in a red plaid flannel shirt over a white t-shirt, a canvas utility vest, khaki trousers, a bandana" }
+    shipped: data/models/{scav_a,scav_b,pmc,raider,raider_boss,village_guard,survivor}.glb (the rig's walking animation with skin, textures shrunk to 512 px by tools/craft-glb-texture.py)
+
   - name: city-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     jobs: { city_a: 640626cf-6ee7-4f9a-a4ef-ce3ec399bd99, city_b: d0e3dcfd-f8be-48e7-b64f-d9f84116757a, city_c: 99d3ba74-1ce8-4062-a30e-e6d44addc3d1 }

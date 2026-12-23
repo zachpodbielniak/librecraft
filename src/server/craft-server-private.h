@@ -160,6 +160,7 @@ struct _CraftSession
 	/* world modes (0.54) */
 	const gchar      *last_hurt_by;  /* (static) what hurt them last: "fall", "zombie", ... for player_died */
 	gdouble           thirst;        /* 0 (parched) .. 20 (quenched), when the mode has water */
+	GHashTable       *reputation;    /* (0.57) (nullable) faction name → standing (GINT_TO_POINTER) */
 	gdouble           body_temp;     /* °C, when the mode has warmth */
 	gdouble           wetness;       /* 0 .. 1: soaked by rain or water, drying */
 	guint             needs_ticks;   /* ticks to the next needs update */
@@ -271,6 +272,9 @@ struct _CraftTickRegion
  * The context an entity tick (and a player action) gets: the region it
  * runs in, on that region's thread.
  */
+/* people and factions (0.57, craft-people.c): opaque */
+typedef struct _CraftPeople CraftPeople;
+
 struct _CraftEntityTick
 {
 	CraftServer     *server;
@@ -358,6 +362,7 @@ struct _CraftServer
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
 	CraftGearTable         *gear;         /* (owned) (nullable) data/gear.yaml: sizes and containers (0.55) */
+	CraftPeople            *people;       /* (owned) (nullable) data/factions.yaml + loadouts.yaml (0.57, craft-people.c) */
 	GHashTable             *grid_store;   /* (owned) container store id → GArray of CraftGridItem (0.55; grid_store_lock) */
 	GMutex                  grid_store_lock;
 	guint32                 grid_store_next;
@@ -1018,6 +1023,35 @@ void         craft_grid_inv_load             (CraftItemRegistry *items,
 G_DECLARE_FINAL_TYPE(CraftBody, craft_body, CRAFT, BODY, CraftEntity)
 void         craft_bodies_init               (CraftServer       *self);
 void         craft_bodies_free               (CraftServer       *self);
+void         craft_people_init               (CraftServer       *self);
+void         craft_people_free               (CraftServer       *self);
+gint         craft_people_reputation         (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *faction);
+void         craft_people_save_lines         (CraftSession      *s,
+                                              GString           *out);
+void         craft_people_load               (CraftSession      *s,
+                                              YamlMapping       *m);
+gchar       *craft_people_command            (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              gint               argc,
+                                              gchar            **argv);
+void         craft_people_region_tick        (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_people_save               (CraftServer       *self,
+                                              const gchar       *dir);
+void         craft_people_load_settlements   (CraftServer       *self,
+                                              const gchar       *dir);
+void         craft_bodies_create_at          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gchar       *owner,
+                                              const gdouble     *pos,
+                                              gdouble            yaw,
+                                              GArray            *items);
+CraftEntity *craft_bodies_nearest            (CraftTickRegion   *region,
+                                              const gdouble     *pos,
+                                              gdouble            radius);
 void         craft_bodies_create             (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,

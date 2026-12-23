@@ -57,10 +57,11 @@ typedef enum
 	CITY_VILLAGE,
 	CITY_TOWN,
 	CITY_METRO,
+	CITY_COMPOUND,     /* (0.57) a walled base: barracks, an armoury, a garrison */
 	CITY_N_CLASSES
 } CityClass;
 
-static const gchar *const class_names[CITY_N_CLASSES] = { "wilderness", "rural", "village", "town", "metro" };
+static const gchar *const class_names[CITY_N_CLASSES] = { "wilderness", "rural", "village", "town", "metro", "compound" };
 
 typedef enum
 {
@@ -72,11 +73,12 @@ typedef enum
 	ZONE_VILLAGE,
 	ZONE_CROSSROADS,
 	ZONE_FARM,
+	ZONE_COMPOUND,
 	ZONE_N
 } CityZone;
 
 static const gchar *const zone_names[ZONE_N] = {
-	"none", "downtown", "commercial", "suburb", "industrial", "village", "crossroads", "farm"
+	"none", "downtown", "commercial", "suburb", "industrial", "village", "crossroads", "farm", "compound"
 };
 
 typedef enum
@@ -164,6 +166,7 @@ struct _OwCity
 	guint16        traffic_light, stop_sign, hydrant, mailbox;
 	guint16        car_red, car_rust, tyre, trunk;
 	guint16        ballast, trestle, stone_bricks, steel_railing, planks_stairs;
+	guint16        oak_log, sandbags, chain_link, floodlight;   /* (0.57) walls */
 
 	GMutex         lock;
 	GHashTable    *cells;      /* gint64 key → CityCell */
@@ -432,6 +435,7 @@ lookup(
 	L(car_red, "car_body_red"); L(car_rust, "car_body_rust"); L(tyre, "car_tyre"); L(trunk, "car_trunk");
 	L(ballast, "ballast"); L(trestle, "trestle"); L(stone_bricks, "stone_bricks"); L(steel_railing, "steel_railing");
 	L(planks_stairs, "planks_stairs");
+	L(oak_log, "oak_log"); L(sandbags, "sandbags"); L(chain_link, "chain_link_fence"); L(floodlight, "floodlight");
 #undef L
 	if (city->asphalt == LRG_VOXEL_AIR)
 		city->asphalt = look(r, "asphalt");
@@ -681,7 +685,7 @@ cell_info(
 	out->hash = ow_hash(ci, 0xc17, cj, ow->seed ^ 0xc1770u);
 	u = ow_unit(out->hash);
 	out->cls = CITY_WILD;
-	for (i = CITY_METRO; i >= CITY_RURAL; i--)
+	for (i = CITY_COMPOUND; i >= CITY_RURAL; i--)
 	{
 		acc += city->chance[i];
 		if (u < acc)
@@ -980,6 +984,8 @@ zone_of(
 
 	if (cell->cls == CITY_VILLAGE)
 		return ZONE_VILLAGE;
+	if (cell->cls == CITY_COMPOUND)
+		return ZONE_COMPOUND;
 	/* most towns and cities have an industrial quarter: one quadrant's outer
 	 * blocks, which one by the cell's hash */
 	if (r > 0.6f && (cell->hash & 0x300u) != 0 && quadrant == ((cell->hash >> 4) & 3u))
@@ -1030,7 +1036,7 @@ lots_of_block(
 	for (row = 0; row < 2; row++)
 	{
 		gint per = (zone == ZONE_DOWNTOWN) ? 1 + (gint)((h >> (row + 3)) & 1u)
-		           : (zone == ZONE_COMMERCIAL || zone == ZONE_VILLAGE) ? 2 : 3;
+		           : (zone == ZONE_COMMERCIAL || zone == ZONE_VILLAGE || zone == ZONE_COMPOUND) ? 2 : 3;
 		gint k;
 
 		for (k = 0; k < per && n < max; k++)
@@ -1904,14 +1910,14 @@ draw_lot(
 
 	/* 1. the ground: paved for shops and industry, lawns for homes */
 	if (lot->zone == ZONE_DOWNTOWN || lot->zone == ZONE_COMMERCIAL || lot->zone == ZONE_INDUSTRIAL ||
-	    lot->zone == ZONE_CROSSROADS)
+	    lot->zone == ZONE_CROSSROADS || lot->zone == ZONE_COMPOUND)
 	{
 		gint x;
 		gint z;
 
 		for (x = lot->x0; x <= lot->x1; x++)
 			for (z = lot->z0; z <= lot->z1; z++)
-				ow_set(c, x, lot->ground, z, (lot->zone == ZONE_INDUSTRIAL) ? city->cracked : city->parking);
+				ow_set(c, x, lot->ground, z, (lot->zone == ZONE_INDUSTRIAL || lot->zone == ZONE_COMPOUND) ? city->cracked : city->parking);
 	}
 	if (b < 0)
 		return;
@@ -1982,7 +1988,7 @@ street_block(
 	gint oz = ((dz % P) + P) % P;
 	gint ax = MIN(ox, P - ox);   /* distance to the nearest north-south street's middle */
 	gint az = MIN(oz, P - oz);   /* … the nearest east-west street's */
-	gboolean busy = cell->cls >= CITY_TOWN;
+	gboolean busy = cell->cls == CITY_TOWN || cell->cls == CITY_METRO;
 
 	*sidewalk_edge = FALSE;
 	if (ABS(dx) > cell->half + STREET_HALF || ABS(dz) > cell->half + STREET_HALF)
@@ -2030,10 +2036,13 @@ street_furniture(
 	gint az = MIN(oz, P - oz);
 	guint32 h = ow_hash(x, 0x57f, z, c->ow->seed ^ 0x57f0u);
 
+	/* a compound has floodlit walls, not street furniture */
+	if (cell->cls == CITY_COMPOUND)
+		return;
 	/* the corners of a crossing: traffic lights in town, stop signs in villages */
 	if (ax == STREET_HALF && az == STREET_HALF)
 	{
-		guint16 id = (cell->cls >= CITY_TOWN) ? city->traffic_light : city->stop_sign;
+		guint16 id = (cell->cls == CITY_TOWN || cell->cls == CITY_METRO) ? city->traffic_light : city->stop_sign;
 		gint fx = (ox < P / 2) ? -1 : 1;
 
 		if (id != LRG_VOXEL_AIR)
@@ -2088,6 +2097,76 @@ street_wrecks(
 			else if (bj < n)
 				draw_car(c, city, cell->cx + bi * P + lane, cell->base + 1, cell->cz + bj * P + along, FALSE, h);
 		}
+}
+
+/*
+ * settlement_wall:
+ *
+ * A village's palisade and a compound's wall, just outside the outer
+ * sidewalks, open where the avenues (and the highways on them) go
+ * through: a village's of logs and fence two high; a compound's concrete
+ * four high with chain-link on top, a sandbag nest each side of every
+ * gate and a tower at each corner with a floodlight.
+ */
+static void
+settlement_wall(
+	OwChunk        *c,
+	OwCity         *city,
+	const CityCell *cell,
+	gint            x,
+	gint            z
+){
+	gint dx = x - cell->cx;
+	gint dz = z - cell->cz;
+	gint e = MAX(ABS(dx), ABS(dz));
+	gint y = cell->base;
+	gint along = (ABS(dx) == e) ? dz : dx;   /* where along its side */
+	gboolean corner = ABS(dx) >= cell->reach - 2 && ABS(dz) >= cell->reach - 2;
+	gint k;
+
+	if (cell->cls != CITY_VILLAGE && cell->cls != CITY_COMPOUND)
+		return;
+	/* a compound's corner towers: five across, eight high */
+	if (cell->cls == CITY_COMPOUND && corner && e <= cell->reach + 2)
+	{
+		gboolean rim = ABS(dx) == cell->reach + 2 || ABS(dz) == cell->reach + 2 ||
+		               ABS(dx) == cell->reach - 2 || ABS(dz) == cell->reach - 2;
+
+		for (k = 1; k <= 8; k++)
+			ow_set(c, x, y + k, z, (rim || k == 8) ? city->concrete : LRG_VOXEL_AIR);
+		if (rim)
+			ow_set(c, x, y + 9, z, city->sandbags);
+		if (ABS(dx) == cell->reach && ABS(dz) == cell->reach)
+			ow_set(c, x, y + 9, z, city->floodlight);
+		/* a way in at the bottom, facing the yard */
+		if ((ABS(dx) == cell->reach - 2 && ABS(dz) == cell->reach) || (ABS(dz) == cell->reach - 2 && ABS(dx) == cell->reach))
+		{
+			ow_set(c, x, y + 1, z, LRG_VOXEL_AIR);
+			ow_set(c, x, y + 2, z, LRG_VOXEL_AIR);
+		}
+		return;
+	}
+	if (e != cell->reach)
+		return;
+	/* the gates, on the avenues */
+	if (ABS(along) <= 4)
+	{
+		if (cell->cls == CITY_COMPOUND && ABS(along) == 4)
+			for (k = 1; k <= 2; k++)
+				ow_set(c, x, y + k, z, city->sandbags);
+		return;
+	}
+	if (cell->cls == CITY_VILLAGE)
+	{
+		gboolean post = (along % 3) == 0;
+
+		for (k = 1; k <= (post ? 3 : 2); k++)
+			ow_set(c, x, y + k, z, post ? city->oak_log : city->fence);
+		return;
+	}
+	for (k = 1; k <= 4; k++)
+		ow_set(c, x, y + k, z, city->concrete);
+	ow_set(c, x, y + 5, z, city->chain_link);
 }
 
 /*
@@ -2158,6 +2237,10 @@ craft_overworld_city_build(
 				if (edge && cell != NULL)
 					street_furniture(c, city, cell, x, z, ground + 1);
 			}
+			/* a village's palisade, a compound's wall */
+			if (cell != NULL && cell->half > 0)
+				settlement_wall(c, city, cell, x, z);
+
 			/* a railway: a level bed; a tunnel through hills, a trestle over valleys */
 			if (rail_near(ow, z, &line, &bed) && ABS(z - line) <= 3 &&
 			    bed + 8 >= c->y0 && MIN(ground, bed) - 1 < c->y0 + CRAFT_CHUNK_SIZE)
@@ -2334,4 +2417,41 @@ craft_overworld_city_cell_size(
 	CraftOverworld *ow
 ){
 	return ow->city->cell;
+}
+
+/*
+ * craft_overworld_city_settlement:
+ * @ow: the overworld (with a city)
+ * @x: block X
+ * @z: block Z
+ * @kind: (out): the cell's class name ("village", "compound", ...)
+ * @cx: (out): its centre X
+ * @cz: (out): its centre Z
+ * @half: (out): how far its streets reach (0: none)
+ * @base: (out): its ground height
+ * @pitch: (out): its street spacing
+ *
+ * The settlement of the cell around (@x, @z), for the server's people.
+ */
+void
+craft_overworld_city_settlement(
+	CraftOverworld *ow,
+	gint            x,
+	gint            z,
+	const gchar   **kind,
+	gint           *cx,
+	gint           *cz,
+	gint           *half,
+	gint           *base,
+	gint           *pitch
+){
+	CityCell cell;
+
+	cell_info(ow, round_div(x, ow->city->cell), round_div(z, ow->city->cell), &cell);
+	*kind = class_names[cell.cls];
+	*cx = cell.cx;
+	*cz = cell.cz;
+	*half = cell.half;
+	*base = cell.base;
+	*pitch = cell.pitch;
 }

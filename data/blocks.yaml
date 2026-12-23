@@ -2041,3 +2041,18 @@ blocks:
     tiles: {side: 496, top: 499, bottom: 496}
     color: "#3a3a3a"
     roughness: 0.95
+  # ── people and factions (0.57): compound walls (docs/gameplay/people.org) ──
+  - name: sandbags
+    tiles: {all: 446}
+    color: "#b39b6a"
+  - name: chain_link_fence
+    mode: cutout
+    tiles: {all: 447}
+    color: "#8c8c8c"
+    light-opacity: 0
+    boxes:
+      - [0, 0, 7, 16, 16, 9]
+  - name: corrugated_metal
+    tiles: {all: 445}
+    color: "#7f8c8d"
+    metallic: 0.5

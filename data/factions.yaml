@@ -1,0 +1,143 @@
+# People and factions (0.57; docs/gameplay/people.org).
+#
+# A world mode says which factions are in its world (`factions:` in
+# data/modes/*.yaml); with none (survival, wilderness) there are no people
+# at all.  The people of a faction spawn from the mode's spawn table (by
+# kind, below) and live in its settlements.
+#
+# factions     each faction: its label and how it first takes a player
+#              (hostile: shoots on sight; friendly: leaves them be, guards
+#              them, trades with them)
+# hostile      pairs of factions that fight each other on sight (both ways);
+#              `monsters` stands for every hostile mob (zombies, spiders)
+# reputation   a player's standing with each faction, from `start`, within
+#              `range`: a friendly faction turns on a player below
+#              `hostile_below`, a hostile one leaves them alone above
+#              `friendly_above`.  Killing one of a faction costs `kill` with
+#              it (`kill_ally` with its allies: factions not hostile to it);
+#              hurting one costs `hurt`; killing a faction's enemy (one of a
+#              faction hostile to it) near its people earns `kill_enemy`;
+#              each trade at its traders earns `trade`
+# people       the kinds the spawn tables and settlements name: their
+#              faction, models (one is picked), health, speed (blocks a
+#              second), sight (blocks), accuracy (0..1: how tight they
+#              shoot), loadouts (by weight, data/loadouts.yaml), whether
+#              they loot bodies they find (`loots`), whether they hold a
+#              post (`guards`: they stay near where they spawned) and
+#              whether they are a settlement's boss (`boss`)
+# settlements  who lives where in a city world: a village's guards and a
+#              compound's garrison and boss, by faction: the first of each
+#              list whose faction the mode has
+factions:
+  scavs:     { label: Scavs, attitude: hostile }
+  pmc:       { label: PMCs, attitude: hostile }
+  raiders:   { label: Raiders, attitude: hostile }
+  villagers: { label: Villagers, attitude: friendly }
+  survivors: { label: Survivors, attitude: friendly }
+  bandits:   { label: Bandits, attitude: hostile }
+
+hostile:
+  - [scavs, pmc]
+  - [scavs, villagers]
+  - [pmc, raiders]
+  - [pmc, villagers]
+  - [raiders, villagers]
+  - [bandits, survivors]
+  - [survivors, monsters]
+  - [villagers, monsters]
+
+reputation:
+  start: 0
+  range: [-100, 100]
+  hostile_below: -15
+  friendly_above: 25
+  kill: -30
+  kill_ally: -10
+  hurt: -4
+  kill_enemy: 6
+  trade: 1
+
+people:
+  scav:
+    faction: scavs
+    models: [scav_a, scav_b]
+    health: 16
+    speed: 3.0
+    sight: 28
+    accuracy: 0.45
+    loadouts: { scav_pistol: 4, scav_revolver: 2, scav_shotgun: 2, scav_melee: 3 }
+    loots: true
+  pmc:
+    faction: pmc
+    models: [pmc]
+    health: 26
+    speed: 3.6
+    sight: 44
+    accuracy: 0.8
+    loadouts: { pmc_rifle: 3, pmc_smg: 3, pmc_shotgun: 1 }
+    loots: true
+  raider:
+    faction: raiders
+    models: [raider]
+    health: 24
+    speed: 3.3
+    sight: 38
+    accuracy: 0.7
+    loadouts: { raider_rifle: 3, raider_smg: 2, raider_shotgun: 2 }
+    guards: true
+  raider_boss:
+    faction: raiders
+    models: [raider_boss]
+    health: 70
+    speed: 2.8
+    sight: 44
+    accuracy: 0.85
+    loadouts: { boss: 1 }
+    guards: true
+    boss: true
+  villager_guard:
+    faction: villagers
+    models: [village_guard]
+    health: 26
+    speed: 3.2
+    sight: 36
+    accuracy: 0.7
+    loadouts: { guard_rifle: 3, guard_shotgun: 2 }
+    guards: true
+  survivor_guard:
+    faction: survivors
+    models: [survivor]
+    health: 24
+    speed: 3.2
+    sight: 34
+    accuracy: 0.65
+    loadouts: { guard_rifle: 2, guard_shotgun: 3 }
+    guards: true
+  survivor:
+    faction: survivors
+    models: [survivor]
+    health: 18
+    speed: 3.2
+    sight: 28
+    accuracy: 0.5
+    loadouts: { scav_pistol: 2, scav_melee: 3 }
+    loots: true
+  bandit:
+    faction: bandits
+    models: [scav_b, raider]
+    health: 20
+    speed: 3.3
+    sight: 32
+    accuracy: 0.55
+    loadouts: { scav_shotgun: 2, scav_pistol: 2, raider_smg: 1 }
+    loots: true
+
+settlements:
+  village:
+    guards: [villager_guard, survivor_guard]
+    count: 4
+  compound:
+    garrison: [raider, bandit]
+    boss: [raider_boss]
+    count: 8
+    reset_days: 3

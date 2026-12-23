@@ -72,7 +72,7 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =systems.research= | =true= | the tech tree for new worlds ([[file:progression.org][Progression]]) |
 | =systems.pollution= | =true= | [[file:pollution.org][pollution]] |
 | =spawns= | a list | the mode's own spawn table (below) |
-| =factions= | a list of names | factions present (0.57) |
+| =factions= | a list of names | the factions in the world: [[file:people.org][People and factions]] (their settlements fill, =/rep= lists them) |
 | =bases= | =none=, =claims=, =hideout= | how ground is held: no claims, [[file:claims.org][land claims]], a hideout (0.59) |
 | =loot= | =table: other_table= | loot tables swapped in this mode |
 | =custom= | anything | a mod's own keys, passed to its code untouched |
@@ -99,7 +99,7 @@ spawns:
   - { mob: spider, weight: 1, time: any }
 #+end_src
 
-Once a second, in each region with players, one line is picked by weight among those for the hour (=day=, =night= or =any=). A group of that mob appears 24 to 48 blocks from a player, on ground it can stand on, up to eight hostile mobs a player in the region. =mob= is a mob kind (=/mode= cannot list them yet; the game's are zombie, spider, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, cow, pig, sheep and chicken, and mods add more). =zone= is read and kept for the city generator's zones (0.56).
+Once a second, in each region with players, one line is picked by weight among those for the hour (=day=, =night= or =any=). A group of that mob appears 24 to 48 blocks from a player, on ground it can stand on, up to eight hostile mobs a player in the region. =mob= is a mob kind (the game's are zombie, spider, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, cow, pig, sheep and chicken; the people of =data/factions.yaml= (0.57): scav, pmc, raider, raider_boss, villager_guard, survivor_guard, survivor and bandit; and mods add more). =zone= (0.57) limits a line to places whose city description contains it (=street=, =lot:downtown=, =village=, ...; see [[file:people.org::#spawns][spawn tables]]).
 
 * /mode
 :PROPERTIES:
@@ -117,7 +117,6 @@ Anyone may use it.
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-- =factions= and the spawn tables' =zone= wait for the city generator and its people (0.56, 0.57).
 - =bases: hideout= is 0.59. =bases: none= already turns land claims off.
 - =systems= switches only what is listed above (monsters, animals, research for new worlds, pollution).
 

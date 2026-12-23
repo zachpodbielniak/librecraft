@@ -77,6 +77,18 @@ craft_world_generator_city_cell(
 	CraftWorldGenerator *self
 );
 
+const gchar *
+craft_world_generator_settlement(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                *centre_x,
+	gint                *centre_z,
+	gint                *half,
+	gint                *ground,
+	gint                *pitch
+);
+
 gboolean
 craft_world_generator_is_land(
 	CraftWorldGenerator *self,

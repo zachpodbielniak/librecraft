@@ -24,8 +24,11 @@ classes:
   metro:   { chance: 0.07, radius: 220, pitch: 44 }
   town:    { chance: 0.25, radius: 132, pitch: 44 }
   village: { chance: 0.28, radius: 66, pitch: 44 }
-  rural:   { chance: 0.30 }
-  # the rest of the cells (0.10) are wilderness: no roads at all
+  rural:   { chance: 0.26 }
+  # (0.57) a walled base held by an armed faction: barracks, an armoury,
+  # a depot and a headquarters behind concrete, towers at the corners
+  compound: { chance: 0.06, radius: 44, pitch: 44 }
+  # the rest of the cells (0.08) are wilderness: no roads at all
 railways: { chance: 0.5 }      # of an east-west row having a railway
 farms: { spacing: 112, chance: 0.45 }   # farmsteads along highways in rural cells
 wrecks: 0.35                   # of a street between two crossings having a wrecked car
@@ -35,7 +38,7 @@ wrecks: 0.35                   # of a street between two crossings having a wrec
 #            office, warehouse, gas_station, police, hospital, restaurant,
 #            garage, barn, church): see docs/world/city.org
 #   zones    where it may stand: downtown, commercial, suburb, industrial,
-#            village, crossroads (a rural cell's centre), farm
+#            village, crossroads (a rural cell's centre), farm, compound
 #   weight   how often, among the blueprints that fit a lot
 #   size     [min width, max width, min depth, max depth]: width along the
 #            street, depth back from it; the lot must hold the smallest
@@ -388,3 +391,57 @@ buildings:
     windows: oak_planks
     roof: { style: gable, block: roof_shingles }
     loot: [farm, farm, garage]
+  # ── compounds (0.57): raid sites behind walls ────────────────────────
+  - name: barracks
+    layout: apartment
+    zones: [compound]
+    weight: 4
+    size: [14, 16, 10, 14]
+    floors: [1, 2]
+    walls: [concrete]
+    floor: concrete
+    inner: concrete
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [military, kitchen, military]
+  - name: armoury
+    layout: gun_shop
+    zones: [compound]
+    weight: 4
+    size: [10, 14, 10, 14]
+    floors: [1, 1]
+    walls: [reinforced_concrete, concrete]
+    floor: concrete
+    inner: concrete
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [military, military, military]
+  - name: depot
+    layout: warehouse
+    zones: [compound]
+    weight: 3
+    size: [14, 16, 12, 15]
+    floors: [1, 1]
+    floor_height: 6
+    walls: [corrugated_metal, concrete]
+    floor: concrete
+    inner: concrete
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: steel_block }
+    loot: [military, warehouse, garage]
+  - name: headquarters
+    layout: office
+    zones: [compound]
+    weight: 3
+    size: [12, 16, 12, 15]
+    floors: [2, 3]
+    walls: [concrete]
+    floor: carpet
+    inner: drywall
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [military, office, military]

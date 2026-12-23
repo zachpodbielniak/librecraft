@@ -61,6 +61,14 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	/* 0.44: the boss (rigged) and the rocket on its way up */
 	{ "cinder_colossus", "cinder_colossus.glb", "cinder_colossus.glb", 5.0f, 3.0f, 0.0f },
 	{ "rocket",          "rocket.glb",          NULL,                  8.0f, 2.0f, 0.0f },
+	/* 0.57: people (entity kind "human"; the server's `model` picks one), rigged */
+	{ "scav_a",          "scav_a.glb",          "scav_a.glb",          1.8f, 0.9f, 0.0f },
+	{ "scav_b",          "scav_b.glb",          "scav_b.glb",          1.8f, 0.9f, 0.0f },
+	{ "pmc",             "pmc.glb",             "pmc.glb",             1.85f, 0.9f, 0.0f },
+	{ "raider",          "raider.glb",          "raider.glb",          1.85f, 0.9f, 0.0f },
+	{ "raider_boss",     "raider_boss.glb",     "raider_boss.glb",     2.15f, 1.1f, 0.0f },
+	{ "village_guard",   "village_guard.glb",   "village_guard.glb",   1.85f, 0.9f, 0.0f },
+	{ "survivor",        "survivor.glb",        "survivor.glb",        1.8f, 0.9f, 0.0f },
 };
 
 /*
@@ -329,6 +337,7 @@ craft_client_draw_mob(
 ){
 	CraftClientMob *mob = NULL;
 	const MobArt *art = NULL;
+	const gchar *kind = e->kind;
 	gdouble dx = e->pos[0] - e->prev[0];
 	gdouble dz = e->pos[2] - e->prev[2];
 	gboolean moving = (dx * dx + dz * dz) > 1e-4;
@@ -338,8 +347,11 @@ craft_client_draw_mob(
 	gboolean baby = FALSE;
 	guint i;
 
+	/* a person (0.57) is drawn by the model the server names */
+	if (g_strcmp0(kind, "human") == 0 && e->extra != NULL)
+		g_variant_lookup(e->extra, "model", "&s", &kind);
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
-		if (g_strcmp0(e->kind, mob_art[i].kind) == 0)
+		if (g_strcmp0(kind, mob_art[i].kind) == 0)
 		{
 			mob = &self->mobs[i];
 			art = &mob_art[i];

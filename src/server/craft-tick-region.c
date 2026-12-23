@@ -1239,6 +1239,8 @@ spawn_mobs(
 	if (players == 0)
 		return;
 	/* (0.54) a world mode with its own spawn table spawns instead of the game's monsters */
+	/* a village's guards and a compound's garrison (0.57) */
+	craft_people_region_tick(self, region);
 	mode_spawned = craft_server_mode_spawn_tick(self, region);
 	for (i = 0; i < players; i++)
 	{

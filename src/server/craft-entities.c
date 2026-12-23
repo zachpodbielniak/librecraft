@@ -422,6 +422,32 @@ craft_mob_alert(
 	p->alert_ticks = 200;
 }
 
+/**
+ * craft_mob_take_alert:
+ * @self: a mob
+ * @out: (out caller-allocates) (array fixed-size=3): where the noise was
+ *
+ * For mobs with their own minds (people, 0.57): takes the noise it last
+ * heard, if any, and forgets it.
+ *
+ * Returns: whether it had heard one
+ */
+gboolean
+craft_mob_take_alert(
+	CraftMob *self,
+	gdouble  *out
+){
+	CraftMobPrivate *p;
+
+	g_return_val_if_fail(CRAFT_IS_MOB(self), FALSE);
+	p = craft_mob_get_instance_private(self);
+	if (p->alert_ticks == 0)
+		return FALSE;
+	memcpy(out, p->alert, sizeof(p->alert));
+	p->alert_ticks = 0;
+	return TRUE;
+}
+
 static void
 craft_mob_class_init(
 	CraftMobClass *klass

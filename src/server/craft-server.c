@@ -1130,6 +1130,8 @@ open_world(
 	if (self->processing == NULL)
 		return FALSE;
 	craft_processing_table_set_default(self->processing);
+	/* people and factions (0.57): read once, then read-only */
+	craft_people_init(self);
 	craft_combat_table_set_default(self->combat);
 	self->firearms = craft_config_get_boolean(self->config, "server.combat.firearms");
 	self->fouling = craft_config_get_double(self->config, "server.combat.fouling");
@@ -1257,6 +1259,8 @@ open_world(
 	/* (0.55) what is in containers not worn, and bodies */
 	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error))
 		return FALSE;
+	/* (0.57) compounds cleared, and when */
+	craft_people_load_settlements(self, self->world_dir);
 	if (!craft_animals_load(self, error))
 		return FALSE;
 	if (!craft_robots_load(self, error))
@@ -1332,6 +1336,8 @@ save_world(
 	craft_animals_save(self);
 	craft_grid_store_save(self);
 	craft_bodies_save(self);
+	if (self->world_dir != NULL)
+		craft_people_save(self, self->world_dir);
 	craft_claims_save(self);
 	craft_progression_save(self);
 	craft_spills_save(self);
@@ -3011,6 +3017,13 @@ run_command(
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
 	}
+	else if (g_strcmp0(cmd, "rep") == 0)
+	{
+		/* (0.57) standings with the factions */
+		g_autofree gchar *line = craft_people_command(self, from, op, argc - 1, argv + 1);
+
+		reply(self, from, "%s", line);
+	}
 	else if (g_strcmp0(cmd, "wear") == 0 && argc == 2 && from != NULL)
 	{
 		/* (0.55) gear straight onto the grid inventory */
@@ -3293,6 +3306,9 @@ run_command(
 			e = craft_rocket_new(NULL, FALSE);   /* empty: it climbs and burns out, no satellite (0.44) */
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
+		/* (0.57) people, and any kind a mod registered */
+		else if ((e = craft_mob_kind_new(argv[1])) != NULL)
+			;
 		else if (self->robot_table != NULL && craft_robot_table_lookup(self->robot_table, argv[1]) != NULL)
 		{
 			/* a robot (0.40): on the block given (or beside the summoner), the facing after it (0-3) */
@@ -3344,7 +3360,7 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, tnt, worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
+			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, tnt, a person (scav, pmc, raider, villager_guard, ...: /mode info lists the mob kinds), worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
 			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
 		else
 		{
@@ -3650,6 +3666,37 @@ run_command(
 
 			reply(self, from, "put %u %s", st.count - left, def->name);
 		}
+	}
+	else if (g_strcmp0(cmd, "kill") == 0 && argc >= 2 && g_strcmp0(argv[1], "people") == 0 && from != NULL && from->region != NULL)
+	{
+		/* (0.57) operators: the people within RADIUS (32) die by the caller's hand
+		 * (standing, bodies and a compound's clearing follow as if they had) */
+		gdouble radius = (argc >= 3) ? CLAMP(g_ascii_strtod(argv[2], NULL), 1.0, 512.0) : 32.0;
+		CraftEntityTick ctx = { self, from->region, 0.05 };
+		guint n = 0;
+		guint i;
+
+		if (!op)
+		{
+			reply(self, from, "kill people: operators only");
+			return;
+		}
+		if (!isfinite(radius))
+			radius = 32.0;
+		for (i = 0; i < from->region->entities->len; i++)
+		{
+			CraftEntity *e = g_ptr_array_index(from->region->entities, i);
+			gdouble at[3];
+
+			if (!CRAFT_IS_HUMAN(e) || craft_entity_is_removed(e))
+				continue;
+			craft_entity_get_position(e, at);
+			if (fabs(at[0] - from->pos[0]) > radius || fabs(at[2] - from->pos[2]) > radius)
+				continue;
+			craft_entity_hurt(e, &ctx, 100000.0, from->id);
+			n++;
+		}
+		reply(self, from, "killed %u people", n);
 	}
 	else if (g_strcmp0(cmd, "kill") == 0 && from != NULL && from->region != NULL)
 	{
@@ -4646,6 +4693,7 @@ craft_server_finalize(
 	craft_nuclear_free(self);
 	craft_space_free(self);
 	craft_bodies_free(self);
+	craft_people_free(self);
 	craft_grid_store_free(self);
 	g_clear_object(&self->gear);
 	craft_server_mode_free(self);

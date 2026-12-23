@@ -23,8 +23,9 @@ The world is cut into square cells =cell= blocks across (1024). Cell (0, 0) is c
 | metro | 7 % | 220 → 220 blocks (5 streets each way) | downtown towers, a ring of shops, suburbs, an industrial quarter |
 | town | 25 % | 132 (3 streets) | the same, smaller |
 | village | 28 % | 66 → 44 (1 street) | houses and a few shops |
-| rural | 30 % | none | a crossroads with a gas station (and, by hash, a motel, a diner or a garage) and farmsteads along its highways |
-| wilderness | 10 % | none | the land as overworld2 made it: no roads at all |
+| rural | 26 % | none | a crossroads with a gas station (and, by hash, a motel, a diner or a garage) and farmsteads along its highways |
+| compound (0.57) | 6 % | 44 (1 street) | a walled base: barracks, an armoury, a depot and a headquarters behind concrete and chain-link, corner towers, a raider garrison and a boss ([[file:../gameplay/people.org::#settlements][People]]) |
+| wilderness | 8 % | none | the land as overworld2 made it: no roads at all |
 
 The cell at the origin is always a town, so a new world's spawn is in one. A cell whose centre is deep water (more than four below sea level) is wilderness.
 
@@ -48,7 +49,8 @@ Trees, plants, surface features (boulders, lakes, spikes) and surface structures
 - *Wrecked cars* stand on a third of the streets between two crossings (=wrecks: 0.35=): four long and two wide, tyres, body panels (red or rusted), glass, and a =car_trunk= with the =wreck= loot table.
 - *Zones* by distance from the centre (as a part of the reach, block by block): metros downtown within 0.4, shops to 0.7, homes beyond; towns downtown within 0.25, shops to 0.6, homes beyond. Most towns and cities (three in four) give one quadrant's outer blocks (beyond 0.6) to industry. Villages are all =village=.
 - *Lots.* Each square between streets (33 × 33 inside the sidewalks) has two rows of lots, the northern row facing the street to its north and the southern the street to its south: one or two lots a row downtown, two in shops and villages, three in suburbs. An industrial square is one lot. A rural crossroads has up to four corner lots (zone =crossroads=), a farmstead one (zone =farm=).
-- *Ground.* Lots downtown, in shops, at crossroads are paved (=parking_lot=), industrial ones cracked asphalt (=cracked_asphalt=); homes have lawns.
+- *Ground.* Lots downtown, in shops, at crossroads are paved (=parking_lot=), industrial and compound ones cracked asphalt (=cracked_asphalt=); homes have lawns.
+- *Walls* (0.57): a village has a palisade just outside its outer sidewalks (log posts every three blocks with fence between, two and three high), a compound concrete four high with chain-link on top, sandbag nests flanking its gates and a tower at each corner (five across, eight high, sandbags round the top and a floodlight). Both are open where the avenues (and highways) go through.
 
 * Buildings
 :PROPERTIES:

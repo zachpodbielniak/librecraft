@@ -226,6 +226,76 @@ craft_bodies_create(
 }
 
 /**
+ * craft_bodies_create_at: (skip)
+ * @self: the server
+ * @region: the region
+ * @owner: whose body ("Scav", a faction's label)
+ * @pos: (array fixed-size=3): where
+ * @yaw: which way it lies
+ * @items: (element-type CraftItemStack): what it carries
+ *
+ * A body that is not a player's (0.57): a person's, with their gear,
+ * lasting the mode's body_days like any other.
+ */
+void
+craft_bodies_create_at(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	const gchar     *owner,
+	const gdouble   *pos,
+	gdouble          yaw,
+	GArray          *items
+){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+	gdouble days = (ms != NULL) ? ms->body_days : 3.0;
+	g_autoptr(CraftBody) body = NULL;
+
+	if (items == NULL || items->len == 0)
+		return;
+	body = body_new(self, 0, owner, yaw, craft_server_get_level_time(self) + (guint64)(MAX(days, 0.0) * 24000.0), items);
+	craft_entity_set_position(CRAFT_ENTITY(body), pos[0], pos[1], pos[2]);
+	craft_region_spawn(self, region, CRAFT_ENTITY(body));
+}
+
+/**
+ * craft_bodies_nearest: (skip)
+ * @region: a region
+ * @pos: (array fixed-size=3): from where
+ * @radius: how far
+ *
+ * Returns: (transfer none) (nullable): the nearest body with something
+ *   left on it, within @radius
+ */
+CraftEntity *
+craft_bodies_nearest(
+	CraftTickRegion *region,
+	const gdouble   *pos,
+	gdouble          radius
+){
+	CraftEntity *best = NULL;
+	gdouble best_d = radius * radius;
+	guint i;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble at[3];
+		gdouble d;
+
+		if (!CRAFT_IS_BODY(e) || craft_entity_is_removed(e) || cargo_empty(CRAFT_BODY(e)))
+			continue;
+		craft_entity_get_position(e, at);
+		d = (at[0] - pos[0]) * (at[0] - pos[0]) + (at[1] - pos[1]) * (at[1] - pos[1]) + (at[2] - pos[2]) * (at[2] - pos[2]);
+		if (d < best_d)
+		{
+			best = e;
+			best_d = d;
+		}
+	}
+	return best;
+}
+
+/**
  * craft_bodies_interact: (skip)
  * @self: the server
  * @region: the player's region

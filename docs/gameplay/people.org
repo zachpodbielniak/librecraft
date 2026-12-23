@@ -1,0 +1,158 @@
+#+title: People and factions
+#+description: People (0.57): factions and who fights whom, reputation, the kinds of people and their loadouts, how they see, hear, fight, flee and loot, their bodies, villages' guards and compounds' garrisons and bosses, the data files, commands and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T22:00:00-0500
+#+updated: 2026-12-22T22:00:00-0500
+#+version: 0.57.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > People and factions
+
+People are mobs that think like people. Each belongs to a *faction*, carries a *loadout* (a gun with rounds, a melee weapon, armour, pockets) and decides what to do from what it sees and hears. A world mode decides which factions are in its world (=factions:= in =data/modes/*.yaml=). The zombie-survival (0.58) and haul-or-nothing (0.59) modes are the first to have them; survival, wilderness and scavenger have none.
+
+[[file:../images/m50-people.png]]
+
+* Factions
+:PROPERTIES:
+:CUSTOM_ID: factions
+:END:
+| Faction | At first | Fights |
+|---------+----------+--------|
+| Scavs | hostile | PMCs, villagers |
+| PMCs | hostile | scavs, raiders, villagers |
+| Raiders | hostile | PMCs, villagers |
+| Villagers | friendly | scavs, PMCs, raiders, monsters |
+| Survivors | friendly | bandits, monsters |
+| Bandits | hostile | survivors |
+
+/Hostile/ factions shoot a player on sight; /friendly/ ones leave them be (and fight what threatens them). Factions that fight each other do so on sight, wherever they meet; "monsters" means every hostile mob (zombies, spiders). People only go for players in survival (creative and spectator players are left alone).
+
+* Reputation
+:PROPERTIES:
+:CUSTOM_ID: reputation
+:END:
+Every player has a standing with every faction, from 0, between -100 and +100.
+
+- *Hostile factions* stop shooting at you once you are above +25.
+- *Friendly factions* turn on you below -15.
+- *What moves it:*
+
+| What you do | Standing with |
+|-------------+---------------|
+| hurt one of them | that faction -4 |
+| kill one of them | that faction -30; friendly factions that are not its enemies -10 (if it was friendly too) |
+| kill one of a faction's enemies | each faction hostile to the dead one's +6 |
+
+The chat tells you when a faction changes its mind ("The Villagers will shoot you on sight now."). =/rep= shows your standing with every faction in the world. It is kept in your player file. Trading with a faction's traders (+1 a trade) and prices by standing come with the friendly villages' markets.
+
+* Kinds of people
+:PROPERTIES:
+:CUSTOM_ID: kinds
+:END:
+| Kind | Faction | Health | Sight | Accuracy | Carries | Notes |
+|------+---------+--------+-------+----------+---------+-------|
+| =scav= | scavs | 16 | 28 | low | a pistol, a revolver, a shotgun or a bat; a little food, cash, a bandage | loots bodies |
+| =pmc= | PMCs | 26 | 44 | high | a bolt rifle, an SMG or a slug shotgun; a helmet and plate carrier or aramid; a first aid kit, dog tags, cash, now and then a keycard | loots bodies |
+| =raider= | raiders | 24 | 38 | good | an AP-loaded rifle, SMG or shotgun; helmet and armour | holds its post |
+| =raider_boss= | raiders | 70 | 44 | high | an SMG with AP rounds; the best armour; first aid kits, a keycard, gold watches, a lot of cash, sometimes a gamma container or a raid backpack | a compound's leader; never flees |
+| =villager_guard= | villagers | 26 | 36 | good | a lever rifle or a shotgun; a helmet | holds its post |
+| =survivor_guard= | survivors | 24 | 34 | fair | a lever rifle or a shotgun | holds its post |
+| =survivor= | survivors | 18 | 28 | fair | a pistol or a melee weapon | loots bodies |
+| =bandit= | bandits | 20 | 32 | fair | a shotgun, a pistol or an SMG | loots bodies |
+
+Each is a mob kind, for spawn tables and =/summon=.
+
+* What they do
+:PROPERTIES:
+:CUSTOM_ID: behaviour
+:END:
+- *Looking.* Four times a second each looks for the nearest thing it fights within its sight: a player (by reputation), a person of a faction it fights, a monster. It must see it: nothing opaque in the way (glass, leaves, fences and bars are seen through).
+- *Fighting with a gun.*
+  - It keeps to its gun's range (about 10 blocks with a pistol or shotgun, 22 with a rifle), closing in when too far or when it cannot see, backing off when too close.
+  - It steps to the side now and then, and shoots at its gun's rate, less tightly the worse it shoots, through the same projectiles as players' guns.
+  - It reloads from its pack when the gun is empty.
+  - Its shots are heard: other mobs and people come to look.
+- *Fighting without one.* With no gun or no rounds left, it closes in with its melee weapon.
+- *Fleeing.* Badly hurt (under 6 health), it runs for four seconds before coming back. A boss never runs.
+- *Hearing.* A gunshot heard while it has nothing to fight sends it to look.
+- *Looting.* Scavs, PMCs, survivors and bandits walk to a body they come across (within 16 blocks) and take what is worth most first, a stack every second and a half: guns and armour, then rounds, then the rest. A player who dies in their sight comes back to a body picked over.
+- *Holding posts.* Guards and garrisons stay within 8 blocks of where they were put; others roam 24.
+- *Coming and going.* With no player within 160 blocks, a person is gone (as monsters are), and peaceful difficulty clears them all.
+- *Their hits.* Their damage follows the difficulty: a third on easy, a half on normal, three quarters on hard.
+
+* Bodies
+:PROPERTIES:
+:CUSTOM_ID: bodies
+:END:
+A person who dies leaves a body ([[file:inventory-grid.org::#bodies][as players do]]) with everything they carried: the gun with its rounds, the melee weapon, armour, pockets and whatever they had looted. It lasts the mode's =body_days=. People loot each other's bodies too.
+
+* Settlements
+:PROPERTIES:
+:CUSTOM_ID: settlements
+:END:
+In a city world ([[file:../world/city.org][The city world generator]]):
+
+- *Villages* are walled with a palisade (log posts and fence, gates on the avenues). When a player comes within 96 blocks, a village gets four guards of the first faction in =settlements.village.guards= that the mode has: villagers (haul-or-nothing) or survivors (zombie-survival). They patrol its streets.
+- *Compounds* (0.57, 6 % of cells) are walled bases:
+  - concrete four high with chain-link on top, sandbag nests at the gates, towers with floodlights at the corners;
+  - barracks, an armoury, a depot and a headquarters, all stocked from the =military= table.
+  - When a player comes near, a compound gets its garrison (eight raiders) and its boss in the middle.
+  - *Clearing it.* Kill the boss and the compound is cleared: no garrison comes back for =reset_days= (3) game days. Then it does, and its emptied lockers, racks and desks are stocked again.
+  - The times are kept in =settlements.yaml=.
+- A settlement's people come back when every one of them is gone and a player comes again (except a cleared compound).
+
+[[file:../images/m50-compound.png]]
+
+* Spawn tables
+:PROPERTIES:
+:CUSTOM_ID: spawns
+:END:
+A mode's spawn table can name people like any mob, with a =zone= (0.57): a line spawns only where the city generator's description of the spot contains it. For example =street=, =lot:downtown=, =lot:commercial:gun_shop=, =village=, =highway= or =wilderness= (see =craft_world_generator_city_at()=). A line with a zone never spawns in a world of another kind.
+
+#+begin_src yaml
+spawns:
+  - { mob: scav, weight: 6, group: 2, time: any, zone: street }
+  - { mob: pmc, weight: 1, group: 3, time: day, zone: "lot:downtown" }
+#+end_src
+
+* The data
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+- =data/factions.yaml=:
+  - =factions= (label, =attitude=);
+  - =hostile= (pairs, =monsters= for every hostile mob);
+  - =reputation= (=start=, =range=, =hostile_below=, =friendly_above=, =kill=, =kill_ally=, =hurt=, =kill_enemy=, =trade=);
+  - =people= (each kind's =faction=, =models=, =health=, =speed=, =sight=, =accuracy=, =loadouts= by weight, =loots=, =guards=, =boss=);
+  - =settlements= (=village.guards=, =village.count=, =compound.garrison=, =compound.boss=, =compound.count=, =compound.reset_days=).
+- =data/loadouts.yaml=: each loadout's =gun=, =ammo=, =rounds= =[min, max]= (a magazine loaded, the rest in the pack), =melee=, =armour= (pieces) and =carry= (items =[min, max]=).
+
+A mod adds factions, people and loadouts by shipping its own copies of these files in its data directory (the files replace the game's: copy and extend), and new kinds become mob kinds at once.
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | What |
+|---------+-----+------|
+| =/rep= | everyone | your standing with every faction in the world |
+| =/rep set PLAYER FACTION N= | operators | sets a standing |
+| =/summon KIND [x y z]= | operators | a person of a kind (as any mob) |
+| =/kill people [RADIUS]= | operators | kills the people within RADIUS (32) by your hand: reputation, bodies and a compound's clearing follow |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *=src/server/craft-people.c=*: the tables (read once at start, then read-only), reputation (the session's =reputation= table, saved as =reputation:= in the player file), =CraftHuman= and the settlements.
+- *=CraftHuman=* is a =CraftMob= of kind =human=: its kind, faction and loadout are applied on its first tick. Clients draw the model its data names (=model=: =scav_a=, =scav_b=, =pmc=, =raider=, =raider_boss=, =village_guard=, =survivor=; rigged Meshy models in =data/models/=).
+- *Shooting* goes through =craft_combat_fire()= with the person as the owner, so bullets, armour and hits are the players' own.
+- *Settlements* are filled by =craft_people_region_tick()= (every five seconds, on the region's thread). The records of which settlements have people live under a lock shared by every region; =settlements.yaml= keeps the cleared compounds (world format 29).
+- *Tests:* =tests/test-people.c=, on a real server:
+  - every kind is a mob kind;
+  - a scav goes for a player;
+  - a guard leaves a player be and kills a scav, who leaves a body;
+  - punching a guard costs standing until the villagers turn and shoot back, and the standing outlives a restart;
+  - a guard does not see through stone but does through glass;
+  - a village gets its guards when a player comes;
+  - a compound gets its garrison and boss, is cleared when the boss dies (=settlements.yaml=), and stays empty when the player comes back.

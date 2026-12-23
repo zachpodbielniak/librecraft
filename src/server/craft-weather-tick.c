@@ -572,6 +572,16 @@ weather_on_block(
 		craft_weather_flood(self, region, x, y, z);
 }
 
+/* weathers: whether weather_on_block() does anything to @id, whatever the weather */
+static gboolean
+weathers(
+	CraftServer *self,
+	guint16      id
+){
+	return id == self->fluid.water || id == self->weather.ice || id == self->weather.grass || id == self->weather.snow ||
+	       id == self->weather.rain_barrel || id == self->weather.fire || (self->weather.extremes && fragile(self, id));
+}
+
 /* surface: the top block that takes rain in the loaded column (x, z), or
  * G_MININT; whole empty chunks are skipped */
 static gint
@@ -588,13 +598,21 @@ surface(
 	for (cy = top_cy; cy >= bottom_cy; cy--)
 	{
 		LrgVoxelChunk *chunk = lrg_voxel_world_get_chunk(region->world, x >> CRAFT_CHUNK_SHIFT, cy, z >> CRAFT_CHUNK_SHIFT);
+		gint ly;
 		gint y;
 
 		if (chunk == NULL || lrg_voxel_chunk_is_empty(chunk))
 			continue;
-		y = column_top(self, region, x, z, cy * CRAFT_CHUNK_SIZE + CRAFT_CHUNK_SIZE - 1, cy * CRAFT_CHUNK_SIZE);
+		/* within the one chunk: no looking it up for every block */
+		for (ly = CRAFT_CHUNK_SIZE - 1; ly >= 0; ly--)
+			if (stops(self, lrg_voxel_chunk_get(chunk, (guint)(x & (CRAFT_CHUNK_SIZE - 1)), (guint)ly, (guint)(z & (CRAFT_CHUNK_SIZE - 1)))))
+				break;
+		y = (ly >= 0) ? cy * CRAFT_CHUNK_SIZE + ly : G_MININT;
+		/* 0.72: with nothing loaded over it this may be a cave's floor, not
+		 * the land: while a world streams in it rained underground */
 		if (y != G_MININT)
-			return y;
+			return ((cy + 1) * CRAFT_CHUNK_SIZE > self->level->max_y ||
+			        lrg_voxel_world_has_chunk(region->world, x >> CRAFT_CHUNK_SHIFT, cy + 1, z >> CRAFT_CHUNK_SHIFT)) ? y : G_MININT;
 	}
 	return G_MININT;
 }
@@ -622,8 +640,12 @@ craft_weather_apply_column(
 	CraftWeather w;
 	gint y = surface(self, region, x, z, self->level->max_y >> CRAFT_CHUNK_SHIFT, self->level->min_y >> CRAFT_CHUNK_SHIFT);
 
-	if (y == G_MININT || !sky_open(self, region, x, y + 1, z))
+	/* the top of everything loaded, so the sky over it is open */
+	if (y == G_MININT)
 		return G_MININT;
+	/* what the weather there is takes far longer than seeing that the block does not care */
+	if (!weathers(self, lrg_voxel_world_get_voxel(region->world, x, y, z)))
+		return y;
 	craft_server_weather_at(self, x, z, &w);
 	weather_on_block(self, region, x, y, z, &w);
 	return y;
@@ -637,12 +659,12 @@ blocks_tick(
 	CraftServer     *self,
 	CraftTickRegion *region
 ){
-	g_autoptr(GArray) coords = NULL;
+	GArray *coords;
 	guint chunks;
 	guint samples;
 	guint n;
 
-	coords = lrg_voxel_world_get_chunk_coords(region->world);
+	coords = craft_region_chunk_coords(region);
 	chunks = coords->len / 3;
 	if (chunks == 0)
 		return;

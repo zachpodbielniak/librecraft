@@ -9,6 +9,7 @@
 - [[file:overview.org][Overview]]: libraries, programs and dependencies.
 - [[file:gobject-types.org][GObject types]]: which contract each type uses and why.
 - [[file:threading.org][Threading and tick regions]]: the server's parallel tick, the client's threads.
+- [[file:performance.org][Server performance]]: where a tick's time goes, =/tick=, the load test.
 - [[file:power.org][The power solver]]: devices and ports, networks per region, the per-tick solve, converters, failures (0.25).
 - [[file:networks.org][Global networks]]: pipelines, transmission lines and chunk loaders on the global tick (0.27).
 - [[file:vehicles.org][Vehicles]]: one physics for client and server, the driver's prediction and the server's checks, riders, cargo, persistence (0.30).

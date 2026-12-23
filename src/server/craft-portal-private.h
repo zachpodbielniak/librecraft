@@ -52,6 +52,31 @@ typedef struct
 } CraftPortalPlayer;
 
 /**
+ * CraftPortalPlace:
+ * @party: which party (never leaves the server)
+ * @member: (nullable): the member this is, or %NULL for a marker
+ * @label: (nullable): the marker's name
+ * @here: a member is online (a marker always is)
+ * @pos: where
+ *
+ * A party's member or marker in a #CraftPortalSnapshot (0.72): shown to
+ * that party's signed-in members and nobody else.
+ */
+typedef struct
+{
+	guint     party;
+	gchar    *member;
+	gchar    *label;
+	gboolean  here;
+	gdouble   pos[3];
+} CraftPortalPlace;
+
+void
+craft_portal_place_free(
+	CraftPortalPlace *place
+);
+
+/**
  * CraftPortalPower:
  * @label: the network's wire (what players read)
  * @dc: it carries direct current
@@ -139,6 +164,7 @@ typedef struct
 	guint32          seed;
 	gint             border;
 	GPtrArray       *power;
+	GPtrArray       *places;   /* (element-type CraftPortalPlace) parties (0.72) */
 	guint            poles;
 	guint            spans;
 } CraftPortalSnapshot;

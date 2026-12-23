@@ -525,6 +525,36 @@ opens(
 	       (!lrg_voxel_block_registry_is_collidable(self->registry, id) && !craft_fluid_is_fluid(self, id));
 }
 
+/* on a chunk: it has been in a save, so it is not as it was generated */
+static const gchar saved_key[] = "craft-saved";
+
+/**
+ * craft_fluids_chunk_was_saved: (skip)
+ * @chunk: a chunk read from the save, or written to it
+ *
+ * Notes that the world has changed the chunk since it was generated
+ * (its modified mark goes when it is saved); see
+ * craft_fluids_chunk_arrived().
+ */
+void
+craft_fluids_chunk_was_saved(
+	LrgVoxelChunk *chunk
+){
+	g_object_set_data(G_OBJECT(chunk), saved_key, GINT_TO_POINTER(1));
+}
+
+/* touched: whether anything has changed the chunk since it was generated */
+static gboolean
+touched(
+	CraftTickRegion *region,
+	LrgVoxelChunk   *chunk,
+	gint             cx,
+	gint             cy,
+	gint             cz
+){
+	return lrg_voxel_world_is_chunk_modified(region->world, cx, cy, cz) || g_object_get_data(G_OBJECT(chunk), saved_key) != NULL;
+}
+
 /**
  * craft_fluids_chunk_arrived: (skip)
  * @self: the server
@@ -537,6 +567,12 @@ opens(
  * fluid on either side of its faces had stopped at what was an unloaded
  * wall.  Wakes the fluid cells facing an open cell across a face; fluid
  * next to fluid (a sea streaming in) wakes nothing.
+ *
+ * Nor does a face between two chunks as the generator made them (0.72):
+ * a cave lake may stand beside an open cell there as anywhere inside a
+ * chunk, and waking it set the water and lava under every new land
+ * flowing for good, which took half of each tick. It stands until
+ * something touches it.
  */
 void
 craft_fluids_chunk_arrived(
@@ -550,6 +586,7 @@ craft_fluids_chunk_arrived(
 	LrgVoxelChunk *here = lrg_voxel_world_get_chunk(region->world, cx, cy, cz);
 	LrgVoxelFluidSim *sim;
 	const gint S = LRG_VOXEL_CHUNK_SIZE;
+	gboolean changed;
 	guint d;
 
 	if (here == NULL)
@@ -557,6 +594,7 @@ craft_fluids_chunk_arrived(
 	/* an open oil pool reaching into it (0.46) */
 	craft_spills_chunk_arrived(self, region, cx, cy, cz);
 	sim = craft_region_fluids(self, region);
+	changed = touched(region, here, cx, cy, cz);
 	for (d = 0; d < 6; d++)
 	{
 		LrgVoxelChunk *next = lrg_voxel_world_get_chunk(region->world, cx + dirs[d][0], cy + dirs[d][1],
@@ -567,7 +605,7 @@ craft_fluids_chunk_arrived(
 		gint u;
 		gint v;
 
-		if (next == NULL)
+		if (next == NULL || (!changed && !touched(region, next, cx + dirs[d][0], cy + dirs[d][1], cz + dirs[d][2])))
 			continue;
 		for (v = 0; v < S; v++)
 			for (u = 0; u < S; u++)

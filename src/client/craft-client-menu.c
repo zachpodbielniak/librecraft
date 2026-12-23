@@ -149,12 +149,13 @@ static const gchar *const difficulty_names[] = { "Peaceful", "Easy", "Normal", "
 
 static void load_world_modes (CraftClient *self);
 
-static const gchar *const key_labels[CRAFT_N_KEYS] = {
+static const gchar *const key_labels[] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
 	"Use / place", "Pick block", "Inventory", "Drop item", "Chat", "Command", "Debug overlay", "Screenshot",
 	"Fullscreen", "Reload", "Zoom (scope)", "Tech tree", "Recipe book", "Recipe tracker", "Train: reverse",
-	"Train: horn"
+	"Train: horn", "Party marker"
 };
+G_STATIC_ASSERT(G_N_ELEMENTS(key_labels) == CRAFT_N_KEYS);
 
 /* ── life cycle ──────────────────────────────────────────────────────── */
 

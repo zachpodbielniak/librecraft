@@ -154,6 +154,7 @@ A comment every 15 seconds keeps proxies from closing a quiet stream; the browse
 | =GET /chat=, =POST /chat= | viewer, player | the chat history; say a line (=text=, up to 256 characters) |
 | =GET /map/tile/Z/X/Y.png= | viewer | a tile |
 | =GET /api/players=, =GET /api/map= | viewer | JSON: players; the map's settings (tile size, zooms, spawn, radius) |
+| =GET /api/party= | player, signed in | JSON: the members and markers of one's own [[file:../gameplay/parties.org][party]] (0.72) |
 | =GET /power= | player | the power networks (0.36); refreshed by htmx every two seconds (=HX-Request= answers the table alone) |
 | =GET /admin= | admin | administration |
 | =POST /admin/command= | admin | =command=: runs it as the console, answers its output |

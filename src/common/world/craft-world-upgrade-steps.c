@@ -1218,6 +1218,19 @@ upgrade_35_to_36(
 	return TRUE;
 }
 
+/* 36 → 37 (0.72): parties.yaml; a world without one has no parties */
+static gboolean
+upgrade_36_to_37(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1299,4 +1312,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_34_to_35, NULL, NULL);
 	craft_world_upgrader_add_step(self, 35, "guides for new players (nothing to convert)",
 	                              upgrade_35_to_36, NULL, NULL);
+	craft_world_upgrader_add_step(self, 36, "parties: parties.yaml (nothing to convert)",
+	                              upgrade_36_to_37, NULL, NULL);
 }

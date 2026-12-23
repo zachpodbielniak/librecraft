@@ -840,6 +840,12 @@ test_web_open(void)
 		g_assert_cmpuint(status, ==, 403);
 	}
 	{
+		/* where a party is: only for the signed in (0.72) */
+		g_autofree gchar *body = get(&b, "/api/party", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 403);
+	}
+	{
 		/* the power page is for players (0.36) */
 		g_autofree gchar *body = get(&b, "/power", &status, NULL);
 
@@ -855,6 +861,99 @@ test_web_open(void)
 	rm_rf(dir);
 }
 
+
+/* player_sign_in: @b as @name, who has an account with that password */
+static void
+player_sign_in(
+	Browser     *b,
+	const gchar *name
+){
+	g_autoptr(GHashTable) f = form_new("kind", "password", "name", name, "secret", "a long password", NULL);
+	g_autofree gchar *body = NULL;
+	guint status = 0;
+
+	body = request(b, "POST", "/login", f, FALSE, &status, NULL);
+	g_assert_cmpuint(status, ==, 303);
+}
+
+/* the map's party (0.72): one's own members and markers, nobody else's */
+static void
+test_party_portal(void)
+{
+	g_autofree gchar *dir = make_dir();
+	g_autofree gchar *world = g_build_filename(dir, "world", NULL);
+	g_autofree gchar *accounts = g_build_filename(dir, "portal-accounts.yaml", NULL);
+	g_autoptr(CraftConfig) config = portal_config(accounts, TRUE);
+	g_autoptr(CraftServer) server = craft_server_new(config, world);
+	g_autoptr(GError) error = NULL;
+	Browser ann;
+	Browser cat;
+	Browser stranger;
+	Bot *a;
+	Bot *b;
+	guint status = 0;
+	guint i;
+
+	g_assert_true(craft_server_start(server, TRUE, &error));
+	g_assert_no_error(error);
+	g_assert_true(craft_portal_accounts_set_password(server->portal_accounts, "Ann", CRAFT_PORTAL_ROLE_PLAYER, "a long password", &error));
+	g_assert_true(craft_portal_accounts_set_password(server->portal_accounts, "Cat", CRAFT_PORTAL_ROLE_PLAYER, "a long password", &error));
+	g_assert_no_error(error);
+	browser_init(&ann, craft_server_get_web_port(server));
+	browser_init(&cat, craft_server_get_web_port(server));
+	browser_init(&stranger, craft_server_get_web_port(server));
+	player_sign_in(&ann, "Ann");
+	player_sign_in(&cat, "Cat");
+	{
+		g_autofree gchar *body = get(&ann, "/api/party", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_cmpstr(body, ==, "[]");
+	}
+	{
+		g_autofree gchar *body = get(&stranger, "/api/party", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 403);
+	}
+
+	a = bot_join(server, "Ann");
+	b = bot_join(server, "Bob");
+	BOT_WAIT(a, a->id != 0);
+	BOT_WAIT(b, b->id != 0);
+	bot_send(a, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/party invite Bob"));
+	BOT_WAIT(b, bot_chat_contains(b, "/party join"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/party join"));
+	BOT_WAIT(a, bot_chat_contains(a, "Bob joined"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/party mark 12 70 34 <b>Well</b>"));
+	BOT_WAIT(a, bot_chat_contains(a, "marked"));
+
+	/* the snapshot follows within its second or so */
+	for (i = 0; i < 200; i++)
+	{
+		g_autofree gchar *body = get(&ann, "/api/party", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		if (strstr(body, "Bob") != NULL && strstr(body, "Well") != NULL)
+			break;
+		bot_pump(a, 10);
+		bot_pump(b, 10);
+	}
+	g_assert_cmpuint(i, <, 200);
+	/* Cat is in none: nothing, though there is a party */
+	{
+		g_autofree gchar *body = get(&cat, "/api/party", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_cmpstr(body, ==, "[]");
+	}
+	bot_free(a);
+	bot_free(b);
+	browser_clear(&ann);
+	browser_clear(&cat);
+	browser_clear(&stranger);
+	craft_server_stop(server, NULL);
+	rm_rf(dir);
+}
 
 /* ── security regressions ────────────────────────────────────────────── */
 
@@ -2025,5 +2124,6 @@ main(
 	g_test_add_func("/portal/pollution", test_pollution_portal);
 	g_test_add_func("/portal/trains", test_trains_portal);
 	g_test_add_func("/portal/economy", test_economy_portal);
+	g_test_add_func("/portal/party", test_party_portal);
 	return g_test_run();
 }

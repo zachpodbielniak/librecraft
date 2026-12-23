@@ -1,0 +1,75 @@
+#+title: Parties
+#+description: Playing together: asking players in, seeing where they are, markers everyone sees, party chat, no friendly fire
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay
+#+created: 2026-12-23T13:00:00-0500
+#+updated: 2026-12-23T13:00:00-0500
+#+version: 0.72.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Parties
+
+[[file:../images/m65-party.png]]
+
+A party is a few players who play together. They always see where the others are and how they fare, share markers, talk among themselves and cannot hurt each other by accident.
+
+* Starting one
+:PROPERTIES:
+:CUSTOM_ID: starting
+:END:
+1. =/party invite NAME= asks a player who is on the server.
+2. They answer with =/party join= within five minutes.
+3. Whoever asked leads. When the leader leaves, the next in line leads.
+
+A party lasts while two are in it, also when they log off or the server restarts.
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | What it does | Who |
+|---------+--------------+-----|
+| =/party= | who is in, and the markers with their numbers | all |
+| =/party invite NAME= | asks somebody in | leader |
+| =/party join= | says yes to the last who asked | all |
+| =/party leave= | leaves | all |
+| =/party mark [X Y Z] [NAME]= | puts a marker there, or where you stand | all |
+| =/party unmark N= or =all= | takes markers away | all |
+| =/party kick NAME= | puts somebody out | leader |
+| =/party fire on= or =off= | whether you can hurt each other (off at first) | leader |
+| =/p TEXT= | says something only the party hears | all |
+
+* On the screen
+:PROPERTIES:
+:CUSTOM_ID: screen
+:END:
+- At the left: each member's name, health, distance and direction; "away" is not on the server, "down" is dead.
+- In the world: a tag on every member more than 64 blocks away, and on every marker, with its distance. They show through walls.
+- *N* (=client.controls.keys.party_mark=) marks the block you look at, up to 160 blocks away. A gamepad has no button for it until you bind one.
+- There are 16 markers at most; one more takes the oldest away.
+- On the [[file:../portal/index.org][web portal]]'s map, whoever is signed in sees their own party and its markers.
+
+* What it does not do
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+- Friends are spared from fists, blades, bullets, arrows and what bursts from them. TNT, fire, vehicles and turrets make no difference between friend and foe.
+- It gives no rights in a [[file:claims.org][land claim]]: trust them there. It shares no research: that is a [[file:progression.org][team]].
+- A party goes by its members' names. On a server without [[file:../networking/auth.org][authentication]] anybody can come in under a name that is not in use, and would see the party.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+| Setting | Default | |
+|---------+---------+-|
+| =server.party.enabled= | true | parties can be made |
+| =server.party.max_size= | 8 | players in one (2 to 32) |
+
+* For developers
+:PROPERTIES:
+:CUSTOM_ID: developers
+:END:
+- =src/server/craft-party.c= runs on the global tick. Region threads only read =CraftSession.party_id= and =party_fire=, through =craft_party_friends()=. A shot carries the party it left with, so it spares friends in whatever region it lands.
+- *PARTY* (protocol 30) goes to each member twice a second and when something changes; an empty one says they are in none.
+- *Saved* in =parties.yaml= ([[file:../architecture/save-format.org][world format]] 37). Invitations are not saved.
+- *Tests*: =tests/test-party.c=, and =/portal/party= in =tests/test-portal.c=.

@@ -108,6 +108,8 @@ struct _CraftSession
 	GArray        *wanted;        /* (element-type gint64) chunk keys in view, nearest first */
 	CraftChunkPos     wanted_center; /* the chunk @wanted was computed around */
 	gboolean       wanted_valid;
+	guint             wanted_next;   /* 0.72: every chunk of @wanted before this one is sent */
+	gboolean          wanted_fresh;  /* @wanted changed: what left it is still to be unloaded */
 	CraftChunkPos     wanted_lead;   /* 0.61: the chunk ahead (where it will be in LEAD seconds) @wanted leans to */
 	gdouble           stream_prev[3]; /* its position at the last view update, and its speed since */
 	gdouble           stream_vel[3];
@@ -226,6 +228,10 @@ struct _CraftSession
 	gdouble           offers_at[3];     /* where the trader that made them stands */
 	GPtrArray        *jobs_today;       /* (element-type utf8) (owned) (nullable): the offers taken today, job_key() (0.68) */
 	gboolean          contracts_dirty;  /* send QUESTS at the end of the tick */
+	/* parties (0.72, craft-party.c): written by the global tick only */
+	guint             party_id;         /* 0: none */
+	gboolean          party_fire;       /* its members can hurt each other */
+	gboolean          party_dirty;      /* PARTY goes out at the next global tick */
 	/* the guide (0.71, craft-guide-server.c) */
 	GHashTable       *guide_have;       /* (element-type utf8 guint) (owned) (nullable): step id → how far, G_MAXUINT: done */
 	gchar            *guide_chapter;    /* (owned) (nullable): the chapter they asked for */
@@ -264,6 +270,7 @@ typedef struct _CraftPollution CraftPollution;   /* craft-pollution.c (0.47) */
 typedef struct _CraftRailway CraftRailway;       /* craft-railway.c, craft-train.c (0.48) */
 typedef struct _CraftNuclear CraftNuclear;       /* craft-nuclear.c (0.49) */
 typedef struct _CraftSpace CraftSpace;           /* craft-space.c (0.52) */
+typedef struct _CraftParties CraftParties;       /* craft-party.c (0.72) */
 typedef struct _CraftEconomy CraftEconomy;       /* craft-economy.c (0.50) */
 
 struct _CraftTickRegion
@@ -274,9 +281,13 @@ struct _CraftTickRegion
 	GPtrArray     *sessions;      /* (element-type CraftSession) unowned */
 	gboolean       claimed;       /* scratch for regrouping */
 	gint64         tick_us;       /* duration of its last tick */
+	gint64         phase_us[CRAFT_TICK_N_PHASES]; /* since the global tick last took them (0.72) */
 	gboolean       busy;          /* running a tick on the pool (guarded by the server's barrier_lock) */
 	guint64        lagged;        /* ticks it skipped because it was still running */
-	guint          chunk_sends;   /* sends this tick (budget) */
+	GHashTable    *chunk_packets; /* (owned) chunk key → ChunkPacket: CHUNKs lately sent (0.72) */
+	GArray        *coords;        /* (owned) (nullable) see craft_region_chunk_coords() (0.72) */
+	guint64        coords_at;     /* the tick it was made in */
+	guint          view_first;    /* whose view is looked after first this tick */
 	GPtrArray     *entities;      /* (element-type CraftEntity) owned */
 	GHashTable    *block_entities;/* block key → CraftBlockEntity (owned) */
 	GHashTable    *ticking;       /* block key set of block entities that tick (furnaces) */
@@ -340,6 +351,34 @@ typedef struct _CraftQuests CraftQuests;
 void           craft_quests_init             (CraftServer       *self);
 void           craft_quests_free             (CraftServer       *self);
 void           craft_contract_free           (gpointer           data);
+/* parties (0.72, craft-party.c) */
+void           craft_party_init              (CraftServer       *self);
+void           craft_party_free              (CraftServer       *self);
+gboolean       craft_party_load              (CraftServer       *self,
+                                              GError           **error);
+void           craft_party_save              (CraftServer       *self);
+void           craft_party_player_joined     (CraftServer       *self,
+                                              CraftSession      *s);
+void           craft_party_global_tick       (CraftServer       *self);
+gchar         *craft_party_command           (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               argc,
+                                              gchar            **argv);
+gboolean       craft_party_say               (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *text);
+gboolean       craft_party_friends           (const CraftSession *a,
+                                              const CraftSession *b);
+GPtrArray     *craft_party_places            (CraftServer       *self);
+
+GArray        *craft_region_chunk_coords     (CraftTickRegion   *region);
+
+/* the tick profiler (0.72, craft-tick-profile.c) */
+void           craft_tick_profile_region     (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void           craft_tick_profile_tick       (CraftServer       *self,
+                                              gint64             us);
+
 /* the guide (0.71) */
 void           craft_guide_start             (CraftServer       *self);
 void           craft_guide_stop              (CraftServer       *self);
@@ -614,6 +653,12 @@ struct _CraftServer
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
 	CraftQuests            *quests;         /* (owned) data/quests.yaml: contract templates (0.64) */
 	CraftGuide            *guide;         /* (owned) (nullable) the world mode's guide (0.71) */
+	CraftParties          *parties;       /* (owned) the global tick's (0.72) */
+	gint64                 profile_sum[CRAFT_TICK_N_PHASES];   /* this tick; the global tick's */
+	gint64                 profile_done[CRAFT_TICK_N_PHASES];  /* from here on under stats_lock */
+	guint64                profile_ticks;
+	guint                  profile_at;
+	guint32                profile_ring[CRAFT_TICK_PROFILE_TICKS]; /* us */
 	CraftVehicleGround     *vehicle_ground; /* (owned) what vehicles make of each block */
 	GPtrArray              *parked;         /* (owned) vehicles of unloaded areas; global tick */
 	CraftModHost           *mods;          /* (owned) (nullable) */
@@ -827,7 +872,9 @@ void         craft_region_spawn_item         (CraftServer       *self,
 void         craft_region_explode            (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               const gdouble     *pos,
-                                              gdouble            power);
+                                              gdouble            power,
+                                              guint              party,
+                                              guint              owner);
 CraftEntity *craft_region_find_entity        (CraftTickRegion   *region,
                                               guint              id);
 
@@ -1980,6 +2027,7 @@ gboolean     craft_fluids_pour               (CraftServer       *self,
                                               gint               z,
                                               guint16            fluid,
                                               guint              amount);
+void         craft_fluids_chunk_was_saved    (LrgVoxelChunk     *chunk);
 void         craft_fluids_chunk_arrived      (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               gint               cx,

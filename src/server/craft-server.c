@@ -1130,6 +1130,7 @@ open_world(
 	craft_space_init(self);
 	craft_grid_store_init(self);
 	craft_bodies_init(self);
+	craft_party_init(self);
 	/* accounts and the ledger (0.50) */
 	craft_economy_init(self);
 	craft_weather_configure(self);
@@ -1289,7 +1290,7 @@ open_world(
 	if (!craft_claims_load(self, error))
 		return FALSE;
 	/* (0.55) what is in containers not worn, and bodies */
-	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error))
+	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error) || !craft_party_load(self, error))
 		return FALSE;
 	/* (0.57) compounds cleared, and when */
 	craft_people_load_settlements(self, self->world_dir);
@@ -1357,6 +1358,8 @@ save_world(
 
 			g_ptr_array_add(items, save_item_new(cx, cy, cz, copy, craft_region_chunk_data(self, r, cx, cy, cz, FALSE)));
 			lrg_voxel_world_set_chunk_modified(r->world, cx, cy, cz, FALSE);
+			if (lrg_voxel_world_has_chunk(r->world, cx, cy, cz))
+				craft_fluids_chunk_was_saved(lrg_voxel_world_get_chunk(r->world, cx, cy, cz));
 			saved++;
 		}
 	}
@@ -1369,6 +1372,7 @@ save_world(
 	craft_animals_save(self);
 	craft_grid_store_save(self);
 	craft_bodies_save(self);
+	craft_party_save(self);
 	if (self->world_dir != NULL)
 	{
 		craft_people_save(self, self->world_dir);
@@ -1858,6 +1862,8 @@ deliver_chunks(
 		g_mutex_unlock(&self->pending_lock);
 		if (owner != NULL && r->chunk != NULL && !lrg_voxel_world_has_chunk(owner->world, p.x, p.y, p.z))
 		{
+			if (r->from_disk)
+				craft_fluids_chunk_was_saved(r->chunk);
 			lrg_voxel_world_insert_chunk(owner->world, p.x, p.y, p.z, r->chunk);
 			craft_region_add_chunk_data(self, owner, r->block_data);
 			craft_fluids_chunk_arrived(self, owner, p.x, p.y, p.z);
@@ -2032,6 +2038,7 @@ accept_player(
 	craft_server_mode_player_joined(self, s, first_time);
 	craft_grid_inv_give_secure(self, s);
 	craft_guide_player_joined(self, s, first_time);
+	craft_party_player_joined(self, s);
 	g_signal_emit(self, signals[SIGNAL_PLAYER_JOINED], 0, name);
 }
 
@@ -2965,6 +2972,17 @@ run_command(
 	gboolean op = (from == NULL) || from->op;
 	const gchar *cmd;
 
+	/* what is said to the party is not a command line: quotes, # and all (0.72) */
+	if (from != NULL && (g_str_has_prefix(line, "/p ") || g_str_has_prefix(line, "p ")))
+	{
+		const gchar *text = strchr(line, ' ');
+
+		while (*text == ' ')
+			text++;
+		if (*text != '\0' && !craft_party_say(self, from, text))
+			reply(self, from, "You are in no party. /party invite PLAYER starts one.");
+		return;
+	}
 	if (!g_shell_parse_argv(line, &argc, &argv, NULL) || argc == 0)
 		return;
 	cmd = argv[0][0] == '/' ? argv[0] + 1 : argv[0];
@@ -3078,6 +3096,14 @@ run_command(
 		if (*line != '\0')
 			reply(self, from, "%s", line);
 	}
+	else if (g_strcmp0(cmd, "party") == 0 && from != NULL)
+	{
+		/* (0.72) parties: anyone; some things only who leads one */
+		g_autofree gchar *line = craft_party_command(self, from, argc - 1, argv + 1);
+
+		if (line != NULL)
+			reply(self, from, "%s", line);
+	}
 	else if (g_strcmp0(cmd, "guide") == 0 && from != NULL)
 	{
 		/* (0.71) the guide: each player's own */
@@ -3095,6 +3121,21 @@ run_command(
 	else if (!op)
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
+	}
+	else if (g_strcmp0(cmd, "tick") == 0)
+	{
+		/* (0.72) where the ticks' time goes */
+		if (argc == 2 && g_strcmp0(argv[1], "reset") == 0)
+		{
+			craft_server_reset_tick_profile(self);
+			reply(self, from, "Measuring from now on.");
+		}
+		else
+		{
+			g_autofree gchar *text = craft_server_describe_tick_profile(self);
+
+			reply(self, from, "%s", text);
+		}
 	}
 	else if (g_strcmp0(cmd, "autodrive") == 0 && argc >= 3 && from != NULL && from->region != NULL)
 	{
@@ -4040,6 +4081,8 @@ portal_publish(
 			craft_power_grid_summarize(self, g_ptr_array_index(self->regions, r), snap->power, PORTAL_MAX_NETWORKS);
 		craft_net_span_counts(self, &snap->poles, &snap->spans);
 	}
+	g_ptr_array_unref(snap->places);
+	snap->places = craft_party_places(self);
 	craft_portal_publish(self->portal, snap);
 }
 
@@ -4250,6 +4293,7 @@ global_phase_begin(
 	craft_nuclear_global_tick(self);
 	craft_space_global_tick(self);
 	craft_bodies_global_tick(self);
+	craft_party_global_tick(self);
 	/* world modes (0.54): their signals, on this thread */
 	craft_server_mode_global_tick(self);
 	portal_tick(self);
@@ -4336,6 +4380,7 @@ global_phase_end(
 		/* a busy region's shard is its thread's: count it next time */
 		if (!region_idle(self, r))
 			continue;
+		craft_tick_profile_region(self, r);
 		slowest = MAX(slowest, r->tick_us);
 		chunks += lrg_voxel_world_get_chunk_count(r->world);
 		if (self->profile && r->tick_us > G_USEC_PER_SEC / self->tick_rate)
@@ -4349,6 +4394,8 @@ global_phase_end(
 	self->stats.last_tick_us = g_get_monotonic_time() - tick_start;
 	self->stats.max_region_us = slowest;
 	self->stats.lagged_ticks = self->lagged_ticks;
+	self->profile_sum[CRAFT_TICK_PHASE_GLOBAL_END] += g_get_monotonic_time() - now;
+	craft_tick_profile_tick(self, self->stats.last_tick_us);
 	g_mutex_unlock(&self->stats_lock);
 }
 
@@ -4459,6 +4506,7 @@ tick_main(
 	while (g_atomic_int_get(&self->running))
 	{
 		gint64 start = g_get_monotonic_time();
+		gint64 begun;
 		gint64 now;
 
 		if (may_pause(self))
@@ -4471,8 +4519,11 @@ tick_main(
 				g_message("resumed after %.1f s", self->paused_ticks / (gdouble)self->tick_rate);
 			}
 			global_phase_begin(self);
+			begun = g_get_monotonic_time();
+			self->profile_sum[CRAFT_TICK_PHASE_GLOBAL_BEGIN] += begun - start;
 			/* the regions get most of the tick; the global phase the rest */
 			run_regions(self, start + interval * 4 / 5);
+			self->profile_sum[CRAFT_TICK_PHASE_REGIONS] += g_get_monotonic_time() - begun;
 			global_phase_end(self, start);
 		}
 
@@ -4879,6 +4930,7 @@ craft_server_finalize(
 	craft_nuclear_free(self);
 	craft_space_free(self);
 	craft_bodies_free(self);
+	craft_party_free(self);
 	craft_people_free(self);
 	craft_hideout_free(self);
 	craft_grid_store_free(self);

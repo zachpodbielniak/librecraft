@@ -28,6 +28,7 @@
 			z: config.spawn[1],
 			scale: 3,                /* index into SCALES */
 			players: config.players || [],
+			party: [],
 			claims: config.claims || [],  /* land claims (0.43) */
 			following: '',
 			tiles: {},               /* "z/x/y" -> img */
@@ -133,6 +134,19 @@
 				m.style.top = pos[1] + 'px';
 				/* yaw 0 looks towards -Z (up the map); CSS turns clockwise */
 				arrow.style.transform = 'rotate(' + (-p.yaw) + 'deg)';
+				m.title = p.name + ' (' + Math.round(p.x) + ', ' + Math.round(p.y) + ', ' + Math.round(p.z) + ')';
+				markerLayer.appendChild(m);
+			});
+			/* the visitor's party (0.72): its markers, and members the list does not show */
+			state.party.forEach(function (p) {
+				var m;
+
+				if (!p.marker && state.players.some(function (o) { return o.name === p.name; }))
+					return;
+				m = marker(p.marker ? 'party-mark' : 'player party', p.name);
+				pos = toScreen(p.x, p.z);
+				m.style.left = pos[0] + 'px';
+				m.style.top = pos[1] + 'px';
 				m.title = p.name + ' (' + Math.round(p.x) + ', ' + Math.round(p.y) + ', ' + Math.round(p.z) + ')';
 				markerLayer.appendChild(m);
 			});
@@ -312,6 +326,20 @@
 				draw();
 			});
 		}
+
+		/* the visitor's own party, every three seconds (0.72); 403 when nobody is signed in: ask no more */
+		function pollParty() {
+			fetch('/api/party', { credentials: 'same-origin' }).then(function (r) {
+				return r.ok ? r.json() : null;
+			}).then(function (list) {
+				if (!list)
+					return;
+				state.party = list;
+				draw();
+				setTimeout(pollParty, 3000);
+			}).catch(function () { setTimeout(pollParty, 15000); });
+		}
+		pollParty();
 
 		/* live claims (0.43) */
 		var feedClaims = document.getElementById('feed-claims');

@@ -633,6 +633,7 @@ reset_session(
 	craft_client_rv_reset(self);
 	craft_client_quests_reset(self);
 	craft_client_guide_reset(self);
+	craft_client_party_reset(self);
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
@@ -1673,6 +1674,10 @@ pump_packets(
 		case CRAFT_PACKET_GUIDE:
 			craft_client_guide_packet(self, body);
 			break;
+		case CRAFT_PACKET_PARTY:
+			/* (0.72) who plays with them, and their markers */
+			craft_client_party_packet(self, body);
+			break;
 		case CRAFT_PACKET_QUESTS:
 			/* contracts (0.64) */
 			craft_client_quests_packet(self, body);
@@ -2471,6 +2476,8 @@ handle_global_keys(
 		self->research_open = TRUE;
 	if (craft_client_key_pressed(self, CRAFT_KEY_RECIPE_BOOK) && !self->dead)
 		craft_client_recipes_open(self, NULL);
+	if (craft_client_key_pressed(self, CRAFT_KEY_PARTY_MARK) && !self->dead)
+		craft_client_party_mark(self);
 	if (craft_client_key_pressed(self, CRAFT_KEY_TRACKER))
 	{
 		self->tracker_hud = !self->tracker_hud;
@@ -3029,6 +3036,7 @@ craft_client_run(
 	craft_client_rv_reset(self);
 	craft_client_quests_reset(self);
 	craft_client_guide_reset(self);
+	craft_client_party_reset(self);
 	craft_client_trains_shutdown(self);
 	g_clear_pointer(&self->pad, craft_pad_free);
 	g_clear_object(&self->pad_mock);

@@ -647,13 +647,13 @@ craft_nature_random_ticks(
 	CraftServer     *self,
 	CraftTickRegion *region
 ){
-	g_autoptr(GArray) coords = NULL;
+	GArray *coords;
 	guint i;
 
 	if (self->nature.sapling == LRG_VOXEL_AIR && self->nature.farmland == LRG_VOXEL_AIR &&
 	    (self->crops == NULL || craft_crop_table_get_count(self->crops) == 0))
 		return;
-	coords = lrg_voxel_world_get_chunk_coords(region->world);
+	coords = craft_region_chunk_coords(region);
 	for (i = 0; i + 2 < coords->len; i += 3)
 	{
 		gint cx = g_array_index(coords, gint, i);

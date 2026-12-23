@@ -45,6 +45,83 @@ typedef struct
 	guint64 lagged_ticks;
 } CraftServerStats;
 
+/**
+ * CraftTickPhase:
+ * @CRAFT_TICK_PHASE_PACKETS: reading and doing what players sent
+ * @CRAFT_TICK_PHASE_VIEWS: which chunks each player is sent
+ * @CRAFT_TICK_PHASE_ENTITIES: mobs, items, vehicles, projectiles
+ * @CRAFT_TICK_PHASE_BLOCKS: machines, fluids, crops, power, spills
+ * @CRAFT_TICK_PHASE_WEATHER: weather, fire, lightning
+ * @CRAFT_TICK_PHASE_SPAWNING: monsters, animals, people, traders
+ * @CRAFT_TICK_PHASE_PLAYERS: the players' own tick
+ * @CRAFT_TICK_PHASE_SENDING: telling players of players and entities
+ * @CRAFT_TICK_PHASE_GLOBAL_BEGIN: the global tick before the regions
+ * @CRAFT_TICK_PHASE_REGIONS: waiting for the regions
+ * @CRAFT_TICK_PHASE_GLOBAL_END: the global tick after them
+ * @CRAFT_TICK_N_PHASES: how many there are
+ *
+ * What a tick spends its time on (0.72). The first eight are the
+ * regions', added up over all of them; the last three are the global
+ * tick's.
+ */
+typedef enum
+{
+	CRAFT_TICK_PHASE_PACKETS,
+	CRAFT_TICK_PHASE_VIEWS,
+	CRAFT_TICK_PHASE_ENTITIES,
+	CRAFT_TICK_PHASE_BLOCKS,
+	CRAFT_TICK_PHASE_WEATHER,
+	CRAFT_TICK_PHASE_SPAWNING,
+	CRAFT_TICK_PHASE_PLAYERS,
+	CRAFT_TICK_PHASE_SENDING,
+	CRAFT_TICK_PHASE_GLOBAL_BEGIN,
+	CRAFT_TICK_PHASE_REGIONS,
+	CRAFT_TICK_PHASE_GLOBAL_END,
+	CRAFT_TICK_N_PHASES
+} CraftTickPhase;
+
+/**
+ * CRAFT_TICK_FIRST_GLOBAL:
+ *
+ * The first phase of the global tick.
+ */
+#define CRAFT_TICK_FIRST_GLOBAL (CRAFT_TICK_PHASE_GLOBAL_BEGIN)
+
+/**
+ * CRAFT_TICK_PROFILE_TICKS:
+ *
+ * The ticks a #CraftTickProfile's percentiles look back on: a minute's.
+ */
+#define CRAFT_TICK_PROFILE_TICKS (1200)
+
+/**
+ * CraftTickProfile:
+ * @ticks: ticks measured
+ * @mean_ms: how long one takes, of the last #CRAFT_TICK_PROFILE_TICKS
+ * @p50_ms: half are shorter than this
+ * @p95_ms: 95 in 100 are
+ * @p99_ms: 99 in 100 are
+ * @max_ms: the longest
+ * @phase_ms: each phase's share of a tick, on average over @ticks
+ *
+ * See craft_server_get_tick_profile().
+ */
+typedef struct
+{
+	guint64 ticks;
+	gdouble mean_ms;
+	gdouble p50_ms;
+	gdouble p95_ms;
+	gdouble p99_ms;
+	gdouble max_ms;
+	gdouble phase_ms[CRAFT_TICK_N_PHASES];
+} CraftTickProfile;
+
+const gchar *
+craft_tick_phase_get_name(
+	CraftTickPhase phase
+);
+
 CraftServer *
 craft_server_new(
 	CraftConfig    *config,
@@ -143,6 +220,22 @@ void
 craft_server_get_stats(
 	CraftServer      *self,
 	CraftServerStats *out
+);
+
+void
+craft_server_get_tick_profile(
+	CraftServer      *self,
+	CraftTickProfile *out
+);
+
+void
+craft_server_reset_tick_profile(
+	CraftServer *self
+);
+
+gchar *
+craft_server_describe_tick_profile(
+	CraftServer *self
 );
 
 void

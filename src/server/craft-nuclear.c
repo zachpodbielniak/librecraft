@@ -299,7 +299,7 @@ craft_nuclear_global_tick(
 		{
 			gdouble at[3] = { p[0] + 0.5, p[1] + 0.5, p[2] + 0.5 };
 
-			craft_region_explode(self, r, at, 6.0);
+			craft_region_explode(self, r, at, 6.0, 0, 0);
 		}
 		/* 2. the core, and what it melts through under it, is corium */
 		for (dx = -1; dx <= 1; dx++)

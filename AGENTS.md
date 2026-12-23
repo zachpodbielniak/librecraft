@@ -26,6 +26,7 @@ tools/                      craft-genconfig (renders config files), librecraft-i
                             craft-pack-atlas.sh (packs generated tiles/icons into data/textures),
                             craft-derive-textures.py (derives tiles/icons from existing art, free),
                             craft-worldmap.c (`make worldmap`: a biome map of a seed, for tuning),
+                            craft-loadtest.c (`make loadtest`: many scripted players and where the ticks' time goes),
                             craft-loop-crossfade.py, craft-glb-texture.py (audio loops, model textures)
 data/                       default-config.yaml (generated), blocks.yaml, items.yaml, materials.yaml,
                             tags.yaml (recipe tags), loot.yaml (structure chests), recipes/, smelting.yaml,

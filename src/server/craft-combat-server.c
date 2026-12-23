@@ -277,6 +277,7 @@ struct _CraftProjectile
 	gdouble              penetration;
 	guint                owner;        /* a player's session id or an entity id */
 	gboolean             owner_player;
+	guint                party;       /* the shooter's, 0: none (0.72) */
 	gdouble              vel[3];
 	gdouble              gravity;
 	guint                life;
@@ -339,10 +340,22 @@ impact(
 	const gint      *block_before
 ){
 	if (self->ammo->effect == CRAFT_AMMO_EXPLODE)
-		craft_region_explode(ctx->server, ctx->region, at, MAX(self->ammo->radius, 0.5));
+		craft_region_explode(ctx->server, ctx->region, at, MAX(self->ammo->radius, 0.5), self->party,
+		                     self->owner_player ? self->owner : 0);
 	else if (self->ammo->effect == CRAFT_AMMO_FIRE && block_before != NULL)
 		light_fire(ctx, block_before[0], block_before[1], block_before[2]);
 	craft_entity_remove(CRAFT_ENTITY(self));
+}
+
+/* shot_by_friend: whether @s is of the shooter's party, which does not
+ * fight itself (0.72). By the party the shot left with: the shooter may
+ * be in another region by now */
+static gboolean
+shot_by_friend(
+	CraftProjectile *self,
+	CraftSession    *s
+){
+	return self->party != 0 && s->party_id == self->party && !s->party_fire;
 }
 
 /* the first body (player or entity) the segment a -> b passes through; its distance along it */
@@ -395,7 +408,7 @@ first_body(
 			 * robot's nor a turret's (monsters do not shoot) */
 			if (!ctx->server->pvp || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR ||
 			    !craft_claims_flag(ctx->server, (gint)floor(s->pos[0]), (gint)floor(s->pos[2]), CRAFT_CLAIM_FLAG_PVP) ||
-			    (self->owner_player && s->id == self->owner))
+			    (self->owner_player && (s->id == self->owner || shot_by_friend(self, s))))
 				continue;
 			lo[0] = s->pos[0] - 0.3; lo[1] = s->pos[1]; lo[2] = s->pos[2] - 0.3;
 			hi[0] = s->pos[0] + 0.3; hi[1] = s->pos[1] + 1.8; hi[2] = s->pos[2] + 0.3;
@@ -645,8 +658,17 @@ craft_combat_fire(
 	gdouble              spread,
 	gdouble              scale
 ){
+	guint party = 0;
 	guint n;
 
+	/* who shoots is in this region now */
+	for (n = 0; owner_player && n < ctx->region->sessions->len; n++)
+	{
+		CraftSession *o = g_ptr_array_index(ctx->region->sessions, n);
+
+		if (o->id == owner)
+			party = o->party_id;
+	}
 	for (n = 0; n < ammo->pellets; n++)
 	{
 		g_autoptr(CraftProjectile) p = g_object_new(CRAFT_TYPE_PROJECTILE, NULL);
@@ -660,6 +682,7 @@ craft_combat_fire(
 		p->penetration = ammo->penetration;
 		p->owner = owner;
 		p->owner_player = owner_player;
+		p->party = party;
 		p->vel[0] = sin(yaw) * cos(pitch) * speed;
 		p->vel[1] = sin(pitch) * speed;
 		p->vel[2] = cos(yaw) * cos(pitch) * speed;

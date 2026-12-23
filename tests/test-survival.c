@@ -4484,6 +4484,8 @@ test_websocket(
 	 * runtime) closes the sockets it had open: the far end sees the
 	 * connection end, it is not left open until it speaks.
 	 */
+	/* the first one's close may still be on its way */
+	BOT_WAIT(b, g_atomic_int_get(&echo_closed) >= 1);
 	g_atomic_int_set(&echo_closed, 0);
 	keep = g_strdup_printf("/type %d 65 %d =(function() local s, err = websocket.open('ws://127.0.0.1:%u/echo') "
 	                       "if not s then return err end s.send('stay') local r = s.receive(10) "

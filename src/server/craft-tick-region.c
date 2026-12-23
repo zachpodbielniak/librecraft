@@ -26,6 +26,40 @@
 #define MAX_PACKETS_PER_TICK (256)
 #define BLOCK_STATES_MAX     (8192)   /* changes per BLOCK_STATES packet: 128 KiB */
 
+/*
+ * ChunkPacket (0.72):
+ *
+ * A CHUNK as it was last sent. Players near each other want the same
+ * chunks, and writing one out costs far more than handing the packet to
+ * one more connection. It counts while the chunk is the same object
+ * (which the reference keeps true) at the same revision.
+ */
+typedef struct
+{
+	LrgVoxelChunk *chunk;         /* (owned) */
+	guint64        revision;
+	CraftPacket   *packet;        /* (owned) */
+	guint64        used;          /* the region's tick */
+} ChunkPacket;
+
+/* ticks a packet nobody asks for is kept, and the most kept */
+#define CHUNK_PACKET_TICKS (100)
+#define CHUNK_PACKETS_MAX  (4096)
+/* time a region gives a tick's CHUNKs before the rest wait for the next:
+ * twenty players arriving at once must not stop the world */
+#define VIEW_BUDGET_US     (10000)
+
+static void
+chunk_packet_free(
+	gpointer data
+){
+	ChunkPacket *c = data;
+
+	g_object_unref(c->chunk);
+	craft_packet_unref(c->packet);
+	g_free(c);
+}
+
 /**
  * craft_tick_region_new: (skip)
  * @id: the region id (for logs and the debug overlay)
@@ -49,6 +83,7 @@ craft_tick_region_new(
 	r->entities = g_ptr_array_new_with_free_func(g_object_unref);
 	craft_region_blocks_init(r);
 	r->rng = id * 2654435761u + 1u;
+	r->chunk_packets = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, chunk_packet_free);
 	return r;
 }
 
@@ -62,6 +97,8 @@ craft_tick_region_free(
 ){
 	if (region == NULL)
 		return;
+	g_hash_table_unref(region->chunk_packets);
+	g_clear_pointer(&region->coords, g_array_unref);
 	g_object_unref(region->world);
 	g_hash_table_unref(region->sections);
 	g_ptr_array_unref(region->sessions);
@@ -71,6 +108,30 @@ craft_tick_region_free(
 }
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
+
+/**
+ * craft_region_chunk_coords: (skip)
+ * @region: a region, owned by the calling thread
+ *
+ * The region's chunks for passes that sample them (random ticks, the
+ * weather): x, y, z each, in order. Listing and sorting thousands of
+ * them takes longer than those passes, so the list is made anew only
+ * every ten ticks: a chunk in it may be gone, a new one may be missing.
+ *
+ * Returns: (transfer none) (element-type gint): the coordinates
+ */
+GArray *
+craft_region_chunk_coords(
+	CraftTickRegion *region
+){
+	if (region->coords == NULL || region->coords->len == 0 || region->ticks - region->coords_at >= 10)
+	{
+		g_clear_pointer(&region->coords, g_array_unref);
+		region->coords = lrg_voxel_world_get_chunk_coords(region->world);
+		region->coords_at = region->ticks;
+	}
+	return region->coords;
+}
 
 /*
  * kick:
@@ -180,59 +241,77 @@ craft_region_broadcast_cell_fluids(
 	broadcast_cells(region, changes, CRAFT_PACKET_CELL_FLUIDS);
 }
 
-/* broadcast_cells: the changes of @changes in the chunks each player holds,
- * as packets of @type with (x, y, z, id, state) entries */
+/* broadcast_cells: the changes of @changes, as packets of @type with
+ * (x, y, z, id, state) entries: one packet per chunk (more for a great
+ * flood), handed to every player who holds that chunk (0.72; it was a
+ * packet built for each player) */
 static void
 broadcast_cells(
 	CraftTickRegion *region,
 	GArray          *changes,
 	CraftPacketType  type
 ){
-	g_autofree gint64 *keys = NULL;
+	g_autoptr(GHashTable) chunks = NULL;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
 	guint i;
 	guint j;
 
 	if (changes == NULL || changes->len == 0 || region->sessions->len == 0)
 		return;
-	keys = g_new(gint64, changes->len);
+	/* the changes by chunk, each chunk's in their order */
+	chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, (GDestroyNotify)g_array_unref);
 	for (j = 0; j < changes->len; j++)
 	{
 		LrgVoxelFluidChange *c = &g_array_index(changes, LrgVoxelFluidChange, j);
 		CraftChunkPos cp;
+		gint64 key;
+		GArray *list;
 
 		craft_chunk_pos_from_block(c->x, c->y, c->z, &cp);
-		keys[j] = craft_chunk_pos_key(&cp);
-	}
-	for (i = 0; i < region->sessions->len; i++)
-	{
-		CraftSession *s = g_ptr_array_index(region->sessions, i);
-		GVariantBuilder b;
-		guint n = 0;
-
-		g_variant_builder_init(&b, G_VARIANT_TYPE("a(iiiqq)"));
-		for (j = 0; j <= changes->len; j++)
+		key = craft_chunk_pos_key(&cp);
+		list = g_hash_table_lookup(chunks, &key);
+		if (list == NULL)
 		{
-			/* send a full packet, and the last one */
-			if (n > 0 && (j == changes->len || n == BLOCK_STATES_MAX))
-			{
-				g_autoptr(CraftPacket) packet = craft_packet_new(type, g_variant_new("(@a(iiiqq))", g_variant_builder_end(&b)));
+			list = g_array_new(FALSE, FALSE, sizeof(guint));
+			g_hash_table_insert(chunks, g_memdup2(&key, sizeof(key)), list);
+		}
+		g_array_append_val(list, j);
+	}
+	g_hash_table_iter_init(&iter, chunks);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		GArray *list = v;
+		guint from;
 
+		for (from = 0; from < list->len; from += BLOCK_STATES_MAX)
+		{
+			g_autoptr(CraftPacket) packet = NULL;
+
+			for (i = 0; i < region->sessions->len; i++)
+			{
+				CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+				if (!g_hash_table_contains(s->sent, k))
+					continue;
+				/* built for the first who holds it */
+				if (packet == NULL)
+				{
+					GVariantBuilder b;
+
+					g_variant_builder_init(&b, G_VARIANT_TYPE("a(iiiqq)"));
+					for (j = from; j < list->len && j < from + BLOCK_STATES_MAX; j++)
+					{
+						LrgVoxelFluidChange *c = &g_array_index(changes, LrgVoxelFluidChange, g_array_index(list, guint, j));
+
+						g_variant_builder_add(&b, "(iiiqq)", c->x, c->y, c->z, c->new_id, c->new_state);
+					}
+					packet = craft_packet_new(type, g_variant_new("(@a(iiiqq))", g_variant_builder_end(&b)));
+				}
 				craft_connection_send(s->conn, packet);
-				g_variant_builder_init(&b, G_VARIANT_TYPE("a(iiiqq)"));
-				n = 0;
-			}
-			if (j == changes->len)
-				break;
-			if (!g_hash_table_contains(s->sent, &keys[j]))
-				continue;
-			{
-				LrgVoxelFluidChange *c = &g_array_index(changes, LrgVoxelFluidChange, j);
-
-				g_variant_builder_add(&b, "(iiiqq)", c->x, c->y, c->z, c->new_id, c->new_state);
-				n++;
 			}
 		}
-		g_variant_builder_clear(&b);
 	}
 }
 
@@ -518,6 +597,15 @@ read_packets(
 				g_variant_get(body, "(&s)", &text);
 				line->session_id = s->id;
 				line->text = g_utf8_make_valid(text, (gssize)MIN(strlen(text), 256));
+				/* Fix: CWE-117 -- a line is one line: with a newline in it a
+				 * player could put words in another's mouth, on screen and in the log */
+				{
+					gchar *p;
+
+					for (p = line->text; *p != '\0'; p = g_utf8_next_char(p))
+						if ((guchar)*p < 0x20 || *p == 0x7f)
+							*p = ' ';
+				}
 				g_async_queue_push(self->chat, line);
 				break;
 			}
@@ -673,6 +761,8 @@ refresh_wanted(
 	for (i = 0; i < list->len; i++)
 		g_array_append_val(s->wanted, g_array_index(list, Wanted, i).key);
 	g_array_unref(list);
+	s->wanted_next = 0;
+	s->wanted_fresh = TRUE;
 }
 
 /* estimate_speed: the player's speed since the last view update (smoothed;
@@ -703,57 +793,62 @@ estimate_speed(
 	memcpy(s->stream_prev, s->pos, sizeof(s->stream_prev));
 }
 
-/*
- * update_view:
- *
- * Requests chunks the region lacks, sends loaded ones the client lacks
- * (budgeted per tick and per region), and unloads ones far out of view.
- */
-static void
-update_view(
-	CraftServer     *self,
-	CraftTickRegion *region,
-	CraftSession    *s
+/* chunk_packet: @chunk as a CHUNK, the one sent before when it is the same still */
+static CraftPacket *
+chunk_packet(
+	CraftTickRegion     *region,
+	gint64               key,
+	const CraftChunkPos *p,
+	LrgVoxelChunk       *chunk
 ){
-	GHashTable *in_view;
+	ChunkPacket *c = g_hash_table_lookup(region->chunk_packets, &key);
+	guint64 revision = lrg_voxel_chunk_get_revision(chunk);
+
+	if (c == NULL || c->chunk != chunk || c->revision != revision)
+	{
+		g_autoptr(GBytes) bytes = lrg_voxel_chunk_to_bytes(chunk, FALSE);
+		GVariant *blob = g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, bytes, TRUE);
+
+		c = g_new0(ChunkPacket, 1);
+		c->chunk = g_object_ref(chunk);
+		c->revision = revision;
+		c->packet = craft_packet_new(CRAFT_PACKET_CHUNK, g_variant_new("(iii@ay)", p->x, p->y, p->z, blob));
+		g_hash_table_replace(region->chunk_packets, g_memdup2(&key, sizeof(key)), c);
+	}
+	c->used = region->ticks;
+	return c->packet;
+}
+
+/* prune_packets: once in a while, those nobody has asked for lately go
+ * (all of them, when there are too many) */
+static void
+prune_packets(
+	CraftTickRegion *region
+){
+	GHashTableIter iter;
+	gpointer v;
+	gboolean all = g_hash_table_size(region->chunk_packets) > CHUNK_PACKETS_MAX;
+
+	if (!all && region->ticks % CHUNK_PACKET_TICKS != 0)
+		return;
+	g_hash_table_iter_init(&iter, region->chunk_packets);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		if (all || region->ticks - ((ChunkPacket *)v)->used > CHUNK_PACKET_TICKS)
+			g_hash_table_iter_remove(&iter);
+}
+
+/* unload_left: chunks the client holds that left its view: tell it to drop them */
+static void
+unload_left(
+	CraftSession *s
+){
+	g_autoptr(GHashTable) in_view = g_hash_table_new(g_int64_hash, g_int64_equal);
 	GHashTableIter iter;
 	gpointer k;
-	guint sends;
 	guint i;
 
-	estimate_speed(self, s);
-	refresh_wanted(self, s);
-	in_view = g_hash_table_new(g_int64_hash, g_int64_equal);
-	sends = 0;
 	for (i = 0; i < s->wanted->len; i++)
-	{
-		gint64 *key = &g_array_index(s->wanted, gint64, i);
-		CraftChunkPos p;
-		LrgVoxelChunk *chunk;
-
-		g_hash_table_add(in_view, key);
-		if (g_hash_table_contains(s->sent, key))
-			continue;
-		craft_chunk_pos_from_key(*key, &p);
-		chunk = lrg_voxel_world_get_chunk(region->world, p.x, p.y, p.z);
-		if (chunk == NULL)
-		{
-			craft_server_request_chunk(self, *key);
-			continue;
-		}
-		if (sends >= self->chunk_sends_per_tick)
-			continue;
-		{
-			g_autoptr(GBytes) bytes = lrg_voxel_chunk_to_bytes(chunk, FALSE);
-			GVariant *blob = g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, bytes, TRUE);
-
-			craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHUNK, g_variant_new("(iii@ay)", p.x, p.y, p.z, blob)));
-		}
-		g_hash_table_add(s->sent, g_memdup2(key, sizeof(gint64)));
-		sends++;
-	}
-
-	/* chunks the client holds that left its view: tell it to drop them */
+		g_hash_table_add(in_view, &g_array_index(s->wanted, gint64, i));
 	g_hash_table_iter_init(&iter, s->sent);
 	while (g_hash_table_iter_next(&iter, &k, NULL))
 	{
@@ -766,7 +861,64 @@ update_view(
 			g_hash_table_iter_remove(&iter);
 		}
 	}
-	g_hash_table_unref(in_view);
+}
+
+/*
+ * update_view:
+ *
+ * Requests chunks the region lacks, sends loaded ones the client lacks
+ * (at most chunk_sends_per_tick, and no more once the region's time for
+ * it, @until, is over: then one each), and unloads ones far out of view.
+ * A player who holds all they want costs nothing here (0.72).
+ */
+static void
+update_view(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint64           until
+){
+	guint sends = 0;
+	gboolean gap = FALSE;
+	gboolean ask;
+	guint i;
+
+	estimate_speed(self, s);
+	refresh_wanted(self, s);
+	/* a request is renewed while it is waited for, four times a second */
+	ask = s->wanted_fresh || region->ticks % MAX(self->tick_rate / 4, 1u) == 0;
+	if (s->wanted_fresh)
+	{
+		unload_left(s);
+		s->wanted_fresh = FALSE;
+	}
+	for (i = s->wanted_next; i < s->wanted->len; i++)
+	{
+		gint64 key = g_array_index(s->wanted, gint64, i);
+		CraftChunkPos p;
+		LrgVoxelChunk *chunk;
+
+		if (!g_hash_table_contains(s->sent, &key))
+		{
+			craft_chunk_pos_from_key(key, &p);
+			chunk = lrg_voxel_world_get_chunk(region->world, p.x, p.y, p.z);
+			if (chunk != NULL && sends < self->chunk_sends_per_tick && (sends == 0 || g_get_monotonic_time() < until))
+			{
+				craft_connection_send(s->conn, chunk_packet(region, key, &p, chunk));
+				g_hash_table_add(s->sent, g_memdup2(&key, sizeof(key)));
+				sends++;
+			}
+			else
+			{
+				gap = TRUE;
+				if (chunk == NULL && ask)
+					craft_server_request_chunk(self, key);
+			}
+		}
+		/* the next look starts at the first one still missing */
+		if (!gap)
+			s->wanted_next = i + 1;
+	}
 }
 
 /*
@@ -834,12 +986,27 @@ update_players(
 
 /* ── explosions ──────────────────────────────────────────────────────── */
 
+/**
+ * craft_region_explode: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ * @pos: (array fixed-size=3): the centre
+ * @power: blast power (TNT 4)
+ * @party: the party of the player whose shot it was, 0: nobody's.  Its
+ *   members, the shooter aside, are not hurt while they do not fight
+ *   each other (0.72)
+ * @owner: that player, 0: nobody
+ *
+ * Breaks blocks where claims allow it, hurts and throws what is near.
+ */
 void
 craft_region_explode(
 	CraftServer     *self,
 	CraftTickRegion *region,
 	const gdouble   *pos,
-	gdouble          power
+	gdouble          power,
+	guint            party,
+	guint            owner
 ){
 	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 	g_autoptr(GArray) kept = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
@@ -937,7 +1104,7 @@ craft_region_explode(
 		gdouble d = sqrt((s->pos[0] - pos[0]) * (s->pos[0] - pos[0]) + (s->pos[1] + 0.9 - pos[1]) * (s->pos[1] + 0.9 - pos[1]) +
 		                 (s->pos[2] - pos[2]) * (s->pos[2] - pos[2]));
 
-		if (d < reach)
+		if (d < reach && (party == 0 || s->party_id != party || s->party_fire || s->id == owner))
 			craft_player_hurt_by(self, region, s, (1.0 - d / reach) * 7.0 * power, "explosion");
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_EXPLOSION, "(dddd)", pos[0], pos[1], pos[2], power));
 	}
@@ -1240,7 +1407,7 @@ craft_entity_tick_explode(
 	const gdouble   *pos,
 	gdouble          power
 ){
-	craft_region_explode(ctx->server, ctx->region, pos, power);
+	craft_region_explode(ctx->server, ctx->region, pos, power, 0, 0);
 }
 
 /* ── entities and spawning ───────────────────────────────────────────── */
@@ -1567,6 +1734,19 @@ update_entities(
 	}
 }
 
+/* phase_done: the time since @mark was @phase's (0.72) */
+static void
+phase_done(
+	CraftTickRegion *region,
+	CraftTickPhase   phase,
+	gint64          *mark
+){
+	gint64 now = g_get_monotonic_time();
+
+	region->phase_us[phase] += now - *mark;
+	*mark = now;
+}
+
 /**
  * craft_tick_region_tick: (skip)
  * @self: the server
@@ -1580,6 +1760,7 @@ craft_tick_region_tick(
 	CraftTickRegion *region
 ){
 	gint64 start = g_get_monotonic_time();
+	gint64 mark = start;
 	guint i;
 
 	if (self->region_hook != NULL)
@@ -1596,16 +1777,31 @@ craft_tick_region_tick(
 		if (s->kick != NULL)
 			continue;
 		read_packets(self, region, s);
-		if (s->kick == NULL)
-			update_view(self, region, s);
 	}
+	phase_done(region, CRAFT_TICK_PHASE_PACKETS, &mark);
+	/* another player first each tick: when the time runs out it is not
+	 * always the same ones who wait */
+	prune_packets(region);
+	region->view_first++;
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, (region->view_first + i) % region->sessions->len);
+
+		if (s->kick == NULL)
+			update_view(self, region, s, mark + VIEW_BUDGET_US);
+	}
+	phase_done(region, CRAFT_TICK_PHASE_VIEWS, &mark);
 	tick_entities(self, region);
+	phase_done(region, CRAFT_TICK_PHASE_ENTITIES, &mark);
 	craft_region_tick_blocks(self, region);
+	phase_done(region, CRAFT_TICK_PHASE_BLOCKS, &mark);
 	craft_weather_region_tick(self, region);
+	phase_done(region, CRAFT_TICK_PHASE_WEATHER, &mark);
 	if (++region->ticks % self->tick_rate == 0)
 		spawn_mobs(self, region);
 	/* traders at the stalls near players (0.37) */
 	craft_trade_region_tick(self, region);
+	phase_done(region, CRAFT_TICK_PHASE_SPAWNING, &mark);
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
@@ -1614,9 +1810,11 @@ craft_tick_region_tick(
 			craft_player_tick(self, region, s);
 	}
 	lrg_voxel_world_end_batch(region->world);
+	phase_done(region, CRAFT_TICK_PHASE_PLAYERS, &mark);
 	update_players(self, region);
 	update_entities(self, region);
 	/* the shard's dirty list is for renderers; the server has none */
 	g_array_unref(lrg_voxel_world_take_dirty_chunks(region->world));
+	phase_done(region, CRAFT_TICK_PHASE_SENDING, &mark);
 	region->tick_us = g_get_monotonic_time() - start;
 }

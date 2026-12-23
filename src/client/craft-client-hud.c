@@ -1419,7 +1419,10 @@ draw_name_tags(
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		CraftRemotePlayer *p = v;
-		GrlVector3 head = { (gfloat)p->pos[0], (gfloat)(p->pos[1] + CRAFT_PLAYER_HEIGHT + 0.5), (gfloat)p->pos[2] };
+		/* render space: relative to the frame's origin (0.72: it was not, and
+		 * tags went astray away from the world's middle) */
+		GrlVector3 head = { (gfloat)(p->pos[0] - self->origin[0]), (gfloat)(p->pos[1] + CRAFT_PLAYER_HEIGHT + 0.5 - self->origin[1]),
+		                    (gfloat)(p->pos[2] - self->origin[2]) };
 		GrlVector2 screen;
 		gfloat depth;
 
@@ -1429,7 +1432,8 @@ draw_name_tags(
 
 			DrawRectangle((gint)screen.x - w / 2 - 2 * scale, (gint)screen.y - scale, w + 4 * scale, 12 * scale,
 			              (Color){ 0, 0, 0, 120 });
-			DrawText(p->name, (gint)screen.x - w / 2, (gint)screen.y, 10 * scale, RAYWHITE);
+			DrawText(p->name, (gint)screen.x - w / 2, (gint)screen.y, 10 * scale,
+			         craft_client_party_has(self, p->name) ? (Color){ 130, 220, 255, 255 } : RAYWHITE);
 		}
 	}
 }
@@ -1471,6 +1475,8 @@ craft_client_draw_hud(
 	craft_client_bodies_hud(self, scale);
 	/* (0.64) the contracts taken */
 	craft_client_quests_hud(self, scale);
+	/* (0.72) the party, under them */
+	craft_client_party_hud(self, scale);
 	/* (0.71) the guide's step */
 	craft_client_guide_hud(self, scale);
 	draw_chat(self, scale);

@@ -1,0 +1,64 @@
+#+title: Server performance
+#+description: Where a tick's time goes: /tick, the load test, and what 0.72 found and fixed
+#+authors: Zach Podbielniak
+#+categories: librecraft docs architecture
+#+created: 2026-12-23T13:00:00-0500
+#+updated: 2026-12-23T13:00:00-0500
+#+version: 0.72.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Architecture]]* > Server performance
+
+A server has 50 ms for a tick (20 a second). See [[file:threading.org][Threading]] for what runs where.
+
+* Measuring
+:PROPERTIES:
+:CUSTOM_ID: measuring
+:END:
+- =/tick= (operators) shows how long ticks take, the average and the slow ones, and which phase takes how much. =/tick reset= starts over. It is always on and costs a few clock reads a tick.
+- =make loadtest= starts a server in a temporary directory and lets 50 players walk, build, dig, talk and form parties in it. =LOAD_ARGS= passes options:
+
+#+begin_src bash
+make loadtest LOAD_ARGS="-p 20 -t 15 -r 0 -m zombie-survival -g city2"
+#+end_src
+
+| Option | |
+|--------+-|
+| =-p N= | players (50) |
+| =-t S=, =-w S= | seconds measured, and to settle first |
+| =-r N= | blocks between the groups' homes; 0: all in one place |
+| =-d N= | view distance in chunks |
+| =-m MODE=, =-g GENERATOR=, =-s SEED= | the world |
+| =-i= | they stand still and touch nothing |
+| =-j N= | tick threads |
+
+* What to look at
+:PROPERTIES:
+:CUSTOM_ID: reading
+:END:
+- *Region ticks skipped* is what players feel: the region was not done when its next tick came.
+- Phases of the regions are summed over the regions that ran at once, so with several regions they add up to more than the tick.
+- A high *views* phase is chunks being sent; *blocks* is fluids, crops, spills and machines; *sending* is telling players about each other.
+
+* Numbers
+:PROPERTIES:
+:CUSTOM_ID: numbers
+:END:
+=overworld3=, view 8, all players in one region, a 2026 desktop:
+
+| | 0.71 | 0.72 |
+|-+------+------|
+| one player, a tick | 31 ms | 4.5 ms |
+| 50 players, a tick | over 40 ms | 17 ms |
+| 50 players, region ticks skipped | 3 of 4 | none |
+
+The 0.71 column was measured with 0.72's profiler before the changes below.
+
+* What was slow
+:PROPERTIES:
+:CUSTOM_ID: findings
+:END:
+- *New land never came to rest.* When a chunk arrived, fluid beside an open cell across its border was woken, also where both chunks were as the generator made them. Cave lakes and lava under all new land then flowed for good: 70,000 cells for a single player. Now a border is looked at only when one of its chunks has been changed or saved (=craft_fluids_chunk_arrived()=).
+- *A chunk was packed anew for each player.* Its packet is now made once per revision and shared (=chunk_packets= of the region), and so are a chunk's fluid changes.
+- *Every view was gone through each tick.* A player's list of wanted chunks is now walked on from where it stopped, with 10 ms a tick for all players of a region, who take turns at being first.
+- *Listing and sorting all chunks* each tick, for the random ticks and the weather, happens every tenth tick (=craft_region_chunk_coords()=).
+- *The weather* asked what the weather is before asking whether the block minds.

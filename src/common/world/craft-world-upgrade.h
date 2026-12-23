@@ -121,8 +121,10 @@ G_BEGIN_DECLS
  * 36. guides (0.71): a player file may hold `guide:` (whether it is
  *     shown, the chapter followed, the steps done and those under way);
  *     nothing to convert: who has played before is not shown one
+ * 37. parties (0.72): `parties.yaml` (who plays together, and their
+ *     markers); nothing older has any: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (36)
+#define CRAFT_WORLD_FORMAT_VERSION (37)
 
 /**
  * CraftWorldUpgradeContext:

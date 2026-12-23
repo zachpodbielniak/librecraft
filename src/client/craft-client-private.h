@@ -89,6 +89,7 @@ typedef enum
 	CRAFT_KEY_TRACKER,
 	CRAFT_KEY_TRAIN_REVERSE,
 	CRAFT_KEY_HORN,
+	CRAFT_KEY_PARTY_MARK,
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -517,6 +518,8 @@ struct _CraftClient
 	/* campers (0.60, craft-client-rv.c): their interiors, and the block of one aimed at */
 	GHashTable             *rvs;          /* (nullable) entity id → its grid and systems */
 	GVariant               *guide;        /* (owned) (nullable) the last GUIDE (0.71) */
+	GVariant               *party;        /* (owned) (nullable) the last PARTY while in one (0.72) */
+	gint                    left_hud_y;   /* where the list at the left goes on */
 	gdouble                 guide_cheer;  /* seconds the "done" flash still has */
 	gint                    guide_bottom; /* where its panel ends this frame, 0: not drawn */
 	GVariant               *quests;       /* (owned) (nullable) the last QUESTS: a(ssddb) (0.64) */
@@ -720,6 +723,14 @@ gchar   *craft_client_guide_text   (CraftClient *self,
 gboolean craft_client_guide_active (CraftClient *self);
 void     craft_client_guide_hud    (CraftClient *self,
                                     gint         scale);
+void     craft_client_party_packet        (CraftClient     *self,
+                                           GVariant        *body);
+void     craft_client_party_reset         (CraftClient     *self);
+gboolean craft_client_party_has           (CraftClient     *self,
+                                           const gchar     *name);
+void     craft_client_party_mark          (CraftClient     *self);
+void     craft_client_party_hud           (CraftClient     *self,
+                                           gint             scale);
 void     craft_client_quests_hud          (CraftClient     *self,
                                            gint             scale);
 void     craft_client_audio_set_engine    (CraftClient     *self,

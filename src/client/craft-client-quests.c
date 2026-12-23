@@ -86,6 +86,7 @@ craft_client_quests_hud(
 	gboolean where;
 	gint y = 60 * scale;
 
+	self->left_hud_y = y;
 	if (self->quests == NULL || g_variant_n_children(self->quests) == 0 || self->dead)
 		return;
 	DrawText("Contracts", 6 * scale, y, 9 * scale, (Color){ 255, 220, 120, 255 });
@@ -108,4 +109,5 @@ craft_client_quests_hud(
 		DrawText(line, 6 * scale, y, 8 * scale, RAYWHITE);
 		y += 11 * scale;
 	}
+	self->left_hud_y = y;
 }

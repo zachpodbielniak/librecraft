@@ -1854,6 +1854,9 @@ handle_attack(
 			if (!craft_claims_flag(self, (gint)floor(o->pos[0]), (gint)floor(o->pos[2]), CRAFT_CLAIM_FLAG_PVP) ||
 			    !craft_claims_flag(self, (gint)floor(s->pos[0]), (gint)floor(s->pos[2]), CRAFT_CLAIM_FLAG_PVP))
 				return;
+			/* nor friends each other (0.72) */
+			if (craft_party_friends(s, o))
+				return;
 			craft_combat_melee(self, region, s, NULL, o);
 			wear_held(self, s);
 			return;

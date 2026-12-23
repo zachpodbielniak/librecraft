@@ -49,7 +49,8 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.screenshot", "client.controls.keys.fullscreen",
 	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research",
 	"client.controls.keys.recipe_book", "client.controls.keys.tracker",
-	"client.controls.keys.train_reverse", "client.controls.keys.horn"
+	"client.controls.keys.train_reverse", "client.controls.keys.horn",
+	"client.controls.keys.party_mark"
 };
 
 /*

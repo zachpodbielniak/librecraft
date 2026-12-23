@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.71.0
+#+version: 0.72.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -102,6 +102,7 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.fullscreen= (string, default =F11=) :: Toggle fullscreen.
 - =client.controls.keys.reload= (string, default =R=) :: Reload the held gun, or clear its jam (0.41).
 - =client.controls.keys.zoom= (string, default =Z=) :: Look through a scoped gun's scope while held (0.41).
+- =client.controls.keys.party_mark= (string, default =N=) :: Mark what you look at for your party (0.72).
 - =client.controls.keys.research= (string, default =K=) :: Open the tech tree (0.44).
 - =client.controls.keys.recipe_book= (string, default =B=) :: Open the recipe book: search every item, see how it is made and what it is for (0.45).
 - =client.controls.keys.tracker= (string, default =J=) :: Show or hide the recipe tracker's sidebar while playing (0.45).
@@ -139,6 +140,7 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 - =client.controls.pad.research= (string, default =dpad-left=) :: The tech tree.
 - =client.controls.pad.recipe_book= (string, default =dpad-right=) :: The recipe book.
 - =client.controls.pad.tracker= (string, default =view=) :: The recipe tracker's sidebar.
+- =client.controls.pad.party_mark= (string, default =""=) :: Mark what you look at for your party (0.72).
 - =client.controls.pad.quick= (string, default =quick-access=) :: Valve's pads: the quick access (...) button opens the recipe book too (0.53).
 - =client.controls.pad.train_reverse= (string, default =face-west=) :: Driving a train: change direction.
 - =client.controls.pad.horn= (string, default =stick-left-click=) :: Driving a train: the horn.
@@ -450,6 +452,13 @@ Progression (0.44): a tech tree researched at research desks gates what can be m
 The guide (0.71): steps shown to new players, each world mode its own (docs/gameplay/guide.org).
 
 - =server.guide.enabled= (boolean, default =true=) :: New players are shown the world mode's guide. Each can turn it off, on or skip steps with /guide.
+
+** =server.party=
+
+Parties (0.72): players who play together see each other and share markers (docs/gameplay/parties.org).
+
+- =server.party.enabled= (boolean, default =true=) :: Players may form parties with /party. Off, those there are stay but nobody can change them.
+- =server.party.max_size= (integer, 2 to 32, default =8=) :: The most players in a party.
 
 ** =server.claims=
 

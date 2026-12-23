@@ -39,6 +39,8 @@ CLIENT_BIN_OBJECTS := $(OBJDIR)/bin/librecraft.o
 SERVER_BIN_OBJECTS := $(OBJDIR)/bin/librecraft-server.o
 WORLDMAP_OBJECTS   := $(OBJDIR)/bin/tools/craft-worldmap.o
 WORLDMAP           := $(OUTDIR)/craft-worldmap
+LOADTEST_OBJECTS   := $(OBJDIR)/bin/tools/craft-loadtest.o
+LOADTEST           := $(OUTDIR)/craft-loadtest
 EDITOR_SOURCES     := $(sort $(wildcard editor/*.c))
 EDITOR_OBJECTS     := $(patsubst editor/%.c,$(OBJDIR)/editor/%.o,$(EDITOR_SOURCES))
 
@@ -120,6 +122,10 @@ server: deps lib $(SERVER_BIN)
 .PHONY: worldmap  ## Build craft-worldmap, which renders a biome map of a seed (tuning tool)
 worldmap: deps lib $(WORLDMAP)
 
+.PHONY: loadtest  ## Build craft-loadtest and run it (LOAD_ARGS="-p 50 -t 30"): tick times with many players
+loadtest: deps lib $(LOADTEST)
+	$(LOADTEST) $(LOAD_ARGS)
+
 .PHONY: editor-module  ## Build the lrgeditor module (librecraft-editor.so)
 editor-module: deps lib $(EDITOR_MOD)
 
@@ -190,6 +196,10 @@ $(SERVER_BIN): $(SERVER_BIN_OBJECTS) $(LIB_SHARED)
 
 $(WORLDMAP): $(WORLDMAP_OBJECTS) $(LIB_SHARED)
 	$(CC) $(EXE_LDFLAGS) -o $@ $(WORLDMAP_OBJECTS) $(RPATH_FLAGS) \
+		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
+
+$(LOADTEST): $(LOADTEST_OBJECTS) $(LIB_SHARED)
+	$(CC) $(EXE_LDFLAGS) -o $@ $(LOADTEST_OBJECTS) $(RPATH_FLAGS) \
 		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
 
 $(CLIENT_BIN): $(CLIENT_BIN_OBJECTS) $(CLIENT_LIB_SHARED) $(LIB_SHARED)

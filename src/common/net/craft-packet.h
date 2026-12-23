@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (29)
+#define CRAFT_PROTOCOL_VERSION (30)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -255,6 +255,10 @@ G_BEGIN_DECLS
  *   has, 0 (nothing to show), 1 (a step) or 2 (the guide is finished),
  *   whether the step before was just done, and where it leads (x, z; the
  *   last says whether it has a place) (protocol 29)
+ * @CRAFT_PACKET_PARTY: server → client `(ba(sdddddb)a(ussddd))`: the
+ *   player's party (0.72), twice a second: whether they are in one; the
+ *   others in it (name, x, y, z, health, yaw, whether they are online);
+ *   its markers (number, name, who made it, x, y, z) (protocol 30)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -341,6 +345,7 @@ typedef enum
 	CRAFT_PACKET_RV_USE,
 	CRAFT_PACKET_QUESTS,
 	CRAFT_PACKET_GUIDE,
+	CRAFT_PACKET_PARTY,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

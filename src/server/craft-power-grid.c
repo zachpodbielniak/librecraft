@@ -539,7 +539,7 @@ destroy_block(
 		craft_region_spawn_item(self, region, pos, &st, NULL);
 	}
 	if (bang)
-		craft_region_explode(self, region, pos, 1.5);
+		craft_region_explode(self, region, pos, 1.5, 0, 0);
 }
 
 /**

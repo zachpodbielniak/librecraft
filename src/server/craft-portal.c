@@ -55,6 +55,21 @@
 /* ── snapshots ───────────────────────────────────────────────────────── */
 
 /**
+ * craft_portal_place_free:
+ * @place: (transfer full) (nullable): a party's member or marker
+ */
+void
+craft_portal_place_free(
+	CraftPortalPlace *place
+){
+	if (place == NULL)
+		return;
+	g_free(place->member);
+	g_free(place->label);
+	g_free(place);
+}
+
+/**
  * craft_portal_player_free:
  * @player: (transfer full) (nullable): a player entry
  */
@@ -95,6 +110,7 @@ craft_portal_snapshot_new(void)
 
 	s->players = g_ptr_array_new_with_free_func((GDestroyNotify)craft_portal_player_free);
 	s->power = g_ptr_array_new_with_free_func((GDestroyNotify)craft_portal_power_free);
+	s->places = g_ptr_array_new_with_free_func((GDestroyNotify)craft_portal_place_free);
 	return s;
 }
 
@@ -110,6 +126,7 @@ craft_portal_snapshot_free(
 		return;
 	g_ptr_array_unref(snapshot->players);
 	g_ptr_array_unref(snapshot->power);
+	g_ptr_array_unref(snapshot->places);
 	g_free(snapshot->world_name);
 	g_free(snapshot->generator);
 	g_free(snapshot);
@@ -2300,6 +2317,63 @@ route_api_players(
 	return respond_text(200, "application/json", json);
 }
 
+/*
+ * route_api_party:
+ *
+ * The visitor's own party (0.72), for the map: its members online and its
+ * markers.
+ */
+static HtmxResponse *
+route_api_party(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autoptr(JsonBuilder) b = json_builder_new();
+	g_autofree gchar *json = NULL;
+	GPtrArray *places = (self->snapshot != NULL) ? self->snapshot->places : NULL;
+	guint party = 0;
+	guint i;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	/* Fix: CWE-639 - with auth off v.name is a cookie anyone can set: only a signed-in session sees where a party is */
+	if (v.role < CRAFT_PORTAL_ROLE_PLAYER || v.name == NULL || v.session == NULL)
+		return respond_text(403, "text/plain; charset=utf-8", "Sign in first.\n");
+	for (i = 0; places != NULL && i < places->len && party == 0; i++)
+	{
+		CraftPortalPlace *p = g_ptr_array_index(places, i);
+
+		if (p->member != NULL && g_ascii_strcasecmp(p->member, v.name) == 0)
+			party = p->party;
+	}
+	json_builder_begin_array(b);
+	for (i = 0; party != 0 && i < places->len; i++)
+	{
+		CraftPortalPlace *p = g_ptr_array_index(places, i);
+
+		if (p->party != party || !p->here)
+			continue;
+		json_builder_begin_object(b);
+		json_builder_set_member_name(b, "name");
+		json_builder_add_string_value(b, p->member != NULL ? p->member : p->label);
+		json_builder_set_member_name(b, "marker");
+		json_builder_add_boolean_value(b, p->member == NULL);
+		json_builder_set_member_name(b, "x");
+		json_builder_add_double_value(b, p->pos[0]);
+		json_builder_set_member_name(b, "y");
+		json_builder_add_double_value(b, p->pos[1]);
+		json_builder_set_member_name(b, "z");
+		json_builder_add_double_value(b, p->pos[2]);
+		json_builder_end_object(b);
+	}
+	json_builder_end_array(b);
+	json = builder_to_text(b);
+	return respond_text(200, "application/json", json);
+}
+
 static HtmxResponse *
 route_api_map(
 	HtmxRequest *request,
@@ -3817,6 +3891,7 @@ craft_portal_new(
 	htmx_router_get(router, "/events", route_events, self);
 	htmx_router_get(router, "/api/players", route_api_players, self);
 	htmx_router_get(router, "/api/map", route_api_map, self);
+	htmx_router_get(router, "/api/party", route_api_party, self);
 	htmx_router_get(router, "/chat", route_chat_get, self);
 	htmx_router_post(router, "/chat", route_chat_post, self);
 	htmx_router_get(router, "/map/tile/:z/:x/:y", route_tile, self);

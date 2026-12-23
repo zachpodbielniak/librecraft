@@ -160,6 +160,8 @@ form.inline { display: inline; }
 	filter: drop-shadow(0 0 2px #000);
 }
 .marker.dead .arrow { border-bottom-color: #888; }
+.marker.party .arrow { border-bottom-color: #82dcff; }
+.marker.party-mark .arrow { width: 9px; height: 9px; border: 0; background: #ffd25a; transform: rotate(45deg); }
 .marker .label {
 	margin-top: 2px;
 	padding: 0 0.35rem;

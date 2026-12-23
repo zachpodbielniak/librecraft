@@ -254,6 +254,10 @@ client:
       # Default: "Z".
       zoom: "Z"
 
+      # Mark what you look at for your party (0.72).
+      # Default: "N".
+      party_mark: "N"
+
       # Open the tech tree (0.44).
       # Default: "K".
       research: "K"
@@ -384,6 +388,10 @@ client:
       # The recipe tracker's sidebar.
       # Default: "view".
       tracker: "view"
+
+      # Mark what you look at for your party (0.72).
+      # Default: "".
+      party_mark: ""
 
       # Valve's pads: the quick access (...) button opens the recipe book too (0.53).
       # Default: "quick-access".
@@ -1039,6 +1047,17 @@ server:
     # New players are shown the world mode's guide. Each can turn it off, on or skip steps with /guide.
     # true or false. Default: true.
     enabled: true
+
+  # Parties (0.72): players who play together see each other and share markers (docs/gameplay/parties.org).
+  party:
+
+    # Players may form parties with /party. Off, those there are stay but nobody can change them.
+    # true or false. Default: true.
+    enabled: true
+
+    # The most players in a party.
+    # Range 2 to 32. Default: 8.
+    max_size: 8
 
   # Land claims (0.43): a claim stake marks two corners; inside, only the owner and those trusted build and use (docs/gameplay/claims.org).
   claims:

@@ -116,6 +116,10 @@ typedef struct
 	guint            guide_total;
 	gboolean         guide_place;
 	guint            guide_cheers;    /* packets that said "just done" */
+	guint            party_packets;   /* PARTY packets (0.72); the last one: */
+	gboolean         party_in;
+	GVariant        *party_members;   /* a(sdddddb) (nullable) */
+	GVariant        *party_markers;   /* a(ussddd) (nullable) */
 	gdouble          vfuel;
 	gdouble          vtank;
 	gdouble          vhealth;
@@ -201,6 +205,8 @@ bot_free(
 	g_free(b->monitor_row);
 	g_free(b->last_sound);
 	g_clear_pointer(&b->container_props, g_variant_unref);
+	g_clear_pointer(&b->party_members, g_variant_unref);
+	g_clear_pointer(&b->party_markers, g_variant_unref);
 	g_free(b);
 }
 
@@ -619,6 +625,12 @@ bot_pump(
 				b->quests_packets++;
 				break;
 			}
+		case CRAFT_PACKET_PARTY:
+			g_clear_pointer(&b->party_members, g_variant_unref);
+			g_clear_pointer(&b->party_markers, g_variant_unref);
+			g_variant_get(body, "(b@a(sdddddb)@a(ussddd))", &b->party_in, &b->party_members, &b->party_markers);
+			b->party_packets++;
+			break;
 		case CRAFT_PACKET_GUIDE:
 			{
 				gboolean cheer;

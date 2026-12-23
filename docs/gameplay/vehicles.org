@@ -73,7 +73,7 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 
 ** Cargo, repairs, wrecks
 - Sneak and use a motorcycle (its saddlebags, 4 slots, 0.60), an ATV or a truck: its cargo box opens like a chest. Cargo stays with the vehicle (and in the save).
-- *Campers and the motorhome* (0.60) have rooms you walk around in, on the road too: see [[file:campers.org][Campers and the motorhome]].
+- *Campers and the motorhome* (0.60) have rooms you walk around in, on the road too: see [[file:campers.org][Campers and the motorhome]]; ships and the airship (0.63) have decks: see [[file:vessels.org][Ships and airships]].
 - Use an iron ingot on a damaged vehicle: a quarter of its health back.
 - Hit a vehicle (nobody in it) to break it: it drops its item, with its cargo. One wrecked any other way (crashes, explosions, lightning) leaves two iron ingots and its cargo.
 

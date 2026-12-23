@@ -57,6 +57,8 @@ static const struct
 	{ "light_tower",     "light_tower.glb",     4.2f, 270.0f, NULL },
 	/* the Moon (0.52): quiet, no engine (and no air to carry a sound) */
 	{ "lunar_rover",     "lunar_rover.glb",     3.0f, 270.0f, NULL },
+	/* the airship (0.63): its gas envelope over the gondola (the gondola is a grid) */
+	{ "airship",         "airship_envelope.glb", 16.0f, 270.0f, "truck_loop" },
 };
 
 /* ── setup ───────────────────────────────────────────────────────────── */
@@ -384,12 +386,20 @@ craft_client_vehicles_update(
 			in.steer = (craft_client_key_down(self, CRAFT_KEY_RIGHT) ? 1.0 : 0.0) -
 			           (craft_client_key_down(self, CRAFT_KEY_LEFT) ? 1.0 : 0.0);
 			in.brake = craft_client_key_down(self, CRAFT_KEY_JUMP);
+			/* 0.63: an airship climbs with jump and sinks with sprint (no brake) */
+			if (self->vspec->mode == CRAFT_VEHICLE_AIR)
+			{
+				in.lift = (craft_client_key_down(self, CRAFT_KEY_JUMP) ? 1.0 : 0.0) -
+				          (craft_client_key_down(self, CRAFT_KEY_SPRINT) ? 1.0 : 0.0);
+				in.brake = FALSE;
+			}
 		}
 		/* --drive (0.60, screenshots): held throttle and steering */
 		if (self->drive_forced)
 		{
 			in.throttle = self->drive_throttle;
 			in.steer = self->drive_steer;
+			in.lift = self->drive_lift;
 			in.brake = FALSE;
 		}
 		if (dt > 0.0)
@@ -467,8 +477,9 @@ craft_client_draw_vehicle(
 
 	if (spec == NULL)
 		return FALSE;
-	/* a camper (0.60) is its interior's grid, outside and in (craft-client-rv.c) */
-	if (spec->grid != NULL)
+	/* a camper (0.60) is its interior's grid, outside and in (craft-client-rv.c);
+	 * (0.63) the airship's envelope is a model over its gondola's grid */
+	if (spec->grid != NULL && !spec->model_over)
 		return TRUE;
 	at[0] = p.x + self->origin[0];
 	at[1] = p.y + self->origin[1];
@@ -505,7 +516,7 @@ craft_client_draw_vehicle(
 
 			craft_client_model_shader(self, &mm->model);
 			DrawModelEx(mm->model,
-			            (Vector3){ (gfloat)(at[0] - self->origin[0]) - cx, (gfloat)(at[1] - self->origin[1]) + mm->lift,
+			            (Vector3){ (gfloat)(at[0] - self->origin[0]) - cx, (gfloat)(at[1] - self->origin[1]) + mm->lift + (gfloat)spec->model_y,
 			                       (gfloat)(at[2] - self->origin[2]) - cz },
 			            (Vector3){ 0.0f, 1.0f, 0.0f }, ry, (Vector3){ mm->scale, mm->scale, mm->scale }, tint);
 		}

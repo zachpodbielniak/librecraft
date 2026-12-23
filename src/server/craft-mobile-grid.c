@@ -122,7 +122,8 @@ pose(
 
 	craft_vehicle_get_state(v, &st);
 	/* the grid's -Z is the front, as the vehicle's heading (forward is -sin, -cos) */
-	lrg_voxel_grid_set_pose(c->grid, st.pos[0], st.pos[1], st.pos[2], st.yaw * G_PI / 180.0);
+	lrg_voxel_grid_set_pose(c->grid, st.pos[0], st.pos[1] + craft_vehicle_get_spec(v)->grid_y, st.pos[2],
+	                        st.yaw * G_PI / 180.0);
 }
 
 /* cell_world: the world centre of a grid cell (the camper posed now) */

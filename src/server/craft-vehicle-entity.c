@@ -236,7 +236,7 @@ craft_vehicle_tick(
 	CraftEntityTick *ctx
 ){
 	CraftVehicle *self = CRAFT_VEHICLE(entity);
-	CraftVehicleInput none = { 0.0, 0.0, FALSE };
+	CraftVehicleInput none = { 0.0, 0.0, FALSE, 0.0 };
 	CraftVehicleProbeData pd;
 	gdouble before[3];
 	gdouble yaw;
@@ -258,6 +258,10 @@ craft_vehicle_tick(
 	/* 0.60: an engine idles while its driver sits in it (the distance it
 	 * drives burns the rest, see craft_vehicles_move) */
 	if (!self->spec->trailer && self->spec->floodlights == 0 && self->riders[0] != 0 &&
+	    self->spec->idle_burn > 0.0 && self->spec->tank > 0)
+		self->st.fuel = MAX(0.0, self->st.fuel - self->spec->idle_burn * craft_entity_tick_get_dt(ctx));
+	/* 0.63: an airship aloft with nobody at the wheel hovers on its fuel */
+	if (self->spec->mode == CRAFT_VEHICLE_AIR && self->riders[0] == 0 && !self->st.on_ground &&
 	    self->spec->idle_burn > 0.0 && self->spec->tank > 0)
 		self->st.fuel = MAX(0.0, self->st.fuel - self->spec->idle_burn * craft_entity_tick_get_dt(ctx));
 	/* 0.60: a camper's battery, water, generator and climate */
@@ -783,6 +787,7 @@ craft_vehicle_set_camper(
  * @on: whether it drives itself
  * @throttle: -1 .. 1
  * @steer: -1 .. 1
+ * @lift: -1 .. 1, an aircraft's climb (0.63)
  *
  * Lets a vehicle nobody drives drive itself (the /autodrive command, for
  * tests and screenshots of campers on the move, 0.60).
@@ -792,10 +797,12 @@ craft_vehicle_set_autopilot(
 	CraftVehicle *self,
 	gboolean      on,
 	gdouble       throttle,
-	gdouble       steer
+	gdouble       steer,
+	gdouble       lift
 ){
 	g_return_if_fail(CRAFT_IS_VEHICLE(self));
 	self->autopilot = on;
+	self->auto_in.lift = CLAMP(lift, -1.0, 1.0);
 	self->auto_in.throttle = CLAMP(throttle, -1.0, 1.0);
 	self->auto_in.steer = CLAMP(steer, -1.0, 1.0);
 	self->auto_in.brake = !on;

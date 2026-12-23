@@ -20,3 +20,7 @@ recipes:
   - { type: shaped, pattern: ["GSG", "BWC", "EUE"], key: { G: glass_pane, S: steel_ingot, B: car_battery, W: wool, C: chest, E: small_generator, U: utility_trailer }, result: travel_trailer }
   - { type: shaped, pattern: ["GSG", "STS", "BEB"], key: { G: glass_pane, T: travel_trailer, S: steel_ingot, B: car_battery, E: small_generator }, result: fifth_wheel }
   - { type: shaped, pattern: ["GTG", "SNS", "RER"], key: { G: glass_pane, T: travel_trailer, S: steel_ingot, N: engine, R: tire, E: small_generator }, result: motorhome }
+  # ships and the airship (0.63)
+  - { type: shaped, pattern: ["WWW", "PLP", "PPP"], key: { W: wool, L: oak_log, P: "#planks" }, result: sailboat }
+  - { type: shaped, pattern: ["SCS", "SNS", "SSS"], key: { S: steel_ingot, C: chest, N: engine }, result: barge }
+  - { type: shaped, pattern: ["WWW", "WGW", "SNS"], key: { W: wool, G: glass_pane, S: steel_ingot, N: engine }, result: airship }

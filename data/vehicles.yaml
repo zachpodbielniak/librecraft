@@ -62,3 +62,18 @@ vehicles:
       climb: 1, seats: 2, cargo: 27, health: 260, half-width: 2.4, height: 3.8, seat-height: 2.0,
       seat-forward: 3.5, seat-side: 1.5,
       grid: motorhome, battery: 4000, water: 160000, generator: 0.8, climate: true, tow: 6.6 }
+  # ships and the airship (0.63, docs/gameplay/vessels.org): decks you walk
+  # while they sail or fly, as a camper's rooms
+  - { name: sailboat, label: "Sailing boat", mode: water, grid: sailboat,
+      max-speed: 9, reverse: 2, accel: 2, brake: 3, turn: 55, mass: 900,
+      climb: 0, seats: 1, cargo: 18, health: 120, half-width: 2.4, height: 3.0, seat-height: 1.2,
+      seat-forward: -3.0, grid-y: -0.8, battery: 600, water: 60000 }
+  - { name: barge, label: "River barge", mode: water, grid: barge, fuel: diesel_canister, fluid: diesel,
+      tank: 60000, burn: 8.0, idle-burn: 0.5, max-speed: 7, reverse: 3, accel: 1.5, brake: 2, turn: 35, mass: 12000,
+      climb: 0, seats: 2, cargo: 27, health: 300, half-width: 3.0, height: 3.0, seat-height: 1.2,
+      seat-forward: -4.5, grid-y: -0.8, seat-side: 2.0, battery: 2000, water: 80000, generator: 0.6, climate: true }
+  - { name: airship, label: "Airship", mode: air, grid: airship, fuel: diesel_canister, fluid: diesel,
+      tank: 80000, burn: 3.0, idle-burn: 1.0, max-speed: 14, reverse: 4, accel: 2, brake: 3, turn: 40, mass: 3000,
+      climb: 0, seats: 2, cargo: 18, health: 200, half-width: 2.4, height: 3.8, seat-height: 1.0,
+      seat-forward: 2.5, seat-side: 1.0, lift: 5, model-over: true, model-y: 4.2,
+      battery: 3000, water: 60000, generator: 0.6, climate: true }

@@ -3088,6 +3088,7 @@ run_command(
 		gboolean off = g_strcmp0(argv[2], "off") == 0;
 		gdouble throttle = off ? 0.0 : g_ascii_strtod(argv[2], NULL);
 		gdouble steer = (argc >= 4) ? g_ascii_strtod(argv[3], NULL) : 0.0;
+		gdouble lift = (argc >= 5) ? g_ascii_strtod(argv[4], NULL) : 0.0;
 		guint i;
 
 		for (i = 0; i < from->region->entities->len; i++)
@@ -3107,11 +3108,11 @@ run_command(
 				best = CRAFT_VEHICLE(e);
 			}
 		}
-		if (best == NULL || !isfinite(throttle) || !isfinite(steer))
+		if (best == NULL || !isfinite(throttle) || !isfinite(steer) || !isfinite(lift))
 			reply(self, from, "autodrive: no %s within 32 blocks", argv[1]);
 		else
 		{
-			craft_vehicle_set_autopilot(best, !off, throttle, steer);
+			craft_vehicle_set_autopilot(best, !off, throttle, steer, lift);
 			reply(self, from, off ? "The %s stops driving itself." : "The %s drives itself.", argv[1]);
 		}
 	}

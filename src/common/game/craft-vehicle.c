@@ -203,7 +203,8 @@ craft_vehicle_table_load(
 			s->label = g_strdup(s->name);
 		mode = str(m, "mode");
 		s->mode = (g_strcmp0(mode, "water") == 0) ? CRAFT_VEHICLE_WATER
-		          : (g_strcmp0(mode, "rail") == 0) ? CRAFT_VEHICLE_RAIL : CRAFT_VEHICLE_LAND;
+		          : (g_strcmp0(mode, "rail") == 0) ? CRAFT_VEHICLE_RAIL
+		          : (g_strcmp0(mode, "air") == 0) ? CRAFT_VEHICLE_AIR : CRAFT_VEHICLE_LAND;
 		s->fuel = str(m, "fuel");
 		s->fluid = str(m, "fluid");
 		s->tank = (guint)num(m, "tank", 0, 0, 1000000);
@@ -238,6 +239,10 @@ craft_vehicle_table_load(
 		s->climate = flag(m, "climate");
 		s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);
 		s->seat_side = num(m, "seat-side", 0.0, 0.0, 3.0);
+		s->lift = num(m, "lift", 4.0, 0.5, 20.0);
+		s->model_over = flag(m, "model-over");
+		s->model_y = num(m, "model-y", 0.0, -10.0, 30.0);
+		s->grid_y = num(m, "grid-y", 0.0, -4.0, 4.0);
 		s->seat_height = num(m, "seat-height", 0.6, 0.0, 4.0);
 		if (s->fuel == NULL || s->fluid == NULL || s->tank == 0)
 		{
@@ -803,6 +808,71 @@ step_rail(
  * it is dragged round: no jack-knifing through the tug) */
 #define MAX_SWING (75.0)
 
+/* step_air (0.63): an airship. The throttle drives it on and back with no
+ * grip to lose; it turns even hovering; it climbs and sinks at the driver's
+ * lift while it has fuel (buoyant: no fall), and sinks slowly without; it
+ * lands on what is under it, and hitting something fast is a crash */
+static void
+step_air(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *st,
+	const CraftVehicleInput *in,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	gdouble                  dt
+){
+	gboolean powered = (spec->tank == 0 || st->fuel > 0.0);
+	gdouble lift = (powered && isfinite(in->lift)) ? CLAMP(in->lift, -1.0, 1.0) : 0.0;
+	gdouble steer = isfinite(in->steer) ? CLAMP(in->steer, -1.0, 1.0) : 0.0;
+	gdouble before = st->speed;
+	gdouble yaw;
+	gdouble dx;
+	gdouble dz;
+	gdouble moved;
+	gdouble p[3];
+
+	drive(spec, st, in, powered ? 1.0 : 0.0, spec->max_speed, dt);
+	st->yaw -= steer * spec->turn * (0.5 + 0.5 * CLAMP(fabs(st->speed) / 3.0, 0.0, 1.0)) * dt;
+	yaw = st->yaw * G_PI / 180.0;
+	dx = -sin(yaw) * st->speed * dt;
+	dz = -cos(yaw) * st->speed * dt;
+	moved = fabs(move_axis(spec, st, probe, data, 0, dx, FALSE));
+	moved += fabs(move_axis(spec, st, probe, data, 2, dz, FALSE));
+	if (moved < (fabs(dx) + fabs(dz)) * 0.5 && fabs(before) > 0.5)
+	{
+		if (fabs(before) > CRASH_WALL)
+			st->crash = MAX(st->crash, fabs(before));
+		st->speed = -before * 0.15;
+	}
+	/* up and down: towards the driver's lift, or a slow sink unpowered */
+	if (powered)
+		st->vy += (lift * spec->lift - st->vy) * MIN(1.0, 2.5 * dt);
+	else
+		st->vy = MAX(st->vy - GRAVITY * 0.1 * dt, -3.0);
+	memcpy(p, st->pos, sizeof(p));
+	p[1] += st->vy * dt;
+	if (!hits(spec, probe, data, p))
+	{
+		st->pos[1] = p[1];
+		st->on_ground = FALSE;
+	}
+	else
+	{
+		if (st->vy < 0.0)
+		{
+			st->pos[1] = floor(p[1] + EPS) + 1.0;
+			if (hits(spec, probe, data, st->pos))
+				st->pos[1] = p[1] - st->vy * dt;
+			if (-st->vy > CRASH_FALL)
+				st->crash = MAX(st->crash, -st->vy);
+			st->on_ground = TRUE;
+		}
+		st->vy = 0.0;
+	}
+	if (spec->tank > 0)
+		st->fuel = MAX(0.0, st->fuel - spec->burn * moved);
+}
+
 /**
  * craft_vehicle_hitch_point:
  * @spec: a vehicle that tows (its @tow > 0)
@@ -999,6 +1069,9 @@ craft_vehicle_step(
 			break;
 		case CRAFT_VEHICLE_RAIL:
 			step_rail(spec, state, input, probe, data, h);
+			break;
+		case CRAFT_VEHICLE_AIR:
+			step_air(spec, state, input, probe, data, h);
 			break;
 		default:
 			step_land(spec, state, input, probe, data, h, FALSE);

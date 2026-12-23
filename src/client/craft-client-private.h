@@ -160,7 +160,7 @@ typedef struct
 #define CRAFT_CLIENT_SEATED_EYE (0.95)
 
 /* vehicles drawn with models (craft-client-vehicle.c) */
-#define CRAFT_CLIENT_N_VEHICLES (8)
+#define CRAFT_CLIENT_N_VEHICLES (9)
 #define CRAFT_CLIENT_INV_SLOTS  (96)  /* the most inventory slots the server sends (a grid player's, 0.55) */
 
 /* a block the client keeps an eye on: machines with models or sounds */
@@ -536,6 +536,7 @@ struct _CraftClient
 	gboolean                drive_forced;   /* --drive (0.60): the throttle and steering held */
 	gdouble                 drive_throttle;
 	gdouble                 drive_steer;
+	gdouble                 drive_lift;     /* an aircraft's (0.63) */
 	gboolean                quit;
 	gint                    exit_status;
 };

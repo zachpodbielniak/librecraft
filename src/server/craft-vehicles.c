@@ -1445,6 +1445,7 @@ craft_vehicles_move(
 	guint64 elapsed;
 	gboolean ok;
 	gboolean afloat = FALSE;
+	gboolean airborne = FALSE;
 	gboolean had_fuel;
 
 	g_variant_get(body, "(uddddd)", &id, &p[0], &p[1], &p[2], &yaw, &crash);
@@ -1504,11 +1505,19 @@ craft_vehicles_move(
 		}
 	}
 	climb = s->vehicle_credit[1] + h;
+	/* 0.63: an airship climbs by its lift, not by driving up steps: what the
+	 * time since the last move allows, with fuel; it hovers without standing
+	 * on anything */
+	if (ok && spec->mode == CRAFT_VEHICLE_AIR)
+	{
+		airborne = (spec->tank == 0 || st.fuel > 0.0);
+		climb = airborne ? spec->lift * 1.25 * MAX(seconds, 1.0 / rate) + 0.25 : 0.0;
+	}
 	ok = ok && (dy <= 0.0 || afloat || dy <= climb);
 	ok = ok && dy >= -s->vehicle_credit[2];
 	/* and a vehicle that went up stands on what it went up onto: no hovering
 	 * (the physics only lifts a vehicle onto the top of a block it met) */
-	if (ok && dy > 0.0 && !afloat)
+	if (ok && dy > 0.0 && !afloat && !airborne)
 	{
 		gdouble below[3];
 

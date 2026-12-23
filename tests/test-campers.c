@@ -256,14 +256,14 @@ test_layouts(
 	g_autoptr(GError) error = NULL;
 	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, &error);
 	g_autoptr(CraftCamperTable) t = NULL;
-	const gchar *names[] = { "teardrop", "travel_trailer", "fifth_wheel", "motorhome" };
+	const gchar *names[] = { "teardrop", "travel_trailer", "fifth_wheel", "motorhome", "sailboat", "barge", "airship" };
 	guint i;
 
 	g_assert_no_error(error);
 	t = craft_camper_table_load(NULL, reg, &error);
 	g_assert_no_error(error);
 	g_assert_nonnull(t);
-	g_assert_cmpuint(craft_camper_table_get_count(t), ==, 4);
+	g_assert_cmpuint(craft_camper_table_get_count(t), ==, 7);
 	for (i = 0; i < G_N_ELEMENTS(names); i++)
 	{
 		g_autoptr(LrgVoxelGrid) g = craft_camper_table_build(t, names[i]);
@@ -278,7 +278,7 @@ test_layouts(
 
 		g_assert_nonnull(g);
 		lrg_voxel_grid_get_size(g, &sx, &sy, &sz);
-		g_assert_cmpuint(sy, ==, 5);
+		g_assert_cmpuint(sy, >=, 4);
 		for (y = 0; y < sy; y++)
 			for (z = 0; z < sz; z++)
 				for (x = 0; x < sx; x++)
@@ -717,6 +717,54 @@ test_grid_cargo(
 	WAIT_LONG(b, cargo_count(b, bread) == 5, 5);
 }
 
+
+/* the airship on a server: its driver climbs at its lift (moves taken),
+ * not faster (refused), and it hovers when they get up */
+static void
+test_airship_flight(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint id;
+	guint mounts;
+	gdouble *p;
+	gdouble x;
+	gdouble y;
+	gdouble z;
+	guint k;
+
+	(void)data;
+	commandf(w, "/gamemode creative");
+	commandf(w, "/summon airship %.1f %.1f %.1f 0", w->base[0], w->base[1], w->base[2]);
+	BOT_WAIT(b, (id = camper_id(b)) != 0);
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] + 3.0, w->base[1], w->base[2]);
+	commandf(w, "/ride airship 0");
+	BOT_WAIT(b, b->mount_id == id);
+	x = w->base[0];
+	y = w->base[1];
+	z = w->base[2];
+	/* up a block every 0.25 s (4 a second, under its lift of 5): taken */
+	for (k = 0; k < 12; k++)
+	{
+		bot_pump(b, 250);
+		y += 1.0;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", id, x, y, z, 0.0, 0.0));
+	}
+	bot_pump(b, 500);
+	WAIT_LONG(b, (p = g_hash_table_lookup(b->entity_pos, GUINT_TO_POINTER(id))) != NULL && p[1] > w->base[1] + 10.0, 10);
+	/* ten blocks at once: refused (the server puts it back) */
+	mounts = b->mounts;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", id, x, y + 10.0, z, 0.0, 0.0));
+	BOT_WAIT(b, b->mounts > mounts);
+	/* the driver gets up: it hovers where it is */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+	BOT_WAIT(b, b->mount_id == 0);
+	bot_pump(b, 2000);
+	p = g_hash_table_lookup(b->entity_pos, GUINT_TO_POINTER(id));
+	g_assert_cmpfloat(p[1], >, w->base[1] + 10.0);
+}
+
 int
 main(
 	int    argc,
@@ -734,5 +782,6 @@ main(
 	g_test_add("/campers/siphon", World, NULL, setup, test_siphon, teardown);
 	g_test_add("/campers/locks", World, NULL, setup, test_locks, teardown);
 	g_test_add("/campers/grid-cargo", World, NULL, setup, test_grid_cargo, teardown);
+	g_test_add("/campers/airship-flight", World, NULL, setup, test_airship_flight, teardown);
 	return g_test_run();
 }

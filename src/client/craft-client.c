@@ -907,6 +907,20 @@ craft_client_set_drive(
 	self->drive_steer = CLAMP(steer, -1.0, 1.0);
 }
 
+/**
+ * craft_client_set_drive_lift:
+ * @self: a client
+ * @lift: -1 .. 1, an aircraft's climb held with --drive (0.63)
+ */
+void
+craft_client_set_drive_lift(
+	CraftClient *self,
+	gdouble      lift
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->drive_lift = CLAMP(lift, -1.0, 1.0);
+}
+
 /*
  * craft_client_computer_input:
  *

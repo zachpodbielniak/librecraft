@@ -21,6 +21,20 @@ pixellab:
     sources: assets/src/blocks/camp/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 432-447 (campfire side and top 432-433 in 0.54; rain barrel, sleeping bag, barricade, spike trap, tent canvas, log pile, water filter, corrugated metal, sandbags, chain link fence for the survival modes)
 
+  - name: vessel-icons
+    tool: derived (free): cropped from the game's own screenshots, background flood-filled out, scaled to 32 px
+    date: 2026-12-23
+    cost: none
+    sources: assets/src/items/frame_{395..397}.png
+    shipped: data/textures/items.png icons 395-397 (0.63): sailing boat, river barge, airship
+
+  - name: airship-envelope
+    tool: meshy text-to-3d (meshy-t2.5 smart topology, 4000 faces) + refine
+    job: 01a2a1ed-e5a6-770c-9b52-9c0ece216f69 (preview), 01a2a1ef-af7f-778c-bae3-b193433fd71b (texture)
+    date: 2026-12-23
+    cost: 15 credits
+    shipped: data/models/airship_envelope.glb (0.63; textures shrunk to 512 px by tools/craft-glb-texture.py), drawn over the airship's gondola grid
+
   - name: camper-icons
     tool: derived (free): cropped from the game's own screenshots of the campers, background flood-filled out, scaled to 32 px
     date: 2026-12-23

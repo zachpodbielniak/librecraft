@@ -205,7 +205,8 @@ craft_vehicle_set_autopilot(
 	CraftVehicle *self,
 	gboolean      on,
 	gdouble       throttle,
-	gdouble       steer
+	gdouble       steer,
+	gdouble       lift
 );
 
 /* (the server's side, src/server/craft-vehicles.c) */

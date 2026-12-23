@@ -212,6 +212,14 @@ craft_client_rv_frame(
 		if (!vehicle_pose(self, rv->id, pos, &yaw_deg))
 			continue;
 		yaw = yaw_deg * G_PI / 180.0;
+		/* (0.63) a hull rides its grid-y over (under) the vehicle's base */
+		{
+			CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(rv->id));
+			const CraftVehicleSpec *spec = (e != NULL) ? craft_client_vehicle_spec(self, e) : NULL;
+
+			if (spec != NULL)
+				pos[1] += spec->grid_y;
+		}
 		lrg_voxel_grid_set_pose(rv->grid, pos[0], pos[1], pos[2], yaw);
 		/* the player standing in it moves with it, and turns with it */
 		if (rv->posed && on_foot && !self->dead &&

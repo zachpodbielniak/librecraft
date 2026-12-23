@@ -21,6 +21,8 @@ G_BEGIN_DECLS
  * @CRAFT_VEHICLE_LAND: drives on the ground (wheels)
  * @CRAFT_VEHICLE_WATER: floats and is rowed on water; crawls on land
  * @CRAFT_VEHICLE_RAIL: runs on rails; crawls off them
+ * @CRAFT_VEHICLE_AIR: flies (0.63, the airship): climbs and sinks at its
+ *   driver's will while it has fuel, sinks slowly without; lands anywhere
  *
  * Where a vehicle goes.
  */
@@ -28,7 +30,8 @@ typedef enum
 {
 	CRAFT_VEHICLE_LAND,
 	CRAFT_VEHICLE_WATER,
-	CRAFT_VEHICLE_RAIL
+	CRAFT_VEHICLE_RAIL,
+	CRAFT_VEHICLE_AIR
 } CraftVehicleMode;
 
 /**
@@ -99,6 +102,10 @@ typedef struct
 	gboolean          climate;    /* has a heater and air conditioner */
 	gdouble           seat_forward; /* a cab's seats this far ahead of the middle (0.60) */
 	gdouble           seat_side;    /* and this far either side: the driver left, the passenger right */
+	gdouble           lift;         /* an aircraft's climb, blocks a second (0.63) */
+	gboolean          model_over;   /* its model is drawn over its grid (the airship's envelope, 0.63) */
+	gdouble           model_y;      /* how high over its base the model sits */
+	gdouble           grid_y;       /* its grid this far over its base (a hull riding low in the water, 0.63) */
 } CraftVehicleSpec;
 
 typedef struct _CraftVehicleTable CraftVehicleTable;
@@ -172,6 +179,7 @@ typedef struct
  * @throttle: -1 (reverse) .. 1 (flat out)
  * @steer: -1 (left) .. 1 (right)
  * @brake: braking
+ * @lift: -1 (down) .. 1 (up): an aircraft's climb (0.63)
  *
  * What the driver does.
  */
@@ -180,6 +188,7 @@ typedef struct
 	gdouble  throttle;
 	gdouble  steer;
 	gboolean brake;
+	gdouble  lift;
 } CraftVehicleInput;
 
 CraftVehicleTable *

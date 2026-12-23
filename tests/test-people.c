@@ -266,10 +266,11 @@ test_reputation(
 	g_ptr_array_set_size(b->chat, 0);
 	command(w, "/rep");
 	BOT_WAIT(b, bot_chat_contains(b, "(hostile)"));
-	/* the standing is kept */
+	/* the standing is kept (the guard goes first: killing it costs standing too) */
+	command(w, "/kill people");
+	bot_pump(b, 500);
 	command(w, "/rep set Hero villagers -42");
 	BOT_WAIT(b, bot_chat_contains(b, "stands at -42"));
-	command(w, "/kill people");
 	stop(w);
 	start(w);
 	command(w, "/rep");

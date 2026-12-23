@@ -39,6 +39,12 @@ legend:
   s: camper_seat
   d: camper_dash
   L: camper_lamp
+  w: spruce_planks
+  b: oak_planks
+  m: oak_log
+  u: wool
+  M: steel_block
+  # ships and the airship (0.63)
 
 campers:
   # a bed, a stove and a cabinet; a battery and a small tank, no generator
@@ -90,3 +96,43 @@ campers:
          "S....S", "W....W", "SWWWWS"]
       - ["RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR",
          "RRRRRR", "RRRRRR", "RRRRRR"]
+
+  # ── ships and the airship (0.63; docs/gameplay/vessels.org) ───────────
+  # their decks work as a camper's rooms: walk them while they sail or fly
+
+  # a sailing boat: a deck with a mast and a sail, a cabin aft with a bed
+  sailboat:
+    size: [5, 7, 11]
+    layers:
+      - [".....", ".www.", "wwwww", "wwwww", "wwwww", "wwwww", "wwwww", "wwwww", "wwwww", ".www.", "....."]
+      - ["..w..", ".bbb.", "wbbbw", "wbbbw", "wbbbw", "wbbbw", "wbbbw", "wbbbw", "wbbbw", ".www.", "....."]
+      - [".....", ".....", "w...w", "w...w", "w.m.w", "w...w", "wTTTw", "TBBCT", "T.s.D", ".TTT.", "....."]
+      - [".....", ".....", ".....", ".....", "..m..", ".....", "SWWWS", "S.L.S", "S...D", ".SSS.", "....."]
+      - [".....", ".....", ".uuu.", ".uuu.", "..m..", ".....", "RRRRR", "RRRRR", "RRRRR", ".RRR.", "....."]
+      - [".....", ".....", ".uuu.", ".uuu.", "..m..", ".....", ".....", ".....", ".....", ".....", "....."]
+      - [".....", ".....", ".....", ".....", "..m..", ".....", ".....", ".....", ".....", ".....", "....."]
+
+  # a river barge: a long open deck for cargo, a wheelhouse aft
+  barge:
+    size: [7, 5, 16]
+    layers:
+      - [".MMMMM.", "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM",
+         "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM", "MMMMMMM", ".MMMMM."]
+      - [".bbbbb.", "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb",
+         "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb", "bbbbbbb", ".bbbbb."]
+      - [".M...M.", "M.....M", "M.....M", "M.....M", "M.....M", "M.....M", "M.....M", "M.....M", "M.....M",
+         "M.....M", "TTTTTTT", "TdddddT", "Ts...sT", "T.....D", "TCC.BBT", ".TTTTT."]
+      - [".......", ".......", ".......", ".......", ".......", ".......", ".......", ".......", ".......",
+         ".......", "SWWWWWS", "S.....S", "S.....S", "S..L..D", "S....HS", ".SSSSS."]
+      - [".......", ".......", ".......", ".......", ".......", ".......", ".......", ".......", ".......",
+         ".......", "RRRRRRR", "RRRRRRR", "RRRRRRR", "RRRRRRR", "RRRRRRR", ".RRRRR."]
+
+  # the airship's gondola: the cockpit up front, a bunk, a galley; the gas
+  # envelope over it is a model (data/models/airship_envelope.glb)
+  airship:
+    size: [5, 4, 10]
+    layers:
+      - [".MMM.", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", ".MMM."]
+      - [".WWW.", "WdddW", "Ws.sW", "S...S", "SO.NS", "SK..D", "SX..S", "S..PS", "SBBBS", ".SSS."]
+      - [".WWW.", "W...W", "W...W", "W...W", "SC.LS", "SC..D", "S...S", "S..HS", "S...S", ".SSS."]
+      - [".RRR.", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", ".RRR."]

@@ -442,3 +442,7 @@ items:
   - { name: travel_trailer, kind: material, stack: 1, color: "#eef0f0", icon: 392 }
   - { name: fifth_wheel, kind: material, stack: 1, color: "#eef0f0", icon: 393 }
   - { name: motorhome, kind: material, stack: 1, color: "#eef0f0", icon: 394 }
+  # ships and the airship (0.63)
+  - { name: sailboat, kind: material, stack: 1, color: "#8b5a2b", icon: 395 }
+  - { name: barge, kind: material, stack: 1, color: "#566573", icon: 396 }
+  - { name: airship, kind: material, stack: 1, color: "#bdc3c7", icon: 397 }

@@ -75,6 +75,8 @@ nodes:
       unlocks: [engine, tire, motorcycle, atv, truck, utility_trailer, light_tower, fuel_pump] }
   - { id: campers, name: "Campers", era: oil_power, requires: [vehicles, electricity], samples: { steel_ingot: 16, glass_pane: 8 }, seconds: 120,
       unlocks: [teardrop_camper, travel_trailer, fifth_wheel, motorhome] }
+  - { id: vessels, name: "Ships and airships", era: oil_power, requires: [campers], samples: { steel_ingot: 16, wool: 16 }, seconds: 150,
+      unlocks: [sailboat, barge, airship] }
   - { id: rail_engines, name: "Railway engines", era: oil_power, requires: [railways, vehicles], samples: { engine: 2, steel_ingot: 8 }, seconds: 120,
       unlocks: [gasoline_railcar, diesel_locomotive, heavy_oil_locomotive, diesel_electric_locomotive, tank_car] }
 

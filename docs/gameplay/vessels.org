@@ -1,0 +1,86 @@
+#+title: Ships and airships
+#+description: The sailing boat, the river barge and the airship (0.63): decks and cabins you walk while they sail or fly; free flight (climbing, hovering, sinking, landing), fuel, the helm, building them, the data and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T04:00:00-0500
+#+updated: 2026-12-23T04:00:00-0500
+#+version: 0.63.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Ships and airships
+
+Three vessels carry rooms like the [[file:campers.org][campers]] do. Walk their decks and cabins while they move, sleep in their bunks, cook in their galleys. Everything a camper's fittings do, theirs do too, locks and trusted players included.
+
+[[file:../images/m56-sailboat.png]]
+
+* The three
+:PROPERTIES:
+:CUSTOM_ID: vessels
+:END:
+| | Goes | Fuel | Speed | Deck (w × h × l) | Aboard |
+|-+------+------+-------+------------------+--------|
+| Sailing boat | on water | none (sail) | 9 blocks/s | 5 × 7 × 11 | an open deck with a mast and sail; a cabin aft with a bed, a cabinet and the helm |
+| River barge | on water | diesel, 8 mB a block, 0.5 a second idling | 7 | 7 × 5 × 16 | a long open steel deck for cargo; a wheelhouse aft with two seats, a bed, cabinets, heater/AC, a generator |
+| Airship | in the air | diesel, 3 mB a block, 1 a second aloft | 14 | 5 × 4 × 10 gondola | a cockpit with two seats, a bunk, a galley (stove, sink, fridge), a workbench, the panel and heater/AC; the gas envelope above |
+
+All three are made at a crafting table after the *Ships and airships* research (after Campers):
+- *sailing boat*: wool, an oak log and planks;
+- *barge*: steel, a chest and an engine;
+- *airship*: wool, glass, steel and an engine.
+
+Set one down like any vehicle: boats on water, the airship anywhere.
+
+* Sailing and steering
+- The *helm* (the sailing boat's seat, the barge's left wheelhouse seat, the airship's left cockpit seat) drives: use it to sit down, sneak to get up. Using a wall, or the vessel's outside, also takes a free seat.
+- Boats float at their waterline and steer like the rowing boat, slower to turn the heavier they are. A boat that runs aground crawls.
+- Others stand on the deck or in the cabin while you sail: they ride along, turning with it.
+
+* Flying the airship
+:PROPERTIES:
+:CUSTOM_ID: flight
+:END:
+| Key | Does |
+|-----+------|
+| forward, back | drives on and back (14 blocks a second at most) |
+| left, right | turns, even hovering |
+| jump | climbs, 5 blocks a second at most |
+| sprint | sinks |
+| sneak | get up |
+
+- *Hovering*: with no climb and no sink it holds its height, as long as it has fuel. It burns 1 mB of diesel a second aloft (and 3 a block flown), with or without a pilot. Get up from the seat in mid-air and it waits for you there: walk its gondola, or step off...
+- *Out of fuel* it sinks, about 3 blocks a second at most, and lands where it comes down. Fill it at its wall with a diesel canister or a jerry can, or at a fuel pump.
+- *Landing*: sink onto anything solid. Hitting the ground or a wall fast is a crash and damages it, as with any vehicle.
+- *Climbing*: the server takes an airship up only as fast as its lift (a driver's client cannot make it climb faster).
+
+[[file:../images/m56-airship.png]]
+
+* Aboard
+:PROPERTIES:
+:CUSTOM_ID: aboard
+:END:
+The fittings are a camper's ([[file:campers.org::#inside][the table there]]): beds that travel, cabinets and the fridge (the cargo), the stove, the sink, the workbench, the panel, the generator, the heater/AC, doors. =/camper= works for vessels too: lock it, trust friends. The decks themselves (the hull, the planking, the steel) cannot be broken from aboard; what is fitted in the cabins can be, by its owner.
+
+[[file:../images/m56-airship-inside.png]]
+
+* The data
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+- *=data/vehicles.yaml=*: =mode: air= is an aircraft, with =lift= (blocks a second of climb). =model-over: true= draws the vehicle's model over its grid, and =model-y= says how high (the airship's envelope). Seats are placed with =seat-forward= and =seat-side=, negative forward for a helm aft.
+- *=data/campers.yaml=*: the layouts =sailboat=, =barge= and =airship= (the hull is planks, steel and the camper blocks).
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *Physics*: =step_air()= in =src/common/game/craft-vehicle.c= (shared by client and server).
+  - The throttle drives it without grip.
+  - Steering turns it even standing still.
+  - The vertical speed eases towards the driver's lift times =lift= while it has fuel (no gravity), and gives way to a slow sink without.
+  - Collisions are the land vehicles'.
+- *The server* (=craft_vehicles_move=) lets a driven airship climb at =lift= × 1.25 for the time since the last move, and keep its height without standing on anything. A hovering airship nobody drives burns its idle fuel (=craft-vehicle-entity.c=).
+- =/autodrive airship THROTTLE STEER LIFT= (operators) flies one by itself, for tests and pictures.
+- *The client* sends the lift from jump and sprint while an air vehicle is driven. =--drive THROTTLE,STEER,LIFT= holds them for screenshots.
+- *Tests*:
+  - =test-vehicle= =/vehicle/airship=: climb, hover, fly on, sink empty and land soft.
+  - =test-campers= =/campers/airship-flight=: climbing taken at the lift and refused faster, hovering after the driver gets up.
+  - =/campers/layouts=: every layout.

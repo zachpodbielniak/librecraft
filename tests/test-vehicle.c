@@ -120,7 +120,10 @@ test_table(
 	const CraftVehicleSpec *s;
 
 	/* 0.52: the lunar rover makes eight; 0.60: three campers and the motorhome */
-	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 12);
+	/* (0.63) a sailing boat, a barge and the airship */
+	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 15);
+	g_assert_cmpint(craft_vehicle_table_lookup(t, "airship")->mode, ==, CRAFT_VEHICLE_AIR);
+	g_assert_true(craft_vehicle_table_lookup(t, "airship")->model_over);
 	s = craft_vehicle_table_lookup(t, "travel_trailer");
 	g_assert_nonnull(s);
 	g_assert_true(s->trailer);
@@ -160,8 +163,8 @@ test_table(
 	g_assert_cmpint(craft_vehicle_table_lookup(t, "minecart")->mode, ==, CRAFT_VEHICLE_RAIL);
 	g_assert_null(craft_vehicle_table_lookup(t, "hovercraft"));
 	g_assert_null(craft_vehicle_table_lookup(t, NULL));
-	g_assert_nonnull(craft_vehicle_table_get(t, 11));
-	g_assert_null(craft_vehicle_table_get(t, 12));
+	g_assert_nonnull(craft_vehicle_table_get(t, 14));
+	g_assert_null(craft_vehicle_table_get(t, 15));
 	g_assert_cmpfloat(craft_vehicle_top_speed(s), ==, s->max_speed * 1.25);
 }
 
@@ -174,7 +177,7 @@ test_accelerate(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "motorcycle");
-	CraftVehicleInput go = { 1.0, 0.0, FALSE };
+	CraftVehicleInput go = { 1.0, 0.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	Map grass;
 	Map asphalt;
@@ -217,7 +220,7 @@ test_fuel(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "atv");
-	CraftVehicleInput go = { 1.0, 0.0, FALSE };
+	CraftVehicleInput go = { 1.0, 0.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	Map m;
 
@@ -244,8 +247,8 @@ test_brake_steer(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "truck");
-	CraftVehicleInput brake = { 0.0, 0.0, TRUE };
-	CraftVehicleInput right = { 0.5, 1.0, FALSE };
+	CraftVehicleInput brake = { 0.0, 0.0, TRUE, 0.0 };
+	CraftVehicleInput right = { 0.5, 1.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	Map m;
 	gdouble from;
@@ -275,7 +278,7 @@ test_climb_crash(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "motorcycle");
-	CraftVehicleInput go = { 1.0, 0.0, FALSE };
+	CraftVehicleInput go = { 1.0, 0.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	Map m;
 	gint x;
@@ -319,7 +322,7 @@ test_fall(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "atv");
-	CraftVehicleInput none = { 0.0, 0.0, FALSE };
+	CraftVehicleInput none = { 0.0, 0.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	Map m;
 	gdouble worst = 0.0;
@@ -348,8 +351,8 @@ test_boat(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "boat");
-	CraftVehicleInput row = { 1.0, 0.0, FALSE };
-	CraftVehicleInput none = { 0.0, 0.0, FALSE };
+	CraftVehicleInput row = { 1.0, 0.0, FALSE, 0.0 };
+	CraftVehicleInput none = { 0.0, 0.0, FALSE, 0.0 };
 	CraftVehicleCell water = { FALSE, TRUE, FALSE, FALSE, 1.0, 1.0, 1.0 };
 	CraftVehicleState st;
 	Map m;
@@ -393,7 +396,7 @@ test_minecart(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "minecart");
-	CraftVehicleInput none = { 0.0, 0.0, FALSE };
+	CraftVehicleInput none = { 0.0, 0.0, FALSE, 0.0 };
 	CraftVehicleCell rail = { TRUE, FALSE, TRUE, FALSE, 0.8, 1.0, 1.0 };
 	CraftVehicleCell powered = { TRUE, FALSE, TRUE, TRUE, 0.8, 1.0, 1.0 };
 	CraftVehicleState st;
@@ -434,8 +437,8 @@ test_bad_input(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "motorcycle");
-	CraftVehicleInput mad = { NAN, INFINITY, FALSE };
-	CraftVehicleInput go = { 1.0, 0.0, FALSE };
+	CraftVehicleInput mad = { NAN, INFINITY, FALSE, NAN };
+	CraftVehicleInput go = { 1.0, 0.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	Map m;
 
@@ -468,7 +471,7 @@ test_hostile_state(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "motorcycle");
-	CraftVehicleInput go = { 1.0, 0.0, FALSE };
+	CraftVehicleInput go = { 1.0, 0.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	gdouble bad[4] = { NAN, INFINITY, 1.0e300, -1.0e12 };
 	guint i;
@@ -506,7 +509,7 @@ test_coast(
 ){
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "motorcycle");
-	CraftVehicleInput none = { 0.0, 0.0, FALSE };
+	CraftVehicleInput none = { 0.0, 0.0, FALSE, 0.0 };
 	CraftVehicleState st;
 	gdouble d;
 	gdouble from_z;
@@ -661,6 +664,66 @@ test_tow(
 	g_hash_table_unref(m.cells);
 }
 
+
+/* test_airship (0.63): it climbs at its lift, holds its height with no
+ * lift (hovering, never falling), sinks slowly with an empty tank, lands
+ * on the ground and drives on in the air */
+static void
+test_airship(
+	void
+){
+	g_autoptr(CraftVehicleTable) t = table();
+	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "airship");
+	CraftVehicleInput up = { 0.0, 0.0, FALSE, 1.0 };
+	CraftVehicleInput hold = { 0.0, 0.0, FALSE, 0.0 };
+	CraftVehicleInput ahead = { 1.0, 0.0, FALSE, 0.0 };
+	CraftVehicleState st;
+	Map m;
+	gint i;
+	gdouble h;
+
+	map_init(&m, 0.8, 1.0);
+	memset(&st, 0, sizeof(st));
+	st.pos[0] = 0.5;
+	st.pos[2] = 0.5;
+	st.fuel = s->tank;
+	st.on_ground = TRUE;
+	/* up for four seconds: about four times its lift high */
+	for (i = 0; i < 80; i++)
+		craft_vehicle_step(s, &st, &up, probe, &m, 0.05);
+	g_assert_cmpfloat(st.pos[1], >, s->lift * 2.5);
+	g_assert_cmpfloat(st.pos[1], <, s->lift * 4.5);
+	g_assert_false(st.on_ground);
+	/* hold: it stays (within a little of where the climb eased off) */
+	for (i = 0; i < 40; i++)
+		craft_vehicle_step(s, &st, &hold, probe, &m, 0.05);
+	h = st.pos[1];
+	for (i = 0; i < 200; i++)
+		craft_vehicle_step(s, &st, &hold, probe, &m, 0.05);
+	g_assert_cmpfloat(fabs(st.pos[1] - h), <, 0.1);
+	/* ahead: it flies on, burning fuel by the distance */
+	{
+		gdouble fuel = st.fuel;
+
+		for (i = 0; i < 100; i++)
+			craft_vehicle_step(s, &st, &ahead, probe, &m, 0.05);
+		g_assert_cmpfloat(st.pos[2], <, -5.0);
+		g_assert_cmpfloat(st.fuel, <, fuel);
+		g_assert_cmpfloat(fabs(st.pos[1] - h), <, 0.1);
+	}
+	/* empty: it sinks, slowly, and lands */
+	st.fuel = 0.0;
+	st.speed = 0.0;
+	craft_vehicle_step(s, &st, &hold, probe, &m, 0.5);
+	g_assert_cmpfloat(st.vy, >, -3.01);
+	for (i = 0; i < 2000 && !st.on_ground; i++)
+		craft_vehicle_step(s, &st, &up, probe, &m, 0.05);
+	g_assert_true(st.on_ground);
+	g_assert_cmpfloat(fabs(st.pos[1]), <, 1e-6);
+	g_assert_cmpfloat(st.crash, ==, 0.0);   /* a soft landing */
+	g_hash_table_unref(m.cells);
+}
+
 int
 main(
 	int    argc,
@@ -681,5 +744,6 @@ main(
 	g_test_add_func("/vehicle/hostile-table", test_hostile_table);
 	g_test_add_func("/vehicle/seat", test_seat);
 	g_test_add_func("/vehicle/tow", test_tow);
+	g_test_add_func("/vehicle/airship", test_airship);
 	return g_test_run();
 }

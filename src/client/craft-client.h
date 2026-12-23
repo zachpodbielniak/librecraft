@@ -88,6 +88,12 @@ craft_client_set_drive(
 );
 
 void
+craft_client_set_drive_lift(
+	CraftClient *self,
+	gdouble      lift
+);
+
+void
 craft_client_set_inventory_open(
 	CraftClient *self,
 	gboolean     open

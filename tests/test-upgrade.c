@@ -1649,6 +1649,39 @@ test_real_v34_world_jobs(void)
 	rm_rf(root);
 }
 
+/* format 35 (0.70) → 36: a player with jobs taken today and no guide:
+ * theirs stays as it is, and nothing says they are to be shown one */
+static void
+test_real_v35_world_guides(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v35g", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *ppath = g_build_filename(world, "players", "Hero.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *ptext = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 35\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-23T00:00:00Z\"\nversion: \"0.70.0\"\n");
+	write_file(world, "players/Hero.yaml",
+	           "name: \"Hero\"\nposition: [0.5, 70, 0.5]\nhealth: 18\nspawn: [1.5, 65, 1.5]\ninventory:\n  - [0, \"stick\", 3, 0]\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(ppath, &ptext, NULL, NULL));
+	g_assert_nonnull(strstr(ptext, "stick"));
+	g_assert_null(strstr(ptext, "guide:"));
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2226,6 +2259,7 @@ main(
 	g_test_add_func("/upgrade/real-v27-world-grid", test_real_v27_world_grid);
 	g_test_add_func("/upgrade/real-v28-world-people", test_real_v28_world_people);
 	g_test_add_func("/upgrade/real-v29-world-zombies", test_real_v29_world_zombies);
+	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);
 	g_test_add_func("/upgrade/real-v33-world-contracts", test_real_v33_world_contracts);
 	g_test_add_func("/upgrade/real-v32-world-locks", test_real_v32_world_locks);

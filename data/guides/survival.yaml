@@ -1,0 +1,165 @@
+# The guide for survival (0.71; docs/gameplay/guide.org): what a new
+# player is shown, a step at a time, from the first tree to a computer.
+#
+# A step is done by its goal, whatever order things happen in:
+#   have / craft / place / break / use / consume / wear: item or block names
+#       (#planks and the like are the tags of data/tags.yaml), count: N
+#   kill / meet: mob kinds      reach: settlement kinds
+#   research: tech tree nodes   nights: N    secure: N
+# {inventory}, {use}, {recipe_book} ... stand for the player's own key or
+# gamepad button (the names of client.controls.keys).
+# `extends:` adds another guide's chapters after these, but for `skip:`;
+# a chapter with `after:` goes behind that chapter of the other guide.
+chapters:
+  - id: first-day
+    title: The first day
+    steps:
+      - id: wood
+        title: Gather wood
+        text: "Hold {attack} on a tree trunk until it breaks, and walk over what drops. Four logs are enough to begin with."
+        goal: { have: ["#logs"], count: 4 }
+      - id: planks
+        title: Make planks
+        text: "Open your inventory with {inventory}. Put logs in the small grid at the top and take the planks on its right."
+        goal: { craft: ["#planks"], count: 8 }
+      - id: table
+        title: Make a crafting table
+        text: "Four planks, one in each square of the small grid. The recipe book ({recipe_book}) shows how anything is made, and can fill the grid for you."
+        goal: { craft: [crafting_table] }
+      - id: table-placed
+        title: Place it and use it
+        text: "Hold the table and press {use} on the ground, then {use} on the table: its grid is three by three, which most things need."
+        goal: { use: [crafting_table] }
+      - id: pickaxe
+        title: Make a pickaxe
+        text: "Two planks make sticks. Three planks in a row over two sticks is a pickaxe: without one, stone breaks into nothing."
+        goal: { craft: [wooden_pickaxe] }
+      - id: stone
+        title: Mine stone
+        text: "Dig down or into a hillside and mine a dozen stone with the pickaxe. Never dig straight down: you can't see what is under you."
+        goal: { have: ["#stone_like"], count: 11 }
+      - id: stone-tools
+        title: Better tools
+        text: "Make a stone pickaxe the same way, with cobblestone in place of the planks. Copper, tin and iron need at least this one."
+        goal: { craft: [stone_pickaxe] }
+      - id: furnace
+        title: Make a furnace
+        text: "Eight cobblestone round the edge of the crafting table's grid. It cooks food and turns ore into metal."
+        goal: { craft: [furnace] }
+      - id: coal
+        title: Find coal
+        text: "Black specks in stone, often on cliffs and in cave mouths. None about? Burn logs in the furnace for charcoal: it cooks and smelts just as well."
+        goal: { have: [coal, charcoal], count: 4 }
+      - id: light
+        title: Light a shelter
+        text: "Coal over a stick makes four torches. Close yourself in with dirt or stone before dark and light it: monsters appear only in the dark."
+        goal: { place: [torch, campfire] }
+      - id: food
+        title: Eat something
+        text: "Animals give meat; cook it in the furnace. Hold food and press {use}. When the food bar is nearly full your health comes back by itself."
+        goal: { consume: [cooked_beef, cooked_pork, cooked_chicken, cooked_mutton, bread, apple, baked_potato, fried_egg, berries,
+                          mushroom_stew, raw_beef, raw_pork, raw_chicken, raw_mutton, corn_bread, vegetable_stew] }
+      - id: morning
+        title: See the morning
+        text: "Stay in with a light until the sun is up. Mine downwards meanwhile, with torches as you go. A bed (three hay bales over planks) skips the night."
+        goal: { nights: 1 }
+
+  - id: metal
+    title: Metal and research
+    steps:
+      - id: ore
+        title: Mine copper and tin
+        text: "Caves show ore without digging. Copper is orange-green and tin is pale. You want four copper and two tin."
+        goal: { have: [raw_copper, copper_ingot], count: 4 }
+      - id: iron
+        title: Smelt iron
+        text: "Iron is the brown-flecked ore, further down. Put it in the furnace over coal: three ingots make a pickaxe."
+        goal: { have: [iron_ingot], count: 3 }
+      - id: iron-pickaxe
+        title: Make an iron pickaxe
+        text: "Three iron ingots over two sticks. It is the first that mines gold."
+        goal: { craft: [iron_pickaxe] }
+      - id: desk
+        title: Make a research desk
+        text: "Sugar cane by the water makes paper, paper makes books, and two books with six planks make the desk. Much of what follows can only be made once it is researched."
+        goal: { craft: [research_desk] }
+      - id: research
+        title: Research something
+        text: "Place the desk, open it with {use}, choose Research and put in four oak logs. {research} shows the whole tech tree and what each part of it needs."
+        goal: { research: [research] }
+      - id: bronze
+        title: Research bronze
+        text: "Four copper ingots and two tin. Each thing you research opens the next: bronze, then iron, then steel."
+        goal: { research: [bronze] }
+      - id: ironworking
+        title: Research ironworking
+        text: "Eight iron ingots. It brings armour, a shield and a bucket."
+        goal: { research: [iron] }
+      - id: steel
+        title: Research steel
+        text: "Eight iron ingots and eight coal. Steel is iron smelted once more, and industry is built of it."
+        goal: { research: [steel] }
+
+  - id: power
+    title: Power
+    steps:
+      - id: electricity
+        title: Research electricity
+        text: "Sixteen copper ingots at the desk. It brings wire, lamps, motors, solar panels and batteries."
+        goal: { research: [electricity] }
+      - id: bitumen
+        title: Find bitumen
+        text: "Black oil seeps show on the ground above some reservoirs; dig one up with a shovel. Four bitumen at the desk research oil, which brings the generators."
+        goal: { have: [bitumen], count: 4 }
+      - id: oil-research
+        title: Research oil
+        text: "Put the four bitumen in the desk."
+        goal: { research: [oil] }
+      - id: generator
+        title: Place a generator
+        text: "The diesel generator is iron, copper and a furnace. It burns coal and wood as well as diesel. It smokes: put it outside."
+        goal: { place: [combustion_generator, small_generator] }
+      - id: wire
+        title: Run a wire
+        text: "Three copper ingots make eight AC wire. Lay it from the generator to where you want power: every wire that touches is one network."
+        goal: { place: [cable], count: 3 }
+      - id: lamp
+        title: Light a lamp
+        text: "Put an incandescent lamp against the wire and coal in the generator. No light? Use a multimeter on the wire: it says what is wrong."
+        goal: { place: [incandescent_lamp, led_lamp, floodlight] }
+
+  - id: oil
+    title: Oil
+    steps:
+      - id: prospect
+        title: Make a prospector
+        text: "Use it as you walk: it tells you where the nearest reservoir is, within 96 blocks."
+        goal: { have: [prospector] }
+      - id: pumpjack
+        title: Place a pumpjack
+        text: "Over the reservoir, with 3 kW from your generator. Crude is what you will spend everything on from here."
+        goal: { place: [pumpjack] }
+      - id: tank
+        title: Give the crude somewhere to go
+        text: "Three iron ingots in a row make pipe. Run it from the pumpjack to a tank."
+        goal: { place: [tank] }
+      - id: refinery
+        title: Place a refinery
+        text: "Pipe crude into it and give it 5 kW: out come gasoline, kerosene, diesel, lubricant and heavy oil. Canisters carry them. Spills poison the ground, so mind the pipes."
+        goal: { place: [refinery] }
+
+  - id: computers
+    title: Computers
+    steps:
+      - id: circuits
+        title: Make circuit boards
+        text: "Copper, paper and gold: gold needs the iron pickaxe. Four boards at the desk research computing."
+        goal: { have: [circuit_board], count: 4 }
+      - id: computing
+        title: Research computing
+        text: "Put the four circuit boards in the desk."
+        goal: { research: [computing] }
+      - id: computer
+        title: Use a computer
+        text: "Craft one, place it against a wire and open it with {use}. Type help, or lua, then print(1 + 1). Computers can run machines, robots and doors for you."
+        goal: { use: [computer] }

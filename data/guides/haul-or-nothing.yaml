@@ -1,0 +1,53 @@
+# The guide for haul-or-nothing (0.71): a first haul and a hideout, then
+# survival's from metal on.
+extends: survival
+skip: [first-day]
+chapters:
+  - id: first-haul
+    title: The first haul
+    steps:
+      - id: secure
+        title: Use the secure container
+        text: "Open {inventory} and put the bandage or some rounds in the secure container. Die, and it and your knife come back with you. The rest stays on your body."
+        goal: { secure: 1 }
+      - id: search
+        title: Search a building
+        text: "Press {use} on shelves, desks, lockers and car trunks. Homes and warehouses have bags; garages have car batteries. {reload} loads your pistol, but a shot is heard fifty blocks away."
+        goal: { use: [loot_chest, fridge, food_shelf, snack_shelf, kitchen_cabinet, locker, office_desk, chest_freezer, gun_rack, chest,
+                      car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel], count: 5 }
+      - id: bag
+        title: Find a bag
+        text: "A backpack is how much you can bring home. Put it on in the inventory: its grid opens beside your pockets."
+        goal: { wear: [daypack, tactical_backpack, hiking_backpack, raid_backpack] }
+      - id: drink
+        title: Drink something
+        text: "You get thirsty out here. Shops have water and soda. Hold it and press {use}."
+        goal: { consume: [water_bottle, soda] }
+
+  - id: hideout
+    title: A hideout
+    steps:
+      - id: battery
+        title: Find a car battery
+        text: "Look in the trunks of wrecked cars and in garages. You need one for a base core, with steel, copper wire and iron."
+        goal: { have: [car_battery] }
+      - id: core
+        title: Place a base core
+        text: "Take a quiet building at the edge of town. Within twelve blocks of the core nobody attacks you, nothing appears, and only you can break the walls."
+        goal: { place: [base_core] }
+      - id: stash
+        title: Build a stash
+        text: "A chest with planks round it. What you leave here you can't lose, so go out with only what the trip needs."
+        goal: { place: [hideout_stash, chest] }
+      - id: stations
+        title: Build a station
+        text: "The generator runs the others. The workbench makes rounds, the medstation heals, the scav box sends someone out for you. Each one's window says what its next level needs."
+        goal: { place: [hideout_generator, hideout_workbench, medstation, water_collector, hideout_kitchen, scav_box, intel_desk] }
+      - id: village
+        title: Find a friendly village
+        text: "The marker points to the nearest village. They will not shoot first. Don't you, either: every hit costs you standing with them."
+        goal: { reach: [village] }
+      - id: trader
+        title: Meet a trader
+        text: "Press {use} on the trader at the stall to buy and sell. Hold {sneak} while you do it and they offer you work, for coins and standing."
+        goal: { meet: [trader] }

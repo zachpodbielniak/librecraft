@@ -363,6 +363,12 @@ test_carrying(
 	bot_pump(b, 300);
 	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 0);
 	BOT_WAIT(b, bot_chat_contains(b, "No room: it fell at your feet."));
+	/* (0.71) it stays there: not picked up and dropped again for ever */
+	bot_pump(b, 2500);
+	for (i = 0, s = 0; i < b->chat->len; i++)
+		s += strstr(g_ptr_array_index(b->chat, i), "No room") != NULL;
+	g_assert_cmpint(s, ==, 1);
+	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 0);
 
 	/* 3. a backpack worn: its grid takes the rest */
 	on_cursor(w, "daypack", 1);

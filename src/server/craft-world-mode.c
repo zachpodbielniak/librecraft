@@ -1015,6 +1015,7 @@ craft_server_mode_start(
 	if (!settings->animals)
 		self->spawn_animals = FALSE;
 	g_message("world mode: %s (%s)", settings->label, settings->name);
+	craft_guide_start(self);
 	return TRUE;
 }
 

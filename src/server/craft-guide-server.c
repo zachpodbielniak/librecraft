@@ -1,0 +1,644 @@
+/* craft-guide-server.c - the guided first hours (0.71): each player's way
+ * through the world mode's guide
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * The guide (data/guides/, docs/gameplay/guide.org) is read when the
+ * world starts and never changes. What a player has done is told by
+ * craft_guide_event() from the code that does it (making, placing, using,
+ * killing ...); once a second craft_guide_session_tick() looks at the
+ * step they are at for what no event says: what they carry and wear,
+ * where they are, what is researched, a night lived through. Events count
+ * for every step, not only the one shown, so a player who runs ahead is
+ * not asked to do things twice.
+ *
+ * Everything here touches one session, on the thread that ticks its
+ * region (commands run while the regions rest). A new player is shown the
+ * guide; who has played before (a player file without `guide:`) is not,
+ * until /guide on. The player's file keeps it (world format 36).
+ */
+
+#include "librecraft.h"
+#include "craft-server-private.h"
+
+#include <math.h>
+#include <string.h>
+
+#define DONE       (G_MAXUINT)
+#define MAX_KEPT   (256)      /* steps a player's file may name */
+#define PLACE_LOOKS (10)      /* looks (seconds) between two searches for a settlement */
+#define DUSK       (13000)
+#define DAY_TICKS  (24000)
+
+/* ── the guide ───────────────────────────────────────────────────────── */
+
+/**
+ * craft_guide_start: (skip)
+ * @self: the server, its world mode known
+ *
+ * Reads the mode's guide. A bad or missing one is a warning: the world
+ * runs without.
+ */
+void
+craft_guide_start(
+	CraftServer *self
+){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+	g_autoptr(GPtrArray) dirs = g_ptr_array_new_with_free_func(g_free);
+	g_autoptr(GHashTable) tags = NULL;
+	g_autoptr(GError) error = NULL;
+	GPtrArray *mods = craft_server_get_mods(self);
+	guint i;
+	guint k;
+
+	craft_guide_stop(self);
+	if (ms == NULL || ms->guide == NULL || g_strcmp0(ms->guide, "none") == 0 ||
+	    !craft_config_get_boolean(self->config, "server.guide.enabled"))
+		return;
+	g_ptr_array_add(dirs, g_build_filename(craft_get_data_dir(), "guides", NULL));
+	for (i = 0; mods != NULL && i < mods->len; i++)
+		g_ptr_array_add(dirs, g_build_filename(craft_mod_get_directory(g_ptr_array_index(mods, i)), "guides", NULL));
+	g_ptr_array_add(dirs, NULL);
+	tags = craft_item_tags_load(self->items, NULL, NULL);
+	self->guide = craft_guide_load((const gchar *const *)dirs->pdata, ms->guide, tags, &error);
+	if (self->guide == NULL)
+	{
+		g_warning("%s", error->message);
+		return;
+	}
+	/* a name nothing has would leave a step nobody can finish: say so */
+	for (i = 0; i < self->guide->steps->len; i++)
+	{
+		const CraftGuideStep *s = g_ptr_array_index(self->guide->steps, i);
+
+		if (s->goal > CRAFT_GUIDE_GOAL_WEAR)
+			continue;
+		for (k = 0; s->names[k] != NULL; k++)
+			if (craft_item_registry_lookup(self->items, s->names[k]) == CRAFT_ITEM_NONE &&
+			    lrg_voxel_block_registry_lookup(self->registry, s->names[k]) == LRG_VOXEL_AIR)
+				g_warning("guide %s: %s: nothing is called %s", self->guide->name, s->id, s->names[k]);
+	}
+}
+
+/**
+ * craft_guide_stop: (skip)
+ * @self: the server
+ */
+void
+craft_guide_stop(
+	CraftServer *self
+){
+	g_clear_pointer(&self->guide, craft_guide_unref);
+}
+
+/* ── how far a player is ─────────────────────────────────────────────── */
+
+static guint
+progress_of(
+	const CraftSession   *s,
+	const CraftGuideStep *step
+){
+	return s->guide_have != NULL ? GPOINTER_TO_UINT(g_hash_table_lookup(s->guide_have, step->id)) : 0;
+}
+
+static void
+set_progress(
+	CraftSession         *s,
+	const CraftGuideStep *step,
+	guint                 n
+){
+	if (s->guide_have == NULL)
+		s->guide_have = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	if (n == 0)
+		g_hash_table_remove(s->guide_have, step->id);
+	else
+		g_hash_table_replace(s->guide_have, g_strdup(step->id), GUINT_TO_POINTER(n));
+}
+
+/* applies: the world can finish the step (nothing is researched where the
+ * tech tree is off; there is nowhere to reach without settlements) */
+static gboolean
+applies(
+	CraftServer          *self,
+	const CraftGuideStep *step
+){
+	if (step->goal == CRAFT_GUIDE_GOAL_RESEARCH)
+		return craft_progression_get_mode(self) != CRAFT_PROGRESSION_OFF;
+	if (step->goal == CRAFT_GUIDE_GOAL_REACH)
+		return craft_world_generator_city_cell(self->generator) > 0;
+	return TRUE;
+}
+
+/* current: the step @s is at: the first not done of the chapter they asked
+ * for, else of the guide; NULL when all are */
+static const CraftGuideStep *
+current(
+	CraftServer        *self,
+	const CraftSession *s
+){
+	const CraftGuideStep *first = NULL;
+	guint i;
+
+	if (self->guide == NULL)
+		return NULL;
+	for (i = 0; i < self->guide->steps->len; i++)
+	{
+		const CraftGuideStep *step = g_ptr_array_index(self->guide->steps, i);
+
+		if (progress_of(s, step) == DONE || !applies(self, step))
+			continue;
+		if (s->guide_chapter == NULL || g_strcmp0(step->chapter, s->guide_chapter) == 0)
+			return step;
+		if (first == NULL)
+			first = step;
+	}
+	return first;
+}
+
+/* finish: @step is done; the next one is shown */
+static void
+finish(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftGuideStep *step
+){
+	gboolean shown = current(self, s) == step;
+
+	set_progress(s, step, DONE);
+	if (!shown)
+		return;
+	s->guide_cheer = TRUE;
+	s->guide_dirty = TRUE;
+	s->guide_place_age = 0;
+	s->guide_has_place = FALSE;
+}
+
+/**
+ * craft_guide_event: (skip)
+ * @self: the server
+ * @s: a player
+ * @goal: what they did
+ * @name: (nullable): to what: a block, an item or a mob kind
+ * @count: how many
+ *
+ * Counts it for every step it belongs to.
+ */
+void
+craft_guide_event(
+	CraftServer    *self,
+	CraftSession   *s,
+	CraftGuideGoal  goal,
+	const gchar    *name,
+	guint           count
+){
+	guint i;
+
+	if (self->guide == NULL || !s->guide_on || name == NULL)
+		return;
+	for (i = 0; i < self->guide->steps->len; i++)
+	{
+		const CraftGuideStep *step = g_ptr_array_index(self->guide->steps, i);
+		guint have;
+
+		if (step->goal != goal || (have = progress_of(s, step)) == DONE ||
+		    !g_strv_contains((const gchar *const *)step->names, name))
+			continue;
+		have += MIN(count, step->count);
+		if (have >= step->count)
+			finish(self, s, step);
+		else
+		{
+			set_progress(s, step, have);
+			s->guide_dirty |= current(self, s) == step;
+		}
+	}
+}
+
+/**
+ * craft_guide_event_item: (skip)
+ * @self: the server
+ * @s: a player
+ * @goal: what they did
+ * @item: to which item
+ * @count: how many
+ */
+void
+craft_guide_event_item(
+	CraftServer    *self,
+	CraftSession   *s,
+	CraftGuideGoal  goal,
+	guint16         item,
+	guint           count
+){
+	const CraftItemDef *def;
+
+	if (self->guide == NULL || !s->guide_on)
+		return;
+	def = craft_item_registry_get(self->items, item);
+	if (def != NULL)
+		craft_guide_event(self, s, goal, def->name, count);
+}
+
+/* count_in: how many of @step's items @inv holds */
+static guint
+count_in(
+	CraftServer          *self,
+	CraftInventory       *inv,
+	guint                 slots,
+	const CraftGuideStep *step
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; inv != NULL && i < slots; i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(inv, i);
+		const CraftItemDef *def;
+
+		if (st == NULL || craft_item_stack_is_empty(st))
+			continue;
+		def = craft_item_registry_get(self->items, st->item);
+		if (def != NULL && g_strv_contains((const gchar *const *)step->names, def->name))
+			n += st->count;
+	}
+	return n;
+}
+
+/* in_settlement: @s stands in a settlement of @step's kinds */
+static gboolean
+in_settlement(
+	CraftServer          *self,
+	const CraftSession   *s,
+	const CraftGuideStep *step
+){
+	gint cx;
+	gint cz;
+	gint half;
+	gint ground;
+	gint pitch;
+	const gchar *kind = craft_world_generator_settlement(self->generator, (gint)floor(s->pos[0]), (gint)floor(s->pos[2]),
+	                                                     &cx, &cz, &half, &ground, &pitch);
+
+	return kind != NULL && g_strv_contains((const gchar *const *)step->names, kind) &&
+	       fabs(s->pos[0] - cx) <= half && fabs(s->pos[2] - cz) <= half;
+}
+
+/* look: how far @s is with @step now, for the goals no event tells of */
+static guint
+look(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftGuideStep *step
+){
+	guint n = 0;
+	guint i;
+
+	switch (step->goal)
+	{
+	case CRAFT_GUIDE_GOAL_HAVE:
+	case CRAFT_GUIDE_GOAL_WEAR:
+		/* what is worn is carried too */
+		if (step->goal == CRAFT_GUIDE_GOAL_HAVE)
+			n = count_in(self, s->inventory, craft_inventory_get_size(s->inventory), step);
+		n += count_in(self, s->armour, CRAFT_ARMOUR_N_SLOTS, step);
+		if (s->gear != NULL)
+			n += count_in(self, s->gear, craft_inventory_get_size(s->gear), step);
+		return n;
+	case CRAFT_GUIDE_GOAL_SECURE:
+		for (i = 0; s->grid_on && i < CRAFT_GRID_PLAYER_SLOTS && i < craft_inventory_get_size(s->inventory); i++)
+			if (!craft_item_stack_is_empty(craft_inventory_get(s->inventory, i)) && s->place[i].where == CRAFT_GRID_AT_SECURE)
+				n++;
+		return n;
+	case CRAFT_GUIDE_GOAL_RESEARCH:
+		{
+			g_autofree guint8 *done = craft_progression_done(self, s->name);
+
+			for (i = 0; step->names[i] != NULL; i++)
+			{
+				const CraftResearchNode *node = craft_research_table_lookup(self->research, step->names[i]);
+
+				if (node != NULL && done[node->index])
+					n++;
+			}
+			return n;
+		}
+	case CRAFT_GUIDE_GOAL_REACH:
+		return in_settlement(self, s, step) ? step->count : 0;
+	default:
+		return progress_of(s, step);
+	}
+}
+
+/**
+ * craft_guide_session_tick: (skip)
+ * @self: the server
+ * @s: a player
+ *
+ * Every tick; once a second it looks.
+ */
+void
+craft_guide_session_tick(
+	CraftServer  *self,
+	CraftSession *s
+){
+	const CraftGuideStep *step;
+	guint64 t;
+	guint n;
+	guint i;
+
+	if (self->guide == NULL || !s->guide_on || ++s->guide_ticks < self->tick_rate)
+		return;
+	s->guide_ticks = 0;
+	/* a night lived through: at dusk it begins, dying ends it, at dawn it counts */
+	t = craft_server_get_level_time(self) % DAY_TICKS;
+	if (s->dead)
+	{
+		s->guide_night = FALSE;
+		return;
+	}
+	if (t >= DUSK)
+		s->guide_night = TRUE;
+	else if (s->guide_night)
+	{
+		s->guide_night = FALSE;
+		for (i = 0; i < self->guide->steps->len; i++)
+		{
+			step = g_ptr_array_index(self->guide->steps, i);
+			n = progress_of(s, step);
+			if (step->goal != CRAFT_GUIDE_GOAL_NIGHTS || n == DONE)
+				continue;
+			if (n + 1 >= step->count)
+				finish(self, s, step);
+			else
+				set_progress(s, step, n + 1);
+			s->guide_dirty = TRUE;
+		}
+	}
+	step = current(self, s);
+	if (step == NULL)
+		return;
+	n = look(self, s, step);
+	if (n >= step->count)
+	{
+		finish(self, s, step);
+		return;
+	}
+	/* less than before counts as well: what was put away is not carried */
+	if (n != progress_of(s, step))
+	{
+		set_progress(s, step, n);
+		s->guide_dirty = TRUE;
+	}
+	/* where a settlement is: again every few looks, as they walk */
+	if (step->goal == CRAFT_GUIDE_GOAL_REACH && s->guide_place_age++ % PLACE_LOOKS == 0)
+	{
+		gdouble was[2] = { s->guide_place[0], s->guide_place[2] };
+		gboolean had = s->guide_has_place;
+
+		s->guide_has_place = craft_quests_nearest_place(self, s->pos[0], s->pos[2], (const gchar *const *)step->names,
+		                                                s->guide_place);
+		if (had != s->guide_has_place || was[0] != s->guide_place[0] || was[1] != s->guide_place[2])
+			s->guide_dirty = TRUE;
+	}
+}
+
+/**
+ * craft_guide_send: (skip)
+ * @self: the server
+ * @s: a player whose step changed
+ *
+ * GUIDE: the step to show, or that there is none.
+ */
+void
+craft_guide_send(
+	CraftServer  *self,
+	CraftSession *s
+){
+	const CraftGuideStep *step = s->guide_on ? current(self, s) : NULL;
+	g_autofree gchar *progress = NULL;
+	guint state = (step != NULL) ? 1 : (s->guide_on && self->guide != NULL) ? 2 : 0;
+	gboolean where = step != NULL && step->goal == CRAFT_GUIDE_GOAL_REACH && s->guide_has_place;
+
+	s->guide_dirty = FALSE;
+	progress = (step != NULL && step->count > 1) ? g_strdup_printf("%u/%u", MIN(progress_of(s, step), step->count), step->count)
+	                                             : g_strdup("");
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_GUIDE, "(ssssuuubddb)",
+	                                              step != NULL ? step->chapter_title : "", step != NULL ? step->title : "",
+	                                              step != NULL ? step->text : "", progress, step != NULL ? step->number : 0,
+	                                              step != NULL ? step->chapter_steps : 0, state, s->guide_cheer,
+	                                              where ? s->guide_place[0] : 0.0, where ? s->guide_place[2] : 0.0, where));
+	s->guide_cheer = FALSE;
+	/* told that it is over, once */
+	if (state == 2)
+		s->guide_on = FALSE;
+}
+
+/**
+ * craft_guide_player_joined: (skip)
+ * @self: the server
+ * @s: a player
+ * @first_time: they have never been here
+ */
+void
+craft_guide_player_joined(
+	CraftServer  *self,
+	CraftSession *s,
+	gboolean      first_time
+){
+	if (self->guide == NULL)
+		return;
+	if (first_time && !s->guide_known)
+		s->guide_on = TRUE;
+	s->guide_known = TRUE;
+	s->guide_dirty = s->guide_on;
+}
+
+/* ── /guide ──────────────────────────────────────────────────────────── */
+
+/* chapters: a line of the guide's chapters and how far @s is in each */
+static gchar *
+chapters(
+	CraftServer        *self,
+	const CraftSession *s
+){
+	GString *out = g_string_new("Chapters:");
+	guint i;
+	guint k;
+
+	for (i = 0; i < self->guide->steps->len; i++)
+	{
+		const CraftGuideStep *step = g_ptr_array_index(self->guide->steps, i);
+		guint done = 0;
+		guint of = 0;
+
+		if (step->number != 1)
+			continue;
+		for (k = i; k < self->guide->steps->len; k++)
+		{
+			const CraftGuideStep *o = g_ptr_array_index(self->guide->steps, k);
+
+			if (g_strcmp0(o->chapter, step->chapter) != 0)
+				break;
+			if (!applies(self, o))
+				continue;
+			of++;
+			done += progress_of(s, o) == DONE;
+		}
+		g_string_append_printf(out, "%s %s (%u/%u)", i > 0 ? "," : "", step->chapter, done, of);
+	}
+	return g_string_free(out, FALSE);
+}
+
+/**
+ * craft_guide_command: (skip)
+ * @self: the server
+ * @s: the player
+ * @argc: the arguments after /guide
+ * @argv: (array length=argc): them
+ *
+ * Returns: (transfer full): the reply
+ */
+gchar *
+craft_guide_command(
+	CraftServer   *self,
+	CraftSession  *s,
+	gint           argc,
+	gchar        **argv
+){
+	const gchar *what = argc > 0 ? argv[0] : "";
+	const CraftGuideStep *step;
+	guint i;
+
+	if (self->guide == NULL)
+		return g_strdup("This world has no guide.");
+	if (g_strcmp0(what, "off") == 0)
+	{
+		s->guide_on = FALSE;
+		s->guide_dirty = TRUE;
+		return g_strdup("The guide is off. /guide on brings it back where you left it.");
+	}
+	if (g_strcmp0(what, "restart") == 0)
+	{
+		g_clear_pointer(&s->guide_have, g_hash_table_unref);
+		g_clear_pointer(&s->guide_chapter, g_free);
+	}
+	else if (g_strcmp0(what, "chapter") == 0 && argc == 2)
+	{
+		gboolean found = FALSE;
+
+		for (i = 0; i < self->guide->steps->len && !found; i++)
+			found = g_strcmp0(((CraftGuideStep *)g_ptr_array_index(self->guide->steps, i))->chapter, argv[1]) == 0;
+		if (!found)
+			return chapters(self, s);
+		g_free(s->guide_chapter);
+		s->guide_chapter = g_strdup(argv[1]);
+	}
+	else if (g_strcmp0(what, "skip") == 0 && s->guide_on)
+	{
+		step = current(self, s);
+		if (step != NULL)
+			finish(self, s, step);
+		s->guide_cheer = FALSE;
+	}
+	else if (g_strcmp0(what, "") == 0 || g_strcmp0(what, "list") == 0)
+		return chapters(self, s);
+	else if (g_strcmp0(what, "on") != 0 && g_strcmp0(what, "skip") != 0)
+		return g_strdup("usage: /guide, /guide on, off, skip, restart, or chapter NAME");
+	/* shown from here */
+	s->guide_on = TRUE;
+	s->guide_dirty = TRUE;
+	s->guide_place_age = 0;
+	s->guide_has_place = FALSE;
+	step = current(self, s);
+	return step != NULL ? g_strdup_printf("Guide: %s", step->title) : g_strdup("You have done everything in the guide.");
+}
+
+/* ── the player's file (world format 36) ─────────────────────────────── */
+
+/**
+ * craft_guide_save_lines: (skip)
+ * @s: a player
+ * @out: their file's text
+ */
+void
+craft_guide_save_lines(
+	CraftSession *s,
+	GString      *out
+){
+	GHashTableIter iter;
+	gpointer id;
+	gpointer n;
+
+	if (!s->guide_known)
+		return;
+	g_string_append_printf(out, "guide:\n  on: %s\n", s->guide_on ? "true" : "false");
+	/* every name was checked when the guide or this file was read */
+	if (s->guide_chapter != NULL)
+		g_string_append_printf(out, "  chapter: \"%s\"\n", s->guide_chapter);
+	if (s->guide_have == NULL || g_hash_table_size(s->guide_have) == 0)
+		return;
+	g_string_append(out, "  steps:\n");
+	g_hash_table_iter_init(&iter, s->guide_have);
+	while (g_hash_table_iter_next(&iter, &id, &n))
+	{
+		if (GPOINTER_TO_UINT(n) == DONE)
+			g_string_append_printf(out, "    \"%s\": -1\n", (const gchar *)id);
+		else
+			g_string_append_printf(out, "    \"%s\": %u\n", (const gchar *)id, GPOINTER_TO_UINT(n));
+	}
+}
+
+/**
+ * craft_guide_read: (skip)
+ * @s: a player being loaded
+ * @m: their file
+ *
+ * Takes back what craft_guide_save_lines() wrote; anything that could not
+ * be a step is left out.
+ */
+void
+craft_guide_read(
+	CraftSession *s,
+	YamlMapping  *m
+){
+	YamlNode *n = yaml_mapping_has_member(m, "guide") ? yaml_mapping_get_member(m, "guide") : NULL;
+	YamlMapping *g = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
+	YamlMapping *steps;
+	guint i;
+
+	if (g == NULL)
+		return;
+	s->guide_known = TRUE;
+	s->guide_on = yaml_mapping_has_member(g, "on") && yaml_mapping_get_boolean_member(g, "on");
+	if (yaml_mapping_has_member(g, "chapter") && craft_guide_name_is_valid(yaml_mapping_get_string_member(g, "chapter")))
+	{
+		g_free(s->guide_chapter);
+		s->guide_chapter = g_strdup(yaml_mapping_get_string_member(g, "chapter"));
+	}
+	n = yaml_mapping_has_member(g, "steps") ? yaml_mapping_get_member(g, "steps") : NULL;
+	steps = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
+	for (i = 0; steps != NULL && i < yaml_mapping_get_size(steps) && i < MAX_KEPT; i++)
+	{
+		const gchar *id = yaml_mapping_get_key(steps, i);
+		gint64 have = craft_guide_name_is_valid(id) ? yaml_mapping_get_int_member(steps, id) : 0;
+
+		if (have == 0 || have < -1 || have > 9999)
+			continue;
+		if (s->guide_have == NULL)
+			s->guide_have = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+		g_hash_table_replace(s->guide_have, g_strdup(id), GUINT_TO_POINTER(have < 0 ? DONE : (guint)have));
+	}
+}
+
+/**
+ * craft_guide_session_clear: (skip)
+ * @s: a player going away
+ */
+void
+craft_guide_session_clear(
+	CraftSession *s
+){
+	g_clear_pointer(&s->guide_have, g_hash_table_unref);
+	g_clear_pointer(&s->guide_chapter, g_free);
+}

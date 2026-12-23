@@ -1,0 +1,107 @@
+#+title: The guide
+#+description: The steps shown to new players in each world mode, what finishes them, /guide, turning it off, and writing one for your own mode
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay
+#+created: 2026-12-23T12:20:00-0500
+#+updated: 2026-12-23T12:20:00-0500
+#+version: 0.71.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The guide
+
+[[file:../images/m64-guide.png]]
+
+A new player sees one thing to do at a time, at the top right: what, how, and how far they are. Do it and the next one follows. Each world mode has its own way through its first hours:
+
+| Mode | Chapters |
+|------+----------|
+| survival | the first day, metal and research, power, oil, computers |
+| wilderness | water; the first day; warmth; then survival's |
+| scavenger | what you carry; then wilderness's |
+| zombie-survival | scavenge, a place to hold; then survival's from metal on |
+| haul-or-nothing | the first haul, a hideout; then survival's from metal on |
+| creative-world | building |
+
+* Following it
+:PROPERTIES:
+:CUSTOM_ID: following
+:END:
+- Nothing has to be done in order. What you make, place, use, break, eat or kill counts for every step it belongs to, so a step you did early is passed over when its turn comes.
+- The text names your own keys, or your gamepad's buttons when you used the gamepad last.
+- A step that leads somewhere (a village) says how far and which way.
+- Steps this world can't finish are left out: research where the tech tree is off, villages where there are none.
+- There is no reward: it is only there to show you the way.
+
+[[file:../images/m64-place.png]]
+
+* Turning it off, skipping, going back
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | What it does |
+|---------+--------------|
+| =/guide= | the chapters, and how much of each is done |
+| =/guide skip= | passes the step shown |
+| =/guide chapter NAME= | shows that chapter's steps first |
+| =/guide off= | stops it; =/guide on= goes on from where you were |
+| =/guide restart= | begins again |
+
+- The pause menu has *Skip This Step* and *Guide Off*.
+- Settings → Game → *Show the Guide* (=client.guide.show=) hides the panel in every world.
+- Whoever has already played in a world made before 0.71 is not shown it until =/guide on=.
+- A server turns it off for all with =server.guide.enabled=.
+
+* Writing one
+:PROPERTIES:
+:CUSTOM_ID: writing
+:END:
+A mode names its guide with =guide:= (=none= for none; a mode that =extends:= another has its guide). Guides are =data/guides/NAME.yaml=, and =guides/NAME.yaml= in a server mod's directory; a mod's file replaces one of the same name.
+
+#+begin_src yaml
+extends: survival          # its chapters follow these
+skip: [first-day]          # but not this one
+chapters:
+  - id: cold               # letters, digits, _ and -
+    title: The cold
+    steps:
+      - id: coat
+        title: Find a coat
+        text: "Open {inventory} and put it on. {use} on a wardrobe opens it."
+        goal: { wear: [winter_coat, wool_hat] }
+  - id: later
+    title: Later on
+    after: metal           # behind that chapter of the extended guide
+    steps:
+      - id: lamp
+        title: Light the cabin
+        text: "Three lamps will do."
+        goal: { place: [incandescent_lamp], count: 3 }
+#+end_src
+
+| Goal | Done when |
+|------+-----------|
+| =have: [items]= | they carry =count= of them, worn ones too |
+| =craft: [items]= | they made =count= in a crafting grid |
+| =place: [blocks]=, =break: [blocks]=, =use: [blocks]= | they did so =count= times |
+| =consume: [items]= | they ate, drank or applied =count= |
+| =wear: [items]= | they wear one |
+| =secure: N= | N things are in the secure container |
+| =kill: [mobs]= | they killed =count= |
+| =meet: [trader]= | they dealt with a trader |
+| =reach: [village, town, metro, compound]= | they stand in one |
+| =research: [nodes]= | =count= of these nodes of =data/research.yaml= are researched |
+| =nights: N= | they lived from dusk to dawn, N times |
+
+- A name with =#= in front is a tag of =data/tags.yaml= (=#logs=, =#planks=).
+- ={inventory}=, ={use}=, ={attack}=, ={recipe_book}= and the other names of =client.controls.keys= become the player's key or button.
+- A step has one goal. A guide holds 256 steps at most.
+- A file with a mistake is refused whole, with a warning naming the step; the world then runs without a guide. A name that no item or block has is only warned about.
+
+* For developers
+:PROPERTIES:
+:CUSTOM_ID: developers
+:END:
+- *Reading*: =src/common/game/craft-guide.c= turns a file and what it extends into an immutable, reference-counted =CraftGuide=, read once when the world starts.
+- *Following*: =src/server/craft-guide-server.c=. Code that does something calls =craft_guide_event()=; once a second =craft_guide_session_tick()= looks at the step shown for what no event tells (carried, worn, researched, reached, nights).
+- *Saved* in the player's file as =guide:= ([[file:../architecture/save-format.org][world format]] 36).
+- *GUIDE* (protocol 29) sends the step to show when it changes; the panel is =src/client/craft-client-guide.c=.
+- *Tests*: =tests/test-guide.c=. It also checks every guide of the game: each name exists, and what the tech tree locks is researched by an earlier step.

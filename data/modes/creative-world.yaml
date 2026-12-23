@@ -3,6 +3,7 @@
 extends: survival
 label: Creative world
 description: Build anything with every block, flight and no damage. Nothing hostile spawns.
+guide: creative-world
 
 world:
   generator: overworld3

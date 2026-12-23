@@ -6,6 +6,7 @@ extends: wilderness
 label: Scavenger
 description: Wilderness with a Tarkov-like inventory. Die and your body keeps your gear; only your secure container and melee weapon come back with you.
 intro: "Scavenger: your pockets, rig and backpack carry what you find. Die and your body keeps it: go back for it."
+guide: scavenger
 
 inventory:
   system: grid

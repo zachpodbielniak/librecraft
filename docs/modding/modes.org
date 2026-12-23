@@ -58,6 +58,8 @@ custom:
   blizzard_chance: 0.25
 #+end_src
 
+A mode can have its own steps for new players: =guide: NAME= and =guides/NAME.yaml= in the mod; see [[file:../gameplay/guide.org::#writing][writing a guide]] (0.71).
+
 What you get:
 - Everything not named stays wilderness's, and through it survival's. =needs:= merges, so =water: true= and =warmth: true= stay. The =respawn_kit= mapping merges too, so the parent's items stay and yours are added. There is no way to take one of the parent's away; write a mode that extends the parent's own parent instead.
 - Lists (=spawns=, =factions=) replace the parent's.

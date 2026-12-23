@@ -516,6 +516,9 @@ struct _CraftClient
 	GHashTable             *entities;     /* id → CraftClientEntity */
 	/* campers (0.60, craft-client-rv.c): their interiors, and the block of one aimed at */
 	GHashTable             *rvs;          /* (nullable) entity id → its grid and systems */
+	GVariant               *guide;        /* (owned) (nullable) the last GUIDE (0.71) */
+	gdouble                 guide_cheer;  /* seconds the "done" flash still has */
+	gint                    guide_bottom; /* where its panel ends this frame, 0: not drawn */
 	GVariant               *quests;       /* (owned) (nullable) the last QUESTS: a(ssddb) (0.64) */
 	gboolean                rv_has_target;
 	guint                   rv_target_id;
@@ -706,6 +709,17 @@ gboolean craft_client_rv_nearest_climate  (CraftClient     *self,
 void     craft_client_quests_packet       (CraftClient     *self,
                                            GVariant        *body);
 void     craft_client_quests_reset        (CraftClient     *self);
+void     craft_client_guide_packet (CraftClient *self,
+                                    GVariant    *body);
+void     craft_client_guide_reset  (CraftClient *self);
+const gchar *craft_client_bearing (CraftClient *self,
+                                    gdouble      dx,
+                                    gdouble      dz);
+gchar   *craft_client_guide_text   (CraftClient *self,
+                                    const gchar *text);
+gboolean craft_client_guide_active (CraftClient *self);
+void     craft_client_guide_hud    (CraftClient *self,
+                                    gint         scale);
 void     craft_client_quests_hud          (CraftClient     *self,
                                            gint             scale);
 void     craft_client_audio_set_engine    (CraftClient     *self,

@@ -262,6 +262,13 @@ test_playthrough(
 		BOT_WAIT(b, bot_count(b, ITEM("parcel")) == 1);
 		command(w, "/clear Hero parcel");
 	}
+	/* 0.71: the zombie survivor's too: a bottle of water does not go in a pocket */
+	else if (g_strcmp0(mc->mode, "zombie-survival") == 0)
+	{
+		BOT_WAIT(b, b->grid_gear[0].item == ITEM("chest_rig"));
+		BOT_WAIT(b, bot_count(b, ITEM("water_bottle")) == 1 && bot_count(b, ITEM("canned_beans")) == 1);
+		g_assert_false(bot_chat_contains(b, "No room"));
+	}
 
 	/* 2. a daypack on the back (haul-or-nothing's kit fills the pockets),
 	 * then coal into the secure container */

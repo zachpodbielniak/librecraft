@@ -1,0 +1,58 @@
+# The guide for zombie-survival (0.71): the first day and night in a town
+# of the dead, then survival's from metal on.
+extends: survival
+skip: [first-day]
+chapters:
+  - id: scavenge
+    title: Scavenge
+    steps:
+      - id: search
+        title: Search a building
+        text: "Get into a house or a shop, quietly. Press {use} on shelves, fridges, cupboards and lockers. Most of what you need is already made."
+        goal: { use: [loot_chest, fridge, food_shelf, snack_shelf, kitchen_cabinet, locker, office_desk, chest_freezer, gun_rack, chest,
+                      car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel] }
+      - id: secure
+        title: Keep the best safe
+        text: "Open {inventory}. Things have sizes, and {use} on a case opens it. Put what you can't lose in the secure container: it stays with you when you die."
+        goal: { secure: 1 }
+      - id: water
+        title: Drink
+        text: "The drops over your food are thirst. Hold a bottle of water and press {use}. Shops have water and soda; what you fill at a river needs boiling."
+        goal: { consume: [water_bottle, soda] }
+      - id: weapon
+        title: Find a real weapon
+        text: "Your knife is a last resort. Hardware stores have crowbars, bats and axes. Guns are in gun shops and police stations, and everything dead hears a shot."
+        goal: { have: [crowbar, fire_axe, baseball_bat, machete, pistol, revolver, shotgun, lever_rifle, smg, bolt_rifle, stone_sword,
+                       iron_sword, stone_axe, iron_axe, wooden_spear, iron_spear, wooden_sword] }
+      - id: first-kill
+        title: Put one down
+        text: "Fight one at a time and step back between swings. A bite can infect you: antibiotics cure it, and pharmacies have them."
+        goal: { kill: [zombie, zombie_crawler, zombie_runner, zombie_brute, zombie_screamer] }
+
+  - id: hold
+    title: A place to hold
+    steps:
+      - id: barricade
+        title: Barricade the windows
+        text: "Pick a small house before dark. Six planks and an iron ingot make two window barricades. Put them over every opening you will not use."
+        goal: { place: [window_barricade, barricade, reinforced_door, sandbags], count: 2 }
+      - id: storage
+        title: Leave your things there
+        text: "Place a chest and keep in it what you don't need on you. Your light draws them at night, so keep it away from the windows."
+        goal: { place: [chest, locker, barrel] }
+      - id: night
+        title: Live through the night
+        text: "They come in crowds after dark. Stay in, stay quiet, and hit what gets through. A horde gives up after three minutes."
+        goal: { nights: 1 }
+      - id: medicine
+        title: Find medicine
+        text: "Look for the green cross. Bandages stop bleeding; antibiotics cure a bite. Keep one of each in the secure container."
+        goal: { have: [antibiotics, bandage, first_aid_kit] }
+      - id: village
+        title: Find the living
+        text: "The survivors have walled villages. The marker points to the nearest settlement of that kind. They trade, and their guards shoot the dead."
+        goal: { reach: [village] }
+      - id: trader
+        title: Meet a trader
+        text: "Press {use} on the trader at the stall to buy and sell. Hold {sneak} while you do it and they offer you work."
+        goal: { meet: [trader] }

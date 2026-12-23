@@ -1,0 +1,26 @@
+# The guide for wilderness (0.71): survival's, with water and warmth first.
+extends: survival
+chapters:
+  - id: water
+    title: Water
+    steps:
+      - id: fill
+        title: Fill a bottle
+        text: "The drops over your food are thirst. Find a lake or a river, hold an empty bottle and press {use} on the water. Don't drink it yet: it can make you sick."
+        goal: { have: [dirty_water_bottle, water_bottle] }
+  - id: warmth
+    title: Warmth
+    after: first-day
+    steps:
+      - id: campfire
+        title: Light a campfire
+        text: "The nights are cold. Three sticks over a coal over three logs, at a crafting table: it warms you from five blocks away."
+        goal: { place: [campfire] }
+      - id: boil
+        title: Boil the water
+        text: "Put the dirty bottle in a furnace with coal or wood. It comes out clean."
+        goal: { have: [water_bottle] }
+      - id: drink
+        title: Drink
+        text: "Hold the clean bottle and press {use}. A full row of drops lasts most of a day, so keep two bottles on you."
+        goal: { consume: [water_bottle] }

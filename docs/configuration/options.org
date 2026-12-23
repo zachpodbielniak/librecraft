@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.70.0
+#+version: 0.71.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -148,6 +148,12 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 The recipe book (B) and the recipe tracker (0.45).
 
 - =client.recipes.hud_tracker= (boolean, default =true=) :: Show the recipe tracker's goals (what to gather, what to make next) at the side of the screen while playing (0.45).
+
+** =client.guide=
+
+The guide for new players (0.71).
+
+- =client.guide.show= (boolean, default =true=) :: Show the guide's current step at the side of the screen (0.71). /guide off stops it for one world.
 
 ** =client.multiplayer=
 
@@ -438,6 +444,12 @@ Progression (0.44): a tech tree researched at research desks gates what can be m
 
 - =server.progression.mode= (choice: off|player|team, default =player=) :: For a new world: off (everything can be made from the start), player (each researches alone) or team (a team shares its research). A world keeps the mode it was made with; an operator changes it with /research mode. Worlds from before 0.44 start off.
 - =server.progression.research_speed= (number, 0 to 100, default =1.0=) :: How fast research desks work: 2 halves every node's time.
+
+** =server.guide=
+
+The guide (0.71): steps shown to new players, each world mode its own (docs/gameplay/guide.org).
+
+- =server.guide.enabled= (boolean, default =true=) :: New players are shown the world mode's guide. Each can turn it off, on or skip steps with /guide.
 
 ** =server.claims=
 

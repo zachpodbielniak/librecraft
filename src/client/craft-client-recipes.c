@@ -1790,6 +1790,8 @@ draw_hud_tracker(
 	}
 	w = MIN(w, self->width / 3);
 	x = self->width - w - 6 * scale;
+	/* under the guide (0.71) */
+	y = MAX(y, self->guide_bottom);
 	DrawRectangle(x, y, w, h + pad, (Color){ 10, 12, 18, 175 });
 	DrawRectangleLines(x, y, w, h + pad, (Color){ 250, 210, 100, 90 });
 	BeginScissorMode(x, y, w, h + pad);

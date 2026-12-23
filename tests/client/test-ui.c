@@ -550,6 +550,40 @@ test_unplug(
 	g_assert_false(craft_ui_pad_mode());
 }
 
+/* (0.71) a guide step's text says the player's own keys, or their pad's
+ * buttons once the pad was used last */
+static void
+test_guide_text(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) client = NULL;
+	g_autofree gchar *mouse = NULL;
+	g_autofree gchar *other = NULL;
+	g_autofree gchar *pad = NULL;
+
+	(void)data;
+	craft_config_set_string(config, "client.controls.keys.inventory", "TAB", NULL);
+	client = craft_client_new(config);
+	mouse = craft_client_guide_text(client, "Open {inventory}, {attack} a tree, {use} it");
+	g_assert_cmpstr(mouse, ==, "Open Tab, left mouse a tree, right mouse it");
+	/* what is not a key's name stays; an open brace is only a brace */
+	other = craft_client_guide_text(client, "{nothing} {} { and {inventory");
+	g_assert_cmpstr(other, ==, "{nothing} {} { and {inventory");
+	/* the pad's own button */
+	client->pad = g_steal_pointer(&f->pad);
+	craft_ui_begin(client->pad, TRUE, W, H, DT);
+	hold(f, GRL_GAMEPAD_BUTTON_LEFT_FACE_RIGHT, TRUE);
+	craft_pad_poll(client->pad);
+	craft_ui_begin(client->pad, TRUE, W, H, DT);
+	g_assert_true(craft_ui_pad_mode());
+	pad = craft_client_guide_text(client, "{inventory}");
+	g_assert_cmpstr(pad, ==, craft_pad_role_label(client->pad, craft_pad_get_role(client->pad, CRAFT_KEY_INVENTORY)));
+	g_assert_cmpstr(pad, !=, "Tab");
+	f->pad = g_steal_pointer(&client->pad);
+}
+
 #define ADD(name, func) g_test_add("/ui/" name, Fixture, NULL, set_up, func, tear_down)
 
 int
@@ -570,5 +604,6 @@ main(
 	ADD("capture", test_capture);
 	ADD("labels", test_labels);
 	ADD("unplug", test_unplug);
+	ADD("guide-text", test_guide_text);
 	return g_test_run();
 }

@@ -8,7 +8,7 @@
 
 *[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > Guides
 
-The reference pages say what everything does. These guides walk you through playing.
+The reference pages say what everything does. These guides walk you through playing. In the game, [[file:../guide.org][the guide]] (0.71) shows a new player the first steps of each mode one at a time.
 
 - [[file:wilderness.org][Your first night in the wilderness]] (0.54): water, a fire and warm clothes before the cold comes.
 - [[file:grid-inventory.org][Using the grid inventory]] (0.55): gearing up, packing, turning, quick slots, cases, and getting your gear back after you die.

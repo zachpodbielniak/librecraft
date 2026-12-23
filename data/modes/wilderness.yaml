@@ -5,6 +5,7 @@ extends: survival
 label: Wilderness
 description: Survival with thirst and the cold. Boil your water, dress warm and keep a fire going.
 intro: "Wilderness: you will need water and warmth as well as food. Boil water in a furnace; a campfire keeps the night off."
+guide: wilderness
 
 needs:
   water: true

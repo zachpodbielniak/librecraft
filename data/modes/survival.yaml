@@ -3,6 +3,7 @@
 # default; a mode that `extends: survival` changes only what it names.
 label: Survival
 description: Gather, craft, build and survive the night. The classic game.
+guide: survival              # the steps new players are shown (0.71): data/guides/, or none
 
 world:
   generator: overworld3      # what makes a new world of this mode

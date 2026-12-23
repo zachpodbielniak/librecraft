@@ -10,6 +10,7 @@ extends: survival
 label: Haul or nothing
 description: Raid a city held by scavs, PMCs and raiders. Bring loot home to a hideout nobody attacks; die and your gear stays on your body.
 intro: "Haul or nothing: everyone out there wants your gear. Bring it home to your hideout, where nothing can touch you. Place a base core to make one."
+guide: haul-or-nothing
 
 world:
   generator: city2

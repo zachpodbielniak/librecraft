@@ -1,0 +1,19 @@
+# The guide for creative worlds (0.71): how to fly, find blocks and get on.
+chapters:
+  - id: building
+    title: Building
+    steps:
+      - id: fly
+        title: Take off and pick a block
+        text: "Press {jump} twice to fly, {jump} and {sneak} for up and down. {inventory} opens every block in the game; the wheel turns its pages. Place one."
+        goal: { place: [stone, dirt, grass, oak_planks, bricks, concrete, glass, cobblestone, stone_bricks, sand, oak_log, granite, marble,
+                        basalt, steel_block, white_terracotta, spruce_planks, birch_planks] }
+      - id: pick
+        title: Build something
+        text: "{pick_block} takes the block you are looking at into your hand. {attack} breaks at once. {recipe_book} finds any item by its name."
+        goal: { place: [stone, dirt, grass, oak_planks, bricks, concrete, glass, cobblestone, stone_bricks, sand, oak_log, granite, marble,
+                        basalt, steel_block, white_terracotta, spruce_planks, birch_planks], count: 20 }
+      - id: machine
+        title: Try a machine
+        text: "Generators, wire and lamps work here as they do in survival. Place a computer and press {use} on it, or build a train."
+        goal: { use: [computer, combustion_generator, small_generator, furnace, crafting_table, chest, refinery, robot_dock] }

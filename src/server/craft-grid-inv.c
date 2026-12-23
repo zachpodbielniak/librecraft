@@ -244,15 +244,15 @@ free_slot(
 	return -1;
 }
 
-/* finds room for slot @i's stack in the pockets, rig, then backpack; FALSE without */
+/* space_for: where @st would go in the pockets, rig, then backpack; FALSE without room */
 static gboolean
-find_room(
-	CraftServer  *self,
-	CraftSession *s,
-	guint         i
+space_for(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftItemStack *st,
+	CraftGridPlace       *out
 ){
 	static const guint order[] = { CRAFT_GRID_AT_POCKETS, CRAFT_GRID_AT_RIG, CRAFT_GRID_AT_BACKPACK };
-	const CraftItemStack *st = craft_inventory_get(s->inventory, i);
 	CraftGridSize size = craft_gear_table_size_of(self->gear, st->item);
 	const CraftGearContainer *inner = craft_gear_table_container(self->gear, st->item);
 	guint k;
@@ -275,15 +275,68 @@ find_room(
 		n = placed_in(self, s, order[k], placed, NULL, G_N_ELEMENTS(placed));
 		if (craft_grid_find_space(c, placed, n, size, &g, &x, &y, &rot))
 		{
-			s->place[i].where = (guint8)order[k];
-			s->place[i].grid = (guint8)g;
-			s->place[i].x = (guint8)x;
-			s->place[i].y = (guint8)y;
-			s->place[i].rotated = rot;
+			out->where = (guint8)order[k];
+			out->grid = (guint8)g;
+			out->x = (guint8)x;
+			out->y = (guint8)y;
+			out->rotated = rot;
 			return TRUE;
 		}
 	}
 	return FALSE;
+}
+
+/* finds room for slot @i's stack in the pockets, rig, then backpack; FALSE without */
+static gboolean
+find_room(
+	CraftServer  *self,
+	CraftSession *s,
+	guint         i
+){
+	return space_for(self, s, craft_inventory_get(s->inventory, i), &s->place[i]);
+}
+
+/**
+ * craft_grid_inv_has_room: (skip)
+ * @self: the server
+ * @s: a player
+ * @stack: something lying about
+ *
+ * Whether picking @stack up would leave any of it with them (0.71).
+ * Without asking, what fits nowhere is picked up, falls at their feet and
+ * is picked up again, for ever.
+ *
+ * Returns: %TRUE also for a player with the classic inventory (its slots
+ *   decide)
+ */
+gboolean
+craft_grid_inv_has_room(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftItemStack *stack
+){
+	const CraftItemDef *def;
+	CraftGridPlace at;
+	guint i;
+
+	if (!grid_on(s))
+		return TRUE;
+	def = craft_item_registry_get(self->items, stack->item);
+	for (i = 0; i < craft_inventory_get_size(s->inventory); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+
+		/* onto a stack of the same, or an empty weapon slot it suits */
+		if (craft_item_stack_is_empty(st))
+		{
+			if (i < CRAFT_GRID_WEAPON_SLOTS && suits_weapon_slot(self, stack->item, i))
+				return TRUE;
+		}
+		else if (st->item == stack->item && st->data == stack->data && st->damage == stack->damage && def != NULL &&
+		         st->count < def->max_stack)
+			return TRUE;
+	}
+	return space_for(self, s, stack, &at);
 }
 
 /* moves slot @from's stack to slot @to (empty), with its placement */

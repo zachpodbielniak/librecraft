@@ -2340,6 +2340,7 @@ tab_game(
 	set_toggle(self, grid_cell(self, top, i++), "Use SRV Records", "client.multiplayer.resolve_srv", FALSE);
 	set_int_slider(self, grid_cell(self, top, i++), "Connect Timeout", "client.multiplayer.connect_timeout", 1, 60, " s");
 	set_toggle(self, grid_cell(self, top, i++), "Client Mods", "client.mods.enabled", TRUE);
+	set_toggle(self, grid_cell(self, top, i++), "Show the Guide", "client.guide.show", FALSE);
 	return (i + 1) / 2 * 24 * u;
 }
 
@@ -2470,6 +2471,15 @@ screen_pause(
 	y += 24 * u;
 	if (button(self, row_rect(self, y, w, 1, 0), "Settings...", TRUE))
 		craft_client_menu_open(self, CRAFT_MENU_SETTINGS);
+	/* the guide (0.71), without typing /guide */
+	if (craft_client_guide_active(self))
+	{
+		y += 24 * u;
+		if (button(self, row_rect(self, y, w, 2, 0), "Skip This Step", TRUE))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/guide skip"));
+		if (button(self, row_rect(self, y, w, 2, 1), "Guide Off", TRUE))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/guide off"));
+	}
 	y += 32 * u;
 	if (button(self, row_rect(self, y, w, 1, 0), self->integrated != NULL ? "Save and Quit to Title" : "Disconnect",
 	           TRUE))

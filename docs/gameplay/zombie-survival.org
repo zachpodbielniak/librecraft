@@ -22,7 +22,7 @@ The walkthrough: [[file:guides/zombie-survival.org][Your first night in zombie-s
 |-+-|
 | world | the =city2= generator (0.67; [[file:../world/city.org][cities, towns and villages]]) |
 | inventory | the grid; an alpha secure container |
-| death | a body that lasts three days; you come back with a pocket knife, a bottle of water and a can of beans |
+| death | a body that lasts three days; you come back with a chest rig (0.71), a pocket knife, a bottle of water and a can of beans |
 | needs | food, water, warmth |
 | factions | [[file:people.org][survivors]] (friendly; their guards fight the dead) and bandits (hostile) |
 | bases | claims |

@@ -222,6 +222,11 @@ static const CraftConfigOption schema[] = {
 	{ "client.recipes.hud_tracker", B, NF, "true", NULL, 0, 0, NULL,
 	  "Show the recipe tracker's goals (what to gather, what to make next) at the side of the screen while playing (0.45)." },
 
+	{ "client.guide", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The guide for new players (0.71)." },
+	{ "client.guide.show", B, NF, "true", NULL, 0, 0, NULL,
+	  "Show the guide's current step at the side of the screen (0.71). /guide off stops it for one world." },
+
 	{ "client.multiplayer", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Joining servers." },
 	{ "client.multiplayer.servers", L, CM, "", NULL, 0, 0, "Home=play.example.com,LAN=192.168.1.10:26565",
@@ -562,6 +567,10 @@ static const CraftConfigOption schema[] = {
 	  "For a new world: off (everything can be made from the start), player (each researches alone) or team (a team shares its research). A world keeps the mode it was made with; an operator changes it with /research mode. Worlds from before 0.44 start off." },
 	{ "server.progression.research_speed", D, NF, "1.0", NULL, 0, 100, NULL,
 	  "How fast research desks work: 2 halves every node's time." },
+	{ "server.guide", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The guide (0.71): steps shown to new players, each world mode its own (docs/gameplay/guide.org)." },
+	{ "server.guide.enabled", B, NF, "true", NULL, 0, 0, NULL,
+	  "New players are shown the world mode's guide. Each can turn it off, on or skip steps with /guide." },
 	{ "server.claims", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Land claims (0.43): a claim stake marks two corners; inside, only the owner and those trusted build and use (docs/gameplay/claims.org)." },
 	{ "server.claims.enabled", B, NF, "true", NULL, 0, 0, NULL,

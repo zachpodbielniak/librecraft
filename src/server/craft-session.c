@@ -70,6 +70,7 @@ craft_session_free(
 	g_clear_pointer(&session->contracts, g_ptr_array_unref);
 	g_clear_pointer(&session->contract_offers, g_ptr_array_unref);
 	g_clear_pointer(&session->jobs_today, g_ptr_array_unref);
+	craft_guide_session_clear(session);
 	/* a pocket computer still running when the server stops (0.39) */
 	if (session->pocket != NULL)
 		craft_computer_set_host(session->pocket, NULL);
@@ -291,6 +292,7 @@ craft_session_load(
 	craft_people_load(session, m);
 	/* contracts (0.64) */
 	craft_quests_load(items, session, m);
+	craft_guide_read(session, m);
 	/* a zombie's infection (0.58) */
 	session->infected = yaml_mapping_has_member(m, "infected") && yaml_mapping_get_boolean_member(m, "infected");
 	return TRUE;
@@ -362,6 +364,7 @@ craft_session_save(
 	craft_grid_inv_save_lines(items, session, armour);
 	craft_people_save_lines(session, armour);
 	craft_quests_save_lines(session, items, armour);
+	craft_guide_save_lines(session, armour);
 	if (session->infected)
 		g_string_append(armour, "infected: true\n");
 	if (session->has_spawn)

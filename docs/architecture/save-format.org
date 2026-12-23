@@ -66,6 +66,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 33 | 0.62.0 | a camper's record in =vehicles.yaml= may say =locked: true= and =trusted: [names]=. Nothing to convert |
 | 34 | 0.64.0 | a player file may hold =contracts:= (each taken contract: its template, title, kind, counts, pay, faction, the giver's and the destination's places, a parcel's token). Nothing to convert |
 | 35 | 0.68.0 | a player file may hold =jobs-today:= (the trader offers taken today: day, stall and template), and a claim's =flags= may name =storms=. Nothing to convert; older claims are protected from storms |
+| 36 | 0.71.0 | a player file may hold =guide:= (whether the [[file:../gameplay/guide.org][guide]] is shown, the chapter asked for, and each step's count, =-1= done). Nothing to convert; without it the player is not shown the guide until =/guide on= |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

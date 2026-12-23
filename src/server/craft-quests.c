@@ -302,6 +302,27 @@ nearest(
 	return best < G_MAXDOUBLE;
 }
 
+/**
+ * craft_quests_nearest_place: (skip)
+ * @self: the server
+ * @x: X
+ * @z: Z
+ * @kinds: (array zero-terminated=1): settlement kinds (village, town ...)
+ * @out: (out) (array fixed-size=3): its centre
+ *
+ * Returns: whether there is a settlement of one of @kinds around
+ */
+gboolean
+craft_quests_nearest_place(
+	CraftServer        *self,
+	gdouble             x,
+	gdouble             z,
+	const gchar *const *kinds,
+	gdouble            *out
+){
+	return nearest(self, x, z, kinds, FALSE, out);
+}
+
 /* ── offers ──────────────────────────────────────────────────────────── */
 
 static guint32
@@ -717,6 +738,8 @@ craft_quests_on_kill(
 	gdouble pos[3];
 	guint i;
 
+	if (s != NULL)
+		craft_guide_event(self, s, CRAFT_GUIDE_GOAL_KILL, craft_entity_get_kind(victim), 1);
 	if (s == NULL || s->contracts == NULL || s->contracts->len == 0)
 		return;
 	zombie = g_str_has_prefix(craft_entity_get_kind(victim), "zombie");

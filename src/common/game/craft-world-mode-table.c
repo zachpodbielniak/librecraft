@@ -77,6 +77,7 @@ settings_clear(
 	g_strfreev(s->factions);
 	g_clear_pointer(&s->loot, g_hash_table_unref);
 	g_free(s->intro);
+	g_free(s->guide);
 	g_clear_pointer(&s->custom, yaml_mapping_unref);
 }
 
@@ -463,7 +464,7 @@ resolve_node(
 /* the keys the schema knows, a level at a time ("" the top) */
 static const gchar *const known_top[] = {
 	"extends", "class", "label", "description", "world", "inventory", "death", "needs", "systems", "spawns",
-	"factions", "bases", "loot", "intro", "custom", "zombies", NULL
+	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", NULL
 };
 static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", NULL };
 static const gchar *const known_world[] = { "generator", "spawn", "gamemode", NULL };
@@ -710,6 +711,7 @@ parse_settings(
 	s->extends = g_strdup(text_of(m, "extends"));
 	s->class_name = g_strdup(text_of(m, "class"));
 	s->intro = g_strdup(text_of(m, "intro"));
+	s->guide = g_strdup(text_of(m, "guide"));
 
 	/* 2. the world */
 	s->generator = g_strdup(text_of(world, "generator"));

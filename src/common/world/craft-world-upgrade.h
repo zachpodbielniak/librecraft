@@ -118,8 +118,11 @@ G_BEGIN_DECLS
  * 35. jobs once a day (0.68): a player file may hold `jobs-today:` (the
  *    offers taken today), and a claim's flags may name `storms`; nothing to
  *    convert (claims are protected from storms from now on).
+ * 36. guides (0.71): a player file may hold `guide:` (whether it is
+ *     shown, the chapter followed, the steps done and those under way);
+ *     nothing to convert: who has played before is not shown one
  */
-#define CRAFT_WORLD_FORMAT_VERSION (35)
+#define CRAFT_WORLD_FORMAT_VERSION (36)
 
 /**
  * CraftWorldUpgradeContext:

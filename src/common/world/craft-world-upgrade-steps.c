@@ -1205,6 +1205,19 @@ upgrade_34_to_35(
 	return TRUE;
 }
 
+/* 35 → 36 (0.71): guides; a player file without one belongs to someone who has played before */
+static gboolean
+upgrade_35_to_36(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1284,4 +1297,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_33_to_34, NULL, NULL);
 	craft_world_upgrader_add_step(self, 34, "jobs once a day and storm-proof claims (nothing to convert)",
 	                              upgrade_34_to_35, NULL, NULL);
+	craft_world_upgrader_add_step(self, 35, "guides for new players (nothing to convert)",
+	                              upgrade_35_to_36, NULL, NULL);
 }

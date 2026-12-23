@@ -1,0 +1,10 @@
+# The guide for scavenger (0.71): wilderness's, with the grid inventory.
+extends: wilderness
+chapters:
+  - id: packing
+    title: What you carry
+    steps:
+      - id: secure
+        title: Use the secure container
+        text: "Open {inventory}. Things have sizes: pick one up and put it where it fits. Put something in the secure container at the bottom: what is in it is yours even when you die."
+        goal: { secure: 1 }

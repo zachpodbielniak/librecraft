@@ -58,6 +58,7 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =class= | a registered class name | runs the mode with a mod's code ([[file:../modding/modes.org][Making world modes]]) |
 | =label=, =description= | text | what menus show |
 | =intro= | text | told to each player as they join |
+| =guide= | a name | the [[file:guide.org][guide]] new players follow (0.71), =none= for none |
 | =world.generator= | a generator kind (=overworld3=) | what makes a new world of this mode |
 | =world.spawn= | =world=, =scatter= | where new players appear |
 | =world.gamemode= | =survival=, =creative=, =spectator= | the game mode a new world's players get |

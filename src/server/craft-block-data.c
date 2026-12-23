@@ -853,6 +853,8 @@ craft_region_tick_blocks(
 		/* contracts that changed (0.64), window or none */
 		if (s->contracts_dirty)
 			craft_quests_send(self, s);
+		if (s->guide_dirty)
+			craft_guide_send(self, s);
 		if (!s->container_open)
 			continue;
 		/* a vehicle's cargo box follows the vehicle */

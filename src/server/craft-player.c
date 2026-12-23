@@ -258,6 +258,7 @@ take_output(
 		{
 			CraftItemStack made = s->output;
 
+			craft_guide_event_item(self, s, CRAFT_GUIDE_GOAL_CRAFT, made.item, made.count);
 			/* into the inventory; what has no room lands at the player's feet */
 			give_or_drop(self, region, s, &made);
 			consume_grid(s);
@@ -279,6 +280,7 @@ take_output(
 		s->cursor = s->output;
 	}
 	craft_progression_stat(self, s->name, "crafted", s->output.count);
+	craft_guide_event_item(self, s, CRAFT_GUIDE_GOAL_CRAFT, s->output.item, s->output.count);
 	consume_grid(s);
 	recompute_output(self, s);
 }
@@ -1035,6 +1037,7 @@ handle_dig(
 edited:
 	/* the leaderboard (0.44) */
 	craft_progression_stat(self, s->name, "mined", 1);
+	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_BREAK, lrg_voxel_block_registry_get_name(self->registry, old), 1);
 	/* the world mode (0.54) */
 	craft_server_mode_block_broken(self, region, s, x, y, z, old);
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
@@ -1162,6 +1165,7 @@ handle_place(
 			craft_block_entity_set_owner(be, s->name);
 	}
 	craft_progression_stat(self, s->name, "placed", 1);
+	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_PLACE, lrg_voxel_block_registry_get_name(self->registry, id), 1);
 	/* a base core, an outpost core or an expansion: the placer's zones (0.59) */
 	craft_hideout_block_changed(self, s, x, y, z, old, id);
 	/* a computer picked up with its id gets it (and its files) back (0.39) */
@@ -1210,6 +1214,8 @@ handle_use_block(
 	if (!craft_claims_check(self, s, x, y, z,
 	                        craft_region_block_entity_at(region, x, y, z) != NULL ? CRAFT_CLAIM_ACTION_USE : CRAFT_CLAIM_ACTION_BUILD))
 		return;
+	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_USE,
+	                  lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(region->world, x, y, z)), 1);
 	/* farming, beds and loot chests first (a loot chest becomes a chest) */
 	if (craft_nature_use_block(self, region, s, x, y, z, held))
 		return;
@@ -2215,8 +2221,9 @@ craft_player_handle(
 					CraftEntity *e = g_ptr_array_index(region->entities, ei);
 
 					/* (0.64) sneaking at a trader: its contracts, and what is due */
-					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e))
-						done = sneak ? craft_quests_trader(self, region, s, e) : craft_trade_interact(self, region, s, e);
+					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e) &&
+					    (done = sneak ? craft_quests_trader(self, region, s, e) : craft_trade_interact(self, region, s, e)))
+						craft_guide_event(self, s, CRAFT_GUIDE_GOAL_MEET, "trader", 1);
 				}
 				/* in someone else's claim (0.43): animals are a member's to touch,
 				 * vehicles a container user's; traders and robots decide for themselves */
@@ -2385,7 +2392,6 @@ pick_up(
 ){
 	guint i;
 
-	(void)self;
 	if (s->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return;
 	for (i = 0; i < region->entities->len; i++)
@@ -2406,6 +2412,9 @@ pick_up(
 		dy = pos[1] - (s->pos[1] + 0.5);
 		dz = pos[2] - s->pos[2];
 		if (dx * dx + dy * dy + dz * dz > PICKUP_RANGE * PICKUP_RANGE)
+			continue;
+		/* (0.71) what fits in no grid stays where it lies */
+		if (!craft_grid_inv_has_room(self, s, craft_item_entity_get_stack(item)))
 			continue;
 		left = craft_inventory_add(s->inventory, craft_item_entity_get_stack(item));
 		if (left != craft_item_entity_get_stack(item)->count)
@@ -2452,6 +2461,8 @@ craft_player_tick(
 	craft_pocket_session_tick(self, region, s);
 	/* reloads and bleeding (0.41) */
 	craft_combat_session_tick(self, region, s);
+	/* the guide (0.71): what they carry, where they are, the night over */
+	craft_guide_session_tick(self, s);
 	/* standing in a portal, or arriving through one */
 	craft_portals_session_tick(self, region, s);
 	/* the dig's clock; a finish the client sent early lands when it is due */

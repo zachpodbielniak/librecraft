@@ -9,6 +9,7 @@ extends: survival
 label: Zombie survival
 description: Scavenge a city overrun by the dead. Barricade a base, find water and medicine, survive the hordes at night.
 intro: "Zombie survival: the dead are drawn by noise and light, and they break in. Scavenge, barricade, and don't get bitten."
+guide: zombie-survival
 
 world:
   generator: city2
@@ -21,6 +22,7 @@ death:
   rule: body
   body_days: 3
   respawn_kit:
+    chest_rig: 1                # (0.71) its pouches hold the bottle; pockets don't
     pocket_knife: 1
     water_bottle: 1
     canned_beans: 1

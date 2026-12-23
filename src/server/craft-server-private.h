@@ -226,6 +226,18 @@ struct _CraftSession
 	gdouble           offers_at[3];     /* where the trader that made them stands */
 	GPtrArray        *jobs_today;       /* (element-type utf8) (owned) (nullable): the offers taken today, job_key() (0.68) */
 	gboolean          contracts_dirty;  /* send QUESTS at the end of the tick */
+	/* the guide (0.71, craft-guide-server.c) */
+	GHashTable       *guide_have;       /* (element-type utf8 guint) (owned) (nullable): step id → how far, G_MAXUINT: done */
+	gchar            *guide_chapter;    /* (owned) (nullable): the chapter they asked for */
+	gboolean          guide_on;         /* they are shown it */
+	gboolean          guide_known;      /* their file says (or they are new) */
+	gboolean          guide_dirty;      /* send GUIDE at the end of the tick */
+	gboolean          guide_cheer;      /* a step was done since the last GUIDE */
+	gboolean          guide_night;      /* they have lived since dusk */
+	guint             guide_ticks;      /* ticks to the next look at what they carry */
+	guint             guide_place_age;  /* looks since the place was looked up */
+	gboolean          guide_has_place;
+	gdouble           guide_place[3];   /* the settlement a `reach` step leads to */
 };
 
 /*
@@ -328,6 +340,40 @@ typedef struct _CraftQuests CraftQuests;
 void           craft_quests_init             (CraftServer       *self);
 void           craft_quests_free             (CraftServer       *self);
 void           craft_contract_free           (gpointer           data);
+/* the guide (0.71) */
+void           craft_guide_start             (CraftServer       *self);
+void           craft_guide_stop              (CraftServer       *self);
+void           craft_guide_player_joined     (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gboolean           first_time);
+void           craft_guide_event             (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftGuideGoal     goal,
+                                              const gchar       *name,
+                                              guint              count);
+void           craft_guide_event_item        (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftGuideGoal     goal,
+                                              guint16            item,
+                                              guint              count);
+void           craft_guide_session_tick      (CraftServer       *self,
+                                              CraftSession      *s);
+void           craft_guide_send              (CraftServer       *self,
+                                              CraftSession      *s);
+gchar         *craft_guide_command           (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               argc,
+                                              gchar            **argv);
+void           craft_guide_save_lines        (CraftSession      *s,
+                                              GString           *out);
+void           craft_guide_read              (CraftSession      *s,
+                                              YamlMapping       *m);
+void           craft_guide_session_clear     (CraftSession      *s);
+gboolean       craft_quests_nearest_place    (CraftServer       *self,
+                                              gdouble            x,
+                                              gdouble            z,
+                                              const gchar *const *kinds,
+                                              gdouble           *out);
 gboolean       craft_quests_trader           (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
@@ -567,6 +613,7 @@ struct _CraftServer
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
 	CraftQuests            *quests;         /* (owned) data/quests.yaml: contract templates (0.64) */
+	CraftGuide            *guide;         /* (owned) (nullable) the world mode's guide (0.71) */
 	CraftVehicleGround     *vehicle_ground; /* (owned) what vehicles make of each block */
 	GPtrArray              *parked;         /* (owned) vehicles of unloaded areas; global tick */
 	CraftModHost           *mods;          /* (owned) (nullable) */
@@ -1119,6 +1166,9 @@ void         craft_grid_inv_enable           (CraftServer       *self,
                                               CraftSession      *s);
 void         craft_grid_inv_give_secure      (CraftServer       *self,
                                               CraftSession      *s);
+gboolean       craft_grid_inv_has_room       (CraftServer          *self,
+                                              CraftSession         *s,
+                                              const CraftItemStack *stack);
 gboolean     craft_grid_inv_reconcile        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

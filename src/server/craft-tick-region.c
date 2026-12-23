@@ -527,8 +527,18 @@ read_packets(
 			kick(s, "left the game");
 			break;
 		default:
-			if (!craft_player_handle(self, region, s, packet))
-				kick(s, "unexpected packet");
+			{
+				/* the guide (0.71) hears of food eaten, drinks and bandages: one less of what was held */
+				const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+				CraftItemStack was = (held != NULL) ? *held : (CraftItemStack){ 0, 0, 0, 0 };
+				gboolean use = craft_packet_get_packet_type(packet) == CRAFT_PACKET_USE_ITEM;
+
+				if (!craft_player_handle(self, region, s, packet))
+					kick(s, "unexpected packet");
+				else if (use && was.count > 0 && (held = craft_inventory_get(s->inventory, s->selected)) != NULL &&
+				         (held->item != was.item || held->count < was.count))
+					craft_guide_event_item(self, s, CRAFT_GUIDE_GOAL_CONSUME, was.item, 1);
+			}
 			break;
 		}
 	}

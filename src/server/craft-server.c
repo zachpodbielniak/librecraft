@@ -2031,6 +2031,7 @@ accept_player(
 	/* the world mode (0.54): its intro, and a first-timer's kit; (0.55) the secure container */
 	craft_server_mode_player_joined(self, s, first_time);
 	craft_grid_inv_give_secure(self, s);
+	craft_guide_player_joined(self, s, first_time);
 	g_signal_emit(self, signals[SIGNAL_PLAYER_JOINED], 0, name);
 }
 
@@ -3076,6 +3077,13 @@ run_command(
 
 		if (*line != '\0')
 			reply(self, from, "%s", line);
+	}
+	else if (g_strcmp0(cmd, "guide") == 0 && from != NULL)
+	{
+		/* (0.71) the guide: each player's own */
+		g_autofree gchar *line = craft_guide_command(self, from, argc - 1, argv + 1);
+
+		reply(self, from, "%s", line);
 	}
 	else if (g_strcmp0(cmd, "camper") == 0 && from != NULL)
 	{
@@ -4858,6 +4866,7 @@ craft_server_finalize(
 	g_clear_pointer(&self->net, craft_net_free);
 	craft_vehicles_clear(self);
 	craft_quests_free(self);
+	craft_guide_stop(self);
 	craft_robots_clear(self);
 	craft_animals_clear(self);
 	craft_claims_clear(self);

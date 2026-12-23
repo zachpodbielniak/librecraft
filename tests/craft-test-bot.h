@@ -107,6 +107,15 @@ typedef struct
 	guint            vstates;         /* VEHICLE_STATE packets */
 	guint            quests_packets;  /* QUESTS packets (0.64) */
 	guint            quests_count;    /* ... and the contracts in the last */
+	guint            guide_packets;   /* GUIDE packets (0.71); the last one: */
+	guint            guide_state;     /* 0 nothing, 1 a step, 2 finished */
+	gchar           *guide_chapter;
+	gchar           *guide_title;
+	gchar           *guide_progress;
+	guint            guide_number;
+	guint            guide_total;
+	gboolean         guide_place;
+	guint            guide_cheers;    /* packets that said "just done" */
 	gdouble          vfuel;
 	gdouble          vtank;
 	gdouble          vhealth;
@@ -176,6 +185,9 @@ bot_free(
 		craft_connection_close(b->conn, "bye");
 	g_object_unref(b->conn);
 	g_free(b->world_mode);
+	g_free(b->guide_chapter);
+	g_free(b->guide_title);
+	g_free(b->guide_progress);
 	g_hash_table_unref(b->chunks);
 	g_ptr_array_unref(b->chat);
 	g_hash_table_unref(b->entities);
@@ -605,6 +617,19 @@ bot_pump(
 
 				b->quests_count = (guint)g_variant_n_children(list);
 				b->quests_packets++;
+				break;
+			}
+		case CRAFT_PACKET_GUIDE:
+			{
+				gboolean cheer;
+
+				g_free(b->guide_chapter);
+				g_free(b->guide_title);
+				g_free(b->guide_progress);
+				g_variant_get(body, "(ssssuuubddb)", &b->guide_chapter, &b->guide_title, NULL, &b->guide_progress,
+				              &b->guide_number, &b->guide_total, &b->guide_state, &cheer, NULL, NULL, &b->guide_place);
+				b->guide_cheers += cheer ? 1 : 0;
+				b->guide_packets++;
 				break;
 			}
 		case CRAFT_PACKET_VEHICLE_STATE:

@@ -127,6 +127,8 @@ typedef struct
  * @loot: (element-type utf8 utf8) (nullable): loot table name → its
  *   replacement in this mode
  * @intro: (nullable): what a player is told when they join
+ * @guide: (nullable): the guide new players follow (0.71): a file in
+ *   data/guides/ or a mod's guides/; "none" for no guide
  * @custom: (nullable): the resolved `custom:` mapping, for mods' own keys
  * @zombies_break: (0.58) zombies break through blocks in their way
  * @zombies_infection: (0.58) the chance a zombie's bite infects (0: never)
@@ -167,6 +169,7 @@ typedef struct
 	CraftBaseRule          bases;
 	GHashTable            *loot;
 	gchar                 *intro;
+	gchar                 *guide;
 	YamlMapping           *custom;
 	gboolean               zombies_break;
 	gdouble                zombies_infection;

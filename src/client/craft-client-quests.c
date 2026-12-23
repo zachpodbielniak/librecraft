@@ -40,9 +40,16 @@ craft_client_quests_reset(
 	g_clear_pointer(&self->quests, g_variant_unref);
 }
 
-/* which way @dx, @dz is from where the player faces */
-static const gchar *
-bearing(
+/**
+ * craft_client_bearing: (skip)
+ * @self: a client
+ * @dx: X from the player
+ * @dz: Z from the player
+ *
+ * Returns: (transfer none): which way that is from where they face
+ */
+const gchar *
+craft_client_bearing(
 	CraftClient *self,
 	gdouble      dx,
 	gdouble      dz
@@ -93,7 +100,7 @@ craft_client_quests_hud(
 			gdouble dx = x - self->pos[0];
 			gdouble dz = z - self->pos[2];
 
-			line = TextFormat("%s: %s, %.0f m %s", title, progress, sqrt(dx * dx + dz * dz), bearing(self, dx, dz));
+			line = TextFormat("%s: %s, %.0f m %s", title, progress, sqrt(dx * dx + dz * dz), craft_client_bearing(self, dx, dz));
 		}
 		else
 			line = TextFormat("%s: %s", title, progress);

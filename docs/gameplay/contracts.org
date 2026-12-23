@@ -25,7 +25,7 @@ Traders have work. Sneak and use one: it offers three jobs for the day. Take one
 
 - A contract pays its coins into your pockets (at your feet if they are full) and adds its standing to the faction whose job it was.
 - *What is offered* depends on the world: a job is offered only where the [[file:modes.org][world mode]] has its faction (and, for clear and hunt jobs, its targets). Deliveries and hunts need settlements and compounds, so a [[file:../world/city.org][city]] world.
-- *Each trader* offers its three for the whole day, the same to everyone at its stall, and new ones the next day.
+- *Each trader* offers its three for the whole day, the same to everyone at its stall, and new ones the next day. Each can be taken once a day (0.68): done or dropped, it is gone until tomorrow.
 - *Five* contracts at a time at most. =/contract abandon N= drops one (a delivery's parcel stays in your pocket, worth nothing).
 - An offer is taken at the trader, not from across the map.
 
@@ -70,11 +70,12 @@ A trader only deals with a living player who is playing (not spectating) and sta
 :END:
 - *=src/server/craft-quests.c=*.
   - *Offers:* they are a hash of the stall's place, the day and the world's seed over the templates the world allows, so they need no saving.
-  - *Taken contracts* live in the player's file (world format 34).
+  - *Taken contracts* live in the player's file (world format 34), with the offers taken today (=jobs-today:=, format 35).
   - *Kills:* a person counts where they die (whoever killed them); other mobs count by the hit that kills them (=craft_combat_hurt_entity=).
 - *QUESTS* (protocol 27) sends the list to the player's client whenever it changes: each contract's title, its progress and its place. The tracker is =src/client/craft-client-quests.c=.
 - *Tests*: =tests/test-quests.c=:
   - three offers, the same twice, and not taken from afar;
+  - each offer once a day, dropped or not, over a restart;
   - a fetch taken, brought and paid, with the standing up;
   - a clear counting scavs and not villagers, kept over a restart and paid;
   - five at most, and abandoning one;

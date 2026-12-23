@@ -41,6 +41,7 @@ typedef enum
  * @CRAFT_CLAIM_FLAG_FIRE: fire spreads in it
  * @CRAFT_CLAIM_FLAG_MONSTERS: monsters spawn in it
  * @CRAFT_CLAIM_FLAG_ROBOTS: visitors' robots may work in it (as a member)
+ * @CRAFT_CLAIM_FLAG_STORMS: a storm's wind breaks and its floods spill onto its blocks (0.68)
  *
  * What a claim allows of everyone.
  */
@@ -50,10 +51,11 @@ typedef enum /*< flags >*/
 	CRAFT_CLAIM_FLAG_EXPLOSIONS = 1 << 1,
 	CRAFT_CLAIM_FLAG_FIRE       = 1 << 2,
 	CRAFT_CLAIM_FLAG_MONSTERS   = 1 << 3,
-	CRAFT_CLAIM_FLAG_ROBOTS     = 1 << 4
+	CRAFT_CLAIM_FLAG_ROBOTS     = 1 << 4,
+	CRAFT_CLAIM_FLAG_STORMS     = 1 << 5
 } CraftClaimFlags;
 
-#define CRAFT_CLAIM_N_FLAGS (5)
+#define CRAFT_CLAIM_N_FLAGS (6)
 
 /**
  * CraftClaimAction:

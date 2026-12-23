@@ -171,7 +171,7 @@ ask(
 ){
 	g_ptr_array_set_size(w->bot->chat, 0);
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", w->trader, TRUE));
-	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Work, if you want it") || bot_chat_contains(w->bot, "Nothing for you"));
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Work, if you want it") || (bot_chat_contains(w->bot, "Nothing for you") || bot_chat_contains(w->bot, "Come back tomorrow")));
 	bot_pump(w->bot, 200);
 }
 
@@ -231,6 +231,41 @@ test_offers(
 	commandf(w, "/tp ~40 ~ ~");
 	commandf(w, "/contract accept 1");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "go back to the trader"));
+}
+
+/* 0.68: each offer once a day: dropped, over a restart, not offered again;
+ * the next day there is work again */
+static void
+test_once(
+	World         *w,
+	gconstpointer  data
+){
+	guint i;
+
+	(void)data;
+	commandf(w, "/time set noon");
+	ask(w);
+	commandf(w, "/contract accept 1");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Taken:"));
+	commandf(w, "/contract abandon 1");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Dropped:"));
+	ask(w);
+	g_assert_nonnull(strstr(offers_text(w->bot), "2. "));
+	g_assert_null(strstr(offers_text(w->bot), "3. "));
+	stop(w);
+	start(w);
+	for (i = 0; i < 300 && (w->trader = kind_id(w->bot, "trader_merchant")) == 0; i++)
+		bot_pump(w->bot, 100);
+	g_assert_cmpuint(w->trader, !=, 0);
+	ask(w);
+	g_assert_null(strstr(offers_text(w->bot), "3. "));
+	commandf(w, "/contract accept 1");
+	commandf(w, "/contract accept 1");
+	ask(w);
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Come back tomorrow"));
+	commandf(w, "/time add 24000");
+	ask(w);
+	g_assert_nonnull(strstr(offers_text(w->bot), "3. "));
 }
 
 /* a fetch: taken, the goods brought, paid in coins */
@@ -505,6 +540,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/quests/offers", World, NULL, setup, test_offers, teardown);
+	g_test_add("/quests/once", World, NULL, setup, test_once, teardown);
 	g_test_add("/quests/fetch", World, NULL, setup, test_fetch, teardown);
 	g_test_add("/quests/clear", World, NULL, setup, test_clear, teardown);
 	g_test_add("/quests/limits", World, NULL, setup, test_limits, teardown);

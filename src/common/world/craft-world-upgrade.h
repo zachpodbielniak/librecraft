@@ -115,8 +115,11 @@ G_BEGIN_DECLS
  *    `trusted: [names]`; nothing to convert.
  * 34. contracts (0.64): a player file may hold `contracts:` (the jobs
  *    taken from traders); nothing to convert.
+ * 35. jobs once a day (0.68): a player file may hold `jobs-today:` (the
+ *    offers taken today), and a claim's flags may name `storms`; nothing to
+ *    convert (claims are protected from storms from now on).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (34)
+#define CRAFT_WORLD_FORMAT_VERSION (35)
 
 /**
  * CraftWorldUpgradeContext:

@@ -33,6 +33,8 @@
 #define OFFERS        (3)
 #define MAX_TEMPLATES (64)
 #define DAY_TICKS     (24000)
+#define MAX_TAKEN     (1024)   /* jobs taken today a player file may hold */
+#define KEY_CHARS     "0123456789- _abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 #define HAND_IN_REACH (8.0)    /* blocks from a stall a trader counts as its own */
 #define DEST_REACH    (64.0)   /* deliver: a trader this near the settlement's centre is its trader */
 #define HUNT_REACH    (128.0)  /* hunt: the leader fell this near the compound */
@@ -387,6 +389,50 @@ make_offer(
 	return c;
 }
 
+/* job_key: how an offer is remembered as taken: its day, its stall and its
+ * template ("12 100 -48 fetch_food") */
+static gchar *
+job_key(
+	CraftServer         *self,
+	const CraftContract *c
+){
+	return g_strdup_printf("%" G_GUINT64_FORMAT " %d %d %s", craft_server_get_level_time(self) / DAY_TICKS,
+	                       (gint)floor(c->giver[0]), (gint)floor(c->giver[2]), c->template_id);
+}
+
+/* job_taken: whether @s took @c's job at this stall already today */
+static gboolean
+job_taken(
+	CraftServer         *self,
+	const CraftSession  *s,
+	const CraftContract *c
+){
+	g_autofree gchar *key = NULL;
+
+	if (s->jobs_today == NULL)
+		return FALSE;
+	key = job_key(self, c);
+	return g_ptr_array_find_with_equal_func(s->jobs_today, key, g_str_equal, NULL);
+}
+
+/* job_take: remembers @c as taken today; other days' are forgotten */
+static void
+job_take(
+	CraftServer         *self,
+	CraftSession        *s,
+	const CraftContract *c
+){
+	g_autofree gchar *today = g_strdup_printf("%" G_GUINT64_FORMAT " ", craft_server_get_level_time(self) / DAY_TICKS);
+	guint i;
+
+	if (s->jobs_today == NULL)
+		s->jobs_today = g_ptr_array_new_with_free_func(g_free);
+	for (i = s->jobs_today->len; i > 0; i--)
+		if (!g_str_has_prefix(g_ptr_array_index(s->jobs_today, i - 1), today))
+			g_ptr_array_remove_index_fast(s->jobs_today, i - 1);
+	g_ptr_array_add(s->jobs_today, job_key(self, c));
+}
+
 /* offers: the three of the trader at @at today */
 static GPtrArray *
 offers(
@@ -577,6 +623,7 @@ craft_quests_trader(
 	gint home[3];
 	guint i;
 	gboolean handed = FALSE;
+	gboolean had = FALSE;
 
 	/* Fix: CWE-862 Missing Authorization / CWE-285 — INTERACT names the trader by
 	 * entity id from anywhere in the region, and unlike craft_trade_interact()
@@ -625,10 +672,17 @@ craft_quests_trader(
 	g_clear_pointer(&s->contract_offers, g_ptr_array_unref);
 	s->contract_offers = offers(self, at);
 	memcpy(s->offers_at, at, sizeof(at));
+	/* 0.68: each once a day, done or dropped: a quick job is not a coin mill */
+	for (i = s->contract_offers->len; i > 0; i--)
+		if (job_taken(self, s, g_ptr_array_index(s->contract_offers, i - 1)))
+		{
+			g_ptr_array_remove_index(s->contract_offers, i - 1);
+			had = TRUE;
+		}
 	if (s->contract_offers->len == 0)
 	{
 		if (!handed)
-			say(s, "\"Nothing for you today.\"");
+			say(s, had ? "\"That was all I had. Come back tomorrow.\"" : "\"Nothing for you today.\"");
 		return TRUE;
 	}
 	say(s, "\"Work, if you want it\" (/contract accept N):");
@@ -731,6 +785,12 @@ craft_quests_command(
 		if (from->contracts->len >= CRAFT_CONTRACT_MAX)
 			return g_strdup_printf("contract: you have %u already", CRAFT_CONTRACT_MAX);
 		c = g_ptr_array_steal_index(from->contract_offers, (guint)n - 1);
+		/* offers listed before midnight, or twice: still once a day */
+		if (job_taken(self, from, c))
+		{
+			craft_contract_free(c);
+			return g_strdup("contract: you have had that one today");
+		}
 		/* the same job twice is one job */
 		for (i = 0; i < from->contracts->len; i++)
 		{
@@ -758,6 +818,7 @@ craft_quests_command(
 			from->inv_dirty = TRUE;
 		}
 		g_ptr_array_add(from->contracts, c);
+		job_take(self, from, c);
 		from->contracts_dirty = TRUE;
 		return g_strdup_printf("Taken: %s.", c->title);
 	}
@@ -886,6 +947,13 @@ craft_quests_save_lines(
 ){
 	guint i;
 
+	/* 0.68: the jobs taken today (keys of digits, signs, spaces and template names) */
+	if (s->jobs_today != NULL && s->jobs_today->len > 0)
+	{
+		g_string_append(out, "jobs-today:\n");
+		for (i = 0; i < s->jobs_today->len; i++)
+			g_string_append_printf(out, "  - \"%s\"\n", (const gchar *)g_ptr_array_index(s->jobs_today, i));
+	}
 	if (s->contracts == NULL || s->contracts->len == 0)
 		return;
 	g_string_append(out, "contracts:\n");
@@ -957,8 +1025,20 @@ craft_quests_load(
 	YamlMapping       *m
 ){
 	YamlSequence *list = yaml_mapping_has_member(m, "contracts") ? yaml_mapping_get_sequence_member(m, "contracts") : NULL;
+	YamlSequence *taken = yaml_mapping_has_member(m, "jobs-today") ? yaml_mapping_get_sequence_member(m, "jobs-today") : NULL;
 	guint i;
 
+	for (i = 0; taken != NULL && i < yaml_sequence_get_length(taken) && i < MAX_TAKEN; i++)
+	{
+		YamlNode *n = yaml_sequence_get_element(taken, i);
+		const gchar *key = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_SCALAR) ? yaml_node_get_string(n) : NULL;
+
+		if (key == NULL || strlen(key) > 128 || strspn(key, KEY_CHARS) != strlen(key))
+			continue;
+		if (s->jobs_today == NULL)
+			s->jobs_today = g_ptr_array_new_with_free_func(g_free);
+		g_ptr_array_add(s->jobs_today, g_strdup(key));
+	}
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
 	{
 		YamlNode *n = yaml_sequence_get_element(list, i);

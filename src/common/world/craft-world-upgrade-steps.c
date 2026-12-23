@@ -1192,6 +1192,19 @@ upgrade_33_to_34(
 	return TRUE;
 }
 
+/* 34 → 35 (0.68): jobs taken today and the claims' storms flag; none had either */
+static gboolean
+upgrade_34_to_35(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1269,4 +1282,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_32_to_33, NULL, NULL);
 	craft_world_upgrader_add_step(self, 33, "contracts (nothing to convert)",
 	                              upgrade_33_to_34, NULL, NULL);
+	craft_world_upgrader_add_step(self, 34, "jobs once a day and storm-proof claims (nothing to convert)",
+	                              upgrade_34_to_35, NULL, NULL);
 }

@@ -68,10 +68,16 @@
 #define MARK                (1)      /* state bit: snow that fell, ice that froze */
 #define STORM_BREAK         (0.15)   /* a fragile top block a storm's wind finds goes this often (0.65) */
 #define FLOOD_SPILL         (0.35)   /* a storm's flooding water spills sideways this often a visit */
-#define FLOOD_POUR          (2)      /* amount (of 8) spilled */
+#define FLOOD_POUR          (250)    /* mB spilled (0.68: was 2, as if of 8) */
+#define FLOOD_REACH         (4)      /* blocks from deep water a flood stands; farther the ground drinks it (0.68) */
+#define FLOOD_THIN          (500)    /* mB shallow water may have and still soak away in the rain */
 /* temperatures */
 #define FREEZE_BELOW        (0.15)
 #define THAW_ABOVE          (0.3)
+/* thin water leaving, mB a visit: drying in the sun, soaking into the ground */
+#define DRY_BELOW           (250)    /* water no deeper than this dries */
+#define DRY_STEP            (125)
+#define SOAK_STEP           (250)
 /* how far up a column is looked at to call the sky open */
 #define SKY_SCAN            (96)
 
@@ -459,6 +465,34 @@ craft_weather_fire_tick(
 
 static gboolean fragile (CraftServer *self, guint16 id);
 
+/* near_deep: whether a column within FLOOD_REACH of (x, z) has water two
+ * deep with its top at @y or a block below: a pond's or a river's own
+ * water, not what it spilled.  A chunk that is not loaded might have
+ * some, so it counts */
+static gboolean
+near_deep(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint dx;
+	gint dz;
+
+	for (dz = -FLOOD_REACH; dz <= FLOOD_REACH; dz++)
+		for (dx = -FLOOD_REACH; dx <= FLOOD_REACH; dx++)
+		{
+			if (!loaded(region, x + dx, y - 2, z + dz) || !loaded(region, x + dx, y, z + dz))
+				return TRUE;
+			if (lrg_voxel_world_get_voxel(region->world, x + dx, y - 1, z + dz) == self->fluid.water &&
+			    (lrg_voxel_world_get_voxel(region->world, x + dx, y, z + dz) == self->fluid.water ||
+			     lrg_voxel_world_get_voxel(region->world, x + dx, y - 2, z + dz) == self->fluid.water))
+				return TRUE;
+		}
+	return FALSE;
+}
+
 /* weather_on_block: what the weather does to one surface block */
 static void
 weather_on_block(
@@ -482,18 +516,32 @@ weather_on_block(
 		if (self->weather.ice != LRG_VOXEL_AIR && w->temperature < FREEZE_BELOW && !wet &&
 		    amount >= LRG_VOXEL_FLUID_FULL && lrg_voxel_fluid_state_get_flow(state) == LRG_VOXEL_FLUID_FLOW_NONE)
 			set_block(self, region, x, y, z, self->weather.ice, MARK);
-		/* rain tops up open water that is not full */
-		else if (wet && amount < LRG_VOXEL_FLUID_FULL)
+		/* 0.68: rain does not feed a flood: shallow water far from a pond or a
+		 * river soaks into the ground, so a long storm's flood stops
+		 * spreading instead of following the rain across the land */
+		else if (wet && self->weather.extremes && amount <= FLOOD_THIN &&
+		         lrg_voxel_world_get_voxel(region->world, x, y - 1, z) != self->fluid.water &&
+		         !near_deep(self, region, x, y, z))
+		{
+			set_block(self, region, x, y, z, (amount <= SOAK_STEP) ? LRG_VOXEL_AIR : self->fluid.water,
+			          (amount <= SOAK_STEP) ? 0 : lrg_voxel_fluid_state_new(amount - SOAK_STEP, LRG_VOXEL_FLUID_FLOW_NONE, FALSE));
+			craft_fluids_wake(self, region, x, y, z);
+		}
+		/* rain tops up open water that is not full: a body of water's own
+		 * surface, or what is already more than half full (0.68: not the
+		 * thin water a flood left on the ground) */
+		else if (wet && (amount > FLOOD_THIN || lrg_voxel_world_get_voxel(region->world, x, y - 1, z) == self->fluid.water) &&
+		         amount < LRG_VOXEL_FLUID_FULL)
 			craft_fluids_pour(self, region, x, y, z, self->fluid.water, MIN(RAIN_TOP_UP, LRG_VOXEL_FLUID_FULL - amount));
 		/* 0.65: thin water (a flood's, a spill's) dries away in the dry and the warm */
-		else if (self->weather.extremes && !wet && w->temperature > 0.45 && amount <= 2 &&
+		else if (self->weather.extremes && !wet && w->temperature > 0.45 && amount <= DRY_BELOW &&
 		         lrg_voxel_fluid_state_get_flow(state) == LRG_VOXEL_FLUID_FLOW_NONE)
 		{
-			if (amount <= 1)
+			if (amount <= DRY_STEP)
 				set_block(self, region, x, y, z, LRG_VOXEL_AIR, 0);
 			else
 				set_block(self, region, x, y, z, self->fluid.water,
-				          lrg_voxel_fluid_state_new(amount - 1, LRG_VOXEL_FLUID_FLOW_NONE, FALSE));
+				          lrg_voxel_fluid_state_new(amount - DRY_STEP, LRG_VOXEL_FLUID_FLOW_NONE, FALSE));
 		}
 	}
 	else if (id == self->weather.ice && (state & MARK) != 0 && w->temperature >= THAW_ABOVE)
@@ -514,11 +562,13 @@ weather_on_block(
 	 * leaves, panes of glass, wool, lanterns and the like (a block of
 	 * them, now and then) */
 	else if (self->weather.extremes && (w->kind == CRAFT_WEATHER_STORM || w->kind == CRAFT_WEATHER_BLIZZARD) &&
-	         w->intensity > 0.6 && fragile(self, id) && g_random_double() < STORM_BREAK)
+	         w->intensity > 0.6 && fragile(self, id) && g_random_double() < STORM_BREAK &&
+	         craft_claims_flag(self, x, z, CRAFT_CLAIM_FLAG_STORMS))
 		set_block(self, region, x, y, z, LRG_VOXEL_AIR, 0);
 	/* 0.65: floods: a heavy storm's water spills over its banks onto the
 	 * low ground beside it, a little at a time (craft_weather_flood()) */
-	if (self->weather.extremes && id == self->fluid.water && w->kind == CRAFT_WEATHER_STORM && w->intensity > 0.75)
+	if (self->weather.extremes && id == self->fluid.water && w->kind == CRAFT_WEATHER_STORM && w->intensity > 0.75 &&
+	    lrg_voxel_fluid_state_get_amount(state) >= LRG_VOXEL_FLUID_FULL)
 		craft_weather_flood(self, region, x, y, z);
 }
 
@@ -876,7 +926,9 @@ fragile(
  *
  * Floods (0.65): the storm's water spills, a little, into the air beside
  * it at the same height that has ground under it, now and then: a
- * river or a pond overflows onto its banks during the storm. The
+ * river or a pond overflows onto its banks during the storm. Only full
+ * water spills, and what stands more than FLOOD_REACH blocks from deep
+ * water soaks away, so a flood has an edge however long it rains. The
  * spilled water is thin, and dries away in the sun afterwards
  * (weather_on_block).
  */
@@ -902,6 +954,9 @@ craft_weather_flood(
 			continue;
 		if (lrg_voxel_world_get_voxel(region->world, nx, y, nz) != LRG_VOXEL_AIR ||
 		    !lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(region->world, nx, y - 1, nz)))
+			continue;
+		/* 0.68: a claim keeps the storm out unless its owner lets it in */
+		if (!craft_claims_flag(self, nx, nz, CRAFT_CLAIM_FLAG_STORMS))
 			continue;
 		craft_fluids_pour(self, region, nx, y, nz, self->fluid.water, FLOOD_POUR);
 	}

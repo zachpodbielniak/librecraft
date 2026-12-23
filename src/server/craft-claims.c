@@ -175,7 +175,7 @@ craft_claim_contains(
 }
 
 static const gchar *const role_names[] = { "visitor", "container", "member", "co-owner", "owner" };
-static const gchar *const flag_names[CRAFT_CLAIM_N_FLAGS] = { "pvp", "explosions", "fire", "monsters", "robots" };
+static const gchar *const flag_names[CRAFT_CLAIM_N_FLAGS] = { "pvp", "explosions", "fire", "monsters", "robots", "storms" };
 
 /**
  * craft_claim_role_to_string:

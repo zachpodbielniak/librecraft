@@ -590,6 +590,8 @@ static const CraftConfigOption schema[] = {
 	  "Fire spreads in a new claim." },
 	{ "server.claims.default_monsters", B, NF, "true", NULL, 0, 0, NULL,
 	  "Monsters spawn in a new claim." },
+	{ "server.claims.default_storms", B, NF, "false", NULL, 0, 0, NULL,
+	  "A storm's wind breaks fragile blocks in a new claim, and its floods spill into it." },
 	{ "server.robots", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Robots (0.40): mobile computers that move, dig, build and carry (docs/computers/robots.org)." },
 	{ "server.robots.max_per_player", I, NF, "8", NULL, 0, 100000, NULL,

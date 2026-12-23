@@ -69,6 +69,7 @@ craft_session_free(
 	g_clear_pointer(&session->reputation, g_hash_table_unref);
 	g_clear_pointer(&session->contracts, g_ptr_array_unref);
 	g_clear_pointer(&session->contract_offers, g_ptr_array_unref);
+	g_clear_pointer(&session->jobs_today, g_ptr_array_unref);
 	/* a pocket computer still running when the server stops (0.39) */
 	if (session->pocket != NULL)
 		craft_computer_set_host(session->pocket, NULL);

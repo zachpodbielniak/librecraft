@@ -58,8 +58,8 @@ Plan power for winter: solar panels give about half as much, wind turbines more.
 |-+------+--------------|
 | *Blizzard* | a storm where it is freezing (winter in cool places, all year in the frozen ones) | driving snow at its thickest and a dark sky; colder still (a quarter of the way down the scale), so warmth goes fast without shelter, clothes or a fire ([[file:needs.org][Needs]]); nothing grows, and frost kills seedlings and sets tender crops back to the start (hardy crops and greenhouses bear it); snow settles as in any snow |
 | *Heat wave* | a clear summer spell where it is warm, about one in five | the full sun and heat (a third of the way up the scale): thirst comes faster, heatstroke out in the open; crops grow at half speed, and a crop on dry farmland withers a stage now and then (watered farmland or a greenhouse keeps it) |
-| *Storm wind* | storms and blizzards at their height | tears fragile things off the top of the world: leaves, panes of glass, wool, lanterns and torches on top of things (what is under a roof is safe) |
-| *Floods* | heavy storms | the water of ponds and rivers spills onto the ground beside it a little at a time; that thin water dries away in the warm sun afterwards |
+| *Storm wind* | storms and blizzards at their height | tears fragile things off the top of the world: leaves, panes of glass, wool, lanterns and torches on top of things. What is under a roof is safe, and so is everything in a [[file:claims.org][claim]] unless its =storms= flag is on (0.68) |
+| *Floods* | heavy storms | the water of ponds and rivers spills onto the ground beside it a little at a time. A flood stands within a few blocks of the pond or river it came from; farther off the ground drinks it, however long it rains (0.68). It dries away in the warm sun afterwards. Floods do not spill into a claim unless its =storms= flag is on |
 
 A camper's or a building's heater keeps its people warm through a blizzard ([[file:campers.org][Campers]]), and the AC keeps them cool through a heat wave. =server.weather.extremes= (on by default) switches all of this off: a blizzard is then a snowy storm and a heat wave a summer's day.
 
@@ -88,7 +88,7 @@ Fire burns on top of a flammable block for a few seconds, then goes out; the blo
 |-+-+-|
 | =/weather= | anyone | the weather where you stand: kind and strength, season, temperature, sun, wind |
 | =/weather clear\vert{}rain\vert{}storm\vert{}snow [seconds]= | operators | that weather everywhere for a while (300 seconds by default; up to a week); =clear 0= hands the sky back at once |
-| =/weather tick <x> <z>= | operators | one weather step on the top block of that column now (testing a barrel, a freeze) |
+| =/weather tick <x> <z> [radius]= | operators | one weather step on the top block of that column now, and of those up to =radius= (32) around it (testing a barrel, a freeze) |
 | =/lightning [x z]= | operators | a strike at that column (or where you stand); a rod nearby still takes it |
 
 ** Settings

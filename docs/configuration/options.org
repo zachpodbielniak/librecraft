@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.67.0
+#+version: 0.68.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -456,6 +456,7 @@ Land claims (0.43): a claim stake marks two corners; inside, only the owner and 
 - =server.claims.default_explosions= (boolean, default =false=) :: Explosions break blocks in a new claim.
 - =server.claims.default_fire= (boolean, default =false=) :: Fire spreads in a new claim.
 - =server.claims.default_monsters= (boolean, default =true=) :: Monsters spawn in a new claim.
+- =server.claims.default_storms= (boolean, default =false=) :: A storm's wind breaks fragile blocks in a new claim, and its floods spill into it.
 
 ** =server.robots=
 

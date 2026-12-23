@@ -1326,6 +1326,38 @@ craft_grid_store_load(
 }
 
 /**
+ * craft_grid_inv_put_on: (skip)
+ * @self: the server
+ * @s: a player
+ * @item: an item
+ *
+ * Puts a fresh rig or backpack on a grid player who wears none (a mode's
+ * starting kit, 0.68).
+ *
+ * Returns: whether it was put on; %FALSE for anything else, or with the
+ *   place taken: give it as an item
+ */
+gboolean
+craft_grid_inv_put_on(
+	CraftServer  *self,
+	CraftSession *s,
+	guint16       item
+){
+	const CraftGearContainer *c = grid_on(s) ? craft_gear_table_container(self->gear, item) : NULL;
+	CraftItemStack st = { item, 1, 0, 0 };
+	guint k;
+
+	if (c == NULL || (c->kind != CRAFT_GEAR_KIND_RIG && c->kind != CRAFT_GEAR_KIND_BACKPACK))
+		return FALSE;
+	k = (c->kind == CRAFT_GEAR_KIND_RIG) ? CRAFT_GRID_GEAR_RIG : CRAFT_GRID_GEAR_BACKPACK;
+	if (!craft_item_stack_is_empty(craft_inventory_get(s->gear, k)))
+		return FALSE;
+	craft_inventory_set(s->gear, k, &st);
+	s->inv_dirty = TRUE;
+	return TRUE;
+}
+
+/**
  * craft_grid_inv_wear: (skip)
  * @self: the server
  * @s: a grid player (the global tick: commands run with the regions idle)

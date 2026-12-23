@@ -22,6 +22,7 @@ death:
   rule: body
   body_days: 2
   respawn_kit:
+    chest_rig: 1      # worn: the rounds and what you find go in it
     pocket_knife: 1
     pistol: 1
     round_9mm_fmj: 24

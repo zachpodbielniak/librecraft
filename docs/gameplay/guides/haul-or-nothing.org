@@ -20,6 +20,7 @@ The street is not safe for a minute. Find a quiet building at the edge of town.
 Your first core may have to wait for the parts. Until then the town's buildings are cover, nothing more.
 
 * 2. Gearing up
+- *Your chest rig* (0.68). Four pouches of 1×2, worn: this is where your first loot goes.
 - *Your pockets.* Four 1×1 squares ([[file:grid-inventory.org][Using the grid inventory]]).
 - *Bags.* A daypack or a chest rig is the first thing to find: homes, warehouses, the backs of shops.
 - *The secure container.* It is small. Keep in it what you can't afford to lose: rounds, a keycard, money.

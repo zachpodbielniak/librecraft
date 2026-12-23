@@ -224,6 +224,7 @@ struct _CraftSession
 	GPtrArray        *contracts;        /* (element-type CraftContract) (owned) (nullable) */
 	GPtrArray        *contract_offers;  /* (element-type CraftContract) (owned) (nullable) */
 	gdouble           offers_at[3];     /* where the trader that made them stands */
+	GPtrArray        *jobs_today;       /* (element-type utf8) (owned) (nullable): the offers taken today, job_key() (0.68) */
 	gboolean          contracts_dirty;  /* send QUESTS at the end of the tick */
 };
 
@@ -1143,6 +1144,9 @@ void         craft_grid_inv_quick            (CraftServer       *self,
 void         craft_player_insert_into        (CraftServer       *self,
                                               CraftBlockEntity  *be,
                                               CraftItemStack    *st);
+gboolean       craft_grid_inv_put_on         (CraftServer       *self,
+                                              CraftSession      *s,
+                                              guint16            item);
 gchar       *craft_grid_inv_wear             (CraftServer       *self,
                                               CraftSession      *s,
                                               const gchar       *name);

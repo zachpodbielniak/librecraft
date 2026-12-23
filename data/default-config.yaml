@@ -1081,6 +1081,10 @@ server:
     # true or false. Default: true.
     default_monsters: true
 
+    # A storm's wind breaks fragile blocks in a new claim, and its floods spill into it.
+    # true or false. Default: false.
+    default_storms: false
+
   # Robots (0.40): mobile computers that move, dig, build and carry (docs/computers/robots.org).
   robots:
 

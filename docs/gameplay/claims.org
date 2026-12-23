@@ -63,6 +63,7 @@ Operators may build and use everywhere while =server.claims.ops_bypass= is on, a
 | fire | fire spreads in it and lightning sets it alight | off |
 | monsters | monsters spawn in it | on |
 | robots | anyone's robots may work in it, as members | off |
+| storms (0.68) | a storm's wind breaks leaves, glass and the like in it, and its floods spill into it | off |
 
 The defaults are =server.claims.default_*=.
 
@@ -70,11 +71,11 @@ The defaults are =server.claims.default_*=.
 :PROPERTIES:
 :CUSTOM_ID: protects
 :END:
-Breaking and placing blocks; using blocks (a block with a window needs the container role, anything else a member's); buckets poured or scooped; tilling, planting, fertilising and picking; hitting anything but monsters; animals (feeding, leashes, shears, milking) and vehicles; robots digging, placing, farming, taking from or putting into containers and attacking; explosions, fire and monsters by its flags. A refusal tells the player once a second and writes a line to the audit log.
+Breaking and placing blocks; using blocks (a block with a window needs the container role, anything else a member's); buckets poured or scooped; tilling, planting, fertilising and picking; hitting anything but monsters; animals (feeding, leashes, shears, milking) and vehicles; robots digging, placing, farming, taking from or putting into containers and attacking; explosions, fire, monsters and storms by its flags. A refusal tells the player once a second and writes a line to the audit log.
 
 Machines do not get around a claim either: an inserter or sorter, and a computer's peripherals (=pushItems=, =setEnabled= and the rest), may reach into a claim only from inside the same claim (or one with the same owner); set down outside a border they cannot empty a chest inside it. A container window that is open when the claim says no (the player was untrusted, or a claim was made around it) is closed. Vehicles and robots are not set down in a claim the player may not build in, and a bullet shatters no glass in a claim that forbids explosions. Item pipes and fluid pipes between claims are not checked yet: they only carry what a device inside the claim puts in.
 
-Water and lava already flowing still flow across a claim's border: claims stop pouring and scooping, not the fluid simulation.
+Water and lava already flowing still flow across a claim's border, a flood's too: claims stop pouring and scooping, not the fluid simulation.
 
 * /claim
 :PROPERTIES:

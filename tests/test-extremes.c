@@ -194,6 +194,66 @@ test_flood(
 	BOT_WAIT(b, bot_block(b, wet_x, 65, wet_z) != water);
 }
 
+/* 0.68: inside a claim the wind takes nothing, until its owner lets the
+ * storms in */
+static void
+test_claim(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint n;
+
+	(void)data;
+	commandf(w, "/fill %d 65 %d %d 65 %d oak_leaves", w->x, w->z, w->x, w->z);
+	BOT_WAIT(b, bot_block(b, w->x, 65, w->z) == block(w, "oak_leaves"));
+	commandf(w, "/claim admin %d %d %d %d", w->x - 3, w->z - 3, w->x + 3, w->z + 3);
+	BOT_WAIT(b, bot_chat_contains(b, "Claimed"));
+	commandf(w, "/weather storm 600");
+	for (n = 0; n < 120; n++)
+		commandf(w, "/weather tick %d %d", w->x, w->z);
+	g_assert_cmpint(bot_block(b, w->x, 65, w->z), ==, block(w, "oak_leaves"));
+	commandf(w, "/tp %d 70 %d", w->x, w->z);
+	commandf(w, "/claim @1 flag storms on");
+	for (n = 0; n < 120 && bot_block(b, w->x, 65, w->z) == block(w, "oak_leaves"); n++)
+		commandf(w, "/weather tick %d %d", w->x, w->z);
+	BOT_WAIT(b, bot_block(b, w->x, 65, w->z) == 0);
+}
+
+/* 0.68: a flood has an edge: a long storm over a deep pond wets its banks,
+ * not the plain */
+static void
+test_flood_edge(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint water = block(w, "water");
+	guint n;
+	gint dx;
+	gint dz;
+	guint wet = 0;
+	guint far = 0;
+
+	(void)data;
+	/* two deep, its top a block above the ground, open on every side */
+	commandf(w, "/fill %d 64 %d %d 65 %d water", w->x - 1, w->z - 1, w->x + 1, w->z + 1);
+	commandf(w, "/weather storm 6000");
+	for (n = 0; n < 400; n++)
+		commandf(w, "/weather tick %d %d 14", w->x, w->z);
+	for (dz = -14; dz <= 14; dz++)
+		for (dx = -14; dx <= 14; dx++)
+			if (bot_block(b, w->x + dx, 65, w->z + dz) == water)
+			{
+				wet++;
+				if (MAX(ABS(dx), ABS(dz)) > 9)
+					far++;
+			}
+	g_test_message("wet %u, far %u", wet, far);
+	g_assert_cmpuint(wet, >, 9);
+	g_assert_cmpuint(far, <=, 4);
+}
+
 /* a blizzard: the player is told; snow settles */
 static void
 test_blizzard(
@@ -220,6 +280,8 @@ main(
 	g_test_add("/extremes/wind", World, NULL, setup, test_wind, teardown);
 	g_test_add("/extremes/calm", World, GINT_TO_POINTER(1), setup, test_calm, teardown);
 	g_test_add("/extremes/flood", World, NULL, setup, test_flood, teardown);
+	g_test_add("/extremes/flood-edge", World, NULL, setup, test_flood_edge, teardown);
+	g_test_add("/extremes/claim", World, NULL, setup, test_claim, teardown);
 	g_test_add("/extremes/blizzard", World, NULL, setup, test_blizzard, teardown);
 	return g_test_run();
 }

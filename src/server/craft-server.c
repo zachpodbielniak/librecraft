@@ -2975,7 +2975,7 @@ run_command(
 		                  "give <player> <item> [count], summon <zombie|spider|cow|ash_wraith|magma_brute|tnt|motorcycle|atv|truck|boat|minecart> [x y z [yaw]], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
-		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z>, lightning [x z], "
+		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z> [radius], lightning [x z], "
 		                  "claim help, pay <player> <coins>, balance, bank [deposit|withdraw], vend [price|stock|take], economy [freeze|thaw|grant], reactor <x y z> [rods N|water N|auto on|off], track [info|lay|remove|points], train [list|spawn|schedule|auto|go|stop|reverse|rerail|remove], station [list|name|mode], research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
 		if (g_hash_table_size(self->commands) > 0)
 		{
@@ -3200,7 +3200,7 @@ run_command(
 			reply(self, from, "weather: %s for %" G_GUINT64_FORMAT " seconds", argv[1], seconds);
 		}
 	}
-	else if (g_strcmp0(cmd, "weather") == 0 && argc == 4 && g_strcmp0(argv[1], "tick") == 0)
+	else if (g_strcmp0(cmd, "weather") == 0 && (argc == 4 || argc == 5) && g_strcmp0(argv[1], "tick") == 0)
 	{
 		gdouble ref[3] = { self->level->spawn[0], self->level->spawn[1], self->level->spawn[2] };
 		gint p[2];
@@ -3218,6 +3218,18 @@ run_command(
 		r = g_hash_table_lookup(self->section_owner, &skey);
 		/* regions are idle in the global phase */
 		y = (r != NULL) ? craft_weather_apply_column(self, r, p[0], p[1]) : G_MININT;
+		/* 0.68: a square around it too (at most 65 across), what of it this region has */
+		if (r != NULL && argc == 5)
+		{
+			gint reach = (gint)CLAMP(g_ascii_strtoll(argv[4], NULL, 10), 0, 32);
+			gint dx;
+			gint dz;
+
+			for (dz = -reach; dz <= reach; dz++)
+				for (dx = -reach; dx <= reach; dx++)
+					if (dx != 0 || dz != 0)
+						craft_weather_apply_column(self, r, p[0] + dx, p[1] + dz);
+		}
 		if (y == G_MININT)
 			reply(self, from, "weather tick: nothing under open sky at %d %d", p[0], p[1]);
 		else

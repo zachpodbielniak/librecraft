@@ -20,7 +20,7 @@
 #define SEED_TEXT "librecraft"
 
 /* the server's where values for GRID_PUT, as a client sends them */
-enum { AT_SECURE = 5, PUT_GEAR = 10 };
+enum { AT_SECURE = 5, PUT_GEAR = 10, PUT_DROP = 13 };
 
 typedef struct
 {
@@ -251,6 +251,15 @@ test_playthrough(
 	/* 1. joined: the mode, the grid inventory, the secure container worn */
 	g_assert_cmpstr(b->world_mode, ==, mc->mode);
 	BOT_WAIT(b, b->grid_gear[2].item == ITEM("alpha_container"));
+	/* 0.68: the hauler's kit comes in a rig, worn, with room for a parcel */
+	if (data == &haul_case)
+	{
+		BOT_WAIT(b, b->grid_gear[0].item == ITEM("chest_rig"));
+		g_assert_cmpuint(bot_count(b, ITEM("chest_rig")), ==, 0);
+		command(w, "/give Hero parcel 1");
+		BOT_WAIT(b, bot_count(b, ITEM("parcel")) == 1);
+		command(w, "/clear Hero parcel");
+	}
 
 	/* 2. a daypack on the back (haul-or-nothing's kit fills the pockets),
 	 * then coal into the secure container */
@@ -337,18 +346,28 @@ test_playthrough(
 	g_assert_cmpuint(body, !=, 0);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", body, FALSE));
 	BOT_WAIT(b, window_items(b) > 0);
-	/* the daypack (with the loot in it) onto the back again, then the rest */
+	/* the fresh rig off (the body's own takes its place) */
+	if (b->grid_gear[0].item != 0)
+	{
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_TAKE, "(uu)", 100u, 0u));
+		BOT_WAIT(b, b->cursor.item == ITEM("chest_rig"));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_PUT, "(uuiib)", (guint)PUT_DROP, 0u, 0, 0, FALSE));
+		BOT_WAIT(b, b->cursor.count == 0 && b->grid_gear[0].item == 0);
+	}
+	/* the body's rig and daypack (with the loot in them) on again, then the rest */
 	for (i = 0; i < G_N_ELEMENTS(b->container); i++)
-		if (b->container[i].item == ITEM("daypack"))
-		{
-			guint before = b->inv_updates;
+	{
+		guint16 gear = b->container[i].item;
+		guint where = (gear == ITEM("chest_rig")) ? 0 : 1;
+		guint before = b->inv_updates;
 
-			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + i, 0u));
-			BOT_WAIT(b, b->cursor.item == ITEM("daypack"));
-			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_PUT, "(uuiib)", (guint)PUT_GEAR, 1u, 0, 0, FALSE));
-			BOT_WAIT(b, b->inv_updates > before && b->grid_gear[1].item == ITEM("daypack"));
-			break;
-		}
+		if (b->container[i].count == 0 || (gear != ITEM("daypack") && gear != ITEM("chest_rig")))
+			continue;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + i, 0u));
+		BOT_WAIT(b, b->cursor.item == gear);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_PUT, "(uuiib)", (guint)PUT_GEAR, where, 0, 0, FALSE));
+		BOT_WAIT(b, b->inv_updates > before && b->grid_gear[where].item == gear);
+	}
 	for (i = 0; i < G_N_ELEMENTS(b->container); i++)
 		if (b->container[i].count > 0)
 			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + i, (guint)CRAFT_CLICK_SHIFT));

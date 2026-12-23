@@ -549,6 +549,10 @@ craft_mode_context_give(
 		g_warning("world mode: no item called \"%s\" to give", item);
 		return 0;
 	}
+	/* 0.68: a rig or a pack is put on when nothing is worn there, so what
+	 * comes after it has somewhere to go */
+	if (count == 1 && craft_grid_inv_put_on(ctx->server, ctx->session, id))
+		return 1;
 	while (count > 0)
 	{
 		CraftItemStack st = { 0, 0, 0, 0 };

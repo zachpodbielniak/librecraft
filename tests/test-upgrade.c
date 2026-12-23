@@ -1598,6 +1598,57 @@ test_real_v23_world_pollution(void)
  * format 29 (0.57) → 30 (0.58): zombie-survival.  Nothing to convert: the
  * world opens at the current format with its player intact, twice
  */
+/* format 34 (0.64) → 35: a claim and a contract from before jobs were once a day */
+static void
+test_real_v34_world_jobs(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v34j", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *vpath = g_build_filename(world, "vehicles.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *vtext = NULL;
+	g_autoptr(GError) error = NULL;
+	const gchar *const files[] = { "oil.yaml", "reservoirs: []\n", "progression.yaml",
+	                               "mode: off\nsatellites: 0\nresearch: {}\nteams: {}\nstats: {}\n",
+	                               "spills.yaml", "cells: []\n", "pollution.yaml", "columns: []\nemitted: {}\n",
+	                               "railways.yaml", "nodes: []\nsegments: []\n",
+	                               "economy.yaml", "accounts: {}\nfrozen: []\nledger: []\n",
+	                               "containers.yaml", "next: 1\ncontainers: []\n", "bodies.yaml", "bodies: []\n",
+	                               "settlements.yaml", "cleared: []\n", "hideouts.yaml", "hideouts: []\n",
+	                               "vehicles.yaml",
+	                               "vehicles:\n  - kind: \"teardrop_camper\"\n    pos: [3.5, 65.0, 3.5]\n    yaw: 90.0\n    fuel: 1200.0\n"
+	                               "    battery: 600.0\n    water: 10000\n    owner: \"Hero\"\n    health: 60.0\n    uid: 77\n    cargo:\n      - [0, \"stick\", 3, 0]\n",
+	                               "players/Hero.yaml", "name: \"Hero\"\nposition: [0.5, 70, 0.5]\nhealth: 18\nspawn: [1.5, 65, 1.5]\ninventory: []\n"
+	                               "contracts:\n  - { template: \"fetch_food\", title: \"Bring 4 bread\", kind: 0, need: 4, have: 0, coins: 8, rep: 3, "
+	                               "faction: \"villagers\", giver: [9.5, 65.0, 9.5], dest: [0.0, 0.0, 0.0], has_dest: false, token: 0, item: \"bread\" }\n",
+	                               "computers/.keep", "", "blockdata/.keep", "", NULL };
+	guint i;
+
+	write_file(world, "level.yaml",
+	           "format: 34\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-23T00:00:00Z\"\nversion: \"0.67.0\"\n");
+	for (i = 0; files[i] != NULL; i += 2)
+		write_file(world, files[i], files[i + 1]);
+	{ gboolean ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok); }
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	{ g_autofree gchar *ppath = g_build_filename(world, "players", "Hero.yaml", NULL);
+	g_autofree gchar *ptext = NULL;
+	g_assert_true(g_file_get_contents(ppath, &ptext, NULL, NULL));
+	g_assert_nonnull(strstr(ptext, "Bring 4 bread")); }
+	/* the truck and its cargo come through as they were */
+	g_assert_true(g_file_get_contents(vpath, &vtext, NULL, NULL));
+	g_assert_nonnull(strstr(vtext, "teardrop_camper"));
+	g_assert_nonnull(strstr(vtext, "stick"));
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2175,6 +2226,7 @@ main(
 	g_test_add_func("/upgrade/real-v27-world-grid", test_real_v27_world_grid);
 	g_test_add_func("/upgrade/real-v28-world-people", test_real_v28_world_people);
 	g_test_add_func("/upgrade/real-v29-world-zombies", test_real_v29_world_zombies);
+	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);
 	g_test_add_func("/upgrade/real-v33-world-contracts", test_real_v33_world_contracts);
 	g_test_add_func("/upgrade/real-v32-world-locks", test_real_v32_world_locks);
 	g_test_add_func("/upgrade/real-v31-world-campers", test_real_v31_world_campers);

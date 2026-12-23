@@ -704,6 +704,8 @@ create(
 		c->flags |= CRAFT_CLAIM_FLAG_FIRE;
 	if (craft_config_get_boolean(self->config, "server.claims.default_monsters"))
 		c->flags |= CRAFT_CLAIM_FLAG_MONSTERS;
+	if (craft_config_get_boolean(self->config, "server.claims.default_storms"))
+		c->flags |= CRAFT_CLAIM_FLAG_STORMS;
 	g_ptr_array_add(self->claim_list, c);
 	publish(self);
 	craft_claims_audit(self, "created claim %u \"%s\" (%d %d to %d %d) for %s", c->id, c->name, c->x0, c->z0, c->x1, c->z1,
@@ -833,7 +835,7 @@ craft_claims_command(
 	if (argc == 0 || g_strcmp0(argv[0], "help") == 0)
 	{
 		reply(self, from, "claim: use a claim stake on two corners, or: /claim list | info | budget | buy <columns> | "
-		                  "trust <player> [container|member|co-owner] | untrust <player> | flag <pvp|explosions|fire|monsters|robots> <on|off> | "
+		                  "trust <player> [container|member|co-owner] | untrust <player> | flag <pvp|explosions|fire|monsters|robots|storms> <on|off> | "
 		                  "rename <name> | message <text|clear> | transfer <player> | abandon | create <x1 z1 x2 z2>; "
 		                  "an @<id> before any of them names the claim; operators: admin <x1 z1 x2 z2>, delete <@id>, "
 		                  "resize <@id> <x1 z1 x2 z2>, bonus <player> <columns>");
@@ -1049,7 +1051,7 @@ craft_claims_command(
 
 		if (flag == 0 || (!on && g_strcmp0(argv[2], "off") != 0 && g_strcmp0(argv[2], "false") != 0))
 		{
-			reply(self, from, "usage: /claim flag <pvp|explosions|fire|monsters|robots> <on|off>");
+			reply(self, from, "usage: /claim flag <pvp|explosions|fire|monsters|robots|storms> <on|off>");
 			return;
 		}
 		c->flags = on ? (c->flags | flag) : (c->flags & ~flag);

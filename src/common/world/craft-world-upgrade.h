@@ -113,8 +113,10 @@ G_BEGIN_DECLS
  *    cell in its grid). Nothing older has either: nothing to convert.
  * 33. camper locks (0.62): a camper's record may say `locked: true` and
  *    `trusted: [names]`; nothing to convert.
+ * 34. contracts (0.64): a player file may hold `contracts:` (the jobs
+ *    taken from traders); nothing to convert.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (33)
+#define CRAFT_WORLD_FORMAT_VERSION (34)
 
 /**
  * CraftWorldUpgradeContext:

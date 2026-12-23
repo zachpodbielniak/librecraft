@@ -1141,6 +1141,7 @@ open_world(
 	craft_fluids_init(self);
 	craft_grid_init(self);
 	craft_power_init(self);
+	craft_quests_init(self);
 	if (!craft_vehicles_init(self, error))
 		return FALSE;
 	craft_animals_init(self);
@@ -3068,6 +3069,14 @@ run_command(
 		/* land claims (0.43): anyone, each subcommand checks its own rights */
 		craft_claims_command(self, from, op, argc - 1, argv + 1);
 	}
+	else if ((g_strcmp0(cmd, "contract") == 0 || g_strcmp0(cmd, "contracts") == 0) && from != NULL)
+	{
+		/* (0.64) contracts: the list, offers, accept N, abandon N */
+		g_autofree gchar *line = craft_quests_command(self, from, argc - 1, argv + 1);
+
+		if (*line != '\0')
+			reply(self, from, "%s", line);
+	}
 	else if (g_strcmp0(cmd, "camper") == 0 && from != NULL)
 	{
 		/* (0.62) a camper's owner, lock and trusted players: anyone may ask, its owner decides */
@@ -4835,6 +4844,7 @@ craft_server_finalize(
 	craft_power_clear(self);
 	g_clear_pointer(&self->net, craft_net_free);
 	craft_vehicles_clear(self);
+	craft_quests_free(self);
 	craft_robots_clear(self);
 	craft_animals_clear(self);
 	craft_claims_clear(self);

@@ -1,0 +1,79 @@
+#+title: Contracts
+#+description: Jobs from traders (0.64): fetch, deliver, clear and hunt contracts, how they are offered, taken, tracked on the HUD, handed in and paid; the templates in data/quests.yaml and how to add your own; commands and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T06:00:00-0500
+#+updated: 2026-12-23T06:00:00-0500
+#+version: 0.64.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Contracts
+
+Traders have work. Sneak and use one: it offers three jobs for the day. Take one with =/contract accept N=, do it, and come back for your pay: coins, and standing with the people who asked ([[file:people.org][People and factions]]).
+
+[[file:../images/m57-contracts.png]]
+
+* The jobs
+:PROPERTIES:
+:CUSTOM_ID: kinds
+:END:
+| Kind | What | Handed in |
+|------+------+-----------|
+| *fetch* | bring a number of something (food, medicine, fuel canisters, iron, copper wire) | at the trader who asked: sneak and use it with the goods in your pockets |
+| *deliver* | a parcel is put in your pocket: take it to the trader of the nearest other town or village | at a trader within 64 blocks of that settlement's centre |
+| *clear* | kill a number of a faction's people (scavs, raiders, bandits) or zombies, anywhere | paid the moment the last one falls |
+| *hunt* | bring down the leader of the nearest raider compound | paid when the leader falls (within 128 blocks of the compound) |
+
+- A contract pays its coins into your pockets (at your feet if they are full) and adds its standing to the faction whose job it was.
+- *What is offered* depends on the world: a job is offered only where the [[file:modes.org][world mode]] has its faction (and, for clear and hunt jobs, its targets). Deliveries and hunts need settlements and compounds, so a [[file:../world/city.org][city]] world.
+- *Each trader* offers its three for the whole day, the same to everyone at its stall, and new ones the next day.
+- *Five* contracts at a time at most. =/contract abandon N= drops one (a delivery's parcel stays in your pocket, worth nothing).
+- An offer is taken at the trader, not from across the map.
+
+* The tracker
+The HUD lists your contracts down the left side: each one's title and progress, and for those that lead somewhere (back to the trader, the destination, the compound) how far it is and which way. =/contracts= lists them in the chat.
+
+* Writing your own
+:PROPERTIES:
+:CUSTOM_ID: templates
+:END:
+=data/quests.yaml= holds the templates; a mod's data can add more.
+
+| Key | What |
+|-----+------|
+| =id= | a name (letters, digits and _) |
+| =kind= | =fetch=, =deliver=, =clear= or =hunt= |
+| =label= | the title; ={count}=, ={item}= and ={target}= are filled in |
+| =items= | (fetch) the items it may ask for, one each time |
+| =target= | (clear) a faction, or =zombies= |
+| =count= | [least, most] to bring or to kill |
+| =coins= | [least, most] paid; more for a bigger count |
+| =rep= | standing with =faction= when done |
+| =faction= | whose job it is: offered only where the world has it |
+| =needs= | a faction the world must have as well (what a clear or hunt goes after) |
+| =weight= | how often it comes up (default 1) |
+
+A template with a missing part is left out, with a warning at start-up.
+
+* Commands
+| Command | What |
+|---------+------|
+| =/contracts= | your contracts and their progress |
+| =/contract offers= | the offers of the nearest trader within eight blocks (as sneaking and using it) |
+| =/contract accept N= | take offer N of the trader you just asked |
+| =/contract abandon N= | drop contract N |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *=src/server/craft-quests.c=*.
+  - *Offers:* they are a hash of the stall's place, the day and the world's seed over the templates the world allows, so they need no saving.
+  - *Taken contracts* live in the player's file (world format 34).
+  - *Kills:* a person counts where they die (whoever killed them); other mobs count by the hit that kills them (=craft_combat_hurt_entity=).
+- *QUESTS* (protocol 27) sends the list to the player's client whenever it changes: each contract's title, its progress and its place. The tracker is =src/client/craft-client-quests.c=.
+- *Tests*: =tests/test-quests.c=:
+  - three offers, the same twice, and not taken from afar;
+  - a fetch taken, brought and paid, with the standing up;
+  - a clear counting scavs and not villagers, kept over a restart and paid;
+  - five at most, and abandoning one;
+  - a delivery in a city world from one town's trader to another's.

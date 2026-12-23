@@ -105,6 +105,8 @@ typedef struct
 	gboolean         mount_driver;
 	gdouble          mount_pos[4];    /* where the server keeps it: x, y, z, yaw */
 	guint            vstates;         /* VEHICLE_STATE packets */
+	guint            quests_packets;  /* QUESTS packets (0.64) */
+	guint            quests_count;    /* ... and the contracts in the last */
 	gdouble          vfuel;
 	gdouble          vtank;
 	gdouble          vhealth;
@@ -597,6 +599,14 @@ bot_pump(
 			              &b->mount_pos[2], &b->mount_pos[3]);
 			b->mounts++;
 			break;
+		case CRAFT_PACKET_QUESTS:
+			{
+				g_autoptr(GVariant) list = g_variant_get_child_value(body, 0);
+
+				b->quests_count = (guint)g_variant_n_children(list);
+				b->quests_packets++;
+				break;
+			}
 		case CRAFT_PACKET_VEHICLE_STATE:
 			g_variant_get(body, "(udddd)", NULL, &b->vfuel, &b->vtank, &b->vhealth, NULL);
 			b->vstates++;

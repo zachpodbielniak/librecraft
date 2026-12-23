@@ -850,6 +850,9 @@ craft_region_tick_blocks(
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
 
+		/* contracts that changed (0.64), window or none */
+		if (s->contracts_dirty)
+			craft_quests_send(self, s);
 		if (!s->container_open)
 			continue;
 		/* a vehicle's cargo box follows the vehicle */

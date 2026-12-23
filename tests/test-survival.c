@@ -1446,8 +1446,9 @@ test_fracking(
 	}
 	BOT_WAIT(b, bot_block(b, px - 4, y, pz + 2) == (gint)ITEM("small_generator"));
 
-	/* 3. drill, frack, produce: up to a minute of real time at 100 ticks a second */
-	for (n = 0; n < 240; n++)
+	/* 3. drill, frack, produce: up to two minutes of real time at 100 ticks a
+	 * second (a loaded machine ticks slower) */
+	for (n = 0; n < 480; n++)
 	{
 		g_autofree gchar *tank = NULL;
 

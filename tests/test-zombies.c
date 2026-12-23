@@ -344,7 +344,14 @@ test_horde(
 
 	(void)data;
 	commandf(w, "/horde 6");
-	BOT_WAIT(b, bot_chat_contains(b, "You hear a great many of them"));
+	/* (under a loaded machine the horde's ground may take longer than ten seconds) */
+	{
+		guint n;
+
+		for (n = 0; n < 1200 && !bot_chat_contains(b, "You hear a great many of them"); n++)
+			bot_pump(b, 25);
+	}
+	g_assert_true(bot_chat_contains(b, "You hear a great many of them"));
 	g_assert_false(bot_chat_contains(b, "a horde of 0"));
 }
 

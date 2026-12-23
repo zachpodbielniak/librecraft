@@ -2214,8 +2214,9 @@ craft_player_handle(
 				{
 					CraftEntity *e = g_ptr_array_index(region->entities, ei);
 
+					/* (0.64) sneaking at a trader: its contracts, and what is due */
 					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e))
-						done = craft_trade_interact(self, region, s, e);
+						done = sneak ? craft_quests_trader(self, region, s, e) : craft_trade_interact(self, region, s, e);
 				}
 				/* in someone else's claim (0.43): animals are a member's to touch,
 				 * vehicles a container user's; traders and robots decide for themselves */

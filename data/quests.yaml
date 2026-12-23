@@ -1,0 +1,45 @@
+# Contracts (0.64; docs/gameplay/contracts.org): the jobs traders offer.
+#
+# Every trader offers three a day (made from these templates by a hash of
+# where its stall is and the day, so everyone near it sees the same three).
+# A template:
+#   kind     fetch (bring items), deliver (carry a parcel to another
+#            settlement's trader), clear (kill people of a faction, or
+#            zombies), hunt (bring down the leader of a raider compound)
+#   label    the title; {count}, {item} and {target} are filled in
+#   items    (fetch) what may be asked for, one of them
+#   target   (clear) a faction, or "zombies"
+#   count    [least, most] to bring or to kill
+#   coins    [least, most] paid (in coins), more for a bigger count
+#   rep      standing with `faction` (a friendly one: who pays)
+#   faction  whose job it is; offered only where the world has it
+#   needs    (optional) a faction the world must have for the job to make
+#            sense (clear: the target)
+#   weight   how often it comes up (default 1)
+contracts:
+  - { id: fetch_food, kind: fetch, label: "Bring {count} {item}", items: [canned_beans, canned_soup, bread],
+      count: [4, 10], coins: [8, 20], rep: 3, faction: villagers }
+  - { id: fetch_food_s, kind: fetch, label: "Bring {count} {item}", items: [canned_beans, canned_soup, bread, water_bottle],
+      count: [4, 10], coins: [8, 20], rep: 3, faction: survivors }
+  - { id: fetch_meds, kind: fetch, label: "Bring {count} {item}", items: [bandage, painkillers, antibiotics],
+      count: [2, 6], coins: [12, 30], rep: 4, faction: villagers }
+  - { id: fetch_meds_s, kind: fetch, label: "Bring {count} {item}", items: [bandage, painkillers, antibiotics],
+      count: [2, 6], coins: [12, 30], rep: 4, faction: survivors }
+  - { id: fetch_fuel, kind: fetch, label: "Bring {count} {item}", items: [gasoline_canister, diesel_canister],
+      count: [2, 5], coins: [15, 35], rep: 3, faction: villagers }
+  - { id: fetch_parts, kind: fetch, label: "Bring {count} {item}", items: [iron_ingot, copper_wire],
+      count: [6, 16], coins: [10, 24], rep: 2, faction: villagers }
+  - { id: deliver, kind: deliver, label: "Deliver a parcel to {target}", count: [1, 1], coins: [20, 45], rep: 4,
+      faction: villagers, weight: 2 }
+  - { id: deliver_s, kind: deliver, label: "Deliver a parcel to {target}", count: [1, 1], coins: [20, 45], rep: 4,
+      faction: survivors, weight: 2 }
+  - { id: clear_scavs, kind: clear, label: "Drive off {count} {target}", target: scavs, needs: scavs,
+      count: [3, 6], coins: [20, 40], rep: 6, faction: villagers }
+  - { id: clear_raiders, kind: clear, label: "Drive off {count} {target}", target: raiders, needs: raiders,
+      count: [3, 6], coins: [30, 60], rep: 8, faction: villagers }
+  - { id: clear_bandits, kind: clear, label: "Drive off {count} {target}", target: bandits, needs: bandits,
+      count: [3, 6], coins: [20, 40], rep: 6, faction: survivors }
+  - { id: clear_zombies, kind: clear, label: "Put down {count} {target}", target: zombies, needs: survivors,
+      count: [8, 20], coins: [15, 40], rep: 5, faction: survivors, weight: 2 }
+  - { id: hunt, kind: hunt, label: "Bring down the leader of the compound at {target}", needs: raiders,
+      count: [1, 1], coins: [80, 140], rep: 15, faction: villagers }

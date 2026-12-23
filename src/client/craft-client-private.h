@@ -487,6 +487,7 @@ struct _CraftClient
 	GHashTable             *entities;     /* id → CraftClientEntity */
 	/* campers (0.60, craft-client-rv.c): their interiors, and the block of one aimed at */
 	GHashTable             *rvs;          /* (nullable) entity id → its grid and systems */
+	GVariant               *quests;       /* (owned) (nullable) the last QUESTS: a(ssddb) (0.64) */
 	gboolean                rv_has_target;
 	guint                   rv_target_id;
 	LrgVoxelRayHit          rv_target;
@@ -670,6 +671,11 @@ void     craft_client_rv_draw             (CraftClient     *self,
 gboolean craft_client_rv_is_camper        (CraftClient     *self,
                                            guint            id);
 gchar   *craft_client_rv_hud              (CraftClient     *self);
+void     craft_client_quests_packet       (CraftClient     *self,
+                                           GVariant        *body);
+void     craft_client_quests_reset        (CraftClient     *self);
+void     craft_client_quests_hud          (CraftClient     *self,
+                                           gint             scale);
 void     craft_client_audio_set_engine    (CraftClient     *self,
                                            const gchar     *loop,
                                            gfloat           gain,

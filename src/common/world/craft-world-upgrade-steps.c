@@ -1179,6 +1179,19 @@ upgrade_32_to_33(
 	return TRUE;
 }
 
+/* 33 → 34 (0.64): players may have contracts; none had */
+static gboolean
+upgrade_33_to_34(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1254,4 +1267,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_31_to_32, NULL, NULL);
 	craft_world_upgrader_add_step(self, 32, "camper locks (nothing to convert)",
 	                              upgrade_32_to_33, NULL, NULL);
+	craft_world_upgrader_add_step(self, 33, "contracts (nothing to convert)",
+	                              upgrade_33_to_34, NULL, NULL);
 }

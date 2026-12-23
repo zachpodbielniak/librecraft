@@ -1538,6 +1538,9 @@ craft_human_die(
 		}
 	}
 
+	/* (0.64) the killer's contracts */
+	if (killer != NULL)
+		craft_quests_on_kill(server, killer, entity);
 	/* 3. a compound's boss: the compound is cleared until it resets */
 	if (self->boss && self->settlement != 0 && p != NULL)
 	{
@@ -1945,4 +1948,45 @@ craft_people_load_settlements(
 		at = (guint64)MAX(0, yaml_mapping_get_int_member(m, "at"));
 		g_hash_table_replace(self->people->cleared, g_memdup2(&key, sizeof key), g_memdup2(&at, sizeof at));
 	}
+}
+
+/**
+ * craft_people_rep_add: (skip)
+ * @self: the server
+ * @s: a player
+ * @faction: a faction's name
+ * @delta: the change in standing
+ *
+ * Moves a player's standing with a faction (a contract paid, 0.64).
+ */
+void
+craft_people_rep_add(
+	CraftServer  *self,
+	CraftSession *s,
+	const gchar  *faction,
+	gint          delta
+){
+	CraftPeople *p = self->people;
+	guint f;
+
+	for (f = 0; p != NULL && faction != NULL && f < p->n_factions; f++)
+		if (g_strcmp0(p->factions[f].name, faction) == 0)
+		{
+			rep_change(self, s, (gint)f, delta);
+			return;
+		}
+}
+
+/**
+ * craft_human_is_boss: (skip)
+ * @self: a person
+ *
+ * Returns: whether it leads a compound
+ */
+gboolean
+craft_human_is_boss(
+	CraftHuman *self
+){
+	g_return_val_if_fail(CRAFT_IS_HUMAN(self), FALSE);
+	return self->boss;
 }

@@ -215,6 +215,21 @@ craft_combat_hurt_entity(
 	amount += dmg->bleed;
 	if (amount > 0.0)
 		craft_entity_hurt(e, ctx, amount, dmg->attacker);
+	/* (0.64) a kill counts towards the attacker's contracts (people count
+	 * where they die, craft_human_die, however they die) */
+	if (amount > 0.0 && dmg->attacker != 0 && ctx->region != NULL && !CRAFT_IS_HUMAN(e) &&
+	    (craft_entity_is_removed(e) || craft_entity_get_health(e) <= 0.0))
+	{
+		guint i;
+
+		for (i = 0; i < ctx->region->sessions->len; i++)
+		{
+			CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+			if (s->id == dmg->attacker)
+				craft_quests_on_kill(ctx->server, s, e);
+		}
+	}
 }
 
 /* ── noise ───────────────────────────────────────────────────────────── */

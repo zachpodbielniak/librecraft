@@ -98,6 +98,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RV_DIG, "rv-dig"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RV_PLACE, "rv-place"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RV_USE, "rv-use"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_QUESTS, "quests"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -181,7 +182,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(a(ddd))",      /* BODIES */
 	"(uiii)",        /* RV_DIG */
 	"(uiiiq)",       /* RV_PLACE */
-	"(uiiib)"        /* RV_USE */
+	"(uiiib)",       /* RV_USE */
+	"(a(ssddb))"     /* QUESTS */
 };
 
 #define FLAG_ZLIB (1u << 0)

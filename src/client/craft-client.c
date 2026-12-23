@@ -629,6 +629,7 @@ reset_session(
 	g_hash_table_remove_all(self->players);
 	g_hash_table_remove_all(self->entities);
 	craft_client_rv_reset(self);
+	craft_client_quests_reset(self);
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
@@ -1638,6 +1639,10 @@ pump_packets(
 			break;
 		case CRAFT_PACKET_BODIES:
 			craft_client_bodies_packet(self, body);
+			break;
+		case CRAFT_PACKET_QUESTS:
+			/* contracts (0.64) */
+			craft_client_quests_packet(self, body);
 			break;
 		case CRAFT_PACKET_NEEDS:
 			/* thirst and warmth (0.54) */
@@ -2882,6 +2887,7 @@ craft_client_run(
 	craft_client_weather_shutdown(self);
 	craft_client_vehicles_shutdown(self);
 	craft_client_rv_reset(self);
+	craft_client_quests_reset(self);
 	craft_client_trains_shutdown(self);
 	g_clear_pointer(&self->pad, craft_pad_free);
 	craft_client_splash_shutdown(self);

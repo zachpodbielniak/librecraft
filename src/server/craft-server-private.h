@@ -220,6 +220,11 @@ struct _CraftSession
 	 * was last, for when the camper is not around) */
 	guint64           spawn_vehicle;
 	gint              spawn_cell[3];
+	/* contracts (0.64, craft-quests.c): the ones taken, and the last trader's offers */
+	GPtrArray        *contracts;        /* (element-type CraftContract) (owned) (nullable) */
+	GPtrArray        *contract_offers;  /* (element-type CraftContract) (owned) (nullable) */
+	gdouble           offers_at[3];     /* where the trader that made them stands */
+	gboolean          contracts_dirty;  /* send QUESTS at the end of the tick */
 };
 
 /*
@@ -288,6 +293,64 @@ typedef struct _CraftPeople CraftPeople;
 
 /* the hideout (0.59, craft-hideout.c): opaque */
 typedef struct _CraftHideout CraftHideout;
+
+/*
+ * CraftContract (0.64, craft-quests.c): a trader's job, offered or taken.
+ */
+typedef struct
+{
+	gchar    *template_id;
+	gchar    *title;
+	gint      kind;          /* CRAFT_CONTRACT_FETCH .. HUNT */
+	guint16   item;          /* fetch: what to bring */
+	guint     need;          /* how many to bring or to kill */
+	guint     have;          /* how many so far (clear, hunt) */
+	gchar    *target;        /* clear: a faction or "zombies" */
+	guint     coins;
+	gint      rep;
+	gchar    *faction;       /* whose job it is: the standing goes there */
+	gdouble   giver[3];      /* the trader's stall, where fetch jobs are handed in */
+	gdouble   dest[3];       /* deliver: the other settlement; hunt: the compound */
+	gboolean  has_dest;
+	guint32   token;         /* deliver: the parcel's data word */
+	gboolean  done;          /* clear and hunt: finished, paid */
+} CraftContract;
+
+#define CRAFT_CONTRACT_FETCH   (0)
+#define CRAFT_CONTRACT_DELIVER (1)
+#define CRAFT_CONTRACT_CLEAR   (2)
+#define CRAFT_CONTRACT_HUNT    (3)
+#define CRAFT_CONTRACT_MAX     (5)
+
+typedef struct _CraftQuests CraftQuests;
+
+void           craft_quests_init             (CraftServer       *self);
+void           craft_quests_free             (CraftServer       *self);
+void           craft_contract_free           (gpointer           data);
+gboolean       craft_quests_trader           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftEntity       *trader);
+void           craft_quests_on_kill          (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftEntity       *victim);
+gchar         *craft_quests_command          (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gint               argc,
+                                              gchar            **argv);
+void           craft_quests_send             (CraftServer       *self,
+                                              CraftSession      *s);
+void           craft_quests_save_lines       (CraftSession      *s,
+                                              CraftItemRegistry *items,
+                                              GString           *out);
+void           craft_quests_load             (CraftItemRegistry *items,
+                                              CraftSession      *s,
+                                              YamlMapping       *m);
+void           craft_people_rep_add          (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *faction,
+                                              gint               delta);
+gboolean       craft_human_is_boss           (CraftHuman        *self);
 
 /*
  * CraftCamper (0.60, craft-mobile-grid.c):
@@ -500,6 +563,7 @@ struct _CraftServer
 	}                       weather;      /* craft-weather-tick.c */
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
+	CraftQuests            *quests;         /* (owned) data/quests.yaml: contract templates (0.64) */
 	CraftVehicleGround     *vehicle_ground; /* (owned) what vehicles make of each block */
 	GPtrArray              *parked;         /* (owned) vehicles of unloaded areas; global tick */
 	CraftModHost           *mods;          /* (owned) (nullable) */

@@ -446,3 +446,5 @@ items:
   - { name: sailboat, kind: material, stack: 1, color: "#8b5a2b", icon: 395 }
   - { name: barge, kind: material, stack: 1, color: "#566573", icon: 396 }
   - { name: airship, kind: material, stack: 1, color: "#bdc3c7", icon: 397 }
+  # contracts (0.64): a trader's parcel for another settlement (docs/gameplay/contracts.org)
+  - { name: parcel, kind: material, stack: 1, color: "#b07c48", icon: 398 }

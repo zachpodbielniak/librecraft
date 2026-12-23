@@ -67,6 +67,8 @@ craft_session_free(
 	g_clear_object(&session->inventory);
 	g_clear_object(&session->armour);
 	g_clear_pointer(&session->reputation, g_hash_table_unref);
+	g_clear_pointer(&session->contracts, g_ptr_array_unref);
+	g_clear_pointer(&session->contract_offers, g_ptr_array_unref);
 	/* a pocket computer still running when the server stops (0.39) */
 	if (session->pocket != NULL)
 		craft_computer_set_host(session->pocket, NULL);
@@ -286,6 +288,8 @@ craft_session_load(
 	craft_grid_inv_load(items, session, m);
 	/* standings with the factions (0.57) */
 	craft_people_load(session, m);
+	/* contracts (0.64) */
+	craft_quests_load(items, session, m);
 	/* a zombie's infection (0.58) */
 	session->infected = yaml_mapping_has_member(m, "infected") && yaml_mapping_get_boolean_member(m, "infected");
 	return TRUE;
@@ -356,6 +360,7 @@ craft_session_save(
 	/* the grid inventory's placements and gear (0.55) */
 	craft_grid_inv_save_lines(items, session, armour);
 	craft_people_save_lines(session, armour);
+	craft_quests_save_lines(session, items, armour);
 	if (session->infected)
 		g_string_append(armour, "infected: true\n");
 	if (session->has_spawn)

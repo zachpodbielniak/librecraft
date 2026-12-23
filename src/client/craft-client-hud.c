@@ -1458,6 +1458,8 @@ craft_client_draw_hud(
 	craft_client_oxygen_hud(self, scale);
 	/* (0.55) where the player's body lies */
 	craft_client_bodies_hud(self, scale);
+	/* (0.64) the contracts taken */
+	craft_client_quests_hud(self, scale);
 	draw_chat(self, scale);
 	if (self->debug)
 		draw_debug(self, scale);

@@ -533,6 +533,16 @@ gap_between(
 	return best;
 }
 
+/* Fix: CWE-862 -- trains of two owners stay apart: coupled, one of them had
+ * both, and could take the other's cars off with all that was built in them */
+static gboolean
+same_owner(
+	Train *a,
+	Train *b
+){
+	return a->owner == NULL || b->owner == NULL || g_ascii_strcasecmp(a->owner, b->owner) == 0;
+}
+
 /*
  * couple:
  *
@@ -557,8 +567,11 @@ couple(
 	Train *front;
 	Train *back;
 
-	if (a->cars->len + b->cars->len > RAIL_MAX_CARS || a->derailed || b->derailed)
+	if (a->cars->len + b->cars->len > RAIL_MAX_CARS || a->derailed || b->derailed || !same_owner(a, b))
 		return FALSE;
+	/* a train nobody owned is whoever's it is coupled to */
+	if (a->owner == NULL)
+		a->owner = g_strdup(b->owner);
 	point_behind(rail, a, 0.0, ends[0][0], NULL);
 	point_behind(rail, a, la, ends[0][1], NULL);
 	point_behind(rail, b, 0.0, ends[1][0], NULL);
@@ -640,7 +653,7 @@ couple_neighbours(
 		{
 			gdouble g;
 
-			if (v == t)
+			if (v == t || !same_owner(t, v))
 				continue;
 			g = gap_between(rail, t, v);
 			if (g < lim->coupler + 1.0)
@@ -2054,6 +2067,9 @@ hit_by_trains(
 			if (rs == NULL)
 				continue;
 			craft_train_car_pose(rail, t, i, pos, &yaw);
+			/* 0.74: who stands in or on a car one lives in rides with it */
+			if (rs->room && s->pos[1] > pos[1] + 0.9)
+				continue;
 			dx = s->pos[0] - pos[0];
 			dz = s->pos[2] - pos[2];
 			if (dx * dx + dz * dz > rs->length * rs->length)
@@ -2358,6 +2374,9 @@ pick_up(
 		craft_rail_tell(s, "It is moving.");
 		return;
 	}
+	/* 0.74: a car one lives in: empty, and with all it was made with */
+	if (rs->room && !craft_car_room_take(self, region, s, car->room))
+		return;
 	if (t->cars->len == 1)
 	{
 		g_hash_table_remove(rail->trains, GUINT_TO_POINTER(t->id));
@@ -2463,6 +2482,8 @@ use_car(
 			craft_rail_tell(s, "It is off the rails: its owner puts it back with a wrench.");
 	}
 	else if (rs->traction != CRAFT_TRACTION_NONE && refuel(self, region, s, car, rs, def))
+		;
+	else if (rs->room && !craft_car_room_seats(region, s, car->room))
 		;
 	else if (rs->seats > 0)
 	{
@@ -2631,6 +2652,9 @@ craft_train_save(
 			craft_railway_quoted(out, car->fluid);
 			g_string_append_c(out, '\n');
 		}
+		/* 0.74 (world format 39): its room in vehicles.yaml */
+		if (car->room != 0)
+			g_string_append_printf(out, "        room: %" G_GUINT64_FORMAT "\n", car->room);
 		g_string_append(out, "        cargo:\n");
 		for (k = 0; car->cargo != NULL && k < craft_inventory_get_size(car->cargo); k++)
 		{
@@ -2771,6 +2795,13 @@ craft_train_load(
 		car.fluid = plain_name(yaml_mapping_get_string_member(c, "fluid"));
 		if (car.fluid == NULL)
 			car.fluid_mb = 0.0;
+		if (rs->room)
+		{
+			g_autofree gchar *room = plain_name(yaml_mapping_get_string_member(c, "room"));
+
+			if (room == NULL || !g_ascii_string_to_unsigned(room, 10, 1, G_MAXUINT64, &car.room, NULL))
+				car.room = 0;
+		}
 		if (rs->cargo > 0)
 			car.cargo = craft_inventory_new(rs->cargo, self->items);
 		cargo = yaml_mapping_get_sequence_member(c, "cargo");

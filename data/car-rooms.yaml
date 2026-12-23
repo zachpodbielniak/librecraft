@@ -1,0 +1,133 @@
+# Train car interiors (0.74; docs/gameplay/train-cars.org): the rooms of
+# the livable cars in rolling-stock.yaml, by the car's name.  Written as
+# campers.yaml's layouts are: layers from the bottom up, rows from the
+# front (z = 0) back, a character a cell from the left; `.` is air.
+#
+# Every car is 5 wide and 6 high.  Layer 0 is under the floor and stays
+# empty (the model has the wheels there), layer 1 is the floor, 2-4 the
+# room, 5 the roof.  A car's length in rolling-stock.yaml is its rows less
+# the coupler's 0.6, so that the ends of two coupled cars meet and one can
+# walk from one into the next: keep a door in the middle of both ends.
+# Doors and painted walls face out, fittings face the aisle.
+legend:
+  g: car_wall_steel
+  b: car_wall_boards
+  a: car_wall_armour
+  s: car_slit
+  e: car_wall_red
+  r: car_roof
+  F: car_floor
+  k: car_deck
+  W: car_glass
+  D: car_door
+  E: car_armour_door
+  Q: car_planter
+  Y: car_battery_bank
+  B: camper_bed
+  C: camper_cabinet
+  K: camper_fridge
+  O: camper_stove
+  N: camper_sink
+  X: camper_workbench
+  P: camper_panel
+  G: camper_generator
+  H: camper_climate
+  A: camper_water_tank
+  L: camper_lamp
+
+campers:
+  # four beds, a kitchen, a workbench and climate; room for more
+  living_car:
+    size: [5, 6, 16]
+    layers:
+      - [".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - ["FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF",
+         "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF"]
+      - ["ggDgg", "g...g", "gB..g", "gB..g", "g..Cg", "gB.Cg", "gB..g", "g...g",
+         "D...D", "g...g", "gO..g", "gN..g", "gK..g", "g..Xg", "gA.Pg", "ggDgg"]
+      - ["ggDgg", "g...g", "W...W", "W...W", "g...g", "W...W", "W...W", "g...g",
+         "D...D", "g...g", "WC..W", "W...W", "gK..g", "W...W", "g..Hg", "ggDgg"]
+      - ["ggggg", "g...g", "g...g", "g.L.g", "g...g", "g...g", "g...g", "g...g",
+         "g.L.g", "g...g", "g...g", "g...g", "g.L.g", "g...g", "g...g", "ggggg"]
+      - ["rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr",
+         "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr"]
+
+  # cabinets and workbenches at one end, the rest free
+  workshop_car:
+    size: [5, 6, 13]
+    layers:
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - ["FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF",
+         "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF"]
+      - ["bbDbb", "bC.Cb", "bX..b", "bX..b", "b...b", "b...b",
+         "D...D", "b...b", "b...b", "b...b", "b...b", "bY.Pb", "bbDbb"]
+      - ["bbDbb", "bC.Cb", "b...b", "W...W", "b...b", "b...b",
+         "D...D", "b...b", "b...b", "W...W", "b...b", "b...b", "bbDbb"]
+      - ["bbbbb", "b...b", "b...b", "b.L.b", "b...b", "b...b",
+         "b...b", "b...b", "b...b", "b.L.b", "b...b", "b...b", "bbbbb"]
+      - ["rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr",
+         "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr"]
+
+  # plate walls with slits to shoot through
+  armoured_car:
+    size: [5, 6, 13]
+    layers:
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - ["kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk",
+         "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk"]
+      - ["aaEaa", "aC.Ca", "a...a", "a...a", "a...a", "a...a",
+         "E...E", "a...a", "a...a", "aB..a", "aB..a", "a..Pa", "aaEaa"]
+      - ["asEsa", "a...a", "s...s", "s...s", "s...s", "a...a",
+         "E...E", "a...a", "s...s", "s...s", "s...s", "a...a", "asEsa"]
+      - ["aaaaa", "a...a", "a...a", "a.L.a", "a...a", "a...a",
+         "a...a", "a...a", "a...a", "a.L.a", "a...a", "a...a", "aaaaa"]
+      - ["rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr",
+         "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr"]
+
+  # eighteen planters under glass, watered from its tank
+  greenhouse_car:
+    size: [5, 6, 13]
+    layers:
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - ["kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk",
+         "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk"]
+      - ["WWDWW", "WA.PW", "WQ.QW", "WQ.QW", "WQ.QW", "WQ.QW",
+         "D...D", "WQ.QW", "WQ.QW", "WQ.QW", "WQ.QW", "WQ.QW", "WWDWW"]
+      - ["WWDWW", "W...W", "W...W", "W...W", "W...W", "W...W",
+         "D...D", "W...W", "W...W", "W...W", "W...W", "W...W", "WWDWW"]
+      - ["WWWWW", "W...W", "W...W", "W.L.W", "W...W", "W...W",
+         "W...W", "W...W", "W...W", "W.L.W", "W...W", "W...W", "WWWWW"]
+      - ["WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW",
+         "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW", "WWWWW"]
+
+  # a generator, a bank of batteries and water for the whole train
+  generator_car:
+    size: [5, 6, 10]
+    layers:
+      - [".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - ["FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF"]
+      - ["eeDee", "eY.Ye", "eY.Ye", "eG..e", "eG..e", "D...D", "eA.Ae", "eA.Pe", "eC.He", "eeDee"]
+      - ["eeDee", "e...e", "W...W", "e...e", "e...e", "D...D", "e...e", "W...W", "e...e", "eeDee"]
+      - ["eeeee", "e...e", "e.L.e", "e...e", "e...e", "e...e", "e...e", "e.L.e", "e...e", "eeeee"]
+      - ["rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr"]
+
+  # nothing at all: a deck to build on
+  deck_car:
+    size: [5, 6, 13]
+    layers:
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - ["kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk",
+         "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk", "kkkkk"]
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - [".....", ".....", ".....", ".....", ".....", ".....",
+         ".....", ".....", ".....", ".....", ".....", ".....", "....."]

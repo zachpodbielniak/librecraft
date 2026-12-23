@@ -22,6 +22,14 @@
  *
  * The vehicle's own model is not drawn for a camper: its grid is its
  * outside too (siding, windows, wheels, the hitch).
+ *
+ * The rooms of a train's livable cars (0.74) come the same way, with the
+ * train and the car they belong to (`car`), and are posed where the train
+ * is drawn.  A closed car is its model from outside, with the doors of
+ * its grid set into it, and its grid once the eye is in it or in another
+ * car of the train; an open car, and one whose model is only a
+ * chassis, is both at once.  One room at most
+ * carries the player, so that nobody between two cars moves twice.
  */
 
 #include "librecraft-client.h"
@@ -33,6 +41,8 @@
 
 /* the most campers a client keeps an interior for at once */
 #define MAX_RVS (64)
+/* a car whose model is lower than this is a chassis under its grid */
+#define BARE_HEIGHT (2.5)
 
 typedef struct
 {
@@ -45,6 +55,13 @@ typedef struct
 	gdouble        water;     /* mB */
 	gboolean       generator;
 	gboolean       climate;
+	guint          train;     /* the train it is a car's room of, 0: a camper (0.74) */
+	guint          car;
+	CraftCarRoom   room;
+	gboolean       bare;      /* its model is only what it stands on: the grid is always drawn */
+	gboolean       inside;    /* its interior is drawn, not its model */
+	LrgVoxelGrid  *outside;   /* (owned) (nullable) a closed car's doors alone */
+	guint          outside_serial;
 } Rv;
 
 static void
@@ -54,6 +71,7 @@ rv_free(
 	Rv *rv = data;
 
 	g_clear_object(&rv->grid);
+	g_clear_object(&rv->outside);
 	g_free(rv);
 }
 
@@ -115,9 +133,12 @@ craft_client_rv_data(
 			/* the new copy takes the old pose: riders are not thrown */
 			lrg_voxel_grid_set_pose(g, rv->pos[0], rv->pos[1], rv->pos[2], rv->yaw);
 			g_object_unref(rv->grid);
+			g_clear_object(&rv->outside);
 		}
 		rv->grid = g;
 	}
+	if (rv != NULL)
+		g_variant_lookup(extra, "car", "(uu)", &rv->train, &rv->car);
 	if (rv != NULL)
 		g_variant_lookup(extra, "camper", "(ddbb)", &rv->battery, &rv->water, &rv->generator, &rv->climate);
 }
@@ -183,13 +204,55 @@ vehicle_pose(
 	return TRUE;
 }
 
+/* outside_of: a closed car's doors alone, to set into its model; an open
+ * one has the dark of the car behind it */
+static void
+outside_of(
+	CraftClient *self,
+	Rv          *rv
+){
+	guint16 dark = lrg_voxel_block_registry_lookup(self->registry, "car_doorway");
+	guint sx;
+	guint sy;
+	guint sz;
+	guint x;
+	guint y;
+	guint z;
+
+	if (rv->outside != NULL && rv->outside_serial == lrg_voxel_grid_get_serial(rv->grid))
+		return;
+	lrg_voxel_grid_get_size(rv->grid, &sx, &sy, &sz);
+	g_clear_object(&rv->outside);
+	/* a little larger than life, so that they stand proud of the model */
+	rv->outside = lrg_voxel_grid_new(self->registry, sx, sy, sz, 1.02f);
+	rv->outside_serial = lrg_voxel_grid_get_serial(rv->grid);
+	for (y = 0; rv->outside != NULL && y < sy; y++)
+		for (z = 0; z < sz; z++)
+			for (x = 0; x < sx; x++)
+			{
+				guint16 state = 0;
+				guint16 id = lrg_voxel_grid_get_voxel(rv->grid, (gint)x, (gint)y, (gint)z, &state);
+				guint16 open = LRG_VOXEL_AIR;
+
+				if ((x != 0 && x != sx - 1 && z != 0 && z != sz - 1) ||
+				    !craft_camper_door_of(self->registry, id, NULL, &open))
+					continue;
+				/* the panel on the outer edge of its cell (a half turn: facing
+				 * is in the state's high byte), not on the inner */
+				lrg_voxel_grid_set_voxel(rv->outside, (gint)x, (gint)y, (gint)z, id, (guint16)(state ^ (2u << 8)));
+				if (id == open)
+					lrg_voxel_grid_set_voxel(rv->outside, (x == 0) ? 1 : (x == sx - 1) ? (gint)sx - 2 : (gint)x, (gint)y,
+					                         (z == 0) ? 1 : (z == sz - 1) ? (gint)sz - 2 : (gint)z, dark, 0);
+			}
+}
+
 /**
  * craft_client_rv_frame: (skip)
  * @self: a client
  * @on_foot: the player walks (not seated in a vehicle or a train)
  *
- * Poses every camper for this frame and carries the player standing in
- * one with it.
+ * Poses every camper and train car for this frame and carries the player
+ * standing in one with it.
  */
 void
 craft_client_rv_frame(
@@ -198,40 +261,66 @@ craft_client_rv_frame(
 ){
 	GHashTableIter iter;
 	gpointer value;
+	Rv *in = NULL;
+	guint pass;
+	guint train = 0;
+	gdouble eye[3];
+	gdouble dir[3];
 
 	if (self->rvs == NULL)
 		return;
+	/* 1. which one the player stands in, where they all were last frame:
+	 * within its walls, or else on its edge */
+	for (pass = 0; pass < 2 && in == NULL && on_foot && !self->dead; pass++)
+	{
+		g_hash_table_iter_init(&iter, self->rvs);
+		while (in == NULL && g_hash_table_iter_next(&iter, NULL, &value))
+			if (((Rv *)value)->posed &&
+			    lrg_voxel_grid_contains_point(((Rv *)value)->grid, self->pos, pass == 0 ? 0.0 : 0.25))
+				in = value;
+	}
+
+	/* 2. where they are now; that one takes the player along */
 	g_hash_table_iter_init(&iter, self->rvs);
 	while (g_hash_table_iter_next(&iter, NULL, &value))
 	{
 		Rv *rv = value;
+		CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(rv->id));
+		const CraftVehicleSpec *spec = (e != NULL) ? craft_client_vehicle_spec(self, e) : NULL;
 		gdouble pos[3];
 		gdouble yaw_deg;
 		gdouble yaw;
 
-		if (!vehicle_pose(self, rv->id, pos, &yaw_deg))
-			continue;
-		yaw = yaw_deg * G_PI / 180.0;
-		/* (0.63) a hull rides its grid-y over (under) the vehicle's base */
+		if (rv->train != 0 ? !craft_client_trains_car_pose(self, rv->train, rv->car, pos, &yaw_deg)
+		    : !vehicle_pose(self, rv->id, pos, &yaw_deg))
 		{
-			CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(rv->id));
-			const CraftVehicleSpec *spec = (e != NULL) ? craft_client_vehicle_spec(self, e) : NULL;
-
-			if (spec != NULL)
-				pos[1] += spec->grid_y;
+			/* a train not (or no longer) sent: not where it was either */
+			if (rv->train != 0)
+				rv->posed = FALSE;
+			continue;
 		}
+		yaw = yaw_deg * G_PI / 180.0;
+		rv->room = (spec != NULL) ? spec->car_room : CRAFT_CAR_ROOM_NONE;
+		if (rv->train != 0 && spec != NULL && self->rolling_stock != NULL)
+		{
+			gint kind = craft_rolling_stock_table_find(self->rolling_stock, spec->name);
+
+			rv->bare = kind >= 0 && craft_rolling_stock_table_get(self->rolling_stock, (guint)kind)->height < BARE_HEIGHT;
+		}
+		/* (0.63) a hull rides its grid-y over (under) the vehicle's base */
+		if (spec != NULL)
+			pos[1] += spec->grid_y;
 		lrg_voxel_grid_set_pose(rv->grid, pos[0], pos[1], pos[2], yaw);
 		/* the player standing in it moves with it, and turns with it */
-		if (rv->posed && on_foot && !self->dead &&
-		    lrg_voxel_grid_contains_point(rv->grid, self->pos, 0.25))
+		if (rv == in)
 		{
 			gdouble dyaw = 0.0;
-			gdouble d;
+			gdouble d = (pos[0] - rv->pos[0]) * (pos[0] - rv->pos[0]) + (pos[1] - rv->pos[1]) * (pos[1] - rv->pos[1]) +
+			            (pos[2] - rv->pos[2]) * (pos[2] - rv->pos[2]);
 
-			d = (pos[0] - rv->pos[0]) * (pos[0] - rv->pos[0]) + (pos[1] - rv->pos[1]) * (pos[1] - rv->pos[1]) +
-			    (pos[2] - rv->pos[2]) * (pos[2] - rv->pos[2]);
-			/* a jump of more than a few blocks is a teleport or a snap: not a ride */
-			if (d < 16.0)
+			/* a jump of more than a few blocks is a teleport or a snap: not a
+			 * ride (a train at speed goes further in a slow frame) */
+			if (d < (rv->train != 0 ? 144.0 : 16.0))
 			{
 				lrg_voxel_grid_carry(rv->grid, rv->pos, rv->yaw, self->pos, &dyaw);
 				self->yaw = fmod(self->yaw + dyaw * 180.0 / G_PI + 360.0, 360.0);
@@ -240,6 +329,31 @@ craft_client_rv_frame(
 		memcpy(rv->pos, pos, sizeof(pos));
 		rv->yaw = yaw;
 		rv->posed = TRUE;
+	}
+
+	/* 3. the train the eye is in shows its rooms */
+	craft_client_eye(self, eye, dir);
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+
+		if (rv->train != 0 && rv->posed && rv->room == CRAFT_CAR_ROOM_CLOSED &&
+		    lrg_voxel_grid_contains_point(rv->grid, eye, 0.1))
+			train = rv->train;
+	}
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+
+		rv->inside = train != 0 && rv->train == train;
+		if (rv->train != 0 && rv->posed && !rv->bare && !rv->inside)
+		{
+			outside_of(self, rv);
+			if (rv->outside != NULL)
+				lrg_voxel_grid_set_pose(rv->outside, rv->pos[0], rv->pos[1], rv->pos[2], rv->yaw);
+		}
 	}
 }
 
@@ -387,8 +501,16 @@ craft_client_rv_draw(
 	{
 		Rv *rv = value;
 
-		if (rv->posed)
-			lrg_voxel_renderer_draw_grid(self->renderer, rv->grid, transparent);
+		if (!rv->posed)
+			continue;
+		/* 0.74: from outside a closed car is its model and these doors */
+		if (rv->train != 0 && !rv->bare && !rv->inside)
+		{
+			if (rv->outside != NULL)
+				lrg_voxel_renderer_draw_grid(self->renderer, rv->outside, transparent);
+			continue;
+		}
+		lrg_voxel_renderer_draw_grid(self->renderer, rv->grid, transparent);
 	}
 	/* the aimed block's outline, turned with its camper */
 	if (!transparent && self->rv_has_target)
@@ -423,6 +545,109 @@ craft_client_rv_is_camper(
 	guint        id
 ){
 	return self->rvs != NULL && g_hash_table_contains(self->rvs, GUINT_TO_POINTER(id));
+}
+
+/**
+ * craft_client_rv_car: (skip)
+ * @self: a client
+ * @id: an entity
+ * @train: (out): the train it is a car's room of
+ * @car: (out): which car
+ * @below: (out): the player stands lower than its floor, beside it
+ *
+ * Returns: whether it is one (not a camper)
+ */
+gboolean
+craft_client_rv_car(
+	CraftClient *self,
+	guint        id,
+	guint       *train,
+	guint       *car,
+	gboolean    *below
+){
+	Rv *rv = (self->rvs != NULL) ? g_hash_table_lookup(self->rvs, GUINT_TO_POINTER(id)) : NULL;
+	gdouble l[3];
+
+	if (rv == NULL || rv->train == 0)
+		return FALSE;
+	lrg_voxel_grid_to_local(rv->grid, self->pos, l);
+	*train = rv->train;
+	*car = rv->car;
+	*below = l[1] < 1.6;
+	return TRUE;
+}
+
+/**
+ * craft_client_rv_has_car: (skip)
+ * @self: a client
+ * @train: a train
+ * @car: a car of it
+ * @inside: (out): the car's own model is not to be drawn
+ *
+ * Returns: whether its room is known here (and is what one aims at)
+ */
+gboolean
+craft_client_rv_has_car(
+	CraftClient *self,
+	guint        train,
+	guint        car,
+	gboolean    *inside
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	*inside = FALSE;
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+
+		if (rv->train != train || rv->car != car || !rv->posed)
+			continue;
+		*inside = rv->inside && !rv->bare;
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/**
+ * craft_client_rv_indoors: (skip)
+ * @self: a client
+ *
+ * Returns: whether the eye is in a camper or a car, under its roof (0.74:
+ *   no rain falls there)
+ */
+gboolean
+craft_client_rv_indoors(
+	CraftClient *self
+){
+	GHashTableIter iter;
+	gpointer value;
+	gdouble eye[3];
+	gdouble dir[3];
+
+	if (self->rvs == NULL)
+		return FALSE;
+	craft_client_eye(self, eye, dir);
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		gdouble l[3];
+		guint sy;
+		gint y;
+
+		if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, eye, 0.0))
+			continue;
+		lrg_voxel_grid_to_local(rv->grid, eye, l);
+		lrg_voxel_grid_get_size(rv->grid, NULL, &sy, NULL);
+		for (y = (gint)floor(l[1]) + 1; y < (gint)sy; y++)
+			if (lrg_voxel_grid_get_voxel(rv->grid, (gint)floor(l[0]), y, (gint)floor(l[2]), NULL) != LRG_VOXEL_AIR)
+				return TRUE;
+	}
+	return FALSE;
 }
 
 /**

@@ -390,7 +390,7 @@ craft_client_weather_frame(
 	lrg_voxel_weather_fx_set_daylight(self->weather_fx, daylight);
 	if (dt > 0.0f)
 		lrg_voxel_weather_fx_update(self->weather_fx, dt, eye[0], eye[1], eye[2]);
-	exposure = lrg_voxel_weather_fx_get_exposure(self->weather_fx);
+	exposure = craft_client_rv_indoors(self) ? 0.0f : lrg_voxel_weather_fx_get_exposure(self->weather_fx);
 
 	/* 3. thunder, as it arrives */
 	for (i = 0; self->thunder != NULL && i < self->thunder->len; )

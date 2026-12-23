@@ -36,6 +36,7 @@ G_BEGIN_DECLS
  * @CRAFT_CAMPER_FIXTURE_CLIMATE: the heater and AC on or off
  * @CRAFT_CAMPER_FIXTURE_DOOR: opens and shuts (with the cell above)
  * @CRAFT_CAMPER_FIXTURE_SEAT: the motorhome's driver's or passenger's seat
+ * @CRAFT_CAMPER_FIXTURE_PLANTER: a seed held is planted in it (0.74)
  *
  * What using a block of a camper's interior does.
  */
@@ -51,7 +52,8 @@ typedef enum
 	CRAFT_CAMPER_FIXTURE_GENERATOR,
 	CRAFT_CAMPER_FIXTURE_CLIMATE,
 	CRAFT_CAMPER_FIXTURE_DOOR,
-	CRAFT_CAMPER_FIXTURE_SEAT
+	CRAFT_CAMPER_FIXTURE_SEAT,
+	CRAFT_CAMPER_FIXTURE_PLANTER
 } CraftCamperFixture;
 
 typedef struct _CraftCamperTable CraftCamperTable;
@@ -89,6 +91,14 @@ CraftCamperFixture
 craft_camper_fixture_of(
 	LrgVoxelBlockRegistry *registry,
 	guint16                id
+);
+
+gboolean
+craft_camper_door_of(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id,
+	guint16               *out_shut,
+	guint16               *out_open
 );
 
 gboolean

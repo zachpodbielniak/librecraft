@@ -28,3 +28,15 @@ recipes:
   - { type: shaped, pattern: ["PPP", "S S"], key: { P: "#planks", S: steel_ingot }, result: flatcar }
   - { type: shaped, pattern: ["GGG", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: passenger_coach }
   - { type: shaped, pattern: [" G ", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: caboose }
+  # cars one lives in (0.74): made from the plain car of the same model
+  - { type: shaped, pattern: ["WWW", "SPC", "GKG"], key: { W: wool, S: furnace, P: passenger_coach, C: chest, G: glass_pane, K: water_bottle }, result: living_car }
+  - { type: shaped, pattern: ["CTC", "SBS", "S S"], key: { C: chest, T: crafting_table, S: steel_ingot, B: boxcar }, result: workshop_car }
+  - { type: shaped, pattern: ["PPP", "PBP", "PTP"], key: { P: steel_block, B: boxcar, T: chest }, result: armoured_car }
+  - { type: shaped, pattern: ["GGG", "DFD", "SSS"], key: { G: glass, D: dirt, F: flatcar, S: steel_ingot }, result: greenhouse_car }
+  - { type: shaped, pattern: ["LGL", "SCS", " T "], key: { L: lead_acid_battery, G: small_generator, S: steel_ingot, C: caboose, T: tank }, result: generator_car }
+  - { type: shaped, pattern: ["PPP", "PFP", "SSS"], key: { P: "#planks", F: flatcar, S: steel_ingot }, result: deck_car }
+  # and what is fitted in them
+  - { type: shaped, pattern: ["PDP", "PIP"], key: { P: "#planks", D: dirt, I: iron_ingot }, result: car_planter, count: 2 }
+  - { type: shaped, pattern: ["ILI", "ILI"], key: { I: iron_ingot, L: lead_acid_battery }, result: car_battery_bank }
+  - { type: shaped, pattern: ["SG", "SS", "SS"], key: { S: iron_ingot, G: glass_pane }, result: car_door }
+  - { type: shaped, pattern: ["SS", "SS", "SS"], key: { S: steel_ingot }, result: car_armour_door }

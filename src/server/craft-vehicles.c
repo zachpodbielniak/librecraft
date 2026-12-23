@@ -126,6 +126,7 @@ craft_vehicles_init(
 		return FALSE;
 	self->vehicle_ground = craft_vehicle_ground_new(self->registry);
 	self->parked = g_ptr_array_new_with_free_func(parked_free);
+	craft_car_rooms_init(self);
 	/* 0.60: camper interiors; a camper whose layout is missing is refused here */
 	self->camper_table = craft_camper_table_load(NULL, self->registry, error);
 	if (self->camper_table == NULL)
@@ -157,6 +158,7 @@ craft_vehicles_clear(
 	CraftServer *self
 ){
 	g_clear_pointer(&self->parked, g_ptr_array_unref);
+	craft_car_rooms_clear(self);
 	g_clear_pointer(&self->vehicle_ground, craft_vehicle_ground_free);
 	g_clear_pointer(&self->vehicle_table, craft_vehicle_table_free);
 	g_clear_pointer(&self->camper_table, craft_camper_table_free);
@@ -216,7 +218,9 @@ count_vehicles(
 	{
 		CraftEntity *e = g_ptr_array_index(region->entities, i);
 
-		if (CRAFT_IS_VEHICLE(e) && !craft_entity_is_removed(e))
+		/* 0.74: not train cars: the railway has its own limits */
+		if (CRAFT_IS_VEHICLE(e) && !craft_entity_is_removed(e) &&
+		    craft_vehicle_get_spec(CRAFT_VEHICLE(e))->car_room == CRAFT_CAR_ROOM_NONE)
 			n++;
 	}
 	return n;
@@ -1018,7 +1022,8 @@ craft_vehicles_use_item(
 	/* 0.60: a siphon hose at a wreck */
 	if (def != NULL && g_strcmp0(def->name, "siphon_hose") == 0 && !s->dead && s->mode != CRAFT_GAME_MODE_SPECTATOR)
 		return siphon(self, region, s);
-	if (spec == NULL)
+	/* 0.74: a livable car goes on the track (craft_railway_use_item) */
+	if (spec == NULL || spec->car_room != CRAFT_CAR_ROOM_NONE)
 		return FALSE;
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || s->vehicle != 0)
 		return TRUE;
@@ -1139,6 +1144,10 @@ craft_vehicles_interact(
 		say(s, "That camper is locked.");
 		return;
 	}
+	/* Fix: CWE-862 -- its cabinets and its fuel are its owner's even when it is
+	 * not locked: RV_USE asks the same, but a client may send INTERACT */
+	if (sneak && !craft_mobile_grid_owner_may(v, s))
+		return;
 	/* 0. a jerry can (0.60): pour it in, or sneaking, draw fuel out */
 	if (jerry_into(self, s, v, sneak))
 	{
@@ -1201,6 +1210,9 @@ craft_vehicles_interact(
 		send_state(s, v);
 		return;
 	}
+	/* 0.74: a train car: the rest (seats, couplings) is the railway's */
+	if (spec->car_room != CRAFT_CAR_ROOM_NONE)
+		return;
 	/* 3. an iron ingot: a quarter of its health back */
 	if (def != NULL && g_strcmp0(def->name, "iron_ingot") == 0 && craft_entity_get_health(CRAFT_ENTITY(v)) < spec->health)
 	{
@@ -1294,7 +1306,7 @@ craft_vehicles_mount(
 	(void)self;
 	/* Fix: CWE-20 — a trailer has no seat: /ride (or any other caller) must
 	 * not seat a player in one */
-	if (spec->trailer)
+	if (spec->trailer || spec->car_room != CRAFT_CAR_ROOM_NONE)
 		return;
 	if (s->vehicle != 0 || s->dead || seat >= MAX(spec->seats, 1u) || rider_of(region, v, seat) != NULL)
 	{
@@ -1903,6 +1915,12 @@ craft_vehicles_park(
 	CraftServer  *self,
 	CraftVehicle *vehicle
 ){
+	/* 0.74: a train car's room stays with its car */
+	if (craft_vehicle_get_spec(vehicle)->car_room != CRAFT_CAR_ROOM_NONE)
+	{
+		((CraftCamper *)craft_vehicle_get_camper(vehicle))->in_region = FALSE;
+		return;
+	}
 	if (self->parked == NULL || self->parked->len >= MAX_PARKED)
 	{
 		/* the list is full: this one (and its cargo) is lost, not duplicated */
@@ -2031,6 +2049,25 @@ append_record(
 	}
 }
 
+typedef struct
+{
+	CraftServer *self;
+	GString     *text;
+} Saving;
+
+/* one train car's room that no region has */
+static void
+save_aside(
+	gpointer data,
+	gpointer user_data
+){
+	Saving *w = user_data;
+	Parked *p = park_record(w->self, CRAFT_VEHICLE(data));
+
+	append_record(w->self, w->text, p);
+	parked_free(p);
+}
+
 /**
  * craft_vehicles_save: (skip)
  * @self: the server
@@ -2071,6 +2108,11 @@ craft_vehicles_save(
 	}
 	for (i = 0; i < self->parked->len; i++)
 		append_record(self, text, g_ptr_array_index(self->parked, i));
+	{
+		Saving w = { self, text };
+
+		craft_car_rooms_foreach_aside(self, save_aside, &w);
+	}
 	if (!g_file_set_contents(path, text->str, (gssize)text->len, &error))
 		g_warning("saving %s: %s", path, error->message);
 }
@@ -2153,7 +2195,7 @@ craft_vehicles_load(
 	root = yaml_parser_get_root(parser);
 	list = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
 	       ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "vehicles") : NULL;
-	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && self->parked->len < MAX_PARKED; i++)
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
 	{
 		YamlNode *n = yaml_sequence_get_element(list, i);
 		YamlMapping *m = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
@@ -2184,6 +2226,9 @@ craft_vehicles_load(
 			if (t == NULL || end == t || *end != '\0')
 				p->st.pos[k] = NAN;
 		}
+		/* 0.74: a train car's room is where its car is, whatever is written here */
+		if (spec->car_room != CRAFT_CAR_ROOM_NONE)
+			memcpy(p->st.pos, self->level->spawn, sizeof(p->st.pos));
 		if (!isfinite(p->st.pos[0]) || !isfinite(p->st.pos[1]) || !isfinite(p->st.pos[2]) ||
 		    !craft_dimension_in_border(self->level->border, p->st.pos[0], p->st.pos[2]) ||
 		    p->st.pos[1] < self->level->min_y || p->st.pos[1] > self->level->max_y + 1)
@@ -2244,7 +2289,19 @@ craft_vehicles_load(
 			st.data = (guint32)data;
 			g_array_index(p->cargo, CraftItemStack, slot) = st;
 		}
-		g_ptr_array_add(self->parked, p);
+		/* 0.74: a train car's room waits for its car (craft_railway_load) */
+		if (spec->car_room != CRAFT_CAR_ROOM_NONE)
+		{
+			g_autoptr(CraftVehicle) room = unpark(self, p);
+
+			if (p->uid == 0 || room == NULL || !craft_car_rooms_adopt(self, room))
+				g_message("librecraft: vehicles.yaml: a %s with no id of its own; dropped", spec->name);
+			parked_free(p);
+		}
+		else if (self->parked->len < MAX_PARKED)
+			g_ptr_array_add(self->parked, p);
+		else
+			parked_free(p);
 	}
 	return TRUE;
 }

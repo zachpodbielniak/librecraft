@@ -28,7 +28,7 @@
 #define DRAW_RANGE      (320.0)
 #define RAIL_LIFT       (0.26)    /* the rail head above the ballast's top: where wheels run */
 #define SLEEPER_STEP    (0.62)
-#define WIRE_HEIGHT     (5.4)     /* the contact wire over the rails */
+#define WIRE_HEIGHT     (5.7)     /* the contact wire over the rails */
 #define MAX_SEGS        (65536u)
 #define MAX_KINDS       (64u)
 #define MAX_TRAINS      (1024u)   /* the server's RAIL_MAX_TRAINS */
@@ -626,6 +626,33 @@ car_now(
 	*yaw = lerp_angle(c->prev_yaw, c->yaw, f);
 }
 
+/**
+ * craft_client_trains_car_pose: (skip)
+ * @self: a client
+ * @train: a train
+ * @car: which car of it
+ * @pos: (out caller-allocates) (array fixed-size=3): its middle at the rail
+ *   head, where it is drawn now
+ * @yaw: (out): its heading, degrees
+ *
+ * Returns: whether the train is known here
+ */
+gboolean
+craft_client_trains_car_pose(
+	CraftClient *self,
+	guint        train,
+	guint        car,
+	gdouble     *pos,
+	gdouble     *yaw
+){
+	ClientTrain *t = (self->trains != NULL) ? g_hash_table_lookup(self->trains, GUINT_TO_POINTER(train)) : NULL;
+
+	if (t == NULL || car >= t->cars->len)
+		return FALSE;
+	car_now(t, car, pos, yaw);
+	return TRUE;
+}
+
 static TrainArt *
 art_for(
 	CraftClient *self,
@@ -857,15 +884,20 @@ craft_client_trains_draw(
 			gdouble yaw;
 			gfloat l;
 			Color tint;
+			gboolean inside = FALSE;
 
 			if (rs == NULL)
+				continue;
+			/* 0.74: from inside a livable car one sees its room */
+			if (rs->room && craft_client_rv_has_car(self, t->id, i, &inside) && inside)
 				continue;
 			car_now(t, i, pos, &yaw);
 			/* a closed cab is not drawn around its own driver */
 			if (t->id == self->train && i == self->train_car && rs->traction != CRAFT_TRACTION_NONE && self->train_seat == 0)
 				continue;
 			l = craft_client_light_at(self, pos[0], pos[1] + 1.5, pos[2], self->model_shader == NULL);
-			tint = (Color){ (guchar)(255 * l), (guchar)(255 * l), (guchar)(255 * l), 255 };
+			tint = (Color){ (guchar)(((rs->paint >> 16) & 0xff) * l), (guchar)(((rs->paint >> 8) & 0xff) * l),
+			                (guchar)((rs->paint & 0xff) * l), 255 };
 			if (art != NULL)
 			{
 				/* the model is long along x: fitted to the car, its front turned to the car's heading */
@@ -955,8 +987,10 @@ craft_client_trains_aim(
 			gdouble tmin = 0.0;
 			gdouble tmax = best;
 			gint a;
+			gboolean inside = FALSE;
 
-			if (rs == NULL)
+			/* 0.74: a livable car's blocks are aimed at instead */
+			if (rs == NULL || (rs->room && craft_client_rv_has_car(self, t->id, i, &inside)))
 				continue;
 			car_now(t, i, pos, &yaw);
 			r = yaw * G_PI / 180.0;

@@ -267,6 +267,9 @@ craft_vehicle_tick(
 	/* 0.60: a camper's battery, water, generator and climate */
 	if (self->camper != NULL)
 		craft_mobile_grid_tick(self, ctx);
+	/* 0.74: a train car's room goes where the railway puts it */
+	if (self->spec->car_room != CRAFT_CAR_ROOM_NONE)
+		return;
 	/* a trailer whose tug is gone (wrecked, parked, in another region)
 	 * comes off the hitch where it stands */
 	if (self->towed_by != 0 && !craft_vehicles_tug_present(ctx, self->towed_by, craft_entity_get_id(entity)))
@@ -315,7 +318,8 @@ craft_vehicle_hurt(
 	CraftVehicle *self = CRAFT_VEHICLE(entity);
 	gdouble health = craft_entity_get_health(entity);
 
-	if (!isfinite(amount) || amount <= 0.0 || craft_entity_is_removed(entity))
+	if (!isfinite(amount) || amount <= 0.0 || craft_entity_is_removed(entity) ||
+	    self->spec->car_room != CRAFT_CAR_ROOM_NONE)   /* 0.74: a train car is not wrecked */
 		return;
 	self->hit_by_player = (attacker != 0);
 	health -= amount;

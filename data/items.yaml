@@ -448,3 +448,10 @@ items:
   - { name: airship, kind: material, stack: 1, color: "#bdc3c7", icon: 397 }
   # contracts (0.64): a trader's parcel for another settlement (docs/gameplay/contracts.org)
   - { name: parcel, kind: material, stack: 1, color: "#b07c48", icon: 398 }
+  # railway cars one lives in (0.74): use one on a track (docs/gameplay/train-cars.org)
+  - { name: living_car, kind: material, stack: 1, color: "#1e5631", icon: 399 }
+  - { name: workshop_car, kind: material, stack: 1, color: "#8e5a3c", icon: 400 }
+  - { name: armoured_car, kind: material, stack: 1, color: "#4a5340", icon: 401 }
+  - { name: greenhouse_car, kind: material, stack: 1, color: "#7fb069", icon: 402 }
+  - { name: generator_car, kind: material, stack: 1, color: "#c0392b", icon: 403 }
+  - { name: deck_car, kind: material, stack: 1, color: "#7b5a3c", icon: 404 }

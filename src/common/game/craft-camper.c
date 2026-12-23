@@ -56,12 +56,31 @@ static const struct
 	{ "camper_door", CRAFT_CAMPER_FIXTURE_DOOR },
 	{ "camper_door_open", CRAFT_CAMPER_FIXTURE_DOOR },
 	{ "camper_seat", CRAFT_CAMPER_FIXTURE_SEAT },
+	/* railway cars (0.74) */
+	{ "car_door", CRAFT_CAMPER_FIXTURE_DOOR },
+	{ "car_door_open", CRAFT_CAMPER_FIXTURE_DOOR },
+	{ "car_armour_door", CRAFT_CAMPER_FIXTURE_DOOR },
+	{ "car_armour_door_open", CRAFT_CAMPER_FIXTURE_DOOR },
+	{ "car_battery_bank", CRAFT_CAMPER_FIXTURE_PANEL },
+	{ "car_planter", CRAFT_CAMPER_FIXTURE_PLANTER },
 };
+
+/* the doors, shut and open */
+static const gchar *const doors[][2] = {
+	{ "camper_door", "camper_door_open" },
+	{ "car_door", "car_door_open" },
+	{ "car_armour_door", "car_armour_door_open" },
+};
+
+/* what faces out of the camper in a layout, not to the aisle, besides doors */
+static const gchar *const outward[] = { "car_wall_steel", "car_wall_red" };
 
 /* the blocks that are the camper itself: never broken, never replaced */
 static const gchar *const shell[] = {
 	"camper_siding", "camper_stripe", "camper_roof", "camper_floor", "camper_window",
 	"camper_wheel", "camper_hitch", "camper_dash",
+	"car_wall_wood", "car_wall_boards", "car_wall_armour", "car_slit", "car_wall_red", "car_wall_steel",
+	"car_roof", "car_floor", "car_deck", "car_glass", "car_doorway",
 };
 
 static void
@@ -176,44 +195,32 @@ load_layout(
 	return l;
 }
 
-/**
- * craft_camper_table_load: (skip)
- * @data_dir: (nullable): where campers.yaml is (the data directory)
- * @registry: the blocks
- * @error: return location for a #GError
- *
- * Returns: (transfer full) (nullable): the layouts (an empty table without
- *   the file), or %NULL when it is malformed
- */
-CraftCamperTable *
-craft_camper_table_load(
-	const gchar            *data_dir,
-	LrgVoxelBlockRegistry  *registry,
-	GError                **error
+/* load_file: a file's layouts into the table; none without the file */
+static gboolean
+load_file(
+	CraftCamperTable *self,
+	const gchar      *data_dir,
+	const gchar      *file,
+	GError          **error
 ){
-	g_autofree gchar *path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), "campers.yaml", NULL);
+	g_autofree gchar *path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), file, NULL);
+	LrgVoxelBlockRegistry *registry = self->registry;
 	g_autoptr(YamlParser) parser = NULL;
 	g_autoptr(GError) local = NULL;
 	g_autoptr(GHashTable) legend = NULL;
-	g_autoptr(CraftCamperTable) self = NULL;
 	YamlNode *root;
 	YamlMapping *top;
 	YamlMapping *lm;
 	YamlMapping *cm;
 	guint i;
 
-	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), NULL);
-
-	self = g_new0(CraftCamperTable, 1);
-	self->registry = g_object_ref(registry);
-	self->layouts = g_ptr_array_new_with_free_func(layout_free);
 	if (!g_file_test(path, G_FILE_TEST_EXISTS))
-		return g_steal_pointer(&self);
+		return TRUE;
 	parser = yaml_parser_new();
 	if (!yaml_parser_load_from_file(parser, path, &local))
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
-		return NULL;
+		return FALSE;
 	}
 	root = yaml_parser_get_root(parser);
 	top = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(root) : NULL;
@@ -222,7 +229,7 @@ craft_camper_table_load(
 	if (lm == NULL || cm == NULL)
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: needs legend: and campers:", path);
-		return NULL;
+		return FALSE;
 	}
 
 	/* the legend: one character, one block the registry knows */
@@ -237,13 +244,13 @@ craft_camper_table_load(
 		{
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: legend %s: one character for a known block", path,
 			            key != NULL ? key : "?");
-			return NULL;
+			return FALSE;
 		}
 		g_hash_table_insert(legend, GINT_TO_POINTER((gint)(guchar)key[0]), GUINT_TO_POINTER((guint)id));
 	}
 
 	/* the layouts */
-	for (i = 0; i < yaml_mapping_get_size(cm) && i < MAX_LAYOUTS; i++)
+	for (i = 0; i < yaml_mapping_get_size(cm) && self->layouts->len < MAX_LAYOUTS; i++)
 	{
 		const gchar *name = yaml_mapping_get_key(cm, i);
 		YamlMapping *m = yaml_mapping_get_mapping_member(cm, name);
@@ -252,13 +259,42 @@ craft_camper_table_load(
 		if (m == NULL)
 		{
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: camper %s is no mapping", path, name);
-			return NULL;
+			return FALSE;
 		}
 		l = load_layout(self, path, name, m, legend, error);
 		if (l == NULL)
-			return NULL;
+			return FALSE;
 		g_ptr_array_add(self->layouts, l);
 	}
+	return TRUE;
+}
+
+/**
+ * craft_camper_table_load: (skip)
+ * @data_dir: (nullable): where campers.yaml and car-rooms.yaml are (the
+ *   data directory)
+ * @registry: the blocks
+ * @error: return location for a #GError
+ *
+ * Returns: (transfer full) (nullable): the layouts of campers and of
+ *   railway cars (none of a file that is not there), or %NULL when one is
+ *   malformed
+ */
+CraftCamperTable *
+craft_camper_table_load(
+	const gchar            *data_dir,
+	LrgVoxelBlockRegistry  *registry,
+	GError                **error
+){
+	g_autoptr(CraftCamperTable) self = NULL;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), NULL);
+
+	self = g_new0(CraftCamperTable, 1);
+	self->registry = g_object_ref(registry);
+	self->layouts = g_ptr_array_new_with_free_func(layout_free);
+	if (!load_file(self, data_dir, "campers.yaml", error) || !load_file(self, data_dir, "car-rooms.yaml", error))
+		return NULL;
 	return g_steal_pointer(&self);
 }
 
@@ -351,6 +387,21 @@ facing_toward(
 	return 0;
 }
 
+/* faces_out: a door, or a wall painted on its outside */
+static gboolean
+faces_out(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+){
+	const gchar *name = lrg_voxel_block_registry_get_name(registry, id);
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(outward); i++)
+		if (g_strcmp0(name, outward[i]) == 0)
+			return TRUE;
+	return craft_camper_door_of(registry, id, NULL, NULL);
+}
+
 /**
  * craft_camper_table_build: (skip)
  * @self: a table
@@ -371,7 +422,6 @@ craft_camper_table_build(
 	Layout *l;
 	LrgVoxelGrid *grid;
 	LrgVoxelWorld *w;
-	guint16 door;
 	guint x;
 	guint y;
 	guint z;
@@ -384,7 +434,6 @@ craft_camper_table_build(
 	grid = lrg_voxel_grid_new(self->registry, l->size[0], l->size[1], l->size[2], 1.0f);
 	if (grid == NULL)
 		return NULL;
-	door = lrg_voxel_block_registry_lookup(self->registry, "camper_door");
 	w = lrg_voxel_grid_get_world(grid);
 	lrg_voxel_world_begin_batch(w);
 	for (y = 0; y < l->size[1]; y++)
@@ -397,7 +446,7 @@ craft_camper_table_build(
 				if (id == LRG_VOXEL_AIR)
 					continue;
 				if (lrg_voxel_block_registry_facing_of(self->registry, id, (guint16)(1u << FACING_SHIFT)) != 0)
-					state = (guint16)(facing_toward(l, x, y, z, id == door) << FACING_SHIFT);
+					state = (guint16)(facing_toward(l, x, y, z, faces_out(self->registry, id)) << FACING_SHIFT);
 				lrg_voxel_grid_set_voxel(grid, (gint)x, (gint)y, (gint)z, id, state);
 			}
 	lrg_voxel_world_end_batch(w);
@@ -426,6 +475,41 @@ craft_camper_fixture_of(
 		if (g_strcmp0(fixtures[i].block, name) == 0)
 			return fixtures[i].fixture;
 	return CRAFT_CAMPER_FIXTURE_NONE;
+}
+
+/**
+ * craft_camper_door_of: (skip)
+ * @registry: the blocks
+ * @id: a block
+ * @out_shut: (out) (optional): that door shut
+ * @out_open: (out) (optional): that door open
+ *
+ * Returns: whether the block is a camper's or a railway car's door
+ */
+gboolean
+craft_camper_door_of(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id,
+	guint16               *out_shut,
+	guint16               *out_open
+){
+	const gchar *name;
+	guint i;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), FALSE);
+
+	name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(registry, id) : NULL;
+	for (i = 0; name != NULL && i < G_N_ELEMENTS(doors); i++)
+	{
+		if (g_strcmp0(name, doors[i][0]) != 0 && g_strcmp0(name, doors[i][1]) != 0)
+			continue;
+		if (out_shut != NULL)
+			*out_shut = lrg_voxel_block_registry_lookup(registry, doors[i][0]);
+		if (out_open != NULL)
+			*out_open = lrg_voxel_block_registry_lookup(registry, doors[i][1]);
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /**

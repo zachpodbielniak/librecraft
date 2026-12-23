@@ -56,7 +56,7 @@ static GOptionEntry entries[] = {
 	  "Send LINE to chat once joined (a /command or a message; /sleep SECONDS waits before the next); repeatable", "LINE" },
 	{ "screenshot", 0, 0, G_OPTION_ARG_FILENAME, &opt_screenshot,
 	  "Play --frames frames, save a PNG to FILE and quit", "FILE" },
-	{ "frames", 0, 0, G_OPTION_ARG_INT, &opt_frames, "Frames to play before --screenshot (default 240)", "N" },
+	{ "frames", 0, 0, G_OPTION_ARG_INT, &opt_frames, "Frames to play before --screenshot, after the last --exec line (default 240)", "N" },
 	{ "sequence", 0, 0, G_OPTION_ARG_INT, &opt_sequence,
 	  "With --screenshot: write N frames as PATH-000.png, PATH-001.png, ... (for animations)", "N" },
 	{ "sequence-step", 0, 0, G_OPTION_ARG_INT, &opt_sequence_step, "Frames between --sequence frames (default 4)", "K" },

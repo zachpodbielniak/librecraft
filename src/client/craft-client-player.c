@@ -794,6 +794,42 @@ rv_interact(
 	return TRUE;
 }
 
+/*
+ * car_interact:
+ *
+ * The keys on the walls and the floor of a train's livable car (0.74),
+ * which are the car itself: sneaking, an attack picks it up and a use
+ * uncouples behind it; a use takes a seat (the server puts it back on its
+ * rails with a wrench instead).  Building against them, climbing up from
+ * the ground and pouring fuel in are the room's (rv_interact).  Returns
+ * whether the keys were the car's this frame.
+ */
+static gboolean
+car_interact(
+	CraftClient *self
+){
+	const CraftItemDef *held = craft_client_held(self);
+	gboolean sneak = craft_client_key_down(self, CRAFT_KEY_SNEAK);
+	gboolean attack = craft_client_key_pressed(self, CRAFT_KEY_ATTACK);
+	guint train;
+	guint car;
+	gboolean below;
+
+	if ((!attack && !craft_client_key_pressed(self, CRAFT_KEY_USE)) ||
+	    !craft_client_rv_car(self, self->rv_target_id, &train, &car, &below) ||
+	    !craft_camper_is_shell(self->registry, self->rv_target.id))
+		return FALSE;
+	if (attack && !sneak)
+		return FALSE;
+	if (!attack && !sneak && (below || (held != NULL && (held->kind == CRAFT_ITEM_KIND_BLOCK ||
+	                                                     g_str_has_suffix(held->name, "canister") ||
+	                                                     g_str_has_prefix(held->name, "jerry_can")))))
+		return FALSE;
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", train, car,
+	                                                (guchar)(attack ? 2 : sneak ? 1 : 0)));
+	return TRUE;
+}
+
 static void
 interact(
 	CraftClient *self,
@@ -861,7 +897,15 @@ interact(
 		guint tid = 0;
 		guint car = 0;
 
-		if (craft_client_trains_aim(self, eye, dir, self->has_target ? MIN(self->target.distance, 6.0) : 6.0, &tid, &car))
+		gdouble reach = self->has_target ? MIN(self->target.distance, 6.0) : 6.0;
+
+		if (self->rv_has_target)
+		{
+			reach = MIN(reach, self->rv_target.distance);
+			if (car_interact(self))
+				return;
+		}
+		if (craft_client_trains_aim(self, eye, dir, reach, &tid, &car))
 		{
 			guchar how = craft_client_key_pressed(self, CRAFT_KEY_ATTACK) ? 2 : craft_client_key_down(self, CRAFT_KEY_SNEAK) ? 1 : 0;
 

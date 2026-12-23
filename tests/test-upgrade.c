@@ -1747,6 +1747,43 @@ test_real_v37_world_air(void)
 	rm_rf(root);
 }
 
+/* format 38 (0.73) → 39: a train and a camper from before livable cars are
+ * kept, and a room no car has is not */
+static void
+test_real_v38_world_cars(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v38c", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *vpath = g_build_filename(world, "vehicles.yaml", NULL);
+	g_autofree gchar *rpath = g_build_filename(world, "railways.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *vtext = NULL;
+	g_autofree gchar *rtext = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 38\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-23T00:00:00Z\"\nversion: \"0.73.0\"\n");
+	write_file(world, "vehicles.yaml",
+	           "vehicles:\n  - kind: \"teardrop_camper\"\n    pos: [3.5, 65.0, 3.5]\n    yaw: 90.0\n    battery: 600.0\n"
+	           "    owner: \"Hero\"\n    health: 60.0\n    uid: 77\n    cargo:\n      - [0, \"stick\", 3, 0]\n");
+	write_file(world, "railways.yaml", "nodes: []\nsegments: []\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(vpath, &vtext, NULL, NULL));
+	g_assert_nonnull(strstr(vtext, "teardrop_camper"));
+	g_assert_nonnull(strstr(vtext, "stick"));
+	g_assert_true(g_file_get_contents(rpath, &rtext, NULL, NULL));
+	g_assert_nonnull(strstr(rtext, "segments:"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2326,6 +2363,7 @@ main(
 	g_test_add_func("/upgrade/real-v29-world-zombies", test_real_v29_world_zombies);
 	g_test_add_func("/upgrade/real-v36-world-parties", test_real_v36_world_parties);
 	g_test_add_func("/upgrade/real-v37-world-air", test_real_v37_world_air);
+	g_test_add_func("/upgrade/real-v38-world-cars", test_real_v38_world_cars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);
 	g_test_add_func("/upgrade/real-v33-world-contracts", test_real_v33_world_contracts);

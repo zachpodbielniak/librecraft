@@ -468,7 +468,7 @@ craft_rolling_stock_table_load(
 		              : (g_strcmp0(traction, "battery") == 0) ? CRAFT_TRACTION_BATTERY : CRAFT_TRACTION_NONE;
 		read_fuels(m, s);
 		s->length = num(m, "length", 12.0, 4.0, 30.0);
-		s->width = num(m, "width", 3.0, 1.5, 4.0);
+		s->width = num(m, "width", 3.0, 1.5, 5.0);
 		s->height = num(m, "height", 4.0, 1.0, 6.0);
 		s->mass = num(m, "mass", 20.0, 1.0, 500.0);
 		s->power = (s->traction != CRAFT_TRACTION_NONE) ? num(m, "power", 500.0, 10.0, 20000.0) : 0.0;
@@ -484,6 +484,20 @@ craft_rolling_stock_table_load(
 		s->seats = (guint)num(m, "seats", s->traction != CRAFT_TRACTION_NONE ? 1.0 : 0.0, 0.0, 8.0);
 		s->cab = num(m, "cab", 0.35, -0.5, 0.5);
 		s->flip = num(m, "flip", 0.0, 0.0, 1.0) > 0.5;
+		{
+			g_autofree gchar *room = str(m, "room");
+
+			s->room = g_strcmp0(room, "true") == 0;
+		}
+		{
+			g_autofree gchar *paint = str(m, "paint");
+			guint64 rgb = 0xffffff;
+
+			/* "#rrggbb" */
+			if (paint != NULL && paint[0] == '#' && strlen(paint) == 7)
+				g_ascii_string_to_unsigned(paint + 1, 16, 0, 0xffffff, &rgb, NULL);
+			s->paint = (guint32)rgb;
+		}
 		s->sound = str(m, "sound");
 		if (s->sound != NULL && !valid_name(s->sound))
 			g_clear_pointer(&s->sound, g_free);

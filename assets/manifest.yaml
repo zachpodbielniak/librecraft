@@ -1207,8 +1207,21 @@ derived:
              style: "Soaring airship flight theme: wide airy string pads, a gentle flute melody gliding above, soft harp arpeggios and slow timpani swells, calm and majestic, ending on a sustained chord." }
     shipped: data/music/{zombie,haul,road,sky}_{intro,loop}.ogg
 
+  - name: train-car-tiles-0.74
+    tool: create_tiles_pro
+    id: 385c7f36-4562-43f4-9495-3d452025b06a
+    date: 2026-12-23
+    cost: 10 generations
+    shipped: assets/src/blocks/train_cars/tile_*.png (walls, floor, deck, glass, planter, doors, battery bank of the livable railway cars), packed into data/textures/blocks.png by tools/craft-pack-atlas.sh
+
+  - name: train-car-icons-0.74
+    tool: cropped from the game's own screenshots
+    date: 2026-12-23
+    cost: none
+    shipped: assets/src/items/frame_399.png to frame_404.png (living, workshop, armoured, greenhouse, generator and deck car), packed into data/textures/items.png
+
 totals:
-  pixellab: 590 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks)
+  pixellab: 600 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles)
   meshy: 475 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket)
   derived: 0 (104 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

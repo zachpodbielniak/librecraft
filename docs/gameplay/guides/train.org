@@ -1,0 +1,55 @@
+#+title: Living on a train
+#+description: A walkthrough: a first home on rails, from one living car behind a diesel to a train with a garden, a generator and a cabin you built yourself
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T17:30:00-0500
+#+updated: 2026-12-23T17:30:00-0500
+#+version: 0.74.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Living on a train
+
+An RV goes anywhere but holds a room. A train goes where the track goes and holds as many rooms as you can pull. All the numbers are in [[file:../train-cars.org][Train cars you live in]]; track, engines and schedules are in [[file:../trains.org][Trains]].
+
+[[file:../../images/m67-train.png]]
+
+* 1. An engine and a living car
+1. Lay track ([[file:../trains.org::#track][how]]) and set a locomotive down on it. A gasoline railcar will pull a car or two; take a diesel for more.
+2. Research *Living on rails* and craft a *living car* from a passenger coach.
+3. Use it on the track behind the locomotive. They couple.
+4. Use the green side door. It opens, and you are in.
+
+[[file:../../images/m67-living-inside.png]]
+
+* 2. Move in
+1. Use a bed. It is your spawn point from now on, wherever the train goes.
+2. Put your things in a cabinet or the fridge: they all open the same 27 slots.
+3. Cook at the stove, drink at the sink, craft at the workbench.
+4. Read the panel now and then. The stove and the heater/AC run on the battery, and there is no generator yet.
+5. On a server with others, stand in the car and =/camper lock=. =/camper trust NAME= lets a friend in.
+
+* 3. Power for the whole train
+Couple a *generator car* and fill it with diesel (a canister or a jerry can on its wall). Start the generator inside. It charges and waters every livable car of yours in the train, not only its own.
+
+[[file:../../images/m67-generator-inside.png]]
+
+* 4. A garden
+Couple a *greenhouse car*. Use its planters with seeds: wheat, corn, potatoes, cotton. They grow in any season, as long as there is water in the tank, also while you are away. Rain fills the tanks when the train stands.
+
+[[file:../../images/m67-greenhouse-inside.png]]
+
+* 5. Build your own
+A *deck car* is an empty floor, five wide and thirteen long, with four blocks of air above it that are yours. This one has a plank cabin with windows, a bed and a cabinet, and a sandbagged porch in front:
+
+[[file:../../images/m67-deck-cabin.png]]
+
+[[file:../../images/m67-deck-inside.png]]
+
+- Put a car door in the middle of both ends of what you build, or you cannot walk through to the next car.
+- Closed cars take blocks too: there is room in the workshop car for whatever you need.
+- Machines and chests do not work aboard. Keep a workshop at a station for those, or a workbench and cabinets here.
+
+* 6. On the road
+- Give the train a schedule ([[file:../trains.org::#stations][stations]]) and it drives itself. You walk about, open the end doors, and go from car to car.
+- Do not step out of a side door at speed.
+- To leave a car at a siding, sneak and use the car in front of it: everything behind that one uncouples. Its room waits as you left it.
+- To take a car home as an item, empty its cabinets and put back any fitting you removed. What you added comes back to you.

@@ -308,3 +308,21 @@ materials:
   airlock_door_open: { hardness: 5, tool: pickaxe, resistance: 12, drops: [{ item: airlock_door }] }
   camper_door: { hardness: 1, tool: axe, resistance: 6 }
   camper_door_open: { hardness: 1, tool: axe, resistance: 6, drops: [{ item: camper_door }] }
+  # train cars you live in (0.74): the shell stays, the fittings come out
+  car_wall_wood: { hardness: -1, resistance: 1200 }
+  car_wall_boards: { hardness: -1, resistance: 1200 }
+  car_wall_armour: { hardness: -1, resistance: 1200 }
+  car_slit: { hardness: -1, resistance: 1200 }
+  car_wall_red: { hardness: -1, resistance: 1200 }
+  car_wall_steel: { hardness: -1, resistance: 1200 }
+  car_roof: { hardness: -1, resistance: 1200 }
+  car_floor: { hardness: -1, resistance: 1200 }
+  car_deck: { hardness: -1, resistance: 1200 }
+  car_glass: { hardness: -1, resistance: 1200 }
+  car_doorway: { hardness: -1, resistance: 1200 }
+  car_planter: { hardness: 1, tool: axe, resistance: 3 }
+  car_battery_bank: { hardness: 1.5, tool: pickaxe, resistance: 6 }
+  car_door: { hardness: 1, tool: axe, resistance: 6 }
+  car_door_open: { hardness: 1, tool: axe, resistance: 6, drops: [{ item: car_door }] }
+  car_armour_door: { hardness: 3, tool: pickaxe, resistance: 60 }
+  car_armour_door_open: { hardness: 3, tool: pickaxe, resistance: 60, drops: [{ item: car_armour_door }] }

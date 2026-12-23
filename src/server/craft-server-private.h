@@ -438,6 +438,10 @@ void           craft_people_rep_add          (CraftServer       *self,
                                               gint               delta);
 gboolean       craft_human_is_boss           (CraftHuman        *self);
 
+/* ticks a train car's room remembers: a player's client shows the train a
+ * little late, and what they do is meant for the car where they saw it */
+#define CRAFT_CAMPER_PAST (12)
+
 /*
  * CraftCamper (0.60, craft-mobile-grid.c):
  *
@@ -458,7 +462,58 @@ typedef struct
 	gboolean      locked;      /* (0.62) its door, beds, seats and fittings are the owner's and the trusted's */
 	gdouble       pose[4];     /* the grid's pose last tick (x, y, z, yaw): what riders moved by */
 	gboolean      posed;
+	/* a railway car's room (0.74, craft-car-room.c) */
+	gdouble       past[CRAFT_CAMPER_PAST][4]; /* where it was in the last ticks (x, y, z, yaw in degrees) */
+	guint         past_at;     /* the newest of them */
+	guint         past_n;      /* how many are known; 0: not a car */
+	guint64       seen;        /* the railway tick its car was last there */
+	gboolean      in_region;   /* a region has it among its entities */
+	guint         train;       /* its train, and which car of it */
+	guint         car;
+	gdouble       grown;       /* seconds since its planters were looked at */
 } CraftCamper;
+
+/* craft-car-room.c (0.74): the rooms of livable railway cars */
+void           craft_car_rooms_init          (CraftServer       *self);
+void           craft_car_rooms_clear         (CraftServer       *self);
+gboolean       craft_car_rooms_adopt         (CraftServer       *self,
+                                              CraftVehicle      *v);
+void           craft_car_rooms_foreach_aside (CraftServer       *self,
+                                              GFunc              func,
+                                              gpointer           data);
+CraftVehicle  *craft_car_room_find           (CraftTickRegion   *region,
+                                              guint64            uid);
+gboolean       craft_car_room_seats          (CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint64            uid);
+gboolean       craft_car_room_bed            (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gdouble           *out);
+void           craft_car_rooms_global_tick   (CraftServer       *self);
+void           craft_car_room_grow           (CraftServer       *self,
+                                              CraftVehicle      *v,
+                                              gdouble            dt);
+void           craft_car_room_plant          (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftCamper       *c,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean       craft_car_room_harvest        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftCamper       *c,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean       craft_car_room_take           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint64            uid);
+void           craft_mobile_grid_systems     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftVehicle      *v,
+                                              gdouble            dt);
 
 void           craft_camper_free             (CraftCamper       *camper);
 void           craft_mobile_grid_attach      (CraftServer       *self,
@@ -491,6 +546,8 @@ void           craft_mobile_grid_load        (CraftServer       *self,
                                               YamlMapping       *m);
 CraftCamper   *craft_camper_copy             (CraftCamper       *camper);
 gboolean       craft_mobile_grid_may_touch   (CraftVehicle      *v,
+                                              CraftSession      *s);
+gboolean       craft_mobile_grid_owner_may   (CraftVehicle      *v,
                                               CraftSession      *s);
 gchar         *craft_mobile_grid_command     (CraftServer       *self,
                                               CraftSession      *from,
@@ -650,6 +707,7 @@ struct _CraftServer
 		guint64           forced_until;   /* world time */
 	}                       weather;      /* craft-weather-tick.c */
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
+	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
 	CraftQuests            *quests;         /* (owned) data/quests.yaml: contract templates (0.64) */
 	CraftGuide            *guide;         /* (owned) (nullable) the world mode's guide (0.71) */

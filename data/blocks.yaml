@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 68
+  tiles-y: 70
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -2310,3 +2310,104 @@ blocks:
     collidable: false
     boxes:
       - [0, 0, 0, 2, 16, 16]
+  # ── train cars you live in (0.74): the rooms inside livable rolling stock
+  # (data/car-rooms.yaml, docs/gameplay/train-cars.org); the train_cars sheet
+  - name: car_wall_wood
+    tiles: {all: 545}
+    color: "#b5692f"
+  - name: car_wall_boards
+    tiles: {all: 546}
+    color: "#8f3b33"
+  - name: car_wall_armour
+    tiles: {all: 547}
+    color: "#6f7680"
+    metallic: 0.6
+  - name: car_slit
+    mode: cutout
+    tiles: {all: 547}
+    color: "#6f7680"
+    metallic: 0.6
+    boxes:
+      - [0, 0, 0, 16, 9, 16]
+      - [0, 13, 0, 16, 16, 16]
+  # painted outside, panelled inside: they face out
+  - name: car_wall_red
+    tiles: {front: 549, side: 545, back: 545, top: 545, bottom: 545}
+    color: "#b4303a"
+    facing: horizontal
+    facing-shift: 8
+  - name: car_wall_steel
+    tiles: {front: 544, side: 545, back: 545, top: 545, bottom: 545}
+    color: "#2f6b45"
+    facing: horizontal
+    facing-shift: 8
+  - name: car_roof
+    tiles: {top: 550, side: 550, bottom: 545}
+    color: "#8b9196"
+  - name: car_floor
+    tiles: {top: 551, side: 552, bottom: 552}
+    color: "#9a805a"
+  - name: car_deck
+    tiles: {all: 551}
+    color: "#9a805a"
+    boxes:
+      - [0, 12, 0, 16, 16, 16]
+  - name: car_glass
+    tiles: {all: 553}
+    mode: transparent
+    color: "#cfe8e058"
+    light-opacity: 0
+    roughness: 0.05
+  - name: car_planter
+    tiles: {top: 554, side: 555, bottom: 555}
+    color: "#5a3a22"
+  - name: car_battery_bank
+    tiles: {front: 558, side: 547, back: 547, top: 547, bottom: 547}
+    color: "#5f6a75"
+    facing: horizontal
+    facing-shift: 8
+  - name: car_door
+    mode: cutout
+    tiles: {all: 556}
+    color: "#2f7a4c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 13, 16, 16, 16]
+  - name: car_door_open
+    mode: cutout
+    tiles: {all: 556}
+    color: "#2f7a4c"
+    facing: horizontal
+    facing-shift: 8
+    collidable: false
+    boxes:
+      - [0, 0, 0, 3, 16, 16]
+  - name: car_armour_door
+    mode: cutout
+    tiles: {all: 557}
+    color: "#6f7680"
+    metallic: 0.6
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 13, 16, 16, 16]
+  - name: car_armour_door_open
+    mode: cutout
+    tiles: {all: 557}
+    color: "#6f7680"
+    metallic: 0.6
+    facing: horizontal
+    facing-shift: 8
+    collidable: false
+    boxes:
+      - [0, 0, 0, 3, 16, 16]
+  # what a side door left open looks like from outside: the dark of the car
+  - name: car_doorway
+    mode: cutout
+    tiles: {all: 559}
+    color: "#2a2a30"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 14, 16, 16, 15]

@@ -91,6 +91,8 @@ A locomotive pulls with its throttle's share of the lesser of its tractive effor
 | Passenger coach | six riders |
 | Caboose | two riders |
 
+Six more have rooms one lives in, five blocks wide: see [[file:train-cars.org][Train cars you live in]] (0.74).
+
 Cargo goes on and off at stations (below), from and into the chests and tanks beside them.  Use a cargo car to see what it carries.  Cargo weighs: a full train is slower to start and stop.
 
 * Setting trains down, coupling
@@ -98,7 +100,7 @@ Cargo goes on and off at stations (below), from and into the chests and tanks be
 :CUSTOM_ID: coupling
 :END:
 - *Use* a locomotive or car with it in hand on the track: it goes down facing away from you.  Set down against another train, it couples to it.  Cars set down one after another behind a locomotive make a train.
-- Trains meeting slowly (closing at under 3 blocks a second) couple; harder, they stop dead; at 10 blocks a second or more they leave the track.
+- Trains meeting slowly (closing at under 3 blocks a second) couple, when they have one owner (0.74; two owners' trains stop against each other); harder, they stop dead; at 10 blocks a second or more they leave the track.
 - *Sneak and use* a car to uncouple everything behind it.
 - *Hit* a car at either end of a train to pick it up (its owner, empty, standing).
 - A player standing in a moving train's way is hurt by its speed and thrown aside.

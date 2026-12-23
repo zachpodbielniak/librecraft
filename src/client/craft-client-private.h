@@ -565,6 +565,7 @@ struct _CraftClient
 	/* scripted screenshots (--screenshot) */
 	gchar                  *shot_path;
 	guint                   shot_settle;
+	guint                   shot_from;       /* frames played when the last --exec line went (0.74) */
 	guint                   shot_count;     /* --sequence: frames to write (0, 1: one) */
 	guint                   shot_step;      /* frames between them */
 	guint                   shot_index;     /* written so far */
@@ -707,6 +708,16 @@ void     craft_client_rv_draw             (CraftClient     *self,
                                            gboolean         transparent);
 gboolean craft_client_rv_is_camper        (CraftClient     *self,
                                            guint            id);
+gboolean craft_client_rv_indoors          (CraftClient     *self);
+gboolean craft_client_rv_car              (CraftClient     *self,
+                                           guint            id,
+                                           guint           *train,
+                                           guint           *car,
+                                           gboolean        *below);
+gboolean craft_client_rv_has_car          (CraftClient     *self,
+                                           guint            train,
+                                           guint            car,
+                                           gboolean        *inside);
 gchar   *craft_client_rv_hud              (CraftClient     *self);
 gboolean craft_client_rv_nearest_climate  (CraftClient     *self,
                                            gdouble          range,
@@ -967,6 +978,11 @@ gboolean craft_client_trains_aim        (CraftClient *self,
                                          gdouble      reach,
                                          guint       *train,
                                          guint       *car);
+gboolean craft_client_trains_car_pose   (CraftClient *self,
+                                         guint        train,
+                                         guint        car,
+                                         gdouble     *pos,
+                                         gdouble     *yaw);
 gchar   *craft_client_trains_hud        (CraftClient *self);
 
 void     craft_client_radiation_frame   (CraftClient *self,

@@ -1,0 +1,170 @@
+#+title: Train cars you live in
+#+description: The six livable railway cars (0.74): living, workshop, armoured, greenhouse, generator and deck car; what each is made with, building in them, power and water shared along a train, planters, walking between cars, locks, coupling and picking up; the data (rolling-stock.yaml, vehicles.yaml, car-rooms.yaml) and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T17:30:00-0500
+#+updated: 2026-12-23T17:30:00-0500
+#+version: 0.74.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Train cars you live in
+
+A livable car is a railway car with a room in it. You walk in, close the door and are at home: a bed that is your spawn point, a kitchen, a workbench, a garden, or an empty deck to build a house on. The train can run at full speed meanwhile: you walk about inside, cook, dig and build, and go from car to car through the doors at their ends.
+
+They run on the ordinary [[file:trains.org][railway]], behind any locomotive, mixed with freight cars. Unlike those they are five blocks wide, so that there is a room three wide inside. The walkthrough: [[file:guides/train.org][Living on a train]].
+
+[[file:../images/m67-train.png]]
+
+* The six
+:PROPERTIES:
+:CUSTOM_ID: cars
+:END:
+| Car | Inside (w × h × l) | Comes with | Battery | Water | Cargo | Mass |
+|-----+--------------------+------------+---------+-------+-------+------|
+| Living car | 3 × 3 × 14 | four beds, stove, sink, fridge, cabinets, workbench, heater/AC, panel | 6 000 Wh | 200 L | 27 | 42 t |
+| Workshop car | 3 × 3 × 11 | two workbenches, cabinets, a battery bank, panel; most of it free | 6 000 Wh | 20 L | 27 | 28 t |
+| Armoured car | 3 × 3 × 11 | plate walls with slits to shoot through, armoured doors, two beds, cabinets, panel | 6 000 Wh | 20 L | 27 | 60 t |
+| Greenhouse car | 3 × 3 × 11 | eighteen planters under glass, a water tank, panel | 3 000 Wh | 400 L | 27 | 30 t |
+| Generator car | 3 × 3 × 8 | a diesel generator with an 80 L tank, battery banks, water tanks, heater/AC, cabinet, panel | 60 000 Wh | 400 L | 27 | 34 t |
+| Deck car | 5 × 4 × 13 | nothing: a deck | 1 000 Wh | none | none | 18 t |
+
+- Every car has a door in the middle of both ends and, except the deck car, one on each side.
+- All go 28 blocks a second at most and have two seats for riding along.
+- New cars come with a half full battery, a quarter of their water and no fuel.
+
+| | |
+|-+-|
+| [[file:../images/m67-living.png]] | [[file:../images/m67-workshop.png]] |
+| [[file:../images/m67-armoured.png]] | [[file:../images/m67-greenhouse.png]] |
+| [[file:../images/m67-generator.png]] | [[file:../images/m67-deck.png]] |
+
+* Getting one
+:PROPERTIES:
+:CUSTOM_ID: getting
+:END:
+Research *Living on rails* (after Railways and Electricity: 16 steel ingots and 8 glass panes as samples), then:
+
+| Item | From |
+|------+------|
+| living car | a passenger coach, 3 wool, a furnace, a chest, 2 glass panes, a water bottle |
+| workshop car | a boxcar, 2 chests, a crafting table, 4 steel ingots |
+| armoured car | a boxcar, 7 steel blocks, a chest |
+| greenhouse car | a flatcar, 3 glass, 2 dirt, 3 steel ingots |
+| generator car | a caboose, 2 lead-acid batteries, a small generator, 2 steel ingots, a tank |
+| deck car | a flatcar, 5 planks, 3 steel ingots |
+| 2 planters | 4 planks, a dirt, an iron ingot |
+| battery bank | 2 lead-acid batteries, 4 iron ingots |
+| car door | 5 iron ingots, a glass pane |
+| armoured car door | 6 steel ingots |
+
+Set a car down on track like any other. Against a train of yours it couples.
+
+* Getting in
+:PROPERTIES:
+:CUSTOM_ID: getting-in
+:END:
+- *From the ground*: use a side door. It opens and you are inside; the floor is higher than you can step. A deck car takes you up from any side of its deck.
+- *From car to car*: open the end doors and walk through. The ends of two coupled cars meet.
+- *Out*: open a side door and walk out. At speed the fall hurts as any other.
+- *Sit*: use the outside of a car (not a door) to take one of its seats.
+
+While you are in a car you see its room; from outside you see the car's model with its doors. The armoured, greenhouse and deck cars are drawn from their blocks from both sides, so what you change shows from outside.
+
+* Fittings
+:PROPERTIES:
+:CUSTOM_ID: fittings
+:END:
+Beds, stove, sink, cabinets, workbench, panel, generator and heater/AC are those of a camper and are used the same way: see [[file:campers.org::#inside][Campers: inside]]. Three things differ.
+
+- *A bed's spawn point follows the train anywhere*, also where nobody is and the world is not loaded. A camper's does so only near you.
+- *Power and water are shared.* Cables and hoses run through the couplings: once a second the batteries and the water tanks of a train's livable cars (those with the same owner) are levelled, each to the same share of what it holds. One generator car runs the whole train.
+- *Battery banks and planters* can be built in anywhere. A battery bank is a panel to read the charge on; it does not add to what the car holds.
+
+** Planters
+:PROPERTIES:
+:CUSTOM_ID: planters
+:END:
+[[file:../images/m67-greenhouse-inside.png]]
+
+- Use a planter with seeds in hand to plant. Dig the crop to take it: ripe it gives what it gives on a farm, unripe its seed back. Crops that bear again stay.
+- A crop grows as fast as on wet farmland in its best season, day and night and in winter. Each stage drinks 50 mB from the car's tank; with the tank dry nothing grows.
+- It grows wherever the train is, with or without you there.
+- Any car can have planters, and a planter needs a free cell above it.
+
+* Building
+:PROPERTIES:
+:CUSTOM_ID: building
+:END:
+[[file:../images/m67-deck-cabin.png]]
+
+The owner, and who they trust, place and dig blocks in a car as anywhere, parked or moving.
+
+- *The shell stays*: walls, floor, windows and roof cannot be dug. Doors and fittings can.
+- *A deck car has no walls*: all 5 × 4 × 13 blocks over its deck are yours. A cabin, a gun nest, a stack of planters.
+- *What does not work in a car* is refused: machines, chests, computers, pipes, cables, conveyors, rails, liquids, saplings, farmland and explosives, which need the world's blocks around them. Use cabinets, the stove, the sink and planters.
+- *Nothing sticks out*: a car's room is five wide and six high at most, which clears tunnels, stations and overhead lines.
+- A door is two blocks high and is placed by its lower half.
+
+* Whose it is
+:PROPERTIES:
+:CUSTOM_ID: owner
+:END:
+A car belongs to who set it down. =/camper= (in the car, or within eight blocks) works on cars too: =lock=, =unlock=, =trust NAME=, =untrust NAME=.
+
+| | Unlocked | Locked |
+|-+----------+--------|
+| walk in, sit, sleep, cook, drink, craft | everyone | owner and trusted |
+| cabinets, generator, heater/AC, draw fuel, build, dig, harvest | owner and trusted | owner and trusted |
+| lock and trust | owner | owner |
+| uncouple, pick up | the train's owner | the train's owner |
+
+- *Trains of two owners do not couple* (0.74): they stop against each other. A train nobody owns becomes the property of who couples to it.
+- The cars of a train nobody owns are an operator's to change.
+
+* Picking one up
+:PROPERTIES:
+:CUSTOM_ID: pick-up
+:END:
+Sneak and attack a car at either end of a standing train. It must have
+- nobody in it or on its seats,
+- empty cabinets,
+- everything it was made with. A stove you took out goes back in first, or it comes out of the next car for nothing.
+
+What you built in it besides comes back to your inventory, or to the ground at your feet when that is full. The battery's charge, water and fuel are lost.
+
+* When things go wrong
+:PROPERTIES:
+:CUSTOM_ID: trouble
+:END:
+- *Derailed*: the room goes on as it was. Put the train back with a wrench.
+- *Uncoupled with you inside*: you stay in your car, which is now another train.
+- *An operator's =/train remove=* takes the rooms and all in them with it.
+- *A damaged =railways.yaml=*: a room whose train is missing is kept in =vehicles.yaml= and named in the server's log, not thrown away. A car whose room is missing gets a new one.
+
+* The data
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+- *=data/rolling-stock.yaml=*: the car. =room: true= gives it a room; =paint: "#rrggbb"= tints its model. A car with a room is as long as its layout less the coupler's 0.6, so that coupled ends meet.
+- *=data/vehicles.yaml=*: its systems, under the same name, with =car-room: closed= (a car with walls: only its side doors take you in from the ground) or =open= (a deck), =grid:= its layout, =battery=, =water=, =generator=, =tank=, =climate= and =cargo=.
+- *=data/car-rooms.yaml=*: the layouts, written as =campers.yaml='s are ([[file:campers.org::#data][how]]). Layer 0 stays empty for the wheels.
+- The item in =data/items.yaml= has the car's name.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *A car and its room.* The railway runs the car. The room is a =CraftVehicle= of the car's name with a camper's grid and systems, so both use one code (=src/server/craft-mobile-grid.c=). The car names its room by the vehicle's lasting id (=room:= in =railways.yaml=).
+- *Threads* (=src/server/craft-car-room.c=). Rooms change hands only in the global phase, while every region rests: there each is put where its car now is and becomes an entity of the region that owns that ground, which ticks it and answers players. A region that lags delays this by a second at most. Rooms with no region are ticked by the global thread, once a second each, spread over the ticks.
+- *Reach at speed.* A client sees a train a little behind where the server has it. A car remembers its last half second, and a cell within reach at any moment of that is within reach.
+- *The client* (=src/client/craft-client-rv.c=) poses each room at its car, carries the one player in it, and hands them over when they step into the next car's grid. It draws the rooms of the train you are in and the models of all others, with the doors set into them.
+- *Packets*: RV_DIG, RV_PLACE and RV_USE as for campers; a room's entity data says =car: (train, index)=. Protocol 32.
+- *Saving*: world format 39.
+- *Tests*: =tests/test-train-rooms.c=, =/upgrade/real-v38-world-cars=.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Machines, computers and pipes in a car.
+- Turrets on a car's roof, and upgrades to walls and couplings: planned with zombie train survival.
+- A battery bank or a water tank built in does not add capacity.

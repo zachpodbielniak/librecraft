@@ -123,6 +123,7 @@ typedef struct
 	gchar           *fluid;    /* (nullable) what its tank holds */
 	gdouble          fluid_mb;
 	guint            riders[RAIL_MAX_SEATS]; /* session ids, 0: free */
+	guint64         room;       /* a livable car's room, by lasting id; 0: none yet (0.74) */
 } TrainCar;
 
 /* a piece of track a train covers: dir +1 runs start to end going forwards */
@@ -179,6 +180,7 @@ struct _CraftRailway
 	gboolean                 signals_dirty;
 	gboolean                 power_dirty; /* masts or track changed: feeds again */
 	guint64                  ticks;
+	guint64                  room_pass;     /* passes of craft_car_rooms_global_tick (0.74) */
 };
 
 /* craft-railway.c, for craft-train.c */
@@ -214,6 +216,8 @@ void         craft_railway_quoted         (GString        *out,
 void         craft_rail_tell              (CraftSession   *s,
                                            const gchar    *format,
                                            ...) G_GNUC_PRINTF(2, 3);
+
+/* craft-car-room.c (0.74) */
 
 /* craft-train.c, for craft-railway.c */
 void         craft_train_free             (gpointer        data);

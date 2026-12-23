@@ -243,6 +243,12 @@ craft_vehicle_table_load(
 		s->model_over = flag(m, "model-over");
 		s->model_y = num(m, "model-y", 0.0, -10.0, 30.0);
 		s->grid_y = num(m, "grid-y", 0.0, -4.0, 4.0);
+		{
+			g_autofree gchar *room = str(m, "car-room");
+
+			if (s->grid != NULL && room != NULL)
+				s->car_room = (g_strcmp0(room, "open") == 0) ? CRAFT_CAR_ROOM_OPEN : CRAFT_CAR_ROOM_CLOSED;
+		}
 		s->seat_height = num(m, "seat-height", 0.6, 0.0, 4.0);
 		if (s->fuel == NULL || s->fluid == NULL || s->tank == 0)
 		{

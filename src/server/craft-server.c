@@ -3556,6 +3556,12 @@ run_command(
 			CraftVehicle *v = craft_vehicle_new(spec, self->items);
 			CraftVehicleState st;
 
+			if (spec->car_room != CRAFT_CAR_ROOM_NONE)
+			{
+				g_object_unref(v);
+				reply(self, from, "summon: %s goes on a track: /train spawn %s", spec->name, spec->name);
+				return;
+			}
 			memset(&st, 0, sizeof(st));
 			st.pos[0] = (argc >= 5) ? coordinate(argv[2], from->pos[0]) : from->pos[0] + 3.0;
 			st.pos[1] = (argc >= 5) ? coordinate(argv[3], from->pos[1]) : from->pos[1];
@@ -4300,6 +4306,9 @@ global_phase_begin(
 	craft_nature_sleep_check(self);
 	craft_computer_net_deliver(self);
 	regroup(self);
+	/* livable cars' rooms to where their cars went (0.74): here, not after the
+	 * trains move, because a region that lags may still be ticking then */
+	craft_car_rooms_global_tick(self);
 	deliver_chunks(self);
 }
 

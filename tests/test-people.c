@@ -254,8 +254,9 @@ test_reputation(
 	BOT_WAIT(b, bot_chat_contains(b, "Villagers +0 (peaceful)"));
 	commandf(w, "/summon villager_guard %.1f %.1f %.1f", b->spawn[0] + 1.5, b->spawn[1], b->spawn[2]);
 	BOT_WAIT(b, (guard = entity_of(b, "human")) != 0);
-	/* punch it until the villagers turn (4 standing a hit, hostile below -15) */
-	for (i = 0; i < 12 && !bot_chat_contains(b, "Villagers will shoot you"); i++)
+	/* punch it until the villagers turn (4 standing a hit, hostile below -15);
+	 * some punches miss when the machine is busy and it has stepped away */
+	for (i = 0; i < 30 && !bot_chat_contains(b, "Villagers will shoot you"); i++)
 	{
 		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", guard));
 		bot_pump(b, 600);

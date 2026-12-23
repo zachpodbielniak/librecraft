@@ -10,7 +10,7 @@
 
 A camper is a room on wheels. You walk in through its door and walk around inside: sleep, cook, drink, craft, store what you haul. It stays a room while it moves: stand in a travel trailer while the truck pulls it down the highway and you ride along inside it, free to walk to the fridge. The motorhome is driven from its own cab, with the living space behind the seats.
 
-The walkthrough: [[file:guides/rv.org][Living in an RV]].
+The walkthrough: [[file:guides/rv.org][Living in an RV]]. The same rooms on rails: [[file:train-cars.org][Train cars you live in]].
 
 [[file:../images/m53-travel-trailer.png]]
 

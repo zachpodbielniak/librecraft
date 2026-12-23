@@ -77,3 +77,24 @@ vehicles:
       climb: 0, seats: 2, cargo: 18, health: 200, half-width: 2.4, height: 3.8, seat-height: 1.0,
       seat-forward: 2.5, seat-side: 1.0, lift: 5, model-over: true, model-y: 4.2,
       battery: 3000, water: 60000, generator: 0.6, climate: true }
+  # the rooms of livable railway cars (0.74, docs/gameplay/train-cars.org;
+  # layouts in car-rooms.yaml): the railway moves them (car-room: closed for
+  # a car with walls, open for a deck), nobody sets one down by itself
+  - { name: living_car, label: "Living car", mode: land, trailer: true, car-room: closed, grid: living_car, grid-y: -0.6,
+      battery: 6000, water: 200000, climate: true,
+      mass: 20000, cargo: 27, health: 400, half-width: 2.5, height: 4.8 }
+  - { name: workshop_car, label: "Workshop car", mode: land, trailer: true, car-room: closed, grid: workshop_car, grid-y: -0.6,
+      battery: 6000, water: 20000,
+      mass: 20000, cargo: 27, health: 400, half-width: 2.5, height: 4.8 }
+  - { name: armoured_car, label: "Armoured car", mode: land, trailer: true, car-room: closed, grid: armoured_car, grid-y: -0.6,
+      battery: 6000, water: 20000,
+      mass: 20000, cargo: 27, health: 400, half-width: 2.5, height: 4.8 }
+  - { name: greenhouse_car, label: "Greenhouse car", mode: land, trailer: true, car-room: open, grid: greenhouse_car, grid-y: -0.6,
+      battery: 3000, water: 400000,
+      mass: 20000, cargo: 27, health: 400, half-width: 2.5, height: 4.8 }
+  - { name: generator_car, label: "Generator car", mode: land, trailer: true, car-room: closed, grid: generator_car, grid-y: -0.6,
+      fuel: diesel_canister, fluid: diesel, tank: 80000, battery: 60000, water: 400000, generator: 0.8, climate: true,
+      mass: 20000, cargo: 27, health: 400, half-width: 2.5, height: 4.8 }
+  - { name: deck_car, label: "Deck car", mode: land, trailer: true, car-room: open, grid: deck_car, grid-y: -0.6,
+      battery: 1000, water: 0,
+      mass: 20000, cargo: 0, health: 400, half-width: 2.5, height: 4.8 }

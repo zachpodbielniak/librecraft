@@ -3343,6 +3343,14 @@ craft_railway_command(
 
 					if (rs == NULL || rs->seats == 0)
 						continue;
+					/* 0.74: not into a locked car */
+					if (rs->room)
+					{
+						CraftVehicle *room = craft_car_room_find(from->region, car->room);
+
+						if (room == NULL || !craft_mobile_grid_may_touch(room, from))
+							continue;
+					}
 					first = (rs->traction != CRAFT_TRACTION_NONE && !may_run(from, op, tr)) ? 1 : 0;
 					craft_train_car_pose(rail, tr, c, pos, &yaw);
 					d = (pos[0] - from->pos[0]) * (pos[0] - from->pos[0]) + (pos[2] - from->pos[2]) * (pos[2] - from->pos[2]);

@@ -126,8 +126,11 @@ G_BEGIN_DECLS
  * 38. airtight rooms (0.73): a life support unit's block data holds `air`
  *     (how full its room is, 0-1); one without starts full: nothing to
  *     convert
+ * 39. livable train cars (0.74): a car in railways.yaml may say `room:`,
+ *     the lasting id of its interior, which is a record of vehicles.yaml
+ *     like a camper's; no older world has such a car: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (38)
+#define CRAFT_WORLD_FORMAT_VERSION (39)
 
 /**
  * CraftWorldUpgradeContext:

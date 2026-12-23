@@ -29,7 +29,7 @@ railway:
   min-radius: 12          # the tightest curve
   max-grade: 0.04         # 1 in 25
   max-length: 64          # the longest piece the track layer lays at once
-  clearance: 5            # blocks kept clear above the rails
+  clearance: 6            # blocks kept clear above the rails (0.74: cars you live in are 5.4 high)
   curve-accel: 6.0        # a curve's speed limit is sqrt(curve-accel x radius)
   derail: 1.5             # ... and a train leaves the track at this many times it
   rolling: 0.002          # rolling resistance, a share of the weight
@@ -228,3 +228,66 @@ stock:
     mass: 18
     max-speed: 28
     seats: 2
+  # ── cars you live in (0.74): 5 wide, a room inside (car-rooms.yaml), the
+  # other cars' models drawn wider.  The length is the room's less 0.6
+  - name: living_car
+    label: Living car
+    model: passenger_coach.glb
+    length: 15.4
+    width: 5
+    height: 5.4
+    mass: 42
+    max-speed: 28
+    seats: 2
+    room: true
+  - name: workshop_car
+    label: Workshop car
+    model: boxcar.glb
+    length: 12.4
+    width: 5
+    height: 5.4
+    mass: 28
+    max-speed: 28
+    seats: 2
+    paint: "#e8c890"
+    room: true
+  - name: armoured_car
+    label: Armoured car
+    model: flatcar.glb
+    length: 12.4
+    width: 5
+    height: 1.35
+    mass: 60
+    max-speed: 28
+    seats: 2
+    room: true
+  - name: greenhouse_car
+    label: Greenhouse car
+    model: flatcar.glb
+    length: 12.4
+    width: 5
+    height: 1.35
+    mass: 30
+    max-speed: 28
+    seats: 2
+    room: true
+  - name: generator_car
+    label: Generator car
+    model: caboose.glb
+    length: 9.4
+    width: 5
+    height: 5.6
+    mass: 34
+    max-speed: 28
+    seats: 2
+    room: true
+  - name: deck_car
+    label: Deck car
+    model: flatcar.glb
+    length: 12.4
+    width: 5
+    height: 1.35
+    mass: 18
+    max-speed: 28
+    seats: 2
+    room: true

@@ -44,6 +44,12 @@
  *
  * Saves: the grid (its blocks and states, base64) and the systems go into
  * vehicles.yaml with the vehicle (world format 32).
+ *
+ * 0.74: the rooms of livable railway cars are campers too, kept where
+ * their train is by craft-car-room.c.  What differs here: a car at speed
+ * is taken to be anywhere it was in the last half second, a door is used
+ * from the ground to climb in, open cars are built up freely, and planters
+ * grow crops.
  */
 
 #include "librecraft.h"
@@ -126,6 +132,36 @@ pose(
 	                        st.yaw * G_PI / 180.0);
 }
 
+/* pose_past: puts a train car's grid where it was @back ticks ago (0: now);
+ * FALSE when that is not known, or a camper asked for any but now */
+static gboolean
+pose_past(
+	CraftVehicle *v,
+	guint         back
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	const gdouble *p;
+
+	if (back == 0)
+	{
+		pose(v);
+		return TRUE;
+	}
+	if (back >= c->past_n)
+		return FALSE;
+	p = c->past[(c->past_at + CRAFT_CAMPER_PAST - back) % CRAFT_CAMPER_PAST];
+	lrg_voxel_grid_set_pose(c->grid, p[0], p[1] + craft_vehicle_get_spec(v)->grid_y, p[2], p[3] * G_PI / 180.0);
+	return TRUE;
+}
+
+/* what the messages call it */
+static const gchar *
+noun(
+	CraftCamper *c
+){
+	return (c->past_n > 0) ? "car" : "camper";
+}
+
 /* cell_world: the world centre of a grid cell (the camper posed now) */
 static void
 cell_world(
@@ -144,21 +180,31 @@ cell_world(
 static gboolean
 within_reach(
 	CraftSession *s,
-	CraftCamper  *c,
+	CraftVehicle *v,
 	gint          x,
 	gint          y,
 	gint          z
 ){
+	CraftCamper *c = craft_vehicle_get_camper(v);
 	gdouble w[3];
 	gdouble d[3];
+	gboolean near = FALSE;
+	guint back;
 
 	if (!lrg_voxel_grid_contains(c->grid, x, y, z))
 		return FALSE;
-	cell_world(c, x, y, z, w);
-	d[0] = w[0] - s->pos[0];
-	d[1] = w[1] - (s->pos[1] + 1.62);
-	d[2] = w[2] - s->pos[2];
-	return d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= REACH * REACH;
+	/* a train car at speed is blocks ahead of where its rider saw it: near
+	 * enough at any moment of the last half second is near enough */
+	for (back = 0; !near && pose_past(v, back); back++)
+	{
+		cell_world(c, x, y, z, w);
+		d[0] = w[0] - s->pos[0];
+		d[1] = w[1] - (s->pos[1] + 1.62);
+		d[2] = w[2] - s->pos[2];
+		near = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= REACH * REACH;
+	}
+	pose(v);
+	return near;
 }
 
 #define MAX_TRUSTED (16)
@@ -171,8 +217,12 @@ trusted(
 ){
 	guint i;
 
-	if (c->owner == NULL || s->op || g_strcmp0(c->owner, s->name) == 0)
+	if (s->op || g_strcmp0(c->owner, s->name) == 0)
 		return TRUE;
+	/* a train car nobody owns is an operator's, as its train is; a camper
+	 * nobody owns (older worlds) is everybody's */
+	if (c->owner == NULL)
+		return c->past_n == 0;
 	for (i = 0; c->trusted != NULL && i < c->trusted->len; i++)
 		if (g_strcmp0(g_ptr_array_index(c->trusted, i), s->name) == 0)
 			return TRUE;
@@ -188,7 +238,7 @@ owner_may(
 ){
 	if (trusted(s, c))
 		return TRUE;
-	sayf(s, "This camper is %s's.", c->owner);
+	sayf(s, "This %s is %s's.", noun(c), c->owner != NULL ? c->owner : "nobody");
 	return FALSE;
 }
 
@@ -201,7 +251,7 @@ lock_lets(
 ){
 	if (!c->locked || trusted(s, c))
 		return TRUE;
-	sayf(s, "%s's camper is locked.", c->owner);
+	sayf(s, "%s's %s is locked.", c->owner != NULL ? c->owner : "Nobody", noun(c));
 	return FALSE;
 }
 
@@ -332,6 +382,9 @@ craft_mobile_grid_describe(
 	                      g_variant_new_from_bytes(G_VARIANT_TYPE_BYTESTRING, bytes, TRUE));
 	g_variant_builder_add(extra, "{sv}", "camper",
 	                      g_variant_new("(ddbb)", c->battery, c->water, c->generator, c->climate));
+	/* 0.74: the train and the car it is the room of */
+	if (c->past_n > 0)
+		g_variant_builder_add(extra, "{sv}", "car", g_variant_new("(uu)", c->train, c->car));
 	c->told_serial = lrg_voxel_grid_get_serial(c->grid);
 	c->told_battery = c->battery;
 }
@@ -339,28 +392,28 @@ craft_mobile_grid_describe(
 /* ── systems ─────────────────────────────────────────────────────────── */
 
 /**
- * craft_mobile_grid_tick: (skip)
- * @v: a camper
- * @ctx: its region's tick
+ * craft_mobile_grid_systems: (skip)
+ * @self: (nullable): the server
+ * @region: (nullable): the region that ticks it; %NULL: none has it (a
+ *   train car far from every player, from the global tick)
+ * @v: a camper or a car's room
+ * @dt: seconds
  *
- * Its pose, battery, generator, climate and rain water; clients are told
- * (ENTITY_DATA) when the interior changed or the battery moved a quarter
- * of a percent.
+ * Its battery, generator, climate, rain water and planters.
  */
 void
-craft_mobile_grid_tick(
+craft_mobile_grid_systems(
+	CraftServer     *self,
+	CraftTickRegion *region,
 	CraftVehicle    *v,
-	CraftEntityTick *ctx
+	gdouble          dt
 ){
 	const CraftVehicleSpec *spec = craft_vehicle_get_spec(v);
 	CraftCamper *c = craft_vehicle_get_camper(v);
-	gdouble dt = craft_entity_tick_get_dt(ctx);
 	gdouble hours = dt / 3600.0;
 	CraftVehicleState st;
 	gboolean moving;
 
-	if (c == NULL)
-		return;
 	craft_vehicle_get_state(v, &st);
 	moving = fabs(st.speed) > 0.2;
 
@@ -375,8 +428,10 @@ craft_mobile_grid_tick(
 			c->battery += GENERATOR_W * hours;
 		}
 	}
-	/* 2. an alternator: the tug's while towed, its own engine while driven */
-	if ((craft_vehicle_get_towed_by(v) != 0 && moving) || craft_vehicle_get_rider(v, 0) != 0)
+	/* 2. an alternator: the tug's while towed, its own engine while driven,
+	 * a train car's on its axles */
+	if ((craft_vehicle_get_towed_by(v) != 0 && moving) || craft_vehicle_get_rider(v, 0) != 0 ||
+	    (c->past_n > 0 && moving))
 		c->battery += CHARGE_W * hours;
 	/* 3. the climate draws until the battery is flat */
 	if (c->climate)
@@ -387,21 +442,65 @@ craft_mobile_grid_tick(
 	}
 	c->battery = CLAMP(c->battery, 0.0, spec->battery);
 	/* 4. rain on a camper standing still runs into its tank */
-	if (!moving && c->water < spec->water && ctx->server != NULL && ctx->region != NULL &&
-	    ctx->region->ticks % 20 == 0)
+	if (!moving && c->water < spec->water && self != NULL && (region == NULL || region->ticks % 20 == 0))
 	{
 		CraftWeather w;
 
-		craft_server_weather_at(ctx->server, (gint)floor(st.pos[0]), (gint)floor(st.pos[2]), &w);
+		craft_server_weather_at(self, (gint)floor(st.pos[0]), (gint)floor(st.pos[2]), &w);
 		if (w.kind == CRAFT_WEATHER_RAIN || w.kind == CRAFT_WEATHER_STORM)
-			c->water = MIN((gdouble)spec->water, c->water + RAIN_MB_PER_SECOND * dt * 20.0);
+			c->water = MIN((gdouble)spec->water, c->water + RAIN_MB_PER_SECOND * dt * (region != NULL ? 20.0 : 1.0));
 	}
+	/* 5. a train car's planters */
+	if (c->past_n > 0 && self != NULL)
+		craft_car_room_grow(self, v, dt);
+}
 
-	/* 5. the grid follows; clients hear of what changed */
+/**
+ * craft_mobile_grid_tick: (skip)
+ * @v: a camper
+ * @ctx: its region's tick
+ *
+ * Its systems and its pose; clients are told (ENTITY_DATA) when the
+ * interior changed or the battery moved a quarter of a percent.
+ */
+void
+craft_mobile_grid_tick(
+	CraftVehicle    *v,
+	CraftEntityTick *ctx
+){
+	const CraftVehicleSpec *spec = craft_vehicle_get_spec(v);
+	CraftCamper *c = craft_vehicle_get_camper(v);
+
+	if (c == NULL)
+		return;
+	craft_mobile_grid_systems(ctx->server, ctx->region, v, craft_entity_tick_get_dt(ctx));
+	/* the grid follows; clients hear of what changed */
 	pose(v);
 	if (lrg_voxel_grid_get_serial(c->grid) != c->told_serial ||
 	    fabs(c->battery - c->told_battery) >= MAX(spec->battery * 0.0025, 1.0))
 		craft_entity_mark_data_changed(CRAFT_ENTITY(v));
+}
+
+/* inside: whether feet at @l (grid space) are in the interior.  A closed
+ * one's is above the floor, under the roof and between the walls (a train
+ * car's to its ends, where one steps over to the next); an open car's is
+ * all of its deck */
+static gboolean
+inside(
+	CraftVehicle  *v,
+	const gdouble *l
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	CraftCarRoom kind = craft_vehicle_get_spec(v)->car_room;
+	gdouble side = (kind == CRAFT_CAR_ROOM_OPEN) ? 0.0 : 0.5;
+	gdouble end = (kind == CRAFT_CAR_ROOM_NONE) ? 0.5 : -0.4;
+	guint sx;
+	guint sy;
+	guint sz;
+
+	lrg_voxel_grid_get_size(c->grid, &sx, &sy, &sz);
+	return l[0] > side && l[0] < sx - side && l[2] > end && l[2] < sz - end && l[1] >= 1.5 &&
+	       l[1] < sy - (kind == CRAFT_CAR_ROOM_OPEN ? 0.0 : 1.0);
 }
 
 /**
@@ -423,19 +522,34 @@ craft_mobile_grid_aboard(
 		CraftEntity *e = g_ptr_array_index(region->entities, i);
 		CraftCamper *c;
 		gdouble l[3];
-		guint sx;
-		guint sy;
-		guint sz;
+		gdouble p[3];
+		gboolean in = FALSE;
+		guint back;
 
 		if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e))
 			continue;
 		c = craft_vehicle_get_camper(CRAFT_VEHICLE(e));
 		if (c == NULL)
 			continue;
-		/* inside its walls: above the floor, under the roof, between the walls */
-		lrg_voxel_grid_to_local(c->grid, feet, l);
-		lrg_voxel_grid_get_size(c->grid, &sx, &sy, &sz);
-		if (l[0] > 0.5 && l[0] < sx - 0.5 && l[2] > 0.5 && l[2] < sz - 0.5 && l[1] >= 1.5 && l[1] < sy - 1.0)
+		craft_entity_get_position(e, p);
+		if (fabs(p[0] - feet[0]) > 48.0 || fabs(p[2] - feet[2]) > 48.0)
+			continue;
+		if (c->past_n == 0)
+		{
+			lrg_voxel_grid_to_local(c->grid, feet, l);
+			in = inside(CRAFT_VEHICLE(e), l);
+		}
+		else
+		{
+			/* a train car: anywhere it was in the last half second */
+			for (back = 0; !in && pose_past(CRAFT_VEHICLE(e), back); back++)
+			{
+				lrg_voxel_grid_to_local(c->grid, feet, l);
+				in = inside(CRAFT_VEHICLE(e), l);
+			}
+			pose(CRAFT_VEHICLE(e));
+		}
+		if (in)
 			return CRAFT_VEHICLE(e);
 	}
 	return NULL;
@@ -462,6 +576,20 @@ craft_mobile_grid_comfort(
 
 	(void)self;
 	*out_sheltered = (c != NULL);
+	/* 0.74: an open car shelters only where something is built overhead */
+	if (c != NULL && craft_vehicle_get_spec(v)->car_room == CRAFT_CAR_ROOM_OPEN)
+	{
+		gdouble l[3];
+		guint sy;
+		gint y;
+
+		lrg_voxel_grid_to_local(c->grid, s->pos, l);
+		lrg_voxel_grid_get_size(c->grid, NULL, &sy, NULL);
+		*out_sheltered = FALSE;
+		for (y = (gint)floor(l[1]) + 2; y < (gint)sy; y++)
+			if (lrg_voxel_grid_get_voxel(c->grid, (gint)floor(l[0]), y, (gint)floor(l[2]), NULL) != LRG_VOXEL_AIR)
+				*out_sheltered = TRUE;
+	}
 	return c != NULL && c->climate;
 }
 
@@ -536,10 +664,10 @@ use_bed(
 	if (is_night(self))
 	{
 		s->sleeping = TRUE;
-		say(s, "You lie down in the camper. Your spawn point goes where it goes.");
+		sayf(s, "You lie down in the %s. Your spawn point goes where it goes.", noun(c));
 	}
 	else
-		say(s, "Spawn point set: it travels with the camper. You can only sleep at night.");
+		sayf(s, "Spawn point set: it travels with the %s. You can only sleep at night.", noun(c));
 }
 
 /* use_stove: cooks one of what is held, on the battery */
@@ -642,7 +770,7 @@ use_panel(
 	{
 		if (!c->generator && craft_vehicle_get_fuel(v) <= 0.0)
 		{
-			say(s, "The generator has no fuel: fill the camper's tank.");
+			sayf(s, "The generator has no fuel: fill the %s's tank.", noun(c));
 			return;
 		}
 		c->generator = !c->generator;
@@ -670,13 +798,16 @@ use_door(
 	gint         y,
 	gint         z
 ){
-	guint16 shut = lrg_voxel_block_registry_lookup(self->registry, "camper_door");
-	guint16 open = lrg_voxel_block_registry_lookup(self->registry, "camper_door_open");
+	guint16 shut = LRG_VOXEL_AIR;
+	guint16 open = LRG_VOXEL_AIR;
 	guint16 state;
 	guint16 id = lrg_voxel_grid_get_voxel(c->grid, x, y, z, &state);
-	guint16 to = (id == shut) ? open : shut;
+	guint16 to;
 	gint dy;
 
+	if (!craft_camper_door_of(self->registry, id, &shut, &open))
+		return FALSE;
+	to = (id == shut) ? open : shut;
 	lrg_voxel_grid_set_voxel(c->grid, x, y, z, to, state);
 	for (dy = -1; dy <= 1; dy += 2)
 	{
@@ -687,6 +818,51 @@ use_door(
 			lrg_voxel_grid_set_voxel(c->grid, x, y + dy, z, to, st2);
 	}
 	return to == open;
+}
+
+/* below_floor: whether the player stands lower than the room's floor (a
+ * train car's is over a block above the ground beside the track) */
+static gboolean
+below_floor(
+	CraftSession *s,
+	CraftVehicle *v
+){
+	gdouble l[3];
+
+	lrg_voxel_grid_to_local(((CraftCamper *)craft_vehicle_get_camper(v))->grid, s->pos, l);
+	return craft_vehicle_get_spec(v)->car_room != CRAFT_CAR_ROOM_NONE && l[1] < 1.6;
+}
+
+/* board: up the steps of a train car: a player on the ground gets to stand
+ * in it, just inside the door (or on the deck's edge) at @x, @z */
+static void
+board(
+	CraftSession *s,
+	CraftVehicle *v,
+	gint          x,
+	gint          z
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	gdouble l[3];
+	guint sx;
+	guint sz;
+
+	lrg_voxel_grid_get_size(c->grid, &sx, NULL, &sz);
+	l[0] = CLAMP(x, 1, (gint)sx - 2) + 0.5;
+	l[1] = 2.02;
+	l[2] = CLAMP(z, 1, (gint)sz - 2) + 0.5;
+	/* something is built there: stay outside */
+	if (lrg_voxel_grid_get_voxel(c->grid, (gint)l[0], 2, (gint)l[2], NULL) != LRG_VOXEL_AIR ||
+	    lrg_voxel_grid_get_voxel(c->grid, (gint)l[0], 3, (gint)l[2], NULL) != LRG_VOXEL_AIR)
+	{
+		say(s, "The way in is blocked.");
+		return;
+	}
+	lrg_voxel_grid_to_world(c->grid, l, s->pos);
+	s->fall_peak = s->pos[1];
+	s->moved = TRUE;
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
+	                                              s->yaw, s->pitch));
 }
 
 static void
@@ -744,14 +920,33 @@ handle_use(
 			break;
 		if (!c->climate && c->battery <= 0.0)
 		{
-			say(s, "The battery is flat: start the generator or tow the camper to charge it.");
+			sayf(s, "The battery is flat: start %s or %s to charge it.", c->past_n > 0 ? "a generator car" : "the generator",
+			     c->past_n > 0 ? "run the train" : "tow the camper");
 			break;
 		}
 		c->climate = !c->climate;
 		say(s, c->climate ? "The heater/AC hums: inside it stays at 20 °C." : "The heater/AC is off.");
 		craft_entity_mark_data_changed(CRAFT_ENTITY(v));
 		break;
+	case CRAFT_CAMPER_FIXTURE_PLANTER:
+		if (owner_may(s, c))
+			craft_car_room_plant(self, s, c, x, y, z);
+		break;
 	case CRAFT_CAMPER_FIXTURE_DOOR:
+		/* 0.74: from the ground beside a train car, a door is the way up into it */
+		if (below_floor(s, v))
+		{
+			guint16 open = LRG_VOXEL_AIR;
+
+			craft_camper_door_of(self->registry, id, NULL, &open);
+			if (id != open)
+			{
+				use_door(self, c, x, y, z);
+				craft_region_sound(self, region, "door_open", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
+			}
+			board(s, v, x, z);
+			break;
+		}
 		/* 0.66: heard by everyone near (the player stands at the door) */
 		craft_region_sound(self, region, use_door(self, c, x, y, z) ? "door_open" : "door_close",
 		                   s->pos[0], s->pos[1] + 1.0, s->pos[2]);
@@ -773,6 +968,11 @@ handle_use(
 		 * operator's); hitching, pouring fuel in and getting in stay open */
 		if (sneak && !owner_may(s, c))
 			break;
+		if (spec->car_room == CRAFT_CAR_ROOM_OPEN && !sneak && below_floor(s, v))
+		{
+			board(s, v, x, z);
+			break;
+		}
 		craft_vehicles_interact(self, region, s, craft_entity_get_id(CRAFT_ENTITY(v)), sneak);
 		break;
 	}
@@ -791,22 +991,32 @@ handle_dig(
 	CraftCamper *c = craft_vehicle_get_camper(v);
 	guint16 state;
 	guint16 id = lrg_voxel_grid_get_voxel(c->grid, x, y, z, &state);
-	guint16 shut = lrg_voxel_block_registry_lookup(self->registry, "camper_door");
-	guint16 open = lrg_voxel_block_registry_lookup(self->registry, "camper_door_open");
+	guint16 shut = LRG_VOXEL_AIR;
+	guint16 open = LRG_VOXEL_AIR;
 	guint16 item;
 
 	if (id == LRG_VOXEL_AIR)
 		return;
 	if (craft_camper_is_shell(self->registry, id))
 	{
-		say(s, "That is part of the camper.");
+		sayf(s, "That is part of the %s.", noun(c));
 		return;
 	}
 	if (!owner_may(s, c))
 		return;
+	/* 0.74: a crop is harvested; a planter's goes with it */
+	if (c->past_n > 0)
+	{
+		if (craft_car_room_harvest(self, region, s, c, x, y, z))
+			return;
+		if (craft_camper_fixture_of(self->registry, id) == CRAFT_CAMPER_FIXTURE_PLANTER)
+			while (craft_car_room_harvest(self, region, s, c, x, y + 1, z) &&
+			       lrg_voxel_grid_get_voxel(c->grid, x, y + 1, z, NULL) != LRG_VOXEL_AIR)
+				lrg_voxel_grid_set_voxel(c->grid, x, y + 1, z, LRG_VOXEL_AIR, 0);
+	}
 	lrg_voxel_grid_set_voxel(c->grid, x, y, z, LRG_VOXEL_AIR, 0);
 	/* a door comes out whole (both of its cells, one door) */
-	if (id == shut || id == open)
+	if (craft_camper_door_of(self->registry, id, &shut, &open))
 	{
 		gint dy;
 
@@ -830,6 +1040,34 @@ handle_dig(
 			craft_region_spawn_item(self, region, s->pos, &st, NULL);
 		s->inv_dirty = TRUE;
 	}
+}
+
+/* needs_world: a block that does nothing in a room, or would be lost there:
+ * one with contents or a machine in it, and pipes, wires, rails, liquids
+ * and plants, which work with the world's blocks around them.
+ *
+ * Fix: CWE-664 -- a chest or a machine built into a car would have no block
+ * entity, so what is said to be in it could never be there */
+static gboolean
+needs_world(
+	CraftServer *self,
+	guint16      block
+){
+	static const gchar *const parts[] = { "pipe", "cable", "wire", "rail", "duct", "conveyor", "computer", "monitor",
+	                                      "farmland", "sapling", "tnt", "pump", "switch", "lever", "mast", "signal",
+	                                      "fire", "portal", "pad", NULL };
+	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, block);
+	g_autoptr(CraftBlockEntity) be = NULL;
+	guint i;
+
+	if (name == NULL || lrg_voxel_block_registry_get_render_mode(self->registry, block) == LRG_VOXEL_RENDER_LIQUID ||
+	    (self->crops != NULL && craft_crop_table_for_block(self->crops, block) != NULL))
+		return TRUE;
+	for (i = 0; parts[i] != NULL; i++)
+		if (strstr(name, parts[i]) != NULL)
+			return TRUE;
+	be = craft_block_entity_new_for_block(name, self->items, self->smelting);
+	return be != NULL;
 }
 
 static void
@@ -862,13 +1100,35 @@ handle_place(
 		guint sz;
 
 		lrg_voxel_grid_get_size(c->grid, &sx, &sy, &sz);
-		if (y < 2 || y > (gint)sy - 2 || x < 1 || x > (gint)sx - 2 || z < 1 || z > (gint)sz - 2)
+		if (craft_vehicle_get_spec(v)->car_room == CRAFT_CAR_ROOM_OPEN)
+		{
+			/* 0.74: an open car is built up from its deck, its whole width */
+			if (y < 2)
+				return;
+		}
+		else if (y < 2 || y > (gint)sy - 2 || x < 1 || x > (gint)sx - 2 || z < 1 || z > (gint)sz - 2)
 			return;
+	}
+	/* a wall, a floor or a roof is made with the car, and never comes out again */
+	if (c->past_n > 0 && craft_camper_is_shell(self->registry, block))
+	{
+		say(s, "That is what cars are made of: build with ordinary blocks.");
+		return;
+	}
+	if (c->past_n > 0 && needs_world(self, block))
+	{
+		say(s, "That only works in the ground: a car has its own fittings (cabinets, stove, sink, planters, batteries).");
+		return;
 	}
 	/* the player's heading in the camper decides what a facing block faces */
 	craft_vehicle_get_state(v, &st);
 	state = craft_blocks_placed_state(self->registry, block, s->yaw - st.yaw);
 	lrg_voxel_grid_set_voxel(c->grid, x, y, z, block, state);
+	/* 0.74: a car's door is two cells high */
+	if (c->past_n > 0 && craft_camper_door_of(self->registry, block, NULL, NULL) &&
+	    lrg_voxel_grid_contains(c->grid, x, y + 1, z) &&
+	    lrg_voxel_grid_get_voxel(c->grid, x, y + 1, z, NULL) == LRG_VOXEL_AIR)
+		lrg_voxel_grid_set_voxel(c->grid, x, y + 1, z, block, state);
 	if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
 		CraftItemStack left = *held;
@@ -927,7 +1187,7 @@ craft_mobile_grid_handle(
 		return TRUE;
 	c = craft_vehicle_get_camper(v);
 	pose(v);
-	if (!within_reach(s, c, x, y, z))
+	if (!within_reach(s, v, x, y, z))
 		return TRUE;
 	if (type == CRAFT_PACKET_RV_DIG)
 		handle_dig(self, region, s, v, x, y, z);
@@ -1091,6 +1351,25 @@ craft_mobile_grid_may_touch(
 	return c == NULL || !c->locked || trusted(s, c);
 }
 
+/**
+ * craft_mobile_grid_owner_may: (skip)
+ * @v: a vehicle
+ * @s: a player
+ *
+ * Returns: whether the player may reach into it (its owner, the players they
+ *   trust and operators; anyone, for a vehicle without an interior); they
+ *   are told when not
+ */
+gboolean
+craft_mobile_grid_owner_may(
+	CraftVehicle *v,
+	CraftSession *s
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+
+	return c == NULL || owner_may(s, c);
+}
+
 /* the camper the player stands in, or the nearest within eight blocks */
 static CraftVehicle *
 camper_near(
@@ -1151,7 +1430,7 @@ craft_mobile_grid_command(
 
 	(void)self;
 	if (c == NULL)
-		return g_strdup("camper: stand in one, or within eight blocks of one");
+		return g_strdup("camper: stand in one (or in a train's car), or within eight blocks of one");
 	spec = craft_vehicle_get_spec(v);
 	if (argc == 0)
 	{

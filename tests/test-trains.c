@@ -323,7 +323,7 @@ test_stock_table(void)
 	guint locos = 0;
 
 	g_assert_no_error(error);
-	g_assert_cmpuint(craft_rolling_stock_table_get_count(table), ==, 14);
+	g_assert_cmpuint(craft_rolling_stock_table_get_count(table), ==, 20);
 	for (i = 0; i < craft_rolling_stock_table_get_count(table); i++)
 	{
 		const CraftRollingStock *rs = craft_rolling_stock_table_get(table, i);

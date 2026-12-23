@@ -852,6 +852,7 @@ craft_region_tick_blocks(
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		gboolean in_it = FALSE;
 
 		/* contracts that changed (0.64), window or none */
 		if (s->contracts_dirty)
@@ -872,11 +873,16 @@ craft_region_tick_blocks(
 				s->container[0] = (gint)floor(vp[0]);
 				s->container[1] = (gint)floor(vp[1]);
 				s->container[2] = (gint)floor(vp[2]);
+				/* 0.74: who stands in a train car at speed is seen blocks behind
+				 * it: in it is near enough */
+				in_it = CRAFT_IS_VEHICLE(v) && craft_vehicle_get_camper(CRAFT_VEHICLE(v)) != NULL &&
+				        craft_mobile_grid_aboard(region, s->pos) == (CraftVehicle *)v;
 			}
 		}
 		if (craft_session_container(region, s) == NULL ||
-		    s->dead || fabs(s->pos[0] - s->container[0] - 0.5) > 8.0 || fabs(s->pos[1] - s->container[1]) > 8.0 ||
-		    fabs(s->pos[2] - s->container[2] - 0.5) > 8.0)
+		    s->dead ||
+		    (!in_it && (fabs(s->pos[0] - s->container[0] - 0.5) > 8.0 || fabs(s->pos[1] - s->container[1]) > 8.0 ||
+		                fabs(s->pos[2] - s->container[2] - 0.5) > 8.0)))
 		{
 			if (s->container_vehicle != 0)
 			{

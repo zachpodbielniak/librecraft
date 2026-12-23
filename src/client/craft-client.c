@@ -2150,6 +2150,7 @@ static void
 draw_world(
 	CraftClient *self
 ){
+	gboolean indoors;
 	gdouble eye[3];
 	gdouble dir[3];
 	gfloat feye[3];
@@ -2233,6 +2234,14 @@ draw_world(
 	craft_client_moon_draw_earth(self);
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_WORLD);
 	lrg_voxel_renderer_draw(self->renderer);
+	/* (0.74) under a camper's or a car's roof the rain goes first, so that
+	 * the walls cover it and it is only seen through the windows */
+	indoors = craft_client_rv_indoors(self);
+	if (indoors)
+	{
+		craft_client_weather_draw(self);
+		rlDrawRenderBatchActive();
+	}
 	/* campers' interiors (0.60), with the world's material */
 	craft_client_rv_draw(self, FALSE);
 	craft_client_rv_draw(self, TRUE);
@@ -2272,7 +2281,8 @@ draw_world(
 	/* spray and rings last: blended over the water, depth not written */
 	craft_client_splash_draw(self);
 	/* rain and snow over everything, then a bolt */
-	craft_client_weather_draw(self);
+	if (!indoors)
+		craft_client_weather_draw(self);
 	CRAFT_PROF_END(self, CRAFT_PROF_WORLD);
 
 	/* the block being dug darkens as it nears breaking */
@@ -2565,9 +2575,15 @@ take_scripted_screenshot(
 	}
 	else if (self->state != CRAFT_CLIENT_PLAYING)
 		return FALSE;
-	else if (self->frames_playing < self->shot_settle ||
+	/* (0.74) the frames count from the last --exec line, however long its /sleeps */
+	else if (self->pending_commands->len > 0)
+	{
+		self->shot_from = self->frames_playing;
+		return FALSE;
+	}
+	else if (self->frames_playing - self->shot_from < self->shot_settle ||
 	    ((!lrg_voxel_lighting_is_idle(self->lighting) || !lrg_voxel_renderer_is_meshing_idle(self->renderer)) &&
-	     self->frames_playing < self->shot_settle * 3))
+	     self->frames_playing - self->shot_from < self->shot_settle * 3))
 		return FALSE;
 	/* --sequence: numbered frames @shot_step apart once settled */
 	if (self->shot_count > 1)

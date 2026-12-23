@@ -1245,6 +1245,20 @@ upgrade_37_to_38(
 	return TRUE;
 }
 
+/* 38 → 39 (0.74): livable train cars name their room in vehicles.yaml; no
+ * older world has one, and a car without gets a new room */
+static gboolean
+upgrade_38_to_39(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1330,4 +1344,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_36_to_37, NULL, NULL);
 	craft_world_upgrader_add_step(self, 37, "airtight rooms: life support keeps its room's air (nothing to convert)",
 	                              upgrade_37_to_38, NULL, NULL);
+	craft_world_upgrader_add_step(self, 38, "train cars one lives in (nothing to convert)",
+	                              upgrade_38_to_39, NULL, NULL);
 }

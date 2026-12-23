@@ -732,9 +732,9 @@ respawn(
 	{
 		gdouble at[3];
 
-		/* (another region's camper is not looked for from this thread: the
+		/* (a train car is found wherever its train went; another region's camper is not looked for from this thread: the
 		 * player wakes where its bed was last) */
-		if (craft_mobile_grid_respawn(self, s->region, s, at))
+		if (craft_mobile_grid_respawn(self, s->region, s, at) || craft_car_room_bed(self, s, at))
 			memcpy(s->spawn, at, sizeof(at));
 		/* Fix: CWE-835 — where the bed was last is only taken with ground under it
 		 * (a camper driven off a cliff, a world edited): else the world's spawn */

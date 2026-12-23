@@ -128,6 +128,8 @@ typedef enum
  *   share of the length (negative: towards the back, a steam engine's cab)
  * @flip: its model faces -x rather than +x
  * @sound: the engine loop the client plays (nullable)
+ * @paint: what its model's colours are multiplied by, 0xRRGGBB (0.74)
+ * @room: one lives in it (0.74): vehicles.yaml has its room by the same name
  *
  * One kind of locomotive or car.
  */
@@ -157,6 +159,8 @@ typedef struct
 	gdouble        cab;
 	gboolean       flip;
 	gchar         *sound;
+	gboolean       room;
+	guint32        paint;
 } CraftRollingStock;
 
 /**

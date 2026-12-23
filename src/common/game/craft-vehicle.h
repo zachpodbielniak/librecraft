@@ -35,6 +35,23 @@ typedef enum
 } CraftVehicleMode;
 
 /**
+ * CraftCarRoom:
+ * @CRAFT_CAR_ROOM_NONE: an ordinary vehicle
+ * @CRAFT_CAR_ROOM_CLOSED: a railway car with walls and a roof: its model
+ *   is the outside, its grid the inside
+ * @CRAFT_CAR_ROOM_OPEN: a railway car with a deck, built on freely
+ *
+ * Whether a kind is the room of a livable railway car (0.74), which the
+ * railway moves and nobody can set down by itself.
+ */
+typedef enum
+{
+	CRAFT_CAR_ROOM_NONE,
+	CRAFT_CAR_ROOM_CLOSED,
+	CRAFT_CAR_ROOM_OPEN
+} CraftCarRoom;
+
+/**
  * CraftVehicleSpec:
  * @name: the vehicle and its item (motorcycle, atv, truck, boat, minecart)
  * @label: what players read
@@ -64,6 +81,7 @@ typedef enum
  *   tower's generator with its lights on)
  * @floodlights: floodlights on its mast (0: none)
  * @mast: the mast's height raised, blocks above its base
+ * @car_room: whether it is the room of a railway car (0.74)
  *
  * One kind of vehicle.
  */
@@ -106,6 +124,7 @@ typedef struct
 	gboolean          model_over;   /* its model is drawn over its grid (the airship's envelope, 0.63) */
 	gdouble           model_y;      /* how high over its base the model sits */
 	gdouble           grid_y;       /* its grid this far over its base (a hull riding low in the water, 0.63) */
+	CraftCarRoom      car_room;     /* the room of a livable train car (0.74): the railway moves it */
 } CraftVehicleSpec;
 
 typedef struct _CraftVehicleTable CraftVehicleTable;

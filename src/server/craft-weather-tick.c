@@ -66,6 +66,9 @@
 #define RAIN_TOP_UP         (125)    /* mB a sample adds to open water */
 #define BARREL_MAX          (4)      /* buckets a rain barrel holds */
 #define MARK                (1)      /* state bit: snow that fell, ice that froze */
+#define STORM_BREAK         (0.15)   /* a fragile top block a storm's wind finds goes this often (0.65) */
+#define FLOOD_SPILL         (0.35)   /* a storm's flooding water spills sideways this often a visit */
+#define FLOOD_POUR          (2)      /* amount (of 8) spilled */
 /* temperatures */
 #define FREEZE_BELOW        (0.15)
 #define THAW_ABOVE          (0.3)
@@ -97,6 +100,16 @@ craft_weather_lookup(
 	self->weather.ice = lrg_voxel_block_registry_lookup(self->registry, "ice");
 	self->weather.grass = lrg_voxel_block_registry_lookup(self->registry, "grass");
 	self->weather.flammable = g_hash_table_new(g_direct_hash, g_direct_equal);
+	/* 0.65: what a storm's wind tears off: leaves, panes of glass, wool, lights on posts */
+	self->weather.fragile = g_hash_table_new(g_direct_hash, g_direct_equal);
+	for (i = 1; i < lrg_voxel_block_registry_get_count(self->registry); i++)
+	{
+		const gchar *n = lrg_voxel_block_registry_get_name(self->registry, (guint16)i);
+
+		if (n != NULL && (g_str_has_suffix(n, "leaves") || g_strcmp0(n, "glass_pane") == 0 || g_strcmp0(n, "wool") == 0 ||
+		                  g_strcmp0(n, "lantern") == 0 || g_strcmp0(n, "torch") == 0))
+			g_hash_table_add(self->weather.fragile, GUINT_TO_POINTER(i));
+	}
 	tags = craft_item_tags_load(self->items, NULL, &error);
 	if (tags == NULL)
 	{
@@ -128,6 +141,7 @@ craft_weather_configure(
 	self->weather.lightning = craft_config_get_boolean(self->config, "server.weather.lightning");
 	self->weather.change_blocks = craft_config_get_boolean(self->config, "server.weather.change_blocks");
 	self->weather.fire_spreads = craft_config_get_boolean(self->config, "server.gameplay.fire_spreads");
+	self->weather.extremes = craft_config_get_boolean(self->config, "server.weather.extremes");
 }
 
 /**
@@ -199,7 +213,22 @@ craft_server_weather_at(
 		if (self->weather.forced_kind == CRAFT_WEATHER_CLEAR)
 			out->intensity = 0.0;
 	}
-	else if (!self->weather.enabled)
+	/* 0.65: the extremes switched off: a blizzard is a storm (of snow), a heat
+	 * wave a clear summer day, at the temperature they would have been */
+	if (!self->weather.extremes && !(self->weather.forced && time < self->weather.forced_until))
+	{
+		if (out->kind == CRAFT_WEATHER_BLIZZARD)
+		{
+			out->temperature = MIN(1.0, out->temperature + 0.25);
+			craft_weather_apply(out, CRAFT_WEATHER_STORM);
+		}
+		else if (out->kind == CRAFT_WEATHER_HEAT_WAVE)
+		{
+			out->temperature = MAX(0.0, out->temperature - 0.3);
+			craft_weather_apply(out, CRAFT_WEATHER_CLEAR);
+		}
+	}
+	if (!self->weather.enabled)
 	{
 		out->intensity = 0.0;
 		craft_weather_apply(out, CRAFT_WEATHER_CLEAR);
@@ -428,6 +457,8 @@ craft_weather_fire_tick(
 	return TRUE;
 }
 
+static gboolean fragile (CraftServer *self, guint16 id);
+
 /* weather_on_block: what the weather does to one surface block */
 static void
 weather_on_block(
@@ -441,7 +472,7 @@ weather_on_block(
 	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	guint16 state = lrg_voxel_world_get_state(region->world, x, y, z);
 	gboolean wet = (w->kind == CRAFT_WEATHER_RAIN || w->kind == CRAFT_WEATHER_STORM) && w->intensity > 0.0;
-	gboolean snowing = w->kind == CRAFT_WEATHER_SNOW && w->intensity > 0.0;
+	gboolean snowing = (w->kind == CRAFT_WEATHER_SNOW || w->kind == CRAFT_WEATHER_BLIZZARD) && w->intensity > 0.0;
 
 	if (id == self->fluid.water)
 	{
@@ -454,6 +485,16 @@ weather_on_block(
 		/* rain tops up open water that is not full */
 		else if (wet && amount < LRG_VOXEL_FLUID_FULL)
 			craft_fluids_pour(self, region, x, y, z, self->fluid.water, MIN(RAIN_TOP_UP, LRG_VOXEL_FLUID_FULL - amount));
+		/* 0.65: thin water (a flood's, a spill's) dries away in the dry and the warm */
+		else if (self->weather.extremes && !wet && w->temperature > 0.45 && amount <= 2 &&
+		         lrg_voxel_fluid_state_get_flow(state) == LRG_VOXEL_FLUID_FLOW_NONE)
+		{
+			if (amount <= 1)
+				set_block(self, region, x, y, z, LRG_VOXEL_AIR, 0);
+			else
+				set_block(self, region, x, y, z, self->fluid.water,
+				          lrg_voxel_fluid_state_new(amount - 1, LRG_VOXEL_FLUID_FLOW_NONE, FALSE));
+		}
 	}
 	else if (id == self->weather.ice && (state & MARK) != 0 && w->temperature >= THAW_ABOVE)
 	{
@@ -469,6 +510,16 @@ weather_on_block(
 		set_block(self, region, x, y, z, id, (guint16)((state & ~7u) | ((state & 7u) + 1)));
 	else if (id == self->weather.fire && wet && g_random_double() < FIRE_RAIN_OUT)
 		put_out(self, region, x, y, z);
+	/* 0.65: a storm's wind tears what is fragile off the top of the world:
+	 * leaves, panes of glass, wool, lanterns and the like (a block of
+	 * them, now and then) */
+	else if (self->weather.extremes && (w->kind == CRAFT_WEATHER_STORM || w->kind == CRAFT_WEATHER_BLIZZARD) &&
+	         w->intensity > 0.6 && fragile(self, id) && g_random_double() < STORM_BREAK)
+		set_block(self, region, x, y, z, LRG_VOXEL_AIR, 0);
+	/* 0.65: floods: a heavy storm's water spills over its banks onto the
+	 * low ground beside it, a little at a time (craft_weather_flood()) */
+	if (self->weather.extremes && id == self->fluid.water && w->kind == CRAFT_WEATHER_STORM && w->intensity > 0.75)
+		craft_weather_flood(self, region, x, y, z);
 }
 
 /* surface: the top block that takes rain in the loaded column (x, z), or
@@ -804,4 +855,54 @@ craft_weather_use_barrel(
 	level = fill ? level + 1 : level - 1;
 	set_block(self, region, x, y, z, self->weather.rain_barrel, (guint16)((state & ~7u) | level));
 	return TRUE;
+}
+
+/* fragile: a block a storm's wind tears off the top of the world */
+static gboolean
+fragile(
+	CraftServer *self,
+	guint16      id
+){
+	return self->weather.fragile != NULL && g_hash_table_contains(self->weather.fragile, GUINT_TO_POINTER((guint)id));
+}
+
+/**
+ * craft_weather_flood: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ * @x: block X of open water in a heavy storm
+ * @y: its Y
+ * @z: its Z
+ *
+ * Floods (0.65): the storm's water spills, a little, into the air beside
+ * it at the same height that has ground under it, now and then: a
+ * river or a pond overflows onto its banks during the storm. The
+ * spilled water is thin, and dries away in the sun afterwards
+ * (weather_on_block).
+ */
+void
+craft_weather_flood(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	static const gint side[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	guint i;
+
+	if (self->fluid.water == LRG_VOXEL_AIR)
+		return;
+	for (i = 0; i < 4; i++)
+	{
+		gint nx = x + side[i][0];
+		gint nz = z + side[i][1];
+
+		if (g_random_double() >= FLOOD_SPILL || !loaded(region, nx, y, nz) || !loaded(region, nx, y - 1, nz))
+			continue;
+		if (lrg_voxel_world_get_voxel(region->world, nx, y, nz) != LRG_VOXEL_AIR ||
+		    !lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(region->world, nx, y - 1, nz)))
+			continue;
+		craft_fluids_pour(self, region, nx, y, nz, self->fluid.water, FLOOD_POUR);
+	}
 }

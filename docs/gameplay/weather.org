@@ -48,6 +48,21 @@ Plan power for winter: solar panels give about half as much, wind turbines more.
 - *Rain tops up* open water that is not full (125 mB a time), so a pond you drained slowly refills: water is finite, and rain is how it comes back.
 - These come a block at a time, at random over the land around players: each column gets a turn every few minutes. =server.weather.change_blocks= turns them off.
 
+** The extremes (0.65)
+:PROPERTIES:
+:CUSTOM_ID: extremes
+:END:
+[[file:../images/m58-blizzard.png]]
+
+| | When | What it does |
+|-+------+--------------|
+| *Blizzard* | a storm where it is freezing (winter in cool places, all year in the frozen ones) | driving snow at its thickest and a dark sky; colder still (a quarter of the way down the scale), so warmth goes fast without shelter, clothes or a fire ([[file:needs.org][Needs]]); nothing grows, and frost kills seedlings and sets tender crops back to the start (hardy crops and greenhouses bear it); snow settles as in any snow |
+| *Heat wave* | a clear summer spell where it is warm, about one in five | the full sun and heat (a third of the way up the scale): thirst comes faster, heatstroke out in the open; crops grow at half speed, and a crop on dry farmland withers a stage now and then (watered farmland or a greenhouse keeps it) |
+| *Storm wind* | storms and blizzards at their height | tears fragile things off the top of the world: leaves, panes of glass, wool, lanterns and torches on top of things (what is under a roof is safe) |
+| *Floods* | heavy storms | the water of ponds and rivers spills onto the ground beside it a little at a time; that thin water dries away in the warm sun afterwards |
+
+A camper's or a building's heater keeps its people warm through a blizzard ([[file:campers.org][Campers]]), and the AC keeps them cool through a heat wave. =server.weather.extremes= (on by default) switches all of this off: a blizzard is then a snowy storm and a heat wave a summer's day.
+
 ** Rain barrels
 A rain barrel (planks around an iron ingot at the bottom: =P P=, =P P=, =PIP=) fills under open sky while it rains: one bucket (1000 mB) a turn, up to four. Use an empty bucket on it to take a bucket of water, a water bucket to pour one in. It is the simplest steady water for a farm or a boiler.
 
@@ -67,6 +82,8 @@ A lightning rod (three copper ingots in a column) takes every strike that would 
 Fire burns on top of a flammable block for a few seconds, then goes out; the block under it usually burns away. While it burns it may catch flammable blocks next to it and next to what it burns (=server.gameplay.fire_spreads=); rain puts it out a third of the time it is checked; at most 128 fires burn in one region at once. Standing in fire burns you, like lava's after-burn.
 
 ** Commands
+=/weather blizzard= and =/weather heat_wave= (0.65) force the extremes like the other kinds.
+
 | Command | Who | Does |
 |-+-+-|
 | =/weather= | anyone | the weather where you stand: kind and strength, season, temperature, sun, wind |

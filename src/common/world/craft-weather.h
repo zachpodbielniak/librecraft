@@ -37,6 +37,10 @@ G_BEGIN_DECLS
  * @CRAFT_WEATHER_RAIN: rain
  * @CRAFT_WEATHER_STORM: heavy rain, wind and lightning
  * @CRAFT_WEATHER_SNOW: snow (rain where it is cold enough)
+ * @CRAFT_WEATHER_BLIZZARD: a winter storm where it is cold: driving snow,
+ *   bitter cold, no growth (0.65)
+ * @CRAFT_WEATHER_HEAT_WAVE: a summer spell of fierce sun and heat that
+ *   withers crops left dry (0.65)
  *
  * The weather of a place.
  */
@@ -45,7 +49,9 @@ typedef enum
 	CRAFT_WEATHER_CLEAR,
 	CRAFT_WEATHER_RAIN,
 	CRAFT_WEATHER_STORM,
-	CRAFT_WEATHER_SNOW
+	CRAFT_WEATHER_SNOW,
+	CRAFT_WEATHER_BLIZZARD,
+	CRAFT_WEATHER_HEAT_WAVE
 } CraftWeatherKind;
 
 /**

@@ -472,6 +472,8 @@ static const CraftConfigOption schema[] = {
 	  "Days in each season (a year is four). Winter is colder (snow where it is cool, water freezing), with a weaker sun for solar panels and stronger wind; crops barely grow." },
 	{ "server.weather.lightning", B, NF, "true", NULL, 0, 0, NULL,
 	  "Storms strike lightning near players: it hurts, can start fires (server.gameplay.fire_spreads) and sends surges through power networks that trip breakers or burn devices. A lightning rod takes strikes nearby." },
+	{ "server.weather.extremes", B, NF, "true", NULL, 0, 0, NULL,
+	  "The extremes (0.65): blizzards in cold storms (bitter cold, crops frozen), heat waves in summer (heat, dry crops wither), storm winds that tear leaves, glass panes and wool off the tops of things, and floods where heavy storms spill water onto low ground. Off, a storm is a storm and summer just summer." },
 	{ "server.weather.change_blocks", B, NF, "true", NULL, 0, 0, NULL,
 	  "Weather changes blocks: snow settles on grass, water freezes in the cold and thaws, rain refills ponds and rain barrels." },
 

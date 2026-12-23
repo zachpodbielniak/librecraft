@@ -109,7 +109,7 @@ count(
 ){
 	guint i;
 
-	memset(out, 0, sizeof(guint) * 4);
+	memset(out, 0, sizeof(guint) * 6);
 	for (i = 0; i < spells; i++)
 	{
 		CraftWeather w;
@@ -126,7 +126,7 @@ static void
 test_shares(
 	void
 ){
-	guint n[4];
+	guint n[6];
 
 	count("plains", 0, 2000, n);
 	g_assert_cmpuint(n[CRAFT_WEATHER_CLEAR], >, 800);
@@ -252,13 +252,72 @@ test_names(
 	CraftWeatherKind k;
 	guint i;
 
-	for (i = 0; i < 4; i++)
+	for (i = 0; i <= (guint)CRAFT_WEATHER_HEAT_WAVE; i++)
 	{
 		g_assert_true(craft_weather_kind_from_string(craft_weather_kind_to_string((CraftWeatherKind)i), &k));
 		g_assert_cmpuint(k, ==, i);
 	}
 	g_assert_false(craft_weather_kind_from_string("hail", &k));
 	g_assert_false(craft_weather_kind_from_string(NULL, &k));
+}
+
+
+/* test_extremes (0.65): a cold storm is a blizzard (colder, no growth, a
+ * fierce wind); a warm summer now and then has a heat wave (hotter, the sun
+ * full, crops slowed); neither comes in a mild spring */
+static void
+test_extremes(
+	void
+){
+	guint64 winter = (guint64)3 * 8 * 24000;
+	guint64 summer = (guint64)1 * 8 * 24000;
+	guint64 t;
+	guint blizzards = 0;
+	guint heat = 0;
+	guint n[6];
+
+	for (t = winter; t < winter + 8 * 24000; t += CRAFT_WEATHER_SPELL / 2)
+	{
+		guint i;
+
+		for (i = 0; i < 40; i++)
+		{
+			CraftWeather w;
+
+			craft_weather_at(11 + i, (gint)(i * 600), 0, t + 1, 8, "taiga", &w);
+			if (w.kind == CRAFT_WEATHER_BLIZZARD)
+			{
+				blizzards++;
+				g_assert_cmpfloat(w.growth, ==, 0.0);
+				g_assert_cmpfloat(w.wind, >, 3.0);
+				g_assert_cmpfloat(w.temperature, <, 0.1);
+			}
+		}
+	}
+	g_assert_cmpuint(blizzards, >, 0);
+	for (t = summer; t < summer + 8 * 24000; t += CRAFT_WEATHER_SPELL / 2)
+	{
+		guint i;
+
+		for (i = 0; i < 40; i++)
+		{
+			CraftWeather w;
+
+			craft_weather_at(11 + i, (gint)(i * 600), 0, t + 1, 8, "plains", &w);
+			g_assert_cmpint(w.kind, !=, CRAFT_WEATHER_BLIZZARD);
+			if (w.kind == CRAFT_WEATHER_HEAT_WAVE)
+			{
+				heat++;
+				g_assert_cmpfloat(w.temperature, >, 0.9);
+				g_assert_cmpfloat(w.growth, <, 0.5);
+			}
+		}
+	}
+	g_assert_cmpuint(heat, >, 0);
+	/* spring forever (season_days huge, as count() uses): none */
+	count("plains", 0, 2000, n);
+	g_assert_cmpuint(n[CRAFT_WEATHER_BLIZZARD], ==, 0);
+	g_assert_cmpuint(n[CRAFT_WEATHER_HEAT_WAVE], ==, 0);
 }
 
 int
@@ -275,5 +334,6 @@ main(
 	g_test_add_func("/weather/effects", test_effects);
 	g_test_add_func("/weather/intensity", test_intensity);
 	g_test_add_func("/weather/names", test_names);
+	g_test_add_func("/weather/extremes", test_extremes);
 	return g_test_run();
 }

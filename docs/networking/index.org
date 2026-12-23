@@ -83,7 +83,7 @@ Bodies are parsed as untrusted data: an unknown type, unknown flags, a corrupt c
 | AUTH_CHALLENGE | server → client | a nonce and the context to sign: the server wants a key ([[file:auth.org][authentication]], protocol 7) |
 | AUTH_KEY | client → server | a public key line, its signature of the challenge, its fingerprint |
 | AUTH_REFUSED | server → client | that key was not accepted: attempts left; the client offers its next key |
-| WEATHER | server → client | the weather where the player stands: kind, season, intensity, temperature, sunlight, wind; once a second when it changed ([[file:../gameplay/weather.org][weather]], protocol 10) |
+| WEATHER | server → client | the weather where the player stands: kind, season, intensity, temperature, sunlight, wind; once a second when it changed ([[file:../gameplay/weather.org][weather]], protocol 10; the kinds blizzard and heat wave since protocol 28) |
 | LIGHTNING | server → client | lightning struck the top of a block, and whether a lightning rod took it: the flash, the bolt, the thunder (protocol 10) |
 | INTERACT | client → server | use an entity: a vehicle (get in, fuel, repair; sneaking: its cargo box) (protocol 11) |
 | VEHICLE_MOVE | client → server | the driver's vehicle got to a position and heading; the largest impact since the last; checked against the vehicle's limits ([[file:../architecture/vehicles.org][vehicles]]) |

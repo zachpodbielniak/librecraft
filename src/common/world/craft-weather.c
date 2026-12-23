@@ -69,14 +69,14 @@ const gchar *
 craft_weather_kind_to_string(
 	CraftWeatherKind kind
 ){
-	static const gchar *const names[] = { "clear", "rain", "storm", "snow" };
+	static const gchar *const names[] = { "clear", "rain", "storm", "snow", "blizzard", "heat_wave" };
 
-	return names[(guint)kind & 3];
+	return ((guint)kind < G_N_ELEMENTS(names)) ? names[(guint)kind] : "clear";
 }
 
 /**
  * craft_weather_kind_from_string:
- * @text: clear, rain, storm or snow
+ * @text: clear, rain, storm, snow, blizzard or heat_wave
  * @out: (out): the weather
  *
  * Returns: whether @text named one
@@ -88,7 +88,7 @@ craft_weather_kind_from_string(
 ){
 	guint i;
 
-	for (i = 0; i < 4; i++)
+	for (i = 0; i <= (guint)CRAFT_WEATHER_HEAT_WAVE; i++)
 	{
 		if (g_strcmp0(text, craft_weather_kind_to_string((CraftWeatherKind)i)) == 0)
 		{
@@ -184,6 +184,17 @@ craft_weather_apply(
 		clouds = 0.3;
 		wind = 1.2;
 		break;
+	/* 0.65: the extremes */
+	case CRAFT_WEATHER_BLIZZARD:
+		clouds = 0.12;
+		wind = 2.8;
+		growth = 0.0;
+		break;
+	case CRAFT_WEATHER_HEAT_WAVE:
+		clouds = 1.0;
+		wind = 0.5;
+		growth = 0.4;
+		break;
 	default:
 		break;
 	}
@@ -235,6 +246,20 @@ craft_weather_at(
 		roll = (roll < 95) ? 0 : roll;   /* a desert stays clear but for a rare storm */
 	if (roll >= season_clear[out->season])
 		kind = (roll >= 85) ? CRAFT_WEATHER_STORM : CRAFT_WEATHER_RAIN;
+	/* 0.65: the extremes. A storm where it is freezing is a blizzard, and
+	 * colder still; a clear summer spell where it is warm is now and then a
+	 * heat wave, and hotter (a second hash, so the rain is as before) */
+	if (kind == CRAFT_WEATHER_STORM && out->temperature < 0.3)
+	{
+		kind = CRAFT_WEATHER_BLIZZARD;
+		out->temperature = MAX(0.0, out->temperature - 0.25);
+	}
+	else if (kind == CRAFT_WEATHER_CLEAR && out->season == CRAFT_SEASON_SUMMER && out->temperature >= 0.5 &&
+	         lrg_voxel_hash3(cx, (gint)(spell & 0x7fffffff), cz, seed ^ 0x4ea7u) % 100 < 22)
+	{
+		kind = CRAFT_WEATHER_HEAT_WAVE;
+		out->temperature = MIN(1.0, out->temperature + 0.3);
+	}
 	/* rises to its height mid-spell and eases off */
 	phase = (gdouble)(time % CRAFT_WEATHER_SPELL) / CRAFT_WEATHER_SPELL;
 	out->intensity = (kind == CRAFT_WEATHER_CLEAR) ? 0.0 : 0.3 + 0.7 * sin(G_PI * phase);

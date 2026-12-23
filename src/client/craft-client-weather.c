@@ -60,6 +60,9 @@ darkness(
 		return 0.6f * (gfloat)MAX(self->weather.intensity, 0.5);
 	case CRAFT_WEATHER_SNOW:
 		return 0.3f * (gfloat)self->weather.intensity;
+	/* 0.65: a blizzard is a white-out */
+	case CRAFT_WEATHER_BLIZZARD:
+		return 0.55f * (gfloat)MAX(self->weather.intensity, 0.6);
 	default:
 		return 0.0f;
 	}
@@ -160,7 +163,7 @@ craft_client_weather_packet(
 
 		g_variant_get(body, "(yydddd)", &kind, &season, &self->weather.intensity, &self->weather.temperature,
 		              &self->weather.sunlight, &self->weather.wind);
-		self->weather.kind = (CraftWeatherKind)MIN(kind, (guchar)CRAFT_WEATHER_SNOW);
+		self->weather.kind = (CraftWeatherKind)MIN(kind, (guchar)CRAFT_WEATHER_HEAT_WAVE);
 		self->weather.season = (CraftSeason)MIN(season, (guchar)CRAFT_SEASON_WINTER);
 		/* a server's numbers are checked like any other input */
 		self->weather.intensity = isfinite(self->weather.intensity) ? CLAMP(self->weather.intensity, 0.0, 1.0) : 0.0;
@@ -365,11 +368,14 @@ craft_client_weather_frame(
 	{
 		if (self->weather.kind == CRAFT_WEATHER_RAIN || self->weather.kind == CRAFT_WEATHER_STORM)
 			kind = LRG_VOXEL_PRECIPITATION_RAIN;
-		else if (self->weather.kind == CRAFT_WEATHER_SNOW)
+		else if (self->weather.kind == CRAFT_WEATHER_SNOW || self->weather.kind == CRAFT_WEATHER_BLIZZARD)
 			kind = LRG_VOXEL_PRECIPITATION_SNOW;
 	}
 	if (self->weather.kind == CRAFT_WEATHER_STORM)
 		intensity = MAX(intensity, 0.6f);
+	/* 0.65: a blizzard's snow at its thickest */
+	if (self->weather.kind == CRAFT_WEATHER_BLIZZARD)
+		intensity = 1.0f;
 	cap = particle_cap(self);
 	if (lrg_voxel_weather_fx_get_max_particles(self->weather_fx) != cap)
 		lrg_voxel_weather_fx_set_max_particles(self->weather_fx, cap);
@@ -406,8 +412,9 @@ craft_client_weather_frame(
 		craft_client_audio_set_weather(self, 0.0f, 0.0f);
 	else
 		craft_client_audio_set_weather(self, (kind == LRG_VOXEL_PRECIPITATION_RAIN) ? intensity * (0.25f + 0.75f * exposure) : 0.0f,
-		                               (self->weather.kind == CRAFT_WEATHER_STORM || kind == LRG_VOXEL_PRECIPITATION_SNOW)
-		                               ? intensity * (0.35f + 0.65f * exposure) * (self->weather.kind == CRAFT_WEATHER_STORM ? 1.0f : 0.5f)
+		                               (self->weather.kind == CRAFT_WEATHER_STORM || self->weather.kind == CRAFT_WEATHER_BLIZZARD ||
+		                                kind == LRG_VOXEL_PRECIPITATION_SNOW)
+		                               ? intensity * (0.35f + 0.65f * exposure) * (self->weather.kind == CRAFT_WEATHER_SNOW ? 0.5f : 1.0f)
 		                               : 0.0f);
 }
 

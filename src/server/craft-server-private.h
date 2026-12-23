@@ -556,6 +556,8 @@ struct _CraftServer
 		gboolean          lightning;
 		gboolean          change_blocks;
 		gboolean          fire_spreads;
+		gboolean          extremes;       /* blizzards, heat waves, storm damage, floods (0.65) */
+		GHashTable       *fragile;        /* (owned) block ids a storm's wind tears off (0.65) */
 		/* an operator's /weather */
 		gboolean          forced;
 		CraftWeatherKind  forced_kind;
@@ -1852,6 +1854,11 @@ void         craft_weather_configure         (CraftServer       *self);
 void         craft_weather_force             (CraftServer       *self,
                                               CraftWeatherKind   kind,
                                               guint              seconds);
+void         craft_weather_flood             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 void         craft_server_weather_at         (CraftServer       *self,
                                               gint               x,
                                               gint               z,

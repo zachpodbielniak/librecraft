@@ -502,6 +502,26 @@ craft_farming_grow(
 	guint16 st = lrg_voxel_world_get_state(region->world, x, y, z);
 	gdouble odds;
 
+	/* 0.65: the extremes. A blizzard's frost kills a seedling and sets a
+	 * tender crop back to the start (a hardy one bears it, a greenhouse
+	 * keeps it); a heat wave withers a crop on dry farmland a stage */
+	if (!force && self->weather.extremes && !under_glass(self, region, x, y, z))
+	{
+		CraftWeather w;
+
+		craft_server_weather_at(self, x, z, &w);
+		if (w.kind == CRAFT_WEATHER_BLIZZARD && w.intensity > 0.3 && crop->cold < 0.5 && g_random_double() < 0.3)
+		{
+			set_block(self, region, x, y, z, (st == 0) ? LRG_VOXEL_AIR : crop->block, 0);
+			return;
+		}
+		if (w.kind == CRAFT_WEATHER_HEAT_WAVE && w.intensity > 0.3 && st > 0 && crop->farmland &&
+		    (lrg_voxel_world_get_state(region->world, x, y - 1, z) & CRAFT_FARMLAND_WET) == 0 && g_random_double() < 0.25)
+		{
+			set_block(self, region, x, y, z, crop->block, (guint16)(st - 1u));
+			return;
+		}
+	}
 	if (st + 1u >= crop->stages)
 		return;
 	if (!force)

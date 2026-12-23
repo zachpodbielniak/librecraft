@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.64.0
+#+version: 0.65.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -358,6 +358,7 @@ Weather and seasons: rain, storms with lightning, snow, and the seasons that shi
 - =server.weather.enabled= (boolean, default =true=) :: Weather changes. Off, the sky stays clear (an operator's /weather still works).
 - =server.weather.season_days= (integer, 1 to 365, default =8=) :: Days in each season (a year is four). Winter is colder (snow where it is cool, water freezing), with a weaker sun for solar panels and stronger wind; crops barely grow.
 - =server.weather.lightning= (boolean, default =true=) :: Storms strike lightning near players: it hurts, can start fires (server.gameplay.fire_spreads) and sends surges through power networks that trip breakers or burn devices. A lightning rod takes strikes nearby.
+- =server.weather.extremes= (boolean, default =true=) :: The extremes (0.65): blizzards in cold storms (bitter cold, crops frozen), heat waves in summer (heat, dry crops wither), storm winds that tear leaves, glass panes and wool off the tops of things, and floods where heavy storms spill water onto low ground. Off, a storm is a storm and summer just summer.
 - =server.weather.change_blocks= (boolean, default =true=) :: Weather changes blocks: snow settles on grass, water freezes in the cold and thaws, rain refills ponds and rain barrels.
 
 ** =server.power=

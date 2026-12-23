@@ -859,6 +859,10 @@ server:
     # true or false. Default: true.
     lightning: true
 
+    # The extremes (0.65): blizzards in cold storms (bitter cold, crops frozen), heat waves in summer (heat, dry crops wither), storm winds that tear leaves, glass panes and wool off the tops of things, and floods where heavy storms spill water onto low ground. Off, a storm is a storm and summer just summer.
+    # true or false. Default: true.
+    extremes: true
+
     # Weather changes blocks: snow settles on grass, water freezes in the cold and thaws, rain refills ponds and rain barrels.
     # true or false. Default: true.
     change_blocks: true

@@ -4837,6 +4837,7 @@ craft_server_finalize(
 	g_clear_pointer(&self->loot, g_hash_table_unref);
 	craft_trade_clear(self);
 	g_clear_pointer(&self->weather.flammable, g_hash_table_unref);
+	g_clear_pointer(&self->weather.fragile, g_hash_table_unref);
 	g_clear_object(&self->mods);
 	g_clear_pointer(&self->commands, g_hash_table_unref);
 	g_clear_object(&self->block_data);

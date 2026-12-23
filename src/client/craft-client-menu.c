@@ -115,6 +115,7 @@ struct _CraftClientMenu
 	SettingsTab      tab;
 	gfloat           settings_scroll;
 	gint             binding;      /* the action waiting for a key, or -1 */
+	gboolean         binding_pad;  /* ... for a gamepad's button instead (0.70) */
 	gboolean         settings_changed;
 
 	/* a line at the bottom: what an action did, or why it failed */
@@ -151,7 +152,8 @@ static void load_world_modes (CraftClient *self);
 static const gchar *const key_labels[CRAFT_N_KEYS] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
 	"Use / place", "Pick block", "Inventory", "Drop item", "Chat", "Command", "Debug overlay", "Screenshot",
-	"Fullscreen", "Reload", "Zoom (scope)", "Tech tree"
+	"Fullscreen", "Reload", "Zoom (scope)", "Tech tree", "Recipe book", "Recipe tracker", "Train: reverse",
+	"Train: horn"
 };
 
 /* ── life cycle ──────────────────────────────────────────────────────── */
@@ -439,6 +441,7 @@ craft_client_menu_open(
 		g_array_append_val(m->stack, m->screen);
 	m->screen = screen;
 	m->esc_block = TRUE;
+	craft_ui_snap();
 	/* a message belongs to the screen it was shown on */
 	g_clear_pointer(&m->notice, g_free);
 	m->returning = FALSE;
@@ -495,6 +498,7 @@ go_back(
 	g_array_set_size(m->stack, m->stack->len - 1);
 	m->screen = prev;
 	m->esc_block = TRUE;
+	craft_ui_snap();
 	m->returning = TRUE;
 	enter_screen(self, prev);
 	m->returning = FALSE;
@@ -596,6 +600,21 @@ text_wrapped(
 	return y - top;
 }
 
+/* says where a widget is, for a gamepad's d-pad (0.70); one in a scrolled
+ * list says so wherever it is, so the d-pad can scroll to it */
+static void
+target(
+	CraftClient *self,
+	Rectangle    r
+){
+	CraftClientMenu *m = self->menu;
+
+	if (m->clip.height < (gfloat)self->height)
+		craft_ui_target_in(r, m->clip);
+	else
+		craft_ui_target(r);
+}
+
 /* whether this frame's click landed in @r (and inside the clip area) */
 static gboolean
 hit(
@@ -646,6 +665,8 @@ button(
 	Color fill = !enabled ? (Color){ 40, 40, 44, 220 } : over ? (Color){ 92, 110, 150, 235 } : (Color){ 64, 66, 74, 235 };
 	Color edge = over ? (Color){ 235, 235, 245, 255 } : (Color){ 18, 18, 22, 255 };
 
+	if (enabled)
+		target(self, r);
 	panel(r, fill, edge, u);
 	/* a lighter top edge gives the button some depth */
 	DrawRectangle((gint)r.x + u, (gint)r.y + u, (gint)r.width - 2 * u, u,
@@ -683,10 +704,12 @@ text_field(
 	const gchar *shown = text->str;
 	gint w;
 
+	target(self, r);
 	if (hit(m, r))
 	{
 		m->focus = id;
 		m->clicked = FALSE;
+		craft_ui_keyboard_show();
 	}
 	panel(r, (Color){ 0, 0, 0, 220 }, focused ? (Color){ 240, 240, 240, 255 } : (Color){ 140, 140, 140, 255 }, u);
 	BeginScissorMode((gint)r.x + u, (gint)r.y, (gint)r.width - 2 * u, (gint)r.height);
@@ -722,14 +745,15 @@ type_into_focus(
 
 	if (m->focus == FIELD_NONE)
 	{
-		while (GetCharPressed() > 0)
+		while (craft_ui_char() > 0)
 			;
 		return;
 	}
 	text = m->fields[m->focus];
+	craft_ui_text(text->str, FALSE);
 	max = m->focus == FIELD_PLAYER_NAME ? MAX_PLAYER_CHARS
 	      : (m->focus == FIELD_SERVER_ADDRESS || m->focus == FIELD_DIRECT) ? MAX_ADDRESS_CHARS : MAX_NAME_CHARS;
-	while ((ch = GetCharPressed()) > 0)
+	while ((ch = craft_ui_char()) > 0)
 	{
 		gchar buf[8];
 		gint n;
@@ -742,7 +766,7 @@ type_into_focus(
 		n = g_unichar_to_utf8((gunichar)ch, buf);
 		g_string_append_len(text, buf, n);
 	}
-	if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && text->len > 0)
+	if ((craft_ui_key_pressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && text->len > 0)
 	{
 		if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))
 		{
@@ -759,7 +783,7 @@ type_into_focus(
 			g_string_truncate(text, last != NULL ? (gsize)(last - text->str) : 0);
 		}
 	}
-	if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) && IsKeyPressed(KEY_V))
+	if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) && craft_ui_key_pressed(KEY_V))
 	{
 		const gchar *clip = GetClipboardText();
 		const gchar *p;
@@ -805,14 +829,21 @@ slider(
 	gint knob_w = 8 * u;
 	g_autofree gchar *fit = text_fit(label_text, 10 * u, (gint)r.width - 8 * u);
 
+	target(self, r);
 	if (hit(m, r))
 	{
 		m->dragging = id;
 		m->clicked = FALSE;
+		/* a pad takes the knob where it is; the d-pad or the stick moves it */
+		if (craft_ui_pad_mode())
+		{
+			m->mouse.x = r.x + (gfloat)(frac * (r.width - knob_w)) + (gfloat)knob_w / 2;
+			craft_ui_warp(m->mouse.x, m->mouse.y);
+		}
 	}
 	if (m->dragging == id)
 	{
-		if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+		if (!craft_ui_down(MOUSE_BUTTON_LEFT))
 			m->dragging = 0;
 		else
 		{
@@ -1017,10 +1048,12 @@ scroll_list(
 	gfloat           scroll,
 	gfloat           content
 ){
-	gfloat wheel = GetMouseWheelMove();
+	gfloat wheel = craft_ui_wheel();
 
 	if (wheel != 0.0f && CheckCollisionPointRec(m->mouse, area))
 		scroll -= wheel * 24.0f * m->u;
+	/* what the d-pad jumped to is brought into view */
+	scroll += craft_ui_take_scroll();
 	return CLAMP(scroll, 0.0f, MAX(0.0f, content - area.height));
 }
 
@@ -1178,16 +1211,16 @@ screen_worlds(
 	m->world_scroll = scroll_list(m, area, m->world_scroll, (gfloat)(n * row_h));
 
 	/* keys: arrows pick, Enter plays, Delete deletes */
-	if (n > 0 && IsKeyPressed(KEY_DOWN))
+	if (n > 0 && craft_ui_key_pressed(KEY_DOWN))
 		m->world_sel = MIN(m->world_sel + 1, n - 1);
-	if (n > 0 && IsKeyPressed(KEY_UP))
+	if (n > 0 && craft_ui_key_pressed(KEY_UP))
 		m->world_sel = MAX(m->world_sel - 1, 0);
-	if (IsKeyPressed(KEY_ENTER) && can_play)
+	if (craft_ui_key_pressed(KEY_ENTER) && can_play)
 	{
 		play_selected(self);
 		return;
 	}
-	if (IsKeyPressed(KEY_DELETE) && can_change)
+	if (craft_ui_key_pressed(KEY_DELETE) && can_change)
 	{
 		craft_client_menu_open(self, CRAFT_MENU_DELETE_WORLD);
 		return;
@@ -1203,6 +1236,7 @@ screen_worlds(
 	{
 		Rectangle r = { area.x, area.y + (gfloat)(i * row_h) - m->world_scroll, area.width, (gfloat)(row_h - 2 * u) };
 
+		target(self, r);
 		if (r.y + r.height < area.y || r.y > area.y + area.height)
 			continue;
 		world_row(self, g_ptr_array_index(m->worlds, i), r, i == m->world_sel);
@@ -1271,7 +1305,7 @@ tab_between(
 ){
 	guint i;
 
-	if (!IsKeyPressed(KEY_TAB) || n == 0)
+	if (!craft_ui_key_pressed(KEY_TAB) || n == 0)
 		return;
 	for (i = 0; i < n; i++)
 		if (ids[i] == m->focus)
@@ -1381,7 +1415,7 @@ screen_new_world(
 
 	y = self->height - 30 * u;
 	if (button(self, row_rect(self, y, MIN(310 * u, self->width - 20 * u), 2, 0), "Create New World", TRUE) ||
-	    IsKeyPressed(KEY_ENTER))
+	    craft_ui_key_pressed(KEY_ENTER))
 	{
 		create_world(self);
 		return;
@@ -1433,7 +1467,7 @@ screen_edit_world(
 	}
 
 	y = self->height - 30 * u;
-	if (button(self, row_rect(self, y, bw, 2, 0), "Save", TRUE) || IsKeyPressed(KEY_ENTER))
+	if (button(self, row_rect(self, y, bw, 2, 0), "Save", TRUE) || craft_ui_key_pressed(KEY_ENTER))
 	{
 		if (!craft_saves_rename(m->saves_dir, w->folder, m->fields[FIELD_RENAME]->str, &error))
 		{
@@ -1524,11 +1558,11 @@ screen_servers(
 	draw_background(self, 150);
 	draw_title_bar(self, "Play Multiplayer");
 	m->server_scroll = scroll_list(m, area, m->server_scroll, (gfloat)(n * row_h));
-	if (n > 0 && IsKeyPressed(KEY_DOWN))
+	if (n > 0 && craft_ui_key_pressed(KEY_DOWN))
 		m->server_sel = MIN(m->server_sel + 1, n - 1);
-	if (n > 0 && IsKeyPressed(KEY_UP))
+	if (n > 0 && craft_ui_key_pressed(KEY_UP))
 		m->server_sel = MAX(m->server_sel - 1, 0);
-	if (IsKeyPressed(KEY_ENTER) && have_sel)
+	if (craft_ui_key_pressed(KEY_ENTER) && have_sel)
 	{
 		join_selected_server(self);
 		return;
@@ -1546,6 +1580,7 @@ screen_servers(
 		g_autofree gchar *name = text_fit(g_ptr_array_index(m->server_names, i), 10 * u, (gint)r.width - 12 * u);
 		g_autofree gchar *addr = text_fit(g_ptr_array_index(m->server_addrs, i), 8 * u, (gint)r.width - 12 * u);
 
+		target(self, r);
 		if (r.y + r.height < area.y || r.y > area.y + area.height)
 			continue;
 		if (i == m->server_sel)
@@ -1671,9 +1706,9 @@ screen_keys(
 	draw_background(self, 150);
 	draw_title_bar(self, "Your Keys");
 	m->key_scroll = scroll_list(m, area, m->key_scroll, (gfloat)(n * row_h));
-	if (n > 0 && IsKeyPressed(KEY_DOWN))
+	if (n > 0 && craft_ui_key_pressed(KEY_DOWN))
 		m->key_sel = MIN(m->key_sel + 1, n - 1);
-	if (n > 0 && IsKeyPressed(KEY_UP))
+	if (n > 0 && craft_ui_key_pressed(KEY_UP))
 		m->key_sel = MAX(m->key_sel - 1, 0);
 
 	DrawRectangleRec(area, (Color){ 0, 0, 0, 90 });
@@ -1695,6 +1730,7 @@ screen_keys(
 		g_autofree gchar *line1 = text_fit(head, 10 * u, (gint)r.width - 12 * u);
 		g_autofree gchar *line2 = text_fit(fp, 8 * u, (gint)r.width - 12 * u);
 
+		target(self, r);
 		if (r.y + r.height < area.y || r.y > area.y + area.height)
 			continue;
 		if (i == m->key_sel)
@@ -1770,7 +1806,7 @@ screen_edit_server(
 	help_line(m, "A hostname alone uses its SRV record; wss://host/path goes through HTTPS", self->width / 2, y);
 
 	y = self->height - 30 * u;
-	if ((button(self, row_rect(self, y, bw, 2, 0), "Done", *addr != '\0') || (IsKeyPressed(KEY_ENTER) && *addr != '\0')))
+	if ((button(self, row_rect(self, y, bw, 2, 0), "Done", *addr != '\0') || (craft_ui_key_pressed(KEY_ENTER) && *addr != '\0')))
 	{
 		if (strchr(name, '=') != NULL || strchr(addr, '=') != NULL || strchr(addr, ',') != NULL ||
 		    strchr(name, ',') != NULL)
@@ -1854,7 +1890,7 @@ screen_direct_connect(
 
 	y = self->height - 30 * u;
 	if ((button(self, row_rect(self, y, bw, 2, 0), "Join Server", *addr != '\0') ||
-	     (IsKeyPressed(KEY_ENTER) && *addr != '\0')))
+	     (craft_ui_key_pressed(KEY_ENTER) && *addr != '\0')))
 	{
 		craft_client_connect(self, addr);
 		return;
@@ -1911,6 +1947,23 @@ set_percent_slider(
 	                                  : g_strdup_printf("%s: %d%%", label, (gint)floor(v * 100.0 + 0.5));
 
 	if (slider(self, r, text, &v, min, max, 0.01) && craft_config_set_double(self->config, key, v, NULL))
+		changed(self);
+}
+
+/* a speed in degrees a second */
+static void
+set_degrees_slider(
+	CraftClient *self,
+	Rectangle    r,
+	const gchar *label,
+	const gchar *key,
+	gdouble      min,
+	gdouble      max
+){
+	gdouble v = craft_config_get_double(self->config, key);
+	g_autofree gchar *text = g_strdup_printf("%s: %d/s", label, (gint)v);
+
+	if (slider(self, r, text, &v, min, max, 5.0) && craft_config_set_double(self->config, key, v, NULL))
 		changed(self);
 }
 
@@ -2098,7 +2151,134 @@ tab_audio(
 	return (i + 1) / 2 * 24 * self->menu->u + 24 * self->menu->u;
 }
 
-/* the key bindings, one row each: a duplicate binding shows red */
+/* whether two actions can be asked for at once, so that one button for both
+ * is a mistake: on a train some buttons mean something else on purpose */
+static gboolean
+same_context(
+	CraftKey a,
+	CraftKey b
+){
+	gboolean train_a = (a == CRAFT_KEY_TRAIN_REVERSE || a == CRAFT_KEY_HORN);
+	gboolean train_b = (b == CRAFT_KEY_TRAIN_REVERSE || b == CRAFT_KEY_HORN);
+
+	/* jump is the train's brake, and sneak gets out of it */
+	return train_a == train_b || a == CRAFT_KEY_JUMP || b == CRAFT_KEY_JUMP || a == CRAFT_KEY_SNEAK || b == CRAFT_KEY_SNEAK;
+}
+
+/* the other action on the same key (or pad button), or -1 */
+static gint
+conflict_of(
+	CraftClient *self,
+	guint        k,
+	gboolean     pad
+){
+	guint o;
+
+	for (o = 0; o < CRAFT_N_KEYS; o++)
+	{
+		if (o == k || !same_context((CraftKey)k, (CraftKey)o))
+			continue;
+		if (pad)
+		{
+			const gchar *mine = craft_pad_get_role(self->pad, (CraftKey)k);
+
+			if (mine != NULL && *mine != '\0' && g_strcmp0(mine, craft_pad_get_role(self->pad, (CraftKey)o)) == 0)
+				return (gint)o;
+		}
+		else if (self->keys[k] != CRAFT_KEY_CODE_NONE && self->keys[k] == self->keys[o])
+			return (gint)o;
+	}
+	return -1;
+}
+
+/*
+ * binding_cell:
+ *
+ * One binding: a button that waits for a key (or a pad's button) when it
+ * is clicked, red when another action has the same, and an x that clears
+ * it.
+ */
+static void
+binding_cell(
+	CraftClient *self,
+	gint         x,
+	gint         y,
+	guint        k,
+	gboolean     pad
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	Rectangle b = { (gfloat)x, (gfloat)y, (gfloat)(82 * u), (gfloat)(20 * u) };
+	Rectangle c = { (gfloat)(x + 84 * u), (gfloat)y, (gfloat)(14 * u), (gfloat)(20 * u) };
+	const gchar *option = pad ? craft_pad_option((CraftKey)k) : craft_client_key_option((CraftKey)k);
+	gboolean waiting = m->binding == (gint)k && m->binding_pad == pad;
+	gboolean usable = !pad || craft_pad_connected(self->pad);
+	g_autofree gchar *label = NULL;
+	gint other;
+
+	/* walking is the left stick; the pad has no button for some */
+	if (option == NULL)
+	{
+		text_centered(k <= CRAFT_KEY_RIGHT ? "left stick" : "-", x + 41 * u, y + 6 * u, 8 * u, (Color){ 150, 150, 155, 255 });
+		return;
+	}
+	if (waiting)
+		label = g_strdup(pad ? "> press <" : "> press a key <");
+	else if (!pad)
+		label = (self->keys[k] == CRAFT_KEY_CODE_NONE) ? g_strdup("-") : craft_client_key_name(self->keys[k]);
+	else
+	{
+		/* with no pad switched on there is only the file to ask */
+		g_autofree gchar *role = craft_config_get_string(self->config, option);
+
+		label = g_strdup(craft_pad_role_label(self->pad, role));
+	}
+	other = waiting ? -1 : conflict_of(self, k, pad);
+	if (other >= 0)
+		DrawRectangleLinesEx((Rectangle){ b.x - 2 * u, b.y - 2 * u, b.width + 4 * u, b.height + 4 * u }, (gfloat)u,
+		                     (Color){ 230, 80, 70, 255 });
+	if (button(self, b, label != NULL ? label : "?", usable))
+	{
+		m->binding = (gint)k;
+		m->binding_pad = pad;
+		if (pad)
+			craft_pad_capture_begin(self->pad);
+	}
+	if (button(self, c, "x", TRUE))
+	{
+		craft_config_set_string(self->config, option, pad ? "" : "NONE", NULL);
+		m->binding = -1;
+		changed(self);
+	}
+	if (other >= 0 && hovered(m, b))
+	{
+		g_autofree gchar *also = g_strdup_printf("%s is also %s", label, key_labels[other]);
+
+		set_notice(m, TRUE, also);
+	}
+}
+
+/* every key and pad button back to what the game comes with */
+static void
+reset_bindings(
+	CraftClient *self
+){
+	guint k;
+
+	for (k = 0; k < CRAFT_N_KEYS; k++)
+	{
+		const gchar *key = craft_client_key_option((CraftKey)k);
+		const gchar *pad = craft_pad_option((CraftKey)k);
+
+		craft_config_set_string(self->config, key, craft_config_schema_lookup(key)->default_value, NULL);
+		if (pad != NULL)
+			craft_config_set_string(self->config, pad, craft_config_schema_lookup(pad)->default_value, NULL);
+	}
+	changed(self);
+}
+
+/* looking about, then the bindings: one row an action, its key and its
+ * gamepad button (0.70) */
 static gint
 tab_controls(
 	CraftClient *self,
@@ -2106,8 +2286,10 @@ tab_controls(
 ){
 	CraftClientMenu *m = self->menu;
 	gint u = m->u;
-	gint w = MIN(310 * u, self->width - 20 * u);
+	gint w = MIN(302 * u, self->width - 20 * u);
 	gint x = (self->width - w) / 2;
+	gint keys_x = x + w - 202 * u;
+	gint pad_x = x + w - 98 * u;
 	gint y;
 	gint i = 0;
 	guint k;
@@ -2115,45 +2297,26 @@ tab_controls(
 	set_percent_slider(self, grid_cell(self, top, i++), "Mouse Sensitivity", "client.controls.mouse_sensitivity", 0.05,
 	                   5.0);
 	set_toggle(self, grid_cell(self, top, i++), "Invert Mouse", "client.controls.invert_y", FALSE);
-	y = top + 30 * u - (gint)m->settings_scroll;
+	set_degrees_slider(self, grid_cell(self, top, i++), "Stick Look", "client.controls.pad.look_speed", 10, 720);
+	set_toggle(self, grid_cell(self, top, i++), "Invert Stick", "client.controls.pad.invert_y", FALSE);
+	set_percent_slider(self, grid_cell(self, top, i++), "Stick Dead Zone", "client.controls.pad.deadzone", 0.0, 0.9);
+	set_toggle(self, grid_cell(self, top, i++), "Rumble", "client.controls.pad.rumble", FALSE);
+	y = (gint)grid_cell(self, top, i).y + 2 * u;
+	text_centered("Keyboard, mouse", keys_x + 41 * u, y, 8 * u, (Color){ 200, 200, 205, 255 });
+	text_centered(craft_pad_connected(self->pad) ? lrg_controller_family_get_display_name(craft_pad_family(self->pad))
+	                                             : "Gamepad (none)", pad_x + 41 * u, y, 8 * u, (Color){ 200, 200, 205, 255 });
+	y += 14 * u;
 	for (k = 0; k < CRAFT_N_KEYS; k++)
 	{
-		Rectangle b = { (gfloat)(x + w - 110 * u), (gfloat)y, (gfloat)(110 * u), (gfloat)(20 * u) };
-		g_autofree gchar *name = craft_client_key_name(self->keys[k]);
-		g_autofree gchar *label = NULL;
-		gboolean dup = FALSE;
-		guint o;
-
-		for (o = 0; o < CRAFT_N_KEYS; o++)
-			if (o != k && self->keys[o] == self->keys[k])
-				dup = TRUE;
 		text_shadow(key_labels[k], x, y + 6 * u, 10 * u, RAYWHITE);
-		if (m->binding == (gint)k)
-			label = g_strdup("> press a key <");
-		else
-			label = g_strdup(name != NULL ? name : "?");
-		if (dup && m->binding != (gint)k)
-			DrawRectangleLinesEx((Rectangle){ b.x - 2 * u, b.y - 2 * u, b.width + 4 * u, b.height + 4 * u },
-			                     (gfloat)u, (Color){ 230, 80, 70, 255 });
-		if (button(self, b, label, TRUE))
-			m->binding = (gint)k;
+		binding_cell(self, keys_x, y, k, FALSE);
+		binding_cell(self, pad_x, y, k, TRUE);
 		y += 24 * u;
 	}
-	{
-		Rectangle reset = { (gfloat)(x + (w - 150 * u) / 2), (gfloat)(y + 6 * u), (gfloat)(150 * u), (gfloat)(20 * u) };
-
-		if (button(self, reset, "Reset Keys", TRUE))
-		{
-			for (k = 0; k < CRAFT_N_KEYS; k++)
-			{
-				const CraftConfigOption *opt = craft_config_schema_lookup(craft_client_key_option((CraftKey)k));
-
-				craft_config_set_string(self->config, craft_client_key_option((CraftKey)k), opt->default_value, NULL);
-			}
-			changed(self);
-		}
-	}
-	return 30 * u + (gint)CRAFT_N_KEYS * 24 * u + 32 * u;
+	if (button(self, (Rectangle){ (gfloat)(x + (w - 150 * u) / 2), (gfloat)(y + 6 * u), (gfloat)(150 * u), (gfloat)(20 * u) },
+	           "Reset All Bindings", TRUE))
+		reset_bindings(self);
+	return y + 32 * u - top + (gint)m->settings_scroll;
 }
 
 static gint
@@ -2198,12 +2361,25 @@ screen_settings(
 	/* a key being bound takes the next key or button (Escape cancels) */
 	if (m->binding >= 0)
 	{
+		const gchar *role;
 		gint code;
 
 		if (esc)
 		{
 			m->binding = -1;
 			esc = FALSE;
+		}
+		else if (m->binding_pad)
+		{
+			/* (0.70) a gamepad's button; its menu button cancels too */
+			if (craft_pad_nav_down(self->pad, CRAFT_PAD_NAV_MENU) || !craft_pad_connected(self->pad))
+				m->binding = -1;
+			else if ((role = craft_pad_capture(self->pad)) != NULL)
+			{
+				craft_config_set_string(self->config, craft_pad_option((CraftKey)m->binding), role, NULL);
+				m->binding = -1;
+				changed(self);
+			}
 		}
 		else if ((code = craft_client_poll_binding()) >= 0)
 		{
@@ -2221,6 +2397,14 @@ screen_settings(
 	else
 		draw_background(self, 150);
 	draw_title_bar(self, "Settings");
+	/* (0.70) a pad's bumpers change tabs */
+	if (craft_ui_tab() != 0)
+	{
+		m->tab = (SettingsTab)((m->tab + N_TABS + craft_ui_tab()) % N_TABS);
+		m->settings_scroll = 0.0f;
+		m->binding = -1;
+		craft_ui_snap();
+	}
 	for (t = 0; t < N_TABS; t++)
 	{
 		Rectangle r = row_rect(self, 26 * u, tabs_w, N_TABS, (gint)t);
@@ -2262,6 +2446,8 @@ screen_settings(
 
 	if (button(self, row_rect(self, bottom + 8 * u, MIN(200 * u, self->width - 20 * u), 1, 0), "Done", TRUE) || esc)
 		go_back(self);
+	/* waiting for a pad's button, none of them work the menu */
+	craft_ui_set_capture(m->binding >= 0 && m->binding_pad);
 }
 
 static void
@@ -2329,7 +2515,7 @@ screen_status(
 		              (Color){ 255, 200, 120, 255 });
 		y += 20 * u + text_wrapped(status, self->width / 2, y + 20 * u, self->width - 40 * u, 10 * u, RAYWHITE);
 		if (button(self, row_rect(self, y + 20 * u, w, 1, 0), "Back to Title Screen", TRUE) || esc ||
-		    IsKeyPressed(KEY_ENTER))
+		    craft_ui_key_pressed(KEY_ENTER))
 			craft_client_request_leave(self);
 		return;
 	}
@@ -2373,11 +2559,11 @@ craft_client_menu_draw(
 	m->u = (gint)craft_config_get_int(self->config, "client.display.gui_scale");
 	if (m->u <= 0)
 		m->u = MAX(1, (self->height + 179) / 360);   /* 720 px: 2, 1080: 3 */
-	m->mouse = GetMousePosition();
-	m->clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+	m->mouse = craft_ui_mouse();
+	m->clicked = craft_ui_pressed(MOUSE_BUTTON_LEFT);
 	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
 	m->widget_serial = 0;
-	esc = IsKeyPressed(KEY_ESCAPE) && !m->esc_block;
+	esc = craft_ui_key_pressed(KEY_ESCAPE) && !m->esc_block;
 	m->esc_block = FALSE;
 	/* a click anywhere takes the keyboard from a field; the field clicked
 	 * takes it back as it is drawn */

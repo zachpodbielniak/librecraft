@@ -38,6 +38,7 @@ take_key_name(
 	GError      **error
 );
 static gchar    *opt_menu = NULL;
+static gchar    *opt_pad = NULL;
 static gboolean  opt_show_pause = FALSE;
 static gboolean  opt_generate = FALSE;
 static gboolean  opt_version = FALSE;
@@ -69,6 +70,8 @@ static GOptionEntry entries[] = {
 	{ "show-debug", 0, 0, G_OPTION_ARG_NONE, &opt_show_debug, "Show the F3 debug overlay (for screenshots)", NULL },
 	{ "menu", 0, 0, G_OPTION_ARG_STRING, &opt_menu,
 	  "Open on a menu screen: title, worlds, new-world, multiplayer, direct-connect, settings (for screenshots)", "SCREEN" },
+	{ "pad", 0, 0, G_OPTION_ARG_STRING, &opt_pad,
+	  "Play with a pretend gamepad that presses BUTTONS, e.g. \"down*2,a,wait,b\" (for screenshots)", "BUTTONS" },
 	{ "show-pause", 0, 0, G_OPTION_ARG_NONE, &opt_show_pause, "Open the pause menu once joined (for screenshots)", NULL },
 	{ "no-audio", 0, 0, G_OPTION_ARG_NONE, &opt_no_audio, "Open no audio device: play silently (tests, screenshots); the settings are untouched", NULL },
 	{ "generate-key", 0, G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, (gpointer)take_key_name,
@@ -246,6 +249,8 @@ main(
 		craft_client_show_recipes(client, opt_show_recipes, opt_recipe_search, (const gchar * const *)opt_track);
 	if (opt_show_debug)
 		craft_client_set_debug_visible(client, TRUE);
+	if (opt_pad != NULL)
+		craft_client_set_pad_script(client, opt_pad);
 	if (opt_no_audio)
 		craft_client_set_audio_enabled(client, FALSE);
 	if (opt_show_pause)

@@ -229,6 +229,9 @@ draw_grid(
 
 			DrawRectangle(x, y, cell, cell, (Color){ 40, 44, 52, 235 });
 			DrawRectangleLines(x, y, cell, cell, (Color){ 85, 90, 100, 255 });
+			/* for the d-pad: cells with something to put down, else the items */
+			if (!craft_item_stack_is_empty(&self->cursor))
+				craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)cell, (gfloat)cell });
 			if (mouse.x >= x && mouse.x < x + cell && mouse.y >= y && mouse.y < y + cell)
 			{
 				hv->put_where = (gint)where;
@@ -254,6 +257,8 @@ draw_grid(
 			x = x0 + it->x * cell;
 			y = y0 + it->y * cell;
 			draw_item_over(self, &it->stack, x, y, w * cell, h * cell, scale);
+			if (craft_item_stack_is_empty(&self->cursor))
+				craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)(w * cell), (gfloat)(h * cell) });
 			if (mouse.x >= x && mouse.x < x + w * cell && mouse.y >= y && mouse.y < y + h * cell)
 			{
 				hv->take = SLOT_CASE + (gint)i;
@@ -278,6 +283,8 @@ draw_grid(
 		x = x0 + self->grid_place[i].x * cell;
 		y = y0 + self->grid_place[i].y * cell;
 		draw_item_over(self, st, x, y, w * cell, h * cell, scale);
+		if (craft_item_stack_is_empty(&self->cursor))
+			craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)(w * cell), (gfloat)(h * cell) });
 		/* bound to a quick slot: its key, in the top left corner */
 		if (i < QUICK_END)
 		{
@@ -315,6 +322,7 @@ draw_box(
 ){
 	DrawRectangle(x, y, w, h, (Color){ 40, 44, 52, 235 });
 	DrawRectangleLines(x, y, w, h, (Color){ 120, 125, 135, 255 });
+	craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)w, (gfloat)h });
 	if (!craft_item_stack_is_empty(st))
 		draw_item_over(self, st, x, y, w, h, scale);
 	else
@@ -394,7 +402,7 @@ craft_client_grid_draw(
 	gint x0 = 10 * scale;
 	gint y = 30 * scale;   /* under the recipe book's button */
 	gint panel_w = MIN(self->width / 2 - 20 * scale, (self->grid_open_case >= 0 ? 24 : 17) * cell);
-	Vector2 mouse = GetMousePosition();
+	Vector2 mouse = craft_ui_mouse();
 	Hover hv;
 	guint i;
 
@@ -436,7 +444,10 @@ craft_client_grid_draw(
 	if (self->grid_open_case >= 0)
 		draw_container_grids(self, "Open case (right-click it to close)", PUT_CASE, x0 + 17 * cell, 30 * scale + 5 * cell + 36 * scale,
 		                     cell, mouse, &hv, scale);
-	draw_text_shadow("click: take / put   right: half   R: turn   5-9: quick slot   right-click a case: open",
+	draw_text_shadow(craft_ui_pad_mode() ? TextFormat("%s: turn   %s: quick slot   (on a case, half opens it)",
+	                                                  craft_pad_role_label(self->pad, "trigger-left"),
+	                                                  craft_pad_role_label(self->pad, "trigger-right"))
+	                 : "click: take / put   right: half   R: turn   5-9: quick slot   right-click a case: open",
 	                 x0, self->height - 14 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
 	*right = x0 + panel_w + 10 * scale;
 
@@ -452,35 +463,42 @@ craft_client_grid_draw(
 	}
 
 	/* 5. keys and clicks */
-	if (IsKeyPressed(KEY_R))
+	if (craft_ui_key_pressed(KEY_R) || craft_ui_nav_pressed(CRAFT_PAD_NAV_TURN))
 		self->grid_rot = !self->grid_rot;
 	if (hv.item_slot >= (gint)QUICK_FIRST)
 	{
 		gint k;
 
 		for (k = 0; k < 5; k++)
-			if (IsKeyPressed(KEY_FIVE + k))
+			if (craft_ui_key_pressed(KEY_FIVE + k))
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_QUICK, "(uu)", (guint)hv.item_slot, (guint)(QUICK_FIRST + k)));
+		/* (0.70) a pad's right trigger: the first free quick slot, else the first */
+		if (craft_ui_nav_pressed(CRAFT_PAD_NAV_QUICK) && hv.item_slot >= (gint)QUICK_END)
+		{
+			for (k = 0; k < 5 && !craft_item_stack_is_empty(&self->inv[QUICK_FIRST + k]); k++)
+				;
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_QUICK, "(uu)", (guint)hv.item_slot, (guint)(QUICK_FIRST + (k < 5 ? k : 0))));
+		}
 	}
 	if (craft_item_stack_is_empty(&self->cursor))
 	{
-		if (hv.take >= 0 && (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)))
+		if (hv.take >= 0 && (craft_ui_pressed(MOUSE_BUTTON_LEFT) || craft_ui_pressed(MOUSE_BUTTON_RIGHT)))
 		{
-			gboolean shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+			gboolean shift = craft_ui_shift();
 			const CraftGearContainer *c = (hv.item_slot >= 0) ? craft_gear_table_container(self->gear_table, self->inv[hv.item_slot].item) : NULL;
 
 			/* right-click on a case opens it (or closes it) */
-			if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) && c != NULL && c->kind == CRAFT_GEAR_KIND_CASE)
+			if (craft_ui_pressed(MOUSE_BUTTON_RIGHT) && c != NULL && c->kind == CRAFT_GEAR_KIND_CASE)
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_OPEN, "(i)",
 				                                                self->grid_open_case == hv.item_slot ? -1 : hv.item_slot));
 			else
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_TAKE, "(uu)", (guint)hv.take,
 				                                                shift ? (guint)CRAFT_CLICK_SHIFT
-				                                                : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? (guint)CRAFT_CLICK_RIGHT
+				                                                : craft_ui_pressed(MOUSE_BUTTON_RIGHT) ? (guint)CRAFT_CLICK_RIGHT
 				                                                : (guint)CRAFT_CLICK_LEFT));
 		}
 	}
-	else if (hv.put_where >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+	else if (hv.put_where >= 0 && craft_ui_pressed(MOUSE_BUTTON_LEFT))
 	{
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_PUT, "(uuiib)", (guint)hv.put_where, hv.put_grid,
 		                                                (gint32)hv.put_x, (gint32)hv.put_y, self->grid_rot));

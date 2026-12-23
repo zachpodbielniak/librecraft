@@ -1,10 +1,10 @@
 #+title: Gamepads, the Steam Deck and the Steam Frame
-#+description: Playing with a controller: every family libregnum knows, the default buttons, the sticks, rebinding, rumble, the Steam Deck and Steam Frame presets, the 2015 and 2026 Steam Controllers (grips, quick access, trackpads, gyro aim) without the Steam client, and what a pad cannot do yet
+#+description: Playing with a controller: every family libregnum knows, the default buttons, the menus and windows by d-pad, the on-screen keyboard, rebinding in the game, the sticks, rumble, the Steam Deck and Steam Frame presets, the 2015 and 2026 Steam Controllers (grips, quick access, trackpads, gyro aim) without the Steam client, and what a pad cannot do yet
 #+categories: librecraft docs gameplay controls
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T17:00:00-0500
-#+updated: 2026-12-22T18:00:00-0500
-#+version: 0.53.0
+#+updated: 2026-12-23T11:50:00-0500
+#+version: 0.70.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Gamepads
 
@@ -43,6 +43,64 @@ Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2)
 | gyro | look, by turning the pad | the Deck and the 2026 pad | |
 
 Driving a train, the throttle is forward and back on the left stick.
+
+* Menus and windows
+:PROPERTIES:
+:CUSTOM_ID: menus
+:END:
+Every menu, the inventory (both kinds), chests and machines, traders, the recipe book, the tech tree and a computer's screen can be worked without a mouse (0.70).  Press anything on the pad and a pointer comes up on the first thing on the screen; the thing it is on has a yellow frame, and a line on the screen says what the buttons do, by your pad's own names.  Move the mouse and the mouse has it again.
+
+[[file:../images/m63-inventory.png]]
+
+| Control | Does | Xbox | PlayStation |
+|---------+------+------+-------------|
+| d-pad | jump to the nearest thing that way; held, it repeats; it scrolls lists as it goes | | |
+| left stick | move the pointer freely | | |
+| bottom face | click: press a button, take or put down a stack | A | Cross |
+| left face | right-click: half a stack, one item, open or close a case | X | Square |
+| top face | quick move: the whole stack to the other side | Y | Triangle |
+| right face, or menu | back (Escape): out of a prompt, a page, then the window | B | Circle |
+| right stick | the wheel: scroll, turn the creative palette's page, zoom the tech tree | | |
+| bumpers | the next or last tab: settings, the recipe book's categories, the palette's pages | LB, RB | L1, R1 |
+| view | the on-screen keyboard, where something can be typed | View | Create |
+| left trigger | turn the item in hand (the grid inventory) | LT | L2 |
+| right trigger | the item to the first free quick slot (the grid inventory) | RT | R2 |
+
+- *Sliders*: hold the bottom face button and press the d-pad left or right, or push the stick.  Picking a slider up never changes it.
+- *The tech tree*: the d-pad goes from node to node; hold the bottom face button and push the stick to drag the whole tree.
+- *When you die*, the bottom face button respawns.
+- These buttons are fixed, whatever the game's actions are bound to, so a binding can never lock you out of the screen that undoes it.  A button that closes a window does nothing in the game until you let go of it.
+
+* The on-screen keyboard
+:PROPERTIES:
+:CUSTOM_ID: keyboard
+:END:
+[[file:../images/m63-keyboard.png]]
+
+It opens by itself when the pad opens chat or a computer, and when the pad clicks a text field (a world's name, a server's address, the recipe book's search); anywhere else that takes typing, press *view*.
+
+| Control | Does |
+|---------+------|
+| d-pad, left stick | move over the keys; the edges wrap round |
+| bottom face | type the key |
+| left face | delete (held, it repeats) |
+| top face | space |
+| left bumper | shift: once for one capital, twice to lock |
+| right bumper | the marks, and back to the letters |
+| menu | Enter |
+| right face, or view | close it |
+
+The mouse works its keys too, which on a Steam Deck is the touch screen.  It has every character a program needs, the arrow keys and Tab; what it lacks is Ctrl, so stopping a program (Ctrl+T) and rebooting a computer (Ctrl+R) still need a keyboard.
+
+* Changing the buttons
+:PROPERTIES:
+:CUSTOM_ID: rebinding
+:END:
+[[file:../images/m63-controls.png]]
+
+Settings → Controls lists every action with its key and its gamepad button side by side.  Click one and press the key, mouse button or gamepad button you want; Escape (or the pad's menu button) leaves it as it was.  The *x* beside it clears it: the action then has no key (=NONE= in the file) or no button.  Two actions on one button are framed in red, and pointing at one says which the other is; the train's buttons may share with actions that do nothing on a train.  *Reset All Bindings* puts both columns back.  Above the list are the stick's look speed, dead zone and inversion, and the rumble.
+
+The gamepad column wants a connected pad.  The gyro's hold button and the second recipe book button are only in the file (below).
 
 * Settings
 :PROPERTIES:
@@ -104,9 +162,8 @@ Then =udevadm control --reload=, =udevadm trigger --subsystem-match=input=, and 
 - The 2026 pad's haptics beyond plain rumble (per-trackpad pulses) need Steam Input.
 - Gyro and trackpad look are not read from Steam's virtual pad (under the Steam client); libregnum's =LrgSteamInput= could, in a build with Steamworks.
 - None of this has been tried on a physical 2026 pad yet: the gyro's directions follow the kernel's convention, and =gyro_invert_y= flips the pitch if a pad disagrees.
-- Menus, windows and the recipe book are worked with the mouse (or a trackpad); there is no d-pad focus on them yet.
-- There is no on-screen keyboard: chat, signs and the computer terminal need a keyboard.
-- There is no controls screen in the game: bindings are set in the configuration file.
+- The on-screen keyboard has no Ctrl key.
+- In a menu the pointer is moved by the sticks and the d-pad only: the right trackpad and the gyro of Valve's pads do not move it.
 - No radial menus.
 
 * How it works
@@ -115,4 +172,6 @@ Then =udevadm control --reload=, =udevadm trigger --subsystem-match=input=, and 
 :END:
 - =src/client/craft-client-pad.c=: the first gamepad.  An =LrgControllerMonitor= finds its family; each action's role resolves through =lrg_controller_preset_lookup()= to the family's button or stick direction; =craft_client_key_down()= and =craft_client_key_pressed()= (every action the keyboard drives) are true for the pad's button too, so nothing else in the client needed to change for buttons.  Sticks, the hotbar bumpers and the menu button are read beside them.  Names come from =lrg_controller_get_button_glyph()=.
 - Valve's pads (0.53): =src/client/craft-client.c= builds an =LrgInputMerge= of =LrgInputSteamController= (first) and the gamepad source; =craft_pad_set_steam()= gives the pad the steam source, which it polls each frame.  Roles that are not presets but one of Valve's controls resolve to that =LrgControllerControl= when the family has it (=lrg_controller_has_control()=) and are read with =lrg_input_steam_controller_is_control_down()= / =_pressed()=, named with =lrg_controller_get_glyph()=.  =craft_pad_look()= hands the player code the degrees the gyro (=LrgGyroAim=) and the right trackpad turned since the last frame; it is taken every frame, so a menu left open does not store up a jump.  Rumble uses =lrg_input_steam_controller_rumble()= on the pad's own node.
-- Tests: =tests/client/test-pad.c= drives an =LrgInputMock=: no pad; an Xbox Series pad (A jumps, the triggers attack, its description); a DualSense (the same positions, its own names); a Switch Pro (the bottom button jumps and is called B); the sticks and the dead zone; rebinding from the configuration and at run time, the bumpers, the menu button; the Deck and Frame presets; unplugging.  For Valve's pads it builds a fake sysfs tree and event nodes (files of =struct input_event=): a 2026 pad (its family and toast, A, the L4 grip, quick access, a lower grip rebound, rumble failing quietly), its right trackpad and gyro turning the view, the R4 ratchet and =gyro= =off=; a 2015 pad (upper grips, no gyro, no lizard-mode hint); and grips unbound on an Xbox pad.
+- Menus and windows (0.70): =src/client/craft-client-ui.c=.  The screens are drawn and worked in one pass, and read their pointer, clicks, wheel, keys and characters from =craft_ui_*()= rather than from raylib; that layer adds the pad to the mouse and the keyboard.  Whatever can be clicked says where it is as it draws (=craft_ui_target()=, or =craft_ui_target_in()= inside a scrolled list), and the d-pad looks through the last frame's: the nearest one past the current one's edge, sideways distance counting three times.  A text field says every frame that it has the keyboard (=craft_ui_text()=).  =craft_ui_takes_pad()= keeps the pad's buttons from the game while a window is open and until they are let go.  A new screen needs nothing more than those calls.  The pad is polled every frame, in the menus too; =craft_pad_capture()= is how the controls screen hears which button to bind.
+- =--pad BUTTONS= plays with a pretend Xbox pad pressing them (=a=, =b=, =x=, =y=, =up=, =down=, =left=, =right=, =lb=, =rb=, =lt=, =rt=, =view=, =menu=, =ls=, =rs=, =wait=, each with =*TIMES=; =ls-right*20= and the like push a stick for that many frames): for screenshots and the tests.
+- Tests: =tests/client/test-ui.c= works the layer without a window (the d-pad on even and uneven screens, repeating, scrolling, every button, the first press, the sticks, the handover to and from the game, the keyboard, capturing, labels, unplugging), and =/client/pad-rebind= in =tests/client/test-client.c= rebinds Sneak through the real settings screen and reads the file back.  =tests/client/test-pad.c= drives an =LrgInputMock=: no pad; an Xbox Series pad (A jumps, the triggers attack, its description); a DualSense (the same positions, its own names); a Switch Pro (the bottom button jumps and is called B); the sticks and the dead zone; rebinding from the configuration and at run time, the bumpers, the menu button; the Deck and Frame presets; unplugging.  For Valve's pads it builds a fake sysfs tree and event nodes (files of =struct input_event=): a 2026 pad (its family and toast, A, the L4 grip, quick access, a lower grip rebound, rumble failing quietly), its right trackpad and gyro turning the view, the R4 ratchet and =gyro= =off=; a 2015 pad (upper grips, no gyro, no lizard-mode hint); and grips unbound on an Xbox pad.

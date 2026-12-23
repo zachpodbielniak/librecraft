@@ -101,7 +101,7 @@ Every change applies at once and is written to the configuration file (=~/.confi
 |-----+----------|
 | Video | view distance, vertical view, field of view, GUI scale, max frame rate, V-Sync (applies on restart), fullscreen, shadows (off, low, medium, high), ambient occlusion, smooth lighting, distant terrain detail and the distance of full detail, show FPS, hiding unseen caves, colours (vivid or classic, see [[file:../configuration/look.org][The look]]) |
 | Audio | master, music, effects and machine volumes |
-| Controls | mouse sensitivity, invert mouse, every key binding (click one, press the new key or mouse button; Escape cancels; a key bound twice is outlined red), Reset Keys |
+| Controls | mouse sensitivity, invert mouse, stick look speed, inversion, dead zone and rumble; every action's key and gamepad button side by side (0.70: click one, press the new one; Escape cancels; the x clears it; one bound twice is outlined red), Reset All Bindings.  Everything here works from a gamepad: see [[file:controllers.org::#menus][gamepads]] |
 | Game | player name, open single-player worlds to LAN, SRV lookups, connect timeout, client mods (applies on restart) |
 
 [[file:../images/m10-settings.png]]

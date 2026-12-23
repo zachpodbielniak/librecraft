@@ -268,6 +268,52 @@ scene_title(void)
 	render(NULL, "vivid", NULL, 0.0, 0.0, out);
 }
 
+/* (0.70) the settings worked by a pretend gamepad: to the controls tab, down
+ * to Sneak, across to its gamepad button, and the right bumper for it; then
+ * back, which saves */
+static void
+scene_pad_rebind(void)
+{
+	g_autofree gchar *dir = scene_dir();
+	g_autofree gchar *out = g_build_filename(dir, "pad-rebind.png", NULL);
+	g_autofree gchar *path = g_build_filename(dir, "pad.yaml", NULL);
+	g_autofree gchar *role = NULL;
+	g_autofree gchar *key = NULL;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftConfig) config = NULL;
+	g_autoptr(CraftConfig) again = NULL;
+	g_autoptr(CraftClient) client = NULL;
+
+	/* only inside its subprocess: the parent runs it there */
+	if (!g_test_subprocess())
+	{
+		g_test_skip("rendered by its check in a subprocess");
+		return;
+	}
+
+	g_assert_true(g_file_set_contents(path, "# my settings\nclient:\n  player:\n    name: Tester\n", -1, &error));
+	g_assert_no_error(error);
+	config = craft_config_load(CRAFT_CONFIG_ROLE_CLIENT, path, &error);
+	g_assert_no_error(error);
+	client = craft_client_new(config);
+	craft_client_set_audio_enabled(client, FALSE);
+	craft_client_set_screenshot(client, out, FRAMES);
+	g_assert_true(craft_client_open_menu(client, "settings"));
+	craft_client_set_pad_script(client, "wait,rb*2,wait,down*9,right*2,a,wait,rb,wait,left,a,wait,b,wait*2");
+	craft_client_run(client);
+	role = craft_config_get_string(config, "client.controls.pad.sneak");
+	g_assert_cmpstr(role, ==, "page-next");
+	/* one to the left is the x beside the key: Sneak has no key now */
+	key = craft_config_get_string(config, "client.controls.keys.sneak");
+	g_assert_cmpstr(key, ==, "NONE");
+	/* leaving the screen wrote it */
+	again = craft_config_load(CRAFT_CONFIG_ROLE_CLIENT, path, &error);
+	g_assert_no_error(error);
+	g_free(role);
+	role = craft_config_get_string(again, "client.controls.pad.sneak");
+	g_assert_cmpstr(role, ==, "page-next");
+}
+
 /* ── the checks (parent side) ──────────────────────────────────────────── */
 
 static void
@@ -318,6 +364,14 @@ test_title(void)
 	g_assert_cmpfloat(sd, >, 12.0);
 }
 
+static void
+test_pad_rebind(void)
+{
+	g_autofree gchar *out = run_scene("/client/scene/pad-rebind", "pad-rebind");
+
+	g_assert_nonnull(out);
+}
+
 /* remove_tree: a directory and everything under it */
 static void
 remove_tree(
@@ -360,9 +414,11 @@ main(
 	g_test_add_func("/client/scene/night-dark", scene_night_dark);
 	g_test_add_func("/client/scene/night-lit", scene_night_lit);
 	g_test_add_func("/client/scene/title", scene_title);
+	g_test_add_func("/client/scene/pad-rebind", scene_pad_rebind);
 	g_test_add_func("/client/palette-dawn", test_palette_dawn);
 	g_test_add_func("/client/work-light", test_work_light);
 	g_test_add_func("/client/title", test_title);
+	g_test_add_func("/client/pad-rebind", test_pad_rebind);
 	ret = g_test_run();
 	/* the parent made the directory: the pictures and the worlds go with it
 	 * (CRAFT_TEST_KEEP_SCENES=1 keeps them to look at) */

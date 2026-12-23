@@ -92,8 +92,32 @@ typedef enum
 	CRAFT_N_KEYS
 } CraftKey;
 
+/* the code of an action bound to no key ("NONE", 0.70): raylib's KEY_NULL */
+#define CRAFT_KEY_CODE_NONE (0)
+
 /* the first gamepad (craft-client-pad.c, 0.51) */
 typedef struct _CraftPad CraftPad;
+
+/* what a pad's buttons do in the menus and windows, whatever the game
+ * binds them to (0.70, craft-client-ui.c) */
+typedef enum
+{
+	CRAFT_PAD_NAV_ACCEPT,   /* a click */
+	CRAFT_PAD_NAV_BACK,     /* Escape */
+	CRAFT_PAD_NAV_ALT,      /* a right click */
+	CRAFT_PAD_NAV_SHIFT,    /* a shift-click */
+	CRAFT_PAD_NAV_UP,
+	CRAFT_PAD_NAV_DOWN,
+	CRAFT_PAD_NAV_LEFT,
+	CRAFT_PAD_NAV_RIGHT,
+	CRAFT_PAD_NAV_PREV,     /* the tab or page before */
+	CRAFT_PAD_NAV_NEXT,
+	CRAFT_PAD_NAV_VIEW,     /* the on-screen keyboard */
+	CRAFT_PAD_NAV_MENU,
+	CRAFT_PAD_NAV_TURN,     /* turn the item held (the grid inventory) */
+	CRAFT_PAD_NAV_QUICK,    /* bind the item to a quick slot (the grid inventory) */
+	CRAFT_N_PAD_NAV
+} CraftPadNav;
 
 typedef struct
 {
@@ -329,6 +353,11 @@ struct _CraftClient
 	gdouble                 train_dash[6];   /* speed, throttle, brake, fuel, water, power */
 	gchar                  *train_status;    /* (owned) (nullable) */
 	gboolean                train_engine_on;
+	gboolean                pad_news;        /* a pad came or went: said in the chat (0.51) */
+	gchar                  *pad_script;      /* (owned) (nullable) buttons a pretend pad presses (0.70, screenshots and tests) */
+	LrgInputMock           *pad_mock;        /* (owned) (nullable) the pretend pad */
+	guint                   pad_script_frame;
+	gboolean                pad_script_done;
 	CraftPad               *pad;             /* (owned) (nullable) the first gamepad (0.51, craft-client-pad.c) */
 	/* radiation (0.49, craft-client-weather.c) */
 	gdouble                 rad_rate;        /* mSv a minute where we stand */
@@ -845,6 +874,54 @@ void         craft_pad_rumble              (CraftPad    *self,
                                             gdouble      weak,
                                             guint        ms);
 gchar       *craft_pad_describe            (CraftPad    *self);
+gboolean     craft_pad_nav_down            (CraftPad    *self,
+                                            CraftPadNav  nav);
+const gchar *craft_pad_option              (CraftKey     key);
+const gchar *craft_pad_get_role            (CraftPad    *self,
+                                            CraftKey     key);
+const gchar *craft_pad_role_label          (CraftPad    *self,
+                                            const gchar *role);
+void         craft_pad_load_roles          (CraftPad    *self,
+                                            CraftConfig *config);
+void         craft_pad_capture_begin       (CraftPad    *self);
+const gchar *craft_pad_capture             (CraftPad    *self);
+void         craft_pad_set_deadzone        (CraftPad    *self,
+                                            gdouble      deadzone);
+
+/* craft-client-ui.c (0.70): the menus' and windows' input */
+void     craft_ui_reset           (void);
+void     craft_ui_begin           (CraftPad *pad,
+                                   gboolean  active,
+                                   gint      width,
+                                   gint      height,
+                                   gdouble   dt);
+gboolean craft_ui_takes_pad       (void);
+gboolean craft_ui_pad_mode        (void);
+void     craft_ui_set_capture     (gboolean capture);
+void     craft_ui_snap            (void);
+void     craft_ui_target          (Rectangle r);
+void     craft_ui_target_in       (Rectangle r,
+                                   Rectangle clip);
+Vector2  craft_ui_mouse           (void);
+Vector2  craft_ui_delta           (void);
+void     craft_ui_warp            (gfloat x,
+                                   gfloat y);
+gboolean craft_ui_pressed         (gint button);
+gboolean craft_ui_down            (gint button);
+gboolean craft_ui_shift           (void);
+gfloat   craft_ui_wheel           (void);
+gfloat   craft_ui_take_scroll     (void);
+gint     craft_ui_tab             (void);
+gboolean craft_ui_nav_pressed     (CraftPadNav nav);
+gboolean craft_ui_key_pressed     (gint key);
+gint     craft_ui_char            (void);
+void     craft_ui_text            (const gchar *text,
+                                   gboolean     open);
+void     craft_ui_keyboard_show   (void);
+gint     craft_ui_keyboard_height (void);
+void     craft_ui_draw            (CraftPad *pad,
+                                   gboolean  window,
+                                   gboolean  slots);
 
 /* craft-client-trains.c (0.48) */
 void     craft_client_trains_init       (CraftClient *self);

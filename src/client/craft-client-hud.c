@@ -85,12 +85,13 @@ craft_client_handle_chat_input(
 ){
 	gint ch;
 
-	while ((ch = GetCharPressed()) > 0)
+	craft_ui_text(self->chat_input->str, TRUE);
+	while ((ch = craft_ui_char()) > 0)
 	{
 		if (self->chat_input->len < 240)
 			g_string_append_unichar(self->chat_input, (gunichar)ch);
 	}
-	if (IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE))
+	if (craft_ui_key_pressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE))
 	{
 		if (self->chat_input->len > 0)
 		{
@@ -100,14 +101,14 @@ craft_client_handle_chat_input(
 			g_string_truncate(self->chat_input, (gsize)(last - self->chat_input->str));
 		}
 	}
-	if (IsKeyPressed(KEY_ENTER))
+	if (craft_ui_key_pressed(KEY_ENTER))
 	{
 		if (self->chat_input->len > 0)
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", self->chat_input->str));
 		g_string_truncate(self->chat_input, 0);
 		self->chat_open = FALSE;
 	}
-	else if (IsKeyPressed(KEY_ESCAPE))
+	else if (craft_ui_key_pressed(KEY_ESCAPE))
 	{
 		g_string_truncate(self->chat_input, 0);
 		self->chat_open = FALSE;
@@ -426,6 +427,7 @@ draw_slot(
 ){
 	gboolean over = (mouse.x >= x && mouse.x < x + cell && mouse.y >= y && mouse.y < y + cell);
 
+	craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)cell, (gfloat)cell });
 	DrawRectangle(x, y, cell, cell, (Color){ 139, 139, 139, 255 });
 	DrawRectangleLines(x, y, cell, cell, (Color){ 55, 55, 55, 255 });
 	draw_icon(self, st, x, y, cell, scale);
@@ -570,10 +572,11 @@ draw_machine_buttons(
 			label++;
 		r = (Rectangle){ (gfloat)x, (gfloat)y, (gfloat)w, (gfloat)h };
 		over = CheckCollisionPointRec(mouse, r);
+		craft_ui_target(r);
 		DrawRectangleRec(r, on ? (Color){ 214, 156, 46, 255 } : over ? (Color){ 96, 96, 104, 255 } : (Color){ 70, 70, 74, 255 });
 		DrawRectangleLinesEx(r, (gfloat)scale, (Color){ 30, 30, 34, 255 });
 		draw_text_shadow(label, x + (w - MeasureText(label, 8 * scale)) / 2, y + (h - 8 * scale) / 2, 8 * scale, RAYWHITE);
-		if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+		if (over && craft_ui_pressed(MOUSE_BUTTON_LEFT))
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", id, ""));
 			craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
@@ -845,10 +848,13 @@ draw_terminal(
 	gint size = 9 * scale;
 	gint cw = (gint)(size * 0.62f) + 1;
 	gint ch = size + scale;
+	gint y = (self->height - CRAFT_TERM_HEIGHT * ch) / 2;
 
 	DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 140 });
-	draw_terminal_box(self, (self->width - CRAFT_TERM_WIDTH * cw) / 2, (self->height - CRAFT_TERM_HEIGHT * ch) / 2, size,
-	                  NULL);
+	/* above the on-screen keyboard when that is open (0.70) */
+	if (craft_ui_keyboard_height() > 0)
+		y = MAX(10 * scale, MIN(y, self->height - craft_ui_keyboard_height() - CRAFT_TERM_HEIGHT * ch - 28 * scale));
+	draw_terminal_box(self, (self->width - CRAFT_TERM_WIDTH * cw) / 2, y, size, NULL);
 }
 
 /* the open window is a robot's panel (0.40: a computer window, layout robot) */
@@ -927,7 +933,7 @@ craft_client_draw_inventory(
 ){
 	gint scale = gui_scale(self);
 	Layout l;
-	Vector2 mouse = GetMousePosition();
+	Vector2 mouse = craft_ui_mouse();
 	gint hover = -1;
 	gint step;
 	guint gs = self->grid_size;
@@ -1023,6 +1029,7 @@ craft_client_draw_inventory(
 		DrawRectangle(x, y, l.cell, l.cell, (Color){ 139, 139, 139, 255 });
 		DrawRectangleLines(x, y, l.cell, l.cell, (Color){ 55, 55, 55, 255 });
 		draw_icon(self, st, x, y, l.cell, scale);
+		craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)l.cell, (gfloat)l.cell });
 		if (mouse.x >= x && mouse.x < x + l.cell && mouse.y >= y && mouse.y < y + l.cell)
 		{
 			hover = (gint)slot;
@@ -1072,9 +1079,9 @@ craft_client_draw_inventory(
 		gint py0 = l.y0 + 6 * step;
 		guint i;
 
-		if (IsKeyPressed(KEY_PAGE_DOWN) || GetMouseWheelMove() < 0.0f)
+		if (craft_ui_key_pressed(KEY_PAGE_DOWN) || craft_ui_wheel() < 0.0f || craft_ui_tab() > 0)
 			self->palette_page = (self->palette_page + 1) % MAX(pages, 1u);
-		if (IsKeyPressed(KEY_PAGE_UP) || GetMouseWheelMove() > 0.0f)
+		if (craft_ui_key_pressed(KEY_PAGE_UP) || craft_ui_wheel() > 0.0f || craft_ui_tab() < 0)
 			self->palette_page = (self->palette_page + MAX(pages, 1u) - 1) % MAX(pages, 1u);
 		DrawRectangle(l.x0 - 6 * scale, py0 - 4 * scale, 9 * step + 12 * scale, PALETTE_ROWS * step + 16 * scale,
 		              (Color){ 170, 170, 190, 235 });
@@ -1092,13 +1099,14 @@ craft_client_draw_inventory(
 			st.damage = 0;
 			DrawRectangle(x, y, l.cell, l.cell, (Color){ 139, 139, 160, 255 });
 			draw_icon(self, &st, x, y, l.cell, scale);
+			craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)l.cell, (gfloat)l.cell });
 			if (mouse.x >= x && mouse.x < x + l.cell && mouse.y >= y && mouse.y < y + l.cell)
 			{
 				DrawRectangle(x, y, l.cell, l.cell, (Color){ 255, 255, 255, 60 });
 				draw_text_shadow(craft_item_registry_get(self->items, item)->name, (gint)mouse.x + 12, (gint)mouse.y - 4,
 				                 9 * scale, RAYWHITE);
 				/* a full stack onto the cursor */
-				if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+				if (craft_ui_pressed(MOUSE_BUTTON_LEFT))
 					craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100, item,
 					                                                craft_item_registry_get(self->items, item)->max_stack));
 			}
@@ -1114,14 +1122,14 @@ craft_client_draw_inventory(
 		                           : (hover >= SLOT_ARMOUR && hover < SLOT_ARMOUR + 5) ? &self->armour[hover - SLOT_ARMOUR]
 		                           : (hover < 36) ? &self->inv[hover]
 		                           : (hover < SLOT_OUTPUT_ID) ? &self->grid[hover - 36] : &self->output;
-		guint button = IsKeyDown(KEY_LEFT_SHIFT) ? CRAFT_CLICK_SHIFT : CRAFT_CLICK_LEFT;
+		guint button = craft_ui_shift() ? CRAFT_CLICK_SHIFT : CRAFT_CLICK_LEFT;
 
-		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+		if (craft_ui_pressed(MOUSE_BUTTON_LEFT))
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover, button));
 			craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
 		}
-		else if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+		else if (craft_ui_pressed(MOUSE_BUTTON_RIGHT))
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover, CRAFT_CLICK_RIGHT));
 			craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
@@ -1131,7 +1139,7 @@ craft_client_draw_inventory(
 			                 (gint)mouse.y - 4, 9 * scale, RAYWHITE);
 	}
 	/* in creative, dropping the cursor outside the panel deletes it (not over the grid panel, 0.55) */
-	else if (creative && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !craft_item_stack_is_empty(&self->cursor) &&
+	else if (creative && craft_ui_pressed(MOUSE_BUTTON_LEFT) && !craft_item_stack_is_empty(&self->cursor) &&
 	         !(self->grid_on && mouse.x < l.x0 - 30 * scale))
 	{
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100, 0, 0));
@@ -1302,6 +1310,9 @@ draw_chat(
 	gint shown = 0;
 	gint i;
 
+	/* above the on-screen keyboard when that is open (0.70) */
+	if (craft_ui_keyboard_height() > 0)
+		y = MIN(y, self->height - craft_ui_keyboard_height() - 28 * scale);
 	if (self->chat_open)
 	{
 		g_autofree gchar *prompt = g_strdup_printf("> %s_", self->chat_input->str);
@@ -1480,7 +1491,8 @@ craft_client_draw_hud(
 	if (self->dead)
 	{
 		const gchar *t1 = "You died";
-		const gchar *t2 = "press R to respawn";
+		const gchar *t2 = craft_ui_pad_mode() ? TextFormat("press %s to respawn", craft_pad_role_label(self->pad, "face-south"))
+		                                      : "press R to respawn";
 
 		DrawRectangle(0, 0, self->width, self->height, (Color){ 120, 0, 0, 120 });
 		draw_text_shadow(t1, (self->width - MeasureText(t1, 30 * scale)) / 2, self->height / 2 - 40 * scale, 30 * scale,

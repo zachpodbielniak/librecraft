@@ -476,7 +476,7 @@ craft_client_recipes_open(
 	if (name != NULL)
 		navigate(self, name);
 	/* the key that opened the book is not typed into its search */
-	while (GetCharPressed() > 0)
+	while (craft_ui_char() > 0)
 		;
 }
 
@@ -851,22 +851,30 @@ craft_client_recipes_input(
 	/* the count prompt for Track takes digits */
 	if (self->book_track_prompt)
 	{
-		while ((c = GetCharPressed()) > 0)
+		craft_ui_text(TextFormat("%u", self->book_track_count), FALSE);
+		while ((c = craft_ui_char()) > 0)
 			if (c >= '0' && c <= '9' && self->book_track_count < 1000)
 				self->book_track_count = self->book_track_count * 10 + (guint)(c - '0');
-		if (IsKeyPressed(KEY_BACKSPACE))
+		if (craft_ui_key_pressed(KEY_BACKSPACE))
 			self->book_track_count /= 10;
-		if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))
+		if (craft_ui_key_pressed(KEY_ENTER) || craft_ui_key_pressed(KEY_KP_ENTER))
 		{
 			if (self->book_selected != NULL)
 				track(self, self->book_selected, MAX(self->book_track_count, 1u));
 			self->book_track_prompt = FALSE;
 		}
-		if (IsKeyPressed(KEY_ESCAPE))
+		if (craft_ui_key_pressed(KEY_ESCAPE))
 			self->book_track_prompt = FALSE;
 		return;
 	}
-	if (IsKeyPressed(KEY_ESCAPE) || self->dead)
+	craft_ui_text(self->book_query->str, FALSE);
+	/* (0.70) a pad's bumpers go through the categories */
+	if (craft_ui_tab() != 0)
+	{
+		self->book_tab = (self->book_tab + N_CATS + (guint)craft_ui_tab()) % N_CATS;
+		self->book_results_dirty = TRUE;
+	}
+	if (craft_ui_key_pressed(KEY_ESCAPE) || self->dead)
 	{
 		if (self->book_history_pos > 0 && !self->dead)
 			go_history(self, -1);
@@ -877,11 +885,11 @@ craft_client_recipes_input(
 	if (self->book_query->len == 0 && craft_client_key_pressed(self, CRAFT_KEY_RECIPE_BOOK))
 	{
 		self->book_open = FALSE;
-		while (GetCharPressed() > 0)
+		while (craft_ui_char() > 0)
 			;
 		return;
 	}
-	while ((c = GetCharPressed()) > 0)
+	while ((c = craft_ui_char()) > 0)
 	{
 		if (c >= 32 && c < 127 && self->book_query->len < MAX_QUERY)
 		{
@@ -889,7 +897,7 @@ craft_client_recipes_input(
 			self->book_results_dirty = TRUE;
 		}
 	}
-	if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && self->book_query->len > 0)
+	if ((craft_ui_key_pressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && self->book_query->len > 0)
 	{
 		g_string_truncate(self->book_query, self->book_query->len - 1);
 		self->book_results_dirty = TRUE;
@@ -898,13 +906,13 @@ craft_client_recipes_input(
 	{
 		gint cur = (gint)self->book_cursor;
 
-		if (IsKeyPressed(KEY_RIGHT) || IsKeyPressedRepeat(KEY_RIGHT))
+		if (craft_ui_key_pressed(KEY_RIGHT) || IsKeyPressedRepeat(KEY_RIGHT))
 			cur++;
-		if (IsKeyPressed(KEY_LEFT) || IsKeyPressedRepeat(KEY_LEFT))
+		if (craft_ui_key_pressed(KEY_LEFT) || IsKeyPressedRepeat(KEY_LEFT))
 			cur--;
-		if (IsKeyPressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN))
+		if (craft_ui_key_pressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN))
 			cur += (gint)cols;
-		if (IsKeyPressed(KEY_UP) || IsKeyPressedRepeat(KEY_UP))
+		if (craft_ui_key_pressed(KEY_UP) || IsKeyPressedRepeat(KEY_UP))
 			cur -= (gint)cols;
 		self->book_cursor = (guint)CLAMP(cur, 0, (gint)self->book_results->len - 1);
 		/* keep the cursor's row on screen */
@@ -912,7 +920,7 @@ craft_client_recipes_input(
 			self->book_scroll = self->book_cursor / cols;
 		if (self->book_rows > 0 && self->book_cursor / cols >= self->book_scroll + self->book_rows)
 			self->book_scroll = self->book_cursor / cols - self->book_rows + 1;
-		if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))
+		if (craft_ui_key_pressed(KEY_ENTER) || craft_ui_key_pressed(KEY_KP_ENTER))
 			navigate(self, g_ptr_array_index(self->book_results, self->book_cursor));
 	}
 	if (IsMouseButtonPressed(MOUSE_BUTTON_SIDE))
@@ -922,6 +930,16 @@ craft_client_recipes_input(
 }
 
 /* ── drawing helpers ─────────────────────────────────────────────────── */
+
+/* whether the pointer is on something that can be clicked, which a
+ * gamepad's d-pad can then find (0.70) */
+static gboolean
+over(
+	Rectangle r
+){
+	craft_ui_target(r);
+	return CheckCollisionPointRec(craft_ui_mouse(), r);
+}
 
 /* a flat button; TRUE when it was clicked this frame */
 static gboolean
@@ -937,14 +955,14 @@ button(
 	gint fs = 9 * scale;
 	gint w = MeasureText(text, fs) + 10 * scale;
 	Rectangle r = { (gfloat)x, (gfloat)y, (gfloat)w, (gfloat)h };
-	gboolean hover = CheckCollisionPointRec(GetMousePosition(), r);
+	gboolean hover = over(r);
 
 	DrawRectangleRec(r, on ? (Color){ 70, 110, 160, 255 } : hover ? (Color){ 70, 74, 86, 255 } : (Color){ 48, 52, 62, 255 });
 	DrawRectangleLinesEx(r, 1.0f, (Color){ 20, 22, 28, 255 });
 	DrawText(text, x + 5 * scale, y + (h - fs) / 2, fs, (Color){ 235, 235, 240, 255 });
 	if (out_w != NULL)
 		*out_w = w;
-	return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+	return hover && craft_ui_pressed(MOUSE_BUTTON_LEFT);
 }
 
 /* an ingredient or output slot: icon, count, have-badge; a click opens it.
@@ -987,12 +1005,12 @@ part_slot(
 
 		DrawRectangle(x + 1, y + 1, 5 * scale, 5 * scale, c);
 	}
-	hover = CheckCollisionPointRec(GetMousePosition(), r);
+	hover = over(r);
 	if (hover)
 	{
 		DrawRectangleLinesEx(r, (gfloat)MAX(1, scale), (Color){ 240, 200, 90, 255 });
 		*hover_name = name;
-		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+		if (craft_ui_pressed(MOUSE_BUTTON_LEFT))
 			navigate(self, shown);
 	}
 }
@@ -1006,7 +1024,7 @@ tooltip(
 ){
 	g_autofree gchar *label = label_of(name);
 	g_autofree gchar *line = NULL;
-	Vector2 m = GetMousePosition();
+	Vector2 m = craft_ui_mouse();
 	gint fs = 9 * scale;
 	guint have;
 	gint w;
@@ -1045,6 +1063,8 @@ draw_left(
 	/* the search box: it always has the focus */
 	DrawRectangle(x, y, (gint)col.width, 18 * scale, (Color){ 22, 24, 30, 255 });
 	DrawRectangleLines(x, y, (gint)col.width, 18 * scale, (Color){ 110, 140, 190, 255 });
+	if (over((Rectangle){ (gfloat)x, (gfloat)y, col.width, 18.0f * scale }) && craft_ui_pressed(MOUSE_BUTTON_LEFT))
+		craft_ui_keyboard_show();
 	if (self->book_query->len == 0)
 		DrawText("Type to search every item...", x + 5 * scale, y + 5 * scale, fs, (Color){ 120, 124, 135, 255 });
 	else
@@ -1101,9 +1121,9 @@ draw_left(
 	rows = MAX(1u, (guint)(((gint)(col.y + col.height) - y) / cell));
 	self->book_cols = cols;
 	self->book_rows = rows;
-	if (CheckCollisionPointRec(GetMousePosition(), col) && GetMouseWheelMove() != 0.0f)
+	if (CheckCollisionPointRec(craft_ui_mouse(), col) && craft_ui_wheel() != 0.0f)
 	{
-		gint s = (gint)self->book_scroll - (GetMouseWheelMove() > 0.0f ? 1 : -1);
+		gint s = (gint)self->book_scroll - (craft_ui_wheel() > 0.0f ? 1 : -1);
 		gint max = MAX(0, (gint)((self->book_results->len + cols - 1) / cols) - (gint)rows);
 
 		self->book_scroll = (guint)CLAMP(s, 0, max);
@@ -1123,10 +1143,10 @@ draw_left(
 			DrawRectangleRec(r, (Color){ 0, 0, 0, 120 });
 		if (i == self->book_cursor)
 			DrawRectangleLinesEx(r, (gfloat)MAX(1, scale), (Color){ 240, 200, 90, 255 });
-		if (CheckCollisionPointRec(GetMousePosition(), r))
+		if (over(r))
 		{
 			*hover_name = name;
-			if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+			if (craft_ui_pressed(MOUSE_BUTTON_LEFT))
 			{
 				self->book_cursor = i;
 				navigate(self, name);
@@ -1358,6 +1378,7 @@ draw_middle(
 	{
 		self->book_track_prompt = TRUE;
 		self->book_track_count = 1;
+		craft_ui_keyboard_show();
 	}
 	y += 40 * scale;
 	if (craft_recipe_index_locked_by(self->recipe_index, self->book_selected, NULL, &node_name) &&
@@ -1415,8 +1436,8 @@ draw_middle(
 		nx += MeasureText(TextFormat("%u of %u", self->book_variant + 1, list->len), fs) + 6 * scale;
 		if (button(">", nx, y, bh, scale, FALSE, NULL))
 			self->book_variant = (self->book_variant + 1) % list->len;
-		if (CheckCollisionPointRec(GetMousePosition(), col) && GetMouseWheelMove() != 0.0f)
-			self->book_variant = (self->book_variant + list->len + (GetMouseWheelMove() > 0.0f ? list->len - 1 : 1)) % list->len;
+		if (CheckCollisionPointRec(craft_ui_mouse(), col) && craft_ui_wheel() != 0.0f)
+			self->book_variant = (self->book_variant + list->len + (craft_ui_wheel() > 0.0f ? list->len - 1 : 1)) % list->len;
 		y += bh + 6 * scale;
 	}
 	{
@@ -1430,7 +1451,7 @@ draw_middle(
 		{
 			y += 4 * scale;
 			if (button("Fill grid  (shift: as many as you can)", x, y, bh, scale, FALSE, NULL))
-				craft_client_recipes_fill(self, e, IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT));
+				craft_client_recipes_fill(self, e, craft_ui_shift());
 		}
 		else if ((e->kind == CRAFT_RECIPE_KIND_SHAPED || e->kind == CRAFT_RECIPE_KIND_SHAPELESS))
 		{
@@ -1514,8 +1535,8 @@ draw_goal(
 			}
 		}
 	}
-	if (CheckCollisionPointRec(GetMousePosition(), (Rectangle){ (gfloat)x, (gfloat)y, (gfloat)(bx - x), (gfloat)(bh + 4 * scale) }) &&
-	    IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+	if (over((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)(bx - x), (gfloat)(bh + 4 * scale) }) &&
+	    craft_ui_pressed(MOUSE_BUTTON_LEFT))
 	{
 		t->collapsed = !t->collapsed;
 		craft_client_recipes_save_tracked(self);
@@ -1536,10 +1557,10 @@ draw_goal(
 
 		DrawText(TextFormat("%s %u / %u  %s", ok ? "[x]" : "[ ]", r->have, r->need, l), x + 4 * scale, y, 8 * scale,
 		         ok ? (Color){ 140, 210, 140, 255 } : (Color){ 235, 160, 150, 255 });
-		if (CheckCollisionPointRec(GetMousePosition(), row))
+		if (over(row))
 		{
 			*hover_name = r->name;
-			if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+			if (craft_ui_pressed(MOUSE_BUTTON_LEFT))
 				navigate(self, r->name);
 		}
 		y += 10 * scale;
@@ -1565,10 +1586,10 @@ draw_goal(
 		DrawText(TextFormat("%s %s %u x %s  at %s%s", s->ready ? ">>" : "  ", verb, s->makes, l, s->entry->station_label,
 		                    s->locked ? "  (locked)" : ""), x + 4 * scale, y, 8 * scale,
 		         s->ready ? (Color){ 150, 230, 160, 255 } : s->locked ? (Color){ 220, 170, 90, 255 } : (Color){ 210, 210, 220, 255 });
-		if (CheckCollisionPointRec(GetMousePosition(), row))
+		if (over(row))
 		{
 			*hover_name = s->name;
-			if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+			if (craft_ui_pressed(MOUSE_BUTTON_LEFT))
 				navigate(self, s->name);
 		}
 		/* another way to make it: cycle the player's choice */
@@ -1635,8 +1656,8 @@ draw_right(
 			break;
 	}
 	EndScissorMode();
-	if (CheckCollisionPointRec(GetMousePosition(), col) && GetMouseWheelMove() != 0.0f)
-		self->tracker_scroll = MAX(0, self->tracker_scroll - (gint)(GetMouseWheelMove() * 30.0f * scale));
+	if (CheckCollisionPointRec(craft_ui_mouse(), col) && craft_ui_wheel() != 0.0f)
+		self->tracker_scroll = MAX(0, self->tracker_scroll - (gint)(craft_ui_wheel() * 30.0f * scale));
 }
 
 /* the count prompt for Track */

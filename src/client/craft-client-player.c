@@ -35,7 +35,9 @@ static const KeyName key_names[] = {
 	{ "F6", KEY_F6 }, { "F7", KEY_F7 }, { "F8", KEY_F8 }, { "F9", KEY_F9 }, { "F10", KEY_F10 },
 	{ "F11", KEY_F11 }, { "F12", KEY_F12 },
 	{ "MOUSE_LEFT", MOUSE_BASE + MOUSE_BUTTON_LEFT }, { "MOUSE_RIGHT", MOUSE_BASE + MOUSE_BUTTON_RIGHT },
-	{ "MOUSE_MIDDLE", MOUSE_BASE + MOUSE_BUTTON_MIDDLE }
+	{ "MOUSE_MIDDLE", MOUSE_BASE + MOUSE_BUTTON_MIDDLE },
+	/* (0.70) an action without a key */
+	{ "NONE", CRAFT_KEY_CODE_NONE }
 };
 
 static const gchar *const key_options[CRAFT_N_KEYS] = {
@@ -192,11 +194,11 @@ craft_client_key_down(
 	gint code = self->keys[key];
 
 	/* (0.51) or its gamepad button */
-	if (craft_pad_down(self->pad, key))
+	if (!craft_ui_takes_pad() && craft_pad_down(self->pad, key))
 		return TRUE;
 	if (code >= MOUSE_BASE)
 		return IsMouseButtonDown(code - MOUSE_BASE);
-	return code >= 0 && IsKeyDown(code);
+	return code > 0 && IsKeyDown(code);
 }
 
 /**
@@ -213,11 +215,11 @@ craft_client_key_pressed(
 ){
 	gint code = self->keys[key];
 
-	if (craft_pad_pressed(self->pad, key))
+	if (!craft_ui_takes_pad() && craft_pad_pressed(self->pad, key))
 		return TRUE;
 	if (code >= MOUSE_BASE)
 		return IsMouseButtonPressed(code - MOUSE_BASE);
-	return code >= 0 && IsKeyPressed(code);
+	return code > 0 && IsKeyPressed(code);
 }
 
 /* ── looking ─────────────────────────────────────────────────────────── */
@@ -302,7 +304,7 @@ move_player(
 	gdouble wz = 0.0;
 	gdouble len;
 	gdouble speed;
-	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open && !self->research_open;
+	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open && !self->book_open && !self->research_open;
 	gboolean spectator = (self->mode == CRAFT_GAME_MODE_SPECTATOR);
 	LrgVoxelFluidSample wet;
 	gboolean swimming = FALSE;
@@ -314,7 +316,7 @@ move_player(
 		if (craft_client_key_down(self, CRAFT_KEY_LEFT)) { wx += fz; wz -= fx; }
 		if (craft_client_key_down(self, CRAFT_KEY_RIGHT)) { wx -= fz; wz += fx; }
 		/* (0.51) the left stick, as far as it is pushed */
-		if (craft_pad_connected(self->pad))
+		if (craft_pad_connected(self->pad) && !craft_ui_takes_pad())
 		{
 			gdouble sx;
 			gdouble sy;
@@ -814,14 +816,14 @@ interact(
 	self->rv_has_target = self->vehicle == 0 &&
 	                      craft_client_rv_aim(self, eye, dir, self->has_target ? self->target.distance : CRAFT_REACH,
 	                                          &self->rv_target, &self->rv_target_id);
-	if (self->chat_open || self->paused || self->inventory_open || self->research_open)
+	if (self->chat_open || self->paused || self->inventory_open || self->book_open || self->research_open)
 	{
 		self->digging = FALSE;
 		return;
 	}
 	if (self->dead)
 	{
-		if (IsKeyPressed(KEY_R))
+		if (IsKeyPressed(KEY_R) || craft_ui_nav_pressed(CRAFT_PAD_NAV_ACCEPT))
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0));
 		return;
 	}
@@ -838,7 +840,7 @@ interact(
 	}
 	wheel = GetMouseWheelMove();
 	/* (0.51) the bumpers step through the hotbar */
-	if (craft_pad_hotbar(self->pad) != 0)
+	if (!craft_ui_takes_pad() && craft_pad_hotbar(self->pad) != 0)
 		wheel = (gfloat)-craft_pad_hotbar(self->pad);
 	if (wheel < 0.0f)
 		craft_client_set_selected(self, (self->selected + 1) % CRAFT_HOTBAR_SIZE);
@@ -987,10 +989,11 @@ craft_client_update_player(
 	 * inbox (twenty a second would trip its flood limit on resuming).
 	 */
 	/* (0.51) a gamepad appearing or going, said in the chat with its buttons */
-	if (craft_pad_poll(self->pad))
+	if (self->pad_news)
 	{
 		g_autofree gchar *pad = craft_pad_describe(self->pad);
 
+		self->pad_news = FALSE;
 		craft_client_add_chat(self, pad != NULL ? pad : "Gamepad disconnected");
 	}
 	if (craft_client_world_paused(self))
@@ -1002,7 +1005,7 @@ craft_client_update_player(
 		self->look_settle--;
 		(void)GetMouseDelta();
 	}
-	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->research_open && !self->view_forced)
+	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->view_forced)
 	{
 		Vector2 md = GetMouseDelta();
 
@@ -1015,7 +1018,7 @@ craft_client_update_player(
 	 * frame: taken every frame, so a menu left open does not store up a jump */
 	craft_pad_look(self->pad, &pad_turn[0], &pad_turn[1]);
 	/* (0.51) the right stick looks, faster the further it is pushed */
-	if (craft_pad_connected(self->pad) && !self->paused && !self->chat_open && !self->inventory_open && !self->research_open &&
+	if (craft_pad_connected(self->pad) && !craft_ui_takes_pad() && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open &&
 	    !self->view_forced)
 	{
 		gdouble rx;

@@ -190,7 +190,7 @@ craft_client_research_draw(
 	gint         scale
 ){
 	gdouble now = GetTime();
-	Vector2 mouse = GetMousePosition();
+	Vector2 mouse = craft_ui_mouse();
 	const CraftResearchNode *hover = NULL;
 	guint i;
 	guint k;
@@ -210,15 +210,15 @@ craft_client_research_draw(
 		return;
 
 	/* pan and zoom */
-	if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+	if (craft_ui_down(MOUSE_BUTTON_LEFT))
 	{
-		Vector2 d = GetMouseDelta();
+		Vector2 d = craft_ui_delta();
 
 		self->research_pan[0] += d.x;
 		self->research_pan[1] += d.y;
 	}
-	if (GetMouseWheelMove() != 0.0f)
-		self->research_zoom = CLAMP(self->research_zoom * (GetMouseWheelMove() > 0.0f ? 1.15 : 1.0 / 1.15), 0.4, 3.0);
+	if (craft_ui_wheel() != 0.0f)
+		self->research_zoom = CLAMP(self->research_zoom * (craft_ui_wheel() > 0.0f ? 1.15 : 1.0 / 1.15), 0.4, 3.0);
 
 	DrawRectangle(0, 0, self->width, self->height, (Color){ 12, 14, 20, 235 });
 	DrawText(TextFormat("Tech tree (%s)   drag to move, wheel to zoom, K or Esc to close",
@@ -296,6 +296,7 @@ craft_client_research_draw(
 				size--;
 			DrawText(n->name, (gint)(r.x + r.height * 0.2f), (gint)(r.y + (r.height - size) / 2), size, (Color){ 240, 240, 240, 255 });
 		}
+		craft_ui_target(r);
 		if (CheckCollisionPointRec(mouse, r))
 			hover = n;
 	}

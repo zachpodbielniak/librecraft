@@ -80,6 +80,22 @@ static const struct
 	{ "right-trackpad-click", LRG_CONTROLLER_CONTROL_RIGHT_TRACKPAD_CLICK }
 };
 
+/* the menus' buttons (0.70): fixed, so a game binding cannot lock a player
+ * out of the screen that would undo it */
+static const gchar *const nav_roles[CRAFT_N_PAD_NAV] = {
+	"face-south", "face-east", "face-west", "face-north", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
+	"page-previous", "page-next", "view", "menu", "trigger-left", "trigger-right"
+};
+
+/* every role the controls screen offers; the menu button is not one: it
+ * is always the way to the menus */
+static const gchar *const capture_roles[] = {
+	"face-south", "face-east", "face-west", "face-north", "trigger-left", "trigger-right", "page-previous", "page-next",
+	"stick-left-click", "stick-right-click", "dpad-up", "dpad-down", "dpad-left", "dpad-right", "view",
+	"back-left-upper", "back-right-upper", "back-left-lower", "back-right-lower", "quick-access",
+	"left-trackpad-click", "right-trackpad-click"
+};
+
 struct _CraftPad
 {
 	LrgInput             *input;      /* (owned) */
@@ -88,6 +104,8 @@ struct _CraftPad
 	LrgControllerFamily   family;     /* the pad's, or the host's when it is a Deck or a Frame */
 	gchar                *roles[CRAFT_N_KEYS];
 	PadBinding            bind[CRAFT_N_KEYS];
+	PadBinding            nav[CRAFT_N_PAD_NAV];
+	guint32               captured;   /* capture_roles held when last looked at, a bit each */
 	PadBinding            hot_prev;
 	PadBinding            hot_next;
 	PadBinding            menu;
@@ -151,6 +169,8 @@ rebind(
 
 	for (i = 0; i < CRAFT_N_KEYS; i++)
 		resolve(self, self->roles[i], &self->bind[i]);
+	for (i = 0; i < CRAFT_N_PAD_NAV; i++)
+		resolve(self, nav_roles[i], &self->nav[i]);
 	resolve(self, "page-previous", &self->hot_prev);
 	resolve(self, "page-next", &self->hot_next);
 	resolve(self, "menu", &self->menu);
@@ -294,6 +314,153 @@ craft_pad_set_role(
 	g_free(self->roles[key]);
 	self->roles[key] = g_strdup(role);
 	resolve(self, role, &self->bind[key]);
+}
+
+/**
+ * craft_pad_option: (skip)
+ * @key: an action
+ *
+ * Returns: (transfer none) (nullable): its client.controls.pad option,
+ *   %NULL for an action a pad has no button for (walking is the stick)
+ */
+const gchar *
+craft_pad_option(
+	CraftKey key
+){
+	g_return_val_if_fail((guint)key < CRAFT_N_KEYS, NULL);
+	return pad_keys[key];
+}
+
+/**
+ * craft_pad_get_role: (skip)
+ * @self: (nullable): a pad
+ * @key: an action
+ *
+ * Returns: (transfer none) (nullable): the role it is bound to
+ */
+const gchar *
+craft_pad_get_role(
+	CraftPad *self,
+	CraftKey  key
+){
+	g_return_val_if_fail((guint)key < CRAFT_N_KEYS, NULL);
+	return (self != NULL) ? self->roles[key] : NULL;
+}
+
+/**
+ * craft_pad_load_roles: (skip)
+ * @self: (nullable): a pad
+ * @config: the client's configuration
+ *
+ * Takes the bindings and the dead zone from @config again (the controls
+ * screen changed them).
+ */
+void
+craft_pad_load_roles(
+	CraftPad    *self,
+	CraftConfig *config
+){
+	guint i;
+
+	if (self == NULL)
+		return;
+	for (i = 0; i < CRAFT_N_KEYS; i++)
+		if (pad_keys[i] != NULL)
+		{
+			g_autofree gchar *role = craft_config_get_string(config, pad_keys[i]);
+
+			craft_pad_set_role(self, (CraftKey)i, role);
+		}
+	craft_pad_set_deadzone(self, craft_config_get_double(config, "client.controls.pad.deadzone"));
+}
+
+/**
+ * craft_pad_set_deadzone: (skip)
+ * @self: (nullable): a pad
+ * @deadzone: how far a stick moves before it counts, 0..0.9
+ */
+void
+craft_pad_set_deadzone(
+	CraftPad *self,
+	gdouble   deadzone
+){
+	if (self != NULL)
+		self->deadzone = CLAMP(deadzone, 0.0, 0.9);
+}
+
+/**
+ * craft_pad_nav_down: (skip)
+ * @self: (nullable): a pad
+ * @nav: what a button does in the menus
+ *
+ * Returns: whether that button is held
+ */
+gboolean
+craft_pad_nav_down(
+	CraftPad    *self,
+	CraftPadNav  nav
+){
+	return craft_pad_connected(self) && (guint)nav < CRAFT_N_PAD_NAV && binding_down(self, &self->nav[nav]);
+}
+
+/* the capture roles held now, a bit each */
+static guint32
+held_roles(
+	CraftPad *self
+){
+	guint32 held = 0;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(capture_roles); i++)
+	{
+		PadBinding b;
+
+		resolve(self, capture_roles[i], &b);
+		if (binding_down(self, &b))
+			held |= 1u << i;
+	}
+	return held;
+}
+
+/**
+ * craft_pad_capture_begin: (skip)
+ * @self: (nullable): a pad
+ *
+ * An action waits for a button: those held now (the one that asked) do
+ * not count until they are let go.
+ */
+void
+craft_pad_capture_begin(
+	CraftPad *self
+){
+	if (craft_pad_connected(self))
+		self->captured = held_roles(self);
+}
+
+/**
+ * craft_pad_capture: (skip)
+ * @self: (nullable): a pad
+ *
+ * Returns: (transfer none) (nullable): the role of a button that went down
+ *   since the last call, %NULL without one
+ */
+const gchar *
+craft_pad_capture(
+	CraftPad *self
+){
+	guint32 held;
+	guint32 fresh;
+	guint i;
+
+	if (!craft_pad_connected(self))
+		return NULL;
+	held = held_roles(self);
+	fresh = held & ~self->captured;
+	self->captured = held;
+	for (i = 0; i < G_N_ELEMENTS(capture_roles); i++)
+		if (fresh & (1u << i))
+			return capture_roles[i];
+	return NULL;
 }
 
 /* the gyro and the right trackpad turn the view (Valve's pads): adds to look[] */
@@ -597,6 +764,18 @@ craft_pad_menu_pressed(
 	return craft_pad_connected(self) && binding_pressed(self, &self->menu);
 }
 
+/* what the pad's family calls the button (or stick direction) of a binding */
+static const gchar *
+binding_glyph(
+	CraftPad         *self,
+	const PadBinding *b
+){
+	if (b->extra != LRG_CONTROLLER_CONTROL_UNKNOWN)
+		return lrg_controller_get_glyph(self->family, b->extra);
+	return b->axis ? lrg_controller_get_axis_glyph(self->family, (GrlGamepadAxis)b->code)
+	               : lrg_controller_get_button_glyph(self->family, (GrlGamepadButton)b->code);
+}
+
 /**
  * craft_pad_glyph: (skip)
  * @self: (nullable): a pad
@@ -615,12 +794,36 @@ craft_pad_glyph(
 	if (!craft_pad_connected(self) || (guint)key >= CRAFT_N_KEYS)
 		return NULL;
 	b = &self->bind[key];
-	if (!b->bound)
-		return NULL;
-	if (b->extra != LRG_CONTROLLER_CONTROL_UNKNOWN)
-		return lrg_controller_get_glyph(self->family, b->extra);
-	return b->axis ? lrg_controller_get_axis_glyph(self->family, (GrlGamepadAxis)b->code)
-	               : lrg_controller_get_button_glyph(self->family, (GrlGamepadButton)b->code);
+	return b->bound ? binding_glyph(self, b) : NULL;
+}
+
+/**
+ * craft_pad_role_label: (skip)
+ * @self: (nullable): a pad
+ * @role: (nullable): a role
+ *
+ * Returns: (transfer none): what this pad calls the role's button; the
+ *   role itself with no pad to ask, or on one without that button; "-" for
+ *   none
+ */
+const gchar *
+craft_pad_role_label(
+	CraftPad    *self,
+	const gchar *role
+){
+	const gchar *glyph = NULL;
+
+	if (role == NULL || *role == '\0')
+		return "-";
+	if (craft_pad_connected(self))
+	{
+		PadBinding b;
+
+		resolve(self, role, &b);
+		if (b.bound)
+			glyph = binding_glyph(self, &b);
+	}
+	return glyph != NULL ? glyph : role;
 }
 
 /**

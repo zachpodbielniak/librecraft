@@ -114,6 +114,12 @@ craft_client_show_recipes(
 );
 
 void
+craft_client_set_pad_script(
+	CraftClient *self,
+	const gchar *script
+);
+
+void
 craft_client_set_audio_enabled(
 	CraftClient *self,
 	gboolean     enabled

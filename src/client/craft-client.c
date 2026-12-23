@@ -92,6 +92,8 @@ decode_worker(
 /* chunk packets decoded per frame: keeps frames even while the world streams in */
 #define CHUNKS_PER_FRAME (48)
 #define PACKETS_PER_FRAME (2000)
+#define PAD_HOLD          (3)     /* frames --pad holds a button, and lets it go */
+#define PAD_SETTLE        (40)    /* frames in a world before --pad starts */
 
 static void
 remote_player_free(
@@ -938,9 +940,15 @@ craft_client_computer_input(
 		{ KEY_HOME, "home" }, { KEY_END, "end" }, { KEY_DELETE, "delete" }
 	};
 	gboolean ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+	const gchar *layout = NULL;
 	gint c;
 	guint i;
 
+	/* (0.70) the on-screen keyboard opens with a computer; at a robot's
+	 * panel, which has buttons and slots too, only when asked for */
+	if (self->container_props != NULL)
+		g_variant_lookup(self->container_props, "layout", "&s", &layout);
+	craft_ui_text(NULL, g_strcmp0(layout, "robot") != 0);
 	if (ctrl)
 	{
 		if (IsKeyPressed(KEY_T))
@@ -958,11 +966,11 @@ craft_client_computer_input(
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "paste", cut));
 			}
 		}
-		while (GetCharPressed() > 0)
+		while (craft_ui_char() > 0)
 			;
 		return;
 	}
-	while ((c = GetCharPressed()) > 0)
+	while ((c = craft_ui_char()) > 0)
 	{
 		gchar buf[8];
 		gint n = g_unichar_to_utf8((gunichar)c, buf);
@@ -971,8 +979,29 @@ craft_client_computer_input(
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "char", buf));
 	}
 	for (i = 0; i < G_N_ELEMENTS(keys); i++)
-		if (IsKeyPressed(keys[i].key) || IsKeyPressedRepeat(keys[i].key))
+		if (craft_ui_key_pressed(keys[i].key) || IsKeyPressedRepeat(keys[i].key))
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", keys[i].name));
+}
+
+/**
+ * craft_client_set_pad_script:
+ * @self: a client not yet running
+ * @script: (nullable): buttons to press, e.g. "down*2,a,wait,b"
+ *
+ * Plays with a pretend gamepad that presses @script's buttons once the
+ * menu or the world has settled (scripted screenshots and tests): a, b,
+ * x, y, up, down, left, right, lb, rb, lt, rt, view, menu, ls, rs, wait, each
+ * with an optional *TIMES, and the sticks ls-left, ls-right, ls-up,
+ * ls-down, rs-up, rs-down with *FRAMES.
+ */
+void
+craft_client_set_pad_script(
+	CraftClient *self,
+	const gchar *script
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	g_free(self->pad_script);
+	self->pad_script = g_strdup(script);
 }
 
 /**
@@ -2278,6 +2307,87 @@ draw_world(
 
 /* ── the frame loop ──────────────────────────────────────────────────── */
 
+/* whether a menu or a window is open: a gamepad works that, not the player */
+static gboolean
+ui_open(
+	CraftClient *self
+){
+	return self->state != CRAFT_CLIENT_PLAYING || self->paused || self->chat_open || self->inventory_open ||
+	       self->research_open || self->book_open || self->dead;
+}
+
+/*
+ * run_pad_script:
+ *
+ * --pad: presses the script's buttons on the pretend pad, one after the
+ * other, each held for PAD_HOLD frames and let go for as many ("wait"
+ * holds none; "a*3" is three presses; "ls-right*20" pushes the stick for
+ * twenty frames).  It starts once the menu or the world has settled.
+ */
+static void
+run_pad_script(
+	CraftClient *self
+){
+	static const struct { const gchar *name; gint button; } buttons[] = {
+		{ "a", GRL_GAMEPAD_BUTTON_RIGHT_FACE_DOWN }, { "b", GRL_GAMEPAD_BUTTON_RIGHT_FACE_RIGHT },
+		{ "x", GRL_GAMEPAD_BUTTON_RIGHT_FACE_LEFT }, { "y", GRL_GAMEPAD_BUTTON_RIGHT_FACE_UP },
+		{ "up", GRL_GAMEPAD_BUTTON_LEFT_FACE_UP }, { "down", GRL_GAMEPAD_BUTTON_LEFT_FACE_DOWN },
+		{ "left", GRL_GAMEPAD_BUTTON_LEFT_FACE_LEFT }, { "right", GRL_GAMEPAD_BUTTON_LEFT_FACE_RIGHT },
+		{ "lb", GRL_GAMEPAD_BUTTON_LEFT_TRIGGER_1 }, { "rb", GRL_GAMEPAD_BUTTON_RIGHT_TRIGGER_1 },
+		{ "view", GRL_GAMEPAD_BUTTON_MIDDLE_LEFT }, { "menu", GRL_GAMEPAD_BUTTON_MIDDLE_RIGHT },
+		{ "lt", GRL_GAMEPAD_BUTTON_LEFT_TRIGGER_2 }, { "rt", GRL_GAMEPAD_BUTTON_RIGHT_TRIGGER_2 },
+		{ "ls", GRL_GAMEPAD_BUTTON_LEFT_THUMB }, { "rs", GRL_GAMEPAD_BUTTON_RIGHT_THUMB }
+	};
+	static const struct { const gchar *name; gint axis; gfloat value; } sticks[] = {
+		{ "ls-left", GRL_GAMEPAD_AXIS_LEFT_X, -1.0f }, { "ls-right", GRL_GAMEPAD_AXIS_LEFT_X, 1.0f },
+		{ "ls-up", GRL_GAMEPAD_AXIS_LEFT_Y, -1.0f }, { "ls-down", GRL_GAMEPAD_AXIS_LEFT_Y, 1.0f },
+		{ "rs-up", GRL_GAMEPAD_AXIS_RIGHT_Y, -1.0f }, { "rs-down", GRL_GAMEPAD_AXIS_RIGHT_Y, 1.0f }
+	};
+	g_auto(GStrv) steps = NULL;
+	guint at;
+	guint i;
+	guint k;
+
+	if (self->pad_mock == NULL || self->pad_script_done)
+		return;
+	if (self->state == CRAFT_CLIENT_PLAYING ? self->frames_playing < PAD_SETTLE : self->state != CRAFT_CLIENT_MENU || self->frames_in_menu < 5)
+		return;
+	/* everything up, then what this frame holds down */
+	for (i = 0; i < G_N_ELEMENTS(buttons); i++)
+		lrg_input_mock_set_gamepad_button_state(self->pad_mock, 0, buttons[i].button, LRG_KEY_STATE_UP);
+	for (i = 0; i < G_N_ELEMENTS(sticks); i++)
+		lrg_input_mock_set_gamepad_axis(self->pad_mock, 0, sticks[i].axis, 0.0f);
+	at = self->pad_script_frame++;
+	steps = g_strsplit(self->pad_script, ",", -1);
+	for (i = 0; steps[i] != NULL; i++)
+	{
+		gchar *star = strchr(steps[i], '*');
+		guint times = (star != NULL) ? (guint)CLAMP(g_ascii_strtoull(star + 1, NULL, 10), 1, 10000) : 1;
+		gboolean stick = FALSE;
+		guint frames;
+
+		if (star != NULL)
+			*star = '\0';
+		for (k = 0; k < G_N_ELEMENTS(sticks); k++)
+			stick |= g_strcmp0(sticks[k].name, steps[i]) == 0;
+		frames = stick ? times : times * PAD_HOLD * 2;
+		if (at >= frames)
+		{
+			at -= frames;
+			continue;
+		}
+		for (k = 0; k < G_N_ELEMENTS(sticks); k++)
+			if (g_strcmp0(sticks[k].name, steps[i]) == 0)
+				lrg_input_mock_set_gamepad_axis(self->pad_mock, 0, sticks[k].axis, sticks[k].value);
+		for (k = 0; k < G_N_ELEMENTS(buttons); k++)
+			if (g_strcmp0(buttons[k].name, steps[i]) == 0 && at % (PAD_HOLD * 2) < PAD_HOLD)
+				lrg_input_mock_set_gamepad_button_state(self->pad_mock, 0, buttons[k].button,
+				                                        at % (PAD_HOLD * 2) == 0 ? LRG_KEY_STATE_PRESSED : LRG_KEY_STATE_DOWN);
+		return;
+	}
+	self->pad_script_done = TRUE;
+}
+
 static void
 handle_global_keys(
 	CraftClient *self
@@ -2293,7 +2403,7 @@ handle_global_keys(
 	if (self->inventory_open && g_strcmp0(self->container_kind, "computer") == 0)
 	{
 		/* at a computer every key types; only Escape leaves */
-		if (IsKeyPressed(KEY_ESCAPE) || self->dead)
+		if (craft_ui_key_pressed(KEY_ESCAPE) || self->dead)
 		{
 			self->inventory_open = FALSE;
 			g_clear_pointer(&self->container_kind, g_free);
@@ -2312,7 +2422,7 @@ handle_global_keys(
 	/* the tech tree (0.44): the research key or Escape closes it */
 	if (self->research_open)
 	{
-		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_RESEARCH) || self->dead)
+		if (craft_ui_key_pressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_RESEARCH) || self->dead)
 			self->research_open = FALSE;
 		return;
 	}
@@ -2324,7 +2434,7 @@ handle_global_keys(
 			craft_client_recipes_open(self, NULL);
 			return;
 		}
-		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) || self->dead)
+		if (craft_ui_key_pressed(KEY_ESCAPE) || craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) || self->dead)
 		{
 			self->inventory_open = FALSE;
 			g_clear_pointer(&self->container_kind, g_free);
@@ -2335,7 +2445,7 @@ handle_global_keys(
 	/* paused, the pause menu takes the keys (Escape goes back a screen) */
 	if (self->paused)
 		return;
-	if (IsKeyPressed(KEY_ESCAPE) || craft_pad_menu_pressed(self->pad))
+	if (craft_ui_key_pressed(KEY_ESCAPE) || (!craft_ui_takes_pad() && craft_pad_menu_pressed(self->pad)))
 	{
 		self->paused = TRUE;
 		craft_client_menu_open(self, CRAFT_MENU_PAUSE);
@@ -2348,7 +2458,7 @@ handle_global_keys(
 		if (craft_client_key_pressed(self, CRAFT_KEY_COMMAND))
 			g_string_append_c(self->chat_input, '/');
 		/* the key that opened chat is not typed into it */
-		while (GetCharPressed() > 0)
+		while (craft_ui_char() > 0)
 			;
 	}
 	if (craft_client_key_pressed(self, CRAFT_KEY_INVENTORY) && !self->dead)
@@ -2411,6 +2521,11 @@ update_cursor(
 		EnableCursor();
 		self->cursor_locked = FALSE;
 	}
+	/* (0.70) one pointer at a time: the pad's is drawn by craft_ui_draw() */
+	if (!want && craft_ui_pad_mode() && !IsCursorHidden())
+		HideCursor();
+	else if (!want && !craft_ui_pad_mode() && IsCursorHidden())
+		ShowCursor();
 }
 
 /*
@@ -2426,6 +2541,9 @@ take_scripted_screenshot(
 	Image image;
 
 	if (self->shot_path == NULL)
+		return FALSE;
+	/* (0.70) not before the pretend pad has pressed everything */
+	if (self->pad_script != NULL && !self->pad_script_done)
 		return FALSE;
 	/* a menu (--menu) settles in a few frames: nothing streams in */
 	if (self->state == CRAFT_CLIENT_MENU)
@@ -2677,6 +2795,7 @@ craft_client_apply_settings(
 	gint fps = (gint)craft_config_get_int(self->config, "client.display.fps_limit");
 
 	craft_client_load_keys(self);
+	craft_pad_load_roles(self->pad, self->config);
 	if (self->window == NULL)
 		return;
 	grl_window_set_target_fps(self->window,
@@ -2770,7 +2889,16 @@ craft_client_run(
 	craft_client_trains_init(self);
 	/* the first gamepad (0.51); Valve's pads read from the kernel in front of
 	 * raylib's, so a Steam Controller's grips, trackpads and gyro work (0.53) */
-	if (craft_config_get_boolean(self->config, "client.controls.pad.enabled"))
+	if (self->pad_script != NULL)
+	{
+		/* a pretend Xbox pad, pressed by the script (screenshots, tests) */
+		self->pad_mock = lrg_input_mock_new();
+		lrg_input_mock_set_gamepad_available(self->pad_mock, 0, TRUE);
+		lrg_input_mock_set_gamepad_name(self->pad_mock, 0, "Xbox Series X Controller");
+		lrg_input_mock_set_gamepad_ids(self->pad_mock, 0, 0x045e, 0x0b12);
+		self->pad = craft_pad_new(LRG_INPUT(g_object_ref(self->pad_mock)), self->config);
+	}
+	else if (craft_config_get_boolean(self->config, "client.controls.pad.enabled"))
 	{
 		if (craft_config_get_boolean(self->config, "client.controls.pad.steam"))
 		{
@@ -2809,6 +2937,12 @@ craft_client_run(
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_PACKETS);
 		pump_packets(self);
 		CRAFT_PROF_END(self, CRAFT_PROF_PACKETS);
+		/* this frame's input, before anything reads it: the pad (in the
+		 * menus too, 0.70), then what the screens see of it */
+		run_pad_script(self);
+		if (craft_pad_poll(self->pad))
+			self->pad_news = TRUE;
+		craft_ui_begin(self->pad, ui_open(self), self->width, self->height, dt);
 		handle_global_keys(self);
 		update_cursor(self);
 		/* single player: the pause menu pauses the world (the server
@@ -2841,6 +2975,8 @@ craft_client_run(
 		/* the title menu, the pause menu and the status screens; they
 		 * read their mouse and keys while they draw */
 		craft_client_menu_draw(self);
+		craft_ui_draw(self->pad, self->state == CRAFT_CLIENT_PLAYING && !self->paused,
+		              self->state == CRAFT_CLIENT_PLAYING && self->inventory_open && !self->book_open && !self->paused);
 		CRAFT_PROF_END(self, CRAFT_PROF_HUD);
 		if (self->state == CRAFT_CLIENT_MENU)
 			self->frames_in_menu++;
@@ -2890,6 +3026,9 @@ craft_client_run(
 	craft_client_quests_reset(self);
 	craft_client_trains_shutdown(self);
 	g_clear_pointer(&self->pad, craft_pad_free);
+	g_clear_object(&self->pad_mock);
+	g_clear_pointer(&self->pad_script, g_free);
+	craft_ui_reset();
 	craft_client_splash_shutdown(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);

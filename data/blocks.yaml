@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 56
+  tiles-y: 64
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -1750,3 +1750,294 @@ blocks:
     tiles: {side: 13, top: 433, bottom: 13}
     boxes:
       - [1, 0, 1, 15, 3, 15]
+  # ── cities (0.56): the city world generator (docs/world/city.org) ──────
+  # roads: asphalt with paint (the plain kind is `asphalt`), sidewalks and kerbs
+  - name: road_line_yellow
+    tiles: {side: 496, top: 448, bottom: 496}
+    color: "#2e2e2e"
+    roughness: 0.95
+  - name: road_line_white
+    tiles: {side: 496, top: 449, bottom: 496}
+    color: "#2e2e2e"
+    roughness: 0.95
+  - name: crosswalk
+    tiles: {side: 496, top: 450, bottom: 496}
+    color: "#3a3a3a"
+    roughness: 0.95
+  - name: sidewalk
+    tiles: {side: 36, top: 451, bottom: 36}
+    color: "#a6a6a6"
+  - name: kerb
+    tiles: {side: 36, top: 452, bottom: 36}
+    color: "#9a9a9a"
+  # walls and roofs
+  - name: siding_beige
+    tiles: {all: 453}
+    color: "#d9c9a3"
+  - name: siding_blue
+    tiles: {all: 454}
+    color: "#9ec4de"
+  - name: siding_white
+    tiles: {all: 455}
+    color: "#e8e8e2"
+  - name: roof_shingles
+    tiles: {all: 456}
+    color: "#45474b"
+  - name: roof_tiles
+    tiles: {all: 457}
+    color: "#b5482f"
+  - name: storefront_window
+    tiles: {all: 458}
+    mode: transparent
+    color: "#8fd3e0a0"
+    light-opacity: 0
+    roughness: 0.05
+  - name: curtain_wall
+    tiles: {all: 459}
+    mode: transparent
+    color: "#5d8fc0b0"
+    light-opacity: 0
+    roughness: 0.05
+  - name: stucco
+    tiles: {all: 460}
+    color: "#efe3c2"
+  - name: parking_lot
+    tiles: {side: 496, top: 461, bottom: 496}
+    color: "#353535"
+    roughness: 0.95
+  - name: garage_door
+    tiles: {side: 455, front: 462, back: 455, top: 455, bottom: 455}
+    color: "#e0e0e0"
+    facing: horizontal
+    facing-shift: 8
+  - name: cracked_asphalt
+    tiles: {side: 496, top: 463, bottom: 496}
+    color: "#333333"
+    roughness: 0.95
+  # inside: floors, walls and ceilings
+  - name: linoleum
+    tiles: {all: 464}
+    color: "#bdbdbd"
+  - name: carpet
+    tiles: {all: 465}
+    color: "#7d7d7d"
+  - name: laminate
+    tiles: {all: 466}
+    color: "#c9a271"
+  - name: bathroom_tile
+    tiles: {all: 467}
+    color: "#f0f0f0"
+  - name: drywall
+    tiles: {all: 468}
+    color: "#efebe0"
+  - name: wallpaper
+    tiles: {all: 469}
+    color: "#dfe3cf"
+  - name: ceiling_light
+    tiles: {side: 468, top: 468, bottom: 470}
+    color: "#f4f6f6"
+    emission: 12
+  # furniture that holds things: a generated one carries a loot table in its
+  # low state byte and is filled the first time it is opened (data/loot.yaml)
+  - name: fridge
+    tiles: {front: 471, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#b3b6b7"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 16, 16]
+  - name: food_shelf
+    tiles: {front: 472, side: 220, back: 220, top: 220, bottom: 220}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 16, 16]
+  - name: snack_shelf
+    tiles: {front: 473, side: 220, back: 220, top: 220, bottom: 220}
+    color: "#e67e22"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 16, 16]
+  - name: checkout_counter
+    tiles: {front: 474, side: 466, back: 466, top: 466, bottom: 466}
+    color: "#a0785a"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 14, 16]
+  - name: kitchen_cabinet
+    tiles: {front: 475, side: 19, back: 19, top: 466, bottom: 19}
+    color: "#a0693c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 14, 16]
+  - name: locker
+    tiles: {front: 476, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 4, 15, 16, 16]
+  - name: gun_rack
+    tiles: {front: 477, side: 19, back: 19, top: 19, bottom: 19}
+    color: "#6e4b2a"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 10, 16, 16, 16]
+  - name: office_desk
+    tiles: {front: 478, side: 19, back: 19, top: 19, bottom: 19}
+    color: "#5b3a24"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 1, 16, 12, 15]
+  - name: chest_freezer
+    tiles: {side: 455, top: 479, bottom: 455}
+    color: "#ecf0f1"
+    boxes:
+      - [0, 0, 1, 16, 13, 15]
+  # signs over shop fronts (the front is the sign)
+  - name: sign_fuel
+    tiles: {front: 480, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: sign_grocery
+    tiles: {front: 481, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#27ae60"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: sign_pharmacy
+    tiles: {front: 482, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#ecf0f1"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: sign_guns
+    tiles: {front: 483, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#1c1c1c"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: sign_hardware
+    tiles: {front: 484, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#e67e22"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: sign_police
+    tiles: {front: 485, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#1f3a93"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: sign_hospital
+    tiles: {front: 486, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#ecf0f1"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  - name: awning
+    mode: cutout
+    tiles: {all: 487}
+    color: "#e74c3c"
+    boxes:
+      - [0, 12, 0, 16, 14, 16]
+  # street furniture
+  - name: traffic_light
+    mode: cutout
+    tiles: {front: 488, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#1c1c1c"
+    facing: horizontal
+    facing-shift: 8
+    emission: 7
+    boxes:
+      - [7, 0, 7, 9, 8, 9]
+      - [5, 8, 5, 11, 16, 11]
+  - name: stop_sign
+    mode: cutout
+    tiles: {front: 489, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [7, 0, 7, 9, 10, 9]
+      - [3, 10, 7, 13, 16, 9]
+  - name: fire_hydrant
+    mode: cutout
+    tiles: {all: 490}
+    color: "#c0392b"
+    boxes:
+      - [5, 0, 5, 11, 10, 11]
+      - [3, 5, 7, 13, 7, 9]
+  - name: mailbox
+    mode: cutout
+    tiles: {front: 491, side: 491, back: 491, top: 491, bottom: 491}
+    color: "#2e5d9e"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [3, 0, 3, 13, 13, 13]
+  - name: dumpster
+    tiles: {all: 492}
+    color: "#2d6a3e"
+    boxes:
+      - [0, 0, 0, 16, 14, 16]
+  # abandoned cars are drawn from these: body panels, tyres and a trunk
+  - name: car_body_red
+    tiles: {all: 493}
+    color: "#c0392b"
+    metallic: 0.6
+  - name: car_body_rust
+    tiles: {all: 494}
+    color: "#8e5b33"
+    metallic: 0.3
+  - name: car_tyre
+    tiles: {all: 495}
+    color: "#1c1c1c"
+  - name: car_trunk
+    tiles: {all: 494}
+    color: "#8e5b33"
+    metallic: 0.3
+  # doors: used, one turns into the other (and the half above or below)
+  - name: door
+    mode: cutout
+    tiles: {all: 19}
+    color: "#8b5a2b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 13, 16, 16, 16]
+  - name: door_open
+    mode: cutout
+    tiles: {all: 19}
+    color: "#8b5a2b"
+    facing: horizontal
+    facing-shift: 8
+    collidable: false
+    boxes:
+      - [0, 0, 0, 3, 16, 16]
+  # roads both ways (0.56): plain asphalt without edge lines, and the paint
+  # turned a quarter for roads running north-south (the first kinds run east-west)
+  - name: road
+    tiles: {all: 496}
+    color: "#2e2e2e"
+    roughness: 0.95
+  - name: road_line_yellow_ns
+    tiles: {side: 496, top: 497, bottom: 496}
+    color: "#2e2e2e"
+    roughness: 0.95
+  - name: road_line_white_ns
+    tiles: {side: 496, top: 498, bottom: 496}
+    color: "#2e2e2e"
+    roughness: 0.95
+  - name: crosswalk_ew
+    tiles: {side: 496, top: 499, bottom: 496}
+    color: "#3a3a3a"
+    roughness: 0.95

@@ -167,6 +167,9 @@ typedef struct
 
 typedef struct _CraftOverworld CraftOverworld;
 
+/* the city recipe and its cell cache (craft-overworld-city.c, 0.56) */
+typedef struct _OwCity OwCity;
+
 /*
  * OwChunk:
  *
@@ -212,7 +215,28 @@ typedef enum
 	OW_LOOT_CABIN,
 	OW_LOOT_DERRICK,
 	OW_LOOT_LAB,
-	OW_LOOT_TOWER
+	OW_LOOT_TOWER,
+	/* cities (0.56): craft-overworld-city.c names them; the server's
+	 * loot_names (craft-nature.c) is in the same order */
+	OW_LOOT_HOUSE,
+	OW_LOOT_KITCHEN,
+	OW_LOOT_BEDROOM,
+	OW_LOOT_GROCERY,
+	OW_LOOT_CONVENIENCE,
+	OW_LOOT_PHARMACY,
+	OW_LOOT_GUN_SHOP,
+	OW_LOOT_HARDWARE,
+	OW_LOOT_POLICE,
+	OW_LOOT_HOSPITAL,
+	OW_LOOT_OFFICE,
+	OW_LOOT_WAREHOUSE,
+	OW_LOOT_GAS_STATION,
+	OW_LOOT_GARAGE,
+	OW_LOOT_WRECK,
+	OW_LOOT_DUMPSTER,
+	OW_LOOT_MILITARY,
+	OW_LOOT_RESTAURANT,
+	OW_LOOT_FARM
 } OwLoot;
 
 struct _CraftOverworld
@@ -339,6 +363,7 @@ struct _CraftOverworld
 	guint16      b_traffic_cone;
 	guint16      b_planks_slab;
 
+	OwCity      *city;        /* (owned) (nullable): people's works (the city kind, 0.56) */
 	GMutex       lock;
 	GHashTable  *areas;       /* gint64 key → OwArea (one ref) */
 	GQueue      *area_order;  /* gint64 keys, oldest first */
@@ -448,6 +473,37 @@ gboolean        craft_overworld_structure_at      (CraftOverworld        *self,
                                                    gint                  *out_y,
                                                    gint                  *out_z,
                                                    guint32               *out_roll);
+
+/* craft-overworld.c: the ground before people's works */
+gint            craft_overworld_natural_height    (CraftOverworld        *self,
+                                                   gint                   x,
+                                                   gint                   z);
+void            craft_overworld_set_city          (CraftOverworld        *self,
+                                                   OwCity                *city);
+
+/* craft-overworld-city.c (0.56) */
+OwCity         *craft_overworld_city_new          (LrgVoxelBlockRegistry *registry,
+                                                   const gchar           *path,
+                                                   GError               **error);
+void            craft_overworld_city_free         (OwCity                *city);
+void            craft_overworld_city_reset        (OwCity                *city);
+gint            craft_overworld_city_height       (CraftOverworld        *ow,
+                                                   gint                   x,
+                                                   gint                   z,
+                                                   gint                   natural);
+gboolean        craft_overworld_city_claims       (CraftOverworld        *ow,
+                                                   gint                   x,
+                                                   gint                   z,
+                                                   gint                   margin);
+void            craft_overworld_city_build        (OwChunk               *c);
+gchar          *craft_overworld_city_describe     (CraftOverworld        *ow,
+                                                   gint                   x,
+                                                   gint                   z);
+gboolean        craft_overworld_city_rail_row     (CraftOverworld        *ow,
+                                                   gint                   z,
+                                                   gint                  *line_z,
+                                                   gint                  *bed_y);
+gint            craft_overworld_city_cell_size    (CraftOverworld        *ow);
 
 G_END_DECLS
 

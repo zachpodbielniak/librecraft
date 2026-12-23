@@ -65,9 +65,16 @@ typedef struct
 } LootTable;
 
 /* the tables a loot chest's state names (OwLoot, craft-overworld-private.h) */
+/* by the index a generated container's low state byte holds: the same order
+ * as OwLoot (src/common/world/craft-overworld-private.h); only append */
 static const gchar *const loot_names[] = {
-	NULL, "dungeon", "mineshaft", "pyramid", "cabin", "derrick", "lab", "tower"
+	NULL, "dungeon", "mineshaft", "pyramid", "cabin", "derrick", "lab", "tower",
+	/* cities (0.56) */
+	"house", "kitchen", "bedroom", "grocery", "convenience", "pharmacy", "gun_shop", "hardware",
+	"police", "hospital", "office", "warehouse", "gas_station", "garage", "wreck", "dumpster",
+	"military", "restaurant", "farm"
 };
+
 
 static void
 loot_table_free(
@@ -437,6 +444,25 @@ craft_nature_dig(
 		craft_farming_dig(self, region, x, y, z, craft_crop_table_for_block(self->crops, old), state);
 		return TRUE;
 	}
+	/* a generated container never opened (0.56): its loot falls with it */
+	if (old != LRG_VOXEL_AIR && (state & 0xffu) != 0 &&
+	    craft_block_entity_is_storage(lrg_voxel_block_registry_get_name(self->registry, old)))
+	{
+		g_autoptr(CraftInventory) inv = craft_inventory_new(CRAFT_STORAGE_SIZE, self->items);
+		guint i;
+		guint table = state & 0xffu;
+
+		craft_nature_fill_loot(self, inv, (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
+		                       (guint32)craft_block_key(x, y, z) ^ self->level->seed);
+		for (i = 0; i < craft_inventory_get_size(inv); i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(inv, i);
+
+			if (!craft_item_stack_is_empty(st))
+				spawn_drop(self, region, x, y, z, st->item, st->count);
+		}
+		return FALSE;   /* the block itself drops as usual */
+	}
 	if (is_named(self, old, "loot_chest"))
 	{
 		g_autoptr(CraftInventory) inv = craft_inventory_new(27, self->items);
@@ -456,6 +482,33 @@ craft_nature_dig(
 		return TRUE;
 	}
 	return FALSE;
+}
+
+/* a door (0.56): used, it opens (or shuts), with its other half above or below */
+static void
+toggle_door(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 shut = block(self, "door");
+	guint16 open = block(self, "door_open");
+	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	guint16 to = (id == shut) ? open : shut;
+	gint dy;
+
+	for (dy = -1; dy <= 1; dy++)
+	{
+		guint16 here;
+
+		if (!loaded(region, x, y + dy, z))
+			continue;
+		here = lrg_voxel_world_get_voxel(region->world, x, y + dy, z);
+		if (here == id && (dy == 0 || here == shut || here == open))
+			set_block(self, region, x, y + dy, z, to, lrg_voxel_world_get_state(region->world, x, y + dy, z));
+	}
 }
 
 /* ── trees from saplings ─────────────────────────────────────────────── */
@@ -734,6 +787,32 @@ craft_nature_use_block(
 		CraftBlockEntity *be;
 
 		set_block(self, region, x, y, z, self->nature.chest, (guint16)(state & ~0xffu));
+		be = craft_region_ensure_block_entity(self, region, x, y, z);
+		if (be != NULL && craft_block_entity_get_inventory(be) != NULL)
+			craft_nature_fill_loot(self, craft_block_entity_get_inventory(be),
+			                       (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
+			                       (guint32)craft_block_key(x, y, z) ^ self->level->seed);
+		return FALSE;
+	}
+
+	/* a door (0.56) */
+	if (id == block(self, "door") || id == block(self, "door_open"))
+	{
+		toggle_door(self, region, x, y, z);
+		return TRUE;
+	}
+
+	/* furniture that holds things (0.56): a generated one is filled from its
+	 * table the first time; the facing bits stay, the table byte goes */
+	if (craft_block_entity_is_storage(lrg_voxel_block_registry_get_name(self->registry, id)))
+	{
+		guint16 state = lrg_voxel_world_get_state(region->world, x, y, z);
+		guint table = state & 0xffu;
+		CraftBlockEntity *be;
+
+		if (table == 0)
+			return FALSE;
+		set_block(self, region, x, y, z, id, (guint16)(state & ~0xffu));
 		be = craft_region_ensure_block_entity(self, region, x, y, z);
 		if (be != NULL && craft_block_entity_get_inventory(be) != NULL)
 			craft_nature_fill_loot(self, craft_block_entity_get_inventory(be),

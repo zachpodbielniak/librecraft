@@ -142,6 +142,7 @@ craft_railway_free(
 	g_hash_table_unref(rail->signals);
 	g_hash_table_unref(rail->towers);
 	g_hash_table_unref(rail->levers);
+	g_clear_pointer(&rail->city_refused, g_hash_table_unref);
 	craft_rolling_stock_table_free(rail->stock);
 	g_rec_mutex_clear(&rail->lock);
 	g_free(rail);
@@ -2451,6 +2452,70 @@ settle_signals(
 	return changed;
 }
 
+/*
+ * city_lines:
+ *
+ * A city world's railways (0.56): the generator draws a level bed along
+ * some rows (craft_world_generator_rail_row); here the global tick lays
+ * the track on it, a 64-block piece at a time, wherever a player comes
+ * within 128 blocks of the line, so a line is real track (trains, signals,
+ * stations) as far as anyone has been.  A piece is laid when its ends have
+ * no track yet; one that cannot be laid (something built in the way) is
+ * not tried again this run; one in ground not loaded is tried later.
+ * Every 2 seconds, on the global tick with the regions resting.
+ */
+#define CITY_PIECE  (64)
+#define CITY_REACH  (128)
+
+static void
+city_lines(
+	CraftServer *self
+){
+	CraftRailway *rail = self->railway;
+	GHashTableIter iter;
+	gpointer v;
+
+	if (self->generator == NULL || craft_world_generator_city_cell(self->generator) == 0 || rail->ticks % 40 != 0)
+		return;
+	if (rail->city_refused == NULL)
+		rail->city_refused = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+		gint line = 0;
+		gint bed = 0;
+		gint k;
+		gint px = (gint)floor(s->pos[0]);
+
+		if (s->dead || !craft_world_generator_rail_row(self->generator, (gint)floor(s->pos[2]), &line, &bed) ||
+		    fabs(s->pos[2] - line) > CITY_REACH || craft_dimension_at(px) != CRAFT_DIMENSION_OVERWORLD)
+			continue;
+		for (k = (gint)floor((gdouble)(px - CITY_REACH) / CITY_PIECE); k <= (gint)floor((gdouble)(px + CITY_REACH) / CITY_PIECE); k++)
+		{
+			gdouble p0[3] = { k * CITY_PIECE + 0.5, bed + 1.0, line + 0.5 };
+			gdouble p1[3] = { (k + 1) * CITY_PIECE + 0.5, bed + 1.0, line + 0.5 };
+			gint64 key = ((gint64)line << 32) ^ (gint64)(guint32)k;
+			RailNode *a = node_near(rail, p0, SNAP_NODE);
+			RailNode *b = node_near(rail, p1, SNAP_NODE);
+			g_autofree gchar *why = NULL;
+			gdouble laid = 0.0;
+
+			/* laid already: both ends have track */
+			if ((a != NULL && b != NULL) || g_hash_table_contains(rail->city_refused, &key))
+				continue;
+			if (lay(self, NULL, NULL, p0, (a != NULL) ? a->id : 0, p1, TRUE, &laid, &why) != 0)
+				continue;
+			/* ground not loaded: later; anything else: not this run */
+			if (why != NULL && strstr(why, "not loaded") == NULL)
+			{
+				g_message("railway: the city line at z %d could not be laid from x %d: %s", line, k * CITY_PIECE, why);
+				g_hash_table_add(rail->city_refused, key_dup(key));
+			}
+		}
+	}
+}
+
 /**
  * craft_railway_global_tick: (skip)
  * @self: the server
@@ -2474,6 +2539,8 @@ craft_railway_global_tick(
 		return;
 	g_rec_mutex_lock(&rail->lock);
 	rail->ticks++;
+	/* a city world's railways are laid where players go (0.56) */
+	city_lines(self);
 	if (rail->power_dirty)
 		feed_segments(rail);
 	/* the masts ask for what their trains draw this tick */

@@ -571,9 +571,10 @@ craft_world_generator_new(
 	/* the Moon (0.52), likewise: its band was never generated before, so no
 	 * world's terrain changes */
 	self->moon = craft_moon_new(registry, (guint32)seed);
-	if (strcmp(kind, "overworld") == 0 || strcmp(kind, "overworld2") == 0)
+	if (strcmp(kind, "overworld") == 0 || strcmp(kind, "overworld2") == 0 || strcmp(kind, "city") == 0)
 	{
-		gboolean two = strcmp(kind, "overworld2") == 0;
+		/* city (0.56): overworld2's land with people's works on it */
+		gboolean two = strcmp(kind, "overworld2") == 0 || strcmp(kind, "city") == 0;
 
 		/* overworld2 (0.46): its own recipe (grass by climate) and oil pools */
 		self->pools = two;
@@ -581,6 +582,15 @@ craft_world_generator_new(
 		self->overworld = craft_overworld_new(registry, self->recipe_path, seed, min_y, max_y, error);
 		if (self->overworld == NULL)
 			return NULL;
+		if (strcmp(kind, "city") == 0)
+		{
+			g_autofree gchar *city_path = g_build_filename(craft_get_data_dir(), "worldgen", "city.yaml", NULL);
+			OwCity *city = craft_overworld_city_new(registry, city_path, error);
+
+			if (city == NULL)
+				return NULL;
+			craft_overworld_set_city(self->overworld, city);
+		}
 	}
 	else if (strcmp(kind, "classic") == 0 || strcmp(kind, "flat") == 0)
 	{
@@ -597,7 +607,7 @@ craft_world_generator_new(
 	}
 	else if (strcmp(kind, "void") != 0)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld, classic, flat or void)", kind);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld, overworld2, city, classic, flat or void)", kind);
 		return NULL;
 	}
 	lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self), seed);
@@ -702,6 +712,80 @@ craft_world_generator_biome_at(
 		return lrg_voxel_noise_generator_get_biome_name(self->terrain,
 		                                                lrg_voxel_noise_generator_biome_at(self->terrain, (gfloat)x, (gfloat)z));
 	return NULL;
+}
+
+/**
+ * craft_world_generator_city_at:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ *
+ * What people built at (@x, @z) in a city world (0.56): the cell's class
+ * (metro, town, village, rural, wilderness) and "street", "highway",
+ * "railway", "lot:ZONE:BUILDING" or "open", e.g. "town lot:suburb:house_small".
+ *
+ * Returns: (transfer full) (nullable): the description, %NULL in worlds
+ *   of other kinds (and in the Deep and on the Moon)
+ */
+gchar *
+craft_world_generator_city_at(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return NULL;
+	return craft_overworld_city_describe(self->overworld, x, z);
+}
+
+/**
+ * craft_world_generator_rail_row:
+ * @self: a generator
+ * @z: a block Z
+ * @line_z: (out) (optional): the railway's middle line
+ * @bed_y: (out) (optional): its ballast bed's height (track lies on it)
+ *
+ * In a city world (0.56) some rows of cells have an east-west railway
+ * halfway between their centres; the server lays track along it.
+ *
+ * Returns: whether the row around @z has one
+ */
+gboolean
+craft_world_generator_rail_row(
+	CraftWorldGenerator *self,
+	gint                 z,
+	gint                *line_z,
+	gint                *bed_y
+){
+	gint lz = 0;
+	gint by = 0;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	if (self->overworld == NULL || self->overworld->city == NULL ||
+	    !craft_overworld_city_rail_row(self->overworld, z, &lz, &by))
+		return FALSE;
+	if (line_z != NULL)
+		*line_z = lz;
+	if (bed_y != NULL)
+		*bed_y = by;
+	return TRUE;
+}
+
+/**
+ * craft_world_generator_city_cell:
+ * @self: a generator
+ *
+ * Returns: a city world's cell size in blocks (0.56), 0 in other kinds
+ */
+gint
+craft_world_generator_city_cell(
+	CraftWorldGenerator *self
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
+	if (self->overworld == NULL || self->overworld->city == NULL)
+		return 0;
+	return craft_overworld_city_cell_size(self->overworld);
 }
 
 /**

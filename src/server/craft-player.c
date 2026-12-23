@@ -2050,6 +2050,18 @@ craft_player_handle(
 			/* a drink, or an empty bottle at water (0.54) */
 			if (craft_needs_drink(self, region, s))
 				return TRUE;
+			/* medicine (0.56): restores health, used up; not at full health */
+			if (!s->dead && def != NULL && def->heal > 0.0)
+			{
+				if (s->health < 20.0)
+				{
+					s->health = MIN(20.0, s->health + def->heal);
+					take_held(s, 1);
+					s->health_dirty = TRUE;
+					s->inv_dirty = TRUE;
+				}
+				return TRUE;
+			}
 			if (!s->dead && def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 20.0)
 			{
 				s->food = MIN(20.0, s->food + def->food);

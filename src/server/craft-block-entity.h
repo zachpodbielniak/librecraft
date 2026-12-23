@@ -75,6 +75,11 @@ struct _CraftBlockEntityClass
 	gpointer _reserved[5];
 };
 
+gboolean
+craft_block_entity_is_storage(
+	const gchar *name
+);
+
 CraftBlockEntity *
 craft_block_entity_new_for_block(
 	const gchar        *block,
@@ -195,6 +200,13 @@ craft_block_entity_action(
  * Slots in a chest.
  */
 #define CRAFT_CHEST_SIZE (27)
+
+/**
+ * CRAFT_STORAGE_SIZE:
+ *
+ * Slots in furniture that holds things (0.56): fridges, shelves, lockers.
+ */
+#define CRAFT_STORAGE_SIZE (18)
 
 #define CRAFT_TYPE_CHEST (craft_chest_get_type())
 G_DECLARE_FINAL_TYPE(CraftChest, craft_chest, CRAFT, CHEST, CraftBlockEntity)

@@ -1,0 +1,390 @@
+# The city world generator (0.56; docs/world/city.org).
+#
+# The `city` kind is overworld2's land (data/worldgen/overworld2.yaml)
+# with people's works on it: the world is cut into square cells (`cell`
+# blocks across, the first one centred on 0, 0); each cell is a metro, a
+# town, a village, a rural crossroads or wilderness, by its hash and the
+# chances below (the cell at the origin is always a town).  Highways join
+# the centres of neighbouring cells that are not wilderness; railways run
+# east-west halfway between cell centres on some rows.
+#
+# A settlement is a square of streets `pitch` blocks apart reaching
+# `radius` blocks (rounded down to whole streets) from its centre, on
+# ground levelled to the height at its centre.  The street blocks are
+# cut into lots by zone, and every lot gets a building: one of the
+# blueprints below whose zones and size fit, by weight.
+#
+# Everything is a pure function of the seed and the position: a world
+# made again from the same seed is the same, and a chunk does not depend
+# on which chunks were made before it.  Changing this file changes
+# where things are in worlds made afterwards (and in new chunks of old
+# city worlds): retune before a world is made, not after.
+cell: 1024
+classes:
+  metro:   { chance: 0.07, radius: 220, pitch: 44 }
+  town:    { chance: 0.25, radius: 132, pitch: 44 }
+  village: { chance: 0.28, radius: 66, pitch: 44 }
+  rural:   { chance: 0.30 }
+  # the rest of the cells (0.10) are wilderness: no roads at all
+railways: { chance: 0.5 }      # of an east-west row having a railway
+farms: { spacing: 112, chance: 0.45 }   # farmsteads along highways in rural cells
+wrecks: 0.35                   # of a street between two crossings having a wrecked car
+
+# Blueprints.  Keys:
+#   layout   how the inside is laid out (house, apartment, store, gun_shop,
+#            office, warehouse, gas_station, police, hospital, restaurant,
+#            garage, barn, church): see docs/world/city.org
+#   zones    where it may stand: downtown, commercial, suburb, industrial,
+#            village, crossroads (a rural cell's centre), farm
+#   weight   how often, among the blueprints that fit a lot
+#   size     [min width, max width, min depth, max depth]: width along the
+#            street, depth back from it; the lot must hold the smallest
+#   floors   [min, max]; floor_height (4: a floor and three of room)
+#   walls    a list: one is picked per building
+#   floor, inner, ceiling: the floor, inside walls and ceiling blocks
+#   windows  the window block; storefront: a glass shop front
+#   roof     { style: flat | gable, block }
+#   sign     a block hung over the door (shops)
+#   loot     up to three loot tables (data/loot.yaml), by the layout's
+#            fixtures: the first for the main ones, the others for a
+#            kitchen, a back room, a bedroom
+buildings:
+  # ── homes ──────────────────────────────────────────────────────────────
+  - name: house_small
+    layout: house
+    zones: [suburb, village]
+    weight: 12
+    size: [7, 9, 8, 10]
+    floors: [1, 1]
+    walls: [siding_beige, siding_blue, siding_white]
+    floor: laminate
+    inner: drywall
+    windows: glass
+    roof: { style: gable, block: roof_shingles }
+    loot: [house, kitchen, bedroom]
+  - name: house_medium
+    layout: house
+    zones: [suburb, village]
+    weight: 10
+    size: [9, 11, 9, 12]
+    floors: [1, 2]
+    walls: [siding_beige, siding_blue, siding_white, bricks]
+    floor: laminate
+    inner: wallpaper
+    windows: glass
+    roof: { style: gable, block: roof_tiles }
+    loot: [house, kitchen, bedroom]
+  - name: house_garage
+    layout: house
+    garage: true
+    zones: [suburb]
+    weight: 6
+    size: [11, 14, 9, 12]
+    floors: [1, 2]
+    walls: [siding_white, siding_beige, stucco]
+    floor: carpet
+    inner: drywall
+    windows: glass
+    roof: { style: gable, block: roof_shingles }
+    loot: [house, kitchen, garage]
+  - name: farmhouse
+    layout: house
+    zones: [farm]
+    weight: 10
+    size: [9, 11, 9, 11]
+    floors: [2, 2]
+    walls: [siding_white]
+    floor: oak_planks
+    inner: wallpaper
+    windows: glass
+    roof: { style: gable, block: roof_shingles }
+    loot: [farm, kitchen, bedroom]
+  - name: apartments
+    layout: apartment
+    zones: [commercial, downtown, suburb]
+    weight: 5
+    size: [12, 16, 10, 14]
+    floors: [3, 5]
+    walls: [bricks, stucco]
+    floor: carpet
+    inner: drywall
+    windows: glass
+    roof: { style: flat, block: concrete }
+    loot: [bedroom, kitchen, house]
+  - name: motel
+    layout: apartment
+    zones: [crossroads, commercial]
+    weight: 3
+    size: [14, 18, 8, 10]
+    floors: [1, 2]
+    walls: [stucco]
+    floor: carpet
+    inner: wallpaper
+    windows: glass
+    roof: { style: flat, block: concrete }
+    loot: [bedroom, kitchen, house]
+  # ── shops ──────────────────────────────────────────────────────────────
+  - name: convenience_store
+    layout: store
+    zones: [commercial, village, downtown]
+    weight: 8
+    size: [10, 13, 9, 12]
+    floors: [1, 1]
+    walls: [bricks, stucco]
+    floor: linoleum
+    inner: drywall
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_grocery
+    loot: [convenience, convenience, dumpster]
+  - name: grocery
+    layout: store
+    zones: [commercial, village]
+    weight: 6
+    size: [13, 16, 12, 15]
+    floors: [1, 1]
+    walls: [bricks, stucco]
+    floor: linoleum
+    inner: drywall
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_grocery
+    loot: [grocery, grocery, dumpster]
+  - name: supermarket
+    layout: store
+    zones: [commercial, downtown]
+    weight: 3
+    size: [24, 33, 14, 16]
+    floors: [1, 1]
+    walls: [stucco, concrete]
+    floor: linoleum
+    inner: drywall
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_grocery
+    loot: [grocery, grocery, dumpster]
+  - name: pharmacy
+    layout: store
+    zones: [commercial, downtown]
+    weight: 4
+    size: [10, 14, 10, 14]
+    floors: [1, 1]
+    walls: [stucco, bricks]
+    floor: linoleum
+    inner: bathroom_tile
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_pharmacy
+    loot: [pharmacy, pharmacy, dumpster]
+  - name: gun_shop
+    layout: gun_shop
+    zones: [commercial, village]
+    weight: 3
+    size: [9, 12, 10, 14]
+    floors: [1, 1]
+    walls: [bricks, concrete]
+    floor: laminate
+    inner: oak_planks
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_guns
+    loot: [gun_shop, gun_shop, dumpster]
+  - name: hardware_store
+    layout: store
+    zones: [commercial, village]
+    weight: 4
+    size: [12, 16, 12, 15]
+    floors: [1, 1]
+    walls: [bricks, stucco]
+    floor: concrete
+    inner: drywall
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_hardware
+    shelves: locker
+    loot: [hardware, hardware, dumpster]
+  - name: restaurant
+    layout: restaurant
+    zones: [commercial, downtown, village, crossroads]
+    weight: 4
+    size: [10, 14, 10, 14]
+    floors: [1, 1]
+    walls: [bricks, stucco]
+    floor: bathroom_tile
+    inner: wallpaper
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [restaurant, kitchen, dumpster]
+  - name: gas_station
+    layout: gas_station
+    zones: [crossroads, commercial, village]
+    weight: 6
+    size: [18, 33, 14, 16]
+    floors: [1, 1]
+    walls: [stucco, bricks]
+    floor: linoleum
+    inner: drywall
+    windows: storefront_window
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_fuel
+    loot: [gas_station, convenience, garage]
+  # ── services ───────────────────────────────────────────────────────────
+  - name: office
+    layout: office
+    zones: [downtown, commercial]
+    weight: 6
+    size: [14, 33, 12, 16]
+    floors: [3, 6]
+    walls: [concrete, stucco, bricks]
+    floor: carpet
+    inner: drywall
+    windows: curtain_wall
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [office, office, kitchen]
+  - name: office_tower
+    layout: office
+    zones: [downtown]
+    weight: 6
+    size: [20, 33, 14, 16]
+    floors: [7, 14]
+    walls: [curtain_wall]
+    floor: carpet
+    inner: drywall
+    windows: curtain_wall
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [office, office, kitchen]
+  - name: police_station
+    layout: police
+    zones: [downtown, commercial]
+    weight: 2
+    size: [14, 20, 12, 16]
+    floors: [1, 2]
+    walls: [bricks, concrete]
+    floor: linoleum
+    inner: drywall
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_police
+    loot: [police, police, office]
+  - name: hospital
+    layout: hospital
+    zones: [downtown, commercial]
+    weight: 2
+    size: [22, 33, 14, 16]
+    floors: [2, 4]
+    walls: [concrete, stucco]
+    floor: linoleum
+    inner: bathroom_tile
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    sign: sign_hospital
+    loot: [hospital, hospital, kitchen]
+  - name: school
+    layout: office
+    zones: [suburb, commercial]
+    weight: 1
+    size: [20, 33, 14, 16]
+    floors: [1, 2]
+    walls: [bricks]
+    floor: linoleum
+    inner: drywall
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [office, kitchen, house]
+  - name: church
+    layout: church
+    zones: [suburb, village]
+    weight: 1
+    size: [9, 11, 13, 15]
+    floors: [1, 1]
+    floor_height: 7
+    walls: [stone_bricks, bricks]
+    floor: oak_planks
+    inner: stone_bricks
+    windows: glass
+    roof: { style: gable, block: roof_tiles }
+    loot: [house, house, house]
+  - name: fire_station
+    layout: garage
+    zones: [commercial, suburb]
+    weight: 1
+    size: [14, 18, 12, 15]
+    floors: [1, 1]
+    floor_height: 6
+    walls: [bricks]
+    floor: concrete
+    inner: bricks
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [hardware, hospital, garage]
+  # ── industry ───────────────────────────────────────────────────────────
+  - name: auto_repair
+    layout: garage
+    zones: [industrial, commercial, crossroads]
+    weight: 4
+    size: [12, 16, 12, 15]
+    floors: [1, 1]
+    floor_height: 6
+    walls: [concrete, stucco]
+    floor: concrete
+    inner: concrete
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [garage, garage, dumpster]
+  - name: warehouse
+    layout: warehouse
+    zones: [industrial]
+    weight: 8
+    size: [20, 33, 20, 33]
+    floors: [1, 1]
+    floor_height: 8
+    walls: [concrete, steel_block]
+    floor: concrete
+    inner: concrete
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: steel_block }
+    loot: [warehouse, warehouse, garage]
+  - name: factory
+    layout: warehouse
+    zones: [industrial]
+    weight: 4
+    size: [26, 33, 26, 33]
+    floors: [1, 1]
+    floor_height: 10
+    walls: [bricks]
+    floor: concrete
+    inner: bricks
+    windows: glass
+    ceiling: ceiling_light
+    roof: { style: flat, block: concrete }
+    loot: [warehouse, hardware, garage]
+  # ── farms ──────────────────────────────────────────────────────────────
+  - name: barn
+    layout: barn
+    zones: [farm]
+    weight: 8
+    size: [9, 12, 11, 14]
+    floors: [1, 1]
+    floor_height: 6
+    walls: [roof_tiles]
+    floor: dirt
+    inner: oak_planks
+    windows: oak_planks
+    roof: { style: gable, block: roof_shingles }
+    loot: [farm, farm, garage]

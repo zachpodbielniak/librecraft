@@ -1,0 +1,156 @@
+#+title: The city world generator
+#+description: The city kind (0.56): cells of metros, towns, villages, rural crossroads and wilderness; level ground, streets, zones and lots; highways and railways; blueprints and their layouts; fixtures that hold loot; doors; the recipe data/worldgen/city.yaml; how it is drawn; tools and tests
+#+categories: librecraft docs world
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T20:30:00-0500
+#+updated: 2026-12-22T20:30:00-0500
+#+version: 0.56.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][World]]* > The city world generator
+
+The =city= kind is overworld2's land (continents, biomes, rivers, caves, ores, oil pools) with people's works on it: cities, towns and villages of streets and buildings, farms, highways between them and railways through the country. It is the default generator of the zombie-survival (0.58) and haul-or-nothing (0.59) modes, and any world can be made with it (=server.world.generator: city=, or "Cities" in the new-world screen).
+
+[[file:../images/m49-aerial.png]]
+
+* Cells
+:PROPERTIES:
+:CUSTOM_ID: cells
+:END:
+The world is cut into square cells =cell= blocks across (1024). Cell (0, 0) is centred on the origin, cell (i, j) on (i × 1024, j × 1024). By a hash of the cell and the seed, each cell is one of these:
+
+| Class | Chance | Streets reach | What is there |
+|-------+--------+---------------+---------------|
+| metro | 7 % | 220 → 220 blocks (5 streets each way) | downtown towers, a ring of shops, suburbs, an industrial quarter |
+| town | 25 % | 132 (3 streets) | the same, smaller |
+| village | 28 % | 66 → 44 (1 street) | houses and a few shops |
+| rural | 30 % | none | a crossroads with a gas station (and, by hash, a motel, a diner or a garage) and farmsteads along its highways |
+| wilderness | 10 % | none | the land as overworld2 made it: no roads at all |
+
+The cell at the origin is always a town, so a new world's spawn is in one. A cell whose centre is deep water (more than four below sea level) is wilderness.
+
+* The ground
+:PROPERTIES:
+:CUSTOM_ID: ground
+:END:
+- *Settlements* are level. A settlement's /base/ is the natural height at its centre, kept between sea level + 1 and sea level + 56, and the whole square of its streets (plus six blocks) is at that height, blended back into the natural ground over 40 blocks. Hills inside a town are cut away; valleys are filled.
+- *Highways* run between the centres of neighbouring cells that are both settled (anything but wilderness), east-west on the rows of centres and north-south on the columns. Their surface is graded smoothly from one settlement's base to the next (never more than one block per block), and the ground beside them is blended over 24 blocks: cuttings through hills, embankments over valleys, causeways over water.
+- *Farmsteads* (a 28-block lot) are level at the road's height, blended over five blocks.
+- *Railways* do not change the ground: see [[#railways][Railways]].
+
+Trees, plants, surface features (boulders, lakes, spikes) and surface structures (cabins, towers, villages, fuel outposts) keep off streets, lots, highways, railways and farms; dungeons and mineshafts underground are unchanged.
+
+* Streets, zones and lots
+:PROPERTIES:
+:CUSTOM_ID: streets
+:END:
+- *Streets* run both ways every =pitch= blocks (44) from the centre to the edge: asphalt seven wide (=road=) with a sidewalk two wide each side (=sidewalk=). The avenues through the centre carry a solid yellow line, the other streets white dashes; towns and cities paint crosswalks at every crossing. The paint is turned for streets running north-south (=road_line_yellow_ns=, =road_line_white_ns=, =crosswalk_ew=: the first kinds run east-west).
+- *Street furniture* on the sidewalks' outer edge: a street light every 12 blocks, traffic lights at the corners of town and city crossings (stop signs in villages), now and then a fire hydrant or a mailbox.
+- *Wrecked cars* stand on a third of the streets between two crossings (=wrecks: 0.35=): four long and two wide, tyres, body panels (red or rusted), glass, and a =car_trunk= with the =wreck= loot table.
+- *Zones* by distance from the centre (as a part of the reach, block by block): metros downtown within 0.4, shops to 0.7, homes beyond; towns downtown within 0.25, shops to 0.6, homes beyond. Most towns and cities (three in four) give one quadrant's outer blocks (beyond 0.6) to industry. Villages are all =village=.
+- *Lots.* Each square between streets (33 × 33 inside the sidewalks) has two rows of lots, the northern row facing the street to its north and the southern the street to its south: one or two lots a row downtown, two in shops and villages, three in suburbs. An industrial square is one lot. A rural crossroads has up to four corner lots (zone =crossroads=), a farmstead one (zone =farm=).
+- *Ground.* Lots downtown, in shops, at crossroads are paved (=parking_lot=), industrial ones cracked asphalt (=cracked_asphalt=); homes have lawns.
+
+* Buildings
+:PROPERTIES:
+:CUSTOM_ID: buildings
+:END:
+Each lot gets one blueprint from =data/worldgen/city.yaml=: among the blueprints whose zones include the lot's and whose smallest size fits (two blocks to spare), one by weight, from the lot's hash. Its width, depth and floors are hashes too, within the blueprint's ranges and the lot. Homes are set back to leave a front yard; shops stand at the sidewalk. Every building is drawn the same way:
+
+1. *The shell.* A slab of the floor block (with dirt footings), each floor's walls with windows every third block (=windows=; a shop's ground floor front all glass, =storefront_window=), the floors between, a door in the middle of the front (=door=, two halves; a double door on wide shops) with a path to the sidewalk, stairs up the east inside wall to each floor above, and a roof: =flat= (a parapet round it) or =gable= (the ridge along the street, the gable ends walled). Shops and offices have ceiling lights every fourth block (=ceiling: ceiling_light=). A =sign= hangs over the door.
+2. *The layout*: its rooms and fixtures:
+
+| Layout | Inside | Loot tables (first, second, third) |
+|--------+--------+------------------------------------|
+| =house= | a living room at the front (table, chair, bookshelf, cabinet), the kitchen (cabinets, a fridge) and a bedroom (a bed, a desk) behind; bedrooms upstairs; =garage: true= adds a garage at the west end (garage doors, a locker, a toolbox) | main, kitchen, bedroom/garage |
+| =apartment= | a corridor along the front; units behind, each with a door, a bed, a kitchen cabinet, a fridge and a desk; every floor | main, kitchen |
+| =store= | aisles of shelves (two high; =shelves:= another block, e.g. lockers in a hardware store), fridges along the back, checkouts by the door, a freezer, a dumpster out the back, an awning | shelves, fridges, dumpster |
+| =gun_shop= | gun racks down both walls, a counter, lockers behind it, a dumpster | racks, lockers, dumpster |
+| =office= | a lobby desk on the ground floor; desks and chairs in rows and lockers above | desks, lockers, lobby locker |
+| =warehouse= | loading doors, rows of pallets and barrels with lockers on them, lockers on the walls | racks, wall lockers, cabinet |
+| =gas_station= | a paved forecourt with a canopy on four posts over pump islands (=fuel_pump=), a small store behind, the sign on a pole by the road | the store's shelves, fridges, dumpster |
+| =police= | the office layout, an armoury of gun racks, cells behind railings, lockers | racks, lockers |
+| =hospital= | a reception desk; wards of beds and lockers on every floor | lockers, cabinets |
+| =restaurant= | tables and chairs, a counter, the kitchen behind (fridges, cabinets, a freezer), a dumpster, an awning | counter, kitchen, dumpster |
+| =garage= | bays of garage doors, a wrecked car inside, lockers, a toolbox, a barrel | lockers, cabinet |
+| =barn= | a wide door, hay along the walls, a feed locker | locker |
+| =church= | pews down an aisle, an altar, a cabinet | cabinet |
+
+Farmsteads put a field behind the house or barn: rows of ripe wheat on farmland, fenced.
+
+The 26 blueprints shipped: house_small, house_medium, house_garage, farmhouse, apartments, motel, convenience_store, grocery, supermarket, pharmacy, gun_shop, hardware_store, restaurant, gas_station, office, office_tower (7-14 floors downtown), police_station, hospital, school, church, fire_station, auto_repair, warehouse, factory, barn. Mods add their own (see [[#recipe][The recipe]]).
+
+[[file:../images/m49-grocery.png]]
+
+** Fixtures and loot
+:PROPERTIES:
+:CUSTOM_ID: loot
+:END:
+Furniture that holds things is a block with its own small chest (18 slots): =fridge=, =food_shelf=, =snack_shelf=, =checkout_counter=, =kitchen_cabinet=, =locker=, =gun_rack=, =office_desk=, =chest_freezer=, =dumpster=, =car_trunk=. A generated one carries a loot table in its low state byte (the facing stays in bits 8-9): the first time anyone opens it the server fills it from that table in =data/loot.yaml= and clears the byte; broken unopened, its loot falls with it. Not every fixture has loot: about a third of the shelves, half the fridges, and so on, by the layout. Placed by a player, these are simply small chests.
+
+The city's loot tables: =house=, =kitchen=, =bedroom=, =grocery=, =convenience=, =pharmacy=, =gun_shop=, =hardware=, =police=, =hospital=, =office=, =warehouse=, =gas_station=, =garage=, =wreck=, =dumpster=, =military= (the raid compounds, 0.57), =restaurant= and =farm=. Their index (the state byte) is their order in =loot_names= (=src/server/craft-nature.c=) and =OwLoot= (=src/common/world/craft-overworld-private.h=): only append. What is in them is described in [[file:../gameplay/guides/city.org][Finding things in a city]].
+
+The new items found there: canned beans and soup and energy bars (food), soda (a drink), bandages, painkillers, antibiotics, first aid kits and splints (medicine: =heal:= in =items.yaml=, used from the hand, at less than full health), a siphon hose and jerry can (fuel, 0.60), duct tape, lockpicks, a flashlight, a handheld radio, car batteries, spark plugs, copper wire, gold watches, cash, dog tags, house keys, keycards and binoculars.
+
+** Doors
+:PROPERTIES:
+:CUSTOM_ID: doors
+:END:
+=door= and =door_open= are the two states of a door: using either turns it into the other, with the half above or below. A shut door is a thin panel at the back of its block and collides; an open one swings to the side and does not. Doors keep their facing.
+
+* Railways
+:PROPERTIES:
+:CUSTOM_ID: railways
+:END:
+On some rows of cells (=railways.chance=, half), a railway runs east-west halfway between the centres (z = r × 1024 + 512), out of the way of every settlement, at one height for the whole row (sea level + 8 to + 19):
+
+- a *ballast bed* five wide, the way clear five blocks above it;
+- through hills a *tunnel*: stone brick walls and roof wherever the ground is higher;
+- over valleys a *trestle*: a deck under the bed, legs down to the ground every eight blocks.
+
+The generator only draws the bed. The server lays the *track*: every two seconds, wherever a player is within 128 blocks of a line, it lays the 64-block pieces around them whose ends have no track yet (as =/track lay= would, free), so the line is real track (trains, signals, stations; [[file:../gameplay/railways.org][Railways]]) as far as anyone has been. A piece that cannot be laid (something built in the way) is not tried again until the server restarts; one in ground not loaded yet is tried later. Where a highway crosses a railway the railway's way is cleared through it: a level crossing when their heights are close, a cutting or a bridge-like gap otherwise (proper bridges are for a later release).
+
+* The recipe
+:PROPERTIES:
+:CUSTOM_ID: recipe
+:END:
+=data/worldgen/city.yaml=:
+
+| Key | What |
+|-----+------|
+| =cell= | the cell size (256-8192) |
+| =classes.<class>.chance= | metro, town, village, rural; wilderness is what is left |
+| =classes.<class>.radius=, =pitch= | how far the streets reach (rounded down to whole streets) and how far apart |
+| =railways.chance= | of a row having a railway |
+| =farms.spacing=, =farms.chance= | farmsteads along rural highways |
+| =wrecks= | of a street between crossings having a wrecked car |
+| =buildings= | the blueprints |
+
+A blueprint: =name=, =layout= (one of the table above), =zones= (=downtown=, =commercial=, =suburb=, =industrial=, =village=, =crossroads=, =farm=), =weight=, =size= =[min width, max width, min depth, max depth]= (width along the street, depth back from it), =floors= =[min, max]=, =floor_height= (4), =walls= (a list: one per building), =floor=, =inner= (inside walls), =ceiling=, =windows=, =roof: { style: flat | gable, block }=, =sign=, =shelves=, =garage=, =loot= (up to three tables). An unknown layout refuses the recipe (and the world); an unknown zone or loot table warns.
+
+Changing the recipe changes where things are in worlds made afterwards, and in chunks of old city worlds not yet generated: retune before a world is made. Old worlds of other kinds are untouched (a world keeps its generator).
+
+* How it is drawn
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+=src/common/world/craft-overworld-city.c= is the third part of the overworld generator (it shares =craft-overworld-private.h=). Everything is a pure function of the recipe, the seed and the position:
+
+- =craft_overworld_city_height()= adjusts the ground height wherever the overworld computes it (its column cache and =surface_height=), so biomes, water and caves follow the levelled ground.
+- =craft_overworld_city_claims()= keeps trees, plants, features and surface structures out.
+- =craft_overworld_city_build()= runs last for every chunk: surfaces column by column (streets, highways, railway beds with tunnels and trestles), then every lot whose building reaches into the chunk (a building is drawn whole, each chunk keeping its own part, so it does not matter which chunk is made first), the street wrecks and the farmsteads.
+- A cell's class and base height are cached (a small cache per worker thread in front of a shared one under a mutex).
+- =craft_world_generator_city_at()= describes a place ("town lot:commercial:grocery", "village street", "rural highway", "wilderness open"); =craft_world_generator_rail_row()= gives a row's railway; =craft_world_generator_city_cell()= the cell size.
+
+* Tools and tests
+:PROPERTIES:
+:CUSTOM_ID: tools
+:END:
+- =make worldmap= builds =craft-worldmap=, which draws a city world's streets, highways, railways and lots by zone over the biomes (=--kind city=), and with =--find= lists the first place of every kind of building, street and road in the area:
+
+#+begin_src bash
+craft-worldmap --kind city --scale 6 --size 640 -o map.ppm && magick map.ppm map.png
+craft-worldmap --kind city --scale 1 --size 400 -o town.ppm && magick town.ppm town.png
+craft-worldmap --kind city --find --scale 2 --size 256
+#+end_src
+
+- =tests/test-city.c=: the same chunks in any order; the origin town on level ground with streets every 44 and zones in rings; a highway leaving it graded a block at a time with its paint; railways on a level ballast bed; six kinds of building drawn whole with their fixtures, doors and loot; every city loot table and its items exist; and on a real server, a generated shelf filled from its table on first opening (its table byte cleared), a door and its top half opening and shutting, and track laid on a railway's bed near a player.

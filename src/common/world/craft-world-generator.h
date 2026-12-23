@@ -57,6 +57,26 @@ craft_world_generator_biome_at(
 	gint                 z
 );
 
+gchar *
+craft_world_generator_city_at(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+);
+
+gboolean
+craft_world_generator_rail_row(
+	CraftWorldGenerator *self,
+	gint                 z,
+	gint                *line_z,
+	gint                *bed_y
+);
+
+gint
+craft_world_generator_city_cell(
+	CraftWorldGenerator *self
+);
+
 gboolean
 craft_world_generator_is_land(
 	CraftWorldGenerator *self,

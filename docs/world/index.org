@@ -35,6 +35,7 @@
 |-----------+--------|
 | =overworld= (new worlds, 0.15) | =data/worldgen/overworld.yaml=: continents, oceans, rivers and mountain ranges; 25 biomes in three sizes; cheese, spaghetti and noodle caves, huge caverns and ravines; rock strata, 11 ores; plants, 8 tree kinds and surface features; seven kinds of structure with loot. See [[file:generation.org][the overworld generator]]. |
 | =classic= (=default= before 0.15) | =data/worldgen/default.rvgen= (a libregnum noise recipe): rolling hills around sea level 64, mountains to about 190, spaghetti caves, tundra/desert/taiga/forest/plains, coal, copper, tin, iron, gold and oil shale. Worlds made before 0.15 keep it. |
+| =city= (0.56) | overworld2's land with =data/worldgen/city.yaml='s cities, towns, villages, rural crossroads, farms, highways and railways; see [[file:city.org][The city world generator]] |
 | =flat= | grass at y = 64 over dirt and stone |
 | =void= | a 5 × 5 stone platform under the spawn |
 

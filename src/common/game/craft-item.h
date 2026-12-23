@@ -83,6 +83,8 @@ craft_tool_type_get_type(void) G_GNUC_CONST;
  * @food: hunger restored when eaten
  * @saturation: (0.42) how long a meal keeps hunger away: points of
  *   saturation it gives, used up before food (defaults to half its food)
+ * @heal: (0.56) health a use restores (medicine: bandages, first aid
+ *   kits), 0 when it does not heal
  * @color: (array fixed-size=4): an RGBA colour for icons
  * @icon: index into the item icon atlas (`data/textures/items.png`), or -1
  *   for none (block items draw their block's tiles instead)
@@ -105,6 +107,7 @@ typedef struct
 	guint8         color[4];
 	gint           icon;
 	gdouble        saturation;
+	gdouble        heal;        /* (0.56) health a use restores (medicine), 0 for none */
 
 	/*< private >*/
 	gint           ref_count;

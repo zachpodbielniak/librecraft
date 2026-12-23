@@ -762,6 +762,30 @@ craft_furnace_is_burning(
 /* ── the factory ─────────────────────────────────────────────────────── */
 
 /**
+ * craft_block_entity_is_storage: (skip)
+ * @name: (nullable): a block's name
+ *
+ * Returns: whether the block is furniture that holds things (0.56): a
+ *   fridge, shelves, a locker, a car's trunk; a generated one keeps a loot
+ *   table in its low state byte until it is first opened or broken
+ */
+gboolean
+craft_block_entity_is_storage(
+	const gchar *name
+){
+	static const gchar *const storage[] = {
+		"fridge", "food_shelf", "snack_shelf", "checkout_counter", "kitchen_cabinet", "locker",
+		"gun_rack", "office_desk", "chest_freezer", "dumpster", "car_trunk"
+	};
+	guint i;
+
+	for (i = 0; name != NULL && i < G_N_ELEMENTS(storage); i++)
+		if (g_strcmp0(name, storage[i]) == 0)
+			return TRUE;
+	return FALSE;
+}
+
+/**
  * craft_block_entity_new_for_block:
  * @block: a block name
  * @items: the item registry
@@ -783,6 +807,13 @@ craft_block_entity_new_for_block(
 	{
 		e = g_object_new(CRAFT_TYPE_CHEST, NULL);
 		craft_block_entity_set_inventory(e, craft_inventory_new(CRAFT_CHEST_SIZE, items));
+		return e;
+	}
+	/* furniture that holds things (0.56): a smaller chest */
+	if (craft_block_entity_is_storage(block))
+	{
+		e = g_object_new(CRAFT_TYPE_CHEST, NULL);
+		craft_block_entity_set_inventory(e, craft_inventory_new(CRAFT_STORAGE_SIZE, items));
 		return e;
 	}
 	if (g_strcmp0(block, "furnace") == 0)

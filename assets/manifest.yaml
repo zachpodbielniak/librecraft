@@ -21,6 +21,21 @@ pixellab:
     sources: assets/src/blocks/camp/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 432-447 (campfire side and top 432-433 in 0.54; rain barrel, sleeping bag, barricade, spike trap, tent canvas, log pile, water filter, corrugated metal, sandbags, chain link fence for the survival modes)
 
+  - name: city-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    jobs: { city_a: 640626cf-6ee7-4f9a-a4ef-ce3ec399bd99, city_b: d0e3dcfd-f8be-48e7-b64f-d9f84116757a, city_c: 99d3ba74-1ce8-4062-a30e-e6d44addc3d1 }
+    date: 2026-12-22
+    cost: 30 generations (3 sheets of 16)
+    sources: assets/src/blocks/city_{a,b,c}/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 448-495 (0.56: roads, sidewalks, siding, roofs, shop and office windows, stucco, parking, garage doors; floors, walls, ceiling lights, fridges, shelves, checkouts, cabinets, lockers, gun racks, desks, freezers; shop signs, awnings, traffic lights, stop signs, hydrants, mailboxes, dumpsters, car panels and tyres)
+
+  - name: city-road-tiles (derived, free)
+    tool: magick (tools/craft-pack-atlas.sh packs them)
+    date: 2026-12-22
+    cost: 0
+    sources: assets/src/blocks/city_d/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 496-511 (0.56): 496 plain asphalt (city_a tile 0 with its stripe cut out), 497 the yellow line, 498 the white dashes and 499 the crosswalk each turned a quarter (city_a tiles 0, 1, 2) for roads running the other way; 500-511 copies of 496, free for later
+
   - name: survival-icons
     tool: create_1_direction_object (32 px, sidescroller, 64-candidate pack, 48 per-item descriptions)
     job: c0a58b12-be16-42c1-b4a0-e83883758914
@@ -1070,7 +1085,7 @@ derived:
     shipped: data/models/{cinder_colossus,rocket}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py; the Colossus is the walking clip)
 
 totals:
-  pixellab: 489 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks)
+  pixellab: 489 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles)
   meshy: 475 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket)
   derived: 0 (104 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

@@ -33,3 +33,4 @@ drinks:
   water_bottle: { thirst: 8, returns: empty_bottle }
   dirty_water_bottle: { thirst: 6, sick: 0.5, returns: empty_bottle }
   milk_bucket: { thirst: 4 }
+  soda: { thirst: 5 }

@@ -851,6 +851,9 @@ craft_overworld_place_structures(
 					continue;
 				if (!craft_overworld_structure_at(self, i, gx, gz, &x, &y, &z, &roll))
 					continue;
+				/* surface structures keep off people's works (0.56) */
+				if (s->surface && self->city != NULL && craft_overworld_city_claims(self, x, z, s->radius + 2))
+					continue;
 				if (x + reach < c->x0 || x - reach >= c->x0 + CRAFT_CHUNK_SIZE || z + reach < c->z0 ||
 				    z - reach >= c->z0 + CRAFT_CHUNK_SIZE || y + 24 + s->radius < c->y0 ||
 				    y - 16 >= c->y0 + CRAFT_CHUNK_SIZE)

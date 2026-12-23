@@ -19,6 +19,7 @@
 static gchar   *opt_seed = NULL;
 static gchar   *opt_kind = NULL;
 static gboolean opt_pools = FALSE;
+static gboolean opt_find = FALSE;
 static gint     opt_size = 384;
 static gint     opt_scale = 16;
 static gint     opt_x = 0;
@@ -28,7 +29,8 @@ static gboolean opt_license = FALSE;
 
 static const GOptionEntry entries[] = {
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (a number or any text; default librecraft)", "SEED" },
-	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld2 (default) or overworld", "KIND" },
+	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld2 (default), city or overworld", "KIND" },
+	{ "find", 'f', 0, G_OPTION_ARG_NONE, &opt_find, "(city) List the first place of every kind of building and street in the mapped area and exit", NULL },
 	{ "pools", 0, 0, G_OPTION_ARG_NONE, &opt_pools, "List the open oil pools in the mapped area (overworld2) and exit", NULL },
 	{ "size", 'n', 0, G_OPTION_ARG_INT, &opt_size, "Image width and height in pixels (default 384)", "PX" },
 	{ "scale", 'k', 0, G_OPTION_ARG_INT, &opt_scale, "Blocks per pixel (default 16)", "BLOCKS" },
@@ -97,7 +99,9 @@ main(
 	                                 "Examples:\n"
 	                                 "  craft-worldmap --seed librecraft -o map.ppm && magick map.ppm map.png\n"
 	                                 "  craft-worldmap --seed 42 --size 512 --scale 32 -x 4000 -z -2000\n"
-	                                 "  craft-worldmap --seed librecraft --pools     # where the oil pools are\n\n"
+	                                 "  craft-worldmap --seed librecraft --pools     # where the oil pools are\n"
+	                                 "  craft-worldmap --kind city --scale 2 -o town.ppm   # a town's streets and lots\n"
+	                                 "  craft-worldmap --kind city --find --scale 4         # where each building is\n\n"
 	                                 "License: AGPL-3.0-or-later (see --license)");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
 	{
@@ -159,6 +163,40 @@ main(
 		return 0;
 	}
 
+	/* --find (0.56, city): the first place of every kind, for screenshots and testing */
+	if (opt_find)
+	{
+		g_autoptr(GHashTable) seen = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+
+		for (pz = 0; pz < opt_size; pz++)
+			for (px = 0; px < opt_size; px++)
+			{
+				gint x = opt_x + (px - opt_size / 2) * opt_scale;
+				gint z = opt_z + (pz - opt_size / 2) * opt_scale;
+				g_autofree gchar *what = craft_world_generator_city_at(gen, x, z);
+
+				if (what == NULL)
+				{
+					g_printerr("craft-worldmap: --find needs --kind city\n");
+					return 2;
+				}
+				if (g_hash_table_contains(seen, what))
+					continue;
+				{
+					gint line = 0;
+					gint bed = 0;
+
+					/* a railway: where its bed is (the track lies on it) */
+					if (strstr(what, "railway") != NULL && craft_world_generator_rail_row(gen, z, &line, &bed))
+						g_print("%-44s %d %d %d (bed y %d)\n", what, x, craft_world_generator_surface_height(gen, x, z), z, bed);
+					else
+						g_print("%-44s %d %d %d\n", what, x, craft_world_generator_surface_height(gen, x, z), z);
+				}
+				g_hash_table_add(seen, g_steal_pointer(&what));
+			}
+		return 0;
+	}
+
 	/* sample, colour by biome, darken low ground and brighten high */
 	pixels = g_new0(guint8, (gsize)opt_size * (gsize)opt_size * 3);
 	for (pz = 0; pz < opt_size; pz++)
@@ -173,6 +211,31 @@ main(
 			gint k;
 
 			color_of(craft_world_generator_biome_at(gen, x, z), rgb);
+			/* a city world (0.56): people's works over the land */
+			{
+				g_autofree gchar *what = craft_world_generator_city_at(gen, x, z);
+
+				if (what != NULL && strstr(what, " street") != NULL)
+					rgb[0] = 70, rgb[1] = 70, rgb[2] = 75;
+				else if (what != NULL && strstr(what, " highway") != NULL)
+					rgb[0] = 40, rgb[1] = 40, rgb[2] = 40;
+				else if (what != NULL && strstr(what, " railway") != NULL)
+					rgb[0] = 120, rgb[1] = 70, rgb[2] = 40;
+				else if (what != NULL && strstr(what, "lot:") != NULL && strstr(what, ":empty") == NULL)
+				{
+					/* lots by zone */
+					if (strstr(what, ":downtown:") != NULL)
+						rgb[0] = 90, rgb[1] = 110, rgb[2] = 160;
+					else if (strstr(what, ":commercial:") != NULL || strstr(what, ":crossroads:") != NULL)
+						rgb[0] = 220, rgb[1] = 150, rgb[2] = 60;
+					else if (strstr(what, ":industrial:") != NULL)
+						rgb[0] = 150, rgb[1] = 120, rgb[2] = 150;
+					else if (strstr(what, ":farm:") != NULL)
+						rgb[0] = 220, rgb[1] = 200, rgb[2] = 80;
+					else
+						rgb[0] = 230, rgb[1] = 200, rgb[2] = 170;
+				}
+			}
 			for (k = 0; k < 3; k++)
 				p[k] = (guint8)CLAMP((gint)((gfloat)rgb[k] * shade), 0, 255);
 			/* mark the origin */

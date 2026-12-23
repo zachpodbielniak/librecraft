@@ -1,0 +1,74 @@
+#+title: Finding things in a city
+#+description: A walkthrough of a city world: how settlements are laid out, which buildings hold what (food, water, medicine, guns, tools, fuel), searching shelves, fridges, lockers and wrecks, doors, highways, farms and railways
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T20:30:00-0500
+#+updated: 2026-12-22T20:30:00-0500
+#+version: 0.56.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Finding things in a city
+
+A city world (=server.world.generator: city=, "Cities" in the new-world screen, and the default of zombie-survival and haul-or-nothing) is the land with towns, villages, farms and roads on it. Everything about it is in [[file:../../world/city.org][The city world generator]]. This is how to find what you need.
+
+* 1. Reading a town
+You start in the town at the origin.
+- *The middle* is downtown: office towers, apartment blocks, a restaurant or two.
+- *Around it* is a ring of shops: convenience stores, groceries, pharmacies, gun shops, hardware stores, a police station, a hospital.
+- *Outside that* are the homes.
+- *Industry:* most towns give one corner to warehouses, factories and auto repair shops.
+
+Streets run every 44 blocks both ways. The two avenues through the middle have a yellow line, and they carry on out of town as highways.
+
+[[file:../../images/m49-aerial.png]]
+
+[[file:../../images/m49-downtown.png]]
+
+* 2. What is where
+Shops have a sign over the door: a fuel pump, a shopping cart, a green or red cross, a rifle, a hammer and wrench, a police badge.
+
+| You need | Look in |
+|----------+---------|
+| food | grocery and convenience store shelves and fridges, kitchen cabinets and fridges in homes, restaurant kitchens, gas station shops |
+| water and drinks | fridges everywhere; gas stations |
+| medicine | pharmacies, hospitals (lockers and cabinets), now and then a home |
+| guns and ammunition | gun shops (racks and the lockers behind the counter), police stations (the armoury and lockers), a revolver in a bedroom drawer |
+| armour | police lockers (aramid), the military compounds (0.57) |
+| tools and parts | hardware stores, garages, auto repair, warehouses, wrecked cars' trunks |
+| fuel gear | gas stations, garages, hardware stores (siphon hose, jerry can) |
+| valuables | bedrooms and offices: cash, gold watches, keycards |
+
+A fixture that holds things opens like a chest: shelves, fridges, freezers, checkouts, kitchen cabinets, lockers, gun racks, desks, dumpsters, a car's trunk. Not every one has something in it: about a third of a store's shelves do. What is in it is rolled the first time anyone opens it, and then it is just a box: what you take is gone for everyone.
+
+[[file:../../images/m49-grocery.png]]
+
+* 3. Getting in
+- *Doors* open and shut when used (both halves).
+- *Shops* have glass fronts. Glass breaks if you need another way in.
+- *Taller buildings* have stairs up the east side, inside.
+
+A gun shop: racks down both walls, a counter, lockers behind it.
+
+[[file:../../images/m49-gunshop.png]]
+
+* 4. The suburbs
+Homes have a living room at the front, a kitchen (cabinets and a fridge) and a bedroom behind, and more bedrooms upstairs. Bigger houses have a garage with a locker and a toolbox. The kitchen is where the food is, the bedroom where the cash and the odd revolver are.
+
+[[file:../../images/m49-suburb.png]]
+
+* 5. Out of town
+Highways join towns to the villages and crossroads around them, smooth enough to drive.
+
+*Crossroads.* Where two highways cross in the country there is a gas station, often with a motel, a diner or a garage. The station's shop sells what a convenience store does, and its garage has parts.
+
+[[file:../../images/m49-gas.png]]
+
+*Farmsteads* line the country highways: a farmhouse or a barn with a field of ripe wheat behind it. The farmhouse kitchen has food. The barn's locker has seeds and now and then a lever rifle.
+
+[[file:../../images/m49-farm.png]]
+
+*Railways* cross the country east-west, tunnelling through hills and running on trestles over valleys. The track is laid as you come near (=/track info= counts it). Trains run on it like any other line ([[file:../railways.org][Railways]]).
+
+[[file:../../images/m49-rail.png]]
+
+* 6. Wrecks
+Wrecked cars stand in the streets. Their trunks (the rusty block at the back) sometimes hold spark plugs, wire, a car battery, a bottle of water, cash, or a pistol. From 0.60, a siphon hose takes fuel from them.

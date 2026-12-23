@@ -1045,6 +1045,9 @@ column_at(
 	terrain(self, (gfloat)x, (gfloat)z, bh, hills, terrace, &col);
 	h = (gint)floorf(col.height);
 	h = CLAMP(h, self->min_y + 6, self->max_y - 40);
+	/* people's works (0.56): level under settlements, graded under roads */
+	if (self->city != NULL)
+		h = craft_overworld_city_height(self, x, z, h);
 	land = land_biome(self, (gfloat)x, (gfloat)z, &temp);
 	if (out_height != NULL)
 		*out_height = h;
@@ -1056,6 +1059,50 @@ column_at(
 
 		*out_snow = (self->biomes[b].snow_line != G_MAXINT) ? self->biomes[b].snow_line : self->snow_line;
 	}
+}
+
+/*
+ * craft_overworld_natural_height:
+ *
+ * The ground height at (@x, @z) before people's works: what the city's
+ * settlements level to.
+ */
+gint
+craft_overworld_natural_height(
+	CraftOverworld *self,
+	gint            x,
+	gint            z
+){
+	gfloat bh;
+	gfloat hills;
+	gfloat terrace;
+	OwColumn col;
+	gint h;
+
+	g_once_init_enter(&blend_ready) ? (init_blend(), g_once_init_leave(&blend_ready, 1)) : (void)0;
+	blend_params(self, NULL, 0, 0, x, z, &bh, &hills, &terrace);
+	terrain(self, (gfloat)x, (gfloat)z, bh, hills, terrace, &col);
+	h = (gint)floorf(col.height);
+	return CLAMP(h, self->min_y + 6, self->max_y - 40);
+}
+
+/*
+ * craft_overworld_set_city:
+ *
+ * Gives the overworld people's works (the city kind, 0.56); it owns
+ * @city from now on.  Call before generating anything.
+ */
+void
+craft_overworld_set_city(
+	CraftOverworld *self,
+	OwCity         *city
+){
+	g_mutex_lock(&self->lock);
+	g_hash_table_remove_all(self->areas);
+	g_queue_clear_full(self->area_order, g_free);
+	g_mutex_unlock(&self->lock);
+	craft_overworld_city_free(self->city);
+	self->city = city;
 }
 
 static OwArea *
@@ -1103,6 +1150,8 @@ build_area(
 			terrain(self, (gfloat)x, (gfloat)z, bh, hills, terrace, &col);
 			h = (gint)floorf(col.height);
 			h = CLAMP(h, self->min_y + 6, self->max_y - 40);
+			if (self->city != NULL)
+				h = craft_overworld_city_height(self, x, z, h);
 			land = land_biome(self, (gfloat)x, (gfloat)z, &temp);
 			b = final_biome(self, land, temp, &col, h);
 			a->height[i * OW_AREA + j] = (gint16)h;
@@ -2120,6 +2169,9 @@ place_trees(
 			/* no trees floating over cave mouths */
 			if (ow_column_is_cave(self, x, ground, z, ground))
 				continue;
+			/* none in streets, lots, highways or railways (0.56) */
+			if (self->city != NULL && craft_overworld_city_claims(self, x, z, 4))
+				continue;
 			grow_tree(c, b->trees[t].kind, x, ground + 1, z, ow_hash(x, ground, z, self->seed ^ 0x7e3u));
 		}
 }
@@ -2160,6 +2212,9 @@ place_plants(
 
 			if (!ow_in_chunk(c, x, ground + 1, z) || ground < self->sea || b->n_plants == 0 ||
 			    ground >= c->area->snow[ai])
+				continue;
+			/* none in streets, lots or roads (0.56): yards keep their grass bare */
+			if (self->city != NULL && craft_overworld_city_claims(self, x, z, 0))
 				continue;
 			under = ow_in_chunk(c, x, ground, z) ? ow_get(c, x, ground, z) : b->surface;
 			if (under != b->surface || under == LRG_VOXEL_AIR || ow_get(c, x, ground + 1, z) != LRG_VOXEL_AIR)
@@ -2257,6 +2312,8 @@ place_features(
 			guint f;
 
 			if (b->n_features == 0 || ground < self->sea || ground + 26 < c->y0 || ground - 8 >= c->y0 + CRAFT_CHUNK_SIZE)
+				continue;
+			if (self->city != NULL && craft_overworld_city_claims(self, x, z, 8))
 				continue;
 			h = ow_hash(x, 0xfea, z, self->seed ^ 0xfea7u);
 			roll = ow_unit(h);
@@ -2361,6 +2418,7 @@ craft_overworld_free(
 		g_free(self->biomes[i].name);
 	for (i = 0; i < self->n_structures; i++)
 		g_free(self->structures[i].name);
+	craft_overworld_city_free(self->city);
 	g_clear_pointer(&self->areas, g_hash_table_unref);
 	if (self->area_order != NULL)
 		g_queue_free_full(self->area_order, g_free);
@@ -2385,6 +2443,8 @@ craft_overworld_set_seed(
 	g_hash_table_remove_all(self->areas);
 	g_queue_clear_full(self->area_order, g_free);
 	g_mutex_unlock(&self->lock);
+	if (self->city != NULL)
+		craft_overworld_city_reset(self->city);
 }
 
 void
@@ -2407,8 +2467,9 @@ craft_overworld_generate(
 	c.area = craft_overworld_area_ref(self, cx, cz);
 	for (i = 0; i < OW_AREA * OW_AREA; i++)
 		top = MAX(top, c.area->height[i]);
-	/* far above everything (trees, spikes, structures reach 40 up): air */
-	if (c.y0 > MAX(top, self->sea) + 48)
+	/* far above everything (trees, spikes, structures reach 40 up; a
+	 * city's towers 64): air */
+	if (c.y0 > MAX(top, self->sea) + ((self->city != NULL) ? 80 : 48))
 	{
 		craft_overworld_area_unref(c.area);
 		return;
@@ -2428,6 +2489,8 @@ craft_overworld_generate(
 	place_trees(&c);
 	place_features(&c);
 	craft_overworld_place_structures(&c);
+	if (self->city != NULL)
+		craft_overworld_city_build(&c);
 
 	lrg_voxel_chunk_set_ids(chunk, c.ids);
 	if (c.states != NULL)

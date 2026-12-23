@@ -412,3 +412,28 @@ items:
   - { name: baseball_bat, kind: material, stack: 1, durability: 200, color: "#c8a165", icon: 377 }
   - { name: machete, kind: material, stack: 1, durability: 300, color: "#bdc3c7", icon: 378 }
   - { name: pocket_knife, kind: material, stack: 1, durability: 250, color: "#c0392b", icon: 389 }
+  # cities (0.56): what is found in houses, shops and wrecks (data/loot.yaml)
+  - { name: canned_beans, kind: food, food: 6, saturation: 6, color: "#a04000", icon: 362 }
+  - { name: canned_soup, kind: food, food: 6, saturation: 5, color: "#c0392b", icon: 363 }
+  - { name: energy_bar, kind: food, food: 4, saturation: 8, color: "#d4ac0d", icon: 364 }
+  - { name: soda, kind: material, stack: 16, color: "#c0392b", icon: 365 }
+  - { name: bandage, kind: material, stack: 16, heal: 3, color: "#ecf0f1", icon: 366 }
+  - { name: painkillers, kind: material, stack: 16, heal: 4, color: "#f5b7b1", icon: 367 }
+  - { name: antibiotics, kind: material, stack: 16, heal: 2, color: "#f9e79f", icon: 368 }
+  - { name: first_aid_kit, kind: material, stack: 4, heal: 12, color: "#e74c3c", icon: 369 }
+  - { name: splint, kind: material, stack: 8, heal: 2, color: "#c8a165", icon: 370 }
+  - { name: siphon_hose, kind: material, stack: 1, color: "#27ae60", icon: 371 }
+  - { name: jerry_can, kind: material, stack: 1, color: "#c0392b", icon: 372 }
+  - { name: duct_tape, kind: material, stack: 16, color: "#95a5a6", icon: 373 }
+  - { name: lockpick, kind: material, stack: 16, color: "#7f8c8d", icon: 374 }
+  - { name: flashlight, kind: material, stack: 1, color: "#f4d03f", icon: 379 }
+  - { name: handheld_radio, kind: material, stack: 1, color: "#2c3e50", icon: 380 }
+  - { name: car_battery, kind: material, stack: 1, color: "#1c1c1c", icon: 381 }
+  - { name: spark_plug, kind: material, stack: 16, color: "#bdc3c7", icon: 382 }
+  - { name: copper_wire, kind: material, stack: 64, color: "#d35400", icon: 383 }
+  - { name: gold_watch, kind: material, stack: 8, color: "#f1c40f", icon: 384 }
+  - { name: cash, kind: material, stack: 64, color: "#27ae60", icon: 385 }
+  - { name: dog_tags, kind: material, stack: 16, color: "#95a5a6", icon: 386 }
+  - { name: house_key, kind: material, stack: 1, color: "#f1c40f", icon: 387 }
+  - { name: keycard, kind: material, stack: 1, color: "#3498db", icon: 388 }
+  - { name: binoculars, kind: material, stack: 1, color: "#1c1c1c", icon: 390 }

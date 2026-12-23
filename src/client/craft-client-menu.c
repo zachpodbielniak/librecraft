@@ -123,11 +123,12 @@ struct _CraftClientMenu
 	gint64           notice_until;
 };
 
-static const gchar *const generators[] = { "mode", "overworld2", "overworld", "classic", "flat", "void" };
-static const gchar *const generator_names[] = { "The mode's own", "Overworld", "Overworld (0.45)", "Classic", "Flat", "Void" };
+static const gchar *const generators[] = { "mode", "overworld2", "city", "overworld", "classic", "flat", "void" };
+static const gchar *const generator_names[] = { "The mode's own", "Overworld", "Cities", "Overworld (0.45)", "Classic", "Flat", "Void" };
 static const gchar *const generator_help[] = {
 	"Whatever the world mode makes its worlds with",
 	"Continents, many biomes, vast caves, grass by climate and open oil pools",
+	"The overworld with cities, towns, villages, farms, highways and railways",
 	"The overworld before 0.46: one grass everywhere, oil only as seeps",
 	"The rolling hills of librecraft 0.14 and earlier",
 	"A flat world of grass on dirt: build anywhere",

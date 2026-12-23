@@ -433,6 +433,12 @@ load_items(
 		if (!isfinite(def->saturation))
 			def->saturation = 0.0;
 		def->saturation = CLAMP(def->saturation, 0.0, 20.0);
+		/* heal (0.56): medicine; a use restores this much health (at most 20) */
+		if (yaml_mapping_has_member(m, "heal"))
+			def->heal = yaml_mapping_get_double_member(m, "heal");
+		if (!isfinite(def->heal))
+			def->heal = 0.0;
+		def->heal = CLAMP(def->heal, 0.0, 20.0);
 		parse_color(str_member(m, "color"), def->color);
 		/* icons are cosmetic: an out-of-range index just draws the colour */
 		if (yaml_mapping_has_member(m, "icon"))

@@ -175,6 +175,7 @@ struct _CraftRailway
 	guint                    next_seg;
 	guint                    next_train;
 	gboolean                 dirty;     /* the track changed: everyone is told */
+	GHashTable              *city_refused;  /* (0.56) gint64 piece keys a city line could not be laid on (this run) */
 	gboolean                 signals_dirty;
 	gboolean                 power_dirty; /* masts or track changed: feeds again */
 	guint64                  ticks;

@@ -50,6 +50,17 @@ A gun shop: racks down both walls, a counter, lockers behind it.
 
 [[file:../../images/m49-gunshop.png]]
 
+*Go down* (0.69). Look for railings in the pavement: they stand round the stairs to a sewer or, on a city's two avenues, the subway. Inside, a second flight beside the stairs up leads to a basement.
+
+[[file:../../images/m62-entrance.png]]
+
+- *Sewers* join every street of a town, so you can cross it unseen. Lockers down there have tools.
+- *Stations* have lockers, vending shelves and dumpsters along the walls, and a trunk at each end of a dead train.
+- *Basements* are worth the look: a gun shop's and a police station's have more racks, a bank's is a vault, and one home in six had someone who was ready for this.
+- *Take a light.* Most of the lamps are out. In zombie-survival it is never day down there: crawlers in the sewers, walkers on the platforms, runners in the tunnels. In haul-or-nothing scavs live in the sewers and PMCs hold the stations.
+
+[[file:../../images/m62-sewer.png]]
+
 * 4. The suburbs
 Homes have a living room at the front, a kitchen (cabinets and a fridge) and a bedroom behind, and more bedrooms upstairs. Bigger houses have a garage with a locker and a toolbox. The kitchen is where the food is, the bedroom where the cash and the odd revolver are.
 

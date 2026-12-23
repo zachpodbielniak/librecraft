@@ -81,6 +81,39 @@ A blueprint's =shapes= lists the footprints it may take. Each building picks one
 - The ground is level inside the outline and blends into the land over 62 blocks. Highways cross water on bridges instead of causeways.
 - =plan: irregular= in the recipe turns all of this on.
 
+* Below the streets (0.69)
+:PROPERTIES:
+:CUSTOM_ID: under
+:END:
+=city2= settlements have three things under them, drawn by =src/common/world/craft-overworld-under.c=:
+
+| What | Where | Depth | Way in |
+|------+-------+-------+--------|
+| basements | under some buildings of every settlement | 4 blocks of room right under the floor | stairs beside the building's own |
+| sewers | under every street of a town or city | a walkway 8 below the street | covered stairs in the pavement of about one side street in three |
+| subway | under a city's two avenues | platforms 17 and 25 below | stairs from both pavements down to both platforms |
+
+[[file:../images/m62-station.png]]
+
+- *Sewers* are five wide: a channel of water between two walkways, stone brick with moss, a light now and then, the odd locker or dumpster.
+- *Stations* are 28 long with two platforms, columns between the tracks, benches, vending shelves and lockers. Seven in ten have a train of two wagons that never left, with a trunk at each end. Stations are at least 56 blocks of tunnel apart, up to six on a line. A line with no room for a station is not dug.
+- *Tracks* in the subway are scenery: rail blocks on ballast, not part of the railway network.
+- *Basements* take the building's shape. What is in one goes with the building:
+
+| Building | Chance | Basement |
+|----------+--------+----------|
+| homes | 45 % | a pantry, a freezer, a locker; one in six is a survivalist's, with a gun rack |
+| apartments | 60 % | storage lockers |
+| shops, restaurants | 40 %, 50 % | stock on pallets and shelves, a freezer |
+| gun shop, police | 70 %, 90 % | racks and lockers |
+| hospital, clinic | 90 % | beds and lockers |
+| offices | 70 % | archives; a bank's is a steel vault |
+| church | 60 % | benches and a cabinet |
+
+- *The lining is whole.* Every column asks its neighbours what is open there and lines what touches it, so a bend in the street leaves no gap and no cave or lake breaks in.
+- *Caves keep 10 blocks below a settlement's ground* (=TOWN_ROOF=), and 16 blocks around it. Before this, some opened in lawns.
+- =craft_world_generator_city_under()= names a place: "metro station", "town sewer", "metro subway", "town basement:suburb:bungalow". A spawn line's =zone= matches these too.
+
 * Cells
 :PROPERTIES:
 :CUSTOM_ID: cells
@@ -216,7 +249,7 @@ Changing the recipe changes where things are in worlds made afterwards, and in c
 :PROPERTIES:
 :CUSTOM_ID: tools
 :END:
-- =make worldmap= builds =craft-worldmap=, which draws a city world's streets, highways, railways and lots by zone over the biomes (=--kind city=), and with =--find= lists the first place of every kind of building, street and road in the area:
+- =make worldmap= builds =craft-worldmap=, which draws a city world's streets, highways, railways and lots by zone over the biomes (=--kind city=), and with =--find= lists the first place of every kind of building, street and road in the area (and since 0.69 every kind of basement, sewer, station and the stairs down, marked "below"):
 
 #+begin_src bash
 craft-worldmap --kind city --scale 6 --size 640 -o map.ppm && magick map.ppm map.png
@@ -225,5 +258,6 @@ craft-worldmap --kind city2 --find --scale 2 --size 256
 #+end_src
 
 - =tests/test-city2.c= (0.67): the same chunks in any order, with other seeds between and from eight threads at once; a town that does not fill its square and has no street straight from end to end; every street reachable from the middle; at least 35 kinds of building; doors facing all four ways; no pond or fountain with a gap in its rim; the highway followed out of town a block at a time; biomes that mix.
+- =tests/test-city2.c=, =under/= (0.69): from the middle of a city, sewers, platforms, tunnels and basements are all reached on foot; every open block of the sewers and subway touches only lining or another opening; no cave opens in a park, yard or field.
 - =tests/test-golden.c= (0.67): a checksum of every block and state in a spread of chunks for each released kind. A change to one of them belongs in a new kind.
 - =tests/test-city.c=: the same chunks in any order; the origin town on level ground with streets every 44 and zones in rings; a highway leaving it graded a block at a time with its paint; railways on a level ballast bed; six kinds of building drawn whole with their fixtures, doors and loot; every city loot table and its items exist; and on a real server, a generated shelf filled from its table on first opening (its table byte cleared), a door and its top half opening and shutting, and track laid on a railway's bed near a player.

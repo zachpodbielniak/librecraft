@@ -143,6 +143,7 @@ struct _OwCity
 	guint16        bed, table, chair, bench, bookshelf, pallet, barrel, toolbox, fuel_pump, pole, lamp_post, street_light;
 	guint16        traffic_light, stop_sign, hydrant, mailbox;
 	guint16        car_red, car_rust, tyre, trunk;
+	guint16        stone_stairs, rail, steel_block;              /* (0.69) below the streets */
 	guint16        ballast, trestle, stone_bricks, steel_railing, planks_stairs;
 	guint16        oak_log, sandbags, chain_link, floodlight;   /* (0.57) walls */
 	guint16        trade_stall;                                  /* (0.58) a village's market */
@@ -160,6 +161,8 @@ typedef struct _TownPlan TownPlan;
 
 #define TOWN_MAX   (20)     /* street blocks across a settlement, at most */
 #define TOWN_NONE  (0xffffu)
+#define TOWN_STATIONS (6)
+#define TOWN_ROOF     (10)      /* ground between a settlement and the caves under it */
 
 typedef enum
 {
@@ -200,6 +203,14 @@ struct _TownPlan
 	guint      n_blocks;
 	gint       extent;                   /* no street is further from the middle than this, either way */
 	gint       pitch;                    /* the streets' average spacing */
+	guint32    hash;
+	/* below the streets (0.69, craft-overworld-under.c) */
+	gboolean   sewers;
+	gboolean   tube[2];                  /* a subway line under the avenue along Z, along X */
+	gint       tube_from[2];
+	gint       tube_to[2];
+	guint      n_stations[2];
+	gint       station[2][TOWN_STATIONS];/* where each one's stairs begin, along the avenue, ascending */
 };
 
 /*
@@ -265,6 +276,7 @@ typedef struct
 	gint                 step_from;/* the first floor set back (0: none) */
 	gint                 step_every;
 	guint                panes;    /* the window pattern */
+	gboolean             cellar;   /* (0.69) a basement under it */
 } Frame;
 
 /* craft-overworld-city.c */
@@ -295,8 +307,21 @@ gboolean  town_may_furnish   (const Frame *f, gint u, gint y, gint v);
 void      town_lot_ground    (const Frame *f, const CityLot *lot, gint lw, gint ld, gint side, gint setback);
 void      town_empty_lot     (OwChunk *c, const CityLot *lot);
 void      town_shell         (const Frame *f);
+void      town_to_street     (CraftOverworld *ow, const CityCell *cell, gint x, gint z, gint *sx, gint *sz);
+gint      town_line_near     (const gint *pos, const gint *half, gint n, gint s);
+gboolean  town_segment       (const TownPlan *p, guint axis, gint line, gint j);
+void      town_raw           (const Frame *f, gint u, gint y, gint v, guint16 id);
 gint      city_pick_blueprint(OwCity *city, const CityLot *lot);
 const gchar *city_zone_name  (guint zone);
+
+/* craft-overworld-under.c (0.69) */
+void         town_under_plan    (TownPlan *p, CityClass cls);
+gboolean     town_under_open    (const TownPlan *p, gint sx, gint sz);
+void         town_under_draw    (OwChunk *c, const CityCell *cell);
+const gchar *town_under_describe(CraftOverworld *ow, const CityCell *cell, gint x, gint y, gint z);
+void         town_cellar_plan   (Frame *f);
+gboolean     town_cellar_keeps  (const Frame *f, gint u, gint v);
+void         town_cellar        (const Frame *f);
 
 G_END_DECLS
 

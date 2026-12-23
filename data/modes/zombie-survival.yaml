@@ -49,5 +49,9 @@ spawns:
   - { mob: zombie_brute, weight: 1, group: 1, time: night }
   - { mob: zombie, weight: 8, group: 4, time: any, zone: "lot:downtown" }
   - { mob: zombie_screamer, weight: 1, group: 1, time: any, zone: "lot:commercial" }
+  # below the streets (0.69): the dark keeps them, day and night
+  - { mob: zombie_crawler, weight: 8, group: 2, time: any, zone: sewer }
+  - { mob: zombie, weight: 8, group: 3, time: any, zone: station }
+  - { mob: zombie_runner, weight: 4, group: 2, time: any, zone: subway }
   - { mob: bandit, weight: 1, group: 2, time: day, zone: street }
   - { mob: survivor, weight: 1, group: 1, time: day, zone: street }

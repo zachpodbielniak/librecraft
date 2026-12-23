@@ -59,6 +59,52 @@ static const BiomeColor colors[] = {
 	{ "peaks", { 150, 150, 155 } },
 };
 
+/* --find (0.69, city2): what is dug under (@x, @z), the first of each kind;
+ * the height given is where one stands */
+static void
+find_under(
+	CraftWorldGenerator *gen,
+	GHashTable          *seen,
+	gint                 x,
+	gint                 z
+){
+	static const gint down[] = { 1, 4, 8, 16, 24 };
+	gint ground = 0;
+	guint i;
+
+	if (craft_world_generator_settlement(gen, x, z, NULL, NULL, NULL, &ground, NULL) == NULL)
+		return;
+	for (i = 0; i < G_N_ELEMENTS(down); i++)
+	{
+		gint y = ground - down[i];
+		g_autofree gchar *what = craft_world_generator_city_under(gen, x, y, z);
+
+		if (what == NULL || (i == 0 && strstr(what, "basement") != NULL))
+			continue;
+		/* open right under the pavement: the top of the stairs down */
+		if (i == 0)
+		{
+			gchar *way = g_strdup_printf("%s stairs", what);
+
+			g_free(what);
+			what = way;
+		}
+		if (g_hash_table_contains(seen, what))
+			continue;
+		/* a lot is named whether or not it has a basement */
+		if (strstr(what, "basement") != NULL)
+		{
+			g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), x >> CRAFT_CHUNK_SHIFT,
+			                                                         y >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT);
+
+			if (lrg_voxel_chunk_get(c, (guint)(x & (CRAFT_CHUNK_SIZE - 1)), (guint)(y & (CRAFT_CHUNK_SIZE - 1)), (guint)(z & (CRAFT_CHUNK_SIZE - 1))) != LRG_VOXEL_AIR)
+				continue;
+		}
+		g_print("%-44s %d %d %d (below)\n", what, x, y, z);
+		g_hash_table_add(seen, g_steal_pointer(&what));
+	}
+}
+
 static void
 color_of(
 	const gchar *name,
@@ -180,6 +226,7 @@ main(
 					g_printerr("craft-worldmap: --find needs --kind city2 or city\n");
 					return 2;
 				}
+				find_under(gen, seen, x, z);
 				if (g_hash_table_contains(seen, what))
 					continue;
 				{

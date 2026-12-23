@@ -763,6 +763,34 @@ craft_world_generator_city_at(
 }
 
 /**
+ * craft_world_generator_city_under:
+ * @self: a generator
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * What people dug at (@x, @y, @z) under a `city2` settlement (0.69):
+ * "sewer", "subway", "station" or "basement:ZONE:BUILDING" after the
+ * settlement's class, e.g. "metro station".  A basement is named for every
+ * lot, dug or not: look for air.
+ *
+ * Returns: (transfer full) (nullable): the description, %NULL above ground,
+ *   in solid ground and in worlds of other kinds
+ */
+gchar *
+craft_world_generator_city_under(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 y,
+	gint                 z
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return NULL;
+	return craft_overworld_city_under(self->overworld, x, y, z);
+}
+
+/**
  * craft_world_generator_rail_row:
  * @self: a generator
  * @z: a block Z

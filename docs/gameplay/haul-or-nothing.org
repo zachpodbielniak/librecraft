@@ -32,7 +32,7 @@ The walkthrough: [[file:guides/haul-or-nothing.org][Your first raid in haul-or-n
 | needs | food and water |
 | factions | [[file:people.org][scavs, PMCs, raiders]] (hostile) and villagers (friendly) |
 | bases | hideouts |
-| monsters | none: the spawn table is people (scavs on streets, lots and highways; PMCs downtown by day, in the streets at night, in the shops) |
+| monsters | none: the spawn table is people (scavs on streets, lots and highways; PMCs downtown by day, in the streets at night, in the shops; under the streets (0.69) scavs in the sewers and tunnels, PMCs in the stations) |
 
 * The hideout
 :PROPERTIES:

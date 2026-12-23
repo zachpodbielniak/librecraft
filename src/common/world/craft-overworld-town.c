@@ -246,6 +246,9 @@ town_plan_new(
 			b->j1 = (gint8)j2;
 			p->owner[i2][j2] = p->owner[i][j];
 		}
+	/* 5. what is under it (0.69) */
+	p->hash = hash;
+	town_under_plan(p, cls);
 	return p;
 }
 
@@ -368,8 +371,8 @@ town_road_ew(
 }
 
 /* a world column in street space */
-static void
-to_street(
+void
+town_to_street(
 	CraftOverworld *ow,
 	const CityCell *cell,
 	gint            x,
@@ -499,7 +502,7 @@ town_outside(
 	/* a cheap look first: the curves never move a road this far near its middle */
 	if (MAX(ABS(x - cell->cx), ABS(z - cell->cz)) > cell->plan->extent + TOWN_BLEND_NEAR + 72)
 		return TOWN_FAR;
-	to_street(ow, cell, x, z, &sx, &sz);
+	town_to_street(ow, cell, x, z, &sx, &sz);
 	return outside(cell->plan, sx, sz);
 }
 
@@ -523,7 +526,7 @@ town_claims(
 
 	if (MAX(ABS(x - cell->cx), ABS(z - cell->cz)) > p->extent + 72 + margin)
 		return FALSE;
-	to_street(ow, cell, x, z, &sx, &sz);
+	town_to_street(ow, cell, x, z, &sx, &sz);
 	if (outside(p, sx, sz) > margin)
 		return FALSE;
 	o = owner_at(p, interval(p->x, p->nx, sx), interval(p->z, p->nz, sz));
@@ -596,9 +599,21 @@ segment_ew(
 	return street_between(p, owner_at(p, i, j - 1), owner_at(p, i, j), p->z[j] != 0);
 }
 
-/* the street line within @reach of @s, or -1 */
-static gint
-line_near(
+/* the same by axis (0: north-south, line @line, between crossings @j and
+ * @j + 1; 1: east-west) */
+gboolean
+town_segment(
+	const TownPlan *p,
+	guint           axis,
+	gint            line,
+	gint            j
+){
+	return (axis == 0) ? segment_ns(p, line, j) : segment_ew(p, j, line);
+}
+
+/* the street line whose asphalt or sidewalk @s is on, or -1 */
+gint
+town_line_near(
 	const gint *pos,
 	const gint *half,
 	gint        n,
@@ -628,8 +643,8 @@ street_point(
 	memset(o, 0, sizeof *o);
 	if (MAX(ABS(sx), ABS(sz)) > p->extent)
 		return FALSE;
-	i = line_near(p->x, p->hx, p->nx, sx);
-	j = line_near(p->z, p->hz, p->nz, sz);
+	i = town_line_near(p->x, p->hx, p->nx, sx);
+	j = town_line_near(p->z, p->hz, p->nz, sz);
 	if (i < 0 && j < 0)
 		return FALSE;
 	dx = (i >= 0) ? sx - p->x[i] : 0;
@@ -700,7 +715,7 @@ town_is_street(
 	gint sx;
 	gint sz;
 
-	to_street(ow, cell, x, z, &sx, &sz);
+	town_to_street(ow, cell, x, z, &sx, &sz);
 	return street_point(cell->plan, sx, sz, &pt);
 }
 
@@ -1207,7 +1222,7 @@ town_draw(
 			guint16 o;
 			gint out;
 
-			to_street(c->ow, cell, x, z, &sx, &sz);
+			town_to_street(c->ow, cell, x, z, &sx, &sz);
 			out = outside(p, sx, sz);
 			if (out > 1)
 				continue;
@@ -1230,14 +1245,17 @@ town_draw(
 				ow_set(c, x, y - 1, z, city->gravel);
 				for (k2 = 1; k2 <= 4; k2++)
 					ow_set(c, x, y + k2, z, LRG_VOXEL_AIR);
-				if (pt.walk)
+				if (pt.walk && !town_under_open(p, sx, sz))
 					street_objects(c, city, cell, &pt, x, y + 1, z);
 			}
 			else if (o != TOWN_NONE)
 				block_ground(c, city, cell, &p->blocks[o], x, z, sx, sz);
 		}
 
-	/* 2. the lots of the blocks it reaches */
+	/* 2. sewers and the subway (0.69) */
+	town_under_draw(c, cell);
+
+	/* 3. the lots of the blocks it reaches */
 	for (k = 0; k < p->n_blocks; k++)
 	{
 		CityLot lots[MAX_PARTS];
@@ -1252,7 +1270,7 @@ town_draw(
 	}
 	town_wrecks(c, city, cell);
 
-	/* 3. a village's market stall beside the first crossing (the server staffs it) */
+	/* 4. a village's market stall beside the first crossing (the server staffs it) */
 	if (cell->cls == CITY_VILLAGE && city->trade_stall != LRG_VOXEL_AIR)
 		ow_set_state(c, cell->cx + 5, y + 1, cell->cz + 5, city->trade_stall, city_faced(city, city->trade_stall, -1, 0, 0));
 }
@@ -1278,7 +1296,7 @@ town_describe(
 
 	if (town_outside(ow, cell, x, z) != 0)
 		return NULL;
-	to_street(ow, cell, x, z, &sx, &sz);
+	town_to_street(ow, cell, x, z, &sx, &sz);
 	if (street_point(p, sx, sz, &pt))
 		return g_strdup("street");
 	o = owner_at(p, interval(p->x, p->nx, sx), interval(p->z, p->nz, sz));
@@ -1602,14 +1620,14 @@ town_may_furnish(
 		return TRUE;
 	if (u < 0 || v < 0 || u >= f->w || v >= f->d)
 		return town_in_shape(f, 0, CLAMP(u, 0, f->w - 1), CLAMP(v, 0, f->d - 1));
-	if (!town_in_shape(f, fl, u, v))
+	if (!town_in_shape(f, fl, u, v) || (fl == 0 && town_cellar_keeps(f, u, v)))
 		return FALSE;
 	return v == 0 || !on_wall(f, fl, u, v);
 }
 
 /* writes a block of the shell itself: anywhere */
-static void
-raw(
+void
+town_raw(
 	const Frame *f,
 	gint         u,
 	gint         y,
@@ -1692,8 +1710,8 @@ roof_things(
 			h = ow_hash(u, 0x400f, v, h);
 			if (h % 5u > 1u || on_wall(f, fl, u, v) || on_wall(f, fl, u + 1, v) || on_wall(f, fl, u + 1, v + 1))
 				continue;
-			raw(f, u, y, v, city->concrete);
-			raw(f, u + 1, y, v, (h & 0x100u) ? city->steel_railing : city->concrete);
+			town_raw(f, u, y, v, city->concrete);
+			town_raw(f, u + 1, y, v, (h & 0x100u) ? city->steel_railing : city->concrete);
 		}
 	/* tall buildings: a tank on legs, or a mast */
 	if (f->floors < 5 || f->w < 12)
@@ -1703,7 +1721,7 @@ roof_things(
 	if (f->hash & 0x800u)
 	{
 		for (k = 0; k < 9; k++)
-			raw(f, u, y + k, v, (k == 8) ? city->street_light : city->lamp_post);
+			town_raw(f, u, y + k, v, (k == 8) ? city->street_light : city->lamp_post);
 		return;
 	}
 	for (k = 0; k < 6; k++)
@@ -1714,9 +1732,9 @@ roof_things(
 		for (i = -1; i <= 1; i++)
 			for (j = -1; j <= 1; j++)
 				if (k >= 3)
-					raw(f, u + i, y + k, v + j, (k == 5) ? city->oak_log : f->bp->inner);
+					town_raw(f, u + i, y + k, v + j, (k == 5) ? city->oak_log : f->bp->inner);
 				else if (i != 0 && j != 0)
-					raw(f, u + i, y + k, v + j, city->lamp_post);
+					town_raw(f, u + i, y + k, v + j, city->lamp_post);
 	}
 }
 
@@ -1749,9 +1767,9 @@ town_shell(
 			/* 1. the slab and its footings */
 			if (!town_in_shape(f, 0, u, v))
 				continue;
-			raw(f, u, f->gy, v, bp->floor);
-			raw(f, u, f->gy - 1, v, city->dirt);
-			raw(f, u, f->gy - 2, v, city->dirt);
+			town_raw(f, u, f->gy, v, bp->floor);
+			town_raw(f, u, f->gy - 1, v, city->dirt);
+			town_raw(f, u, f->gy - 2, v, city->dirt);
 
 			/* 2. each floor over it */
 			for (fl = 0; fl < f->floors && town_in_shape(f, fl, u, v); fl++)
@@ -1766,7 +1784,7 @@ town_shell(
 				gboolean light = bp->ceiling == city->ceiling_light && (u % 4) == 2 && (v % 4) == 2;
 
 				if (fl > 0)
-					raw(f, u, yb, v, wall ? trim : bp->floor);
+					town_raw(f, u, yb, v, wall ? trim : bp->floor);
 				for (y = yb + 1; y < yb + f->fh; y++)
 				{
 					guint16 id = LRG_VOXEL_AIR;
@@ -1782,17 +1800,17 @@ town_shell(
 								id = bp->window;
 						}
 					}
-					raw(f, u, y, v, id);
+					town_raw(f, u, y, v, id);
 				}
 				/* the top of this floor: a roof, or the next floor's slab with lights in it */
 				if (last)
 				{
-					raw(f, u, yb + f->fh, v, (light && !wall) ? city->ceiling_light : bp->roof);
+					town_raw(f, u, yb + f->fh, v, (light && !wall) ? city->ceiling_light : bp->roof);
 					if (wall && !(pitched && fl == f->floors - 1))
-						raw(f, u, yb + f->fh + 1, v, trim);
+						town_raw(f, u, yb + f->fh + 1, v, trim);
 				}
 				else if (light && !wall)
-					raw(f, u, yb + f->fh, v, city->ceiling_light);
+					town_raw(f, u, yb + f->fh, v, city->ceiling_light);
 			}
 		}
 
@@ -1807,10 +1825,10 @@ town_shell(
 			gint sv = f->d - 2 - k;
 
 			for (y = yb + 1; y < yb + 1 + k; y++)
-				raw(f, f->w - 2, y, sv, bp->floor);
+				town_raw(f, f->w - 2, y, sv, bp->floor);
 			city_fixture(f, f->w - 2, yb + 1 + k, sv, city->planks_stairs, 0, 1, 0);
-			raw(f, f->w - 2, yb + 2 + k, sv, LRG_VOXEL_AIR);
-			raw(f, f->w - 2, yb + f->fh, sv, LRG_VOXEL_AIR);
+			town_raw(f, f->w - 2, yb + 2 + k, sv, LRG_VOXEL_AIR);
+			town_raw(f, f->w - 2, yb + f->fh, sv, LRG_VOXEL_AIR);
 		}
 	}
 
@@ -1823,7 +1841,7 @@ town_shell(
 		city_fixture(f, door - 1, f->gy + 2, door_v, city->door, 0, -1, 0);
 	}
 	for (v = -1; v >= -3; v--)
-		raw(f, door, f->gy, v, city->concrete);
+		town_raw(f, door, f->gy, v, city->concrete);
 	if (bp->sign != LRG_VOXEL_AIR)
 	{
 		city_fixture(f, door, f->gy + f->fh - 1, 0, bp->sign, 0, -1, 0);
@@ -1844,10 +1862,10 @@ town_shell(
 			{
 				gint k = MIN(v + 1, f->d - v);
 
-				raw(f, u, top + k, v, bp->roof);
+				town_raw(f, u, top + k, v, bp->roof);
 				if (u == 0 || u == f->w - 1)
 					for (y = top; y < top + k; y++)
-						raw(f, u, y, v, f->wall);
+						town_raw(f, u, y, v, f->wall);
 			}
 		return;
 	}
@@ -1857,6 +1875,6 @@ town_shell(
 			gint k = hip_ring(f, u, v);
 
 			if (k >= 0)
-				raw(f, u, top + k, v, bp->roof);
+				town_raw(f, u, top + k, v, bp->roof);
 		}
 }

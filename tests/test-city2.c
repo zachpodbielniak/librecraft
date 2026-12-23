@@ -463,6 +463,242 @@ test_kinds(
 	g_assert_false(craft_world_generator_kind_has_pools(NULL));
 }
 
+/* ── below the streets (0.69) ────────────────────────────────────────── */
+
+/* chunks made as they are looked at */
+typedef struct
+{
+	Fixture    *f;
+	GHashTable *chunks;     /* text → LrgVoxelChunk */
+	guint16     door;
+} Dig;
+
+static guint16
+dig_block(
+	Dig  *d,
+	gint  x,
+	gint  y,
+	gint  z
+){
+	gint64 key = ((gint64)(x >> 5) & 0xfffff) | (((gint64)(z >> 5) & 0xfffff) << 20) | (((gint64)(y >> 5) & 0xfffff) << 40);
+	LrgVoxelChunk *c = g_hash_table_lookup(d->chunks, &key);
+
+	if (c == NULL)
+	{
+		c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(d->f->gen), x >> 5, y >> 5, z >> 5);
+		g_hash_table_insert(d->chunks, g_memdup2(&key, sizeof key), c);
+	}
+	return lrg_voxel_chunk_get(c, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31));
+}
+
+static gboolean
+dig_solid(
+	Dig  *d,
+	gint  x,
+	gint  y,
+	gint  z
+){
+	guint16 id = dig_block(d, x, y, z);
+
+	return id != d->door && lrg_voxel_block_registry_is_collidable(d->f->reg, id);
+}
+
+/* a city found from the middle of the map outward */
+static gboolean
+find_metro(
+	Fixture *f,
+	gint    *cx,
+	gint    *cz,
+	gint    *half,
+	gint    *ground
+){
+	gint i;
+
+	for (i = 0; i < 225; i++)
+	{
+		gint pitch;
+		const gchar *cls = craft_world_generator_settlement(f->gen, (i % 15 - 7) * 1024, (i / 15 - 7) * 1024, cx, cz, half, ground, &pitch);
+
+		if (g_strcmp0(cls, "metro") == 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* walks from the middle of a city: the sewers, the platforms and basements
+ * are reached on foot, a step up or a short drop at a time */
+static void
+test_under_walk(
+	Fixture       *f,
+	gconstpointer  data
+){
+	static const gint step[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	g_autoptr(GArray) todo = g_array_new(FALSE, FALSE, sizeof(gint) * 3);
+	Dig d = { f, NULL, 0 };
+	gint cx;
+	gint cz;
+	gint half;
+	gint ground;
+	gint at[3];
+	guint sewer = 0;
+	guint station = 0;
+	guint subway = 0;
+	guint basement = 0;
+	gint low = G_MAXINT;
+
+	(void)data;
+	d.chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
+	d.door = lrg_voxel_block_registry_lookup(f->reg, "door");
+	g_assert_true(find_metro(f, &cx, &cz, &half, &ground));
+	half = MIN(half, 200);
+	at[0] = cx;
+	at[1] = ground + 1;
+	at[2] = cz;
+	g_array_append_vals(todo, at, 1);
+	while (todo->len > 0)
+	{
+		guint i;
+
+		memcpy(at, todo->data + (gsize)(todo->len - 1) * sizeof at, sizeof at);
+		g_array_set_size(todo, todo->len - 1);
+		for (i = 0; i < 4; i++)
+		{
+			gint to[3] = { at[0] + step[i][0], at[1] + 1, at[2] + step[i][1] };
+			gint64 key;
+			g_autofree gchar *what = NULL;
+
+			if (ABS(to[0] - cx) > half || ABS(to[2] - cz) > half)
+				continue;
+			/* up a block when there is head room here, else level; then down to the ground */
+			if (dig_solid(&d, at[0], at[1] + 2, at[2]) || dig_solid(&d, to[0], to[1], to[2]) || dig_solid(&d, to[0], to[1] + 1, to[2]))
+				to[1]--;
+			if (dig_solid(&d, to[0], to[1], to[2]) || dig_solid(&d, to[0], to[1] + 1, to[2]))
+				continue;
+			while (to[1] > at[1] - 4 && !dig_solid(&d, to[0], to[1] - 1, to[2]))
+				to[1]--;
+			if (!dig_solid(&d, to[0], to[1] - 1, to[2]) || to[1] > ground + 6)
+				continue;
+			key = ((gint64)(to[0] - cx + 512)) | ((gint64)(to[2] - cz + 512) << 12) | ((gint64)(to[1] + 512) << 24);
+			if (!g_hash_table_add(seen, g_memdup2(&key, sizeof key)))
+				continue;
+			g_array_append_vals(todo, to, 1);
+			if (to[1] > ground)
+				continue;
+			low = MIN(low, to[1]);
+			what = craft_world_generator_city_under(f->gen, to[0], to[1], to[2]);
+			sewer += (what != NULL && strstr(what, "sewer") != NULL);
+			station += (what != NULL && strstr(what, "station") != NULL);
+			subway += (what != NULL && strstr(what, "subway") != NULL);
+			basement += (what != NULL && strstr(what, "basement") != NULL);
+		}
+	}
+	g_test_message("walked: sewer %u, station %u, subway %u, basement %u, lowest %d under the street", sewer, station, subway,
+	               basement, ground - low);
+	g_assert_cmpuint(sewer, >, 2000);
+	g_assert_cmpuint(station, >, 200);
+	g_assert_cmpuint(subway, >, 200);
+	g_assert_cmpuint(basement, >, 300);
+	g_hash_table_unref(d.chunks);
+}
+
+/* no cave, water or bare earth shows in a sewer or the subway, whatever the
+ * street above it does: what is beside an opening is an opening or lined */
+static void
+test_under_lined(
+	Fixture       *f,
+	gconstpointer  data
+){
+	static const gint step[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 }, { 0, -1, 0 } };
+	Dig d = { f, NULL, 0 };
+	guint16 dirt = lrg_voxel_block_registry_lookup(f->reg, "dirt");
+	guint16 stone = lrg_voxel_block_registry_lookup(f->reg, "stone");
+	gint cx;
+	gint cz;
+	gint half;
+	gint ground;
+	gint x;
+	gint y;
+	gint z;
+	guint cells = 0;
+	guint bad = 0;
+
+	(void)data;
+	d.chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
+	g_assert_true(find_metro(f, &cx, &cz, &half, &ground));
+	for (x = cx - 60; x <= cx + 60; x++)
+		for (z = cz - 60; z <= cz + 60; z++)
+			for (y = ground - 26; y < ground - 5; y++)
+			{
+				g_autofree gchar *what = NULL;
+				guint i;
+
+				if (dig_block(&d, x, y, z) != LRG_VOXEL_AIR)
+					continue;
+				what = craft_world_generator_city_under(f->gen, x, y, z);
+				if (what == NULL)
+					continue;
+				cells++;
+				for (i = 0; i < 6; i++)
+				{
+					gint nx = x + step[i][0];
+					gint ny = y + step[i][1];
+					gint nz = z + step[i][2];
+					guint16 id = dig_block(&d, nx, ny, nz);
+					g_autofree gchar *there = NULL;
+
+					if (id == dirt || id == stone)
+						bad++;
+					if (id != LRG_VOXEL_AIR)
+						continue;
+					there = craft_world_generator_city_under(f->gen, nx, ny, nz);
+					if (there == NULL)
+						bad++;
+				}
+			}
+	g_test_message("%u open cells, %u badly lined", cells, bad);
+	g_assert_cmpuint(cells, >, 5000);
+	g_assert_cmpuint(bad, ==, 0);
+	g_hash_table_unref(d.chunks);
+}
+
+/* no cave opens in a settlement's ground */
+static void
+test_no_caves(
+	Fixture       *f,
+	gconstpointer  data
+){
+	Dig d = { f, NULL, 0 };
+	gint cx;
+	gint cz;
+	gint half;
+	gint ground;
+	gint x;
+	gint z;
+	guint open = 0;
+	guint seen = 0;
+
+	(void)data;
+	d.chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
+	g_assert_true(find_metro(f, &cx, &cz, &half, &ground));
+	for (x = cx - half; x <= cx + half; x += 3)
+		for (z = cz - half; z <= cz + half; z += 3)
+		{
+			g_autofree gchar *what = craft_world_generator_city_at(f->gen, x, z);
+			gint y;
+
+			if (what == NULL || (strstr(what, "park") == NULL && strstr(what, "yard") == NULL && strstr(what, "field") == NULL))
+				continue;
+			seen++;
+			for (y = ground; y > ground - 6; y--)
+				open += (dig_block(&d, x, y, z) == LRG_VOXEL_AIR);
+		}
+	g_test_message("%u columns, %u open blocks", seen, open);
+	g_assert_cmpuint(seen, >, 500);
+	g_assert_cmpuint(open, ==, 0);
+	g_hash_table_unref(d.chunks);
+}
+
 int
 main(
 	int    argc,
@@ -478,5 +714,8 @@ main(
 	g_test_add("/city2/highways", Fixture, NULL, fixture_setup, test_highways, fixture_teardown);
 	g_test_add("/city2/blend", Fixture, NULL, fixture_setup, test_blend, fixture_teardown);
 	g_test_add_func("/city2/kinds", test_kinds);
+	g_test_add("/city2/under/no-caves", Fixture, NULL, fixture_setup, test_no_caves, fixture_teardown);
+	g_test_add("/city2/under/walk", Fixture, NULL, fixture_setup, test_under_walk, fixture_teardown);
+	g_test_add("/city2/under/lined", Fixture, NULL, fixture_setup, test_under_lined, fixture_teardown);
 	return g_test_run();
 }

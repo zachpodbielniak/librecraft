@@ -147,6 +147,23 @@ default_player_respawn(
 	give_kit(self, ctx);
 }
 
+/* what the city generator calls a spot: below ground first (0.69: "sewer",
+ * "subway", "station", "basement:…"), else what stands there */
+static gchar *
+place_of(
+	CraftServer   *server,
+	const gdouble *at
+){
+	gint x = (gint)floor(at[0]);
+	gint z = (gint)floor(at[2]);
+	gchar *what;
+
+	if (server->generator == NULL)
+		return NULL;
+	what = craft_world_generator_city_under(server->generator, x, (gint)floor(at[1]), z);
+	return (what != NULL) ? what : craft_world_generator_city_at(server->generator, x, z);
+}
+
 /*
  * The default spawn tick: with no spawn table, nothing (the game's own
  * spawning goes on).  With one, it replaces the game's monsters: a weighted
@@ -201,8 +218,7 @@ default_spawn_tick(
 		 * kinds have no zones, so such a line never spawns there */
 		if (sp->zone != NULL && g_strcmp0(sp->zone, "any") != 0)
 		{
-			g_autofree gchar *what = (ctx->server->generator != NULL)
-			                         ? craft_world_generator_city_at(ctx->server->generator, (gint)floor(at[0]), (gint)floor(at[2])) : NULL;
+			g_autofree gchar *what = place_of(ctx->server, at);
 
 			if (what == NULL || strstr(what, sp->zone) == NULL)
 				return TRUE;
@@ -653,6 +669,9 @@ craft_mode_context_find_spawn(
 ){
 	CraftSession *s;
 	guint attempt;
+	guint tries = 4;
+	gint above = 16;
+	gint below = 24;
 
 	g_return_val_if_fail(ctx != NULL && x != NULL && y != NULL && z != NULL, FALSE);
 	if (ctx->region == NULL || ctx->region->sessions->len == 0)
@@ -660,7 +679,21 @@ craft_mode_context_find_spawn(
 	s = ctx->session != NULL ? ctx->session
 	    : g_ptr_array_index(ctx->region->sessions, craft_mode_context_random(ctx) % ctx->region->sessions->len);
 	near_max = MAX(near_max, near_min + 1.0);
-	for (attempt = 0; attempt < 4; attempt++)
+	/* 0.69: for a player in a sewer or the subway, look along their own level
+	 * (the street above would always win), and longer: tunnels are narrow */
+	if (ctx->server->generator != NULL)
+	{
+		g_autofree gchar *under = craft_world_generator_city_under(ctx->server->generator, (gint)floor(s->pos[0]),
+		                                                          (gint)floor(s->pos[1] + 0.5), (gint)floor(s->pos[2]));
+
+		if (under != NULL && strstr(under, "basement") == NULL)
+		{
+			above = 3;
+			below = 4;
+			tries = 32;
+		}
+	}
+	for (attempt = 0; attempt < tries; attempt++)
 	{
 		gdouble a = (craft_mode_context_random(ctx) % 6283) / 1000.0;
 		gdouble r = near_min + (craft_mode_context_random(ctx) % (guint)((near_max - near_min) * 100.0)) / 100.0;
@@ -670,7 +703,7 @@ craft_mode_context_find_spawn(
 
 		if (craft_dimension_at(cx) != craft_dimension_at(s->pos[0]))
 			continue;
-		for (cy = (gint)s->pos[1] + 16; cy > (gint)s->pos[1] - 24; cy--)
+		for (cy = (gint)floor(s->pos[1]) + above; cy > (gint)floor(s->pos[1]) - below; cy--)
 			if (standable(ctx->server, ctx->region, cx, cy, cz))
 			{
 				*x = cx + 0.5;

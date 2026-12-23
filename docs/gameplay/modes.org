@@ -102,7 +102,7 @@ spawns:
   - { mob: spider, weight: 1, time: any }
 #+end_src
 
-Once a second, in each region with players, one line is picked by weight among those for the hour (=day=, =night= or =any=). A group of that mob appears 24 to 48 blocks from a player, on ground it can stand on, up to eight hostile mobs a player in the region. =mob= is a mob kind (the game's are zombie, spider, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, cow, pig, sheep and chicken; the people of =data/factions.yaml= (0.57): scav, pmc, raider, raider_boss, villager_guard, survivor_guard, survivor and bandit; and mods add more). =zone= (0.57) limits a line to places whose city description contains it (=street=, =lot:downtown=, =village=, ...; see [[file:people.org::#spawns][spawn tables]]).
+Once a second, in each region with players, one line is picked by weight among those for the hour (=day=, =night= or =any=). A group of that mob appears 24 to 48 blocks from a player, on ground it can stand on, up to eight hostile mobs a player in the region. =mob= is a mob kind (the game's are zombie, spider, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, cow, pig, sheep and chicken; the people of =data/factions.yaml= (0.57): scav, pmc, raider, raider_boss, villager_guard, survivor_guard, survivor and bandit; and mods add more). =zone= (0.57) limits a line to places whose city description contains it (=street=, =lot:downtown=, =village=, ...; see [[file:people.org::#spawns][spawn tables]]). Below ground the description is that of what is dug there (0.69): =sewer=, =subway=, =station=, =basement=; while a player is in a sewer or the subway, mobs are looked for on that level, not in the street above.
 
 * /mode
 :PROPERTIES:

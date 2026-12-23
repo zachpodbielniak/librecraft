@@ -1580,6 +1580,9 @@ carve(
 
 	if (!carvable(self, c->ids[i]))
 		return;
+	/* nobody builds a town over an open cave (0.69) */
+	if (c->roof != NULL && y > c->roof[(x - c->x0) * CRAFT_CHUNK_SIZE + (z - c->z0)])
+		return;
 	if (y < self->lava_level && self->b_lava != LRG_VOXEL_AIR)
 		fill = self->b_lava;
 	c->ids[i] = fill;
@@ -2532,9 +2535,17 @@ craft_overworld_generate(
 	fill_columns(&c);
 	if (c.y0 <= top)
 	{
+		gint16 roof[CRAFT_CHUNK_SIZE * CRAFT_CHUNK_SIZE];
+
+		if (self->city != NULL)
+		{
+			craft_overworld_city_roofs(self, c.x0, c.z0, roof);
+			c.roof = roof;
+		}
 		carve_noise_caves(&c);
 		carve_caverns(&c);
 		carve_ravines(&c);
+		c.roof = NULL;
 		place_ores(&c);
 		decorate_caves(&c);
 	}

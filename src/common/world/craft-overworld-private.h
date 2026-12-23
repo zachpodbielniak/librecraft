@@ -186,6 +186,7 @@ typedef struct
 	gint            y0;
 	gint            z0;
 	OwArea         *area;
+	const gint16 *roof;       /* (0.69) by column: caves stay at or below this (NULL: anywhere) */
 } OwChunk;
 
 /* the structure builders' table entry */
@@ -498,6 +499,14 @@ gboolean        craft_overworld_city_claims       (CraftOverworld        *ow,
                                                    gint                   z,
                                                    gint                   margin);
 void            craft_overworld_city_build        (OwChunk               *c);
+void            craft_overworld_city_roofs        (CraftOverworld        *ow,
+                                                   gint                   x0,
+                                                   gint                   z0,
+                                                   gint16                *roof);
+gchar          *craft_overworld_city_under        (CraftOverworld        *ow,
+                                                   gint                   x,
+                                                   gint                   y,
+                                                   gint                   z);
 gchar          *craft_overworld_city_describe     (CraftOverworld        *ow,
                                                    gint                   x,
                                                    gint                   z);

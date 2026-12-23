@@ -299,6 +299,9 @@ lookup(
 	L(car_red, "car_body_red"); L(car_rust, "car_body_rust"); L(tyre, "car_tyre"); L(trunk, "car_trunk");
 	L(ballast, "ballast"); L(trestle, "trestle"); L(stone_bricks, "stone_bricks"); L(steel_railing, "steel_railing");
 	L(planks_stairs, "planks_stairs");
+	L(stone_stairs, "stone_stairs");
+	L(rail, "rail");
+	L(steel_block, "steel_block");
 	L(trade_stall, "trade_stall");
 	L(oak_log, "oak_log"); L(sandbags, "sandbags"); L(chain_link, "chain_link_fence"); L(floodlight, "floodlight");
 #undef L
@@ -891,6 +894,45 @@ craft_overworld_city_height(
 }
 
 /*
+ * craft_overworld_city_roofs:
+ * @ow: the overworld (with a city)
+ * @x0: a chunk's first X
+ * @z0: its first Z
+ * @roof: (out): by column (x * CRAFT_CHUNK_SIZE + z), the highest block a
+ *   cave may open: well below a settlement's ground, G_MAXINT16 elsewhere
+ */
+void
+craft_overworld_city_roofs(
+	CraftOverworld *ow,
+	gint            x0,
+	gint            z0,
+	gint16         *roof
+){
+	OwCity *city = ow->city;
+	gint C = city->cell;
+	gint ci;
+	gint cj;
+	gint lx;
+	gint lz;
+
+	for (lx = 0; lx < CRAFT_CHUNK_SIZE * CRAFT_CHUNK_SIZE; lx++)
+		roof[lx] = G_MAXINT16;
+	for (ci = city_round_div(x0, C); ci <= city_round_div(x0 + CRAFT_CHUNK_SIZE - 1, C); ci++)
+		for (cj = city_round_div(z0, C); cj <= city_round_div(z0 + CRAFT_CHUNK_SIZE - 1, C); cj++)
+		{
+			CityCell cell;
+
+			city_cell_info(ow, ci, cj, &cell);
+			if (cell.plan == NULL)
+				continue;
+			for (lx = 0; lx < CRAFT_CHUNK_SIZE; lx++)
+				for (lz = 0; lz < CRAFT_CHUNK_SIZE; lz++)
+					if (town_outside(ow, &cell, x0 + lx, z0 + lz) <= 16)
+						roof[lx * CRAFT_CHUNK_SIZE + lz] = (gint16)(cell.base - TOWN_ROOF);
+		}
+}
+
+/*
  * craft_overworld_city_claims:
  * @ow: the overworld (with a city)
  * @x: block X
@@ -1187,7 +1229,7 @@ frame_touches(
 		za -= 3;
 	return xb + 3 >= f->c->x0 && xa - 3 < f->c->x0 + CRAFT_CHUNK_SIZE &&
 	       zb >= f->c->z0 && za < f->c->z0 + CRAFT_CHUNK_SIZE &&
-	       top + 2 >= f->c->y0 && f->gy - 2 < f->c->y0 + CRAFT_CHUNK_SIZE;
+	       top + 2 >= f->c->y0 && f->gy - (f->cellar ? 6 : 2) < f->c->y0 + CRAFT_CHUNK_SIZE;
 }
 
 /*
@@ -2105,7 +2147,10 @@ city_draw_lot(
 		if (bp->layout == LAYOUT_GAS_STATION || bp->layout == LAYOUT_BARN || bp->layout == LAYOUT_CHURCH)
 			f.shaped = TRUE;
 		else
+		{
 			town_frame_shape(&f);
+			town_cellar_plan(&f);
+		}
 		town_lot_ground(&f, lot, lw, ld, side, setback);
 	}
 	top = f.gy + f.floors * f.fh + ((bp->gable || bp->hip) ? MIN(f.w, f.d) / 2 + f.d / 2 + 2 : city->organic ? 12 : 2);
@@ -2142,6 +2187,8 @@ city_draw_lot(
 	case LAYOUT_STRIP_MALL:  layout_strip_mall(&f); break;
 	default:                 break;
 	}
+	if (f.cellar)
+		town_cellar(&f);
 }
 
 /* ========================================================================
@@ -2573,6 +2620,35 @@ craft_overworld_city_build(
  * "open".
  *
  * Returns: (transfer full): a description
+ */
+gchar *
+craft_overworld_city_under(
+	CraftOverworld *ow,
+	gint            x,
+	gint            y,
+	gint            z
+){
+	CityCell cell;
+	const gchar *what;
+
+	city_cell_info(ow, city_round_div(x, ow->city->cell), city_round_div(z, ow->city->cell), &cell);
+	what = town_under_describe(ow, &cell, x, y, z);
+	if (what == NULL)
+		return NULL;
+	if (g_strcmp0(what, "basement") == 0)
+	{
+		g_autofree gchar *lot = town_describe(ow, &cell, x, z);
+
+		/* "town basement:suburb:bungalow" */
+		if (lot == NULL || !g_str_has_prefix(lot, "lot:") || g_str_has_suffix(lot, ":empty"))
+			return NULL;
+		return g_strdup_printf("%s basement:%s", class_names[cell.cls], lot + 4);
+	}
+	return g_strdup_printf("%s %s", class_names[cell.cls], what);
+}
+
+/*
+ * craft_overworld_city_describe: (craft_world_generator_city_at())
  */
 gchar *
 craft_overworld_city_describe(

@@ -643,8 +643,8 @@ craft_zombies_horde(
 	gdouble a = g_random_double() * 2.0 * G_PI;
 	gdouble r = g_random_double_range(56.0, 72.0);
 	gdouble goal[3];
-	gint cx;
-	gint cz;
+	gint cx = 0;
+	gint cz = 0;
 	guint n = 0;
 	guint k;
 
@@ -660,8 +660,20 @@ craft_zombies_horde(
 			goal[2] = (c->z0 + c->z1) / 2.0 + 0.5;
 		}
 	}
-	cx = (gint)floor(s->pos[0] + cos(a) * r);
-	cz = (gint)floor(s->pos[2] + sin(a) * r);
+	/* somewhere that is loaded: a short view distance does not reach 72 blocks
+	 * every way, and a horde that found no ground used to be lost (0.69) */
+	for (k = 0; k < 16; k++)
+	{
+		gint y;
+
+		cx = (gint)floor(s->pos[0] + cos(a) * r);
+		cz = (gint)floor(s->pos[2] + sin(a) * r);
+		y = craft_world_generator_surface_height(self->generator, cx, cz) + 1;
+		if (lrg_voxel_world_has_chunk(region->world, cx >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT, cz >> CRAFT_CHUNK_SHIFT))
+			break;
+		a += 2.4;                     /* well round the circle each time */
+		r = MAX(32.0, r - 3.0);
+	}
 	for (k = 0; k < size; k++)
 	{
 		gint x = cx + (gint)(k % 5) - 2;

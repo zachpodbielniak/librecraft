@@ -42,3 +42,7 @@ spawns:
   - { mob: pmc, weight: 3, group: 3, time: day, zone: "lot:downtown" }
   - { mob: pmc, weight: 2, group: 2, time: night, zone: street }
   - { mob: pmc, weight: 1, group: 2, time: any, zone: "lot:commercial" }
+  # below the streets (0.69): scavs live in the sewers, PMCs hold the stations
+  - { mob: scav, weight: 6, group: 2, time: any, zone: sewer }
+  - { mob: scav, weight: 4, group: 2, time: any, zone: subway }
+  - { mob: pmc, weight: 4, group: 3, time: any, zone: station }

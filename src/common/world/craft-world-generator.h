@@ -65,6 +65,14 @@ craft_world_generator_city_at(
 	gint                 z
 );
 
+gchar *
+craft_world_generator_city_under(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 y,
+	gint                 z
+);
+
 gboolean
 craft_world_generator_rail_row(
 	CraftWorldGenerator *self,

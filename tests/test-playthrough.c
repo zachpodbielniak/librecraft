@@ -37,10 +37,12 @@ typedef struct
 {
 	const gchar *mode;
 	const gchar *kit;     /* an item of its respawn kit, besides the knife */
+	gboolean     monsters;
 } ModeCase;
 
-static const ModeCase zombie_case = { "zombie-survival", "canned_beans" };
-static const ModeCase haul_case = { "haul-or-nothing", "pistol" };
+static const ModeCase zombie_case = { "zombie-survival", "canned_beans", FALSE };
+static const ModeCase haul_case = { "haul-or-nothing", "pistol", FALSE };
+static const ModeCase below_case = { "zombie-survival", "canned_beans", TRUE };
 
 #define ITEM(name) craft_item_registry_lookup(w->items, (name))
 
@@ -64,7 +66,7 @@ setup(
 	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);
 	/* nothing hunting the bot while it scripts its way through */
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
-	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", mc->monsters, NULL);
 	craft_config_set_string(w->config, "server.gameplay.default_gamemode", "survival", NULL);
 	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
 	w->server = craft_server_new(w->config, w->dir);
@@ -374,6 +376,71 @@ test_playthrough(
 	BOT_WAIT(b, bot_count(b, kept) >= kept_n);
 }
 
+/* under the streets (0.69): what the mode's table keeps there comes to a
+ * player in a sewer on their own level, at noon */
+static void
+test_below(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint64 until;
+	gint feet = 0;
+	gint x = 0;
+	gint z = 0;
+	gint r;
+	gboolean found = FALSE;
+	guint below = 0;
+
+	(void)data;
+	/* 1. a walkway: open with a floor under it */
+	for (r = 0; r <= 120 && !found; r += 2)
+		for (x = -r; x <= r && !found; x++)
+			for (z = -r; z <= r; z++)
+			{
+				gint ground = 0;
+				g_autofree gchar *what = NULL;
+				g_autoptr(LrgVoxelChunk) c = NULL;
+
+				if (MAX(ABS(x), ABS(z)) != r)
+					continue;
+				craft_world_generator_settlement(w->gen, x, z, NULL, NULL, NULL, &ground, NULL);
+				feet = ground - 8;
+				what = craft_world_generator_city_under(w->gen, x, feet, z);
+				if (what == NULL || strstr(what, "sewer") == NULL)
+					continue;
+				c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(w->gen), x >> 5, (feet - 1) >> 5, z >> 5);
+				if (!lrg_voxel_block_registry_is_collidable(w->reg, lrg_voxel_chunk_get(c, (guint)(x & 31), (guint)((feet - 1) & 31), (guint)(z & 31))))
+					continue;
+				found = TRUE;
+				break;
+			}
+	g_assert_true(found);
+	x--;    /* the loop's step */
+	command(w, "/gamemode creative");
+	command(w, "/time set noon");
+	command(w, "/tp %d %d %d", x, feet, z);
+	/* 2. wait for company on this level */
+	until = g_get_monotonic_time() + 50 * G_USEC_PER_SEC;
+	while (below == 0 && g_get_monotonic_time() < until)
+	{
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+
+		bot_pump(b, 200);
+		g_hash_table_iter_init(&iter, b->entities);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+		{
+			const gdouble *at = g_hash_table_lookup(b->entity_pos, k);
+
+			if (at != NULL && g_str_has_prefix(v, "zombie") && ABS(at[1] - feet) < 5.0)
+				below++;
+		}
+	}
+	g_assert_cmpuint(below, >, 0);
+}
+
 int
 main(
 	int    argc,
@@ -382,5 +449,6 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/playthrough/zombie-survival", World, &zombie_case, setup, test_playthrough, teardown);
 	g_test_add("/playthrough/haul-or-nothing", World, &haul_case, setup, test_playthrough, teardown);
+	g_test_add("/playthrough/below", World, &below_case, setup, test_below, teardown);
 	return g_test_run();
 }

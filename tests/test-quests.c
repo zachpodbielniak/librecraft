@@ -463,6 +463,41 @@ test_deliver(
 	BOT_WAIT(b, bot_count(b, ITEM("coin")) > 0);
 }
 
+/* a trader is used from beside it: INTERACT names it by id from anywhere in
+ * the region, and from 24 blocks off it gives no offers and takes no hand-in
+ * (CWE-862); /contract with nothing taken answers, every time (CWE-401) */
+static void
+test_reach(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint i;
+
+	(void)data;
+	commandf(w, "/gamemode creative");
+	commandf(w, "/tp %d 70 %d", w->x + 24, w->z);
+	bot_pump(b, 1500);
+	commandf(w, "/gamemode survival");
+	g_ptr_array_set_size(b->chat, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", w->trader, TRUE));
+	bot_pump(b, 1500);
+	g_assert_false(bot_chat_contains(b, "Work, if you want it"));
+	g_assert_false(bot_chat_contains(b, "Nothing for you"));
+	/* the same from beside it works */
+	commandf(w, "/tp %d 70 %d", w->x, w->z + 2);
+	bot_pump(b, 1500);
+	ask(w);
+	g_assert_true(bot_chat_contains(b, "Work, if you want it") || bot_chat_contains(b, "Nothing for you"));
+	/* no contracts: the list answers each time */
+	for (i = 0; i < 3; i++)
+	{
+		g_ptr_array_set_size(b->chat, 0);
+		commandf(w, "/contract");
+		BOT_WAIT(b, bot_chat_contains(b, "No contracts"));
+	}
+}
+
 int
 main(
 	int    argc,
@@ -474,5 +509,6 @@ main(
 	g_test_add("/quests/clear", World, NULL, setup, test_clear, teardown);
 	g_test_add("/quests/limits", World, NULL, setup, test_limits, teardown);
 	g_test_add("/quests/deliver", World, NULL, setup, test_deliver, teardown);
+	g_test_add("/quests/reach", World, NULL, setup, test_reach, teardown);
 	return g_test_run();
 }

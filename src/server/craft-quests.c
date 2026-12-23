@@ -36,6 +36,7 @@
 #define HAND_IN_REACH (8.0)    /* blocks from a stall a trader counts as its own */
 #define DEST_REACH    (64.0)   /* deliver: a trader this near the settlement's centre is its trader */
 #define HUNT_REACH    (128.0)  /* hunt: the leader fell this near the compound */
+#define TRADER_REACH  (8.5)    /* blocks a player may stand from a trader to use it (/contract offers looks 8 out) */
 
 typedef struct
 {
@@ -121,6 +122,8 @@ pair(
 	}
 }
 
+static gboolean name_ok (const gchar *v);
+
 static gchar *
 str(
 	YamlMapping *m,
@@ -198,7 +201,12 @@ craft_quests_init(
 			}
 		}
 		if (t->id == NULL || t->label == NULL || t->faction == NULL || t->kind < 0 ||
-		    (t->kind == CRAFT_CONTRACT_FETCH && t->items->len == 0) || (t->kind == CRAFT_CONTRACT_CLEAR && t->target == NULL))
+		    (t->kind == CRAFT_CONTRACT_FETCH && t->items->len == 0) || (t->kind == CRAFT_CONTRACT_CLEAR && t->target == NULL) ||
+		    /* Fix: CWE-116 / CWE-74 — the id, faction and target are written unescaped into the
+		     * player's YAML file (craft_quests_save_lines) and craft_quests_load() drops a contract
+		     * whose names are not plain words: a template with a quote or a dash in them would
+		     * corrupt that file, or silently lose every contract taken from it. Refuse it here */
+		    !name_ok(t->id) || !name_ok(t->faction) || (t->target != NULL && !name_ok(t->target)))
 		{
 			g_warning("%s: contract %u is incomplete: left out", path, i);
 			template_free(t);
@@ -565,10 +573,22 @@ craft_quests_trader(
 	CraftEntity     *trader
 ){
 	gdouble at[3];
+	gdouble tpos[3];
 	gint home[3];
 	guint i;
 	gboolean handed = FALSE;
 
+	/* Fix: CWE-862 Missing Authorization / CWE-285 — INTERACT names the trader by
+	 * entity id from anywhere in the region, and unlike craft_trade_interact()
+	 * this path never looked at who or how far the player is: a contract could be
+	 * handed in (a parcel "delivered" without ever travelling) or offers drawn
+	 * from across the map, and a dead or spectating player could collect pay.
+	 * The player must be alive, playing, and within TRADER_REACH of the trader */
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return TRUE;
+	craft_entity_get_position(trader, tpos);
+	if (dist2(tpos, s->pos) + (tpos[1] - s->pos[1]) * (tpos[1] - s->pos[1]) > TRADER_REACH * TRADER_REACH)
+		return TRUE;
 	craft_trader_get_home(CRAFT_TRADER(trader), home);
 	at[0] = home[0] + 0.5;
 	at[1] = home[1];
@@ -782,10 +802,15 @@ craft_quests_command(
 	}
 	/* the list */
 	{
-		GString *t = g_string_new(NULL);
+		GString *t;
 
+		/* Fix: CWE-401 Memory Leak — the GString used to be allocated before this
+		 * early return, so every /contract (or any unknown subcommand) from a
+		 * player with no contracts leaked one: a client could grow the server's
+		 * memory at will. Allocate only once there is something to list */
 		if (from->contracts == NULL || from->contracts->len == 0)
 			return g_strdup("No contracts: sneak and use a trader for work.");
+		t = g_string_new(NULL);
 		for (i = 0; i < from->contracts->len; i++)
 		{
 			CraftContract *c = g_ptr_array_index(from->contracts, i);

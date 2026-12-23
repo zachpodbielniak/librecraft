@@ -59,6 +59,8 @@ A template with a missing part is left out, with a warning at start-up.
 |---------+------|
 | =/contracts= | your contracts and their progress |
 | =/contract offers= | the offers of the nearest trader within eight blocks (as sneaking and using it) |
+
+A trader only deals with a living player who is playing (not spectating) and standing within 8.5 blocks of it: offers, hand-ins and pay all need you there in person (0.66).
 | =/contract accept N= | take offer N of the trader you just asked |
 | =/contract abandon N= | drop contract N |
 

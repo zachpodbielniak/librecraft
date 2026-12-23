@@ -969,6 +969,9 @@ craft_entity_tick_find_player(
 
 		if (s->dead || s->kick != NULL || s->mode == CRAFT_GAME_MODE_SPECTATOR || d > best_d)
 			continue;
+		/* nobody attacks a player in a hideout (0.59) */
+		if (craft_hideout_safe(ctx->server, s->pos))
+			continue;
 		best = s;
 		best_d = d;
 	}
@@ -983,6 +986,24 @@ craft_entity_tick_find_player(
 		out_pos[2] = best->pos[2];
 	}
 	return TRUE;
+}
+
+/**
+ * craft_entity_tick_keep_out:
+ * @ctx: the region's tick context
+ * @pos: (array fixed-size=3): a mob's position
+ * @vel: (array fixed-size=3) (inout): its velocity
+ *
+ * Mobs do not walk into a hideout (0.59): the step that would take one in
+ * is stopped.
+ */
+void
+craft_entity_tick_keep_out(
+	CraftEntityTick *ctx,
+	const gdouble   *pos,
+	gdouble         *vel
+){
+	craft_hideout_keep_out(ctx->server, pos, vel, ctx->dt);
 }
 
 /**
@@ -1307,9 +1328,15 @@ spawn_mobs(
 
 				if (mode_spawned)
 					continue;
-				/* a claim may keep monsters out (0.43) */
+				/* a claim may keep monsters out (0.43); a hideout always does (0.59) */
 				if (!craft_claims_flag(self, x, z, CRAFT_CLAIM_FLAG_MONSTERS))
 					continue;
+				{
+					gdouble at[3] = { x + 0.5, y, z + 0.5 };
+
+					if (craft_hideout_safe(self, at))
+						continue;
+				}
 				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
 				    count_mobs(region, TRUE) >= 8 * players || (sky && !night) || emits_light_near(self, region, x, y, z) ||
 				    craft_vehicles_light_tower_near(region, x, y, z))

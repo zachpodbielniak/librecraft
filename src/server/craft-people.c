@@ -1020,7 +1020,7 @@ look_around(
 		gdouble d = (at[0] - eye[0]) * (at[0] - eye[0]) + (at[1] - eye[1]) * (at[1] - eye[1]) + (at[2] - eye[2]) * (at[2] - eye[2]);
 
 		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d >= best ||
-		    !hostile_to_player(server, self->faction, s) || !can_see(ctx, eye, at))
+		    !hostile_to_player(server, self->faction, s) || craft_hideout_safe(server, s->pos) || !can_see(ctx, eye, at))
 			continue;
 		best = d;
 		self->target = s->id;
@@ -1066,7 +1066,7 @@ target_now(
 			CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
 
 			if (s->id == self->target && !s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL &&
-			    hostile_to_player(ctx->server, self->faction, s))
+			    hostile_to_player(ctx->server, self->faction, s) && !craft_hideout_safe(ctx->server, s->pos))
 			{
 				memcpy(self->target_pos, s->pos, sizeof(self->target_pos));
 				return TRUE;
@@ -1424,6 +1424,8 @@ craft_human_tick(
 		vel[2] *= 0.5;
 		break;
 	}
+	/* (0.59) not into a hideout */
+	craft_entity_tick_keep_out(ctx, pos, vel);
 	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
 	craft_entity_physics(entity, ctx, 32.0, 1.0);
 }

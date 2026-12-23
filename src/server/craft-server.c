@@ -1132,6 +1132,8 @@ open_world(
 	craft_processing_table_set_default(self->processing);
 	/* people and factions (0.57): read once, then read-only */
 	craft_people_init(self);
+	/* the hideout (0.59) */
+	craft_hideout_init(self);
 	craft_combat_table_set_default(self->combat);
 	self->firearms = craft_config_get_boolean(self->config, "server.combat.firearms");
 	self->fouling = craft_config_get_double(self->config, "server.combat.fouling");
@@ -1261,6 +1263,7 @@ open_world(
 		return FALSE;
 	/* (0.57) compounds cleared, and when */
 	craft_people_load_settlements(self, self->world_dir);
+	craft_hideout_load(self, self->world_dir);
 	if (!craft_animals_load(self, error))
 		return FALSE;
 	if (!craft_robots_load(self, error))
@@ -1337,7 +1340,10 @@ save_world(
 	craft_grid_store_save(self);
 	craft_bodies_save(self);
 	if (self->world_dir != NULL)
+	{
 		craft_people_save(self, self->world_dir);
+		craft_hideout_save(self, self->world_dir);
+	}
 	craft_claims_save(self);
 	craft_progression_save(self);
 	craft_spills_save(self);
@@ -2462,6 +2468,26 @@ teleport(
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", x, y, z, s->yaw, s->pitch));
 }
 
+/**
+ * craft_server_teleport: (skip)
+ * @s: a player
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Moves a player (and tells their client); the global tick regroups them
+ * into the region there (0.59: hideout travel).
+ */
+void
+craft_server_teleport(
+	CraftSession *s,
+	gdouble       x,
+	gdouble       y,
+	gdouble       z
+){
+	teleport(s, x, y, z);
+}
+
 /*
  * coordinate:
  *
@@ -3016,6 +3042,13 @@ run_command(
 	else if (!op)
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
+	}
+	else if (g_strcmp0(cmd, "hideout") == 0)
+	{
+		/* (0.59) the hideout: where, trust, travel */
+		g_autofree gchar *line = craft_hideout_command(self, from, argc - 1, argv + 1);
+
+		reply(self, from, "%s", line);
 	}
 	else if (g_strcmp0(cmd, "horde") == 0 && from != NULL && from->region != NULL)
 	{
@@ -4124,6 +4157,8 @@ global_phase_end(
 	craft_net_tick(self);
 	/* trains run on the global network (0.48); signals settle; track changes are told */
 	craft_railway_global_tick(self);
+	/* hideout travel (0.59): vehicles and their drivers to their cores */
+	craft_hideout_global_tick(self);
 	/* strung or cut wires (0.36): everyone is told */
 	{
 		GVariant *spans = craft_net_spans(self, TRUE);
@@ -4707,6 +4742,7 @@ craft_server_finalize(
 	craft_space_free(self);
 	craft_bodies_free(self);
 	craft_people_free(self);
+	craft_hideout_free(self);
 	craft_grid_store_free(self);
 	g_clear_object(&self->gear);
 	craft_server_mode_free(self);

@@ -104,8 +104,10 @@ G_BEGIN_DECLS
  *    each faction).
  * 30. zombie-survival (0.58): player files may say `infected: true` (a
  *    zombie's bite, until antibiotics); a world before had none.
+ * 31. haul-or-nothing (0.59): hideouts.yaml keeps each player's hideout
+ *    (base core, expansions, outposts, trusted players).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (30)
+#define CRAFT_WORLD_FORMAT_VERSION (31)
 
 /**
  * CraftWorldUpgradeContext:

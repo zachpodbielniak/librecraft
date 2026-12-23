@@ -907,8 +907,8 @@ handle_dig(
 	old = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	if (old == LRG_VOXEL_AIR)
 		goto refuse;
-	/* someone else's claim (0.43) */
-	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD))
+	/* someone else's claim (0.43), someone else's hideout (0.59) */
+	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD) || !craft_hideout_may_build(self, s, x, z))
 		goto refuse;
 	/* the world mode (0.54) */
 	if (!craft_server_mode_can_build(self, region, s, x, y, z, old, FALSE))
@@ -1048,8 +1048,9 @@ handle_place(
 	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5) || !block_loaded(region, x, y, z) ||
 	    y < self->level->min_y || y > self->level->max_y)
 		goto refuse;
-	/* someone else's claim (0.43) */
-	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD))
+	/* someone else's claim (0.43), someone else's hideout (0.59) */
+	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_BUILD) || !craft_hideout_may_build(self, s, x, z) ||
+	    !craft_hideout_may_place(self, s, x, y, z, id))
 		goto refuse;
 	/* the world mode (0.54) */
 	if (!craft_server_mode_can_build(self, region, s, x, y, z, id, TRUE))
@@ -1135,6 +1136,8 @@ handle_place(
 			craft_block_entity_set_owner(be, s->name);
 	}
 	craft_progression_stat(self, s->name, "placed", 1);
+	/* a base core, an outpost core or an expansion: the placer's zones (0.59) */
+	craft_hideout_block_changed(self, s, x, y, z, old, id);
 	/* a computer picked up with its id gets it (and its files) back (0.39) */
 	if (placed_data != 0)
 	{
@@ -1343,6 +1346,10 @@ craft_player_open_block(
 	CraftBlockEntity *be = craft_region_ensure_block_entity(self, region, x, y, z);
 
 	if (be == NULL)
+		return;
+	/* Fix: CWE-862 / CWE-639 — a window in someone else's hideout (a stash, workbench, scav box, chest) is not
+	 * for a stranger to open: the owner and whom they trust only */
+	if (!craft_hideout_may_build(self, s, x, z))
 		return;
 	/* a computer starts when someone sits down at it */
 	if (CRAFT_IS_COMPUTER(be))
@@ -2141,6 +2148,9 @@ craft_player_handle(
 			/* a vending machine's buttons sell to this player (0.50) */
 			if (be != NULL && craft_economy_vending_action(self, region, s, be, id))
 				;
+			/* (0.59) a hideout station's Upgrade and Send */
+			else if (be != NULL && craft_hideout_action(self, region, s, be, id))
+				;
 			else if (be != NULL)
 				craft_block_entity_action(be, id, arg);
 			else if (s->container_open && s->container_vehicle != 0)
@@ -2421,7 +2431,9 @@ craft_player_tick(
 	 * before the player was untrusted, kept working through INV_CLICK, CONTAINER_ACTION and
 	 * COMPUTER_INPUT: close it once the claim says no (entity windows follow their entity) */
 	if (s->container_open && s->container_vehicle == 0 &&
-	    !craft_claims_allows(self, s->name, s->op, s->container[0], s->container[2], CRAFT_CLAIM_ACTION_USE, NULL))
+	    (!craft_claims_allows(self, s->name, s->op, s->container[0], s->container[2], CRAFT_CLAIM_ACTION_USE, NULL) ||
+	     /* Fix: CWE-863 / CWE-367 — the same for a hideout: untrusted, or its zone changed, closes the window */
+	     !craft_hideout_may_use(self, s, s->container[0], s->container[2])))
 	{
 		s->container_open = FALSE;
 		craft_player_return_grid(self, region, s);

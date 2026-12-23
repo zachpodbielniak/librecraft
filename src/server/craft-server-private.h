@@ -277,6 +277,9 @@ struct _CraftTickRegion
 /* people and factions (0.57, craft-people.c): opaque */
 typedef struct _CraftPeople CraftPeople;
 
+/* the hideout (0.59, craft-hideout.c): opaque */
+typedef struct _CraftHideout CraftHideout;
+
 struct _CraftEntityTick
 {
 	CraftServer     *server;
@@ -365,6 +368,7 @@ struct _CraftServer
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
 	CraftGearTable         *gear;         /* (owned) (nullable) data/gear.yaml: sizes and containers (0.55) */
 	CraftPeople            *people;       /* (owned) (nullable) data/factions.yaml + loadouts.yaml (0.57, craft-people.c) */
+	CraftHideout           *hideout;      /* (owned) zones, stations' data, travels (0.59, craft-hideout.c) */
 	GHashTable             *grid_store;   /* (owned) container store id → GArray of CraftGridItem (0.55; grid_store_lock) */
 	GMutex                  grid_store_lock;
 	guint32                 grid_store_next;
@@ -1025,6 +1029,66 @@ void         craft_grid_inv_load             (CraftItemRegistry *items,
 G_DECLARE_FINAL_TYPE(CraftBody, craft_body, CRAFT, BODY, CraftEntity)
 void         craft_bodies_init               (CraftServer       *self);
 void         craft_bodies_free               (CraftServer       *self);
+/* the hideout (0.59): a station block entity */
+#define CRAFT_TYPE_HIDEOUT_STATION (craft_hideout_station_get_type())
+G_DECLARE_FINAL_TYPE(CraftHideoutStation, craft_hideout_station, CRAFT, HIDEOUT_STATION, CraftBlockEntity)
+
+void         craft_hideout_init              (CraftServer       *self);
+void         craft_hideout_free              (CraftServer       *self);
+gchar       *craft_hideout_owner_at          (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+gboolean     craft_hideout_safe              (CraftServer       *self,
+                                              const gdouble     *pos);
+void         craft_hideout_keep_out          (CraftServer       *self,
+                                              const gdouble     *pos,
+                                              gdouble           *vel,
+                                              gdouble            dt);
+gboolean     craft_hideout_may_build         (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               z);
+gboolean     craft_hideout_may_use           (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               z);
+gboolean     craft_hideout_may_place         (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            id);
+void         craft_hideout_block_changed     (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old,
+                                              guint16            id);
+CraftBlockEntity *craft_hideout_station_new  (const gchar       *block,
+                                              CraftItemRegistry *items);
+gboolean     craft_hideout_action            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftBlockEntity  *be,
+                                              const gchar       *id);
+gchar       *craft_hideout_travel_lines      (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               z);
+gchar       *craft_hideout_command           (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gint               argc,
+                                              gchar            **argv);
+void         craft_hideout_global_tick       (CraftServer       *self);
+void         craft_hideout_save              (CraftServer       *self,
+                                              const gchar       *dir);
+void         craft_hideout_load              (CraftServer       *self,
+                                              const gchar       *dir);
+void         craft_server_teleport           (CraftSession      *s,
+                                              gdouble            x,
+                                              gdouble            y,
+                                              gdouble            z);
 CraftEntity *craft_zombies_new               (const gchar       *kind);
 void         craft_zombies_region_tick       (CraftServer       *self,
                                               CraftTickRegion   *region);

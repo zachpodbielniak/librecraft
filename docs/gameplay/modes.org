@@ -32,6 +32,7 @@ It is not the per-player *game mode* (survival, creative, spectator, =/gamemode=
 | =wilderness= | survival | Survival with [[file:needs.org][thirst and the cold]]. Boil your water, dress warm, keep a fire going. Starts (and respawns) with two empty bottles and two loaves of bread. |
 | =scavenger= | wilderness | Wilderness with [[file:inventory-grid.org][the grid inventory]]: die and your body keeps your gear; only your secure container and melee weapon come back (0.55). |
 | =zombie-survival= | survival | [[file:zombie-survival.org][Zombie survival]]: a city overrun by the dead; the grid inventory, bodies, water and warmth, survivors and bandits; zombies break in, infect and come in hordes (0.58). |
+| =haul-or-nothing= | survival | [[file:haul-or-nothing.org][Haul or nothing]]: a city of scavs, PMCs and raiders; the grid inventory, bodies, water; a hideout nobody attacks, with stations, outposts and vehicle travel (0.59). |
 
 Coming in a later release: =haul-or-nothing= (0.59). Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
 

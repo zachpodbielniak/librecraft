@@ -21,6 +21,14 @@ pixellab:
     sources: assets/src/blocks/camp/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 432-447 (campfire side and top 432-433 in 0.54; rain barrel, sleeping bag, barricade, spike trap, tent canvas, log pile, water filter, corrugated metal, sandbags, chain link fence for the survival modes)
 
+  - name: hideout-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: a80d8551-9725-4b08-a055-7d30c260dae2
+    date: 2026-12-22
+    cost: 10 generations
+    sources: assets/src/blocks/hideout/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 512-527 (0.59): base core, expansion beacon, outpost core, generator, workbench, medstation, water collector, kitchen, stash, scav box, intelligence desk fronts; steel, olive, plywood and white side panels; a rubber mat
+
   - name: zombie-models
     tool: text-to-3d (smart topology, 8000 faces) -> refine -> rig
     model: meshy-t2.5, t-pose

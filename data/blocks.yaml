@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 64
+  tiles-y: 66
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -2101,3 +2101,69 @@ blocks:
     color: "#c0392b"
     facing: horizontal
     facing-shift: 8
+  # ── haul-or-nothing (0.59): the hideout (docs/gameplay/haul-or-nothing.org) ──
+  # a base core makes the placer's hideout: nothing attacks them in it
+  - name: base_core
+    tiles: {front: 512, side: 523, back: 523, top: 523, bottom: 523}
+    color: "#5dade2"
+    facing: horizontal
+    facing-shift: 8
+    emission: 8
+  # each one in the hideout (three at most) makes it bigger
+  - name: hideout_expansion
+    tiles: {front: 513, side: 523, back: 523, top: 523, bottom: 523}
+    color: "#e67e22"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+  # a smaller zone away from the hideout; vehicles travel between them
+  - name: outpost_core
+    tiles: {front: 514, side: 524, back: 524, top: 524, bottom: 524}
+    color: "#556b2f"
+    facing: horizontal
+    facing-shift: 8
+    emission: 5
+  # the stations: they work in a hideout or outpost with its generator running
+  - name: hideout_generator
+    tiles: {front: 515, side: 523, back: 523, top: 523, bottom: 523}
+    color: "#f1c40f"
+    facing: horizontal
+    facing-shift: 8
+  - name: hideout_workbench
+    tiles: {front: 516, side: 525, back: 525, top: 525, bottom: 525}
+    color: "#8b5a2b"
+    facing: horizontal
+    facing-shift: 8
+  - name: medstation
+    tiles: {front: 517, side: 526, back: 526, top: 526, bottom: 526}
+    color: "#ecf0f1"
+    facing: horizontal
+    facing-shift: 8
+  - name: water_collector
+    tiles: {front: 518, side: 523, back: 523, top: 523, bottom: 523}
+    color: "#2e86c1"
+    facing: horizontal
+    facing-shift: 8
+  - name: hideout_kitchen
+    tiles: {front: 519, side: 523, back: 523, top: 523, bottom: 523}
+    color: "#95a5a6"
+    facing: horizontal
+    facing-shift: 8
+  - name: hideout_stash
+    tiles: {front: 520, side: 524, back: 524, top: 524, bottom: 524}
+    color: "#556b2f"
+    facing: horizontal
+    facing-shift: 8
+  - name: scav_box
+    tiles: {front: 521, side: 525, back: 525, top: 525, bottom: 525}
+    color: "#8b5a2b"
+    facing: horizontal
+    facing-shift: 8
+  - name: intel_desk
+    tiles: {front: 522, side: 525, back: 525, top: 525, bottom: 525}
+    color: "#6e4b2a"
+    facing: horizontal
+    facing-shift: 8
+  - name: rubber_mat
+    tiles: {all: 527}
+    color: "#1c1c1c"

@@ -1134,6 +1134,24 @@ upgrade_29_to_30(
 	return TRUE;
 }
 
+/*
+ * 30 → 31 (0.59): the hideout.  hideouts.yaml, empty (no world had one).
+ */
+static gboolean
+upgrade_30_to_31(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *path = g_build_filename(ctx->world_dir, "hideouts.yaml", NULL);
+
+	(void)user_data;
+	if (!g_file_test(path, G_FILE_TEST_EXISTS) &&
+	    !g_file_set_contents(path, "# written by the 0.59 upgrade (no hideouts yet)\nhideouts: []\n", -1, error))
+		return FALSE;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1203,4 +1221,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_28_to_29, NULL, NULL);
 	craft_world_upgrader_add_step(self, 29, "zombie-survival: infected players (nothing to convert)",
 	                              upgrade_29_to_30, NULL, NULL);
+	craft_world_upgrader_add_step(self, 30, "haul-or-nothing: hideouts.yaml",
+	                              upgrade_30_to_31, NULL, NULL);
 }

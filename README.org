@@ -101,6 +101,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 | Cities: a world generator with towns, villages, farms, highways, railways and buildings to search (stores, gun shops, pharmacies, homes, offices) | done (0.56) |
 | People and factions: scavs, PMCs, raiders, villagers and survivors who see, shoot, loot and remember; reputation; walled villages and raider compounds with a boss | done (0.57) |
 | Zombie survival: a world mode in an overrun city, five kinds of zombie that break in, hordes, infection, barricades and alarms | done (0.58) |
+| Haul or nothing: a Tarkov-like world mode: raid a city of scavs, PMCs and raiders, haul loot home to a hideout nobody attacks, build it up | done (0.59) |
 | The Moon: a crewed launch, low gravity, craters, ice and helium-3; space suits, oxygen and life support; the lunar rover and fusion power | done (0.52) |
 
 * Quick start

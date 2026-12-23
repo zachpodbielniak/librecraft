@@ -1,0 +1,103 @@
+# The hideout (0.59; docs/gameplay/haul-or-nothing.org).
+#
+# In a world mode with `bases: hideout` (haul-or-nothing), a player's base
+# is a hideout: a base core block and the ground around it.  Nobody and
+# nothing attacks it: people and zombies leave a player inside it alone and
+# do not walk in, nothing spawns in it, and only its owner (and those they
+# trust with /hideout trust) may build or break blocks in it.
+#
+# radius        how far the hideout reaches from its core (a square), by
+#               how many expansion blocks are in it: none, one, two, three
+# outposts      how many outpost cores a player may have, and how far each
+#               reaches; a vehicle carries its rider between a hideout and
+#               its outposts (/hideout travel, seated in it beside a
+#               core), paying `fuel_per_block` mB of its tank a block
+# stations      the blocks that work only inside a hideout, with the
+#               generator running: each has levels; level 1 when placed,
+#               each next level asks for items (taken from the player who
+#               upgrades it, by the button in its window)
+hideout:
+  radius: [12, 20, 28, 36]
+  outposts: 3
+  outpost_radius: 8
+  fuel_per_block: 5
+
+stations:
+  # burns what is in it (coal, a fuel canister, ...) to run the others:
+  # one item every `burn` seconds, by level
+  hideout_generator:
+    label: Generator
+    burn: [300, 450, 600]
+    fuels: [coal, charcoal, gasoline_canister, diesel_canister, jerry_can]
+    upgrades:
+      - { car_battery: 1, copper_wire: 8, spark_plug: 2 }
+      - { car_battery: 2, copper_wire: 16, steel_block: 2 }
+
+  # makes things from what is put in it, one at a time
+  hideout_workbench:
+    label: Workbench
+    recipes:
+      - { level: 1, seconds: 60, take: { copper_sheet: 1, gunpowder: 1, primer: 1 }, give: { round_9mm_fmj: 20 } }
+      - { level: 1, seconds: 45, take: { iron_ingot: 2, duct_tape: 1 }, give: { crowbar: 1 } }
+      - { level: 2, seconds: 90, take: { copper_sheet: 2, gunpowder: 2, primer: 2 }, give: { round_30_fmj: 20 } }
+      - { level: 2, seconds: 60, take: { leather: 4, wool: 2 }, give: { daypack: 1 } }
+      - { level: 3, seconds: 180, take: { steel_block: 2, tungsten_carbide: 1 }, give: { round_30_ap: 30 } }
+      - { level: 3, seconds: 240, take: { aramid_vest: 1, steel_block: 4 }, give: { plate_carrier: 1 } }
+    upgrades:
+      - { iron_ingot: 12, duct_tape: 2, toolbox: 1 }
+      - { steel_block: 4, copper_wire: 12, spark_plug: 4 }
+
+  # heals its owner standing within six blocks: health a second, by level
+  medstation:
+    label: Medstation
+    heal: [0.2, 0.4, 0.7]
+    upgrades:
+      - { bandage: 6, painkillers: 2, first_aid_kit: 1 }
+      - { first_aid_kit: 3, antibiotics: 4, splint: 2 }
+
+  # fills a bottle of water every `every` seconds, by level (up to its slots)
+  water_collector:
+    label: Water collector
+    every: [600, 360, 180]
+    upgrades:
+      - { empty_bottle: 6, copper_wire: 4, iron_ingot: 4 }
+      - { glass: 16, steel_block: 2, copper_wire: 8 }
+
+  # cooks, like the workbench
+  hideout_kitchen:
+    label: Kitchen
+    recipes:
+      - { level: 1, seconds: 30, take: { raw_beef: 1 }, give: { cooked_beef: 1 } }
+      - { level: 1, seconds: 40, take: { potato: 3, empty_bottle: 1 }, give: { canned_soup: 1 } }
+      - { level: 2, seconds: 60, take: { wheat: 3 }, give: { bread: 2 } }
+      - { level: 3, seconds: 60, take: { canned_beans: 2, cooked_beef: 1 }, give: { energy_bar: 3 } }
+    upgrades:
+      - { iron_ingot: 8, canned_beans: 4, water_bottle: 4 }
+      - { steel_block: 2, copper_wire: 6, canned_soup: 6 }
+
+  # storage that keeps whatever happens: slots by level
+  hideout_stash:
+    label: Stash
+    slots: [27, 54, 81]
+    upgrades:
+      - { oak_planks: 32, iron_ingot: 8, duct_tape: 2 }
+      - { steel_block: 6, iron_ingot: 16, duct_tape: 4 }
+
+  # send what is in it out with a scav: after `seconds` (by level) it comes
+  # back as loot rolled from these tables (better tables at higher levels)
+  scav_box:
+    label: Scav box
+    seconds: [1200, 900, 600]
+    tables: [[house, convenience, dumpster], [gas_station, garage, pharmacy], [gun_shop, police, military]]
+    upgrades:
+      - { cash: 120, canned_beans: 4, water_bottle: 4 }
+      - { cash: 400, gold_watch: 2, dog_tags: 4 }
+
+  # lists the compounds near, and whether they have been cleared: within
+  # `range` blocks by level
+  intel_desk:
+    label: Intelligence desk
+    range: [2048, 4096, 8192]
+    upgrades:
+      - { handheld_radio: 1, paper: 8, dog_tags: 2 }
+      - { handheld_radio: 2, keycard: 2, binoculars: 1 }

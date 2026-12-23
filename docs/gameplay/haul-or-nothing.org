@@ -1,0 +1,126 @@
+#+title: Haul or nothing
+#+description: The haul-or-nothing world mode (0.59): a city held by scavs, PMCs and raiders; the hideout (base core, safe zone, expansions, outposts, travel by vehicle), its eight stations and their levels, raids on compounds, the mode file, data/hideout.yaml, commands and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T23:30:00-0500
+#+updated: 2026-12-22T23:30:00-0500
+#+version: 0.59.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Haul or nothing
+
+=haul-or-nothing= is a world mode (the new-world screen, or =server.world.mode: haul-or-nothing=). The world is a [[file:../world/city.org][city]] with no dead in it, only the living:
+- scavs in every street;
+- PMCs where the money is;
+- raiders holding walled compounds;
+- friendly villages that trade.
+
+You go out, fill your bag and get back to your *hideout*, the one place nothing attacks you. Die out there and your body keeps everything but your secure container and your knife, until someone else gets to it. What you haul builds the hideout up.
+
+The walkthrough: [[file:guides/haul-or-nothing.org][Your first raid in haul-or-nothing]].
+
+[[file:../images/m52-hideout.png]]
+
+* The mode
+:PROPERTIES:
+:CUSTOM_ID: mode
+:END:
+| | |
+|-+-|
+| world | the =city= generator |
+| inventory | the [[file:inventory-grid.org][grid]]; an alpha secure container |
+| death | a body that lasts two days; you come back with a pocket knife, a pistol, 24 rounds and a bandage |
+| needs | food and water |
+| factions | [[file:people.org][scavs, PMCs, raiders]] (hostile) and villagers (friendly) |
+| bases | hideouts |
+| monsters | none: the spawn table is people (scavs on streets, lots and highways; PMCs downtown by day, in the streets at night, in the shops) |
+
+* The hideout
+:PROPERTIES:
+:CUSTOM_ID: hideout
+:END:
+Craft a *base core* (steel, copper wire, iron, a car battery) and place it: that is your hideout, a square reaching 12 blocks each way from the core. A player has one.
+
+- *Nobody attacks you in it.* People and zombies do not pick a player in a hideout as a target, and lose interest in one who walks in. Mobs do not walk into it. Nothing spawns in it.
+- *Nobody breaks it.* Zombies do not break its blocks. Only you (and the players you =/hideout trust=) may build or break in it; others are told "This is someone else's hideout."
+- *Nobody opens it.* Only you and trusted players can open the chests, the stash and the stations in it. A window open when you =untrust= someone closes on them.
+- *Room to grow.* Two players' hideouts must be at least 72 blocks apart (both at full size), and outposts keep clear of everyone else's zones.
+- *Expansions.* Each hideout expansion placed inside it makes it bigger: 20, 28, then 36 blocks each way (three at most). Breaking one shrinks it again.
+- *Outposts.* An outpost core (iron, copper wire, a handheld radio) makes a smaller zone, 8 blocks each way, with the same rules. You may have three, each outside every hideout.
+- *Travel.* Drive a vehicle up to one of your cores and, sitting in the driver's seat, =/hideout travel hideout= or =/hideout travel outpost1= (2, 3). You and the vehicle go there, paying 5 mB of its tank a block. With too little fuel you stay where you are.
+
+Placing a core, an outpost or an expansion somewhere it may not go is refused and the reason is said.
+
+* Stations
+:PROPERTIES:
+:CUSTOM_ID: stations
+:END:
+Stations work only in your hideout or one of your outposts, and only while its *generator* runs (except the stash and the intelligence desk). Each starts at level 1. Its window shows what it is doing and what the next level needs; the *Upgrade* button takes that from your pockets.
+
+| Station | What it does | Level 2 needs | Level 3 needs |
+|---------+--------------+---------------+---------------|
+| generator | burns what is in it (coal, charcoal, a gasoline or diesel canister, a jerry can): one every 300 / 450 / 600 seconds by level, and runs the rest while it burns | car battery, 8 copper wire, 2 spark plugs | 2 car batteries, 16 copper wire, 2 steel blocks |
+| workbench | makes what its recipes say from what is put in it (below) | 12 iron ingots, 2 duct tape, a toolbox | 4 steel blocks, 12 copper wire, 4 spark plugs |
+| medstation | heals you within six blocks: 0.2 / 0.4 / 0.7 health a second | 6 bandages, 2 painkillers, a first aid kit | 3 first aid kits, 4 antibiotics, 2 splints |
+| water collector | fills a bottle of water every 600 / 360 / 180 seconds | 6 empty bottles, 4 copper wire, 4 iron ingots | 16 glass, 2 steel blocks, 8 copper wire |
+| kitchen | cooks, like the workbench | 8 iron ingots, 4 canned beans, 4 bottles of water | 2 steel blocks, 6 copper wire, 6 canned soup |
+| stash | storage, 81 slots | (planks, iron, duct tape) | (steel, iron, duct tape) |
+| scav box | put things in and press *Send*: a scav takes them out and, after 1200 / 900 / 600 seconds, comes back with three rolls of loot (house, convenience, dumpster at level 1; gas station, garage, pharmacy at 2; gun shop, police, military at 3) | 120 cash, 4 canned beans, 4 bottles of water | 400 cash, 2 gold watches, 4 dog tags |
+| intelligence desk | lists the raider compounds within 2048 / 4096 / 8192 blocks | a handheld radio, 8 paper, 2 dog tags | 2 radios, 2 keycards, binoculars |
+
+Workbench recipes:
+- level 1: 20 rounds of 9 mm FMJ from a copper sheet, gunpowder and a primer (60 s); a crowbar from 2 iron ingots and duct tape (45 s).
+- level 2: 20 rounds of .30 FMJ (90 s); a daypack from 4 leather and 2 wool (60 s).
+- level 3: 30 rounds of .30 AP from 2 steel blocks and tungsten carbide (180 s); a plate carrier from an aramid vest and 4 steel blocks (240 s).
+
+The kitchen cooks beef, makes canned soup from potatoes and a bottle, bread from wheat (level 2), and energy bars (level 3).
+
+Another player's station's buttons do nothing for you ("That is someone else's station.").
+
+* Raids
+:PROPERTIES:
+:CUSTOM_ID: raids
+:END:
+The best loot is in the raider [[file:people.org::#settlements][compounds]] (the intelligence desk finds them): a garrison of eight, a boss with the best gear and a gamma container now and then, and lockers and racks full of =military= loot. Kill the boss and the compound stays empty for three days, then comes back restocked. PMCs carry dog tags and keycards; scavs pick over the dead, yours included.
+
+* The data
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+=data/hideout.yaml=:
+- =hideout.radius= (by expansions), =outposts=, =outpost_radius=, =fuel_per_block= (mB);
+- =stations.<block>=: =label=, =upgrades= (the items for levels 2 and 3), and by station: =burn= and =fuels= (generator), =recipes= (=level=, =seconds=, =take=, =give=; workbench, kitchen), =heal= (medstation), =every= (water collector), =slots= (stash), =seconds= and =tables= (scav box), =range= (intelligence desk).
+
+A mode of your own can =extends: haul-or-nothing= ([[file:../modding/modes.org][Writing a world mode]]); any mode can have =bases: hideout=.
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | What |
+|---------+------|
+| =/hideout= | where your hideout is, how big, how many outposts, whether it has power |
+| =/hideout trust NAME=, =/hideout untrust NAME= | who else may build in your zones |
+| =/hideout travel hideout= / =outpostN= | travel by vehicle (from beside one of your cores, in the driver's seat) |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *=src/server/craft-hideout.c=*: the zones (each player's core, expansions, outposts, trusted players, under a lock every region reads) and the hooks that make them safe:
+  - =craft_entity_tick_find_player= and people skip players in a zone;
+  - =craft_entity_tick_keep_out()= stops mobs walking in;
+  - spawning refuses zones;
+  - zombies leave their blocks alone;
+  - placing and digging ask =craft_hideout_may_build()= (with the claims) and =craft_hideout_may_place()=.
+- *Stations* are one block entity class (=CraftHideoutStation=): the station's kind, level, progress and fuel are saved with the block. The window uses the game's generic text, bar and button properties.
+- *Travel* is queued by the command and done on the global tick (the vehicle's state moved, its driver set beside it).
+- *Saves:* =hideouts.yaml= (world format 31).
+- *Tests:* =tests/test-hideout.c=:
+  - one core a player, and expansions growing and shrinking the zone;
+  - a scav leaves a player alone inside and shoots them outside;
+  - another player cannot break blocks inside;
+  - an upgrade refused, then paid;
+  - a fuelled generator running a workbench that makes a crowbar;
+  - the hideout surviving a restart;
+  - a truck carrying its driver to an outpost;
+  - the shipped mode file.

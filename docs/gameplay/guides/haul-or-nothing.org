@@ -1,0 +1,63 @@
+#+title: Your first raid in haul-or-nothing
+#+description: A walkthrough of a haul-or-nothing world: setting up the hideout, gearing up, a first run to a gas station and back, dying and getting your body back, building the stations up, and taking on a compound
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T23:30:00-0500
+#+updated: 2026-12-22T23:30:00-0500
+#+version: 0.59.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first raid in haul-or-nothing
+
+You start in a town with a pistol, 24 rounds, a knife and a bandage. Everyone out there wants what you carry. The rules are in [[file:../haul-or-nothing.org][Haul or nothing]]; this is how to get going.
+
+* 1. A hideout first
+The street is not safe for a minute. Find a quiet building at the edge of town.
+
+1. Craft a *base core*: steel, copper wire, iron ingots and a car battery (wrecked cars' trunks and garages have batteries).
+2. Place it. "Your hideout: 12 blocks each way. Nothing attacks you here."
+3. Inside that square, scavs and PMCs leave you alone and do not come in, and nothing spawns. Nobody but you can break your walls.
+
+Your first core may have to wait for the parts. Until then the town's buildings are cover, nothing more.
+
+* 2. Gearing up
+- *Your pockets.* Four 1×1 squares ([[file:grid-inventory.org][Using the grid inventory]]).
+- *Bags.* A daypack or a chest rig is the first thing to find: homes, warehouses, the backs of shops.
+- *The secure container.* It is small. Keep in it what you can't afford to lose: rounds, a keycard, money.
+- *What to leave behind.* Leave the rest in the hideout's stash. What you do not take out, you cannot lose.
+
+* 3. A first run: the gas station
+Pick a target that is close, small and has a way out. Gas stations sit at the country crossroads ([[file:city.org][Finding things in a city]]):
+- the shop holds food, soda and cash;
+- the garage behind has spark plugs and car batteries;
+- the wrecks' trunks too.
+
+Scavs walk the roads in twos, usually with pistols or shotguns. A gunshot brings everyone within 50 blocks, so shoot only when you mean to. Get in, fill the bag, and get home.
+
+[[file:../../images/m49-gas.png]]
+
+* 4. When it goes wrong
+Your body stays where you fell, holding everything but your secure container and knife. The HUD says how far away it is. You come back with a pistol and a few rounds.
+
+Scavs and PMCs pick bodies over, the best things first, so go back quickly. Bodies last two days.
+
+* 5. Building up
+1. *The generator* runs everything else. Feed it coal or canisters.
+2. *The workbench* turns copper sheet, gunpowder and primers into rounds, and later rifle rounds and plate carriers.
+3. *The medstation* heals you while you stand by it.
+4. *The water collector* fills bottles on its own.
+5. *The scav box* turns junk into loot: put things in, send the scav, and wait.
+6. *The intelligence desk* finds the compounds.
+7. *Expansions* make the hideout bigger, up to 36 blocks each way.
+8. *Outposts* (three) are safe stops out in the world. Drive between them: =/hideout travel outpost1=.
+
+Each station's window says what its next level needs. The Upgrade button takes it from your pockets.
+
+[[file:../../images/m52-hideout.png]]
+
+* 6. A compound
+The intelligence desk lists the compounds near you. Each is walled concrete with towers at the corners and eight raiders with AP rounds and armour inside. A boss stands in the middle.
+- *Getting in.* Come in from a corner the towers do not cover. Take the garrison one at a time.
+- *The prize.* The armoury and the depot are stocked with military loot, and the boss carries the most.
+- *Afterwards.* Kill the boss and the compound stays empty for three days.
+
+[[file:../../images/m50-compound.png]]

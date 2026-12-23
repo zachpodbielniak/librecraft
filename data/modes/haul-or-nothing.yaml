@@ -1,0 +1,43 @@
+# Haul-or-nothing (0.59; docs/gameplay/haul-or-nothing.org).
+#
+# A city with no dead in it, only the living: scavs (civilians gone feral)
+# in every street, PMCs downtown, raiders holding their compounds.  Go out,
+# fill your bag and get back to your hideout, the one place nothing
+# attacks you.  Die and your body keeps everything but your secure
+# container and your knife, until someone else gets to it.  The friendly
+# villages trade.  Build the hideout up with what you haul.
+extends: survival
+label: Haul or nothing
+description: Raid a city held by scavs, PMCs and raiders. Bring loot home to a hideout nobody attacks; die and your gear stays on your body.
+intro: "Haul or nothing: everyone out there wants your gear. Bring it home to your hideout, where nothing can touch you. Place a base core to make one."
+
+world:
+  generator: city
+
+inventory:
+  system: grid
+  secure_container: alpha_container
+
+death:
+  rule: body
+  body_days: 2
+  respawn_kit:
+    pocket_knife: 1
+    pistol: 1
+    round_9mm_fmj: 24
+    bandage: 1
+
+needs:
+  water: true
+
+factions: [scavs, pmc, raiders, villagers]
+bases: hideout
+
+# people, not monsters: scavs everywhere, PMCs where the money is
+spawns:
+  - { mob: scav, weight: 10, group: 2, time: any, zone: street }
+  - { mob: scav, weight: 4, group: 1, time: any, zone: "lot:" }
+  - { mob: scav, weight: 3, group: 3, time: any, zone: highway }
+  - { mob: pmc, weight: 3, group: 3, time: day, zone: "lot:downtown" }
+  - { mob: pmc, weight: 2, group: 2, time: night, zone: street }
+  - { mob: pmc, weight: 1, group: 2, time: any, zone: "lot:commercial" }

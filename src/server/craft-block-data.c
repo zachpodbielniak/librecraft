@@ -524,6 +524,8 @@ craft_region_block_changed(
 
 	if (old_id == new_id)
 		return;
+	/* a hideout's core, outpost or expansion gone (0.59): its zone follows */
+	craft_hideout_block_changed(self, NULL, x, y, z, old_id, new_id);
 
 	/* a pipeline, line or one of their devices joins or leaves the global graph */
 	craft_net_block_changed(self, x, y, z, old_id, new_id);

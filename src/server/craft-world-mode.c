@@ -707,6 +707,13 @@ craft_mode_context_spawn(
 	    !lrg_voxel_world_has_chunk(ctx->region->world, (gint)floor(x) >> CRAFT_CHUNK_SHIFT, (gint)floor(y) >> CRAFT_CHUNK_SHIFT,
 	                               (gint)floor(z) >> CRAFT_CHUNK_SHIFT))
 		return FALSE;
+	/* nothing spawns in a hideout (0.59) */
+	{
+		gdouble at[3] = { x, y, z };
+
+		if (craft_hideout_safe(ctx->server, at))
+			return FALSE;
+	}
 	e = craft_mob_kind_new(kind);
 	if (e == NULL)
 		return FALSE;

@@ -1,0 +1,13 @@
+# The hideout (0.59; docs/gameplay/haul-or-nothing.org)
+recipes:
+  - { type: shaped, pattern: ["SCS", "WBW", "SSS"], key: { S: steel_block, C: copper_wire, W: iron_ingot, B: car_battery }, result: base_core }
+  - { type: shaped, pattern: ["ICI", "ILI", "ISI"], key: { I: iron_ingot, C: copper_wire, L: lamp, S: steel_block }, result: hideout_expansion }
+  - { type: shaped, pattern: ["ICI", "IRI", "III"], key: { I: iron_ingot, C: copper_wire, R: handheld_radio }, result: outpost_core }
+  - { type: shaped, pattern: ["III", "ISI", "IBI"], key: { I: iron_ingot, S: spark_plug, B: car_battery }, result: hideout_generator }
+  - { type: shaped, pattern: ["TTT", "PCP", "P P"], key: { T: iron_ingot, P: oak_planks, C: crafting_table }, result: hideout_workbench }
+  - { type: shaped, pattern: ["III", "IBI", "III"], key: { I: iron_ingot, B: bandage }, result: medstation }
+  - { type: shaped, pattern: ["G G", "GBG", "III"], key: { G: glass, B: empty_bottle, I: iron_ingot }, result: water_collector }
+  - { type: shaped, pattern: ["III", "IFI", "III"], key: { I: iron_ingot, F: furnace }, result: hideout_kitchen }
+  - { type: shaped, pattern: ["PPP", "PCP", "PPP"], key: { P: oak_planks, C: chest }, result: hideout_stash }
+  - { type: shaped, pattern: ["PPP", "P P", "PPP"], key: { P: spruce_planks }, result: scav_box }
+  - { type: shaped, pattern: ["XXX", "P P"], key: { X: paper, P: oak_planks }, result: intel_desk }

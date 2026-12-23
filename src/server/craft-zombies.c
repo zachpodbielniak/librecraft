@@ -192,6 +192,13 @@ hack(
 		if (id == LRG_VOXEL_AIR || !lrg_voxel_block_registry_is_collidable(server->registry, id) ||
 		    lrg_voxel_block_registry_is_fluid(server->registry, id))
 			continue;
+		/* a hideout's blocks are never broken (0.59) */
+		{
+			gdouble at[3] = { bx + 0.5, by, bz + 0.5 };
+
+			if (craft_hideout_safe(server, at))
+				return;
+		}
 		mat = (server->materials != NULL) ? craft_material_table_get(server->materials, id) : NULL;
 		/* unbreakable, or too hard for it */
 		if (mat == NULL || mat->hardness < 0.0 || mat->hardness > max_hardness)

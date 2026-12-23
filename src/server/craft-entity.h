@@ -263,6 +263,13 @@ craft_entity_tick_get_items(
 	CraftEntityTick *ctx
 );
 
+void
+craft_entity_tick_keep_out(
+	CraftEntityTick *ctx,
+	const gdouble   *pos,
+	gdouble         *vel
+);
+
 gboolean
 craft_entity_tick_anyone_near(
 	CraftEntityTick *ctx,

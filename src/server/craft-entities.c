@@ -395,6 +395,8 @@ craft_mob_real_tick(
 		vel[0] = p->wander[0] * klass->speed;
 		vel[2] = p->wander[1] * klass->speed;
 	}
+	/* (0.59) not into a hideout */
+	craft_entity_tick_keep_out(ctx, pos, vel);
 	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
 	craft_entity_physics(entity, ctx, 32.0, 1.0);
 }

@@ -61,6 +61,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 28 | 0.55.0 | =containers.yaml= holds what is in containers not worn, by the id in their stack's data word; =bodies.yaml= holds bodies (uid, owner, position, when they go, their items); grid players' files gain =grid:= (each slot's placement) and =gear:= (the worn rig, backpack and secure container). The converter writes both files empty |
 | 29 | 0.57.0 | =settlements.yaml= keeps the compounds cleared (their centre and the level time their boss fell); player files gain =reputation:= (standing with each faction). The converter writes an empty =settlements.yaml= |
 | 30 | 0.58.0 | player files may say =infected: true= (a zombie's bite, until antibiotics); nothing to convert |
+| 31 | 0.59.0 | =hideouts.yaml= keeps each player's hideout (base core, expansions, outposts, trusted players); stations keep their level, progress and fuel with their block. The converter writes an empty =hideouts.yaml= |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

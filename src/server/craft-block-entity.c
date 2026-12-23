@@ -11,6 +11,7 @@
  */
 
 #include "librecraft.h"
+#include "craft-server-private.h"
 
 typedef struct
 {
@@ -809,6 +810,9 @@ craft_block_entity_new_for_block(
 		craft_block_entity_set_inventory(e, craft_inventory_new(CRAFT_CHEST_SIZE, items));
 		return e;
 	}
+	/* a hideout's stations (0.59) */
+	if ((e = craft_hideout_station_new(block, items)) != NULL)
+		return e;
 	/* furniture that holds things (0.56): a smaller chest */
 	if (craft_block_entity_is_storage(block))
 	{

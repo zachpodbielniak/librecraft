@@ -53,6 +53,7 @@ enum
 
 static guint signals[N_SIGNALS];
 
+#define STALE_US (1500 * G_TIME_SPAN_MILLISECOND)   /* a chunk request not renewed this long is dropped (0.61) */
 #define HANDSHAKE_TIMEOUT_US (10 * G_USEC_PER_SEC)
 #define KEEPALIVE_EVERY_TICKS (100)
 #define EDITOR_HEIGHT_RANGE_LOW (-2)
@@ -288,6 +289,24 @@ gen_worker(
 	g_autoptr(GError) error = NULL;
 
 	craft_chunk_pos_from_key(*key, &p);
+	/* 0.61: wanted lately? A request nobody renewed for STALE_US (the player
+	 * that asked moved on) is dropped; it is asked again if it is wanted */
+	{
+		gint64 *stamp;
+		gboolean stale;
+
+		g_mutex_lock(&self->pending_lock);
+		stamp = g_hash_table_lookup(self->pending, key);
+		stale = (stamp != NULL && g_get_monotonic_time() - *stamp > STALE_US);
+		if (stale)
+			g_hash_table_remove(self->pending, key);
+		g_mutex_unlock(&self->pending_lock);
+		if (stale)
+		{
+			g_free(key);
+			return;
+		}
+	}
 	result = g_new0(ChunkResult, 1);
 	result->key = *key;
 	g_free(key);
@@ -405,11 +424,21 @@ craft_server_request_chunk(
 	gint64    key
 ){
 	gboolean fresh;
+	gint64 *stamp;
+	gint64 now = g_get_monotonic_time();
 
+	/* 0.61: each request is stamped with when it was last wanted; a worker
+	 * skips one nobody has wanted for a while (a player driving by), so the
+	 * queue never fills with chunks left behind */
 	g_mutex_lock(&self->pending_lock);
-	fresh = !g_hash_table_contains(self->pending, &key);
+	stamp = g_hash_table_lookup(self->pending, &key);
+	fresh = (stamp == NULL);
 	if (fresh)
-		g_hash_table_add(self->pending, g_memdup2(&key, sizeof(key)));
+	{
+		stamp = g_new(gint64, 1);
+		g_hash_table_insert(self->pending, g_memdup2(&key, sizeof(key)), stamp);
+	}
+	*stamp = now;
 	g_mutex_unlock(&self->pending_lock);
 	if (fresh)
 		g_thread_pool_push(self->gen_pool, g_memdup2(&key, sizeof(key)), NULL);
@@ -4995,7 +5024,7 @@ craft_server_init(
 	self->loaded = g_async_queue_new_full(chunk_result_free);
 	self->chat = g_async_queue_new_full(chat_line_free);
 	self->commands = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, mod_command_free);
-	self->pending = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	self->pending = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
 	self->pending_saves = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, save_item_release);
 	self->auth_waits = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, auth_wait_free);
 }

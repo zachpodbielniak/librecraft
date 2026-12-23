@@ -108,6 +108,10 @@ struct _CraftSession
 	GArray        *wanted;        /* (element-type gint64) chunk keys in view, nearest first */
 	CraftChunkPos     wanted_center; /* the chunk @wanted was computed around */
 	gboolean       wanted_valid;
+	CraftChunkPos     wanted_lead;   /* 0.61: the chunk ahead (where it will be in LEAD seconds) @wanted leans to */
+	gdouble           stream_prev[3]; /* its position at the last view update, and its speed since */
+	gdouble           stream_vel[3];
+	gboolean          stream_seen;
 	GHashTable    *visible;       /* session id set the client was told about */
 
 	gint64         rate_window;   /* start of the current second (monotonic us) */

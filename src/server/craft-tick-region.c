@@ -560,31 +560,78 @@ compare_wanted(
 /*
  * refresh_wanted:
  *
- * Recomputes the chunks in view, nearest first, when the player entered a
- * new chunk.  Distance weighs vertical a little more so the ground under
- * the player arrives before the sky.
+ * Recomputes the chunks in view when the player entered a new chunk (or
+ * the chunk ahead changed). Distance weighs vertical a little more so the
+ * ground under the player arrives before the sky.
+ *
+ * 0.61: a fast player (driving, on a train, in an airship) also wants the
+ * chunks around where they will be in LEAD_SECONDS, and everything is
+ * ordered by its distance from that point: what lies ahead is requested
+ * and sent first, what they have passed last, so a vehicle no longer
+ * drives off the edge of the loaded world.
  */
+#define LEAD_SECONDS (3.0)
+
+static void
+add_wanted(
+	GArray     *list,
+	GHashTable *seen,
+	const CraftChunkPos *p,
+	const CraftChunkPos *lead
+){
+	Wanted w;
+	gint dx = p->x - lead->x;
+	gint dy = p->y - lead->y;
+	gint dz = p->z - lead->z;
+
+	w.key = craft_chunk_pos_key(p);
+	if (g_hash_table_contains(seen, &w.key))
+		return;
+	g_hash_table_add(seen, g_memdup2(&w.key, sizeof(w.key)));
+	w.dist = dx * dx + dz * dz + 2 * dy * dy;
+	g_array_append_val(list, w);
+}
+
 static void
 refresh_wanted(
 	CraftServer  *self,
 	CraftSession *s
 ){
 	CraftChunkPos c;
+	CraftChunkPos lead;
 	GArray *list;
+	g_autoptr(GHashTable) seen = NULL;
 	gint min_cy;
 	gint max_cy;
 	gint dx, dy, dz;
+	gdouble ahead[3];
+	gdouble reach;
+	gdouble len;
+	guint a;
 	guint i;
 
 	craft_chunk_pos_from_block((gint)floor(s->pos[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2]), &c);
-	if (s->wanted_valid && c.x == s->wanted_center.x && c.y == s->wanted_center.y && c.z == s->wanted_center.z)
+	/* the point ahead: where its speed takes it, no further than half the view */
+	reach = s->view_h * CRAFT_CHUNK_SIZE * 0.5;
+	for (a = 0; a < 3; a++)
+		ahead[a] = s->stream_vel[a] * LEAD_SECONDS;
+	ahead[1] = 0.0;
+	len = sqrt(ahead[0] * ahead[0] + ahead[2] * ahead[2]);
+	if (len > reach)
+		for (a = 0; a < 3; a++)
+			ahead[a] *= reach / len;
+	craft_chunk_pos_from_block((gint)floor(s->pos[0] + ahead[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2] + ahead[2]), &lead);
+	if (s->wanted_valid && c.x == s->wanted_center.x && c.y == s->wanted_center.y && c.z == s->wanted_center.z &&
+	    lead.x == s->wanted_lead.x && lead.z == s->wanted_lead.z)
 		return;
 	s->wanted_center = c;
+	s->wanted_lead = lead;
 	s->wanted_valid = TRUE;
 
 	min_cy = self->level->min_y >> CRAFT_CHUNK_SHIFT;
 	max_cy = self->level->max_y >> CRAFT_CHUNK_SHIFT;
 	list = g_array_new(FALSE, FALSE, sizeof(Wanted));
+	seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	for (dy = -s->view_v; dy <= s->view_v; dy++)
 	{
 		gint cy = c.y + dy;
@@ -592,28 +639,58 @@ refresh_wanted(
 		if (cy < min_cy || cy > max_cy)
 			continue;
 		for (dz = -s->view_h; dz <= s->view_h; dz++)
-		{
 			for (dx = -s->view_h; dx <= s->view_h; dx++)
 			{
-				Wanted w;
 				CraftChunkPos p;
 
 				if (dx * dx + dz * dz > s->view_h * s->view_h + s->view_h)
 					continue;
+				/* around the player, and (moving) around the point ahead too */
 				p.x = c.x + dx;
 				p.y = cy;
 				p.z = c.z + dz;
-				w.key = craft_chunk_pos_key(&p);
-				w.dist = dx * dx + dz * dz + 2 * dy * dy;
-				g_array_append_val(list, w);
+				add_wanted(list, seen, &p, &lead);
+				if (lead.x != c.x || lead.z != c.z)
+				{
+					p.x = lead.x + dx;
+					p.z = lead.z + dz;
+					add_wanted(list, seen, &p, &lead);
+				}
 			}
-		}
 	}
 	g_array_sort(list, compare_wanted);
 	g_array_set_size(s->wanted, 0);
 	for (i = 0; i < list->len; i++)
 		g_array_append_val(s->wanted, g_array_index(list, Wanted, i).key);
 	g_array_unref(list);
+}
+
+/* estimate_speed: the player's speed since the last view update (smoothed;
+ * a jump of more than four chunks is a teleport, not a speed) */
+static void
+estimate_speed(
+	CraftServer  *self,
+	CraftSession *s
+){
+	gdouble tps = (gdouble)MAX(self->tick_rate, 1u);
+	gdouble d[3];
+	gdouble dd;
+	guint a;
+
+	if (!s->stream_seen)
+	{
+		memcpy(s->stream_prev, s->pos, sizeof(s->stream_prev));
+		memset(s->stream_vel, 0, sizeof(s->stream_vel));
+		s->stream_seen = TRUE;
+		return;
+	}
+	for (a = 0; a < 3; a++)
+		d[a] = s->pos[a] - s->stream_prev[a];
+	dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+	for (a = 0; a < 3; a++)
+		s->stream_vel[a] = (dd > (4.0 * CRAFT_CHUNK_SIZE) * (4.0 * CRAFT_CHUNK_SIZE)) ? 0.0
+		                   : s->stream_vel[a] * 0.9 + d[a] * tps * 0.1;
+	memcpy(s->stream_prev, s->pos, sizeof(s->stream_prev));
 }
 
 /*
@@ -634,6 +711,7 @@ update_view(
 	guint sends;
 	guint i;
 
+	estimate_speed(self, s);
 	refresh_wanted(self, s);
 	in_view = g_hash_table_new(g_int64_hash, g_int64_equal);
 	sends = 0;

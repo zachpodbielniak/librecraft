@@ -36,7 +36,7 @@ libregnum's =LrgVoxelWorld= belongs to one thread. Each region owns its own worl
 At =tick_rate= (20) per second the global tick thread runs:
 
 1. *Global phase* (one thread, no region ticking): drop players who left, greet new connections (HELLO → WELCOME), chat and commands, regroup sections into regions (moving or unloading chunks), hand chunks the workers finished to their regions.
-2. *Parallel phase*: every idle region starts a tick on the tick pool (=tick_threads=), and the global tick waits for them until four fifths of the tick have passed. A region reads its players' packets (moves, digs, placements), keeps their views (requests missing chunks, sends loaded ones nearest first, unloads far ones) and tells them about each other.
+2. *Parallel phase*: every idle region starts a tick on the tick pool (=tick_threads=), and the global tick waits for them until four fifths of the tick have passed. A region reads its players' packets (moves, digs, placements), keeps their views (requests missing chunks, sends loaded ones nearest first, unloads far ones; since 0.61 a moving player's view also takes in the chunks around where they will be in three seconds, and everything is ordered from that point, so what lies ahead of a vehicle comes first) and tells them about each other.
 3. *Global phase*: the clock, keep-alives, autosave, statistics.
 
 *Pausing* (0.16.1): =craft_server_set_paused()= (any thread; the integrated server's host calls it as its pause menu opens and closes) asks the global tick to pause. It does only while the host is the only player, no one is logging in and every region is idle; =craft_server_is_paused()= reports it. A paused tick starts no region and does not advance the clock: it saves the world once on pausing, lets players leave and join (a second player ends the pause), files away generated chunks and keeps sending keep-alives. The host's client stops its own physics and sends no movement while paused, so its inbox holds only keep-alive replies and resuming cannot trip the flood limit.
@@ -83,3 +83,9 @@ Since 0.13.0 chunk meshing is off the main thread: the renderer (libregnum 0.21,
 :END:
 - A region cannot catch up on the ticks it lagged: time inside it runs slower (as in Folia), it is not fast-forwarded.
 - The client's light thread is one thread: lighting a burst of new chunks takes as long as one core needs, while the main thread keeps drawing (new terrain shows unlit, then lit).
+
+* Chunk requests (0.61)
+:PROPERTIES:
+:CUSTOM_ID: chunk-requests
+:END:
+Missing chunks are asked of the worker pool (=worker_threads=) with =craft_server_request_chunk()=, which stamps each request with the time it was last wanted: every region tick renews the stamps of the chunks its players still want. A worker that takes a request nobody has renewed for 1.5 seconds drops it instead of loading or generating it. Before 0.61 the queue was first come, first served: a player driving at speed filled it with chunks they had long passed, and the chunks ahead waited behind them until the world ran out under the vehicle. The speed that decides the look-ahead is each player's own, smoothed over the last second of view updates; a jump of more than four chunks (a teleport) resets it. =tests/test-stream.c= moves a player at 20 blocks a second over generated terrain and checks the chunk they are in and the one 40 blocks ahead.

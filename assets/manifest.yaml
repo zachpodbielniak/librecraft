@@ -412,7 +412,7 @@ pixellab:
       --fade 0.4); ffmpeg: mono, gain to a mean of about -20 dB, alimiter at
       -1 dB, Vorbis q4.  The client plays the driven vehicle's loop, its
       pitch rising with speed.
-    shipped: data/sounds/<name>.ogg (mono Vorbis q4; levelled to a -18 dB mean with a limiter at -1 dB by ffmpeg)
+    shipped: data/sounds/<name>.ogg (mono Vorbis q4; levelled to a -18 dB mean by ffmpeg, the one-shots through a limiter at -1 dB; the loops by gain alone, so their crossfaded seams stay clean)
 
   - name: block-tiles-weather-deep
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
@@ -1190,7 +1190,7 @@ derived:
       heat_loop: { job: ca330e5c-a124-4985-9d1c-e902127b0614, seconds: 6, prompt: "a hot still summer afternoon: cicadas buzzing in waves, a faint dry breeze, constant, loopable" }
       horde_loop: { job: 104a584f-d4ef-43aa-8390-4b812b19c829, seconds: 6, prompt: "a large horde of zombies groaning and moaning together in the distance, dragging feet, constant, loopable" }
       rain_roof_loop: { job: dc9237c2-445f-4ee0-be00-f66914ef2c22, seconds: 6, prompt: "heavy rain drumming on a thin metal camper roof heard from inside, cozy and constant, loopable" }
-    shipped: data/sounds/<name>.ogg (mono Vorbis q4; levelled to a -18 dB mean with a limiter at -1 dB by ffmpeg)
+    shipped: data/sounds/<name>.ogg (mono Vorbis q4; levelled to a -18 dB mean by ffmpeg, the one-shots through a limiter at -1 dB; the loops by gain alone, so their crossfaded seams stay clean)
 
   - name: mode-music-0.66
     tool: create_music -> make_music_loop (loop files: intro and loop .ogg)

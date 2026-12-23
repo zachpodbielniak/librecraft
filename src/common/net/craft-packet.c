@@ -89,6 +89,12 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RADIATION, "radiation"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_OXYGEN, "oxygen"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_NEEDS, "needs"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GRID_STATE, "grid-state"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GRID_TAKE, "grid-take"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GRID_PUT, "grid-put"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GRID_QUICK, "grid-quick"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GRID_OPEN, "grid-open"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_BODIES, "bodies"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -163,7 +169,13 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(uuy)",         /* TRAIN_USE */
 	"(ddb)",         /* RADIATION */
 	"(ubb)",         /* OXYGEN */
-	"(ddddu)"        /* NEEDS */
+	"(ddddu)",       /* NEEDS */
+	"(a(qqqu)a(yyyyb)ia(qqquyyyb))", /* GRID_STATE */
+	"(uu)",          /* GRID_TAKE */
+	"(uuiib)",       /* GRID_PUT */
+	"(uu)",          /* GRID_QUICK */
+	"(i)",           /* GRID_OPEN */
+	"(a(ddd))"       /* BODIES */
 };
 
 #define FLAG_ZLIB (1u << 0)

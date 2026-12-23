@@ -30,8 +30,9 @@ It is not the per-player *game mode* (survival, creative, spectator, =/gamemode=
 | =survival= | (the base) | The game as it always was: gather, craft, build, survive the night. Every other mode is built on it. |
 | =creative-world= | survival | Everyone starts in creative; nothing hostile spawns. |
 | =wilderness= | survival | Survival with [[file:needs.org][thirst and the cold]]. Boil your water, dress warm, keep a fire going. Starts (and respawns) with two empty bottles and two loaves of bread. |
+| =scavenger= | wilderness | Wilderness with [[file:inventory-grid.org][the grid inventory]]: die and your body keeps your gear; only your secure container and melee weapon come back (0.55). |
 
-Coming in later releases: =zombie-survival= (0.58) and =haul-or-nothing= (0.59), on the city world generator (0.56) with the grid inventory (0.55). Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
+Coming in later releases: =zombie-survival= (0.58) and =haul-or-nothing= (0.59), on the city world generator (0.56). Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
 
 * Choosing a mode
 :PROPERTIES:
@@ -58,11 +59,11 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =world.generator= | a generator kind (=overworld2=) | what makes a new world of this mode |
 | =world.spawn= | =world=, =scatter= | where new players appear |
 | =world.gamemode= | =survival=, =creative=, =spectator= | the game mode a new world's players get |
-| =inventory.system= | =classic=, =grid= | the inventory (=grid= from 0.55) |
-| =inventory.secure_container= | an item | the secure container players have (0.55) |
-| =inventory.melee_slot= | =true=, =false= | a melee slot kept through death (0.55) |
-| =death.rule= | =drop=, =body=, =keep= | what dying does to what is carried; =body= until 0.55 drops |
-| =death.body_days= | days (3) | how long a body lasts (0.55) |
+| =inventory.system= | =classic=, =grid= | the inventory: [[file:inventory-grid.org][the grid inventory]] (0.55) |
+| =inventory.secure_container= | an item (=alpha_container=) | the secure container a grid player gets when they have none |
+| =inventory.melee_slot= | =true=, =false= | (kept for modes to read; the grid inventory always keeps its melee slot through death) |
+| =death.rule= | =drop=, =body=, =keep= | what dying does to what is carried: dropped, a [[file:inventory-grid.org::#bodies][body]] that keeps it, or kept |
+| =death.body_days= | days (3) | how long a body lasts |
 | =death.respawn_kit= | =item: count= | given on first joining and on every respawn |
 | =needs.food=, =needs.water=, =needs.warmth= | =true=, =false= | hunger, [[file:needs.org][thirst and body warmth]] |
 | =needs.water_rate=, =needs.warmth_rate= | 0-100 (1) | how fast thirst comes and the body warms or cools |
@@ -116,7 +117,6 @@ Anyone may use it.
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-- =death.rule: body=, the grid inventory, secure containers and the melee slot arrive with 0.55. Until then =body= drops like =drop=.
 - =factions= and the spawn tables' =zone= wait for the city generator and its people (0.56, 0.57).
 - =bases: hideout= is 0.59. =bases: none= already turns land claims off.
 - =systems= switches only what is listed above (monsters, animals, research for new worlds, pollution).

@@ -395,6 +395,8 @@ static const CraftConfigOption schema[] = {
 	  "Do not kick survival players who appear to fly (needed by some mods)." },
 	{ "server.gameplay.chunk_loaders_per_player", I, NF, "2", NULL, 0, 64, NULL,
 	  "Chunk loaders a player may place (operators any number). A powered chunk loader keeps the 3 x 3 x 3 chunks around it loaded and ticking with nobody near: remote pump stations, wells, farms. Each loaded area costs the server its ticking; 0 lets only operators place them." },
+	{ "server.gameplay.inventory", E, NF, "mode", "mode|classic|grid", 0, 0, NULL,
+	  "The inventory players carry (0.55): mode (the world mode's: classic in survival, grid in zombie-survival and haul-or-nothing), classic (36 slots and armour) or grid (Tarkov-like: pockets, a rig, a backpack and a secure container, items by size). Applies to players as they join. See docs/gameplay/inventory-grid.org." },
 	{ "server.gameplay.keep_inventory", B, NF, "false", NULL, 0, 0, NULL,
 	  "Players keep their items when they die." },
 	{ "server.gameplay.spawn_monsters", B, NF, "true", NULL, 0, 0, NULL,

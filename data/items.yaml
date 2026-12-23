@@ -391,3 +391,24 @@ items:
   - { name: dirty_water_bottle, kind: material, stack: 16, color: "#7e6b4b", icon: 345 }
   - { name: wool_hat, kind: material, stack: 1, color: "#c0392b", icon: 346 }
   - { name: winter_coat, kind: material, stack: 1, color: "#8b5a2b", icon: 347 }
+  # the grid inventory (0.55; data/gear.yaml): secure containers, backpacks, rigs, cases
+  - { name: alpha_container, kind: material, stack: 1, color: "#95a5a6", icon: 348 }
+  - { name: beta_container, kind: material, stack: 1, color: "#7f8c8d", icon: 349 }
+  - { name: gamma_container, kind: material, stack: 1, color: "#2c3e50", icon: 350 }
+  - { name: kappa_container, kind: material, stack: 1, color: "#1c2833", icon: 351 }
+  - { name: daypack, kind: material, stack: 1, color: "#c8a165", icon: 352 }
+  - { name: tactical_backpack, kind: material, stack: 1, color: "#556b2f", icon: 353 }
+  - { name: hiking_backpack, kind: material, stack: 1, color: "#2e5f9e", icon: 354 }
+  - { name: raid_backpack, kind: material, stack: 1, color: "#1c1c1c", icon: 355 }
+  - { name: chest_rig, kind: material, stack: 1, color: "#556b2f", icon: 356 }
+  - { name: tactical_vest, kind: material, stack: 1, color: "#222222", icon: 357 }
+  - { name: armored_rig, kind: material, stack: 1, color: "#8b7355", icon: 358 }
+  - { name: ammo_case, kind: material, stack: 1, color: "#4b5320", icon: 359 }
+  - { name: med_case, kind: material, stack: 1, color: "#ecf0f1", icon: 360 }
+  - { name: weapon_case, kind: material, stack: 1, color: "#1c1c1c", icon: 361 }
+  # melee weapons kept through death in the grid inventory's melee slot (0.55)
+  - { name: crowbar, kind: material, stack: 1, durability: 400, color: "#c0392b", icon: 375 }
+  - { name: fire_axe, kind: material, stack: 1, durability: 350, color: "#c0392b", icon: 376 }
+  - { name: baseball_bat, kind: material, stack: 1, durability: 200, color: "#c8a165", icon: 377 }
+  - { name: machete, kind: material, stack: 1, durability: 300, color: "#bdc3c7", icon: 378 }
+  - { name: pocket_knife, kind: material, stack: 1, durability: 250, color: "#c0392b", icon: 389 }

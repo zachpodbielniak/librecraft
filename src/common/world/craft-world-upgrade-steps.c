@@ -1077,6 +1077,26 @@ upgrade_26_to_27(
 	return g_file_set_contents(path, out, -1, error);
 }
 
+/* 27 → 28 (0.55): the grid inventory's container store and bodies, both empty */
+static gboolean
+upgrade_27_to_28(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	g_autofree gchar *containers = g_build_filename(ctx->world_dir, "containers.yaml", NULL);
+	g_autofree gchar *bodies = g_build_filename(ctx->world_dir, "bodies.yaml", NULL);
+
+	(void)user_data;
+	if (!g_file_test(containers, G_FILE_TEST_EXISTS) &&
+	    !g_file_set_contents(containers, "# written by the 0.55 upgrade (no containers yet)\nnext: 1\ncontainers: []\n", -1, error))
+		return FALSE;
+	if (!g_file_test(bodies, G_FILE_TEST_EXISTS) &&
+	    !g_file_set_contents(bodies, "# written by the 0.55 upgrade (no bodies yet)\nbodies: []\n", -1, error))
+		return FALSE;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1140,4 +1160,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_25_to_26, NULL, NULL);
 	craft_world_upgrader_add_step(self, 26, "world modes: a world made before them is survival",
 	                              upgrade_26_to_27, NULL, NULL);
+	craft_world_upgrader_add_step(self, 27, "the grid inventory: containers.yaml and bodies.yaml",
+	                              upgrade_27_to_28, NULL, NULL);
 }

@@ -1,0 +1,103 @@
+#+title: The grid inventory
+#+description: The Tarkov-like grid inventory (world modes with inventory: grid): weapon slots, gear (rig, backpack, secure container), pockets, grids, item sizes and turning, quick slots, cases, what death keeps, bodies, the screen and its keys, /wear, and how it is kept
+#+categories: librecraft docs gameplay inventory
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T19:00:00-0500
+#+updated: 2026-12-22T19:00:00-0500
+#+version: 0.55.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The grid inventory
+
+In world modes with =inventory: { system: grid }= (=scavenger=, and later zombie-survival and haul-or-nothing), or on any server with =server.gameplay.inventory: grid=, players do not carry 36 slots. Instead, as in Tarkov:
+- items fill the *grids* of what they wear: pockets, a rig, a backpack and a secure container;
+- each item takes as many cells as its size;
+- death keeps only the secure container and the melee weapon. Everything else stays on a *body* until someone loots it.
+
+[[file:../images/m48-grid.png]]
+
+* What you carry
+:PROPERTIES:
+:CUSTOM_ID: carry
+:END:
+| Part | Holds | Notes |
+|------+-------+-------|
+| weapon slots | primary, secondary, holster (guns and bows), melee (melee weapons) | hotbar keys 1-4 |
+| pockets | four 1×1 grids | everyone has them |
+| rig (worn) | its grids: a chest rig four 1×2, a tactical vest 2×2, 2×2, 1×2, 1×2, 1×1, 1×1, an armored rig four 1×2 and a 2×2 | |
+| backpack (worn) | one grid: daypack 4×4, tactical 5×5, hiking 5×7, raid 6×8 | |
+| secure container (worn) | alpha 2×2, beta 3×2, gamma 3×3, kappa 4×4 | *kept when you die*, with what is in it |
+| armour | head, chest, legs, feet, off hand | as in survival |
+| quick slots | hotbar keys 5-9 | items in your grids bound to a key |
+
+Sizes are in =data/gear.yaml=:
+- *Long guns*: 5-6 cells long; a pistol 2×1, an SMG 3×2.
+- *Swords*: 1×4; axes and crowbars 1×3.
+- *Bottles*: 1×2.
+- *Canisters, buckets and jerry cans*: 2×2.
+- *Armour*: helmets 2×2, chests 3×3.
+- *Folded backpacks and rigs*: 3×3 and up.
+- *Everything else*: 1×1, a stack in one cell (64 rounds in one square, as it should be).
+
+Any item may be *turned* a quarter, so a 1×3 axe lies 3×1 across.
+
+** Cases
+An ammo case (5×5 inside, rounds and arrows only), a medical case (4×4, medicine) and a weapon case (5×10, guns and melee weapons) sit in your grids. *Right-click one to open it* beside your grids, and use what is inside from there. What is in a case goes with it: into a chest, onto the ground, onto a body.
+
+A case cannot go into another case. A rig or backpack with things in it cannot be folded into a grid either: wear it, or put it in a chest. Secure containers are worn, never carried in a grid.
+
+* The screen
+:PROPERTIES:
+:CUSTOM_ID: screen
+:END:
+Open the inventory (E). Your grid panel is on the left. On the right are the crafting grid, your armour and, when one is open, the chest, body or vehicle.
+
+| Do | How |
+|----+-----|
+| pick up a stack | click it (right-click: half) |
+| put it down | click a cell: it goes there with its top left corner, if it fits |
+| turn it | R before you click (the stack on the cursor shows how it will lie) |
+| add to a stack | click the same item: it stacks up to its full stack |
+| wear | click the rig, backpack or secure slot with one on the cursor; what was in it comes back out into its grid |
+| take off | click a worn rig or backpack: it comes off with what is in it inside |
+| a weapon in its slot | click the slot with the weapon on the cursor (a gun in a melee slot is refused) |
+| bind to a quick slot | hover over a stack and press 5-9 |
+| into the open chest or body | shift-click a stack |
+| out of a chest or body | shift-click it there: it finds room (pockets, rig, backpack), or falls at your feet |
+| open or close a case | right-click it |
+
+When anything puts something into your inventory (picking up, a trade, a machine, a respawn kit), it is placed where it fits: weapons to an empty slot that suits them, the rest to the pockets, then the rig, then the backpack. With no room, it falls at your feet, and the chat says so.
+
+* Death and bodies
+:PROPERTIES:
+:CUSTOM_ID: bodies
+:END:
+[[file:../images/m48-body.png]]
+
+In a mode with =death: { rule: body }=:
+- *A body* lies where you fell, holding your rig and backpack (with what is in them), your weapons but the melee one, your pockets and your armour.
+- *You keep* only the secure container and what is in it, and your melee weapon. You get the mode's respawn kit too (scavenger's: a pocket knife).
+- *The HUD* tells you where your nearest body is ("Your body: 52 m ahead") until it is gone.
+- *Anyone* may open a body (use it) and take from it. Shift-click its stacks back into your grids, or take your backpack and wear it again.
+- *A body goes* when it is empty, or after the mode's =body_days= game days with whatever is left.
+- *Bodies survive* their area unloading and the server restarting (=bodies.yaml=).
+- Scavengers and other people will loot bodies they find, a little at a time (0.57).
+
+=death: { rule: drop }= in a grid mode drops the same things on the ground, keeping the same two. =keep= keeps everything.
+
+* Commands and settings
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+- =/wear ITEM= (operators): puts a fresh one straight on: a rig, backpack or secure container into its slot, a gun or melee weapon into its slot, armour where it is worn.
+- =server.gameplay.inventory=: =mode= (the world mode's, the default), =classic= or =grid=. A world mode's =inventory.secure_container= is the one a grid player gets when they have none (=alpha_container= in survival-based modes).
+
+* How it is kept
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *Slots and placements* (=src/server/craft-grid-inv.c=): every other part of the game still gives and takes from the player's slot inventory, which grows to 96 slots for a grid player (0-3 weapon slots, 4-8 quick slots, 9 on the rest). Each slot has a placement: which grid, where, turned or not. The worn rig, backpack and secure container are their own slots. After anything changes the inventory, *reconcile* puts it right: weapons in suitable slots, everything else in a valid place over nothing else, found room, or dropped.
+- *The container store*: a container that is not worn keeps what is in it in the world's container store, under the id in its stack's data word (=containers.yaml=). Wearing it moves the entry into your slots, and taking it off moves it back. An entry is in one place at a time, so a copied stack (creative) opens empty rather than doubling what is in it.
+- *The arithmetic* (=src/common/game/craft-gear.c=, shared by the server, the client and the tests): what fits where, where there is room, what sits under a cell.
+- *Packets* (protocol 25): GRID_STATE (the gear, every slot's placement, an open case), GRID_TAKE, GRID_PUT, GRID_QUICK, GRID_OPEN and BODIES. Classic clicks on a grid player's own slots are ignored.
+- *Saves* (world format 28): =containers.yaml=, =bodies.yaml=, and player files' =grid:= and =gear:=.
+- *Tests*: =tests/test-grid.c= covers the gear data, the placing arithmetic, a grid player (pockets, overflow, the secure container given, weapon slots, wearing and taking off a backpack with what is in it, turning, stacking, quick slots, a case, ignored classic clicks), and death (a body, what is kept, the HUD mark, a restart, looting, the body going when empty). There is also an upgrade fixture.

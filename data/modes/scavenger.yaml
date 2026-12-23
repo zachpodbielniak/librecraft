@@ -1,0 +1,19 @@
+# Scavenger (0.55): wilderness with the grid inventory.  Carry what your
+# pockets, rig and backpack hold; die and your body keeps it all but your
+# secure container and your melee weapon, until you get back to it (or
+# three days pass).
+extends: wilderness
+label: Scavenger
+description: Wilderness with a Tarkov-like inventory. Die and your body keeps your gear; only your secure container and melee weapon come back with you.
+intro: "Scavenger: your pockets, rig and backpack carry what you find. Die and your body keeps it: go back for it."
+
+inventory:
+  system: grid
+  secure_container: alpha_container
+  melee_slot: true
+
+death:
+  rule: body
+  body_days: 3
+  respawn_kit:
+    pocket_knife: 1

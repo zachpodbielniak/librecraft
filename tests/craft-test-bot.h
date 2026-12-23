@@ -33,7 +33,7 @@ typedef struct
 	guint            block_changes;
 	gint             last_change[4];
 	guint16          last_state;    /* the state of the last block change */
-	CraftItemStack   inv[36];
+	CraftItemStack   inv[96];         /* 36, or a grid player's 96 (0.55) */
 	CraftItemStack   grid[9];
 	CraftItemStack   armour[5];
 	CraftItemStack   cursor;
@@ -49,7 +49,7 @@ typedef struct
 	gdouble          teleported[3];
 	guint            teleports;
 	gchar           *container_kind;  /* the open window, NULL when closed */
-	CraftItemStack   container[27];
+	CraftItemStack   container[128];
 	guint            container_updates;
 	gdouble          container_burn;
 	gdouble          air_level;       /* the last POLLUTION (0.47) */
@@ -77,6 +77,17 @@ typedef struct
 	guint            needs_flags;
 	guint            needs_packets;
 	gchar           *world_mode;      /* WELCOME's world-mode (0.54) */
+	gboolean         grid_on;         /* GRID_STATE (0.55) */
+	CraftItemStack   grid_gear[3];
+	guint8           grid_where[96];
+	guint8           grid_cell[96][3];  /* grid, x, y */
+	gboolean         grid_rot[96];
+	gint             open_case;
+	guint            case_items;
+	guint            grid_states;
+	guint            body_marks;      /* the last BODIES's count */
+	gdouble          body_mark[3];    /* its first */
+	guint            bodies_packets;
 	gdouble          container_cook;
 	GVariant        *container_props;
 	guint            weathers;        /* WEATHER packets */
@@ -360,6 +371,48 @@ bot_pump(
 			g_variant_get(body, "(ubb)", &b->o2_left, &b->o2_air, &b->o2_suit);
 			b->o2_packets++;
 			break;
+		case CRAFT_PACKET_GRID_STATE:
+			{
+				g_autoptr(GVariant) gear = NULL;
+				g_autoptr(GVariant) places = NULL;
+				g_autoptr(GVariant) items = NULL;
+				GVariantIter it;
+				guint8 w;
+				guint8 g;
+				guint8 x;
+				guint8 y;
+				gboolean r;
+				guint i = 0;
+
+				g_variant_get(body, "(@a(qqqu)@a(yyyyb)i@a(qqquyyyb))", &gear, &places, &b->open_case, &items);
+				b->grid_on = TRUE;
+				memset(b->grid_gear, 0, sizeof(b->grid_gear));
+				bot_read_stacks(gear, b->grid_gear, 3);
+				g_variant_iter_init(&it, places);
+				while (i < 96 && g_variant_iter_next(&it, "(yyyyb)", &w, &g, &x, &y, &r))
+				{
+					b->grid_where[i] = w;
+					b->grid_cell[i][0] = g;
+					b->grid_cell[i][1] = x;
+					b->grid_cell[i][2] = y;
+					b->grid_rot[i] = r;
+					i++;
+				}
+				b->case_items = (guint)g_variant_n_children(items);
+				b->grid_states++;
+				break;
+			}
+		case CRAFT_PACKET_BODIES:
+			{
+				g_autoptr(GVariant) list = NULL;
+
+				g_variant_get(body, "(@a(ddd))", &list);
+				b->body_marks = (guint)g_variant_n_children(list);
+				if (b->body_marks > 0)
+					g_variant_get_child(list, 0, "(ddd)", &b->body_mark[0], &b->body_mark[1], &b->body_mark[2]);
+				b->bodies_packets++;
+				break;
+			}
 		case CRAFT_PACKET_NEEDS:
 			g_variant_get(body, "(ddddu)", &b->thirst, &b->body_temp, &b->wetness, &b->feels, &b->needs_flags);
 			b->needs_packets++;
@@ -413,7 +466,8 @@ bot_pump(
 				              &b->cursor.item, &b->cursor.count, &b->cursor.damage, &b->cursor.data,
 				              &b->output.item, &b->output.count, &b->output.damage, &b->output.data, &b->selected,
 				              &b->grid_size, &armour);
-				bot_read_stacks(inv, b->inv, 36);
+				memset(b->inv, 0, sizeof(b->inv));
+				bot_read_stacks(inv, b->inv, G_N_ELEMENTS(b->inv));
 				bot_read_stacks(grid, b->grid, 9);
 				bot_read_stacks(armour, b->armour, 5);
 				b->inv_updates++;
@@ -641,7 +695,7 @@ bot_count(
 	guint n = 0;
 	guint i;
 
-	for (i = 0; i < 36; i++)
+	for (i = 0; i < G_N_ELEMENTS(b->inv); i++)
 	{
 		if (b->inv[i].item == item)
 			n += b->inv[i].count;

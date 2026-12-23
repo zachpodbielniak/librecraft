@@ -500,6 +500,10 @@ craft_player_init(
 	s->air = CRAFT_PLAYER_AIR_TICKS;
 	/* (0.54) full of water, at a normal temperature (a saved player's come back on loading) */
 	craft_needs_reset(self, s);
+	/* (0.55) the grid inventory, where the world has it: before the player's file is read */
+	s->open_case = -1;
+	if (craft_grid_inv_wanted(self))
+		craft_grid_inv_enable(self, s);
 }
 
 /**
@@ -554,9 +558,42 @@ die(
 	 * or drop it (a body, from 0.55, until then drops); the server's
 	 * keep_inventory keeps it whatever the mode says */
 	rule = craft_server_mode_player_died(self, region, s);
-	if (!self->keep_inventory && rule != CRAFT_DEATH_RULE_KEEP)
+	/* (0.55) a body keeps what was lost (with the grid inventory: all but
+	 * the secure container's and the melee weapon), to be looted back */
+	if (!self->keep_inventory && rule == CRAFT_DEATH_RULE_BODY)
 	{
-		for (i = 0; i < CRAFT_INVENTORY_PLAYER_SIZE; i++)
+		g_autoptr(GArray) lost = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
+
+		if (s->grid_on)
+			craft_grid_inv_die(self, region, s, lost);
+		else
+		{
+			for (i = 0; i < craft_inventory_get_size(s->inventory); i++)
+				if (!craft_item_stack_is_empty(craft_inventory_get(s->inventory, i)))
+					g_array_append_val(lost, *craft_inventory_get(s->inventory, i));
+			craft_inventory_clear(s->inventory);
+			for (i = 0; s->armour != NULL && i < CRAFT_ARMOUR_N_SLOTS; i++)
+				if (!craft_item_stack_is_empty(craft_inventory_get(s->armour, i)))
+					g_array_append_val(lost, *craft_inventory_get(s->armour, i));
+			if (s->armour != NULL)
+				craft_inventory_clear(s->armour);
+		}
+		craft_bodies_create(self, region, s, lost);
+	}
+	else if (!self->keep_inventory && rule != CRAFT_DEATH_RULE_KEEP)
+	{
+		/* (0.55) a grid player's things fall, the rig and backpack packed with
+		 * what is in them; the secure container's and the melee weapon stay */
+		if (s->grid_on)
+		{
+			g_autoptr(GArray) lost = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
+			guint k;
+
+			craft_grid_inv_die(self, region, s, lost);
+			for (k = 0; k < lost->len; k++)
+				craft_region_spawn_item(self, region, pos, &g_array_index(lost, CraftItemStack, k), NULL);
+		}
+		for (i = 0; !s->grid_on && i < craft_inventory_get_size(s->inventory); i++)
 		{
 			const CraftItemStack *st = craft_inventory_get(s->inventory, i);
 
@@ -567,7 +604,8 @@ die(
 				craft_region_spawn_item(self, region, pos, st, vel);
 			}
 		}
-		craft_inventory_clear(s->inventory);
+		if (!s->grid_on)
+			craft_inventory_clear(s->inventory);
 		/* what was worn falls too (0.41) */
 		for (i = 0; s->armour != NULL && i < CRAFT_ARMOUR_N_SLOTS; i++)
 		{
@@ -1393,14 +1431,15 @@ craft_player_send_container(
 }
 
 /*
- * insert_into:
+ * craft_player_insert_into: (skip)
  *
  * Moves as much of @st as the container takes into it: onto stacks of
  * the same item first, then into empty slots, only slots that accept it.
- * @st keeps what did not fit.
+ * @st keeps what did not fit.  (Shared with the grid inventory's shift
+ * moves, which must obey the same slot rules.)
  */
-static void
-insert_into(
+void
+craft_player_insert_into(
 	CraftServer      *self,
 	CraftBlockEntity *be,
 	CraftItemStack   *st
@@ -1876,6 +1915,9 @@ handle_click(
 ){
 	if (s->dead || button > CRAFT_CLICK_SHIFT)
 		return;
+	/* (0.55) a grid player's slots move by GRID_TAKE and GRID_PUT only */
+	if (s->grid_on && slot < CRAFT_INVENTORY_PLAYER_SIZE)
+		return;
 	if (slot >= SLOT_CONTAINER)
 	{
 		container_click(self, region, s, slot - SLOT_CONTAINER, button);
@@ -1887,7 +1929,7 @@ handle_click(
 
 		if (!craft_item_stack_is_empty(&st))
 		{
-			insert_into(self, craft_session_container(region, s), &st);
+			craft_player_insert_into(self, craft_session_container(region, s), &st);
 			craft_inventory_set(s->inventory, slot, craft_item_stack_is_empty(&st) ? NULL : &st);
 		}
 	}
@@ -2137,6 +2179,9 @@ craft_player_handle(
 				/* a robot (0.40): its panel, or picked up */
 				if (!done)
 					done = craft_robots_interact(self, region, s, u, sneak);
+				/* a body (0.55): its box, for anyone to loot */
+				if (!done)
+					done = craft_bodies_interact(self, region, s, u);
 				if (!done)
 					craft_vehicles_interact(self, region, s, u, sneak);
 			}
@@ -2152,6 +2197,47 @@ craft_player_handle(
 	case CRAFT_PACKET_TRAIN_CONTROL:
 	case CRAFT_PACKET_TRAIN_USE:
 		return craft_railway_handle(self, region, s, packet);
+	case CRAFT_PACKET_GRID_TAKE:
+		{
+			guint slot;
+			guint button;
+
+			g_variant_get(body, "(uu)", &slot, &button);
+			craft_grid_inv_take(self, region, s, slot, button);
+			return TRUE;
+		}
+	case CRAFT_PACKET_GRID_PUT:
+		{
+			guint where;
+			guint grid;
+			gint x;
+			gint y;
+			gboolean rot;
+
+			g_variant_get(body, "(uuiib)", &where, &grid, &x, &y, &rot);
+			/* Fix: CWE-20 — cells are small numbers; anything else is not from the screen */
+			if (x < 0 || y < 0 || x >= CRAFT_GRID_MAX_SIDE || y >= CRAFT_GRID_MAX_SIDE || grid >= CRAFT_GRID_MAX_GRIDS)
+				return TRUE;
+			craft_grid_inv_put(self, region, s, where, grid, x, y, rot);
+			return TRUE;
+		}
+	case CRAFT_PACKET_GRID_QUICK:
+		{
+			guint slot;
+			guint quick;
+
+			g_variant_get(body, "(uu)", &slot, &quick);
+			craft_grid_inv_quick(self, s, slot, quick);
+			return TRUE;
+		}
+	case CRAFT_PACKET_GRID_OPEN:
+		{
+			gint slot;
+
+			g_variant_get(body, "(i)", &slot);
+			craft_grid_inv_open_case(self, s, slot);
+			return TRUE;
+		}
 	case CRAFT_PACKET_CLOSE_WINDOW:
 		s->container_open = FALSE;
 		s->container_vehicle = 0;
@@ -2365,6 +2451,12 @@ craft_player_tick(
 				craft_player_hurt_by(self, region, s, 4.0, "void");
 			fluid_effects(self, region, s);
 		}
+	}
+	/* (0.55) the grid inventory put right after anything changed it, and told */
+	if (s->grid_on && s->inv_dirty)
+	{
+		craft_grid_inv_reconcile(self, region, s);
+		craft_grid_inv_send(self, s);
 	}
 	craft_player_send_state(s);
 }

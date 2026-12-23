@@ -1099,6 +1099,8 @@ open_world(
 	/* reactors and radiation (0.49) */
 	craft_nuclear_init(self);
 	craft_space_init(self);
+	craft_grid_store_init(self);
+	craft_bodies_init(self);
 	/* accounts and the ledger (0.50) */
 	craft_economy_init(self);
 	craft_weather_configure(self);
@@ -1119,6 +1121,10 @@ open_world(
 	/* combat and the workshop (0.41) */
 	self->combat = craft_combat_table_load(NULL, self->items, error);
 	if (self->combat == NULL)
+		return FALSE;
+	/* the grid inventory's sizes and containers (0.55) */
+	self->gear = craft_gear_table_load(NULL, self->items, error);
+	if (self->gear == NULL)
 		return FALSE;
 	self->processing = craft_processing_table_load(NULL, self->items, error);
 	if (self->processing == NULL)
@@ -1248,6 +1254,9 @@ open_world(
 	default_server = self;
 	if (!craft_claims_load(self, error))
 		return FALSE;
+	/* (0.55) what is in containers not worn, and bodies */
+	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error))
+		return FALSE;
 	if (!craft_animals_load(self, error))
 		return FALSE;
 	if (!craft_robots_load(self, error))
@@ -1321,6 +1330,8 @@ save_world(
 	craft_vehicles_save(self);
 	craft_robots_save(self);
 	craft_animals_save(self);
+	craft_grid_store_save(self);
+	craft_bodies_save(self);
 	craft_claims_save(self);
 	craft_progression_save(self);
 	craft_spills_save(self);
@@ -1714,11 +1725,15 @@ regroup(
 			/* a tame animal (0.42) too; a wild one goes */
 			else if (CRAFT_IS_ANIMAL(e))
 				craft_animals_park(self, CRAFT_ANIMAL(e));
+			/* a body (0.55) too, until its area is back */
+			else if (CRAFT_IS_BODY(e))
+				craft_bodies_park(self, CRAFT_BODY(e));
 		}
 		/* and parked vehicles and robots whose area is back return to it */
 		craft_vehicles_unpark(self);
 		craft_robots_unpark(self);
 		craft_animals_unpark(self);
+		craft_bodies_unpark(self);
 		craft_robots_count(self);
 	}
 
@@ -1971,8 +1986,9 @@ accept_player(
 
 	line = g_strdup_printf("%s joined the game", name);
 	broadcast_chat(self, line);
-	/* the world mode (0.54): its intro, and a first-timer's kit */
+	/* the world mode (0.54): its intro, and a first-timer's kit; (0.55) the secure container */
 	craft_server_mode_player_joined(self, s, first_time);
+	craft_grid_inv_give_secure(self, s);
 	g_signal_emit(self, signals[SIGNAL_PLAYER_JOINED], 0, name);
 }
 
@@ -2995,6 +3011,13 @@ run_command(
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
 	}
+	else if (g_strcmp0(cmd, "wear") == 0 && argc == 2 && from != NULL)
+	{
+		/* (0.55) gear straight onto the grid inventory */
+		g_autofree gchar *line = craft_grid_inv_wear(self, from, argv[1]);
+
+		reply(self, from, "%s", line);
+	}
 	else if (g_strcmp0(cmd, "weather") == 0 && (argc == 2 || argc == 3))
 	{
 		CraftWeatherKind kind;
@@ -3998,6 +4021,7 @@ global_phase_begin(
 	/* radiation sources age out; cores that melted down blow (0.49) */
 	craft_nuclear_global_tick(self);
 	craft_space_global_tick(self);
+	craft_bodies_global_tick(self);
 	/* world modes (0.54): their signals, on this thread */
 	craft_server_mode_global_tick(self);
 	portal_tick(self);
@@ -4621,6 +4645,9 @@ craft_server_finalize(
 	craft_railway_free(self);
 	craft_nuclear_free(self);
 	craft_space_free(self);
+	craft_bodies_free(self);
+	craft_grid_store_free(self);
+	g_clear_object(&self->gear);
 	craft_server_mode_free(self);
 	craft_economy_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)

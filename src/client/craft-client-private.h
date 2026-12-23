@@ -161,6 +161,7 @@ typedef struct
 
 /* vehicles drawn with models (craft-client-vehicle.c) */
 #define CRAFT_CLIENT_N_VEHICLES (8)
+#define CRAFT_CLIENT_INV_SLOTS  (96)  /* the most inventory slots the server sends (a grid player's, 0.55) */
 
 /* a block the client keeps an eye on: machines with models or sounds */
 typedef struct
@@ -415,7 +416,16 @@ struct _CraftClient
 	/* what the server says we have */
 	CraftItemRegistry      *items;        /* (owned) */
 	CraftMaterialTable     *materials;    /* (owned) break times for the dig progress */
-	CraftItemStack          inv[36];
+	CraftItemStack          inv[CRAFT_CLIENT_INV_SLOTS]; /* 36, or a grid player's 96 (0.55) */
+	/* the grid inventory (0.55, craft-client-grid.c) */
+	gboolean                grid_on;
+	CraftItemStack          grid_gear[3];      /* worn rig, backpack, secure container */
+	struct { guint8 where; guint8 grid; guint8 x; guint8 y; gboolean rotated; } grid_place[CRAFT_CLIENT_INV_SLOTS];
+	gint                    grid_open_case;
+	GArray                 *grid_case;         /* (element-type CraftGridItem) the open case's contents */
+	gboolean                grid_rot;          /* the cursor goes down turned */
+	CraftGearTable         *gear_table;        /* (owned) (nullable) data/gear.yaml */
+	GArray                 *body_marks;        /* (element-type gdouble) x, y, z of the player's bodies */
 	CraftItemStack          grid[9];
 	CraftItemStack          armour[5];       /* head, chest, legs, feet, off hand (0.41) */
 	CraftCombatTable       *combat;          /* (owned) (nullable) data/combat.yaml (craft-client-combat.c) */
@@ -806,6 +816,15 @@ void     craft_client_radiation_frame   (CraftClient *self,
                                          gdouble      dt);
 void     craft_client_oxygen_hud        (CraftClient *self,
                                          gint         scale);
+void     craft_client_grid_packet       (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_bodies_packet     (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_grid_draw         (CraftClient *self,
+                                         gint        *right);
+void     craft_client_bodies_hud        (CraftClient *self,
+                                         gint         scale);
+void     craft_client_grid_reset        (CraftClient *self);
 void     craft_client_needs_hud         (CraftClient *self,
                                          gint         x0,
                                          gint         total,

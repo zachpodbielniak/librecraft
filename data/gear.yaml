@@ -1,0 +1,111 @@
+# Gear for the grid inventory (0.55; docs/gameplay/inventory-grid.org):
+# what each item takes up, which items are containers and their grids,
+# and the pockets everyone has.  Used in world modes with
+# inventory: { system: grid }.
+#
+# sizes:        item: [width, height] in cells (rotated, height × width)
+# patterns:     for items not listed: the first glob that matches the
+#               name gives the size (`*` any text)
+# default:      everything else
+# pockets:      the grids every player has (four 1×1)
+# containers:   item: { kind, grids, size, accepts }
+#   kind        rig (worn, the rig slot), backpack (worn, the backpack
+#               slot), secure (the secure container slot: kept through
+#               death), case (carried in a grid, opened to use)
+#   grids       [[width, height], ...]: the grids it gives
+#   accepts     any (default), ammo, meds, weapons, keys: what may go in
+#               its grids (cases)
+
+default: [1, 1]
+
+sizes:
+  # guns (data/combat.yaml guns:): long guns are long
+  anti_materiel_rifle: [6, 2]
+  bolt_rifle: [5, 1]
+  lever_rifle: [5, 1]
+  musket: [6, 1]
+  shotgun: [5, 1]
+  pump_shotgun: [5, 1]
+  assault_rifle: [5, 2]
+  battle_rifle: [5, 2]
+  smg: [3, 2]
+  pistol: [2, 1]
+  revolver: [2, 1]
+  flintlock_pistol: [2, 1]
+  bow: [2, 4]
+  crossbow: [3, 2]
+  # big tools and weapons
+  fire_axe: [1, 3]
+  baseball_bat: [1, 4]
+  crowbar: [1, 3]
+  machete: [1, 3]
+  # food, water, meds that are bigger than a cell
+  water_bottle: [1, 2]
+  dirty_water_bottle: [1, 2]
+  empty_bottle: [1, 2]
+  first_aid_kit: [2, 1]
+  splint: [1, 2]
+  jerry_can: [2, 2]
+  car_battery: [2, 2]
+  binoculars: [2, 1]
+  winter_coat: [3, 3]
+  # folded containers (worn they give grids instead)
+  alpha_container: [2, 2]
+  beta_container: [3, 2]
+  gamma_container: [3, 3]
+  kappa_container: [4, 4]
+  daypack: [3, 3]
+  tactical_backpack: [4, 4]
+  hiking_backpack: [4, 5]
+  raid_backpack: [5, 5]
+  chest_rig: [3, 3]
+  tactical_vest: [3, 3]
+  armored_rig: [3, 4]
+  ammo_case: [2, 2]
+  med_case: [2, 2]
+  weapon_case: [5, 2]
+
+patterns:
+  - { match: "*_sword", size: [1, 4] }
+  - { match: "*_spear", size: [1, 5] }
+  - { match: "*_axe", size: [1, 3] }
+  - { match: "*_pickaxe", size: [2, 3] }
+  - { match: "*_shovel", size: [1, 3] }
+  - { match: "*_hoe", size: [1, 3] }
+  - { match: "*_hammer", size: [1, 3] }
+  - { match: "*_chestplate", size: [3, 3] }
+  - { match: "*_vest", size: [3, 3] }
+  - { match: "*_leggings", size: [2, 3] }
+  - { match: "*_helmet", size: [2, 2] }
+  - { match: "*_boots", size: [2, 2] }
+  - { match: "*_suit", size: [3, 4] }
+  - { match: "*_locomotive", size: [4, 4] }
+  - { match: "*_bucket", size: [2, 2] }
+  - { match: "bucket", size: [2, 2] }
+  - { match: "*_canister", size: [2, 2] }
+  - { match: "canister", size: [2, 2] }
+
+pockets: [[1, 1], [1, 1], [1, 1], [1, 1]]
+
+containers:
+  # secure containers: kept through death, with what is in them
+  alpha_container: { kind: secure, grids: [[2, 2]] }
+  beta_container: { kind: secure, grids: [[3, 2]] }
+  gamma_container: { kind: secure, grids: [[3, 3]] }
+  kappa_container: { kind: secure, grids: [[4, 4]] }
+  # backpacks
+  daypack: { kind: backpack, grids: [[4, 4]] }
+  tactical_backpack: { kind: backpack, grids: [[5, 5]] }
+  hiking_backpack: { kind: backpack, grids: [[5, 7]] }
+  raid_backpack: { kind: backpack, grids: [[6, 8]] }
+  # rigs
+  chest_rig: { kind: rig, grids: [[1, 2], [1, 2], [1, 2], [1, 2]] }
+  tactical_vest: { kind: rig, grids: [[2, 2], [2, 2], [1, 2], [1, 2], [1, 1], [1, 1]] }
+  armored_rig: { kind: rig, grids: [[1, 2], [1, 2], [1, 2], [1, 2], [2, 2]] }
+  # cases: carried in a grid, opened to use what is inside
+  ammo_case: { kind: case, grids: [[5, 5]], accepts: ammo }
+  med_case: { kind: case, grids: [[4, 4]], accepts: meds }
+  weapon_case: { kind: case, grids: [[5, 10]], accepts: weapons }
+
+# what a medicine case takes (and a scav thinks worth taking first, later)
+meds: [bandage, painkillers, antibiotics, first_aid_kit, splint]

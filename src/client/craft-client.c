@@ -234,6 +234,9 @@ craft_client_finalize(
 	g_clear_pointer(&self->menu, craft_client_menu_free);
 	g_clear_pointer(&self->world_mode, g_free);
 	g_clear_pointer(&self->world_mode_label, g_free);
+	g_clear_pointer(&self->grid_case, g_array_unref);
+	g_clear_pointer(&self->body_marks, g_array_unref);
+	g_clear_object(&self->gear_table);
 	G_OBJECT_CLASS(craft_client_parent_class)->finalize(object);
 }
 
@@ -363,6 +366,12 @@ craft_client_new(
 	                                craft_config_get_boolean(config, "client.graphics.lighting_thread"));
 	self->items = craft_item_registry_load(self->registry, NULL, NULL);
 	craft_client_combat_load(self);
+	/* (0.55) the grid inventory's sizes and containers, for its screen */
+	self->grid_case = g_array_new(FALSE, TRUE, sizeof(CraftGridItem));
+	self->body_marks = g_array_new(FALSE, TRUE, sizeof(gdouble));
+	self->grid_open_case = -1;
+	if (self->items != NULL)
+		self->gear_table = craft_gear_table_load(NULL, self->items, NULL);
 	craft_client_research_load(self);
 	if (self->items != NULL)
 		self->materials = craft_material_table_load(self->registry, self->items, NULL, NULL);
@@ -1091,6 +1100,8 @@ handle_welcome(
 	g_clear_pointer(&self->world_mode_label, g_free);
 	g_variant_lookup(body, "world-mode", "s", &self->world_mode);
 	g_variant_lookup(body, "world-mode-label", "s", &self->world_mode_label);
+	/* (0.55) GRID_STATE says when the player carries the grid inventory */
+	craft_client_grid_reset(self);
 	self->needs_flags = 0;
 	self->thirst = 20.0;
 	self->body_temp = CRAFT_NEEDS_BODY_NORMAL;
@@ -1184,7 +1195,8 @@ handle_welcome(
  *
  * Sends the queued --exec lines in order.  A line `/sleep SECONDS` (0.46)
  * is the client's own: it holds the rest back that long (seconds of
- * playing), so a scripted run can let the world move between commands.
+ * playing), so a scripted run can let the world move between commands;
+ * `/respawn` (0.55) presses the death screen's button.
  */
 static void
 flush_pending_commands(
@@ -1203,6 +1215,12 @@ flush_pending_commands(
 		{
 			self->pending_resume = GetTime() + CLAMP(g_ascii_strtod(line + 7, NULL), 0.0, 600.0);
 			break;
+		}
+		/* (0.55) /respawn: the death screen's button, for scripted runs */
+		if (g_strcmp0(line, "/respawn") == 0)
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+			continue;
 		}
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	}
@@ -1578,6 +1596,13 @@ pump_packets(
 		case CRAFT_PACKET_WIRES:
 			craft_client_wires_packet(self, body);
 			break;
+		case CRAFT_PACKET_GRID_STATE:
+			/* the grid inventory (0.55) */
+			craft_client_grid_packet(self, body);
+			break;
+		case CRAFT_PACKET_BODIES:
+			craft_client_bodies_packet(self, body);
+			break;
 		case CRAFT_PACKET_NEEDS:
 			/* thirst and warmth (0.54) */
 			g_variant_get(body, "(ddddu)", &self->thirst, &self->body_temp, &self->wetness, &self->feels, &self->needs_flags);
@@ -1736,7 +1761,7 @@ pump_packets(
 				memset(self->inv, 0, sizeof(self->inv));
 				memset(self->grid, 0, sizeof(self->grid));
 				g_variant_iter_init(&iter, inv);
-				for (i = 0; i < 36 && g_variant_iter_next(&iter, "(qqqu)", &self->inv[i].item, &self->inv[i].count,
+				for (i = 0; i < G_N_ELEMENTS(self->inv) && g_variant_iter_next(&iter, "(qqqu)", &self->inv[i].item, &self->inv[i].count,
 				                                          &self->inv[i].damage, &self->inv[i].data); i++)
 					;
 				g_variant_iter_init(&iter, grid);

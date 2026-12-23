@@ -1,0 +1,47 @@
+#+title: Using the grid inventory
+#+description: A walkthrough of the Tarkov-like grid inventory: reading the panel, gearing up, packing a backpack, turning long things, quick slots, cases, and getting your gear back after you die
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T19:00:00-0500
+#+updated: 2026-12-22T19:00:00-0500
+#+version: 0.55.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Using the grid inventory
+
+You will meet the grid inventory in =scavenger= (and later zombie-survival and haul-or-nothing). Everything is in [[file:../inventory-grid.org][The grid inventory]]; this is how to use it.
+
+* 1. What you start with
+Press E. On the left:
+- *Weapons*: four boxes.
+- *Worn*: your rig, backpack and secure container.
+- *Pockets*: four small squares.
+- *Secure container*: at the bottom, you start with an alpha, a 2×2.
+
+That is very little room: four pockets hold four stacks. Anything more falls at your feet ("No room: it fell at your feet."). The first thing to look for is a *backpack*.
+
+[[file:../../images/m48-grid.png]]
+
+* 2. Gearing up
+- *A daypack* (leather and cloth) or a *chest rig* is easy to make. Better ones are found.
+- *To wear one*: click it to pick it up, then click the empty Backpack (or Rig) box. Its grid appears.
+- *Weapons*: click a gun into Primary, Secondary or Holster, and a machete or axe into Melee. Keys 1-4 then take them in hand.
+
+* 3. Packing
+- *Pick up and put down*: click a stack to pick it up, click a cell to put it down. It sits with its top left corner on that cell.
+- *Long things*: a rifle is five cells long and a fire axe three tall. If it will not fit, press *R* to turn it on its side, then put it down.
+- *Stacks*: drop more of the same item on a stack to add to it.
+- *Quick slots*: hover over food or medicine and press 5-9. That key then uses it from wherever it sits.
+- *Cases*: an ammo case keeps your rounds tidy. Right-click it to open, and drop rounds into it.
+
+* 4. Your secure container
+Only what is in your secure container comes back with you when you die (along with your melee weapon). Put the things you cannot afford to lose there: your best ammunition, keys, medicine.
+
+* 5. When you die
+Your body stays where you fell, with everything else on it.
+1. Respawn. The HUD says where your body lies ("Your body: 52 m ahead").
+2. Go back and use the body to open it.
+3. Take your backpack and click it onto your back: everything that was in it comes back with it. Shift-click the rest into your grids.
+
+Be quick: anyone may loot your body, people will pick at it (0.57), and after three days it is gone.
+
+[[file:../../images/m48-body.png]]

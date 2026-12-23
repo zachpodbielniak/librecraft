@@ -53,6 +53,7 @@
 #include "common/game/craft-rail.h"
 #include "common/game/craft-world-mode-table.h"
 #include "common/game/craft-needs.h"
+#include "common/game/craft-gear.h"
 #include "common/world/craft-block-data-store.h"
 #include "common/world/craft-world-edit.h"
 #include "common/mod/craft-mod.h"

@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (24)
+#define CRAFT_PROTOCOL_VERSION (25)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -223,6 +223,23 @@ G_BEGIN_DECLS
  *   flags (1 thirst on, 2 warmth on, 4 sick), once a second where the
  *   world mode has needs (protocol 24)
  *
+ * @CRAFT_PACKET_GRID_STATE: server → client
+ *   `(a(qqqu)a(yyyyb)ia(qqquyyyb))`: a grid player's worn gear (rig,
+ *   backpack, secure), where each inventory slot sits (where, grid, x, y,
+ *   turned), the open case's slot (-1) and what is in it (stack, grid, x,
+ *   y, turned) (protocol 25)
+ * @CRAFT_PACKET_GRID_TAKE: client → server `(uu)`: a slot (inventory,
+ *   100- gear, 110- armour, 200- the open case) to the cursor, and how
+ *   (#CraftClickButton; shift: into the open container) (protocol 25)
+ * @CRAFT_PACKET_GRID_PUT: client → server `(uuiib)`: the cursor to a
+ *   place: where, grid (or slot), x, y, turned (protocol 25)
+ * @CRAFT_PACKET_GRID_QUICK: client → server `(uu)`: bind an inventory slot
+ *   to a quick slot (4-8) (protocol 25)
+ * @CRAFT_PACKET_GRID_OPEN: client → server `(i)`: open a case in the grids
+ *   beside them (-1: close it) (protocol 25)
+ * @CRAFT_PACKET_BODIES: server → client `(a(ddd))`: where the player's
+ *   bodies lie, every five seconds (protocol 25)
+ *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
 typedef enum
@@ -297,6 +314,12 @@ typedef enum
 	CRAFT_PACKET_RADIATION,
 	CRAFT_PACKET_OXYGEN,
 	CRAFT_PACKET_NEEDS,
+	CRAFT_PACKET_GRID_STATE,
+	CRAFT_PACKET_GRID_TAKE,
+	CRAFT_PACKET_GRID_PUT,
+	CRAFT_PACKET_GRID_QUICK,
+	CRAFT_PACKET_GRID_OPEN,
+	CRAFT_PACKET_BODIES,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

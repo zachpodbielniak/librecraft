@@ -58,6 +58,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 25 | 0.48.0 | =railways.yaml= holds the railway: =nodes:= [id, x, y, z, heading x, z, points either side], =segments:= [id, node, side, node, side] (each piece's geometry rebuilt from its nodes), =stations:= (position, mode, name), =signals:=, =masts:=, =towers:=, =levers:= and =trains:= (path, cars with fuel, water, fluid and cargo, schedule); bad rows are dropped on load. The converter writes an empty railway |
 | 26 | 0.50.0 | =economy.yaml= holds the accounts' balances (for reading), =frozen:= and the =ledger:= ([unix time, from, to, coins, reason]; =@bank= for deposits and withdrawals), replayed on load. The converter writes an empty economy |
 | 27 | 0.54.0 | =level.yaml= gains =mode:=, the world's [[file:../gameplay/modes.org][world mode]] (fixed when the world is made); player files gain =thirst:= and =body_temp:=. The converter adds =mode: survival= to a world made before world modes |
+| 28 | 0.55.0 | =containers.yaml= holds what is in containers not worn, by the id in their stack's data word; =bodies.yaml= holds bodies (uid, owner, position, when they go, their items); grid players' files gain =grid:= (each slot's placement) and =gear:= (the worn rig, backpack and secure container). The converter writes both files empty |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

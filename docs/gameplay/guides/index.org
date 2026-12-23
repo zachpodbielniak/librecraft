@@ -11,9 +11,9 @@
 The reference pages say what everything does. These guides walk you through playing.
 
 - [[file:wilderness.org][Your first night in the wilderness]] (0.54): water, a fire and warm clothes before the cold comes.
+- [[file:grid-inventory.org][Using the grid inventory]] (0.55): gearing up, packing, turning, quick slots, cases, and getting your gear back after you die.
 
 More guides arrive with the modes and systems they cover:
-- the grid inventory (0.55)
 - finding things in a city (0.56)
 - your first night in zombie-survival (0.58)
 - your first raid in haul-or-nothing (0.59)

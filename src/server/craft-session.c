@@ -230,7 +230,8 @@ craft_session_load(
 				g_warning("player %s: unknown item \"%s\" dropped from the inventory", session->name, name);
 				continue;
 			}
-			if (slot >= 0 && slot < CRAFT_INVENTORY_PLAYER_SIZE)
+			/* (0.55) a grid player has more slots */
+			if (slot >= 0 && slot < (gint64)craft_inventory_get_size(session->inventory))
 				craft_inventory_set(session->inventory, (guint)slot, &st);
 		}
 	}
@@ -256,6 +257,8 @@ craft_session_load(
 				craft_inventory_set(session->armour, (guint)slot, &st);
 		}
 	}
+	/* the grid inventory's placements and gear (0.55; reconcile checks them) */
+	craft_grid_inv_load(items, session, m);
 	return TRUE;
 }
 
@@ -321,6 +324,8 @@ craft_session_save(
 			g_string_append_printf(armour, "  - { slot: %u, item: %s, damage: %u }\n", i, def->name, st->damage);
 		}
 	}
+	/* the grid inventory's placements and gear (0.55) */
+	craft_grid_inv_save_lines(items, session, armour);
 	if (session->has_spawn)
 	{
 		gchar sp[3][G_ASCII_DTOSTR_BUF_SIZE];

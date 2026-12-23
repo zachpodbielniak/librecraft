@@ -94,8 +94,13 @@ G_BEGIN_DECLS
  * 27. world modes (0.54): level.yaml names the world's mode (`mode:`,
  *    survival for worlds made before); player files keep thirst and body
  *    temperature (`thirst:`, `body_temp:`).
+ * 28. the grid inventory (0.55): containers.yaml holds what is in
+ *    containers not worn (by the id in their stack's data word); bodies.yaml
+ *    holds bodies with what they keep; grid players' files gain `grid:`
+ *    (where each slot sits) and `gear:` (the rig, backpack and secure
+ *    container worn).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (27)
+#define CRAFT_WORLD_FORMAT_VERSION (28)
 
 /**
  * CraftWorldUpgradeContext:

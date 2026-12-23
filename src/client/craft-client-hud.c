@@ -931,6 +931,15 @@ craft_client_draw_inventory(
 	l.gap = 2 * scale;
 	step = l.cell + l.gap;
 	l.x0 = (self->width - 9 * step) / 2;
+	/* (0.55) the grid inventory's panel on the left; the window beside it */
+	if (self->grid_on && self->gear_table != NULL)
+	{
+		gint right = 0;
+
+		DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 120 });
+		craft_client_grid_draw(self, &right);
+		l.x0 = MAX(l.x0, right + 30 * scale);
+	}
 	l.y0 = self->height / 2 - (creative ? 0 : step);
 	/* a robot's panel (0.40): its screen on the left, the panel on the right */
 	if (is_robot_window(self))
@@ -988,6 +997,10 @@ craft_client_draw_inventory(
 		gint x;
 		gint y;
 		const CraftItemStack *st;
+
+		/* (0.55) a grid player's slots are in the panel */
+		if (self->grid_on && slot < 36)
+			continue;
 
 		if (slot >= 36 && self->container_kind != NULL)
 			break;
@@ -1105,13 +1118,15 @@ craft_client_draw_inventory(
 			draw_text_shadow(craft_item_registry_get(self->items, st->item)->name, (gint)mouse.x + 12,
 			                 (gint)mouse.y - 4, 9 * scale, RAYWHITE);
 	}
-	/* in creative, dropping the cursor outside the panel deletes it */
-	else if (creative && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !craft_item_stack_is_empty(&self->cursor))
+	/* in creative, dropping the cursor outside the panel deletes it (not over the grid panel, 0.55) */
+	else if (creative && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !craft_item_stack_is_empty(&self->cursor) &&
+	         !(self->grid_on && mouse.x < l.x0 - 30 * scale))
 	{
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100, 0, 0));
 	}
-	/* the stack on the cursor follows the mouse */
-	draw_icon(self, &self->cursor, (gint)mouse.x - l.cell / 2, (gint)mouse.y - l.cell / 2, l.cell, scale);
+	/* the stack on the cursor follows the mouse (the grid panel draws its own, by its size) */
+	if (!self->grid_on)
+		draw_icon(self, &self->cursor, (gint)mouse.x - l.cell / 2, (gint)mouse.y - l.cell / 2, l.cell, scale);
 }
 
 /* ── entities ────────────────────────────────────────────────────────── */
@@ -1207,6 +1222,24 @@ craft_client_draw_entities(
 			}
 			if (anchored)
 				DrawLine3D((Vector3){ p.x, p.y + 0.7f, p.z }, to, craft_client_shade((Color){ 139, 90, 43, 255 }, lf));
+		}
+		else if (g_strcmp0(e->kind, "body") == 0)
+		{
+			/* (0.55) a body: a player lying where they fell, along the way they faced */
+			gdouble byaw = 0.0;
+			gfloat dx;
+			gfloat dz;
+
+			if (e->extra != NULL)
+				g_variant_lookup(e->extra, "yaw", "d", &byaw);
+			dx = -sinf((gfloat)(byaw * G_PI / 180.0));
+			dz = -cosf((gfloat)(byaw * G_PI / 180.0));
+			DrawCube((Vector3){ p.x - dx * 0.35f, p.y + 0.15f, p.z - dz * 0.35f }, fabsf(dx) > 0.7f ? 0.8f : 0.5f, 0.28f,
+			         fabsf(dx) > 0.7f ? 0.5f : 0.8f, craft_client_shade((Color){ 50, 60, 110, 255 }, lf));
+			DrawCube((Vector3){ p.x + dx * 0.4f, p.y + 0.18f, p.z + dz * 0.4f }, fabsf(dx) > 0.7f ? 0.7f : 0.6f, 0.32f,
+			         fabsf(dx) > 0.7f ? 0.6f : 0.7f, craft_client_shade((Color){ 60, 110, 190, 255 }, lf));
+			DrawCube((Vector3){ p.x + dx * 0.95f, p.y + 0.22f, p.z + dz * 0.95f }, 0.42f, 0.42f, 0.42f,
+			         craft_client_shade((Color){ 205, 165, 130, 255 }, lf));
 		}
 		else if (g_strcmp0(e->kind, "zombie") == 0)
 		{
@@ -1411,6 +1444,8 @@ craft_client_draw_hud(
 	craft_client_smog_hud(self, scale);
 	craft_client_radiation_hud(self, scale);
 	craft_client_oxygen_hud(self, scale);
+	/* (0.55) where the player's body lies */
+	craft_client_bodies_hud(self, scale);
 	draw_chat(self, scale);
 	if (self->debug)
 		draw_debug(self, scale);

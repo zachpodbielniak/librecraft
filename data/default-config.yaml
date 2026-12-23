@@ -719,6 +719,10 @@ server:
     # Range 0 to 64. Default: 2.
     chunk_loaders_per_player: 2
 
+    # The inventory players carry (0.55): mode (the world mode's: classic in survival, grid in zombie-survival and haul-or-nothing), classic (36 slots and armour) or grid (Tarkov-like: pockets, a rig, a backpack and a secure container, items by size). Applies to players as they join. See docs/gameplay/inventory-grid.org.
+    # One of: mode|classic|grid. Default: mode.
+    inventory: mode
+
     # Players keep their items when they die.
     # true or false. Default: false.
     keep_inventory: false

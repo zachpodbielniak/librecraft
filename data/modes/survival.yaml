@@ -10,6 +10,7 @@ world:
 
 inventory:
   system: classic            # classic (36 slots and armour) or grid (0.55)
+  secure_container: alpha_container   # given to grid players who have none (grid only)
   melee_slot: false
 
 death:

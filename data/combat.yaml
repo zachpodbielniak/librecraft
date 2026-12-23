@@ -31,6 +31,12 @@ classes:
   knife:  { type: slash,  cooldown: 6,  reach: 3.5, ability: bleed }
   tool:   { type: blunt,  cooldown: 14, reach: 4.5 }
 weapons:
+  # 0.55: the grid inventory's melee slot
+  - { item: crowbar, class: hammer }
+  - { item: fire_axe, class: axe }
+  - { item: baseball_bat, class: hammer }
+  - { item: machete, class: sword }
+  - { item: pocket_knife, class: knife }
   - { item: wooden_sword, class: sword }
   - { item: stone_sword, class: sword }
   - { item: copper_sword, class: sword }

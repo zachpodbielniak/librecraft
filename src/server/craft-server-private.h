@@ -42,6 +42,43 @@ typedef struct _CraftGlobalNet CraftGlobalNet;
 /* container_vehicle when the open window is the player's pocket computer (0.39) */
 #define CRAFT_CONTAINER_POCKET (G_MAXUINT)
 
+/* the grid inventory (0.55, craft-grid-inv.c) */
+#define CRAFT_GRID_PLAYER_SLOTS  (96)    /* a grid player's slot inventory */
+#define CRAFT_GRID_WEAPON_SLOTS  (4)     /* 0 primary, 1 secondary, 2 holster, 3 melee */
+#define CRAFT_GRID_WEAPON_MELEE  (3)
+#define CRAFT_GRID_FIRST_LOOSE   (9)     /* 4-8 quick slots, 9- the rest */
+#define CRAFT_GRID_GEAR_SLOTS    (3)
+#define CRAFT_GRID_GEAR_RIG      (0)
+#define CRAFT_GRID_GEAR_BACKPACK (1)
+#define CRAFT_GRID_GEAR_SECURE   (2)
+#define CRAFT_GRID_SLOT_GEAR     (100)   /* GRID_TAKE: 100-102 the gear */
+#define CRAFT_GRID_SLOT_ARMOUR   (110)   /* 110-114 the armour */
+#define CRAFT_GRID_SLOT_CASE     (200)   /* 200- the open case's items */
+
+/* where a grid player's slot sits (CraftGridPlace.where; GRID_PUT's where) */
+enum
+{
+	CRAFT_GRID_AT_NONE,
+	CRAFT_GRID_AT_WEAPON,
+	CRAFT_GRID_AT_POCKETS,
+	CRAFT_GRID_AT_RIG,
+	CRAFT_GRID_AT_BACKPACK,
+	CRAFT_GRID_AT_SECURE,
+	CRAFT_GRID_PUT_GEAR = 10,
+	CRAFT_GRID_PUT_ARMOUR,
+	CRAFT_GRID_PUT_CASE,
+	CRAFT_GRID_PUT_DROP
+};
+
+typedef struct
+{
+	guint8   where;
+	guint8   grid;
+	guint8   x;
+	guint8   y;
+	gboolean rotated;
+} CraftGridPlace;
+
 struct _CraftSession
 {
 	guint          id;
@@ -146,6 +183,10 @@ struct _CraftSession
 	guint             hurt_cooldown;
 	/* combat (0.41, craft-combat-server.c) */
 	CraftInventory   *armour;        /* (owned) head, chest, legs, feet, off hand */
+	gboolean          grid_on;       /* the grid inventory (0.55): inventory has CRAFT_GRID_PLAYER_SLOTS */
+	CraftInventory   *gear;          /* (owned) (nullable) worn rig, backpack and secure container */
+	CraftGridPlace    place[CRAFT_GRID_PLAYER_SLOTS]; /* where each slot sits */
+	gint              open_case;     /* the slot of a case open beside the grids, -1 */
 	guint64           last_swing;    /* region tick of the last melee swing */
 	guint             bleed_ticks;
 	gdouble           bleed_rate;    /* hit points a tick while bleeding */
@@ -316,6 +357,12 @@ struct _CraftServer
 	CraftEconomy           *economy;      /* (owned) accounts, the ledger, the market (0.50, craft-economy.c; its own lock) */
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
+	CraftGearTable         *gear;         /* (owned) (nullable) data/gear.yaml: sizes and containers (0.55) */
+	GHashTable             *grid_store;   /* (owned) container store id → GArray of CraftGridItem (0.55; grid_store_lock) */
+	GMutex                  grid_store_lock;
+	guint32                 grid_store_next;
+	GPtrArray              *parked_bodies;/* (owned) bodies whose area is unloaded (0.55, craft-body.c) */
+	guint64                 bodies_ticks;
 	CraftWorldModeTable    *mode_table;   /* (owned) every world mode known: data/modes and mods' (0.54) */
 	CraftWorldMode         *world_mode;   /* (owned) the world's mode, running (0.54); its settings are immutable */
 	GAsyncQueue            *mode_events;  /* (owned) died/respawned events from region threads, for the global tick's signals */
@@ -912,6 +959,84 @@ guint        craft_session_give_item         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               const CraftItemStack *stack);
+/* craft-grid-inv.c (0.55): the grid inventory */
+void         craft_grid_store_init           (CraftServer       *self);
+void         craft_grid_store_free           (CraftServer       *self);
+guint        craft_grid_store_count          (CraftServer       *self,
+                                              guint32            id);
+void         craft_grid_store_save           (CraftServer       *self);
+gboolean     craft_grid_store_load           (CraftServer       *self,
+                                              GError           **error);
+gboolean     craft_grid_inv_wanted           (CraftServer       *self);
+void         craft_grid_inv_enable           (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_grid_inv_give_secure      (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_grid_inv_reconcile        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_grid_inv_send             (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_grid_inv_take             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              slot,
+                                              guint              button);
+void         craft_grid_inv_put              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              where,
+                                              guint              grid,
+                                              gint               x,
+                                              gint               y,
+                                              gboolean           rotated);
+void         craft_grid_inv_quick            (CraftServer       *self,
+                                              CraftSession      *s,
+                                              guint              slot,
+                                              guint              quick);
+void         craft_player_insert_into        (CraftServer       *self,
+                                              CraftBlockEntity  *be,
+                                              CraftItemStack    *st);
+gchar       *craft_grid_inv_wear             (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *name);
+void         craft_grid_inv_open_case        (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               slot);
+void         craft_grid_inv_die              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              GArray            *keep);
+void         craft_grid_inv_save_lines       (CraftItemRegistry *items,
+                                              CraftSession      *s,
+                                              GString           *out);
+void         craft_grid_inv_load             (CraftItemRegistry *items,
+                                              CraftSession      *s,
+                                              YamlMapping       *m);
+/* craft-body.c (0.55): bodies */
+#define CRAFT_TYPE_BODY (craft_body_get_type())
+G_DECLARE_FINAL_TYPE(CraftBody, craft_body, CRAFT, BODY, CraftEntity)
+void         craft_bodies_init               (CraftServer       *self);
+void         craft_bodies_free               (CraftServer       *self);
+void         craft_bodies_create             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              GArray            *items);
+gboolean     craft_bodies_interact           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              id);
+CraftBlockEntity *craft_bodies_container     (CraftTickRegion   *region,
+                                              guint              id);
+const gchar *craft_body_get_owner            (CraftBody         *self);
+CraftBlockEntity *craft_body_get_cargo       (CraftBody         *self);
+void         craft_bodies_park               (CraftServer       *self,
+                                              CraftBody         *body);
+void         craft_bodies_unpark             (CraftServer       *self);
+void         craft_bodies_global_tick        (CraftServer       *self);
+void         craft_bodies_save               (CraftServer       *self);
+gboolean     craft_bodies_load               (CraftServer       *self,
+                                              GError           **error);
 /* craft-needs.c (0.54): thirst and body warmth */
 void         craft_needs_session_tick        (CraftServer       *self,
                                               CraftTickRegion   *region,

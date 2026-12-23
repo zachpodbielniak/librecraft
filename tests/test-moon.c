@@ -553,6 +553,69 @@ test_rooms_more(void)
 	craft_air_map_free(map);
 }
 
+/* Regression (0.74, CWE-835): a hole over a passage one block wide parts
+ * it, and both ends reach the cell under the hole: that must end, with no
+ * more air than there was.  Then a whole row of roof at once */
+static void
+test_rooms_parted(void)
+{
+	g_autofree Little *l = little_new();
+	CraftAirMap *map = craft_air_map_new(500);
+	CraftAirReading r;
+	CraftAirReading q;
+	guint64 t = 1;
+	gint x;
+
+	/* 1. a passage 7 long, 1 wide and 1 high, full of air, the unit at its end */
+	little_box(l, 2, 1, 4, 11, 3, 6);
+	l->cells[2][5][3] = '#';
+	craft_air_map_clock(map, t);
+	craft_air_map_feed(map, little_probe, l, 3, 2, 5, 0.0, TRUE, 1e9, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	g_assert_cmpuint(r.volume, ==, 7);
+	little_set(l, map, 7, 3, 5, '.');
+	g_assert_cmpuint(craft_air_map_count(map), ==, 2);
+	g_assert_false(craft_air_map_at(map, 7, 2, 5, 0.0, &r));
+	g_assert_true(craft_air_map_at(map, 4, 2, 5, 0.0, &r));
+	g_assert_true(craft_air_map_at(map, 10, 2, 5, 0.0, &q));
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_LEAKING);
+	g_assert_cmpint(q.state, ==, CRAFT_AIR_STATE_LEAKING);
+	g_assert_cmpuint(r.volume + q.volume, ==, 6);
+	g_assert_cmpfloat(r.pressure * r.volume + q.pressure * q.volume, <=, 7.0 + 1e-9);
+
+	/* 2. mended: one room again, with what is left */
+	craft_air_map_breathe(map, little_probe, l, t++, little_vent);
+	little_set(l, map, 7, 3, 5, '#');
+	craft_air_map_breathe(map, little_probe, l, ++t, little_vent);
+	craft_air_map_settle(map, little_probe, l);
+	g_assert_true(craft_air_map_at(map, 4, 2, 5, 0.0, &r));
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 1);
+	g_assert_cmpuint(r.volume, ==, 7);
+	craft_air_map_free(map);
+
+	/* 3. every other block of the roof goes in one blast: nothing but holes and what is between them */
+	map = craft_air_map_new(500);
+	craft_air_map_clock(map, ++t);
+	craft_air_map_feed(map, little_probe, l, 3, 2, 5, 0.0, TRUE, 1e9, &r);
+	l->probes = 0;
+	for (x = 4; x <= 10; x += 2)
+	{
+		l->cells[3][5][x] = '.';
+		craft_air_map_changed(map, x, 3, 5);
+	}
+	craft_air_map_settle(map, little_probe, l);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 3);
+	g_assert_cmpuint(l->probes, <, 5000);
+
+	/* 4. a unit walled in on every side says so, and does not go on about the room it had */
+	little_set(l, map, 4, 2, 5, '#');
+	craft_air_map_clock(map, ++t);
+	craft_air_map_feed(map, little_probe, l, 3, 2, 5, 0.0, TRUE, 0.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_WALLED);
+	craft_air_map_free(map);
+}
+
 /* a wall through a room; one too big; one that is not all loaded; one
  * found with the air it was saved with */
 static void
@@ -729,6 +792,7 @@ main(
 	g_test_add_func("/moon/rover", test_vehicle_gravity);
 	g_test_add_func("/moon/rooms", test_rooms);
 	g_test_add_func("/moon/rooms-edges", test_rooms_edges);
+	g_test_add_func("/moon/rooms-parted", test_rooms_parted);
 	g_test_add_func("/moon/saved-air", test_saved_air);
 	g_test_add("/moon/air", World, NULL, world_setup, test_air, world_teardown);
 	return g_test_run();

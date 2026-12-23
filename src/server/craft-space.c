@@ -841,7 +841,9 @@ craft_life_support_tick(
 		/* a search costs: every third second when walls changed since the
 		 * last or its room was not all loaded, now and then otherwise */
 		guint changes = craft_air_map_changes(sp->map);
-		gboolean search = self->looks % 3 == 0 &&
+		/* only one that works, or that has air to give back after a restart:
+		 * idle units must not use up what all may search in a second */
+		gboolean search = self->looks % 3 == 0 && (life_working(self) || self->first > 0.0) &&
 		                  (changes != self->changes || self->room.state == CRAFT_AIR_STATE_PARTIAL ||
 		                   self->looks % SEARCH_REST == 0);
 		gdouble first = self->first * ((self->volume > 0) ? (gdouble)self->volume : G_MAXINT);
@@ -853,6 +855,10 @@ craft_life_support_tick(
 		craft_air_map_feed(sp->map, probe_cell, &p, x, y, z, life_working(self) ? UNIT_AIR : 0.0, search,
 		                   first, &room);
 		g_hash_table_unref(p.columns);
+		/* no turn this second: another moment of it next time, so that those
+		 * who come late in every second are not always the ones left out */
+		if (search && room.state == CRAFT_AIR_STATE_NONE)
+			self->ticks += 2 * MAX(ctx->server->tick_rate, 4u) - 3;
 		/* not looked: what the last search said stands */
 		if (room.state != CRAFT_AIR_STATE_NONE)
 		{
@@ -888,6 +894,8 @@ life_room_text(
 			return g_strdup("no closed room: it is open, or too big");
 		case CRAFT_AIR_STATE_PARTIAL:
 			return g_strdup("part of the room is not loaded");
+		case CRAFT_AIR_STATE_WALLED:
+			return g_strdup("walled in: it has no open side");
 		default:
 			return NULL;
 	}

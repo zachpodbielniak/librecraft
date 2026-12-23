@@ -25,7 +25,8 @@ typedef enum
 	CRAFT_AIR_STATE_SEALED,
 	CRAFT_AIR_STATE_LEAKING,  /* open to the sky */
 	CRAFT_AIR_STATE_TOO_BIG,  /* more cells than a room may have */
-	CRAFT_AIR_STATE_PARTIAL   /* some of it is not loaded */
+	CRAFT_AIR_STATE_PARTIAL,  /* some of it is not loaded */
+	CRAFT_AIR_STATE_WALLED    /* the machine has no open side */
 } CraftAirState;
 
 typedef struct

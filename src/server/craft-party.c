@@ -53,6 +53,7 @@ typedef struct
 {
 	gchar *by;                   /* who asks: their party, or the one it starts */
 	gint64 until;
+	gboolean ambiguous; /* it took the place of another's */
 } Invite;
 
 struct _CraftParties
@@ -497,8 +498,17 @@ invite(
 	in->by = g_strdup(s->name);
 	in->until = g_get_monotonic_time() + INVITE_SECONDS * G_USEC_PER_SEC;
 	low = g_ascii_strdown(o->name, -1);
+	/* another's invitation goes: from here on they must say whose they take,
+	 * or a stranger asking at the right moment would have them */
+	{
+		const Invite *was = g_hash_table_lookup(ps->invites, low);
+
+		in->ambiguous = was != NULL && was->until >= g_get_monotonic_time() &&
+		                (was->ambiguous || g_ascii_strcasecmp(was->by, in->by) != 0);
+	}
 	g_hash_table_replace(ps->invites, g_steal_pointer(&low), in);
-	line = g_strdup_printf("%s asks you into their party: /party join", s->name);
+	line = in->ambiguous ? g_strdup_printf("%s asks you into their party: /party join %s", s->name, s->name)
+	                     : g_strdup_printf("%s asks you into their party: /party join", s->name);
 	craft_server_reply(self, o, line);
 	return g_strdup_printf("You asked %s.", o->name);
 }
@@ -506,7 +516,8 @@ invite(
 static gchar *
 join(
 	CraftServer  *self,
-	CraftSession *s
+	CraftSession *s,
+	const gchar  *who
 ){
 	CraftParties *ps = self->parties;
 	guint max = (guint)craft_config_get_int(self->config, "server.party.max_size");
@@ -527,6 +538,10 @@ join(
 		g_hash_table_remove(ps->invites, low);
 		return g_strdup("Nobody has asked you.");
 	}
+	if (who != NULL && g_ascii_strcasecmp(who, in->by) != 0)
+		return g_strdup_printf("%s has not asked you, or somebody else has since.", who);
+	if (who == NULL && in->ambiguous)
+		return g_strdup_printf("More than one has asked you. The last was %s: /party join %s", in->by, in->by);
 	if (p != NULL && p->members->len >= MIN(max, HARD_MAX_SIZE))
 		return g_strdup("The party is full.");
 	if (p == NULL)
@@ -611,7 +626,7 @@ craft_party_command(
 	if (g_strcmp0(what, "invite") == 0 && argc == 2)
 		return (p == NULL || leads) ? invite(self, s, argv[1]) : g_strdup("Only who leads the party asks others in.");
 	if (g_strcmp0(what, "join") == 0)
-		return join(self, s);
+		return join(self, s, argc > 1 ? argv[1] : NULL);
 	if (p == NULL)
 		return g_strdup("You are in no party. /party invite PLAYER starts one.");
 	if (*what == '\0' || g_strcmp0(what, "list") == 0)

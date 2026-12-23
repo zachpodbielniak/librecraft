@@ -37,6 +37,8 @@
 /* times `max` cells: looked at in one settling, and in a second's searches */
 #define SETTLE_BUDGET  (4)
 #define SEARCH_BUDGET  (4)
+/* one room taken apart looks at no more than this many times the most cells */
+#define ROOM_BUDGET    (16)
 /* seconds a room is kept with none of it loaded */
 #define KEEP_SECONDS   (10)
 /* cells of a room asked whether it is loaded */
@@ -309,14 +311,20 @@ make_room(
 		gdouble *part = g_hash_table_lookup(old, &key);
 
 		if (part != NULL)
+		{
+			/* once: two rooms may reach the same hole */
 			air += *part;
-		if (open && (part == NULL || *part <= 0.0))
+			g_hash_table_remove(old, &key);
+		}
+		if (open)
 		{
 			gint x;
 			gint y;
 			gint z;
 
-			/* not the outside itself */
+			/* Fix: CWE-835 -- not the outside itself, whatever air it had: a
+			 * fill does not go on from a cell under the sky, so two rooms that
+			 * meet in one would each claim it and take the other apart, for ever */
 			craft_block_key_to_pos(key, &x, &y, &z);
 			if (probe(x, y, z, data) == CRAFT_AIR_SKY)
 				continue;
@@ -455,7 +463,8 @@ settle_room(
 	guint j;
 
 	take_apart(self, r, old, todo);
-	for (i = 0; i < todo->len && too_big < MAX_TOO_BIG; i++)
+	/* and an end to it whatever happens: what is left over is open space */
+	for (i = 0; i < todo->len && too_big < MAX_TOO_BIG && looked <= ROOM_BUDGET * self->max; i++)
 	{
 		gint64 key = g_array_index(todo, gint64, i);
 		gint x;
@@ -621,7 +630,17 @@ craft_air_map_feed(
 		}
 	}
 	if (best == NULL)
+	{
+		/* looked everywhere, and every side is walled up: not "not looked" */
+		if (search && out->state == CRAFT_AIR_STATE_NONE)
+		{
+			for (d = 0; d < 6; d++)
+				if (probe(x + dirs[d][0], y + dirs[d][1], z + dirs[d][2], data) != CRAFT_AIR_TIGHT)
+					return;
+			out->state = CRAFT_AIR_STATE_WALLED;
+		}
 		return;
+	}
 	/* nor one whose rest may be open */
 	if (!best->open && !best->partial)
 		best->fed += amount;

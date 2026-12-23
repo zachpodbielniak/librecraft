@@ -281,6 +281,15 @@ test_members(
 	told(w, DAN, "/party join", "You are in a party");
 	told(w, DAN, "/party leave", "Dan left the party");
 	WAIT(bot_chat_contains(BOB, "The party is over"));
+	/* Regression (0.74): a stranger who asks just after a friend is not joined unseen */
+	told(w, ANN, "/party invite Bob", "You asked Bob.");
+	told(w, CAT, "/party invite Bob", "You asked Bob.");
+	told(w, BOB, "/party join", "More than one has asked you");
+	told(w, BOB, "/party join Ann", "has not asked you, or somebody else has since");
+	told(w, BOB, "/party", "You are in no party");
+	told(w, ANN, "/party invite Bob", "You asked Bob.");
+	told(w, BOB, "/party join ann", "Bob joined the party");
+	told(w, BOB, "/party leave", "Bob left the party");
 	/* who asked and now follows another cannot let anybody in */
 	told(w, BOB, "/party invite Dan", "You asked Dan.");
 	pair(w);

@@ -17,7 +17,7 @@ A party is a few players who play together. They always see where the others are
 :CUSTOM_ID: starting
 :END:
 1. =/party invite NAME= asks a player who is on the server.
-2. They answer with =/party join= within five minutes.
+2. They answer with =/party join= within five minutes.  When more than one player has asked them, they must say whose party: =/party join NAME= (0.74), and only the last who asked counts.
 3. Whoever asked leads. When the leader leaves, the next in line leads.
 
 A party lasts while two are in it, also when they log off or the server restarts.
@@ -30,7 +30,7 @@ A party lasts while two are in it, also when they log off or the server restarts
 |---------+--------------+-----|
 | =/party= | who is in, and the markers with their numbers | all |
 | =/party invite NAME= | asks somebody in | leader |
-| =/party join= | says yes to the last who asked | all |
+| =/party join [NAME]= | says yes to the last who asked; the name is needed when several did | all |
 | =/party leave= | leaves | all |
 | =/party mark [X Y Z] [NAME]= | puts a marker there, or where you stand | all |
 | =/party unmark N= or =all= | takes markers away | all |

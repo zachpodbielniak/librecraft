@@ -463,8 +463,9 @@ resolve_node(
 /* the keys the schema knows, a level at a time ("" the top) */
 static const gchar *const known_top[] = {
 	"extends", "class", "label", "description", "world", "inventory", "death", "needs", "systems", "spawns",
-	"factions", "bases", "loot", "intro", "custom", NULL
+	"factions", "bases", "loot", "intro", "custom", "zombies", NULL
 };
+static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", NULL };
 static const gchar *const known_world[] = { "generator", "spawn", "gamemode", NULL };
 static const gchar *const known_inventory[] = { "system", "secure_container", "melee_slot", NULL };
 static const gchar *const known_death[] = { "rule", "body_days", "respawn_kit", NULL };
@@ -688,6 +689,7 @@ parse_settings(
 	YamlMapping *death = yaml_mapping_get_mapping_member(m, "death");
 	YamlMapping *needs = yaml_mapping_get_mapping_member(m, "needs");
 	YamlMapping *systems = yaml_mapping_get_mapping_member(m, "systems");
+	YamlMapping *zombies = yaml_mapping_get_mapping_member(m, "zombies");
 	gint choice;
 
 	s->name = g_strdup(name);
@@ -700,6 +702,7 @@ parse_settings(
 	check_keys(name, "death", death, known_death);
 	check_keys(name, "needs", needs, known_needs);
 	check_keys(name, "systems", systems, known_systems);
+	check_keys(name, "zombies", zombies, known_zombies);
 
 	/* 1. names */
 	s->label = g_strdup(text_of(m, "label") != NULL ? text_of(m, "label") : name);
@@ -748,6 +751,13 @@ parse_settings(
 	    !bool_of(systems, "animals", TRUE, &s->animals, name, error) ||
 	    !bool_of(systems, "research", TRUE, &s->research, name, error) ||
 	    !bool_of(systems, "pollution", TRUE, &s->pollution, name, error))
+		goto fail;
+
+	/* 6b. (0.58) what zombies do */
+	if (!bool_of(zombies, "break_blocks", FALSE, &s->zombies_break, name, error) ||
+	    !number_of(zombies, "infection", 0, 0, 1, &s->zombies_infection, name, error) ||
+	    !bool_of(zombies, "hordes", FALSE, &s->zombies_hordes, name, error) ||
+	    !number_of(zombies, "horde_size", 10, 1, 64, &s->horde_size, name, error))
 		goto fail;
 
 	/* 7. spawns, factions, bases, loot */

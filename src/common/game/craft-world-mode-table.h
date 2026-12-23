@@ -128,6 +128,10 @@ typedef struct
  *   replacement in this mode
  * @intro: (nullable): what a player is told when they join
  * @custom: (nullable): the resolved `custom:` mapping, for mods' own keys
+ * @zombies_break: (0.58) zombies break through blocks in their way
+ * @zombies_infection: (0.58) the chance a zombie's bite infects (0: never)
+ * @zombies_hordes: (0.58) hordes come at night
+ * @horde_size: (0.58) zombies in a horde (at least)
  *
  * A world mode's settings, after `extends:` is resolved: the parent's
  * settings with the mode's own over them.  Immutable once made: shared
@@ -164,6 +168,10 @@ typedef struct
 	GHashTable            *loot;
 	gchar                 *intro;
 	YamlMapping           *custom;
+	gboolean               zombies_break;
+	gdouble                zombies_infection;
+	gboolean               zombies_hordes;
+	gdouble                horde_size;
 } CraftWorldModeSettings;
 
 GType

@@ -132,7 +132,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (23)
+#define CRAFT_CLIENT_N_MOBS (27)
 
 typedef struct
 {

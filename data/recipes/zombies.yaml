@@ -1,0 +1,6 @@
+# Holding a base against zombies (0.58; docs/gameplay/zombie-survival.org)
+recipes:
+  - { type: shaped, pattern: ["P P", "PIP", "P P"], key: { P: oak_planks, I: iron_ingot }, result: window_barricade, count: 2 }
+  - { type: shaped, pattern: ["SS", "SS", "SS"], key: { S: steel_block }, result: reinforced_door }
+  - { type: shaped, pattern: ["I I", " I ", "PPP"], key: { I: iron_ingot, P: oak_planks }, result: spike_trap, count: 2 }
+  - { type: shaped, pattern: ["CWC", "IRI", "CCC"], key: { C: cobblestone, W: copper_wire, I: iron_ingot, R: handheld_radio }, result: alarm }

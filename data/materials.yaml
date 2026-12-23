@@ -279,3 +279,14 @@ materials:
   vending_machine: { hardness: 3, tool: pickaxe, resistance: 8 }
   bank_terminal: { hardness: 6, tool: pickaxe, tier: 2, resistance: 30 }
   market_awning: { hardness: 0.5, resistance: 0.5 }
+  # zombie-survival (0.58): how long a zombie hacks at a block is its hardness
+  # times six seconds over its strength (a brute is five times a walker); a
+  # walker gives up on anything harder than 3, a brute on anything over 30
+  window_barricade: { hardness: 3, tool: axe, resistance: 4 }
+  reinforced_door: { hardness: 8, tool: pickaxe, tier: 2, resistance: 30 }
+  reinforced_door_open: { hardness: 8, tool: pickaxe, tier: 2, resistance: 30, drops: [{ item: reinforced_door }] }
+  spike_trap: { hardness: 1, tool: axe, resistance: 1 }
+  alarm: { hardness: 1.5, tool: pickaxe, resistance: 2 }
+  # doors (0.56): an open door is the same door
+  door: { hardness: 2, tool: axe, resistance: 3 }
+  door_open: { hardness: 2, tool: axe, resistance: 3, drops: [{ item: door }] }

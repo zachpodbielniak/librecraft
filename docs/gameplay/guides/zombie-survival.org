@@ -1,0 +1,52 @@
+#+title: Your first night in zombie-survival
+#+description: A walkthrough of a zombie-survival world: the first hour (water, food, a weapon), picking and barricading a building before dark, the first horde, infection, finding a survivors' village, and getting your gear back after you die
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T22:40:00-0500
+#+updated: 2026-12-22T22:40:00-0500
+#+version: 0.58.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first night in zombie-survival
+
+You wake in the middle of a town with a pocket knife, a bottle of water and a can of beans. The rules are in [[file:../zombie-survival.org][Zombie survival]]; this is how to live through the first night.
+
+* 1. The first hour: water, food, something to hit with
+- *What's near you.* Downtown is around you; walkers wander the avenues. Shops are in the ring around downtown, and homes are past that ([[file:city.org][Finding things in a city]]).
+- *Search a store.* Get into a convenience store or a grocery (the shopping-cart sign). The shelves and fridges hold canned food, water and soda. Not every shelf has something, so open them all.
+- *Find a weapon.* A hardware store has crowbars and fire axes. The bedroom drawers of a house sometimes hold a revolver. A gun shop (the rifle sign) is the prize, but it is loud work: every zombie within 48 blocks hears a pistol.
+- *Find medicine.* A pharmacy (the green cross) has bandages, painkillers and the antibiotics you will want later.
+- *Watch your back.* Keep your secure container for what you cannot lose. Zombies smell you within 12 blocks, so hiding behind a wall won't keep one off you.
+
+[[file:../../images/m49-grocery.png]]
+
+* 2. Before dark: a place to hold
+Night is when the runners and the hordes come.
+
+1. *Pick a building.* A small house is easier to hold than a store with a glass front.
+2. *Close the openings.* Craft barricades (6 planks and an iron ingot make two) and put them over every window and door you will not use. A walker needs 18 seconds per barricade, and you will hear it knocking.
+3. *A door you can use.* Steel blocks make a reinforced door: only a brute gets through that.
+4. *Outside.* A row of spike traps in front of the door thins the crowd. An alarm on the wall rings and tells you when they come.
+5. *Light, carefully.* Bright light at night draws zombies from 40 blocks. Keep your fire inside, away from the windows.
+6. *Claim it.* A claim keeps zombies from spawning inside, but a horde will walk to its middle.
+
+[[file:../../images/m51-barricade.png]]
+
+* 3. The first horde
+"You hear a great many of them, coming this way."
+
+- Twelve or so are coming: walkers, runners, a screamer, sometimes a brute.
+- Shoot from a window, or wait them out behind your barricades. A brute is the one to kill first, because it breaks anything.
+- A screamer that sees you calls every zombie within 40 blocks, so kill it quickly.
+- After three minutes the horde stops pressing.
+
+[[file:../../images/m51-horde.png]]
+
+* 4. Bitten
+"The bite burns. You are infected." You lose a point of health every 20 seconds until you take antibiotics. Logging off does not help. Pharmacies and hospitals have them.
+
+* 5. The survivors
+- *Villages.* Out along the highways are villages walled with a palisade. Their guards shoot the dead, and the market stall at the middle crossing trades.
+- *Standing.* Don't hurt the guards: every hit costs standing, and below -15 they shoot you too. Killing bandits earns standing with the survivors. =/rep= shows where you stand.
+
+* 6. When you die
+Your body stays where you fell, with everything but your secure container and your knife. You come back with a knife, water and beans. Get back to it before the scavenging survivors pick it over. The HUD says how far it is.

@@ -497,32 +497,7 @@ craft_mob_new(
 	return mob;
 }
 
-/* zombie: slow, tough, hits hard */
-struct _CraftZombie { CraftMob parent_instance; };
-G_DEFINE_FINAL_TYPE(CraftZombie, craft_zombie, CRAFT_TYPE_MOB)
-
-static void
-craft_zombie_class_init(
-	CraftZombieClass *klass
-){
-	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
-
-	CRAFT_ENTITY_CLASS(klass)->kind = "zombie";
-	m->hostile = TRUE;
-	m->speed = 2.3;
-	m->attack_damage = 3.0;
-	m->sight = 24.0;
-	m->max_health = 20.0;
-}
-
-static void
-craft_zombie_init(
-	CraftZombie *self
-){
-	craft_entity_set_size(CRAFT_ENTITY(self), 0.3, 1.95);
-	/* zombies sink and walk the bottom */
-	craft_entity_set_density(CRAFT_ENTITY(self), 1150.0);
-}
+/* zombie: craft-zombies.c (0.58) */
 
 /* spider: fast, low and wide */
 struct _CraftSpider { CraftMob parent_instance; };

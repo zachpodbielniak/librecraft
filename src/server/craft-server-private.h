@@ -161,6 +161,8 @@ struct _CraftSession
 	const gchar      *last_hurt_by;  /* (static) what hurt them last: "fall", "zombie", ... for player_died */
 	gdouble           thirst;        /* 0 (parched) .. 20 (quenched), when the mode has water */
 	GHashTable       *reputation;    /* (0.57) (nullable) faction name → standing (GINT_TO_POINTER) */
+	gboolean          infected;      /* (0.58) a zombie's bite: health drains until antibiotics */
+	guint             infection_seconds;
 	gdouble           body_temp;     /* °C, when the mode has warmth */
 	gdouble           wetness;       /* 0 .. 1: soaked by rain or water, drying */
 	guint             needs_ticks;   /* ticks to the next needs update */
@@ -1023,6 +1025,19 @@ void         craft_grid_inv_load             (CraftItemRegistry *items,
 G_DECLARE_FINAL_TYPE(CraftBody, craft_body, CRAFT, BODY, CraftEntity)
 void         craft_bodies_init               (CraftServer       *self);
 void         craft_bodies_free               (CraftServer       *self);
+CraftEntity *craft_zombies_new               (const gchar       *kind);
+void         craft_zombies_region_tick       (CraftServer       *self,
+                                              CraftTickRegion   *region);
+guint        craft_zombies_horde             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              size);
+void         craft_zombies_bitten            (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_zombies_session_tick      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_zombies_cure              (CraftSession      *s);
 void         craft_people_init               (CraftServer       *self);
 void         craft_people_free               (CraftServer       *self);
 gint         craft_people_reputation         (CraftServer       *self,

@@ -3017,6 +3017,16 @@ run_command(
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
 	}
+	else if (g_strcmp0(cmd, "horde") == 0 && from != NULL && from->region != NULL)
+	{
+		/* (0.58) operators: a horde comes for you now */
+		guint size = (argc >= 2) ? (guint)CLAMP(g_ascii_strtoll(argv[1], NULL, 10), 1, 64) : 12;
+
+		if (!op)
+			reply(self, from, "horde: operators only");
+		else
+			reply(self, from, "a horde of %u is coming", craft_zombies_horde(self, from->region, from, size));
+	}
 	else if (g_strcmp0(cmd, "rep") == 0)
 	{
 		/* (0.57) standings with the factions */
@@ -3667,10 +3677,13 @@ run_command(
 			reply(self, from, "put %u %s", st.count - left, def->name);
 		}
 	}
-	else if (g_strcmp0(cmd, "kill") == 0 && argc >= 2 && g_strcmp0(argv[1], "people") == 0 && from != NULL && from->region != NULL)
+	else if (g_strcmp0(cmd, "kill") == 0 && argc >= 2 && (g_strcmp0(argv[1], "people") == 0 || g_strcmp0(argv[1], "mobs") == 0) &&
+	         from != NULL && from->region != NULL)
 	{
 		/* (0.57) operators: the people within RADIUS (32) die by the caller's hand
-		 * (standing, bodies and a compound's clearing follow as if they had) */
+		 * (standing, bodies and a compound's clearing follow as if they had);
+		 * (0.58) `/kill mobs` does it to every hostile mob, zombies and people */
+		gboolean mobs = g_strcmp0(argv[1], "mobs") == 0;
 		gdouble radius = (argc >= 3) ? CLAMP(g_ascii_strtod(argv[2], NULL), 1.0, 512.0) : 32.0;
 		CraftEntityTick ctx = { self, from->region, 0.05 };
 		guint n = 0;
@@ -3688,7 +3701,7 @@ run_command(
 			CraftEntity *e = g_ptr_array_index(from->region->entities, i);
 			gdouble at[3];
 
-			if (!CRAFT_IS_HUMAN(e) || craft_entity_is_removed(e))
+			if (craft_entity_is_removed(e) || !(mobs ? (CRAFT_IS_MOB(e) && craft_mob_is_hostile(CRAFT_MOB(e))) : CRAFT_IS_HUMAN(e)))
 				continue;
 			craft_entity_get_position(e, at);
 			if (fabs(at[0] - from->pos[0]) > radius || fabs(at[2] - from->pos[2]) > radius)
@@ -3696,7 +3709,7 @@ run_command(
 			craft_entity_hurt(e, &ctx, 100000.0, from->id);
 			n++;
 		}
-		reply(self, from, "killed %u people", n);
+		reply(self, from, mobs ? "killed %u mobs" : "killed %u people", n);
 	}
 	else if (g_strcmp0(cmd, "kill") == 0 && from != NULL && from->region != NULL)
 	{

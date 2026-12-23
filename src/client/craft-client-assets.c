@@ -69,6 +69,11 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "raider_boss",     "raider_boss.glb",     "raider_boss.glb",     2.15f, 1.1f, 0.0f },
 	{ "village_guard",   "village_guard.glb",   "village_guard.glb",   1.85f, 0.9f, 0.0f },
 	{ "survivor",        "survivor.glb",        "survivor.glb",        1.8f, 0.9f, 0.0f },
+	/* 0.58: zombie-survival's zombies, rigged (the crawler is the walker, face down) */
+	{ "zombie_runner",   "zombie_runner.glb",   "zombie_runner.glb",   1.85f, 0.9f, 0.0f },
+	{ "zombie_brute",    "zombie_brute.glb",    "zombie_brute.glb",    2.4f, 1.4f, 0.0f },
+	{ "zombie_screamer", "zombie_screamer.glb", "zombie_screamer.glb", 1.9f, 1.0f, 0.0f },
+	{ "zombie_crawler",  "zombie.glb",          "zombie.glb",          1.9f, 1.0f, 0.0f },
 };
 
 /*
@@ -386,6 +391,20 @@ craft_client_draw_mob(
 		                                                   e->pos[2], self->model_shader == NULL));
 		Color tint = { l, l, l, 255 };
 
+		/* a crawler (0.58) is the walker's model laid face down, its head
+		 * forward: rlgl's matrix turns it (raymath is not gnu89) */
+		if (g_strcmp0(kind, "zombie_crawler") == 0)
+		{
+			rlPushMatrix();
+			rlTranslatef(feet.x, feet.y + 0.3f, feet.z);
+			rlRotatef((gfloat)e->yaw + 180.0f, 0.0f, 1.0f, 0.0f);
+			rlTranslatef(0.0f, 0.0f, -0.9f);
+			rlRotatef(90.0f, 1.0f, 0.0f, 0.0f);
+			DrawModelEx(mob->model, (Vector3){ 0.0f, 0.0f, 0.0f }, (Vector3){ 0.0f, 1.0f, 0.0f }, 0.0f,
+			            (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, tint);
+			rlPopMatrix();
+			return TRUE;
+		}
 		/* models face +Z; a yaw of 0 looks toward -Z, so turn half a circle more */
 		DrawModelEx(mob->model, (Vector3){ feet.x, feet.y + lift * size, feet.z }, (Vector3){ 0.0f, 1.0f, 0.0f },
 		            (gfloat)e->yaw + 180.0f, (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, tint);

@@ -493,9 +493,11 @@ toggle_door(
 	gint             y,
 	gint             z
 ){
-	guint16 shut = block(self, "door");
-	guint16 open = block(self, "door_open");
 	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	/* a wooden door or a reinforced one (0.58) */
+	gboolean steel = id == block(self, "reinforced_door") || id == block(self, "reinforced_door_open");
+	guint16 shut = block(self, steel ? "reinforced_door" : "door");
+	guint16 open = block(self, steel ? "reinforced_door_open" : "door_open");
 	guint16 to = (id == shut) ? open : shut;
 	gint dy;
 
@@ -796,7 +798,8 @@ craft_nature_use_block(
 	}
 
 	/* a door (0.56) */
-	if (id == block(self, "door") || id == block(self, "door_open"))
+	if (id == block(self, "door") || id == block(self, "door_open") ||
+	    id == block(self, "reinforced_door") || id == block(self, "reinforced_door_open"))
 	{
 		toggle_door(self, region, x, y, z);
 		return TRUE;

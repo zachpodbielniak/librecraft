@@ -167,6 +167,7 @@ struct _OwCity
 	guint16        car_red, car_rust, tyre, trunk;
 	guint16        ballast, trestle, stone_bricks, steel_railing, planks_stairs;
 	guint16        oak_log, sandbags, chain_link, floodlight;   /* (0.57) walls */
+	guint16        trade_stall;                                  /* (0.58) a village's market */
 
 	GMutex         lock;
 	GHashTable    *cells;      /* gint64 key → CityCell */
@@ -435,6 +436,7 @@ lookup(
 	L(car_red, "car_body_red"); L(car_rust, "car_body_rust"); L(tyre, "car_tyre"); L(trunk, "car_trunk");
 	L(ballast, "ballast"); L(trestle, "trestle"); L(stone_bricks, "stone_bricks"); L(steel_railing, "steel_railing");
 	L(planks_stairs, "planks_stairs");
+	L(trade_stall, "trade_stall");
 	L(oak_log, "oak_log"); L(sandbags, "sandbags"); L(chain_link, "chain_link_fence"); L(floodlight, "floodlight");
 #undef L
 	if (city->asphalt == LRG_VOXEL_AIR)
@@ -2240,6 +2242,10 @@ craft_overworld_city_build(
 			/* a village's palisade, a compound's wall */
 			if (cell != NULL && cell->half > 0)
 				settlement_wall(c, city, cell, x, z);
+			/* (0.58) a village's market stall at the corner of its middle crossing:
+			 * the server staffs it with a trader when a player comes */
+			if (cell != NULL && cell->cls == CITY_VILLAGE && x == cell->cx + 6 && z == cell->cz + 6 && city->trade_stall != LRG_VOXEL_AIR)
+				ow_set_state(c, x, cell->base + 1, z, city->trade_stall, faced(city, city->trade_stall, -1, 0, 0));
 
 			/* a railway: a level bed; a tunnel through hills, a trestle over valleys */
 			if (rail_near(ow, z, &line, &bed) && ABS(z - line) <= 3 &&

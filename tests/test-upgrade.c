@@ -1595,6 +1595,48 @@ test_real_v23_world_pollution(void)
 }
 
 /*
+ * format 29 (0.57) → 30 (0.58): zombie-survival.  Nothing to convert: the
+ * world opens at the current format with its player intact, twice
+ */
+static void
+test_real_v29_world_zombies(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v29z", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *player = g_build_filename(world, "players", "Hero.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *ptext = NULL;
+	g_autoptr(GError) error = NULL;
+	const gchar *const files[] = { "oil.yaml", "reservoirs: []\n", "progression.yaml",
+	                               "mode: off\nsatellites: 0\nresearch: {}\nteams: {}\nstats: {}\n",
+	                               "spills.yaml", "cells: []\n", "pollution.yaml", "columns: []\nemitted: {}\n",
+	                               "railways.yaml", "nodes: []\nsegments: []\n",
+	                               "economy.yaml", "accounts: {}\nfrozen: []\nledger: []\n",
+	                               "containers.yaml", "next: 1\ncontainers: []\n", "bodies.yaml", "bodies: []\n",
+	                               "settlements.yaml", "cleared: []\n",
+	                               "players/Hero.yaml", "name: \"Hero\"\nposition: [0.5, 70, 0.5]\nhealth: 18\nreputation: { villagers: 12 }\ninventory: []\n",
+	                               "computers/.keep", "", "blockdata/.keep", "", NULL };
+	guint i;
+
+	write_file(world, "level.yaml",
+	           "format: 29\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-22T00:00:00Z\"\nversion: \"0.57.0\"\n");
+	for (i = 0; files[i] != NULL; i += 2)
+		write_file(world, files[i], files[i + 1]);
+	{ gboolean ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok); }
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(player, &ptext, NULL, NULL));
+	g_assert_nonnull(strstr(ptext, "villagers: 12"));
+	g_assert_true(open_once(world, &error));
+	g_assert_no_error(error);
+}
+
+/*
  * format 28 (0.55) → 29 (0.57): people and factions.  settlements.yaml is
  * made with nothing cleared; a player file without standings keeps loading
  * (and gains them once earned); a second open changes nothing
@@ -1952,6 +1994,7 @@ main(
 	g_test_add_func("/upgrade/real-v26-world-mode", test_real_v26_world_mode);
 	g_test_add_func("/upgrade/real-v27-world-grid", test_real_v27_world_grid);
 	g_test_add_func("/upgrade/real-v28-world-people", test_real_v28_world_people);
+	g_test_add_func("/upgrade/real-v29-world-zombies", test_real_v29_world_zombies);
 	g_test_add_func("/upgrade/chain-several-versions", test_chain_several_versions);
 	g_test_add_func("/upgrade/real-v2-world", test_real_v2_world);
 	g_test_add_func("/upgrade/real-v5-world", test_real_v5_world);

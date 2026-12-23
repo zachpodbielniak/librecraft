@@ -1117,6 +1117,23 @@ upgrade_28_to_29(
 	return TRUE;
 }
 
+/*
+ * 29 → 30 (0.58): zombie-survival.  Player files may now say they are
+ * infected; nobody was before, so nothing is written: the step records
+ * the format.
+ */
+static gboolean
+upgrade_29_to_30(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1184,4 +1201,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_27_to_28, NULL, NULL);
 	craft_world_upgrader_add_step(self, 28, "people and factions: settlements.yaml",
 	                              upgrade_28_to_29, NULL, NULL);
+	craft_world_upgrader_add_step(self, 29, "zombie-survival: infected players (nothing to convert)",
+	                              upgrade_29_to_30, NULL, NULL);
 }

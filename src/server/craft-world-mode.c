@@ -723,8 +723,8 @@ builtin_mob(
 	gpointer     user_data
 ){
 	(void)user_data;
-	if (g_strcmp0(kind, "zombie") == 0)
-		return craft_mob_new(CRAFT_TYPE_ZOMBIE);
+	if (g_str_has_prefix(kind, "zombie"))
+		return craft_zombies_new(kind);
 	if (g_strcmp0(kind, "spider") == 0)
 		return craft_mob_new(CRAFT_TYPE_SPIDER);
 	if (g_strcmp0(kind, "ash_wraith") == 0)
@@ -748,7 +748,7 @@ static void
 ensure_builtin_kinds(void)
 {
 	static const gchar *const kinds[] = {
-		"zombie", "spider", "ash_wraith", "magma_brute", "scrap_golem", "cinder_crawler", "cinder_colossus",
+		"zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", "spider", "ash_wraith", "magma_brute", "scrap_golem", "cinder_crawler", "cinder_colossus",
 		"cow", "pig", "sheep", "chicken"
 	};
 	guint i;

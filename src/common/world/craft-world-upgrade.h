@@ -102,8 +102,10 @@ G_BEGIN_DECLS
  * 29. people and factions (0.57): settlements.yaml says which compounds
  *    were cleared and when; player files gain `reputation:` (standing with
  *    each faction).
+ * 30. zombie-survival (0.58): player files may say `infected: true` (a
+ *    zombie's bite, until antibiotics); a world before had none.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (29)
+#define CRAFT_WORLD_FORMAT_VERSION (30)
 
 /**
  * CraftWorldUpgradeContext:

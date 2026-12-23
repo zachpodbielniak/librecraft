@@ -544,6 +544,11 @@ entity_size(
 	gdouble     *h
 ){
 	if (g_strcmp0(kind, "zombie") == 0) { *hw = 0.3; *h = 1.95; }
+	/* the zombies of zombie-survival (0.58) */
+	else if (g_strcmp0(kind, "zombie_runner") == 0) { *hw = 0.3; *h = 1.85; }
+	else if (g_strcmp0(kind, "zombie_brute") == 0) { *hw = 0.55; *h = 2.4; }
+	else if (g_strcmp0(kind, "zombie_screamer") == 0) { *hw = 0.3; *h = 1.9; }
+	else if (g_strcmp0(kind, "zombie_crawler") == 0) { *hw = 0.45; *h = 0.7; }
 	else if (g_strcmp0(kind, "ash_wraith") == 0) { *hw = 0.3; *h = 2.1; }
 	else if (g_strcmp0(kind, "magma_brute") == 0) { *hw = 0.5; *h = 2.2; }
 	else if (g_strcmp0(kind, "spider") == 0) { *hw = 0.7; *h = 0.9; }

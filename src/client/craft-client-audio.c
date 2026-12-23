@@ -1354,7 +1354,8 @@ update_mobs(
 		CraftSound sound;
 
 		/* the Deep's two have their own voices since 0.38 */
-		if (g_strcmp0(e->kind, "zombie") == 0)
+		/* every kind of zombie (0.58) groans alike */
+		if (g_str_has_prefix(e->kind, "zombie"))
 			sound = CRAFT_SOUND_ZOMBIE;
 		else if (g_strcmp0(e->kind, "ash_wraith") == 0)
 			sound = CRAFT_SOUND_ASH_WRAITH;

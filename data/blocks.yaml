@@ -2056,3 +2056,48 @@ blocks:
     tiles: {all: 445}
     color: "#7f8c8d"
     metallic: 0.5
+  # ── zombie-survival (0.58): holding a base (docs/gameplay/zombie-survival.org) ──
+  # planks nailed over a window or door: zombies take a while to tear it down
+  - name: window_barricade
+    mode: cutout
+    tiles: {all: 438}
+    color: "#8b6a3e"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 16, 10]
+  # a steel door: only a brute gets through (used: it opens, with its other half)
+  - name: reinforced_door
+    mode: cutout
+    tiles: {all: 36}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    metallic: 0.7
+    boxes:
+      - [0, 0, 13, 16, 16, 16]
+  - name: reinforced_door_open
+    mode: cutout
+    tiles: {all: 36}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    metallic: 0.7
+    collidable: false
+    boxes:
+      - [0, 0, 0, 3, 16, 16]
+  # sharpened stakes: what walks in is hurt
+  - name: spike_trap
+    mode: cutout
+    tiles: {all: 439}
+    color: "#8b5a2b"
+    collidable: false
+    light-opacity: 0
+    boxes:
+      - [0, 0, 0, 16, 7, 16]
+  # rings (and tells everyone near) when zombies come within six blocks
+  - name: alarm
+    tiles: {side: 231, front: 230, top: 231, bottom: 231}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8

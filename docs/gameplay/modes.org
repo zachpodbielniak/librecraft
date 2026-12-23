@@ -31,8 +31,9 @@ It is not the per-player *game mode* (survival, creative, spectator, =/gamemode=
 | =creative-world= | survival | Everyone starts in creative; nothing hostile spawns. |
 | =wilderness= | survival | Survival with [[file:needs.org][thirst and the cold]]. Boil your water, dress warm, keep a fire going. Starts (and respawns) with two empty bottles and two loaves of bread. |
 | =scavenger= | wilderness | Wilderness with [[file:inventory-grid.org][the grid inventory]]: die and your body keeps your gear; only your secure container and melee weapon come back (0.55). |
+| =zombie-survival= | survival | [[file:zombie-survival.org][Zombie survival]]: a city overrun by the dead; the grid inventory, bodies, water and warmth, survivors and bandits; zombies break in, infect and come in hordes (0.58). |
 
-Coming in later releases: =zombie-survival= (0.58) and =haul-or-nothing= (0.59), on the city world generator (0.56). Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
+Coming in a later release: =haul-or-nothing= (0.59). Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
 
 * Choosing a mode
 :PROPERTIES:
@@ -72,6 +73,7 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =systems.research= | =true= | the tech tree for new worlds ([[file:progression.org][Progression]]) |
 | =systems.pollution= | =true= | [[file:pollution.org][pollution]] |
 | =spawns= | a list | the mode's own spawn table (below) |
+| =zombies= | =break_blocks=, =infection=, =hordes=, =horde_size= | what zombies do (0.58): [[file:zombie-survival.org::#file][the zombies section]] |
 | =factions= | a list of names | the factions in the world: [[file:people.org][People and factions]] (their settlements fill, =/rep= lists them) |
 | =bases= | =none=, =claims=, =hideout= | how ground is held: no claims, [[file:claims.org][land claims]], a hideout (0.59) |
 | =loot= | =table: other_table= | loot tables swapped in this mode |

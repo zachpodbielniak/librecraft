@@ -1,0 +1,53 @@
+# Zombie survival (0.58; docs/gameplay/zombie-survival.org).
+#
+# The dead walk the cities.  Scavenge houses and shops for food, water,
+# medicine and weapons; hold a building against the nights; find the
+# survivors' walled villages (they trade, and their guards fight the dead)
+# and keep clear of the bandits.  The grid inventory: die and your body
+# keeps your gear until you get back to it.
+extends: survival
+label: Zombie survival
+description: Scavenge a city overrun by the dead. Barricade a base, find water and medicine, survive the hordes at night.
+intro: "Zombie survival: the dead are drawn by noise and light, and they break in. Scavenge, barricade, and don't get bitten."
+
+world:
+  generator: city
+
+inventory:
+  system: grid
+  secure_container: alpha_container
+
+death:
+  rule: body
+  body_days: 3
+  respawn_kit:
+    pocket_knife: 1
+    water_bottle: 1
+    canned_beans: 1
+
+needs:
+  water: true
+  warmth: true
+
+factions: [survivors, bandits]
+bases: claims
+
+zombies:
+  break_blocks: true        # they hack through what is in their way (data/materials.yaml hardness)
+  infection: 0.15           # a bite's chance of infecting (antibiotics cure it)
+  hordes: true              # crowds come for you at night
+  horde_size: 12
+
+# fewer by day, many more at night, thickest downtown
+spawns:
+  - { mob: zombie, weight: 10, group: 2, time: day }
+  - { mob: zombie_crawler, weight: 3, group: 1, time: day }
+  - { mob: zombie, weight: 12, group: 4, time: night }
+  - { mob: zombie_runner, weight: 6, group: 2, time: night }
+  - { mob: zombie_screamer, weight: 2, group: 1, time: night }
+  - { mob: zombie_crawler, weight: 3, group: 2, time: night }
+  - { mob: zombie_brute, weight: 1, group: 1, time: night }
+  - { mob: zombie, weight: 8, group: 4, time: any, zone: "lot:downtown" }
+  - { mob: zombie_screamer, weight: 1, group: 1, time: any, zone: "lot:commercial" }
+  - { mob: bandit, weight: 1, group: 2, time: day, zone: street }
+  - { mob: survivor, weight: 1, group: 1, time: day, zone: street }

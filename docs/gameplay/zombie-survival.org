@@ -1,0 +1,142 @@
+#+title: Zombie survival
+#+description: The zombie-survival world mode (0.58): the city overrun, the five kinds of zombie and what they sense, how they break in, hordes, infection, holding a base (barricades, reinforced doors, spike traps, alarms), survivors' villages and bandits, the mode file and its zombies section, commands and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-22T22:40:00-0500
+#+updated: 2026-12-22T22:40:00-0500
+#+version: 0.58.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Zombie survival
+
+=zombie-survival= is a world mode (pick it in the new-world screen, or =server.world.mode: zombie-survival=). The world is a [[file:../world/city.org][city world]] and its streets belong to the dead. You scavenge houses and shops for food, water, medicine and weapons, hold a building against the nights, find the survivors' walled villages and keep clear of the bandits. Everything you carry is in the [[file:inventory-grid.org][grid inventory]]. When you die, your body keeps your gear until you get back to it. You also need [[file:needs.org][water and warmth]].
+
+The walkthrough: [[file:guides/zombie-survival.org][Your first night in zombie-survival]].
+
+[[file:../images/m51-horde.png]]
+
+* The mode
+:PROPERTIES:
+:CUSTOM_ID: mode
+:END:
+| | |
+|-+-|
+| world | the =city= generator |
+| inventory | the grid; an alpha secure container |
+| death | a body that lasts three days; you come back with a pocket knife, a bottle of water and a can of beans |
+| needs | food, water, warmth |
+| factions | [[file:people.org][survivors]] (friendly; their guards fight the dead) and bandits (hostile) |
+| bases | claims |
+| zombies | break in, infect (15 % a bite), hordes (12 at a time) |
+
+* The dead
+:PROPERTIES:
+:CUSTOM_ID: zombies
+:END:
+[[file:../images/m51-zombies.png]]
+
+| Kind | Health | Speed | Hits | Breaks through | Notes |
+|------+--------+-------+------+----------------+-------|
+| =zombie= (the walker) | 20 | slow | 3 | hardness 3: wood, glass, bricks, concrete, barricades | the most of them |
+| =zombie_runner= | 12 | very fast | 2 | hardness 2 | mostly at night |
+| =zombie_brute= | 70 | very slow | 7, at reach | hardness 30, five times as fast: steel, reinforced concrete, reinforced doors | rare, at night |
+| =zombie_screamer= | 14 | slow | 1.5 | hardness 2 | when it sees you it screams: every zombie within 40 blocks comes |
+| =zombie_crawler= | 10 | crawling | 2.5 | hardness 2.5 | low, slow, easy to miss under shelves |
+
+What every zombie does:
+
+- *Sight.* It walks at the nearest player it sees (16 to 32 blocks) and hits.
+- *Smell.* Within 12 blocks it finds you without seeing you: hiding behind a wall does not help.
+- *Light.* At night, standing in bright light (a torch, a lamp, a campfire: block light 10 or more) draws zombies from 40 blocks.
+- *Noise.* Gunshots carry (a pistol 48 blocks, a rifle 96) and every zombie in range comes to look.
+- *Breaking in.* If it gets no closer to the player it is after for two seconds, it hacks at the block in its way. It tries its feet's height first, then its head's.
+  - It takes six seconds of hacking per point of the block's hardness (=data/materials.yaml=), less for a strong zombie: a walker gets through planks (2) in 12 seconds and a barricade (3) in 18. A brute gets through steel (5) in 6 and a reinforced door (8) in under 10.
+  - A block harder than the zombie can manage is left alone.
+  - You hear it knocking.
+  - It is the mode's to allow (=zombies.break_blocks=); in other modes zombies never break blocks.
+- *Spawning.* The mode's spawn table: walkers and crawlers by day, many more at night with runners, screamers and the odd brute, extra walkers downtown and screamers in the shops. Bandits and lone survivors walk the streets by day.
+
+** Hordes
+At night, every second, each player has a one-in-ninety chance of a horde coming for them. That is about one every ninety seconds of night.
+
+A horde is twelve zombies of every kind, appearing 56 to 72 blocks away and walking at you. If you stand in a claim, they walk at the claim's middle instead, so a base draws them, not just you. They keep coming for three minutes. The chat warns you: "You hear a great many of them, coming this way."
+
+** Infection
+A zombie's hit has a 15 % chance of infecting you ("The bite burns."). Infected, you lose a point of health every 20 seconds until you take antibiotics, which cure it ("The fever breaks."). Infection is kept in your player file, so logging off does not cure it.
+
+* Holding a base
+:PROPERTIES:
+:CUSTOM_ID: defence
+:END:
+[[file:../images/m51-barricade.png]]
+
+| Block | What | Recipe |
+|-------+------+--------|
+| =window_barricade= | planks nailed over a window or door: hardness 3, the most a walker can manage | 6 oak planks and an iron ingot (2) |
+| =reinforced_door= | a steel door (used, it opens and shuts with its other half): hardness 8, only a brute gets through | 6 steel blocks |
+| =spike_trap= | sharpened stakes you can walk over; a zombie standing in it is hurt 2 points every half second | 3 iron ingots and 3 planks (2) |
+| =alarm= | rings (a bell, and a line in the chat for everyone within 64 blocks) when a zombie comes within 6 blocks | cobblestone, copper wire, iron and a handheld radio |
+
+Walls of steel or reinforced concrete stop everything but brutes. Turrets (=sentry_turret=) shoot zombies. A claim keeps zombies from spawning inside it, but not from walking in.
+
+* Survivors and bandits
+:PROPERTIES:
+:CUSTOM_ID: people
+:END:
+- *Villages.* Walled with a palisade, they are the survivors'. Four guards with rifles and shotguns patrol each one and shoot the dead (and anyone the survivors have turned against). A market stall at the corner of the middle crossing has a trader.
+- *Survivors.* Lone survivors wander by day and loot the dead.
+- *Bandits.* They shoot on sight, and killing them earns standing with the survivors.
+
+See [[file:people.org][People and factions]].
+
+* The mode file
+:PROPERTIES:
+:CUSTOM_ID: file
+:END:
+=data/modes/zombie-survival.yaml= =extends: survival=. The =zombies:= section (any mode may have it):
+
+| Key | Default | What |
+|-----+---------+------|
+| =break_blocks= | false | zombies hack through blocks in their way |
+| =infection= | 0 | a bite's chance of infecting (0..1) |
+| =hordes= | false | hordes come at night |
+| =horde_size= | 10 | zombies a horde |
+
+A mode of your own can =extends: zombie-survival= and change only what differs, for example a hardcore one:
+
+#+begin_src yaml
+extends: zombie-survival
+label: Zombie survival (hard)
+zombies: { infection: 0.5, horde_size: 24 }
+death: { respawn_kit: {} }
+#+end_src
+
+See [[file:../modding/modes.org][Writing a world mode]].
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | What |
+|---------+-----+------|
+| =/horde [N]= | operators | a horde of N (12) comes for you now |
+| =/summon zombie_runner= (brute, screamer, crawler) | operators | one zombie |
+| =/kill mobs [RADIUS]= | operators | every hostile mob within RADIUS (32), zombies and people |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *=src/server/craft-zombies.c=*: the five kinds (=CraftZombie= and its four kin, each a =CraftMob= with a /zombie mind/), smell, light, the screamer's call, spikes, alarms, breaking in, hordes (=craft_zombies_region_tick()=, once a second on the region's thread) and infection (=craft_zombies_session_tick()=; the bite through =craft_entity_tick_hurt_player_typed()=, the cure through the antibiotics' use).
+- *The mode's rules* are first-class settings (=CraftWorldModeSettings.zombies_break=, =zombies_infection=, =zombies_hordes=, =horde_size=).
+- *Models:* the runner, brute and screamer are rigged Meshy models; the crawler draws the walker's model face down.
+- *Sounds:* =zombie_bash=, =zombie_scream= and =alarm= (PixelLab).
+- *Saves:* player files may say =infected: true= (world format 30).
+- *Tests:* =tests/test-zombies.c=, on a real server:
+  - every kind is a mob kind;
+  - a walker hacks through planks to a player but not through steel, which a brute does;
+  - in plain survival the planks hold;
+  - a bite infects, the infection outlives a restart and antibiotics cure it;
+  - =/horde= sends one;
+  - a spike trap kills a crawler standing in it;
+  - an alarm rings when a zombie comes;
+  - the shipped mode file has what it should.

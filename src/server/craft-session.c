@@ -262,6 +262,8 @@ craft_session_load(
 	craft_grid_inv_load(items, session, m);
 	/* standings with the factions (0.57) */
 	craft_people_load(session, m);
+	/* a zombie's infection (0.58) */
+	session->infected = yaml_mapping_has_member(m, "infected") && yaml_mapping_get_boolean_member(m, "infected");
 	return TRUE;
 }
 
@@ -330,6 +332,8 @@ craft_session_save(
 	/* the grid inventory's placements and gear (0.55) */
 	craft_grid_inv_save_lines(items, session, armour);
 	craft_people_save_lines(session, armour);
+	if (session->infected)
+		g_string_append(armour, "infected: true\n");
 	if (session->has_spawn)
 	{
 		gchar sp[3][G_ASCII_DTOSTR_BUF_SIZE];

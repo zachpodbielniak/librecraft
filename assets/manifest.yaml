@@ -21,6 +21,30 @@ pixellab:
     sources: assets/src/blocks/camp/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 432-447 (campfire side and top 432-433 in 0.54; rain barrel, sleeping bag, barricade, spike trap, tent canvas, log pile, water filter, corrugated metal, sandbags, chain link fence for the survival modes)
 
+  - name: zombie-models
+    tool: text-to-3d (smart topology, 8000 faces) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    date: 2026-12-22
+    cost: 60 credits (3 x: preview 5, refine 10, rig 5)
+    items:
+      zombie_runner: { preview: 01a2a0ca-2f7a-731b-90fa-ff5160ae556c, refine: 01a2a0cb-2888-7425-9d29-fccd3bfae275, rig: 01a2a0da-f437-713a-9b08-22e802d061ec,
+                       prompt: "a lean emaciated undead in a torn tracksuit and one shoe, grey-green rotting skin, wild hair" }
+      zombie_brute: { preview: 01a2a0ca-3bb9-757b-aa69-bc7e5c08f21e, refine: 01a2a0cb-3045-7799-81c4-2052f3b6252b, rig: 01a2a0db-0600-7263-90df-f1bcd56643d7,
+                      prompt: "a huge hulking bloated undead with massive arms and fists, a torn construction worker vest" }
+      zombie_screamer: { preview: 01a2a0ca-4617-76a9-af07-1550ed0a78b3, refine: 01a2a0cb-38c9-7753-905d-1d4753bc50f1, rig: 01a2a0db-17a1-7041-ac73-b7e03ff4bc3f,
+                         prompt: "a gaunt undead in a tattered hospital gown, very long thin arms, an enormous gaping mouth" }
+    shipped: data/models/{zombie_runner,zombie_brute,zombie_screamer}.glb (walking animation with skin, 512 px textures); the crawler draws zombie.glb face down
+
+  - name: zombie-sounds
+    tool: create_sound_effect -> ffmpeg (mono Vorbis q4)
+    date: 2026-12-22
+    cost: 5 generations
+    items:
+      zombie_bash: { job: 0cd9f46e-b443-4afc-a213-054b22578c37, seconds: 1.5, prompt: "a zombie pounding and clawing violently on a wooden door, heavy thuds and splintering wood, muffled" }
+      zombie_scream: { job: 06adf2bb-749d-4508-9bc1-ceb7def77591, seconds: 2, prompt: "a horrifying shrill undead scream, a zombie shrieking to call others, raspy and echoing" }
+      alarm: { job: 172e632f-7efc-4741-8481-c9de5203b4f2, seconds: 2, prompt: "a loud electric alarm bell ringing urgently, a fire alarm style bell, clanging" }
+    shipped: data/sounds/{zombie_bash,zombie_scream,alarm}.ogg
+
   - name: people-models
     tool: text-to-3d (smart topology, 8000 faces) -> refine -> rig
     model: meshy-t2.5, t-pose

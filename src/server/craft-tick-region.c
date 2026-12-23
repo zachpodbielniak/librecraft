@@ -1080,6 +1080,13 @@ craft_entity_tick_hurt_player_typed(
 			d.lethal = TRUE;
 			d.burn = (d.type == CRAFT_DAMAGE_FIRE) ? 3.0 : 0.0;
 			craft_combat_hurt_player(ctx->server, ctx->region, s, &d, from);
+			/* a zombie's bite may infect (0.58, the mode's chance) */
+			{
+				CraftEntity *e = craft_region_find_entity(ctx->region, attacker);
+
+				if (e != NULL && craft_mob_is_zombie(e))
+					craft_zombies_bitten(ctx->server, s);
+			}
 		}
 	}
 }
@@ -1241,6 +1248,8 @@ spawn_mobs(
 	/* (0.54) a world mode with its own spawn table spawns instead of the game's monsters */
 	/* a village's guards and a compound's garrison (0.57) */
 	craft_people_region_tick(self, region);
+	/* hordes at night (0.58) */
+	craft_zombies_region_tick(self, region);
 	mode_spawned = craft_server_mode_spawn_tick(self, region);
 	for (i = 0; i < players; i++)
 	{

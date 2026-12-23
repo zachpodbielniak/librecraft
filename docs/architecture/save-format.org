@@ -60,6 +60,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 27 | 0.54.0 | =level.yaml= gains =mode:=, the world's [[file:../gameplay/modes.org][world mode]] (fixed when the world is made); player files gain =thirst:= and =body_temp:=. The converter adds =mode: survival= to a world made before world modes |
 | 28 | 0.55.0 | =containers.yaml= holds what is in containers not worn, by the id in their stack's data word; =bodies.yaml= holds bodies (uid, owner, position, when they go, their items); grid players' files gain =grid:= (each slot's placement) and =gear:= (the worn rig, backpack and secure container). The converter writes both files empty |
 | 29 | 0.57.0 | =settlements.yaml= keeps the compounds cleared (their centre and the level time their boss fell); player files gain =reputation:= (standing with each faction). The converter writes an empty =settlements.yaml= |
+| 30 | 0.58.0 | player files may say =infected: true= (a zombie's bite, until antibiotics); nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

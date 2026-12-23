@@ -123,6 +123,24 @@ craft_human_get_faction(
 #define CRAFT_TYPE_ZOMBIE (craft_zombie_get_type())
 G_DECLARE_FINAL_TYPE(CraftZombie, craft_zombie, CRAFT, ZOMBIE, CraftMob)
 
+/* the zombies of zombie-survival (0.58, src/server/craft-zombies.c) */
+#define CRAFT_TYPE_ZOMBIE_RUNNER (craft_zombie_runner_get_type())
+G_DECLARE_FINAL_TYPE(CraftZombieRunner, craft_zombie_runner, CRAFT, ZOMBIE_RUNNER, CraftMob)
+
+#define CRAFT_TYPE_ZOMBIE_BRUTE (craft_zombie_brute_get_type())
+G_DECLARE_FINAL_TYPE(CraftZombieBrute, craft_zombie_brute, CRAFT, ZOMBIE_BRUTE, CraftMob)
+
+#define CRAFT_TYPE_ZOMBIE_SCREAMER (craft_zombie_screamer_get_type())
+G_DECLARE_FINAL_TYPE(CraftZombieScreamer, craft_zombie_screamer, CRAFT, ZOMBIE_SCREAMER, CraftMob)
+
+#define CRAFT_TYPE_ZOMBIE_CRAWLER (craft_zombie_crawler_get_type())
+G_DECLARE_FINAL_TYPE(CraftZombieCrawler, craft_zombie_crawler, CRAFT, ZOMBIE_CRAWLER, CraftMob)
+
+gboolean
+craft_mob_is_zombie(
+	CraftEntity *entity
+);
+
 #define CRAFT_TYPE_SPIDER (craft_spider_get_type())
 G_DECLARE_FINAL_TYPE(CraftSpider, craft_spider, CRAFT, SPIDER, CraftMob)
 

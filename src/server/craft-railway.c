@@ -143,6 +143,7 @@ craft_railway_free(
 	g_hash_table_unref(rail->towers);
 	g_hash_table_unref(rail->levers);
 	g_clear_pointer(&rail->city_refused, g_hash_table_unref);
+	craft_rail_line_clear(rail);
 	craft_rolling_stock_table_free(rail->stock);
 	g_rec_mutex_clear(&rail->lock);
 	g_free(rail);
@@ -371,8 +372,8 @@ craft_rail_station_named(
 	return NULL;
 }
 
-static gboolean
-segment_occupied(
+gboolean
+craft_rail_segment_occupied(
 	CraftRailway *rail,
 	guint         seg
 ){
@@ -388,8 +389,8 @@ segment_occupied(
 
 /* ── nodes and pieces ────────────────────────────────────────────────── */
 
-static RailNode *
-node_new(
+RailNode *
+craft_rail_node_new(
 	CraftRailway  *rail,
 	const gdouble *pos,
 	const gdouble *dir
@@ -442,8 +443,8 @@ node_detach(
 }
 
 /* the side of node @n a piece arriving with heading @h hangs on: it lies behind @h */
-static guint8
-arrival_side(
+guint8
+craft_rail_arrival_side(
 	const RailNode *n,
 	const gdouble  *h
 ){
@@ -451,8 +452,8 @@ arrival_side(
 }
 
 /* makes a piece from node a (side sa) to node b (side sb) */
-static RailSegment *
-segment_new(
+RailSegment *
+craft_rail_segment_new(
 	CraftRailway        *rail,
 	const CraftRailGeom *geom,
 	RailNode            *a,
@@ -471,14 +472,15 @@ segment_new(
 	node_attach(a, sa, s->id, 0);
 	node_attach(b, sb, s->id, 1);
 	g_hash_table_insert(rail->segments, GUINT_TO_POINTER(s->id), s);
+	craft_rail_touched(rail, &s->geom);
 	rail->dirty = TRUE;
 	rail->power_dirty = TRUE;
 	rail->signals_dirty = TRUE;
 	return s;
 }
 
-static void
-segment_remove(
+void
+craft_rail_segment_remove(
 	CraftRailway *rail,
 	guint         id
 ){
@@ -497,6 +499,7 @@ segment_remove(
 		if (n->n[0] == 0 && n->n[1] == 0)
 			g_hash_table_remove(rail->nodes, GUINT_TO_POINTER(n->id));
 	}
+	craft_rail_touched(rail, &s->geom);
 	g_hash_table_remove(rail->segments, GUINT_TO_POINTER(id));
 	rail->dirty = TRUE;
 	rail->power_dirty = TRUE;
@@ -577,8 +580,8 @@ bed_keeps(
 
 /* the region whose shard holds block (x, y, z): @hint's, or (on the global
  * tick, the regions resting) whichever owns it; NULL when not loaded */
-static CraftTickRegion *
-cell_region(
+CraftTickRegion *
+craft_rail_cell_region(
 	CraftServer     *self,
 	CraftTickRegion *hint,
 	gint             x,
@@ -661,7 +664,7 @@ plan_bed(
 			/* 1. the clearance above the rails */
 			for (k = 1; k <= clear; k++)
 			{
-				r = cell_region(self, hint, x, yb + k, z);
+				r = craft_rail_cell_region(self, hint, x, yb + k, z);
 				if (r == NULL)
 				{
 					*why = g_strdup_printf("The ground at %d %d %d is not loaded here: lay shorter pieces.", x, yb + k, z);
@@ -689,7 +692,7 @@ plan_bed(
 			}
 
 			/* 2. the bed itself: ballast, unless a trestle or ballast is there */
-			r = cell_region(self, hint, x, yb, z);
+			r = craft_rail_cell_region(self, hint, x, yb, z);
 			if (r == NULL)
 			{
 				*why = g_strdup_printf("The ground at %d %d %d is not loaded here: lay shorter pieces.", x, yb, z);
@@ -722,7 +725,7 @@ plan_bed(
 			{
 				guint16 below;
 
-				r = cell_region(self, hint, x, yb - k, z);
+				r = craft_rail_cell_region(self, hint, x, yb - k, z);
 				if (r == NULL)
 					break;
 				below = lrg_voxel_world_get_voxel(r->world, x, yb - k, z);
@@ -766,7 +769,7 @@ build_bed(
 	for (i = 0; i < plan->len; i++)
 	{
 		BedEdit *b = &g_array_index(plan, BedEdit, i);
-		CraftTickRegion *r = cell_region(self, hint, b->x, b->y, b->z);
+		CraftTickRegion *r = craft_rail_cell_region(self, hint, b->x, b->y, b->z);
 		GArray *edits;
 		CraftBlockEdit e;
 
@@ -1078,18 +1081,18 @@ lay(
 
 	/* 5. the graph */
 	if (a == NULL)
-		a = node_new(rail, p0, h0);
+		a = craft_rail_node_new(rail, p0, h0);
 	if (b == NULL)
-		b = node_new(rail, two ? g2.pb : g1.pb, two ? g2.hb : g1.hb);
+		b = craft_rail_node_new(rail, two ? g2.pb : g1.pb, two ? g2.hb : g1.hb);
 	if (two)
 	{
-		RailNode *j = node_new(rail, junction, hj);
+		RailNode *j = craft_rail_node_new(rail, junction, hj);
 
-		segment_new(rail, &g1, a, sa, j, 0);
-		segment_new(rail, &g2, j, 1, b, want_h1 ? sb : arrival_side(b, g2.hb));
+		craft_rail_segment_new(rail, &g1, a, sa, j, 0);
+		craft_rail_segment_new(rail, &g2, j, 1, b, want_h1 ? sb : craft_rail_arrival_side(b, g2.hb));
 	}
 	else
-		segment_new(rail, &g1, a, sa, b, want_h1 ? sb : arrival_side(b, g1.hb));
+		craft_rail_segment_new(rail, &g1, a, sa, b, want_h1 ? sb : craft_rail_arrival_side(b, g1.hb));
 	if (laid != NULL)
 		*laid = g1.length + (two ? g2.length : 0.0);
 	return b->id;
@@ -1107,8 +1110,8 @@ named(
 }
 
 /* a station's stop: the nearest track to the block */
-static void
-anchor_station(
+void
+craft_rail_anchor_station(
 	CraftRailway *rail,
 	RailStation  *st
 ){
@@ -1160,22 +1163,24 @@ attach_signal(
 		guint8 sa = sg->side[0];
 		guint8 sb = sg->side[1];
 		CraftRailGeom whole = sg->geom;
+		gint64 line = sg->line;
 
-		if (a == NULL || b == NULL || segment_occupied(rail, seg) ||
+		if (a == NULL || b == NULL || craft_rail_segment_occupied(rail, seg) ||
 		    g_hash_table_size(rail->segments) + 2 > RAIL_MAX_SEGMENTS || g_hash_table_size(rail->nodes) + 3 > RAIL_MAX_NODES)
 			return FALSE;
 		craft_rail_geom_at(&whole, s, at, h);
 		if (!craft_rail_geom_make(whole.pa, whole.ha, at, &g1) || !craft_rail_geom_make(at, h, whole.pb, &g2))
 			return FALSE;
-		segment_remove(rail, seg);
+		craft_rail_segment_remove(rail, seg);
 		/* removing may have dropped a or b when it was their only piece */
 		if (craft_rail_node(rail, a->id) == NULL)
-			a = node_new(rail, whole.pa, whole.ha);
+			a = craft_rail_node_new(rail, whole.pa, whole.ha);
 		if (craft_rail_node(rail, b->id) == NULL)
-			b = node_new(rail, whole.pb, whole.hb);
-		n = node_new(rail, at, h);
-		segment_new(rail, &g1, a, sa, n, 0);
-		segment_new(rail, &g2, n, 1, b, sb);
+			b = craft_rail_node_new(rail, whole.pb, whole.hb);
+		n = craft_rail_node_new(rail, at, h);
+		/* both halves of a generated piece stay generated (0.75) */
+		craft_rail_segment_new(rail, &g1, a, sa, n, 0)->line = line;
+		craft_rail_segment_new(rail, &g2, n, 1, b, sb)->line = line;
 	}
 	if (n == NULL)
 		return FALSE;
@@ -1256,7 +1261,7 @@ craft_railway_block_changed(
 		st->pos[2] = z;
 		st->name = g_strdup_printf("Station %d %d", x, z);
 		st->mode = RAIL_STATION_BOTH;
-		anchor_station(rail, st);
+		craft_rail_anchor_station(rail, st);
 		g_hash_table_replace(rail->stations, key_dup(key), st);
 	}
 	if (named(self, new_id, "catenary_mast"))
@@ -1334,7 +1339,7 @@ points_locked(
 	guint8 i;
 
 	for (i = 0; i < n->n[side]; i++)
-		if (segment_occupied(rail, n->ends[side][i].seg))
+		if (craft_rail_segment_occupied(rail, n->ends[side][i].seg))
 			return TRUE;
 	return FALSE;
 }
@@ -2183,6 +2188,7 @@ craft_railway_use_item(
 			gdouble length = 0.0;
 			gboolean taken = FALSE;
 			gboolean busy = FALSE;
+			gboolean ours = FALSE;
 
 			g_rec_mutex_lock(&rail->lock);
 			if (craft_rail_nearest(rail, p, 2.0, &seg, &at, &d))
@@ -2191,22 +2197,26 @@ craft_railway_use_item(
 				gdouble mid[3];
 
 				length = sg->geom.length;
-				busy = segment_occupied(rail, seg);
+				busy = craft_rail_segment_occupied(rail, seg);
 				/* Fix: CWE-639 authorization bypass — the piece may run through claims the aimed
 				 * block is not in: the player must also be allowed to build at its ends and middle */
 				craft_rail_geom_at(&sg->geom, sg->geom.length * 0.5, mid, NULL);
-				if (!busy && craft_claims_check(self, s, c[0], c[1], c[2], CRAFT_CLAIM_ACTION_BUILD) &&
+				/* the world's own lines are everyone's (0.75): and laid for nothing, so not worth items */
+				ours = sg->line != 0;
+				if (!busy && !ours && craft_claims_check(self, s, c[0], c[1], c[2], CRAFT_CLAIM_ACTION_BUILD) &&
 				    craft_claims_check(self, s, (gint)floor(sg->geom.pa[0]), (gint)floor(sg->geom.pa[1]), (gint)floor(sg->geom.pa[2]), CRAFT_CLAIM_ACTION_BUILD) &&
 				    craft_claims_check(self, s, (gint)floor(sg->geom.pb[0]), (gint)floor(sg->geom.pb[1]), (gint)floor(sg->geom.pb[2]), CRAFT_CLAIM_ACTION_BUILD) &&
 				    craft_claims_check(self, s, (gint)floor(mid[0]), (gint)floor(mid[1]), (gint)floor(mid[2]), CRAFT_CLAIM_ACTION_BUILD))
 				{
-					segment_remove(rail, seg);
+					craft_rail_segment_remove(rail, seg);
 					taken = TRUE;
 				}
 			}
 			g_rec_mutex_unlock(&rail->lock);
 			if (busy)
 				craft_rail_tell(s, "A train is on that track.");
+			else if (ours)
+				craft_rail_tell(s, "That track belongs to the line: it stays.");
 			else if (taken)
 			{
 				CraftItemStack back = { craft_item_registry_lookup(self->items, "railway_track"), 0, 0, 0 };
@@ -2301,9 +2311,12 @@ craft_railway_use_item(
 
 /* ── telling the clients ─────────────────────────────────────────────── */
 
+/* the track a client draws: all of it, or (@at given, 0.75) what is within
+ * CRAFT_RAIL_TELL_RANGE of there, so an endless line costs no more than a short one */
 static GVariant *
 railway_variant(
-	CraftRailway *rail
+	CraftRailway *rail,
+	const gdouble *at
 ){
 	GVariantBuilder segs;
 	GVariantBuilder masts;
@@ -2316,6 +2329,8 @@ railway_variant(
 	{
 		RailSegment *sg = v;
 
+		if (at != NULL && !craft_rail_geom_within(&sg->geom, at, CRAFT_RAIL_TELL_RANGE))
+			continue;
 		g_variant_builder_add(&segs, "(udddddddddb)", sg->id, sg->geom.pa[0], sg->geom.pa[1], sg->geom.pa[2],
 		                      sg->geom.ha[0], sg->geom.ha[1], sg->geom.pb[0], sg->geom.pb[1], sg->geom.pb[2], 0.0,
 		                      sg->electrified);
@@ -2357,7 +2372,8 @@ signals_variant(
  * @self: the server
  * @s: a player who just joined (global tick)
  *
- * Tells them the whole network and every signal.
+ * Tells them the network (on an endless line, the part near them) and
+ * every signal.
  */
 void
 craft_railway_session_joined(
@@ -2370,7 +2386,13 @@ craft_railway_session_joined(
 	if (self->railway == NULL)
 		return;
 	g_rec_mutex_lock(&self->railway->lock);
-	track = railway_variant(self->railway);
+	{
+		gboolean near = craft_rail_line_active(self);
+
+		track = railway_variant(self->railway, near ? s->pos : NULL);
+		s->rail_told[0] = s->pos[0];
+		s->rail_told[1] = s->pos[2];
+	}
 	sigs = signals_variant(self->railway);
 	g_rec_mutex_unlock(&self->railway->lock);
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_RAILWAY, track));
@@ -2409,7 +2431,7 @@ block_free(
 		if (sg == NULL || g_hash_table_contains(seen, GUINT_TO_POINTER(seg)))
 			continue;
 		g_hash_table_add(seen, GUINT_TO_POINTER(seg));
-		if (segment_occupied(rail, seg))
+		if (craft_rail_segment_occupied(rail, seg))
 			return FALSE;
 		far = craft_rail_node(rail, sg->node[1 - entered]);
 		if (far == NULL)
@@ -2504,14 +2526,64 @@ city_lines(
 			/* laid already: both ends have track */
 			if ((a != NULL && b != NULL) || g_hash_table_contains(rail->city_refused, &key))
 				continue;
-			if (lay(self, NULL, NULL, p0, (a != NULL) ? a->id : 0, p1, TRUE, &laid, &why) != 0)
-				continue;
+			{
+				guint first = rail->next_seg;
+
+				if (lay(self, NULL, NULL, p0, (a != NULL) ? a->id : 0, p1, TRUE, &laid, &why) != 0)
+				{
+					/* the world's own (0.75), not to be taken up */
+					for (; first < rail->next_seg; first++)
+						if (craft_rail_segment(rail, first) != NULL)
+							craft_rail_segment(rail, first)->line = -1;
+					continue;
+				}
+			}
 			/* ground not loaded: later; anything else: not this run */
 			if (why != NULL && strstr(why, "not loaded") == NULL)
 			{
 				g_message("railway: the city line at z %d could not be laid from x %d: %s", line, k * CITY_PIECE, why);
 				g_hash_table_add(rail->city_refused, key_dup(key));
 			}
+		}
+	}
+}
+
+/*
+ * tell_near:
+ *
+ * On an endless line everyone is told of the track around them alone: when
+ * they have come CRAFT_RAIL_TELL_STEP blocks since the last time, or when
+ * track changed near them (@changed; with nothing noted as touched, the
+ * overhead lines did: everyone's).
+ */
+static void
+tell_near(
+	CraftServer  *self,
+	CraftRailway *rail,
+	gboolean      changed
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+		gboolean tell = fabs(s->pos[0] - s->rail_told[0]) > CRAFT_RAIL_TELL_STEP || fabs(s->pos[2] - s->rail_told[1]) > CRAFT_RAIL_TELL_STEP;
+		guint i;
+
+		if (changed && (rail->touched == NULL || rail->touched->len == 0))
+			tell = TRUE;
+		for (i = 0; !tell && changed && i < rail->touched->len; i++)
+			tell = craft_rail_geom_within(&g_array_index(rail->touched, CraftRailGeom, i), s->pos, CRAFT_RAIL_TELL_RANGE);
+		if (!tell)
+			continue;
+		s->rail_told[0] = s->pos[0];
+		s->rail_told[1] = s->pos[2];
+		{
+			g_autoptr(GVariant) near = railway_variant(rail, s->pos);
+
+			craft_session_send(s, craft_packet_new(CRAFT_PACKET_RAILWAY, near));
 		}
 	}
 }
@@ -2534,6 +2606,7 @@ craft_railway_global_tick(
 	gpointer v;
 	GHashTableIter mi;
 	gpointer mv;
+	gboolean changed = FALSE;
 
 	if (rail == NULL)
 		return;
@@ -2541,6 +2614,8 @@ craft_railway_global_tick(
 	rail->ticks++;
 	/* a city world's railways are laid where players go (0.56) */
 	city_lines(self);
+	/* an endless line's, near players and trains (0.75) */
+	craft_rail_line_tick(self, rail);
 	if (rail->power_dirty)
 		feed_segments(rail);
 	/* the masts ask for what their trains draw this tick */
@@ -2556,8 +2631,14 @@ craft_railway_global_tick(
 	if (rail->dirty)
 	{
 		rail->dirty = FALSE;
-		track = railway_variant(rail);
+		if (!craft_rail_line_active(self))
+			track = railway_variant(rail, NULL);
+		changed = TRUE;
 	}
+	if (craft_rail_line_active(self))
+		tell_near(self, rail, changed);
+	if (changed && rail->touched != NULL)
+		g_array_set_size(rail->touched, 0);
 	g_rec_mutex_unlock(&rail->lock);
 	if (track == NULL && sigs == NULL)
 		return;
@@ -2662,9 +2743,12 @@ craft_railway_save(
 	{
 		RailSegment *sg = g_hash_table_lookup(rail->segments, keys->pdata[i]);
 
-		/* id, the nodes and sides it hangs on; the geometry is rebuilt from them */
-		g_string_append_printf(out, "  - [%u, %u, %u, %u, %u]\n", sg->id, sg->node[0], sg->side[0], sg->node[1], sg->side[1]);
+		/* id, the nodes and sides it hangs on (the geometry is rebuilt from
+		 * them), and (0.75) which piece of the world's own line it is, 0: none */
+		g_string_append_printf(out, "  - [%u, %u, %u, %u, %u, %" G_GINT64_FORMAT "]\n", sg->id, sg->node[0], sg->side[0], sg->node[1], sg->side[1],
+		                       sg->line);
 	}
+	craft_rail_line_save(rail, out);
 	g_string_append(out, "stations:\n");
 	g_hash_table_iter_init(&iter, rail->stations);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
@@ -2839,7 +2923,7 @@ craft_railway_load(
 	list = yaml_mapping_get_sequence_member(top, "segments");
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && g_hash_table_size(rail->segments) < RAIL_MAX_SEGMENTS; i++)
 	{
-		gdouble r[5];
+		gdouble r[6];
 		RailNode *a;
 		RailNode *b;
 		CraftRailGeom g;
@@ -2864,11 +2948,16 @@ craft_railway_load(
 		sg->node[1] = b->id;
 		sg->side[0] = (guint8)r[2];
 		sg->side[1] = (guint8)r[4];
+		/* (0.75; a file edited by hand may leave it out) */
+		if (row(yaml_sequence_get_element(list, i), r, 6) && floor(r[5]) == r[5] && fabs(r[5]) < 9007199254740992.0)
+			sg->line = (gint64)r[5];
 		node_attach(a, sg->side[0], sg->id, 0);
 		node_attach(b, sg->side[1], sg->id, 1);
 		g_hash_table_insert(rail->segments, GUINT_TO_POINTER(sg->id), sg);
 		rail->next_seg = MAX(rail->next_seg, sg->id + 1);
 	}
+
+	craft_rail_line_load(rail, yaml_mapping_get_sequence_member(top, "opened"));
 
 	/* 3. stations */
 	list = yaml_mapping_get_sequence_member(top, "stations");
@@ -2891,7 +2980,7 @@ craft_railway_load(
 		st->name = g_strdup(name);
 		st->mode = (g_strcmp0(mode, "load") == 0) ? RAIL_STATION_LOAD : (g_strcmp0(mode, "unload") == 0) ? RAIL_STATION_UNLOAD
 		           : (g_strcmp0(mode, "none") == 0) ? RAIL_STATION_NONE : RAIL_STATION_BOTH;
-		anchor_station(rail, st);
+		craft_rail_anchor_station(rail, st);
 		g_hash_table_replace(rail->stations, key_dup(st->key), st);
 	}
 
@@ -3144,6 +3233,12 @@ craft_railway_command(
 			    g_hash_table_size(rail->segments), total, points, g_hash_table_size(rail->stations),
 			    g_hash_table_size(rail->signals), g_hash_table_size(rail->masts), g_hash_table_size(rail->trains));
 		}
+		else if (g_strcmp0(sub, "blocked") == 0)
+		{
+			g_autofree gchar *text = craft_rail_line_blocked(self, rail, (from != NULL) ? from->pos : NULL);
+
+			say(self, from, "track: %s", text);
+		}
 		else if (g_strcmp0(sub, "lay") == 0 && op && argc == 7)
 		{
 			gdouble p0[3];
@@ -3170,11 +3265,13 @@ craft_railway_command(
 
 			if (craft_rail_segment(rail, (guint)id) == NULL)
 				say(self, from, "track: no piece %s", argv[1]);
-			else if (segment_occupied(rail, (guint)id))
+			else if (craft_rail_segment_occupied(rail, (guint)id))
 				say(self, from, "track: a train is on it");
+			else if (craft_rail_segment(rail, (guint)id)->line > 0)
+				say(self, from, "track: that piece belongs to the line: it would only be laid again");
 			else
 			{
-				segment_remove(rail, (guint)id);
+				craft_rail_segment_remove(rail, (guint)id);
 				say(self, from, "track: removed");
 			}
 		}
@@ -3187,7 +3284,7 @@ craft_railway_command(
 			say(self, from, "track: %s", why);
 		}
 		else
-			say(self, from, "track: info%s", op ? ", lay X1 Y1 Z1 X2 Y2 Z2, remove ID, points X Y Z 0|1" : "");
+			say(self, from, "track: info, blocked%s", op ? ", lay X1 Y1 Z1 X2 Y2 Z2, remove ID, points X Y Z 0|1" : "");
 	}
 	else if (g_strcmp0(cmd, "station") == 0)
 	{

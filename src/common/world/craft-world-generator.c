@@ -20,7 +20,7 @@
  */
 
 #include "librecraft.h"
-#include "craft-overworld-private.h"
+#include "craft-overworld-city-private.h"
 
 #include <math.h>
 #include <string.h>
@@ -170,6 +170,10 @@ craft_world_generator_pool(
 	g_return_val_if_fail(r != NULL, FALSE);
 	seed = lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self));
 	if (!self->pools || self->tar_sand == 0 || !craft_oil_reservoir_pool(seed, r, &rad))
+		return FALSE;
+	/* a railway without end, its stops and its towns come first (0.75) */
+	if (craft_world_generator_has_mainline(self) &&
+	    craft_overworld_city_claims(self->overworld, r->center[0], r->center[2], rad + 1 + CRAFT_OIL_POOL_RING))
 		return FALSE;
 	level = craft_world_generator_surface_height(self, r->center[0], r->center[2]);
 	if (level <= craft_world_generator_get_sea_level(self))
@@ -361,6 +365,9 @@ place_oil(
 
 	/* overworld2 (0.46): a pool (drawn above) takes the seep's place */
 	if (craft_world_generator_pool(self, &r, NULL))
+		return;
+	/* nor on the endless line (0.75) */
+	if (craft_world_generator_has_mainline(self) && craft_overworld_city_claims(self->overworld, r.center[0], r.center[2], 0))
 		return;
 	/* the seep: the surface block over the centre turns to tar */
 	if (r.seep && self->oil_seep != 0 && r.center[0] >= x0 && r.center[0] < x0 + CRAFT_CHUNK_SIZE &&
@@ -578,8 +585,8 @@ craft_world_generator_new(
 		 * that are not squares.  Every kind keeps its own recipe, so a world's
 		 * terrain never changes under it (tests/test-golden.c) */
 		gboolean two = craft_world_generator_kind_has_pools(kind);
-		gboolean three = strcmp(kind, "overworld3") == 0 || strcmp(kind, "city2") == 0;
-		gboolean city_kind = strcmp(kind, "city") == 0 || strcmp(kind, "city2") == 0;
+		gboolean three = strcmp(kind, "overworld3") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "mainline") == 0;
+		gboolean city_kind = strcmp(kind, "city") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "mainline") == 0;
 
 		/* overworld2 (0.46): its own recipe (grass by climate) and oil pools */
 		self->pools = two;
@@ -594,6 +601,17 @@ craft_world_generator_new(
 
 			if (city == NULL)
 				return NULL;
+			/* mainline (0.75): city2 with a railway that never ends */
+			if (strcmp(kind, "mainline") == 0)
+			{
+				g_autofree gchar *line_path = g_build_filename(craft_get_data_dir(), "worldgen", "mainline.yaml", NULL);
+
+				if (!craft_overworld_line_load(city, line_path, error))
+				{
+					craft_overworld_city_free(city);
+					return NULL;
+				}
+			}
 			craft_overworld_set_city(self->overworld, city);
 		}
 	}
@@ -612,7 +630,7 @@ craft_world_generator_new(
 	}
 	else if (strcmp(kind, "void") != 0)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld3, city2, overworld2, city, overworld, classic, flat or void)", kind);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld3, city2, mainline, overworld2, city, overworld, classic, flat or void)", kind);
 		return NULL;
 	}
 	lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self), seed);
@@ -732,7 +750,7 @@ gboolean
 craft_world_generator_kind_has_pools(
 	const gchar *kind
 ){
-	static const gchar *const kinds[] = { "overworld2", "overworld3", "city", "city2", NULL };
+	static const gchar *const kinds[] = { "overworld2", "overworld3", "city", "city2", "mainline", NULL };
 
 	return kind != NULL && g_strv_contains(kinds, kind);
 }
@@ -1063,4 +1081,159 @@ craft_world_seed_from_string(
 		h *= 16777619u;
 	}
 	return h;
+}
+
+/* ── the endless line (0.75) ─────────────────────────────────────────── */
+
+/**
+ * craft_world_generator_has_mainline:
+ * @self: a generator
+ *
+ * Returns: whether its world has an endless railway (the `mainline` kind)
+ */
+gboolean
+craft_world_generator_has_mainline(
+	CraftWorldGenerator *self
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	return self->overworld != NULL && self->overworld->city != NULL && self->overworld->city->line != NULL;
+}
+
+/**
+ * craft_world_generator_line_pieces:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ * @reach: how far around, in blocks
+ *
+ * The endless line's track near a place, sidings and spurs included: the
+ * line's own pieces come before those that leave it.
+ *
+ * Returns: (transfer full) (element-type CraftLinePiece): the pieces with
+ *   an end within @reach (none in worlds of other kinds)
+ */
+GArray *
+craft_world_generator_line_pieces(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 reach
+){
+	g_autoptr(GArray) all = g_array_new(FALSE, FALSE, sizeof(CraftLinePiece));
+	GArray *out = g_array_new(FALSE, FALSE, sizeof(CraftLinePiece));
+	gint ci;
+	gint cj;
+	gint C;
+	gint rows;
+	guint i;
+	guint pass;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), out);
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return out;
+	C = self->overworld->city->cell;
+	rows = craft_overworld_line_rows(self->overworld->city);
+	/* a cell's pieces reach into the next one east; a turn belongs to an end
+	 * cell of the row north of it */
+	for (cj = city_round_div(z - reach, C); cj <= city_round_div(z + reach, C); cj++)
+		for (ci = city_round_div(x - reach, C) - 1; ci <= city_round_div(x + reach, C); ci++)
+			craft_overworld_line_pieces(self->overworld, ci, cj, all);
+	craft_overworld_line_turns(self->overworld, x, z, reach, rows, all);
+	for (pass = 0; pass < 2; pass++)
+		for (i = 0; i < all->len; i++)
+		{
+			const CraftLinePiece *p = &g_array_index(all, CraftLinePiece, i);
+
+			if (p->side != (pass == 1))
+				continue;
+			if (MIN(fabs(p->geom.pa[0] - x), fabs(p->geom.pb[0] - x)) > reach || MIN(fabs(p->geom.pa[2] - z), fabs(p->geom.pb[2] - z)) > reach)
+				continue;
+			g_array_append_val(out, *p);
+		}
+	return out;
+}
+
+/**
+ * craft_world_generator_line_stop:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ * @offset: which: 0 the one of this stretch, 1 the next one east, -1 the
+ *   one before, …
+ * @out: (out caller-allocates): the stop
+ *
+ * Returns: %FALSE when there is none there
+ */
+gboolean
+craft_world_generator_line_stop(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 offset,
+	CraftLineStop       *out
+){
+	gint C;
+	gint rows;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self) && out != NULL, FALSE);
+	memset(out, 0, sizeof *out);
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	C = self->overworld->city->cell;
+	rows = craft_overworld_line_rows(self->overworld->city);
+	return craft_overworld_line_stop(self->overworld, city_round_div(x, C) + offset, city_round_div(z, C * rows) * rows, out);
+}
+
+/**
+ * craft_world_generator_line_distance:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ *
+ * Returns: how far the endless line is, within its own row of cells;
+ *   %G_MAXDOUBLE when there is none
+ */
+gdouble
+craft_world_generator_line_distance(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), G_MAXDOUBLE);
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return G_MAXDOUBLE;
+	return craft_overworld_line_distance(self->overworld, x, z);
+}
+
+/**
+ * craft_world_generator_zone_at:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ * @loot: (out) (optional): how rich, 1 is ordinary
+ * @danger: (out) (optional): how dangerous, 1 is ordinary
+ *
+ * Returns: the zone of the endless line there, from 0 near the start
+ */
+guint
+craft_world_generator_zone_at(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gdouble             *loot,
+	gdouble             *danger
+){
+	guint zone = 0;
+	gdouble l = 1.0;
+	gdouble d = 1.0;
+
+	(void)z;
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
+	if (craft_world_generator_has_mainline(self) && craft_dimension_at(x) == CRAFT_DIMENSION_OVERWORLD)
+		craft_overworld_line_zone_values(self->overworld, city_round_div(x, self->overworld->city->cell), &zone, &l, &d);
+	if (loot != NULL)
+		*loot = l;
+	if (danger != NULL)
+		*danger = d;
+	return zone;
 }

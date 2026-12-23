@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.74.0
+#+version: 0.75.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -278,7 +278,7 @@ The world a dedicated server plays, and defaults for new worlds. Height limits a
 - =server.world.seed= (string, default =""=) :: Seed for a new world: a number, or any text (hashed). Empty picks a random seed.
 - =server.world.daylight_cycle= (boolean, default =true=) :: The time of day moves on (a day is 20 minutes). Off holds it where it is, for building or screenshots; /time set still changes it.
 - =server.world.mode= (string, default =survival=) :: World mode for a new world (0.54): survival, or any mode in data/modes/ or a mod's modes/ (zombie-survival, haul-or-nothing, ...). A mode is a world-wide ruleset: its generator, the inventory players carry, what death does, thirst and warmth, what spawns, how players hold ground. A world keeps the mode it was made with. See docs/gameplay/modes.org.
-- =server.world.generator= (choice: mode|overworld3|city2|overworld2|city|overworld|classic|default|flat|void, default =mode=) :: Terrain generator for a new world: mode (0.54: the world mode's own; survival's is overworld3), overworld3 (0.67: grass by climate, open oil pools and biomes that blend into each other), city2 (0.67: overworld3's land with cities, towns, villages, farms, highways and railways; data/worldgen/city2.yaml), overworld2 and city (the same two before 0.67, with hard biome edges and square towns), overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
+- =server.world.generator= (choice: mode|overworld3|city2|mainline|overworld2|city|overworld|classic|default|flat|void, default =mode=) :: Terrain generator for a new world: mode (0.54: the world mode's own; survival's is overworld3), overworld3 (0.67: grass by climate, open oil pools and biomes that blend into each other), city2 (0.67: overworld3's land with cities, towns, villages, farms, highways and railways; data/worldgen/city2.yaml), mainline (0.75: city2's land with railways that never end through its towns, and stops along them; data/worldgen/mainline.yaml), overworld2 and city (the same two before 0.67, with hard biome edges and square towns), overworld (biomes of many sizes, rivers, vast caves, structures), classic (the terrain before 0.15; `default` is its old name), flat or void. A world keeps the generator it was made with.
 - =server.world.min_y= (integer, -8192 to 0, default =-256=) :: Lowest block of a new world. Rounded down to a multiple of 32 (one chunk).
 - =server.world.max_y= (integer, 31 to 8191, default =511=) :: Highest block of a new world. Rounded up to one below a multiple of 32.
 - =server.world.sea_level= (integer, -8192 to 8191, default =64=) :: Water surface height for the classic generator (the overworld's is in data/worldgen/overworld.yaml).

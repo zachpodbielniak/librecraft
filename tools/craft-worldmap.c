@@ -20,6 +20,7 @@ static gchar   *opt_seed = NULL;
 static gchar   *opt_kind = NULL;
 static gboolean opt_pools = FALSE;
 static gboolean opt_find = FALSE;
+static gboolean opt_stops = FALSE;
 static gint     opt_size = 384;
 static gint     opt_scale = 16;
 static gint     opt_x = 0;
@@ -29,8 +30,9 @@ static gboolean opt_license = FALSE;
 
 static const GOptionEntry entries[] = {
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (a number or any text; default librecraft)", "SEED" },
-	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld3 (default), city2, or an older kind (overworld2, city, overworld)", "KIND" },
-	{ "find", 'f', 0, G_OPTION_ARG_NONE, &opt_find, "(city2, city) List the first place of every kind of building and street in the mapped area and exit", NULL },
+	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld3 (default), city2, mainline, or an older kind (overworld2, city, overworld)", "KIND" },
+	{ "find", 'f', 0, G_OPTION_ARG_NONE, &opt_find, "(city2, mainline, city) List the first place of every kind of building and street in the mapped area and exit", NULL },
+	{ "stops", 0, 0, G_OPTION_ARG_NONE, &opt_stops, "(mainline) List the endless line's stops across the mapped area and exit", NULL },
 	{ "pools", 0, 0, G_OPTION_ARG_NONE, &opt_pools, "List the open oil pools in the mapped area and exit", NULL },
 	{ "size", 'n', 0, G_OPTION_ARG_INT, &opt_size, "Image width and height in pixels (default 384)", "PX" },
 	{ "scale", 'k', 0, G_OPTION_ARG_INT, &opt_scale, "Blocks per pixel (default 16)", "BLOCKS" },
@@ -58,6 +60,31 @@ static const BiomeColor colors[] = {
 	{ "beach", { 240, 225, 160 } },        { "frozen_river", { 160, 200, 240 } }, { "river", { 60, 120, 230 } },
 	{ "peaks", { 150, 150, 155 } },
 };
+
+/* a filled square of @r pixels around (@px, @pz), as far as it is on the picture */
+static void
+dot(
+	guint8 *pixels,
+	gint    px,
+	gint    pz,
+	gint    r,
+	guint8  red,
+	guint8  green,
+	guint8  blue
+){
+	gint x;
+	gint z;
+
+	for (z = MAX(0, pz - r); z <= MIN(opt_size - 1, pz + r); z++)
+		for (x = MAX(0, px - r); x <= MIN(opt_size - 1, px + r); x++)
+		{
+			guint8 *p = &pixels[((gsize)z * (gsize)opt_size + (gsize)x) * 3];
+
+			p[0] = red;
+			p[1] = green;
+			p[2] = blue;
+		}
+}
 
 /* --find (0.69, city2): what is dug under (@x, @z), the first of each kind;
  * the height given is where one stands */
@@ -147,7 +174,9 @@ main(
 	                                 "  craft-worldmap --seed 42 --size 512 --scale 32 -x 4000 -z -2000\n"
 	                                 "  craft-worldmap --seed librecraft --pools     # where the oil pools are\n"
 	                                 "  craft-worldmap --kind city2 --scale 2 -o town.ppm   # a town's streets and lots\n"
-	                                 "  craft-worldmap --kind city2 --find --scale 4         # where each building is\n\n"
+	                                 "  craft-worldmap --kind city2 --find --scale 4         # where each building is\n"
+	                                 "  craft-worldmap --kind mainline --size 1024 --scale 16    # the endless line and its stops\n"
+	                                 "  craft-worldmap --kind mainline --stops --size 1024 --scale 64\n\n"
 	                                 "License: AGPL-3.0-or-later (see --license)");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
 	{
@@ -209,6 +238,24 @@ main(
 		return 0;
 	}
 
+	/* --stops (0.75, mainline): the line's stops in the area's middle row, west to east */
+	if (opt_stops)
+	{
+		gint half = opt_size * opt_scale / 2;
+		gint i;
+		CraftLineStop stop;
+
+		if (!craft_world_generator_has_mainline(gen))
+		{
+			g_printerr("craft-worldmap: --stops needs --kind mainline\n");
+			return 2;
+		}
+		for (i = -half / 1024; i <= half / 1024; i++)
+			if (craft_world_generator_line_stop(gen, opt_x, opt_z, i, &stop))
+				g_print("%-18s %8d %4d %6d  zone %u%s  %s\n", stop.site, stop.x, stop.y, stop.z, stop.zone, stop.hidden ? " hidden" : "", stop.name);
+		return 0;
+	}
+
 	/* --find (0.56, city): the first place of every kind, for screenshots and testing */
 	if (opt_find)
 	{
@@ -223,7 +270,7 @@ main(
 
 				if (what == NULL)
 				{
-					g_printerr("craft-worldmap: --find needs --kind city2 or city\n");
+					g_printerr("craft-worldmap: --find needs --kind city2, mainline or city\n");
 					return 2;
 				}
 				find_under(gen, seen, x, z);
@@ -289,6 +336,41 @@ main(
 			if (x == 0 && z == 0)
 				p[0] = 255, p[1] = 0, p[2] = 0;
 		}
+
+	/* the endless line and its stops over it, wide enough to see at any scale (0.75) */
+	if (craft_world_generator_has_mainline(gen))
+	{
+		gint half = opt_size * opt_scale / 2;
+		gint cx;
+		gint cz;
+
+		for (cz = opt_z - half; cz <= opt_z + half + 1024; cz += 1024)
+			for (cx = opt_x - half; cx <= opt_x + half + 1024; cx += 1024)
+			{
+				g_autoptr(GArray) line = craft_world_generator_line_pieces(gen, cx, cz, 640);
+				CraftLineStop stop;
+				guint i;
+
+				for (i = 0; i < line->len; i++)
+				{
+					const CraftLinePiece *piece = &g_array_index(line, CraftLinePiece, i);
+					gdouble run;
+
+					for (run = 0.0; run < piece->geom.length; run += opt_scale * 0.5)
+					{
+						gdouble pos[3];
+						gdouble head[2];
+
+						craft_rail_geom_at(&piece->geom, run, pos, head);
+						dot(pixels, (gint)floor((pos[0] - opt_x) / opt_scale) + opt_size / 2, (gint)floor((pos[2] - opt_z) / opt_scale) + opt_size / 2,
+						    0, 200, (guint8)(piece->side ? 150 : 30), 20);
+					}
+				}
+				if (craft_world_generator_line_stop(gen, cx, cz, 0, &stop))
+					dot(pixels, (stop.x - opt_x) / opt_scale + opt_size / 2, (stop.z - opt_z) / opt_scale + opt_size / 2, MAX(2, 24 / opt_scale),
+					    (guint8)(stop.hidden ? 255 : 250), (guint8)(stop.hidden ? 40 : 250), (guint8)(stop.hidden ? 220 : 250));
+			}
+	}
 
 	out = fopen(opt_output != NULL ? opt_output : "map.ppm", "wb");
 	if (out == NULL)

@@ -1784,6 +1784,37 @@ test_real_v38_world_cars(void)
 	rm_rf(root);
 }
 
+/* format 39 (0.74) → 40: track with five numbers a piece is kept, and written back with six */
+static void
+test_real_v39_world_track(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v39t", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *rpath = g_build_filename(world, "railways.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *rtext = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 39\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-23T00:00:00Z\"\nversion: \"0.74.0\"\n");
+	write_file(world, "railways.yaml",
+	           "nodes:\n  - [1, 0.5, 65.0, 0.5, 1.0, 0.0, 0, 0]\n  - [2, 40.5, 65.0, 0.5, 1.0, 0.0, 0, 0]\n"
+	           "segments:\n  - [5, 1, 1, 2, 0]\nstations: []\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(rpath, &rtext, NULL, NULL));
+	g_assert_nonnull(strstr(rtext, "- [5, 1, 1, 2, 0, 0]"));
+	g_assert_nonnull(strstr(rtext, "opened:"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2193,7 +2224,7 @@ test_real_v24_world_railways(void)
 	g_assert_true(open_once(world2, &error));
 	g_assert_no_error(error);
 	g_assert_true(g_file_get_contents(rail2, &text, NULL, NULL));
-	g_assert_nonnull(strstr(text, "  - [1, 1, 1, 2, 0]"));
+	g_assert_nonnull(strstr(text, "  - [1, 1, 1, 2, 0, 0]"));
 	g_assert_null(strstr(text, "  - [2, 1, 1, 77, 0]"));
 	g_assert_null(strstr(text, "99999999"));
 	g_assert_nonnull(strstr(text, "\"Docks\""));
@@ -2364,6 +2395,7 @@ main(
 	g_test_add_func("/upgrade/real-v36-world-parties", test_real_v36_world_parties);
 	g_test_add_func("/upgrade/real-v37-world-air", test_real_v37_world_air);
 	g_test_add_func("/upgrade/real-v38-world-cars", test_real_v38_world_cars);
+	g_test_add_func("/upgrade/real-v39-world-track", test_real_v39_world_track);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);
 	g_test_add_func("/upgrade/real-v33-world-contracts", test_real_v33_world_contracts);

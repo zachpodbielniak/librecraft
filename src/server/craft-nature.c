@@ -162,21 +162,14 @@ craft_nature_init(
 	return TRUE;
 }
 
-/**
- * craft_nature_fill_loot: (skip)
- * @self: the server
- * @inv: the chest's inventory
- * @table: a table name
- * @seed: makes the result reproducible
- *
- * Fills random slots of @inv from a loot table.
- */
-void
-craft_nature_fill_loot(
+/* fills random slots of @inv from a loot table, @rich times as many as it says */
+static void
+fill_loot(
 	CraftServer    *self,
 	CraftInventory *inv,
 	const gchar    *table,
-	guint32         seed
+	guint32         seed,
+	gdouble         rich
 ){
 	LootTable *t = (table != NULL) ? g_hash_table_lookup(self->loot, table) : NULL;
 	g_autoptr(GRand) rand = g_rand_new_with_seed(seed);
@@ -187,6 +180,15 @@ craft_nature_fill_loot(
 	if (t == NULL || t->total == 0 || size == 0)
 		return;
 	rolls = (guint)g_rand_int_range(rand, (gint32)t->rolls_min, (gint32)t->rolls_max + 1);
+	/* further along an endless line there is more to find (0.75) */
+	if (rich > 0.0 && rich != 1.0)
+	{
+		gdouble more = MIN(rolls * rich, 256.0);
+
+		rolls = (guint)floor(more);
+		if (g_rand_double(rand) < more - floor(more))
+			rolls++;
+	}
 	for (r = 0; r < rolls; r++)
 	{
 		guint pick = (guint)g_rand_int_range(rand, 0, (gint32)t->total);
@@ -224,6 +226,43 @@ craft_nature_fill_loot(
 	}
 }
 
+/**
+ * craft_nature_fill_loot: (skip)
+ * @self: the server
+ * @inv: the chest's inventory
+ * @table: a table name
+ * @seed: makes the result reproducible
+ *
+ * Fills random slots of @inv from a loot table.
+ */
+void
+craft_nature_fill_loot(
+	CraftServer    *self,
+	CraftInventory *inv,
+	const gchar    *table,
+	guint32         seed
+){
+	fill_loot(self, inv, table, seed, 1.0);
+}
+
+/* the same for a container the generator put at (@x, @y, @z): by its table's
+ * number, and richer where the place is (0.75) */
+static void
+fill_found(
+	CraftServer    *self,
+	CraftInventory *inv,
+	guint           table,
+	gint            x,
+	gint            y,
+	gint            z
+){
+	gdouble rich = 1.0;
+
+	if (self->generator != NULL)
+		craft_world_generator_zone_at(self->generator, x, z, &rich, NULL);
+	fill_loot(self, inv, (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
+	          (guint32)craft_block_key(x, y, z) ^ self->level->seed, rich);
+}
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
 static guint16
@@ -452,8 +491,7 @@ craft_nature_dig(
 		guint i;
 		guint table = state & 0xffu;
 
-		craft_nature_fill_loot(self, inv, (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
-		                       (guint32)craft_block_key(x, y, z) ^ self->level->seed);
+		fill_found(self, inv, table, x, y, z);
 		for (i = 0; i < craft_inventory_get_size(inv); i++)
 		{
 			const CraftItemStack *st = craft_inventory_get(inv, i);
@@ -469,8 +507,7 @@ craft_nature_dig(
 		guint i;
 		guint table = state & 0xffu;
 
-		craft_nature_fill_loot(self, inv, (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
-		                       (guint32)craft_block_key(x, y, z) ^ self->level->seed);
+		fill_found(self, inv, table, x, y, z);
 		for (i = 0; i < craft_inventory_get_size(inv); i++)
 		{
 			const CraftItemStack *st = craft_inventory_get(inv, i);
@@ -804,9 +841,7 @@ craft_nature_use_block(
 		set_block(self, region, x, y, z, self->nature.chest, (guint16)(state & ~0xffu));
 		be = craft_region_ensure_block_entity(self, region, x, y, z);
 		if (be != NULL && craft_block_entity_get_inventory(be) != NULL)
-			craft_nature_fill_loot(self, craft_block_entity_get_inventory(be),
-			                       (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
-			                       (guint32)craft_block_key(x, y, z) ^ self->level->seed);
+			fill_found(self, craft_block_entity_get_inventory(be), table, x, y, z);
 		return FALSE;
 	}
 
@@ -832,9 +867,7 @@ craft_nature_use_block(
 		set_block(self, region, x, y, z, id, (guint16)(state & ~0xffu));
 		be = craft_region_ensure_block_entity(self, region, x, y, z);
 		if (be != NULL && craft_block_entity_get_inventory(be) != NULL)
-			craft_nature_fill_loot(self, craft_block_entity_get_inventory(be),
-			                       (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
-			                       (guint32)craft_block_key(x, y, z) ^ self->level->seed);
+			fill_found(self, craft_block_entity_get_inventory(be), table, x, y, z);
 		return FALSE;
 	}
 

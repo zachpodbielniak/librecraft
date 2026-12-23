@@ -176,6 +176,7 @@ struct _CraftSession
 	guint             sick_seconds;
 	gboolean          track_started; /* a track layer was used once (0.48): */
 	gdouble           track_from[3]; /* where the track begins */
+	gdouble       rail_told[2];  /* (0.75) where they were when last told of the track around them (an endless line) */
 	guint             track_node;    /* the track end it carries on from (0: a fresh start) */
 	guint             train;         /* the train ridden (0.48, craft-train.c), 0: none */
 	guint             train_car;     /* its car */

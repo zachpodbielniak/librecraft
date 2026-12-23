@@ -1,0 +1,767 @@
+# The endless line (0.75; docs/world/mainline.org).
+#
+# The `mainline` kind is city2's world (data/worldgen/city2.yaml) with a
+# railway that never ends: it runs east and west through every settlement
+# of its row, turns round at the world's edges and comes back as the next
+# row's line.  Everything is a pure function of the seed: changing this
+# file moves things in new worlds, and in ground not yet made of old ones.
+rows: 4          # a line on every fourth row of cells (4096 blocks apart)
+length: 960      # cells each way before it turns (983 040 blocks)
+rise: 14         # blocks it may climb from one cell to the next (at most 1 in 36)
+
+# What the line's cells are.  The rest of them get a site from the list
+# below; settlements get `station`.
+classes: { village: 0.17, town: 0.14, metro: 0.07 }
+
+# The site of the first cell east of the start: an easy find.
+first: overgrown_siding
+
+# Zones, by cells from the start (a cell is 1024 blocks): how rich the
+# loot is and how dangerous the place.  Each site says in which it stands.
+zones:
+  - { from: 0,  loot: 1.0, danger: 0.6 }
+  - { from: 3,  loot: 1.1, danger: 0.9 }
+  - { from: 8,  loot: 1.3, danger: 1.2 }
+  - { from: 16, loot: 1.6, danger: 1.6 }
+  - { from: 32, loot: 2.0, danger: 2.0 }
+  - { from: 64, loot: 2.5, danger: 2.6 }
+
+# Sites.  Keys:
+#   name, label    what it is; the label ends the stop's name
+#   weight, zones  how often, and from which zone to which
+#   station        the site of settlements
+#   sea            may stand on made ground where the line crosses water
+#   hidden         a car or an engine is hidden here
+#   area           [x0, z0, x1, z1]: its level ground.  x runs east along
+#                  the line from its middle, z south away from it (the
+#                  line is z 0), y up from the ground (the ballast is y 0,
+#                  the first thing standing on it y 1)
+#   gap            [x0, x1]: the line itself is blocked there
+#   tracks         sidings and spurs: `from` and `to` along the line, `at`
+#                  blocks beside it, `join` both, west or east (at a
+#                  multiple of 64), `gap` where something is in its way
+#   stock          where hidden rolling stock stands
+#   board          the station block's place
+#   draw, after    drawing steps, in order: before and after the beds are
+#                  made.  ground, fill, room, building, scatter, put, door,
+#                  mound, pile and car: see docs/world/mainline.org
+sites:
+  # ── in settlements ─────────────────────────────────────────────────────
+  - name: station
+    label: Station
+    station: true
+    area: [-60, -10, 60, 13]
+    board: [0, 2, -4]
+    tracks:
+      - { from: -128, to: 128, at: 8 }
+    draw:
+      - { ground: [-60, -10, 60, 13], block: gravel }
+      - { fill: [-44, 1, -7, 44, 1, -4], block: station_platform }
+      - { put: [-36, 2, -7], block: lamp_post, step: [18, 0, 0], n: 5 }
+      - { put: [-28, 2, -7], block: bench, face: south, step: [14, 0, 0], n: 5 }
+      - { room: [-12, 1, -10, 12, 5, -8], block: bricks, floor: station_platform, roof: roof_shingles }
+      - { fill: [-10, 3, -8, -6, 3, -8], block: glass }
+      - { fill: [6, 3, -8, 10, 3, -8], block: glass }
+      - { fill: [-1, 2, -8, 1, 3, -8], block: air }
+      - { fill: [-14, 5, -7, 14, 5, -4], block: roof_shingles }
+      - { put: [-10, 2, -9], block: office_desk, face: south, loot: office }
+      - { put: [9, 2, -9], block: locker, face: south, loot: office, n: 2, step: [1, 0, 0] }
+      - { put: [50, 1, -7], block: water_tower }
+      - { put: [50, 2, -7], block: water_tower, step: [0, 1, 0], n: 2 }
+      - { put: [-50, 1, -7], block: pallet, loot: warehouse, step: [2, 0, 0], n: 3 }
+      - { put: [-124, 1, -4], block: points_lever, face: south }
+      - { put: [124, 1, -4], block: points_lever, face: south }
+
+  # ── places to stop ─────────────────────────────────────────────────────
+  - name: fuel_depot
+    label: Fuel Depot
+    weight: 1.6
+    zones: [0, 15]
+    sea: true
+    area: [-80, -8, 80, 62]
+    board: [0, 2, -4]
+    tracks:
+      - { from: -128, to: 128, at: 8 }
+    draw:
+      - { ground: [-70, -8, 70, 60], block: gravel }
+      - { ground: [-62, 18, 62, 56], block: cracked_asphalt }
+      - { fill: [-20, 1, -7, 20, 1, -4], block: station_platform }
+      - { put: [-24, 1, 13], block: fuel_pump, face: north, loot: gas_station, step: [16, 0, 0], n: 4 }
+      - { fill: [-56, 1, 24, -46, 9, 34], block: steel_block }
+      - { fill: [-55, 1, 25, -47, 8, 33], block: air }
+      - { fill: [-40, 1, 24, -30, 9, 34], block: steel_block }
+      - { fill: [-39, 1, 25, -31, 8, 33], block: air }
+      - { fill: [-56, 1, 40, -46, 6, 50], block: steel_block }
+      - { fill: [-45, 2, 29, -41, 2, 29], block: pipe }
+      - { fill: [-29, 2, 29, -25, 2, 29], block: pipe }
+      - { fill: [-25, 2, 14, -25, 2, 29], block: pipe }
+      - { building: [2, 26, 34, 50], name: works_office, face: north }
+      - { put: [-22, 1, 26], block: tank, step: [0, 0, 3], n: 3 }
+      - { put: [40, 1, 24], block: barrel, loot: gas_station, step: [2, 0, 0], n: 6 }
+      - { put: [40, 1, 27], block: pallet, loot: warehouse, step: [3, 0, 0], n: 5 }
+      - { fill: [-66, 1, 58, 66, 2, 58], block: chain_link_fence }
+      - { fill: [-66, 1, 16, -66, 2, 58], block: chain_link_fence }
+      - { fill: [66, 1, 16, 66, 2, 58], block: chain_link_fence }
+      - { car: [48, 1, 44], face: east }
+      - { put: [-20, 1, 56], block: floodlight, face: north, step: [40, 0, 0], n: 2 }
+
+  - name: water_stop
+    label: Water Stop
+    weight: 0.8
+    zones: [0, 15]
+    sea: true
+    area: [-60, -8, 60, 34]
+    board: [0, 2, -4]
+    tracks:
+      - { from: -128, to: 128, at: 8 }
+    draw:
+      - { ground: [-40, -8, 40, 30], block: gravel, chance: 0.8 }
+      - { fill: [-12, 1, -7, 12, 1, -4], block: station_platform }
+      - { put: [-8, 1, 14], block: oak_log, step: [0, 1, 0], n: 5 }
+      - { put: [-4, 1, 14], block: oak_log, step: [0, 1, 0], n: 5 }
+      - { put: [-8, 1, 18], block: oak_log, step: [0, 1, 0], n: 5 }
+      - { put: [-4, 1, 18], block: oak_log, step: [0, 1, 0], n: 5 }
+      - { fill: [-9, 6, 13, -3, 9, 19], block: water_tower }
+      - { fill: [-9, 10, 13, -3, 10, 19], block: planks_slab }
+      - { put: [-6, 1, 5], block: water_tower, step: [0, 1, 0], n: 3 }
+      - { building: [10, 14, 24, 28], name: cottage, face: north }
+      - { put: [28, 1, 16], block: rain_barrel, step: [2, 0, 0], n: 3 }
+
+  - name: freight_yard
+    label: Freight Yard
+    weight: 1.2
+    zones: [1, 15]
+    sea: true
+    area: [-150, -8, 150, 92]
+    board: [0, 2, -4]
+    tracks:
+      - { from: -192, to: 192, at: 8 }
+      - { from: -128, to: 128, at: 16 }
+      - { from: -64, to: 128, at: 24, join: west }
+    draw:
+      - { ground: [-150, -8, 150, 32], block: gravel }
+      - { ground: [-140, 33, 140, 90], block: cracked_asphalt }
+      - { fill: [-20, 1, -7, 20, 1, -4], block: station_platform }
+      - { building: [-120, 40, -76, 84], name: factory, face: north }
+      - { building: [-64, 42, -26, 82], name: warehouse, face: north }
+      - { building: [86, 46, 116, 70], name: storage_units, face: north }
+      # containers, two high
+      - { room: [-10, 1, 40, 2, 4, 44], block: corrugated_metal }
+      - { room: [6, 1, 40, 18, 4, 44], block: car_wall_red }
+      - { room: [-4, 4, 40, 8, 7, 44], block: car_wall_steel }
+      - { room: [24, 1, 38, 28, 4, 50], block: car_wall_steel }
+      - { room: [34, 1, 40, 46, 4, 44], block: corrugated_metal }
+      - { room: [-10, 1, 52, 2, 4, 56], block: car_wall_red }
+      - { room: [6, 1, 52, 18, 4, 56], block: corrugated_metal }
+      - { room: [34, 1, 52, 46, 4, 56], block: car_wall_red }
+      - { fill: [-10, 2, 41, -10, 3, 43], block: air }
+      - { fill: [18, 2, 53, 18, 3, 55], block: air }
+      - { fill: [46, 2, 41, 46, 3, 43], block: air }
+      - { put: [-6, 2, 42], block: pallet, loot: warehouse, step: [3, 0, 0], n: 3 }
+      - { put: [9, 2, 54], block: munitions_crate, step: [3, 0, 0], n: 1 }
+      - { put: [12, 2, 54], block: pallet, loot: hardware, step: [3, 0, 0], n: 2 }
+      - { put: [37, 2, 42], block: toolbox, face: north, loot: garage, step: [3, 0, 0], n: 3 }
+      - { put: [56, 1, 38], block: pallet, loot: warehouse, step: [4, 0, 0], n: 6 }
+      # a gantry crane
+      - { fill: [54, 1, 36, 54, 12, 36], block: steel_block }
+      - { fill: [54, 1, 60, 54, 12, 60], block: steel_block }
+      - { fill: [54, 12, 34, 55, 13, 62], block: steel_block }
+      - { fill: [54, 9, 46, 54, 11, 46], block: chain_link_fence }
+      - { car: [70, 1, 60], face: east }
+      - { car: [74, 1, 72], face: north }
+      - { put: [-140, 1, 34], block: floodlight, face: south, step: [56, 0, 0], n: 6 }
+
+  - name: crashed_train
+    label: Wreck
+    weight: 1.0
+    zones: [0, 15]
+    sea: true
+    area: [-70, -10, 70, 44]
+    draw:
+      - { ground: [-50, 6, 50, 40], block: dirt, chance: 0.6 }
+      - { ground: [-40, 8, 40, 36], block: scorched_earth, chance: 0.45 }
+      # a loco on its side, and three cars that followed it down the bank
+      - { room: [-36, 1, 9, -22, 4, 13], block: steel_block, roof: car_wall_red }
+      - { fill: [-36, 1, 12, -34, 3, 12], block: car_tyre, chance: 0.5 }
+      - { room: [-18, 1, 14, -6, 5, 19], block: corrugated_metal }
+      - { room: [-2, 1, 11, 4, 5, 25], block: car_wall_boards }
+      - { room: [10, 1, 20, 26, 5, 25], block: car_wall_steel }
+      - { fill: [-18, 2, 15, -18, 4, 18], block: air }
+      - { fill: [-1, 2, 11, 3, 4, 11], block: air }
+      - { fill: [26, 2, 21, 26, 4, 24], block: air }
+      - { fill: [12, 5, 20, 24, 5, 25], block: air, chance: 0.4 }
+      - { put: [-14, 2, 16], block: pallet, loot: warehouse, step: [3, 0, 1], n: 3 }
+      - { put: [0, 2, 14], block: locker, face: north, loot: bedroom, step: [0, 0, 3], n: 4 }
+      - { put: [14, 2, 22], block: pallet, loot: grocery, step: [3, 0, 0], n: 4 }
+      - { put: [-28, 2, 11], block: toolbox, face: north, loot: garage, step: [2, 0, 0], n: 2 }
+      - { pile: [-44, 1, 14, -36, 22], height: 3, block: gravel }
+      - { scatter: [-44, 1, 8, 40, 36], block: ash, chance: 0.05 }
+      - { scatter: [-30, 1, 10, 34, 32], block: pallet, loot: wreck, chance: 0.012 }
+      - { scatter: [-30, 1, 10, 34, 32], block: barrel, loot: wreck, chance: 0.01 }
+
+  - name: checkpoint
+    label: Checkpoint
+    weight: 0.9
+    zones: [1, 15]
+    sea: true
+    area: [-70, -10, 70, 58]
+    board: [30, 2, -4]
+    tracks:
+      - { from: -64, to: 128, at: 8 }
+    draw:
+      - { ground: [-60, -8, 60, 54], block: gravel }
+      - { fill: [-50, 1, 14, 50, 3, 14], block: concrete }
+      - { fill: [-50, 1, 52, 50, 3, 52], block: concrete }
+      - { fill: [-50, 1, 14, -50, 3, 52], block: concrete }
+      - { fill: [50, 1, 14, 50, 3, 52], block: concrete }
+      - { fill: [-4, 1, 14, 4, 3, 14], block: air }
+      - { put: [-8, 1, 11], block: jersey_barrier, face: north, step: [3, 0, 0], n: 7 }
+      - { fill: [-14, 1, 10, -10, 1, 12], block: sandbags }
+      - { fill: [10, 1, 10, 14, 1, 12], block: sandbags }
+      - { building: [-46, 20, -26, 40], name: barracks, face: north }
+      - { building: [24, 20, 44, 38], name: armoury, face: north }
+      # tents
+      - { room: [-16, 1, 26, -6, 4, 36], block: wool, floor: dirt }
+      - { fill: [-12, 2, 26, -10, 3, 26], block: air }
+      - { room: [2, 1, 26, 12, 4, 36], block: wool, floor: dirt }
+      - { fill: [6, 2, 26, 8, 3, 26], block: air }
+      - { put: [-14, 2, 30], block: bed, face: north, step: [3, 0, 0], n: 3 }
+      - { put: [-14, 2, 34], block: locker, face: north, loot: military, step: [3, 0, 0], n: 3 }
+      - { put: [4, 2, 34], block: gun_rack, face: north, loot: military, step: [3, 0, 0], n: 3 }
+      - { put: [3, 2, 29], block: office_desk, face: south, loot: police }
+      # towers
+      - { fill: [-49, 1, 48, -46, 7, 51], block: oak_log, chance: 0.5 }
+      - { fill: [-50, 8, 47, -45, 8, 52], block: oak_planks }
+      - { fill: [46, 1, 48, 49, 7, 51], block: oak_log, chance: 0.5 }
+      - { fill: [45, 8, 47, 50, 8, 52], block: oak_planks }
+      - { put: [-47, 9, 47], block: sandbags, step: [1, 0, 0], n: 3 }
+      - { put: [46, 9, 47], block: sandbags, step: [1, 0, 0], n: 3 }
+      - { put: [-48, 1, 16], block: floodlight, face: south, step: [32, 0, 0], n: 4 }
+      - { car: [16, 1, 44], face: east }
+
+  - name: hospital
+    label: Hospital
+    weight: 0.6
+    zones: [1, 15]
+    area: [-70, -8, 70, 74]
+    board: [0, 2, -4]
+    draw:
+      - { ground: [-66, 8, 66, 70], block: grass }
+      - { ground: [-50, 10, 50, 22], block: parking_lot }
+      - { ground: [-3, 5, 3, 30], block: sidewalk }
+      - { fill: [-20, 1, -7, 20, 1, -4], block: station_platform }
+      - { building: [-22, 26, 16, 56], name: hospital, face: north }
+      - { building: [28, 30, 50, 50], name: clinic, face: north }
+      - { car: [-36, 1, 16], face: north }
+      - { car: [-24, 1, 16], face: north }
+      - { car: [22, 1, 16], face: north }
+      - { put: [-52, 1, 10], block: jersey_barrier, face: north, step: [4, 0, 0], n: 5 }
+      - { put: [-54, 1, 26], block: bench, face: north, step: [6, 0, 0], n: 4 }
+      - { put: [-48, 1, 24], block: lamp_post, step: [32, 0, 0], n: 4 }
+      - { scatter: [-60, 1, 28, -26, 64], block: tall_grass, chance: 0.1 }
+
+  - name: prison
+    label: Prison
+    weight: 0.5
+    zones: [2, 15]
+    area: [-90, -8, 90, 104]
+    board: [0, 2, -4]
+    draw:
+      - { ground: [-80, 14, 80, 100], block: concrete }
+      - { ground: [-60, 60, 10, 92], block: dry_grass }
+      - { fill: [-20, 1, -7, 20, 1, -4], block: station_platform }
+      - { fill: [-80, 1, 14, 80, 7, 14], block: reinforced_concrete }
+      - { fill: [-80, 1, 100, 80, 7, 100], block: reinforced_concrete }
+      - { fill: [-80, 1, 14, -80, 7, 100], block: reinforced_concrete }
+      - { fill: [80, 1, 14, 80, 7, 100], block: reinforced_concrete }
+      - { fill: [-3, 1, 14, 3, 4, 14], block: air }
+      # corner towers
+      - { fill: [-80, 1, 14, -75, 11, 19], block: concrete }
+      - { fill: [75, 1, 14, 80, 11, 19], block: concrete }
+      - { fill: [-80, 1, 95, -75, 11, 100], block: concrete }
+      - { fill: [75, 1, 95, 80, 11, 100], block: concrete }
+      # the cell block: a corridor between two rows of cells
+      - { room: [-60, 1, 26, 40, 6, 46], block: reinforced_concrete, floor: concrete }
+      - { fill: [-59, 2, 33, 39, 5, 33], block: chain_link_fence }
+      - { fill: [-59, 2, 39, 39, 5, 39], block: chain_link_fence }
+      - { fill: [-54, 2, 27, -54, 5, 33], block: concrete }
+      - { fill: [-48, 2, 27, -48, 5, 33], block: concrete }
+      - { fill: [-42, 2, 27, -42, 5, 33], block: concrete }
+      - { fill: [-36, 2, 27, -36, 5, 33], block: concrete }
+      - { fill: [-30, 2, 27, -30, 5, 33], block: concrete }
+      - { fill: [-24, 2, 27, -24, 5, 33], block: concrete }
+      - { fill: [-18, 2, 27, -18, 5, 33], block: concrete }
+      - { fill: [-54, 2, 39, -54, 5, 45], block: concrete }
+      - { fill: [-48, 2, 39, -48, 5, 45], block: concrete }
+      - { fill: [-42, 2, 39, -42, 5, 45], block: concrete }
+      - { fill: [-36, 2, 39, -36, 5, 45], block: concrete }
+      - { fill: [-30, 2, 39, -30, 5, 45], block: concrete }
+      - { fill: [-24, 2, 39, -24, 5, 45], block: concrete }
+      - { fill: [-18, 2, 39, -18, 5, 45], block: concrete }
+      - { put: [-57, 2, 33], block: air, step: [6, 0, 0], n: 8 }
+      - { put: [-57, 3, 33], block: air, step: [6, 0, 0], n: 8 }
+      - { put: [-57, 2, 39], block: air, step: [6, 0, 0], n: 8 }
+      - { put: [-57, 3, 39], block: air, step: [6, 0, 0], n: 8 }
+      - { put: [-58, 2, 28], block: bed, face: north, step: [6, 0, 0], n: 7 }
+      - { put: [-58, 2, 44], block: bed, face: south, step: [6, 0, 0], n: 7 }
+      - { put: [-55, 2, 28], block: locker, face: south, loot: bedroom, step: [6, 0, 0], n: 7 }
+      - { fill: [-1, 2, 26, 1, 4, 26], block: air }
+      - { fill: [-1, 2, 33, 1, 5, 33], block: air }
+      - { put: [12, 2, 28], block: gun_rack, face: south, loot: police, step: [3, 0, 0], n: 5 }
+      - { put: [12, 2, 44], block: locker, face: north, loot: police, step: [3, 0, 0], n: 8 }
+      - { put: [-58, 5, 36], block: ceiling_light, step: [8, 0, 0], n: 13 }
+      - { building: [48, 26, 72, 48], name: headquarters, face: north }
+      - { put: [-40, 1, 76], block: bench, face: north, step: [8, 0, 0], n: 5 }
+
+  - name: power_plant
+    label: Power Plant
+    weight: 0.6
+    zones: [2, 15]
+    sea: true
+    area: [-110, -8, 110, 106]
+    board: [0, 2, -4]
+    tracks:
+      - { from: -128, to: 128, at: 8 }
+    draw:
+      - { ground: [-100, -8, 100, 104], block: gravel }
+      - { ground: [-40, 20, 92, 98], block: concrete }
+      - { fill: [-20, 1, -7, 20, 1, -4], block: station_platform }
+      # the coal heap beside the siding
+      - { pile: [-96, 1, 16, -48, 52], height: 9, block: coal_ore }
+      # the turbine hall
+      - { room: [-20, 1, 28, 40, 14, 60], block: corrugated_metal, floor: concrete, roof: corrugated_metal }
+      - { fill: [-14, 8, 28, 34, 11, 28], block: glass }
+      - { fill: [-14, 8, 60, 34, 11, 60], block: glass }
+      - { fill: [6, 2, 28, 12, 6, 28], block: air }
+      - { fill: [-12, 2, 38, -4, 5, 44], block: steel_block }
+      - { fill: [2, 2, 38, 10, 5, 44], block: steel_block }
+      - { fill: [16, 2, 38, 24, 5, 44], block: steel_block }
+      - { fill: [-4, 3, 41, 16, 3, 41], block: pipe }
+      - { put: [-18, 2, 56], block: locker, face: north, loot: hardware, step: [3, 0, 0], n: 6 }
+      - { put: [6, 2, 56], block: office_desk, face: north, loot: office, step: [4, 0, 0], n: 5 }
+      - { put: [28, 2, 34], block: toolbox, face: west, loot: garage, step: [0, 0, 4], n: 5 }
+      # two stacks
+      - { fill: [52, 1, 34, 58, 44, 40], block: bricks }
+      - { fill: [54, 1, 36, 56, 44, 38], block: air }
+      - { fill: [52, 1, 52, 58, 44, 58], block: bricks }
+      - { fill: [54, 1, 54, 56, 44, 56], block: air }
+      - { fill: [52, 38, 34, 58, 39, 40], block: red_terracotta }
+      - { fill: [52, 38, 52, 58, 39, 58], block: red_terracotta }
+      # the switchyard
+      - { fill: [66, 1, 70, 94, 2, 70], block: chain_link_fence }
+      - { fill: [66, 1, 96, 94, 2, 96], block: chain_link_fence }
+      - { fill: [66, 1, 70, 66, 2, 96], block: chain_link_fence }
+      - { fill: [94, 1, 70, 94, 2, 96], block: chain_link_fence }
+      - { put: [72, 1, 76], block: transformer, step: [8, 0, 0], n: 3 }
+      - { put: [72, 1, 88], block: transformer, step: [8, 0, 0], n: 3 }
+      - { put: [76, 1, 82], block: utility_pole, step: [0, 1, 0], n: 6 }
+      - { building: [-10, 70, 20, 94], name: works_office, face: north }
+
+  - name: radio_mast
+    label: Radio Mast
+    weight: 0.8
+    zones: [0, 15]
+    sea: true
+    area: [-50, -8, 50, 56]
+    draw:
+      - { mound: [-40, 10, 40, 54], height: 7, block: stone, top: grass }
+      - { fill: [-6, 1, 24, 6, 7, 40], block: stone }
+      - { ground: [-4, 5, 4, 12], block: gravel }
+      - { fill: [-1, 8, 30, 1, 40, 32], block: chain_link_fence }
+      - { fill: [0, 8, 31, 0, 44, 31], block: steel_block }
+      - { put: [0, 45, 31], block: antenna_mast, step: [0, 1, 0], n: 3 }
+      - { fill: [-1, 26, 30, 1, 26, 32], block: red_terracotta }
+      - { fill: [-1, 40, 30, 1, 40, 32], block: red_terracotta }
+      - { room: [8, 1, 9, 18, 5, 17], block: concrete, roof: concrete }
+      - { fill: [12, 2, 9, 13, 3, 9], block: air }
+      - { put: [9, 2, 15], block: radio, face: north, step: [2, 0, 0], n: 2 }
+      - { put: [14, 2, 15], block: office_desk, face: north, loot: office, step: [2, 0, 0], n: 2 }
+      - { put: [17, 2, 12], block: locker, face: west, loot: police }
+
+  - name: quarantine_camp
+    label: Quarantine Camp
+    weight: 0.8
+    zones: [1, 15]
+    sea: true
+    area: [-80, -8, 80, 82]
+    board: [0, 2, -4]
+    draw:
+      - { ground: [-70, 12, 70, 78], block: dirt, chance: 0.7 }
+      - { fill: [-20, 1, -7, 20, 1, -4], block: station_platform }
+      - { fill: [-70, 1, 12, 70, 3, 12], block: chain_link_fence }
+      - { fill: [-70, 1, 78, 70, 3, 78], block: chain_link_fence }
+      - { fill: [-70, 1, 12, -70, 3, 78], block: chain_link_fence }
+      - { fill: [70, 1, 12, 70, 3, 78], block: chain_link_fence }
+      - { fill: [-3, 1, 12, 3, 3, 12], block: air }
+      - { put: [-6, 1, 10], block: radiation_sign, face: north, step: [12, 0, 0], n: 2 }
+      # rows of tents
+      - { room: [-60, 1, 22, -48, 4, 32], block: wool, floor: rubber_mat }
+      - { room: [-42, 1, 22, -30, 4, 32], block: wool, floor: rubber_mat }
+      - { room: [-24, 1, 22, -12, 4, 32], block: wool, floor: rubber_mat }
+      - { room: [12, 1, 22, 24, 4, 32], block: wool, floor: rubber_mat }
+      - { room: [30, 1, 22, 42, 4, 32], block: wool, floor: rubber_mat }
+      - { room: [48, 1, 22, 60, 4, 32], block: wool, floor: rubber_mat }
+      - { put: [-54, 2, 32], block: air, step: [18, 0, 0], n: 7 }
+      - { put: [-54, 3, 32], block: air, step: [18, 0, 0], n: 7 }
+      - { put: [-58, 2, 24], block: bed, face: north, step: [4, 0, 0], n: 3 }
+      - { put: [-40, 2, 24], block: bed, face: north, step: [4, 0, 0], n: 3 }
+      - { put: [-22, 2, 24], block: bed, face: north, step: [4, 0, 0], n: 3 }
+      - { put: [14, 2, 24], block: bed, face: north, step: [4, 0, 0], n: 3 }
+      - { put: [32, 2, 24], block: locker, face: south, loot: hospital, step: [3, 0, 0], n: 3 }
+      - { put: [50, 2, 24], block: locker, face: south, loot: pharmacy, step: [3, 0, 0], n: 3 }
+      - { building: [-20, 46, 12, 72], name: clinic, face: north }
+      - { put: [-60, 1, 44], block: pallet, loot: military, step: [4, 0, 0], n: 5 }
+      - { put: [30, 1, 44], block: dumpster, face: north, loot: dumpster, step: [5, 0, 0], n: 4 }
+      - { pile: [36, 1, 56, 52, 70], height: 3, block: ash }
+      - { put: [-66, 1, 16], block: floodlight, face: south, step: [44, 0, 0], n: 4 }
+
+  - name: farm_stop
+    label: Farm
+    weight: 1.0
+    zones: [0, 15]
+    area: [-90, -8, 90, 84]
+    draw:
+      - { ground: [-80, 14, -8, 60], block: farmland }
+      - { fill: [-80, 1, 14, -8, 1, 60], block: wheat_ripe, chance: 0.75 }
+      - { ground: [-80, 26, -8, 26], block: water }
+      - { ground: [-80, 44, -8, 44], block: water }
+      - { fill: [-80, 1, 26, -8, 1, 26], block: air }
+      - { fill: [-80, 1, 44, -8, 1, 44], block: air }
+      - { put: [-82, 1, 12], block: wood_fence, step: [1, 0, 0], n: 76 }
+      - { put: [-82, 1, 62], block: wood_fence, step: [1, 0, 0], n: 76 }
+      - { building: [4, 16, 20, 32], name: farmhouse, face: north }
+      - { building: [30, 18, 46, 36], name: barn, face: north }
+      - { fill: [52, 1, 20, 57, 14, 25], block: corrugated_metal }
+      - { fill: [52, 15, 20, 57, 15, 25], block: steel_block }
+      - { fill: [62, 1, 20, 67, 14, 25], block: corrugated_metal }
+      - { fill: [62, 15, 20, 67, 15, 25], block: steel_block }
+      - { put: [30, 1, 42], block: hay_bale, step: [2, 0, 0], n: 8 }
+      - { put: [31, 2, 42], block: hay_bale, step: [4, 0, 0], n: 4 }
+      - { ground: [4, 48, 70, 78], block: farmland }
+      - { fill: [4, 1, 48, 70, 1, 78], block: corn_ripe, chance: 0.6 }
+      - { car: [24, 1, 42], face: north }
+
+  - name: quarry
+    label: Quarry
+    weight: 0.8
+    zones: [1, 15]
+    area: [-90, -8, 90, 98]
+    board: [0, 2, -4]
+    tracks:
+      - { from: -128, to: 128, at: 8 }
+    draw:
+      - { ground: [-86, -8, 86, 94], block: gravel }
+      - { fill: [-20, 1, -7, 20, 1, -4], block: station_platform }
+      # the pit, in steps
+      - { fill: [-70, -3, 28, 30, 0, 92], block: air }
+      - { fill: [-62, -7, 36, 22, -4, 86], block: air }
+      - { ground: [-70, 28, 30, 92], block: air }
+      - { scatter: [-60, -7, 38, 20, 84], block: iron_ore, chance: 0.02 }
+      - { scatter: [-60, -7, 38, 20, 84], block: coal_ore, chance: 0.02 }
+      - { scatter: [-60, -7, 38, 20, 84], block: copper_ore, chance: 0.015 }
+      - { fill: [-70, -3, 40, -66, -3, 60], block: stone }
+      - { fill: [-66, -4, 44, -58, -4, 56], block: stone }
+      - { put: [30, 0, 44], block: stone_stairs, face: west, step: [-1, -1, 0], n: 4 }
+      - { put: [30, 0, 45], block: stone_stairs, face: west, step: [-1, -1, 0], n: 4 }
+      - { put: [22, -4, 44], block: stone_stairs, face: west, step: [-1, -1, 0], n: 4 }
+      - { put: [22, -4, 45], block: stone_stairs, face: west, step: [-1, -1, 0], n: 4 }
+      - { pile: [36, 1, 16, 62, 40], height: 8, block: gravel }
+      - { pile: [36, 1, 46, 58, 66], height: 6, block: sand }
+      - { building: [64, 40, 84, 60], name: workshop, face: west }
+      - { put: [66, 1, 20], block: toolbox, face: north, loot: hardware, step: [3, 0, 0], n: 4 }
+      - { put: [66, 1, 24], block: tnt, step: [2, 0, 0], n: 3 }
+      - { car: [68, 1, 70], face: east }
+
+  # ── where the line is blocked ──────────────────────────────────────────
+  - name: barricade
+    label: Barricade
+    weight: 0.7
+    zones: [1, 15]
+    sea: true
+    area: [-90, -14, 90, 34]
+    gap: [-3, 3]
+    draw:
+      - { building: [-24, 12, -8, 28], name: auto_repair, face: north }
+      - { room: [6, 1, 12, 14, 4, 20], block: corrugated_metal }
+      - { fill: [9, 2, 12, 10, 3, 12], block: air }
+      - { put: [7, 2, 18], block: locker, face: north, loot: military, step: [2, 0, 0], n: 3 }
+      - { put: [-80, 1, -5], block: stop_sign, face: west }
+      - { put: [80, 1, -5], block: stop_sign, face: east }
+      - { put: [-60, 1, 5], block: stop_sign, face: west }
+      - { put: [60, 1, 5], block: stop_sign, face: east }
+      - { put: [18, 1, 8], block: campfire }
+    after:
+      - { fill: [-2, 1, -8, -2, 2, 8], block: sandbags }
+      - { fill: [-1, 1, -7, 1, 2, 7], block: car_body_rust, chance: 0.7 }
+      - { fill: [2, 1, -8, 2, 1, 8], block: jersey_barrier }
+      - { fill: [-1, 3, -5, 1, 3, 5], block: corrugated_metal, chance: 0.5 }
+
+  - name: broken_bridge
+    label: Broken Bridge
+    weight: 0.9
+    zones: [1, 15]
+    area: [-100, -20, 100, 40]
+    gap: [-7, 7]
+    draw:
+      # a ravine across the line, water at its foot
+      - { fill: [-14, -3, -20, 14, 0, 40], block: air }
+      - { fill: [-11, -7, -20, 11, -4, 40], block: air }
+      - { fill: [-8, -11, -20, 8, -8, 40], block: air }
+      - { fill: [-7, -12, -20, 7, -12, 40], block: water }
+      - { put: [-90, 1, -5], block: stop_sign, face: west }
+      - { put: [90, 1, -5], block: stop_sign, face: east }
+      - { put: [-70, 1, 5], block: stop_sign, face: west }
+      - { put: [70, 1, 5], block: stop_sign, face: east }
+      - { put: [20, 1, 9], block: pallet, loot: hardware, step: [3, 0, 0], n: 4 }
+      - { put: [22, 1, 12], block: trestle, step: [2, 0, 0], n: 5 }
+      - { room: [36, 1, 10, 46, 4, 18], block: oak_planks }
+      - { fill: [40, 2, 10, 41, 3, 10], block: air }
+      - { put: [38, 2, 16], block: toolbox, face: north, loot: hardware, step: [3, 0, 0], n: 3 }
+    after:
+      # the span fell in: its bed is gone between two broken ends
+      - { fill: [-14, -1, -2, -8, -1, 2], block: trestle }
+      - { fill: [8, -1, -2, 14, -1, 2], block: trestle }
+      - { fill: [-14, 0, -2, -8, 0, 2], block: ballast }
+      - { fill: [8, 0, -2, 14, 0, 2], block: ballast }
+      - { fill: [-7, -1, -3, 7, 0, 3], block: air }
+      - { fill: [-13, -11, -2, -12, -2, -1], block: trestle }
+      - { fill: [-13, -11, 1, -12, -2, 2], block: trestle }
+      - { fill: [12, -11, -2, 13, -2, -1], block: trestle }
+      - { fill: [12, -11, 1, 13, -2, 2], block: trestle }
+      - { pile: [-6, -11, -4, 6, 5], height: 3, block: trestle, chance: 0.6 }
+
+  # ── where cars and engines are hidden (docs/gameplay/train-sites.org) ──
+  - name: overgrown_siding
+    label: Old Siding
+    weight: 0.7
+    zones: [0, 3]
+    hidden: true
+    area: [-90, -8, 90, 40]
+    tracks:
+      - { from: -64, to: 120, at: 10, join: west, gap: [0, 26] }
+    stock:
+      - { x: 70, at: 10 }
+    draw:
+      - { building: [-40, 18, -24, 34], name: cottage, face: north }
+      - { put: [-20, 1, 18], block: pallet, loot: hardware, step: [3, 0, 0], n: 3 }
+    after:
+      - { scatter: [-10, 1, 5, 110, 16], block: tall_grass, chance: 0.3 }
+      - { scatter: [-10, 1, 5, 110, 16], block: berry_bush, chance: 0.08 }
+      - { fill: [0, 1, 8, 26, 2, 12], block: oak_leaves, chance: 0.6 }
+      - { put: [8, 1, 10], block: oak_log, step: [0, 1, 0], n: 5 }
+      - { put: [18, 1, 9], block: oak_log, step: [0, 1, 0], n: 4 }
+      - { fill: [6, 4, 8, 10, 6, 12], block: oak_leaves, chance: 0.8 }
+      - { fill: [16, 4, 7, 20, 5, 11], block: oak_leaves, chance: 0.8 }
+
+  - name: collapsed_tunnel
+    label: Lost Tunnel
+    weight: 0.5
+    zones: [1, 15]
+    hidden: true
+    area: [-90, -8, 130, 60]
+    tracks:
+      - { from: -128, to: 124, at: 24, join: west, gap: [58, 74] }
+    stock:
+      - { x: 98, at: 24 }
+    draw:
+      - { mound: [44, 10, 130, 42], height: 22, block: stone, top: grass }
+      - { fill: [50, 1, 17, 53, 11, 31], block: stone_bricks }
+      - { put: [30, 1, 32], block: toolbox, face: north, loot: hardware, step: [3, 0, 0], n: 3 }
+      - { put: [26, 1, 32], block: tnt }
+    after:
+      - { pile: [54, 1, 21, 78, 27], height: 7, block: gravel }
+      - { fill: [58, 1, 21, 72, 6, 27], block: gravel, chance: 0.85 }
+      - { fill: [60, 1, 21, 70, 7, 27], block: stone, chance: 0.4 }
+
+  - name: engine_shed
+    label: Engine Shed
+    weight: 0.6
+    zones: [0, 15]
+    sea: true
+    hidden: true
+    area: [-90, -8, 100, 60]
+    tracks:
+      - { from: -128, to: 84, at: 24, join: west, gap: [47, 49] }
+    stock:
+      - { x: 68, at: 24 }
+    draw:
+      - { ground: [-20, 12, 94, 50], block: gravel }
+      - { room: [48, 0, 16, 92, 10, 32], block: bricks, floor: concrete, roof: corrugated_metal }
+      - { fill: [54, 6, 16, 86, 8, 16], block: glass }
+      - { fill: [54, 6, 32, 86, 8, 32], block: glass }
+      - { put: [54, 1, 30], block: toolbox, face: north, loot: garage, step: [4, 0, 0], n: 8 }
+      - { put: [54, 1, 18], block: locker, face: south, loot: hardware, step: [4, 0, 0], n: 8 }
+      # the yard master's office
+      - { room: [10, 0, 34, 22, 5, 46], block: siding_white, floor: laminate, roof: roof_shingles }
+      - { fill: [15, 1, 34, 16, 2, 34], block: air }
+      - { fill: [11, 2, 46, 20, 3, 46], block: glass }
+      - { put: [12, 1, 44], block: office_desk, face: north, loot: office, step: [3, 0, 0], n: 3 }
+      - { put: [21, 1, 38], block: locker, face: west, loot: office, step: [0, 0, 3], n: 2 }
+    after:
+      - { fill: [48, 1, 20, 48, 7, 28], block: garage_door, face: west }
+      - { fill: [48, 1, 32, 48, 2, 32], block: bricks }
+
+  - name: behind_wreck
+    label: Blocked Siding
+    weight: 0.5
+    zones: [1, 15]
+    sea: true
+    hidden: true
+    area: [-90, -8, 100, 44]
+    tracks:
+      - { from: -64, to: 96, at: 10, join: west, gap: [14, 28] }
+    stock:
+      - { x: 60, at: 10 }
+    draw:
+      - { ground: [-20, 5, 96, 20], block: gravel }
+      - { room: [30, 1, 24, 44, 5, 36], block: corrugated_metal }
+      - { fill: [36, 2, 24, 38, 3, 24], block: air }
+      - { put: [32, 2, 34], block: pallet, loot: warehouse, step: [3, 0, 0], n: 4 }
+    after:
+      - { fill: [14, 1, 8, 28, 1, 12], block: car_deck }
+      - { room: [14, 1, 8, 28, 5, 12], block: corrugated_metal, chance: 0.85 }
+      - { put: [16, 2, 10], block: pallet, loot: wreck, step: [3, 0, 0], n: 4 }
+
+  - name: across_bridge
+    label: Cut-off Spur
+    weight: 0.8
+    zones: [2, 15]
+    hidden: true
+    area: [-90, -8, 130, 60]
+    tracks:
+      - { from: -128, to: 124, at: 24, join: west, gap: [44, 59] }
+    stock:
+      - { x: 96, at: 24 }
+    draw:
+      - { fill: [42, -3, 12, 62, 0, 60], block: air }
+      - { fill: [45, -8, 12, 59, -4, 60], block: air }
+      - { fill: [46, -9, 12, 58, -9, 60], block: water }
+      - { put: [30, 1, 32], block: trestle, step: [2, 0, 0], n: 4 }
+      - { put: [30, 1, 35], block: pallet, loot: hardware, step: [3, 0, 0], n: 3 }
+      - { building: [86, 34, 104, 52], name: workshop, face: north }
+    after:
+      - { fill: [45, -1, 20, 59, 0, 28], block: air }
+      - { fill: [43, -8, 23, 44, -1, 25], block: trestle }
+      - { fill: [60, -8, 23, 61, -1, 25], block: trestle }
+
+  - name: flooded_cutting
+    label: Flooded Cutting
+    weight: 1.0
+    zones: [2, 15]
+    hidden: true
+    area: [-90, -8, 130, 56]
+    tracks:
+      - { from: -128, to: 124, at: 24, join: west, gap: [40, 112] }
+    stock:
+      - { x: 90, at: 24 }
+    draw:
+      - { fill: [38, 1, 17, 118, 4, 18], block: stone_bricks }
+      - { fill: [38, 1, 30, 118, 4, 31], block: stone_bricks }
+      - { fill: [118, 1, 17, 119, 4, 31], block: stone_bricks }
+      - { room: [60, 1, 34, 74, 5, 46], block: bricks, floor: concrete }
+      - { fill: [66, 2, 46, 67, 3, 46], block: air }
+      - { put: [62, 2, 36], block: water_pump, step: [4, 0, 0], n: 3 }
+      - { put: [72, 2, 44], block: small_generator, face: north }
+      - { put: [62, 2, 44], block: barrel, loot: gas_station, step: [2, 0, 0], n: 3 }
+    after:
+      - { fill: [38, 1, 19, 39, 3, 29], block: stone_bricks }
+      - { fill: [40, 1, 19, 117, 2, 29], block: water }
+
+  - name: roundhouse
+    label: Roundhouse
+    weight: 0.4
+    zones: [3, 15]
+    sea: true
+    hidden: true
+    area: [-90, -8, 140, 90]
+    tracks:
+      - { from: -128, to: 128, at: 40, join: west, gap: [66, 87] }
+    stock:
+      - { x: 112, at: 40 }
+    draw:
+      - { ground: [-20, 14, 136, 86], block: gravel }
+      # the stalls
+      - { room: [92, 1, 18, 134, 10, 62], block: bricks, floor: concrete, roof: roof_shingles }
+      - { fill: [92, 1, 22, 92, 7, 28], block: air }
+      - { fill: [92, 1, 37, 92, 7, 43], block: air }
+      - { fill: [92, 1, 52, 92, 7, 58], block: air }
+      - { fill: [93, 2, 32, 133, 9, 32], block: bricks }
+      - { fill: [93, 2, 48, 133, 9, 48], block: bricks }
+      - { put: [96, 2, 20], block: toolbox, face: south, loot: garage, step: [4, 0, 0], n: 8 }
+      - { put: [96, 2, 60], block: locker, face: north, loot: hardware, step: [4, 0, 0], n: 8 }
+    after:
+      # the turntable's pit, dug after the track's bed
+      - { fill: [66, -1, 32, 87, 0, 48], block: air }
+      - { fill: [66, -2, 32, 87, -2, 48], block: concrete }
+      # the bridge, turned across
+      - { fill: [75, 0, 33, 78, 0, 47], block: steel_block }
+
+  - name: bunker
+    label: Bunker
+    weight: 0.45
+    zones: [2, 15]
+    sea: true
+    hidden: true
+    area: [-90, -8, 180, 84]
+    tracks:
+      - { from: -128, to: 164, at: 32, join: west, gap: [73, 75] }
+    stock:
+      - { x: 140, at: 32 }
+    draw:
+      - { mound: [60, 12, 180, 66], height: 26, block: stone, top: grass }
+      # the portal
+      - { fill: [66, 1, 20, 72, 14, 44], block: reinforced_concrete }
+      - { fill: [66, 1, 26, 72, 8, 38], block: air }
+      # behind the door: a hall with the track down its middle
+      - { room: [74, 0, 22, 172, 12, 42], block: reinforced_concrete, floor: concrete, roof: reinforced_concrete }
+      - { put: [84, 11, 28], block: ceiling_light, step: [10, 0, 0], n: 9 }
+      - { put: [84, 11, 36], block: ceiling_light, step: [10, 0, 0], n: 9 }
+      - { put: [90, 1, 24], block: gun_rack, face: south, loot: military, step: [5, 0, 0], n: 6 }
+      - { put: [90, 1, 40], block: locker, face: north, loot: military, step: [5, 0, 0], n: 12 }
+      - { put: [124, 1, 24], block: munitions_crate, step: [6, 0, 0], n: 5 }
+      # the guard post outside
+      - { room: [44, 0, 44, 56, 5, 54], block: concrete, floor: linoleum, roof: concrete }
+      - { fill: [44, 1, 48, 44, 2, 49], block: air }
+      - { fill: [47, 2, 44, 53, 3, 44], block: glass }
+      - { put: [50, 1, 52], block: office_desk, face: north, loot: office, step: [2, 0, 0], n: 2 }
+      - { put: [46, 1, 52], block: locker, face: north, loot: police }
+      - { fill: [30, 1, 18, 60, 2, 18], block: chain_link_fence }
+      - { put: [40, 1, 42], block: floodlight, face: east }
+    after:
+      - { fill: [73, 0, 25, 75, 9, 39], block: reinforced_concrete }
+      - { fill: [73, 1, 28, 75, 8, 36], block: steel_block }
+
+  - name: bandit_camp
+    label: Camp
+    weight: 0.5
+    zones: [1, 15]
+    sea: true
+    hidden: true
+    area: [-90, -8, 110, 76]
+    tracks:
+      - { from: -64, to: 96, at: 10, join: west, gap: [18, 22] }
+    stock:
+      - { x: 62, at: 10 }
+    draw:
+      - { ground: [10, 14, 100, 70], block: dirt, chance: 0.6 }
+      - { fill: [14, 1, 70, 104, 3, 70], block: corrugated_metal }
+      - { fill: [104, 1, 4, 104, 3, 70], block: corrugated_metal }
+      - { fill: [14, 1, 16, 14, 3, 70], block: corrugated_metal }
+      - { fill: [14, 1, 40, 14, 3, 44], block: air }
+      - { room: [24, 1, 24, 36, 4, 34], block: oak_planks }
+      - { fill: [29, 2, 34, 30, 3, 34], block: air }
+      - { room: [46, 1, 24, 58, 4, 34], block: corrugated_metal }
+      - { fill: [51, 2, 34, 52, 3, 34], block: air }
+      - { room: [70, 1, 26, 90, 5, 42], block: car_wall_boards }
+      - { fill: [70, 2, 33, 70, 3, 35], block: air }
+      - { put: [26, 2, 26], block: bed, face: north, step: [3, 0, 0], n: 3 }
+      - { put: [48, 2, 26], block: gun_rack, face: south, loot: gun_shop, step: [3, 0, 0], n: 3 }
+      - { put: [74, 2, 28], block: pallet, loot: warehouse, step: [4, 0, 0], n: 4 }
+      - { put: [74, 2, 40], block: locker, face: north, loot: military, step: [4, 0, 0], n: 4 }
+      - { put: [56, 1, 48], block: campfire }
+      - { put: [52, 1, 48], block: stool, step: [8, 0, 0], n: 2 }
+      - { car: [30, 1, 54], face: east }
+      - { car: [80, 1, 58], face: north }
+    after:
+      - { fill: [20, 1, 5, 20, 3, 15], block: corrugated_metal }
+      - { fill: [18, 1, 6, 19, 1, 14], block: sandbags }

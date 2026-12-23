@@ -365,6 +365,9 @@ town_road_ew(
 		a = &o;
 		b = cell;
 	}
+	/* beside an endless line a road runs as the line does, without bends of its own (0.75) */
+	if (cell->line)
+		return a->cz + (gint)lroundf((gfloat)(b->cz - a->cz) * city_smooth((gfloat)(x - a->cx) / (gfloat)MAX(1, b->cx - a->cx)));
 	return curve(a->cz, b->cz, (gfloat)(x - a->cx) / (gfloat)MAX(1, b->cx - a->cx),
 	             ow_hash(a->ci, 0x4ae7, a->cj, ow->seed ^ 0x4ae70u)) +
 	       winding(a, x - a->cx, b->cx - a->cx, 0x4ae7) + winding(b, x - b->cx, b->cx - a->cx, 0x4ae7);
@@ -925,6 +928,9 @@ block_lots(
 		l->zone = (CityZone)b->zone;
 		l->hash = ow_hash(q.x0, 0x107, q.z0, cell->hash ^ b->hash);
 		l->ground = cell->base;
+		/* the line's own ground (0.75) */
+		if (craft_overworld_line_takes(ow, cell, l))
+			continue;
 		n++;
 	}
 	return n;

@@ -27,6 +27,8 @@ G_BEGIN_DECLS
 #define RAIL_MAX_STOPS     (16u)
 #define RAIL_MAX_SEATS     (8u)
 #define RAIL_SEND_RANGE    (384.0)
+#define CRAFT_RAIL_TELL_RANGE (1024.0)   /* on an endless line, how far around them players know the track */
+#define CRAFT_RAIL_TELL_STEP  (128.0)    /* … and how far they go before being told again */
 
 /* one end of a piece of track where it meets a node */
 typedef struct
@@ -62,6 +64,7 @@ typedef struct
 	CraftRailGeom  geom;
 	gboolean       electrified;
 	gint64         mast;      /* the nearest mast feeding it, 0: none */
+	gint64         line;      /* (0.75) the world's own: a piece of the endless line, -1 of a city's; 0: laid by hand */
 } RailSegment;
 
 typedef struct
@@ -177,6 +180,11 @@ struct _CraftRailway
 	guint                    next_train;
 	gboolean                 dirty;     /* the track changed: everyone is told */
 	GHashTable              *city_refused;  /* (0.56) gint64 piece keys a city line could not be laid on (this run) */
+	/* the endless line (0.75, craft-railway-line.c) */
+	GHashTable              *line_laid;     /* (owned) (nullable) gint64 piece key → how many pieces of track carry it */
+	GHashTable              *line_opened;   /* (owned) (nullable) gint64 piece keys that were blocked and are clear now (saved) */
+	GHashTable              *line_stops;    /* (owned) (nullable) the stops whose lineside blocks are on record (this run) */
+	GArray                  *touched;       /* (owned) (nullable) (element-type CraftRailGeom) track laid or taken up since everyone was told */
 	gboolean                 signals_dirty;
 	gboolean                 power_dirty; /* masts or track changed: feeds again */
 	guint64                  ticks;
@@ -216,6 +224,47 @@ void         craft_railway_quoted         (GString        *out,
 void         craft_rail_tell              (CraftSession   *s,
                                            const gchar    *format,
                                            ...) G_GNUC_PRINTF(2, 3);
+
+RailNode    *craft_rail_node_new          (CraftRailway   *rail,
+                                           const gdouble  *pos,
+                                           const gdouble  *dir);
+RailSegment *craft_rail_segment_new       (CraftRailway        *rail,
+                                           const CraftRailGeom *geom,
+                                           RailNode            *a,
+                                           guint8               sa,
+                                           RailNode            *b,
+                                           guint8               sb);
+void         craft_rail_segment_remove    (CraftRailway   *rail,
+                                           guint           id);
+gboolean     craft_rail_segment_occupied  (CraftRailway   *rail,
+                                           guint           seg);
+guint8       craft_rail_arrival_side      (const RailNode *n,
+                                           const gdouble  *h);
+void         craft_rail_anchor_station    (CraftRailway   *rail,
+                                           RailStation    *st);
+CraftTickRegion *craft_rail_cell_region   (CraftServer     *self,
+                                           CraftTickRegion *hint,
+                                           gint             x,
+                                           gint             y,
+                                           gint             z);
+
+/* craft-railway-line.c (0.75) */
+gboolean     craft_rail_line_active       (CraftServer    *self);
+void         craft_rail_line_tick         (CraftServer    *self,
+                                           CraftRailway   *rail);
+void         craft_rail_line_clear        (CraftRailway   *rail);
+void         craft_rail_line_save         (CraftRailway   *rail,
+                                           GString        *out);
+void         craft_rail_line_load         (CraftRailway   *rail,
+                                           YamlSequence   *opened);
+gchar       *craft_rail_line_blocked      (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           const gdouble  *pos);
+void         craft_rail_touched           (CraftRailway        *rail,
+                                           const CraftRailGeom *geom);
+gboolean     craft_rail_geom_within       (const CraftRailGeom *geom,
+                                           const gdouble       *at,
+                                           gdouble              range);
 
 /* craft-car-room.c (0.74) */
 

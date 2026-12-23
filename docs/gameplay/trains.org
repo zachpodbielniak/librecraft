@@ -186,6 +186,7 @@ Every curve has a speed limit, =sqrt(6 × radius)= blocks a second (8.5 on the t
 |---------+-----+------|
 | =/track info= | anyone | the network's size |
 | =/track lay X1 Y1 Z1 X2 Y2 Z2= | operators | lays a piece (no items, no claims) |
+| =/track blocked= | anyone | (0.75) on an [[file:../world/mainline.org][endless line]]: what the nearest blocked track still needs |
 | =/track remove ID= / =/track points X Y Z 0\vert1= | operators | |
 | =/train list= | anyone | every train |
 | =/train board= | anyone | the nearest free seat within ten blocks (a cab: its owner) |

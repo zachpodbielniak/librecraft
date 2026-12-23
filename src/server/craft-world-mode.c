@@ -182,11 +182,19 @@ default_spawn_tick(
 	guint total = 0;
 	guint i;
 	guint roll;
+	gdouble danger = 1.0;
 	gdouble at[3];
 
 	if (s->spawns == NULL || s->spawns->len == 0)
 		return FALSE;
-	if (!s->monsters || craft_mode_context_count_mobs(ctx, TRUE) >= 8 * MAX(1u, ctx->region->sessions->len))
+	/* an endless line's zones are more or less dangerous (0.75) */
+	if (ctx->server->generator != NULL && ctx->region->sessions->len > 0)
+	{
+		const CraftSession *one = g_ptr_array_index(ctx->region->sessions, 0);
+
+		craft_world_generator_zone_at(ctx->server->generator, (gint)floor(one->pos[0]), (gint)floor(one->pos[2]), NULL, &danger);
+	}
+	if (!s->monsters || craft_mode_context_count_mobs(ctx, TRUE) >= 8.0 * danger * MAX(1u, ctx->region->sessions->len))
 		return TRUE;
 	for (i = 0; i < s->spawns->len; i++)
 	{

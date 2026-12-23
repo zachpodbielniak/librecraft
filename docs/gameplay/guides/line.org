@@ -1,0 +1,87 @@
+#+title: What's along the line
+#+description: Walkthrough of the endless railway (0.75): setting off, reading a stop from the cab, every kind of stop and what is in it, getting past a barricade or a broken bridge, and opening a hidden siding
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T17:30:00-0500
+#+updated: 2026-12-23T17:30:00-0500
+#+version: 0.75.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > What's along the line
+
+[[file:../../images/m68-station.png]]
+
+Choose /The endless line/ as the world generator when you make a world.  You start close to a railway that never ends, and there is something to stop for about every thousand blocks.  How it is all worked out is in [[file:../../world/mainline.org][The endless line]]; this is how to use it.
+
+* Setting off
+[[file:../../images/m68-viaduct.png]]
+
+1. Find the track: it runs east and west through the settlement nearest the start.
+2. Get a train on it.  In ordinary survival you [[file:../trains.org#recipes][build one]]; a [[file:train.org][living car]] behind it makes the best home for this world.
+3. Pick a direction.  Both get richer, and more dangerous, the further you go.
+4. Slow down when buildings come into sight.  The line is level and straight for 256 blocks either side of every stop, so there is room to brake.
+
+Most stops have a *siding*: a second track beside the line, with points at both ends and a lever at the points of the bigger stations.  Throw the points, pull in, and set them back behind you.  Your train is then out of everyone's way.
+
+* What the stops are
+What is in a stop's chests grows with the distance from the start.
+
+** In settlements
+The *station* has platforms, a waiting room, water towers for steam engines and a pallet or two of freight.  The town around it is a town as in [[file:city.org][Finding things in a city]].
+
+** Fuel and water
+[[file:../../images/m68-fuel_depot.png]]
+
+- *Fuel depot*: pumps, tanks, a works office and rows of barrels.  Never pass one with a low tank.
+- *Water stop*: a wooden water tower for steam engines, a cottage and rain barrels.
+
+** Goods and tools
+[[file:../../images/m68-freight_yard.png]]
+
+- *Freight yard*: three sidings, stacks of containers (some open: look inside), a warehouse and a factory.
+- *Power plant*: tools, office papers, and a heap of coal ore for whoever has a pickaxe.
+- *Quarry*: stone, ore and machinery.
+- *Farm*: food and seed.
+
+** Guns and medicine
+[[file:../../images/m68-checkpoint.png]]
+
+- *Checkpoint*: barracks, an armoury and tents behind a concrete wall.
+- *Prison*: two rows of cells and the guards' gun racks at the far end.
+- *Hospital* and *quarantine camp*: medicine.
+
+[[file:../../images/m68-prison.png]]
+
+** Odds and ends
+- *Wreck*: a freight train that left the track.  Its cars lie open.
+- *Radio mast*: a hut with radios on a hill you can see from far off.  The line goes through the hill.
+
+* When the line is blocked
+[[file:../../images/m68-broken_bridge.png]]
+
+A *barricade* or a *broken bridge* stands across the line itself.  The track ends short of it on both sides, and a train that runs off the end at speed derails, so stop well before it.
+
+1. Walk up and use =/track blocked=.  It says how many blocks are in the way and how many of the bed are missing.
+2. *Barricade*: dig it all away, three wide and six high, along the whole gap.
+3. *Broken bridge*: fill the bed back in, three wide, level with the ballast at both ends.  Any solid block will do.
+4. When it is right the chat says /The line is clear: trains can pass/, and the track is there.  It stays for good.
+
+* Hidden sidings
+[[file:../../images/m68-overgrown_siding.png]]
+
+Some stops hide a siding that no train can reach yet.  Look for rails that vanish into a thicket, a hillside, a shed or the water, and for points that lead nowhere.  The first one is always at the first stop east of the start.  (/Spoilers follow./)
+
+[[file:../../images/m68-hidden.png]]
+
+| What you see | What to do |
+|--------------+------------|
+| a thicket over the rails | cut the leaves and logs |
+| a tunnel full of rubble | dig it out |
+| a shed with its door shut | take the door away |
+| a wreck on the siding | break it up |
+| a gap over a stream | rebuild the bed |
+| a cutting full of water | dam it and drain it |
+| a roundhouse whose table points the wrong way | lay the missing bed |
+| a steel door in a hillside | cut through it |
+| a barricade with a camp behind | clear it, and mind who lives there |
+
+=/track blocked= counts down for these too.  In 0.75 the sidings are there to open and use, but nothing stands on them yet: the cars and engines to find come with the zombie train mode in 0.76.

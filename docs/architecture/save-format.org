@@ -70,6 +70,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 37 | 0.72.0 | =parties.yaml=: each [[file:../gameplay/parties.org][party]]'s members (the leader first), whether they can hurt each other, and its markers. Nothing to convert; without it there are none |
 | 38 | 0.73.0 | a life support unit's block data holds =air= (how full its [[file:../gameplay/moon.org][room]] is, 0 to 1). Nothing to convert; one without it starts full. Rooms themselves are found again, not saved |
 | 39 | 0.74.0 | a [[file:../gameplay/train-cars.org][livable car]] in =railways.yaml= says =room:= (the lasting id of its room), and the room is a record of its own in =vehicles.yaml=, written as a camper's. Nothing to convert; a car without a room gets a new one |
+| 40 | 0.75.0 | a piece of track in =railways.yaml= has a sixth number: which piece of the [[file:../world/mainline.org][endless line]] it is, =-1= for a city's railway, =0= laid by hand; =opened:= lists the blocked pieces that were cleared. Nothing to convert; a piece with five numbers counts as laid by hand |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

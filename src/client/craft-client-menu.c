@@ -124,14 +124,15 @@ struct _CraftClientMenu
 	gint64           notice_until;
 };
 
-static const gchar *const generators[] = { "mode", "overworld3", "city2", "overworld2", "city", "overworld", "classic", "flat", "void" };
+static const gchar *const generators[] = { "mode", "overworld3", "city2", "mainline", "overworld2", "city", "overworld", "classic", "flat", "void" };
 static const gchar *const generator_names[] = {
-	"The mode's own", "Overworld", "Cities", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
+	"The mode's own", "Overworld", "Cities", "The endless line", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
 };
 static const gchar *const generator_help[] = {
 	"Whatever the world mode makes its worlds with",
 	"Continents, many biomes that blend into each other, vast caves and open oil pools",
 	"The overworld with cities, towns, villages, farms, highways and railways",
+	"The cities, with a railway through all of them that never ends",
 	"The overworld before 0.67: biomes with hard edges",
 	"The cities before 0.67: square grids of streets on a lattice",
 	"The overworld before 0.46: one grass everywhere, oil only as seeps",

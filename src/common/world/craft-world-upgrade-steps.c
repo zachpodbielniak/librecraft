@@ -1259,6 +1259,20 @@ upgrade_38_to_39(
 	return TRUE;
 }
 
+/* 39 → 40 (0.75): track says which piece of the world's own line it is; what
+ * an older world has counts as laid by hand, and can be taken up as before */
+static gboolean
+upgrade_39_to_40(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1346,4 +1360,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_37_to_38, NULL, NULL);
 	craft_world_upgrader_add_step(self, 38, "train cars one lives in (nothing to convert)",
 	                              upgrade_38_to_39, NULL, NULL);
+	craft_world_upgrader_add_step(self, 39, "the endless line's track (nothing to convert)",
+	                              upgrade_39_to_40, NULL, NULL);
 }

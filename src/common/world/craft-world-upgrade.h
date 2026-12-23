@@ -129,8 +129,12 @@ G_BEGIN_DECLS
  * 39. livable train cars (0.74): a car in railways.yaml may say `room:`,
  *     the lasting id of its interior, which is a record of vehicles.yaml
  *     like a camper's; no older world has such a car: nothing to convert
+ * 40. the endless line (0.75): a piece of track in railways.yaml has a sixth
+ *     number (which piece of the world's own line it is, -1: a city's, 0:
+ *     laid by hand; without one, by hand), and `opened:` lists the pieces
+ *     that were blocked and are clear: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (39)
+#define CRAFT_WORLD_FORMAT_VERSION (40)
 
 /**
  * CraftWorldUpgradeContext:

@@ -99,8 +99,8 @@ look(
 	return (name != NULL) ? lrg_voxel_block_registry_lookup(r, name) : LRG_VOXEL_AIR;
 }
 
-static guint8
-loot_index(
+guint8
+city_loot_index(
 	const gchar *name
 ){
 	guint i;
@@ -267,7 +267,7 @@ load_blueprint(
 		const gchar *name = (seq != NULL && i < yaml_sequence_get_length(seq)) ? yaml_sequence_get_string_element(seq, i)
 		                    : (seq != NULL && yaml_sequence_get_length(seq) > 0) ? yaml_sequence_get_string_element(seq, 0) : NULL;
 
-		bp->loot[i] = loot_index(name);
+		bp->loot[i] = city_loot_index(name);
 		if (name != NULL && bp->loot[i] == 0)
 			g_warning("city.yaml: building %s: no loot table called %s", bp->name, name);
 	}
@@ -438,6 +438,7 @@ craft_overworld_city_free(
 		blueprint_clear(&city->bp[i]);
 	g_clear_pointer(&city->cells, g_hash_table_unref);
 	g_clear_pointer(&city->plans, g_ptr_array_unref);
+	g_clear_pointer(&city->line, craft_overworld_line_free);
 	g_clear_object(&city->registry);
 	g_mutex_clear(&city->lock);
 	g_free(city);
@@ -577,6 +578,9 @@ city_cell_info(
 	}
 	if (ci == 0 && cj == 0)
 		out->cls = CITY_TOWN;
+	out->site = -1;
+	if (craft_overworld_line_row(city, cj))
+		craft_overworld_line_class(ow, out);
 
 	/* 2. (city2) its streets, and where in the cell it stands.  Two threads may
 	 * plan one settlement at once: the plans are equal, and both are kept */
@@ -589,17 +593,20 @@ city_cell_info(
 		g_mutex_unlock(&city->lock);
 		out->plan = plan;
 	}
-	if (city->organic)
+	if (city->organic && craft_overworld_line_row(city, cj))
+		craft_overworld_line_place(ow, out);
+	else if (city->organic)
 		town_centre(city, out);
 
 	/* 3. the ground: the natural height at the centre; deep water is no place for one */
 	natural = craft_overworld_natural_height(ow, out->cx, out->cz);
-	if (natural < ow->sea - 4 && !(ci == 0 && cj == 0))
+	if (natural < ow->sea - 4 && !(ci == 0 && cj == 0) && !out->line)
 	{
 		out->cls = CITY_WILD;
 		out->plan = NULL;
+		out->site = -1;
 	}
-	out->base = CLAMP(natural, ow->sea + 1, ow->sea + 56);
+	out->base = out->line ? out->line_y : CLAMP(natural, ow->sea + 1, ow->sea + 56);
 	out->pitch = (out->cls >= CITY_VILLAGE) ? city->pitch[out->cls] : 44;
 	out->half = (out->cls >= CITY_VILLAGE) ? city->radius[out->cls] : 0;
 	if (out->cls >= CITY_VILLAGE && out->half < out->pitch)
@@ -682,7 +689,9 @@ city_highway_near(
 			found = TRUE;
 		}
 		city_cell_info(ow, col, row + ((z >= cell.cz) ? 1 : -1), &o);
-		if (o.cls != CITY_WILD && ABS(x - town_road_ns(ow, &cell, z)) < *dist)
+		/* a line's site is south of its crossroads: no road that way (0.75) */
+		if (o.cls != CITY_WILD && !(cell.line && cell.cls == CITY_RURAL && z >= cell.cz) &&
+		    !(o.line && o.cls == CITY_RURAL && z < cell.cz) && ABS(x - town_road_ns(ow, &cell, z)) < *dist)
 		{
 			*dist = ABS(x - town_road_ns(ow, &cell, z));
 			*height = (z >= cell.cz) ? road_height(&cell, &o, z - cell.cz, o.cz - cell.cz)
@@ -737,6 +746,9 @@ rail_near(
 	gint r = city_round_div(z - C / 2, C);   /* the row whose line is r * C + C / 2 */
 	guint32 h;
 
+	/* a mainline world has its own railway */
+	if (city->line != NULL)
+		return FALSE;
 	h = ow_hash(r, 0x7a11, 0, ow->seed ^ 0x7a110u);
 	if (ow_unit(h) >= city->rail_chance)
 		return FALSE;
@@ -779,6 +791,9 @@ farm_near(
 		gint b1 = b0 + side * (FARM_LOT - 1);
 
 		if (ow_unit(h >> 1) >= city->farm_chance)
+			return FALSE;
+		/* nor a farm where an endless line and its site are (0.75) */
+		if (cell.line && (side > 0 || !along_x))
 			return FALSE;
 		if (city->organic)
 		{
@@ -837,8 +852,8 @@ farm_near(
  *
  * Returns: the height
  */
-gint
-craft_overworld_city_height(
+static gint
+city_height(
 	CraftOverworld *ow,
 	gint            x,
 	gint            z,
@@ -893,6 +908,19 @@ craft_overworld_city_height(
 	return h;
 }
 
+/* … and with an endless line's works over them (0.75) */
+gint
+craft_overworld_city_height(
+	CraftOverworld *ow,
+	gint            x,
+	gint            z,
+	gint            natural
+){
+	gint h = city_height(ow, x, z, natural);
+
+	return (ow->city->line != NULL) ? craft_overworld_line_height(ow, x, z, natural, h) : h;
+}
+
 /*
  * craft_overworld_city_roofs:
  * @ow: the overworld (with a city)
@@ -930,6 +958,8 @@ craft_overworld_city_roofs(
 					if (town_outside(ow, &cell, x0 + lx, z0 + lz) <= 16)
 						roof[lx * CRAFT_CHUNK_SIZE + lz] = (gint16)(cell.base - TOWN_ROOF);
 		}
+	if (city->line != NULL)
+		craft_overworld_line_roofs(ow, x0, z0, roof);
 }
 
 /*
@@ -975,6 +1005,8 @@ craft_overworld_city_claims(
 	if (city_highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF + 1 + margin)
 		return TRUE;
 	if (rail_near(ow, z, &line, &bed) && ABS(z - line) <= 4 + margin)
+		return TRUE;
+	if (city->line != NULL && craft_overworld_line_claims(ow, x, z, margin))
 		return TRUE;
 	return farm_near(ow, x, z, &farm) && x >= farm.x0 - margin && x <= farm.x1 + margin &&
 	       z >= farm.z0 - margin && z <= farm.z1 + margin;
@@ -1642,7 +1674,7 @@ city_draw_car(
 			else
 				ow_set(c, px, y + 1, pz, city->glass);
 			if (i == 3 && j == 0 && city->trunk != LRG_VOXEL_AIR)
-				ow_set_state(c, px, y + 1, pz, city->trunk, loot_index("wreck"));
+				ow_set_state(c, px, y + 1, pz, city->trunk, city_loot_index("wreck"));
 		}
 }
 
@@ -2062,7 +2094,7 @@ city_draw_lot(
 	OwCity *city = c->ow->city;
 	gint lw = (lot->dirx != 0) ? lot->z1 - lot->z0 + 1 : lot->x1 - lot->x0 + 1;
 	gint ld = (lot->dirx != 0) ? lot->x1 - lot->x0 + 1 : lot->z1 - lot->z0 + 1;
-	gint b = lot->yard ? -1 : city_pick_blueprint(city, lot);
+	gint b = (lot->forced > 0) ? lot->forced - 1 : lot->yard ? -1 : city_pick_blueprint(city, lot);
 	const CityBlueprint *bp;
 	Frame f;
 	gint setback;
@@ -2603,6 +2635,10 @@ craft_overworld_city_build(
 			}
 		}
 	}
+
+	/* 4. an endless line, over all of it (0.75) */
+	if (city->line != NULL)
+		craft_overworld_line_build(c);
 }
 
 /* ========================================================================
@@ -2669,6 +2705,13 @@ craft_overworld_city_describe(
 	guint n;
 	guint k;
 
+	if (city->line != NULL)
+	{
+		gchar *what = craft_overworld_line_describe(ow, x, z);
+
+		if (what != NULL)
+			return what;
+	}
 	city_cell_info(ow, city_round_div(x, city->cell), city_round_div(z, city->cell), &cell);
 	if (cell.plan != NULL)
 	{

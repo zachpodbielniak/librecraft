@@ -115,6 +115,9 @@ typedef struct
 	guint16    trim;           /* the course under the roof and round the base */
 } CityBlueprint;
 
+/* the `mainline` kind's railway (0.75) */
+typedef struct _OwLine OwLine;
+
 /*
  * OwCity:
  *
@@ -151,6 +154,7 @@ struct _OwCity
 	/* city2 (0.67): settlements planned street by street (craft-overworld-town.c) */
 	gboolean       organic;
 	guint          serial;     /* tells this recipe and seed's cells from any other's in a thread's cache */
+	OwLine        *line;       /* (owned) (nullable): the endless railway (0.75, craft-overworld-line.c) */
 	GPtrArray     *plans;      /* (owned): every TownPlan made; they live as long as the seed */
 
 	GMutex         lock;
@@ -230,6 +234,10 @@ typedef struct
 	gint       reach;         /* level ground reaches |dx|, |dz| <= reach */
 	gint       base;          /* ground height (the top block) */
 	guint32    hash;
+	gboolean   line;          /* (0.75) an endless line runs through it */
+	gint       line_z;        /* … its middle here */
+	gint       line_y;        /* … its bed */
+	gint       site;          /* … what stands beside it, -1: nothing */
 	const TownPlan *plan;     /* (nullable): city2's streets and blocks (the recipe owns it) */
 } CityCell;
 
@@ -248,6 +256,7 @@ typedef struct
 	guint32   hash;
 	gint      ground;
 	gint      dirx;           /* (0.67) like dirz, for a lot whose street runs north-south; then dirz is 0 */
+	gint      forced;         /* (0.75) this blueprint, by number from 1 (0: any that fits) */
 	gboolean  yard;           /* (0.67) no street touches it: open ground behind the others */
 } CityLot;
 
@@ -290,6 +299,8 @@ void     city_fixture      (const Frame *f, gint u, gint y, gint v, guint16 id, 
 void     city_draw_car     (OwChunk *c, OwCity *city, gint x, gint y, gint z, gboolean along_x, guint32 h);
 void     city_draw_lot     (OwChunk *c, const CityLot *lot);
 
+guint8   city_loot_index   (const gchar *name);
+
 /* craft-overworld-town.c */
 TownPlan *town_plan_new      (OwCity *city, CityClass cls, guint32 hash);
 void      town_plan_free     (TownPlan *plan);
@@ -322,6 +333,27 @@ const gchar *town_under_describe(CraftOverworld *ow, const CityCell *cell, gint 
 void         town_cellar_plan   (Frame *f);
 gboolean     town_cellar_keeps  (const Frame *f, gint u, gint v);
 void         town_cellar        (const Frame *f);
+
+/* craft-overworld-line.c (0.75) */
+gboolean craft_overworld_line_load       (OwCity *city, const gchar *path, GError **error);
+void     craft_overworld_line_free       (OwLine *line);
+gint     craft_overworld_line_lead       (gint at);
+gboolean craft_overworld_line_row        (const OwCity *city, gint cj);
+guint    craft_overworld_line_zone       (const OwCity *city, gint ci);
+void     craft_overworld_line_class      (CraftOverworld *ow, CityCell *cell);
+void     craft_overworld_line_place      (CraftOverworld *ow, CityCell *cell);
+gint     craft_overworld_line_height     (CraftOverworld *ow, gint x, gint z, gint natural, gint h);
+gboolean craft_overworld_line_claims     (CraftOverworld *ow, gint x, gint z, gint margin);
+gboolean craft_overworld_line_takes      (CraftOverworld *ow, const CityCell *cell, const CityLot *lot);
+void     craft_overworld_line_roofs      (CraftOverworld *ow, gint x0, gint z0, gint16 *roof);
+void     craft_overworld_line_build      (OwChunk *c);
+gint     craft_overworld_line_rows       (const OwCity *city);
+void     craft_overworld_line_turns      (CraftOverworld *ow, gint x, gint z, gint reach, gint rows, GArray *out);
+gchar   *craft_overworld_line_describe   (CraftOverworld *ow, gint x, gint z);
+void     craft_overworld_line_pieces     (CraftOverworld *ow, gint ci, gint cj, GArray *out);
+gboolean craft_overworld_line_stop       (CraftOverworld *ow, gint ci, gint cj, CraftLineStop *out);
+gdouble  craft_overworld_line_distance   (CraftOverworld *ow, gint x, gint z);
+void     craft_overworld_line_zone_values(CraftOverworld *ow, gint ci, guint *zone, gdouble *loot, gdouble *danger);
 
 G_END_DECLS
 

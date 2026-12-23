@@ -1344,6 +1344,9 @@ craft_human_tick(
 	{
 		if (look_around(self, ctx, pos))
 		{
+			/* 0.66: a shout when it first spots a player */
+			if (self->mind != MIND_FIGHT && self->target_player)
+				craft_region_sound(ctx->server, ctx->region, "person_shout", pos[0], pos[1] + 1.6, pos[2]);
 			self->mind = MIND_FIGHT;
 			self->lost_ticks = 0;
 		}
@@ -1457,9 +1460,13 @@ craft_human_hurt(
 ){
 	CraftHuman *self = CRAFT_HUMAN(entity);
 	CraftSession *s = player_of(ctx, attacker);
+	gdouble at[3];
 
 	if (!self->ready)
 		apply_kind(self, ctx);
+	/* 0.66: a grunt */
+	craft_entity_get_position(entity, at);
+	craft_region_sound(ctx->server, ctx->region, "person_hurt", at[0], at[1] + 1.5, at[2]);
 	/* its armour takes a share */
 	amount *= 20.0 / (20.0 + MAX(0.0, self->armour));
 	self->last_attacker = attacker;

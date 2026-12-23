@@ -791,6 +791,16 @@ fluid_code(
 static GMutex      siphoned_lock;
 static GHashTable *siphoned = NULL;   /* (owned) gint64 keys (block key ^ seed) */
 
+/* hear: a sound (0.66) for the one player doing something to a vehicle */
+static void
+hear(
+	CraftSession *s,
+	const gchar  *name
+){
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", name, s->pos[0], s->pos[1] + 1.0,
+	                                              s->pos[2], 1.0));
+}
+
 /* siphoned_take: marks @key siphoned; FALSE when it was already (or the table is full) */
 static gboolean
 siphoned_take(
@@ -895,6 +905,7 @@ siphon(
 			can.data = jerry_pack(jerry_mb(st->data) + MIN(room, got), JERRY_GASOLINE);
 			craft_inventory_set(s->inventory, i, &can);
 			s->inv_dirty = TRUE;
+			hear(s, "siphon");
 			sayf(s, "You siphon %.1f L of gasoline (the can holds %.1f L).", MIN(room, got) / 1000.0,
 			     jerry_mb(can.data) / 1000.0);
 			return TRUE;
@@ -970,6 +981,7 @@ jerry_into(
 		}
 		craft_vehicle_add_fuel(v, (gdouble)put);
 		can.data = jerry_pack(mb - put, fluid);
+		hear(s, "fuel_pour");
 		sayf(s, "You pour %.1f L in.", put / 1000.0);
 	}
 	craft_inventory_set(s->inventory, s->selected, &can);
@@ -1175,6 +1187,7 @@ craft_vehicles_interact(
 			return;
 		}
 		craft_vehicle_add_fuel(v, FILL_MB);
+		hear(s, "fuel_pour");
 		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 		{
 			left.count--;

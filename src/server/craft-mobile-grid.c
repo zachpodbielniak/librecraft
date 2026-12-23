@@ -584,6 +584,7 @@ use_stove(
 	if (craft_inventory_add(s->inventory, &food) > 0)
 		craft_region_spawn_item(self, region, s->pos, &food, NULL);
 	s->inv_dirty = TRUE;
+	craft_region_sound(self, region, "stove_sizzle", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 	sayf(s, "Cooked: %s.", out->name);
 }
 
@@ -615,6 +616,7 @@ use_sink(
 			craft_region_spawn_item(self, region, s->pos, &full, NULL);
 		s->inv_dirty = TRUE;
 		c->water -= SINK_MB;
+		craft_region_sound(self, region, "water_tap", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 		say(s, "You fill a bottle at the sink.");
 		return;
 	}
@@ -622,6 +624,7 @@ use_sink(
 	c->water -= SINK_MB;
 	s->thirst = MIN(20.0, s->thirst + 6.0);
 	s->health_dirty = TRUE;
+	craft_region_sound(self, region, "water_tap", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 	say(s, "You drink from the tap.");
 }
 
@@ -657,8 +660,9 @@ use_panel(
 		     spec->generator > 0.0 ? " (sneak and use the panel to start or stop the generator)" : "");
 }
 
-/* use_door: opens or shuts a door and the door cell above or below it */
-static void
+/* use_door: opens or shuts a door and the door cell above or below it;
+ * TRUE when it opened */
+static gboolean
 use_door(
 	CraftServer *self,
 	CraftCamper *c,
@@ -682,6 +686,7 @@ use_door(
 		if (other == shut || other == open)
 			lrg_voxel_grid_set_voxel(c->grid, x, y + dy, z, to, st2);
 	}
+	return to == open;
 }
 
 static void
@@ -747,7 +752,9 @@ handle_use(
 		craft_entity_mark_data_changed(CRAFT_ENTITY(v));
 		break;
 	case CRAFT_CAMPER_FIXTURE_DOOR:
-		use_door(self, c, x, y, z);
+		/* 0.66: heard by everyone near (the player stands at the door) */
+		craft_region_sound(self, region, use_door(self, c, x, y, z) ? "door_open" : "door_close",
+		                   s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 		break;
 	case CRAFT_CAMPER_FIXTURE_SEAT:
 		if (spec->seats == 0)

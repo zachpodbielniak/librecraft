@@ -467,6 +467,9 @@ pay(
 		craft_people_rep_add(self, s, c->faction, c->rep);
 	line = g_strdup_printf("Contract done: %s. Paid %u coins.", c->title, c->coins);
 	say(s, line);
+	/* 0.66: a jingle for the one paid */
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", "contract_done", s->pos[0],
+	                                              s->pos[1] + 1.0, s->pos[2], 1.0));
 }
 
 static guint

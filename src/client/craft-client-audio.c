@@ -43,6 +43,7 @@
 
 #define VOICES          (4)      /* overlapping plays of one effect */
 #define EFFECT_RANGE    (24.0)   /* blocks: inaudible beyond */
+#define ECHO_RANGE      (160.0)  /* blocks: a gunshot's echo (0.66) */
 #define LOOP_RANGE      (16.0)   /* blocks: machine hums */
 #define MACHINE_MUSIC   (24.0)   /* blocks: a running machine this near plays "industry" */
 #define STEP_EVERY      (2.1)    /* blocks walked per footstep */
@@ -76,6 +77,8 @@ typedef enum
 	AMB_LIGHT_TOWER,
 	AMB_POWER_LINE,
 	AMB_VILLAGE,
+	AMB_CLIMATE,    /* 0.66: a camper's heater/AC running */
+	AMB_HORDE,      /* 0.66: many zombies together */
 	N_AMBIENT
 } Ambient;
 
@@ -87,18 +90,27 @@ static const struct
 	{ "light_tower_loop", 20.0 },
 	{ "power_line_loop",  10.0 },
 	{ "village_loop",     32.0 },
+	{ "hvac_loop",        10.0 },
+	{ "horde_loop",       48.0 },
 };
 
-/* the weather's loops (0.29): rain, and the wind of a storm or a blizzard */
-#define N_WEATHER_LOOPS (2)
-static const gchar *const weather_files[N_WEATHER_LOOPS] = { "rain_loop", "storm_loop" };
+#define HORDE_SIZE (5)   /* zombies in earshot that make a horde's moan */
+
+/* the weather's loops (0.29): rain, and the wind of a storm; 0.66: the
+ * howl of a blizzard, a heat wave's cicadas and rain drumming on a roof */
+#define N_WEATHER_LOOPS (5)
+static const gchar *const weather_files[N_WEATHER_LOOPS] = {
+	"rain_loop", "storm_loop", "blizzard_loop", "heat_loop", "rain_roof_loop"
+};
 
 /* the engines of the vehicle being driven (0.30) */
-#define N_ENGINES (9)
+#define N_ENGINES (12)
 static const gchar *const engine_files[N_ENGINES] = {
 	"motorcycle_loop", "atv_loop", "truck_loop",
 	/* locomotives (0.48, data/rolling-stock.yaml `sound`) */
-	"steam_loop", "railcar_loop", "diesel_loop", "diesel_electric_loop", "turbine_loop", "electric_loop"
+	"steam_loop", "railcar_loop", "diesel_loop", "diesel_electric_loop", "turbine_loop", "electric_loop",
+	/* vessels (0.66): sails in the wind, a barge's diesel, the airship's props */
+	"sail_loop", "boat_engine_loop", "airship_loop"
 };
 
 /* the fluid loops: what each plays from (the emitters the renderer finds)
@@ -152,10 +164,33 @@ typedef enum
 	TRACK_VILLAGE,    /* 0.38: by day near traders */
 	TRACK_BOSS,       /* 0.44: a boss near */
 	TRACK_LAUNCH,     /* 0.44: a rocket on its way up */
+	TRACK_ZOMBIE,     /* 0.66: zombie-survival's own theme (day and night) */
+	TRACK_HAUL,       /* 0.66: haul-or-nothing's */
+	TRACK_ROAD,       /* 0.66: driving along a road (or sailing) */
+	TRACK_SKY,        /* 0.66: aboard an airship in the air */
 	N_TRACKS
 } Track;
 
-static const gchar *const track_names[N_TRACKS] = { "day", "caves", "industry", "deep", "village", "boss", "launch" };
+static const gchar *const track_names[N_TRACKS] = {
+	"day", "caves", "industry", "deep", "village", "boss", "launch", "zombie", "haul", "road", "sky"
+};
+
+#define ROAD_SPEED (5.0)   /* m/s: slower than this a vehicle is not a journey */
+
+/* mode_track: a world mode's own theme, by its name (a mode derived from
+ * zombie-survival or haul-or-nothing takes the theme when its name says so) */
+static Track
+mode_track(
+	CraftClient *self
+){
+	if (self->world_mode == NULL)
+		return TRACK_NONE;
+	if (strstr(self->world_mode, "zombie") != NULL)
+		return TRACK_ZOMBIE;
+	if (strstr(self->world_mode, "haul") != NULL)
+		return TRACK_HAUL;
+	return TRACK_NONE;
+}
 
 struct _CraftClientAudio
 {
@@ -509,6 +544,73 @@ named_sound_free(
 	g_free(s);
 }
 
+/*
+ * named_load:
+ *
+ * A sound the server names, loaded the first time and kept; %NULL when
+ * there are already too many (a server cannot make us load without end).
+ */
+static Sound *
+named_load(
+	CraftClientAudio *au,
+	const gchar      *name
+){
+	Sound *s;
+
+	if (au->named == NULL)
+		au->named = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, named_sound_free);
+	s = g_hash_table_lookup(au->named, name);
+	if (s == NULL)
+	{
+		g_autofree gchar *file = g_strconcat(name, ".ogg", NULL);
+		g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "sounds", file, NULL);
+
+		if (g_hash_table_size(au->named) >= 256)
+			return NULL;
+		s = g_new0(Sound, 1);
+		if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
+			*s = LoadSound(path);
+		g_hash_table_insert(au->named, g_strdup(name), s);
+	}
+	return s;
+}
+
+/**
+ * craft_client_audio_list_files: (skip)
+ *
+ * Every file the client's audio loads by itself (0.66, for the tests: each
+ * must be there), relative to the data directory: "sounds/<name>.ogg" and
+ * "music/<track>_{intro,loop}.ogg".  The sounds the server names (SOUND)
+ * are not here.
+ *
+ * Returns: (transfer full) (element-type utf8): the paths
+ */
+GPtrArray *
+craft_client_audio_list_files(void)
+{
+	GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+	guint i;
+
+	for (i = 0; i < CRAFT_N_SOUNDS; i++)
+		g_ptr_array_add(out, g_strdup_printf("sounds/%s.ogg", sound_files[i]));
+	for (i = 0; i < N_LOOPS; i++)
+		g_ptr_array_add(out, g_strdup_printf("sounds/%s.ogg", loop_art[i].file));
+	for (i = 0; i < N_AMBIENT; i++)
+		g_ptr_array_add(out, g_strdup_printf("sounds/%s.ogg", ambient_art[i].file));
+	for (i = 0; i < N_FLUID_LOOPS; i++)
+		g_ptr_array_add(out, g_strdup_printf("sounds/%s.ogg", fluid_art[i].file));
+	for (i = 0; i < N_ENGINES; i++)
+		g_ptr_array_add(out, g_strdup_printf("sounds/%s.ogg", engine_files[i]));
+	for (i = 0; i < N_WEATHER_LOOPS; i++)
+		g_ptr_array_add(out, g_strdup_printf("sounds/%s.ogg", weather_files[i]));
+	for (i = 0; i < N_TRACKS; i++)
+	{
+		g_ptr_array_add(out, g_strdup_printf("music/%s_intro.ogg", track_names[i]));
+		g_ptr_array_add(out, g_strdup_printf("music/%s_loop.ogg", track_names[i]));
+	}
+	return out;
+}
+
 /**
  * craft_client_audio_play_named:
  * @self: a client
@@ -539,23 +641,34 @@ craft_client_audio_play_named(
 	for (p = name; *p != '\0'; p++)
 		if (!g_ascii_islower(*p) && !g_ascii_isdigit(*p) && *p != '_')
 			return;
-	if (au->named == NULL)
-		au->named = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, named_sound_free);
-	s = g_hash_table_lookup(au->named, name);
-	if (s == NULL)
+	/* 0.66: a gunshot further off than its crack carries is heard as its
+	 * echo off the buildings, to ECHO_RANGE */
+	if (pos != NULL && g_str_has_prefix(name, "shot_") && strcmp(name, "shot_suppressed") != 0)
 	{
-		g_autofree gchar *file = g_strconcat(name, ".ogg", NULL);
-		g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "sounds", file, NULL);
+		gdouble eye[3];
+		gdouble dir[3];
+		gdouble d;
+		Sound *echo;
 
-		/* at most a few hundred names: a server cannot make us load without end */
-		if (g_hash_table_size(au->named) >= 256)
-			return;
-		s = g_new0(Sound, 1);
-		if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
-			*s = LoadSound(path);
-		g_hash_table_insert(au->named, g_strdup(name), s);
+		craft_client_eye(self, eye, dir);
+		d = sqrt((pos[0] - eye[0]) * (pos[0] - eye[0]) + (pos[1] - eye[1]) * (pos[1] - eye[1]) +
+		         (pos[2] - eye[2]) * (pos[2] - eye[2]));
+		echo = (d > EFFECT_RANGE * 0.6 && d < ECHO_RANGE) ? named_load(au, "gunshot_echo") : NULL;
+		if (echo != NULL && IsSoundValid(*echo))
+		{
+			place(self, pos, ECHO_RANGE, &gain, &pan);
+			gain *= volume_of(self, "client.audio.effects_volume") * 0.9f;
+			if (gain > 0.001f)
+			{
+				SetSoundVolume(*echo, gain);
+				SetSoundPan(*echo, pan);
+				SetSoundPitch(*echo, (gfloat)CLAMP(pitch, 0.5, 2.0));
+				PlaySound(*echo);
+			}
+		}
 	}
-	if (!IsSoundValid(*s))
+	s = named_load(au, name);
+	if (s == NULL || !IsSoundValid(*s))
 		return;
 	place(self, pos, EFFECT_RANGE, &gain, &pan);
 	gain *= volume_of(self, "client.audio.effects_volume");
@@ -844,6 +957,16 @@ choose_track(
 		if (rocket)
 			return TRACK_LAUNCH;
 	}
+	/* 0.66: aboard an airship, the sky's theme; a journey by road or
+	 * water, the road's */
+	if (self->vehicle != 0 && self->vspec != NULL)
+	{
+		if (self->vspec->mode == CRAFT_VEHICLE_AIR)
+			return TRACK_SKY;
+		if ((self->vspec->mode == CRAFT_VEHICLE_LAND || self->vspec->mode == CRAFT_VEHICLE_WATER) &&
+		    fabs(self->vstate.speed) >= ROAD_SPEED)
+			return TRACK_ROAD;
+	}
 	/* the Deep has its own theme wherever you are in it (0.38) */
 	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
 		return TRACK_DEEP;
@@ -853,6 +976,9 @@ choose_track(
 	craft_client_eye(self, eye, dir);
 	/* world time: 0 is 06:00, 24000 a day; night runs 19:00 to 05:00 */
 	hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);
+	/* 0.66: the zombie and haul modes play their own theme day and night */
+	if (mode_track(self) != TRACK_NONE)
+		return mode_track(self);
 	if (eye[1] < 50.0 || hour >= 19.0 || hour < 5.0)
 		return TRACK_CAVES;
 	/* by day near traders: the village theme (0.38) */
@@ -1072,6 +1198,38 @@ update_ambient(
 			gdouble hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);
 
 			found = hour >= 6.0 && hour < 19.0 && nearest_trader(self, ambient_art[i].range, where);
+		}
+		else if (i == AMB_CLIMATE)
+			found = craft_client_rv_nearest_climate(self, ambient_art[i].range, where);
+		else if (i == AMB_HORDE)
+		{
+			/* the moan of a horde: from the middle of the zombies in earshot */
+			GHashTableIter iter;
+			gpointer v;
+			gdouble r2 = ambient_art[i].range * ambient_art[i].range;
+			guint n = 0;
+
+			g_hash_table_iter_init(&iter, self->entities);
+			while (g_hash_table_iter_next(&iter, NULL, &v))
+			{
+				CraftClientEntity *e = v;
+				gdouble dx = e->pos[0] - self->pos[0];
+				gdouble dz = e->pos[2] - self->pos[2];
+
+				if (e->kind == NULL || !g_str_has_prefix(e->kind, "zombie") || dx * dx + dz * dz >= r2)
+					continue;
+				where[0] += e->pos[0];
+				where[1] += e->pos[1];
+				where[2] += e->pos[2];
+				n++;
+			}
+			if (n >= HORDE_SIZE)
+			{
+				where[0] /= n;
+				where[1] /= n;
+				where[2] /= n;
+				found = TRUE;
+			}
 		}
 		if (found)
 		{
@@ -1495,6 +1653,9 @@ update_engine(
  * @rain: how loud the rain should be, 0..1 (its strength times how open
  *   the sky is around the player)
  * @wind: how loud the wind should be, 0..1
+ * @blizzard: how loud a blizzard's howl should be, 0..1 (0.66)
+ * @heat: how loud a heat wave's cicadas should be, 0..1 (0.66)
+ * @roof: how loud rain on the roof overhead should be, 0..1 (0.66)
  *
  * The weather's loops glide toward these over a second or two.
  */
@@ -1502,7 +1663,10 @@ void
 craft_client_audio_set_weather(
 	CraftClient *self,
 	gfloat       rain,
-	gfloat       wind
+	gfloat       wind,
+	gfloat       blizzard,
+	gfloat       heat,
+	gfloat       roof
 ){
 	CraftClientAudio *au = self->audio;
 
@@ -1510,6 +1674,9 @@ craft_client_audio_set_weather(
 		return;
 	au->weather_target[0] = CLAMP(rain, 0.0f, 1.0f);
 	au->weather_target[1] = CLAMP(wind, 0.0f, 1.0f);
+	au->weather_target[2] = CLAMP(blizzard, 0.0f, 1.0f);
+	au->weather_target[3] = CLAMP(heat, 0.0f, 1.0f);
+	au->weather_target[4] = CLAMP(roof, 0.0f, 1.0f);
 }
 
 /**

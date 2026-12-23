@@ -426,6 +426,50 @@ craft_client_rv_is_camper(
 }
 
 /**
+ * craft_client_rv_nearest_climate: (skip)
+ * @self: a client
+ * @range: blocks
+ * @out_pos: (out) (array fixed-size=3): where it is
+ *
+ * The nearest camper within @range whose heater/AC runs (0.66: its hum).
+ *
+ * Returns: whether there is one
+ */
+gboolean
+craft_client_rv_nearest_climate(
+	CraftClient *self,
+	gdouble      range,
+	gdouble     *out_pos
+){
+	GHashTableIter iter;
+	gpointer v;
+	gdouble best = range * range;
+	gboolean found = FALSE;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Rv *rv = v;
+		gdouble d2;
+
+		if (!rv->climate || !rv->posed)
+			continue;
+		d2 = (rv->pos[0] - self->pos[0]) * (rv->pos[0] - self->pos[0]) +
+		     (rv->pos[1] - self->pos[1]) * (rv->pos[1] - self->pos[1]) +
+		     (rv->pos[2] - self->pos[2]) * (rv->pos[2] - self->pos[2]);
+		if (d2 < best)
+		{
+			best = d2;
+			memcpy(out_pos, rv->pos, 3 * sizeof(gdouble));
+			found = TRUE;
+		}
+	}
+	return found;
+}
+
+/**
  * craft_client_rv_hud: (skip)
  * @self: a client
  *

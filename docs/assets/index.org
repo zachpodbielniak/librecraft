@@ -102,9 +102,18 @@ A missing or broken model leaves the box figure in its place.
 | furnace, generator, pumpjack, refinery, conveyor drive hums | looping at the nearest lit or running one within 16 blocks (the conveyor since 0.38) |
 | light tower generator, overhead wire hum, village ambience | looping at the nearest lit light tower within 20 blocks, the nearest point of an overhead wire within 10, and by day the nearest trader within 32; volumes glide in and out (0.38) |
 | waterfall, pour, river, lava loops (and the pour slowed for oil) | moving fluid within 24 blocks, from the mesher's waterfalls and running surfaces ([[file:../gameplay/fluids.org::#fluids-sounds][Fluids: Sounds]]) |
+| person shout, person grunt (0.66) | one of the people (scavs, PMCs, raiders, bandits, guards) first spotting a player; one hurt |
+| camper door open and shut, stove sizzle, tap (0.66) | a camper's door used; cooking on its stove; filling a bottle or drinking at its sink |
+| fuel pour, siphon (0.66) | fuel poured into a vehicle from a jerry can or a canister; siphoning a wreck's tank (heard by the one doing it) |
+| contract jingle (0.66) | a contract handed in and paid ([[file:../gameplay/contracts.org][Contracts]]) |
+| gunshot echo (0.66) | a shot (not a suppressed one) further off than its crack carries, out to 160 blocks: the echo off the buildings, so a firefight across town is heard |
+| sail, barge diesel, airship props (0.66) | the engine loop of the sailboat, the barge and the airship while driven (the motorhome plays the truck's), higher with speed |
+| heater/AC hum (0.66) | looping at the nearest camper within 10 blocks whose climate runs |
+| horde moan (0.66) | five or more zombies within 48 blocks: from their middle, louder as they come |
+| blizzard howl, heat-wave cicadas, rain on the roof (0.66) | a blizzard (instead of the storm's wind); a heat wave by day in the open; rain while under a roof (the open-air rain fades as the roof takes over: inside a camper or a house you hear it drum overhead) |
 
 - *Position.* Effects fade from full at two blocks to silent at 24 (hums at 16) and pan to their side; four voices each let a sound overlap itself, with a little pitch spread.
-- *Music.* "deep" plays anywhere in the Deep (0.38); otherwise "industry" within 24 blocks of a running machine, "caves" below y = 50 or between 19:00 and 05:00, "village" by day within 40 blocks of a trader (0.38), "day" otherwise.  A track's intro plays once, then its loop repeats without a gap; a change fades the old one out over two seconds.
+- *Music.* A boss near plays "boss" and a rocket climbing "launch" (0.44); aboard an airship "sky", and driving or sailing at more than 5 m/s "road" (0.66); "deep" anywhere in the Deep (0.38); otherwise "industry" within 24 blocks of a running machine; in a zombie-survival world "zombie" and in haul-or-nothing "haul", day and night (0.66: a mode whose name contains "zombie" or "haul", such as one derived from them, takes the same theme); then "caves" below y = 50 or between 19:00 and 05:00, "village" by day within 40 blocks of a trader (0.38), "day" otherwise.  A track's intro plays once, then its loop repeats without a gap; a change fades the old one out over two seconds.
 - *Volumes.* =client.audio.master_volume= times =effects_volume= (effects), =ambient_volume= (hums) or =music_volume=, read every frame.  A master volume of 0 at start opens no audio device at all.
 - *No device.* Without one (a headless display) the client plays silently; F3 shows what loaded and what is playing.
 

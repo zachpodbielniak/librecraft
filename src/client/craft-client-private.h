@@ -671,6 +671,9 @@ void     craft_client_rv_draw             (CraftClient     *self,
 gboolean craft_client_rv_is_camper        (CraftClient     *self,
                                            guint            id);
 gchar   *craft_client_rv_hud              (CraftClient     *self);
+gboolean craft_client_rv_nearest_climate  (CraftClient     *self,
+                                           gdouble          range,
+                                           gdouble         *out_pos);
 void     craft_client_quests_packet       (CraftClient     *self,
                                            GVariant        *body);
 void     craft_client_quests_reset        (CraftClient     *self);
@@ -694,9 +697,13 @@ void     craft_client_weather_frame       (CraftClient     *self,
                                            gfloat           daylight);
 void     craft_client_weather_draw        (CraftClient     *self);
 gchar   *craft_client_weather_describe    (CraftClient     *self);
+GPtrArray *craft_client_audio_list_files (void);
 void     craft_client_audio_set_weather   (CraftClient     *self,
                                            gfloat           rain,
-                                           gfloat           wind);
+                                           gfloat           wind,
+                                           gfloat           blizzard,
+                                           gfloat           heat,
+                                           gfloat           roof);
 void     craft_client_audio_thunder       (CraftClient     *self,
                                            gdouble          distance,
                                            gfloat           pan);

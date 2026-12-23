@@ -58,8 +58,35 @@ static const struct
 	/* the Moon (0.52): quiet, no engine (and no air to carry a sound) */
 	{ "lunar_rover",     "lunar_rover.glb",     3.0f, 270.0f, NULL },
 	/* the airship (0.63): its gas envelope over the gondola (the gondola is a grid) */
-	{ "airship",         "airship_envelope.glb", 16.0f, 270.0f, "truck_loop" },
+	{ "airship",         "airship_envelope.glb", 16.0f, 270.0f, "airship_loop" },
 };
+
+/* engines of the vehicles drawn only as grids (0.66): no model, a sound */
+static const struct
+{
+	const gchar *name;
+	const gchar *engine;
+} grid_engines[] = {
+	{ "motorhome", "truck_loop" },
+	{ "sailboat",  "sail_loop" },
+	{ "barge",     "boat_engine_loop" },
+};
+
+/* engine_of: the loop a vehicle plays while driven, or %NULL */
+static const gchar *
+engine_of(
+	const gchar *name,
+	guint        art
+){
+	guint i;
+
+	if (art < CRAFT_CLIENT_N_VEHICLES)
+		return vehicle_art[art].engine;
+	for (i = 0; i < G_N_ELEMENTS(grid_engines); i++)
+		if (g_strcmp0(name, grid_engines[i].name) == 0)
+			return grid_engines[i].engine;
+	return NULL;
+}
 
 /* ── setup ───────────────────────────────────────────────────────────── */
 
@@ -433,7 +460,7 @@ craft_client_vehicles_update(
 		{
 			/* the engine: on while there is fuel, higher with speed */
 			guint art = art_of(self->vspec->name);
-			const gchar *engine = (art < CRAFT_CLIENT_N_VEHICLES) ? vehicle_art[art].engine : NULL;
+			const gchar *engine = engine_of(self->vspec->name, art);
 
 			craft_client_audio_set_engine(self, engine, (self->vspec->tank == 0 || self->vstate.fuel > 0.0) ? 1.0f : 0.0f,
 			                              (gfloat)(0.8 + 0.9 * MIN(fabs(self->vstate.speed) / MAX(self->vspec->max_speed, 1.0), 1.25)));

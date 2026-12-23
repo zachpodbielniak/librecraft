@@ -1167,8 +1167,48 @@ derived:
       rocket: { preview: 01a29b8c-6f4f-77e7-aa9c-feb946175ef0, refine: 01a29b98-bfe8-7281-8902-008a049ecc27 }
     shipped: data/models/{cinder_colossus,rocket}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py; the Colossus is the walking clip)
 
+  - name: sound-pass-0.66
+    tool: create_sound_effect (WAV) -> ffmpeg (mono Vorbis q4); loops crossfaded by tools/craft-loop-crossfade.py
+    date: 2026-12-23
+    cost: 45 generations (10 one-shots 15, the sail 2, 7 six-second loops 28)
+    items:
+      person_hurt: { job: bd46d704-8b17-4391-b414-ca2bd0635cca, seconds: 1, prompt: "a man grunting in pain, short sharp cry when hit" }
+      person_shout: { job: aa53552e-e42e-4dc1-8d06-15808c4255c3, seconds: 1.2, prompt: "a man shouting an alarm, a short angry yell of 'hey!' spotting an intruder" }
+      door_open: { job: 0e4a08e5-be99-488d-936a-2598479ab383, seconds: 1, prompt: "a light aluminium RV camper door opening with a latch click and a creak" }
+      door_close: { job: 355d3561-4555-4fc6-bfb8-6b9254b79ab6, seconds: 1, prompt: "a light aluminium RV camper door closing with a firm latch click" }
+      stove_sizzle: { job: 59e7adc7-0dc1-498a-9366-e29f9db11c58, seconds: 2, prompt: "meat sizzling in a hot frying pan on a small gas stove" }
+      water_tap: { job: fd505080-7c10-4f21-a640-31ea63d84467, seconds: 2, prompt: "a small kitchen tap turned on, water running into a steel sink, then off" }
+      fuel_pour: { job: 50b25d01-dfb3-46b0-80e8-c8ad366f1fdf, seconds: 2, prompt: "fuel glugging out of a metal jerry can into a vehicle tank" }
+      siphon: { job: 43d1d5fb-e128-4f07-ae00-cd660d46de13, seconds: 2, prompt: "sucking on a rubber siphon hose then liquid fuel trickling into a can" }
+      contract_done: { job: 28b7e7fb-473f-483f-ae03-3e170f19ac8c, seconds: 1.5, prompt: "a short satisfying reward jingle, coins clinking and a bright two-note chime" }
+      gunshot_echo: { job: 2d88e1ab-cc8a-4009-bb3d-91c491d7c0ae, seconds: 2.5, prompt: "a distant gunshot echoing between city buildings, a far crack with a long reverberating tail" }
+      sail_loop: { job: fd4a0778-0611-4893-9903-d1e1f93a6842, seconds: 2, prompt: "a canvas sail flapping and snapping in the wind with ropes creaking on a wooden boat" }
+      hvac_loop: { job: 3d9b9724-aee3-451b-a9cf-1f496d51a8ab, seconds: 6, prompt: "a steady RV rooftop air conditioner and heater humming with a soft fan whoosh, constant, loopable" }
+      airship_loop: { job: 70f70976-50ac-4b7a-a2e7-071834a09f9c, seconds: 6, prompt: "an airship's propeller engines droning steadily with wind rushing past a gondola, constant, loopable" }
+      boat_engine_loop: { job: 2bb5e663-88d7-47a7-8f66-cabfac2617aa, seconds: 6, prompt: "a river barge's diesel engine chugging steadily with water lapping against a steel hull, constant, loopable" }
+      blizzard_loop: { job: 330afb71-2336-4d10-9fe6-7916e2ffce65, seconds: 6, prompt: "a howling blizzard wind with driving snow hissing, fierce and constant, loopable" }
+      heat_loop: { job: ca330e5c-a124-4985-9d1c-e902127b0614, seconds: 6, prompt: "a hot still summer afternoon: cicadas buzzing in waves, a faint dry breeze, constant, loopable" }
+      horde_loop: { job: 104a584f-d4ef-43aa-8390-4b812b19c829, seconds: 6, prompt: "a large horde of zombies groaning and moaning together in the distance, dragging feet, constant, loopable" }
+      rain_roof_loop: { job: dc9237c2-445f-4ee0-be00-f66914ef2c22, seconds: 6, prompt: "heavy rain drumming on a thin metal camper roof heard from inside, cozy and constant, loopable" }
+    shipped: data/sounds/<name>.ogg
+
+  - name: mode-music-0.66
+    tool: create_music -> make_music_loop (loop files: intro and loop .ogg)
+    date: 2026-12-23
+    cost: 56 generations (4 songs of 2 takes 40, 4 loops 16; the first haul loop was refused as too like a catalog recording and not charged, the loop was made from the song's second take)
+    items:
+      zombie: { song: 12c1bcf0-7fca-4a51-9563-7f47f1bddbb5, loop: 80dd2f4c-59e2-42de-a5af-01d5dc8fc165, bpm: 70,
+                style: "Tense post-apocalyptic survival theme: a slow mournful cello melody over a low droning synth pad, sparse muffled percussion like a distant heartbeat, occasional dissonant piano notes, bleak and lonely, ending on a held low note." }
+      haul: { song: a39dceaf-7015-428c-8cfc-382f87435aa3, loop: 914b148f-787c-4896-a263-a676880dff6b, bpm: 110,
+              style: "Gritty tactical extraction theme: a pulsing dark synth bass ostinato, tight muted electronic percussion, a cold metallic lead motif, rising tension, ending on an abrupt cut." }
+      road: { song: 3445be5d-f9f6-40d2-aed1-53d35ec7245a, loop: 4cd2f02d-7db9-4789-a765-358aca089efc, bpm: 96,
+              style: "Warm open-road travel theme: a relaxed fingerpicked acoustic guitar melody, soft brushed drums, a gentle upright bass and a light harmonica, hopeful and steady like a long drive, ending on a held chord." }
+      sky: { song: a7a9bcc5-c21a-44e3-bf33-a31e12bdc72a, loop: 73cce889-4fb7-41e6-b2cd-28f15b7694c9, bpm: 80,
+             style: "Soaring airship flight theme: wide airy string pads, a gentle flute melody gliding above, soft harp arpeggios and slow timpani swells, calm and majestic, ending on a sustained chord." }
+    shipped: data/music/{zombie,haul,road,sky}_{intro,loop}.ogg
+
 totals:
-  pixellab: 489 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles)
+  pixellab: 590 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks)
   meshy: 475 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket)
   derived: 0 (104 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

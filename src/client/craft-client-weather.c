@@ -139,7 +139,7 @@ craft_client_weather_reset(
 	self->bolt_time = 0.0f;
 	if (self->thunder != NULL)
 		g_array_set_size(self->thunder, 0);
-	craft_client_audio_set_weather(self, 0.0f, 0.0f);
+	craft_client_audio_set_weather(self, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 /**
@@ -409,13 +409,25 @@ craft_client_weather_frame(
 
 	/* 4. the loops: rain muffled indoors, wind in storms and snow */
 	if (paused || self->state != CRAFT_CLIENT_PLAYING)
-		craft_client_audio_set_weather(self, 0.0f, 0.0f);
+		craft_client_audio_set_weather(self, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
 	else
-		craft_client_audio_set_weather(self, (kind == LRG_VOXEL_PRECIPITATION_RAIN) ? intensity * (0.25f + 0.75f * exposure) : 0.0f,
-		                               (self->weather.kind == CRAFT_WEATHER_STORM || self->weather.kind == CRAFT_WEATHER_BLIZZARD ||
-		                                kind == LRG_VOXEL_PRECIPITATION_SNOW)
-		                               ? intensity * (0.35f + 0.65f * exposure) * (self->weather.kind == CRAFT_WEATHER_SNOW ? 0.5f : 1.0f)
-		                               : 0.0f);
+	{
+		/* 0.66: under a roof the rain drums on it instead; a blizzard
+		 * howls (its own loop, not the storm's wind); a heat wave's
+		 * cicadas sing by day out in the open */
+		gboolean blizzard = self->weather.kind == CRAFT_WEATHER_BLIZZARD;
+		gfloat raining = (kind == LRG_VOXEL_PRECIPITATION_RAIN) ? intensity : 0.0f;
+		gfloat wind = (!blizzard && (self->weather.kind == CRAFT_WEATHER_STORM || kind == LRG_VOXEL_PRECIPITATION_SNOW))
+		              ? intensity * (0.35f + 0.65f * exposure) * (self->weather.kind == CRAFT_WEATHER_SNOW ? 0.5f : 1.0f)
+		              : 0.0f;
+		gdouble hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);
+		gfloat heat = (self->weather.kind == CRAFT_WEATHER_HEAT_WAVE && hour >= 8.0 && hour < 19.0)
+		              ? 0.6f * (0.2f + 0.8f * exposure) : 0.0f;
+
+		craft_client_audio_set_weather(self, raining * (0.1f + 0.9f * exposure), wind,
+		                               blizzard ? intensity * (0.35f + 0.65f * exposure) : 0.0f, heat,
+		                               raining * 0.9f * (1.0f - exposure));
+	}
 }
 
 /**

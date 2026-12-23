@@ -571,20 +571,25 @@ craft_world_generator_new(
 	/* the Moon (0.52), likewise: its band was never generated before, so no
 	 * world's terrain changes */
 	self->moon = craft_moon_new(registry, (guint32)seed);
-	if (strcmp(kind, "overworld") == 0 || strcmp(kind, "overworld2") == 0 || strcmp(kind, "city") == 0)
+	if (strcmp(kind, "overworld") == 0 || craft_world_generator_kind_has_pools(kind))
 	{
-		/* city (0.56): overworld2's land with people's works on it */
-		gboolean two = strcmp(kind, "overworld2") == 0 || strcmp(kind, "city") == 0;
+		/* city (0.56): overworld2's land with people's works on it; overworld3
+		 * and city2 (0.67): biomes that mix at their borders, and settlements
+		 * that are not squares.  Every kind keeps its own recipe, so a world's
+		 * terrain never changes under it (tests/test-golden.c) */
+		gboolean two = craft_world_generator_kind_has_pools(kind);
+		gboolean three = strcmp(kind, "overworld3") == 0 || strcmp(kind, "city2") == 0;
+		gboolean city_kind = strcmp(kind, "city") == 0 || strcmp(kind, "city2") == 0;
 
 		/* overworld2 (0.46): its own recipe (grass by climate) and oil pools */
 		self->pools = two;
-		self->recipe_path = g_build_filename(craft_get_data_dir(), "worldgen", two ? "overworld2.yaml" : "overworld.yaml", NULL);
+		self->recipe_path = g_build_filename(craft_get_data_dir(), "worldgen", three ? "overworld3.yaml" : two ? "overworld2.yaml" : "overworld.yaml", NULL);
 		self->overworld = craft_overworld_new(registry, self->recipe_path, seed, min_y, max_y, error);
 		if (self->overworld == NULL)
 			return NULL;
-		if (strcmp(kind, "city") == 0)
+		if (city_kind)
 		{
-			g_autofree gchar *city_path = g_build_filename(craft_get_data_dir(), "worldgen", "city.yaml", NULL);
+			g_autofree gchar *city_path = g_build_filename(craft_get_data_dir(), "worldgen", three ? "city2.yaml" : "city.yaml", NULL);
 			OwCity *city = craft_overworld_city_new(registry, city_path, error);
 
 			if (city == NULL)
@@ -607,7 +612,7 @@ craft_world_generator_new(
 	}
 	else if (strcmp(kind, "void") != 0)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld, overworld2, city, classic, flat or void)", kind);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld3, city2, overworld2, city, overworld, classic, flat or void)", kind);
 		return NULL;
 	}
 	lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self), seed);
@@ -712,6 +717,24 @@ craft_world_generator_biome_at(
 		return lrg_voxel_noise_generator_get_biome_name(self->terrain,
 		                                                lrg_voxel_noise_generator_biome_at(self->terrain, (gfloat)x, (gfloat)z));
 	return NULL;
+}
+
+/**
+ * craft_world_generator_kind_has_pools:
+ * @kind: (nullable): a generator kind
+ *
+ * Whether worlds of @kind have open oil pools and grass by climate: every
+ * overworld since 0.46.
+ *
+ * Returns: %TRUE when they do
+ */
+gboolean
+craft_world_generator_kind_has_pools(
+	const gchar *kind
+){
+	static const gchar *const kinds[] = { "overworld2", "overworld3", "city", "city2", NULL };
+
+	return kind != NULL && g_strv_contains(kinds, kind);
 }
 
 /**

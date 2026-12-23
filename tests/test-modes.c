@@ -187,7 +187,7 @@ test_data_modes(void)
 		g_assert_true(*s->description != '\0');
 	}
 	survival = craft_world_mode_table_resolve(t, "survival", &error);
-	g_assert_cmpstr(survival->generator, ==, "overworld2");
+	g_assert_cmpstr(survival->generator, ==, "overworld3");
 	g_assert_cmpint(survival->inventory, ==, CRAFT_INVENTORY_SYSTEM_CLASSIC);
 	g_assert_cmpint(survival->death, ==, CRAFT_DEATH_RULE_DROP);
 	g_assert_cmpint(survival->bases, ==, CRAFT_BASE_RULE_CLAIMS);

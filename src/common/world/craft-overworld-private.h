@@ -247,6 +247,8 @@ struct _CraftOverworld
 	gint         sea;
 	gint         lava_level;
 	gint         snow_line;
+	gfloat       blend;       /* (overworld3, 0.67) how far neighbouring biomes mix, in blocks (0: a hard edge) */
+	gfloat       wander;      /* … and how far their borders stray, over hundreds of blocks */
 
 	/* terrain */
 	gfloat       continent_scale;

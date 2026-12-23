@@ -1751,8 +1751,19 @@ populate(
 		gboolean ns = (h >> 20) & 1;
 		gint x = ns ? cx + line * pitch + 2 : cx + along;
 		gint z = ns ? cz + along : cz + line * pitch + 2;
+		gint tries;
 		g_autoptr(CraftEntity) e = NULL;
 
+		/* city2's streets (0.67) bend and are not evenly spaced: look for one */
+		for (tries = 0; tries < 32; tries++)
+		{
+			g_autofree gchar *what = craft_world_generator_city_at(self->generator, x, z);
+
+			if (what != NULL && g_str_has_suffix(what, " street"))
+				break;
+			x = cx + g_random_int_range(-half, half + 1);
+			z = cz + g_random_int_range(-half, half + 1);
+		}
 		/* the boss stays in the middle */
 		if (i == count && boss != NULL)
 		{

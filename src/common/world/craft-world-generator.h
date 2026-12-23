@@ -57,6 +57,7 @@ craft_world_generator_biome_at(
 	gint                 z
 );
 
+gboolean craft_world_generator_kind_has_pools (const gchar *kind);
 gchar *
 craft_world_generator_city_at(
 	CraftWorldGenerator *self,

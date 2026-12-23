@@ -1,0 +1,113 @@
+/* test-golden.c - released world generators never change their terrain (0.67)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A world stores its generator's kind, and new chunks of an old world are
+ * made by that kind for as long as the world lives.  A change to a
+ * released kind would therefore leave a cliff where the old chunks end.
+ * This suite pins the released kinds: it generates a spread of chunks and
+ * compares a checksum of every block and state with the one recorded when
+ * the kind was released.
+ *
+ * A mismatch means the change belongs in a new generator kind.  Do not
+ * record a new checksum to make this pass.  The assertion of a kind just
+ * added prints the checksum to record.
+ */
+
+#include "librecraft.h"
+
+#include <string.h>
+
+typedef struct
+{
+	const gchar *kind;
+	const gchar *sum;
+} Golden;
+
+static const Golden goldens[] = {
+	{ "overworld", "c8225a0edfdf5feccae13f236871e1b92a31d0f596d6a33a3bb42083207674c7" },
+	{ "overworld2", "a82875ae26a7954c8b0b390a218d05156c5b20d695ccf1f5ca27455357e68988" },
+	{ "city", "0ee39d4a177e62975d2ce63752469d791f1153a90611dde5d4aac2488f5576c4" },
+	{ "overworld3", "75cb002c4fa41b44d0483521517eaf32f835db09439081d0a1924de83c78fb78" },
+};
+
+/* the chunk columns looked at: the origin town, its edge, a highway, a
+ * neighbouring cell's settlement, open country in each direction */
+static const gint columns[][2] = {
+	{ 0, 0 }, { -1, -1 }, { 2, 1 }, { 4, 4 }, { 12, 0 }, { 32, 0 }, { 0, 32 }, { -33, 1 },
+	{ 15, 16 }, { 47, -21 }, { -70, 38 }, { 101, 77 }
+};
+
+static gchar *
+checksum_kind(
+	const gchar *kind
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, &error);
+	g_autoptr(CraftWorldGenerator) gen = NULL;
+	g_autoptr(GChecksum) sum = g_checksum_new(G_CHECKSUM_SHA256);
+	guint i;
+
+	g_assert_no_error(error);
+	gen = craft_world_generator_new(reg, kind, craft_world_seed_from_string("librecraft"), -256, 511, &error);
+	g_assert_no_error(error);
+	for (i = 0; i < G_N_ELEMENTS(columns); i++)
+	{
+		gint surface = craft_world_generator_surface_height(gen, columns[i][0] * 32 + 16, columns[i][1] * 32 + 16) >> 5;
+		gint cy;
+
+		/* the surface, what stands on it, and one layer of caves and ores */
+		for (cy = surface - 1; cy <= surface + 1; cy++)
+		{
+			g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), columns[i][0], cy, columns[i][1]);
+			g_autofree guint8 *bytes = g_malloc(32 * 32 * 32 * 4);
+			gsize n = 0;
+			guint x;
+			guint y;
+			guint z;
+
+			for (x = 0; x < 32; x++)
+				for (y = 0; y < 32; y++)
+					for (z = 0; z < 32; z++)
+					{
+						guint id = lrg_voxel_chunk_get(c, x, y, z);
+						guint state = lrg_voxel_chunk_get_state(c, x, y, z);
+
+						bytes[n++] = (guint8)(id & 0xffu);
+						bytes[n++] = (guint8)(id >> 8);
+						bytes[n++] = (guint8)(state & 0xffu);
+						bytes[n++] = (guint8)(state >> 8);
+					}
+			g_checksum_update(sum, bytes, (gssize)n);
+		}
+	}
+	return g_strdup(g_checksum_get_string(sum));
+}
+
+static void
+test_kind(
+	gconstpointer data
+){
+	const Golden *g = data;
+	g_autofree gchar *sum = checksum_kind(g->kind);
+
+	g_assert_cmpstr(sum, ==, g->sum);
+}
+
+int
+main(
+	int    argc,
+	char **argv
+){
+	guint i;
+
+	g_test_init(&argc, &argv, NULL);
+	for (i = 0; i < G_N_ELEMENTS(goldens); i++)
+	{
+		g_autofree gchar *path = g_strdup_printf("/golden/%s", goldens[i].kind);
+
+		g_test_add_data_func(path, &goldens[i], test_kind);
+	}
+	return g_test_run();
+}

@@ -31,8 +31,20 @@ build/release/craft-worldmap --seed librecraft --pools          # the open oil p
 build/release/craft-worldmap --kind overworld --seed librecraft  # the generator before 0.46
 #+end_src
 
+** overworld3 (0.67)
+New worlds use =overworld3= (=data/worldgen/overworld3.yaml=): overworld2 with biomes that blend. The same land before and after:
+
+[[file:../images/m60-biomes.png]]
+
+- *Mixing.* Biomes were never squares, but one block of ground could be desert and the next forest. Now a column takes its surface, plants and trees from the biome a little way off, by noise a few blocks across: within =biome-blend= blocks of a border (22) the two sides mix in clumps that thin out with distance.
+- *Wandering.* =biome-wander= (90 blocks) bends the borders over hundreds of blocks, into bays and headlands.
+- *Snow.* The snow line rises and falls by up to 14 blocks instead of running level round a mountain.
+- *Unchanged.* Heights were already blended between biomes and still are, from the biomes as they are, so the ground is as smooth as before. Oceans, rivers, beaches and peaks come from the terrain and keep their edges.
+
+Both keys are 0 in the older recipes. Worlds made with =overworld2= or =overworld= keep their kind.
+
 ** overworld2 (0.46)
-New worlds use =overworld2=: the same terrain, made from =data/worldgen/overworld2.yaml= (the overworld's recipe with grass by climate: meadow grass on plains and flower fields, tundra grass in the taiga, dry grass on the savanna, marsh grass in swamps and jungles), plus *open oil pools*.  A seeping reservoir above the sea opens as a pool one time in four (=craft_oil_reservoir_pool()=, a hash of the seed and the reservoir's centre): a basin of crude source cells level with the ground over oil-soaked dirt, a rim of tar sand and a ring of stained ground with dead bushes.  Pools reach across oil cells, so each chunk asks the reservoirs of the cells around it.  Worlds made with =overworld= keep it (an old world's terrain never changes); see [[file:../gameplay/spills.org][grass and oil spills]].
+Worlds made between 0.46 and 0.66 use =overworld2=: the same terrain, made from =data/worldgen/overworld2.yaml= (the overworld's recipe with grass by climate: meadow grass on plains and flower fields, tundra grass in the taiga, dry grass on the savanna, marsh grass in swamps and jungles), plus *open oil pools*.  A seeping reservoir above the sea opens as a pool one time in four (=craft_oil_reservoir_pool()=, a hash of the seed and the reservoir's centre): a basin of crude source cells level with the ground over oil-soaked dirt, a rim of tar sand and a ring of stained ground with dead bushes.  Pools reach across oil cells, so each chunk asks the reservoirs of the cells around it.  Worlds made with =overworld= keep it (an old world's terrain never changes); see [[file:../gameplay/spills.org][grass and oil spills]].
 
 [[file:../images/m9-worldmap.png]]
 

@@ -11,7 +11,7 @@ description: Scavenge a city overrun by the dead. Barricade a base, find water a
 intro: "Zombie survival: the dead are drawn by noise and light, and they break in. Scavenge, barricade, and don't get bitten."
 
 world:
-  generator: city
+  generator: city2
 
 inventory:
   system: grid

@@ -25,7 +25,7 @@ craft_level_info_new(void)
 
 	info = g_new0(CraftLevelInfo, 1);
 	info->name = g_strdup("world");
-	info->generator = g_strdup("overworld2");
+	info->generator = g_strdup("overworld3");
 	info->mode = g_strdup("survival");
 	info->min_y = -256;
 	info->max_y = 511;

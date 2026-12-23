@@ -5,7 +5,7 @@ label: Creative world
 description: Build anything with every block, flight and no damage. Nothing hostile spawns.
 
 world:
-  generator: overworld2
+  generator: overworld3
   gamemode: creative
 
 systems:

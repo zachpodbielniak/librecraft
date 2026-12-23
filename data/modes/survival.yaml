@@ -5,7 +5,7 @@ label: Survival
 description: Gather, craft, build and survive the night. The classic game.
 
 world:
-  generator: overworld2      # what makes a new world of this mode
+  generator: overworld3      # what makes a new world of this mode
   spawn: world               # world (the world's spawn) or scatter (near it)
 
 inventory:

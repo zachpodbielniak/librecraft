@@ -1044,7 +1044,8 @@ craft_spills_chunk_arrived(
 	gint dz;
 	guint64 now;
 
-	if (sp == NULL || sp->oil == 0 || self->level == NULL || (g_strcmp0(self->level->generator, "overworld2") != 0 && g_strcmp0(self->level->generator, "city") != 0))
+	if (sp == NULL || sp->oil == 0 || self->level == NULL ||
+	    !craft_world_generator_kind_has_pools(self->level->generator))
 		return;
 	cell_x = (x0 >= 0) ? x0 / CRAFT_OIL_CELL : -((-x0 - 1) / CRAFT_OIL_CELL) - 1;
 	cell_z = (z0 >= 0) ? z0 / CRAFT_OIL_CELL : -((-z0 - 1) / CRAFT_OIL_CELL) - 1;

@@ -521,6 +521,8 @@ load_recipe(
 	self->sea = (gint)num(root, "sea-level", 64);
 	self->lava_level = (gint)num(root, "lava-level", -200);
 	self->snow_line = (gint)num(root, "snow-line", 175);
+	self->blend = CLAMP((gfloat)num(root, "biome-blend", 0), 0.0f, 48.0f);
+	self->wander = CLAMP((gfloat)num(root, "biome-wander", 0), 0.0f, 256.0f);
 
 	m = yaml_mapping_has_member(root, "terrain") ? yaml_mapping_get_mapping_member(root, "terrain") : NULL;
 	self->continent_scale = (gfloat)num(m, "continent-scale", 0.0007);
@@ -677,6 +679,12 @@ warp(
 ){
 	*wx = x + 28.0f * fbm2(x * 0.011f + 7.3f, z * 0.011f - 3.1f, 2, self->seed ^ 0x5a17u);
 	*wz = z + 28.0f * fbm2(x * 0.011f - 9.7f, z * 0.011f + 5.9f, 2, self->seed ^ 0x9e11u);
+	/* overworld3 (0.67): long bays and headlands on top of the ragged edge */
+	if (self->wander > 0.0f)
+	{
+		*wx += self->wander * fbm2(x * 0.0031f - 41.0f, z * 0.0031f + 19.0f, 3, self->seed ^ 0x3a2du);
+		*wz += self->wander * fbm2(x * 0.0031f + 67.0f, z * 0.0031f - 23.0f, 3, self->seed ^ 0x71c3u);
+	}
 }
 
 /* temperature and humidity in [0, 1] at a scale */
@@ -793,6 +801,52 @@ land_biome(
 		}
 	}
 	return pick;
+}
+
+/*
+ * mixed_biome:
+ *
+ * The biome a column's surface, plants and trees come from.  In
+ * overworld3 (0.67) that is the land biome of a point a little way off:
+ * the offset is noise a few blocks across plus a little per column, so
+ * within `blend` blocks of a border the two sides mix in clumps, thinning
+ * out with distance, instead of meeting in a line.  Heights are blended
+ * apart from this (blend_params()), from the biomes as they are.
+ */
+static guint8
+mixed_biome(
+	CraftOverworld *self,
+	gint            x,
+	gint            z,
+	gfloat         *out_temp
+){
+	gfloat fx = (gfloat)x;
+	gfloat fz = (gfloat)z;
+	guint32 h;
+	gfloat dx;
+	gfloat dz;
+
+	if (self->blend <= 0.0f)
+		return land_biome(self, fx, fz, out_temp);
+	h = ow_hash(x, 0xb1e4, z, self->seed ^ 0xb1e40u);
+	dx = 1.7f * fbm2(fx * 0.13f + 11.0f, fz * 0.13f - 5.0f, 2, self->seed ^ 0x2e01u) + 0.35f * (ow_unit(h) - 0.5f);
+	dz = 1.7f * fbm2(fx * 0.13f - 29.0f, fz * 0.13f + 31.0f, 2, self->seed ^ 0x2e02u) + 0.35f * (ow_unit(h * 2654435761u) - 0.5f);
+	return land_biome(self, fx + self->blend * CLAMP(dx, -1.0f, 1.0f), fz + self->blend * CLAMP(dz, -1.0f, 1.0f), out_temp);
+}
+
+/* the height snow starts at in a biome; overworld3's line is not level */
+static gint
+snow_from(
+	CraftOverworld *self,
+	guint8          b,
+	gint            x,
+	gint            z
+){
+	gint line = (self->biomes[b].snow_line != G_MAXINT) ? self->biomes[b].snow_line : self->snow_line;
+
+	if (self->blend > 0.0f)
+		line += (gint)lroundf(14.0f * fbm2((gfloat)x * 0.06f, (gfloat)z * 0.06f, 3, self->seed ^ 0x5e0fu));
+	return line;
 }
 
 /* the role biome for a temperature (the first variant whose range holds it) */
@@ -1048,7 +1102,7 @@ column_at(
 	/* people's works (0.56): level under settlements, graded under roads */
 	if (self->city != NULL)
 		h = craft_overworld_city_height(self, x, z, h);
-	land = land_biome(self, (gfloat)x, (gfloat)z, &temp);
+	land = mixed_biome(self, x, z, &temp);
 	if (out_height != NULL)
 		*out_height = h;
 	if (out_biome != NULL)
@@ -1057,7 +1111,7 @@ column_at(
 	{
 		guint8 b = final_biome(self, land, temp, &col, h);
 
-		*out_snow = (self->biomes[b].snow_line != G_MAXINT) ? self->biomes[b].snow_line : self->snow_line;
+		*out_snow = snow_from(self, b, x, z);
 	}
 }
 
@@ -1152,12 +1206,11 @@ build_area(
 			h = CLAMP(h, self->min_y + 6, self->max_y - 40);
 			if (self->city != NULL)
 				h = craft_overworld_city_height(self, x, z, h);
-			land = land_biome(self, (gfloat)x, (gfloat)z, &temp);
+			land = mixed_biome(self, x, z, &temp);
 			b = final_biome(self, land, temp, &col, h);
 			a->height[i * OW_AREA + j] = (gint16)h;
 			a->biome[i * OW_AREA + j] = b;
-			a->snow[i * OW_AREA + j] = (gint16)MIN(G_MAXINT16, (self->biomes[b].snow_line != G_MAXINT) ?
-			                                                     self->biomes[b].snow_line : self->snow_line);
+			a->snow[i * OW_AREA + j] = (gint16)MIN(G_MAXINT16, snow_from(self, b, x, z));
 		}
 	g_free(coarse);
 	return a;

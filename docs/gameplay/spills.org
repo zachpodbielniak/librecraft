@@ -17,7 +17,7 @@ Crude oil is a simulated fluid (see [[file:fluids.org][fluids]]): it flows, pool
 :CUSTOM_ID: grass
 :END:
 - Grass has a new, softer and somewhat brighter texture, in every world.
-- New worlds (the =overworld2= generator, the default since 0.46) lay grass by climate:
+- Worlds made since 0.46 (the =overworld2=, =overworld3=, =city= and =city2= generators) lay grass by climate:
   | Grass | Where |
   |-------+-------|
   | meadow grass (with flowers) | plains and flower fields |
@@ -107,7 +107,7 @@ On *sealed* blocks (concrete, concrete slabs, asphalt, steel, diamond plate, bri
 :PROPERTIES:
 :CUSTOM_ID: pools
 :END:
-In =overworld2= worlds, one in four reservoirs that would show as a seep opens as a pool instead (not under the sea).  A pool is:
+In worlds made since 0.46, one in four reservoirs that would show as a seep opens as a pool instead (not under the sea).  A pool is:
 - a basin of crude two to four blocks across its radius, level with the ground, over a bed of oil-soaked dirt;
 - a rim of tar sand;
 - a ring of stained ground three blocks wide, patchy at its edge, with dead bushes.
@@ -140,5 +140,5 @@ A tank holding crude that is broken (dug, blown up) spills what it held around w
 - =src/server/craft-spills.c= keeps one table, under its own lock, of the cells that matter: oil cells being watched, stained ground and the oil in it, films, and oil waiting to be poured.  Oil gets on the table when the fluid simulation moves it, when it is poured (a bucket, =/spill=, a broken tank) and when a pool's chunk loads.
 - Each tick region works the cells in its own loaded chunks once a second (never another region's), so spills follow the same threading rules as everything else ([[file:../architecture/threading.org][threading]]).  Days are counted in world time, so =/time add= ages a spill at once.
 - The table is saved as =spills.yaml= in the world (world format 23; see [[file:../architecture/save-format.org][save format]]).
-- Pools are part of the =overworld2= generator kind (=craft_oil_reservoir_pool()=: a hash of the seed and the reservoir), so the generator, the prospector and the server agree without loading anything, and editing data cannot reshape existing terrain.
+- Pools are part of every overworld kind since =overworld2= (=craft_world_generator_kind_has_pools()=) (=craft_oil_reservoir_pool()=: a hash of the seed and the reservoir), so the generator, the prospector and the server agree without loading anything, and editing data cannot reshape existing terrain.
 - Tests: =/survival/spills= (pit, stain, depth, soaked, tar, film, sawdust, washer, =spills.yaml=), =/overworld/overworld2= (pools pure and in place, grass by climate) and the atlas grid check in =/game/art=.

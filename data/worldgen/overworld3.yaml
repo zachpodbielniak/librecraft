@@ -1,0 +1,309 @@
+# The overworld3 generator (0.67; docs/world/generation.org): overworld2
+# with biomes that blend.  Near a border the two sides mix in clumps for
+# `biome-blend` blocks each way, so plains thin out into desert instead of
+# stopping at a line; the borders themselves stray `biome-wander` blocks
+# over long distances, and the snow line rises and falls.  New worlds use
+# it; worlds made with `overworld2` or `overworld` keep theirs.
+#
+# The terrain of the overworld generators.  Worlds made before keep the
+# generator they were made with (`classic` is data/worldgen/default.rvgen).
+#
+# Terrain comes from smooth noise fields, so it has no seams: a
+# continent field (oceans, coasts, inland), an erosion field (flat land
+# or mountains), a ridge field (peaks), hills and rivers.  Biomes only
+# decorate it: they nudge its height and choose the blocks, plants,
+# trees and features on top.  docs/world/generation.org explains every
+# key below.  Block names come from ../blocks.yaml.
+#
+# Biome sizes
+#   large    chosen by the continental climate (temperature and humidity
+#            at a scale of thousands of blocks)
+#   medium   chosen by the regional climate inside a large biome listed
+#            in `host` (hundreds of blocks)
+#   small    patches of `rarity` (0..1, the share of the host's area)
+#            inside a host biome (tens of blocks)
+#   role     not chosen by climate: oceans, beaches, rivers and peaks come
+#            from the terrain itself; `temperature` picks between variants
+#            (a frozen ocean below 0.2)
+#
+# Densities are chances per column (trees: per 4 x 4 block cell).
+sea-level: 64
+# open caves below this fill with lava
+lava-level: -200
+# snow covers the surface above this height (cold biomes lower it)
+snow-line: 175
+# (0.67) neighbouring biomes mix this many blocks each side of their border
+# (0: a hard edge, as before)
+biome-blend: 22
+# (0.67) how far a border strays from its climate, over hundreds of blocks
+biome-wander: 90
+
+terrain:
+  continent-scale: 0.0007
+  erosion-scale: 0.0011
+  ridge-scale: 0.0028
+  hill-scale: 0.009
+  hill-amplitude: 14
+  mountain-height: 190
+  river-scale: 0.0013
+  river-width: 0.045
+
+caves:
+  # big open caverns, commoner with depth
+  cheese: { scale: 0.011, threshold: 0.6, deep-threshold: 0.5 }
+  # long winding tunnels, some reaching the surface
+  spaghetti: { scale: 0.011, radius: 0.06 }
+  # thin twisting passages below y 40
+  noodle: { scale: 0.035, radius: 0.035, max-y: 40 }
+  # rare huge chambers with lakes and stone pillars
+  caverns: { cell: 320, chance: 0.4, min-y: -170, max-y: -60 }
+  # deep cracks in the surface
+  ravines: { cell: 224, chance: 0.22 }
+  # keep this much rock over caves (spaghetti may break through on land)
+  roof: 5
+
+# rock types in big 3D blobs (they replace plain stone and deepslate)
+strata:
+  - { block: granite, scale: 0.018, threshold: 0.55, min-y: -128, max-y: 220 }
+  - { block: marble, scale: 0.016, threshold: 0.58, min-y: -100, max-y: 160 }
+  - { block: basalt, scale: 0.02, threshold: 0.2, min-y: -256, max-y: -140 }
+
+# veins: tries per 32-block chunk; size: blocks per vein
+ores:
+  - { block: coal_ore, veins: 16, size: 10, min-y: -64, max-y: 192 }
+  - { block: copper_ore, veins: 9, size: 9, min-y: -32, max-y: 112 }
+  - { block: tin_ore, veins: 7, size: 7, min-y: -48, max-y: 72 }
+  - { block: iron_ore, veins: 10, size: 8, min-y: -160, max-y: 80 }
+  - { block: lead_ore, veins: 5, size: 7, min-y: -140, max-y: 32 }
+  - { block: bauxite_ore, veins: 6, size: 10, min-y: 0, max-y: 140, biomes: [savanna, jungle, badlands, desert, volcanic_field, plains] }
+  - { block: gold_ore, veins: 3, size: 7, min-y: -240, max-y: 24 }
+  - { block: gold_ore, veins: 6, size: 7, min-y: 30, max-y: 140, biomes: [badlands] }
+  - { block: sulfur_ore, veins: 4, size: 6, min-y: -240, max-y: -80 }
+  - { block: sulfur_ore, veins: 8, size: 6, min-y: 20, max-y: 140, biomes: [volcanic_field] }
+  - { block: ruby_ore, veins: 2, size: 4, min-y: -240, max-y: -100 }
+  - { block: ruby_ore, veins: 2, size: 4, min-y: -60, max-y: 40, biomes: [desert, badlands, savanna] }
+  - { block: sapphire_ore, veins: 2, size: 4, min-y: -240, max-y: -100 }
+  - { block: sapphire_ore, veins: 3, size: 4, min-y: 110, max-y: 320, biomes: [peaks, snowy_tundra, snowy_taiga, ice_spikes] }
+  - { block: oil_shale, veins: 5, size: 12, min-y: -240, max-y: -40 }
+  - { block: gravel, veins: 3, size: 20, min-y: -64, max-y: 100 }
+  - { block: dirt, veins: 3, size: 20, min-y: 0, max-y: 120 }
+  - { block: clay, veins: 4, size: 12, min-y: 40, max-y: 70, biomes: [river, swamp, beach, ocean] }
+
+biomes:
+  # ── large ──────────────────────────────────────────────────────────
+  - name: snowy_tundra
+    size: large
+    temperature: [0.0, 0.22]
+    surface: snow
+    filler: dirt
+    snow-line: 70
+    frozen: true
+    trees: [{ kind: spruce, density: 0.02 }]
+    plants: [{ block: dead_bush, density: 0.002 }]
+  - name: taiga
+    size: large
+    temperature: [0.22, 0.4]
+    surface: tundra_grass
+    filler: dirt
+    snow-line: 150
+    trees: [{ kind: spruce, density: 0.35 }]
+    plants: [{ block: fern, density: 0.08 }, { block: tall_grass, density: 0.06 }, { block: brown_mushroom, density: 0.004 }]
+    features: [{ kind: boulder, density: 0.0015 }]
+  - name: plains
+    size: large
+    temperature: [0.4, 0.7]
+    humidity: [0.0, 0.45]
+    surface: meadow_grass
+    filler: dirt
+    hills: 0.5
+    trees: [{ kind: oak, density: 0.015 }]
+    plants: [{ block: tall_grass, density: 0.22 }, { block: dandelion, density: 0.012 }, { block: poppy, density: 0.008 }]
+    features: [{ kind: lake, density: 0.0004 }]
+  - name: forest
+    size: large
+    temperature: [0.4, 0.7]
+    humidity: [0.45, 1.0]
+    surface: grass
+    filler: dirt
+    trees: [{ kind: oak, density: 0.45 }, { kind: birch, density: 0.12 }]
+    plants: [{ block: tall_grass, density: 0.1 }, { block: poppy, density: 0.006 }, { block: bluebell, density: 0.006 }, { block: red_mushroom, density: 0.003 }]
+  - name: desert
+    size: large
+    temperature: [0.7, 1.0]
+    humidity: [0.0, 0.3]
+    surface: sand
+    filler: sand
+    filler-depth: 4
+    stone-cap: sandstone
+    hills: 0.7
+    trees: [{ kind: cactus, density: 0.06 }]
+    plants: [{ block: dead_bush, density: 0.006 }]
+  - name: savanna
+    size: large
+    temperature: [0.7, 1.0]
+    humidity: [0.3, 0.55]
+    surface: dry_grass
+    filler: dirt
+    hills: 0.6
+    trees: [{ kind: acacia, density: 0.06 }]
+    plants: [{ block: tall_grass, density: 0.35 }, { block: dandelion, density: 0.004 }]
+  - name: jungle
+    size: large
+    temperature: [0.7, 1.0]
+    humidity: [0.55, 1.0]
+    surface: marsh_grass
+    filler: dirt
+    hills: 1.3
+    trees: [{ kind: jungle, density: 0.7 }, { kind: oak, density: 0.1 }]
+    plants: [{ block: fern, density: 0.15 }, { block: tall_grass, density: 0.2 }, { block: poppy, density: 0.004 }]
+  # ── medium ─────────────────────────────────────────────────────────
+  - name: birch_forest
+    size: medium
+    host: [forest, plains]
+    temperature: [0.5, 1.0]
+    humidity: [0.6, 1.0]
+    surface: grass
+    filler: dirt
+    trees: [{ kind: birch, density: 0.5 }]
+    plants: [{ block: tall_grass, density: 0.12 }, { block: bluebell, density: 0.01 }]
+  - name: deep_forest
+    size: medium
+    host: [forest]
+    humidity: [0.75, 1.0]
+    surface: grass
+    filler: dirt
+    trees: [{ kind: oak, density: 0.85 }, { kind: giant_mushroom, density: 0.02 }]
+    plants: [{ block: fern, density: 0.08 }, { block: red_mushroom, density: 0.01 }, { block: brown_mushroom, density: 0.01 }]
+  - name: swamp
+    size: medium
+    host: [forest, jungle, plains]
+    temperature: [0.45, 1.0]
+    humidity: [0.8, 1.0]
+    surface: marsh_grass
+    filler: mud
+    filler-depth: 4
+    underwater: mud
+    height: -5
+    hills: 0.25
+    trees: [{ kind: oak, density: 0.12 }]
+    plants: [{ block: brown_mushroom, density: 0.01 }, { block: tall_grass, density: 0.1 }, { block: sugar_cane, density: 0.04 }]
+  - name: snowy_taiga
+    size: medium
+    host: [snowy_tundra]
+    humidity: [0.5, 1.0]
+    surface: snow
+    filler: dirt
+    snow-line: 70
+    frozen: true
+    trees: [{ kind: spruce, density: 0.45 }]
+  - name: badlands
+    size: medium
+    host: [desert, savanna]
+    temperature: [0.55, 1.0]
+    humidity: [0.0, 0.4]
+    surface: red_sand
+    filler: red_sand
+    filler-depth: 3
+    bands: [orange_terracotta, white_terracotta, red_terracotta, orange_terracotta, yellow_terracotta, brown_terracotta, orange_terracotta, red_terracotta]
+    height: 18
+    hills: 1.6
+    terrace: 0.85
+    trees: [{ kind: cactus, density: 0.02 }]
+    plants: [{ block: dead_bush, density: 0.01 }]
+  # ── small ──────────────────────────────────────────────────────────
+  - name: flower_field
+    size: small
+    host: [plains, forest, birch_forest]
+    rarity: 0.07
+    surface: meadow_grass
+    filler: dirt
+    hills: 0.4
+    plants: [{ block: poppy, density: 0.12 }, { block: dandelion, density: 0.12 }, { block: bluebell, density: 0.1 }, { block: tall_grass, density: 0.1 }]
+  - name: oasis
+    size: small
+    host: [desert]
+    rarity: 0.05
+    surface: grass
+    filler: sand
+    hills: 0.2
+    trees: [{ kind: palm, density: 0.25 }]
+    plants: [{ block: tall_grass, density: 0.3 }, { block: sugar_cane, density: 0.1 }]
+    features: [{ kind: pond, density: 0.004 }]
+  - name: mushroom_glade
+    size: small
+    host: [forest, deep_forest, swamp, taiga]
+    rarity: 0.04
+    surface: moss_block
+    filler: dirt
+    trees: [{ kind: giant_mushroom, density: 0.25 }]
+    plants: [{ block: red_mushroom, density: 0.06 }, { block: brown_mushroom, density: 0.06 }]
+  - name: volcanic_field
+    size: small
+    host: [savanna, badlands, desert]
+    rarity: 0.045
+    surface: basalt
+    filler: basalt
+    filler-depth: 8
+    height: 6
+    hills: 1.8
+    features: [{ kind: lava_pool, density: 0.002 }, { kind: magma, density: 0.03 }]
+  - name: ice_spikes
+    size: small
+    host: [snowy_tundra]
+    rarity: 0.06
+    surface: snow
+    filler: packed_ice
+    filler-depth: 3
+    frozen: true
+    snow-line: 0
+    features: [{ kind: ice_spike, density: 0.004 }]
+  # ── roles (from the terrain) ───────────────────────────────────────
+  - name: frozen_ocean
+    role: ocean
+    temperature: [0.0, 0.2]
+    surface: gravel
+    filler: gravel
+    underwater: gravel
+    frozen: true
+  - name: ocean
+    role: ocean
+    surface: sand
+    filler: sand
+    underwater: sand
+  - name: deep_ocean
+    role: deep_ocean
+    surface: gravel
+    filler: gravel
+    underwater: gravel
+  - name: snowy_beach
+    role: beach
+    temperature: [0.0, 0.2]
+    surface: snow
+    filler: sand
+    filler-depth: 4
+  - name: beach
+    role: beach
+    surface: sand
+    filler: sand
+    filler-depth: 4
+    stone-cap: sandstone
+    plants: [{ block: sugar_cane, density: 0.03 }]
+  - name: frozen_river
+    role: river
+    temperature: [0.0, 0.2]
+    surface: gravel
+    filler: gravel
+    underwater: gravel
+    frozen: true
+  - name: river
+    role: river
+    surface: sand
+    filler: sand
+    underwater: sand
+    plants: [{ block: sugar_cane, density: 0.06 }]
+  - name: peaks
+    role: peaks
+    surface: stone
+    filler: stone
+    snow-line: 150
+    features: [{ kind: boulder, density: 0.0006 }]

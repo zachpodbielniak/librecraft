@@ -2,7 +2,9 @@
  * Copyright (C) 2026 Zach Podbielniak
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * The `city` kind (0.56) is overworld2's land with people's works on it.
+ * The `city` kind (0.56) is overworld2's land with people's works on it;
+ * `city2` (0.67) is overworld3's, with settlements planned by
+ * craft-overworld-town.c where this file says "a square of streets".
  * This file is the third part of the overworld generator (it shares
  * craft-overworld-private.h) and is only active when a CraftOverworld
  * has a city recipe (data/worldgen/city.yaml).  docs/world/city.org has
@@ -36,72 +38,28 @@
  * class and base height) under a mutex.
  */
 
-#include "craft-overworld-private.h"
+#include "craft-overworld-city-private.h"
 
 #include <math.h>
 #include <string.h>
 
-#define CITY_MAX_BLUEPRINTS  (64)
-#define CITY_CACHE_MAX       (4096)
-#define STREET_HALF          (5)     /* asphalt |d| <= 3, sidewalk 4..5 */
-#define HIGHWAY_HALF         (6)     /* asphalt |d| <= 4, shoulder 5..6 */
-#define SETTLE_BLEND         (40)
-#define ROAD_BLEND           (24)
-#define RURAL_REACH          (40)    /* a rural crossroads' level pad */
-#define FARM_LOT             (28)    /* a farmstead's lot, square */
-
-typedef enum
-{
-	CITY_WILD = 0,
-	CITY_RURAL,
-	CITY_VILLAGE,
-	CITY_TOWN,
-	CITY_METRO,
-	CITY_COMPOUND,     /* (0.57) a walled base: barracks, an armoury, a garrison */
-	CITY_N_CLASSES
-} CityClass;
+/* every recipe (and each seed it is given) has a number no other had: see CellLocal */
+static gint next_serial = 1;
 
 static const gchar *const class_names[CITY_N_CLASSES] = { "wilderness", "rural", "village", "town", "metro", "compound" };
-
-typedef enum
-{
-	ZONE_NONE = 0,
-	ZONE_DOWNTOWN,
-	ZONE_COMMERCIAL,
-	ZONE_SUBURB,
-	ZONE_INDUSTRIAL,
-	ZONE_VILLAGE,
-	ZONE_CROSSROADS,
-	ZONE_FARM,
-	ZONE_COMPOUND,
-	ZONE_N
-} CityZone;
 
 static const gchar *const zone_names[ZONE_N] = {
 	"none", "downtown", "commercial", "suburb", "industrial", "village", "crossroads", "farm", "compound"
 };
 
-typedef enum
-{
-	LAYOUT_HOUSE = 0,
-	LAYOUT_APARTMENT,
-	LAYOUT_STORE,
-	LAYOUT_GUN_SHOP,
-	LAYOUT_OFFICE,
-	LAYOUT_WAREHOUSE,
-	LAYOUT_GAS_STATION,
-	LAYOUT_POLICE,
-	LAYOUT_HOSPITAL,
-	LAYOUT_RESTAURANT,
-	LAYOUT_GARAGE,
-	LAYOUT_BARN,
-	LAYOUT_CHURCH,
-	LAYOUT_N
-} CityLayout;
-
 static const gchar *const layout_names[LAYOUT_N] = {
 	"house", "apartment", "store", "gun_shop", "office", "warehouse", "gas_station",
-	"police", "hospital", "restaurant", "garage", "barn", "church"
+	"police", "hospital", "restaurant", "garage", "barn", "church", "strip_mall", "car_park"
+};
+
+/* CityShape, as a recipe's `shapes` names them */
+static const gchar *const shape_names[SHAPE_N] = {
+	"rectangle", "l_west", "l_east", "l_back", "t", "u", "chamfer", "stepped"
 };
 
 /* loot tables by name: their index is the low state byte the server reads
@@ -113,133 +71,20 @@ static const gchar *const loot_table_names[] = {
 	"military", "restaurant", "farm"
 };
 
-typedef struct
-{
-	gchar     *name;
-	CityLayout layout;
-	guint      zones;          /* 1 << CityZone */
-	gfloat     weight;
-	gint       min_w, max_w, min_d, max_d;
-	gint       min_floors, max_floors;
-	gint       floor_h;
-	guint16    walls[4];
-	guint      n_walls;
-	guint16    floor;
-	guint16    inner;
-	guint16    ceiling;
-	guint16    window;
-	guint16    roof;
-	gboolean   gable;
-	gboolean   storefront;
-	gboolean   garage;
-	guint16    sign;
-	guint16    shelves;        /* (nullable) a store's shelf block instead of food/snack shelves */
-	guint8     loot[3];
-} CityBlueprint;
-
-/*
- * OwCity:
- *
- * The city recipe and its block ids, and the cell cache.
- */
-struct _OwCity
-{
-	LrgVoxelBlockRegistry *registry;   /* (owned) */
-	gint           cell;
-	gfloat         chance[CITY_N_CLASSES];
-	gint           radius[CITY_N_CLASSES];
-	gint           pitch[CITY_N_CLASSES];
-	gfloat         rail_chance;
-	gint           farm_spacing;
-	gfloat         farm_chance;
-	gfloat         wreck_chance;
-	CityBlueprint  bp[CITY_MAX_BLUEPRINTS];
-	guint          n_bp;
-
-	/* blocks (air when the registry lacks one) */
-	guint16        asphalt, line_yellow, line_white, crosswalk, sidewalk, kerb, gravel, parking, cracked;
-	guint16        line_yellow_ns, line_white_ns, crosswalk_ew;   /* paint turned for north-south roads */
-	guint16        concrete, grass, dirt, farmland, wheat, hay, fence;
-	guint16        door, garage_door, glass, awning, ceiling_light;
-	guint16        food_shelf, snack_shelf, fridge, freezer, checkout, cabinet, locker, gun_rack, desk, dumpster;
-	guint16        bed, table, chair, bench, bookshelf, pallet, barrel, toolbox, fuel_pump, pole, lamp_post, street_light;
-	guint16        traffic_light, stop_sign, hydrant, mailbox;
-	guint16        car_red, car_rust, tyre, trunk;
-	guint16        ballast, trestle, stone_bricks, steel_railing, planks_stairs;
-	guint16        oak_log, sandbags, chain_link, floodlight;   /* (0.57) walls */
-	guint16        trade_stall;                                  /* (0.58) a village's market */
-
-	GMutex         lock;
-	GHashTable    *cells;      /* gint64 key → CityCell */
-};
-
-/*
- * CityCell:
- *
- * A cell's settlement: where, how big, how high.
- */
-typedef struct
-{
-	CityClass  cls;
-	gint       ci;
-	gint       cj;
-	gint       cx;            /* centre */
-	gint       cz;
-	gint       half;          /* the street grid reaches |dx|, |dz| <= half (0: none) */
-	gint       pitch;
-	gint       reach;         /* level ground reaches |dx|, |dz| <= reach */
-	gint       base;          /* ground height (the top block) */
-	guint32    hash;
-} CityCell;
-
-/*
- * CityLot:
- *
- * A lot: its rectangle (inclusive), which way its front looks, its zone
- * and its hash.  `dirz` is the way into the lot from its street: +1 when
- * the street is to the north (smaller Z), -1 when to the south.
- */
-typedef struct
-{
-	gint      x0, z0, x1, z1;
-	gint      dirz;
-	CityZone  zone;
-	guint32   hash;
-	gint      ground;
-} CityLot;
-
-/* a building's frame: local (u, v) to world; u along +X, v into the lot */
-typedef struct
-{
-	OwChunk             *c;
-	OwCity              *city;
-	const CityBlueprint *bp;
-	gint                 x0;       /* world X of u = 0 */
-	gint                 z0;       /* world Z of v = 0 */
-	gint                 dirz;
-	gint                 w;
-	gint                 d;
-	gint                 gy;       /* the ground floor's slab */
-	gint                 floors;
-	gint                 fh;
-	guint16              wall;
-	guint32              hash;
-} Frame;
-
 /* ========================================================================
  * small helpers
  * ======================================================================== */
 
-static gint
-round_div(
+gint
+city_round_div(
 	gint a,
 	gint b
 ){
 	return ow_floor_div(a + b / 2, b);
 }
 
-static gfloat
-smooth(
+gfloat
+city_smooth(
 	gfloat t
 ){
 	t = CLAMP(t, 0.0f, 1.0f);
@@ -267,8 +112,8 @@ loot_index(
 }
 
 /* the state of a facing block whose front looks along (dx, dz), with a loot table */
-static guint16
-faced(
+guint16
+city_faced(
 	OwCity  *city,
 	guint16  id,
 	gint     dx,
@@ -395,6 +240,24 @@ load_blueprint(
 	bp->roof = (roof != NULL) ? member_block(city, roof, "block", "concrete") : look(city->registry, "concrete");
 	bp->gable = roof != NULL && yaml_mapping_has_member(roof, "style") &&
 	            g_strcmp0(yaml_mapping_get_string_member(roof, "style"), "gable") == 0;
+	/* city2 (0.67): the footprints it may take, a hip roof, a trim course */
+	bp->hip = roof != NULL && yaml_mapping_has_member(roof, "style") &&
+	          g_strcmp0(yaml_mapping_get_string_member(roof, "style"), "hip") == 0;
+	bp->trim = yaml_mapping_has_member(m, "trim") ? look(city->registry, yaml_mapping_get_string_member(m, "trim")) : LRG_VOXEL_AIR;
+	seq = yaml_mapping_get_sequence_member(m, "shapes");
+	for (i = 0; seq != NULL && i < yaml_sequence_get_length(seq); i++)
+	{
+		const gchar *name = yaml_sequence_get_string_element(seq, i);
+		guint k;
+
+		for (k = 0; k < SHAPE_N; k++)
+			if (g_strcmp0(name, shape_names[k]) == 0)
+				break;
+		if (k == SHAPE_N)
+			g_warning("%s: building %s: no shape called %s", "city.yaml", bp->name, (name != NULL) ? name : "(none)");
+		else
+			bp->shapes |= 1u << k;
+	}
 	bp->garage = yaml_mapping_has_member(m, "garage") && yaml_mapping_get_boolean_member(m, "garage");
 	bp->sign = yaml_mapping_has_member(m, "sign") ? look(city->registry, yaml_mapping_get_string_member(m, "sign")) : LRG_VOXEL_AIR;
 	bp->shelves = yaml_mapping_has_member(m, "shelves") ? look(city->registry, yaml_mapping_get_string_member(m, "shelves")) : LRG_VOXEL_AIR;
@@ -496,6 +359,8 @@ craft_overworld_city_new(
 	}
 	top = yaml_node_get_mapping(root);
 	city = g_new0(OwCity, 1);
+	city->serial = (guint)g_atomic_int_add(&next_serial, 1);
+	city->plans = g_ptr_array_new_with_free_func((GDestroyNotify)town_plan_free);
 	city->registry = g_object_ref(registry);
 	g_mutex_init(&city->lock);
 	city->cells = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
@@ -503,6 +368,8 @@ craft_overworld_city_new(
 
 	/* 1. cells and classes */
 	city->cell = yaml_mapping_has_member(top, "cell") ? CLAMP((gint)yaml_mapping_get_int_member(top, "cell"), 256, 8192) : 1024;
+	city->organic = yaml_mapping_has_member(top, "plan") &&
+	                g_strcmp0(yaml_mapping_get_string_member(top, "plan"), "irregular") == 0;
 	classes = yaml_mapping_get_mapping_member(top, "classes");
 	for (i = CITY_RURAL; i < CITY_N_CLASSES; i++)
 	{
@@ -567,6 +434,7 @@ craft_overworld_city_free(
 	for (i = 0; i < city->n_bp; i++)
 		blueprint_clear(&city->bp[i]);
 	g_clear_pointer(&city->cells, g_hash_table_unref);
+	g_clear_pointer(&city->plans, g_ptr_array_unref);
 	g_clear_object(&city->registry);
 	g_mutex_clear(&city->lock);
 	g_free(city);
@@ -579,7 +447,16 @@ craft_overworld_city_reset(
 ){
 	g_mutex_lock(&city->lock);
 	g_hash_table_remove_all(city->cells);
+	g_ptr_array_set_size(city->plans, 0);
+	city->serial = (guint)g_atomic_int_add(&next_serial, 1);
 	g_mutex_unlock(&city->lock);
+}
+
+const gchar *
+city_zone_name(
+	guint zone
+){
+	return zone_names[MIN(zone, (guint)ZONE_N - 1u)];
 }
 
 /* ========================================================================
@@ -590,15 +467,15 @@ craft_overworld_city_reset(
  * A worker thread's own few cells: every column asks for its cell (and its
  * neighbours, for highways) several times, and taking the shared cache's
  * lock for each made every generating thread wait on the others.  A thread
- * keeps the last CELL_LOCAL cells it looked up, tagged with the recipe and
- * the seed they were for, and only goes to the shared cache on a miss.
+ * keeps the last CELL_LOCAL cells it looked up, tagged with the recipe's
+ * serial number (an address could be a freed recipe's, and its cells point
+ * at that one's plans), and only goes to the shared cache on a miss.
  */
 #define CELL_LOCAL (16)
 
 typedef struct
 {
-	gconstpointer city;
-	guint32       seed;
+	guint         serial;
 	guint         next;
 	gboolean      used[CELL_LOCAL];
 	CityCell      cells[CELL_LOCAL];
@@ -616,7 +493,7 @@ cell_local_get(
 	CellLocal *l = g_private_get(&cell_local);
 	guint i;
 
-	if (l == NULL || l->city != ow->city || l->seed != ow->seed)
+	if (l == NULL || l->serial != ow->city->serial)
 		return FALSE;
 	for (i = 0; i < CELL_LOCAL; i++)
 		if (l->used[i] && l->cells[i].ci == ci && l->cells[i].cj == cj)
@@ -639,19 +516,18 @@ cell_local_put(
 		l = g_new0(CellLocal, 1);
 		g_private_set(&cell_local, l);
 	}
-	if (l->city != ow->city || l->seed != ow->seed)
+	if (l->serial != ow->city->serial)
 	{
 		memset(l, 0, sizeof *l);
-		l->city = ow->city;
-		l->seed = ow->seed;
+		l->serial = ow->city->serial;
 	}
 	l->cells[l->next] = *cell;
 	l->used[l->next] = TRUE;
 	l->next = (l->next + 1) % CELL_LOCAL;
 }
 
-static void
-cell_info(
+void
+city_cell_info(
 	CraftOverworld *ow,
 	gint            ci,
 	gint            cj,
@@ -699,15 +575,34 @@ cell_info(
 	if (ci == 0 && cj == 0)
 		out->cls = CITY_TOWN;
 
-	/* 2. the ground: the natural height at the centre; deep water is no place for one */
+	/* 2. (city2) its streets, and where in the cell it stands.  Two threads may
+	 * plan one settlement at once: the plans are equal, and both are kept */
+	if (city->organic && out->cls >= CITY_VILLAGE)
+	{
+		TownPlan *plan = town_plan_new(city, out->cls, out->hash);
+
+		g_mutex_lock(&city->lock);
+		g_ptr_array_add(city->plans, plan);
+		g_mutex_unlock(&city->lock);
+		out->plan = plan;
+	}
+	if (city->organic)
+		town_centre(city, out);
+
+	/* 3. the ground: the natural height at the centre; deep water is no place for one */
 	natural = craft_overworld_natural_height(ow, out->cx, out->cz);
 	if (natural < ow->sea - 4 && !(ci == 0 && cj == 0))
+	{
 		out->cls = CITY_WILD;
+		out->plan = NULL;
+	}
 	out->base = CLAMP(natural, ow->sea + 1, ow->sea + 56);
 	out->pitch = (out->cls >= CITY_VILLAGE) ? city->pitch[out->cls] : 44;
 	out->half = (out->cls >= CITY_VILLAGE) ? city->radius[out->cls] : 0;
 	if (out->cls >= CITY_VILLAGE && out->half < out->pitch)
 		out->half = out->pitch;
+	if (out->plan != NULL)
+		out->half = out->plan->extent;
 	out->reach = (out->cls >= CITY_VILLAGE) ? out->half + STREET_HALF + 1 : (out->cls == CITY_RURAL) ? RURAL_REACH : 0;
 
 	g_mutex_lock(&city->lock);
@@ -722,18 +617,18 @@ cell_info(
  * each settlement's reach, graded smoothly between */
 static gint
 road_height(
-	CraftOverworld *ow,
 	const CityCell *a,
 	const CityCell *b,
-	gint            along   /* blocks from A's centre */
+	gint            along,  /* blocks from A's centre */
+	gint            span    /* … of B's */
 ){
 	gint from = a->reach;
-	gint to = ow->city->cell - b->reach;
+	gint to = span - b->reach;
 	gfloat s;
 
 	if (to <= from)
 		return a->base;
-	s = smooth((gfloat)(along - from) / (gfloat)(to - from));
+	s = city_smooth((gfloat)(along - from) / (gfloat)(to - from));
 	return a->base + (gint)lroundf((gfloat)(b->base - a->base) * s);
 }
 
@@ -745,8 +640,8 @@ road_height(
  * that are both settled.  @dist the distance to its middle, @height its
  * surface there, @along_x which way it runs.
  */
-static gboolean
-highway_near(
+gboolean
+city_highway_near(
 	CraftOverworld *ow,
 	gint            x,
 	gint            z,
@@ -756,8 +651,8 @@ highway_near(
 ){
 	OwCity *city = ow->city;
 	gint C = city->cell;
-	gint row = round_div(z, C);
-	gint col = round_div(x, C);
+	gint row = city_round_div(z, C);
+	gint col = city_round_div(x, C);
 	gint dz = ABS(z - row * C);
 	gint dx = ABS(x - col * C);
 	gboolean found = FALSE;
@@ -765,16 +660,45 @@ highway_near(
 	CityCell b;
 
 	*dist = G_MAXINT;
+	/* city2's bend from one settlement to the next, wherever each stands in its cell */
+	if (city->organic)
+	{
+		CityCell cell;
+		CityCell o;
+
+		city_cell_info(ow, col, row, &cell);
+		if (cell.cls == CITY_WILD)
+			return FALSE;
+		city_cell_info(ow, col + ((x >= cell.cx) ? 1 : -1), row, &o);
+		if (o.cls != CITY_WILD)
+		{
+			*dist = ABS(z - town_road_ew(ow, &cell, x));
+			*height = (x >= cell.cx) ? road_height(&cell, &o, x - cell.cx, o.cx - cell.cx)
+			                         : road_height(&o, &cell, x - o.cx, cell.cx - o.cx);
+			*along_x = TRUE;
+			found = TRUE;
+		}
+		city_cell_info(ow, col, row + ((z >= cell.cz) ? 1 : -1), &o);
+		if (o.cls != CITY_WILD && ABS(x - town_road_ns(ow, &cell, z)) < *dist)
+		{
+			*dist = ABS(x - town_road_ns(ow, &cell, z));
+			*height = (z >= cell.cz) ? road_height(&cell, &o, z - cell.cz, o.cz - cell.cz)
+			                         : road_height(&o, &cell, z - o.cz, cell.cz - o.cz);
+			*along_x = FALSE;
+			found = TRUE;
+		}
+		return found;
+	}
 	/* east-west: between columns k and k + 1 on this row */
 	{
 		gint k = ow_floor_div(x, C);
 
-		cell_info(ow, k, row, &a);
-		cell_info(ow, k + 1, row, &b);
+		city_cell_info(ow, k, row, &a);
+		city_cell_info(ow, k + 1, row, &b);
 		if (a.cls != CITY_WILD && b.cls != CITY_WILD)
 		{
 			*dist = dz;
-			*height = road_height(ow, &a, &b, x - k * C);
+			*height = road_height(&a, &b, x - k * C, C);
 			*along_x = TRUE;
 			found = TRUE;
 		}
@@ -784,12 +708,12 @@ highway_near(
 	{
 		gint k = ow_floor_div(z, C);
 
-		cell_info(ow, col, k, &a);
-		cell_info(ow, col, k + 1, &b);
+		city_cell_info(ow, col, k, &a);
+		city_cell_info(ow, col, k + 1, &b);
 		if (a.cls != CITY_WILD && b.cls != CITY_WILD)
 		{
 			*dist = dx;
-			*height = road_height(ow, &a, &b, z - k * C);
+			*height = road_height(&a, &b, z - k * C, C);
 			*along_x = FALSE;
 			found = TRUE;
 		}
@@ -807,7 +731,7 @@ rail_near(
 ){
 	OwCity *city = ow->city;
 	gint C = city->cell;
-	gint r = round_div(z - C / 2, C);   /* the row whose line is r * C + C / 2 */
+	gint r = city_round_div(z - C / 2, C);   /* the row whose line is r * C + C / 2 */
 	guint32 h;
 
 	h = ow_hash(r, 0x7a11, 0, ow->seed ^ 0x7a110u);
@@ -828,8 +752,8 @@ farm_near(
 ){
 	OwCity *city = ow->city;
 	gint C = city->cell;
-	gint ci = round_div(x, C);
-	gint cj = round_div(z, C);
+	gint ci = city_round_div(x, C);
+	gint cj = city_round_div(z, C);
 	gint S = city->farm_spacing;
 	CityCell cell;
 	gint k;
@@ -837,8 +761,8 @@ farm_near(
 	gint hh;
 	gboolean along_x;
 
-	cell_info(ow, ci, cj, &cell);
-	if (cell.cls != CITY_RURAL || !highway_near(ow, x, z, &dist, &hh, &along_x) || dist > HIGHWAY_HALF + 3 + FARM_LOT)
+	city_cell_info(ow, ci, cj, &cell);
+	if (cell.cls != CITY_RURAL || !city_highway_near(ow, x, z, &dist, &hh, &along_x) || dist > HIGHWAY_HALF + 3 + FARM_LOT + (city->organic ? 16 : 0))
 		return FALSE;
 	/* farmsteads every S along the highway, either side by hash, none at the crossroads */
 	k = ow_floor_div((along_x ? x - cell.cx : z - cell.cz) + S / 2, S);
@@ -853,6 +777,34 @@ farm_near(
 
 		if (ow_unit(h >> 1) >= city->farm_chance)
 			return FALSE;
+		if (city->organic)
+		{
+			/* beside either highway, clear of its curve along the whole lot */
+			gint mid = a0 + FARM_LOT / 2;
+			gint road = along_x ? town_road_ew(ow, &cell, mid) : town_road_ns(ow, &cell, mid);
+			gint far_a = along_x ? town_road_ew(ow, &cell, a0) : town_road_ns(ow, &cell, a0);
+			gint far_b = along_x ? town_road_ew(ow, &cell, a0 + FARM_LOT) : town_road_ns(ow, &cell, a0 + FARM_LOT);
+			gint skew = MAX(ABS(far_a - road), ABS(far_b - road));
+
+			b0 = road + side * (HIGHWAY_HALF + 3 + skew);
+			b1 = b0 + side * (FARM_LOT - 1);
+			lot->x0 = along_x ? a0 : MIN(b0, b1);
+			lot->x1 = along_x ? a0 + FARM_LOT - 1 : MAX(b0, b1);
+			lot->z0 = along_x ? MIN(b0, b1) : a0;
+			lot->z1 = along_x ? MAX(b0, b1) : a0 + FARM_LOT - 1;
+			lot->dirz = along_x ? side : 0;
+			lot->dirx = along_x ? 0 : side;
+			lot->yard = FALSE;
+			lot->zone = ZONE_FARM;
+			lot->hash = h;
+			/* one height for the whole lot, whichever column asks */
+			if (!city_highway_near(ow, along_x ? mid : road, along_x ? road : mid, &dist, &lot->ground, &along_x))
+				return FALSE;
+			/* no farm in a river */
+			if (craft_overworld_natural_height(ow, (lot->x0 + lot->x1) / 2, (lot->z0 + lot->z1) / 2) < ow->sea)
+				return FALSE;
+			return x >= lot->x0 - 4 && x <= lot->x1 + 4 && z >= lot->z0 - 4 && z <= lot->z1 + 4;
+		}
 		/* farms only beside east-west highways: their fronts look north or south */
 		if (!along_x)
 			return FALSE;
@@ -892,21 +844,22 @@ craft_overworld_city_height(
 	OwCity *city = ow->city;
 	gint C = city->cell;
 	CityCell cell;
-	CityLot farm;
+	CityLot farm = { 0 };
 	gint h = natural;
 	gint dist;
 	gint hh;
 	gboolean along_x;
 	gint e;
 
-	cell_info(ow, round_div(x, C), round_div(z, C), &cell);
+	city_cell_info(ow, city_round_div(x, C), city_round_div(z, C), &cell);
 	/* 1. highways: graded, blended over ROAD_BLEND */
-	if (highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF + 1 + ROAD_BLEND)
+	if (city_highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF + 1 + ROAD_BLEND &&
+	    !(city->organic && natural < ow->sea))     /* city2 bridges water instead of damming it */
 	{
 		if (dist <= HIGHWAY_HALF + 1)
 			h = hh;
 		else
-			h = hh + (gint)lroundf((gfloat)(natural - hh) * smooth((gfloat)(dist - HIGHWAY_HALF - 1) / ROAD_BLEND));
+			h = hh + (gint)lroundf((gfloat)(natural - hh) * city_smooth((gfloat)(dist - HIGHWAY_HALF - 1) / ROAD_BLEND));
 	}
 	/* 2. a farmstead: level at the road's height, blended over 6 */
 	if (farm_near(ow, x, z, &farm))
@@ -915,16 +868,24 @@ craft_overworld_city_height(
 		gint ez = MAX(MAX(farm.z0 - z, z - farm.z1), 0);
 		gint eo = MAX(ex, ez);
 
-		h = (eo == 0) ? farm.ground : farm.ground + (gint)lroundf((gfloat)(h - farm.ground) * smooth((gfloat)eo / 5.0f));
+		h = (eo == 0) ? farm.ground : farm.ground + (gint)lroundf((gfloat)(h - farm.ground) * city_smooth((gfloat)eo / 5.0f));
 	}
 	/* 3. the settlement: level within its reach, blended over SETTLE_BLEND */
+	if (cell.plan != NULL)
+	{
+		/* city2's outline is its own shape, and the land meets it over a longer way */
+		e = town_outside(ow, &cell, x, z);
+		if (e <= 2)
+			return cell.base;
+		return (e < 64) ? cell.base + (gint)lroundf((gfloat)(h - cell.base) * city_smooth((gfloat)(e - 2) / 62.0f)) : h;
+	}
 	if (cell.reach > 0)
 	{
 		e = MAX(ABS(x - cell.cx), ABS(z - cell.cz));
 		if (e <= cell.reach)
 			return cell.base;
 		if (e < cell.reach + SETTLE_BLEND)
-			h = cell.base + (gint)lroundf((gfloat)(h - cell.base) * smooth((gfloat)(e - cell.reach) / SETTLE_BLEND));
+			h = cell.base + (gint)lroundf((gfloat)(h - cell.base) * city_smooth((gfloat)(e - cell.reach) / SETTLE_BLEND));
 	}
 	return h;
 }
@@ -951,17 +912,25 @@ craft_overworld_city_claims(
 ){
 	OwCity *city = ow->city;
 	CityCell cell;
-	CityLot farm;
+	CityLot farm = { 0 };
 	gint dist;
 	gint hh;
 	gint line;
 	gint bed;
 	gboolean along_x;
 
-	cell_info(ow, round_div(x, city->cell), round_div(z, city->cell), &cell);
-	if (cell.reach > 0 && MAX(ABS(x - cell.cx), ABS(z - cell.cz)) <= cell.reach + margin)
+	city_cell_info(ow, city_round_div(x, city->cell), city_round_div(z, city->cell), &cell);
+	if (cell.plan != NULL)
+	{
+		if (town_claims(ow, &cell, x, z, margin))
+			return TRUE;
+		/* a park: its trees are the land's own, even beside a highway's line */
+		if (town_outside(ow, &cell, x, z) == 0)
+			return FALSE;
+	}
+	else if (cell.reach > 0 && MAX(ABS(x - cell.cx), ABS(z - cell.cz)) <= cell.reach + margin)
 		return TRUE;
-	if (highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF + 1 + margin)
+	if (city_highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF + 1 + margin)
 		return TRUE;
 	if (rail_near(ow, z, &line, &bed) && ABS(z - line) <= 4 + margin)
 		return TRUE;
@@ -1095,31 +1064,53 @@ crossroads_lots(
 	return n;
 }
 
+/* how likely a building is on a lot of @lw by @ld; 0 when it may not stand there */
+static gfloat
+lot_weight(
+	OwCity              *city,
+	const CityBlueprint *bp,
+	const CityLot       *lot,
+	gint                 lw,
+	gint                 ld
+){
+	gfloat fill;
+
+	if ((bp->zones & (1u << lot->zone)) == 0 || bp->min_w > lw - 2 || bp->min_d > ld - 2)
+		return 0.0f;
+	if (!city->organic || lot->zone == ZONE_FARM || lot->zone == ZONE_COMPOUND)
+		return bp->weight;
+	/* city2: large lots go to what can fill them, not to a kiosk in a car park */
+	fill = (gfloat)(MIN(bp->max_w, lw - 2) * MIN(bp->max_d, ld - 2)) / (gfloat)(lw * ld);
+	return bp->weight * fill * fill;
+}
+
 /* picks a blueprint for @lot by weight among those that fit; -1 for none */
-static gint
-pick_blueprint(
+gint
+city_pick_blueprint(
 	OwCity        *city,
 	const CityLot *lot
 ){
-	gint lw = lot->x1 - lot->x0 + 1;
-	gint ld = lot->z1 - lot->z0 + 1;
+	gint lw = (lot->dirx != 0) ? lot->z1 - lot->z0 + 1 : lot->x1 - lot->x0 + 1;
+	gint ld = (lot->dirx != 0) ? lot->x1 - lot->x0 + 1 : lot->z1 - lot->z0 + 1;
 	gfloat total = 0.0f;
 	gfloat roll;
 	guint i;
 
 	for (i = 0; i < city->n_bp; i++)
-		if ((city->bp[i].zones & (1u << lot->zone)) && city->bp[i].min_w <= lw - 2 && city->bp[i].min_d <= ld - 2)
-			total += city->bp[i].weight;
+		total += lot_weight(city, &city->bp[i], lot, lw, ld);
 	if (total <= 0.0f)
 		return -1;
 	roll = ow_unit(lot->hash) * total;
 	for (i = 0; i < city->n_bp; i++)
-		if ((city->bp[i].zones & (1u << lot->zone)) && city->bp[i].min_w <= lw - 2 && city->bp[i].min_d <= ld - 2)
-		{
-			roll -= city->bp[i].weight;
-			if (roll < 0.0f)
-				return (gint)i;
-		}
+	{
+		gfloat w = lot_weight(city, &city->bp[i], lot, lw, ld);
+
+		if (w <= 0.0f)
+			continue;
+		roll -= w;
+		if (roll < 0.0f)
+			return (gint)i;
+	}
 	return -1;
 }
 
@@ -1128,16 +1119,16 @@ pick_blueprint(
  * ======================================================================== */
 
 /* the world position of local (u, v) */
-static void
-at(
+void
+city_at(
 	const Frame *f,
 	gint         u,
 	gint         v,
 	gint        *x,
 	gint        *z
 ){
-	*x = f->x0 + u;
-	*z = f->z0 + f->dirz * v;
+	*x = (f->dirx != 0) ? f->x0 + f->dirx * v : f->x0 + u;
+	*z = (f->dirx != 0) ? f->z0 + u : f->z0 + f->dirz * v;
 }
 
 static void
@@ -1153,13 +1144,15 @@ put(
 
 	if (id == LRG_VOXEL_AIR && f->c == NULL)
 		return;
-	at(f, u, v, &x, &z);
+	if (f->shaped && !town_may_furnish(f, u, y, v))
+		return;
+	city_at(f, u, v, &x, &z);
 	ow_set(f->c, x, y, z, id);
 }
 
 /* a facing fixture at local (u, y, v) whose front looks along local (du, dv) */
-static void
-fixture(
+void
+city_fixture(
 	const Frame *f,
 	gint         u,
 	gint         y,
@@ -1172,10 +1165,11 @@ fixture(
 	gint x;
 	gint z;
 
-	if (id == LRG_VOXEL_AIR)
+	if (id == LRG_VOXEL_AIR || (f->shaped && !town_may_furnish(f, u, y, v)))
 		return;
-	at(f, u, v, &x, &z);
-	ow_set_state(f->c, x, y, z, id, faced(f->city, id, du, dv * f->dirz, loot));
+	city_at(f, u, v, &x, &z);
+	ow_set_state(f->c, x, y, z, id, city_faced(f->city, id, (f->dirx != 0) ? dv * f->dirx : du,
+	                                           (f->dirx != 0) ? du : dv * f->dirz, loot));
 }
 
 /* does the building reach into the chunk? */
@@ -1184,11 +1178,13 @@ frame_touches(
 	const Frame *f,
 	gint         top
 ){
-	gint xa = f->x0;
-	gint xb = f->x0 + f->w;
+	gint xa = (f->dirx != 0) ? MIN(f->x0, f->x0 + f->dirx * (f->d + 3)) : f->x0;
+	gint xb = (f->dirx != 0) ? MAX(f->x0, f->x0 + f->dirx * (f->d + 3)) : f->x0 + f->w;
 	gint za = MIN(f->z0, f->z0 + f->dirz * (f->d + 3));
-	gint zb = MAX(f->z0, f->z0 + f->dirz * (f->d + 3));
+	gint zb = (f->dirx != 0) ? f->z0 + f->w + 3 : MAX(f->z0, f->z0 + f->dirz * (f->d + 3));
 
+	if (f->dirx != 0)
+		za -= 3;
 	return xb + 3 >= f->c->x0 && xa - 3 < f->c->x0 + CRAFT_CHUNK_SIZE &&
 	       zb >= f->c->z0 && za < f->c->z0 + CRAFT_CHUNK_SIZE &&
 	       top + 2 >= f->c->y0 && f->gy - 2 < f->c->y0 + CRAFT_CHUNK_SIZE;
@@ -1274,7 +1270,7 @@ shell(
 				/* a step, solid under it, clear over it, and a hole in the floor above */
 				for (yy = yb + 1; yy < yb + 1 + k; yy++)
 					put(f, f->w - 2, yy, sv, bp->floor);
-				fixture(f, f->w - 2, yb + 1 + k, sv, city->planks_stairs, 0, 1, 0);
+				city_fixture(f, f->w - 2, yb + 1 + k, sv, city->planks_stairs, 0, 1, 0);
 				put(f, f->w - 2, yb + 2 + k, sv, LRG_VOXEL_AIR);
 				put(f, f->w - 2, yb + f->fh, sv, LRG_VOXEL_AIR);
 			}
@@ -1282,12 +1278,12 @@ shell(
 	}
 
 	/* 3. the door, and a path to the street */
-	fixture(f, door, f->gy + 1, 0, city->door, 0, -1, 0);
-	fixture(f, door, f->gy + 2, 0, city->door, 0, -1, 0);
+	city_fixture(f, door, f->gy + 1, 0, city->door, 0, -1, 0);
+	city_fixture(f, door, f->gy + 2, 0, city->door, 0, -1, 0);
 	if (bp->storefront && f->w >= 12)
 	{
-		fixture(f, door - 1, f->gy + 1, 0, city->door, 0, -1, 0);
-		fixture(f, door - 1, f->gy + 2, 0, city->door, 0, -1, 0);
+		city_fixture(f, door - 1, f->gy + 1, 0, city->door, 0, -1, 0);
+		city_fixture(f, door - 1, f->gy + 2, 0, city->door, 0, -1, 0);
 	}
 	for (v = -1; v >= -3; v--)
 		put(f, door, f->gy, v, city->concrete);
@@ -1332,9 +1328,9 @@ shell(
 	/* 5. a sign over the door */
 	if (bp->sign != LRG_VOXEL_AIR)
 	{
-		fixture(f, door, f->gy + f->fh - 1, 0, bp->sign, 0, -1, 0);
+		city_fixture(f, door, f->gy + f->fh - 1, 0, bp->sign, 0, -1, 0);
 		if (f->w >= 6)
-			fixture(f, door + 1, f->gy + f->fh - 1, 0, bp->sign, 0, -1, 0);
+			city_fixture(f, door + 1, f->gy + f->fh - 1, 0, bp->sign, 0, -1, 0);
 	}
 }
 
@@ -1399,16 +1395,16 @@ layout_house(
 			/* the living room at the front, the kitchen and a bedroom behind */
 			wall_v(f, yb, mid, gw + 1, f->w - 3, gw + (f->w - gw) / 2);
 			wall_u(f, yb, gw + split / 2 + split / 2, mid + 1, f->d - 2, mid + 2);
-			fixture(f, gw + 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[1]);
-			fixture(f, gw + 2, y, f->d - 2, city->cabinet, 0, -1, 0);
-			fixture(f, gw + 3, y, f->d - 2, city->fridge, 0, -1, bp->loot[1]);
+			city_fixture(f, gw + 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[1]);
+			city_fixture(f, gw + 2, y, f->d - 2, city->cabinet, 0, -1, 0);
+			city_fixture(f, gw + 3, y, f->d - 2, city->fridge, 0, -1, bp->loot[1]);
 			put(f, gw + 2, y, mid + 2, city->table);
-			fixture(f, gw + 1, y, 1, city->bookshelf, 0, 1, 0);
+			city_fixture(f, gw + 1, y, 1, city->bookshelf, 0, 1, 0);
 			put(f, gw + 2, y, 2, city->table);
-			fixture(f, gw + 3, y, 2, city->chair, -1, 0, 0);
-			fixture(f, f->w - 3, y, f->d - 2, city->bed, 0, -1, 0);
-			fixture(f, f->w - 3, y, mid + 1, city->desk, 0, 1, bp->loot[2]);
-			fixture(f, gw + 2, y, 1, city->cabinet, 0, 1, bp->loot[0]);
+			city_fixture(f, gw + 3, y, 2, city->chair, -1, 0, 0);
+			city_fixture(f, f->w - 3, y, f->d - 2, city->bed, 0, -1, 0);
+			city_fixture(f, f->w - 3, y, mid + 1, city->desk, 0, 1, bp->loot[2]);
+			city_fixture(f, gw + 2, y, 1, city->cabinet, 0, 1, bp->loot[0]);
 			/* the garage: its door on the street, a locker at the back, a car */
 			if (gw > 0)
 			{
@@ -1417,10 +1413,10 @@ layout_house(
 				wall_u(f, yb, gw, 1, f->d - 2, 2);
 				for (k = 1; k < gw; k++)
 				{
-					fixture(f, k, y, 0, city->garage_door, 0, -1, 0);
-					fixture(f, k, y + 1, 0, city->garage_door, 0, -1, 0);
+					city_fixture(f, k, y, 0, city->garage_door, 0, -1, 0);
+					city_fixture(f, k, y + 1, 0, city->garage_door, 0, -1, 0);
 				}
-				fixture(f, 1, y, f->d - 2, city->locker, 0, -1, bp->loot[2]);
+				city_fixture(f, 1, y, f->d - 2, city->locker, 0, -1, bp->loot[2]);
 				put(f, 3, y, f->d - 2, city->toolbox);
 			}
 		}
@@ -1428,10 +1424,10 @@ layout_house(
 		{
 			/* upstairs: bedrooms */
 			wall_u(f, yb, split, 1, f->d - 2, 2);
-			fixture(f, 1, y, f->d - 2, city->bed, 0, -1, 0);
-			fixture(f, split - 1, y, f->d - 2, city->desk, 0, -1, bp->loot[2]);
-			fixture(f, split + 1, y, 1, city->bed, 0, 1, 0);
-			fixture(f, split + 2, y, 1, city->cabinet, 0, 1, bp->loot[0]);
+			city_fixture(f, 1, y, f->d - 2, city->bed, 0, -1, 0);
+			city_fixture(f, split - 1, y, f->d - 2, city->desk, 0, -1, bp->loot[2]);
+			city_fixture(f, split + 1, y, 1, city->bed, 0, 1, 0);
+			city_fixture(f, split + 2, y, 1, city->cabinet, 0, 1, bp->loot[0]);
 		}
 	}
 }
@@ -1463,14 +1459,14 @@ layout_apartment(
 			/* the unit's door off the corridor */
 			put(f, a + 1, y, 2, LRG_VOXEL_AIR);
 			put(f, a + 1, y + 1, 2, LRG_VOXEL_AIR);
-			fixture(f, a + 1, y, 2, city->door, 0, -1, 0);
-			fixture(f, a + 1, y + 1, 2, city->door, 0, -1, 0);
+			city_fixture(f, a + 1, y, 2, city->door, 0, -1, 0);
+			city_fixture(f, a + 1, y + 1, 2, city->door, 0, -1, 0);
 			if (b - a >= 2)
 			{
-				fixture(f, a + 1, y, f->d - 2, city->bed, 0, -1, 0);
-				fixture(f, b, y, f->d - 2, city->cabinet, 0, -1, bp->loot[1]);
-				fixture(f, b, y, 4, city->fridge, -1, 0, ((k + fl) & 1) ? bp->loot[1] : 0);
-				fixture(f, a + 1, y, 4, city->desk, 1, 0, bp->loot[0]);
+				city_fixture(f, a + 1, y, f->d - 2, city->bed, 0, -1, 0);
+				city_fixture(f, b, y, f->d - 2, city->cabinet, 0, -1, bp->loot[1]);
+				city_fixture(f, b, y, 4, city->fridge, -1, 0, ((k + fl) & 1) ? bp->loot[1] : 0);
+				city_fixture(f, a + 1, y, 4, city->desk, 1, 0, bp->loot[0]);
 			}
 		}
 	}
@@ -1495,21 +1491,21 @@ layout_store(
 
 			if (u == f->w / 2)
 				continue;   /* a gap down the middle */
-			fixture(f, u, y, v, shelf, 0, -1, ((n++ % 3) == 0) ? bp->loot[0] : 0);
+			city_fixture(f, u, y, v, shelf, 0, -1, ((n++ % 3) == 0) ? bp->loot[0] : 0);
 			if (f->fh >= 4 && bp->shelves == LRG_VOXEL_AIR)
-				fixture(f, u, y + 1, v, shelf, 0, -1, 0);
+				city_fixture(f, u, y + 1, v, shelf, 0, -1, 0);
 		}
 	/* 2. fridges along the back wall */
 	for (u = 1; u <= f->w - 2; u++)
-		fixture(f, u, y, f->d - 2, city->fridge, 0, -1, ((u % 3) == 1) ? bp->loot[1] : 0);
+		city_fixture(f, u, y, f->d - 2, city->fridge, 0, -1, ((u % 3) == 1) ? bp->loot[1] : 0);
 	/* 3. the checkout by the door, a freezer, a dumpster out the back */
-	fixture(f, 2, y, 2, city->checkout, 1, 0, bp->loot[0]);
+	city_fixture(f, 2, y, 2, city->checkout, 1, 0, bp->loot[0]);
 	if (f->w >= 12)
-		fixture(f, f->w - 3, y, 2, city->checkout, -1, 0, 0);
+		city_fixture(f, f->w - 3, y, 2, city->checkout, -1, 0, 0);
 	put(f, 1, y, 2, LRG_VOXEL_AIR);
 	if (f->d >= 12)
 		put(f, f->w - 2, y, f->d / 2, city->freezer);
-	fixture(f, f->w / 2 + 2, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
+	city_fixture(f, f->w / 2 + 2, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
 	/* 4. an awning over the shop front */
 	for (u = 0; u < f->w; u++)
 		put(f, u, f->gy + 3, -1, city->awning);
@@ -1528,15 +1524,15 @@ layout_gun_shop(
 	/* racks down both side walls, a counter across, lockers behind it */
 	for (v = 2; v <= f->d - 5; v++)
 	{
-		fixture(f, 1, y, v, city->gun_rack, 1, 0, (v & 1) ? bp->loot[0] : 0);
-		fixture(f, f->w - 2, y, v, city->gun_rack, -1, 0, (v & 1) ? 0 : bp->loot[0]);
+		city_fixture(f, 1, y, v, city->gun_rack, 1, 0, (v & 1) ? bp->loot[0] : 0);
+		city_fixture(f, f->w - 2, y, v, city->gun_rack, -1, 0, (v & 1) ? 0 : bp->loot[0]);
 	}
 	for (u = 2; u <= f->w - 3; u++)
 		if (u != f->w / 2)
-			fixture(f, u, y, f->d - 4, city->checkout, 0, -1, 0);
+			city_fixture(f, u, y, f->d - 4, city->checkout, 0, -1, 0);
 	for (u = 1; u <= f->w - 2; u++)
-		fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u & 1) != 0) ? bp->loot[1] : 0);
-	fixture(f, f->w / 2 + 1, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
+		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u & 1) != 0) ? bp->loot[1] : 0);
+	city_fixture(f, f->w / 2 + 1, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
 }
 
 static void
@@ -1558,25 +1554,25 @@ layout_office(
 		{
 			/* the lobby: a desk facing the door */
 			for (u = f->w / 2 - 2; u <= f->w / 2 + 2; u++)
-				fixture(f, u, y, 4, city->checkout, 0, -1, (u == f->w / 2) ? bp->loot[0] : 0);
-			fixture(f, 1, y, f->d - 2, city->locker, 0, -1, bp->loot[2]);
+				city_fixture(f, u, y, 4, city->checkout, 0, -1, (u == f->w / 2) ? bp->loot[0] : 0);
+			city_fixture(f, 1, y, f->d - 2, city->locker, 0, -1, bp->loot[2]);
 			continue;
 		}
 		/* desks in rows, lockers along the back */
 		for (u = 2; u <= f->w - 4; u += 3)
 			for (v = 2; v <= f->d - 4; v += 3)
 			{
-				fixture(f, u, y, v, city->desk, 0, -1, (((u + v + fl) % 4) == 0) ? bp->loot[0] : 0);
-				fixture(f, u, y, v + 1, city->chair, 0, -1, 0);
+				city_fixture(f, u, y, v, city->desk, 0, -1, (((u + v + fl) % 4) == 0) ? bp->loot[0] : 0);
+				city_fixture(f, u, y, v + 1, city->chair, 0, -1, 0);
 			}
 		for (u = 1; u <= f->w - 4; u += 2)
-			fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u + fl) % 3 == 0) ? bp->loot[1] : 0);
+			city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u + fl) % 3 == 0) ? bp->loot[1] : 0);
 	}
 }
 
 /* an abandoned car: four long, two wide, tyres at the corners, a trunk at the back */
-static void
-draw_car(
+void
+city_draw_car(
 	OwChunk *c,
 	OwCity  *city,
 	gint     x,
@@ -1625,20 +1621,23 @@ layout_garage(
 			gint k;
 
 			for (k = 0; k < MIN(3, f->fh - 1); k++)
-				fixture(f, u, y + k, 0, city->garage_door, 0, -1, 0);
+				city_fixture(f, u, y + k, 0, city->garage_door, 0, -1, 0);
 		}
 	{
 		gint x;
 		gint z;
 
-		at(f, 2, 3, &x, &z);
-		draw_car(f->c, city, x, y, (f->dirz > 0) ? z : z - 1, FALSE, f->hash);
+		city_at(f, 2, 3, &x, &z);
+		if (f->dirx != 0)
+			city_draw_car(f->c, city, (f->dirx > 0) ? x : x - 1, y, z, TRUE, f->hash);
+		else
+			city_draw_car(f->c, city, x, y, (f->dirz > 0) ? z : z - 1, FALSE, f->hash);
 	}
 	for (u = 1; u <= f->w - 2; u += 2)
-		fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u % 4) == 1) ? bp->loot[0] : 0);
+		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u % 4) == 1) ? bp->loot[0] : 0);
 	put(f, f->w - 2, y, f->d / 2, city->toolbox);
 	put(f, f->w - 3, y, f->d / 2, city->barrel);
-	fixture(f, 1, y, f->d / 2, city->cabinet, 1, 0, bp->loot[1]);
+	city_fixture(f, 1, y, f->d / 2, city->cabinet, 1, 0, bp->loot[1]);
 }
 
 static void
@@ -1658,7 +1657,7 @@ layout_warehouse(
 			gint k;
 
 			for (k = 0; k < 4; k++)
-				fixture(f, u, y + k, 0, city->garage_door, 0, -1, 0);
+				city_fixture(f, u, y + k, 0, city->garage_door, 0, -1, 0);
 		}
 	for (v = 4; v <= f->d - 4; v += 4)
 		for (u = 3; u <= f->w - 4; u++)
@@ -1667,11 +1666,11 @@ layout_warehouse(
 				continue;
 			put(f, u, y, v, ((u + v) % 5 == 0) ? city->barrel : city->pallet);
 			if ((u + v) % 3 == 0)
-				fixture(f, u, y + 1, v, city->locker, 0, -1, ((u + v) % 6 == 0) ? bp->loot[0] : 0);
+				city_fixture(f, u, y + 1, v, city->locker, 0, -1, ((u + v) % 6 == 0) ? bp->loot[0] : 0);
 		}
 	for (v = 2; v <= f->d - 3; v += 3)
-		fixture(f, f->w - 2, y, v, city->locker, -1, 0, (v % 2) ? bp->loot[1] : 0);
-	fixture(f, 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[2]);
+		city_fixture(f, f->w - 2, y, v, city->locker, -1, 0, (v % 2) ? bp->loot[1] : 0);
+	city_fixture(f, 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[2]);
 }
 
 static void
@@ -1713,18 +1712,22 @@ layout_gas_station(
 		if (u >= f->w - 1)
 			break;
 		put(f, u, f->gy, fore / 2, city->concrete);
-		fixture(f, u, y, fore / 2, city->fuel_pump, 0, -1, 0);
+		city_fixture(f, u, y, fore / 2, city->fuel_pump, 0, -1, 0);
 	}
 	/* 2. the shop behind: a small store */
 	shop.z0 = f->z0 + f->dirz * fore;
+	shop.x0 = f->x0 + f->dirx * fore;
 	shop.d = shop_d;
-	shell(&shop);
+	if (shop.shaped)
+		town_shell(&shop);
+	else
+		shell(&shop);
 	layout_store(&shop);
 	/* 3. the price sign on a pole by the road */
 	for (u = 0; u < 5; u++)
 		put(f, 0, y + u, 0, city->lamp_post);
-	fixture(f, 0, y + 5, 0, bp->sign, 0, -1, 0);
-	fixture(f, 0, y + 6, 0, bp->sign, 0, -1, 0);
+	city_fixture(f, 0, y + 5, 0, bp->sign, 0, -1, 0);
+	city_fixture(f, 0, y + 6, 0, bp->sign, 0, -1, 0);
 }
 
 static void
@@ -1740,13 +1743,13 @@ layout_police(
 	layout_office(f);
 	/* the armoury and the cells on the ground floor */
 	for (v = 2; v < f->d - 3; v += 2)
-		fixture(f, 1, y, v, city->gun_rack, 1, 0, (v % 4 == 2) ? bp->loot[0] : 0);
+		city_fixture(f, 1, y, v, city->gun_rack, 1, 0, (v % 4 == 2) ? bp->loot[0] : 0);
 	for (u = f->w - 6; u <= f->w - 2; u++)
 		put(f, u, y, f->d - 5, city->steel_railing);
 	put(f, f->w - 4, y, f->d - 5, LRG_VOXEL_AIR);
-	fixture(f, f->w - 3, y, f->d - 2, city->bed, 0, -1, 0);
+	city_fixture(f, f->w - 3, y, f->d - 2, city->bed, 0, -1, 0);
 	for (u = 2; u <= f->w - 8; u += 2)
-		fixture(f, u, y, f->d - 2, city->locker, 0, -1, bp->loot[1]);
+		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, bp->loot[1]);
 }
 
 static void
@@ -1766,16 +1769,16 @@ layout_hospital(
 		if (fl == 0)
 		{
 			for (u = f->w / 2 - 3; u <= f->w / 2 + 3; u++)
-				fixture(f, u, y, 4, city->checkout, 0, -1, (u == f->w / 2) ? bp->loot[0] : 0);
+				city_fixture(f, u, y, 4, city->checkout, 0, -1, (u == f->w / 2) ? bp->loot[0] : 0);
 		}
 		/* wards: beds along the back, cabinets between */
 		for (u = 1; u <= f->w - 4; u += 3)
 		{
-			fixture(f, u, y, f->d - 2, city->bed, 0, -1, 0);
-			fixture(f, u + 1, y, f->d - 2, city->locker, 0, -1, ((u + fl) % 2) ? bp->loot[0] : 0);
+			city_fixture(f, u, y, f->d - 2, city->bed, 0, -1, 0);
+			city_fixture(f, u + 1, y, f->d - 2, city->locker, 0, -1, ((u + fl) % 2) ? bp->loot[0] : 0);
 		}
 		for (u = 2; u <= f->w - 4; u += 4)
-			fixture(f, u, y, 1 + (fl > 0), city->cabinet, 0, 1, ((u + fl) % 3 == 0) ? bp->loot[1] : 0);
+			city_fixture(f, u, y, 1 + (fl > 0), city->cabinet, 0, 1, ((u + fl) % 3 == 0) ? bp->loot[1] : 0);
 	}
 }
 
@@ -1795,16 +1798,16 @@ layout_restaurant(
 		for (v = 2; v < mid - 1; v += 3)
 		{
 			put(f, u, y, v, city->table);
-			fixture(f, u - 1, y, v, city->chair, 1, 0, 0);
-			fixture(f, u + 1, y, v, city->chair, -1, 0, 0);
+			city_fixture(f, u - 1, y, v, city->chair, 1, 0, 0);
+			city_fixture(f, u + 1, y, v, city->chair, -1, 0, 0);
 		}
 	for (u = 1; u <= f->w - 2; u++)
 		if (u != 2)
-			fixture(f, u, y, mid, city->checkout, 0, -1, (u == f->w / 2) ? bp->loot[0] : 0);
+			city_fixture(f, u, y, mid, city->checkout, 0, -1, (u == f->w / 2) ? bp->loot[0] : 0);
 	for (u = 1; u <= f->w - 2; u++)
-		fixture(f, u, y, f->d - 2, ((u % 3) == 0) ? city->fridge : city->cabinet, 0, -1, ((u % 2) == 0) ? bp->loot[1] : 0);
+		city_fixture(f, u, y, f->d - 2, ((u % 3) == 0) ? city->fridge : city->cabinet, 0, -1, ((u % 2) == 0) ? bp->loot[1] : 0);
 	put(f, f->w - 2, y, mid + 2, city->freezer);
-	fixture(f, f->w / 2, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
+	city_fixture(f, f->w / 2, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
 	for (u = 0; u < f->w; u++)
 		put(f, u, f->gy + 3, -1, city->awning);
 }
@@ -1831,7 +1834,7 @@ layout_barn(
 			if (v > f->d / 2)
 				put(f, f->w - 2, y + k, v, city->hay);
 		}
-	fixture(f, f->w - 2, y, 2, city->locker, -1, 0, bp->loot[0]);
+	city_fixture(f, f->w - 2, y, 2, city->locker, -1, 0, bp->loot[0]);
 	put(f, f->w - 2, y, 3, city->barrel);
 }
 
@@ -1849,9 +1852,127 @@ layout_church(
 	for (v = 2; v <= f->d - 5; v += 2)
 		for (u = 1; u <= f->w - 2; u++)
 			if (u != f->w / 2)
-				fixture(f, u, y, v, city->bench, 0, -1, 0);
+				city_fixture(f, u, y, v, city->bench, 0, -1, 0);
 	put(f, f->w / 2, y, f->d - 3, city->table);
-	fixture(f, f->w / 2 - 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[0]);
+	city_fixture(f, f->w / 2 - 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[0]);
+}
+
+/* a row of small shops under one roof, each with its own door */
+static void
+layout_strip_mall(
+	const Frame *f
+){
+	OwCity *city = f->city;
+	const CityBlueprint *bp = f->bp;
+	gint units = MAX(2, f->w / 9);
+	gint y = f->gy + 1;
+	gint k;
+	gint u;
+	gint v;
+
+	for (k = 0; k < units; k++)
+	{
+		gint a = (f->w - 1) * k / units;
+		gint b = (f->w - 1) * (k + 1) / units;
+		gint mid = (a + b) / 2;
+		guint kind = (guint)((f->hash >> (k * 3)) % 4u);
+
+		if (k > 0)
+			wall_u(f, f->gy, a, 1, f->d - 2, f->d - 3);
+		city_fixture(f, mid, y, 0, city->door, 0, -1, 0);
+		city_fixture(f, mid, y + 1, 0, city->door, 0, -1, 0);
+		city_fixture(f, a + 2, y, 2, city->checkout, 1, 0, bp->loot[0]);
+		for (v = 4; v <= f->d - 4; v += 3)
+			for (u = a + 2; u <= b - 2; u++)
+				if (u != mid)
+					city_fixture(f, u, y, v, (kind == 0) ? city->locker : (kind == 1) ? city->food_shelf : (kind == 2) ? city->desk
+					             : city->snack_shelf, 0, -1, ((u + v) % 3 == 0) ? bp->loot[kind % 3u] : 0);
+		for (u = a + 2; u <= b - 2; u += 2)
+			city_fixture(f, u, y, f->d - 2, (kind & 1u) ? city->fridge : city->cabinet, 0, -1, (u % 4 == 0) ? bp->loot[1] : 0);
+		for (v = -1; v >= -3; v--)
+			put(f, mid, f->gy, v, city->concrete);
+	}
+	for (u = 0; u < f->w; u++)
+		put(f, u, f->gy + 3, -1, city->awning);
+}
+
+/*
+ * layout_car_park:
+ *
+ * A multi-storey car park (0.67): open decks on columns with a parapet
+ * round each, a ramp up the west side from deck to deck (a block's rise
+ * for every two along, so a car climbs it), and what was left parked.
+ */
+static void
+layout_car_park(
+	const Frame *f
+){
+	OwCity *city = f->city;
+	gint fl;
+	gint u;
+	gint v;
+	gint y;
+
+	for (fl = 0; fl <= f->floors; fl++)
+	{
+		gint yb = f->gy + fl * f->fh;
+
+		for (u = 0; u < f->w; u++)
+			for (v = 0; v < f->d; v++)
+			{
+				gboolean rim = u == 0 || v == 0 || u == f->w - 1 || v == f->d - 1;
+				gboolean gate = fl == 0 && v == 0 && u >= f->w / 2 - 3 && u <= f->w / 2 + 3;
+				gboolean column = (u % 7) == 0 && (v % 7) == 0;
+				gint x;
+				gint z;
+
+				city_at(f, u, v, &x, &z);
+				ow_set(f->c, x, yb, z, (!rim && (u % 4) == 0 && (v % 14) < 5) ? city->line_white_ns : fl == 0 ? city->parking : city->concrete);
+				for (y = yb + 1; y < yb + f->fh; y++)
+					ow_set(f->c, x, y, z, (fl < f->floors && column && !gate) ? city->concrete : LRG_VOXEL_AIR);
+				if (rim && !gate)
+					ow_set(f->c, x, yb + 1, z, city->concrete);
+				if (!rim && !column && fl < f->floors && (u % 6) == 3 && (v % 6) == 3)
+					ow_set(f->c, x, yb + f->fh - 1, z, city->ceiling_light);
+			}
+	}
+	/* the ramps, three wide along the west side, turning back on every deck */
+	for (fl = 0; fl < f->floors; fl++)
+	{
+		gint yb = f->gy + fl * f->fh;
+		gint k;
+
+		for (k = 0; k < 2 * f->fh && 3 + k < f->d - 2; k++)
+			for (u = 1; u <= 3; u++)
+			{
+				gint rv = (fl & 1) ? f->d - 3 - k : 2 + k;
+				gint rise = (k + 1) / 2;
+				gint x;
+				gint z;
+
+				city_at(f, u, rv, &x, &z);
+				for (y = yb + 1; y <= yb + rise; y++)
+					ow_set(f->c, x, y, z, city->concrete);
+				for (y = yb + rise + 1; y <= yb + MAX(f->fh, rise + 3); y++)
+					ow_set(f->c, x, y, z, LRG_VOXEL_AIR);
+			}
+		/* cars in the bays */
+		for (u = 9; u + 2 < f->w - 1; u += 4)
+			for (v = 1; v + 4 < f->d; v += 14)
+			{
+				guint32 h = ow_hash(u + fl * 131, 0xca5, v, f->hash);
+				gint x;
+				gint z;
+				gint x2;
+				gint z2;
+
+				if (h % 5u > 1u)
+					continue;
+				city_at(f, u, v, &x, &z);
+				city_at(f, u + 1, v + 3, &x2, &z2);
+				city_draw_car(f->c, city, MIN(x, x2), yb + 1, MIN(z, z2), f->dirx != 0, h);
+			}
+	}
 }
 
 /* a farm's field: rows of ripe wheat on farmland behind the house, fenced */
@@ -1868,7 +1989,7 @@ draw_field(
 	for (x = lot->x0 + 1; x <= lot->x1 - 1; x++)
 		for (z = lot->z0 + 1; z <= lot->z1 - 1; z++)
 		{
-			gint v = (lot->dirz > 0) ? z - lot->z0 : lot->z1 - z;
+			gint v = (lot->dirx > 0) ? x - lot->x0 : (lot->dirx < 0) ? lot->x1 - x : (lot->dirz > 0) ? z - lot->z0 : lot->z1 - z;
 
 			if (v < v0)
 				continue;
@@ -1891,15 +2012,15 @@ draw_field(
  * A lot's ground and its building: the blueprint by weight, its size and
  * floors by hash, set back from the street (yards in front of homes).
  */
-static void
-draw_lot(
+void
+city_draw_lot(
 	OwChunk       *c,
 	const CityLot *lot
 ){
 	OwCity *city = c->ow->city;
-	gint lw = lot->x1 - lot->x0 + 1;
-	gint ld = lot->z1 - lot->z0 + 1;
-	gint b = pick_blueprint(city, lot);
+	gint lw = (lot->dirx != 0) ? lot->z1 - lot->z0 + 1 : lot->x1 - lot->x0 + 1;
+	gint ld = (lot->dirx != 0) ? lot->x1 - lot->x0 + 1 : lot->z1 - lot->z0 + 1;
+	gint b = lot->yard ? -1 : city_pick_blueprint(city, lot);
 	const CityBlueprint *bp;
 	Frame f;
 	gint setback;
@@ -1910,9 +2031,10 @@ draw_lot(
 	    lot->z1 + 4 < c->z0 || lot->z0 - 4 >= c->z0 + CRAFT_CHUNK_SIZE)
 		return;
 
-	/* 1. the ground: paved for shops and industry, lawns for homes */
-	if (lot->zone == ZONE_DOWNTOWN || lot->zone == ZONE_COMMERCIAL || lot->zone == ZONE_INDUSTRIAL ||
-	    lot->zone == ZONE_CROSSROADS || lot->zone == ZONE_COMPOUND)
+	/* 1. the ground: paved for shops and industry, lawns for homes
+	 * (city2 lays it block by block) */
+	if ((!city->organic || lot->zone == ZONE_CROSSROADS) && (lot->zone == ZONE_DOWNTOWN || lot->zone == ZONE_COMMERCIAL || lot->zone == ZONE_INDUSTRIAL ||
+	    lot->zone == ZONE_CROSSROADS || lot->zone == ZONE_COMPOUND))
 	{
 		gint x;
 		gint z;
@@ -1922,7 +2044,11 @@ draw_lot(
 				ow_set(c, x, lot->ground, z, (lot->zone == ZONE_INDUSTRIAL || lot->zone == ZONE_COMPOUND) ? city->cracked : city->parking);
 	}
 	if (b < 0)
+	{
+		if (city->organic)
+			town_empty_lot(c, lot);
 		return;
+	}
 	bp = &city->bp[b];
 
 	/* 2. the building's size, floors and place */
@@ -1944,14 +2070,59 @@ draw_lot(
 		setback = 2;
 	f.x0 = lot->x0 + (lw - f.w) / 2;
 	f.z0 = (lot->dirz > 0) ? lot->z0 + setback : lot->z1 - setback;
-	top = f.gy + f.floors * f.fh + (bp->gable ? f.d / 2 + 2 : 2);
+	if (city->organic)
+	{
+		/* city2: anywhere along its frontage, further back or nearer the street
+		 * than next door, and town houses wall to wall */
+		gint side = (lot->zone == ZONE_DOWNTOWN) ? 0 : (gint)((h >> 23) % (guint)MAX(1, lw - f.w - 1)) + 1;
+
+		if (lot->zone == ZONE_DOWNTOWN || lot->zone == ZONE_COMMERCIAL || lot->zone == ZONE_INDUSTRIAL)
+		{
+			/* shops and works use the lot they pay for: the upper third of what fits */
+			gint mw = MIN(bp->max_w, lw - 2);
+			gint md = MIN(bp->max_d, ld - 2);
+
+			f.w = mw - (gint)((h >> 4) % (guint)((mw - bp->min_w) / 3 + 1));
+			f.d = md - (gint)((h >> 9) % (guint)((md - bp->min_d) / 3 + 1));
+			side = (gint)((h >> 23) % (guint)MAX(1, lw - f.w - 1)) + 1;
+		}
+		if (lot->zone == ZONE_DOWNTOWN)
+		{
+			f.w = MIN(lw, bp->max_w);
+			side = (lw - f.w) / 2;
+			setback = 0;
+		}
+		else if (setback > 1 || lot->zone == ZONE_SUBURB || lot->zone == ZONE_VILLAGE)
+			setback = CLAMP(1 + (gint)((h >> 27) % 6u), 1, MAX(1, ld - f.d - 1));
+		if (lot->zone == ZONE_FARM)
+		{
+			side = (lw - f.w) / 2;
+			setback = 2;
+		}
+		f.dirx = lot->dirx;
+		f.x0 = (lot->dirx == 0) ? lot->x0 + side : (lot->dirx > 0) ? lot->x0 + setback : lot->x1 - setback;
+		f.z0 = (lot->dirx != 0) ? lot->z0 + side : (lot->dirz > 0) ? lot->z0 + setback : lot->z1 - setback;
+		if (bp->layout == LAYOUT_GAS_STATION || bp->layout == LAYOUT_BARN || bp->layout == LAYOUT_CHURCH)
+			f.shaped = TRUE;
+		else
+			town_frame_shape(&f);
+		town_lot_ground(&f, lot, lw, ld, side, setback);
+	}
+	top = f.gy + f.floors * f.fh + ((bp->gable || bp->hip) ? MIN(f.w, f.d) / 2 + f.d / 2 + 2 : city->organic ? 12 : 2);
 	if (lot->zone == ZONE_FARM)
 		draw_field(c, city, lot, setback + f.d + 2);
 	if (!frame_touches(&f, top))
 		return;
 
 	/* 3. the shell and the layout */
-	if (bp->layout != LAYOUT_GAS_STATION)
+	if (bp->layout == LAYOUT_CAR_PARK)
+	{
+		layout_car_park(&f);
+		return;
+	}
+	if (bp->layout != LAYOUT_GAS_STATION && f.shaped)
+		town_shell(&f);
+	else if (bp->layout != LAYOUT_GAS_STATION)
 		shell(&f);
 	switch (bp->layout)
 	{
@@ -1968,6 +2139,7 @@ draw_lot(
 	case LAYOUT_GARAGE:      layout_garage(&f); break;
 	case LAYOUT_BARN:        layout_barn(&f); break;
 	case LAYOUT_CHURCH:      layout_church(&f); break;
+	case LAYOUT_STRIP_MALL:  layout_strip_mall(&f); break;
 	default:                 break;
 	}
 }
@@ -2048,7 +2220,7 @@ street_furniture(
 		gint fx = (ox < P / 2) ? -1 : 1;
 
 		if (id != LRG_VOXEL_AIR)
-			ow_set_state(c, x, y, z, id, faced(city, id, fx, 0, 0));
+			ow_set_state(c, x, y, z, id, city_faced(city, id, fx, 0, 0));
 		return;
 	}
 	/* along a street: a light every 12, a hydrant or a mailbox now and then */
@@ -2062,7 +2234,7 @@ street_furniture(
 	if ((ax == STREET_HALF || az == STREET_HALF) && (h % 41u) == 0)
 		ow_set(c, x, y, z, city->hydrant);
 	else if (cell->cls != CITY_METRO && (ax == STREET_HALF || az == STREET_HALF) && (h % 53u) == 1 && city->mailbox != LRG_VOXEL_AIR)
-		ow_set_state(c, x, y, z, city->mailbox, faced(city, city->mailbox, (ax == STREET_HALF) ? (ox < P / 2 ? -1 : 1) : 0,
+		ow_set_state(c, x, y, z, city->mailbox, city_faced(city, city->mailbox, (ax == STREET_HALF) ? (ox < P / 2 ? -1 : 1) : 0,
 		                                               (az == STREET_HALF) ? (oz < P / 2 ? -1 : 1) : 0, 0));
 }
 
@@ -2095,9 +2267,9 @@ street_wrecks(
 			lane = (h & 0x10000u) ? 1 : -3;
 			/* on the east-west street at the block's north edge, or the north-south one at its west */
 			if ((h & 0x20000u) && bi < n)
-				draw_car(c, city, cell->cx + bi * P + along, cell->base + 1, cell->cz + bj * P + lane, TRUE, h);
+				city_draw_car(c, city, cell->cx + bi * P + along, cell->base + 1, cell->cz + bj * P + lane, TRUE, h);
 			else if (bj < n)
-				draw_car(c, city, cell->cx + bi * P + lane, cell->base + 1, cell->cz + bj * P + along, FALSE, h);
+				city_draw_car(c, city, cell->cx + bi * P + lane, cell->base + 1, cell->cz + bj * P + along, FALSE, h);
 		}
 }
 
@@ -2195,10 +2367,10 @@ craft_overworld_city_build(
 		gint ci;
 		gint cj;
 
-		for (ci = round_div(c->x0, C); ci <= round_div(c->x0 + CRAFT_CHUNK_SIZE - 1, C); ci++)
-			for (cj = round_div(c->z0, C); cj <= round_div(c->z0 + CRAFT_CHUNK_SIZE - 1, C); cj++)
+		for (ci = city_round_div(c->x0, C); ci <= city_round_div(c->x0 + CRAFT_CHUNK_SIZE - 1, C); ci++)
+			for (cj = city_round_div(c->z0, C); cj <= city_round_div(c->z0 + CRAFT_CHUNK_SIZE - 1, C); cj++)
 				if (n_cells < G_N_ELEMENTS(cells))
-					cell_info(ow, ci, cj, &cells[n_cells++]);
+					city_cell_info(ow, ci, cj, &cells[n_cells++]);
 	}
 
 	/* 1. surfaces column by column: streets, highways, railway beds */
@@ -2219,14 +2391,34 @@ craft_overworld_city_build(
 			gint y;
 
 			for (i = 0; i < n_cells; i++)
-				if (cells[i].reach > 0 && MAX(ABS(x - cells[i].cx), ABS(z - cells[i].cz)) <= cells[i].reach + 2)
+				if (cells[i].plan == NULL && cells[i].reach > 0 && MAX(ABS(x - cells[i].cx), ABS(z - cells[i].cz)) <= cells[i].reach + 2)
 					cell = &cells[i];
 			/* a settlement's streets */
 			if (cell != NULL && cell->half > 0)
 				surface = street_block(city, cell, x - cell->cx, z - cell->cz, &edge);
 			/* a highway (also across a rural crossroads) */
-			if (surface == LRG_VOXEL_AIR && highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF)
+			if (surface == LRG_VOXEL_AIR && city_highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF)
 			{
+				if (city->organic && ground < hh - 1)
+				{
+					/* over water (or a dip the ground keeps): a deck on piers with rails */
+					gint on = along_x ? x : z;
+
+					if (ground < ow->sea)
+					{
+						ow_set(c, x, hh, z, (dist == 0) ? (along_x ? city->line_yellow : city->line_yellow_ns)
+						                    : (dist <= 4) ? city->asphalt : city->concrete);
+						ow_set(c, x, hh - 1, z, city->concrete);
+						for (y = hh + 1; y <= hh + 4; y++)
+							ow_set(c, x, y, z, LRG_VOXEL_AIR);
+						if (dist == HIGHWAY_HALF)
+							ow_set(c, x, hh + 1, z, city->steel_railing);
+						if ((((on % 12) + 12) % 12) < 2 && (dist == 3 || dist == 4))
+							for (y = ground - 1; y < hh - 1; y++)
+								ow_set(c, x, y, z, city->concrete);
+						continue;
+					}
+				}
 				surface = (dist == 0) ? (along_x ? city->line_yellow : city->line_yellow_ns)
 				          : (dist <= 4) ? city->asphalt : city->gravel;
 			}
@@ -2245,7 +2437,7 @@ craft_overworld_city_build(
 			/* (0.58) a village's market stall at the corner of its middle crossing:
 			 * the server staffs it with a trader when a player comes */
 			if (cell != NULL && cell->cls == CITY_VILLAGE && x == cell->cx + 6 && z == cell->cz + 6 && city->trade_stall != LRG_VOXEL_AIR)
-				ow_set_state(c, x, cell->base + 1, z, city->trade_stall, faced(city, city->trade_stall, -1, 0, 0));
+				ow_set_state(c, x, cell->base + 1, z, city->trade_stall, city_faced(city, city->trade_stall, -1, 0, 0));
 
 			/* a railway: a level bed; a tunnel through hills, a trestle over valleys */
 			if (rail_near(ow, z, &line, &bed) && ABS(z - line) <= 3 &&
@@ -2277,15 +2469,20 @@ craft_overworld_city_build(
 	for (i = 0; i < n_cells; i++)
 	{
 		const CityCell *cell = &cells[i];
-		CityLot lots[8];
+		CityLot lots[8] = { { 0 } };
 		guint n;
 		guint k;
 
+		if (cell->plan != NULL)
+		{
+			town_draw(c, cell);
+			continue;
+		}
 		if (cell->cls == CITY_RURAL)
 		{
 			n = crossroads_lots(ow, cell, lots, G_N_ELEMENTS(lots));
 			for (k = 0; k < n; k++)
-				draw_lot(c, &lots[k]);
+				city_draw_lot(c, &lots[k]);
 			continue;
 		}
 		if (cell->half <= 0)
@@ -2305,29 +2502,57 @@ craft_overworld_city_build(
 				{
 					n = lots_of_block(ow, cell, bi, bj, lots, G_N_ELEMENTS(lots));
 					for (k = 0; k < n; k++)
-						draw_lot(c, &lots[k]);
+						city_draw_lot(c, &lots[k]);
 				}
 		}
 		street_wrecks(c, city, cell);
 	}
 
 	/* 3. farmsteads along rural highways (a lot is at most 28 across: look around) */
+	if (city->organic)
+	{
+		/* they are beside both highways and those curve: ask at every eighth
+		 * column in and round the chunk, and draw each farm found once */
+		CityLot found[6];
+		guint n_found = 0;
+		gint px;
+		gint pz;
+
+		for (px = c->x0 - 8; px <= c->x0 + CRAFT_CHUNK_SIZE + 8; px += 8)
+			for (pz = c->z0 - 8; pz <= c->z0 + CRAFT_CHUNK_SIZE + 8; pz += 8)
+			{
+				CityLot farm = { 0 };
+				guint k;
+
+				if (!farm_near(ow, px, pz, &farm))
+					continue;
+				for (k = 0; k < n_found; k++)
+					if (found[k].x0 == farm.x0 && found[k].z0 == farm.z0)
+						break;
+				if (k == n_found && n_found < G_N_ELEMENTS(found))
+				{
+					found[n_found++] = farm;
+					city_draw_lot(c, &farm);
+				}
+			}
+	}
+	else
 	{
 		gint S = city->farm_spacing;
 		gint kx;
 
 		for (kx = -1; kx <= 1; kx++)
 		{
-			CityLot farm;
+			CityLot farm = { 0 };
 			gint px = c->x0 + CRAFT_CHUNK_SIZE / 2 + kx * S / 2;
 			gint side;
 
 			for (side = -1; side <= 1; side += 2)
 			{
-				gint pz = round_div(c->z0, C) * C + side * (HIGHWAY_HALF + 3 + FARM_LOT / 2);
+				gint pz = city_round_div(c->z0, C) * C + side * (HIGHWAY_HALF + 3 + FARM_LOT / 2);
 
 				if (farm_near(ow, px, pz, &farm))
-					draw_lot(c, &farm);
+					city_draw_lot(c, &farm);
 			}
 		}
 	}
@@ -2357,8 +2582,8 @@ craft_overworld_city_describe(
 ){
 	OwCity *city = ow->city;
 	CityCell cell;
-	CityLot lots[8];
-	CityLot farm;
+	CityLot lots[8] = { { 0 } };
+	CityLot farm = { 0 };
 	gboolean edge;
 	gint dist;
 	gint hh;
@@ -2368,17 +2593,24 @@ craft_overworld_city_describe(
 	guint n;
 	guint k;
 
-	cell_info(ow, round_div(x, city->cell), round_div(z, city->cell), &cell);
-	if (cell.half > 0 && street_block(city, &cell, x - cell.cx, z - cell.cz, &edge) != LRG_VOXEL_AIR)
+	city_cell_info(ow, city_round_div(x, city->cell), city_round_div(z, city->cell), &cell);
+	if (cell.plan != NULL)
+	{
+		g_autofree gchar *what = town_describe(ow, &cell, x, z);
+
+		if (what != NULL)
+			return g_strdup_printf("%s %s", class_names[cell.cls], what);
+	}
+	else if (cell.half > 0 && street_block(city, &cell, x - cell.cx, z - cell.cz, &edge) != LRG_VOXEL_AIR)
 		return g_strdup_printf("%s street", class_names[cell.cls]);
-	if (highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF)
+	if (city_highway_near(ow, x, z, &dist, &hh, &along_x) && dist <= HIGHWAY_HALF)
 		return g_strdup_printf("%s highway", class_names[cell.cls]);
 	if (rail_near(ow, z, &line, &bed) && ABS(z - line) <= 2)
 		return g_strdup_printf("%s railway", class_names[cell.cls]);
 	n = 0;
 	if (cell.cls == CITY_RURAL)
 		n = crossroads_lots(ow, &cell, lots, G_N_ELEMENTS(lots));
-	else if (cell.half > 0 && ABS(x - cell.cx) <= cell.half && ABS(z - cell.cz) <= cell.half)
+	else if (cell.plan == NULL && cell.half > 0 && ABS(x - cell.cx) <= cell.half && ABS(z - cell.cz) <= cell.half)
 		n = lots_of_block(ow, &cell, ow_floor_div(x - cell.cx, cell.pitch), ow_floor_div(z - cell.cz, cell.pitch),
 		                  lots, G_N_ELEMENTS(lots));
 	if (farm_near(ow, x, z, &farm) && n < G_N_ELEMENTS(lots))
@@ -2386,7 +2618,7 @@ craft_overworld_city_describe(
 	for (k = 0; k < n; k++)
 		if (x >= lots[k].x0 && x <= lots[k].x1 && z >= lots[k].z0 && z <= lots[k].z1)
 		{
-			gint b = pick_blueprint(city, &lots[k]);
+			gint b = city_pick_blueprint(city, &lots[k]);
 
 			return g_strdup_printf("%s lot:%s:%s", class_names[cell.cls], zone_names[lots[k].zone],
 			                       (b >= 0) ? city->bp[b].name : "empty");
@@ -2453,7 +2685,7 @@ craft_overworld_city_settlement(
 ){
 	CityCell cell;
 
-	cell_info(ow, round_div(x, ow->city->cell), round_div(z, ow->city->cell), &cell);
+	city_cell_info(ow, city_round_div(x, ow->city->cell), city_round_div(z, ow->city->cell), &cell);
 	*kind = class_names[cell.cls];
 	*cx = cell.cx;
 	*cz = cell.cz;

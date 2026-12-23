@@ -12,7 +12,7 @@ description: Raid a city held by scavs, PMCs and raiders. Bring loot home to a h
 intro: "Haul or nothing: everyone out there wants your gear. Bring it home to your hideout, where nothing can touch you. Place a base core to make one."
 
 world:
-  generator: city
+  generator: city2
 
 inventory:
   system: grid

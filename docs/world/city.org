@@ -1,16 +1,85 @@
-#+title: The city world generator
-#+description: The city kind (0.56): cells of metros, towns, villages, rural crossroads and wilderness; level ground, streets, zones and lots; highways and railways; blueprints and their layouts; fixtures that hold loot; doors; the recipe data/worldgen/city.yaml; how it is drawn; tools and tests
+#+title: The city world generators
+#+description: The city2 kind (0.67): irregular settlements, bending streets, lots and shaped buildings; what it shares with the city kind (0.56): cells of metros, towns, villages, rural crossroads and wilderness; level ground, streets, zones and lots; highways and railways; blueprints and their layouts; fixtures that hold loot; doors; the recipe data/worldgen/city.yaml; how it is drawn; tools and tests
 #+categories: librecraft docs world
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T20:30:00-0500
-#+updated: 2026-12-22T20:30:00-0500
-#+version: 0.56.0
+#+updated: 2026-12-23T11:00:00-0500
+#+version: 0.67.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][World]]* > The city world generator
 
-The =city= kind is overworld2's land (continents, biomes, rivers, caves, ores, oil pools) with people's works on it: cities, towns and villages of streets and buildings, farms, highways between them and railways through the country. It is the default generator of the zombie-survival (0.58) and haul-or-nothing (0.59) modes, and any world can be made with it (=server.world.generator: city=, or "Cities" in the new-world screen).
+There are two city kinds. Both put people's works on the land: cities, towns and villages of streets and buildings, farms, highways between them and railways through the country.
 
-[[file:../images/m49-aerial.png]]
+- *=city2=* (0.67) is what new worlds of the zombie-survival and haul-or-nothing modes use, and "Cities" in the new-world screen. It stands on overworld3's land (biomes that blend; [[file:generation.org][The overworld generator]]) and plans irregular settlements. [[#city2][What is different]] comes first below.
+- *=city=* (0.56) stands on overworld2's land, and every settlement is a square grid. Worlds made with it keep it: their terrain never changes. =tests/test-golden.c= pins both land and buildings of the released kinds by checksum.
+
+From [[#cells][Cells]] on, this page describes what the two share, and says so where =city2= differs.
+
+[[file:../images/m60-metro.png]]
+
+* city2: settlements that are not squares (0.67)
+:PROPERTIES:
+:CUSTOM_ID: city2
+:END:
+The same seed in =city= (left) and =city2= (right):
+
+[[file:../images/m60-before-after.png]]
+
+- *Where.* A settlement stands up to 120 blocks off its cell's centre, as far as its size leaves room (the origin's town stays at 0, 0). Highways bend to join settlements where they are, with a curve of their own between.
+- *Streets* are spaced from 26 to about 80 blocks apart instead of a fixed pitch, and wind: every street of a settlement follows the curve of the avenue it runs beside. A city's avenues, and one street in five, are eleven wide instead of seven; a village's side streets five.
+- *Outline.* A block belongs to a settlement when its middle is inside a lobed ellipse, so no two have the same edge. At the edge, a little over half of the outer blocks have no street on their far side: houses back onto the country.
+- *Blocks.* Nearly half of them join a neighbour of the same zone when they can (never across an avenue), which leaves T-junctions. Some are not built on:
+
+| Use | What is there |
+|-----+---------------|
+| park | gravel paths across, a pond or a square with benches in the middle, the trees and plants of the land's own biome |
+| plaza | paving, a fountain, lamps and benches |
+| car park | rows of bays, lamps, some wrecked cars |
+| field | a fenced sports field with goals |
+
+- *Zones* are by distance with a ragged edge, not rings of blocks. Shops reach further out along the avenues, and industry fills a wedge on one side of three towns in four.
+- *Lots.* A block is cut in two across its longer side, off centre, until every piece is lot sized for its zone (homes about 12 to 21 blocks, downtown 15 to 58, industry up to 56). A lot faces a street it touches, whichever way that is; one that touches none is a yard.
+- *Buildings.* The blueprint is picked by weight times how well it fills the lot. Shops, offices and works use the upper third of the size that fits; homes stand anywhere on their lot. The ground round them is laid to match: parking beside a shop with room for it, paving in front, a service yard or a garden with trees behind.
+
+** Shapes
+:PROPERTIES:
+:CUSTOM_ID: shapes
+:END:
+A blueprint's =shapes= lists the footprints it may take. Each building picks one its size has room for:
+
+| Shape | What |
+|-------+------|
+| =rectangle= | a box |
+| =l_west=, =l_east= | a front corner is missing |
+| =l_back= | a back corner is missing |
+| =t= | both front corners are missing |
+| =u= | a court open to the back |
+| =chamfer= | the corners are cut (not the one the stairs climb) |
+| =stepped= | the upper floors stand back from the street, twice on tall towers |
+
+- Where a floor has nothing above it there is roof, with a parapet of the =trim= block, which also makes the base course and a line at every floor.
+- Windows come in four patterns: singles, pairs, tall, ribbons.
+- =roof.style: hip= rises from every edge of whatever shape the building is; =gable= does the same over anything but a rectangle.
+- Flat roofs carry machines; buildings of five floors and more a water tank or a mast.
+- Layouts are written for boxes. =town_may_furnish()= drops what would land outside the walls or in one.
+
+** New blueprints
+:PROPERTIES:
+:CUSTOM_ID: city2-blueprints
+:END:
+=data/worldgen/city2.yaml= has every blueprint of =city.yaml= (with shapes and wider sizes) and these: bungalow, cottage, townhouse, duplex, mansion, tenement, tower_block, hotel, corner_store, strip_mall, department_store, diner, bank, library, town_hall, clinic, skyscraper (18 to 38 floors), parking_garage, workshop, works_office, storage_units. Two layouts are new: =strip_mall= (a row of shops, each with its own door) and =car_park= (open decks joined by ramps a car can climb).
+
+[[file:../images/m60-downtown.png]]
+
+** How it is planned
+:PROPERTIES:
+:CUSTOM_ID: city2-plan
+:END:
+- =src/common/world/craft-overworld-town.c= makes a =TownPlan= per settlement (streets, blocks, zones, uses) from its hash. The plan never changes afterwards, so worker threads read it without a lock.
+- The plan is in /street space/, where every street is straight. =town_road_ns()= and =town_road_ew()= give an avenue's place in the world; a column's place in street space is its distance from the two. The winding fades out half way to the next settlement.
+- Lots become world rectangles, drawn in from where the streets round them curve, so buildings stay square to the blocks.
+- The ground is level inside the outline and blends into the land over 62 blocks. Highways cross water on bridges instead of causeways.
+- =plan: irregular= in the recipe turns all of this on.
 
 * Cells
 :PROPERTIES:
@@ -151,8 +220,10 @@ Changing the recipe changes where things are in worlds made afterwards, and in c
 
 #+begin_src bash
 craft-worldmap --kind city --scale 6 --size 640 -o map.ppm && magick map.ppm map.png
-craft-worldmap --kind city --scale 1 --size 400 -o town.ppm && magick town.ppm town.png
-craft-worldmap --kind city --find --scale 2 --size 256
+craft-worldmap --kind city2 --scale 1 --size 400 -o town.ppm && magick town.ppm town.png
+craft-worldmap --kind city2 --find --scale 2 --size 256
 #+end_src
 
+- =tests/test-city2.c= (0.67): the same chunks in any order, with other seeds between and from eight threads at once; a town that does not fill its square and has no street straight from end to end; every street reachable from the middle; at least 35 kinds of building; doors facing all four ways; no pond or fountain with a gap in its rim; the highway followed out of town a block at a time; biomes that mix.
+- =tests/test-golden.c= (0.67): a checksum of every block and state in a spread of chunks for each released kind. A change to one of them belongs in a new kind.
 - =tests/test-city.c=: the same chunks in any order; the origin town on level ground with streets every 44 and zones in rings; a highway leaving it graded a block at a time with its paint; railways on a level ballast bed; six kinds of building drawn whole with their fixtures, doors and loot; every city loot table and its items exist; and on a real server, a generated shelf filled from its table on first opening (its table byte cleared), a door and its top half opening and shutting, and track laid on a railway's bed near a player.

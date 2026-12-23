@@ -29,9 +29,9 @@ static gboolean opt_license = FALSE;
 
 static const GOptionEntry entries[] = {
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (a number or any text; default librecraft)", "SEED" },
-	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld2 (default), city or overworld", "KIND" },
-	{ "find", 'f', 0, G_OPTION_ARG_NONE, &opt_find, "(city) List the first place of every kind of building and street in the mapped area and exit", NULL },
-	{ "pools", 0, 0, G_OPTION_ARG_NONE, &opt_pools, "List the open oil pools in the mapped area (overworld2) and exit", NULL },
+	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld3 (default), city2, or an older kind (overworld2, city, overworld)", "KIND" },
+	{ "find", 'f', 0, G_OPTION_ARG_NONE, &opt_find, "(city2, city) List the first place of every kind of building and street in the mapped area and exit", NULL },
+	{ "pools", 0, 0, G_OPTION_ARG_NONE, &opt_pools, "List the open oil pools in the mapped area and exit", NULL },
 	{ "size", 'n', 0, G_OPTION_ARG_INT, &opt_size, "Image width and height in pixels (default 384)", "PX" },
 	{ "scale", 'k', 0, G_OPTION_ARG_INT, &opt_scale, "Blocks per pixel (default 16)", "BLOCKS" },
 	{ "x", 'x', 0, G_OPTION_ARG_INT, &opt_x, "Block X at the centre (default 0)", "X" },
@@ -100,8 +100,8 @@ main(
 	                                 "  craft-worldmap --seed librecraft -o map.ppm && magick map.ppm map.png\n"
 	                                 "  craft-worldmap --seed 42 --size 512 --scale 32 -x 4000 -z -2000\n"
 	                                 "  craft-worldmap --seed librecraft --pools     # where the oil pools are\n"
-	                                 "  craft-worldmap --kind city --scale 2 -o town.ppm   # a town's streets and lots\n"
-	                                 "  craft-worldmap --kind city --find --scale 4         # where each building is\n\n"
+	                                 "  craft-worldmap --kind city2 --scale 2 -o town.ppm   # a town's streets and lots\n"
+	                                 "  craft-worldmap --kind city2 --find --scale 4         # where each building is\n\n"
 	                                 "License: AGPL-3.0-or-later (see --license)");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
 	{
@@ -123,7 +123,7 @@ main(
 		g_printerr("craft-worldmap: %s\n", error->message);
 		return 1;
 	}
-	gen = craft_world_generator_new(reg, opt_kind != NULL ? opt_kind : "overworld2", craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft"),
+	gen = craft_world_generator_new(reg, opt_kind != NULL ? opt_kind : "overworld3", craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft"),
 	                                -256, 511, &error);
 	if (gen == NULL)
 	{
@@ -177,7 +177,7 @@ main(
 
 				if (what == NULL)
 				{
-					g_printerr("craft-worldmap: --find needs --kind city\n");
+					g_printerr("craft-worldmap: --find needs --kind city2 or city\n");
 					return 2;
 				}
 				if (g_hash_table_contains(seen, what))

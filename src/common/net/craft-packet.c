@@ -174,7 +174,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(uddyb)",       /* TRAIN_CONTROL */
 	"(uuy)",         /* TRAIN_USE */
 	"(ddb)",         /* RADIATION */
-	"(ubb)",         /* OXYGEN */
+	"(ubbyb)",       /* OXYGEN */
 	"(ddddu)",       /* NEEDS */
 	"(a(qqqu)a(yyyyb)ia(qqquyyyb))", /* GRID_STATE */
 	"(uu)",          /* GRID_TAKE */

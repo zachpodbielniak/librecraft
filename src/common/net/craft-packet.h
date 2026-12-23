@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (30)
+#define CRAFT_PROTOCOL_VERSION (31)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -213,10 +213,11 @@ G_BEGIN_DECLS
  *   the player is (mSv a minute), their dose (mSv) and whether a Geiger
  *   counter is in hand, once a second while any of them matters
  *   (protocol 22)
- * @CRAFT_PACKET_OXYGEN: server → client `(ubb)`: on the Moon, once a
- *   second: the suit's oxygen left (seconds), whether there is air (life
- *   support in reach) and whether a suit is worn; off the Moon one with
- *   air and no suit clears the gauge (protocol 23)
+ * @CRAFT_PACKET_OXYGEN: server → client `(ubbyb)`: on the Moon, once a
+ *   second: the suit's oxygen left (seconds), whether there is air to
+ *   breathe, whether a suit is worn, how full of air the room is (percent,
+ *   0 outside) and whether it is leaking out; off the Moon one with air
+ *   and no suit clears the gauge (protocol 23; the room since 31)
  *
  * @CRAFT_PACKET_NEEDS: server → client `(ddddu)`: thirst (0-20), body
  *   temperature (°C), wetness (0-1), what the air feels like (°C) and

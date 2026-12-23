@@ -120,7 +120,7 @@ nodes:
 
   # ── the Moon (0.52) ────────────────────────────────────────────────────
   - { id: spaceflight, name: "Crewed spaceflight", era: moon, requires: [guidance, propulsion, nuclear], samples: { aluminium_alloy: 16, rubber: 8 }, seconds: 600,
-      unlocks: [space_suit, crew_capsule, life_support, return_capsule, habitat_panel] }
+      unlocks: [space_suit, crew_capsule, life_support, return_capsule, habitat_panel, airlock_door] }
   - { id: lunar_industry, name: "Lunar industry", era: moon, requires: [spaceflight], samples: { regolith: 16, lunar_ice: 4 }, seconds: 400,
       unlocks: [electrolyser, oxygen_canister, lunar_rover] }
   - { id: fusion, name: "Fusion power", era: moon, requires: [lunar_industry], samples: { helium3: 8, reinforced_concrete: 8 }, seconds: 900,

@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay moon space
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T16:00:00-0500
-#+updated: 2026-12-22T16:00:00-0500
-#+version: 0.52.0
+#+updated: 2026-12-23T13:30:00-0500
+#+version: 0.73.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The Moon
 
@@ -16,7 +16,7 @@ A satellite was the end of the road; from 0.52 a rocket can carry a crew.  The M
 :PROPERTIES:
 :CUSTOM_ID: where
 :END:
-Like the Deep, the Moon is a band of the one world, not a separate save: everything west of x −1 300 000 is the Moon, with its own (0, 0) at x −1 600 000 (=CRAFT_MOON_ORIGIN_X=, =craft-dimension.h=).  Chunks, regions, saving, block entities and machines work there as anywhere.  Its border is a quarter of the overworld's (at least 64 blocks, at most 250 000).  Every world has it, whatever its generator; the band was never generated before 0.52, so no existing terrain changes and the world format stays 26.
+Like the Deep, the Moon is a band of the one world, not a separate save: everything west of x −1 300 000 is the Moon, with its own (0, 0) at x −1 600 000 (=CRAFT_MOON_ORIGIN_X=, =craft-dimension.h=).  Chunks, regions, saving, block entities and machines work there as anywhere.  Its border is a quarter of the overworld's (at least 64 blocks, at most 250 000).  Every world has it, whatever its generator; the band was never generated before 0.52, so no existing terrain changes and the world format did not change for it.
 
 Portals do not work on the Moon: the way home is the return capsule.
 
@@ -59,19 +59,66 @@ Build a *return capsule* before you go, and carry it: placed and used on the Moo
 :PROPERTIES:
 :CUSTOM_ID: breathing
 :END:
-The Moon has no air.  Once a second there (=craft-space.c=):
+The Moon has no air.  Bring a space suit, build a closed room, and let life support fill it.  Once a second there (=craft-space.c=):
 
-1. Within eight blocks (and four and a half up or down) of a working *life support* unit, there is air.  Breathing is free and a worn space suit refills (20 seconds of oxygen a second).
+1. In a room at least half full of air, breathing is free and a worn space suit refills (20 seconds of oxygen a second).
 2. Otherwise a *space suit*, worn in the chest slot, uses a second of its oxygen.  A full suit holds ten minutes.  The oxygen used is kept in the suit's item data, so taking it off does not refill it.
-3. A suit that runs dry takes an *oxygen canister* from its wearer's pockets by itself and is full again; the empty canister goes back into the pockets (or drops at their feet).
-4. With no air, no suit, or an empty suit and no canister, a player in survival suffocates: two hit points a second.
+3. Within three blocks of a working life support unit a suit refills from its hose, room or none.
+4. A suit that runs dry takes an *oxygen canister* from its wearer's pockets by itself and is full again; the empty canister goes back into the pockets (or drops at their feet).
+5. With no air, no suit, or an empty suit and no canister, a player in survival suffocates: two hit points a second.
 
-The HUD shows a gauge over the hotbar: "Air: life support", the suit's minutes and seconds left (red under a minute), or "No air and no space suit!".  The server sends it as OXYGEN (protocol 23).
+The gauge over the hotbar shows how full the room is ("Air: 100%"), or the suit's minutes and seconds left (red under a minute), or "No air and no space suit!".  It turns amber while the air is leaking out.  The server sends it as OXYGEN (protocol 31).
 
 The space suit is also armour, a little better than a hazmat suit against fire.
 
+** Airtight rooms (0.73)
+:PROPERTIES:
+:CUSTOM_ID: rooms
+:END:
+[[file:../images/m66-inside.png]]
+
+A room is all the space reached from one block of it without passing through something airtight.
+
+- *Airtight* is every whole block: habitat panels, glass, rock and regolith, machines, also cables and pipes, so they may run through a wall.  An airlock door is airtight when shut.
+- *Not airtight* are leaves, glass panes, ordinary doors, fences, slabs and all that does not fill its block.
+- *Size*: up to 4096 blocks of space (=server.space.max_room=).  Building underground works, as long as no cave joins on.
+- *Filling*: a working unit makes 20 blocks of air a second; several fill faster.  It must touch the room with one of its sides.
+- *Without power* the air stays.  Each player breathes a block of it in five seconds: one player in a room of 100 blocks has about four minutes until it is too thin.
+- *Joining two rooms* evens their air out; a wall put through one leaves both halves what they had.
+
+** Leaks
+:PROPERTIES:
+:CUSTOM_ID: leaks
+:END:
+A hole to the outside empties a room in about four seconds.  An alarm sounds at the hole, and the life support unit's window says where it is ("LEAK at X, Y, Z").  Close it and the unit fills the room again.  If the window says "no closed room", the space is over the size limit: look for an opening into a cave.
+
+** The airlock
+:PROPERTIES:
+:CUSTOM_ID: airlock
+:END:
+[[file:../images/m66-airlock.png]]
+
+One door is not enough: opened, it lets out all the air.  Build a small chamber with an *airlock door* at each end (each two blocks high).
+
+1. Going out: through the inner door, wait for it to shut, then open the outer one.  Only the chamber's air is lost.
+2. Coming in: the same the other way round.  The chamber fills from the room when the inner door opens, so the smaller it is the less the room loses.
+
+An airlock door shuts by itself after four seconds, unless somebody stands in it.  See [[#research][the recipes]].
+
 ** Life support
-A 1.5 kW machine (AC, 200–250 V): a small generator runs one, as do solar panels on a battery and an inverter.  It is working while it gets at least 90 % of its power; without power there is no air around it within three seconds.  Life support counts as long as it is loaded; it is not a sealed room: the air is wherever its reach is.
+A 1.5 kW machine (AC, 200–250 V): a small generator runs one, as do solar panels on a battery and an inverter.  It is working while it gets at least 90 % of its power.  Its window shows the room's size and air, or the leak.
+
+Beside a [[file:../computers/index.org][computer]] it is the peripheral =life_support=:
+
+| Method | Returns |
+|--------+---------|
+| =getAir()= | how full the room is, 0 to 1 |
+| =getVolume()= | its size in blocks |
+| =isSealed()= | whether it is closed |
+| =getLeak()= | "X Y Z" of the hole, or nothing |
+
+** Bases from before 0.73
+Until 0.72 a unit gave air within eight blocks, room or none.  Bases built that way now need walls.  A room that is closed when the world is first opened starts full.  Suits still refill beside the unit.  =server.space.airtight: false= brings the old rule back.
 
 ** Oxygen canisters
 The *electrolyser* (8 kW, AC 200–250 V, a workshop machine with two inputs) splits two lunar ice and fills an empty canister: an oxygen canister in 15 seconds.
@@ -98,7 +145,7 @@ A new era, *moon*, after orbit:
 
 | Node | Needs | Samples | Unlocks |
 |------+-------+---------+---------|
-| Crewed spaceflight | guidance, propulsion, nuclear | 16 aluminium alloy, 8 rubber | space suit, crew capsule, life support, return capsule, habitat panel |
+| Crewed spaceflight | guidance, propulsion, nuclear | 16 aluminium alloy, 8 rubber | space suit, crew capsule, life support, return capsule, habitat panel, airlock door |
 | Lunar industry | crewed spaceflight | 16 regolith, 4 lunar ice | electrolyser, oxygen canister, lunar rover |
 | Fusion power | lunar industry | 8 helium-3, 8 reinforced concrete | fusion reactor, helium-3 cell |
 
@@ -114,6 +161,7 @@ The recipes are in =data/recipes/space.yaml= and the recipe book:
 | fusion reactor | reinforced concrete, circuit boards, a reactor core |
 | helium-3 cell | steel and five helium-3 |
 | habitat panel (8) | three aluminium alloy and glass |
+| airlock door (2) | three habitat panels, three rubber and an electric motor |
 | lunar rover | solar cells, aluminium alloy, an electric motor, rubber, a lithium battery |
 
 [[file:../images/m45-base.png]]
@@ -122,7 +170,8 @@ The recipes are in =data/recipes/space.yaml= and the recipe book:
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-- Sealed habitats (air inside a closed room, found by a flood fill): life support gives air by reach instead.
+- An airlock door left open while the server stops stays open until somebody uses it.
+- A room without a life support unit of its own (an airlock's chamber) is empty again once everybody has been away for ten seconds.  One with a unit keeps its air.
 - A lander you fly down yourself, and rocket stages: the crew capsule lands its crew directly.
 - Rilles and polar ice caps; the Moon's long day.
 - A "lunar base" line on the portal's record.
@@ -131,5 +180,5 @@ The recipes are in =data/recipes/space.yaml= and the recipe book:
 :PROPERTIES:
 :CUSTOM_ID: tests
 :END:
-- =tests/test-moon.c=: the band and its gravity; the terrain (heights, regolith over rock and bedrock, ice and helium-3 across a field); the same seed gives the same Moon; the rover's table entry; breathing on a server (no air and no suit hurts, the suit's oxygen runs down, life support on a small generator gives air and refills it, the return capsule takes Hero home).
+- =tests/test-moon.c=: the band and its gravity; the terrain (heights, regolith over rock and bedrock, ice and helium-3 across a field); the same seed gives the same Moon; the rover's table entry; breathing on a server (no air and no suit hurts, the suit's oxygen runs down, life support on a small generator gives air and refills it, the return capsule takes Hero home). (0.73) Rooms on a small world of their own: filling, a door between two, an airlock, a hole in a wall and in a roof, a wall through one, too big, not all loaded; the air a unit keeps when saved; a thick roof mended from outside, the limits on searching, a room nobody has loaded; and on the server no air before the walls stand, a leak and its mending, the airlock door shutting itself.
 - =tests/test-survival.c= =/survival/crew-launch=: a crewed launch with nobody suited up is scrubbed; with Hero in a space suit beside the pad it lifts off and Hero lands on the Moon.

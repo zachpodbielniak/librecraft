@@ -1059,6 +1059,17 @@ server:
     # Range 2 to 32. Default: 8.
     max_size: 8
 
+  # The Moon's air (0.73, docs/gameplay/moon.org).
+  space:
+
+    # Air is held by closed rooms that life support fills. Off: there is air within eight blocks of working life support, room or none, as before 0.73.
+    # true or false. Default: true.
+    airtight: true
+
+    # The most blocks of space a room may have to hold air. Bigger ones cost the server more each time a wall changes.
+    # Range 64 to 32768. Default: 4096.
+    max_room: 4096
+
   # Land claims (0.43): a claim stake marks two corners; inside, only the owner and those trusted build and use (docs/gameplay/claims.org).
   claims:
 

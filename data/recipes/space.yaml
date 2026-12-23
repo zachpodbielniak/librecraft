@@ -9,3 +9,5 @@ recipes:
   - { type: shaped, pattern: ["SHS", "HHH", "SHS"], key: { S: steel_ingot, H: helium3 }, result: helium3_cell }
   - { type: shaped, pattern: ["AA", "AG"], key: { A: aluminium_alloy, G: glass }, result: habitat_panel, count: 8 }
   - { type: shaped, pattern: ["S S", "AMA", "WBW"], key: { S: solar_cell, A: aluminium_alloy, M: electric_motor, W: rubber, B: lithium_battery }, result: lunar_rover }
+  # 0.73: two halves of an airlock door
+  - { type: shaped, pattern: ["HR", "HM", "HR"], key: { H: habitat_panel, R: rubber, M: electric_motor }, result: airlock_door, count: 2 }

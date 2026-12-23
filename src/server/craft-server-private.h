@@ -1399,6 +1399,23 @@ void         craft_needs_reset               (CraftServer       *self,
 void         craft_space_init                (CraftServer       *self);
 void         craft_space_free                (CraftServer       *self);
 void         craft_space_global_tick         (CraftServer       *self);
+void         craft_space_region_tick         (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_space_block_changed       (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id,
+                                              guint16            new_id);
+void         craft_space_door_opened         (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_nature_toggle_door        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 void         craft_space_session_tick        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

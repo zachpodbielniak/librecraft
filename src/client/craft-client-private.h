@@ -364,6 +364,8 @@ struct _CraftClient
 	gdouble                 rad_rate;        /* mSv a minute where we stand */
 	gdouble                 rad_dose;        /* mSv taken */
 	gboolean                rad_geiger;      /* a Geiger counter in hand */
+	guint8                  o2_room;         /* how full of air the room is, percent (0.73) */
+	gboolean                o2_leak;         /* and it is leaking out */
 	guint                   o2_left;         /* the suit's oxygen, seconds (OXYGEN, 0.52) */
 	gboolean                o2_air;          /* life support in reach */
 	gboolean                o2_suit;         /* a space suit worn */

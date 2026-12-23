@@ -11,17 +11,22 @@
  * brings its user back to the world's spawn.
  *
  * The Moon has no air.  A space suit (worn as a chest piece) holds ten
- * minutes of oxygen in its stack's data word (seconds used); within
- * eight blocks of a working life support unit (a powered machine) there
- * is air: breathing is free and the suit refills.  An empty suit takes
- * an oxygen canister from its wearer's pockets by itself (the empty
- * canister goes back).  Out of all of them, a player suffocates (two hit
- * points a second).  Players are told once a second
- * (OXYGEN, protocol 23).
+ * minutes of oxygen in its stack's data word (seconds used).  A closed
+ * room holds air (0.73, craft-air.c): a working life support unit in or
+ * beside it fills it, and where it is at least half full breathing is
+ * free and the suit refills.  Next to a working unit the suit refills
+ * anywhere.  An empty suit takes an oxygen canister from its wearer's
+ * pockets by itself (the empty canister goes back).  Out of all of them,
+ * a player suffocates (two hit points a second).  Players are told once
+ * a second (OXYGEN, protocol 31).  Airlock doors shut by themselves.
+ *
+ * With server.space.airtight off it is as it was before 0.73: air within
+ * eight blocks of a working unit, room or none.
  */
 
 #include "craft-server-private.h"
 #include "craft-space.h"
+#include "craft-air.h"
 
 #include <math.h>
 #include <string.h>
@@ -31,6 +36,19 @@
 #define LIFE_REACH        (8.0)
 #define LIFE_TTL          (60)
 #define CREW_REACH        (5.0)
+/* a suit beside a unit fills from its hose */
+#define HOSE_REACH        (3.0)
+/* cells of air a unit makes, and a player breathes, a second */
+#define UNIT_AIR          (20.0)
+#define BREATH            (0.2)
+/* how full a room must be to breathe in it */
+#define THIN              (0.5)
+/* seconds an airlock door stays open */
+#define DOOR_SECONDS      (4)
+/* and is remembered after that with its chunk away */
+#define DOOR_FORGET       (60)
+/* looks of a unit without a room between searches when nothing changed */
+#define SEARCH_REST       (15)
 
 typedef struct
 {
@@ -38,12 +56,52 @@ typedef struct
 	guint64 seen;
 } Air;
 
+/* an airlock door somebody opened */
+typedef struct
+{
+	gint    x;
+	gint    y;
+	gint    z;
+	guint64 due;    /* the space ticks it shuts at */
+} Door;
+
 struct _CraftSpace
 {
 	GMutex      lock;
+	gboolean    airtight;
+	gboolean   *tight;    /* by block id: keeps air in; fixed */
+	guint       n_blocks;
+	guint16     door;
+	guint16     door_open;
+	CraftAirMap *map;     /* the rooms */
+	GArray     *doors;    /* Door */
 	GHashTable *air;      /* block key → Air: working life support units */
 	guint64     ticks;
 };
+
+/* what keeps air in: whole cubes of anything but leaves, and airlock doors */
+static void
+find_tight(
+	CraftServer *self,
+	CraftSpace  *sp
+){
+	guint i;
+
+	sp->n_blocks = lrg_voxel_block_registry_get_count(self->registry);
+	sp->tight = g_new0(gboolean, MAX(sp->n_blocks, 1u));
+	for (i = 1; i < sp->n_blocks; i++)
+	{
+		const gchar *name = lrg_voxel_block_registry_get_name(self->registry, (guint16)i);
+		guint boxes = 0;
+
+		(void)lrg_voxel_block_registry_get_boxes(self->registry, (guint16)i, &boxes);
+		sp->tight[i] = name != NULL && !g_str_has_suffix(name, "leaves") && boxes == 0 &&
+		               lrg_voxel_block_registry_is_collidable(self->registry, (guint16)i) &&
+		               lrg_voxel_block_registry_get_shape(self->registry, (guint16)i) == LRG_VOXEL_SHAPE_CUBE;
+	}
+	if (sp->door != LRG_VOXEL_AIR)
+		sp->tight[sp->door] = TRUE;
+}
 
 /**
  * craft_space_init: (skip)
@@ -56,6 +114,12 @@ craft_space_init(
 	CraftSpace *sp = g_new0(CraftSpace, 1);
 
 	g_mutex_init(&sp->lock);
+	sp->airtight = craft_config_get_boolean(self->config, "server.space.airtight");
+	sp->map = craft_air_map_new((guint)craft_config_get_int(self->config, "server.space.max_room"));
+	sp->doors = g_array_new(FALSE, FALSE, sizeof(Door));
+	sp->door = lrg_voxel_block_registry_lookup(self->registry, "airlock_door");
+	sp->door_open = lrg_voxel_block_registry_lookup(self->registry, "airlock_door_open");
+	find_tight(self, sp);
 	sp->air = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
 	self->space = sp;
 }
@@ -73,6 +137,9 @@ craft_space_free(
 	if (sp == NULL)
 		return;
 	g_hash_table_unref(sp->air);
+	craft_air_map_free(sp->map);
+	g_array_unref(sp->doors);
+	g_free(sp->tight);
 	g_mutex_clear(&sp->lock);
 	g_free(sp);
 	self->space = NULL;
@@ -104,11 +171,301 @@ craft_space_global_tick(
 	g_mutex_unlock(&sp->lock);
 }
 
-/* whether there is air at @p (a working life support unit in reach) */
+/* ── rooms ───────────────────────────────────────────────────────────── */
+
+/* what the probe needs, and the columns it has looked up */
+typedef struct
+{
+	CraftServer     *self;
+	CraftTickRegion *region;
+	GHashTable      *columns; /* column key → Column */
+} Probe;
+
+typedef struct
+{
+	gint     from;    /* looked from this level up */
+	gint     top;     /* the highest tight block found, G_MININT for none */
+	gint     end;     /* the first chunk above it that is not loaded */
+} Column;
+
+/* whether the block there keeps air in */
+static gboolean
+is_tight(
+	const CraftSpace *sp,
+	guint16           id
+){
+	return id < sp->n_blocks && sp->tight[id];
+}
+
+/* what is above a cell, remembered for its column */
+static Column *
+column_at(
+	Probe *p,
+	gint   x,
+	gint   y,
+	gint   z
+){
+	const CraftSpace *sp = p->self->space;
+	gint64 key = craft_block_key(x, 0, z);
+	Column *c = g_hash_table_lookup(p->columns, &key);
+	gint cx = x >> CRAFT_CHUNK_SHIFT;
+	gint cz = z >> CRAFT_CHUNK_SHIFT;
+	gint cy;
+
+	/* what is known from below here holds here too */
+	if (c != NULL && (c->from <= y || c->top > y))
+		return c;
+	if (c == NULL)
+	{
+		c = g_new0(Column, 1);
+		g_hash_table_insert(p->columns, g_memdup2(&key, sizeof(key)), c);
+	}
+	c->from = y;
+	c->top = G_MININT;
+	for (cy = y >> CRAFT_CHUNK_SHIFT; lrg_voxel_world_has_chunk(p->region->world, cx, cy, cz); cy++)
+	{
+		gint yy;
+
+		for (yy = (cy + 1) * CRAFT_CHUNK_SIZE - 1; yy >= MAX(y + 1, cy * CRAFT_CHUNK_SIZE); yy--)
+			if (is_tight(sp, lrg_voxel_world_get_voxel(p->region->world, x, yy, z)))
+			{
+				c->top = yy;
+				break;
+			}
+	}
+	c->end = cy;
+	return c;
+}
+
+static CraftAirCell
+probe_cell(
+	gint     x,
+	gint     y,
+	gint     z,
+	gpointer data
+){
+	Probe *p = data;
+	Column *c;
+
+	if (!lrg_voxel_world_has_chunk(p->region->world, x >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT))
+		return CRAFT_AIR_UNLOADED;
+	if (is_tight(p->self->space, lrg_voxel_world_get_voxel(p->region->world, x, y, z)))
+		return CRAFT_AIR_TIGHT;
+	c = column_at(p, x, y, z);
+	if (c->top > y)
+		return CRAFT_AIR_OPEN;
+	/* a roof just over the edge of what is loaded is not a hole: it is the
+	 * sky only when a chunk above the cell's own is there and empty */
+	return (c->end > (y >> CRAFT_CHUNK_SHIFT) + 1 || c->end * CRAFT_CHUNK_SIZE > p->self->level->max_y)
+	       ? CRAFT_AIR_SKY : CRAFT_AIR_UNLOADED;
+}
+
+static void
+probe_init(
+	Probe           *p,
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	p->self = self;
+	p->region = region;
+	p->columns = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
+}
+
+/* a room losing its air is heard at the hole */
+static void
+on_vent(
+	const gint *leak,
+	gdouble     pressure,
+	gpointer    data
+){
+	Probe *p = data;
+
+	(void)pressure;
+	craft_region_sound(p->self, p->region, "alarm", leak[0] + 0.5, leak[1] + 0.5, leak[2] + 0.5);
+}
+
+/**
+ * craft_space_block_changed: (skip)
+ * @self: the server
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @old_id: what was there
+ * @new_id: what is there now
+ *
+ * On the Moon, a wall that went or came: the rooms at it are looked at
+ * again.
+ */
+void
+craft_space_block_changed(
+	CraftServer *self,
+	gint         x,
+	gint         y,
+	gint         z,
+	guint16      old_id,
+	guint16      new_id
+){
+	CraftSpace *sp = self->space;
+
+	if (sp == NULL || craft_dimension_at((gdouble)x) != CRAFT_DIMENSION_MOON ||
+	    is_tight(sp, old_id) == is_tight(sp, new_id))
+		return;
+	g_mutex_lock(&sp->lock);
+	craft_air_map_changed(sp->map, x, y, z);
+	g_mutex_unlock(&sp->lock);
+}
+
+/**
+ * craft_space_door_opened: (skip)
+ * @self: the server
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * An airlock door was opened there: it shuts by itself.
+ */
+void
+craft_space_door_opened(
+	CraftServer *self,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	CraftSpace *sp = self->space;
+	Door d;
+	guint i;
+
+	if (sp == NULL)
+		return;
+	g_mutex_lock(&sp->lock);
+	/* opened again before it was shut: its time starts over */
+	for (i = 0; i < sp->doors->len;)
+	{
+		const Door *o = &g_array_index(sp->doors, Door, i);
+
+		if (o->x == x && o->z == z && ABS(o->y - y) <= 1)
+			g_array_remove_index_fast(sp->doors, i);
+		else
+			i++;
+	}
+	d.x = x;
+	d.y = y;
+	d.z = z;
+	d.due = sp->ticks + DOOR_SECONDS * MAX(self->tick_rate, 1u);
+	g_array_append_val(sp->doors, d);
+	g_mutex_unlock(&sp->lock);
+}
+
+/* whether a player stands in the doorway (either half) */
+static gboolean
+in_the_way(
+	CraftTickRegion *region,
+	const Door      *d
+){
+	guint i;
+
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		const CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (s->mode != CRAFT_GAME_MODE_SPECTATOR && fabs(s->pos[0] - (d->x + 0.5)) < 0.85 && fabs(s->pos[2] - (d->z + 0.5)) < 0.85 && fabs(s->pos[1] - d->y) < 2.5)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* the doors of this region whose time has come */
+static void
+shut_doors(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	CraftSpace *sp = self->space;
+	g_autoptr(GArray) shut = NULL;
+	guint i;
+
+	g_mutex_lock(&sp->lock);
+	for (i = 0; i < sp->doors->len;)
+	{
+		Door *d = &g_array_index(sp->doors, Door, i);
+
+		if (sp->ticks > d->due + DOOR_FORGET * MAX(self->tick_rate, 1u))
+		{
+			g_array_remove_index_fast(sp->doors, i);
+			continue;
+		}
+		if (sp->ticks < d->due ||
+		    !lrg_voxel_world_has_chunk(region->world, d->x >> CRAFT_CHUNK_SHIFT, d->y >> CRAFT_CHUNK_SHIFT, d->z >> CRAFT_CHUNK_SHIFT))
+		{
+			i++;
+			continue;
+		}
+		if (in_the_way(region, d))
+		{
+			d->due = sp->ticks + MAX(self->tick_rate / 2, 1u);
+			i++;
+			continue;
+		}
+		if (shut == NULL)
+			shut = g_array_new(FALSE, FALSE, sizeof(Door));
+		g_array_append_val(shut, *d);
+		g_array_remove_index_fast(sp->doors, i);
+	}
+	g_mutex_unlock(&sp->lock);
+	/* not under the lock: a door shutting changes the rooms */
+	for (i = 0; shut != NULL && i < shut->len; i++)
+	{
+		const Door *d = &g_array_index(shut, Door, i);
+
+		if (lrg_voxel_world_get_voxel(region->world, d->x, d->y, d->z) != sp->door_open)
+			continue;
+		craft_nature_toggle_door(self, region, d->x, d->y, d->z);
+		craft_region_sound(self, region, "door_close", d->x + 0.5, d->y + 0.5, d->z + 0.5);
+	}
+}
+
+/**
+ * craft_space_region_tick: (skip)
+ * @self: the server
+ * @region: a region (its thread)
+ *
+ * Shuts airlock doors, looks again at the rooms that changed and, once a
+ * second, moves the air.
+ */
+void
+craft_space_region_tick(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	CraftSpace *sp = self->space;
+	guint rate = MAX(self->tick_rate, 1u);
+	Probe p;
+
+	/* a few times a second is soon enough */
+	if (sp == NULL || region->ticks % MAX(rate / 5, 1u) != 0)
+		return;
+	shut_doors(self, region);
+	if (!sp->airtight)
+		return;
+	probe_init(&p, self, region);
+	g_mutex_lock(&sp->lock);
+	craft_air_map_clock(sp->map, sp->ticks / rate + 1);
+	/* nothing to do, on most ticks of most regions */
+	if (craft_air_map_count(sp->map) > 0)
+	{
+		craft_air_map_settle(sp->map, probe_cell, &p);
+		craft_air_map_breathe(sp->map, probe_cell, &p, sp->ticks / rate + 1, on_vent);
+	}
+	g_mutex_unlock(&sp->lock);
+	g_hash_table_unref(p.columns);
+}
+
+/* whether a working life support unit is within @reach of @p */
 static gboolean
 air_at(
 	CraftSpace    *sp,
-	const gdouble *p
+	const gdouble *p,
+	gdouble        reach
 ){
 	GHashTableIter iter;
 	gpointer v;
@@ -123,7 +480,7 @@ air_at(
 		gdouble dy = a->pos[1] - p[1];
 		gdouble dz = a->pos[2] - p[2];
 
-		if (dx * dx + dz * dz <= LIFE_REACH * LIFE_REACH && fabs(dy) <= 4.5)
+		if (dx * dx + dz * dz <= reach * reach && fabs(dy) <= 4.5)
 			found = TRUE;
 	}
 	g_mutex_unlock(&sp->lock);
@@ -191,7 +548,7 @@ take_canister(
  * @region: the player's region (its thread)
  * @s: a player
  *
- * Once a second on the Moon: air from life support (the suit refills), or
+ * Once a second on the Moon: the air of the room (the suit refills), or
  * the suit's oxygen, or suffocation; the player is told.
  */
 void
@@ -204,6 +561,9 @@ craft_space_session_tick(
 	gint slot;
 	guint left = 0;
 	gboolean breathable;
+	gboolean hose;
+	gboolean living;
+	CraftAirReading room = { CRAFT_AIR_STATE_NONE, 0, 0.0, FALSE, { 0, 0, 0 } };
 
 	if (self->space == NULL || (region->ticks + s->id) % MAX(self->tick_rate, 1u) != 0)
 		return;
@@ -212,7 +572,7 @@ craft_space_session_tick(
 		/* back from the Moon: the oxygen line goes */
 		if (s->oxygen_told)
 		{
-			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_OXYGEN, "(ubb)", 0u, TRUE, FALSE));
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_OXYGEN, "(ubbyb)", 0u, TRUE, FALSE, (guchar)0, FALSE));
 			s->oxygen_told = FALSE;
 		}
 		return;
@@ -220,7 +580,20 @@ craft_space_session_tick(
 	at[0] = s->pos[0];
 	at[1] = s->pos[1] + 1.0;
 	at[2] = s->pos[2];
-	breathable = air_at(self->space, at);
+	living = s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead;
+	hose = air_at(self->space, at, HOSE_REACH);
+	if (self->space->airtight)
+	{
+		g_mutex_lock(&self->space->lock);
+		breathable = craft_air_map_at(self->space->map, (gint)floor(at[0]), (gint)floor(at[1]), (gint)floor(at[2]),
+		                              living ? BREATH : 0.0, &room) && room.pressure >= THIN;
+		g_mutex_unlock(&self->space->lock);
+	}
+	else
+	{
+		breathable = air_at(self->space, at, LIFE_REACH);
+		room.pressure = breathable ? 1.0 : 0.0;
+	}
 	slot = suit_slot(self, s);
 	if (slot >= 0)
 	{
@@ -228,9 +601,9 @@ craft_space_session_tick(
 
 		/* a fresh suit is full: the data word counts the seconds used */
 		left = (st.data >= SUIT_SECONDS) ? 0 : SUIT_SECONDS - st.data;
-		if (breathable)
+		if (breathable || hose)
 			st.data = (guint16)((st.data > REFILL_PER_SECOND) ? st.data - REFILL_PER_SECOND : 0);
-		else if (left > 0 && s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead)
+		else if (left > 0 && living)
 			st.data = (guint16)(st.data + 1);
 		/* empty and out of the air: a canister from the pockets refills it */
 		if (!breathable && st.data >= SUIT_SECONDS && take_canister(self, region, s))
@@ -239,9 +612,10 @@ craft_space_session_tick(
 		s->inv_dirty = TRUE;
 		left = (st.data >= SUIT_SECONDS) ? 0 : SUIT_SECONDS - st.data;
 	}
-	if (!breathable && left == 0 && s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead)
+	if (!breathable && left == 0 && living)
 		craft_player_hurt_by(self, region, s, 2.0, "suffocation");
-	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_OXYGEN, "(ubb)", left, breathable, slot >= 0));
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_OXYGEN, "(ubbyb)", left, breathable, slot >= 0,
+	                                              (guchar)floor(room.pressure * 100.0 + 0.5), room.state == CRAFT_AIR_STATE_LEAKING));
 	s->oxygen_told = TRUE;
 }
 
@@ -338,14 +712,19 @@ craft_space_use_block(
 
 /*
  * A life support unit: a 1.5 kW machine (a small generator runs one).
- * Working (with all the power it wants), it keeps the air breathable
- * within eight blocks.
+ * Working (with all the power it wants), it fills the closed room it is
+ * in or beside.
  */
 struct _CraftLifeSupport
 {
 	CraftBlockEntity parent_instance;
 	CraftPowerFlow   power;
 	guint            ticks;
+	guint            looks;
+	guint            changes; /* the walls' count at its last search */
+	gdouble          first;   /* how full its room was when it was saved, until it has looked for it */
+	guint            volume;  /* and how big; 0: not known */
+	CraftAirReading  room;    /* as of its last look */
 };
 
 static void craft_life_support_power_init (CraftPowerDeviceInterface *iface);
@@ -435,7 +814,7 @@ craft_life_support_tick(
 	gint z;
 	gint64 key;
 
-	if (++self->ticks % 20 != 1 || sp == NULL)
+	if (self->ticks++ % MAX(ctx->server->tick_rate, 1u) != 0 || sp == NULL)
 		return;
 	craft_block_entity_get_position(entity, &x, &y, &z);
 	key = craft_block_key(x, y, z);
@@ -456,8 +835,62 @@ craft_life_support_tick(
 	}
 	else
 		g_hash_table_remove(sp->air, &key);
+	if (sp->airtight && craft_dimension_at((gdouble)x) == CRAFT_DIMENSION_MOON)
+	{
+		CraftAirReading room;
+		/* a search costs: every third second when walls changed since the
+		 * last or its room was not all loaded, now and then otherwise */
+		guint changes = craft_air_map_changes(sp->map);
+		gboolean search = self->looks % 3 == 0 &&
+		                  (changes != self->changes || self->room.state == CRAFT_AIR_STATE_PARTIAL ||
+		                   self->looks % SEARCH_REST == 0);
+		gdouble first = self->first * ((self->volume > 0) ? (gdouble)self->volume : G_MAXINT);
+		Probe p;
+
+		self->looks++;
+		craft_air_map_clock(sp->map, sp->ticks / MAX(ctx->server->tick_rate, 1u) + 1);
+		probe_init(&p, ctx->server, ctx->region);
+		craft_air_map_feed(sp->map, probe_cell, &p, x, y, z, life_working(self) ? UNIT_AIR : 0.0, search,
+		                   first, &room);
+		g_hash_table_unref(p.columns);
+		/* not looked: what the last search said stands */
+		if (room.state != CRAFT_AIR_STATE_NONE)
+		{
+			self->room = room;
+			if (search)
+				self->changes = changes;
+			/* what it was saved with is for the room it stood in, then: one
+			 * built round it later starts empty */
+			if (room.state != CRAFT_AIR_STATE_PARTIAL)
+				self->first = 0.0;
+		}
+	}
 	g_mutex_unlock(&sp->lock);
 	craft_block_entity_changed(entity);
+}
+
+/* its room in words, NULL when there is nothing to say */
+static gchar *
+life_room_text(
+	CraftLifeSupport *self
+){
+	const CraftAirReading *r = &self->room;
+
+	switch (r->state)
+	{
+		case CRAFT_AIR_STATE_SEALED:
+			return g_strdup_printf("room sealed: %u blocks, air %.0f %%", r->volume, r->pressure * 100.0);
+		case CRAFT_AIR_STATE_LEAKING:
+			if (r->leak_known)
+				return g_strdup_printf("LEAK at %d, %d, %d", r->leak[0], r->leak[1], r->leak[2]);
+			/* fall through */
+		case CRAFT_AIR_STATE_TOO_BIG:
+			return g_strdup("no closed room: it is open, or too big");
+		case CRAFT_AIR_STATE_PARTIAL:
+			return g_strdup("part of the room is not loaded");
+		default:
+			return NULL;
+	}
 }
 
 static void
@@ -466,9 +899,86 @@ craft_life_support_describe(
 	GVariantDict     *props
 ){
 	CraftLifeSupport *self = CRAFT_LIFE_SUPPORT(entity);
+	g_autofree gchar *room = NULL;
 
 	g_variant_dict_insert(props, "title", "s", "Life support");
-	g_variant_dict_insert(props, life_working(self) ? "text:working: air within eight blocks" : "text:no power: no air", "s", "");
+	g_variant_dict_insert(props, life_working(self) ? "text:working" : "text:no power: it makes no air", "s", "");
+	room = life_room_text(self);
+	if (room != NULL)
+	{
+		g_autofree gchar *line = g_strconcat("text:", room, NULL);
+
+		g_variant_dict_insert(props, line, "s", "");
+	}
+}
+
+/* what computers may ask: getAir (0-1), getVolume, isSealed, getLeak */
+static GVariant *
+craft_life_support_call(
+	CraftBlockEntity *entity,
+	gpointer          computer,
+	const gchar      *method,
+	GVariant         *args,
+	gboolean         *handled,
+	GError          **error
+){
+	CraftLifeSupport *self = CRAFT_LIFE_SUPPORT(entity);
+
+	*handled = TRUE;
+	if (g_strcmp0(method, "getAir") == 0)
+		return g_variant_ref_sink(g_variant_new_double(self->room.pressure));
+	if (g_strcmp0(method, "getVolume") == 0)
+		return g_variant_ref_sink(g_variant_new_double(self->room.volume));
+	if (g_strcmp0(method, "isSealed") == 0)
+		return g_variant_ref_sink(g_variant_new_boolean(self->room.state == CRAFT_AIR_STATE_SEALED));
+	if (g_strcmp0(method, "getLeak") == 0)
+	{
+		g_autofree gchar *at = NULL;
+
+		if (self->room.state != CRAFT_AIR_STATE_LEAKING || !self->room.leak_known)
+			return NULL;
+		at = g_strdup_printf("%d %d %d", self->room.leak[0], self->room.leak[1], self->room.leak[2]);
+		return g_variant_ref_sink(g_variant_new_string(at));
+	}
+	*handled = FALSE;
+	(void)computer;
+	(void)args;
+	(void)error;
+	return NULL;
+}
+
+/* the air of its room is kept with it: rooms themselves are not saved */
+static void
+craft_life_support_save(
+	CraftBlockEntity *entity,
+	GVariantDict     *state
+){
+	CraftLifeSupport *self = CRAFT_LIFE_SUPPORT(entity);
+	CraftBlockEntityClass *parent = CRAFT_BLOCK_ENTITY_CLASS(craft_life_support_parent_class);
+
+	if (parent->save != NULL)
+		parent->save(entity, state);
+	g_variant_dict_insert(state, "air", "d",
+	                      (self->room.state == CRAFT_AIR_STATE_SEALED) ? self->room.pressure : self->first);
+	g_variant_dict_insert(state, "volume", "u",
+	                      (self->room.state == CRAFT_AIR_STATE_SEALED) ? self->room.volume : self->volume);
+}
+
+static void
+craft_life_support_load(
+	CraftBlockEntity *entity,
+	GVariant         *state
+){
+	CraftLifeSupport *self = CRAFT_LIFE_SUPPORT(entity);
+	CraftBlockEntityClass *parent = CRAFT_BLOCK_ENTITY_CLASS(craft_life_support_parent_class);
+
+	if (parent->load != NULL)
+		parent->load(entity, state);
+	/* one from before 0.73 gave air all round it: its room starts full */
+	self->first = 1.0;
+	g_variant_lookup(state, "air", "d", &self->first);
+	g_variant_lookup(state, "volume", "u", &self->volume);
+	self->first = isfinite(self->first) ? CLAMP(self->first, 0.0, 1.0) : 0.0;
 }
 
 static guint16
@@ -487,6 +997,9 @@ craft_life_support_class_init(
 	be->kind = "life_support";
 	be->tick = craft_life_support_tick;
 	be->describe = craft_life_support_describe;
+	be->save = craft_life_support_save;
+	be->load = craft_life_support_load;
+	be->call = craft_life_support_call;
 	be->block_state = craft_life_support_block_state;
 }
 

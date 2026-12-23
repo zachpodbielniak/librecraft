@@ -484,9 +484,19 @@ craft_nature_dig(
 	return FALSE;
 }
 
-/* a door (0.56): used, it opens (or shuts), with its other half above or below */
-static void
-toggle_door(
+/**
+ * craft_nature_toggle_door: (skip)
+ * @self: the server
+ * @region: the region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Opens a door (0.56) or shuts it, with its other half above or below.
+ * An airlock door (0.73) shuts by itself later.
+ */
+void
+craft_nature_toggle_door(
 	CraftServer     *self,
 	CraftTickRegion *region,
 	gint             x,
@@ -496,8 +506,9 @@ toggle_door(
 	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	/* a wooden door or a reinforced one (0.58) */
 	gboolean steel = id == block(self, "reinforced_door") || id == block(self, "reinforced_door_open");
-	guint16 shut = block(self, steel ? "reinforced_door" : "door");
-	guint16 open = block(self, steel ? "reinforced_door_open" : "door_open");
+	gboolean lock = id == block(self, "airlock_door") || id == block(self, "airlock_door_open");
+	guint16 shut = block(self, lock ? "airlock_door" : steel ? "reinforced_door" : "door");
+	guint16 open = block(self, lock ? "airlock_door_open" : steel ? "reinforced_door_open" : "door_open");
 	guint16 to = (id == shut) ? open : shut;
 	gint dy;
 
@@ -511,6 +522,8 @@ toggle_door(
 		if (here == id && (dy == 0 || here == shut || here == open))
 			set_block(self, region, x, y + dy, z, to, lrg_voxel_world_get_state(region->world, x, y + dy, z));
 	}
+	if (lock && to == open)
+		craft_space_door_opened(self, x, y, z);
 }
 
 /* ── trees from saplings ─────────────────────────────────────────────── */
@@ -799,9 +812,10 @@ craft_nature_use_block(
 
 	/* a door (0.56) */
 	if (id == block(self, "door") || id == block(self, "door_open") ||
-	    id == block(self, "reinforced_door") || id == block(self, "reinforced_door_open"))
+	    id == block(self, "reinforced_door") || id == block(self, "reinforced_door_open") ||
+	    id == block(self, "airlock_door") || id == block(self, "airlock_door_open"))
 	{
-		toggle_door(self, region, x, y, z);
+		craft_nature_toggle_door(self, region, x, y, z);
 		return TRUE;
 	}
 

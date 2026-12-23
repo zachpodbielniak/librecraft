@@ -123,8 +123,11 @@ G_BEGIN_DECLS
  *     nothing to convert: who has played before is not shown one
  * 37. parties (0.72): `parties.yaml` (who plays together, and their
  *     markers); nothing older has any: nothing to convert
+ * 38. airtight rooms (0.73): a life support unit's block data holds `air`
+ *     (how full its room is, 0-1); one without starts full: nothing to
+ *     convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (37)
+#define CRAFT_WORLD_FORMAT_VERSION (38)
 
 /**
  * CraftWorldUpgradeContext:

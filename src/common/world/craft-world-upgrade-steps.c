@@ -1231,6 +1231,20 @@ upgrade_36_to_37(
 	return TRUE;
 }
 
+/* 37 → 38 (0.73): life support keeps how full its room is (blockdata); one
+ * without it starts full */
+static gboolean
+upgrade_37_to_38(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1314,4 +1328,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_35_to_36, NULL, NULL);
 	craft_world_upgrader_add_step(self, 36, "parties: parties.yaml (nothing to convert)",
 	                              upgrade_36_to_37, NULL, NULL);
+	craft_world_upgrader_add_step(self, 37, "airtight rooms: life support keeps its room's air (nothing to convert)",
+	                              upgrade_37_to_38, NULL, NULL);
 }

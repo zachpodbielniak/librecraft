@@ -69,6 +69,8 @@ typedef struct
 	guint            o2_left;         /* the last OXYGEN (0.52) */
 	gboolean         o2_air;
 	gboolean         o2_suit;
+	guint8           o2_room;         /* percent of air in the room (0.73) */
+	gboolean         o2_leak;
 	guint            o2_packets;
 	gdouble          thirst;          /* the last NEEDS (0.54) */
 	gdouble          body_temp;
@@ -388,7 +390,7 @@ bot_pump(
 			b->rad_packets++;
 			break;
 		case CRAFT_PACKET_OXYGEN:
-			g_variant_get(body, "(ubb)", &b->o2_left, &b->o2_air, &b->o2_suit);
+			g_variant_get(body, "(ubbyb)", &b->o2_left, &b->o2_air, &b->o2_suit, &b->o2_room, &b->o2_leak);
 			b->o2_packets++;
 			break;
 		case CRAFT_PACKET_GRID_STATE:

@@ -1696,7 +1696,8 @@ pump_packets(
 			break;
 		case CRAFT_PACKET_OXYGEN:
 			/* the Moon (0.52): air and suit; off it, the gauge goes */
-			g_variant_get(body, "(ubb)", &self->o2_left, &self->o2_air, &self->o2_suit);
+			g_variant_get(body, "(ubbyb)", &self->o2_left, &self->o2_air, &self->o2_suit, &self->o2_room, &self->o2_leak);
+			self->o2_room = MIN(self->o2_room, 100u);
 			self->o2_left = MIN(self->o2_left, 3600u);
 			self->o2_shown = craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_MOON;
 			break;

@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.72.0
+#+version: 0.73.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -459,6 +459,13 @@ Parties (0.72): players who play together see each other and share markers (docs
 
 - =server.party.enabled= (boolean, default =true=) :: Players may form parties with /party. Off, those there are stay but nobody can change them.
 - =server.party.max_size= (integer, 2 to 32, default =8=) :: The most players in a party.
+
+** =server.space=
+
+The Moon's air (0.73, docs/gameplay/moon.org).
+
+- =server.space.airtight= (boolean, default =true=) :: Air is held by closed rooms that life support fills. Off: there is air within eight blocks of working life support, room or none, as before 0.73.
+- =server.space.max_room= (integer, 64 to 32768, default =4096=) :: The most blocks of space a room may have to hold air. Bigger ones cost the server more each time a wall changes.
 
 ** =server.claims=
 

@@ -2292,3 +2292,21 @@ blocks:
     emission: 12
     boxes:
       - [5, 14, 5, 11, 16, 11]
+  # an airlock door (0.73): airtight when shut, and shuts by itself (craft-space.c)
+  # as thick as the wall, whichever way it is turned: no gap beside it
+  - name: airlock_door
+    tiles: {side: 215, front: 208, back: 208, top: 215, bottom: 215}
+    color: "#d9dde0"
+    facing: horizontal
+    facing-shift: 8
+    metallic: 0.6
+  - name: airlock_door_open
+    mode: cutout
+    tiles: {side: 215, front: 208, back: 208, top: 215, bottom: 215}
+    color: "#d9dde0"
+    facing: horizontal
+    facing-shift: 8
+    metallic: 0.6
+    collidable: false
+    boxes:
+      - [0, 0, 0, 2, 16, 16]

@@ -304,5 +304,7 @@ materials:
   camper_wheel: { hardness: -1, resistance: 1200 }
   camper_hitch: { hardness: -1, resistance: 1200 }
   camper_dash: { hardness: -1, resistance: 1200 }
+  airlock_door: { hardness: 5, tool: pickaxe, resistance: 12 }
+  airlock_door_open: { hardness: 5, tool: pickaxe, resistance: 12, drops: [{ item: airlock_door }] }
   camper_door: { hardness: 1, tool: axe, resistance: 6 }
   camper_door_open: { hardness: 1, tool: axe, resistance: 6, drops: [{ item: camper_door }] }

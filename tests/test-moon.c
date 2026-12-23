@@ -8,6 +8,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+#include "../src/server/craft-air.h"
 #include "craft-test-bot.h"
 #include "server/craft-server-private.h"
 
@@ -299,8 +300,344 @@ to_moon(
 	return y;
 }
 
+/* ── the map of rooms, on a world of its own ─────────────────────────── */
+
+/* 32 x 32 x 32: '#' keeps air in, '.' does not */
+typedef struct
+{
+	gchar  cells[32][32][32];
+	guint  vents;
+	gint   leak[3];
+	guint  probes;
+	gboolean away;  /* nothing is loaded */
+} Little;
+
+static CraftAirCell
+little_probe(
+	gint     x,
+	gint     y,
+	gint     z,
+	gpointer data
+){
+	Little *l = data;
+	gint i;
+
+	l->probes++;
+	if (l->away || x < 0 || y < 0 || z < 0 || x > 31 || y > 31 || z > 31)
+		return CRAFT_AIR_UNLOADED;
+	if (l->cells[y][z][x] == '#')
+		return CRAFT_AIR_TIGHT;
+	for (i = y + 1; i < 32; i++)
+		if (l->cells[i][z][x] == '#')
+			return CRAFT_AIR_OPEN;
+	return CRAFT_AIR_SKY;
+}
+
+static void
+little_vent(
+	const gint *leak,
+	gdouble     pressure,
+	gpointer    data
+){
+	Little *l = data;
+
+	(void)pressure;
+	l->vents++;
+	memcpy(l->leak, leak, sizeof(l->leak));
+}
+
+/* a box of walls from a to b, hollow */
+static void
+little_box(
+	Little *l,
+	gint    x0,
+	gint    y0,
+	gint    z0,
+	gint    x1,
+	gint    y1,
+	gint    z1
+){
+	gint x;
+	gint y;
+	gint z;
+
+	for (y = y0; y <= y1; y++)
+		for (z = z0; z <= z1; z++)
+			for (x = x0; x <= x1; x++)
+				l->cells[y][z][x] = (x == x0 || x == x1 || y == y0 || y == y1 || z == z0 || z == z1) ? '#' : '.';
+}
+
+static void
+little_set(
+	Little      *l,
+	CraftAirMap *map,
+	gint         x,
+	gint         y,
+	gint         z,
+	gchar        what
+){
+	l->cells[y][z][x] = what;
+	craft_air_map_changed(map, x, y, z);
+	craft_air_map_settle(map, little_probe, l);
+}
+
+static Little *
+little_new(void)
+{
+	Little *l = g_new0(Little, 1);
+	gint x;
+	gint z;
+
+	memset(l->cells, '.', sizeof(l->cells));
+	for (x = 0; x < 32; x++)
+		for (z = 0; z < 32; z++)
+			l->cells[0][z][x] = '#';
+	return l;
+}
+
+/* a room fills, leaks where the hole is, holds when mended; a door
+ * between two evens them out, and an airlock's outer door costs only the
+ * chamber's air */
+static void
+test_rooms(void)
+{
+	g_autofree Little *l = little_new();
+	CraftAirMap *map = craft_air_map_new(500);
+	CraftAirReading r;
+	guint64 t = 1;
+	guint i;
+
+	/* 1. a room of 4 x 3 x 4, a chamber of 1 x 3 x 1 beside it; the unit on the room's floor */
+	little_box(l, 4, 1, 4, 9, 5, 9);
+	little_box(l, 9, 1, 5, 11, 5, 7);
+	l->cells[2][5][5] = '#';
+	craft_air_map_feed(map, little_probe, l, 5, 2, 5, 20.0, TRUE, 0.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	g_assert_cmpuint(r.volume, ==, 47);
+	g_assert_cmpfloat(r.pressure, ==, 0.0);
+	for (i = 0; i < 4; i++)
+	{
+		craft_air_map_breathe(map, little_probe, l, t++, little_vent);
+		craft_air_map_feed(map, little_probe, l, 5, 2, 5, 20.0, FALSE, 0.0, &r);
+	}
+	g_assert_cmpfloat_with_epsilon(r.pressure, 1.0, 1e-9);
+	g_assert_false(craft_air_map_at(map, 10, 2, 6, 0.0, &r));
+	/* the same second twice counts once */
+	g_assert_true(craft_air_map_at(map, 6, 2, 6, 4.7, &r));
+	g_assert_cmpfloat_with_epsilon(r.pressure, 0.9, 1e-9);
+
+	/* 2. the inner door opens: 47 cells' air over 51 (the doorway's and the chamber's) */
+	little_set(l, map, 9, 2, 6, '.');
+	g_assert_true(craft_air_map_at(map, 10, 2, 6, 0.0, &r));
+	g_assert_cmpuint(r.volume, ==, 51);
+	g_assert_cmpfloat_with_epsilon(r.pressure, 0.9 * 47.0 / 51.0, 1e-9);
+	/* and shuts: both keep what they have */
+	little_set(l, map, 9, 2, 6, '#');
+	g_assert_cmpuint(craft_air_map_count(map), ==, 2);
+	g_assert_true(craft_air_map_at(map, 6, 2, 6, 0.0, &r));
+	g_assert_cmpuint(r.volume, ==, 47);
+	g_assert_cmpfloat_with_epsilon(r.pressure, 0.9 * 47.0 / 51.0, 1e-9);
+
+	/* 3. the outer door: the chamber empties, the room does not */
+	little_set(l, map, 11, 2, 6, '.');
+	g_assert_true(craft_air_map_at(map, 10, 2, 6, 0.0, &r));
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_LEAKING);
+	for (i = 0; i < 6; i++)
+		craft_air_map_breathe(map, little_probe, l, t++, little_vent);
+	g_assert_false(craft_air_map_at(map, 10, 2, 6, 0.0, &r));
+	g_assert_true(craft_air_map_at(map, 6, 2, 6, 0.0, &r));
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	g_assert_cmpfloat(r.pressure, >, 0.8);
+	g_assert_cmpuint(l->vents, >, 0);
+	g_assert_cmpint(l->leak[0], ==, 11);
+	g_assert_cmpint(l->leak[1], ==, 2);
+	g_assert_cmpint(l->leak[2], ==, 6);
+	little_set(l, map, 11, 2, 6, '#');
+
+	/* 4. a hole in the roof is found from the floor; mended in time, what is left stays */
+	little_set(l, map, 7, 5, 7, '.');
+	g_assert_true(craft_air_map_at(map, 6, 2, 6, 0.0, &r));
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_LEAKING);
+	g_assert_true(r.leak_known);
+	g_assert_cmpint(r.leak[0], ==, 7);
+	g_assert_cmpint(r.leak[1], ==, 5);
+	g_assert_cmpint(r.leak[2], ==, 7);
+	craft_air_map_breathe(map, little_probe, l, t++, little_vent);
+	craft_air_map_feed(map, little_probe, l, 5, 2, 5, 20.0, TRUE, 0.0, &r);
+	little_set(l, map, 7, 5, 7, '#');
+	g_assert_true(craft_air_map_at(map, 6, 2, 6, 0.0, &r));
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	g_assert_cmpfloat(r.pressure, >, 0.5);
+	g_assert_cmpfloat(r.pressure, <, 0.7);
+
+	/* 5. left open it is forgotten, and the unit says where the hole is */
+	little_set(l, map, 7, 5, 7, '.');
+	for (i = 0; i < 6; i++)
+		craft_air_map_breathe(map, little_probe, l, t++, little_vent);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 0);
+	craft_air_map_feed(map, little_probe, l, 5, 2, 5, 20.0, TRUE, 0.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_LEAKING);
+	g_assert_cmpint(r.leak[1], ==, 5);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 0);
+	craft_air_map_free(map);
+}
+
+/* a thick wall breached and mended on its outside; a room gone vacuum
+ * opened to the sky without a search for each of its cells; the searches a
+ * second allows; a room nobody has loaded */
+static void
+test_rooms_more(void)
+{
+	g_autofree Little *l = little_new();
+	CraftAirMap *map = craft_air_map_new(2000);
+	CraftAirReading r;
+	guint64 t = 1;
+	guint before;
+	guint i;
+	gint y;
+
+	/* 1. a roof two thick, holed through at once, mended on top */
+	little_box(l, 2, 1, 2, 12, 5, 12);
+	for (i = 2; i <= 12; i++)
+		for (y = 2; y <= 12; y++)
+			l->cells[6][i][y] = '#';
+	l->cells[2][3][3] = '#';
+	craft_air_map_clock(map, t);
+	craft_air_map_feed(map, little_probe, l, 3, 2, 3, 0.0, TRUE, 1e9, &r);
+	g_assert_cmpfloat(r.pressure, ==, 1.0);
+	l->cells[5][8][8] = l->cells[6][8][8] = '.';
+	craft_air_map_changed(map, 8, 5, 8);
+	craft_air_map_changed(map, 8, 6, 8);
+	craft_air_map_settle(map, little_probe, l);
+	craft_air_map_breathe(map, little_probe, l, t++, little_vent);
+	little_set(l, map, 8, 6, 8, '#');
+	g_assert_true(craft_air_map_at(map, 6, 2, 6, 0.0, &r));
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	g_assert_cmpfloat(r.pressure, >, 0.5);
+
+	/* 2. empty it, open it: gone at the first look */
+	(void)craft_air_map_at(map, 6, 2, 6, 1e9, &r);
+	l->probes = 0;
+	little_set(l, map, 8, 6, 8, '.');
+	g_assert_cmpuint(craft_air_map_count(map), ==, 0);
+	g_assert_cmpuint(l->probes, <, 10000);
+
+	/* 3. machines out in the open under a roof: the searches of a second end */
+	map = (craft_air_map_free(map), craft_air_map_new(100));
+	little_set(l, map, 8, 6, 8, '#');
+	craft_air_map_clock(map, ++t);
+	for (i = 0; i < 100; i++)
+		craft_air_map_feed(map, little_probe, l, 3, 2, 3, 20.0, TRUE, 0.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_NONE);
+	before = l->probes;
+	craft_air_map_feed(map, little_probe, l, 3, 2, 3, 20.0, TRUE, 0.0, &r);
+	g_assert_cmpuint(l->probes, ==, before);
+	craft_air_map_clock(map, ++t);
+	craft_air_map_feed(map, little_probe, l, 3, 2, 3, 20.0, TRUE, 0.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_TOO_BIG);
+	craft_air_map_free(map);
+
+	/* 4. nobody has it loaded: kept a while, then forgotten */
+	map = craft_air_map_new(2000);
+	craft_air_map_clock(map, ++t);
+	craft_air_map_feed(map, little_probe, l, 3, 2, 3, 20.0, TRUE, 0.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	craft_air_map_breathe(map, little_probe, l, ++t, little_vent);
+	l->away = TRUE;
+	craft_air_map_changed(map, 8, 6, 8);
+	craft_air_map_settle(map, little_probe, l);
+	craft_air_map_breathe(map, little_probe, l, t + 5, little_vent);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 1);
+	craft_air_map_breathe(map, little_probe, l, t + 11, little_vent);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 0);
+	craft_air_map_free(map);
+}
+
+/* a wall through a room; one too big; one that is not all loaded; one
+ * found with the air it was saved with */
+static void
+test_rooms_edges(void)
+{
+	g_autofree Little *l = little_new();
+	CraftAirMap *map = craft_air_map_new(500);
+	CraftAirReading r;
+	gint y;
+	gint z;
+
+	/* saved half full */
+	little_box(l, 4, 1, 4, 10, 5, 8);
+	l->cells[2][5][5] = '#';
+	craft_air_map_feed(map, little_probe, l, 5, 2, 5, 0.0, TRUE, 22.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_SEALED);
+	g_assert_cmpfloat_with_epsilon(r.pressure, 0.5, 1e-9);
+	/* split by a wall, both halves hold */
+	for (y = 2; y < 5; y++)
+		for (z = 5; z < 8; z++)
+		{
+			l->cells[y][z][7] = '#';
+			craft_air_map_changed(map, 7, y, z);
+		}
+	craft_air_map_settle(map, little_probe, l);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 2);
+	g_assert_true(craft_air_map_at(map, 9, 3, 6, 0.0, &r));
+	g_assert_cmpuint(r.volume, ==, 18);
+	g_assert_cmpfloat_with_epsilon(r.pressure, 0.5, 1e-9);
+	craft_air_map_free(map);
+
+	/* 14 x 3 x 14 is over 500 */
+	map = craft_air_map_new(500);
+	little_box(l, 1, 1, 1, 16, 5, 16);
+	l->cells[2][3][3] = '#';
+	craft_air_map_feed(map, little_probe, l, 3, 2, 3, 20.0, TRUE, 1.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_TOO_BIG);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 0);
+
+	/* a tunnel running out of what is loaded: no air before the rest is seen */
+	little_box(l, 1, 1, 20, 31, 4, 23);
+	for (y = 2; y < 4; y++)
+		for (z = 21; z < 23; z++)
+			l->cells[y][z][31] = '.';
+	for (z = 20; z < 24; z++)
+		l->cells[4][z][31] = '#';
+	l->cells[2][21][4] = '#';
+	craft_air_map_feed(map, little_probe, l, 4, 2, 21, 20.0, TRUE, 1.0, &r);
+	g_assert_cmpint(r.state, ==, CRAFT_AIR_STATE_PARTIAL);
+	g_assert_cmpuint(craft_air_map_count(map), ==, 0);
+	craft_air_map_free(map);
+	test_rooms_more();
+}
+
+/* what a life support unit keeps of its room: as saved, full for one from
+ * before there were rooms, nothing for nonsense */
+static void
+test_saved_air(void)
+{
+	const gdouble in[] = { 0.4, 7.0, -1.0, NAN };
+	const gdouble out[] = { 0.4, 1.0, 0.0, 0.0 };
+	guint i;
+
+	for (i = 0; i <= G_N_ELEMENTS(in); i++)
+	{
+		g_autoptr(CraftBlockEntity) unit = craft_life_support_new();
+		g_autoptr(GVariant) state = NULL;
+		g_autoptr(GVariant) again = NULL;
+		GVariantDict d;
+		gdouble air = -5.0;
+
+		g_variant_dict_init(&d, NULL);
+		if (i < G_N_ELEMENTS(in))
+			g_variant_dict_insert(&d, "air", "d", in[i]);
+		state = g_variant_ref_sink(g_variant_dict_end(&d));
+		craft_block_entity_load(unit, state);
+		again = craft_block_entity_save(unit);
+		g_assert_true(g_variant_lookup(again, "air", "d", &air));
+		g_assert_cmpfloat(air, ==, (i < G_N_ELEMENTS(in)) ? out[i] : 1.0);
+	}
+}
+
 /* no air and no suit: the gauge says so and the player suffocates; a
- * suit's oxygen runs down; working life support gives air and refills it;
+ * suit's oxygen runs down; working life support refills it, and gives air
+ * once there is a room; a hole lets it out; an airlock door shuts itself;
  * the return capsule takes them home */
 static void
 test_air(
@@ -334,15 +671,41 @@ test_air(
 	bot_pump(b, 1500);
 	g_assert_cmpfloat(b->health, >=, health - 2.0 - 1e-9);
 
-	/* 3. life support on a small generator: air, and the suit fills */
+	/* 3. life support on a small generator: the suit fills beside it, but
+	 * there is no air before there is a room */
 	command(w, "/fill %d %d 4 %d %d 4 small_generator", CRAFT_MOON_ORIGIN_X + 7, y, CRAFT_MOON_ORIGIN_X + 7, y);
 	command(w, "/fill %d %d 4 %d %d 4 cable", CRAFT_MOON_ORIGIN_X + 7, y - 1, CRAFT_MOON_ORIGIN_X + 9, y - 1);
 	command(w, "/fill %d %d 4 %d %d 4 life_support", CRAFT_MOON_ORIGIN_X + 9, y, CRAFT_MOON_ORIGIN_X + 9, y);
 	BOT_WAIT(b, bot_block(b, CRAFT_MOON_ORIGIN_X + 9, y, 4) == (gint)ITEM("life_support"));
 	command(w, "/put %d %d 4 gasoline_canister 16", CRAFT_MOON_ORIGIN_X + 7, y);
-	WAIT_FOR(w, 15, b->o2_air);
-	before = b->o2_left;
-	WAIT_FOR(w, 10, b->o2_left > before || b->o2_left == 600);
+	bot_pump(b, 1500);
+	g_assert_false(b->o2_air);
+	/* walls and a roof around it all, an airlock door in the west */
+	command(w, "/fill %d %d -1 %d %d -1 habitat_panel", CRAFT_MOON_ORIGIN_X + 2, y - 1, CRAFT_MOON_ORIGIN_X + 11, y + 3);
+	command(w, "/fill %d %d 7 %d %d 7 habitat_panel", CRAFT_MOON_ORIGIN_X + 2, y - 1, CRAFT_MOON_ORIGIN_X + 11, y + 3);
+	command(w, "/fill %d %d -1 %d %d 7 habitat_panel", CRAFT_MOON_ORIGIN_X + 2, y - 1, CRAFT_MOON_ORIGIN_X + 2, y + 3);
+	command(w, "/fill %d %d -1 %d %d 7 habitat_panel", CRAFT_MOON_ORIGIN_X + 11, y - 1, CRAFT_MOON_ORIGIN_X + 11, y + 3);
+	command(w, "/fill %d %d -1 %d %d 7 habitat_panel", CRAFT_MOON_ORIGIN_X + 2, y + 3, CRAFT_MOON_ORIGIN_X + 11, y + 3);
+	command(w, "/fill %d %d 0 %d %d 6 habitat_panel", CRAFT_MOON_ORIGIN_X + 3, y - 2, CRAFT_MOON_ORIGIN_X + 10, y - 2);
+	command(w, "/fill %d %d 4 %d %d 4 airlock_door", CRAFT_MOON_ORIGIN_X + 2, y, CRAFT_MOON_ORIGIN_X + 2, y + 1);
+	WAIT_FOR(w, 30, b->o2_air && b->o2_room >= 95);
+	g_assert_false(b->o2_leak);
+	WAIT_FOR(w, 10, b->o2_left == 600);
+
+	/* a hole in the roof: it leaks, thins out, and is mended */
+	command(w, "/fill %d %d 2 %d %d 2 air", CRAFT_MOON_ORIGIN_X + 8, y + 3, CRAFT_MOON_ORIGIN_X + 8, y + 3);
+	WAIT_FOR(w, 5, b->o2_leak);
+	WAIT_FOR(w, 10, !b->o2_air && b->o2_room == 0);
+	command(w, "/fill %d %d 2 %d %d 2 glass", CRAFT_MOON_ORIGIN_X + 8, y + 3, CRAFT_MOON_ORIGIN_X + 8, y + 3);
+	WAIT_FOR(w, 30, b->o2_air && b->o2_room >= 95);
+
+	/* the door, used: open, leaking, and shut again without a hand on it */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", CRAFT_MOON_ORIGIN_X + 2, y, 4));
+	BOT_WAIT(b, bot_block(b, CRAFT_MOON_ORIGIN_X + 2, y + 1, 4) == (gint)ITEM("airlock_door_open"));
+	WAIT_FOR(w, 5, b->o2_leak);
+	WAIT_FOR(w, 20, bot_block(b, CRAFT_MOON_ORIGIN_X + 2, y, 4) == (gint)ITEM("airlock_door") &&
+	         bot_block(b, CRAFT_MOON_ORIGIN_X + 2, y + 1, 4) == (gint)ITEM("airlock_door"));
+	WAIT_FOR(w, 30, b->o2_air && !b->o2_leak);
 
 	/* 4. a return capsule: home to the world's spawn */
 	command(w, "/fill %d %d 2 %d %d 2 return_capsule", CRAFT_MOON_ORIGIN_X + 4, y, CRAFT_MOON_ORIGIN_X + 4, y);
@@ -364,6 +727,9 @@ main(
 	g_test_add_func("/moon/terrain", test_terrain);
 	g_test_add_func("/moon/same-seed", test_same_seed);
 	g_test_add_func("/moon/rover", test_vehicle_gravity);
+	g_test_add_func("/moon/rooms", test_rooms);
+	g_test_add_func("/moon/rooms-edges", test_rooms_edges);
+	g_test_add_func("/moon/saved-air", test_saved_air);
 	g_test_add("/moon/air", World, NULL, world_setup, test_air, world_teardown);
 	return g_test_run();
 }

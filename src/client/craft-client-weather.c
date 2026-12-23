@@ -558,9 +558,9 @@ craft_client_radiation_hud(
  * @self: a client
  * @scale: the HUD's scale
  *
- * On the Moon (0.52): a gauge of the suit's oxygen over the hotbar, or
- * "Air: life support" when it is in reach; red and a warning when low
- * or when there is neither.
+ * On the Moon (0.52): a gauge over the hotbar of the room's air (0.73)
+ * where it can be breathed, else of the suit's oxygen; amber while a room
+ * leaks, red and a warning when low or when there is neither.
  */
 void
 craft_client_oxygen_hud(
@@ -579,15 +579,22 @@ craft_client_oxygen_hud(
 	if (!self->o2_shown || craft_dimension_at(self->pos[0]) != CRAFT_DIMENSION_MOON)
 		return;
 	f = (gfloat)MIN(self->o2_left, 600u) / 600.0f;
-	if (self->o2_air)
+	if (self->o2_leak)
 	{
-		line = "Air: life support";
+		line = self->o2_suit ? TextFormat("The air is leaking out! %u%%  Suit %u:%02u", (guint)self->o2_room, self->o2_left / 60, self->o2_left % 60)
+		                     : TextFormat("The air is leaking out! %u%%", (guint)self->o2_room);
+		bar = (Color){ 255, 170, 60, 255 };
+		f = self->o2_room / 100.0f;
+	}
+	else if (self->o2_air)
+	{
+		line = TextFormat("Air: %u%%", (guint)self->o2_room);
 		bar = (Color){ 120, 200, 255, 255 };
-		f = self->o2_suit ? f : 1.0f;
+		f = self->o2_room / 100.0f;
 	}
 	else if (!self->o2_suit)
 	{
-		line = "No air and no space suit!";
+		line = (self->o2_room > 0) ? "The air is too thin!" : "No air and no space suit!";
 		bar = (Color){ 230, 70, 60, 255 };
 		f = 0.0f;
 	}

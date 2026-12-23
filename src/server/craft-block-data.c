@@ -535,6 +535,8 @@ craft_region_block_changed(
 
 	/* a station, signal, points lever, mast or water tower (0.48) */
 	craft_railway_block_changed(self, region, x, y, z, old_id, new_id);
+	/* a wall on the Moon opened or closed (0.73) */
+	craft_space_block_changed(self, x, y, z, old_id, new_id);
 	/* a reactor or corium dug out (0.49) */
 	craft_nuclear_block_changed(self, x, y, z, old_id);
 	/* a vending machine broken leaves the market (0.50) */
@@ -808,6 +810,7 @@ craft_region_tick_blocks(
 	craft_fluids_tick(self, region);
 	craft_spills_tick(self, region);
 	craft_pollution_region_tick(self, region);
+	craft_space_region_tick(self, region);
 
 	/* 2. electricity first: devices tick knowing what they got */
 	craft_power_region_tick(self, region);

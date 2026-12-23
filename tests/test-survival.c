@@ -2291,7 +2291,10 @@ test_vehicles(
 	bot_pump(b, 1200);
 	g_assert_cmpuint(b->mounts, ==, n);
 	BOT_WAIT(b, b->vfuel < 40000.0);
-	g_assert_cmpfloat(fabs(b->vfuel - (40000.0 - 6.0 * 2.0)), <, 0.01);
+	/* two blocks at 6 mB a block, and (0.60) the engine idling at 0.4 mB a
+	 * second while the driver sits in it: a few seconds' worth at most */
+	g_assert_cmpfloat(b->vfuel, <=, 40000.0 - 6.0 * 2.0 + 0.01);
+	g_assert_cmpfloat(b->vfuel, >, 40000.0 - 6.0 * 2.0 - 4.0);
 	fuel = b->vfuel;
 
 	/* 3. one it could not: 200 blocks in a tick, refused with the server's place */
@@ -2410,7 +2413,8 @@ test_vehicles(
 	bot_pump(b, 300);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", truck, FALSE));
 	BOT_WAIT(b, b->mount_id == truck && b->vstates > 0);
-	g_assert_cmpfloat(fabs(b->vfuel - fuel), <, 0.2);
+	/* (0.60) less the engine's idling while the driver sat in it after the reading */
+	g_assert_cmpfloat(fabs(b->vfuel - fuel), <, 2.0);
 
 	/*
 	 * 10. a driver that cheats (a motorcycle: top speed 22, flat out on

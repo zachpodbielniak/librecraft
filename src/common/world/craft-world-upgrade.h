@@ -106,8 +106,13 @@ G_BEGIN_DECLS
  *    zombie's bite, until antibiotics); a world before had none.
  * 31. haul-or-nothing (0.59): hideouts.yaml keeps each player's hideout
  *    (base core, expansions, outposts, trusted players).
+ * 32. campers (0.60): a camper's record in vehicles.yaml keeps its interior
+ *    (`grid:`, the moving voxel grid's bytes in base64), `battery:`,
+ *    `water:`, `generator:`, `climate:` and `owner:`; a player file may say
+ *    `spawn-vehicle:` (a camper's bed: the camper's lasting id and the bed's
+ *    cell in its grid). Nothing older has either: nothing to convert.
  */
-#define CRAFT_WORLD_FORMAT_VERSION (31)
+#define CRAFT_WORLD_FORMAT_VERSION (32)
 
 /**
  * CraftWorldUpgradeContext:

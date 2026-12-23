@@ -485,6 +485,13 @@ struct _CraftClient
 	gdouble                 air;            /* breath left, 0..1 */
 	gboolean                dead;
 	GHashTable             *entities;     /* id → CraftClientEntity */
+	/* campers (0.60, craft-client-rv.c): their interiors, and the block of one aimed at */
+	GHashTable             *rvs;          /* (nullable) entity id → its grid and systems */
+	gboolean                rv_has_target;
+	guint                   rv_target_id;
+	LrgVoxelRayHit          rv_target;
+	gdouble                 rv_dig_progress;
+	gint                    rv_dig[3];
 	gdouble                 shake;        /* seconds of explosion flash left */
 
 	/* digging in survival */
@@ -526,6 +533,9 @@ struct _CraftClient
 	guint64                 shot_next;      /* frames_playing of the next one */
 	guint                   frames_playing;
 	gboolean                view_forced;
+	gboolean                drive_forced;   /* --drive (0.60): the throttle and steering held */
+	gdouble                 drive_throttle;
+	gdouble                 drive_steer;
 	gboolean                quit;
 	gint                    exit_status;
 };
@@ -630,6 +640,35 @@ gboolean craft_client_draw_vehicle        (CraftClient       *self,
                                            CraftClientEntity *e,
                                            Vector3            p);
 gchar   *craft_client_vehicles_hud        (CraftClient     *self);
+void     craft_client_rv_data             (CraftClient     *self,
+                                           guint            id,
+                                           GVariant        *extra);
+void     craft_client_rv_forget           (CraftClient     *self,
+                                           guint            id);
+void     craft_client_rv_reset            (CraftClient     *self);
+void     craft_client_rv_frame            (CraftClient     *self,
+                                           gboolean         on_foot);
+void     craft_client_rv_move             (CraftClient     *self,
+                                           const gdouble   *motion,
+                                           LrgVoxelMoveD   *out);
+gboolean craft_client_rv_aim              (CraftClient     *self,
+                                           const gdouble   *eye,
+                                           const gdouble   *dir,
+                                           gdouble          max_distance,
+                                           LrgVoxelRayHit  *out_hit,
+                                           guint           *out_id);
+void     craft_client_rv_set_block        (CraftClient     *self,
+                                           guint            id,
+                                           gint             x,
+                                           gint             y,
+                                           gint             z,
+                                           guint16          block,
+                                           guint16          state);
+void     craft_client_rv_draw             (CraftClient     *self,
+                                           gboolean         transparent);
+gboolean craft_client_rv_is_camper        (CraftClient     *self,
+                                           guint            id);
+gchar   *craft_client_rv_hud              (CraftClient     *self);
 void     craft_client_audio_set_engine    (CraftClient     *self,
                                            const gchar     *loop,
                                            gfloat           gain,

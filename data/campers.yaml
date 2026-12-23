@@ -1,0 +1,92 @@
+# Camper interiors (0.60; docs/gameplay/campers.org): the moving voxel
+# grids of the vehicles in vehicles.yaml that name a `grid:`.
+#
+# A layout is a stack of layers from the bottom (y = 0: the chassis, the
+# wheels, the tanks under the floor) up. A layer is a list of rows from the
+# front (z = 0, the hitch or the windscreen) back, and a row is one
+# character a cell from the left side (x = 0) to the right; the door is on
+# the right, as on a real camper. `legend` says what each character is (a
+# block name); `.` is air. Blocks that face (cabinets, the panel, doors)
+# are turned when the camper is made: a fitting faces the aisle next to
+# it, a door faces out. The vehicle's base is the grid's floor centre.
+#
+# What the fittings do (src/server/craft-mobile-grid.c): a bed is a spawn
+# point that travels and sleeps; a cabinet or the fridge opens the
+# camper's cargo; the stove cooks what you hold; the sink gives water from
+# the tank; the workbench is a crafting table; the panel shows the
+# battery, the water and the fuel and starts or stops the generator; the
+# heater/AC switches the climate; a door opens and shuts.
+legend:
+  S: camper_siding
+  T: camper_stripe
+  R: camper_roof
+  F: camper_floor
+  W: camper_window
+  D: camper_door
+  B: camper_bed
+  C: camper_cabinet
+  K: camper_fridge
+  O: camper_stove
+  N: camper_sink
+  X: camper_workbench
+  P: camper_panel
+  G: camper_generator
+  H: camper_climate
+  A: camper_water_tank
+  Y: camper_battery
+  o: camper_wheel
+  h: camper_hitch
+  s: camper_seat
+  d: camper_dash
+  L: camper_lamp
+
+campers:
+  # a bed, a stove and a cabinet; a battery and a small tank, no generator
+  teardrop:
+    size: [4, 5, 7]
+    layers:
+      - [".hh.", "....", "....", "oAYo", "o..o", "....", "...."]
+      - ["....", "FFFF", "FFFF", "FFFF", "FFFF", "FFFF", "FFFF"]
+      - ["....", "TTTT", "TBBT", "TBBT", "T..D", "TOCT", "TTTT"]
+      - ["....", "SWWS", "S.LS", "S..W", "S..D", "SP.S", "SWWS"]
+      - ["....", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR"]
+
+  # two beds up front, a kitchen, a workbench, a generator and climate
+  travel_trailer:
+    size: [5, 5, 10]
+    layers:
+      - ["..h..", ".....", ".....", ".....", "..A..", "o.Y.o", "o...o", ".....", ".....", "....."]
+      - [".....", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF"]
+      - [".....", "TTTTT", "TBBBT", "TBBBT", "T...T", "TO..D", "TN..T", "TK.PT", "TX.GT", "TTTTT"]
+      - [".....", "SWWWS", "S...S", "S.L.S", "W...W", "SC..D", "SC.LW", "SK.HS", "W...W", "SWWWS"]
+      - [".....", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR"]
+
+  # a bedroom up front, a kitchen and a sofa, bunks at the back
+  fifth_wheel:
+    size: [6, 5, 13]
+    layers:
+      - ["..hh..", "......", "......", "......", "......", "......", "..AY..", "o....o", "o....o",
+         "......", "......", "......", "......"]
+      - ["......", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF",
+         "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF"]
+      - ["......", "TTTTTT", "TBBBBT", "TBBBBT", "T....T", "TC...T", "TON..D", "TCK..T", "T...sT",
+         "TX..sT", "T..BBT", "TG.BBT", "TTTTTT"]
+      - ["......", "SWWWWS", "S....S", "S.L..S", "W....W", "SC...S", "SC...D", "SCK.HS", "W..L.W",
+         "SP...S", "S....W", "S..L.S", "SWWWWS"]
+      - ["......", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR",
+         "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR"]
+
+  # a cab (windscreen, dash, two seats) and a travel trailer behind it
+  motorhome:
+    size: [6, 5, 12]
+    layers:
+      - ["......", "......", "o....o", "o....o", "......", "..AY..", "......", "......", "......",
+         "o....o", "o....o", "......"]
+      - ["FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF",
+         "FFFFFF", "FFFFFF", "FFFFFF"]
+      - ["SWWWWS", "SddddS", "Ss..sS", "T....D", "TO...T", "TN...T", "TK..PT", "TX...T", "T...GT",
+         "TBBBBT", "TBBBBT", "TTTTTT"]
+      - ["SWWWWS", "S....S", "S....W", "S....D", "SC...S", "SC.L.W", "SK..HS", "W....W", "S..L.S",
+         "S....S", "W....W", "SWWWWS"]
+      - ["RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR",
+         "RRRRRR", "RRRRRR", "RRRRRR"]

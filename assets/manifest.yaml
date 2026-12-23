@@ -21,6 +21,21 @@ pixellab:
     sources: assets/src/blocks/camp/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 432-447 (campfire side and top 432-433 in 0.54; rain barrel, sleeping bag, barricade, spike trap, tent canvas, log pile, water filter, corrugated metal, sandbags, chain link fence for the survival modes)
 
+  - name: camper-icons
+    tool: derived (free): cropped from the game's own screenshots of the campers, background flood-filled out, scaled to 32 px
+    date: 2026-12-23
+    cost: none
+    sources: assets/src/items/frame_{391..394}.png
+    shipped: data/textures/items.png icons 391-394 (0.60): teardrop camper, travel trailer, fifth-wheel, motorhome
+
+  - name: camper-tiles
+    tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
+    job: 8e42ce22-0cb8-4819-8dc2-f5cce91fa61c
+    date: 2026-12-23
+    cost: 10 generations
+    sources: assets/src/blocks/camper/tile_{0..15}.png
+    shipped: data/textures/blocks.png tiles 528-543 (0.60): camper siding, striped siding, roof, vinyl floor, entry door, bed, cabinets, fridge, stove top, sink, control panel, generator, heater/AC, water tank, battery bank, tyre
+
   - name: hideout-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     job: a80d8551-9725-4b08-a055-7d30c260dae2

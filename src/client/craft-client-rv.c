@@ -1,0 +1,455 @@
+/* craft-client-rv.c - campers and the motorhome on the client (0.60): their
+ * interiors drawn, walked in while they move, aimed at and used
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A camper's entity data (ENTITY_ADD / ENTITY_DATA) carries its interior's
+ * bytes (`grid`) and its systems (`camper`); this file keeps an
+ * LrgVoxelGrid per camper and, every frame:
+ *
+ *  - poses it where its vehicle is drawn (the local physics' copy when the
+ *    player drives it or the trailer it pulls, else between its last two
+ *    positions);
+ *  - carries the player standing in it along: from its pose last frame to
+ *    this one, turning their view with it (lrg_voxel_grid_carry()), so a
+ *    player walks around a camper that drives;
+ *  - adds its blocks to the player's collision (its floor and walls first,
+ *    then the world: craft_client_rv_move());
+ *  - aims at its blocks (craft_client_rv_aim()), which the dig and use
+ *    keys turn into RV_DIG, RV_PLACE and RV_USE (the server decides);
+ *  - draws it with the world's material (lrg_voxel_renderer_draw_grid()).
+ *
+ * The vehicle's own model is not drawn for a camper: its grid is its
+ * outside too (siding, windows, wheels, the hitch).
+ */
+
+#include "librecraft-client.h"
+#include "craft-client-private.h"
+
+#include <math.h>
+#include <string.h>
+#include <rlgl.h>
+
+/* the most campers a client keeps an interior for at once */
+#define MAX_RVS (64)
+
+typedef struct
+{
+	guint          id;
+	LrgVoxelGrid  *grid;      /* (owned) */
+	gdouble        pos[3];    /* its pose last frame */
+	gdouble        yaw;       /* radians */
+	gboolean       posed;
+	gdouble        battery;   /* Wh */
+	gdouble        water;     /* mB */
+	gboolean       generator;
+	gboolean       climate;
+} Rv;
+
+static void
+rv_free(
+	gpointer data
+){
+	Rv *rv = data;
+
+	g_clear_object(&rv->grid);
+	g_free(rv);
+}
+
+static GHashTable *
+rvs(
+	CraftClient *self
+){
+	if (self->rvs == NULL)
+		self->rvs = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, rv_free);
+	return self->rvs;
+}
+
+/**
+ * craft_client_rv_data: (skip)
+ * @self: a client
+ * @id: an entity
+ * @extra: what the server said of it
+ *
+ * Builds (or rebuilds) a camper's interior from its entity data.
+ */
+void
+craft_client_rv_data(
+	CraftClient *self,
+	guint        id,
+	GVariant    *extra
+){
+	g_autoptr(GVariant) grid = NULL;
+	Rv *rv;
+
+	/* Fix: CWE-20 — a grid is read against the block registry, which a server
+	 * that sends entities before the world's names would not have given us yet */
+	if (extra == NULL || self->registry == NULL)
+		return;
+	grid = g_variant_lookup_value(extra, "grid", G_VARIANT_TYPE_BYTESTRING);
+	rv = g_hash_table_lookup(rvs(self), GUINT_TO_POINTER(id));
+	/* Fix: CWE-770 — a server could make a client build a grid per entity id
+	 * without end; more campers than anyone has in view are not built */
+	if (rv == NULL && g_hash_table_size(rvs(self)) >= MAX_RVS)
+		return;
+	if (grid != NULL)
+	{
+		g_autoptr(GBytes) bytes = g_variant_get_data_as_bytes(grid);
+		g_autoptr(GError) error = NULL;
+		LrgVoxelGrid *g = lrg_voxel_grid_new_from_bytes(self->registry, bytes, 1.0f, &error);
+
+		if (g == NULL)
+		{
+			g_warning("camper %u: its interior is unreadable: %s", id, error != NULL ? error->message : "?");
+			return;
+		}
+		if (rv == NULL)
+		{
+			rv = g_new0(Rv, 1);
+			rv->id = id;
+			g_hash_table_insert(rvs(self), GUINT_TO_POINTER(id), rv);
+		}
+		else
+		{
+			/* the new copy takes the old pose: riders are not thrown */
+			lrg_voxel_grid_set_pose(g, rv->pos[0], rv->pos[1], rv->pos[2], rv->yaw);
+			g_object_unref(rv->grid);
+		}
+		rv->grid = g;
+	}
+	if (rv != NULL)
+		g_variant_lookup(extra, "camper", "(ddbb)", &rv->battery, &rv->water, &rv->generator, &rv->climate);
+}
+
+/**
+ * craft_client_rv_forget: (skip)
+ * @self: a client
+ * @id: an entity gone from view
+ */
+void
+craft_client_rv_forget(
+	CraftClient *self,
+	guint        id
+){
+	if (self->rvs != NULL)
+		g_hash_table_remove(self->rvs, GUINT_TO_POINTER(id));
+}
+
+/**
+ * craft_client_rv_reset: (skip)
+ * @self: a client
+ *
+ * Forgets every camper (a new world, a disconnect, shutdown).
+ */
+void
+craft_client_rv_reset(
+	CraftClient *self
+){
+	g_clear_pointer(&self->rvs, g_hash_table_unref);
+	self->rv_has_target = FALSE;
+}
+
+/* where a camper's vehicle is drawn this frame */
+static gboolean
+vehicle_pose(
+	CraftClient *self,
+	guint        id,
+	gdouble     *pos,
+	gdouble     *yaw_deg
+){
+	CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id));
+	gdouble f;
+	guint k;
+
+	if (e == NULL)
+		return FALSE;
+	if (id == self->vehicle && self->driving)
+	{
+		memcpy(pos, self->vstate.pos, sizeof(gdouble) * 3);
+		*yaw_deg = self->vstate.yaw;
+		return TRUE;
+	}
+	if (self->driving && id == self->ttrailer && e->towed_by == self->vehicle)
+	{
+		memcpy(pos, self->tstate.pos, sizeof(gdouble) * 3);
+		*yaw_deg = self->tstate.yaw;
+		return TRUE;
+	}
+	f = MIN(1.0, (g_get_monotonic_time() - e->moved_at) / 50000.0);
+	for (k = 0; k < 3; k++)
+		pos[k] = e->prev[k] + (e->pos[k] - e->prev[k]) * f;
+	*yaw_deg = e->yaw;
+	return TRUE;
+}
+
+/**
+ * craft_client_rv_frame: (skip)
+ * @self: a client
+ * @on_foot: the player walks (not seated in a vehicle or a train)
+ *
+ * Poses every camper for this frame and carries the player standing in
+ * one with it.
+ */
+void
+craft_client_rv_frame(
+	CraftClient *self,
+	gboolean     on_foot
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		gdouble pos[3];
+		gdouble yaw_deg;
+		gdouble yaw;
+
+		if (!vehicle_pose(self, rv->id, pos, &yaw_deg))
+			continue;
+		yaw = yaw_deg * G_PI / 180.0;
+		lrg_voxel_grid_set_pose(rv->grid, pos[0], pos[1], pos[2], yaw);
+		/* the player standing in it moves with it, and turns with it */
+		if (rv->posed && on_foot && !self->dead &&
+		    lrg_voxel_grid_contains_point(rv->grid, self->pos, 0.25))
+		{
+			gdouble dyaw = 0.0;
+			gdouble d;
+
+			d = (pos[0] - rv->pos[0]) * (pos[0] - rv->pos[0]) + (pos[1] - rv->pos[1]) * (pos[1] - rv->pos[1]) +
+			    (pos[2] - rv->pos[2]) * (pos[2] - rv->pos[2]);
+			/* a jump of more than a few blocks is a teleport or a snap: not a ride */
+			if (d < 16.0)
+			{
+				lrg_voxel_grid_carry(rv->grid, rv->pos, rv->yaw, self->pos, &dyaw);
+				self->yaw = fmod(self->yaw + dyaw * 180.0 / G_PI + 360.0, 360.0);
+			}
+		}
+		memcpy(rv->pos, pos, sizeof(pos));
+		rv->yaw = yaw;
+		rv->posed = TRUE;
+	}
+}
+
+/**
+ * craft_client_rv_move: (skip)
+ * @self: a client
+ * @motion: (array fixed-size=3): the player's wanted move this frame
+ * @out: (out caller-allocates): where they end up
+ *
+ * The player's move against the campers near them (their floors and
+ * walls), then against the world.
+ */
+void
+craft_client_rv_move(
+	CraftClient   *self,
+	const gdouble *motion,
+	LrgVoxelMoveD *out
+){
+	gdouble m[3];
+	gboolean grounded = FALSE;
+	gboolean hit[3] = { FALSE, FALSE, FALSE };
+	GHashTableIter iter;
+	gpointer value;
+
+	memcpy(m, motion, sizeof(m));
+	if (self->rvs != NULL)
+	{
+		g_hash_table_iter_init(&iter, self->rvs);
+		while (g_hash_table_iter_next(&iter, NULL, &value))
+		{
+			Rv *rv = value;
+			LrgVoxelMoveD g;
+			guint k;
+
+			if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, self->pos, 2.0))
+				continue;
+			lrg_voxel_grid_move_aabb_d(rv->grid, self->pos, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT, m, 0.55, &g);
+			/* what the camper let through is what the world gets to try */
+			for (k = 0; k < 3; k++)
+				m[k] = g.position[k] - self->pos[k];
+			grounded = grounded || g.grounded;
+			hit[0] = hit[0] || g.hit_x;
+			hit[1] = hit[1] || g.hit_y;
+			hit[2] = hit[2] || g.hit_z;
+		}
+	}
+	lrg_voxel_world_move_aabb_d(self->world, self->pos, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT, m, 0.0, out);
+	out->grounded = out->grounded || grounded;
+	out->hit_x = out->hit_x || hit[0];
+	out->hit_y = out->hit_y || hit[1];
+	out->hit_z = out->hit_z || hit[2];
+}
+
+/**
+ * craft_client_rv_aim: (skip)
+ * @self: a client
+ * @eye: (array fixed-size=3): the eye
+ * @dir: (array fixed-size=3): where it looks
+ * @max_distance: how far (the nearer world block's distance, or the reach)
+ * @out_hit: (out caller-allocates): the cell hit, in its camper's grid
+ * @out_id: (out): the camper
+ *
+ * Returns: whether a camper's block is nearer than @max_distance
+ */
+gboolean
+craft_client_rv_aim(
+	CraftClient    *self,
+	const gdouble  *eye,
+	const gdouble  *dir,
+	gdouble         max_distance,
+	LrgVoxelRayHit *out_hit,
+	guint          *out_id
+){
+	GHashTableIter iter;
+	gpointer value;
+	gboolean found = FALSE;
+	gdouble best = max_distance;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		LrgVoxelRayHit hit;
+
+		if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, eye, max_distance + 1.0))
+			continue;
+		if (lrg_voxel_grid_raycast(rv->grid, LRG_VOXEL_RAY_VISIBLE, eye, dir, best, &hit) && hit.distance < best)
+		{
+			best = hit.distance;
+			*out_hit = hit;
+			*out_id = rv->id;
+			found = TRUE;
+		}
+	}
+	return found;
+}
+
+/**
+ * craft_client_rv_set_block: (skip)
+ * @self: a client
+ * @id: a camper
+ * @x: grid X
+ * @y: grid Y
+ * @z: grid Z
+ * @block: the block predicted (the server's word follows)
+ * @state: its state
+ */
+void
+craft_client_rv_set_block(
+	CraftClient *self,
+	guint        id,
+	gint         x,
+	gint         y,
+	gint         z,
+	guint16      block,
+	guint16      state
+){
+	Rv *rv = (self->rvs != NULL) ? g_hash_table_lookup(self->rvs, GUINT_TO_POINTER(id)) : NULL;
+
+	if (rv != NULL)
+		lrg_voxel_grid_set_voxel(rv->grid, x, y, z, block, state);
+}
+
+/**
+ * craft_client_rv_draw: (skip)
+ * @self: a client
+ * @transparent: the transparent pass (windows) or the opaque one
+ *
+ * Draws every camper in view, inside the 3D pass.
+ */
+void
+craft_client_rv_draw(
+	CraftClient *self,
+	gboolean     transparent
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL || self->renderer == NULL)
+		return;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+
+		if (rv->posed)
+			lrg_voxel_renderer_draw_grid(self->renderer, rv->grid, transparent);
+	}
+	/* the aimed block's outline, turned with its camper */
+	if (!transparent && self->rv_has_target)
+	{
+		Rv *rv = g_hash_table_lookup(self->rvs, GUINT_TO_POINTER(self->rv_target_id));
+		gfloat m[16];
+
+		if (rv != NULL)
+		{
+			lrg_voxel_grid_get_model_matrix(rv->grid, self->origin, m);
+			rlDrawRenderBatchActive();
+			rlPushMatrix();
+			rlMultMatrixf(m);
+			DrawCubeWires((Vector3){ self->rv_target.x + 0.5f, self->rv_target.y + 0.5f, self->rv_target.z + 0.5f },
+			              1.01f, 1.01f, 1.01f, (Color){ 20, 20, 20, 200 });
+			rlDrawRenderBatchActive();
+			rlPopMatrix();
+		}
+	}
+}
+
+/**
+ * craft_client_rv_is_camper: (skip)
+ * @self: a client
+ * @id: an entity
+ *
+ * Returns: whether it is a camper whose interior is drawn (its model is not)
+ */
+gboolean
+craft_client_rv_is_camper(
+	CraftClient *self,
+	guint        id
+){
+	return self->rvs != NULL && g_hash_table_contains(self->rvs, GUINT_TO_POINTER(id));
+}
+
+/**
+ * craft_client_rv_hud: (skip)
+ * @self: a client
+ *
+ * Returns: (transfer full) (nullable): the camper the player stands in,
+ *   its battery, water and systems, for the HUD
+ */
+gchar *
+craft_client_rv_hud(
+	CraftClient *self
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return NULL;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		CraftClientEntity *e;
+		const CraftVehicleSpec *spec;
+
+		if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, self->pos, 0.0))
+			continue;
+		e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(rv->id));
+		spec = (e != NULL) ? craft_client_vehicle_spec(self, e) : NULL;
+		if (spec == NULL)
+			continue;
+		return g_strdup_printf("%s   battery %.0f %%   water %.0f L%s%s", spec->label,
+		                       spec->battery > 0.0 ? rv->battery / spec->battery * 100.0 : 0.0, rv->water / 1000.0,
+		                       rv->generator ? "   generator running" : "",
+		                       rv->climate ? "   heater/AC on" : "");
+	}
+	return NULL;
+}

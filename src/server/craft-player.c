@@ -724,8 +724,32 @@ respawn(
 	s->health = 20.0;
 	s->food = 20.0;
 	s->saturation = 5.0;
+	/* 0.60: a camper's bed: wherever the camper is now (when it is in this
+	 * region and the bed still in it); else where the bed was last, as a bed */
+	if (s->has_spawn && s->spawn_vehicle != 0 && s->region != NULL)
+	{
+		gdouble at[3];
+
+		/* (another region's camper is not looked for from this thread: the
+		 * player wakes where its bed was last) */
+		if (craft_mobile_grid_respawn(self, s->region, s, at))
+			memcpy(s->spawn, at, sizeof(at));
+		/* Fix: CWE-835 — where the bed was last is only taken with ground under it
+		 * (a camper driven off a cliff, a world edited): else the world's spawn */
+		else if (!lrg_voxel_world_has_chunk(s->region->world, (gint)floor(s->spawn[0]) >> CRAFT_CHUNK_SHIFT,
+		                                    ((gint)floor(s->spawn[1]) - 1) >> CRAFT_CHUNK_SHIFT,
+		                                    (gint)floor(s->spawn[2]) >> CRAFT_CHUNK_SHIFT) ||
+		         !lrg_voxel_block_registry_is_collidable(self->registry,
+		                                                 lrg_voxel_world_get_voxel(s->region->world, (gint)floor(s->spawn[0]),
+		                                                                           (gint)floor(s->spawn[1] - 0.6) - 1,
+		                                                                           (gint)floor(s->spawn[2]))))
+		{
+			s->has_spawn = FALSE;
+			s->spawn_vehicle = 0;
+		}
+	}
 	/* at the player's bed if it still stands, else the world's spawn */
-	if (s->has_spawn && s->region != NULL &&
+	else if (s->has_spawn && s->region != NULL &&
 	    lrg_voxel_world_has_chunk(s->region->world, (gint)floor(s->spawn[0]) >> CRAFT_CHUNK_SHIFT,
 	                              ((gint)floor(s->spawn[1]) - 1) >> CRAFT_CHUNK_SHIFT, (gint)floor(s->spawn[2]) >> CRAFT_CHUNK_SHIFT) &&
 	    lrg_voxel_world_get_voxel(s->region->world, (gint)floor(s->spawn[0]), (gint)floor(s->spawn[1]) - 1,
@@ -961,7 +985,9 @@ handle_dig(
 			if (def != NULL && def->durability > 0)
 				carry.damage = (guint16)lrint((1.0 - craft_power_unit_get_charge(CRAFT_POWER_UNIT(be))) * def->durability);
 			lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
-			if (carry.item != CRAFT_ITEM_NONE && !craft_inventory_add(s->inventory, &carry))
+			/* Fix: CWE-682 — craft_inventory_add() returns what did not fit: a
+			 * carried block that did fit was dropped too (a duplicate) */
+			if (carry.item != CRAFT_ITEM_NONE && craft_inventory_add(s->inventory, &carry) > 0)
 			{
 				gdouble pos[3] = { x + 0.5, y + 0.3, z + 0.5 };
 
@@ -2217,6 +2243,11 @@ craft_player_handle(
 			}
 			return TRUE;
 		}
+	/* 0.60: inside a camper (craft-mobile-grid.c) */
+	case CRAFT_PACKET_RV_DIG:
+	case CRAFT_PACKET_RV_PLACE:
+	case CRAFT_PACKET_RV_USE:
+		return craft_mobile_grid_handle(self, region, s, craft_packet_get_packet_type(packet), body);
 	case CRAFT_PACKET_VEHICLE_MOVE:
 		craft_vehicles_move(self, region, s, body);
 		return TRUE;

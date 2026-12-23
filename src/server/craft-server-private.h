@@ -211,6 +211,11 @@ struct _CraftSession
 	gboolean          has_spawn;        /* a bed set this player's own spawn */
 	gdouble           spawn[3];
 	gboolean          sleeping;
+	/* 0.60: a camper's bed set it: the camper (lasting id) and the bed's cell
+	 * in its grid, so the spawn travels with the camper (spawn[] is where it
+	 * was last, for when the camper is not around) */
+	guint64           spawn_vehicle;
+	gint              spawn_cell[3];
 };
 
 /*
@@ -279,6 +284,57 @@ typedef struct _CraftPeople CraftPeople;
 
 /* the hideout (0.59, craft-hideout.c): opaque */
 typedef struct _CraftHideout CraftHideout;
+
+/*
+ * CraftCamper (0.60, craft-mobile-grid.c):
+ *
+ * A camper's interior and its systems, owned by its CraftVehicle and
+ * ticked with it on its region's thread.
+ */
+typedef struct
+{
+	LrgVoxelGrid *grid;        /* (owned) the interior, grid space */
+	gdouble       battery;     /* Wh in the battery */
+	gdouble       water;       /* mB in the fresh water tank */
+	gboolean      generator;   /* the generator runs */
+	gboolean      climate;     /* the heater/AC runs */
+	guint         told_serial; /* the grid's serial the clients were last sent */
+	gdouble       told_battery; /* the battery when last described (a percent's change re-sends) */
+	gchar        *owner;       /* (owned) (nullable) who set it down: only they fit it out */
+	gdouble       pose[4];     /* the grid's pose last tick (x, y, z, yaw): what riders moved by */
+	gboolean      posed;
+} CraftCamper;
+
+void           craft_camper_free             (CraftCamper       *camper);
+void           craft_mobile_grid_attach      (CraftServer       *self,
+                                              CraftVehicle      *v,
+                                              const gchar       *owner);
+void           craft_mobile_grid_describe    (CraftVehicle      *v,
+                                              GVariantBuilder   *extra);
+void           craft_mobile_grid_tick        (CraftVehicle      *v,
+                                              CraftEntityTick   *ctx);
+gboolean       craft_mobile_grid_handle      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftPacketType    type,
+                                              GVariant          *body);
+CraftVehicle  *craft_mobile_grid_aboard      (CraftTickRegion   *region,
+                                              const gdouble     *feet);
+gboolean       craft_mobile_grid_comfort     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gboolean          *out_sheltered);
+gboolean       craft_mobile_grid_respawn     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gdouble           *out);
+void           craft_mobile_grid_save        (CraftCamper       *camper,
+                                              GString           *text);
+void           craft_mobile_grid_load        (CraftServer       *self,
+                                              CraftCamper       *camper,
+                                              const CraftVehicleSpec *spec,
+                                              YamlMapping       *m);
+CraftCamper   *craft_camper_copy             (CraftCamper       *camper);
 
 struct _CraftEntityTick
 {
@@ -431,6 +487,7 @@ struct _CraftServer
 		guint64           forced_until;   /* world time */
 	}                       weather;      /* craft-weather-tick.c */
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
+	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
 	CraftVehicleGround     *vehicle_ground; /* (owned) what vehicles make of each block */
 	GPtrArray              *parked;         /* (owned) vehicles of unloaded areas; global tick */
 	CraftModHost           *mods;          /* (owned) (nullable) */
@@ -1670,6 +1727,15 @@ void         craft_vehicles_unpark           (CraftServer       *self);
 gboolean     craft_vehicles_use_item         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
+void         craft_vehicles_mount            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftVehicle      *v,
+                                              guint              seat);
+void         craft_vehicles_open_cargo       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftVehicle      *v);
 void         craft_vehicles_interact         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,

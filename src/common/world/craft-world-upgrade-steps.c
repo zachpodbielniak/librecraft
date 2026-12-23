@@ -1152,6 +1152,20 @@ upgrade_30_to_31(
 	return TRUE;
 }
 
+/* 31 → 32 (0.60): campers keep their interiors in vehicles.yaml and a
+ * player's spawn may be a camper's bed; no world before had campers */
+static gboolean
+upgrade_31_to_32(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1223,4 +1237,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_29_to_30, NULL, NULL);
 	craft_world_upgrader_add_step(self, 30, "haul-or-nothing: hideouts.yaml",
 	                              upgrade_30_to_31, NULL, NULL);
+	craft_world_upgrader_add_step(self, 31, "campers: interiors in vehicles.yaml (nothing to convert)",
+	                              upgrade_31_to_32, NULL, NULL);
 }

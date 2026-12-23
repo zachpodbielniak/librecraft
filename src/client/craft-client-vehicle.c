@@ -385,6 +385,13 @@ craft_client_vehicles_update(
 			           (craft_client_key_down(self, CRAFT_KEY_LEFT) ? 1.0 : 0.0);
 			in.brake = craft_client_key_down(self, CRAFT_KEY_JUMP);
 		}
+		/* --drive (0.60, screenshots): held throttle and steering */
+		if (self->drive_forced)
+		{
+			in.throttle = self->drive_throttle;
+			in.steer = self->drive_steer;
+			in.brake = FALSE;
+		}
 		if (dt > 0.0)
 		{
 			/* a trailer weighs on its tug (0.33): its share of the pair's
@@ -460,6 +467,9 @@ craft_client_draw_vehicle(
 
 	if (spec == NULL)
 		return FALSE;
+	/* a camper (0.60) is its interior's grid, outside and in (craft-client-rv.c) */
+	if (spec->grid != NULL)
+		return TRUE;
 	at[0] = p.x + self->origin[0];
 	at[1] = p.y + self->origin[1];
 	at[2] = p.z + self->origin[2];

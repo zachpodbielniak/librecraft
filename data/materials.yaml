@@ -294,3 +294,15 @@ materials:
   base_core: { hardness: 4, tool: pickaxe, resistance: 1200 }
   hideout_expansion: { hardness: 3, tool: pickaxe, resistance: 600 }
   outpost_core: { hardness: 3, tool: pickaxe, resistance: 600 }
+  # campers (0.60): their shell does not break (the grid keeps its walls);
+  # what is fitted inside comes out with an axe
+  camper_siding: { hardness: -1, resistance: 1200 }
+  camper_stripe: { hardness: -1, resistance: 1200 }
+  camper_roof: { hardness: -1, resistance: 1200 }
+  camper_floor: { hardness: -1, resistance: 1200 }
+  camper_window: { hardness: -1, resistance: 1200 }
+  camper_wheel: { hardness: -1, resistance: 1200 }
+  camper_hitch: { hardness: -1, resistance: 1200 }
+  camper_dash: { hardness: -1, resistance: 1200 }
+  camper_door: { hardness: 1, tool: axe, resistance: 6 }
+  camper_door_open: { hardness: 1, tool: axe, resistance: 6, drops: [{ item: camper_door }] }

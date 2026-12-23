@@ -92,6 +92,13 @@ typedef struct
 	gdouble           idle_burn;
 	guint             floodlights;
 	gdouble           mast;
+	gchar            *grid;       /* (nullable) its interior's layout (data/campers.yaml, 0.60) */
+	gdouble           battery;    /* Wh its battery holds (0.60) */
+	guint             water;      /* mB its fresh water tank holds */
+	gdouble           generator;  /* mB of fuel a second while its generator runs; 0: none */
+	gboolean          climate;    /* has a heater and air conditioner */
+	gdouble           seat_forward; /* a cab's seats this far ahead of the middle (0.60) */
+	gdouble           seat_side;    /* and this far either side: the driver left, the passenger right */
 } CraftVehicleSpec;
 
 typedef struct _CraftVehicleTable CraftVehicleTable;

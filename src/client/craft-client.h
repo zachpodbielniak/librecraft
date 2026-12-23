@@ -81,6 +81,13 @@ craft_client_set_view(
 );
 
 void
+craft_client_set_drive(
+	CraftClient *self,
+	gdouble      throttle,
+	gdouble      steer
+);
+
+void
 craft_client_set_inventory_open(
 	CraftClient *self,
 	gboolean     open

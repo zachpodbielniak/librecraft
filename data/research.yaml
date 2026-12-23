@@ -73,6 +73,8 @@ nodes:
       unlocks: [conveyor_belt, conveyor_drive, inserter, sorter, auto_crafter, fast_conveyor, fast_inserter] }
   - { id: vehicles, name: "Engines", era: oil_power, requires: [oil, machining], samples: { steel_ingot: 8, rubber: 4 }, seconds: 120,
       unlocks: [engine, tire, motorcycle, atv, truck, utility_trailer, light_tower, fuel_pump] }
+  - { id: campers, name: "Campers", era: oil_power, requires: [vehicles, electricity], samples: { steel_ingot: 16, glass_pane: 8 }, seconds: 120,
+      unlocks: [teardrop_camper, travel_trailer, fifth_wheel, motorhome] }
   - { id: rail_engines, name: "Railway engines", era: oil_power, requires: [railways, vehicles], samples: { engine: 2, steel_ingot: 8 }, seconds: 120,
       unlocks: [gasoline_railcar, diesel_locomotive, heavy_oil_locomotive, diesel_electric_locomotive, tank_car] }
 

@@ -276,6 +276,7 @@ craft_needs_session_tick(
 	gboolean in_water;
 	gdouble feels = 18.0;
 	guint flags = 0;
+	gboolean comfort = FALSE;
 
 	if (ms == NULL || (!ms->need_water && !ms->need_warmth))
 		return;
@@ -289,6 +290,13 @@ craft_needs_session_tick(
 
 	/* 1. wetness: soaked in water, wetter in rain that reaches them, else drying */
 	air.sheltered = sheltered(self, region, s);
+	/* 0.60: inside a camper is under a roof; its running heater/AC holds it at 20 °C */
+	{
+		gboolean in_camper = FALSE;
+
+		comfort = craft_mobile_grid_comfort(self, region, s, &in_camper);
+		air.sheltered = air.sheltered || in_camper;
+	}
 	air.raining = (weather.kind == CRAFT_WEATHER_RAIN || weather.kind == CRAFT_WEATHER_STORM) && !air.sheltered;
 	air.heat = heat_near(self, region, s);
 	if (in_water)
@@ -308,6 +316,8 @@ craft_needs_session_tick(
 		air.wetness = s->wetness;
 		air.insulation = insulation_of(s);
 		feels = craft_needs_feels(&air);
+		if (comfort)
+			feels = 20.0;
 		if (survival)
 			s->body_temp = craft_needs_body_step(s->body_temp, craft_needs_body_target(feels), ms->warmth_rate, 1.0);
 		else

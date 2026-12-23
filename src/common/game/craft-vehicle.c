@@ -65,6 +65,7 @@ spec_free(
 	g_free(s->label);
 	g_free(s->fuel);
 	g_free(s->fluid);
+	g_free(s->grid);
 	g_free(s);
 }
 
@@ -224,9 +225,20 @@ craft_vehicle_table_load(
 		s->mast = num(m, "mast", 0.0, 0.0, 12.0);
 		s->cargo = (guint)num(m, "cargo", 0, 0, 27);
 		s->health = num(m, "health", 40.0, 1.0, 1000.0);
-		s->half_width = num(m, "half-width", 0.45, 0.2, 1.4);
-		s->height = num(m, "height", 1.0, 0.3, 3.0);
-		s->seat_height = num(m, "seat-height", 0.6, 0.0, 3.0);
+		/* 0.60: campers are wider and taller than anything before them */
+		s->half_width = num(m, "half-width", 0.45, 0.2, 3.0);
+		s->height = num(m, "height", 1.0, 0.3, 5.0);
+		/* 0.60: a camper's interior and its systems */
+		s->grid = str(m, "grid");
+		if (s->grid != NULL && !valid_name(s->grid))
+			g_clear_pointer(&s->grid, g_free);
+		s->battery = num(m, "battery", 0.0, 0.0, 100000.0);
+		s->water = (guint)num(m, "water", 0, 0, 1000000);
+		s->generator = num(m, "generator", 0.0, 0.0, 100.0);
+		s->climate = flag(m, "climate");
+		s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);
+		s->seat_side = num(m, "seat-side", 0.0, 0.0, 3.0);
+		s->seat_height = num(m, "seat-height", 0.6, 0.0, 4.0);
 		if (s->fuel == NULL || s->fluid == NULL || s->tank == 0)
 		{
 			g_clear_pointer(&s->fuel, g_free);
@@ -367,6 +379,18 @@ craft_vehicle_seat(
 ){
 	gdouble yaw = state->yaw * G_PI / 180.0;
 	gdouble back = (seat == 0) ? 0.0 : 0.7;
+
+	/* 0.60: a cab's seats side by side, ahead of the middle (the motorhome):
+	 * forward is (-sin, -cos), right is (cos, -sin) */
+	if (spec->seat_forward != 0.0 || spec->seat_side != 0.0)
+	{
+		gdouble side = (seat == 0) ? -spec->seat_side : spec->seat_side;
+
+		out[0] = state->pos[0] - sin(yaw) * spec->seat_forward + cos(yaw) * side;
+		out[1] = state->pos[1] + spec->seat_height;
+		out[2] = state->pos[2] - cos(yaw) * spec->seat_forward - sin(yaw) * side;
+		return;
+	}
 
 	out[0] = state->pos[0] + sin(yaw) * back;
 	out[1] = state->pos[1] + spec->seat_height;

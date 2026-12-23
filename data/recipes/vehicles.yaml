@@ -14,3 +14,9 @@ recipes:
   # trailers (0.33)
   - { type: shaped, pattern: ["S S", "SPS", "T T"], key: { S: steel_ingot, P: "#planks", T: tire }, result: utility_trailer }
   - { type: shaped, pattern: ["FFF", " S ", "TGT"], key: { F: floodlight, S: steel_ingot, G: small_generator, T: tire }, result: light_tower }
+  # campers (0.60): a trailer with a room on it; the motorhome has an engine
+  # under its cab
+  - { type: shaped, pattern: ["SGS", "WBC", " U "], key: { S: steel_ingot, G: glass_pane, W: wool, B: car_battery, C: chest, U: utility_trailer }, result: teardrop_camper }
+  - { type: shaped, pattern: ["GSG", "BWC", "EUE"], key: { G: glass_pane, S: steel_ingot, B: car_battery, W: wool, C: chest, E: small_generator, U: utility_trailer }, result: travel_trailer }
+  - { type: shaped, pattern: ["GSG", "STS", "BEB"], key: { G: glass_pane, T: travel_trailer, S: steel_ingot, B: car_battery, E: small_generator }, result: fifth_wheel }
+  - { type: shaped, pattern: ["GTG", "SNS", "RER"], key: { G: glass_pane, T: travel_trailer, S: steel_ingot, N: engine, R: tire, E: small_generator }, result: motorhome }

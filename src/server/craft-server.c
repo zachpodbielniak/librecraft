@@ -3043,6 +3043,73 @@ run_command(
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
 	}
+	else if (g_strcmp0(cmd, "autodrive") == 0 && argc >= 3 && from != NULL && from->region != NULL)
+	{
+		/* (0.60, operators) the nearest vehicle of a kind drives itself:
+		 * /autodrive KIND THROTTLE [STEER], or /autodrive KIND off */
+		CraftVehicle *best = NULL;
+		gdouble best_d = 32.0 * 32.0;
+		gboolean off = g_strcmp0(argv[2], "off") == 0;
+		gdouble throttle = off ? 0.0 : g_ascii_strtod(argv[2], NULL);
+		gdouble steer = (argc >= 4) ? g_ascii_strtod(argv[3], NULL) : 0.0;
+		guint i;
+
+		for (i = 0; i < from->region->entities->len; i++)
+		{
+			CraftEntity *e = g_ptr_array_index(from->region->entities, i);
+			gdouble p[3];
+			gdouble d;
+
+			if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e) ||
+			    g_strcmp0(craft_vehicle_get_spec(CRAFT_VEHICLE(e))->name, argv[1]) != 0)
+				continue;
+			craft_entity_get_position(e, p);
+			d = (p[0] - from->pos[0]) * (p[0] - from->pos[0]) + (p[2] - from->pos[2]) * (p[2] - from->pos[2]);
+			if (d < best_d)
+			{
+				best_d = d;
+				best = CRAFT_VEHICLE(e);
+			}
+		}
+		if (best == NULL || !isfinite(throttle) || !isfinite(steer))
+			reply(self, from, "autodrive: no %s within 32 blocks", argv[1]);
+		else
+		{
+			craft_vehicle_set_autopilot(best, !off, throttle, steer);
+			reply(self, from, off ? "The %s stops driving itself." : "The %s drives itself.", argv[1]);
+		}
+	}
+	else if (g_strcmp0(cmd, "ride") == 0 && argc >= 2 && from != NULL && from->region != NULL)
+	{
+		/* (0.60, operators) into the nearest vehicle of a kind within 16 blocks:
+		 * for tests and screenshots (a camper's cab, a passenger seat) */
+		CraftVehicle *best = NULL;
+		gdouble best_d = 16.0 * 16.0;
+		guint seat = (argc >= 3) ? (guint)CLAMP(g_ascii_strtoll(argv[2], NULL, 10), 0, 1) : 0;
+		guint i;
+
+		for (i = 0; i < from->region->entities->len; i++)
+		{
+			CraftEntity *e = g_ptr_array_index(from->region->entities, i);
+			gdouble p[3];
+			gdouble d;
+
+			if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e) ||
+			    g_strcmp0(craft_vehicle_get_spec(CRAFT_VEHICLE(e))->name, argv[1]) != 0)
+				continue;
+			craft_entity_get_position(e, p);
+			d = (p[0] - from->pos[0]) * (p[0] - from->pos[0]) + (p[2] - from->pos[2]) * (p[2] - from->pos[2]);
+			if (d < best_d)
+			{
+				best_d = d;
+				best = CRAFT_VEHICLE(e);
+			}
+		}
+		if (best == NULL)
+			reply(self, from, "ride: no %s within 16 blocks", argv[1]);
+		else
+			craft_vehicles_mount(self, from->region, from, best, seat);
+	}
 	else if (g_strcmp0(cmd, "hideout") == 0)
 	{
 		/* (0.59) the hideout: where, trust, travel */
@@ -3400,6 +3467,8 @@ run_command(
 				return;
 			}
 			craft_vehicle_set_state(v, &st);
+			/* 0.60: a camper's interior, the summoner's to fit out */
+			craft_mobile_grid_attach(self, v, from->name);
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)

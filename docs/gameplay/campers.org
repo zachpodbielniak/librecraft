@@ -1,0 +1,155 @@
+#+title: Campers and the motorhome
+#+description: The teardrop camper, the travel trailer, the fifth-wheel trailer and the motorhome (0.60): rooms you walk around in while they drive; their fittings (beds that travel, cabinets, stove, sink, workbench, panel, generator, heater/AC, doors, cab seats), battery, water and generator, fitting one out, towing, saving; the data (vehicles.yaml, campers.yaml) and how it works (moving voxel grids)
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T02:00:00-0500
+#+updated: 2026-12-23T02:00:00-0500
+#+version: 0.60.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Campers and the motorhome
+
+A camper is a room on wheels. You walk in through its door and walk around inside: sleep, cook, drink, craft, store what you haul. It stays a room while it moves: stand in a travel trailer while the truck pulls it down the highway and you ride along inside it, free to walk to the fridge. The motorhome is driven from its own cab, with the living space behind the seats.
+
+The walkthrough: [[file:guides/rv.org][Living in an RV]].
+
+[[file:../images/m53-travel-trailer.png]]
+
+* The four
+:PROPERTIES:
+:CUSTOM_ID: models
+:END:
+| | Size (w × h × l) | Beds | Generator | Heater/AC | Battery | Water | Cargo | Pulled by |
+|-+------------------+------+-----------+-----------+---------+-------+-------+-----------|
+| Teardrop camper | 4 × 5 × 7 | 1 (double) | none | no | 1200 Wh | 40 L | 9 | truck, ATV |
+| Travel trailer | 5 × 5 × 10 | 1 (big) | 0.6 mB/s of gasoline | yes | 3000 Wh | 120 L | 18 | truck |
+| Fifth-wheel trailer | 6 × 5 × 13 | 2 (bedroom, bunks) | 0.8 mB/s of gasoline | yes | 5000 Wh | 200 L | 27 | truck |
+| Motorhome | 6 × 5 × 12 | 1 | 0.8 mB/s of diesel | yes | 4000 Wh | 160 L | 27 | drives itself (and tows) |
+
+- *Teardrop*: a bed, a stove, a cabinet and a panel. Its battery charges while it is towed.
+- *Travel trailer*: a bed under the front windows, a stove, a sink, a fridge and cabinets, a workbench, a panel, a generator, a heater/AC on the wall, a ceiling lamp.
+- *Fifth-wheel*: a bedroom up front, a kitchen, a sofa, a workbench, bunks at the back, a generator, a heater/AC.
+- *Motorhome*: a cab (windscreen, dashboard, the driver's and passenger's seats), then a travel trailer's rooms. It goes 17 blocks a second, burns 9 mB of diesel a block and 0.6 mB a second idling, and tows a trailer of its own.
+
+Pictures: [[file:../images/m53-teardrop.png][the teardrop]] ([[file:../images/m53-teardrop-inside.png][inside]]), [[file:../images/m53-travel-trailer-inside.png][inside the travel trailer]] ([[file:../images/m53-travel-trailer-kitchen.png][its kitchen]]), [[file:../images/m53-fifth-wheel.png][the fifth-wheel]] ([[file:../images/m53-fifth-wheel-inside.png][inside]]), [[file:../images/m53-motorhome.png][the motorhome]] ([[file:../images/m53-motorhome-moving.png][inside, on the road]]).
+
+* Getting one
+:PROPERTIES:
+:CUSTOM_ID: getting
+:END:
+Research *Campers* (after Engines and Electricity), then craft one at a crafting table:
+
+| Camper | From |
+|--------+------|
+| teardrop camper | a utility trailer, steel, glass panes, wool, a car battery, a chest |
+| travel trailer | a utility trailer, steel, glass panes, wool, a car battery, a chest, two small generators |
+| fifth-wheel trailer | a travel trailer, steel, glass panes, two car batteries, a small generator |
+| motorhome | a travel trailer, an engine, steel, glass panes, two tyres, two small generators |
+
+Use it on the ground to set it down, as any vehicle. *Whoever sets it down owns it*: only they (and operators) change what is fitted in it, open its cabinets and fridge, or switch its generator and heater/AC. Anyone may come in, sleep, cook, drink and use its workbench.
+
+* Inside
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+Walk in through the door on the right side (use it to open it; it is two blocks high). Inside, every block of the room is a block like any other (aim at it, use it), and the camper's walls, floor, windows and roof keep you in. While it moves you move with it, turning when it turns. The HUD shows the camper you stand in: its battery, its water, and whether the generator and the heater/AC run.
+
+| Fitting | Use it to |
+|---------+-----------|
+| bed | make it your spawn point. *It travels*: you wake up in that bed wherever the camper is (as long as it stands where the world is loaded; otherwise where it was when you last slept in it). At night you sleep |
+| cabinet, fridge | open the camper's cargo (one store, however many cabinets) |
+| stove | cook what you hold (raw meat, potatoes...: anything a furnace makes food of), one at a time, on 25 Wh of the battery |
+| sink | fill an empty bottle, or with nothing to fill, drink from the tap (250 mB of the tank; the water is clean) |
+| workbench | a crafting table (3 × 3) |
+| panel (also the battery and the water tank) | read the battery, the water and the fuel; sneak and use it to start or stop the generator |
+| generator | start or stop it |
+| heater/AC | switch the climate: while it runs, everyone inside is out of the weather and kept at 20 °C, whatever the cold or heat outside ([[file:needs.org][warmth]]) |
+| door | open and shut it |
+| seat (the motorhome's cab) | sit in it: the left one drives, the right one rides |
+| a wall, the floor | the camper itself: hitch or unhitch it, fuel it with a canister or a jerry can, mend it with an iron ingot; sneaking, its cargo |
+
+Even with the heater/AC off, being inside keeps the rain off.
+
+* Power and water
+:PROPERTIES:
+:CUSTOM_ID: systems
+:END:
+- *The battery* runs the stove and the heater/AC. A camper comes half charged.
+- *Charging*: the generator puts 1500 W in while it runs, burning the camper's own fuel (gasoline, or the motorhome's diesel). Fuel the camper like any vehicle: a canister or a jerry can at its wall, or a fuel pump. Being towed charges it at 300 W, and so does the motorhome's engine.
+- *The climate* draws 800 W and switches itself off when the battery is flat.
+- *Water*: a camper comes with a quarter of a tank. Rain fills it while it stands still. The sink takes 250 mB a bottle or a drink.
+
+* Fitting it out
+:PROPERTIES:
+:CUSTOM_ID: fitting
+:END:
+The owner can take the fittings out (an axe breaks them fastest) and put blocks in. A fitting comes out as its own item (=camper_stove=, =camper_bed=, =camper_cabinet=...) and goes back in by placing it, so a teardrop can get a sink or a travel trailer a second bed. Any block can go into an empty cell of the room: a chest, a lamp, a crafting table. A chest placed in a camper is a plain block, though: store things in its cabinets. The camper itself cannot be broken from inside: its walls, floor, roof, windows, wheels, hitch and dashboard stay.
+
+* Towing and driving
+:PROPERTIES:
+:CUSTOM_ID: towing
+:END:
+- *Trailers* hitch like the utility trailer ([[file:vehicles.org::#towing][Trailers and towing]]): back the truck up to the camper's hitch and use one of the camper's walls.
+- *The motorhome*: use the left seat in its cab to drive, the right one to ride. Sneak to get up. The dashboard shows its speed, fuel and health, as any vehicle's.
+- Passengers can stay standing in the back while it drives.
+
+* Saving
+:PROPERTIES:
+:CUSTOM_ID: saving
+:END:
+A camper is kept in the world's =vehicles.yaml= with its fuel, health and cargo, as any vehicle, and also:
+- its interior (=grid:=, what is fitted where);
+- its battery, its water, its generator and heater/AC;
+- its owner.
+
+A player's camper bed is kept in their player file (=spawn-vehicle:=). This is world format 32.
+
+* The data
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+- *=data/vehicles.yaml=*: a vehicle with =grid: <layout>= is a camper. Its systems are =battery= (Wh), =water= (mB), =generator= (mB of its fuel a second, 0 for none) and =climate= (a heater/AC). A cab's seats are placed with =seat-forward= and =seat-side=.
+- *=data/campers.yaml=*: the layouts.
+  - =legend= maps a character to a block; =.= is air.
+  - Each camper has a =size= ([x, y, z]) and =layers= from the bottom up. A layer is rows from the front (z = 0, the hitch or the windscreen) back, and a row is one character per cell from the left side.
+  - Layer 0 is the chassis (wheels, hitch, tanks under the floor) and layer 1 the floor.
+  - Facing blocks are turned when the camper is made: a fitting faces the aisle beside it, a door faces out.
+  - A bad layout (a row of the wrong length, a character not in the legend, a block nobody knows) stops the server at start with where it is. So does a vehicle naming a layout that is not there.
+
+A mod's data can add layouts and campers. Any block can be in a layout, and the fittings are by block name (=src/common/game/craft-camper.c=).
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | What |
+|---------+------|
+| =/summon travel_trailer [x y z [yaw]]= | a camper (any vehicle), full tank, the summoner's to fit out |
+| =/ride KIND [SEAT]= | (operators) into the nearest vehicle of a kind within 16 blocks |
+| =/autodrive KIND THROTTLE [STEER]=, =/autodrive KIND off= | (operators) the nearest vehicle of a kind drives itself (for tests and pictures) |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *Moving voxel grids.* A camper's room is a libregnum =LrgVoxelGrid= ([[file:../../deps/libregnum/docs/modules/voxel/grids.org][Moving grids]], libregnum 0.34): a small box of blocks with a pose (a position and a turn), whose blocks live in a private voxel world. So block states, box shapes, meshing, collision and ray casts all work in it unchanged. The grid's pose follows the vehicle every tick: the centre of its floor is the vehicle's base, and its front is the vehicle's front.
+- *The server* (=src/server/craft-mobile-grid.c=) owns each camper's grid and systems on its region's thread.
+  - It handles RV_DIG, RV_PLACE and RV_USE (protocol 26): the vehicle, a cell in its grid and, for a use, whether the player sneaks.
+  - It checks each one: the camper is in the player's region, the cell is inside its grid and within six blocks of the player's eye, and the owner is the one changing it or reaching into its cargo.
+  - Security notes: sneaking at a camper's walls (its cargo box, drawing fuel with a jerry can) is the owner's too, not only the cabinets'; a wreck's block can be siphoned once per place for as long as the server runs (the "dry" bit in the block alone was undone by breaking and placing the block again); a client keeps at most 64 camper interiors a server tells it of.
+  - It sends the grid's bytes and the systems with the vehicle's entity data (=grid=, =camper=), again whenever a cell changes or the battery moves a quarter of a percent.
+- *The client* (=src/client/craft-client-rv.c=) keeps a copy of each grid.
+  - *Pose:* each frame it poses the grid where the vehicle is drawn: the local physics' copy for the vehicle you drive and the trailer it pulls.
+  - *Carrying:* it carries the player standing inside from the grid's last pose to this one (=lrg_voxel_grid_carry()=), turning their view with it. The server sees an ordinary walking player.
+  - *Collision:* it moves the player against the grid's blocks before the world's.
+  - *Aiming:* it aims at the grid's blocks when they are nearer than the world's.
+  - *Drawing:* it draws each grid with the world's shader and textures (=lrg_voxel_renderer_draw_grid()=). The vehicle's model is not drawn for a camper: the grid is its outside too.
+- *Tests*: =tests/test-campers.c=:
+  - the layouts, and a bad one refused;
+  - a camper's interior and systems reaching its clients;
+  - the stove, the sink, the panel, the generator charging the battery, the heater/AC;
+  - the shell refused, a fitting out and back in, the owner's alone, out of reach refused;
+  - the bed's spawn travelling with a motorhome that drove off;
+  - a restart keeping the interior and the systems;
+  - idling;
+  - siphoning a wreck.
+  - Also =tests/test-upgrade.c= (format 31 to 32) and libregnum's =test-voxel-grid=.

@@ -283,6 +283,18 @@ draw_hotbar(
 		}
 	}
 
+	/* the camper stood in (0.60): its battery, water and systems */
+	{
+		g_autofree gchar *rv = craft_client_rv_hud(self);
+
+		if (rv != NULL)
+		{
+			gint w = MeasureText(rv, 10 * scale);
+
+			draw_text_shadow(rv, (self->width - w) / 2, y0 - 58 * scale, 10 * scale, (Color){ 190, 230, 255, 255 });
+		}
+	}
+
 	/* health and food above the hotbar in survival */
 	if (self->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{

@@ -434,8 +434,8 @@ move_player(
 		motion[0] = self->vel[0] * dt;
 		motion[1] = self->vel[1] * dt;
 		motion[2] = self->vel[2] * dt;
-		lrg_voxel_world_move_aabb_d(self->world, self->pos, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT,
-		                            motion, 0.0, &mv);
+		/* 0.60: a camper's floor and walls first, then the world */
+		craft_client_rv_move(self, motion, &mv);
 		self->pos[0] = mv.position[0];
 		self->pos[1] = mv.position[1];
 		self->pos[2] = mv.position[2];
@@ -586,6 +586,9 @@ aimed_entity(
 		gdouble hi[3];
 		gdouble t;
 
+		/* a camper (0.60) is aimed at block by block, through its interior */
+		if (craft_client_rv_is_camper(self, e->id))
+			continue;
 		entity_size(e->kind, &hw, &h);
 		if (craft_client_vehicle_spec(self, e) != NULL)
 		{
@@ -726,6 +729,68 @@ dig(
 	}
 }
 
+/*
+ * rv_interact:
+ *
+ * The attack and use keys on a camper's block (0.60): digging (by the
+ * material's break time in survival, at once in creative) sends RV_DIG; the
+ * use key sends RV_PLACE for a block held against a cell that is not a
+ * fitting, else RV_USE (sneaking or not). The server decides; the block is
+ * predicted here. Returns whether the keys were the camper's this frame.
+ */
+static gboolean
+rv_interact(
+	CraftClient *self,
+	gdouble      dt
+){
+	LrgVoxelRayHit *t = &self->rv_target;
+	const CraftItemDef *held = craft_client_held(self);
+	gboolean sneak = craft_client_key_down(self, CRAFT_KEY_SNEAK);
+
+	/* digging */
+	if (craft_client_key_down(self, CRAFT_KEY_ATTACK))
+	{
+		gdouble need;
+
+		if (self->rv_dig[0] != t->x || self->rv_dig[1] != t->y || self->rv_dig[2] != t->z ||
+		    craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
+		{
+			self->rv_dig[0] = t->x;
+			self->rv_dig[1] = t->y;
+			self->rv_dig[2] = t->z;
+			self->rv_dig_progress = 0.0;
+		}
+		need = (self->mode == CRAFT_GAME_MODE_CREATIVE) ? 0.0 : craft_material_table_break_time(self->materials, t->id, held);
+		if (need >= 0.0)
+		{
+			self->rv_dig_progress = (need == 0.0) ? 1.0 : self->rv_dig_progress + dt / need;
+			if (self->rv_dig_progress >= 1.0 && self->attack_cooldown <= 0.0)
+			{
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RV_DIG, "(uiii)", self->rv_target_id, t->x, t->y,
+				                                                t->z));
+				self->rv_dig_progress = 0.0;
+				self->attack_cooldown = 0.25;
+			}
+		}
+		self->digging = FALSE;
+		return TRUE;
+	}
+	self->rv_dig_progress = 0.0;
+	if (!craft_client_key_pressed(self, CRAFT_KEY_USE))
+		return FALSE;
+	/* a block held against something that is no fitting: placed in front of it */
+	if (held != NULL && held->kind == CRAFT_ITEM_KIND_BLOCK && !sneak &&
+	    craft_camper_fixture_of(self->registry, t->id) == CRAFT_CAMPER_FIXTURE_NONE)
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RV_PLACE, "(uiiiq)", self->rv_target_id, t->prev_x,
+		                                                t->prev_y, t->prev_z, held->block));
+		return TRUE;
+	}
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RV_USE, "(uiiib)", self->rv_target_id, t->x, t->y, t->z,
+	                                                sneak));
+	return TRUE;
+}
+
 static void
 interact(
 	CraftClient *self,
@@ -745,6 +810,10 @@ interact(
 	    lrg_voxel_block_registry_get_render_mode(self->registry, self->target.id) == LRG_VOXEL_RENDER_LIQUID)
 		self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
 		                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
+	/* 0.60: a camper's block nearer than the world's is what is aimed at */
+	self->rv_has_target = self->vehicle == 0 &&
+	                      craft_client_rv_aim(self, eye, dir, self->has_target ? self->target.distance : CRAFT_REACH,
+	                                          &self->rv_target, &self->rv_target_id);
 	if (self->chat_open || self->paused || self->inventory_open || self->research_open)
 	{
 		self->digging = FALSE;
@@ -797,6 +866,9 @@ interact(
 			return;
 		}
 	}
+	/* 0.60: inside a camper (or at its walls) */
+	if (self->rv_has_target && rv_interact(self, dt))
+		return;
 	/* a click on a creature (nearer than the block) is an attack (a spear reaches further) */
 	if (craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
 	{
@@ -963,12 +1035,14 @@ craft_client_update_player(
 	}
 	dt = MIN(dt, 0.1);
 	/* in a vehicle the vehicle moves the player; on a train, the train (0.48) */
-	if (craft_client_vehicles_update(self, dt))
-		;
-	else if (craft_client_trains_update(self, dt))
-		;
-	else if (!self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
-		move_player(self, dt);
+	{
+		gboolean riding = craft_client_vehicles_update(self, dt) || craft_client_trains_update(self, dt);
+
+		/* 0.60: campers move to this frame's place, and whoever stands in one with them */
+		craft_client_rv_frame(self, !riding);
+		if (!riding && !self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
+			move_player(self, dt);
+	}
 	interact(self, dt);
 
 	if (now - self->last_move_sent >= G_USEC_PER_SEC / 20)

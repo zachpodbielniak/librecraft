@@ -189,6 +189,25 @@ craft_vehicle_set_tug_uid(
 	guint64       tug_uid
 );
 
+gpointer
+craft_vehicle_get_camper(
+	CraftVehicle *self
+);
+
+void
+craft_vehicle_set_camper(
+	CraftVehicle *self,
+	gpointer      camper
+);
+
+void
+craft_vehicle_set_autopilot(
+	CraftVehicle *self,
+	gboolean      on,
+	gdouble       throttle,
+	gdouble       steer
+);
+
 /* (the server's side, src/server/craft-vehicles.c) */
 CraftVehicleGround *
 craft_entity_tick_vehicle_ground(

@@ -628,6 +628,7 @@ reset_session(
 	lrg_voxel_world_clear(self->world);
 	g_hash_table_remove_all(self->players);
 	g_hash_table_remove_all(self->entities);
+	craft_client_rv_reset(self);
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
@@ -883,6 +884,27 @@ craft_client_set_view(
 	self->yaw = yaw;
 	self->pitch = CLAMP(pitch, -89.9, 89.9);
 	self->view_forced = TRUE;
+}
+
+/**
+ * craft_client_set_drive:
+ * @self: a client
+ * @throttle: -1 .. 1, held while driving
+ * @steer: -1 .. 1
+ *
+ * Holds the throttle and steering of whatever the player drives (for
+ * screenshots of vehicles on the move, 0.60).
+ */
+void
+craft_client_set_drive(
+	CraftClient *self,
+	gdouble      throttle,
+	gdouble      steer
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->drive_forced = TRUE;
+	self->drive_throttle = CLAMP(throttle, -1.0, 1.0);
+	self->drive_steer = CLAMP(steer, -1.0, 1.0);
 }
 
 /*
@@ -1797,6 +1819,8 @@ pump_packets(
 				g_variant_lookup(extra, "count", "q", &e->count);
 				g_variant_lookup(extra, "vehicle", "s", &e->vehicle);
 				craft_client_entity_apply_data(e, extra);
+				/* 0.60: a camper's interior */
+				craft_client_rv_data(self, e->id, extra);
 				e->extra = g_variant_ref(extra);
 				e->born = e->moved_at = g_get_monotonic_time();
 				g_hash_table_replace(self->entities, GUINT_TO_POINTER(e->id), e);
@@ -1814,6 +1838,7 @@ pump_packets(
 				if (e != NULL)
 				{
 					craft_client_entity_apply_data(e, extra);
+					craft_client_rv_data(self, id, extra);
 					/* what it says of itself now (0.42: a baby grown, a leash) */
 					g_clear_pointer(&e->extra, g_variant_unref);
 					e->extra = g_variant_ref(extra);
@@ -1846,6 +1871,7 @@ pump_packets(
 				guint id;
 
 				g_variant_get(body, "(u)", &id);
+				craft_client_rv_forget(self, id);
 				/* an item vanishing at our feet is one we picked up */
 				{
 					CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id));
@@ -2149,6 +2175,9 @@ draw_world(
 	craft_client_moon_draw_earth(self);
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_WORLD);
 	lrg_voxel_renderer_draw(self->renderer);
+	/* campers' interiors (0.60), with the world's material */
+	craft_client_rv_draw(self, FALSE);
+	craft_client_rv_draw(self, TRUE);
 
 	/* other players: a body and a head, facing where they look */
 	g_hash_table_iter_init(&iter, self->players);
@@ -2838,6 +2867,7 @@ craft_client_run(
 	/* its textures go with the window, so before it closes */
 	craft_client_weather_shutdown(self);
 	craft_client_vehicles_shutdown(self);
+	craft_client_rv_reset(self);
 	craft_client_trains_shutdown(self);
 	g_clear_pointer(&self->pad, craft_pad_free);
 	craft_client_splash_shutdown(self);

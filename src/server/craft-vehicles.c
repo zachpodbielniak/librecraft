@@ -89,6 +89,7 @@ typedef struct
 	guint64           uid;      /* its lasting id (0.34) */
 	guint64           tug_uid;  /* a trailer's tug, by lasting id: hitched again when both are back */
 	gboolean          lights;   /* a light tower's lights */
+	CraftCamper      *camper;   /* (owned) (nullable) a camper's interior and systems (0.60) */
 } Parked;
 
 static void
@@ -100,6 +101,7 @@ parked_free(
 	g_free(p->kind);
 	if (p->cargo != NULL)
 		g_array_unref(p->cargo);
+	craft_camper_free(p->camper);
 	g_free(p);
 }
 
@@ -124,6 +126,25 @@ craft_vehicles_init(
 		return FALSE;
 	self->vehicle_ground = craft_vehicle_ground_new(self->registry);
 	self->parked = g_ptr_array_new_with_free_func(parked_free);
+	/* 0.60: camper interiors; a camper whose layout is missing is refused here */
+	self->camper_table = craft_camper_table_load(NULL, self->registry, error);
+	if (self->camper_table == NULL)
+		return FALSE;
+	{
+		guint i;
+
+		for (i = 0; i < craft_vehicle_table_get_count(self->vehicle_table); i++)
+		{
+			const CraftVehicleSpec *spec = craft_vehicle_table_get(self->vehicle_table, i);
+
+			if (spec->grid != NULL && !craft_camper_table_has(self->camper_table, spec->grid))
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "vehicles.yaml: %s's grid %s is not in campers.yaml",
+				            spec->name, spec->grid);
+				return FALSE;
+			}
+		}
+	}
 	return TRUE;
 }
 
@@ -138,6 +159,7 @@ craft_vehicles_clear(
 	g_clear_pointer(&self->parked, g_ptr_array_unref);
 	g_clear_pointer(&self->vehicle_ground, craft_vehicle_ground_free);
 	g_clear_pointer(&self->vehicle_table, craft_vehicle_table_free);
+	g_clear_pointer(&self->camper_table, craft_camper_table_free);
 }
 
 /**
@@ -720,6 +742,241 @@ craft_vehicles_light_tower_near(
 
 /* ── putting one down ────────────────────────────────────────────────── */
 
+
+/* ── jerry cans and siphoning (0.60) ─────────────────────────────────── */
+
+/* A jerry can keeps its fuel in its stack's data: the mB in the low 24
+ * bits, the fluid in bits 24-25 (1 gasoline, 2 diesel; 0: empty). */
+#define JERRY_MB        (20000u)
+#define JERRY_GASOLINE  (1u)
+#define JERRY_DIESEL    (2u)
+
+static guint
+jerry_mb(
+	guint32 data
+){
+	return MIN(data & 0xffffffu, JERRY_MB);
+}
+
+static guint
+jerry_fluid(
+	guint32 data
+){
+	return (jerry_mb(data) == 0) ? 0u : (data >> 24) & 3u;
+}
+
+static guint32
+jerry_pack(
+	guint mb,
+	guint fluid
+){
+	return (mb == 0) ? 0u : ((guint32)(fluid & 3u) << 24) | MIN(mb, JERRY_MB);
+}
+
+static guint
+fluid_code(
+	const gchar *fluid
+){
+	return (g_strcmp0(fluid, "gasoline") == 0) ? JERRY_GASOLINE : (g_strcmp0(fluid, "diesel") == 0) ? JERRY_DIESEL : 0u;
+}
+
+/* Fix: CWE-841 / CWE-770 — the "dry" state bit lives in the block, and a
+ * block can be broken and set down again (every block is an item) with a
+ * fresh state: siphon, break, place, siphon again was endless fuel at a
+ * place whose hash gives 6 litres. The places siphoned are kept here too
+ * (this process, any region's thread: under a lock, and capped: a full
+ * table refuses, it does not grow without bound) */
+#define MAX_SIPHONED (65536)
+
+static GMutex      siphoned_lock;
+static GHashTable *siphoned = NULL;   /* (owned) gint64 keys (block key ^ seed) */
+
+/* siphoned_take: marks @key siphoned; FALSE when it was already (or the table is full) */
+static gboolean
+siphoned_take(
+	gint64 key
+){
+	gboolean fresh = FALSE;
+
+	g_mutex_lock(&siphoned_lock);
+	if (siphoned == NULL)
+		siphoned = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	if (g_hash_table_size(siphoned) < MAX_SIPHONED && !g_hash_table_contains(siphoned, &key))
+	{
+		gint64 *k = g_new(gint64, 1);
+
+		*k = key;
+		g_hash_table_add(siphoned, k);
+		fresh = TRUE;
+	}
+	g_mutex_unlock(&siphoned_lock);
+	return fresh;
+}
+
+/* siphoned_has: whether @key was siphoned already */
+static gboolean
+siphoned_has(
+	gint64 key
+){
+	gboolean has;
+
+	g_mutex_lock(&siphoned_lock);
+	has = siphoned != NULL && g_hash_table_contains(siphoned, &key);
+	g_mutex_unlock(&siphoned_lock);
+	return has;
+}
+
+/* siphon: a siphon hose at a wrecked car's body or trunk fills the first
+ * jerry can that has room (gasoline only, once a block: state bit 15) */
+static gboolean
+siphon(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	gdouble yaw = s->yaw * G_PI / 180.0;
+	gdouble pitch = s->pitch * G_PI / 180.0;
+	gdouble eye[3] = { s->pos[0], s->pos[1] + 1.62, s->pos[2] };
+	gdouble dir[3] = { -sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch) };
+	guint16 red = lrg_voxel_block_registry_lookup(self->registry, "car_body_red");
+	guint16 rust = lrg_voxel_block_registry_lookup(self->registry, "car_body_rust");
+	guint16 trunk = lrg_voxel_block_registry_lookup(self->registry, "car_trunk");
+	guint16 jerry = craft_item_registry_lookup(self->items, "jerry_can");
+	gdouble t;
+
+	for (t = 0.0; t <= USE_REACH; t += 0.05)
+	{
+		gint c[3] = { (gint)floor(eye[0] + dir[0] * t), (gint)floor(eye[1] + dir[1] * t), (gint)floor(eye[2] + dir[2] * t) };
+		guint16 id;
+		guint16 state;
+		guint i;
+		guint got;
+
+		if (!lrg_voxel_world_has_chunk(region->world, c[0] >> CRAFT_CHUNK_SHIFT, c[1] >> CRAFT_CHUNK_SHIFT, c[2] >> CRAFT_CHUNK_SHIFT))
+			return TRUE;
+		id = lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2]);
+		if (id == LRG_VOXEL_AIR)
+			continue;
+		if (id != red && id != rust && id != trunk)
+		{
+			say(s, "A siphon hose draws fuel from a wrecked car.");
+			return TRUE;
+		}
+		state = lrg_voxel_world_get_state(region->world, c[0], c[1], c[2]);
+		if ((state & 0x8000u) || siphoned_has(craft_block_key(c[0], c[1], c[2]) ^ (gint64)self->level->seed))
+		{
+			say(s, "This wreck's tank is dry.");
+			return TRUE;
+		}
+		/* what is left in it: a hash of the place, 0 to 6 litres */
+		got = (guint)((craft_block_key(c[0], c[1], c[2]) ^ (gint64)self->level->seed) & 0x7fffffff) % 7u * 1000u;
+		for (i = 0; i < craft_inventory_get_size(s->inventory); i++)
+		{
+			const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+			CraftItemStack can;
+			guint room;
+
+			if (st == NULL || st->item != jerry || jerry == CRAFT_ITEM_NONE ||
+			    (jerry_fluid(st->data) != 0 && jerry_fluid(st->data) != JERRY_GASOLINE) || jerry_mb(st->data) >= JERRY_MB)
+				continue;
+			if (!siphoned_take(craft_block_key(c[0], c[1], c[2]) ^ (gint64)self->level->seed))
+			{
+				say(s, "This wreck's tank is dry.");
+				return TRUE;
+			}
+			lrg_voxel_world_set_voxel_full(region->world, c[0], c[1], c[2], id, (guint16)(state | 0x8000u));
+			if (got == 0)
+			{
+				say(s, "The wreck's tank is empty.");
+				return TRUE;
+			}
+			room = JERRY_MB - jerry_mb(st->data);
+			can = *st;
+			can.data = jerry_pack(jerry_mb(st->data) + MIN(room, got), JERRY_GASOLINE);
+			craft_inventory_set(s->inventory, i, &can);
+			s->inv_dirty = TRUE;
+			sayf(s, "You siphon %.1f L of gasoline (the can holds %.1f L).", MIN(room, got) / 1000.0,
+			     jerry_mb(can.data) / 1000.0);
+			return TRUE;
+		}
+		say(s, "You need a jerry can with room in it.");
+		return TRUE;
+	}
+	return TRUE;
+}
+
+/* jerry_into: a jerry can held at a vehicle pours its fuel in, or (sneaking)
+ * draws its fuel out into the can */
+static gboolean
+jerry_into(
+	CraftServer     *self,
+	CraftSession    *s,
+	CraftVehicle    *v,
+	gboolean         sneak
+){
+	const CraftVehicleSpec *spec = craft_vehicle_get_spec(v);
+	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+	guint fluid = fluid_code(spec->fluid);
+	CraftItemStack can;
+	guint mb;
+
+	if (held == NULL || held->item != craft_item_registry_lookup(self->items, "jerry_can") || held->item == CRAFT_ITEM_NONE)
+		return FALSE;
+	if (spec->tank == 0 || fluid == 0)
+	{
+		say(s, "It has no tank a jerry can fits.");
+		return TRUE;
+	}
+	can = *held;
+	mb = jerry_mb(held->data);
+	if (sneak)
+	{
+		guint take;
+
+		if (mb > 0 && jerry_fluid(held->data) != fluid)
+		{
+			say(s, "The can holds another fuel.");
+			return TRUE;
+		}
+		take = (guint)MIN((gdouble)(JERRY_MB - mb), floor(craft_vehicle_get_fuel(v)));
+		if (take == 0)
+		{
+			say(s, (mb >= JERRY_MB) ? "The can is full." : "Its tank is empty.");
+			return TRUE;
+		}
+		craft_vehicle_add_fuel(v, -(gdouble)take);
+		can.data = jerry_pack(mb + take, fluid);
+		sayf(s, "You draw %.1f L into the can.", take / 1000.0);
+	}
+	else
+	{
+		guint put;
+
+		if (mb == 0)
+		{
+			say(s, "The can is empty: siphon a wreck, or sneak to draw from a tank.");
+			return TRUE;
+		}
+		if (jerry_fluid(held->data) != fluid)
+		{
+			say(s, "That is the wrong fuel for it.");
+			return TRUE;
+		}
+		put = (guint)MIN((gdouble)mb, floor(spec->tank - craft_vehicle_get_fuel(v)));
+		if (put == 0)
+		{
+			say(s, "The tank is full.");
+			return TRUE;
+		}
+		craft_vehicle_add_fuel(v, (gdouble)put);
+		can.data = jerry_pack(mb - put, fluid);
+		sayf(s, "You pour %.1f L in.", put / 1000.0);
+	}
+	craft_inventory_set(s->inventory, s->selected, &can);
+	s->inv_dirty = TRUE;
+	return TRUE;
+}
+
 /**
  * craft_vehicles_use_item: (skip)
  * @self: the server
@@ -746,6 +1003,9 @@ craft_vehicles_use_item(
 	gdouble dir[3];
 	gdouble t;
 
+	/* 0.60: a siphon hose at a wreck */
+	if (def != NULL && g_strcmp0(def->name, "siphon_hose") == 0 && !s->dead && s->mode != CRAFT_GAME_MODE_SPECTATOR)
+		return siphon(self, region, s);
 	if (spec == NULL)
 		return FALSE;
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || s->vehicle != 0)
@@ -805,6 +1065,8 @@ craft_vehicles_use_item(
 		}
 		v = craft_vehicle_new(spec, self->items);
 		craft_vehicle_set_state(v, &st);
+		/* 0.60: a camper's interior, fitted out by whoever set it down */
+		craft_mobile_grid_attach(self, v, s->name);
 		craft_region_spawn(self, region, CRAFT_ENTITY(v));
 		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 		{
@@ -858,6 +1120,12 @@ craft_vehicles_interact(
 	held = craft_inventory_get(s->inventory, s->selected);
 	def = (held != NULL && !craft_item_stack_is_empty(held)) ? craft_item_registry_get(self->items, held->item) : NULL;
 
+	/* 0. a jerry can (0.60): pour it in, or sneaking, draw fuel out */
+	if (jerry_into(self, s, v, sneak))
+	{
+		send_state(s, v);
+		return;
+	}
 	/* 1. sneaking: its cargo box, whatever is held */
 	if (sneak)
 	{
@@ -881,12 +1149,7 @@ craft_vehicles_interact(
 			say(s, "It has no cargo box.");
 			return;
 		}
-		s->container_open = TRUE;
-		s->container_vehicle = id;
-		s->container[0] = (gint)floor(pos[0]);
-		s->container[1] = (gint)floor(pos[1]);
-		s->container[2] = (gint)floor(pos[2]);
-		craft_player_send_container(self, region, s);
+		craft_vehicles_open_cargo(self, region, s, v);
 		return;
 	}
 	/* 2. its fuel's canister: a bucket's worth in (0.42: a gasoline engine
@@ -909,7 +1172,9 @@ craft_vehicles_interact(
 		{
 			left.count--;
 			craft_inventory_set(s->inventory, s->selected, left.count > 0 ? &left : NULL);
-			if (empty.item != CRAFT_ITEM_NONE && !craft_inventory_add(s->inventory, &empty))
+			/* Fix: CWE-682 — craft_inventory_add() returns what did not fit: the
+			 * empty canister was dropped as well when it did fit (a duplicate) */
+			if (empty.item != CRAFT_ITEM_NONE && craft_inventory_add(s->inventory, &empty) > 0)
 				craft_region_spawn_item(self, region, s->pos, &empty, NULL);
 			s->inv_dirty = TRUE;
 		}
@@ -948,6 +1213,76 @@ craft_vehicles_interact(
 		say(s, "There is no room in it.");
 		return;
 	}
+	craft_vehicles_mount(self, region, s, v, s->seat);
+}
+
+
+/**
+ * craft_vehicles_open_cargo: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: the player
+ * @v: a vehicle with a cargo box
+ *
+ * Opens its cargo box's window (0.60: also a camper's cabinets and fridge).
+ */
+void
+craft_vehicles_open_cargo(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftVehicle    *v
+){
+	gdouble pos[3];
+
+	if (craft_vehicle_get_cargo(v) == NULL)
+	{
+		say(s, "It has no cargo box.");
+		return;
+	}
+	craft_entity_get_position(CRAFT_ENTITY(v), pos);
+	s->container_open = TRUE;
+	s->container_vehicle = craft_entity_get_id(CRAFT_ENTITY(v));
+	s->container[0] = (gint)floor(pos[0]);
+	s->container[1] = (gint)floor(pos[1]);
+	s->container[2] = (gint)floor(pos[2]);
+	craft_player_send_container(self, region, s);
+}
+
+/**
+ * craft_vehicles_mount: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: the player, on foot
+ * @v: a vehicle
+ * @seat: 0 (driving) or 1
+ *
+ * Puts the player in a seat (0.60: the motorhome's cab seats call this);
+ * a seat someone holds already is refused.
+ */
+void
+craft_vehicles_mount(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftVehicle    *v,
+	guint            seat
+){
+	const CraftVehicleSpec *spec = craft_vehicle_get_spec(v);
+	guint id = craft_entity_get_id(CRAFT_ENTITY(v));
+
+	(void)self;
+	/* Fix: CWE-20 — a trailer has no seat: /ride (or any other caller) must
+	 * not seat a player in one */
+	if (spec->trailer)
+		return;
+	if (s->vehicle != 0 || s->dead || seat >= MAX(spec->seats, 1u) || rider_of(region, v, seat) != NULL)
+	{
+		if (s->vehicle == 0 && !s->dead)
+			say(s, "That seat is taken.");
+		return;
+	}
+	s->seat = seat;
 	craft_vehicle_set_rider(v, s->seat, s->id);
 	s->vehicle = id;
 	/* Fix: CWE-770 / CWE-840 — the move credits start small: a driver earns what
@@ -1463,6 +1798,9 @@ park_record(
 	CraftBlockEntity *cargo = craft_vehicle_get_cargo(v);
 
 	p->kind = g_strdup(craft_vehicle_get_spec(v)->name);
+	/* 0.60: a camper keeps its interior, battery and water */
+	if (craft_vehicle_get_camper(v) != NULL)
+		p->camper = craft_camper_copy(craft_vehicle_get_camper(v));
 	p->uid = craft_vehicle_get_uid(v);
 	p->tug_uid = craft_vehicle_get_tug_uid(v);
 	p->lights = craft_vehicle_get_lights(v);
@@ -1495,6 +1833,12 @@ unpark(
 	if (spec == NULL)
 		return NULL;
 	v = craft_vehicle_new(spec, self->items);
+	/* 0.60: a camper comes back as it was parked (its layout if it was saved
+	 * before it had one) */
+	if (p->camper != NULL)
+		craft_vehicle_set_camper(v, craft_camper_copy(p->camper));
+	else
+		craft_mobile_grid_attach(self, v, NULL);
 	craft_vehicle_set_uid(v, p->uid);
 	craft_vehicle_set_tug_uid(v, p->tug_uid);
 	craft_vehicle_set_state(v, &p->st);
@@ -1634,6 +1978,8 @@ append_record(
 		g_string_append_printf(text, "    towed-by: %" G_GUINT64_FORMAT "\n", p->tug_uid);
 	if (p->lights)
 		g_string_append(text, "    lights: true\n");
+	/* 0.60 (world format 32): a camper's interior and systems */
+	craft_mobile_grid_save(p->camper, text);
 	g_string_append(text, "    cargo:\n");
 	for (i = 0; p->cargo != NULL && i < p->cargo->len; i++)
 	{
@@ -1825,6 +2171,18 @@ craft_vehicles_load(
 		p->st.fuel = CLAMP(member_num(m, "fuel", 0.0), 0.0, (gdouble)spec->tank);
 		p->st.on_ground = TRUE;
 		p->health = CLAMP(member_num(m, "health", spec->health), 1.0, spec->health);
+		/* 0.60: a camper's interior (the layout's when the record has none) */
+		if (spec->grid != NULL && self->camper_table != NULL)
+		{
+			g_autoptr(CraftVehicle) tmp = craft_vehicle_new(spec, NULL);
+
+			craft_mobile_grid_attach(self, tmp, NULL);
+			if (craft_vehicle_get_camper(tmp) != NULL)
+			{
+				p->camper = craft_camper_copy(craft_vehicle_get_camper(tmp));
+				craft_mobile_grid_load(self, p->camper, spec, m);
+			}
+		}
 		p->cargo = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
 		g_array_set_size(p->cargo, spec->cargo);
 		for (k = 0; cargo != NULL && k < yaml_sequence_get_length(cargo); k++)

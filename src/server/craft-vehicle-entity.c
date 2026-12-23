@@ -23,6 +23,7 @@
  */
 
 #include "librecraft.h"
+#include "craft-server-private.h"
 
 #include <math.h>
 #include <string.h>
@@ -214,6 +215,9 @@ struct _CraftVehicle
 	gboolean                lights;     /* a light tower's lights are on (and its generator runs) */
 	guint64                 uid;        /* lasting id (0.34): kept in vehicles.yaml, never 0 */
 	guint64                 tug_uid;    /* a trailer's tug's uid while hitched: survives parking and saving */
+	CraftCamper            *camper;     /* (owned) (nullable) a camper's interior and systems (0.60) */
+	gboolean                autopilot;  /* /autodrive (0.60, tests): drives itself without a driver */
+	CraftVehicleInput       auto_in;
 };
 
 G_DEFINE_FINAL_TYPE(CraftVehicle, craft_vehicle, CRAFT_TYPE_ENTITY)
@@ -251,6 +255,14 @@ craft_vehicle_tick(
 			craft_entity_mark_data_changed(entity);
 		}
 	}
+	/* 0.60: an engine idles while its driver sits in it (the distance it
+	 * drives burns the rest, see craft_vehicles_move) */
+	if (!self->spec->trailer && self->spec->floodlights == 0 && self->riders[0] != 0 &&
+	    self->spec->idle_burn > 0.0 && self->spec->tank > 0)
+		self->st.fuel = MAX(0.0, self->st.fuel - self->spec->idle_burn * craft_entity_tick_get_dt(ctx));
+	/* 0.60: a camper's battery, water, generator and climate */
+	if (self->camper != NULL)
+		craft_mobile_grid_tick(self, ctx);
 	/* a trailer whose tug is gone (wrecked, parked, in another region)
 	 * comes off the hitch where it stands */
 	if (self->towed_by != 0 && !craft_vehicles_tug_present(ctx, self->towed_by, craft_entity_get_id(entity)))
@@ -268,7 +280,21 @@ craft_vehicle_tick(
 	memcpy(self->st.pos, p, sizeof(p));
 	memcpy(before, self->st.pos, sizeof(before));
 	yaw = self->st.yaw;
-	craft_vehicle_step(self->spec, &self->st, &none, craft_vehicle_ground_probe, &pd, craft_entity_tick_get_dt(ctx));
+	/* /autodrive (0.60, tests and screenshots): its own throttle while its tank lasts */
+	if (self->autopilot && (self->spec->tank == 0 || self->st.fuel > 0.0))
+	{
+		gdouble from[3];
+
+		memcpy(from, self->st.pos, sizeof(from));
+		craft_vehicle_step(self->spec, &self->st, &self->auto_in, craft_vehicle_ground_probe, &pd,
+		                   craft_entity_tick_get_dt(ctx));
+		if (self->spec->tank > 0)
+			self->st.fuel = MAX(0.0, self->st.fuel - self->spec->burn *
+			                    sqrt((self->st.pos[0] - from[0]) * (self->st.pos[0] - from[0]) +
+			                         (self->st.pos[2] - from[2]) * (self->st.pos[2] - from[2])));
+	}
+	else
+		craft_vehicle_step(self->spec, &self->st, &none, craft_vehicle_ground_probe, &pd, craft_entity_tick_get_dt(ctx));
 	if (self->st.crash > 0.0)
 		craft_entity_hurt(entity, ctx, (self->st.crash - 6.0) * 1.5 * self->spec->mass / 300.0, 0);
 	if (memcmp(before, self->st.pos, sizeof(before)) != 0 || yaw != self->st.yaw)
@@ -308,6 +334,9 @@ craft_vehicle_describe(
 	g_variant_builder_add(extra, "{sv}", "towing", g_variant_new_uint32(self->towing));
 	g_variant_builder_add(extra, "{sv}", "towed-by", g_variant_new_uint32(self->towed_by));
 	g_variant_builder_add(extra, "{sv}", "lights", g_variant_new_boolean(self->lights));
+	/* 0.60: a camper's interior and how its systems stand */
+	if (self->camper != NULL)
+		craft_mobile_grid_describe(self, extra);
 }
 
 static void
@@ -317,6 +346,7 @@ craft_vehicle_dispose(
 	CraftVehicle *self = CRAFT_VEHICLE(object);
 
 	g_clear_object(&self->cargo);
+	g_clear_pointer(&self->camper, craft_camper_free);
 	G_OBJECT_CLASS(craft_vehicle_parent_class)->dispose(object);
 }
 
@@ -712,4 +742,61 @@ craft_vehicle_set_tug_uid(
 ){
 	g_return_if_fail(CRAFT_IS_VEHICLE(self));
 	self->tug_uid = tug_uid;
+}
+
+/**
+ * craft_vehicle_get_camper: (skip)
+ * @self: a vehicle
+ *
+ * Returns: (transfer none) (nullable): a camper's interior and systems (a
+ *   CraftCamper, server-private), or %NULL (0.60)
+ */
+gpointer
+craft_vehicle_get_camper(
+	CraftVehicle *self
+){
+	g_return_val_if_fail(CRAFT_IS_VEHICLE(self), NULL);
+	return self->camper;
+}
+
+/**
+ * craft_vehicle_set_camper: (skip)
+ * @self: a vehicle
+ * @camper: (transfer full) (nullable): a CraftCamper
+ *
+ * Gives a camper its interior (freeing any it had).
+ */
+void
+craft_vehicle_set_camper(
+	CraftVehicle *self,
+	gpointer      camper
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	if (self->camper != NULL && self->camper != camper)
+		craft_camper_free(self->camper);
+	self->camper = camper;
+}
+
+/**
+ * craft_vehicle_set_autopilot: (skip)
+ * @self: a vehicle
+ * @on: whether it drives itself
+ * @throttle: -1 .. 1
+ * @steer: -1 .. 1
+ *
+ * Lets a vehicle nobody drives drive itself (the /autodrive command, for
+ * tests and screenshots of campers on the move, 0.60).
+ */
+void
+craft_vehicle_set_autopilot(
+	CraftVehicle *self,
+	gboolean      on,
+	gdouble       throttle,
+	gdouble       steer
+){
+	g_return_if_fail(CRAFT_IS_VEHICLE(self));
+	self->autopilot = on;
+	self->auto_in.throttle = CLAMP(throttle, -1.0, 1.0);
+	self->auto_in.steer = CLAMP(steer, -1.0, 1.0);
+	self->auto_in.brake = !on;
 }

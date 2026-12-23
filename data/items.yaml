@@ -437,3 +437,8 @@ items:
   - { name: house_key, kind: material, stack: 1, color: "#f1c40f", icon: 387 }
   - { name: keycard, kind: material, stack: 1, color: "#3498db", icon: 388 }
   - { name: binoculars, kind: material, stack: 1, color: "#1c1c1c", icon: 390 }
+  # campers (0.60): use one on the ground to set it down (docs/gameplay/campers.org)
+  - { name: teardrop_camper, kind: material, stack: 1, color: "#eef0f0", icon: 391 }
+  - { name: travel_trailer, kind: material, stack: 1, color: "#eef0f0", icon: 392 }
+  - { name: fifth_wheel, kind: material, stack: 1, color: "#eef0f0", icon: 393 }
+  - { name: motorhome, kind: material, stack: 1, color: "#eef0f0", icon: 394 }

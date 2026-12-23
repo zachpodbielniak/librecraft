@@ -9,15 +9,20 @@
 # mass (kg), climb (drives up one-block steps: 0 or 1), seats (1 or 2),
 # cargo (inventory slots), health, half-width / height (its box, blocks),
 # seat-height (the rider's feet above its base).
+# 0.60: idle-burn (mB a second while a driver sits in it, the engine
+# idling; a light tower's while its lights are on), and for campers:
+# grid (the interior layout in data/campers.yaml, a moving voxel grid
+# players walk around in), battery (Wh), water (mB), generator (mB of
+# fuel a second while it runs; 0: none), climate (a heater and AC).
 vehicles:
   - { name: motorcycle, label: "Off-road motorcycle", mode: land, fuel: gasoline_canister, fluid: gasoline,
-      tank: 6000, burn: 3.0, max-speed: 22, reverse: 2, accel: 9, brake: 16, turn: 150, mass: 110,
-      climb: 1, seats: 1, cargo: 0, health: 30, half-width: 0.35, height: 1.2, seat-height: 0.55 }
+      tank: 6000, burn: 3.0, idle-burn: 0.15, max-speed: 22, reverse: 2, accel: 9, brake: 16, turn: 150, mass: 110,
+      climb: 1, seats: 1, cargo: 4, health: 30, half-width: 0.35, height: 1.2, seat-height: 0.55 }
   - { name: atv, label: "ATV", mode: land, fuel: gasoline_canister, fluid: gasoline,
-      tank: 12000, burn: 4.0, max-speed: 16, reverse: 4, accel: 6, brake: 12, turn: 110, mass: 300,
+      tank: 12000, burn: 4.0, idle-burn: 0.25, max-speed: 16, reverse: 4, accel: 6, brake: 12, turn: 110, mass: 300,
       climb: 1, seats: 1, cargo: 9, health: 50, half-width: 0.6, height: 1.2, seat-height: 0.6, tow: 1.3 }
   - { name: truck, label: "Pickup truck", mode: land, fuel: diesel_canister, fluid: diesel,
-      tank: 40000, burn: 6.0, max-speed: 20, reverse: 5, accel: 4.5, brake: 10, turn: 70, mass: 2000,
+      tank: 40000, burn: 6.0, idle-burn: 0.4, max-speed: 20, reverse: 5, accel: 4.5, brake: 10, turn: 70, mass: 2000,
       climb: 1, seats: 2, cargo: 27, health: 120, half-width: 0.95, height: 1.9, seat-height: 0.9, tow: 2.6 }
   - { name: boat, label: "Rowing boat", mode: water,
       max-speed: 6, reverse: 2, accel: 3, brake: 4, turn: 80, mass: 80,
@@ -38,3 +43,22 @@ vehicles:
   - { name: light_tower, label: "Light tower", mode: land, trailer: true, tongue: 2.0,
       fuel: diesel_canister, fluid: diesel, tank: 20000, idle-burn: 1.5, floodlights: 4, mast: 6.0,
       mass: 900, cargo: 0, health: 80, half-width: 0.85, height: 1.6 }
+  # campers (0.60, docs/gameplay/campers.org): towed by the truck; their
+  # interiors are moving voxel grids you walk around in, on the road too
+  - { name: teardrop_camper, label: "Teardrop camper", mode: land, trailer: true, tongue: 3.6,
+      grid: teardrop, battery: 1200, water: 40000, generator: 0, climate: false,
+      mass: 450, cargo: 9, health: 80, half-width: 1.4, height: 2.2 }
+  - { name: travel_trailer, label: "Travel trailer", mode: land, trailer: true, tongue: 5.6,
+      fuel: gasoline_canister, fluid: gasoline, tank: 20000,
+      grid: travel_trailer, battery: 3000, water: 120000, generator: 0.6, climate: true,
+      mass: 2200, cargo: 18, health: 160, half-width: 1.9, height: 3.6 }
+  - { name: fifth_wheel, label: "Fifth-wheel trailer", mode: land, trailer: true, tongue: 7.2,
+      fuel: gasoline_canister, fluid: gasoline, tank: 30000,
+      grid: fifth_wheel, battery: 5000, water: 200000, generator: 0.8, climate: true,
+      mass: 3600, cargo: 27, health: 220, half-width: 2.4, height: 3.8 }
+  # the motorhome: driven from its cab, everything a travel trailer has behind it
+  - { name: motorhome, label: "Motorhome", mode: land, fuel: diesel_canister, fluid: diesel,
+      tank: 80000, burn: 9.0, idle-burn: 0.6, max-speed: 17, reverse: 4, accel: 3, brake: 8, turn: 55, mass: 6500,
+      climb: 1, seats: 2, cargo: 27, health: 260, half-width: 2.4, height: 3.8, seat-height: 2.0,
+      seat-forward: 3.5, seat-side: 1.5,
+      grid: motorhome, battery: 4000, water: 160000, generator: 0.8, climate: true, tow: 6.6 }

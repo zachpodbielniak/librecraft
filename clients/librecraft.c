@@ -18,6 +18,7 @@ static gint      opt_frames = 240;
 static gint      opt_sequence = 1;
 static gint      opt_sequence_step = 4;
 static gchar    *opt_view = NULL;
+static gchar    *opt_drive = NULL;
 static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
 static gboolean  opt_show_research = FALSE;
@@ -59,6 +60,7 @@ static GOptionEntry entries[] = {
 	  "With --screenshot: write N frames as PATH-000.png, PATH-001.png, ... (for animations)", "N" },
 	{ "sequence-step", 0, 0, G_OPTION_ARG_INT, &opt_sequence_step, "Frames between --sequence frames (default 4)", "K" },
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
+	{ "drive", 0, 0, G_OPTION_ARG_STRING, &opt_drive, "Hold the throttle and steering of what is driven (for screenshots)", "THROTTLE,STEER" },
 	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
 	{ "show-research", 0, 0, G_OPTION_ARG_NONE, &opt_show_research, "Open the tech tree once joined (for screenshots)", NULL },
 	{ "show-recipes", 0, 0, G_OPTION_ARG_STRING, &opt_show_recipes, "Open the recipe book on ITEM once joined (for screenshots)", "ITEM" },
@@ -248,6 +250,17 @@ main(
 		craft_client_set_audio_enabled(client, FALSE);
 	if (opt_show_pause)
 		craft_client_set_paused(client, TRUE);
+	if (opt_drive != NULL)
+	{
+		g_auto(GStrv) parts = g_strsplit(opt_drive, ",", 2);
+
+		if (g_strv_length(parts) != 2)
+		{
+			g_printerr("librecraft: --drive takes THROTTLE,STEER\n");
+			return EXIT_FAILURE;
+		}
+		craft_client_set_drive(client, g_ascii_strtod(parts[0], NULL), g_ascii_strtod(parts[1], NULL));
+	}
 	if (opt_view != NULL)
 	{
 		g_auto(GStrv) parts = g_strsplit(opt_view, ",", 2);

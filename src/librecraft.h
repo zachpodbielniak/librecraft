@@ -50,6 +50,7 @@
 #include "common/game/craft-recipe-index.h"
 #include "common/game/craft-smelting.h"
 #include "common/game/craft-vehicle.h"
+#include "common/game/craft-camper.h"
 #include "common/game/craft-rail.h"
 #include "common/game/craft-world-mode-table.h"
 #include "common/game/craft-needs.h"

@@ -1,0 +1,67 @@
+#+title: Living in an RV
+#+description: A walkthrough of life on the road: choosing a camper, hitching it, fitting it out, power and water, cooking and drinking, sleeping on the road with a spawn point that travels, siphoning fuel from wrecks, and the motorhome
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T02:00:00-0500
+#+updated: 2026-12-23T02:00:00-0500
+#+version: 0.60.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Living in an RV
+
+A base you take with you. In [[file:zombie-survival.org][zombie-survival]] that means you can leave a town when the hordes come; in [[file:haul-or-nothing.org][haul-or-nothing]] it is an outpost that goes where the loot is. The details are in [[file:../campers.org][Campers and the motorhome]]; this is how to live in one.
+
+[[file:../../images/m53-travel-trailer.png]]
+
+* 1. Pick one
+| If you have | Get |
+|-------------+-----|
+| an ATV or a truck, little else | the *teardrop*: a bed, a stove and a cabinet; no generator, it charges while towed |
+| a truck and a generator to spare | the *travel trailer*: kitchen, workbench, generator, heater/AC |
+| a big haul to carry, and friends | the *fifth-wheel*: two sleeping areas, 27 slots of cargo |
+| an engine and a long way to go | the *motorhome*: no truck needed, drive it from the cab |
+
+All of them come from the *Campers* research, after Engines and Electricity.
+
+* 2. Set it down and hitch it
+1. Use the camper on open, flat ground. It is yours: only you fit it out and open its cabinets.
+2. Back the truck up to its hitch (the small bar at the front, under the floor) and use one of the camper's walls. "Hitched."
+3. Drive. The camper follows; the dashboard still shows the truck's fuel.
+
+[[file:../../images/m53-teardrop.png]]
+
+* 3. Walk in
+The door is on the right side, two blocks high. Use it to open it, walk in, use it again to shut it. Inside:
+- The *panel* tells you how it stands: battery, water, fuel.
+- The HUD line over the hotbar shows the same while you are inside.
+
+[[file:../../images/m53-travel-trailer-inside.png]]
+
+* 4. Power
+1. Fuel the camper itself. Use a gasoline canister or a [[*7. Fuel on the road][jerry can]] on one of its walls. It has its own tank for the generator.
+2. Start the *generator* (use it, or sneak and use the panel). It charges the battery at 1500 W while it burns.
+3. Stop it when the battery is full, and fuel lasts a lot longer. Towing charges it slowly too.
+
+* 5. Food, water, warmth
+- *Cook* at the stove: hold the raw meat and use the stove, once a piece. Each one takes a little of the battery.
+- *Drink* at the sink with nothing in your hand, or *fill bottles* with an empty one held. The tank fills itself in the rain while the camper stands still.
+- *Warmth*: switch on the *heater/AC*. While it runs, everyone inside stays at 20 °C, in a blizzard or a heat wave. It drains the battery fast (800 W), so run the generator with it on cold nights.
+
+[[file:../../images/m53-travel-trailer-kitchen.png]]
+
+* 6. Sleep on the road
+Use the bed. Your spawn point is now *that bed, wherever the camper goes*. Die three towns away and you wake up in your own bed, in the camper, wherever you parked it.
+
+If the camper is somewhere nobody has loaded the world (you drove it far away and walked back), you wake where it was when you last slept in it.
+
+* 7. Fuel on the road
+- *Jerry cans* hold 20 L. Use one on a vehicle to pour it in. Sneak and use it to draw fuel out of a vehicle, for example to move the truck's diesel into the motorhome.
+- *Siphoning*: hold a siphon hose, carry a jerry can with room, and use the hose at a wrecked car's body or trunk. Up to 6 L of gasoline comes out of each block, once. City streets are lined with wrecks.
+- Engines burn a little while they *idle*: get out when you stop for long.
+
+* 8. Make it yours
+Break a fitting (an axe is quickest) and it comes out as an item. Put it back somewhere else, or add blocks of your own: a second bed in the teardrop, a lamp, a sink. The walls, floor and windows stay as they are.
+
+* 9. The motorhome
+Sit in the left seat in its cab to drive; the right seat rides. Friends can stand in the back while you drive and walk to the fridge on the way. It is heavy and slow to stop: brake early. It can tow a trailer behind it too.
+
+[[file:../../images/m53-motorhome-moving.png]]

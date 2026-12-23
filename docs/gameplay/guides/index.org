@@ -12,9 +12,7 @@ The reference pages say what everything does. These guides walk you through play
 
 - [[file:wilderness.org][Your first night in the wilderness]] (0.54): water, a fire and warm clothes before the cold comes.
 - [[file:grid-inventory.org][Using the grid inventory]] (0.55): gearing up, packing, turning, quick slots, cases, and getting your gear back after you die.
+- [[file:rv.org][Living in an RV]] (0.60): picking a camper, hitching it, power and water, cooking, a spawn point that travels, siphoning fuel, the motorhome.
 - [[file:haul-or-nothing.org][Your first raid in haul-or-nothing]] (0.59): the hideout, gearing up, a first run, getting your body back, the stations, a compound.
 - [[file:zombie-survival.org][Your first night in zombie-survival]] (0.58): water, food and a weapon in the first hour, a barricaded building before dark, the first horde, infection, the survivors.
 - [[file:city.org][Finding things in a city]] (0.56): how towns are laid out, which buildings hold food, medicine, guns and tools, and the roads, farms and railways between them.
-
-More guides arrive with the modes and systems they cover:
-- living in an RV (0.60)

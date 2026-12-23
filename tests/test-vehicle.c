@@ -119,8 +119,18 @@ test_table(
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s;
 
-	/* 0.52: the lunar rover makes eight */
-	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 8);
+	/* 0.52: the lunar rover makes eight; 0.60: three campers and the motorhome */
+	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 12);
+	s = craft_vehicle_table_lookup(t, "travel_trailer");
+	g_assert_nonnull(s);
+	g_assert_true(s->trailer);
+	g_assert_cmpstr(s->grid, ==, "travel_trailer");
+	g_assert_cmpfloat(s->generator, >, 0.0);
+	s = craft_vehicle_table_lookup(t, "motorhome");
+	g_assert_nonnull(s);
+	g_assert_false(s->trailer);
+	g_assert_cmpfloat(s->seat_forward, ==, 3.5);
+	g_assert_cmpfloat(craft_vehicle_table_lookup(t, "motorcycle")->idle_burn, >, 0.0);
 	s = craft_vehicle_table_lookup(t, "light_tower");
 	g_assert_nonnull(s);
 	g_assert_true(s->trailer);
@@ -150,8 +160,8 @@ test_table(
 	g_assert_cmpint(craft_vehicle_table_lookup(t, "minecart")->mode, ==, CRAFT_VEHICLE_RAIL);
 	g_assert_null(craft_vehicle_table_lookup(t, "hovercraft"));
 	g_assert_null(craft_vehicle_table_lookup(t, NULL));
-	g_assert_nonnull(craft_vehicle_table_get(t, 7));
-	g_assert_null(craft_vehicle_table_get(t, 8));
+	g_assert_nonnull(craft_vehicle_table_get(t, 11));
+	g_assert_null(craft_vehicle_table_get(t, 12));
 	g_assert_cmpfloat(craft_vehicle_top_speed(s), ==, s->max_speed * 1.25);
 }
 

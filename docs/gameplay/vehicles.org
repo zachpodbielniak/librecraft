@@ -1,5 +1,5 @@
 #+title: Vehicles
-#+description: Off-road motorcycles, ATVs, pickup trucks, rowing boats and minecarts: building them, putting them down, driving, fuel and fuel pumps, cargo, repairs, wrecks, rails; trailers and towing, the light tower
+#+description: Off-road motorcycles, ATVs, pickup trucks, rowing boats and minecarts: building them, putting them down, driving, fuel, fuel pumps, jerry cans and siphoning, idling, cargo, repairs, wrecks, rails; trailers and towing, the light tower; campers
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay vehicles
 #+created: 2026-12-20T21:00:00-0500
@@ -67,9 +67,13 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 - *A canister*: use a gasoline canister on a motorcycle or ATV (diesel on a truck) to put a bucket's worth in (1000 mB); you get the empty canister back. Canisters are filled at a tank (see [[file:oil/index.org][oil]]).
 - *A fuel pump*: a tank that pipes or canisters fill (16000 mB, one fuel at a time). Use it with an empty hand: it fills your vehicle (or the nearest within five blocks that burns what it holds) as far as the tank goes.
 - Fuel burns by the distance driven; an empty tank coasts to a stop.
+- *Idling* (0.60): an engine burns a little while its driver sits in it, even standing still: the motorcycle 0.15 mB a second, the ATV 0.25, the truck 0.4, the motorhome 0.6.
+- *A jerry can* (0.60) carries 20 L of one fuel, kept in the can. Use it on a vehicle to pour it in (the right fuel only); sneak and use it to draw the vehicle's fuel out into the can: that is how fuel moves from one vehicle to another.
+- *Siphoning* (0.60): hold a siphon hose, carry a jerry can with room, and use the hose at a wrecked car's body or trunk (the [[file:../world/city.org][city]]'s streets are full of them): up to 6 L of gasoline comes out, once a block. Some tanks are already empty.
 
 ** Cargo, repairs, wrecks
-- Sneak and use an ATV or a truck: its cargo box opens like a chest. Cargo stays with the vehicle (and in the save).
+- Sneak and use a motorcycle (its saddlebags, 4 slots, 0.60), an ATV or a truck: its cargo box opens like a chest. Cargo stays with the vehicle (and in the save).
+- *Campers and the motorhome* (0.60) have rooms you walk around in, on the road too: see [[file:campers.org][Campers and the motorhome]].
 - Use an iron ingot on a damaged vehicle: a quarter of its health back.
 - Hit a vehicle (nobody in it) to break it: it drops its item, with its cargo. One wrecked any other way (crashes, explosions, lightning) leaves two iron ingots and its cargo.
 

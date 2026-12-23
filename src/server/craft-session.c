@@ -195,6 +195,30 @@ craft_session_load(
 			}
 		}
 	}
+	/* 0.60: the spawn is a camper's bed */
+	if (session->has_spawn && yaml_mapping_has_member(m, "spawn-vehicle"))
+	{
+		YamlSequence *sv = yaml_mapping_get_sequence_member(m, "spawn-vehicle");
+
+		if (sv != NULL && yaml_sequence_get_length(sv) == 4)
+		{
+			const gchar *uid = yaml_sequence_get_string_element(sv, 0);
+			gint64 c[3];
+			guint k;
+
+			for (k = 0; k < 3; k++)
+				c[k] = yaml_sequence_get_int_element(sv, k + 1);
+			/* Fix: CWE-20 — the cell is looked up in a grid: keep it in a grid's range */
+			if (uid != NULL && c[0] >= 0 && c[0] < LRG_VOXEL_GRID_MAX_EDGE && c[1] >= 0 && c[1] < LRG_VOXEL_GRID_MAX_EDGE &&
+			    c[2] >= 0 && c[2] < LRG_VOXEL_GRID_MAX_EDGE)
+			{
+				session->spawn_vehicle = g_ascii_strtoull(uid, NULL, 10);
+				session->spawn_cell[0] = (gint)c[0];
+				session->spawn_cell[1] = (gint)c[1];
+				session->spawn_cell[2] = (gint)c[2];
+			}
+		}
+	}
 	/* seconds played (0.43: claim budgets grow with it) */
 	if (yaml_mapping_has_member(m, "played"))
 	{
@@ -341,7 +365,13 @@ craft_session_save(
 		g_ascii_dtostr(sp[0], sizeof(sp[0]), session->spawn[0]);
 		g_ascii_dtostr(sp[1], sizeof(sp[1]), session->spawn[1]);
 		g_ascii_dtostr(sp[2], sizeof(sp[2]), session->spawn[2]);
-		spawn = g_strdup_printf("spawn: [%s, %s, %s]\n", sp[0], sp[1], sp[2]);
+		/* 0.60 (world format 32): a camper's bed: the camper and the bed's cell */
+		if (session->spawn_vehicle != 0)
+			spawn = g_strdup_printf("spawn: [%s, %s, %s]\nspawn-vehicle: [%" G_GUINT64_FORMAT ", %d, %d, %d]\n",
+			                        sp[0], sp[1], sp[2], session->spawn_vehicle, session->spawn_cell[0],
+			                        session->spawn_cell[1], session->spawn_cell[2]);
+		else
+			spawn = g_strdup_printf("spawn: [%s, %s, %s]\n", sp[0], sp[1], sp[2]);
 	}
 	text = g_strdup_printf("# librecraft player\nname: \"%s\"\nposition: [%s, %s, %s]\nyaw: %s\npitch: %s\n"
 	                       "game_mode: %s\nhealth: %s\nfood: %s\nsaturation: %s\nthirst: %.2f\nbody_temp: %.2f\n"

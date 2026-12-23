@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (25)
+#define CRAFT_PROTOCOL_VERSION (26)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -239,6 +239,13 @@ G_BEGIN_DECLS
  *   beside them (-1: close it) (protocol 25)
  * @CRAFT_PACKET_BODIES: server → client `(a(ddd))`: where the player's
  *   bodies lie, every five seconds (protocol 25)
+ * @CRAFT_PACKET_RV_DIG: client → server `(uiii)`: break a block inside a
+ *   camper's interior: the vehicle, the cell in its grid (protocol 26)
+ * @CRAFT_PACKET_RV_PLACE: client → server `(uiiiq)`: place the held block
+ *   into a cell of a camper's interior (protocol 26)
+ * @CRAFT_PACKET_RV_USE: client → server `(uiiib)`: use a block of a
+ *   camper's interior (a bed, the stove, the panel...), sneaking or not;
+ *   a block that does nothing uses the vehicle itself (protocol 26)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -320,6 +327,9 @@ typedef enum
 	CRAFT_PACKET_GRID_QUICK,
 	CRAFT_PACKET_GRID_OPEN,
 	CRAFT_PACKET_BODIES,
+	CRAFT_PACKET_RV_DIG,
+	CRAFT_PACKET_RV_PLACE,
+	CRAFT_PACKET_RV_USE,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

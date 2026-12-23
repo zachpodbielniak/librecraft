@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 66
+  tiles-y: 68
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -2167,3 +2167,128 @@ blocks:
   - name: rubber_mat
     tiles: {all: 527}
     color: "#1c1c1c"
+  # ── campers and the motorhome (0.60): their interiors are moving voxel
+  # grids (docs/gameplay/campers.org); the tiles are the camper sheet
+  - name: camper_siding
+    tiles: {all: 528}
+    color: "#eef0f0"
+  - name: camper_stripe
+    tiles: {all: 529}
+    color: "#e8ecea"
+  - name: camper_roof
+    tiles: {top: 530, side: 528, bottom: 528}
+    color: "#9aa0a3"
+  - name: camper_floor
+    tiles: {top: 531, side: 528, bottom: 528}
+    color: "#c9a77c"
+  - name: camper_window
+    tiles: {all: 34}
+    mode: transparent
+    color: "#cfe8f058"
+    light-opacity: 0
+    roughness: 0.05
+  - name: camper_door
+    mode: cutout
+    tiles: {all: 532}
+    color: "#f2f2f2"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 13, 16, 16, 16]
+  - name: camper_door_open
+    mode: cutout
+    tiles: {all: 532}
+    color: "#f2f2f2"
+    facing: horizontal
+    facing-shift: 8
+    collidable: false
+    boxes:
+      - [0, 0, 0, 3, 16, 16]
+  - name: camper_bed
+    tiles: {top: 533, side: 534, bottom: 534}
+    color: "#3d6aa8"
+    boxes:
+      - [0, 0, 0, 16, 9, 16]
+  - name: camper_cabinet
+    tiles: {front: 534, side: 534, back: 534, top: 534, bottom: 534}
+    color: "#c8a26b"
+    facing: horizontal
+    facing-shift: 8
+  - name: camper_fridge
+    tiles: {front: 535, side: 535, back: 535, top: 535, bottom: 535}
+    color: "#b9bfc4"
+    facing: horizontal
+    facing-shift: 8
+  - name: camper_stove
+    tiles: {top: 536, front: 534, side: 534, back: 534, bottom: 534}
+    color: "#2b2b2b"
+    facing: horizontal
+    facing-shift: 8
+  - name: camper_sink
+    tiles: {top: 537, front: 534, side: 534, back: 534, bottom: 534}
+    color: "#a7b0b6"
+    facing: horizontal
+    facing-shift: 8
+  - name: camper_workbench
+    tiles: {top: 38, front: 534, side: 534, back: 534, bottom: 534}
+    color: "#9c6b3c"
+    facing: horizontal
+    facing-shift: 8
+  - name: camper_panel
+    mode: cutout
+    tiles: {all: 538}
+    color: "#34495e"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 4, 14, 14, 13, 16]
+  - name: camper_generator
+    tiles: {front: 539, side: 539, back: 539, top: 539, bottom: 539}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+  - name: camper_climate
+    mode: cutout
+    tiles: {all: 540}
+    color: "#ecf0f1"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 7, 11, 15, 15, 16]
+  - name: camper_water_tank
+    tiles: {all: 541}
+    color: "#95a5a6"
+  - name: camper_battery
+    tiles: {all: 542}
+    color: "#2c3e50"
+    boxes:
+      - [1, 0, 3, 15, 9, 13]
+  - name: camper_wheel
+    tiles: {all: 543}
+    color: "#1c1c1c"
+    boxes:
+      - [3, 0, 0, 13, 16, 16]
+  - name: camper_hitch
+    tiles: {all: 209}
+    color: "#566573"
+    boxes:
+      - [6, 4, 0, 10, 7, 16]
+  - name: camper_seat
+    tiles: {all: 533}
+    color: "#3d6aa8"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 2, 14, 7, 14]
+      - [2, 7, 13, 14, 16, 15]
+  - name: camper_dash
+    tiles: {top: 538, side: 528, bottom: 528}
+    color: "#2c3e50"
+    boxes:
+      - [0, 0, 0, 16, 10, 16]
+  - name: camper_lamp
+    tiles: {all: 37}
+    color: "#fff1c2"
+    emission: 12
+    boxes:
+      - [5, 14, 5, 11, 16, 11]

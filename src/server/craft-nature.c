@@ -828,6 +828,7 @@ craft_nature_use_block(
 	if (id == self->nature.bed)
 	{
 		s->has_spawn = TRUE;
+		s->spawn_vehicle = 0;
 		s->spawn[0] = x + 0.5;
 		s->spawn[1] = y + 1.0;
 		s->spawn[2] = z + 0.5;

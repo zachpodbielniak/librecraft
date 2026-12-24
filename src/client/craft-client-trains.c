@@ -128,6 +128,90 @@ craft_client_trains_init(
 }
 
 /**
+ * craft_client_trains_set_mods: (skip)
+ * @self: a client joining a server
+ * @stock: (nullable): `a(ss)`: the mods whose cars the server's table has,
+ *   in order, with their fingerprints
+ *
+ * Makes the table of rolling stock the server's (0.81): packets name cars
+ * by their number in it.
+ *
+ * Returns: (transfer full) (nullable): why it cannot be; %NULL when it is
+ */
+gchar *
+craft_client_trains_set_mods(
+	CraftClient *self,
+	GVariant    *stock
+){
+	CraftRollingStockTable *table;
+	TrainArt *art = self->train_models;
+	g_autoptr(GError) error = NULL;
+	gsize n = (stock != NULL) ? g_variant_n_children(stock) : 0;
+	CraftVehicleTable *vehicles;
+	g_autoptr(CraftModHost) own = NULL;
+	gsize i;
+
+	/* the game's own table is there already, unless mods were added to it */
+	if (n == 0 && !self->rolling_stock_modded)
+		return NULL;
+	table = craft_rolling_stock_table_load(NULL, &error);
+	vehicles = craft_vehicle_table_load(NULL, NULL);
+	for (i = 0; table != NULL && i < n; i++)
+	{
+		const gchar *id;
+		const gchar *print;
+		CraftMod *mod;
+		g_autofree gchar *ours = NULL;
+
+		g_variant_get_child(stock, i, "(&s&s)", &id, &print);
+		/* found is enough: a mod switched off here still has its data */
+		/* one's own world has them from where its server found them */
+		if (self->integrated != NULL && own == NULL)
+			own = craft_client_new_server_mods(self);
+		mod = (own != NULL) ? craft_mod_host_find(own, id)
+		      : (self->mods != NULL) ? craft_mod_host_find(self->mods, id) : NULL;
+		if (mod == NULL)
+		{
+			craft_rolling_stock_table_free(table);
+			craft_vehicle_table_free(vehicles);
+			return g_strdup_printf("it has train cars of the mod %s, which is not installed here", id);
+		}
+		ours = craft_mod_dup_fixed_fingerprint(mod);
+		if (g_strcmp0(ours, print) != 0)
+		{
+			craft_rolling_stock_table_free(table);
+			craft_vehicle_table_free(vehicles);
+			return g_strdup_printf("its mod %s has other train cars than yours: get the same version", id);
+		}
+		if (!craft_rolling_stock_table_add_dir(table, craft_mod_get_directory(mod), FALSE, &error) ||
+		    (vehicles != NULL && !craft_vehicle_table_add_rooms(vehicles, craft_mod_get_directory(mod), &error)))
+			g_clear_pointer(&table, craft_rolling_stock_table_free);
+	}
+	if (table == NULL)
+	{
+		craft_vehicle_table_free(vehicles);
+		return g_strdup(error->message);
+	}
+	/* the rooms of those cars are vehicles; nothing of the last world is
+	 * left that points into the old table */
+	if (vehicles != NULL)
+	{
+		craft_vehicle_table_free(self->vehicle_table);
+		self->vehicle_table = vehicles;
+	}
+	/* the models are kept by number: load them again as they are drawn */
+	for (i = 0; art != NULL && i < MAX_KINDS; i++)
+		if (art[i].loaded && IsWindowReady())
+			UnloadModel(art[i].model);
+	if (art != NULL)
+		memset(art, 0, sizeof(TrainArt) * MAX_KINDS);
+	craft_rolling_stock_table_free(self->rolling_stock);
+	self->rolling_stock = table;
+	self->rolling_stock_modded = n > 0;
+	return NULL;
+}
+
+/**
  * craft_client_trains_reset: (skip)
  * @self: a client leaving a world
  */

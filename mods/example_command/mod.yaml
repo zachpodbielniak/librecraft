@@ -5,3 +5,5 @@ version: "1.0"
 side: server
 api: 1
 source: example_command.c
+author: The librecraft project
+description: A chat command and a greeting, in C

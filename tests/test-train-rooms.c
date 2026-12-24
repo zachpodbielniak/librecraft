@@ -1180,6 +1180,53 @@ test_bad_packets(
 	g_assert_cmpuint(cars(w, id), ==, 1);
 }
 
+/* 0.81: a car a mod adds is as livable as the game's own: its room is
+ * there with the systems the mod gave it, keeps what is built in it over a
+ * restart, and nobody carries the car off (it has no item) */
+static void
+test_mod_car(
+	World         *w,
+	gconstpointer  data
+){
+	g_autofree gchar *mods = g_build_filename(g_getenv("CRAFT_TEST_SOURCE_DIR") != NULL ? g_getenv("CRAFT_TEST_SOURCE_DIR") : ".",
+	                                          "mods", NULL);
+	const gchar *paths[] = { mods, NULL };
+	const gchar *off[] = { "example_command", "example_mode_class", NULL };   /* nothing to compile */
+	const CraftVehicleSpec *spec;
+	guint id;
+	guint room = 0;
+	gdouble battery = -1.0;
+	gdouble water = -1.0;
+
+	(void)data;
+	stop(w);
+	craft_config_set_string_list(w->config, "server.mods.paths", paths, NULL);
+	craft_config_set_string_list(w->config, "server.mods.disabled", off, NULL);
+	craft_config_set_boolean(w->config, "server.mods.require_matching_client_mods", FALSE, NULL);
+	start(w);
+	spec = craft_vehicle_table_lookup(w->server->vehicle_table, "example_bunk_car");
+	g_assert_nonnull(spec);
+	g_assert_cmpstr(spec->label, ==, "Bunk car");
+	g_assert_cmpint(spec->car_room, ==, CRAFT_CAR_ROOM_CLOSED);
+	g_assert_true(spec->climate);
+
+	id = line_and_train(w, 60, "example_bunk_car");
+	WAIT_FOR(w, 5, (room = room_of(w, w->bot, id, 0)) != 0);
+	systems(w, room, &battery, &water);
+	g_assert_cmpfloat(battery, >, 0.0);
+	g_assert_cmpfloat(water, ==, spec->water * 0.25);
+	g_assert_cmpuint(cell_at(w, room, 1, 2, 1), ==, BLOCK("camper_bed"));
+	stand(w, id, 0, 2.5, 6.5);
+
+	stop(w);
+	start(w);
+	WAIT_FOR(w, 5, trains(w) == 1);
+	WAIT_FOR(w, 5, (room = room_of(w, w->bot, id, 0)) != 0);
+	g_assert_cmpuint(cell_at(w, room, 1, 2, 1), ==, BLOCK("camper_bed"));
+	/* once: the saved one, not another beside it */
+	g_assert_cmpuint(g_hash_table_size(w->server->car_rooms), ==, 1);
+}
+
 int
 main(
 	int    argc,
@@ -1199,6 +1246,7 @@ main(
 	g_test_add("/train-rooms/owners", World, NULL, setup, test_owners, teardown);
 	g_test_add("/train-rooms/bed-far", World, NULL, setup, test_bed_far, teardown);
 	g_test_add("/train-rooms/doors", World, NULL, setup, test_doors, teardown);
+	g_test_add("/train-rooms/mod-car", World, NULL, setup, test_mod_car, teardown);
 	g_test_add("/train-rooms/bad-packets", World, NULL, setup, test_bad_packets, teardown);
 	return g_test_run();
 }

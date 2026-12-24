@@ -2036,7 +2036,10 @@ town_lots(
 			l.floors = f.floors;
 			l.floor_height = f.fh;
 			l.hash = lots[i].hash;
-			city_at(&f, f.w / 2, 0, &l.door[0], &l.door[1]);
+			if (f.bp->drawn != NULL)
+				city_at(&f, f.bp->drawn->door[0], f.bp->drawn->door[1], &l.door[0], &l.door[1]);
+			else
+				city_at(&f, f.w / 2, 0, &l.door[0], &l.door[1]);
 			town_to_street(ow, cell, l.door[0], l.door[1], &sx, &sz);
 			lot_front(p, &lots[i], &sx, &sz);
 			from_street_near(ow, cell, sx, sz, &l.front[0], &l.front[1]);

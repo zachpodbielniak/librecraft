@@ -393,50 +393,50 @@ read_limits(
 }
 
 /**
- * craft_rolling_stock_table_load:
- * @data_dir: (nullable): where rolling-stock.yaml is (%NULL: the game's
- *   data directory)
+ * craft_rolling_stock_table_add_dir:
+ * @self: a table
+ * @dir: (type filename): the directory rolling-stock.yaml is in
+ * @rules: take the railway's rules from it too (the game's own file)
  * @error: return location for a #GError
  *
- * Reads the railway's rules and every locomotive and car.  A missing file
- * is an empty table (no trains); a malformed one, or a kind without a
- * plain unique name, is an error.  Every number is clamped to a sane
- * range.
+ * Adds a file's locomotives and cars after those there are (a mod's,
+ * 0.81).  A missing file adds nothing; with an error nothing was added.
  *
- * Returns: (transfer full) (nullable): the table
+ * Returns: whether the file was right, or not there
  */
-CraftRollingStockTable *
-craft_rolling_stock_table_load(
-	const gchar  *data_dir,
-	GError      **error
+gboolean
+craft_rolling_stock_table_add_dir(
+	CraftRollingStockTable  *self,
+	const gchar             *dir,
+	gboolean                 rules,
+	GError                 **error
 ){
-	g_autofree gchar *path = g_build_filename(data_dir != NULL ? data_dir : craft_get_data_dir(), "rolling-stock.yaml", NULL);
+	g_autofree gchar *path = g_build_filename(dir, "rolling-stock.yaml", NULL);
 	g_autoptr(YamlParser) parser = yaml_parser_new();
 	g_autoptr(GError) local = NULL;
-	CraftRollingStockTable *self;
 	YamlNode *root;
 	YamlMapping *top;
 	YamlSequence *list;
+	guint before;
 	guint i;
 
-	self = g_new0(CraftRollingStockTable, 1);
-	self->stock = g_ptr_array_new_with_free_func(stock_free);
-	read_limits(NULL, &self->limits);
+	g_return_val_if_fail(self != NULL && dir != NULL, FALSE);
+	before = self->stock->len;
 	if (!g_file_test(path, G_FILE_TEST_EXISTS))
-		return self;
+		return TRUE;
 	if (!yaml_parser_load_from_file(parser, path, &local))
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
-		craft_rolling_stock_table_free(self);
-		return NULL;
+		return FALSE;
 	}
 	root = yaml_parser_get_root(parser);
 	top = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(root) : NULL;
 	if (top == NULL)
-		return self;
-	read_limits(yaml_mapping_get_mapping_member(top, "railway"), &self->limits);
+		return TRUE;
+	if (rules)
+		read_limits(yaml_mapping_get_mapping_member(top, "railway"), &self->limits);
 	list = yaml_mapping_get_sequence_member(top, "stock");
-	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < MAX_STOCK; i++)
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
 	{
 		YamlNode *n = yaml_sequence_get_element(list, i);
 		YamlMapping *m = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
@@ -445,6 +445,12 @@ craft_rolling_stock_table_load(
 
 		if (m == NULL)
 			continue;
+		if (self->stock->len >= MAX_STOCK)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: there are %d kinds of car already, and no room for more", path, MAX_STOCK);
+			g_ptr_array_set_size(self->stock, before);
+			return FALSE;
+		}
 		s = g_new0(CraftRollingStock, 1);
 		s->name = str(m, "name");
 		s->model = str(m, "model");
@@ -455,8 +461,8 @@ craft_rolling_stock_table_load(
 			            "%s: rolling stock %u has no name, a name that is not 1-32 of a-z, 0-9 and _, a name already used, "
 			            "or a model that is not a plain file name", path, i);
 			stock_free(s);
-			craft_rolling_stock_table_free(self);
-			return NULL;
+			g_ptr_array_set_size(self->stock, (gint)before);
+			return FALSE;
 		}
 		s->label = str(m, "label");
 		if (s->label == NULL)
@@ -506,6 +512,36 @@ craft_rolling_stock_table_load(
 		if (s->traction != CRAFT_TRACTION_NONE && s->seats == 0)
 			s->seats = 1;
 		g_ptr_array_add(self->stock, s);
+	}
+	return TRUE;
+}
+
+/**
+ * craft_rolling_stock_table_load:
+ * @data_dir: (nullable): where rolling-stock.yaml is (%NULL: the game's
+ *   data directory)
+ * @error: return location for a #GError
+ *
+ * Reads the railway's rules and every locomotive and car.  A missing file
+ * is an empty table (no trains); a malformed one, or a kind without a
+ * plain unique name, is an error.  Every number is clamped to a sane
+ * range.
+ *
+ * Returns: (transfer full) (nullable): the table
+ */
+CraftRollingStockTable *
+craft_rolling_stock_table_load(
+	const gchar  *data_dir,
+	GError      **error
+){
+	CraftRollingStockTable *self = g_new0(CraftRollingStockTable, 1);
+
+	self->stock = g_ptr_array_new_with_free_func(stock_free);
+	read_limits(NULL, &self->limits);
+	if (!craft_rolling_stock_table_add_dir(self, data_dir != NULL ? data_dir : craft_get_data_dir(), TRUE, error))
+	{
+		craft_rolling_stock_table_free(self);
+		return NULL;
 	}
 	return self;
 }

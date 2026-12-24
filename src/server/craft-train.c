@@ -2429,6 +2429,12 @@ pick_up(
 		craft_rail_tell(s, "It is moving.");
 		return;
 	}
+	/* (0.81) a mod's car is no item: taking it off would lose it */
+	if (item.item == CRAFT_ITEM_NONE && !s->op)
+	{
+		craft_rail_tell(s, "%s cannot be carried: it stays on the rails.", rs->label);
+		return;
+	}
 	/* 0.74: a car one lives in: empty, and with all it was made with */
 	if (rs->room && !craft_car_room_take(self, region, s, car->room))
 		return;
@@ -2875,7 +2881,20 @@ craft_train_load(
 		guint k;
 
 		if (rs == NULL)
+		{
+			/* a mod's car, and the mod is gone (0.81): said by the caller */
+			if (c != NULL)
+			{
+				const gchar *gone = yaml_mapping_get_string_member(c, "kind");
+				gchar *shown = g_strescape(gone != NULL ? gone : "?", NULL);
+
+				if (rail->missing_cars == NULL)
+					rail->missing_cars = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+				k = GPOINTER_TO_UINT(g_hash_table_lookup(rail->missing_cars, shown));
+				g_hash_table_replace(rail->missing_cars, shown, GUINT_TO_POINTER(k + 1));
+			}
 			continue;
+		}
 		memset(&car, 0, sizeof(car));
 		car.kind = (guint16)kind;
 		car.flipped = yes(c, "flipped");

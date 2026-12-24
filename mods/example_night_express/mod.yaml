@@ -1,0 +1,10 @@
+# An example mode on zombie train (0.81; docs/modding/modes.org), with a
+# guide, loot and a contract of its own.  Data only: /mods reload
+# example_night_express takes a change in while the world runs.
+id: example_night_express
+name: Example night express
+version: "1.0"
+side: server
+api: 1
+author: The librecraft project
+description: Zombie train with a diesel, a hard horde and richer stations

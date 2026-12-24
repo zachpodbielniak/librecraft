@@ -1,0 +1,4 @@
+# One more kind of job for traders to offer.
+contracts:
+  - { id: example_express_mail, kind: deliver, label: "Take the night mail to {target}", count: [1, 1], coins: [30, 60], rep: 5,
+      faction: survivors, weight: 2 }

@@ -76,6 +76,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 43 | 0.78.0 | =economy.yaml= also holds the job board (=clock=, =jobs=, =owed=, =storage=, =unknown=) and the places to rent (=plots=): [[file:../gameplay/jobs.org::#internals][Jobs]], [[file:../gameplay/rent.org::#internals][Places to rent]]. Nothing to convert |
 | 44 | 0.79.0 | =ships.yaml=: the next number, each [[file:../gameplay/spaceship.org][ship]] (owner, state, sections, the crossing and its troubles, landers, crew, what is kept or not yet stowed) and =descents:=, who is on the way down with what. Mars and the space between lie along Z where no older world has a chunk. Nothing to convert |
 | 45 | 0.80.0 | =progression.yaml= may hold =first-mars:= (=by=, =time=), who built the first [[file:../gameplay/mars.org::#record][base on Mars]] and when. Nothing to convert |
+| 46 | 0.81.0 | =mods.yaml= (=on=, =off=, =drop_missing_cars=, used once and then taken out): which mods the world uses where it differs from the configuration ([[file:../modding/index.org::#worlds][mods of a world]]); =worldgen/buildings/= and =worldgen/sites/=: the mods' [[file:../modding/buildings.org::#finding][buildings and places]] it was made with. Nothing to convert: an older world was made with none |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

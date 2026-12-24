@@ -227,6 +227,14 @@ craft_rolling_stock_table_load(
 	GError      **error
 );
 
+gboolean
+craft_rolling_stock_table_add_dir(
+	CraftRollingStockTable  *self,
+	const gchar             *dir,
+	gboolean                 rules,
+	GError                 **error
+);
+
 void
 craft_rolling_stock_table_free(
 	CraftRollingStockTable *self

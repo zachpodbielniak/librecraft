@@ -1343,6 +1343,20 @@ upgrade_44_to_45(
 	return TRUE;
 }
 
+/* 45 → 46 (0.81): mods.yaml and worldgen/ are new files, and a world without
+ * them does as it did */
+static gboolean
+upgrade_45_to_46(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1442,4 +1456,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_43_to_44, NULL, NULL);
 	craft_world_upgrader_add_step(self, 44, "the first base on Mars: more in progression.yaml (nothing to convert)",
 	                              upgrade_44_to_45, NULL, NULL);
+	craft_world_upgrader_add_step(self, 45, "a world's own mods: mods.yaml and worldgen/ (nothing to convert)",
+	                              upgrade_45_to_46, NULL, NULL);
 }

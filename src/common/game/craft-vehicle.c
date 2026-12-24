@@ -47,6 +47,7 @@
 #define RAIL_POWER     (8.0)
 #define RAIL_PUSH      (1.5)
 #define EPS            (1e-4)
+#define CAR_FLOOR      (-0.6)    /* a livable train car's room below its deck height */
 #define LANDER_SOFT    (4.0)     /* a lander's legs take this much */
 #define LANDER_LOOK    (48)      /* how far down its guidance sees the ground */
 /* the most a step may take: longer steps are split */
@@ -139,6 +140,68 @@ str(
 	return g_strdup(yaml_node_get_scalar(n));
 }
 
+/* everything of a vehicle but its name, label and mode */
+static void
+fill_spec(
+	CraftVehicleSpec *s,
+	YamlMapping      *m
+){
+	s->fuel = str(m, "fuel");
+	s->fluid = str(m, "fluid");
+	s->tank = (guint)num(m, "tank", 0, 0, 1000000);
+	s->burn = num(m, "burn", 0.0, 0.0, 10000.0);
+	s->max_speed = num(m, "max-speed", 8.0, 0.5, 60.0);
+	s->reverse = num(m, "reverse", 3.0, 0.0, 20.0);
+	s->accel = num(m, "accel", 4.0, 0.1, 40.0);
+	s->brake = num(m, "brake", 8.0, 0.1, 60.0);
+	s->turn = num(m, "turn", 90.0, 0.0, 720.0);
+	s->mass = num(m, "mass", 200.0, 1.0, 100000.0);
+	s->climb = (guint)num(m, "climb", 1, 0, 1);
+	/* trailers (0.33): no engine, no seats; towed by a vehicle with a hitch */
+	s->trailer = flag(m, "trailer");
+	s->seats = s->trailer ? 0 : (guint)num(m, "seats", 1, 1, 2);
+	s->tow = num(m, "tow", 0.0, 0.0, 6.0);
+	s->tongue = s->trailer ? num(m, "tongue", 1.5, 0.3, 6.0) : 0.0;
+	s->idle_burn = num(m, "idle-burn", 0.0, 0.0, 1000.0);
+	s->floodlights = (guint)num(m, "floodlights", 0, 0, 8);
+	s->mast = num(m, "mast", 0.0, 0.0, 12.0);
+	s->cargo = (guint)num(m, "cargo", 0, 0, 27);
+	s->health = num(m, "health", 40.0, 1.0, 1000.0);
+	/* 0.60: campers are wider and taller than anything before them */
+	s->half_width = num(m, "half-width", 0.45, 0.2, 3.0);
+	s->height = num(m, "height", 1.0, 0.3, 5.0);
+	/* 0.60: a camper's interior and its systems */
+	s->grid = str(m, "grid");
+	if (s->grid != NULL && !valid_name(s->grid))
+		g_clear_pointer(&s->grid, g_free);
+	s->battery = num(m, "battery", 0.0, 0.0, 100000.0);
+	s->water = (guint)num(m, "water", 0, 0, 1000000);
+	s->generator = num(m, "generator", 0.0, 0.0, 100.0);
+	s->climate = flag(m, "climate");
+	s->airtight = s->grid != NULL && flag(m, "airtight");
+	s->solar = num(m, "solar", 0.0, 0.0, 100000.0);
+	s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);
+	s->seat_side = num(m, "seat-side", 0.0, 0.0, 3.0);
+	s->lift = num(m, "lift", 4.0, 0.5, 20.0);
+	s->model_over = flag(m, "model-over");
+	s->model_y = num(m, "model-y", 0.0, -10.0, 30.0);
+	s->grid_y = num(m, "grid-y", 0.0, -4.0, 4.0);
+	{
+		g_autofree gchar *room = str(m, "car-room");
+
+		if (s->grid != NULL && room != NULL)
+			s->car_room = (g_strcmp0(room, "open") == 0) ? CRAFT_CAR_ROOM_OPEN : CRAFT_CAR_ROOM_CLOSED;
+	}
+	s->seat_height = num(m, "seat-height", 0.6, 0.0, 4.0);
+	if (s->fuel == NULL || s->fluid == NULL || s->tank == 0)
+	{
+		g_clear_pointer(&s->fuel, g_free);
+		g_clear_pointer(&s->fluid, g_free);
+		s->tank = 0;
+		s->burn = 0.0;
+	}
+}
+
 /**
  * craft_vehicle_table_load:
  * @data_dir: (nullable): the data directory, or %NULL for the default
@@ -208,63 +271,90 @@ craft_vehicle_table_load(
 		          : (g_strcmp0(mode, "rail") == 0) ? CRAFT_VEHICLE_RAIL
 		          : (g_strcmp0(mode, "air") == 0) ? CRAFT_VEHICLE_AIR
 		          : (g_strcmp0(mode, "lander") == 0) ? CRAFT_VEHICLE_LANDER : CRAFT_VEHICLE_LAND;
-		s->fuel = str(m, "fuel");
-		s->fluid = str(m, "fluid");
-		s->tank = (guint)num(m, "tank", 0, 0, 1000000);
-		s->burn = num(m, "burn", 0.0, 0.0, 10000.0);
-		s->max_speed = num(m, "max-speed", 8.0, 0.5, 60.0);
-		s->reverse = num(m, "reverse", 3.0, 0.0, 20.0);
-		s->accel = num(m, "accel", 4.0, 0.1, 40.0);
-		s->brake = num(m, "brake", 8.0, 0.1, 60.0);
-		s->turn = num(m, "turn", 90.0, 0.0, 720.0);
-		s->mass = num(m, "mass", 200.0, 1.0, 100000.0);
-		s->climb = (guint)num(m, "climb", 1, 0, 1);
-		/* trailers (0.33): no engine, no seats; towed by a vehicle with a hitch */
-		s->trailer = flag(m, "trailer");
-		s->seats = s->trailer ? 0 : (guint)num(m, "seats", 1, 1, 2);
-		s->tow = num(m, "tow", 0.0, 0.0, 6.0);
-		s->tongue = s->trailer ? num(m, "tongue", 1.5, 0.3, 6.0) : 0.0;
-		s->idle_burn = num(m, "idle-burn", 0.0, 0.0, 1000.0);
-		s->floodlights = (guint)num(m, "floodlights", 0, 0, 8);
-		s->mast = num(m, "mast", 0.0, 0.0, 12.0);
-		s->cargo = (guint)num(m, "cargo", 0, 0, 27);
-		s->health = num(m, "health", 40.0, 1.0, 1000.0);
-		/* 0.60: campers are wider and taller than anything before them */
-		s->half_width = num(m, "half-width", 0.45, 0.2, 3.0);
-		s->height = num(m, "height", 1.0, 0.3, 5.0);
-		/* 0.60: a camper's interior and its systems */
-		s->grid = str(m, "grid");
-		if (s->grid != NULL && !valid_name(s->grid))
-			g_clear_pointer(&s->grid, g_free);
-		s->battery = num(m, "battery", 0.0, 0.0, 100000.0);
-		s->water = (guint)num(m, "water", 0, 0, 1000000);
-		s->generator = num(m, "generator", 0.0, 0.0, 100.0);
-		s->climate = flag(m, "climate");
-		s->airtight = s->grid != NULL && flag(m, "airtight");
-		s->solar = num(m, "solar", 0.0, 0.0, 100000.0);
-		s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);
-		s->seat_side = num(m, "seat-side", 0.0, 0.0, 3.0);
-		s->lift = num(m, "lift", 4.0, 0.5, 20.0);
-		s->model_over = flag(m, "model-over");
-		s->model_y = num(m, "model-y", 0.0, -10.0, 30.0);
-		s->grid_y = num(m, "grid-y", 0.0, -4.0, 4.0);
-		{
-			g_autofree gchar *room = str(m, "car-room");
-
-			if (s->grid != NULL && room != NULL)
-				s->car_room = (g_strcmp0(room, "open") == 0) ? CRAFT_CAR_ROOM_OPEN : CRAFT_CAR_ROOM_CLOSED;
-		}
-		s->seat_height = num(m, "seat-height", 0.6, 0.0, 4.0);
-		if (s->fuel == NULL || s->fluid == NULL || s->tank == 0)
-		{
-			g_clear_pointer(&s->fuel, g_free);
-			g_clear_pointer(&s->fluid, g_free);
-			s->tank = 0;
-			s->burn = 0.0;
-		}
+		fill_spec(s, m);
 		g_ptr_array_add(self->specs, s);
 	}
 	return self;
+}
+
+/**
+ * craft_vehicle_table_add_rooms:
+ * @self: a table
+ * @dir: (type filename): the directory of a mod
+ * @error: return location for a #GError
+ *
+ * Adds what runs in the train cars of a mod's `car-rooms.yaml` (0.81):
+ * beside its `size:` and `layers:`, each may say `label:`, `open: true` (a
+ * deck, not a closed car), `battery:`, `water:`, `climate:`, `cargo:`,
+ * `generator:` with `fuel:`, `fluid:` and `tank:`, and `solar:`, as
+ * data/vehicles.yaml does for the game's own.  The railway moves them, so
+ * the rest is as every car has it.
+ *
+ * Returns: whether the file was right, or not there; when not, nothing
+ *   was added
+ */
+gboolean
+craft_vehicle_table_add_rooms(
+	CraftVehicleTable  *self,
+	const gchar        *dir,
+	GError            **error
+){
+	g_autofree gchar *path = NULL;
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autoptr(GError) local = NULL;
+	YamlNode *root;
+	YamlMapping *rooms;
+	guint before;
+	guint i;
+
+	g_return_val_if_fail(self != NULL && dir != NULL, FALSE);
+	path = g_build_filename(dir, "car-rooms.yaml", NULL);
+	if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	if (!yaml_parser_load_from_file(parser, path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	rooms = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+	        ? yaml_mapping_get_mapping_member(yaml_node_get_mapping(root), "campers") : NULL;
+	before = self->specs->len;
+	for (i = 0; rooms != NULL && i < yaml_mapping_get_size(rooms) && i < 64; i++)
+	{
+		const gchar *name = yaml_mapping_get_key(rooms, i);
+		YamlMapping *m = yaml_mapping_get_mapping_member(rooms, name);
+		CraftVehicleSpec *s;
+
+		if (m == NULL || name == NULL || !valid_name(name) || craft_vehicle_table_lookup(self, name) != NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY,
+			            "%s: room %u needs a name of its own, 1-32 of a-z, 0-9 and _", path, i + 1);
+			g_ptr_array_set_size(self->specs, (gint)before);
+			return FALSE;
+		}
+		s = g_new0(CraftVehicleSpec, 1);
+		s->name = g_strdup(name);
+		s->label = str(m, "label");
+		if (s->label == NULL)
+			s->label = g_strdup(name);
+		s->mode = CRAFT_VEHICLE_LAND;
+		fill_spec(s, m);
+		/* what makes it a railway car, whatever the file says */
+		g_free(s->grid);
+		s->grid = g_strdup(name);
+		s->car_room = flag(m, "open") ? CRAFT_CAR_ROOM_OPEN : CRAFT_CAR_ROOM_CLOSED;
+		s->trailer = TRUE;
+		s->seats = 0;
+		s->airtight = FALSE;
+		s->grid_y = CAR_FLOOR;
+		s->mass = 20000.0;
+		s->health = 400.0;
+		s->half_width = 2.5;
+		s->height = 4.8;
+		g_ptr_array_add(self->specs, s);
+	}
+	return TRUE;
 }
 
 /**

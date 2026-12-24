@@ -104,6 +104,19 @@ craft_railway_init(
 
 	if (stock == NULL)
 		return FALSE;
+	/* mods' cars after the game's (0.81): the clients do the same, in the
+	 * same order, since a train's cars go out by their numbers */
+	{
+		g_autoptr(GPtrArray) dirs = craft_server_mod_data_dirs(self, "rolling-stock.yaml");
+		guint i;
+
+		for (i = 0; i < dirs->len; i++)
+			if (!craft_rolling_stock_table_add_dir(stock, g_ptr_array_index(dirs, i), FALSE, error))
+			{
+				craft_rolling_stock_table_free(stock);
+				return FALSE;
+			}
+	}
 	rail = g_new0(CraftRailway, 1);
 	g_rec_mutex_init(&rail->lock);
 	rail->stock = stock;
@@ -149,6 +162,7 @@ craft_railway_free(
 	craft_train_sites_clear(rail);
 	g_clear_pointer(&rail->horde, craft_train_horde_free);
 	craft_rolling_stock_table_free(rail->stock);
+	g_clear_pointer(&rail->missing_cars, g_hash_table_unref);
 	g_rec_mutex_clear(&rail->lock);
 	g_free(rail);
 	self->railway = NULL;
@@ -2876,6 +2890,71 @@ small_uint(
 	return v >= 0.0 && v <= (gdouble)max && floor(v) == v;
 }
 
+/* nothing is missing: leave to drop cars (from a backup, or never needed)
+ * must not wait for the day a mod fails to load */
+static void
+take_back_drop(
+	CraftServer *self
+){
+	g_autoptr(CraftWorldMods) wm = craft_world_mods_load(self->world_dir);
+	g_autoptr(GError) error = NULL;
+
+	if (!wm->drop_missing_cars)
+		return;
+	wm->drop_missing_cars = FALSE;
+	if (!craft_world_mods_save(wm, self->world_dir, &error))
+		g_message("librecraft: mods.yaml: %s", error->message);
+	if (self->mod_state != NULL)
+		craft_server_mods_forget_drop(self);
+}
+
+/*
+ * give_up_cars:
+ *
+ * The world has cars that neither the game nor its mods know.  They are
+ * given up only when its mods.yaml says so, only this once, and only with
+ * a copy of the world made first: a mod that fails to load another day
+ * must not cost anyone a train.
+ *
+ * Returns: whether to open the world without them
+ */
+static gboolean
+give_up_cars(
+	CraftServer   *self,
+	CraftRailway  *rail,
+	GError       **error
+){
+	g_autoptr(CraftWorldMods) wm = craft_world_mods_load(self->world_dir);
+	g_autoptr(GString) names = g_string_new(NULL);
+	g_autoptr(GList) keys = g_list_sort(g_hash_table_get_keys(rail->missing_cars), (GCompareFunc)g_strcmp0);
+	g_autofree gchar *copy = NULL;
+	GList *l;
+
+	for (l = keys; l != NULL; l = l->next)
+		g_string_append_printf(names, "%s%u %s", l != keys ? ", " : "",
+		                       GPOINTER_TO_UINT(g_hash_table_lookup(rail->missing_cars, l->data)), (const gchar *)l->data);
+	if (!wm->drop_missing_cars)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD,
+		            "trains in this world have cars that the game and the mods here do not have (%s). Put their mod back, or give "
+		            "all of these cars up, with what is in them, by `drop_missing_cars: true` in the world's mods.yaml", names->str);
+		return FALSE;
+	}
+	copy = craft_world_backup_create(self->world_dir, NULL, "cars", error);
+	if (copy == NULL)
+	{
+		g_prefix_error(error, "cars are only given up with a copy of the world: ");
+		return FALSE;
+	}
+	wm->drop_missing_cars = FALSE;
+	if (!craft_world_mods_save(wm, self->world_dir, error))
+		return FALSE;
+	if (self->mod_state != NULL)
+		craft_server_mods_forget_drop(self);
+	g_message("librecraft: cars given up (mods.yaml): %s. The world as it was is in %s", names->str, copy);
+	return TRUE;
+}
+
 /**
  * craft_railway_load: (skip)
  * @self: the server
@@ -3094,11 +3173,58 @@ craft_railway_load(
 			rail->next_train = MAX(rail->next_train, t->id + 1);
 		}
 	}
+	/* a car no mod here adds would be lost at the next save, with all that
+	 * is in it: stop before that, unless the world is told to go on */
+	if (rail->missing_cars != NULL && !give_up_cars(self, rail, error))
+	{
+		g_rec_mutex_unlock(&rail->lock);
+		return FALSE;
+	}
+	if (rail->missing_cars == NULL)
+		take_back_drop(self);
 	rail->dirty = TRUE;
 	rail->power_dirty = TRUE;
 	rail->signals_dirty = TRUE;
 	g_rec_mutex_unlock(&rail->lock);
 	return TRUE;
+}
+
+/**
+ * craft_railway_dup_car_of: (skip)
+ * @self: the server
+ * @names: a set of cars' names
+ *
+ * Returns: (transfer full) (nullable): one of them that is in a train
+ */
+gchar *
+craft_railway_dup_car_of(
+	CraftServer *self,
+	GHashTable  *names
+){
+	CraftRailway *rail = self->railway;
+	gchar *out = NULL;
+	GHashTableIter iter;
+	gpointer v;
+	guint i;
+
+	if (rail == NULL)
+		return NULL;
+	g_rec_mutex_lock(&rail->lock);
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (out == NULL && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const Train *t = v;
+
+		for (i = 0; out == NULL && i < t->cars->len; i++)
+		{
+			const CraftRollingStock *rs = craft_rolling_stock_table_get(rail->stock, g_array_index(t->cars, TrainCar, i).kind);
+
+			if (rs != NULL && g_hash_table_contains(names, rs->name))
+				out = g_strdup(rs->name);
+		}
+	}
+	g_rec_mutex_unlock(&rail->lock);
+	return out;
 }
 
 /**

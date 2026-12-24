@@ -1970,6 +1970,35 @@ test_real_v44_world_mars(void)
 	rm_rf(root);
 }
 
+/* format 45 (0.80) → 46: a cities world from before mods could add to one:
+ * it is not given any, whatever is installed, and nothing is off in it */
+static void
+test_real_v45_world_mods(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v45m", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *worldgen = g_build_filename(world, "worldgen", NULL);
+	g_autofree gchar *text = NULL;
+	g_autoptr(CraftWorldMods) mods = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 45\nname: \"w\"\nseed: 7\ngenerator: city2\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-24T00:00:00Z\"\nversion: \"0.80.0\"\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_false(g_file_test(worldgen, G_FILE_TEST_EXISTS));
+	mods = craft_world_mods_load(world);
+	g_assert_cmpuint(g_hash_table_size(mods->on) + g_hash_table_size(mods->off), ==, 0);
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2375,9 +2404,43 @@ test_real_v24_world_railways(void)
 	           "  - id: 1\n    owner: \"Ann\"\n    front: 30\n    path:\n      - [1, 1]\n    cars:\n"
 	           "      - kind: \"diesel_locomotive\"\n        fuel: 99999999\n"
 	           "  - id: 2\n    front: 3\n    path:\n      - [9, 1]\n    cars:\n      - kind: \"boxcar\"\n"
-	           "  - id: 3\n    front: 3\n    path:\n      - [1, 1]\n    cars:\n      - kind: \"spaceship\"\n");
+	           "  - id: 3\n    front: 3\n    path:\n      - [1, 1]\n    cars:\n      - kind: \"spaceship\"\n      - kind: \"spaceship\"\n      - kind: \"zeppelin\"\n");
+	/* 0.81: a car no table knows may be a mod's that is missing: the world is
+	 * not opened, so that saving it cannot lose the car, until told to */
+	g_assert_false(open_once(world2, &error));
+	g_assert_nonnull(error);
+	g_assert_nonnull(strstr(error->message, "2 spaceship, 1 zeppelin"));
+	g_assert_nonnull(strstr(error->message, "drop_missing_cars"));
+	g_clear_error(&error);
+	g_assert_true(g_file_get_contents(rail2, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "spaceship"));
+	g_clear_pointer(&text, g_free);
+	write_file(world2, "mods.yaml", "drop_missing_cars: true\n");
 	g_assert_true(open_once(world2, &error));
 	g_assert_no_error(error);
+	/* once: another mod missing another day is asked about again; and the
+	 * world as it was is kept */
+	{
+		g_autoptr(CraftWorldMods) wm = craft_world_mods_load(world2);
+		g_autofree gchar *kept = craft_world_backup_default_dir(world2);
+		g_autoptr(GDir) dir = g_dir_open(kept, 0, NULL);
+		const gchar *name;
+		gboolean found = FALSE;
+
+		g_assert_false(wm->drop_missing_cars);
+		while (dir != NULL && (name = g_dir_read_name(dir)) != NULL)
+			found |= strstr(name, "-cars-") != NULL;
+		g_assert_true(found);
+	}
+	/* leave given when nothing is missing does not wait for later */
+	write_file(world2, "mods.yaml", "drop_missing_cars: true\n");
+	g_assert_true(open_once(world2, &error));
+	g_assert_no_error(error);
+	{
+		g_autoptr(CraftWorldMods) wm = craft_world_mods_load(world2);
+
+		g_assert_false(wm->drop_missing_cars);
+	}
 	g_assert_true(g_file_get_contents(rail2, &text, NULL, NULL));
 	g_assert_nonnull(strstr(text, "  - [1, 1, 1, 2, 0, 0]"));
 	g_assert_null(strstr(text, "  - [2, 1, 1, 77, 0]"));
@@ -2555,6 +2618,7 @@ main(
 	g_test_add_func("/upgrade/real-v41-world-towns", test_real_v41_world_towns);
 	g_test_add_func("/upgrade/real-v42-world-jobs", test_real_v42_world_jobs);
 	g_test_add_func("/upgrade/real-v43-world-ships", test_real_v43_world_ships);
+	g_test_add_func("/upgrade/real-v45-world-mods", test_real_v45_world_mods);
 	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);

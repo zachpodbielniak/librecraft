@@ -37,13 +37,6 @@ craft_mod_init(
 	GError   **error
 ){
 	(void)error;
-	g_signal_connect(craft_mod_get_host(mod), "draw-hud", G_CALLBACK(on_draw_hud), NULL);
+	craft_mod_connect(mod, craft_mod_get_host(mod), "draw-hud", G_CALLBACK(on_draw_hud), NULL);
 	return TRUE;
-}
-
-G_MODULE_EXPORT void
-craft_mod_shutdown(
-	CraftMod *mod
-){
-	g_signal_handlers_disconnect_by_func(craft_mod_get_host(mod), G_CALLBACK(on_draw_hud), NULL);
 }

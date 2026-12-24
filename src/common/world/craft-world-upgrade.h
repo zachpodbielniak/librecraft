@@ -144,8 +144,12 @@ G_BEGIN_DECLS
  *    places along Z, outside every older world: nothing to convert
  * 45. living on Mars (0.80): progression.yaml may hold `first-mars` (by,
  *    time): nothing to convert
+ * 46. a world's own mods (0.81): mods.yaml says which are on or off in it,
+ *    and worldgen/buildings/ and worldgen/sites/ hold the buildings and
+ *    places of the mods it was made with, which its generator reads; no
+ *    older world has any: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (45)
+#define CRAFT_WORLD_FORMAT_VERSION (46)
 
 /**
  * CraftWorldUpgradeContext:

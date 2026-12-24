@@ -126,6 +126,11 @@ worldmap: deps lib $(WORLDMAP)
 loadtest: deps lib $(LOADTEST)
 	$(LOADTEST) $(LOAD_ARGS)
 
+.PHONY: check-mod  ## Check a mod without playing: make check-mod MOD=mods/my_mod
+check-mod: server
+	@test -n "$(MOD)" || { echo "usage: make check-mod MOD=mods/my_mod"; exit 1; }
+	@LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data $(SERVER_BIN) --check-mod "$(MOD)"
+
 .PHONY: editor-module  ## Build the lrgeditor module (librecraft-editor.so)
 editor-module: deps lib $(EDITOR_MOD)
 
@@ -216,12 +221,12 @@ $(EDITOR_MOD): $(EDITOR_OBJECTS) $(CLIENT_LIB_SHARED) $(LIB_SHARED)
 tests: deps lib $(TEST_BINS) $(CLIENT_TEST_BINS)
 	@failed=0; for t in $(TEST_BINS); do \
 		echo "  TEST    $$(basename $$t)"; \
-		LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data CRAFT_TEST_SOURCE_DIR=$(PROJECT_ROOT) LIBRECRAFT_CONFIG=/nonexistent/config.yaml \
+		LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data CRAFT_TEST_SOURCE_DIR=$(PROJECT_ROOT) LIBRECRAFT_CONFIG=/nonexistent/config.yaml XDG_DATA_HOME=$(abspath $(OUTDIR))/tests/data-home \
 			G_DEBUG=fatal-criticals $$t -q || failed=1; \
 	done; \
 	for t in $(CLIENT_TEST_BINS); do \
 		echo "  TEST    $$(basename $$t) (client, private X server)"; \
-		LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data CRAFT_TEST_SOURCE_DIR=$(PROJECT_ROOT) LIBRECRAFT_CONFIG=/nonexistent/config.yaml \
+		LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data CRAFT_TEST_SOURCE_DIR=$(PROJECT_ROOT) LIBRECRAFT_CONFIG=/nonexistent/config.yaml XDG_DATA_HOME=$(abspath $(OUTDIR))/tests/data-home \
 			SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null $(XRUN) $$t -q || failed=1; \
 	done; \
 	if [ $$failed -ne 0 ]; then echo "tests: FAILED"; exit 1; fi; echo "tests: all passed"
@@ -289,7 +294,7 @@ ifeq ($(CLIENT),1)
 endif
 	@echo "install-local: $(LOCAL_BINDIR)/librecraft, $(LOCAL_BINDIR)/librecraft-server, data in $(LOCAL_GAME_DIR)"
 
-.PHONY: install-mods-local  ## Install the example mods to ~/.local/share/librecraft/mods (disabled until enabled)
+.PHONY: install-mods-local  ## Install the example mods to ~/.local/share/librecraft/mods (on; the Mods screen or server.mods.disabled switch them off)
 install-mods-local:
 	@if [ -d mods ]; then cd mods && find . -type f -exec $(INSTALL_FILE) 0644 {} "$(LOCAL_GAME_DIR)/mods/{}" \; ; fi
 	@echo "install-mods-local: example mods are in $(LOCAL_GAME_DIR)/mods"

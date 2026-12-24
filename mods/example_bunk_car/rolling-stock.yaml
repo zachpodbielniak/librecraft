@@ -1,0 +1,13 @@
+# As data/rolling-stock.yaml's `stock:`; the model is one of the game's.
+stock:
+  - name: example_bunk_car
+    label: Bunk car
+    model: passenger_coach.glb
+    length: 12.4
+    width: 5
+    height: 5.4
+    mass: 34
+    max-speed: 28
+    seats: 2
+    paint: "#9fc3a0"
+    room: true

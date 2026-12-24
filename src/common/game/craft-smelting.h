@@ -77,6 +77,12 @@ craft_smelting_table_get_fuel(
 	guint16             item
 );
 
+void
+craft_smelting_table_take(
+	CraftSmeltingTable *self,
+	CraftSmeltingTable *other
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_SMELTING_H */

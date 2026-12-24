@@ -13,6 +13,7 @@
 
 #include "librecraft.h"
 
+#include <glib/gstdio.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -22,6 +23,8 @@ static gboolean opt_pools = FALSE;
 static gboolean opt_find = FALSE;
 static gboolean opt_stops = FALSE;
 static gboolean opt_mars = FALSE;
+static gchar  **opt_mods = NULL;
+static gchar   *opt_world = NULL;
 static gint     opt_size = 384;
 static gint     opt_scale = 16;
 static gint     opt_x = 0;
@@ -36,6 +39,8 @@ static const GOptionEntry entries[] = {
 	{ "mars", 0, 0, G_OPTION_ARG_NONE, &opt_mars, "Map Mars instead, about its own origin", NULL },
 	{ "stops", 0, 0, G_OPTION_ARG_NONE, &opt_stops, "(mainline) List the endless line's stops across the mapped area and exit", NULL },
 	{ "pools", 0, 0, G_OPTION_ARG_NONE, &opt_pools, "List the open oil pools in the mapped area and exit", NULL },
+	{ "mod", 'm', 0, G_OPTION_ARG_FILENAME_ARRAY, &opt_mods, "Map a new world made with this mod (its directory; repeatable), with its buildings and places", "DIR" },
+	{ "world", 'w', 0, G_OPTION_ARG_FILENAME, &opt_world, "Map this saved world: its seed, its kind and its own buildings", "DIR" },
 	{ "size", 'n', 0, G_OPTION_ARG_INT, &opt_size, "Image width and height in pixels (default 384)", "PX" },
 	{ "scale", 'k', 0, G_OPTION_ARG_INT, &opt_scale, "Blocks per pixel (default 16)", "BLOCKS" },
 	{ "x", 'x', 0, G_OPTION_ARG_INT, &opt_x, "Block X at the centre (default 0)", "X" },
@@ -175,6 +180,72 @@ color_of(
 	rgb[2] = (guint8)((h >> 16) & 0xff);
 }
 
+/* removes what collect_extras() wrote below @dir, and @dir */
+static void
+drop_extras(
+	const gchar *dir
+){
+	static const gchar *const subs[] = { "worldgen/buildings", "worldgen/sites", "worldgen", "." };
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(subs); i++)
+	{
+		g_autofree gchar *path = g_build_filename(dir, subs[i], NULL);
+		g_autoptr(GDir) d = (i < 2) ? g_dir_open(path, 0, NULL) : NULL;
+		const gchar *name;
+
+		while (d != NULL && (name = g_dir_read_name(d)) != NULL)
+		{
+			g_autofree gchar *file = g_build_filename(path, name, NULL);
+
+			(void)g_unlink(file);
+		}
+		(void)g_rmdir(i == 3 ? dir : path);
+	}
+}
+
+/* --mod, --world: the generator with what mods add to it.  A new world's
+ * is collected as the server does it, in a directory that goes again */
+static CraftWorldGenerator *
+make_generator(
+	LrgVoxelBlockRegistry  *reg,
+	GError                **error
+){
+	const gchar *kind = opt_kind != NULL ? opt_kind : "overworld3";
+	guint32 seed = craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft");
+	g_autoptr(GPtrArray) mods = g_ptr_array_new_with_free_func(g_object_unref);
+	g_autofree gchar *dir = NULL;
+	CraftWorldGenerator *gen = NULL;
+	guint i;
+
+	if (opt_world != NULL)
+	{
+		g_autofree gchar *path = g_build_filename(opt_world, "level.yaml", NULL);
+		g_autoptr(CraftLevelInfo) info = craft_level_info_load(path, error);
+
+		if (info == NULL)
+			return NULL;
+		return craft_world_generator_new_for_world(reg, info->generator, info->seed, info->min_y, info->max_y, opt_world, error);
+	}
+	if (opt_mods == NULL)
+		return craft_world_generator_new(reg, kind, seed, -256, 511, error);
+	for (i = 0; opt_mods[i] != NULL; i++)
+	{
+		CraftMod *mod = craft_mod_new_from_directory(opt_mods[i], error);
+
+		if (mod == NULL)
+			return NULL;
+		g_ptr_array_add(mods, mod);
+	}
+	dir = g_dir_make_tmp("craft-worldmap-XXXXXX", error);
+	if (dir == NULL)
+		return NULL;
+	if (craft_world_generator_collect_extras(reg, kind, mods, dir, error) >= 0)
+		gen = craft_world_generator_new_for_world(reg, kind, seed, -256, 511, dir, error);
+	drop_extras(dir);
+	return gen;
+}
+
 int
 main(
 	int    argc,
@@ -198,6 +269,7 @@ main(
 	                                 "  craft-worldmap --kind city2 --find --scale 4         # where each building is\n"
 	                                 "  craft-worldmap --kind mainline --size 1024 --scale 16    # the endless line and its stops\n"
 	                                 "  craft-worldmap --kind mainline --stops --size 1024 --scale 64\n"
+	                                 "  craft-worldmap --kind city2 --find --scale 4 --mod mods/example_buildings   # where a mod's are\n"
 	                                 "  craft-worldmap --mars --scale 8 -o mars.ppm    # Mars: plains, dunes, canyons, volcanoes\n\n"
 	                                 "License: AGPL-3.0-or-later (see --license)");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
@@ -220,8 +292,12 @@ main(
 		g_printerr("craft-worldmap: %s\n", error->message);
 		return 1;
 	}
-	gen = craft_world_generator_new(reg, opt_kind != NULL ? opt_kind : "overworld3", craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft"),
-	                                -256, 511, &error);
+	if (opt_world != NULL && (opt_mods != NULL || opt_kind != NULL || opt_seed != NULL))
+	{
+		g_printerr("craft-worldmap: --world knows its own seed, kind and mods\n");
+		return 2;
+	}
+	gen = make_generator(reg, &error);
 	if (gen == NULL)
 	{
 		g_printerr("craft-worldmap: %s\n", error->message);

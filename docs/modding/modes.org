@@ -217,15 +217,18 @@ on_died(
 }
 
 /* in craft_mod_init */
-g_signal_connect(server, "mode-player-died", G_CALLBACK(on_died), NULL);
+craft_mod_connect(mod, server, "mode-player-died", G_CALLBACK(on_died), NULL);
 #+end_src
 
-Disconnect it in =craft_mod_shutdown()=.
+=craft_mod_connect()= (0.81) takes the handler away again when the mod is [[file:reload.org][reloaded]] or stops.
 
 * Testing your mode
 :PROPERTIES:
 :CUSTOM_ID: testing
 :END:
+- =make check-mod MOD=mods/my_mode= resolves every mode of a mod, with what it extends (0.81).
+- =/mods reload ID= takes a changed mode file in: what the running world reads from its mode changes at once; a class in C needs a restart ([[file:reload.org::#code][why]]).
+- =mods/example_night_express= is a larger example: a mode on zombie train with a guide, loot and a contract.
 - =/mode info NAME= shows the resolved settings. The server log names any error with its file and key.
 - In C, =craft_world_mode_table_add_data()= and =craft_world_mode_table_resolve()= check a mode without a server. =tests/test-modes.c= does exactly this, and registers a class (=test-strict=) the way a mod would.
 - =tests/test-mods.c= =/mods/mode-mods= runs both example mods: the compiled class refuses to break a log, the handler speaks on a death, and the data mode gives its kit.

@@ -1,0 +1,35 @@
+# Its inside, as data/car-rooms.yaml's: layers from the bottom up, rows
+# from the front back, 5 wide and as many rows as it is long.
+legend:
+  b: car_wall_boards
+  r: car_roof
+  F: car_floor
+  W: car_glass
+  D: car_door
+  B: camper_bed
+  C: camper_cabinet
+  K: camper_fridge
+  O: camper_stove
+  N: camper_sink
+  P: camper_panel
+  H: camper_climate
+  A: camper_water_tank
+  Y: car_battery_bank
+  L: camper_lamp
+
+campers:
+  example_bunk_car:
+    # what runs in it, as data/vehicles.yaml says it for the game's cars
+    label: Bunk car
+    battery: 9000
+    water: 300000
+    climate: true
+    cargo: 27
+    size: [5, 6, 13]
+    layers:
+      - [".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", ".....", "....."]
+      - ["FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF", "FFFFF"]
+      - ["bbDbb", "bB.Bb", "bB.Bb", "bB.Bb", "bB.Bb", "b...b", "D...D", "b...b", "bC.Cb", "bN.Ob", "bA.Kb", "bY.Pb", "bbDbb"]
+      - ["bbDbb", "b...b", "W...W", "W...W", "b...b", "b...b", "D...D", "b...b", "W...W", "b...b", "b...b", "b..Hb", "bbDbb"]
+      - ["bbbbb", "b...b", "b...b", "b.L.b", "b...b", "b...b", "b...b", "b...b", "b...b", "b.L.b", "b...b", "b...b", "bbbbb"]
+      - ["rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr", "rrrrr"]

@@ -1,0 +1,96 @@
+#+title: Your first mod
+#+description: A log cabin, a recipe and a command of your own, step by step
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T09:00:00-0500
+#+updated: 2026-12-24T09:00:00-0500
+#+version: 0.81.0
+
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Guides]]* > Your first mod
+
+You need the game's source, built (=make=). Everything here also works with the folder the game installs mods to, =~/.local/share/librecraft/mods=.
+
+* A recipe, in a minute
+:PROPERTIES:
+:CUSTOM_ID: recipe
+:END:
+#+begin_src sh
+tools/craft-newmod.sh --author Ada my_recipes
+make check-mod MOD=mods/my_recipes
+#+end_src
+
+=mods/my_recipes/recipes/my_recipes.yaml= says three gravel make a flint. Tell the game where your mods are, once, in =~/.config/librecraft/config.yaml=:
+
+#+begin_src yaml
+server:
+  mods:
+    paths: [/home/ada/librecraft/mods]
+client:
+  mods:
+    paths: [/home/ada/librecraft/mods]
+#+end_src
+
+Start the game. The title menu's *Mods* lists yours, with what it adds. Make a world and look for flint in the recipe book.
+
+[[file:../../images/m74-mods.png]]
+
+Now change =gravel= to =sand= in the file, save it, and type =/mods reload my_recipes= in the chat. The recipe book has the new one at once. Break the file on purpose (=grovel=) and reload again: you are told which file and what is wrong, and the old recipe stays.
+
+* A house
+:PROPERTIES:
+:CUSTOM_ID: house
+:END:
+#+begin_src sh
+tools/craft-newmod.sh --kind building my_house
+make lrgeditor
+#+end_src
+
+You have a hut of five by five already. To draw your own:
+
+1. Make a creative world, build a house, leave the world.
+2. Open the world in lrgeditor (=lrgeditor-librecraft=, [[file:../../editor/index.org][how]]).
+3. In the *Buildings* panel give two corners, the side the door is on, and the file =mods/my_house/buildings/my_house.yaml= with its whole path. Press *Save*.
+4. Read the answer. "No bed" means whoever moves in sleeps on the floor.
+
+[[file:../../images/m74-building-designer.png]]
+
+Houses go into new worlds only. Ask the map where one is, then go there:
+
+#+begin_src sh
+make build/release/craft-worldmap
+build/release/craft-worldmap --kind city2 --seed cabin --scale 4 --mod mods/my_house --find | grep my_house
+#+end_src
+
+Make a world with the seed =cabin= in a city mode (haul-or-nothing, zombie-survival or living-world) and =/tp= there.
+
+[[file:../../images/m74-log-cabin.png]]
+
+* A command
+:PROPERTIES:
+:CUSTOM_ID: command
+:END:
+#+begin_src sh
+tools/craft-newmod.sh --kind code my_command
+#+end_src
+
+This one is C, so the game compiles it when it loads. =/my_command= answers you. Change the text in =my_command.c= and =/mods reload my_command= while you play: it is compiled in the background and swapped in.
+
+[[file:../../images/m74-reload.png]]
+
+* Giving it to others
+:PROPERTIES:
+:CUSTOM_ID: sharing
+:END:
+#+begin_src sh
+tar -C mods -caf my_house.tar.zst my_house
+#+end_src
+
+They install the file from the Mods screen. A mod of data is safe to pass around. For one with C, they are told that it is a program, and they have to trust you.
+
+* Where next
+:PROPERTIES:
+:CUSTOM_ID: next
+:END:
+- [[file:../../modding/index.org][Everything a mod can add]], with an example of each.
+- [[file:../../modding/buildings.org::#sites][A hidden siding with a car of your own]] on the endless line.
+- [[file:../../modding/modes.org][A world mode]].

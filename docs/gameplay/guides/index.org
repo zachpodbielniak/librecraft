@@ -23,4 +23,5 @@ The reference pages say what everything does. These guides walk you through play
 - [[file:renting-and-hiring.org][Renting and hiring]] (0.78): a first job, earning, letting a shop, running one, moving out.
 - [[file:living-in-a-town.org][Living in a town]] (0.77): the first morning, coins, friends, freeing a street, a house of your own.
 - [[file:zombie-survival.org][Your first night in zombie-survival]] (0.58): water, food and a weapon in the first hour, a barricaded building before dark, the first horde, infection, the survivors.
+- [[file:first-mod.org][Your first mod]] (0.81): a recipe, a house drawn in lrgeditor and a command, tried without a restart.
 - [[file:city.org][Finding things in a city]] (0.56): how towns are laid out, which buildings hold food, medicine, guns and tools, and the roads, farms and railways between them.

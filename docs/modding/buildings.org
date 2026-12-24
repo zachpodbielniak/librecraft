@@ -1,0 +1,169 @@
+#+title: Buildings, places and train cars
+#+description: Drawing a building in lrgeditor or by hand, places along the endless line with hidden cars, train cars with rooms
+#+authors: Zach Podbielniak
+#+categories: librecraft docs modding
+#+created: 2026-12-24T09:00:00-0500
+#+updated: 2026-12-24T09:00:00-0500
+#+version: 0.81.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Modding]]* > Buildings, places and train cars
+
+* A drawn building
+:PROPERTIES:
+:CUSTOM_ID: drawn
+:END:
+=buildings/NAME.yaml= in a mod is a building, block by block. This is the whole of the kiosk in =mods/example_buildings=:
+
+#+begin_src yaml
+name: example_corner_kiosk
+like: store
+zones: [commercial, downtown, crossroads]
+weight: 6
+size: [7, 5, 6]
+floors: 1
+floor_height: 5
+door: [1, 0]
+legend:
+  "s": concrete
+  "b": bricks
+  "g": glass
+  "r": corrugated_metal
+  "D": { block: door, face: street }
+  "C": { block: checkout_counter, face: street, loot: convenience }
+  "S": { block: snack_shelf, face: street, loot: convenience }
+  "F": { block: fridge, face: street, loot: convenience }
+layers:
+  - ["sssssss", "sssssss", "sssssss", "sssssss", "sssssss", "sssssss"]
+  - ["bDbbbbb", "b.....b", "b..CC.b", "b.....b", "bSSSFFb", "bbbbbbb"]
+  - ["bDbgggb", "b.....b", "g.....g", "b.....b", "bSSS..b", "bbbbbbb"]
+  - ["bbbbbbb", "b.....b", "b.....b", "b.....b", "b.....b", "bbbbbbb"]
+  - ["rrrrrrr", "rrrrrrr", "rrrrrrr", "rrrrrrr", "rrrrrrr", "rrrrrrr"]
+#+end_src
+
+| Key | Values |
+|-----+--------|
+| =like= | what it is, for the people who live and work there: house, apartment, store, gun_shop, office, warehouse, gas_station, police, hospital, restaurant, garage, barn, church, strip_mall, car_park |
+| =zones= | where it may stand: downtown, commercial, suburb, industrial, village, crossroads, farm, compound |
+| =weight= | how often, against the others there: 0 to 1000 |
+| =size= | along the street, up, back from it: 5 to 48 along and back, 3 to 64 up |
+| =door= | from the left, back from the street |
+| =floors=, =floor_height= | optional: how many, and how high each is |
+| =face= | street, back, left, right: where the block looks, seen from the street |
+| =loot= | a table of =data/loot.yaml=: house, kitchen, bedroom, grocery, convenience, pharmacy, gun_shop, hardware, police, hospital, office, warehouse, gas_station, garage, restaurant, farm, military, rail_parts and others |
+| =state= | 0 to 255, for a block whose state is something else |
+
+- A dot is air: whatever stood there goes. A *space* leaves what is there, for a porch or a yard.
+- The game turns the building to its street, so draw it once, seen from the street.
+- *Beds* are homes: the town's people who live there sleep in them. *Checkout counters and office desks* are work: somebody stands behind each. A container with =loot= is filled when it is first opened.
+- A building may instead have a =layout:= like those of =data/worldgen/city.yaml= (walls of this, floors of that), and the game furnishes it.
+
+[[file:../images/m74-log-cabin.png]]
+
+* Drawing one in lrgeditor
+:PROPERTIES:
+:CUSTOM_ID: editor
+:END:
+Build the house in a world with the game or the editor, then take it out as a file. The *Buildings* panel does it (View > Panels; [[file:../editor/index.org][opening a world]]):
+
+[[file:../images/m74-building-designer.png]]
+
+1. *From* and *To* are two corners. The lowest layer of the box is the floor slab. *Front* is the side the street is on.
+2. *Mark loot*: with From at a chest or shelf, gives it the table in *Loot*. Save uses that table for every container that has none.
+3. *Save* writes the file (=~/= works) and checks it. The answer below lists what would make it a poor building: no way in, a hole in the floor, no bed in a house, nobody's work in a shop, nothing to find, nowhere to stand.
+4. *Place at From* puts a file into the world, to look at it or go on with it. Saved again with the same front it is the same file.
+
+The same from a terminal:
+
+#+begin_src sh
+lrgeditorctl call craft.building.export '{"file":"/home/ada/mods/my_house/buildings/my_house.yaml","min":[10,64,10],"max":[18,70,20],"front":"south","like":"house","zones":["village"],"loot":"house"}'
+lrgeditorctl call craft.building.check  '{"file":"/home/ada/mods/my_house/buildings/my_house.yaml"}'
+lrgeditorctl call craft.building.place  '{"file":"/home/ada/mods/my_house/buildings/my_house.yaml","min":[40,64,10],"front":"west"}'
+lrgeditorctl call craft.building.loot   '{"at":[14,65,16],"table":"bedroom"}'
+#+end_src
+
+* Seeing it in a world
+:PROPERTIES:
+:CUSTOM_ID: finding
+:END:
+Buildings go into *new* worlds of the kinds =city=, =city2= and =mainline=. Finding one by walking takes a while; the map tool looks for you:
+
+#+begin_src sh
+make build/release/craft-worldmap
+build/release/craft-worldmap --kind city2 --seed librecraft --scale 4 --mod mods/example_buildings --find | grep example_
+build/release/craft-worldmap --world ~/.local/share/librecraft/saves/world --output map.ppm    # a world with its own buildings
+#+end_src
+
+A world holds a copy of the buildings and places it was made with, in =worldgen/buildings/= and =worldgen/sites/=. Its land never changes afterwards, with or without the mod. Two mods' buildings of one name: the first is taken, the other left out with a message. When a later version of the game has a building of that name itself, the world keeps its own and still opens.
+
+* Places along the endless line
+:PROPERTIES:
+:CUSTOM_ID: sites
+:END:
+=sites/NAME.yaml= is one entry of the =sites:= of =data/worldgen/mainline.yaml=, with every key described in [[file:../world/mainline.org][the endless line]]: tracks that join the line, stock standing on them, what is built, locks and clues. =hidden: true= makes it one of the [[file:../gameplay/train-sites.org][hidden car sites]]. This one is overgrown, with ten blocks of its track gone:
+
+#+begin_src yaml
+name: example_sawmill
+label: Old Sawmill
+weight: 0.8
+zones: [0, 6]                 # from the first zone to the seventh
+hidden: true
+area: [-90, -8, 100, 50]
+tracks:
+  - { from: -64, to: 84, at: 12, join: west, gap: [22, 32] }
+stock:
+  - { x: 66, at: 12, kinds: [example_bunk_car] }
+#+end_src
+
+[[file:../images/m74-sawmill.png]]
+
+A new site changes which stops a new line gets and where. A world that is there is not touched.
+
+* Train cars
+:PROPERTIES:
+:CUSTOM_ID: cars
+:END:
+=rolling-stock.yaml= adds cars, as =data/rolling-stock.yaml= does. The mod's side must be =both=, because clients draw them.
+
+#+begin_src yaml
+stock:
+  - name: example_bunk_car
+    label: Bunk car
+    model: passenger_coach.glb      # one of the game's
+    length: 12.4
+    width: 5
+    height: 5.4
+    mass: 34
+    max-speed: 28
+    seats: 2
+    paint: "#9fc3a0"
+    room: true                      # one lives in it
+#+end_src
+
+A car with =room: true= has a room of the same name in =car-rooms.yaml=. It is made of blocks: players walk in, build and dig in it ([[file:../gameplay/train-cars.org][cars you live in]]).
+
+#+begin_src yaml
+legend: { "#": siding, "b": camper_bed }     # and so on
+campers:
+  example_bunk_car:
+    label: Bunk car
+    battery: 9000                   # watt-hours; starts half full
+    water: 300000                   # millilitres; starts a quarter full
+    climate: true                   # a heater and cooler
+    cargo: 27                       # slots, 27 at most
+    size: [5, 6, 13]                # across, up, along
+    layers: []                      # as in data/car-rooms.yaml
+#+end_src
+
+| Key | Default | Means |
+|-----+---------+-------|
+| =label= | its name | what players read |
+| =open= | false | a deck in the open, not a closed car |
+| =battery=, =water= | 0 | how much it holds; without them the lamp and the sink do nothing |
+| =climate= | false | keeps you at 20 °C while the battery lasts |
+| =cargo= | 0 | the slots of its store |
+| =generator=, with =fuel=, =fluid= and =tank= | 0 | as in =data/vehicles.yaml= |
+| =solar= | 0 | watts at noon |
+
+[[file:../images/m74-bunk-car.png]]
+
+There is no item for a mod's car: put it at a site, in a mode's =train.start=, or make one with =/train spawn example_bunk_car=. It cannot be picked up either.

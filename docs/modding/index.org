@@ -1,12 +1,28 @@
 #+title: Modding
-#+description: Client, server and shared mods: manifest, sides, the C API, data mods
+#+description: What a mod is, everything one can add, installing, checking, the C API
 #+authors: Zach Podbielniak
 #+categories: librecraft docs modding
-#+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T14:30:00-0500
-#+version: 0.8.0
+#+created: 2026-12-24T09:00:00-0500
+#+updated: 2026-12-24T09:00:00-0500
+#+version: 0.81.0
 
-Mods are C, compiled when the game loads them by crispy (gcc), or data only. A mod runs inside the game with the game's privileges: installing one is like installing a program, and the server never sends code to players. [[file:../images/m6-mods.png]]
+*[[file:../index.org][Docs]]* > Modding
+
+A mod is a directory. It may hold data (YAML) that the server joins to the game's own, C code that the game compiles when it loads the mod, or both. New here? [[file:../gameplay/guides/first-mod.org][Your first mod]] walks through one in ten minutes.
+
+- [[file:reload.org][Switching and reloading mods]]: =/mods=, what takes effect at once and what waits for a restart.
+- [[file:buildings.org][Buildings, places and train cars]]: drawing a house in lrgeditor, hiding a car along the endless line.
+- [[file:modes.org][Making world modes]].
+
+[[file:../images/m74-mods.png]]
+
+* A warning about code
+:PROPERTIES:
+:CUSTOM_ID: warning
+:END:
+A mod with a =source:= is a *program*. It runs with your rights: it can read your files and use the network. Install one only from somebody you trust, as you would any program. A mod of data alone cannot do that. The Mods screen and =--install-mod= say which of the two a mod is before anything of it is compiled.
+
+The game has no catalogue to download from, on purpose: nothing here could tell a good stranger's program from a bad one. A server never sends code to players.
 
 * A mod
 :PROPERTIES:
@@ -15,15 +31,96 @@ Mods are C, compiled when the game loads them by crispy (gcc), or data only. A m
 A directory with a =mod.yaml=:
 
 #+begin_src yaml
-id: example_command      # [a-z0-9_], 1 to 64 long, unique
+id: example_command         # [a-z0-9_], 1 to 64 long, unique
 name: Example command
 version: "1.0"
-side: server             # client | server | both
-api: 1                   # the mod API it needs (this build offers 1)
+side: server                # client | server | both
+api: 1                      # the mod API it needs (this build offers 1)
+author: Ada                 # optional
+description: What it does   # optional, one line
 source: example_command.c   # optional: a .c file inside the mod
 #+end_src
 
-and, optionally, data the server merges into the game's: =recipes/*.yaml= (same format as =data/recipes=) and =smelting.yaml= (same as =data/smelting.yaml=). A mod without =source= is a data mod. A mod may also add [[file:modes.org][world modes]] (0.54), files in its =modes/=. Five examples live in =mods/= (=make install-mods-local= copies them): =example_command= (server: =/hello=, =/mods=, a greeting), =example_hud= (client: a clock on the HUD), =example_recipes= (server data: gravel into flint), =example_mode= (server data: the world mode =hard-winter=) and =example_mode_class= (server code: the world mode =tree-friendly= and its class). See [[file:modes.org][Making world modes]].
+* What a mod can add
+:PROPERTIES:
+:CUSTOM_ID: contents
+:END:
+| File | Adds | Format | A change takes effect |
+|------+------+--------+-----------------------|
+| =recipes/*.yaml= | crafting and machine recipes | =data/recipes/= | at =/mods reload= |
+| =smelting.yaml= | furnace recipes and fuels | =data/smelting.yaml= | at =/mods reload= |
+| =loot.yaml= | things to find in containers | =data/loot.yaml= | at =/mods reload= |
+| =quests.yaml= | contracts | =data/quests.yaml= | at =/mods reload= |
+| =jobs.yaml= | what townspeople ask for on job boards | =data/jobs.yaml= | at =/mods reload= |
+| =modes/NAME.yaml= | [[file:modes.org][world modes]] | =data/modes/= | at =/mods reload= |
+| =guides/NAME.yaml= | the in-game guide of a mode | =data/guides/= | at =/mods reload= |
+| =source:= in =mod.yaml= | anything, in C | [[#api][the C API]] | at =/mods reload= |
+| =factions.yaml= | kinds of people (names: a-z, 0-9 and =_=, and none that a mob has) | =data/factions.yaml= | when the server starts |
+| =loadouts.yaml= | what they carry | =data/loadouts.yaml= | when the server starts |
+| =rolling-stock.yaml= | [[file:buildings.org::#cars][train cars]] | =data/rolling-stock.yaml= | when the server starts |
+| =car-rooms.yaml= | the rooms in them | =data/car-rooms.yaml= | when the server starts |
+| =buildings/NAME.yaml= | [[file:buildings.org][buildings]] of towns and cities | drawn, or as =data/worldgen/city.yaml='s | in worlds made afterwards |
+| =sites/NAME.yaml= | [[file:buildings.org::#sites][places along the endless line]], with hidden cars and their locks | =data/worldgen/mainline.yaml='s =sites:= | in worlds made afterwards |
+
+The mods in =mods/= are examples, and the tests load every one:
+
+| Mod | Shows |
+|-----+-------|
+| =example_recipes= | a recipe: gravel into flint |
+| =example_command= | C on a server: =/hello= and a greeting |
+| =example_hud= | C on a client: a clock on the HUD |
+| =example_mode= | a mode from data, =hard-winter= |
+| =example_mode_class= | a mode with rules of its own in C, =tree-friendly= |
+| =example_night_express= | a mode on zombie train with its guide, loot and a contract |
+| =example_buildings= | a kiosk for cities and a log cabin for villages, both drawn |
+| =example_bunk_car= | a train car one lives in, and the sawmill it is hidden in |
+
+* Starting and checking one
+:PROPERTIES:
+:CUSTOM_ID: newmod
+:END:
+#+begin_src sh
+tools/craft-newmod.sh --kind building my_house     # data, code, hud, mode or building
+make check-mod MOD=mods/my_house
+#+end_src
+
+=check-mod= (=librecraft-server --check-mod DIR=) reads a mod as a server would and says what is wrong, with the file and the place in it. It compiles the code but does not run it. It exits with 1 when something is wrong.
+
+To try mods while you write them, name their parent directory in =server.mods.paths= (and =client.mods.paths=), or copy the examples with =make install-mods-local=.
+
+* Installing
+:PROPERTIES:
+:CUSTOM_ID: install
+:END:
+From the title menu: Mods > Install, then a folder or an archive (=.zip=, =.tar.gz=, =.tar.zst=, whatever libarchive reads). From a terminal, also on a server:
+
+#+begin_src sh
+librecraft --install-mod ~/Downloads/some_mod.tar.gz
+librecraft-server --install-mod ~/Downloads/some_mod.tar.gz    # --yes does not ask
+#+end_src
+
+[[file:../images/m74-install.png]]
+
+- You see what it is, who wrote it and what it adds, and for code the warning above, before you say yes. Nothing is compiled or run until then.
+- It goes to =~/.local/share/librecraft/mods/ID=. One of the same id is replaced, after asking.
+- From an archive come only plain files and folders, only below the mod's own folder: no links, no devices, no =..=, no permissions. At most 4,096 files and 64 MiB.
+- When the mods directory holds the same mod under another folder's name, nothing is installed until you move that folder away: the game would take whichever comes first.
+- A running server finds it at its next start.
+
+* Which mods a world uses
+:PROPERTIES:
+:CUSTOM_ID: worlds
+:END:
+=server.mods.disabled= and =client.mods.disabled= switch a mod off for every world (the Mods screen writes them). A world may differ: Worlds > Edit > Mods, or =/mods on|off ID= in it. That is kept in the world's =mods.yaml=.
+
+[[file:../images/m74-world-mods.png]]
+
+A world with trains keeps the names of their cars. When a car is from a mod that is missing, the world *does not open*, and says which cars and how many: opening it would lose them and what is in them. Either:
+
+- put the mod back, or
+- give *all* the cars it named up, with what is in them, by =drop_missing_cars: true= in =mods.yaml=. The game makes a copy of the world first (=…-cars-DATE.tar.zst= in the world's [[file:../architecture/save-format.org::#upgrades][backup directory]]) and does not open it when it cannot. The line is used once and then taken out, so another mod missing another day is asked about again.
+
+For the same reason a mod stays on while a train in the world has one of its cars, or while the world runs in one of its modes: =/mods off= and the World Mods screen say which.
 
 * Sides
 :PROPERTIES:
@@ -31,22 +128,23 @@ and, optionally, data the server merges into the game's: =recipes/*.yaml= (same 
 :END:
 | Side | Loaded by | Use |
 |------+-----------+-----|
-| =server= | dedicated and integrated servers | commands, rules, recipes; players need nothing |
+| =server= | dedicated and integrated servers | commands, rules, data; players need nothing |
 | =client= | clients | HUD and rendering |
-| =both= | both | content both must agree on; a joining client must have the same version |
+| =both= | both | what both must agree on, such as train cars; a joining client must have the same version |
 
 Single-player loads the client side in the client and the server side in its integrated server, so a =both= mod is initialised twice in one process, once per side (=craft_mod_get_running_side()= tells which).
 
-The server lists its =both= mods (id and version) in WELCOME. When =server.mods.require_matching_client_mods= is on (the default) a client whose =both= mods differ refuses to join, naming what is missing or different.
+The server lists its =both= mods (id and version) in WELCOME. When =server.mods.require_matching_client_mods= is on (the default) a client whose =both= mods differ refuses to join, naming what is missing or different. The mods whose train cars a world has are listed too (=mod-stock=, id and fingerprint): a client without exactly those cars never joins, whatever the setting, because trains name their cars by number.
 
 * Loading
 :PROPERTIES:
 :CUSTOM_ID: loading
 :END:
-- Where: =server.mods.paths= and =client.mods.paths= (lists of directories holding mod directories; =~/= is home); the first path wins when two hold the same id. =server.mods.disabled= / =client.mods.disabled= list ids to skip; =*.mods.enabled= turns mods off altogether.
-- Compiling: the source is compiled with the flags the game was built with (our headers, libregnum's, raylib's, the dependencies'; =craft-mod-flags.h=) into =$XDG_CACHE_HOME/librecraft/mods/<id>-<hash>.so=; the hash covers the source, the flags and the game's version, so an unchanged mod is not recompiled. A failed compile is logged with gcc's messages and the mod is skipped.
-- Running: the object is opened with =g_module_open()= (local symbols, so mods do not clash), kept resident (a handler a mod forgot to remove never points at unloaded code), and its =craft_mod_init= is called. Broken manifests, unknown sides, a newer =api=, or a =source= outside the mod are skipped with a warning.
-- Stopping: =craft_mod_shutdown=, if exported, runs when the server stops or the client closes, last loaded first.
+- Where: =server.mods.paths= and =client.mods.paths= (=~/= is home), then =~/.local/share/librecraft/mods=. The first wins when two hold the same id. A single-player world also finds mods that only =server.mods.paths= has, as long as their client side is no code. =*.mods.enabled= turns mods off altogether.
+- Compiling: with the flags the game was built with (our headers, libregnum's, raylib's, the dependencies'; =craft-mod-flags.h=) into =$XDG_CACHE_HOME/librecraft/mods/ID-HASH.so=. The hash covers every =.c=, =.h= and =.inc= file of the mod (up to 8 folders deep), the flags and the game's version, so an unchanged mod is not compiled again. This needs gcc and the development packages of [[file:../getting-started/index.org][building the game]].
+- Running: the object is opened with =g_module_open()= (local symbols, so mods do not clash) and kept resident, and its =craft_mod_init= is called.
+- A mod that does not load is left out and the others go on. The Mods screen, =/mods= (for operators) and the log say why.
+- Stopping: =craft_mod_shutdown=, if exported, last loaded first.
 
 * The C API
 :PROPERTIES:
@@ -63,17 +161,22 @@ G_MODULE_EXPORT void     craft_mod_shutdown (CraftMod *mod);                /* o
 | Call | Gives |
 |------+-------|
 | =craft_mod_get_host(mod)= | the =CraftServer= (server side) or =CraftClient= (client side) |
+| =craft_mod_connect(mod, instance, signal, func, data)= | a signal handler that goes with the mod. *Use this, not =g_signal_connect()=*: a handler connected otherwise goes on after a reload, beside the new one |
 | =craft_mod_get_id=, =_get_version=, =_get_name=, =_get_directory=, =_get_side=, =_get_running_side= | the manifest and where it runs |
-| =craft_server_add_command(server, name, help, func, data, destroy)= | a chat command; =func= gets the player's name (=NULL= for the console) and the words after the command, and returns the reply. It runs on the global tick, with no region ticking. Built-in commands win over added ones of the same name; =/help= lists added ones |
+| =craft_server_add_command(server, name, help, func, data, destroy)= | a chat command; =func= gets the player's name (=NULL= for the console) and the words after the command, and returns the reply. It runs on the global tick, with no region ticking. Built-in commands win over added ones of the same name; =/help= lists added ones. Call it in =craft_mod_init=: a command added later belongs to nobody and stays after the mod is reloaded or switched off |
 | =craft_server_broadcast(server, text)= | a chat line to everyone (from the global tick: commands and the signals below) |
-| =craft_server_get_mods(server)= | the server's mods |
+| =craft_server_get_mods(server)= | the server's running mods |
 | =CraftServer::player-joined=, =::player-left=, =::stopped= | signals, on the global tick |
 | =CraftClient::draw-hud= (width, height, scale) | emitted on the main thread after the game's HUD: draw with raylib |
 
-Everything else in =librecraft.h= is there too (registries, inventories, block entities, entities); a mod that touches region state must do it from a region's tick, as the game's own code does (see [[file:../architecture/threading.org][threading]]).
+Everything else in =librecraft.h= is there too (registries, inventories, block entities, entities). A mod that touches region state must do it from a region's tick, as the game's own code does (see [[file:../architecture/threading.org][threading]]).
 
-* Next
+* Not there yet
 :PROPERTIES:
-:CUSTOM_ID: next
+:CUSTOM_ID: limits
 :END:
-Cancellable hooks for block breaking and placing, mod-defined blocks and items (they need registry palettes in saves first; see [[file:../development/upstream.org][upstream]]), mod block entities and entities through registries, and a mod list screen.
+- *New blocks and items.* Saves number them; mods would need a table of names in every world first.
+- *New vehicles* for the road, water or air: a vehicle is placed from an item. Train cars have none: they are found at a [[file:buildings.org::#sites][site]], given by a mode's =train.start=, or made by an operator (=/train spawn=).
+- *New models, sounds and textures.* A mod's train car uses one of the game's models.
+- Hooks that can stop a block being broken or placed, outside [[file:modes.org][a mode's class]].
+- Reloading a client's mods while playing: they change when the client starts.

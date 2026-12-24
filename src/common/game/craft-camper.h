@@ -58,6 +58,13 @@ typedef enum
 
 typedef struct _CraftCamperTable CraftCamperTable;
 
+gboolean
+craft_camper_table_add_dir(
+	CraftCamperTable  *self,
+	const gchar       *dir,
+	GError           **error
+);
+
 CraftCamperTable *
 craft_camper_table_load(
 	const gchar            *data_dir,

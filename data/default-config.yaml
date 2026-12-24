@@ -458,7 +458,7 @@ client:
     # true or false. Default: true. Needs a restart.
     enabled: true
 
-    # Extra directories searched for mods, after ~/.local/share/librecraft/mods and the installed mods directory.
+    # More directories searched for mods, before ~/.local/share/librecraft/mods, where the Mods screen installs them.
     # A list of strings. Default: empty.
     # paths:
       # - "~/.local/share/librecraft/mods"
@@ -1159,7 +1159,7 @@ server:
     # true or false. Default: true. Needs a restart.
     enabled: true
 
-    # Directories searched for mods, after `mods` in the working directory and the installed mods directory.
+    # More directories searched for mods, before ~/.local/share/librecraft/mods. A dedicated server's own could be `mods`.
     # A list of strings. Default: empty.
     # paths:
       # - "mods"

@@ -147,6 +147,34 @@ craft_world_generator_pool(
 	gint                    *radius
 );
 
+CraftWorldGenerator *
+craft_world_generator_new_for_world(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *kind,
+	guint32                 seed,
+	gint                    min_y,
+	gint                    max_y,
+	const gchar            *world_dir,
+	GError                **error
+);
+
+gint
+craft_world_generator_collect_extras(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *kind,
+	GPtrArray              *mods,
+	const gchar            *world_dir,
+	GError                **error
+);
+
+gboolean
+craft_world_generator_check_extra(
+	LrgVoxelBlockRegistry  *registry,
+	GPtrArray              *buildings,
+	GPtrArray              *sites,
+	GError                **error
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_WORLD_GENERATOR_H */

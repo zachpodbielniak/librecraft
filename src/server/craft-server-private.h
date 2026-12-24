@@ -835,6 +835,7 @@ struct _CraftServer
 	CraftVehicleGround     *vehicle_ground; /* (owned) what vehicles make of each block */
 	GPtrArray              *parked;         /* (owned) vehicles of unloaded areas; global tick */
 	CraftModHost           *mods;          /* (owned) (nullable) */
+	struct _CraftServerMods *mod_state;    /* (owned) (nullable) craft-mods-server.c */
 	GHashTable             *commands;      /* name → ModCommand (owned); global tick only */
 	CraftComputerLimits     computer_limits;   /* its strings point at the two below */
 	gint64                  computer_region_budget_us; /* server.computers.region_budget_ms */
@@ -1420,7 +1421,55 @@ struct _CraftModeContext
 	CraftSession    *session;   /* (nullable) the player, for player hooks */
 	const gchar     *cause;     /* (nullable) player_died: what killed them */
 };
-void         craft_server_modes_load         (CraftServer       *self);
+/* craft-mods-server.c (0.81) */
+typedef struct _CraftServerMods CraftServerMods;
+gboolean     craft_server_mods_discover      (CraftServer       *self,
+                                              GError           **error);
+gboolean     craft_server_mods_start         (CraftServer       *self,
+                                              GError           **error);
+gboolean     craft_server_mods_make_world    (CraftServer       *self,
+                                              GError           **error);
+GPtrArray   *craft_server_mod_data_dirs      (CraftServer       *self,
+                                              const gchar       *file);
+GVariant    *craft_server_mods_describe_stock(CraftServer       *self);
+void         craft_server_mods_tick          (CraftServer       *self);
+void         craft_server_mods_command       (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              gint               argc,
+                                              gchar            **argv);
+void         craft_server_mods_free          (CraftServer       *self);
+void         craft_server_mods_forget_drop   (CraftServer       *self);
+gchar       *craft_railway_dup_car_of        (CraftServer       *self,
+                                              GHashTable        *names);
+gboolean     craft_mob_kind_is_taken         (const gchar       *kind,
+                                              CraftMobFactory    factory);
+void         craft_server_drop_mod_commands  (CraftServer       *self,
+                                              const gchar       *id);
+GHashTable  *craft_nature_loot_new           (void);
+gboolean     craft_nature_loot_add           (CraftServer       *self,
+                                              GHashTable        *loot,
+                                              const gchar       *path,
+                                              GError           **error);
+GPtrArray   *craft_quests_templates_new      (void);
+gboolean     craft_quests_templates_add      (CraftServer       *self,
+                                              GPtrArray         *list,
+                                              const gchar       *path,
+                                              gboolean           strict,
+                                              GError           **error);
+void         craft_quests_set_templates      (CraftServer       *self,
+                                              GPtrArray         *list);
+GArray      *craft_jobs_goods_new            (void);
+gboolean     craft_jobs_goods_add            (CraftServer       *self,
+                                              GArray            *list,
+                                              const gchar       *path,
+                                              gboolean           strict,
+                                              GError           **error);
+void         craft_jobs_set_goods            (CraftServer       *self,
+                                              GArray            *list);
+void         craft_people_check_files        (CraftServer       *self,
+                                              const gchar       *dir,
+                                              GPtrArray         *problems);
 gboolean     craft_server_mode_start         (CraftServer       *self,
                                               gboolean           fresh,
                                               GError           **error);

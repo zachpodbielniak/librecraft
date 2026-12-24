@@ -168,7 +168,7 @@ They are drawn in order, and the later wins.  Each may have =when= (a lock's kin
 | =ground= | x0 z0 x1 z1 | the top block of an area |
 | =fill= | x0 y0 z0 x1 y1 z1 | a box of =block= (=air= digs) |
 | =room= | x0 y0 z0 x1 y1 z1 | walls of =block=, a =floor=, a =roof= |
-| =building= | x0 z0 x1 z1 | the city building called =name=, furnished |
+| =building= | x0 z0 x1 z1 | the city building called =name=, furnished; the lot must be 2 blocks bigger than its smallest size each way |
 | =scatter= | x0 y z0 x1 z1 | single blocks on the ground, by =chance= |
 | =put= | x y z | one block, or a row |
 | =door= | x y z | a door, two high |

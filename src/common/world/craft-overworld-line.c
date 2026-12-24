@@ -258,7 +258,7 @@ block_member(
 	*out = (name != NULL) ? lrg_voxel_block_registry_lookup(city->registry, name) : LRG_VOXEL_AIR;
 	if (*out != LRG_VOXEL_AIR)
 		return TRUE;
-	g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: no block called %s", site, (name != NULL) ? name : "(none)");
+	g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: no block called %s", site, (name != NULL) ? name : "(none)");
 	return FALSE;
 }
 
@@ -276,7 +276,7 @@ load_op(
 
 	if (site->n_ops >= MAX_OPS)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: more than %d drawing steps", site->name, MAX_OPS);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: more than %d drawing steps", site->name, MAX_OPS);
 		return FALSE;
 	}
 	op = &site->ops[site->n_ops];
@@ -286,7 +286,7 @@ load_op(
 			break;
 	if (i == OP_N || !numbers(m, op_names[i], op->a, op_numbers[i]))
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: step %u is not one of the drawing steps with its numbers",
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: step %u is not one of the drawing steps with its numbers",
 		            site->name, site->n_ops + 1);
 		return FALSE;
 	}
@@ -330,7 +330,7 @@ load_op(
 				op->when = (gint)i;
 		if (op->when < 0)
 		{
-			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: it has no lock called %s", site->name, (text != NULL) ? text : "(none)");
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: it has no lock called %s", site->name, (text != NULL) ? text : "(none)");
 			return FALSE;
 		}
 	}
@@ -360,7 +360,7 @@ load_op(
 		op->loot = city_loot_index(text);
 		if (op->loot == 0)
 		{
-			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: no loot table called %s", site->name, (text != NULL) ? text : "(none)");
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: no loot table called %s", site->name, (text != NULL) ? text : "(none)");
 			return FALSE;
 		}
 	}
@@ -368,13 +368,33 @@ load_op(
 	{
 		text = yaml_mapping_has_member(m, "name") ? yaml_mapping_get_string_member(m, "name") : NULL;
 		op->blueprint = -1;
-		for (i = 0; i < city->n_bp; i++)
+		for (i = 0; i < (city->n_own > 0 ? city->n_own : city->n_bp); i++)
 			if (g_strcmp0(city->bp[i].name, text) == 0)
 				op->blueprint = (gint)i;
 		if (op->blueprint < 0)
 		{
-			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: no building called %s", site->name, (text != NULL) ? text : "(none)");
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: no building called %s", site->name, (text != NULL) ? text : "(none)");
 			return FALSE;
+		}
+		/* nobody picks one that fits, as on a city's lots: it must, with a
+		 * block to spare on each side */
+		{
+			const CityBlueprint *bp = &city->bp[op->blueprint];
+			gint along = (op->fx != 0) ? op->a[3] - op->a[1] + 1 : op->a[2] - op->a[0] + 1;
+			gint back = (op->fx != 0) ? op->a[2] - op->a[0] + 1 : op->a[3] - op->a[1] + 1;
+
+			if (along < bp->min_w + 2 || back < bp->min_d + 2)
+			{
+				/* a world that is there opens all the same, without it */
+				if (city->from_world)
+				{
+					g_message("librecraft: site %s: %s does not fit there any more: left out", site->name, text);
+					return TRUE;
+				}
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: the building %s needs %d blocks along its front and %d back, not %d and %d",
+				            site->name, text, bp->min_w + 2, bp->min_d + 2, along, back);
+				return FALSE;
+			}
 		}
 	}
 	site->n_ops++;
@@ -406,7 +426,7 @@ load_track(
 	    /* what blocks it is on its straight part, clear of the line */
 	    (t->blocked && (t->gap[0] > t->gap[1] || (t->west && t->gap[0] < t->from + lead) || (t->east && t->gap[1] > t->to - lead))))
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: track %u does not fit (it joins at a multiple of %d, needs %d blocks to come over, and may only be blocked past them)",
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: track %u does not fit (it joins at a multiple of %d, needs %d blocks to come over, and may only be blocked past them)",
 		            site->name, site->n_tracks + 1, PIECE, lead);
 		return FALSE;
 	}
@@ -429,7 +449,9 @@ load_site(
 
 	s->name = g_strdup((name != NULL) ? name : "site");
 	line->n_sites++;
-	s->label = g_strdup(yaml_mapping_has_member(m, "label") ? yaml_mapping_get_string_member(m, "label") : s->name);
+	s->label = g_strdup(yaml_mapping_has_member(m, "label") ? yaml_mapping_get_string_member(m, "label") : NULL);
+	if (s->label == NULL)
+		s->label = g_strdup(s->name);
 	s->weight = (gfloat)double_or(m, "weight", 1.0, 0.0, 1000.0);
 	s->zone[1] = MAX_ZONES;
 	numbers(m, "zones", s->zone, 2);
@@ -441,7 +463,7 @@ load_site(
 	if (!numbers(m, "area", s->area, 4) || s->area[0] >= s->area[2] || s->area[1] >= s->area[3] ||
 	    s->area[0] < -SITE_REACH || s->area[2] > SITE_REACH || s->area[1] < -24 || s->area[3] > 110)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: `area` must be [x0, z0, x1, z1] within %d blocks along the line and -24 to 110 beside it",
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: `area` must be [x0, z0, x1, z1] within %d blocks along the line and -24 to 110 beside it",
 		            s->name, SITE_REACH);
 		return FALSE;
 	}
@@ -450,7 +472,7 @@ load_site(
 		if (yaml_sequence_get_mapping_element(seq, i) == NULL || !load_track(yaml_sequence_get_mapping_element(seq, i), s, error))
 		{
 			if (error != NULL && *error == NULL)
-				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: a track is not a mapping", s->name);
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: a track is not a mapping", s->name);
 			return FALSE;
 		}
 	seq = yaml_mapping_has_member(m, "stock") ? yaml_mapping_get_sequence_member(m, "stock") : NULL;
@@ -483,7 +505,7 @@ load_site(
 				s->locks[s->n_locks++] = g_strdup(yaml_sequence_get_string_element(names, i));
 		if (s->n_locks == 0 || !numbers(l, "door", s->door, 6))
 		{
-			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: a lock needs its kinds and its door's six numbers", s->name);
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: a lock needs its kinds and its door's six numbers", s->name);
 			return FALSE;
 		}
 		order(&s->door[0], &s->door[3]);
@@ -506,12 +528,92 @@ load_site(
 
 			if (q == NULL)
 			{
-				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: step %u is not a mapping", s->name, i + 1);
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "site %s: step %u is not a mapping", s->name, i + 1);
 				return FALSE;
 			}
 			if (!load_op(city, q, s, k == 1, error))
 				return FALSE;
 		}
+	}
+	return TRUE;
+}
+
+static void
+site_clear(
+	LineSite *s
+){
+	guint k;
+	guint n;
+
+	g_free(s->name);
+	g_free(s->label);
+	for (k = 0; k < s->n_locks; k++)
+		g_free(s->locks[k]);
+	for (k = 0; k < s->n_stock; k++)
+		for (n = 0; n < s->stock[k].n_kinds; n++)
+			g_free(s->stock[k].kinds[n]);
+	memset(s, 0, sizeof *s);
+}
+
+/*
+ * craft_overworld_line_add_file:
+ * @city: a recipe with its line
+ * @path: one place along the line, as a `sites:` entry of
+ *   data/worldgen/mainline.yaml
+ * @error: return location for a #GError
+ *
+ * Adds a mod's place (0.81).  Before the recipe makes anything.
+ *
+ * Returns: whether it was added
+ */
+gboolean
+craft_overworld_line_add_file(
+	OwCity       *city,
+	const gchar  *path,
+	GError      **error
+){
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	OwLine *line = city->line;
+	YamlNode *root;
+	YamlMapping *m;
+	LineSite *s;
+	guint i;
+
+	if (line->n_sites >= MAX_SITES)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s: there are %d places along the line already", path, MAX_SITES);
+		return FALSE;
+	}
+	if (!yaml_parser_load_from_file(parser, path, error))
+	{
+		g_prefix_error(error, "%s: ", path);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	m = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(root) : NULL;
+	if (m == NULL || !yaml_mapping_has_member(m, "name"))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s: not a place with a name", path);
+		return FALSE;
+	}
+	s = &line->sites[line->n_sites];
+	if (!load_site(city, line, m, error))
+	{
+		g_prefix_error(error, "%s: ", path);
+		site_clear(s);
+		line->n_sites--;
+		return FALSE;
+	}
+	for (i = 0; i + 1 < line->n_sites; i++)
+		if (strcmp(line->sites[i].name, s->name) == 0)
+			break;
+	if ((i + 1 < line->n_sites && !city->from_world) || s->station)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, s->station ? "%s: %s: the settlements' station is the game's own"
+		                                                              : "%s: there is a place called %s already", path, s->name);
+		site_clear(s);
+		line->n_sites--;
+		return FALSE;
 	}
 	return TRUE;
 }
@@ -525,21 +627,7 @@ craft_overworld_line_free(
 	if (line == NULL)
 		return;
 	for (i = 0; i < line->n_sites; i++)
-	{
-		guint k;
-
-		g_free(line->sites[i].name);
-		g_free(line->sites[i].label);
-		for (k = 0; k < line->sites[i].n_locks; k++)
-			g_free(line->sites[i].locks[k]);
-		for (k = 0; k < line->sites[i].n_stock; k++)
-		{
-			guint n;
-
-			for (n = 0; n < line->sites[i].stock[k].n_kinds; n++)
-				g_free(line->sites[i].stock[k].kinds[n]);
-		}
-	}
+		site_clear(&line->sites[i]);
 	g_free(line);
 }
 

@@ -1617,6 +1617,93 @@ craft_jobs_load(
 }
 
 /**
+ * craft_jobs_goods_new: (skip)
+ *
+ * Returns: (transfer full): an empty list for craft_jobs_goods_add()
+ */
+GArray *
+craft_jobs_goods_new(void)
+{
+	return g_array_new(FALSE, FALSE, sizeof(Good));
+}
+
+/**
+ * craft_jobs_goods_add: (skip)
+ * @self: the server
+ * @list: goods
+ * @path: a jobs file, the game's or a mod's
+ * @strict: goods that are wrong are an error (a mod's), not left out
+ * @error: return location for a #GError
+ *
+ * Adds what a file says townspeople ask for.  With an error nothing was.
+ *
+ * Returns: whether the file was right
+ */
+gboolean
+craft_jobs_goods_add(
+	CraftServer  *self,
+	GArray       *list,
+	const gchar  *path,
+	gboolean      strict,
+	GError      **error
+){
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	YamlNode *root;
+	YamlSequence *goods;
+	guint before = list->len;
+	guint i;
+
+	if (!yaml_parser_load_from_file(parser, path, error))
+	{
+		g_prefix_error(error, "%s: ", path);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	goods = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+	        ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "goods") : NULL;
+	for (i = 0; goods != NULL && i < yaml_sequence_get_length(goods) && list->len < 1024; i++)
+	{
+		YamlMapping *m = yaml_sequence_get_mapping_element(goods, i);
+		const gchar *name = (m != NULL) ? get_text(m, "item") : NULL;
+		Good g;
+
+		g.item = (name != NULL) ? craft_item_registry_lookup(self->items, name) : CRAFT_ITEM_NONE;
+		g.count = (m != NULL) ? (guint)get_number(m, "count", 0, 2304) : 0;
+		g.price = (m != NULL) ? get_number(m, "price", 0, 1000000) : 0;
+		if (g.item != CRAFT_ITEM_NONE && g.count != 0 && g.price != 0)
+			g_array_append_val(list, g);
+		else if (strict)
+		{
+			g_array_set_size(list, before);
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: goods %u (%s): an item, a count and a price", path, i + 1,
+			            name != NULL ? name : "?");
+			return FALSE;
+		}
+		else
+			g_message("librecraft: jobs.yaml: goods %u (%s) left out", i + 1, name != NULL ? name : "?");
+	}
+	return TRUE;
+}
+
+/**
+ * craft_jobs_set_goods: (skip)
+ * @self: the server
+ * @list: (transfer full): what townspeople ask for from now on
+ */
+void
+craft_jobs_set_goods(
+	CraftServer *self,
+	GArray      *list
+){
+	CraftJobs *b = self->jobs;
+
+	g_mutex_lock(&b->lock);
+	g_array_unref(b->goods);
+	b->goods = list;
+	g_mutex_unlock(&b->lock);
+}
+
+/**
  * craft_jobs_init: (skip)
  * @self: the server (its items loaded)
  *
@@ -1628,40 +1715,18 @@ craft_jobs_init(
 ){
 	CraftJobs *b = g_new0(CraftJobs, 1);
 	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "jobs.yaml", NULL);
-	g_autoptr(YamlParser) parser = yaml_parser_new();
 	g_autoptr(GError) error = NULL;
-	YamlNode *root = NULL;
-	YamlSequence *goods = NULL;
-	guint i;
 
 	g_mutex_init(&b->lock);
 	b->jobs = g_ptr_array_new_with_free_func(job_free);
 	b->owed = g_ptr_array_new_with_free_func(owed_free);
 	b->storage = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_array_unref);
-	b->goods = g_array_new(FALSE, FALSE, sizeof(Good));
+	b->goods = craft_jobs_goods_new();
 	b->unknown = g_ptr_array_new_with_free_func(g_free);
 	b->next_id = 1;
 	self->jobs = b;
-	if (yaml_parser_load_from_file(parser, path, &error))
-		root = yaml_parser_get_root(parser);
-	else
-		g_message("librecraft: %s: %s", path, error->message);
-	if (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
-		goods = yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "goods");
-	for (i = 0; goods != NULL && i < yaml_sequence_get_length(goods); i++)
-	{
-		YamlMapping *m = yaml_sequence_get_mapping_element(goods, i);
-		const gchar *name = (m != NULL) ? get_text(m, "item") : NULL;
-		Good g;
-
-		g.item = (name != NULL) ? craft_item_registry_lookup(self->items, name) : CRAFT_ITEM_NONE;
-		g.count = (m != NULL) ? (guint)get_number(m, "count", 0, 2304) : 0;
-		g.price = (m != NULL) ? get_number(m, "price", 0, 1000000) : 0;
-		if (g.item == CRAFT_ITEM_NONE || g.count == 0 || g.price == 0)
-			g_message("librecraft: jobs.yaml: goods %u (%s) left out", i + 1, name != NULL ? name : "?");
-		else
-			g_array_append_val(b->goods, g);
-	}
+	if (!craft_jobs_goods_add(self, b->goods, path, FALSE, &error))
+		g_message("librecraft: %s", error->message);
 }
 
 /**

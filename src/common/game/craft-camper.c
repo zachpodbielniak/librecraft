@@ -20,7 +20,7 @@
 #include <yaml-glib.h>
 
 #define MAX_EDGE     (LRG_VOXEL_GRID_MAX_EDGE)
-#define MAX_LAYOUTS  (32)
+#define MAX_LAYOUTS  (64)
 #define FACING_SHIFT (8)
 
 typedef struct
@@ -265,6 +265,49 @@ load_file(
 		if (l == NULL)
 			return FALSE;
 		g_ptr_array_add(self->layouts, l);
+	}
+	return TRUE;
+}
+
+/**
+ * craft_camper_table_add_dir: (skip)
+ * @self: a table
+ * @dir: the directory car-rooms.yaml is in (a mod's, 0.81)
+ * @error: return location for a #GError
+ *
+ * Adds a file's car rooms.  A name there already, or any other mistake,
+ * is an error, and nothing was added.
+ *
+ * Returns: whether the file was right, or not there
+ */
+gboolean
+craft_camper_table_add_dir(
+	CraftCamperTable  *self,
+	const gchar       *dir,
+	GError           **error
+){
+	guint before;
+	guint i;
+
+	g_return_val_if_fail(self != NULL && dir != NULL, FALSE);
+	before = self->layouts->len;
+	if (!load_file(self, dir, "car-rooms.yaml", error))
+	{
+		g_ptr_array_set_size(self->layouts, (gint)before);
+		return FALSE;
+	}
+	for (i = before; i < self->layouts->len; i++)
+	{
+		const gchar *name = ((Layout *)g_ptr_array_index(self->layouts, i))->name;
+		guint k;
+
+		for (k = 0; k < i; k++)
+			if (g_strcmp0(((Layout *)g_ptr_array_index(self->layouts, k))->name, name) == 0)
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s/car-rooms.yaml: there is a room called %s already", dir, name);
+				g_ptr_array_set_size(self->layouts, (gint)before);
+				return FALSE;
+			}
 	}
 	return TRUE;
 }

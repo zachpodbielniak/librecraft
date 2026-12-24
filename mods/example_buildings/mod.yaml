@@ -1,0 +1,9 @@
+# Example buildings (0.81; docs/modding/buildings.org): data only.  New
+# worlds with cities get them; worlds that are there never change.
+id: example_buildings
+name: Example buildings
+version: "1.0"
+side: server
+api: 1
+author: The librecraft project
+description: A corner kiosk, and a log cabin for villages and farms

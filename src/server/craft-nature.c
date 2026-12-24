@@ -88,13 +88,144 @@ loot_table_free(
 	g_free(t);
 }
 
+/* one table of a loot file; %NULL with @error when it names no such item */
+static LootTable *
+read_table(
+	CraftServer  *self,
+	YamlMapping  *m,
+	const gchar  *path,
+	const gchar  *name_of_table,
+	GError      **error
+){
+	YamlSequence *rolls = (m != NULL && yaml_mapping_has_member(m, "rolls")) ? yaml_mapping_get_sequence_member(m, "rolls") : NULL;
+	YamlSequence *entries = (m != NULL) ? yaml_mapping_get_sequence_member(m, "entries") : NULL;
+	LootTable *t = g_new0(LootTable, 1);
+	guint k;
+
+	t->entries = g_array_new(FALSE, FALSE, sizeof(LootEntry));
+	/* Fix: CWE-190 — negative rolls wrapped to ~4 billion iterations (a hang when a chest opens) */
+	t->rolls_min = (rolls != NULL && yaml_sequence_get_length(rolls) == 2)
+	               ? (guint)CLAMP(yaml_sequence_get_int_element(rolls, 0), 0, MAX_LOOT_ROLLS) : 2;
+	t->rolls_max = (rolls != NULL && yaml_sequence_get_length(rolls) == 2)
+	               ? (guint)CLAMP(yaml_sequence_get_int_element(rolls, 1), 0, MAX_LOOT_ROLLS) : 4;
+	t->rolls_max = MAX(t->rolls_max, t->rolls_min);
+	for (k = 0; entries != NULL && k < yaml_sequence_get_length(entries) && k < MAX_LOOT_ENTRIES; k++)
+	{
+		YamlMapping *e = yaml_sequence_get_mapping_element(entries, k);
+		LootEntry le;
+		const gchar *name = (e != NULL) ? yaml_mapping_get_string_member(e, "item") : NULL;
+
+		le.item = (name != NULL) ? craft_item_registry_lookup(self->items, name) : CRAFT_ITEM_NONE;
+		if (le.item == CRAFT_ITEM_NONE)
+		{
+			loot_table_free(t);
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s: unknown item \"%s\"", path,
+			            name_of_table, name != NULL ? name : "");
+			return NULL;
+		}
+		le.weight = yaml_mapping_has_member(e, "weight") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "weight"), 1, MAX_LOOT_WEIGHT) : 1;
+		le.min = yaml_mapping_has_member(e, "min") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "min"), 1, G_MAXUINT16) : 1;
+		le.max = yaml_mapping_has_member(e, "max") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "max"), (gint64)le.min, G_MAXUINT16) : le.min;
+		t->total += le.weight;
+		g_array_append_val(t->entries, le);
+	}
+	return t;
+}
+
+/**
+ * craft_nature_loot_new: (skip)
+ *
+ * Returns: (transfer full): no loot at all, for craft_nature_loot_add()
+ */
+GHashTable *
+craft_nature_loot_new(void)
+{
+	return g_hash_table_new_full(g_str_hash, g_str_equal, g_free, loot_table_free);
+}
+
+/**
+ * craft_nature_loot_add: (skip)
+ * @self: the server
+ * @loot: tables
+ * @path: a loot file, the game's or a mod's
+ * @error: return location for a #GError
+ *
+ * Adds a file's tables.  One there already gets the new entries beside
+ * its own; `replace: true` in it throws the old ones out.  Nothing is
+ * added from a file with a mistake in it.
+ *
+ * Returns: whether the file was right
+ */
+gboolean
+craft_nature_loot_add(
+	CraftServer  *self,
+	GHashTable   *loot,
+	const gchar  *path,
+	GError      **error
+){
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autoptr(GHashTable) fresh = craft_nature_loot_new();
+	g_autoptr(GHashTable) replace = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	g_autoptr(GError) local = NULL;
+	YamlNode *root;
+	YamlMapping *tables;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint i;
+
+	if (!yaml_parser_load_from_file(parser, path, &local))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	tables = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+	         ? yaml_mapping_get_mapping_member(yaml_node_get_mapping(root), "tables") : NULL;
+	/* 1. read them all */
+	for (i = 0; tables != NULL && i < yaml_mapping_get_size(tables); i++)
+	{
+		YamlNode *tn = yaml_mapping_get_value(tables, i);
+		/* Fix: CWE-476 — a table that is not a mapping must not reach the getters */
+		YamlMapping *m = (tn != NULL && yaml_node_get_node_type(tn) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(tn) : NULL;
+		const gchar *name = yaml_mapping_get_key(tables, i);
+		LootTable *t = read_table(self, m, path, name, error);
+
+		if (t == NULL)
+			return FALSE;
+		g_hash_table_replace(fresh, g_strdup(name), t);
+		if (m != NULL && yaml_mapping_has_member(m, "replace") && yaml_mapping_get_boolean_member(m, "replace"))
+			g_hash_table_add(replace, g_strdup(name));
+	}
+	/* 2. then put them in */
+	g_hash_table_iter_init(&iter, fresh);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		LootTable *have = g_hash_table_lookup(loot, k);
+		LootTable *t = v;
+
+		if (have != NULL && !g_hash_table_contains(replace, k))
+		{
+			/* more to choose from; how many are drawn stays as it was */
+			if (have->entries->len + t->entries->len <= MAX_LOOT_ENTRIES)
+			{
+				g_array_append_vals(have->entries, t->entries->data, t->entries->len);
+				have->total += t->total;
+			}
+			continue;
+		}
+		g_hash_table_iter_steal(&iter);
+		g_hash_table_replace(loot, k, t);
+	}
+	return TRUE;
+}
+
 /**
  * craft_nature_init: (skip)
  * @self: the server
  * @error: return location for a #GError
  *
- * Loads data/loot.yaml (a missing file is no loot) and looks up the
- * blocks this file needs.
+ * Loads data/loot.yaml (a missing file is no loot).
  *
  * Returns: %FALSE when the loot file is broken
  */
@@ -104,64 +235,9 @@ craft_nature_init(
 	GError      **error
 ){
 	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "loot.yaml", NULL);
-	g_autoptr(YamlParser) parser = NULL;
-	g_autoptr(GError) local = NULL;
-	YamlNode *root;
-	YamlMapping *tables;
-	guint i;
 
-	self->loot = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, loot_table_free);
-	if (!g_file_test(path, G_FILE_TEST_EXISTS))
-		return TRUE;
-	parser = yaml_parser_new();
-	if (!yaml_parser_load_from_file(parser, path, &local))
-	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s", path, local->message);
-		return FALSE;
-	}
-	root = yaml_parser_get_root(parser);
-	tables = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
-	         ? yaml_mapping_get_mapping_member(yaml_node_get_mapping(root), "tables") : NULL;
-	for (i = 0; tables != NULL && i < yaml_mapping_get_size(tables); i++)
-	{
-		YamlNode *tn = yaml_mapping_get_value(tables, i);
-		/* Fix: CWE-476 — a table that is not a mapping must not reach the getters */
-		YamlMapping *m = (tn != NULL && yaml_node_get_node_type(tn) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(tn) : NULL;
-		YamlSequence *rolls = (m != NULL && yaml_mapping_has_member(m, "rolls")) ? yaml_mapping_get_sequence_member(m, "rolls") : NULL;
-		YamlSequence *entries = (m != NULL) ? yaml_mapping_get_sequence_member(m, "entries") : NULL;
-		LootTable *t = g_new0(LootTable, 1);
-		guint k;
-
-		t->entries = g_array_new(FALSE, FALSE, sizeof(LootEntry));
-		/* Fix: CWE-190 — negative rolls wrapped to ~4 billion iterations (a hang when a chest opens) */
-		t->rolls_min = (rolls != NULL && yaml_sequence_get_length(rolls) == 2)
-		               ? (guint)CLAMP(yaml_sequence_get_int_element(rolls, 0), 0, MAX_LOOT_ROLLS) : 2;
-		t->rolls_max = (rolls != NULL && yaml_sequence_get_length(rolls) == 2)
-		               ? (guint)CLAMP(yaml_sequence_get_int_element(rolls, 1), 0, MAX_LOOT_ROLLS) : 4;
-		t->rolls_max = MAX(t->rolls_max, t->rolls_min);
-		for (k = 0; entries != NULL && k < yaml_sequence_get_length(entries) && k < MAX_LOOT_ENTRIES; k++)
-		{
-			YamlMapping *e = yaml_sequence_get_mapping_element(entries, k);
-			LootEntry le;
-			const gchar *name = (e != NULL) ? yaml_mapping_get_string_member(e, "item") : NULL;
-
-			le.item = craft_item_registry_lookup(self->items, name);
-			if (le.item == CRAFT_ITEM_NONE)
-			{
-				loot_table_free(t);
-				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s: unknown item \"%s\"", path,
-				            yaml_mapping_get_key(tables, i), name != NULL ? name : "");
-				return FALSE;
-			}
-			le.weight = yaml_mapping_has_member(e, "weight") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "weight"), 1, MAX_LOOT_WEIGHT) : 1;
-			le.min = yaml_mapping_has_member(e, "min") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "min"), 1, G_MAXUINT16) : 1;
-			le.max = yaml_mapping_has_member(e, "max") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "max"), (gint64)le.min, G_MAXUINT16) : le.min;
-			t->total += le.weight;
-			g_array_append_val(t->entries, le);
-		}
-		g_hash_table_insert(self->loot, g_strdup(yaml_mapping_get_key(tables, i)), t);
-	}
-	return TRUE;
+	self->loot = craft_nature_loot_new();
+	return !g_file_test(path, G_FILE_TEST_EXISTS) || craft_nature_loot_add(self, self->loot, path, error);
 }
 
 /* fills random slots of @inv from a loot table, @rich times as many as it says */

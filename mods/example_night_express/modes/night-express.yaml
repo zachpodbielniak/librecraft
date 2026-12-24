@@ -1,0 +1,11 @@
+# Night express: zombie train, faster on both sides.
+extends: zombie-train
+label: Night express
+description: A diesel and a living car, and a horde that hardly rests. Stations are worth the stop.
+intro: "Night express: she is fast and thirsty. Be gone before they come."
+guide: night-express
+
+train:
+  pursuit: hard
+  start: [diesel_locomotive, living_car]
+  start_fuel: 0.6

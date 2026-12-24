@@ -31,7 +31,7 @@
 #include <string.h>
 
 #define OFFERS        (3)
-#define MAX_TEMPLATES (64)
+#define MAX_TEMPLATES (128)
 #define DAY_TICKS     (24000)
 #define MAX_TAKEN     (1024)   /* jobs taken today a player file may hold */
 #define KEY_CHARS     "0123456789- _abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -136,6 +136,150 @@ str(
 	return (v != NULL && *v != '\0') ? g_strndup(v, 120) : NULL;
 }
 
+/* one contract of a file; %NULL when it is not complete */
+static Template *
+read_template(
+	CraftServer *self,
+	YamlMapping *m
+){
+	g_autofree gchar *kind = str(m, "kind");
+	Template *t = g_new0(Template, 1);
+	YamlSequence *it;
+	guint k;
+
+	t->id = str(m, "id");
+	t->label = str(m, "label");
+	t->faction = str(m, "faction");
+	t->needs = str(m, "needs");
+	t->target = str(m, "target");
+	t->kind = (g_strcmp0(kind, "fetch") == 0) ? CRAFT_CONTRACT_FETCH
+	          : (g_strcmp0(kind, "deliver") == 0) ? CRAFT_CONTRACT_DELIVER
+	          : (g_strcmp0(kind, "clear") == 0) ? CRAFT_CONTRACT_CLEAR
+	          : (g_strcmp0(kind, "hunt") == 0) ? CRAFT_CONTRACT_HUNT : -1;
+	pair(m, "count", t->count, 1, 64);
+	pair(m, "coins", t->coins, 0, 1000);
+	t->rep = yaml_mapping_has_member(m, "rep") ? (gint)CLAMP(yaml_mapping_get_int_member(m, "rep"), -50, 50) : 0;
+	t->weight = yaml_mapping_has_member(m, "weight") ? (guint)CLAMP(yaml_mapping_get_int_member(m, "weight"), 1, 20) : 1;
+	t->items = g_array_new(FALSE, FALSE, sizeof(guint16));
+	it = yaml_mapping_has_member(m, "items") ? yaml_mapping_get_sequence_member(m, "items") : NULL;
+	for (k = 0; it != NULL && k < yaml_sequence_get_length(it); k++)
+	{
+		const gchar *name = yaml_sequence_get_string_element(it, k);
+		guint16 id = (name != NULL) ? craft_item_registry_lookup(self->items, name) : CRAFT_ITEM_NONE;
+
+		if (id != CRAFT_ITEM_NONE)
+			g_array_append_val(t->items, id);
+	}
+	if (t->id == NULL || t->label == NULL || t->faction == NULL || t->kind < 0 ||
+	    (t->kind == CRAFT_CONTRACT_FETCH && t->items->len == 0) || (t->kind == CRAFT_CONTRACT_CLEAR && t->target == NULL) ||
+	    /* Fix: CWE-116 / CWE-74 — the id, faction and target are written unescaped into the
+	     * player's YAML file (craft_quests_save_lines) and craft_quests_load() drops a contract
+	     * whose names are not plain words: a template with a quote or a dash in them would
+	     * corrupt that file, or silently lose every contract taken from it. Refuse it here */
+	    !name_ok(t->id) || !name_ok(t->faction) || (t->target != NULL && !name_ok(t->target)))
+	{
+		template_free(t);
+		return NULL;
+	}
+	return t;
+}
+
+/**
+ * craft_quests_templates_new: (skip)
+ *
+ * Returns: (transfer full): an empty list for craft_quests_templates_add()
+ */
+GPtrArray *
+craft_quests_templates_new(void)
+{
+	return g_ptr_array_new_with_free_func(template_free);
+}
+
+/**
+ * craft_quests_templates_add: (skip)
+ * @self: the server
+ * @list: contracts
+ * @path: a file of them, the game's or a mod's
+ * @strict: an incomplete contract is an error (a mod's), not left out
+ * @error: return location for a #GError
+ *
+ * Adds a file's contracts; one with the id of an earlier one replaces it.
+ * With an error nothing was added.
+ *
+ * Returns: whether the file was right
+ */
+gboolean
+craft_quests_templates_add(
+	CraftServer  *self,
+	GPtrArray    *list,
+	const gchar  *path,
+	gboolean      strict,
+	GError      **error
+){
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autoptr(GPtrArray) fresh = craft_quests_templates_new();
+	YamlNode *root;
+	YamlSequence *seq;
+	guint i;
+
+	if (!yaml_parser_load_from_file(parser, path, error))
+	{
+		g_prefix_error(error, "%s: ", path);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	seq = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
+	      ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "contracts") : NULL;
+	for (i = 0; seq != NULL && i < yaml_sequence_get_length(seq) && i < MAX_TEMPLATES; i++)
+	{
+		YamlNode *n = yaml_sequence_get_element(seq, i);
+		YamlMapping *m = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
+		Template *t = (m != NULL) ? read_template(self, m) : NULL;
+
+		if (t != NULL)
+			g_ptr_array_add(fresh, t);
+		else if (strict)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: contract %u is incomplete", path, i + 1);
+			return FALSE;
+		}
+		else
+			g_warning("%s: contract %u is incomplete: left out", path, i + 1);
+	}
+	while (fresh->len > 0)
+	{
+		Template *t = g_ptr_array_steal_index(fresh, 0);
+
+		for (i = 0; i < list->len; i++)
+			if (g_strcmp0(((Template *)g_ptr_array_index(list, i))->id, t->id) == 0)
+			{
+				g_ptr_array_remove_index(list, i);
+				break;
+			}
+		if (list->len < MAX_TEMPLATES)
+			g_ptr_array_add(list, t);
+		else
+			template_free(t);
+	}
+	return TRUE;
+}
+
+/**
+ * craft_quests_set_templates: (skip)
+ * @self: the server
+ * @list: (transfer full): the contracts settlements offer from now on
+ *
+ * Contracts players have taken carry all they need and stay as they are.
+ */
+void
+craft_quests_set_templates(
+	CraftServer *self,
+	GPtrArray   *list
+){
+	g_ptr_array_unref(self->quests->templates);
+	self->quests->templates = list;
+}
+
 /**
  * craft_quests_init: (skip)
  * @self: the server
@@ -147,75 +291,12 @@ craft_quests_init(
 	CraftServer *self
 ){
 	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "quests.yaml", NULL);
-	g_autoptr(YamlParser) parser = yaml_parser_new();
 	g_autoptr(GError) error = NULL;
-	YamlNode *root;
-	YamlSequence *list;
-	guint i;
 
 	self->quests = g_new0(CraftQuests, 1);
-	self->quests->templates = g_ptr_array_new_with_free_func(template_free);
-	if (!g_file_test(path, G_FILE_TEST_EXISTS))
-		return;
-	if (!yaml_parser_load_from_file(parser, path, &error))
-	{
-		g_warning("%s: %s", path, error->message);
-		return;
-	}
-	root = yaml_parser_get_root(parser);
-	list = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING)
-	       ? yaml_mapping_get_sequence_member(yaml_node_get_mapping(root), "contracts") : NULL;
-	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < MAX_TEMPLATES; i++)
-	{
-		YamlNode *n = yaml_sequence_get_element(list, i);
-		YamlMapping *m = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
-		g_autofree gchar *kind = NULL;
-		Template *t;
-
-		if (m == NULL)
-			continue;
-		t = g_new0(Template, 1);
-		t->id = str(m, "id");
-		t->label = str(m, "label");
-		t->faction = str(m, "faction");
-		t->needs = str(m, "needs");
-		t->target = str(m, "target");
-		kind = str(m, "kind");
-		t->kind = (g_strcmp0(kind, "fetch") == 0) ? CRAFT_CONTRACT_FETCH
-		          : (g_strcmp0(kind, "deliver") == 0) ? CRAFT_CONTRACT_DELIVER
-		          : (g_strcmp0(kind, "clear") == 0) ? CRAFT_CONTRACT_CLEAR
-		          : (g_strcmp0(kind, "hunt") == 0) ? CRAFT_CONTRACT_HUNT : -1;
-		pair(m, "count", t->count, 1, 64);
-		pair(m, "coins", t->coins, 0, 1000);
-		t->rep = yaml_mapping_has_member(m, "rep") ? (gint)CLAMP(yaml_mapping_get_int_member(m, "rep"), -50, 50) : 0;
-		t->weight = yaml_mapping_has_member(m, "weight") ? (guint)CLAMP(yaml_mapping_get_int_member(m, "weight"), 1, 20) : 1;
-		t->items = g_array_new(FALSE, FALSE, sizeof(guint16));
-		{
-			YamlSequence *it = yaml_mapping_has_member(m, "items") ? yaml_mapping_get_sequence_member(m, "items") : NULL;
-			guint k;
-
-			for (k = 0; it != NULL && k < yaml_sequence_get_length(it); k++)
-			{
-				guint16 id = craft_item_registry_lookup(self->items, yaml_sequence_get_string_element(it, k));
-
-				if (id != CRAFT_ITEM_NONE)
-					g_array_append_val(t->items, id);
-			}
-		}
-		if (t->id == NULL || t->label == NULL || t->faction == NULL || t->kind < 0 ||
-		    (t->kind == CRAFT_CONTRACT_FETCH && t->items->len == 0) || (t->kind == CRAFT_CONTRACT_CLEAR && t->target == NULL) ||
-		    /* Fix: CWE-116 / CWE-74 — the id, faction and target are written unescaped into the
-		     * player's YAML file (craft_quests_save_lines) and craft_quests_load() drops a contract
-		     * whose names are not plain words: a template with a quote or a dash in them would
-		     * corrupt that file, or silently lose every contract taken from it. Refuse it here */
-		    !name_ok(t->id) || !name_ok(t->faction) || (t->target != NULL && !name_ok(t->target)))
-		{
-			g_warning("%s: contract %u is incomplete: left out", path, i);
-			template_free(t);
-			continue;
-		}
-		g_ptr_array_add(self->quests->templates, t);
-	}
+	self->quests->templates = craft_quests_templates_new();
+	if (g_file_test(path, G_FILE_TEST_EXISTS) && !craft_quests_templates_add(self, self->quests->templates, path, FALSE, &error))
+		g_warning("%s", error->message);
 }
 
 /**

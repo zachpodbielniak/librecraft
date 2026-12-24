@@ -288,6 +288,13 @@ craft_server_get_mods(
 	CraftServer *self
 );
 
+CraftMod *
+craft_server_check_mod(
+	CraftConfig *config,
+	const gchar *dir,
+	GPtrArray   *problems
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_SERVER_H */

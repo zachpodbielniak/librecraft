@@ -17,7 +17,7 @@
 
 G_BEGIN_DECLS
 
-#define CITY_MAX_BLUEPRINTS  (64)
+#define CITY_MAX_BLUEPRINTS  (192)   /* the game's own, and mods' */
 #define CITY_CACHE_MAX       (4096)
 #define STREET_HALF          (5)     /* asphalt |d| <= 3, sidewalk 4..5 */
 #define HIGHWAY_HALF         (6)     /* asphalt |d| <= 4, shoulder 5..6 */
@@ -113,6 +113,7 @@ typedef struct
 	guint      shapes;         /* 1 << CityShape: footprints it may take (0: a rectangle) */
 	gboolean   hip;            /* a hip roof (the only pitched one that fits every footprint) */
 	guint16    trim;           /* the course under the roof and round the base */
+	CraftBuilding *drawn;      /* (0.81) (owned) (nullable): every block of it, instead of a layout */
 } CityBlueprint;
 
 /* the `mainline` kind's railway (0.75) */
@@ -136,6 +137,8 @@ struct _OwCity
 	gfloat         wreck_chance;
 	CityBlueprint  bp[CITY_MAX_BLUEPRINTS];
 	guint          n_bp;
+	guint          n_own;        /* reading the game's own places: they mean one of its first n_own buildings; 0: any */
+	gboolean       from_world;   /* reading a world's own files: a name may be there twice (0.81) */
 
 	/* blocks (air when the registry lacks one) */
 	guint16        asphalt, line_yellow, line_white, crosswalk, sidewalk, kerb, gravel, parking, cracked;
@@ -302,6 +305,8 @@ void     city_lot_frame    (OwCity *city, const CityLot *lot, gint b, Frame *f, 
 const gchar *city_layout_name(guint layout);
 
 guint8   city_loot_index   (const gchar *name);
+gboolean city_block_has_loot(LrgVoxelBlockRegistry *registry, guint16 id);
+void     city_draw_building(const Frame *f, const CraftBuilding *b);
 
 /* craft-overworld-town.c */
 TownPlan *town_plan_new      (OwCity *city, CityClass cls, guint32 hash);

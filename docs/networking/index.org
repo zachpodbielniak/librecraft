@@ -53,7 +53,7 @@ Bodies are parsed as untrusted data: an unknown type, unknown flags, a corrupt c
 | Type | Direction | Body |
 |------+-----------+------|
 | HELLO | client → server | protocol version, player name, client version |
-| WELCOME | server → client | =a{sv}=: player id, block names in id order, min/max y, border, spawn, game mode, motd, view distance, difficulty, crispy-computers |
+| WELCOME | server → client | =a{sv}=: player id, block names in id order, min/max y, border, spawn, game mode, motd, view distance, difficulty, crispy-computers; =mod-stock= =a(ss)= (0.81): each mod whose train cars are in the world, in order, with the fingerprint of its =rolling-stock.yaml= and =car-rooms.yaml=. A client that has not exactly those leaves with a message |
 | DISCONNECT | either | reason |
 | KEEPALIVE | either | timestamp (the client echoes it) |
 | CHUNK / CHUNK_UNLOAD | server → client | chunk coordinates and libregnum chunk bytes |

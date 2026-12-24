@@ -1,0 +1,25 @@
+# A kiosk with its shutter up: 7 along the street, 5 high, 6 deep.
+# Rows go from the street back, layers from the floor slab up.
+name: example_corner_kiosk
+like: store
+zones: [commercial, downtown, crossroads]
+weight: 6
+size: [7, 5, 6]
+floors: 1
+floor_height: 5
+door: [1, 0]
+legend:
+  "s": concrete
+  "b": bricks
+  "g": glass
+  "r": corrugated_metal
+  "D": { block: door, face: street }
+  "C": { block: checkout_counter, face: street, loot: convenience }
+  "S": { block: snack_shelf, face: street, loot: convenience }
+  "F": { block: fridge, face: street, loot: convenience }
+layers:
+  - ["sssssss", "sssssss", "sssssss", "sssssss", "sssssss", "sssssss"]
+  - ["bDbbbbb", "b.....b", "b..CC.b", "b.....b", "bSSSFFb", "bbbbbbb"]
+  - ["bDbgggb", "b.....b", "g.....g", "b.....b", "bSSS..b", "bbbbbbb"]
+  - ["bbbbbbb", "b.....b", "b.....b", "b.....b", "b.....b", "bbbbbbb"]
+  - ["rrrrrrr", "rrrrrrr", "rrrrrrr", "rrrrrrr", "rrrrrrr", "rrrrrrr"]

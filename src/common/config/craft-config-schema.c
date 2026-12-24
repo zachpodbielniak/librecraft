@@ -254,7 +254,7 @@ static const CraftConfigOption schema[] = {
 	{ "client.mods.enabled", B, RS, "true", NULL, 0, 0, NULL,
 	  "Load mods at all." },
 	{ "client.mods.paths", L, CM, "", NULL, 0, 0, "~/.local/share/librecraft/mods",
-	  "Extra directories searched for mods, after ~/.local/share/librecraft/mods and the installed mods directory." },
+	  "More directories searched for mods, before ~/.local/share/librecraft/mods, where the Mods screen installs them." },
 	{ "client.mods.disabled", L, CM, "", NULL, 0, 0, "example_hud",
 	  "Mod ids never loaded, even when found." },
 
@@ -635,7 +635,7 @@ static const CraftConfigOption schema[] = {
 	{ "server.mods.enabled", B, RS, "true", NULL, 0, 0, NULL,
 	  "Load mods at all." },
 	{ "server.mods.paths", L, CM, "", NULL, 0, 0, "mods",
-	  "Directories searched for mods, after `mods` in the working directory and the installed mods directory." },
+	  "More directories searched for mods, before ~/.local/share/librecraft/mods. A dedicated server's own could be `mods`." },
 	{ "server.mods.disabled", L, CM, "", NULL, 0, 0, "example_command",
 	  "Mod ids never loaded, even when found." },
 	{ "server.mods.require_matching_client_mods", B, NF, "true", NULL, 0, 0, NULL,

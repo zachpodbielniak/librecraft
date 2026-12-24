@@ -291,17 +291,63 @@ craft_client_emit_draw_hud(
  * The client side of every enabled mod (HUD mods, and `both` mods a server
  * may require).
  */
+/**
+ * craft_client_new_server_mods: (skip)
+ * @self: a client running its own world
+ *
+ * Returns: (transfer full): the mods in `server.mods.paths`, found and not
+ *   started: a single-player world may use some the client does not
+ */
+CraftModHost *
+craft_client_new_server_mods(
+	CraftClient *self
+){
+	g_auto(GStrv) configured = craft_config_get_string_list(self->config, "server.mods.paths");
+	g_auto(GStrv) paths = craft_mod_dup_search_paths((const gchar * const *)configured);
+	CraftModHost *host = craft_mod_host_new(CRAFT_MOD_SIDE_CLIENT, G_OBJECT(self), g_get_user_cache_dir());
+
+	craft_mod_host_discover(host, (const gchar * const *)paths, NULL);
+	return host;
+}
+
+/* what one's own server announced, without the mods that are data only:
+ * the client has nothing of them to run */
+static GVariant *
+without_data_mods(
+	CraftClient *self,
+	GVariant    *mods
+){
+	g_autoptr(CraftModHost) host = craft_client_new_server_mods(self);
+	GVariantBuilder b;
+	GVariantIter iter;
+	const gchar *id;
+	const gchar *version;
+
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a(ss)"));
+	g_variant_iter_init(&iter, mods);
+	while (g_variant_iter_next(&iter, "(&s&s)", &id, &version))
+	{
+		CraftMod *mod = craft_mod_host_find(host, id);
+
+		if (mod == NULL || craft_mod_has_code(mod))
+			g_variant_builder_add(&b, "(ss)", id, version);
+	}
+	return g_variant_ref_sink(g_variant_builder_end(&b));
+}
+
 static void
 load_mods(
 	CraftClient *self
 ){
 	g_auto(GStrv) paths = NULL;
+	g_auto(GStrv) configured = NULL;
 	g_auto(GStrv) disabled = NULL;
 	g_autofree gchar *cache = g_build_filename(g_get_user_cache_dir(), "librecraft", "mods", NULL);
 
 	if (!craft_config_get_boolean(self->config, "client.mods.enabled"))
 		return;
-	paths = craft_config_get_string_list(self->config, "client.mods.paths");
+	configured = craft_config_get_string_list(self->config, "client.mods.paths");
+	paths = craft_mod_dup_search_paths((const gchar * const *)configured);
 	disabled = craft_config_get_string_list(self->config, "client.mods.disabled");
 	self->mods = craft_mod_host_new(CRAFT_MOD_SIDE_CLIENT, G_OBJECT(self), cache);
 	craft_mod_host_load(self->mods, (const gchar * const *)paths, (const gchar * const *)disabled, NULL);
@@ -711,8 +757,8 @@ craft_client_show_menu(
 /**
  * craft_client_open_menu:
  * @self: a client showing the menu
- * @screen: title, worlds, new-world, multiplayer, direct-connect or
- *   settings
+ * @screen: title, worlds, new-world, multiplayer, direct-connect,
+ *   settings, keys, mods or install-mod
  *
  * Shows one screen of the menu (for --menu screenshots).
  *
@@ -726,7 +772,8 @@ craft_client_open_menu(
 	static const struct { const gchar *name; CraftMenuScreen screen; } screens[] = {
 		{ "title", CRAFT_MENU_TITLE }, { "worlds", CRAFT_MENU_WORLDS }, { "new-world", CRAFT_MENU_NEW_WORLD },
 		{ "multiplayer", CRAFT_MENU_SERVERS }, { "direct-connect", CRAFT_MENU_DIRECT_CONNECT },
-		{ "settings", CRAFT_MENU_SETTINGS }, { "keys", CRAFT_MENU_KEYS }
+		{ "settings", CRAFT_MENU_SETTINGS }, { "keys", CRAFT_MENU_KEYS }, { "mods", CRAFT_MENU_MODS },
+		{ "install-mod", CRAFT_MENU_INSTALL_MOD }
 	};
 	guint i;
 
@@ -1227,6 +1274,13 @@ handle_welcome(
 
 			if (self->mods == NULL)
 				none = craft_mod_host_new(CRAFT_MOD_SIDE_CLIENT, G_OBJECT(self), g_get_user_cache_dir());
+			if (self->integrated != NULL)
+			{
+				GVariant *less = without_data_mods(self, mods);
+
+				g_variant_unref(mods);
+				mods = less;
+			}
 			problem = craft_mod_host_check_shared(self->mods != NULL ? self->mods : none, mods);
 			if (problem != NULL)
 			{
@@ -1236,6 +1290,20 @@ handle_welcome(
 				set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
 				return;
 			}
+		}
+	}
+	/* the cars of its trains, some from mods (0.81) */
+	{
+		g_autoptr(GVariant) stock = g_variant_lookup_value(body, "mod-stock", G_VARIANT_TYPE("a(ss)"));
+		g_autofree gchar *problem = craft_client_trains_set_mods(self, stock);
+
+		if (problem != NULL)
+		{
+			g_autofree gchar *msg = g_strdup_printf("Cannot join this server: %s", problem);
+
+			craft_connection_close(self->conn, "mods differ");
+			set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
+			return;
 		}
 	}
 	/* a server running native-code computers needs the player's consent */
@@ -1778,8 +1846,12 @@ pump_packets(
 					break;
 				}
 				memcpy(self->pos, t, sizeof(self->pos));
-				self->yaw = t[3];
-				self->pitch = t[4];
+				/* --view is for pictures: it holds wherever one is put */
+				if (!self->view_forced)
+				{
+					self->yaw = t[3];
+					self->pitch = t[4];
+				}
 				self->vel[0] = self->vel[1] = self->vel[2] = 0.0;
 				break;
 			}

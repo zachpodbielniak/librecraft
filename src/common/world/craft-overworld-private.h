@@ -488,6 +488,12 @@ void            craft_overworld_set_city          (CraftOverworld        *self,
 OwCity         *craft_overworld_city_new          (LrgVoxelBlockRegistry *registry,
                                                    const gchar           *path,
                                                    GError               **error);
+gboolean        craft_overworld_city_add_file     (OwCity                *city,
+                                                   const gchar           *path,
+                                                   GError               **error);
+gboolean        craft_overworld_line_add_file     (OwCity                *city,
+                                                   const gchar           *path,
+                                                   GError               **error);
 void            craft_overworld_city_free         (OwCity                *city);
 void            craft_overworld_city_reset        (OwCity                *city);
 gint            craft_overworld_city_height       (CraftOverworld        *ow,

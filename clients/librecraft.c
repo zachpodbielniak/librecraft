@@ -6,6 +6,7 @@
 
 #include <librecraft-client.h>
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,6 +42,8 @@ static gchar    *opt_menu = NULL;
 static gchar    *opt_pad = NULL;
 static gboolean  opt_show_pause = FALSE;
 static gboolean  opt_generate = FALSE;
+static gchar    *opt_install_mod = NULL;
+static gboolean  opt_yes = FALSE;
 static gboolean  opt_version = FALSE;
 static gboolean  opt_license = FALSE;
 
@@ -69,7 +72,7 @@ static GOptionEntry entries[] = {
 	{ "track", 0, 0, G_OPTION_ARG_STRING_ARRAY, &opt_track, "Track ITEM in the recipe tracker once joined; repeatable (for screenshots)", "ITEM" },
 	{ "show-debug", 0, 0, G_OPTION_ARG_NONE, &opt_show_debug, "Show the F3 debug overlay (for screenshots)", NULL },
 	{ "menu", 0, 0, G_OPTION_ARG_STRING, &opt_menu,
-	  "Open on a menu screen: title, worlds, new-world, multiplayer, direct-connect, settings (for screenshots)", "SCREEN" },
+	  "Open on a menu screen: title, worlds, new-world, multiplayer, direct-connect, settings, keys, mods, install-mod (for screenshots)", "SCREEN" },
 	{ "pad", 0, 0, G_OPTION_ARG_STRING, &opt_pad,
 	  "Play with a pretend gamepad that presses BUTTONS, e.g. \"down*2,a,wait,b\" (for screenshots)", "BUTTONS" },
 	{ "show-pause", 0, 0, G_OPTION_ARG_NONE, &opt_show_pause, "Open the pause menu once joined (for screenshots)", NULL },
@@ -80,6 +83,9 @@ static GOptionEntry entries[] = {
 	  "Print the keys offered to servers that ask, in order, and exit", NULL },
 	{ "generate-yaml-config", 0, 0, G_OPTION_ARG_NONE, &opt_generate,
 	  "Print the complete commented default configuration and exit", NULL },
+	{ "install-mod", 0, 0, G_OPTION_ARG_FILENAME, &opt_install_mod,
+	  "Install a mod from a folder or an archive, after asking, and exit", "PATH" },
+	{ "yes", 0, 0, G_OPTION_ARG_NONE, &opt_yes, "With --install-mod: do not ask", NULL },
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license and exit", NULL },
 	{ NULL, 0, 0, G_OPTION_ARG_NONE, NULL, NULL, NULL }
@@ -159,6 +165,61 @@ list_keys(
 	return EXIT_SUCCESS;
 }
 
+/*
+ * install_mod:
+ *
+ * --install-mod: shows what a mod is, asks when it is a program (or takes
+ * --yes), and puts it where the game looks.
+ */
+static int
+install_mod(
+	const gchar *source
+){
+	g_autofree gchar *dir = craft_mod_install_dup_default_dir();
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftMod) mod = craft_mod_install_stage(source, dir, &error);
+	g_autofree gchar *adds = NULL;
+	g_autofree gchar *at = NULL;
+	g_autofree gchar *to = NULL;
+	gboolean there;
+
+	if (mod == NULL)
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		return EXIT_FAILURE;
+	}
+	adds = craft_mod_dup_contents(mod);
+	to = g_build_filename(dir, craft_mod_get_id(mod), NULL);
+	there = g_file_test(to, G_FILE_TEST_EXISTS);
+	g_print("%s %s (%s)%s%s\nIt adds: %s\n", craft_mod_get_name(mod), craft_mod_get_version(mod), craft_mod_get_id(mod),
+	        craft_mod_get_author(mod) != NULL ? ", by " : "", craft_mod_get_author(mod) != NULL ? craft_mod_get_author(mod) : "", adds);
+	if (craft_mod_has_code(mod))
+		g_print("\n%s\n", CRAFT_MOD_INSTALL_WARNING);
+	if (there)
+		g_print("\nIt replaces the one in %s (kept in %s/.replaced).\n", to, dir);
+	if (!opt_yes)
+	{
+		gchar answer[16] = "";
+
+		g_print("\nInstall it? [y/N] ");
+		if (fgets(answer, sizeof(answer), stdin) == NULL || (*answer != 'y' && *answer != 'Y'))
+		{
+			craft_mod_install_cancel(mod);
+			g_print("Not installed.\n");
+			return EXIT_FAILURE;
+		}
+	}
+	at = craft_mod_install_finish(mod, dir, there, &error);
+	if (at == NULL)
+	{
+		g_printerr("librecraft: %s\n", error->message);
+		craft_mod_install_cancel(mod);
+		return EXIT_FAILURE;
+	}
+	g_print("Installed in %s\n", at);
+	return EXIT_SUCCESS;
+}
+
 int
 main(
 	int   argc,
@@ -184,6 +245,7 @@ main(
 		"  librecraft --generate-key               # a key for servers that want one; send them the .pub line\n"
 		"  librecraft --generate-key=work          # another key, offered after id_ed25519 (name order)\n"
 		"  librecraft --list-keys\n"
+		"  librecraft --install-mod ~/Downloads/my_mod.tar.gz   # or the Mods screen\n"
 		"  librecraft --screenshot shot.png --frames 300 --view 30,-12 --exec \"/gamemode creative\"\n"
 		"  librecraft --world castle --show-recipes bolt_rifle --track bolt_rifle   # the recipe book and tracker\n"
 		"  librecraft --exec \"/spill 4000\" --exec \"/sleep 3\" --exec \"/time add 72000\"   # /sleep: a pause between lines\n"
@@ -213,6 +275,9 @@ main(
 		g_print("%s", craft_config_get_default_yaml());
 		return EXIT_SUCCESS;
 	}
+
+	if (opt_install_mod != NULL)
+		return install_mod(opt_install_mod);
 
 	config = craft_config_load(CRAFT_CONFIG_ROLE_CLIENT, opt_config, &error);
 	if (config == NULL)
@@ -295,7 +360,7 @@ main(
 	{
 		if (!craft_client_open_menu(client, opt_menu))
 		{
-			g_printerr("librecraft: --menu takes title, worlds, new-world, multiplayer, direct-connect or settings\n");
+			g_printerr("librecraft: --menu takes title, worlds, new-world, multiplayer, direct-connect, settings, keys, mods or install-mod\n");
 			return EXIT_FAILURE;
 		}
 	}

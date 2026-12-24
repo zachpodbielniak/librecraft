@@ -5,3 +5,5 @@ name: Example recipes
 version: "1.0"
 side: server
 api: 1
+author: The librecraft project
+description: Recipes and smelting from data alone

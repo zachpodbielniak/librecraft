@@ -23,6 +23,8 @@
 #include "craft-overworld-city-private.h"
 
 #include <math.h>
+#include <sys/stat.h>
+#include <glib/gstdio.h>
 #include <string.h>
 
 struct _CraftWorldGenerator
@@ -538,6 +540,228 @@ craft_world_generator_new(
 	gint                    max_y,
 	GError                **error
 ){
+	return craft_world_generator_new_for_world(registry, kind, seed, min_y, max_y, NULL, error);
+}
+
+/* a file of a mod or of somebody's world: a plain one, of a sane size */
+#define EXTRA_MAX_BYTES (4 * 1024 * 1024)
+
+static gboolean
+plain_file(
+	const gchar *path
+){
+	GStatBuf st;
+
+	return g_stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size <= EXTRA_MAX_BYTES;
+}
+
+/* the YAML files of a directory, by name; none when it is not there */
+static GPtrArray *
+yaml_files(
+	const gchar *dir
+){
+	GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+	g_autoptr(GDir) d = g_dir_open(dir, 0, NULL);
+	const gchar *name;
+
+	while (d != NULL && (name = g_dir_read_name(d)) != NULL && out->len < 1024)
+	{
+		g_autofree gchar *path = g_build_filename(dir, name, NULL);
+
+		if (*name != '.' && g_str_has_suffix(name, ".yaml") && plain_file(path))
+			g_ptr_array_add(out, g_steal_pointer(&path));
+	}
+	g_ptr_array_sort_values(out, (GCompareFunc)g_strcmp0);
+	return out;
+}
+
+/* a kind's own cities, and the line of `mainline` */
+static OwCity *
+make_city(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *kind,
+	const gchar            *world_dir,
+	GError                **error
+){
+	g_autofree gchar *city_path = g_build_filename(craft_get_data_dir(), "worldgen", strcmp(kind, "city") == 0 ? "city.yaml" : "city2.yaml", NULL);
+	OwCity *city = craft_overworld_city_new(registry, city_path, error);
+	guint n_own;
+	guint pass;
+	guint i;
+
+	if (city == NULL)
+		return NULL;
+	n_own = city->n_bp;
+	/* the world's own buildings (0.81), before the line, whose places name them */
+	for (pass = 0; pass < 2; pass++)
+	{
+		g_autoptr(GPtrArray) files = NULL;
+
+		if (pass == 1 && strcmp(kind, "mainline") == 0)
+		{
+			/* mainline (0.75): city2 with a railway that never ends */
+			g_autofree gchar *line_path = g_build_filename(craft_get_data_dir(), "worldgen", "mainline.yaml", NULL);
+
+			city->n_own = n_own;
+			if (!craft_overworld_line_load(city, line_path, error))
+				goto fail;
+			city->n_own = 0;
+		}
+		if (world_dir == NULL || strcmp(kind, "city") == 0 || (pass == 1 && city->line == NULL))
+			continue;
+		{
+			g_autofree gchar *dir = g_build_filename(world_dir, "worldgen", pass == 0 ? "buildings" : "sites", NULL);
+
+			files = yaml_files(dir);
+		}
+		city->from_world = TRUE;
+		for (i = 0; i < files->len; i++)
+			if (pass == 0 ? !craft_overworld_city_add_file(city, g_ptr_array_index(files, i), error)
+			              : !craft_overworld_line_add_file(city, g_ptr_array_index(files, i), error))
+				goto fail;
+		city->from_world = FALSE;
+	}
+	return city;
+
+fail:
+	craft_overworld_city_free(city);
+	return NULL;
+}
+
+/**
+ * craft_world_generator_collect_extras:
+ * @registry: the block registry
+ * @kind: a new world's kind
+ * @mods: (element-type CraftMod): the mods it is made with, in order
+ * @world_dir: (type filename): the world
+ * @error: return location for a #GError
+ *
+ * Copies the mods' `buildings/` and, for `mainline`, `sites/` into a new
+ * world's `worldgen/`, from where its generator reads them ever after: a
+ * mod that changes or goes never moves the ground of a world that is
+ * there.  A file that is wrong is left out with a warning.
+ *
+ * Returns: how many files the world was given, or -1 when it could not be
+ *   written
+ */
+gint
+craft_world_generator_collect_extras(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *kind,
+	GPtrArray              *mods,
+	const gchar            *world_dir,
+	GError                **error
+){
+	OwCity *city;
+	gint n = 0;
+	guint pass;
+	guint i;
+	guint k;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry) && kind != NULL && world_dir != NULL, -1);
+	if (mods == NULL || (strcmp(kind, "city2") != 0 && strcmp(kind, "mainline") != 0))
+		return 0;
+	city = make_city(registry, kind, NULL, error);
+	if (city == NULL)
+		return -1;
+	for (pass = 0; pass < (city->line != NULL ? 2u : 1u); pass++)
+	{
+		const gchar *sub = (pass == 0) ? "buildings" : "sites";
+		g_autofree gchar *to = g_build_filename(world_dir, "worldgen", sub, NULL);
+
+		for (i = 0; i < mods->len; i++)
+		{
+			CraftMod *mod = g_ptr_array_index(mods, i);
+			g_autofree gchar *from = g_build_filename(craft_mod_get_directory(mod), sub, NULL);
+			g_autoptr(GPtrArray) files = yaml_files(from);
+
+			for (k = 0; k < files->len; k++)
+			{
+				const gchar *path = g_ptr_array_index(files, k);
+				g_autoptr(GError) local = NULL;
+				/* numbered: they are read back in this order */
+				g_autofree gchar *name = g_strdup_printf("%03d-%s.yaml", n, craft_mod_get_id(mod));
+				g_autofree gchar *out = g_build_filename(to, name, NULL);
+				g_autofree gchar *text = NULL;
+				gsize len = 0;
+
+				if (pass == 0 ? !craft_overworld_city_add_file(city, path, &local) : !craft_overworld_line_add_file(city, path, &local))
+				{
+					g_message("librecraft: mod %s: left out of the new world: %s", craft_mod_get_id(mod), local->message);
+					continue;
+				}
+				if (g_mkdir_with_parents(to, 0755) != 0 || !g_file_get_contents(path, &text, &len, &local) ||
+				    !g_file_set_contents(out, text, (gssize)len, &local))
+				{
+					g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "cannot write %s: %s", out, local != NULL ? local->message : g_strerror(errno));
+					craft_overworld_city_free(city);
+					return -1;
+				}
+				n++;
+			}
+		}
+	}
+	craft_overworld_city_free(city);
+	return n;
+}
+
+/**
+ * craft_world_generator_check_extra:
+ * @registry: the block registry
+ * @buildings: (element-type filename) (nullable): building files
+ * @sites: (element-type filename) (nullable): files of places along the line
+ * @error: return location for a #GError
+ *
+ * Whether a mod's buildings and places would go into a new world.
+ *
+ * Returns: %FALSE with @error at the first that would not
+ */
+gboolean
+craft_world_generator_check_extra(
+	LrgVoxelBlockRegistry  *registry,
+	GPtrArray              *buildings,
+	GPtrArray              *sites,
+	GError                **error
+){
+	OwCity *city = make_city(registry, "mainline", NULL, error);
+	gboolean ok = city != NULL;
+	guint i;
+
+	for (i = 0; ok && buildings != NULL && i < buildings->len; i++)
+		ok = craft_overworld_city_add_file(city, g_ptr_array_index(buildings, i), error);
+	for (i = 0; ok && sites != NULL && i < sites->len; i++)
+		ok = craft_overworld_line_add_file(city, g_ptr_array_index(sites, i), error);
+	if (city != NULL)
+		craft_overworld_city_free(city);
+	return ok;
+}
+
+/**
+ * craft_world_generator_new_for_world:
+ * @registry: the block registry
+ * @kind: as craft_world_generator_new()
+ * @seed: the world seed
+ * @min_y: the lowest block of the world
+ * @max_y: the highest block of the world
+ * @world_dir: (type filename) (nullable): the world, whose `worldgen/` may
+ *   hold buildings and places of its own (0.81)
+ * @error: return location for a #GError
+ *
+ * Everything that makes a saved world's chunks uses this, so that all of
+ * them make the same ones.
+ *
+ * Returns: (transfer full) (nullable): the generator
+ */
+CraftWorldGenerator *
+craft_world_generator_new_for_world(
+	LrgVoxelBlockRegistry  *registry,
+	const gchar            *kind,
+	guint32                 seed,
+	gint                    min_y,
+	gint                    max_y,
+	const gchar            *world_dir,
+	GError                **error
+){
 	g_autoptr(CraftWorldGenerator) self = NULL;
 
 	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), NULL);
@@ -616,22 +840,10 @@ craft_world_generator_new(
 			return NULL;
 		if (city_kind)
 		{
-			g_autofree gchar *city_path = g_build_filename(craft_get_data_dir(), "worldgen", three ? "city2.yaml" : "city.yaml", NULL);
-			OwCity *city = craft_overworld_city_new(registry, city_path, error);
+			OwCity *city = make_city(registry, kind, world_dir, error);
 
 			if (city == NULL)
 				return NULL;
-			/* mainline (0.75): city2 with a railway that never ends */
-			if (strcmp(kind, "mainline") == 0)
-			{
-				g_autofree gchar *line_path = g_build_filename(craft_get_data_dir(), "worldgen", "mainline.yaml", NULL);
-
-				if (!craft_overworld_line_load(city, line_path, error))
-				{
-					craft_overworld_city_free(city);
-					return NULL;
-				}
-			}
 			craft_overworld_set_city(self->overworld, city);
 		}
 	}
@@ -1158,7 +1370,7 @@ librecraft_factory(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s", local->message);
 		return NULL;
 	}
-	gen = craft_world_generator_new(registry, level->generator, level->seed, level->min_y, level->max_y, error);
+	gen = craft_world_generator_new_for_world(registry, level->generator, level->seed, level->min_y, level->max_y, base_dir, error);
 	return (gen != NULL) ? LRG_VOXEL_GENERATOR(gen) : NULL;
 }
 

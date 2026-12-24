@@ -317,6 +317,23 @@ item_of(
 	return id;
 }
 
+static CraftEntity *human_factory(const gchar *kind, gpointer user_data);
+
+/* names go into players' files and packets: nothing that needs quoting */
+static gboolean
+plain_key(
+	const gchar *name
+){
+	gsize i;
+
+	if (name == NULL || *name == '\0' || strlen(name) > 48)
+		return FALSE;
+	for (i = 0; name[i] != '\0'; i++)
+		if (!g_ascii_islower(name[i]) && !g_ascii_isdigit(name[i]) && name[i] != '_')
+			return FALSE;
+	return TRUE;
+}
+
 static void
 load_loadouts(
 	CraftPeople       *self,
@@ -335,7 +352,9 @@ load_loadouts(
 		YamlMapping *carry;
 		guint k;
 
-		if (m == NULL)
+		if (m == NULL || !plain_key(yaml_mapping_get_key(all, i)))
+			continue;
+		if (loadout_index(self, yaml_mapping_get_key(all, i)) >= 0)
 			continue;
 		l = g_new0(PeopleLoadout, 1);
 		l->name = g_strdup(yaml_mapping_get_key(all, i));
@@ -368,10 +387,18 @@ load_loadouts(
 	}
 }
 
+/*
+ * load_factions:
+ *
+ * @extra: a mod's file (0.81): its factions, who they fight and its kinds
+ * of people join the game's; how reputation works and who lives where stay
+ * the game's.
+ */
 static void
 load_factions(
 	CraftPeople *self,
-	YamlMapping *top
+	YamlMapping *top,
+	gboolean     extra
 ){
 	YamlMapping *f = yaml_mapping_get_mapping_member(top, "factions");
 	YamlSequence *pairs = yaml_mapping_get_sequence_member(top, "hostile");
@@ -387,8 +414,19 @@ load_factions(
 	{
 		YamlNode *n = yaml_mapping_get_value(f, i);
 		YamlMapping *m = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
-		PeopleFaction *pf = &self->factions[self->n_factions++];
+		PeopleFaction *pf;
 
+		if (!plain_key(yaml_mapping_get_key(f, i)))
+		{
+			g_message("librecraft: factions.yaml: faction %u: a name is 1 to 48 of a-z, 0-9 and _", i + 1);
+			continue;
+		}
+		if (faction_index(self, yaml_mapping_get_key(f, i)) >= 0)
+		{
+			g_message("librecraft: factions.yaml: there is a faction called %s already", yaml_mapping_get_key(f, i));
+			continue;
+		}
+		pf = &self->factions[self->n_factions++];
 		pf->name = g_strdup(yaml_mapping_get_key(f, i));
 		pf->label = g_strdup((m != NULL && yaml_mapping_has_member(m, "label")) ? yaml_mapping_get_string_member(m, "label") : pf->name);
 		pf->hostile = m == NULL || !yaml_mapping_has_member(m, "attitude") ||
@@ -420,6 +458,8 @@ load_factions(
 			self->hostile[b][a] = TRUE;
 	}
 	/* 3. reputation */
+	if (extra)
+		goto kinds;
 	self->rep_start = int_of(rep, "start", 0);
 	self->rep_min = -100;
 	self->rep_max = 100;
@@ -440,6 +480,7 @@ load_factions(
 	self->rep_hurt = int_of(rep, "hurt", -4);
 	self->rep_kill_enemy = int_of(rep, "kill_enemy", 6);
 	self->rep_trade = int_of(rep, "trade", 1);
+kinds:
 	/* 4. kinds of people */
 	for (i = 0; people != NULL && i < yaml_mapping_get_size(people); i++)
 	{
@@ -450,8 +491,13 @@ load_factions(
 		PeopleKind *k;
 		guint j;
 
-		if (m == NULL)
+		if (m == NULL || !plain_key(yaml_mapping_get_key(people, i)) || kind_named(self, yaml_mapping_get_key(people, i)) != NULL)
 			continue;
+		if (craft_mob_kind_is_taken(yaml_mapping_get_key(people, i), human_factory))
+		{
+			g_message("librecraft: factions.yaml: %s is the name of another mob", yaml_mapping_get_key(people, i));
+			continue;
+		}
 		k = g_new0(PeopleKind, 1);
 		k->name = g_strdup(yaml_mapping_get_key(people, i));
 		k->faction = faction_index(self, yaml_mapping_has_member(m, "faction") ? yaml_mapping_get_string_member(m, "faction") : NULL);
@@ -503,6 +549,8 @@ load_factions(
 		g_ptr_array_add(self->kinds, k);
 	}
 	/* 5. who lives where */
+	if (extra)
+		return;
 	v = (settle != NULL) ? yaml_mapping_get_mapping_member(settle, "village") : NULL;
 	c = (settle != NULL) ? yaml_mapping_get_mapping_member(settle, "compound") : NULL;
 	self->village_guards = names_of(v, "guards");
@@ -587,11 +635,125 @@ craft_people_init(
 		else
 			g_warning("%s: %s", lpath, error != NULL ? error->message : "not a mapping");
 	}
-	load_factions(p, yaml_node_get_mapping(yaml_parser_get_root(fp)));
+	load_factions(p, yaml_node_get_mapping(yaml_parser_get_root(fp)), FALSE);
+	/* and the mods' (0.81) */
+	{
+		g_autoptr(GPtrArray) dirs = craft_server_mod_data_dirs(self, NULL);
+
+		for (i = 0; i < dirs->len; i++)
+		{
+			g_autofree gchar *mf = g_build_filename(g_ptr_array_index(dirs, i), "factions.yaml", NULL);
+			g_autofree gchar *ml = g_build_filename(g_ptr_array_index(dirs, i), "loadouts.yaml", NULL);
+			g_autoptr(YamlParser) f2 = yaml_parser_new();
+			g_autoptr(YamlParser) l2 = yaml_parser_new();
+
+			if (g_file_test(ml, G_FILE_TEST_EXISTS) && yaml_parser_load_from_file(l2, ml, NULL) && yaml_parser_get_root(l2) != NULL &&
+			    yaml_node_get_node_type(yaml_parser_get_root(l2)) == YAML_NODE_MAPPING)
+				load_loadouts(p, self->items, yaml_node_get_mapping(yaml_parser_get_root(l2)));
+			if (g_file_test(mf, G_FILE_TEST_EXISTS) && yaml_parser_load_from_file(f2, mf, NULL) && yaml_parser_get_root(f2) != NULL &&
+			    yaml_node_get_node_type(yaml_parser_get_root(f2)) == YAML_NODE_MAPPING)
+				load_factions(p, yaml_node_get_mapping(yaml_parser_get_root(f2)), TRUE);
+		}
+	}
 	self->people = p;
 	for (i = 0; i < p->kinds->len; i++)
 		craft_mob_kind_register(((PeopleKind *)g_ptr_array_index(p->kinds, i))->name, human_factory, NULL);
 	g_message("people: %u factions, %u kinds of people, %u loadouts", p->n_factions, p->kinds->len, p->loadouts->len);
+}
+
+/**
+ * craft_people_check_files: (skip)
+ * @self: a server with its items
+ * @dir: a mod's directory
+ * @problems: (element-type utf8): what is wrong with its factions.yaml and
+ *   loadouts.yaml is added here
+ */
+void
+craft_people_check_files(
+	CraftServer *self,
+	const gchar *dir,
+	GPtrArray   *problems
+){
+	g_autofree gchar *base = g_build_filename(craft_get_data_dir(), "factions.yaml", NULL);
+	g_autoptr(YamlParser) bp = yaml_parser_new();
+	g_autoptr(GHashTable) factions = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	YamlMapping *top[3] = { NULL, NULL, NULL };   /* the game's factions, the mod's, the mod's loadouts */
+	g_autoptr(YamlParser) fp = yaml_parser_new();
+	g_autoptr(YamlParser) lp = yaml_parser_new();
+	YamlParser *parsers[3];
+	guint i;
+	guint k;
+
+	parsers[0] = bp;
+	parsers[1] = fp;
+	parsers[2] = lp;
+	for (i = 0; i < 3; i++)
+	{
+		g_autofree gchar *path = (i == 0) ? g_strdup(base) : g_build_filename(dir, i == 1 ? "factions.yaml" : "loadouts.yaml", NULL);
+		g_autoptr(GError) error = NULL;
+		YamlNode *root;
+
+		if (!g_file_test(path, G_FILE_TEST_EXISTS))
+			continue;
+		root = yaml_parser_load_from_file(parsers[i], path, &error) ? yaml_parser_get_root(parsers[i]) : NULL;
+		if (root == NULL || yaml_node_get_node_type(root) != YAML_NODE_MAPPING)
+			g_ptr_array_add(problems, g_strdup_printf("%s: %s", path, error != NULL ? error->message : "not a mapping"));
+		else
+			top[i] = yaml_node_get_mapping(root);
+	}
+	/* 1. each person's faction is one there is */
+	for (i = 0; i < 2; i++)
+	{
+		YamlMapping *f = (top[i] != NULL) ? yaml_mapping_get_mapping_member(top[i], "factions") : NULL;
+
+		for (k = 0; f != NULL && k < yaml_mapping_get_size(f); k++)
+		{
+			if (!plain_key(yaml_mapping_get_key(f, k)))
+				g_ptr_array_add(problems, g_strdup_printf("factions.yaml: faction %u: a name is 1 to 48 of a-z, 0-9 and _", k + 1));
+			g_hash_table_add(factions, g_strdup(yaml_mapping_get_key(f, k)));
+		}
+	}
+	if (top[1] != NULL)
+	{
+		YamlMapping *people = yaml_mapping_get_mapping_member(top[1], "people");
+
+		for (k = 0; people != NULL && k < yaml_mapping_get_size(people); k++)
+		{
+			const gchar *name = yaml_mapping_get_key(people, k);
+			YamlMapping *m = yaml_mapping_get_mapping_member(people, name);
+			const gchar *f = (m != NULL && yaml_mapping_has_member(m, "faction")) ? yaml_mapping_get_string_member(m, "faction") : NULL;
+
+			if (!plain_key(name))
+				g_ptr_array_add(problems, g_strdup_printf("factions.yaml: person %u: a name is 1 to 48 of a-z, 0-9 and _", k + 1));
+			else if (craft_mob_kind_is_taken(name, human_factory))
+				g_ptr_array_add(problems, g_strdup_printf("factions.yaml: %s is the name of another mob", name));
+			if (f == NULL || !g_hash_table_contains(factions, f))
+				g_ptr_array_add(problems, g_strdup_printf("factions.yaml: %s: there is no faction called %s", name, f != NULL ? f : "(none)"));
+		}
+	}
+	/* 2. each thing they carry is one there is */
+	if (top[2] != NULL)
+	{
+		static const gchar *const keys[] = { "gun", "ammo", "melee" };
+		YamlMapping *all = yaml_mapping_get_mapping_member(top[2], "loadouts");
+
+		for (k = 0; all != NULL && k < yaml_mapping_get_size(all); k++)
+		{
+			const gchar *name = yaml_mapping_get_key(all, k);
+			YamlMapping *m = yaml_mapping_get_mapping_member(all, name);
+
+			if (!plain_key(name))
+				g_ptr_array_add(problems, g_strdup_printf("loadouts.yaml: loadout %u: a name is 1 to 48 of a-z, 0-9 and _", k + 1));
+
+			for (i = 0; m != NULL && i < G_N_ELEMENTS(keys); i++)
+			{
+				const gchar *item = yaml_mapping_has_member(m, keys[i]) ? yaml_mapping_get_string_member(m, keys[i]) : NULL;
+
+				if (item != NULL && craft_item_registry_lookup(self->items, item) == CRAFT_ITEM_NONE)
+					g_ptr_array_add(problems, g_strdup_printf("loadouts.yaml: %s: there is no item called %s", name, item));
+			}
+		}
+	}
 }
 
 void

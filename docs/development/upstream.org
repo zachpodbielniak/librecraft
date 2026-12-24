@@ -34,7 +34,7 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 | 9 | data-mod loading, providers from discovered mods, a =side= field | mods | M6 |
 | 10 | dex =_async= loaders on a thread-pool scheduler; region-wide editor bulk operations; crispy in the editor's script runner | async loading, editor | later |
 | 11 | a build without graphics (=BUILD_GRAPHICS=0=) | dedicated servers without GL libraries | later |
-| 12 | editor: a recipe-streamed world showed 16 chunks and no meshes under Xvfb | see [[file:../editor/index.org::#known-issue][the known issue]] | check first |
+| 12 | editor: the viewport is drawn again while a voxel world still loads or meshes (=lrg_voxel_world_component_is_settled()=) | a world opened in lrgeditor stayed empty until something else changed | done (libregnum master, after 0.33.0; librecraft 0.81) |
 | 13 | player authentication: Ed25519 keys in OpenSSH formats, keyrings, authorized_keys with names, address lists, a none/key/address policy and the signed challenge (=src/auth/=) | servers knowing who joins (SSH-style keys, LAN addresses) | done (libregnum 0.25.0, librecraft 0.19.0) |
 | 14 | box-shaped blocks: =LrgVoxelBox= boxes that render, collide, stop rays and let light through, per-box tiles, turned by facing | lights and decorations that are not cubes | done (libregnum 0.31.0, librecraft 0.33.0) |
 | 15 | waterlogged cells: fluid sharing a cell with a box block (=fluid-passable=, =lrg_voxel_world_get_fluid()= / =_set_fluid()=, a sparse side store in chunks, chunk format 3, the fluid sim, mesher, lighting and fluid queries honouring it, =LrgVoxelFluidChange.block=) | fences, railings and slabs standing in water | done (libregnum 0.32.0, librecraft 0.36.0) |

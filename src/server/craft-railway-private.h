@@ -179,6 +179,7 @@ typedef struct
 
 struct _CraftRailway
 {
+	GHashTable             *missing_cars; /* (nullable) name → how many: saved cars nothing here is (a mod gone, 0.81) */
 	GRecMutex                lock;
 	CraftRollingStockTable  *stock;     /* (owned) */
 	GHashTable              *nodes;     /* id → RailNode (owned) */

@@ -6,3 +6,5 @@ version: "1.0"
 side: server
 api: 1
 source: example_mode_class.c
+author: The librecraft project
+description: A world mode with rules of its own, in C

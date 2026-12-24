@@ -1,0 +1,60 @@
+#+title: Switching and reloading mods
+#+description: /mods, what a reload changes at once, what waits for a restart, and why a mistake changes nothing
+#+authors: Zach Podbielniak
+#+categories: librecraft docs modding
+#+created: 2026-12-24T09:00:00-0500
+#+updated: 2026-12-24T09:00:00-0500
+#+version: 0.81.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Modding]]* > Switching and reloading
+
+* In the chat
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | Does |
+|---------+-----+------|
+| =/mods= | anyone | lists the mods that run; an operator also sees those that do not, and why |
+| =/mods on ID= | operators | switches a mod on in this world |
+| =/mods off ID= | operators | switches it off in this world, unless the world could not open without it |
+| =/mods reload ID= | operators | reads a running mod again: its data, and its code when that changed |
+
+A server's console takes them too. Nothing is *installed* from the chat: that takes the server's own keyboard ([[file:index.org::#install][Installing]]).
+
+[[file:../images/m74-reload.png]]
+
+* What a reload does
+:PROPERTIES:
+:CUSTOM_ID: order
+:END:
+1. Code that changed is compiled on a thread of its own. The game goes on; one mod is compiled at a time.
+2. All data of all running mods is read and checked again, beside what is in use.
+3. The old code's handlers and commands are removed and its =craft_mod_shutdown= is called; the new code's =craft_mod_init= runs.
+4. The new data takes the place of the old. Every player's recipe book is sent again.
+
+A mistake in step 1 or 2 changes nothing: the mod that ran goes on running, and you are told what was wrong and where. If the new =craft_mod_init= fails, the old code is started again. If that fails too, the mod has stopped, its data goes with it, and the answer says so.
+
+* What waits for a restart
+:PROPERTIES:
+:CUSTOM_ID: fixed
+:END:
+Trains, people and packets hold some things by number, so these are read once, when the server starts: =rolling-stock.yaml=, =car-rooms.yaml=, =factions.yaml= and =loadouts.yaml=. When one of them has changed, =/mods reload= says so and does nothing. =/mods on= and =/mods off= of a mod that has one are written down and take effect at the next start.
+
+*Buildings* and *sites* never change in a world that is there. They are copied into it (=worldgen/=) when it is made, so its land stays the same whatever happens to the mod. To see a changed building, make a new world. [[file:../world/index.org][World generation]] would otherwise put half of the old house against half of the new.
+
+* Writing code that reloads
+:PROPERTIES:
+:CUSTOM_ID: code
+:END:
+- Connect with =craft_mod_connect()= and add commands with =craft_server_add_command()=, in =craft_mod_init=: both are removed for you. (A command added later is not known to be the mod's, and stays.) Remove in =craft_mod_shutdown()= whatever else you made: timers, threads, files.
+- The old code stays in memory, so nothing that still points at it crashes. A mod reloaded a hundred times has a hundred copies there until the server stops.
+- A mod that *registers a GObject type* (=G_DEFINE_TYPE=, as a [[file:modes.org::#code][mode's class]] does) cannot swap its code: GLib keeps the first class of a name. Its data reloads; its code needs a restart, and the reload says so.
+- What C code adds to the game's recipes itself is gone when any mod's data reloads. Put recipes in =recipes/=.
+
+* Inside
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+=src/server/craft-mods-server.c=. Everything but the compiler runs on the global tick, between region ticks, so no region sees half of a change. The portal's thread may still be reading the recipe index that is replaced: replaced ones are kept until the server stops. =src/common/mod/craft-mod.c= (=CraftModHost=) finds, compiles, starts and stops mods for both sides; =craft-world-mods.c= is a world's =mods.yaml=.
+
+Tests: =tests/test-mods.c= reloads code and data in a running server, breaks both on purpose, and counts the handlers that are left.

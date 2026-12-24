@@ -31,6 +31,10 @@ The module adds IPC methods, driven with =lrgeditorctl=:
 | =craft.count= | =world?=, =min=, =max= | block name → count in the box |
 | =craft.fill= | =world?=, =min=, =max=, =block=, =force?= | =changed= |
 | =craft.replace= | =world?=, =min=, =max=, =from=, =to=, =force?= | =changed= |
+| =craft.building.export= | =world?=, =file=, =min=, =max=, =front?=, =name?=, =like?=, =zones?=, =weight?=, =floors?=, =loot?=, =replace?= | =name=, =file= and =problems=, what would make it a poor building |
+| =craft.building.check= | =file= | the same |
+| =craft.building.place= | =world?=, =file=, =min=, =front?=, =force?= | =changed= |
+| =craft.building.loot= | =world?=, =at=, =table=, =force?= | =changed= |
 
 #+begin_src sh
 lrgeditorctl call craft.count '{"min":[-8,60,-8],"max":[8,90,8]}'
@@ -44,10 +48,10 @@ lrgeditorctl call craft.replace '{"min":[-48,0,-48],"max":[48,200,48],"from":"sn
 :PROPERTIES:
 :CUSTOM_ID: panel
 :END:
-The module also docks a *Librecraft* panel beside the inspector (View > Panels reopens it): two corners (=x y z=), a block (=fill=, or =from= for =replace=), =to=, and the buttons Info, Count, Fill and Replace. Each button runs the method of the same name on the project's world and shows its answer (or its error) below. [[file:../images/m6-editor-panel.png]]
+The module also docks two panels. The *Librecraft* panel is beside the inspector (View > Panels reopens it): two corners (=x y z=), a block (=fill=, or =from= for =replace=), =to=, and the buttons Info, Count, Fill and Replace. Each button runs the method of the same name on the project's world and shows its answer (or its error) below. [[file:../images/m6-editor-panel.png]]
 
-* Known issue
+** The Buildings panel
 :PROPERTIES:
-:CUSTOM_ID: known-issue
+:CUSTOM_ID: buildings
 :END:
-On a software-GL Xvfb display the editor loaded the world (16 chunks) but its streamer meshed none, so the viewport stayed empty; the IPC methods worked. This needs checking on a real display and, if it persists, fixing in libregnum's editor streaming.
+Takes a house out of a world as a file of a mod, checks it and puts it back (0.81): two corners, the side of its street, what it is like, a loot table for its containers. [[file:../modding/buildings.org::#editor][Drawing a building]] goes through it. [[file:../images/m74-building-designer.png]]

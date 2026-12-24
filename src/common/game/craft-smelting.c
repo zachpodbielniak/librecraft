@@ -257,3 +257,31 @@ craft_smelting_table_merge(
 	while (g_hash_table_iter_next(&iter, &k, &v))
 		craft_smelting_table_set_fuel(self, (guint16)GPOINTER_TO_UINT(k), GPOINTER_TO_UINT(v));
 }
+
+/**
+ * craft_smelting_table_take:
+ * @self: a table
+ * @other: (transfer none): what it is to hold; left empty
+ *
+ * Replaces everything in @self with what is in @other.  The same object
+ * stays: furnaces hold references to it, and see the new recipes when a
+ * mod is reloaded (0.81).  Only while nothing is reading it.
+ */
+void
+craft_smelting_table_take(
+	CraftSmeltingTable *self,
+	CraftSmeltingTable *other
+){
+	GHashTable *t;
+
+	g_return_if_fail(CRAFT_IS_SMELTING_TABLE(self));
+	g_return_if_fail(CRAFT_IS_SMELTING_TABLE(other) && other != self);
+	t = self->recipes;
+	self->recipes = other->recipes;
+	other->recipes = t;
+	g_hash_table_remove_all(t);
+	t = self->fuels;
+	self->fuels = other->fuels;
+	other->fuels = t;
+	g_hash_table_remove_all(t);
+}

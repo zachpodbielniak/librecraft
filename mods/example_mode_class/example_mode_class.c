@@ -100,13 +100,6 @@ craft_mod_init(
 	(void)error;
 	/* the class mode files name with `class: example-tree-friendly` */
 	craft_world_mode_register_class("example-tree-friendly", EXAMPLE_TYPE_TREE_FRIENDLY);
-	g_signal_connect(server, "mode-player-died", G_CALLBACK(on_died), NULL);
+	craft_mod_connect(mod, server, "mode-player-died", G_CALLBACK(on_died), NULL);
 	return TRUE;
-}
-
-G_MODULE_EXPORT void
-craft_mod_shutdown(
-	CraftMod *mod
-){
-	g_signal_handlers_disconnect_by_func(craft_mod_get_host(mod), G_CALLBACK(on_died), NULL);
 }

@@ -44,6 +44,7 @@ typedef enum
 	FIELD_SERVER_ADDRESS,
 	FIELD_DIRECT,
 	FIELD_PLAYER_NAME,
+	FIELD_MOD_PATH,
 	N_FIELDS
 } FieldId;
 
@@ -62,6 +63,7 @@ typedef enum
 #define MAX_NAME_CHARS   (64)
 #define MAX_PLAYER_CHARS (16)
 #define MAX_ADDRESS_CHARS (255)
+#define MAX_PATH_CHARS   (1024)
 
 struct _CraftClientMenu
 {
@@ -112,6 +114,13 @@ struct _CraftClientMenu
 	gfloat           key_scroll;
 	gchar           *key_note;     /* (nullable) what the last button did */
 
+	/* mods (0.81) */
+	CraftModHost    *mods;         /* (nullable) every mod in either side's directories, none running */
+	gint             mod_sel;
+	gfloat           mod_scroll;
+	CraftWorldMods  *world_choices; /* (nullable) the selected world's mods.yaml */
+	CraftMod        *staged;       /* (nullable) one being installed, not yet let in */
+
 	/* settings */
 	SettingsTab      tab;
 	gfloat           settings_scroll;
@@ -150,6 +159,7 @@ static const gchar *const mode_help[] = {
 static const gchar *const difficulty_names[] = { "Peaceful", "Easy", "Normal", "Hard" };
 
 static void load_world_modes (CraftClient *self);
+static void load_mods        (CraftClient *self);
 
 static const gchar *const key_labels[] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
@@ -205,6 +215,11 @@ craft_client_menu_free(
 	g_clear_pointer(&menu->server_addrs, g_ptr_array_unref);
 	g_clear_pointer(&menu->world_modes, g_ptr_array_unref);
 	g_clear_object(&menu->keys);
+	if (menu->staged != NULL)
+		craft_mod_install_cancel(menu->staged);
+	g_clear_object(&menu->staged);
+	g_clear_object(&menu->mods);
+	g_clear_pointer(&menu->world_choices, craft_world_mods_free);
 	g_free(menu->key_note);
 	g_free(menu->saves_dir);
 	g_free(menu->notice);
@@ -407,6 +422,24 @@ enter_screen(
 		m->key_scroll = 0.0f;
 		g_clear_pointer(&m->key_note, g_free);
 		break;
+	case CRAFT_MENU_WORLD_MODS:
+		w = selected_world(m);
+		g_clear_pointer(&m->world_choices, craft_world_mods_free);
+		if (w != NULL)
+		{
+			g_autofree gchar *dir = g_build_filename(m->saves_dir, w->folder, NULL);
+
+			m->world_choices = craft_world_mods_load(dir);
+		}
+		load_mods(self);
+		break;
+	case CRAFT_MENU_MODS:
+		load_mods(self);
+		break;
+	case CRAFT_MENU_INSTALL_MOD:
+		g_string_truncate(m->fields[FIELD_MOD_PATH], 0);
+		m->focus = FIELD_MOD_PATH;
+		break;
 	case CRAFT_MENU_DIRECT_CONNECT:
 		{
 			g_autofree gchar *last = craft_config_get_string(self->config, "client.multiplayer.last_server");
@@ -481,6 +514,12 @@ leave_screen(
 ){
 	CraftClientMenu *m = self->menu;
 
+	/* a mod looked at and not let in is not kept */
+	if (m->screen == CRAFT_MENU_INSTALL_MOD && m->staged != NULL)
+	{
+		craft_mod_install_cancel(m->staged);
+		g_clear_object(&m->staged);
+	}
 	if (m->screen == CRAFT_MENU_SETTINGS)
 	{
 		g_autofree gchar *name = g_strstrip(g_strdup(m->fields[FIELD_PLAYER_NAME]->str));
@@ -765,7 +804,8 @@ type_into_focus(
 	text = m->fields[m->focus];
 	craft_ui_text(text->str, FALSE);
 	max = m->focus == FIELD_PLAYER_NAME ? MAX_PLAYER_CHARS
-	      : (m->focus == FIELD_SERVER_ADDRESS || m->focus == FIELD_DIRECT) ? MAX_ADDRESS_CHARS : MAX_NAME_CHARS;
+	      : (m->focus == FIELD_SERVER_ADDRESS || m->focus == FIELD_DIRECT) ? MAX_ADDRESS_CHARS
+	      : m->focus == FIELD_MOD_PATH ? MAX_PATH_CHARS : MAX_NAME_CHARS;
 	while ((ch = craft_ui_char()) > 0)
 	{
 		gchar buf[8];
@@ -1115,9 +1155,11 @@ screen_title(
 	if (button(self, row_rect(self, y, w, 1, 0), "Multiplayer", TRUE))
 		craft_client_menu_open(self, CRAFT_MENU_SERVERS);
 	y += step + 8 * u;
-	if (button(self, row_rect(self, y, w, 2, 0), "Settings...", TRUE))
+	if (button(self, row_rect(self, y, w, 3, 0), "Settings", TRUE))
 		craft_client_menu_open(self, CRAFT_MENU_SETTINGS);
-	if (button(self, row_rect(self, y, w, 2, 1), "Quit Game", TRUE))
+	if (button(self, row_rect(self, y, w, 3, 1), "Mods", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_MODS);
+	if (button(self, row_rect(self, y, w, 3, 2), "Quit", TRUE))
 		self->quit = TRUE;
 
 	{
@@ -1498,6 +1540,12 @@ screen_edit_world(
 		                                        : g_strdup_printf("No backup: %s", error->message);
 
 		set_notice(m, archive == NULL, msg);
+	}
+	y += 24 * u;
+	if (button(self, row_rect(self, y, MIN(200 * u, bw), 1, 0), "Mods in This World...", TRUE))
+	{
+		craft_client_menu_open(self, CRAFT_MENU_WORLD_MODS);
+		return;
 	}
 
 	y = self->height - 30 * u;
@@ -2485,6 +2533,397 @@ screen_settings(
 	craft_ui_set_capture(m->binding >= 0 && m->binding_pad);
 }
 
+/* ── mods (0.81) ─────────────────────────────────────────────────────── */
+
+/* every mod in the client's and the server's directories, once each */
+static void
+load_mods(
+	CraftClient *self
+){
+	CraftClientMenu *m = self->menu;
+	g_auto(GStrv) a = craft_config_get_string_list(self->config, "client.mods.paths");
+	g_auto(GStrv) b = craft_config_get_string_list(self->config, "server.mods.paths");
+	g_autoptr(GPtrArray) all = g_ptr_array_new();
+	g_auto(GStrv) paths = NULL;
+	guint i;
+
+	for (i = 0; a != NULL && a[i] != NULL; i++)
+		g_ptr_array_add(all, a[i]);
+	for (i = 0; b != NULL && b[i] != NULL; i++)
+		if (a == NULL || !g_strv_contains((const gchar * const *)a, b[i]))
+			g_ptr_array_add(all, b[i]);
+	g_ptr_array_add(all, NULL);
+	paths = craft_mod_dup_search_paths((const gchar * const *)all->pdata);
+	g_clear_object(&m->mods);
+	m->mods = craft_mod_host_new(CRAFT_MOD_SIDE_BOTH, NULL, g_get_user_cache_dir());
+	craft_mod_host_discover(m->mods, (const gchar * const *)paths, NULL);
+	if (!m->returning)
+	{
+		m->mod_sel = 0;
+		m->mod_scroll = 0.0f;
+	}
+	m->mod_sel = MIN(m->mod_sel, (gint)craft_mod_host_get_found(m->mods)->len - 1);
+}
+
+/* which `disabled` lists speak of a mod */
+static gboolean
+in_list(
+	CraftClient *self,
+	const gchar *key,
+	const gchar *id
+){
+	g_auto(GStrv) list = craft_config_get_string_list(self->config, key);
+
+	return list != NULL && g_strv_contains((const gchar * const *)list, id);
+}
+
+static void
+put_in_list(
+	CraftClient *self,
+	const gchar *key,
+	const gchar *id,
+	gboolean     in
+){
+	g_auto(GStrv) list = craft_config_get_string_list(self->config, key);
+	g_autoptr(GPtrArray) out = g_ptr_array_new();
+	guint i;
+
+	for (i = 0; list != NULL && list[i] != NULL; i++)
+		if (g_strcmp0(list[i], id) != 0)
+			g_ptr_array_add(out, list[i]);
+	if (in)
+		g_ptr_array_add(out, (gpointer)id);
+	g_ptr_array_add(out, NULL);
+	craft_config_set_string_list(self->config, key, (const gchar * const *)out->pdata, NULL);
+}
+
+static gboolean
+mod_is_on(
+	CraftClient *self,
+	CraftMod    *mod
+){
+	const gchar *id = craft_mod_get_id(mod);
+
+	/* off means off on every side it has */
+	return !((craft_mod_get_side(mod) & CRAFT_MOD_SIDE_SERVER) != 0 && in_list(self, "server.mods.disabled", id)) &&
+	       !((craft_mod_get_side(mod) & CRAFT_MOD_SIDE_CLIENT) != 0 && in_list(self, "client.mods.disabled", id));
+}
+
+/* switches a mod for every world; its client half at once */
+static void
+switch_mod(
+	CraftClient *self,
+	CraftMod    *mod,
+	gboolean     on
+){
+	const gchar *id = craft_mod_get_id(mod);
+	g_autoptr(GError) error = NULL;
+
+	if ((craft_mod_get_side(mod) & CRAFT_MOD_SIDE_SERVER) != 0)
+		put_in_list(self, "server.mods.disabled", id, !on);
+	if ((craft_mod_get_side(mod) & CRAFT_MOD_SIDE_CLIENT) != 0)
+	{
+		put_in_list(self, "client.mods.disabled", id, !on);
+		if (self->mods != NULL && craft_mod_host_find(self->mods, id) != NULL &&
+		    !craft_mod_host_set_enabled(self->mods, id, on, &error))
+			set_notice(self->menu, TRUE, error->message);
+	}
+	craft_client_save_settings(self);
+}
+
+/* what is wrong with a mod, from whoever tried it last */
+static const gchar *
+mod_problem(
+	CraftClient *self,
+	CraftMod    *mod
+){
+	CraftMod *running = (self->mods != NULL) ? craft_mod_host_find(self->mods, craft_mod_get_id(mod)) : NULL;
+
+	if (craft_mod_get_error(mod) != NULL)
+		return craft_mod_get_error(mod);
+	return (running != NULL) ? craft_mod_get_error(running) : NULL;
+}
+
+static const gchar *
+side_label(
+	CraftMod *mod
+){
+	return craft_mod_get_side(mod) == CRAFT_MOD_SIDE_BOTH ? "client and server"
+	       : craft_mod_get_side(mod) == CRAFT_MOD_SIDE_CLIENT ? "client" : "server";
+}
+
+static void
+mod_row(
+	CraftClient *self,
+	CraftMod    *mod,
+	Rectangle    r,
+	gboolean     selected,
+	const gchar *state,
+	Color        state_color
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint sw = MeasureText(state, 8 * u);
+	gint tw = (gint)r.width - 12 * u;
+	const gchar *problem = mod_problem(self, mod);
+	g_autofree gchar *adds = craft_mod_dup_contents(mod);
+	g_autofree gchar *l1 = g_strdup_printf("%s %s", craft_mod_get_name(mod), craft_mod_get_version(mod));
+	g_autofree gchar *l2 = g_strdup_printf("%s, %s%s%s: %s", craft_mod_get_id(mod), side_label(mod),
+	                                       craft_mod_get_author(mod) != NULL ? ", by " : "",
+	                                       craft_mod_get_author(mod) != NULL ? craft_mod_get_author(mod) : "", adds);
+	const gchar *l3 = problem != NULL ? problem : craft_mod_get_description(mod) != NULL ? craft_mod_get_description(mod) : "";
+	g_autofree gchar *f1 = text_fit(l1, 10 * u, tw - sw - 6 * u);
+	g_autofree gchar *f2 = text_fit(l2, 8 * u, tw);
+	g_autofree gchar *f3 = text_fit(l3, 8 * u, tw);
+
+	if (selected)
+		panel(r, (Color){ 0, 0, 0, 150 }, (Color){ 220, 220, 225, 255 }, u);
+	else if (hovered(m, r))
+		DrawRectangleRec(r, (Color){ 255, 255, 255, 25 });
+	DrawText(f1, (gint)r.x + 6 * u, (gint)r.y + 4 * u, 10 * u, RAYWHITE);
+	DrawText(state, (gint)(r.x + r.width) - sw - 6 * u, (gint)r.y + 5 * u, 8 * u, state_color);
+	DrawText(f2, (gint)r.x + 6 * u, (gint)r.y + 16 * u, 8 * u, (Color){ 150, 150, 155, 255 });
+	DrawText(f3, (gint)r.x + 6 * u, (gint)r.y + 26 * u, 8 * u,
+	         problem != NULL ? (Color){ 255, 120, 110, 255 } : (Color){ 185, 185, 190, 255 });
+}
+
+/*
+ * screen_mods:
+ *
+ * Every mod found, what it adds and what is wrong with it.  With
+ * @of_world, what the selected world says about each: as everywhere, on
+ * or off; client mods are not the world's to choose.
+ */
+static void
+screen_mods(
+	CraftClient *self,
+	gboolean     esc,
+	gboolean     of_world
+){
+	CraftClientMenu *m = self->menu;
+	CraftWorldSummary *w = of_world ? selected_world(m) : NULL;
+	gint u = m->u;
+	gint list_w = MIN(340 * u, self->width - 20 * u);
+	gint row_h = 38 * u;
+	gint top = 28 * u;
+	gint bottom = self->height - 56 * u;
+	Rectangle area = { (gfloat)((self->width - list_w) / 2), (gfloat)top, (gfloat)list_w, (gfloat)(bottom - top) };
+	GPtrArray *found = (m->mods != NULL) ? craft_mod_host_get_found(m->mods) : NULL;
+	gint n = (found != NULL) ? (gint)found->len : 0;
+	CraftMod *sel;
+	gint i;
+	gint y;
+
+	draw_background(self, 150);
+	if (of_world && (w == NULL || m->world_choices == NULL))
+	{
+		go_back(self);
+		return;
+	}
+	{
+		g_autofree gchar *title = of_world ? g_strdup_printf("Mods in %s", w->name) : g_strdup("Mods");
+
+		draw_title_bar(self, title);
+	}
+	m->mod_scroll = scroll_list(m, area, m->mod_scroll, (gfloat)(n * row_h));
+	if (n > 0 && craft_ui_key_pressed(KEY_DOWN))
+		m->mod_sel = MIN(m->mod_sel + 1, n - 1);
+	if (n > 0 && craft_ui_key_pressed(KEY_UP))
+		m->mod_sel = MAX(m->mod_sel - 1, 0);
+	DrawRectangleRec(area, (Color){ 0, 0, 0, 90 });
+	if (n == 0)
+		text_wrapped("No mods here. Install one from a folder or an archive you have.", self->width / 2, top + 40 * u,
+		             list_w - 20 * u, 10 * u, (Color){ 200, 200, 205, 255 });
+	BeginScissorMode((gint)area.x, (gint)area.y, (gint)area.width, (gint)area.height);
+	m->clip = area;
+	for (i = 0; i < n; i++)
+	{
+		CraftMod *mod = g_ptr_array_index(found, i);
+		Rectangle r = { area.x, area.y + (gfloat)(i * row_h) - m->mod_scroll, area.width, (gfloat)(row_h - 2 * u) };
+		CraftWorldModChoice c = of_world ? craft_world_mods_get(m->world_choices, craft_mod_get_id(mod)) : CRAFT_WORLD_MOD_DEFAULT;
+		gboolean on = (c == CRAFT_WORLD_MOD_DEFAULT) ? mod_is_on(self, mod) : c == CRAFT_WORLD_MOD_ON;
+		const gchar *state = craft_mod_get_status(mod) == CRAFT_MOD_STATUS_FAILED ? "broken"
+		                     : (of_world && craft_mod_get_side(mod) == CRAFT_MOD_SIDE_CLIENT) ? "yours, not the world's"
+		                     : (of_world && c == CRAFT_WORLD_MOD_DEFAULT) ? (on ? "as everywhere: on" : "as everywhere: off")
+		                     : on ? "on" : "off";
+
+		target(self, r);
+		if (r.y + r.height < area.y || r.y > area.y + area.height)
+			continue;
+		mod_row(self, mod, r, i == m->mod_sel, state,
+		        craft_mod_get_status(mod) == CRAFT_MOD_STATUS_FAILED ? (Color){ 255, 120, 110, 255 }
+		        : on ? (Color){ 160, 235, 150, 255 } : (Color){ 170, 170, 175, 255 });
+		if (hit(m, r))
+		{
+			m->clicked = FALSE;
+			m->mod_sel = i;
+		}
+	}
+	EndScissorMode();
+	m->clip = (Rectangle){ 0, 0, (gfloat)self->width, (gfloat)self->height };
+
+	sel = (m->mod_sel >= 0 && m->mod_sel < n) ? g_ptr_array_index(found, m->mod_sel) : NULL;
+	if (sel != NULL && craft_mod_get_status(sel) == CRAFT_MOD_STATUS_FAILED)
+		sel = NULL;
+	y = bottom + 6 * u;
+	if (of_world)
+	{
+		gboolean mine = sel != NULL && (craft_mod_get_side(sel) & CRAFT_MOD_SIDE_SERVER) != 0;
+		CraftWorldModChoice pick = CRAFT_WORLD_MOD_DEFAULT;
+		gboolean picked = FALSE;
+
+		if (button(self, row_rect(self, y, list_w, 3, 0), "On in This World", mine))
+		{
+			pick = CRAFT_WORLD_MOD_ON;
+			picked = TRUE;
+		}
+		if (button(self, row_rect(self, y, list_w, 3, 1), "Off in This World", mine))
+		{
+			pick = CRAFT_WORLD_MOD_OFF;
+			picked = TRUE;
+		}
+		if (button(self, row_rect(self, y, list_w, 3, 2), "As Everywhere", mine))
+			picked = TRUE;
+		if (picked)
+		{
+			g_autofree gchar *dir = g_build_filename(m->saves_dir, w->folder, NULL);
+			g_autoptr(GError) error = NULL;
+
+			g_autofree gchar *need = (pick == CRAFT_WORLD_MOD_OFF || (pick == CRAFT_WORLD_MOD_DEFAULT && !mod_is_on(self, sel)))
+			                         ? craft_world_mods_dup_need(dir, sel) : NULL;
+
+			if (need != NULL)
+			{
+				g_autofree gchar *msg = g_strdup_printf("%s stays on: %s.", craft_mod_get_name(sel), need);
+
+				set_notice(m, TRUE, msg);
+				return;
+			}
+			craft_world_mods_set(m->world_choices, craft_mod_get_id(sel), pick);
+			if (!craft_world_mods_save(m->world_choices, dir, &error))
+				set_notice(m, TRUE, error->message);
+		}
+		y += 24 * u;
+		if (button(self, row_rect(self, y, MIN(200 * u, list_w), 1, 0), "Done", TRUE) || esc)
+			go_back(self);
+		return;
+	}
+	{
+		gboolean on = sel != NULL && mod_is_on(self, sel);
+
+		if (button(self, row_rect(self, y, list_w, 2, 0), on ? "Switch Off" : "Switch On", sel != NULL))
+			switch_mod(self, sel, !on);
+		if (button(self, row_rect(self, y, list_w, 2, 1), "Check for Mistakes", sel != NULL))
+		{
+			g_autoptr(GPtrArray) problems = g_ptr_array_new_with_free_func(g_free);
+			g_autoptr(CraftMod) checked = craft_server_check_mod(self->config, craft_mod_get_directory(sel), problems);
+			g_autofree gchar *msg = problems->len == 0 ? g_strdup_printf("%s is fine", craft_mod_get_name(sel))
+			                        : g_strdup_printf("%s (%u found)", (const gchar *)g_ptr_array_index(problems, 0), problems->len);
+
+			(void)checked;
+			set_notice(m, problems->len > 0, msg);
+		}
+	}
+	y += 24 * u;
+	if (button(self, row_rect(self, y, list_w, 3, 0), "Install...", TRUE))
+		craft_client_menu_open(self, CRAFT_MENU_INSTALL_MOD);
+	else if (button(self, row_rect(self, y, list_w, 3, 1), "Refresh", TRUE))
+		load_mods(self);
+	else if (button(self, row_rect(self, y, list_w, 3, 2), "Back", TRUE) || esc)
+		go_back(self);
+}
+
+/*
+ * screen_install_mod:
+ *
+ * First the folder or archive; then what is in it and, when it is a
+ * program, what that means.  Only then is it let in.
+ */
+static void
+screen_install_mod(
+	CraftClient *self,
+	gboolean     esc
+){
+	CraftClientMenu *m = self->menu;
+	gint u = m->u;
+	gint bw = MIN(340 * u, self->width - 20 * u);
+	gint y = 32 * u;
+	g_autofree gchar *dir = craft_mod_install_dup_default_dir();
+	g_autoptr(GError) error = NULL;
+
+	draw_background(self, 150);
+	draw_title_bar(self, "Install a Mod");
+	if (m->staged == NULL)
+	{
+		y = form_field(self, y, "Folder or archive (.tar.gz, .zip)", FIELD_MOD_PATH, "/home/you/Downloads/my_mod.tar.gz");
+		text_wrapped("librecraft downloads no mods. Get one from someone you trust, then type where it is (Ctrl+V pastes).",
+		             self->width / 2, y + 6 * u, bw, 8 * u, (Color){ 170, 170, 175, 255 });
+		y = self->height - 30 * u;
+		if (button(self, row_rect(self, y, bw, 2, 0), "Look at It", m->fields[FIELD_MOD_PATH]->len > 0) ||
+		    (m->fields[FIELD_MOD_PATH]->len > 0 && craft_ui_key_pressed(KEY_ENTER)))
+		{
+			g_autofree gchar *typed = g_strstrip(g_strdup(m->fields[FIELD_MOD_PATH]->str));
+			g_autofree gchar *path = g_str_has_prefix(typed, "~/") ? g_build_filename(g_get_home_dir(), typed + 2, NULL) : g_strdup(typed);
+
+			m->staged = craft_mod_install_stage(path, dir, &error);
+			if (m->staged == NULL)
+				set_notice(m, TRUE, error->message);
+			else
+				m->focus = FIELD_NONE;
+			return;
+		}
+		if (button(self, row_rect(self, y, bw, 2, 1), "Cancel", TRUE) || esc)
+			go_back(self);
+		return;
+	}
+	{
+		CraftMod *mod = m->staged;
+		g_autofree gchar *adds = craft_mod_dup_contents(mod);
+		g_autofree gchar *to = g_build_filename(dir, craft_mod_get_id(mod), NULL);
+		gboolean there = g_file_test(to, G_FILE_TEST_EXISTS);
+		g_autofree gchar *l1 = g_strdup_printf("%s %s", craft_mod_get_name(mod), craft_mod_get_version(mod));
+		g_autofree gchar *l2 = g_strdup_printf("%s, %s%s%s", craft_mod_get_id(mod), side_label(mod),
+		                                       craft_mod_get_author(mod) != NULL ? ", by " : "",
+		                                       craft_mod_get_author(mod) != NULL ? craft_mod_get_author(mod) : "");
+		g_autofree gchar *l3 = g_strdup_printf("It adds: %s", adds);
+		Color grey = (Color){ 190, 190, 195, 255 };
+
+		text_centered(l1, self->width / 2, y, 10 * u, RAYWHITE);
+		y += 16 * u;
+		y += text_wrapped(l2, self->width / 2, y, bw, 8 * u, grey) + 2 * u;
+		if (craft_mod_get_description(mod) != NULL)
+			y += text_wrapped(craft_mod_get_description(mod), self->width / 2, y, bw, 8 * u, grey) + 2 * u;
+		y += text_wrapped(l3, self->width / 2, y, bw, 8 * u, grey) + 8 * u;
+		if (craft_mod_has_code(mod))
+			y += text_wrapped(CRAFT_MOD_INSTALL_WARNING, self->width / 2, y, bw, 10 * u, (Color){ 255, 170, 90, 255 }) + 8 * u;
+		else
+			y += text_wrapped("It is only data: no part of it runs as a program.", self->width / 2, y, bw, 8 * u,
+			                  (Color){ 160, 235, 150, 255 }) + 8 * u;
+		if (there)
+			text_wrapped("A mod with this id is installed already. It is replaced, and the old one kept in mods/.replaced.",
+			             self->width / 2, y, bw, 8 * u, (Color){ 240, 210, 110, 255 });
+		y = self->height - 30 * u;
+		if (button(self, row_rect(self, y, bw, 2, 0), there ? "Replace It" : "Install", TRUE))
+		{
+			g_autofree gchar *at = craft_mod_install_finish(mod, dir, there, &error);
+			g_autofree gchar *msg = at != NULL ? g_strdup_printf("Installed %s. Worlds opened from now on have it%s", l1,
+			                                                     (craft_mod_get_side(mod) & CRAFT_MOD_SIDE_CLIENT) != 0
+			                                                     ? "; its client part starts with the game." : ".")
+			                                   : g_strdup(error->message);
+
+			if (at != NULL)
+			{
+				g_clear_object(&m->staged);
+				go_back(self);
+			}
+			set_notice(m, at == NULL, msg);
+			return;
+		}
+		if (button(self, row_rect(self, y, bw, 2, 1), "Cancel", TRUE) || esc)
+			go_back(self);
+	}
+}
+
 static void
 screen_pause(
 	CraftClient *self,
@@ -2654,6 +3093,15 @@ craft_client_menu_draw(
 	case CRAFT_MENU_KEYS:
 		screen_keys(self, esc);
 		break;
+	case CRAFT_MENU_MODS:
+		screen_mods(self, esc, FALSE);
+		break;
+	case CRAFT_MENU_WORLD_MODS:
+		screen_mods(self, esc, TRUE);
+		break;
+	case CRAFT_MENU_INSTALL_MOD:
+		screen_install_mod(self, esc);
+		break;
 	case CRAFT_MENU_SETTINGS:
 		screen_settings(self, esc);
 		break;
@@ -2684,25 +3132,24 @@ load_world_modes(
 	CraftClientMenu *m = self->menu;
 	g_autoptr(CraftWorldModeTable) table = craft_world_mode_table_new();
 	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "modes", NULL);
-	g_auto(GStrv) paths = craft_config_get_string_list(self->config, "server.mods.paths");
 	g_auto(GStrv) names = NULL;
+	GPtrArray *found;
 	guint i;
 
 	g_clear_pointer(&m->world_modes, g_ptr_array_unref);
 	m->world_modes = g_ptr_array_new_with_free_func((GDestroyNotify)craft_world_mode_settings_unref);
 	if (!craft_world_mode_table_load_dir(table, dir, NULL))
 		g_warning("world modes: %s will not load", dir);
-	for (i = 0; paths != NULL && paths[i] != NULL; i++)
+	load_mods(self);
+	found = craft_mod_host_get_found(m->mods);
+	for (i = 0; i < found->len; i++)
 	{
-		g_autoptr(GDir) d = g_dir_open(paths[i], 0, NULL);
-		const gchar *entry;
+		CraftMod *mod = g_ptr_array_index(found, i);
+		g_autofree gchar *mdir = g_build_filename(craft_mod_get_directory(mod), "modes", NULL);
 
-		while (d != NULL && (entry = g_dir_read_name(d)) != NULL)
-		{
-			g_autofree gchar *mdir = g_build_filename(paths[i], entry, "modes", NULL);
-
+		if ((craft_mod_get_side(mod) & CRAFT_MOD_SIDE_SERVER) != 0 && mod_is_on(self, mod) &&
+		    craft_mod_get_status(mod) != CRAFT_MOD_STATUS_FAILED)
 			craft_world_mode_table_load_dir(table, mdir, NULL);
-		}
 	}
 	names = craft_world_mode_table_list(table);
 	for (i = 0; names[i] != NULL; i++)

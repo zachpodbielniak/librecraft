@@ -53,6 +53,9 @@ typedef enum
 	CRAFT_MENU_SETTINGS,
 	CRAFT_MENU_PAUSE,
 	CRAFT_MENU_KEYS,
+	CRAFT_MENU_MODS,          /* every mod here (0.81) */
+	CRAFT_MENU_WORLD_MODS,    /* the selected world's choices */
+	CRAFT_MENU_INSTALL_MOD,
 	CRAFT_N_MENUS
 } CraftMenuScreen;
 
@@ -341,6 +344,7 @@ struct _CraftClient
 	GArray                 *wires;           /* (element-type CraftClientWire) overhead spans (craft-client-wires.c, 0.36) */
 	/* railways (0.48, craft-client-trains.c) */
 	CraftRollingStockTable *rolling_stock;   /* (owned) (nullable) data/rolling-stock.yaml */
+	gboolean                rolling_stock_modded;   /* it has a server's mods' cars (0.81) */
 	GPtrArray              *rail_segs;       /* (owned) (nullable) the track, with its built meshes */
 	GArray                 *rail_masts;      /* (owned) (nullable) gint[3] each */
 	GArray                 *rail_signals;    /* (owned) (nullable) gint[5] each: x, y, z, facing, aspect */
@@ -996,6 +1000,9 @@ void     craft_ui_draw            (CraftPad *pad,
 void     craft_client_trains_init       (CraftClient *self);
 void     craft_client_trains_shutdown   (CraftClient *self);
 void     craft_client_trains_reset      (CraftClient *self);
+CraftModHost *craft_client_new_server_mods(CraftClient *self);
+gchar   *craft_client_trains_set_mods   (CraftClient *self,
+                                         GVariant    *stock);
 void     craft_client_trains_packet     (CraftClient *self,
                                          CraftPacketType type,
                                          GVariant    *body);

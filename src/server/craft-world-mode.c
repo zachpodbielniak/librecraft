@@ -855,6 +855,29 @@ craft_mob_kind_register(
 }
 
 /**
+ * craft_mob_kind_is_taken: (skip)
+ * @kind: a name
+ * @factory: whose it would be
+ *
+ * Returns: whether @kind is registered with another factory
+ */
+gboolean
+craft_mob_kind_is_taken(
+	const gchar     *kind,
+	CraftMobFactory  factory
+){
+	MobKind *k;
+	gboolean taken;
+
+	g_mutex_lock(&registry_lock);
+	ensure_builtin_kinds();
+	k = g_hash_table_lookup(mob_kinds, kind);
+	taken = k != NULL && k->factory != factory;
+	g_mutex_unlock(&registry_lock);
+	return taken;
+}
+
+/**
  * craft_mob_kind_new:
  * @kind: a mob kind's name
  *
@@ -943,42 +966,6 @@ queue_event(
 }
 
 /**
- * craft_server_modes_load: (skip)
- * @self: the server
- *
- * Reads every mode: data/modes, then each loaded mod's modes/ (a mod's
- * mode of the same name replaces the game's).  A file that will not parse
- * is warned about and skipped.
- */
-void
-craft_server_modes_load(
-	CraftServer *self
-){
-	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "modes", NULL);
-	g_autoptr(GError) error = NULL;
-	GPtrArray *mods = craft_server_get_mods(self);
-	guint i;
-
-	g_clear_object(&self->mode_table);
-	self->mode_table = craft_world_mode_table_new();
-	if (!craft_world_mode_table_load_dir(self->mode_table, dir, &error))
-		g_warning("world modes: %s", error->message);
-	for (i = 0; mods != NULL && i < mods->len; i++)
-	{
-		CraftMod *m = g_ptr_array_index(mods, i);
-		g_autofree gchar *mdir = g_build_filename(craft_mod_get_directory(m), "modes", NULL);
-		g_autoptr(GError) e2 = NULL;
-
-		if (!craft_world_mode_table_load_dir(self->mode_table, mdir, &e2))
-			g_warning("mod %s: world modes: %s", craft_mod_get_id(m), e2->message);
-	}
-	/* survival always exists: a data directory without modes/ still runs the game */
-	if (!craft_world_mode_table_has(self->mode_table, "survival"))
-		craft_world_mode_table_add_data(self->mode_table, "survival",
-		                                "label: Survival\ndescription: Gather, craft and survive the night.\n", NULL);
-}
-
-/**
  * craft_server_mode_start: (skip)
  * @self: the server
  * @fresh: the world is being made now
@@ -999,9 +986,10 @@ craft_server_mode_start(
 	GError      **error
 ){
 	g_autoptr(CraftWorldModeSettings) settings = NULL;
+	CraftWorldMode *mode;
+	CraftWorldMode *old;
 
-	if (self->mode_table == NULL)
-		craft_server_modes_load(self);
+	g_return_val_if_fail(self->mode_table != NULL, FALSE);
 	if (self->level->mode == NULL || *self->level->mode == '\0')
 	{
 		g_free(self->level->mode);
@@ -1013,10 +1001,13 @@ craft_server_mode_start(
 		g_prefix_error(error, "this world's mode: ");
 		return FALSE;
 	}
-	g_clear_object(&self->world_mode);
-	self->world_mode = craft_world_mode_new(settings, error);
-	if (self->world_mode == NULL)
-		return FALSE;
+	mode = craft_world_mode_new(settings, error);
+	if (mode == NULL)
+		return FALSE;            /* one that ran goes on */
+	/* the portal's thread may look at any moment: there is always one */
+	old = self->world_mode;
+	g_atomic_pointer_set(&self->world_mode, mode);
+	g_clear_object(&old);
 	if (self->mode_events == NULL)
 		self->mode_events = g_async_queue_new_full(mode_event_free);
 	if (g_strcmp0(self->level->generator, "mode") == 0 || self->level->generator == NULL)
@@ -1026,11 +1017,9 @@ craft_server_mode_start(
 	}
 	if (fresh && self->new_level == NULL && settings->default_gamemode != NULL)
 		craft_game_mode_from_string(settings->default_gamemode, &self->level->game_mode);
-	/* the systems a mode switches off */
-	if (!settings->monsters)
-		self->spawn_monsters = FALSE;
-	if (!settings->animals)
-		self->spawn_animals = FALSE;
+	/* the systems a mode switches off (and, read again, back on) */
+	self->spawn_monsters = settings->monsters && craft_config_get_boolean(self->config, "server.gameplay.spawn_monsters");
+	self->spawn_animals = settings->animals && craft_config_get_boolean(self->config, "server.gameplay.spawn_animals");
 	g_message("world mode: %s (%s)", settings->label, settings->name);
 	craft_guide_start(self);
 	return TRUE;
@@ -1059,7 +1048,9 @@ const CraftWorldModeSettings *
 craft_server_mode_settings(
 	CraftServer *self
 ){
-	return (self->world_mode != NULL) ? craft_world_mode_get_settings(self->world_mode) : NULL;
+	CraftWorldMode *mode = g_atomic_pointer_get(&self->world_mode);
+
+	return (mode != NULL) ? craft_world_mode_get_settings(mode) : NULL;
 }
 
 /**

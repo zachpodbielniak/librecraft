@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.80.0
+#+version: 0.81.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -178,7 +178,7 @@ In-game computers, as far as this client is concerned.
 Client-side mods (side `client` or `both`).
 
 - =client.mods.enabled= (boolean, default =true=, restart) :: Load mods at all.
-- =client.mods.paths= (list, default empty) :: Extra directories searched for mods, after ~/.local/share/librecraft/mods and the installed mods directory.
+- =client.mods.paths= (list, default empty) :: More directories searched for mods, before ~/.local/share/librecraft/mods, where the Mods screen installs them.
 - =client.mods.disabled= (list, default empty) :: Mod ids never loaded, even when found.
 
 ** =client.screenshots=
@@ -501,7 +501,7 @@ Robots (0.40): mobile computers that move, dig, build and carry (docs/computers/
 Server-side mods (side `server` or `both`).
 
 - =server.mods.enabled= (boolean, default =true=, restart) :: Load mods at all.
-- =server.mods.paths= (list, default empty) :: Directories searched for mods, after `mods` in the working directory and the installed mods directory.
+- =server.mods.paths= (list, default empty) :: More directories searched for mods, before ~/.local/share/librecraft/mods. A dedicated server's own could be `mods`.
 - =server.mods.disabled= (list, default empty) :: Mod ids never loaded, even when found.
 - =server.mods.require_matching_client_mods= (boolean, default =true=) :: Refuse clients whose `both` mods differ from the server's (id, version and hash).
 

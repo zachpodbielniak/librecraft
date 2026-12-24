@@ -44,6 +44,36 @@ GType
 craft_mod_side_get_type(void) G_GNUC_CONST;
 #define CRAFT_TYPE_MOD_SIDE (craft_mod_side_get_type())
 
+/**
+ * CraftModStatus:
+ * @CRAFT_MOD_STATUS_FOUND: on disk, not started (yet)
+ * @CRAFT_MOD_STATUS_RUNNING: loaded
+ * @CRAFT_MOD_STATUS_DISABLED: switched off
+ * @CRAFT_MOD_STATUS_OTHER_SIDE: for the other side (a client mod, seen by
+ *   a server)
+ * @CRAFT_MOD_STATUS_FAILED: it did not load; craft_mod_get_error() says why
+ *
+ * What became of a mod that was found.
+ */
+typedef enum
+{
+	CRAFT_MOD_STATUS_FOUND,
+	CRAFT_MOD_STATUS_RUNNING,
+	CRAFT_MOD_STATUS_DISABLED,
+	CRAFT_MOD_STATUS_OTHER_SIDE,
+	CRAFT_MOD_STATUS_FAILED
+} CraftModStatus;
+
+GType
+craft_mod_status_get_type(void) G_GNUC_CONST;
+
+#define CRAFT_TYPE_MOD_STATUS (craft_mod_status_get_type())
+
+const gchar *
+craft_mod_status_to_string(
+	CraftModStatus status
+);
+
 #define CRAFT_TYPE_MOD (craft_mod_get_type())
 G_DECLARE_FINAL_TYPE(CraftMod, craft_mod, CRAFT, MOD, GObject)
 
@@ -80,6 +110,56 @@ craft_mod_get_directory(
 GObject *
 craft_mod_get_host(
 	CraftMod *self
+);
+
+CraftMod *
+craft_mod_new_from_directory(
+	const gchar  *dir,
+	GError      **error
+);
+
+const gchar *
+craft_mod_get_author(
+	CraftMod *self
+);
+
+const gchar *
+craft_mod_get_description(
+	CraftMod *self
+);
+
+CraftModStatus
+craft_mod_get_status(
+	CraftMod *self
+);
+
+const gchar *
+craft_mod_get_error(
+	CraftMod *self
+);
+
+gboolean
+craft_mod_has_code(
+	CraftMod *self
+);
+
+gchar *
+craft_mod_dup_contents(
+	CraftMod *self
+);
+
+gchar *
+craft_mod_dup_fixed_fingerprint(
+	CraftMod *self
+);
+
+gulong
+craft_mod_connect(
+	CraftMod    *self,
+	gpointer     instance,
+	const gchar *signal,
+	GCallback    callback,
+	gpointer     user_data
 );
 
 /**
@@ -125,6 +205,83 @@ craft_mod_host_load(
 GPtrArray *
 craft_mod_host_get_mods(
 	CraftModHost *self
+);
+
+/**
+ * CraftModStoppedFunc:
+ * @host: the mod host
+ * @mod: the mod that just stopped
+ * @user_data: (closure): what was given with the function
+ *
+ * Called whenever a mod stops (switched off, reloaded, or its start
+ * failed half way), so that the program can drop what the mod gave it.
+ */
+typedef void (*CraftModStoppedFunc) (CraftModHost *host,
+                                     CraftMod     *mod,
+                                     gpointer      user_data);
+
+void
+craft_mod_host_set_stopped_func(
+	CraftModHost        *self,
+	CraftModStoppedFunc  func,
+	gpointer             user_data
+);
+
+void
+craft_mod_host_discover(
+	CraftModHost        *self,
+	const gchar * const *paths,
+	const gchar * const *disabled
+);
+
+guint
+craft_mod_host_start_found(
+	CraftModHost *self
+);
+
+GPtrArray *
+craft_mod_host_get_found(
+	CraftModHost *self
+);
+
+CraftMod *
+craft_mod_host_find(
+	CraftModHost *self,
+	const gchar  *id
+);
+
+CraftMod *
+craft_mod_host_get_starting(
+	CraftModHost *self
+);
+
+void
+craft_mod_host_set_failed(
+	CraftModHost *self,
+	CraftMod     *mod,
+	const GError *error
+);
+
+gboolean
+craft_mod_host_prepare(
+	CraftModHost  *self,
+	CraftMod      *mod,
+	GError       **error
+);
+
+gboolean
+craft_mod_host_reload(
+	CraftModHost  *self,
+	const gchar   *id,
+	GError       **error
+);
+
+gboolean
+craft_mod_host_set_enabled(
+	CraftModHost  *self,
+	const gchar   *id,
+	gboolean       enabled,
+	GError       **error
 );
 
 GVariant *

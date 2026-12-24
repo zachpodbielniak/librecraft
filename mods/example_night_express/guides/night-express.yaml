@@ -1,0 +1,10 @@
+# The zombie train guide, with one chapter more.
+extends: zombie-train
+chapters:
+  - id: express
+    title: The express
+    steps:
+      - id: diesel
+        title: Feed the diesel
+        text: "She burns diesel, not gasoline. Fuel depots have it: bring canisters."
+        goal: { have: [diesel_canister] }

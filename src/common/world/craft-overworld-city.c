@@ -113,6 +113,18 @@ city_loot_index(
 	return 0;
 }
 
+/* whether a block's state names a loot table: whatever the server fills
+ * when it is first opened */
+gboolean
+city_block_has_loot(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+){
+	const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(registry, id) : NULL;
+
+	return name != NULL && (strcmp(name, "loot_chest") == 0 || craft_block_entity_is_storage(name));
+}
+
 /* the state of a facing block whose front looks along (dx, dz), with a loot table */
 guint16
 city_faced(
@@ -139,6 +151,7 @@ blueprint_clear(
 	CityBlueprint *bp
 ){
 	g_clear_pointer(&bp->name, g_free);
+	g_clear_pointer(&bp->drawn, craft_building_free);
 }
 
 static guint16
@@ -456,6 +469,152 @@ craft_overworld_city_reset(
 	g_ptr_array_set_size(city->plans, 0);
 	city->serial = (guint)g_atomic_int_add(&next_serial, 1);
 	g_mutex_unlock(&city->lock);
+}
+
+/*
+ * craft_overworld_city_add_file:
+ * @city: a recipe
+ * @path: one building: drawn (`layers`), or a recipe as the ones in
+ *   data/worldgen/city2.yaml
+ * @error: return location for a #GError
+ *
+ * Adds a mod's building.  Before the recipe makes anything: what stands
+ * where depends on every building there is.
+ *
+ * Returns: whether it was added
+ */
+gboolean
+craft_overworld_city_add_file(
+	OwCity       *city,
+	const gchar  *path,
+	GError      **error
+){
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	CityBlueprint *bp = &city->bp[city->n_bp];
+	YamlNode *root;
+	YamlMapping *top;
+	guint i;
+
+	if (city->n_bp >= CITY_MAX_BLUEPRINTS)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s: there are %d buildings already", path, CITY_MAX_BLUEPRINTS);
+		return FALSE;
+	}
+	if (!yaml_parser_load_from_file(parser, path, error))
+	{
+		g_prefix_error(error, "%s: ", path);
+		return FALSE;
+	}
+	root = yaml_parser_get_root(parser);
+	top = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(root) : NULL;
+	if (top == NULL || !yaml_mapping_has_member(top, "name"))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s: not a building with a name", path);
+		return FALSE;
+	}
+	if (yaml_mapping_has_member(top, "layers"))
+	{
+		CraftBuilding *b = craft_building_load(path, city->registry, error);
+
+		if (b == NULL)
+			return FALSE;
+		memset(bp, 0, sizeof *bp);
+		bp->name = g_strdup(b->name);
+		bp->drawn = b;
+		for (i = 0; i < LAYOUT_N; i++)
+			if (g_strcmp0(layout_names[i], b->like) == 0)
+				bp->layout = (CityLayout)i;
+		for (i = 1; i < ZONE_N; i++)
+			if (g_strv_contains((const gchar *const *)b->zones, zone_names[i]))
+				bp->zones |= 1u << i;
+		bp->weight = (gfloat)b->weight;
+		bp->min_w = bp->max_w = b->size[0];
+		bp->min_d = bp->max_d = b->size[2];
+		bp->min_floors = bp->max_floors = b->floors;
+		bp->floor_h = b->floor_height;
+		bp->walls[0] = city->concrete;
+		bp->n_walls = 1;
+	}
+	else if (!yaml_mapping_has_member(top, "layout"))
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s: a building has `layers` (drawn) or a `layout` (built by the game)", path);
+		return FALSE;
+	}
+	else if (!load_blueprint(city, top, bp, error))
+	{
+		blueprint_clear(bp);
+		return FALSE;
+	}
+	/* a world made before the game had a building of this name still opens:
+	 * both stand, and a place that names it means the last, the world's */
+	for (i = 0; !city->from_world && i < city->n_bp; i++)
+		if (g_strcmp0(city->bp[i].name, bp->name) == 0)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "%s: there is a building called %s already", path, bp->name);
+			blueprint_clear(bp);
+			return FALSE;
+		}
+	city->n_bp++;
+	return TRUE;
+}
+
+/**
+ * craft_building_get_likes:
+ *
+ * Returns: (transfer none) (array zero-terminated=1): what a drawn building
+ *   may be `like`
+ */
+const gchar *const *
+craft_building_get_likes(void)
+{
+	static const gchar *names[LAYOUT_N + 1];
+	static gsize once = 0;
+
+	if (g_once_init_enter(&once))
+	{
+		memcpy(names, layout_names, sizeof layout_names);
+		g_once_init_leave(&once, 1);
+	}
+	return names;
+}
+
+/**
+ * craft_building_get_zones:
+ *
+ * Returns: (transfer none) (array zero-terminated=1): where one may stand
+ */
+const gchar *const *
+craft_building_get_zones(void)
+{
+	static const gchar *names[ZONE_N];
+	static gsize once = 0;
+
+	if (g_once_init_enter(&once))
+	{
+		memcpy(names, zone_names + 1, (ZONE_N - 1) * sizeof names[0]);
+		g_once_init_leave(&once, 1);
+	}
+	return names;
+}
+
+/**
+ * craft_building_get_loot_tables:
+ *
+ * Returns: (transfer none) (array zero-terminated=1): the loot tables a
+ *   building's containers may name, the first being number 1
+ */
+const gchar *const *
+craft_building_get_loot_tables(void)
+{
+	static const gchar *names[G_N_ELEMENTS(loot_table_names)];
+	static gsize once = 0;
+
+	if (g_once_init_enter(&once))
+	{
+		memcpy(names, loot_table_names + 1, sizeof names - sizeof names[0]);
+		g_once_init_leave(&once, 1);
+	}
+	return names;
 }
 
 /* a layout's name in a recipe */
@@ -2128,6 +2287,11 @@ city_lot_frame(
 	f->wall = bp->walls[(h >> 19) % bp->n_walls];
 	f->dirz = lot->dirz;
 	f->gy = lot->ground;
+	if (bp->drawn != NULL)
+	{
+		f->w = bp->drawn->size[0];
+		f->d = bp->drawn->size[2];
+	}
 	setback = (lot->zone == ZONE_SUBURB || lot->zone == ZONE_VILLAGE || lot->zone == ZONE_FARM)
 	          ? CLAMP((ld - f->d) / 2, 1, 5) : 1;
 	if (lot->zone == ZONE_FARM)
@@ -2146,8 +2310,8 @@ city_lot_frame(
 			gint mw = MIN(bp->max_w, lw - 2);
 			gint md = MIN(bp->max_d, ld - 2);
 
-			f->w = mw - (gint)((h >> 4) % (guint)((mw - bp->min_w) / 3 + 1));
-			f->d = md - (gint)((h >> 9) % (guint)((md - bp->min_d) / 3 + 1));
+			f->w = mw - (gint)((h >> 4) % (guint)MAX(1, (mw - bp->min_w) / 3 + 1));
+			f->d = md - (gint)((h >> 9) % (guint)MAX(1, (md - bp->min_d) / 3 + 1));
 			side = (gint)((h >> 23) % (guint)MAX(1, lw - f->w - 1)) + 1;
 		}
 		if (lot->zone == ZONE_DOWNTOWN)
@@ -2166,7 +2330,9 @@ city_lot_frame(
 		f->dirx = lot->dirx;
 		f->x0 = (lot->dirx == 0) ? lot->x0 + side : (lot->dirx > 0) ? lot->x0 + setback : lot->x1 - setback;
 		f->z0 = (lot->dirx != 0) ? lot->z0 + side : (lot->dirz > 0) ? lot->z0 + setback : lot->z1 - setback;
-		if (bp->layout == LAYOUT_GAS_STATION || bp->layout == LAYOUT_BARN || bp->layout == LAYOUT_CHURCH)
+		if (bp->drawn != NULL)
+			f->shaped = FALSE;
+		else if (bp->layout == LAYOUT_GAS_STATION || bp->layout == LAYOUT_BARN || bp->layout == LAYOUT_CHURCH)
 			f->shaped = TRUE;
 		else
 		{
@@ -2231,8 +2397,16 @@ city_draw_lot(
 	top = f.gy + f.floors * f.fh + ((bp->gable || bp->hip) ? MIN(f.w, f.d) / 2 + f.d / 2 + 2 : city->organic ? 12 : 2);
 	if (lot->zone == ZONE_FARM)
 		draw_field(c, city, lot, setback + f.d + 2);
+	if (bp->drawn != NULL)
+		top = f.gy + bp->drawn->size[1];
 	if (!frame_touches(&f, top))
 		return;
+	/* (0.81) drawn block by block: a mod's, or one made in lrgeditor */
+	if (bp->drawn != NULL)
+	{
+		city_draw_building(&f, bp->drawn);
+		return;
+	}
 
 	/* 3. the shell and the layout */
 	if (bp->layout == LAYOUT_CAR_PARK)

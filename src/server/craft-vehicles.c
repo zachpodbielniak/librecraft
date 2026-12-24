@@ -132,6 +132,15 @@ craft_vehicles_init(
 	if (self->camper_table == NULL)
 		return FALSE;
 	{
+		g_autoptr(GPtrArray) dirs = craft_server_mod_data_dirs(self, "car-rooms.yaml");
+		guint i;
+
+		for (i = 0; i < dirs->len; i++)
+			if (!craft_camper_table_add_dir(self->camper_table, g_ptr_array_index(dirs, i), error) ||
+			    !craft_vehicle_table_add_rooms(self->vehicle_table, g_ptr_array_index(dirs, i), error))
+				return FALSE;
+	}
+	{
 		guint i;
 
 		for (i = 0; i < craft_vehicle_table_get_count(self->vehicle_table); i++)

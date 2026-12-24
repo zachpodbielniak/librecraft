@@ -26,6 +26,10 @@ struct _CraftWorldEdit
 	LrgVoxelBlockRegistry  *registry;
 	CraftWorldGenerator       *generator;
 	LrgVoxelRegionStore    *store;
+	/* the chunk single blocks were last read or set in (0.81) */
+	LrgVoxelChunk          *one;
+	CraftChunkPos           one_at;
+	gboolean                one_dirty;
 };
 
 G_DEFINE_FINAL_TYPE(CraftWorldEdit, craft_world_edit, G_TYPE_OBJECT)
@@ -103,8 +107,8 @@ craft_world_edit_open(
 	self->registry = craft_blocks_load(NULL, error);
 	if (self->registry == NULL)
 		return NULL;
-	self->generator = craft_world_generator_new(self->registry, self->level->generator, self->level->seed,
-	                                         self->level->min_y, self->level->max_y, error);
+	self->generator = craft_world_generator_new_for_world(self->registry, self->level->generator, self->level->seed,
+	                                         self->level->min_y, self->level->max_y, world_dir, error);
 	if (self->generator == NULL)
 		return NULL;
 	regions = g_build_filename(world_dir, "regions", NULL);
@@ -186,6 +190,47 @@ load_chunk(
 	return chunk;
 }
 
+/* writes back the chunk single blocks were set in, and lets it go */
+static gboolean
+drop_one(
+	CraftWorldEdit  *self,
+	GError         **error
+){
+	g_autoptr(GError) local = NULL;
+	gboolean ok = TRUE;
+
+	if (self->one != NULL && self->one_dirty)
+	{
+		lrg_voxel_chunk_compact(self->one);
+		ok = lrg_voxel_region_store_save_chunk(self->store, self->one_at.x, self->one_at.y, self->one_at.z, self->one, &local);
+		if (!ok)
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "chunk %d,%d,%d: %s", self->one_at.x, self->one_at.y, self->one_at.z,
+			            local->message);
+	}
+	self->one_dirty = FALSE;
+	g_clear_object(&self->one);
+	return ok;
+}
+
+/* the chunk a block is in, kept for the next one */
+static LrgVoxelChunk *
+one_chunk(
+	CraftWorldEdit       *self,
+	const CraftBlockPos  *pos,
+	GError              **error
+){
+	CraftChunkPos at;
+
+	craft_chunk_pos_from_block(pos->x, pos->y, pos->z, &at);
+	if (self->one != NULL && self->one_at.x == at.x && self->one_at.y == at.y && self->one_at.z == at.z)
+		return self->one;
+	if (!drop_one(self, error))
+		return NULL;
+	self->one = load_chunk(self, at.x, at.y, at.z, error);
+	self->one_at = at;
+	return self->one;
+}
+
 /*
  * walk:
  *
@@ -217,6 +262,8 @@ walk(
 	hi.z = MAX(min->z, max->z);
 	if (lo.y > hi.y)
 		return TRUE;
+	if (!drop_one(self, error))
+		return FALSE;
 	craft_chunk_pos_from_block(lo.x, lo.y, lo.z, &c0);
 	craft_chunk_pos_from_block(hi.x, hi.y, hi.z, &c1);
 	nchunks = (gint64)(c1.x - c0.x + 1) * (c1.y - c0.y + 1) * (c1.z - c0.z + 1);
@@ -463,12 +510,94 @@ craft_world_edit_save(
 	g_return_val_if_fail(CRAFT_IS_WORLD_EDIT(self), FALSE);
 	if (self->store == NULL)
 		return TRUE;
+	if (!drop_one(self, error))
+		return FALSE;
 	if (!lrg_voxel_region_store_flush(self->store, &local))
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_IO, "%s", local->message);
 		return FALSE;
 	}
 	return TRUE;
+}
+
+/**
+ * craft_world_edit_get_block:
+ * @self: an editor
+ * @pos: where
+ * @out_id: (out): the block there
+ * @out_state: (out) (optional): its state
+ * @error: return location for a #GError
+ *
+ * Returns: whether it could be read (outside the world's height is air)
+ */
+gboolean
+craft_world_edit_get_block(
+	CraftWorldEdit       *self,
+	const CraftBlockPos  *pos,
+	guint16              *out_id,
+	guint16              *out_state,
+	GError              **error
+){
+	LrgVoxelChunk *chunk;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_EDIT(self) && pos != NULL && out_id != NULL && self->store != NULL, FALSE);
+	*out_id = LRG_VOXEL_AIR;
+	if (out_state != NULL)
+		*out_state = 0;
+	if (pos->y < self->level->min_y || pos->y > self->level->max_y)
+		return TRUE;
+	chunk = one_chunk(self, pos, error);
+	if (chunk == NULL)
+		return FALSE;
+	*out_id = lrg_voxel_chunk_get(chunk, (guint)(pos->x & (CRAFT_CHUNK_SIZE - 1)), (guint)(pos->y & (CRAFT_CHUNK_SIZE - 1)),
+	                              (guint)(pos->z & (CRAFT_CHUNK_SIZE - 1)));
+	if (out_state != NULL)
+		*out_state = lrg_voxel_chunk_get_state(chunk, (guint)(pos->x & (CRAFT_CHUNK_SIZE - 1)),
+		                                       (guint)(pos->y & (CRAFT_CHUNK_SIZE - 1)), (guint)(pos->z & (CRAFT_CHUNK_SIZE - 1)));
+	return TRUE;
+}
+
+/**
+ * craft_world_edit_set_block:
+ * @self: an editor
+ * @pos: where
+ * @id: the block (0 is air)
+ * @state: its state
+ * @error: return location for a #GError
+ *
+ * Returns: 1 when it changed, 0 when it was so already or is outside the
+ *   world's height, -1 with @error
+ */
+gint
+craft_world_edit_set_block(
+	CraftWorldEdit       *self,
+	const CraftBlockPos  *pos,
+	guint16               id,
+	guint16               state,
+	GError              **error
+){
+	LrgVoxelChunk *chunk;
+	guint x;
+	guint y;
+	guint z;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_EDIT(self) && pos != NULL && self->store != NULL, -1);
+	if (!check_id(self, id, error))
+		return -1;
+	if (pos->y < self->level->min_y || pos->y > self->level->max_y)
+		return 0;
+	chunk = one_chunk(self, pos, error);
+	if (chunk == NULL)
+		return -1;
+	x = (guint)(pos->x & (CRAFT_CHUNK_SIZE - 1));
+	y = (guint)(pos->y & (CRAFT_CHUNK_SIZE - 1));
+	z = (guint)(pos->z & (CRAFT_CHUNK_SIZE - 1));
+	if (lrg_voxel_chunk_get(chunk, x, y, z) == id && lrg_voxel_chunk_get_state(chunk, x, y, z) == state)
+		return 0;
+	lrg_voxel_chunk_set(chunk, x, y, z, id);
+	lrg_voxel_chunk_set_state(chunk, x, y, z, state);
+	self->one_dirty = TRUE;
+	return 1;
 }
 
 /**
@@ -487,6 +616,7 @@ craft_world_edit_close(
 	g_return_if_fail(CRAFT_IS_WORLD_EDIT(self));
 	if (self->store != NULL && !craft_world_edit_save(self, &error))
 		g_warning("%s: %s", self->world_dir, error->message);
+	g_clear_object(&self->one);
 	g_clear_object(&self->store);
 	craft_world_lock_release(self->lock_fd);
 	self->lock_fd = -1;

@@ -44,6 +44,24 @@ craft_world_edit_get_level(
 	CraftWorldEdit *self
 );
 
+gboolean
+craft_world_edit_get_block(
+	CraftWorldEdit       *self,
+	const CraftBlockPos  *pos,
+	guint16              *out_id,
+	guint16              *out_state,
+	GError              **error
+);
+
+gint
+craft_world_edit_set_block(
+	CraftWorldEdit       *self,
+	const CraftBlockPos  *pos,
+	guint16               id,
+	guint16               state,
+	GError              **error
+);
+
 gint64
 craft_world_edit_fill(
 	CraftWorldEdit       *self,

@@ -627,6 +627,7 @@ broadcast_chat(
 typedef struct
 {
 	gchar            *help;
+	gchar            *owner;     /* (nullable) the mod that added it (0.81) */
 	CraftCommandFunc  func;
 	gpointer          data;
 	GDestroyNotify    destroy;
@@ -640,6 +641,7 @@ mod_command_free(
 
 	if (c->destroy != NULL)
 		c->destroy(c->data);
+	g_free(c->owner);
 	g_free(c->help);
 	g_free(c);
 }
@@ -674,7 +676,31 @@ craft_server_add_command(
 	c->func = func;
 	c->data = user_data;
 	c->destroy = destroy;
+	/* (0.81) whose it is: it goes when the mod does */
+	if (self->mods != NULL && craft_mod_host_get_starting(self->mods) != NULL)
+		c->owner = g_strdup(craft_mod_get_id(craft_mod_host_get_starting(self->mods)));
 	g_hash_table_replace(self->commands, g_strdup(name), c);
+}
+
+/**
+ * craft_server_drop_mod_commands: (skip)
+ * @self: the server
+ * @id: a mod that stopped
+ *
+ * Takes away the commands it added.
+ */
+void
+craft_server_drop_mod_commands(
+	CraftServer *self,
+	const gchar *id
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, self->commands);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		if (g_strcmp0(((ModCommand *)v)->owner, id) == 0)
+			g_hash_table_iter_remove(&iter);
 }
 
 /**
@@ -711,12 +737,6 @@ craft_server_get_mods(
 }
 
 /*
- * load_mods:
- *
- * The server side of every enabled mod, then their data: recipes and
- * smelting entries merged into the game's.
- */
-/*
  * shared_dir_ok:
  *
  * The shared folder must be one plain name inside the world directory
@@ -729,7 +749,7 @@ shared_dir_ok(
 ){
 	static const gchar *const reserved[] = {
 		"regions", "blockdata", "players", "computers", "editor", "backups",
-		"level.yaml", "oil.yaml", "world.rvworld", "world.rlevel", "session.lock", NULL
+		"level.yaml", "oil.yaml", "world.rvworld", "world.rlevel", "session.lock", "worldgen", "mods.yaml", NULL
 	};
 	guint i;
 
@@ -812,56 +832,6 @@ configure_computers(
 	self->computer_native_cache = g_build_filename(g_get_user_cache_dir(), "librecraft", "computers", NULL);
 	l->native_cache = self->computer_native_cache;
 }
-
-static void
-load_mods(
-	CraftServer *self
-){
-	g_auto(GStrv) paths = NULL;
-	g_auto(GStrv) disabled = NULL;
-	g_autofree gchar *cache = g_build_filename(g_get_user_cache_dir(), "librecraft", "mods", NULL);
-	GPtrArray *mods;
-	guint i;
-
-	if (!craft_config_get_boolean(self->config, "server.mods.enabled"))
-		return;
-	paths = craft_config_get_string_list(self->config, "server.mods.paths");
-	disabled = craft_config_get_string_list(self->config, "server.mods.disabled");
-	self->mods = craft_mod_host_new(CRAFT_MOD_SIDE_SERVER, G_OBJECT(self), cache);
-	craft_mod_host_load(self->mods, (const gchar * const *)paths, (const gchar * const *)disabled, NULL);
-	mods = craft_mod_host_get_mods(self->mods);
-	for (i = 0; i < mods->len; i++)
-	{
-		CraftMod *m = g_ptr_array_index(mods, i);
-		g_autofree gchar *smelting = g_build_filename(craft_mod_get_directory(m), "smelting.yaml", NULL);
-		g_autoptr(GError) error = NULL;
-		g_autoptr(CraftRecipeBook) book = craft_recipe_book_load(self->items, craft_mod_get_directory(m), &error);
-
-		if (book != NULL)
-			craft_recipe_book_merge(self->recipes, book);
-		else
-			g_warning("mod %s: recipes: %s", craft_mod_get_id(m), error->message);
-		/* and the recipe book shows them (0.45) */
-		if (self->recipe_index != NULL)
-		{
-			g_autoptr(GError) e3 = NULL;
-
-			if (!craft_recipe_index_load_dir(self->recipe_index, craft_mod_get_directory(m), FALSE, &e3))
-				g_warning("mod %s: recipe book: %s", craft_mod_get_id(m), e3->message);
-		}
-		if (g_file_test(smelting, G_FILE_TEST_EXISTS))
-		{
-			g_autoptr(GError) e2 = NULL;
-			g_autoptr(CraftSmeltingTable) table = craft_smelting_table_load(self->items, smelting, &e2);
-
-			if (table != NULL)
-				craft_smelting_table_merge(self->smelting, table);
-			else
-				g_warning("mod %s: %s", craft_mod_get_id(m), e2->message);
-		}
-	}
-}
-
 
 /*
  * reply:
@@ -1091,19 +1061,11 @@ open_world(
 	self->items = craft_item_registry_load(self->registry, NULL, error);
 	if (self->items == NULL)
 		return FALSE;
+	/* which mods there are: some of their data is read with the game's below */
+	if (!craft_server_mods_discover(self, error))
+		return FALSE;
 	self->materials = craft_material_table_load(self->registry, self->items, NULL, error);
 	if (self->materials == NULL)
-		return FALSE;
-	self->recipes = craft_recipe_book_load(self->items, NULL, error);
-	if (self->recipes == NULL)
-		return FALSE;
-	self->smelting = craft_smelting_table_load(self->items, NULL, error);
-	if (self->smelting == NULL)
-		return FALSE;
-	/* the recipe book's index (0.45): every way an item is made, sent to
-	 * clients at login; mods add theirs when they load */
-	self->recipe_index = craft_recipe_index_new();
-	if (!craft_recipe_index_load_dir(self->recipe_index, NULL, TRUE, error))
 		return FALSE;
 	self->refining = craft_refining_table_load(NULL, error);
 	if (self->refining == NULL)
@@ -1178,18 +1140,10 @@ open_world(
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
 	configure_computers(self);
 	craft_computer_net_init(self);
-	load_mods(self);
-	/* the world modes: the game's and the mods' (0.54) */
-	craft_server_modes_load(self);
-	/* the recipe index is complete (game and mods): finish and serialize it
-	 * once here, before the listener and the ticks start, so every later
-	 * reader (logins on the global tick, the portal's thread) only reads */
-	if (self->recipe_index != NULL)
-	{
-		craft_recipe_index_finish(self->recipe_index);
-		self->recipes_wire = g_variant_ref_sink(craft_recipe_index_serialize(self->recipe_index));
-	}
-
+	/* the mods run, and what they add joins the game's (the recipes, the
+	 * loot, the world modes, ...: craft-mods-server.c) */
+	if (!craft_server_mods_start(self, error))
+		return FALSE;
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
 	{
@@ -1262,8 +1216,12 @@ open_world(
 	 * world whose generator is "mode" takes the mode's */
 	if (!craft_server_mode_start(self, fresh, error))
 		return FALSE;
-	self->generator = craft_world_generator_new(self->registry, self->level->generator, self->level->seed,
-	                                         self->level->min_y, self->level->max_y, error);
+	/* a new world keeps its own copy of the mods' buildings and places
+	 * (0.81): its ground stays the same whatever becomes of the mods */
+	if (fresh && !craft_server_mods_make_world(self, error))
+		return FALSE;
+	self->generator = craft_world_generator_new_for_world(self->registry, self->level->generator, self->level->seed,
+	                                         self->level->min_y, self->level->max_y, self->world_dir, error);
 	if (self->generator == NULL)
 		return FALSE;
 	if (fresh)
@@ -2033,6 +1991,8 @@ accept_player(
 	g_variant_builder_add(&b, "{sv}", "mods",
 	                      self->mods != NULL ? craft_mod_host_describe_shared(self->mods)
 	                                         : g_variant_new_array(G_VARIANT_TYPE("(ss)"), NULL, 0));
+	/* whose train cars the server's table has: a client must have the same */
+	g_variant_builder_add(&b, "{sv}", "mod-stock", craft_server_mods_describe_stock(self));
 	g_variant_builder_add(&b, "{sv}", "mods-required",
 	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.mods.require_matching_client_mods")));
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_WELCOME, g_variant_builder_end(&b)));
@@ -3022,7 +2982,7 @@ run_command(
 
 	if (g_strcmp0(cmd, "help") == 0)
 	{
-		reply(self, from, "commands: help, list, seed, regions, say <text>, gamemode <mode> [player], "
+		reply(self, from, "commands: help, list, mods [on|off|reload <id>], seed, regions, say <text>, gamemode <mode> [player], "
 		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
 		                  "give <player> <item> [count], summon <zombie|spider|cow|ash_wraith|magma_brute|tnt|motorcycle|atv|truck|boat|minecart> [x y z [yaw]], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
 		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
@@ -3104,6 +3064,8 @@ run_command(
 		craft_economy_command(self, from, op, cmd, argc - 1, argv + 1);
 	}
 	/* the job board and places to rent (0.78): each checks its own rights */
+	else if (g_strcmp0(cmd, "mods") == 0)
+		craft_server_mods_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "job") == 0)
 		craft_jobs_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "rent") == 0)
@@ -4355,6 +4317,7 @@ global_phase_begin(
 	self->partial_phases = 0;
 	drop_players(self);
 	pump_handshakes(self);
+	craft_server_mods_tick(self);
 	pump_chat(self);
 	/* the claims around each player (0.43) */
 	craft_claims_sync(self);
@@ -4992,6 +4955,7 @@ craft_server_finalize(
 	craft_trade_clear(self);
 	g_clear_pointer(&self->weather.flammable, g_hash_table_unref);
 	g_clear_pointer(&self->weather.fragile, g_hash_table_unref);
+	craft_server_mods_free(self);
 	g_clear_object(&self->mods);
 	g_clear_pointer(&self->commands, g_hash_table_unref);
 	g_clear_object(&self->block_data);
@@ -5538,7 +5502,7 @@ craft_server_get_recipe_index(
 	CraftServer *self
 ){
 	g_return_val_if_fail(CRAFT_IS_SERVER(self), NULL);
-	return self->recipe_index;
+	return g_atomic_pointer_get(&self->recipe_index);
 }
 
 /**

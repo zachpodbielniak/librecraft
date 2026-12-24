@@ -1,0 +1,26 @@
+# A cabin of logs with a porch: spaces leave the ground beside it alone.
+name: example_log_cabin
+like: house
+zones: [village, farm]
+weight: 5
+size: [9, 6, 9]
+floors: 1
+floor_height: 5
+door: [4, 2]
+legend:
+  "p": oak_planks
+  "l": oak_log
+  "g": glass
+  "r": roof_shingles
+  "D": { block: door, face: street }
+  "B": { block: bed, face: back }
+  "K": { block: kitchen_cabinet, face: left, loot: kitchen }
+  "L": { block: loot_chest, face: street, loot: bedroom }
+  "t": torch
+layers:
+  - ["ppppppppp", "ppppppppp", "ppppppppp", "ppppppppp", "ppppppppp", "ppppppppp", "ppppppppp", "ppppppppp", "ppppppppp"]
+  - ["l.......l", ".........", "llllDllll", "l.......l", "l......Kl", "l......Kl", "lB......l", "l..L....l", "lllllllll"]
+  - ["l.......l", ".........", "lgglDlggl", "l.......l", "g.......g", "g.......g", "l.......l", "l.......l", "lllggglll"]
+  - ["l.......l", ".........", "lllllllll", "l...t...l", "l.......l", "l.......l", "l.......l", "l.......l", "lllllllll"]
+  - ["rrrrrrrrr", "rrrrrrrrr", "rrrrrrrrr", "rrrrrrrrr", "rrrrrrrrr", "rrrrrrrrr", "rrrrrrrrr", "rrrrrrrrr", "rrrrrrrrr"]
+  - ["         ", " rrrrrrr ", " rrrrrrr ", " rrrrrrr ", " rrrrrrr ", " rrrrrrr ", " rrrrrrr ", " rrrrrrr ", "         "]

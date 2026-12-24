@@ -1,0 +1,10 @@
+# An example train car (0.81; docs/modding/buildings.org): a sleeping car
+# for eight, hidden in a sawmill along the endless line.  Cars are drawn
+# by clients and run by the server, so its side is `both`.
+id: example_bunk_car
+name: Example bunk car
+version: "1.0"
+side: both
+api: 1
+author: The librecraft project
+description: A sleeping car for eight, and the sawmill it was left in

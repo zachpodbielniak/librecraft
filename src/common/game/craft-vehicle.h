@@ -224,6 +224,13 @@ craft_vehicle_table_load(
 	GError      **error
 );
 
+gboolean
+craft_vehicle_table_add_rooms(
+	CraftVehicleTable  *self,
+	const gchar        *dir,
+	GError            **error
+);
+
 void
 craft_vehicle_table_free(
 	CraftVehicleTable *self

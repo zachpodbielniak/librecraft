@@ -14,19 +14,21 @@ src/common/net/             CraftPacket, CraftConnection (GInterface) + local/so
                             the player's keys (craft-auth: keyring, --generate-key; on libregnum's LrgAuth*)
 src/common/world/           block registry, CraftWorldGenerator, level.yaml (CraftLevelInfo), world lock, CraftWorldEdit,
                             backups (.tar.zst) and the format upgrade chain
-src/common/mod/             CraftModHost and CraftMod: discovery, sides, crispy compilation, the shared-mod handshake
+src/common/mod/             CraftModHost and CraftMod: discovery, sides, crispy compilation, reloading, the shared-mod handshake;
+                            installing from a folder or archive (craft-mod-install), a world's choices (craft-world-mods)
 src/server/                 CraftServer (global tick), tick regions, sessions, block entities, machines, computers,
                             fluids (craft-fluids.c: one libregnum LrgVoxelFluidSim per region, buckets, BLOCK_STATES),
                             CraftWeb (the web listener on htmx-glib: WebSockets behind an HTTPS proxy, /api/status),
                             the web portal (CraftPortal: live map via CraftMap, chat, admin; CraftPortalAccounts)
 src/client/                 CraftClient (window, player, HUD), integrated server hookup
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
-editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods)
+editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods, drawing buildings for mods)
 tools/                      craft-genconfig (renders config files), librecraft-install-deps.sh,
                             craft-pack-atlas.sh (packs generated tiles/icons into data/textures),
                             craft-derive-textures.py (derives tiles/icons from existing art, free),
                             craft-worldmap.c (`make worldmap`: a biome map of a seed, for tuning),
                             craft-loadtest.c (`make loadtest`: many scripted players and where the ticks' time goes),
+                            craft-newmod.sh (starts a mod; `make check-mod MOD=…` checks one),
                             craft-loop-crossfade.py, craft-glb-texture.py (audio loops, model textures)
 data/                       default-config.yaml (generated), blocks.yaml, items.yaml, materials.yaml,
                             tags.yaml (recipe tags), loot.yaml (structure chests), jobs.yaml (what townspeople ask for on job boards),
@@ -36,7 +38,7 @@ data/                       default-config.yaml (generated), blocks.yaml, items.
                             textures/ (atlases), models/ (mob and machine .glb), sounds/, music/,
                             icons, desktop entry, web/ (the portal's templates and static files: htmx)
 assets/                     manifest.yaml (provenance of generated art), src/ (the generated pieces)
-mods/                       example mods (server command, client HUD, data recipes)
+mods/                       example mods, one for each thing a mod can add; test-mods loads them all
 tests/                      GTest suites (hermetic; `make tests`)
 docs/                       org-mode documentation, one subdirectory per topic, each with index.org
 deps/                       git submodules: libregnum, yaml-glib, crispy, tallow, htmx-glib (the web portal)

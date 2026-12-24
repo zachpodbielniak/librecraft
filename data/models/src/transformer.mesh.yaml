@@ -1,0 +1,33 @@
+# A transformer: an oil tank with cooling fins, three bushings, the breather
+# on one's right.
+version: 1
+colors:
+  tank: "#74858c"
+  fin: "#5b6b72"
+  dark: "#3b464c"
+  porcelain: "#8a4f34"
+icon: {angle: 25, pitch: 18}
+parts:
+  - {box: [2, 0, 3, 14, 1.2, 13], color: dark}
+  - {box: [3, 1.2, 5, 13, 11, 11], color: tank}
+  - {box: [2.2, 11, 4, 13.8, 12.4, 12], color: dark}
+  # fins, front and back
+  - {box: [3.6, 2, 2.6, 4.6, 10.4, 5], color: fin, also: [180]}
+  - {box: [5.6, 2, 2.6, 6.6, 10.4, 5], color: fin, also: [180]}
+  - {box: [7.5, 2, 2.6, 8.5, 10.4, 5], color: fin, also: [180]}
+  - {box: [9.4, 2, 2.6, 10.4, 10.4, 5], color: fin, also: [180]}
+  - {box: [11.4, 2, 2.6, 12.4, 10.4, 5], color: fin, also: [180]}
+  # bushings: brown porcelain with a wider ring, a bright cap
+  - {cylinder: [4.2, 12.4, 8, 4.2, 15.2, 8], radius: 0.8, sides: 8, color: porcelain}
+  - {cylinder: [8, 12.4, 8, 8, 15.2, 8], radius: 0.8, sides: 8, color: porcelain}
+  - {cylinder: [11.8, 12.4, 8, 11.8, 15.2, 8], radius: 0.8, sides: 8, color: porcelain}
+  - {cylinder: [4.2, 13.4, 8, 4.2, 14, 8], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {cylinder: [8, 13.4, 8, 8, 14, 8], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {cylinder: [11.8, 13.4, 8, 11.8, 14, 8], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {box: [3.7, 15.2, 7.5, 4.7, 16, 8.5], color: "#d5dade", detail: true}
+  - {box: [7.5, 15.2, 7.5, 8.5, 16, 8.5], color: "#d5dade", detail: true}
+  - {box: [11.3, 15.2, 7.5, 12.3, 16, 8.5], color: "#d5dade", detail: true}
+  # the breather, a warning sign, the lamp
+  - {cylinder: [1.8, 5, 8, 1.8, 10, 8], radius: 0.8, sides: 6, color: "#d5dade", detail: true}
+  - {box: [13, 3.4, 6.4, 13.6, 8, 9.6], color: "#e2b02c", detail: true}
+  - {box: [1.8, 11.2, 3.8, 2.8, 12.2, 4], color: "#6fe07a", glow: 1, detail: true}

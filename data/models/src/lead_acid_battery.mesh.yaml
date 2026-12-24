@@ -1,0 +1,25 @@
+# A car battery: black case, a grey lid with six caps, a red and a black
+# post, a strap to carry it by.
+version: 1
+colors:
+  case: "#333b44"
+  lid: "#59636e"
+  red: "#d0342c"
+  lead: "#b4bac0"
+icon: {angle: 25, pitch: 26}
+parts:
+  - {box: [1, 0, 3, 15, 10, 13], color: case}
+  - {box: [0.8, 10, 2.8, 15.2, 12, 13.2], color: lid}
+  - {box: [1.6, 0.8, 2.7, 2.4, 9.4, 3], color: lid, also: [180], detail: true}
+  - {box: [13.6, 0.8, 2.7, 14.4, 9.4, 3], color: lid, also: [180], detail: true}
+  # a label in front and behind, one pixel to one
+  - {box: [4.5, 2, 2.8, 11.5, 6, 3], color: "#878d98", faces: {front: {tile: 139, area: [9, 16, 14, 8]}}, also: [180]}
+  # caps, posts with their clamps
+  - {cylinder: [5.4, 12, 10.6, 5.4, 12.6, 10.6], radius: 0.8, sides: 6, color: case, detail: true}
+  - {cylinder: [8, 12, 10.6, 8, 12.6, 10.6], radius: 0.8, sides: 6, color: case, detail: true}
+  - {cylinder: [10.6, 12, 10.6, 10.6, 12.6, 10.6], radius: 0.8, sides: 6, color: case, detail: true}
+  - {cylinder: [4, 12, 6.6, 4, 15, 6.6], radius: 0.9, sides: 8, color: lead}
+  - {cylinder: [12, 12, 6.6, 12, 15, 6.6], radius: 0.9, sides: 8, color: lead}
+  - {box: [2.6, 12, 5.2, 5.4, 13.4, 8], color: red}
+  - {box: [10.6, 12, 5.2, 13.4, 13.4, 8], color: "#1c2026"}
+  - {tube: [[5.8, 12, 4], [6.4, 13.2, 4], [9.6, 13.2, 4], [10.2, 12, 4]], radius: 0.4, sides: 4, turn: 45, color: "#1c2026", detail: true}

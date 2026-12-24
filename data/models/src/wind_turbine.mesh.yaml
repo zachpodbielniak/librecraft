@@ -1,0 +1,26 @@
+# A small wind turbine: three blades before a long nacelle, a tail behind.
+version: 1
+colors:
+  white: "#eef1f3"
+  shade: "#c5ccd2"
+  red: "#c8352c"
+  dark: "#3b4249"
+icon: {angle: 30, pitch: 10}
+parts:
+  # the nacelle and what it turns on
+  - {cylinder: [8, 0, 9, 8, 5, 9], radius: 1.6, sides: 8, color: shade}
+  - {cylinder: [8, 7.8, 4, 8, 7.8, 13.6], radius: 2.8, radius2: 2, sides: 8, color: white}
+  - {cylinder: [8, 7.8, 8.6, 8, 7.8, 9.6], radius: 3.1, sides: 8, color: shade, detail: true}
+  - {box: [7.6, 6.4, 13, 8.4, 12.6, 16], color: red}
+  - {box: [7, 10.4, 6, 9, 11.2, 9], color: dark, detail: true}
+  - {box: [7.6, 11.2, 7, 8.4, 11.9, 7.8], color: "#ff4a3a", glow: 1, detail: true}
+  # hub and nose
+  - {cylinder: [8, 7.8, 4, 8, 7.8, 2.4], radius: 2, sides: 8, color: dark}
+  - {cylinder: [8, 7.8, 2.4, 8, 7.8, 1.2], radius: 1.6, radius2: 0.5, sides: 8, color: red}
+  # one blade up, two down to the sides, with red tips
+  - {box: [7.3, 9.4, 2.6, 8.9, 14.4, 3.2], color: white}
+  - {box: [7.4, 14.4, 2.6, 8.6, 16, 3.2], color: red}
+  - {tube: [[9.4, 6.9, 2.9], [14, 4.2, 2.9]], radius: 0.7, sides: 4, turn: 45, color: white}
+  - {tube: [[14, 4.2, 2.9], [15.6, 3.3, 2.9]], radius: 0.6, sides: 4, turn: 45, color: red}
+  - {tube: [[6.6, 6.9, 2.9], [2, 4.2, 2.9]], radius: 0.7, sides: 4, turn: 45, color: white}
+  - {tube: [[2, 4.2, 2.9], [0.4, 3.3, 2.9]], radius: 0.6, sides: 4, turn: 45, color: red}

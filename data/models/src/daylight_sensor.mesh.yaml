@@ -1,0 +1,20 @@
+# A daylight switch: an eye of dark glass on a square foot, looking up.
+version: 1
+colors:
+  case: "#8f989f"
+  dark: "#2a3036"
+  ring: "#dfe6ea"
+icon: {angle: 30, pitch: 36}
+parts:
+  - {box: [2, 0, 2, 14, 2.8, 14], color: case}
+  - {box: [2.6, 2.8, 2.6, 13.4, 3.4, 13.4], color: "#747d85"}
+  - {box: [3.2, 3.4, 3.2, 4, 3.9, 4], color: ring, also: [90, 180, 270], detail: true}
+  # the ring, the glass, the cell under it and a glint
+  - {cylinder: [8, 3.4, 8, 8, 4.8, 8], radius: 4.2, sides: 12, color: ring}
+  - {cylinder: [8, 4.8, 8, 8, 5.6, 8], radius: 3.4, radius2: 2.2, sides: 12, color: dark}
+  - {box: [7, 5.6, 7, 9, 5.8, 9], color: "#2b3f9c"}
+  - {box: [9.2, 5.3, 9.2, 9.9, 5.75, 9.9], color: "#dff3ff", detail: true}
+  # which way the light has it: the lamp in front, a cable behind
+  - {box: [4, 1, 1.8, 5.2, 2, 2], color: "#4fe06a", glow: 1, detail: true}
+  - {box: [6.4, 0.8, 1.8, 11.6, 2.2, 2], color: dark, detail: true}
+  - {cylinder: [8, 1.4, 14, 8, 1.4, 14.6], radius: 0.7, sides: 6, color: dark, detail: true}

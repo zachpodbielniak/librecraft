@@ -1,0 +1,27 @@
+# A main switch: a big lever at the side of its box; red lamp and green lamp
+# tell which way it stands by the green one shining.
+version: 1
+colors:
+  case: "#76838f"
+  door: "#8a98a5"
+  dark: "#2a3036"
+  red: "#cf3a2c"
+icon: {angle: 25, pitch: 14}
+parts:
+  - {box: [2, 1, 12, 15, 15, 16], color: case}
+  - {box: [2.8, 1.8, 11.2, 14.2, 14.2, 12], color: door}
+  - {box: [3.2, 12.8, 11, 4, 13.6, 11.2], color: dark, detail: true}
+  - {box: [13, 12.8, 11, 13.8, 13.6, 11.2], color: dark, detail: true}
+  - {box: [3.2, 2.4, 11, 4, 3.2, 11.2], color: dark, detail: true}
+  - {box: [13, 2.4, 11, 13.8, 3.2, 11.2], color: dark, detail: true}
+  # the slot and the handle in it
+  - {box: [7, 3.8, 10.8, 10, 12.2, 11.2], color: dark}
+  - {box: [7.6, 7.6, 10.2, 9.4, 9, 10.8], color: "#59626b", detail: true}
+  - {box: [7.4, 9, 10, 9.6, 11.8, 10.8], color: red}
+  # lamps with a sign over each
+  - {box: [11.2, 9.6, 10.8, 12.8, 11.2, 11.2], color: "#4fe06a", glow: 1}
+  - {box: [11.2, 4.8, 10.8, 12.8, 6.4, 11.2], color: "#7a2620"}
+  - {box: [4.2, 9.8, 11, 5.8, 10.2, 11.2], color: "#e9edf0", detail: true}
+  - {box: [4.2, 5.2, 11, 5.8, 5.6, 11.2], color: "#e9edf0", detail: true}
+  # where the lever's shaft goes in
+  - {cylinder: [2, 8.4, 14, 1, 8.4, 14], radius: 1.3, sides: 8, color: dark, detail: true}

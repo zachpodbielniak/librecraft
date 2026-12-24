@@ -1,0 +1,34 @@
+# A substation: the transformer's big sister, behind a radiator bank, with
+# three stacked insulators and a bar across them.
+version: 1
+colors:
+  tank: "#8b949c"
+  fin: "#6e777f"
+  dark: "#3a4249"
+  porcelain: "#c9d3d9"
+  yellow: "#e2b02c"
+icon: {angle: 25, pitch: 18}
+parts:
+  - {box: [1, 0, 2, 15, 1.2, 14], color: "#9a9ea2", tile: 35}
+  - {box: [1.6, 1.2, 6, 14.4, 10.6, 13.4], color: tank}
+  - {box: [1.2, 10.6, 5.6, 14.8, 11.6, 13.8], color: dark}
+  # the radiator bank in front, in two halves
+  - {box: [2, 2.4, 2.8, 7.4, 9.6, 6], color: fin, faces: {front: {tile: 683, color: "#8a939b"}}}
+  - {box: [8.6, 2.4, 2.8, 14, 9.6, 6], color: fin, faces: {front: {tile: 683, color: "#8a939b"}}}
+  - {box: [1.6, 9.6, 2.6, 14.4, 10.2, 6], color: dark, detail: true}
+  - {box: [1.6, 1.8, 2.6, 14.4, 2.4, 6], color: dark, detail: true}
+  # insulators and the bar
+  - {cylinder: [3.4, 11.6, 9.6, 3.4, 15, 9.6], radius: 0.7, sides: 8, color: porcelain}
+  - {cylinder: [8, 11.6, 9.6, 8, 15, 9.6], radius: 0.7, sides: 8, color: porcelain}
+  - {cylinder: [12.6, 11.6, 9.6, 12.6, 15, 9.6], radius: 0.7, sides: 8, color: porcelain}
+  - {cylinder: [3.4, 12.3, 9.6, 3.4, 12.9, 9.6], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {cylinder: [8, 12.3, 9.6, 8, 12.9, 9.6], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {cylinder: [12.6, 12.3, 9.6, 12.6, 12.9, 9.6], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {cylinder: [3.4, 13.7, 9.6, 3.4, 14.3, 9.6], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {cylinder: [8, 13.7, 9.6, 8, 14.3, 9.6], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {cylinder: [12.6, 13.7, 9.6, 12.6, 14.3, 9.6], radius: 1.3, sides: 8, color: porcelain, detail: true}
+  - {box: [2, 15, 9.1, 14, 15.8, 10.1], color: "#b8743c"}
+  # the cabinet on one's left, the sign on the other end
+  - {box: [14.4, 3, 7.6, 15, 9, 12], color: dark, detail: true}
+  - {box: [1, 4, 8, 1.6, 8, 11.4], color: yellow, faces: {right: {tile: 394, area: [4, 2, 24, 28]}}, detail: true}
+  - {box: [2, 10.7, 5.4, 3, 11.4, 5.6], color: "#6fe07a", glow: 1, detail: true}

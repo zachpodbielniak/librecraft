@@ -68,3 +68,21 @@ models:
   - {block: rain_barrel, file: rain_barrel.glb, far: rain_barrel.far.glb, icon: rain_barrel.png}
   - {block: fermenter, file: fermenter.glb, far: fermenter.far.glb, icon: fermenter.png}
   - {block: air_separator, file: air_separator.glb, far: air_separator.far.glb, icon: air_separator.png}
+  # power
+  - {block: gas_turbine, file: gas_turbine.glb, far: gas_turbine.far.glb, icon: gas_turbine.png}
+  - {block: solar_panel, file: solar_panel.glb, far: solar_panel.far.glb, icon: solar_panel.png}
+  - {block: wind_turbine, file: wind_turbine.glb, far: wind_turbine.far.glb, icon: wind_turbine.png}
+  - {block: lead_acid_battery, file: lead_acid_battery.glb, far: lead_acid_battery.far.glb, icon: lead_acid_battery.png}
+  - {block: lithium_battery, file: lithium_battery.glb, far: lithium_battery.far.glb, icon: lithium_battery.png}
+  - {block: solid_state_battery, file: solid_state_battery.glb, far: solid_state_battery.far.glb, icon: solid_state_battery.png}
+  - {block: transformer, file: transformer.glb, far: transformer.far.glb, icon: transformer.png}
+  - {block: substation, file: substation.glb, far: substation.far.glb, icon: substation.png}
+  - {block: inverter, file: inverter.glb, far: inverter.far.glb, icon: inverter.png}
+  - {block: rectifier, file: rectifier.glb, far: rectifier.far.glb, icon: rectifier.png}
+  - {block: dc_converter, file: dc_converter.glb, far: dc_converter.far.glb, icon: dc_converter.png}
+  - {block: charge_controller, file: charge_controller.glb, far: charge_controller.far.glb, icon: charge_controller.png}
+  - {block: breaker, file: breaker.glb, far: breaker.far.glb, icon: breaker.png}
+  - {block: fuse, file: fuse.glb, far: fuse.far.glb, icon: fuse.png}
+  - {block: power_switch, file: power_switch.glb, far: power_switch.far.glb, icon: power_switch.png}
+  - {block: daylight_sensor, file: daylight_sensor.glb, far: daylight_sensor.far.glb, icon: daylight_sensor.png}
+  - {block: power_meter, file: power_meter.glb, far: power_meter.far.glb, icon: power_meter.png}

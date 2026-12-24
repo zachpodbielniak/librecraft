@@ -1,0 +1,23 @@
+# A solid-state battery: a dark block with a band of light round it.
+version: 1
+colors:
+  dark: "#474d57"
+  deep: "#2a2f37"
+  light: "#4fd8f5"
+  brass: "#d8a63c"
+icon: {angle: 25, pitch: 18}
+parts:
+  - {box: [2, 0, 4, 14, 1, 12], color: deep}
+  - {box: [2.4, 1, 4.4, 13.6, 6.4, 11.6], color: dark}
+  - {box: [2.4, 8.2, 4.4, 13.6, 13, 11.6], color: dark}
+  - {box: [2.8, 6.4, 4.8, 13.2, 8.2, 11.2], color: light, bevel: 0}
+  - {box: [1.8, 6.9, 3.8, 14.2, 7.7, 12.2], color: "#a8f2ff", bevel: 0, glow: 1}
+  # corner posts hold the halves together
+  - {box: [2, 1, 4, 3.4, 13, 5.4], color: deep, also: [180]}
+  - {box: [12.6, 1, 4, 14, 13, 5.4], color: deep, also: [180]}
+  # two gold contacts on the lid
+  - {box: [2, 13, 4, 14, 13.8, 12], color: deep}
+  - {cylinder: [5, 13.8, 8, 5, 15, 8], radius: 1.4, sides: 8, color: brass}
+  - {cylinder: [11, 13.8, 8, 11, 15, 8], radius: 1.4, sides: 8, color: brass}
+  - {box: [6.6, 2.6, 4.1, 9.4, 4.8, 4.4], color: deep, also: [180], detail: true}
+  - {box: [7.2, 3.3, 3.95, 8.8, 4.1, 4.1], color: "#6fe07a", glow: 1, also: [180], detail: true}

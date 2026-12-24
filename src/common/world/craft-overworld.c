@@ -105,7 +105,7 @@ fbm2(
 	gint    octaves,
 	guint32 seed
 ){
-	return lrg_noise_fbm2(x, z, octaves, 2.0f, 0.5f, 0.0f, seed);
+	return craft_noise_fbm2(x, z, octaves, seed);
 }
 
 static gfloat
@@ -116,7 +116,7 @@ fbm3(
 	gint    octaves,
 	guint32 seed
 ){
-	return lrg_noise_fbm3(x, y, z, octaves, 2.0f, 0.5f, 0.0f, seed);
+	return craft_noise_fbm3(x, y, z, octaves, seed);
 }
 
 /* ========================================================================

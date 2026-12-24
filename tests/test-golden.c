@@ -142,6 +142,28 @@ test_mars(void)
 	g_assert_cmpstr(g_checksum_get_string(sum), ==, MARS_SUM);
 }
 
+/* The noise under every kind, also under the Deep, which no kind above
+ * reaches: the values of libregnum 0.33, whatever the engine does now. */
+static void
+test_noise(void)
+{
+	g_autoptr(GChecksum) c = g_checksum_new(G_CHECKSUM_SHA256);
+	gint i;
+
+	for (i = 0; i < 20000; i++)
+	{
+		gfloat x = (gfloat)(i * 7919 % 200003 - 100000) * 0.013f;
+		gfloat y = (gfloat)(i % 700 - 256) * 0.021f;
+		gfloat z = (gfloat)((gint)((gint64)i * 104729 % 1000003) - 500000) * 0.0071f;
+		gint32 q[2];
+
+		q[0] = GINT32_TO_LE((gint32)(craft_noise_fbm2(x, z, 1 + i % 6, (guint32)i * 31u) * 1e6f));
+		q[1] = GINT32_TO_LE((gint32)(craft_noise_fbm3(x, y, z, 1 + i % 6, (guint32)i * 31u) * 1e6f));
+		g_checksum_update(c, (const guchar *)q, sizeof(q));
+	}
+	g_assert_cmpstr(g_checksum_get_string(c), ==, "a3a316408c316aa80e32877ba5b0436f5c91d8ce66b787eb6c47abf6e253c606");
+}
+
 int
 main(
 	int    argc,
@@ -157,5 +179,6 @@ main(
 		g_test_add_data_func(path, &goldens[i], test_kind);
 	}
 	g_test_add_func("/golden/mars", test_mars);
+	g_test_add_func("/golden/noise", test_noise);
 	return g_test_run();
 }

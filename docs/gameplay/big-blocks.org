@@ -110,7 +110,7 @@ In =data/blocks.yaml=, always at the end of the file:
 - Every cell still holds one ordinary block, so meshing, light, collision and saves needed nothing new. =CraftParts= (=src/common/world/craft-parts.c=) says which blocks belong together.
 - =src/server/craft-parts-server.c= stands the other half when one is placed and takes it away when one goes, whatever removed it: a player, an explosion, a robot, =/fill=.
 - The client predicts both halves with the same table.
-- The arms of pipes are drawn by libregnum (=connects:= and =reaches:=, 0.34).
+- The arms of pipes are drawn by libregnum (=connects:= and =reaches:=, 0.35).
 - Tests: =tests/test-parts.c= (the pairs, completing chunks, placing, no room, breaking either half, doors stacked in a column, beds), the walls in =tests/test-moon.c=.
 
 * Not yet

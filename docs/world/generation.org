@@ -20,7 +20,7 @@ A chunk is made in five passes:
 4. *Ores and cave decoration.* Ore veins, then moss and grass on lush cave floors, glow crystals in ceilings and dripstone spikes in deep caves.
 5. *Surface.* Plants, trees and features (lakes, ponds, boulders, ice spikes, lava pools, magma), then structures.
 
-Everything is a pure function of the recipe, the seed and the coordinates: random choices are hashes of positions (=lrg_voxel_hash3()=). A decoration crossing chunk borders (a tree, a lake, a pyramid) is drawn by every chunk it touches, each keeping its own part, so the world does not depend on the order chunks are made in or on which thread makes them. A chunk takes about 2.3 ms (test-overworld measures it).
+Everything is a pure function of the recipe, the seed and the coordinates: random choices are hashes of positions (=lrg_voxel_hash3()=). The smooth noise is librecraft's own (=craft_noise_fbm2()=, =craft_noise_fbm3()= in =src/common/world/craft-noise.c=), never the engine's =lrg_noise_fbm*()=, whose values changed in libregnum 0.34 and would have moved the terrain of every world. A decoration crossing chunk borders (a tree, a lake, a pyramid) is drawn by every chunk it touches, each keeping its own part, so the world does not depend on the order chunks are made in or on which thread makes them. A chunk takes about 2.3 ms (test-overworld measures it).
 
 =tools/craft-worldmap.c= (=make worldmap=) renders a biome map of a seed, coloured by biome and shaded by height, to check changes to the recipe:
 

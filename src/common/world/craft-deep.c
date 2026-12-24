@@ -256,8 +256,8 @@ open_at(
 ){
 	gfloat half = (gfloat)(self->roof - self->floor) * 0.5f;
 	gfloat dy = ((gfloat)y - (gfloat)self->middle) / MAX(half, 1.0f);
-	gfloat n = lrg_noise_fbm3((gfloat)x * self->scale, (gfloat)y * self->scale * self->stretch, (gfloat)z * self->scale, 3,
-	                          2.0f, 0.5f, 0.0f, self->seed ^ 0xdee9u);
+	gfloat n = craft_noise_fbm3((gfloat)x * self->scale, (gfloat)y * self->scale * self->stretch, (gfloat)z * self->scale, 3,
+	                            self->seed ^ 0xdee9u);
 
 	return n + self->openness - dy * dy > 0.0f;
 }
@@ -476,7 +476,7 @@ craft_deep_generate(
 		{
 			gint x = x0 + lx;
 			gint z = z0 + lz;
-			gboolean ashy = lrg_noise_fbm2((gfloat)x * 0.05f, (gfloat)z * 0.05f, 2, 2.0f, 0.5f, 0.0f, self->seed ^ 0xa54u) > self->ash;
+			gboolean ashy = craft_noise_fbm2((gfloat)x * 0.05f, (gfloat)z * 0.05f, 2, self->seed ^ 0xa54u) > self->ash;
 			gboolean column = column_near(self, x, z);
 			gint below = shape_in(self, x, y0 - 1, z, column);
 

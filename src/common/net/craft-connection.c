@@ -175,7 +175,8 @@ craft_connection_get_description(
  * craft_connection_get_close_reason:
  * @self: a connection
  *
- * Returns: (transfer none) (nullable): the reason given when it closed
+ * Returns: (transfer none) (nullable): the reason given when it closed;
+ *   valid as long as @self
  */
 const gchar *
 craft_connection_get_close_reason(
@@ -195,7 +196,8 @@ craft_connection_get_close_reason(
  * @self: a connection
  * @reason: (nullable): why it is closing
  *
- * For implementations: records the reason before the connection reports
+ * For implementations: records the reason (the first one given stays, so
+ * the text handed out lives as long as the connection) before it reports
  * itself closed, so that a thread seeing craft_connection_is_closed()
  * return %TRUE always finds a reason (craft_connection_emit_closed()
  * records it too, for implementations that close in one step).
@@ -208,8 +210,12 @@ craft_connection_set_close_reason(
 	g_return_if_fail(CRAFT_IS_CONNECTION(self));
 
 	G_LOCK(reason_lock);
-	g_object_set_qdata_full(G_OBJECT(self), reason_quark,
-	                        g_strdup(reason != NULL ? reason : "closed"), g_free);
+	/* Fix: CWE-416 - the first reason stays: it was recorded again as ::closed
+	 * went out, which freed the text another thread had just been given by
+	 * craft_connection_get_close_reason() */
+	if (g_object_get_qdata(G_OBJECT(self), reason_quark) == NULL)
+		g_object_set_qdata_full(G_OBJECT(self), reason_quark,
+		                        g_strdup(reason != NULL ? reason : "closed"), g_free);
 	G_UNLOCK(reason_lock);
 }
 
@@ -227,9 +233,6 @@ craft_connection_emit_closed(
 ){
 	g_return_if_fail(CRAFT_IS_CONNECTION(self));
 
-	G_LOCK(reason_lock);
-	g_object_set_qdata_full(G_OBJECT(self), reason_quark,
-	                        g_strdup(reason != NULL ? reason : "closed"), g_free);
-	G_UNLOCK(reason_lock);
+	craft_connection_set_close_reason(self, reason);
 	g_signal_emit(self, signals[SIGNAL_CLOSED], 0, reason != NULL ? reason : "closed");
 }

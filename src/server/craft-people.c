@@ -1904,12 +1904,15 @@ populate(
 		gint tries;
 		g_autoptr(CraftEntity) e = NULL;
 
-		/* city2's streets (0.67) bend and are not evenly spaced: look for one */
-		for (tries = 0; tries < 32; tries++)
+		/* city2's streets (0.67) bend and are not evenly spaced: look for one,
+		 * where the ground is loaded: somebody just arriving has only part of the
+		 * place, and it was left with half its people */
+		for (tries = 0; tries < 64; tries++)
 		{
 			g_autofree gchar *what = craft_world_generator_city_at(self->generator, x, z);
 
-			if (what != NULL && g_str_has_suffix(what, " street"))
+			if (what != NULL && g_str_has_suffix(what, " street") &&
+			    lrg_voxel_world_has_chunk(region->world, x >> CRAFT_CHUNK_SHIFT, (ground + 1) >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT))
 				break;
 			x = cx + g_random_int_range(-half, half + 1);
 			z = cz + g_random_int_range(-half, half + 1);

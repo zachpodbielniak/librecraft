@@ -466,6 +466,28 @@ test_auth_keys(void)
 	}
 }
 
+/* the reason is recorded before the connection reports closed and again as
+ * ::closed goes out: text handed out in between must stay valid (it was
+ * freed under the thread reading it) */
+static void
+test_close_reason(void)
+{
+	g_autoptr(CraftConnection) a = NULL;
+	g_autoptr(CraftConnection) b = NULL;
+	const gchar *why;
+
+	craft_local_connection_new_pair(&a, &b);
+	g_assert_null(craft_connection_get_close_reason(a));
+	craft_connection_set_close_reason(a, "expected a key");
+	why = craft_connection_get_close_reason(a);
+	craft_connection_emit_closed(a, "expected a key");
+	g_assert_true(craft_connection_get_close_reason(a) == why);
+	g_assert_cmpstr(why, ==, "expected a key");
+	/* the first reason stays */
+	craft_connection_set_close_reason(a, "something else");
+	g_assert_cmpstr(craft_connection_get_close_reason(a), ==, "expected a key");
+}
+
 int
 main(
 	int   argc,
@@ -480,5 +502,6 @@ main(
 	g_test_add_func("/net/address/parse", test_address_parse);
 	g_test_add_func("/net/address/srv", test_address_srv);
 	g_test_add_func("/net/auth-keys", test_auth_keys);
+	g_test_add_func("/net/close-reason", test_close_reason);
 	return g_test_run();
 }

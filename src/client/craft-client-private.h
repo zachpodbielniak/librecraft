@@ -60,6 +60,7 @@ typedef enum
 } CraftMenuScreen;
 
 typedef struct _CraftClientMenu CraftClientMenu;
+typedef struct _CraftClientPicture CraftClientPicture;  /* craft-client-picture.c */
 
 /* an overhead wire span: two utility poles (craft-client-wires.c) */
 typedef struct
@@ -338,6 +339,11 @@ struct _CraftClient
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
+	CraftClientPicture     *picture;      /* (owned) (nullable) glow and film curve (craft-client-picture.c) */
+	LrgVoxelWetness        *wet;          /* (owned) (nullable) wet ground (craft-client-wet.c) */
+	CraftDimension          wet_where;    /* the world whose rain it is */
+	gfloat                  wet_forced[2]; /* --wetness: how wet, how full the puddles are */
+	gboolean                wet_is_forced;
 	CraftVehicleTable      *vehicle_table;  /* (owned) (nullable) data/vehicles.yaml (craft-client-vehicle.c) */
 	CraftVehicleGround     *vehicle_ground; /* (owned) */
 	CraftClientMachineModel vehicle_models[CRAFT_CLIENT_N_VEHICLES];
@@ -798,6 +804,28 @@ void     craft_client_audio_set_engine    (CraftClient     *self,
                                            const gchar     *loop,
                                            gfloat           gain,
                                            gfloat           pitch);
+void     craft_client_picture_configure   (CraftClient     *self);
+void     craft_client_picture_begin       (CraftClient     *self,
+                                           const gdouble   *eye);
+void     craft_client_picture_end         (CraftClient     *self);
+gboolean craft_client_picture_glows       (CraftClient     *self);
+void     craft_client_glow_begin          (CraftClient     *self,
+                                           gfloat           gain);
+void     craft_client_glow_end            (CraftClient     *self);
+void     craft_client_picture_draw_sun    (CraftClient     *self,
+                                           const gfloat    *eye);
+gchar   *craft_client_picture_describe    (CraftClient     *self);
+void     craft_client_picture_shutdown    (CraftClient     *self);
+void     craft_client_wet_configure       (CraftClient     *self,
+                                           gboolean         on,
+                                           gboolean         ripples,
+                                           gboolean         mirror);
+void     craft_client_wet_frame           (CraftClient     *self,
+                                           const gdouble   *eye,
+                                           gfloat           rain,
+                                           gfloat           dt);
+void     craft_client_wet_reset           (CraftClient     *self);
+gchar   *craft_client_wet_describe        (CraftClient     *self);
 void     craft_client_weather_shutdown    (CraftClient     *self);
 void     craft_client_weather_reset       (CraftClient     *self);
 void     craft_client_weather_packet      (CraftClient     *self,

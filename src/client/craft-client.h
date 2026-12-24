@@ -81,6 +81,13 @@ craft_client_set_view(
 );
 
 void
+craft_client_set_wetness(
+	CraftClient *self,
+	gdouble   wetness,
+	gdouble   puddles
+);
+
+void
 craft_client_set_drive(
 	CraftClient *self,
 	gdouble      throttle,

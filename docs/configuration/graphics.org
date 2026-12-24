@@ -1,0 +1,201 @@
+#+title: Graphics
+#+description: Every graphics option and what it costs; the picture quality levels off, low, medium and high with pictures; glow, film curve, exposure, wet streets and puddles; how it works inside, and its limits
+#+authors: Zach Podbielniak
+#+categories: librecraft docs configuration graphics
+#+created: 2026-12-24T17:30:00-0500
+#+updated: 2026-12-24T17:30:00-0500
+#+version: 0.1
+
+* Graphics
+:PROPERTIES:
+:CUSTOM_ID: graphics
+:END:
+*[[file:../index.org][Docs]]* > *[[file:index.org][Configuration]]* > Graphics
+
+Settings > Video changes these while you play. In =config.yaml= they are under =client: graphics:=. [[file:options.org][options.org]] has the same list in short, made from the program.
+
+* Picture quality
+:PROPERTIES:
+:CUSTOM_ID: quality
+:END:
+=client.graphics.quality= (Settings > Video > Picture) says how the finished picture is made. It takes effect at once.
+
+| | =off= | =low= | =medium= (default) | =high= |
+|-+-+-+-+-|
+| Lamps, lava, fires, screens and the sun glow | no | a little | yes | widest |
+| Film curve, slow exposure | no | yes | yes | yes |
+| Smooth edges | the window's own | 2 samples a pixel | 4 | 4 |
+| Rain darkens the ground, puddles | no | yes | yes | yes |
+| Puddles mirror | - | the sky | the sky | the sky and the houses |
+| Rings where drops fall in | - | no | yes | yes |
+
+- =off= is the world drawn plainly, to the pixel as it was before there were levels.
+- =low= is the level for a *Steam Deck* and other small graphics chips. Nothing sets it by itself: the =deck= preset of [[file:options.org][client.controls.pad.preset]] is about buttons only. Pick it in the settings once, or write it into the file:
+
+#+begin_src yaml
+client:
+  graphics:
+    quality: low
+#+end_src
+
+- A graphics card that cannot draw into float targets gets the picture of =off=, whatever is set, and a line in the chat says so once.
+
+[[file:../images/m78-day.png]]
+[[file:../images/m78-sunset.png]]
+[[file:../images/m78-night.png]]
+[[file:../images/m78-furnaces.png]]
+
+** What it does
+:PROPERTIES:
+:CUSTOM_ID: quality-what
+:END:
+- /Glow./ What gives light is brighter than white and lights up the air around it: lamps that are on, torches, lava, a burning furnace, monitors, the sun. Snow at noon is bright, but it does not glow.
+- /Film curve./ Very bright places keep their colour and their structure instead of turning into a white patch.
+- /Exposure./ The picture gets a little darker in the glare and a little brighter in a cave, over a few seconds. The range is small on purpose, from 0.18 stops down to 0.12 up: nights stay as dark as they are with =off=.
+- The [[file:look.org][palette]] stays what it is: =vivid= is vivid and =classic= has its orange evenings.
+- The HUD, the menus and all windows are drawn afterwards. They are as sharp as ever and in the same colours.
+
+* Wet streets
+:PROPERTIES:
+:CUSTOM_ID: wet
+:END:
+With any level but =off=, rain changes the ground. Stone, asphalt, concrete, brick, wood and roofs get darker where they are under the open sky. Puddles gather in the low places of level ground and shine. Nothing under a roof gets wet.
+
+[[file:../images/m78-wet-city.png]]
+[[file:../images/m78-wet-street.png]]
+
+| | Time |
+|-+-|
+| until everything is wet | 20 s of heavy rain, longer in a drizzle |
+| until the puddles are full | 90 s of heavy rain. A light rain fills them only in part |
+| until the ground is dry again | 4 minutes |
+| until the last puddle is gone | 6 minutes |
+
+- Snow, dust storms and worlds without air wet nothing: no rain falls there.
+- Glass roofs and leaves keep the ground dry like any other. Posts and fences do not.
+- It is only a look, and each player's own: puddles have no effect on crops, fire or walking. Whoever joins in the middle of a shower sees the ground get wet from the start.
+
+** Which blocks
+:PROPERTIES:
+:CUSTOM_ID: wet-blocks
+:END:
+=data/wetness.yaml= lists them:
+
+#+begin_src yaml
+version: 1
+wetness:
+  - {porosity: 1.0, puddles: 1.0, blocks: [asphalt, road, "road_line_*"]}
+  - {porosity: 0.6, puddles: 0.0, blocks: [dirt, mud, gravel]}
+#+end_src
+
+| Key | Meaning |
+|-+-|
+| =porosity= | 0 .. 1: how much darker and smoother water makes the block |
+| =puddles= | 0 .. 1: how well water stands on it. Earth and sand drink it: 0 |
+| =blocks= | names, with =*= for any letters |
+
+The last entry that names a block counts. A block no entry names never looks wet. A mod may have a =wetness.yaml= of its own, read after the game's. A mistake is logged with the file and the entry, and only that entry is left out.
+
+* What it costs
+:PROPERTIES:
+:CUSTOM_ID: cost
+:END:
+Milliseconds a frame of a street at 1280 x 720, view distance 4, shadows on, drawn by the processor (Mesa's llvmpipe, as in the tests), the best of three rounds:
+
+| =off= | =low= | =medium= | =high= | =medium=, wet | =high=, wet |
+|-+-+-+-+-+-|
+| 27.1 | 35.8 | 36.7 | 36.9 | 42.6 | 48.4 |
+
+/This is not a graphics card./ It shows the proportions: the target and the chain are most of it, the step from low to high is small, and puddles that mirror houses are the dearest part of =high=. No level has been timed on real hardware yet. What it asks of a card is four bytes more a pixel, a few passes over the screen and two or four samples at the edges, all of which grow with the window: on a small chip or a large screen, =low= is where to start. F3 shows the times on your machine.
+
+=medium= is the default because it costs about what =low= does and keeps the edges as smooth as the window's own four samples; =low= gives up some of that for chips that share their memory with the processor.
+
+* Every graphics option
+:PROPERTIES:
+:CUSTOM_ID: options
+:END:
+| Option | Default | What it does | What it costs |
+|--------+---------+--------------+---------------|
+| =quality= | =medium= | [[#quality][above]] | graphics card, more with a larger window |
+| =view_distance= | 10 | chunks of 32 blocks you see around you | the most of all: memory, network, processor and card, with its square |
+| =vertical_view_distance= | 4 | chunks above and below | the same, in proportion |
+| =fov= | 75 | how wide you see, degrees from top to bottom | a wider view draws more chunks |
+| =palette= | =vivid= | [[file:look.org][colours]]; art and shading at the next start | nothing |
+| =shadows= | on | the sun's shadows | the world is drawn again for each cascade |
+| =shadow_quality= | =medium= | low: 1 map over 64 blocks; medium: 2 over 96; high: 3 large ones over 220 | the same |
+| =ambient_occlusion= | on | darker corners | a little when chunks are meshed |
+| =smooth_lighting= | on | light blends between blocks | a little when chunks are meshed |
+| =texture_array= | on | faces with the same picture are drawn as one | saves a lot. Without it there is no glow of blocks and no wet ground |
+| =animated_fluids= | on | water, lava and oil move | nothing |
+| =particles= | =all= | spray, rings on water, rain and snow in the air | a little, in proportion |
+| =clouds= | =fancy= | nothing yet | nothing |
+| =lod_levels= | 2 | simpler far chunks | saves triangles |
+| =lod_distance= | 4 | chunks around you in full detail | more triangles |
+| =mesh_workers= | 0 | threads that build chunks; 0 takes all processors but two (next start) | processor |
+| =chunk_uploads_per_frame= | 8 | chunks sent to the card in a frame | higher fills the world in faster and less evenly |
+| =occlusion_culling= | on | caves you cannot see are not drawn | saves a lot under the ground |
+| =shadow_sky_culling= | on | chunks without sunlight are left out of the shadows | saves |
+| =lighting_thread= | on | light is worked out beside the game (next start) | |
+| =light_updates_per_frame= | 131072 | how much light in a frame with that off | processor |
+| =show_fps= | off | frames a second in the corner. F3 shows the time of each part, and a line =Picture:= with level, size, samples and how wet the ground is | nothing |
+
+If it is slow, try in this order: =view_distance=, =shadows=, =quality=.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+=src/client/craft-client-picture.c= has the levels, =craft-client-wet.c= the rain, =data/looks/NAME.rpost= the look of a level.
+
+** The frame
+:PROPERTIES:
+:CUSTOM_ID: inside-frame
+:END:
+=draw_world()= in =craft-client.c= does, in this order:
+
+1. sky, weather, light and the shadow maps are worked out; monitors draw into their textures
+2. =craft_client_picture_begin()= binds the float target (RGBA16F, with several samples a pixel) of libregnum's =LrgPostProcessor=. With =off= it does nothing and the window stays bound
+3. the world is drawn, last what is transparent, then spray and rain
+4. =craft_client_picture_end()= resolves the samples, runs the chain and copies the result to the window
+
+Then the HUD, the menus and the pointer are drawn to the window. The target follows the size of the window by itself. Screenshots read the window, so they show what you see.
+
+The copy does not blend: glass and water leave an alpha below one in the target, and the old frame would show through.
+
+** The chain
+:PROPERTIES:
+:CUSTOM_ID: inside-chain
+:END:
+| Step | Effect | |
+|-+-+-|
+| 1 | =auto-exposure= | measures the picture with one fragment, follows slowly, reads nothing back. A jump of more than 64 blocks (a portal, =/tp=) starts it afresh |
+| 2 | =bloom= | what is brighter than 1.18 spreads over 3, 4 or 6 sizes |
+| 3 | =tonemap= | =filmic=, chosen so that dark and middle tones stay where they are and only the bright end bends |
+
+The files are libregnum's =.rpost= format and can be edited without building. An effect's values go under its =params:=. Anything beside it is kept and does nothing, which is easy to miss; =test-picture= checks that ours arrive.
+
+** What shines
+:PROPERTIES:
+:CUSTOM_ID: inside-glow
+:END:
+A threshold alone cannot tell a lamp from a white wall in the sun. So what gives light is drawn brighter than white and the threshold is above everything else:
+
+- /Blocks/ with an =emission= in =blocks.yaml=, in the state in which they emit (=lrg_voxel_renderer_set_glow()=). Only the bright parts of their picture shine.
+- /What is drawn without light/ goes between =craft_client_glow_begin()= and =craft_client_glow_end()=: monitors and the sun. In the plain picture both do nothing. New unlit lights (the diodes of a rack, a signal) belong there too.
+
+** The ground
+:PROPERTIES:
+:CUSTOM_ID: inside-wet
+:END:
+libregnum's =LrgVoxelWetness= keeps the height rain falls down to for 256 x 256 columns around you, and the shader compares each pixel with it. The rain comes from the =WEATHER= packets; the server has no part in it. Its page (=docs/modules/voxel/wetness.org= there) explains the map and the mirror.
+
+* Limits
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+- Models (machines, vehicles, animals), trains and the rooms of a camper do not get wet, and their lamps do not glow yet.
+- Puddles mirror blocks only: the outline of a house in one colour, no models, no lit windows. Lamps glint in them.
+- The map is a height field: a bridge keeps everything under it dry, down to the ground.
+- More than 96 blocks away everything counts as open to the sky.
+- Wet ground needs a driver with 29 texture units for a shader (any desktop driver has 32) and =texture_array= on.
+- After a portal, or a change of the level from =off=, the ground starts dry even in the middle of a shower.

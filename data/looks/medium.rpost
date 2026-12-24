@@ -1,0 +1,9 @@
+# client.graphics.quality: medium (docs/configuration/graphics.org)
+version: 1
+name: medium
+quality: medium
+hdr: true
+effects:
+  - {type: auto-exposure, params: {key: 0.55, strength: 0.22, min-exposure: -0.18, max-exposure: 0.12, speed-to-light: 1.2, speed-to-dark: 0.5}}
+  - {type: bloom, params: {threshold: 1.18, soft-knee: 0.10, intensity: 2.8, blur-size: 4.5, iterations: 4}}
+  - {type: tonemap, params: {operator: filmic, exposure: -0.14, white-point: 2.3}}

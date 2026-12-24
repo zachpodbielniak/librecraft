@@ -37,6 +37,7 @@ data/                       default-config.yaml (generated), blocks.yaml, items.
                             recipes/, smelting.yaml,
                             worldgen/overworld.yaml (the overworld generator), worldgen/mainline.yaml (the endless line and its stops), worldgen/*.rvgen (classic, flat),
                             models.yaml (which blocks are drawn as models, docs/development/models.org),
+                            looks/ (the post chain of each client.graphics.quality level, .rpost), wetness.yaml (how blocks look in the rain),
                             textures/ (atlases), models/ (mob and machine .glb, src/ the text files some are baked from), sounds/, music/,
                             icons, desktop entry, web/ (the portal's templates and static files: htmx)
 assets/                     manifest.yaml (provenance of generated art), src/ (the generated pieces)

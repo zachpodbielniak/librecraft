@@ -1,0 +1,30 @@
+# How blocks look in the rain (client.graphics.quality low and up;
+# docs/configuration/graphics.org).  Only the look: nothing here changes how
+# the world works.
+#
+#   porosity  how much darker and smoother water makes the block, 0 .. 1
+#   puddles   how well water stands on its level top, 0 .. 1
+#   blocks    names, * for any letters
+#
+# A block that is not here never looks wet (snow, glass, plants, whatever has
+# paint on it).  Where several entries name a block the last one counts.
+version: 1
+wetness:
+  # rock and what is built of it
+  - {porosity: 0.85, puddles: 0.55, blocks: [stone, cobblestone, mossy_cobblestone, "*_bricks", bricks, granite, basalt,
+      deepslate, sandstone, bedrock, dripstone, "*_terracotta", stone_slab, stone_stairs, "*_ore", ballast]}
+  - {porosity: 0.55, puddles: 0.45, blocks: [marble, obsidian]}
+  # streets, yards and floors
+  - {porosity: 1.0, puddles: 1.0, blocks: [asphalt, cracked_asphalt, road, "road_line_*", "crosswalk*", parking_lot]}
+  - {porosity: 0.8, puddles: 0.85, blocks: [concrete, reinforced_concrete, concrete_slab, sidewalk, kerb, station_platform,
+      launch_pad, jersey_barrier]}
+  # roofs and walls
+  - {porosity: 0.8, puddles: 0.35, blocks: [roof_shingles, roof_tiles]}
+  - {porosity: 0.6, puddles: 0.0, blocks: [stucco, "siding_*"]}
+  - {porosity: 0.45, puddles: 0.3, blocks: [corrugated_metal, steel_block, bronze_block, diamond_plate, camper_roof, car_roof]}
+  # wood
+  - {porosity: 0.6, puddles: 0.15, blocks: ["*_planks", planks_slab, planks_stairs, "*_log", trestle, pallet]}
+  # earth drinks what falls on it
+  - {porosity: 0.6, puddles: 0.0, blocks: [dirt, mud, clay, farmland, podzol, gravel, oil_soaked_dirt, oil_stained_dirt]}
+  - {porosity: 0.5, puddles: 0.0, blocks: [sand, red_sand, oil_stained_sand, oil_soaked_sand]}
+  - {porosity: 0.3, puddles: 0.0, blocks: [grass, moss_block, meadow_grass, dry_grass, tundra_grass, marsh_grass]}

@@ -293,6 +293,8 @@ craft_client_monitors_draw(
 
 	if (self->monitors == NULL)
 		return;
+	/* a screen shines; its dark parts do not */
+	craft_client_glow_begin(self, 1.7f);
 	g_hash_table_iter_init(&iter, self->monitors);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
@@ -340,6 +342,7 @@ craft_client_monitors_draw(
 		rlEnd();
 		rlSetTexture(0);
 	}
+	craft_client_glow_end(self);
 }
 
 /**

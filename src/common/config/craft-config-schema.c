@@ -89,6 +89,8 @@ static const CraftConfigOption schema[] = {
 	  "How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220." },
 	{ "client.graphics.shadows", B, NF, "true", NULL, 0, 0, NULL,
 	  "Sun shadows (cascaded shadow maps). Turn off on slow GPUs." },
+	{ "client.graphics.quality", E, NF, "medium", "off|low|medium|high", 0, 0, NULL,
+	  "The picture. off: the world drawn plainly, without any of the following. low, medium and high draw it with more than white: lamps, lava, screens and the sun glow, a film curve keeps bright places from washing out, the exposure follows slowly between light and dark, and rain leaves wet streets and puddles. They differ in what they cost: smoother edges and a wider glow from medium up, rings in the puddles, and with high puddles that mirror the houses. low suits a Steam Deck. A graphics card that cannot do it draws the picture of off." },
 	{ "client.graphics.mesh_workers", I, RS, "0", NULL, 0, 256, NULL,
 	  "Threads that build chunk meshes off the main thread; 0 uses one per CPU core minus two (at least one)." },
 	{ "client.graphics.chunk_uploads_per_frame", I, NF, "8", NULL, 1, 256, NULL,

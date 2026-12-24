@@ -5,6 +5,8 @@
  *
  *   /models/table        every entry of data/models.yaml has its files, a
  *                        sane size and a real block
+ *   /models/fits         what is drawn stands where one bumps into it, and
+ *                        its far form is the same thing
  *   /models/refused      mistakes in a models.yaml are refused with a word
  *                        about them
  *   /models/mod          a mod's entry takes the place of the game's
@@ -14,6 +16,8 @@
  *   /models/instances    copies are counted, left out by range and view, and
  *                        drawn with a call per mesh; a glowing part shines in
  *                        the dark
+ *   /models/in-world     which blocks are drawn as a model and when they shine;
+ *                        a shelf on a shelf is one model, not two
  *   /models/many         a message with the time of a dense scene, all at
  *                        once and one by one
  *
@@ -107,7 +111,7 @@ test_table(void)
 	guint k;
 
 	g_assert_no_error(error);
-	g_assert_cmpuint(craft_model_table_get_count(table), >=, 14);
+	g_assert_cmpuint(craft_model_table_get_count(table), >=, 109);
 	for (i = 0; i < craft_model_table_get_count(table); i++)
 	{
 		const CraftModelDef *def = craft_model_table_get(table, i);
@@ -131,10 +135,11 @@ test_table(void)
 				g_assert_cmpfloat(hi[k] - lo[k], >, 0.0f);
 			continue;
 		}
-		/* its own size: on the floor, within its block, most of its height */
+		/* its own size: within its block, a good part of its height (what
+		 * hangs on a wall begins higher than the floor, see test_fits) */
 		if (def->block != NULL)
 		{
-			g_assert_cmpfloat(fabsf(lo[1]), <, 0.01f);
+			g_assert_cmpfloat(lo[1], >=, -0.01f);
 			g_assert_cmpfloat(hi[1], <=, (gfloat)def->height + 0.001f);
 			g_assert_cmpfloat(hi[1], >, (gfloat)def->height - 0.75f);
 			for (k = 0; k < 3; k += 2)
@@ -157,6 +162,87 @@ test_table(void)
 	g_assert_cmpuint(craft_model_table_get(table, i)->top, ==, lrg_voxel_block_registry_lookup(registry, "fridge_top"));
 	g_assert_cmpint(craft_model_table_find(table, "no_such_model"), ==, -1);
 	g_assert_null(craft_model_table_get(table, 100000));
+}
+
+/* hull: the box round a block's boxes, @up blocks higher, added to @lo and
+ * @hi in the model's space (the middle of the floor is 0 0 0) */
+static void
+hull(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id,
+	gfloat                 up,
+	gfloat                *lo,
+	gfloat                *hi
+){
+	static const gfloat origin[3] = { 0.5f, 0.0f, 0.5f };
+	guint n = 0;
+	const LrgVoxelBox *boxes = lrg_voxel_block_registry_get_boxes(registry, id, &n);
+	guint i;
+	guint k;
+
+	for (i = 0; i < MAX(n, 1u); i++)
+		for (k = 0; k < 3; k++)
+		{
+			gfloat a = (n > 0) ? boxes[i].min[k] : 0.0f;
+			gfloat b = (n > 0) ? boxes[i].max[k] : 1.0f;
+
+			lo[k] = MIN(lo[k], a - origin[k] + (k == 1 ? up : 0.0f));
+			hi[k] = MAX(hi[k], b - origin[k] + (k == 1 ? up : 0.0f));
+		}
+}
+
+/* One walks into the boxes and sees the model: baked from a text file, it may
+ * stand out of them by a hose or a handle and must fill most of them, or one
+ * would aim at air. */
+static void
+test_fits(void)
+{
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) registry = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftModelTable) table = craft_model_table_load(NULL, registry, &error);
+	const gfloat out = 3.0f / 16.0f;
+	guint baked = 0;
+	guint i;
+	guint k;
+
+	g_assert_no_error(error);
+	for (i = 0; i < craft_model_table_get_count(table); i++)
+	{
+		const CraftModelDef *def = craft_model_table_get(table, i);
+		gfloat box[2][3] = { { G_MAXFLOAT, G_MAXFLOAT, G_MAXFLOAT }, { -G_MAXFLOAT, -G_MAXFLOAT, -G_MAXFLOAT } };
+		gfloat near_[2][3];
+		gfloat far_[2][3];
+		guint triangles;
+		guint simple;
+
+		/* the nine from elsewhere are fitted by fill: */
+		if (def->id == 0 || def->fill > 0.0f)
+			continue;
+		baked++;
+		g_test_message("%s", def->name);
+		g_assert_nonnull(def->far);
+		g_assert_nonnull(def->icon);
+		hull(registry, def->id, 0.0f, box[0], box[1]);
+		if (def->top != 0)
+			hull(registry, def->top, 1.0f, box[0], box[1]);
+		measure_file(def->file, near_[0], near_[1], &triangles);
+		measure_file(def->far, far_[0], far_[1], &simple);
+		/* neither floating over the floor nor sunk into it */
+		g_assert_cmpfloat(fabsf(near_[0][1] - box[0][1]), <, 0.01f);
+		for (k = 0; k < 3; k++)
+		{
+			g_assert_cmpfloat(near_[0][k], >=, box[0][k] - out);
+			g_assert_cmpfloat(near_[1][k], <=, box[1][k] + out);
+			g_assert_cmpfloat(near_[1][k] - near_[0][k], >, (box[1][k] - box[0][k]) * 0.6f);
+			/* the simpler form is the same thing: no jump at 16 blocks */
+			g_assert_cmpfloat(fabsf(near_[0][k] - far_[0][k]), <, 3.2f / 16.0f);
+			g_assert_cmpfloat(fabsf(near_[1][k] - far_[1][k]), <, 3.2f / 16.0f);
+		}
+		/* a street of them has to be drawn too */
+		g_assert_cmpuint(triangles, <=, 700);
+		g_assert_cmpuint(simple, <=, 380);
+	}
+	g_assert_cmpuint(baked, >=, 100);
 }
 
 static void
@@ -185,6 +271,7 @@ test_refused(void)
 		{ "models:\n  - {block: tank, file: tank.glb, height: 2}\n", "_top" },
 		{ "models:\n  - {block: fridge, file: tank.glb}\n", "_top" },
 		{ "models:\n  - {block: tank, file: tank.glb, moving: dance}\n", "moving" },
+		{ "models:\n  - {block: tank, file: tank.glb, glow: sometimes}\n", "glow" },
 		{ "models:\n  - {block: tank, file: a.glb}\n  - {block: tank, file: b.glb}\n", "twice" },
 		{ "models:\n  - {block: tank, file: a.glb}\n  - {name: other, block: tank, file: b.glb}\n", "twice" }
 	};
@@ -301,7 +388,7 @@ test_bake(void)
 				g_assert_cmpfloat(fabsf(a[k / 3][k % 3] - b[k / 3][k % 3]), <, 0.001f);
 		}
 	}
-	g_assert_cmpuint(n, >=, 5);
+	g_assert_cmpuint(n, >=, 100);
 
 	/* an icon is the same every time too, 32 pixels square and not empty */
 	{
@@ -576,6 +663,72 @@ test_instances(void)
 	stage_close(&stage);
 }
 
+/* a block of the client's world, as the server would send it */
+static void
+put(
+	CraftClient *self,
+	const gchar *name,
+	gint         x,
+	gint         y,
+	gint         z,
+	guint16      state
+){
+	guint16 id = lrg_voxel_block_registry_lookup(self->registry, name);
+
+	g_assert_cmpuint(id, !=, LRG_VOXEL_AIR);
+	craft_client_set_block(self, x, y, z, id, state);
+}
+
+static void
+test_in_world(void)
+{
+	/* what shines when it runs, and what always does */
+	static const struct
+	{
+		const gchar *name;
+		guint16      state;
+		gboolean     shines;
+	} cases[] = {
+		{ "street_light", 0, FALSE }, { "street_light", 1, TRUE }, { "electric_stove", 0, FALSE },
+		{ "electric_stove", 0x201, TRUE }, { "vending_machine", 0, TRUE }, { "traffic_light", 0x100, TRUE },
+		{ "breaker", 0, FALSE }, { "breaker", 1, TRUE }
+	};
+	Stage stage;
+	CraftClientModelStats stats;
+	guint i;
+
+	if (!stage_open(&stage))
+		return;
+	craft_client_machines_models_loaded(stage.client);
+	for (i = 0; i < G_N_ELEMENTS(cases); i++)
+	{
+		CraftClientModelInstance copy;
+		guint16 id = lrg_voxel_block_registry_lookup(stage.client->registry, cases[i].name);
+
+		g_test_message("%s in state 0x%x", cases[i].name, cases[i].state);
+		g_assert_cmpuint(craft_client_machines_model_of(stage.client, id, cases[i].state, &copy, NULL), !=, 0);
+		g_assert_cmpint(copy.glow[0] != 0, ==, cases[i].shines);
+	}
+
+	/* generated shops: a shelf on a shelf, both lower halves.  Five of them
+	 * are three models, a fridge with its upper half is one, and so is a
+	 * second fridge that stands on it */
+	lrg_voxel_world_ensure_chunk(stage.client->world, 0, 0, 0);
+	for (i = 0; i < 5; i++)
+		put(stage.client, "food_shelf", 2, 1 + (gint)i, 2, 0);
+	put(stage.client, "fridge", 4, 1, 2, 0);
+	put(stage.client, "fridge_top", 4, 2, 2, 0);
+	put(stage.client, "fridge", 4, 3, 2, 0);
+	put(stage.client, "fridge_top", 4, 4, 2, 0);
+	put(stage.client, "stone", 6, 1, 2, 0);
+	craft_client_models_begin(stage.client);
+	craft_client_machines_gather(stage.client);
+	(void)draw(stage.client);
+	craft_client_models_get_stats(stage.client, &stats);
+	g_assert_cmpuint(stats.added, ==, 5);
+	stage_close(&stage);
+}
+
 static void
 test_many(void)
 {
@@ -635,11 +788,13 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/models/table", test_table);
+	g_test_add_func("/models/fits", test_fits);
 	g_test_add_func("/models/refused", test_refused);
 	g_test_add_func("/models/mod", test_mod);
 	g_test_add_func("/models/bake", test_bake);
 	g_test_add_func("/models/bake-refused", test_bake_refused);
 	g_test_add_func("/models/instances", test_instances);
+	g_test_add_func("/models/in-world", test_in_world);
 	g_test_add_func("/models/many", test_many);
 	return g_test_run();
 }

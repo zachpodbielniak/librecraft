@@ -30,5 +30,6 @@ parts:
   - {box: [2, 15, 9.1, 14, 15.8, 10.1], color: "#b8743c"}
   # the cabinet on one's left, the sign on the other end
   - {box: [14.4, 3, 7.6, 15, 9, 12], color: dark, detail: true}
-  - {box: [1, 4, 8, 1.6, 8, 11.4], color: yellow, faces: {right: {tile: 394, area: [4, 2, 24, 28]}}, detail: true}
+  - {box: [1, 4, 8, 1.6, 8, 11.4], color: yellow, detail: true}
+  - {tube: [[0.95, 7.4, 9.2], [0.95, 6, 10.2], [0.95, 6, 9.2], [0.95, 4.6, 10.2]], radius: 0.25, sides: 4, turn: 45, color: "#1c1f22", detail: true}
   - {box: [2, 10.7, 5.4, 3, 11.4, 5.6], color: "#6fe07a", glow: 1, detail: true}

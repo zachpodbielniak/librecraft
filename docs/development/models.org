@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development models
 #+created: 2026-12-24T18:00:00-0500
-#+updated: 2026-12-24T18:00:00-0500
+#+updated: 2026-12-24T21:00:00-0500
 #+version: 0.83.0
 
 * Models
@@ -36,8 +36,61 @@ models:
 | =height= | 1 | blocks it is high. A block with a =NAME_top= needs 2; the boxes of both are then not drawn |
 | =range= | 96 | blocks from which on it is not drawn, measured flat |
 | =moving= | =none= | =rock=: it nods while the machine runs |
+| =glow= | =running= | when its glowing parts shine: =running=, while the block's state says it runs or is lit; =always=, for signs and screens |
 
 The file is read when the client starts. An unknown key, block or value, a missing =file:=, two entries for one block or a height that does not fit the block is refused, with the entry's name in the message; every block is then drawn as boxes. A model file that is not there leaves only its own block as boxes.
+
+Shops' fridges, shelves and lockers in generated towns keep in their state what they were filled with, which looks like running. Give such a block no glowing parts, or =glow: always=.
+
+* What has a model
+:PROPERTIES:
+:CUSTOM_ID: list
+:END:
+109 blocks. The nine oldest came from Meshy: =pumpjack=, =refinery=, =combustion_generator=, =tank=, =work_light=, =sentry_turret=, =reactor_core=, =steam_turbine=, =centrifuge=. The others are text files:
+
+| Group | Blocks | Names |
+|-------+--------+-------|
+| First samples | 5 | =fuel_pump=, =fridge=, =machining_bench=, =small_generator=, =stop_sign= |
+| Industry | 22 | =water_pump=, =distillation_column=, =distillation_tray=, =cracker=, =chemical_plant=, =pump_station=, =pipeline_terminal=, =pipeline_valve=, =flow_meter=, =frack_rig=, =disposal_well=, =auto_crafter=, =conveyor_drive=, =inserter=, =fast_inserter=, =sorter=, =chunk_loader=, =geothermal_generator=, =barrel=, =rain_barrel=, =fermenter=, =air_separator= |
+| Power | 17 | =gas_turbine=, =solar_panel=, =wind_turbine=, =lead_acid_battery=, =lithium_battery=, =solid_state_battery=, =transformer=, =substation=, =inverter=, =rectifier=, =dc_converter=, =charge_controller=, =breaker=, =fuse=, =power_switch=, =daylight_sensor=, =power_meter= |
+| Kitchen and home | 8 | =electric_stove=, =kitchen_cabinet=, =chest_freezer=, =smoker=, =still=, =table_lamp=, =hideout_kitchen=, =water_collector= |
+| Shops and offices | 9 | =vending_machine=, =bank_terminal=, =food_shelf=, =snack_shelf=, =gun_rack=, =checkout_counter=, =locker=, =office_desk=, =medstation= |
+| Street | 8 | =traffic_light=, =street_light=, =floodlight=, =fire_hydrant=, =mailbox=, =dumpster=, =traffic_cone=, =car_tyre= |
+| Workshop and laboratory | 19 | =rolling_mill=, =bullet_press=, =reloading_press=, =oil_press=, =electric_furnace=, =arc_furnace=, =ore_crusher=, =chem_reactor=, =casting_pot=, =research_desk=, =scrubber=, =air_quality_monitor=, =hideout_workbench=, =hideout_generator=, =emergency_generator=, =radio=, =radio_relay=, =intel_desk=, =toolbox= |
+| Space | 12 | =life_support=, =electrolyser=, =fusion_reactor=, =sabatier_reactor=, =return_capsule=, =mission_control=, =ship_helm=, =ship_life_support=, =ship_water_recycler=, =security_core=, =supply_locker=, =chip_etcher= |
+
+Boxes before, models after:
+
+[[file:../images/m80-industry.png]]
+
+[[file:../images/m80-power.png]]
+
+[[file:../images/m80-home.png]]
+
+[[file:../images/m80-shops.png]]
+
+[[file:../images/m80-street.png]]
+
+[[file:../images/m80-workshop.png]]
+
+[[file:../images/m80-space.png]]
+
+Their icons:
+
+[[file:../images/m80-icons.png]]
+
+Still boxes, and why:
+
+| Blocks | Why |
+|--------+-----|
+| ground, walls, roofs, glass, slabs, stairs, crates | they are what they look like |
+| rails, pipes, cables, conveyor belts | they join their neighbours, or stand in hundreds |
+| doors, =furnace=, =points_lever= | their look changes with their state, and a model has one shape |
+| =rail_signal=, =computer=, =monitor=, =advanced_monitor= | code draws lamps and pictures on their boxes |
+| racks, =workstation=, =site_controller=, coolers, network devices | [[file:../computers/racks.org][Racks]] draws them, or will |
+| tables, chairs, stools, benches, shelves, beds, fences | their boxes are already the thing |
+| shop signs, awnings, notes, wall devices of hidden stops | flat pictures |
+| the insides of campers | made for their rooms; not done yet |
 
 * NAME.mesh.yaml
 :PROPERTIES:
@@ -127,7 +180,15 @@ Block items without a model keep their side tile, and items keep their frame of 
   [[file:../images/m76-street.png]]
 
 - *Light* is the lit shader of the terrain (sun, torches, fog, shadows) times the light of the cell above the block, or of the brightest cell beside it under a ceiling.
-- *Glow.* Parts of a model marked as glowing shine whatever the light. For blocks they are on while the machine runs.
+- *Glow.* Parts of a model marked as glowing shine whatever the light. For blocks they are on while the machine runs, or always (=glow:= in the table). A block that lights its surroundings (=emission:= in =data/blocks.yaml=) shines brighter than white by as much as a block of boxes would, and the picture puts a halo round it; the small lamps of machines are a little over white.
+
+  [[file:../images/m80-night.png]]
+
+- *Glass and water* tint the models behind them: models are drawn before the voxels, whose transparent parts come last. Inside a camper or a train car they come after the walls, because of the rain.
+
+  [[file:../images/m80-shop-front.png]]
+
+- *A shelf on a shelf.* Generated shops stack two lower halves. They are two blocks high together, which is one model, so the upper one draws nothing.
 - Without the lit shader (a very old driver) the copies are drawn one by one with raylib's.
 
 * Drawing models from code
@@ -161,12 +222,13 @@ craft_client_racks_gather(
 
 	copy.pos[1] += slot * UNIT_HEIGHT;     /* the same place, light and turn */
 	copy.glow[1] = 255;                    /* its lamps are green */
+	copy.glow[3] = 40;                     /* and a little over white */
 	craft_client_models_add(self, server_model, &copy);
 }
 #+end_src
 
 - A model that only code draws has a =name:= and no =block:= in =data/models.yaml=.
-- =scale= and =nod= (degrees about its own X axis) are per copy too. Per copy, =glow= colours the glowing parts; all 0 is off.
+- =scale= and =nod= (degrees about its own X axis) are per copy too. Per copy, =glow= colours the glowing parts; all 0 is off. Its fourth number is how far beyond white they shine, 255 for a lamp that lights a street.
 - Everything here belongs to the main thread.
 
 * What it costs
@@ -181,6 +243,15 @@ Measured 2026-12 with Mesa's software renderer on the private X server, so only 
 | 820 machines side by side | 35 ms | 97 ms |
 
 Medians of eight readings on a busy machine. A model has five to ten times the triangles of the two boxes it replaces, and that is what this shows. =test-models= prints the time of 2000 models: 21 ms all at once, 30 ms one by one, of which saying where they stand is 0.06 ms.
+
+The same with the 95 of 0.86, in a generated city (=city2=, seed 7), five chunks of view, on the same software renderer with everything of =medium= quality on, while the machine was busy with other work. Medians of the readings of the last of three rounds, boxes and models by turns; the other two rounds spread by up to 70 ms.
+
+| Scene, 1280x720, sun shadows on | Boxes | Models | Shadow passes |
+|---------------------------------+-------+--------+---------------|
+| a crossing downtown | 205 ms | 225 ms | 10 to 25 ms |
+| inside a grocery, between its shelves | 239 ms | 296 ms | 8 to 22 ms |
+
+A processor drew these, and most of each frame is the picture's effects, which do not depend on models. No graphics card has been measured.
 
 - Keep the simpler form small. Its triangles count, not its copies: 50 to 150 is right for a thing of a block, 12 (a box) for a server of which a hall has thousands.
 - A single box for a round thing far away is not seen.
@@ -197,6 +268,9 @@ A mod may have a =models.yaml= with a =models/= beside it, the same as the game'
 :END:
 - The upper half of a pair is never drawn alone, and a lower half under a ceiling lower than it is high keeps its whole model.
 - A block without =facing:= in =data/blocks.yaml= has models that all look the same way.
+- =also:= turns a part about the middle of the block, 8 8. A part on the side of something that does not stand in the middle (most cases begin at z = 2 or 3) comes out in front of it: write both sides.
+- A tile's =area= on a face of another size than its pixels turns into noise. Give a face of 6 by 4 sixteenths an area of 12 by 8, or paint it from boxes.
+- The boxes of a block are what one walks into, so =test-models= refuses a model that stands out of them by more than 3 sixteenths or fills less than 60 % of them.
 - Only the whole model moves (=rock=); a wheel or a chuck cannot turn on its own yet.
 - Parts made by =recipe:= have one flat colour, no tiles.
 - Models have no transparent parts: a texel is there or it is not.

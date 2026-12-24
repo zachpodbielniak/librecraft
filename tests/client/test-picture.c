@@ -326,7 +326,9 @@ differing(
 
 	g_assert_cmpint(a.width, ==, b.width);
 	g_assert_cmpint(a.height, ==, b.height);
-	for (y = a.height / 5; y < a.height; y++)
+	/* from below the horizon: there the farthest chunks may have arrived in
+	 * one picture and not yet in the other */
+	for (y = a.height / 4; y < a.height; y++)
 		for (x = a.width / 2; x < a.width; x++)
 		{
 			gsize i = ((gsize)y * a.width + x) * 4;

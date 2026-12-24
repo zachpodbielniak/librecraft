@@ -1323,6 +1323,9 @@ handle_use_block(
 	/* the return capsule on the Moon (0.52) */
 	if (craft_space_use_block(self, region, s, name))
 		return;
+	/* a page of the lost base's log (0.80) */
+	if (craft_mars_base_use_block(self, region, s, name, x, y, z))
+		return;
 	/* the ship to Mars (0.79) */
 	if (craft_ships_use_block(self, region, s, name, x, y, z))
 		return;

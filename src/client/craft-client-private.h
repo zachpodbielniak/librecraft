@@ -9,6 +9,9 @@
  */
 
 #ifndef CRAFT_CLIENT_PRIVATE_H
+/* how far a full dust storm dims Mars's day (0.80) */
+#define CRAFT_CLIENT_DUST_DARK (0.6f)
+
 #define CRAFT_CLIENT_PRIVATE_H
 
 #include "librecraft-client.h"
@@ -157,7 +160,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (32)
+#define CRAFT_CLIENT_N_MOBS (33)
 
 typedef struct
 {

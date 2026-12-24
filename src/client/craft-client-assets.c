@@ -53,6 +53,7 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "robot",           "worker_robot.glb",    NULL,                  0.95f, 0.95f, 0.0f },
 	/* 0.41: the armoured two (the golem rigged; the crawler bobs as it scuttles) */
 	{ "scrap_golem",     "scrap_golem.glb",     "scrap_golem.glb",     2.4f, 1.3f, 0.0f },
+	{ "sentinel",        "sentinel.glb",        NULL,                  1.3f, 1.2f, 0.09f },
 	{ "cinder_crawler",  "cinder_crawler.glb",  NULL,                  0.8f, 1.5f, 0.05f },
 	/* 0.42: the farm's animals (the cow above) */
 	{ "pig",             "pig.glb",             NULL,                  0.9f, 1.3f, 0.04f },

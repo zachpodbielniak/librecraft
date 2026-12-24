@@ -75,6 +75,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 42 | 0.77.0 | =residents.yaml= (each town's killed, hurt and memories) and =territory.yaml= (who holds each district, and the last day decided): [[file:../gameplay/towns.org][Living towns]]. Nothing older changes |
 | 43 | 0.78.0 | =economy.yaml= also holds the job board (=clock=, =jobs=, =owed=, =storage=, =unknown=) and the places to rent (=plots=): [[file:../gameplay/jobs.org::#internals][Jobs]], [[file:../gameplay/rent.org::#internals][Places to rent]]. Nothing to convert |
 | 44 | 0.79.0 | =ships.yaml=: the next number, each [[file:../gameplay/spaceship.org][ship]] (owner, state, sections, the crossing and its troubles, landers, crew, what is kept or not yet stowed) and =descents:=, who is on the way down with what. Mars and the space between lie along Z where no older world has a chunk. Nothing to convert |
+| 45 | 0.80.0 | =progression.yaml= may hold =first-mars:= (=by=, =time=), who built the first [[file:../gameplay/mars.org::#record][base on Mars]] and when. Nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

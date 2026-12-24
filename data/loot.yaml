@@ -332,3 +332,27 @@ tables:
       - { item: round_30_cast, weight: 2, min: 4, max: 12 }
       - { item: jerry_can, weight: 2, min: 1, max: 1 }
       - { item: canned_beans, weight: 4, min: 1, max: 2 }
+  # Mars (0.80): the lost base's lockers, and what a wrecked lander still has
+  mars_base:
+    rolls: [3, 6]
+    entries:
+      - { item: rare_metal, weight: 8, min: 1, max: 4 }
+      - { item: circuit_board, weight: 10, min: 1, max: 4 }
+      - { item: oxygen_canister, weight: 10, min: 1, max: 3 }
+      - { item: habitat_panel, weight: 10, min: 4, max: 12 }
+      - { item: battery_cell, weight: 8, min: 2, max: 6 }
+      - { item: water_bottle, weight: 8, min: 1, max: 4 }
+      - { item: canister, weight: 6, min: 2, max: 6 }
+      - { item: solar_cell, weight: 6, min: 1, max: 4 }
+      - { item: natural_gas_canister, weight: 5, min: 1, max: 3 }
+      - { item: life_support, weight: 2, min: 1, max: 1 }
+      - { item: helium3_cell, weight: 1, min: 1, max: 1 }
+  mars_lander:
+    rolls: [2, 4]
+    entries:
+      - { item: oxygen_canister, weight: 12, min: 1, max: 4 }
+      - { item: habitat_panel, weight: 10, min: 2, max: 8 }
+      - { item: canister, weight: 8, min: 1, max: 4 }
+      - { item: natural_gas_canister, weight: 6, min: 1, max: 2 }
+      - { item: circuit_board, weight: 6, min: 1, max: 2 }
+      - { item: rare_metal, weight: 3, min: 1, max: 2 }

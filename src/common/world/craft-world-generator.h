@@ -43,6 +43,15 @@ craft_world_generator_get_recipe_path(
 	CraftWorldGenerator *self
 );
 
+gboolean
+craft_world_generator_mars_site_at(
+	CraftWorldGenerator *self,
+	CraftMarsSiteKind    kind,
+	gint                 x,
+	gint                 z,
+	CraftMarsSite       *out_site
+);
+
 gint
 craft_world_generator_surface_height(
 	CraftWorldGenerator *self,

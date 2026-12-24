@@ -701,6 +701,33 @@ craft_world_generator_get_recipe_path(
 }
 
 /**
+ * craft_world_generator_mars_site_at: (skip)
+ * @self: a generator
+ * @kind: a kind of site
+ * @x: block X
+ * @z: block Z
+ * @out_site: (out caller-allocates): the site of that part of Mars, its place
+ *   in the world's own coordinates
+ *
+ * Returns: whether there is one (not on Mars: never)
+ */
+gboolean
+craft_world_generator_mars_site_at(
+	CraftWorldGenerator *self,
+	CraftMarsSiteKind    kind,
+	gint                 x,
+	gint                 z,
+	CraftMarsSite       *out_site
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	if (self->mars == NULL || craft_dimension_at(x, z) != CRAFT_DIMENSION_MARS ||
+	    !craft_mars_site_at(self->mars, craft_mars_get_seed(self->mars), kind, x, z - CRAFT_MARS_ORIGIN_Z, out_site))
+		return FALSE;
+	out_site->z += CRAFT_MARS_ORIGIN_Z;
+	return TRUE;
+}
+
+/**
  * craft_world_generator_surface_height:
  * @self: a generator
  * @x: block X

@@ -20,3 +20,9 @@ recipes:
   - { type: shaped, pattern: ["SFS", "HCH", "RRR"], key: { S: steel_block, F: fusion_reactor, H: helium3_cell, C: circuit_board, R: rocket_engine }, result: fusion_drive }
   - { type: shaped, pattern: ["ACA", "ARA", "S S"], key: { A: aluminium_alloy, C: crew_capsule, R: rocket_engine, S: steel_ingot }, result: mars_lander }
   - { type: shaped, pattern: ["CUC", "ABA"], key: { C: circuit_board, U: guidance_unit, A: aluminium_alloy, B: lithium_battery }, result: lander_autopilot }
+  # 0.80: living on Mars (docs/gameplay/mars.org)
+  - { type: shaped, pattern: ["HPH", "CEC", "HRH"], key: { H: habitat_panel, P: pipe, C: copper_ingot, E: electrolyser, R: circuit_board }, result: sabatier_reactor }
+  - { type: shaped, pattern: ["RBR", "BCB", "RBR"], key: { R: rare_metal, B: lithium_battery, C: circuit_board }, result: solid_state_battery }
+  - { type: shaped, pattern: ["RGR", "RSR", "CBC"], key: { R: rare_metal, G: glass, S: space_suit, C: canister, B: lithium_battery }, result: mars_suit }
+  - { type: shaped, pattern: ["HGH", "BLB", "WMW"], key: { H: habitat_panel, G: glass, B: lithium_battery, L: life_support, W: rubber, M: electric_motor }, result: mars_rover }
+  - { type: shaped, pattern: ["RSR", "MWM", "RFR"], key: { R: rare_metal, S: solar_cell, M: servo_motor, W: worker_robot, F: mars_fossil }, result: mars_robot }

@@ -792,6 +792,8 @@ builtin_mob(
 		return craft_mob_new(CRAFT_TYPE_MAGMA_BRUTE);
 	if (g_strcmp0(kind, "scrap_golem") == 0)
 		return craft_mob_new(CRAFT_TYPE_SCRAP_GOLEM);
+	if (g_strcmp0(kind, "sentinel") == 0)
+		return craft_mob_new(CRAFT_TYPE_SENTINEL);
 	if (g_strcmp0(kind, "cinder_crawler") == 0)
 		return craft_mob_new(CRAFT_TYPE_CINDER_CRAWLER);
 	if (g_strcmp0(kind, "cinder_colossus") == 0)
@@ -807,7 +809,7 @@ static void
 ensure_builtin_kinds(void)
 {
 	static const gchar *const kinds[] = {
-		"zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", "spider", "ash_wraith", "magma_brute", "scrap_golem", "cinder_crawler", "cinder_colossus",
+		"zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", "spider", "ash_wraith", "magma_brute", "scrap_golem", "sentinel", "cinder_crawler", "cinder_colossus",
 		"cow", "pig", "sheep", "chicken"
 	};
 	guint i;

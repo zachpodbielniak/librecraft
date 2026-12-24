@@ -1173,6 +1173,7 @@ open_world(
 	self->firearms = craft_config_get_boolean(self->config, "server.combat.firearms");
 	self->fouling = craft_config_get_double(self->config, "server.combat.fouling");
 	self->net = craft_net_new();
+	g_mutex_init(&self->mars_lock);
 	g_mutex_init(&self->computer_ids_lock);
 	self->computer_ids = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
 	configure_computers(self);
@@ -1289,6 +1290,8 @@ open_world(
 	if (!craft_railway_load(self, error))
 		return FALSE;
 	if (!craft_economy_load(self, error))
+		return FALSE;
+	if (!craft_mars_base_load(self, error))
 		return FALSE;
 	if (!craft_ships_load(self, error))
 		return FALSE;
@@ -3302,7 +3305,7 @@ run_command(
 		guint64 seconds = (argc == 3) ? g_ascii_strtoull(argv[2], NULL, 10) : 300;
 
 		if (!craft_weather_kind_from_string(argv[1], &kind) || seconds > 86400 * 7)
-			reply(self, from, "usage: /weather [clear|rain|storm|snow] [seconds, default 300]");
+			reply(self, from, "usage: /weather [clear|rain|storm|snow|blizzard|heat_wave|dust_storm] [seconds, default 300] (dust storms: on Mars only)");
 		else
 		{
 			craft_weather_force(self, kind, (guint)seconds);
@@ -3575,6 +3578,8 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_MAGMA_BRUTE);
 		else if (g_strcmp0(argv[1], "scrap_golem") == 0)
 			e = craft_mob_new(CRAFT_TYPE_SCRAP_GOLEM);
+		else if (g_strcmp0(argv[1], "sentinel") == 0)
+			e = craft_mob_new(CRAFT_TYPE_SENTINEL);
 		else if (g_strcmp0(argv[1], "cinder_crawler") == 0)
 			e = craft_mob_new(CRAFT_TYPE_CINDER_CRAWLER);
 		else if (g_strcmp0(argv[1], "cinder_colossus") == 0)
@@ -3645,7 +3650,7 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, cinder_crawler, cinder_colossus, tnt, a person (scav, pmc, raider, villager_guard, ...: /mode info lists the mob kinds), worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
+			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, sentinel, cinder_crawler, cinder_colossus, tnt, a person (scav, pmc, raider, villager_guard, ...: /mode info lists the mob kinds), worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
 			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
 		else
 		{
@@ -5008,6 +5013,9 @@ craft_server_finalize(
 	craft_nuclear_free(self);
 	craft_space_free(self);
 	craft_ships_free(self);
+	g_clear_pointer(&self->mars_logs, g_ptr_array_unref);
+	g_clear_pointer(&self->mars_guards, g_hash_table_unref);
+	g_mutex_clear(&self->mars_lock);
 	craft_bodies_free(self);
 	craft_party_free(self);
 	craft_people_free(self);

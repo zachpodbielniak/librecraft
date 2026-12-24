@@ -635,6 +635,46 @@ craft_scrap_golem_init(
 }
 
 /*
+ * the sentinel (0.80): a guard drone of the lost base on Mars, quick and
+ * watchful, plated against small arms; craft-mars-base.c calls them.
+ */
+struct _CraftSentinel { CraftMob parent_instance; };
+G_DEFINE_FINAL_TYPE(CraftSentinel, craft_sentinel, CRAFT_TYPE_MOB)
+
+static void
+craft_sentinel_die(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	drop_some(entity, ctx, "electronic_scrap", 1 + craft_entity_get_id(entity) % 2);
+	if (craft_entity_get_id(entity) % 4 == 0)
+		drop_some(entity, ctx, "battery_cell", 1);
+}
+
+static void
+craft_sentinel_class_init(
+	CraftSentinelClass *klass
+){
+	CraftMobClass *m = CRAFT_MOB_CLASS(klass);
+
+	CRAFT_ENTITY_CLASS(klass)->kind = "sentinel";
+	CRAFT_ENTITY_CLASS(klass)->die = craft_sentinel_die;
+	m->hostile = TRUE;
+	m->speed = 3.0;
+	m->attack_damage = 5.0;
+	m->sight = 28.0;
+	m->max_health = 32.0;
+}
+
+static void
+craft_sentinel_init(
+	CraftSentinel *self
+){
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.5, 1.3);
+	craft_entity_set_health(CRAFT_ENTITY(self), CRAFT_MOB_GET_CLASS(self)->max_health);
+}
+
+/*
  * the cinder crawler (0.41): a shelled beast of the Deep, low and fast,
  * its shell hard against blades and bullets and fire; it drops sulfur and
  * the ember dust tracers and dragon's breath need.

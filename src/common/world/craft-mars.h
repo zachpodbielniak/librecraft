@@ -56,6 +56,11 @@ craft_mars_set_seed(
 	guint32    seed
 );
 
+guint32
+craft_mars_get_seed(
+	CraftMars *self
+);
+
 gint
 craft_mars_surface_height(
 	CraftMars     *self,

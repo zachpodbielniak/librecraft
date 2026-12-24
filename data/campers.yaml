@@ -45,6 +45,9 @@ legend:
   u: wool
   M: steel_block
   # ships and the airship (0.63)
+  # the pressurised rover (0.80)
+  r: rover_panel
+  e: rover_dash
 
 campers:
   # a bed, a stove and a cabinet; a battery and a small tank, no generator
@@ -96,6 +99,17 @@ campers:
          "S....S", "W....W", "SWWWWS"]
       - ["RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR", "RRRRRR",
          "RRRRRR", "RRRRRR", "RRRRRR"]
+
+  # the pressurised rover (0.80, docs/gameplay/mars.org): two seats, a bunk,
+  # a kitchen and a workbench; with its door shut its cabin holds air
+  mars_rover:
+    size: [5, 5, 9]
+    layers:
+      - [".....", "o...o", ".....", "..Y..", "o...o", "..A..", ".....", "o...o", "....."]
+      - ["MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM", "MMMMM"]
+      - ["rWWWr", "reeer", "rs.sr", "r...D", "rO..r", "rN.Pr", "rX..r", "rBBBr", "rrrrr"]
+      - ["rWWWr", "W...W", "W...W", "r...D", "rC.Lr", "W...W", "rK.Hr", "W...W", "rrrrr"]
+      - ["RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR", "RRRRR"]
 
   # ── ships and the airship (0.63; docs/gameplay/vessels.org) ───────────
   # their decks work as a camper's rooms: walk them while they sail or fly

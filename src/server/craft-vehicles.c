@@ -1512,6 +1512,7 @@ craft_vehicles_hard_landing(
 
 /**
  * craft_vehicles_in_cabin: (skip)
+ * @self: the server
  * @region: the player's region
  * @s: a player
  *
@@ -1519,12 +1520,18 @@ craft_vehicles_hard_landing(
  */
 gboolean
 craft_vehicles_in_cabin(
+	CraftServer     *self,
 	CraftTickRegion *region,
 	CraftSession    *s
 ){
 	CraftVehicle *v = vehicle_in(region, s->vehicle);
 
-	return v != NULL && craft_vehicle_get_spec(v)->mode == CRAFT_VEHICLE_LANDER;
+	if (v != NULL && craft_vehicle_get_spec(v)->mode == CRAFT_VEHICLE_LANDER)
+		return TRUE;
+	/* 0.80: a pressurised rover, in a seat or on their feet */
+	if (v == NULL)
+		v = craft_mobile_grid_aboard(region, s->pos);
+	return v != NULL && craft_mobile_grid_has_air(self, v);
 }
 
 /**

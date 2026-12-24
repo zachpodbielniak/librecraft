@@ -63,6 +63,9 @@ darkness(
 	/* 0.65: a blizzard is a white-out */
 	case CRAFT_WEATHER_BLIZZARD:
 		return 0.55f * (gfloat)MAX(self->weather.intensity, 0.6);
+	/* 0.80: how thick Mars's dust is (its own colours: craft-client.c) */
+	case CRAFT_WEATHER_DUST_STORM:
+		return CRAFT_CLIENT_DUST_DARK * (gfloat)self->weather.intensity;
 	default:
 		return 0.0f;
 	}
@@ -163,7 +166,7 @@ craft_client_weather_packet(
 
 		g_variant_get(body, "(yydddd)", &kind, &season, &self->weather.intensity, &self->weather.temperature,
 		              &self->weather.sunlight, &self->weather.wind);
-		self->weather.kind = (CraftWeatherKind)MIN(kind, (guchar)CRAFT_WEATHER_HEAT_WAVE);
+		self->weather.kind = (CraftWeatherKind)MIN(kind, (guchar)CRAFT_WEATHER_DUST_STORM);
 		self->weather.season = (CraftSeason)MIN(season, (guchar)CRAFT_SEASON_WINTER);
 		/* a server's numbers are checked like any other input */
 		self->weather.intensity = isfinite(self->weather.intensity) ? CLAMP(self->weather.intensity, 0.0, 1.0) : 0.0;
@@ -417,7 +420,8 @@ craft_client_weather_frame(
 		 * cicadas sing by day out in the open */
 		gboolean blizzard = self->weather.kind == CRAFT_WEATHER_BLIZZARD;
 		gfloat raining = (kind == LRG_VOXEL_PRECIPITATION_RAIN) ? intensity : 0.0f;
-		gfloat wind = (!blizzard && (self->weather.kind == CRAFT_WEATHER_STORM || kind == LRG_VOXEL_PRECIPITATION_SNOW))
+		gfloat wind = (!blizzard && (self->weather.kind == CRAFT_WEATHER_STORM || self->weather.kind == CRAFT_WEATHER_DUST_STORM ||
+		                            kind == LRG_VOXEL_PRECIPITATION_SNOW))
 		              ? intensity * (0.35f + 0.65f * exposure) * (self->weather.kind == CRAFT_WEATHER_SNOW ? 0.5f : 1.0f)
 		              : 0.0f;
 		gdouble hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);
@@ -578,6 +582,18 @@ craft_client_oxygen_hud(
 
 	if (!self->o2_shown || !craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2])))
 		return;
+	/* 0.80: what makes a walk on Mars worse now */
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MARS)
+	{
+		guint64 t = self->world_time % 24000;
+		gboolean night = t >= 13000 && t < 23000;
+		gboolean dust = self->has_weather && self->weather.kind == CRAFT_WEATHER_DUST_STORM && self->weather.intensity > 0.2;
+		const gchar *why = dust ? (night ? "Dust storm, and a freezing night" : "Dust storm: little sun gets through")
+		                        : (night && !self->o2_air) ? "Freezing: the suit's heater uses its supply twice as fast" : NULL;
+
+		if (why != NULL)
+			DrawText(why, 8 * scale, self->height - 42 * scale, fs, (Color){ 250, 205, 150, 255 });
+	}
 	f = (gfloat)MIN(self->o2_left, 600u) / 600.0f;
 	if (self->o2_leak)
 	{

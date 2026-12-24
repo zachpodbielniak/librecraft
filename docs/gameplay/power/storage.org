@@ -16,6 +16,7 @@
 |-+-+-+-+-+-|
 | Lead-acid | 2400 Wh | 1.2 kW | 80 % | 48, 24, 12 V DC | battery cells (lead and sulfur), a circuit board, iron |
 | Lithium | 5000 Wh | 3 kW | 95 % | 48, 24, 12 V DC | aluminium, battery cells, a circuit board |
+| Solid-state (0.80) | 20 000 Wh | 8 kW | 97 % | 48, 24, 12 V DC | lithium batteries, a circuit board, rare metal from [[file:../mars.org][Mars]] |
 
 - A battery sits on a DC network at its voltage (48 V at first; the wrench cycles 48 → 24 → 12 V). Every battery on one wire must share it; a bank of four lead-acid blocks is 9.6 kWh at 4.8 kW.
 - It *charges* from whatever its network's sources have left over, and *discharges* when the loads want more than the sources give: it keeps the lights on at night and smooths a generator's peaks.

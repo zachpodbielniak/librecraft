@@ -1555,6 +1555,8 @@ spawn_mobs(
 	craft_territory_region_tick(self, region);
 	/* hordes at night (0.58) */
 	craft_zombies_region_tick(self, region);
+	/* the lost base's sentinels (0.80) */
+	craft_mars_base_region_tick(self, region);
 	mode_spawned = craft_server_mode_spawn_tick(self, region);
 	for (i = 0; i < players; i++)
 	{

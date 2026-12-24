@@ -36,6 +36,7 @@
 #include "common/world/craft-deep.h"
 #include "common/world/craft-moon.h"
 #include "common/world/craft-mars.h"
+#include "common/world/craft-mars-site.h"
 #include "common/world/craft-world-generator.h"
 #include "common/world/craft-level-info.h"
 #include "common/world/craft-world-lock.h"

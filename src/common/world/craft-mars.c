@@ -20,6 +20,7 @@
  *             where ships come down
  *   tubes     lava tubes, where two slow noises in three dimensions cross:
  *             under a volcano wide and many, under the plains few
+ *             their walls hold fossils (0.80)
  *   caps      beyond 6000 blocks north and south: ice, thicker further on
  */
 
@@ -55,6 +56,7 @@ struct _CraftMars
 	guint16 rare;
 	guint16 fossil;
 	guint16 bedrock;
+	CraftMarsSites *sites;    /* (owned) what people left there (0.80) */
 };
 
 /* what a column is, before its blocks */
@@ -97,6 +99,7 @@ craft_mars_new(
 			*ids[i] = self->rock;
 	}
 	self->bedrock = lrg_voxel_block_registry_lookup(registry, "bedrock");
+	self->sites = craft_mars_sites_new(registry);
 	return self;
 }
 
@@ -108,7 +111,23 @@ void
 craft_mars_free(
 	CraftMars *self
 ){
+	if (self == NULL)
+		return;
+	craft_mars_sites_free(self->sites);
 	g_free(self);
+}
+
+/**
+ * craft_mars_get_seed: (skip)
+ * @self: Mars's generator
+ *
+ * Returns: the seed its places are drawn from
+ */
+guint32
+craft_mars_get_seed(
+	CraftMars *self
+){
+	return self->seed;
 }
 
 /**
@@ -396,6 +415,11 @@ block_at(
 
 	if (y < BEDROCK_TOP)
 		return self->bedrock;
+	/* fossils in the walls of the lava tubes (0.80): the roll first, a tube
+	 * costs far more to look for */
+	if ((h & 0xffff) < 0x0140 && deep > 4 &&
+	    (tube(self, c, x + 1, y, z) || tube(self, c, x - 1, y, z) || tube(self, c, x, y, z + 1) || tube(self, c, x, y, z - 1)))
+		return self->fossil;
 	if (c->cap > 0.0 && deep < (gint)c->cap)
 		return (deep < 2) ? self->ice : self->deep_ice;
 	/* what lies on top */
@@ -474,4 +498,5 @@ craft_mars_generate(
 					lrg_voxel_chunk_set(chunk, (guint)lx, (guint)ly, (guint)lz, id);
 			}
 		}
+	craft_mars_sites_generate(self->sites, self, self->seed, x0, y0, z0, chunk);
 }

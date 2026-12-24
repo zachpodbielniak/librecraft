@@ -69,14 +69,14 @@ const gchar *
 craft_weather_kind_to_string(
 	CraftWeatherKind kind
 ){
-	static const gchar *const names[] = { "clear", "rain", "storm", "snow", "blizzard", "heat_wave" };
+	static const gchar *const names[] = { "clear", "rain", "storm", "snow", "blizzard", "heat_wave", "dust_storm" };
 
 	return ((guint)kind < G_N_ELEMENTS(names)) ? names[(guint)kind] : "clear";
 }
 
 /**
  * craft_weather_kind_from_string:
- * @text: clear, rain, storm, snow, blizzard or heat_wave
+ * @text: clear, rain, storm, snow, blizzard, heat_wave or dust_storm
  * @out: (out): the weather
  *
  * Returns: whether @text named one
@@ -88,7 +88,7 @@ craft_weather_kind_from_string(
 ){
 	guint i;
 
-	for (i = 0; i <= (guint)CRAFT_WEATHER_HEAT_WAVE; i++)
+	for (i = 0; i <= (guint)CRAFT_WEATHER_DUST_STORM; i++)
 	{
 		if (g_strcmp0(text, craft_weather_kind_to_string((CraftWeatherKind)i)) == 0)
 		{
@@ -167,6 +167,9 @@ craft_weather_apply(
 	g_return_if_fail(self != NULL);
 	if (kind == CRAFT_WEATHER_RAIN && self->temperature < 0.3)
 		kind = CRAFT_WEATHER_SNOW;
+	/* 0.80: only Mars has those (craft_weather_mars_at()) */
+	if (kind == CRAFT_WEATHER_DUST_STORM)
+		kind = CRAFT_WEATHER_CLEAR;
 	self->kind = kind;
 	switch (kind)
 	{
@@ -264,4 +267,62 @@ craft_weather_at(
 	phase = (gdouble)(time % CRAFT_WEATHER_SPELL) / CRAFT_WEATHER_SPELL;
 	out->intensity = (kind == CRAFT_WEATHER_CLEAR) ? 0.0 : 0.3 + 0.7 * sin(G_PI * phase);
 	craft_weather_apply(out, kind);
+}
+
+/**
+ * craft_weather_mars_storm: (skip)
+ * @self: the weather on Mars
+ * @intensity: how thick the dust is, 0 (none) .. 1
+ *
+ * Fills in what a dust storm does: the sun reaches the ground at a tenth of
+ * its strength in the thick of it, and the thin air blows.
+ */
+void
+craft_weather_mars_storm(
+	CraftWeather *self,
+	gdouble       intensity
+){
+	g_return_if_fail(self != NULL);
+	self->intensity = CLAMP(intensity, 0.0, 1.0);
+	self->kind = (self->intensity > 0.0) ? CRAFT_WEATHER_DUST_STORM : CRAFT_WEATHER_CLEAR;
+	/* half as far again from the sun as the Earth: 45 % of its light */
+	self->sunlight = 0.45 * (1.0 - 0.9 * self->intensity);
+	/* a gale there pushes like a breeze here */
+	self->wind = 0.25 + 0.6 * self->intensity;
+	self->growth = 0.3;
+}
+
+/**
+ * craft_weather_mars_at: (skip)
+ * @seed: the world seed
+ * @x: block X, from Mars's origin
+ * @z: block Z, from Mars's origin
+ * @time: the world's time, ticks
+ * @out: (out caller-allocates): the weather
+ *
+ * Mars's weather (0.80): clear, but for a dust storm on one day in six in
+ * each region of 2048 blocks.  It takes an hour to rise and an hour to
+ * settle and lasts the day between.  Pure, like the Earth's.
+ */
+void
+craft_weather_mars_at(
+	guint32       seed,
+	gint          x,
+	gint          z,
+	guint64       time,
+	CraftWeather *out
+){
+	gint cx = (gint)floor((gdouble)x / 2048.0);
+	gint cz = (gint)floor((gdouble)z / 2048.0);
+	guint64 day = time / 24000;
+	gdouble t = (gdouble)(time % 24000);
+	gdouble thick = 0.0;
+
+	g_return_if_fail(out != NULL);
+	memset(out, 0, sizeof(*out));
+	/* a mild noon is as cold as our winter; the nights are far below it */
+	out->temperature = (t < 12000.0) ? 0.25 * sin(G_PI * t / 12000.0) : 0.0;
+	if (lrg_voxel_hash3(cx, (gint)(day & 0x7fffffff), cz, seed ^ 0xd057u) % 6 == 0)
+		thick = CLAMP(MIN(t, 24000.0 - t) / 1000.0, 0.0, 1.0);
+	craft_weather_mars_storm(out, thick);
 }

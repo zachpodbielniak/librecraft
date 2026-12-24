@@ -478,3 +478,8 @@ items:
   - { name: fusion_drive, kind: material, stack: 1, color: "#6c5ce7", icon: 422 }
   - { name: mars_lander, kind: material, stack: 1, color: "#e67e22", icon: 423 }
   - { name: lander_autopilot, kind: material, stack: 1, color: "#3498db", icon: 424 }
+  # Mars (0.80, docs/gameplay/mars.org)
+  - { name: rare_metal, kind: material, color: "#8e6fae", icon: 425 }
+  - { name: mars_suit, kind: material, stack: 1, color: "#e67e22", icon: 426 }
+  - { name: mars_rover, kind: material, stack: 1, color: "#e8873a", icon: 427 }
+  - { name: mars_robot, kind: material, stack: 1, durability: 1000, color: "#c8cdd0", icon: 428 }

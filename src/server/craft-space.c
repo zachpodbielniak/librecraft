@@ -33,6 +33,8 @@
 
 #define SUIT_SECONDS      (600)
 #define REFILL_PER_SECOND (20)
+#define MARS_SUIT_SECONDS (1200)   /* the Mars suit (0.80): twice the supply, and warm */
+#define COLD_DRAIN        (2)      /* seconds of supply a second out in the Martian night costs */
 #define LIFE_REACH        (8.0)
 #define LIFE_TTL          (60)
 #define CREW_REACH        (5.0)
@@ -494,16 +496,28 @@ suit_slot(
 	CraftSession *s
 ){
 	guint16 suit = craft_item_registry_lookup(self->items, "space_suit");
+	guint16 mars = craft_item_registry_lookup(self->items, "mars_suit");
 	guint i;
 
 	for (i = 0; s->armour != NULL && i < craft_inventory_get_size(s->armour); i++)
 	{
 		const CraftItemStack *st = craft_inventory_get(s->armour, i);
 
-		if (!craft_item_stack_is_empty(st) && st->item == suit && suit != CRAFT_ITEM_NONE)
+		if (!craft_item_stack_is_empty(st) && (st->item == suit || st->item == mars))
 			return (gint)i;
 	}
 	return -1;
+}
+
+/* 0.80: a night out on Mars: the suit's heater runs off the same pack */
+static gboolean
+cold_night(
+	CraftServer  *self,
+	CraftSession *s
+){
+	guint64 t = craft_server_get_level_time(self) % 24000;
+
+	return craft_dimension_at(s->pos[0], s->pos[2]) == CRAFT_DIMENSION_MARS && t >= 13000 && t < 23000;
 }
 
 /* takes an oxygen canister from the player's pockets, giving the empty back */
@@ -595,7 +609,7 @@ craft_space_session_tick(
 		room.pressure = breathable ? 1.0 : 0.0;
 	}
 	/* a lander has a cabin with air of its own (0.79) */
-	if (craft_vehicles_in_cabin(region, s))
+	if (craft_vehicles_in_cabin(self, region, s))
 	{
 		breathable = TRUE;
 		room.pressure = 1.0;
@@ -605,20 +619,25 @@ craft_space_session_tick(
 	if (slot >= 0)
 	{
 		CraftItemStack st = *craft_inventory_get(s->armour, (guint)slot);
+		gboolean mars = st.item == craft_item_registry_lookup(self->items, "mars_suit");
+		guint most = mars ? MARS_SUIT_SECONDS : SUIT_SECONDS;
 
 		/* a fresh suit is full: the data word counts the seconds used */
-		left = (st.data >= SUIT_SECONDS) ? 0 : SUIT_SECONDS - st.data;
+		left = (st.data >= most) ? 0 : most - st.data;
 		if (breathable || hose)
 			st.data = (guint16)((st.data > REFILL_PER_SECOND) ? st.data - REFILL_PER_SECOND : 0);
 		else if (left > 0 && living)
-			st.data = (guint16)(st.data + 1);
+			st.data = (guint16)MIN((guint)st.data + (!mars && cold_night(self, s) ? COLD_DRAIN : 1u), most);
 		/* empty and out of the air: a canister from the pockets refills it */
-		if (!breathable && st.data >= SUIT_SECONDS && take_canister(self, region, s))
-			st.data = 0;
+		if (!breathable && st.data >= most && take_canister(self, region, s))
+			st.data = (guint16)(most - SUIT_SECONDS);
 		craft_inventory_set(s->armour, (guint)slot, &st);
 		s->inv_dirty = TRUE;
-		left = (st.data >= SUIT_SECONDS) ? 0 : SUIT_SECONDS - st.data;
+		left = (st.data >= most) ? 0 : most - st.data;
 	}
+	/* a room of one's own there: the world's first is remembered (0.80) */
+	if (breathable && living && room.state != CRAFT_AIR_STATE_NONE && craft_dimension_at(s->pos[0], s->pos[2]) == CRAFT_DIMENSION_MARS)
+		craft_progression_mars(self, s->name);
 	if (!breathable && left == 0 && living)
 		craft_player_hurt_by(self, region, s, 2.0, "suffocation");
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_OXYGEN, "(ubbyb)", left, breathable, slot >= 0,

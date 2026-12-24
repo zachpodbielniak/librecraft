@@ -86,6 +86,9 @@ devices:
       efficiency: 0.80, voltages: [48, 24, 12] }
   - { block: lithium_battery, label: "Lithium battery", kind: battery, capacity: 5000, watts: 3000,
       efficiency: 0.95, voltages: [48, 24, 12] }
+  # 0.80: with rare metal from Mars
+  - { block: solid_state_battery, label: "Solid-state battery", kind: battery, capacity: 20000, watts: 8000,
+      efficiency: 0.97, voltages: [48, 24, 12] }
 
   # ── conversion ───────────────────────────────────────────────────────
   - { block: inverter, label: "Inverter", kind: converter, watts: 5000, efficiency: 0.93,
@@ -170,6 +173,8 @@ devices:
   # the electrolyser makes oxygen; the fusion reactor burns helium-3 cells (data/smelting.yaml), clean
   - { block: life_support, label: "Life support", kind: machine, current: ac, min: 200, max: 250, watts: 1500 }
   - { block: electrolyser, label: "Electrolyser", kind: machine, current: ac, min: 200, max: 250, watts: 8000 }
+  # 0.80: makes methane on Mars
+  - { block: sabatier_reactor, label: "Sabatier reactor", kind: machine, current: ac, min: 200, max: 250, watts: 6000 }
   - { block: fusion_reactor, label: "Fusion reactor", kind: generator, current: ac, voltage: 480, watts: 2000000,
       efficiency: 0.95, fuels: [], solid-fuel: true }
   # 0.48: an overhead line mast feeds the electric (and charging battery) locomotives on the

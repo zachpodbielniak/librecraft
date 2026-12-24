@@ -1329,6 +1329,20 @@ upgrade_43_to_44(
 	return TRUE;
 }
 
+/* 44 → 45 (0.80): progression.yaml may hold first-mars; the lost bases and
+ * landers stand only in chunks of Mars made from now on */
+static gboolean
+upgrade_44_to_45(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1426,4 +1440,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_42_to_43, NULL, NULL);
 	craft_world_upgrader_add_step(self, 43, "ships to Mars: ships.yaml (nothing to convert)",
 	                              upgrade_43_to_44, NULL, NULL);
+	craft_world_upgrader_add_step(self, 44, "the first base on Mars: more in progression.yaml (nothing to convert)",
+	                              upgrade_44_to_45, NULL, NULL);
 }

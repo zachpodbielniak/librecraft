@@ -2951,6 +2951,19 @@ progress_html(
 	}
 	else
 		g_string_append(out, "<p class=\"muted\">No satellite has reached orbit yet.</p>");
+	/* 0.80 */
+	{
+		guint64 landed = 0;
+		g_autofree gchar *settler = craft_progression_mars_record(self->server, &landed);
+
+		if (settler != NULL)
+		{
+			g_autofree gchar *name = g_markup_escape_text(settler, -1);
+
+			g_string_append_printf(out, "<p class=\"record\">Mars base: the first was built by <strong>%s</strong> on day %" G_GUINT64_FORMAT
+			                       ".</p>", name, landed / 24000 + 1);
+		}
+	}
 	g_string_append_printf(out, "<p>Progression: %s (%u nodes in the tech tree).</p></section>",
 	                       modes[CLAMP((gint)mode, 0, 2)],
 	                       self->server->research != NULL ? craft_research_table_get_count(self->server->research) : 0);

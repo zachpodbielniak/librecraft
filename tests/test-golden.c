@@ -25,6 +25,8 @@ typedef struct
 	const gchar *sum;
 } Golden;
 
+#define MARS_SUM "b228cfb3c37b62258f6f677f0ec19bcd314177673800c75cdd4d07962b0679f5"
+
 static const Golden goldens[] = {
 	{ "overworld", "c8225a0edfdf5feccae13f236871e1b92a31d0f596d6a33a3bb42083207674c7" },
 	{ "overworld2", "a82875ae26a7954c8b0b390a218d05156c5b20d695ccf1f5ca27455357e68988" },
@@ -97,6 +99,49 @@ test_kind(
 	g_assert_cmpstr(sum, ==, g->sum);
 }
 
+/* Mars (0.80), its bases, landers and tubes with it: the same under every kind,
+ * so once is enough */
+static void
+test_mars(void)
+{
+	static const gint spots[][2] = { { 0, 0 }, { 200, 240 }, { 80, 90 }, { 1400, -700 }, { -1086, 1086 }, { 0, 6400 }, { -103, 517 }, { 168, 0 } };
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, &error);
+	g_autoptr(CraftWorldGenerator) gen = NULL;
+	g_autoptr(GChecksum) sum = g_checksum_new(G_CHECKSUM_SHA256);
+	guint i;
+
+	g_assert_no_error(error);
+	gen = craft_world_generator_new(reg, "flat", 7, -256, 511, &error);
+	g_assert_no_error(error);
+	for (i = 0; i < G_N_ELEMENTS(spots); i++)
+	{
+		gint n;
+
+		/* 3 x 3 chunks about each, from the bedrock to over the ground */
+		for (n = 0; n < 9 * 5; n++)
+		{
+			g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), (spots[i][0] >> 5) + n % 3 - 1, n / 9,
+			                                                          ((CRAFT_MARS_ORIGIN_Z + spots[i][1]) >> 5) + (n / 3) % 3 - 1);
+			guint k;
+
+			for (k = 0; k < 32 * 32 * 32; k++)
+			{
+				guint id = lrg_voxel_chunk_get(c, k % 32, (k / 32) % 32, k / 1024);
+				guint state = lrg_voxel_chunk_get_state(c, k % 32, (k / 32) % 32, k / 1024);
+				guint8 bytes[4];
+
+				bytes[0] = (guint8)(id & 0xffu);
+				bytes[1] = (guint8)(id >> 8);
+				bytes[2] = (guint8)(state & 0xffu);
+				bytes[3] = (guint8)(state >> 8);
+				g_checksum_update(sum, bytes, 4);
+			}
+		}
+	}
+	g_assert_cmpstr(g_checksum_get_string(sum), ==, MARS_SUM);
+}
+
 int
 main(
 	int    argc,
@@ -111,5 +156,6 @@ main(
 
 		g_test_add_data_func(path, &goldens[i], test_kind);
 	}
+	g_test_add_func("/golden/mars", test_mars);
 	return g_test_run();
 }

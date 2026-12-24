@@ -593,7 +593,7 @@ test_creature_sizes(void)
 {
 	static const gchar *const kinds[] = {
 		"zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", "spider", "cow", "pig", "chicken", "sheep",
-		"ash_wraith", "magma_brute", "scrap_golem", "cinder_crawler", "cinder_colossus", "robot", "human",
+		"ash_wraith", "magma_brute", "scrap_golem", "sentinel", "cinder_crawler", "cinder_colossus", "robot", "human",
 		"trader_fuel", "trader_merchant", "trader_deep"
 	};
 	gdouble hw;

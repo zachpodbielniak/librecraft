@@ -256,7 +256,7 @@ test_layouts(
 	g_autoptr(GError) error = NULL;
 	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, &error);
 	g_autoptr(CraftCamperTable) t = NULL;
-	const gchar *names[] = { "teardrop", "travel_trailer", "fifth_wheel", "motorhome", "sailboat", "barge", "airship" };
+	const gchar *names[] = { "teardrop", "travel_trailer", "fifth_wheel", "motorhome", "sailboat", "barge", "airship", "mars_rover" };
 	guint i;
 
 	g_assert_no_error(error);
@@ -264,7 +264,7 @@ test_layouts(
 	g_assert_no_error(error);
 	g_assert_nonnull(t);
 	/* these seven, the six railway cars of 0.74 (test-train-rooms) and the five sections of the ship to Mars (0.79, test-crossing) */
-	g_assert_cmpuint(craft_camper_table_get_count(t), ==, 18);
+	g_assert_cmpuint(craft_camper_table_get_count(t), ==, 19);
 	for (i = 0; i < G_N_ELEMENTS(names); i++)
 	{
 		g_autoptr(LrgVoxelGrid) g = craft_camper_table_build(t, names[i]);

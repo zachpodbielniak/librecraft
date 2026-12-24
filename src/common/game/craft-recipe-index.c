@@ -453,6 +453,11 @@ load_processing(
 			g_free(e->note);
 			e->note = g_strdup_printf("poured down %s or more blocks of open fall into water", str_member(m, "drop"));
 		}
+		if (g_strcmp0(str_member(m, "air"), "carbon_dioxide") == 0)
+		{
+			g_free(e->note);
+			e->note = g_strdup("only on Mars: it takes carbon dioxide from the air");
+		}
 		index_add(self, e);
 	}
 	return TRUE;

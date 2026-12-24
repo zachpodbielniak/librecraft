@@ -66,6 +66,8 @@
 #define SINK_MB            (250.0)    /* a bottle or a drink */
 #define RAIN_MB_PER_SECOND (15.0)
 #define COMFORT_C          (20.0)
+#define AIR_W              (1200.0)   /* an airtight cabin (0.80) */
+#define DRIVE_W            (9000.0)   /* and its motors, at speed */
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
@@ -433,9 +435,23 @@ craft_mobile_grid_systems(
 	}
 	/* 2. an alternator: the tug's while towed, its own engine while driven,
 	 * a train car's on its axles */
-	if ((craft_vehicle_get_towed_by(v) != 0 && moving) || craft_vehicle_get_rider(v, 0) != 0 ||
-	    (c->past_n > 0 && moving))
+	if (spec->solar <= 0.0 && ((craft_vehicle_get_towed_by(v) != 0 && moving) || craft_vehicle_get_rider(v, 0) != 0 ||
+	                           (c->past_n > 0 && moving)))
 		c->battery += CHARGE_W * hours;
+	/* 0.80: one that runs on the sun: panels in, motors and air out */
+	if (spec->solar > 0.0 && self != NULL)
+	{
+		gdouble hour = (gdouble)(craft_server_get_level_time(self) % 24000);
+		gdouble day = (hour < 12000.0) ? sin(hour / 12000.0 * G_PI) : 0.0;
+		CraftWeather w;
+
+		craft_server_weather_at(self, (gint)floor(st.pos[0]), (gint)floor(st.pos[2]), &w);
+		c->battery += spec->solar * day * w.sunlight * hours;
+		if (moving && craft_vehicle_get_rider(v, 0) != 0)
+			c->battery -= DRIVE_W * hours;
+	}
+	if (spec->airtight && craft_dimension_airless(craft_dimension_at(st.pos[0], st.pos[2])))
+		c->battery -= AIR_W * hours;
 	/* 3. the climate draws until the battery is flat */
 	if (c->climate)
 	{
@@ -482,6 +498,43 @@ craft_mobile_grid_tick(
 	if (lrg_voxel_grid_get_serial(c->grid) != c->told_serial ||
 	    fabs(c->battery - c->told_battery) >= MAX(spec->battery * 0.0025, 1.0))
 		craft_entity_mark_data_changed(CRAFT_ENTITY(v));
+}
+
+/**
+ * craft_mobile_grid_has_air: (skip)
+ * @self: the server
+ * @v: a vehicle
+ *
+ * Returns: whether its cabin holds air of its own (0.80): it is airtight, no
+ *   door stands open and its battery is not flat
+ */
+gboolean
+craft_mobile_grid_has_air(
+	CraftServer  *self,
+	CraftVehicle *v
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	guint sx;
+	guint sy;
+	guint sz;
+	guint x;
+	guint y;
+	guint z;
+
+	if (c == NULL || !craft_vehicle_get_spec(v)->airtight || c->battery <= 0.0)
+		return FALSE;
+	lrg_voxel_grid_get_size(c->grid, &sx, &sy, &sz);
+	for (y = 0; y < sy; y++)
+		for (z = 0; z < sz; z++)
+			for (x = 0; x < sx; x++)
+			{
+				guint16 id = lrg_voxel_grid_get_voxel(c->grid, (gint)x, (gint)y, (gint)z, NULL);
+				guint16 open = LRG_VOXEL_AIR;
+
+				if (id != LRG_VOXEL_AIR && craft_camper_door_of(self->registry, id, NULL, &open) && id == open)
+					return FALSE;
+			}
+	return TRUE;
 }
 
 /* inside: whether feet at @l (grid space) are in the interior.  A closed

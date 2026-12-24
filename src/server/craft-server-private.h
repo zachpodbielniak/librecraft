@@ -748,6 +748,9 @@ struct _CraftServer
 	CraftRent              *rent;         /* (owned) places to rent (0.78, its own lock) */
 	CraftEconomy           *economy;      /* (owned) accounts, the ledger, the market (0.50, craft-economy.c; its own lock) */
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
+	GPtrArray              *mars_logs;    /* (owned) (element-type utf8) (nullable elements) pages by number: read only once loaded (0.80) */
+	GMutex                  mars_lock;    /* guards mars_guards */
+	GHashTable             *mars_guards;  /* (owned) gint64 a base's core → guint64 the tick a guard last came (0.80) */
 	CraftShips             *ships;        /* (owned) the ships to Mars (0.79, craft-ship.c; its own lock) */
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
 	CraftGearTable         *gear;         /* (owned) (nullable) data/gear.yaml: sizes and containers (0.55) */
@@ -1817,6 +1820,25 @@ gboolean     craft_space_has_suit            (CraftServer       *self,
 gboolean     craft_player_take_held          (CraftServer       *self,
                                               CraftSession      *s,
                                               const gchar       *item);
+/* craft-mars-base.c (0.80): the lost base's guards and its log */
+gboolean       craft_mars_base_load          (CraftServer       *self,
+                                              GError           **error);
+void           craft_mars_base_region_tick   (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gboolean       craft_mars_base_use_block     (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gchar       *name,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean       craft_mobile_grid_has_air     (CraftServer       *self,
+                                              CraftVehicle      *v);
+void           craft_progression_mars        (CraftServer       *self,
+                                              const gchar       *player);
+gchar         *craft_progression_mars_record (CraftServer       *self,
+                                              guint64           *time);
+
 /* craft-ship.c (0.79): the ships to Mars */
 typedef enum
 {
@@ -1849,7 +1871,8 @@ gboolean     craft_ships_dock                (CraftServer       *self,
 void         craft_vehicles_hard_landing     (CraftEntityTick   *ctx,
                                               CraftVehicle      *v,
                                               gdouble            speed);
-gboolean     craft_vehicles_in_cabin         (CraftTickRegion   *region,
+gboolean     craft_vehicles_in_cabin         (CraftServer       *self,
+                                              CraftTickRegion   *region,
                                               CraftSession      *s);
 gboolean     craft_vehicles_may_leave        (CraftTickRegion   *region,
                                               CraftSession      *s);

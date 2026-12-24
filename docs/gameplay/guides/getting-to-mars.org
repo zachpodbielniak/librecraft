@@ -52,7 +52,7 @@ Outside, Mars grows in the windows.
 [[file:../../images/m72-descent.png]]
 
 * 6. On Mars
-Your load is in the lander: sneak and use it. The sun is small, the sky is the colour of butterscotch, and a jump goes nearly three times as high as at home.
+Your load is in the lander: sneak and use it. What to do next is in [[file:first-base-on-mars.org][Your first base on Mars]]. The sun is small, the sky is the colour of butterscotch, and a jump goes nearly three times as high as at home.
 
 [[file:../../images/m72-lander.png]]
 

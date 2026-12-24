@@ -1519,7 +1519,7 @@ update_mobs(
 			sound = CRAFT_SOUND_ASH_WRAITH;
 		else if (g_strcmp0(e->kind, "magma_brute") == 0)
 			sound = CRAFT_SOUND_MAGMA_BRUTE;
-		else if (g_strcmp0(e->kind, "scrap_golem") == 0)
+		else if (g_strcmp0(e->kind, "scrap_golem") == 0 || g_strcmp0(e->kind, "sentinel") == 0)
 			sound = CRAFT_SOUND_SCRAP_GOLEM;
 		else if (g_strcmp0(e->kind, "cinder_crawler") == 0)
 			sound = CRAFT_SOUND_CINDER_CRAWLER;

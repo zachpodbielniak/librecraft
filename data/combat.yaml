@@ -107,6 +107,8 @@ armour:
   - { item: winter_coat, slot: chest, slash: 1, blunt: 1.5, pierce: 0.5, ballistic: 0, fire: 1, blast: 0.5 }
   # 0.52: holds ten minutes of oxygen on the Moon (craft-space.c)
   - { item: space_suit, slot: chest, slash: 1, blunt: 1, pierce: 1, ballistic: 1, fire: 3, blast: 2 }
+  # 0.80: twenty minutes, warm by night, and woven with rare metal
+  - { item: mars_suit, slot: chest, slash: 6, blunt: 6, pierce: 5, ballistic: 8, fire: 6, blast: 4 }
   - { item: wooden_shield, slot: offhand, block: 0.6 }
   - { item: iron_shield, slot: offhand, block: 0.75 }
   - { item: steel_shield, slot: offhand, block: 0.85, ballistic: 4 }
@@ -172,6 +174,7 @@ mobs:
   - { kind: magma_brute, slash: 6, blunt: 4, pierce: 6, ballistic: 8, fire: 20, blast: 2 }
   # 0.41: cast lead flattens on a scrap golem; AP, HEI, blasts and hammers do not
   - { kind: scrap_golem, slash: 14, blunt: 4, pierce: 14, ballistic: 16, fire: 8, blast: 0 }
+  - { kind: sentinel, slash: 8, blunt: 3, pierce: 6, ballistic: 6, fire: 4, blast: 0 }
   - { kind: cinder_crawler, slash: 10, blunt: 6, pierce: 8, ballistic: 10, fire: 22, blast: 2 }
   # 0.44: the boss: cast lead bounces off; armour-piercing, explosives and hammers do the work
   - { kind: cinder_colossus, slash: 18, blunt: 10, pierce: 18, ballistic: 22, fire: 25, blast: 6 }

@@ -137,3 +137,11 @@ nodes:
       unlocks: [engineering_module, fusion_drive] }
   - { id: planetary_landing, name: "Planetary landing", era: mars, requires: [deep_space], samples: { regolith: 64, aluminium_alloy: 32 }, seconds: 900,
       unlocks: [mars_lander, lander_autopilot] }
+  # 0.80: with what only Mars has
+  - { id: mars_living, name: "Living on Mars", era: mars, requires: [planetary_landing], samples: { lunar_ice: 16, compost: 4 }, seconds: 900,
+      unlocks: [sabatier_reactor, mars_rover] }
+  - { id: mars_metals, name: "Martian metals", era: mars, requires: [mars_living], samples: { rare_metal: 8, hematite_ore: 16 }, seconds: 1200,
+      unlocks: [solid_state_battery, mars_suit] }
+  # what the spirals in the rock teach about building a machine that lasts there
+  - { id: mars_life, name: "Life on Mars", era: mars, requires: [mars_metals], samples: { mars_fossil: 2, rare_metal: 4 }, seconds: 1200,
+      unlocks: [mars_robot] }

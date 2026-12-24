@@ -209,6 +209,9 @@ G_DECLARE_FINAL_TYPE(CraftMagmaBrute, craft_magma_brute, CRAFT, MAGMA_BRUTE, Cra
 #define CRAFT_TYPE_SCRAP_GOLEM (craft_scrap_golem_get_type())
 G_DECLARE_FINAL_TYPE(CraftScrapGolem, craft_scrap_golem, CRAFT, SCRAP_GOLEM, CraftMob)
 
+#define CRAFT_TYPE_SENTINEL (craft_sentinel_get_type())
+G_DECLARE_FINAL_TYPE(CraftSentinel, craft_sentinel, CRAFT, SENTINEL, CraftMob)
+
 #define CRAFT_TYPE_CINDER_CRAWLER (craft_cinder_crawler_get_type())
 G_DECLARE_FINAL_TYPE(CraftCinderCrawler, craft_cinder_crawler, CRAFT, CINDER_CRAWLER, CraftMob)
 

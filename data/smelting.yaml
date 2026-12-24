@@ -34,6 +34,9 @@ smelting:
   - { input: jungle_log, result: charcoal }
   - { input: red_sand, result: glass }
   - { input: mud, result: dirt }
+  # 0.80: Mars's iron
+  - { input: hematite_ore, result: iron_ingot, count: 2 }
+  - { input: mars_sand, result: glass }
   - { input: stone_bricks, result: cracked_stone_bricks }
 fuels:
   - { item: coal, seconds: 80 }

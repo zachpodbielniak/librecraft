@@ -558,6 +558,7 @@ static const struct { const gchar *kind; gdouble half; gdouble height; } creatur
 	{ "chicken",         0.25, 0.7 },
 	{ "sheep",           0.45, 1.3 },
 	{ "scrap_golem",     0.6,  2.4 },
+	{ "sentinel",        0.5,  1.3 },
 	{ "cinder_crawler",  0.7,  0.8 },
 	{ "cinder_colossus", 1.4,  5.0 }
 };

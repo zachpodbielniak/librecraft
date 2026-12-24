@@ -776,7 +776,7 @@ craft_block_entity_is_storage(
 ){
 	static const gchar *const storage[] = {
 		"fridge", "food_shelf", "snack_shelf", "checkout_counter", "kitchen_cabinet", "locker",
-		"gun_rack", "office_desk", "chest_freezer", "dumpster", "car_trunk"
+		"gun_rack", "office_desk", "chest_freezer", "dumpster", "car_trunk", "supply_locker"
 	};
 	guint i;
 

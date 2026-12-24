@@ -80,6 +80,7 @@ Heat falls off to nothing at the radius. All the heat you stand in is added up, 
 | leather armour | 2-4 °C a piece |
 | hazmat suit | 3 °C |
 | space suit | 15 °C |
+| Mars suit | 30 °C |
 
 The *campfire* is three sticks, a coal and three logs. It gives light and warmth five blocks around. The *wool hat* is five wool. The *winter coat* is wool and leather.
 

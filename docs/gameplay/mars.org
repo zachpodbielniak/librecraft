@@ -1,0 +1,232 @@
+#+title: Mars
+#+description: Living on Mars (0.80): the land and what lies in it, a third of the gravity, nights that freeze a suit, dust storms, air, water, fuel and soil made on the spot, crops under glass, the pressurised rover, the lost base with its sentinels and its log, old landers, fossils, the Mars era of research, and how it is built
+#+categories: librecraft docs gameplay space mars
+#+authors: Zach Podbielniak
+#+created: 2026-12-24T09:00:00-0500
+#+updated: 2026-12-24T09:00:00-0500
+#+version: 0.80.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Mars
+
+Mars takes [[file:spaceship.org][a ship built on the Moon]] to reach. It gives you more than the Moon does: ice nearly everywhere, an atmosphere one can make fuel of, metal nobody has at home, and what is left of the people who came before you. It also freezes you at night and takes the sun away for a day at a time.
+
+[[file:../images/m73-base.png]]
+
+For a first stay step by step see [[file:guides/first-base-on-mars.org][Your first base on Mars]].
+
+* The land
+:PROPERTIES:
+:CUSTOM_ID: land
+:END:
+| Land | Where | What it is |
+|------+-------+------------|
+| rust plains | most of it, and where ships come down | red dust over red rock, with craters |
+| dunes | wide fields | ridges of sand up to 5 blocks high |
+| canyons | long and winding | 24 to 40 blocks deep, their walls in bands |
+| dry rivers | winding across the plains | 5 blocks deep, floors of clay |
+| volcanoes | one in every 4096 blocks, never within 900 of where ships land | 110 blocks high, 420 from the middle to the foot, a crater at the top, basalt throughout |
+| lava tubes | under volcanoes many and wide, elsewhere few | long caves |
+| ice caps | beyond 6000 blocks north and south | ice, thicker the further you go |
+
+[[file:../images/m73-canyon.png]]
+
+[[file:../images/m73-dunes.png]]
+
+[[file:../images/m73-ice.png]]
+
+** What lies in it
+:PROPERTIES:
+:CUSTOM_ID: resources
+:END:
+| Block | Where to dig | What it is for |
+|-------+--------------+----------------|
+| ice (=mars_ice=) | the top of the ice caps | [[#making][fuel, oxygen, water, soil]] |
+| deep ice (=mars_deep_ice=) | pockets 8 to 21 blocks under the ground, nearly anywhere; under the caps' top | the same, one block doing the work of two |
+| perchlorate soil | specks in the dust, more in river beds | oxygen |
+| hematite ore | below y 62 | two iron ingots each |
+| rare ore | below y 34; also in the basalt of volcanoes, 9 blocks down or more | crushed, two rare metal each |
+| fossils | the walls of lava tubes; seldom in canyon walls | research, the Mars robot |
+| sand | dunes | glass |
+
+* What it is like there
+:PROPERTIES:
+:CUSTOM_ID: conditions
+:END:
+- *Gravity* is 0.38 of the Earth's: you jump higher and fall more softly.
+- *No air to breathe.* The same rules as [[file:moon.org::#breathing][on the Moon]]: a suit outside, [[file:moon.org::#rooms][closed rooms]] with life support inside, [[file:moon.org::#airlock][airlocks]] between.
+- *The sky* is butterscotch by day. The sunset is blue.
+- *The sun* gives 45 % of the light it gives on the Earth, and solar panels as much less.
+- Portals do not work.
+
+[[file:../images/m73-sunset.png]]
+
+** The night
+:PROPERTIES:
+:CUSTOM_ID: night
+:END:
+From dusk to dawn a *space suit* has to heat you too: outside it uses its oxygen *twice as fast*, five minutes instead of ten. The chat warns you. A Mars suit does not mind.
+
+[[file:../images/m73-night.png]]
+
+** Dust storms
+:PROPERTIES:
+:CUSTOM_ID: storms
+:END:
+On one day in six, in each stretch of 2048 × 2048 blocks, the dust rises. It takes an hour of game time to come up, lasts the day, and settles in the last hour.
+
+- You see a few dozen blocks.
+- Solar panels give a tenth of what they would. Have batteries for a day, or fuel.
+- Indoors you notice only the power.
+
+[[file:../images/m73-storm.png]]
+
+* Making what you need
+:PROPERTIES:
+:CUSTOM_ID: making
+:END:
+| To get | Machine | Out of | Seconds |
+|--------+---------+--------+---------|
+| natural gas canister (lander fuel) | Sabatier reactor | 2 ice or 1 deep ice, 1 empty canister, and Mars's air | 20 |
+| oxygen canister | electrolyser | 2 ice or 1 deep ice, 1 empty canister | 15 |
+| oxygen canister | electrolyser | 4 perchlorate soil, 1 empty canister | 20 |
+| water bucket | electric stove | 1 ice, 1 bucket | 10 |
+| water bottle | electric stove | 1 ice, 1 empty bottle | 5 |
+| 4 dirt | chemical reactor | 4 Mars dust, 1 ice, 1 compost | 20 |
+| 2 rare metal | ore crusher | 1 rare ore | 8 |
+| 2 iron ingots | any furnace | 1 hematite ore | |
+| glass | any furnace | 1 Mars sand | |
+
+*The Sabatier reactor* draws 6 kW (AC, 200 to 250 V). It takes carbon dioxide from the air around it, so it works *only on Mars*; anywhere else its window says so. Bring empty canisters: every litre of fuel and air needs one, and you get it back when it is used.
+
+[[file:../images/m73-reactor.png]]
+
+* Crops
+:PROPERTIES:
+:CUSTOM_ID: crops
+:END:
+Nothing grows in the open, on Mars or (since 0.80) on the Moon. A crop needs a [[file:moon.org::#rooms][closed room with air]], and farmland under it: Mars dust is poison until it has been [[#making][turned into dirt]]. Under a glass roof crops grow at 60 % of a good day's speed; with a [[file:farming.org::#greenhouses][greenhouse heater]] at full speed.
+
+[[file:../images/m73-dome.png]]
+
+* The Mars suit
+:PROPERTIES:
+:CUSTOM_ID: suit
+:END:
+Twenty minutes of oxygen instead of ten, no loss at night, 30 °C of warmth, and better armour than a space suit. One oxygen canister fills half of it. It is a space suit, rare metal, a lithium battery, canisters and glass, and is worn in the chest slot. It counts as a space suit everywhere, aboard ship and at mission control too.
+
+* The pressurised rover
+:PROPERTIES:
+:CUSTOM_ID: rover
+:END:
+[[file:../images/m73-rover.png]]
+
+A cabin on six wheels: two seats, a bed, a fridge, a stove, a cabinet, a sink, a workbench and a heater. You walk about in it like in a [[file:campers.org][camper]], also while it drives.
+
+- *Air*: with its door shut and something in the battery the cabin has air, and your suit refills. Open the door and it is gone; shut it and it is back.
+- *Battery*: 12 kWh. Driving takes 9 kW at full speed, air 1.2 kW.
+- *Sun*: panels on the roof give up to 9 kW at noon on Mars, less in the morning and evening, next to nothing in a storm. They need open sky.
+- *Speed*: up to 13 blocks a second, and it climbs one-block steps.
+- *Cargo*: 27 slots.
+- The bed keeps your spawn point, wherever the rover goes.
+- An empty battery means no air and no driving. Put your suit on and wait for the sun.
+
+It works on the Moon and at home too. There is no other way to charge it than the sun.
+
+[[file:../images/m73-rover-inside.png]]
+
+* The lost base
+:PROPERTIES:
+:CUSTOM_ID: base
+:END:
+#+begin_quote
+This part gives away what there is to find.
+#+end_quote
+
+Every stretch of 1400 × 1400 blocks has a base that people left. The nearest is 260 to 460 blocks from where ships come down, to the south-east (both coordinates greater).
+
+[[file:../images/m73-lab.png]]
+
+- *The hall and the laboratory* are joined by a corridor. Their panels are worn and some are gone, so there is no air inside until you mend it.
+- *Six supply lockers* hold rare metal, circuits, canisters, panels, batteries, and now and then life support or a helium-3 cell.
+- *Six recorders* tell what happened. Use them. A recorder you took home and put down is blank.
+- *The security core* stands in the laboratory.
+
+** The sentinels
+:PROPERTIES:
+:CUSTOM_ID: sentinels
+:END:
+[[file:../images/m73-sentinel.png]]
+
+White machines on short legs: 32 health, quick, five points of damage a hit. Blunt weapons work best, blades hardly.
+
+- Three guard a base, five on hard, none on peaceful or with monsters turned off.
+- They come when somebody is within 48 blocks. One you break is replaced after 15 seconds.
+- *Break the security core and no more come*, ever. It needs a pickaxe of the third tier and gives four circuit boards and six rare metal. Those already there have to be fought.
+- If nobody comes near for five minutes the guard is full again, as long as the core stands.
+
+Mars has no monsters of its own.
+
+** Old landers
+:PROPERTIES:
+:CUSTOM_ID: landers
+:END:
+Every 700 × 700 blocks one lies broken open, with a locker and a recorder inside. The first is 60 to 170 blocks from where ships come down.
+
+[[file:../images/m73-wreck.png]]
+
+* Research
+:PROPERTIES:
+:CUSTOM_ID: research
+:END:
+With [[file:progression.org][progression]] on, three more nodes follow in the Mars era:
+
+| Node | Needs | Samples | Unlocks |
+|------+-------+---------+---------|
+| Living on Mars | Planetary landing | 16 lunar ice, 4 compost | Sabatier reactor, pressurised rover |
+| Martian metals | Living on Mars | 8 rare metal, 16 hematite ore | solid-state battery, Mars suit |
+| Life on Mars | Martian metals | 2 fossils, 4 rare metal | Mars robot |
+
+The first can be researched before you leave: take the rover and the reactor along.
+
+- *Solid-state battery*: 20 kWh at 8 kW, losing 3 %. Four lithium batteries in one block. See [[file:power/storage.org][Storage]].
+- *Mars robot*: 600 Wh, 27 slots, quicker and tougher than the worker robot. See [[file:../computers/robots.org][Robots]].
+
+* The record
+:PROPERTIES:
+:CUSTOM_ID: record
+:END:
+The first player to breathe in a closed room on Mars built the world's first base there. Everyone is told, and the [[file:../portal/index.org][portal]]'s Progress page keeps the name and the day.
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+Operators:
+
+| Command | |
+|---------+--|
+| =/tp 0 140 1600000= | where ships come down |
+| =/weather dust_storm SECONDS= | a storm on Mars, now; =/weather clear SECONDS= ends it |
+| =/summon sentinel=, =/summon mars_rover= | one of them |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *The place.* Mars is a band of the one world, with its origin at z +1 600 000 (=craft-dimension.h=). Every world has it, whatever its generator.
+- *Terrain* (=src/common/world/craft-mars.c=) is pure: every choice is a hash of a position and the seed. =tests/test-golden.c= freezes it by checksum.
+- *Bases and landers* (=craft-mars-site.c=) are terrain as well: one in each cell of a grid, on the flattest of eight places tried, with the ground made level under it.
+- *The guard* (=src/server/craft-mars-base.c=) asks each time whether the core's block still stands, so nothing about it is saved.
+- *The log* is in =data/mars.yaml=. A mod may replace it: pages 1 to 6 belong to a base, 7 to a lander.
+- *Dust storms* (=craft_weather_mars_at()=) are a function of the seed, the day and the place, like the Earth's weather.
+- *Air: carbon_dioxide* in =data/processing.yaml= marks a recipe that works only on Mars.
+- *Airtight* and *solar* in =data/vehicles.yaml= give any vehicle with rooms what the rover has.
+- *Saved*: world format 45 adds the first base's record to =progression.yaml=.
+
+* Not done yet
+:PROPERTIES:
+:CUSTOM_ID: missing
+:END:
+- The Moon has no ice at its poles and no long day yet: that would change ground that is already made in your worlds, so it needs a kind of terrain of its own.
+- The rover cannot be charged from a base's wires.
+- Mars made before 0.80 keeps its old ground: no bases or fossils in places you have already seen.

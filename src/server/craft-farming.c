@@ -445,6 +445,10 @@ craft_farming_growth(
 	CraftWeather w;
 	gdouble growth;
 
+	/* 0.80: nothing grows where there is no air to grow in: a room that holds
+	 * it, on the Moon and on Mars */
+	if (craft_dimension_airless(craft_dimension_at(x, z)) && !craft_space_room_has_air(self, x, y, z))
+		return 0.0;
 	craft_server_weather_at(self, x, z, &w);
 	growth = w.growth;
 	/* a hardy crop bears the cold */

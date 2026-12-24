@@ -240,6 +240,8 @@ craft_vehicle_table_load(
 		s->water = (guint)num(m, "water", 0, 0, 1000000);
 		s->generator = num(m, "generator", 0.0, 0.0, 100.0);
 		s->climate = flag(m, "climate");
+		s->airtight = s->grid != NULL && flag(m, "airtight");
+		s->solar = num(m, "solar", 0.0, 0.0, 100000.0);
 		s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);
 		s->seat_side = num(m, "seat-side", 0.0, 0.0, 3.0);
 		s->lift = num(m, "lift", 4.0, 0.5, 20.0);

@@ -12,6 +12,7 @@
 # recipes:
 #   machine, in (item: count, up to the machine's inputs), tool, out,
 #   count, seconds, chance (that the output comes out at all: 1),
+#   air (carbon_dioxide: drawn from the air, so only on Mars: 0.80),
 #   drop (a casting pot's: blocks of open fall below it to water, at
 #   least; the recipe with the greatest drop that fits is made)
 machines:
@@ -28,6 +29,8 @@ machines:
   - { block: centrifuge, label: "Gas centrifuge", inputs: 1, power: electric }
   # 0.52: splits lunar ice; the oxygen goes into a canister
   - { block: electrolyser, label: "Electrolyser", inputs: 2, power: electric }
+  # 0.80: methane from ice and Mars's air (air: carbon_dioxide: works nowhere else)
+  - { block: sabatier_reactor, label: "Sabatier reactor", inputs: 2, power: electric }
   # 0.42: the farm and the kitchen
   - { block: compost_bin, label: "Compost bin", inputs: 2, power: none }
   - { block: fermenter, label: "Fermenter", inputs: 2, power: none }
@@ -189,3 +192,14 @@ recipes:
   # the Moon (0.52): oxygen from ice, helium-3 sifted from its regolith
   - { machine: electrolyser, in: { lunar_ice: 2, canister: 1 }, out: oxygen_canister, count: 1, seconds: 15 }
   - { machine: ore_crusher, in: { helium3_regolith: 4 }, out: helium3, count: 1, seconds: 10 }
+  # Mars (0.80; docs/gameplay/mars.org): fuel for the way home, air, water,
+  # soil washed of its perchlorate, metal
+  - { machine: sabatier_reactor, in: { mars_ice: 2, canister: 1 }, out: natural_gas_canister, count: 1, seconds: 20, air: carbon_dioxide }
+  - { machine: sabatier_reactor, in: { mars_deep_ice: 1, canister: 1 }, out: natural_gas_canister, count: 1, seconds: 20, air: carbon_dioxide }
+  - { machine: electrolyser, in: { mars_ice: 2, canister: 1 }, out: oxygen_canister, count: 1, seconds: 15 }
+  - { machine: electrolyser, in: { mars_deep_ice: 1, canister: 1 }, out: oxygen_canister, count: 1, seconds: 15 }
+  - { machine: electrolyser, in: { perchlorate_soil: 4, canister: 1 }, out: oxygen_canister, count: 1, seconds: 20 }
+  - { machine: electric_stove, in: { mars_ice: 1, bucket: 1 }, out: water_bucket, count: 1, seconds: 10 }
+  - { machine: electric_stove, in: { mars_ice: 1, empty_bottle: 1 }, out: water_bottle, count: 1, seconds: 5 }
+  - { machine: chem_reactor, in: { mars_dust: 4, mars_ice: 1, compost: 1 }, out: dirt, count: 4, seconds: 20 }
+  - { machine: ore_crusher, in: { mars_rare_ore: 1 }, out: rare_metal, count: 2, seconds: 8 }

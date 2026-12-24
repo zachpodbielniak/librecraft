@@ -1940,6 +1940,36 @@ test_real_v43_world_ships(void)
 	rm_rf(root);
 }
 
+/* format 44 (0.79) → 45: the orbit record stays, nobody has a base on Mars */
+static void
+test_real_v44_world_mars(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v44m", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *progress = g_build_filename(world, "progression.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *ptext = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 44\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-24T00:00:00Z\"\nversion: \"0.79.0\"\n");
+	write_file(world, "progression.yaml",
+	           "mode: \"off\"\nsatellites: 1\nfirst-orbit: { by: Hero, time: 90 }\nresearch: {}\nteams: {}\nstats: {}\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(progress, &ptext, NULL, NULL));
+	g_assert_nonnull(strstr(ptext, "first-orbit: { by: Hero, time: 90 }"));
+	g_assert_null(strstr(ptext, "first-mars"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2525,6 +2555,7 @@ main(
 	g_test_add_func("/upgrade/real-v41-world-towns", test_real_v41_world_towns);
 	g_test_add_func("/upgrade/real-v42-world-jobs", test_real_v42_world_jobs);
 	g_test_add_func("/upgrade/real-v43-world-ships", test_real_v43_world_ships);
+	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);
 	g_test_add_func("/upgrade/real-v33-world-contracts", test_real_v33_world_contracts);

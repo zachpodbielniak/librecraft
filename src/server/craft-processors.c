@@ -62,6 +62,7 @@ typedef struct
 	gdouble        seconds;
 	guint          drop;
 	gdouble        chance;
+	gboolean       carbon;     /* draws carbon dioxide from the air: only on Mars (0.80) */
 } Recipe;
 
 /* ── the table ───────────────────────────────────────────────────────── */
@@ -264,6 +265,7 @@ craft_processing_table_load(
 		r->seconds = num(m, "seconds", 5.0, 0.05, 3600.0);
 		r->drop = (guint)num(m, "drop", 0, 0, 256);
 		r->chance = num(m, "chance", 1.0, 0.0, 1.0);
+		r->carbon = g_strcmp0(scalar(m, "air"), "carbon_dioxide") == 0;
 		g_ptr_array_add(self->recipes, r);
 	}
 	return g_steal_pointer(&self);
@@ -358,6 +360,7 @@ struct _CraftProcessor
 	gint                drop;      /* the fall below to water, as of its last look (-1: none) */
 	CraftPowerFlow      power;
 	gboolean            running;
+	gboolean              on_mars;   /* seen as it ticks (0.80) */
 };
 
 static void craft_processor_power_init (CraftPowerDeviceInterface *iface);
@@ -533,8 +536,33 @@ recipe_fits(
 		return FALSE;
 	if (r->drop > 0 && self->drop < (gint)r->drop)
 		return FALSE;
+	if (r->carbon && !self->on_mars)
+		return FALSE;
 	return craft_item_stack_is_empty(out) ||
 	       (out->item == r->out && def != NULL && out->count + r->count <= def->max_stack && out->data == 0);
+}
+
+/* a machine all of whose recipes draw on Mars's air, somewhere else (0.80) */
+static gboolean
+needs_mars(
+	CraftProcessor *self
+){
+	gboolean any = FALSE;
+	guint i;
+
+	if (self->on_mars)
+		return FALSE;
+	for (i = 0; i < self->table->recipes->len; i++)
+	{
+		const Recipe *r = g_ptr_array_index(self->table->recipes, i);
+
+		if (r->machine != self->machine)
+			continue;
+		if (!r->carbon)
+			return FALSE;
+		any = TRUE;
+	}
+	return any;
 }
 
 /* the recipe it can work: of those that fit, the one with the greatest drop (the biggest shot), else the first */
@@ -622,6 +650,14 @@ craft_processor_tick(
 	gboolean was = self->running;
 	gdouble step = 0.0;
 
+	{
+		gint x;
+		gint y;
+		gint z;
+
+		craft_block_entity_get_position(entity, &x, &y, &z);
+		self->on_mars = craft_dimension_at((gdouble)x, (gdouble)z) == CRAFT_DIMENSION_MARS;
+	}
 	/* a shot tower's fall is looked at every second */
 	if (self->machine->tool && ctx->region->ticks % 20 == 0)
 		self->drop = drop_to_water(self, ctx);
@@ -753,7 +789,8 @@ craft_processor_describe(
 		line = g_strdup_printf("text:making %u %s", self->working->count, def != NULL ? def->name : "?");
 	}
 	else
-		line = g_strdup("text:idle: put in what a recipe needs");
+		line = g_strdup(needs_mars(self) ? "text:idle: it takes carbon dioxide from the air of Mars"
+		                                 : "text:idle: put in what a recipe needs");
 	g_variant_dict_insert(props, line, "s", "");
 	if (self->machine->tool && self->drop >= 0)
 	{

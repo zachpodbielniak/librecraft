@@ -12,7 +12,7 @@ The [[file:moon.org][Moon]] is one rocket away. Mars is not: its ship cannot lea
 
 [[file:../images/m72-living.png]]
 
-For the first trip step by step see [[file:guides/getting-to-mars.org][Getting to Mars]].
+For the first trip step by step see [[file:guides/getting-to-mars.org][Getting to Mars]]; for what is there, [[file:mars.org][Mars]].
 
 * What it takes
 :PROPERTIES:
@@ -171,4 +171,3 @@ To change the ship's rooms edit =data/ship.yaml=. Keep the sections 7 wide and 5
 - The ship cannot be added to once it has left, and its hull cannot be repaired.
 - A server that is killed (not stopped) in the ten seconds after a launch, a docking or a loss may remember the ship and the chests from different moments.
 - Landers do not dock by hand: near the ship's height they are picked up.
-- What there is to do on Mars comes with 0.80: for now it is land, sky and a third of the gravity.

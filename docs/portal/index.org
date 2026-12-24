@@ -212,7 +212,7 @@ Why the portal keeps its own session store: htmx-glib's =HtmxSession= used to st
 :PROPERTIES:
 :CUSTOM_ID: progress
 :END:
-(0.44) =/progress=, for anyone who may view the portal, shows the world's progression: the mode (off, by player or by team), how many nodes the tech tree has, the first satellite's record line (who launched it and on which day) and how many satellites are in orbit, and a leaderboard of up to 100 players ranked by nodes researched, then blocks mined, with blocks placed, items crafted, kills and launches. Names are escaped. Once a satellite is up the live map widens to four times the world radius (at least 4096 blocks). See [[file:../gameplay/progression.org][Progression and the endgame]].
+(0.44) =/progress=, for anyone who may view the portal, shows the world's progression: the mode (off, by player or by team), how many nodes the tech tree has, the first satellite's record line (who launched it and on which day) and how many satellites are in orbit, and a leaderboard of up to 100 players ranked by nodes researched, then blocks mined, with blocks placed, items crafted, kills and launches. Names are escaped. Once somebody has built a base on [[file:../gameplay/mars.org][Mars]] (0.80), it names the first. Once a satellite is up the live map widens to four times the world radius (at least 4096 blocks). See [[file:../gameplay/progression.org][Progression and the endgame]].
 
 [[file:../images/m37-portal-progress.png]]
 

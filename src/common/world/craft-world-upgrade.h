@@ -142,8 +142,10 @@ G_BEGIN_DECLS
  * 44. ships to Mars (0.79): ships.yaml (each ship, its crossing, landers and
  *    holds, and who is on the way down); Mars and the space between are new
  *    places along Z, outside every older world: nothing to convert
+ * 45. living on Mars (0.80): progression.yaml may hold `first-mars` (by,
+ *    time): nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (44)
+#define CRAFT_WORLD_FORMAT_VERSION (45)
 
 /**
  * CraftWorldUpgradeContext:

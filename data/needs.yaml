@@ -28,6 +28,7 @@ insulation:
   winter_coat: 12
   hazmat_suit: 3
   space_suit: 15
+  mars_suit: 30
 
 drinks:
   water_bottle: { thirst: 8, returns: empty_bottle }

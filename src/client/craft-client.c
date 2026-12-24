@@ -2080,6 +2080,7 @@ apply_sky(
 	CraftClient *self,
 	gfloat   *out_day
 ){
+	gfloat dust = 0.0f;
 	gfloat hours = (gfloat)fmod(self->world_time / 1000.0 + 6.0, 24.0);
 	GrlVector3 sun;
 	GrlColor sun_color;
@@ -2134,19 +2135,41 @@ apply_sky(
 		gfloat d = CLAMP(day, 0.0f, 1.0f);
 		GrlColor top;
 
-		top.r = (guint8)(6.0f + 150.0f * d * (1.0f - 0.45f * low));
-		top.g = (guint8)(5.0f + 104.0f * d * (1.0f - 0.25f * low));
-		top.b = (guint8)(9.0f + 66.0f * d + 40.0f * low * d);
+		/* 0.80: the blue of a low sun does not fade with the daylight, which is
+		 * nearly gone by then: it is mixed in until the sun is down */
+		low *= CLAMP(d * 5.0f, 0.0f, 1.0f);
+		top.r = (guint8)((6.0f + 150.0f * d) * (1.0f - low) + 44.0f * low);
+		top.g = (guint8)((5.0f + 104.0f * d) * (1.0f - low) + 52.0f * low);
+		top.b = (guint8)((9.0f + 66.0f * d) * (1.0f - low) + 78.0f * low);
 		top.a = 255;
-		horizon.r = (guint8)(14.0f + 206.0f * d * (1.0f - 0.45f * low));
-		horizon.g = (guint8)(9.0f + 152.0f * d * (1.0f - 0.10f * low));
-		horizon.b = (guint8)(9.0f + 102.0f * d + 90.0f * low * d);
+		horizon.r = (guint8)((14.0f + 206.0f * d) * (1.0f - low) + 112.0f * low);
+		horizon.g = (guint8)((9.0f + 152.0f * d) * (1.0f - low) + 152.0f * low);
+		horizon.b = (guint8)((9.0f + 102.0f * d) * (1.0f - low) + 196.0f * low);
 		lrg_sky_dome_set_zenith_color(self->sky, &top);
 		lrg_sky_dome_set_horizon_color(self->sky, &horizon);
 		amb.r = (guint8)(34.0f + 86.0f * d);
 		amb.g = (guint8)(28.0f + 66.0f * d);
 		amb.b = (guint8)(30.0f + 50.0f * d);
+		/* 0.80: a dust storm: one brown all round, and the ground lost in it
+		 * a few dozen blocks away */
+		dust = CLAMP(self->weather_shown / CRAFT_CLIENT_DUST_DARK, 0.0f, 1.0f);
+		if (dust > 0.0f)
+		{
+			GrlColor brown = { (guint8)(22.0f + 150.0f * d), (guint8)(14.0f + 88.0f * d), (guint8)(9.0f + 44.0f * d), 255 };
+
+			horizon.r = (guint8)(horizon.r + (brown.r - horizon.r) * dust);
+			horizon.g = (guint8)(horizon.g + (brown.g - horizon.g) * dust);
+			horizon.b = (guint8)(horizon.b + (brown.b - horizon.b) * dust);
+			top.r = (guint8)(top.r + (brown.r - top.r) * dust);
+			top.g = (guint8)(top.g + (brown.g - top.g) * dust);
+			top.b = (guint8)(top.b + (brown.b - top.b) * dust);
+			lrg_sky_dome_set_zenith_color(self->sky, &top);
+			lrg_sky_dome_set_horizon_color(self->sky, &horizon);
+		}
 	}
+	/* (indoors one sees across the room, whatever blows outside: the fog
+	 * goes by distance) */
+	lrg_light_set_set_fog(self->lights, LRG_FOG_TYPE_EXPONENTIAL, &horizon, 0.045f * dust * dust, 0.0f, 0.0f);
 	lrg_light_set_set_ambient(self->lights, &amb);
 	if (day > 0.01f)
 	{

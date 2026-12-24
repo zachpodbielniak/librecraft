@@ -252,7 +252,7 @@ test_names(
 	CraftWeatherKind k;
 	guint i;
 
-	for (i = 0; i <= (guint)CRAFT_WEATHER_HEAT_WAVE; i++)
+	for (i = 0; i <= (guint)CRAFT_WEATHER_DUST_STORM; i++)
 	{
 		g_assert_true(craft_weather_kind_from_string(craft_weather_kind_to_string((CraftWeatherKind)i), &k));
 		g_assert_cmpuint(k, ==, i);
@@ -320,6 +320,51 @@ test_extremes(
 	g_assert_cmpuint(n[CRAFT_WEATHER_HEAT_WAVE], ==, 0);
 }
 
+/* test_mars (0.80): one day in six or so a dust storm, for the whole day in a
+ * whole region; it rises and settles, takes nine tenths of the sun, and never
+ * comes to the Earth */
+static void
+test_mars(
+	void
+){
+	CraftWeather w;
+	CraftWeather e;
+	guint stormy = 0;
+	guint day;
+
+	for (day = 0; day < 600; day++)
+	{
+		guint64 noon = (guint64)day * 24000 + 6000;
+		gdouble thick;
+
+		craft_weather_mars_at(77, 100, -300, noon, &w);
+		craft_weather_mars_at(77, 1900, -1900, noon, &e);
+		g_assert_cmpint(w.kind, ==, e.kind);
+		g_assert_true(w.kind == CRAFT_WEATHER_CLEAR || w.kind == CRAFT_WEATHER_DUST_STORM);
+		g_assert_cmpfloat(w.temperature, <=, 0.25);
+		thick = w.intensity;
+		if (w.kind == CRAFT_WEATHER_CLEAR)
+		{
+			g_assert_cmpfloat_with_epsilon(w.sunlight, 0.45, 1e-9);
+			continue;
+		}
+		stormy++;
+		g_assert_cmpfloat(thick, ==, 1.0);
+		g_assert_cmpfloat(w.sunlight, <, 0.05);
+		craft_weather_mars_at(77, 100, -300, noon - 6000 + 100, &w);
+		g_assert_cmpfloat(w.intensity, <, 0.2);
+		craft_weather_mars_at(77, 100, -300, noon + 18000 - 100, &w);
+		g_assert_cmpfloat(w.intensity, <, 0.2);
+		g_assert_cmpfloat(w.temperature, ==, 0.0);
+	}
+	g_assert_cmpuint(stormy, >, 60);
+	g_assert_cmpuint(stormy, <, 150);
+	memset(&w, 0, sizeof(w));
+	w.temperature = 0.5;
+	craft_weather_apply(&w, CRAFT_WEATHER_DUST_STORM);
+	g_assert_cmpint(w.kind, ==, CRAFT_WEATHER_CLEAR);
+}
+
 int
 main(
 	int    argc,
@@ -328,6 +373,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/weather/deterministic", test_deterministic);
 	g_test_add_func("/weather/seasons", test_seasons);
+	g_test_add_func("/weather/mars", test_mars);
 	g_test_add_func("/weather/biomes", test_biomes);
 	g_test_add_func("/weather/shares", test_shares);
 	g_test_add_func("/weather/winter", test_winter);

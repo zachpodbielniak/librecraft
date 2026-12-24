@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 80
+  tiles-y: 82
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -2665,3 +2665,61 @@ blocks:
     boxes:
       - [1, 15, 1, 15, 16, 15, 215]
       - [2, 14.5, 2, 14, 15, 14, 214]
+  # ── living on Mars (0.80; docs/gameplay/mars.org) ─────────────────────────
+  # makes methane of ice and the carbon dioxide of Mars's air: the way home
+  - name: sabatier_reactor
+    tiles: {front: 640, side: 641, back: 641, top: 642, bottom: 642}
+    color: "#d9803a"
+    facing: horizontal
+    facing-shift: 8
+  # four lithium batteries' worth in one
+  - name: solid_state_battery
+    tiles: {side: 643, top: 644, bottom: 644}
+    color: "#22a6b3"
+    roughness: 0.5
+  # the lost base: what is left of its walls, and what it says
+  - name: worn_panel
+    tiles: {all: 645}
+    color: "#cfc4b6"
+  - name: broken_panel
+    tiles: {all: 646}
+    color: "#8f7f73"
+    mode: cutout
+    boxes:
+      - [0, 0, 0, 16, 5, 16]
+      - [0, 5, 0, 5, 16, 16]
+      - [12, 5, 0, 16, 13, 16]
+  - name: dusty_floor
+    tiles: {all: 647}
+    color: "#9a6a55"
+  - name: dead_terminal
+    tiles: {front: 648, side: 645, back: 645, top: 645, bottom: 645}
+    color: "#555b66"
+    facing: horizontal
+    facing-shift: 8
+  - name: base_log
+    tiles: {front: 649, side: 645, back: 645, top: 645, bottom: 645}
+    color: "#e59a3c"
+    facing: horizontal
+    facing-shift: 8
+    emission: 5
+  - name: supply_locker
+    tiles: {front: 650, side: 645, back: 645, top: 645, bottom: 645}
+    color: "#d8d2c8"
+    facing: horizontal
+    facing-shift: 8
+  - name: security_core
+    tiles: {front: 652, side: 651, back: 651, top: 644, bottom: 644}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    emission: 9
+  # the pressurised rover's own (data/campers.yaml)
+  - name: rover_panel
+    tiles: {all: 651}
+    color: "#f0ece4"
+  - name: rover_dash
+    tiles: {top: 652, side: 651, bottom: 651}
+    color: "#d9d2c4"
+    boxes:
+      - [0, 0, 0, 16, 10, 16]

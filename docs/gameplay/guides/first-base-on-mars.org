@@ -1,0 +1,76 @@
+#+title: Your first base on Mars
+#+description: A walkthrough of the first days on Mars: before the first night, air and power, fuel for the way home, a garden, the rover, and the lost base
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-24T09:00:00-0500
+#+updated: 2026-12-24T09:00:00-0500
+#+version: 0.80.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first base on Mars
+
+You have [[file:getting-to-mars.org][made it down]]. This is what to do next. All the numbers are in [[file:../mars.org][Mars]].
+
+* 1. What to have brought
+- a space suit each and four oxygen canisters or more
+- habitat panels and glass for a room, two airlock doors, life support
+- a generator with fuel, or solar panels, a battery and an inverter
+- an electrolyser, and a Sabatier reactor if you have researched it
+- *empty canisters*, twenty or so: fuel and air both go into them
+- a pickaxe of the third tier, a hammer or a gun, food
+- a pressurised rover, if you have one
+
+* 2. Before the first night
+Your suit lasts ten minutes by day and *five by night*. So build first and look around later.
+
+1. Stay near the lander. Its cabin has air: get in when you run short.
+2. Put up a small closed room and an [[file:../moon.org::#airlock][airlock]]. Five by five is plenty.
+3. Set life support against it, and power it: 1.5 kW.
+4. When the gauge says "Air: 100%", take a breath. If you are the first, everyone in the world hears of it.
+
+[[file:../../images/m73-dome.png]]
+
+* 3. Power that lasts
+The sun gives less than half of what it does at home, and one day in six a dust storm takes nearly all of it. Count on needing a whole day out of batteries, or keep a generator with fuel for it.
+
+[[file:../../images/m73-storm.png]]
+
+* 4. Ice
+Everything starts with ice. Dig down anywhere on the plains: pockets of deep ice lie 8 to 21 blocks under the ground. A straight tunnel at about 14 blocks finds one before long.
+
+- *Air*: a block of it and an empty canister in the electrolyser.
+- *Water*: a block and a bucket in the electric stove.
+
+* 5. Fuel for the way home
+Do this before anything that is fun.
+
+1. Set up the Sabatier reactor and give it 6 kW.
+2. Ice in, empty canisters in, natural gas canisters out.
+3. Use them on the lander until its tank is full.
+
+Now you can leave whenever a window opens.
+
+[[file:../../images/m73-reactor.png]]
+
+* 6. A garden
+1. Mix four dust, one ice and one compost in the chemical reactor: four dirt.
+2. Lay it in a closed room with a glass roof, till it, water it, plant.
+3. A greenhouse heater nearly doubles the speed.
+
+* 7. The rover
+Put it down on level ground, get in by the side door and shut it: now you have air. Drive in the morning, so that the sun fills the battery behind you, and watch the gauge. An empty battery is an empty cabin.
+
+[[file:../../images/m73-rover.png]]
+
+* 8. The lights in the south-east
+A few minutes' walk from where you landed somebody has been before you. First comes a broken lander, then, further on, a base. Go by day, armed, with a full suit, and not alone if you can help it.
+
+- Read the recorders. They tell you how to get past what guards the place.
+- Fill your pockets from the lockers before you leave.
+
+[[file:../../images/m73-base.png]]
+
+* 9. What to bring home
+- *Rare metal*: crushed rare ore from deep down, or from the lockers. It makes the Mars suit and the solid-state battery.
+- *Fossils*: spirals in the walls of lava tubes. Two are enough to learn to build the Mars robot.
+
+Pack it all into the lander, climb, and let the ship pick you up.

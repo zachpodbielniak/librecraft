@@ -1,0 +1,25 @@
+# Mars (0.80; docs/gameplay/mars.org): what the recorders of the lost base
+# and of the old landers say when they are used, by the page's number.
+# Pages 1 to 6 are the base's, 7 a lander's. A mod may replace this file.
+logs:
+  - page: 1
+    title: "Day 1"
+    text: "Eleven of us, one hall, and a sunset that comes up blue. Kessler has already drilled ice. We will call it Harbour, because it sounds like somewhere ships come back to."
+  - page: 2
+    title: "Day 64"
+    text: "The soil poisons everything. Ice washes the salt out of the dust, compost brings it to life: four of dust, one of ice, one of compost, turned in the chemical reactor. First potato today. We cut it in eleven."
+  - page: 3
+    title: "Day 203"
+    text: "Dust storm, fourth day. The panels give a tenth of what they should. Next time we bury batteries before we hang curtains."
+  - page: 4
+    title: "Day 311"
+    text: "Something moved in the lava tubes. Kessler swears the spiral in the wall is a shell. The company sent sentinels to 'protect the find'. Nobody asked whom from."
+  - page: 5
+    title: "Day 340"
+    text: "The sentinels no longer answer us. They take their orders from the core in the laboratory, and it calls new ones from orbit as fast as we break them. Pull the core out of its socket and they stop. Kessler tried. The door was locked."
+  - page: 6
+    title: "Day 352"
+    text: "The reactor made enough methane for one lander: sixteen canisters. Ten of us are going. I am staying to hold the corridor. If you read this, the lockers are yours. Make your own way home, and take the spiral with you."
+  - page: 7
+    title: "Lander recorder"
+    text: "...legs one and three gone, tank ruptured, everyone walking. Harbour's lamps are in sight. Leaving the locker for whoever comes after."

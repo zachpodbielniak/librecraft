@@ -372,3 +372,15 @@ materials:
   mars_fossil: { hardness: 2, tool: pickaxe, resistance: 6 }
   mars_strata: { hardness: 1.8, tool: pickaxe, resistance: 5 }
   mars_deep_ice: { hardness: 0.8, tool: pickaxe, resistance: 2 }
+  # 0.80: living on Mars
+  sabatier_reactor: { hardness: 4, tool: pickaxe, tier: 2, resistance: 8 }
+  solid_state_battery: { hardness: 3, tool: pickaxe, tier: 2, resistance: 6 }
+  worn_panel: { hardness: 2, tool: pickaxe, resistance: 8 }
+  broken_panel: { hardness: 1.5, tool: pickaxe, resistance: 5 }
+  dusty_floor: { hardness: 2, tool: pickaxe, resistance: 8 }
+  dead_terminal: { hardness: 2, tool: pickaxe, resistance: 4, drops: [{ item: electronic_scrap }] }
+  base_log: { hardness: 2, tool: pickaxe, resistance: 4 }
+  supply_locker: { hardness: 2.5, tool: pickaxe, resistance: 6 }
+  security_core: { hardness: 6, tool: pickaxe, tier: 3, resistance: 40, drops: [{ item: circuit_board, count: 4 }, { item: rare_metal, count: 6 }] }
+  rover_panel: { hardness: 3, tool: pickaxe, resistance: 8 }
+  rover_dash: { hardness: 3, tool: pickaxe, resistance: 8 }

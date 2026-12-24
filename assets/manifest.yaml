@@ -1316,8 +1316,29 @@ derived:
       fizz: { id: 1846aa83-9867-4153-94cc-eee992a79f14, seconds: 1.5, prompt: "fire extinguisher short spray putting out a small fire, hissing puff" }
     shipped: data/sounds/<name>.ogg (mono Vorbis q4; the loop crossfaded by tools/craft-loop-crossfade.py)
 
+  - name: mars-base-tiles-0.80
+    tool: create_tiles_pro
+    id: 815b638d-7081-4437-bb40-8f2b5dcd3450
+    date: 2026-12-24
+    cost: 10 generations
+    shipped: assets/src/blocks/mars_base/tile_*.png (Sabatier reactor, solid-state battery, worn and broken panel, dusty floor, dead terminal, recorder, locker, rover panel and dashboard), packed into data/textures/blocks.png by tools/craft-pack-atlas.sh; the two panels' rust toned down by blending them with a flat grey
+
+  - name: sentinel-0.80
+    tool: meshy text_to_3d (smart topology, meshy-t2.5) and refine
+    ids:
+      sentinel: 01a2a6f3-4929-748f-ae5e-6f4681f335f5, refined 01a2a6f4-1c15-757a-b419-1c3b08ee9499
+    date: 2026-12-24
+    cost: 30 credits
+    shipped: data/models/sentinel.glb (textures shrunk to 512 px by tools/craft-glb-texture.py)
+
+  - name: mars-icons-0.80
+    tool: recoloured by hand from frames 43, 337, 342 and 117
+    date: 2026-12-24
+    cost: none
+    shipped: assets/src/items/frame_425.png to frame_428.png (rare metal, Mars suit, pressurised rover, Mars robot), packed into data/textures/items.png
+
 totals:
-  pixellab: 655 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects)
-  meshy: 520 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley, 15 the Mars lander)
+  pixellab: 665 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects; 0.80: 10 for the tiles of the lost base)
+  meshy: 550 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley, 15 the Mars lander, 30 the sentinel)
   derived: 0 (106 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

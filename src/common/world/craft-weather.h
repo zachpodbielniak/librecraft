@@ -41,6 +41,8 @@ G_BEGIN_DECLS
  *   bitter cold, no growth (0.65)
  * @CRAFT_WEATHER_HEAT_WAVE: a summer spell of fierce sun and heat that
  *   withers crops left dry (0.65)
+ * @CRAFT_WEATHER_DUST_STORM: dust that hides the sun for a day, on Mars
+ *   only (0.80)
  *
  * The weather of a place.
  */
@@ -51,7 +53,8 @@ typedef enum
 	CRAFT_WEATHER_STORM,
 	CRAFT_WEATHER_SNOW,
 	CRAFT_WEATHER_BLIZZARD,
-	CRAFT_WEATHER_HEAT_WAVE
+	CRAFT_WEATHER_HEAT_WAVE,
+	CRAFT_WEATHER_DUST_STORM
 } CraftWeatherKind;
 
 /**
@@ -140,6 +143,21 @@ void
 craft_weather_apply(
 	CraftWeather     *self,
 	CraftWeatherKind  kind
+);
+
+void
+craft_weather_mars_at(
+	guint32       seed,
+	gint          x,
+	gint          z,
+	guint64       time,
+	CraftWeather *out
+);
+
+void
+craft_weather_mars_storm(
+	CraftWeather *self,
+	gdouble       intensity
 );
 
 G_END_DECLS

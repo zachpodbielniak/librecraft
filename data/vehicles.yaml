@@ -14,6 +14,8 @@
 # grid (the interior layout in data/campers.yaml, a moving voxel grid
 # players walk around in), battery (Wh), water (mB), generator (mB of
 # fuel a second while it runs; 0: none), climate (a heater and AC).
+# 0.80: airtight (its cabin holds air while its doors are shut and its
+# battery lasts), solar (W its panels give at noon, in the open).
 vehicles:
   - { name: motorcycle, label: "Off-road motorcycle", mode: land, fuel: gasoline_canister, fluid: gasoline,
       tank: 6000, burn: 3.0, idle-burn: 0.15, max-speed: 22, reverse: 2, accel: 9, brake: 16, turn: 150, mass: 110,
@@ -34,6 +36,11 @@ vehicles:
   - { name: lunar_rover, label: "Lunar rover", mode: land,
       max-speed: 14, reverse: 4, accel: 5, brake: 8, turn: 90, mass: 210,
       climb: 1, seats: 2, cargo: 9, health: 60, half-width: 0.95, height: 1.3, seat-height: 0.7 }
+  # 0.80: the pressurised rover: a cabin to live in, on batteries and sun
+  - { name: mars_rover, label: "Pressurised rover", mode: land, grid: mars_rover,
+      max-speed: 13, reverse: 4, accel: 3, brake: 8, turn: 60, mass: 2600,
+      climb: 1, seats: 2, cargo: 27, health: 200, half-width: 2.0, height: 3.8, seat-height: 2.0,
+      seat-forward: 2.0, seat-side: 1.0, battery: 12000, water: 100000, climate: true, airtight: true, solar: 20000 }
   # 0.79: the lander: "lift" is its thrust, blocks a second squared (the Earth
   # pulls 24, Mars 9, the Moon 4: it cannot leave the Earth); "burn" is mB of
   # methane a second of full thrust; its legs take 4 blocks a second

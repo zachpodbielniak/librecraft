@@ -50,7 +50,7 @@ So the cheap way is manure and compost and rotating fields; the fast way is chem
 :PROPERTIES:
 :CUSTOM_ID: greenhouses
 :END:
-Crops follow the [[file:weather.org][seasons]]: rain helps, winter nearly stops them (potatoes bear it best). A *greenhouse* is any crop with glass overhead (within 8 blocks): through winter it keeps at least 60 % of its growth, and a lit *greenhouse heater* within 4 blocks (a 1.5 kW load at 200-250 V AC: [[file:power/index.org][Electricity]]) gives it a summer's.
+Crops follow the [[file:weather.org][seasons]]: rain helps, winter nearly stops them (potatoes bear it best). A *greenhouse* is any crop with glass overhead (within 8 blocks): through winter it keeps at least 60 % of its growth, and a lit *greenhouse heater* within 4 blocks (a 1.5 kW load at 200-250 V AC: [[file:power/index.org][Electricity]]) gives it a summer's. On the Moon and [[file:mars.org::#crops][Mars]] nothing grows outside a closed room with air (0.80).
 
 A *sprinkler* on a water pipe (a water pump feeds it) holds 1000 mB and every two seconds spends 50 mB wetting all farmland within 4 blocks around and up to two below it.
 

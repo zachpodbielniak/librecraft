@@ -193,6 +193,19 @@ craft_server_weather_at(
 	g_mutex_lock(&self->level_lock);
 	time = self->level->time;
 	g_mutex_unlock(&self->level_lock);
+	/* Mars (0.80): dust storms, an operator's too */
+	if (craft_dimension_at(x, z) == CRAFT_DIMENSION_MARS)
+	{
+		gboolean forced = self->weather.forced && time < self->weather.forced_until;
+
+		craft_weather_mars_at(self->level->seed, (gint)craft_dimension_local_x(x, z), (gint)craft_dimension_local_z(x, z), time, out);
+		out->season = craft_season_of(time, MAX(self->weather.season_days, 1u));
+		if (forced && (self->weather.forced_kind == CRAFT_WEATHER_DUST_STORM || self->weather.forced_kind == CRAFT_WEATHER_CLEAR))
+			craft_weather_mars_storm(out, self->weather.forced_kind == CRAFT_WEATHER_DUST_STORM ? 1.0 : 0.0);
+		else if (!self->weather.enabled)
+			craft_weather_mars_storm(out, 0.0);
+		return;
+	}
 	/* the Deep (0.31) has no sky: no weather, no sun, a hot still air */
 	if (craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 	{
@@ -201,8 +214,7 @@ craft_server_weather_at(
 		out->season = craft_season_of(time, MAX(self->weather.season_days, 1u));
 		/* the Moon (0.52): no air, so no weather, but the sun, and the cold */
 		out->temperature = craft_dimension_airless(craft_dimension_at(x, z)) ? 0.0 : 1.0;
-		out->sunlight = (craft_dimension_at(x, z) == CRAFT_DIMENSION_MARS) ? 0.45
-		                : craft_dimension_airless(craft_dimension_at(x, z)) ? 1.0 : 0.0;
+		out->sunlight = craft_dimension_airless(craft_dimension_at(x, z)) ? 1.0 : 0.0;
 		out->wind = craft_dimension_airless(craft_dimension_at(x, z)) ? 0.0 : 0.2;
 		out->growth = 0.3;
 		return;

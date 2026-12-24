@@ -57,6 +57,8 @@ struct _CraftProgress
 	guint       satellites;
 	gchar      *first_orbit_by;
 	guint64     first_orbit_time;
+	gchar      *first_mars_by;    /* (nullable) who first breathed in a room of their own on Mars (0.80) */
+	guint64     first_mars_time;
 	guint64     rev;       /* bumped on every change players see */
 	GHashTable *news;      /* subject key → the node it just researched (for the toast) */
 };
@@ -388,6 +390,62 @@ craft_progression_orbit(
 	announce(self, first ? g_strdup_printf("%s put the world's first satellite in orbit! GPS now works everywhere and radios reach any distance.",
 	                                       player != NULL ? player : "Someone")
 	                     : g_strdup_printf("%s put a satellite in orbit.", player != NULL ? player : "Someone"));
+}
+
+/**
+ * craft_progression_mars: (skip)
+ * @self: the server
+ * @player: who breathes in a room on Mars
+ *
+ * Any thread: the first is the world's record (0.80).
+ */
+void
+craft_progression_mars(
+	CraftServer *self,
+	const gchar *player
+){
+	CraftProgress *p = self->progress;
+	gboolean first;
+
+	if (p == NULL)
+		return;
+	g_mutex_lock(&p->lock);
+	first = (p->first_mars_by == NULL);
+	if (first)
+	{
+		p->first_mars_by = g_strdup(player);
+		p->first_mars_time = self->level->time;
+		p->rev++;
+	}
+	g_mutex_unlock(&p->lock);
+	if (first)
+		announce(self, g_strdup_printf("%s built the world's first base on Mars!", player));
+}
+
+/**
+ * craft_progression_mars_record: (skip)
+ * @self: the server
+ * @time: (out) (optional): the world time it happened
+ *
+ * Any thread.
+ *
+ * Returns: (transfer full) (nullable): who built the first base on Mars
+ */
+gchar *
+craft_progression_mars_record(
+	CraftServer *self,
+	guint64     *time
+){
+	gchar *who;
+
+	if (self->progress == NULL)
+		return NULL;
+	g_mutex_lock(&self->progress->lock);
+	who = g_strdup(self->progress->first_mars_by);
+	if (time != NULL)
+		*time = self->progress->first_mars_time;
+	g_mutex_unlock(&self->progress->lock);
+	return who;
 }
 
 /**
@@ -870,6 +928,10 @@ craft_progression_save(
 		g_string_append_printf(text, "first-orbit: { by: %s, time: %" G_GUINT64_FORMAT " }\n",
 		                       craft_claim_name_is_valid(p->first_orbit_by) ? p->first_orbit_by : "someone",
 		                       p->first_orbit_time);
+	if (p->first_mars_by != NULL)
+		g_string_append_printf(text, "first-mars: { by: %s, time: %" G_GUINT64_FORMAT " }\n",
+		                       craft_claim_name_is_valid(p->first_mars_by) ? p->first_mars_by : "someone",
+		                       p->first_mars_time);
 	g_string_append(text, "research:\n");
 	g_hash_table_iter_init(&iter, p->done);
 	while (g_hash_table_iter_next(&iter, &k, &v))
@@ -999,6 +1061,12 @@ craft_progression_load(
 	{
 		p->first_orbit_by = g_strdup(scalar(map, "by"));
 		p->first_orbit_time = number(scalar(map, "time"));
+	}
+	map = (top != NULL) ? yaml_mapping_get_mapping_member(top, "first-mars") : NULL;
+	if (map != NULL && craft_claim_name_is_valid(scalar(map, "by")))
+	{
+		p->first_mars_by = g_strdup(scalar(map, "by"));
+		p->first_mars_time = number(scalar(map, "time"));
 	}
 	/* research by subject */
 	map = (top != NULL) ? yaml_mapping_get_mapping_member(top, "research") : NULL;
@@ -1153,6 +1221,7 @@ craft_progression_clear(
 	g_hash_table_unref(p->stats);
 	g_hash_table_unref(p->news);
 	g_free(p->first_orbit_by);
+	g_free(p->first_mars_by);
 	g_mutex_clear(&p->lock);
 	g_free(p);
 	g_clear_object(&self->research);

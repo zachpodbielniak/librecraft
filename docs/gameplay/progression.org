@@ -197,7 +197,7 @@ The first satellite changes the world for everyone:
 - *GPS everywhere*: =gps.locate()= answers anywhere in the same dimension without GPS hosts (=os.satellite()= is true).
 - *Radio anywhere*: computer and robot modems reach any distance in the same dimension.
 - *The portal map* widens to four times the world radius (at least 4096 blocks), with no need to explore first.
-- *The record*: the portal's Progress page names the player who put the first satellite up, and when.
+- *The record*: the portal's Progress page names the player who put the first satellite up, and when. Since 0.80 it also names who built the first [[file:mars.org::#record][base on Mars]].
 
 More satellites add to the count on the Progress page.
 
@@ -211,6 +211,6 @@ The server counts, per player: nodes researched, blocks mined, blocks placed, it
 :PROPERTIES:
 :CUSTOM_ID: saved
 :END:
-=progression.yaml= in the world holds the mode, what each player and team researched, teams, stats, satellites and the first orbit. It is read as untrusted input: unknown nodes, bad names, a player in two teams and absurd numbers are dropped or clamped. Block entities save their =owner=.
+=progression.yaml= in the world holds the mode, what each player and team researched, teams, stats, satellites, the first orbit and the first base on Mars. It is read as untrusted input: unknown nodes, bad names, a player in two teams and absurd numbers are dropped or clamped. Block entities save their =owner=.
 
 See also: [[file:../development/roadmap.org][roadmap (M37)]], [[file:../networking/index.org][the RESEARCH packet]].

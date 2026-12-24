@@ -645,6 +645,266 @@ test_leads(
 	WAIT_FOR(w->bot, 20, leads(w) == 1);
 }
 
+/* 8. two stops from start to finish, by the controls a player has: drive to
+ * the first hidden siding, clear it, mend the car, throw the points with the
+ * lever that stands there, couple, back out, and on to the next stop */
+
+typedef struct
+{
+	guint    id;
+	guint    cars;
+	gboolean derailed;
+	gdouble  x;           /* its railcar */
+	gdouble  z;
+	gdouble  speed;
+	gdouble  low;         /* the westmost of its cars, and the eastmost */
+	gdouble  high;
+} Look;
+
+static void
+look_at(
+	World *w,
+	Look  *l
+){
+	TrainCar *car = NULL;
+	guint index = 0;
+	Train *t;
+	guint i;
+	gdouble pos[3];
+	gdouble yaw;
+
+	memset(l, 0, sizeof(*l));
+	l->low = 1e9;
+	l->high = -1e9;
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	t = train_of(w, "gasoline_railcar", &car, &index);
+	g_assert_nonnull(t);
+	l->id = t->id;
+	l->cars = t->cars->len;
+	l->derailed = t->derailed;
+	l->speed = t->speed;
+	for (i = 0; i < t->cars->len; i++)
+	{
+		craft_train_car_pose(RAIL(w), t, i, pos, &yaw);
+		l->low = MIN(l->low, pos[0]);
+		l->high = MAX(l->high, pos[0]);
+		if (i == index)
+		{
+			l->x = pos[0];
+			l->z = pos[2];
+		}
+	}
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	g_assert_false(l->derailed);
+}
+
+static void
+control(
+	World   *w,
+	gdouble  throttle,
+	gdouble  brake,
+	gboolean backwards
+){
+	Look l;
+
+	look_at(w, &l);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_TRAIN_CONTROL, "(uddyb)", l.id, throttle, brake, (guchar)(backwards ? 1 : 0), FALSE));
+}
+
+static void
+halt(
+	World *w
+){
+	Look l;
+	guint k;
+
+	for (k = 0; k < 200; k++)
+	{
+		control(w, 0.0, 1.0, FALSE);
+		bot_pump(w->bot, 100);
+		look_at(w, &l);
+		if (l.speed < 0.05)
+			return;
+	}
+	g_assert_not_reached();
+}
+
+/* gets into the railcar's cab, bare handed */
+static void
+cab(
+	World *w
+){
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 8u));
+	bot_pump(w->bot, 150);
+	use_car(w, "gasoline_railcar", 0);
+	WAIT_FOR(w->bot, 5, session(w, "Hero")->train_driving);
+}
+
+/* drives till the railcar is at @x (within its braking), at most @speed */
+static void
+drive_to(
+	World   *w,
+	gdouble  x,
+	gdouble  speed
+){
+	Look l;
+	gdouble from;
+	gboolean backwards = FALSE;
+	guint k;
+
+	look_at(w, &l);
+	from = l.x;
+	/* which way its forwards is: a nudge tells */
+	for (k = 0; k < 40 && fabs(l.x - from) < 0.4; k++)
+	{
+		control(w, 0.5, 0.0, FALSE);
+		bot_pump(w->bot, 100);
+		look_at(w, &l);
+	}
+	g_assert_cmpfloat(fabs(l.x - from), >=, 0.4);
+	backwards = (l.x > from) != (x > from);
+	halt(w);
+	for (k = 0; k < 2400; k++)
+	{
+		gdouble left;
+		gdouble want;
+
+		look_at(w, &l);
+		left = (x > from) ? x - l.x : l.x - x;
+		if (left < 1.0)
+			break;
+		/* slower the nearer it is, as a driver would */
+		want = CLAMP(sqrt(left), 1.0, speed);
+		control(w, l.speed < want ? 1.0 : 0.0, l.speed > want * 1.15 ? 0.6 : 0.0, backwards);
+		bot_pump(w->bot, 100);
+	}
+	halt(w);
+}
+
+static void
+test_two_stops(
+	World         *w,
+	gconstpointer  data
+){
+	CraftLineStop a;
+	CraftLineStop b;
+	CraftLineStock st;
+	Look l;
+	guint i;
+	gint at[3];
+	g_autofree gchar *fill = NULL;
+	g_autofree gchar *tp = NULL;
+	g_autofree gchar *mend = NULL;
+	guint found_id = 0;
+	gdouble chased;
+	gdouble next;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/time set 6000");
+	look_at(w, &l);
+	g_assert_true(craft_world_generator_line_stop(w->server->generator, 1024, (gint)l.z, 0, &a));
+	g_assert_cmpstr(a.site, ==, "overgrown_siding");
+	g_assert_true(craft_world_generator_line_stop(w->server->generator, a.x, a.z, 1, &b));
+	g_assert_true(craft_world_generator_line_stock(w->server->generator, a.x, a.z, 0, 0, &st));
+
+	/* 1. a full tank, and off; what follows falls behind */
+	give(w, "gasoline_canister", 6);
+	for (i = 0; i < 6; i++)
+		use_car(w, "gasoline_railcar", 0);
+	set_chase(w, 70.0);
+	cab(w);
+	drive_to(w, a.x - 100.0, 18.0);
+	look_at(w, &l);
+	g_assert_cmpfloat(fabs(l.x - (a.x - 100.0)), <, 25.0);
+	chased = chase_of(w);
+	g_assert_cmpfloat(chased, <, 35.0);
+
+	/* 2. the siding cut free */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+	bot_pump(w->bot, 500);
+	say(w->bot, "/gamemode creative");
+	tp = g_strdup_printf("/tp %d %d %d", a.x + 10, a.y + 9, a.z + 4);
+	say(w->bot, tp);
+	bot_pump(w->bot, 3000);
+	for (i = 0; i < 2; i++)
+	{
+		g_free(fill);
+		fill = g_strdup_printf("/fill %d %d %d %d %d %d air", a.x - 2, a.y + 1, a.z + 8, a.x + 28, a.y + 7, a.z + 12);
+		say(w->bot, fill);
+	}
+	WAIT_FOR(w->bot, 30, bot_chat_contains(w->bot, "The siding is clear"));
+
+	/* 3. the car mended */
+	mend = g_strdup_printf("/tp %d %d %d", st.x, st.y + 1, st.z + 3);
+	say(w->bot, mend);
+	bot_pump(w->bot, 2500);
+	/* (the starting kit fills the hotbar: room for the tools) */
+	for (i = 0; i < 8; i++)
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", i, (guint16)0, (guint16)0));
+	bot_pump(w->bot, 500);
+	say(w->bot, "/gamemode survival");
+	give(w, "steel_ingot", 2);
+	give(w, "duct_tape", 1);
+	give(w, "iron_ingot", 2);
+	give(w, "wrench", 1);
+	{
+		GHashTableIter iter;
+		gpointer v;
+
+		g_rec_mutex_lock(&RAIL(w)->lock);
+		g_hash_table_iter_init(&iter, RAIL(w)->trains);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			if (((Train *)v)->site != 0)
+				found_id = ((Train *)v)->id;
+		g_rec_mutex_unlock(&RAIL(w)->lock);
+	}
+	g_assert_cmpuint(found_id, !=, 0);
+	for (i = 0; i < 3; i++)
+	{
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", found_id, 0u, (guchar)0));
+		bot_pump(w->bot, 400);
+	}
+
+	/* 4. the lever by the points */
+	at[0] = a.x - 60;
+	at[1] = a.y + 1;
+	at[2] = a.z - 4;
+	g_free(tp);
+	tp = g_strdup_printf("/tp %d %d %d", at[0], at[1], at[2] - 1);
+	say(w->bot, tp);
+	bot_pump(w->bot, 1500);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
+	WAIT_FOR(w->bot, 5, bot_chat_contains(w->bot, "Points set for the"));
+
+	/* 5. in, slowly, till it couples */
+	cab(w);
+	drive_to(w, st.x - 25.0, 10.0);
+	drive_to(w, st.x + 5.0, 2.0);
+	look_at(w, &l);
+	g_assert_cmpuint(l.cars, ==, 3);
+
+	/* 6. out again, the points back, and on past them to the next stop */
+	drive_to(w, a.x - 110.0, 8.0);
+	look_at(w, &l);
+	g_assert_cmpfloat(l.high, <, a.x - 60.0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+	bot_pump(w->bot, 500);
+	say(w->bot, tp);
+	bot_pump(w->bot, 1000);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
+	bot_pump(w->bot, 500);
+	cab(w);
+	/* (all the way there takes minutes: with -m slow; else well past this one) */
+	next = g_test_slow() ? b.x - 110.0 : a.x + 120.0;
+	drive_to(w, next, 18.0);
+	look_at(w, &l);
+	g_assert_cmpfloat(fabs(l.x - next), <, 25.0);
+	/* on the main line, not in the siding again */
+	g_assert_cmpfloat(craft_world_generator_line_distance(w->server->generator, (gint)floor(l.x), (gint)floor(l.z)), <, 2.0);
+	g_assert_cmpuint(l.cars, ==, 3);
+}
+
 int
 main(
 	int    argc,
@@ -658,5 +918,6 @@ main(
 	g_test_add("/train-horde/fitted", World, NULL, setup, test_fitted, teardown);
 	g_test_add("/train-horde/trolley", World, NULL, setup, test_trolley, teardown);
 	g_test_add("/train-horde/leads", World, NULL, setup, test_leads, teardown);
+	g_test_add("/train-horde/two-stops", World, NULL, setup, test_two_stops, teardown);
 	return g_test_run();
 }

@@ -177,6 +177,12 @@ sites:
       - { car: [70, 1, 60], face: east }
       - { car: [74, 1, 72], face: north }
       - { put: [-140, 1, 34], block: floodlight, face: south, step: [56, 0, 0], n: 6 }
+    after:
+      # the lever of its points
+      - { put: [-60, 0, -4], block: gravel }
+      - { fill: [-60, 1, -5, -60, 3, -4], block: air }
+      - { put: [-60, 1, -4], block: points_lever, face: south }
+
 
   - name: crashed_train
     label: Wreck
@@ -552,6 +558,10 @@ sites:
       - { building: [-40, 18, -24, 34], name: cottage, face: north }
       - { put: [-20, 1, 18], block: pallet, loot: hardware, step: [3, 0, 0], n: 3 }
     after:
+      # the lever of its points
+      - { put: [-60, 0, -4], block: gravel }
+      - { fill: [-60, 1, -5, -60, 3, -4], block: air }
+      - { put: [-60, 1, -4], block: points_lever, face: south }
       - { scatter: [-10, 1, 5, 110, 16], block: tall_grass, chance: 0.3 }
       - { scatter: [-10, 1, 5, 110, 16], block: berry_bush, chance: 0.08 }
       - { fill: [0, 1, 8, 26, 2, 12], block: oak_leaves, chance: 0.6 }
@@ -576,6 +586,10 @@ sites:
       - { put: [30, 1, 32], block: toolbox, face: north, loot: hardware, step: [3, 0, 0], n: 3 }
       - { put: [26, 1, 32], block: tnt }
     after:
+      # the lever of its points
+      - { put: [-124, 0, -4], block: gravel }
+      - { fill: [-124, 1, -5, -124, 3, -4], block: air }
+      - { put: [-124, 1, -4], block: points_lever, face: south }
       - { pile: [54, 1, 21, 78, 27], height: 7, block: gravel }
       - { fill: [58, 1, 21, 72, 6, 27], block: gravel, chance: 0.85 }
       - { fill: [60, 1, 21, 70, 7, 27], block: stone, chance: 0.4 }
@@ -606,6 +620,10 @@ sites:
       - { put: [12, 1, 44], block: office_desk, face: north, loot: office, step: [3, 0, 0], n: 3 }
       - { put: [21, 1, 38], block: locker, face: west, loot: office, step: [0, 0, 3], n: 2 }
     after:
+      # the lever of its points
+      - { put: [-124, 0, -4], block: gravel }
+      - { fill: [-124, 1, -5, -124, 3, -4], block: air }
+      - { put: [-124, 1, -4], block: points_lever, face: south }
       - { fill: [48, 1, 20, 48, 7, 28], block: garage_door, face: west }
       - { fill: [48, 1, 32, 48, 2, 32], block: bricks }
       - { put: [47, 2, 19], block: shed_lock, face: west }
@@ -629,6 +647,10 @@ sites:
       - { fill: [36, 2, 24, 38, 3, 24], block: air }
       - { put: [32, 2, 34], block: pallet, loot: warehouse, step: [3, 0, 0], n: 4 }
     after:
+      # the lever of its points
+      - { put: [-60, 0, -4], block: gravel }
+      - { fill: [-60, 1, -5, -60, 3, -4], block: air }
+      - { put: [-60, 1, -4], block: points_lever, face: south }
       - { fill: [14, 1, 8, 28, 1, 12], block: car_deck }
       - { room: [14, 1, 8, 28, 5, 12], block: corrugated_metal, chance: 0.85 }
       - { put: [16, 2, 10], block: pallet, loot: wreck, step: [3, 0, 0], n: 4 }
@@ -651,6 +673,10 @@ sites:
       - { put: [30, 1, 35], block: pallet, loot: hardware, step: [3, 0, 0], n: 3 }
       - { building: [86, 34, 104, 52], name: workshop, face: north }
     after:
+      # the lever of its points
+      - { put: [-124, 0, -4], block: gravel }
+      - { fill: [-124, 1, -5, -124, 3, -4], block: air }
+      - { put: [-124, 1, -4], block: points_lever, face: south }
       - { fill: [45, -1, 20, 59, 0, 28], block: air }
       - { fill: [43, -8, 23, 44, -1, 25], block: trestle }
       - { fill: [60, -8, 23, 61, -1, 25], block: trestle }
@@ -676,6 +702,10 @@ sites:
       - { put: [72, 2, 44], block: small_generator, face: north }
       - { put: [62, 2, 44], block: barrel, loot: gas_station, step: [2, 0, 0], n: 3 }
     after:
+      # the lever of its points
+      - { put: [-124, 0, -4], block: gravel }
+      - { fill: [-124, 1, -5, -124, 3, -4], block: air }
+      - { put: [-124, 1, -4], block: points_lever, face: south }
       - { fill: [38, 1, 19, 39, 3, 29], block: stone_bricks }
       - { fill: [40, 1, 19, 117, 2, 29], block: water }
       - { put: [70, 1, 36], block: pump_panel, face: south }
@@ -704,6 +734,10 @@ sites:
       - { put: [96, 2, 20], block: toolbox, face: south, loot: rail_parts, step: [4, 0, 0], n: 8 }
       - { put: [96, 2, 60], block: locker, face: north, loot: hardware, step: [4, 0, 0], n: 8 }
     after:
+      # the lever of its points
+      - { put: [-124, 0, -4], block: gravel }
+      - { fill: [-124, 1, -5, -124, 3, -4], block: air }
+      - { put: [-124, 1, -4], block: points_lever, face: south }
       # the turntable's pit, dug after the track's bed
       - { fill: [66, -1, 32, 87, 0, 48], block: air }
       - { fill: [66, -2, 32, 87, -2, 48], block: concrete }
@@ -745,6 +779,10 @@ sites:
       - { fill: [30, 1, 18, 60, 2, 18], block: chain_link_fence }
       - { put: [40, 1, 42], block: floodlight, face: east }
     after:
+      # the lever of its points
+      - { put: [-124, 0, -4], block: gravel }
+      - { fill: [-124, 1, -5, -124, 3, -4], block: air }
+      - { put: [-124, 1, -4], block: points_lever, face: south }
       - { fill: [73, 0, 25, 75, 9, 39], block: reinforced_concrete }
       - { fill: [73, 1, 28, 75, 8, 36], block: blast_door }
       # power: a generator behind the guard post, four breakers in it, and
@@ -803,5 +841,9 @@ sites:
       - { car: [30, 1, 54], face: east }
       - { car: [80, 1, 58], face: north }
     after:
+      # the lever of its points
+      - { put: [-60, 0, -4], block: gravel }
+      - { fill: [-60, 1, -5, -60, 3, -4], block: air }
+      - { put: [-60, 1, -4], block: points_lever, face: south }
       - { fill: [20, 1, 5, 20, 3, 15], block: corrugated_metal }
       - { fill: [18, 1, 6, 19, 1, 14], block: sandbags }

@@ -147,7 +147,7 @@ When the tank is dry, build a hand trolley (planks, iron and a stick), set it on
   - Trains belong to the global tick and zombies to their regions.  Once a tick, while the regions rest, every car's box is published; region threads read it without a lock and add what they do to it atomically.
 - =craft-train-fit.c=: the parts, two bits each in a car's =fit=.
 - =craft-train-leads.c=, =craft-train-sites.c=: [[file:train-sites.org#inside][hidden cars]].
-- *Tests*: =test-zombie-train=, =test-train-horde=, =test-train-sites=.
+- *Tests*: =test-zombie-train=, =test-train-horde=, =test-train-sites=.  =test-train-horde -p /train-horde/two-stops= plays from the start to the first hidden car and on; with =-m slow= all the way to the second stop.
 
 * Not there yet
 :PROPERTIES:

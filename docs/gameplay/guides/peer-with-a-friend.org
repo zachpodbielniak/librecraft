@@ -1,0 +1,45 @@
+#+title: Peer with a friend
+#+description: Joining your network with another player's, choosing what they may use, and the public net for everyone else
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T16:00:00-0500
+#+updated: 2026-12-24T16:00:00-0500
+#+version: 0.84.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Peer with a friend
+
+Ann wants to use a program on your computer =pantry=.
+
+* Agree
+:PROPERTIES:
+:CUSTOM_ID: agree
+:END:
+1. Ann types =/net peer ask zach=.
+2. You type =/net peer accept ann 80=: she may use port 80 of your machines, and nothing else. (Or press /Accept/ in your gateway's window, which lets her use every port.)
+
+She has said nothing about ports, so you may use all of hers. =/net peer ports ann 80= changes yours whenever you like.
+
+* A line
+:PROPERTIES:
+:CUSTOM_ID: line
+:END:
+Being peers is a permission; there must be a line as well.
+
+- /Neighbours/: fibre from your gateway to hers.
+- /Far apart/: both gateways near a town, each =/net public join NAME=. Five coins a day.
+
+Then she types =browse pantry.zach=.
+
+* What she cannot do
+:PROPERTIES:
+:CUSTOM_ID: cannot
+:END:
+See your screens, read your files, change your rules, or use another port. =ip share ann= on one computer gives her that computer, all of it.
+
+=/net peer end ann= ends everything at once.
+
+* For strangers
+:PROPERTIES:
+:CUSTOM_ID: strangers
+:END:
+Your page for the whole server, without peers: =/net public join shop=, then =/net public open 80 pantry=. Anyone types =browse shop.net=. Only that port of that machine is open.

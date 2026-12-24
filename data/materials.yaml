@@ -428,3 +428,8 @@ materials:
   cooling_tower_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
   heat_radiator_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
   chip_etcher_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  network_switch: { hardness: 1, resistance: 3 }
+  network_router: { hardness: 1, resistance: 3 }
+  network_gateway: { hardness: 1, resistance: 3 }
+  wireless_point: { hardness: 1, resistance: 3 }
+  fibre_line: { hardness: 1, resistance: 3 }

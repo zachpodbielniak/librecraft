@@ -1371,6 +1371,20 @@ upgrade_46_to_47(
 	return TRUE;
 }
 
+/* 47 → 48 (0.84): internet.yaml is new; cables laid before join the net as
+ * their chunks load */
+static gboolean
+upgrade_47_to_48(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1474,4 +1488,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_45_to_46, NULL, NULL);
 	craft_world_upgrader_add_step(self, 46, "racks and datacenters: compute.yaml (nothing to convert)",
 	                              upgrade_46_to_47, NULL, NULL);
+	craft_world_upgrader_add_step(self, 47, "the game's own internet: internet.yaml (nothing to convert)",
+	                              upgrade_47_to_48, NULL, NULL);
 }

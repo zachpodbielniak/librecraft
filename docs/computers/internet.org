@@ -1,0 +1,174 @@
+#+title: The internet in the game
+#+description: Cables, switches, routers, gateways, fibre and wireless; addresses and names; routes, firewalls, peering with other players, the public net, and how it all works inside
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers internet
+#+created: 2026-12-24T16:00:00-0500
+#+updated: 2026-12-24T16:00:00-0500
+#+version: 0.84.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > The internet
+
+Computers, [[file:racks.org][racks]] and [[file:datacenters.org][datacenters]] talk over a net you build. It has the parts of the real one, addresses included, but all of it is simulated: nothing here opens a connection outside the game, and no address in it means anything there. Plugging things in is enough to use it; everything can also be set by hand. New to this? [[file:../gameplay/guides/networking-from-zero.org][Networking from zero]] explains the words as you build.
+
+[[file:../images/m77-gear.png]]
+
+* The parts
+:PROPERTIES:
+:CUSTOM_ID: parts
+:END:
+| Block | What it does | Speed | Draws |
+|-------+--------------+-------+-------|
+| Network cable | joins whatever machines and cables it touches into one /network/ | 100 Mbit/s | |
+| Switch | a joint for cables that makes its whole network ten times as fast | 1 Gbit/s | |
+| Wireless point | part of the cable network it touches; pocket computers and robots within 48 blocks are on it | 50 Mbit/s | |
+| Router | joins the cable networks that touch it | | 60 W |
+| Gateway | a router that also joins fibre, and can join the [[#public][public net]] | | 200 W |
+| Fibre line | joins gateways, any distance, through land nobody is near | 10 Gbit/s | |
+
+- Machines side by side share a network, like racks in a row. A tall one counts with every block of it.
+- Computers have worked with [[file:peripherals.org::#cables][cables as peripherals]] since 0.39; the same cable does both.
+- Three things slot into a [[file:racks.org][rack]] instead: a /rack switch/, a /rack router/ (a gateway; cables and fibre go to the rack) and a /rack firewall/ (for the break-ins of a later version). The rack must run for them to.
+- A router whose land is asleep goes on as it was, as pump stations do. One without electricity passes nothing.
+
+In the tech tree: /Networking/, after /Computing/.
+
+* Addresses and names
+:PROPERTIES:
+:CUSTOM_ID: addresses
+:END:
+Everything on the net has both, by itself:
+
+- You have a /range/ of your own: =10.4.0.0/16=, all addresses that begin with =10.4=. =/net= shows it; =/net range 10.7.0.0/16= changes it.
+- Your machines on one network get addresses that share their first three numbers: =10.4.2.10=, =10.4.2.11=. They keep them when cables change.
+- They get names: =computer=, =computer2=, a rack its own name. =ip name gpu3= on a computer renames it, =/net name gpu3= whatever you stand beside.
+
+| Written | Means |
+|---------+-------|
+| =gpu3= | your machine of that name |
+| =gpu3.ann= | Ann's, if you are peers |
+| =shop.net= | a gateway on the public net |
+| =10.4.2.11= | an address |
+
+By hand: =ip address 10.4.2.200= fixes a computer's address (=auto= lets it go), =ip vlan 7= puts it apart (0 to 63): machines on one cable with different VLAN numbers do not see one another except through a router.
+
+* Ways
+:PROPERTIES:
+:CUSTOM_ID: routes
+:END:
+Between networks, messages go over routers. The quickest working way is found for you, and found again when something changes: cut a fibre, and what can go around goes around. =traceroute HOST= shows the way.
+
+[[file:../images/m77-traceroute.png]]
+
+- Your own routers and those of whom you talk to pass your messages. Where those have no way, others' routers with /Transit/ switched on are used; never instead of a way of your own, however much shorter.
+- =/net rule cost 50=, standing by a router, makes ways through it count 50 ms longer: others are taken first, and it only when they are cut. =/net rule limit 20= lets 20 Mbit a second by, so that one building cannot fill the line of all.
+- Lines have a speed and get busy: many large messages at once wait for one another. A message that would wait ten seconds is refused ("the line is jammed").
+- When it does not work the answer says why: /no cable touches it/, /no route/, /the firewall at 12 65 -8 refuses it/, /does not listen on port 80/.
+
+* Firewalls
+:PROPERTIES:
+:CUSTOM_ID: firewall
+:END:
+Every router and gateway can have rules. The first that fits decides; with none that fits, a message passes.
+
+: allow 10.5.0.0/16 to any port 80
+: deny any to 10.4.2.0/24
+: deny any to any port 8000-8010
+
+[[file:../images/m77-gateway.png]]
+
+- In its window: /Only web/, /Block all/, a button to drop each rule. Only its owner sees and changes them.
+- =/net rule add allow|deny FROM to TO [port N]=, =del N=, =list=, standing by it.
+- =firewall= on a computer, for all your routers.
+
+Across the public net a rule sees the other side's public address, and the port that was asked for there. An address your router cannot know, of a stranger whose messages pass through it, fits every rule that refuses and no rule that allows only some. Machines on one network never pass a router, so no rule stands between them; whose they are still counts.
+
+* Other players
+:PROPERTIES:
+:CUSTOM_ID: peers
+:END:
+Whose a machine is decides, not its address or its cable. Another player's machines cannot reach yours, even plugged into the same switch, until you are /peers/.
+
+| Command | Does |
+|---------+------|
+| =/net peer ask ANN [PORTS]= | asks; PORTS is what she may use of yours: =any=, =none=, =80= or =8000-8010= |
+| =/net peer accept ANN [PORTS]= | accepts (a button in your gateway's window, too) |
+| =/net peer ports ANN 80= | changes what she may use |
+| =/net peer end ANN= | ends it at once, for both |
+| =/net peer list= | who, and under which range you see them |
+
+There must be a line between you, too: fibre from gateway to gateway, or the public net. Do you both use =10.7.0.0/16=? Then each of you sees the other under another range, and nothing has to be changed. Peers may always =ping=.
+
+* The public net
+:PROPERTIES:
+:CUSTOM_ID: public
+:END:
+A net everyone can join. A gateway within 160 blocks of a town can:
+
+- =/net public join shop= (standing by it) gives it the name =shop.net= and a public address, for =server.network.public_price= coins a day from your account. Without coins it leaves.
+- Nothing of yours can be reached from it until you open a port: =/net public open 80 web:8080= lets anyone reach port 8080 of your machine =web= at port 80 of =shop.net=. =/net public close 80= shuts it.
+- What you ask over it can be answered for a minute, by the one you asked.
+- =browse weather.net=, =browse time.net= and =browse market.net= (what vending machines sell) are always there.
+
+Far from any town, run fibre to a gateway that is near one.
+
+* From a computer
+:PROPERTIES:
+:CUSTOM_ID: programs
+:END:
+| Program | Does |
+|---------+------|
+| =ip= | this computer's name, address and ports; =ip name=, =address=, =vlan=, =share=, =unshare= |
+| =ping HOST=, =traceroute HOST=, =dns NAME= | whether it answers, the way, the address |
+| =netmap= | your machines, peers' machines, your routers |
+| =remote HOST= | another computer's screen and keyboard; Ctrl+T leaves |
+| =get HOST FILE [AS]=, =put HOST FILE [AS]= | files |
+| =serve PORT FOLDER=, =browse HOST[:PORT] [FILE]= | shows files of a folder to whoever may reach the port |
+| =firewall= | your routers' rules |
+
+=remote=, =get= and =put= work on your own computers and those shared with you (=ip share ANN= on them), over port 22. For programs of your own see [[file:net-api.org][the net table]].
+
+*Trust.* What a program does on the net it does in your name. A computer you made is trusted from its first start. One that was somebody else's is not, because its programs may still be the giver's: it may listen, and nothing more, until you say =/net trust NAME=. The same goes for computers from before 0.84, whose past nobody wrote down: say it once for each that is to use the net.
+
+Whoever can type on a trusted computer has your rights on the net: your other computers' screens and files, your routers. For one that strangers can reach, =/net distrust NAME=, or a [[file:../gameplay/claims.org][claim]] around it.
+
+* Commands and settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+=/net=, =/net hosts=, =name NAME=, =trust NAME=, =distrust NAME=, =range NET=, =peer ...=, =public ...=, =rule ...=.
+
+| Option | Default | |
+|--------+---------+--|
+| =server.network.public_price= | 5 | coins a day |
+| =server.network.public_anywhere= | false | the public net everywhere, for worlds without towns |
+
+On the [[file:../portal/index.org][web portal]], /Network/ draws your machines, routers and lines on a map and lists them.
+
+| At most | |
+|---------+--|
+| 1000 machines, 200 routers | a player |
+| 64 rules, 32 open ports | a router |
+| 32 ports, 64 messages a second, 32 KiB each | a computer |
+| 2048 messages, 128 requests and 4 MiB of files under way; one file a tick | a player |
+| 262 144 blocks of cable and fibre | the world |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: how
+:END:
+- =src/common/net/craft-ip.c= knows numbers only: addresses, networks, rules, names.
+- =src/server/craft-internet.c= keeps the net under one lock. /Cells/ are blocks that pass it on, saved like pipelines, so nothing has to be loaded. /Hosts/ report once a second from their regions. After a change the global tick finds the components of cable and fibre again and settles addresses.
+- Ways are found with Dijkstra's method over the routers either side may use, once, and kept until something changes.
+- A message makes every line on its way busy for as long as its size takes at that line's speed; the next one waits behind it. No bits are simulated.
+- Rights are asked by owner for every message; an address proves nothing.
+- Machines are remembered with their names and addresses while they sleep. Only when a player's 1000 are used up is one forgotten, the one silent longest, after 60 game days at least.
+- Saved as =internet.yaml= (world format 48). Cables laid before 0.84 join as their land loads.
+- Tests: =tests/test-ip.c=, =tests/test-internet.c=.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Native (crispy) programs have no net functions.
+- Vehicles are not on the net; their computers would need a place in them.
+- Links between worlds come with the next version but one.

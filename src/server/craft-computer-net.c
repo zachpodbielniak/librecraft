@@ -507,6 +507,23 @@ each_computer(
 	}
 }
 
+/**
+ * craft_computer_net_each: (skip)
+ * @self: the server (its global tick: the regions rest)
+ * @fn: called for each
+ * @data: for @fn
+ *
+ * Every computer there is: standing, in a robot, in a pocket.
+ */
+void
+craft_computer_net_each(
+	CraftServer *self,
+	void       (*fn) (CraftComputer *c, gpointer data),
+	gpointer     data
+){
+	each_computer(self, fn, data);
+}
+
 typedef struct
 {
 	ModemMessage *m;

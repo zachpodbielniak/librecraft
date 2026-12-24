@@ -502,6 +502,13 @@ static const CraftConfigOption schema[] = {
 	{ "server.compute.sites_per_player", I, NF, "2", NULL, 0, 64, NULL,
 	  "Site controllers a player may place (operators any number). A powered one keeps the 3 x 3 x 3 chunks around it loaded with nobody near, as a chunk loader does; 0 lets only operators place them." },
 
+	{ "server.network", S, NF, NULL, NULL, 0, 0, NULL,
+	  "The game's own internet (docs/computers/internet.org). All of it is simulated: nothing here opens a connection outside the game." },
+	{ "server.network.public_price", I, NF, "5", NULL, 0, 100000, NULL,
+	  "Coins a gateway on the public in-game net costs its owner each game day, from their account; 0 makes it free." },
+	{ "server.network.public_anywhere", B, NF, "false", NULL, 0, 0, NULL,
+	  "A gateway may join the public in-game net anywhere, not only near a town (worlds without towns need this)." },
+
 	{ "server.computers", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more." },
 	{ "server.computers.enabled", B, NF, "true", NULL, 0, 0, NULL,

@@ -1247,6 +1247,9 @@ handle_place(
 			be = craft_region_ensure_block_entity(self, region, x, y, z);
 		if (be != NULL)
 			craft_block_entity_set_owner(be, s->name);
+		/* counted at once, not when it first ticks (0.84) */
+		if (be != NULL && CRAFT_IS_SITE_CONTROLLER(be))
+			craft_compute_site_placed(self, craft_block_key(x, y, z), s->name, s->op);
 	}
 	craft_progression_stat(self, s->name, "placed", 1);
 	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_PLACE, lrg_voxel_block_registry_get_name(self->registry, id), 1);
@@ -1578,6 +1581,18 @@ craft_player_send_container(
 		                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
 		                                                     craft_trade_stall_slots(CRAFT_TRADE_STALL(be)),
 		                                                     craft_block_entity_describe(be))));
+		return;
+	}
+	/* a router (0.84): its rules and peers are for its owner's eyes */
+	if (CRAFT_IS_NET_DEVICE(be))
+	{
+		gint at[3];
+
+		craft_block_entity_get_position(be, &at[0], &at[1], &at[2]);
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
+		                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
+		                                                     g_variant_new_array(G_VARIANT_TYPE(CRAFT_ITEM_STACK_VARIANT), NULL, 0),
+		                                                     craft_internet_window(self, craft_block_key(at[0], at[1], at[2]), s->name, s->op))));
 		return;
 	}
 	inv = craft_block_entity_get_inventory(be);
@@ -2208,7 +2223,8 @@ craft_player_handle(
 				return TRUE;
 			y = craft_parts_main_y(self, region, x, y, z);
 			/* someone else's: only who may open their containers */
-			if (craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_USE))
+			/* Fix: CWE-862 - nor in somebody else's hideout, as with its window */
+			if (craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_USE) && craft_hideout_may_build(self, s, x, z))
 			{
 				craft_rent_note_box(self, x, y, z);
 				craft_rack_use(self, region, s, x, y, z, unit, pull);
@@ -2343,6 +2359,18 @@ craft_player_handle(
 			/* (0.79) the helm of a ship in orbit */
 			else if (be != NULL && craft_ships_helm_action(self, region, s, be, id))
 				;
+			/* (0.84) a router's settings */
+			else if (be != NULL && CRAFT_IS_NET_DEVICE(be))
+			{
+				gint at[3];
+
+				craft_block_entity_get_position(be, &at[0], &at[1], &at[2]);
+				craft_internet_window_action(self, s, craft_block_key(at[0], at[1], at[2]), id);
+			}
+			/* Fix: CWE-862 - what an owner's racks work on is for them to say */
+			else if (be != NULL && CRAFT_IS_SITE_CONTROLLER(be) && !s->op && craft_block_entity_get_owner(be) != NULL &&
+			         g_ascii_strcasecmp(craft_block_entity_get_owner(be), s->name) != 0)
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That is for its owner to change."));
 			else if (be != NULL)
 				craft_block_entity_action(be, id, arg);
 			else if (s->container_open && s->container_vehicle != 0)

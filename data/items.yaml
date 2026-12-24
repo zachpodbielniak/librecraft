@@ -507,3 +507,7 @@ items:
   - { name: performance_chip, kind: material, color: "#34486c", icon: 448 }
   - { name: accelerator_chip, kind: material, color: "#462c24", icon: 449 }
   - { name: quantum_chip, kind: material, color: "#ecece2", icon: 450 }
+  # network gear for racks (0.84)
+  - { name: rack_switch, kind: material, stack: 1, color: "#3a4048", icon: 451 }
+  - { name: rack_router, kind: material, stack: 1, color: "#2f4a6c", icon: 452 }
+  - { name: rack_firewall, kind: material, stack: 1, color: "#7a2f2a", icon: 453 }

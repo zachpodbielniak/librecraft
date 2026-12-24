@@ -1,0 +1,71 @@
+#+title: Programming the net
+#+description: The net table for Lua and the net function for tallow: sending, listening, asking, files and screens of other computers, with examples
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers internet api
+#+created: 2026-12-24T16:00:00-0500
+#+updated: 2026-12-24T16:00:00-0500
+#+version: 0.84.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Programming the net
+
+What a program on a computer, pocket computer or robot can do on [[file:internet.org][the game's internet]]. Every function returns =nil= and a reason when it cannot.
+
+* Lua: the net table
+:PROPERTIES:
+:CUSTOM_ID: lua
+:END:
+| Function | Does |
+|----------+------|
+| =net.listen(port)=, =net.unlisten(port)= | takes messages on a port, 1 to 65535, at most 32 at once |
+| =net.send(host, port, text [, from_port])= | sends text (32 KiB at most); =from_port= is where an answer finds you |
+| =net.receive([port [, timeout]])= | waits: text, who it is from, their port, the port |
+| =net.request(host, port, text [, timeout])= | sends and waits for the answer, 5 seconds |
+| =net.info()= | ={ name, owner, address, range, online, wireless, fixed, vlan, ports }= |
+| =net.hosts()= | a list of ={ name, kind, address, awake }=: yours and your peers', 64 at most |
+| =net.lookup(name)= | an address |
+| =net.ping(host)= | milliseconds there and back |
+| =net.trace(host)= | a list of ={ router, ms, line }= |
+| =net.remote(what, host, ...)= | ="screen"=; ="list"=, folder; ="get"=, file; ="put"=, file, text; ="key"=, ="char"=, ="paste"=, text |
+| =net.name(n)=, =net.address(a)=, =net.vlan(n)=, =net.share(player)=, =net.unshare(player)= | this computer's settings |
+| =net.routers()= | your routers and their rules; =net.routers(1, "add", "deny any to any")=, =net.routers(1, "del", 2)= |
+
+A message is an event: =net_message= with the sender's address, the port, the text and their port. =net.call(op, ...)= is what they are all made of; =net.call("remote", ...)= returns a number at once and =net_reply= (number, ok, text) follows.
+
+A computer may ask 200 things a second, 20 of the dear ones (hosts, lookup, ping, trace, routers and the settings), and send 64 messages.
+
+* A thermometer for every rack
+:PROPERTIES:
+:CUSTOM_ID: example-1
+:END:
+#+begin_src lua
+-- on the computer beside a rack: answers with its temperature
+local rack = peripheral.find("rack")
+net.listen(70)
+while true do
+	local text, from, back = net.receive(70)
+	net.send(from, back, tostring(math.floor(rack.getTemperature())), 70)
+end
+#+end_src
+
+#+begin_src lua
+-- on your pocket computer
+for _, name in ipairs({ "north", "south" }) do
+	print(name, net.request(name, 70, "?") or "no answer")
+end
+#+end_src
+
+* Tallow
+:PROPERTIES:
+:CUSTOM_ID: tallow
+:END:
+=craft.net(op, a, b, c)= does the same, with ="" = for what is left out, and returns text (lists and tables as GVariant text). Answers come from =craft.pull_event("net_message")=: the event's name, sender, port, text, their port.
+
+#+begin_src tallow
+import craft;
+
+fn main() {
+	craft.net("listen", "70", "", "") catch { return; };
+	let e = craft.pull_event("net_message");
+	print("${e[1]} says ${e[3]}");
+}
+#+end_src

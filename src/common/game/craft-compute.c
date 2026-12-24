@@ -32,7 +32,7 @@ struct _CraftComputeTable
 
 G_DEFINE_FINAL_TYPE(CraftComputeTable, craft_compute_table, G_TYPE_OBJECT)
 
-static const gchar *const kind_names[] = { "cpu", "gpu", "storage", "power", "battery", "blank" };
+static const gchar *const kind_names[] = { "cpu", "gpu", "storage", "power", "battery", "blank", "switch", "router", "firewall" };
 static const gchar *const job_names[] = { "any", "ai", "project", "rent", "host", "mine" };
 
 static void
@@ -204,7 +204,7 @@ read_gear(
 	if (k == G_N_ELEMENTS(kind_names))
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT,
-		            "compute.yaml: %s: kind must be cpu, gpu, storage, power, battery or blank", item);
+		            "compute.yaml: %s: kind must be cpu, gpu, storage, power, battery, blank, switch, router or firewall", item);
 		return FALSE;
 	}
 	g->kind = (CraftRackKind)k;
@@ -602,6 +602,21 @@ craft_compute_rack_fits(
 	if (why != NULL)
 		*why = reason;
 	return reason == NULL;
+}
+
+/**
+ * craft_compute_gear_runs: (skip)
+ * @gear: (nullable): something that slots into a rack
+ *
+ * Returns: whether it is a machine one switches on and off: a server or
+ *   network gear, not a strip, battery or panel
+ */
+gboolean
+craft_compute_gear_runs(
+	const CraftGearSpec *gear
+){
+	return gear != NULL && gear->kind != CRAFT_RACK_KIND_POWER && gear->kind != CRAFT_RACK_KIND_BATTERY &&
+	       gear->kind != CRAFT_RACK_KIND_BLANK;
 }
 
 /**

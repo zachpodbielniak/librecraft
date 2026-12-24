@@ -97,6 +97,10 @@ void     craft_compute_global_tick   (CraftServer           *self);
 void     craft_compute_sites_wanted  (CraftServer           *self,
                                       GHashTable            *wanted,
                                       gint64                 now);
+void     craft_compute_site_placed   (CraftServer           *self,
+                                      gint64                 key,
+                                      const gchar           *owner,
+                                      gboolean               unlimited);
 guint    craft_compute_owner_sites   (CraftServer           *self,
                                       const gchar           *owner);
 gdouble  craft_compute_bonus         (CraftServer           *self,

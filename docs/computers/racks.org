@@ -51,6 +51,7 @@ A /unit/ (U) is the height of the thinnest server. Every [[#gear][power strip]] 
 | Power strip | | 1U | | | | lets the rack draw 30 kW more |
 | Rack battery | | 3U | | | | 1 kWh, gives up to 20 kW when the power fails |
 | Blank panel | | 1U | | | | covers a gap, so the rack cools better |
+| Rack switch, router, firewall (0.84) | | 1U | | | | 60, 120 and 150 W: see [[file:internet.org][the internet]] |
 
 - /CPU/ compute runs projects, and programs and services in later versions. /GPU/ compute is for projects that need it, and for what is to come: AI and mining.
 - Each level has its own front: beige and scratched, black with green lights, steel with blue, dark with copper pipes, white and gold with a violet core.

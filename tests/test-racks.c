@@ -909,6 +909,63 @@ test_restart(
 	BOT_WAIT(w->bot, (w->bot->container[20].data >> 10) > (word >> 10));
 }
 
+/* puts Ann beside Hero, a site controller in her hand, and has her place it at
+ * each of @from..@to in one go */
+static Bot *
+ann_places(
+	World *w,
+	gint   from,
+	gint   to
+){
+	Bot *ann = bot_join(w->server, "Ann");
+	guint i;
+	gint dx;
+
+	BOT_WAIT(ann, ann->id != 0 && ann->inv_updates > 0);
+	if (bot_count(ann, ITEM("site_controller")) == 0)
+		command(w, "/give Ann site_controller 5");
+	BOT_WAIT(ann, bot_count(ann, ITEM("site_controller")) > 0);
+	for (i = 0; i < 9 && ann->inv[i].item != ITEM("site_controller"); i++)
+		;
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, 0.0, 0.0, TRUE));
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	for (dx = from; dx <= to; dx++)
+		bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", w->x + dx, 65, w->z, BLOCK("site_controller")));
+	bot_pump(ann, 600);
+	bot_pump(w->bot, 600);
+	return ann;
+}
+
+/* of four placed in one go two stand; they are remembered over a restart, so
+ * no more can be placed then, and the server wakes them */
+static void
+test_awake(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *path = g_build_filename(w->dir, "compute.yaml", NULL);
+	g_autofree gchar *text = NULL;
+
+	(void)data;
+	bot_free(ann_places(w, 1, 4));
+	g_assert_cmpuint((AT(1, 65) == BLOCK("site_controller")) + (AT(2, 65) == BLOCK("site_controller")) +
+	                 (AT(3, 65) == BLOCK("site_controller")) + (AT(4, 65) == BLOCK("site_controller")), ==, 2);
+	bot_free(w->bot);
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	g_assert_true(g_file_get_contents(path, &text, NULL, NULL));
+	g_assert_nonnull(strstr(text, "owner: \"ann\""));
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, AT(2, 65) == BLOCK("site_controller"));
+	bot_free(ann_places(w, 5, 5));
+	g_assert_cmpuint(AT(5, 65), ==, LRG_VOXEL_AIR);
+}
+
 /* what a player may keep awake is limited */
 static void
 test_sites(
@@ -950,5 +1007,6 @@ main(
 	g_test_add("/racks/overlap", World, NULL, world_setup, test_overlap, world_teardown);
 	g_test_add("/racks/restart", World, NULL, world_setup, test_restart, world_teardown);
 	g_test_add("/racks/sites", World, NULL, world_setup, test_sites, world_teardown);
+	g_test_add("/racks/awake", World, NULL, world_setup, test_awake, world_teardown);
 	return g_test_run();
 }

@@ -745,7 +745,8 @@ test_pollution(
 	/* 2. it spreads to the columns around and fades */
 	before = craft_pollution_at(w->server, x, z);
 	BOT_WAIT(b, craft_pollution_at(w->server, x + 32, z) > 0.0 && craft_pollution_at(w->server, x, z + 32) > 0.0);
-	g_assert_cmpfloat(craft_pollution_at(w->server, x, z), <, before);
+	/* (it is worked out now and then: not always between those two lines) */
+	BOT_WAIT(b, craft_pollution_at(w->server, x, z) < before);
 
 	/* 3. the marks: thick enough is acid in rain, thicker is bad air */
 	command(w, "/weather rain");

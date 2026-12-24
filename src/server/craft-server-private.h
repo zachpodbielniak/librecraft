@@ -825,6 +825,7 @@ struct _CraftServer
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
+	struct _CraftInternet  *internet;       /* (owned) the game's own internet: craft-internet.c (0.84) */
 	struct _CraftCompute   *compute;        /* (owned) racks and sites: craft-datacenter.c (0.83) */
 	CraftQuests            *quests;         /* (owned) data/quests.yaml: contract templates (0.64) */
 	CraftGuide            *guide;         /* (owned) (nullable) the world mode's guide (0.71) */
@@ -2689,11 +2690,18 @@ gboolean     craft_weather_light             (CraftServer       *self,
                                               gint               z);
 CraftSession *craft_server_find_session      (CraftServer       *self,
                                               const gchar       *name);
+/* (0.84) craft-computer-net.c: every computer of every region; the regions rest */
+void         craft_computer_net_each         (CraftServer       *self,
+                                              void             (*fn) (CraftComputer *c, gpointer data),
+                                              gpointer           data);
+/* (0.84) craft-economy.c: the market as a few lines of text */
+gchar       *craft_economy_market_text       (CraftServer       *self);
 void         craft_weather_forecast          (CraftServer       *self,
                                               CraftSession      *s);
 
 G_END_DECLS
 
 #include "craft-rack.h"
+#include "craft-internet.h"
 
 #endif /* CRAFT_SERVER_PRIVATE_H */

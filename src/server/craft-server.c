@@ -1135,6 +1135,7 @@ open_world(
 			return FALSE;
 		craft_rack_set_table(racks);
 		craft_compute_init(self);
+		craft_internet_init(self);
 	}
 	self->processing = craft_processing_table_load(NULL, self->items, error);
 	if (self->processing == NULL)
@@ -1272,7 +1273,7 @@ open_world(
 		return FALSE;
 	/* (0.55) what is in containers not worn, and bodies */
 	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error) || !craft_party_load(self, error) ||
-	    !craft_compute_load(self, error))
+	    !craft_compute_load(self, error) || !craft_internet_load(self, error))
 		return FALSE;
 	/* (0.57) compounds cleared, and when */
 	craft_people_load_settlements(self, self->world_dir);
@@ -1372,6 +1373,7 @@ save_world(
 	craft_bodies_save(self);
 	craft_party_save(self);
 	craft_compute_save(self);
+	craft_internet_save(self);
 	if (self->world_dir != NULL)
 	{
 		craft_people_save(self, self->world_dir);
@@ -1873,6 +1875,7 @@ deliver_chunks(
 			craft_region_add_chunk_data(self, owner, r->block_data);
 			craft_fluids_chunk_arrived(self, owner, p.x, p.y, p.z);
 			craft_parts_chunk_arrived(self, owner, p.x, p.y, p.z);
+			craft_internet_chunk_arrived(self, r->chunk, p.x, p.y, p.z);
 		}
 		chunk_result_free(r);
 	}
@@ -3104,6 +3107,8 @@ run_command(
 		craft_jobs_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "compute") == 0)
 		craft_compute_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "net") == 0)
+		craft_internet_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "forecast") == 0 && from != NULL)
 		craft_weather_forecast(self, from);
 	else if (g_strcmp0(cmd, "rent") == 0)
@@ -4387,6 +4392,7 @@ global_phase_begin(
 	/* jobs, rents due and what is owed (0.78) */
 	craft_jobs_tick(self);
 	craft_compute_global_tick(self);
+	craft_internet_global_tick(self);
 	/* world modes (0.54): their signals, on this thread */
 	craft_server_mode_global_tick(self);
 	portal_tick(self);
@@ -5047,6 +5053,7 @@ craft_server_finalize(
 	craft_server_mode_free(self);
 	craft_rent_free(self);
 	craft_compute_free(self);
+	craft_internet_free(self);
 	craft_rack_set_table(NULL);
 	craft_jobs_free(self);
 	craft_economy_free(self);

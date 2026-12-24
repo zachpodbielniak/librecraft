@@ -25,5 +25,8 @@ The reference pages say what everything does. These guides walk you through play
 - [[file:zombie-survival.org][Your first night in zombie-survival]] (0.58): water, food and a weapon in the first hour, a barricaded building before dark, the first horde, infection, the survivors.
 - [[file:first-rack.org][Your first rack]] (0.83): making servers, slotting them in, power, and a first compute project.
 - [[file:keeping-it-cool.org][Keeping it cool]] (0.83): when a rack needs cooling, a closed room, chillers and towers, and what to do after a shutoff.
+- [[file:networking-from-zero.org][Networking from zero]] (0.84): two computers and a cable, names, ports, a switch, a router.
+- [[file:join-two-buildings.org][Join two buildings]] (0.84): gateways and fibre, a second line, finding what is broken.
+- [[file:peer-with-a-friend.org][Peer with a friend]] (0.84): sharing one port and no more, and a page for everyone.
 - [[file:first-mod.org][Your first mod]] (0.81): a recipe, a house drawn in lrgeditor and a command, tried without a restart.
 - [[file:city.org][Finding things in a city]] (0.56): how towns are laid out, which buildings hold food, medicine, guns and tools, and the roads, farms and railways between them.

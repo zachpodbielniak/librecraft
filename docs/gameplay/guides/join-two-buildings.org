@@ -1,0 +1,38 @@
+#+title: Join two buildings
+#+description: Gateways and fibre between two buildings, a second line for when the first is cut, and finding what is broken
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T16:00:00-0500
+#+updated: 2026-12-24T16:00:00-0500
+#+version: 0.84.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Join two buildings
+
+* The line
+:PROPERTIES:
+:CUSTOM_ID: line
+:END:
+1. In each building set a /gateway/ touching the network cable (or a rack), and give it electricity (200 W).
+2. Run /fibre line/ from one gateway to the other. It works through land nobody is near, over any distance, and is a hundred times as fast as cable.
+3. On a computer in one building: =netmap= shows the machines of both. =traceroute NAME= shows the way: your gateway, by fibre, the other gateway.
+
+[[file:../../images/m77-traceroute.png]]
+
+* A second line
+:PROPERTIES:
+:CUSTOM_ID: second
+:END:
+Lay another fibre between the buildings, some way off, with a gateway of its own at each end (or over a third building). Nothing to set: the quicker one is used, and when it is cut, the other. Try it: break a fibre block and =ping= on.
+
+* What is broken?
+:PROPERTIES:
+:CUSTOM_ID: broken
+:END:
+| It says | Look at |
+|---------+---------|
+| not on a network: no cable touches it | the last block of cable |
+| no route: no working line joins your networks | the gateways' electricity, a gap in the fibre |
+| the firewall at X Y Z refuses it | that gateway's rules |
+| it does not answer | the machine is off, or nobody is near it: a [[file:../../computers/datacenters.org::#controller][site controller]] keeps it awake |
+
+On the web portal, /Network/ draws it: red does not work.

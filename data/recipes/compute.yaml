@@ -36,3 +36,12 @@ recipes:
   - { type: shaped, pattern: ["AAA", "KKK", "APA"], key: { A: aluminium_ingot, K: copper_ingot, P: pipe }, result: heat_radiator }
   # chips are etched
   - { type: shaped, pattern: ["SGS", "EXE", "SCS"], key: { S: steel_ingot, G: glow_crystal, E: electric_motor, X: computer, C: chem_reactor }, result: chip_etcher }
+  # the network (0.84)
+  - { type: shaped, pattern: ["III", "NCN"], key: { I: iron_ingot, N: network_cable, C: circuit_board }, result: network_switch }
+  - { type: shaped, pattern: ["A A", "ICI", "NCN"], key: { A: antenna_mast, I: iron_ingot, N: network_cable, C: circuit_board }, result: network_router }
+  - { type: shaped, pattern: ["SRS", "CXC", "SRS"], key: { S: steel_ingot, R: network_router, C: circuit_board, X: computer }, result: network_gateway }
+  - { type: shaped, pattern: [" A ", "PCP", " N "], key: { A: antenna_mast, P: plastic, C: circuit_board, N: network_cable }, result: wireless_point }
+  - { type: shaped, pattern: ["PGP", "GGG", "PGP"], key: { P: plastic, G: glass }, result: fibre_line, count: 16 }
+  - { type: shaped, pattern: ["III", "NXN", "III"], key: { I: iron_ingot, N: network_cable, X: network_switch }, result: rack_switch }
+  - { type: shaped, pattern: ["III", "NXN", "III"], key: { I: iron_ingot, N: network_cable, X: network_gateway }, result: rack_router }
+  - { type: shaped, pattern: ["III", "CXC", "III"], key: { I: iron_ingot, C: circuit_board, X: network_router }, result: rack_firewall }

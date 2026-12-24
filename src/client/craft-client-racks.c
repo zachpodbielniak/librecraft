@@ -794,7 +794,7 @@ craft_client_racks_hint(
 	gear = craft_compute_table_get_gear(self->compute_table, slots[at].item);
 	key = rack_key(base[0], base[1], base[2]);
 	r = g_hash_table_lookup(self->racks->seen, &key);
-	if (gear->kind > CRAFT_RACK_KIND_STORAGE)
+	if (!craft_compute_gear_runs(gear))
 		return g_strdup(gear->label);
 	return g_strdup_printf("%s: %s", gear->label, doing[MIN(r->state[at], 3u)]);
 }
@@ -959,7 +959,7 @@ craft_client_racks_window_picture(
 				DrawRectangleRec(to, (Color){ 255, 255, 255, 40 });
 		}
 		/* its knob */
-		if (g->kind <= CRAFT_RACK_KIND_STORAGE)
+		if (craft_compute_gear_runs(g))
 		{
 			gint k = MIN(unit_h * (gint)g->units, 12 * scale);
 			Rectangle knob = { (gfloat)(x + w + 8 * scale), to.y + (to.height - k) / 2, (gfloat)(14 * scale), (gfloat)k };

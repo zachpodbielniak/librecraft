@@ -1,0 +1,66 @@
+#+title: Networking from zero
+#+description: What an address, a switch, a router and a gateway are, learned by plugging two computers together
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T16:00:00-0500
+#+updated: 2026-12-24T16:00:00-0500
+#+version: 0.84.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Networking from zero
+
+No knowledge needed. You need two computers with electricity, and network cable.
+
+* Two computers
+:PROPERTIES:
+:CUSTOM_ID: two
+:END:
+1. Put two computers a few blocks apart and lay network cable from one to the other.
+2. Use the first and type =ip=. It says its /name/ (=computer=) and its /address/ (=10.1.0.10=). An address is a house number for machines; you got one for free.
+3. On the second type =ping computer=. "Answer from computer: 2 ms": they can talk.
+
+Those two and the cable are a /network/.
+
+* Give them names
+:PROPERTIES:
+:CUSTOM_ID: names
+:END:
+On the first: =ip name pantry=. Now =ping pantry= works from the other. Nobody remembers numbers; names stand for them.
+
+* Put something on it
+:PROPERTIES:
+:CUSTOM_ID: serve
+:END:
+1. On =pantry=: =mkdir www=, then =write www/index.txt=, a line or two, and =.= to end.
+2. =serve 80 www=. A /port/, here 80, is a door with a number: a machine can have many, each for one thing.
+3. On the other: =browse pantry=. There is your page.
+4. Leave it running and type =remote pantry= on the other: you see its screen from there. Ctrl+T leaves.
+
+* More machines: a switch
+:PROPERTIES:
+:CUSTOM_ID: switch
+:END:
+Cable from machine to machine works. A /switch/ is tidier, and makes the whole network ten times as fast. Racks standing side by side need no cable between them at all.
+
+* Without cable
+:PROPERTIES:
+:CUSTOM_ID: wireless
+:END:
+A /wireless point/ on the cable, best under the ceiling, and your pocket computer is on the network within 48 blocks. =remote pantry= from the sofa.
+
+* Another network: a router
+:PROPERTIES:
+:CUSTOM_ID: router
+:END:
+Now build a second network that does not touch the first, and try to =ping= across: /no route/. Set a /router/ between them, touching a cable of each, and give it electricity. It works at once.
+
+Why not one long cable? Because a router can say no. Use it and press /Only web/: now only port 80 passes.
+
+[[file:../../images/m77-gear.png]]
+
+* Next
+:PROPERTIES:
+:CUSTOM_ID: next
+:END:
+- [[file:join-two-buildings.org][Join two buildings]] with fibre.
+- [[file:peer-with-a-friend.org][Peer with a friend]].
+- Everything in one place: [[file:../../computers/internet.org][The internet in the game]].

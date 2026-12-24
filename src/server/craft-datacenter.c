@@ -45,6 +45,8 @@ typedef struct
 	gchar    *owner;                 /* (owned) lower case */
 	gchar    *name;                  /* (owned) (nullable) */
 	gboolean  running;
+	gboolean  free;                  /* an operator's: not counted */
+	guint     number;                /* in the order they were placed */
 	gint64    heard;
 } SiteRow;
 
@@ -65,6 +67,7 @@ struct _CraftCompute
 	GHashTable        *sites;        /* block key → SiteRow (owned) */
 	GHashTable        *owners;       /* lower case name → OwnerRow (owned) */
 	guint32            next_serial;
+	guint              next_site;
 	GPtrArray         *finished;     /* (element-type utf8) (owned) lines to announce, "owner\nline" */
 };
 
@@ -300,6 +303,54 @@ craft_compute_forget(
 	g_mutex_unlock(&c->lock);
 }
 
+/* the row of the controller at @key, made when there is none; under the lock */
+static SiteRow *
+site_row(
+	CraftCompute *c,
+	gint64        key
+){
+	SiteRow *s = g_hash_table_lookup(c->sites, &key);
+
+	if (s == NULL)
+	{
+		s = g_new0(SiteRow, 1);
+		s->owner = g_strdup("");
+		s->number = c->next_site++;
+		g_hash_table_insert(c->sites, g_memdup2(&key, sizeof(key)), s);
+	}
+	return s;
+}
+
+/**
+ * craft_compute_site_placed: (skip)
+ * @self: the server
+ * @key: the block of a site controller just placed
+ * @owner: who placed it
+ * @unlimited: they are an operator: it does not count
+ *
+ * Fix: CWE-799 - counted as it is placed, so that several placed in one
+ * tick are not all let by.
+ */
+void
+craft_compute_site_placed(
+	CraftServer *self,
+	gint64       key,
+	const gchar *owner,
+	gboolean     unlimited
+){
+	CraftCompute *c = self->compute;
+	SiteRow *s;
+
+	if (c == NULL)
+		return;
+	g_mutex_lock(&c->lock);
+	s = site_row(c, key);
+	g_free(s->owner);
+	s->owner = g_utf8_strdown(owner, -1);
+	s->free = unlimited;
+	g_mutex_unlock(&c->lock);
+}
+
 /**
  * craft_compute_controller: (skip)
  * @self: the server
@@ -324,12 +375,7 @@ craft_compute_controller(
 	if (c == NULL)
 		return;
 	g_mutex_lock(&c->lock);
-	s = g_hash_table_lookup(c->sites, &key);
-	if (s == NULL)
-	{
-		s = g_new0(SiteRow, 1);
-		g_hash_table_insert(c->sites, g_memdup2(&key, sizeof(key)), s);
-	}
+	s = site_row(c, key);
 	g_free(s->owner);
 	g_free(s->name);
 	s->owner = g_utf8_strdown(owner != NULL ? owner : "", -1);
@@ -362,10 +408,33 @@ craft_compute_owner_sites(
 	g_mutex_lock(&c->lock);
 	g_hash_table_iter_init(&iter, c->sites);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
-		if (g_strcmp0(((SiteRow *)v)->owner, who) == 0)
+		if (g_strcmp0(((SiteRow *)v)->owner, who) == 0 && !((SiteRow *)v)->free)
 			n++;
 	g_mutex_unlock(&c->lock);
 	return n;
+}
+
+typedef struct
+{
+	const SiteRow *site;
+	gint64         key;
+} SiteAt;
+
+/* by owner, and in the order they placed them */
+static gint
+by_owner(
+	gconstpointer a,
+	gconstpointer b
+){
+	const SiteAt *x = a;
+	const SiteAt *y = b;
+	gint c = g_strcmp0(x->site->owner, y->site->owner);
+
+	if (c != 0)
+		return c;
+	if (x->site->number != y->site->number)
+		return (x->site->number < y->site->number) ? -1 : 1;
+	return (x->key < y->key) ? -1 : x->key > y->key;
 }
 
 /**
@@ -384,21 +453,41 @@ craft_compute_sites_wanted(
 ){
 	CraftCompute *c = self->compute;
 	g_autoptr(GArray) at = NULL;
+	g_autoptr(GArray) sites = NULL;
 	g_autoptr(GArray) gone = NULL;
 	GHashTableIter iter;
 	gpointer k;
 	gpointer v;
+	gint64 limit;
+	gint64 before = 0;
 	guint i;
 
 	if (c == NULL)
 		return;
+	limit = craft_config_get_int(self->config, "server.compute.sites_per_player");
 	at = g_array_new(FALSE, FALSE, sizeof(gint64));
 	gone = g_array_new(FALSE, FALSE, sizeof(gint64));
 	g_mutex_lock(&c->lock);
+	/* their first so many: a limit that was lowered, or got around, holds */
+	sites = g_array_sized_new(FALSE, FALSE, sizeof(SiteAt), g_hash_table_size(c->sites));
 	g_hash_table_iter_init(&iter, c->sites);
 	while (g_hash_table_iter_next(&iter, &k, &v))
-		if (((SiteRow *)v)->running)
-			g_array_append_val(at, *(gint64 *)k);
+	{
+		SiteAt a = { v, *(gint64 *)k };
+
+		g_array_append_val(sites, a);
+	}
+	g_array_sort(sites, by_owner);
+	for (i = 0; i < sites->len; i++)
+	{
+		const SiteAt *a = &g_array_index(sites, SiteAt, i);
+
+		if (i == 0 || g_strcmp0(g_array_index(sites, SiteAt, i - 1).site->owner, a->site->owner) != 0)
+			before = 0;
+		if (a->site->running && *a->site->owner != '\0' && (a->site->free || before < limit))
+			g_array_append_val(at, a->key);
+		before += !a->site->free;
+	}
 	g_mutex_unlock(&c->lock);
 	if (at->len == 0)
 		return;
@@ -782,6 +871,7 @@ craft_compute_save(
 	g_autoptr(GString) out = NULL;
 	g_autoptr(GError) error = NULL;
 	GHashTableIter iter;
+	gpointer k;
 	gpointer v;
 	guint i;
 
@@ -790,7 +880,24 @@ craft_compute_save(
 	path = g_build_filename(self->world_dir, COMPUTE_YAML, NULL);
 	out = g_string_new("# Compute (0.83): serial numbers given to servers, and what players' racks\n# work on and have finished; written by the server.\n");
 	g_mutex_lock(&c->lock);
-	g_string_append_printf(out, "next_serial: %u\nowners:\n", c->next_serial);
+	/* sites: a datacenter wakes with the server, though nobody is near */
+	g_string_append_printf(out, "next_serial: %u\nsites:\n", c->next_serial);
+	g_hash_table_iter_init(&iter, c->sites);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		const SiteRow *s = v;
+		g_autofree gchar *name = craft_net_yaml_quote(s->owner);
+		gint x;
+		gint y;
+		gint z;
+
+		craft_block_key_to_pos(*(gint64 *)k, &x, &y, &z);
+		g_string_append_printf(out, "  - { at: [%d, %d, %d], owner: %s, running: %s, free: %s, number: %u }\n", x, y, z, name,
+		                       s->running ? "true" : "false", s->free ? "true" : "false", s->number);
+	}
+	if (g_hash_table_size(c->sites) == 0)
+		g_string_append(out, "  []\n");
+	g_string_append(out, "owners:\n");
 	g_hash_table_iter_init(&iter, c->owners);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
@@ -850,6 +957,25 @@ craft_compute_load(
 		return TRUE;
 	if (yaml_mapping_has_member(top, "next_serial"))
 		c->next_serial = (guint32)CLAMP(yaml_mapping_get_int_member(top, "next_serial"), 1, CRAFT_SERVER_MAX_SERIAL);
+	list = yaml_mapping_get_sequence_member(top, "sites");
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < 10000; i++)
+	{
+		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+		YamlSequence *at = (m != NULL) ? yaml_mapping_get_sequence_member(m, "at") : NULL;
+		const gchar *owner = (m != NULL && yaml_mapping_has_member(m, "owner")) ? yaml_mapping_get_string_member(m, "owner") : NULL;
+		SiteRow *s;
+
+		if (at == NULL || yaml_sequence_get_length(at) != 3 || owner == NULL || (*owner != '\0' && !craft_claim_name_is_valid(owner)))
+			continue;
+		s = site_row(c, craft_block_key((gint)yaml_sequence_get_int_element(at, 0), (gint)yaml_sequence_get_int_element(at, 1),
+		                                (gint)yaml_sequence_get_int_element(at, 2)));
+		g_free(s->owner);
+		s->owner = g_utf8_strdown(owner, -1);
+		s->running = yaml_mapping_has_member(m, "running") && yaml_mapping_get_boolean_member(m, "running");
+		s->free = yaml_mapping_has_member(m, "free") && yaml_mapping_get_boolean_member(m, "free");
+		s->number = (guint)CLAMP(yaml_mapping_get_int_member(m, "number"), 0, 1000000000);
+		c->next_site = MAX(c->next_site, s->number + 1);
+	}
 	list = yaml_mapping_get_sequence_member(top, "owners");
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
 	{

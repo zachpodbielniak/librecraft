@@ -103,6 +103,9 @@ nodes:
   # 0.83: servers one can make from boards, then from chips of one's own
   - { id: server_rooms, name: "Server rooms", era: robotics, requires: [computing], samples: { circuit_board: 8, copper_ingot: 8 }, seconds: 150,
       unlocks: [workstation, rack_wall, rack_half, rack_full, rack_open, rack_blank, rack_power_strip, server_cpu_1, server_gpu_1, server_storage_1, room_cooler] }
+  # 0.84
+  - { id: networking, name: "Networking", era: robotics, requires: [computing], samples: { network_cable: 16, circuit_board: 4 }, seconds: 150,
+      unlocks: [network_switch, network_router, network_gateway, wireless_point, fibre_line, rack_switch, rack_router, rack_firewall] }
   - { id: chipmaking, name: "Chipmaking", era: robotics, requires: [server_rooms, industry], samples: { silicon: 4, gold_ingot: 2 }, seconds: 240,
       unlocks: [chip_etcher, microchip, server_cpu_2, server_gpu_2, server_storage_2, rack_battery] }
   - { id: datacenters, name: "Datacenters", era: robotics, requires: [chipmaking], samples: { microchip: 8, network_cable: 16 }, seconds: 300,

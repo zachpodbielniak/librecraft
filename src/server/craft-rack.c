@@ -239,13 +239,6 @@ slots_of(
 		out[i] = *craft_inventory_get(inv, i);
 }
 
-static gboolean
-is_server(
-	const CraftGearSpec *g
-){
-	return g != NULL && (g->kind == CRAFT_RACK_KIND_CPU || g->kind == CRAFT_RACK_KIND_GPU || g->kind == CRAFT_RACK_KIND_STORAGE);
-}
-
 /* what may be drawn, what the batteries give and hold, by the gear in it */
 static void
 limits(
@@ -308,14 +301,14 @@ choose(
 			gdouble load;
 			gdouble watts;
 
-			if (!is_server(g))
+			if (!craft_compute_gear_runs(g))
 				continue;
 			craft_server_settings_unpack(slots[i].data, &set);
 			if ((gint)set.priority != priority || set.off)
 				continue;
 			/* 0, 1, 2, 3: full power down to a quarter */
 			cap = 1.0 - 0.25 * set.limit;
-			load = (g->kind == CRAFT_RACK_KIND_STORAGE) ? 0.5
+			load = (g->kind != CRAFT_RACK_KIND_CPU && g->kind != CRAFT_RACK_KIND_GPU) ? 0.5
 			       : MIN((g->kind == CRAFT_RACK_KIND_GPU) ? self->loads.gpu[set.job] : self->loads.cpu[set.job], cap);
 			watts = g->watts * (IDLE_DRAW + (1.0 - IDLE_DRAW) * load) * thrift;
 			if (sum + watts > max_watts)
@@ -385,7 +378,7 @@ number_servers(
 		CraftItemStack st = *craft_inventory_get(inv, i);
 		CraftServerSettings set;
 
-		if (st.count == 0 || !is_server(craft_compute_table_get_gear(default_table, st.item)))
+		if (st.count == 0 || !craft_compute_gear_runs(craft_compute_table_get_gear(default_table, st.item)))
 			continue;
 		craft_server_settings_unpack(st.data, &set);
 		if (set.serial != 0)
@@ -462,6 +455,7 @@ settle(
 	const gchar *owner = craft_block_entity_get_owner(entity);
 	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
 	CraftRackReport report;
+	CraftNetHostReport net;
 	gdouble got = self->energy / MAX(self->ticks, 1u);
 	gdouble asked = self->wanted;
 	gdouble max_watts;
@@ -563,6 +557,7 @@ settle(
 		self->burning = 0;
 
 	/* 4. what it did, and what to do next */
+	memset(&net, 0, sizeof(net));
 	memset(&report, 0, sizeof(report));
 	report.key = craft_block_key(x, y, z);
 	report.owner = owner;
@@ -576,8 +571,19 @@ settle(
 		CraftServerSettings set;
 		gdouble cap;
 
-		if (!is_server(g))
+		if (!craft_compute_gear_runs(g))
 			continue;
+		/* what is on the way, not what computes */
+		if (g->kind > CRAFT_RACK_KIND_STORAGE)
+		{
+			gboolean runs = live && self->now[i].state != CRAFT_SERVER_STATE_OFF && self->now[i].state != CRAFT_SERVER_STATE_TROUBLE;
+
+			net.router = net.router || g->kind == CRAFT_RACK_KIND_ROUTER;
+			net.powered = net.powered || (g->kind == CRAFT_RACK_KIND_ROUTER && runs);
+			net.fast = net.fast || (g->kind == CRAFT_RACK_KIND_SWITCH && runs);
+			net.firewall += (g->kind == CRAFT_RACK_KIND_FIREWALL && runs) ? MAX(g->level, 1u) : 0u;
+			continue;
+		}
 		report.servers++;
 		if (!live || self->now[i].state == CRAFT_SERVER_STATE_OFF || self->now[i].state == CRAFT_SERVER_STATE_TROUBLE)
 			continue;
@@ -606,6 +612,14 @@ settle(
 		}
 	}
 	craft_compute_report(server, &report, &self->loads);
+	net.kind = CRAFT_NET_HOST_RACK;
+	net.id = (guint64)report.key;
+	net.at[0] = x;
+	net.at[1] = y;
+	net.at[2] = z;
+	net.owner = owner;
+	net.name = (self->name != NULL) ? self->name : (self->spec->units > 0) ? "rack" : "workstation";
+	craft_internet_host(server, &net);
 	self->energy = 0.0;
 	self->ticks = 0;
 }
@@ -699,7 +713,7 @@ craft_rack_describe(
 		const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
 		CraftServerSettings set;
 
-		if (!is_server(g))
+		if (!craft_compute_gear_runs(g))
 			continue;
 		craft_server_settings_unpack(slots[i].data, &set);
 		g_variant_builder_add(&b, "(yyuyyybdd)", (guint8)i, self->now[i].state, set.serial, (guint8)set.job, (guint8)set.priority,
@@ -723,7 +737,7 @@ set_server(
 	if (inv == NULL || unit >= self->spec->units)
 		return FALSE;
 	st = *craft_inventory_get(inv, unit);
-	if (st.count == 0 || !is_server(craft_compute_table_get_gear(default_table, st.item)))
+	if (st.count == 0 || !craft_compute_gear_runs(craft_compute_table_get_gear(default_table, st.item)))
 		return FALSE;
 	craft_server_settings_unpack(st.data, &set);
 	if (g_strcmp0(what, "power") == 0)
@@ -872,7 +886,7 @@ craft_rack_call(
 			const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
 			CraftServerSettings set;
 
-			if (!is_server(g))
+			if (!craft_compute_gear_runs(g))
 				continue;
 			craft_server_settings_unpack(slots[i].data, &set);
 			g_variant_builder_open(&b, G_VARIANT_TYPE("a{sv}"));
@@ -1419,6 +1433,8 @@ craft_cooler_init(
 	CraftCooler *self
 ){
 	self->closed = TRUE;
+	/* coolers loaded together do not all look at their rooms in one tick */
+	self->age = g_random_int_range(0, 20) * 7;
 }
 
 /* what a cooler can move this second, by its electricity and water; settles its meters */
@@ -1711,6 +1727,19 @@ craft_site_controller_tick(
 		craft_block_entity_get_position(entity, &x, &y, &z);
 		self->running = on;
 		craft_compute_controller(ctx->server, craft_block_key(x, y, z), craft_block_entity_get_owner(entity), self->name, on);
+		{
+			CraftNetHostReport net;
+
+			memset(&net, 0, sizeof(net));
+			net.kind = CRAFT_NET_HOST_CONTROLLER;
+			net.id = (guint64)craft_block_key(x, y, z);
+			net.at[0] = x;
+			net.at[1] = y;
+			net.at[2] = z;
+			net.owner = craft_block_entity_get_owner(entity);
+			net.name = (self->name != NULL) ? self->name : "site";
+			craft_internet_host(ctx->server, &net);
+		}
 		if (self->age % 20 == 1)
 		{
 			guint i;
@@ -1775,7 +1804,6 @@ craft_site_controller_call(
 	CraftServer *server = craft_server_get_default();
 	const gchar *owner = craft_block_entity_get_owner(entity);
 
-	(void)computer;
 	*handled = TRUE;
 	if (server == NULL)
 		return NULL;
@@ -1800,7 +1828,14 @@ craft_site_controller_call(
 	{
 		g_autofree gchar *id = arg_text(args, 0);
 		const gchar *why = NULL;
+		const gchar *asks = CRAFT_IS_BLOCK_ENTITY(computer) ? craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(computer)) : NULL;
 
+		/* Fix: CWE-862 - a stranger's computer beside it does not choose */
+		if (owner == NULL || asks == NULL || g_ascii_strcasecmp(owner, asks) != 0)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_DENIED, "only a computer of its owner's may start a project");
+			return NULL;
+		}
 		if (!craft_compute_start_project(server, owner, id, &why))
 		{
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s", why != NULL ? why : "no such project");

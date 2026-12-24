@@ -770,7 +770,10 @@ nav_html(
 		g_string_append_printf(nav, "<a href=\"/jobs\"%s>Jobs and rent</a>", g_strcmp0(here, "jobs") == 0 ? " class=\"here\"" : "");
 	}
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->name != NULL && (v->session != NULL || v->role >= CRAFT_PORTAL_ROLE_ADMIN))
+	{
 		g_string_append_printf(nav, "<a href=\"/wallet\"%s>Wallet</a>", g_strcmp0(here, "wallet") == 0 ? " class=\"here\"" : "");
+		g_string_append_printf(nav, "<a href=\"/network\"%s>Network</a>", g_strcmp0(here, "network") == 0 ? " class=\"here\"" : "");
+	}
 	if (v->role >= CRAFT_PORTAL_ROLE_PLAYER && v->session != NULL)
 		g_string_append_printf(nav, "<a href=\"/claims\"%s>Claims</a>", g_strcmp0(here, "claims") == 0 ? " class=\"here\"" : "");
 	if (v->role >= CRAFT_PORTAL_ROLE_ADMIN)
@@ -3155,6 +3158,28 @@ route_jobs(
 	return page(self, &v, "jobs", "Jobs and rent", body);
 }
 
+/* one's own machines, routers and gateways (0.84); an admin sees everyone's */
+static HtmxResponse *
+route_network(
+	HtmxRequest *request,
+	GHashTable  *params,
+	gpointer     user_data
+){
+	CraftPortal *self = user_data;
+	g_auto(Visitor) v = VISITOR_INIT;
+	g_autofree gchar *mine = NULL;
+	g_autofree gchar *body = NULL;
+
+	(void)params;
+	visitor_get(self, request, &v);
+	/* as the wallet: a name in a cookie is no proof of who one is */
+	if (v.role < CRAFT_PORTAL_ROLE_PLAYER || v.name == NULL || (v.session == NULL && v.role < CRAFT_PORTAL_ROLE_ADMIN))
+		return respond_denied(self, request, &v);
+	mine = craft_internet_html(self->server, v.name, v.role >= CRAFT_PORTAL_ROLE_ADMIN);
+	body = g_strdup_printf("<section class=\"card\"><h1>Network</h1>\n%s</section>", mine);
+	return page(self, &v, "network", "Network", body);
+}
+
 static HtmxResponse *
 route_wallet(
 	HtmxRequest *request,
@@ -3944,6 +3969,7 @@ craft_portal_new(
 	htmx_router_get(router, "/market", route_market, self);
 	htmx_router_get(router, "/jobs", route_jobs, self);
 	htmx_router_get(router, "/wallet", route_wallet, self);
+	htmx_router_get(router, "/network", route_network, self);
 	/* land claims (0.43) */
 	htmx_router_get(router, "/claims", route_claims, self);
 	htmx_router_post(router, "/claims/act", route_claims_act, self);

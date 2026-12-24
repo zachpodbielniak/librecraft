@@ -357,6 +357,54 @@ function websocket.open(url)
   return s
 end
 
+-- ── the game's own net ─────────────────────────────────────────────────
+-- Machines have a name and an address (docs/computers/net-api.org).  Every
+-- function returns nil and a reason when it cannot.
+for _, op in ipairs({ "info", "hosts", "lookup", "listen", "unlisten", "send", "ping", "trace",
+                      "name", "address", "vlan", "share", "unshare", "routers" }) do
+  net[op] = function(...) return net.call(op, ...) end
+end
+
+-- net.receive([port [, timeout]]): the next message; text, who from, their port, the port
+function net.receive(port, timeout)
+  local timer = timeout and os.startTimer(timeout)
+  while true do
+    local e, from, to, text, back = os.pullEvent()
+    if e == "net_message" and (port == nil or to == port) then return text, from, back, to end
+    if e == "timer" and from == timer then return nil, "no answer" end
+  end
+end
+
+-- net.request(host, port, text [, timeout]): sends, and waits for the answer (5 seconds)
+local next_port = 49152
+function net.request(host, port, text, timeout)
+  next_port = next_port < 65000 and next_port + 1 or 49152
+  local mine = next_port
+  local ok, err = net.listen(mine)
+  if not ok then return nil, err end
+  ok, err = net.send(host, port, text, mine)
+  if not ok then net.unlisten(mine); return nil, err end
+  local answer, from = net.receive(mine, timeout or 5)
+  net.unlisten(mine)
+  return answer, from
+end
+
+-- net.remote(what, host, ...): "screen", "list" [, dir], "get", file, "put", file, text,
+-- "key"/"char"/"paste", text: on another computer of yours, or shared with you
+function net.remote(what, host, ...)
+  local id, err = net.call("remote", what, host, ...)
+  if not id then return nil, err end
+  local timer = os.startTimer(30)
+  while true do
+    local e, a, ok, text = os.pullEvent()
+    if e == "net_reply" and a == id then
+      if ok then return text end
+      return nil, text
+    end
+    if e == "timer" and a == timer then return nil, "no answer" end
+  end
+end
+
 -- modem.receive(channel [, timeout]): the next message on a channel
 function modem.receive(channel, timeout)
   local timer = timeout and os.startTimer(timeout)

@@ -28,7 +28,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 87
+  tiles-y: 88
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -3666,3 +3666,50 @@ blocks:
     facing-shift: 8
     boxes:
       - [1, 0, 3, 15, 13, 16]
+  # ── the game's own internet (0.84; docs/computers/internet.org) ─────────
+  - name: network_switch
+    tiles: {front: 693, side: 694, back: 694, top: 694, bottom: 694}
+    color: "#3a4048"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    connects: [6]
+    boxes:
+      - [1, 0, 3, 15, 5, 14]
+  - name: network_router
+    tiles: {front: 695, side: 694, back: 694, top: 694, bottom: 694}
+    color: "#2f4a6c"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [1, 0, 3, 15, 6, 14]
+      - [3, 6, 12, 4, 15, 13]
+      - [12, 6, 12, 13, 15, 13]
+  - name: network_gateway
+    tiles: {front: 696, side: 697, back: 697, top: 697, bottom: 697}
+    color: "#4c5a3c"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6, 8]
+    boxes:
+      - [2, 0, 4, 14, 14, 14]
+      - [4, 14, 8, 5, 16, 9]
+      - [11, 14, 8, 12, 16, 9]
+  - name: wireless_point
+    tiles: {front: 698, side: 698, back: 698, top: 698, bottom: 698}
+    color: "#e6e8ec"
+    metallic: 0.3
+    connects: [6]
+    boxes:
+      - [4, 0, 4, 12, 2, 12]
+      - [6, 2, 6, 10, 3, 10]
+  - name: fibre_line
+    tile: 699
+    color: "#e0a030"
+    connects: [8]
+    reaches: true
+    boxes:
+      - [6, 6, 6, 10, 10, 10]

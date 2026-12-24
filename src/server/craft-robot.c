@@ -860,6 +860,8 @@ craft_robot_tick(
 	if (craft_computer_is_on(p->computer) && !p->stopped)
 	{
 		p->battery = MAX(0.0, p->battery - p->spec->idle_w * ctx->dt / 3600.0);
+		if (g_strcmp0(craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(p->computer)), p->owner) != 0)
+			craft_block_entity_set_owner(CRAFT_BLOCK_ENTITY(p->computer), p->owner);
 		craft_computer_tick_hosted(p->computer, ctx);
 	}
 
@@ -1907,6 +1909,7 @@ craft_robot_call(
 		 * counted per player), nothing past the global networks' cap, and
 		 * nothing that carries a charge in its item (a work light) */
 		if (g_strcmp0(lrg_voxel_block_registry_get_name(server->registry, def->block), "chunk_loader") == 0 ||
+		    g_strcmp0(lrg_voxel_block_registry_get_name(server->registry, def->block), "site_controller") == 0 ||
 		    !craft_net_has_room(server, lrg_voxel_block_registry_get_name(server->registry, def->block)) ||
 		    (def->durability > 0 && def->kind != CRAFT_ITEM_KIND_TOOL))
 		{
@@ -1940,6 +1943,13 @@ craft_robot_call(
 		e.new_id = def->block;
 		g_array_append_val(edits, e);
 		craft_region_apply_edits(server, ctx->region, edits, 0.0);
+		/* what a robot sets down is its owner's (0.84) */
+		{
+			CraftBlockEntity *be = craft_region_ensure_block_entity(server, ctx->region, at[0], at[1], at[2]);
+
+			if (be != NULL && PRIV(self)->owner != NULL)
+				craft_block_entity_set_owner(be, PRIV(self)->owner);
+		}
 		/* a computer placed from an item with its id gets its files back */
 		if (st->data != 0)
 		{

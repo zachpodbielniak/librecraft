@@ -533,6 +533,7 @@ craft_region_block_changed(
 
 	/* a pipeline, line or one of their devices joins or leaves the global graph */
 	craft_net_block_changed(self, x, y, z, old_id, new_id);
+	craft_internet_block_changed(self, x, y, z, old_id, new_id);
 
 	/* a portal's frame or portal broken: the portal goes */
 	craft_portals_block_changed(self, region, x, y, z, old_id, new_id);

@@ -51,6 +51,11 @@ gear:
   - { item: rack_power_strip, label: "Power strip", kind: power, units: 1, watts: 30000 }
   - { item: rack_battery, label: "Rack battery", kind: battery, units: 3, watts: 20000, battery: 1000 }
   - { item: rack_blank, label: "Blank panel", kind: blank, units: 1 }
+  # the network (0.84): a switch makes it ten times as fast, a router joins
+  # networks and buildings as a gateway does, a firewall keeps intruders out
+  - { item: rack_switch, label: "Rack switch", kind: switch, level: 0, units: 1, watts: 60 }
+  - { item: rack_router, label: "Rack router", kind: router, level: 0, units: 1, watts: 120 }
+  - { item: rack_firewall, label: "Rack firewall", kind: firewall, level: 1, units: 1, watts: 150 }
 
 # coolers: machines that move heat.
 #   watts    heat it takes away at full work (rejects: heat it lets out)

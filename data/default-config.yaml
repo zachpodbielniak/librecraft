@@ -908,6 +908,17 @@ server:
     # Range 0 to 64. Default: 2.
     sites_per_player: 2
 
+  # The game's own internet (docs/computers/internet.org). All of it is simulated: nothing here opens a connection outside the game.
+  network:
+
+    # Coins a gateway on the public in-game net costs its owner each game day, from their account; 0 makes it free.
+    # Range 0 to 100000. Default: 5.
+    public_price: 5
+
+    # A gateway may join the public in-game net anywhere, not only near a town (worlds without towns need this).
+    # true or false. Default: false.
+    public_anywhere: false
+
   # Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more.
   computers:
 

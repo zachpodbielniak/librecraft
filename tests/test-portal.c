@@ -2095,6 +2095,16 @@ test_economy_portal(void)
 		g_assert_nonnull(strstr(page, "Nothing is to rent."));
 	}
 	{
+		CraftNetHostReport net = { CRAFT_NET_HOST_RACK, 77, { 1, 2, 3 }, FALSE, "Boss", "Attic", 0, FALSE, FALSE, FALSE, FALSE, 0 };
+		g_autofree gchar *page = NULL;
+
+		craft_internet_host(server, &net);
+		page = get(&b, "/network", &status, NULL);
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "attic of Boss"));
+		g_assert_nonnull(strstr(page, "not connected"));
+	}
+	{
 		g_autofree gchar *page = get(&b, "/wallet", &status, NULL);
 
 		g_assert_cmpuint(status, ==, 200);

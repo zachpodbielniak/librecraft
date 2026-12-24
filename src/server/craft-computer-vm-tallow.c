@@ -103,6 +103,8 @@ static const gchar craft_module[] =
 	"/* modems and the network (http and websocket when the server grants them) */\n"
 	"extern fn modem_open(channel: i64, open: bool) -> bool = \"craft_modem_open\";\n"
 	"extern fn modem_transmit(channel: i64, reply: i64, message: str) -> bool = \"craft_modem_transmit\";\n"
+	"/* the game's own net: net(\"send\", \"gpu3\", \"80\", \"hello\"); see docs/computers/net-api.org */\n"
+	"extern fn net(op: str, a: str, b: str, c: str) -> own str ! GError = \"craft_net\";\n"
 	"extern fn http_request(url: str) -> i64 ! GError = \"craft_http_request\";\n"
 	"extern fn websocket_connect(url: str) -> i64 ! GError = \"craft_websocket_connect\";\n"
 	"extern fn websocket_send(socket: i64, text: str) -> bool ! GError = \"craft_websocket_send\";\n"
@@ -729,6 +731,37 @@ h_modem_transmit(
 	return TRUE;
 }
 
+/* net(op, a, b, c): "" for arguments left out; a text answer as it is, others as GVariant text */
+static gboolean
+h_net(
+	TallowSuet *suet, const GValue *args, guint n_args, GValue *result, gpointer data, GError **error
+){
+	g_autoptr(GVariant) list = NULL;
+	g_autoptr(GVariant) out = NULL;
+	GVariantBuilder b;
+	GError *local = NULL;
+	guint i;
+	guint last = 0;
+
+	(void)suet;
+	for (i = 1; i < 4; i++)
+		if (*arg_str(args, n_args, i) != '\0')
+			last = i;
+	g_variant_builder_init(&b, G_VARIANT_TYPE("av"));
+	for (i = 1; i <= last; i++)
+		g_variant_builder_add(&b, "v", g_variant_new_string(arg_str(args, n_args, i)));
+	list = g_variant_ref_sink(g_variant_builder_end(&b));
+	out = craft_computer_net_call(HOST(data), arg_str(args, n_args, 0), list, &local);
+	if (local != NULL)
+	{
+		g_propagate_error(error, local);
+		return FALSE;
+	}
+	set_string_take(result, out == NULL ? g_strdup("") : g_variant_is_of_type(out, G_VARIANT_TYPE_STRING) ? g_variant_dup_string(out, NULL)
+	                                                                                                      : g_variant_print(out, FALSE));
+	return TRUE;
+}
+
 static gboolean
 h_http_request(
 	TallowSuet *suet, const GValue *args, guint n_args, GValue *result, gpointer data, GError **error
@@ -878,6 +911,7 @@ static const Binding bindings[] = {
 	{ "craft_shutdown", h_shutdown },
 	{ "craft_modem_open", h_modem_open },
 	{ "craft_modem_transmit", h_modem_transmit },
+	{ "craft_net", h_net },
 	{ "craft_http_request", h_http_request },
 	{ "craft_websocket_connect", h_websocket_connect },
 	{ "craft_websocket_send", h_websocket_send },

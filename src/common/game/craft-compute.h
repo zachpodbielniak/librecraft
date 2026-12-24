@@ -38,6 +38,9 @@ G_BEGIN_DECLS
  * @CRAFT_RACK_KIND_POWER: a power strip: the rack may draw more
  * @CRAFT_RACK_KIND_BATTERY: carries the rack through a short outage
  * @CRAFT_RACK_KIND_BLANK: a panel over a gap, so the rack cools better
+ * @CRAFT_RACK_KIND_SWITCH: makes its network ten times as fast
+ * @CRAFT_RACK_KIND_ROUTER: a gateway in a rack
+ * @CRAFT_RACK_KIND_FIREWALL: keeps intruders out (0.89)
  *
  * What a piece of rack gear is.
  */
@@ -48,7 +51,10 @@ typedef enum
 	CRAFT_RACK_KIND_STORAGE,
 	CRAFT_RACK_KIND_POWER,
 	CRAFT_RACK_KIND_BATTERY,
-	CRAFT_RACK_KIND_BLANK
+	CRAFT_RACK_KIND_BLANK,
+	CRAFT_RACK_KIND_SWITCH,
+	CRAFT_RACK_KIND_ROUTER,
+	CRAFT_RACK_KIND_FIREWALL
 } CraftRackKind;
 
 /**
@@ -324,6 +330,11 @@ craft_compute_rack_fits(
 	guint                 unit,
 	guint16               item,
 	const gchar         **why
+);
+
+gboolean
+craft_compute_gear_runs(
+	const CraftGearSpec *gear
 );
 
 gint

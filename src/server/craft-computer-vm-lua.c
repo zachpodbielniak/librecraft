@@ -1108,6 +1108,24 @@ l_host_call(
 	return push_results(L, result);
 }
 
+/* net.call(op, ...): the game's own net (0.84); the BIOS makes the net table's functions of it */
+static int
+l_net_call(
+	lua_State *L
+){
+	const char *op = luaL_checkstring(L, 1);
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GVariant) arg = NULL;
+	g_autoptr(GVariant) result = NULL;
+
+	if (!call_args(L, 2, &arg))
+		return fail(L, "not text");
+	result = craft_computer_net_call(host(L), op, arg, &error);
+	if (error != NULL)
+		return fail(L, error->message);
+	return push_results(L, result);
+}
+
 static int
 l_per_call(
 	lua_State *L
@@ -1374,6 +1392,10 @@ bind_host(
 	add(L, c, "isOpen", l_modem_is_open);
 	add(L, c, "transmit", l_modem_transmit);
 	lua_setglobal(L, "modem");
+
+	lua_newtable(L);
+	add(L, c, "call", l_net_call);
+	lua_setglobal(L, "net");
 
 	lua_newtable(L);
 	add(L, c, "request", l_http_request);

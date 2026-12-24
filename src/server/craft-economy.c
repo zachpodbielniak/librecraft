@@ -1281,6 +1281,47 @@ by_item(
 }
 
 /**
+ * craft_economy_market_text: (skip)
+ * @self: the server
+ *
+ * What the public net's market.net answers.
+ *
+ * Returns: (transfer full): what vending machines sell, a line each, the
+ *   first forty by name
+ */
+gchar *
+craft_economy_market_text(
+	CraftServer *self
+){
+	CraftEconomy *e = self->economy;
+	GString *out = g_string_new(NULL);
+	g_autoptr(GPtrArray) rows = g_ptr_array_new();
+	GHashTableIter iter;
+	gpointer v;
+	guint i;
+
+	if (e == NULL)
+		return g_string_free(out, FALSE);
+	g_mutex_lock(&e->lock);
+	g_hash_table_iter_init(&iter, e->listings);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		if (((Listing *)v)->item != NULL && ((Listing *)v)->stock > 0 && ((Listing *)v)->price > 0)
+			g_ptr_array_add(rows, v);
+	g_ptr_array_sort(rows, by_item);
+	for (i = 0; i < rows->len && i < 40; i++)
+	{
+		const Listing *l = g_ptr_array_index(rows, i);
+
+		g_string_append_printf(out, "%s: %" G_GINT64_FORMAT " coins, %u left, %s at %d %d %d\n", l->item, l->price, l->stock, l->owner,
+		                       l->pos[0], l->pos[1], l->pos[2]);
+	}
+	g_mutex_unlock(&e->lock);
+	if (rows->len == 0)
+		g_string_append(out, "nothing is for sale\n");
+	return g_string_free(out, FALSE);
+}
+
+/**
  * craft_economy_market_html: (skip)
  * @self: the server
  * @query: (nullable): only items whose name holds this

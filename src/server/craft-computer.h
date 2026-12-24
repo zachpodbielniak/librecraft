@@ -552,6 +552,14 @@ craft_computer_get_position(
 	gint          *z
 );
 
+GVariant *
+craft_computer_net_call(
+	CraftComputer  *self,
+	const gchar    *op,
+	GVariant       *args,
+	GError        **error
+);
+
 gboolean
 craft_computer_robot_send(
 	CraftComputer  *self,

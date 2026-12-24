@@ -104,6 +104,7 @@ struct _CraftComputer
 	GHashTable        *sockets;        /* open websocket ids (the http thread holds the connections) */
 	gsize              queue_bytes;    /* what the queued events hold */
 	guint              transmits;      /* modem sends this tick */
+	gboolean           untouched;      /* never on yet: its programs can only be its owner's */
 
 	CraftComputerHost *host;           /* (unowned) (nullable) what carries it: a robot, a pocket computer */
 
@@ -442,6 +443,13 @@ stop_vm(
 			craft_computer_net_websocket_close_all(server, self->id);
 	}
 	g_hash_table_remove_all(self->sockets);
+	/* nor does it listen on the game's own net any more (0.84) */
+	{
+		CraftServer *server = (self->ctx != NULL) ? self->ctx->server : self->net_server;
+
+		if (server != NULL && self->id != 0)
+			craft_internet_stopped(server, CRAFT_NET_COMPUTER_ID(self->id));
+	}
 	self->running = FALSE;
 	g_clear_object(&self->vm);
 	g_clear_pointer(&self->filter, g_free);
@@ -647,6 +655,24 @@ craft_computer_tick(
 		return;
 	self->ctx = ctx;
 
+	/* once a second: where it is on the game's own net (0.84) */
+	if ((self->ticks % 20 == 1 || self->vm == NULL) && ctx != NULL && self->id != 0)
+	{
+		CraftNetHostReport net;
+		const gchar *kind = (self->host != NULL) ? craft_computer_host_kind(self->host) : NULL;
+
+		memset(&net, 0, sizeof(net));
+		net.kind = (self->host == NULL) ? CRAFT_NET_HOST_COMPUTER : g_strcmp0(kind, "robot") == 0 ? CRAFT_NET_HOST_ROBOT : CRAFT_NET_HOST_POCKET;
+		net.id = CRAFT_NET_COMPUTER_ID(self->id);
+		net.computer = self->id;
+		net.wireless = self->host != NULL;
+		net.owner = craft_block_entity_get_owner(entity);
+		net.made = self->untouched;
+		self->untouched = FALSE;
+		net.name = (kind != NULL) ? kind : "computer";
+		craft_computer_get_position(self, &net.at[0], &net.at[1], &net.at[2]);
+		craft_internet_host(ctx->server, &net);
+	}
 	/* now and then: the best radio next to it sets how far it reaches (0.39) */
 	if (self->ticks % 20 == 1)
 	{
@@ -767,6 +793,7 @@ craft_computer_save(
 	CRAFT_BLOCK_ENTITY_CLASS(craft_computer_parent_class)->save(entity, state);
 	g_variant_dict_insert(state, "id", "u", self->id);
 	g_variant_dict_insert(state, "on", "b", self->on);
+	g_variant_dict_insert(state, "untouched", "b", self->untouched);
 	g_variant_dict_insert(state, "runtime", "s", craft_computer_runtime_to_string(self->runtime));
 }
 
@@ -781,6 +808,9 @@ craft_computer_load(
 	CRAFT_BLOCK_ENTITY_CLASS(craft_computer_parent_class)->load(entity, state);
 	g_variant_lookup(state, "id", "u", &self->id);
 	g_variant_lookup(state, "on", "b", &self->on);
+	/* (one saved before 0.84 says nothing: it may have been anybody's) */
+	self->untouched = FALSE;
+	g_variant_lookup(state, "untouched", "b", &self->untouched);
 	/* computers saved before 0.9 have none: they were all Lua */
 	if (g_variant_lookup(state, "runtime", "&s", &runtime))
 		self->runtime = craft_computer_runtime_from_string(runtime);
@@ -873,6 +903,7 @@ craft_computer_init(
 	self->timers = g_array_new(FALSE, FALSE, sizeof(Timer));
 	self->next_timer = 1;
 	self->id = g_random_int();
+	self->untouched = TRUE;
 	self->limits.instructions = 100000;
 	self->limits.memory = 1 << 20;
 	self->limits.disk = 2 << 20;
@@ -1288,6 +1319,9 @@ craft_computer_set_id(
 ){
 	g_return_if_fail(CRAFT_IS_COMPUTER(self));
 
+	/* another id is another disk, which may have files on it */
+	if (id != self->id)
+		self->untouched = FALSE;
 	self->id = id;
 }
 
@@ -2806,6 +2840,36 @@ craft_computer_tick_hosted(
 ){
 	g_return_if_fail(CRAFT_IS_COMPUTER(self));
 	craft_block_entity_tick(CRAFT_BLOCK_ENTITY(self), ctx);
+}
+
+/**
+ * craft_computer_net_call: (skip)
+ * @self: a computer (during its tick)
+ * @op: what (see craft_internet_call())
+ * @args: (nullable): its arguments
+ * @error: return location for a #GError
+ *
+ * What a program asks of the game's own net (0.84).
+ *
+ * Returns: (transfer full) (nullable): the answer
+ */
+GVariant *
+craft_computer_net_call(
+	CraftComputer  *self,
+	const gchar    *op,
+	GVariant       *args,
+	GError        **error
+){
+	GVariant *out;
+
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), NULL);
+	if (self->ctx == NULL || self->id == 0 || op == NULL)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "not now");
+		return NULL;
+	}
+	out = craft_internet_call(self->ctx->server, CRAFT_NET_COMPUTER_ID(self->id), op, args, error);
+	return (out != NULL) ? g_variant_ref_sink(out) : NULL;
 }
 
 /**

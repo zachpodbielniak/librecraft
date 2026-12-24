@@ -238,6 +238,8 @@ craft_pocket_session_tick(
 	ctx.server = self;
 	ctx.region = region;
 	ctx.dt = 1.0 / self->tick_rate;
+	if (g_strcmp0(craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(s->pocket)), s->name) != 0)
+		craft_block_entity_set_owner(CRAFT_BLOCK_ENTITY(s->pocket), s->name);
 	craft_computer_tick_hosted(s->pocket, &ctx);
 }
 

@@ -10,8 +10,8 @@
 #       in the order of data/compute.yaml's gear list; beside each, on the
 #       right half, only its lights (drawn glowing); at the bottom four
 #       materials for the racks themselves
-#   assets/src/blocks/racks/tile_{0..18}.png   block tiles
-#   assets/src/items/frame_{429..450}.png      item icons
+#   assets/src/blocks/racks/tile_{0..25}.png   block tiles
+#   assets/src/items/frame_{429..453}.png      item icons
 # Run tools/craft-pack-atlas.sh afterwards.
 #
 # Python 3 standard library and Pillow only.
@@ -39,6 +39,7 @@ GEAR: list[tuple[str, int, int]] = [
     ("gpu", 1, 4), ("gpu", 2, 4), ("gpu", 3, 4), ("gpu", 4, 8), ("gpu", 5, 8),
     ("storage", 1, 2), ("storage", 2, 2), ("storage", 4, 4),
     ("power", 0, 1), ("battery", 0, 3), ("blank", 0, 1),
+    ("switch", 0, 1), ("router", 0, 1), ("firewall", 0, 1),
 ]
 
 # base, light edge, dark, accent, lamp
@@ -225,6 +226,32 @@ class Front(object):
             self.d.line((x, 5, x + 5, 5), fill=self.dark)
             self.d.line((x, 10, x + 5, 10), fill=self.dark)
 
+    def jacks(self, count: int, x0: int, lit: Rgb) -> None:
+        for i in range(count):
+            x: int = x0 + i * 9
+            self.d.rectangle((x, 4, x + 6, 11), fill=(14, 15, 17), outline=shade(self.accent, 0.8))
+            if self.rng.random() < 0.7:
+                self.led(x + 1, 2, 2, 1, lit)
+
+    def switch(self) -> None:
+        self.jacks(20, 20, (80, 240, 110))
+        self.led(214, 6, 20, 3, (80, 240, 110))
+
+    def router(self) -> None:
+        self.box(18, 3, 110, 12, (30, 62, 104))
+        self.d.line((26, 7, 100, 7), fill=(120, 200, 255))
+        self.led(60, 6, 8, 3, (120, 200, 255))
+        self.jacks(12, 122, (120, 200, 255))
+
+    def firewall(self) -> None:
+        self.box(18, 3, 160, 12, (120, 34, 28))
+        for x in range(22, 156, 12):
+            self.d.line((x, 4, x, 7), fill=(70, 18, 16))
+            self.d.line((x + 6, 8, x + 6, 11), fill=(70, 18, 16))
+        self.d.line((19, 7, 159, 7), fill=(70, 18, 16))
+        self.led(172, 5, 6, 5, (255, 90, 60))
+        self.jacks(5, 188, (255, 176, 60))
+
     def scratches(self) -> None:
         for _ in range(9):
             x: int = self.rng.randrange(16, W - 40)
@@ -405,6 +432,31 @@ class Tiles(object):
         # 18 a desk's top
         _, d = self.new((92, 98, 108))
         d.rectangle((3, 3, 28, 28), fill=(104, 111, 122))
+        # the network (0.84): 19 a switch's front, 20 a plain case, 21 a router,
+        # 22, 23 a gateway, 24 a wireless point, 25 fibre
+        _, d = self.new((58, 64, 72))
+        for x in range(4, 28, 5):
+            d.rectangle((x, 24, x + 3, 28), fill=(12, 13, 15))
+            d.point((x, 22), fill=(80, 240, 110))
+        self.new((58, 64, 72))
+        _, d = self.new((47, 74, 108))
+        d.rectangle((4, 21, 27, 23), fill=(120, 200, 255))
+        for x in range(5, 27, 6):
+            d.rectangle((x, 26, x + 3, 29), fill=(12, 13, 15))
+        _, d = self.new((60, 72, 50))
+        d.rectangle((6, 6, 25, 16), fill=(10, 24, 16))
+        d.line((8, 13, 13, 9, 17, 12, 23, 8), fill=(120, 255, 140))
+        for x in range(7, 25, 5):
+            d.rectangle((x, 20, x + 3, 23), fill=(12, 13, 15))
+            d.point((x, 26), fill=(255, 176, 60))
+        self.new((60, 72, 50))
+        _, d = self.new((230, 232, 236))
+        d.ellipse((9, 9, 22, 22), outline=(150, 156, 164))
+        d.ellipse((14, 14, 17, 17), fill=(80, 200, 255))
+        _, d = self.new((224, 160, 48))
+        for y in range(0, 32, 8):
+            d.line((0, y, 31, y), fill=(255, 214, 120))
+            d.line((0, y + 4, 31, y + 4), fill=(160, 104, 24))
         return self.out
 
 
@@ -481,9 +533,11 @@ def main() -> None:
     os.makedirs(tiles, exist_ok=True)
     for i, t in enumerate(Tiles().draw()):
         t.save(os.path.join(tiles, f"tile_{i}.png"))
-    icons: list[Image.Image] = [icon_of(f, u) for f, (_, _, u) in zip(fronts, GEAR)] + raw() + [
+    # the first sixteen, then chips, then what came later: icons are append only
+    all_gear: list[Image.Image] = [icon_of(f, u) for f, (_, _, u) in zip(fronts, GEAR)]
+    icons: list[Image.Image] = all_gear[:16] + raw() + [
         chip((40, 90, 58), (60, 66, 74), (80, 240, 110)), chip((52, 72, 108), (150, 158, 168), (70, 170, 255)),
-        chip((70, 44, 36), (198, 116, 62), (255, 190, 60)), chip((236, 236, 242), (90, 50, 160), (230, 190, 255))]
+        chip((70, 44, 36), (198, 116, 62), (255, 190, 60)), chip((236, 236, 242), (90, 50, 160), (230, 190, 255))] + all_gear[16:]
     for i, img in enumerate(icons):
         img.save(os.path.join(args.root, "assets/src/items", f"frame_{FIRST_ICON + i}.png"))
     print(f"{len(fronts)} fronts, {i + 1} icons")

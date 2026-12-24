@@ -149,7 +149,7 @@ G_BEGIN_DECLS
  *    places of the mods it was made with, which its generator reads; no
  *    older world has any: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (47)
+#define CRAFT_WORLD_FORMAT_VERSION (48)
 
 /**
  * CraftWorldUpgradeContext:

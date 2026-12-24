@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay blocks
 #+created: 2026-12-24T12:00:00-0500
-#+updated: 2026-12-24T12:00:00-0500
+#+updated: 2026-12-24T21:00:00-0500
 #+version: 0.82.0
 
 * Things as big as they are
@@ -82,9 +82,14 @@ About 70 more blocks stopped being cubes: solar panels on a post, wind turbines,
 :PROPERTIES:
 :CUSTOM_ID: models
 :END:
-Since 0.83 a block, or a pair, can be drawn as a model instead of its boxes: the fuel pump, the fridge, the lathe (=machining_bench=), the small generator and the stop sign are the first, beside the nine machines that had one. The boxes stay for walking into, aiming and light. See [[file:../development/models.org][Models]] and [[file:../development/make-a-model.org][Make a model from a text file]].
+Since 0.83 a block, or a pair, can be drawn as a model instead of its boxes: the fuel pump, the fridge, the lathe (=machining_bench=), the small generator and the stop sign are the first, beside the nine machines that had one. The boxes stay for walking into, aiming and light. Since 0.86 there are 95 more: pumps, columns and presses, batteries, panels and transformers, stoves and cabinets, shelves with tins on them, vending machines, lamps, hydrants, mailboxes and dumpsters, and what one lives with on the Moon, on Mars and in a ship. [[file:../development/models.org::#list][What has a model]] lists them. Lamps and windows of machines shine while they run. See [[file:../development/models.org][Models]] and [[file:../development/make-a-model.org][Make a model from a text file]].
 
-[[file:../images/m76-shop.png]]
+[[file:../images/m80-shop.png]]
+
+[[file:../images/m80-city.png]]
+
+- The wind turbine looks at whoever sets it up, like other machines. Those that stand already keep looking north.
+- All traffic lights show amber, to all four sides: nobody runs them any more.
 
 * Adding one
 :PROPERTIES:

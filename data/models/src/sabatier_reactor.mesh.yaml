@@ -1,0 +1,29 @@
+# A Sabatier reactor: carbon dioxide and hydrogen over a hot catalyst; the
+# window glows, copper pipes lead the gases in and out.
+version: 1
+colors:
+  cream: "#dcd3c4"
+  shade: "#aaa08f"
+  dark: "#33302c"
+  copper: "#cc6e34"
+  hot: "#ff8a2a"
+icon: {angle: 25, pitch: 16, colors: 32}
+parts:
+  - {box: [0.6, 0, 1.6, 15.4, 1.4, 15.4], color: dark}
+  - {box: [1, 1.4, 4, 15, 12.6, 15], color: cream}
+  - {box: [0.6, 12.6, 3.6, 15.4, 13.4, 15.4], color: shade}
+  # the vessel comes out of the front, its window in the middle
+  - {cylinder: [8.8, 7.4, 4, 8.8, 7.4, 2], radius: 4.8, sides: 12, color: copper}
+  - {cylinder: [8.8, 7.4, 2, 8.8, 7.4, 1.4], radius: 3.8, sides: 12, color: dark}
+  - {cylinder: [8.8, 7.4, 1.4, 8.8, 7.4, 1.1], radius: 2.9, sides: 12, color: hot, bevel: 0.1, glow: 1}
+  - {box: [9.6, 8.4, 0.9, 10.8, 9.6, 1.1], color: "#ffd9a0", glow: 1, bevel: 0, detail: true}
+  # a gauge and a valve on one's right
+  - {cylinder: [2.4, 4.4, 4, 2.4, 4.4, 3], radius: 1.2, sides: 10, color: "#f2f2ee"}
+  - {box: [2.2, 4.4, 2.7, 2.6, 5.3, 3], color: "#c8352c", detail: true}
+  - {cylinder: [2.4, 9.8, 4, 2.4, 9.8, 2.8], radius: 1.1, sides: 6, color: "#c8352c", detail: true}
+  # two tanks on top, joined to it by pipes
+  - {cylinder: [2.6, 14.7, 11, 13.4, 14.7, 11], radius: 1.3, sides: 8, color: "#e8eaea"}
+  - {cylinder: [2.6, 14.7, 7, 13.4, 14.7, 7], radius: 1.3, sides: 8, color: "#7f9fb8"}
+  - {box: [4, 13.4, 5.4, 5, 15, 12.6], color: shade, detail: true}
+  - {box: [11, 13.4, 5.4, 12, 15, 12.6], color: shade, detail: true}
+  - {tube: [[13.4, 14.7, 7], [14.6, 14.7, 7], [14.6, 14.7, 3.2], [14.6, 9, 2.8], [12.8, 8.4, 2.8]], radius: 0.5, sides: 6, color: copper, detail: true}

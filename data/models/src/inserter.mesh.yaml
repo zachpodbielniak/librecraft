@@ -1,0 +1,28 @@
+# An arm that takes from behind and puts down in front.
+version: 1
+colors:
+  orange: "#e8842a"
+  deep: "#b05c14"
+  dark: "#33393f"
+  steel: "#aab2ba"
+icon: {angle: 40, pitch: 20}
+parts:
+  # the plate, the turntable
+  - {box: [2, 0, 2, 14, 1.4, 14], color: "#7d858d"}
+  - {box: [2.6, 1.4, 2.6, 3.6, 2, 3.6], color: steel, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 1.4, 9, 8, 4, 9], radius: 3.4, sides: 10, color: dark}
+  - {cylinder: [8, 4, 9, 8, 5, 9], radius: 2.6, sides: 10, color: deep}
+  # upper arm between two cheeks, the elbow, the forearm
+  - {box: [6, 5, 8, 7, 8, 10.4], color: orange}
+  - {box: [9, 5, 8, 10, 8, 10.4], color: orange}
+  - {tube: [[8, 6.4, 9.2], [8, 12, 9.8]], radius: 1.2, sides: 4, turn: 45, color: orange}
+  - {cylinder: [6, 12, 9.8, 10, 12, 9.8], radius: 1.7, sides: 8, color: dark}
+  - {tube: [[8, 12.4, 9.8], [8, 11.6, 3.2]], radius: 1, sides: 4, turn: 45, color: orange}
+  - {cylinder: [6.6, 6.6, 9.2, 5.6, 6.6, 9.2], radius: 1, sides: 6, color: steel, detail: true}
+  - {cylinder: [9.4, 6.6, 9.2, 10.4, 6.6, 9.2], radius: 1, sides: 6, color: steel, detail: true}
+  # the hand: a wrist and two fingers
+  - {box: [6.6, 10.4, 1.8, 9.4, 12.4, 3.4], color: dark}
+  - {box: [6.4, 8.8, 1.2, 7.2, 10.8, 2.2], color: steel, detail: true}
+  - {box: [8.8, 8.8, 1.2, 9.6, 10.8, 2.2], color: steel, detail: true}
+  # a lamp on the turntable while it works
+  - {box: [7.4, 2.2, 5.3, 8.6, 3.2, 5.7], color: "#6fe07a", glow: 1, detail: true}

@@ -1,0 +1,31 @@
+# A bank's terminal, almost two blocks high: a lit sign, the screen a little
+# back in its hood, the keys on a slope before it.
+version: 1
+colors:
+  case: "#66717d"
+  deep: "#454e58"
+  dark: "#20252b"
+  green: "#2f8a5c"
+icon: {angle: 20, pitch: 12, colors: 32}
+parts:
+  - {box: [1.4, 0, 4, 14.6, 1.2, 15.6], color: dark}
+  - {box: [1, 1.2, 5, 15, 30, 16], color: case}
+  # the foot with its door and lock
+  - {box: [1.4, 1.2, 3.6, 14.6, 13, 5], color: deep}
+  - {box: [2.8, 2.4, 3.3, 13.2, 11.6, 3.6], color: case}
+  - {box: [3.6, 6.4, 3, 4.6, 8, 3.3], color: "#c9d0d6", detail: true}
+  # the slope with the keys, the slot for the card, the lit tray
+  - {box: [1, 13, 3, 15, 16.4, 9], top: [1, 5.6, 15, 9], color: deep}
+  - {box: [6.6, 14, 4, 10.2, 16.6, 6.4], top: [6.6, 6, 10.2, 7.4], color: "#d9dee2"}
+  - {box: [11.4, 14, 4, 13.8, 16.6, 6.4], top: [11.4, 6, 13.8, 7.4], color: "#4fae57", detail: true}
+  - {box: [2.2, 14, 4, 5.4, 16.6, 6.4], top: [2.2, 6, 5.4, 7.4], color: dark, detail: true}
+  # hood: two cheeks and the sign on top
+  - {box: [1, 16.4, 3.4, 2.2, 26, 5], color: deep}
+  - {box: [13.8, 16.4, 3.4, 15, 26, 5], color: deep}
+  - {box: [1, 26, 3, 15, 30, 5], color: green}
+  - {box: [4, 27, 2.75, 12, 29, 3], color: "#e8fff0", bevel: 0, glow: 1}
+  # the screen: the tile's, one pixel to one
+  - {box: [5.6, 18, 4.5, 13.2, 25, 5], color: dark, faces: {front: {tile: 664, area: [6, 11, 15, 11], glow: 0.9}}}
+  - {box: [2.8, 21, 4.4, 5, 24, 5], color: dark}
+  - {box: [3.1, 22, 4.2, 4.7, 22.6, 4.4], color: "#8df0a4", glow: 1, bevel: 0, detail: true}
+  - {box: [2.8, 18, 4.4, 5, 19.6, 5], color: "#c9d0d6", detail: true}

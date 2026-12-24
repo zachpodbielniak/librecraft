@@ -1,0 +1,27 @@
+# A floodlight on its foot.  It shines away from whoever set it down: the
+# lens is on the back of the block, the ribs that cool it look at you.
+version: 1
+colors:
+  case: "#4d565f"
+  dark: "#2a3036"
+  yellow: "#e2b02c"
+  glass: "#f2f8ff"
+icon: {angle: 205, pitch: 12}
+parts:
+  - {cylinder: [8, 0, 8, 8, 1, 8], radius: 4, sides: 8, color: dark}
+  - {cylinder: [8, 1, 8, 8, 5, 8], radius: 0.9, sides: 6, color: case}
+  # the bracket it swings in
+  - {box: [2.6, 4.4, 7.6, 13.4, 5.4, 9.2], color: yellow}
+  - {box: [2, 4.4, 7.6, 2.8, 10.4, 9.2], color: yellow}
+  - {box: [13.2, 4.4, 7.6, 14, 10.4, 9.2], color: yellow}
+  # the case, a rim round the lens
+  - {box: [3.2, 6, 6.6, 12.8, 13, 11.6], color: case}
+  - {box: [2.8, 5.8, 11.6, 13.2, 13.2, 12.4], color: dark}
+  - {box: [3.8, 6.8, 12.4, 12.2, 12.2, 12.9], color: glass, bevel: 0.05, glow: 1}
+  - {box: [7.8, 6.8, 12.9, 8.2, 12.2, 13.2], color: dark, detail: true}
+  # ribs behind it
+  - {box: [4, 6.6, 5, 4.8, 12.4, 6.6], color: dark, detail: true}
+  - {box: [5.8, 6.6, 5, 6.6, 12.4, 6.6], color: dark, detail: true}
+  - {box: [7.6, 6.6, 5, 8.4, 12.4, 6.6], color: dark, detail: true}
+  - {box: [9.4, 6.6, 5, 10.2, 12.4, 6.6], color: dark, detail: true}
+  - {box: [11.2, 6.6, 5, 12, 12.4, 6.6], color: dark, detail: true}

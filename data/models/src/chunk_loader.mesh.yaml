@@ -1,0 +1,22 @@
+# A chunk loader: a ball of light held between four ribs.
+version: 1
+colors:
+  dark: "#2c333b"
+  rib: "#4b555f"
+  steel: "#8c969f"
+  light: "#46d8ef"
+icon: {angle: 30, pitch: 18, colors: 32}
+parts:
+  - {box: [4, 0, 4, 12, 1.4, 12], color: dark}
+  - {cylinder: [8, 1.4, 8, 8, 3.4, 8], radius: 3, radius2: 4.6, sides: 8, color: dark}
+  - {cylinder: [8, 3.4, 8, 8, 4.4, 8], radius: 4.6, sides: 8, color: steel}
+  # the ball: three rings of eight sides
+  - {cylinder: [8, 4.4, 8, 8, 6.4, 8], radius: 2, radius2: 3.4, sides: 8, color: light, glow: 1, bevel: 0}
+  - {cylinder: [8, 6.4, 8, 8, 9.6, 8], radius: 3.4, sides: 8, color: "#7ff0ff", glow: 1, bevel: 0}
+  - {cylinder: [8, 9.6, 8, 8, 11.6, 8], radius: 3.4, radius2: 2, sides: 8, color: light, glow: 1, bevel: 0}
+  # above it the same as below
+  - {cylinder: [8, 11.6, 8, 8, 12.6, 8], radius: 4.6, sides: 8, color: steel}
+  - {cylinder: [8, 12.6, 8, 8, 14, 8], radius: 4.6, radius2: 2.4, sides: 8, color: dark}
+  # ribs
+  - {tube: [[8, 3, 4], [8, 4.6, 2.8], [8, 11.4, 2.8], [8, 13, 4]], radius: 0.8, sides: 4, turn: 45, color: rib, also: [90, 180, 270]}
+  - {box: [7.4, 7, 1.7, 8.6, 9, 2.2], color: light, glow: 1, also: [90, 180, 270], detail: true}

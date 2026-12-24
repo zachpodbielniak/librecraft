@@ -24,7 +24,7 @@ Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows a
 | =data/models/pumpjack.glb=, =refinery.glb=, =generator.glb=, =tank.glb= | machine models drawn in place of their blocks | Meshy =meshy-t2.5= smart topology, refined; textures shrunk to 512 px |
 | =data/models/trader_fuel.glb=, =trader_merchant.glb=, =trader_deep.glb= (0.37) | the three traders, rigged with their walk | Meshy =meshy-t2.5= smart topology (t-pose), refined, rigged; textures shrunk to 512 px; 60 credits |
 | =assets/src/items/frame_113.png=, =frame_114.png= (0.36, 0.37) | the wire spool and coin icons | drawn locally (free) |
-| =data/models/{fuel_pump,fridge,machining_bench,small_generator,stop_sign}.glb=, =icons/*.png= | models and their item pictures, baked by =make models= | text files in =data/models/src= ([[file:../development/models.org][Models]]) |
+| =data/models/NAME.glb=, =NAME.far.glb=, =icons/NAME.png= for the 100 files in =data/models/src= | models and their item pictures, baked by =make models= | text files in =data/models/src= ([[file:../development/models.org][Models]]) |
 | =data/sounds/*.ogg= | 18 effects and 4 machine hums (mono Vorbis) | PixelLab =create_sound_effect= |
 | =data/music/<track>_intro.ogg=, =_loop.ogg= | three tracks: day, caves, industry | PixelLab =create_music=, then =make_music_loop= |
 

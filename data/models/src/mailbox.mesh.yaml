@@ -1,0 +1,20 @@
+# A blue mailbox on four feet, its lid rounded, the flap in front.
+version: 1
+colors:
+  blue: "#2f66b0"
+  deep: "#204a84"
+  pale: "#e6edf4"
+  dark: "#1a2530"
+icon: {angle: 25, pitch: 14}
+parts:
+  - {box: [3.4, 0, 3.4, 4.6, 2, 4.6], color: deep, also: [90, 180, 270]}
+  - {box: [3, 2, 3.2, 13, 9.4, 12.8], color: blue}
+  - {cylinder: [3, 9.4, 8, 13, 9.4, 8], radius: 4.6, sides: 12, color: blue, faces: {start: {bevel: 0}, end: {bevel: 0}}}
+  # the flap with its handle, the slot over it
+  - {box: [4.4, 8.6, 2.6, 11.6, 11, 4.2], color: deep}
+  - {box: [5.4, 9.4, 2.2, 10.6, 10, 2.6], color: pale}
+  # the door it is emptied by, a letter painted on it
+  - {box: [4.2, 2.8, 2.9, 11.8, 7.8, 3.2], color: deep}
+  - {box: [5.8, 4, 2.6, 10.2, 6.8, 2.9], color: pale}
+  - {tube: [[10, 6.6, 2.5], [8, 5.2, 2.5], [6, 6.6, 2.5]], radius: 0.2, sides: 4, turn: 45, color: "#8ba0b4", detail: true}
+  - {box: [11, 5, 2.6, 11.5, 5.8, 2.9], color: dark, detail: true}

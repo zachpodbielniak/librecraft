@@ -1,0 +1,23 @@
+# A tray of the column: a length of the same tower with a draw-off pipe.
+version: 1
+colors:
+  steel: "#a4abb1"
+  band: "#5f666d"
+  rust: "#8a5a3c"
+  brass: "#c9a24a"
+icon: {angle: 25, pitch: 14}
+parts:
+  - {cylinder: [8, 0, 8, 8, 1.2, 8], radius: 6, sides: 12, color: band}
+  - {cylinder: [8, 1.2, 8, 8, 14.8, 8], radius: 5, sides: 12, color: steel}
+  - {cylinder: [8, 14.8, 8, 8, 16, 8], radius: 6, sides: 12, color: band}
+  - {cylinder: [8, 5, 8, 8, 5.8, 8], radius: 5.4, sides: 12, color: band, detail: true}
+  - {cylinder: [8, 10.2, 8, 8, 11, 8], radius: 5.4, sides: 12, color: band, detail: true}
+  # bolts round the flanges
+  - {box: [7.4, 1.2, 2.3, 8.6, 1.8, 3], color: "#c3c9ce", also: [45, 90, 135, 180, 225, 270, 315], detail: true}
+  - {box: [7.4, 14.2, 2.3, 8.6, 14.8, 3], color: "#c3c9ce", also: [45, 90, 135, 180, 225, 270, 315], detail: true}
+  # the draw-off with its tap, a manhole on the other side
+  - {tube: [[12.6, 8, 8], [14, 8, 8], [14, 3, 8], [14, 0, 8]], radius: 0.8, sides: 6, color: rust, detail: true}
+  - {box: [13.4, 7.4, 6.4, 14.6, 8.6, 7.2], color: brass, detail: true}
+  - {box: [13.7, 6.6, 6, 14.3, 9.4, 6.4], color: brass, detail: true}
+  - {cylinder: [3.2, 8, 8, 2.2, 8, 8], radius: 2, sides: 8, color: band, detail: true}
+  - {box: [1.9, 7.5, 6.4, 2.2, 8.5, 9.6], color: steel, detail: true}

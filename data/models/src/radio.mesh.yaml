@@ -1,0 +1,24 @@
+# A field radio: olive case, a round scale, knobs, a whip antenna laid flat
+# over the handle.
+version: 1
+colors:
+  olive: "#66743f"
+  deep: "#47522b"
+  dark: "#262a22"
+  scale: "#d9d2b0"
+icon: {angle: 25, pitch: 16}
+parts:
+  - {box: [2, 0.4, 5.4, 14, 7.8, 13], color: olive}
+  - {box: [2.6, 0, 6, 13.4, 0.4, 12.4], color: dark}
+  - {box: [2.4, 0.8, 5, 13.6, 7.4, 5.4], color: deep}
+  # the scale with its needle, the orange window
+  - {cylinder: [11, 4.6, 5, 11, 4.6, 4.6], radius: 2.2, sides: 12, color: scale}
+  - {box: [10.8, 4.6, 4.4, 11.2, 6.4, 4.6], color: "#c8352c", detail: true}
+  - {cylinder: [11, 4.6, 4.6, 11, 4.6, 4.2], radius: 0.6, sides: 6, color: dark, detail: true}
+  - {box: [3.4, 5.4, 4.7, 7.4, 6.8, 5], color: "#ff8a2a", glow: 1}
+  # three knobs, a carrying handle
+  - {cylinder: [6.8, 3.4, 5, 6.8, 3.4, 4.2], radius: 1, sides: 8, color: dark, detail: true}
+  - {cylinder: [4, 3.4, 5, 4, 3.4, 4.2], radius: 1, sides: 8, color: dark, detail: true}
+  - {box: [5, 1.2, 4.8, 7.6, 1.8, 5], color: dark, detail: true}
+  - {tube: [[4, 7.8, 9.2], [4.6, 8.9, 9.2], [11.4, 8.9, 9.2], [12, 7.8, 9.2]], radius: 0.35, sides: 4, turn: 45, color: dark}
+  - {cylinder: [3, 7.8, 11.6, 3, 9.4, 11.6], radius: 0.5, sides: 6, color: "#a3abb3", detail: true}

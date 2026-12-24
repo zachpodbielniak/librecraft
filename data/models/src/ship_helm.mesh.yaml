@@ -1,0 +1,28 @@
+# A ship's helm: a yoke before a slope of instruments.
+version: 1
+colors:
+  case: "#5b666f"
+  deep: "#3a434b"
+  dark: "#191d22"
+  steel: "#8f99a2"
+icon: {angle: 25, pitch: 26, colors: 32}
+parts:
+  - {box: [1.4, 0, 2.4, 14.6, 1, 15.6], color: dark}
+  - {box: [0.4, 1, 3, 15.6, 7, 16], color: deep}
+  - {box: [0, 7, 1, 16, 12, 16], top: [0, 9, 16, 16], color: case}
+  # three screens lying in the slope, as steps
+  - {box: [5.4, 8.6, 3.2, 10.6, 11, 7.4], top: [5.4, 6.6, 10.6, 7.4], color: "#2a8f96", glow: 1}
+  - {box: [11.4, 8.6, 3.2, 15, 11, 7.4], top: [11.4, 6.6, 15, 7.4], color: dark}
+  - {box: [1, 8.6, 3.2, 4.6, 11, 7.4], top: [1, 6.6, 4.6, 7.4], color: dark}
+  - {box: [12, 9.6, 4.4, 12.8, 10.4, 5.4], color: "#ff5a3a", glow: 1, bevel: 0, detail: true}
+  - {box: [13.6, 9.6, 4.4, 14.4, 10.4, 5.4], color: "#ffd24a", glow: 1, bevel: 0, detail: true}
+  - {box: [1.6, 9.6, 4.4, 2.4, 10.4, 5.4], color: "#6fe07a", glow: 1, bevel: 0, detail: true}
+  - {box: [3.2, 9.6, 4.4, 4, 10.4, 5.4], color: "#7ff0ff", glow: 1, bevel: 0, detail: true}
+  # the yoke
+  - {cylinder: [8, 7.4, 2.4, 8, 8.4, 0.9], radius: 0.7, sides: 6, color: steel}
+  - {tube: [[10.8, 10.6, 0.9], [11, 8.6, 0.9], [9.6, 7.8, 0.9], [6.4, 7.8, 0.9], [5, 8.6, 0.9], [5.2, 10.6, 0.9]], radius: 0.5, sides: 5, color: dark}
+  # throttles behind the screens
+  - {box: [9, 12, 10, 9.8, 13.6, 10.8], color: steel, detail: true}
+  - {box: [6.2, 12, 11, 7, 13.6, 11.8], color: steel, detail: true}
+  - {box: [8.8, 13.6, 9.8, 10, 14.4, 11], color: "#c8352c", detail: true}
+  - {box: [6, 13.6, 10.8, 7.2, 14.4, 12], color: "#c8352c", detail: true}

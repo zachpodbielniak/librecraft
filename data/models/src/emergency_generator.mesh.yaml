@@ -1,0 +1,28 @@
+# An old army generator: a long green case with an engine's ribs, a crank, a
+# tank on top.
+version: 1
+colors:
+  green: "#5a7a42"
+  deep: "#3b532b"
+  dark: "#22261f"
+  steel: "#9aa19a"
+icon: {angle: 25, pitch: 16}
+parts:
+  - {box: [0.4, 0, 2.6, 15.6, 1.4, 4.2], color: dark}
+  - {box: [0.4, 0, 11.8, 15.6, 1.4, 13.4], color: dark}
+  - {box: [0.6, 1.4, 2.8, 15.4, 9.4, 13.2], color: green}
+  - {box: [0.2, 9.4, 2.4, 15.8, 10.2, 13.6], color: deep}
+  # the tank with its cap, the silencer beside it
+  - {box: [7, 10.2, 4, 15, 12.6, 12], top: [7.6, 4.6, 14.4, 11.4], color: green}
+  - {cylinder: [9, 12.6, 8, 9, 13.3, 8], radius: 0.9, sides: 8, color: dark, detail: true}
+  - {cylinder: [1.2, 11.6, 8.4, 6, 11.6, 8.4], radius: 1.4, sides: 8, color: steel}
+  # the panel: a dial, a star of stencil, the lamp
+  - {box: [8.6, 3, 2.4, 14.4, 8.4, 2.8], color: deep}
+  - {cylinder: [12.6, 6.4, 2.4, 12.6, 6.4, 2], radius: 1.2, sides: 10, color: "#e6eadf"}
+  - {box: [9.4, 5.8, 2.1, 10.8, 7.2, 2.4], color: "#ff5a3a", glow: 1}
+  - {box: [9.4, 3.8, 2.1, 13.6, 4.6, 2.4], color: dark, detail: true}
+  # ribs and the crank on one's right
+  - {box: [1.6, 2.4, 2.3, 2.4, 8.4, 2.8], color: deep, detail: true}
+  - {box: [3.4, 2.4, 2.3, 4.2, 8.4, 2.8], color: deep, detail: true}
+  - {box: [5.2, 2.4, 2.3, 6, 8.4, 2.8], color: deep, detail: true}
+  - {tube: [[0.8, 5.4, 6], [0.5, 5.4, 6], [0.5, 8, 7.4]], radius: 0.35, sides: 5, color: steel, detail: true}

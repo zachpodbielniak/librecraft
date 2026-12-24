@@ -1,0 +1,17 @@
+# A solar panel: a table of twelve cells in a frame, on a post with struts.
+# It lies flat as its boxes do, so panels side by side make one roof.
+version: 1
+colors:
+  frame: "#c5ccd3"
+  post: "#7b848d"
+icon: {angle: 30, pitch: 34}
+parts:
+  - {box: [4, 0, 4, 12, 0.8, 12], color: "#5c646c"}
+  - {cylinder: [8, 0.8, 8, 8, 6.8, 8], radius: 0.9, sides: 8, color: post}
+  - {box: [7, 5, 7, 9, 6, 9], color: "#5c646c", detail: true}
+  - {tube: [[8, 3, 8], [12.6, 6.8, 8]], radius: 0.4, sides: 4, turn: 45, color: post, also: [90, 180, 270], detail: true}
+  # two beams under the frame, the cells a little sunk into it
+  - {box: [1, 6.6, 3, 15, 7.2, 4], color: post, also: [180], detail: true}
+  - {box: [0.1, 7.2, 0.1, 15.9, 8.4, 15.9], color: frame, faces: {bottom: {color: "#e4e7ea"}}}
+  - {box: [0.7, 8.4, 0.7, 15.3, 8.7, 15.3], color: "#22406e", faces: {top: {tile: 136, area: [2, 2, 29, 29]}}}
+  - {box: [0.1, 8.4, 0.1, 0.7, 9, 15.9], color: frame, also: [90, 180, 270], detail: true}

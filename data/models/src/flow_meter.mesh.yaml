@@ -1,0 +1,21 @@
+# A meter in a pipeline: a flange to every side, the display on top reads the
+# same from north and south.
+version: 1
+colors:
+  body: "#8f979f"
+  flange: "#6c747c"
+  dark: "#23282e"
+  green: "#3f8f62"
+icon: {angle: 35, pitch: 22}
+parts:
+  - {cylinder: [8, 3, 8, 8, 12.4, 8], radius: 5, sides: 8, color: body}
+  - {cylinder: [8, 8, 3.4, 8, 8, 1.4], radius: 4.2, sides: 8, turn: 22.5, color: body, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 8, 1.4, 8, 8, 0.3], radius: 5.6, sides: 8, color: flange, also: [90, 180, 270]}
+  - {cylinder: [8, 8, 0.3, 8, 8, 0], radius: 4, sides: 8, color: "#3a3d42", bevel: 0.3, also: [90, 180, 270], detail: true}
+  - {box: [6.4, 0, 6.4, 9.6, 3, 9.6], color: flange}
+  # the head: two sloped displays
+  - {box: [6.6, 12.4, 6.6, 9.4, 13, 9.4], color: dark}
+  - {box: [3.6, 12.8, 5, 12.4, 16, 11], top: [3.6, 6.4, 12.4, 9.6], color: green}
+  - {box: [5, 13.4, 4.9, 11, 15.2, 6], color: dark, also: [180], detail: true}
+  - {box: [5.6, 13.9, 4.7, 8.6, 14.8, 4.9], color: "#8df0a4", glow: 1, also: [180], detail: true}
+  - {box: [9.4, 13.9, 4.7, 10.4, 14.8, 4.9], color: "#8df0a4", glow: 1, also: [180], detail: true}

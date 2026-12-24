@@ -1,0 +1,28 @@
+# A smoker: a black iron firebox under a brick chamber, with a chimney.
+version: 1
+colors:
+  iron: "#33363b"
+  deep: "#1c1e21"
+  brick: "#5a3d33"
+  steel: "#8d959d"
+icon: {angle: 25, pitch: 16}
+parts:
+  - {box: [1.4, 0, 3, 14.6, 1, 15.6], color: deep}
+  - {box: [1, 1, 2.4, 15, 12, 16], color: "#ffffff", tile: 358}
+  - {box: [0.8, 12, 2, 15.2, 13, 16], color: iron}
+  # the chamber's door, hinges, handle
+  - {box: [2.4, 6, 1.8, 13.6, 11.4, 2.4], color: iron}
+  - {box: [13, 6.6, 1.5, 14.2, 7.4, 2.4], color: steel, detail: true}
+  - {box: [13, 10, 1.5, 14.2, 10.8, 2.4], color: steel, detail: true}
+  - {box: [3, 8, 1.2, 5.4, 8.6, 1.8], color: steel, detail: true}
+  - {cylinder: [9, 9.2, 1.8, 9, 9.2, 1.5], radius: 1.1, sides: 8, color: "#d9dde0", detail: true}
+  # the fire behind the grate
+  - {box: [3, 1.6, 2, 13, 5, 2.4], color: deep, faces: {front: {tile: 292, area: [6, 26, 20, 6], glow: 1}}}
+  - {box: [5, 1.6, 1.7, 5.6, 5, 2], color: iron, detail: true}
+  - {box: [7.7, 1.6, 1.7, 8.3, 5, 2], color: iron, detail: true}
+  - {box: [10.4, 1.6, 1.7, 11, 5, 2], color: iron, detail: true}
+  # chimney with a cap, two vents beside it
+  - {cylinder: [11, 13, 11, 11, 15, 11], radius: 1.4, sides: 8, color: iron}
+  - {cylinder: [11, 15, 11, 11, 16, 11], radius: 2.2, radius2: 0.8, sides: 8, color: steel}
+  - {box: [3.6, 13, 6, 7.6, 13.5, 8], color: deep, detail: true}
+  - {box: [3.6, 13, 10, 7.6, 13.5, 12], color: deep, detail: true}

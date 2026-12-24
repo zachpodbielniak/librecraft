@@ -1,0 +1,35 @@
+# A chemical plant: two tanks and a mixing column in a frame, joined by pipes
+# in the colours of what runs through them.
+version: 1
+colors:
+  frame: "#4c535b"
+  tank: "#d9dde1"
+  shade: "#aab1b8"
+  red: "#a83a30"
+  blue: "#3a72b0"
+  yellow: "#d3a62c"
+icon: {angle: 25, pitch: 18, colors: 32}
+parts:
+  - {box: [1, 0, 2, 15, 1.6, 16], color: frame}
+  # four posts, the platform above
+  - {box: [1, 1.6, 2, 2.2, 12.6, 3.2], color: frame}
+  - {box: [13.8, 1.6, 2, 15, 12.6, 3.2], color: frame}
+  - {box: [1, 1.6, 14.8, 2.2, 12.6, 16], color: frame}
+  - {box: [13.8, 1.6, 14.8, 15, 12.6, 16], color: frame}
+  - {box: [1, 12.6, 2, 15, 13.4, 3.2], color: yellow}
+  - {box: [1, 12.6, 14.8, 15, 13.4, 16], color: yellow, detail: true}
+  - {box: [1, 12.6, 3.2, 2.2, 13.4, 14.8], color: yellow, detail: true}
+  - {box: [13.8, 12.6, 3.2, 15, 13.4, 14.8], color: yellow, detail: true}
+  # the tank on one's right, the still taller one on one's left
+  - {cylinder: [4.8, 1.6, 8.6, 4.8, 9.4, 8.6], radius: 2.5, sides: 10, color: tank}
+  - {cylinder: [4.8, 9.4, 8.6, 4.8, 10.8, 8.6], radius: 2.5, radius2: 1.2, sides: 10, color: shade}
+  - {cylinder: [11, 1.6, 10, 11, 14.4, 10], radius: 2.4, sides: 10, color: tank}
+  - {cylinder: [11, 14.4, 10, 11, 16, 10], radius: 2.4, radius2: 0.9, sides: 10, color: shade}
+  - {cylinder: [11, 6, 10, 11, 7, 10], radius: 2.7, sides: 10, color: blue, detail: true}
+  # pipes
+  - {tube: [[4.8, 10.6, 8.6], [4.8, 12, 8.6], [4.8, 12, 5], [8, 12, 5], [8, 1.6, 5]], radius: 0.5, sides: 5, color: red, detail: true}
+  - {tube: [[6.8, 3.4, 7.4], [9.8, 3.4, 5.4], [12.4, 3.4, 5.4], [12.4, 11, 5.4], [12.4, 11, 8.4]], radius: 0.5, sides: 5, color: blue, detail: true}
+  - {tube: [[3, 1.6, 4.6], [3, 8, 4.6], [3.4, 8.6, 6.6]], radius: 0.5, sides: 5, color: yellow, detail: true}
+  # the panel in front
+  - {box: [5.6, 2, 2.4, 10.6, 6.4, 3.6], color: frame, faces: {front: {tile: 234, area: [3, 3, 26, 24]}}}
+  - {box: [6.2, 6.4, 2.6, 7.4, 7.2, 3.4], color: "#6fe07a", glow: 1, detail: true}

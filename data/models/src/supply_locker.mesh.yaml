@@ -1,0 +1,29 @@
+# A supply locker of the lost base, two blocks high: a pressure door with a
+# red stripe and a lever, dust on its lid.
+version: 1
+colors:
+  cream: "#d8d0c2"
+  shade: "#a69c8c"
+  dark: "#3a3a3c"
+  red: "#c23a34"
+  dust: "#b0694a"
+icon: {angle: 22, pitch: 10}
+parts:
+  - {box: [1.4, 0, 4, 14.6, 1.4, 15.6], color: dark}
+  - {box: [1, 1.4, 4, 15, 30, 16], color: cream}
+  - {box: [1, 30, 3.6, 15, 31, 16], color: shade, faces: {top: {color: dust}}}
+  # the door in its frame
+  - {box: [1.4, 1.8, 3.6, 14.6, 29.6, 4], color: shade}
+  - {box: [2, 2.4, 3, 14, 29, 3.6], color: cream}
+  - {box: [10.6, 2.4, 2.8, 12.6, 29, 3], color: red}
+  # lever, hinges, a raised panel
+  - {box: [10.4, 13, 2.4, 13.2, 18.4, 3], color: dark}
+  - {box: [11.4, 13.8, 1.9, 12.2, 17.6, 2.4], color: "#8b959e", detail: true}
+  - {box: [1.4, 23.4, 2.6, 2.6, 26, 3.6], color: dark, detail: true}
+  - {box: [1.4, 5.4, 2.6, 2.6, 8, 3.6], color: dark, detail: true}
+  - {box: [3.4, 4, 2.7, 9.4, 13, 3], color: shade}
+  - {box: [3.4, 16, 2.7, 9.4, 27.4, 3], color: shade}
+  - {box: [3.9, 4.5, 2.6, 8.9, 12.5, 2.8], color: cream, detail: true}
+  - {box: [3.9, 16.5, 2.6, 8.9, 26.9, 2.8], color: cream, detail: true}
+  # what the wind left on the foot
+  - {box: [2, 0, 3.2, 9, 0.6, 4], color: dust, detail: true}

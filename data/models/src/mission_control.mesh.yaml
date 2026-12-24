@@ -1,0 +1,28 @@
+# Mission control: a desk with a slope of switches under one large screen
+# that shows the planet.
+version: 1
+colors:
+  case: "#56616b"
+  deep: "#353d45"
+  dark: "#181c21"
+  steel: "#8b959e"
+icon: {angle: 25, pitch: 18, colors: 32}
+parts:
+  - {box: [2, 0, 3.6, 14, 1, 15], color: dark}
+  - {box: [1, 1, 4, 15, 6, 16], color: deep}
+  - {box: [1, 6, 2, 15, 9, 16], top: [1, 5.6, 15, 16], color: case}
+  # switches on the slope: lamps in three colours
+  - {box: [11.6, 7, 2.9, 13.6, 7.8, 4.4], color: "#ff5a3a", glow: 1, detail: true}
+  - {box: [8.8, 7, 2.9, 10.8, 7.8, 4.4], color: "#ffd24a", glow: 1, detail: true}
+  - {box: [6, 7, 2.9, 8, 7.8, 4.4], color: "#6fe07a", glow: 1, detail: true}
+  - {box: [2.4, 6.8, 2.6, 5.2, 7.8, 4.4], color: dark, detail: true}
+  - {box: [1.6, 6.1, 1.7, 14.4, 6.6, 2.2], color: steel, detail: true}
+  # the screen: the tile's planet, one pixel to one, a small one beside it
+  - {box: [1, 9, 7, 15, 16, 16], color: case}
+  - {box: [5.4, 9.5, 6.7, 14.6, 15.5, 7], color: dark, faces: {front: {tile: 605, area: [3, 4, 19, 10], glow: 1}}}
+  - {box: [1.5, 12.8, 6.7, 4.7, 15.5, 7], color: dark}
+  - {box: [1.5, 9.5, 6.7, 4.7, 12.2, 7], color: dark}
+  - {box: [1.9, 14, 6.5, 4.3, 14.4, 6.7], color: "#7ff0ff", glow: 1, bevel: 0, detail: true}
+  - {box: [1.9, 13.3, 6.5, 3.4, 13.7, 6.7], color: "#7ff0ff", glow: 1, bevel: 0, detail: true}
+  - {box: [1.9, 10.2, 6.5, 2.6, 11.6, 6.7], color: "#6fe07a", glow: 1, bevel: 0, detail: true}
+  - {box: [3, 10.2, 6.5, 3.7, 10.9, 6.7], color: "#6fe07a", glow: 1, bevel: 0, detail: true}

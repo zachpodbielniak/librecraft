@@ -1,0 +1,28 @@
+# An auto-crafter: a bench of three by three places under four small arms,
+# the same from all sides.
+version: 1
+colors:
+  case: "#7f8a90"
+  dark: "#363d43"
+  orange: "#e58a2c"
+  steel: "#c3cad0"
+icon: {angle: 35, pitch: 30, colors: 32}
+parts:
+  - {box: [2, 0, 2, 14, 1.4, 14], color: dark}
+  - {box: [1.4, 1.4, 1.4, 14.6, 9, 14.6], color: case}
+  # a lit slot and a grille on every side
+  - {box: [3, 2.6, 1.2, 9, 5.4, 1.4], color: dark, faces: {front: {tile: 157, area: [4, 4, 12, 6]}}, also: [90, 180, 270]}
+  - {box: [3, 6.4, 1.2, 13, 7.6, 1.4], color: "#ffb03a", glow: 1, also: [90, 180, 270], detail: true}
+  - {box: [10.4, 2.6, 1.2, 13, 5.4, 1.4], color: orange, also: [90, 180, 270], detail: true}
+  # the table on top
+  - {box: [1, 9, 1, 15, 10.2, 15], color: dark}
+  - {box: [2.4, 10.2, 2.4, 13.6, 10.7, 13.6], color: "#9c6b3c", faces: {top: {tile: 38, area: [5, 5, 22, 22]}}}
+  # an arm at every corner, reaching in
+  - {box: [1.4, 10.2, 1.4, 3.4, 13, 3.4], color: case, also: [90, 180, 270]}
+  - tube: [[2.4, 13, 2.4], [2.6, 15.2, 2.6], [5.6, 15.4, 5.6], [6.6, 13.6, 6.6]]
+    radius: 0.6
+    sides: 5
+    color: orange
+    also: [90, 180, 270]
+    detail: true
+  - {box: [6, 12.2, 6, 7, 13.6, 7], color: steel, also: [90, 180, 270], detail: true}

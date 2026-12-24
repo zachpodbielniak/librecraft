@@ -1,0 +1,38 @@
+# A gas turbine: the fan looks out in front, the jacket with its pipes, the
+# hot end and the stack behind.
+version: 1
+colors:
+  steel: "#9aa2aa"
+  jacket: "#6d757d"
+  dark: "#24282d"
+  blade: "#c3cad0"
+  copper: "#a8643c"
+icon: {angle: 28, pitch: 16, colors: 32}
+parts:
+  - {box: [1.6, 0, 3, 14.4, 1.6, 15.4], color: "#4d545c"}
+  - {box: [3, 1.6, 4, 13, 3.4, 5.6], color: jacket}
+  - {box: [3, 1.6, 12, 13, 3.4, 13.6], color: jacket}
+  # intake ring, the dark behind the fan
+  - {cylinder: [8, 8.4, 5, 8, 8.4, 2], radius: 6.4, sides: 12, color: steel}
+  - {cylinder: [8, 8.4, 2, 8, 8.4, 1.9], radius: 5.4, sides: 12, color: dark, bevel: 0}
+  # eight blades and the nose
+  - {box: [7.5, 9.6, 1.5, 8.5, 13.6, 1.9], color: blade}
+  - {box: [7.5, 3.2, 1.5, 8.5, 7.2, 1.9], color: blade}
+  - {box: [9.2, 7.9, 1.5, 13.2, 8.9, 1.9], color: blade}
+  - {box: [2.8, 7.9, 1.5, 6.8, 8.9, 1.9], color: blade}
+  - {tube: [[9, 9.4, 1.7], [11.5, 11.9, 1.7]], radius: 0.4, sides: 4, turn: 45, color: blade, detail: true}
+  - {tube: [[7, 9.4, 1.7], [4.5, 11.9, 1.7]], radius: 0.4, sides: 4, turn: 45, color: blade, detail: true}
+  - {tube: [[9, 7.4, 1.7], [11.5, 4.9, 1.7]], radius: 0.4, sides: 4, turn: 45, color: blade, detail: true}
+  - {tube: [[7, 7.4, 1.7], [4.5, 4.9, 1.7]], radius: 0.4, sides: 4, turn: 45, color: blade, detail: true}
+  - {cylinder: [8, 8.4, 1.9, 8, 8.4, 0.9], radius: 1.8, radius2: 0.8, sides: 8, color: "#e0a21c"}
+  # the jacket, waist and hot end
+  - {cylinder: [8, 8.4, 5, 8, 8.4, 11], radius: 5.4, sides: 12, color: jacket}
+  - {cylinder: [8, 8.4, 6.6, 8, 8.4, 7.4], radius: 5.8, sides: 12, color: steel, detail: true}
+  - {cylinder: [8, 8.4, 11, 8, 8.4, 15.2], radius: 5.4, radius2: 4, sides: 12, color: copper}
+  - {cylinder: [8, 8.4, 15.2, 8, 8.4, 15.6], radius: 3.2, sides: 10, color: "#ff7a24", glow: 1, bevel: 0}
+  # fuel lines along it, the controls on one's right
+  - {tube: [[13, 10, 5.4], [14, 10.6, 6], [14, 10.6, 11], [12.6, 10, 12]], radius: 0.4, sides: 5, color: copper, detail: true}
+  - {tube: [[12.4, 12, 5.4], [13, 12.8, 6], [13, 12.8, 11], [12, 11.6, 12]], radius: 0.4, sides: 5, color: copper, detail: true}
+  - {box: [1.4, 6, 6, 2.8, 11, 10.4], color: "#3a4148", detail: true}
+  - {box: [1.2, 9, 6.8, 1.4, 10, 7.8], color: "#6fe07a", glow: 1, detail: true}
+  - {cylinder: [8, 13.4, 9, 8, 16, 9], radius: 1.6, sides: 8, color: steel}

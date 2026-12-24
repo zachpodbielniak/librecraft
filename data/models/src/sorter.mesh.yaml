@@ -1,0 +1,29 @@
+# A sorter: a box with a screen, an arm over it that holds what goes where.
+version: 1
+colors:
+  green: "#54806a"
+  deep: "#2f5744"
+  dark: "#2a3035"
+  steel: "#aab3b0"
+icon: {angle: 35, pitch: 20}
+parts:
+  - {box: [1, 0, 1, 15, 1.2, 15], color: dark}
+  - {box: [1.6, 1.2, 1.6, 14.4, 6, 14.4], color: deep}
+  # the hatch in front, one for each other side
+  - {box: [4.6, 1.8, 1.4, 11.4, 5.2, 1.6], color: "#e2b02c"}
+  - {box: [5.4, 2.4, 1.2, 10.6, 4.6, 1.4], color: "#15181b"}
+  - {box: [5, 2, 14.4, 11, 5, 14.6], color: "#15181b", also: [90, 270], detail: true}
+  # the cabinet with the screen
+  - {box: [3, 6, 5, 9, 13.4, 13], color: green}
+  - {box: [3, 13.4, 5, 9, 14, 13], color: dark, detail: true}
+  - {box: [3.8, 8.8, 4.7, 8.2, 12.6, 5], color: dark, faces: {front: {tile: 664, area: [10, 12, 9, 8]}}}
+  - {box: [4, 7, 4.7, 4.8, 7.8, 5], color: "#6fe07a", glow: 1, detail: true}
+  - {box: [5.6, 7, 4.7, 6.4, 7.8, 5], color: "#e2b02c", detail: true}
+  # the arm on one's left
+  - {cylinder: [11.6, 6, 9.4, 11.6, 7.2, 9.4], radius: 1.9, sides: 8, color: dark}
+  - {tube: [[11.6, 7.2, 9.4], [11.6, 12.6, 9.8]], radius: 0.9, sides: 4, turn: 45, color: steel}
+  - {cylinder: [10.6, 12.6, 9.8, 12.6, 12.6, 9.8], radius: 1.2, sides: 8, color: dark, detail: true}
+  - {tube: [[11.6, 12.8, 9.8], [11.6, 11.2, 4.6]], radius: 0.7, sides: 4, turn: 45, color: steel}
+  - {box: [10.6, 9.4, 3.6, 12.6, 11, 5], color: dark}
+  - {box: [10.4, 8.2, 3.4, 11, 9.8, 4.2], color: steel, detail: true}
+  - {box: [12.2, 8.2, 3.4, 12.8, 9.8, 4.2], color: steel, detail: true}

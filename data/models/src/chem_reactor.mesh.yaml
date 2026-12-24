@@ -1,0 +1,30 @@
+# A chemical reactor: a glass vessel in a steel cage, the green in it shines
+# while it works.
+version: 1
+colors:
+  frame: "#4d565e"
+  dark: "#2b3137"
+  steel: "#a9b1b9"
+  green: "#4fd23c"
+icon: {angle: 25, pitch: 16, colors: 32}
+parts:
+  - {box: [1.4, 0, 2.4, 14.6, 1.6, 15.6], color: dark}
+  - {box: [1.4, 14.4, 2.4, 14.6, 16, 15.6], color: dark}
+  # the cage
+  - {box: [1.6, 1.6, 2.6, 3, 14.4, 4], color: frame}
+  - {box: [13, 1.6, 2.6, 14.4, 14.4, 4], color: frame}
+  - {box: [1.6, 1.6, 14, 3, 14.4, 15.4], color: frame}
+  - {box: [13, 1.6, 14, 14.4, 14.4, 15.4], color: frame}
+  # the vessel: collar, what is in it, the empty glass above, collar
+  - {cylinder: [8, 1.6, 9, 8, 3, 9], radius: 4.8, sides: 12, color: steel}
+  - {cylinder: [8, 3, 9, 8, 9.6, 9], radius: 4.2, sides: 12, color: green, bevel: 0.05, glow: 1}
+  - {cylinder: [8, 9.6, 9, 8, 13, 9], radius: 4.2, sides: 12, color: "#cfe9dc", bevel: 0.05}
+  - {cylinder: [8, 13, 9, 8, 14.4, 9], radius: 4.8, sides: 12, color: steel}
+  - {cylinder: [8, 6, 9, 8, 6.6, 9], radius: 4.5, sides: 12, color: frame, detail: true}
+  # bubbles, a valve, pipes at both sides
+  - {box: [9.4, 7.4, 4.4, 10.2, 8.2, 5], color: "#b9f7a4", glow: 1, bevel: 0, detail: true}
+  - {box: [6.6, 4.4, 4.4, 7.4, 5.2, 5], color: "#b9f7a4", glow: 1, bevel: 0, detail: true}
+  - {box: [7.4, 8.4, 4.4, 8, 9, 5], color: "#b9f7a4", glow: 1, bevel: 0, detail: true}
+  - {tube: [[2.2, 14.6, 9], [1.8, 13, 9], [1.8, 4, 9], [3.6, 2.4, 9]], radius: 0.6, sides: 6, color: "#c4752e", detail: true}
+  - {tube: [[13.8, 14.6, 9], [14.2, 13, 9], [14.2, 4, 9], [12.4, 2.4, 9]], radius: 0.6, sides: 6, color: steel, detail: true}
+  - {cylinder: [8, 1, 2.4, 8, 1, 1.6], radius: 0.9, sides: 6, color: "#b63a2c", detail: true}

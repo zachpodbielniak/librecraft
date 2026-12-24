@@ -1,0 +1,27 @@
+# A rectifier: two dials, a needle that shows the current, slots for the heat.
+version: 1
+colors:
+  violet: "#6d5a86"
+  deep: "#4a3b60"
+  dark: "#251d33"
+  knob: "#8d7aa8"
+icon: {angle: 25, pitch: 14}
+parts:
+  - {box: [1, 1, 11.6, 15, 15, 16], color: deep}
+  - {box: [8.6, 1.8, 11, 14.2, 14.2, 11.6], color: violet}
+  - {box: [1.8, 1.8, 11, 7.8, 14.2, 11.6], color: violet}
+  # the knobs on one's left, the switch under them
+  - {cylinder: [11.4, 11.4, 11, 11.4, 11.4, 10], radius: 1.7, sides: 8, color: dark}
+  - {cylinder: [11.4, 7.6, 11, 11.4, 7.6, 10], radius: 1.7, sides: 8, color: dark}
+  - {box: [11.1, 11.4, 9.8, 11.7, 13, 10], color: knob, detail: true}
+  - {box: [11.1, 7.6, 9.8, 11.7, 9.2, 10], color: knob, detail: true}
+  - {box: [10.6, 3, 10.6, 12.2, 5, 11], color: dark}
+  - {box: [10.9, 4, 10.2, 11.9, 4.8, 10.6], color: "#6fe07a", glow: 1, detail: true}
+  # the needle on one's right
+  - {box: [2.2, 9.4, 10.6, 7.4, 13.8, 11], color: dark, faces: {front: {tile: 142, area: [16, 4, 12, 9]}}}
+  # slots
+  - {box: [2.6, 7.4, 10.8, 7, 8, 11], color: dark, detail: true}
+  - {box: [2.6, 6.2, 10.8, 7, 6.8, 11], color: dark, detail: true}
+  - {box: [2.6, 5, 10.8, 7, 5.6, 11], color: dark, detail: true}
+  - {box: [2.6, 3.8, 10.8, 7, 4.4, 11], color: dark, detail: true}
+  - {box: [2.6, 2.6, 10.8, 7, 3.2, 11], color: dark, detail: true}

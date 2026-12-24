@@ -1,0 +1,16 @@
+# A tyre lying on its side: rubber with a tread, the rim in it.
+version: 1
+colors:
+  rubber: "#26282c"
+  tread: "#17181b"
+  steel: "#8f989f"
+icon: {angle: 25, pitch: 30}
+parts:
+  - {cylinder: [8, 0, 8, 8, 0.8, 8], radius: 6, radius2: 6.8, sides: 12, color: rubber}
+  - {cylinder: [8, 0.8, 8, 8, 4.2, 8], radius: 6.8, sides: 12, color: tread, tile: 495, faces: {side: {tile: 495, color: "#d0d0d0"}}}
+  - {cylinder: [8, 4.2, 8, 8, 5, 8], radius: 6.8, radius2: 6, sides: 12, color: rubber}
+  # the rim lies a little lower than the rubber one sees round it
+  - {cylinder: [8, 5, 8, 8, 5.1, 8], radius: 3.9, sides: 12, color: tread, bevel: 0}
+  - {cylinder: [8, 5, 8, 8, 5.25, 8], radius: 3.2, sides: 10, color: steel}
+  - {cylinder: [8, 5.25, 8, 8, 5.35, 8], radius: 1, sides: 8, color: tread, bevel: 0, detail: true}
+  - {box: [7.6, 5.25, 5.6, 8.4, 5.35, 6.3], color: tread, bevel: 0, also: [72, 144, 216, 288], detail: true}

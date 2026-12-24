@@ -1,0 +1,33 @@
+# The hideout's kitchen: a field stove with a pot on it.
+version: 1
+colors:
+  steel: "#8b96a0"
+  deep: "#5a646d"
+  dark: "#24292e"
+  pot: "#b9c2ca"
+icon: {angle: 25, pitch: 26}
+parts:
+  - {box: [0.4, 0, 3, 15.6, 1.2, 15.6], color: dark}
+  - {box: [0, 1.2, 2.4, 16, 11.4, 16], color: steel}
+  - {box: [0, 11.4, 2, 16, 12.2, 16], color: deep}
+  # below: a drawer and an oven's flap
+  - {box: [8.6, 2.2, 2, 15.2, 8.4, 2.4], color: deep}
+  - {box: [0.8, 2.2, 2, 7.4, 5, 2.4], color: deep}
+  - {box: [0.8, 5.6, 2, 7.4, 8.4, 2.4], color: deep}
+  - {box: [9.6, 7.2, 1.5, 14.2, 7.7, 2], color: pot, detail: true}
+  - {box: [2.8, 3.4, 1.5, 5.4, 3.9, 2], color: pot, detail: true}
+  - {box: [2.8, 6.8, 1.5, 5.4, 7.3, 2], color: pot, detail: true}
+  # four knobs over them
+  - {cylinder: [13.4, 9.9, 2.4, 13.4, 9.9, 1.7], radius: 0.7, sides: 6, color: dark, detail: true}
+  - {cylinder: [10.6, 9.9, 2.4, 10.6, 9.9, 1.7], radius: 0.7, sides: 6, color: dark, detail: true}
+  - {cylinder: [5.4, 9.9, 2.4, 5.4, 9.9, 1.7], radius: 0.7, sides: 6, color: dark, detail: true}
+  - {cylinder: [2.6, 9.9, 2.4, 2.6, 9.9, 1.7], radius: 0.7, sides: 6, color: dark, detail: true}
+  # two plates on one's left
+  - {cylinder: [12, 12.2, 5.6, 12, 12.7, 5.6], radius: 2, sides: 10, color: dark, faces: {end: {color: "#8c3a24"}}}
+  - {cylinder: [12, 12.2, 11.4, 12, 12.7, 11.4], radius: 2, sides: 10, color: dark, faces: {end: {color: "#8c3a24"}}}
+  # the pot, its two ears, soup in it, a ladle
+  - {cylinder: [4.8, 12.2, 8, 4.8, 15.4, 8], radius: 3, sides: 10, color: pot, faces: {end: {color: "#a8562c", bevel: 0.4}}}
+  - {box: [1, 14, 7.2, 1.9, 14.6, 8.8], color: dark, detail: true}
+  - {box: [7.7, 14, 7.2, 8.6, 14.6, 8.8], color: dark, detail: true}
+  - {tube: [[5.4, 15.2, 8.6], [6.6, 15.6, 11]], radius: 0.3, sides: 4, color: deep, detail: true}
+  - {box: [0, 12.2, 14.2, 16, 16, 16], color: steel}

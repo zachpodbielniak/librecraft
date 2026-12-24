@@ -1,0 +1,40 @@
+# A fracking rig: the engine house with its radiator, two pump heads in front
+# and the high-pressure line over them.
+version: 1
+colors:
+  navy: "#34506b"
+  deep: "#22384c"
+  steel: "#a3abb3"
+  dark: "#1f242a"
+  yellow: "#e2b02c"
+icon: {angle: 30, pitch: 20, colors: 32}
+parts:
+  # the trailer's bed on its wheels
+  - {box: [0.6, 2.4, 0.6, 15.4, 4, 15.4], color: dark}
+  - {cylinder: [0, 1.8, 3.6, 2.4, 1.8, 3.6], radius: 1.8, sides: 8, color: "#15171a", also: [180]}
+  - {cylinder: [0, 1.8, 7.8, 2.4, 1.8, 7.8], radius: 1.8, sides: 8, color: "#15171a", also: [180], detail: true}
+  - {cylinder: [0, 1.8, 12.4, 2.4, 1.8, 12.4], radius: 1.8, sides: 8, color: "#15171a", also: [180]}
+  # the engine house, the radiator on its end
+  - {box: [2, 4, 7, 14, 13, 15.4], color: navy}
+  - {box: [2.6, 13, 7.6, 13.4, 13.8, 14.8], color: deep}
+  - {cylinder: [8, 8.4, 15.4, 8, 8.4, 15.8], radius: 3.6, sides: 12, color: dark}
+  - {cylinder: [8, 8.4, 15.9, 8, 8.4, 16], radius: 1.2, sides: 8, color: steel, detail: true}
+  - {box: [4.8, 6.4, 15.9, 11.2, 7, 16], color: steel, detail: true}
+  - {box: [4.8, 9.8, 15.9, 11.2, 10.4, 16], color: steel, detail: true}
+  - {box: [14, 6, 8.4, 14.3, 11, 14], color: dark, detail: true}
+  - {box: [1.7, 6, 8.4, 2, 11, 14], color: dark, detail: true}
+  - {cylinder: [4.6, 13.8, 12.4, 4.6, 16, 12.4], radius: 0.9, sides: 6, color: steel}
+  - {cylinder: [11.4, 13.8, 12.4, 11.4, 16, 12.4], radius: 0.9, sides: 6, color: steel}
+  # two pump heads with bright plungers
+  - {box: [2, 4, 1.4, 7.4, 8.6, 6], color: steel}
+  - {box: [8.6, 4, 1.4, 14, 8.6, 6], color: steel}
+  - {cylinder: [3.4, 6, 1.4, 3.4, 6, 0.4], radius: 0.9, sides: 6, color: yellow, detail: true}
+  - {cylinder: [6, 6, 1.4, 6, 6, 0.4], radius: 0.9, sides: 6, color: yellow, detail: true}
+  - {cylinder: [10, 6, 1.4, 10, 6, 0.4], radius: 0.9, sides: 6, color: yellow, detail: true}
+  - {cylinder: [12.6, 6, 1.4, 12.6, 6, 0.4], radius: 0.9, sides: 6, color: yellow, detail: true}
+  # the line over them
+  - {tube: [[4.7, 8.6, 3.6], [4.7, 10.4, 3.6], [11.3, 10.4, 3.6], [11.3, 8.6, 3.6]], radius: 0.8, sides: 6, color: yellow}
+  - {cylinder: [8, 10.4, 3.6, 8, 12.4, 3.6], radius: 0.8, sides: 6, color: yellow, detail: true}
+  - {cylinder: [8, 12.4, 3.6, 8, 13.4, 3.6], radius: 1.6, sides: 8, color: "#b63a2c", detail: true}
+  # it works: a lamp on the house
+  - {box: [2.8, 10.6, 6.7, 4, 11.8, 7], color: "#ffb03a", glow: 1, detail: true}

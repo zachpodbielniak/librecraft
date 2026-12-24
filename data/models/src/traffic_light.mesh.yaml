@@ -1,0 +1,28 @@
+# A traffic light, two blocks high.  Nobody runs it any more, so the amber
+# lamp is the one that shines, to all four sides.
+version: 1
+colors:
+  post: "#59626b"
+  case: "#23272b"
+  hood: "#15181b"
+  red: "#6e1f1a"
+  amber: "#ff9e1c"
+  green: "#1d5a2c"
+icon: {angle: 25, pitch: 6}
+parts:
+  - {cylinder: [8, 0, 8, 8, 1.2, 8], radius: 2, sides: 8, color: "#80868d"}
+  - {box: [7, 1.2, 7, 9, 19, 9], color: post}
+  - {box: [6.7, 7, 6.7, 9.3, 9.6, 9.3], color: "#e2b02c", detail: true}
+  # the head and its lid
+  - {box: [4.6, 18.6, 4.6, 11.4, 31, 11.4], color: case}
+  - {box: [5.4, 31, 5.4, 10.6, 32, 10.6], color: hood, detail: true}
+  # lamps, and a hood over each
+  - {cylinder: [8, 28.8, 4.6, 8, 28.8, 4.2], radius: 1.5, sides: 8, color: red, bevel: 0, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 24.8, 4.6, 8, 24.8, 4.2], radius: 1.5, sides: 8, color: amber, glow: 1, bevel: 0, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 20.8, 4.6, 8, 20.8, 4.2], radius: 1.5, sides: 8, color: green, bevel: 0, also: [90, 180, 270], detail: true}
+  - {box: [6.7, 27.5, 4.2, 9.3, 30.1, 4.6], color: red, bevel: 0, also: [90, 180, 270], faces: {back: none, left: none, right: none, top: none, bottom: none}, simple: true}
+  - {box: [6.7, 23.5, 4.2, 9.3, 26.1, 4.6], color: amber, glow: 1, bevel: 0, also: [90, 180, 270], faces: {back: none, left: none, right: none, top: none, bottom: none}, simple: true}
+  - {box: [6.7, 19.5, 4.2, 9.3, 22.1, 4.6], color: green, bevel: 0, also: [90, 180, 270], faces: {back: none, left: none, right: none, top: none, bottom: none}, simple: true}
+  - {box: [6, 30.3, 3, 10, 30.7, 4.6], color: hood, also: [90, 180, 270], detail: true}
+  - {box: [6, 26.3, 3, 10, 26.7, 4.6], color: hood, also: [90, 180, 270], detail: true}
+  - {box: [6, 22.3, 3, 10, 22.7, 4.6], color: hood, also: [90, 180, 270], detail: true}

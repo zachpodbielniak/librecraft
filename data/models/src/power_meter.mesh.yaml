@@ -1,0 +1,29 @@
+# A meter cabinet: a round glass with the counter behind it, the main fuse
+# below, as high as its block.
+version: 1
+colors:
+  case: "#7e8a86"
+  deep: "#56615e"
+  dark: "#23292b"
+  face: "#d7dfdc"
+icon: {angle: 25, pitch: 14}
+parts:
+  - {box: [1, 0, 4, 15, 1, 15.4], color: dark}
+  - {box: [1.6, 1, 4.6, 14.4, 14.8, 15], color: case}
+  - {box: [1, 14.8, 3.8, 15, 16, 15.6], color: deep}
+  # the glass: a ring and the counter's picture, one pixel to one
+  - {cylinder: [8, 9.4, 4.6, 8, 9.4, 3.2], radius: 5.1, sides: 12, color: deep}
+  - {cylinder: [8, 9.4, 3.2, 8, 9.4, 2.4], radius: 4.4, sides: 12, color: face, bevel: 0}
+  - {box: [5.4, 10.4, 2.1, 10.6, 12, 2.4], color: dark}
+  - {box: [9.4, 10.7, 1.9, 10.2, 11.7, 2.1], color: "#eef2f0", bevel: 0, detail: true}
+  - {box: [8.3, 10.7, 1.9, 9.1, 11.7, 2.1], color: "#eef2f0", bevel: 0, detail: true}
+  - {box: [7.2, 10.7, 1.9, 8, 11.7, 2.1], color: "#eef2f0", bevel: 0, detail: true}
+  - {box: [6, 10.7, 1.9, 6.8, 11.7, 2.1], color: "#d8452e", bevel: 0, detail: true}
+  # the wheel that turns, a lamp that shines while current flows
+  - {box: [5, 8.4, 2.1, 11, 9.1, 2.4], color: "#8b959b"}
+  - {box: [7.6, 8.4, 1.95, 8.6, 9.1, 2.1], color: "#d8452e", bevel: 0, detail: true}
+  - {box: [7.4, 6.2, 2.1, 8.6, 7.2, 2.4], color: "#4fe06a", glow: 1, detail: true}
+  # below: the door with its lock, a pipe down the side
+  - {box: [3, 1.6, 4.3, 13, 3.8, 4.6], color: deep}
+  - {box: [7.5, 2.3, 4.1, 8.5, 3.1, 4.3], color: "#d0a040", detail: true}
+  - {cylinder: [15, 0, 10, 15, 14.8, 10], radius: 0.6, sides: 6, color: deep, detail: true}

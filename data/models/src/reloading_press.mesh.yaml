@@ -1,0 +1,31 @@
+# A hand press for reloading: a green frame shaped like a C, a long lever, a
+# tray of cases.
+version: 1
+colors:
+  green: "#3f8a5c"
+  deep: "#28593b"
+  steel: "#b7bfc7"
+  dark: "#2b2f35"
+  brass: "#d9a83a"
+icon: {angle: 30, pitch: 18}
+parts:
+  - {box: [2, 0, 3, 14, 1, 13], color: "#7a5230"}
+  - {box: [4.4, 1, 4.4, 11.6, 3, 12.4], color: deep}
+  # the C: back, upper and lower jaw
+  - {box: [6.2, 3, 9, 9.8, 15, 12], color: green}
+  - {box: [6.2, 12.4, 4.6, 9.8, 15.4, 9], color: green}
+  - {box: [6.2, 3, 5, 9.8, 5, 9], color: green}
+  # die from above, ram from below, the case between them
+  - {cylinder: [8, 9.8, 6.8, 8, 15.8, 6.8], radius: 1, sides: 8, color: dark}
+  - {cylinder: [8, 5, 6.8, 8, 7.4, 6.8], radius: 1.1, sides: 8, color: steel}
+  - {cylinder: [8, 7.4, 6.8, 8, 9.2, 6.8], radius: 0.6, sides: 6, color: brass, detail: true}
+  # the lever on one's right
+  - {tube: [[6.2, 4, 7], [4.2, 4, 7], [3.4, 13.6, 6.6]], radius: 0.5, sides: 5, color: steel}
+  - {cylinder: [3.4, 13.4, 6.6, 3.3, 15.4, 6.5], radius: 0.95, sides: 8, color: "#b63a2c"}
+  # the tray with its cases, a tin of powder
+  - {box: [11.8, 3, 5, 13.8, 3.6, 11], color: dark}
+  - {box: [12.4, 3.6, 5.6, 13.2, 5, 6.4], color: brass, detail: true}
+  - {box: [12.4, 3.6, 7.2, 13.2, 5, 8], color: brass, detail: true}
+  - {box: [12.4, 3.6, 8.8, 13.2, 5, 9.6], color: brass, detail: true}
+  - {box: [11.8, 1, 5, 13.8, 3, 11], color: deep, detail: true}
+  - {cylinder: [3.6, 1, 11, 3.6, 4, 11], radius: 1.3, sides: 8, color: "#3c5878", detail: true}

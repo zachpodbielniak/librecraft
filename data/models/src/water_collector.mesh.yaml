@@ -1,0 +1,28 @@
+# A water collector: a blue tank on its side over a steel stand, a gauge, a
+# tap and the filter.
+version: 1
+colors:
+  blue: "#3f82c0"
+  deep: "#275684"
+  steel: "#8b96a0"
+  dark: "#2a3036"
+icon: {angle: 25, pitch: 16}
+parts:
+  - {box: [2, 0, 3, 14, 1, 15], color: dark}
+  - {box: [1.6, 1, 3.4, 3.2, 7, 14.6], color: steel}
+  - {box: [12.8, 1, 3.4, 14.4, 7, 14.6], color: steel}
+  # the tank with its straps and ends
+  - {cylinder: [1.4, 9.8, 9, 14.6, 9.8, 9], radius: 5.6, sides: 12, color: blue}
+  - {cylinder: [1, 9.8, 9, 1.4, 9.8, 9], radius: 4.4, sides: 12, color: deep}
+  - {cylinder: [14.6, 9.8, 9, 15, 9.8, 9], radius: 4.4, sides: 12, color: deep}
+  - {cylinder: [3.4, 9.8, 9, 4.4, 9.8, 9], radius: 5.9, sides: 12, color: steel, detail: true}
+  - {cylinder: [11.6, 9.8, 9, 12.6, 9.8, 9], radius: 5.9, sides: 12, color: steel, detail: true}
+  # where it fills, the gauge in front
+  - {cylinder: [8, 15, 9, 8, 16, 9], radius: 1.8, sides: 8, color: dark}
+  - {cylinder: [8, 9.8, 3.6, 8, 9.8, 2.6], radius: 2, sides: 10, color: dark}
+  - {cylinder: [8, 9.8, 2.6, 8, 9.8, 2.4], radius: 1.6, sides: 10, color: "#e6eaec", bevel: 0}
+  - {box: [7.7, 9.8, 2.2, 8.3, 11.2, 2.4], color: "#c8352c", detail: true}
+  # the filter underneath, pipes, the tap
+  - {cylinder: [10.4, 1, 6, 10.4, 5, 6], radius: 1.4, sides: 8, color: "#d9e6ee", detail: true}
+  - {tube: [[8, 4.8, 8], [8, 3, 6], [6, 3, 5], [6, 3, 3], [6, 2.2, 3]], radius: 0.5, sides: 6, color: steel, detail: true}
+  - {box: [5.4, 3.4, 3.4, 6.6, 4.2, 4.6], color: "#c8352c", detail: true}

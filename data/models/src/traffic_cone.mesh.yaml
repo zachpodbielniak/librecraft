@@ -1,0 +1,15 @@
+# A traffic cone: a black foot, an orange cone, two white bands.
+version: 1
+colors:
+  orange: "#f2661a"
+  white: "#f1f4f6"
+  black: "#24272b"
+icon: {angle: 20, pitch: 14}
+parts:
+  - {box: [2.4, 0, 2.4, 13.6, 1.2, 13.6], color: black}
+  - {cylinder: [8, 1.2, 8, 8, 1.8, 8], radius: 4.6, sides: 10, color: black, detail: true}
+  - {cylinder: [8, 1.2, 8, 8, 5, 8], radius: 4, radius2: 3.1, sides: 10, color: orange}
+  - {cylinder: [8, 5, 8, 8, 7.6, 8], radius: 3.1, radius2: 2.4, sides: 10, color: white}
+  - {cylinder: [8, 7.6, 8, 8, 9.4, 8], radius: 2.4, radius2: 1.95, sides: 10, color: orange}
+  - {cylinder: [8, 9.4, 8, 8, 11, 8], radius: 1.95, radius2: 1.5, sides: 10, color: white}
+  - {cylinder: [8, 11, 8, 8, 14, 8], radius: 1.5, radius2: 0.8, sides: 10, color: orange, faces: {end: {color: black}}}

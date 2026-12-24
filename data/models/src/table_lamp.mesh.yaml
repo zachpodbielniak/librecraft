@@ -1,0 +1,17 @@
+# A table lamp: a round shade on a turned foot.  The shade shines when it is
+# lit.
+version: 1
+colors:
+  wood: "#6d4526"
+  brass: "#c9a24a"
+  shade: "#f3e3bd"
+icon: {angle: 20, pitch: 10}
+parts:
+  - {cylinder: [8, 0, 8, 8, 1, 8], radius: 3, sides: 10, color: wood}
+  - {cylinder: [8, 1, 8, 8, 1.8, 8], radius: 2, radius2: 1, sides: 10, color: wood}
+  - {cylinder: [8, 1.8, 8, 8, 7.6, 8], radius: 0.6, sides: 6, color: brass}
+  - {cylinder: [8, 3.6, 8, 8, 4.8, 8], radius: 1.1, sides: 8, color: wood, detail: true}
+  - {cylinder: [8, 7, 8, 8, 12.6, 8], radius: 4, radius2: 2.6, sides: 12, color: shade, bevel: 0.05, glow: 1}
+  - {cylinder: [8, 6.8, 8, 8, 7.3, 8], radius: 4.1, sides: 12, color: brass, detail: true}
+  - {cylinder: [8, 12.6, 8, 8, 13, 8], radius: 0.6, sides: 6, color: brass, detail: true}
+  - {box: [5.8, 5.6, 7.8, 6.1, 7, 8.1], color: brass, detail: true}

@@ -1,0 +1,25 @@
+# A shop's counter with its till: the display looks at you, the drawer and
+# the keys at whoever works there.
+version: 1
+colors:
+  wood: "#a9764a"
+  front: "#c9ad8c"
+  dark: "#4d3322"
+  till: "#d6cdb8"
+  grey: "#59636d"
+icon: {angle: 25, pitch: 24, colors: 32}
+parts:
+  - {box: [0, 0, 1.6, 16, 1.4, 15.4], color: dark}
+  - {box: [0, 1.4, 1, 16, 10.4, 16], color: front, faces: {left: {color: wood}, right: {color: wood}, back: {color: dark}}}
+  - {box: [0, 2.4, 0.7, 16, 3.2, 1], color: wood, detail: true}
+  - {box: [0, 9.2, 0.7, 16, 10, 1], color: wood, detail: true}
+  # the worktop, a rubber mat for the goods on one's left
+  - {box: [0, 10.4, 0, 16, 11.6, 16], color: wood, faces: {top: {tile: 466, color: "#dfb48c"}}}
+  - {box: [9.4, 11.6, 2, 15.4, 11.9, 14], color: "#2a2e33"}
+  # the till: drawer, body with a slope of keys behind, a roll of paper
+  - {box: [1.4, 11.6, 4, 8, 13, 13], color: grey}
+  - {box: [1.8, 13, 5, 7.6, 15.6, 12], top: [1.8, 5, 7.6, 8], color: till}
+  - {box: [2.4, 13.2, 4.7, 7, 15, 5], color: "#1d2a2c", faces: {front: {color: "#35c9b4", bevel: 0.4, glow: 1}}}
+  - {box: [4, 11.9, 13, 5.4, 12.5, 13.3], color: "#c9d0d6", detail: true}
+  - {cylinder: [5.4, 15, 6.4, 7.2, 15, 6.4], radius: 0.8, sides: 6, color: "#f2efe4", detail: true}
+  - {box: [2.4, 14, 9.6, 5, 14.6, 11], color: grey, detail: true}

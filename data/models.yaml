@@ -95,3 +95,13 @@ models:
   - {block: table_lamp, file: table_lamp.glb, far: table_lamp.far.glb, icon: table_lamp.png}
   - {block: hideout_kitchen, file: hideout_kitchen.glb, far: hideout_kitchen.far.glb, icon: hideout_kitchen.png}
   - {block: water_collector, file: water_collector.glb, far: water_collector.far.glb, icon: water_collector.png}
+  # shops and offices
+  - {block: vending_machine, file: vending_machine.glb, far: vending_machine.far.glb, icon: vending_machine.png, height: 2, glow: always}
+  - {block: bank_terminal, file: bank_terminal.glb, far: bank_terminal.far.glb, icon: bank_terminal.png, height: 2, glow: always}
+  - {block: food_shelf, file: food_shelf.glb, far: food_shelf.far.glb, icon: food_shelf.png, height: 2}
+  - {block: snack_shelf, file: snack_shelf.glb, far: snack_shelf.far.glb, icon: snack_shelf.png, height: 2}
+  - {block: gun_rack, file: gun_rack.glb, far: gun_rack.far.glb, icon: gun_rack.png, height: 2}
+  - {block: checkout_counter, file: checkout_counter.glb, far: checkout_counter.far.glb, icon: checkout_counter.png, glow: always}
+  - {block: locker, file: locker.glb, far: locker.far.glb, icon: locker.png, height: 2}
+  - {block: office_desk, file: office_desk.glb, far: office_desk.far.glb, icon: office_desk.png}
+  - {block: medstation, file: medstation.glb, far: medstation.far.glb, icon: medstation.png}

@@ -12,6 +12,12 @@ A rack is furniture you fill. You build it empty; the machines in it are made on
 
 [[file:../images/m76-levels.png]]
 
+Beside a generator, a lathe, a fuel pump and a fridge, by day and at night; the lamps glow with [[file:../configuration/graphics.org][picture quality]] on (0.85):
+
+[[file:../images/m78-racks-day.png]]
+
+[[file:../images/m78-racks-night.png]]
+
 * Racks
 :PROPERTIES:
 :CUSTOM_ID: racks

@@ -62,7 +62,17 @@ typedef struct
 	gboolean       inside;    /* its interior is drawn, not its model */
 	LrgVoxelGrid  *outside;   /* (owned) (nullable) a closed car's doors alone */
 	guint          outside_serial;
+	GArray        *fittings;  /* (owned) (nullable) (element-type Fitting): its blocks drawn as models (0.83) */
+	guint          fittings_serial;
 } Rv;
+
+/* a block of an interior that is drawn as a model */
+typedef struct
+{
+	gint                     cell[3];
+	guint                    model;
+	CraftClientModelInstance instance;  /* turned within the interior */
+} Fitting;
 
 static void
 rv_free(
@@ -72,6 +82,7 @@ rv_free(
 
 	g_clear_object(&rv->grid);
 	g_clear_object(&rv->outside);
+	g_clear_pointer(&rv->fittings, g_array_unref);
 	g_free(rv);
 }
 
@@ -134,6 +145,7 @@ craft_client_rv_data(
 			lrg_voxel_grid_set_pose(g, rv->pos[0], rv->pos[1], rv->pos[2], rv->yaw);
 			g_object_unref(rv->grid);
 			g_clear_object(&rv->outside);
+			g_clear_pointer(&rv->fittings, g_array_unref);
 		}
 		rv->grid = g;
 	}
@@ -477,6 +489,86 @@ craft_client_rv_set_block(
 
 	if (rv != NULL)
 		lrg_voxel_grid_set_voxel(rv->grid, x, y, z, block, state);
+}
+
+/* fittings_of: the blocks of an interior that are drawn as models, looked
+ * for again when the interior changed */
+static void
+fittings_of(
+	CraftClient *self,
+	Rv          *rv
+){
+	guint sx;
+	guint sy;
+	guint sz;
+	guint x;
+	guint y;
+	guint z;
+
+	if (rv->fittings != NULL && rv->fittings_serial == lrg_voxel_grid_get_serial(rv->grid))
+		return;
+	if (rv->fittings == NULL)
+		rv->fittings = g_array_new(FALSE, FALSE, sizeof(Fitting));
+	g_array_set_size(rv->fittings, 0);
+	rv->fittings_serial = lrg_voxel_grid_get_serial(rv->grid);
+	lrg_voxel_grid_get_size(rv->grid, &sx, &sy, &sz);
+	for (y = 0; y < sy; y++)
+		for (z = 0; z < sz; z++)
+			for (x = 0; x < sx; x++)
+			{
+				guint16 state = 0;
+				guint16 id = lrg_voxel_grid_get_voxel(rv->grid, (gint)x, (gint)y, (gint)z, &state);
+				Fitting f;
+
+				f.model = craft_client_machines_model_of(self, id, state, &f.instance, NULL);
+				if (f.model == 0)
+					continue;
+				f.cell[0] = (gint)x;
+				f.cell[1] = (gint)y;
+				f.cell[2] = (gint)z;
+				g_array_append_val(rv->fittings, f);
+			}
+}
+
+/**
+ * craft_client_rv_gather: (skip)
+ * @self: a client, between craft_client_models_begin() and the first pass
+ *
+ * Adds the fridges and generators in campers and train cars to this frame's
+ * models: the interior's mesh leaves them out, as the world's does.
+ */
+void
+craft_client_rv_gather(
+	CraftClient *self
+){
+	GHashTableIter iter;
+	gpointer value;
+	guint i;
+
+	if (self->rvs == NULL)
+		return;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+
+		if (!rv->posed || (rv->train != 0 && !rv->bare && !rv->inside))
+			continue;
+		fittings_of(self, rv);
+		for (i = 0; i < rv->fittings->len; i++)
+		{
+			const Fitting *f = &g_array_index(rv->fittings, Fitting, i);
+			CraftClientModelInstance instance = f->instance;
+			gdouble local[3];
+
+			local[0] = f->cell[0] + 0.5;
+			local[1] = f->cell[1];
+			local[2] = f->cell[2] + 0.5;
+			lrg_voxel_grid_to_world(rv->grid, local, instance.pos);
+			instance.yaw += (gfloat)(rv->yaw * 180.0 / G_PI);
+			craft_client_models_add(self, f->model, &instance);
+		}
+	}
 }
 
 /**

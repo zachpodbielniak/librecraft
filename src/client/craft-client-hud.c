@@ -1399,8 +1399,9 @@ draw_debug(
 		g_autofree gchar *splash = craft_client_splash_describe(self);
 		g_autofree gchar *weather = craft_client_weather_describe(self);
 		g_autofree gchar *prof = craft_client_profile_line(self);
+		g_autofree gchar *picture = craft_client_picture_describe(self);
 
-		g_string_append_printf(s, "%s\n%s\n%s\n%s\n", audio, splash, weather, prof);
+		g_string_append_printf(s, "%s\n%s\n%s\n%s\n%s\n", audio, splash, weather, picture, prof);
 	}
 	/* beams (0.33): spot lights this frame, and point lights in the set */
 	g_string_append_printf(s, "beams %u   lights %u\n", self->spot_ids != NULL ? self->spot_ids->len : 0u,

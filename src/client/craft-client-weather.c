@@ -138,6 +138,7 @@ craft_client_weather_reset(
 	memset(&self->weather, 0, sizeof(self->weather));
 	self->has_weather = FALSE;
 	self->weather_shown = 0.0f;
+	craft_client_wet_reset(self);
 	self->flash = 0.0f;
 	self->bolt_time = 0.0f;
 	if (self->thunder != NULL)
@@ -393,6 +394,7 @@ craft_client_weather_frame(
 	lrg_voxel_weather_fx_set_daylight(self->weather_fx, daylight);
 	if (dt > 0.0f)
 		lrg_voxel_weather_fx_update(self->weather_fx, dt, eye[0], eye[1], eye[2]);
+	craft_client_wet_frame(self, eye, (kind == LRG_VOXEL_PRECIPITATION_RAIN) ? intensity : 0.0f, dt);
 	exposure = craft_client_rv_indoors(self) ? 0.0f : lrg_voxel_weather_fx_get_exposure(self->weather_fx);
 
 	/* 3. thunder, as it arrives */

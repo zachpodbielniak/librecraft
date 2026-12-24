@@ -57,6 +57,8 @@ source: example_command.c   # optional: a .c file inside the mod
 | =source:= in =mod.yaml= | anything, in C | [[#api][the C API]] | at =/mods reload= |
 | =factions.yaml= | kinds of people (names: a-z, 0-9 and =_=, and none that a mob has) | =data/factions.yaml= | when the server starts |
 | =loadouts.yaml= | what they carry | =data/loadouts.yaml= | when the server starts |
+| =models.yaml=, =models/*.glb=, =models/icons/*.png= | [[file:../development/models.org::#mods][models]] for blocks, in place of the game's | =data/models.yaml= | when the client starts |
+| =wetness.yaml= | [[file:../configuration/graphics.org::#wet-blocks][how blocks look in the rain]] | =data/wetness.yaml= | when the client starts |
 | =rolling-stock.yaml= | [[file:buildings.org::#cars][train cars]] | =data/rolling-stock.yaml= | when the server starts |
 | =car-rooms.yaml= | the rooms in them | =data/car-rooms.yaml= | when the server starts |
 | =buildings/NAME.yaml= | [[file:buildings.org][buildings]] of towns and cities | drawn, or as =data/worldgen/city.yaml='s | in worlds made afterwards |

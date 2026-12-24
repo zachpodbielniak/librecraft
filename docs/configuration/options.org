@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.84.0
+#+version: 0.85.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -53,6 +53,7 @@ Rendering quality and performance.
 - =client.graphics.particles= (choice: all|decreased|minimal|off, default =all=) :: Splash spray and ripples on water, lava and oil. all: waterfalls spray and ring and rivers ripple within 32 blocks; decreased: the same within 20 blocks, fewer at once; minimal: only splashes from something falling in and swimmers' wakes; off: none.
 - =client.graphics.shadow_quality= (choice: low|medium|high, default =medium=, restart) :: How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
+- =client.graphics.quality= (choice: off|low|medium|high, default =medium=) :: The picture. off: the world drawn plainly, without any of the following. low, medium and high draw it with more than white: lamps, lava, screens and the sun glow, a film curve keeps bright places from washing out, the exposure follows slowly between light and dark, and rain leaves wet streets and puddles. They differ in what they cost: smoother edges and a wider glow from medium up, rings in the puddles, and with high puddles that mirror the houses. low suits a Steam Deck. A graphics card that cannot do it draws the picture of off.
 - =client.graphics.mesh_workers= (integer, 0 to 256, default =0=, restart) :: Threads that build chunk meshes off the main thread; 0 uses one per CPU core minus two (at least one).
 - =client.graphics.chunk_uploads_per_frame= (integer, 1 to 256, default =8=) :: Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even.
 - =client.graphics.lod_levels= (integer, 0 to 3, default =2=, restart) :: Levels of detail for far chunks: 0 draws every chunk at full detail; each level halves the resolution once more, so far terrain costs a quarter (then a sixteenth) of the triangles.

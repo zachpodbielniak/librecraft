@@ -60,6 +60,7 @@ typedef enum
 } CraftMenuScreen;
 
 typedef struct _CraftClientMenu CraftClientMenu;
+typedef struct _CraftClientPicture CraftClientPicture;  /* craft-client-picture.c */
 
 /* an overhead wire span: two utility poles (craft-client-wires.c) */
 typedef struct
@@ -175,9 +176,9 @@ typedef struct
 	gfloat          lift;        /* blocks from the model origin up to its feet */
 } CraftClientMob;
 
-/* a machine drawn as a model instead of a cube (craft-client-machines.c) */
-#define CRAFT_CLIENT_N_MACHINES (9)
+typedef struct _CraftClientModels CraftClientModels;
 
+/* a vehicle drawn as a model (craft-client-vehicle.c) */
 typedef struct
 {
 	gboolean loaded;
@@ -325,8 +326,10 @@ struct _CraftClient
 	Texture2D               block_atlas;  /* the voxel atlas, for HUD icons (id 0: none) */
 	Texture2D               item_atlas;   /* item icons (id 0: none) */
 	CraftClientMob          mobs[CRAFT_CLIENT_N_MOBS];
-	CraftClientMachineModel machine_models[CRAFT_CLIENT_N_MACHINES];
-	guint16                 machine_ids[CRAFT_CLIENT_N_MACHINES];  /* the block each model draws, 0: none */
+	CraftModelTable        *model_table;   /* (owned) (nullable) data/models.yaml and the mods' */
+	CraftClientModels      *models;        /* (owned) (nullable) craft-client-models.c */
+	gboolean                models_one_by_one; /* no instancing: what an old driver gets, and the tests measure */
+	GArray                 *machine_kinds; /* guint16 per block id: 0 not watched, 1 heard, else its model + 1 */
 	GHashTable             *machines;     /* gint64 position key → CraftClientMachine (owned) */
 	CraftClientAudio       *audio;        /* (owned) (nullable) sounds and music; NULL without a device */
 	gboolean                no_audio;     /* --no-audio: never open a device */
@@ -336,6 +339,11 @@ struct _CraftClient
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
+	CraftClientPicture     *picture;      /* (owned) (nullable) glow and film curve (craft-client-picture.c) */
+	LrgVoxelWetness        *wet;          /* (owned) (nullable) wet ground (craft-client-wet.c) */
+	CraftDimension          wet_where;    /* the world whose rain it is */
+	gfloat                  wet_forced[2]; /* --wetness: how wet, how full the puddles are */
+	gboolean                wet_is_forced;
 	CraftVehicleTable      *vehicle_table;  /* (owned) (nullable) data/vehicles.yaml (craft-client-vehicle.c) */
 	CraftVehicleGround     *vehicle_ground; /* (owned) */
 	CraftClientMachineModel vehicle_models[CRAFT_CLIENT_N_VEHICLES];
@@ -626,6 +634,14 @@ void     craft_client_draw_model_casters  (CraftClient     *self,
 	((self)->prof_sum[(phase)] += (gdouble)(g_get_monotonic_time() - (self)->prof_start[(phase)]))
 gchar   *craft_client_profile_line        (CraftClient     *self);
 
+/* craft-client-models.c (what everybody may call is in craft-client-models.h) */
+void     craft_client_models_load         (CraftClient     *self);
+void     craft_client_models_unload       (CraftClient     *self);
+void     craft_client_models_begin        (CraftClient     *self);
+void     craft_client_models_draw         (CraftClient     *self);
+const Texture2D *
+         craft_client_models_icon         (CraftClient     *self,
+                                           guint16          block);
 /* craft-client-machines.c */
 void     craft_client_machines_init       (CraftClient     *self);
 void     craft_client_machines_chunk_added (CraftClient    *self,
@@ -642,9 +658,13 @@ void     craft_client_set_block           (CraftClient     *self,
                                            gint             z,
                                            guint16          id,
                                            guint16          state);
-void     craft_client_draw_machines       (CraftClient     *self);
-void     craft_client_machines_load_models (CraftClient    *self);
-void     craft_client_machines_unload_models (CraftClient  *self);
+void     craft_client_machines_models_loaded (CraftClient  *self);
+void     craft_client_machines_gather     (CraftClient     *self);
+guint    craft_client_machines_model_of   (CraftClient     *self,
+                                           guint16          id,
+                                           guint16          state,
+                                           CraftClientModelInstance *instance,
+                                           const CraftModelDef **def);
 const CraftClientMachine *
          craft_client_nearest_machine     (CraftClient     *self,
                                            guint16          id,
@@ -731,6 +751,7 @@ void     craft_client_rv_set_block        (CraftClient     *self,
                                            gint             z,
                                            guint16          block,
                                            guint16          state);
+void     craft_client_rv_gather           (CraftClient     *self);
 void     craft_client_rv_draw             (CraftClient     *self,
                                            gboolean         transparent);
 gboolean craft_client_rv_is_camper        (CraftClient     *self,
@@ -785,6 +806,29 @@ void     craft_client_audio_set_engine    (CraftClient     *self,
                                            const gchar     *loop,
                                            gfloat           gain,
                                            gfloat           pitch);
+void     craft_client_picture_configure   (CraftClient     *self);
+void     craft_client_picture_begin       (CraftClient     *self,
+                                           const gdouble   *eye);
+void     craft_client_picture_end         (CraftClient     *self);
+gboolean craft_client_picture_glows       (CraftClient     *self);
+gboolean craft_client_glow_shader (CraftClient *self, gfloat gain, Shader *out);
+void     craft_client_glow_begin          (CraftClient     *self,
+                                           gfloat           gain);
+void     craft_client_glow_end            (CraftClient     *self);
+void     craft_client_picture_draw_sun    (CraftClient     *self,
+                                           const gfloat    *eye);
+gchar   *craft_client_picture_describe    (CraftClient     *self);
+void     craft_client_picture_shutdown    (CraftClient     *self);
+void     craft_client_wet_configure       (CraftClient     *self,
+                                           gboolean         on,
+                                           gboolean         ripples,
+                                           gboolean         mirror);
+void     craft_client_wet_frame           (CraftClient     *self,
+                                           const gdouble   *eye,
+                                           gfloat           rain,
+                                           gfloat           dt);
+void     craft_client_wet_reset           (CraftClient     *self);
+gchar   *craft_client_wet_describe        (CraftClient     *self);
 void     craft_client_weather_shutdown    (CraftClient     *self);
 void     craft_client_weather_reset       (CraftClient     *self);
 void     craft_client_weather_packet      (CraftClient     *self,
@@ -1134,6 +1178,9 @@ void     craft_client_palette_deep(CraftClient *self,
 gfloat   craft_client_palette_min_light(CraftClient *self,
                                         gboolean     deep);
 gfloat   craft_client_palette_ao_strength(CraftClient *self);
+gchar   *craft_client_palette_graded_file (CraftClient     *self,
+                                           const gchar     *path,
+                                           const gchar     *base);
 gchar   *craft_client_palette_graded_path(CraftClient *self,
                                           const gchar *relative);
 

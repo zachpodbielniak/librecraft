@@ -1,0 +1,203 @@
+#+title: Models
+#+description: Blocks drawn as models: data/models.yaml, the .mesh.yaml files models are baked from, icons, drawing many copies at once, the client API for it, mods
+#+authors: Zach Podbielniak
+#+categories: librecraft docs development models
+#+created: 2026-12-24T18:00:00-0500
+#+updated: 2026-12-24T18:00:00-0500
+#+version: 0.83.0
+
+* Models
+:PROPERTIES:
+:CUSTOM_ID: models
+:END:
+A block is drawn as boxes, or as a model in its place. The boxes stay what you walk into, aim at and what light sees. This page is the reference; [[file:make-a-model.org][Make a model from a text file]] is the way in.
+
+[[file:../images/m76-front.png]]
+
+* data/models.yaml
+:PROPERTIES:
+:CUSTOM_ID: table
+:END:
+#+begin_src yaml
+version: 1
+models:
+  - {block: pumpjack, file: pumpjack.glb, fill: 1.0, moving: rock}
+#+end_src
+
+| Key | Default | Meaning |
+|-----+---------+---------|
+| =block= | | the block it is drawn for. Without one, only code draws the model |
+| =name= | the block | what code calls it |
+| =file= | | the model, in =data/models= |
+| =far= | none | a simpler file, drawn from 16 blocks on |
+| =icon= | none | the item's picture, in =data/models/icons= |
+| =turn= | 0 | degrees that point the model's front where the block looks. 0: the file's front is -Z |
+| =fill= | none | blocks its longest side spans, centred on the block, standing on its floor. Without it the file's own size and place count: one unit is one block, 0 0 0 the middle of the block's floor |
+| =height= | 1 | blocks it is high. A block with a =NAME_top= needs 2; the boxes of both are then not drawn |
+| =range= | 96 | blocks from which on it is not drawn, measured flat |
+| =moving= | =none= | =rock=: it nods while the machine runs |
+
+The file is read when the client starts. An unknown key, block or value, a missing =file:=, two entries for one block or a height that does not fit the block is refused, with the entry's name in the message; every block is then drawn as boxes. A model file that is not there leaves only its own block as boxes.
+
+* NAME.mesh.yaml
+:PROPERTIES:
+:CUSTOM_ID: mesh-yaml
+:END:
+A model is a text file in =data/models/src=. =make models= (=tools/craft-bake-models.c=) bakes all of them:
+
+| Written | What |
+|---------+------|
+| =data/models/NAME.glb= | the model: one mesh, one material, one small texture in it |
+| =data/models/NAME.far.glb= | its simpler form, when a part is marked =detail:= or =simple:= |
+| =data/models/icons/NAME.png= | the item's picture, 32 pixels square |
+
+The results are committed. Building the game never bakes, and =test-models= says when a text file and its model differ. The same input gives the same bytes on the same version of libregnum.
+
+Lengths are sixteenths of a block, measured from the block's corner like =boxes:= in =data/blocks.yaml=: x and z from 0 to 16, y from the floor up. *The front is z = 0.* Standing before it, x = 16 is on your left.
+
+| Key of the file | Default | Meaning |
+|-----------------+---------+---------|
+| =version= | | 1 |
+| =unit= | 16 | lengths to a block |
+| =colors= | | names for colours: ={steel: "#b4bcc6"}= |
+| =icon= | | =none=, or a mapping of the keys below |
+| =parts= | | the list of parts |
+
+** Parts
+:PROPERTIES:
+:CUSTOM_ID: parts
+:END:
+A part is one of these:
+
+| Shape | Written | Its faces |
+|-------+---------+-----------|
+| box | =box: [x0, y0, z0, x1, y1, z1]=; =top: [x0, z0, x1, z1]= makes the upper side another size, for slopes | =front=, =back=, =left=, =right= (yours, before it), =top=, =bottom= |
+| cylinder, cone | =cylinder: [x0, y0, z0, x1, y1, z1]=, the middles of its ends; =radius=, =radius2= (at the second end), =sides= (8), =turn= (degrees) | =side=, =start=, =end= |
+| pipe | =tube: [[x, y, z], ...]=, 2 to 64 points; =radius=, =radius2=, =sides=, =turn= | =side=, =start=, =end= |
+| any shape | =recipe: FILE=, =at: [x, y, z]= (the middle of the floor): a [[file:../../deps/libregnum/docs/modules/modelling/recipe.org][mesh recipe]] of libregnum beside this file, in blocks. Call it =part-NAME.mesh.yaml= and it is not baked on its own | one colour |
+
+A radius reaches to the flat sides, not to the corners. A flat side looks up, or to the front when the cylinder stands.
+
+| Key of any part | Default | Meaning |
+|-----------------+---------+---------|
+| =color= | white | ="#rrggbb"= or a name |
+| =tile= | none | a tile of =data/textures/blocks.png= at its own size, running on from part to part; =color= then tints it |
+| =area= | all | =[x, y, w, h]= in the tile's 32 pixels: only that, stretched over the face |
+| =bevel= | 0.12, with a tile 0 | how much lighter and darker the rims are |
+| =grain= | 0.04, with a tile 0 | specks in a plain colour |
+| =glow= | 0 | 1: it shines when the model is on |
+| =faces= | | ={front: {tile: 489}, back: none}=: other keys of this table for one face, or no such face |
+| =also= | | =[90, 180, 270]=: the same part again, turned about the block's middle |
+| =detail= | no | too small to see from 16 blocks on: not in the simpler form |
+| =simple= | no | only in the simpler form: one box for a dozen parts |
+
+A file without =parts:= is a plain mesh recipe and becomes a model of one colour.
+
+** Faces are painted
+:PROPERTIES:
+:CUSTOM_ID: painting
+:END:
+Every face becomes a small picture of its own at 32 pixels a block, the size of the block atlas, and all different pictures are packed into one texture with nearest filtering. The simpler form has half the pixels, so that it flickers less; only faces with an =area=, such as signs, keep them all.
+
+** Icons
+:PROPERTIES:
+:CUSTOM_ID: icons
+:END:
+[[file:../images/m76-icons.png]]
+
+Above the icons until 0.82, below the ones from the models. libregnum's sprite baker takes them.
+
+| Key of =icon:= | Default | Meaning |
+|----------------+---------+---------|
+| =angle= | 35 | degrees the camera stands to one side |
+| =pitch= | 25 | degrees it looks down |
+| =colors= | 24 | how many colours |
+| =scale= | fits | pixels to a block. What does not fit is cut off below: the stop sign's word reads at 32 |
+
+Block items without a model keep their side tile, and items keep their frame of =data/textures/items.png=.
+
+* How they are drawn
+:PROPERTIES:
+:CUSTOM_ID: drawing
+:END:
+- *Once a frame* everybody says what stands where: the table of blocks in the chunks, the rooms of campers and train cars, and other code. A copy costs 40 bytes and no search.
+- *Every pass* (each of the sun's shadow maps, then the picture) draws each model with one call per mesh, however many copies there are. Copies the pass does not see are left out.
+- *Far away* the =far:= form is drawn instead. A scope moves that distance out.
+
+  [[file:../images/m76-street.png]]
+
+- *Light* is the lit shader of the terrain (sun, torches, fog, shadows) times the light of the cell above the block, or of the brightest cell beside it under a ceiling.
+- *Glow.* Parts of a model marked as glowing shine whatever the light. For blocks they are on while the machine runs.
+- Without the lit shader (a very old driver) the copies are drawn one by one with raylib's.
+
+* Drawing models from code
+:PROPERTIES:
+:CUSTOM_ID: api
+:END:
+=src/client/craft-client-models.h=, for things that are not one block with one model, such as machines in a rack.
+
+| Function | Does |
+|----------+------|
+| =craft_client_models_lookup(client, "name")= | the model of an entry of the table, 0 without one. Loads it the first time; ask once and keep the number |
+| =craft_client_models_get_size()= | width, height and depth in blocks |
+| =craft_client_model_instance_init(&copy, x, y, z)= | a copy at a place, looking to -Z, in full light, lamps off |
+| =craft_client_models_light(client, x, y, z, copy.tint)= | the light of a place as a tint. Once for a whole rack: this one does look a chunk up |
+| =craft_client_models_add(client, model, &copy)= | draws the copy in this frame, with its shadow |
+| =craft_client_models_get_stats()= | copies, draw calls and triangles of the last frame |
+
+#+begin_src c
+/* called every frame from draw_world() in craft-client.c, beside
+ * craft_client_machines_gather() */
+void
+craft_client_racks_gather(
+	CraftClient *self
+){
+	CraftClientModelInstance copy;
+
+	craft_client_model_instance_init(&copy, rack_x + 0.5, rack_y, rack_z + 0.5);
+	copy.yaw = -90.0f * facing;
+	craft_client_models_light(self, front_x, rack_y + 1.5, front_z, copy.tint);
+	craft_client_models_add(self, rack_model, &copy);
+
+	copy.pos[1] += slot * UNIT_HEIGHT;     /* the same place, light and turn */
+	copy.glow[1] = 255;                    /* its lamps are green */
+	craft_client_models_add(self, server_model, &copy);
+}
+#+end_src
+
+- A model that only code draws has a =name:= and no =block:= in =data/models.yaml=.
+- =scale= and =nod= (degrees about its own X axis) are per copy too. Per copy, =glow= colours the glowing parts; all 0 is off.
+- Everything here belongs to the main thread.
+
+* What it costs
+:PROPERTIES:
+:CUSTOM_ID: cost
+:END:
+Measured 2026-12 with Mesa's software renderer on the private X server, so only the proportions mean something: there the corners of triangles are the cost, on a graphics card they are not.
+
+| Scene, 1280x720, sun shadows on | 0.82, boxes | Models |
+|---------------------------------+-------------+--------|
+| a street, 48 fridges, 8 pumps, 8 signs | 16 ms | 21 ms |
+| 820 machines side by side | 35 ms | 97 ms |
+
+Medians of eight readings on a busy machine. A model has five to ten times the triangles of the two boxes it replaces, and that is what this shows. =test-models= prints the time of 2000 models: 21 ms all at once, 30 ms one by one, of which saying where they stand is 0.06 ms.
+
+- Keep the simpler form small. Its triangles count, not its copies: 50 to 150 is right for a thing of a block, 12 (a box) for a server of which a hall has thousands.
+- A single box for a round thing far away is not seen.
+
+* In mods
+:PROPERTIES:
+:CUSTOM_ID: mods
+:END:
+A mod may have a =models.yaml= with a =models/= beside it, the same as the game's. Its entry for a block, or of a name, takes the place of the one there; two mods with the same block: the one loaded last. Every file named has to exist, and a name with a =/= in it is refused. =make check-mod= checks all of this. Only what one sees changes, so other players need not have the mod.
+
+* Limits
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+- The upper half of a pair is never drawn alone, and a lower half under a ceiling lower than it is high keeps its whole model.
+- A block without =facing:= in =data/blocks.yaml= has models that all look the same way.
+- Only the whole model moves (=rock=); a wheel or a chuck cannot turn on its own yet.
+- Parts made by =recipe:= have one flat colour, no tiles.
+- Models have no transparent parts: a texel is there or it is not.
+- The vivid palette does not grade model textures.

@@ -30,6 +30,8 @@ The sky changes every few minutes (a /spell/ of 6000 ticks, five minutes at 20 t
 
 [[file:../images/m22-snow.png]]
 
+Rain leaves the ground wet: streets darken, puddles form and dry over some minutes ([[file:../configuration/graphics.org::#wet][wet streets]], a matter of looks only).
+
 ** Seasons
 A year is four seasons of =server.weather.season_days= days each (8 by default: a 32-day year). A new world starts in spring.
 

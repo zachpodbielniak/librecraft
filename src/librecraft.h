@@ -64,6 +64,7 @@
 #include "common/game/craft-world-mode-table.h"
 #include "common/game/craft-guide.h"
 #include "common/game/craft-needs.h"
+#include "common/game/craft-model-table.h"
 #include "common/game/craft-gear.h"
 #include "common/game/craft-compute.h"
 #include "common/game/craft-ai-table.h"

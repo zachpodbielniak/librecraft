@@ -12,7 +12,7 @@ librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. The
 |-------+---------------|
 | [[file:getting-started/index.org][Getting started]] | build packages, building, installing, your first world, running a server |
 | [[file:architecture/index.org][Architecture]] | libraries and programs, GObject types, threading and tick regions, save format |
-| [[file:configuration/index.org][Configuration]] | where settings live, how saving keeps comments, [[file:configuration/options.org][every option]] |
+| [[file:configuration/index.org][Configuration]] | where settings live, how saving keeps comments, [[file:configuration/options.org][every option]], [[file:configuration/graphics.org][graphics]] |
 | [[file:networking/index.org][Networking]] | connections, the protocol, SRV records; [[file:networking/web.org][the web listener]]: WebSockets behind an HTTPS proxy (nginx, Cloudflare Tunnel), /api/status, routes; [[file:networking/auth.org][authentication]]: who may join (none, SSH-style keys, addresses) |
 | [[file:portal/index.org][Web portal]] | the live map, who is online, chat and administration in the browser; accounts, sign-in, security |
 | [[file:world/index.org][World]] | height and border limits, generation, blocks |

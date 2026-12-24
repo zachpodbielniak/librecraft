@@ -602,9 +602,13 @@ craft_client_racks_draw(
 	}
 	if (glows->len == 0)
 		return;
-	/* the lights, unshaded, over the fronts */
-	racks->material.shader.id = rlGetShaderIdDefault();
-	racks->material.shader.locs = rlGetShaderLocsDefault();
+	/* the lights, unshaded, over the fronts; no brighter than keeps their
+	 * colour, which says how a server does */
+	if (!craft_client_glow_shader(self, 1.5f, &racks->material.shader))
+	{
+		racks->material.shader.id = rlGetShaderIdDefault();
+		racks->material.shader.locs = rlGetShaderLocsDefault();
+	}
 	racks->material.maps[MATERIAL_MAP_DIFFUSE].texture = racks->lights;
 	rlDrawRenderBatchActive();
 	rlDisableDepthMask();

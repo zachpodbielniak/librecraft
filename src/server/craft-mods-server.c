@@ -638,7 +638,15 @@ craft_server_check_mod(
 	}
 	/* 4. people */
 	craft_people_check_files(self, dir, problems);
-	/* 5. guides, beside the game's (one may build on another) */
+	/* 5. models, over the game's (only clients read them) */
+	{
+		g_autoptr(CraftModelTable) models = craft_model_table_load(NULL, self->registry, &error);
+
+		if (models == NULL || !craft_model_table_add_dir(models, dir, &error))
+			g_ptr_array_add(problems, g_strdup(error->message));
+		g_clear_error(&error);
+	}
+	/* 6. guides, beside the game's (one may build on another) */
 	{
 		g_autofree gchar *own = g_build_filename(dir, "guides", NULL);
 		g_autofree gchar *game = g_build_filename(craft_get_data_dir(), "guides", NULL);

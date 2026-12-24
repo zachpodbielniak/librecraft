@@ -12,7 +12,7 @@
 :END:
 *[[file:../index.org][Docs]]* > *[[file:index.org][Configuration]]* > The look
 
-=client.graphics.palette= picks how the world is coloured. Settings > Video > Colours switches it.
+=client.graphics.palette= picks how the world is coloured. Settings > Video > Colours switches it. How the picture is finished (glow, exposure, wet streets) is another option: [[file:graphics.org][Graphics]].
 
 | Value | What it looks like |
 |-+-|

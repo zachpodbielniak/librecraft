@@ -233,7 +233,8 @@ craft_client_assets_load(
 	self->item_atlas = load_texture(items);
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
 		load_mob(&self->mobs[i], &mob_art[i]);
-	craft_client_machines_load_models(self);
+	craft_client_models_load(self);
+	craft_client_machines_models_loaded(self);
 	craft_client_racks_hide_blocks(self);
 }
 
@@ -265,7 +266,7 @@ craft_client_assets_unload(
 			UnloadModel(mob->model);
 		memset(mob, 0, sizeof *mob);
 	}
-	craft_client_machines_unload_models(self);
+	craft_client_models_unload(self);
 }
 
 /**
@@ -276,8 +277,8 @@ craft_client_assets_unload(
  * @y: top edge, pixels
  * @size: the cell, pixels
  *
- * Draws an item's picture into a cell: its icon from the item atlas, or a
- * block item's side tile from the block atlas.
+ * Draws an item's picture into a cell: its icon from the item atlas, a
+ * block item's picture of its model, or its side tile from the block atlas.
  *
  * Returns: %FALSE when there is no art for it (the caller draws colours)
  */
@@ -308,6 +309,19 @@ craft_client_draw_item_art(
 		                   ICON_PX, ICON_PX };
 		DrawTexturePro(self->item_atlas, src, dst, (Vector2){ 0, 0 }, 0.0f, WHITE);
 		return TRUE;
+	}
+
+	/* a block that is a model in the world is one here too (0.83) */
+	if (def->block != 0)
+	{
+		const Texture2D *icon = craft_client_models_icon(self, def->block);
+
+		if (icon != NULL)
+		{
+			src = (Rectangle){ 0.0f, 0.0f, (gfloat)icon->width, (gfloat)icon->height };
+			DrawTexturePro(*icon, src, dst, (Vector2){ 0, 0 }, 0.0f, WHITE);
+			return TRUE;
+		}
 	}
 
 	/* a block: the face the player sees from the side */
@@ -535,7 +549,8 @@ craft_client_draw_model_casters(
 
 		craft_client_draw_mob(self, e, p);
 	}
-	craft_client_draw_machines(self);
+	craft_client_models_draw(self);
+	craft_client_racks_draw(self);
 	self->shadow_pass = FALSE;
 	self->model_shader = NULL;
 }

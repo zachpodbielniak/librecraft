@@ -33,10 +33,16 @@ The file is parsed with yaml-glib's comment capture. Changing a setting replaces
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-The schema already lists the settings of planned systems so the file format is stable. In 0.9.0 these are read by nothing yet (checked against the code): =client.graphics.clouds=, =particles=; =client.multiplayer.servers= (there is no server list screen yet); =server.network.tls.*=; =server.gameplay.allow_flight=, =day_length=, =fire_spreads=; =server.performance.io_threads= (region files are written by one thread so they stay in order), =simulation_distance=; =server.computers.max_per_player=; =logging.*=; =debug.show_regions=, =debug.log_packets=. =server.world.border= is stored and sent and limits movement, but nothing draws it yet.  Since 0.13.0 =client.graphics.smooth_lighting=, =vertical_view_distance= (sent to the server) and =mesh_workers= are read too.  Since 0.12.0 =client.audio.*= is read (see [[file:../assets/index.org::#audio][sounds and music]]).
+The schema already lists the settings of planned systems so the file format is stable. In 0.9.0 these are read by nothing yet (checked against the code): =client.graphics.clouds=; =client.multiplayer.servers= (there is no server list screen yet); =server.network.tls.*=; =server.gameplay.allow_flight=, =day_length=, =fire_spreads=; =server.performance.io_threads= (region files are written by one thread so they stay in order), =simulation_distance=; =server.computers.max_per_player=; =logging.*=; =debug.show_regions=, =debug.log_packets=. =server.world.border= is stored and sent and limits movement, but nothing draws it yet.  Since 0.13.0 =client.graphics.smooth_lighting=, =vertical_view_distance= (sent to the server) and =mesh_workers= are read too.  Since 0.12.0 =client.audio.*= is read (see [[file:../assets/index.org::#audio][sounds and music]]).
 
 * The look
 :PROPERTIES:
 :CUSTOM_ID: look
 :END:
 [[file:look.org][The look]]: =client.graphics.palette=, the vivid (bright, cool, default) and classic colours: sky, light, shading, art and the Deep.
+
+* Graphics
+:PROPERTIES:
+:CUSTOM_ID: graphics
+:END:
+[[file:graphics.org][Graphics]]: =client.graphics.quality= (off, low, medium, high) with pictures of each, wet streets, every graphics option and what it costs, and what to use on a Steam Deck.

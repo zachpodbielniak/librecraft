@@ -24,6 +24,7 @@ Status (0.13.0): blocks are textured, items have icons, zombies, spiders, cows a
 | =data/models/pumpjack.glb=, =refinery.glb=, =generator.glb=, =tank.glb= | machine models drawn in place of their blocks | Meshy =meshy-t2.5= smart topology, refined; textures shrunk to 512 px |
 | =data/models/trader_fuel.glb=, =trader_merchant.glb=, =trader_deep.glb= (0.37) | the three traders, rigged with their walk | Meshy =meshy-t2.5= smart topology (t-pose), refined, rigged; textures shrunk to 512 px; 60 credits |
 | =assets/src/items/frame_113.png=, =frame_114.png= (0.36, 0.37) | the wire spool and coin icons | drawn locally (free) |
+| =data/models/{fuel_pump,fridge,machining_bench,small_generator,stop_sign}.glb=, =icons/*.png= | models and their item pictures, baked by =make models= | text files in =data/models/src= ([[file:../development/models.org][Models]]) |
 | =data/sounds/*.ogg= | 18 effects and 4 machine hums (mono Vorbis) | PixelLab =create_sound_effect= |
 | =data/music/<track>_intro.ogg=, =_loop.ogg= | three tracks: day, caves, industry | PixelLab =create_music=, then =make_music_loop= |
 
@@ -55,7 +56,7 @@ The voxel mesher multiplies a face's tile with the block's colour.  The client d
 :PROPERTIES:
 :CUSTOM_ID: items
 :END:
-=data/items.yaml= gives each item =icon: N=, an index into =data/textures/items.png=.  Block items have no icon: the HUD draws the block's =neg-z= tile (a facing block's front), inset.  A tool's wear bar draws over its icon.  An item without art, or a data directory without the textures, draws the old coloured shapes.
+=data/items.yaml= gives each item =icon: N=, an index into =data/textures/items.png=.  Block items have no icon there: one with a model shows its picture (=data/models/icons=), for the others the HUD draws the block's =neg-z= tile (a facing block's front), inset.  A tool's wear bar draws over its icon.  An item without art, or a data directory without the textures, draws the old coloured shapes.
 
 * Mob models
 :PROPERTIES:
@@ -72,11 +73,10 @@ A missing or broken model leaves the box figure in its place.
 :PROPERTIES:
 :CUSTOM_ID: machines
 :END:
-=src/client/craft-client-machines.c= draws the pumpjack, refinery, combustion generator and tank as models instead of textured cubes.
+Which blocks are drawn as models is data since 0.83: =data/models.yaml=. See [[file:../development/models.org][Models]] for its keys and how they are drawn, many at once.
 
-- *Tracking.* The client keeps a table of the machine blocks (and furnaces, for their sound) in the chunks it holds: filled when a chunk arrives (only chunks whose palette holds one are scanned), kept by every block change, emptied per chunk on unload.
-- *Drawing.* Each model is fitted into its block (its longest side spans it, centred, standing on the floor) and turned by the block's facing; models are drawn within 96 blocks.  A running pumpjack nods a few degrees about its long axis.
-- *The cube.* A machine with a model has its block made invisible in the client's own registry, so the mesher leaves a hole the model fills.  Picking uses collision, so the block is still targeted and broken as before, and its item icon still draws from its tiles.  Without the model file the cube stays.
+- *Tracking.* The client keeps a table of the blocks with models (and furnaces, for their sound) in the chunks it holds: filled when a chunk arrives (only chunks whose palette holds one are scanned), kept by every block change, emptied per chunk on unload.
+- *The boxes.* A block with a model is made invisible in the client's own registry, so the mesher leaves a hole the model fills.  Picking uses collision, so the block is still targeted and broken as before.  Without the model file the boxes stay.
 - *Running.* The server sets state bit 0 (=CRAFT_MACHINE_STATE_RUNNING=) while a generator burns or a pumpjack or refinery works, held for two seconds so bursts of power do not make it flicker.
 
 * Sounds and music

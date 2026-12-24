@@ -205,6 +205,7 @@ craft_client_finalize(
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_pointer(&self->machines, g_hash_table_unref);
+	g_clear_pointer(&self->machine_kinds, g_array_unref);
 	if (self->decode_pool != NULL)
 		g_thread_pool_free(g_steal_pointer(&self->decode_pool), TRUE, TRUE);
 	if (self->decoded != NULL)
@@ -415,7 +416,13 @@ craft_client_new(
 	                              (guint)craft_config_get_int(config, "client.graphics.light_updates_per_frame"));
 	lrg_voxel_lighting_set_threaded(self->lighting,
 	                                craft_config_get_boolean(config, "client.graphics.lighting_thread"));
-	self->items = craft_item_registry_load(self->registry, NULL, NULL);
+	{
+		g_autoptr(GError) why = NULL;
+
+		self->items = craft_item_registry_load(self->registry, NULL, &why);
+		if (self->items == NULL)
+			g_error("librecraft: the items do not load: %s", why->message);
+	}
 	craft_client_combat_load(self);
 	/* (0.55) the grid inventory's sizes and containers, for its screen */
 	self->grid_case = g_array_new(FALSE, TRUE, sizeof(CraftGridItem));
@@ -952,6 +959,28 @@ craft_client_set_view(
 	self->yaw = yaw;
 	self->pitch = CLAMP(pitch, -89.9, 89.9);
 	self->view_forced = TRUE;
+}
+
+/**
+ * craft_client_set_wetness:
+ * @self: a client
+ * @wetness: how wet the ground in the open is, 0 .. 1
+ * @puddles: how full its puddles are, 0 .. 1
+ *
+ * Fixes how wet the ground looks, whatever the weather: for scripted
+ * screenshots, which would have to wait minutes for a puddle.  Shows only
+ * where client.graphics.quality is not off.
+ */
+void
+craft_client_set_wetness(
+	CraftClient *self,
+	gdouble   wetness,
+	gdouble   puddles
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	self->wet_forced[0] = (gfloat)CLAMP(wetness, 0.0, 1.0);
+	self->wet_forced[1] = (gfloat)CLAMP(puddles, 0.0, 1.0);
+	self->wet_is_forced = TRUE;
 }
 
 /**
@@ -2374,6 +2403,12 @@ draw_world(
 	craft_client_floodlights_frame(self, eye);
 	lrg_light_set_set_origin(self->lights, self->origin[0], self->origin[1], self->origin[2]);
 
+	/* what is drawn as a model this frame, said once for all passes.  Whoever
+	 * draws with craft_client_models_add() is called from here */
+	craft_client_models_begin(self);
+	craft_client_machines_gather(self);
+	craft_client_rv_gather(self);
+
 	if (self->shadows != NULL && day > 0.01f)
 	{
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_SHADOWS);
@@ -2382,14 +2417,19 @@ draw_world(
 	}
 	/* light selection is by world distance */
 	lrg_light_set_apply(self->lights, (gfloat)eye[0], (gfloat)eye[1], (gfloat)eye[2]);
-	ClearBackground((Color){ horizon.r, horizon.g, horizon.b, 255 });
-	/* monitor pictures go into their textures before the 3D pass (0.39) */
+	/* monitor pictures go into their textures before the 3D pass (0.39), and
+	 * before the world's target is bound: they leave the window bound */
 	craft_client_monitors_update(self);
+	/* from here to craft_client_picture_end() the world goes into the target
+	 * of client.graphics.quality, or straight to the window with it off */
+	craft_client_picture_begin(self, eye);
+	ClearBackground((Color){ horizon.r, horizon.g, horizon.b, 255 });
 	lrg_camera_begin(LRG_CAMERA(self->camera));
 	cam.x = feye[0];
 	cam.y = feye[1];
 	cam.z = feye[2];
 	lrg_sky_dome_draw(self->sky, &cam);
+	craft_client_picture_draw_sun(self, feye);
 	/* the Earth over the Moon (0.52) */
 	craft_client_moon_draw_earth(self);
 	craft_client_ship_draw_sky(self);
@@ -2427,7 +2467,8 @@ draw_world(
 	self->model_shader = (lrg_light_set_get_shader(self->lights) != NULL)
 	                     ? (Shader *)grl_shader_get_handle(lrg_light_set_get_shader(self->lights)) : NULL;
 	craft_client_draw_entities(self);
-	craft_client_draw_machines(self);
+	craft_client_models_draw(self);
+	craft_client_racks_draw(self);
 	/* trains (0.48) */
 	craft_client_trains_draw(self);
 	self->model_shader = NULL;
@@ -2486,6 +2527,7 @@ draw_world(
 		}
 	}
 	lrg_camera_end(LRG_CAMERA(self->camera));
+	craft_client_picture_end(self);
 }
 
 /* ── the frame loop ──────────────────────────────────────────────────── */
@@ -3002,6 +3044,7 @@ craft_client_apply_settings(
 		ToggleFullscreen();
 	configure_renderer(self);
 	configure_shadows(self);
+	craft_client_picture_configure(self);
 	if (self->state == CRAFT_CLIENT_PLAYING && self->conn != NULL)
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)",
 		                                                (guint)craft_config_get_int(self->config,
@@ -3120,6 +3163,7 @@ craft_client_run(
 	else
 		lrg_voxel_renderer_set_shader(self->renderer, lrg_light_set_get_shader(self->lights));
 	configure_shadows(self);
+	craft_client_picture_configure(self);
 
 	while (!self->quit && !grl_window_should_close(self->window))
 	{
@@ -3214,6 +3258,8 @@ craft_client_run(
 	}
 	lrg_light_set_set_shadow_renderer(self->lights, NULL);
 	lrg_voxel_renderer_release_gpu(self->renderer);
+	craft_client_picture_shutdown(self);
+	craft_client_wet_configure(self, FALSE, FALSE, FALSE);
 	craft_client_assets_unload(self);
 	craft_client_audio_shutdown(self);
 	g_clear_object(&self->shadows);

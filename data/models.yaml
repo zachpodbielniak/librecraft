@@ -1,0 +1,43 @@
+# Which blocks are drawn as models instead of boxes.
+#
+# docs/development/models.org has every key; "Make a model from a text file"
+# (docs/development/make-a-model.org) shows how to add one.
+#
+#   block     the block it is drawn for.  Its boxes stay for walking into,
+#             aiming and light, they are only not drawn
+#   name      what code calls it; the block unless said (a model without a
+#             block is drawn by code alone)
+#   file      in data/models
+#   far       a simpler file for far away
+#   icon      the item's picture, in data/models/icons
+#   turn      degrees that point the front where the block looks
+#   fill      blocks its longest side spans, centred.  Without it the model
+#             keeps its own size: one unit is one block, 0 0 0 the middle of
+#             the block's floor
+#   height    blocks it is high: 2 for a block with a _top, whose boxes are
+#             then not drawn either
+#   range     blocks from which on it is not drawn (96)
+#   moving    rock: it nods while the machine runs
+#
+# The order does not matter.  A mod may have a file like this; its entry for
+# a block takes the place of the one here.
+version: 1
+models:
+  - {block: pumpjack, file: pumpjack.glb, fill: 1.0, moving: rock}
+  - {block: refinery, file: refinery.glb, fill: 1.0}
+  - {block: combustion_generator, file: generator.glb, fill: 1.0}
+  - {block: tank, file: tank.glb, fill: 1.0}
+  # 0.33: a tripod work light, a little smaller than its block
+  - {block: work_light, file: work_light.glb, fill: 0.85}
+  # 0.41: the sentry turret on its mount
+  - {block: sentry_turret, file: sentry_turret.glb, fill: 0.90}
+  # 0.49: nuclear power
+  - {block: reactor_core, file: reactor_core.glb, fill: 1.0}
+  - {block: steam_turbine, file: steam_turbine.glb, fill: 1.0}
+  - {block: centrifuge, file: centrifuge.glb, fill: 0.95}
+  # 0.83: baked from data/models/src by `make models`
+  - {block: fuel_pump, file: fuel_pump.glb, far: fuel_pump.far.glb, icon: fuel_pump.png, height: 2, range: 160}
+  - {block: fridge, file: fridge.glb, far: fridge.far.glb, icon: fridge.png, height: 2}
+  - {block: machining_bench, file: machining_bench.glb, far: machining_bench.far.glb, icon: machining_bench.png}
+  - {block: small_generator, file: small_generator.glb, far: small_generator.far.glb, icon: small_generator.png}
+  - {block: stop_sign, file: stop_sign.glb, far: stop_sign.far.glb, icon: stop_sign.png, height: 2, range: 160}

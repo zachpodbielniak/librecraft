@@ -2144,6 +2144,30 @@ set_particles(
 	changed(self);
 }
 
+/* the picture button: off -> low -> medium -> high -> off; it shows
+ * at once, behind the menu */
+static void
+set_quality(
+	CraftClient *self,
+	Rectangle    r
+){
+	static const gchar *const levels[] = { "off", "low", "medium", "high" };
+	static const gchar *const names[] = { "Off", "Low", "Medium", "High" };
+	g_autofree gchar *v = craft_config_get_string(self->config, "client.graphics.quality");
+	g_autofree gchar *text = NULL;
+	guint at = 0;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(levels); i++)
+		if (g_strcmp0(v, levels[i]) == 0)
+			at = i;
+	text = g_strdup_printf("Picture: %s", names[at]);
+	if (!button(self, r, text, TRUE))
+		return;
+	craft_config_set_string(self->config, "client.graphics.quality", levels[(at + 1) % G_N_ELEMENTS(levels)], NULL);
+	changed(self);
+}
+
 /* the palette button: vivid <-> classic (0.32); the sky and light follow
  * at once, the art and shading at the next start (the hint says so) */
 static void
@@ -2201,6 +2225,7 @@ tab_video(
 	               G_N_ELEMENTS(fps_values));
 	set_toggle(self, grid_cell(self, top, i++), "V-Sync", "client.display.vsync", TRUE);
 	set_toggle(self, grid_cell(self, top, i++), "Fullscreen", "client.display.fullscreen", FALSE);
+	set_quality(self, grid_cell(self, top, i++));
 	set_shadows(self, grid_cell(self, top, i++));
 	set_toggle(self, grid_cell(self, top, i++), "Ambient Occlusion", "client.graphics.ambient_occlusion", FALSE);
 	set_toggle(self, grid_cell(self, top, i++), "Smooth Lighting", "client.graphics.smooth_lighting", FALSE);

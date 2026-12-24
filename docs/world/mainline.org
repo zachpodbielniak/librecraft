@@ -4,7 +4,7 @@
 #+authors: Zach Podbielniak
 #+created: 2026-12-23T17:00:00-0500
 #+updated: 2026-12-23T17:00:00-0500
-#+version: 0.75.0
+#+version: 0.76.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][World]]* > The endless line
 
@@ -150,7 +150,8 @@ Places are written from the middle of the line in the cell: x runs east along th
 | =area: [x0, z0, x1, z1]= | its level ground |
 | =gap: [x0, x1]= | the line itself is blocked there |
 | =tracks= | =from=, =to= along the line, =at= blocks beside it, =join: both= (or =west=, =east=), =gap= |
-| =stock= | =x=, =at=: where rolling stock is to stand |
+| =stock= | =x=, =at=: where rolling stock stands, =kinds=: which (0.76) |
+| =lock= | what keeps it in (0.76): see [[file:../gameplay/train-sites.org#inside][Hidden cars and engines]] |
 | =board: [x, y, z]= | the station block |
 | =draw=, =after= | drawing steps, before and after the beds are made |
 
@@ -160,7 +161,7 @@ A track meets the line at a multiple of 64.  A =gap= must lie past the curve tha
 :PROPERTIES:
 :CUSTOM_ID: steps
 :END:
-They are drawn in order, and the later wins.  Each may have =block=, =chance= (0 to 1, a block at a time), =face= (=north= is towards the line for what stands south of it), =step: [x, y, z]= with =n= to repeat a =put=, and =loot= (a table of =data/loot.yaml=) for things that hold something.
+They are drawn in order, and the later wins.  Each may have =when= (a lock's kind: drawn only with it), =spots= (a =put= in one of these places), =block=, =chance= (0 to 1, a block at a time), =face= (=north= is towards the line for what stands south of it), =step: [x, y, z]= with =n= to repeat a =put=, and =loot= (a table of =data/loot.yaml=) for things that hold something.
 
 | Step | Numbers | Draws |
 |------+---------+-------|
@@ -181,6 +182,6 @@ At most 96 steps, 6 tracks and 4 places for stock a site, and 64 sites.
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-- The hidden sidings can be opened, but nothing stands on them yet: cars and engines to find, and doors with locks to work out, come with the zombie train mode (0.76).
+- Outside [[file:../gameplay/zombie-train.org][zombie train]] worlds nothing stands on the hidden sidings.
 - Modes cannot change the zone table yet.
 - Mods cannot add sites yet (planned for 0.81).

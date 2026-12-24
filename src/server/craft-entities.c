@@ -342,7 +342,8 @@ craft_mob_real_tick(
 				vel[2] = close ? 0.0 : dz / d * klass->speed;
 				craft_entity_set_yaw(entity, atan2(-dx, -dz) * 180.0 / G_PI);
 			}
-			if (d < reach && fabs(dy) < MAX(2.0, reach * 0.8) && p->attack_cooldown == 0)
+			if (d < reach && fabs(dy) < MAX(2.0, reach * 0.8) && p->attack_cooldown == 0 &&
+			    !craft_entity_tick_walled(ctx, pos, target))
 			{
 				/* its own kind of hit (0.41): a spider's bite pierces, a wraith burns */
 				craft_entity_tick_hurt_player_typed(ctx, player,

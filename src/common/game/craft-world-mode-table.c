@@ -75,6 +75,7 @@ settings_clear(
 	g_clear_pointer(&s->respawn_kit, g_ptr_array_unref);
 	g_clear_pointer(&s->spawns, g_ptr_array_unref);
 	g_strfreev(s->factions);
+	g_strfreev(s->start_train);
 	g_clear_pointer(&s->loot, g_hash_table_unref);
 	g_free(s->intro);
 	g_free(s->guide);
@@ -464,9 +465,10 @@ resolve_node(
 /* the keys the schema knows, a level at a time ("" the top) */
 static const gchar *const known_top[] = {
 	"extends", "class", "label", "description", "world", "inventory", "death", "needs", "systems", "spawns",
-	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", NULL
+	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", NULL
 };
 static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", NULL };
+static const gchar *const known_train[] = { "pursuit", "craft_stock", "hints", "start", "start_fuel", NULL };
 static const gchar *const known_world[] = { "generator", "spawn", "gamemode", NULL };
 static const gchar *const known_inventory[] = { "system", "secure_container", "melee_slot", NULL };
 static const gchar *const known_death[] = { "rule", "body_days", "respawn_kit", NULL };
@@ -681,7 +683,8 @@ parse_settings(
 ){
 	static const gchar *const inventories[] = { "classic", "grid", NULL };
 	static const gchar *const deaths[] = { "drop", "body", "keep", NULL };
-	static const gchar *const bases[] = { "none", "claims", "hideout", NULL };
+	static const gchar *const bases[] = { "none", "claims", "hideout", "train", NULL };
+	static const gchar *const pursuits[] = { "off", "easy", "normal", "hard", NULL };
 	static const gchar *const spawn_rules[] = { "world", "scatter", NULL };
 	static const gchar *const gamemodes[] = { "survival", "creative", "spectator", NULL };
 	CraftWorldModeSettings *s = g_atomic_rc_box_new0(CraftWorldModeSettings);
@@ -691,6 +694,7 @@ parse_settings(
 	YamlMapping *needs = yaml_mapping_get_mapping_member(m, "needs");
 	YamlMapping *systems = yaml_mapping_get_mapping_member(m, "systems");
 	YamlMapping *zombies = yaml_mapping_get_mapping_member(m, "zombies");
+	YamlMapping *train = yaml_mapping_get_mapping_member(m, "train");
 	gint choice;
 
 	s->name = g_strdup(name);
@@ -704,6 +708,7 @@ parse_settings(
 	check_keys(name, "needs", needs, known_needs);
 	check_keys(name, "systems", systems, known_systems);
 	check_keys(name, "zombies", zombies, known_zombies);
+	check_keys(name, "train", train, known_train);
 
 	/* 1. names */
 	s->label = g_strdup(text_of(m, "label") != NULL ? text_of(m, "label") : name);
@@ -763,6 +768,25 @@ parse_settings(
 		goto fail;
 
 	/* 7. spawns, factions, bases, loot */
+	/* the train one lives on (0.76) */
+	if (!choice_of(train, "pursuit", pursuits, CRAFT_PURSUIT_OFF, &choice, name, error))
+		goto fail;
+	s->pursuit = (CraftPursuit)choice;
+	if (!bool_of(train, "craft_stock", TRUE, &s->craft_stock, name, error) ||
+	    !bool_of(train, "hints", TRUE, &s->train_hints, name, error) ||
+	    !number_of(train, "start_fuel", 0.4, 0, 1, &s->start_fuel, name, error))
+		goto fail;
+	{
+		YamlSequence *q = (train != NULL) ? yaml_mapping_get_sequence_member(train, "start") : NULL;
+		GPtrArray *names = g_ptr_array_new();
+		guint i;
+
+		for (i = 0; q != NULL && i < yaml_sequence_get_length(q) && i < 8; i++)
+			if (yaml_sequence_get_string_element(q, i) != NULL)
+				g_ptr_array_add(names, g_strdup(yaml_sequence_get_string_element(q, i)));
+		g_ptr_array_add(names, NULL);
+		s->start_train = (gchar **)g_ptr_array_free(names, FALSE);
+	}
 	if (!read_spawns(s, yaml_mapping_get_sequence_member(m, "spawns"), error))
 		goto fail;
 	{

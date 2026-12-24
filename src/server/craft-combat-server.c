@@ -252,6 +252,7 @@ craft_combat_noise(
 
 	if (radius <= 0.0)
 		return;
+	craft_train_horde_noise(ctx->server, pos, radius);
 	for (i = 0; i < ctx->region->entities->len; i++)
 	{
 		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);

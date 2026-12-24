@@ -352,6 +352,8 @@ void     craft_overworld_line_turns      (CraftOverworld *ow, gint x, gint z, gi
 gchar   *craft_overworld_line_describe   (CraftOverworld *ow, gint x, gint z);
 void     craft_overworld_line_pieces     (CraftOverworld *ow, gint ci, gint cj, GArray *out);
 gboolean craft_overworld_line_stop       (CraftOverworld *ow, gint ci, gint cj, CraftLineStop *out);
+gboolean craft_overworld_line_stock      (CraftOverworld *ow, gint ci, gint cj, guint n, CraftLineStock *out);
+gboolean craft_overworld_line_lock       (CraftOverworld *ow, gint ci, gint cj, CraftLineLock *out);
 gdouble  craft_overworld_line_distance   (CraftOverworld *ow, gint x, gint z);
 void     craft_overworld_line_zone_values(CraftOverworld *ow, gint ci, guint *zone, gdouble *loot, gdouble *danger);
 

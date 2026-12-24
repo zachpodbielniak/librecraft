@@ -1,0 +1,50 @@
+#+title: Your first week on the rails
+#+description: Walkthrough of the zombie train mode (0.76): waking aboard, the first stop, fuel, reading the horde bar, the first hidden car, a workshop car and upgrades, and what to do when it goes wrong
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T19:30:00-0500
+#+updated: 2026-12-23T19:30:00-0500
+#+version: 0.76.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first week on the rails
+
+[[file:../../images/m69-start.png]]
+
+The facts and figures are in [[file:../zombie-train.org][Zombie train]].
+
+* The first ten minutes
+1. You wake in a living car.  It has beds, cabinets, a stove, a sink and a battery.  Look round it: [[file:train.org][Living on a train]].
+2. Go out by the door and search the station.  Take food, water, tape, tools and every canister.
+3. Watch the bar at the top.  On /normal/ you have ten minutes at each stop, less if you shoot.
+4. Put fuel in the railcar: hold a canister and use the railcar.
+5. Climb into the cab, open the throttle and go *east*.
+
+* The first car
+1. The first stop east has an old siding, a thousand blocks on.  Stop short of its points.
+2. Cut the growth off the track.  =/track blocked= says when it is enough.
+3. Mend the car's wheels, brakes and coupling: 2 steel ingots, duct tape and 2 iron ingots, with a wrench in hand.
+4. Throw the points, back in and couple.  Set the points back and leave.
+
+If it is a *workshop car*, you can start fitting parts.  More on this in [[file:hidden-cars.org][Finding cars and engines]].
+
+* A rhythm that works
+- *Two stops, then rest.*  Loot quickly, drive 1500 blocks, and the horde is out of sight again.
+- *Pass nothing with fuel.*  Fuel depots first, looting second.
+- *Ask at every station.*  The board names the next hidden car.
+- *Leave the engine shut off* while you stand, and use blades and bows rather than guns.
+- *Night is for driving.*
+
+* What to fit first
+1. A plough, so crowds on the track don't stop you.
+2. Pistons and gears, before the third car: weight is what slows you.
+3. Plates and shutters on the car you sleep in.
+
+* When they arrive
+[[file:../../images/m69-horde.png]]
+
+- Get in, shut the door and drive.  Anything on the roof falls off once you are up to speed.
+- If you can't leave, stay inside: a closed car holds a few minutes against a crowd.  Fight from the doorway.
+- Afterwards mend it with a wrench and steel.
+
+* When the tank is dry
+Build a [[file:../zombie-train.org#trolley][hand trolley]], set it on the track ahead and pump to the next stop for a canister.  Lock the train behind you.

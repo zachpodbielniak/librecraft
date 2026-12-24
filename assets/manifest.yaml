@@ -1220,8 +1220,31 @@ derived:
     cost: none
     shipped: assets/src/items/frame_399.png to frame_404.png (living, workshop, armoured, greenhouse, generator and deck car), packed into data/textures/items.png
 
+  - name: train-site-tiles-0.76
+    tool: create_tiles_pro
+    id: 829fe84f-91b1-4f3d-97aa-ab2f3dde3121
+    date: 2026-12-23
+    cost: 10 generations
+    shipped: assets/src/blocks/train_sites/tile_*.png (blast door, breakers, card reader, dial, lever, vent, crank, key cabinet, padlock, pump panel, turntable desk, note, generator at the hidden stops of the endless line), packed into data/textures/blocks.png by tools/craft-pack-atlas.sh
+
+  - name: train-part-icons-0.76
+    tool: create_1_direction_object
+    id: 698e5c67-cd7c-41c5-bb5f-c46db8f54d28
+    date: 2026-12-23
+    cost: 10 generations
+    shipped: assets/src/items/frame_405.png to frame_417.png (armoured locomotive, hand trolley, the ten train parts and the yard master's key), packed into data/textures/items.png
+
+  - name: train-engines-0.76
+    tool: meshy text_to_3d (smart topology, meshy-t2.5) and refine
+    ids:
+      armoured_locomotive: 01a2a53e-2a84-7007-9c4e-0dd1c10af4d6, refined 01a2a53e-cada-7734-b3e9-f6f1b56c5f91
+      hand_trolley: 01a2a53e-3506-742e-b17b-c3029e52d325, refined 01a2a53e-dacf-7620-ba2f-1a818f10bcd1
+    date: 2026-12-23
+    cost: 30 credits
+    shipped: data/models/{armoured_locomotive,hand_trolley}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py)
+
 totals:
-  pixellab: 600 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles)
-  meshy: 475 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket)
+  pixellab: 620 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons)
+  meshy: 505 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley)
   derived: 0 (104 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

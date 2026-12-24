@@ -222,6 +222,7 @@ struct _CraftSession
 	 * in its grid, so the spawn travels with the camper (spawn[] is where it
 	 * was last, for when the camper is not around) */
 	guint64           spawn_vehicle;
+	gboolean          bed_only;     /* (0.76) their next bed on a train is given without bringing them there */
 	gint              spawn_cell[3];
 	/* contracts (0.64, craft-quests.c): the ones taken, and the last trader's offers */
 	GPtrArray        *contracts;        /* (element-type CraftContract) (owned) (nullable) */
@@ -370,6 +371,10 @@ gboolean       craft_party_say               (CraftServer       *self,
                                               const gchar       *text);
 gboolean       craft_party_friends           (const CraftSession *a,
                                               const CraftSession *b);
+guint          craft_party_id_of             (CraftServer       *self,
+                                              const gchar       *name);
+const gchar   *craft_party_leader_of         (CraftServer       *self,
+                                              const gchar       *name);
 GPtrArray     *craft_party_places            (CraftServer       *self);
 
 GArray        *craft_region_chunk_coords     (CraftTickRegion   *region);
@@ -461,6 +466,7 @@ typedef struct
 	gchar        *owner;       /* (owned) (nullable) who set it down: only they fit it out */
 	GPtrArray    *trusted;     /* (owned) (element-type utf8) players the owner lets in as themselves (0.62) */
 	gboolean      locked;      /* (0.62) its door, beds, seats and fittings are the owner's and the trusted's */
+	guint         party;       /* its train's owner's party (0.76), 0: none */
 	gdouble       pose[4];     /* the grid's pose last tick (x, y, z, yaw): what riders moved by */
 	gboolean      posed;
 	/* a railway car's room (0.74, craft-car-room.c) */
@@ -491,6 +497,68 @@ gboolean       craft_car_room_bed            (CraftServer       *self,
                                               CraftSession      *s,
                                               gdouble           *out);
 void           craft_car_rooms_global_tick   (CraftServer       *self);
+/* craft-train-leads.c (0.76) */
+void         craft_train_leads_ask        (CraftServer     *self,
+                                           CraftSession    *s,
+                                           const gchar     *name,
+                                           gint             x,
+                                           gint             z);
+void         craft_train_leads_append     (CraftServer     *self,
+                                           CraftSession    *s,
+                                           GVariantBuilder *b);
+/* craft-train-horde.c (0.76) */
+typedef struct _CraftTrainHorde CraftTrainHorde;
+
+/* the car a zombie is on, and where on it: along, up, across */
+typedef struct
+{
+	gboolean on;
+	guint    train;
+	guint    car;
+	gdouble  at[3];
+} CraftTrainCling;
+
+CraftPursuit craft_train_horde_pursuit    (CraftServer     *self);
+gchar       *craft_train_horde_command    (CraftServer     *self,
+                                           gboolean         op,
+                                           const gchar     *arg);
+void         craft_train_horde_noise      (CraftServer     *self,
+                                           const gdouble   *pos,
+                                           gdouble          radius);
+gboolean     craft_train_horde_shields    (CraftServer     *self,
+                                           const gdouble   *from,
+                                           const gdouble   *to);
+gboolean     craft_train_horde_zombie     (CraftEntity     *e,
+                                           CraftEntityTick *ctx,
+                                           CraftTrainCling *c,
+                                           gdouble          strength);
+void         craft_train_horde_global_tick (CraftServer    *self);
+void         craft_zombies_send           (CraftServer     *self,
+                                           CraftTickRegion *region,
+                                           gdouble          x,
+                                           gdouble          y,
+                                           gdouble          z,
+                                           const gdouble   *goal);
+/* craft-train-sites.c (0.76) */
+gboolean       craft_train_sites_guards      (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean       craft_train_sites_use         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gchar       *name,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void           craft_train_sites_exploded    (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *pos,
+                                              gdouble            power);
+void           craft_train_base_global_tick  (CraftServer       *self);
+void           craft_train_base_party_changed (CraftServer      *self,
+                                              CraftSession      *s,
+                                              gboolean           joined);
 void           craft_car_room_grow           (CraftServer       *self,
                                               CraftVehicle      *v,
                                               gdouble            dt);
@@ -1571,6 +1639,8 @@ gint         craft_railway_throw_points      (CraftServer       *self,
                                               gchar            **why);
 gchar       *craft_railway_portal_html       (CraftServer       *self);
 CraftRollingStockTable *craft_railway_get_stock (CraftServer    *self);
+gboolean       craft_railway_is_stock        (CraftServer       *self,
+                                              guint16            item);
 
 /* craft-pollution.c (0.47): the air */
 gboolean     craft_pollution_init            (CraftServer       *self,

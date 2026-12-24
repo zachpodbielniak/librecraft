@@ -3222,6 +3222,13 @@ run_command(
 		else
 			reply(self, from, "a horde of %u is coming", craft_zombies_horde(self, from->region, from, size));
 	}
+	else if (g_strcmp0(cmd, "pursuit") == 0)
+	{
+		/* (0.76) how hard the horde follows the trains */
+		g_autofree gchar *line = craft_train_horde_command(self, op, argc >= 2 ? argv[1] : NULL);
+
+		reply(self, from, "%s", line);
+	}
 	else if (g_strcmp0(cmd, "rep") == 0)
 	{
 		/* (0.57) standings with the factions */
@@ -4309,6 +4316,8 @@ global_phase_begin(
 	/* livable cars' rooms to where their cars went (0.74): here, not after the
 	 * trains move, because a region that lags may still be ticking then */
 	craft_car_rooms_global_tick(self);
+	craft_train_base_global_tick(self);
+	craft_train_horde_global_tick(self);
 	deliver_chunks(self);
 }
 

@@ -323,7 +323,7 @@ test_stock_table(void)
 	guint locos = 0;
 
 	g_assert_no_error(error);
-	g_assert_cmpuint(craft_rolling_stock_table_get_count(table), ==, 20);
+	g_assert_cmpuint(craft_rolling_stock_table_get_count(table), ==, 22);
 	for (i = 0; i < craft_rolling_stock_table_get_count(table); i++)
 	{
 		const CraftRollingStock *rs = craft_rolling_stock_table_get(table, i);
@@ -331,9 +331,12 @@ test_stock_table(void)
 
 		g_assert_cmpuint(craft_item_registry_lookup(items, rs->name), !=, CRAFT_ITEM_NONE);
 		g_assert_true(g_file_test(model, G_FILE_TEST_IS_REGULAR));
-		/* train sized: three wide, nine to eighteen long */
-		g_assert_cmpfloat(rs->length, >=, 9.0);
-		g_assert_cmpfloat(rs->width, >=, 2.8);
+		/* train sized: three wide, nine to eighteen long (but for the trolley) */
+		if (rs->traction != CRAFT_TRACTION_HAND)
+		{
+			g_assert_cmpfloat(rs->length, >=, 9.0);
+			g_assert_cmpfloat(rs->width, >=, 2.8);
+		}
 		if (rs->traction != CRAFT_TRACTION_NONE)
 		{
 			locos++;
@@ -346,7 +349,7 @@ test_stock_table(void)
 		if (rs->traction == CRAFT_TRACTION_ELECTRIC || rs->traction == CRAFT_TRACTION_BATTERY)
 			g_assert_cmpfloat(rs->draw, >, 0.0);
 	}
-	g_assert_cmpuint(locos, ==, 8);
+	g_assert_cmpuint(locos, ==, 10);
 	g_assert_cmpfloat(craft_rolling_stock_fuel_value(craft_rolling_stock_table_get(table, 0), "coal"), >, 0.0);
 	g_assert_cmpfloat(craft_rolling_stock_fuel_value(craft_rolling_stock_table_get(table, 3), "heavy_oil_canister"), ==, 1000.0);
 }

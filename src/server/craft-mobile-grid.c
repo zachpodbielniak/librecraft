@@ -219,6 +219,9 @@ trusted(
 
 	if (s->op || g_strcmp0(c->owner, s->name) == 0)
 		return TRUE;
+	/* where trains are bases, the owner's party lives there too (0.76) */
+	if (c->party != 0 && c->party == s->party_id)
+		return TRUE;
 	/* a train car nobody owns is an operator's, as its train is; a camper
 	 * nobody owns (older worlds) is everybody's */
 	if (c->owner == NULL)

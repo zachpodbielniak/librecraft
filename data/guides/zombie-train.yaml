@@ -1,0 +1,21 @@
+# The guide for zombie-train (0.76): the train first, then zombie
+# survival's scavenging.  There is no house to hold: the train is it.
+extends: zombie-survival
+skip: [hold]
+chapters:
+  - id: train
+    title: Your train
+    steps:
+      - id: supplies
+        title: Loot the station
+        text: "You wake in your bed aboard. Go through the door and search the stop you stand at: press {use} on crates, lockers and shelves."
+        goal: { use: [loot_chest, fridge, food_shelf, snack_shelf, kitchen_cabinet, locker, office_desk, chest_freezer, gun_rack, chest,
+                      car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel, pallet] }
+      - id: fuel
+        title: Find fuel
+        text: "The railcar burns gasoline. Gas stations and fuel depots have canisters. Hold one and press {use} on the railcar to fill its tank."
+        goal: { have: [gasoline_canister, ethanol_canister] }
+      - id: tools
+        title: Pack for the line
+        text: "Hidden cars stand behind rubble, wrecks and locked doors. A pickaxe or a crowbar opens most of the ways in. Leave what you don't carry in the train's cabinets."
+        goal: { have: [stone_pickaxe, iron_pickaxe, crowbar, wooden_pickaxe] }

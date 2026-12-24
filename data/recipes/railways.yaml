@@ -28,6 +28,20 @@ recipes:
   - { type: shaped, pattern: ["PPP", "S S"], key: { P: "#planks", S: steel_ingot }, result: flatcar }
   - { type: shaped, pattern: ["GGG", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: passenger_coach }
   - { type: shaped, pattern: [" G ", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: caboose }
+  # (0.76) moved by hand; and the armoured engine, from the biggest diesel
+  - { type: shaped, pattern: [" S ", "PIP", "I I"], key: { S: stick, P: "#planks", I: iron_ingot }, result: hand_trolley }
+  - { type: shaped, pattern: ["HHH", "HDH", "HSH"], key: { H: hull_plate, D: diesel_electric_locomotive, S: steel_block }, result: armoured_locomotive }
+  # what engines and cars are fitted with; where nothing is built these are found
+  - { type: shaped, pattern: ["SES"], key: { S: steel_ingot, E: engine }, result: engine_piston, count: 2 }
+  - { type: shaped, pattern: [" S ", "SIS", " S "], key: { S: steel_ingot, I: iron_ingot }, result: engine_gears }
+  - { type: shaped, pattern: [" T ", "PSP"], key: { T: turbine_blade, P: pipe, S: steel_ingot }, result: turbocharger }
+  - { type: shaped, pattern: ["C", "P", "S"], key: { C: circuit_board, P: pipe, S: steel_ingot }, result: lean_injector }
+  - { type: shaped, pattern: ["STS"], key: { S: steel_ingot, T: tank }, result: long_range_tank }
+  - { type: shaped, pattern: ["PSP"], key: { P: pipe, S: steel_ingot }, result: engine_muffler }
+  - { type: shaped, pattern: ["SS", "SS"], key: { S: steel_ingot }, result: hull_plate }
+  - { type: shaped, pattern: ["  S", " SS", "SSS"], key: { S: steel_ingot }, result: plough_blade }
+  - { type: shaped, pattern: ["III", "III"], key: { I: iron_ingot }, result: window_shutter }
+  - { type: shaped, pattern: ["I I", "SSS"], key: { I: iron_ingot, S: steel_ingot }, result: spike_rail }
   # cars one lives in (0.74): made from the plain car of the same model
   - { type: shaped, pattern: ["WWW", "SPC", "GKG"], key: { W: wool, S: furnace, P: passenger_coach, C: chest, G: glass_pane, K: water_bottle }, result: living_car }
   - { type: shaped, pattern: ["CTC", "SBS", "S S"], key: { C: chest, T: crafting_table, S: steel_ingot, B: boxcar }, result: workshop_car }

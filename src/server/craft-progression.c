@@ -226,7 +226,11 @@ craft_progression_allows(
 	guint16      item
 ){
 	const CraftResearchNode *node;
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
 
+	/* 0.76: where engines and cars are to be found, nobody builds one */
+	if (!creative && ms != NULL && !ms->craft_stock && craft_railway_is_stock(self, item))
+		return FALSE;
 	if (creative || player == NULL || self->research == NULL || item == CRAFT_ITEM_NONE ||
 	    craft_progression_get_mode(self) == CRAFT_PROGRESSION_OFF)
 		return TRUE;

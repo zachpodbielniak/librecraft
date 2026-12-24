@@ -112,6 +112,14 @@ typedef struct
 	gint   wait;              /* seconds, or RAIL_WAIT_FULL / RAIL_WAIT_EMPTY */
 } RailStop;
 
+/* what a car found along the line needs (0.76, craft-train-sites.c) */
+#define RAIL_BROKEN_WHEELS   (1u << 0)
+#define RAIL_BROKEN_BRAKES   (1u << 1)
+#define RAIL_BROKEN_COUPLING (1u << 2)
+#define RAIL_BROKEN_MOTOR    (1u << 3)
+#define RAIL_BROKEN_ALL      (0xfu)
+#define RAIL_SITE_TOUCH      (24.0)    /* blocks: someone has been at it */
+
 #define RAIL_WAIT_FULL  (-1)
 #define RAIL_WAIT_EMPTY (-2)
 
@@ -127,6 +135,9 @@ typedef struct
 	gdouble          fluid_mb;
 	guint            riders[RAIL_MAX_SEATS]; /* session ids, 0: free */
 	guint64         room;       /* a livable car's room, by lasting id; 0: none yet (0.74) */
+	guint           broken;     /* RAIL_BROKEN_*: what is to be mended before it moves (0.76) */
+	guint32         fit;        /* what it is fitted with, two bits a kind (0.76, craft-train-fit.c) */
+	gdouble         hurt;       /* 0 to 100: what the horde has done to it (0.76, craft-train-horde.c) */
 } TrainCar;
 
 /* a piece of track a train covers: dir +1 runs start to end going forwards */
@@ -140,6 +151,9 @@ typedef struct
 {
 	guint      id;
 	gchar     *owner;       /* (nullable) who set it down */
+	gint64     site;        /* (0.76) the hidden stop it stands at, still nobody's; 0: none */
+	gboolean   touched;     /* (0.76) someone has been at it */
+	guint      party;       /* (0.76) its owner's party where trains are bases, 0: none */
 	GArray    *cars;        /* (element-type TrainCar) front first */
 	GArray    *path;        /* (element-type PathStep) front first */
 	gdouble    front_u;     /* blocks along path[0], from where forwards enters it */
@@ -188,6 +202,10 @@ struct _CraftRailway
 	gboolean                 signals_dirty;
 	gboolean                 power_dirty; /* masts or track changed: feeds again */
 	guint64                  ticks;
+	CraftTrainHorde         *horde;         /* (owned) what follows the trains (0.76, craft-train-horde.c) */
+	GHashTable              *found;         /* (owned) (nullable) gint64 keys of hidden stock already set down (0.76, craft-train-sites.c) */
+	GHashTable              *sites;         /* (owned) (nullable) hidden stops somebody worked at: SiteState by key (0.76) */
+	GPtrArray               *bases;         /* (owned) (nullable) who lives on which train (0.76, craft-train-base.c) */
 	guint64                  room_pass;     /* passes of craft_car_rooms_global_tick (0.74) */
 };
 
@@ -257,6 +275,98 @@ void         craft_rail_line_save         (CraftRailway   *rail,
                                            GString        *out);
 void         craft_rail_line_load         (CraftRailway   *rail,
                                            YamlSequence   *opened);
+void         craft_rail_line_lay_near     (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           gint            x,
+                                           gint            z);
+/* craft-train-sites.c (0.76) */
+void         craft_train_sites_tick       (CraftServer    *self,
+                                           CraftRailway   *rail);
+void         craft_train_sites_clear      (CraftRailway   *rail);
+void         craft_train_sites_load_locks (CraftRailway   *rail,
+                                           YamlSequence   *list);
+void         craft_train_sites_save       (CraftRailway   *rail,
+                                           GString        *out);
+void         craft_train_sites_load       (CraftRailway   *rail,
+                                           YamlSequence   *list);
+void         craft_train_repair           (CraftServer             *self,
+                                           CraftTickRegion         *region,
+                                           CraftSession            *s,
+                                           Train                   *t,
+                                           TrainCar                *car,
+                                           const CraftRollingStock *rs,
+                                           gboolean                 wrench);
+/* a hidden stop a party has heard of (0.76, craft-train-leads.c) */
+typedef struct
+{
+	gint x;
+	gint z;
+} CraftTrainLead;
+
+/* a party's home on the line (0.76, craft-train-base.c) */
+typedef struct
+{
+	gchar   *who;        /* (owned) the founder, lower case */
+	guint64  room;       /* its car's room; 0: not made yet */
+	gint     row;        /* its row of the line, from the one through spawn */
+	gdouble  chase;      /* 0 to 100: how close the horde is (craft-train-horde.c) */
+	gboolean here;       /* it has arrived */
+	guint    waves;      /* crowds that came since */
+	guint    next_wave;  /* seconds to the next */
+	GArray  *leads;      /* (owned) (element-type CraftTrainLead) */
+	gboolean leads_new;  /* the party is to be told */
+	gint     hint_x;     /* the stop somebody is at, and for how long */
+	guint    hint_seconds;
+} TrainBase;
+
+TrainBase   *craft_train_base_of          (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           CraftSession   *s);
+Train       *craft_train_base_train       (CraftRailway   *rail,
+                                           TrainBase      *b,
+                                           guint          *index);
+gboolean     craft_train_sites_open       (CraftServer    *self,
+                                           CraftSession   *s);
+/* craft-train-leads.c (0.76) */
+GArray      *craft_train_leads_new        (void);
+void         craft_train_leads_second     (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           TrainBase      *b);
+/* craft-train-horde.c (0.76) */
+CraftTrainHorde *craft_train_horde_new    (void);
+void         craft_train_horde_free       (CraftTrainHorde *h);
+void         craft_train_horde_mend       (CraftServer             *self,
+                                           CraftTickRegion         *region,
+                                           CraftSession            *s,
+                                           TrainCar                *car,
+                                           const CraftRollingStock *rs);
+/* craft-train-fit.c (0.76) */
+gboolean     craft_train_fit_set          (TrainCar       *car,
+                                           const gchar    *part,
+                                           guint           level);
+guint        craft_train_fit_level        (const TrainCar *car,
+                                           guint           fit);
+void         craft_train_fitted           (const CraftRollingStock *rs,
+                                           const TrainCar          *car,
+                                           CraftRollingStock       *out);
+gchar       *craft_train_fit_describe     (const TrainCar *car);
+gboolean     craft_train_fit_part         (CraftServer        *self,
+                                           CraftTickRegion    *region,
+                                           CraftSession       *s,
+                                           Train              *t,
+                                           guint               index,
+                                           const CraftItemDef *def);
+void         craft_train_fit_strip        (CraftServer     *self,
+                                           CraftTickRegion *region,
+                                           CraftSession    *s,
+                                           TrainCar        *car);
+/* craft-train-base.c (0.76) */
+gboolean     craft_train_base_active      (CraftServer    *self);
+void         craft_train_base_clear       (CraftRailway   *rail);
+void         craft_train_base_save        (CraftRailway   *rail,
+                                           GString        *out);
+void         craft_train_base_load        (CraftRailway   *rail,
+                                           YamlSequence   *list);
 gchar       *craft_rail_line_blocked      (CraftServer    *self,
                                            CraftRailway   *rail,
                                            const gdouble  *pos);

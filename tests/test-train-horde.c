@@ -1,0 +1,662 @@
+/* test-train-horde.c - what follows a train one lives on, and what it is fitted with (0.76)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * The horde gets closer while the train stands, at the world's own pace or
+ * not at all, and falls behind while it runs; it waits for people.  When it
+ * is there real zombies come, no more than the cap; a closed car keeps them
+ * out until it is broken open; they climb on and are thrown off; steel mends
+ * what they did.  Parts change an engine's figures and come off with it, and
+ * a hand trolley can always be made.
+ */
+
+#include "librecraft.h"
+#include "craft-test-bot.h"
+#include "../src/server/craft-server-private.h"
+#include "../src/server/craft-railway-private.h"
+
+#include <math.h>
+#include <string.h>
+
+typedef struct
+{
+	gchar       *dir;
+	CraftConfig *config;
+	CraftServer *server;
+	Bot         *bot;
+} World;
+
+#define RAIL(w) ((w)->server->railway)
+#define WAIT_FOR(bot, seconds, cond) \
+	G_STMT_START { \
+		gint64 until_ = g_get_monotonic_time() + (gint64)(seconds) * G_USEC_PER_SEC; \
+		while (!(cond)) \
+		{ \
+			if (g_get_monotonic_time() > until_) \
+				g_error("%s:%d: not within %d s: %s", __FILE__, __LINE__, (gint)(seconds), #cond); \
+			bot_pump(bot, 50); \
+		} \
+	} G_STMT_END
+
+static void
+start(
+	World *w
+){
+	g_autoptr(GError) error = NULL;
+
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	craft_server_start(w->server, FALSE, &error);
+	g_assert_no_error(error);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, w->bot->id != 0 && w->bot->inv_updates > 0);
+}
+
+static void
+stop(
+	World *w
+){
+	bot_free(w->bot);
+	w->bot = NULL;
+	craft_server_stop(w->server, NULL);
+	g_clear_object(&w->server);
+}
+
+static void
+setup(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	w->dir = bot_tmp_dir();
+	w->config = craft_config_new();
+	craft_config_set_string(w->config, "server.world.mode", "zombie-train", NULL);
+	craft_config_set_string(w->config, "server.world.seed", "librecraft", NULL);
+	craft_config_set_int(w->config, "server.performance.view_distance", 4, NULL);
+	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
+	craft_config_set_int(w->config, "server.performance.chunk_sends_per_tick", 64, NULL);
+	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
+	craft_config_set_string(w->config, "server.gameplay.inventory", "classic", NULL);
+	start(w);
+}
+
+static void
+teardown(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	if (w->bot != NULL)
+		stop(w);
+	g_object_unref(w->config);
+	bot_rm_rf(w->dir);
+	g_free(w->dir);
+}
+
+static void
+say(
+	Bot         *bot,
+	const gchar *line
+){
+	bot_send(bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	bot_pump(bot, 200);
+}
+
+/* a train of @owner: how many there are, the cars of the last, where its first car is, its fuel */
+static guint
+trains_of(
+	World       *w,
+	const gchar *owner,
+	guint       *cars,
+	gdouble     *pos,
+	gdouble     *fuel
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint n = 0;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_hash_table_iter_init(&iter, RAIL(w)->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+		gdouble yaw;
+
+		if (g_strcmp0(t->owner, owner) != 0)
+			continue;
+		n++;
+		if (cars != NULL)
+			*cars = t->cars->len;
+		if (pos != NULL)
+			craft_train_car_pose(RAIL(w), t, 0, pos, &yaw);
+		if (fuel != NULL)
+			*fuel = g_array_index(t->cars, TrainCar, 0).fuel;
+	}
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	return n;
+}
+
+static CraftSession *
+session(
+	World       *w,
+	const gchar *name
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, w->server->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		if (g_strcmp0(((CraftSession *)v)->name, name) == 0)
+			return v;
+	return NULL;
+}
+
+/* blocks from a player to @at, by the server's word */
+static gdouble
+away(
+	World         *w,
+	const gchar   *name,
+	const gdouble *at
+){
+	CraftSession *s = session(w, name);
+
+	return (s != NULL) ? sqrt((s->pos[0] - at[0]) * (s->pos[0] - at[0]) + (s->pos[2] - at[2]) * (s->pos[2] - at[2])) : 1e9;
+}
+
+
+/* Hero's train and the car of @kind in it, under the lock */
+static Train *
+train_of(
+	World       *w,
+	const gchar *kind,
+	TrainCar   **car,
+	guint       *index
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint i;
+
+	g_hash_table_iter_init(&iter, RAIL(w)->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+
+		if (g_strcmp0(t->owner, "Hero") != 0)
+			continue;
+		for (i = 0; i < t->cars->len; i++)
+		{
+			TrainCar *c = &g_array_index(t->cars, TrainCar, i);
+
+			if (g_strcmp0(craft_rolling_stock_table_get(RAIL(w)->stock, c->kind)->name, kind) == 0)
+			{
+				*car = c;
+				if (index != NULL)
+					*index = i;
+				return t;
+			}
+		}
+	}
+	return NULL;
+}
+
+static void
+aboard(
+	World *w
+){
+	gdouble at[3] = { 0.0, 0.0, 0.0 };
+
+	WAIT_FOR(w->bot, 30, trains_of(w, "Hero", NULL, at, NULL) == 1);
+	WAIT_FOR(w->bot, 30, away(w, "Hero", at) < 30.0 && session(w, "Hero")->has_spawn);
+	bot_pump(w->bot, 500);
+}
+
+static gdouble
+chase_of(
+	World *w
+){
+	gdouble c;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	c = ((TrainBase *)g_ptr_array_index(RAIL(w)->bases, 0))->chase;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	return c;
+}
+
+static void
+set_chase(
+	World   *w,
+	gdouble  c
+){
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	((TrainBase *)g_ptr_array_index(RAIL(w)->bases, 0))->chase = c;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+}
+
+static void
+set_hurt(
+	World       *w,
+	const gchar *kind,
+	gdouble      hurt
+){
+	TrainCar *car = NULL;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_nonnull(train_of(w, kind, &car, NULL));
+	car->hurt = hurt;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+}
+
+static gdouble
+hurt_of(
+	World       *w,
+	const gchar *kind
+){
+	TrainCar *car = NULL;
+	gdouble h;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_nonnull(train_of(w, kind, &car, NULL));
+	h = car->hurt;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	return h;
+}
+
+/* zombies the bot sees, and how many of them stand on a car's roof */
+static guint
+zombies(
+	World *w
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint n = 0;
+
+	g_hash_table_iter_init(&iter, w->bot->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		if (g_str_has_prefix((const gchar *)v, "zombie"))
+			n++;
+	return n;
+}
+
+static void
+give(
+	World       *w,
+	const gchar *item,
+	guint        n
+){
+	g_autofree gchar *line = g_strdup_printf("/give Hero %s %u", item, n);
+	guint16 id = craft_item_registry_lookup(w->server->items, item);
+	guint i;
+
+	say(w->bot, line);
+	BOT_WAIT(w->bot, bot_count(w->bot, id) >= n);
+	for (i = 0; i < 9; i++)
+		if (w->bot->inv[i].item == id && w->bot->inv[i].count > 0)
+		{
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+			bot_pump(w->bot, 150);
+			return;
+		}
+	g_assert_not_reached();
+}
+
+static void
+use_car(
+	World       *w,
+	const gchar *kind,
+	guint        how
+){
+	TrainCar *car = NULL;
+	guint index = 0;
+	guint id;
+	gdouble at[3];
+	gdouble yaw;
+	g_autofree gchar *line = NULL;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	{
+		Train *t = train_of(w, kind, &car, &index);
+
+		g_assert_nonnull(t);
+		id = t->id;
+		craft_train_car_pose(RAIL(w), t, index, at, &yaw);
+	}
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	line = g_strdup_printf("/tp %.1f %.1f %.1f", at[0], at[1] + 1.5, at[2] + 4.5);
+	say(w->bot, line);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", id, index, how));
+	bot_pump(w->bot, 300);
+}
+
+/* 1. its pace: none when off, the setting is kept, faster by night, a shot brings it closer */
+static void
+test_pace(
+	World         *w,
+	gconstpointer  data
+){
+	gdouble a;
+	gdouble b;
+	gdouble at[3] = { 0.0, 0.0, 0.0 };
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/time set 6000");
+	say(w->bot, "/pursuit");
+	g_assert_true(bot_chat_contains(w->bot, "pursuit: normal"));
+	set_chase(w, 10.0);
+	bot_pump(w->bot, 4000);
+	a = chase_of(w);
+	g_assert_cmpfloat(a, >, 10.2);
+	g_assert_cmpfloat(a, <, 12.0);
+	say(w->bot, "/pursuit off");
+	bot_pump(w->bot, 1200);
+	a = chase_of(w);
+	bot_pump(w->bot, 3000);
+	g_assert_cmpfloat(chase_of(w), ==, a);
+	trains_of(w, "Hero", NULL, at, NULL);
+	craft_train_horde_noise(w->server, at, 5000.0);
+	bot_pump(w->bot, 1500);
+	g_assert_cmpfloat(chase_of(w), ==, a);
+	/* the world remembers, and so does the horde */
+	set_chase(w, 40.0);
+	stop(w);
+	start(w);
+	aboard(w);
+	g_assert_cmpint(craft_train_horde_pursuit(w->server), ==, CRAFT_PURSUIT_OFF);
+	g_assert_cmpfloat(fabs(chase_of(w) - 40.0), <, 0.2);
+	say(w->bot, "/pursuit hard");
+	say(w->bot, "/pursuit sideways");
+	g_assert_cmpint(craft_train_horde_pursuit(w->server), ==, CRAFT_PURSUIT_HARD);
+	b = chase_of(w);
+	craft_train_horde_noise(w->server, at, 1000.0);
+	WAIT_FOR(w->bot, 5, chase_of(w) > b + 11.0);
+	/* a noise far away is nobody's business */
+	at[0] += 2000.0;
+	b = chase_of(w);
+	craft_train_horde_noise(w->server, at, 5000.0);
+	bot_pump(w->bot, 1500);
+	g_assert_cmpfloat(chase_of(w), <, b + 3.0);
+	say(w->bot, "/pursuit mode");
+	g_assert_cmpint(craft_train_horde_pursuit(w->server), ==, CRAFT_PURSUIT_NORMAL);
+}
+
+/* 2. nobody there: it waits; running, it falls behind */
+static void
+test_waits(
+	World         *w,
+	gconstpointer  data
+){
+	gdouble a;
+	guint i;
+
+	(void)data;
+	aboard(w);
+	set_chase(w, 50.0);
+	bot_free(w->bot);
+	w->bot = NULL;
+	g_usleep(1500000);
+	a = chase_of(w);
+	g_usleep(3000000);
+	g_assert_cmpfloat(chase_of(w), ==, a);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, w->bot->id != 0 && w->bot->inv_updates > 0);
+	aboard(w);
+	a = chase_of(w);
+	for (i = 0; i < 60; i++)
+	{
+		TrainCar *car = NULL;
+
+		g_rec_mutex_lock(&RAIL(w)->lock);
+		train_of(w, "gasoline_railcar", &car, NULL)->speed = 10.0;
+		g_rec_mutex_unlock(&RAIL(w)->lock);
+		bot_pump(w->bot, 50);
+	}
+	g_assert_cmpfloat(chase_of(w), <, a - 1.0);
+}
+
+/* 3. it is there: real ones, never more than the cap; the car keeps them out
+ * till it is broken open; a wreck does not pull, and steel mends it */
+static void
+test_arrives(
+	World         *w,
+	gconstpointer  data
+){
+	TrainCar *car = NULL;
+	gdouble health;
+	guint k;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/time set 6000");
+	say(w->bot, "/pursuit hard");
+	say(w->bot, "/pursuit now");
+	WAIT_FOR(w->bot, 10, bot_chat_contains(w->bot, "The horde is here"));
+	WAIT_FOR(w->bot, 40, zombies(w) >= 6);
+	/* they beat on it, and nobody inside is touched */
+	set_hurt(w, "living_car", 0.0);
+	health = session(w, "Hero")->health;
+	WAIT_FOR(w->bot, 90, hurt_of(w, "living_car") > 1.0 || hurt_of(w, "gasoline_railcar") > 1.0);
+	g_assert_cmpfloat(session(w, "Hero")->health, ==, health);
+	/* one wave after another, up to the cap */
+	for (k = 0; k < 8; k++)
+	{
+		g_rec_mutex_lock(&RAIL(w)->lock);
+		((TrainBase *)g_ptr_array_index(RAIL(w)->bases, 0))->next_wave = 0;
+		g_rec_mutex_unlock(&RAIL(w)->lock);
+		set_hurt(w, "living_car", 0.0);
+		bot_pump(w->bot, 1200);
+	}
+	g_assert_cmpuint(zombies(w), <=, 48);
+	g_assert_cmpfloat(session(w, "Hero")->health, ==, health);
+	/* broken open: they come in */
+	set_hurt(w, "living_car", 99.9);
+	WAIT_FOR(w->bot, 40, bot_chat_contains(w->bot, "broken into the Living car"));
+	WAIT_FOR(w->bot, 40, session(w, "Hero")->health < health || session(w, "Hero")->dead);
+	/* gone from here: thrown off, and left behind */
+	for (k = 0; k < 40; k++)
+	{
+		g_rec_mutex_lock(&RAIL(w)->lock);
+		train_of(w, "gasoline_railcar", &car, NULL)->speed = 12.0;
+		g_rec_mutex_unlock(&RAIL(w)->lock);
+		bot_pump(w->bot, 50);
+	}
+	set_chase(w, 84.0);
+	WAIT_FOR(w->bot, 10, bot_chat_contains(w->bot, "left them behind"));
+}
+
+/* 4. steel and a wrench */
+static void
+test_mended(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	aboard(w);
+	say(w->bot, "/pursuit off");
+	set_hurt(w, "gasoline_railcar", 60.0);
+	give(w, "wrench", 1);
+	use_car(w, "gasoline_railcar", 0);
+	g_assert_true(bot_chat_contains(w->bot, "takes a steel ingot"));
+	g_assert_cmpfloat(hurt_of(w, "gasoline_railcar"), ==, 60.0);
+	give(w, "steel_ingot", 4);
+	give(w, "wrench", 1);
+	use_car(w, "gasoline_railcar", 0);
+	g_assert_cmpfloat(hurt_of(w, "gasoline_railcar"), ==, 35.0);
+	/* kept over a restart */
+	stop(w);
+	start(w);
+	aboard(w);
+	g_assert_cmpfloat(hurt_of(w, "gasoline_railcar"), ==, 35.0);
+	give(w, "wrench", 1);
+	use_car(w, "gasoline_railcar", 0);
+	use_car(w, "gasoline_railcar", 0);
+	g_assert_cmpfloat(hurt_of(w, "gasoline_railcar"), ==, 0.0);
+	g_assert_cmpuint(bot_count(w->bot, craft_item_registry_lookup(w->server->items, "steel_ingot")), ==, 1);
+}
+
+/* 5. parts: only with a workshop car, each level dearer, never past three,
+ * kept over a restart, and given back when the engine comes off */
+static void
+test_fitted(
+	World         *w,
+	gconstpointer  data
+){
+	TrainCar *car = NULL;
+	CraftRollingStock fit;
+	const CraftRollingStock *rs;
+	guint16 piston = craft_item_registry_lookup(w->server->items, "engine_piston");
+	guint k;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/pursuit off");
+	give(w, "engine_piston", 7);
+	use_car(w, "gasoline_railcar", 0);
+	g_assert_true(bot_chat_contains(w->bot, "with a workshop car"));
+	g_assert_cmpuint(bot_count(w->bot, piston), ==, 7);
+	/* the living car becomes a workshop, for the test */
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_nonnull(train_of(w, "living_car", &car, NULL));
+	car->kind = (guint16)craft_rolling_stock_table_find(RAIL(w)->stock, "workshop_car");
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	/* an engine's part is not a car's */
+	use_car(w, "workshop_car", 0);
+	g_assert_true(bot_chat_contains(w->bot, "That goes on an engine"));
+	for (k = 0; k < 4; k++)
+		use_car(w, "gasoline_railcar", 0);
+	g_assert_cmpuint(bot_count(w->bot, piston), ==, 1);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_nonnull(train_of(w, "gasoline_railcar", &car, NULL));
+	g_assert_cmpuint(craft_train_fit_level(car, CRAFT_TRAIN_FIT_POWER), ==, 3);
+	g_assert_cmpuint(craft_train_fit_level(car, CRAFT_TRAIN_FIT_PULL), ==, 0);
+	rs = craft_rolling_stock_table_get(RAIL(w)->stock, car->kind);
+	craft_train_fitted(rs, car, &fit);
+	g_assert_cmpfloat(fabs(fit.power - rs->power * 1.6), <, 0.01);
+	g_assert_cmpfloat(fit.effort, ==, rs->effort);
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	stop(w);
+	start(w);
+	WAIT_FOR(w->bot, 30, trains_of(w, "Hero", NULL, NULL, NULL) == 1);
+	bot_pump(w->bot, 1000);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_nonnull(train_of(w, "gasoline_railcar", &car, NULL));
+	g_assert_cmpuint(craft_train_fit_level(car, CRAFT_TRAIN_FIT_POWER), ==, 3);
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	/* off the rails, the six parts come back with it */
+	use_car(w, "gasoline_railcar", 2);
+	BOT_WAIT(w->bot, bot_count(w->bot, piston) == 7);
+}
+
+/* 6. a trolley may be made where no engine may, and goes as far as its driver does */
+static void
+test_trolley(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	aboard(w);
+	g_assert_true(craft_progression_allows(w->server, "Hero", FALSE, craft_item_registry_lookup(w->server->items, "hand_trolley")) ||
+	              craft_progression_get_mode(w->server) != CRAFT_PROGRESSION_OFF);
+	g_assert_false(craft_railway_is_stock(w->server, craft_item_registry_lookup(w->server->items, "hand_trolley")));
+	g_assert_true(craft_railway_is_stock(w->server, craft_item_registry_lookup(w->server->items, "armoured_locomotive")));
+	g_assert_cmpint(craft_rolling_stock_table_get(RAIL(w)->stock, (guint)craft_rolling_stock_table_find(RAIL(w)->stock, "hand_trolley"))->traction,
+	                ==, CRAFT_TRACTION_HAND);
+}
+
+/* how many places the party has heard of */
+static guint
+leads(
+	World *w
+){
+	guint n;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	n = ((TrainBase *)g_ptr_array_index(RAIL(w)->bases, 0))->leads->len;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	return n;
+}
+
+/* 7. word of the next hidden cars: the same at every asking, kept over a
+ * restart, gone once the car is; and help for who is stuck */
+static void
+test_leads(
+	World         *w,
+	gconstpointer  data
+){
+	CraftTrainLead l;
+	CraftLineStop place;
+	CraftLineStock st;
+	gdouble at[3] = { 0.0, 0.0, 0.0 };
+	g_autofree gchar *line = NULL;
+	guint n;
+
+	(void)data;
+	aboard(w);
+	trains_of(w, "Hero", NULL, at, NULL);
+	/* a board nowhere near a stop, or another block: nothing */
+	craft_train_leads_ask(w->server, session(w, "Hero"), "train_station", (gint)at[0], (gint)at[2] + 5000);
+	craft_train_leads_ask(w->server, session(w, "Hero"), "chest", (gint)at[0], (gint)at[2]);
+	g_assert_cmpuint(leads(w), ==, 0);
+	craft_train_leads_ask(w->server, session(w, "Hero"), "train_station", (gint)at[0], (gint)at[2]);
+	craft_train_leads_ask(w->server, session(w, "Hero"), "train_station", (gint)at[0], (gint)at[2]);
+	WAIT_FOR(w->bot, 5, bot_chat_contains(w->bot, "A clerk's note"));
+	g_assert_cmpuint(leads(w), ==, 1);
+	craft_train_leads_ask(w->server, session(w, "Hero"), "radio", (gint)at[0], (gint)at[2]);
+	g_assert_cmpuint(leads(w), ==, 2);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	l = g_array_index(((TrainBase *)g_ptr_array_index(RAIL(w)->bases, 0))->leads, CraftTrainLead, 0);
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	g_assert_true(craft_world_generator_line_stop(w->server->generator, l.x, l.z, 0, &place));
+	g_assert_true(place.hidden);
+	g_assert_cmpint(place.x, ==, l.x);
+	stop(w);
+	start(w);
+	aboard(w);
+	g_assert_cmpuint(leads(w), ==, 2);
+	/* stuck there for ten minutes */
+	line = g_strdup_printf("/tp %d %d %d", place.x, place.y + 40, place.z);
+	say(w->bot, "/pursuit off");
+	say(w->bot, "/gamemode creative");
+	say(w->bot, line);
+	WAIT_FOR(w->bot, 20, fabs(session(w, "Hero")->pos[0] - place.x) < 60.0);
+	bot_pump(w->bot, 2500);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_cmpint(((TrainBase *)g_ptr_array_index(RAIL(w)->bases, 0))->hint_x, ==, place.x);
+	((TrainBase *)g_ptr_array_index(RAIL(w)->bases, 0))->hint_seconds = 598;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	WAIT_FOR(w->bot, 10, bot_chat_contains(w->bot, "A thought: "));
+	/* somebody took it: off the list */
+	WAIT_FOR(w->bot, 60, RAIL(w)->found != NULL && g_hash_table_size(RAIL(w)->found) > 0);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	for (n = 0; craft_world_generator_line_stock(w->server->generator, place.x, place.z, 0, n, &st); n++)
+	{
+		gint64 key = craft_block_key(st.x, st.y, st.z);
+		GHashTableIter iter;
+		gpointer v;
+
+		g_hash_table_iter_init(&iter, RAIL(w)->trains);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			if (((Train *)v)->site == key)
+				((Train *)v)->owner = g_strdup("Hero");
+	}
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	WAIT_FOR(w->bot, 20, leads(w) == 1);
+}
+
+int
+main(
+	int    argc,
+	char **argv
+){
+	g_test_init(&argc, &argv, NULL);
+	g_test_add("/train-horde/pace", World, NULL, setup, test_pace, teardown);
+	g_test_add("/train-horde/waits", World, NULL, setup, test_waits, teardown);
+	g_test_add("/train-horde/arrives", World, NULL, setup, test_arrives, teardown);
+	g_test_add("/train-horde/mended", World, NULL, setup, test_mended, teardown);
+	g_test_add("/train-horde/fitted", World, NULL, setup, test_fitted, teardown);
+	g_test_add("/train-horde/trolley", World, NULL, setup, test_trolley, teardown);
+	g_test_add("/train-horde/leads", World, NULL, setup, test_leads, teardown);
+	return g_test_run();
+}

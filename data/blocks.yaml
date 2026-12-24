@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 70
+  tiles-y: 72
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -2411,3 +2411,120 @@ blocks:
     facing-shift: 8
     boxes:
       - [0, 0, 14, 16, 16, 15]
+  # hidden stops of the endless line (0.76, docs/gameplay/train-sites.org)
+  - name: blast_door
+    tiles: {all: 560}
+    color: "#7f8c8d"
+    metallic: 0.7
+  - name: breaker_red
+    tiles: {all: 561}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 6, 14, 16, 14]
+  - name: breaker_yellow
+    tiles: {all: 562}
+    color: "#f1c40f"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 6, 14, 16, 14]
+  - name: breaker_green
+    tiles: {all: 563}
+    color: "#27ae60"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 6, 14, 16, 14]
+  - name: breaker_blue
+    tiles: {all: 564}
+    color: "#2e86c1"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 6, 14, 16, 14]
+  - name: card_reader
+    tiles: {all: 565}
+    color: "#34495e"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 3, 12, 12, 13, 16]
+  - name: code_dial
+    tiles: {all: 566}
+    color: "#95a5a6"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 2, 12, 14, 14, 16]
+  - name: blast_lever
+    tiles: {all: 567}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 2, 11, 12, 14, 16]
+  - name: vent_cover
+    tiles: {all: 568}
+    color: "#7b5a3c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 12, 16, 16, 15]
+  - name: door_crank
+    tiles: {all: 569}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 5, 14, 14, 13]
+  - name: key_cabinet
+    tiles: {all: 570}
+    color: "#8e5a3c"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [3, 0, 3, 13, 14, 13]
+  - name: shed_lock
+    tiles: {all: 571}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [3, 2, 12, 13, 14, 16]
+  - name: pump_panel
+    tiles: {all: 572}
+    color: "#5d6d7e"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 4, 15, 15, 14]
+  - name: turntable_control
+    tiles: {all: 573}
+    color: "#5d6d7e"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 13, 14]
+  - name: wall_note
+    tiles: {all: 574}
+    color: "#e8dcb5"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 2, 14, 1, 14]
+  - name: code_note
+    tiles: {all: 574}
+    color: "#e8dcb5"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 2, 14, 1, 14]
+  - name: emergency_generator
+    tiles: {all: 575}
+    color: "#3c6e47"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 13, 14]

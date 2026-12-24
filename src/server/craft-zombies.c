@@ -62,6 +62,7 @@ typedef struct
 	guint     scream_ready;
 	guint     sense_ready;
 	gboolean  ready;
+	CraftTrainCling train;     /* the car it is on (0.76) */
 } ZombieMind;
 
 struct _CraftZombie         { CraftMob parent_instance; ZombieMind mind; };
@@ -312,6 +313,10 @@ zombie_tick(
 	CraftSession *s;
 	gdouble pos[3];
 	guint64 now = ctx->region->ticks;
+
+	/* 0. on or against a train one lives on (0.76) */
+	if (m != NULL && craft_train_horde_zombie(entity, ctx, &m->train, strength))
+		return;
 
 	/* 1. the mob's own: sight, walking, hitting, despawning (the mob class,
 	 * not craft_zombie_parent_class: that is only set once a walker exists) */
@@ -608,7 +613,8 @@ craft_zombies_region_tick(
 	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
 	guint i;
 
-	if (ms == NULL || !ms->zombies_hordes || !ms->monsters || !is_night(self) ||
+	/* (where people live on trains, what follows those is the horde: 0.76) */
+	if (ms == NULL || ms->bases == CRAFT_BASE_RULE_TRAIN || !ms->zombies_hordes || !ms->monsters || !is_night(self) ||
 	    self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL)
 		return;
 	for (i = 0; i < region->sessions->len; i++)
@@ -697,6 +703,38 @@ craft_zombies_horde(
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
 		                   "You hear a great many of them, coming this way."));
 	return n;
+}
+
+/**
+ * craft_zombies_send: (skip)
+ * @self: the server
+ * @region: the region that place is in (its thread, or the regions resting)
+ * @x: where
+ * @y: where
+ * @z: where
+ * @goal: (array fixed-size=3): where it goes, for the next three minutes
+ *
+ * One of a horde (0.76), of any kind.
+ */
+void
+craft_zombies_send(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gdouble          x,
+	gdouble          y,
+	gdouble          z,
+	const gdouble   *goal
+){
+	static const gchar *const kinds[] = { "zombie", "zombie", "zombie", "zombie", "zombie_runner", "zombie_runner", "zombie_crawler",
+	                                      "zombie_screamer", "zombie_brute" };
+	g_autoptr(CraftEntity) e = craft_zombies_new(kinds[g_random_int_range(0, G_N_ELEMENTS(kinds))]);
+	ZombieMind *m = mind_of(e);
+
+	memcpy(m->horde_goal, goal, sizeof(m->horde_goal));
+	m->horde_ticks = HORDE_TICKS;
+	craft_entity_set_position(e, x, y, z);
+	craft_mob_alert(CRAFT_MOB(e), goal);
+	craft_region_spawn(self, region, e);
 }
 
 /* ── infection ───────────────────────────────────────────────────────── */

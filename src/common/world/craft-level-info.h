@@ -23,6 +23,8 @@ G_BEGIN_DECLS
  * @generator: `overworld`, `classic`, `flat` or `void`
  * @mode: the world mode (0.54: `survival`, `zombie-survival`, ...;
  *   data/modes/), fixed when the world is made
+ * @pursuit: how hard the horde follows a train one lives on (0.76), a
+ *   #CraftPursuit; -1: as the mode has it
  * @min_y: lowest block (a multiple of 32)
  * @max_y: highest block (one below a multiple of 32)
  * @border: distance from 0,0 to the world border on X and Z
@@ -45,6 +47,7 @@ typedef struct
 	guint32       seed;
 	gchar        *generator;
 	gchar        *mode;
+	gint          pursuit;
 	gint          min_y;
 	gint          max_y;
 	gint          border;

@@ -258,6 +258,7 @@ remove_member(
 ){
 	CraftParties *ps = self->parties;
 	g_autofree gchar *low = g_ascii_strdown(name, -1);
+	gboolean led = FALSE;
 	guint i;
 
 	g_hash_table_remove(ps->of, low);
@@ -265,9 +266,16 @@ remove_member(
 		if (g_ascii_strcasecmp(g_ptr_array_index(p->members, i), low) == 0)
 		{
 			g_ptr_array_remove_index(p->members, i);
+			led = i == 0;
 			break;
 		}
 	refresh_name(self, low);
+	if (online(self, low) != NULL)
+		craft_train_base_party_changed(self, online(self, low), FALSE);
+	/* the leader's train was everyone's: they live on the next one's now */
+	for (i = 0; led && i < p->members->len; i++)
+		if (online(self, g_ptr_array_index(p->members, i)) != NULL)
+			craft_train_base_party_changed(self, online(self, g_ptr_array_index(p->members, i)), FALSE);
 	if (p->members->len == 1)
 	{
 		g_autofree gchar *last = g_ascii_strdown(g_ptr_array_index(p->members, 0), -1);
@@ -279,6 +287,44 @@ remove_member(
 	}
 	if (p->members->len == 0)
 		g_ptr_array_remove(ps->all, p);
+}
+
+/**
+ * craft_party_id_of: (skip)
+ * @self: the server
+ * @name: (nullable): a player, here or not
+ *
+ * For the global tick.
+ *
+ * Returns: their party's number, 0 for none
+ */
+guint
+craft_party_id_of(
+	CraftServer *self,
+	const gchar *name
+){
+	Party *p = (self->parties != NULL && name != NULL) ? party_of(self->parties, name) : NULL;
+
+	return (p != NULL) ? p->id : 0;
+}
+
+/**
+ * craft_party_leader_of: (skip)
+ * @self: the server
+ * @name: a player
+ *
+ * For the global tick.
+ *
+ * Returns: (transfer none) (nullable): who leads their party
+ */
+const gchar *
+craft_party_leader_of(
+	CraftServer *self,
+	const gchar *name
+){
+	Party *p = (self->parties != NULL) ? party_of(self->parties, name) : NULL;
+
+	return (p != NULL && p->members->len > 0) ? g_ptr_array_index(p->members, 0) : NULL;
 }
 
 /**
@@ -555,6 +601,7 @@ join(
 	g_hash_table_remove(ps->invites, low);
 	add_member(ps, p, s->name);
 	refresh(self, s);
+	craft_train_base_party_changed(self, s, TRUE);
 	line = g_strdup_printf("%s joined the party", s->name);
 	tell(self, p, line);
 	return NULL;

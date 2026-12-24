@@ -1,0 +1,158 @@
+#+title: Zombie train
+#+description: The zombie-train world mode (0.76): a train for a home on the endless line, the horde that follows it and how hard, damage and mending, engine and car parts, the hand trolley, commands, the mode file and how it works
+#+categories: librecraft docs gameplay trains
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T19:30:00-0500
+#+updated: 2026-12-23T19:30:00-0500
+#+version: 0.76.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Zombie train
+
+=zombie-train= is a world mode (pick it in the new-world screen, or =server.world.mode: zombie-train=).  It is [[file:zombie-survival.org][zombie survival]] on rails: your base is a train on [[file:../world/mainline.org][a line that never ends]].  You loot each stop for food, fuel and parts, get hidden cars and engines out of where they were left, and move on before what follows you arrives.
+
+- The walkthrough: [[file:guides/zombie-train.org][Your first week on the rails]].
+- The cars: [[file:train-cars.org][Train cars you live in]] and [[file:train-sites.org][Hidden cars and engines]].
+
+[[file:../images/m69-horde.png]]
+
+* The mode
+:PROPERTIES:
+:CUSTOM_ID: mode
+:END:
+| | |
+|-+-|
+| world | the =mainline= generator |
+| you start with | a gasoline railcar, its tank 40 % full, and a living car, at a clear stop |
+| you wake | in a bed aboard, wherever the train is by then |
+| death | a body that keeps your things, as in zombie survival |
+| engines and cars | found, never crafted (only the [[#trolley][hand trolley]] can be built) |
+| zombies | those of zombie survival; the nightly horde is replaced by the one that follows the train |
+
+A [[file:parties.org][party]] shares one train: whoever leads it (or had one first) founded it, and everyone in it may drive, build and fit.  A stranger gets a train of their own on another row of the line, so nobody blocks anybody.
+
+* What follows you
+:PROPERTIES:
+:CUSTOM_ID: horde
+:END:
+[[file:../images/m69-aboard.png]]
+
+The bar at the top of the screen says how close the horde is, from 0 to 100, and how long it takes at this rate.
+
+| Pursuit | Reaches a standing train in | Shaken off by driving | A crowd |
+|---------+-----------------------------+-----------------------+---------|
+| off | never | | none: only fuel and loot move you on |
+| easy | 15 minutes | 1000 blocks | small, weaker |
+| normal | 10 minutes | 1500 blocks | a little over half the mode's =horde_size= |
+| hard | 6 minutes | 2200 blocks | all of it, and stronger |
+
+- *Closer*: standing still; a quarter faster at night; up to half as fast again with the throttle open while standing (less with a silencer); every shot, blast and alarm within 300 blocks.  A bunker's alarm alone is worth about a quarter of the way.
+- *Further*: every block driven.
+- *It waits* while nobody of the party is in the game.
+- You are warned at 50, 75 and 90.
+
+At 100 it is there.  A crowd comes up the track behind the train every 40 seconds, each a little bigger, until the train is well away (below 85).  There are never more than 48 zombies about.
+
+[[file:../images/m69-new-world.png]]
+
+Choose the pursuit when you make the world (/The Horde Follows/), or as an operator at any time with =/pursuit=.
+
+** What they do to a train
+:PROPERTIES:
+:CUSTOM_ID: damage
+:END:
+- They beat on the cars and climb onto them.  Nothing gets at you inside a closed car until it is broken open.
+- A car is *broken open* at 100 % damage: then they come in.  An engine at 100 % does not pull.
+- An open deck keeps nobody out.
+- Above about 8 blocks a second what clings to the train is thrown off.
+- A moving train runs down what stands in its way.  Each one slows it, unless it has a plough.
+
+A lone zombie needs over half an hour for a car, a dozen a few minutes.
+
+*Mending*: use a damaged car of yours with a wrench in hand and steel ingots on you.  Each ingot mends a quarter.  Use a car with an empty hand to see its damage and fittings.
+
+* Engine and car parts
+:PROPERTIES:
+:CUSTOM_ID: parts
+:END:
+[[file:../images/m69-fitted.png]]
+
+Hold a part and use the engine or car.  The train must stand, and must have a *workshop car* in it.  There are three levels of each: the first takes one part, the second two more, the third three more.  Take the engine or car off the track and all its parts come back with it.
+
+| Part | For | Each level |
+|------+-----+------------|
+| Engine piston | engines | +20 % power |
+| Engine gears | engines | +20 % pull |
+| Turbocharger | engines | +10 % top speed |
+| Lean injector | engines | -15 % fuel |
+| Long-range tank | engines | +a third of the tank |
+| Engine muffler | engines | draws the horde less |
+| Plough blade | engines | hits harder and isn't slowed; +2 t |
+| Hull plate | both | -20 % damage; +3 t |
+| Window shutter | cars | -20 % damage |
+| Spike rail | both | hurts what climbs, throws it off at lower speed |
+
+Parts are in the toolboxes of freight yards, engine sheds, roundhouses and bunkers, and in military lockers.  They can also be crafted.
+
+* Engines
+:PROPERTIES:
+:CUSTOM_ID: engines
+:END:
+Every kind of [[file:trains.org][locomotive]] can be found but the electric and battery ones.  One is rarer than the rest:
+
+[[file:../images/m69-armoured.png]]
+
+- *Armoured locomotive*: 2600 kW, 400 kN, burns any liquid fuel, and comes with a level of armour.  Only in bunkers.
+
+** The hand trolley
+:PROPERTIES:
+:CUSTOM_ID: trolley
+:END:
+[[file:../images/m69-trolley.png]]
+
+When the tank is dry, build a hand trolley (planks, iron and a stick), set it on the track ahead of the train and pump it to the next fuel.  It goes as long as somebody is on it, and makes them hungry.
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | Does |
+|---------+-----+------|
+| =/pursuit= | anyone | how hard the horde follows |
+| =/pursuit off=, =easy=, =normal=, =hard=, =mode= | operators | sets it for this world (=mode=: as the mode has it) |
+| =/pursuit now= | operators | it is there at once |
+| =/train fit TRAIN CAR PART LEVEL= | operators | fits a part (cars count from 0) |
+| =/track open= | operators | opens the closed stop you stand at |
+
+* The mode file
+:PROPERTIES:
+:CUSTOM_ID: file
+:END:
+=data/modes/zombie-train.yaml= extends =zombie-survival=.  Its own part, for a [[file:modes.org][mode of yours]]:
+
+| Key | Means |
+|-----+-------|
+| =bases: train= | everyone's base is a train; needs the =mainline= generator |
+| =train.pursuit= | =off=, =easy=, =normal=, =hard= |
+| =train.craft_stock= | =false=: engines and cars must be found |
+| =train.hints= | a word of help after ten minutes at a closed stop |
+| =train.start= | what a party starts with, front first |
+| =train.start_fuel= | how full its tank is, 0 to 1 |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- =craft-train-base.c=: who has which train, on which row; beds; saved under =bases:= in =railways.yaml= (world format 41).
+- =craft-train-horde.c=: how close it is, once a second on the global tick; the crowds; HORDE to the client.  The world's own pursuit is =pursuit:= in =level.yaml=.
+  - Trains belong to the global tick and zombies to their regions.  Once a tick, while the regions rest, every car's box is published; region threads read it without a lock and add what they do to it atomically.
+- =craft-train-fit.c=: the parts, two bits each in a car's =fit=.
+- =craft-train-leads.c=, =craft-train-sites.c=: [[file:train-sites.org#inside][hidden cars]].
+- *Tests*: =test-zombie-train=, =test-train-horde=, =test-train-sites=.
+
+* Not there yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Zombies damage a car as a whole: they don't break single doors and windows.
+- No roof turrets, cameras, lights, better couplings or cooling to fit, and no blueprints to find.
+- No radio calls while driving.

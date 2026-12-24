@@ -465,14 +465,15 @@ craft_rolling_stock_table_load(
 		s->traction = (g_strcmp0(traction, "steam") == 0) ? CRAFT_TRACTION_STEAM
 		              : (g_strcmp0(traction, "fuel") == 0) ? CRAFT_TRACTION_FUEL
 		              : (g_strcmp0(traction, "electric") == 0) ? CRAFT_TRACTION_ELECTRIC
-		              : (g_strcmp0(traction, "battery") == 0) ? CRAFT_TRACTION_BATTERY : CRAFT_TRACTION_NONE;
+		              : (g_strcmp0(traction, "battery") == 0) ? CRAFT_TRACTION_BATTERY
+		              : (g_strcmp0(traction, "hand") == 0) ? CRAFT_TRACTION_HAND : CRAFT_TRACTION_NONE;
 		read_fuels(m, s);
-		s->length = num(m, "length", 12.0, 4.0, 30.0);
+		s->length = num(m, "length", 12.0, 2.0, 30.0);
 		s->width = num(m, "width", 3.0, 1.5, 5.0);
 		s->height = num(m, "height", 4.0, 1.0, 6.0);
-		s->mass = num(m, "mass", 20.0, 1.0, 500.0);
-		s->power = (s->traction != CRAFT_TRACTION_NONE) ? num(m, "power", 500.0, 10.0, 20000.0) : 0.0;
-		s->effort = (s->traction != CRAFT_TRACTION_NONE) ? num(m, "effort", 100.0, 1.0, 2000.0) : 0.0;
+		s->mass = num(m, "mass", 20.0, 0.1, 500.0);
+		s->power = (s->traction != CRAFT_TRACTION_NONE) ? num(m, "power", 500.0, 0.1, 20000.0) : 0.0;
+		s->effort = (s->traction != CRAFT_TRACTION_NONE) ? num(m, "effort", 100.0, 0.1, 2000.0) : 0.0;
 		s->max_speed = num(m, "max-speed", 20.0, 1.0, 40.0);
 		s->burn = num(m, "burn", 0.0, 0.0, 1000.0);
 		s->idle = num(m, "idle", 0.0, 0.0, 100.0);

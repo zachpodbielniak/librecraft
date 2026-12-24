@@ -51,6 +51,7 @@ typedef enum
  * @CRAFT_BASE_RULE_NONE: no bases (no claims either)
  * @CRAFT_BASE_RULE_CLAIMS: land claims, as in survival
  * @CRAFT_BASE_RULE_HIDEOUT: a hideout: a base core and its safe zone (0.59)
+ * @CRAFT_BASE_RULE_TRAIN: a train on the endless line (0.76)
  *
  * How players hold ground.
  */
@@ -58,8 +59,26 @@ typedef enum
 {
 	CRAFT_BASE_RULE_NONE,
 	CRAFT_BASE_RULE_CLAIMS,
-	CRAFT_BASE_RULE_HIDEOUT
+	CRAFT_BASE_RULE_HIDEOUT,
+	CRAFT_BASE_RULE_TRAIN
 } CraftBaseRule;
+
+/**
+ * CraftPursuit:
+ * @CRAFT_PURSUIT_OFF: nothing follows the train: only fuel and loot move it on
+ * @CRAFT_PURSUIT_EASY: a small horde, slow to come
+ * @CRAFT_PURSUIT_NORMAL: the mode as it is meant
+ * @CRAFT_PURSUIT_HARD: a large one, soon there
+ *
+ * How hard the horde follows a party's train (0.76).
+ */
+typedef enum
+{
+	CRAFT_PURSUIT_OFF,
+	CRAFT_PURSUIT_EASY,
+	CRAFT_PURSUIT_NORMAL,
+	CRAFT_PURSUIT_HARD
+} CraftPursuit;
 
 /**
  * CraftWorldModeKitItem:
@@ -134,6 +153,11 @@ typedef struct
  * @zombies_infection: (0.58) the chance a zombie's bite infects (0: never)
  * @zombies_hordes: (0.58) hordes come at night
  * @horde_size: (0.58) zombies in a horde (at least)
+ * @pursuit: (0.76) how hard a horde follows the party's train
+ * @craft_stock: (0.76) whether locomotives and cars can be crafted (or must be found)
+ * @train_hints: (0.76) whether who is stuck at a hidden stop is helped after ten minutes
+ * @start_train: (0.76) (array zero-terminated=1): the rolling stock a party starts with
+ * @start_fuel: (0.76) how full its engine's tank is, 0 to 1
  *
  * A world mode's settings, after `extends:` is resolved: the parent's
  * settings with the mode's own over them.  Immutable once made: shared
@@ -175,6 +199,11 @@ typedef struct
 	gdouble                zombies_infection;
 	gboolean               zombies_hordes;
 	gdouble                horde_size;
+	CraftPursuit           pursuit;
+	gboolean               craft_stock;
+	gboolean               train_hints;
+	gchar                **start_train;
+	gdouble                start_fuel;
 } CraftWorldModeSettings;
 
 GType

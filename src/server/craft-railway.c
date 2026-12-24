@@ -114,6 +114,7 @@ craft_railway_init(
 	rail->signals = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
 	rail->towers = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	rail->levers = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	rail->horde = craft_train_horde_new();
 	rail->trains = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, craft_train_free);
 	rail->next_node = 1;
 	rail->next_seg = 1;
@@ -144,10 +145,35 @@ craft_railway_free(
 	g_hash_table_unref(rail->levers);
 	g_clear_pointer(&rail->city_refused, g_hash_table_unref);
 	craft_rail_line_clear(rail);
+	craft_train_base_clear(rail);
+	craft_train_sites_clear(rail);
+	g_clear_pointer(&rail->horde, craft_train_horde_free);
 	craft_rolling_stock_table_free(rail->stock);
 	g_rec_mutex_clear(&rail->lock);
 	g_free(rail);
 	self->railway = NULL;
+}
+
+/**
+ * craft_railway_is_stock: (skip)
+ * @self: the server
+ * @item: an item
+ *
+ * Any thread: the table never changes once loaded.
+ *
+ * Returns: whether @item is a locomotive or a car
+ */
+gboolean
+craft_railway_is_stock(
+	CraftServer *self,
+	guint16      item
+){
+	const CraftItemDef *def = (item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->items, item) : NULL;
+
+	gint kind = (def != NULL && self->railway != NULL) ? craft_rolling_stock_table_find(self->railway->stock, def->name) : -1;
+
+	/* a hand trolley can always be made: it is how one fetches fuel */
+	return kind >= 0 && craft_rolling_stock_table_get(self->railway->stock, (guint)kind)->traction != CRAFT_TRACTION_HAND;
 }
 
 /**
@@ -1421,6 +1447,9 @@ craft_railway_use_block(
 	g_autofree gchar *why = NULL;
 	gint set;
 
+	craft_train_leads_ask(self, s, name, x, z);
+	if (craft_train_sites_use(self, region, s, name, x, y, z))
+		return TRUE;
 	if (self->railway == NULL || g_strcmp0(name, "points_lever") != 0)
 		return FALSE;
 	if (!craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_USE))
@@ -2616,6 +2645,7 @@ craft_railway_global_tick(
 	city_lines(self);
 	/* an endless line's, near players and trains (0.75) */
 	craft_rail_line_tick(self, rail);
+	craft_train_sites_tick(self, rail);
 	if (rail->power_dirty)
 		feed_segments(rail);
 	/* the masts ask for what their trains draw this tick */
@@ -2749,6 +2779,8 @@ craft_railway_save(
 		                       sg->line);
 	}
 	craft_rail_line_save(rail, out);
+	craft_train_base_save(rail, out);
+	craft_train_sites_save(rail, out);
 	g_string_append(out, "stations:\n");
 	g_hash_table_iter_init(&iter, rail->stations);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
@@ -2958,6 +2990,9 @@ craft_railway_load(
 	}
 
 	craft_rail_line_load(rail, yaml_mapping_get_sequence_member(top, "opened"));
+	craft_train_base_load(rail, yaml_mapping_get_sequence_member(top, "bases"));
+	craft_train_sites_load(rail, yaml_mapping_get_sequence_member(top, "found"));
+	craft_train_sites_load_locks(rail, yaml_mapping_get_sequence_member(top, "sites"));
 
 	/* 3. stations */
 	list = yaml_mapping_get_sequence_member(top, "stations");
@@ -3259,6 +3294,9 @@ craft_railway_command(
 			else
 				say(self, from, "track: laid %.1f blocks", laid);
 		}
+		else if (g_strcmp0(sub, "open") == 0 && op && from != NULL)
+			/* (0.76) the closed stop one stands at */
+			say(self, from, "track: %s", craft_train_sites_open(self, from) ? "opened" : "nothing closed here");
 		else if (g_strcmp0(sub, "remove") == 0 && op && argc == 2)
 		{
 			guint64 id = g_ascii_strtoull(argv[1], NULL, 10);
@@ -3284,7 +3322,7 @@ craft_railway_command(
 			say(self, from, "track: %s", why);
 		}
 		else
-			say(self, from, "track: info, blocked%s", op ? ", lay X1 Y1 Z1 X2 Y2 Z2, remove ID, points X Y Z 0|1" : "");
+			say(self, from, "track: info, blocked%s", op ? ", lay X1 Y1 Z1 X2 Y2 Z2, remove ID, points X Y Z 0|1, open" : "");
 	}
 	else if (g_strcmp0(cmd, "station") == 0)
 	{
@@ -3410,6 +3448,17 @@ craft_railway_command(
 			}
 			if (first != NULL)
 				say(self, from, "train: %u", first->id);
+		}
+		else if (g_strcmp0(sub, "fit") == 0 && op && argc == 5)
+		{
+			/* (0.76) fit TRAIN CAR PART LEVEL */
+			Train *t = g_hash_table_lookup(rail->trains, GUINT_TO_POINTER((guint)g_ascii_strtoull(argv[1], NULL, 10)));
+			guint64 car = g_ascii_strtoull(argv[2], NULL, 10);
+
+			if (t == NULL || car >= t->cars->len || !craft_train_fit_set(&g_array_index(t->cars, TrainCar, (guint)car), argv[3], (guint)CLAMP(g_ascii_strtoll(argv[4], NULL, 10), 0, 3)))
+				say(self, from, "train: fit TRAIN CAR PART 0-3 (cars count from 0)");
+			else
+				say(self, from, "train: fitted");
 		}
 		else if (g_strcmp0(sub, "board") == 0 && from != NULL)
 		{

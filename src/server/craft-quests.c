@@ -950,6 +950,8 @@ craft_quests_send(
 		}
 		g_variant_builder_add(&b, "(ssddb)", c->title, progress, to[0], to[2], where);
 	}
+	/* and the hidden cars their party has heard of (0.76) */
+	craft_train_leads_append(self, s, &b);
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_QUESTS, g_variant_new("(a(ssddb))", &b)));
 	s->contracts_dirty = FALSE;
 }

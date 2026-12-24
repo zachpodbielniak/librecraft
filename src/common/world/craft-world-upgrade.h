@@ -133,8 +133,10 @@ G_BEGIN_DECLS
  *     number (which piece of the world's own line it is, -1: a city's, 0:
  *     laid by hand; without one, by hand), and `opened:` lists the pieces
  *     that were blocked and are clear: nothing to convert
+ * 41. trains as bases (0.76): railways.yaml lists who lives on which train
+ *    (`bases`: who, room, row).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (40)
+#define CRAFT_WORLD_FORMAT_VERSION (41)
 
 /**
  * CraftWorldUpgradeContext:

@@ -40,11 +40,18 @@ zones:
 #   tracks         sidings and spurs: `from` and `to` along the line, `at`
 #                  blocks beside it, `join` both, west or east (at a
 #                  multiple of 64), `gap` where something is in its way
-#   stock          where hidden rolling stock stands
+#   stock          where hidden rolling stock stands (x along the
+#                  line, at: which track) and the kinds the seed picks from
+#   lock           what keeps the stock in: `kinds` (the seed picks one),
+#                  `door` (what goes once it is solved), `guard` (what
+#                  cannot be dug till then), `power` (1: a generator first,
+#                  2: and its breakers in order).  src/server/craft-train-sites.c
 #   board          the station block's place
 #   draw, after    drawing steps, in order: before and after the beds are
 #                  made.  ground, fill, room, building, scatter, put, door,
 #                  mound, pile and car: see docs/world/mainline.org
+#                  `when` draws a step with one lock only; `spots` puts a
+#                  block at one of several places
 sites:
   # ── in settlements ─────────────────────────────────────────────────────
   - name: station
@@ -160,7 +167,7 @@ sites:
       - { put: [-6, 2, 42], block: pallet, loot: warehouse, step: [3, 0, 0], n: 3 }
       - { put: [9, 2, 54], block: munitions_crate, step: [3, 0, 0], n: 1 }
       - { put: [12, 2, 54], block: pallet, loot: hardware, step: [3, 0, 0], n: 2 }
-      - { put: [37, 2, 42], block: toolbox, face: north, loot: garage, step: [3, 0, 0], n: 3 }
+      - { put: [37, 2, 42], block: toolbox, face: north, loot: rail_parts, step: [3, 0, 0], n: 3 }
       - { put: [56, 1, 38], block: pallet, loot: warehouse, step: [4, 0, 0], n: 6 }
       # a gantry crane
       - { fill: [54, 1, 36, 54, 12, 36], block: steel_block }
@@ -193,7 +200,7 @@ sites:
       - { put: [-14, 2, 16], block: pallet, loot: warehouse, step: [3, 0, 1], n: 3 }
       - { put: [0, 2, 14], block: locker, face: north, loot: bedroom, step: [0, 0, 3], n: 4 }
       - { put: [14, 2, 22], block: pallet, loot: grocery, step: [3, 0, 0], n: 4 }
-      - { put: [-28, 2, 11], block: toolbox, face: north, loot: garage, step: [2, 0, 0], n: 2 }
+      - { put: [-28, 2, 11], block: toolbox, face: north, loot: rail_parts, step: [2, 0, 0], n: 2 }
       - { pile: [-44, 1, 14, -36, 22], height: 3, block: gravel }
       - { scatter: [-44, 1, 8, 40, 36], block: ash, chance: 0.05 }
       - { scatter: [-30, 1, 10, 34, 32], block: pallet, loot: wreck, chance: 0.012 }
@@ -339,7 +346,7 @@ sites:
       - { fill: [-4, 3, 41, 16, 3, 41], block: pipe }
       - { put: [-18, 2, 56], block: locker, face: north, loot: hardware, step: [3, 0, 0], n: 6 }
       - { put: [6, 2, 56], block: office_desk, face: north, loot: office, step: [4, 0, 0], n: 5 }
-      - { put: [28, 2, 34], block: toolbox, face: west, loot: garage, step: [0, 0, 4], n: 5 }
+      - { put: [28, 2, 34], block: toolbox, face: west, loot: rail_parts, step: [0, 0, 4], n: 5 }
       # two stacks
       - { fill: [52, 1, 34, 58, 44, 40], block: bricks }
       - { fill: [54, 1, 36, 56, 44, 38], block: air }
@@ -540,7 +547,7 @@ sites:
     tracks:
       - { from: -64, to: 120, at: 10, join: west, gap: [0, 26] }
     stock:
-      - { x: 70, at: 10 }
+      - { x: 70, at: 10, kinds: [deck_car, workshop_car] }
     draw:
       - { building: [-40, 18, -24, 34], name: cottage, face: north }
       - { put: [-20, 1, 18], block: pallet, loot: hardware, step: [3, 0, 0], n: 3 }
@@ -562,7 +569,7 @@ sites:
     tracks:
       - { from: -128, to: 124, at: 24, join: west, gap: [58, 74] }
     stock:
-      - { x: 98, at: 24 }
+      - { x: 98, at: 24, kinds: [workshop_car, greenhouse_car, boxcar] }
     draw:
       - { mound: [44, 10, 130, 42], height: 22, block: stone, top: grass }
       - { fill: [50, 1, 17, 53, 11, 31], block: stone_bricks }
@@ -582,14 +589,15 @@ sites:
     area: [-90, -8, 100, 60]
     tracks:
       - { from: -128, to: 84, at: 24, join: west, gap: [47, 49] }
+    lock: { kinds: [key], door: [48, 1, 20, 48, 7, 28] }
     stock:
-      - { x: 68, at: 24 }
+      - { x: 68, at: 24, kinds: [diesel_locomotive, steam_locomotive] }
     draw:
       - { ground: [-20, 12, 94, 50], block: gravel }
       - { room: [48, 0, 16, 92, 10, 32], block: bricks, floor: concrete, roof: corrugated_metal }
       - { fill: [54, 6, 16, 86, 8, 16], block: glass }
       - { fill: [54, 6, 32, 86, 8, 32], block: glass }
-      - { put: [54, 1, 30], block: toolbox, face: north, loot: garage, step: [4, 0, 0], n: 8 }
+      - { put: [54, 1, 30], block: toolbox, face: north, loot: rail_parts, step: [4, 0, 0], n: 8 }
       - { put: [54, 1, 18], block: locker, face: south, loot: hardware, step: [4, 0, 0], n: 8 }
       # the yard master's office
       - { room: [10, 0, 34, 22, 5, 46], block: siding_white, floor: laminate, roof: roof_shingles }
@@ -600,6 +608,9 @@ sites:
     after:
       - { fill: [48, 1, 20, 48, 7, 28], block: garage_door, face: west }
       - { fill: [48, 1, 32, 48, 2, 32], block: bricks }
+      - { put: [47, 2, 19], block: shed_lock, face: west }
+      # the yard master hung the key up somewhere
+      - { put: [0, 0, 0], block: key_cabinet, spots: [[11, 1, 40], [21, 1, 44], [17, 1, 36], [46, 1, 34], [-4, 1, 20]] }
 
   - name: behind_wreck
     label: Blocked Siding
@@ -611,7 +622,7 @@ sites:
     tracks:
       - { from: -64, to: 96, at: 10, join: west, gap: [14, 28] }
     stock:
-      - { x: 60, at: 10 }
+      - { x: 60, at: 10, kinds: [generator_car, greenhouse_car] }
     draw:
       - { ground: [-20, 5, 96, 20], block: gravel }
       - { room: [30, 1, 24, 44, 5, 36], block: corrugated_metal }
@@ -631,7 +642,7 @@ sites:
     tracks:
       - { from: -128, to: 124, at: 24, join: west, gap: [44, 59] }
     stock:
-      - { x: 96, at: 24 }
+      - { x: 96, at: 24, kinds: [living_car, greenhouse_car, tank_car] }
     draw:
       - { fill: [42, -3, 12, 62, 0, 60], block: air }
       - { fill: [45, -8, 12, 59, -4, 60], block: air }
@@ -652,8 +663,9 @@ sites:
     area: [-90, -8, 130, 56]
     tracks:
       - { from: -128, to: 124, at: 24, join: west, gap: [40, 112] }
+    lock: { kinds: [pumps], door: [38, 1, 19, 117, 3, 29] }
     stock:
-      - { x: 90, at: 24 }
+      - { x: 90, at: 24, kinds: [generator_car, workshop_car, hopper_car] }
     draw:
       - { fill: [38, 1, 17, 118, 4, 18], block: stone_bricks }
       - { fill: [38, 1, 30, 118, 4, 31], block: stone_bricks }
@@ -666,6 +678,7 @@ sites:
     after:
       - { fill: [38, 1, 19, 39, 3, 29], block: stone_bricks }
       - { fill: [40, 1, 19, 117, 2, 29], block: water }
+      - { put: [70, 1, 36], block: pump_panel, face: south }
 
   - name: roundhouse
     label: Roundhouse
@@ -676,8 +689,9 @@ sites:
     area: [-90, -8, 140, 90]
     tracks:
       - { from: -128, to: 128, at: 40, join: west, gap: [66, 87] }
+    lock: { kinds: [turntable], door: [66, 0, 32, 87, 0, 48], power: 1 }
     stock:
-      - { x: 112, at: 40 }
+      - { x: 112, at: 40, kinds: [diesel_electric_locomotive, heavy_oil_locomotive, steam_locomotive] }
     draw:
       - { ground: [-20, 14, 136, 86], block: gravel }
       # the stalls
@@ -687,7 +701,7 @@ sites:
       - { fill: [92, 1, 52, 92, 7, 58], block: air }
       - { fill: [93, 2, 32, 133, 9, 32], block: bricks }
       - { fill: [93, 2, 48, 133, 9, 48], block: bricks }
-      - { put: [96, 2, 20], block: toolbox, face: south, loot: garage, step: [4, 0, 0], n: 8 }
+      - { put: [96, 2, 20], block: toolbox, face: south, loot: rail_parts, step: [4, 0, 0], n: 8 }
       - { put: [96, 2, 60], block: locker, face: north, loot: hardware, step: [4, 0, 0], n: 8 }
     after:
       # the turntable's pit, dug after the track's bed
@@ -695,6 +709,8 @@ sites:
       - { fill: [66, -2, 32, 87, -2, 48], block: concrete }
       # the bridge, turned across
       - { fill: [75, 0, 33, 78, 0, 47], block: steel_block }
+      - { put: [64, 1, 50], block: turntable_control, face: north }
+      - { put: [60, 1, 52], block: emergency_generator, face: north }
 
   - name: bunker
     label: Bunker
@@ -705,8 +721,9 @@ sites:
     area: [-90, -8, 180, 84]
     tracks:
       - { from: -128, to: 164, at: 32, join: west, gap: [73, 75] }
+    lock: { kinds: [keycard, code, levers, vent], door: [73, 1, 28, 75, 8, 36], guard: [66, 0, 20, 174, 14, 44], power: 2 }
     stock:
-      - { x: 140, at: 32 }
+      - { x: 140, at: 32, kinds: [armoured_car, gas_turbine_locomotive, armoured_locomotive] }
     draw:
       - { mound: [60, 12, 180, 66], height: 26, block: stone, top: grass }
       # the portal
@@ -729,7 +746,30 @@ sites:
       - { put: [40, 1, 42], block: floodlight, face: east }
     after:
       - { fill: [73, 0, 25, 75, 9, 39], block: reinforced_concrete }
-      - { fill: [73, 1, 28, 75, 8, 36], block: steel_block }
+      - { fill: [73, 1, 28, 75, 8, 36], block: blast_door }
+      # power: a generator behind the guard post, four breakers in it, and
+      # what order they go in
+      - { put: [42, 1, 46], block: emergency_generator, face: west }
+      - { put: [55, 1, 46], block: breaker_red, face: west }
+      - { put: [55, 1, 48], block: breaker_yellow, face: west }
+      - { put: [55, 1, 50], block: breaker_green, face: west }
+      - { put: [55, 1, 52], block: breaker_blue, face: west }
+      - { put: [0, 0, 0], block: wall_note, spots: [[47, 1, 46], [45, 1, 52], [49, 1, 45], [41, 1, 50]] }
+      # inside, for whoever got in another way
+      - { put: [76, 1, 38], block: door_crank, face: east }
+      # one of these keeps it shut
+      - { put: [72, 2, 27], block: card_reader, face: west, when: keycard }
+      - { put: [0, 0, 0], block: key_cabinet, when: keycard, spots: [[48, 1, 47], [33, 1, 30], [59, 1, 50], [36, 1, 22]] }
+      - { put: [67, 2, 26], block: code_dial, face: south, step: [1, 0, 0], n: 4, when: code }
+      # each note tells one figure: which, by its place (x modulo 4)
+      - { put: [0, 0, 0], block: code_note, when: code, spots: [[48, 1, 49], [32, 1, 21], [60, 1, 48]] }
+      - { put: [0, 0, 0], block: code_note, when: code, spots: [[45, 1, 46], [33, 1, 38], [57, 1, 42]] }
+      - { put: [0, 0, 0], block: code_note, when: code, spots: [[46, 1, 40], [54, 1, 46], [38, 1, 23]] }
+      - { put: [0, 0, 0], block: code_note, when: code, spots: [[35, 1, 44], [43, 1, 51], [51, 1, 46]] }
+      - { put: [67, 2, 26], block: blast_lever, face: south, when: levers }
+      - { put: [67, 2, 38], block: blast_lever, face: north, when: levers }
+      - { fill: [102, 1, 42, 102, 2, 66], block: air, when: vent }
+      - { fill: [102, 1, 44, 102, 2, 44], block: vent_cover, face: south, when: vent }
 
   - name: bandit_camp
     label: Camp
@@ -741,7 +781,7 @@ sites:
     tracks:
       - { from: -64, to: 96, at: 10, join: west, gap: [18, 22] }
     stock:
-      - { x: 62, at: 10 }
+      - { x: 62, at: 10, kinds: [armoured_car, tank_car, diesel_locomotive] }
     draw:
       - { ground: [10, 14, 100, 70], block: dirt, chance: 0.6 }
       - { fill: [14, 1, 70, 104, 3, 70], block: corrugated_metal }

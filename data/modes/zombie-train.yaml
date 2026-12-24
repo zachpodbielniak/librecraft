@@ -1,0 +1,33 @@
+# Zombie train (0.76; docs/gameplay/zombie-train.org).
+#
+# Zombie survival on rails.  Your base is a train on a line that never
+# ends: loot the stops along it for fuel, food and parts, dig, wire and
+# fight hidden cars and engines out of where they were left, and move on
+# before what follows you arrives.  A party shares one train, on a line of
+# its own.
+extends: zombie-survival
+label: Zombie train
+description: Live on a train on an endless line through the towns of the dead. Loot the stops, find hidden cars and engines, keep ahead of the horde.
+intro: "Zombie train: this train is your home. Fuel it, loot the stops, find more cars, and don't stay anywhere too long."
+guide: zombie-train
+
+world:
+  generator: mainline
+
+bases: train
+
+death:
+  # you wake in your bed aboard, wherever the train is by then
+  rule: body
+
+train:
+  # how hard the horde follows the train: off (only fuel and loot move you
+  # on), easy, normal or hard
+  pursuit: normal
+  # engines and cars are found along the line, never built
+  craft_stock: false
+  # a word of help after ten minutes at a closed stop
+  hints: true
+  # what a party starts with, front first, and how full its tank is
+  start: [gasoline_railcar, living_car]
+  start_fuel: 0.4

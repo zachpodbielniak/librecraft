@@ -366,6 +366,11 @@ struct _CraftClient
 	gboolean                rad_geiger;      /* a Geiger counter in hand */
 	guint8                  o2_room;         /* how full of air the room is, percent (0.73) */
 	gboolean                o2_leak;         /* and it is leaking out */
+	guint                   horde_pursuit;   /* what follows the train (HORDE, 0.76) */
+	guint                   horde_close;     /* 0 to 100 */
+	gboolean                horde_here;
+	guint                   horde_left;      /* seconds, 0: not getting closer */
+	gint64                  horde_at;        /* when that came; 0: nothing follows */
 	guint                   o2_left;         /* the suit's oxygen, seconds (OXYGEN, 0.52) */
 	gboolean                o2_air;          /* life support in reach */
 	gboolean                o2_suit;         /* a space suit worn */
@@ -987,6 +992,8 @@ gchar   *craft_client_trains_hud        (CraftClient *self);
 
 void     craft_client_radiation_frame   (CraftClient *self,
                                          gdouble      dt);
+void     craft_client_horde_hud         (CraftClient *self,
+                                         gint         scale);
 void     craft_client_oxygen_hud        (CraftClient *self,
                                          gint         scale);
 void     craft_client_grid_packet       (CraftClient *self,

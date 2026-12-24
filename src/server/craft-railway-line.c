@@ -391,7 +391,8 @@ anchors_new(
 		gdouble p[3];
 		gdouble yaw;
 
-		if (t->cars->len == 0)
+		/* (what stands hidden and untouched holds no line for itself: 0.76) */
+		if (t->cars->len == 0 || (t->site != 0 && !t->touched))
 			continue;
 		craft_train_car_pose(rail, t, 0, p, &yaw);
 		g_array_append_vals(out, p, 1);
@@ -462,6 +463,54 @@ forget_far(
 	}
 }
 
+/* every piece near (@x, @z) that is not laid and nothing blocks */
+static gboolean
+lay_near(
+	CraftServer  *self,
+	CraftRailway *rail,
+	gint          x,
+	gint          z
+){
+	g_autoptr(GArray) pieces = craft_world_generator_line_pieces(self->generator, x, z, LINE_REACH);
+	gboolean laid = FALSE;
+	guint k;
+
+	for (k = 0; k < pieces->len; k++)
+	{
+		const CraftLinePiece *p = &g_array_index(pieces, CraftLinePiece, k);
+
+		if (g_hash_table_contains(rail->line_laid, &p->key) || (p->blocked && !opened(rail, p->key) && !try_open(self, rail, p)))
+			continue;
+		laid |= lay_piece(rail, p);
+	}
+	return laid;
+}
+
+/**
+ * craft_rail_line_lay_near: (skip)
+ * @self: the server
+ * @rail: the railway (locked)
+ * @x: block X
+ * @z: block Z
+ *
+ * Lays the line around a place now, before anyone is there: for a train that
+ * is to stand on it (0.76).
+ */
+void
+craft_rail_line_lay_near(
+	CraftServer  *self,
+	CraftRailway *rail,
+	gint          x,
+	gint          z
+){
+	if (!craft_rail_line_active(self))
+		return;
+	if (rail->line_laid == NULL)
+		count_laid(rail);
+	if (lay_near(self, rail, x, z))
+		anchor_stations(rail);
+}
+
 /**
  * craft_rail_line_tick: (skip)
  * @self: the server
@@ -489,23 +538,13 @@ craft_rail_line_tick(
 	{
 		const gdouble *at = (const gdouble *)(gpointer)(anchors->data + i * sizeof(gdouble) * 3);
 		gint64 place = ((gint64)floor(at[0] / 64.0) << 32) ^ (gint64)(guint32)(gint)floor(at[2] / 64.0);
-		g_autoptr(GArray) pieces = NULL;
-		guint k;
 		gint o;
 
 		/* a party in one place asks once */
 		if (g_hash_table_contains(done, &place))
 			continue;
 		g_hash_table_add(done, key_dup(place));
-		pieces = craft_world_generator_line_pieces(self->generator, (gint)floor(at[0]), (gint)floor(at[2]), LINE_REACH);
-		for (k = 0; k < pieces->len; k++)
-		{
-			const CraftLinePiece *p = &g_array_index(pieces, CraftLinePiece, k);
-
-			if (g_hash_table_contains(rail->line_laid, &p->key) || (p->blocked && !opened(rail, p->key) && !try_open(self, rail, p)))
-				continue;
-			laid |= lay_piece(rail, p);
-		}
+		laid |= lay_near(self, rail, (gint)floor(at[0]), (gint)floor(at[2]));
 		for (o = -1; o <= 1; o++)
 		{
 			CraftLineStop st;

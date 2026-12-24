@@ -63,7 +63,7 @@ had(
 static void
 test_shipped(void)
 {
-	static const gchar *const guides[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival",
+	static const gchar *const guides[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival", "zombie-train",
 	                                       "haul-or-nothing" };
 	static const gchar *const mobs[] = { "zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", NULL };
 	static const gchar *const places[] = { "metro", "town", "village", "compound", NULL };
@@ -163,7 +163,7 @@ test_modes_have_guides(void)
 	g_autoptr(GError) error = NULL;
 	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "modes", NULL);
 	g_autofree gchar *gdir = g_build_filename(craft_get_data_dir(), "guides", NULL);
-	static const gchar *const modes[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival",
+	static const gchar *const modes[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival", "zombie-train",
 	                                      "haul-or-nothing" };
 	guint i;
 

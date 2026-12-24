@@ -275,6 +275,24 @@ materials:
   lead_block: { hardness: 3, tool: pickaxe, resistance: 8 }
   radiation_sign: { hardness: 0.5, tool: pickaxe, resistance: 1 }
   reinforced_concrete: { hardness: 6, tool: pickaxe, tier: 2, resistance: 60 }
+  # the devices of hidden stops (0.76): nothing one needs there can be broken
+  blast_door: { hardness: -1, resistance: 10000 }
+  breaker_red: { hardness: -1, resistance: 10000 }
+  breaker_yellow: { hardness: -1, resistance: 10000 }
+  breaker_green: { hardness: -1, resistance: 10000 }
+  breaker_blue: { hardness: -1, resistance: 10000 }
+  card_reader: { hardness: -1, resistance: 10000 }
+  code_dial: { hardness: -1, resistance: 10000 }
+  blast_lever: { hardness: -1, resistance: 10000 }
+  vent_cover: { hardness: -1, resistance: 10000 }
+  door_crank: { hardness: -1, resistance: 10000 }
+  key_cabinet: { hardness: -1, resistance: 10000 }
+  shed_lock: { hardness: -1, resistance: 10000 }
+  pump_panel: { hardness: -1, resistance: 10000 }
+  turntable_control: { hardness: -1, resistance: 10000 }
+  wall_note: { hardness: -1, resistance: 10000 }
+  code_note: { hardness: -1, resistance: 10000 }
+  emergency_generator: { hardness: -1, resistance: 10000 }
   # the economy (0.50)
   vending_machine: { hardness: 3, tool: pickaxe, resistance: 8 }
   bank_terminal: { hardness: 6, tool: pickaxe, tier: 2, resistance: 30 }

@@ -16,5 +16,7 @@ The reference pages say what everything does. These guides walk you through play
 - [[file:train.org][Living on a train]] (0.74): a living car behind a diesel, power for the whole train, a garden on rails, a cabin of your own on a deck car.
 - [[file:line.org][What's along the line]] (0.75): the endless railway, its stops with a picture of each, getting past a barricade or a broken bridge, opening a hidden siding.
 - [[file:haul-or-nothing.org][Your first raid in haul-or-nothing]] (0.59): the hideout, gearing up, a first run, getting your body back, the stations, a compound.
+- [[file:zombie-train.org][Your first week on the rails]] (0.76): waking aboard, fuel, the horde bar, the first hidden car, upgrades.
+- [[file:hidden-cars.org][Finding cars and engines]] (0.76): leads, reading a site, planning the way out; no spoilers.
 - [[file:zombie-survival.org][Your first night in zombie-survival]] (0.58): water, food and a weapon in the first hour, a barricaded building before dark, the first horde, infection, the survivors.
 - [[file:city.org][Finding things in a city]] (0.56): how towns are laid out, which buildings hold food, medicine, guns and tools, and the roads, farms and railways between them.

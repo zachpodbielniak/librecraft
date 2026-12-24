@@ -160,6 +160,7 @@ follow(
 	memcpy(c->past[c->past_at], st.pos, sizeof(gdouble) * 3);
 	c->past[c->past_at][3] = st.yaw;
 	c->seen = rail->room_pass;
+	c->party = t->party;
 	/* a train nobody owned that someone has now: its rooms are theirs too */
 	if (c->owner == NULL && t->owner != NULL)
 		c->owner = g_strdup(t->owner);

@@ -455,3 +455,18 @@ items:
   - { name: greenhouse_car, kind: material, stack: 1, color: "#7fb069", icon: 402 }
   - { name: generator_car, kind: material, stack: 1, color: "#c0392b", icon: 403 }
   - { name: deck_car, kind: material, stack: 1, color: "#7b5a3c", icon: 404 }
+  # opens an engine shed along the endless line (0.76, docs/gameplay/train-sites.org)
+  - { name: yard_key, kind: material, stack: 1, color: "#b7950b", icon: 417 }
+  # parts an engine or a car is fitted with, found along the line (0.76, docs/gameplay/zombie-train.org)
+  - { name: engine_piston, kind: material, stack: 16, color: "#95a5a6", icon: 405 }
+  - { name: engine_gears, kind: material, stack: 16, color: "#7f8c8d", icon: 406 }
+  - { name: turbocharger, kind: material, stack: 16, color: "#7f8c8d", icon: 407 }
+  - { name: lean_injector, kind: material, stack: 16, color: "#2ecc71", icon: 408 }
+  - { name: long_range_tank, kind: material, stack: 16, color: "#c0392b", icon: 409 }
+  - { name: engine_muffler, kind: material, stack: 16, color: "#bdc3c7", icon: 410 }
+  - { name: hull_plate, kind: material, stack: 16, color: "#566573", icon: 411 }
+  - { name: plough_blade, kind: material, stack: 16, color: "#95a5a6", icon: 412 }
+  - { name: window_shutter, kind: material, stack: 16, color: "#aab7b8", icon: 413 }
+  - { name: spike_rail, kind: material, stack: 16, color: "#cacfd2", icon: 414 }
+  - { name: hand_trolley, kind: material, stack: 1, color: "#7b5a3c", icon: 415 }
+  - { name: armoured_locomotive, kind: material, stack: 1, color: "#4b5320", icon: 416 }

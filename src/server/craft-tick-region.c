@@ -1029,6 +1029,12 @@ craft_region_explode(
 		{
 			CraftBlockEdit *e = &g_array_index(edits, CraftBlockEdit, i);
 
+			/* (0.76) a bunker's walls stand: the block is put back */
+			if (craft_train_sites_guards(self, e->x, e->y, e->z))
+			{
+				lrg_voxel_world_set_voxel(region->world, e->x, e->y, e->z, e->old_id);
+				continue;
+			}
 			if (e->old_id == tnt && tnt != LRG_VOXEL_AIR)
 			{
 				g_autoptr(CraftEntity) lit = craft_primed_tnt_new(10 + g_random_int_range(0, 20));
@@ -1068,6 +1074,8 @@ craft_region_explode(
 			craft_region_block_changed(self, region, e->x, e->y, e->z, e->old_id, e->new_id);
 		}
 	}
+
+	craft_train_sites_exploded(self, region, pos, power);
 
 	/* hurt and throw what is near: damage falls off with distance */
 	ctx.server = self;
@@ -1241,6 +1249,23 @@ craft_entity_tick_find_player(
 		out_pos[2] = best->pos[2];
 	}
 	return TRUE;
+}
+
+/**
+ * craft_entity_tick_walled:
+ * @ctx: the region's tick context
+ * @from: (array fixed-size=3): a mob's position
+ * @to: (array fixed-size=3): who it would hit
+ *
+ * Returns: whether the wall of a train's car is between them (0.76)
+ */
+gboolean
+craft_entity_tick_walled(
+	CraftEntityTick *ctx,
+	const gdouble   *from,
+	const gdouble   *to
+){
+	return craft_train_horde_shields(ctx->server, from, to);
 }
 
 /**

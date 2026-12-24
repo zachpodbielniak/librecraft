@@ -1,0 +1,123 @@
+#+title: Hidden cars and engines
+#+description: Where rolling stock is hidden on the endless line (0.76): how to hear of it, every kind of site and lock with its solution (spoilers), mending and coupling what you find, and how it works
+#+categories: librecraft docs gameplay trains
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T19:30:00-0500
+#+updated: 2026-12-23T19:30:00-0500
+#+version: 0.76.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Hidden cars and engines
+
+In a [[file:zombie-train.org][zombie train]] world engines and cars are not built.  They stand where they were left, at stops along [[file:../world/mainline.org][the endless line]], each on a side track that joins the main one once it is clear.  The walkthrough without spoilers is [[file:guides/hidden-cars.org][Finding cars and engines]].
+
+[[file:../images/m69-door-shut.png]]
+
+* Hearing of one
+:PROPERTIES:
+:CUSTOM_ID: leads
+:END:
+- Use a *station's board*: a clerk's note names the next hidden car east along the line, how far it is and what keeps it in.
+- Use a *radio* at a radio mast: it knows the next two.
+
+What your party has heard of is in its list of jobs, with its place on the map, until the car is out (at most eight at a time).  The first stop east of the start always has an easy one.
+
+* Getting it home
+:PROPERTIES:
+:CUSTOM_ID: home
+:END:
+1. Clear the track.  =/track blocked= says what is still in the way.
+2. Mend the car: use it with a wrench in hand and the parts on you, one fault at a time.
+
+   | Fault | Takes |
+   |-------+-------|
+   | wheels | 2 steel ingots |
+   | brakes | duct tape |
+   | coupling | 2 iron ingots |
+   | motor (engines) | 2 spark plugs and a car battery |
+
+3. Throw the points, back your train in, and [[file:trains.org][couple]].  It is yours from then on.
+
+* Every kind (spoilers)
+:PROPERTIES:
+:CUSTOM_ID: spoilers
+:END:
+Everything a lock needs is at the stop itself.  Notes and keys are in one of a few places, chosen by the world's seed.  A key or card can be taken again by whoever has none, so it can't be lost for good.
+
+** Cleared by hand
+| Site | In the way | Holds |
+|------+------------+-------|
+| Old siding | trees and growth across the track | a deck car or workshop car |
+| Lost tunnel | rubble in the mouth; there is TNT by the toolboxes | a workshop, greenhouse or box car |
+| Behind a wreck | a wrecked car to take apart | a livable or freight car |
+| Across a bridge | a missing span: put its bed back | a car |
+| Camp | a gate of tin and sandbags | an armoured car, tank car or diesel |
+
+[[file:../images/m69-wreck.png]]
+
+** The engine shed
+[[file:../images/m69-shed.png]]
+
+The key hangs in a cabinet, in the yard master's office or the yard.  Use the padlock with the key on you.  Or break the tin door, which is loud.  Inside: a diesel or steam locomotive.
+
+** The flooded cutting
+[[file:../images/m69-pumps.png]]
+
+Use the pump panel holding a canister of fuel or anything that burns.  The water falls a layer at a time.  Inside: a generator, workshop or hopper car.
+
+** The roundhouse
+[[file:../images/m69-roundhouse.png]]
+
+Fuel the generator, then use the turntable's desk until the bridge lines up and its bolts drop in.  Inside: a diesel-electric, heavy oil or steam locomotive.
+
+** The bunker
+[[file:../images/m69-post.png]]
+
+A steel door in a hillside that can't be dug round.  First power, except by the vent:
+
+1. Put a canister, or anything that burns, in the *generator* behind the guard post.
+2. Put the four *breakers* in, in the order the note gives.  A wrong one trips them all.
+
+Then one of four locks:
+
+| Lock | Solution |
+|------+----------|
+| card reader | the card is in a key cabinet by the post |
+| four dials | four torn notes each give one figure |
+| two levers | both down within six seconds; alone, tie one down with sandbags, cobblestone, gravel or an iron block |
+| a vent | take the grille off on the far side of the hill, go in, turn the crank by the door |
+
+Three explosions at the door bring it down too.  Whichever way, an alarm starts and the horde comes a good deal closer.  Have the train ready.
+
+[[file:../images/m69-door-open.png]]
+
+[[file:../images/m69-door-behind.png]]
+
+Inside: an armoured car, a gas turbine locomotive or the armoured locomotive, with military lockers and parts.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- *What and where* is the generator's (=stock:=, =lock:= of a site in =data/worldgen/mainline.yaml=), pure from the seed.
+- *Rolling stock* is set down once, when somebody comes within reach and its track is laid (=found:= in =railways.yaml=).  Left untouched by everyone, it is put away again.
+- *Locks*: =craft-train-sites.c= keeps each stop's state (=sites:=): generator, breakers, dials, blasts, how much of the door is gone.
+- *Guard*: the blocks round a blast door can't be dug or blown up until it is open.
+- *Leads*: =craft-train-leads.c=, saved with the party's train.
+
+| Key of a site | Means |
+|---------------+-------|
+| =stock: kinds= | what may stand there, one chosen by the seed |
+| =lock: kinds= | =key=, =pumps=, =turntable=, =keycard=, =code=, =levers=, =vent= |
+| =lock: door= | the box that goes when it is solved |
+| =lock: guard= | the box nobody can dig till then |
+| =lock: power= | 1: the generator first; 2: the breakers too |
+| =when= (a drawing step) | drawn only with that lock |
+| =spots= (a =put=) | one of these places, by the seed |
+
+* Not there yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- A wreck is taken apart by hand: it can't be pulled away with the engine.
+- Blowing a blast door open does not damage what is behind it.
+- Bandits won't sell what they hold.

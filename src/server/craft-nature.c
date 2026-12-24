@@ -72,7 +72,7 @@ static const gchar *const loot_names[] = {
 	/* cities (0.56) */
 	"house", "kitchen", "bedroom", "grocery", "convenience", "pharmacy", "gun_shop", "hardware",
 	"police", "hospital", "office", "warehouse", "gas_station", "garage", "wreck", "dumpster",
-	"military", "restaurant", "farm"
+	"military", "restaurant", "farm", "rail_parts"
 };
 
 

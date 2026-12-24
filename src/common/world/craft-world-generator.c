@@ -1185,6 +1185,85 @@ craft_world_generator_line_stop(
 }
 
 /**
+ * craft_world_generator_line_lock:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ * @out: (out caller-allocates): what keeps the stock in at the stop nearest there
+ *
+ * Any thread.
+ *
+ * Returns: %FALSE when nothing does
+ */
+gboolean
+craft_world_generator_line_lock(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	CraftLineLock       *out
+){
+	gint C;
+	gint rows;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self) && out != NULL, FALSE);
+	memset(out, 0, sizeof *out);
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	C = self->overworld->city->cell;
+	rows = craft_overworld_line_rows(self->overworld->city);
+	return craft_overworld_line_lock(self->overworld, city_round_div(x, C), city_round_div(z, C * rows) * rows, out);
+}
+
+/**
+ * craft_world_generator_line_stock:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ * @offset: which stop, as for craft_world_generator_line_stop()
+ * @n: which of its rolling stock, from 0
+ * @out: (out caller-allocates): the engine or car hidden there
+ *
+ * Returns: %FALSE when the stop hides no more
+ */
+gboolean
+craft_world_generator_line_stock(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 offset,
+	guint                n,
+	CraftLineStock      *out
+){
+	gint C;
+	gint rows;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self) && out != NULL, FALSE);
+	memset(out, 0, sizeof *out);
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	C = self->overworld->city->cell;
+	rows = craft_overworld_line_rows(self->overworld->city);
+	return craft_overworld_line_stock(self->overworld, city_round_div(x, C) + offset, city_round_div(z, C * rows) * rows, n, out);
+}
+
+/**
+ * craft_world_generator_line_spacing:
+ * @self: a generator
+ *
+ * Returns: blocks along Z between one row of the endless line and the next;
+ *   0 when there is none
+ */
+gint
+craft_world_generator_line_spacing(
+	CraftWorldGenerator *self
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
+	if (!craft_world_generator_has_mainline(self))
+		return 0;
+	return self->overworld->city->cell * craft_overworld_line_rows(self->overworld->city);
+}
+
+/**
  * craft_world_generator_line_distance:
  * @self: a generator
  * @x: block X

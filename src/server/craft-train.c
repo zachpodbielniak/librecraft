@@ -109,6 +109,19 @@ stock_of(
 	return craft_rolling_stock_table_get(rail->stock, car->kind);
 }
 
+/* @rs as this very car is: with what it is fitted with (0.76) */
+static const CraftRollingStock *
+fitted(
+	const CraftRollingStock *rs,
+	const TrainCar          *car,
+	CraftRollingStock       *out
+){
+	if (rs == NULL || car->fit == 0)
+		return rs;
+	craft_train_fitted(rs, car, out);
+	return out;
+}
+
 static gdouble
 seg_len(
 	CraftRailway *rail,
@@ -535,6 +548,19 @@ gap_between(
 
 /* Fix: CWE-862 -- trains of two owners stay apart: coupled, one of them had
  * both, and could take the other's cars off with all that was built in them */
+/* whether some car of it is still as it was found (0.76) */
+static gboolean
+is_broken(
+	Train *t
+){
+	guint i;
+
+	for (i = 0; i < t->cars->len; i++)
+		if (g_array_index(t->cars, TrainCar, i).broken != 0)
+			return TRUE;
+	return FALSE;
+}
+
 static gboolean
 same_owner(
 	Train *a,
@@ -567,7 +593,7 @@ couple(
 	Train *front;
 	Train *back;
 
-	if (a->cars->len + b->cars->len > RAIL_MAX_CARS || a->derailed || b->derailed || !same_owner(a, b))
+	if (a->cars->len + b->cars->len > RAIL_MAX_CARS || a->derailed || b->derailed || is_broken(a) || is_broken(b) || !same_owner(a, b))
 		return FALSE;
 	/* a train nobody owned is whoever's it is coupled to */
 	if (a->owner == NULL)
@@ -1350,6 +1376,9 @@ supply(
 	const CraftRollingStock *rs = stock_of(rail, car);
 
 	(void)self;
+	/* the horde got to it (0.76) */
+	if (car->hurt >= 100.0)
+		return 0.0;
 	switch (rs->traction)
 	{
 	case CRAFT_TRACTION_STEAM:
@@ -1358,6 +1387,9 @@ supply(
 		return (car->fuel > 0.0) ? 1.0 : 0.0;
 	case CRAFT_TRACTION_BATTERY:
 		return (car->fuel > 0.0) ? 1.0 : 0.0;
+	case CRAFT_TRACTION_HAND:
+		/* somebody at the pump */
+		return (car->riders[0] != 0) ? 1.0 : 0.0;
 	case CRAFT_TRACTION_ELECTRIC:
 		{
 			RailMast *m = craft_rail_mast_for(rail, pos);
@@ -1385,8 +1417,14 @@ burn(
 	gdouble        dt
 ){
 	TrainCar *car = &g_array_index(t->cars, TrainCar, index);
-	const CraftRollingStock *rs = stock_of(rail, car);
-	gdouble share = (rs->power > 0.0) ? used_kw / rs->power : 0.0;
+	const CraftRollingStock *base = stock_of(rail, car);
+	CraftRollingStock fit;
+	const CraftRollingStock *rs = fitted(base, car, &fit);
+	gdouble share;
+
+	if (rs == NULL)
+		return;
+	share = (rs->power > 0.0) ? used_kw / rs->power : 0.0;
 
 	switch (rs->traction)
 	{
@@ -1422,6 +1460,7 @@ burn(
 	case CRAFT_TRACTION_BATTERY:
 		car->fuel = MAX(0.0, car->fuel - used_kw * dt);
 		break;
+	case CRAFT_TRACTION_HAND:    /* it costs whoever pumps: ride_along() */
 	case CRAFT_TRACTION_ELECTRIC:
 	case CRAFT_TRACTION_NONE:
 	default:
@@ -1440,7 +1479,9 @@ train_mass(
 	for (i = 0; i < t->cars->len; i++)
 	{
 		TrainCar *car = &g_array_index(t->cars, TrainCar, i);
-		const CraftRollingStock *rs = stock_of(rail, car);
+		const CraftRollingStock *base = stock_of(rail, car);
+		CraftRollingStock fit;
+		const CraftRollingStock *rs = fitted(base, car, &fit);
 		guint k;
 
 		m += (rs != NULL) ? rs->mass : 20.0;
@@ -1540,7 +1581,7 @@ step_train(
 	gdouble power_seen = -1.0;
 	guint i;
 
-	if (t->derailed || t->cars->len == 0 || t->path->len == 0)
+	if (t->derailed || is_broken(t) || t->cars->len == 0 || t->path->len == 0)
 		return;
 
 	/* 0. standing still, the train may set off either way */
@@ -1558,7 +1599,9 @@ step_train(
 
 		for (i = 0; i < t->cars->len; i++)
 		{
-			const CraftRollingStock *rs = stock_of(rail, &g_array_index(t->cars, TrainCar, i));
+			TrainCar *car = &g_array_index(t->cars, TrainCar, i);
+			CraftRollingStock fit;
+			const CraftRollingStock *rs = fitted(stock_of(rail, car), car, &fit);
 
 			if (rs != NULL)
 				target = MIN(target, rs->max_speed);
@@ -1571,7 +1614,9 @@ step_train(
 	for (i = 0; i < t->cars->len; i++)
 	{
 		TrainCar *car = &g_array_index(t->cars, TrainCar, i);
-		const CraftRollingStock *rs = stock_of(rail, car);
+		const CraftRollingStock *base = stock_of(rail, car);
+		CraftRollingStock fit;
+		const CraftRollingStock *rs = fitted(base, car, &fit);
 		gdouble pos[3];
 		gdouble yaw;
 		gdouble share;
@@ -1966,7 +2011,7 @@ trains_near(
 	GHashTableIter iter;
 	gpointer v;
 
-	g_variant_builder_init(&b, G_VARIANT_TYPE("a(uqda(qdddd))"));
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a(uqda(qudddd))"));
 	g_hash_table_iter_init(&iter, rail->trains);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
@@ -1976,7 +2021,7 @@ trains_near(
 		guint i;
 		guint16 flags = (guint16)((t->horn ? 1 : 0) | (t->derailed ? 2 : 0) | (t->speed > 0.05 ? 4 : 0) | 8);
 
-		g_variant_builder_init(&cars, G_VARIANT_TYPE("a(qdddd)"));
+		g_variant_builder_init(&cars, G_VARIANT_TYPE("a(qudddd)"));
 		for (i = 0; i < t->cars->len; i++)
 		{
 			TrainCar *car = &g_array_index(t->cars, TrainCar, i);
@@ -1986,14 +2031,15 @@ trains_near(
 			craft_train_car_pose(rail, t, i, pos, &yaw);
 			if (fabs(pos[0] - at[0]) < RAIL_SEND_RANGE && fabs(pos[2] - at[2]) < RAIL_SEND_RANGE)
 				near = TRUE;
-			g_variant_builder_add(&cars, "(qdddd)", (guint16)(car->kind | (car->flipped ? 0x8000u : 0u)), pos[0], pos[1], pos[2], yaw);
+			g_variant_builder_add(&cars, "(qudddd)", (guint16)(car->kind | (car->flipped ? 0x8000u : 0u)),
+			                      car->fit | ((guint32)car->hurt << 24), pos[0], pos[1], pos[2], yaw);
 		}
 		if (near)
-			g_variant_builder_add(&b, "(uqda(qdddd))", t->id, flags, t->speed * t->moving, &cars);
+			g_variant_builder_add(&b, "(uqda(qudddd))", t->id, flags, t->speed * t->moving, &cars);
 		else
 			g_variant_builder_clear(&cars);
 	}
-	return g_variant_ref_sink(g_variant_new("(a(uqda(qdddd)))", &b));
+	return g_variant_ref_sink(g_variant_new("(a(uqda(qudddd)))", &b));
 }
 
 /* what a rider's dashboard shows */
@@ -2010,7 +2056,9 @@ send_state(
 	for (i = 0; i < t->cars->len; i++)
 	{
 		TrainCar *car = &g_array_index(t->cars, TrainCar, i);
-		const CraftRollingStock *rs = stock_of(rail, car);
+		const CraftRollingStock *base = stock_of(rail, car);
+		CraftRollingStock fit;
+		const CraftRollingStock *rs = fitted(base, car, &fit);
 
 		if (rs == NULL || rs->traction == CRAFT_TRACTION_NONE)
 			continue;
@@ -2132,6 +2180,10 @@ craft_railway_session_tick(
 		const CraftRollingStock *rs = stock_of(rail, &g_array_index(t->cars, TrainCar, car));
 		gboolean driving = (seat == 0 && rs != NULL && rs->traction != CRAFT_TRACTION_NONE);
 
+		/* pumping a trolley is work: hungry three times as fast (0.76) */
+		if (driving && rs->traction == CRAFT_TRACTION_HAND && t->throttle > 0.0)
+			s->food_ticks += 2;
+
 		if (s->train != t->id || s->train_car != car || s->train_seat != seat || s->train_driving != driving)
 		{
 			s->train = t->id;
@@ -2218,12 +2270,14 @@ refuel(
 	const CraftItemDef      *def
 ){
 	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+	CraftRollingStock fit;
 	gdouble value;
 	CraftItemStack left;
 	const gchar *empty = NULL;
 
 	if (def == NULL)
 		return FALSE;
+	rs = fitted(rs, car, &fit);
 	left = *held;
 	/* water for a steam engine, a bucket at a time */
 	if (rs->traction == CRAFT_TRACTION_STEAM && g_strcmp0(def->name, "water_bucket") == 0)
@@ -2293,7 +2347,8 @@ owns(
 	/* Fix: CWE-862 missing authorization — a train with no recorded owner (a damaged or hand-edited
 	 * save) belonged to everyone: anyone could drive, uncouple or pick it up.  Now only operators
 	 * may, as /train does (may_run in craft-railway.c) */
-	return s->op || (t->owner != NULL && g_ascii_strcasecmp(t->owner, s->name) == 0);
+	return s->op || (t->owner != NULL && g_ascii_strcasecmp(t->owner, s->name) == 0) ||
+	       (t->party != 0 && t->party == s->party_id);
 }
 
 /* uncouples behind car @index: the cars behind make a train of their own */
@@ -2377,6 +2432,7 @@ pick_up(
 	/* 0.74: a car one lives in: empty, and with all it was made with */
 	if (rs->room && !craft_car_room_take(self, region, s, car->room))
 		return;
+	craft_train_fit_strip(self, region, s, car);
 	if (t->cars->len == 1)
 	{
 		g_hash_table_remove(rail->trains, GUINT_TO_POINTER(t->id));
@@ -2449,9 +2505,16 @@ use_car(
 		g_rec_mutex_unlock(&rail->lock);
 		return;
 	}
-	if (how == 2)
+	/* as it was found: it is mended first, by anyone (0.76) */
+	if (car->broken != 0)
+		craft_train_repair(self, region, s, t, car, rs, def != NULL && g_strcmp0(def->name, "wrench") == 0);
+	else if (how == 0 && car->hurt > 0.0 && !t->derailed && owns(s, t) && def != NULL && g_strcmp0(def->name, "wrench") == 0)
+		craft_train_horde_mend(self, region, s, car, rs);
+	else if (how == 2)
 	{
-		if (!owns(s, t) || !craft_claims_check(self, s, (gint)floor(pos[0]), (gint)floor(pos[1]), (gint)floor(pos[2]), CRAFT_CLAIM_ACTION_BUILD))
+		/* (its owner's party may drive and uncouple, not pocket it) */
+		if ((!s->op && (t->owner == NULL || g_ascii_strcasecmp(t->owner, s->name) != 0)) ||
+		    !craft_claims_check(self, s, (gint)floor(pos[0]), (gint)floor(pos[1]), (gint)floor(pos[2]), CRAFT_CLAIM_ACTION_BUILD))
 			craft_rail_tell(s, "That is not your train.");
 		else
 			pick_up(self, region, rail, s, t, index);
@@ -2481,6 +2544,8 @@ use_car(
 		else
 			craft_rail_tell(s, "It is off the rails: its owner puts it back with a wrench.");
 	}
+	else if (owns(s, t) && craft_train_fit_part(self, region, s, t, index, def))
+		;
 	else if (rs->traction != CRAFT_TRACTION_NONE && refuel(self, region, s, car, rs, def))
 		;
 	else if (rs->room && !craft_car_room_seats(region, s, car->room))
@@ -2512,6 +2577,15 @@ use_car(
 		g_autofree gchar *load = load_of(self, car, rs);
 
 		craft_rail_tell(s, "%s", load);
+		/* what it is fitted with, and what the horde did to it (0.76) */
+		{
+			g_autofree gchar *fitted_with = craft_train_fit_describe(car);
+
+			if (fitted_with != NULL)
+				craft_rail_tell(s, "Fitted: %s.", fitted_with);
+			if (car->hurt > 0.0)
+				craft_rail_tell(s, "%.0f%% damaged.", car->hurt);
+		}
 	}
 	g_rec_mutex_unlock(&rail->lock);
 }
@@ -2611,6 +2685,9 @@ craft_train_save(
 
 	g_string_append_printf(out, "  - id: %u\n    owner: ", t->id);
 	craft_railway_quoted(out, t->owner != NULL ? t->owner : "");
+	/* 0.76 (world format 41): the hidden stop it still stands at */
+	if (t->site != 0)
+		g_string_append_printf(out, "\n    site: %" G_GINT64_FORMAT "\n    touched: %s", t->site, t->touched ? "true" : "false");
 	g_string_append_printf(out, "\n    front: %.6f\n    speed: %.4f\n    moving: %d\n    reverser: %d\n    throttle: %.3f\n"
 	                       "    brake: %.3f\n    automatic: %s\n    derailed: %s\n    stop: %u\n    path:\n",
 	                       t->front_u, t->speed, t->moving, t->reverser, t->throttle, t->brake, t->automatic ? "true" : "false",
@@ -2655,6 +2732,13 @@ craft_train_save(
 		/* 0.74 (world format 39): its room in vehicles.yaml */
 		if (car->room != 0)
 			g_string_append_printf(out, "        room: %" G_GUINT64_FORMAT "\n", car->room);
+		/* 0.76 (world format 41) */
+		if (car->broken != 0)
+			g_string_append_printf(out, "        broken: %u\n", car->broken);
+		if (car->fit != 0)
+			g_string_append_printf(out, "        fit: %u\n", car->fit);
+		if (car->hurt > 0.0)
+			g_string_append_printf(out, "        hurt: %.1f\n", car->hurt);
 		g_string_append(out, "        cargo:\n");
 		for (k = 0; car->cargo != NULL && k < craft_inventory_get_size(car->cargo); k++)
 		{
@@ -2755,6 +2839,13 @@ craft_train_load(
 	t->automatic = yes(m, "automatic");
 	t->derailed = yes(m, "derailed");
 	t->stop = (guint)num(m, "stop", 0.0, 0.0, RAIL_MAX_STOPS);
+	{
+		const gchar *site = yaml_mapping_get_string_member(m, "site");
+
+		if (t->owner != NULL || site == NULL || !g_ascii_string_to_signed(site, 10, G_MININT64, G_MAXINT64, &t->site, NULL))
+			t->site = 0;
+		t->touched = yes(m, "touched");
+	}
 
 	/* the path: every piece must exist and follow the last */
 	seq = yaml_mapping_get_sequence_member(m, "path");
@@ -2788,13 +2879,22 @@ craft_train_load(
 		memset(&car, 0, sizeof(car));
 		car.kind = (guint16)kind;
 		car.flipped = yes(c, "flipped");
-		car.fuel = num(c, "fuel", 0.0, 0.0, MAX(rs->tank, rs->firebox));
-		car.water = num(c, "water", 0.0, 0.0, rs->tank);
+		car.fit = (guint32)num(c, "fit", 0.0, 0.0, (gdouble)((1u << (CRAFT_TRAIN_FITS * 2)) - 1u));
+		car.hurt = num(c, "hurt", 0.0, 0.0, 100.0);
+		{
+			/* (a bigger tank holds more) */
+			CraftRollingStock fit;
+			const CraftRollingStock *own = fitted(rs, &car, &fit);
+
+			car.fuel = num(c, "fuel", 0.0, 0.0, MAX(own->tank, own->firebox));
+			car.water = num(c, "water", 0.0, 0.0, own->tank);
+		}
 		car.fluid_mb = num(c, "fluid-mb", 0.0, 0.0, rs->fluid_tank);
 		car.fuel_name = plain_name(yaml_mapping_get_string_member(c, "fuel-name"));
 		car.fluid = plain_name(yaml_mapping_get_string_member(c, "fluid"));
 		if (car.fluid == NULL)
 			car.fluid_mb = 0.0;
+		car.broken = (guint)num(c, "broken", 0.0, 0.0, RAIL_BROKEN_ALL);
 		if (rs->room)
 		{
 			g_autofree gchar *room = plain_name(yaml_mapping_get_string_member(c, "room"));

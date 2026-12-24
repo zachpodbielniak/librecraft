@@ -92,6 +92,7 @@ struct _CraftClientMenu
 
 	/* a new world */
 	guint            world_mode_idx;
+	gint             pursuit_idx;  /* -1: the mode's (0.76) */
 	GPtrArray       *world_modes;  /* (element-type CraftWorldModeSettings) the modes to pick from (0.54) */
 	guint            gen_idx;
 	guint            mode_idx;
@@ -364,7 +365,17 @@ enter_screen(
 		m->gen_idx = 0;
 		m->mode_idx = 0;
 		m->world_mode_idx = 0;
+		m->pursuit_idx = -1;
 		load_world_modes(self);
+		/* starts on the mode the configuration names */
+		{
+			g_autofree gchar *mode = craft_config_get_string(self->config, "server.world.mode");
+			guint i;
+
+			for (i = 0; m->world_modes != NULL && i < m->world_modes->len; i++)
+				if (g_strcmp0(((CraftWorldModeSettings *)g_ptr_array_index(m->world_modes, i))->name, mode) == 0)
+					m->world_mode_idx = i;
+		}
 		m->diff_idx = CRAFT_DIFFICULTY_NORMAL;
 		m->hardcore = FALSE;
 		m->focus = FIELD_WORLD_NAME;
@@ -1345,6 +1356,8 @@ create_world(
 
 		g_free(level->mode);
 		level->mode = g_strdup(ws->name);
+		if (ws->bases == CRAFT_BASE_RULE_TRAIN)
+			level->pursuit = m->pursuit_idx;
 	}
 	level->game_mode = (CraftGameMode)m->mode_idx;
 	level->difficulty = (CraftDifficulty)m->diff_idx;
@@ -1388,6 +1401,25 @@ screen_new_world(
 			m->world_mode_idx = (m->world_mode_idx + 1) % m->world_modes->len;
 		help_line(m, ws->description, self->width / 2, y + 22 * u);
 		y += 34 * u;
+		/* (0.76) how hard the horde follows the train */
+		if (ws->bases == CRAFT_BASE_RULE_TRAIN)
+		{
+			static const gchar *const names[] = { "Off", "Easy", "Normal", "Hard" };
+			static const gchar *const help[] = {
+				"No horde: only fuel, food and loot move you on",
+				"The horde takes a quarter of an hour to catch a standing train",
+				"The horde takes ten minutes to catch a standing train; driving shakes it off",
+				"The horde takes six minutes to catch a standing train, and there are more of them"
+			};
+			gint now = (m->pursuit_idx >= 0) ? m->pursuit_idx : (gint)ws->pursuit;
+
+			g_free(label);
+			label = g_strdup_printf("The Horde Follows: %s", names[CLAMP(now, 0, 3)]);
+			if (button(self, row_rect(self, y, w, 1, 0), label, TRUE))
+				m->pursuit_idx = (now + 1) % 4;
+			help_line(m, help[CLAMP(now, 0, 3)], self->width / 2, y + 22 * u);
+			y += 34 * u;
+		}
 		g_clear_pointer(&label, g_free);
 	}
 	y = form_field(self, y, "Seed for the world generator", FIELD_SEED, "Leave blank for a random seed");

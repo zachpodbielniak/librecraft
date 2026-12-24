@@ -58,6 +58,46 @@ typedef struct
 	gint         board[3];
 } CraftLineStop;
 
+/**
+ * CraftLineStock:
+ * @kind: (transfer none): the rolling stock's name
+ * @x: block X of its middle
+ * @y: block Y of the rails
+ * @z: block Z of its track
+ *
+ * An engine or a car hidden at a stop of the endless line (0.76).
+ */
+typedef struct
+{
+	const gchar *kind;
+	gint         x;
+	gint         y;
+	gint         z;
+} CraftLineStock;
+
+/**
+ * CraftLineLock:
+ * @kind: (transfer none): what has to be solved (`key`, `code`, ...)
+ * @origin: the block the site's own numbers count from
+ * @door: the corners of what goes once it is solved
+ * @guard: the corners of what cannot be dug until then
+ * @guarded: whether there is a @guard
+ * @power: 1 when a generator comes first, 2 when breakers do as well
+ * @secret: the seed's number for codes and orders
+ *
+ * What keeps the rolling stock in at a hidden stop (0.76).
+ */
+typedef struct
+{
+	const gchar *kind;
+	gint         origin[3];
+	gint         door[6];
+	gint         guard[6];
+	gboolean     guarded;
+	guint        power;
+	guint32      secret;
+} CraftLineLock;
+
 gboolean
 craft_world_generator_has_mainline(
 	CraftWorldGenerator *self
@@ -78,6 +118,29 @@ craft_world_generator_line_stop(
 	gint                 z,
 	gint                 offset,
 	CraftLineStop       *out
+);
+
+gboolean
+craft_world_generator_line_lock(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	CraftLineLock       *out
+);
+
+gboolean
+craft_world_generator_line_stock(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 offset,
+	guint                n,
+	CraftLineStock      *out
+);
+
+gint
+craft_world_generator_line_spacing(
+	CraftWorldGenerator *self
 );
 
 gdouble

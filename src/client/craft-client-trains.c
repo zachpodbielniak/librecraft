@@ -21,6 +21,8 @@
 
 #include "craft-client-private.h"
 
+#include <rlgl.h>
+
 #include <math.h>
 #include <string.h>
 
@@ -49,6 +51,8 @@ typedef struct
 typedef struct
 {
 	guint16  kind;
+	guint32  fit;       /* what it is fitted with (0.76) */
+	guint    hurt;      /* 0 to 100 */
 	gboolean flipped;
 	gdouble  pos[3];
 	gdouble  prev[3];
@@ -454,10 +458,11 @@ trains_packet(
 	guint count = 0;
 
 	g_variant_iter_init(&iter, list);
-	while (g_variant_iter_next(&iter, "(uqda(qdddd))", &id, &flags, &speed, &cars))
+	while (g_variant_iter_next(&iter, "(uqda(qudddd))", &id, &flags, &speed, &cars))
 	{
 		ClientTrain *t;
 		guint16 kind;
+		guint32 fit;
 		gdouble x;
 		gdouble y;
 		gdouble z;
@@ -483,7 +488,7 @@ trains_packet(
 		fresh = (g_variant_iter_n_children(cars) != t->cars->len);
 		if (fresh)
 			g_array_set_size(t->cars, g_variant_iter_n_children(cars));
-		while (i < t->cars->len && g_variant_iter_next(cars, "(qdddd)", &kind, &x, &y, &z, &yaw))
+		while (i < t->cars->len && g_variant_iter_next(cars, "(qudddd)", &kind, &fit, &x, &y, &z, &yaw))
 		{
 			Car *c = &g_array_index(t->cars, Car, i++);
 
@@ -501,6 +506,8 @@ trains_packet(
 				c->prev_yaw = c->yaw;
 			}
 			c->kind = kind & 0x7fffu;
+			c->fit = fit & 0xffffffu;
+			c->hurt = MIN(fit >> 24, 100u);
 			c->flipped = (kind & 0x8000u) != 0;
 			c->pos[0] = x;
 			c->pos[1] = y;
@@ -853,6 +860,95 @@ craft_client_trains_draw_track(
 	}
 }
 
+/*
+ * draw_fittings:
+ *
+ * What an engine or a car is fitted with (0.76), drawn on it plainly in
+ * steel: a plough before it, plates along it, a tank and a silencer on its
+ * roof, spikes round it.  Each grows with its level.
+ */
+static void
+draw_fittings(
+	CraftClient             *self,
+	const CraftRollingStock *rs,
+	const Car               *c,
+	const gdouble           *pos,
+	gdouble                  yaw
+){
+	gfloat l = craft_client_light_at(self, pos[0], pos[1] + 1.5, pos[2], self->model_shader == NULL);
+	gfloat hl = (gfloat)rs->length * 0.5f;
+	gfloat hw = (gfloat)rs->width * 0.5f;
+	gfloat h = (gfloat)rs->height;
+	Color steel = craft_client_shade((Color){ 96, 104, 112, 255 }, l);
+	Color dark = craft_client_shade((Color){ 58, 64, 70, 255 }, l);
+	Color red = craft_client_shade((Color){ 150, 44, 36, 255 }, l);
+	guint n[CRAFT_TRAIN_FITS];
+	/* a kind's height is its tallest dome: its roof is lower, and how much differs.
+	 * What stands on it reaches down into it */
+	gfloat roof = h * 0.84f;
+	guint i;
+	gint side;
+
+	for (i = 0; i < CRAFT_TRAIN_FITS; i++)
+		n[i] = (c->fit >> (i * 2)) & 3u;
+	rlPushMatrix();
+	rlTranslatef((gfloat)(pos[0] - self->origin[0]), (gfloat)(pos[1] + RAIL_LIFT - self->origin[1]), (gfloat)(pos[2] - self->origin[2]));
+	/* the car's own frame: its front towards -z */
+	rlRotatef((gfloat)yaw, 0.0f, 1.0f, 0.0f);
+	/* a plough: slabs narrowing to its point, in front of whichever end leads */
+	for (i = 0; n[CRAFT_TRAIN_FIT_PLOUGH] > 0 && i < 4; i++)
+	{
+		gfloat deep = 0.35f + 0.1f * (gfloat)n[CRAFT_TRAIN_FIT_PLOUGH];
+		gfloat high = 0.7f + 0.35f * (gfloat)n[CRAFT_TRAIN_FIT_PLOUGH];
+
+		DrawCube((Vector3){ 0.0f, 0.1f + high * 0.5f * (1.0f - 0.18f * (gfloat)i), -hl - deep * ((gfloat)i + 0.5f) },
+		         hw * 2.0f * (1.0f - 0.24f * (gfloat)i), high * (1.0f - 0.18f * (gfloat)i), deep, (i & 1) ? dark : steel);
+	}
+	for (side = -1; side <= 1; side += 2)
+	{
+		/* plates, one row for each level */
+		for (i = 0; i < n[CRAFT_TRAIN_FIT_ARMOUR]; i++)
+		{
+			gint k;
+
+			for (k = -2; k <= 2; k++)
+				DrawCube((Vector3){ (gfloat)side * (hw + 0.05f), (rs->room ? 1.4f : 0.75f) + 0.95f * (gfloat)i, (gfloat)k * hl * 0.38f },
+				         0.1f, 0.85f, hl * 0.34f, ((k + (gint)i) & 1) ? dark : steel);
+		}
+		/* shutters over the windows */
+		if (n[CRAFT_TRAIN_FIT_SHUTTERS] > 0)
+		{
+			gint k;
+
+			for (k = 0; k < 4; k++)
+				DrawCube((Vector3){ (gfloat)side * (hw + 0.04f), h * 0.6f + 0.22f * (gfloat)k, 0.0f }, 0.07f, 0.13f,
+				         hl * (0.9f + 0.3f * (gfloat)n[CRAFT_TRAIN_FIT_SHUTTERS]), steel);
+		}
+		/* spikes */
+		for (i = 0; n[CRAFT_TRAIN_FIT_SPIKES] > 0 && i < 4 + 3 * n[CRAFT_TRAIN_FIT_SPIKES]; i++)
+		{
+			gfloat z = -hl * 0.9f + 1.8f * hl * (gfloat)i / (gfloat)(3 + 3 * n[CRAFT_TRAIN_FIT_SPIKES]);
+
+			DrawCylinderEx((Vector3){ (gfloat)side * hw, 0.5f, z }, (Vector3){ (gfloat)side * (hw + 0.7f), 0.65f, z }, 0.09f, 0.0f, 5, steel);
+		}
+	}
+	if (n[CRAFT_TRAIN_FIT_TANK] > 0)
+	{
+		gfloat r = 0.22f + 0.08f * (gfloat)n[CRAFT_TRAIN_FIT_TANK];
+
+		DrawCylinderEx((Vector3){ hw * 0.4f, roof + r, hl * 0.2f }, (Vector3){ hw * 0.4f, roof + r, hl * 0.75f }, r, r, 10, red);
+		for (i = 0; i < 2; i++)
+			DrawCube((Vector3){ hw * 0.4f, roof - 0.1f, hl * (0.3f + 0.35f * (gfloat)i) }, r * 1.6f, 0.6f, 0.15f, dark);
+	}
+	if (n[CRAFT_TRAIN_FIT_QUIET] > 0)
+		DrawCylinderEx((Vector3){ -hw * 0.4f, roof + 0.1f, 0.0f }, (Vector3){ -hw * 0.4f, roof + 0.1f, 0.6f + 0.5f * (gfloat)n[CRAFT_TRAIN_FIT_QUIET] },
+		               0.2f, 0.2f, 8, dark);
+	/* the engine's own: louvres on its roof for each step up */
+	for (i = 0; i < n[CRAFT_TRAIN_FIT_POWER] + n[CRAFT_TRAIN_FIT_SPEED]; i++)
+		DrawCube((Vector3){ 0.0f, roof, -hl * 0.55f + 0.7f * (gfloat)i }, hw * 0.8f, 0.4f, 0.4f, (i & 1) ? dark : steel);
+	rlPopMatrix();
+}
+
 /**
  * craft_client_trains_draw: (skip)
  * @self: a client in its 3D pass (models lit)
@@ -893,8 +989,11 @@ craft_client_trains_draw(
 				continue;
 			car_now(t, i, pos, &yaw);
 			/* a closed cab is not drawn around its own driver */
-			if (t->id == self->train && i == self->train_car && rs->traction != CRAFT_TRACTION_NONE && self->train_seat == 0)
+			if (t->id == self->train && i == self->train_car && rs->traction != CRAFT_TRACTION_NONE &&
+			    rs->traction != CRAFT_TRACTION_HAND && self->train_seat == 0)
 				continue;
+			if (c->fit != 0)
+				draw_fittings(self, rs, c, pos, yaw);
 			l = craft_client_light_at(self, pos[0], pos[1] + 1.5, pos[2], self->model_shader == NULL);
 			tint = (Color){ (guchar)(((rs->paint >> 16) & 0xff) * l), (guchar)(((rs->paint >> 8) & 0xff) * l),
 			                (guchar)((rs->paint & 0xff) * l), 255 };
@@ -1037,6 +1136,48 @@ craft_client_trains_aim(
 		}
 	}
 	return found;
+}
+
+/**
+ * craft_client_horde_hud: (skip)
+ * @self: a client
+ * @scale: the HUD's scale
+ *
+ * How close what follows the train is (0.76): a bar at the top, green to
+ * red, with how long is left at this rate.
+ */
+void
+craft_client_horde_hud(
+	CraftClient *self,
+	gint         scale
+){
+	gint w = 120 * scale;
+	gint h = 5 * scale;
+	gint x = self->width / 2 - w / 2;
+	gint fs = 9 * scale;
+	gint y = 8 * scale + fs;
+	gdouble c = self->horde_close / 100.0;
+	Color bar;
+	g_autofree gchar *line = NULL;
+
+	/* a server that stopped telling, or an operator who turned it off */
+	if (self->horde_at == 0 || g_get_monotonic_time() - self->horde_at > 5 * G_USEC_PER_SEC)
+		return;
+	bar = (c < 0.5) ? (Color){ 120, 190, 110, 255 } : (c < 0.75) ? (Color){ 230, 190, 80, 255 } : (Color){ 225, 80, 60, 255 };
+	if (self->horde_here)
+		line = g_strdup("The horde is here");
+	else if (self->horde_left > 0 && self->horde_left < 60)
+		line = g_strdup_printf("Horde: %u s away", self->horde_left);
+	else if (self->horde_left > 0)
+		line = g_strdup_printf("Horde: %u min away", (self->horde_left + 30) / 60);
+	else
+		line = g_strdup(self->horde_close > 0 ? "Horde: falling behind" : "Horde: out of sight");
+	DrawText(line, x + 1, y - fs - 2 * scale + 1, fs, (Color){ 0, 0, 0, 170 });
+	DrawText(line, x, y - fs - 2 * scale, fs, bar);
+	DrawRectangle(x - 1, y - 1, w + 2, h + 2, (Color){ 0, 0, 0, 170 });
+	/* it blinks once they are there */
+	if (!self->horde_here || (g_get_monotonic_time() / 400000) % 2 == 0)
+		DrawRectangle(x, y, (gint)(w * c), h, bar);
 }
 
 /* ── riding and driving ──────────────────────────────────────────────── */

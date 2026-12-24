@@ -71,6 +71,9 @@ static const gchar *const op_names[OP_N] = {
 };
 static const guint op_numbers[OP_N] = { 4, 6, 6, 4, 5, 3, 3, 4, 5, 3 };
 
+#define MAX_SPOTS (6)
+#define MAX_LOCKS (6)
+
 typedef struct
 {
 	guint8   kind;
@@ -86,6 +89,9 @@ typedef struct
 	gint     step[3];
 	gint     n;
 	gint     blueprint;
+	gint     when;        /* (0.76) only with this one of the site's locks; -1: always */
+	gint     spots[MAX_SPOTS][3];  /* (0.76) a put stands at one of these, by the seed */
+	guint    n_spots;
 } LineOp;
 
 /* a track of a site: leaves the line at @from, runs @at beside it, comes back at @to */
@@ -101,10 +107,14 @@ typedef struct
 } LineTrack;
 
 /* rolling stock standing on a site's track (craft-train-sites.c puts it there) */
+#define MAX_STOCK_KINDS (6)
+
 typedef struct
 {
 	gint     x;
 	gint     at;
+	gchar   *kinds[MAX_STOCK_KINDS];   /* (owned) */
+	guint    n_kinds;
 } LineStock;
 
 typedef struct
@@ -127,6 +137,12 @@ typedef struct
 	guint      n_tracks;
 	LineStock  stock[MAX_STOCK];
 	guint      n_stock;
+	gchar     *locks[MAX_LOCKS];   /* (owned) what keeps its stock in: the seed picks one (0.76) */
+	guint      n_locks;
+	gint       door[6];            /* what goes once it is solved */
+	gint       guard[6];           /* what cannot be dug till then */
+	gboolean   has_guard;
+	guint      power;              /* 1: a generator comes first, 2: and the breakers in order */
 } LineSite;
 
 typedef struct
@@ -304,6 +320,35 @@ load_op(
 	op->height = int_or(m, "height", 4, 1, 40);
 	op->chance = (gfloat)double_or(m, "chance", 1.0, 0.0, 1.0);
 	op->n = int_or(m, "n", 1, 1, 128);
+	/* 2b. only with one of the locks; one of several places (0.76) */
+	op->when = -1;
+	if (yaml_mapping_has_member(m, "when"))
+	{
+		text = yaml_mapping_get_string_member(m, "when");
+		for (i = 0; i < site->n_locks; i++)
+			if (g_strcmp0(site->locks[i], text) == 0)
+				op->when = (gint)i;
+		if (op->when < 0)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: it has no lock called %s", site->name, (text != NULL) ? text : "(none)");
+			return FALSE;
+		}
+	}
+	if (op->kind == OP_PUT && yaml_mapping_has_member(m, "spots"))
+	{
+		YamlSequence *spots = yaml_mapping_get_sequence_member(m, "spots");
+
+		for (i = 0; spots != NULL && i < yaml_sequence_get_length(spots) && op->n_spots < MAX_SPOTS; i++)
+		{
+			YamlSequence *q = yaml_sequence_get_sequence_element(spots, i);
+
+			if (q == NULL || yaml_sequence_get_length(q) != 3)
+				continue;
+			op->spots[op->n_spots][0] = CLAMP((gint)yaml_sequence_get_int_element(q, 0), -SITE_REACH, SITE_REACH);
+			op->spots[op->n_spots][1] = CLAMP((gint)yaml_sequence_get_int_element(q, 1), -40, 80);
+			op->spots[op->n_spots++][2] = CLAMP((gint)yaml_sequence_get_int_element(q, 2), -SITE_REACH, SITE_REACH);
+		}
+	}
 	numbers(m, "step", op->step, 3);
 	text = yaml_mapping_has_member(m, "face") ? yaml_mapping_get_string_member(m, "face") : "north";
 	op->fx = (g_strcmp0(text, "east") == 0) ? 1 : (g_strcmp0(text, "west") == 0) ? -1 : 0;
@@ -416,7 +461,39 @@ load_site(
 		if (q == NULL)
 			continue;
 		s->stock[s->n_stock].x = int_or(q, "x", 0, -LINE_STRAIGHT, LINE_STRAIGHT);
-		s->stock[s->n_stock++].at = int_or(q, "at", 8, -48, 64);
+		s->stock[s->n_stock].at = int_or(q, "at", 8, -48, 64);
+		{
+			YamlSequence *names = yaml_mapping_has_member(q, "kinds") ? yaml_mapping_get_sequence_member(q, "kinds") : NULL;
+			LineStock *st = &s->stock[s->n_stock++];
+			guint n;
+
+			for (n = 0; names != NULL && n < yaml_sequence_get_length(names) && st->n_kinds < MAX_STOCK_KINDS; n++)
+				if (yaml_sequence_get_string_element(names, n) != NULL)
+					st->kinds[st->n_kinds++] = g_strdup(yaml_sequence_get_string_element(names, n));
+		}
+	}
+	/* what keeps the stock in (0.76): before the steps, which may name a lock */
+	if (yaml_mapping_has_member(m, "lock"))
+	{
+		YamlMapping *l = yaml_mapping_get_mapping_member(m, "lock");
+		YamlSequence *names = (l != NULL && yaml_mapping_has_member(l, "kinds")) ? yaml_mapping_get_sequence_member(l, "kinds") : NULL;
+
+		for (i = 0; names != NULL && i < yaml_sequence_get_length(names) && s->n_locks < MAX_LOCKS; i++)
+			if (yaml_sequence_get_string_element(names, i) != NULL)
+				s->locks[s->n_locks++] = g_strdup(yaml_sequence_get_string_element(names, i));
+		if (s->n_locks == 0 || !numbers(l, "door", s->door, 6))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "mainline.yaml: site %s: a lock needs its kinds and its door's six numbers", s->name);
+			return FALSE;
+		}
+		order(&s->door[0], &s->door[3]);
+		order(&s->door[1], &s->door[4]);
+		order(&s->door[2], &s->door[5]);
+		s->has_guard = numbers(l, "guard", s->guard, 6);
+		order(&s->guard[0], &s->guard[3]);
+		order(&s->guard[1], &s->guard[4]);
+		order(&s->guard[2], &s->guard[5]);
+		s->power = (guint)int_or(l, "power", 0, 0, 2);
 	}
 	for (k = 0; k < 2; k++)
 	{
@@ -449,8 +526,19 @@ craft_overworld_line_free(
 		return;
 	for (i = 0; i < line->n_sites; i++)
 	{
+		guint k;
+
 		g_free(line->sites[i].name);
 		g_free(line->sites[i].label);
+		for (k = 0; k < line->sites[i].n_locks; k++)
+			g_free(line->sites[i].locks[k]);
+		for (k = 0; k < line->sites[i].n_stock; k++)
+		{
+			guint n;
+
+			for (n = 0; n < line->sites[i].stock[k].n_kinds; n++)
+				g_free(line->sites[i].stock[k].kinds[n]);
+		}
 	}
 	g_free(line);
 }
@@ -1062,6 +1150,17 @@ typedef struct
 	gint            x0, y0, z0;    /* the world's (0, 0, 0) of the site: on its ground, in the line's middle */
 } SiteDraw;
 
+/* which of its locks a site has in this cell */
+static guint
+site_lock(
+	const CraftOverworld *ow,
+	gint                  ci,
+	gint                  cj,
+	const LineSite       *site
+){
+	return (site->n_locks > 1) ? ow_hash(ci, 0x10cc, cj, ow->seed ^ 0x10cc0u) % site->n_locks : 0;
+}
+
 static void
 site_block(
 	const SiteDraw *d,
@@ -1192,6 +1291,14 @@ draw_op(
 	{
 		gint i;
 
+		/* one of several places: the seed's choice for this cell */
+		if (op->n_spots > 0)
+		{
+			const gint *at = op->spots[ow_hash((gint)number, 0x590f, 0, d->hash) % op->n_spots];
+
+			site_block(d, op, at[0], at[1], at[2], op->block);
+			return;
+		}
 		for (i = 0; i < op->n; i++)
 		{
 			x = op->a[0] + i * op->step[0];
@@ -1373,7 +1480,8 @@ craft_overworld_line_build(
 	{
 		/* 1. what stands beside it, and (the second time) in its way */
 		for (i = 0; site != NULL && i < site->n_ops; i++)
-			if (site->ops[i].after == (pass == 1))
+			if (site->ops[i].after == (pass == 1) &&
+			    (site->ops[i].when < 0 || (guint)site->ops[i].when == site_lock(ow, cell.ci, cell.cj, site)))
 				draw_op(&d, &site->ops[i], i);
 		if (pass == 1)
 			break;
@@ -1763,6 +1871,83 @@ craft_overworld_line_stop(
 		out->board[1] = cell.line_y + site->board[1];
 		out->board[2] = cell.line_z + site->board[2];
 	}
+	return TRUE;
+}
+
+/*
+ * craft_overworld_line_lock:
+ *
+ * What keeps the stock in at cell (@ci, @cj), in blocks of the world.
+ *
+ * Returns: %FALSE when nothing does
+ */
+gboolean
+craft_overworld_line_lock(
+	CraftOverworld *ow,
+	gint            ci,
+	gint            cj,
+	CraftLineLock  *out
+){
+	CityCell cell;
+	const LineSite *site;
+	guint i;
+
+	memset(out, 0, sizeof *out);
+	if (!craft_overworld_line_row(ow->city, cj))
+		return FALSE;
+	city_cell_info(ow, ci, cj, &cell);
+	if (!cell.line || cell.site < 0 || ow->city->line->sites[cell.site].n_locks == 0)
+		return FALSE;
+	site = &ow->city->line->sites[cell.site];
+	out->kind = site->locks[site_lock(ow, ci, cj, site)];
+	out->origin[0] = cell.cx;
+	out->origin[1] = cell.line_y;
+	out->origin[2] = cell.line_z;
+	for (i = 0; i < 6; i++)
+	{
+		out->door[i] = site->door[i] + out->origin[i % 3];
+		out->guard[i] = site->guard[i] + out->origin[i % 3];
+	}
+	out->guarded = site->has_guard;
+	out->power = site->power;
+	out->secret = ow_hash(ci, 0x5ec2, cj, ow->seed ^ 0x5ec20u);
+	return TRUE;
+}
+
+/*
+ * craft_overworld_line_stock:
+ *
+ * The @n-th piece of rolling stock hidden in cell (@ci, @cj); the seed picks
+ * which of the site's kinds it is.
+ *
+ * Returns: %FALSE past the last
+ */
+gboolean
+craft_overworld_line_stock(
+	CraftOverworld *ow,
+	gint            ci,
+	gint            cj,
+	guint           n,
+	CraftLineStock *out
+){
+	CityCell cell;
+	const LineSite *site;
+	const LineStock *st;
+
+	memset(out, 0, sizeof *out);
+	if (!craft_overworld_line_row(ow->city, cj))
+		return FALSE;
+	city_cell_info(ow, ci, cj, &cell);
+	if (!cell.line || cell.site < 0)
+		return FALSE;
+	site = &ow->city->line->sites[cell.site];
+	if (n >= site->n_stock || site->stock[n].n_kinds == 0)
+		return FALSE;
+	st = &site->stock[n];
+	out->kind = st->kinds[ow_hash(ci, 0x570c + (gint)n, cj, ow->seed ^ 0x570c0u) % st->n_kinds];
+	out->x = cell.cx + st->x;
+	out->y = cell.line_y;
+	out->z = cell.line_z + st->at;
 	return TRUE;
 }
 

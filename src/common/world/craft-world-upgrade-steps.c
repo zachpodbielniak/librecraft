@@ -1273,6 +1273,20 @@ upgrade_39_to_40(
 	return TRUE;
 }
 
+/* 40 → 41 (0.76): railways.yaml lists who lives on which train; in an older
+ * world nobody does */
+static gboolean
+upgrade_40_to_41(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1362,4 +1376,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_38_to_39, NULL, NULL);
 	craft_world_upgrader_add_step(self, 39, "the endless line's track (nothing to convert)",
 	                              upgrade_39_to_40, NULL, NULL);
+	craft_world_upgrader_add_step(self, 40, "trains as bases (nothing to convert)",
+	                              upgrade_40_to_41, NULL, NULL);
 }

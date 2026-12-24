@@ -1694,6 +1694,18 @@ pump_packets(
 			}
 			self->thirst = CLAMP(self->thirst, 0.0, 20.0);
 			break;
+		case CRAFT_PACKET_HORDE:
+			{
+				/* what follows the train one lives on (0.76) */
+				guchar pursuit;
+				guchar close;
+
+				g_variant_get(body, "(yybu)", &pursuit, &close, &self->horde_here, &self->horde_left);
+				self->horde_pursuit = pursuit;
+				self->horde_close = MIN(close, 100u);
+				self->horde_at = g_get_monotonic_time();
+				break;
+			}
 		case CRAFT_PACKET_OXYGEN:
 			/* the Moon (0.52): air and suit; off it, the gauge goes */
 			g_variant_get(body, "(ubbyb)", &self->o2_left, &self->o2_air, &self->o2_suit, &self->o2_room, &self->o2_leak);

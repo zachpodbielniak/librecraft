@@ -263,6 +263,13 @@ craft_entity_tick_get_items(
 	CraftEntityTick *ctx
 );
 
+gboolean
+craft_entity_tick_walled(
+	CraftEntityTick *ctx,
+	const gdouble   *from,
+	const gdouble   *to
+);
+
 void
 craft_entity_tick_keep_out(
 	CraftEntityTick *ctx,

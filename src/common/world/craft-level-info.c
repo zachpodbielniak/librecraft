@@ -27,6 +27,7 @@ craft_level_info_new(void)
 	info->name = g_strdup("world");
 	info->generator = g_strdup("overworld3");
 	info->mode = g_strdup("survival");
+	info->pursuit = -1;
 	info->min_y = -256;
 	info->max_y = 511;
 	info->border = 1000000;
@@ -148,6 +149,16 @@ craft_level_info_load(
 	/* (0.54) worlds made before world modes are survival */
 	g_free(info->mode);
 	info->mode = get_string(m, "mode", "survival");
+	{
+		/* (0.76) absent: as the mode has it */
+		static const gchar *const names[] = { "off", "easy", "normal", "hard" };
+		g_autofree gchar *pursuit = get_string(m, "pursuit", "mode");
+		guint i;
+
+		for (i = 0; i < G_N_ELEMENTS(names); i++)
+			if (g_strcmp0(pursuit, names[i]) == 0)
+				info->pursuit = (gint)i;
+	}
 	info->min_y = (gint)get_int(m, "min_y", -256);
 	info->max_y = (gint)get_int(m, "max_y", 511);
 	info->border = (gint)get_int(m, "border", 1000000);
@@ -249,6 +260,7 @@ craft_level_info_save(
 		"seed: %u\n"
 		"generator: %s\n"
 		"mode: %s\n"
+		"pursuit: %s\n"
 		"min_y: %d\n"
 		"max_y: %d\n"
 		"border: %d\n"
@@ -260,7 +272,8 @@ craft_level_info_save(
 		"created: \"%s\"\n"
 		"version: \"%s\"\n",
 		(guint)CRAFT_WORLD_FORMAT_VERSION, name, info->seed, info->generator,
-		(info->mode != NULL && *info->mode != '\0') ? info->mode : "survival", info->min_y, info->max_y, info->border,
+		(info->mode != NULL && *info->mode != '\0') ? info->mode : "survival",
+		info->pursuit == 0 ? "off" : info->pursuit == 1 ? "easy" : info->pursuit == 2 ? "normal" : info->pursuit == 3 ? "hard" : "mode", info->min_y, info->max_y, info->border,
 		sx, sy, sz, craft_game_mode_to_string(info->game_mode), craft_difficulty_to_string(info->difficulty),
 		info->hardcore ? "true" : "false", info->time,
 		info->created != NULL ? info->created : "", CRAFT_VERSION_STRING);

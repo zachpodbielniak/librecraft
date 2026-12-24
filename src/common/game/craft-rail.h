@@ -86,6 +86,7 @@ craft_rail_geom_grade(
  * @CRAFT_TRACTION_ELECTRIC: the overhead line (catenary) and whatever
  *   generators feed it
  * @CRAFT_TRACTION_BATTERY: a battery, charged under a live overhead line
+ * @CRAFT_TRACTION_HAND: whoever pumps it, and what they ate (0.76)
  *
  * What moves a locomotive.
  */
@@ -95,8 +96,28 @@ typedef enum
 	CRAFT_TRACTION_STEAM,
 	CRAFT_TRACTION_FUEL,
 	CRAFT_TRACTION_ELECTRIC,
-	CRAFT_TRACTION_BATTERY
+	CRAFT_TRACTION_BATTERY,
+	CRAFT_TRACTION_HAND
 } CraftTraction;
+
+/**
+ * CRAFT_TRAIN_FITS:
+ *
+ * How many kinds of part an engine or a car can be fitted with (0.76), in
+ * the order of the pairs of bits that say how far: power, pull, speed,
+ * economy, tank, quiet, plough, armour, shutters, spikes.
+ */
+#define CRAFT_TRAIN_FITS         (10)
+#define CRAFT_TRAIN_FIT_POWER    (0)
+#define CRAFT_TRAIN_FIT_PULL     (1)
+#define CRAFT_TRAIN_FIT_SPEED    (2)
+#define CRAFT_TRAIN_FIT_ECONOMY  (3)
+#define CRAFT_TRAIN_FIT_TANK     (4)
+#define CRAFT_TRAIN_FIT_QUIET    (5)
+#define CRAFT_TRAIN_FIT_PLOUGH   (6)
+#define CRAFT_TRAIN_FIT_ARMOUR   (7)
+#define CRAFT_TRAIN_FIT_SHUTTERS (8)
+#define CRAFT_TRAIN_FIT_SPIKES   (9)
 
 /**
  * CraftRollingStock:

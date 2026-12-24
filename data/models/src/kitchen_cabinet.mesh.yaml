@@ -1,0 +1,25 @@
+# A kitchen cabinet: two doors with panels, a drawer over each, a worktop
+# that runs on to the next one.
+version: 1
+colors:
+  wood: "#a86c3e"
+  panel: "#bb7f4c"
+  dark: "#4b2f1c"
+  brass: "#d9b25a"
+icon: {angle: 25, pitch: 22}
+parts:
+  - {box: [0, 0, 4, 16, 1.6, 16], color: dark}
+  - {box: [0, 1.6, 3, 16, 12.6, 16], color: wood, tile: 220, faces: {front: {color: dark, bevel: 0}, left: {tile: 19, color: "#d9a273"}, right: {tile: 19, color: "#d9a273"}}}
+  - {box: [0, 12.6, 1.8, 16, 14, 16], color: "#e2c79a", faces: {top: {tile: 466}}}
+  # drawers, doors and their raised panels
+  - {box: [8.2, 9.8, 2.4, 15.6, 12.2, 3], color: wood}
+  - {box: [0.4, 9.8, 2.4, 7.8, 12.2, 3], color: wood}
+  - {box: [8.2, 2, 2.4, 15.6, 9.4, 3], color: wood}
+  - {box: [0.4, 2, 2.4, 7.8, 9.4, 3], color: wood}
+  - {box: [9.6, 3.4, 2.1, 14.2, 8, 2.4], color: panel, detail: true}
+  - {box: [1.8, 3.4, 2.1, 6.4, 8, 2.4], color: panel, detail: true}
+  # knobs
+  - {box: [11.2, 10.7, 1.7, 12.6, 11.3, 2.4], color: brass, detail: true}
+  - {box: [3.4, 10.7, 1.7, 4.8, 11.3, 2.4], color: brass, detail: true}
+  - {box: [8.6, 6.4, 1.7, 9.2, 7.8, 2.4], color: brass, detail: true}
+  - {box: [6.8, 6.4, 1.7, 7.4, 7.8, 2.4], color: brass, detail: true}

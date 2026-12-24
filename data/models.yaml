@@ -86,3 +86,12 @@ models:
   - {block: power_switch, file: power_switch.glb, far: power_switch.far.glb, icon: power_switch.png}
   - {block: daylight_sensor, file: daylight_sensor.glb, far: daylight_sensor.far.glb, icon: daylight_sensor.png}
   - {block: power_meter, file: power_meter.glb, far: power_meter.far.glb, icon: power_meter.png}
+  # kitchen and home
+  - {block: electric_stove, file: electric_stove.glb, far: electric_stove.far.glb, icon: electric_stove.png}
+  - {block: kitchen_cabinet, file: kitchen_cabinet.glb, far: kitchen_cabinet.far.glb, icon: kitchen_cabinet.png}
+  - {block: chest_freezer, file: chest_freezer.glb, far: chest_freezer.far.glb, icon: chest_freezer.png}
+  - {block: smoker, file: smoker.glb, far: smoker.far.glb, icon: smoker.png, glow: always}
+  - {block: still, file: still.glb, far: still.far.glb, icon: still.png}
+  - {block: table_lamp, file: table_lamp.glb, far: table_lamp.far.glb, icon: table_lamp.png}
+  - {block: hideout_kitchen, file: hideout_kitchen.glb, far: hideout_kitchen.far.glb, icon: hideout_kitchen.png}
+  - {block: water_collector, file: water_collector.glb, far: water_collector.far.glb, icon: water_collector.png}

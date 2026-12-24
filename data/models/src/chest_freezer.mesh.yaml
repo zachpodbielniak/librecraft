@@ -1,0 +1,24 @@
+# A shop's chest freezer: a white tub, frozen food under two sliding panes.
+# The same from both long sides.
+version: 1
+colors:
+  white: "#e6eaed"
+  shade: "#aeb7be"
+  dark: "#3b444c"
+  blue: "#3c7bd0"
+icon: {angle: 25, pitch: 32, colors: 32}
+parts:
+  - {box: [0.4, 0, 1.8, 15.6, 1.4, 14.2], color: dark}
+  - {box: [0, 1.4, 1.4, 16, 11, 14.6], color: white}
+  - {box: [0, 4.6, 1.1, 16, 5.8, 1.4], color: blue, also: [180]}
+  # the rim, and what lies in it: the picture of the tile, one pixel to one
+  - {box: [0, 11, 1, 16, 12, 15], color: shade, faces: {top: {color: "#7f97a6"}}}
+  - {box: [1.5, 12, 3, 14.5, 12.2, 13], color: "#cfe4ee", faces: {top: {tile: 479, area: [3, 2, 26, 19]}}}
+  - {box: [0, 12, 1, 16, 12.8, 2.4], color: white, also: [180]}
+  - {box: [0, 12, 2.4, 1, 12.8, 13.6], color: white, also: [180]}
+  - {box: [7.5, 12.2, 2.4, 8.5, 13, 13.6], color: white}
+  # a handle for each pane, the grille and the plate with the lamp
+  - {box: [6.4, 12.2, 6.4, 7.5, 12.9, 9.6], color: blue, detail: true, also: [180]}
+  - {box: [10, 2, 1.1, 14.4, 2.5, 1.4], color: dark, also: [180], detail: true}
+  - {box: [10, 3, 1.1, 14.4, 3.5, 1.4], color: dark, also: [180], detail: true}
+  - {box: [1.6, 7.8, 1.1, 4.6, 9.4, 1.4], color: shade, also: [180], detail: true}

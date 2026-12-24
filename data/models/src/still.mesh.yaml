@@ -1,0 +1,29 @@
+# A still: the copper pot on its brick hearth, the neck that bends over, the
+# coil in a tub beside it.
+version: 1
+colors:
+  copper: "#d2713c"
+  deep: "#96522a"
+  brick: "#8a5a4c"
+  wood: "#7a5230"
+icon: {angle: 25, pitch: 18, colors: 32}
+parts:
+  # the hearth and its fire
+  - {box: [7, 0, 3.4, 14, 3, 12.6], color: "#e8d8d0", tile: 33}
+  - {box: [8.6, 0.6, 3, 12.4, 2.6, 3.4], color: "#1c1512", faces: {front: {color: "#ff8a2a", glow: 1}}}
+  # the pot: belly, shoulder, neck
+  - {cylinder: [10.4, 3, 8, 10.4, 7.4, 8], radius: 3.4, sides: 10, color: copper}
+  - {cylinder: [10.4, 7.4, 8, 10.4, 10, 8], radius: 3.4, radius2: 1.4, sides: 10, color: copper}
+  - {cylinder: [10.4, 10, 8, 10.4, 13, 8], radius: 1.1, sides: 8, color: deep}
+  - {cylinder: [10.4, 13, 8, 10.4, 14.4, 8], radius: 1.8, sides: 8, color: copper}
+  - {cylinder: [10.4, 4.6, 8, 10.4, 5.2, 8], radius: 3.7, sides: 10, color: deep, detail: true}
+  - {cylinder: [10.4, 5.4, 4.6, 10.4, 5.4, 4], radius: 1.2, sides: 8, color: deep, detail: true}
+  # the arm into the tub
+  - {tube: [[10.4, 14.2, 8], [10.4, 15.2, 8], [5.6, 15.2, 8], [4, 13.6, 8], [4, 8, 8]], radius: 0.6, sides: 6, color: copper}
+  # the tub, hoops, the coil that shows over the water, a jar for the drops
+  - {cylinder: [4.6, 0, 8, 4.6, 7.4, 8], radius: 2.5, sides: 10, color: wood, faces: {end: {color: "#3f78b4"}}}
+  - {cylinder: [4.6, 1.6, 8, 4.6, 2.4, 8], radius: 2.7, sides: 10, color: "#59626b", detail: true}
+  - {cylinder: [4.6, 5.4, 8, 4.6, 6.2, 8], radius: 2.7, sides: 10, color: "#59626b", detail: true}
+  - {cylinder: [4, 8.2, 8, 4, 9, 8], radius: 1.4, sides: 8, color: copper, detail: true}
+  - {cylinder: [4, 9.8, 8, 4, 10.6, 8], radius: 1.4, sides: 8, color: copper, detail: true}
+  - {tube: [[4.6, 1.2, 5.6], [4.6, 1.2, 4], [4.6, 0.8, 4]], radius: 0.35, sides: 5, color: copper, detail: true}

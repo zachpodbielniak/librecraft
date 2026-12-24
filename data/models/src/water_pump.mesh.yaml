@@ -1,0 +1,26 @@
+# A water pump: a round casing with an inlet on every side of the block, the
+# motor standing on it.  The same from all sides, the block has no facing.
+version: 1
+colors:
+  blue: "#2f7cc0"
+  deep: "#205a92"
+  steel: "#aab3bd"
+  dark: "#2a3038"
+icon: {angle: 35, pitch: 18}
+parts:
+  # the slab it is bolted to
+  - {box: [2, 0, 2, 14, 1.4, 14], color: "#7c838b"}
+  - {box: [2.6, 1.4, 2.6, 3.6, 2, 3.6], color: steel, also: [90, 180, 270], detail: true}
+  # the casing with its rim and the four flanges
+  - {cylinder: [8, 1.4, 8, 8, 6.6, 8], radius: 4.4, sides: 10, color: blue}
+  - {cylinder: [8, 3.4, 8, 8, 4.6, 8], radius: 5, sides: 10, color: deep, detail: true}
+  - {cylinder: [8, 4, 4, 8, 4, 2.8], radius: 1.7, sides: 8, color: deep, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 4, 2.8, 8, 4, 2], radius: 2.3, sides: 8, color: steel, faces: {end: {color: dark, bevel: 0}}, also: [90, 180, 270], detail: true}
+  # the motor with fins, its cap
+  - {cylinder: [8, 6.6, 8, 8, 7.4, 8], radius: 3.6, sides: 10, color: steel}
+  - {cylinder: [8, 7.4, 8, 8, 12.6, 8], radius: 2.8, sides: 8, color: deep}
+  - {box: [7.7, 7.6, 4.6, 8.3, 12.2, 5.4], color: blue, also: [45, 90, 135, 180, 225, 270, 315], detail: true}
+  - {cylinder: [8, 12.6, 8, 8, 14, 8], radius: 3.3, radius2: 2.4, sides: 8, color: dark}
+  # the terminal box, its lamp is on while it pumps
+  - {box: [6.6, 8.4, 3.6, 9.4, 11, 5.4], color: dark, detail: true}
+  - {box: [7.5, 9.8, 3.4, 8.5, 10.6, 3.6], color: "#6fe07a", glow: 1, detail: true}

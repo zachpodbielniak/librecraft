@@ -1,0 +1,25 @@
+# A disposal well: a wellhead on its concrete pad, valves up the stack.
+version: 1
+colors:
+  concrete: "#9a9ea2"
+  steel: "#7f97a8"
+  deep: "#526878"
+  red: "#c23a2c"
+  dark: "#2a2f35"
+icon: {angle: 35, pitch: 16}
+parts:
+  - {box: [0, 0, 0, 16, 2, 16], color: concrete, tile: 35}
+  - {box: [2, 2, 2, 14, 3, 14], color: dark}
+  # the stack
+  - {cylinder: [8, 3, 8, 8, 5, 8], radius: 3.6, sides: 10, color: deep}
+  - {cylinder: [8, 5, 8, 8, 14.6, 8], radius: 1.9, sides: 8, color: steel}
+  - {cylinder: [8, 6.4, 8, 8, 7.2, 8], radius: 2.8, sides: 10, color: deep, detail: true}
+  - {cylinder: [8, 11.4, 8, 8, 12.2, 8], radius: 2.8, sides: 10, color: deep, detail: true}
+  - {cylinder: [8, 14.6, 8, 8, 16, 8], radius: 1.2, sides: 8, color: "#e2b02c"}
+  # arms with wheels to all four sides
+  - {cylinder: [8, 9.3, 6.4, 8, 9.3, 2.6], radius: 1.2, sides: 6, color: steel, also: [90, 180, 270]}
+  - {cylinder: [8, 9.3, 3.4, 8, 9.3, 2.6], radius: 1.8, sides: 8, color: deep, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 9.3, 2.6, 8, 9.3, 1.8], radius: 0.4, sides: 5, color: dark, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 9.3, 1.8, 8, 9.3, 1.1], radius: 2.2, sides: 8, color: red, also: [90, 180, 270], detail: true}
+  # what is pumped down comes in at two corners
+  - {tube: [[2.6, 2, 2.6], [2.6, 5, 2.6], [6.4, 5, 6.4]], radius: 0.8, sides: 6, color: "#6a5a3a", also: [180], detail: true}

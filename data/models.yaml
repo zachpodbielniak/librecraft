@@ -44,3 +44,27 @@ models:
   - {block: machining_bench, file: machining_bench.glb, far: machining_bench.far.glb, icon: machining_bench.png}
   - {block: small_generator, file: small_generator.glb, far: small_generator.far.glb, icon: small_generator.png}
   - {block: stop_sign, file: stop_sign.glb, far: stop_sign.far.glb, icon: stop_sign.png, height: 2, range: 160}
+  # 0.86: machines, fittings and street things, group by group
+  # industry
+  - {block: water_pump, file: water_pump.glb, far: water_pump.far.glb, icon: water_pump.png}
+  - {block: distillation_column, file: distillation_column.glb, far: distillation_column.far.glb, icon: distillation_column.png}
+  - {block: distillation_tray, file: distillation_tray.glb, far: distillation_tray.far.glb, icon: distillation_tray.png}
+  - {block: cracker, file: cracker.glb, far: cracker.far.glb, icon: cracker.png}
+  - {block: chemical_plant, file: chemical_plant.glb, far: chemical_plant.far.glb, icon: chemical_plant.png}
+  - {block: pump_station, file: pump_station.glb, far: pump_station.far.glb, icon: pump_station.png}
+  - {block: pipeline_terminal, file: pipeline_terminal.glb, far: pipeline_terminal.far.glb, icon: pipeline_terminal.png}
+  - {block: pipeline_valve, file: pipeline_valve.glb, far: pipeline_valve.far.glb, icon: pipeline_valve.png}
+  - {block: flow_meter, file: flow_meter.glb, far: flow_meter.far.glb, icon: flow_meter.png}
+  - {block: frack_rig, file: frack_rig.glb, far: frack_rig.far.glb, icon: frack_rig.png}
+  - {block: disposal_well, file: disposal_well.glb, far: disposal_well.far.glb, icon: disposal_well.png}
+  - {block: auto_crafter, file: auto_crafter.glb, far: auto_crafter.far.glb, icon: auto_crafter.png}
+  - {block: conveyor_drive, file: conveyor_drive.glb, far: conveyor_drive.far.glb, icon: conveyor_drive.png}
+  - {block: inserter, file: inserter.glb, far: inserter.far.glb, icon: inserter.png}
+  - {block: fast_inserter, file: fast_inserter.glb, far: fast_inserter.far.glb, icon: fast_inserter.png}
+  - {block: sorter, file: sorter.glb, far: sorter.far.glb, icon: sorter.png}
+  - {block: chunk_loader, file: chunk_loader.glb, far: chunk_loader.far.glb, icon: chunk_loader.png}
+  - {block: geothermal_generator, file: geothermal_generator.glb, far: geothermal_generator.far.glb, icon: geothermal_generator.png}
+  - {block: barrel, file: barrel.glb, far: barrel.far.glb, icon: barrel.png}
+  - {block: rain_barrel, file: rain_barrel.glb, far: rain_barrel.far.glb, icon: rain_barrel.png}
+  - {block: fermenter, file: fermenter.glb, far: fermenter.far.glb, icon: fermenter.png}
+  - {block: air_separator, file: air_separator.glb, far: air_separator.far.glb, icon: air_separator.png}

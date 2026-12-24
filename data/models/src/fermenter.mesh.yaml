@@ -1,0 +1,23 @@
+# A fermenter: a closed vat with an airlock on its lid and a tap.
+version: 1
+colors:
+  wood: "#7a5230"
+  iron: "#6a737c"
+  beer: "#e8b23c"
+  brass: "#d0a040"
+icon: {angle: 30, pitch: 26}
+parts:
+  - {cylinder: [8, 0, 8, 8, 1, 8], radius: 6, sides: 12, color: "#3d2817"}
+  - {cylinder: [8, 1, 8, 8, 12, 8], radius: 6.4, radius2: 5.8, sides: 12, color: wood}
+  - {cylinder: [8, 12, 8, 8, 13, 8], radius: 6.2, sides: 12, color: iron}
+  - {cylinder: [8, 3, 8, 8, 4, 8], radius: 6.7, sides: 12, color: iron}
+  - {cylinder: [8, 8, 8, 8, 9, 8], radius: 6.4, sides: 12, color: iron}
+  # a window shows how far it is
+  - {box: [6.4, 4.8, 1.2, 9.6, 7.4, 2.4], color: iron, faces: {front: {color: beer, bevel: 0.3}}}
+  # the airlock, the lid's clamp, the tap
+  - {cylinder: [8, 13, 8, 8, 14, 8], radius: 2.6, sides: 8, color: "#59626b"}
+  - {tube: [[8, 14, 8], [8, 15, 8], [10.4, 15, 8], [10.4, 13.2, 8]], radius: 0.45, sides: 5, color: "#cfe3ea", detail: true}
+  - {box: [3, 13, 7.2, 4.2, 13.8, 8.8], color: brass, detail: true}
+  - {box: [11.8, 13, 7.2, 13, 13.8, 8.8], color: brass, detail: true}
+  - {cylinder: [8, 1.9, 2, 8, 1.9, 0.9], radius: 0.6, sides: 6, color: brass, detail: true}
+  - {box: [7.5, 0.8, 0.8, 8.5, 1.9, 1.5], color: brass, detail: true}

@@ -1,0 +1,16 @@
+# A wooden barrel with a belly, two iron hoops and a sunk lid.
+version: 1
+colors:
+  wood: "#8b5a34"
+  lid: "#6d4526"
+  iron: "#4d555e"
+icon: {angle: 20, pitch: 26}
+parts:
+  - {cylinder: [8, 0, 8, 8, 4.4, 8], radius: 5, radius2: 6, sides: 12, color: wood}
+  - {cylinder: [8, 4.4, 8, 8, 9.6, 8], radius: 6, sides: 12, color: wood}
+  - {cylinder: [8, 9.6, 8, 8, 14, 8], radius: 6, radius2: 5, sides: 12, color: wood, faces: {end: {color: lid, bevel: 0.4}}}
+  - {cylinder: [8, 2.4, 8, 8, 3.8, 8], radius: 5.9, radius2: 6.1, sides: 12, color: iron}
+  - {cylinder: [8, 10.2, 8, 8, 11.6, 8], radius: 6.1, radius2: 5.9, sides: 12, color: iron}
+  - {box: [4, 13.6, 6.4, 12, 14.2, 6.7], color: "#4a2d17", detail: true}
+  - {box: [4, 13.6, 9.3, 12, 14.2, 9.6], color: "#4a2d17", detail: true}
+  - {cylinder: [8, 14, 11, 8, 14.5, 11], radius: 0.7, sides: 6, color: "#c9a06a", detail: true}

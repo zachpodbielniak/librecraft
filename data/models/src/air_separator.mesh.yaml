@@ -1,0 +1,26 @@
+# An air separator: a frosted column beside the cold box with its fans.
+version: 1
+colors:
+  steel: "#6e7a86"
+  dark: "#39424b"
+  ice: "#b9dcea"
+  frost: "#e4f2f7"
+icon: {angle: 25, pitch: 18, colors: 32}
+parts:
+  - {box: [1, 0, 2, 15, 1.4, 16], color: dark}
+  # the machine on one's right: panel, grille, two fans on top
+  - {box: [1.4, 1.4, 3, 8, 12.4, 15.4], color: steel}
+  - {box: [2, 6.2, 2.7, 7.4, 11.6, 3], color: dark, faces: {front: {tile: 309, area: [18, 9, 11, 11]}}}
+  - {box: [2, 2.2, 2.7, 7.4, 5.4, 3], color: dark, faces: {front: {tile: 310, area: [10, 14, 20, 12]}}}
+  - {cylinder: [4.7, 12.4, 6.4, 4.7, 13.4, 6.4], radius: 2.4, sides: 10, color: dark, faces: {end: {tile: 311, area: [20, 2, 10, 10]}}}
+  - {cylinder: [4.7, 12.4, 11.8, 4.7, 13.4, 11.8], radius: 2.4, sides: 10, color: dark, faces: {end: {tile: 311, area: [20, 2, 10, 10]}}}
+  - {box: [2.4, 11.8, 2.6, 3.4, 12.3, 3], color: "#6fe07a", glow: 1, detail: true}
+  # the column on one's left, white with frost
+  - {cylinder: [11.6, 1.4, 9, 11.6, 13.6, 9], radius: 2.9, sides: 10, color: ice}
+  - {cylinder: [11.6, 13.6, 9, 11.6, 15.4, 9], radius: 2.9, radius2: 1.4, sides: 10, color: frost}
+  - {cylinder: [11.6, 4, 9, 11.6, 5, 9], radius: 3.2, sides: 10, color: steel, detail: true}
+  - {cylinder: [11.6, 9.6, 9, 11.6, 10.6, 9], radius: 3.2, sides: 10, color: steel, detail: true}
+  # cold pipes between them
+  - {tube: [[11.6, 14.8, 9], [11.6, 15.3, 9], [7, 15.1, 9.2], [6.4, 12.4, 9.2]], radius: 0.6, sides: 6, color: frost, detail: true}
+  - {tube: [[8, 3.6, 5], [11.6, 3.6, 4.6], [11.6, 3.6, 6.4]], radius: 0.7, sides: 6, color: frost, detail: true}
+  - {tube: [[8, 7.6, 5], [13.2, 7.6, 4.6], [13.2, 7.6, 7]], radius: 0.5, sides: 6, color: ice, detail: true}

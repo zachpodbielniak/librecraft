@@ -1,0 +1,18 @@
+# A barrel open to the rain, water in it, a tap low down.
+version: 1
+colors:
+  wood: "#9c653a"
+  iron: "#434a52"
+  water: "#3f78b4"
+  brass: "#d0a040"
+icon: {angle: 30, pitch: 30}
+parts:
+  - {cylinder: [8, 0, 8, 8, 5, 8], radius: 5.4, radius2: 6.4, sides: 12, color: wood}
+  - {cylinder: [8, 5, 8, 8, 10, 8], radius: 6.4, sides: 12, color: wood}
+  - {cylinder: [8, 10, 8, 8, 15, 8], radius: 6.4, radius2: 5.6, sides: 12, color: wood, faces: {end: {color: "#6d4526"}}}
+  - {cylinder: [8, 15, 8, 8, 15.15, 8], radius: 4.8, sides: 12, color: water, bevel: 0, faces: {end: {tile: 14}}}
+  - {cylinder: [8, 2.6, 8, 8, 4, 8], radius: 6.2, radius2: 6.5, sides: 12, color: iron}
+  - {cylinder: [8, 11, 8, 8, 12.4, 8], radius: 6.5, radius2: 6.2, sides: 12, color: iron}
+  - {cylinder: [8, 3, 2, 8, 3, 0.8], radius: 0.7, sides: 6, color: brass, detail: true}
+  - {box: [7.4, 1.6, 0.6, 8.6, 3, 1.4], color: brass, detail: true}
+  - {box: [7, 3.6, 1.2, 9, 4.2, 1.7], color: "#c23a2c", detail: true}

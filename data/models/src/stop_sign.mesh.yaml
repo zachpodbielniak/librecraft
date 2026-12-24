@@ -1,0 +1,31 @@
+# A stop sign, two blocks high: the picture of the atlas on an eight-sided
+# plate, on a post.
+version: 1
+colors:
+  post: "#8e97a1"
+  back: "#a9b1ba"
+  rim: "#e8e8e8"
+# one pixel to one, so that the word reads; the post is cut off
+icon: {angle: 0, pitch: 0, scale: 32}
+parts:
+  - {box: [6, 0, 6, 10, 0.8, 10], color: "#80868d"}
+  - {box: [7.2, 0.8, 7.2, 8.8, 29.4, 8.6], color: post}
+  # the plate is 15 sixteenths wide: the tile's 30 pixels, one to one
+  - cylinder: [8, 22.6, 7.2, 8, 22.6, 6.6]
+    radius: 7.5
+    sides: 8
+    color: rim
+    bevel: 0
+    faces:
+      start: {color: back, bevel: 0}
+      end: {tile: 489, area: [1, 1, 30, 30]}
+  # real bolts over the painted ones, straps behind, holes down the post
+  - {box: [7.5, 28.1, 6.3, 8.5, 29.1, 6.6], color: "#c9ced4", detail: true}
+  - {box: [7.5, 16.1, 6.3, 8.5, 17.1, 6.6], color: "#c9ced4", detail: true}
+  - {box: [6.6, 27.6, 8.6, 9.4, 29.4, 9], color: post, detail: true}
+  - {box: [6.6, 15.8, 8.6, 9.4, 17.6, 9], color: post, detail: true}
+  - {box: [7.7, 3, 7.1, 8.3, 3.7, 8.7], color: "#3d444c", detail: true}
+  - {box: [7.7, 6, 7.1, 8.3, 6.7, 8.7], color: "#3d444c", detail: true}
+  - {box: [7.7, 9, 7.1, 8.3, 9.7, 8.7], color: "#3d444c", detail: true}
+  - {box: [7.7, 12, 7.1, 8.3, 12.7, 8.7], color: "#3d444c", detail: true}
+  - {box: [6.4, 0.8, 6.4, 7, 1.3, 7], color: "#c9ced4", also: [90, 180, 270], detail: true}

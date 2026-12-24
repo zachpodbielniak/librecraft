@@ -286,8 +286,31 @@ craft_client_palette_graded_path(
 	const gchar *relative
 ){
 	g_autofree gchar *src = g_build_filename(craft_get_data_dir(), relative, NULL);
+	g_autofree gchar *base = g_path_get_basename(relative);
+
+	return craft_client_palette_graded_file(self, src, base);
+}
+
+/**
+ * craft_client_palette_graded_file: (skip)
+ * @self: a client
+ * @path: an image anywhere, such as a mod's
+ * @base: what its graded copy is called in the cache; one name for one image
+ *
+ * As craft_client_palette_graded_path(), for a file outside the data
+ * directory.
+ *
+ * Returns: (transfer full) (nullable): the path, or %NULL when the
+ *   original is not there
+ */
+gchar *
+craft_client_palette_graded_file(
+	CraftClient *self,
+	const gchar *path,
+	const gchar *base
+){
+	g_autofree gchar *src = g_strdup(path);
 	g_autofree gchar *dir = NULL;
-	g_autofree gchar *base = NULL;
 	g_autofree gchar *name = NULL;
 	g_autofree gchar *dst = NULL;
 	Image img;
@@ -317,12 +340,11 @@ craft_client_palette_graded_path(
 
 	/* 3. write it to the cache: blocks.png -> vivid-1-blocks.png */
 	dir = g_build_filename(g_get_user_cache_dir(), "librecraft", "palette", NULL);
-	base = g_path_get_basename(relative);
 	name = g_strdup_printf("vivid-%d-%s", GRADE_VERSION, base);
 	dst = g_build_filename(dir, name, NULL);
 	if (g_mkdir_with_parents(dir, 0700) != 0 || !ExportImage(img, dst))
 	{
-		g_message("librecraft: cannot write %s; drawing %s as painted", dst, relative);
+		g_message("librecraft: cannot write %s; drawing %s as painted", dst, path);
 		UnloadImage(img);
 		return g_steal_pointer(&src);
 	}

@@ -8,6 +8,7 @@
 
 - [[file:testing.org][Testing]]: the suites and how to run them.
 - [[file:models.org][Models]]: which blocks are models, the files they are baked from, drawing thousands of them.
+- [[file:make-a-model.org][Make a model from a text file]]: a stop sign in three steps.
 - [[file:roadmap.org][Roadmap]]: milestones.
 - [[file:upstream.org][Upstream work]]: what libregnum and tallow need.
 - Conventions: see [[file:../../AGENTS.md][AGENTS.md]].

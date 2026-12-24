@@ -41,6 +41,8 @@ WORLDMAP_OBJECTS   := $(OBJDIR)/bin/tools/craft-worldmap.o
 WORLDMAP           := $(OUTDIR)/craft-worldmap
 LOADTEST_OBJECTS   := $(OBJDIR)/bin/tools/craft-loadtest.o
 LOADTEST           := $(OUTDIR)/craft-loadtest
+BAKEMODELS_OBJECTS := $(OBJDIR)/bin/tools/craft-bake-models.o
+BAKEMODELS         := $(OUTDIR)/craft-bake-models
 EDITOR_SOURCES     := $(sort $(wildcard editor/*.c))
 EDITOR_OBJECTS     := $(patsubst editor/%.c,$(OBJDIR)/editor/%.o,$(EDITOR_SOURCES))
 
@@ -126,6 +128,10 @@ worldmap: deps lib $(WORLDMAP)
 loadtest: deps lib $(LOADTEST)
 	$(LOADTEST) $(LOAD_ARGS)
 
+.PHONY: models  ## Bake data/models/src/*.mesh.yaml into data/models (only after changing one; the results are committed)
+models: deps lib $(BAKEMODELS)
+	@LIBRECRAFT_DATADIR=$(PROJECT_ROOT)/data $(BAKEMODELS)
+
 .PHONY: check-mod  ## Check a mod without playing: make check-mod MOD=mods/my_mod
 check-mod: server
 	@test -n "$(MOD)" || { echo "usage: make check-mod MOD=mods/my_mod"; exit 1; }
@@ -205,6 +211,10 @@ $(WORLDMAP): $(WORLDMAP_OBJECTS) $(LIB_SHARED)
 
 $(LOADTEST): $(LOADTEST_OBJECTS) $(LIB_SHARED)
 	$(CC) $(EXE_LDFLAGS) -o $@ $(LOADTEST_OBJECTS) $(RPATH_FLAGS) \
+		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
+
+$(BAKEMODELS): $(BAKEMODELS_OBJECTS) $(LIB_SHARED)
+	$(CC) $(EXE_LDFLAGS) -o $@ $(BAKEMODELS_OBJECTS) $(RPATH_FLAGS) \
 		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
 
 $(CLIENT_BIN): $(CLIENT_BIN_OBJECTS) $(CLIENT_LIB_SHARED) $(LIB_SHARED)

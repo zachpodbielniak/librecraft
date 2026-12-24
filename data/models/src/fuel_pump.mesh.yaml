@@ -1,0 +1,38 @@
+# A fuel pump, almost two blocks high, the same on both sides: the block has
+# no facing, so whoever comes from north or south stands before a screen.
+version: 1
+colors:
+  dark: "#3a3c45"
+  black: "#1c1d22"
+  amber: "#e0a21c"
+  metal: "#9aa1ab"
+icon: {angle: 35, pitch: 16}
+parts:
+  # the island it stands on, the lower case and its two service doors
+  - {box: [2.5, 0, 2.5, 13.5, 1.2, 13.5], color: "#8b9096"}
+  - {box: [3.5, 1.2, 4, 12.5, 14, 12], color: dark}
+  - {box: [4, 2, 3.6, 12, 11, 4], color: amber, also: [180]}
+  # the waist, the head with the screens, the lid
+  - {box: [4, 14, 4.5, 12, 15, 11.5], color: black}
+  - {box: [3, 15, 3.6, 13, 24.4, 12.4], color: dark}
+  - {box: [2.6, 24.4, 3, 13.4, 26.6, 13], color: amber}
+  - {box: [3.5, 17.4, 3.3, 12.5, 23.4, 3.6], color: black, faces: {front: {tile: 670, area: [4, 11, 18, 12]}}, also: [180]}
+  # three buttons: grades of fuel
+  - {box: [4.2, 15.7, 3.3, 6, 16.9, 3.6], color: "#58b05c", also: [180], detail: true}
+  - {box: [7.1, 15.7, 3.3, 8.9, 16.9, 3.6], color: amber, also: [180], detail: true}
+  - {box: [10, 15.7, 3.3, 11.8, 16.9, 3.6], color: "#d1342c", also: [180], detail: true}
+  # the lock and the louvres of a service door
+  - {box: [5, 8.9, 3.4, 11, 9.4, 3.6], color: "#a87812", also: [180], detail: true}
+  - {box: [5, 7.7, 3.4, 11, 8.2, 3.6], color: "#a87812", also: [180], detail: true}
+  - {box: [10.6, 5, 3.3, 11.3, 6, 3.6], color: metal, also: [180], detail: true}
+  # on each end: the holder, the nozzle in it, the hose from the head
+  - {box: [12.5, 9.4, 6, 13.6, 14.4, 10], color: black, also: [180]}
+  - {box: [13.6, 10.4, 7, 14.6, 14, 8.4], color: metal, also: [180], detail: true}
+  - {box: [13.6, 13, 8.4, 14.6, 14, 10.4], color: black, also: [180], detail: true}
+  - {box: [13.8, 8.6, 7.3, 14.4, 10.4, 8.1], color: metal, also: [180], detail: true}
+  - tube: [[13, 21, 9.4], [14.6, 20.6, 9.4], [15.3, 17, 9.6], [15.3, 7, 10.4], [15, 5.2, 9.6], [14.8, 5.8, 8.6], [14.2, 8.8, 7.8]]
+    radius: 0.45
+    sides: 5
+    color: black
+    also: [180]
+    detail: true

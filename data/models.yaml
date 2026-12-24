@@ -35,3 +35,9 @@ models:
   - {block: reactor_core, file: reactor_core.glb, fill: 1.0}
   - {block: steam_turbine, file: steam_turbine.glb, fill: 1.0}
   - {block: centrifuge, file: centrifuge.glb, fill: 0.95}
+  # 0.83: baked from data/models/src by `make models`
+  - {block: fuel_pump, file: fuel_pump.glb, far: fuel_pump.far.glb, icon: fuel_pump.png, height: 2, range: 160}
+  - {block: fridge, file: fridge.glb, far: fridge.far.glb, icon: fridge.png, height: 2}
+  - {block: machining_bench, file: machining_bench.glb, far: machining_bench.far.glb, icon: machining_bench.png}
+  - {block: small_generator, file: small_generator.glb, far: small_generator.far.glb, icon: small_generator.png}
+  - {block: stop_sign, file: stop_sign.glb, far: stop_sign.far.glb, icon: stop_sign.png, height: 2, range: 160}

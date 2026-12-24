@@ -28,6 +28,7 @@ tools/                      craft-genconfig (renders config files), librecraft-i
                             craft-derive-textures.py (derives tiles/icons from existing art, free),
                             craft-worldmap.c (`make worldmap`: a biome map of a seed, for tuning),
                             craft-loadtest.c (`make loadtest`: many scripted players and where the ticks' time goes),
+                            craft-bake-models.c (`make models`: data/models/src/*.mesh.yaml to .glb and icons),
                             craft-newmod.sh (starts a mod; `make check-mod MOD=…` checks one),
                             craft-loop-crossfade.py, craft-glb-texture.py (audio loops, model textures)
 data/                       default-config.yaml (generated), blocks.yaml, items.yaml, materials.yaml,
@@ -35,7 +36,8 @@ data/                       default-config.yaml (generated), blocks.yaml, items.
                             mars.yaml (the lost base's log),
                             recipes/, smelting.yaml,
                             worldgen/overworld.yaml (the overworld generator), worldgen/mainline.yaml (the endless line and its stops), worldgen/*.rvgen (classic, flat),
-                            textures/ (atlases), models/ (mob and machine .glb), sounds/, music/,
+                            models.yaml (which blocks are drawn as models, docs/development/models.org),
+                            textures/ (atlases), models/ (mob and machine .glb, src/ the text files some are baked from), sounds/, music/,
                             icons, desktop entry, web/ (the portal's templates and static files: htmx)
 assets/                     manifest.yaml (provenance of generated art), src/ (the generated pieces)
 mods/                       example mods, one for each thing a mod can add; test-mods loads them all

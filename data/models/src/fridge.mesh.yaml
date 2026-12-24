@@ -1,0 +1,39 @@
+# A fridge with a freezer above, two blocks high.
+# docs/development/make-a-model.org explains the format, `make models` bakes it.
+version: 1
+colors:
+  body: "#aebccb"
+  door: "#bccad8"
+  dark: "#4b535e"
+  seal: "#6d7783"
+  handle: "#e9eef3"
+icon: {angle: -25, pitch: 14}
+parts:
+  # the cabinet, a plinth in the shade under it, and the doors in front
+  - {box: [1.5, 0, 4, 14.5, 1.5, 15], color: dark}
+  - {box: [1, 1.5, 4, 15, 29, 15.2], color: body, grain: 0.02, faces: {back: {color: seal}}}
+  - {box: [1.5, 2, 3.5, 14.5, 28.5, 4], color: seal}
+  - {box: [1, 1.5, 1.5, 15, 18.5, 3.5], color: door, grain: 0.02}
+  - {box: [1, 19.2, 1.5, 15, 29, 3.5], color: door, grain: 0.02}
+  # handles on two feet each
+  - {box: [2.4, 10, 0.4, 3.6, 17.5, 1], color: handle}
+  - {box: [2.4, 20.2, 0.4, 3.6, 25, 1], color: handle}
+  - {box: [2.6, 10.4, 1, 3.4, 11.4, 1.5], color: seal, detail: true}
+  - {box: [2.6, 16, 1, 3.4, 17, 1.5], color: seal, detail: true}
+  - {box: [2.6, 20.6, 1, 3.4, 21.6, 1.5], color: seal, detail: true}
+  - {box: [2.6, 23.6, 1, 3.4, 24.6, 1.5], color: seal, detail: true}
+  # hinges, feet and the slots of the plinth
+  - {box: [13.4, 29, 2, 15, 29.6, 4.6], color: dark, detail: true}
+  - {box: [13.4, 18.5, 1.8, 15, 19.2, 3.4], color: dark, detail: true}
+  - {box: [3, 0.5, 3.8, 13, 0.9, 4], color: "#20242a", detail: true}
+  # what hangs on the door: a note under two magnets
+  - {box: [7, 9.5, 1.35, 11, 14.5, 1.5], color: "#f3efdc", faces: {back: none}}
+  - {box: [8.6, 13.8, 1.1, 9.4, 14.6, 1.35], color: "#d1342c", detail: true}
+  - {box: [11.8, 22, 1.2, 12.8, 23, 1.5], color: "#3c7bd0", detail: true}
+  - {box: [10.2, 23.6, 1.2, 11.2, 24.6, 1.5], color: "#e0a21c", detail: true}
+  # the pipes at the back
+  - {box: [3, 6, 15.2, 13, 6.6, 15.8], color: "#23272d", detail: true}
+  - {box: [3, 10, 15.2, 13, 10.6, 15.8], color: "#23272d", detail: true}
+  - {box: [3, 14, 15.2, 13, 14.6, 15.8], color: "#23272d", detail: true}
+  - {box: [3, 18, 15.2, 13, 18.6, 15.8], color: "#23272d", detail: true}
+  - {box: [3, 2, 15.2, 12, 5, 15.9], color: "#23272d", detail: true}

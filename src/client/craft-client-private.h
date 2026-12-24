@@ -327,6 +327,7 @@ struct _CraftClient
 	CraftClientMob          mobs[CRAFT_CLIENT_N_MOBS];
 	CraftModelTable        *model_table;   /* (owned) (nullable) data/models.yaml and the mods' */
 	CraftClientModels      *models;        /* (owned) (nullable) craft-client-models.c */
+	gboolean                models_one_by_one; /* no instancing: what an old driver gets, and the tests measure */
 	GArray                 *machine_kinds; /* guint16 per block id: 0 not watched, 1 heard, else its model + 1 */
 	GHashTable             *machines;     /* gint64 position key → CraftClientMachine (owned) */
 	CraftClientAudio       *audio;        /* (owned) (nullable) sounds and music; NULL without a device */
@@ -630,6 +631,9 @@ void     craft_client_models_load         (CraftClient     *self);
 void     craft_client_models_unload       (CraftClient     *self);
 void     craft_client_models_begin        (CraftClient     *self);
 void     craft_client_models_draw         (CraftClient     *self);
+const Texture2D *
+         craft_client_models_icon         (CraftClient     *self,
+                                           guint16          block);
 /* craft-client-machines.c */
 void     craft_client_machines_init       (CraftClient     *self);
 void     craft_client_machines_chunk_added (CraftClient    *self,
@@ -1118,6 +1122,9 @@ void     craft_client_palette_deep(CraftClient *self,
 gfloat   craft_client_palette_min_light(CraftClient *self,
                                         gboolean     deep);
 gfloat   craft_client_palette_ao_strength(CraftClient *self);
+gchar   *craft_client_palette_graded_file (CraftClient     *self,
+                                           const gchar     *path,
+                                           const gchar     *base);
 gchar   *craft_client_palette_graded_path(CraftClient *self,
                                           const gchar *relative);
 

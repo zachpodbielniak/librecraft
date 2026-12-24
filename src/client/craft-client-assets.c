@@ -276,8 +276,8 @@ craft_client_assets_unload(
  * @y: top edge, pixels
  * @size: the cell, pixels
  *
- * Draws an item's picture into a cell: its icon from the item atlas, or a
- * block item's side tile from the block atlas.
+ * Draws an item's picture into a cell: its icon from the item atlas, a
+ * block item's picture of its model, or its side tile from the block atlas.
  *
  * Returns: %FALSE when there is no art for it (the caller draws colours)
  */
@@ -308,6 +308,19 @@ craft_client_draw_item_art(
 		                   ICON_PX, ICON_PX };
 		DrawTexturePro(self->item_atlas, src, dst, (Vector2){ 0, 0 }, 0.0f, WHITE);
 		return TRUE;
+	}
+
+	/* a block that is a model in the world is one here too (0.83) */
+	if (def->block != 0)
+	{
+		const Texture2D *icon = craft_client_models_icon(self, def->block);
+
+		if (icon != NULL)
+		{
+			src = (Rectangle){ 0.0f, 0.0f, (gfloat)icon->width, (gfloat)icon->height };
+			DrawTexturePro(*icon, src, dst, (Vector2){ 0, 0 }, 0.0f, WHITE);
+			return TRUE;
+		}
 	}
 
 	/* a block: the face the player sees from the side */

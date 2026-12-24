@@ -1,0 +1,117 @@
+#+title: Make a model from a text file
+#+description: A stop sign in three steps: boxes, a picture on a plate, small parts and the form for far away; then the table entry, checking it, and the same in a mod
+#+authors: Zach Podbielniak
+#+categories: librecraft docs development models guide
+#+created: 2026-12-24T18:00:00-0500
+#+updated: 2026-12-24T18:00:00-0500
+#+version: 0.83.0
+
+* Make a model from a text file
+:PROPERTIES:
+:CUSTOM_ID: make-a-model
+:END:
+No 3D program and no paid service: a model is a list of parts in a YAML file. This makes the stop sign. Every key is in [[file:models.org::#mesh-yaml][Models]].
+
+[[file:../images/m76-guide.png]]
+
+* 1. Boxes
+:PROPERTIES:
+:CUSTOM_ID: boxes
+:END:
+Write =data/models/src/stop_sign.mesh.yaml=:
+
+#+begin_src yaml
+version: 1
+parts:
+  - {box: [7.2, 0, 7.2, 8.8, 29.4, 8.6], color: "#8e97a1"}   # the post
+  - {box: [1, 15.6, 6.6, 15, 29.6, 7.2], color: "#d1342c"}   # the plate
+#+end_src
+
+- Lengths are sixteenths of a block: this post is 29.4 / 16 = 1.84 blocks high.
+- A box is one corner, then the corner opposite: x, y, z, then x, y, z.
+- The front is z = 0. The plate ends at z = 6.6, the post begins at 7.2 behind it.
+- Parts may touch and overlap. Two faces in the same plane flicker, so let one stand 0.2 or more before the other.
+
+* 2. A shape and a picture
+:PROPERTIES:
+:CUSTOM_ID: picture
+:END:
+The plate becomes a flat cylinder with eight sides. Its end at the front gets the sign from the block atlas:
+
+#+begin_src yaml
+  - cylinder: [8, 22.6, 7.2, 8, 22.6, 6.6]    # from its back to its front
+    radius: 7.5
+    sides: 8
+    color: "#e8e8e8"
+    bevel: 0
+    faces:
+      end: {tile: 489, area: [1, 1, 30, 30]}
+#+end_src
+
+- =tile= counts the 32 pixel squares of =data/textures/blocks.png=, 8 to a row, from 0.
+- The plate is 15 sixteenths wide, which is 30 pixels at 32 to a block. So the 30 pixels of the =area= lie on it one to one and the letters stay sharp.
+
+* 3. Small parts, and the form for far away
+:PROPERTIES:
+:CUSTOM_ID: details
+:END:
+#+begin_src yaml
+  - {box: [7.7, 3, 7.1, 8.3, 3.7, 8.7], color: "#3d444c", detail: true}                         # a hole
+  - {box: [6.4, 0.8, 6.4, 7, 1.3, 7], color: "#c9ced4", also: [90, 180, 270], detail: true}     # four bolts
+#+end_src
+
+- =detail: true= leaves a part out from 16 blocks on. Mark everything one would not miss there.
+- =also= repeats a part, turned about the block's middle.
+- Where round parts are needed close by, put one box with =simple: true= in their place for far away; see the frame in =small_generator.mesh.yaml=.
+
+* 4. Bake it and put it in the table
+:PROPERTIES:
+:CUSTOM_ID: bake
+:END:
+#+begin_src sh
+make models
+#+end_src
+
+This writes =stop_sign.glb=, =stop_sign.far.glb= and =icons/stop_sign.png= in =data/models=. A mistake is named with the part it is in: =stop_sign.mesh.yaml: part 2: there is no key colour=. Then add a line to =data/models.yaml=:
+
+#+begin_src yaml
+  - {block: stop_sign, file: stop_sign.glb, far: stop_sign.far.glb, icon: stop_sign.png, height: 2}
+#+end_src
+
+=height: 2= because the block has an upper half, =stop_sign_top=. The model should stay about where the block's boxes are: those are still what one walks into.
+
+* 5. Look at it
+:PROPERTIES:
+:CUSTOM_ID: look
+:END:
+#+begin_src sh
+make
+deps/libregnum/build-aux/xrun.sh build/release/librecraft --no-audio -w look --view=30,-12 --frames=200 \
+    --screenshot=/tmp/look.png --exec "/gamemode creative" --exec "/time set noon" \
+    --exec "/tp 1.9 66.2 2.6" --exec "/fill 0 65 0 0 65 0 stop_sign south"
+#+end_src
+
+Look from the front and from behind, and check that
+
+- it stands on the floor and its front looks at you (=south= is toward the camera here);
+- nothing flickers where two parts meet;
+- it is as big as the thing is;
+- it still looks right from 20 blocks away.
+
+[[file:../images/m76-angle.png]]
+
+[[file:../images/m76-back.png]]
+
+Then run =make tests=: =test-models= checks files, sizes and that what you committed is what your text makes. Commit the text file, both =.glb= and the icon together.
+
+* In a mod
+:PROPERTIES:
+:CUSTOM_ID: mod
+:END:
+The same file, baked into the mod's own =models/=:
+
+#+begin_src sh
+build/release/craft-bake-models -o mods/my_signs/models mods/my_signs/src/stop_sign.mesh.yaml
+#+end_src
+
+with a =models.yaml= in the mod that has the table's line. It takes the place of the game's stop sign. =make check-mod MOD=mods/my_signs= checks it. (=make models= builds the program the first time.)

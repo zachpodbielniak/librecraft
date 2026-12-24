@@ -77,6 +77,14 @@ About 70 more blocks stopped being cubes: solar panels on a post, wind turbines,
 - Where something is in the way, the lower half stays alone, and a bed stays a cot. Nothing of yours is replaced.
 - Generated towns get the same treatment, so their terrain is what it was.
 
+* Real models
+:PROPERTIES:
+:CUSTOM_ID: models
+:END:
+Since 0.83 a block, or a pair, can be drawn as a model instead of its boxes: the fuel pump, the fridge, the lathe (=machining_bench=), the small generator and the stop sign are the first, beside the nine machines that had one. The boxes stay for walking into, aiming and light. See [[file:../development/models.org][Models]] and [[file:../development/make-a-model.org][Make a model from a text file]].
+
+[[file:../images/m76-shop.png]]
+
 * Adding one
 :PROPERTIES:
 :CUSTOM_ID: adding

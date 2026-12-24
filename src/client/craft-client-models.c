@@ -33,8 +33,8 @@
 #include <rlgl.h>
 
 /* beyond this many blocks (times the zoom of a scope) a model is drawn in
- * its simpler form: a sixteenth of a block is about two pixels there */
-#define SIMPLE_DISTANCE (28.0)
+ * its simpler form: a sixteenth of a block is two or three pixels there */
+#define SIMPLE_DISTANCE (16.0)
 /* buffers per form, one for each pass of a frame: writing to a buffer the
  * same frame already draws from would make the driver wait */
 #define N_PASSES (5)
@@ -76,11 +76,13 @@ typedef struct
 	gfloat               scale;       /* model units to blocks */
 	gfloat               lift;        /* blocks from the model's origin up to its base */
 	gfloat               centre[2];   /* its middle in x and z, blocks (subtracted) */
+	Texture2D            icon;        /* the item's picture; id 0 without one */
 } Entry;
 
 struct _CraftClientModels
 {
 	GPtrArray             *entries;   /* (element-type Entry): the table's, in its order */
+	GHashTable            *icons;     /* block id -> Texture2D (the entry's) */
 	GArray                *seen;      /* (element-type Copy): the copies in view of a pass */
 	guint                  pass;      /* passes drawn this frame */
 	gdouble                eye[3];
@@ -195,6 +197,8 @@ entry_free(
 
 	form_clear(&entry->near);
 	form_clear(&entry->far);
+	if (entry->icon.id != 0)
+		UnloadTexture(entry->icon);
 	g_free(entry);
 }
 
@@ -264,6 +268,44 @@ entry_load(
 	return TRUE;
 }
 
+/* icon_load: the picture of an entry's item, graded as the other icons are */
+static void
+icon_load(
+	CraftClient *self,
+	Entry       *entry
+){
+	const CraftModelDef *def = entry->def;
+	g_autofree gchar *base = g_strdup_printf("icon-%s.png", def->name);
+	g_autofree gchar *path = (def->icon != NULL) ? craft_client_palette_graded_file(self, def->icon, base) : NULL;
+
+	if (path == NULL)
+		return;
+	entry->icon = LoadTexture(path);
+	if (!IsTextureValid(entry->icon))
+	{
+		memset(&entry->icon, 0, sizeof entry->icon);
+		return;
+	}
+	SetTextureFilter(entry->icon, TEXTURE_FILTER_POINT);
+	g_hash_table_insert(self->models->icons, GUINT_TO_POINTER((guint)def->id), &entry->icon);
+}
+
+/**
+ * craft_client_models_icon: (skip)
+ * @self: a client
+ * @block: a block
+ *
+ * Returns: (transfer none) (nullable): the picture of the block's item when
+ *   its model has one
+ */
+const Texture2D *
+craft_client_models_icon(
+	CraftClient *self,
+	guint16      block
+){
+	return (self->models != NULL) ? g_hash_table_lookup(self->models->icons, GUINT_TO_POINTER((guint)block)) : NULL;
+}
+
 /**
  * craft_client_models_load: (skip)
  * @self: a client whose window is open
@@ -301,6 +343,7 @@ craft_client_models_load(
 
 	self->models = g_new0(CraftClientModels, 1);
 	self->models->entries = g_ptr_array_new_with_free_func(entry_free);
+	self->models->icons = g_hash_table_new(g_direct_hash, g_direct_equal);
 	self->models->seen = g_array_new(FALSE, FALSE, sizeof(Copy));
 	for (i = 0; i < craft_model_table_get_count(self->model_table); i++)
 	{
@@ -313,6 +356,7 @@ craft_client_models_load(
 		lrg_voxel_block_registry_set_render_mode(self->registry, entry->def->id, LRG_VOXEL_RENDER_INVISIBLE);
 		if (entry->def->top != 0)
 			lrg_voxel_block_registry_set_render_mode(self->registry, entry->def->top, LRG_VOXEL_RENDER_INVISIBLE);
+		icon_load(self, entry);
 	}
 }
 
@@ -334,6 +378,7 @@ craft_client_models_unload(
 			lrg_light_set_forget_shader(self->lights, models->lit);
 		g_clear_object(&models->lit);
 		g_clear_object(&models->caster);
+		g_hash_table_unref(models->icons);
 		g_ptr_array_unref(models->entries);
 		g_array_unref(models->seen);
 		g_free(models);
@@ -848,7 +893,9 @@ craft_client_models_draw(
 	planes_of(&view, planes);
 
 	/* the light set's numbers for this frame, into our own program */
-	if (self->shadow_pass)
+	if (self->models_one_by_one)
+		shader = NULL;
+	else if (self->shadow_pass)
 		shader = (models->caster != NULL) ? (const Shader *)grl_shader_get_handle(models->caster) : NULL;
 	else if (models->lit != NULL && lrg_light_set_bind_shader(self->lights, models->lit))
 		shader = (const Shader *)grl_shader_get_handle(models->lit);

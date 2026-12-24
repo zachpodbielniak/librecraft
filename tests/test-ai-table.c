@@ -93,6 +93,30 @@ test_limits(void)
 	g_assert_true(craft_ai_ledger_reserve(l, &none, "Ann", 1000000, 101));
 }
 
+/* only what gives up its own shell and files may answer */
+static void
+test_providers(void)
+{
+	g_autoptr(CraftAiTable) t = craft_ai_table_load(g_getenv("LIBRECRAFT_DATADIR"), NULL);
+	g_autoptr(GError) codex = NULL;
+	g_autoptr(GError) unknown = NULL;
+	guint i;
+
+	g_assert_false(craft_ai_check_provider("sh", &unknown));
+	g_assert_error(unknown, CRAFT_ERROR, CRAFT_ERROR_CONFIG);
+	if (!craft_ai_is_built_in())
+		return;
+	for (i = 0; i < craft_ai_table_get_n_tiers(t); i++)
+	{
+		g_autoptr(GError) error = NULL;
+
+		g_assert_true(craft_ai_check_provider(craft_ai_table_get_tier(t, i)->provider, &error));
+		g_assert_no_error(error);
+	}
+	g_assert_false(craft_ai_check_provider("codex-cli", &codex));
+	g_assert_error(codex, CRAFT_ERROR, CRAFT_ERROR_DENIED);
+}
+
 /* a restart is no new day */
 static void
 test_restart(void)
@@ -120,6 +144,7 @@ main(
 	g_test_add_func("/ai-table/tiers", test_tiers);
 	g_test_add_func("/ai-table/bad-files", test_bad_files);
 	g_test_add_func("/ai-table/limits", test_limits);
+	g_test_add_func("/ai-table/providers", test_providers);
 	g_test_add_func("/ai-table/restart", test_restart);
 	return g_test_run();
 }

@@ -85,6 +85,7 @@
 #include "server/craft-network.h"
 #include "server/craft-logistics.h"
 #include "server/craft-computer.h"
+#include "server/craft-ai.h"
 #include "server/craft-peripherals.h"
 #include "server/craft-robot.h"
 #include "server/craft-processors.h"

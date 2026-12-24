@@ -38,6 +38,10 @@ CLIENT ?= 1
 # that is the user's editor command in most environments and would
 # silently override it.
 EDITOR_MODULE ?= 1
+# AI in the game's computers (docs/computers/ai.org): ai-glib and mcp-glib,
+# libregnum's submodules, linked into liblibrecraft.  AI=0 builds without
+# either; everything else in the game stays.
+AI ?= 1
 
 ifeq ($(DEBUG),1)
 BUILD_TYPE := debug
@@ -110,6 +114,14 @@ HTMX_BUILDDIR := $(HTMX_DIR)/build/release
 HTMX_CFLAGS   := -isystem $(HTMX_DIR)/src -isystem $(HTMX_BUILDDIR)
 HTMX_LIBS     := $(HTMX_BUILDDIR)/libhtmx-glib-1.0.a
 
+# (libregnum itself is built without them: only its submodules are used)
+AIGLIB_DIR    ?= $(LIBREGNUM_DIR)/deps/ai-glib
+MCPGLIB_DIR   ?= $(LIBREGNUM_DIR)/deps/mcp-glib
+ifeq ($(AI),1)
+AI_CFLAGS := -DCRAFT_HAVE_AI=1 -isystem $(AIGLIB_DIR)/src -isystem $(AIGLIB_DIR)/build/release -isystem $(MCPGLIB_DIR)/src
+AI_LIBS   := $(AIGLIB_DIR)/build/release/libai-glib-1.0.a $(MCPGLIB_DIR)/build/libmcp-glib-1.0.a
+endif
+
 LRG_MAKE_FLAGS := DEBUG=$(DEBUG) STEAM=0 CAD=0 MCP=0 AI=0 \
 	BUILD_GIR=0 BUILD_EXAMPLES=0 BUILD_TESTS=0 \
 	GRAYLIB_DIR=$(GRAYLIB_DIR) YAMLGLIB_DIR=$(YAMLGLIB_DIR) CRISPY_DIR=$(CRISPY_DIR)
@@ -121,6 +133,10 @@ LRG_MAKE_FLAGS := DEBUG=$(DEBUG) STEAM=0 CAD=0 MCP=0 AI=0 \
 DEPS_REQUIRED := glib-2.0 gobject-2.0 gio-2.0 gio-unix-2.0 gmodule-2.0 \
 	json-glib-1.0 yaml-0.1 libdex-1 zlib luajit libarchive libsoup-3.0 \
 	libffi girepository-2.0
+
+ifeq ($(AI),1)
+DEPS_REQUIRED += libxml-2.0 gstreamer-1.0 gstreamer-app-1.0
+endif
 
 probe = $(shell $(PKG_CONFIG) --exists $(1) 2>/dev/null && echo 1 || echo 0)
 
@@ -198,7 +214,7 @@ DEFINE_CFLAGS := -D_GNU_SOURCE \
 CFLAGS_INC := -I$(PROJECT_ROOT)/src -I$(PROJECT_ROOT)/src/client -I$(PROJECT_ROOT)/$(OUTDIR)/include
 
 BASE_CFLAGS := $(CSTD) $(WARN_CFLAGS) $(OPT_CFLAGS) $(SAN_FLAGS) \
-	$(DEFINE_CFLAGS) $(CFLAGS_INC) $(LRG_CFLAGS) $(TALLOW_CFLAGS) $(HTMX_CFLAGS) $(LRG_FEATURE_CFLAGS) $(DEP_CFLAGS)
+	$(DEFINE_CFLAGS) $(CFLAGS_INC) $(LRG_CFLAGS) $(TALLOW_CFLAGS) $(HTMX_CFLAGS) $(AI_CFLAGS) $(LRG_FEATURE_CFLAGS) $(DEP_CFLAGS)
 
 LIB_CFLAGS    := $(BASE_CFLAGS) -fPIC -DLIBRECRAFT_COMPILATION -DG_LOG_DOMAIN=\"Librecraft\"
 CLIENT_CFLAGS := $(BASE_CFLAGS) -fPIC -DLIBRECRAFT_COMPILATION -DG_LOG_DOMAIN=\"Librecraft-Client\"
@@ -208,7 +224,7 @@ BIN_CFLAGS    := $(BASE_CFLAGS) -DG_LOG_DOMAIN=\"Librecraft\"
 # symbols (lrg_*, grl_*) from the one copy the game uses.
 LRG_LIBS := -L$(LRG_LIBDIR) -llibregnum -Wl,-rpath,$(LRG_LIBDIR)
 
-LIB_LIBS := $(HTMX_LIBS) $(LRG_LIBS) $(TALLOW_LIBS) $(LRG_FEATURE_LIBS) $(DEP_LIBS) -lm
+LIB_LIBS := $(HTMX_LIBS) $(AI_LIBS) $(LRG_LIBS) $(TALLOW_LIBS) $(LRG_FEATURE_LIBS) $(DEP_LIBS) -lm
 
 # Executables export their symbols so crispy mods can call back into the host.
 EXE_LDFLAGS := $(SAN_FLAGS) -Wl,--export-dynamic

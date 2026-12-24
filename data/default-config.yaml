@@ -1045,6 +1045,33 @@ server:
         # Range 65536 to 1073741824. Default: 16777216.
         max_size: 16777216
 
+  # AI in the game's computers (docs/configuration/ai.org). Answers come from a command line program on this machine, under YOUR account with its provider, for everyone you let use it.
+  ai:
+
+    # Let players' computers ask an AI. Off, nothing is ever started or sent.
+    # true or false. Default: false. SECURITY: read the description before changing.
+    enabled: false
+
+    # Requests a real day for the whole server; 0 is no limit.
+    # Range 0 to 1000000. Default: 500. SECURITY: read the description before changing.
+    requests_per_day: 500
+
+    # Tokens a real day for the whole server, questions and answers; 0 is no limit.
+    # Range 0 to 1000000000000. Default: 2000000. SECURITY: read the description before changing.
+    tokens_per_day: 2000000
+
+    # Requests a real day for one player; 0 is no limit.
+    # Range 0 to 1000000. Default: 100. SECURITY: read the description before changing.
+    player_requests_per_day: 100
+
+    # Tokens a real day for one player; 0 is no limit.
+    # Range 0 to 1000000000000. Default: 500000. SECURITY: read the description before changing.
+    player_tokens_per_day: 500000
+
+    # An answer that takes longer is given up.
+    # Range 10 to 3600. Default: 300.
+    timeout_seconds: 300
+
   # Fighting (0.41; docs/gameplay/combat/): weapons, armour, bows and guns.
   combat:
 

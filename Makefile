@@ -111,6 +111,13 @@ deps:
 		{ echo "htmx-glib missing: run 'git submodule update --init deps/htmx-glib'"; exit 1; }
 	@echo "  MAKE    htmx-glib (static)"
 	@$(MAKE) --no-print-directory -C $(HTMX_DIR) DEBUG=0 ASAN=0 UBSAN=0 static >/dev/null
+ifeq ($(AI),1)
+	@test -f $(AIGLIB_DIR)/deps/mcp-glib/Makefile || \
+		{ echo "ai-glib missing: run 'git submodule update --init --recursive', or build with AI=0"; exit 1; }
+	@echo "  MAKE    mcp-glib and ai-glib (static)"
+	@$(MAKE) --no-print-directory -C $(MCPGLIB_DIR) DEBUG=0 build/libmcp-glib-1.0.a >/dev/null
+	@$(MAKE) --no-print-directory -C $(AIGLIB_DIR) DEBUG=0 static >/dev/null
+endif
 
 .PHONY: lib  ## Build liblibrecraft (and liblibrecraft-client with CLIENT=1)
 lib: $(GENERATED_HEADERS) $(LIB_SHARED) $(PC_FILE) $(if $(filter 1,$(CLIENT)),$(CLIENT_LIB_SHARED))

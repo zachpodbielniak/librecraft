@@ -14,7 +14,7 @@
 
 #+begin_example
 gcc make pkgconf-pkg-config git ShellCheck glib2-devel libdex-devel json-glib-devel libyaml-devel
-libarchive-devel zlib-ng-compat-devel openssl-devel libpq-devel sqlite-devel readline-devel libsoup3-devel fribidi-devel
+libarchive-devel zlib-ng-compat-devel openssl-devel libpq-devel sqlite-devel readline-devel libsoup3-devel fribidi-devel libxml2-devel gstreamer1-devel gstreamer1-plugins-base-devel
 luajit-devel libffi-devel gobject-introspection-devel mesa-libGL-devel libX11-devel libXrandr-devel
 libXinerama-devel libXcursor-devel libXi-devel wayland-devel libxkbcommon-devel alsa-lib-devel openxr-devel
 #+end_example

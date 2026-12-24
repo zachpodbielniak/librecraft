@@ -205,6 +205,7 @@ craft_client_finalize(
 	g_clear_object(&self->items);
 	g_clear_pointer(&self->entities, g_hash_table_unref);
 	g_clear_pointer(&self->machines, g_hash_table_unref);
+	g_clear_pointer(&self->machine_kinds, g_array_unref);
 	if (self->decode_pool != NULL)
 		g_thread_pool_free(g_steal_pointer(&self->decode_pool), TRUE, TRUE);
 	if (self->decoded != NULL)
@@ -2362,6 +2363,12 @@ draw_world(
 	craft_client_floodlights_frame(self, eye);
 	lrg_light_set_set_origin(self->lights, self->origin[0], self->origin[1], self->origin[2]);
 
+	/* what is drawn as a model this frame, said once for all passes.  Whoever
+	 * draws with craft_client_models_add() is called from here */
+	craft_client_models_begin(self);
+	craft_client_machines_gather(self);
+	craft_client_rv_gather(self);
+
 	if (self->shadows != NULL && day > 0.01f)
 	{
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_SHADOWS);
@@ -2415,7 +2422,7 @@ draw_world(
 	self->model_shader = (lrg_light_set_get_shader(self->lights) != NULL)
 	                     ? (Shader *)grl_shader_get_handle(lrg_light_set_get_shader(self->lights)) : NULL;
 	craft_client_draw_entities(self);
-	craft_client_draw_machines(self);
+	craft_client_models_draw(self);
 	/* trains (0.48) */
 	craft_client_trains_draw(self);
 	self->model_shader = NULL;

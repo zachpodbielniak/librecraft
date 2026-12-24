@@ -175,9 +175,9 @@ typedef struct
 	gfloat          lift;        /* blocks from the model origin up to its feet */
 } CraftClientMob;
 
-/* a machine drawn as a model instead of a cube (craft-client-machines.c) */
-#define CRAFT_CLIENT_N_MACHINES (9)
+typedef struct _CraftClientModels CraftClientModels;
 
+/* a vehicle drawn as a model (craft-client-vehicle.c) */
 typedef struct
 {
 	gboolean loaded;
@@ -325,8 +325,9 @@ struct _CraftClient
 	Texture2D               block_atlas;  /* the voxel atlas, for HUD icons (id 0: none) */
 	Texture2D               item_atlas;   /* item icons (id 0: none) */
 	CraftClientMob          mobs[CRAFT_CLIENT_N_MOBS];
-	CraftClientMachineModel machine_models[CRAFT_CLIENT_N_MACHINES];
-	guint16                 machine_ids[CRAFT_CLIENT_N_MACHINES];  /* the block each model draws, 0: none */
+	CraftModelTable        *model_table;   /* (owned) (nullable) data/models.yaml and the mods' */
+	CraftClientModels      *models;        /* (owned) (nullable) craft-client-models.c */
+	GArray                 *machine_kinds; /* guint16 per block id: 0 not watched, 1 heard, else its model + 1 */
 	GHashTable             *machines;     /* gint64 position key → CraftClientMachine (owned) */
 	CraftClientAudio       *audio;        /* (owned) (nullable) sounds and music; NULL without a device */
 	gboolean                no_audio;     /* --no-audio: never open a device */
@@ -624,6 +625,11 @@ void     craft_client_draw_model_casters  (CraftClient     *self,
 	((self)->prof_sum[(phase)] += (gdouble)(g_get_monotonic_time() - (self)->prof_start[(phase)]))
 gchar   *craft_client_profile_line        (CraftClient     *self);
 
+/* craft-client-models.c (what everybody may call is in craft-client-models.h) */
+void     craft_client_models_load         (CraftClient     *self);
+void     craft_client_models_unload       (CraftClient     *self);
+void     craft_client_models_begin        (CraftClient     *self);
+void     craft_client_models_draw         (CraftClient     *self);
 /* craft-client-machines.c */
 void     craft_client_machines_init       (CraftClient     *self);
 void     craft_client_machines_chunk_added (CraftClient    *self,
@@ -640,9 +646,13 @@ void     craft_client_set_block           (CraftClient     *self,
                                            gint             z,
                                            guint16          id,
                                            guint16          state);
-void     craft_client_draw_machines       (CraftClient     *self);
-void     craft_client_machines_load_models (CraftClient    *self);
-void     craft_client_machines_unload_models (CraftClient  *self);
+void     craft_client_machines_models_loaded (CraftClient  *self);
+void     craft_client_machines_gather     (CraftClient     *self);
+guint    craft_client_machines_model_of   (CraftClient     *self,
+                                           guint16          id,
+                                           guint16          state,
+                                           CraftClientModelInstance *instance,
+                                           const CraftModelDef **def);
 const CraftClientMachine *
          craft_client_nearest_machine     (CraftClient     *self,
                                            guint16          id,
@@ -729,6 +739,7 @@ void     craft_client_rv_set_block        (CraftClient     *self,
                                            gint             z,
                                            guint16          block,
                                            guint16          state);
+void     craft_client_rv_gather           (CraftClient     *self);
 void     craft_client_rv_draw             (CraftClient     *self,
                                            gboolean         transparent);
 gboolean craft_client_rv_is_camper        (CraftClient     *self,

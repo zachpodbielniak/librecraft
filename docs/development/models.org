@@ -1,0 +1,103 @@
+#+title: Models
+#+description: Blocks drawn as models: data/models.yaml, drawing many copies at once, the client API for it, mods
+#+authors: Zach Podbielniak
+#+categories: librecraft docs development models
+#+created: 2026-12-24T18:00:00-0500
+#+updated: 2026-12-24T18:00:00-0500
+#+version: 0.83.0
+
+* Models
+:PROPERTIES:
+:CUSTOM_ID: models
+:END:
+A block is drawn as boxes, or as a model in its place. The boxes stay what you walk into, aim at and what light sees. This page is the reference.
+
+* data/models.yaml
+:PROPERTIES:
+:CUSTOM_ID: table
+:END:
+#+begin_src yaml
+version: 1
+models:
+  - {block: pumpjack, file: pumpjack.glb, fill: 1.0, moving: rock}
+#+end_src
+
+| Key | Default | Meaning |
+|-----+---------+---------|
+| =block= | | the block it is drawn for. Without one, only code draws the model |
+| =name= | the block | what code calls it |
+| =file= | | the model, in =data/models= |
+| =far= | none | a simpler file, drawn from 28 blocks on |
+| =icon= | none | the item's picture, in =data/models/icons= |
+| =turn= | 0 | degrees that point the model's front where the block looks. 0: the file's front is -Z |
+| =fill= | none | blocks its longest side spans, centred on the block, standing on its floor. Without it the file's own size and place count: one unit is one block, 0 0 0 the middle of the block's floor |
+| =height= | 1 | blocks it is high. A block with a =NAME_top= needs 2; the boxes of both are then not drawn |
+| =range= | 96 | blocks from which on it is not drawn, measured flat |
+| =moving= | =none= | =rock=: it nods while the machine runs |
+
+The file is read when the client starts. An unknown key, block or value, a missing =file:=, two entries for one block or a height that does not fit the block is refused, with the entry's name in the message; every block is then drawn as boxes. A model file that is not there leaves only its own block as boxes.
+
+* How they are drawn
+:PROPERTIES:
+:CUSTOM_ID: drawing
+:END:
+- *Once a frame* everybody says what stands where: the table of blocks in the chunks, the rooms of campers and train cars, and other code. A copy costs 40 bytes and no search.
+- *Every pass* (each of the sun's shadow maps, then the picture) draws each model with one call per mesh, however many copies there are. Copies the pass does not see are left out.
+- *Far away* the =far:= form is drawn instead. A scope moves that distance out.
+- *Light* is the lit shader of the terrain (sun, torches, fog, shadows) times the light of the cell above the block, or of the brightest cell beside it under a ceiling.
+- *Glow.* Parts of a model marked as glowing shine whatever the light. For blocks they are on while the machine runs.
+- Without the lit shader (a very old driver) the copies are drawn one by one with raylib's.
+
+* Drawing models from code
+:PROPERTIES:
+:CUSTOM_ID: api
+:END:
+=src/client/craft-client-models.h=, for things that are not one block with one model, such as machines in a rack.
+
+| Function | Does |
+|----------+------|
+| =craft_client_models_lookup(client, "name")= | the model of an entry of the table, 0 without one. Loads it the first time; ask once and keep the number |
+| =craft_client_models_get_size()= | width, height and depth in blocks |
+| =craft_client_model_instance_init(&copy, x, y, z)= | a copy at a place, looking to -Z, in full light, lamps off |
+| =craft_client_models_light(client, x, y, z, copy.tint)= | the light of a place as a tint. Once for a whole rack: this one does look a chunk up |
+| =craft_client_models_add(client, model, &copy)= | draws the copy in this frame, with its shadow |
+| =craft_client_models_get_stats()= | copies, draw calls and triangles of the last frame |
+
+#+begin_src c
+/* called every frame from draw_world() in craft-client.c, beside
+ * craft_client_machines_gather() */
+void
+craft_client_racks_gather(
+	CraftClient *self
+){
+	CraftClientModelInstance copy;
+
+	craft_client_model_instance_init(&copy, rack_x + 0.5, rack_y, rack_z + 0.5);
+	copy.yaw = -90.0f * facing;
+	craft_client_models_light(self, front_x, rack_y + 1.5, front_z, copy.tint);
+	craft_client_models_add(self, rack_model, &copy);
+
+	copy.pos[1] += slot * UNIT_HEIGHT;     /* the same place, light and turn */
+	copy.glow[1] = 255;                    /* its lamps are green */
+	craft_client_models_add(self, server_model, &copy);
+}
+#+end_src
+
+- A model that only code draws has a =name:= and no =block:= in =data/models.yaml=.
+- =scale= and =nod= (degrees about its own X axis) are per copy too. Per copy, =glow= colours the glowing parts; all 0 is off.
+- Everything here belongs to the main thread.
+
+* In mods
+:PROPERTIES:
+:CUSTOM_ID: mods
+:END:
+A mod may have a =models.yaml= with a =models/= beside it, the same as the game's. Its entry for a block, or of a name, takes the place of the one there; two mods with the same block: the one loaded last. Every file named has to exist, and a name with a =/= in it is refused. =make check-mod= checks all of this. Only what one sees changes, so other players need not have the mod.
+
+* Limits
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+- The upper half of a pair is never drawn alone, and a lower half under a ceiling lower than it is high keeps its whole model.
+- A block without =facing:= in =data/blocks.yaml= has models that all look the same way.
+- Models have no transparent parts: a texel is there or it is not.
+- The vivid palette does not grade model textures.

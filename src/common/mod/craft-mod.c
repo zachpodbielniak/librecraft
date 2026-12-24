@@ -394,6 +394,7 @@ static const struct
 	{ "loadouts.yaml", "loadouts", FALSE, TRUE },
 	{ "rolling-stock.yaml", "train cars", FALSE, TRUE },
 	{ "car-rooms.yaml", "car rooms", FALSE, TRUE },
+	{ "models.yaml", "models", FALSE, FALSE },
 	{ "buildings", "buildings", TRUE, FALSE },
 	{ "sites", "places along the line", TRUE, FALSE }
 };

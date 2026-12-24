@@ -1,60 +1,33 @@
-/* craft-client-machines.c - machine blocks the client watches and draws
+/* craft-client-machines.c - blocks the client watches and draws as models
  *
  * Copyright (C) 2026 Zach Podbielniak
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * The client keeps a table of the machine blocks in the chunks it holds
- * (furnaces, combustion generators, pumpjacks, refineries and tanks) with
+ * The client keeps a table of the blocks in the chunks it holds that are
+ * drawn as models (data/models.yaml) or have a sound of their own, with
  * their block states, so it can:
  *
- *   - draw the pumpjack, refinery, generator and tank as models
- *     (data/models/<machine>.glb) instead of textured cubes, turned by
- *     their facing, the pumpjack rocking while it runs;
+ *   - say every frame where a model stands (craft-client-models.c draws
+ *     them), turned by the block's facing, the pumpjack rocking while it
+ *     runs;
  *   - find the nearest running machine of a kind for its sound loop and
  *     for the music (craft-client-audio.c).
  *
  * The table is filled when a chunk arrives (only chunks whose palette
- * holds a machine are scanned), updated by every block change and emptied
- * per chunk on unload.  A machine with a model has its block made
- * invisible in the client's own registry, so the voxel mesher leaves a
- * hole the model fills; picking uses collision, so it is still targeted,
- * and its item icon still draws from its tiles.
+ * holds such a block are scanned), updated by every block change and emptied
+ * per chunk on unload.  A block with a model is made invisible in the
+ * client's own registry, so the voxel mesher leaves a hole the model fills;
+ * picking uses collision, so it is still targeted.
  *
  * Main thread only, like the rest of the client.
  */
 
 #include "craft-client-private.h"
 
-/* how far machine models are drawn, in blocks */
-#define MACHINE_DRAW_RANGE (96.0)
+/* how far a running pumpjack leans to either side, degrees */
+#define ROCK_DEGREES (0.12f * 180.0f / (gfloat)G_PI)
 
-/* the machines with models: which block, which file, and the extra turn
- * that points the model's front where the block's facing looks */
-typedef struct
-{
-	const gchar *block;
-	const gchar *file;
-	gfloat       yaw_offset;   /* degrees */
-	gfloat       fill;         /* fraction of the block the model spans */
-	gboolean     rocks;        /* nods while running (the pumpjack) */
-} MachineArt;
-
-static const MachineArt machine_art[CRAFT_CLIENT_N_MACHINES] = {
-	{ "pumpjack",             "pumpjack.glb",  0.0f, 1.00f, TRUE },
-	{ "refinery",             "refinery.glb",  0.0f, 1.00f, FALSE },
-	{ "combustion_generator", "generator.glb", 0.0f, 1.00f, FALSE },
-	{ "tank",                 "tank.glb",      0.0f, 1.00f, FALSE },
-	/* 0.33: a tripod work light, a little smaller than its block */
-	{ "work_light",           "work_light.glb", 0.0f, 0.85f, FALSE },
-	/* 0.41: the sentry turret on its mount */
-	{ "sentry_turret",        "sentry_turret.glb", 0.0f, 0.90f, FALSE },
-	/* 0.49: nuclear power */
-	{ "reactor_core",         "reactor_core.glb",  0.0f, 1.00f, FALSE },
-	{ "steam_turbine",        "steam_turbine.glb", 0.0f, 1.00f, FALSE },
-	{ "centrifuge",           "centrifuge.glb",    0.0f, 0.95f, FALSE },
-};
-
-/* blocks tracked for sounds only (their cube stays) */
+/* blocks tracked for sounds only (their boxes stay) */
 static const gchar *const sound_only[] = { "furnace", "conveyor_drive", NULL };
 
 /*
@@ -77,24 +50,14 @@ position_key(
 /*
  * is_tracked:
  *
- * Whether block @id is a machine the table follows.
+ * Whether block @id is one the table follows.
  */
 static gboolean
 is_tracked(
 	CraftClient *self,
 	guint16      id
 ){
-	guint i;
-
-	if (id == LRG_VOXEL_AIR)
-		return FALSE;
-	for (i = 0; i < CRAFT_CLIENT_N_MACHINES; i++)
-		if (self->machine_ids[i] == id)
-			return TRUE;
-	for (i = 0; sound_only[i] != NULL; i++)
-		if (lrg_voxel_block_registry_lookup(self->registry, sound_only[i]) == id)
-			return TRUE;
-	return FALSE;
+	return id < self->machine_kinds->len && g_array_index(self->machine_kinds, guint16, id) != 0;
 }
 
 /*
@@ -129,12 +92,24 @@ track(
 	g_hash_table_replace(self->machines, g_memdup2(&key, sizeof key), m);
 }
 
+/* follow: blocks of @id are watched, and drawn as @model (0: only heard) */
+static void
+follow(
+	CraftClient *self,
+	guint16      id,
+	guint        model
+){
+	if (id != LRG_VOXEL_AIR && id < self->machine_kinds->len)
+		g_array_index(self->machine_kinds, guint16, id) = (guint16)(model + 1);
+}
+
 /**
  * craft_client_machines_init:
  * @self: a client with its registry
  *
- * Creates the machine table and resolves the machine blocks by name (a
- * data directory without them tracks nothing).
+ * Creates the table and resolves the blocks with sounds by name (a data
+ * directory without them tracks nothing).  Those with models follow when the
+ * models are loaded, craft_client_machines_models_loaded().
  */
 void
 craft_client_machines_init(
@@ -143,8 +118,32 @@ craft_client_machines_init(
 	guint i;
 
 	self->machines = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
-	for (i = 0; i < CRAFT_CLIENT_N_MACHINES; i++)
-		self->machine_ids[i] = lrg_voxel_block_registry_lookup(self->registry, machine_art[i].block);
+	self->machine_kinds = g_array_new(FALSE, TRUE, sizeof(guint16));
+	g_array_set_size(self->machine_kinds, lrg_voxel_block_registry_get_count(self->registry));
+	for (i = 0; sound_only[i] != NULL; i++)
+		follow(self, lrg_voxel_block_registry_lookup(self->registry, sound_only[i]), 0);
+}
+
+/**
+ * craft_client_machines_models_loaded:
+ * @self: a client whose models were just loaded
+ *
+ * Follows the blocks that are drawn as models.
+ */
+void
+craft_client_machines_models_loaded(
+	CraftClient *self
+){
+	guint i;
+
+	for (i = 0; self->model_table != NULL && i < craft_model_table_get_count(self->model_table); i++)
+	{
+		const CraftModelDef *def = craft_model_table_get(self->model_table, i);
+		guint model = (def->id != 0) ? craft_client_models_lookup(self, def->name) : 0;
+
+		if (model != 0)
+			follow(self, def->id, model);
+	}
 }
 
 /**
@@ -155,8 +154,8 @@ craft_client_machines_init(
  * @cz: chunk Z
  *
  * Records the machines of a chunk that just arrived.  The chunk's palette
- * is asked first, so the common chunk without machines costs a few
- * lookups, not 32768.
+ * is asked first, so the common chunk without machines costs one lookup per
+ * kind, not 32768.
  */
 void
 craft_client_machines_chunk_added(
@@ -178,14 +177,8 @@ craft_client_machines_chunk_added(
 	chunk = lrg_voxel_world_get_chunk(self->world, cx, cy, cz);
 	if (chunk == NULL)
 		return;
-	for (i = 0; i < CRAFT_CLIENT_N_MACHINES && !any; i++)
-		any = self->machine_ids[i] != 0 && lrg_voxel_chunk_count_id(chunk, self->machine_ids[i]) > 0;
-	for (i = 0; sound_only[i] != NULL && !any; i++)
-	{
-		guint16 id = lrg_voxel_block_registry_lookup(self->registry, sound_only[i]);
-
-		any = id != 0 && lrg_voxel_chunk_count_id(chunk, id) > 0;
-	}
+	for (i = 1; i < self->machine_kinds->len && !any; i++)
+		any = is_tracked(self, (guint16)i) && lrg_voxel_chunk_count_id(chunk, (guint16)i) > 0;
 	if (!any)
 		return;
 	for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
@@ -317,106 +310,87 @@ craft_client_nearest_machine(
 	return best;
 }
 
-/**
- * craft_client_machines_load_models:
- * @self: a client whose window is open
- *
- * Loads each machine's model and fits it into its block (the longest side
- * spans the block, centred, standing on the floor), then hides that
- * block's cube.  A missing model leaves the textured cube.
- */
-void
-craft_client_machines_load_models(
-	CraftClient *self
-){
-	guint i;
-
-	for (i = 0; i < CRAFT_CLIENT_N_MACHINES; i++)
-	{
-		const MachineArt *art = &machine_art[i];
-		CraftClientMachineModel *mm = &self->machine_models[i];
-		g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "models", art->file, NULL);
-		BoundingBox box;
-		gfloat w;
-		gfloat h;
-		gfloat d;
-
-		if (self->machine_ids[i] == 0 || !g_file_test(path, G_FILE_TEST_IS_REGULAR))
-			continue;
-		mm->model = LoadModel(path);
-		if (!IsModelValid(mm->model))
-		{
-			g_message("librecraft: %s does not load; drawing the block instead", path);
-			continue;
-		}
-		mm->loaded = TRUE;
-		box = GetModelBoundingBox(mm->model);
-		w = box.max.x - box.min.x;
-		h = box.max.y - box.min.y;
-		d = box.max.z - box.min.z;
-		mm->scale = art->fill / MAX(MAX(w, d), MAX(h, 1e-3f));
-		mm->lift = -box.min.y * mm->scale;
-		mm->centre[0] = (box.min.x + box.max.x) * 0.5f * mm->scale;
-		mm->centre[1] = (box.min.z + box.max.z) * 0.5f * mm->scale;
-		/* the model replaces the cube; collision and picking stay */
-		lrg_voxel_block_registry_set_render_mode(self->registry, self->machine_ids[i], LRG_VOXEL_RENDER_INVISIBLE);
-	}
-}
-
-/**
- * craft_client_machines_unload_models:
- * @self: a client whose window is still open
- *
- * Frees the machine models (GPU side).
- */
-void
-craft_client_machines_unload_models(
-	CraftClient *self
-){
-	guint i;
-
-	for (i = 0; i < CRAFT_CLIENT_N_MACHINES; i++)
-	{
-		if (self->machine_models[i].loaded)
-			UnloadModel(self->machine_models[i].model);
-		memset(&self->machine_models[i], 0, sizeof self->machine_models[i]);
-	}
-}
-
 /*
- * rotate_x:
+ * model_light:
  *
- * The matrix of a turn of @radians about the X axis (raylib's column-major
- * layout, as raymath's MatrixRotateX).
+ * The light a model at a block's place stands in.  Its own cells may be
+ * solid to light, so the cell above it is asked; with a ceiling there, the
+ * brightest of the cells beside it.
  */
-static Matrix
-rotate_x(
-	gfloat radians
+static void
+model_light(
+	CraftClient *self,
+	gdouble      x,
+	gdouble      y,
+	gdouble      z,
+	guint        height,
+	guint8      *tint
 ){
-	Matrix m;
-	gfloat c = cosf(radians);
-	gfloat s = sinf(radians);
+	static const gdouble beside[4][2] = { { 1.0, 0.0 }, { -1.0, 0.0 }, { 0.0, 1.0 }, { 0.0, -1.0 } };
+	gint above = (gint)floor(y + height + 0.2);
+	guint i;
 
-	memset(&m, 0, sizeof m);
-	m.m0 = 1.0f;
-	m.m5 = c;
-	m.m6 = s;
-	m.m9 = -s;
-	m.m10 = c;
-	m.m15 = 1.0f;
-	return m;
+	craft_client_models_light(self, x, y + height + 0.2, z, tint);
+	if (lrg_voxel_world_get_light(self->world, (gint)floor(x), above, (gint)floor(z)) != 0)
+		return;
+	for (i = 0; i < 4; i++)
+	{
+		guint8 other[4];
+
+		craft_client_models_light(self, x + beside[i][0], y + height - 0.8, z + beside[i][1], other);
+		if (other[0] > tint[0])
+			memcpy(tint, other, sizeof other);
+	}
 }
 
 /**
- * craft_client_draw_machines:
- * @self: a client inside its 3D pass
+ * craft_client_machines_model_of:
+ * @self: a client
+ * @id: a block
+ * @state: its state
+ * @instance: (out): the copy that stands for it, its place and light not yet
+ *   set
+ * @def: (out) (optional): its entry of the model table
  *
- * Draws every tracked machine that has a model and is within range, in
- * render space, turned by its facing.  A running pumpjack nods: the model
- * rocks a few degrees about its long axis.
+ * How a block that is drawn as a model stands: turned to its facing, nodding
+ * when that is what it does while it runs.
+ *
+ * Returns: the model, 0 when the block is drawn as boxes
+ */
+guint
+craft_client_machines_model_of(
+	CraftClient               *self,
+	guint16                    id,
+	guint16                    state,
+	CraftClientModelInstance  *instance,
+	const CraftModelDef      **def
+){
+	const CraftModelDef *entry;
+	guint model;
+
+	model = is_tracked(self, id) ? (guint)g_array_index(self->machine_kinds, guint16, id) - 1 : 0;
+	if (model == 0)
+		return 0;
+	entry = craft_model_table_get(self->model_table, model - 1);
+	craft_client_model_instance_init(instance, 0.0, 0.0, 0.0);
+	/* facing 0 looks to -Z, then clockwise seen from above (-90 degrees each) */
+	instance->yaw = -90.0f * (gfloat)lrg_voxel_block_registry_facing_of(self->registry, id, state);
+	if ((state & CRAFT_MACHINE_STATE_RUNNING) != 0)
+		memset(instance->glow, 255, sizeof instance->glow);
+	if (def != NULL)
+		*def = entry;
+	return model;
+}
+
+/**
+ * craft_client_machines_gather:
+ * @self: a client, between craft_client_models_begin() and the first pass
+ *
+ * Adds every tracked block that has a model to this frame.  A running
+ * pumpjack nods: the model rocks a few degrees about its long axis.
  */
 void
-craft_client_draw_machines(
+craft_client_machines_gather(
 	CraftClient *self
 ){
 	GHashTableIter iter;
@@ -425,56 +399,28 @@ craft_client_draw_machines(
 	gdouble dir[3];
 	gfloat t = (gfloat)GetTime();
 
-	if (self->machines == NULL)
+	if (self->machines == NULL || self->model_table == NULL)
 		return;
 	craft_client_eye(self, eye, dir);
 	g_hash_table_iter_init(&iter, self->machines);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		const CraftClientMachine *m = v;
-		const MachineArt *art = NULL;
-		CraftClientMachineModel *mm = NULL;
+		CraftClientModelInstance instance;
+		const CraftModelDef *def;
 		gdouble dx = m->x + 0.5 - eye[0];
 		gdouble dz = m->z + 0.5 - eye[2];
-		gfloat yaw;
-		gfloat rad;
-		gfloat cx;
-		gfloat cz;
-		guint i;
+		guint model = craft_client_machines_model_of(self, m->id, m->state, &instance, &def);
 
-		if (dx * dx + dz * dz > MACHINE_DRAW_RANGE * MACHINE_DRAW_RANGE)
+		/* (looked at here too: the light of what is too far costs more) */
+		if (model == 0 || dx * dx + dz * dz > (gdouble)def->range * def->range)
 			continue;
-		for (i = 0; i < CRAFT_CLIENT_N_MACHINES; i++)
-			if (self->machine_ids[i] == m->id && self->machine_models[i].loaded)
-			{
-				art = &machine_art[i];
-				mm = &self->machine_models[i];
-			}
-		if (mm == NULL)
-			continue;
-
-		/* facing 0 looks to -Z, then clockwise seen from above (-90° each) */
-		yaw = art->yaw_offset - 90.0f * (gfloat)lrg_voxel_block_registry_facing_of(self->registry, m->id, m->state);
-		rad = yaw * G_PI / 180.0f;
-		/* the model's centre turns with it, so the turned model stays in its block */
-		cx = mm->centre[0] * cosf(rad) + mm->centre[1] * sinf(rad);
-		cz = -mm->centre[0] * sinf(rad) + mm->centre[1] * cosf(rad);
-		craft_client_model_shader(self, &mm->model);
-		if (art->rocks && (m->state & CRAFT_MACHINE_STATE_RUNNING) != 0)
-			mm->model.transform = rotate_x(0.12f * sinf(t * 2.2f + (gfloat)(m->x * 7 + m->z * 13)));
-		else
-			mm->model.transform = rotate_x(0.0f);
-		{
-			/* the block's own cell is solid to light: sample above it */
-			guint8 l = (guint8)(255.0f * craft_client_light_at(self, m->x + 0.5, m->y + 1.2, m->z + 0.5,
-			                                                   self->model_shader == NULL));
-			Color tint = { l, l, l, 255 };
-
-			DrawModelEx(mm->model,
-			            (Vector3){ (gfloat)(m->x + 0.5 - self->origin[0]) - cx,
-			                       (gfloat)(m->y - self->origin[1]) + mm->lift,
-			                       (gfloat)(m->z + 0.5 - self->origin[2]) - cz },
-			            (Vector3){ 0.0f, 1.0f, 0.0f }, yaw, (Vector3){ mm->scale, mm->scale, mm->scale }, tint);
-		}
+		instance.pos[0] = m->x + 0.5;
+		instance.pos[1] = m->y;
+		instance.pos[2] = m->z + 0.5;
+		if (def->moving == CRAFT_MODEL_MOVING_ROCK && (m->state & CRAFT_MACHINE_STATE_RUNNING) != 0)
+			instance.nod = ROCK_DEGREES * sinf(t * 2.2f + (gfloat)(m->x * 7 + m->z * 13));
+		model_light(self, instance.pos[0], instance.pos[1], instance.pos[2], def->height, instance.tint);
+		craft_client_models_add(self, model, &instance);
 	}
 }

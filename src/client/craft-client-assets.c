@@ -233,7 +233,8 @@ craft_client_assets_load(
 	self->item_atlas = load_texture(items);
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
 		load_mob(&self->mobs[i], &mob_art[i]);
-	craft_client_machines_load_models(self);
+	craft_client_models_load(self);
+	craft_client_machines_models_loaded(self);
 }
 
 /**
@@ -264,7 +265,7 @@ craft_client_assets_unload(
 			UnloadModel(mob->model);
 		memset(mob, 0, sizeof *mob);
 	}
-	craft_client_machines_unload_models(self);
+	craft_client_models_unload(self);
 }
 
 /**
@@ -534,7 +535,7 @@ craft_client_draw_model_casters(
 
 		craft_client_draw_mob(self, e, p);
 	}
-	craft_client_draw_machines(self);
+	craft_client_models_draw(self);
 	self->shadow_pass = FALSE;
 	self->model_shader = NULL;
 }

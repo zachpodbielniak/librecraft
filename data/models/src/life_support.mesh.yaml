@@ -1,0 +1,32 @@
+# A habitat's life support: a white cabinet with a fan, a tank of oxygen at
+# its side, the bar that shows how much there is.
+version: 1
+colors:
+  white: "#e4e6e3"
+  shade: "#aab0b2"
+  dark: "#23282d"
+  blue: "#3f82c0"
+icon: {angle: 25, pitch: 16, colors: 32}
+parts:
+  - {box: [0.6, 0, 2.6, 15.4, 1.2, 15.6], color: dark}
+  - {box: [4.6, 1.2, 2.4, 15.6, 15, 15.8], color: white}
+  - {box: [4.2, 15, 2, 16, 16, 16], color: shade}
+  # the fan behind its guard
+  - {cylinder: [11, 9.4, 2.4, 11, 9.4, 1.6], radius: 4, sides: 12, color: shade}
+  - {cylinder: [11, 9.4, 1.6, 11, 9.4, 1.5], radius: 3.4, sides: 12, color: dark, bevel: 0}
+  - {box: [10.6, 6, 1.2, 11.4, 12.8, 1.5], color: shade, detail: true}
+  - {box: [7.6, 9, 1.2, 14.4, 9.8, 1.5], color: shade, detail: true}
+  - {cylinder: [11, 9.4, 1.5, 11, 9.4, 0.9], radius: 1, sides: 8, color: white}
+  # the bar of lamps, slots under it
+  - {box: [5.2, 6.4, 2.1, 6.6, 12.8, 2.4], color: dark}
+  - {box: [5.5, 11.2, 1.9, 6.3, 12.4, 2.1], color: "#7dff5a", glow: 1}
+  - {box: [5.5, 9.7, 1.9, 6.3, 10.8, 2.1], color: "#7dff5a", glow: 1}
+  - {box: [5.5, 8.2, 1.9, 6.3, 9.3, 2.1], color: "#7dff5a", glow: 1}
+  - {box: [5.5, 6.8, 1.9, 6.3, 7.8, 2.1], color: "#7dff5a", glow: 1}
+  - {box: [6, 3.6, 2.2, 14.6, 4.1, 2.4], color: shade, detail: true}
+  - {box: [6, 2.4, 2.2, 14.6, 2.9, 2.4], color: shade, detail: true}
+  # the tank on one's right, its strap and its pipe
+  - {cylinder: [2.4, 1.2, 8, 2.4, 11.4, 8], radius: 2, sides: 10, color: blue}
+  - {cylinder: [2.4, 11.4, 8, 2.4, 12.8, 8], radius: 2, radius2: 0.8, sides: 10, color: blue}
+  - {cylinder: [2.4, 7.6, 8, 2.4, 8.6, 8], radius: 2.2, sides: 10, color: white, detail: true}
+  - {tube: [[2.4, 12.8, 8], [2.4, 14.2, 8], [5, 14.2, 8]], radius: 0.5, sides: 6, color: shade, detail: true}

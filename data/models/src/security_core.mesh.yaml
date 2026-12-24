@@ -1,0 +1,26 @@
+# The lost base's security core: two screens over a row of switches, a red
+# eye above them that never sleeps.
+version: 1
+colors:
+  cream: "#d9cfbf"
+  shade: "#a89d8b"
+  dark: "#22262a"
+  orange: "#e9782c"
+icon: {angle: 25, pitch: 14, colors: 32}
+parts:
+  - {box: [2, 0, 3.4, 14, 1, 15.4], color: dark}
+  - {box: [1, 1, 3, 15, 14, 16], color: cream}
+  - {box: [1, 5.4, 2.8, 15, 6.4, 3], color: orange}
+  - {box: [1.6, 14, 3.6, 14.4, 15, 15.4], color: shade}
+  # screens, one pixel to one
+  - {box: [8.4, 7.6, 2.5, 14.4, 12.8, 3], color: dark, faces: {front: {tile: 652, area: [3, 7, 12, 10], glow: 1}}}
+  - {box: [1.6, 7.6, 2.5, 7.6, 12.8, 3], color: dark, faces: {front: {tile: 652, area: [17, 7, 12, 10], glow: 1}}}
+  # switches
+  - {box: [11.8, 2.4, 2.4, 13.8, 4.4, 3], color: "#c8352c"}
+  - {box: [9, 2.4, 2.4, 11, 4.4, 3], color: "#4fae57"}
+  - {box: [6.2, 2.4, 2.4, 8.2, 4.4, 3], color: "#e2b02c"}
+  - {box: [2.4, 2, 2.4, 4.8, 4.8, 3], color: dark}
+  - {box: [3.2, 3.2, 1.6, 4, 4.4, 2.4], color: "#8b959e", detail: true}
+  # the eye on the lid
+  - {cylinder: [8, 15, 9, 8, 15.4, 9], radius: 2.6, sides: 10, color: dark}
+  - {cylinder: [8, 15.4, 9, 8, 16, 9], radius: 1.7, radius2: 1.1, sides: 8, color: "#ff3a2a", bevel: 0, glow: 1}

@@ -1,0 +1,27 @@
+# A fusion reactor: a ring of plasma between magnets, on a heavy base.
+version: 1
+colors:
+  steel: "#8796a3"
+  deep: "#4a5764"
+  dark: "#232a32"
+  coil: "#3c56b8"
+  plasma: "#5fd6ff"
+icon: {angle: 25, pitch: 24, colors: 32}
+parts:
+  - {box: [0, 0, 0, 16, 2, 16], color: deep}
+  - {box: [0.6, 2, 0.6, 15.4, 2.8, 15.4], color: "#ffffff", tile: 208, faces: {top: {color: dark, tile: 211}}}
+  - {cylinder: [8, 2.8, 8, 8, 5, 8], radius: 6.4, radius2: 5.4, sides: 12, color: steel}
+  # the plasma shows between lower and upper shell
+  - {cylinder: [8, 5, 8, 8, 6.2, 8], radius: 5.6, radius2: 6, sides: 12, color: plasma, bevel: 0, glow: 1, detail: true}
+  - {cylinder: [8, 6.2, 8, 8, 9.2, 8], radius: 6, sides: 12, color: "#a8f0ff", bevel: 0, glow: 1, detail: true}
+  - {cylinder: [8, 9.2, 8, 8, 10.4, 8], radius: 6, radius2: 5.6, sides: 12, color: plasma, bevel: 0, glow: 1, detail: true}
+  - {cylinder: [8, 5, 8, 8, 10.4, 8], radius: 5.8, sides: 8, color: "#8ae6ff", bevel: 0, glow: 1, simple: true}
+  - {cylinder: [8, 10.4, 8, 8, 12.8, 8], radius: 5.4, radius2: 6.4, sides: 12, color: steel}
+  - {cylinder: [8, 12.8, 8, 8, 14, 8], radius: 6.4, radius2: 4, sides: 12, color: deep}
+  # magnets: eight coils over the ring
+  - {tube: [[8, 3.6, 1.7], [8, 5, 1.1], [8, 10.6, 1.1], [8, 12.2, 1.7]], radius: 0.75, sides: 4, turn: 45, color: coil, also: [45, 90, 135, 180, 225, 270, 315], detail: true}
+  - {box: [7.2, 3.6, 0.4, 8.8, 12.2, 2], color: coil, also: [45, 90, 135, 180, 225, 270, 315], simple: true}
+  # the top: an eye of light, four bolts
+  - {cylinder: [8, 14, 8, 8, 15.2, 8], radius: 2.8, sides: 8, color: steel}
+  - {cylinder: [8, 15.2, 8, 8, 16, 8], radius: 1.8, radius2: 1.2, sides: 8, color: plasma, bevel: 0, glow: 1}
+  - {box: [7.4, 13, 3.4, 8.6, 14, 4.6], color: "#c9d2da", also: [90, 180, 270], detail: true}

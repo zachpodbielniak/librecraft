@@ -134,3 +134,16 @@ models:
   - {block: radio_relay, file: radio_relay.glb, far: radio_relay.far.glb, icon: radio_relay.png, glow: always}
   - {block: intel_desk, file: intel_desk.glb, far: intel_desk.far.glb, icon: intel_desk.png}
   - {block: toolbox, file: toolbox.glb, far: toolbox.far.glb, icon: toolbox.png}
+  # space
+  - {block: life_support, file: life_support.glb, far: life_support.far.glb, icon: life_support.png}
+  - {block: electrolyser, file: electrolyser.glb, far: electrolyser.far.glb, icon: electrolyser.png}
+  - {block: fusion_reactor, file: fusion_reactor.glb, far: fusion_reactor.far.glb, icon: fusion_reactor.png, glow: always}
+  - {block: sabatier_reactor, file: sabatier_reactor.glb, far: sabatier_reactor.far.glb, icon: sabatier_reactor.png}
+  - {block: return_capsule, file: return_capsule.glb, far: return_capsule.far.glb, icon: return_capsule.png}
+  - {block: mission_control, file: mission_control.glb, far: mission_control.far.glb, icon: mission_control.png, glow: always}
+  - {block: ship_helm, file: ship_helm.glb, far: ship_helm.far.glb, icon: ship_helm.png, glow: always}
+  - {block: ship_life_support, file: ship_life_support.glb, far: ship_life_support.far.glb, icon: ship_life_support.png, glow: always}
+  - {block: ship_water_recycler, file: ship_water_recycler.glb, far: ship_water_recycler.far.glb, icon: ship_water_recycler.png, glow: always}
+  - {block: security_core, file: security_core.glb, far: security_core.far.glb, icon: security_core.png, glow: always}
+  - {block: supply_locker, file: supply_locker.glb, far: supply_locker.far.glb, icon: supply_locker.png, height: 2}
+  - {block: chip_etcher, file: chip_etcher.glb, far: chip_etcher.far.glb, icon: chip_etcher.png, height: 2}

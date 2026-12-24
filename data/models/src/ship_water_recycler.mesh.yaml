@@ -1,0 +1,28 @@
+# A ship's water recycler: blue pipes, a sight glass and a gauge in a niche.
+version: 1
+colors:
+  case: "#8f999e"
+  deep: "#4e585f"
+  dark: "#24292e"
+  water: "#46a8ec"
+icon: {angle: 25, pitch: 14, colors: 32}
+parts:
+  - {box: [0, 0, 3, 16, 16, 16], color: deep}
+  # the niche's frame
+  - {box: [0, 14.4, 0, 16, 16, 3], color: case}
+  - {box: [0, 0, 0, 16, 1.6, 3], color: case}
+  - {box: [0, 1.6, 0, 1.4, 14.4, 3], color: case}
+  - {box: [14.6, 1.6, 0, 16, 14.4, 3], color: case}
+  # the sight glass on one's left
+  - {cylinder: [12.4, 4, 1.8, 12.4, 11, 1.8], radius: 1.1, sides: 8, color: water, bevel: 0.05, glow: 0.7}
+  - {cylinder: [12.4, 11, 1.8, 12.4, 12.2, 1.8], radius: 1.4, sides: 8, color: case}
+  - {cylinder: [12.4, 2.8, 1.8, 12.4, 4, 1.8], radius: 1.4, sides: 8, color: case}
+  # pipes, a pump, the gauge
+  - {tube: [[12.4, 12.2, 1.8], [12.4, 13.2, 1.8], [8.6, 13.2, 1.8], [8.6, 9.4, 1.8]], radius: 0.6, sides: 6, color: water, detail: true}
+  - {tube: [[12.4, 2.8, 1.8], [12.4, 2.4, 1.8], [4, 2.4, 1.8], [4, 6, 1.8]], radius: 0.6, sides: 6, color: water, detail: true}
+  - {cylinder: [8.6, 7.4, 3, 8.6, 7.4, 1.2], radius: 2.1, sides: 10, color: case}
+  - {cylinder: [8.6, 7.4, 1.2, 8.6, 7.4, 0.8], radius: 0.8, sides: 6, color: dark, detail: true}
+  - {cylinder: [4, 8.6, 3, 4, 8.6, 1], radius: 2.2, sides: 10, color: dark}
+  - {cylinder: [4, 8.6, 1, 4, 8.6, 0.9], radius: 1.8, sides: 10, color: "#eef1f1", bevel: 0}
+  - {box: [2.8, 7.2, 0.7, 5.2, 8.4, 0.9], color: water, bevel: 0, detail: true}
+  - {box: [3.4, 12, 2.6, 4.6, 13, 3], color: "#6fe07a", glow: 1, detail: true}

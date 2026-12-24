@@ -1,0 +1,31 @@
+# A chip etcher, almost two blocks high: a white cabinet, a wafer behind its
+# violet window, the light that writes on it.
+version: 1
+colors:
+  white: "#dde1e8"
+  shade: "#aeb4be"
+  dark: "#23262e"
+  violet: "#7a4fd0"
+icon: {angle: 22, pitch: 12, colors: 32}
+parts:
+  - {box: [0.6, 0, 2, 15.4, 1.4, 15.6], color: dark}
+  - {box: [0, 1.4, 1.4, 16, 16, 16], color: white}
+  - {box: [1, 16, 3.4, 15, 28, 16], color: white}
+  - {box: [0.6, 28, 3, 15.4, 29, 16], color: shade}
+  # the window: the chamber, the wafer on its table, the beam
+  - {box: [2.6, 5.6, 1, 13.4, 14.4, 1.4], color: shade}
+  - {box: [3.4, 6.4, 0.8, 12.6, 13.6, 1], color: "#38265e"}
+  - {cylinder: [8, 9.6, 0.8, 8, 9.6, 0.5], radius: 2.8, sides: 12, color: "#d9a83a", faces: {end: {tile: 690, area: [9, 6, 13, 12]}}}
+  - {box: [7.7, 10, 0.3, 8.3, 13.6, 0.5], color: "#c9a8ff", glow: 1, bevel: 0}
+  # the tray that wafers go in by, a grille
+  - {box: [3, 2.6, 1, 13, 4.6, 1.4], color: shade}
+  - {box: [6, 3.4, 0.6, 10, 3.9, 1], color: dark, detail: true}
+  # above: the display with its lines, the column of light
+  - {box: [6.4, 20, 3, 14, 26.4, 3.4], color: dark}
+  - {box: [8, 24.6, 2.8, 13.2, 25.2, 3], color: "#7fb4ff", glow: 1, bevel: 0, detail: true}
+  - {box: [9.6, 23.2, 2.8, 13.2, 23.8, 3], color: "#ffb03a", glow: 1, bevel: 0, detail: true}
+  - {box: [7.4, 21.8, 2.8, 13.2, 22.4, 3], color: "#7fb4ff", glow: 1, bevel: 0, detail: true}
+  - {box: [2.4, 17.4, 3, 4.6, 26.4, 3.4], color: violet, glow: 1}
+  - {box: [6.4, 17.6, 3, 8.2, 18.8, 3.4], color: "#c8352c", detail: true}
+  - {box: [9.2, 17.6, 3, 11, 18.8, 3.4], color: "#4fae57", detail: true}
+  - {box: [12, 17.6, 3, 14, 18.8, 3.4], color: shade, detail: true}

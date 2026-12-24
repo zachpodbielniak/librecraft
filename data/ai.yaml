@@ -1,0 +1,23 @@
+# AI in the game's computers (0.86; docs/computers/ai.org).
+#
+# Nothing here is used until the server's owner sets server.ai.enabled.
+#
+# tiers: what a player's free GPU compute buys, from the least up.  The
+# highest whose `gpu` they reach is theirs.
+#   name      how the game calls it
+#   gpu       TF of GPU compute, free and within reach
+#   provider  the command line program that answers: claude-code or grok-build
+#             (one that cannot give up its own shell and files is refused)
+#   model     the model's name as that program takes it
+#   effort    low, medium or high
+#   jobs      requests answered at the same time
+#   words     tokens an answer may have at most
+#   cost      TF-seconds every 1000 tokens take: how slow it feels
+#   tools     read, code, operate, build: each includes those before it
+#   free      true: no limit inside the game (the owner's daily limits hold)
+tiers:
+  - { name: "Small model", gpu: 10, provider: claude-code, model: haiku, effort: low, jobs: 1, words: 1000, cost: 300, tools: code }
+  - { name: "Useful model", gpu: 400, provider: claude-code, model: haiku, effort: high, jobs: 1, words: 4000, cost: 6000, tools: operate }
+  - { name: "Good model", gpu: 4000, provider: claude-code, model: sonnet, effort: medium, jobs: 2, words: 8000, cost: 40000, tools: operate }
+  - { name: "Large model", gpu: 40000, provider: claude-code, model: opus, effort: medium, jobs: 4, words: 16000, cost: 200000, tools: build }
+  - { name: "Hyperscale", gpu: 400000, provider: claude-code, model: opus, effort: high, jobs: 8, words: 32000, cost: 0, tools: build, free: true }

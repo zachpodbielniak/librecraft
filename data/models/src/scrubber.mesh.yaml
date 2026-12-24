@@ -1,0 +1,35 @@
+# An air scrubber: a big fan behind its guard, filters at the sides.
+version: 1
+colors:
+  case: "#7d8488"
+  deep: "#50575b"
+  dark: "#1f2326"
+  blade: "#9aa1a6"
+icon: {angle: 25, pitch: 16}
+parts:
+  - {box: [2, 0, 3, 14, 1, 15], color: dark}
+  - {box: [1, 1, 3, 15, 15.2, 16], color: case}
+  - {box: [1, 1, 2.6, 15, 3, 3], color: "#ffffff", tile: 208}
+  # the ring, the dark, six blades and the hub
+  - {cylinder: [8, 9, 3, 8, 9, 2], radius: 5.8, sides: 12, color: deep}
+  - {cylinder: [8, 9, 2, 8, 9, 1.9], radius: 5, sides: 12, color: dark, bevel: 0}
+  - {tube: [[8, 9, 1.8], [8, 13.4, 1.8]], radius: 0.7, sides: 4, turn: 45, color: blade}
+  - {tube: [[8, 9, 1.8], [11.8, 11.2, 1.8]], radius: 0.7, sides: 4, turn: 45, color: blade}
+  - {tube: [[8, 9, 1.8], [11.8, 6.8, 1.8]], radius: 0.7, sides: 4, turn: 45, color: blade}
+  - {tube: [[8, 9, 1.8], [8, 4.6, 1.8]], radius: 0.7, sides: 4, turn: 45, color: blade}
+  - {tube: [[8, 9, 1.8], [4.2, 6.8, 1.8]], radius: 0.7, sides: 4, turn: 45, color: blade}
+  - {tube: [[8, 9, 1.8], [4.2, 11.2, 1.8]], radius: 0.7, sides: 4, turn: 45, color: blade}
+  - {cylinder: [8, 9, 1.6, 8, 9, 0.8], radius: 1.3, sides: 8, color: case}
+  # filters: slots at both ends, the stack on top
+  - {box: [0.7, 4, 5, 1, 13, 14], color: deep}
+  - {box: [15, 4, 5, 15.3, 13, 14], color: deep}
+  - {box: [0.5, 5, 6, 0.7, 6, 13], color: blade, detail: true}
+  - {box: [0.5, 7, 6, 0.7, 8, 13], color: blade, detail: true}
+  - {box: [0.5, 9, 6, 0.7, 10, 13], color: blade, detail: true}
+  - {box: [0.5, 11, 6, 0.7, 12, 13], color: blade, detail: true}
+  - {box: [15.3, 5, 6, 15.5, 6, 13], color: blade, detail: true}
+  - {box: [15.3, 7, 6, 15.5, 8, 13], color: blade, detail: true}
+  - {box: [15.3, 9, 6, 15.5, 10, 13], color: blade, detail: true}
+  - {box: [15.3, 11, 6, 15.5, 12, 13], color: blade, detail: true}
+  - {cylinder: [8, 15.2, 9.6, 8, 16, 9.6], radius: 4, sides: 12, color: deep, faces: {end: {color: dark}}}
+  - {box: [13, 13.6, 2.7, 14.2, 14.6, 3], color: "#6fe07a", glow: 1, detail: true}

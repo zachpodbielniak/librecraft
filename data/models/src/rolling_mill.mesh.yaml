@@ -1,0 +1,27 @@
+# A rolling mill: two steel rolls between two stands, a sheet of copper going
+# through them.
+version: 1
+colors:
+  iron: "#555b62"
+  deep: "#373c42"
+  steel: "#b3bbc3"
+  copper: "#d08060"
+icon: {angle: 28, pitch: 20, colors: 32}
+parts:
+  - {box: [0, 0, 3, 16, 2.4, 13], color: deep}
+  - {box: [0, 2.4, 4, 3, 15, 12], color: iron}
+  - {box: [13, 2.4, 4, 16, 15, 12], color: iron}
+  - {box: [0, 15, 3.6, 16, 16, 12.4], color: deep}
+  # screws that press the upper roll down, their wheels in front
+  - {box: [0.8, 9.4, 3.5, 2.2, 13.6, 4], color: "#e2b02c"}
+  - {box: [13.8, 9.4, 3.5, 15.2, 13.6, 4], color: "#e2b02c"}
+  - {cylinder: [1.5, 5.6, 4, 1.5, 5.6, 3.2], radius: 1.2, sides: 8, color: "#b63a2c", detail: true}
+  - {cylinder: [14.5, 5.6, 4, 14.5, 5.6, 3.2], radius: 1.2, sides: 8, color: "#b63a2c", detail: true}
+  # the rolls and the sheet
+  - {cylinder: [3, 11.8, 8, 13, 11.8, 8], radius: 2.4, sides: 10, color: steel}
+  - {cylinder: [3, 6.4, 8, 13, 6.4, 8], radius: 2.4, sides: 10, color: steel}
+  - {box: [4, 8.8, 3, 12, 9.4, 13], color: copper}
+  - {cylinder: [4.6, 5, 13.4, 11.4, 5, 13.4], radius: 1.8, sides: 8, color: copper, detail: true}
+  # a table for the sheet to lie on, the lamp
+  - {box: [3.6, 7.9, 3, 12.4, 8.6, 5], color: deep, detail: true}
+  - {box: [7.4, 15.2, 3.3, 8.6, 15.8, 3.6], color: "#6fe07a", glow: 1, detail: true}

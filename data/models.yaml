@@ -114,3 +114,23 @@ models:
   - {block: dumpster, file: dumpster.glb, far: dumpster.far.glb, icon: dumpster.png}
   - {block: traffic_cone, file: traffic_cone.glb, far: traffic_cone.far.glb, icon: traffic_cone.png}
   - {block: car_tyre, file: car_tyre.glb, far: car_tyre.far.glb, icon: car_tyre.png}
+  # workshop and laboratory
+  - {block: rolling_mill, file: rolling_mill.glb, far: rolling_mill.far.glb, icon: rolling_mill.png}
+  - {block: bullet_press, file: bullet_press.glb, far: bullet_press.far.glb, icon: bullet_press.png}
+  - {block: reloading_press, file: reloading_press.glb, far: reloading_press.far.glb, icon: reloading_press.png}
+  - {block: oil_press, file: oil_press.glb, far: oil_press.far.glb, icon: oil_press.png}
+  - {block: electric_furnace, file: electric_furnace.glb, far: electric_furnace.far.glb, icon: electric_furnace.png}
+  - {block: arc_furnace, file: arc_furnace.glb, far: arc_furnace.far.glb, icon: arc_furnace.png}
+  - {block: ore_crusher, file: ore_crusher.glb, far: ore_crusher.far.glb, icon: ore_crusher.png}
+  - {block: chem_reactor, file: chem_reactor.glb, far: chem_reactor.far.glb, icon: chem_reactor.png}
+  - {block: casting_pot, file: casting_pot.glb, far: casting_pot.far.glb, icon: casting_pot.png, glow: always}
+  - {block: research_desk, file: research_desk.glb, far: research_desk.far.glb, icon: research_desk.png}
+  - {block: scrubber, file: scrubber.glb, far: scrubber.far.glb, icon: scrubber.png}
+  - {block: air_quality_monitor, file: air_quality_monitor.glb, far: air_quality_monitor.far.glb, icon: air_quality_monitor.png}
+  - {block: hideout_workbench, file: hideout_workbench.glb, far: hideout_workbench.far.glb, icon: hideout_workbench.png}
+  - {block: hideout_generator, file: hideout_generator.glb, far: hideout_generator.far.glb, icon: hideout_generator.png}
+  - {block: emergency_generator, file: emergency_generator.glb, far: emergency_generator.far.glb, icon: emergency_generator.png}
+  - {block: radio, file: radio.glb, far: radio.far.glb, icon: radio.png, glow: always}
+  - {block: radio_relay, file: radio_relay.glb, far: radio_relay.far.glb, icon: radio_relay.png, glow: always}
+  - {block: intel_desk, file: intel_desk.glb, far: intel_desk.far.glb, icon: intel_desk.png}
+  - {block: toolbox, file: toolbox.glb, far: toolbox.far.glb, icon: toolbox.png}

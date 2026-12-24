@@ -1,0 +1,29 @@
+# A bullet press: a red frame, the ram coming down on brass in its die.
+version: 1
+colors:
+  red: "#b5382c"
+  deep: "#7c231b"
+  steel: "#a9b1b9"
+  dark: "#2b2f35"
+  brass: "#d9a83a"
+icon: {angle: 25, pitch: 16, colors: 32}
+parts:
+  - {box: [1, 0, 2, 15, 1, 14], color: dark}
+  - {box: [1.4, 1, 2.4, 14.6, 4.6, 13.6], color: deep}
+  - {box: [1, 4.6, 5, 3.6, 13, 11], color: red}
+  - {box: [12.4, 4.6, 5, 15, 13, 11], color: red}
+  - {box: [1, 13, 4, 15, 16, 12], color: red}
+  # the plate it rides on, the ram and its rod
+  - {box: [3.6, 9.6, 6, 12.4, 10.8, 10], color: steel}
+  - {cylinder: [8, 10.8, 8, 8, 13, 8], radius: 1.8, sides: 8, color: dark}
+  - {cylinder: [8, 7.6, 8, 8, 9.6, 8], radius: 1.1, sides: 8, color: steel}
+  # the die, the brass
+  - {cylinder: [8, 4.6, 8, 8, 6, 8], radius: 2.6, sides: 10, color: dark}
+  - {cylinder: [8, 6, 8, 8, 7.4, 8], radius: 0.9, radius2: 0.5, sides: 8, color: brass, detail: true}
+  - {box: [3.9, 4.6, 3, 6.4, 6.2, 5.4], color: "#5d6b3a", detail: true}
+  - {box: [4.2, 6.2, 3.3, 6.1, 6.7, 5.1], color: brass, detail: true}
+  # a gauge on the head, a lever on one's right, warning stripes below
+  - {cylinder: [8, 14.5, 4, 8, 14.5, 3.3], radius: 1.2, sides: 8, color: "#e6eaec", detail: true}
+  - {box: [11.2, 14, 3.7, 12.4, 15.2, 4], color: "#6fe07a", glow: 1, detail: true}
+  - {tube: [[1.4, 12, 8], [0.6, 12, 6], [0.6, 14.6, 3.6]], radius: 0.4, sides: 5, color: steel, detail: true}
+  - {box: [3, 2, 2.1, 13, 3.6, 2.4], color: "#ffffff", tile: 208, detail: true}

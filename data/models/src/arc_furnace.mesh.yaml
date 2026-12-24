@@ -1,0 +1,32 @@
+# An arc furnace: a round shell lined with brick, three electrodes through
+# its roof, light in the seam while the arc burns.
+version: 1
+colors:
+  shell: "#5c4a44"
+  deep: "#3a2f2c"
+  steel: "#8b949c"
+  carbon: "#1d1f22"
+icon: {angle: 25, pitch: 18, colors: 32}
+parts:
+  - {box: [1, 0, 2, 15, 1.4, 16], color: deep}
+  - {box: [1, 1.4, 6.4, 3, 7.4, 11.6], color: steel}
+  - {box: [13, 1.4, 6.4, 15, 7.4, 11.6], color: steel}
+  # shell, the burning seam, roof
+  - {cylinder: [8, 1.4, 9, 8, 3.4, 9], radius: 4, radius2: 5.8, sides: 12, color: shell}
+  - {cylinder: [8, 3.4, 9, 8, 8.4, 9], radius: 5.8, sides: 12, color: shell}
+  - {cylinder: [8, 5, 9, 8, 5.8, 9], radius: 6.1, sides: 12, color: deep, detail: true}
+  - {cylinder: [8, 8.4, 9, 8, 9.2, 9], radius: 5.5, sides: 12, color: "#ff9a3a", bevel: 0, glow: 1}
+  - {cylinder: [8, 9.2, 9, 8, 11.4, 9], radius: 5.9, radius2: 3.8, sides: 12, color: steel}
+  # electrodes, hot below, held by a yoke
+  - {cylinder: [5.8, 11, 9.8, 5.8, 16, 9.8], radius: 0.9, sides: 8, color: carbon}
+  - {cylinder: [10.2, 11, 9.8, 10.2, 16, 9.8], radius: 0.9, sides: 8, color: carbon}
+  - {cylinder: [8, 11, 7, 8, 16, 7], radius: 0.9, sides: 8, color: carbon}
+  - {cylinder: [5.8, 11.2, 9.8, 5.8, 12, 9.8], radius: 1.15, sides: 8, color: "#a8e6ff", bevel: 0, glow: 1, detail: true}
+  - {cylinder: [10.2, 11.2, 9.8, 10.2, 12, 9.8], radius: 1.15, sides: 8, color: "#a8e6ff", bevel: 0, glow: 1, detail: true}
+  - {cylinder: [8, 11.2, 7, 8, 12, 7], radius: 1.15, sides: 8, color: "#a8e6ff", bevel: 0, glow: 1, detail: true}
+  - {box: [4.4, 14, 8.8, 11.6, 14.8, 10.8], color: "#c4752e", detail: true}
+  # the spout in front
+  - {box: [6.2, 5.6, 1.8, 9.8, 6.6, 4], color: deep}
+  - {box: [6.2, 6.6, 1.8, 7, 7.6, 4], color: deep}
+  - {box: [9, 6.6, 1.8, 9.8, 7.6, 4], color: deep}
+  - {box: [7, 6.6, 1.8, 9, 6.9, 4], color: "#ff9a3a", glow: 1, bevel: 0}

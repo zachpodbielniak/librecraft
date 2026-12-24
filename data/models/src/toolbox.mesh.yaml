@@ -1,0 +1,17 @@
+# A tool box: blue steel, a lid of two halves, a handle, a spanner that did
+# not fit.
+version: 1
+colors:
+  blue: "#2f6fc0"
+  deep: "#1f4a84"
+  steel: "#b7bfc7"
+icon: {angle: 25, pitch: 20}
+parts:
+  - {box: [3, 0, 5.2, 13, 3.4, 10.8], color: blue}
+  - {box: [2.8, 3.4, 5, 13.2, 3.9, 11], color: deep}
+  - {box: [3, 3.9, 5.2, 13, 5.2, 10.8], top: [3, 6.6, 13, 9.4], color: blue}
+  - {box: [4.4, 2.6, 4.7, 5.6, 4.2, 5.2], color: steel, detail: true}
+  - {box: [10.4, 2.6, 4.7, 11.6, 4.2, 5.2], color: steel, detail: true}
+  - {tube: [[5.6, 5, 8], [5.6, 6.8, 8], [10.4, 6.8, 8], [10.4, 5, 8]], radius: 0.4, sides: 5, color: "#24282d"}
+  - {box: [6.6, 1, 5, 9.4, 2, 5.2], color: "#e2b02c", detail: true}
+  - {box: [6, 5.2, 9, 10, 5.5, 9.4], color: steel, detail: true}

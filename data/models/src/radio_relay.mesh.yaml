@@ -1,0 +1,26 @@
+# A radio relay: a rack of switches and lamps in an olive case, two stub
+# antennas on top.
+version: 1
+colors:
+  olive: "#66743f"
+  deep: "#47522b"
+  dark: "#262a22"
+icon: {angle: 25, pitch: 14, colors: 32}
+parts:
+  - {box: [2, 0, 3, 14, 1, 15], color: dark}
+  - {box: [1, 1, 3, 15, 13.4, 16], color: olive}
+  # the panel with the tile's lamps and switches, one pixel to one
+  - {box: [1.6, 1.6, 2.6, 14.4, 12.8, 3], color: deep}
+  - {box: [2.4, 2.4, 2.3, 13.6, 12, 2.6], color: deep, faces: {front: {tile: 234, area: [4, 4, 23, 19]}}}
+  - {box: [12, 11, 2, 13.2, 11.8, 2.3], color: "#6fe07a", glow: 1, detail: true}
+  - {box: [2, 1.6, 1.8, 2.8, 12.8, 2.6], color: dark, detail: true}
+  - {box: [13.2, 1.6, 1.8, 14, 12.8, 2.6], color: dark, detail: true}
+  # antennas in their sockets, vents at the sides
+  - {cylinder: [4, 13.4, 9.6, 4, 14.2, 9.6], radius: 1.1, sides: 8, color: dark}
+  - {cylinder: [12, 13.4, 9.6, 12, 14.2, 9.6], radius: 1.1, sides: 8, color: dark}
+  - {cylinder: [4, 14.2, 9.6, 4, 16, 9.6], radius: 0.5, sides: 6, color: "#a3abb3"}
+  - {cylinder: [12, 14.2, 9.6, 12, 16, 9.6], radius: 0.5, sides: 6, color: "#a3abb3"}
+  - {box: [0.8, 9, 5.4, 1, 10, 13.6], color: dark, detail: true}
+  - {box: [0.8, 7, 5.4, 1, 8, 13.6], color: dark, detail: true}
+  - {box: [15, 9, 5.4, 15.2, 10, 13.6], color: dark, detail: true}
+  - {box: [15, 7, 5.4, 15.2, 8, 13.6], color: dark, detail: true}

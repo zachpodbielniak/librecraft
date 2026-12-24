@@ -1,0 +1,22 @@
+# An air monitor: a small white case with a display, three lamps and an
+# antenna.  It lights up when the air is bad.
+version: 1
+colors:
+  white: "#e3e2da"
+  shade: "#b9b8b0"
+  dark: "#2c3a34"
+icon: {angle: 25, pitch: 14}
+parts:
+  - {box: [3.4, 0, 5.6, 12.6, 0.8, 10.8], color: "#4b5450"}
+  - {box: [3, 0.8, 5.4, 13, 10, 11], color: white}
+  - {box: [3, 10, 5.4, 13, 10.8, 11], color: shade}
+  # the display: the tile's, one pixel to one
+  - {box: [5.2, 4.2, 5.1, 12.2, 9.2, 5.4], color: dark, faces: {front: {tile: 355, area: [6, 6, 14, 10]}}}
+  # lamps
+  - {box: [3.6, 8, 5, 4.6, 9, 5.4], color: "#ff4a3a", glow: 1}
+  - {box: [3.6, 6.2, 5, 4.6, 7.2, 5.4], color: "#e2b02c"}
+  - {box: [3.6, 4.4, 5, 4.6, 5.4, 5.4], color: "#4fae57"}
+  # slots for the air, an antenna
+  - {box: [5.2, 2.8, 5.2, 12.2, 3.3, 5.4], color: shade, detail: true}
+  - {box: [5.2, 1.8, 5.2, 12.2, 2.3, 5.4], color: shade, detail: true}
+  - {cylinder: [11.4, 10.8, 9.6, 11.4, 12.4, 9.6], radius: 0.4, sides: 5, color: "#4b5450", detail: true}

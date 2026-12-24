@@ -1,0 +1,18 @@
+# The head of a street light on its post: a hood over a drum of glass.  The
+# glass shines when it is lit.  The post is as thick as a lamp_post, which
+# stands under it.
+version: 1
+colors:
+  post: "#aab3bb"
+  hood: "#6d7780"
+  glass: "#fff0c4"
+icon: {angle: 25, pitch: 4}
+parts:
+  - {box: [7, 0, 7, 9, 10.4, 9], color: post}
+  - {cylinder: [8, 9.6, 8, 8, 10.6, 8], radius: 2, sides: 8, color: hood}
+  # the glass and the four ribs that carry the hood
+  - {cylinder: [8, 10.6, 8, 8, 13.4, 8], radius: 2.4, radius2: 3.4, sides: 8, color: glass, bevel: 0, glow: 1}
+  - {tube: [[8, 10.4, 5.8], [8, 13.6, 4.4]], radius: 0.3, sides: 4, turn: 45, color: hood, also: [90, 180, 270], detail: true}
+  - {cylinder: [8, 13.4, 8, 8, 14.2, 8], radius: 4, sides: 8, color: hood}
+  - {cylinder: [8, 14.2, 8, 8, 15.2, 8], radius: 4, radius2: 1.4, sides: 8, color: hood}
+  - {box: [7.4, 15.2, 7.4, 8.6, 15.8, 8.6], color: post, detail: true}

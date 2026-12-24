@@ -105,3 +105,12 @@ models:
   - {block: locker, file: locker.glb, far: locker.far.glb, icon: locker.png, height: 2}
   - {block: office_desk, file: office_desk.glb, far: office_desk.far.glb, icon: office_desk.png}
   - {block: medstation, file: medstation.glb, far: medstation.far.glb, icon: medstation.png}
+  # street
+  - {block: traffic_light, file: traffic_light.glb, far: traffic_light.far.glb, icon: traffic_light.png, height: 2, glow: always, range: 160}
+  - {block: street_light, file: street_light.glb, far: street_light.far.glb, icon: street_light.png, range: 160}
+  - {block: floodlight, file: floodlight.glb, far: floodlight.far.glb, icon: floodlight.png}
+  - {block: fire_hydrant, file: fire_hydrant.glb, far: fire_hydrant.far.glb, icon: fire_hydrant.png}
+  - {block: mailbox, file: mailbox.glb, far: mailbox.far.glb, icon: mailbox.png}
+  - {block: dumpster, file: dumpster.glb, far: dumpster.far.glb, icon: dumpster.png}
+  - {block: traffic_cone, file: traffic_cone.glb, far: traffic_cone.far.glb, icon: traffic_cone.png}
+  - {block: car_tyre, file: car_tyre.glb, far: car_tyre.far.glb, icon: car_tyre.png}

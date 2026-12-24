@@ -87,6 +87,9 @@ find_tight(
 	CraftServer *self,
 	CraftSpace  *sp
 ){
+	g_autoptr(GHashTable) tags = NULL;
+	g_autoptr(GError) error = NULL;
+	GPtrArray *filling;
 	guint i;
 
 	sp->n_blocks = lrg_voxel_block_registry_get_count(self->registry);
@@ -100,6 +103,19 @@ find_tight(
 		sp->tight[i] = name != NULL && !g_str_has_suffix(name, "leaves") && boxes == 0 &&
 		               lrg_voxel_block_registry_is_collidable(self->registry, (guint16)i) &&
 		               lrg_voxel_block_registry_get_shape(self->registry, (guint16)i) == LRG_VOXEL_SHAPE_CUBE;
+	}
+	/* a cable or a machine set into a wall fills it (data/tags.yaml:
+	 * airtight), whatever shape it is drawn in */
+	tags = craft_item_tags_load(self->items, NULL, &error);
+	filling = (tags != NULL) ? g_hash_table_lookup(tags, "airtight") : NULL;
+	if (tags == NULL)
+		g_message("space: no airtight blocks: %s", error->message);
+	for (i = 0; filling != NULL && i < filling->len; i++)
+	{
+		guint16 id = lrg_voxel_block_registry_lookup(self->registry, g_ptr_array_index(filling, i));
+
+		if (id != LRG_VOXEL_AIR && id < sp->n_blocks)
+			sp->tight[id] = TRUE;
 	}
 	if (sp->door != LRG_VOXEL_AIR)
 		sp->tight[sp->door] = TRUE;

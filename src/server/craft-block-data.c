@@ -591,6 +591,9 @@ craft_region_block_changed(
 		craft_rent_note_box(self, x, y, z);
 	}
 
+	/* the other half of a fridge or a door goes with this one */
+	craft_parts_block_changed(self, region, x, y, z, old_id, new_id);
+
 	/* 3. a plant standing on a block that went (or turned soft) breaks */
 	if (!lrg_voxel_block_registry_is_collidable(self->registry, new_id))
 		craft_nature_support(self, region, x, y, z);

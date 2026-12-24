@@ -306,6 +306,7 @@ struct _CraftClient
 
 	/* the world as the server describes it */
 	LrgVoxelBlockRegistry  *registry;     /* (owned) */
+	CraftParts             *parts;        /* (owned) blocks two cells high */
 	LrgVoxelWorld          *world;        /* (owned) */
 	LrgVoxelLighting       *lighting;     /* (owned) */
 	gint                    min_y;

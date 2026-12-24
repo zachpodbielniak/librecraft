@@ -593,6 +593,22 @@ test_building(
 	BOT_WAIT(b, cell_at(w, deck, 2, 2, 9) == BLOCK("car_door") && cell_at(w, deck, 2, 3, 9) == BLOCK("car_door"));
 	dig(b, deck, 2, 3, 9);
 	BOT_WAIT(b, cell_at(w, deck, 2, 2, 9) == LRG_VOXEL_AIR && bot_count(b, ITEM("car_door")) == 1);
+	/* 0.82: so is anything two blocks high, broken by either half, and not
+	 * where something is above */
+	hold(w, "stop_sign", 1);
+	place(w, deck, 2, 2, 9, "stop_sign");
+	BOT_WAIT(b, cell_at(w, deck, 2, 2, 9) == BLOCK("stop_sign") && cell_at(w, deck, 2, 3, 9) == BLOCK("stop_sign_top"));
+	g_assert_cmpuint(bot_count(b, ITEM("stop_sign")), ==, 0);
+	dig(b, deck, 2, 3, 9);
+	BOT_WAIT(b, cell_at(w, deck, 2, 2, 9) == LRG_VOXEL_AIR && bot_count(b, ITEM("stop_sign")) == 1);
+	g_assert_cmpuint(cell_at(w, deck, 2, 3, 9), ==, LRG_VOXEL_AIR);
+	hold(w, "oak_planks", 1);
+	place(w, deck, 2, 3, 9, "oak_planks");
+	BOT_WAIT(b, cell_at(w, deck, 2, 3, 9) == BLOCK("oak_planks"));
+	hold(w, "stop_sign", 1);
+	place(w, deck, 2, 2, 9, "stop_sign");
+	BOT_WAIT(b, bot_chat_contains(b, "it needs more room above"));
+	g_assert_cmpuint(cell_at(w, deck, 2, 2, 9), ==, LRG_VOXEL_AIR);
 }
 
 /* at speed, over the borders of tick regions: building in it, walking into
@@ -1129,11 +1145,17 @@ test_doors(
 	place(w, room, 1, 2, 8, "car_door");
 	place(w, room, 1, 4, 8, "car_door");
 	BOT_WAIT(b, bot_count(b, ITEM("car_door")) == 0);
+	/* and a sign's upper half is no item of its own */
+	hold(w, "stop_sign", 1);
+	place(w, room, 3, 2, 8, "stop_sign");
+	BOT_WAIT(b, cell_at(w, room, 3, 3, 8) == BLOCK("stop_sign_top"));
 	in_car(w, id, 0, 7.5, 0.6, 8.5, p);
 	command(w, "/tp %.2f 65 %.2f", p[0], p[2]);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", id, 0u, (guchar)2));
 	BOT_WAIT(b, bot_count(b, ITEM("deck_car")) == 1);
 	g_assert_cmpuint(bot_count(b, ITEM("car_door")), ==, 2);
+	g_assert_cmpuint(bot_count(b, ITEM("stop_sign")), ==, 1);
+	g_assert_cmpuint(bot_count(b, ITEM("stop_sign_top")), ==, 0);
 }
 
 /* packets with cells and rooms that are not there, or far away */

@@ -217,6 +217,7 @@ craft_client_finalize(
 	}
 	g_clear_pointer(&self->decoding, g_hash_table_unref);
 	g_clear_pointer(&self->held_changes, g_hash_table_unref);
+	g_clear_pointer(&self->parts, craft_parts_free);
 	g_clear_object(&self->registry);
 	g_clear_pointer(&self->players, g_hash_table_unref);
 	g_clear_pointer(&self->chat, g_ptr_array_unref);
@@ -392,6 +393,8 @@ craft_client_new(
 	self = g_object_new(CRAFT_TYPE_CLIENT, NULL);
 	self->config = g_object_ref(config);
 	self->registry = craft_blocks_load(NULL, NULL);
+	if (self->registry != NULL)
+		self->parts = craft_parts_new(self->registry);
 	if (self->registry == NULL)
 		self->registry = lrg_voxel_block_registry_new();
 	self->world = lrg_voxel_world_new();

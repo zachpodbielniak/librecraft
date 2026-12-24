@@ -782,8 +782,8 @@ respawn(
 	else if (s->has_spawn && s->region != NULL &&
 	    lrg_voxel_world_has_chunk(s->region->world, (gint)floor(s->spawn[0]) >> CRAFT_CHUNK_SHIFT,
 	                              ((gint)floor(s->spawn[1]) - 1) >> CRAFT_CHUNK_SHIFT, (gint)floor(s->spawn[2]) >> CRAFT_CHUNK_SHIFT) &&
-	    lrg_voxel_world_get_voxel(s->region->world, (gint)floor(s->spawn[0]), (gint)floor(s->spawn[1]) - 1,
-	                              (gint)floor(s->spawn[2])) != self->nature.bed)
+	    !craft_parts_is_bed(self->parts, lrg_voxel_world_get_voxel(s->region->world, (gint)floor(s->spawn[0]),
+	                                                               (gint)floor(s->spawn[1]) - 1, (gint)floor(s->spawn[2]))))
 		s->has_spawn = FALSE;
 	s->pos[0] = s->has_spawn ? s->spawn[0] : self->level->spawn[0];
 	s->pos[1] = s->has_spawn ? s->spawn[1] : self->level->spawn[1];
@@ -1099,6 +1099,7 @@ handle_place(
 	CraftBlockEdit e;
 	gdouble carried = -1.0;   /* a carried device's charge, 0..1; -1: none or full (creative) */
 	guint32 placed_data = 0;  /* the stack's data: a computer's id (0.39) */
+	guint16 laid = craft_parts_laid(self->parts, id);   /* the block for this cell: a bed's foot */
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || id == LRG_VOXEL_AIR ||
 	    id >= lrg_voxel_block_registry_get_count(self->registry) ||
@@ -1135,6 +1136,45 @@ handle_place(
 	/* plants need ground */
 	if (!craft_nature_can_place(self, region, x, y, z, id))
 		goto refuse;
+	/* a fridge or a door is two high: room for all of it, or none */
+	if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR)
+	{
+		if (!craft_parts_has_room(self, region, x, y, z, id) ||
+		    (lrg_voxel_block_registry_is_collidable(self->registry, craft_parts_upper(self->parts, id)) &&
+		     overlaps_any_player(region, x, y + 1, z)))
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That is two blocks high: it needs more room above."));
+			goto refuse;
+		}
+		if (!craft_claims_check(self, s, x, y + 1, z, CRAFT_CLAIM_ACTION_BUILD) ||
+		    !craft_server_mode_can_build(self, region, s, x, y + 1, z, id, TRUE))
+			goto refuse;
+	}
+	/* a bed is two long: its head behind the foot, as the placer looks */
+	else if (laid != id)
+	{
+		gint dx;
+		gint dz;
+
+		craft_parts_head_of(self->parts, laid, craft_blocks_placed_state(self->registry, laid, s->yaw), &dx, &dz);
+		if (!block_loaded(region, x + dx, y, z + dz) || overlaps_any_player(region, x + dx, y, z + dz) ||
+		    !craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(region->world, x + dx, y, z + dz)))
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "A bed is two blocks long: it needs more room behind."));
+			goto refuse;
+		}
+		if (!craft_claims_check(self, s, x + dx, y, z + dz, CRAFT_CLAIM_ACTION_BUILD) ||
+		    !craft_hideout_may_build(self, s, x + dx, z + dz) ||
+		    !craft_server_mode_can_build(self, region, s, x + dx, y, z + dz, id, TRUE))
+			goto refuse;
+	}
+	/* half a bed alone is no block anyone may place */
+	else if (craft_parts_is_bed(self->parts, id))
+		goto refuse;
+	/* the top half alone is no block anyone may place */
+	else if (craft_parts_lower(self->parts, id) != LRG_VOXEL_AIR ||
+	         g_str_has_suffix(lrg_voxel_block_registry_get_name(self->registry, id), "_upper"))
+		goto refuse;
 	/* Fix: CWE-770 the global networks are capped: no more pipeline, line or device blocks once full */
 	if (!craft_net_has_room(self, lrg_voxel_block_registry_get_name(self->registry, id)))
 	{
@@ -1150,11 +1190,11 @@ handle_place(
 		                                              "You have as many chunk loaders as this server allows."));
 		goto refuse;
 	}
-	lrg_voxel_world_set_voxel(region->world, x, y, z, id);
+	lrg_voxel_world_set_voxel(region->world, x, y, z, laid);
 	/* a facing block (furnace, chest, machines) faces whoever placed it;
 	 * the edit broadcast below carries the state */
 	{
-		guint16 state = craft_blocks_placed_state(self->registry, id, s->yaw);
+		guint16 state = craft_blocks_placed_state(self->registry, laid, s->yaw);
 
 		if (state != 0)
 			lrg_voxel_world_set_state(region->world, x, y, z, state);
@@ -1166,12 +1206,13 @@ handle_place(
 	e.y = y;
 	e.z = z;
 	e.old_id = old;
-	e.new_id = id;
+	e.new_id = laid;
 	g_array_append_val(edits, e);
 	/* the global network learns who owns a chunk loader */
 	craft_net_set_placer(s->name);
 	craft_region_apply_edits(self, region, edits, 0.0);
 	craft_net_set_placer(NULL);
+	craft_parts_stand(self, region, x, y, z);
 	/* the device made for it takes the charge it was carried with */
 	if (carried >= 0.0)
 	{
@@ -1208,6 +1249,17 @@ handle_place(
 
 refuse:
 	correct_block(region, s, x, y, z);
+	/* the client foresaw the top half too */
+	if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR && y < self->level->max_y)
+		correct_block(region, s, x, y + 1, z);
+	if (laid != id)
+	{
+		gint dx;
+		gint dz;
+
+		craft_parts_head_of(self->parts, laid, craft_blocks_placed_state(self->registry, laid, s->yaw), &dx, &dz);
+		correct_block(region, s, x + dx, y, z + dz);
+	}
 	s->inv_dirty = TRUE;
 }
 
@@ -1227,6 +1279,8 @@ handle_use_block(
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !block_loaded(region, x, y, z) ||
 	    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 1.5))
 		return;
+	/* used by its top half: what it holds is in the lower one */
+	y = craft_parts_main_y(self, region, x, y, z);
 	/* the Cinder Colossus's altar (0.44) */
 	if (craft_endgame_use_altar(self, region, s, x, y, z))
 		return;
@@ -1251,7 +1305,8 @@ handle_use_block(
 	                        craft_region_block_entity_at(region, x, y, z) != NULL ? CRAFT_CLAIM_ACTION_USE : CRAFT_CLAIM_ACTION_BUILD))
 		return;
 	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_USE,
-	                  lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(region->world, x, y, z)), 1);
+	                  lrg_voxel_block_registry_get_name(self->registry,
+	                                                    craft_parts_whole(self->parts, lrg_voxel_world_get_voxel(region->world, x, y, z))), 1);
 	/* what they open in a place they rent is theirs when the lease ends */
 	if (craft_region_block_entity_at(region, x, y, z) != NULL)
 		craft_rent_note_box(self, x, y, z);
@@ -2089,6 +2144,7 @@ craft_player_handle(
 	{
 	case CRAFT_PACKET_DIG_START:
 		g_variant_get(body, "(iii)", &x, &y, &z);
+		y = craft_parts_main_y(self, region, x, y, z);
 		s->digging = TRUE;
 		s->dig[0] = x;
 		s->dig[1] = y;
@@ -2097,8 +2153,16 @@ craft_player_handle(
 		s->dig_done = FALSE;
 		return TRUE;
 	case CRAFT_PACKET_DIG:
-		g_variant_get(body, "(iii)", &x, &y, &z);
-		handle_dig(self, region, s, x, y, z);
+		{
+			gint main_y;
+
+			g_variant_get(body, "(iii)", &x, &y, &z);
+			/* the top of a fridge is the fridge */
+			main_y = craft_parts_main_y(self, region, x, y, z);
+			handle_dig(self, region, s, x, main_y, z);
+			if (main_y != y)
+				correct_block(region, s, x, y, z);
+		}
 		return TRUE;
 	case CRAFT_PACKET_PLACE:
 		{

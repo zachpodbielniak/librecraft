@@ -8,6 +8,10 @@
 #
 # Keys (docs/world/blocks.org): name, color ("#rrggbb" or "#rrggbbaa"),
 # mode (opaque|cutout|transparent|liquid|invisible), emission (0-15),
+# connects: the networks a pipe, cable or machine joins; with reaches: true
+# it is a pipe or cable, drawn reaching for every neighbour on one of its networks (0.82).  0 mains
+# current, 1 direct current, 2 high voltage, 3 pipes, 4 pipelines, 5 items,
+# 6 data.  Looks only: what really connects is up to the server.
 # light-opacity (0-15), collidable, smooth, roughness, metallic, tiles,
 # variants, facing, shape (cube|cross: two crossed quads, for plants),
 # fluid (a simulated fluid: its amount and flow live in the block state;
@@ -24,7 +28,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 82
+  tiles-y: 85
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -165,6 +169,7 @@ blocks:
       - [6.5, 10, 6.5, 9.5, 13, 9.5, 37]
   # a lantern: a glowing glass body between dark steel caps, a handle
   - name: lamp
+    connects: [0]
     tiles: {all: 37}
     color: "#fff1c2"
     emission: 15
@@ -177,12 +182,20 @@ blocks:
       - [4, 0, 4, 12, 11, 12]
   # ── added in 0.2.0 (survival) ─────────────────────────────────────────
   - name: crafting_table
+    fluid-passable: false
     tiles: {side: 39, top: 38, bottom: 19}
     color: "#9c6b3c"
+    boxes:
+      - [0, 11, 0, 16, 16, 16]
+      - [1, 0, 1, 4, 11, 4]
+      - [12, 0, 1, 15, 11, 4]
+      - [1, 0, 12, 4, 11, 15]
+      - [12, 0, 12, 15, 11, 15]
   - name: tnt
     tiles: {side: 40, top: 41, bottom: 41}
     color: "#c8402e"
   - name: furnace
+    connects: [5]
     tiles: {side: 43, front: 42, top: 43, bottom: 43}
     color: "#5d5e62"
     facing: horizontal
@@ -193,10 +206,14 @@ blocks:
       1: furnace_lit
   # ── added in 0.4.0 (block entities, fluids) ──────────────────────────
   - name: chest
+    fluid-passable: false
+    connects: [5]
     tiles: {side: 47, front: 45, top: 46, bottom: 46}
     color: "#a8773f"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 14, 15]
   # flowing fluids of worlds before 0.20 (the number was the distance from
   # the source); since 0.20 a fluid cell holds an amount in its state, and
   # opening an old world turns these into water and lava (world format 8)
@@ -273,28 +290,46 @@ blocks:
     color: "#2a2119"
     roughness: 0.3
   - name: cable
+    fluid-passable: false
     tiles: {all: 48}
     color: "#b5652b"
     metallic: 0.8
+    connects: [0]
+    reaches: true
+    boxes:
+      - [6, 6, 6, 10, 10, 10]
   - name: pipe
+    fluid-passable: false
     tiles: {all: 49}
     color: "#8f9498"
     metallic: 0.7
+    connects: [3]
+    reaches: true
+    boxes:
+      - [5, 5, 5, 11, 11, 11]
   - name: combustion_generator
+    fluid-passable: false
+    connects: [0, 3, 5]
     tiles: {side: 51, front: 50, top: 59, bottom: 59}
     color: "#6e3b2c"
     metallic: 0.4
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: pumpjack
+    connects: [0, 3]
     tiles: {side: 52, top: 59, bottom: 59}
     color: "#c9a227"
     metallic: 0.5
   - name: tank
+    connects: [3]
     tiles: {side: 53, top: 54, bottom: 54}
     color: "#5e7a8c"
     metallic: 0.6
   - name: refinery
+    connects: [0, 3]
     tiles: {side: 56, front: 55, top: 59, bottom: 59}
     color: "#9aa3ab"
     metallic: 0.7
@@ -302,11 +337,16 @@ blocks:
     facing-shift: 8
   # ── added in 0.6.0 (computers) ───────────────────────────────────────
   - name: computer
+    fluid-passable: false
+    connects: [0, 6]
     tiles: {side: 58, front: 57, top: 58, bottom: 58}
     color: "#c4c7c9"
     emission: 6
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 4, 15, 4, 16]
+      - [1, 4, 6, 15, 15, 15]
   # ── added in 0.9.0 (block states) ────────────────────────────────────
   # how a burning furnace looks (the furnace's variant for state 1); it
   # is never placed itself
@@ -548,6 +588,13 @@ blocks:
   - name: bed
     tiles: {top: 121, side: 122, bottom: 19}
     color: "#b8302a"
+    collision-boxes:
+      - [1, 0, 1, 15, 11, 15]
+    boxes:
+      - [2, 0, 1, 14, 5, 15, 220]
+      - [2, 5, 1, 14, 8, 10, 672]
+      - [2, 5, 10, 14, 8, 15, 673]
+      - [4, 8, 11, 12, 10, 14, 673]
   - name: farmland
     tiles: {top: 123, side: 1, bottom: 1}
     color: "#5a3e26"
@@ -562,118 +609,215 @@ blocks:
     light-opacity: 1
     collidable: false
   - name: bookshelf
+    fluid-passable: false
     tiles: {side: 127, top: 19, bottom: 19}
     color: "#8a6232"
+    boxes:
+      - [0, 0, 8, 16, 16, 16]
   # a generated chest still holding its loot table (state low byte) and
   # facing (bits 8-9); the server fills a real chest from data/loot.yaml
   # the first time it is opened or broken
   - name: loot_chest
+    fluid-passable: false
     tiles: {side: 47, front: 45, top: 46, bottom: 46}
     color: "#9c6b3c"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 14, 15]
   # ── added in 0.25.0 (electricity; data/power.yaml) ───────────────────
   # wires: one network per touching run of one kind
   - name: dc_wire
+    fluid-passable: false
     tiles: {all: 128}
     color: "#c0392b"
     metallic: 0.6
+    connects: [1]
+    reaches: true
+    boxes:
+      - [6, 6, 6, 10, 10, 10]
   - name: industrial_cable
+    fluid-passable: false
     tiles: {all: 129}
     color: "#2c2c30"
     metallic: 0.4
+    connects: [0]
+    reaches: true
+    boxes:
+      - [5, 5, 5, 11, 11, 11]
   - name: hv_line
+    fluid-passable: false
     tiles: {all: 130}
     color: "#9aa0a6"
     metallic: 0.8
+    connects: [2]
+    reaches: true
+    boxes:
+      - [6, 6, 6, 10, 10, 10]
   - name: wind_tower
+    fluid-passable: false
+    connects: [0]
     tiles: {all: 131}
     color: "#e6e8ea"
     metallic: 0.5
+    boxes:
+      - [5, 0, 5, 11, 16, 11]
   # sources
   - name: small_generator
+    fluid-passable: false
+    connects: [0, 3]
     tiles: {side: 133, front: 132, back: 133, top: 159, bottom: 159}
     color: "#d35400"
     metallic: 0.4
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: gas_turbine
+    fluid-passable: false
+    connects: [0, 3]
     tiles: {side: 135, front: 134, back: 135, top: 159, bottom: 159}
     color: "#7f8c8d"
     metallic: 0.8
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: solar_panel
+    fluid-passable: false
+    connects: [1]
     tiles: {top: 136, side: 137, bottom: 137}
     color: "#1f3a5f"
     metallic: 0.3
     roughness: 0.2
+    boxes:
+      - [0, 7, 0, 16, 9, 16]
+      - [7, 1, 7, 9, 7, 9]
+      - [4, 0, 4, 12, 1, 12]
   - name: wind_turbine
+    fluid-passable: false
+    connects: [1]
     tiles: {all: 138}
     color: "#f4f6f7"
     metallic: 0.4
+    boxes:
+      - [5, 4, 4, 11, 11, 16]
+      - [7, 0, 2, 9, 16, 4]
+      - [0, 7, 2, 16, 9, 4]
   # storage
   - name: lead_acid_battery
+    fluid-passable: false
+    connects: [1]
     tiles: {side: 139, top: 159, bottom: 159}
     color: "#34495e"
     roughness: 0.7
+    boxes:
+      - [1, 0, 3, 15, 13, 13]
+      - [3, 13, 7, 5, 15, 9]
+      - [11, 13, 7, 13, 15, 9]
   - name: lithium_battery
+    fluid-passable: false
+    connects: [1]
     tiles: {side: 140, top: 159, bottom: 159}
     color: "#16a085"
     roughness: 0.5
+    boxes:
+      - [2, 0, 4, 14, 16, 12]
   # conversion: input on the back, output on the front
   - name: inverter
+    fluid-passable: false
+    connects: [0, 1]
     tiles: {side: 151, front: 141, back: 151, top: 159, bottom: 159}
     color: "#2e86c1"
     metallic: 0.5
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 10, 15, 15, 16]
   - name: rectifier
+    fluid-passable: false
+    connects: [0, 1]
     tiles: {side: 151, front: 142, back: 151, top: 159, bottom: 159}
     color: "#8e44ad"
     metallic: 0.5
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 10, 15, 15, 16]
   - name: transformer
+    fluid-passable: false
+    connects: [0, 2]
     tiles: {side: 143, front: 143, back: 151, top: 159, bottom: 159}
     color: "#5d6d7e"
     metallic: 0.7
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 13, 14]
+      - [3, 13, 7, 5, 16, 9]
+      - [7, 13, 7, 9, 16, 9]
+      - [11, 13, 7, 13, 16, 9]
   - name: dc_converter
+    fluid-passable: false
+    connects: [1]
     tiles: {side: 151, front: 144, back: 151, top: 159, bottom: 159}
     color: "#27ae60"
     metallic: 0.5
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 10, 15, 15, 16]
   - name: charge_controller
+    fluid-passable: false
+    connects: [1]
     tiles: {side: 151, front: 145, back: 151, top: 159, bottom: 159}
     color: "#f1c40f"
     metallic: 0.4
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 10, 15, 15, 16]
   # protection and control: input on the back, output on the front
   - name: breaker
+    fluid-passable: false
+    connects: [0, 1, 2]
     tiles: {side: 151, front: 146, back: 151, top: 159, bottom: 159}
     color: "#424949"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 10, 15, 15, 16]
   - name: fuse
+    fluid-passable: false
+    connects: [0, 1]
     tiles: {side: 151, front: 147, back: 151, top: 159, bottom: 159}
     color: "#b3b6b7"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 10, 15, 15, 16]
   - name: power_switch
+    fluid-passable: false
+    connects: [0, 1]
     tiles: {side: 151, front: 148, back: 151, top: 159, bottom: 159}
     color: "#717d7e"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 10, 15, 15, 16]
   - name: daylight_sensor
+    fluid-passable: false
     tiles: {side: 151, front: 149, back: 151, top: 149, bottom: 159}
     color: "#d4ac0d"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [2, 0, 2, 14, 4, 14]
+      - [4, 4, 4, 12, 6, 12]
   - name: power_meter
+    connects: [0, 1]
     tiles: {side: 151, front: 150, back: 151, top: 159, bottom: 159}
     color: "#566573"
     facing: horizontal
@@ -684,6 +828,7 @@ blocks:
   # looks away from whoever set it down (its back); a street light's head on
   # a post (stack lamp posts under it for height)
   - name: incandescent_lamp
+    connects: [0]
     tiles: {all: 152}
     emission: 13
     emission-state: {mask: 0x1, value: 0x1}
@@ -693,6 +838,7 @@ blocks:
       - [7, 2, 7, 9, 5, 9, 215]
       - [6, 5, 6, 10, 10, 10, 152]
   - name: led_lamp
+    connects: [0]
     tiles: {all: 153}
     emission: 14
     emission-state: {mask: 0x1, value: 0x1}
@@ -701,6 +847,7 @@ blocks:
       - [1, 15, 1, 15, 16, 15, 215]
       - [2, 14.5, 2, 14, 15, 14, 214]
   - name: floodlight
+    connects: [0]
     tiles: {all: 209}
     emission: 15
     emission-state: {mask: 0x1, value: 0x1}
@@ -714,6 +861,7 @@ blocks:
       - [3, 6, 5, 13, 13, 12, 209]
       - [4, 7, 12, 12, 12, 13, 214]
   - name: street_light
+    connects: [0]
     tiles: {all: 215}
     emission: 15
     emission-state: {mask: 0x1, value: 0x1}
@@ -724,45 +872,74 @@ blocks:
       - [4, 12, 4, 12, 15, 12, 215]
       - [5, 11.5, 5, 11, 12, 11, 155]
   - name: electric_furnace
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {side: 157, front: 156, back: 157, top: 159, bottom: 159}
     color: "#a6acaf"
     metallic: 0.7
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: water_pump
+    fluid-passable: false
+    connects: [0, 3]
     tiles: {side: 158, top: 159, bottom: 159}
     color: "#2471a3"
     metallic: 0.6
+    boxes:
+      - [3, 2, 3, 13, 14, 13]
+      - [2, 0, 2, 14, 2, 14]
   # ── added in 0.26.0 (oil chain II; docs/gameplay/oil) ─────────────────
   # a distillation column is this base with five distillation_tray blocks
   # stacked on it
   - name: distillation_column
+    fluid-passable: false
+    connects: [3]
     tiles: {side: 167, front: 160, back: 167, top: 161, bottom: 159}
     color: "#7b8a8b"
     metallic: 0.7
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [2, 0, 2, 14, 16, 14]
   - name: distillation_tray
+    fluid-passable: false
     tiles: {all: 161}
     color: "#95a5a6"
     metallic: 0.7
+    boxes:
+      - [2, 0, 2, 14, 16, 14]
   - name: cracker
+    fluid-passable: false
+    connects: [0, 3]
     tiles: {side: 167, front: 162, back: 167, top: 159, bottom: 159}
     color: "#a04000"
     metallic: 0.6
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: chemical_plant
+    fluid-passable: false
+    connects: [0, 3, 5]
     tiles: {side: 167, front: 163, back: 167, top: 159, bottom: 159}
     color: "#d0d3d4"
     metallic: 0.4
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: frack_rig
+    connects: [0, 3]
     tiles: {side: 164, top: 165, bottom: 159}
     color: "#2c3e50"
     metallic: 0.6
   - name: disposal_well
+    connects: [3]
     tiles: {side: 167, top: 165, bottom: 159}
     color: "#7f8c8d"
   - name: asphalt
@@ -773,43 +950,72 @@ blocks:
   # pipelines: pipeline, pump stations, valves and flow meters join where
   # they touch, and run while unloaded; terminals join them to pipes
   - name: pipeline
+    fluid-passable: false
     tiles: {side: 169, top: 169, bottom: 169, front: 168, back: 168}
     color: "#5d6d7e"
     metallic: 0.8
     facing: horizontal
     facing-shift: 8
+    connects: [4]
+    reaches: true
+    boxes:
+      - [3, 3, 3, 13, 13, 13]
   - name: pump_station
+    fluid-passable: false
+    connects: [0, 3, 4]
     tiles: {side: 167, front: 170, back: 170, top: 159, bottom: 159}
     color: "#1a5276"
     metallic: 0.6
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: pipeline_terminal
+    fluid-passable: false
+    connects: [3, 4]
     tiles: {side: 167, front: 171, back: 167, top: 159, bottom: 159}
     color: "#d4ac0d"
     metallic: 0.6
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: pipeline_valve
+    connects: [3, 4]
     tiles: {side: 172, top: 169, bottom: 169}
     color: "#c0392b"
     metallic: 0.6
   - name: flow_meter
+    connects: [3, 4]
     tiles: {side: 173, top: 169, bottom: 169}
     color: "#5d6d7e"
     metallic: 0.6
   # transmission: hv_line blocks between substations (480 V AC to 10 kV)
   - name: substation
+    fluid-passable: false
+    connects: [0, 2]
     tiles: {side: 143, front: 143, back: 151, top: 174, bottom: 159}
     color: "#566573"
     metallic: 0.7
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 13, 14]
+      - [3, 13, 7, 5, 16, 9]
+      - [7, 13, 7, 9, 16, 9]
+      - [11, 13, 7, 13, 16, 9]
   - name: chunk_loader
+    fluid-passable: false
+    connects: [0]
     tiles: {all: 175}
     color: "#17202a"
     emission: 7
     emission-state: {mask: 0x1, value: 0x1}
+    boxes:
+      - [2, 2, 2, 14, 14, 14]
+      - [4, 0, 4, 12, 2, 12]
   # ── added in 0.28.0 (logistics; docs/gameplay/logistics.org) ──────────
   # belts carry dropped items toward their back while a powered conveyor
   # drive runs them
@@ -818,42 +1024,93 @@ blocks:
     color: "#2c2c2c"
     facing: horizontal
     facing-shift: 8
+    # a belt on legs; things still lie on a full block
+    fluid-passable: false
+    collision-boxes:
+      - [0, 0, 0, 16, 16, 16]
+    boxes:
+      - [0, 10, 0, 16, 16, 16]
+      - [1, 0, 1, 4, 10, 4]
+      - [12, 0, 1, 15, 10, 4]
+      - [1, 0, 12, 4, 10, 15]
+      - [12, 0, 12, 15, 10, 15]
   - name: fast_conveyor
     tiles: {top: 178, side: 177, front: 177, back: 177, bottom: 159}
     color: "#d4ac0d"
     facing: horizontal
     facing-shift: 8
+    # a belt on legs; things still lie on a full block
+    fluid-passable: false
+    collision-boxes:
+      - [0, 0, 0, 16, 16, 16]
+    boxes:
+      - [0, 10, 0, 16, 16, 16]
+      - [1, 0, 1, 4, 10, 4]
+      - [12, 0, 1, 15, 10, 4]
+      - [1, 0, 12, 4, 10, 15]
+      - [12, 0, 12, 15, 10, 15]
   - name: express_conveyor
     tiles: {top: 179, side: 177, front: 177, back: 177, bottom: 159}
     color: "#a93226"
     facing: horizontal
     facing-shift: 8
+    # a belt on legs; things still lie on a full block
+    fluid-passable: false
+    collision-boxes:
+      - [0, 0, 0, 16, 16, 16]
+    boxes:
+      - [0, 10, 0, 16, 16, 16]
+      - [1, 0, 1, 4, 10, 4]
+      - [12, 0, 1, 15, 10, 4]
+      - [1, 0, 12, 4, 10, 15]
+      - [12, 0, 12, 15, 10, 15]
   - name: conveyor_drive
+    fluid-passable: false
+    connects: [0]
     tiles: {all: 180}
     color: "#2e4053"
     metallic: 0.6
+    boxes:
+      - [1, 0, 1, 15, 12, 15]
   # inserters take from behind them and put in front (they face whoever
   # places them: stand where the items should go)
   - name: inserter
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {side: 181, top: 181, front: 181, back: 151, bottom: 159}
     color: "#e67e22"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [2, 0, 2, 14, 4, 14]
+      - [6, 4, 6, 10, 12, 10]
+      - [6, 10, 0, 10, 13, 6]
   - name: fast_inserter
+    connects: [0, 5]
     tiles: {side: 182, top: 182, front: 182, back: 151, bottom: 159}
     color: "#2e86c1"
     facing: horizontal
     facing-shift: 8
   - name: sorter
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {side: 183, top: 183, front: 183, back: 151, bottom: 159}
     color: "#196f3d"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 6, 15]
+      - [3, 6, 3, 13, 14, 13]
   - name: item_pipe
+    fluid-passable: false
     tiles: {all: 184}
     mode: cutout
     color: "#aed6f1"
     light-opacity: 1
+    connects: [5]
+    reaches: true
+    boxes:
+      - [4, 4, 4, 12, 12, 12]
   # ── added in 0.29.0 (weather) ─────────────────────────────────────────
   # lightning sets flammable blocks (tags.yaml: flammable) alight; fire
   # burns them away and spreads (server.gameplay.fire_spreads); rain puts
@@ -869,8 +1126,14 @@ blocks:
   # fills with rain under open sky (state bits 0-2: 0-4 buckets of water);
   # a bucket takes or pours one
   - name: rain_barrel
+    fluid-passable: false
+    connects: [3]
     tiles: {side: 193, top: 194, bottom: 19}
     color: "#8a5a2b"
+    boxes:
+      - [3, 0, 1, 13, 15, 15]
+      - [1, 0, 3, 3, 15, 13]
+      - [13, 0, 3, 15, 15, 13]
   # takes lightning that would strike within 24 blocks: no fire, no surge
   - name: lightning_rod
     tiles: {all: 195}
@@ -881,9 +1144,13 @@ blocks:
   # ── added in 0.30.0 (vehicles) ─────────────────────────────────────────
   # a tank (16000 mB, filled by pipes or canisters) that vehicles fill from
   - name: fuel_pump
-    tiles: {all: 185}
+    fluid-passable: false
+    connects: [3]
+    tiles: {side: 671, top: 215, bottom: 215}
     color: "#c0392b"
     metallic: 0.4
+    boxes:
+      - [3, 0, 3, 13, 16, 13]
   # rails are laid as the ground: a minecart runs on their top
   - name: rail
     tiles: {top: 186, side: 5, bottom: 5}
@@ -926,6 +1193,7 @@ blocks:
     collidable: false
   # 8 kW with no fuel, standing on a geothermal vent
   - name: geothermal_generator
+    connects: [0, 3]
     tiles: {side: 190, top: 190, bottom: 191}
     color: "#a04000"
     metallic: 0.4
@@ -1167,14 +1435,19 @@ blocks:
   # ── added in 0.35.0 (logistics II) ────────────────────────────────────
   # an auto-crafter: a crafting table in a powered steel case
   - name: auto_crafter
+    connects: [0, 5]
     tiles: {side: 157, top: 38, bottom: 159}
     color: "#a6acaf"
     metallic: 0.5
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # ── added in 0.36.0 (electricity II) ──────────────────────────────────
   # a utility pole's top: a crossarm with insulators; wires (a wire spool,
   # pole to pole) carry power along it like a transmission line; stack pole
   # posts under it for height
   - name: utility_pole
+    connects: [2]
     tiles: {all: 220}
     color: "#5e3d23"
     facing: horizontal
@@ -1194,6 +1467,7 @@ blocks:
       - [6.5, 0, 6.5, 9.5, 16, 9.5]
   # a wall socket: the end of a 240 V wire; loads beside it plug in
   - name: power_socket
+    connects: [0]
     tiles: {all: 213}
     color: "#eef4f8"
     facing: horizontal
@@ -1222,38 +1496,61 @@ blocks:
   # ── added in 0.39.0 (computer peripherals; docs/computers/peripherals.org)
   # a floppy disk drive: computers next to it mount its disk as /disk
   - name: disk_drive
+    fluid-passable: false
+    connects: [6]
     tiles: {side: 225, front: 224, top: 225, bottom: 225}
     color: "#d8cfb4"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 9, 16]
   # monitors: the front is the screen (the client draws the picture on
   # it); a rectangle of one kind facing one way joins into a wall
   - name: monitor
+    connects: [6]
     tiles: {side: 227, front: 226, top: 227, bottom: 227}
     color: "#4a4d52"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 11, 16, 16, 16]
   - name: advanced_monitor
+    connects: [6]
     tiles: {side: 229, front: 228, top: 229, bottom: 229}
     color: "#b89b4a"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 11, 16, 16, 16]
   - name: speaker
+    fluid-passable: false
+    connects: [6]
     tiles: {side: 231, front: 230, top: 231, bottom: 231}
     color: "#5b3a22"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [2, 0, 4, 14, 15, 15]
   # radios: antenna masts stacked on top lengthen their range
   - name: radio
+    fluid-passable: false
+    connects: [6]
     tiles: {side: 233, front: 232, top: 233, bottom: 233}
     color: "#5d6b3a"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [2, 0, 5, 14, 9, 13]
   - name: radio_relay
+    fluid-passable: false
+    connects: [0, 6]
     tiles: {side: 233, front: 234, top: 233, bottom: 233}
     color: "#5d6b3a"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: antenna_mast
     tiles: {all: 235}
     color: "#9aa0a6"
@@ -1265,21 +1562,26 @@ blocks:
   - name: network_cable
     tiles: {all: 236}
     color: "#8b8f94"
+    connects: [6]
+    reaches: true
     boxes:
-      - [5, 5, 5, 11, 11, 11]
-      - [0, 6, 6, 16, 10, 10]
-      - [6, 6, 0, 10, 10, 16]
-      - [6, 0, 6, 10, 16, 10]
+      - [6, 6, 6, 10, 10, 10]
   - name: network_adapter
+    fluid-passable: false
+    connects: [6]
     tiles: {side: 238, front: 237, top: 238, bottom: 238}
     color: "#2c2f33"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 3, 4, 16, 13, 16]
+      - [1, 0, 5, 15, 3, 15]
   # ── added in 0.40.0 (robots; docs/computers/robots.org) ───────────────
   # a robot dock: a charging pad a robot drives onto (it shares the
   # dock's block); charges it (a power load) and lets the computers next
   # to it upload programs into that robot
   - name: robot_dock
+    connects: [0, 6]
     tiles: {top: 239, side: 225, bottom: 225}
     color: "#d4ac0d"
     boxes:
@@ -1290,53 +1592,110 @@ blocks:
     tiles: {top: 240, side: 241, bottom: 241}
     color: "#5b4632"
   - name: casting_pot
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {top: 242, side: 243, bottom: 243}
     color: "#3a3a3e"
     emission: 6
+    boxes:
+      - [2, 2, 2, 14, 13, 14]
+      - [2, 0, 2, 5, 2, 5]
+      - [11, 0, 2, 14, 2, 5]
+      - [2, 0, 11, 5, 2, 14]
+      - [11, 0, 11, 14, 2, 14]
   - name: machining_bench
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {front: 244, side: 245, top: 255, bottom: 245}
     color: "#6e7379"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 3, 16, 7, 16]
+      - [1, 7, 5, 6, 15, 13]
+      - [6, 8, 7, 13, 11, 11]
+      - [12, 7, 6, 16, 13, 12]
   - name: rolling_mill
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {front: 246, side: 245, top: 255, bottom: 245}
     color: "#6e7379"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 3, 16, 3, 13]
+      - [0, 3, 4, 3, 16, 12]
+      - [13, 3, 4, 16, 16, 12]
+      - [3, 10, 5, 13, 14, 11]
+      - [3, 4, 5, 13, 8, 11]
   - name: bullet_press
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {front: 247, side: 245, top: 255, bottom: 245}
     color: "#a93226"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 4, 14]
+      - [1, 4, 5, 4, 13, 11]
+      - [12, 4, 5, 15, 13, 11]
+      - [1, 13, 4, 15, 16, 12]
+      - [6, 6, 6, 10, 13, 10]
   - name: reloading_press
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {front: 248, side: 245, top: 255, bottom: 245}
     color: "#1e8449"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [2, 0, 3, 14, 3, 13]
+      - [6, 3, 6, 10, 13, 12]
+      - [4, 13, 4, 12, 16, 12]
   - name: arc_furnace
+    fluid-passable: false
+    connects: [0, 3, 5]
     tiles: {front: 249, side: 250, top: 250, bottom: 250}
     color: "#7b3f2a"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: ore_crusher
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {front: 251, side: 245, top: 255, bottom: 245}
     color: "#566573"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: chem_reactor
+    fluid-passable: false
+    connects: [0, 3, 5]
     tiles: {front: 252, side: 245, top: 255, bottom: 245}
     color: "#27ae60"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # a sentry turret: a gun and its rounds on a powered, computer-driven mount
   - name: sentry_turret
+    connects: [0, 6]
     tiles: {all: 253}
     color: "#5d6b3a"
     boxes:
       - [2, 0, 2, 14, 6, 14]
   - name: munitions_crate
+    fluid-passable: false
+    connects: [5]
     tiles: {all: 254}
     color: "#5d6b3a"
+    boxes:
+      - [1, 0, 2, 15, 14, 14]
   - name: diamond_plate
     tiles: {all: 255}
     color: "#9aa0a6"
@@ -1428,6 +1787,7 @@ blocks:
       - [1, 0, 1, 15, 14, 15]
   # a sprinkler on a water pipe: wets farmland 4 blocks around
   - name: sprinkler
+    connects: [3]
     tiles: {all: 286}
     color: "#7a8a9a"
     boxes:
@@ -1435,6 +1795,7 @@ blocks:
       - [4, 10, 4, 12, 12, 12]
   # a greenhouse heater: a power load (a lamp: lit while powered)
   - name: greenhouse_heater
+    connects: [0, 3]
     tiles: {all: 287}
     color: "#c0392b"
     emission: 6
@@ -1442,29 +1803,58 @@ blocks:
     boxes:
       - [3, 0, 3, 13, 12, 13]
   - name: fermenter
+    fluid-passable: false
+    connects: [3, 5]
     tiles: {side: 288, top: 295, bottom: 288}
     color: "#8a6a3a"
+    boxes:
+      - [3, 0, 1, 13, 15, 15]
+      - [1, 0, 3, 3, 15, 13]
+      - [13, 0, 3, 15, 15, 13]
   - name: still
+    fluid-passable: false
+    connects: [3, 5]
     tiles: {front: 289, side: 289, top: 296, bottom: 289}
     color: "#b87333"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [2, 0, 3, 14, 11, 13]
+      - [5, 11, 5, 11, 16, 11]
   - name: oil_press
+    fluid-passable: false
+    connects: [3, 5]
     tiles: {front: 290, side: 290, top: 297, bottom: 290}
     color: "#6e7379"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 4, 14]
+      - [1, 4, 5, 4, 13, 11]
+      - [12, 4, 5, 15, 13, 11]
+      - [1, 13, 4, 15, 16, 12]
+      - [6, 6, 6, 10, 13, 10]
   - name: smoker
+    fluid-passable: false
+    connects: [5]
     tiles: {front: 292, side: 291, top: 298, bottom: 291}
     color: "#4a3a2a"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: electric_stove
+    fluid-passable: false
+    connects: [0, 5]
     tiles: {front: 293, side: 293, top: 294, bottom: 293}
     color: "#dcdcdc"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 1, 16, 14, 16]
+      - [0, 14, 14, 16, 16, 16]
   - name: feeding_trough
     tiles: {all: 300}
     color: "#8a6232"
@@ -1473,6 +1863,7 @@ blocks:
   # ── 0.44: progression and the endgame ─────────────────────────────────
   # a research desk: analyses samples to research the tech tree (a power load, a peripheral)
   - name: research_desk
+    connects: [0]
     tiles: {front: 305, side: 306, top: 304, bottom: 306}
     color: "#7d5a3c"
     facing: horizontal
@@ -1491,10 +1882,15 @@ blocks:
       - [0, 0, 0, 16, 4, 16]
   # an air separation unit: liquid oxygen into canisters (a power load)
   - name: air_separator
+    fluid-passable: false
+    connects: [0, 3]
     tiles: {front: 309, side: 310, top: 311, bottom: 310}
     color: "#5d6d7e"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # the Cinder Colossus's altar (the Deep only): an effigy on it calls the boss
   - name: colossus_altar
     tiles: {top: 312, side: 313, bottom: 313}
@@ -1558,10 +1954,15 @@ blocks:
   # ── 0.47: pollution (docs/gameplay/pollution.org) ───────────────────────
   # a smoke scrubber: beside a burning machine, with power, takes most of its smoke out
   - name: scrubber
+    fluid-passable: false
+    connects: [0]
     tiles: {front: 352, side: 353, top: 354, bottom: 353}
     color: "#7f8c8d"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # an air quality monitor: shows its column's air, and is a computer peripheral (airq)
   - name: air_quality_monitor
     tiles: {front: 355, side: 356, top: 357, bottom: 356}
@@ -1592,10 +1993,15 @@ blocks:
   # a station: within four blocks of a track it is a stop trains are sent to;
   # it loads and unloads stopped trains from chests and tanks beside it
   - name: train_station
+    fluid-passable: false
+    connects: [0]
     tiles: {front: 371, side: 372, back: 372, top: 373, bottom: 373}
     color: "#a04030"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # a block signal: beside the track, facing the trains it controls
   - name: rail_signal
     tiles: {front: 374, side: 375, back: 375, top: 375, bottom: 375}
@@ -1646,6 +2052,7 @@ blocks:
     facing-shift: 8
   # a steam turbine: a generator that burns steam
   - name: steam_turbine
+    connects: [0, 3]
     tiles: {front: 396, side: 388, back: 388, top: 389, bottom: 388}
     color: "#2e6b3a"
     metallic: 0.6
@@ -1653,6 +2060,7 @@ blocks:
     facing-shift: 8
   # a gas centrifuge: enriches uranium (a processing machine)
   - name: centrifuge
+    connects: [0]
     tiles: {front: 397, side: 390, back: 390, top: 391, bottom: 390}
     color: "#ecf0f1"
     facing: horizontal
@@ -1679,19 +2087,27 @@ blocks:
   # ── the economy (0.50) ───────────────────────────────────────────────
   # a vending machine: its owner stocks it (/vend) and sets a price; anyone buys from their account
   - name: vending_machine
-    tiles: {front: 400, side: 402, back: 402, top: 404, bottom: 404}
+    fluid-passable: false
+    tiles: {front: 663, side: 402, back: 402, top: 402, bottom: 402}
     color: "#c0392b"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 16, 16]
   # a bank terminal: deposit and withdraw coins within five blocks (/bank)
   - name: bank_terminal
-    tiles: {front: 406, side: 408, back: 408, top: 410, bottom: 410}
+    fluid-passable: false
+    tiles: {front: 665, side: 408, back: 408, top: 408, bottom: 408}
     color: "#566573"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 16, 16]
   - name: market_awning
     tiles: {all: 412}
     color: "#e74c3c"
+    boxes:
+      - [0, 11, 0, 16, 13, 16]
   # ── beyond orbit (0.52; docs/gameplay/moon.org) ─────────────────────
   # the Moon's ground (craft-moon.c): regolith over lunar rock, basalt in the maria,
   # ice in deep craters' shadow, helium-3 in the top of the regolith
@@ -1712,6 +2128,7 @@ blocks:
     color: "#a8a4b8"
   # life support: a powered machine; air within eight blocks (craft-space.c)
   - name: life_support
+    connects: [0, 3]
     tiles: {front: 421, side: 422, back: 422, top: 423, bottom: 423}
     color: "#dfe6e9"
     facing: horizontal
@@ -1725,6 +2142,7 @@ blocks:
       - [4, 12, 4, 12, 15, 12]
   # a fusion reactor: burns helium-3 cells, 2 MW, clean (data/power.yaml)
   - name: fusion_reactor
+    connects: [0]
     tiles: {front: 426, side: 427, back: 427, top: 428, bottom: 428}
     color: "#5dade2"
     facing: horizontal
@@ -1732,6 +2150,7 @@ blocks:
     emission: 10
   # an electrolyser: lunar ice and an empty canister into an oxygen canister
   - name: electrolyser
+    connects: [0, 3]
     tiles: {front: 429, side: 430, back: 430, top: 430, bottom: 430}
     color: "#85c1e9"
     facing: horizontal
@@ -1806,10 +2225,13 @@ blocks:
     color: "#353535"
     roughness: 0.95
   - name: garage_door
+    fluid-passable: false
     tiles: {side: 455, front: 462, back: 455, top: 455, bottom: 455}
     color: "#e0e0e0"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 16, 10]
   - name: cracked_asphalt
     tiles: {side: 496, top: 463, bottom: 496}
     color: "#333333"
@@ -1834,13 +2256,16 @@ blocks:
     tiles: {all: 469}
     color: "#dfe3cf"
   - name: ceiling_light
+    fluid-passable: false
     tiles: {side: 468, top: 468, bottom: 470}
     color: "#f4f6f6"
     emission: 12
+    boxes:
+      - [2, 14, 2, 14, 16, 14]
   # furniture that holds things: a generated one carries a loot table in its
   # low state byte and is filled the first time it is opened (data/loot.yaml)
   - name: fridge
-    tiles: {front: 471, side: 36, back: 36, top: 36, bottom: 36}
+    tiles: {front: 667, side: 36, back: 36, top: 36, bottom: 36}
     color: "#b3b6b7"
     facing: horizontal
     facing-shift: 8
@@ -1875,7 +2300,7 @@ blocks:
     boxes:
       - [0, 0, 2, 16, 14, 16]
   - name: locker
-    tiles: {front: 476, side: 36, back: 36, top: 36, bottom: 36}
+    tiles: {front: 669, side: 36, back: 36, top: 36, bottom: 36}
     color: "#7f8c8d"
     facing: horizontal
     facing-shift: 8
@@ -1907,42 +2332,56 @@ blocks:
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: sign_grocery
     tiles: {front: 481, side: 36, back: 36, top: 36, bottom: 36}
     color: "#27ae60"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: sign_pharmacy
     tiles: {front: 482, side: 36, back: 36, top: 36, bottom: 36}
     color: "#ecf0f1"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: sign_guns
     tiles: {front: 483, side: 36, back: 36, top: 36, bottom: 36}
     color: "#1c1c1c"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: sign_hardware
     tiles: {front: 484, side: 36, back: 36, top: 36, bottom: 36}
     color: "#e67e22"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: sign_police
     tiles: {front: 485, side: 36, back: 36, top: 36, bottom: 36}
     color: "#1f3a93"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: sign_hospital
     tiles: {front: 486, side: 36, back: 36, top: 36, bottom: 36}
     color: "#ecf0f1"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: awning
     mode: cutout
     tiles: {all: 487}
@@ -1956,10 +2395,8 @@ blocks:
     color: "#1c1c1c"
     facing: horizontal
     facing-shift: 8
-    emission: 7
     boxes:
-      - [7, 0, 7, 9, 8, 9]
-      - [5, 8, 5, 11, 16, 11]
+      - [7, 0, 7, 9, 16, 9, 36]
   - name: stop_sign
     mode: cutout
     tiles: {front: 489, side: 36, back: 36, top: 36, bottom: 36}
@@ -1967,8 +2404,7 @@ blocks:
     facing: horizontal
     facing-shift: 8
     boxes:
-      - [7, 0, 7, 9, 10, 9]
-      - [3, 10, 7, 13, 16, 9]
+      - [7, 0, 7, 9, 16, 9, 36]
   - name: fire_hydrant
     mode: cutout
     tiles: {all: 490}
@@ -1999,8 +2435,11 @@ blocks:
     color: "#8e5b33"
     metallic: 0.3
   - name: car_tyre
+    fluid-passable: false
     tiles: {all: 495}
     color: "#1c1c1c"
+    boxes:
+      - [1, 0, 1, 15, 5, 15]
   - name: car_trunk
     tiles: {all: 494}
     color: "#8e5b33"
@@ -2008,19 +2447,23 @@ blocks:
   # doors: used, one turns into the other (and the half above or below)
   - name: door
     mode: cutout
-    tiles: {all: 19}
+    tiles: {all: 657}
     color: "#8b5a2b"
     facing: horizontal
     facing-shift: 8
+    variants:
+      1: door_upper
     boxes:
       - [0, 0, 13, 16, 16, 16]
   - name: door_open
     mode: cutout
-    tiles: {all: 19}
+    tiles: {all: 657}
     color: "#8b5a2b"
     facing: horizontal
     facing-shift: 8
     collidable: false
+    variants:
+      1: door_open_upper
     boxes:
       - [0, 0, 0, 3, 16, 16]
   # roads both ways (0.56): plain asphalt without edge lines, and the paint
@@ -2043,8 +2486,13 @@ blocks:
     roughness: 0.95
   # ── people and factions (0.57): compound walls (docs/gameplay/people.org) ──
   - name: sandbags
+    fluid-passable: false
     tiles: {all: 446}
     color: "#b39b6a"
+    boxes:
+      - [0, 0, 2, 16, 5, 14]
+      - [1, 5, 3, 15, 10, 13]
+      - [2, 10, 4, 14, 14, 12]
   - name: chain_link_fence
     mode: cutout
     tiles: {all: 447}
@@ -2069,21 +2517,25 @@ blocks:
   # a steel door: only a brute gets through (used: it opens, with its other half)
   - name: reinforced_door
     mode: cutout
-    tiles: {all: 36}
+    tiles: {all: 659}
     color: "#7f8c8d"
     facing: horizontal
     facing-shift: 8
     metallic: 0.7
+    variants:
+      1: reinforced_door_upper
     boxes:
       - [0, 0, 13, 16, 16, 16]
   - name: reinforced_door_open
     mode: cutout
-    tiles: {all: 36}
+    tiles: {all: 659}
     color: "#7f8c8d"
     facing: horizontal
     facing-shift: 8
     metallic: 0.7
     collidable: false
+    variants:
+      1: reinforced_door_open_upper
     boxes:
       - [0, 0, 0, 3, 16, 16]
   # sharpened stakes: what walks in is hurt
@@ -2097,73 +2549,121 @@ blocks:
       - [0, 0, 0, 16, 7, 16]
   # rings (and tells everyone near) when zombies come within six blocks
   - name: alarm
+    fluid-passable: false
     tiles: {side: 231, front: 230, top: 231, bottom: 231}
     color: "#c0392b"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [4, 4, 12, 12, 12, 16]
   # ── haul-or-nothing (0.59): the hideout (docs/gameplay/haul-or-nothing.org) ──
   # a base core makes the placer's hideout: nothing attacks them in it
   - name: base_core
+    fluid-passable: false
     tiles: {front: 512, side: 523, back: 523, top: 523, bottom: 523}
     color: "#5dade2"
     facing: horizontal
     facing-shift: 8
     emission: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # each one in the hideout (three at most) makes it bigger
   - name: hideout_expansion
+    fluid-passable: false
     tiles: {front: 513, side: 523, back: 523, top: 523, bottom: 523}
     color: "#e67e22"
     facing: horizontal
     facing-shift: 8
     emission: 6
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # a smaller zone away from the hideout; vehicles travel between them
   - name: outpost_core
+    fluid-passable: false
     tiles: {front: 514, side: 524, back: 524, top: 524, bottom: 524}
     color: "#556b2f"
     facing: horizontal
     facing-shift: 8
     emission: 5
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # the stations: they work in a hideout or outpost with its generator running
   - name: hideout_generator
+    fluid-passable: false
     tiles: {front: 515, side: 523, back: 523, top: 523, bottom: 523}
     color: "#f1c40f"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: hideout_workbench
+    fluid-passable: false
     tiles: {front: 516, side: 525, back: 525, top: 525, bottom: 525}
     color: "#8b5a2b"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 11, 1, 16, 13, 16]
+      - [1, 0, 3, 15, 11, 16]
+      - [0, 13, 14, 16, 16, 16]
   - name: medstation
+    fluid-passable: false
     tiles: {front: 517, side: 526, back: 526, top: 526, bottom: 526}
     color: "#ecf0f1"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: water_collector
+    fluid-passable: false
     tiles: {front: 518, side: 523, back: 523, top: 523, bottom: 523}
     color: "#2e86c1"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: hideout_kitchen
+    fluid-passable: false
     tiles: {front: 519, side: 523, back: 523, top: 523, bottom: 523}
     color: "#95a5a6"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 14, 16]
+      - [0, 14, 14, 16, 16, 16]
   - name: hideout_stash
+    fluid-passable: false
     tiles: {front: 520, side: 524, back: 524, top: 524, bottom: 524}
     color: "#556b2f"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 14, 14]
   - name: scav_box
+    fluid-passable: false
     tiles: {front: 521, side: 525, back: 525, top: 525, bottom: 525}
     color: "#8b5a2b"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 14, 14]
   - name: intel_desk
+    fluid-passable: false
     tiles: {front: 522, side: 525, back: 525, top: 525, bottom: 525}
     color: "#6e4b2a"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 10, 1, 16, 12, 16]
+      - [0, 0, 2, 2, 10, 15]
+      - [14, 0, 2, 16, 10, 15]
+      - [0, 12, 14, 16, 16, 16]
   - name: rubber_mat
     tiles: {all: 527}
     color: "#1c1c1c"
@@ -2215,25 +2715,37 @@ blocks:
     facing: horizontal
     facing-shift: 8
   - name: camper_fridge
+    fluid-passable: false
     tiles: {front: 535, side: 535, back: 535, top: 535, bottom: 535}
     color: "#b9bfc4"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 16, 16]
   - name: camper_stove
+    fluid-passable: false
     tiles: {top: 536, front: 534, side: 534, back: 534, bottom: 534}
     color: "#2b2b2b"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 14, 16]
   - name: camper_sink
+    fluid-passable: false
     tiles: {top: 537, front: 534, side: 534, back: 534, bottom: 534}
     color: "#a7b0b6"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 14, 16]
   - name: camper_workbench
+    fluid-passable: false
     tiles: {top: 38, front: 534, side: 534, back: 534, bottom: 534}
     color: "#9c6b3c"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 14, 16]
   - name: camper_panel
     mode: cutout
     tiles: {all: 538}
@@ -2243,10 +2755,13 @@ blocks:
     boxes:
       - [2, 4, 14, 14, 13, 16]
   - name: camper_generator
+    fluid-passable: false
     tiles: {front: 539, side: 539, back: 539, top: 539, bottom: 539}
     color: "#c0392b"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 13, 15]
   - name: camper_climate
     mode: cutout
     tiles: {all: 540}
@@ -2256,8 +2771,11 @@ blocks:
     boxes:
       - [1, 7, 11, 15, 15, 16]
   - name: camper_water_tank
+    fluid-passable: false
     tiles: {all: 541}
     color: "#95a5a6"
+    boxes:
+      - [1, 0, 1, 15, 15, 15]
   - name: camper_battery
     tiles: {all: 542}
     color: "#2c3e50"
@@ -2295,19 +2813,26 @@ blocks:
   # an airlock door (0.73): airtight when shut, and shuts by itself (craft-space.c)
   # as thick as the wall, whichever way it is turned: no gap beside it
   - name: airlock_door
-    tiles: {side: 215, front: 208, back: 208, top: 215, bottom: 215}
+    fluid-passable: false
+    tiles: {all: 661}
     color: "#d9dde0"
     facing: horizontal
     facing-shift: 8
     metallic: 0.6
+    variants:
+      1: airlock_door_upper
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
   - name: airlock_door_open
     mode: cutout
-    tiles: {side: 215, front: 208, back: 208, top: 215, bottom: 215}
+    tiles: {all: 661}
     color: "#d9dde0"
     facing: horizontal
     facing-shift: 8
     metallic: 0.6
     collidable: false
+    variants:
+      1: airlock_door_open_upper
     boxes:
       - [0, 0, 0, 2, 16, 16]
   # ── train cars you live in (0.74): the rooms inside livable rolling stock
@@ -2362,10 +2887,14 @@ blocks:
     tiles: {top: 554, side: 555, bottom: 555}
     color: "#5a3a22"
   - name: car_battery_bank
+    fluid-passable: false
     tiles: {front: 558, side: 547, back: 547, top: 547, bottom: 547}
     color: "#5f6a75"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   - name: car_door
     mode: cutout
     tiles: {all: 556}
@@ -2603,10 +3132,15 @@ blocks:
       - [12, 4, 0, 16, 12, 16]
   # mission control: the pad on the Moon where the ship is put together
   - name: mission_control
+    fluid-passable: false
+    connects: [0]
     tiles: {front: 605, side: 597, back: 597, top: 606, bottom: 597}
     color: "#34495e"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # flames aboard: used, they are put out (craft-ship.c)
   - name: ship_fire
     tiles: {all: 625}
@@ -2668,15 +3202,20 @@ blocks:
   # ── living on Mars (0.80; docs/gameplay/mars.org) ─────────────────────────
   # makes methane of ice and the carbon dioxide of Mars's air: the way home
   - name: sabatier_reactor
+    connects: [0, 3]
     tiles: {front: 640, side: 641, back: 641, top: 642, bottom: 642}
     color: "#d9803a"
     facing: horizontal
     facing-shift: 8
   # four lithium batteries' worth in one
   - name: solid_state_battery
+    fluid-passable: false
+    connects: [1]
     tiles: {side: 643, top: 644, bottom: 644}
     color: "#22a6b3"
     roughness: 0.5
+    boxes:
+      - [2, 0, 4, 14, 15, 12]
   # the lost base: what is left of its walls, and what it says
   - name: worn_panel
     tiles: {all: 645}
@@ -2693,27 +3232,41 @@ blocks:
     tiles: {all: 647}
     color: "#9a6a55"
   - name: dead_terminal
+    fluid-passable: false
     tiles: {front: 648, side: 645, back: 645, top: 645, bottom: 645}
     color: "#555b66"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 3, 4, 15, 16, 14]
+      - [0, 0, 2, 16, 3, 15]
   - name: base_log
+    fluid-passable: false
     tiles: {front: 649, side: 645, back: 645, top: 645, bottom: 645}
     color: "#e59a3c"
     facing: horizontal
     facing-shift: 8
     emission: 5
+    boxes:
+      - [2, 0, 5, 14, 14, 13]
   - name: supply_locker
+    fluid-passable: false
     tiles: {front: 650, side: 645, back: 645, top: 645, bottom: 645}
     color: "#d8d2c8"
     facing: horizontal
     facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 16, 16]
   - name: security_core
+    fluid-passable: false
     tiles: {front: 652, side: 651, back: 651, top: 644, bottom: 644}
     color: "#c0392b"
     facing: horizontal
     facing-shift: 8
     emission: 9
+    boxes:
+      - [1, 1, 2, 15, 16, 16]
+      - [2, 0, 3, 14, 1, 15]
   # the pressurised rover's own (data/campers.yaml)
   - name: rover_panel
     tiles: {all: 651}
@@ -2723,3 +3276,174 @@ blocks:
     color: "#d9d2c4"
     boxes:
       - [0, 0, 0, 16, 10, 16]
+  # ── things as big as they are (0.82; docs/gameplay/big-blocks.org) ─────
+  # NAME_top is the upper half of NAME (craft-parts.c); it holds nothing.
+  # A door is the same block twice; state bit 0 marks the upper half, which
+  # is drawn as NAME_upper (never placed itself)
+  - name: door_upper
+    tiles: {all: 656}
+    color: "#8b5a2b"
+    facing: horizontal
+    facing-shift: 8
+    mode: cutout
+    boxes:
+      - [0, 0, 13, 16, 16, 16]
+  - name: door_open_upper
+    tiles: {all: 656}
+    color: "#8b5a2b"
+    facing: horizontal
+    facing-shift: 8
+    mode: cutout
+    collidable: false
+    boxes:
+      - [0, 0, 0, 3, 16, 16]
+  - name: reinforced_door_upper
+    tiles: {all: 658}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    mode: cutout
+    boxes:
+      - [0, 0, 13, 16, 16, 16]
+  - name: reinforced_door_open_upper
+    tiles: {all: 658}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    mode: cutout
+    collidable: false
+    boxes:
+      - [0, 0, 0, 3, 16, 16]
+  - name: airlock_door_upper
+    tiles: {all: 660}
+    color: "#d9dde0"
+    facing: horizontal
+    facing-shift: 8
+    mode: cutout
+    boxes:
+      - [0, 0, 12, 16, 16, 16]
+  - name: airlock_door_open_upper
+    tiles: {all: 660}
+    color: "#d9dde0"
+    facing: horizontal
+    facing-shift: 8
+    mode: cutout
+    collidable: false
+    boxes:
+      - [0, 0, 0, 2, 16, 16]
+  - name: vending_machine_top
+    tiles: {front: 662, side: 402, back: 402, top: 402, bottom: 402}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 2, 16, 15, 16]
+  - name: bank_terminal_top
+    tiles: {front: 664, side: 408, back: 408, top: 408, bottom: 408}
+    color: "#566573"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 14, 16]
+  - name: fridge_top
+    tiles: {front: 666, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#b3b6b7"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 2, 15, 13, 16]
+  - name: locker_top
+    tiles: {front: 668, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#7f8c8d"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 4, 15, 15, 16]
+  - name: fuel_pump_top
+    tiles: {side: 670, top: 215, bottom: 215}
+    color: "#c0392b"
+    metallic: 0.4
+    boxes:
+      - [3, 0, 3, 13, 10, 13]
+  - name: food_shelf_top
+    tiles: {front: 472, side: 220, back: 220, top: 220, bottom: 220}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 14, 16]
+  - name: snack_shelf_top
+    tiles: {front: 473, side: 220, back: 220, top: 220, bottom: 220}
+    color: "#e67e22"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 14, 16]
+  - name: gun_rack_top
+    tiles: {front: 477, side: 19, back: 19, top: 19, bottom: 19}
+    color: "#6e4b2a"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 10, 16, 14, 16]
+  - name: supply_locker_top
+    tiles: {front: 650, side: 645, back: 645, top: 645, bottom: 645}
+    color: "#d8d2c8"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 15, 16]
+  # ── a bed is two blocks long (0.82) ────────────────────────────────────
+  # The item is "bed"; the server lays its foot where it is placed and its
+  # head behind (craft-parts.c).  A lone "bed" is a cot: a generator's bed
+  # with no room beside it.
+  - name: bed_foot
+    tiles: {all: 220}
+    color: "#b8302a"
+    facing: horizontal
+    facing-shift: 8
+    # too high to step onto: nobody walks over a made bed
+    collision-boxes:
+      - [1, 0, 0, 15, 11, 16]
+    boxes:
+      - [1, 0, 1, 3, 3, 3]
+      - [13, 0, 1, 15, 3, 3]
+      - [1, 3, 1, 15, 5, 16]
+      - [1, 5, 1, 15, 9, 16, 672]
+      - [1, 3, 0, 15, 10, 1]
+  - name: bed_head
+    tiles: {all: 220}
+    color: "#e4e2da"
+    facing: horizontal
+    facing-shift: 8
+    collision-boxes:
+      - [1, 0, 0, 15, 11, 16]
+    boxes:
+      - [1, 0, 13, 3, 3, 15]
+      - [13, 0, 13, 15, 3, 15]
+      - [1, 3, 0, 15, 5, 15]
+      - [1, 5, 0, 15, 9, 6, 672]
+      - [1, 5, 6, 15, 9, 15, 673]
+      - [3, 9, 8, 13, 11, 14, 673]
+      - [1, 3, 15, 15, 15, 16]
+  # signs and lights at a height a driver sees (0.82): the post is the block,
+  # what it carries its upper half
+  - name: stop_sign_top
+    mode: cutout
+    tiles: {front: 489, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#c0392b"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [7, 0, 8, 9, 14, 10, 36]
+      - [2, 2, 7, 14, 14, 8]
+  - name: traffic_light_top
+    mode: cutout
+    tiles: {front: 488, side: 36, back: 36, top: 36, bottom: 36}
+    color: "#1c1c1c"
+    facing: horizontal
+    facing-shift: 8
+    emission: 7
+    boxes:
+      - [7, 0, 7, 9, 3, 9, 36]
+      - [4, 3, 5, 12, 16, 11]

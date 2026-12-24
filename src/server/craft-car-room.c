@@ -615,6 +615,9 @@ count_fittings(
 
 				if (id == LRG_VOXEL_AIR || craft_camper_is_shell(self->registry, id))
 					continue;
+				/* 0.82: the top of something tall goes with its lower half */
+				if (craft_parts_whole(self->parts, id) != id)
+					continue;
 				if (craft_camper_door_of(self->registry, id, &shut, NULL))
 				{
 					guint16 other;

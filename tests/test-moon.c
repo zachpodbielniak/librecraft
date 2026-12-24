@@ -761,6 +761,17 @@ test_air(
 	WAIT_FOR(w, 10, !b->o2_air && b->o2_room == 0);
 	command(w, "/fill %d %d 2 %d %d 2 glass", CRAFT_MOON_ORIGIN_X + 8, y + 3, CRAFT_MOON_ORIGIN_X + 8, y + 3);
 	WAIT_FOR(w, 30, b->o2_air && b->o2_room >= 95);
+	/* 0.82: a pipe or a machine let into the wall fills it, though it is
+	 * drawn thinner than a block; a fence does not */
+	command(w, "/fill %d %d 2 %d %d 2 pipe", CRAFT_MOON_ORIGIN_X + 8, y + 3, CRAFT_MOON_ORIGIN_X + 8, y + 3);
+	command(w, "/fill %d %d 3 %d %d 3 lead_acid_battery", CRAFT_MOON_ORIGIN_X + 8, y + 3, CRAFT_MOON_ORIGIN_X + 8, y + 3);
+	bot_pump(b, 4000);
+	g_assert_false(b->o2_leak);
+	g_assert_cmpuint(b->o2_room, >=, 90);
+	command(w, "/fill %d %d 3 %d %d 3 wood_fence", CRAFT_MOON_ORIGIN_X + 8, y + 3, CRAFT_MOON_ORIGIN_X + 8, y + 3);
+	WAIT_FOR(w, 10, b->o2_leak);
+	command(w, "/fill %d %d 3 %d %d 3 habitat_panel", CRAFT_MOON_ORIGIN_X + 8, y + 3, CRAFT_MOON_ORIGIN_X + 8, y + 3);
+	WAIT_FOR(w, 30, b->o2_air && b->o2_room >= 95);
 
 	/* the door, used: open, leaking, and shut again without a hand on it */
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", CRAFT_MOON_ORIGIN_X + 2, y, 4));

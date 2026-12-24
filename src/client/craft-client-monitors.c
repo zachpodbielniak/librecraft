@@ -30,6 +30,7 @@
 #define DRAW_RANGE  (96.0)    /* blocks from the camera */
 #define MAX_WALLS   (512u)
 #define MAX_TEXTURES (48u)    /* walls drawn into textures at once: a server cannot exhaust video memory */
+#define SCREEN_PLANE (-3.0f / 16.0f)  /* the screen lies this far from the middle of the block (blocks.yaml: monitor) */
 #define FACE_OFFSET (0.002f)  /* in front of the face, so the screen tile never shows through */
 
 /* the 16 colours monitors use (0 white ... 15 black, as programs number them) */
@@ -314,8 +315,8 @@ craft_client_monitors_draw(
 		n[1] = (gfloat)facing_dir[w->facing][1];
 		right[0] = facing_dir[w->facing][1];
 		right[1] = -facing_dir[w->facing][0];
-		left[0] = (gfloat)(w->origin[0] - self->origin[0]) + 0.5f + n[0] * (0.5f + FACE_OFFSET) - right[0] * 0.5f;
-		left[1] = (gfloat)(w->origin[2] - self->origin[2]) + 0.5f + n[1] * (0.5f + FACE_OFFSET) - right[1] * 0.5f;
+		left[0] = (gfloat)(w->origin[0] - self->origin[0]) + 0.5f + n[0] * (SCREEN_PLANE + FACE_OFFSET) - right[0] * 0.5f;
+		left[1] = (gfloat)(w->origin[2] - self->origin[2]) + 0.5f + n[1] * (SCREEN_PLANE + FACE_OFFSET) - right[1] * 0.5f;
 		ax = left[0];
 		az = left[1];
 		bx = left[0] + right[0] * w->width;

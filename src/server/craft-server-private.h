@@ -717,6 +717,7 @@ struct _CraftServer
 	CraftConfig               *config;       /* (owned) */
 	gchar                  *world_dir;    /* (owned) */
 	LrgVoxelBlockRegistry  *registry;     /* (owned) shared read-only by every shard */
+	CraftParts             *parts;        /* (owned) blocks two cells high; read-only */
 	CraftWorldGenerator       *generator;    /* (owned) pure, thread safe */
 	LrgVoxelRegionStore    *store;        /* (owned) internally locked */
 	CraftBlockDataStore    *block_data;   /* (owned) internally locked */
@@ -2663,6 +2664,15 @@ void         craft_server_queue_portal_command (CraftServer          *self,
                                                 const gchar          *line,
                                                 CraftPortalCommandDone done,
                                                 gpointer              user_data);
+
+/* craft-parts-server.c: blocks two cells high */
+gint      craft_parts_main_y          (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z);
+gboolean  craft_parts_has_room        (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z, guint16 id);
+void      craft_parts_stand           (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z);
+void      craft_parts_block_changed   (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z,
+                                       guint16 old_id, guint16 new_id);
+gboolean  craft_parts_is_spare_drop   (CraftServer *self, const GArray *edits, guint index);
+void      craft_parts_chunk_arrived   (CraftServer *self, CraftTickRegion *region, gint cx, gint cy, gint cz);
 
 G_END_DECLS
 

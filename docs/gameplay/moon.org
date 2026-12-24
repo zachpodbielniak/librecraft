@@ -79,7 +79,7 @@ The space suit is also armour, a little better than a hazmat suit against fire.
 
 A room is all the space reached from one block of it without passing through something airtight.
 
-- *Airtight* is every whole block: habitat panels, glass, rock and regolith, machines, also cables and pipes, so they may run through a wall.  An airlock door is airtight when shut.
+- *Airtight* is every whole block: habitat panels, glass, rock and regolith, and everything in the =airtight= list of =data/tags.yaml=: cables, pipes and machines, so they may run through or stand in a wall though they are drawn thinner than it (0.82).  An airlock door is airtight when shut.
 - *Not airtight* are leaves, glass panes, ordinary doors, fences, slabs and all that does not fill its block.
 - *Size*: up to 4096 blocks of space (=server.space.max_room=).  Building underground works, as long as no cave joins on.
 - *Filling*: a working unit makes 20 blocks of air a second; several fill faster.  It must touch the room with one of its sides.

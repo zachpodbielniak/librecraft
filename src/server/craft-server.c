@@ -336,6 +336,9 @@ gen_worker(
 	{
 		chunk = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(self->generator), p.x, p.y, p.z);
 	}
+	/* fridges, doors and the like of generators and older worlds: two high */
+	if (chunk != NULL)
+		craft_parts_complete_chunk(self->parts, chunk);
 	result->chunk = chunk;
 	g_async_queue_push(self->loaded, result);
 }
@@ -1056,6 +1059,8 @@ open_world(
 	if (self->lock_fd < 0)
 		return FALSE;
 	self->registry = craft_blocks_load(NULL, error);
+	if (self->registry != NULL)
+		self->parts = craft_parts_new(self->registry);
 	if (self->registry == NULL)
 		return FALSE;
 	self->items = craft_item_registry_load(self->registry, NULL, error);
@@ -1854,6 +1859,7 @@ deliver_chunks(
 			lrg_voxel_world_insert_chunk(owner->world, p.x, p.y, p.z, r->chunk);
 			craft_region_add_chunk_data(self, owner, r->block_data);
 			craft_fluids_chunk_arrived(self, owner, p.x, p.y, p.z);
+			craft_parts_chunk_arrived(self, owner, p.x, p.y, p.z);
 		}
 		chunk_result_free(r);
 	}
@@ -3731,6 +3737,23 @@ run_command(
 						}
 						changed++;
 					}
+			/* fridges, doors: the top layer gets its upper halves */
+			if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR && hi[1] < self->level->max_y)
+				for (z = lo[2]; z <= hi[2]; z++)
+					for (x = lo[0]; x <= hi[0]; x++)
+					{
+						CraftChunkPos c;
+						gint64 skey;
+						CraftTickRegion *r;
+
+						craft_chunk_pos_from_block(x, hi[1], z, &c);
+						skey = craft_server_section_of_chunk(self, c.x, c.z);
+						r = g_hash_table_lookup(self->section_owner, &skey);
+						if (r != NULL && lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z) &&
+						    lrg_voxel_world_get_voxel(r->world, x, hi[1], z) == id &&
+						    craft_parts_other_half(self->parts, r->world, x, hi[1], z, id) == 0)
+							craft_parts_stand(self, r, x, hi[1], z);
+					}
 			reply(self, from, "filled %u blocks", changed);
 		}
 	}
@@ -5007,6 +5030,7 @@ craft_server_finalize(
 	craft_computer_net_clear(self);
 	g_clear_object(&self->materials);
 	g_clear_object(&self->items);
+	g_clear_pointer(&self->parts, craft_parts_free);
 	g_clear_object(&self->registry);
 	g_clear_object(&self->generator);
 	g_clear_object(&self->store);

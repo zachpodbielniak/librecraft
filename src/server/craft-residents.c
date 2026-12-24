@@ -142,6 +142,18 @@ craft_residents_init(
 		if (id != LRG_VOXEL_AIR && id < FURNITURE_IDS)
 			r->furniture[id] = 1;
 	}
+	/* the other half of a fridge or a bed is furniture too (0.82) */
+	{
+		guint k;
+
+		for (k = 1; k < MIN((guint)FURNITURE_IDS, lrg_voxel_block_registry_get_count(self->registry)); k++)
+		{
+			guint16 whole = craft_parts_whole(self->parts, (guint16)k);
+
+			if (whole < FURNITURE_IDS && r->furniture[whole] != 0)
+				r->furniture[k] = r->furniture[whole];
+		}
+	}
 	self->residents = r;
 }
 
@@ -534,7 +546,7 @@ find_spot(
 					if (!cell_loaded(region, x, y, z))
 						continue;
 					id = lrg_voxel_world_get_voxel(region->world, x, y, z);
-					if (id == LRG_VOXEL_AIR || (id != want[0] && id != want[1]) || !beside(self, region, x, y, z, 0, found[n]))
+					if (id == LRG_VOXEL_AIR || (id != want[0] && id != want[1] && !(want[0] == r->bed && craft_parts_is_bed(self->parts, id))) || !beside(self, region, x, y, z, 0, found[n]))
 						continue;
 					n++;
 					/* two at one desk each have a side of it */

@@ -625,18 +625,12 @@ craft_nature_toggle_door(
 	guint16 shut = block(self, lock ? "airlock_door" : steel ? "reinforced_door" : "door");
 	guint16 open = block(self, lock ? "airlock_door_open" : steel ? "reinforced_door_open" : "door_open");
 	guint16 to = (id == shut) ? open : shut;
-	gint dy;
+	/* its own other half only, not a door standing on it */
+	gint dy = craft_parts_other_half(self->parts, region->world, x, y, z, id);
 
-	for (dy = -1; dy <= 1; dy++)
-	{
-		guint16 here;
-
-		if (!loaded(region, x, y + dy, z))
-			continue;
-		here = lrg_voxel_world_get_voxel(region->world, x, y + dy, z);
-		if (here == id && (dy == 0 || here == shut || here == open))
-			set_block(self, region, x, y + dy, z, to, lrg_voxel_world_get_state(region->world, x, y + dy, z));
-	}
+	set_block(self, region, x, y, z, to, lrg_voxel_world_get_state(region->world, x, y, z));
+	if (dy != 0 && loaded(region, x, y + dy, z))
+		set_block(self, region, x, y + dy, z, to, lrg_voxel_world_get_state(region->world, x, y + dy, z));
 	if (lock && to == open)
 		craft_space_door_opened(self, x, y, z);
 }
@@ -951,7 +945,7 @@ craft_nature_use_block(
 
 	/* a bed: spawn here, and sleep at night (a ship's bunk too, 0.79: one
 	 * wakes aboard for as long as the ship is there) */
-	if (id == self->nature.bed || id == block(self, "ship_bunk"))
+	if (craft_parts_is_bed(self->parts, id) || id == block(self, "ship_bunk"))
 	{
 		s->has_spawn = TRUE;
 		s->spawn_vehicle = 0;

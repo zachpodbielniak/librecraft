@@ -1085,6 +1085,18 @@ handle_dig(
 		}
 		id = shut;
 	}
+	/* 0.82: a fridge goes whole, whichever half is broken */
+	else
+	{
+		guint16 whole = craft_parts_whole(self->parts, id);
+		gint oy = (whole != id) ? y - 1 : y + 1;
+		guint16 half = (whole != id) ? whole : craft_parts_upper(self->parts, id);
+
+		if (half != LRG_VOXEL_AIR && lrg_voxel_grid_contains(c->grid, x, oy, z) &&
+		    lrg_voxel_grid_get_voxel(c->grid, x, oy, z, NULL) == half)
+			lrg_voxel_grid_set_voxel(c->grid, x, oy, z, LRG_VOXEL_AIR, 0);
+		id = whole;
+	}
 	if (s->mode != CRAFT_GAME_MODE_SURVIVAL)
 		return;
 	item = craft_item_registry_for_block(self->items, id);
@@ -1142,11 +1154,15 @@ handle_place(
 	                          ? craft_item_registry_get(self->items, held->item) : NULL;
 	CraftVehicleState st;
 	guint16 state;
+	guint16 upper;
 
 	/* what is held, a block, into an empty cell of the interior */
 	if (def == NULL || def->kind != CRAFT_ITEM_KIND_BLOCK || def->block != block || block == LRG_VOXEL_AIR)
 		return;
 	if (lrg_voxel_grid_get_voxel(c->grid, x, y, z, NULL) != LRG_VOXEL_AIR || !owner_may(s, c))
+		return;
+	/* (half a fridge is nothing one can place) */
+	if (craft_parts_whole(self->parts, block) != block)
 		return;
 	/* Fix: CWE-20 — only the room: above the floor, under the roof, inside the
 	 * walls (not under the chassis, nor in the air beside the hull) */
@@ -1176,12 +1192,32 @@ handle_place(
 		say(s, "That only works in the ground: a car has its own fittings (cabinets, stove, sink, planters, batteries).");
 		return;
 	}
+	/* 0.82: what is two blocks high needs both, under the roof */
+	upper = craft_parts_upper(self->parts, block);
+	if (upper != LRG_VOXEL_AIR)
+	{
+		guint sx;
+		guint sy;
+		guint sz;
+
+		lrg_voxel_grid_get_size(c->grid, &sx, &sy, &sz);
+		if (!lrg_voxel_grid_contains(c->grid, x, y + 1, z) ||
+		    (craft_vehicle_get_spec(v)->car_room != CRAFT_CAR_ROOM_OPEN && y + 1 > (gint)sy - 2) ||
+		    lrg_voxel_grid_get_voxel(c->grid, x, y + 1, z, NULL) != LRG_VOXEL_AIR)
+		{
+			say(s, "That is two blocks high: it needs more room above.");
+			return;
+		}
+	}
 	/* the player's heading in the camper decides what a facing block faces */
 	craft_vehicle_get_state(v, &st);
 	state = craft_blocks_placed_state(self->registry, block, s->yaw - st.yaw);
 	lrg_voxel_grid_set_voxel(c->grid, x, y, z, block, state);
-	/* 0.74: a car's door is two cells high */
-	if (c->past_n > 0 && craft_camper_door_of(self->registry, block, NULL, NULL) &&
+	if (upper != LRG_VOXEL_AIR)
+		lrg_voxel_grid_set_voxel(c->grid, x, y + 1, z, upper,
+		                         (guint16)(state | ((upper == block) ? CRAFT_DOOR_STATE_UPPER : 0u)));
+	/* 0.74: a car's own door is two cells high */
+	else if (c->past_n > 0 && craft_camper_door_of(self->registry, block, NULL, NULL) &&
 	    lrg_voxel_grid_contains(c->grid, x, y + 1, z) &&
 	    lrg_voxel_grid_get_voxel(c->grid, x, y + 1, z, NULL) == LRG_VOXEL_AIR)
 		lrg_voxel_grid_set_voxel(c->grid, x, y + 1, z, block, state);

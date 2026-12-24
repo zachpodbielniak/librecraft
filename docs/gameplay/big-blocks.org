@@ -1,0 +1,122 @@
+#+title: Things as big as they are
+#+description: Blocks two cells high or long, how they are placed and broken, cables and pipes that reach for their neighbours, machines with shapes of their own, what happens to older worlds, and how to add more
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay blocks
+#+created: 2026-12-24T12:00:00-0500
+#+updated: 2026-12-24T12:00:00-0500
+#+version: 0.82.0
+
+* Things as big as they are
+:PROPERTIES:
+:CUSTOM_ID: big-blocks
+:END:
+Until 0.81 a fridge, a vending machine and a solar panel were each one full cube. Since 0.82 a thing takes the size and shape of what it is.
+
+[[file:../images/m75-tall.png]]
+
+* Two blocks high
+:PROPERTIES:
+:CUSTOM_ID: tall
+:END:
+| Thing | Blocks |
+|-------+--------|
+| all doors: wooden, reinforced, airlock (open and shut) | the same block twice, the upper one marked in its state |
+| vending machine, bank terminal, fridge, locker, supply locker, food shelf, snack shelf, gun rack, fuel pump, stop sign, traffic light | =NAME= below, =NAME_top= above |
+
+- *Placing* takes one item and needs both cells free. Without room above nothing is placed and nothing is spent.
+- *In campers and train cars* the same holds: both halves under the roof, or nothing.
+- *Using* either half opens the same window; the lower one holds the contents.
+- *Breaking* either half takes both and gives one item back.
+- The halves are no items of their own: the creative palette and the recipe book leave them out.
+
+* Beds
+:PROPERTIES:
+:CUSTOM_ID: beds
+:END:
+[[file:../images/m75-furniture.png]]
+
+- A bed is two blocks long: its foot where you click, its head behind that, away from you. It needs both cells free, and in a claim or a rented plot the right to build in both.
+- Sleep in either end; either end keeps your spawn point. Breaking either end takes the whole bed and gives one back.
+- A bed in a place with room for only one block, found in an older world or a small room, stays a narrow *cot*. It works like a bed. =/fill ... bed= gives cots, =/fill ... bed_foot south= whole beds.
+
+* Cables and pipes
+:PROPERTIES:
+:CUSTOM_ID: networks
+:END:
+[[file:../images/m75-networks.png]]
+
+A cable or pipe is drawn as a core with an arm to every neighbour it can join: others of its kind, and machines on the same network. The arms can be aimed at, but only the core is in your way.
+
+| Network | Reach for each other |
+|---------+----------------------|
+| 0, mains current | cable, industrial cable, generators, machines, lamps |
+| 1, direct current | DC wire, solar panels, wind turbines, batteries, inverters and converters |
+| 2, high voltage | high-voltage line, transformers, substations, breakers, utility poles |
+| 3, pipes | pipe, tanks, pumps, refineries, engines, burners |
+| 4, pipelines | pipeline, pump stations, terminals, valves, meters |
+| 5, items | item pipe, chests, furnaces, workshops, sorters |
+| 6, data | network cable, computers, monitors, drives, radios |
+
+This is only how they look. What really connects is decided by the server as before; see [[file:power/index.org][Power]], [[file:oil/index.org][Oil]], [[file:logistics.org][Logistics]] and [[file:networks.org][Networks]].
+
+* Other shapes
+:PROPERTIES:
+:CUSTOM_ID: shapes
+:END:
+About 70 more blocks stopped being cubes: solar panels on a post, wind turbines, transformers with their bushings, presses, lathes and mills, batteries, wall panels (inverter, breaker, fuse, meter), workbenches and desks, chests, computers, monitors, tyres, sandbags, bookshelves, awnings, conveyor belts on legs. Ground, walls, roofs, glass and large machine casings still fill their cell.
+
+- They still count as walls for air on the Moon and Mars: whatever was a full cube before 0.82, such as a cable, a battery or a vending machine, keeps the room tight when it stands in a wall (the =airtight= list in =data/tags.yaml=). The upper halves do not, nor do doors other than airlock doors.
+- Water does not flow through them.
+- Things on a conveyor belt lie at the height they did before.
+
+* Older worlds
+:PROPERTIES:
+:CUSTOM_ID: older-worlds
+:END:
+- Nothing to do: the world format did not change. When the server loads a chunk it stands the missing upper halves on fridges, machines and shelves, and lengthens beds: with the head to a wall, never in front of a door.
+- Where something is in the way, the lower half stays alone, and a bed stays a cot. Nothing of yours is replaced.
+- Generated towns get the same treatment, so their terrain is what it was.
+
+* Adding one
+:PROPERTIES:
+:CUSTOM_ID: adding
+:END:
+In =data/blocks.yaml=, always at the end of the file:
+
+#+begin_src yaml
+  - name: wardrobe
+    tiles: {front: 700, side: 220, back: 220, top: 220, bottom: 220}
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 16, 16]
+  - name: wardrobe_top
+    tiles: {front: 701, side: 220, back: 220, top: 220, bottom: 220}
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 6, 16, 14, 16]
+#+end_src
+
+- The name is all it takes: =craft_parts_new()= pairs =NAME= with =NAME_top=. Give the top =drops: none= in =data/materials.yaml=.
+- World generators must place only the lower block. The upper one is added on load (=craft_parts_complete_chunk()=), because generated terrain is pinned by =test-golden=.
+- =tools/craft-tall-textures.py= draws the two pictures from a one-block tile.
+- A pipe or cable has =connects: [networks]=, =reaches: true= and one box, its core. A machine has only =connects:=.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: how
+:END:
+- Every cell still holds one ordinary block, so meshing, light, collision and saves needed nothing new. =CraftParts= (=src/common/world/craft-parts.c=) says which blocks belong together.
+- =src/server/craft-parts-server.c= stands the other half when one is placed and takes it away when one goes, whatever removed it: a player, an explosion, a robot, =/fill=.
+- The client predicts both halves with the same table.
+- The arms of pipes are drawn by libregnum (=connects:= and =reaches:=, 0.34).
+- Tests: =tests/test-parts.c= (the pairs, completing chunks, placing, no room, breaking either half, doors stacked in a column, beds), the walls in =tests/test-moon.c=.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Doors of campers and train cars show the same picture on both halves.
+- Beds placed inside a camper or train car are cots: their rooms are narrow.
+- Vending machines and the like are one block wide; nothing is two wide yet.

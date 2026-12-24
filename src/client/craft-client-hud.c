@@ -1077,12 +1077,23 @@ craft_client_draw_inventory(
 	/* creative: every item, a page at a time */
 	if (creative)
 	{
-		guint n = craft_item_registry_get_count(self->items);
+		g_autoptr(GArray) shown = g_array_new(FALSE, FALSE, sizeof(guint16));
+		guint n;
 		guint per = PALETTE_COLS * PALETTE_ROWS;
-		guint pages = (n - 1 + per - 1) / per;
+		guint pages;
 		gint py0 = l.y0 + 6 * step;
 		guint i;
 
+		/* (the top of a fridge or half a bed is no item of its own) */
+		for (i = 1; i < craft_item_registry_get_count(self->items); i++)
+		{
+			guint16 id = (guint16)i;
+
+			if (self->parts == NULL || craft_parts_whole(self->parts, id) == id)
+				g_array_append_val(shown, id);
+		}
+		n = shown->len;
+		pages = (n + per - 1) / per;
 		if (craft_ui_key_pressed(KEY_PAGE_DOWN) || craft_ui_wheel() < 0.0f || craft_ui_tab() > 0)
 			self->palette_page = (self->palette_page + 1) % MAX(pages, 1u);
 		if (craft_ui_key_pressed(KEY_PAGE_UP) || craft_ui_wheel() > 0.0f || craft_ui_tab() < 0)
@@ -1091,13 +1102,15 @@ craft_client_draw_inventory(
 		              (Color){ 170, 170, 190, 235 });
 		for (i = 0; i < per; i++)
 		{
-			guint16 item = (guint16)(1 + self->palette_page * per + i);
+			guint at = self->palette_page * per + i;
+			guint16 item;
 			CraftItemStack st = { 0, 0, 0, 0 };
 			gint x = l.x0 + (gint)(i % PALETTE_COLS) * step;
 			gint y = py0 + (gint)(i / PALETTE_COLS) * step;
 
-			if (item >= n)
+			if (at >= n)
 				break;
+			item = g_array_index(shown, guint16, at);
 			st.item = item;
 			st.count = 1;
 			st.damage = 0;

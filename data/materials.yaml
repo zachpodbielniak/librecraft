@@ -384,3 +384,23 @@ materials:
   security_core: { hardness: 6, tool: pickaxe, tier: 3, resistance: 40, drops: [{ item: circuit_board, count: 4 }, { item: rare_metal, count: 6 }] }
   rover_panel: { hardness: 3, tool: pickaxe, resistance: 8 }
   rover_dash: { hardness: 3, tool: pickaxe, resistance: 8 }
+  # the upper halves of tall blocks (0.82): dug as the whole, which drops
+  bed_foot: { hardness: 0.2, resistance: 0.2, drops: [{ item: bed }] }
+  bed_head: { hardness: 0.2, resistance: 0.2, drops: none }
+  vending_machine_top: { hardness: 3, tool: pickaxe, resistance: 8, drops: none }
+  bank_terminal_top: { hardness: 6, tool: pickaxe, tier: 2, resistance: 30, drops: none }
+  fridge_top: { hardness: 1, resistance: 0.5, drops: none }
+  stop_sign_top: { hardness: 1, resistance: 0.5, drops: none }
+  traffic_light_top: { hardness: 1, resistance: 0.5, drops: none }
+  fuel_pump_top: { hardness: 1, resistance: 0.5, drops: none }
+  food_shelf_top: { hardness: 1, resistance: 0.5, drops: none }
+  snack_shelf_top: { hardness: 1, resistance: 0.5, drops: none }
+  gun_rack_top: { hardness: 1, resistance: 0.5, drops: none }
+  locker_top: { hardness: 1, resistance: 0.5, drops: none }
+  supply_locker_top: { hardness: 2.5, tool: pickaxe, resistance: 6, drops: none }
+  door_upper: { hardness: 2, tool: axe, resistance: 3, drops: none }
+  door_open_upper: { hardness: 2, tool: axe, resistance: 3, drops: none }
+  reinforced_door_upper: { hardness: 8, tool: pickaxe, tier: 2, resistance: 30, drops: none }
+  reinforced_door_open_upper: { hardness: 8, tool: pickaxe, tier: 2, resistance: 30, drops: none }
+  airlock_door_upper: { hardness: 5, tool: pickaxe, resistance: 12, drops: none }
+  airlock_door_open_upper: { hardness: 5, tool: pickaxe, resistance: 12, drops: none }

@@ -661,7 +661,8 @@ is_usable_block(
 	CraftClient *self,
 	guint16      id
 ){
-	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
+	/* a fridge's top is the fridge, half a bed the bed */
+	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, craft_parts_whole(self->parts, id));
 
 	const CraftItemDef *held = craft_client_held(self);
 
@@ -1031,10 +1032,29 @@ interact(
 			if (py >= self->min_y && py <= self->max_y &&
 			    !(lrg_voxel_block_registry_is_collidable(self->registry, held->block) && overlaps_player(self, px, py, pz)))
 			{
-				guint16 state = craft_blocks_placed_state(self->registry, held->block, self->yaw);
+				guint16 laid = craft_parts_laid(self->parts, held->block);
+				guint16 state = craft_blocks_placed_state(self->registry, laid, self->yaw);
+				gint hx = 0;
+				gint hz = 0;
+				guint16 head = craft_parts_head_of(self->parts, laid, state, &hx, &hz);
 
 				/* predict the facing the server will choose (same function) */
-				craft_client_set_block(self, px, py, pz, held->block, state);
+				guint16 upper = craft_parts_upper(self->parts, held->block);
+				gboolean room = upper == LRG_VOXEL_AIR ||
+				                (py < self->max_y && !overlaps_player(self, px, py + 1, pz) &&
+				                 craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(self->world, px, py + 1, pz)));
+
+				if (head != LRG_VOXEL_AIR)
+					room = !overlaps_player(self, px + hx, py, pz + hz) &&
+					       craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(self->world, px + hx, py, pz + hz));
+				/* two cells: both halves at once, or (no room) only what the server says */
+				if (room)
+					craft_client_set_block(self, px, py, pz, laid, state);
+				if (room && head != LRG_VOXEL_AIR)
+					craft_client_set_block(self, px + hx, py, pz + hz, head, state);
+				if (room && upper != LRG_VOXEL_AIR)
+					craft_client_set_block(self, px, py + 1, pz, upper,
+					                       (guint16)(state | ((upper == held->block) ? CRAFT_DOOR_STATE_UPPER : 0u)));
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", px, py, pz, held->block));
 			}
 		}
@@ -1042,7 +1062,7 @@ interact(
 	else if (self->has_target && craft_client_key_pressed(self, CRAFT_KEY_PICK_BLOCK) &&
 	         self->mode == CRAFT_GAME_MODE_CREATIVE)
 	{
-		guint16 item = craft_item_registry_for_block(self->items, self->target.id);
+		guint16 item = craft_item_registry_for_block(self->items, craft_parts_whole(self->parts, self->target.id));
 
 		if (item != CRAFT_ITEM_NONE)
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", self->selected, item, 64));

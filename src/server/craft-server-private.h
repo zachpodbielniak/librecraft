@@ -552,6 +552,12 @@ void         craft_zombies_send           (CraftServer     *self,
                                            CraftTickRegion *region,
                                            gdouble          x,
                                            gdouble          y,
+void         craft_train_horde_person     (CraftEntity     *e,
+                                           CraftEntityTick *ctx);
+gboolean     craft_train_horde_stops      (CraftServer     *self,
+                                           const gdouble   *a,
+                                           const gdouble   *b,
+                                           gdouble         *t);
                                            gdouble          z,
                                            const gdouble   *goal);
 /* craft-train-sites.c (0.76) */

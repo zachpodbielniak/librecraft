@@ -421,6 +421,26 @@ test_waits(
 
 /* 3. it is there: real ones, never more than the cap; the car keeps them out
  * till it is broken open; a wreck does not pull, and steel mends it */
+/* nothing has hurt the player since @health, which follows as they heal; if
+ * something has, who did it and where they are */
+static void
+untouched(
+	World   *w,
+	gdouble *health
+){
+	const CraftSession *s = session(w, "Hero");
+	gdouble at[3] = { 0.0, 0.0, 0.0 };
+
+	if (s->health < *health)
+	{
+		trains_of(w, "Hero", NULL, at, NULL);
+		g_printerr("hurt by %s at %.2f %.2f %.2f; the train is at %.2f %.2f %.2f\n", s->last_hurt_by != NULL ? s->last_hurt_by : "?",
+		           s->pos[0], s->pos[1], s->pos[2], at[0], at[1], at[2]);
+	}
+	g_assert_cmpfloat(s->health, >=, *health);
+	*health = s->health;
+}
+
 static void
 test_arrives(
 	World         *w,
@@ -441,7 +461,7 @@ test_arrives(
 	set_hurt(w, "living_car", 0.0);
 	health = session(w, "Hero")->health;
 	WAIT_FOR(w->bot, 90, hurt_of(w, "living_car") > 1.0 || hurt_of(w, "gasoline_railcar") > 1.0);
-	g_assert_cmpfloat(session(w, "Hero")->health, ==, health);
+	untouched(w, &health);
 	/* one wave after another, up to the cap */
 	for (k = 0; k < 8; k++)
 	{
@@ -452,7 +472,7 @@ test_arrives(
 		bot_pump(w->bot, 1200);
 	}
 	g_assert_cmpuint(zombies(w), <=, 48);
-	g_assert_cmpfloat(session(w, "Hero")->health, ==, health);
+	untouched(w, &health);
 	/* broken open: they come in */
 	set_hurt(w, "living_car", 99.9);
 	WAIT_FOR(w->bot, 40, bot_chat_contains(w->bot, "broken into the Living car"));
@@ -913,6 +933,132 @@ test_two_stops(
 	g_assert_cmpuint(l.cars, ==, 3);
 }
 
+/* a server without monsters has none of the mode's own either, by night in a
+ * town of the dead */
+static void
+test_quiet(
+	World         *w,
+	gconstpointer  data
+){
+	guint k;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/pursuit off");
+	say(w->bot, "/time set 18000");
+	for (k = 0; k < 40; k++)
+	{
+		bot_pump(w->bot, 500);
+		g_assert_cmpuint(zombies(w), ==, 0);
+	}
+}
+
+/* lightning on a car: whoever is in it is dry and unhurt */
+static void
+test_lightning(
+	World         *w,
+	gconstpointer  data
+){
+	gdouble health;
+	guint k;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/pursuit off");
+	health = session(w, "Hero")->health;
+	for (k = 0; k < 5; k++)
+	{
+		say(w->bot, "/lightning");
+		bot_pump(w->bot, 1500);
+		untouched(w, &health);
+	}
+}
+
+/* bandits round a shut car: neither their shots nor their clubs reach who is
+ * in it; broken open, they do */
+static void
+test_shots(
+	World         *w,
+	gconstpointer  data
+){
+	gdouble health;
+	guint k;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/time set 6000");
+	say(w->bot, "/pursuit off");
+	health = session(w, "Hero")->health;
+	for (k = 0; k < 6; k++)
+	{
+		const CraftSession *s = session(w, "Hero");
+		g_autofree gchar *line = NULL;
+
+		/* on both sides: at arm's length, and to shoot from */
+		line = g_strdup_printf("/summon bandit %.2f %.2f %.2f", s->pos[0] + (gint)(k % 3) - 1.0, s->pos[1] - 1.0,
+		                       s->pos[2] + ((k % 2) ? 1.0 : -1.0) * (k < 3 ? 4.5 : 9.0));
+		say(w->bot, line);
+	}
+	for (k = 0; k < 30; k++)
+	{
+		set_hurt(w, "living_car", 0.0);
+		set_hurt(w, "gasoline_railcar", 0.0);
+		bot_pump(w->bot, 500);
+		untouched(w, &health);
+	}
+	/* they were trying: with the car broken open it is another matter */
+	set_hurt(w, "living_car", 100.0);
+	set_hurt(w, "gasoline_railcar", 100.0);
+	WAIT_FOR(w->bot, 40, session(w, "Hero")->health < health || session(w, "Hero")->dead);
+}
+
+/* a crowd at the coupling, within reach of two cars at once: it is kept out
+ * of both */
+static void
+test_coupling(
+	World         *w,
+	gconstpointer  data
+){
+	gdouble health;
+	guint k;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/time set 6000");
+	say(w->bot, "/pursuit off");
+	health = session(w, "Hero")->health;
+	for (k = 0; k < 24; k++)
+	{
+		g_autofree gchar *line = NULL;
+		TrainCar *car = NULL;
+		Train *t;
+		gdouble a[3];
+		gdouble b[3];
+		gdouble at[3];
+		gdouble yaw;
+		guint i;
+
+		g_rec_mutex_lock(&RAIL(w)->lock);
+		t = train_of(w, "living_car", &car, NULL);
+		craft_train_car_pose(RAIL(w), t, 0, a, &yaw);
+		craft_train_car_pose(RAIL(w), t, 1, b, &yaw);
+		g_rec_mutex_unlock(&RAIL(w)->lock);
+		/* between the two middles, along the train and on both sides of it */
+		for (i = 0; i < 3; i++)
+			at[i] = a[i] + (b[i] - a[i]) * (0.3 + 0.1 * (k % 5));
+		at[2] += (k % 2) ? 4.0 : -4.0;
+		line = g_strdup_printf("/summon zombie %.2f %.2f %.2f", at[0], at[1], at[2]);
+		say(w->bot, line);
+	}
+	for (k = 0; k < 24; k++)
+	{
+		set_hurt(w, "living_car", 0.0);
+		set_hurt(w, "gasoline_railcar", 0.0);
+		bot_pump(w->bot, 500);
+		untouched(w, &health);
+	}
+}
+
 int
 main(
 	int    argc,
@@ -927,5 +1073,9 @@ main(
 	g_test_add("/train-horde/trolley", World, NULL, setup, test_trolley, teardown);
 	g_test_add("/train-horde/leads", World, NULL, setup, test_leads, teardown);
 	g_test_add("/train-horde/two-stops", World, NULL, setup, test_two_stops, teardown);
+	g_test_add("/train-horde/quiet", World, NULL, setup, test_quiet, teardown);
+	g_test_add("/train-horde/lightning", World, NULL, setup, test_lightning, teardown);
+	g_test_add("/train-horde/shots", World, NULL, setup, test_shots, teardown);
+	g_test_add("/train-horde/coupling", World, NULL, setup, test_coupling, teardown);
 	return g_test_run();
 }

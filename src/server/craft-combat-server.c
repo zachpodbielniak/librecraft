@@ -477,6 +477,7 @@ craft_projectile_tick(
 	gint steps;
 	gint i;
 	gint prev[3] = { G_MININT, 0, 0 };
+	gboolean hull;
 
 	if (self->life-- == 0)
 	{
@@ -487,6 +488,14 @@ craft_projectile_tick(
 	self->vel[1] -= self->gravity * ctx->dt;
 	for (i = 0; i < 3; i++)
 		b[i] = a[i] + self->vel[i] * ctx->dt;
+	/* the wall of a train's car (it is no block): no further than that (0.78) */
+	{
+		gdouble t;
+
+		hull = craft_train_horde_stops(server, a, b, &t);
+		for (i = 0; hull && i < 3; i++)
+			b[i] = a[i] + (b[i] - a[i]) * t;
+	}
 
 	/* 1. bodies along the way, first */
 	{
@@ -610,6 +619,11 @@ craft_projectile_tick(
 		impact(self, ctx, p, prev[0] != G_MININT ? prev : NULL);
 		return;
 	}
+	if (hull)
+	{
+		impact(self, ctx, b, NULL);
+		return;
+	}
 	craft_entity_set_position(entity, b[0], b[1], b[2]);
 	/* it faces where it flies (an arrow's model) */
 	craft_entity_set_yaw(entity, atan2(-self->vel[0], -self->vel[2]) * 180.0 / G_PI);
@@ -673,6 +687,14 @@ craft_combat_fire(
 	guint party = 0;
 	guint n;
 
+	gdouble start[3];
+	gdouble t;
+
+	/* a muzzle held through the wall of a train's car: from this side of it (0.78) */
+	for (n = 0; n < 3; n++)
+		start[n] = pos[n] - dir[n] * 0.75;
+	if (!craft_train_horde_stops(ctx->server, start, pos, &t))
+		memcpy(start, pos, sizeof(start));
 	/* who shoots is in this region now */
 	for (n = 0; owner_player && n < ctx->region->sessions->len; n++)
 	{
@@ -700,7 +722,7 @@ craft_combat_fire(
 		p->vel[2] = cos(yaw) * cos(pitch) * speed;
 		p->gravity = (ammo->velocity <= 100.0) ? GRAVITY_ARROW : GRAVITY_BULLET;
 		craft_entity_set_size(CRAFT_ENTITY(p), 0.05, 0.05);
-		craft_entity_set_position(CRAFT_ENTITY(p), pos[0], pos[1], pos[2]);
+		craft_entity_set_position(CRAFT_ENTITY(p), start[0], start[1], start[2]);
 		craft_region_spawn(ctx->server, ctx->region, CRAFT_ENTITY(p));
 	}
 }

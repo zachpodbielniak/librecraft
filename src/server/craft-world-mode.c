@@ -194,7 +194,8 @@ default_spawn_tick(
 
 		craft_world_generator_zone_at(ctx->server->generator, (gint)floor(one->pos[0]), (gint)floor(one->pos[2]), NULL, &danger);
 	}
-	if (!s->monsters || craft_mode_context_count_mobs(ctx, TRUE) >= 8.0 * danger * MAX(1u, ctx->region->sessions->len))
+	/* (the server may keep monsters off whatever the mode says: ignored here until 0.78) */
+	if (!s->monsters || !ctx->server->spawn_monsters || craft_mode_context_count_mobs(ctx, TRUE) >= 8.0 * danger * MAX(1u, ctx->region->sessions->len))
 		return TRUE;
 	for (i = 0; i < s->spawns->len; i++)
 	{

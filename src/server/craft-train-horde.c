@@ -428,6 +428,130 @@ craft_train_horde_shields(
 	return FALSE;
 }
 
+/**
+ * craft_train_horde_stops: (skip)
+ * @self: the server
+ * @a: (array fixed-size=3): where a shot is
+ * @b: (array fixed-size=3): and where it would be a tick later
+ * @t: (out): how far along that it meets a car's wall, 0 to 1
+ *
+ * Any region's thread.  A shot from inside goes out (a window, a slit); one
+ * from outside does not come in, however many ticks it takes to cross.
+ *
+ * Returns: whether the wall of a closed car that is not broken open stops it
+ */
+gboolean
+craft_train_horde_stops(
+	CraftServer   *self,
+	const gdouble *a,
+	const gdouble *b,
+	gdouble       *t
+){
+	CraftTrainHorde *h = (self->railway != NULL) ? self->railway->horde : NULL;
+	gdouble best = 2.0;
+	guint i;
+
+	for (i = 0; h != NULL && i < h->hulls->len; i++)
+	{
+		const Hull *u = &g_array_index(h->hulls, Hull, i);
+		gdouble lo[3] = { -u->half_length, -1.5, -u->half_width };
+		gdouble hi[3] = { u->half_length, u->height, u->half_width };
+		gdouble from[3];
+		gdouble to[3];
+		gdouble t0 = 0.0;
+		gdouble t1 = 1.0;
+		guint k;
+
+		if (u->open || u->breached)
+			continue;
+		to_hull(u, a, from);
+		to_hull(u, b, to);
+		if (within(u, from, 0.0))
+			continue;
+		/* the box, one axis at a time */
+		for (k = 0; k < 3 && t0 <= t1; k++)
+		{
+			gdouble d = to[k] - from[k];
+			gdouble in;
+			gdouble out;
+
+			if (fabs(d) < 1e-9)
+			{
+				if (from[k] < lo[k] || from[k] > hi[k])
+					t1 = -1.0;
+				continue;
+			}
+			in = ((d > 0.0 ? lo[k] : hi[k]) - from[k]) / d;
+			out = ((d > 0.0 ? hi[k] : lo[k]) - from[k]) / d;
+			t0 = MAX(t0, in);
+			t1 = MIN(t1, out);
+		}
+		if (t0 <= t1)
+			best = MIN(best, t0);
+	}
+	*t = best;
+	return best <= 1.0;
+}
+
+/*
+ * keep_out:
+ *
+ * Cars are no blocks: whoever would walk into one is put back beside it.
+ * By the nearest side, or the end when that is nearer; at a coupling that
+ * may lead into the next car, and then by the side.  @shut_only: a deck, and
+ * a car broken open, may be walked into.
+ */
+static void
+keep_out(
+	CraftEntity     *e,
+	CraftTrainHorde *h,
+	gboolean         shut_only
+){
+	gdouble pos[3];
+	gdouble in[3];
+	guint pass;
+	guint i;
+
+	craft_entity_get_position(e, pos);
+	for (pass = 0; pass < 2; pass++)
+		for (i = 0; i < h->hulls->len; i++)
+		{
+			const Hull *u = &g_array_index(h->hulls, Hull, i);
+
+			if ((shut_only && (u->open || u->breached)) || fabs(pos[0] - u->pos[0]) > u->half_length + 3.0 ||
+			    fabs(pos[2] - u->pos[2]) > u->half_length + 3.0)
+				continue;
+			to_hull(u, pos, in);
+			if (!within(u, in, 0.3))
+				continue;
+			if (pass == 0 && u->half_length - fabs(in[0]) < u->half_width - fabs(in[2]))
+				in[0] = (in[0] >= 0.0 ? 1.0 : -1.0) * (u->half_length + 0.35);
+			else
+				in[2] = (in[2] >= 0.0 ? 1.0 : -1.0) * (u->half_width + 0.35);
+			from_hull(u, in, pos);
+			craft_entity_set_position(e, pos[0], pos[1], pos[2]);
+		}
+}
+
+/**
+ * craft_train_horde_person: (skip)
+ * @e: a person who is no player
+ * @ctx: its region's tick
+ *
+ * Keeps them out of the shut cars people live in (0.78: they walked through
+ * the walls, and fought whoever was inside).  On its region's thread.
+ */
+void
+craft_train_horde_person(
+	CraftEntity     *e,
+	CraftEntityTick *ctx
+){
+	CraftTrainHorde *h = (ctx->server->railway != NULL) ? ctx->server->railway->horde : NULL;
+
+	if (h != NULL && h->hulls->len > 0)
+		keep_out(e, h, TRUE);
+}
+
 /* a zombie on or in a car reaches for whoever is there */
 static void
 claw(
@@ -613,16 +737,7 @@ craft_train_horde_zombie(
 			return TRUE;
 		}
 	}
-	if (within(u, in, 0.3))
-	{
-		/* out by the nearest side, or the end when that is nearer */
-		if (u->half_length - fabs(in[0]) < u->half_width - fabs(in[2]))
-			in[0] = (in[0] >= 0.0 ? 1.0 : -1.0) * (u->half_length + 0.35);
-		else
-			in[2] = (in[2] >= 0.0 ? 1.0 : -1.0) * (u->half_width + 0.35);
-		from_hull(u, in, pos);
-		craft_entity_set_position(e, pos[0], pos[1], pos[2]);
-	}
+	keep_out(e, h, FALSE);
 	return FALSE;
 }
 

@@ -1253,7 +1253,7 @@ attack(
 
 	/* 2. no gun (or no rounds): close in with the melee weapon */
 	walk(self, pos, self->target_pos, 1.2, FALSE, vel);
-	if (dist < 1.8 && now >= self->fire_ready && scale > 0.0)
+	if (dist < 1.8 && now >= self->fire_ready && scale > 0.0 && !craft_entity_tick_walled(ctx, pos, self->target_pos))
 	{
 		const CraftItemDef *w = (self->melee != CRAFT_ITEM_NONE) ? craft_item_registry_get(server->items, self->melee) : NULL;
 		gdouble dmg = ((w != NULL && w->damage > 0.0) ? w->damage : 2.0) * scale * 1.5;
@@ -1420,6 +1420,7 @@ craft_human_tick(
 		if (craft_entity_is_removed(entity))
 			return;
 	}
+	craft_train_horde_person(entity, ctx);
 	craft_entity_get_position(entity, pos);
 	craft_entity_get_velocity(entity, vel);
 	/* 1. nobody near: gone (its settlement fills again when someone comes) */

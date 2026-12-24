@@ -763,7 +763,12 @@ craft_weather_strike(
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		gboolean indoors;
 
+		/* a camper or a train's car keeps it off whoever is in it (0.78) */
+		craft_mobile_grid_comfort(self, region, s, &indoors);
+		if (indoors)
+			continue;
 		if (!s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL && fabs(s->pos[0] - (t[0] + 0.5)) <= STRIKE_REACH &&
 		    fabs(s->pos[2] - (t[2] + 0.5)) <= STRIKE_REACH && fabs(s->pos[1] - (t[1] + 1)) <= STRIKE_REACH + 1)
 		{

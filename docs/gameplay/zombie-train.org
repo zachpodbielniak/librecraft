@@ -61,6 +61,7 @@ Choose the pursuit when you make the world (/The Horde Follows/), or as an opera
 :CUSTOM_ID: damage
 :END:
 - They beat on the cars and climb onto them.  Nothing gets at you inside a closed car until it is broken open.
+- That goes for people too: bandits can't walk into a closed car, and its walls stop their clubs and bullets.  Shots do not damage the car.  You can shoot out from inside.  A deck car has no walls and gives no cover.
 - A car is *broken open* at 100 % damage: then they come in.  An engine at 100 % does not pull.
 - An open deck keeps nobody out.
 - Above about 8 blocks a second what clings to the train is thrown off.
@@ -153,6 +154,7 @@ When the tank is dry, build a hand trolley (planks, iron and a stick), set it on
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
+- A blast next to a closed car still hurts who is inside.
 - Zombies damage a car as a whole: they don't break single doors and windows.
 - No roof turrets, cameras, lights, better couplings or cooling to fit, and no blueprints to find.
 - No radio calls while driving.

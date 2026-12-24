@@ -31,7 +31,7 @@ struct _CraftModelTable
 };
 
 static const gchar *const keys[] = {
-	"name", "block", "file", "far", "icon", "turn", "fill", "height", "range", "moving", NULL
+	"name", "block", "file", "far", "icon", "turn", "fill", "height", "range", "moving", "glow", NULL
 };
 
 static void
@@ -141,6 +141,7 @@ read_def(
 ){
 	g_autoptr(CraftModelDef) def = g_new0(CraftModelDef, 1);
 	const gchar *moving;
+	const gchar *glow;
 	const gchar *name;
 	gfloat height;
 	guint i;
@@ -217,6 +218,16 @@ read_def(
 	else if (yaml_mapping_has_member(m, "moving") && g_strcmp0(moving, "none") != 0)
 	{
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: moving is none or rock", where);
+		return NULL;
+	}
+
+	/* 5. when it shines */
+	glow = yaml_mapping_get_string_member(m, "glow");
+	if (g_strcmp0(glow, "always") == 0)
+		def->glow = CRAFT_MODEL_GLOW_ALWAYS;
+	else if (yaml_mapping_has_member(m, "glow") && g_strcmp0(glow, "running") != 0)
+	{
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: glow is running or always", where);
 		return NULL;
 	}
 	return g_steal_pointer(&def);

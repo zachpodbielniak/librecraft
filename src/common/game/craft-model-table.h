@@ -49,6 +49,22 @@ typedef enum
 } CraftModelMoving;
 
 /**
+ * CraftModelGlow:
+ * @CRAFT_MODEL_GLOW_RUNNING: while the block's state says it runs (or, for a
+ *   lamp, is lit)
+ * @CRAFT_MODEL_GLOW_ALWAYS: always: a sign, a vending machine.  Also for
+ *   blocks whose state holds something else, such as what a shop's fridge
+ *   was filled with
+ *
+ * When the glowing parts of a model shine.
+ */
+typedef enum
+{
+	CRAFT_MODEL_GLOW_RUNNING,
+	CRAFT_MODEL_GLOW_ALWAYS
+} CraftModelGlow;
+
+/**
  * CraftModelDef: (skip)
  * @name: what code calls it (the block's name unless `name:` says else)
  * @block: (nullable): the block drawn as this model, %NULL for a model that
@@ -64,6 +80,7 @@ typedef enum
  * @height: blocks it is high, 1 or 2
  * @range: how far it is drawn, in blocks
  * @moving: what moves
+ * @glow: when its glowing parts shine
  *
  * One entry of the table.
  */
@@ -81,6 +98,7 @@ typedef struct
 	guint             height;
 	gfloat            range;
 	CraftModelMoving  moving;
+	CraftModelGlow    glow;
 } CraftModelDef;
 
 typedef struct _CraftModelTable CraftModelTable;

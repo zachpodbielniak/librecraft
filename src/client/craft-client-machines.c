@@ -380,7 +380,7 @@ craft_client_machines_model_of(
 	craft_client_model_instance_init(instance, 0.0, 0.0, 0.0);
 	/* facing 0 looks to -Z, then clockwise seen from above (-90 degrees each) */
 	instance->yaw = -90.0f * (gfloat)lrg_voxel_block_registry_facing_of(self->registry, id, state);
-	if ((state & CRAFT_MACHINE_STATE_RUNNING) != 0)
+	if (entry->glow == CRAFT_MODEL_GLOW_ALWAYS || (state & CRAFT_MACHINE_STATE_RUNNING) != 0)
 		memset(instance->glow, 255, sizeof instance->glow);
 	if (def != NULL)
 		*def = entry;

@@ -18,6 +18,9 @@
 #             then not drawn either
 #   range     blocks from which on it is not drawn (96)
 #   moving    rock: it nods while the machine runs
+#   glow      running: the glowing parts shine while the block's state says it
+#             runs or is lit; always: always, for signs and screens.  A shop's
+#             fridge keeps its goods' number in the state: always or no glow
 #
 # The order does not matter.  A mod may have a file like this; its entry for
 # a block takes the place of the one here.

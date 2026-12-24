@@ -1,0 +1,145 @@
+#+title: Jobs
+#+description: The job board (0.78): the block and its window, the four kinds of job, rewards held from the start, approval, disputes, what the board keeps for you, townspeople, /job, limits, files and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T23:00:00-0500
+#+updated: 2026-12-23T23:00:00-0500
+#+version: 0.78.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Jobs
+
+[[file:../images/m71-board.png]]
+
+A *job board* (0.78) is where players pay each other to do things. The reward is taken from the poster and held by the board the moment a job goes up, so a finished job always pays, whether or not the poster is there, has spent their coins, or has knocked the board down.
+
+For a walk through it, see [[file:guides/renting-and-hiring.org][Renting and hiring]]. Land and shops are in [[file:rent.org][Places to rent]].
+
+* The board
+:PROPERTIES:
+:CUSTOM_ID: board
+:END:
+- Five planks, two sticks and a sheet of paper make one. It has a front, so place it facing where people stand.
+- Every board shows the same jobs: there is one list for the whole world. Breaking a board loses nothing.
+- *Use* it to open its window. Anyone may, in anyone's claim. The commands work within five blocks of one, and those that need no board say so below.
+
+[[file:../images/m71-jobs.png]]
+
+| Tab | Shows |
+|-----+-------|
+| Jobs | every job, the newest first, with a button for what you can do with it. At most 300 of other people's |
+| Post a job | a form for the four kinds |
+| To rent | [[file:rent.org][places to rent]] |
+| Kept for you | what waits for you: goods, item rewards, and what was in a place you rented |
+
+The line at the bottom is the server's last answer, such as why something was refused. On a gamepad the bumpers go through the tabs and the on-screen keyboard fills in the form.
+
+* The four kinds
+:PROPERTIES:
+:CUSTOM_ID: kinds
+:END:
+| Kind | The worker | Paid | Reward |
+|------+------------+------+--------|
+| =fetch= | brings a number of one item to a board | at once | coins or an item |
+| =deliver= | carries a sealed parcel to within 6 blocks of a place | at once | coins |
+| =build= | builds what is described | when the poster approves | coins or an item |
+| =other= | does what is described | when the poster approves | coins or an item |
+
+- *Fetch* counts plain items only. A worn tool or a filled container is not taken.
+- *Deliver*: hold the goods when you post it. The board keeps them; the worker carries a =parcel=, which holds nothing and is no use to anyone else. A lost parcel costs nobody the goods: they go back to the poster if nobody delivers them. They end up with the player named, or with you.
+- *Item rewards*: type =held= instead of a number, with the reward in your hand. It goes into what is kept for the worker.
+
+[[file:../images/m71-post.png]]
+
+* Approval and disputes
+:PROPERTIES:
+:CUSTOM_ID: approval
+:END:
+1. The worker of a =build= or =other= job says it is done.
+2. The poster is told, or told when they next join, and approves or disputes it.
+3. *Three game days of silence are approval.* Only time the poster spends in the game counts, so nobody is paid behind their back. After 28 days away it becomes a dispute.
+4. A dispute waits for an operator, who gives the reward to the worker, to the poster, or half to each. An item reward isn't cut in two: split, it is the worker's. Operators don't judge jobs they posted or did.
+
+* Time limits
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+A game day is twenty minutes of the server running.
+
+| What | Limit |
+|------+-------|
+| a job nobody finishes comes down | 14 days after it was posted |
+| a worker has | 2 days (a townsperson's job: 1) |
+| jobs one player may have up | 10 |
+| jobs one player may be doing | 3 |
+| jobs in the world | 1000 |
+| a coin reward | =server.economy.transfer_cap= |
+| a fetch job | 2304 items |
+| stacks kept for someone before no more parcels are sent to them | 256 |
+
+Whoever gives a job up, or runs out of time, cannot take that job again.
+
+* Townspeople
+:PROPERTIES:
+:CUSTOM_ID: town
+:END:
+In worlds with [[file:towns.org][living towns]]:
+
+- Once a day one of the people of the town you are near may ask for something, paid by the bank. There is one such job a town at a time.
+- They do a player's =fetch= job that has been up for a day, if they can get the thing and it pays at least half as much again as it is worth.
+
+What they ask for and can get is in =data/jobs.yaml=: =item=, =count= and =price= in coins for that many.
+
+* What is kept for you
+:PROPERTIES:
+:CUSTOM_ID: kept
+:END:
+Things wait at the board without limit of time and are never lost to full pockets: =/job collect= takes what fits and leaves the rest. Items of a mod that is not loaded are kept too, and come back with the mod.
+
+* /job
+:PROPERTIES:
+:CUSTOM_ID: command
+:END:
+| Command | At a board | Does |
+|---------+------------+------|
+| =/job list= | | the newest twenty |
+| =/job post fetch REWARD ITEM COUNT [words]= | yes | asks for things |
+| =/job post deliver COINS X Z [PLAYER]= | yes | sends what is in your hand |
+| =/job post build REWARD words= | yes | asks for a building |
+| =/job post other REWARD words= | yes | asks for anything else |
+| =/job take ID= | yes | takes a job |
+| =/job done ID= | fetch only | hands in, delivers, or says it is done |
+| =/job drop ID= | | gives it up |
+| =/job approve ID=, =/job dispute ID= | | the poster's answer |
+| =/job cancel ID= | | takes down your own job while it is open |
+| =/job collect= | yes | takes what is kept for you |
+| =/job rule ID worker\vert{}poster\vert{}split= | | operators: settles a dispute |
+
+=REWARD= is a number of coins, or =held=.
+
+* The portal
+:PROPERTIES:
+:CUSTOM_ID: portal
+:END:
+[[file:../images/m71-portal.png]]
+
+*Jobs and rent* shows the board and the places to rent to whoever may see the market.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: later
+:END:
+- Townspeople neither build nor deliver.
+- Generated towns have no board of their own: bring one.
+- There is no rating of posters and workers.
+- Jobs can't be posted or taken on the portal.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/server/craft-jobs.c=. Held coins are in the ledger's account =@held=, which no command can pay, grant or freeze. A job leaves the list before its reward moves, in one function (=finish=), so it can't pay twice. A payee whose account is frozen is owed the coins, and paying is tried again every five seconds.
+- *Saved* in =economy.yaml=, in the same write as the ledger: =clock=, =jobs=, =owed=, =storage= and =unknown= (world format 43). When a player who took or gave something at a board or bank leaves, the whole world is saved within ten seconds, so that a crash later doesn't leave things in two files or in none.
+- *Threads:* jobs change on the global tick. Storage has a lock, as regions put things there. Lock order: rent, jobs, economy.
+- *Packet:* =BOARD= (protocol 34) is sent when a board is used and after a command, at most twice a second.
+- *Client:* =src/client/craft-client-board.c=. Its buttons type the commands above.
+- *Tests:* =tests/test-jobs.c= (each kind, full pockets, restarts midway, frozen accounts, absent posters, crashes, unknown items, damaged files) and =/portal/economy=.

@@ -397,6 +397,8 @@ send_hello(
 	g_clear_pointer(&self->auth_context, g_free);
 	g_clear_object(&self->keyring);
 	self->auth_next = 0;
+	g_free(self->player_name);
+	self->player_name = g_strdup(name);
 	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_HELLO, "(uss)", CRAFT_PROTOCOL_VERSION, name, CRAFT_VERSION_STRING));
 	set_status(self, CRAFT_CLIENT_CONNECTING, "Joining the world...");
 }
@@ -633,6 +635,8 @@ reset_session(
 	craft_client_rv_reset(self);
 	craft_client_quests_reset(self);
 	craft_client_guide_reset(self);
+	craft_client_board_reset(self);
+	g_clear_pointer(&self->board_said, g_free);
 	craft_client_party_reset(self);
 	craft_client_splash_reset(self);
 	craft_client_weather_reset(self);
@@ -1674,6 +1678,9 @@ pump_packets(
 		case CRAFT_PACKET_GUIDE:
 			craft_client_guide_packet(self, body);
 			break;
+		case CRAFT_PACKET_BOARD:
+			craft_client_board_packet(self, body);
+			break;
 		case CRAFT_PACKET_PARTY:
 			/* (0.72) who plays with them, and their markers */
 			craft_client_party_packet(self, body);
@@ -1808,6 +1815,11 @@ pump_packets(
 
 				g_variant_get(body, "(&s)", &text);
 				craft_client_add_chat(self, text);
+				if (self->board_open)
+				{
+					g_free(self->board_said);
+					self->board_said = g_strdup(text);
+				}
 				break;
 			}
 		case CRAFT_PACKET_GAME_MODE:
@@ -2345,7 +2357,7 @@ ui_open(
 	CraftClient *self
 ){
 	return self->state != CRAFT_CLIENT_PLAYING || self->paused || self->chat_open || self->inventory_open ||
-	       self->research_open || self->book_open || self->dead;
+	       self->research_open || self->board_open || self->book_open || self->dead;
 }
 
 /*
@@ -2452,6 +2464,12 @@ handle_global_keys(
 		craft_client_recipes_input(self);
 		return;
 	}
+	/* the job board (0.78) */
+	if (self->board_open)
+	{
+		craft_client_board_input(self);
+		return;
+	}
 	/* the tech tree (0.44): the research key or Escape closes it */
 	if (self->research_open)
 	{
@@ -2543,7 +2561,7 @@ update_cursor(
 	CraftClient *self
 ){
 	gboolean want = (self->state == CRAFT_CLIENT_PLAYING && !self->paused && !self->chat_open && !self->view_forced &&
-	                 !self->inventory_open && !self->research_open && !self->book_open && !self->dead);
+	                 !self->inventory_open && !self->research_open && !self->board_open && !self->book_open && !self->dead);
 
 	if (want && !self->cursor_locked)
 	{
@@ -3066,6 +3084,9 @@ craft_client_run(
 	craft_client_rv_reset(self);
 	craft_client_quests_reset(self);
 	craft_client_guide_reset(self);
+	craft_client_board_reset(self);
+	g_clear_pointer(&self->board_said, g_free);
+	g_clear_pointer(&self->player_name, g_free);
 	craft_client_party_reset(self);
 	craft_client_trains_shutdown(self);
 	g_clear_pointer(&self->pad, craft_pad_free);

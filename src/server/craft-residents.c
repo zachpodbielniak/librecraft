@@ -183,6 +183,22 @@ craft_residents_peopled(
 	       g_strv_contains((const gchar *const *)ms->town_classes, cls);
 }
 
+/**
+ * craft_residents_anywhere: (skip)
+ * @self: the server
+ *
+ * Returns: whether this world has towns with people in them at all
+ */
+gboolean
+craft_residents_anywhere(
+	CraftServer *self
+){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+
+	return self->residents != NULL && self->generator != NULL && craft_world_generator_city_cell(self->generator) != 0 && ms != NULL &&
+	       ms->town_resident != NULL && ms->town_classes != NULL && ms->town_classes[0] != NULL;
+}
+
 /* the town at a centre, its people worked out on the first visit */
 static Town *
 town_at(
@@ -1151,6 +1167,9 @@ craft_residents_took(
 	guint i;
 
 	(void)y;
+	/* what they rent is theirs for as long as they do (0.78) */
+	if (craft_rent_rights(self, s->name, x, z) == CRAFT_RENT_YES)
+		return;
 	if (self->residents == NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || (s->theft_at != 0 && self->ticks < s->theft_at + 5u * self->tick_rate))
 		return;
 	for (i = 0; i < region->entities->len; i++)
@@ -1804,4 +1823,112 @@ craft_residents_region_tick(
 			}
 		}
 	}
+}
+
+/* the peopled town at a place, or NULL */
+static Town *
+peopled_at(
+	CraftServer *self,
+	gint         x,
+	gint         z,
+	gint         reach
+){
+	const gchar *cls;
+	gint cx;
+	gint cz;
+	gint half;
+	gint ground;
+
+	if (self->residents == NULL || self->generator == NULL || craft_world_generator_city_cell(self->generator) == 0)
+		return NULL;
+	cls = craft_world_generator_settlement(self->generator, x, z, &cx, &cz, &half, &ground, NULL);
+	if (half <= 0 || !craft_residents_peopled(self, cls) || MAX(ABS(x - cx), ABS(z - cz)) > MIN(half, reach))
+		return NULL;
+	return town_at(self, cx, cz, half, ground);
+}
+
+/**
+ * craft_residents_poster: (skip)
+ * @self: the server
+ * @x: where a player is
+ * @z: block Z
+ * @reach: blocks from the middle of town
+ * @middle: (out caller-allocates) (array fixed-size=2): the town's middle
+ * @who: (out) (transfer full): one of its people's name
+ *
+ * (0.78) Someone of the town here who needs a job done.
+ *
+ * Returns: %FALSE when there is no peopled town here
+ */
+gboolean
+craft_residents_poster(
+	CraftServer  *self,
+	gdouble       x,
+	gdouble       z,
+	gint          reach,
+	gint         *middle,
+	gchar       **who
+){
+	Town *t = peopled_at(self, (gint)floor(x), (gint)floor(z), reach);
+	const CraftTownResident *r;
+
+	if (t == NULL || t->people->len == 0)
+		return FALSE;
+	r = &g_array_index(t->people, CraftTownResident, g_random_int_range(0, (gint32)t->people->len));
+	middle[0] = t->cx;
+	middle[1] = t->cz;
+	*who = g_strdup_printf("%s %s", r->first, r->last);
+	return TRUE;
+}
+
+/**
+ * craft_residents_vacant: (skip)
+ * @self: the server
+ * @x: block X
+ * @z: block Z
+ * @box: (out caller-allocates) (array fixed-size=4): x0, z0, x1, z1
+ * @floors: (out): how many it has
+ * @name: (out) (transfer full): what to call it
+ *
+ * (0.78) The building here, if the town lets it: nobody lives or works in
+ * it, or it is one home in four (whoever lived there has moved out when
+ * someone rents it).
+ *
+ * Returns: whether there is one
+ */
+gboolean
+craft_residents_vacant(
+	CraftServer  *self,
+	gint          x,
+	gint          z,
+	gint         *box,
+	gint         *floors,
+	gchar       **name
+){
+	Town *t = peopled_at(self, x, z, G_MAXINT);
+	gint at = (t != NULL) ? lot_of(t, x, z) : -1;
+	const CraftTownLot *l;
+	gboolean home = FALSE;
+	guint i;
+
+	if (at < 0)
+		return FALSE;
+	l = &g_array_index(t->lots, CraftTownLot, at);
+	for (i = 0; i < t->people->len; i++)
+	{
+		const CraftTownResident *r = &g_array_index(t->people, CraftTownResident, i);
+
+		if (r->work == at)
+			return FALSE;
+		home |= (r->home == at);
+	}
+	if (home && l->hash % 4 != 0)
+		return FALSE;
+	box[0] = l->x0;
+	box[1] = l->z0;
+	box[2] = l->x1;
+	box[3] = l->z1;
+	*floors = l->floors;
+	*name = g_strdelimit(g_strdup(l->building), "_", ' ');
+	return TRUE;
 }

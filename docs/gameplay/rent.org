@@ -1,0 +1,122 @@
+#+title: Places to rent
+#+description: Renting out part of a claim and renting town buildings (0.78): marking a place, rent, deposit and grace, who may do what, how a lease ends and where the tenant's things go, shops, /rent, limits, files and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T23:00:00-0500
+#+updated: 2026-12-23T23:00:00-0500
+#+version: 0.78.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Places to rent
+
+[[file:../images/m71-shop.png]]
+
+Since 0.78 the owner of a [[file:claims.org][claim]] can rent out a part of it: a plot, a house, a shop. In [[file:towns.org][living towns]] empty buildings are to rent from the town. For a walk through it, see [[file:guides/renting-and-hiring.org][Renting and hiring]].
+
+* Renting something out
+:PROPERTIES:
+:CUSTOM_ID: offer
+:END:
+1. Stand on one corner of the place and type =/rent corner=, then do the same on the opposite corner.
+2. Type =/rent offer PRICE DAYS DEPOSIT [NAME]=, such as =/rent offer 30 3 100 Corner shop=.
+3. Take your own things out. *What is in containers the tenant opened or used is theirs when the lease ends.*
+
+A place is 2 to 128 blocks each way, from the bottom of the world to the top, inside one claim of yours, and overlaps no other. Operators rent out admin claims, whose rent goes to the bank.
+
+* Renting something
+:PROPERTIES:
+:CUSTOM_ID: take
+:END:
+[[file:../images/m71-rent.png]]
+
+- The *To rent* tab of a [[file:jobs.org][job board]] lists places, or type =/rent list= and =/rent take ID=.
+- *In a town*, stand in a building and type =/rent here=. If the town lets it, =/rent here take= makes it yours. The town lets buildings nobody lives or works in, and one home in four. The rent is a coin for every 8 blocks of floor (5 at least) for three days, with two rents as a deposit.
+- The first rent and the deposit are paid together. After that rent leaves your account by itself whenever it is due.
+
+* Who may do what
+:PROPERTIES:
+:CUSTOM_ID: rights
+:END:
+While a place is let:
+
+| Who | May |
+|-----+-----|
+| the tenant, and up to 16 guests they name | build, dig, open and use everything there |
+| the landlord, co-owners and everyone else | walk in, and buy from vending machines |
+| the tenant, outside the place | what the claim allows them |
+
+- Nothing explodes or burns there and no storm breaks it, whatever the claim's flags say. Robots of others don't work there, and no pipe or cable joins across its edge.
+- Zombies break in as they do anywhere.
+- Townspeople don't call a tenant a thief.
+- Operators with =server.claims.ops_bypass= are not held back.
+
+* How a lease ends
+:PROPERTIES:
+:CUSTOM_ID: end
+:END:
+| What happens | When it ends | The deposit |
+|--------------+--------------+-------------|
+| the tenant moves out (=/rent leave=) | at once; paid days are not refunded | back to the tenant |
+| the landlord gives notice (=/rent end=) | when the paid days are used up | back to the tenant |
+| the rent can't be paid | two days after it was due | the late days go to the landlord, the rest back |
+| the claim is deleted by an operator | at once | back to the tenant |
+
+Late days are charged however the lease ends. A claim with a tenant in it can't be abandoned.
+
+* Your things
+:PROPERTIES:
+:CUSTOM_ID: things
+:END:
+The place is *sealed* when a lease ends: nobody may touch anything until all containers the tenant used are empty. Their contents and a vending machine's stock go to what the job board keeps for the tenant (=/job collect=). The landlord never gets them.
+
+Vehicles are emptied the moment the lease ends, loaded or not: the cargo of one that you or a guest opened or drove there, and that still stands there, is kept at the job board: for you if you used it, or else for the guest who did. Nobody else's vehicle is touched, nor a camper, which has its own lock.
+
+Emptying takes a second or so. Containers in a part of the world that isn't loaded are emptied when someone comes near, before that person can touch them, and the place stays sealed until then. =/rent list= says where to go.
+
+Blocks you placed stay and become the landlord's, and vehicles stay where they are parked. Drive them out first.
+
+* Shops
+:PROPERTIES:
+:CUSTOM_ID: shops
+:END:
+A [[file:economy.org::#vending][vending machine]] sells to anyone, in a rented place or a claim: customers can buy and nothing else. Coins go to the account of whoever placed it.
+
+* /rent
+:PROPERTIES:
+:CUSTOM_ID: command
+:END:
+| Command | Who | Does |
+|---------+-----+------|
+| =/rent list= | anyone | every place, its price and state |
+| =/rent corner= | a claim's owner | marks a corner where they stand; the last two count |
+| =/rent offer PRICE DAYS DEPOSIT [NAME]= | a claim's owner | offers what is between them, for 1 to 60 days at a time |
+| =/rent withdraw ID= | the landlord | takes an empty place off the list |
+| =/rent end ID= | the landlord | gives notice |
+| =/rent take ID= | anyone | rents a place |
+| =/rent here [take]= | anyone | the place, or the town's building, where they stand |
+| =/rent leave ID= | the tenant | moves out |
+| =/rent guest ID NAME=, =/rent unguest ID NAME= | the tenant | shares it, or stops |
+
+* Limits
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+Five places rented by one player, twenty offered by one owner, a thousand in the world.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: later
+:END:
+- One floor of a building can't be let by itself.
+- Unused paid days are not refunded.
+- Train cars and campers can't be rented.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- =src/server/craft-rent.c=. =craft_rent_rights()= is asked before the claim's roles in =craft_claims_allows()=, so everything that respects claims respects leases. Places are found through an index of 16 × 16 columns.
+- *Containers* are remembered (=boxes:=) whenever one in a let place is made, opened or changes, by whatever hand; vehicles (=vehicles:=, lasting id and user) when a tenant or guest opens or leaves one. The region that has the chunk empties them, which is why sealing waits for the chunk.
+- *Money:* price and deposit leave the tenant's account in one payment to =@held=. Rent and deposits go through the same function as job rewards.
+- *Threads:* places change on the global tick while regions rest, so regions read them without a lock. Only the container list is under one.
+- *Saved* as =plots:= in =economy.yaml= (world format 43).
+- *Tests:* =tests/test-rent.c= (rights, overlaps, grace, eviction, places nobody is near, restarts while sealed, notice, shops, furniture, trucks, late leavers, landlords).

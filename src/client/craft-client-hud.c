@@ -1522,6 +1522,7 @@ craft_client_draw_hud(
 	craft_client_boss_bar(self, scale);
 	/* the tech tree and research toasts (0.44) */
 	craft_client_research_draw(self, scale);
+	craft_client_board_draw(self, scale);
 	/* the recipe book, the tracker's sidebar and its toasts (0.45) */
 	craft_client_recipes_draw(self, scale);
 	if (self->shake > 0.0)

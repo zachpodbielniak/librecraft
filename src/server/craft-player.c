@@ -1211,11 +1211,22 @@ handle_use_block(
 	/* in someone else's claim: a block with a window (a container, a
 	 * machine, a computer) needs the container role, anything else (farming,
 	 * beds, doors, wiring) a member's */
-	if (!craft_claims_check(self, s, x, y, z,
+	/* (0.78) a shop's machine and a job board are for everyone */
+	name = lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(region->world, x, y, z));
+	if (g_strcmp0(name, "job_board") == 0)
+	{
+		s->board_open = TRUE;
+		return;
+	}
+	if (g_strcmp0(name, "vending_machine") != 0 &&
+	    !craft_claims_check(self, s, x, y, z,
 	                        craft_region_block_entity_at(region, x, y, z) != NULL ? CRAFT_CLAIM_ACTION_USE : CRAFT_CLAIM_ACTION_BUILD))
 		return;
 	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_USE,
 	                  lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(region->world, x, y, z)), 1);
+	/* what they open in a place they rent is theirs when the lease ends */
+	if (craft_region_block_entity_at(region, x, y, z) != NULL)
+		craft_rent_note_box(self, x, y, z);
 	/* farming, beds and loot chests first (a loot chest becomes a chest) */
 	if (craft_nature_use_block(self, region, s, x, y, z, held))
 		return;
@@ -2486,7 +2497,8 @@ craft_player_tick(
 	 * before the player was untrusted, kept working through INV_CLICK, CONTAINER_ACTION and
 	 * COMPUTER_INPUT: close it once the claim says no (entity windows follow their entity) */
 	if (s->container_open && s->container_vehicle == 0 &&
-	    (!craft_claims_allows(self, s->name, s->op, s->container[0], s->container[2], CRAFT_CLAIM_ACTION_USE, NULL) ||
+	    ((!craft_claims_allows(self, s->name, s->op, s->container[0], s->container[2], CRAFT_CLAIM_ACTION_USE, NULL) &&
+	      craft_economy_vending_stock(craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2])) == NULL) ||
 	     /* Fix: CWE-863 / CWE-367 — the same for a hideout: untrusted, or its zone changed, closes the window */
 	     !craft_hideout_may_use(self, s, s->container[0], s->container[2])))
 	{

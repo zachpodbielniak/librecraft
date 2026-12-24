@@ -213,7 +213,7 @@ craft_client_guide_hud(
 	self->guide_bottom = 0;
 	if (self->guide_cheer > 0.0)
 		self->guide_cheer -= GetFrameTime();
-	if (self->guide == NULL || self->dead || self->inventory_open || self->book_open || self->research_open ||
+	if (self->guide == NULL || self->dead || self->inventory_open || self->book_open || self->research_open || self->board_open ||
 	    !craft_config_get_boolean(self->config, "client.guide.show"))
 		return;
 	g_variant_get(self->guide, "(&s&s&s&suuubddb)", &chapter, &title, &text, &progress, &number, &of, &state, &done, &px, &pz, &where);

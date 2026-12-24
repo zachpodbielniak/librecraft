@@ -297,6 +297,7 @@ materials:
   vending_machine: { hardness: 3, tool: pickaxe, resistance: 8 }
   bank_terminal: { hardness: 6, tool: pickaxe, tier: 2, resistance: 30 }
   market_awning: { hardness: 0.5, resistance: 0.5 }
+  job_board: { hardness: 2, tool: axe, resistance: 5 }
   # zombie-survival (0.58): how long a zombie hacks at a block is its hardness
   # times six seconds over its strength (a brute is five times a walker); a
   # walker gives up on anything harder than 3, a brute on anything over 30

@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (33)
+#define CRAFT_PROTOCOL_VERSION (34)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -260,6 +260,11 @@ G_BEGIN_DECLS
  *   player's party (0.72), twice a second: whether they are in one; the
  *   others in it (name, x, y, z, health, yaw, whether they are online);
  *   its markers (number, name, who made it, x, y, z) (protocol 30)
+ * @CRAFT_PACKET_BOARD: server → client `(bxa(uyyssssx)a(ussssxuxxs)a(su))`:
+ *   a job board (0.78): whether its window opens, the player's coins; the
+ *   jobs (number, kind, state, poster, worker, work, pay, seconds left);
+ *   the places to rent (number, name, landlord, tenant, state, price, days,
+ *   deposit, seconds until due, where); what is kept for the player
  * @CRAFT_PACKET_HORDE: server → client `(yybu)`: what follows the train the
  *   player lives on (0.76), once a second: the pursuit (#CraftPursuit), how
  *   close, 0 to 100, whether it is there, and seconds till it is at this
@@ -352,6 +357,7 @@ typedef enum
 	CRAFT_PACKET_GUIDE,
 	CRAFT_PACKET_PARTY,
 	CRAFT_PACKET_HORDE,
+	CRAFT_PACKET_BOARD,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

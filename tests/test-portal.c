@@ -2088,6 +2088,13 @@ test_economy_portal(void)
 		g_assert_null(strstr(page, "<script>"));
 	}
 	{
+		g_autofree gchar *page = get(&b, "/jobs", &status, NULL);
+
+		g_assert_cmpuint(status, ==, 200);
+		g_assert_nonnull(strstr(page, "Nothing on the board."));
+		g_assert_nonnull(strstr(page, "Nothing is to rent."));
+	}
+	{
 		g_autofree gchar *page = get(&b, "/wallet", &status, NULL);
 
 		g_assert_cmpuint(status, ==, 200);

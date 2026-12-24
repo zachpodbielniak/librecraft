@@ -6,7 +6,7 @@
 #+updated: 2026-12-21T21:30:00-0500
 #+version: 0.1.0
 
-See also [[file:claims.org][claims on the portal]] (0.43), the [[*Progress][Progress page]] (0.44) the [[*Recipes][Recipes page]] (0.45) the [[*Air][Air page]] (0.47), the [[*Trains][Trains page]] (0.48) and the [[*Market and wallet][Market and Wallet pages]] (0.50).
+See also [[file:claims.org][claims on the portal]] (0.43), the [[*Progress][Progress page]] (0.44) the [[*Recipes][Recipes page]] (0.45) the [[*Air][Air page]] (0.47), the [[*Trains][Trains page]] (0.48) and the [[*Market and wallet][Market and Wallet pages]] (0.50); =/jobs= shows the [[file:../gameplay/jobs.org][job board]] and the [[file:../gameplay/rent.org][places to rent]] to any viewer (0.78).
 
 * What it is
 :PROPERTIES:

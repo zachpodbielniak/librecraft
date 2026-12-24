@@ -36,6 +36,7 @@
 #define VEND_REACH       (5.0)
 #define VEND_SLOTS       (9)
 #define BANK             "@bank"
+#define HELD             CRAFT_ECONOMY_HELD   /* (0.78) rewards and deposits held for jobs and rent */
 
 typedef struct
 {
@@ -90,7 +91,7 @@ listing_free(
 	g_free(l);
 }
 
-/* an account's name: a player's (3-16 of A-Z, a-z, 0-9, _) or the bank */
+/* an account's name: a player's (3-16 of A-Z, a-z, 0-9, _), the bank or what is held */
 static gboolean
 valid_account(
 	const gchar *name
@@ -98,7 +99,7 @@ valid_account(
 	gsize len = (name != NULL) ? strlen(name) : 0;
 	gsize i;
 
-	if (g_strcmp0(name, BANK) == 0)
+	if (g_strcmp0(name, BANK) == 0 || g_strcmp0(name, HELD) == 0)
 		return TRUE;
 	if (len < 3 || len > 16)
 		return FALSE;
@@ -299,7 +300,9 @@ craft_economy_transfer(
 	gint64 *tb;
 	g_autofree gchar *fk = NULL;
 	g_autofree gchar *tk = NULL;
-	gboolean bank = (g_strcmp0(from, BANK) == 0 || g_strcmp0(to, BANK) == 0);
+	/* what is held is not capped either: the cap is on what a job or a rent may ask */
+	gboolean bank = (g_strcmp0(from, BANK) == 0 || g_strcmp0(to, BANK) == 0 || g_strcmp0(from, HELD) == 0 ||
+	                 g_strcmp0(to, HELD) == 0);
 
 	if (e == NULL || !valid_account(from) || !valid_account(to))
 	{
@@ -442,6 +445,10 @@ craft_economy_save(
 	}
 	e->dirty = FALSE;
 	g_mutex_unlock(&e->lock);
+	/* (0.78) what the held coins are for, in the same write (the board's lock
+	 * goes before this one, so not inside it) */
+	craft_jobs_save(self, out);
+	craft_rent_save(self, out);
 	if (!g_file_set_contents(path, out->str, (gssize)out->len, &error))
 		g_message("librecraft: cannot save %s: %s", path, error->message);
 }
@@ -567,6 +574,8 @@ craft_economy_load(
 		g_message("librecraft: economy.yaml: %u ledger lines did not add up and were dropped", dropped);
 	e->dirty = FALSE;
 	g_mutex_unlock(&e->lock);
+	craft_jobs_load(self, top);
+	craft_rent_load(self, top);
 	return TRUE;
 }
 
@@ -668,6 +677,25 @@ near_block(
 				}
 			}
 	return FALSE;
+}
+
+/**
+ * craft_economy_near_block: (skip)
+ * @self: the server
+ * @s: a player
+ * @name: a block
+ * @reach: blocks
+ *
+ * Returns: whether one is that near them
+ */
+gboolean
+craft_economy_near_block(
+	CraftServer  *self,
+	CraftSession *s,
+	const gchar  *name,
+	gint          reach
+){
+	return near_block(self, s, name, reach, NULL);
 }
 
 /* ── vending machines ────────────────────────────────────────────────── */
@@ -851,6 +879,19 @@ craft_vending_machine_new(
 
 	self->stock = craft_inventory_new(VEND_SLOTS, items);
 	return CRAFT_BLOCK_ENTITY(self);
+}
+
+/**
+ * craft_economy_vending_stock: (skip)
+ * @entity: a block entity
+ *
+ * Returns: (transfer none) (nullable): what a vending machine has in stock
+ */
+CraftInventory *
+craft_economy_vending_stock(
+	CraftBlockEntity *entity
+){
+	return CRAFT_IS_VENDING_MACHINE(entity) ? CRAFT_VENDING_MACHINE(entity)->stock : NULL;
 }
 
 /**
@@ -1057,7 +1098,7 @@ craft_economy_command(
 		if (from == NULL || argc != 2 || !parse_amount(argv[1], &amount))
 			say(self, from, "pay: /pay PLAYER COINS");
 		/* Fix: CWE-840 Business Logic - "@bank" is a valid account name: /pay @bank would burn coins past the cap and spam the ledger */
-		else if (g_strcmp0(argv[0], BANK) == 0)
+		else if (argv[0][0] == '@')
 			say(self, from, "pay: pay a player; /bank withdraw takes coins out");
 		else if (!craft_economy_transfer(self, from->name, argv[0], amount, "pay", &why))
 			say(self, from, "pay: %s", why);
@@ -1099,6 +1140,7 @@ craft_economy_command(
 			{
 				take_item(from->inventory, coin, (guint)n);
 				from->inv_dirty = TRUE;
+				from->board_moved = TRUE;
 				say(self, from, "Deposited %" G_GINT64_FORMAT " coins: %" G_GINT64_FORMAT " in your account.", n,
 				    craft_economy_balance(self, from->name));
 			}
@@ -1114,6 +1156,7 @@ craft_economy_command(
 			else
 			{
 				give_item(self, from->region, from, coin, (guint)amount);
+				from->board_moved = TRUE;
 				say(self, from, "Withdrew %" G_GINT64_FORMAT " coins: %" G_GINT64_FORMAT " left in your account.", amount,
 				    craft_economy_balance(self, from->name));
 			}
@@ -1189,7 +1232,7 @@ craft_economy_command(
 		if (!op)
 			say(self, from, "economy: operators only");
 		else if ((g_strcmp0(sub, "freeze") == 0 || g_strcmp0(sub, "thaw") == 0) && argc >= 2 && valid_account(argv[1]) &&
-		         g_strcmp0(argv[1], BANK) != 0)
+		         argv[1][0] != '@')
 		{
 			g_mutex_lock(&e->lock);
 			if (g_strcmp0(sub, "freeze") == 0)
@@ -1204,7 +1247,7 @@ craft_economy_command(
 			g_mutex_unlock(&e->lock);
 			say(self, from, "economy: %s %s", argv[1], g_strcmp0(sub, "freeze") == 0 ? "frozen" : "thawed");
 		}
-		else if (g_strcmp0(sub, "grant") == 0 && argc >= 3 && parse_amount(argv[2], &amount))
+		else if (g_strcmp0(sub, "grant") == 0 && argc >= 3 && argv[1][0] != '@' && parse_amount(argv[2], &amount))
 		{
 			if (!craft_economy_transfer(self, BANK, argv[1], amount, "granted", &why))
 				say(self, from, "economy: %s", why);
@@ -1275,7 +1318,7 @@ craft_economy_market_html(
 	if (rows->len == 0)
 		g_string_append(out, "<p>Nothing is for sale.</p>\n");
 	else
-		g_string_append(out, "<table><tr><th>Item</th><th>Price</th><th>Stock</th><th>Seller</th><th>Where</th></tr>\n");
+		g_string_append(out, "<table class=\"table\"><tr><th>Item</th><th>Price</th><th>Stock</th><th>Seller</th><th>Where</th></tr>\n");
 	for (i = 0; i < rows->len; i++)
 	{
 		Listing *l = g_ptr_array_index(rows, i);
@@ -1327,7 +1370,7 @@ craft_economy_account_html(
 		g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(e->accounts), (GCompareFunc)g_strcmp0);
 		GList *l;
 
-		g_string_append(out, "<h2>Accounts</h2>\n<table><tr><th>Account</th><th>Coins</th></tr>\n");
+		g_string_append(out, "<h2>Accounts</h2>\n<table class=\"table\"><tr><th>Account</th><th>Coins</th></tr>\n");
 		for (l = names; l != NULL; l = l->next)
 		{
 			g_autofree gchar *n = esc(l->data);
@@ -1338,7 +1381,7 @@ craft_economy_account_html(
 		}
 		g_string_append(out, "</table>\n");
 	}
-	g_string_append(out, "<h2>Ledger</h2>\n<table><tr><th>When</th><th>From</th><th>To</th><th>Coins</th><th>For</th></tr>\n");
+	g_string_append(out, "<h2>Ledger</h2>\n<table class=\"table\"><tr><th>When</th><th>From</th><th>To</th><th>Coins</th><th>For</th></tr>\n");
 	for (i = e->ledger->len; i-- > 0 && shown < (name != NULL ? 50u : 100u);)
 	{
 		Entry *en = g_ptr_array_index(e->ledger, i);

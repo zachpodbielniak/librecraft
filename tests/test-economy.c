@@ -269,7 +269,8 @@ test_ledger(
 	 * line spending what was never there is dropped */
 	tampered = g_string_new(text);
 	g_string_replace(tampered, "\"ann\": 30", "\"ann\": 999999", 1);
-	g_string_append(tampered, "  - [1, \"Mallory\", \"Ann\", 5000, \"pay\"]\n");
+	/* (0.78) the board comes after the ledger */
+	g_string_replace(tampered, "\nclock:", "\n  - [1, \"Mallory\", \"Ann\", 5000, \"pay\"]\nclock:", 1);
 	g_assert_true(g_file_set_contents(path, tampered->str, -1, NULL));
 	again = craft_server_new(w->config, w->dir);
 	g_assert_true(craft_server_start(again, FALSE, &error));

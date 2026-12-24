@@ -102,6 +102,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GUIDE, "guide"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_PARTY, "party"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_HORDE, "horde"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_BOARD, "board"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -189,7 +190,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(a(ssddb))",    /* QUESTS */
 	"(ssssuuubddb)", /* GUIDE */
 	"(ba(sdddddb)a(ussddd))", /* PARTY */
-	"(yybu)"       /* HORDE */
+	"(yybu)",      /* HORDE */
+	"(bxa(uyyssssx)a(ussssxuxxs)a(su))"   /* BOARD */
 };
 
 #define FLAG_ZLIB (1u << 0)

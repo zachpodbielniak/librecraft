@@ -29,7 +29,8 @@ tools/                      craft-genconfig (renders config files), librecraft-i
                             craft-loadtest.c (`make loadtest`: many scripted players and where the ticks' time goes),
                             craft-loop-crossfade.py, craft-glb-texture.py (audio loops, model textures)
 data/                       default-config.yaml (generated), blocks.yaml, items.yaml, materials.yaml,
-                            tags.yaml (recipe tags), loot.yaml (structure chests), recipes/, smelting.yaml,
+                            tags.yaml (recipe tags), loot.yaml (structure chests), jobs.yaml (what townspeople ask for on job boards),
+                            recipes/, smelting.yaml,
                             worldgen/overworld.yaml (the overworld generator), worldgen/mainline.yaml (the endless line and its stops), worldgen/*.rvgen (classic, flat),
                             textures/ (atlases), models/ (mob and machine .glb), sounds/, music/,
                             icons, desktop entry, web/ (the portal's templates and static files: htmx)

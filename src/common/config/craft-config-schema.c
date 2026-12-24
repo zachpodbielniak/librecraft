@@ -388,7 +388,7 @@ static const CraftConfigOption schema[] = {
 	{ "server.world.backup_directory", T, NF, "", NULL, 0, 0, NULL,
 	  "Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world." },
 	{ "server.world.autosave_interval", I, NF, "300", NULL, 0, 86400, NULL,
-	  "Seconds between saves of changed chunks; 0 saves only on shutdown." },
+	  "Seconds between saves of changed chunks; 0 saves only on shutdown and shortly after a player who used a job board or bank terminal leaves." },
 
 	{ "server.gameplay", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Rules of play. Worlds keep their own values once created; these are the defaults." },
@@ -409,7 +409,7 @@ static const CraftConfigOption schema[] = {
 	{ "server.gameplay.keep_inventory", B, NF, "false", NULL, 0, 0, NULL,
 	  "Players keep their items when they die." },
 	{ "server.gameplay.spawn_monsters", B, NF, "true", NULL, 0, 0, NULL,
-	  "Monsters spawn in the dark (never on peaceful)." },
+	  "Monsters spawn in the dark (never on peaceful), and in the world modes the people and zombies of their spawn lists." },
 	{ "server.gameplay.spawn_animals", B, NF, "true", NULL, 0, 0, NULL,
 	  "Animals spawn on grass." },
 	{ "server.gameplay.territory", B, NF, "true", NULL, 0, 0, NULL,

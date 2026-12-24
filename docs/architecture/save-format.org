@@ -73,6 +73,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 40 | 0.75.0 | a piece of track in =railways.yaml= has a sixth number: which piece of the [[file:../world/mainline.org][endless line]] it is, =-1= for a city's railway, =0= laid by hand; =opened:= lists the blocked pieces that were cleared. Nothing to convert; a piece with five numbers counts as laid by hand |
 | 41 | 0.76.0 | =railways.yaml=: =bases:= (each party's train: =who=, =room=, =row=, =chase=, =here=, =leads=), =sites:= and =found:= ([[file:../gameplay/train-sites.org][hidden cars]]), =fit:= and =hurt:= on a car; =level.yaml=: =pursuit= (=mode=: as the world mode has it) |
 | 42 | 0.77.0 | =residents.yaml= (each town's killed, hurt and memories) and =territory.yaml= (who holds each district, and the last day decided): [[file:../gameplay/towns.org][Living towns]]. Nothing older changes |
+| 43 | 0.78.0 | =economy.yaml= also holds the job board (=clock=, =jobs=, =owed=, =storage=, =unknown=) and the places to rent (=plots=): [[file:../gameplay/jobs.org::#internals][Jobs]], [[file:../gameplay/rent.org::#internals][Places to rent]]. Nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

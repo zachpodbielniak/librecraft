@@ -1998,6 +1998,32 @@ def check_cross(name: str, img: Image.Image) -> None:
         raise SystemExit(f"{name}: partial alpha in a cutout tile")
 
 
+# the job board (0.78): sheet "boards", tiles 576-591; what is not used yet
+# is its back, so a wrong index is seen as a plain board
+def job_board(s: Sources, rng: random.Random, notes: bool) -> Image.Image:
+    wood: Image.Image = s.tile(19)
+    if not notes:
+        return wood
+    px = wood.load()
+    for y in range(3, 29):
+        for x in range(2, 30):
+            shade: int = rng.randint(-9, 9)
+            px[x, y] = (168 + shade, 122 + shade, 74 + shade, 255)
+    papers: list[tuple[int, int, int, int, tuple[int, int, int]]] = [
+        (4, 5, 8, 10, (240, 232, 208)), (14, 4, 7, 8, (222, 214, 190)),
+        (23, 6, 6, 9, (236, 222, 150)), (4, 17, 7, 9, (214, 226, 230)),
+        (13, 14, 9, 12, (244, 238, 220)), (23, 18, 6, 8, (232, 208, 196))]
+    for left, top, w, h, (r, g, b) in papers:
+        for y in range(top, top + h):
+            for x in range(left, left + w):
+                edge: bool = y == top + h - 1 or x == left + w - 1
+                line: bool = (y - top) % 2 == 1 and 2 <= y - top < h - 1 and 1 <= x - left < w - 1 - rng.randint(0, 1)
+                k: float = 0.72 if edge else 0.55 if line else 1.0
+                px[x, y] = (int(r * k), int(g * k), int(b * k), 255)
+        px[left + w // 2, top] = (188, 44, 36, 255)
+    return wood
+
+
 def main() -> int:
     here: str = os.path.dirname(os.path.abspath(__file__))
     p: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -2053,6 +2079,10 @@ def main() -> int:
         folder = os.path.join(args.root, "assets", "src", "blocks", "decor")
         os.makedirs(folder, exist_ok=True)
         img.save(os.path.join(folder, f"tile_{index - DECOR_FIRST}.png"))
+    folder = os.path.join(args.root, "assets", "src", "blocks", "boards")
+    os.makedirs(folder, exist_ok=True)
+    for tile in range(16):
+        job_board(src, rng_for("job_board"), tile == 0).save(os.path.join(folder, f"tile_{tile}.png"))
     for index, sheet, tile, name, make in CROPS:
         img = make(src, rng_for(name))
         check_cross(name, img)

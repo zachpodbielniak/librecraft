@@ -1550,6 +1550,8 @@ spawn_mobs(
 	/* a village's guards and a compound's garrison (0.57) */
 	craft_people_region_tick(self, region);
 	craft_residents_region_tick(self, region);
+	/* leases that ended: the tenant's things are kept for them (0.78) */
+	craft_rent_region_tick(self, region);
 	craft_territory_region_tick(self, region);
 	/* hordes at night (0.58) */
 	craft_zombies_region_tick(self, region);

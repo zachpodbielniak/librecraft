@@ -1,0 +1,49 @@
+#+title: Renting and hiring
+#+description: Walkthrough of player jobs and rent (0.78): posting a first job, doing one, renting out a shop, running one, and moving out
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T23:00:00-0500
+#+updated: 2026-12-23T23:00:00-0500
+#+version: 0.78.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Renting and hiring
+
+[[file:../../images/m71-board.png]]
+
+Facts and figures are in [[file:../jobs.org][Jobs]] and [[file:../rent.org][Places to rent]]. You need coins in your account: take them to a [[file:../economy.org][bank terminal]] and =/bank deposit=.
+
+* Your first job
+1. Craft a *job board* from five planks, two sticks and paper, and put it where people pass.
+2. *Use* it and open *Post a job*. Pick *fetch*, 60 coins, =iron_ingot=, 32.
+3. Press *Post it*. The coins leave your account now, so whoever does it knows they are there.
+4. When someone has handed the iron in, it waits under *Kept for you*, at any board.
+
+[[file:../../images/m71-post.png]]
+
+* Earning
+1. Read the *Jobs* tab. Take something you can finish in two days.
+2. *Fetch:* bring the things to a board and press *Hand in*.
+3. *Deliver:* take the parcel to the coordinates, stand there and type =/job done= and the job's number. Keep a free slot for the parcel.
+4. *Build* and *other:* press *Done* when it is. The poster has three days of play to say yes or no.
+
+Can't finish? *Give up* early, so someone else can take it. You can't take the same job twice.
+
+* Renting out a shop
+1. Build one inside your [[file:../claims.org][claim]], with a floor, a door and light. Leave the containers empty.
+2. =/rent corner= in one corner, =/rent corner= in the opposite one.
+3. =/rent offer 30 3 100 Corner shop=: 30 coins every three days, 100 as a deposit.
+4. From now on the rent arrives by itself. While it is let you can't build or open anything there.
+
+[[file:../../images/m71-shop.png]]
+
+* Running it
+1. Open *To rent* on a board and press *Rent it*.
+2. Place [[file:../economy.org::#vending][vending machines]], =/vend price= and =/vend stock= them, and let people in. They can buy and nothing else.
+3. A helper? =/rent guest= with the place's number and their name.
+4. Keep coins in your account. If the rent can't be paid you have two days, then you are out.
+
+* In a town
+Walk into an empty house in a [[file:../towns.org][living town]] and type =/rent here=. It is the quickest roof over your head there is.
+
+* Moving out
+=/rent leave= with its number. Drive your vehicles out first and take down blocks you want to keep. Everything in your containers goes to the job board: =/job collect=.

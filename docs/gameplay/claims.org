@@ -77,6 +77,8 @@ Machines do not get around a claim either: an inserter or sorter, and a computer
 
 Water and lava already flowing still flow across a claim's border, a flood's too: claims stop pouring and scooping, not the fluid simulation.
 
+A part that is [[file:rent.org][let]] (0.78) is its tenant's alone while the lease runs, before every role and flag here; vending machines and [[file:jobs.org][job boards]] may be used by anyone.
+
 * /claim
 :PROPERTIES:
 :CUSTOM_ID: command
@@ -95,7 +97,7 @@ Without an =@id= a command acts on the claim you stand in; =/claim @3 info= name
 | =/claim rename <name>= | renames it (48 characters) |
 | =/claim message <text\vert{}clear>= | the entry message (120 characters) |
 | =/claim transfer <player>= | gives it away |
-| =/claim abandon= | gives it up |
+| =/claim abandon= | gives it up (not while a part of it is [[file:rent.org][let]]) |
 | =/claim create <x1> <z1> <x2> <z2>= | what the stake does (you must stand near it) |
 
 Operators also have =/claim admin= (their next stake makes an *admin claim*, owned by the server; or =/claim admin <x1> <z1> <x2> <z2>=), =/claim delete @id=, =/claim resize @id <x1> <z1> <x2> <z2>= and =/claim bonus <player> <columns>=.

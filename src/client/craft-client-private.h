@@ -266,6 +266,8 @@ typedef enum
 	CRAFT_N_PROF
 } CraftProfPhase;
 
+typedef struct _CraftClientBoard CraftClientBoard;
+
 struct _CraftClient
 {
 	GObject                 parent_instance;
@@ -471,6 +473,10 @@ struct _CraftClient
 	guint8                 *research_done;   /* (owned) a byte a node: researched */
 	gchar                  *research_mode;   /* (owned) (nullable) off, player or team */
 	gboolean                research_open;   /* the tree screen is up */
+	gchar                  *player_name;     /* (owned) (nullable) who this client joined as */
+	CraftClientBoard       *board;           /* (owned) (nullable) the job board (0.78) */
+	gboolean                board_open;      /* its window is up */
+	gchar                  *board_said;      /* (owned) (nullable) the server's last chat line while it is */
 	gdouble                 research_pan[2];
 	gdouble                 research_zoom;
 	gchar                  *research_toast;  /* (owned) (nullable) */
@@ -734,6 +740,14 @@ void     craft_client_quests_reset        (CraftClient     *self);
 void     craft_client_guide_packet (CraftClient *self,
                                     GVariant    *body);
 void     craft_client_guide_reset  (CraftClient *self);
+
+/* craft-client-board.c: the job board's window (0.78) */
+void     craft_client_board_packet (CraftClient *self,
+                                    GVariant    *body);
+void     craft_client_board_reset  (CraftClient *self);
+void     craft_client_board_input  (CraftClient *self);
+void     craft_client_board_draw   (CraftClient *self,
+                                    gint         scale);
 const gchar *craft_client_bearing (CraftClient *self,
                                     gdouble      dx,
                                     gdouble      dz);

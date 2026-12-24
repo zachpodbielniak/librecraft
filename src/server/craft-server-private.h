@@ -90,6 +90,12 @@ struct _CraftSession
 	guint          research_seen;     /* the node it was last told it researched + 1 */
 	gboolean       claim_corner_set;  /* (0.43) a claim stake's first corner is set */
 	gint           claim_corner[2];   /* its X and Z */
+	gint           rent_corner[2][2]; /* (0.78) x, z: the last two /rent corner, the newest second */
+	guint          rent_corners;
+	gboolean       board_open;        /* (0.78) send BOARD and open its window */
+	gboolean       board_dirty;       /* send BOARD again */
+	guint64        board_sent;        /* the tick it was sent last */
+	gboolean       board_moved;       /* things or coins went to or from the board or bank: all is saved when they leave */
 	gboolean       claim_admin;       /* an operator's next stake makes an admin claim */
 	gboolean       claims_dirty;      /* send it the claims around it */
 	gdouble        claims_center[2];  /* where it was when last sent them */
@@ -275,11 +281,14 @@ typedef struct _CraftRailway CraftRailway;       /* craft-railway.c, craft-train
 typedef struct _CraftNuclear CraftNuclear;       /* craft-nuclear.c (0.49) */
 typedef struct _CraftSpace CraftSpace;           /* craft-space.c (0.52) */
 typedef struct _CraftParties CraftParties;       /* craft-party.c (0.72) */
+typedef struct _CraftJobs CraftJobs;             /* craft-jobs.c (0.78) */
+typedef struct _CraftRent CraftRent;             /* craft-rent.c (0.78) */
 typedef struct _CraftEconomy CraftEconomy;       /* craft-economy.c (0.50) */
 
 struct _CraftTickRegion
 {
 	guint          id;
+	CraftServer   *server;        /* (unowned) */
 	LrgVoxelWorld *world;         /* (owned) the shard */
 	GHashTable    *sections;      /* section key set */
 	GPtrArray     *sessions;      /* (element-type CraftSession) unowned */
@@ -543,6 +552,12 @@ void         craft_train_horde_noise      (CraftServer     *self,
 gboolean     craft_train_horde_shields    (CraftServer     *self,
                                            const gdouble   *from,
                                            const gdouble   *to);
+void         craft_train_horde_person     (CraftEntity     *e,
+                                           CraftEntityTick *ctx);
+gboolean     craft_train_horde_stops      (CraftServer     *self,
+                                           const gdouble   *a,
+                                           const gdouble   *b,
+                                           gdouble         *t);
 gboolean     craft_train_horde_zombie     (CraftEntity     *e,
                                            CraftEntityTick *ctx,
                                            CraftTrainCling *c,
@@ -552,12 +567,6 @@ void         craft_zombies_send           (CraftServer     *self,
                                            CraftTickRegion *region,
                                            gdouble          x,
                                            gdouble          y,
-void         craft_train_horde_person     (CraftEntity     *e,
-                                           CraftEntityTick *ctx);
-gboolean     craft_train_horde_stops      (CraftServer     *self,
-                                           const gdouble   *a,
-                                           const gdouble   *b,
-                                           gdouble         *t);
                                            gdouble          z,
                                            const gdouble   *goal);
 /* craft-train-sites.c (0.76) */
@@ -727,6 +736,8 @@ struct _CraftServer
 	CraftSpills            *spills;       /* (owned) oil on the ground (0.46, craft-spills.c; its own lock) */
 	CraftPollution         *pollution;    /* (owned) the air (0.47, craft-pollution.c; its own lock) */
 	CraftRailway           *railway;      /* (owned) track and trains (0.48, craft-railway.c; its own lock) */
+	CraftJobs              *jobs;         /* (owned) the job board and what it keeps (0.78, its own lock) */
+	CraftRent              *rent;         /* (owned) places to rent (0.78, its own lock) */
 	CraftEconomy           *economy;      /* (owned) accounts, the ledger, the market (0.50, craft-economy.c; its own lock) */
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
@@ -891,6 +902,7 @@ struct _CraftServer
 	guint                   next_session_id;
 	guint                   next_region_id;
 	gint64                  last_autosave;
+	gboolean                save_soon;    /* someone left with things from the board or bank */
 	guint64                 ticks;
 	gboolean                daylight_cycle;  /* server.world.daylight_cycle, read once a second */
 	gint                    lock_fd;
@@ -1259,7 +1271,101 @@ void         craft_progression_command       (CraftServer       *self,
                                               gint               argc,
                                               gchar            **argv);
 void         craft_progression_save          (CraftServer       *self);
+/* craft-jobs.c (0.78): the job board, storage, coins held */
+void         craft_jobs_init                 (CraftServer          *self);
+void         craft_jobs_free                 (CraftServer          *self);
+void         craft_jobs_load                 (CraftServer          *self,
+                                              YamlMapping          *top);
+void         craft_jobs_save                 (CraftServer          *self,
+                                              GString              *out);
+void         craft_jobs_tick                 (CraftServer          *self);
+void         craft_jobs_command              (CraftServer          *self,
+                                              CraftSession         *from,
+                                              gboolean              op,
+                                              gint                  argc,
+                                              gchar               **argv);
+void         craft_jobs_send                 (CraftServer          *self,
+                                              CraftSession         *s,
+                                              gboolean              open);
+gchar       *craft_jobs_html                 (CraftServer          *self);
+gint64       craft_jobs_clock                (CraftServer          *self);
+void         craft_jobs_skip                 (CraftServer          *self,
+                                              guint                 seconds);
+void         craft_storage_add               (CraftServer          *self,
+                                              const gchar          *who,
+                                              const CraftItemStack *stack);
+guint        craft_storage_count             (CraftServer          *self,
+                                              const gchar          *who);
+void         craft_held_pay                  (CraftServer          *self,
+                                              const gchar          *to,
+                                              gint64                amount,
+                                              const gchar          *why);
+
+/* craft-rent.c (0.78): places to rent */
+typedef enum
+{
+	CRAFT_RENT_NONE,    /* no lease says anything */
+	CRAFT_RENT_NO,
+	CRAFT_RENT_YES
+} CraftRentRights;
+
+void         craft_rent_init                 (CraftServer       *self);
+void         craft_rent_free                 (CraftServer       *self);
+void         craft_rent_load                 (CraftServer       *self,
+                                              YamlMapping       *top);
+void         craft_rent_save                 (CraftServer       *self,
+                                              GString           *out);
+void         craft_rent_second               (CraftServer       *self);
+void         craft_rent_region_tick          (CraftServer       *self,
+                                              CraftTickRegion   *region);
+CraftRentRights craft_rent_rights            (CraftServer       *self,
+                                              const gchar       *player,
+                                              gint               x,
+                                              gint               z);
+gboolean     craft_rent_claim_let            (CraftServer       *self,
+                                              guint              claim);
+gboolean     craft_rent_same                 (CraftServer       *self,
+                                              gint               ax,
+                                              gint               az,
+                                              gint               bx,
+                                              gint               bz);
+gboolean     craft_rent_area_let             (CraftServer       *self,
+                                              gint               x0,
+                                              gint               z0,
+                                              gint               x1,
+                                              gint               z1,
+                                              gboolean           any);
+void         craft_rent_note_box             (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_rent_note_vehicle         (CraftServer       *self,
+                                              const gchar       *who,
+                                              guint64            uid,
+                                              gdouble            x,
+                                              gdouble            z);
+gboolean     craft_vehicles_empty_for        (CraftServer       *self,
+                                              guint64            uid,
+                                              const gchar       *who,
+                                              gint               x0,
+                                              gint               z0,
+                                              gint               x1,
+                                              gint               z1);
+void         craft_rent_command              (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gboolean           op,
+                                              gint               argc,
+                                              gchar            **argv);
+GVariant    *craft_rent_describe             (CraftServer       *self,
+                                              CraftSession      *s);
+gchar       *craft_rent_html                 (CraftServer       *self);
+
 /* craft-economy.c (0.50): accounts, the ledger, vending machines */
+gboolean     craft_economy_near_block        (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *name,
+                                              gint               reach);
+CraftInventory *craft_economy_vending_stock  (CraftBlockEntity  *entity);
 void         craft_economy_init              (CraftServer       *self);
 void         craft_economy_free              (CraftServer       *self);
 gboolean     craft_economy_load              (CraftServer       *self,
@@ -1509,6 +1615,19 @@ void         craft_residents_init            (CraftServer       *self);
 void         craft_residents_free            (CraftServer       *self);
 gboolean     craft_residents_peopled         (CraftServer       *self,
                                               const gchar       *cls);
+gboolean     craft_residents_anywhere        (CraftServer       *self);
+gboolean     craft_residents_poster          (CraftServer       *self,
+                                              gdouble            x,
+                                              gdouble            z,
+                                              gint               reach,
+                                              gint              *middle,
+                                              gchar            **who);
+gboolean     craft_residents_vacant          (CraftServer       *self,
+                                              gint               x,
+                                              gint               z,
+                                              gint              *box,
+                                              gint              *floors,
+                                              gchar            **name);
 void         craft_residents_region_tick     (CraftServer       *self,
                                               CraftTickRegion   *region);
 gboolean     craft_town_life_tick            (CraftTownLife     *life,

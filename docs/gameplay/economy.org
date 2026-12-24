@@ -34,13 +34,13 @@ A *vending machine* (iron, glass and two circuit boards) sells one kind of item 
 | =/vend stock= | puts the stack in hand in it (up to nine stacks, one kind) |
 | =/vend take= | empties it back into your inventory |
 
-Anyone using it sees what it sells, how many and the price, with *Buy one* and *Buy ten*: the coins go from the buyer's account to the owner's, the goods into the buyer's inventory.  No one can open it and take its stock; broken (in a claim the breaker may build in), it drops its stock where it stood.
+Anyone using it sees what it sells, how many and the price, with *Buy one* and *Buy ten*: the coins go from the buyer's account to the owner's, the goods into the buyer's inventory.  Since 0.78 that holds inside claims and [[file:rent.org][rented places]] too: anyone may buy there.  No one can open it and take its stock; broken (in a claim the breaker may build in), it drops its stock where it stood.
 
 * The ledger
 :PROPERTIES:
 :CUSTOM_ID: ledger
 :END:
-Every deposit, withdrawal, payment, sale and grant is a line in =economy.yaml=: when, from whom, to whom, how much and why (=@bank= is where deposited coins come from and withdrawn ones go).  On loading, the ledger is replayed: balances are what it adds up to, whatever the file's balances say (a difference is logged), and a line spending coins that were never there is dropped.  The most recent 200 000 lines are kept; what older lines did is kept as each account's opening balance (=opening:=), from which the replay starts.
+Every deposit, withdrawal, payment, sale and grant is a line in =economy.yaml=: when, from whom, to whom, how much and why (=@bank= is where deposited coins come from and withdrawn ones go; =@held= holds job rewards and deposits, 0.78).  On loading, the ledger is replayed: balances are what it adds up to, whatever the file's balances say (a difference is logged), and a line spending coins that were never there is dropped.  The most recent 200 000 lines are kept; what older lines did is kept as each account's opening balance (=opening:=), from which the replay starts.
 
 Operators: =/economy freeze NAME= stops an account paying or being paid (=thaw= undoes it); =/economy grant NAME COINS= creates coins (a ledger line "granted").
 
@@ -49,13 +49,14 @@ Operators: =/economy freeze NAME= stops an account paying or being paid (=thaw= 
 :CUSTOM_ID: portal
 :END:
 - *Market* (any viewer): every vending machine with stock, by item and price, its seller and where it stands; a search box.
+- *Jobs and rent* (any viewer, 0.78): the job board and the places to rent.
 - *Wallet* (a signed-in player): your balance and the last 50 lines of the ledger that touch your account; an admin also sees every account and the last 100 lines.
 
 * Not yet
 :PROPERTIES:
 :CUSTOM_ID: later
 :END:
-Contract boards (jobs with a reward held until delivery) and renting out plots of a claim are not in 0.50.
+Machines sell one kind of item each, and nothing buys automatically. (Jobs with a held reward and renting, once listed here, came in 0.78: [[file:jobs.org][Jobs]], [[file:rent.org][Places to rent]].)
 
 * How it works
 :PROPERTIES:

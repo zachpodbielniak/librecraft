@@ -15,6 +15,9 @@
 
 G_BEGIN_DECLS
 
+/* the account that holds what jobs and leases will pay (0.78) */
+#define CRAFT_ECONOMY_HELD "@held"
+
 #define CRAFT_TYPE_VENDING_MACHINE (craft_vending_machine_get_type())
 G_DECLARE_FINAL_TYPE(CraftVendingMachine, craft_vending_machine, CRAFT, VENDING_MACHINE, CraftBlockEntity)
 

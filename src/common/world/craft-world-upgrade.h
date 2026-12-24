@@ -135,8 +135,12 @@ G_BEGIN_DECLS
  *     that were blocked and are clear: nothing to convert
  * 41. trains as bases (0.76): railways.yaml lists who lives on which train
  *    (`bases`: who, room, row).
+ * 42. living towns (0.77): residents.yaml and territory.yaml; nothing older
+ *    has them: nothing to convert
+ * 43. jobs and rent (0.78): economy.yaml also holds the board's clock, jobs,
+ *    what is owed, storage and the places to rent: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (42)
+#define CRAFT_WORLD_FORMAT_VERSION (43)
 
 /**
  * CraftWorldUpgradeContext:

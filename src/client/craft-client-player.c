@@ -305,7 +305,7 @@ move_player(
 	gdouble wz = 0.0;
 	gdouble len;
 	gdouble speed;
-	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open && !self->book_open && !self->research_open;
+	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open;
 	gboolean spectator = (self->mode == CRAFT_GAME_MODE_SPECTATOR);
 	LrgVoxelFluidSample wet;
 	gboolean swimming = FALSE;
@@ -884,7 +884,7 @@ interact(
 	self->rv_has_target = self->vehicle == 0 &&
 	                      craft_client_rv_aim(self, eye, dir, self->has_target ? self->target.distance : CRAFT_REACH,
 	                                          &self->rv_target, &self->rv_target_id);
-	if (self->chat_open || self->paused || self->inventory_open || self->book_open || self->research_open)
+	if (self->chat_open || self->paused || self->inventory_open || self->book_open || self->research_open || self->board_open)
 	{
 		self->digging = FALSE;
 		return;
@@ -1088,7 +1088,7 @@ craft_client_update_player(
 		self->look_settle--;
 		(void)GetMouseDelta();
 	}
-	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->view_forced)
+	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open && !self->view_forced)
 	{
 		Vector2 md = GetMouseDelta();
 
@@ -1101,7 +1101,7 @@ craft_client_update_player(
 	 * frame: taken every frame, so a menu left open does not store up a jump */
 	craft_pad_look(self->pad, &pad_turn[0], &pad_turn[1]);
 	/* (0.51) the right stick looks, faster the further it is pushed */
-	if (craft_pad_connected(self->pad) && !craft_ui_takes_pad() && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open &&
+	if (craft_pad_connected(self->pad) && !craft_ui_takes_pad() && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open &&
 	    !self->view_forced)
 	{
 		gdouble rx;

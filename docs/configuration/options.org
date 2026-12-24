@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.77.0
+#+version: 0.78.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -285,7 +285,7 @@ The world a dedicated server plays, and defaults for new worlds. Height limits a
 - =server.world.border= (integer, 1024 to 1048576, default =1000000=) :: Distance from 0,0 to the world border along X and Z, in blocks.
 - =server.world.spawn_radius= (integer, 0 to 1024, default =16=) :: New players appear within this many blocks of the spawn point.
 - =server.world.backup_directory= (string, default =""=) :: Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world.
-- =server.world.autosave_interval= (integer, 0 to 86400, default =300=) :: Seconds between saves of changed chunks; 0 saves only on shutdown.
+- =server.world.autosave_interval= (integer, 0 to 86400, default =300=) :: Seconds between saves of changed chunks; 0 saves only on shutdown and shortly after a player who used a job board or bank terminal leaves.
 
 ** =server.gameplay=
 
@@ -299,7 +299,7 @@ Rules of play. Worlds keep their own values once created; these are the defaults
 - =server.gameplay.chunk_loaders_per_player= (integer, 0 to 64, default =2=) :: Chunk loaders a player may place (operators any number). A powered chunk loader keeps the 3 x 3 x 3 chunks around it loaded and ticking with nobody near: remote pump stations, wells, farms. Each loaded area costs the server its ticking; 0 lets only operators place them.
 - =server.gameplay.inventory= (choice: mode|classic|grid, default =mode=) :: The inventory players carry (0.55): mode (the world mode's: classic in survival, grid in zombie-survival and haul-or-nothing), classic (36 slots and armour) or grid (Tarkov-like: pockets, a rig, a backpack and a secure container, items by size). Applies to players as they join. See docs/gameplay/inventory-grid.org.
 - =server.gameplay.keep_inventory= (boolean, default =false=) :: Players keep their items when they die.
-- =server.gameplay.spawn_monsters= (boolean, default =true=) :: Monsters spawn in the dark (never on peaceful).
+- =server.gameplay.spawn_monsters= (boolean, default =true=) :: Monsters spawn in the dark (never on peaceful), and in the world modes the people and zombies of their spawn lists.
 - =server.gameplay.spawn_animals= (boolean, default =true=) :: Animals spawn on grass.
 - =server.gameplay.territory= (boolean, default =true=) :: In the world modes with towns, factions hold districts, patrol them and fight over them (0.77).
 - =server.gameplay.day_length= (integer, 60 to 86400, default =1200=) :: Seconds in one full day and night.

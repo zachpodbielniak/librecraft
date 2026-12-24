@@ -264,14 +264,21 @@ craft_claims_allows(
 	const CraftClaim **claim
 ){
 	const CraftClaim *c;
+	CraftRentRights lease = CRAFT_RENT_NONE;
 
 	if (claim != NULL)
 		*claim = NULL;
+	/* (0.78) a rented place is the tenant's alone, whoever's claim it is in
+	 * (and in a town, or with claims off, in none) */
+	if (action != CRAFT_CLAIM_ACTION_MANAGE && !(op && self->claims_ops_bypass))
+		lease = craft_rent_rights(self, player, x, z);
 	if (self->claims == NULL || !self->claims_enabled)
-		return TRUE;
+		return lease != CRAFT_RENT_NO;
 	c = craft_claim_set_at(self->claims, x, z);
 	if (claim != NULL)
 		*claim = c;
+	if (lease != CRAFT_RENT_NONE)
+		return lease == CRAFT_RENT_YES;
 	if (c == NULL)
 		return TRUE;
 	if (op && (self->claims_ops_bypass || action == CRAFT_CLAIM_ACTION_MANAGE))
@@ -297,6 +304,10 @@ craft_claims_flag(
 ){
 	const CraftClaim *c;
 
+	/* what breaks blocks does not in a rented place (0.78) */
+	if ((flag & (CRAFT_CLAIM_FLAG_EXPLOSIONS | CRAFT_CLAIM_FLAG_FIRE | CRAFT_CLAIM_FLAG_STORMS)) != 0 &&
+	    craft_rent_area_let(self, x, z, x, z, FALSE))
+		return FALSE;
 	if (self->claims == NULL || !self->claims_enabled)
 		return TRUE;
 	c = craft_claim_set_at(self->claims, x, z);
@@ -324,6 +335,9 @@ craft_claims_area_allows(
 	gint         z1,
 	guint        flag
 ){
+	if ((flag & (CRAFT_CLAIM_FLAG_EXPLOSIONS | CRAFT_CLAIM_FLAG_FIRE | CRAFT_CLAIM_FLAG_STORMS)) != 0 &&
+	    craft_rent_area_let(self, x0, z0, x1, z1, FALSE))
+		return FALSE;
 	if (self->claims == NULL || !self->claims_enabled)
 		return TRUE;
 	return !craft_claim_set_any_without(self->claims, x0, z0, x1, z1, flag);
@@ -378,10 +392,12 @@ craft_claims_check(
 	{
 		s->claim_denied_us = now;
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
-		                                              (c->owner != NULL)
+		                                              (craft_rent_rights(self, s->name, x, z) == CRAFT_RENT_NO)
+		                                              ? "This place is rented: only its tenant may do that."
+		                                              : (c != NULL && c->owner != NULL)
 		                                              ? "This land is claimed: you are not trusted here." : "This land is protected."));
 		craft_claims_audit(self, "denied %s: %s may not %s at %d %d %d in claim %u (%s)", s->name, s->name,
-		                   action_words(action), x, y, z, c->id, c->name);
+		                   action_words(action), x, y, z, c != NULL ? c->id : 0, c != NULL ? c->name : "a rented place");
 	}
 	return FALSE;
 }
@@ -411,6 +427,9 @@ craft_claims_robot_allows(
 
 	if (craft_claims_allows(self, owner, FALSE, x, z, action, &c))
 		return TRUE;
+	/* a claim open to visitors' robots does not open the places it rents out */
+	if (craft_rent_rights(self, owner, x, z) == CRAFT_RENT_NO)
+		return FALSE;
 	return c != NULL && (c->flags & CRAFT_CLAIM_FLAG_ROBOTS) != 0 && action != CRAFT_CLAIM_ACTION_MANAGE;
 }
 
@@ -445,6 +464,9 @@ craft_claims_link_allows(
 	const CraftClaim *cb;
 	const CraftClaim *ca;
 
+	/* nothing is piped out of (or into) a rented place (0.78) */
+	if (self != NULL && !craft_rent_same(self, ax, az, bx, bz))
+		return FALSE;
 	if (self == NULL || self->claims == NULL || !self->claims_enabled)
 		return TRUE;
 	cb = craft_claim_set_at(self->claims, bx, bz);
@@ -675,6 +697,11 @@ create(
 	if (other != NULL)
 	{
 		reply(self, from, "That overlaps claim #%u (%s).", other->id, other->name);
+		return;
+	}
+	if (craft_rent_area_let(self, x0, z0, x1, z1, TRUE))
+	{
+		reply(self, from, "Someone rents a place there.");
 		return;
 	}
 	if (owner != NULL)
@@ -1124,6 +1151,12 @@ craft_claims_command(
 	{
 		guint id = c->id;
 
+		/* (0.78) tenants paid in advance: their days run out first */
+		if (!op && craft_rent_claim_let(self, id))
+		{
+			reply(self, from, "Someone rents a part of claim #%u: /rent end first, and wait until their paid days are over.", id);
+			return;
+		}
 		craft_claims_audit(self, "%s abandoned claim %u", who != NULL ? who : "the console", id);
 		g_ptr_array_remove(self->claim_list, c);
 		publish(self);

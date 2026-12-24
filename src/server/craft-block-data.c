@@ -183,6 +183,8 @@ craft_region_ensure_block_entity(
 		return NULL;
 	craft_block_entity_set_position(e, x, y, z);
 	add_entity(self, region, e);
+	/* (0.78) a generated cupboard is a container from its first use */
+	craft_rent_note_box(self, x, y, z);
 	return e;
 }
 
@@ -210,6 +212,8 @@ on_entity_changed(
 	craft_chunk_pos_from_block(x, y, z, &c);
 	if (lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z))
 		lrg_voxel_world_set_chunk_modified(region->world, c.x, c.y, c.z, TRUE);
+	/* (0.78) whoever or whatever put it there: in a rented place it is the tenant's */
+	craft_rent_note_box(region->server, x, y, z);
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
@@ -584,6 +588,7 @@ craft_region_block_changed(
 	{
 		craft_block_entity_set_position(entity, x, y, z);
 		add_entity(self, region, entity);
+		craft_rent_note_box(self, x, y, z);
 	}
 
 	/* 3. a plant standing on a block that went (or turned soft) breaks */

@@ -1,0 +1,22 @@
+# jobs.yaml - what a town's people ask for and bring (0.78)
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# On the job board of a world with peopled towns (docs/gameplay/jobs.org):
+# once a game day one of a town's people may ask for `count` of `item` for
+# `price` coins (paid by the bank), and someone from town does a player's
+# fetch job for the same item when it pays at least half as much again as
+# this price for that many.
+
+goods:
+  - { item: bread, count: 8, price: 8 }
+  - { item: cooked_beef, count: 8, price: 10 }
+  - { item: wheat, count: 32, price: 12 }
+  - { item: iron_ingot, count: 16, price: 16 }
+  - { item: copper_ingot, count: 16, price: 12 }
+  - { item: steel_ingot, count: 8, price: 28 }
+  - { item: glass, count: 16, price: 10 }
+  - { item: coal, count: 16, price: 10 }
+  - { item: oak_planks, count: 64, price: 14 }
+  - { item: diesel_canister, count: 4, price: 36 }
+  - { item: plastic, count: 16, price: 24 }

@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 72
+  tiles-y: 74
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -2528,3 +2528,13 @@ blocks:
     facing-shift: 8
     boxes:
       - [0, 0, 2, 16, 13, 14]
+  # a job board (0.78): jobs, places to rent and what is kept for a player (docs/gameplay/jobs.org)
+  - name: job_board
+    tiles: {front: 576, side: 577, back: 577, top: 577, bottom: 577}
+    color: "#a87a4a"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 4, 6, 16, 16, 9]
+      - [1, 0, 6, 3, 4, 9]
+      - [13, 0, 6, 15, 4, 9]

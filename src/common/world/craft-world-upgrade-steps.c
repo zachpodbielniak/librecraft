@@ -1301,6 +1301,20 @@ upgrade_41_to_42(
 	return TRUE;
 }
 
+/* 42 → 43 (0.78): economy.yaml also holds jobs, storage and leases; an
+ * older world has none, and what is missing reads as none */
+static gboolean
+upgrade_42_to_43(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1394,4 +1408,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_40_to_41, NULL, NULL);
 	craft_world_upgrader_add_step(self, 41, "living towns: residents.yaml (nothing to convert)",
 	                              upgrade_41_to_42, NULL, NULL);
+	craft_world_upgrader_add_step(self, 42, "jobs and rent: more in economy.yaml (nothing to convert)",
+	                              upgrade_42_to_43, NULL, NULL);
 }

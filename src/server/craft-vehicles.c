@@ -458,6 +458,9 @@ craft_vehicles_dismount(
 
 		craft_vehicle_set_rider(v, s->seat, 0);
 		craft_vehicle_get_state(v, &st);
+		/* (0.78) parked in a rented place: its load is looked after there */
+		if (s->seat == 0 && craft_vehicle_get_camper(v) == NULL)
+			craft_rent_note_vehicle(self, s->name, craft_vehicle_get_uid(v), st.pos[0], st.pos[2]);
 		yaw = st.yaw * G_PI / 180.0;
 		for (k = 0; k < 3; k++)
 		{
@@ -1273,6 +1276,8 @@ craft_vehicles_open_cargo(
 		return;
 	}
 	craft_entity_get_position(CRAFT_ENTITY(v), pos);
+	if (craft_vehicle_get_camper(v) == NULL)
+		craft_rent_note_vehicle(self, s->name, craft_vehicle_get_uid(v), pos[0], pos[2]);
 	s->container_open = TRUE;
 	s->container_vehicle = craft_entity_get_id(CRAFT_ENTITY(v));
 	s->container[0] = (gint)floor(pos[0]);
@@ -1982,6 +1987,100 @@ craft_vehicles_unpark(
 		}
 		g_ptr_array_remove_index_fast(self->parked, i);
 	}
+}
+
+static gboolean
+stands_in(
+	const gdouble *pos,
+	gint           x0,
+	gint           z0,
+	gint           x1,
+	gint           z1
+){
+	return floor(pos[0]) >= x0 && floor(pos[0]) <= x1 && floor(pos[2]) >= z0 && floor(pos[2]) <= z1;
+}
+
+/**
+ * craft_vehicles_empty_for: (skip)
+ * @self: the server
+ * @uid: a vehicle's lasting id
+ * @who: (nullable): whose its cargo is; %NULL: only look
+ * @x0: the area it must stand in
+ * @z0: the area it must stand in
+ * @x1: the area it must stand in
+ * @z1: the area it must stand in
+ *
+ * Puts the vehicle's cargo in what the job board keeps for @who, whether
+ * its area is loaded or not (the global tick, regions idle).
+ *
+ * Returns: whether it stands in the area
+ */
+gboolean
+craft_vehicles_empty_for(
+	CraftServer *self,
+	guint64      uid,
+	const gchar *who,
+	gint         x0,
+	gint         z0,
+	gint         x1,
+	gint         z1
+){
+	guint i;
+	guint k;
+
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		for (k = 0; k < r->entities->len; k++)
+		{
+			CraftEntity *e = g_ptr_array_index(r->entities, k);
+			CraftBlockEntity *cargo;
+			CraftInventory *inv;
+			gdouble at[3];
+			guint n;
+
+			if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e) || craft_vehicle_get_uid(CRAFT_VEHICLE(e)) != uid)
+				continue;
+			craft_entity_get_position(e, at);
+			cargo = craft_vehicle_get_cargo(CRAFT_VEHICLE(e));
+			if (!stands_in(at, x0, z0, x1, z1))
+				return FALSE;
+			if (cargo == NULL || who == NULL)
+				return TRUE;
+			inv = craft_block_entity_get_inventory(cargo);
+			for (n = 0; n < craft_inventory_get_size(inv); n++)
+			{
+				CraftItemStack st = *craft_inventory_get(inv, n);
+
+				if (craft_item_stack_is_empty(&st))
+					continue;
+				craft_inventory_set(inv, n, NULL);
+				craft_storage_add(self, who, &st);
+			}
+			craft_block_entity_changed(cargo);
+			return TRUE;
+		}
+	}
+	for (i = 0; self->parked != NULL && i < self->parked->len; i++)
+	{
+		Parked *p = g_ptr_array_index(self->parked, i);
+
+		if (p->uid != uid)
+			continue;
+		if (!stands_in(p->st.pos, x0, z0, x1, z1))
+			return FALSE;
+		for (k = 0; p->cargo != NULL && who != NULL && k < p->cargo->len; k++)
+		{
+			CraftItemStack *st = &g_array_index(p->cargo, CraftItemStack, k);
+
+			if (!craft_item_stack_is_empty(st))
+				craft_storage_add(self, who, st);
+			memset(st, 0, sizeof *st);
+		}
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /* quoted: @text as a YAML double-quoted scalar.

@@ -703,7 +703,7 @@ server:
     # Default: "".
     backup_directory: ""
 
-    # Seconds between saves of changed chunks; 0 saves only on shutdown.
+    # Seconds between saves of changed chunks; 0 saves only on shutdown and shortly after a player who used a job board or bank terminal leaves.
     # Range 0 to 86400. Default: 300.
     autosave_interval: 300
 
@@ -742,7 +742,7 @@ server:
     # true or false. Default: false.
     keep_inventory: false
 
-    # Monsters spawn in the dark (never on peaceful).
+    # Monsters spawn in the dark (never on peaceful), and in the world modes the people and zombies of their spawn lists.
     # true or false. Default: true.
     spawn_monsters: true
 

@@ -1133,6 +1133,8 @@ open_world(
 	craft_party_init(self);
 	/* accounts and the ledger (0.50) */
 	craft_economy_init(self);
+	craft_jobs_init(self);
+	craft_rent_init(self);
 	craft_weather_configure(self);
 	self->daylight_cycle = craft_config_get_boolean(self->config, "server.world.daylight_cycle");
 	if (!craft_nature_init(self, error))
@@ -1662,6 +1664,7 @@ regroup(
 		if (best == NULL)
 		{
 			best = craft_tick_region_new(++self->next_region_id, self->registry);
+			best->server = self;
 			g_ptr_array_add(self->regions, best);
 		}
 		best->claimed = TRUE;
@@ -2465,6 +2468,10 @@ drop_players(
 		/* its pocket computer stops and lets its id go, region or not */
 		craft_pocket_session_left(self, s);
 		craft_session_save(s, self->world_dir, self->items);
+		/* (0.78) what they took from the board or gave it must not be in both
+		 * files, or in neither, if the server dies before the next save */
+		if (s->board_moved)
+			self->save_soon = TRUE;
 		g_message("%s left (%s)", s->name, s->kick != NULL ? s->kick : "disconnected");
 		/* anyone who could see it is told it is gone */
 		g_hash_table_iter_init(&vi, self->sessions);
@@ -3075,6 +3082,11 @@ run_command(
 		/* the economy (0.50): each checks its own rights */
 		craft_economy_command(self, from, op, cmd, argc - 1, argv + 1);
 	}
+	/* the job board and places to rent (0.78): each checks its own rights */
+	else if (g_strcmp0(cmd, "job") == 0)
+		craft_jobs_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "rent") == 0)
+		craft_rent_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "reactor") == 0)
 	{
 		/* nuclear power (0.49): anyone reads, operators change */
@@ -4323,6 +4335,8 @@ global_phase_begin(
 	craft_space_global_tick(self);
 	craft_bodies_global_tick(self);
 	craft_party_global_tick(self);
+	/* jobs, rents due and what is owed (0.78) */
+	craft_jobs_tick(self);
 	/* world modes (0.54): their signals, on this thread */
 	craft_server_mode_global_tick(self);
 	portal_tick(self);
@@ -4401,8 +4415,12 @@ global_phase_end(
 				craft_connection_send(((CraftSession *)v)->conn, ka);
 		}
 	}
-	if (autosave > 0 && now - self->last_autosave >= autosave && all_idle(self))
+	/* save_soon: everything at once, so that no two files disagree, but not
+	 * for every player who comes and goes */
+	if (((autosave > 0 && now - self->last_autosave >= autosave) ||
+	     (self->save_soon && now - self->last_autosave >= 10 * G_USEC_PER_SEC)) && all_idle(self))
 	{
+		self->save_soon = FALSE;
 		self->last_autosave = now;
 		save_world(self, FALSE);
 	}
@@ -4972,6 +4990,8 @@ craft_server_finalize(
 	craft_grid_store_free(self);
 	g_clear_object(&self->gear);
 	craft_server_mode_free(self);
+	craft_rent_free(self);
+	craft_jobs_free(self);
 	craft_economy_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);

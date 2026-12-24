@@ -1163,6 +1163,7 @@ open_world(
 	craft_processing_table_set_default(self->processing);
 	/* people and factions (0.57): read once, then read-only */
 	craft_people_init(self);
+	craft_residents_init(self);
 	/* the hideout (0.59) */
 	craft_hideout_init(self);
 	craft_combat_table_set_default(self->combat);
@@ -1294,6 +1295,8 @@ open_world(
 		return FALSE;
 	/* (0.57) compounds cleared, and when */
 	craft_people_load_settlements(self, self->world_dir);
+	craft_residents_load(self);
+	craft_territory_init(self);
 	craft_hideout_load(self, self->world_dir);
 	if (!craft_animals_load(self, error))
 		return FALSE;
@@ -1376,6 +1379,8 @@ save_world(
 	if (self->world_dir != NULL)
 	{
 		craft_people_save(self, self->world_dir);
+		craft_residents_save(self);
+		craft_territory_save(self);
 		craft_hideout_save(self, self->world_dir);
 	}
 	craft_claims_save(self);
@@ -3229,6 +3234,17 @@ run_command(
 
 		reply(self, from, "%s", line);
 	}
+	else if (g_strcmp0(cmd, "town") == 0 && from != NULL)
+	{
+		/* (0.77) the town one is in: who lives here, what is open, who holds it */
+		g_autofree gchar *line = NULL;
+
+		if (argc == 3 && g_strcmp0(argv[1], "attack") == 0)
+			line = op ? craft_territory_command(self, from, argv[2]) : g_strdup("town: only operators may start a fight");
+		else
+			line = craft_residents_describe(self, from);
+		reply(self, from, "%s", line);
+	}
 	else if (g_strcmp0(cmd, "rep") == 0)
 	{
 		/* (0.57) standings with the factions */
@@ -4950,6 +4966,8 @@ craft_server_finalize(
 	craft_bodies_free(self);
 	craft_party_free(self);
 	craft_people_free(self);
+	craft_residents_free(self);
+	craft_territory_free(self);
 	craft_hideout_free(self);
 	craft_grid_store_free(self);
 	g_clear_object(&self->gear);

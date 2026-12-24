@@ -8,7 +8,9 @@
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > People and factions
 
-People are mobs that think like people. Each belongs to a *faction*, carries a *loadout* (a gun with rounds, a melee weapon, armour, pockets) and decides what to do from what it sees and hears. A world mode decides which factions are in its world (=factions:= in =data/modes/*.yaml=). The zombie-survival (0.58) and haul-or-nothing (0.59) modes are the first to have them; survival, wilderness and scavenger have none.
+People are mobs that think like people. Each belongs to a *faction*, carries a *loadout* (a gun with rounds, a melee weapon, armour, pockets) and decides what to do from what it sees and hears. A world mode decides which factions are in its world (=factions:= in =data/modes/*.yaml=). The zombie modes, haul-or-nothing and living-world have them; survival, wilderness and scavenger have none.
+
+This page is about those who fight. Those who live in the towns, with homes and jobs, are in [[file:towns.org][Living towns]] (0.77).
 
 [[file:../images/m50-people.png]]
 
@@ -23,7 +25,7 @@ People are mobs that think like people. Each belongs to a *faction*, carries a *
 | Raiders | hostile | PMCs, villagers |
 | Villagers | friendly | scavs, PMCs, raiders, monsters |
 | Survivors | friendly | bandits, monsters |
-| Bandits | hostile | survivors |
+| Bandits | hostile | survivors, villagers (0.77) |
 
 /Hostile/ factions shoot a player on sight; /friendly/ ones leave them be (and fight what threatens them). Factions that fight each other do so on sight, wherever they meet; "monsters" means every hostile mob (zombies, spiders). People only go for players in survival (creative and spectator players are left alone).
 
@@ -58,6 +60,8 @@ The chat tells you when a faction changes its mind ("The Villagers will shoot yo
 | =villager_guard= | villagers | 26 | 36 | good | a lever rifle or a shotgun; a helmet | holds its post |
 | =survivor_guard= | survivors | 24 | 34 | fair | a lever rifle or a shotgun | holds its post |
 | =survivor= | survivors | 18 | 28 | fair | a pistol or a melee weapon | loots bodies |
+| =townsperson= | villagers | 16 | | | nothing | lives and works in a [[file:towns.org][town]] (0.77) |
+| =town_survivor= | survivors | 16 | | | nothing | the same, in a zombie world (0.77) |
 | =bandit= | bandits | 20 | 32 | fair | a shotgun, a pistol or an SMG | loots bodies |
 
 Each is a mob kind, for spawn tables and =/summon=.
@@ -123,7 +127,7 @@ spawns:
   - =factions= (label, =attitude=);
   - =hostile= (pairs, =monsters= for every hostile mob);
   - =reputation= (=start=, =range=, =hostile_below=, =friendly_above=, =kill=, =kill_ally=, =hurt=, =kill_enemy=, =trade=);
-  - =people= (each kind's =faction=, =models=, =health=, =speed=, =sight=, =accuracy=, =loadouts= by weight, =loots=, =guards=, =boss=);
+  - =people= (each kind's =faction=, =models=, =job_models= (0.77), =health=, =speed=, =sight=, =accuracy=, =loadouts= by weight, =loots=, =guards=, =boss=);
   - =settlements= (=village.guards=, =village.count=, =compound.garrison=, =compound.boss=, =compound.count=, =compound.reset_days=).
 - =data/loadouts.yaml=: each loadout's =gun=, =ammo=, =rounds= =[min, max]= (a magazine loaded, the rest in the pack), =melee=, =armour= (pieces) and =carry= (items =[min, max]=).
 
@@ -145,7 +149,7 @@ A mod adds factions, people and loadouts by shipping its own copies of these fil
 :CUSTOM_ID: internals
 :END:
 - *=src/server/craft-people.c=*: the tables (read once at start, then read-only), reputation (the session's =reputation= table, saved as =reputation:= in the player file), =CraftHuman= and the settlements.
-- *=CraftHuman=* is a =CraftMob= of kind =human=: its kind, faction and loadout are applied on its first tick. Clients draw the model its data names (=model=: =scav_a=, =scav_b=, =pmc=, =raider=, =raider_boss=, =village_guard=, =survivor=; rigged Meshy models in =data/models/=).
+- *=CraftHuman=* is a =CraftMob= of kind =human=: its kind, faction and loadout are applied on its first tick. Clients draw the model its data names (=model=: =scav_a=, =scav_b=, =pmc=, =raider=, =raider_boss=, =village_guard=, =survivor=, and the towns' =town_keeper=, =town_woman=, =town_farmer=, =town_doctor= and =town_worker=; rigged Meshy models in =data/models/=).
 - *Shooting* goes through =craft_combat_fire()= with the person as the owner, so bullets, armour and hits are the players' own.
 - *Settlements* are filled by =craft_people_region_tick()= (every five seconds, on the region's thread). The records of which settlements have people live under a lock shared by every region; =settlements.yaml= keeps the cleared compounds (world format 29).
 - *Tests:* =tests/test-people.c=, on a real server:

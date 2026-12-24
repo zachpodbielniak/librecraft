@@ -104,6 +104,24 @@ pixellab:
                   prompt: "a weathered survivor in a red plaid flannel shirt over a white t-shirt, a canvas utility vest, khaki trousers, a bandana" }
     shipped: data/models/{scav_a,scav_b,pmc,raider,raider_boss,village_guard,survivor}.glb (the rig's walking animation with skin, textures shrunk to 512 px by tools/craft-glb-texture.py)
 
+  - name: town-people-models
+    tool: text-to-3d (smart topology, 3000 faces) -> refine -> rig
+    model: meshy-t2.5, t-pose
+    date: 2026-12-23
+    cost: 100 credits (5 x: preview 5, refine 10, rig 5 with free walk/run)
+    items:
+      town_keeper: { preview: 01a2a5ab-c683-71b3-955d-1c4409090f4e, refine: 01a2a5ac-af05-7536-86c2-26f76ade754a, rig: 01a2a5ad-8bd0-757b-a2b5-efa136c3efb5,
+                     prompt: "a friendly shopkeeper man in a white shirt with rolled sleeves, a dark green apron, brown trousers and leather shoes, short brown hair and a moustache" }
+      town_woman: { preview: 01a2a5ab-ced1-7216-88a4-b6bf1bfc3b80, refine: 01a2a5ac-c2df-73d4-930e-cca2c0b04111, rig: 01a2a5ad-aaf4-7580-a59b-e980eb312364,
+                    prompt: "an everyday townswoman in a mustard yellow knitted cardigan over a white blouse, a long blue skirt and brown boots, dark hair tied in a bun" }
+      town_farmer: { preview: 01a2a5ab-e2d4-7027-8cf7-022e4db80cf8, refine: 01a2a5ac-d2d8-734f-9de9-bcf6385bf563, rig: 01a2a5ad-bc98-75f3-8e2a-cdb4008b3d1a,
+                     prompt: "a farmer in blue denim dungarees over a red checked shirt, a wide straw hat, rubber boots, grey beard" }
+      town_doctor: { preview: 01a2a5ab-eb3c-7721-8fb1-389d0cbeb351, refine: 01a2a5ac-dbc4-7505-ad5e-369d70868b33, rig: 01a2a5ad-cd55-73e5-adde-20e70bc6928d,
+                     prompt: "a woman doctor in a long white lab coat over light blue scrubs, white shoes, a stethoscope around the neck, short blonde hair" }
+      town_worker: { preview: 01a2a5ab-fa73-7659-ab7e-7c2d993a6e09, refine: 01a2a5ac-e57f-759b-a1f1-9f4043d4c21c, rig: 01a2a5ad-ddd9-7150-b777-34c6fcc45d5c,
+                     prompt: "a workman mechanic in a grey-blue boiler suit with oil stains, an orange cap, a tool belt and heavy brown work boots" }
+    shipped: data/models/town_{keeper,woman,farmer,doctor,worker}.glb (the rig's walking animation with skin, textures shrunk to 512 px by tools/craft-glb-texture.py)
+
   - name: city-tiles
     tool: create_tiles_pro (square_topdown, 32 px, top-down, segmentation outlines)
     jobs: { city_a: 640626cf-6ee7-4f9a-a4ef-ce3ec399bd99, city_b: d0e3dcfd-f8be-48e7-b64f-d9f84116757a, city_c: 99d3ba74-1ce8-4062-a30e-e6d44addc3d1 }

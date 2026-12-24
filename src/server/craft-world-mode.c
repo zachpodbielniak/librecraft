@@ -612,6 +612,8 @@ craft_mode_context_tell(
  * @ctx: a spawn or player hook's context
  * @hostile: count hostile mobs, else animals and other mobs
  *
+ * Those who hold or fight over a town's district (0.77) are not counted.
+ *
  * Returns: how many living mobs of that sort the region holds
  */
 guint
@@ -627,6 +629,10 @@ craft_mode_context_count_mobs(
 	{
 		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);
 
+		/* (0.77) who patrols or fights over a district is counted there; were
+		 * they counted here, a held town would have no monsters */
+		if (CRAFT_IS_HUMAN(e) && craft_human_get_district(CRAFT_HUMAN(e)) != 0)
+			continue;
 		if (CRAFT_IS_MOB(e) && !craft_entity_is_removed(e) && craft_mob_is_hostile(CRAFT_MOB(e)) == (hostile ? TRUE : FALSE))
 			n++;
 	}

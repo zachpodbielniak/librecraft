@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.76.0
+#+version: 0.77.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -301,6 +301,7 @@ Rules of play. Worlds keep their own values once created; these are the defaults
 - =server.gameplay.keep_inventory= (boolean, default =false=) :: Players keep their items when they die.
 - =server.gameplay.spawn_monsters= (boolean, default =true=) :: Monsters spawn in the dark (never on peaceful).
 - =server.gameplay.spawn_animals= (boolean, default =true=) :: Animals spawn on grass.
+- =server.gameplay.territory= (boolean, default =true=) :: In the world modes with towns, factions hold districts, patrol them and fight over them (0.77).
 - =server.gameplay.day_length= (integer, 60 to 86400, default =1200=) :: Seconds in one full day and night.
 - =server.gameplay.explosions_break_blocks= (boolean, default =true=) :: Explosions destroy terrain (structural collapse follows).
 - =server.gameplay.fire_spreads= (boolean, default =true=) :: Fire spreads to flammable blocks.

@@ -1,0 +1,55 @@
+#+title: Living in a town
+#+description: Walkthrough of a living town (0.77): the first morning, earning and spending coins, making friends, freeing a street from bandits, claiming a house, and what not to do
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T21:00:00-0500
+#+updated: 2026-12-23T21:00:00-0500
+#+version: 0.77.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Living in a town
+
+[[file:../../images/m70-morning.png]]
+
+Make a new world and pick *Living world* as its mode. The facts and figures are in [[file:../towns.org][Living towns]].
+
+* The first morning
+1. Follow the guide's marker to the nearest village.
+2. Type =/town=. It says how many people live there and who is at work.
+3. Hold *sneak* and press *use* on someone. They tell you their name and what they do.
+4. Look about. Shopkeepers open at eight, the farmer is out from half past six, and the streets are fullest around noon and after work.
+
+* Coins
+1. Bring the grocer wheat, eggs, apples, potatoes or leather. Press *use* on them behind the counter.
+2. Buy what you can't make yet: food at first, then seeds from the farmer and fuel from the mechanic.
+3. Come before six in the evening. After that only the restaurant is open.
+
+[[file:../../images/m70-shop.png]]
+
+* Friends
+- *Every trade helps a little.*  A few a day with the same shop, and prices drop by a fifth.
+- *Stay for the evening.*  Monsters come at night. Each one you kill near people is remembered well by everyone who was close.
+- *Hurt?*  See the doctor before seven. It costs up to 10 coins, or nothing once they like you.
+
+[[file:../../images/m70-night.png]]
+
+* Freeing a street
+In the bigger towns bandits hold some of the outer districts. You are told when you walk onto their ground.
+
+1. Bring a gun, armour and bandages. There are about four of them.
+2. Fight from a doorway, not in the open street.
+3. When the last one falls the district goes back to the villagers, prices drop, and their guards return.
+
+Every five days somebody may come for a district again. Stay and help, and the town remembers.
+
+[[file:../../images/m70-fight.png]]
+
+* A house of your own
+1. Choose one at the edge of town, near a shop.
+2. Place a [[file:../claims.org][claim]] block in it. Whoever lived there no longer comes in, and nobody fights over that district again.
+3. Your chests are safe there, and the grocer is across the street.
+
+* What not to do
+- *Don't take from a shop's shelves while someone looks.*  Nobody minds what they don't see.
+- *Don't hit anyone*, not even by accident in a fight. Their family and workmates hear of it.
+- *Never kill one.*  They don't come back, their shop stays shut, and the guards come for you.
+- *If it went wrong*, stay away some days: a fifth is forgotten each day.

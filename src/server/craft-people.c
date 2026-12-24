@@ -41,6 +41,8 @@
 #define MONSTERS       (MAX_FACTIONS)   /* the hostile table's column for every hostile mob */
 #define HUMAN_SLOTS    (24)
 #define DESPAWN_RANGE  (160.0)
+#define SHOULDERS     (0.7)     /* people nearer than this push apart */
+#define PUSH          (1.4)     /* blocks a second */
 #define LOOK_EVERY     (5)
 #define FLEE_TICKS     (80)
 
@@ -136,6 +138,7 @@ typedef struct
 	gint      faction;
 	gchar    *models[4];
 	guint     n_models;
+	GHashTable *job_models;  /* (nullable) (0.77) a resident's job → model */
 	gdouble   health;
 	gdouble   speed;
 	gdouble   sight;
@@ -198,6 +201,7 @@ kind_free(
 	g_free(k->name);
 	for (i = 0; i < k->n_models; i++)
 		g_free(k->models[i]);
+	g_clear_pointer(&k->job_models, g_hash_table_unref);
 	g_free(k);
 }
 
@@ -460,6 +464,21 @@ load_factions(
 		models = yaml_mapping_get_sequence_member(m, "models");
 		for (j = 0; models != NULL && j < yaml_sequence_get_length(models) && k->n_models < G_N_ELEMENTS(k->models); j++)
 			k->models[k->n_models++] = g_strdup(yaml_sequence_get_string_element(models, j));
+		{
+			YamlMapping *jobs = yaml_mapping_get_mapping_member(m, "job_models");
+
+			for (j = 0; jobs != NULL && j < yaml_mapping_get_size(jobs); j++)
+			{
+				const gchar *job = yaml_mapping_get_key(jobs, j);
+				const gchar *model = yaml_mapping_get_string_member(jobs, job);
+
+				if (model == NULL)
+					continue;
+				if (k->job_models == NULL)
+					k->job_models = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+				g_hash_table_insert(k->job_models, g_strdup(job), g_strdup(model));
+			}
+		}
 		k->health = double_of(m, "health", 20.0, 1.0, 1000.0);
 		k->speed = double_of(m, "speed", 3.0, 0.5, 12.0);
 		k->sight = double_of(m, "sight", 32.0, 4.0, 128.0);
@@ -843,6 +862,8 @@ struct _CraftHuman
 	guint           goal_ticks;
 	guint           last_attacker; /* who hurt it last */
 	gint64          settlement;    /* the settlement it belongs to (0: none) */
+	gint64          district;      /* (0.77) the district it holds or attacks (0: none) */
+	CraftTownLife  *life;          /* (owned) (nullable) a resident's day (0.77, craft-residents.c) */
 };
 
 G_DEFINE_FINAL_TYPE(CraftHuman, craft_human, CRAFT_TYPE_MOB)
@@ -909,6 +930,17 @@ apply_kind(
 	self->faction = k->faction;
 	self->faction_name = p->factions[k->faction].name;
 	self->model = (k->n_models > 0) ? k->models[h % k->n_models] : "scav_a";
+	if (self->life != NULL)
+	{
+		/* (0.77) one of a town looks the same each day, and like what they do */
+		const CraftTownResident *r = craft_town_life_get_resident(self->life);
+		const gchar *model = (k->job_models != NULL) ? g_hash_table_lookup(k->job_models, craft_town_job_to_string(r->job)) : NULL;
+
+		if (model != NULL)
+			self->model = model;
+		else if (k->n_models > 0)
+			self->model = k->models[(r->hash >> 7) % k->n_models];
+	}
 	self->speed = k->speed;
 	self->sight = k->sight;
 	self->accuracy = k->accuracy;
@@ -979,6 +1011,18 @@ apply_kind(
 	craft_entity_mark_data_changed(CRAFT_ENTITY(self));
 }
 
+/* is a player someone this person fights?  By their standing with the
+ * faction, and with a town's guard (0.77) by what the town remembers */
+static gboolean
+foe_player(
+	CraftHuman   *self,
+	CraftServer  *server,
+	CraftSession *s
+){
+	return hostile_to_player(server, self->faction, s) ||
+	       (self->life != NULL && self->guards && craft_town_life_standing(self->life, server, s->name) <= -40);
+}
+
 /* is entity @e something this person fights? */
 static gboolean
 foe_entity(
@@ -994,6 +1038,9 @@ foe_entity(
 	{
 		CraftHuman *o = CRAFT_HUMAN(e);
 
+		/* (0.77) they fight over a town, not with those who live in it */
+		if (o->life != NULL && !o->guards)
+			return FALSE;
 		return o->ready && o->faction >= 0 && self->faction >= 0 && p->hostile[self->faction][o->faction];
 	}
 	/* a monster */
@@ -1020,7 +1067,7 @@ look_around(
 		gdouble d = (at[0] - eye[0]) * (at[0] - eye[0]) + (at[1] - eye[1]) * (at[1] - eye[1]) + (at[2] - eye[2]) * (at[2] - eye[2]);
 
 		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d >= best ||
-		    !hostile_to_player(server, self->faction, s) || craft_hideout_safe(server, s->pos) || !can_see(ctx, eye, at))
+		    !foe_player(self, server, s) || craft_hideout_safe(server, s->pos) || !can_see(ctx, eye, at))
 			continue;
 		best = d;
 		self->target = s->id;
@@ -1066,7 +1113,7 @@ target_now(
 			CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
 
 			if (s->id == self->target && !s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL &&
-			    hostile_to_player(ctx->server, self->faction, s) && !craft_hideout_safe(ctx->server, s->pos))
+			    foe_player(self, ctx->server, s) && !craft_hideout_safe(ctx->server, s->pos))
 			{
 				memcpy(self->target_pos, s->pos, sizeof(self->target_pos));
 				return TRUE;
@@ -1306,6 +1353,50 @@ leave_settlement(
 	self->settlement = 0;
 }
 
+/* People do not stand inside each other (0.77): those a shoulder's width
+ * apart or less are pushed on their way, each from the other.  Two on the
+ * very same spot part by their numbers. */
+static void
+keep_apart(
+	CraftEntityTick *ctx,
+	CraftEntity     *entity,
+	const gdouble   *pos,
+	gdouble         *vel
+){
+	guint me = craft_entity_get_id(entity);
+	guint i;
+
+	for (i = 0; i < ctx->region->entities->len; i++)
+	{
+		CraftEntity *o = g_ptr_array_index(ctx->region->entities, i);
+		gdouble at[3];
+		gdouble dx;
+		gdouble dz;
+		gdouble d;
+
+		if (o == entity || !CRAFT_IS_HUMAN(o) || craft_entity_is_removed(o))
+			continue;
+		craft_entity_get_position(o, at);
+		dx = pos[0] - at[0];
+		dz = pos[2] - at[2];
+		if (fabs(dx) > SHOULDERS || fabs(dz) > SHOULDERS || fabs(pos[1] - at[1]) > 1.5)
+			continue;
+		d = hypot(dx, dz);
+		if (d >= SHOULDERS)
+			continue;
+		if (d < 0.01)
+		{
+			gdouble a = (gdouble)(me % 16u) * (G_PI / 8.0);
+
+			dx = cos(a);
+			dz = sin(a);
+			d = 1.0;
+		}
+		vel[0] += dx / d * PUSH;
+		vel[2] += dz / d * PUSH;
+	}
+}
+
 static void
 craft_human_tick(
 	CraftEntity     *entity,
@@ -1314,6 +1405,7 @@ craft_human_tick(
 	CraftHuman *self = CRAFT_HUMAN(entity);
 	gdouble pos[3];
 	gdouble vel[3];
+	gdouble step;
 	gdouble heard[3];
 	guint64 now = ctx->region->ticks;
 
@@ -1331,10 +1423,13 @@ craft_human_tick(
 	craft_entity_get_position(entity, pos);
 	craft_entity_get_velocity(entity, vel);
 	/* 1. nobody near: gone (its settlement fills again when someone comes) */
-	if (craft_entity_tick_get_difficulty(ctx) == CRAFT_DIFFICULTY_PEACEFUL ||
-	    !craft_entity_tick_anyone_near(ctx, pos, DESPAWN_RANGE))
+	if ((craft_entity_tick_get_difficulty(ctx) == CRAFT_DIFFICULTY_PEACEFUL && self->life == NULL) ||
+	    !craft_entity_tick_anyone_near(ctx, pos, self->life != NULL ? 96.0 : DESPAWN_RANGE))
 	{
 		leave_settlement(self, ctx->server);
+		if (self->district != 0)
+			craft_territory_lost(ctx->server, ctx->region, self->district, self->faction_name, FALSE, NULL);
+		self->district = 0;
 		craft_entity_remove(entity);
 		return;
 	}
@@ -1349,6 +1444,12 @@ craft_human_tick(
 				craft_region_sound(ctx->server, ctx->region, "person_shout", pos[0], pos[1] + 1.6, pos[2]);
 			self->mind = MIND_FIGHT;
 			self->lost_ticks = 0;
+			/* (0.77) townspeople run from what guards fight */
+			if (self->life != NULL && !self->guards)
+			{
+				self->mind = MIND_FLEE;
+				self->flee_ticks = FLEE_TICKS;
+			}
 		}
 		else if (self->mind == MIND_FIGHT && ++self->lost_ticks > 40)
 		{
@@ -1367,7 +1468,8 @@ craft_human_tick(
 		self->flee_ticks = FLEE_TICKS;
 	}
 	/* a gunshot heard: it goes to look */
-	if ((self->mind == MIND_IDLE || self->mind == MIND_LOOT) && craft_mob_take_alert(CRAFT_MOB(self), heard))
+	if ((self->mind == MIND_IDLE || self->mind == MIND_LOOT) && craft_mob_take_alert(CRAFT_MOB(self), heard) &&
+	    (self->life == NULL || self->guards))
 	{
 		memcpy(self->goal, heard, sizeof(self->goal));
 		self->goal_ticks = 240;
@@ -1408,6 +1510,24 @@ craft_human_tick(
 			break;
 		}
 		self->mind = MIND_IDLE;
+		/* (0.77) a resident goes about their day */
+		if (self->life != NULL)
+		{
+			gdouble was[3];
+
+			memcpy(was, pos, sizeof was);
+			if (craft_town_life_tick(self->life, ctx->server, ctx->region, pos, self->goal))
+			{
+				walk(self, pos, self->goal, 0.05, FALSE, vel);
+				vel[0] *= 0.6;
+				vel[2] *= 0.6;
+			}
+			else
+				vel[0] = vel[2] = 0.0;
+			if (memcmp(was, pos, sizeof was) != 0)
+				craft_entity_set_position(entity, pos[0], pos[1], pos[2]);
+			break;
+		}
 		if (self->goal_ticks == 0)
 		{
 			guint32 h = (guint32)g_random_int();
@@ -1427,10 +1547,14 @@ craft_human_tick(
 		vel[2] *= 0.5;
 		break;
 	}
+	keep_apart(ctx, entity, pos, vel);
 	/* (0.59) not into a hideout */
 	craft_entity_tick_keep_out(ctx, pos, vel);
 	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
-	craft_entity_physics(entity, ctx, 32.0, 1.0);
+	/* (0.77) about town nobody climbs a desk that is in the way: up a whole
+	 * block only where the way goes up (kerbs and slabs are still a step) */
+	step = (self->life != NULL && self->mind == MIND_IDLE && self->goal[1] < pos[1] + 0.2) ? 0.6 : 1.0;
+	craft_entity_physics(entity, ctx, 32.0, step);
 }
 
 /* who hurt it: a player (by id), or another entity */
@@ -1473,8 +1597,10 @@ craft_human_hurt(
 	/* a player who hurts one of a faction loses standing with it */
 	if (s != NULL && ctx->server->people != NULL)
 		rep_change(ctx->server, s, self->faction, ctx->server->people->rep_hurt);
+	if (s != NULL && self->life != NULL)
+		craft_town_life_deed(self->life, ctx->server, s->name, CRAFT_TOWN_DEED_ASSAULT);
 	/* it turns on whoever did it (a friendly faction once they are hostile) */
-	if (attacker != 0 && (s == NULL || hostile_to_player(ctx->server, self->faction, s)) && self->mind != MIND_FLEE)
+	if (attacker != 0 && (s == NULL || foe_player(self, ctx->server, s)) && self->mind != MIND_FLEE)
 	{
 		self->target = attacker;
 		self->target_player = s != NULL;
@@ -1482,6 +1608,11 @@ craft_human_hurt(
 		{
 			self->mind = MIND_FIGHT;
 			self->lost_ticks = 0;
+		}
+		if (self->life != NULL && !self->guards)
+		{
+			self->mind = MIND_FLEE;
+			self->flee_ticks = FLEE_TICKS;
 		}
 	}
 	CRAFT_ENTITY_CLASS(craft_human_parent_class)->hurt(entity, ctx, amount, attacker);
@@ -1561,6 +1692,14 @@ craft_human_die(
 			                   "The compound's leader is down. Its garrison will not be back for days."));
 	}
 	leave_settlement(self, server);
+	/* (0.77) its ground, and whoever lives there and saw one of their enemies fall */
+	if (self->district != 0)
+		craft_territory_lost(server, ctx->region, self->district, self->faction_name, TRUE, killer);
+	self->district = 0;
+	if (killer != NULL && self->life == NULL && p != NULL && self->faction >= 0 && p->factions[self->faction].hostile)
+		craft_residents_helped(server, ctx->region, killer, pos);
+	if (self->life != NULL)
+		craft_town_life_died(self->life, server, killer != NULL ? killer->name : NULL);
 }
 
 static void
@@ -1571,6 +1710,14 @@ craft_human_describe(
 	CraftHuman *self = CRAFT_HUMAN(entity);
 
 	g_variant_builder_add(extra, "{sv}", "model", g_variant_new_string(self->model != NULL ? self->model : "scav_a"));
+	if (self->life != NULL)
+	{
+		const CraftTownResident *r = craft_town_life_get_resident(self->life);
+		g_autofree gchar *name = g_strdup_printf("%s %s", r->first, r->last);
+
+		g_variant_builder_add(extra, "{sv}", "name", g_variant_new_string(name));
+		g_variant_builder_add(extra, "{sv}", "job", g_variant_new_string(craft_town_job_to_string(r->job)));
+	}
 	g_variant_builder_add(extra, "{sv}", "people", g_variant_new_string(self->kind != NULL ? self->kind : ""));
 	if (self->gun != CRAFT_ITEM_NONE)
 		g_variant_builder_add(extra, "{sv}", "held", g_variant_new_uint16(self->gun));
@@ -1585,6 +1732,7 @@ craft_human_finalize(
 	CraftHuman *self = CRAFT_HUMAN(object);
 
 	g_free(self->kind);
+	g_clear_pointer(&self->life, craft_town_life_free);
 	g_clear_object(&self->pack);
 	G_OBJECT_CLASS(craft_human_parent_class)->finalize(object);
 }
@@ -1615,7 +1763,8 @@ craft_human_init(
 	CraftHuman *self
 ){
 	self->faction = -1;
-	craft_entity_set_size(CRAFT_ENTITY(self), 0.6, 1.8);
+	/* half a width, so they fit through a door (0.77: it was 0.6, and they did not) */
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.3, 1.8);
 }
 
 /**
@@ -1828,6 +1977,9 @@ craft_people_region_tick(
 		                                       &ground, &pitch);
 		if (cls == NULL || half <= 0 || MAX(fabs(s->pos[0] - cx), fabs(s->pos[2] - cz)) > half + 96)
 			continue;
+		/* (0.77) a living town has guards of its own */
+		if (craft_residents_peopled(self, cls))
+			continue;
 		if (g_strcmp0(cls, "village") == 0)
 		{
 			kind = first_present(self, p->village_guards);
@@ -1993,6 +2145,113 @@ craft_people_rep_add(
 			rep_change(self, s, (gint)f, delta);
 			return;
 		}
+}
+
+/**
+ * craft_human_set_district: (skip)
+ * @self: a person, new
+ * @district: the district they hold or attack
+ * @post: (array fixed-size=3): where they are to be
+ */
+void
+craft_human_set_district(
+	CraftHuman    *self,
+	gint64         district,
+	const gdouble *post
+){
+	self->district = district;
+	memcpy(self->home, post, sizeof self->home);
+	self->has_home = TRUE;
+}
+
+/**
+ * craft_human_get_district: (skip)
+ * @self: a person
+ *
+ * Returns: the district they hold or attack, 0 for none
+ */
+gint64
+craft_human_get_district(
+	CraftHuman *self
+){
+	return self->district;
+}
+
+/**
+ * craft_people_faction_label: (skip)
+ * @self: the server
+ * @faction: (nullable): a faction's name
+ *
+ * Returns: (transfer none): what it is called
+ */
+const gchar *
+craft_people_faction_label(
+	CraftServer *self,
+	const gchar *faction
+){
+	gint f = (self->people != NULL && faction != NULL) ? faction_index(self->people, faction) : -1;
+
+	return (f >= 0 && f < (gint)self->people->n_factions) ? self->people->factions[f].label : "nobody";
+}
+
+/**
+ * craft_human_sees: (skip)
+ * @self: a person
+ * @server: the server
+ * @region: their region (its thread)
+ * @feet: (array fixed-size=3): where someone stands
+ *
+ * Returns: whether nothing solid is between them
+ */
+gboolean
+craft_human_sees(
+	CraftHuman      *self,
+	CraftServer     *server,
+	CraftTickRegion *region,
+	const gdouble   *feet
+){
+	CraftEntityTick ctx;
+	gdouble a[3];
+	gdouble b[3];
+
+	memset(&ctx, 0, sizeof ctx);
+	ctx.server = server;
+	ctx.region = region;
+	craft_entity_get_position(CRAFT_ENTITY(self), a);
+	memcpy(b, feet, sizeof b);
+	a[1] += 1.6;
+	b[1] += 1.5;
+	return can_see(&ctx, a, b);
+}
+
+/**
+ * craft_human_set_life: (skip)
+ * @self: a person just made
+ * @life: (transfer full): the resident they are
+ *
+ * Makes them one of a town's (0.77): idle, they go about their day.
+ */
+void
+craft_human_set_life(
+	CraftHuman    *self,
+	CraftTownLife *life
+){
+	g_return_if_fail(CRAFT_IS_HUMAN(self) && self->life == NULL);
+	self->life = life;
+}
+
+/**
+ * craft_human_get_life: (skip)
+ * @self: a person
+ *
+ * Returns: (transfer none) (nullable): the resident they are, %NULL for
+ *   anyone else
+ */
+CraftTownLife *
+craft_human_get_life(
+	CraftHuman *self
+){
+	return self->life;
 }
 
 /**

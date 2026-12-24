@@ -85,6 +85,8 @@ Walls of steel or reinforced concrete stop everything but brutes. Turrets (=sent
 - *Villages.* Walled with a palisade, they are the survivors'. Four guards with rifles and shotguns patrol each one and shoot the dead (and anyone the survivors have turned against). A market stall at the corner of the middle crossing has a trader.
 - *Survivors.* Lone survivors wander by day and loot the dead.
 - *Bandits.* They shoot on sight, and killing them earns standing with the survivors.
+- *Villages are lived in* (0.77): survivors with homes, work and shops, who [[file:towns.org::#memory][remember]] what you do.
+- *Towns and metros* have districts that survivors and bandits hold and fight over every four days: [[file:towns.org::#territory][Who holds the ground]].
 
 See [[file:people.org][People and factions]].
 

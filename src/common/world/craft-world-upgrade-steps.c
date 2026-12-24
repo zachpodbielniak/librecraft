@@ -1287,6 +1287,20 @@ upgrade_40_to_41(
 	return TRUE;
 }
 
+/* 41 → 42 (0.77): residents.yaml, written once a town has something to
+ * remember; in an older world none has */
+static gboolean
+upgrade_41_to_42(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1378,4 +1392,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_39_to_40, NULL, NULL);
 	craft_world_upgrader_add_step(self, 40, "trains as bases (nothing to convert)",
 	                              upgrade_40_to_41, NULL, NULL);
+	craft_world_upgrader_add_step(self, 41, "living towns: residents.yaml (nothing to convert)",
+	                              upgrade_41_to_42, NULL, NULL);
 }

@@ -457,6 +457,47 @@ craft_hideout_owner_at(
 }
 
 /**
+ * craft_hideout_in_area: (skip)
+ * @self: the server
+ * @x: the middle, block X
+ * @z: the middle, block Z
+ * @half: how far it goes each way
+ *
+ * Returns: whether any of a hideout or outpost is in the square
+ */
+gboolean
+craft_hideout_in_area(
+	CraftServer *self,
+	gint         x,
+	gint         z,
+	gint         half
+){
+	GHashTableIter iter;
+	gpointer v;
+	gboolean found = FALSE;
+
+	if (!enabled(self))
+		return FALSE;
+	g_mutex_lock(&self->hideout->lock);
+	g_hash_table_iter_init(&iter, self->hideout->by_owner);
+	while (!found && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const Hideout *h = v;
+		guint i;
+
+		found = h->has_core && MAX(ABS(x - h->core[0]), ABS(z - h->core[2])) <= half + core_radius(self->hideout, h);
+		for (i = 0; i < h->outposts->len && !found; i++)
+		{
+			const gint *o = (const gint *)(h->outposts->data + i * sizeof(gint) * 3);
+
+			found = MAX(ABS(x - o[0]), ABS(z - o[2])) <= half + self->hideout->outpost_radius;
+		}
+	}
+	g_mutex_unlock(&self->hideout->lock);
+	return found;
+}
+
+/**
  * craft_hideout_safe: (skip)
  * @self: the server
  * @pos: (array fixed-size=3): a position

@@ -227,7 +227,17 @@ craft_combat_hurt_entity(
 			CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
 
 			if (s->id == dmg->attacker)
+			{
 				craft_quests_on_kill(ctx->server, s, e);
+				/* (0.77) a monster less: whoever lives here saw it */
+				if (CRAFT_IS_MOB(e) && craft_mob_is_hostile(CRAFT_MOB(e)))
+				{
+					gdouble at[3];
+
+					craft_entity_get_position(e, at);
+					craft_residents_helped(ctx->server, ctx->region, s, at);
+				}
+			}
 		}
 	}
 }
@@ -240,7 +250,9 @@ craft_combat_hurt_entity(
  * @pos: (array fixed-size=3): where the noise was
  * @radius: blocks it carries
  *
- * Hostile mobs within @radius come to see (a gunshot).
+ * Hostile mobs within @radius come to see (a gunshot).  What players, their
+ * turrets and robots fire also calls craft_train_horde_noise(): the horde
+ * behind a train does not count a fight between others against it (0.77).
  */
 void
 craft_combat_noise(
@@ -252,7 +264,6 @@ craft_combat_noise(
 
 	if (radius <= 0.0)
 		return;
-	craft_train_horde_noise(ctx->server, pos, radius);
 	for (i = 0; i < ctx->region->entities->len; i++)
 	{
 		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);
@@ -980,6 +991,7 @@ craft_combat_shoot(
 			craft_region_spawn_item(self, region, at, &casing, side);
 		}
 		craft_combat_noise(&ctx, muzzle, suppressed ? spec->noise * 0.25 : spec->noise);
+		craft_train_horde_noise(self, muzzle, suppressed ? spec->noise * 0.25 : spec->noise);
 	}
 }
 

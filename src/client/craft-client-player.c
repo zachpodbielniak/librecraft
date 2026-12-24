@@ -535,30 +535,59 @@ ray_box(
 	return tmin;
 }
 
-/*
- * entity_size:
+/* the creatures' hit boxes: half a side and height */
+static const struct { const gchar *kind; gdouble half; gdouble height; } creature_sizes[] = {
+	{ "zombie",          0.3,  1.95 },
+	{ "zombie_runner",   0.3,  1.85 },
+	{ "zombie_brute",    0.55, 2.4 },
+	{ "zombie_screamer", 0.3,  1.9 },
+	{ "zombie_crawler",  0.45, 0.7 },
+	{ "ash_wraith",      0.3,  2.1 },
+	{ "magma_brute",     0.5,  2.2 },
+	{ "spider",          0.7,  0.9 },
+	{ "cow",             0.45, 1.4 },
+	{ "tnt",             0.49, 0.98 },
+	{ "trader_fuel",     0.35, 1.8 },
+	{ "trader_merchant", 0.35, 1.8 },
+	{ "trader_deep",     0.35, 1.8 },
+	/* (0.77) these were missing: the crosshair went through them, so they
+	 * could be neither used nor hit by hand */
+	{ "human",           0.35, 1.8 },
+	{ "robot",           0.45, 0.95 },
+	{ "pig",             0.45, 0.9 },
+	{ "chicken",         0.25, 0.7 },
+	{ "sheep",           0.45, 1.3 },
+	{ "scrap_golem",     0.6,  2.4 },
+	{ "cinder_crawler",  0.7,  0.8 },
+	{ "cinder_colossus", 1.4,  5.0 }
+};
+
+/**
+ * craft_client_creature_size: (skip)
+ * @kind: an entity's kind
+ * @hw: (out): half a side of its hit box, 0 for what is not a creature
+ * @h: (out): its height, 0 for what is not a creature
  *
- * The hit box clients use for a kind (the server checks reach only).
+ * The hit box the crosshair finds a creature by (the server checks reach
+ * only).  A kind without one can be neither used nor hit by hand.
  */
-static void
-entity_size(
+void
+craft_client_creature_size(
 	const gchar *kind,
 	gdouble     *hw,
 	gdouble     *h
 ){
-	if (g_strcmp0(kind, "zombie") == 0) { *hw = 0.3; *h = 1.95; }
-	/* the zombies of zombie-survival (0.58) */
-	else if (g_strcmp0(kind, "zombie_runner") == 0) { *hw = 0.3; *h = 1.85; }
-	else if (g_strcmp0(kind, "zombie_brute") == 0) { *hw = 0.55; *h = 2.4; }
-	else if (g_strcmp0(kind, "zombie_screamer") == 0) { *hw = 0.3; *h = 1.9; }
-	else if (g_strcmp0(kind, "zombie_crawler") == 0) { *hw = 0.45; *h = 0.7; }
-	else if (g_strcmp0(kind, "ash_wraith") == 0) { *hw = 0.3; *h = 2.1; }
-	else if (g_strcmp0(kind, "magma_brute") == 0) { *hw = 0.5; *h = 2.2; }
-	else if (g_strcmp0(kind, "spider") == 0) { *hw = 0.7; *h = 0.9; }
-	else if (g_strcmp0(kind, "cow") == 0) { *hw = 0.45; *h = 1.4; }
-	else if (g_strcmp0(kind, "tnt") == 0) { *hw = 0.49; *h = 0.98; }
-	else if (g_str_has_prefix(kind, "trader_")) { *hw = 0.35; *h = 1.8; }
-	else { *hw = 0.0; *h = 0.0; }
+	guint i;
+
+	*hw = 0.0;
+	*h = 0.0;
+	for (i = 0; i < G_N_ELEMENTS(creature_sizes); i++)
+		if (g_strcmp0(kind, creature_sizes[i].kind) == 0)
+		{
+			*hw = creature_sizes[i].half;
+			*h = creature_sizes[i].height;
+			return;
+		}
 }
 
 /*
@@ -592,7 +621,7 @@ aimed_entity(
 		/* a camper (0.60) is aimed at block by block, through its interior */
 		if (craft_client_rv_is_camper(self, e->id))
 			continue;
-		entity_size(e->kind, &hw, &h);
+		craft_client_creature_size(e->kind, &hw, &h);
 		if (craft_client_vehicle_spec(self, e) != NULL)
 		{
 			hw = craft_client_vehicle_spec(self, e)->half_width + 0.3;
@@ -850,6 +879,8 @@ interact(
 		self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
 		                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
 	/* 0.60: a camper's block nearer than the world's is what is aimed at */
+	/* (0.77) whose name is shown */
+	self->looking_at = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 5.0) : 0;
 	self->rv_has_target = self->vehicle == 0 &&
 	                      craft_client_rv_aim(self, eye, dir, self->has_target ? self->target.distance : CRAFT_REACH,
 	                                          &self->rv_target, &self->rv_target_id);
@@ -959,6 +990,13 @@ interact(
 		                   g_strcmp0(ae->kind, "chicken") == 0 || g_strcmp0(ae->kind, "sheep") == 0))
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", aimed, FALSE));
+			return;
+		}
+		/* who lives in a town (0.77): their wares or service, or sneaking a word */
+		if (ae != NULL && g_strcmp0(ae->kind, "human") == 0)
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", aimed,
+			                                                craft_client_key_down(self, CRAFT_KEY_SNEAK)));
 			return;
 		}
 		/* a trader (0.37): its stall's trade window */

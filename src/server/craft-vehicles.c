@@ -1431,6 +1431,8 @@ craft_session_container(
 	v = vehicle_in(region, s->container_vehicle);
 	if (v == NULL && craft_robots_container(region, s->container_vehicle) != NULL)
 		return craft_robots_container(region, s->container_vehicle); /* a robot's panel (0.40) */
+	if (v == NULL && craft_residents_container(region, s) != NULL)
+		return craft_residents_container(region, s); /* a shopkeeper's wares (0.77) */
 	if (v == NULL)
 		return craft_bodies_container(region, s->container_vehicle); /* a body's box (0.55) */
 	return craft_vehicle_get_cargo(v);

@@ -261,6 +261,7 @@ struct _CraftTradeStall
 	GVariant   *slots;     /* the window's slots, as last worked out */
 	GPtrArray  *rows;      /* (element-type utf8) "row:N=text" lines for the window */
 	gchar      *label;
+	gdouble     markup;    /* what it asks over its price, and pays under it (0.77: a resident's opinion) */
 };
 
 G_DEFINE_FINAL_TYPE(CraftTradeStall, craft_trade_stall, CRAFT_TYPE_BLOCK_ENTITY)
@@ -393,6 +394,7 @@ static void
 craft_trade_stall_init(
 	CraftTradeStall *self
 ){
+	self->markup = 1.0;
 	self->kind = G_MAXUINT;
 	self->glut = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	self->stock = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
@@ -478,7 +480,59 @@ buy_price(
 ){
 	gdouble glut = *glut_of(self, o->name);
 
-	return MAX(1u, (guint)floor((gdouble)o->price / (1.0 + glut / GLUT_STEP) + 0.5));
+	/* a friend is asked less, not paid more: else one could buy and sell back at a gain */
+	return MAX(1u, (guint)floor((gdouble)o->price / (1.0 + glut / GLUT_STEP) / MAX(self->markup, 1.0) + 0.5));
+}
+
+/* ask_price: what the trader asks now for one lot of @o */
+static guint
+ask_price(
+	CraftTradeStall *self,
+	const Offer     *o
+){
+	return MAX(1u, (guint)ceil((gdouble)o->price * self->markup - 1e-6));
+}
+
+/**
+ * craft_trade_stall_new_named: (skip)
+ * @self: the server
+ * @table: a trader's name in data/trade.yaml
+ *
+ * A stall that is no block: what a town's shopkeeper sells (0.77).
+ *
+ * Returns: (transfer full) (nullable): it, %NULL for no such trader
+ */
+CraftBlockEntity *
+craft_trade_stall_new_named(
+	CraftServer *self,
+	const gchar *table
+){
+	guint i;
+
+	for (i = 0; self->trade != NULL && i < self->trade->n_traders; i++)
+		if (g_strcmp0(self->trade->traders[i].name, table) == 0)
+		{
+			CraftBlockEntity *be = craft_trade_stall_new();
+			CraftTradeStall *stall = CRAFT_TRADE_STALL(be);
+
+			stall->kind = i;
+			stall->time = stall->glut_time = craft_server_get_level_time(self);
+			return be;
+		}
+	return NULL;
+}
+
+/**
+ * craft_trade_stall_set_markup: (skip)
+ * @self: a stall
+ * @markup: 1.0 for its prices as they are
+ */
+void
+craft_trade_stall_set_markup(
+	CraftTradeStall *self,
+	gdouble          markup
+){
+	self->markup = markup;
 }
 
 /*
@@ -589,7 +643,7 @@ refresh(
 		{
 			guint left = stock_of(stall, o);
 
-			g_variant_builder_add(&b, "(qqqu)", self->trade->coin, (guint16)o->price, 0, (guint32)0);
+			g_variant_builder_add(&b, "(qqqu)", self->trade->coin, (guint16)ask_price(stall, o), 0, (guint32)0);
 			g_variant_builder_add(&b, "(qqqu)", o->item, left > 0 ? (guint16)o->count : 0, 0, (guint32)0);
 			if (left > 0)
 				g_ptr_array_add(stall->rows, g_strdup_printf("row:%u=%u left", i, left));
@@ -693,9 +747,9 @@ trade_once(
 		if (o == NULL)
 			return FALSE;
 		left = stock_of(stall, o);
-		if (left == 0 || craft_inventory_count(s->inventory, self->trade->coin) < o->price)
+		if (left == 0 || craft_inventory_count(s->inventory, self->trade->coin) < ask_price(stall, o))
 			return FALSE;
-		take_from(s, self->trade->coin, o->price);
+		take_from(s, self->trade->coin, ask_price(stall, o));
 		give_to(self, region, s, o->item, o->count);
 		g_hash_table_insert(stall->stock, g_strdup(o->name), GUINT_TO_POINTER(left - 1));
 	}
@@ -711,6 +765,27 @@ trade_once(
 		give_to(self, region, s, self->trade->coin, price);
 		*glut_of(stall, o->name) += 1.0;
 	}
+	return TRUE;
+}
+
+/**
+ * craft_trade_take_coins: (skip)
+ * @self: the server
+ * @s: a player
+ * @count: how many coins
+ *
+ * Returns: whether they had them (and so have them no more)
+ */
+gboolean
+craft_trade_take_coins(
+	CraftServer  *self,
+	CraftSession *s,
+	guint         count
+){
+	if (self->trade == NULL || self->trade->coin == CRAFT_ITEM_NONE ||
+	    craft_inventory_count(s->inventory, self->trade->coin) < count)
+		return FALSE;
+	take_from(s, self->trade->coin, count);
 	return TRUE;
 }
 
@@ -756,7 +831,10 @@ craft_trade_click(
 		                                                                     : "You do not have enough of that."));
 	}
 	else
+	{
 		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(stall));
+		craft_residents_traded(self, region, s);
+	}
 	refresh(self, region, stall);
 	s->container_dirty = TRUE;
 }

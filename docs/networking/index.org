@@ -66,7 +66,7 @@ Bodies are parsed as untrusted data: an unknown type, unknown flags, a corrupt c
 | GAME_MODE, TIME | server → client | the player's mode, world time |
 | INVENTORY | server → client | 36 slots, the crafting grid, the output, the cursor, the grid size (2 or 3), the selected slot, and (0.41) the five armour slots; each stack is =(qqqu)= item, count, damage, data |
 | HEALTH | server → client | health, food, dead, breath left 0..1 (protocol 8) |
-| ENTITY_ADD / ENTITY_MOVE / ENTITY_REMOVE | server → client | entity id, kind (=item=, =zombie=, =spider=, =cow=, =tnt=), position, yaw, extra =a{sv}= (the item id of an item entity) |
+| ENTITY_ADD / ENTITY_MOVE / ENTITY_REMOVE | server → client | entity id, kind (=item=, =zombie=, =spider=, =cow=, =tnt=), position, yaw, extra =a{sv}= (the item id of an item entity; for a =human=, =model=, =people= (its kind) and =held=, and for who lives in a town (0.77) =name= and =job=) |
 | EXPLOSION | server → client | centre and power (the client shakes the view) |
 | SELECT_SLOT | client → server | the hotbar slot |
 | INV_CLICK | client → server | slot (0-35 inventory, 36-44 grid, 45 output) and button (left, right, shift) |
@@ -89,7 +89,7 @@ Bodies are parsed as untrusted data: an unknown type, unknown flags, a corrupt c
 | HORDE | server → client | what follows the [[file:../gameplay/zombie-train.org][train]] the player lives on (0.76, protocol 33), once a second: pursuit, how close (0-100), whether it is there, seconds left at this rate (0: not closer) |
 | OXYGEN | server → client | on the Moon, once a second: the suit's oxygen left in seconds, whether one can breathe, whether a suit is worn, how full of air the room is in percent and whether it leaks (the last two since protocol 31; [[file:../gameplay/moon.org][the Moon]]) |
 | LIGHTNING | server → client | lightning struck the top of a block, and whether a lightning rod took it: the flash, the bolt, the thunder (protocol 10) |
-| INTERACT | client → server | use an entity: a vehicle (get in, fuel, repair; sneaking: its cargo box) (protocol 11) |
+| INTERACT | client → server | use an entity: a vehicle (get in, fuel, repair; sneaking: its cargo box) (protocol 11), a robot, a farm animal, a trader, or somebody of a town (0.77: their shop window; sneaking: a word with them) |
 | VEHICLE_MOVE | client → server | the driver's vehicle got to a position and heading; the largest impact since the last; checked against the vehicle's limits ([[file:../architecture/vehicles.org][vehicles]]) |
 | DISMOUNT | client → server | get out |
 | MOUNT | server → client | the vehicle ridden (0: none), whether driving, where the server keeps it (on getting in and out, and when a move is refused) |

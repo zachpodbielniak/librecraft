@@ -1,0 +1,32 @@
+# Living world (0.77; docs/gameplay/towns.org).
+#
+# Ordinary survival in a world of cities where people live: they have
+# homes, work and a day of their own, keep shops, walk the streets and
+# remember what you do to them.  Monsters come at night, as ever.
+extends: survival
+label: Living world
+description: Survival in a world of towns where people live, work and remember what you do. Settle down, trade, or make enemies.
+guide: living-world
+intro: "Living world: people live in these towns. Shops open by day; be good to them and they will be good to you."
+
+world:
+  generator: city2
+
+factions: [villagers, bandits]
+bases: claims
+
+towns:
+  classes: [village, town, metro]
+  resident: townsperson
+  guard: villager_guard
+  active: 40
+
+# parts of the towns bandits hold; they and the villagers fight over them
+# every few days, and you can free one yourself
+territory:
+  classes: [town, metro]
+  home: villagers
+  holders: { villagers: villager_guard, bandits: bandit }
+  days: 5                   # between fights over a district
+  share: 0.2                # of the outer districts, held by bandits at first
+  squad: 4

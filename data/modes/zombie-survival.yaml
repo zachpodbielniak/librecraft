@@ -34,6 +34,20 @@ needs:
 factions: [survivors, bandits]
 bases: claims
 
+# villages where survivors live and work (0.77, docs/gameplay/towns.org);
+# the towns have fallen, and survivors and bandits fight over what is left
+towns:
+  classes: [village]
+  resident: town_survivor
+  guard: survivor_guard
+  active: 24
+
+territory:
+  classes: [town, metro]
+  holders: { survivors: survivor_guard, bandits: bandit }
+  days: 4
+  squad: 3
+
 zombies:
   break_blocks: true        # they hack through what is in their way (data/materials.yaml hardness)
   infection: 0.15           # a bite's chance of infecting (antibiotics cure it)

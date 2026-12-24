@@ -158,6 +158,18 @@ typedef struct
  * @train_hints: (0.76) whether who is stuck at a hidden stop is helped after ten minutes
  * @start_train: (0.76) (array zero-terminated=1): the rolling stock a party starts with
  * @start_fuel: (0.76) how full its engine's tank is, 0 to 1
+ * @town_classes: (0.77) (array zero-terminated=1): the settlements people live in
+ *   (village, town, metro); empty for none
+ * @town_resident: (0.77) (nullable): the kind of person who lives there (data/factions.yaml)
+ * @town_guard: (0.77) (nullable): the kind who guards it
+ * @town_active: (0.77) how many residents are about near the players of a region, at most
+ * @territory_classes: (0.77) (nullable) (array zero-terminated=1): the settlements factions hold parts of
+ * @territory_home: (0.77) (nullable): the faction such a town belongs to, if any
+ * @territory_holders: (0.77) (nullable) (array zero-terminated=1): the factions that hold ground
+ * @territory_kinds: (0.77) (nullable) (array zero-terminated=1): the kind of person each sends
+ * @territory_days: (0.77) days between fights over a district
+ * @territory_share: (0.77) of a town's outer districts, how many others hold at first, 0 to 1
+ * @territory_squad: (0.77) how many people hold a district
  *
  * A world mode's settings, after `extends:` is resolved: the parent's
  * settings with the mode's own over them.  Immutable once made: shared
@@ -204,6 +216,17 @@ typedef struct
 	gboolean               train_hints;
 	gchar                **start_train;
 	gdouble                start_fuel;
+	gchar                **town_classes;
+	gchar                 *town_resident;
+	gchar                 *town_guard;
+	gdouble                town_active;
+	gchar                **territory_classes;
+	gchar                 *territory_home;
+	gchar                **territory_holders;
+	gchar                **territory_kinds;
+	gdouble                territory_days;
+	gdouble                territory_share;
+	gdouble                territory_squad;
 } CraftWorldModeSettings;
 
 GType

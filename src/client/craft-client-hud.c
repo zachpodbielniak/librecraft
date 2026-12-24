@@ -1407,6 +1407,34 @@ draw_debug(
 	g_string_free(s, TRUE);
 }
 
+/* who of a town the player looks at (0.77): their name, and what they do */
+static void
+draw_resident_tag(
+	CraftClient *self,
+	gint         scale
+){
+	CraftClientEntity *e = (self->looking_at != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(self->looking_at)) : NULL;
+	const gchar *name = NULL;
+	const gchar *job = NULL;
+	gint cx = self->width / 2;
+	gint y = self->height / 2 + 12 * scale;
+	gint w;
+
+	if (e == NULL || e->extra == NULL || g_strcmp0(e->kind, "human") != 0 || !g_variant_lookup(e->extra, "name", "&s", &name))
+		return;
+	if (!g_variant_lookup(e->extra, "job", "&s", &job) || g_strcmp0(job, "none") == 0)
+		job = NULL;
+	w = MeasureText(name, 10 * scale);
+	DrawRectangle(cx - w / 2 - 3 * scale, y - 2 * scale, w + 6 * scale, 13 * scale, (Color){ 0, 0, 0, 130 });
+	DrawText(name, cx - w / 2, y, 10 * scale, RAYWHITE);
+	if (job != NULL)
+	{
+		w = MeasureText(job, 10 * scale);
+		DrawRectangle(cx - w / 2 - 3 * scale, y + 11 * scale, w + 6 * scale, 12 * scale, (Color){ 0, 0, 0, 130 });
+		DrawText(job, cx - w / 2, y + 12 * scale, 10 * scale, (Color){ 255, 214, 130, 255 });
+	}
+}
+
 static void
 draw_name_tags(
 	CraftClient *self,
@@ -1459,6 +1487,7 @@ craft_client_draw_hud(
 
 	draw_fluid_view(self);
 	draw_name_tags(self, scale);
+	draw_resident_tag(self, scale);
 	/* crosshair */
 	DrawRectangle(cx - 7 * scale, cy - scale / 2, 14 * scale, MAX(1, scale), (Color){ 255, 255, 255, 220 });
 	DrawRectangle(cx - scale / 2, cy - 7 * scale, MAX(1, scale), 14 * scale, (Color){ 255, 255, 255, 220 });

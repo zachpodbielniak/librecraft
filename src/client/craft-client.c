@@ -2382,7 +2382,8 @@ run_pad_script(
 
 	if (self->pad_mock == NULL || self->pad_script_done)
 		return;
-	if (self->state == CRAFT_CLIENT_PLAYING ? self->frames_playing < PAD_SETTLE : self->state != CRAFT_CLIENT_MENU || self->frames_in_menu < 5)
+	/* (0.77) after the last --exec line, so what it brings about can be used */
+	if (self->state == CRAFT_CLIENT_PLAYING ? self->frames_playing < PAD_SETTLE || self->pending_commands->len > 0 : self->state != CRAFT_CLIENT_MENU || self->frames_in_menu < 5)
 		return;
 	/* everything up, then what this frame holds down */
 	for (i = 0; i < G_N_ELEMENTS(buttons); i++)

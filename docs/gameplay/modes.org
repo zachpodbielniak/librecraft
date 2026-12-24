@@ -33,9 +33,10 @@ It is not the per-player *game mode* (survival, creative, spectator, =/gamemode=
 | =scavenger= | wilderness | Wilderness with [[file:inventory-grid.org][the grid inventory]]: die and your body keeps your gear; only your secure container and melee weapon come back (0.55). |
 | =zombie-survival= | survival | [[file:zombie-survival.org][Zombie survival]]: a city overrun by the dead; the grid inventory, bodies, water and warmth, survivors and bandits; zombies break in, infect and come in hordes (0.58). |
 | =zombie-train= | zombie-survival | [[file:zombie-train.org][Zombie train]]: a train for a home on the endless line, a horde that follows it, cars and engines to find (0.76). |
+| =living-world= | survival | [[file:towns.org][Living world]]: ordinary survival among towns where people live, work and remember you; bandits hold some districts (0.77). |
 | =haul-or-nothing= | survival | [[file:haul-or-nothing.org][Haul or nothing]]: a city of scavs, PMCs and raiders; the grid inventory, bodies, water; a hideout nobody attacks, with stations, outposts and vehicle travel (0.59). |
 
-Coming in a later release: =haul-or-nothing= (0.59). Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
+Mods add their own; the examples in =mods/= add =hard-winter= and =tree-friendly= (see [[file:../modding/modes.org][Making world modes]]).
 
 * Choosing a mode
 :PROPERTIES:
@@ -78,6 +79,8 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =spawns= | a list | the mode's own spawn table (below) |
 | =zombies= | =break_blocks=, =infection=, =hordes=, =horde_size= | what zombies do (0.58): [[file:zombie-survival.org::#file][the zombies section]] |
 | =factions= | a list of names | the factions in the world: [[file:people.org][People and factions]] (their settlements fill, =/rep= lists them) |
+| =towns= | =classes=, =resident=, =guard=, =active= | who lives in the settlements: [[file:towns.org::#settings][Living towns]] (0.77) |
+| =territory= | =classes=, =home=, =holders=, =days=, =share=, =squad= | who holds the districts and how often they are fought over (0.77) |
 | =bases= | =none=, =claims=, =hideout=, =train= | how ground is held: no claims, [[file:claims.org][land claims]], a hideout (0.59), a [[file:zombie-train.org][train]] (0.76) |
 | =train= | =pursuit=, =craft_stock=, =hints=, =start=, =start_fuel= | with =bases: train=: [[file:zombie-train.org#file][what it starts with and what follows it]] (0.76) |
 | =loot= | =table: other_table= | loot tables swapped in this mode |

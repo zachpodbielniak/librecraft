@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-#include "librecraft.h"
+#include "craft-server-private.h"
 
 #include <math.h>
 
@@ -479,6 +479,10 @@ craft_mob_is_hostile(
 	CraftMob *self
 ){
 	g_return_val_if_fail(CRAFT_IS_MOB(self), FALSE);
+	/* a town's residents (0.77) are people, but no threat: they neither fill
+	 * the monsters' cap nor draw a turret's fire */
+	if (CRAFT_IS_HUMAN(self) && craft_human_get_life(CRAFT_HUMAN(self)) != NULL)
+		return FALSE;
 	return CRAFT_MOB_GET_CLASS(self)->hostile;
 }
 

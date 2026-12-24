@@ -19,7 +19,8 @@
 #              faction hostile to it) near its people earns `kill_enemy`;
 #              each trade at its traders earns `trade`
 # people       the kinds the spawn tables and settlements name: their
-#              faction, models (one is picked), health, speed (blocks a
+#              faction, models (one is picked; `job_models` for a
+#              town's residents by what they do), health, speed (blocks a
 #              second), sight (blocks), accuracy (0..1: how tight they
 #              shoot), loadouts (by weight, data/loadouts.yaml), whether
 #              they loot bodies they find (`loots`), whether they hold a
@@ -43,6 +44,7 @@ hostile:
   - [pmc, villagers]
   - [raiders, villagers]
   - [bandits, survivors]
+  - [bandits, villagers]
   - [survivors, monsters]
   - [villagers, monsters]
 
@@ -122,6 +124,25 @@ people:
     accuracy: 0.5
     loadouts: { scav_pistol: 2, scav_melee: 3 }
     loots: true
+  # who lives in a town (0.77): unarmed, they run from a fight
+  townsperson:
+    faction: villagers
+    models: [town_woman, town_worker, survivor]
+    job_models: { shopkeeper: town_keeper, bartender: town_keeper, farmer: town_farmer, doctor: town_doctor,
+                  mechanic: town_worker, builder: town_worker, driver: town_worker, clerk: town_woman }
+    health: 16
+    speed: 3.0
+    sight: 20
+    accuracy: 0.3
+  town_survivor:
+    faction: survivors
+    models: [town_woman, town_worker, survivor]
+    job_models: { shopkeeper: town_keeper, bartender: town_keeper, farmer: town_farmer, doctor: town_doctor,
+                  mechanic: town_worker, builder: town_worker, driver: town_worker, clerk: town_woman }
+    health: 16
+    speed: 3.0
+    sight: 20
+    accuracy: 0.3
   bandit:
     faction: bandits
     models: [scav_b, raider]

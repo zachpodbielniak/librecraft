@@ -17,6 +17,7 @@
 #include "librecraft.h"
 #include "craft-test-bot.h"
 
+#include <math.h>
 #include <string.h>
 
 typedef struct
@@ -392,6 +393,47 @@ test_compound(
 	g_assert_cmpuint(bot_count_kind(b, "human"), ==, 0);
 }
 
+/* people put on one spot do not stay inside each other (0.77) */
+static void
+test_apart(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint i;
+	gdouble nearest = 100.0;
+	GHashTableIter one;
+	gpointer k;
+	gpointer v;
+
+	(void)data;
+	command(w, "/gamemode creative");
+	for (i = 0; i < 4; i++)
+		commandf(w, "/summon villager_guard %.1f %.1f %.1f", b->spawn[0] + 3.0, b->spawn[1], b->spawn[2]);
+	BOT_WAIT(b, bot_count_kind(b, "human") == 4);
+	bot_pump(b, 4000);
+	g_hash_table_iter_init(&one, b->entities);
+	while (g_hash_table_iter_next(&one, &k, &v))
+	{
+		const gdouble *at = g_hash_table_lookup(b->entity_pos, k);
+		GHashTableIter two;
+		gpointer k2;
+		gpointer v2;
+
+		if (at == NULL || g_strcmp0(v, "human") != 0)
+			continue;
+		g_hash_table_iter_init(&two, b->entities);
+		while (g_hash_table_iter_next(&two, &k2, &v2))
+		{
+			const gdouble *to = g_hash_table_lookup(b->entity_pos, k2);
+
+			if (k2 != k && to != NULL && g_strcmp0(v2, "human") == 0)
+				nearest = MIN(nearest, hypot(at[0] - to[0], at[2] - to[2]));
+		}
+	}
+	g_assert_cmpfloat(nearest, >, 0.35);
+}
+
 int
 main(
 	int    argc,
@@ -403,6 +445,7 @@ main(
 	g_test_add("/people/guard", World, NULL, flat_setup, test_guard, teardown);
 	g_test_add("/people/reputation", World, NULL, flat_setup, test_reputation, teardown);
 	g_test_add("/people/sight", World, NULL, flat_setup, test_sight, teardown);
+	g_test_add("/people/apart", World, NULL, flat_setup, test_apart, teardown);
 	g_test_add("/people/village", World, NULL, city_setup, test_village, teardown);
 	g_test_add("/people/compound", World, NULL, city_setup, test_compound, teardown);
 	return g_test_run();

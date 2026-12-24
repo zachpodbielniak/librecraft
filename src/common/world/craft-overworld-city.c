@@ -456,6 +456,14 @@ craft_overworld_city_reset(
 	g_mutex_unlock(&city->lock);
 }
 
+/* a layout's name in a recipe */
+const gchar *
+city_layout_name(
+	guint layout
+){
+	return (layout < LAYOUT_N) ? layout_names[layout] : "none";
+}
+
 const gchar *
 city_zone_name(
 	guint zone
@@ -2081,6 +2089,94 @@ draw_field(
 }
 
 /*
+ * city_lot_frame:
+ * @city: the recipe
+ * @lot: a lot
+ * @b: the blueprint standing on it
+ * @f: (out): the building's frame (no chunk set)
+ * @out_side: (out): how far along the frontage it begins
+ * @out_setback: (out): how far back from the street
+ *
+ * A building's size, floors and place on its lot.
+ */
+void
+city_lot_frame(
+	OwCity        *city,
+	const CityLot *lot,
+	gint           b,
+	Frame         *f,
+	gint          *out_side,
+	gint          *out_setback
+){
+	const CityBlueprint *bp = &city->bp[b];
+	gint lw = (lot->dirx != 0) ? lot->z1 - lot->z0 + 1 : lot->x1 - lot->x0 + 1;
+	gint ld = (lot->dirx != 0) ? lot->x1 - lot->x0 + 1 : lot->z1 - lot->z0 + 1;
+	guint32 h = lot->hash;
+	gint setback;
+	gint side = 0;
+
+	memset(f, 0, sizeof *f);
+	f->city = city;
+	f->bp = bp;
+	f->hash = h;
+	f->w = bp->min_w + (gint)((h >> 4) % (guint)(MAX(1, MIN(bp->max_w, lw - 2) - bp->min_w + 1)));
+	f->d = bp->min_d + (gint)((h >> 9) % (guint)(MAX(1, MIN(bp->max_d, ld - 2) - bp->min_d + 1)));
+	f->floors = bp->min_floors + (gint)((h >> 14) % (guint)(bp->max_floors - bp->min_floors + 1));
+	f->fh = bp->floor_h;
+	f->wall = bp->walls[(h >> 19) % bp->n_walls];
+	f->dirz = lot->dirz;
+	f->gy = lot->ground;
+	setback = (lot->zone == ZONE_SUBURB || lot->zone == ZONE_VILLAGE || lot->zone == ZONE_FARM)
+	          ? CLAMP((ld - f->d) / 2, 1, 5) : 1;
+	if (lot->zone == ZONE_FARM)
+		setback = 2;
+	f->x0 = lot->x0 + (lw - f->w) / 2;
+	f->z0 = (lot->dirz > 0) ? lot->z0 + setback : lot->z1 - setback;
+	if (city->organic)
+	{
+		/* city2: anywhere along its frontage, further back or nearer the street
+		 * than next door, and town houses wall to wall */
+		side = (lot->zone == ZONE_DOWNTOWN) ? 0 : (gint)((h >> 23) % (guint)MAX(1, lw - f->w - 1)) + 1;
+
+		if (lot->zone == ZONE_DOWNTOWN || lot->zone == ZONE_COMMERCIAL || lot->zone == ZONE_INDUSTRIAL)
+		{
+			/* shops and works use the lot they pay for: the upper third of what fits */
+			gint mw = MIN(bp->max_w, lw - 2);
+			gint md = MIN(bp->max_d, ld - 2);
+
+			f->w = mw - (gint)((h >> 4) % (guint)((mw - bp->min_w) / 3 + 1));
+			f->d = md - (gint)((h >> 9) % (guint)((md - bp->min_d) / 3 + 1));
+			side = (gint)((h >> 23) % (guint)MAX(1, lw - f->w - 1)) + 1;
+		}
+		if (lot->zone == ZONE_DOWNTOWN)
+		{
+			f->w = MIN(lw, bp->max_w);
+			side = (lw - f->w) / 2;
+			setback = 0;
+		}
+		else if (setback > 1 || lot->zone == ZONE_SUBURB || lot->zone == ZONE_VILLAGE)
+			setback = CLAMP(1 + (gint)((h >> 27) % 6u), 1, MAX(1, ld - f->d - 1));
+		if (lot->zone == ZONE_FARM)
+		{
+			side = (lw - f->w) / 2;
+			setback = 2;
+		}
+		f->dirx = lot->dirx;
+		f->x0 = (lot->dirx == 0) ? lot->x0 + side : (lot->dirx > 0) ? lot->x0 + setback : lot->x1 - setback;
+		f->z0 = (lot->dirx != 0) ? lot->z0 + side : (lot->dirz > 0) ? lot->z0 + setback : lot->z1 - setback;
+		if (bp->layout == LAYOUT_GAS_STATION || bp->layout == LAYOUT_BARN || bp->layout == LAYOUT_CHURCH)
+			f->shaped = TRUE;
+		else
+		{
+			town_frame_shape(f);
+			town_cellar_plan(f);
+		}
+	}
+	*out_side = side;
+	*out_setback = setback;
+}
+
+/*
  * draw_lot:
  *
  * A lot's ground and its building: the blueprint by weight, its size and
@@ -2098,8 +2194,8 @@ city_draw_lot(
 	const CityBlueprint *bp;
 	Frame f;
 	gint setback;
+	gint side;
 	gint top;
-	guint32 h = lot->hash;
 
 	if (lot->x1 + 4 < c->x0 || lot->x0 - 4 >= c->x0 + CRAFT_CHUNK_SIZE ||
 	    lot->z1 + 4 < c->z0 || lot->z0 - 4 >= c->z0 + CRAFT_CHUNK_SIZE)
@@ -2126,65 +2222,10 @@ city_draw_lot(
 	bp = &city->bp[b];
 
 	/* 2. the building's size, floors and place */
-	memset(&f, 0, sizeof f);
+	city_lot_frame(city, lot, b, &f, &side, &setback);
 	f.c = c;
-	f.city = city;
-	f.bp = bp;
-	f.hash = h;
-	f.w = bp->min_w + (gint)((h >> 4) % (guint)(MAX(1, MIN(bp->max_w, lw - 2) - bp->min_w + 1)));
-	f.d = bp->min_d + (gint)((h >> 9) % (guint)(MAX(1, MIN(bp->max_d, ld - 2) - bp->min_d + 1)));
-	f.floors = bp->min_floors + (gint)((h >> 14) % (guint)(bp->max_floors - bp->min_floors + 1));
-	f.fh = bp->floor_h;
-	f.wall = bp->walls[(h >> 19) % bp->n_walls];
-	f.dirz = lot->dirz;
-	f.gy = lot->ground;
-	setback = (lot->zone == ZONE_SUBURB || lot->zone == ZONE_VILLAGE || lot->zone == ZONE_FARM)
-	          ? CLAMP((ld - f.d) / 2, 1, 5) : 1;
-	if (lot->zone == ZONE_FARM)
-		setback = 2;
-	f.x0 = lot->x0 + (lw - f.w) / 2;
-	f.z0 = (lot->dirz > 0) ? lot->z0 + setback : lot->z1 - setback;
 	if (city->organic)
-	{
-		/* city2: anywhere along its frontage, further back or nearer the street
-		 * than next door, and town houses wall to wall */
-		gint side = (lot->zone == ZONE_DOWNTOWN) ? 0 : (gint)((h >> 23) % (guint)MAX(1, lw - f.w - 1)) + 1;
-
-		if (lot->zone == ZONE_DOWNTOWN || lot->zone == ZONE_COMMERCIAL || lot->zone == ZONE_INDUSTRIAL)
-		{
-			/* shops and works use the lot they pay for: the upper third of what fits */
-			gint mw = MIN(bp->max_w, lw - 2);
-			gint md = MIN(bp->max_d, ld - 2);
-
-			f.w = mw - (gint)((h >> 4) % (guint)((mw - bp->min_w) / 3 + 1));
-			f.d = md - (gint)((h >> 9) % (guint)((md - bp->min_d) / 3 + 1));
-			side = (gint)((h >> 23) % (guint)MAX(1, lw - f.w - 1)) + 1;
-		}
-		if (lot->zone == ZONE_DOWNTOWN)
-		{
-			f.w = MIN(lw, bp->max_w);
-			side = (lw - f.w) / 2;
-			setback = 0;
-		}
-		else if (setback > 1 || lot->zone == ZONE_SUBURB || lot->zone == ZONE_VILLAGE)
-			setback = CLAMP(1 + (gint)((h >> 27) % 6u), 1, MAX(1, ld - f.d - 1));
-		if (lot->zone == ZONE_FARM)
-		{
-			side = (lw - f.w) / 2;
-			setback = 2;
-		}
-		f.dirx = lot->dirx;
-		f.x0 = (lot->dirx == 0) ? lot->x0 + side : (lot->dirx > 0) ? lot->x0 + setback : lot->x1 - setback;
-		f.z0 = (lot->dirx != 0) ? lot->z0 + side : (lot->dirz > 0) ? lot->z0 + setback : lot->z1 - setback;
-		if (bp->layout == LAYOUT_GAS_STATION || bp->layout == LAYOUT_BARN || bp->layout == LAYOUT_CHURCH)
-			f.shaped = TRUE;
-		else
-		{
-			town_frame_shape(&f);
-			town_cellar_plan(&f);
-		}
 		town_lot_ground(&f, lot, lw, ld, side, setback);
-	}
 	top = f.gy + f.floors * f.fh + ((bp->gable || bp->hip) ? MIN(f.w, f.d) / 2 + f.d / 2 + 2 : city->organic ? 12 : 2);
 	if (lot->zone == ZONE_FARM)
 		draw_field(c, city, lot, setback + f.d + 2);

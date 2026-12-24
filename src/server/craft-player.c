@@ -1549,6 +1549,9 @@ container_click(
 	if (inv == NULL || slot >= craft_inventory_get_size(inv))
 		return;
 	st = *craft_inventory_get(inv, slot);
+	/* (0.77) out of a townsman's cupboard: someone may be looking */
+	if (s->container_vehicle == 0 && !craft_item_stack_is_empty(&st) && (button == CRAFT_CLICK_SHIFT || craft_item_stack_is_empty(&s->cursor)))
+		craft_residents_took(self, region, s, s->container[0], s->container[1], s->container[2]);
 	if (button == CRAFT_CLICK_SHIFT)
 	{
 		guint left;
@@ -2223,6 +2226,9 @@ craft_player_handle(
 				{
 					CraftEntity *e = g_ptr_array_index(region->entities, ei);
 
+					/* (0.77) one of a town: served or spoken to */
+					if (craft_entity_get_id(e) == u && (done = craft_residents_interact(self, region, s, e, sneak)))
+						break;
 					/* (0.64) sneaking at a trader: its contracts, and what is due */
 					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e) &&
 					    (done = sneak ? craft_quests_trader(self, region, s, e) : craft_trade_interact(self, region, s, e)))

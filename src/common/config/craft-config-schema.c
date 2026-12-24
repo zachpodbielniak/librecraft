@@ -412,6 +412,8 @@ static const CraftConfigOption schema[] = {
 	  "Monsters spawn in the dark (never on peaceful)." },
 	{ "server.gameplay.spawn_animals", B, NF, "true", NULL, 0, 0, NULL,
 	  "Animals spawn on grass." },
+	{ "server.gameplay.territory", B, NF, "true", NULL, 0, 0, NULL,
+	  "In the world modes with towns, factions hold districts, patrol them and fight over them (0.77)." },
 	{ "server.gameplay.day_length", I, NF, "1200", NULL, 60, 86400, NULL,
 	  "Seconds in one full day and night." },
 	{ "server.gameplay.explosions_break_blocks", B, NF, "true", NULL, 0, 0, NULL,

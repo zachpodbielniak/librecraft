@@ -34,6 +34,14 @@ The walkthrough: [[file:guides/haul-or-nothing.org][Your first raid in haul-or-n
 | bases | hideouts |
 | monsters | none: the spawn table is people (scavs on streets, lots and highways; PMCs downtown by day, in the streets at night, in the shops; under the streets (0.69) scavs in the sewers and tunnels, PMCs in the stations) |
 
+* People and ground (0.77)
+:PROPERTIES:
+:CUSTOM_ID: towns
+:END:
+- *Villages* are lived in: townspeople with homes, work and shops, who [[file:towns.org::#memory][remember]] what you do. Villagers guard them.
+- *Towns and metros* are cut into districts held by scavs, raiders or PMCs, who fight over them every three days. You are told whose ground you walk onto. See [[file:towns.org::#territory][Who holds the ground]].
+- A district with your hideout in it is never fought over.
+
 * The hideout
 :PROPERTIES:
 :CUSTOM_ID: hideout

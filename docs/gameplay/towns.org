@@ -1,0 +1,213 @@
+#+title: Living towns
+#+description: Living towns (0.77): who lives in a town and what they do all day, their jobs, shops and services, what they remember and what it does, territory, patrols and fights over districts, the living-world mode, settings, commands, files and how it works
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-23T21:00:00-0500
+#+updated: 2026-12-23T21:00:00-0500
+#+version: 0.77.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Living towns
+
+[[file:../images/m70-noon.png]]
+
+Since 0.77 people live in the towns of a [[file:../world/city.org][city world]]. Each has a name, a family, a home and mostly a job, keeps a day of their own, and remembers how you treat them. Around them factions hold ground and fight over it.
+
+For a walk through it, see [[file:guides/living-in-a-town.org][Living in a town]].
+
+* Where people live
+:PROPERTIES:
+:CUSTOM_ID: where
+:END:
+| Mode | Who lives there | Where | Who holds the bigger towns |
+|------+-----------------+-------+----------------------------|
+| =living-world= | townspeople, guarded by villagers | villages, towns and metros | villagers, with bandits in a fifth of the outer districts |
+| =haul-or-nothing= | townspeople, guarded by villagers | villages | scavs, raiders and PMCs |
+| =zombie-survival=, =zombie-train= | survivors | villages | survivors and bandits |
+
+- *=living-world=* is new: ordinary survival (monsters at night, claims, the tech tree) in a =city2= world of peopled towns.
+- Other modes have no residents, and a world made before 0.77 keeps its mode's rules: a haul-or-nothing or zombie world gets its villagers when it is opened with 0.77. Nothing in the terrain changes.
+
+* Who lives there
+:PROPERTIES:
+:CUSTOM_ID: who
+:END:
+A town's people are worked out from its buildings, so they are the same in every run of a world:
+
+- a house has a family of two to four; an apartment building two people a floor and up to four more, two to a household;
+- at most 400 people live in one settlement;
+- each workplace takes the nearest who has no work yet:
+
+| Building | Work | How many |
+|----------+------+----------|
+| store | shopkeeper | 1 |
+| gun shop | shopkeeper (gunsmith) | 1 |
+| strip mall | shopkeeper | 2 |
+| gas station, garage | mechanic | 1 |
+| hospital | doctor | 2 |
+| restaurant | bartender | 1 |
+| police station | guard | 4, every other one by night |
+| barn | farmer | 2 |
+| warehouse | driver | 1 |
+| office | clerk | 2 |
+| church | builder | 1 |
+
+A settlement with no police station still has two guards (one by day, one by night), and one with no barn a farmer. The rest have no job.
+
+* Their day
+:PROPERTIES:
+:CUSTOM_ID: day
+:END:
+| Job | At work | What they do for you |
+|-----+---------+----------------------|
+| shopkeeper | 8:00-18:00 | buys and sells food, or guns and rounds in a gun shop |
+| farmer | 6:30-17:00, not in the rain | sells seeds, saplings and wheat |
+| guard | 6:00-18:00, or 18:00-6:00 | fights what threatens the town |
+| mechanic | 8:00-18:00 | sells fuel and parts |
+| doctor | 7:30-19:00 | heals you, sells medicine |
+| bartender | 11:00-23:30 | sells hot food |
+| builder | 7:30-17:00, not in the rain | (talk only) |
+| driver | 7:00-16:30 | (talk only) |
+| clerk | 9:00-17:00 | (talk only) |
+
+- *Everyone is a little early or late*, by up to half an hour, so streets fill and empty by degrees.
+- *Noon* is for eating: at a restaurant, or at home where there is none. Those who serve or guard stay where they are.
+- *After work* each chooses, every two hours: home, the shops while they are open, a meal, or out among the others in a park or the middle of town.
+- *Rain* and late evening send them home.
+- *Night* is for sleeping, from about 21:30. Those who guard at night sleep by day.
+- *Street lights* come on at dusk (about 18:20) and go out before sunrise, in every settlement people live in. Where nobody lives the streets stay dark. Lights you wire up yourself, or that stand on claimed ground, are left to you.
+
+The hours are the clock's: the sun rises at 6:00 (=/time set 0=), noon is =6000=, dusk =12000=.
+
+** Shops and services
+Press *use* (right mouse) on someone at work and their window opens: the [[file:trade.org][trade window]], with stock and prices of its own. The kinds are =town_grocer=, =town_gunsmith=, =town_mechanic=, =town_doctor=, =town_bartender= and =town_farmer= in =data/trade.yaml=.
+
+[[file:../images/m70-shop.png]]
+
+- *After hours* they only talk.
+- *The doctor* heals you first when you are hurt, for up to 10 coins; free for a friend. Use again for the window.
+- *In a district another faction holds*, everything costs a quarter more.
+
+** Talking
+Hold *sneak* and press *use* to talk to anyone. They say who they are, what they do, and what they think of you. Look at somebody from within 4 blocks and their name and job show under the crosshair.
+
+* What they remember
+:PROPERTIES:
+:CUSTOM_ID: memory
+:END:
+Each resident has an opinion of you, from -100 to 100, starting at 0. What you do to one is heard by others:
+
+| What you do | They | Their family | Who they work with | Everyone else in town |
+|-------------+------+--------------+--------------------+-----------------------|
+| trade with them | +3 | +1 | 0 | 0 |
+| kill a monster or an enemy near them | +8 | +4 | +2 | +1 |
+| steal from their building and be seen | -14 | -5 | -10 | -2 |
+| hit them | -35 | -18 | -8 | -4 |
+| kill them | -100 | -90 | -50 | -25 |
+
+- *Helping* counts for the residents within 24 blocks of what you killed.
+- *Stealing* is taking things out of a container in a town's building nobody has claimed, with a resident who can see you within 10 blocks. It counts once in five seconds. Out of sight nobody minds.
+- *It fades*: a fifth is forgotten each day.
+
+| Opinion | What it does |
+|---------+--------------|
+| 25 or more | a friend: a fifth off what you buy, the doctor is free |
+| -12 or less | half as much again on what you buy |
+| -40 or less | they won't deal with you: "Your money is no good here." |
+| -40 or less, a guard | the guards attack you |
+
+** Hurt and killed
+- *By a monster or a bandit*: the resident is in bed for three days, then back.
+- *By a player*: gone for good. Their home and their shop stand empty.
+
+* Who holds the ground
+:PROPERTIES:
+:CUSTOM_ID: territory
+:END:
+[[file:../images/m70-fight.png]]
+
+A town with territory is cut into *districts*: a village is one, a town four, a metro nine. Each is held by one faction. You are told as you walk in: "You are on ground held by the Bandits." =/town= says so too.
+
+- *Patrols.* A few of the holder's people walk the streets while you are near (within 56 blocks). Killed to the last, they are back the next day.
+- *Fights.* Every few days another faction comes for a district, between 7:30 and 24:00.
+  - With you near, you see it: attackers come in from the edge, and the ground is theirs if the last defender falls first. You are told how it ends. A fight nobody has won after two and a half minutes is over, and the holders keep it.
+  - With nobody near, a throw of the dice decides: attackers win 35 times in 100, the town's own people 60 when they come to take it back.
+- *Freeing a district.* In a living world the towns belong to the villagers (=home=). Kill the last of a bandit patrol and the district is theirs again.
+- *What changes hands*: patrols, prices (a quarter more under occupation) and the town's own guards, who stay away while another faction holds their street. Residents without weapons are left alone.
+- *Around the world's spawn* (within 96 blocks) there are no hostile patrols and no fights, so nobody is shot on arrival.
+- *Never fought over*: the middle of a metro, and any district with a [[file:claims.org][claim]] or a [[file:haul-or-nothing.org][hideout]] in it.
+
+* Settling in
+:PROPERTIES:
+:CUSTOM_ID: settling
+:END:
+You can [[file:claims.org][claim]] a house or a shop. It is yours from then on: whoever lived or worked there no longer goes in, and the district is never fought over again.
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | What |
+|---------+-----+------|
+| =/town= | everyone | the settlement you stand in: how many live there, who was hurt or killed, which jobs are at work now, who holds the district |
+| =/town attack FACTION= | operators | that faction comes for the district you stand in, now |
+| =/summon townsperson= | operators | a townsperson (=town_survivor= in a zombie world), who lives nowhere |
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+A world mode says who lives where, in =data/modes/NAME.yaml= ([[file:modes.org][World modes]]):
+
+#+begin_src yaml
+towns:
+  classes: [village, town, metro]   # kinds of settlement people live in; [] for none
+  resident: townsperson             # a kind of data/factions.yaml
+  guard: villager_guard             # the kind its guards are
+  active: 40                        # at most this many in the world at once, a region
+
+territory:
+  classes: [town, metro]            # kinds of settlement cut into districts
+  home: villagers                   # (optional) whose towns they are
+  holders: { villagers: villager_guard, bandits: bandit }   # faction: the kind it sends
+  days: 5                           # between fights over a district (4)
+  share: 0.2                        # of the outer districts not held by `home` at first (0.25)
+  squad: 4                          # how many come (4, at most 12)
+#+end_src
+
+A server turns patrols and fights off with =server.gameplay.territory: false=; the people stay.
+
+A kind of person in =data/factions.yaml= may give a look to each job (0.77):
+
+#+begin_src yaml
+people:
+  townsperson:
+    models: [town_woman, town_worker, survivor]    # those with no job below
+    job_models: { shopkeeper: town_keeper, farmer: town_farmer, doctor: town_doctor }
+#+end_src
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: internals
+:END:
+- *=src/common/world/craft-town.h=*: the generator's lots (each building: its kind, its door, its bounds) and streets. Pure: the same for a seed, whoever asks.
+- *=src/common/game/craft-town-life.c=*: who lives in a list of lots, and what each does at a time. Pure too, and tested without a server.
+- *=src/server/craft-residents.c=*: brings residents into the world within 64 blocks of a player, where their day has them, and takes them away 96 blocks from everyone. Out of sight they cost nothing.
+  - *Finding the way*: the town's streets first, then each short leg block by block, through doors and up stairs. A search looks at no more than 2500 cells, and goes round a counter or table rather than over it.
+  - *Room*: people closer than 0.7 blocks push each other apart.
+  - At most four appear a second, and =active= at once in a region.
+- *=src/server/craft-territory.c=*: districts, patrols and fights. Days nobody was there are made up for when somebody comes, up to 40.
+- *Threads*: a town's lots and people never change once made. Who is out, hurt or remembered is under the residents' lock, districts under the territory's. Neither is held while people are spawned or players written to.
+- *Saved* (world format 42): =residents.yaml= (each town's dead, hurt and memories) and =territory.yaml= (who holds what, and the last day decided). Who lives where is not saved, because it is worked out.
+- *Clients* get a resident as any person, with =name= and =job= in the entity's extra data.
+- *Fixed on the way*: people were as wide as a doorway and could not go through doors, since 0.57. Scavs, guards and raiders can now follow you inside.
+- *Tests*: =tests/test-town.c= (lots, streets, population and plans) and =tests/test-residents.c= (a real server: a day, leaving and coming back, the shops, memory over a restart, damaged files, freeing a district, a fight, claimed ground left alone, no patrols by the world's spawn, and the street lights). =/people/apart= checks that people do not stand inside each other, and =/ui/creature-sizes= that every creature can be aimed at.
+- *Also fixed*: the crosshair went through people, robots, pigs, chickens, sheep, scrap golems and cinder monsters, so they could be neither used nor hit by hand (guns worked).
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Lamps indoors are always on; only the street lights follow the hour.
+- Drivers walk; they don't drive. Builders don't mend what was broken.
+- Nobody new moves in where someone was killed.
+- Residents don't post work. That comes with [[file:../development/roadmap.org][player jobs]] (0.78).

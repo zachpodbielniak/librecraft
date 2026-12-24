@@ -298,6 +298,8 @@ void     city_at           (const Frame *f, gint u, gint v, gint *x, gint *z);
 void     city_fixture      (const Frame *f, gint u, gint y, gint v, guint16 id, gint du, gint dv, guint8 loot);
 void     city_draw_car     (OwChunk *c, OwCity *city, gint x, gint y, gint z, gboolean along_x, guint32 h);
 void     city_draw_lot     (OwChunk *c, const CityLot *lot);
+void     city_lot_frame    (OwCity *city, const CityLot *lot, gint b, Frame *f, gint *out_side, gint *out_setback);
+const gchar *city_layout_name(guint layout);
 
 guint8   city_loot_index   (const gchar *name);
 
@@ -324,6 +326,8 @@ gboolean  town_segment       (const TownPlan *p, guint axis, gint line, gint j);
 void      town_raw           (const Frame *f, gint u, gint y, gint v, guint16 id);
 gint      city_pick_blueprint(OwCity *city, const CityLot *lot);
 const gchar *city_zone_name  (guint zone);
+void      town_lots         (CraftOverworld *ow, const CityCell *cell, GArray *out);
+gboolean  town_route        (CraftOverworld *ow, const CityCell *cell, gint x0, gint z0, gint x1, gint z1, GArray *out);
 
 /* craft-overworld-under.c (0.69) */
 void         town_under_plan    (TownPlan *p, CityClass cls);

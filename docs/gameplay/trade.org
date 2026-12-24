@@ -25,6 +25,8 @@ Since 0.37 the world has people in it. Traders buy what your industry makes (fue
 
 =/locate structure village= and =/locate structure fuel_outpost= find the nearest in the overworld.
 
+Since 0.77 the people of [[file:towns.org][living towns]] keep shops too, with stock of their own (=town_grocer=, =town_gunsmith=, =town_mechanic=, =town_doctor=, =town_bartender=, =town_farmer=) and prices that depend on what they think of you.
+
 Settlements are generated like every structure: only in chunks generated since 0.37. In an older world they appear in parts of the map nobody has visited yet.
 
 ** Trading

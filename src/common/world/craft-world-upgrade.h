@@ -136,7 +136,7 @@ G_BEGIN_DECLS
  * 41. trains as bases (0.76): railways.yaml lists who lives on which train
  *    (`bases`: who, room, row).
  */
-#define CRAFT_WORLD_FORMAT_VERSION (41)
+#define CRAFT_WORLD_FORMAT_VERSION (42)
 
 /**
  * CraftWorldUpgradeContext:

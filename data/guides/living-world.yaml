@@ -1,0 +1,18 @@
+# The guide for living-world (0.77): the people first, then survival's.
+extends: survival
+chapters:
+  - id: town
+    title: People
+    steps:
+      - id: find
+        title: Find a village
+        text: "People live in the towns and villages. The marker points to the nearest. Type /town once you are there to hear who is at work and who holds the ground."
+        goal: { reach: [village, town, metro] }
+      - id: hello
+        title: Say hello
+        text: "Hold {sneak} and press {use} on someone to talk. They have a name, a home and a job, and they remember how you treat them."
+        goal: { meet: [resident] }
+      - id: shop
+        title: Go shopping
+        text: "Shops are open from eight in the morning to six. Press {use} on the shopkeeper behind the counter. They pay for wheat, eggs and leather, and sell food."
+        goal: { meet: [shopkeeper] }

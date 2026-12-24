@@ -857,6 +857,83 @@ craft_world_generator_city_cell(
 	return craft_overworld_city_cell_size(self->overworld);
 }
 
+/* the settlement of a planned city world at a block; FALSE when there is none */
+static gboolean
+planned_cell(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	CityCell            *cell
+){
+	gint C;
+
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	C = self->overworld->city->cell;
+	city_cell_info(self->overworld, city_round_div(x, C), city_round_div(z, C), cell);
+	return cell->plan != NULL;
+}
+
+/**
+ * craft_world_generator_town_lots:
+ * @self: a generator
+ * @x: block X
+ * @z: block Z
+ *
+ * The buildings and open blocks of the settlement in the city cell
+ * around (@x, @z) (0.77).  Pure: the same every time, whatever has been
+ * built or broken since.
+ *
+ * Returns: (transfer full) (element-type CraftTownLot): them, none where
+ *   there is no planned settlement (only `city2` and `mainline` worlds)
+ */
+GArray *
+craft_world_generator_town_lots(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z
+){
+	GArray *out = g_array_new(FALSE, FALSE, sizeof(CraftTownLot));
+	CityCell cell;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), out);
+	if (planned_cell(self, x, z, &cell))
+		town_lots(self->overworld, &cell, out);
+	return out;
+}
+
+/**
+ * craft_world_generator_town_route:
+ * @self: a generator
+ * @x0: block X to start from
+ * @z0: block Z to start from
+ * @x1: block X to end at
+ * @z1: block Z to end at
+ *
+ * The shortest way along a settlement's sidewalks from the street
+ * nearest the one place to the street nearest the other (0.77), as
+ * points a few blocks apart.
+ *
+ * Returns: (transfer full) (nullable) (element-type CraftTownPoint): the
+ *   way, or %NULL when there is none
+ */
+GArray *
+craft_world_generator_town_route(
+	CraftWorldGenerator *self,
+	gint                 x0,
+	gint                 z0,
+	gint                 x1,
+	gint                 z1
+){
+	g_autoptr(GArray) out = g_array_new(FALSE, FALSE, sizeof(CraftTownPoint));
+	CityCell cell;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
+	if (!planned_cell(self, x0, z0, &cell) || !town_route(self->overworld, &cell, x0, z0, x1, z1, out))
+		return NULL;
+	return (GArray *)g_steal_pointer(&out);
+}
+
 /**
  * craft_world_generator_settlement:
  * @self: a generator

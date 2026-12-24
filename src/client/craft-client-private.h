@@ -157,7 +157,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (27)
+#define CRAFT_CLIENT_N_MOBS (32)
 
 typedef struct
 {
@@ -552,6 +552,7 @@ struct _CraftClient
 	GVariant               *container_props;  /* (owned) (nullable) a{sv}: bars and text of a machine window */
 	guint                   palette_page;
 	gboolean                has_target;
+	guint                   looking_at;    /* the creature under the crosshair, 0 for none (0.77) */
 	LrgVoxelRayHit          target;
 
 	/* input and interface */
@@ -844,6 +845,9 @@ gboolean craft_client_draw_item_art  (CraftClient        *self,
                                       gint                x,
                                       gint                y,
                                       gint                size);
+void     craft_client_creature_size  (const gchar       *kind,
+                                      gdouble           *hw,
+                                      gdouble           *h);
 gboolean craft_client_draw_mob       (CraftClient       *self,
                                       CraftClientEntity *e,
                                       Vector3            feet);

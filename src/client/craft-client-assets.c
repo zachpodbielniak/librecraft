@@ -69,6 +69,12 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "raider_boss",     "raider_boss.glb",     "raider_boss.glb",     2.15f, 1.1f, 0.0f },
 	{ "village_guard",   "village_guard.glb",   "village_guard.glb",   1.85f, 0.9f, 0.0f },
 	{ "survivor",        "survivor.glb",        "survivor.glb",        1.8f, 0.9f, 0.0f },
+	/* 0.77: who lives in a town, by what they do */
+	{ "town_keeper",     "town_keeper.glb",     "town_keeper.glb",     1.8f, 0.9f, 0.0f },
+	{ "town_woman",      "town_woman.glb",      "town_woman.glb",      1.7f, 0.9f, 0.0f },
+	{ "town_farmer",     "town_farmer.glb",     "town_farmer.glb",     1.85f, 0.9f, 0.0f },
+	{ "town_doctor",     "town_doctor.glb",     "town_doctor.glb",     1.7f, 0.9f, 0.0f },
+	{ "town_worker",     "town_worker.glb",     "town_worker.glb",     1.8f, 0.9f, 0.0f },
 	/* 0.58: zombie-survival's zombies, rigged (the crawler is the walker, face down) */
 	{ "zombie_runner",   "zombie_runner.glb",   "zombie_runner.glb",   1.85f, 0.9f, 0.0f },
 	{ "zombie_brute",    "zombie_brute.glb",    "zombie_brute.glb",    2.4f, 1.4f, 0.0f },

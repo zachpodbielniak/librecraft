@@ -35,6 +35,20 @@ needs:
 factions: [scavs, pmc, raiders, villagers]
 bases: hideout
 
+# villages people live and trade in (0.77, docs/gameplay/towns.org); the
+# towns are fought over, district by district
+towns:
+  classes: [village]
+  resident: townsperson
+  guard: villager_guard
+  active: 24
+
+territory:
+  classes: [town, metro]
+  holders: { scavs: scav, raiders: raider, pmc: pmc }
+  days: 3
+  squad: 4
+
 # people, not monsters: scavs everywhere, PMCs where the money is
 spawns:
   - { mob: scav, weight: 10, group: 2, time: any, zone: street }

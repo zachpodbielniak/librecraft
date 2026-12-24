@@ -272,6 +272,7 @@ craft_turret_tick(
 		}
 		self->last_shot = ctx->region->ticks;
 		craft_combat_noise(ctx, muzzle, spec->noise);
+		craft_train_horde_noise(ctx->server, muzzle, spec->noise);
 		craft_block_entity_changed(entity);
 	}
 }

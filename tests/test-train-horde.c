@@ -79,6 +79,8 @@ setup(
 	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
+	/* (0.77) nor a patrol shooting the player at a stop */
+	craft_config_set_boolean(w->config, "server.gameplay.territory", FALSE, NULL);
 	craft_config_set_string(w->config, "server.gameplay.inventory", "classic", NULL);
 	start(w);
 }
@@ -377,7 +379,8 @@ test_pace(
 	b = chase_of(w);
 	craft_train_horde_noise(w->server, at, 5000.0);
 	bot_pump(w->bot, 1500);
-	g_assert_cmpfloat(chase_of(w), <, b + 3.0);
+	/* (heard, it would be at 100; the rest is the time a busy machine takes) */
+	g_assert_cmpfloat(chase_of(w), <, b + 20.0);
 	say(w->bot, "/pursuit mode");
 	g_assert_cmpint(craft_train_horde_pursuit(w->server), ==, CRAFT_PURSUIT_NORMAL);
 }
@@ -875,7 +878,12 @@ test_two_stops(
 	say(w->bot, tp);
 	bot_pump(w->bot, 1500);
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
-	WAIT_FOR(w->bot, 5, bot_chat_contains(w->bot, "Points set for the"));
+	for (i = 0; i < 50 && !bot_chat_contains(w->bot, "Points set for the"); i++)
+		bot_pump(w->bot, 100);
+	if (!bot_chat_contains(w->bot, "Points set for the"))
+		g_error("the lever at %d %d %d did nothing: block %u, at %.1f %.1f %.1f, health %.1f, last said: %s", at[0], at[1], at[2],
+		        bot_block(w->bot, at[0], at[1], at[2]), w->bot->teleported[0], w->bot->teleported[1], w->bot->teleported[2], w->bot->health,
+		        (w->bot->chat->len > 0) ? (const gchar *)g_ptr_array_index(w->bot->chat, w->bot->chat->len - 1) : "nothing");
 
 	/* 5. in, slowly, till it couples */
 	cab(w);

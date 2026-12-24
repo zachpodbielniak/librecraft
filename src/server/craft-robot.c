@@ -2228,6 +2228,7 @@ craft_robot_call(
 			craft_combat_fire(ctx, craft_entity_get_id(CRAFT_ENTITY(self)), FALSE, pos, dir, ammo,
 			                  gun->spread, gun->damage_scale);
 			craft_combat_noise(ctx, pos, gun->noise);
+			craft_train_horde_noise(ctx->server, pos, gun->noise);
 			p->fire_ready = ctx->region->ticks + gun->fire_ticks;
 			wear_tool(self);
 			return g_variant_ref_sink(g_variant_new("(bs)", TRUE, ""));

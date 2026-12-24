@@ -18,5 +18,6 @@ The reference pages say what everything does. These guides walk you through play
 - [[file:haul-or-nothing.org][Your first raid in haul-or-nothing]] (0.59): the hideout, gearing up, a first run, getting your body back, the stations, a compound.
 - [[file:zombie-train.org][Your first week on the rails]] (0.76): waking aboard, fuel, the horde bar, the first hidden car, upgrades.
 - [[file:hidden-cars.org][Finding cars and engines]] (0.76): leads, reading a site, planning the way out; no spoilers.
+- [[file:living-in-a-town.org][Living in a town]] (0.77): the first morning, coins, friends, freeing a street, a house of your own.
 - [[file:zombie-survival.org][Your first night in zombie-survival]] (0.58): water, food and a weapon in the first hour, a barricaded building before dark, the first horde, infection, the survivors.
 - [[file:city.org][Finding things in a city]] (0.56): how towns are laid out, which buildings hold food, medicine, guns and tools, and the roads, farms and railways between them.

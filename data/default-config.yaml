@@ -750,6 +750,10 @@ server:
     # true or false. Default: true.
     spawn_animals: true
 
+    # In the world modes with towns, factions hold districts, patrol them and fight over them (0.77).
+    # true or false. Default: true.
+    territory: true
+
     # Seconds in one full day and night.
     # Range 60 to 86400. Default: 1200.
     day_length: 1200

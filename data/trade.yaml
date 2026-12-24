@@ -69,3 +69,84 @@ traders:
       - { item: sulfur, count: 4, price: 6, stock: 8 }
       - { item: obsidian, count: 4, price: 10, stock: 4 }
       - { item: portal_igniter, count: 1, price: 30, stock: 1 }
+  # a town's own (0.77, docs/gameplay/towns.org): who works there trades by
+  # these.  They ask a fifth less of a friend and half as much again of who
+  # they do not like; they never pay a friend more.
+  town_grocer:
+    label: "Grocer"
+    entity: human
+    buys:
+      - { item: wheat, count: 8, price: 3 }
+      - { item: apple, count: 6, price: 2 }
+      - { item: egg, count: 6, price: 2 }
+      - { item: potato, count: 8, price: 2 }
+      - { item: leather, count: 4, price: 5 }
+    sells:
+      - { item: bread, count: 2, price: 4, stock: 12 }
+      - { item: canned_beans, count: 1, price: 4, stock: 12 }
+      - { item: canned_soup, count: 1, price: 4, stock: 12 }
+      - { item: water_bottle, count: 1, price: 2, stock: 16 }
+      - { item: torch, count: 8, price: 3, stock: 10 }
+      - { item: flashlight, count: 1, price: 14, stock: 2 }
+  town_gunsmith:
+    label: "Gunsmith"
+    entity: human
+    buys:
+      - { item: pistol, count: 1, price: 18 }
+      - { item: shotgun, count: 1, price: 30 }
+      - { item: steel_ingot, count: 2, price: 6 }
+    sells:
+      - { item: pistol, count: 1, price: 45, stock: 2 }
+      - { item: shotgun, count: 1, price: 64, stock: 1 }
+      - { item: round_9mm_fmj, count: 12, price: 12, stock: 10 }
+      - { item: shell_12g_buckshot, count: 6, price: 12, stock: 8 }
+      - { item: chest_rig, count: 1, price: 30, stock: 2 }
+  town_mechanic:
+    label: "Mechanic"
+    entity: human
+    buys:
+      - { item: tire, count: 1, price: 6 }
+      - { item: copper_wire, count: 8, price: 3 }
+      - { item: iron_ingot, count: 4, price: 4 }
+    sells:
+      - { item: gasoline_canister, count: 1, price: 14, stock: 8 }
+      - { item: diesel_canister, count: 1, price: 15, stock: 8 }
+      - { item: tire, count: 1, price: 14, stock: 4 }
+      - { item: battery_cell, count: 1, price: 13, stock: 4 }
+      - { item: engine, count: 1, price: 64, stock: 1 }
+      - { item: wrench, count: 1, price: 16, stock: 2 }
+  town_doctor:
+    label: "Doctor"
+    entity: human
+    buys:
+      - { item: cloth, count: 4, price: 3 }
+    sells:
+      - { item: bandage, count: 2, price: 5, stock: 12 }
+      - { item: splint, count: 1, price: 6, stock: 6 }
+      - { item: painkillers, count: 1, price: 8, stock: 6 }
+      - { item: antibiotics, count: 1, price: 20, stock: 3 }
+      - { item: first_aid_kit, count: 1, price: 24, stock: 3 }
+  town_bartender:
+    label: "Bartender"
+    entity: human
+    buys:
+      - { item: cooked_beef, count: 4, price: 6 }
+      - { item: cooked_chicken, count: 4, price: 5 }
+      - { item: potato, count: 8, price: 3 }
+    sells:
+      - { item: vegetable_stew, count: 1, price: 4, stock: 10 }
+      - { item: mushroom_stew, count: 1, price: 4, stock: 10 }
+      - { item: cooked_beef, count: 1, price: 3, stock: 12 }
+      - { item: soda, count: 1, price: 2, stock: 16 }
+  town_farmer:
+    label: "Farmer"
+    entity: human
+    buys:
+      - { item: iron_ingot, count: 4, price: 4 }
+      - { item: canister, count: 1, price: 1 }
+    sells:
+      - { item: wheat_seeds, count: 8, price: 3, stock: 10 }
+      - { item: sapling, count: 2, price: 4, stock: 6 }
+      - { item: wheat, count: 8, price: 6, stock: 8 }
+      - { item: egg, count: 6, price: 5, stock: 6 }
+      - { item: potato, count: 8, price: 5, stock: 8 }

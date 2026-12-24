@@ -205,6 +205,8 @@ struct _CraftSession
 	guint16           reload_item;   /* the gun's item when the reload began (a swap cancels it) */
 	guint64           ready_tick;    /* the held gun may fire from this region tick */
 	gboolean          jammed;
+	const gchar      *ground_of;     /* (interned) (nullable) whose ground it is on (0.77) */
+	guint64           theft_at;      /* the tick a resident last saw it steal (0.77) */
 	gboolean          inv_dirty;
 	gboolean          health_dirty;
 	GHashTable       *visible_entities; /* entity id set the client was told about */
@@ -316,6 +318,19 @@ struct _CraftTickRegion
  */
 /* people and factions (0.57, craft-people.c): opaque */
 typedef struct _CraftPeople CraftPeople;
+typedef struct _CraftTerritory CraftTerritory;   /* craft-territory.c (0.77) */
+typedef struct _CraftResidents CraftResidents;   /* craft-residents.c (0.77) */
+typedef struct _CraftTownLife CraftTownLife;
+
+/* what a player did to a resident (0.77) */
+typedef enum
+{
+	CRAFT_TOWN_DEED_TRADE,
+	CRAFT_TOWN_DEED_HELP,
+	CRAFT_TOWN_DEED_THEFT,
+	CRAFT_TOWN_DEED_ASSAULT,
+	CRAFT_TOWN_DEED_KILLING
+} CraftTownDeed;
 
 /* the hideout (0.59, craft-hideout.c): opaque */
 typedef struct _CraftHideout CraftHideout;
@@ -710,6 +725,8 @@ struct _CraftServer
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
 	CraftGearTable         *gear;         /* (owned) (nullable) data/gear.yaml: sizes and containers (0.55) */
+	CraftTerritory         *territory;    /* (owned) who holds which part of a town (0.77, craft-territory.c) */
+	CraftResidents         *residents;    /* (owned) the people of living towns (0.77, craft-residents.c) */
 	CraftPeople            *people;       /* (owned) (nullable) data/factions.yaml + loadouts.yaml (0.57, craft-people.c) */
 	CraftHideout           *hideout;      /* (owned) zones, stations' data, travels (0.59, craft-hideout.c) */
 	GHashTable             *grid_store;   /* (owned) container store id → GArray of CraftGridItem (0.55; grid_store_lock) */
@@ -1481,6 +1498,100 @@ gchar       *craft_people_command            (CraftServer       *self,
                                               gchar            **argv);
 void         craft_people_region_tick        (CraftServer       *self,
                                               CraftTickRegion   *region);
+/* living towns (0.77, craft-residents.c) */
+void         craft_residents_init            (CraftServer       *self);
+void         craft_residents_free            (CraftServer       *self);
+gboolean     craft_residents_peopled         (CraftServer       *self,
+                                              const gchar       *cls);
+void         craft_residents_region_tick     (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gboolean     craft_town_life_tick            (CraftTownLife     *life,
+                                              CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gdouble           *pos,
+                                              gdouble           *goal);
+void         craft_town_life_free            (CraftTownLife     *life);
+void         craft_town_life_died            (CraftTownLife     *life,
+                                              CraftServer       *self,
+                                              const gchar       *killer);
+gint         craft_town_life_standing        (CraftTownLife     *life,
+                                              CraftServer       *self,
+                                              const gchar       *player);
+void         craft_town_life_deed            (CraftTownLife     *life,
+                                              CraftServer       *self,
+                                              const gchar       *player,
+                                              CraftTownDeed      deed);
+void         craft_residents_helped          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gdouble     *pos);
+void         craft_residents_took            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_residents_interact        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftEntity       *entity,
+                                              gboolean           sneak);
+CraftBlockEntity *craft_residents_container  (CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_residents_traded          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gchar       *craft_residents_describe        (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_territory_init            (CraftServer       *self);
+void         craft_territory_free            (CraftServer       *self);
+void         craft_territory_save            (CraftServer       *self);
+void         craft_territory_region_tick     (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_territory_lost            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint64             key,
+                                              const gchar       *faction,
+                                              gboolean           killed,
+                                              CraftSession      *killer);
+gboolean     craft_territory_is_occupied     (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+gchar       *craft_territory_describe        (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
+gchar       *craft_territory_command         (CraftServer       *self,
+                                              CraftSession      *from,
+                                              const gchar       *faction);
+gboolean     craft_hideout_in_area           (CraftServer       *self,
+                                              gint               x,
+                                              gint               z,
+                                              gint               half);
+const gchar *craft_people_faction_label      (CraftServer       *self,
+                                              const gchar       *faction);
+gint64       craft_human_get_district        (CraftHuman        *self);
+void         craft_human_set_district        (CraftHuman        *self,
+                                              gint64             district,
+                                              const gdouble     *post);
+void         craft_residents_save            (CraftServer       *self);
+void         craft_residents_load            (CraftServer       *self);
+gboolean     craft_human_sees                (CraftHuman        *self,
+                                              CraftServer       *server,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *feet);
+CraftBlockEntity *craft_trade_stall_new_named (CraftServer      *self,
+                                              const gchar       *table);
+void         craft_trade_stall_set_markup    (CraftTradeStall   *self,
+                                              gdouble            markup);
+gboolean     craft_trade_take_coins          (CraftServer       *self,
+                                              CraftSession      *s,
+                                              guint              count);
+const CraftTownResident *craft_town_life_get_resident (CraftTownLife *life);
+CraftTownDoing craft_town_life_get_doing     (CraftTownLife     *life,
+                                              gboolean          *settled);
+void         craft_human_set_life            (CraftHuman        *self,
+                                              CraftTownLife     *life);
+CraftTownLife *craft_human_get_life          (CraftHuman        *self);
 void         craft_people_save               (CraftServer       *self,
                                               const gchar       *dir);
 void         craft_people_load_settlements   (CraftServer       *self,

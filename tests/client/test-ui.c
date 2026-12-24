@@ -586,6 +586,32 @@ test_guide_text(
 
 #define ADD(name, func) g_test_add("/ui/" name, Fixture, NULL, set_up, func, tear_down)
 
+/* every creature can be aimed at (0.77: people, robots and half the farm
+ * could not, so they could be neither used nor hit by hand) */
+static void
+test_creature_sizes(void)
+{
+	static const gchar *const kinds[] = {
+		"zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", "spider", "cow", "pig", "chicken", "sheep",
+		"ash_wraith", "magma_brute", "scrap_golem", "cinder_crawler", "cinder_colossus", "robot", "human",
+		"trader_fuel", "trader_merchant", "trader_deep"
+	};
+	gdouble hw;
+	gdouble h;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(kinds); i++)
+	{
+		craft_client_creature_size(kinds[i], &hw, &h);
+		if (hw <= 0.0 || h <= 0.0)
+			g_error("%s has no hit box", kinds[i]);
+	}
+	craft_client_creature_size("item", &hw, &h);
+	g_assert_cmpfloat(h, ==, 0.0);
+	craft_client_creature_size(NULL, &hw, &h);
+	g_assert_cmpfloat(h, ==, 0.0);
+}
+
 int
 main(
 	int    argc,
@@ -605,5 +631,6 @@ main(
 	ADD("labels", test_labels);
 	ADD("unplug", test_unplug);
 	ADD("guide-text", test_guide_text);
+	g_test_add_func("/ui/creature-sizes", test_creature_sizes);
 	return g_test_run();
 }

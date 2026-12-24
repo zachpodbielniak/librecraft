@@ -1884,3 +1884,435 @@ town_shell(
 				town_raw(f, u, top + k, v, bp->roof);
 		}
 }
+
+/* ========================================================================
+ * for the server (0.77): who can live where, and how they walk there
+ * ======================================================================== */
+
+/* from_street() to the block: where a street bends sharply its rounds can end a
+ * block or two off, which would be off a sidewalk */
+static void
+from_street_near(
+	CraftOverworld *ow,
+	const CityCell *cell,
+	gint            sx,
+	gint            sz,
+	gint           *x,
+	gint           *z
+){
+	gint best = G_MAXINT;
+	gint cx;
+	gint cz;
+	gint dx;
+	gint dz;
+
+	from_street(ow, cell, sx, sz, &cx, &cz);
+	*x = cx;
+	*z = cz;
+	for (dx = -3; dx <= 3; dx++)
+		for (dz = -3; dz <= 3; dz++)
+		{
+			gint ax;
+			gint az;
+			gint off;
+
+			town_to_street(ow, cell, cx + dx, cz + dz, &ax, &az);
+			off = ABS(ax - sx) + ABS(az - sz);
+			if (off >= best)
+				continue;
+			best = off;
+			*x = cx + dx;
+			*z = cz + dz;
+		}
+}
+
+/* the street a lot looks at, as a point of its sidewalk before street-space column (@sx, @sz) */
+static void
+lot_front(
+	const TownPlan *p,
+	const CityLot  *l,
+	gint           *sx,
+	gint           *sz
+){
+	gint i;
+	gint best = -1;
+
+	if (l->dirz != 0)
+	{
+		for (i = 0; i <= p->nz; i++)
+			if ((l->dirz > 0) ? p->z[i] < *sz : (p->z[i] > *sz && best < 0))
+				best = i;
+		if (best >= 0)
+			*sz = p->z[best] + l->dirz * (p->hz[best] + 1);
+	}
+	else
+	{
+		for (i = 0; i <= p->nx; i++)
+			if ((l->dirx > 0) ? p->x[i] < *sx : (p->x[i] > *sx && best < 0))
+				best = i;
+		if (best >= 0)
+			*sx = p->x[best] + l->dirx * (p->hx[best] + 1);
+	}
+}
+
+/*
+ * town_lots:
+ * @ow: the overworld
+ * @cell: a settlement with a plan
+ * @out: (element-type CraftTownLot): appended to
+ *
+ * Every building and open block of a settlement.
+ */
+void
+town_lots(
+	CraftOverworld *ow,
+	const CityCell *cell,
+	GArray         *out
+){
+	static const gchar *const open_names[] = { "", "park", "plaza", "car_park", "field" };
+	const TownPlan *p = cell->plan;
+	guint k;
+
+	for (k = 0; k < p->n_blocks; k++)
+	{
+		const TownBlock *b = &p->blocks[k];
+		CityLot lots[MAX_PARTS];
+		guint n;
+		guint i;
+
+		if (b->i0 < 0)
+			continue;
+		if (b->use != TOWN_BUILT)
+		{
+			CraftTownLot l;
+			gint x0;
+			gint z0;
+			gint x1;
+			gint z1;
+
+			memset(&l, 0, sizeof l);
+			block_rect(p, b, &x0, &z0, &x1, &z1);
+			l.building = l.layout = open_names[b->use];
+			l.zone = city_zone_name(b->zone);
+			from_street(ow, cell, x0, z0, &l.x0, &l.z0);
+			from_street(ow, cell, x1, z1, &l.x1, &l.z1);
+			from_street(ow, cell, (x0 + x1) / 2, (z0 + z1) / 2, &l.door[0], &l.door[1]);
+			/* (whichever street is there: the route looks for the nearest) */
+			from_street(ow, cell, (x0 + x1) / 2, z0 - 2, &l.front[0], &l.front[1]);
+			l.ground = cell->base;
+			l.hash = b->hash;
+			g_array_append_val(out, l);
+			continue;
+		}
+		n = block_lots(ow, cell, b, lots, G_N_ELEMENTS(lots));
+		for (i = 0; i < n; i++)
+		{
+			gint bp = (lots[i].forced > 0) ? lots[i].forced - 1 : lots[i].yard ? -1 : city_pick_blueprint(ow->city, &lots[i]);
+			CraftTownLot l;
+			Frame f;
+			gint side;
+			gint setback;
+			gint ax;
+			gint az;
+			gint bx;
+			gint bz;
+			gint sx;
+			gint sz;
+
+			if (bp < 0)
+				continue;
+			memset(&l, 0, sizeof l);
+			city_lot_frame(ow->city, &lots[i], bp, &f, &side, &setback);
+			city_at(&f, 0, 0, &ax, &az);
+			city_at(&f, f.w - 1, f.d - 1, &bx, &bz);
+			l.building = f.bp->name;
+			l.layout = city_layout_name(f.bp->layout);
+			l.zone = city_zone_name(lots[i].zone);
+			l.x0 = MIN(ax, bx);
+			l.x1 = MAX(ax, bx);
+			l.z0 = MIN(az, bz);
+			l.z1 = MAX(az, bz);
+			l.ground = f.gy;
+			l.floors = f.floors;
+			l.floor_height = f.fh;
+			l.hash = lots[i].hash;
+			city_at(&f, f.w / 2, 0, &l.door[0], &l.door[1]);
+			town_to_street(ow, cell, l.door[0], l.door[1], &sx, &sz);
+			lot_front(p, &lots[i], &sx, &sz);
+			from_street_near(ow, cell, sx, sz, &l.front[0], &l.front[1]);
+			g_array_append_val(out, l);
+		}
+	}
+}
+
+/* a place on a street: which, how far along, and which side of it */
+typedef struct
+{
+	guint axis;    /* 0: north-south (line in x[]), 1: east-west */
+	gint  line;
+	gint  part;    /* between crossings part and part + 1 */
+	gint  along;
+	gint  side;    /* -1 or 1 */
+} StreetSpot;
+
+/* the street nearest a point of street space */
+static gboolean
+nearest_street(
+	const TownPlan *p,
+	gint            sx,
+	gint            sz,
+	StreetSpot     *o
+){
+	gint best = G_MAXINT;
+	guint axis;
+
+	for (axis = 0; axis < 2; axis++)
+	{
+		const gint *lines = (axis == 0) ? p->x : p->z;
+		const gint *cross = (axis == 0) ? p->z : p->x;
+		gint n_lines = (axis == 0) ? p->nx : p->nz;
+		gint n_cross = (axis == 0) ? p->nz : p->nx;
+		gint across = (axis == 0) ? sx : sz;
+		gint along = (axis == 0) ? sz : sx;
+		gint i;
+		gint j;
+
+		for (i = 0; i <= n_lines; i++)
+			for (j = 0; j < n_cross; j++)
+			{
+				gint at = CLAMP(along, cross[j], cross[j + 1]);
+				gint d = ABS(across - lines[i]) + ABS(along - at);
+
+				if (d >= best || !town_segment(p, axis, i, j))
+					continue;
+				best = d;
+				o->axis = axis;
+				o->line = i;
+				o->part = j;
+				o->along = at;
+				o->side = (across < lines[i]) ? -1 : 1;
+			}
+	}
+	return best < G_MAXINT;
+}
+
+/* what a street between two crossings costs to walk: its length, and more when
+ * an endless line's station or yard has been built over it (0.75) */
+static gint
+segment_cost(
+	CraftOverworld *ow,
+	const CityCell *cell,
+	gint            ax,
+	gint            az,
+	gint            bx,
+	gint            bz
+){
+	gint length = ABS(bx - ax) + ABS(bz - az);
+	gint k;
+	gint n = MAX(1, length / 6);
+
+	if (!cell->line)
+		return length;
+	for (k = 0; k <= n; k++)
+	{
+		g_autofree gchar *what = NULL;
+		gint x;
+		gint z;
+
+		from_street(ow, cell, ax + (bx - ax) * k / n, az + (bz - az) * k / n, &x, &z);
+		what = craft_overworld_line_describe(ow, x, z);
+		if (what != NULL && strstr(what, "site:") != NULL)
+			return length + 400;
+	}
+	return length;
+}
+
+/* appends the world points from the last one to (@sx, @sz) of street space, a few
+ * blocks apart: the streets bend */
+static void
+walk_to(
+	CraftOverworld *ow,
+	const CityCell *cell,
+	gint           *at,
+	gint            sx,
+	gint            sz,
+	GArray         *out
+){
+	gint n = MAX(1, MAX(ABS(sx - at[0]), ABS(sz - at[1])) / 8);
+	gint k;
+
+	for (k = 1; k <= n; k++)
+	{
+		CraftTownPoint q;
+
+		from_street_near(ow, cell, at[0] + (sx - at[0]) * k / n, at[1] + (sz - at[1]) * k / n, &q.x, &q.z);
+		if (out->len > 0 && g_array_index(out, CraftTownPoint, out->len - 1).x == q.x &&
+		    g_array_index(out, CraftTownPoint, out->len - 1).z == q.z)
+			continue;
+		g_array_append_val(out, q);
+	}
+	at[0] = sx;
+	at[1] = sz;
+}
+
+/*
+ * town_route:
+ * @ow: the overworld
+ * @cell: a settlement with a plan
+ * @x0: from here
+ * @z0: from here
+ * @x1: to there
+ * @z1: to there
+ * @out: (element-type CraftTownPoint): appended to
+ *
+ * The shortest way along the settlement's sidewalks, from the street
+ * nearest the one place to the street nearest the other.
+ *
+ * Returns: whether there is one
+ */
+gboolean
+town_route(
+	CraftOverworld *ow,
+	const CityCell *cell,
+	gint            x0,
+	gint            z0,
+	gint            x1,
+	gint            z1,
+	GArray         *out
+){
+	const TownPlan *p = cell->plan;
+	gint w = p->nx + 1;
+	gint total = w * (p->nz + 1);
+	gint dist[(TOWN_MAX + 1) * (TOWN_MAX + 1)];
+	gint from[(TOWN_MAX + 1) * (TOWN_MAX + 1)];
+	gboolean done[(TOWN_MAX + 1) * (TOWN_MAX + 1)];
+	gint way[(TOWN_MAX + 1) * (TOWN_MAX + 1)];
+	StreetSpot a;
+	StreetSpot b;
+	gint side[2];
+	gint at[2];
+	gint end[2];
+	gint n_way = 0;
+	gint last = -1;
+	gint best;
+	gint k;
+	gint sx;
+	gint sz;
+
+	town_to_street(ow, cell, x0, z0, &sx, &sz);
+	if (!nearest_street(p, sx, sz, &a))
+		return FALSE;
+	town_to_street(ow, cell, x1, z1, &sx, &sz);
+	if (!nearest_street(p, sx, sz, &b))
+		return FALSE;
+
+	/* 1. where it starts and ends: the middle of a sidewalk */
+	at[0] = (a.axis == 0) ? p->x[a.line] + a.side * (p->hx[a.line] + 1) : a.along;
+	at[1] = (a.axis == 0) ? a.along : p->z[a.line] + a.side * (p->hz[a.line] + 1);
+	end[0] = (b.axis == 0) ? p->x[b.line] + b.side * (p->hx[b.line] + 1) : b.along;
+	end[1] = (b.axis == 0) ? b.along : p->z[b.line] + b.side * (p->hz[b.line] + 1);
+	{
+		CraftTownPoint q;
+
+		from_street_near(ow, cell, at[0], at[1], &q.x, &q.z);
+		g_array_append_val(out, q);
+	}
+	if (a.axis == b.axis && a.line == b.line && a.part == b.part)
+	{
+		walk_to(ow, cell, at, end[0], end[1], out);
+		return TRUE;
+	}
+
+	/* 2. the crossings between (Dijkstra: there are a few hundred at most) */
+	for (k = 0; k < total; k++)
+	{
+		dist[k] = G_MAXINT;
+		from[k] = -1;
+		done[k] = FALSE;
+	}
+#define NODE(i, j) ((j) * w + (i))
+	for (k = 0; k < 2; k++)
+	{
+		gint i = (a.axis == 0) ? a.line : a.part + k;
+		gint j = (a.axis == 0) ? a.part + k : a.line;
+
+		dist[NODE(i, j)] = (a.axis == 0) ? ABS(p->z[j] - a.along) : ABS(p->x[i] - a.along);
+	}
+	for (;;)
+	{
+		gint c = -1;
+		gint i;
+		gint j;
+		gint d;
+
+		for (k = 0; k < total; k++)
+			if (!done[k] && dist[k] < G_MAXINT && (c < 0 || dist[k] < dist[c]))
+				c = k;
+		if (c < 0)
+			break;
+		done[c] = TRUE;
+		i = c % w;
+		j = c / w;
+		for (d = 0; d < 4; d++)
+		{
+			gint ni = i + ((d == 0) ? -1 : (d == 1) ? 1 : 0);
+			gint nj = j + ((d == 2) ? -1 : (d == 3) ? 1 : 0);
+			gint cost;
+
+			if (ni < 0 || nj < 0 || ni > p->nx || nj > p->nz)
+				continue;
+			if ((d < 2) ? !segment_ew(p, MIN(i, ni), j) : !segment_ns(p, i, MIN(j, nj)))
+				continue;
+			cost = dist[c] + segment_cost(ow, cell, p->x[i], p->z[j], p->x[ni], p->z[nj]);
+			if (cost < dist[NODE(ni, nj)])
+			{
+				dist[NODE(ni, nj)] = cost;
+				from[NODE(ni, nj)] = c;
+			}
+		}
+	}
+	best = G_MAXINT;
+	for (k = 0; k < 2; k++)
+	{
+		gint i = (b.axis == 0) ? b.line : b.part + k;
+		gint j = (b.axis == 0) ? b.part + k : b.line;
+		gint d = dist[NODE(i, j)];
+
+		if (d == G_MAXINT)
+			continue;
+		d += (b.axis == 0) ? ABS(p->z[j] - b.along) : ABS(p->x[i] - b.along);
+		if (d < best)
+		{
+			best = d;
+			last = NODE(i, j);
+		}
+	}
+	if (last < 0)
+		return FALSE;
+	for (k = last; k >= 0 && n_way < total; k = from[k])
+		way[n_way++] = k;
+#undef NODE
+
+	/* 3. along them, keeping to one side of each axis' streets: a corner is
+	 * where the sidewalks meet, and the road is crossed there, not between */
+	side[a.axis] = a.side;
+	side[1 - a.axis] = (b.axis != a.axis) ? b.side : a.side;
+	for (k = n_way - 1; k >= 0; k--)
+	{
+		gint i = way[k] % w;
+		gint j = way[k] / w;
+
+		walk_to(ow, cell, at, p->x[i] + side[0] * (p->hx[i] + 1), p->z[j] + side[1] * (p->hz[j] + 1), out);
+	}
+	/* the other side of the last street: over the crossing first */
+	if (side[b.axis] != b.side)
+	{
+		gint i = way[0] % w;
+		gint j = way[0] / w;
+
+		walk_to(ow, cell, at, (b.axis == 0) ? end[0] : p->x[i] + side[0] * (p->hx[i] + 1),
+		        (b.axis == 0) ? p->z[j] + side[1] * (p->hz[j] + 1) : end[1], out);
+	}
+	walk_to(ow, cell, at, end[0], end[1], out);
+	return TRUE;
+}

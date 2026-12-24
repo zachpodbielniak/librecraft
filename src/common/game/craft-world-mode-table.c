@@ -76,6 +76,13 @@ settings_clear(
 	g_clear_pointer(&s->spawns, g_ptr_array_unref);
 	g_strfreev(s->factions);
 	g_strfreev(s->start_train);
+	g_strfreev(s->town_classes);
+	g_free(s->town_resident);
+	g_free(s->town_guard);
+	g_strfreev(s->territory_classes);
+	g_free(s->territory_home);
+	g_strfreev(s->territory_holders);
+	g_strfreev(s->territory_kinds);
 	g_clear_pointer(&s->loot, g_hash_table_unref);
 	g_free(s->intro);
 	g_free(s->guide);
@@ -465,9 +472,11 @@ resolve_node(
 /* the keys the schema knows, a level at a time ("" the top) */
 static const gchar *const known_top[] = {
 	"extends", "class", "label", "description", "world", "inventory", "death", "needs", "systems", "spawns",
-	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", NULL
+	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", "towns", "territory", NULL
 };
 static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", NULL };
+static const gchar *const known_territory[] = { "classes", "home", "holders", "days", "share", "squad", NULL };
+static const gchar *const known_towns[] = { "classes", "resident", "guard", "active", NULL };
 static const gchar *const known_train[] = { "pursuit", "craft_stock", "hints", "start", "start_fuel", NULL };
 static const gchar *const known_world[] = { "generator", "spawn", "gamemode", NULL };
 static const gchar *const known_inventory[] = { "system", "secure_container", "melee_slot", NULL };
@@ -695,6 +704,8 @@ parse_settings(
 	YamlMapping *systems = yaml_mapping_get_mapping_member(m, "systems");
 	YamlMapping *zombies = yaml_mapping_get_mapping_member(m, "zombies");
 	YamlMapping *train = yaml_mapping_get_mapping_member(m, "train");
+	YamlMapping *towns = yaml_mapping_get_mapping_member(m, "towns");
+	YamlMapping *territory = yaml_mapping_get_mapping_member(m, "territory");
 	gint choice;
 
 	s->name = g_strdup(name);
@@ -709,6 +720,8 @@ parse_settings(
 	check_keys(name, "systems", systems, known_systems);
 	check_keys(name, "zombies", zombies, known_zombies);
 	check_keys(name, "train", train, known_train);
+	check_keys(name, "towns", towns, known_towns);
+	check_keys(name, "territory", territory, known_territory);
 
 	/* 1. names */
 	s->label = g_strdup(text_of(m, "label") != NULL ? text_of(m, "label") : name);
@@ -787,6 +800,56 @@ parse_settings(
 		g_ptr_array_add(names, NULL);
 		s->start_train = (gchar **)g_ptr_array_free(names, FALSE);
 	}
+	/* the towns people live in (0.77) */
+	{
+		YamlSequence *q = (towns != NULL) ? yaml_mapping_get_sequence_member(towns, "classes") : NULL;
+		GPtrArray *names = g_ptr_array_new();
+		guint i;
+
+		for (i = 0; q != NULL && i < yaml_sequence_get_length(q) && i < 8; i++)
+			if (yaml_sequence_get_string_element(q, i) != NULL)
+				g_ptr_array_add(names, g_strdup(yaml_sequence_get_string_element(q, i)));
+		g_ptr_array_add(names, NULL);
+		s->town_classes = (gchar **)g_ptr_array_free(names, FALSE);
+	}
+	if (towns != NULL)
+	{
+		s->town_resident = g_strdup(text_of(towns, "resident"));
+		s->town_guard = g_strdup(text_of(towns, "guard"));
+	}
+	if (!number_of(towns, "active", 40, 0, 120, &s->town_active, name, error))
+		goto fail;
+	/* who holds which part of a town (0.77) */
+	if (territory != NULL)
+	{
+		YamlSequence *q = yaml_mapping_get_sequence_member(territory, "classes");
+		YamlMapping *h = yaml_mapping_get_mapping_member(territory, "holders");
+		GPtrArray *names = g_ptr_array_new();
+		GPtrArray *who = g_ptr_array_new();
+		GPtrArray *kinds = g_ptr_array_new();
+		guint i;
+
+		for (i = 0; q != NULL && i < yaml_sequence_get_length(q) && i < 8; i++)
+			if (yaml_sequence_get_string_element(q, i) != NULL)
+				g_ptr_array_add(names, g_strdup(yaml_sequence_get_string_element(q, i)));
+		for (i = 0; h != NULL && i < yaml_mapping_get_size(h) && i < 16; i++)
+			if (text_of(h, yaml_mapping_get_key(h, i)) != NULL)
+			{
+				g_ptr_array_add(who, g_strdup(yaml_mapping_get_key(h, i)));
+				g_ptr_array_add(kinds, g_strdup(text_of(h, yaml_mapping_get_key(h, i))));
+			}
+		g_ptr_array_add(names, NULL);
+		g_ptr_array_add(who, NULL);
+		g_ptr_array_add(kinds, NULL);
+		s->territory_classes = (gchar **)g_ptr_array_free(names, FALSE);
+		s->territory_holders = (gchar **)g_ptr_array_free(who, FALSE);
+		s->territory_kinds = (gchar **)g_ptr_array_free(kinds, FALSE);
+		s->territory_home = g_strdup(text_of(territory, "home"));
+	}
+	if (!number_of(territory, "days", 4, 1, 1000, &s->territory_days, name, error) ||
+	    !number_of(territory, "share", 0.25, 0, 1, &s->territory_share, name, error) ||
+	    !number_of(territory, "squad", 4, 1, 12, &s->territory_squad, name, error))
+		goto fail;
 	if (!read_spawns(s, yaml_mapping_get_sequence_member(m, "spawns"), error))
 		goto fail;
 	{

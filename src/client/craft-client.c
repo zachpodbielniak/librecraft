@@ -2434,10 +2434,17 @@ draw_world(
 	craft_client_moon_draw_earth(self);
 	craft_client_ship_draw_sky(self);
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_WORLD);
+	/* the blocks that are models go before the voxels: glass and water, which
+	 * the renderer draws last, then tint what is behind them.  Not from inside
+	 * a camper or a car: there the rain has to come first */
+	indoors = craft_client_rv_indoors(self);
+	self->model_shader = (lrg_light_set_get_shader(self->lights) != NULL)
+	                     ? (Shader *)grl_shader_get_handle(lrg_light_set_get_shader(self->lights)) : NULL;
+	if (!indoors)
+		craft_client_models_draw(self);
 	lrg_voxel_renderer_draw(self->renderer);
 	/* (0.74) under a camper's or a car's roof the rain goes first, so that
 	 * the walls cover it and it is only seen through the windows */
-	indoors = craft_client_rv_indoors(self);
 	if (indoors)
 	{
 		craft_client_weather_draw(self);
@@ -2464,10 +2471,9 @@ draw_world(
 	}
 
 	/* models draw lit (the light set's shader) in the colour pass */
-	self->model_shader = (lrg_light_set_get_shader(self->lights) != NULL)
-	                     ? (Shader *)grl_shader_get_handle(lrg_light_set_get_shader(self->lights)) : NULL;
 	craft_client_draw_entities(self);
-	craft_client_models_draw(self);
+	if (indoors)
+		craft_client_models_draw(self);
 	craft_client_racks_draw(self);
 	/* trains (0.48) */
 	craft_client_trains_draw(self);

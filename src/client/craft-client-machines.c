@@ -27,6 +27,9 @@
 /* how far a running pumpjack leans to either side, degrees */
 #define ROCK_DEGREES (0.12f * 180.0f / (gfloat)G_PI)
 
+/* how far beyond white the lamps of a machine that lights nothing shine */
+#define MACHINE_LAMP_SHINE (40u)
+
 /* blocks tracked for sounds only (their boxes stay) */
 static const gchar *const sound_only[] = { "furnace", "conveyor_drive", NULL };
 
@@ -381,10 +384,38 @@ craft_client_machines_model_of(
 	/* facing 0 looks to -Z, then clockwise seen from above (-90 degrees each) */
 	instance->yaw = -90.0f * (gfloat)lrg_voxel_block_registry_facing_of(self->registry, id, state);
 	if (entry->glow == CRAFT_MODEL_GLOW_ALWAYS || (state & CRAFT_MACHINE_STATE_RUNNING) != 0)
-		memset(instance->glow, 255, sizeof instance->glow);
+	{
+		guint light = lrg_voxel_block_registry_emission_of(self->registry, id, state);
+
+		/* as bright as the mesher makes a block that emits as much, in three
+		 * steps; the small lamp of a machine is just a little over white */
+		memset(instance->glow, 255, 3);
+		instance->glow[3] = (guint8)((light > 0) ? MIN((light + 4) / 5, 3u) * 85u : MACHINE_LAMP_SHINE);
+	}
 	if (def != NULL)
 		*def = entry;
 	return model;
+}
+
+/*
+ * second_of_two:
+ *
+ * Whether the block at a place is the second of two equal ones, one on the
+ * other.  Generated shops stack a shelf on a shelf, both of them lower
+ * halves, and craft_parts_complete_chunk() leaves them so: together they are
+ * the two blocks high that one model is, so the first draws it for both.  A
+ * longer column goes in pairs from its foot.
+ */
+static gboolean
+second_of_two(
+	CraftClient              *self,
+	const CraftClientMachine *m
+){
+	guint under = 0;
+
+	while (under < CRAFT_CHUNK_SIZE && lrg_voxel_world_get_voxel(self->world, m->x, m->y - 1 - (gint)under, m->z) == m->id)
+		under++;
+	return (under & 1u) != 0;
 }
 
 /**
@@ -419,6 +450,8 @@ craft_client_machines_gather(
 
 		/* (looked at here too: the light of what is too far costs more) */
 		if (model == 0 || dx * dx + dz * dz > (gdouble)def->range * def->range)
+			continue;
+		if (def->height > 1 && second_of_two(self, m))
 			continue;
 		instance.pos[0] = m->x + 0.5;
 		instance.pos[1] = m->y;

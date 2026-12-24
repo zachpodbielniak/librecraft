@@ -27,7 +27,9 @@ G_BEGIN_DECLS
  *   fourth is not used
  * @glow: red, green, blue the glowing parts of the model shine in, whatever
  *   the light; all 0 switches them off.  A part glows when its model says so
- *   (`glow:` in a .mesh.yaml); models without such parts ignore it
+ *   (`glow:` in a .mesh.yaml); models without such parts ignore it.  The
+ *   fourth is how far beyond white they shine, 0 not at all: a lamp that
+ *   lights a street has 255 and gets a halo, where the picture has any
  *
  * One copy of a model for one frame.  Start from
  * craft_client_model_instance_init().

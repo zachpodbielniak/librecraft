@@ -6,7 +6,7 @@ colors:
   case: "#23272b"
   hood: "#15181b"
   red: "#6e1f1a"
-  amber: "#ffb52e"
+  amber: "#ff9e1c"
   green: "#1d5a2c"
 icon: {angle: 25, pitch: 6}
 parts:

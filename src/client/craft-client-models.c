@@ -89,6 +89,7 @@ struct _CraftClientModels
 	CraftClientModelStats  stats;
 	GrlShader             *lit;       /* (nullable) */
 	GrlShader             *caster;    /* (nullable) */
+	gint                   gain_loc;  /* of glowGain in @lit */
 	gboolean               tried;     /* the programs were compiled, or could not be */
 };
 
@@ -116,6 +117,7 @@ static const gchar lit_vs[] =
 	"out vec4 fragColor;\n"
 	"out vec3 fragNormal;\n"
 	"out vec4 fragGlow;\n"
+	"out float fragShine;\n"
 	"void main() {\n"
 	"    fragPosition = copyPlace.xyz + turned(vertexPosition) * copyPlace.w;\n"
 	"    fragTexCoord = vertexTexCoord;\n"
@@ -123,6 +125,7 @@ static const gchar lit_vs[] =
 	"    fragNormal = turned(vertexNormal);\n"
 	/* the model marks its glowing parts with its second texture coordinate */
 	"    fragGlow = vec4(copyGlow.rgb, clamp(vertexTexCoord2.x, 0.0, 1.0));\n"
+	"    fragShine = copyGlow.a;\n"
 	"    gl_Position = mvp * vec4(fragPosition, 1.0);\n"
 	"}\n";
 
@@ -133,6 +136,8 @@ static const gchar lit_fs_head[] =
 	"in vec4 fragColor;\n"
 	"in vec3 fragNormal;\n"
 	"in vec4 fragGlow;\n"
+	"in float fragShine;\n"
+	"uniform float glowGain;\n"
 	"out vec4 finalColor;\n";
 
 static const gchar lit_fs_main[] =
@@ -143,7 +148,10 @@ static const gchar lit_fs_main[] =
 	"    if (s.albedo.a < alphaCutoff) discard;\n"
 	/* a lamp that is on hides the light that falls on it */
 	"    float on = fragGlow.a * max(fragGlow.r, max(fragGlow.g, fragGlow.b));\n"
-	"    s.emission += lrg_to_linear(texture(texture0, fragTexCoord).rgb * colDiffuse.rgb * fragGlow.rgb) * fragGlow.a;\n"
+	/* what lights a street is brighter than white, like the blocks that do
+	 * (lrg_voxel_renderer_set_glow()): the picture makes a halo of the rest */
+	"    s.emission += lrg_to_linear(texture(texture0, fragTexCoord).rgb * colDiffuse.rgb * fragGlow.rgb) * fragGlow.a *\n"
+	"        (1.0 + glowGain * fragShine);\n"
 	"    s.albedo.rgb *= 1.0 - on;\n"
 	"    finalColor = lrg_light_surface(fragPosition, n, fragTexCoord, s);\n"
 	"}\n";
@@ -422,6 +430,8 @@ compile(
 		return;
 	fs = g_strconcat(lit_fs_head, lrg_light_set_get_glsl_library(), lit_fs_main, NULL);
 	models->lit = program(lit_vs, fs, "models");
+	if (models->lit != NULL)
+		models->gain_loc = GetShaderLocation(*(const Shader *)grl_shader_get_handle(models->lit), "glowGain");
 	models->caster = program(caster_vs, caster_fs, "the shadows of models");
 }
 
@@ -909,6 +919,13 @@ craft_client_models_draw(
 	{
 		rlEnableShader(shader->id);
 		rlSetUniformMatrix(shader->locs[SHADER_LOC_MATRIX_MVP], view);
+		if (!self->shadow_pass)
+		{
+			/* 0 in the plain picture, which holds nothing brighter than white */
+			gfloat gain = (self->renderer != NULL) ? lrg_voxel_renderer_get_glow(self->renderer) : 0.0f;
+
+			rlSetUniform(models->gain_loc, &gain, SHADER_UNIFORM_FLOAT, 1);
+		}
 	}
 	for (i = 0; i < models->entries->len; i++)
 	{

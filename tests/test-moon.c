@@ -33,13 +33,13 @@ blocks(void)
 static void
 test_band(void)
 {
-	g_assert_cmpint(craft_dimension_at(0.0), ==, CRAFT_DIMENSION_OVERWORLD);
-	g_assert_cmpint(craft_dimension_at(-1048576.0), ==, CRAFT_DIMENSION_OVERWORLD);
-	g_assert_cmpint(craft_dimension_at(CRAFT_MOON_START_X), ==, CRAFT_DIMENSION_MOON);
-	g_assert_cmpint(craft_dimension_at(CRAFT_MOON_ORIGIN_X), ==, CRAFT_DIMENSION_MOON);
-	g_assert_cmpint(craft_dimension_at(CRAFT_DEEP_ORIGIN_X), ==, CRAFT_DIMENSION_DEEP);
+	g_assert_cmpint(craft_dimension_at(0.0, 0.0), ==, CRAFT_DIMENSION_OVERWORLD);
+	g_assert_cmpint(craft_dimension_at(-1048576.0, 0.0), ==, CRAFT_DIMENSION_OVERWORLD);
+	g_assert_cmpint(craft_dimension_at(CRAFT_MOON_START_X, 0.0), ==, CRAFT_DIMENSION_MOON);
+	g_assert_cmpint(craft_dimension_at(CRAFT_MOON_ORIGIN_X, 0.0), ==, CRAFT_DIMENSION_MOON);
+	g_assert_cmpint(craft_dimension_at(CRAFT_DEEP_ORIGIN_X, 0.0), ==, CRAFT_DIMENSION_DEEP);
 	g_assert_cmpstr(craft_dimension_to_string(CRAFT_DIMENSION_MOON), ==, "moon");
-	g_assert_cmpfloat_with_epsilon(craft_dimension_local_x(CRAFT_MOON_ORIGIN_X + 12.0), 12.0, 1e-9);
+	g_assert_cmpfloat_with_epsilon(craft_dimension_local_x(CRAFT_MOON_ORIGIN_X + 12.0, 0.0), 12.0, 1e-9);
 	g_assert_cmpfloat_with_epsilon(craft_dimension_gravity(CRAFT_DIMENSION_MOON), 1.0 / 6.0, 1e-9);
 	g_assert_cmpfloat_with_epsilon(craft_dimension_gravity(CRAFT_DIMENSION_OVERWORLD), 1.0, 1e-9);
 	g_assert_cmpint(craft_dimension_border(CRAFT_DIMENSION_MOON, 30000), ==, 7500);
@@ -776,8 +776,28 @@ test_air(
 	before = b->teleports;
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", CRAFT_MOON_ORIGIN_X + 4, y, 2));
 	WAIT_FOR(w, 10, b->teleports > before);
-	g_assert_cmpint(craft_dimension_at(b->teleported[0]), ==, CRAFT_DIMENSION_OVERWORLD);
+	g_assert_cmpint(craft_dimension_at(b->teleported[0], b->teleported[2]), ==, CRAFT_DIMENSION_OVERWORLD);
 	g_assert_true(bot_chat_contains(b, "Home again."));
+	/* 0.79: on the ground, with no portal built for them (flights used to
+	 * leave a lit frame and its platform wherever they came down) */
+	bot_pump(b, 5000);
+	{
+		gint at[3] = { (gint)floor(b->teleported[0]), (gint)floor(b->teleported[1]), (gint)floor(b->teleported[2]) };
+		gint dx;
+		gint dy;
+		gint dz;
+
+		g_assert_cmpint(bot_block(b, at[0], at[1] - 1, at[2]), !=, LRG_VOXEL_AIR);
+		for (dx = -6; dx <= 6; dx++)
+			for (dz = -6; dz <= 6; dz++)
+				for (dy = -4; dy <= 6; dy++)
+				{
+					gint id = bot_block(b, at[0] + dx, at[1] + dy, at[2] + dz);
+
+					g_assert_cmpint(id, !=, (gint)ITEM("portal"));
+					g_assert_cmpint(id, !=, (gint)ITEM("portal_frame"));
+				}
+	}
 }
 
 int

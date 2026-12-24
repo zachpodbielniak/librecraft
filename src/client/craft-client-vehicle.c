@@ -59,6 +59,8 @@ static const struct
 	{ "lunar_rover",     "lunar_rover.glb",     3.0f, 270.0f, NULL },
 	/* the airship (0.63): its gas envelope over the gondola (the gondola is a grid) */
 	{ "airship",         "airship_envelope.glb", 16.0f, 270.0f, "airship_loop" },
+	/* the lander (0.79) */
+	{ "mars_lander",     "mars_lander.glb",     5.0f, 180.0f, "lander_loop" },
 };
 
 /* engines of the vehicles drawn only as grids (0.66): no model, a sound */
@@ -394,7 +396,9 @@ craft_client_vehicles_update(
 		return FALSE;
 	e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(self->vehicle));
 	/* sneak: out */
-	if (craft_client_key_pressed(self, CRAFT_KEY_SNEAK) && !self->vdismount_sent && !self->chat_open && !self->inventory_open)
+	if (craft_client_key_pressed(self, CRAFT_KEY_SNEAK) && !self->vdismount_sent && !self->chat_open && !self->inventory_open &&
+	    /* (not out of a lander in the air, 0.79) */
+	    !(self->driving && self->vspec->mode == CRAFT_VEHICLE_LANDER && !self->vstate.on_ground))
 	{
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
 		self->vdismount_sent = TRUE;
@@ -420,6 +424,12 @@ craft_client_vehicles_update(
 				          (craft_client_key_down(self, CRAFT_KEY_SPRINT) ? 1.0 : 0.0);
 				in.brake = FALSE;
 			}
+			/* 0.79: a lander's engine is the jump key */
+			if (self->vspec->mode == CRAFT_VEHICLE_LANDER)
+			{
+				in.lift = craft_client_key_down(self, CRAFT_KEY_JUMP) ? 1.0 : 0.0;
+				in.brake = FALSE;
+			}
 		}
 		/* --drive (0.60, screenshots): held throttle and steering */
 		if (self->drive_forced)
@@ -429,6 +439,7 @@ craft_client_vehicles_update(
 			in.lift = self->drive_lift;
 			in.brake = FALSE;
 		}
+		self->vlift = (self->vstate.fuel > 0.0) ? (gfloat)CLAMP(in.lift, 0.0, 1.0) : 0.0f;
 		if (dt > 0.0)
 		{
 			/* a trailer weighs on its tug (0.33): its share of the pair's
@@ -446,6 +457,27 @@ craft_client_vehicles_update(
 			}
 			craft_vehicle_step(&eff, &self->vstate, &in, craft_vehicle_ground_probe, &pd, dt);
 			self->vcrash = MAX(self->vcrash, self->vstate.crash);
+			/* 0.79: how high a lander is over the ground, as far down as blocks are known */
+			self->vheight = -1.0;
+			if (self->vspec->mode == CRAFT_VEHICLE_LANDER)
+			{
+				gint d;
+
+				for (d = 1; d < 200; d++)
+				{
+					CraftVehicleCell c;
+
+					craft_vehicle_ground_probe((gint)floor(self->vstate.pos[0]), (gint)floor(self->vstate.pos[1] + 0.001) - d,
+					                           (gint)floor(self->vstate.pos[2]), &c, &pd);
+					if (c.unknown)
+						break;
+					if (c.solid)
+					{
+						self->vheight = d - 1 + self->vstate.pos[1] - floor(self->vstate.pos[1]);
+						break;
+					}
+				}
+			}
 			pull_trailer(self);
 		}
 		if (now - self->vsent >= SEND_EVERY)
@@ -462,7 +494,8 @@ craft_client_vehicles_update(
 			guint art = art_of(self->vspec->name);
 			const gchar *engine = engine_of(self->vspec->name, art);
 
-			craft_client_audio_set_engine(self, engine, (self->vspec->tank == 0 || self->vstate.fuel > 0.0) ? 1.0f : 0.0f,
+			craft_client_audio_set_engine(self, engine, (self->vspec->mode == CRAFT_VEHICLE_LANDER) ? self->vlift
+			                              : (self->vspec->tank == 0 || self->vstate.fuel > 0.0) ? 1.0f : 0.0f,
 			                              (gfloat)(0.8 + 0.9 * MIN(fabs(self->vstate.speed) / MAX(self->vspec->max_speed, 1.0), 1.25)));
 		}
 	}
@@ -589,6 +622,20 @@ craft_client_vehicles_hud(
 		const CraftVehicleSpec *ts = (t != NULL) ? craft_client_vehicle_spec(self, t) : NULL;
 		g_autofree gchar *towing = (ts != NULL) ? g_strdup_printf("   towing a %s", ts->label) : g_strdup("");
 
+		if (self->vspec->mode == CRAFT_VEHICLE_LANDER)
+		{
+			/* the two numbers a landing is about */
+			gdouble down = -self->vstate.vy;
+
+			if (self->vstate.on_ground)
+				return g_strdup_printf("%s   landed   fuel %.0f %%   health %.0f %%   jump: engine   sneak: get out", self->vspec->label,
+				                       self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0, health);
+			return g_strdup_printf("%s   %s %.0f   %s %.1f%s   along %.1f   fuel %.0f %%%s", self->vspec->label,
+			                       self->vheight >= 0.0 ? "height" : "altitude", self->vheight >= 0.0 ? self->vheight : self->vstate.pos[1],
+			                       down >= 0.0 ? "sinking" : "climbing", fabs(down),
+			                       (down > 4.0 && self->vheight >= 0.0 && self->vheight < down * down / 12.0) ? " TOO FAST" : "",
+			                       self->vstate.speed, self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0, self->vstate.fuel <= 0.0 ? " EMPTY" : "");
+		}
 		if (self->vspec->tank == 0)
 			return g_strdup_printf("%s   %.0f km/h   health %.0f %%%s   sneak: get out", self->vspec->label,
 			                       fabs(self->vstate.speed) * 3.6, health, towing);

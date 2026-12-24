@@ -1128,6 +1128,7 @@ open_world(
 	/* reactors and radiation (0.49) */
 	craft_nuclear_init(self);
 	craft_space_init(self);
+	craft_ships_init(self);
 	craft_grid_store_init(self);
 	craft_bodies_init(self);
 	craft_party_init(self);
@@ -1289,6 +1290,8 @@ open_world(
 		return FALSE;
 	if (!craft_economy_load(self, error))
 		return FALSE;
+	if (!craft_ships_load(self, error))
+		return FALSE;
 	default_server = self;
 	if (!craft_claims_load(self, error))
 		return FALSE;
@@ -1336,6 +1339,20 @@ save_world(
 	GPtrArray *items;
 	guint saved;
 	guint i;
+
+	/* the last save: everybody gets out first, as if they had left, so that
+	 * nobody is written down in mid-air in a lander (0.79) */
+	if (wait)
+	{
+		g_hash_table_iter_init(&iter, self->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &value))
+		{
+			CraftSession *s = value;
+
+			if (s->region != NULL)
+				craft_vehicles_session_left(self, s->region, s);
+		}
+	}
 
 	/*
 	 * The tick only copies each edited chunk (a palette copy, no
@@ -1391,6 +1408,7 @@ save_world(
 	craft_pollution_save(self);
 	craft_railway_save(self);
 	craft_economy_save(self);
+	craft_ships_save(self);
 	g_mutex_lock(&self->level_lock);
 	if (!craft_level_info_save(self->level, level_path, &error))
 		g_warning("saving %s: %s", level_path, error != NULL ? error->message : "?");
@@ -3154,6 +3172,13 @@ run_command(
 			reply(self, from, "%s", text);
 		}
 	}
+	else if (g_strcmp0(cmd, "ship") == 0 && from != NULL)
+	{
+		/* (0.79, operators) a ship to Mars without parts, trouble aboard, time skipped */
+		g_autofree gchar *line = craft_ships_command(self, from, argc - 1, argv + 1);
+
+		reply(self, from, "%s", line);
+	}
 	else if (g_strcmp0(cmd, "autodrive") == 0 && argc >= 3 && from != NULL && from->region != NULL)
 	{
 		/* (0.60, operators) the nearest vehicle of a kind drives itself:
@@ -4333,6 +4358,7 @@ global_phase_begin(
 	/* radiation sources age out; cores that melted down blow (0.49) */
 	craft_nuclear_global_tick(self);
 	craft_space_global_tick(self);
+	craft_ships_global_tick(self);
 	craft_bodies_global_tick(self);
 	craft_party_global_tick(self);
 	/* jobs, rents due and what is owed (0.78) */
@@ -4981,6 +5007,7 @@ craft_server_finalize(
 	craft_railway_free(self);
 	craft_nuclear_free(self);
 	craft_space_free(self);
+	craft_ships_free(self);
 	craft_bodies_free(self);
 	craft_party_free(self);
 	craft_people_free(self);

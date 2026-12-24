@@ -843,6 +843,10 @@ craft_block_entity_new_for_block(
 		return craft_research_desk_new(items);
 	if (g_strcmp0(block, "launch_pad") == 0)
 		return craft_launch_pad_new(items);
+	if (g_strcmp0(block, "ship_helm") == 0)
+		return craft_ship_helm_new();
+	if (g_strcmp0(block, "mission_control") == 0)
+		return craft_mission_control_new(items);
 	if (g_strcmp0(block, "sprinkler") == 0)
 		return craft_sprinkler_new();
 	if (g_strcmp0(block, "sentry_turret") == 0)

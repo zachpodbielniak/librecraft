@@ -1,0 +1,73 @@
+# The Mars ship's sections (0.79; docs/gameplay/spaceship.org).  Written as
+# campers.yaml's layouts are: layers from the bottom up, rows from the front
+# (z = 0) back, a character a cell from the left; `.` is air.
+#
+# Every section is 7 wide and 5 high and is set behind the one before it:
+# command, living, cargo (none or more), engineering, engine.  Each but the
+# first is open at its front and closed by the bulkhead of the one before,
+# with an airlock door in the middle, so a leak can be shut into one section.
+# Sections may be made longer; keep the width, the height and the doors.
+# Walls, floor and roof must be whole blocks: a lamp among them is a hole.
+legend:
+  h: ship_hull
+  s: ship_shield
+  w: ship_window
+  f: ship_floor
+  n: ship_nozzle
+  D: airlock_door
+  M: ship_helm
+  P: ship_reactor
+  E: ship_life_support
+  R: ship_water_recycler
+  B: ship_bunk
+  C: chest
+  T: crafting_table
+  O: electric_stove
+  L: ship_lamp
+
+campers:
+  # the helm behind a glass nose; mission lockers
+  ship_command:
+    size: [7, 5, 7]
+    layers:
+      - ["fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff"]
+      - ["hwwwwwh", "w..M..w", "h.....h", "h.....h", "hC...Ch", "h.....h", "hhhDhhh"]
+      - ["hwwwwwh", "w.....w", "w.....w", "h.....h", "h.....h", "h.....h", "hhhDhhh"]
+      - ["hwwwwwh", "h.....h", "h.....h", "h..L..h", "h.....h", "h.....h", "hhhhhhh"]
+      - ["hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh"]
+  # bunks, galley and water; shielded: the storm shelter
+  ship_living:
+    size: [7, 5, 8]
+    layers:
+      - ["fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff"]
+      - ["sB...Bs", "sB...Bs", "sB...Bs", "s.....s", "sT...Os", "sC...Rs", "s.....s", "sssDsss"]
+      - ["s.....s", "s.....s", "s.....s", "w.....w", "s.....s", "s.....s", "s.....s", "sssDsss"]
+      - ["s.....s", "s.....s", "s..L..s", "s.....s", "s.....s", "s..L..s", "s.....s", "sssssss"]
+      - ["sssssss", "sssssss", "sssssss", "sssssss", "sssssss", "sssssss", "sssssss", "sssssss"]
+  # room for what you take along
+  ship_cargo:
+    size: [7, 5, 6]
+    layers:
+      - ["fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff"]
+      - ["hC...Ch", "hCC.CCh", "h.....h", "hCC.CCh", "hC...Ch", "hhhDhhh"]
+      - ["hCC.CCh", "h.....h", "h.....h", "h.....h", "hCC.CCh", "hhhDhhh"]
+      - ["h.....h", "h.....h", "h..L..h", "h.....h", "h.....h", "hhhhhhh"]
+      - ["hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh"]
+  # the reactor, life support and a bench
+  ship_engineering:
+    size: [7, 5, 8]
+    layers:
+      - ["fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff", "fffffff"]
+      - ["h.....h", "hT...Ch", "h.....h", "h.....h", "h.PPP.h", "h.....h", "hE...Eh", "hhhhhhh"]
+      - ["h.....h", "h.....h", "h.....h", "h.....h", "h.PPP.h", "h.....h", "h.....h", "hhhhhhh"]
+      - ["h.....h", "h..L..h", "h.....h", "h.....h", "h..L..h", "h.....h", "h.....h", "hhhhhhh"]
+      - ["hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh", "hhhhhhh"]
+  # the fusion drive: nothing to walk into
+  ship_engine:
+    size: [7, 5, 4]
+    layers:
+      - ["hhhhhhh", ".nnnnn.", ".nnnnn.", ".n.n.n."]
+      - ["hhhhhhh", "hnnnnnh", ".nnnnn.", ".n.n.n."]
+      - ["hhhhhhh", "hnnnnnh", ".nnnnn.", ".n.n.n."]
+      - ["hhhhhhh", "hnnnnnh", ".nnnnn.", ".n.n.n."]
+      - ["hhhhhhh", ".nnnnn.", ".nnnnn.", ".n.n.n."]

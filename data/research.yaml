@@ -22,7 +22,7 @@
 #     seconds   analysis time (with power)
 #     unlocks   items and blocks it lets one make
 
-eras: [primitive, bronze, iron, black_powder, oil_power, chemistry, robotics, deep, orbit, moon]
+eras: [primitive, bronze, iron, black_powder, oil_power, chemistry, robotics, deep, orbit, moon, mars]
 
 nodes:
   # ── primitive ──────────────────────────────────────────────────────────
@@ -129,3 +129,11 @@ nodes:
       unlocks: [electrolyser, oxygen_canister, lunar_rover] }
   - { id: fusion, name: "Fusion power", era: moon, requires: [lunar_industry], samples: { helium3: 8, reinforced_concrete: 8 }, seconds: 900,
       unlocks: [fusion_reactor, helium3_cell] }
+
+  # ── Mars (0.79) ────────────────────────────────────────────────────────
+  - { id: deep_space, name: "Deep space flight", era: mars, requires: [fusion], samples: { helium3_cell: 4, circuit_board: 32 }, seconds: 900,
+      unlocks: [mission_control, command_module, living_module, cargo_module] }
+  - { id: ship_power, name: "Ship power", era: mars, requires: [deep_space], samples: { enriched_uranium: 8, steel_block: 8 }, seconds: 1200,
+      unlocks: [engineering_module, fusion_drive] }
+  - { id: planetary_landing, name: "Planetary landing", era: mars, requires: [deep_space], samples: { regolith: 64, aluminium_alloy: 32 }, seconds: 900,
+      unlocks: [mars_lander, lander_autopilot] }

@@ -1332,6 +1332,16 @@ craft_vehicles_mount(
 	s->vehicle_credit[2] = CLIMB_START;
 	s->vehicle_coast = (spec->tank == 0 || craft_vehicle_get_fuel(v) > 0.0) ? craft_vehicle_coast_distance(spec) : 0.0;
 	s->vehicle_rejects = 0;
+	{
+		CraftVehicleState at;
+
+		craft_vehicle_get_state(v, &at);
+		s->lander_v = at.vy;
+		s->lander_dy = 0.0;
+		s->lander_top = at.pos[1];
+		s->lander_ticks = 0;
+		s->lander_down = at.on_ground;
+	}
 	seat_riders(region, v);
 	send_mount(s, v);
 	send_state(s, v);
@@ -1443,6 +1453,172 @@ craft_session_container(
 	return craft_vehicle_get_cargo(v);
 }
 
+#define LANDER_LATE (8.0)       /* blocks an empty one may be over where it should have fallen to */
+
+static gint landing_level (CraftServer     *self,
+                           CraftTickRegion *region,
+                           const gdouble   *from);
+
+/* ── landers (0.79) ──────────────────────────────────────────────────── */
+
+/**
+ * craft_vehicles_hard_landing: (skip)
+ * @ctx: the tick
+ * @v: a lander
+ * @speed: how fast it came down, blocks a second
+ *
+ * What the legs do not take: the riders are hurt, the lander is damaged,
+ * and a really hard one bursts the hold open.
+ */
+void
+craft_vehicles_hard_landing(
+	CraftEntityTick *ctx,
+	CraftVehicle    *v,
+	gdouble          speed
+){
+	gdouble over = craft_vehicle_lander_impact(MIN(speed, MAX_CRASH));
+	CraftBlockEntity *cargo = craft_vehicle_get_cargo(v);
+	gdouble pos[3];
+	guint seat;
+	guint i;
+
+	if (over <= 0.0)
+		return;
+	craft_entity_get_position(CRAFT_ENTITY(v), pos);
+	for (seat = 0; seat < 2; seat++)
+	{
+		CraftSession *r = rider_of(ctx->region, v, seat);
+
+		if (r != NULL)
+		{
+			say(r, over > 4.0 ? "That was no landing." : "A hard landing.");
+			craft_player_hurt_by(ctx->server, ctx->region, r, over * 1.2, "crash");
+		}
+	}
+	craft_region_sound(ctx->server, ctx->region, "explosion", pos[0], pos[1], pos[2]);
+	pos[1] += 0.5;
+	for (i = 0; over > 4.0 && cargo != NULL && i < craft_inventory_get_size(craft_block_entity_get_inventory(cargo)); i++)
+	{
+		CraftItemStack st = *craft_inventory_get(craft_block_entity_get_inventory(cargo), i);
+
+		if (craft_item_stack_is_empty(&st))
+			continue;
+		craft_inventory_set(craft_block_entity_get_inventory(cargo), i, NULL);
+		craft_region_spawn_item(ctx->server, ctx->region, pos, &st, NULL);
+	}
+	craft_vehicle_set_hit_by_player(v, FALSE);
+	craft_entity_hurt(CRAFT_ENTITY(v), ctx, over * 6.0, 0);
+}
+
+/**
+ * craft_vehicles_in_cabin: (skip)
+ * @region: the player's region
+ * @s: a player
+ *
+ * Returns: whether they sit in a cabin with its own air
+ */
+gboolean
+craft_vehicles_in_cabin(
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v = vehicle_in(region, s->vehicle);
+
+	return v != NULL && craft_vehicle_get_spec(v)->mode == CRAFT_VEHICLE_LANDER;
+}
+
+/**
+ * craft_vehicles_may_leave: (skip)
+ * @region: the rider's region
+ * @s: a rider
+ *
+ * Returns: whether they may get out here (nobody steps out of a lander in
+ *   the air)
+ */
+gboolean
+craft_vehicles_may_leave(
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v = vehicle_in(region, s->vehicle);
+	CraftVehicleState st;
+
+	if (v == NULL || craft_vehicle_get_spec(v)->mode != CRAFT_VEHICLE_LANDER)
+		return TRUE;
+	craft_vehicle_get_state(v, &st);
+	return (s->seat == 0) ? s->lander_down : st.on_ground;
+}
+
+/* lander_moved: what a move of a lander costs, and how hard it touched down
+ *
+ * Fix: CWE-602 (the client's word) - the fuel and the impact are worked out from
+ * how the server saw it move: the speed over the last few ticks, and the
+ * push it must have had to change so.  The client's own impact only counts
+ * when it is worse */
+static gdouble
+lander_moved(
+	CraftServer            *self,
+	CraftTickRegion        *region,
+	CraftSession           *s,
+	const CraftVehicleSpec *spec,
+	CraftVehicleState      *st,
+	const gdouble          *p,
+	gdouble                 dy,
+	guint64                 elapsed,
+	gdouble                 crash
+){
+	gdouble rate = (gdouble)MAX(self->tick_rate, 1u);
+	gdouble g = 24.0 * craft_dimension_gravity(craft_dimension_at(p[0], p[2]));
+	gdouble below[3];
+	gboolean down;
+	gboolean had_fuel = spec->tank == 0 || st->fuel > 0.0;
+	gdouble hit = 0.0;
+
+	below[0] = p[0];
+	below[1] = p[1] - 0.15;
+	below[2] = p[2];
+	down = !box_clear(self, region, spec, below, 0.05, 0.05) &&
+	       lrg_voxel_world_has_chunk(region->world, (gint)floor(below[0]) >> CRAFT_CHUNK_SHIFT, (gint)floor(below[1]) >> CRAFT_CHUNK_SHIFT,
+	                                 (gint)floor(below[2]) >> CRAFT_CHUNK_SHIFT);
+	s->lander_dy += dy;
+	s->lander_ticks += (guint)elapsed;
+	if (down && !s->lander_down)
+	{
+		/* (three to spare: the last moment's braking is not in the average) */
+		hit = MAX(-s->lander_v - 3.0, 0.0);
+		if (isfinite(crash))
+			hit = MAX(hit, MIN(crash, MAX_CRASH));
+	}
+	else if (!down && isfinite(crash) && crash > 0.0)
+		hit = MIN(crash, MAX_CRASH);     /* into a hillside */
+	if ((gdouble)s->lander_ticks * 5.0 >= rate || down)
+	{
+		gdouble dt = (gdouble)MAX(s->lander_ticks, 1u) / rate;
+		gdouble v = s->lander_dy / dt;
+		gdouble push = CLAMP(((v - s->lander_v) / dt + g) / spec->lift, 0.0, 1.0);
+
+		if (!down)
+		{
+			st->fuel = MAX(0.0, st->fuel - spec->burn * push * dt);
+			craft_pollution_emit_fuel(self, region, (gint)floor(p[0]), (gint)floor(p[1]), (gint)floor(p[2]), spec->fluid,
+			                          spec->burn * push * dt, s->name);
+		}
+		/* Fix: CWE-602 - no faster upwards than engine and gravity allow from the
+		 * speed it had: a client that stops dead over the ground, or climbs in
+		 * little hops on an empty tank, is still falling as far as the server
+		 * is concerned, and lands that hard.  (Half as much again and a block a
+		 * second to spare: moves come in uneven numbers) */
+		v = MIN(v, s->lander_v + ((had_fuel ? (spec->lift - g) * 1.5 : -g * 0.75) * dt) + (had_fuel ? 1.0 : 0.25));
+		s->lander_v = down ? 0.0 : MAX(v, -MAX_CRASH);
+		s->lander_dy = 0.0;
+		s->lander_ticks = 0;
+	}
+	s->lander_down = down;
+	st->on_ground = down;
+	st->vy = s->lander_v;
+	return hit;
+}
+
 /* ── driving ─────────────────────────────────────────────────────────── */
 
 /**
@@ -1479,6 +1655,7 @@ craft_vehicles_move(
 	gboolean afloat = FALSE;
 	gboolean airborne = FALSE;
 	gboolean had_fuel;
+	gboolean fell = FALSE;
 
 	g_variant_get(body, "(uddddd)", &id, &p[0], &p[1], &p[2], &yaw, &crash);
 	v = vehicle_in(region, id);
@@ -1545,6 +1722,20 @@ craft_vehicles_move(
 		airborne = (spec->tank == 0 || st.fuel > 0.0);
 		climb = airborne ? spec->lift * 1.25 * MAX(seconds, 1.0 / rate) + 0.25 : 0.0;
 	}
+	/* 0.79: a lander goes up on its engine: the time since the last move earns
+	 * the climb, saved up like the way across, so a flood of moves climbs no
+	 * faster */
+	if (ok && spec->mode == CRAFT_VEHICLE_LANDER)
+	{
+		airborne = (spec->tank == 0 || st.fuel > 0.0);
+		s->vehicle_credit[1] = MIN(s->vehicle_credit[1] + spec->lift * MOVE_SLACK * seconds, spec->lift * 2.0);
+		/* (out of fuel it still rises on the speed it has) */
+		if (!airborne)
+			climb = MIN(s->vehicle_credit[1], MAX(s->lander_v, 0.0) * MAX(seconds, 0.0));
+		else
+			climb = s->vehicle_credit[1];
+		airborne = TRUE;
+	}
 	ok = ok && (dy <= 0.0 || afloat || dy <= climb);
 	ok = ok && dy >= -s->vehicle_credit[2];
 	/* and a vehicle that went up stands on what it went up onto: no hovering
@@ -1567,7 +1758,7 @@ craft_vehicles_move(
 	 * vehicle anywhere.  The coast is one budget, refilled only while there
 	 * is fuel */
 	had_fuel = (spec->tank == 0 || st.fuel > 0.0);
-	ok = ok && (had_fuel || h <= s->vehicle_coast);
+	ok = ok && (had_fuel || h <= s->vehicle_coast || spec->mode == CRAFT_VEHICLE_LANDER);
 
 	/* 5. the world: a loaded chunk, the box free at the end, and a free way there */
 	ok = ok && lrg_voxel_world_has_chunk(region->world, (gint)floor(p[0]) >> CRAFT_CHUNK_SHIFT,
@@ -1594,9 +1785,31 @@ craft_vehicles_move(
 	/* 6. accepted: spend the credits, burn the fuel, move the vehicle */
 	s->vehicle_rejects = 0;
 	s->vehicle_credit[0] -= h;
-	s->vehicle_credit[1] = MAX(MIN(s->vehicle_credit[1] + h, CLIMB_CAP) - MAX(dy, 0.0), 0.0);
+	if (spec->mode == CRAFT_VEHICLE_LANDER)
+		s->vehicle_credit[1] = MAX(s->vehicle_credit[1] - MAX(dy, 0.0), 0.0);
+	else
+		s->vehicle_credit[1] = MAX(MIN(s->vehicle_credit[1] + h, CLIMB_CAP) - MAX(dy, 0.0), 0.0);
 	s->vehicle_credit[2] -= MAX(-dy, 0.0);
-	if (spec->tank > 0)
+	if (spec->mode == CRAFT_VEHICLE_LANDER)
+	{
+		crash = lander_moved(self, region, s, spec, &st, p, dy, elapsed, crash);
+		/* Fix: CWE-602 - an empty lander falls, whatever its pilot's client says: one
+		 * that stays up is put where it would have hit the ground */
+		if (had_fuel || s->lander_down)
+			s->lander_top = p[1];
+		else if (p[1] > (s->lander_top += s->lander_v * seconds) + LANDER_LATE)
+		{
+			p[1] = landing_level(self, region, p);
+			crash = MAX(-s->lander_v, 0.0);
+			s->lander_v = 0.0;
+			s->lander_dy = 0.0;
+			s->lander_down = TRUE;
+			st.on_ground = TRUE;
+			st.vy = 0.0;
+			fell = TRUE;
+		}
+	}
+	else if (spec->tank > 0)
 	{
 		if (had_fuel)
 			s->vehicle_coast = craft_vehicle_coast_distance(spec);
@@ -1612,6 +1825,26 @@ craft_vehicles_move(
 	craft_vehicle_set_state(v, &st);
 	seat_riders(region, v);
 	pull_trailer(self, region, v);
+	if (fell)
+		send_mount(s, v);
+	if (spec->mode == CRAFT_VEHICLE_LANDER)
+	{
+		CraftEntityTick ctx;
+
+		ctx.server = self;
+		ctx.region = region;
+		ctx.dt = 1.0 / rate;
+		if (crash > 0.0 && (region->ticks < s->vehicle_crash_tick || region->ticks - s->vehicle_crash_tick >= CRASH_COOLDOWN))
+		{
+			s->vehicle_crash_tick = region->ticks;
+			craft_vehicles_hard_landing(&ctx, v, crash);
+		}
+		/* high enough, it meets its ship */
+		else if (s->lander_v > 0.0 && (p[1] > self->level->max_y - CRAFT_LANDER_DOCK ||
+		                               p[1] > craft_world_generator_surface_height(self->generator, (gint)floor(p[0]), (gint)floor(p[2])) + CRAFT_LANDER_ORBIT))
+			(void)craft_ships_dock(self, region, s, v);
+		return;
+	}
 
 	/* 7. impacts the driver's physics saw: no faster than anything falls, and
 	 * not more often than every CRASH_COOLDOWN ticks.
@@ -1675,10 +1908,52 @@ craft_vehicles_session_tick(
 		send_mount(s, NULL);
 		return;
 	}
+	if (s->mount_again > 0 && --s->mount_again == 0)
+	{
+		send_mount(s, v);
+		send_state(s, v);
+	}
 	/* a passenger rides along as the driver moves (or the cart rolls) */
 	seat_riders(region, v);
 	if ((region->ticks + s->id) % MAX(self->tick_rate, 1u) == 0)
 		send_state(s, v);
+}
+
+#define LANDER_WAY_DOWN (50.0)  /* mB a lander burns for each block down */
+
+/* landing_level: the height of the first free cell over what lies under a
+ * lander at @from: the ground, or a roof on the way to it. Cells that are not
+ * loaded are taken as the generator made them. */
+static gint
+landing_level(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	const gdouble   *from
+){
+	CraftVehicleProbeData pd = { NULL, NULL };
+	gint x = (gint)floor(from[0]);
+	gint z = (gint)floor(from[2]);
+	gint low = self->level->min_y;
+	gint dx;
+	gint dz;
+	gint y;
+
+	pd.ground = self->vehicle_ground;
+	pd.world = region->world;
+	for (dx = -1; dx <= 1; dx++)
+		for (dz = -1; dz <= 1; dz++)
+			low = MAX(low, craft_world_generator_surface_height(self->generator, x + dx, z + dz));
+	for (y = (gint)floor(from[1]); y > low; y--)
+		for (dx = -1; dx <= 1; dx++)
+			for (dz = -1; dz <= 1; dz++)
+			{
+				CraftVehicleCell cell;
+
+				craft_vehicle_ground_probe(x + dx, y, z + dz, &cell, &pd);
+				if (cell.solid && !cell.unknown)
+					return y + 1;
+			}
+	return low + 1;
 }
 
 /**
@@ -1697,12 +1972,40 @@ craft_vehicles_session_left(
 ){
 	CraftVehicle *v;
 
-	(void)self;
 	if (s->vehicle == 0)
 		return;
 	v = vehicle_in(region, s->vehicle);
 	if (v != NULL && craft_vehicle_get_rider(v, s->seat) == s->id)
 		craft_vehicle_set_rider(v, s->seat, 0);
+	/* 0.79: out of a lander in the air: it is set down at once if nobody else
+	 * is in it, and the player is found on the ground, not falling. (Left to
+	 * fly down alone it would hang where the loaded world ends: with its
+	 * pilot gone nothing keeps the chunks round it.) */
+	if (v != NULL && craft_vehicle_get_spec(v)->mode == CRAFT_VEHICLE_LANDER)
+	{
+		gint top = landing_level(self, region, s->pos);
+
+		if (s->pos[1] > top + 3.0)
+			s->pos[1] = top;
+		s->fall_peak = s->pos[1];
+		s->airborne = FALSE;
+		if (craft_vehicle_get_rider(v, 0) == 0 && craft_vehicle_get_rider(v, 1) == 0)
+		{
+			CraftVehicleState st;
+
+			craft_vehicle_get_state(v, &st);
+			if (!st.on_ground && st.pos[1] > top)
+			{
+				/* (what the way down would have burnt, near enough) */
+				st.fuel = MAX(0.0, st.fuel - (st.pos[1] - top) * LANDER_WAY_DOWN);
+				st.pos[1] = top;
+				st.speed = 0.0;
+				st.vy = 0.0;
+				st.on_ground = TRUE;
+				craft_vehicle_set_state(v, &st);
+			}
+		}
+	}
 	s->vehicle = 0;
 }
 

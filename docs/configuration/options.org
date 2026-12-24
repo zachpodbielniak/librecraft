@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.78.0
+#+version: 0.79.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -463,10 +463,13 @@ Parties (0.72): players who play together see each other and share markers (docs
 
 ** =server.space=
 
-The Moon's air (0.73, docs/gameplay/moon.org).
+Air off the Earth (0.73, docs/gameplay/moon.org) and the way to Mars (0.79, docs/gameplay/spaceship.org).
 
 - =server.space.airtight= (boolean, default =true=) :: Air is held by closed rooms that life support fills. Off: there is air within eight blocks of working life support, room or none, as before 0.73.
 - =server.space.max_room= (integer, 64 to 32768, default =4096=) :: The most blocks of space a room may have to hold air. Bigger ones cost the server more each time a wall changes.
+- =server.space.transit_minutes= (integer, 1 to 120, default =10=) :: Real minutes the ship takes to Mars when nothing goes wrong (0.79, docs/gameplay/spaceship.org). It waits while nobody is aboard.
+- =server.space.window_days= (integer, 1 to 1000, default =10=) :: Game days from one launch window to Mars to the next.
+- =server.space.window_open_days= (integer, 1 to 1000, default =1=) :: Game days a launch window stays open.
 
 ** =server.claims=
 

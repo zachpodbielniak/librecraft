@@ -350,6 +350,49 @@ build(
 
 /* arrive: find a portal near the target, or build one; FALSE while the
  * chunks are not there yet */
+/* where a flight (craft_portals_send()) sets its passenger down: on the
+ * ground at its target, or, in the crossing, on the ship's floor once that
+ * is there.  Nothing is built.  FALSE: not yet */
+static gboolean
+land(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	gint tx = s->portal_target[0];
+	gint ty = s->portal_target[1];
+	gint tz = s->portal_target[2];
+	gint lo = MAX(ty - SEARCH_DEPTH, self->level->min_y);
+	gint hi = MIN(ty + SEARCH_DEPTH, self->level->max_y);
+	gint d;
+
+	if (!arrival_loaded(region, tx, lo, hi, tz))
+		return FALSE;
+	/* the nearest floor with room for a body, up or down */
+	for (d = 0; d <= SEARCH_DEPTH; d++)
+	{
+		gint k;
+
+		for (k = 0; k < ((d > 0) ? 2 : 1); k++)
+		{
+			gint y = ty + ((k == 0) ? d : -d);
+
+			if (y - 1 < lo || y + 1 > hi ||
+			    !lrg_voxel_block_registry_is_collidable(self->registry, at(region, tx, y - 1, tz)) ||
+			    lrg_voxel_block_registry_is_collidable(self->registry, at(region, tx, y, tz)) ||
+			    lrg_voxel_block_registry_is_collidable(self->registry, at(region, tx, y + 1, tz)))
+				continue;
+			teleport(s, tx + 0.5, y, tz + 0.5);
+			return TRUE;
+		}
+	}
+	/* in space there is no ground to wait for but the ship's */
+	if (craft_dimension_at(tx, tz) == CRAFT_DIMENSION_TRANSIT)
+		return FALSE;
+	teleport(s, tx + 0.5, ty, tz + 0.5);
+	return TRUE;
+}
+
 static gboolean
 arrive(
 	CraftServer     *self,
@@ -395,7 +438,7 @@ arrive(
 		/* 2. none: build one where there is ground (or the Deep's floor) */
 		gint gy = G_MININT;
 
-		if (craft_dimension_at(tx) == CRAFT_DIMENSION_DEEP)
+		if (craft_dimension_at(tx, tz) == CRAFT_DIMENSION_DEEP)
 		{
 			CraftDeep *deep = craft_world_generator_get_deep(self->generator);
 
@@ -442,12 +485,12 @@ craft_portals_session_tick(
 		s->portal_cooldown--;
 	if (s->portal_pending)
 	{
-		if (arrive(self, region, s))
+		if (s->portal_flight ? land(self, region, s) : arrive(self, region, s))
 			s->portal_pending = FALSE;
 		return;
 	}
-	/* (0.52) a portal on the Moon leads nowhere: the way home is the return capsule */
-	if (s->dead || s->vehicle != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR || craft_dimension_at(s->pos[0]) == CRAFT_DIMENSION_MOON ||
+	/* (0.52) a portal off the Earth leads nowhere: the way home is a capsule or a ship */
+	if (s->dead || s->vehicle != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR || craft_dimension_at(s->pos[0], s->pos[2]) >= CRAFT_DIMENSION_MOON ||
 	    !in_portal(self, region, s))
 	{
 		s->portal_ticks = 0;
@@ -465,7 +508,7 @@ craft_portals_session_tick(
 		gint b;
 
 		craft_dimension_portal_target(s->pos[0], s->pos[2], &tx, &tz);
-		to = craft_dimension_at(tx);
+		to = craft_dimension_at(tx, tz);
 		b = craft_dimension_border(to, self->level->border) - 16;
 		if (to == CRAFT_DIMENSION_DEEP)
 			tx = CRAFT_DEEP_ORIGIN_X + CLAMP(tx - CRAFT_DEEP_ORIGIN_X, -b, b);
@@ -477,6 +520,7 @@ craft_portals_session_tick(
 		s->portal_target[1] = ty;
 		s->portal_target[2] = (gint)floor(tz);
 		s->portal_pending = TRUE;
+		s->portal_flight = FALSE;
 		s->portal_ticks = 0;
 		s->portal_cooldown = COOLDOWN_SECONDS * tps;
 		g_message("%s travels to the %s (%d %d %d)", s->name, craft_dimension_to_string(to), s->portal_target[0], ty,
@@ -505,10 +549,14 @@ craft_portals_send(
 	gint          y,
 	gint          z
 ){
+	/* (or the seat would pull them back) */
+	if (s->vehicle != 0 && s->region != NULL)
+		craft_vehicles_dismount(self, s->region, s);
 	s->portal_target[0] = x;
 	s->portal_target[1] = y;
 	s->portal_target[2] = z;
 	s->portal_pending = TRUE;
+	s->portal_flight = TRUE;
 	s->portal_ticks = 0;
 	s->portal_cooldown = COOLDOWN_SECONDS * MAX(self->tick_rate, 1u);
 	teleport(s, x + 0.5, y + 0.5, z + 0.5);

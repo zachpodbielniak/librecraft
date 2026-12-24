@@ -382,7 +382,7 @@ anchors_new(
 
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
-		if (craft_dimension_at((gint)floor(((CraftSession *)v)->pos[0])) == CRAFT_DIMENSION_OVERWORLD)
+		if (craft_dimension_at((gint)floor(((CraftSession *)v)->pos[0]), (gint)floor(((CraftSession *)v)->pos[2])) == CRAFT_DIMENSION_OVERWORLD)
 			g_array_append_vals(out, ((CraftSession *)v)->pos, 1);
 	g_hash_table_iter_init(&iter, rail->trains);
 	while (g_hash_table_iter_next(&iter, NULL, &v))

@@ -1718,7 +1718,10 @@ pump_packets(
 			g_variant_get(body, "(ubbyb)", &self->o2_left, &self->o2_air, &self->o2_suit, &self->o2_room, &self->o2_leak);
 			self->o2_room = MIN(self->o2_room, 100u);
 			self->o2_left = MIN(self->o2_left, 3600u);
-			self->o2_shown = craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_MOON;
+			self->o2_shown = craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2]));
+			break;
+		case CRAFT_PACKET_SHIP:
+			craft_client_ship_state(self, body);
 			break;
 		case CRAFT_PACKET_RADIATION:
 			g_variant_get(body, "(ddb)", &self->rad_rate, &self->rad_dose, &self->rad_geiger);
@@ -2098,7 +2101,7 @@ apply_sky(
 	craft_client_weather_sky(self, &horizon, &amb, &day);
 	/* the Deep (0.31): no sun and no sky; a haze and a light everywhere
 	 * (lava and embers do the rest), coloured by the palette */
-	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_DEEP)
 	{
 		GrlColor haze;
 
@@ -2107,9 +2110,11 @@ apply_sky(
 		lrg_sky_dome_set_horizon_color(self->sky, &horizon);
 		day = 0.0f;
 	}
-	/* the Moon (0.52): no air, so a black sky by day and night, the sun
-	 * hard and white, and the ground lit flat grey where it is not */
-	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_MOON)
+	/* the Moon (0.52) and the way to Mars (0.79): no air, so a black sky by
+	 * day and night, the sun hard and white, and the ground lit flat grey
+	 * where it is not */
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MOON ||
+	    craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_TRANSIT)
 	{
 		GrlColor black = { 4, 4, 8, 255 };
 		GrlColor low = { 10, 10, 16, 255 };
@@ -2120,6 +2125,27 @@ apply_sky(
 		amb.r = amb.g = 96;
 		amb.b = 104;
 		day = MAX(day, 0.75f);
+	}
+	/* Mars (0.79): fine dust fills its thin air: butterscotch by day, and blue
+	 * round a sun that is low, the wrong way about from the Earth */
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MARS)
+	{
+		gfloat low = CLAMP(1.0f - fabsf(sun.y) * 5.0f, 0.0f, 1.0f);
+		gfloat d = CLAMP(day, 0.0f, 1.0f);
+		GrlColor top;
+
+		top.r = (guint8)(6.0f + 150.0f * d * (1.0f - 0.45f * low));
+		top.g = (guint8)(5.0f + 104.0f * d * (1.0f - 0.25f * low));
+		top.b = (guint8)(9.0f + 66.0f * d + 40.0f * low * d);
+		top.a = 255;
+		horizon.r = (guint8)(14.0f + 206.0f * d * (1.0f - 0.45f * low));
+		horizon.g = (guint8)(9.0f + 152.0f * d * (1.0f - 0.10f * low));
+		horizon.b = (guint8)(9.0f + 102.0f * d + 90.0f * low * d);
+		lrg_sky_dome_set_zenith_color(self->sky, &top);
+		lrg_sky_dome_set_horizon_color(self->sky, &horizon);
+		amb.r = (guint8)(34.0f + 86.0f * d);
+		amb.g = (guint8)(28.0f + 66.0f * d);
+		amb.b = (guint8)(30.0f + 50.0f * d);
 	}
 	lrg_light_set_set_ambient(self->lights, &amb);
 	if (day > 0.01f)
@@ -2217,9 +2243,9 @@ draw_world(
 	/* the Deep (0.31) has no sky light: a higher floor of baked light so its
 	 * caverns read as glowing rock, not black; the two worlds are never in
 	 * view together, so crossing over remeshes what is held */
-	if ((gint)craft_dimension_at(eye[0]) != self->dimension_shown)
+	if ((gint)craft_dimension_at(eye[0], eye[2]) != self->dimension_shown)
 	{
-		self->dimension_shown = (gint)craft_dimension_at(eye[0]);
+		self->dimension_shown = (gint)craft_dimension_at(eye[0], eye[2]);
 		lrg_voxel_mesher_set_min_light(lrg_voxel_renderer_get_mesher(self->renderer),
 		                               craft_client_palette_min_light(self, self->dimension_shown == CRAFT_DIMENSION_DEEP));
 		lrg_voxel_renderer_remesh_all(self->renderer);
@@ -2256,6 +2282,7 @@ draw_world(
 	lrg_sky_dome_draw(self->sky, &cam);
 	/* the Earth over the Moon (0.52) */
 	craft_client_moon_draw_earth(self);
+	craft_client_ship_draw_sky(self);
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_WORLD);
 	lrg_voxel_renderer_draw(self->renderer);
 	/* (0.74) under a camper's or a car's roof the rain goes first, so that

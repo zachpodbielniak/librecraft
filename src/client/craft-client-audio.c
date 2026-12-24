@@ -968,7 +968,7 @@ choose_track(
 			return TRACK_ROAD;
 	}
 	/* the Deep has its own theme wherever you are in it (0.38) */
-	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_DEEP)
 		return TRACK_DEEP;
 	for (i = 1; i < N_LOOPS; i++)
 		if (craft_client_nearest_machine(self, au->loop_ids[i], CRAFT_MACHINE_STATE_RUNNING, MACHINE_MUSIC, NULL) != NULL)

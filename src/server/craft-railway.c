@@ -2540,7 +2540,7 @@ city_lines(
 		gint px = (gint)floor(s->pos[0]);
 
 		if (s->dead || !craft_world_generator_rail_row(self->generator, (gint)floor(s->pos[2]), &line, &bed) ||
-		    fabs(s->pos[2] - line) > CITY_REACH || craft_dimension_at(px) != CRAFT_DIMENSION_OVERWORLD)
+		    fabs(s->pos[2] - line) > CITY_REACH || craft_dimension_at(px, s->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
 			continue;
 		for (k = (gint)floor((gdouble)(px - CITY_REACH) / CITY_PIECE); k <= (gint)floor((gdouble)(px + CITY_REACH) / CITY_PIECE); k++)
 		{

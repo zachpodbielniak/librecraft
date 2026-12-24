@@ -154,6 +154,31 @@ take_held(
 	s->inv_dirty = TRUE;
 }
 
+/**
+ * craft_player_take_held: (skip)
+ * @self: the server
+ * @s: a player (its region's thread)
+ * @item: an item's name
+ *
+ * Uses up one of what the player holds, if it is @item (not in creative).
+ *
+ * Returns: whether they hold it
+ */
+gboolean
+craft_player_take_held(
+	CraftServer  *self,
+	CraftSession *s,
+	const gchar  *item
+){
+	const CraftItemStack *st = craft_inventory_get(s->inventory, s->selected);
+
+	if (craft_item_stack_is_empty(st) || st->item != craft_item_registry_lookup(self->items, item))
+		return FALSE;
+	if (s->mode != CRAFT_GAME_MODE_CREATIVE)
+		take_held(s, 1);
+	return TRUE;
+}
+
 /*
  * give_or_drop:
  *
@@ -750,6 +775,9 @@ respawn(
 			s->spawn_vehicle = 0;
 		}
 	}
+	/* 0.79: a bunk of a ship: while the ship is not lost, however far off it is */
+	else if (s->has_spawn && craft_dimension_at(s->spawn[0], s->spawn[2]) == CRAFT_DIMENSION_TRANSIT)
+		s->has_spawn = craft_ships_bunk(self, s->spawn);
 	/* at the player's bed if it still stands, else the world's spawn */
 	else if (s->has_spawn && s->region != NULL &&
 	    lrg_voxel_world_has_chunk(s->region->world, (gint)floor(s->spawn[0]) >> CRAFT_CHUNK_SHIFT,
@@ -901,7 +929,7 @@ craft_player_moved(
 	if (s->airborne)
 	{
 		/* (0.52) a fall hurts by the speed it lands at: on the Moon a sixth's worth */
-		gdouble fell = (s->fall_peak - s->pos[1]) * craft_dimension_gravity(craft_dimension_at(s->pos[0]));
+		gdouble fell = (s->fall_peak - s->pos[1]) * craft_dimension_gravity(craft_dimension_at(s->pos[0], s->pos[2]));
 
 		s->airborne = FALSE;
 		if (fell > 3.5)
@@ -1294,6 +1322,9 @@ handle_use_block(
 		return;
 	/* the return capsule on the Moon (0.52) */
 	if (craft_space_use_block(self, region, s, name))
+		return;
+	/* the ship to Mars (0.79) */
+	if (craft_ships_use_block(self, region, s, name, x, y, z))
 		return;
 	/* a fuel pump fills the player's vehicle (or one near the pump) when it can */
 	if (g_strcmp0(name, "fuel_pump") == 0 && held == NULL && craft_vehicles_use_pump(self, region, s, x, y, z))
@@ -2203,6 +2234,9 @@ craft_player_handle(
 			/* (0.59) a hideout station's Upgrade and Send */
 			else if (be != NULL && craft_hideout_action(self, region, s, be, id))
 				;
+			/* (0.79) the helm of a ship in orbit */
+			else if (be != NULL && craft_ships_helm_action(self, region, s, be, id))
+				;
 			else if (be != NULL)
 				craft_block_entity_action(be, id, arg);
 			else if (s->container_open && s->container_vehicle != 0)
@@ -2283,7 +2317,7 @@ craft_player_handle(
 		craft_vehicles_move(self, region, s, body);
 		return TRUE;
 	case CRAFT_PACKET_DISMOUNT:
-		if (!craft_railway_dismount(self, region, s))
+		if (!craft_railway_dismount(self, region, s) && craft_vehicles_may_leave(region, s))
 			craft_vehicles_dismount(self, region, s);
 		return TRUE;
 	case CRAFT_PACKET_TRAIN_CONTROL:

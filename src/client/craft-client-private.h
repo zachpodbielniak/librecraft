@@ -185,7 +185,7 @@ typedef struct
 #define CRAFT_CLIENT_SEATED_EYE (0.95)
 
 /* vehicles drawn with models (craft-client-vehicle.c) */
-#define CRAFT_CLIENT_N_VEHICLES (9)
+#define CRAFT_CLIENT_N_VEHICLES (10)
 #define CRAFT_CLIENT_INV_SLOTS  (96)  /* the most inventory slots the server sends (a grid player's, 0.55) */
 
 /* a block the client keeps an eye on: machines with models or sounds */
@@ -376,6 +376,9 @@ struct _CraftClient
 	guint                   o2_left;         /* the suit's oxygen, seconds (OXYGEN, 0.52) */
 	gboolean                o2_air;          /* life support in reach */
 	gboolean                o2_suit;         /* a space suit worn */
+	CraftVoyage             ship;            /* the ship to Mars one is aboard (SHIP, 0.79) */
+	gint64                  ship_at;         /* when it was last told, monotonic; 0: never */
+	gboolean ship_home;               /* it is bound for the Moon, or over it */
 	gboolean                o2_shown;        /* on the Moon: the gauge is up */
 	gchar                  *world_mode;      /* (owned) (nullable) the world mode (WELCOME, 0.54) */
 	gchar                  *world_mode_label;/* (owned) (nullable) its name for people */
@@ -394,6 +397,8 @@ struct _CraftClient
 	const CraftVehicleSpec *vspec;        /* (nullable) what is ridden */
 	CraftVehicleState       vstate;       /* the driven vehicle, as the local physics has it */
 	gdouble                 vcrash;       /* the largest impact since the last VEHICLE_MOVE */
+	gfloat   vlift;                   /* a lander's engine, 0 to 1 (0.79) */
+	gdouble  vheight;                 /* its height over the ground, -1: not known */
 	gint64                  vsent;
 	gboolean                vdismount_sent;
 	gdouble                 vfuel;
@@ -1029,6 +1034,12 @@ void     craft_client_needs_hud         (CraftClient *self,
                                          gint         bar_y,
                                          gint         scale);
 void     craft_client_moon_draw_earth   (CraftClient *self);
+/* craft-client-ship.c (0.79): what is outside the ship, and its gauges */
+void     craft_client_ship_state        (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_ship_draw_sky     (CraftClient *self);
+void     craft_client_ship_hud          (CraftClient *self,
+                                         gint         scale);
 void     craft_client_radiation_hud     (CraftClient *self,
                                          gint         scale);
 void     craft_client_smog_frame        (CraftClient *self,

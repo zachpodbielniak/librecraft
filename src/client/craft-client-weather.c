@@ -576,7 +576,7 @@ craft_client_oxygen_hud(
 	Color bar;
 	const gchar *line;
 
-	if (!self->o2_shown || craft_dimension_at(self->pos[0]) != CRAFT_DIMENSION_MOON)
+	if (!self->o2_shown || !craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2])))
 		return;
 	f = (gfloat)MIN(self->o2_left, 600u) / 600.0f;
 	if (self->o2_leak)
@@ -641,7 +641,7 @@ craft_client_moon_draw_earth(
 		{ 0.52f, 0.20f, 0.16f, 1.0f },
 	};
 
-	if (craft_dimension_at(self->pos[0]) != CRAFT_DIMENSION_MOON)
+	if (craft_dimension_at(self->pos[0], self->pos[2]) != CRAFT_DIMENSION_MOON)
 		return;
 	n = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
 	dir.x /= n;

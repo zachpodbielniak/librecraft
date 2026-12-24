@@ -942,9 +942,12 @@ test_research(
 	/* the satellite is the orbit era's, the Moon (0.52) the last era; free things stay free */
 	g_assert_nonnull(craft_research_table_unlocked_by(t, ID("satellite")));
 	g_assert_cmpuint(craft_research_table_unlocked_by(t, ID("satellite"))->era, ==,
-	                 craft_research_table_get_n_eras(t) - 2);
+	                 craft_research_table_get_n_eras(t) - 3);
 	g_assert_nonnull(craft_research_table_unlocked_by(t, ID("fusion_reactor")));
 	g_assert_cmpuint(craft_research_table_unlocked_by(t, ID("fusion_reactor"))->era, ==,
+	                 craft_research_table_get_n_eras(t) - 2);
+	/* and Mars (0.79) after it */
+	g_assert_cmpuint(craft_research_table_unlocked_by(t, ID("fusion_drive"))->era, ==,
 	                 craft_research_table_get_n_eras(t) - 1);
 	g_assert_nonnull(craft_research_table_unlocked_by(t, ID("launch_pad")));
 	g_assert_null(craft_research_table_unlocked_by(t, ID("oak_planks")));

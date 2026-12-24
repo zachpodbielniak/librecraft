@@ -191,6 +191,7 @@ craft_vehicle_ground_probe(
 	{
 		memset(out, 0, sizeof(*out));
 		out->solid = TRUE;
+		out->unknown = TRUE;
 		out->grip = 0.8;
 		out->speed = 1.0;
 		return;
@@ -288,7 +289,17 @@ craft_vehicle_tick(
 	memcpy(before, self->st.pos, sizeof(before));
 	yaw = self->st.yaw;
 	/* /autodrive (0.60, tests and screenshots): its own throttle while its tank lasts */
-	if (self->autopilot && (self->spec->tank == 0 || self->st.fuel > 0.0))
+	if (self->spec->mode == CRAFT_VEHICLE_LANDER)
+	{
+		/* a lander nobody flies sets itself down (0.79) */
+		CraftVehicleInput guide;
+
+		craft_vehicle_lander_guide(self->spec, &self->st, craft_vehicle_ground_probe, &pd, &guide);
+		craft_vehicle_step(self->spec, &self->st, &guide, craft_vehicle_ground_probe, &pd, craft_entity_tick_get_dt(ctx));
+		if (self->st.crash > 0.0)
+			craft_vehicles_hard_landing(ctx, self, self->st.crash);
+	}
+	else if (self->autopilot && (self->spec->tank == 0 || self->st.fuel > 0.0))
 	{
 		gdouble from[3];
 
@@ -302,7 +313,7 @@ craft_vehicle_tick(
 	}
 	else
 		craft_vehicle_step(self->spec, &self->st, &none, craft_vehicle_ground_probe, &pd, craft_entity_tick_get_dt(ctx));
-	if (self->st.crash > 0.0)
+	if (self->st.crash > 0.0 && self->spec->mode != CRAFT_VEHICLE_LANDER)
 		craft_entity_hurt(entity, ctx, (self->st.crash - 6.0) * 1.5 * self->spec->mass / 300.0, 0);
 	if (memcmp(before, self->st.pos, sizeof(before)) != 0 || yaw != self->st.yaw)
 		sync_entity(self);

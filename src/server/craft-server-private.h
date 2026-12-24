@@ -155,6 +155,12 @@ struct _CraftSession
 	guint64           vehicle_tick;  /* the region tick the move credits were last topped up (craft-vehicles.c) */
 	guint             vehicle_rejects;
 	gdouble           vehicle_credit[3]; /* what the driver may still cover: blocks across, up, down */
+	guint             mount_again;       /* ticks until MOUNT is sent once more: a vehicle made this tick is not known to the client yet (0.79) */
+	gdouble           lander_v;          /* a lander's speed up as the server saw it (0.79) */
+	gdouble           lander_dy;         /* its way up since, */
+	gdouble           lander_top;        /* how high it can be at most with its tank empty */
+	guint             lander_ticks;      /* and in how many ticks */
+	gboolean          lander_down;       /* standing on its legs */
 	gdouble           vehicle_coast;     /* blocks an empty tank may still roll */
 	guint64           vehicle_crash_tick; /* the region tick of the last impact taken from the driver */
 	guint             container_vehicle; /* the open window is this vehicle's cargo box (0: a block's;
@@ -165,6 +171,7 @@ struct _CraftSession
 	guint             portal_cooldown;
 	gboolean          portal_pending; /* travelled: waiting at @portal_target for the ground */
 	gint              portal_target[3];
+	gboolean          portal_flight; /* not by a portal but by craft_portals_send(): none is looked for or built */
 	gboolean          wire_started;  /* a wire spool was used on a pole (0.36): */
 	gint              wire_from[3];  /* that pole */
 	gboolean          use_sneak;     /* the last USE_ITEM was made sneaking (0.48) */
@@ -280,6 +287,7 @@ typedef struct _CraftPollution CraftPollution;   /* craft-pollution.c (0.47) */
 typedef struct _CraftRailway CraftRailway;       /* craft-railway.c, craft-train.c (0.48) */
 typedef struct _CraftNuclear CraftNuclear;       /* craft-nuclear.c (0.49) */
 typedef struct _CraftSpace CraftSpace;           /* craft-space.c (0.52) */
+typedef struct _CraftShips CraftShips;
 typedef struct _CraftParties CraftParties;       /* craft-party.c (0.72) */
 typedef struct _CraftJobs CraftJobs;             /* craft-jobs.c (0.78) */
 typedef struct _CraftRent CraftRent;             /* craft-rent.c (0.78) */
@@ -740,6 +748,7 @@ struct _CraftServer
 	CraftRent              *rent;         /* (owned) places to rent (0.78, its own lock) */
 	CraftEconomy           *economy;      /* (owned) accounts, the ledger, the market (0.50, craft-economy.c; its own lock) */
 	CraftNuclear           *nuclear;      /* (owned) radiation sources, meltdowns (0.49, craft-nuclear.c; its own lock) */
+	CraftShips             *ships;        /* (owned) the ships to Mars (0.79, craft-ship.c; its own lock) */
 	CraftSpace             *space;        /* (owned) life support units (0.52, craft-space.c; its own lock) */
 	CraftGearTable         *gear;         /* (owned) (nullable) data/gear.yaml: sizes and containers (0.55) */
 	CraftTerritory         *territory;    /* (owned) who holds which part of a town (0.77, craft-territory.c) */
@@ -1791,6 +1800,82 @@ gboolean     craft_space_use_block           (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               const gchar       *name);
+/* for the ship (0.79): air in the room round a cell, whether the room at a
+ * block has air, whether a player wears a space suit */
+void         craft_space_ship_air            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gboolean           giving);
+gboolean     craft_space_room_has_air        (CraftServer       *self,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gboolean     craft_space_has_suit            (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_player_take_held          (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *item);
+/* craft-ship.c (0.79): the ships to Mars */
+typedef enum
+{
+	CRAFT_SHIP_COMMAND,
+	CRAFT_SHIP_LIVING,
+	CRAFT_SHIP_CARGO,
+	CRAFT_SHIP_ENGINEERING,
+	CRAFT_SHIP_ENGINE,
+	CRAFT_SHIP_N_SECTIONS
+} CraftShipSection;
+
+#define CRAFT_TYPE_MISSION_CONTROL (craft_mission_control_get_type())
+G_DECLARE_FINAL_TYPE(CraftMissionControl, craft_mission_control, CRAFT, MISSION_CONTROL, CraftBlockEntity)
+
+CraftBlockEntity *craft_mission_control_new  (CraftItemRegistry *items);
+#define CRAFT_LANDER_DOCK (6)   /* blocks under the top of the world where a lander meets its ship at the latest, */
+#define CRAFT_LANDER_ORBIT (180) /* and blocks over the ground where it does if there is room */
+#define CRAFT_TYPE_SHIP_HELM (craft_ship_helm_get_type())
+G_DECLARE_FINAL_TYPE(CraftShipHelm, craft_ship_helm, CRAFT, SHIP_HELM, CraftBlockEntity)
+CraftBlockEntity *craft_ship_helm_new        (void);
+gboolean     craft_ships_helm_action         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftBlockEntity  *entity,
+                                              const gchar       *id);
+gboolean     craft_ships_dock                (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftVehicle      *v);
+void         craft_vehicles_hard_landing     (CraftEntityTick   *ctx,
+                                              CraftVehicle      *v,
+                                              gdouble            speed);
+gboolean     craft_vehicles_in_cabin         (CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_vehicles_may_leave        (CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_ships_init                (CraftServer       *self);
+void         craft_ships_free                (CraftServer       *self);
+gboolean     craft_ships_load                (CraftServer       *self,
+                                              GError           **error);
+void         craft_ships_save                (CraftServer       *self);
+void         craft_ships_global_tick         (CraftServer       *self);
+void         craft_ships_region_tick         (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gboolean     craft_ships_bunk                (CraftServer       *self,
+                                              const gdouble     *pos);
+gboolean     craft_ships_window              (CraftServer       *self,
+                                              guint64           *out_ticks);
+gboolean     craft_ships_use_block           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gchar       *name,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+gchar       *craft_ships_command             (CraftServer       *self,
+                                              CraftSession      *from,
+                                              gint               argc,
+                                              gchar            **argv);
 /* craft-portals.c: sends a player far, held until the ground loads (0.52) */
 void         craft_portals_send              (CraftServer       *self,
                                               CraftSession      *s,

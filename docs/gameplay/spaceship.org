@@ -1,0 +1,174 @@
+#+title: The ship to Mars
+#+description: Getting to Mars (0.79): mission control on the Moon, the ship's sections and what they cost, launch windows, the crossing one lives through aboard, what goes wrong and how to mend it, landers flown by hand or by autopilot, coming home, what happens when a ship is lost, commands, settings and how it is built
+#+categories: librecraft docs gameplay space mars
+#+authors: Zach Podbielniak
+#+created: 2026-12-24T03:00:00-0500
+#+updated: 2026-12-24T03:00:00-0500
+#+version: 0.79.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The ship to Mars
+
+The [[file:moon.org][Moon]] is one rocket away. Mars is not: its ship cannot leave from the Earth at all. You build it at an airtight base on the Moon, fuel it with helium-3 and uranium, wait for a launch window, and then live aboard for ten real minutes while things go wrong. At the end you land by hand.
+
+[[file:../images/m72-living.png]]
+
+For the first trip step by step see [[file:guides/getting-to-mars.org][Getting to Mars]].
+
+* What it takes
+:PROPERTIES:
+:CUSTOM_ID: parts
+:END:
+Everything goes into a *mission control* desk. The desk must stand on the Moon, in a [[file:moon.org::#rooms][closed room with air]].
+
+| Part | How many | What it is |
+|------+----------+------------|
+| command module | 1 | the helm behind a glass nose, two lockers |
+| living module | 1 or 2 | six bunks, stove, workbench, water recycler; shielded: the storm shelter |
+| cargo module | 0 to 3 | sixteen chests |
+| engineering module | 1 | the reactor, life support, a workbench and the landers' chest |
+| fusion drive | 1 | nothing to walk into |
+| Mars lander | 1 | gives the ship its six landers |
+| helium-3 cell | 8, and 4 more for each extra living or cargo module | enough for the way out and home |
+| fuel rod | 1 | starts the reactor |
+
+[[file:../images/m72-mission-control.png]]
+
+The desk's window says what is missing. Whoever presses /Launch/ goes along, with up to five more players in space suits within six blocks of the desk. Somebody without a suit stays behind; somebody in one who does not want to come should step back.
+
+** Research and recipes
+:PROPERTIES:
+:CUSTOM_ID: research
+:END:
+With [[file:progression.org][progression]] on, the parts are the /Mars/ era, after fusion power:
+
+| Node | Unlocks |
+|------+---------|
+| Deep space flight | mission control, command, living and cargo module |
+| Ship power | engineering module, fusion drive |
+| Planetary landing | Mars lander, lander autopilot |
+
+The recipes are in the [[file:recipe-book.org][recipe book]] (=data/recipes/space.yaml=). The dear parts are a reactor core and an electrolyser in the engineering module, a whole fusion reactor and three rocket engines in the drive, and a crew capsule in the lander.
+
+* The launch window
+:PROPERTIES:
+:CUSTOM_ID: window
+:END:
+Mars is only in reach now and then: every ten game days, for one day. The desk and the ship's helm both show when the next window opens. A new world's first window is on day ten. The way home needs a window too. See [[#settings][settings]].
+
+* The crossing
+:PROPERTIES:
+:CUSTOM_ID: crossing
+:END:
+The way takes ten real minutes. *The ship waits while nobody is aboard*: log off, and you come back to where you were.
+
+The gauges at the top left show the way (the orange bar) and five stores:
+
+| Store | Runs down by | Comes back by | At nothing |
+|-------+--------------+---------------+------------|
+| air | the crew breathing, a leak, a fire | life support, while there is power and water | no air in the rooms: suits |
+| power | everything aboard | the reactor | no new air and no heat |
+| heat | a dead battery | the heaters, with power | the cold hurts |
+| water | the crew and life support | nothing: it lasts | no new air |
+| hull | a fire, a leak left open | nothing | the ship is lost |
+
+Without trouble a crew of six arrives with plenty of all of it. In orbit nothing is used up and nothing new breaks, however long you wait for a window. What is still broken on arrival stays so until somebody mends it; then the stores recover.
+
+** What goes wrong
+:PROPERTIES:
+:CUSTOM_ID: faults
+:END:
+An alarm sounds and the chat says what it is. How often depends on the world's difficulty: never on peaceful, three times on easy, five on normal, seven on hard.
+
+| Trouble | What you see | What it does | What to do |
+|---------+--------------+--------------+------------|
+| hull breach | a torn wall somewhere | the section loses its air | use a *habitat panel* on it; there are eight in the lockers by the helm. Shut the doors meanwhile |
+| reactor tripped | the reactor is dark | the battery runs down in three minutes | use the reactor three times |
+| fire | flames, usually in engineering | eats air and hull | use every flame |
+| off course | the bar stands still | no way is made | use the helm three times |
+| solar storm | a warning | radiation outside the living quarters, 45 seconds | wait in the living quarters |
+
+A crew that sees to each within a minute always arrives, in the smallest ship too. A crew that sees to nothing does not get there unharmed.
+
+[[file:../images/m72-fire.png]]
+
+[[file:../images/m72-window.png]]
+
+** Bunks
+Use a bunk to set your spawn point aboard. It holds for as long as the ship does, wherever you die, on Mars too. At night you can sleep in it like in any bed.
+
+** A ship that is lost
+Nobody is lost with it. The crew comes down at the pad they left from. What was in the chests is kept at mission control: press *Collect from the lost ship* on the desk it left from, eight stacks at a time. Whoever was not in the game when it happened is brought to the pad when they come back.
+
+* Landing
+:PROPERTIES:
+:CUSTOM_ID: landing
+:END:
+[[file:../images/m72-lander.png]]
+
+In orbit, use the helm: *Take a lander down*. Each of the crew takes one of their own; there are six.
+
+- It starts 110 blocks over the ground, falling. *Jump* fires the engine, forward and back tilt it, left and right turn it.
+- The line over the hotbar shows the height, how fast you sink and the fuel. It says TOO FAST when you would not stop in time.
+- *Touch down slower than four blocks a second.* Faster hurts whoever is aboard and the lander, and spills part of its load. Much faster wrecks it.
+- Nobody gets out in the air.
+- The cabin has air of its own. Outside you need your suit.
+- If you leave the game on the way down, the lander is set down and you find yourself on the ground beside it.
+
+With an empty tank it falls. A tank is enough to come down and go up again, but not much more. Fill it with *natural gas* canisters.
+
+*What is in the chest in engineering goes down with the first lander* (27 stacks at most) and is in its cargo box: sneak and use the lander. Pack that chest before you go down. The helium-3 for a third crossing has to be in it when you set course, so do not leave cells there when you land.
+
+** The autopilot
+Craft a *lander autopilot*, hold it and press *Fit a lander autopilot* at the helm. From then on the window also offers *Land on autopilot*. It serves all the ship's landers for good.
+
+** Back up
+Get in, hold jump and climb: some 180 blocks over the ground (or near the top of the world, in a low one) the ship picks the lander up. What it carried is put into the ship's chests, the cargo modules first. Only the ship's own crew is picked up, and only in the place their ship is. *Crew is whoever has been aboard*, also as a passenger of a lander: they may use the helm and the chests like you, so mind whom you give a lift. A ship cannot be claimed.
+
+** On the Moon
+A ship that has come home stays in orbit of the Moon, and its landers go down there too, near the base it left from.
+
+* Home, and out again
+:PROPERTIES:
+:CUSTOM_ID: home
+:END:
+At the helm in orbit press *Set course for the Moon* while a window is open. The helium-3 that was put in at the launch is good for two crossings: out and home. Every crossing after that burns the same amount again, taken from the chest in engineering. The helm says how many cells.
+
+* Settings and commands
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+| Setting | Default | |
+|---------+---------+--|
+| =server.space.transit_minutes= | 10 | real minutes a crossing takes when nothing goes wrong |
+| =server.space.window_days= | 10 | game days from one window to the next |
+| =server.space.window_open_days= | 1 | game days one stays open |
+
+Operators:
+
+| Command | |
+|---------+--|
+| =/ship= | how the ship you are in does |
+| =/ship launch [LIVING CARGO]= | a ship without parts or a window, with that many modules |
+| =/ship fault NAME= | =leak=, =reactor=, =fire=, =drift= or =storm=, now |
+| =/ship skip SECONDS= | further on the way |
+| =/ship hull SHARE= | how whole the hull is, 0 to 1 |
+| =/ship land [auto]= | a lander down, as from the helm (=auto= fits the autopilot) |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- *Places.* Mars and the space between are bands of the one world, along Z: Mars has its origin at z +1 600 000, the crossing at z −1 600 000 (=craft-dimension.h=). Nothing older reaches either, so no existing terrain changes.
+- *The ship is real blocks*, set down in the empty band (=data/ship.yaml=, =craft-ship.c=). It does not move: there is nothing out there to move against. So chests, doors, bunks and airtight rooms work aboard as anywhere. The hull cannot be broken by hand. Ships lie 256 blocks apart.
+- *The crossing* is a handful of numbers (=craft-voyage.c=) with no world in them: the same seed gives the same troubles, and the tests fly hundreds of crossings in a moment.
+- *Landers* are vehicles (=mode: lander= in =data/vehicles.yaml=). The client flies its own, as with every vehicle. The server works out from the movement it sees what fuel that took and how hard it touched down; what the client says about either does not count. One that stops dead over the ground is still falling as far as the server is concerned.
+- *What a lander takes along* is the server's until its pilot has arrived below, then the lander's. If they never arrive it is aboard again. It is never in two places.
+- *Saved* in =ships.yaml= (world format 44).
+
+To change the ship's rooms edit =data/ship.yaml=. Keep the sections 7 wide and 5 high with the doors in the middle, and use whole blocks for the outside: a lamp in a wall is a hole.
+
+* Not done yet
+- The ship cannot be added to once it has left, and its hull cannot be repaired.
+- A server that is killed (not stopped) in the ten seconds after a launch, a docking or a loss may remember the ship and the chests from different moments.
+- Landers do not dock by hand: near the ship's height they are picked up.
+- What there is to do on Mars comes with 0.80: for now it is land, sky and a third of the gravity.

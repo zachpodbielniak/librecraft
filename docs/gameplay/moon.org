@@ -137,6 +137,9 @@ Crush helium-3 regolith in an ore crusher: four make one helium-3 (10 s).  Five 
 
 A helium-3 cell is a furnace fuel too (it has to be, for the fuel slot); burning one in a furnace is a waste.
 
+* Onward to Mars
+Since 0.79 the Moon is where the [[file:spaceship.org][ship to Mars]] is built and leaves from.
+
 * Research and recipes
 :PROPERTIES:
 :CUSTOM_ID: research
@@ -172,7 +175,7 @@ The recipes are in =data/recipes/space.yaml= and the recipe book:
 :END:
 - An airlock door left open while the server stops stays open until somebody uses it.
 - A room without a life support unit of its own (an airlock's chamber) is empty again once everybody has been away for ten seconds.  One with a unit keeps its air.
-- A lander you fly down yourself, and rocket stages: the crew capsule lands its crew directly.
+- Rocket stages: the crew capsule lands its crew directly. (A ship that has been to Mars brings [[file:spaceship.org::#landing][landers]] one flies down here too, since 0.79.)
 - Rilles and polar ice caps; the Moon's long day.
 - A "lunar base" line on the portal's record.
 

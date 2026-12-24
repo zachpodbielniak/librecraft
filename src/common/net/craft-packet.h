@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (34)
+#define CRAFT_PROTOCOL_VERSION (35)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -265,6 +265,10 @@ G_BEGIN_DECLS
  *   jobs (number, kind, state, poster, worker, work, pay, seconds left);
  *   the places to rent (number, name, landlord, tenant, state, price, days,
  *   deposit, seconds until due, where); what is kept for the player
+ * @CRAFT_PACKET_SHIP: server → client `(ddddddddu)`: aboard the ship to Mars,
+ *   once a second (0.79): seconds of the way done, seconds it takes, then
+ *   air, power, heat, water and hull from 0 to 1, seconds of storm to come,
+ *   and a bit for each #CraftVoyageFault that is on
  * @CRAFT_PACKET_HORDE: server → client `(yybu)`: what follows the train the
  *   player lives on (0.76), once a second: the pursuit (#CraftPursuit), how
  *   close, 0 to 100, whether it is there, and seconds till it is at this
@@ -358,6 +362,7 @@ typedef enum
 	CRAFT_PACKET_PARTY,
 	CRAFT_PACKET_HORDE,
 	CRAFT_PACKET_BOARD,
+	CRAFT_PACKET_SHIP,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

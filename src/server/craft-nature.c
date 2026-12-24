@@ -871,8 +871,9 @@ craft_nature_use_block(
 		return FALSE;
 	}
 
-	/* a bed: spawn here, and sleep at night */
-	if (id == self->nature.bed)
+	/* a bed: spawn here, and sleep at night (a ship's bunk too, 0.79: one
+	 * wakes aboard for as long as the ship is there) */
+	if (id == self->nature.bed || id == block(self, "ship_bunk"))
 	{
 		s->has_spawn = TRUE;
 		s->spawn_vehicle = 0;

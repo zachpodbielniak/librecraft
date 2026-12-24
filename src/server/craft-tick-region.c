@@ -1585,12 +1585,12 @@ spawn_mobs(
 			}
 			if (!found)
 				continue;
-			/* the Moon (0.52): nothing lives there */
-			if (craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
+			/* the Moon (0.52), Mars and the crossing (0.79): nothing lives there */
+			if (craft_dimension_airless(craft_dimension_at(x, z)))
 				continue;
 			/* the Deep (0.31): only its own monsters, dark or not (it has no
 			 * sky; its glow does not keep them away), and no animals */
-			if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+			if (craft_dimension_at(x, z) == CRAFT_DIMENSION_DEEP)
 			{
 				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
 				    count_mobs(region, TRUE) >= 8 * players || region_rand(region) % 2 != 0)

@@ -308,6 +308,9 @@ craft_pollution_emit(
 
 	if (!enabled(self) || !(units > 0.0))
 		return;
+	/* no air to foul (0.79): what goes up from the Moon or Mars is gone */
+	if (craft_dimension_airless(craft_dimension_at(x, z)))
+		return;
 	units *= craft_config_get_double(self->config, "server.pollution.rate_scale");
 	if (scrubbed(self, region, x, y, z))
 		units *= 1.0 - p->scrubber;

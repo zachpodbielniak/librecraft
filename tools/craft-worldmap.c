@@ -21,6 +21,7 @@ static gchar   *opt_kind = NULL;
 static gboolean opt_pools = FALSE;
 static gboolean opt_find = FALSE;
 static gboolean opt_stops = FALSE;
+static gboolean opt_mars = FALSE;
 static gint     opt_size = 384;
 static gint     opt_scale = 16;
 static gint     opt_x = 0;
@@ -32,6 +33,7 @@ static const GOptionEntry entries[] = {
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (a number or any text; default librecraft)", "SEED" },
 	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld3 (default), city2, mainline, or an older kind (overworld2, city, overworld)", "KIND" },
 	{ "find", 'f', 0, G_OPTION_ARG_NONE, &opt_find, "(city2, mainline, city) List the first place of every kind of building and street in the mapped area and exit", NULL },
+	{ "mars", 0, 0, G_OPTION_ARG_NONE, &opt_mars, "Map Mars instead, about its own origin", NULL },
 	{ "stops", 0, 0, G_OPTION_ARG_NONE, &opt_stops, "(mainline) List the endless line's stops across the mapped area and exit", NULL },
 	{ "pools", 0, 0, G_OPTION_ARG_NONE, &opt_pools, "List the open oil pools in the mapped area and exit", NULL },
 	{ "size", 'n', 0, G_OPTION_ARG_INT, &opt_size, "Image width and height in pixels (default 384)", "PX" },
@@ -84,6 +86,26 @@ dot(
 			p[1] = green;
 			p[2] = blue;
 		}
+}
+
+/* the picture, as a PPM file */
+static gboolean
+write_ppm(
+	const gchar  *path,
+	const guint8 *pixels,
+	gint          size
+){
+	FILE *out = fopen(path != NULL ? path : "map.ppm", "wb");
+
+	if (out == NULL)
+	{
+		g_printerr("craft-worldmap: cannot write %s\n", path != NULL ? path : "map.ppm");
+		return FALSE;
+	}
+	fprintf(out, "P6\n%d %d\n255\n", size, size);
+	fwrite(pixels, 3, (gsize)size * (gsize)size, out);
+	fclose(out);
+	return TRUE;
 }
 
 /* --find (0.69, city2): what is dug under (@x, @z), the first of each kind;
@@ -163,7 +185,6 @@ main(
 	g_autoptr(LrgVoxelBlockRegistry) reg = NULL;
 	g_autoptr(CraftWorldGenerator) gen = NULL;
 	g_autofree guint8 *pixels = NULL;
-	FILE *out;
 	gint px;
 	gint pz;
 
@@ -176,7 +197,8 @@ main(
 	                                 "  craft-worldmap --kind city2 --scale 2 -o town.ppm   # a town's streets and lots\n"
 	                                 "  craft-worldmap --kind city2 --find --scale 4         # where each building is\n"
 	                                 "  craft-worldmap --kind mainline --size 1024 --scale 16    # the endless line and its stops\n"
-	                                 "  craft-worldmap --kind mainline --stops --size 1024 --scale 64\n\n"
+	                                 "  craft-worldmap --kind mainline --stops --size 1024 --scale 64\n"
+	                                 "  craft-worldmap --mars --scale 8 -o mars.ppm    # Mars: plains, dunes, canyons, volcanoes\n\n"
 	                                 "License: AGPL-3.0-or-later (see --license)");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
 	{
@@ -291,6 +313,32 @@ main(
 		return 0;
 	}
 
+	/* --mars (0.79): Mars about its origin, by its land */
+	if (opt_mars)
+	{
+		static const guint8 lands[][3] = { { 188, 92, 54 }, { 220, 156, 100 }, { 150, 62, 40 }, { 205, 172, 120 }, { 84, 72, 72 }, { 236, 228, 226 } };
+		g_autoptr(CraftMars) mars = craft_mars_new(reg, craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft"));
+
+		pixels = g_new0(guint8, (gsize)opt_size * (gsize)opt_size * 3);
+		for (pz = 0; pz < opt_size; pz++)
+			for (px = 0; px < opt_size; px++)
+			{
+				gint x = opt_x + (px - opt_size / 2) * opt_scale;
+				gint z = opt_z + (pz - opt_size / 2) * opt_scale;
+				CraftMarsLand land;
+				gint h = craft_mars_surface_height(mars, x, z, &land);
+				gint west = craft_mars_surface_height(mars, x - opt_scale, z, NULL);
+				/* lit from the west, so that the shape of the ground shows */
+				gfloat shade = CLAMP(0.8f + (gfloat)(h - 60) / 260.0f + (gfloat)(h - west) / (8.0f + 4.0f * (gfloat)opt_scale), 0.35f, 1.3f);
+				guint8 *p = &pixels[((gsize)pz * (gsize)opt_size + (gsize)px) * 3];
+				gint k;
+
+				for (k = 0; k < 3; k++)
+					p[k] = (guint8)CLAMP((gint)((gfloat)lands[land][k] * shade), 0, 255);
+			}
+		return write_ppm(opt_output, pixels, opt_size) ? 0 : 1;
+	}
+
 	/* sample, colour by biome, darken low ground and brighten high */
 	pixels = g_new0(guint8, (gsize)opt_size * (gsize)opt_size * 3);
 	for (pz = 0; pz < opt_size; pz++)
@@ -372,14 +420,5 @@ main(
 			}
 	}
 
-	out = fopen(opt_output != NULL ? opt_output : "map.ppm", "wb");
-	if (out == NULL)
-	{
-		g_printerr("craft-worldmap: cannot write %s\n", opt_output != NULL ? opt_output : "map.ppm");
-		return 1;
-	}
-	fprintf(out, "P6\n%d %d\n255\n", opt_size, opt_size);
-	fwrite(pixels, 3, (gsize)opt_size * (gsize)opt_size, out);
-	fclose(out);
-	return 0;
+	return write_ppm(opt_output, pixels, opt_size) ? 0 : 1;
 }

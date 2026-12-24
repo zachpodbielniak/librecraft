@@ -57,7 +57,7 @@ solid(
 	gint  y,
 	gint  z
 ){
-	CraftVehicleCell c = { TRUE, FALSE, FALSE, FALSE, 0.8, 1.0, 1.0 };
+	CraftVehicleCell c = { TRUE, FALSE, FALSE, FALSE, 0.8, 1.0, 1.0, FALSE };
 
 	map_set(m, x, y, z, &c);
 }
@@ -120,8 +120,8 @@ test_table(
 	const CraftVehicleSpec *s;
 
 	/* (0.63) a sailing boat, a barge and the airship; (0.74) the rooms of six livable train cars */
-	/* (0.63) a sailing boat, a barge and the airship */
-	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 21);
+	/* (0.79) the lander */
+	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 22);
 	g_assert_cmpint(craft_vehicle_table_lookup(t, "airship")->mode, ==, CRAFT_VEHICLE_AIR);
 	g_assert_true(craft_vehicle_table_lookup(t, "airship")->model_over);
 	s = craft_vehicle_table_lookup(t, "travel_trailer");
@@ -164,7 +164,7 @@ test_table(
 	g_assert_null(craft_vehicle_table_lookup(t, "hovercraft"));
 	g_assert_null(craft_vehicle_table_lookup(t, NULL));
 	g_assert_nonnull(craft_vehicle_table_get(t, 14));
-	g_assert_null(craft_vehicle_table_get(t, 21));
+	g_assert_null(craft_vehicle_table_get(t, 22));
 	g_assert_cmpfloat(craft_vehicle_top_speed(s), ==, s->max_speed * 1.25);
 }
 
@@ -353,7 +353,7 @@ test_boat(
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "boat");
 	CraftVehicleInput row = { 1.0, 0.0, FALSE, 0.0 };
 	CraftVehicleInput none = { 0.0, 0.0, FALSE, 0.0 };
-	CraftVehicleCell water = { FALSE, TRUE, FALSE, FALSE, 1.0, 1.0, 1.0 };
+	CraftVehicleCell water = { FALSE, TRUE, FALSE, FALSE, 1.0, 1.0, 1.0, FALSE };
 	CraftVehicleState st;
 	Map m;
 	gint x;
@@ -397,8 +397,8 @@ test_minecart(
 	g_autoptr(CraftVehicleTable) t = table();
 	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "minecart");
 	CraftVehicleInput none = { 0.0, 0.0, FALSE, 0.0 };
-	CraftVehicleCell rail = { TRUE, FALSE, TRUE, FALSE, 0.8, 1.0, 1.0 };
-	CraftVehicleCell powered = { TRUE, FALSE, TRUE, TRUE, 0.8, 1.0, 1.0 };
+	CraftVehicleCell rail = { TRUE, FALSE, TRUE, FALSE, 0.8, 1.0, 1.0, FALSE };
+	CraftVehicleCell powered = { TRUE, FALSE, TRUE, TRUE, 0.8, 1.0, 1.0, FALSE };
 	CraftVehicleState st;
 	Map m;
 	gint i;

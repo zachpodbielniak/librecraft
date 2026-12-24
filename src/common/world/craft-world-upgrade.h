@@ -139,8 +139,11 @@ G_BEGIN_DECLS
  *    has them: nothing to convert
  * 43. jobs and rent (0.78): economy.yaml also holds the board's clock, jobs,
  *    what is owed, storage and the places to rent: nothing to convert
+ * 44. ships to Mars (0.79): ships.yaml (each ship, its crossing, landers and
+ *    holds, and who is on the way down); Mars and the space between are new
+ *    places along Z, outside every older world: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (43)
+#define CRAFT_WORLD_FORMAT_VERSION (44)
 
 /**
  * CraftWorldUpgradeContext:

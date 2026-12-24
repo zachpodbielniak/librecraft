@@ -716,7 +716,7 @@ craft_mode_context_find_spawn(
 		gint cz = (gint)floor(s->pos[2] + sin(a) * r);
 		gint cy;
 
-		if (craft_dimension_at(cx) != craft_dimension_at(s->pos[0]))
+		if (craft_dimension_at(cx, cz) != craft_dimension_at(s->pos[0], s->pos[2]))
 			continue;
 		for (cy = (gint)floor(s->pos[1]) + above; cy > (gint)floor(s->pos[1]) - below; cy--)
 			if (standable(ctx->server, ctx->region, cx, cy, cz))

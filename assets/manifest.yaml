@@ -1271,8 +1271,53 @@ derived:
     cost: 30 credits
     shipped: data/models/{armoured_locomotive,hand_trolley}.glb (textures shrunk to 512 px by tools/craft-glb-texture.py)
 
+  - name: ship-tiles-0.79
+    tool: create_tiles_pro
+    id: 6455826f-5a1b-438d-8818-a07ef6e7b068
+    date: 2026-12-24
+    cost: 10 generations
+    shipped: assets/src/blocks/ship/tile_*.png (hull, floor, shield, helm, reactor, life support, water recycler, bunk, breach, nozzle and mission control of the ship to Mars), packed into data/textures/blocks.png by tools/craft-pack-atlas.sh
+
+  - name: mars-tiles-0.79
+    tool: create_tiles_pro
+    id: 509137cd-40db-4f18-b948-03fe28c3d54e
+    date: 2026-12-24
+    cost: 10 generations
+    shipped: assets/src/blocks/mars/tile_*.png (the ground and rocks of Mars), packed into data/textures/blocks.png by tools/craft-pack-atlas.sh
+
+  - name: space-tiles-0.79
+    tool: drawn by code
+    date: 2026-12-24
+    cost: none
+    shipped: assets/src/blocks/space/tile_0.png (a clear window) and tile_1.png (flames); tiles 2 to 15 repeat the ship's hull to fill the sheet
+
+  - name: mars-lander-0.79
+    tool: meshy text_to_3d (smart topology, meshy-t2.5) and refine
+    ids:
+      mars_lander: 01a2a6a5-ccb1-73b7-adfe-a1f8fa7ee049, refined 01a2a6a6-e94d-7410-8f15-010b64bb70dd
+    prompt: "Compact Mars lander spacecraft for a voxel game, squat white and grey crew capsule with a round front hatch and small dark windows, four splayed landing legs with round foot pads, one large engine bell underneath, orange stripe, small thruster pods on the sides, clean near-future style"
+    date: 2026-12-24
+    cost: 15 credits
+    shipped: data/models/mars_lander.glb (textures shrunk to 512 px by tools/craft-glb-texture.py)
+
+  - name: ship-icons-0.79
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack, per-item descriptions)
+    id: 4edee575-e46b-481e-b5e0-7286b7db4258
+    date: 2026-12-24
+    cost: 10 generations
+    shipped: assets/src/items/frame_418.png to frame_424.png (command, living, cargo and engineering module, fusion drive, Mars lander, lander autopilot; candidates 1, 2, 4, 6, 8, 10 and 12), packed into data/textures/items.png
+
+  - name: ship-sounds-0.79
+    tool: create_sound_effect
+    date: 2026-12-24
+    cost: 5 generations
+    ids:
+      lander_loop: { id: 44219b3a-00c1-48f8-b2b5-1a9c8866a838, seconds: 6, prompt: "steady rocket landing engine burn heard from inside a small spacecraft cabin, deep low rumble and hiss, constant, loopable" }
+      fizz: { id: 1846aa83-9867-4153-94cc-eee992a79f14, seconds: 1.5, prompt: "fire extinguisher short spray putting out a small fire, hissing puff" }
+    shipped: data/sounds/<name>.ogg (mono Vorbis q4; the loop crossfaded by tools/craft-loop-crossfade.py)
+
 totals:
-  pixellab: 620 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons)
-  meshy: 505 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley)
+  pixellab: 655 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects)
+  meshy: 520 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley, 15 the Mars lander)
   derived: 0 (106 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

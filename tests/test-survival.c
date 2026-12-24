@@ -4123,7 +4123,7 @@ test_crew_launch(
 	for (n = 0; n < 120 && b->teleports == before; n++)
 		bot_pump(b, 200);
 	g_assert_cmpuint(b->teleports, >, before);
-	g_assert_cmpint(craft_dimension_at(b->teleported[0]), ==, CRAFT_DIMENSION_MOON);
+	g_assert_cmpint(craft_dimension_at(b->teleported[0], b->teleported[2]), ==, CRAFT_DIMENSION_MOON);
 	BOT_WAIT(b, bot_chat_contains(b, "the Moon"));
 	{
 		g_autofree gchar *pad = window_text(w, x, 65, z);

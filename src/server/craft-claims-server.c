@@ -693,6 +693,13 @@ create(
 		reply(self, from, "This world has as many claims as it can hold.");
 		return;
 	}
+	/* Fix: CWE-863 - a claim over a ship under way would shut its crew out of
+	 * the helm, the reactor and the flames (0.79) */
+	if (craft_dimension_at(x0, z0) == CRAFT_DIMENSION_TRANSIT || craft_dimension_at(x1, z1) == CRAFT_DIMENSION_TRANSIT)
+	{
+		reply(self, from, "Nothing can be claimed in space.");
+		return;
+	}
 	other = craft_claim_set_overlaps(self->claims, x0, z0, x1, z1, 0);
 	if (other != NULL)
 	{

@@ -293,7 +293,7 @@ on_vent(
  * @old_id: what was there
  * @new_id: what is there now
  *
- * On the Moon, a wall that went or came: the rooms at it are looked at
+ * Where there is no air, a wall that went or came: the rooms at it are looked at
  * again.
  */
 void
@@ -307,7 +307,7 @@ craft_space_block_changed(
 ){
 	CraftSpace *sp = self->space;
 
-	if (sp == NULL || craft_dimension_at((gdouble)x) != CRAFT_DIMENSION_MOON ||
+	if (sp == NULL || !craft_dimension_airless(craft_dimension_at((gdouble)x, (gdouble)z)) ||
 	    is_tight(sp, old_id) == is_tight(sp, new_id))
 		return;
 	g_mutex_lock(&sp->lock);
@@ -567,9 +567,9 @@ craft_space_session_tick(
 
 	if (self->space == NULL || (region->ticks + s->id) % MAX(self->tick_rate, 1u) != 0)
 		return;
-	if (craft_dimension_at(s->pos[0]) != CRAFT_DIMENSION_MOON)
+	if (!craft_dimension_airless(craft_dimension_at(s->pos[0], s->pos[2])))
 	{
-		/* back from the Moon: the oxygen line goes */
+		/* back on Earth: the oxygen line goes */
 		if (s->oxygen_told)
 		{
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_OXYGEN, "(ubbyb)", 0u, TRUE, FALSE, (guchar)0, FALSE));
@@ -593,6 +593,13 @@ craft_space_session_tick(
 	{
 		breathable = air_at(self->space, at, LIFE_REACH);
 		room.pressure = breathable ? 1.0 : 0.0;
+	}
+	/* a lander has a cabin with air of its own (0.79) */
+	if (craft_vehicles_in_cabin(region, s))
+	{
+		breathable = TRUE;
+		room.pressure = 1.0;
+		room.state = CRAFT_AIR_STATE_NONE;
 	}
 	slot = suit_slot(self, s);
 	if (slot >= 0)
@@ -693,7 +700,7 @@ craft_space_use_block(
 	(void)region;
 	if (g_strcmp0(name, "return_capsule") != 0)
 		return FALSE;
-	if (craft_dimension_at(s->pos[0]) != CRAFT_DIMENSION_MOON)
+	if (craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_MOON)
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "A return capsule works only on the Moon."));
 		return TRUE;
@@ -706,6 +713,111 @@ craft_space_use_block(
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Home again."));
 	craft_portals_send(self, s, sx, sy, sz);
 	return TRUE;
+}
+
+/**
+ * craft_space_has_suit: (skip)
+ * @self: the server
+ * @s: a player
+ *
+ * Returns: whether they wear a space suit
+ */
+gboolean
+craft_space_has_suit(
+	CraftServer  *self,
+	CraftSession *s
+){
+	return suit_slot(self, s) >= 0;
+}
+
+/**
+ * craft_space_room_has_air: (skip)
+ * @self: the server
+ * @x: a block's X
+ * @y: its Y
+ * @z: its Z
+ *
+ * Returns: whether a room beside the block can be breathed in
+ */
+gboolean
+craft_space_room_has_air(
+	CraftServer *self,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	static const gint dir[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+	CraftSpace *sp = self->space;
+	gdouble at[3] = { x + 0.5, y + 0.5, z + 0.5 };
+	gboolean found = FALSE;
+	guint d;
+
+	if (!sp->airtight)
+		return air_at(sp, at, LIFE_REACH);
+	g_mutex_lock(&sp->lock);
+	for (d = 0; d < 6 && !found; d++)
+	{
+		CraftAirReading room = { CRAFT_AIR_STATE_NONE, 0, 0.0, FALSE, { 0, 0, 0 } };
+
+		found = craft_air_map_at(sp->map, x + dir[d][0], y + dir[d][1], z + dir[d][2], 0.0, &room) && room.pressure >= THIN;
+	}
+	g_mutex_unlock(&sp->lock);
+	return found;
+}
+
+/**
+ * craft_space_ship_air: (skip)
+ * @self: the server
+ * @region: the ship's region (its thread)
+ * @x: an open cell of a room of the ship, X
+ * @y: its Y
+ * @z: its Z
+ * @giving: whether the ship has air to give
+ *
+ * Once a second: what a life support unit does, by the ship itself.  A
+ * room it finds for the first time (after a start of the server, too) is
+ * full.
+ */
+void
+craft_space_ship_air(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	gboolean         giving
+){
+	CraftSpace *sp = self->space;
+	gint64 key = craft_block_key(x, y, z);
+
+	g_mutex_lock(&sp->lock);
+	if (sp->airtight)
+	{
+		CraftAirReading room;
+		Probe p;
+
+		craft_air_map_clock(sp->map, sp->ticks / MAX(self->tick_rate, 1u) + 1);
+		probe_init(&p, self, region);
+		craft_air_map_feed(sp->map, probe_cell, &p, x, y, z, giving ? UNIT_AIR : 0.0, TRUE, giving ? G_MAXINT : 0.0, &room);
+		g_hash_table_unref(p.columns);
+	}
+	else if (giving)
+	{
+		Air *a = g_hash_table_lookup(sp->air, &key);
+
+		if (a == NULL)
+		{
+			a = g_new0(Air, 1);
+			g_hash_table_insert(sp->air, g_memdup2(&key, sizeof(key)), a);
+		}
+		a->pos[0] = x + 0.5;
+		a->pos[1] = y + 0.5;
+		a->pos[2] = z + 0.5;
+		a->seen = sp->ticks;
+	}
+	else
+		g_hash_table_remove(sp->air, &key);
+	g_mutex_unlock(&sp->lock);
 }
 
 /* ── life support ────────────────────────────────────────────────────── */
@@ -835,7 +947,7 @@ craft_life_support_tick(
 	}
 	else
 		g_hash_table_remove(sp->air, &key);
-	if (sp->airtight && craft_dimension_at((gdouble)x) == CRAFT_DIMENSION_MOON)
+	if (sp->airtight && craft_dimension_airless(craft_dimension_at((gdouble)x, (gdouble)z)))
 	{
 		CraftAirReading room;
 		/* a search costs: every third second when walls changed since the

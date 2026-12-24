@@ -470,3 +470,11 @@ items:
   - { name: spike_rail, kind: material, stack: 16, color: "#cacfd2", icon: 414 }
   - { name: hand_trolley, kind: material, stack: 1, color: "#7b5a3c", icon: 415 }
   - { name: armoured_locomotive, kind: material, stack: 1, color: "#4b5320", icon: 416 }
+  # the Mars ship's sections (0.79, docs/gameplay/spaceship.org): put together at mission control on the Moon
+  - { name: command_module, kind: material, stack: 1, color: "#ecf0f1", icon: 418 }
+  - { name: living_module, kind: material, stack: 2, color: "#d5c9a1", icon: 419 }
+  - { name: cargo_module, kind: material, stack: 3, color: "#95a5a6", icon: 420 }
+  - { name: engineering_module, kind: material, stack: 1, color: "#5dade2", icon: 421 }
+  - { name: fusion_drive, kind: material, stack: 1, color: "#6c5ce7", icon: 422 }
+  - { name: mars_lander, kind: material, stack: 1, color: "#e67e22", icon: 423 }
+  - { name: lander_autopilot, kind: material, stack: 1, color: "#3498db", icon: 424 }

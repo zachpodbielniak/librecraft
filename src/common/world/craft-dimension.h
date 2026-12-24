@@ -63,10 +63,50 @@ G_BEGIN_DECLS
 #define CRAFT_MOON_GRAVITY (1.0 / 6.0)
 
 /**
+ * CRAFT_MARS_ORIGIN_Z:
+ *
+ * Where Mars's (0, 0) is in world coordinates (0.79): far south of any
+ * overworld.  The bands along X are taken, so it and the crossing lie along Z.
+ */
+#define CRAFT_MARS_ORIGIN_Z (1600000)
+
+/**
+ * CRAFT_MARS_START_Z:
+ *
+ * World Z from which a place (neither in the Deep nor on the Moon) is on
+ * Mars.
+ */
+#define CRAFT_MARS_START_Z (1300000)
+
+/**
+ * CRAFT_TRANSIT_ORIGIN_Z:
+ *
+ * The middle of the empty band ships cross to Mars in (0.79), far north.
+ */
+#define CRAFT_TRANSIT_ORIGIN_Z (-1600000)
+
+/**
+ * CRAFT_TRANSIT_START_Z:
+ *
+ * World Z at and below which a place (neither in the Deep nor on the Moon)
+ * is in the crossing.
+ */
+#define CRAFT_TRANSIT_START_Z (-1300000)
+
+/**
+ * CRAFT_MARS_GRAVITY:
+ *
+ * Mars's gravity as a share of the overworld's.
+ */
+#define CRAFT_MARS_GRAVITY (0.38)
+
+/**
  * CraftDimension:
  * @CRAFT_DIMENSION_OVERWORLD: the world above
  * @CRAFT_DIMENSION_DEEP: the hot world below, reached by portals
  * @CRAFT_DIMENSION_MOON: the Moon (0.52), reached by a crewed rocket
+ * @CRAFT_DIMENSION_MARS: Mars (0.79), reached by a ship built on the Moon
+ * @CRAFT_DIMENSION_TRANSIT: the space between, where that ship flies (0.79)
  *
  * Which world a place is in.
  */
@@ -74,12 +114,15 @@ typedef enum
 {
 	CRAFT_DIMENSION_OVERWORLD,
 	CRAFT_DIMENSION_DEEP,
-	CRAFT_DIMENSION_MOON
+	CRAFT_DIMENSION_MOON,
+	CRAFT_DIMENSION_MARS,
+	CRAFT_DIMENSION_TRANSIT
 } CraftDimension;
 
 CraftDimension
 craft_dimension_at(
-	gdouble x
+	gdouble x,
+	gdouble z
 );
 
 const gchar *
@@ -89,11 +132,23 @@ craft_dimension_to_string(
 
 gdouble
 craft_dimension_local_x(
-	gdouble x
+	gdouble x,
+	gdouble z
+);
+
+gdouble
+craft_dimension_local_z(
+	gdouble x,
+	gdouble z
 );
 
 gdouble
 craft_dimension_gravity(
+	CraftDimension dimension
+);
+
+gboolean
+craft_dimension_airless(
 	CraftDimension dimension
 );
 

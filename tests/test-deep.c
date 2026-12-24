@@ -35,12 +35,12 @@ test_band(
 	gdouble x;
 	gdouble z;
 
-	g_assert_cmpint(craft_dimension_at(0.0), ==, CRAFT_DIMENSION_OVERWORLD);
-	g_assert_cmpint(craft_dimension_at(1048576.0), ==, CRAFT_DIMENSION_OVERWORLD);
-	g_assert_cmpint(craft_dimension_at(CRAFT_DEEP_ORIGIN_X), ==, CRAFT_DIMENSION_DEEP);
+	g_assert_cmpint(craft_dimension_at(0.0, 0.0), ==, CRAFT_DIMENSION_OVERWORLD);
+	g_assert_cmpint(craft_dimension_at(1048576.0, 0.0), ==, CRAFT_DIMENSION_OVERWORLD);
+	g_assert_cmpint(craft_dimension_at(CRAFT_DEEP_ORIGIN_X, 0.0), ==, CRAFT_DIMENSION_DEEP);
 	g_assert_cmpstr(craft_dimension_to_string(CRAFT_DIMENSION_DEEP), ==, "deep");
-	g_assert_cmpfloat(craft_dimension_local_x(CRAFT_DEEP_ORIGIN_X + 5.0), ==, 5.0);
-	g_assert_cmpfloat(craft_dimension_local_x(7.0), ==, 7.0);
+	g_assert_cmpfloat(craft_dimension_local_x(CRAFT_DEEP_ORIGIN_X + 5.0, 0.0), ==, 5.0);
+	g_assert_cmpfloat(craft_dimension_local_x(7.0, 0.0), ==, 7.0);
 	/* borders: the Deep's is an eighth, round its origin */
 	g_assert_cmpint(craft_dimension_border(CRAFT_DIMENSION_DEEP, 1000000), ==, 125000);
 	g_assert_true(craft_dimension_in_border(1000000, 999999.0, -999999.0));

@@ -11,3 +11,12 @@ recipes:
   - { type: shaped, pattern: ["S S", "AMA", "WBW"], key: { S: solar_cell, A: aluminium_alloy, M: electric_motor, W: rubber, B: lithium_battery }, result: lunar_rover }
   # 0.73: two halves of an airlock door
   - { type: shaped, pattern: ["HR", "HM", "HR"], key: { H: habitat_panel, R: rubber, M: electric_motor }, result: airlock_door, count: 2 }
+  # 0.79: the ship to Mars (docs/gameplay/spaceship.org)
+  - { type: shaped, pattern: ["GCG", "AUA", "AAA"], key: { G: glass, C: circuit_board, A: aluminium_alloy, U: guidance_unit }, result: mission_control }
+  - { type: shaped, pattern: ["HGH", "CUC", "HLH"], key: { H: habitat_panel, G: glass, C: circuit_board, U: guidance_unit, L: life_support }, result: command_module }
+  - { type: shaped, pattern: ["HHH", "BOT", "HLH"], key: { H: habitat_panel, B: bed, O: electric_stove, T: crafting_table, L: life_support }, result: living_module }
+  - { type: shaped, pattern: ["HAH", "CCC", "HAH"], key: { H: habitat_panel, A: aluminium_alloy, C: chest }, result: cargo_module }
+  - { type: shaped, pattern: ["HRH", "LEL", "HPH"], key: { H: habitat_panel, R: reactor_core, L: life_support, E: electrolyser, P: pipe }, result: engineering_module }
+  - { type: shaped, pattern: ["SFS", "HCH", "RRR"], key: { S: steel_block, F: fusion_reactor, H: helium3_cell, C: circuit_board, R: rocket_engine }, result: fusion_drive }
+  - { type: shaped, pattern: ["ACA", "ARA", "S S"], key: { A: aluminium_alloy, C: crew_capsule, R: rocket_engine, S: steel_ingot }, result: mars_lander }
+  - { type: shaped, pattern: ["CUC", "ABA"], key: { C: circuit_board, U: guidance_unit, A: aluminium_alloy, B: lithium_battery }, result: lander_autopilot }

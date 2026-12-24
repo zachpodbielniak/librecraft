@@ -1357,7 +1357,7 @@ craft_endgame_use_altar(
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "The altar wants a cinder effigy."));
 		return TRUE;
 	}
-	if (craft_dimension_at(x) != CRAFT_DIMENSION_DEEP)
+	if (craft_dimension_at(x, z) != CRAFT_DIMENSION_DEEP)
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "The altar is cold up here: it wakes only in the Deep."));
 		return TRUE;

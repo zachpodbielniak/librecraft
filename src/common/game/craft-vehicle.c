@@ -47,6 +47,8 @@
 #define RAIL_POWER     (8.0)
 #define RAIL_PUSH      (1.5)
 #define EPS            (1e-4)
+#define LANDER_SOFT    (4.0)     /* a lander's legs take this much */
+#define LANDER_LOOK    (48)      /* how far down its guidance sees the ground */
 /* the most a step may take: longer steps are split */
 #define MAX_STEP       (0.05)
 
@@ -204,7 +206,8 @@ craft_vehicle_table_load(
 		mode = str(m, "mode");
 		s->mode = (g_strcmp0(mode, "water") == 0) ? CRAFT_VEHICLE_WATER
 		          : (g_strcmp0(mode, "rail") == 0) ? CRAFT_VEHICLE_RAIL
-		          : (g_strcmp0(mode, "air") == 0) ? CRAFT_VEHICLE_AIR : CRAFT_VEHICLE_LAND;
+		          : (g_strcmp0(mode, "air") == 0) ? CRAFT_VEHICLE_AIR
+		          : (g_strcmp0(mode, "lander") == 0) ? CRAFT_VEHICLE_LANDER : CRAFT_VEHICLE_LAND;
 		s->fuel = str(m, "fuel");
 		s->fluid = str(m, "fluid");
 		s->tank = (guint)num(m, "tank", 0, 0, 1000000);
@@ -526,7 +529,7 @@ vertical(
 	gdouble p[3];
 
 	/* (0.52) on the Moon a sixth as hard: a rover floats over a crater's rim */
-	st->vy = MAX(st->vy - GRAVITY * craft_dimension_gravity(craft_dimension_at(st->pos[0])) * dt, -TERMINAL);
+	st->vy = MAX(st->vy - GRAVITY * craft_dimension_gravity(craft_dimension_at(st->pos[0], st->pos[2])) * dt, -TERMINAL);
 	memcpy(p, st->pos, sizeof(p));
 	p[1] += st->vy * dt;
 	if (!hits(spec, probe, data, p))
@@ -1020,6 +1023,175 @@ craft_vehicle_tow(
 	trailer->crash = 0.0;
 }
 
+/* whether a chunk that is not here is what stops it at @p */
+static gboolean
+unknown_at(
+	const CraftVehicleSpec *spec,
+	CraftVehicleProbe       probe,
+	gpointer                data,
+	const gdouble          *p
+){
+	guint i;
+
+	for (i = 0; i < 8; i++)
+	{
+		CraftVehicleCell c;
+
+		cell(probe, data, (gint)floor(p[0] + ((i & 1u) ? spec->half_width - EPS : EPS - spec->half_width)),
+		     (gint)floor((i & 2u) ? p[1] + spec->height - EPS : p[1] + EPS),
+		     (gint)floor(p[2] + ((i & 4u) ? spec->half_width - EPS : EPS - spec->half_width)), &c);
+		if (c.unknown)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* one step of a lander (0.79): it falls as things fall where it is; the
+ * engine pushes up by the lift, tilting it pushes it along; nothing slows it
+ * down but its engine.  Fuel burns by the second of thrust */
+static void
+step_lander(
+	const CraftVehicleSpec  *spec,
+	CraftVehicleState       *st,
+	const CraftVehicleInput *in,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	gdouble                  dt
+){
+	gboolean powered = (spec->tank == 0 || st->fuel > 0.0);
+	gdouble g = GRAVITY * craft_dimension_gravity(craft_dimension_at(st->pos[0], st->pos[2]));
+	gdouble lift = (powered && isfinite(in->lift)) ? CLAMP(in->lift, 0.0, 1.0) : 0.0;
+	gdouble tilt = (powered && isfinite(in->throttle)) ? CLAMP(in->throttle, -1.0, 1.0) : 0.0;
+	gdouble steer = isfinite(in->steer) ? CLAMP(in->steer, -1.0, 1.0) : 0.0;
+	gdouble was = st->speed;
+	gdouble yaw;
+	guint k;
+	gdouble p[3];
+
+	if (st->on_ground && lift <= 0.0)
+	{
+		/* its feet hold */
+		tilt = 0.0;
+		steer = 0.0;
+		st->speed = (st->speed > 0.0) ? MAX(0.0, st->speed - 12.0 * dt) : MIN(0.0, st->speed + 12.0 * dt);
+	}
+	st->yaw -= steer * spec->turn * dt;
+	st->speed = CLAMP(st->speed + tilt * spec->accel * dt, -spec->max_speed, spec->max_speed);
+	yaw = st->yaw * G_PI / 180.0;
+	for (k = 0; k < 2; k++)
+	{
+		gdouble d = ((k == 0) ? -sin(yaw) : -cos(yaw)) * st->speed * dt;
+
+		memcpy(p, st->pos, sizeof(p));
+		p[k * 2] += d;
+		if (!hits(spec, probe, data, p))
+			st->pos[k * 2] = p[k * 2];
+		else if (!unknown_at(spec, probe, data, p))
+		{
+			/* into a hillside: it hurts by the part of the speed that went in */
+			gdouble into = fabs(d / dt);
+
+			if (into > LANDER_SOFT)
+				st->crash = MAX(st->crash, into);
+			st->speed = was * 0.2;
+		}
+	}
+	st->vy = CLAMP(st->vy + (lift * spec->lift - g) * dt, -TERMINAL, spec->lift);
+	memcpy(p, st->pos, sizeof(p));
+	p[1] += st->vy * dt;
+	if (!hits(spec, probe, data, p))
+	{
+		st->pos[1] = p[1];
+		st->on_ground = FALSE;
+	}
+	else if (unknown_at(spec, probe, data, p))
+		st->on_ground = FALSE;     /* the ground is still on its way: hang there, keep the speed */
+	else
+	{
+		if (st->vy < 0.0)
+		{
+			gdouble top = floor(p[1] + EPS) + 1.0;
+
+			p[1] = top;
+			if (!hits(spec, probe, data, p) && top <= st->pos[1] + EPS)
+				st->pos[1] = top;
+			if (-st->vy > LANDER_SOFT)
+				st->crash = MAX(st->crash, -st->vy);
+			st->on_ground = TRUE;
+		}
+		st->vy = 0.0;
+	}
+	if (spec->tank > 0)
+		st->fuel = MAX(0.0, st->fuel - spec->burn * (lift + 0.2 * fabs(tilt)) * dt);
+}
+
+/**
+ * craft_vehicle_lander_guide:
+ * @spec: a lander
+ * @state: where it is and how it moves
+ * @probe: (scope call): what is at a block
+ * @data: (closure): for @probe
+ * @out: (out caller-allocates): what to do now
+ *
+ * The lander's own guidance (0.79): down at a speed that falls with the
+ * height left, standing still over the ground.  A lander nobody flies uses
+ * it, so a pilot who leaves the game does not fall out of the sky.
+ */
+void
+craft_vehicle_lander_guide(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	CraftVehicleInput       *out
+){
+	gdouble g = GRAVITY * craft_dimension_gravity(craft_dimension_at(state->pos[0], state->pos[2]));
+	gint height = LANDER_LOOK;
+	gdouble want;
+	guint k;
+
+	memset(out, 0, sizeof(*out));
+	if (state->on_ground)
+		return;
+	/* the highest ground under its middle and its corners */
+	for (k = 0; k < 5; k++)
+	{
+		gint x = (gint)floor(state->pos[0] + ((k == 1 || k == 2) ? spec->half_width : (k > 2) ? -spec->half_width : 0.0));
+		gint z = (gint)floor(state->pos[2] + ((k == 1 || k == 3) ? spec->half_width : (k > 0) ? -spec->half_width : 0.0));
+		gint d;
+
+		for (d = 1; d < height; d++)
+		{
+			CraftVehicleCell c;
+
+			cell(probe, data, x, (gint)floor(state->pos[1] + EPS) - d, z, &c);
+			if (c.unknown)
+				break;
+			if (c.solid)
+			{
+				height = d;
+				break;
+			}
+		}
+	}
+	want = -CLAMP(((gdouble)height - 1.0 + state->pos[1] - floor(state->pos[1])) * 0.4, 1.2, 16.0);
+	out->lift = CLAMP(((want - state->vy) * 3.0 + g) / spec->lift, 0.0, 1.0);
+	out->throttle = CLAMP(-state->speed / spec->accel, -1.0, 1.0);
+}
+
+/**
+ * craft_vehicle_lander_impact:
+ * @speed: how fast it touched down, blocks a second
+ *
+ * Returns: how much of that its legs did not take (0: a soft landing)
+ */
+gdouble
+craft_vehicle_lander_impact(
+	gdouble speed
+){
+	return (isfinite(speed) && speed > LANDER_SOFT) ? speed - LANDER_SOFT : 0.0;
+}
+
 /**
  * craft_vehicle_step:
  * @spec: the vehicle
@@ -1078,6 +1250,9 @@ craft_vehicle_step(
 			break;
 		case CRAFT_VEHICLE_AIR:
 			step_air(spec, state, input, probe, data, h);
+			break;
+		case CRAFT_VEHICLE_LANDER:
+			step_lander(spec, state, input, probe, data, h);
 			break;
 		default:
 			step_land(spec, state, input, probe, data, h, FALSE);

@@ -35,6 +35,7 @@ struct _CraftWorldGenerator
 	CraftOverworld         *overworld;    /* (owned) (nullable): overworld */
 	CraftDeep              *deep;         /* (owned) (nullable): the Deep's band (craft-dimension.h), every kind */
 	CraftMoon              *moon;         /* (owned) (nullable): the Moon's band (0.52), every kind */
+	CraftMars              *mars;         /* (owned) (nullable): Mars's (0.79), every kind */
 	gint                    min_y;
 	gint                    max_y;
 
@@ -399,18 +400,33 @@ craft_world_generator_generate_chunk(
 	if (high < self->min_y || low > self->max_y)
 		return;
 	/* the Moon's band */
-	if (self->moon != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_MOON)
+	if (self->moon != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE, (gdouble)cz * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_MOON)
 	{
 		craft_moon_generate(self->moon, cx, cy, cz, chunk);
 		lrg_voxel_chunk_compact(chunk);
 		return;
 	}
+	/* Mars's */
+	if (self->mars != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE, (gdouble)cz * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_MARS)
+	{
+		craft_mars_generate(self->mars, cx, cy, cz, chunk);
+		lrg_voxel_chunk_compact(chunk);
+		return;
+	}
 	/* the Deep's band */
-	if (self->deep != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_DEEP)
+	if (self->deep != NULL && craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE, (gdouble)cz * CRAFT_CHUNK_SIZE) == CRAFT_DIMENSION_DEEP)
 	{
 		craft_deep_generate(self->deep, cx, cy, cz, chunk);
 		lrg_voxel_chunk_compact(chunk);
 		return;
+	}
+	/* the crossing (0.79) is empty in every kind of world, and so is Mars
+	 * until its ground is made */
+	{
+		CraftDimension d = craft_dimension_at((gdouble)cx * CRAFT_CHUNK_SIZE, (gdouble)cz * CRAFT_CHUNK_SIZE);
+
+		if (d == CRAFT_DIMENSION_TRANSIT || d == CRAFT_DIMENSION_MARS)
+			return;
 	}
 
 	if (self->overworld != NULL)
@@ -460,6 +476,8 @@ on_seed_changed(
 		craft_overworld_set_seed(self->overworld, lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 	if (self->deep != NULL)
 		craft_deep_set_seed(self->deep, lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
+	if (self->mars != NULL)
+		craft_mars_set_seed(self->mars, (guint32)lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 	if (self->moon != NULL)
 		craft_moon_set_seed(self->moon, (guint32)lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self)));
 }
@@ -474,6 +492,7 @@ craft_world_generator_finalize(
 	g_clear_pointer(&self->overworld, craft_overworld_free);
 	g_clear_pointer(&self->deep, craft_deep_free);
 	g_clear_pointer(&self->moon, craft_moon_free);
+	g_clear_pointer(&self->mars, craft_mars_free);
 	g_clear_pointer(&self->kind, g_free);
 	g_clear_pointer(&self->recipe_path, g_free);
 	g_clear_pointer(&self->grassy, g_hash_table_unref);
@@ -578,6 +597,7 @@ craft_world_generator_new(
 	/* the Moon (0.52), likewise: its band was never generated before, so no
 	 * world's terrain changes */
 	self->moon = craft_moon_new(registry, (guint32)seed);
+	self->mars = craft_mars_new(registry, (guint32)seed);
 	if (strcmp(kind, "overworld") == 0 || craft_world_generator_kind_has_pools(kind))
 	{
 		/* city (0.56): overworld2's land with people's works on it; overworld3
@@ -698,10 +718,12 @@ craft_world_generator_surface_height(
 	gint              z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
-	if (self->deep != NULL && craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+	if (self->deep != NULL && craft_dimension_at(x, z) == CRAFT_DIMENSION_DEEP)
 		return craft_deep_floor_height(self->deep, x - CRAFT_DEEP_ORIGIN_X, z);
-	if (self->moon != NULL && craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
+	if (self->moon != NULL && craft_dimension_at(x, z) == CRAFT_DIMENSION_MOON)
 		return craft_moon_surface_height(self->moon, x - CRAFT_MOON_ORIGIN_X, z);
+	if (self->mars != NULL && craft_dimension_at(x, z) == CRAFT_DIMENSION_MARS)
+		return craft_mars_surface_height(self->mars, x, z - CRAFT_MARS_ORIGIN_Z, NULL);
 	if (self->overworld != NULL)
 		return craft_overworld_surface_height(self->overworld, x, z);
 	if (self->terrain == NULL)
@@ -725,10 +747,10 @@ craft_world_generator_biome_at(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
-	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP)
+	if (craft_dimension_at(x, z) == CRAFT_DIMENSION_DEEP)
 		return "deep";
-	if (craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
-		return "moon";
+	if (craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
+		return craft_dimension_to_string(craft_dimension_at(x, z));
 	if (self->overworld != NULL)
 		return craft_overworld_biome_at(self->overworld, x, z);
 	if (self->terrain != NULL && g_strcmp0(self->kind, "classic") == 0)
@@ -775,7 +797,7 @@ craft_world_generator_city_at(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
-	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return NULL;
 	return craft_overworld_city_describe(self->overworld, x, z);
 }
@@ -803,7 +825,7 @@ craft_world_generator_city_under(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
-	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return NULL;
 	return craft_overworld_city_under(self->overworld, x, y, z);
 }
@@ -867,7 +889,7 @@ planned_cell(
 ){
 	gint C;
 
-	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return FALSE;
 	C = self->overworld->city->cell;
 	city_cell_info(self->overworld, city_round_div(x, C), city_round_div(z, C), cell);
@@ -970,7 +992,7 @@ craft_world_generator_settlement(
 	gint p = 0;
 
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), NULL);
-	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (self->overworld == NULL || self->overworld->city == NULL || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return NULL;
 	craft_overworld_city_settlement(self->overworld, x, z, &kind, &cx, &cz, &h, &b, &p);
 	if (centre_x != NULL)
@@ -1001,7 +1023,7 @@ craft_world_generator_is_land(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
-	if (craft_dimension_at(x) == CRAFT_DIMENSION_DEEP || craft_dimension_at(x) == CRAFT_DIMENSION_MOON)
+	if (craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return TRUE;
 	if (self->overworld != NULL)
 		return craft_overworld_is_land(self->overworld, x, z);
@@ -1206,7 +1228,7 @@ craft_world_generator_line_pieces(
 	guint pass;
 
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), out);
-	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return out;
 	C = self->overworld->city->cell;
 	rows = craft_overworld_line_rows(self->overworld->city);
@@ -1254,7 +1276,7 @@ craft_world_generator_line_stop(
 
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self) && out != NULL, FALSE);
 	memset(out, 0, sizeof *out);
-	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return FALSE;
 	C = self->overworld->city->cell;
 	rows = craft_overworld_line_rows(self->overworld->city);
@@ -1284,7 +1306,7 @@ craft_world_generator_line_lock(
 
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self) && out != NULL, FALSE);
 	memset(out, 0, sizeof *out);
-	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return FALSE;
 	C = self->overworld->city->cell;
 	rows = craft_overworld_line_rows(self->overworld->city);
@@ -1316,7 +1338,7 @@ craft_world_generator_line_stock(
 
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self) && out != NULL, FALSE);
 	memset(out, 0, sizeof *out);
-	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return FALSE;
 	C = self->overworld->city->cell;
 	rows = craft_overworld_line_rows(self->overworld->city);
@@ -1356,7 +1378,7 @@ craft_world_generator_line_distance(
 	gint                 z
 ){
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), G_MAXDOUBLE);
-	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x) != CRAFT_DIMENSION_OVERWORLD)
+	if (!craft_world_generator_has_mainline(self) || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
 		return G_MAXDOUBLE;
 	return craft_overworld_line_distance(self->overworld, x, z);
 }
@@ -1385,7 +1407,7 @@ craft_world_generator_zone_at(
 
 	(void)z;
 	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), 0);
-	if (craft_world_generator_has_mainline(self) && craft_dimension_at(x) == CRAFT_DIMENSION_OVERWORLD)
+	if (craft_world_generator_has_mainline(self) && craft_dimension_at(x, z) == CRAFT_DIMENSION_OVERWORLD)
 		craft_overworld_line_zone_values(self->overworld, city_round_div(x, self->overworld->city->cell), &zone, &l, &d);
 	if (loot != NULL)
 		*loot = l;

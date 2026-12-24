@@ -24,7 +24,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 74
+  tiles-y: 80
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -2538,3 +2538,130 @@ blocks:
       - [0, 4, 6, 16, 16, 9]
       - [1, 0, 6, 3, 4, 9]
       - [13, 0, 6, 15, 4, 9]
+  # ── the Mars ship (0.79; docs/gameplay/spaceship.org): its sections are data/ship.yaml.
+  # Its hull can be neither dug nor blown up; a leak makes a breach of it
+  - name: ship_hull
+    tiles: {all: 592}
+    color: "#dfe4e6"
+    metallic: 0.4
+  # the storm shelter's walls
+  - name: ship_shield
+    tiles: {all: 593}
+    color: "#a9a28c"
+    metallic: 0.5
+  - name: ship_window
+    mode: transparent
+    tiles: {all: 624}
+    color: "#cfe9ff70"
+    light-opacity: 0
+  - name: ship_floor
+    tiles: {all: 594}
+    color: "#8e9599"
+  - name: ship_nozzle
+    tiles: {all: 595}
+    color: "#4d5358"
+    metallic: 0.7
+  - name: ship_helm
+    tiles: {front: 596, side: 597, back: 597, top: 598, bottom: 597}
+    color: "#2e86c1"
+    facing: horizontal
+    facing-shift: 8
+    emission: 6
+    boxes:
+      - [0, 0, 0, 16, 12, 16]
+  - name: ship_reactor
+    tiles: {all: 599}
+    color: "#5dade2"
+    emission: 8
+  - name: ship_life_support
+    tiles: {front: 600, side: 597, back: 597, top: 597, bottom: 597}
+    color: "#dfe6e9"
+    facing: horizontal
+    facing-shift: 8
+  - name: ship_water_recycler
+    tiles: {front: 601, side: 597, back: 597, top: 597, bottom: 597}
+    color: "#85c1e9"
+    facing: horizontal
+    facing-shift: 8
+  - name: ship_bunk
+    tiles: {side: 603, front: 603, back: 603, top: 602, bottom: 603}
+    color: "#6c7a89"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 8, 16]
+  # a hole in the hull: use a habitat panel on it
+  - name: ship_breach
+    mode: cutout
+    tiles: {all: 604}
+    color: "#c0392b"
+    light-opacity: 0
+    boxes:
+      - [0, 0, 0, 16, 4, 16]
+      - [0, 12, 0, 16, 16, 16]
+      - [0, 4, 0, 4, 12, 16]
+      - [12, 4, 0, 16, 12, 16]
+  # mission control: the pad on the Moon where the ship is put together
+  - name: mission_control
+    tiles: {front: 605, side: 597, back: 597, top: 606, bottom: 597}
+    color: "#34495e"
+    facing: horizontal
+    facing-shift: 8
+  # flames aboard: used, they are put out (craft-ship.c)
+  - name: ship_fire
+    tiles: {all: 625}
+    shape: cross
+    mode: cutout
+    color: "#e67e22"
+    emission: 7
+    light-opacity: 0
+    collidable: false
+  # ── Mars (0.79; docs/gameplay/mars.org) ─────────────────────────────
+  # its ground (craft-mars.c): dust over red rock, dunes, the volcanoes' basalt, ice
+  # (at the caps, and in pockets under the plains), the river beds' clay, the canyons' layers
+  - name: mars_dust
+    tiles: {all: 608}
+    color: "#b5532c"
+  - name: mars_rock
+    tiles: {all: 609}
+    color: "#7a3b28"
+  - name: mars_sand
+    tiles: {all: 610}
+    color: "#cf8a55"
+  - name: mars_basalt
+    tiles: {all: 611}
+    color: "#3a3434"
+  - name: mars_ice
+    tiles: {all: 612}
+    color: "#e8dcd8"
+  - name: mars_clay
+    tiles: {all: 613}
+    color: "#b98a5a"
+  - name: hematite_ore
+    tiles: {all: 614}
+    color: "#6b4a4a"
+  - name: perchlorate_soil
+    tiles: {all: 615}
+    color: "#c98f78"
+  - name: mars_rare_ore
+    tiles: {all: 616}
+    color: "#6f4a5e"
+  - name: mars_fossil
+    tiles: {all: 617}
+    color: "#b99a72"
+  - name: mars_strata
+    tiles: {all: 620}
+    color: "#a95f3a"
+  - name: mars_deep_ice
+    tiles: {all: 623}
+    color: "#a9cfe0"
+  # the ship's own light: on whatever the reactor does (a lamp of the grid's would
+  # need wires)
+  - name: ship_lamp
+    tiles: {all: 153}
+    emission: 14
+    light-opacity: 0
+    color: "#eaf2f8"
+    boxes:
+      - [1, 15, 1, 15, 16, 15, 215]
+      - [2, 14.5, 2, 14, 15, 14, 214]

@@ -555,7 +555,7 @@ deliver_modem(
 		if (dist > MAX(t->range, hears) &&
 		    !(hears > 0 && craft_server_get_default() != NULL && t->range > craft_server_get_default()->modem_range &&
 		      craft_progression_satellites(craft_server_get_default()) > 0 &&
-		      craft_dimension_at(at[0]) == craft_dimension_at(t->pos[0])))
+		      craft_dimension_at(at[0], at[2]) == craft_dimension_at(t->pos[0], t->pos[2])))
 			continue;
 		craft_computer_queue_event(c, g_variant_new_parsed("('modem_message', [<%u>, <%u>, <%s>, <%i>])", d->m->channel,
 		                                                   d->m->reply, d->m->message, (gint32)floor(dist)));

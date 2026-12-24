@@ -271,13 +271,13 @@ load_file(
 
 /**
  * craft_camper_table_load: (skip)
- * @data_dir: (nullable): where campers.yaml and car-rooms.yaml are (the
- *   data directory)
+ * @data_dir: (nullable): where campers.yaml, car-rooms.yaml and ship.yaml
+ *   are (the data directory)
  * @registry: the blocks
  * @error: return location for a #GError
  *
- * Returns: (transfer full) (nullable): the layouts of campers and of
- *   railway cars (none of a file that is not there), or %NULL when one is
+ * Returns: (transfer full) (nullable): the layouts of campers, of
+ *   railway cars and of the ship's sections (none of a file that is not there), or %NULL when one is
  *   malformed
  */
 CraftCamperTable *
@@ -293,7 +293,8 @@ craft_camper_table_load(
 	self = g_new0(CraftCamperTable, 1);
 	self->registry = g_object_ref(registry);
 	self->layouts = g_ptr_array_new_with_free_func(layout_free);
-	if (!load_file(self, data_dir, "campers.yaml", error) || !load_file(self, data_dir, "car-rooms.yaml", error))
+	if (!load_file(self, data_dir, "campers.yaml", error) || !load_file(self, data_dir, "car-rooms.yaml", error) ||
+	    !load_file(self, data_dir, "ship.yaml", error))
 		return NULL;
 	return g_steal_pointer(&self);
 }

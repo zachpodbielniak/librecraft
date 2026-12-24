@@ -345,3 +345,30 @@ materials:
   car_door_open: { hardness: 1, tool: axe, resistance: 6, drops: [{ item: car_door }] }
   car_armour_door: { hardness: 3, tool: pickaxe, resistance: 60 }
   car_armour_door_open: { hardness: 3, tool: pickaxe, resistance: 60, drops: [{ item: car_armour_door }] }
+  ship_hull: { hardness: -1, resistance: 1200 }
+  ship_shield: { hardness: -1, resistance: 1200 }
+  ship_window: { hardness: -1, resistance: 1200 }
+  ship_floor: { hardness: -1, resistance: 1200 }
+  ship_lamp: { hardness: -1, resistance: 1200 }
+  ship_nozzle: { hardness: -1, resistance: 1200 }
+  ship_helm: { hardness: -1, resistance: 1200 }
+  ship_reactor: { hardness: -1, resistance: 1200 }
+  ship_life_support: { hardness: -1, resistance: 1200 }
+  ship_water_recycler: { hardness: -1, resistance: 1200 }
+  ship_bunk: { hardness: -1, resistance: 1200 }
+  ship_breach: { hardness: -1, resistance: 1200 }
+  mission_control: { hardness: 5, tool: pickaxe, tier: 3, resistance: 12 }
+  ship_fire: { hardness: -1, resistance: 1200 }
+  # Mars (0.79)
+  mars_dust: { hardness: 0.5, tool: shovel, resistance: 0.5 }
+  mars_rock: { hardness: 2, tool: pickaxe, resistance: 6 }
+  mars_sand: { hardness: 0.5, tool: shovel, resistance: 0.5, falls: true }
+  mars_basalt: { hardness: 2.5, tool: pickaxe, resistance: 8 }
+  mars_ice: { hardness: 0.6, tool: pickaxe, resistance: 1 }
+  mars_clay: { hardness: 0.6, tool: shovel, resistance: 0.6 }
+  hematite_ore: { hardness: 3, tool: pickaxe, tier: 2, resistance: 6 }
+  perchlorate_soil: { hardness: 0.6, tool: shovel, resistance: 0.6 }
+  mars_rare_ore: { hardness: 4, tool: pickaxe, tier: 3, resistance: 6 }
+  mars_fossil: { hardness: 2, tool: pickaxe, resistance: 6 }
+  mars_strata: { hardness: 1.8, tool: pickaxe, resistance: 5 }
+  mars_deep_ice: { hardness: 0.8, tool: pickaxe, resistance: 2 }

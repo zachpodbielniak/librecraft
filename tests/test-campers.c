@@ -263,8 +263,8 @@ test_layouts(
 	t = craft_camper_table_load(NULL, reg, &error);
 	g_assert_no_error(error);
 	g_assert_nonnull(t);
-	/* these seven, and the six railway cars of 0.74 (test-train-rooms) */
-	g_assert_cmpuint(craft_camper_table_get_count(t), ==, 13);
+	/* these seven, the six railway cars of 0.74 (test-train-rooms) and the five sections of the ship to Mars (0.79, test-crossing) */
+	g_assert_cmpuint(craft_camper_table_get_count(t), ==, 18);
 	for (i = 0; i < G_N_ELEMENTS(names); i++)
 	{
 		g_autoptr(LrgVoxelGrid) g = craft_camper_table_build(t, names[i]);

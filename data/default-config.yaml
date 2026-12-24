@@ -1063,7 +1063,7 @@ server:
     # Range 2 to 32. Default: 8.
     max_size: 8
 
-  # The Moon's air (0.73, docs/gameplay/moon.org).
+  # Air off the Earth (0.73, docs/gameplay/moon.org) and the way to Mars (0.79, docs/gameplay/spaceship.org).
   space:
 
     # Air is held by closed rooms that life support fills. Off: there is air within eight blocks of working life support, room or none, as before 0.73.
@@ -1073,6 +1073,18 @@ server:
     # The most blocks of space a room may have to hold air. Bigger ones cost the server more each time a wall changes.
     # Range 64 to 32768. Default: 4096.
     max_room: 4096
+
+    # Real minutes the ship takes to Mars when nothing goes wrong (0.79, docs/gameplay/spaceship.org). It waits while nobody is aboard.
+    # Range 1 to 120. Default: 10.
+    transit_minutes: 10
+
+    # Game days from one launch window to Mars to the next.
+    # Range 1 to 1000. Default: 10.
+    window_days: 10
+
+    # Game days a launch window stays open.
+    # Range 1 to 1000. Default: 1.
+    window_open_days: 1
 
   # Land claims (0.43): a claim stake marks two corners; inside, only the owner and those trusted build and use (docs/gameplay/claims.org).
   claims:

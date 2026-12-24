@@ -279,8 +279,12 @@ draw_hotbar(
 		if (dash != NULL)
 		{
 			gint w = MeasureText(dash, 10 * scale);
+			/* (above the oxygen gauge where there is one, 0.79) */
+			gint y = y0 - (craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2])) ? 62 : 44) * scale;
 
-			draw_text_shadow(dash, (self->width - w) / 2, y0 - 44 * scale, 10 * scale, (Color){ 255, 230, 150, 255 });
+			/* on a dark strip: pale letters are lost against a bright sky */
+			DrawRectangle((self->width - w) / 2 - 4 * scale, y - 2 * scale, w + 8 * scale, 14 * scale, (Color){ 0, 0, 0, 130 });
+			draw_text_shadow(dash, (self->width - w) / 2, y, 10 * scale, (Color){ 255, 230, 150, 255 });
 		}
 	}
 
@@ -1355,8 +1359,8 @@ draw_debug(
 	craft_chunk_pos_from_block((gint)floor(self->pos[0]), (gint)floor(self->pos[1]), (gint)floor(self->pos[2]), &c);
 	facing = (yaw < 45 || yaw >= 315) ? "north (-Z)" : (yaw < 135) ? "west (-X)" : (yaw < 225) ? "south (+Z)" : "east (+X)";
 	g_string_append_printf(s, "librecraft %s  %d fps\n", craft_get_version(), GetFPS());
-	if (craft_dimension_at(self->pos[0]) == CRAFT_DIMENSION_DEEP)
-		g_string_append_printf(s, "XYZ %.2f / %.2f / %.2f  (the Deep; world X %.2f)\n", craft_dimension_local_x(self->pos[0]),
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_DEEP)
+		g_string_append_printf(s, "XYZ %.2f / %.2f / %.2f  (the Deep; world X %.2f)\n", craft_dimension_local_x(self->pos[0], self->pos[2]),
 		                       self->pos[1], self->pos[2], self->pos[0]);
 	else
 		g_string_append_printf(s, "XYZ %.2f / %.2f / %.2f\n", self->pos[0], self->pos[1], self->pos[2]);
@@ -1500,6 +1504,7 @@ craft_client_draw_hud(
 	craft_client_smog_hud(self, scale);
 	craft_client_radiation_hud(self, scale);
 	craft_client_oxygen_hud(self, scale);
+	craft_client_ship_hud(self, scale);
 	craft_client_horde_hud(self, scale);
 	/* (0.55) where the player's body lies */
 	craft_client_bodies_hud(self, scale);

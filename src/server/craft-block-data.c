@@ -816,6 +816,7 @@ craft_region_tick_blocks(
 	craft_spills_tick(self, region);
 	craft_pollution_region_tick(self, region);
 	craft_space_region_tick(self, region);
+	craft_ships_region_tick(self, region);
 
 	/* 2. electricity first: devices tick knowing what they got */
 	craft_power_region_tick(self, region);

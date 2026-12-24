@@ -23,6 +23,8 @@ G_BEGIN_DECLS
  * @CRAFT_VEHICLE_RAIL: runs on rails; crawls off them
  * @CRAFT_VEHICLE_AIR: flies (0.63, the airship): climbs and sinks at its
  *   driver's will while it has fuel, sinks slowly without; lands anywhere
+ * @CRAFT_VEHICLE_LANDER: falls, and is held up by its engine (0.79): thrust,
+ *   tilt and fuel under the gravity of where it is
  *
  * Where a vehicle goes.
  */
@@ -31,7 +33,8 @@ typedef enum
 	CRAFT_VEHICLE_LAND,
 	CRAFT_VEHICLE_WATER,
 	CRAFT_VEHICLE_RAIL,
-	CRAFT_VEHICLE_AIR
+	CRAFT_VEHICLE_AIR,
+	CRAFT_VEHICLE_LANDER
 } CraftVehicleMode;
 
 /**
@@ -138,6 +141,8 @@ typedef struct _CraftVehicleTable CraftVehicleTable;
  * @grip: how well wheels hold, 0..1 (asphalt 1, ice 0.15)
  * @speed: a factor on the top speed (asphalt 1.25)
  * @surface: the fluid's surface height in the cell, 0..1
+ * @unknown: the chunk is not loaded (it is solid as well): a lander waits
+ *   above it instead of crashing into it (0.79)
  *
  * What a vehicle meets in one block.
  */
@@ -150,6 +155,7 @@ typedef struct
 	gdouble  grip;
 	gdouble  speed;
 	gdouble  surface;
+	gboolean unknown;
 } CraftVehicleCell;
 
 /**
@@ -246,6 +252,20 @@ craft_vehicle_step(
 	CraftVehicleProbe        probe,
 	gpointer                 data,
 	gdouble                  dt
+);
+
+void
+craft_vehicle_lander_guide(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	CraftVehicleProbe        probe,
+	gpointer                 data,
+	CraftVehicleInput       *out
+);
+
+gdouble
+craft_vehicle_lander_impact(
+	gdouble speed
 );
 
 gdouble

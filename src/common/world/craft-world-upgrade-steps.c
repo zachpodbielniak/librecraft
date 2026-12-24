@@ -1315,6 +1315,20 @@ upgrade_42_to_43(
 	return TRUE;
 }
 
+/* 43 → 44 (0.79): ships.yaml, written once a ship has flown; Mars and the
+ * space between lie where no older world has a chunk */
+static gboolean
+upgrade_43_to_44(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1410,4 +1424,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_41_to_42, NULL, NULL);
 	craft_world_upgrader_add_step(self, 42, "jobs and rent: more in economy.yaml (nothing to convert)",
 	                              upgrade_42_to_43, NULL, NULL);
+	craft_world_upgrader_add_step(self, 43, "ships to Mars: ships.yaml (nothing to convert)",
+	                              upgrade_43_to_44, NULL, NULL);
 }

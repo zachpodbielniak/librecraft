@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (35)
+#define CRAFT_PROTOCOL_VERSION (36)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -273,6 +273,13 @@ G_BEGIN_DECLS
  *   player lives on (0.76), once a second: the pursuit (#CraftPursuit), how
  *   close, 0 to 100, whether it is there, and seconds till it is at this
  *   rate (0: it is not getting closer)
+ * @CRAFT_PACKET_RACK: server → client `(iiiya(yqy))`: what is in a rack near
+ *   the player (0.83): its lowest block, flags (1 shut off, 2 too hot, 4 no
+ *   power, 8 a workstation is busy), and for each thing in it the unit, the
+ *   item and a #CraftServerState
+ * @CRAFT_PACKET_RACK_USE: client → server `(iiiyb)`: a rack, the unit the
+ *   player points at, and whether to take out what is there (else what they
+ *   hold goes in)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -363,6 +370,8 @@ typedef enum
 	CRAFT_PACKET_HORDE,
 	CRAFT_PACKET_BOARD,
 	CRAFT_PACKET_SHIP,
+	CRAFT_PACKET_RACK,
+	CRAFT_PACKET_RACK_USE,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

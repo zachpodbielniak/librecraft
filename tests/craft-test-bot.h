@@ -129,6 +129,11 @@ typedef struct
 	guint            monitor_width;   /* the last one's wall, in blocks */
 	guint            monitor_cols;
 	gchar           *monitor_row;     /* its first row of text */
+	guint            rack_packets;    /* RACK packets (0.83); the last one: */
+	gint             rack_at[3];
+	guint            rack_flags;
+	guint16          rack_item[64];   /* by the lowest unit of each */
+	guint8           rack_state[64];
 	guint            sounds;          /* SOUND packets (0.39) */
 	gchar           *last_sound;
 } Bot;
@@ -669,6 +674,27 @@ bot_pump(
 				g_clear_pointer(&b->container_props, g_variant_unref);
 				b->container_props = g_variant_ref(props);
 				b->container_updates++;
+				break;
+			}
+		case CRAFT_PACKET_RACK:
+			{
+				g_autoptr(GVariantIter) it = NULL;
+				guint8 flags;
+				guint8 unit;
+				guint16 item;
+				guint8 state;
+
+				memset(b->rack_item, 0, sizeof(b->rack_item));
+				memset(b->rack_state, 0, sizeof(b->rack_state));
+				g_variant_get(body, "(iiiya(yqy))", &b->rack_at[0], &b->rack_at[1], &b->rack_at[2], &flags, &it);
+				b->rack_flags = flags;
+				while (g_variant_iter_next(it, "(yqy)", &unit, &item, &state))
+					if (unit < 64)
+					{
+						b->rack_item[unit] = item;
+						b->rack_state[unit] = state;
+					}
+				b->rack_packets++;
 				break;
 			}
 		case CRAFT_PACKET_KEEPALIVE:

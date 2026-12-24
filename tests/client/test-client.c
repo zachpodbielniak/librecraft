@@ -372,6 +372,61 @@ test_pad_rebind(void)
 	g_assert_nonnull(out);
 }
 
+/* a rack with a server in hand, or nothing */
+static void
+rack_scene(
+	const gchar *name,
+	gboolean     holding
+){
+	static const gchar *const empty[] = {
+		"/gamemode creative", "/difficulty peaceful", "/weather clear 86400", "/time set 6000", "/tp 0.5 65 2.4",
+		"/fill 0 65 0 0 65 0 rack_full south", NULL
+	};
+	const gchar *with[] = {
+		"/gamemode creative", "/difficulty peaceful", "/weather clear 86400", "/time set 6000", "/tp 0.5 65 2.4",
+		"/fill 0 65 0 0 65 0 rack_full south", "/give Player server_gpu_2 1", NULL
+	};
+	g_autofree gchar *dir = scene_dir();
+	g_autofree gchar *file = g_strdup_printf("%s.png", name);
+	g_autofree gchar *out = g_build_filename(dir, file, NULL);
+
+	if (!g_test_subprocess())
+	{
+		g_test_skip("rendered by its check in a subprocess");
+		return;
+	}
+	render(name, "vivid", holding ? with : empty, 0.0, -9.0, out);
+}
+
+static void
+scene_rack_empty(void)
+{
+	rack_scene("rack-empty", FALSE);
+}
+
+static void
+scene_rack_ghost(void)
+{
+	rack_scene("rack-ghost", TRUE);
+}
+
+/* a rack's own blocks are invisible, as those of every machine drawn as a
+ * model are: they can be pointed at all the same (until 0.82 they could
+ * not), and the green outline shows where the server in hand would go */
+static void
+test_rack_aim(void)
+{
+	g_autofree gchar *empty = run_scene("/client/scene/rack-empty", "rack-empty");
+	g_autofree gchar *ghost = run_scene("/client/scene/rack-ghost", "rack-ghost");
+	gdouble e[3];
+	gdouble g[3];
+
+	mean_rgb(empty, 0.45f, 0.42f, 0.55f, 0.5f, e, NULL);
+	mean_rgb(ghost, 0.45f, 0.42f, 0.55f, 0.5f, g, NULL);
+	g_test_message("behind the crosshair: green %.1f without, %.1f with a server in hand", e[1], g[1]);
+	g_assert_cmpfloat(g[1] - g[0], >, e[1] - e[0] + 15.0);
+}
+
 /* remove_tree: a directory and everything under it */
 static void
 remove_tree(
@@ -417,6 +472,9 @@ main(
 	g_test_add_func("/client/scene/pad-rebind", scene_pad_rebind);
 	g_test_add_func("/client/palette-dawn", test_palette_dawn);
 	g_test_add_func("/client/work-light", test_work_light);
+	g_test_add_func("/client/scene/rack-empty", scene_rack_empty);
+	g_test_add_func("/client/scene/rack-ghost", scene_rack_ghost);
+	g_test_add_func("/client/rack-aim", test_rack_aim);
 	g_test_add_func("/client/title", test_title);
 	g_test_add_func("/client/pad-rebind", test_pad_rebind);
 	ret = g_test_run();

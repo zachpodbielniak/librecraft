@@ -872,9 +872,10 @@ interact(
 	const CraftItemDef *held;
 
 	craft_client_eye(self, eye, dir);
-	/* visible blocks stop the aim (plants too, which are not collidable);
-	 * fluids do not: the ray goes on to what is under the water */
-	self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_VISIBLE, eye[0], eye[1], eye[2],
+	/* every block stops the aim (plants too, which are not collidable, and
+	 * machines and racks, whose own cubes are invisible: a model stands
+	 * there); fluids do not: the ray goes on to what is under the water */
+	self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_ANY, eye[0], eye[1], eye[2],
 	                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
 	if (self->has_target &&
 	    lrg_voxel_block_registry_get_render_mode(self->registry, self->target.id) == LRG_VOXEL_RENDER_LIQUID)
@@ -1008,6 +1009,9 @@ interact(
 			return;
 		}
 
+		/* a server into the rack, or out of it (0.83) */
+		if (craft_client_racks_use(self))
+			return;
 		if (self->has_target && is_usable_block(self, t->id) && !IsKeyDown(KEY_LEFT_SHIFT))
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", t->x, t->y, t->z));
@@ -1040,9 +1044,13 @@ interact(
 
 				/* predict the facing the server will choose (same function) */
 				guint16 upper = craft_parts_upper(self->parts, held->block);
-				gboolean room = upper == LRG_VOXEL_AIR ||
-				                (py < self->max_y && !overlaps_player(self, px, py + 1, pz) &&
-				                 craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(self->world, px, py + 1, pz)));
+				gint high = (gint)craft_parts_height(self->parts, held->block);
+				gboolean room = TRUE;
+				gint up;
+
+				for (up = 1; up < high; up++)
+					room = room && py + up <= self->max_y && !overlaps_player(self, px, py + up, pz) &&
+					       craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(self->world, px, py + up, pz));
 
 				if (head != LRG_VOXEL_AIR)
 					room = !overlaps_player(self, px + hx, py, pz + hz) &&
@@ -1052,9 +1060,12 @@ interact(
 					craft_client_set_block(self, px, py, pz, laid, state);
 				if (room && head != LRG_VOXEL_AIR)
 					craft_client_set_block(self, px + hx, py, pz + hz, head, state);
-				if (room && upper != LRG_VOXEL_AIR)
-					craft_client_set_block(self, px, py + 1, pz, upper,
+				for (up = 1; room && up < high; up++)
+				{
+					craft_client_set_block(self, px, py + up, pz, upper,
 					                       (guint16)(state | ((upper == held->block) ? CRAFT_DOOR_STATE_UPPER : 0u)));
+					upper = craft_parts_upper(self->parts, upper);
+				}
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", px, py, pz, held->block));
 			}
 		}

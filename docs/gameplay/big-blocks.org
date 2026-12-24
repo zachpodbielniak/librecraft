@@ -23,6 +23,7 @@ Until 0.81 a fridge, a vending machine and a solar panel were each one full cube
 | all doors: wooden, reinforced, airlock (open and shut) | the same block twice, the upper one marked in its state |
 | vending machine, bank terminal, fridge, locker, supply locker, food shelf, snack shelf, gun rack, fuel pump, stop sign, traffic light | =NAME= below, =NAME_top= above |
 
+- Three blocks (0.83): the tall rack, =NAME=, =NAME_mid= and =NAME_top=. All that follows holds for it too.
 - *Placing* takes one item and needs both cells free. Without room above nothing is placed and nothing is spent.
 - *In campers and train cars* the same holds: both halves under the roof, or nothing.
 - *Using* either half opens the same window; the lower one holds the contents.

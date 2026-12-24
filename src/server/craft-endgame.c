@@ -246,7 +246,8 @@ craft_research_desk_tick(
 	}
 	/* 2. the analysis */
 	self->working = TRUE;
-	self->progress += ctx->dt * craft_config_get_double(server->config, "server.progression.research_speed");
+	self->progress += ctx->dt * craft_config_get_double(server->config, "server.progression.research_speed") *
+	                  (1.0 + craft_compute_bonus(server, craft_block_entity_get_owner(entity), "research"));
 	if (self->progress >= n->seconds)
 	{
 		gint x;

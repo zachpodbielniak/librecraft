@@ -396,6 +396,8 @@ struct _CraftClient
 	gdouble                 feels;           /* what the air feels like, °C */
 	guint                   needs_flags;     /* 1 thirst, 2 warmth, 4 sick */
 	gdouble                 rad_click;       /* seconds to the next click */
+	struct _CraftClientRacks *racks;         /* (owned) (nullable) craft-client-racks.c (0.83) */
+	CraftComputeTable      *compute_table;   /* (owned) (nullable) data/compute.yaml (0.83) */
 	GHashTable             *monitors;        /* (nullable) monitor walls by their corner (craft-client-monitors.c, 0.39) */
 	guint                   vehicle;      /* the entity id ridden, 0: on foot */
 	gint                    dimension_shown; /* the world the mesher's light floor is set for, -1: none yet */
@@ -564,7 +566,7 @@ struct _CraftClient
 	/* the inventory screen */
 	gboolean                inventory_open;
 	gchar                  *container_kind;   /* (owned) (nullable) the open chest/furnace window */
-	CraftItemStack          container[27];
+	CraftItemStack          container[CRAFT_RACK_MAX_UNITS];
 	guint                   container_size;
 	gdouble                 container_burn;   /* furnace fire left, 0..1 */
 	gdouble                 container_cook;   /* furnace progress, 0..1 */
@@ -1072,6 +1074,31 @@ void     craft_client_combat_hud        (CraftClient *self,
 void     craft_client_draw_projectile   (CraftClient       *self,
                                          CraftClientEntity *e,
                                          const gdouble     *at);
+/* racks (0.83, craft-client-racks.c) */
+const CraftRackSpec *craft_client_racks_spec (CraftClient *self,
+                                              guint16      id);
+void     craft_client_racks_hide_blocks      (CraftClient *self);
+void     craft_client_racks_packet           (CraftClient *self,
+                                              GVariant    *body);
+void     craft_client_racks_draw             (CraftClient *self);
+const CraftRackSpec *craft_client_racks_aim  (CraftClient *self,
+                                              gint        *base,
+                                              gint        *unit);
+gboolean craft_client_racks_use              (CraftClient *self);
+void     craft_client_racks_draw_ghost       (CraftClient *self);
+gchar   *craft_client_racks_hint             (CraftClient *self);
+gint     craft_client_racks_window_width     (CraftClient *self,
+                                              gint         scale);
+gint     craft_client_racks_window_picture   (CraftClient *self,
+                                              gint         x,
+                                              gint         scale);
+void     craft_client_racks_window_panel     (CraftClient *self,
+                                              gint         x,
+                                              gint         y,
+                                              gint         w,
+                                              gint         scale);
+void     craft_client_racks_reset            (CraftClient *self);
+void     craft_client_racks_shutdown         (CraftClient *self);
 void     craft_client_monitors_packet   (CraftClient *self,
                                          GVariant    *body);
 void     craft_client_monitors_update   (CraftClient *self);

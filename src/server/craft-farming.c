@@ -36,6 +36,7 @@
 #include <string.h>
 
 #define WATER_REACH       (4)     /* blocks from water that farmland is wet */
+#define WARM_RACK         (35.0)  /* degrees from which a rack of servers warms a greenhouse */
 #define HEATER_REACH      (4)     /* blocks from a lit heater a greenhouse is warm */
 #define GLASS_REACH       (8)     /* blocks above a crop its roof may be */
 #define SPRINKLER_REACH   (4)
@@ -397,7 +398,7 @@ under_glass(
 	return FALSE;
 }
 
-/* a lit (powered) greenhouse heater within HEATER_REACH */
+/* a lit (powered) greenhouse heater, or a warm rack of servers (0.83), within HEATER_REACH */
 static gboolean
 heated(
 	CraftServer     *self,
@@ -409,7 +410,22 @@ heated(
 	gint i;
 	gint j;
 	gint k;
+	GHashTableIter iter;
+	gpointer v;
 
+	/* few machines stand in a region that has any: look at the racks among them */
+	g_hash_table_iter_init(&iter, region->ticking);
+	while (g_hash_table_iter_next(&iter, &v, NULL))
+	{
+		CraftBlockEntity *e = g_hash_table_lookup(region->block_entities, v);
+		gint at[3];
+
+		if (e == NULL || !CRAFT_IS_RACK(e) || craft_rack_get_temperature(CRAFT_RACK(e)) < WARM_RACK)
+			continue;
+		craft_block_entity_get_position(e, &at[0], &at[1], &at[2]);
+		if (abs(at[0] - x) <= HEATER_REACH && abs(at[2] - z) <= HEATER_REACH && at[1] >= y - 2 && at[1] <= y + 2)
+			return TRUE;
+	}
 	if (self->farming.heater == LRG_VOXEL_AIR)
 		return FALSE;
 	for (j = -1; j <= 2; j++)

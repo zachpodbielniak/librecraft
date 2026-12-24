@@ -1,0 +1,1924 @@
+/* craft-rack.c - racks, workstations, and the machines that cool them (0.83)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A rack is a block entity whose inventory has a slot for every height unit
+ * (craft-compute.c has the rules of what fits).  Once a second it settles,
+ * on its region's thread:
+ *   1. which servers run: those switched on, the most important first, as
+ *      far as its power strips allow;
+ *   2. what it gets: electricity from its network, or its battery units;
+ *   3. its heat: every watt warms it, the air and the coolers of the region
+ *      take it away.  Over 75 degrees it slows, at 90 its shutoff opens;
+ *      with the shutoff bridged it burns at 120;
+ *   4. what it computed, told to the compute service (craft-datacenter.c),
+ *      which answers how busy it wants each kind of server.
+ *
+ * Cooling is worked out for a whole region at once (craft_cooling_region_
+ * tick()): room coolers serve racks near them, chillers liquid cooled
+ * ones; what they take has to leave through towers or radiators, except
+ * that a room cooler blows it outside by itself where there is air.
+ */
+#define G_LOG_DOMAIN "Librecraft"
+
+#include "librecraft.h"
+#include "craft-server-private.h"
+
+#include <math.h>
+#include <string.h>
+
+/* a server that has nothing to do still draws this much of its watts */
+#define IDLE_DRAW         (0.2)
+/* ticks between a rack's RACK packets when nothing changed (players arriving) */
+#define RESEND_TICKS      (100)
+/* cells looked at to tell whether a cooler's room is closed */
+#define ROOM_MAX          (1500)
+#define ROOM_CHECK_TICKS  (200)
+#define COOLER_TANK       (4000)
+#define NAME_MAX_LENGTH   (32)
+
+static CraftComputeTable *default_table = NULL;   /* (owned) read only once set */
+
+/**
+ * craft_rack_set_table: (skip)
+ * @table: (nullable) (transfer none): data/compute.yaml, read
+ *
+ * What racks made from now on go by.  The server sets it as it starts,
+ * before any region ticks.
+ */
+void
+craft_rack_set_table(
+	CraftComputeTable *table
+){
+	g_set_object(&default_table, table);
+}
+
+/**
+ * craft_rack_get_table: (skip)
+ *
+ * Returns: (transfer none) (nullable): the table
+ */
+CraftComputeTable *
+craft_rack_get_table(void)
+{
+	return default_table;
+}
+
+/* sends @packet (consumed) to the players of @region who hold the chunk of x, y, z */
+static void
+send_near(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	CraftPacket     *packet
+){
+	g_autoptr(CraftPacket) owned = packet;
+	CraftChunkPos cp;
+	gint64 key;
+	guint i;
+
+	craft_chunk_pos_from_block(x, y, z, &cp);
+	key = craft_chunk_pos_key(&cp);
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (g_hash_table_contains(s->sent, &key))
+			craft_connection_send(s->conn, owned);
+	}
+}
+
+/* the port of a machine by its spec in data/power.yaml */
+static guint
+load_port(
+	const gchar    *block,
+	CraftPowerPort *ports
+){
+	CraftPowerTable *table = craft_power_table_get_default();
+	const CraftPowerSpec *spec = (table != NULL && block != NULL) ? craft_power_table_get_spec(table, block) : NULL;
+
+	if (spec == NULL)
+		return 0;
+	memset(ports, 0, sizeof(CraftPowerPort) * 2);
+	ports[0].role = CRAFT_POWER_ROLE_LOAD;
+	ports[0].current = spec->current;
+	ports[0].min_voltage = spec->min_voltage;
+	ports[0].max_voltage = spec->max_voltage;
+	ports[0].faces = CRAFT_POWER_FACES_ALL;
+	return 1;
+}
+
+/* degrees Celsius of the open air at (x, z), and how well it carries heat off */
+static gdouble
+outside(
+	CraftServer *self,
+	gint         x,
+	gint         z,
+	gdouble     *carries
+){
+	CraftDimension d = craft_dimension_at((gdouble)x, (gdouble)z);
+	CraftWeather w;
+	guint64 t;
+
+	g_mutex_lock(&self->level_lock);
+	t = self->level->time % 24000;
+	g_mutex_unlock(&self->level_lock);
+	*carries = 1.0;
+	switch (d)
+	{
+	case CRAFT_DIMENSION_DEEP:
+		return 45.0;
+	case CRAFT_DIMENSION_MOON:
+	case CRAFT_DIMENSION_TRANSIT:
+		*carries = 0.05;                     /* nothing but what the floor takes */
+		return (t < 12000) ? 40.0 : -80.0;
+	case CRAFT_DIMENSION_MARS:
+		*carries = 0.3;                      /* thin air */
+		return (t < 12000) ? -20.0 : -70.0;
+	default:
+		craft_server_weather_at(self, x, z, &w);
+		return -15.0 + 50.0 * CLAMP(w.temperature, 0.0, 1.0);
+	}
+}
+
+/* ── racks ───────────────────────────────────────────────────────────── */
+
+typedef struct
+{
+	gdouble load;      /* 0 to 1 */
+	gdouble watts;     /* what it draws now */
+	guint8  state;     /* CRAFT_SERVER_STATE_* */
+} ServerNow;
+
+struct _CraftRack
+{
+	CraftBlockEntity     parent_instance;
+
+	gchar               *block;        /* (owned) its lowest block's name */
+	const CraftRackSpec *spec;         /* (unowned) */
+	gchar               *name;         /* (owned) (nullable) */
+	CraftPowerFlow       power;        /* this tick's */
+	gdouble              energy;       /* watt-ticks it got since it last settled */
+	gdouble              wanted;       /* watts it asks for */
+	gdouble              charging;     /* of those, for its batteries */
+	guint                ticks;        /* since it last settled */
+	guint64              age;
+	guint64              sent_at;
+	guint                sent_sum;     /* a checksum of what players were last sent */
+	gdouble              temperature;
+	gdouble              ambient;
+	gdouble              cooling;      /* watts the coolers offered it this second */
+	gdouble              battery;      /* Wh in its battery units */
+	gboolean             bridged;      /* its emergency shutoff is off */
+	gboolean             tripped;
+	guint                alarms;
+	guint                burning;      /* seconds over CRAFT_COMPUTE_FIRE */
+	ServerNow            now[CRAFT_RACK_MAX_UNITS];
+	CraftRackLoads       loads;        /* what the service last asked */
+	gdouble              builtin_load;
+};
+
+static void craft_rack_power_init (CraftPowerDeviceInterface *iface);
+
+G_DEFINE_FINAL_TYPE_WITH_CODE(CraftRack, craft_rack, CRAFT_TYPE_BLOCK_ENTITY,
+                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_POWER_DEVICE, craft_rack_power_init))
+
+static guint
+rack_ports(
+	CraftPowerDevice *dev,
+	CraftPowerPort   *ports
+){
+	return load_port(CRAFT_RACK(dev)->block, ports);
+}
+
+static gdouble
+rack_want(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
+){
+	(void)port;
+	(void)dt;
+	return CRAFT_RACK(dev)->wanted;
+}
+
+static void
+rack_settle(
+	CraftPowerDevice     *dev,
+	guint                 port,
+	const CraftPowerFlow *flow,
+	gdouble               dt
+){
+	(void)port;
+	(void)dt;
+	CRAFT_RACK(dev)->power = *flow;
+}
+
+static void
+craft_rack_power_init(
+	CraftPowerDeviceInterface *iface
+){
+	iface->get_ports = rack_ports;
+	iface->want = rack_want;
+	iface->settle = rack_settle;
+}
+
+/* its slots as an array of the rack's units */
+static void
+slots_of(
+	CraftRack      *self,
+	CraftItemStack *out
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	guint i;
+
+	memset(out, 0, sizeof(CraftItemStack) * CRAFT_RACK_MAX_UNITS);
+	for (i = 0; inv != NULL && i < self->spec->units && i < craft_inventory_get_size(inv); i++)
+		out[i] = *craft_inventory_get(inv, i);
+}
+
+static gboolean
+is_server(
+	const CraftGearSpec *g
+){
+	return g != NULL && (g->kind == CRAFT_RACK_KIND_CPU || g->kind == CRAFT_RACK_KIND_GPU || g->kind == CRAFT_RACK_KIND_STORAGE);
+}
+
+/* what may be drawn, what the batteries give and hold, by the gear in it */
+static void
+limits(
+	CraftRack            *self,
+	const CraftItemStack *slots,
+	gdouble              *max_watts,
+	gdouble              *battery_watts,
+	gdouble              *battery_size
+){
+	guint i;
+
+	*max_watts = self->spec->max_watts;
+	*battery_watts = 0.0;
+	*battery_size = 0.0;
+	for (i = 0; i < self->spec->units; i++)
+	{
+		const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
+
+		if (g != NULL && g->kind == CRAFT_RACK_KIND_POWER)
+			*max_watts += g->watts;
+		if (g != NULL && g->kind == CRAFT_RACK_KIND_BATTERY)
+		{
+			*battery_watts += g->watts;
+			*battery_size += g->battery;
+		}
+	}
+}
+
+/*
+ * choose:
+ *
+ * Which servers run this second and what each draws: the ones switched on,
+ * the higher priority first (the lower unit among equals), while the rack
+ * may draw more.  Returns the watts of all of them.
+ */
+static gdouble
+choose(
+	CraftRack            *self,
+	const CraftItemStack *slots,
+	gdouble               max_watts,
+	gdouble               thrift
+){
+	gdouble sum = 0.0;
+	gint priority;
+	guint i;
+
+	self->alarms &= ~CRAFT_RACK_ALARM_LIMIT;
+	for (i = 0; i < CRAFT_RACK_MAX_UNITS; i++)
+	{
+		self->now[i].watts = 0.0;
+		self->now[i].load = 0.0;
+		self->now[i].state = CRAFT_SERVER_STATE_OFF;
+	}
+	for (priority = 3; priority >= 0; priority--)
+		for (i = 0; i < self->spec->units; i++)
+		{
+			const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
+			CraftServerSettings set;
+			gdouble cap;
+			gdouble load;
+			gdouble watts;
+
+			if (!is_server(g))
+				continue;
+			craft_server_settings_unpack(slots[i].data, &set);
+			if ((gint)set.priority != priority || set.off)
+				continue;
+			/* 0, 1, 2, 3: full power down to a quarter */
+			cap = 1.0 - 0.25 * set.limit;
+			load = (g->kind == CRAFT_RACK_KIND_STORAGE) ? 0.5
+			       : MIN((g->kind == CRAFT_RACK_KIND_GPU) ? self->loads.gpu[set.job] : self->loads.cpu[set.job], cap);
+			watts = g->watts * (IDLE_DRAW + (1.0 - IDLE_DRAW) * load) * thrift;
+			if (sum + watts > max_watts)
+			{
+				self->now[i].state = CRAFT_SERVER_STATE_TROUBLE;
+				self->alarms |= CRAFT_RACK_ALARM_LIMIT;
+				continue;
+			}
+			sum += watts;
+			self->now[i].watts = watts;
+			self->now[i].load = load;
+			self->now[i].state = (load > 0.0) ? CRAFT_SERVER_STATE_BUSY : CRAFT_SERVER_STATE_IDLE;
+		}
+	return sum;
+}
+
+/* what got in past the rules (an operator's /put, a pipe that fills any
+ * slot, a rack made smaller in data/compute.yaml) falls out again */
+static void
+throw_out(
+	CraftRack       *self,
+	CraftEntityTick *ctx
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	guint end = 0;
+	guint i;
+
+	for (i = 0; inv != NULL && i < craft_inventory_get_size(inv); i++)
+	{
+		CraftItemStack st = *craft_inventory_get(inv, i);
+		const CraftGearSpec *g;
+
+		if (st.count == 0)
+			continue;
+		g = craft_compute_table_get_gear(default_table, st.item);
+		if (g != NULL && st.count == 1 && i >= end && i + g->units <= self->spec->units && (!g->liquid || self->spec->liquid))
+			end = i + g->units;
+		else
+		{
+			gint x;
+			gint y;
+			gint z;
+			gdouble pos[3];
+
+			craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+			pos[0] = x + 0.5;
+			pos[1] = y + 1.0;
+			pos[2] = z + 0.5;
+			craft_region_spawn_item(ctx->server, ctx->region, pos, &st, NULL);
+			craft_inventory_set(inv, i, NULL);
+			craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		}
+	}
+}
+
+/* a server's own number, given the first time it is in a rack */
+static void
+number_servers(
+	CraftServer *server,
+	CraftRack   *self
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	guint i;
+
+	for (i = 0; inv != NULL && i < self->spec->units; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(inv, i);
+		CraftServerSettings set;
+
+		if (st.count == 0 || !is_server(craft_compute_table_get_gear(default_table, st.item)))
+			continue;
+		craft_server_settings_unpack(st.data, &set);
+		if (set.serial != 0)
+			continue;
+		set.serial = craft_compute_new_serial(server);
+		st.data = craft_server_settings_pack(&set);
+		craft_inventory_set(inv, i, &st);
+	}
+}
+
+/* what players near see: a RACK packet */
+static CraftPacket *
+rack_packet(
+	CraftRack            *self,
+	const CraftItemStack *slots,
+	guint                *sum
+){
+	GVariantBuilder b;
+	gint x;
+	gint y;
+	gint z;
+	guint i;
+	guint flags = (self->tripped ? 1u : 0u) | ((self->alarms & CRAFT_RACK_ALARM_HOT) != 0 ? 2u : 0u) |
+	              ((self->alarms & CRAFT_RACK_ALARM_POWER) != 0 ? 4u : 0u) | (self->builtin_load > 0.0 ? 8u : 0u);
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a(yqy)"));
+	*sum = flags + 1u;
+	for (i = 0; i < self->spec->units; i++)
+		if (slots[i].count > 0)
+		{
+			g_variant_builder_add(&b, "(yqy)", (guint8)i, slots[i].item, self->now[i].state);
+			*sum = *sum * 31u + i * 7919u + slots[i].item * 13u + self->now[i].state;
+		}
+	return craft_packet_new(CRAFT_PACKET_RACK, g_variant_new("(iiiya(yqy))", x, y, z, (guint8)flags, &b));
+}
+
+/* a rack burns: one server is lost, and what burns around it catches fire */
+static void
+burn(
+	CraftRack       *self,
+	CraftEntityTick *ctx
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	gint x;
+	gint y;
+	gint z;
+	gint dx;
+	gint dz;
+	guint i;
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	craft_region_sound(ctx->server, ctx->region, "fizz", x + 0.5, y + 0.5, z + 0.5);
+	for (dx = -1; dx <= 1; dx++)
+		for (dz = -1; dz <= 1; dz++)
+			craft_weather_light(ctx->server, ctx->region, x + dx, y - 1, z + dz);
+	for (i = 0; inv != NULL && i < self->spec->units; i++)
+		if (self->now[i].state != CRAFT_SERVER_STATE_OFF)
+		{
+			craft_inventory_set(inv, i, NULL);
+			break;
+		}
+}
+
+/* one second of a rack: power, heat, work */
+static void
+settle(
+	CraftRack       *self,
+	CraftEntityTick *ctx,
+	gdouble          dt
+){
+	CraftServer *server = ctx->server;
+	CraftBlockEntity *entity = CRAFT_BLOCK_ENTITY(self);
+	const gchar *owner = craft_block_entity_get_owner(entity);
+	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+	CraftRackReport report;
+	gdouble got = self->energy / MAX(self->ticks, 1u);
+	gdouble asked = self->wanted;
+	gdouble max_watts;
+	gdouble battery_watts;
+	gdouble battery_size;
+	gdouble draw;
+	gdouble carries;
+	gdouble speed;
+	gdouble thrift = 1.0 - craft_compute_bonus(server, owner, "airflow");
+	gboolean on = craft_block_entity_get_enabled(entity);
+	gboolean live;
+	gint x;
+	gint y;
+	gint z;
+	guint i;
+
+	craft_block_entity_get_position(entity, &x, &y, &z);
+	throw_out(self, ctx);
+	number_servers(server, self);
+	slots_of(self, slots);
+	limits(self, slots, &max_watts, &battery_watts, &battery_size);
+	self->alarms &= CRAFT_RACK_ALARM_LIMIT;
+
+	/* 1. who runs, and what that takes */
+	draw = choose(self, slots, max_watts, thrift);
+	if (self->spec->watts > 0.0)
+	{
+		gdouble busy = MAX(self->loads.gpu[CRAFT_RACK_JOB_ANY], self->loads.cpu[CRAFT_RACK_JOB_ANY]);
+
+		self->builtin_load = busy;
+		draw += self->spec->watts * (IDLE_DRAW + (1.0 - IDLE_DRAW) * busy) * thrift;
+	}
+	if (!on || self->tripped)
+		draw = 0.0;
+
+	/* 2. is there the electricity for it: the network's, else the batteries' */
+	live = draw > 0.0;
+	self->battery = MIN(self->battery, battery_size);
+	if (live && (asked <= 0.0 || got < asked * 0.9 || got < draw * 0.5))
+	{
+		if (battery_watts >= draw && self->battery >= draw * dt / 3600.0)
+		{
+			self->battery -= draw * dt / 3600.0;
+			self->alarms |= CRAFT_RACK_ALARM_BATTERY;
+		}
+		else
+		{
+			live = FALSE;
+			self->alarms |= CRAFT_RACK_ALARM_POWER;
+		}
+	}
+	else if (self->charging > 0.0 && got >= asked * 0.9)
+		self->battery = MIN(battery_size, self->battery + self->charging * dt / 3600.0 * 0.95);
+	self->charging = (battery_size - self->battery > battery_size * 0.001 && on) ? MIN(battery_watts * 0.1, (battery_size - self->battery) * 3600.0) : 0.0;
+	self->wanted = draw + self->charging;
+	if (!live)
+	{
+		for (i = 0; i < self->spec->units; i++)
+			if (self->now[i].state != CRAFT_SERVER_STATE_OFF)
+				self->now[i].state = (self->tripped || !on) ? CRAFT_SERVER_STATE_OFF : CRAFT_SERVER_STATE_TROUBLE;
+		self->builtin_load = 0.0;
+	}
+
+	/* 3. heat */
+	self->ambient = outside(server, x, z, &carries);
+	/* indoors (anywhere under a roof, nearly) it is never freezing */
+	if (carries >= 1.0)
+		self->ambient = MAX(self->ambient, 5.0);
+	speed = craft_compute_throttle(self->temperature);
+	{
+		CraftRackSpec here = *self->spec;
+
+		here.passive *= carries;
+		self->temperature = craft_compute_heat_step(&here, self->temperature, self->ambient, live ? draw : 0.0, self->cooling,
+		                                            craft_compute_rack_gaps(default_table, self->spec, slots), dt);
+	}
+	if (self->temperature > CRAFT_COMPUTE_HOT)
+	{
+		self->alarms |= CRAFT_RACK_ALARM_HOT;
+		if (self->age % 40 == 0)
+			craft_region_sound(server, ctx->region, "reactor_alarm", x + 0.5, y + 0.5, z + 0.5);
+	}
+	if (self->temperature >= CRAFT_COMPUTE_TRIP && !self->bridged && !self->tripped)
+	{
+		self->tripped = TRUE;
+		craft_block_entity_changed(entity);
+	}
+	if (self->tripped)
+		self->alarms |= CRAFT_RACK_ALARM_TRIPPED;
+	if (self->temperature >= CRAFT_COMPUTE_FIRE)
+	{
+		if (++self->burning % 5 == 0)
+		{
+			burn(self, ctx);
+			craft_block_entity_changed(entity);
+		}
+	}
+	else
+		self->burning = 0;
+
+	/* 4. what it did, and what to do next */
+	memset(&report, 0, sizeof(report));
+	report.key = craft_block_key(x, y, z);
+	report.owner = owner;
+	report.name = self->name;
+	report.watts = live ? draw : 0.0;
+	report.temperature = self->temperature;
+	report.alarms = self->alarms;
+	for (i = 0; i < self->spec->units; i++)
+	{
+		const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
+		CraftServerSettings set;
+		gdouble cap;
+
+		if (!is_server(g))
+			continue;
+		report.servers++;
+		if (!live || self->now[i].state == CRAFT_SERVER_STATE_OFF || self->now[i].state == CRAFT_SERVER_STATE_TROUBLE)
+			continue;
+		craft_server_settings_unpack(slots[i].data, &set);
+		cap = (1.0 - 0.25 * set.limit) * speed;
+		report.running++;
+		report.storage += g->storage;
+		report.cpu[set.job] += g->cpu * cap;
+		report.gpu[set.job] += g->gpu * cap;
+		if (g->kind != CRAFT_RACK_KIND_STORAGE)
+		{
+			report.cpu_done[set.job] += g->cpu * self->now[i].load * speed * dt;
+			report.gpu_done[set.job] += g->gpu * self->now[i].load * speed * dt;
+		}
+	}
+	if (self->spec->watts > 0.0)
+	{
+		report.servers++;
+		if (live)
+		{
+			report.running++;
+			report.cpu[CRAFT_RACK_JOB_ANY] += self->spec->cpu * speed;
+			report.gpu[CRAFT_RACK_JOB_ANY] += self->spec->gpu * speed;
+			report.cpu_done[CRAFT_RACK_JOB_ANY] += self->spec->cpu * self->builtin_load * speed * dt;
+			report.gpu_done[CRAFT_RACK_JOB_ANY] += self->spec->gpu * self->builtin_load * speed * dt;
+		}
+	}
+	craft_compute_report(server, &report, &self->loads);
+	self->energy = 0.0;
+	self->ticks = 0;
+}
+
+static void
+craft_rack_tick(
+	CraftBlockEntity *entity,
+	CraftEntityTick  *ctx
+){
+	CraftRack *self = CRAFT_RACK(entity);
+	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+	gint x;
+	gint y;
+	gint z;
+
+	self->age++;
+	self->ticks++;
+	self->energy += self->power.given;
+	memset(&self->power, 0, sizeof(self->power));
+	craft_block_entity_get_position(entity, &x, &y, &z);
+	if ((self->age + (guint64)((x * 7 + z * 13 + y) & 0xff)) % 20 == 0)
+	{
+		settle(self, ctx, self->ticks * ctx->dt);
+		/* an open window shows a live rack; the chunk need not be saved for that */
+		{
+			guint i;
+
+			for (i = 0; i < ctx->region->sessions->len; i++)
+			{
+				CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+				if (s->container_open && s->container_vehicle == 0 && s->container[0] == x && s->container[1] == y && s->container[2] == z)
+					s->container_dirty = TRUE;
+			}
+		}
+	}
+	/* players near: at once when something changed, now and then for those arriving */
+	if (self->age % 4 == 0)
+	{
+		g_autoptr(CraftPacket) packet = NULL;
+		guint sum;
+
+		slots_of(self, slots);
+		packet = rack_packet(self, slots, &sum);
+		if (sum != self->sent_sum || self->age >= self->sent_at + RESEND_TICKS)
+		{
+			send_near(ctx->region, x, y, z, g_steal_pointer(&packet));
+			self->sent_sum = sum;
+			self->sent_at = self->age;
+		}
+	}
+}
+
+static gboolean
+craft_rack_accepts(
+	CraftBlockEntity *entity,
+	guint             slot,
+	guint16           item
+){
+	CraftRack *self = CRAFT_RACK(entity);
+	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+
+	if (slot >= self->spec->units)
+		return FALSE;
+	slots_of(self, slots);
+	return craft_compute_rack_fits(default_table, self->spec, slots, slot, item, NULL);
+}
+
+static void
+craft_rack_describe(
+	CraftBlockEntity *entity,
+	GVariantDict     *props
+){
+	CraftRack *self = CRAFT_RACK(entity);
+	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+	GVariantBuilder b;
+	gdouble max_watts;
+	gdouble battery_watts;
+	gdouble battery_size;
+	guint i;
+
+	slots_of(self, slots);
+	limits(self, slots, &max_watts, &battery_watts, &battery_size);
+	g_variant_dict_insert(props, "title", "s", self->name != NULL ? self->name : self->spec->label);
+	g_variant_dict_insert(props, "rack", "(qdddddddubb)", self->spec->block, self->temperature, self->ambient,
+	                      self->wanted, max_watts, self->cooling, self->battery, battery_size, self->alarms, self->bridged,
+	                      craft_block_entity_get_enabled(entity));
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a(yyuyyybdd)"));
+	for (i = 0; i < self->spec->units; i++)
+	{
+		const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
+		CraftServerSettings set;
+
+		if (!is_server(g))
+			continue;
+		craft_server_settings_unpack(slots[i].data, &set);
+		g_variant_builder_add(&b, "(yyuyyybdd)", (guint8)i, self->now[i].state, set.serial, (guint8)set.job, (guint8)set.priority,
+		                      (guint8)set.limit, set.off, self->now[i].load, self->now[i].watts);
+	}
+	g_variant_dict_insert_value(props, "servers", g_variant_builder_end(&b));
+}
+
+/* changes one server's settings; @what is the window's or a computer's word for it */
+static gboolean
+set_server(
+	CraftRack   *self,
+	guint        unit,
+	const gchar *what,
+	const gchar *value
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	CraftItemStack st;
+	CraftServerSettings set;
+
+	if (inv == NULL || unit >= self->spec->units)
+		return FALSE;
+	st = *craft_inventory_get(inv, unit);
+	if (st.count == 0 || !is_server(craft_compute_table_get_gear(default_table, st.item)))
+		return FALSE;
+	craft_server_settings_unpack(st.data, &set);
+	if (g_strcmp0(what, "power") == 0)
+		set.off = (value != NULL) ? g_strcmp0(value, "off") == 0 : !set.off;
+	else if (g_strcmp0(what, "job") == 0)
+	{
+		if (value == NULL)
+			set.job = (CraftRackJob)((set.job + 1) % CRAFT_RACK_N_JOBS);
+		else if (!craft_rack_job_from_string(value, &set.job))
+			return FALSE;
+	}
+	else if (g_strcmp0(what, "priority") == 0)
+		set.priority = (value != NULL) ? (guint)CLAMP(g_ascii_strtoll(value, NULL, 10), 0, 3) : (set.priority + 1) % 4;
+	else if (g_strcmp0(what, "limit") == 0)
+		set.limit = (value != NULL) ? (guint)CLAMP(g_ascii_strtoll(value, NULL, 10), 0, 3) : (set.limit + 1) % 4;
+	else
+		return FALSE;
+	st.data = craft_server_settings_pack(&set);
+	craft_inventory_set(inv, unit, &st);
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	return TRUE;
+}
+
+/* a name for a rack or a site: printable, trimmed, not too long */
+static gchar *
+clean_name(
+	const gchar *text
+){
+	g_autofree gchar *out = g_utf8_make_valid(text != NULL ? text : "", -1);
+	gchar *p;
+
+	for (p = out; *p != '\0'; p = g_utf8_next_char(p))
+		if (!g_unichar_isprint(g_utf8_get_char(p)))
+			return NULL;
+	g_strstrip(out);
+	if (*out == '\0')
+		return NULL;
+	return (g_utf8_strlen(out, -1) > NAME_MAX_LENGTH) ? g_utf8_substring(out, 0, NAME_MAX_LENGTH) : g_steal_pointer(&out);
+}
+
+static void
+craft_rack_action(
+	CraftBlockEntity *entity,
+	const gchar      *id,
+	const gchar      *arg
+){
+	CraftRack *self = CRAFT_RACK(entity);
+
+	if (g_str_has_prefix(id, "server:"))
+		set_server(self, (guint)g_ascii_strtoull(arg, NULL, 10), id + strlen("server:"), NULL);
+	else if (g_strcmp0(id, "shutoff") == 0)
+	{
+		self->bridged = !self->bridged;
+		craft_block_entity_changed(entity);
+	}
+	else if (g_strcmp0(id, "reset") == 0 && self->temperature < CRAFT_COMPUTE_HOT)
+	{
+		self->tripped = FALSE;
+		craft_block_entity_changed(entity);
+	}
+	else if (g_strcmp0(id, "power") == 0)
+		craft_block_entity_set_enabled(entity, !craft_block_entity_get_enabled(entity));
+	else if (g_strcmp0(id, "name") == 0)
+	{
+		g_free(self->name);
+		self->name = clean_name(arg);
+		craft_block_entity_changed(entity);
+	}
+}
+
+/* the n-th argument of a computer's call as text, or %NULL */
+static gchar *
+arg_text(
+	GVariant *args,
+	gsize     n
+){
+	g_autoptr(GVariant) v = NULL;
+
+	if (args == NULL)
+		return NULL;
+	if (g_variant_is_of_type(args, G_VARIANT_TYPE_TUPLE) || g_variant_is_of_type(args, G_VARIANT_TYPE("av")))
+	{
+		if (n >= g_variant_n_children(args))
+			return NULL;
+		v = g_variant_get_child_value(args, n);
+	}
+	else if (n == 0)
+		v = g_variant_ref(args);
+	else
+		return NULL;
+	while (g_variant_is_of_type(v, G_VARIANT_TYPE_VARIANT))
+	{
+		GVariant *inner = g_variant_get_variant(v);
+
+		g_variant_unref(v);
+		v = inner;
+	}
+	if (g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
+		return g_variant_dup_string(v, NULL);
+	if (g_variant_is_of_type(v, G_VARIANT_TYPE_DOUBLE))
+		return g_strdup_printf("%.0f", g_variant_get_double(v));
+	if (g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN))
+		return g_strdup(g_variant_get_boolean(v) ? "on" : "off");
+	return g_variant_print(v, FALSE);
+}
+
+static GVariant *
+craft_rack_call(
+	CraftBlockEntity *entity,
+	gpointer          computer,
+	const gchar      *method,
+	GVariant         *args,
+	gboolean         *handled,
+	GError          **error
+){
+	CraftRack *self = CRAFT_RACK(entity);
+
+	(void)computer;
+	*handled = TRUE;
+	if (g_strcmp0(method, "getTemperature") == 0)
+		return g_variant_new_double(self->temperature);
+	if (g_strcmp0(method, "getPower") == 0)
+		return g_variant_new("(dd)", self->wanted, self->spec->max_watts);
+	if (g_strcmp0(method, "getAlarms") == 0)
+	{
+		static const gchar *const names[] = { "power", "hot", "tripped", "limit", "battery" };
+		GVariantBuilder b;
+		guint i;
+
+		g_variant_builder_init(&b, G_VARIANT_TYPE("as"));
+		for (i = 0; i < G_N_ELEMENTS(names); i++)
+			if ((self->alarms & (1u << i)) != 0)
+				g_variant_builder_add(&b, "s", names[i]);
+		return g_variant_builder_end(&b);
+	}
+	if (g_strcmp0(method, "getServers") == 0)
+	{
+		CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+		GVariantBuilder b;
+		guint i;
+
+		slots_of(self, slots);
+		g_variant_builder_init(&b, G_VARIANT_TYPE("aa{sv}"));
+		for (i = 0; i < self->spec->units; i++)
+		{
+			const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
+			CraftServerSettings set;
+
+			if (!is_server(g))
+				continue;
+			craft_server_settings_unpack(slots[i].data, &set);
+			g_variant_builder_open(&b, G_VARIANT_TYPE("a{sv}"));
+			g_variant_builder_add(&b, "{sv}", "unit", g_variant_new_double(i));
+			g_variant_builder_add(&b, "{sv}", "serial", g_variant_new_double(set.serial));
+			g_variant_builder_add(&b, "{sv}", "name", g_variant_new_string(g->label));
+			g_variant_builder_add(&b, "{sv}", "level", g_variant_new_double(g->level));
+			g_variant_builder_add(&b, "{sv}", "cpu", g_variant_new_double(g->cpu));
+			g_variant_builder_add(&b, "{sv}", "gpu", g_variant_new_double(g->gpu));
+			g_variant_builder_add(&b, "{sv}", "job", g_variant_new_string(craft_rack_job_to_string(set.job)));
+			g_variant_builder_add(&b, "{sv}", "on", g_variant_new_boolean(!set.off));
+			g_variant_builder_add(&b, "{sv}", "load", g_variant_new_double(self->now[i].load));
+			g_variant_builder_add(&b, "{sv}", "watts", g_variant_new_double(self->now[i].watts));
+			g_variant_builder_close(&b);
+		}
+		return g_variant_builder_end(&b);
+	}
+	if (g_strcmp0(method, "setServer") == 0)
+	{
+		g_autofree gchar *unit = arg_text(args, 0);
+		g_autofree gchar *what = arg_text(args, 1);
+		g_autofree gchar *value = arg_text(args, 2);
+
+		if (unit == NULL || what == NULL || value == NULL || !set_server(self, (guint)g_ascii_strtoull(unit, NULL, 10), what, value))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT,
+			            "setServer(unit, \"power\"|\"job\"|\"priority\"|\"limit\", value): no server there, or no such value");
+			return NULL;
+		}
+		return NULL;
+	}
+	if (g_strcmp0(method, "reset") == 0)
+	{
+		craft_rack_action(entity, "reset", "");
+		return g_variant_new_boolean(!self->tripped);
+	}
+	*handled = FALSE;
+	return NULL;
+}
+
+static void
+craft_rack_save(
+	CraftBlockEntity *entity,
+	GVariantDict     *state
+){
+	CraftRack *self = CRAFT_RACK(entity);
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_rack_parent_class)->save(entity, state);
+	g_variant_dict_insert(state, "temperature", "d", self->temperature);
+	g_variant_dict_insert(state, "battery", "d", self->battery);
+	g_variant_dict_insert(state, "tripped", "b", self->tripped);
+	g_variant_dict_insert(state, "bridged", "b", self->bridged);
+	if (self->name != NULL)
+		g_variant_dict_insert(state, "name", "s", self->name);
+}
+
+static void
+craft_rack_load(
+	CraftBlockEntity *entity,
+	GVariant         *state
+){
+	CraftRack *self = CRAFT_RACK(entity);
+	const gchar *name = NULL;
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_rack_parent_class)->load(entity, state);
+	g_variant_lookup(state, "temperature", "d", &self->temperature);
+	g_variant_lookup(state, "battery", "d", &self->battery);
+	g_variant_lookup(state, "tripped", "b", &self->tripped);
+	g_variant_lookup(state, "bridged", "b", &self->bridged);
+	if (!isfinite(self->temperature))
+		self->temperature = 20.0;
+	self->temperature = CLAMP(self->temperature, -150.0, 2000.0);
+	if (!isfinite(self->battery) || self->battery < 0.0)
+		self->battery = 0.0;
+	if (g_variant_lookup(state, "name", "&s", &name))
+	{
+		g_free(self->name);
+		self->name = clean_name(name);
+	}
+}
+
+static void
+craft_rack_finalize(
+	GObject *object
+){
+	CraftRack *self = CRAFT_RACK(object);
+
+	g_clear_pointer(&self->block, g_free);
+	g_clear_pointer(&self->name, g_free);
+	G_OBJECT_CLASS(craft_rack_parent_class)->finalize(object);
+}
+
+static void
+craft_rack_class_init(
+	CraftRackClass *klass
+){
+	CraftBlockEntityClass *entity = CRAFT_BLOCK_ENTITY_CLASS(klass);
+
+	G_OBJECT_CLASS(klass)->finalize = craft_rack_finalize;
+	entity->kind = "rack";
+	entity->tick = craft_rack_tick;
+	entity->accepts = craft_rack_accepts;
+	entity->describe = craft_rack_describe;
+	entity->action = craft_rack_action;
+	entity->call = craft_rack_call;
+	entity->save = craft_rack_save;
+	entity->load = craft_rack_load;
+}
+
+static void
+craft_rack_init(
+	CraftRack *self
+){
+	self->temperature = 20.0;
+	self->ambient = 20.0;
+}
+
+/**
+ * craft_rack_get_temperature: (skip)
+ * @self: a rack
+ *
+ * Returns: degrees Celsius
+ */
+gdouble
+craft_rack_get_temperature(
+	CraftRack *self
+){
+	g_return_val_if_fail(CRAFT_IS_RACK(self), 0.0);
+	return self->temperature;
+}
+
+/**
+ * craft_rack_set_temperature: (skip)
+ * @self: a rack
+ * @degrees: degrees Celsius
+ *
+ * An operator's /compute heat, to try alarms and fires.
+ */
+void
+craft_rack_set_temperature(
+	CraftRack *self,
+	gdouble    degrees
+){
+	g_return_if_fail(CRAFT_IS_RACK(self));
+	self->temperature = CLAMP(degrees, -150.0, 2000.0);
+}
+
+/**
+ * craft_rack_use: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @x: block X of a rack's lowest cell
+ * @y: block Y
+ * @z: block Z
+ * @unit: the unit they point at
+ * @pull: they want out what is there, not in what they hold
+ *
+ * Slots the gear in hand into the rack, as near to where they point as it
+ * fits, or takes out what is there.  Rights and reach are the caller's to
+ * check.
+ *
+ * Returns: whether something was put in or taken out
+ */
+gboolean
+craft_rack_use(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint            unit,
+	gboolean         pull
+){
+	CraftBlockEntity *be = craft_region_ensure_block_entity(self, region, x, y, z);
+	CraftInventory *inv;
+	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+	CraftItemStack st;
+	CraftRack *rack;
+	const gchar *why = NULL;
+	gint at;
+
+	if (be == NULL || !CRAFT_IS_RACK(be))
+		return FALSE;
+	rack = CRAFT_RACK(be);
+	inv = craft_block_entity_get_inventory(be);
+	if (inv == NULL || unit >= rack->spec->units)
+		return FALSE;
+	slots_of(rack, slots);
+	if (pull)
+	{
+		at = craft_compute_rack_at(default_table, rack->spec, slots, unit);
+		if (at < 0)
+			return FALSE;
+		st = *craft_inventory_get(inv, (guint)at);
+		/* only what fits in the pockets comes out: a server is not dropped on the floor */
+		if (craft_inventory_add(s->inventory, &st) > 0)
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "You have no room for it."));
+			return FALSE;
+		}
+		craft_inventory_set(inv, (guint)at, NULL);
+	}
+	else
+	{
+		CraftItemStack held = *craft_inventory_get(s->inventory, s->selected);
+
+		if (craft_item_stack_is_empty(&held) || craft_compute_table_get_gear(default_table, held.item) == NULL)
+			return FALSE;
+		at = craft_compute_rack_find(default_table, rack->spec, slots, unit, held.item);
+		if (at < 0)
+		{
+			craft_compute_rack_fits(default_table, rack->spec, slots, unit, held.item, &why);
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", why != NULL ? why : "There is no room for it in this rack."));
+			return FALSE;
+		}
+		st = held;
+		st.count = 1;
+		craft_inventory_set(inv, (guint)at, &st);
+		if (s->mode != CRAFT_GAME_MODE_CREATIVE)
+		{
+			held.count--;
+			craft_inventory_set(s->inventory, s->selected, held.count > 0 ? &held : NULL);
+		}
+		else
+		{
+			/* creative keeps the one in hand: the copy is a new server */
+			CraftServerSettings set;
+
+			craft_server_settings_unpack(st.data, &set);
+			set.serial = 0;
+			st.data = craft_server_settings_pack(&set);
+			craft_inventory_set(inv, (guint)at, &st);
+		}
+	}
+	s->inv_dirty = TRUE;
+	craft_block_entity_changed(be);
+	craft_region_sound(self, region, "place", x + 0.5, y + 0.5, z + 0.5);
+	return TRUE;
+}
+
+/* ── coolers ─────────────────────────────────────────────────────────── */
+
+struct _CraftCooler
+{
+	CraftBlockEntity       parent_instance;
+
+	gchar                 *block;       /* (owned) */
+	const CraftCoolerSpec *spec;        /* (unowned) */
+	CraftPowerFlow         power;       /* this tick's */
+	gdouble                energy;      /* watt-ticks since it last settled */
+	guint                  ticks;
+	guint                  age;
+	gdouble                wanted;
+	gdouble                share;       /* of its full work, 0 to 1, last second */
+	gdouble                moved;       /* watts of heat, last second */
+	gdouble                ready;       /* watts it could move, last second */
+	guint                  water;       /* mB */
+	gboolean               closed;      /* its room is closed */
+	guint                  volume;
+	const gchar           *problem;     /* (static) (nullable) */
+};
+
+static void craft_cooler_power_init (CraftPowerDeviceInterface *iface);
+static void craft_cooler_fluid_init (CraftFluidHandlerInterface *iface);
+
+G_DEFINE_FINAL_TYPE_WITH_CODE(CraftCooler, craft_cooler, CRAFT_TYPE_BLOCK_ENTITY,
+                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_POWER_DEVICE, craft_cooler_power_init)
+                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_FLUID_HANDLER, craft_cooler_fluid_init))
+
+static guint
+cooler_ports(
+	CraftPowerDevice *dev,
+	CraftPowerPort   *ports
+){
+	return load_port(CRAFT_COOLER(dev)->block, ports);
+}
+
+static gdouble
+cooler_want(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
+){
+	(void)port;
+	(void)dt;
+	return craft_block_entity_get_enabled(CRAFT_BLOCK_ENTITY(dev)) ? CRAFT_COOLER(dev)->wanted : 0.0;
+}
+
+static void
+cooler_settle(
+	CraftPowerDevice     *dev,
+	guint                 port,
+	const CraftPowerFlow *flow,
+	gdouble               dt
+){
+	(void)port;
+	(void)dt;
+	CRAFT_COOLER(dev)->power = *flow;
+}
+
+static void
+craft_cooler_power_init(
+	CraftPowerDeviceInterface *iface
+){
+	iface->get_ports = cooler_ports;
+	iface->want = cooler_want;
+	iface->settle = cooler_settle;
+}
+
+static guint
+cooler_fill(
+	CraftFluidHandler *h,
+	const gchar       *fluid,
+	guint              amount,
+	gboolean           simulate
+){
+	CraftCooler *self = CRAFT_COOLER(h);
+	guint took;
+
+	if (self->spec->water <= 0.0 || g_strcmp0(fluid, "water") != 0)
+		return 0;
+	took = MIN(amount, COOLER_TANK - MIN(self->water, (guint)COOLER_TANK));
+	if (!simulate)
+		self->water += took;
+	return took;
+}
+
+static gboolean
+cooler_is_storage(
+	CraftFluidHandler *h
+){
+	(void)h;
+	return FALSE;
+}
+
+static void
+craft_cooler_fluid_init(
+	CraftFluidHandlerInterface *iface
+){
+	iface->fill = cooler_fill;
+	iface->is_storage = cooler_is_storage;
+}
+
+/**
+ * craft_cooling_room_closed: (skip)
+ * @region: the region
+ * @x: block X of a machine in the room
+ * @y: block Y
+ * @z: block Z
+ * @volume: (out) (optional): the room's cells
+ *
+ * Whether the space around a machine is a room: walls, a floor, a roof and
+ * doors (open or shut), no larger than 1500 cells.  Not the airtight
+ * rooms of the Moon: a window pane or a wooden door is good enough here.
+ *
+ * Returns: whether it is
+ */
+gboolean
+craft_cooling_room_closed(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint           *volume
+){
+	static const gint step[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 }, { 0, -1, 0 } };
+	LrgVoxelBlockRegistry *blocks = region->server->registry;
+	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	g_autoptr(GArray) todo = g_array_new(FALSE, FALSE, sizeof(gint) * 3);
+	gint at[3] = { x, y, z };
+	guint cells = 0;
+	guint i;
+
+	if (volume != NULL)
+		*volume = 0;
+	{
+		gint64 key = craft_block_key(x, y, z);
+
+		g_hash_table_add(seen, g_memdup2(&key, sizeof(key)));
+	}
+	g_array_append_val(todo, at);
+	for (i = 0; i < todo->len; i++)
+	{
+		gint cur[3];
+		guint k;
+
+		memcpy(cur, &g_array_index(todo, gint, i * 3), sizeof(cur));
+		for (k = 0; k < 6; k++)
+		{
+			gint n[3] = { cur[0] + step[k][0], cur[1] + step[k][1], cur[2] + step[k][2] };
+			gint64 key = craft_block_key(n[0], n[1], n[2]);
+			CraftChunkPos c;
+			guint16 id;
+			const gchar *name;
+
+			if (g_hash_table_contains(seen, &key))
+				continue;
+			craft_chunk_pos_from_block(n[0], n[1], n[2], &c);
+			if (!lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z))
+				return FALSE;
+			g_hash_table_add(seen, g_memdup2(&key, sizeof(key)));
+			id = lrg_voxel_world_get_voxel(region->world, n[0], n[1], n[2]);
+			name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(blocks, id) : NULL;
+			/* walls, windows and doors end the room; furniture in it does not */
+			if (name != NULL && (strstr(name, "door") != NULL || strstr(name, "glass") != NULL || strstr(name, "pane") != NULL))
+				continue;
+			if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_collidable(blocks, id) &&
+			    lrg_voxel_block_registry_get_shape(blocks, id) == LRG_VOXEL_SHAPE_CUBE)
+				continue;
+			if (++cells > ROOM_MAX)
+				return FALSE;
+			g_array_append_val(todo, n);
+		}
+	}
+	if (volume != NULL)
+		*volume = cells;
+	return TRUE;
+}
+
+static void
+craft_cooler_tick(
+	CraftBlockEntity *entity,
+	CraftEntityTick  *ctx
+){
+	CraftCooler *self = CRAFT_COOLER(entity);
+
+	self->ticks++;
+	self->energy += self->power.given;
+	memset(&self->power, 0, sizeof(self->power));
+	if (!self->spec->chills && !self->spec->rejects && self->age++ % ROOM_CHECK_TICKS == 0)
+	{
+		gint x;
+		gint y;
+		gint z;
+
+		craft_block_entity_get_position(entity, &x, &y, &z);
+		self->closed = craft_cooling_room_closed(ctx->region, x, y, z, &self->volume);
+	}
+}
+
+static void
+craft_cooler_describe(
+	CraftBlockEntity *entity,
+	GVariantDict     *props
+){
+	CraftCooler *self = CRAFT_COOLER(entity);
+	g_autofree gchar *moved = g_strdup_printf("text:%s %.1f kW of %.0f kW", self->spec->rejects ? "lets out" : "takes away",
+	                                          self->moved / 1000.0, self->ready / 1000.0);
+
+	g_variant_dict_insert(props, "title", "s", self->spec->label);
+	g_variant_dict_insert(props, moved, "s", "");
+	if (!self->spec->chills && !self->spec->rejects)
+	{
+		g_autofree gchar *room = self->closed ? g_strdup_printf("text:a closed room of %u blocks", self->volume)
+		                                      : g_strdup("text:no closed room: half its cold is lost");
+
+		g_variant_dict_insert(props, room, "s", "");
+	}
+	if (self->spec->water > 0.0)
+	{
+		g_autofree gchar *water = g_strdup_printf("text:water: %u of %u mB", self->water, (guint)COOLER_TANK);
+
+		g_variant_dict_insert(props, water, "s", "");
+	}
+	if (self->problem != NULL)
+	{
+		g_autofree gchar *line = g_strdup_printf("text:%s", self->problem);
+
+		g_variant_dict_insert(props, line, "s", "");
+	}
+}
+
+static GVariant *
+craft_cooler_call(
+	CraftBlockEntity *entity,
+	gpointer          computer,
+	const gchar      *method,
+	GVariant         *args,
+	gboolean         *handled,
+	GError          **error
+){
+	CraftCooler *self = CRAFT_COOLER(entity);
+
+	(void)computer;
+	(void)args;
+	(void)error;
+	*handled = TRUE;
+	if (g_strcmp0(method, "getCooling") == 0)
+		return g_variant_new("(dd)", self->moved, self->ready);
+	if (g_strcmp0(method, "getProblem") == 0)
+		return g_variant_new_string(self->problem != NULL ? self->problem : "");
+	*handled = FALSE;
+	return NULL;
+}
+
+static void
+craft_cooler_save(
+	CraftBlockEntity *entity,
+	GVariantDict     *state
+){
+	CRAFT_BLOCK_ENTITY_CLASS(craft_cooler_parent_class)->save(entity, state);
+	g_variant_dict_insert(state, "water", "u", CRAFT_COOLER(entity)->water);
+}
+
+static void
+craft_cooler_load(
+	CraftBlockEntity *entity,
+	GVariant         *state
+){
+	CraftCooler *self = CRAFT_COOLER(entity);
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_cooler_parent_class)->load(entity, state);
+	g_variant_lookup(state, "water", "u", &self->water);
+	self->water = MIN(self->water, (guint)COOLER_TANK);
+}
+
+static void
+craft_cooler_finalize(
+	GObject *object
+){
+	g_clear_pointer(&CRAFT_COOLER(object)->block, g_free);
+	G_OBJECT_CLASS(craft_cooler_parent_class)->finalize(object);
+}
+
+static void
+craft_cooler_class_init(
+	CraftCoolerClass *klass
+){
+	CraftBlockEntityClass *entity = CRAFT_BLOCK_ENTITY_CLASS(klass);
+
+	G_OBJECT_CLASS(klass)->finalize = craft_cooler_finalize;
+	entity->kind = "cooler";
+	entity->tick = craft_cooler_tick;
+	entity->describe = craft_cooler_describe;
+	entity->call = craft_cooler_call;
+	entity->save = craft_cooler_save;
+	entity->load = craft_cooler_load;
+}
+
+static void
+craft_cooler_init(
+	CraftCooler *self
+){
+	self->closed = TRUE;
+}
+
+/* what a cooler can move this second, by its electricity and water; settles its meters */
+static gdouble
+cooler_ready(
+	CraftServer *self,
+	CraftCooler *c,
+	gdouble      dt
+){
+	const CraftCoolerSpec *spec = c->spec;
+	gdouble got = c->energy / MAX(c->ticks, 1u);
+	gdouble power = (c->wanted > 0.0) ? CLAMP(got / c->wanted, 0.0, 1.0) : 0.0;
+	gdouble ready = spec->watts;
+	gint x;
+	gint y;
+	gint z;
+	CraftDimension d;
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(c), &x, &y, &z);
+	d = craft_dimension_at((gdouble)x, (gdouble)z);
+	c->energy = 0.0;
+	c->ticks = 0;
+	c->problem = NULL;
+	if (!craft_block_entity_get_enabled(CRAFT_BLOCK_ENTITY(c)))
+	{
+		c->problem = "switched off";
+		ready = 0.0;
+	}
+	else if (power < 0.5)
+	{
+		c->problem = "not enough electricity";
+		ready = 0.0;
+	}
+	else
+		ready *= power;
+	if (!spec->airless && craft_dimension_airless(d))
+	{
+		c->problem = "there is no air here to carry the heat off: use radiators";
+		ready = 0.0;
+	}
+	if (spec->water > 0.0 && c->water < spec->water * dt)
+	{
+		c->problem = "no water: pipe some in";
+		ready = 0.0;
+	}
+	/* a radiator shines its heat away: best in the dark */
+	if (spec->rejects && spec->airless)
+	{
+		guint64 t;
+
+		g_mutex_lock(&self->level_lock);
+		t = self->level->time % 24000;
+		g_mutex_unlock(&self->level_lock);
+		ready *= (t < 12000) ? 0.6 : 1.0;
+	}
+	if (!spec->chills && !spec->rejects && !c->closed)
+	{
+		ready *= 0.5;
+		if (c->problem == NULL)
+			c->problem = "no closed room: half its cold is lost";
+	}
+	c->ready = ready;
+	c->moved = 0.0;
+	return ready;
+}
+
+static gdouble
+apart(
+	CraftBlockEntity *a,
+	CraftBlockEntity *b
+){
+	gint pa[3];
+	gint pb[3];
+
+	craft_block_entity_get_position(a, &pa[0], &pa[1], &pa[2]);
+	craft_block_entity_get_position(b, &pb[0], &pb[1], &pb[2]);
+	return sqrt((gdouble)((pa[0] - pb[0]) * (pa[0] - pb[0]) + (pa[1] - pb[1]) * (pa[1] - pb[1]) + (pa[2] - pb[2]) * (pa[2] - pb[2])));
+}
+
+/**
+ * craft_cooling_region_tick: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ *
+ * Once a second: shares what the region's coolers can move among the racks
+ * in their reach, by how much each needs, and what those take among the
+ * towers and radiators that let it out.
+ */
+void
+craft_cooling_region_tick(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	g_autoptr(GPtrArray) racks = NULL;
+	g_autoptr(GPtrArray) coolers = NULL;
+	g_autoptr(GPtrArray) outlets = NULL;
+	g_autofree gdouble *need = NULL;
+	g_autofree gdouble *left = NULL;
+	const gdouble dt = 20.0 / self->tick_rate;
+	GHashTableIter iter;
+	gpointer k;
+	guint i;
+	guint r;
+
+	if (region->ticks % 20 != 0 || g_hash_table_size(region->ticking) == 0)
+		return;
+	g_hash_table_iter_init(&iter, region->ticking);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		CraftBlockEntity *e = g_hash_table_lookup(region->block_entities, k);
+
+		if (e != NULL && CRAFT_IS_RACK(e))
+		{
+			if (racks == NULL)
+				racks = g_ptr_array_new();
+			g_ptr_array_add(racks, e);
+		}
+		else if (e != NULL && CRAFT_IS_COOLER(e))
+		{
+			GPtrArray **list = CRAFT_COOLER(e)->spec->rejects ? &outlets : &coolers;
+
+			if (*list == NULL)
+				*list = g_ptr_array_new();
+			g_ptr_array_add(*list, e);
+		}
+	}
+	if (racks == NULL && coolers == NULL && outlets == NULL)
+		return;
+
+	/* 1. what each rack would like taken away: what it makes, and to come
+	 * down to 22 degrees within half a minute */
+	if (racks != NULL)
+		need = g_new0(gdouble, racks->len);
+	for (r = 0; racks != NULL && r < racks->len; r++)
+	{
+		CraftRack *rack = g_ptr_array_index(racks, r);
+
+		rack->cooling = 0.0;
+		need[r] = MAX(0.0, rack->wanted - rack->charging + (rack->temperature - 22.0) * rack->spec->mass / 30.0) * 1.35;
+	}
+
+	/* 2. what can leave */
+	if (outlets != NULL)
+		left = g_new0(gdouble, outlets->len);
+	for (i = 0; outlets != NULL && i < outlets->len; i++)
+		left[i] = cooler_ready(self, g_ptr_array_index(outlets, i), dt);
+
+	/* 3. cooler by cooler */
+	for (i = 0; coolers != NULL && i < coolers->len; i++)
+	{
+		CraftCooler *c = g_ptr_array_index(coolers, i);
+		gdouble ready = cooler_ready(self, c, dt);
+		gdouble asked = 0.0;
+		gdouble give;
+		gint x;
+		gint z;
+		gboolean outside_does;
+
+		craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(c), &x, NULL, &z);
+		/* a room cooler blows its heat outside, where there is an outside to blow it to */
+		outside_does = !c->spec->chills && !craft_dimension_airless(craft_dimension_at((gdouble)x, (gdouble)z));
+		for (r = 0; racks != NULL && r < racks->len; r++)
+		{
+			CraftRack *rack = g_ptr_array_index(racks, r);
+
+			if (rack->spec->liquid == c->spec->chills && apart(CRAFT_BLOCK_ENTITY(rack), CRAFT_BLOCK_ENTITY(c)) <= c->spec->reach)
+				asked += need[r];
+		}
+		give = MIN(ready, asked);
+		if (!outside_does && give > 0.0)
+		{
+			gdouble out = 0.0;
+			guint o;
+
+			for (o = 0; outlets != NULL && o < outlets->len; o++)
+			{
+				CraftCooler *outlet = g_ptr_array_index(outlets, o);
+				gdouble part;
+
+				if (left[o] <= 0.0 || out >= give || apart(CRAFT_BLOCK_ENTITY(outlet), CRAFT_BLOCK_ENTITY(c)) > outlet->spec->reach)
+					continue;
+				part = MIN(left[o], give - out);
+				left[o] -= part;
+				outlet->moved += part;
+				out += part;
+			}
+			if (out < give && c->problem == NULL)
+				c->problem = "its heat has nowhere to go: build cooling towers or radiators near";
+			give = out;
+		}
+		c->moved = give;
+		for (r = 0; racks != NULL && give > 0.0 && asked > 0.0 && r < racks->len; r++)
+		{
+			CraftRack *rack = g_ptr_array_index(racks, r);
+			gdouble part;
+
+			if (rack->spec->liquid != c->spec->chills || apart(CRAFT_BLOCK_ENTITY(rack), CRAFT_BLOCK_ENTITY(c)) > c->spec->reach)
+				continue;
+			part = need[r] * give / asked;
+			rack->cooling += part;
+			need[r] = MAX(0.0, need[r] - part);
+		}
+		c->wanted = c->spec->draws * MAX(0.05, c->moved / c->spec->watts);
+		/* ready to do more at once when racks warm up */
+		if (asked > c->moved * 1.05)
+			c->wanted = c->spec->draws;
+	}
+	for (i = 0; outlets != NULL && i < outlets->len; i++)
+	{
+		CraftCooler *o = g_ptr_array_index(outlets, i);
+		guint used = (guint)(o->spec->water * dt * o->moved / o->spec->watts);
+
+		o->water -= MIN(o->water, used);
+		o->wanted = o->spec->draws * MAX(0.25, o->moved / o->spec->watts);
+	}
+}
+
+/* ── the site controller ─────────────────────────────────────────────── */
+
+struct _CraftSiteController
+{
+	CraftBlockEntity  parent_instance;
+
+	gchar            *name;     /* (owned) (nullable) */
+	CraftPowerFlow    power;
+	gboolean          running;
+	guint             age;
+};
+
+static void craft_site_controller_power_init (CraftPowerDeviceInterface *iface);
+
+G_DEFINE_FINAL_TYPE_WITH_CODE(CraftSiteController, craft_site_controller, CRAFT_TYPE_BLOCK_ENTITY,
+                              G_IMPLEMENT_INTERFACE(CRAFT_TYPE_POWER_DEVICE, craft_site_controller_power_init))
+
+static guint
+controller_ports(
+	CraftPowerDevice *dev,
+	CraftPowerPort   *ports
+){
+	(void)dev;
+	return load_port("site_controller", ports);
+}
+
+static gdouble
+controller_want(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
+){
+	(void)port;
+	(void)dt;
+	return craft_block_entity_get_enabled(CRAFT_BLOCK_ENTITY(dev)) ? 1000.0 : 0.0;
+}
+
+static void
+controller_settle(
+	CraftPowerDevice     *dev,
+	guint                 port,
+	const CraftPowerFlow *flow,
+	gdouble               dt
+){
+	(void)port;
+	(void)dt;
+	CRAFT_SITE_CONTROLLER(dev)->power = *flow;
+}
+
+static void
+craft_site_controller_power_init(
+	CraftPowerDeviceInterface *iface
+){
+	iface->get_ports = controller_ports;
+	iface->want = controller_want;
+	iface->settle = controller_settle;
+}
+
+static void
+craft_site_controller_tick(
+	CraftBlockEntity *entity,
+	CraftEntityTick  *ctx
+){
+	CraftSiteController *self = CRAFT_SITE_CONTROLLER(entity);
+	gboolean on = self->power.given >= 900.0;
+	gint x;
+	gint y;
+	gint z;
+
+	memset(&self->power, 0, sizeof(self->power));
+	if (on != self->running || self->age++ % 20 == 0)
+	{
+		craft_block_entity_get_position(entity, &x, &y, &z);
+		self->running = on;
+		craft_compute_controller(ctx->server, craft_block_key(x, y, z), craft_block_entity_get_owner(entity), self->name, on);
+		if (self->age % 20 == 1)
+		{
+			guint i;
+
+			for (i = 0; i < ctx->region->sessions->len; i++)
+			{
+				CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+				if (s->container_open && s->container_vehicle == 0 && s->container[0] == x && s->container[1] == y && s->container[2] == z)
+					s->container_dirty = TRUE;
+			}
+		}
+	}
+}
+
+static void
+craft_site_controller_describe(
+	CraftBlockEntity *entity,
+	GVariantDict     *props
+){
+	CraftSiteController *self = CRAFT_SITE_CONTROLLER(entity);
+	CraftServer *server = craft_server_get_default();
+	g_autofree gchar *title = g_strdup_printf("Datacenter %s", self->name != NULL ? self->name : "");
+
+	g_variant_dict_insert(props, "title", "s", title);
+	g_variant_dict_insert(props, self->running ? "text:the site stays awake while nobody is near" : "text:no power: the site sleeps when nobody is near",
+	                      "s", "");
+	if (server != NULL)
+		craft_compute_describe(server, craft_block_entity_get_owner(entity), props);
+}
+
+static void
+craft_site_controller_action(
+	CraftBlockEntity *entity,
+	const gchar      *id,
+	const gchar      *arg
+){
+	CraftSiteController *self = CRAFT_SITE_CONTROLLER(entity);
+	CraftServer *server = craft_server_get_default();
+
+	if (g_str_has_prefix(id, "project:") && server != NULL)
+		craft_compute_start_project(server, craft_block_entity_get_owner(entity), id + strlen("project:"), NULL);
+	else if (g_strcmp0(id, "name") == 0)
+	{
+		g_free(self->name);
+		self->name = clean_name(arg);
+	}
+	else
+		return;
+	craft_block_entity_changed(entity);
+}
+
+static GVariant *
+craft_site_controller_call(
+	CraftBlockEntity *entity,
+	gpointer          computer,
+	const gchar      *method,
+	GVariant         *args,
+	gboolean         *handled,
+	GError          **error
+){
+	CraftServer *server = craft_server_get_default();
+	const gchar *owner = craft_block_entity_get_owner(entity);
+
+	(void)computer;
+	*handled = TRUE;
+	if (server == NULL)
+		return NULL;
+	if (g_strcmp0(method, "getTotals") == 0)
+	{
+		CraftComputeTotals t;
+		GVariantDict d;
+
+		craft_compute_totals(server, owner, &t);
+		g_variant_dict_init(&d, NULL);
+		g_variant_dict_insert(&d, "racks", "d", (gdouble)t.racks);
+		g_variant_dict_insert(&d, "servers", "d", (gdouble)t.servers);
+		g_variant_dict_insert(&d, "running", "d", (gdouble)t.running);
+		g_variant_dict_insert(&d, "cpu", "d", t.cpu);
+		g_variant_dict_insert(&d, "gpu", "d", t.gpu);
+		g_variant_dict_insert(&d, "storage", "d", t.storage);
+		g_variant_dict_insert(&d, "watts", "d", t.watts);
+		g_variant_dict_insert(&d, "hottest", "d", t.hottest);
+		return g_variant_dict_end(&d);
+	}
+	if (g_strcmp0(method, "startProject") == 0)
+	{
+		g_autofree gchar *id = arg_text(args, 0);
+		const gchar *why = NULL;
+
+		if (!craft_compute_start_project(server, owner, id, &why))
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "%s", why != NULL ? why : "no such project");
+			return NULL;
+		}
+		return g_variant_new_boolean(TRUE);
+	}
+	*handled = FALSE;
+	return NULL;
+}
+
+static void
+craft_site_controller_save(
+	CraftBlockEntity *entity,
+	GVariantDict     *state
+){
+	CraftSiteController *self = CRAFT_SITE_CONTROLLER(entity);
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_site_controller_parent_class)->save(entity, state);
+	if (self->name != NULL)
+		g_variant_dict_insert(state, "name", "s", self->name);
+}
+
+static void
+craft_site_controller_load(
+	CraftBlockEntity *entity,
+	GVariant         *state
+){
+	CraftSiteController *self = CRAFT_SITE_CONTROLLER(entity);
+	const gchar *name = NULL;
+
+	CRAFT_BLOCK_ENTITY_CLASS(craft_site_controller_parent_class)->load(entity, state);
+	if (g_variant_lookup(state, "name", "&s", &name))
+	{
+		g_free(self->name);
+		self->name = clean_name(name);
+	}
+}
+
+static void
+craft_site_controller_finalize(
+	GObject *object
+){
+	g_clear_pointer(&CRAFT_SITE_CONTROLLER(object)->name, g_free);
+	G_OBJECT_CLASS(craft_site_controller_parent_class)->finalize(object);
+}
+
+static void
+craft_site_controller_class_init(
+	CraftSiteControllerClass *klass
+){
+	CraftBlockEntityClass *entity = CRAFT_BLOCK_ENTITY_CLASS(klass);
+
+	G_OBJECT_CLASS(klass)->finalize = craft_site_controller_finalize;
+	entity->kind = "site_controller";
+	entity->tick = craft_site_controller_tick;
+	entity->describe = craft_site_controller_describe;
+	entity->action = craft_site_controller_action;
+	entity->call = craft_site_controller_call;
+	entity->save = craft_site_controller_save;
+	entity->load = craft_site_controller_load;
+}
+
+static void
+craft_site_controller_init(
+	CraftSiteController *self
+){
+	(void)self;
+}
+
+/**
+ * craft_rack_new_for_block: (skip)
+ * @block: a block's name
+ * @items: the item registry
+ *
+ * Returns: (transfer full) (nullable): a rack, cooler or site controller,
+ *   or %NULL when @block is none of them
+ */
+CraftBlockEntity *
+craft_rack_new_for_block(
+	const gchar       *block,
+	CraftItemRegistry *items
+){
+	const CraftRackSpec *spec;
+	const CraftCoolerSpec *cooler;
+	guint16 item;
+	guint16 id;
+
+	if (g_strcmp0(block, "site_controller") == 0)
+		return g_object_new(CRAFT_TYPE_SITE_CONTROLLER, NULL);
+	if (default_table == NULL)
+		return NULL;
+	/* the item a block is has its block's id */
+	item = craft_item_registry_lookup(items, block);
+	id = (item != CRAFT_ITEM_NONE) ? craft_item_registry_get(items, item)->block : LRG_VOXEL_AIR;
+	if (id == LRG_VOXEL_AIR)
+		return NULL;
+	spec = craft_compute_table_get_rack(default_table, id);
+	if (spec != NULL)
+	{
+		CraftRack *rack = g_object_new(CRAFT_TYPE_RACK, NULL);
+
+		rack->spec = spec;
+		rack->block = g_strdup(block);
+		rack->wanted = spec->watts * IDLE_DRAW;
+		if (spec->units > 0)
+			craft_block_entity_set_inventory(CRAFT_BLOCK_ENTITY(rack), craft_inventory_new(spec->units, items));
+		return CRAFT_BLOCK_ENTITY(rack);
+	}
+	cooler = craft_compute_table_get_cooler(default_table, id);
+	if (cooler != NULL)
+	{
+		CraftCooler *c = g_object_new(CRAFT_TYPE_COOLER, NULL);
+
+		c->spec = cooler;
+		c->block = g_strdup(block);
+		c->wanted = cooler->draws * 0.05;
+		return CRAFT_BLOCK_ENTITY(c);
+	}
+	return NULL;
+}

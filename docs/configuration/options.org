@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.82.0
+#+version: 0.83.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -377,6 +377,12 @@ Electricity (data/power.yaml; docs/gameplay/power): generators, solar panels, wi
 - =server.power.enabled= (boolean, default =true=, restart) :: Simulate electricity. Off, no network is solved: machines that need power (pumpjacks, refineries, lamps) stay off and computers run without it.
 - =server.power.failures_survival= (choice: forgiving|damage|harsh, default =damage=) :: What miswiring does in a survival world: forgiving (overloads brown out, wrong voltages and AC/DC simply do not work), damage (an overloaded wire without a breaker melts after two seconds; a device fed more than 110 % of its voltage burns out and leaves scrap) or harsh (as damage, and burning devices and overloaded high-voltage lines explode).
 - =server.power.failures_creative= (choice: forgiving|damage|harsh, default =forgiving=) :: The same for a creative world.
+
+** =server.compute=
+
+Racks of servers and datacenters (docs/computers/datacenters.org).
+
+- =server.compute.sites_per_player= (integer, 0 to 64, default =2=) :: Site controllers a player may place (operators any number). A powered one keeps the 3 x 3 x 3 chunks around it loaded with nobody near, as a chunk loader does; 0 lets only operators place them.
 
 ** =server.computers=
 

@@ -64,6 +64,7 @@
 #include "common/game/craft-guide.h"
 #include "common/game/craft-needs.h"
 #include "common/game/craft-gear.h"
+#include "common/game/craft-compute.h"
 #include "common/world/craft-block-data-store.h"
 #include "common/world/craft-world-edit.h"
 #include "common/world/craft-building.h"

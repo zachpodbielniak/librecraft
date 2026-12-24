@@ -1,0 +1,162 @@
+#+title: Racks and servers
+#+description: Racks of every size, the servers that slot into them, their five levels, how to fill and set up a rack by hand and in its window, and how it works inside
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers racks
+#+created: 2026-12-24T15:00:00-0500
+#+updated: 2026-12-24T15:00:00-0500
+#+version: 0.83.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Racks and servers
+
+A rack is furniture you fill. You build it empty; the machines in it are made one by one and slotted in, any mix, wherever they fit. What a rack full of them can compute is the start of a [[file:datacenters.org][datacenter]], and all the electricity it draws becomes heat ([[file:cooling.org][cooling]]). New here? Start with [[file:../gameplay/guides/first-rack.org][Your first rack]].
+
+[[file:../images/m76-levels.png]]
+
+* Racks
+:PROPERTIES:
+:CUSTOM_ID: racks
+:END:
+[[file:../images/m76-rack-sizes.png]]
+
+| Rack | Units | Size | Draws at most | |
+|------+-------+------+---------------+--|
+| Wall cabinet | 12U | hangs in one block | 2 kW | for a cupboard |
+| Half rack | 21U | one block high | 6 kW | |
+| Full rack | 42U | two blocks | 12 kW | the usual one |
+| Tall rack | 64U | three blocks | 16 kW | needs a high ceiling |
+| Open frame | 42U | two blocks | 10 kW | cheap, no walls, gives off more heat by itself |
+| Liquid cooled rack | 42U | two blocks | 30 kW | cooled by a chiller, the only one that takes level 4 and 5 |
+
+A /unit/ (U) is the height of the thinnest server. Every [[#gear][power strip]] in a rack lets it draw 30 kW more.
+
+* What slots in
+:PROPERTIES:
+:CUSTOM_ID: gear
+:END:
+| Item | Level | Units | CPU | GPU | Storage | Draws |
+|------+-------+-------+-----+-----+---------+-------|
+| Salvaged server | 1 | 2U | 4 TF | | 0.5 GB | 250 W |
+| Standard server | 2 | 1U | 16 TF | | 1 GB | 350 W |
+| Performance server | 3 | 1U | 80 TF | | 2 GB | 700 W |
+| Accelerated server | 4 | 2U | 500 TF | | 8 GB | 2 kW, liquid |
+| Quantum server | 5 | 2U | 3 PF | | 32 GB | 4 kW, liquid |
+| Salvaged GPU server | 1 | 4U | 1 TF | 5 TF | | 400 W |
+| Standard GPU server | 2 | 4U | 4 TF | 40 TF | | 800 W |
+| Performance GPU server | 3 | 4U | 16 TF | 250 TF | | 2 kW |
+| Accelerator | 4 | 8U | 60 TF | 1.5 PF | | 6 kW, liquid |
+| Quantum accelerator | 5 | 8U | 300 TF | 10 PF | | 15 kW, liquid |
+| Salvaged disk shelf | 1 | 2U | | | 20 GB | 150 W |
+| Disk shelf | 2 | 2U | | | 200 GB | 250 W |
+| Flash array | 4 | 4U | | | 4 TB | 600 W |
+| Power strip | | 1U | | | | lets the rack draw 30 kW more |
+| Rack battery | | 3U | | | | 1 kWh, gives up to 20 kW when the power fails |
+| Blank panel | | 1U | | | | covers a gap, so the rack cools better |
+
+- /CPU/ compute runs projects, and programs and services in later versions. /GPU/ compute is for projects that need it, and for what is to come: AI and mining.
+- Each level has its own front: beige and scratched, black with green lights, steel with blue, dark with copper pipes, white and gold with a violet core.
+- An idle server draws a fifth of its watts.
+
+* Filling a rack
+:PROPERTIES:
+:CUSTOM_ID: filling
+:END:
+*By hand.* Hold a server and point at the front of a rack: a green outline shows where it would go, the nearest place to where you point. Use it, and it is in. Red means it does not fit. Sneak and use to pull out what you point at (you need room for it in your inventory). Pointing at a server says what it is and what it does.
+
+[[file:../images/m76-ghost.png]]
+
+*In the window.* Use the rack with nothing in hand (or not pointing at its front).
+
+[[file:../images/m76-window.png]]
+
+- On the left the rack, unit by unit. Click a server to pick it up, click a free place to put it down; swapping works too. Shift-click moves things between the rack and your inventory.
+- The meters: heat, what it draws and may draw, cooling, batteries. Under them, in red, what is wrong.
+- /Switch off/ stops the whole rack. /Shutoff/ and /Reset/: see [[file:cooling.org::#hot][when it gets too hot]]. /Rename/ gives it a name.
+- The knob beside a server shows its settings: on or off, what it is kept /for/ (anything, ai, project, rent, host, mine), its /priority/ (0 to 3: when the rack may not draw enough for all, the highest stay on), and /up to/ how much of its power it may use.
+
+A server keeps its number and settings wherever it goes. A broken rack drops everything that was in it.
+
+Only who may open containers in a claim can put servers in or take them out.
+
+* Wiring
+:PROPERTIES:
+:CUSTOM_ID: wiring
+:END:
+Wire goes to the rack once, at its lowest block; its own strip feeds all that is in it. It takes 100 to 520 V alternating current: a cable (240 V, 30 A) carries 7 kW, [[file:../gameplay/power/wiring.org][industrial cable]] (480 V) up to 96 kW.
+
+| Lights | Meaning |
+|--------+---------|
+| bright, flickering | computing |
+| dimmer | on, nothing to do |
+| dark | switched off |
+| a red lamp at the right | it should run and cannot: no electricity, or the rack may draw no more |
+
+* Making them
+:PROPERTIES:
+:CUSTOM_ID: making
+:END:
+Level 1 is made from circuit boards. From level 2 on you make your own chips:
+
+1. Sand and charcoal in an [[file:../gameplay/power/lighting-and-appliances.org][arc furnace]] give silicon; a machining bench cuts it into wafers.
+2. A /chip etcher/ (480 V, 30 kW) turns wafers into chips, only in a clean, closed room (walls, roof, door):
+
+| Chip | From | For level |
+|------+------+-----------|
+| microchip ×4 | wafer, copper | 2 |
+| performance chip ×2 | 2 wafers, gold, ember crystal (the Deep) | 3 |
+| accelerator chip | 4 wafers, 2 performance chips, helium-3 (the Moon) | 4 |
+| quantum chip | 4 wafers, accelerator chip, 2 rare metal (Mars) | 5 |
+
+Each server is made from the one a level below. The recipe book has them all. In the tech tree: /Server rooms/, /Chipmaking/, /Datacenters/, /Fine chips/ (the Deep), /Accelerators/ (the Moon), /Quantum computing/ (Mars).
+
+* From a computer
+:PROPERTIES:
+:CUSTOM_ID: computer
+:END:
+A computer beside a rack, or on its cable network, has it as the peripheral =rack=:
+
+| Method | Returns |
+|--------+---------|
+| =getServers()= | a list of ={ unit, serial, name, level, cpu, gpu, job, on, load, watts }= |
+| =setServer(unit, what, value)= | sets ="power"= (on, off), ="job"=, ="priority"= (0-3) or ="limit"= (0-3: 100 to 25 %) |
+| =getTemperature()= | degrees |
+| =getPower()= | watts drawn, watts it may draw without strips |
+| =getAlarms()= | a list: =power=, =hot=, =tripped=, =limit=, =battery= |
+| =reset()= | closes the emergency shutoff once it is cool |
+
+#+begin_src lua
+-- keep a rack from tripping: halve everything while it is hot
+local rack = peripheral.wrap("east")
+while true do
+	local hot = rack.getTemperature() > 70
+	for _, s in ipairs(rack.getServers()) do
+		rack.setServer(s.unit, "limit", hot and 2 or 0)
+	end
+	os.sleep(5)
+end
+#+end_src
+
+* Changing the numbers
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+=data/compute.yaml= holds every rack, server, cooler and project; its comments explain each key. Gear is append only: its order is that of the pictures in =data/textures/racks.png=, drawn by =tools/craft-rack-textures.py=.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: how
+:END:
+- A rack is a block entity (=CraftRack=, =src/server/craft-rack.c=) whose inventory has a slot for every unit, from the bottom: a 4U server is one stack in the slot of its lowest unit. So saving, item pipes, rented rooms and breaking treat it as any chest. What fits is decided by =craft_compute_rack_fits()= (=src/common/game/craft-compute.c=), on the server and for the client's outline alike. Anything that got in past the rules falls out again.
+- A server's number and settings are the data word of its stack (=craft_server_settings_pack()=).
+- Once a second a rack settles: who runs, what it gets, its heat, what it computed.
+- Clients get =RACK= packets (protocol 36) when something changes and every five seconds; =RACK_USE= puts in and takes out.
+- =src/client/craft-client-racks.c= builds one mesh for each rack from its frame and what is in it, and one of its lights. A full rack is two draws.
+- Blocks three high: see [[file:../gameplay/big-blocks.org][Things as big as they are]].
+- Tests: =tests/test-racks.c=.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Servers do not wear out.
+- Racks have no doors to open and shut.
+- The storage of disk shelves is counted, but nothing is kept on it yet.

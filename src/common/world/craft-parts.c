@@ -11,7 +11,8 @@
  *   - a block NAME with a block NAME_top in the registry: the lower half is
  *     NAME (it has the block entity, the item and the drops), the upper
  *     NAME_top (only a shape).  Adding a NAME_top to data/blocks.yaml is
- *     all a new tall block needs;
+ *     all a new tall block needs.  With a NAME_mid too it stands three
+ *     cells high (0.83);
  *   - doors, whose halves have been the same block since 0.56: towns, saved
  *     worlds and train cars are full of them, so they stay that way.
  *
@@ -71,10 +72,20 @@ craft_parts_new(
 	{
 		const gchar *name = lrg_voxel_block_registry_get_name(registry, (guint16)i);
 		g_autofree gchar *top_name = g_strconcat((name != NULL) ? name : "", "_top", NULL);
+		g_autofree gchar *mid_name = g_strconcat((name != NULL) ? name : "", "_mid", NULL);
 		guint16 top = lrg_voxel_block_registry_lookup(registry, top_name);
+		guint16 mid = lrg_voxel_block_registry_lookup(registry, mid_name);
 
 		if (top == LRG_VOXEL_AIR || top >= self->n)
 			continue;
+		if (mid != LRG_VOXEL_AIR && mid < self->n)
+		{
+			self->parts[i].upper = mid;
+			self->parts[mid].lower = (guint16)i;
+			self->parts[mid].upper = top;
+			self->parts[top].lower = mid;
+			continue;
+		}
 		self->parts[i].upper = top;
 		self->parts[top].lower = (guint16)i;
 	}
@@ -241,11 +252,39 @@ craft_parts_whole(
 	const CraftParts *self,
 	guint16           id
 ){
-	guint16 lower = craft_parts_lower(self, id);
+	guint16 lower;
 
 	if (craft_parts_is_bed(self, id))
 		return self->bed;
-	return (lower != LRG_VOXEL_AIR) ? lower : id;
+	while ((lower = craft_parts_lower(self, id)) != LRG_VOXEL_AIR && lower != id)
+		id = lower;
+	return id;
+}
+
+/**
+ * craft_parts_height: (skip)
+ * @self: the table
+ * @id: a block id
+ *
+ * Returns: how many cells high the block is that has @id as its lowest
+ *   part: 1, 2 or 3
+ */
+guint
+craft_parts_height(
+	const CraftParts *self,
+	guint16           id
+){
+	guint n = 1;
+	guint16 upper;
+
+	while ((upper = craft_parts_upper(self, id)) != LRG_VOXEL_AIR)
+	{
+		n++;
+		if (upper == id)
+			break;
+		id = upper;
+	}
+	return n;
 }
 
 /**

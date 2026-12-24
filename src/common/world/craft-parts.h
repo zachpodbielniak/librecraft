@@ -95,6 +95,12 @@ craft_parts_whole(
 	guint16           id
 );
 
+guint
+craft_parts_height(
+	const CraftParts *self,
+	guint16           id
+);
+
 guint16
 craft_parts_head_of(
 	const CraftParts *self,

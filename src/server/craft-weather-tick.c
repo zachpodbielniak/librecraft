@@ -379,6 +379,68 @@ light(
 	return TRUE;
 }
 
+/**
+ * craft_weather_light: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ * @x: block X of what would burn
+ * @y: block Y
+ * @z: block Z
+ *
+ * Sets fire to the top of a block, if it burns and nothing keeps fire out.
+ *
+ * Returns: whether it burns now
+ */
+gboolean
+craft_weather_light(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	return loaded(region, x, y, z) && light(self, region, x, y, z);
+}
+
+/**
+ * craft_weather_forecast: (skip)
+ * @self: the server
+ * @s: who asks
+ *
+ * /forecast: the weather where they are, half a day on, and half a day
+ * further for each level of their weather model (craft-datacenter.c).
+ */
+void
+craft_weather_forecast(
+	CraftServer  *self,
+	CraftSession *s
+){
+	guint steps = 1 + craft_compute_level(self, s->name, "weather");
+	gint x = (gint)floor(s->pos[0]);
+	gint z = (gint)floor(s->pos[2]);
+	const gchar *biome = (self->generator != NULL) ? craft_world_generator_biome_at(self->generator, x, z) : NULL;
+	guint64 time;
+	guint i;
+
+	if (craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "There is no weather to foretell here."));
+		return;
+	}
+	g_mutex_lock(&self->level_lock);
+	time = self->level->time;
+	g_mutex_unlock(&self->level_lock);
+	for (i = 1; i <= steps; i++)
+	{
+		CraftWeather w;
+		g_autofree gchar *line = NULL;
+
+		craft_weather_at(self->level->seed, x, z, time + 12000 * (guint64)i, MAX(self->weather.season_days, 1u), biome, &w);
+		line = g_strdup_printf("In %g day%s: %s.", i * 0.5, i > 2 ? "s" : "", craft_weather_kind_to_string(w.kind));
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	}
+}
+
 static void
 put_out(
 	CraftServer     *self,

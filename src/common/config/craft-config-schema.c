@@ -497,6 +497,11 @@ static const CraftConfigOption schema[] = {
 	{ "server.power.failures_creative", E, NF, "forgiving", "forgiving|damage|harsh", 0, 0, NULL,
 	  "The same for a creative world." },
 
+	{ "server.compute", S, NF, NULL, NULL, 0, 0, NULL,
+	  "Racks of servers and datacenters (docs/computers/datacenters.org)." },
+	{ "server.compute.sites_per_player", I, NF, "2", NULL, 0, 64, NULL,
+	  "Site controllers a player may place (operators any number). A powered one keeps the 3 x 3 x 3 chunks around it loaded with nobody near, as a chunk loader does; 0 lets only operators place them." },
+
 	{ "server.computers", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Programmable in-game computers. Programs run on the server in a sandbox with nothing but the game's own API unless a capability below grants more." },
 	{ "server.computers.enabled", B, NF, "true", NULL, 0, 0, NULL,

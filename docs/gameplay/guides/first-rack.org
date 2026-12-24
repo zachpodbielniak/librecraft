@@ -1,0 +1,63 @@
+#+title: Your first rack
+#+description: From a pile of circuit boards to a running rack: what to make, where to put it, how to fill, wire and use it
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T15:00:00-0500
+#+updated: 2026-12-24T15:00:00-0500
+#+version: 0.83.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first rack
+
+You need electricity and circuit boards. Half an hour later you have a rack that makes your machines faster for good.
+
+* 1. Research it
+:PROPERTIES:
+:CUSTOM_ID: research
+:END:
+In a world with a tech tree, research /Computing/ and then /Server rooms/ (8 circuit boards and 8 copper).
+
+* 2. Make the parts
+:PROPERTIES:
+:CUSTOM_ID: parts
+:END:
+| Make | From |
+|------+------|
+| a half rack | 7 steel ingots, 2 glass |
+| 2 salvaged servers | each 5 iron, a battery cell, 2 circuit boards, copper |
+| a salvaged GPU server | 2 iron, gold, 5 circuit boards, copper |
+| blank panels | 3 iron for four |
+
+Search the recipe book (=B=) for "server" and track what is missing.
+
+* 3. Put it up and fill it
+:PROPERTIES:
+:CUSTOM_ID: fill
+:END:
+[[file:../../images/m76-ghost.png]]
+
+1. Place the rack where you can stand in front of it: it faces you.
+2. Take a server in hand and point at the rack. The green outline shows where it goes. Use it.
+3. Add the others anywhere. CPU and GPU servers can share a rack.
+4. Wrong place? Sneak and use to pull a server out again.
+
+* 4. Give it power
+:PROPERTIES:
+:CUSTOM_ID: power
+:END:
+Red lamps mean no electricity. Run cable from a generator to the rack's lowest block: a small generator (2 kW) with gasoline is plenty for this rack. The lamps turn to the servers' own colours.
+
+[[file:../../images/m76-night.png]]
+
+* 5. Put it to work
+:PROPERTIES:
+:CUSTOM_ID: work
+:END:
+Type =/compute project materials=. The lights start to flicker: it computes. =/compute= shows how much you have; =/compute projects= what else there is. Your three servers have about 9 TF of CPU, so the first level takes a little over an hour. After that your workshop machines are 8 % faster, always.
+
+* What next
+:PROPERTIES:
+:CUSTOM_ID: next
+:END:
+- More servers mean more heat: [[file:keeping-it-cool.org][Keeping it cool]].
+- Chips of your own, and better servers: [[file:../../computers/racks.org::#making][Racks and servers]].
+- A site controller keeps it all running while you are out: [[file:../../computers/datacenters.org::#controller][Datacenters]].

@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor computing munitions crops farm kitchen endgame grass spills pollution railway nuclear economy moon camp city_a city_b city_c city_d hideout camper train_cars train_sites boards ship mars space mars_base tall)
+readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor computing munitions crops farm kitchen endgame grass spills pollution railway nuclear economy moon camp city_a city_b city_c city_d hideout camper train_cars train_sites boards ship mars space mars_base tall racks)
 readonly TILE=32
 
 usage () {
@@ -60,6 +60,16 @@ pack () {
 		-background none -filter point "png32:${out}"
 }
 
+# tile_exists ROOT SHEET N: 1 when the sheet has a tile N, else 0
+tile_exists () {
+	if [[ -f "${1}/assets/src/blocks/${2}/tile_${3}.png" ]]
+	then
+		echo 1
+	else
+		echo 0
+	fi
+}
+
 main () {
 	local root
 	local sheet
@@ -77,17 +87,11 @@ main () {
 
 	for sheet in "${BLOCK_SHEETS[@]}"
 	do
-		for i in $(seq 0 15)
+		# sixteen, or as many as it has (the newer, derived sheets)
+		for ((i = 0; i < 16 || $(tile_exists "${root}" "${sheet}" "${i}"); i++))
 		do
 			tiles+=("${root}/assets/src/blocks/${sheet}/tile_${i}.png")
 		done
-	done
-	# the last sheet may be longer than sixteen
-	i=16
-	while [[ -f "${root}/assets/src/blocks/${BLOCK_SHEETS[-1]}/tile_${i}.png" ]]
-	do
-		tiles+=("${root}/assets/src/blocks/${BLOCK_SHEETS[-1]}/tile_${i}.png")
-		i=$((i + 1))
 	done
 	i=0
 	while [[ -f "${root}/assets/src/items/frame_${i}.png" ]]

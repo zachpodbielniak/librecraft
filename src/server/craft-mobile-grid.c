@@ -1201,7 +1201,8 @@ handle_place(
 		guint sz;
 
 		lrg_voxel_grid_get_size(c->grid, &sx, &sy, &sz);
-		if (!lrg_voxel_grid_contains(c->grid, x, y + 1, z) ||
+		/* (no room on wheels is three high: 0.83) */
+		if (craft_parts_height(self->parts, block) > 2 || !lrg_voxel_grid_contains(c->grid, x, y + 1, z) ||
 		    (craft_vehicle_get_spec(v)->car_room != CRAFT_CAR_ROOM_OPEN && y + 1 > (gint)sy - 2) ||
 		    lrg_voxel_grid_get_voxel(c->grid, x, y + 1, z, NULL) != LRG_VOXEL_AIR)
 		{

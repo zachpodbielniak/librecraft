@@ -733,6 +733,13 @@ draw_container(
 		return draw_trader(self, l, top, mouse, scale);
 	if (is_robot_window(self))
 		return draw_robot(self, l, top, mouse, scale);
+	/* a rack (0.83): its picture beside the window, its meters in it */
+	if (g_strcmp0(self->container_kind, "rack") == 0)
+	{
+		craft_client_racks_window_panel(self, l->x0, top, 9 * step - l->gap, scale);
+		hover = craft_client_racks_window_picture(self, l->x0 - craft_client_racks_window_width(self, scale), scale);
+		return (hover >= 0) ? SLOT_CONTAINER + hover : -1;
+	}
 	if (g_strcmp0(self->container_kind, "chest") != 0 && g_strcmp0(self->container_kind, "furnace") != 0)
 		return draw_machine(self, l, top, mouse, scale);
 	if (g_strcmp0(self->container_kind, "chest") == 0)
@@ -962,6 +969,8 @@ craft_client_draw_inventory(
 		craft_client_grid_draw(self, &right);
 		l.x0 = MAX(l.x0, right + 30 * scale);
 	}
+	if (g_strcmp0(self->container_kind, "rack") == 0)
+		l.x0 = MIN(l.x0 + craft_client_racks_window_width(self, scale) / 2 + 20 * scale, self->width - 9 * step - 10 * scale);
 	l.y0 = self->height / 2 - (creative ? 0 : step);
 	/* a robot's panel (0.40): its screen on the left, the panel on the right */
 	if (is_robot_window(self))
@@ -995,7 +1004,8 @@ craft_client_draw_inventory(
 		gint rows = (g_strcmp0(self->container_kind, "chest") == 0) ? 3
 		            : is_robot_window(self) ? robot_rows(self)
 		            : (g_strcmp0(self->container_kind, "furnace") == 0) ? 2
-		            : (g_strcmp0(self->container_kind, "trade_stall") == 0) ? 7 : machine_rows(self);
+		            : (g_strcmp0(self->container_kind, "trade_stall") == 0) ? 7
+		            : (g_strcmp0(self->container_kind, "rack") == 0) ? 8 : machine_rows(self);
 		const gchar *named = NULL;   /* a machine names itself (its window's "title", 0.35), else the kind */
 
 		DrawRectangle(l.x0 - 6 * scale, l.y0 - (rows + 1) * step - 6 * scale, 9 * step + 12 * scale,
@@ -1518,6 +1528,13 @@ craft_client_draw_hud(
 	craft_client_radiation_hud(self, scale);
 	craft_client_oxygen_hud(self, scale);
 	craft_client_ship_hud(self, scale);
+	/* what one points at in a rack (0.83) */
+	{
+		g_autofree gchar *hint = self->inventory_open ? NULL : craft_client_racks_hint(self);
+
+		if (hint != NULL)
+			draw_text_shadow(hint, cx + 12 * scale, cy + 8 * scale, 8 * scale, RAYWHITE);
+	}
 	craft_client_horde_hud(self, scale);
 	/* (0.55) where the player's body lies */
 	craft_client_bodies_hud(self, scale);

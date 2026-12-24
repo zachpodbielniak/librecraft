@@ -1,0 +1,65 @@
+#+title: Cooling
+#+description: Where the heat of racks goes: room coolers, chillers, cooling towers and radiators, what happens when it gets too hot, and cooling on the Moon and Mars
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers cooling
+#+created: 2026-12-24T15:00:00-0500
+#+updated: 2026-12-24T15:00:00-0500
+#+version: 0.83.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Cooling
+
+Every watt a rack draws becomes heat in it. A few servers cool themselves; a full rack does not. [[file:../gameplay/guides/keeping-it-cool.org][Keeping it cool]] walks you through it.
+
+[[file:../images/m76-cooling.png]]
+
+* The machines
+:PROPERTIES:
+:CUSTOM_ID: machines
+:END:
+| Machine | Moves | Draws | Reaches | For |
+|---------+-------+-------+---------+-----|
+| Room cooler | 20 kW | 5 kW, 200-520 V | 10 blocks | racks cooled by air |
+| Chiller | 200 kW | 40 kW, 440-520 V | 16 blocks | [[file:racks.org][liquid cooled racks]] |
+| Cooling tower | lets out 250 kW | 2 kW, 100 mB of water a second | 32 blocks | the heat of chillers, where there is air |
+| Heat radiator | lets out 40 kW in the dark, 24 kW by day | 200 W | 32 blocks | the same, anywhere |
+
+- A /room cooler/ works best in a closed room: walls, a roof, a door, no more than 1500 blocks inside. In the open half its cold is lost. On Earth and in the Deep it blows its heat outside by itself.
+- A /chiller/ only moves heat: it needs cooling towers or radiators near it to let it out. Several share the work.
+- A cooling tower evaporates water: pipe some in (a water pump will do).
+- Coolers draw what their work takes, and serve every rack in reach by its need. Use one to see what it moves and what it lacks.
+- /Blank panels/ over the gaps in a rack keep warm air from running back: an empty rack gets a quarter less out of its coolers than a closed one.
+
+* When it gets too hot
+:PROPERTIES:
+:CUSTOM_ID: hot
+:END:
+[[file:../images/m76-hot.png]]
+
+| Heat | What happens |
+|------+--------------|
+| over 75 degrees | an alarm sounds, and the servers slow down, to a quarter at 90 |
+| 90 degrees | the /emergency shutoff/ opens: everything in the rack stops |
+| 120 degrees | only with the shutoff bridged: it burns. Every few seconds a server is lost, and wood around it catches fire |
+
+After a shutoff let the rack cool below 75 degrees and press /Reset/ in its window (or =rack.reset()= from a computer). The /Shutoff/ button bridges it, at your own risk.
+
+* Cold places and other worlds
+:PROPERTIES:
+:CUSTOM_ID: places
+:END:
+- The air's own temperature helps or hurts: a rack in the tundra needs less cooling than one in a desert. It never counts as colder than 5 degrees, since racks stand indoors.
+- /The Deep/ is 45 degrees everywhere.
+- /The Moon/ has no air to take heat away, so room coolers need radiators there as well as chillers do. Cooling towers do nothing.
+- /Mars/ has little air: cold nights help a bit, radiators do the work.
+
+* Warmth for a greenhouse
+:PROPERTIES:
+:CUSTOM_ID: greenhouse
+:END:
+A rack warmer than 35 degrees within four blocks of a crop under glass warms it as a [[file:../gameplay/farming.org][greenhouse heater]] does.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: how
+:END:
+=craft_cooling_region_tick()= (=src/server/craft-rack.c=) shares the heat of a tick region once a second: each rack asks for what it makes and what brings it to 22 degrees within half a minute; each cooler gives what it can to the racks in reach by need; what it takes must fit through the towers and radiators in /their/ reach. =craft_compute_heat_step()= then warms or cools each rack by its mass (=mass=, joules a degree, in =data/compute.yaml=). Coolers and racks must be in the same region of the server (about 128 blocks). A computer beside a cooler can call =getCooling()= (watts moved, watts it could move) and =getProblem()=.

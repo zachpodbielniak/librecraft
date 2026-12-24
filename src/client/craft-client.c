@@ -423,6 +423,14 @@ craft_client_new(
 	self->grid_open_case = -1;
 	if (self->items != NULL)
 		self->gear_table = craft_gear_table_load(NULL, self->items, NULL);
+	if (self->compute_table == NULL)
+	{
+		g_autoptr(GError) why = NULL;
+
+		self->compute_table = craft_compute_table_load(NULL, self->items, self->registry, &why);
+		if (self->compute_table == NULL)
+			g_message("librecraft: racks draw as boxes: %s", why->message);
+	}
 	craft_client_research_load(self);
 	if (self->items != NULL)
 		self->materials = craft_material_table_load(self->registry, self->items, NULL, NULL);
@@ -693,6 +701,7 @@ reset_session(
 	craft_client_trains_reset(self);
 	craft_client_wires_reset(self);
 	craft_client_monitors_reset(self);
+	craft_client_racks_reset(self);
 	self->dimension_shown = -1;
 	self->sky_palette = -1;
 	self->air_level = 0.0;
@@ -1807,6 +1816,9 @@ pump_packets(
 			/* railways (0.48) */
 			craft_client_trains_packet(self, craft_packet_get_packet_type(p), body);
 			break;
+		case CRAFT_PACKET_RACK:
+			craft_client_racks_packet(self, body);
+			break;
 		case CRAFT_PACKET_MONITOR:
 			craft_client_monitors_packet(self, body);
 			break;
@@ -2425,6 +2437,8 @@ draw_world(
 	craft_client_wires_draw(self);
 	/* monitor walls' pictures (0.39) */
 	craft_client_monitors_draw(self);
+	/* where a server in hand would go (0.83) */
+	craft_client_racks_draw_ghost(self);
 	/* claim borders with a stake in hand (0.43) */
 	craft_client_claims_draw(self);
 	/* spray and rings last: blended over the water, depth not written */
@@ -3225,6 +3239,8 @@ craft_client_run(
 	g_clear_pointer(&self->spot_ids, g_array_unref);
 	craft_client_wires_shutdown(self);
 	craft_client_monitors_shutdown(self);
+	craft_client_racks_shutdown(self);
+	g_clear_object(&self->compute_table);
 	g_clear_object(&self->lights);
 	g_clear_object(&self->camera);
 	g_clear_object(&self->window);

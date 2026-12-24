@@ -854,6 +854,9 @@ craft_block_entity_new_for_block(
 	/* the economy (0.50) */
 	if (g_strcmp0(block, "vending_machine") == 0)
 		return craft_vending_machine_new(items);
+	/* racks and what cools them (0.83) */
+	if ((e = craft_rack_new_for_block(block, items)) != NULL)
+		return e;
 	if (g_strcmp0(block, "life_support") == 0)
 		return craft_life_support_new();
 	/* nuclear power (0.49) */

@@ -45,15 +45,17 @@ craft_parts_main_y(
 	gint             y,
 	gint             z
 ){
-	guint16 id;
+	/* down from part to part, to the one that has none below */
+	while (cell_loaded(region, x, y, z) && cell_loaded(region, x, y - 1, z))
+	{
+		guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+		guint16 lower = craft_parts_lower(self->parts, id);
 
-	if (!cell_loaded(region, x, y, z))
-		return y;
-	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
-	if (craft_parts_lower(self->parts, id) == LRG_VOXEL_AIR || craft_parts_lower(self->parts, id) == id ||
-	    !cell_loaded(region, x, y - 1, z))
-		return y;
-	return (craft_parts_other_half(self->parts, region->world, x, y, z, id) < 0) ? y - 1 : y;
+		if (lower == LRG_VOXEL_AIR || lower == id || lrg_voxel_world_get_voxel(region->world, x, y - 1, z) != lower)
+			break;
+		y--;
+	}
+	return y;
 }
 
 /**
@@ -77,10 +79,14 @@ craft_parts_has_room(
 	gint             z,
 	guint16          id
 ){
-	if (craft_parts_upper(self->parts, id) == LRG_VOXEL_AIR)
-		return TRUE;
-	return y + 1 <= self->level->max_y && cell_loaded(region, x, y + 1, z) &&
-	       craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(region->world, x, y + 1, z));
+	gint n = (gint)craft_parts_height(self->parts, id);
+	gint i;
+
+	for (i = 1; i < n; i++)
+		if (y + i > self->level->max_y || !cell_loaded(region, x, y + i, z) ||
+		    !craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(region->world, x, y + i, z)))
+			return FALSE;
+	return TRUE;
 }
 
 /**
@@ -148,6 +154,9 @@ craft_parts_stand(
 	edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
 	g_array_append_val(edits, e);
 	craft_region_apply_edits(self, region, edits, 0.0);
+	/* the middle of something three high carries its top */
+	if (upper != id)
+		craft_parts_stand(self, region, x, y + 1, z);
 }
 
 /**
@@ -191,7 +200,27 @@ craft_parts_block_changed(
 			return;
 	}
 	else
+	{
+		guint16 up = craft_parts_upper(self->parts, old_id);
+
 		dy = craft_parts_other_half(self->parts, region->world, x, y, z, old_id);
+		/* the middle of something three high went: its top goes too (which
+		 * finds nothing below it any more), then what is under it */
+		if (up != LRG_VOXEL_AIR && up != old_id && craft_parts_lower(self->parts, old_id) != LRG_VOXEL_AIR &&
+		    cell_loaded(region, x, y + 1, z) && lrg_voxel_world_get_voxel(region->world, x, y + 1, z) == up)
+		{
+			g_autoptr(GArray) above = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
+
+			e.x = x;
+			e.y = y + 1;
+			e.z = z;
+			e.old_id = up;
+			e.new_id = LRG_VOXEL_AIR;
+			lrg_voxel_world_set_voxel(region->world, x, y + 1, z, LRG_VOXEL_AIR);
+			g_array_append_val(above, e);
+			craft_region_apply_edits(self, region, above, 0.0);
+		}
+	}
 	if ((dx == 0 && dy == 0 && dz == 0) || !cell_loaded(region, x + dx, y + dy, z + dz))
 		return;
 	other = lrg_voxel_world_get_voxel(region->world, x + dx, y + dy, z + dz);

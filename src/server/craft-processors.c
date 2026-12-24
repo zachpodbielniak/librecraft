@@ -47,6 +47,7 @@ typedef struct
 	gchar               *label;
 	guint                inputs;
 	CraftProcessorPower  power;
+	gboolean             clean;  /* works only in a closed room (0.83) */
 	gboolean             tool;
 } Machine;
 
@@ -217,6 +218,7 @@ craft_processing_table_load(
 		mc->power = (g_strcmp0(power, "fuel") == 0) ? CRAFT_PROCESSOR_FUEL
 		            : (g_strcmp0(power, "electric") == 0) ? CRAFT_PROCESSOR_ELECTRIC : CRAFT_PROCESSOR_UNPOWERED;
 		mc->tool = g_strcmp0(scalar(m, "tool"), "true") == 0;
+		mc->clean = g_strcmp0(scalar(m, "clean"), "true") == 0;
 		g_ptr_array_add(self->machines, mc);
 	}
 
@@ -361,6 +363,8 @@ struct _CraftProcessor
 	CraftPowerFlow      power;
 	gboolean            running;
 	gboolean              on_mars;   /* seen as it ticks (0.80) */
+	gboolean              dusty;     /* it needs a closed room and is in none (0.83) */
+	guint                 room_age;
 };
 
 static void craft_processor_power_init (CraftPowerDeviceInterface *iface);
@@ -657,6 +661,9 @@ craft_processor_tick(
 
 		craft_block_entity_get_position(entity, &x, &y, &z);
 		self->on_mars = craft_dimension_at((gdouble)x, (gdouble)z) == CRAFT_DIMENSION_MARS;
+		/* chips are etched only out of the wind and the dust */
+		if (self->machine->clean && self->room_age++ % 100 == 0)
+			self->dusty = !craft_cooling_room_closed(ctx->region, x, y, z, NULL);
 	}
 	/* a shot tower's fall is looked at every second */
 	if (self->machine->tool && ctx->region->ticks % 20 == 0)
@@ -676,11 +683,11 @@ craft_processor_tick(
 		    !craft_progression_allows(ctx->server, craft_block_entity_get_owner(entity), FALSE, self->working->out))
 			self->working = NULL;
 		self->progress = 0.0;
-		self->need = (self->working != NULL) ? MAX(1.0, self->working->seconds / ctx->dt) : 0.0;
+		self->need = (self->working != NULL) ? MAX(1.0, self->working->seconds / ctx->dt / (1.0 + craft_compute_bonus(ctx->server, craft_block_entity_get_owner(entity), "materials"))) : 0.0;
 	}
 
 	/* 2. the work it does this tick */
-	if (self->working != NULL && craft_block_entity_get_enabled(entity))
+	if (self->working != NULL && !self->dusty && craft_block_entity_get_enabled(entity))
 	{
 		switch (self->machine->power)
 		{
@@ -789,9 +796,11 @@ craft_processor_describe(
 		line = g_strdup_printf("text:making %u %s", self->working->count, def != NULL ? def->name : "?");
 	}
 	else
-		line = g_strdup(needs_mars(self) ? "text:idle: it takes carbon dioxide from the air of Mars"
+		line = g_strdup(self->dusty ? "text:idle: it needs a clean, closed room" : needs_mars(self) ? "text:idle: it takes carbon dioxide from the air of Mars"
 		                                 : "text:idle: put in what a recipe needs");
 	g_variant_dict_insert(props, line, "s", "");
+	if (self->dusty && self->working != NULL)
+		g_variant_dict_insert(props, "text:it stands still: it needs a clean, closed room", "s", "");
 	if (self->machine->tool && self->drop >= 0)
 	{
 		g_autofree gchar *drop = g_strdup_printf("text:drop to water: %d blocks", self->drop);

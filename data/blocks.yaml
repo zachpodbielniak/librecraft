@@ -28,7 +28,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 85
+  tiles-y: 87
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -3447,3 +3447,222 @@ blocks:
     boxes:
       - [7, 0, 7, 9, 3, 9, 36]
       - [4, 3, 5, 12, 16, 11]
+  # ── racks and what cools them (0.83; docs/computers/racks.org) ─────────
+  # the client draws racks and their servers itself (craft-client-racks.c);
+  # these boxes are what one bumps into, and their item's picture
+  - name: rack_wall
+    tiles: {front: 675, side: 674, back: 674, top: 677, bottom: 677}
+    color: "#2c2f35"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [1, 3, 6, 15, 13, 16]
+  - name: rack_half
+    tiles: {front: 675, side: 674, back: 674, top: 677, bottom: 677}
+    color: "#2c2f35"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_full
+    tiles: {front: 675, side: 674, back: 674, top: 677, bottom: 677}
+    color: "#2c2f35"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_full_top
+    tiles: {front: 675, side: 674, back: 674, top: 677, bottom: 677}
+    color: "#2c2f35"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_tall
+    tiles: {front: 675, side: 674, back: 674, top: 677, bottom: 677}
+    color: "#2c2f35"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_tall_mid
+    tiles: {front: 675, side: 674, back: 674, top: 677, bottom: 677}
+    color: "#2c2f35"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_tall_top
+    tiles: {front: 675, side: 674, back: 674, top: 677, bottom: 677}
+    color: "#2c2f35"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_open
+    tiles: {front: 676, side: 676, back: 674, top: 677, bottom: 677}
+    color: "#464b53"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_open_top
+    tiles: {front: 676, side: 676, back: 674, top: 677, bottom: 677}
+    color: "#464b53"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_liquid
+    tiles: {front: 675, side: 678, back: 674, top: 677, bottom: 677}
+    color: "#be6c3a"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 3, 6]
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: rack_liquid_top
+    tiles: {front: 675, side: 678, back: 674, top: 677, bottom: 677}
+    color: "#be6c3a"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 0, 15, 16, 16]
+  - name: workstation
+    tiles: {front: 688, side: 674, back: 674, top: 692, bottom: 674}
+    color: "#5c626c"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [0, 11, 0, 16, 13, 16]
+      - [1, 0, 1, 5, 11, 15]
+      - [14, 0, 1, 15, 11, 3]
+      - [14, 0, 13, 15, 11, 15]
+  - name: workstation_top
+    tiles: {front: 689, side: 674, back: 674, top: 674, bottom: 674}
+    color: "#16171a"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    emission: 4
+    boxes:
+      - [7, 0, 9, 9, 2, 11]
+      - [2, 1, 8, 14, 9, 9]
+  - name: site_controller
+    tiles: {front: 686, side: 674, back: 674, top: 677, bottom: 674}
+    color: "#262a32"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [2, 0, 3, 14, 16, 16]
+  - name: site_controller_top
+    tiles: {front: 687, side: 674, back: 674, top: 677, bottom: 674}
+    color: "#262a32"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    emission: 5
+    boxes:
+      - [2, 0, 3, 14, 14, 16]
+  - name: room_cooler
+    tiles: {front: 679, side: 681, back: 681, top: 681, bottom: 681}
+    color: "#ced4da"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 6]
+    boxes:
+      - [1, 0, 4, 15, 16, 16]
+  - name: room_cooler_top
+    tiles: {front: 680, side: 681, back: 681, top: 681, bottom: 681}
+    color: "#ced4da"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 4, 15, 13, 16]
+  - name: chiller
+    tiles: {front: 682, side: 681, back: 681, top: 684, bottom: 681}
+    color: "#4a708c"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 3]
+    boxes:
+      - [0, 1, 1, 16, 14, 15]
+      - [1, 0, 2, 4, 1, 14]
+      - [12, 0, 2, 15, 1, 14]
+  - name: cooling_tower
+    tiles: {side: 683, front: 683, back: 683, top: 684, bottom: 683}
+    color: "#babcb8"
+    metallic: 0.4
+    connects: [0, 3]
+    boxes:
+      - [0, 2, 0, 16, 16, 16]
+      - [1, 0, 1, 4, 2, 4]
+      - [12, 0, 1, 15, 2, 4]
+      - [1, 0, 12, 4, 2, 15]
+      - [12, 0, 12, 15, 2, 15]
+  - name: cooling_tower_top
+    tiles: {side: 683, front: 683, back: 683, top: 684, bottom: 683}
+    color: "#babcb8"
+    metallic: 0.4
+    boxes:
+      - [0, 0, 0, 16, 9, 16]
+      - [2, 9, 2, 14, 13, 14]
+  - name: heat_radiator
+    tiles: {front: 685, side: 681, back: 685, top: 681, bottom: 681}
+    color: "#e2e4e8"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0]
+    boxes:
+      - [0, 4, 7, 16, 16, 9]
+      - [2, 0, 6, 4, 4, 10]
+      - [12, 0, 6, 14, 4, 10]
+  - name: heat_radiator_top
+    tiles: {front: 685, side: 681, back: 685, top: 681, bottom: 681}
+    color: "#e2e4e8"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 7, 16, 14, 9]
+  - name: chip_etcher
+    tiles: {front: 690, side: 681, back: 681, top: 681, bottom: 681}
+    color: "#d6dae0"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    connects: [0, 5]
+    boxes:
+      - [0, 0, 1, 16, 16, 16]
+  - name: chip_etcher_top
+    tiles: {front: 691, side: 681, back: 681, top: 681, bottom: 681}
+    color: "#d6dae0"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 13, 16]

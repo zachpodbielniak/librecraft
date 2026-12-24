@@ -1137,18 +1137,26 @@ handle_place(
 	if (!craft_nature_can_place(self, region, x, y, z, id))
 		goto refuse;
 	/* a fridge or a door is two high: room for all of it, or none */
-	if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR)
+	if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR && craft_parts_whole(self->parts, id) == id)
 	{
-		if (!craft_parts_has_room(self, region, x, y, z, id) ||
-		    (lrg_voxel_block_registry_is_collidable(self->registry, craft_parts_upper(self->parts, id)) &&
-		     overlaps_any_player(region, x, y + 1, z)))
+		guint high = craft_parts_height(self->parts, id);
+		gboolean free_above = craft_parts_has_room(self, region, x, y, z, id);
+		guint up;
+
+		for (up = 1; up < high; up++)
+			free_above = free_above && (!lrg_voxel_block_registry_is_collidable(self->registry, craft_parts_upper(self->parts, id)) ||
+			                            !overlaps_any_player(region, x, y + (gint)up, z));
+		if (!free_above)
 		{
-			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That is two blocks high: it needs more room above."));
+			g_autofree gchar *line = g_strdup_printf("That is %s blocks high: it needs more room above.", high > 2 ? "three" : "two");
+
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 			goto refuse;
 		}
-		if (!craft_claims_check(self, s, x, y + 1, z, CRAFT_CLAIM_ACTION_BUILD) ||
-		    !craft_server_mode_can_build(self, region, s, x, y + 1, z, id, TRUE))
-			goto refuse;
+		for (up = 1; up < high; up++)
+			if (!craft_claims_check(self, s, x, y + (gint)up, z, CRAFT_CLAIM_ACTION_BUILD) ||
+			    !craft_server_mode_can_build(self, region, s, x, y + (gint)up, z, id, TRUE))
+				goto refuse;
 	}
 	/* a bed is two long: its head behind the foot, as the placer looks */
 	else if (laid != id)
@@ -1188,6 +1196,13 @@ handle_place(
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
 		                                              "You have as many chunk loaders as this server allows."));
+		goto refuse;
+	}
+	/* and so many site controllers (0.83) */
+	if (g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, id), "site_controller") == 0 && !s->op &&
+	    craft_compute_owner_sites(self, s->name) >= (guint)craft_config_get_int(self->config, "server.compute.sites_per_player"))
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "You run as many datacenters as this server allows."));
 		goto refuse;
 	}
 	lrg_voxel_world_set_voxel(region->world, x, y, z, laid);
@@ -1250,8 +1265,12 @@ handle_place(
 refuse:
 	correct_block(region, s, x, y, z);
 	/* the client foresaw the top half too */
-	if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR && y < self->level->max_y)
-		correct_block(region, s, x, y + 1, z);
+	{
+		gint up;
+
+		for (up = 1; up < (gint)craft_parts_height(self->parts, id) && y + up <= self->level->max_y; up++)
+			correct_block(region, s, x, y + up, z);
+	}
 	if (laid != id)
 	{
 		gint dx;
@@ -1707,6 +1726,8 @@ use_prospector(
 	CraftOilReservoir r;
 	gint x = (gint)floor(s->pos[0]);
 	gint z = (gint)floor(s->pos[2]);
+	/* a geology survey (0.83) sees further */
+	gint range = (gint)(PROSPECT_RANGE * (1.0 + craft_compute_bonus(self, s->name, "geology")));
 	g_autofree gchar *line = NULL;
 
 	(void)region;
@@ -1717,7 +1738,7 @@ use_prospector(
 		line = g_strdup_printf("Oil right below: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
 		                       craft_oil_grade_to_string(r.grade), (gint)floor(s->pos[1]) - r.center[1], r.volume / 1000);
 	}
-	else if (craft_oil_reservoir_nearest(self->level->seed, x, z, PROSPECT_RANGE, self->level->min_y, &r))
+	else if (craft_oil_reservoir_nearest(self->level->seed, x, z, range, self->level->min_y, &r))
 	{
 		gint dx = r.center[0] - x;
 		gint dz = r.center[2] - z;
@@ -1730,7 +1751,7 @@ use_prospector(
 	}
 	else
 	{
-		line = g_strdup_printf("No oil within %d blocks.", PROSPECT_RANGE);
+		line = g_strdup_printf("No oil within %d blocks.", range);
 	}
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	{
@@ -2176,6 +2197,24 @@ craft_player_handle(
 		g_variant_get(body, "(iii)", &x, &y, &z);
 		handle_use_block(self, region, s, x, y, z);
 		return TRUE;
+	case CRAFT_PACKET_RACK_USE:
+		{
+			guint8 unit;
+			gboolean pull;
+
+			g_variant_get(body, "(iiiyb)", &x, &y, &z, &unit, &pull);
+			if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !block_loaded(region, x, y, z) ||
+			    !in_reach(s, x + 0.5, y + 0.5, z + 0.5, CRAFT_REACH + 2.5))
+				return TRUE;
+			y = craft_parts_main_y(self, region, x, y, z);
+			/* someone else's: only who may open their containers */
+			if (craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_USE))
+			{
+				craft_rent_note_box(self, x, y, z);
+				craft_rack_use(self, region, s, x, y, z, unit, pull);
+			}
+			return TRUE;
+		}
 	case CRAFT_PACKET_USE_ITEM:
 		{
 			const CraftItemDef *def = held_def(self, s);

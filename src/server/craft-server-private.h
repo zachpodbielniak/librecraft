@@ -825,6 +825,7 @@ struct _CraftServer
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
+	struct _CraftCompute   *compute;        /* (owned) racks and sites: craft-datacenter.c (0.83) */
 	CraftQuests            *quests;         /* (owned) data/quests.yaml: contract templates (0.64) */
 	CraftGuide            *guide;         /* (owned) (nullable) the world mode's guide (0.71) */
 	CraftParties          *parties;       /* (owned) the global tick's (0.72) */
@@ -2674,6 +2675,25 @@ void      craft_parts_block_changed   (CraftServer *self, CraftTickRegion *regio
 gboolean  craft_parts_is_spare_drop   (CraftServer *self, const GArray *edits, guint index);
 void      craft_parts_chunk_arrived   (CraftServer *self, CraftTickRegion *region, gint cx, gint cy, gint cz);
 
+/* (0.83) craft-network.c: keeps the chunks around blocks named @block loaded; @gone gets those that are not there */
+void         craft_net_keep_loaded           (CraftServer       *self,
+                                              GArray            *at,
+                                              const gchar       *block,
+                                              GHashTable        *wanted,
+                                              gint64             now,
+                                              GArray            *gone);
+gboolean     craft_weather_light             (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+CraftSession *craft_server_find_session      (CraftServer       *self,
+                                              const gchar       *name);
+void         craft_weather_forecast          (CraftServer       *self,
+                                              CraftSession      *s);
+
 G_END_DECLS
+
+#include "craft-rack.h"
 
 #endif /* CRAFT_SERVER_PRIVATE_H */

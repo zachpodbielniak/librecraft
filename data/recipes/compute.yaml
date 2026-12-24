@@ -1,0 +1,38 @@
+# Racks, servers and cooling (0.83; docs/computers/racks.org): the rack is
+# built empty, what goes in it is made one by one.
+recipes:
+  # racks
+  - { type: shaped, pattern: ["SSS", "S S", "SSS"], key: { S: iron_ingot }, result: rack_wall }
+  - { type: shaped, pattern: ["SGS", "S S", "SGS"], key: { S: steel_ingot, G: glass }, result: rack_half }
+  - { type: shaped, pattern: ["SKS", "SKS", "S S"], key: { S: steel_ingot, K: rack_half }, result: rack_full }
+  - { type: shaped, pattern: ["SKS", "SFS", "S S"], key: { S: steel_ingot, K: rack_half, F: rack_full }, result: rack_tall }
+  - { type: shaped, pattern: ["I I", "III", "I I"], key: { I: iron_ingot }, result: rack_open }
+  - { type: shaped, pattern: ["CPC", "CFC", "CPC"], key: { C: copper_ingot, P: pipe, F: rack_full }, result: rack_liquid }
+  # servers, level by level
+  - { type: shaped, pattern: ["IBI", "CDC", "III"], key: { I: iron_ingot, B: battery_cell, C: circuit_board, D: copper_ingot }, result: server_cpu_1 }
+  - { type: shaped, pattern: ["IGI", "CDC", "CCC"], key: { I: iron_ingot, G: gold_ingot, C: circuit_board, D: copper_ingot }, result: server_gpu_1 }
+  - { type: shaped, pattern: ["III", "DDD", "ICI"], key: { I: iron_ingot, D: floppy_disk, C: circuit_board }, result: server_storage_1 }
+  - { type: shaped, pattern: ["SMS", "MCM", "SSS"], key: { S: steel_ingot, M: microchip, C: circuit_board }, result: server_cpu_2 }
+  - { type: shaped, pattern: ["MMM", "MCM", "SES"], key: { S: steel_ingot, M: microchip, C: circuit_board, E: electric_motor }, result: server_gpu_2 }
+  - { type: shaped, pattern: ["SMS", "DDD", "SDS"], key: { S: steel_ingot, M: microchip, D: server_storage_1 }, result: server_storage_2 }
+  - { type: shaped, pattern: ["APA", "PXP", "AAA"], key: { A: aluminium_ingot, P: performance_chip, X: server_cpu_2 }, result: server_cpu_3 }
+  - { type: shaped, pattern: ["PPP", "PXP", "AEA"], key: { A: aluminium_ingot, P: performance_chip, X: server_gpu_2, E: electric_motor }, result: server_gpu_3 }
+  - { type: shaped, pattern: ["APA", "KXK", "APA"], key: { A: accelerator_chip, P: pipe, K: copper_ingot, X: server_cpu_3 }, result: server_cpu_4 }
+  - { type: shaped, pattern: ["AAA", "PXP", "AXA"], key: { A: accelerator_chip, P: pipe, X: server_gpu_3 }, result: server_gpu_4 }
+  - { type: shaped, pattern: ["PMP", "DDD", "PMP"], key: { P: performance_chip, M: microchip, D: server_storage_2 }, result: server_storage_4 }
+  - { type: shaped, pattern: ["GQG", "QXQ", "GQG"], key: { G: gold_ingot, Q: quantum_chip, X: server_cpu_4 }, result: server_cpu_5 }
+  - { type: shaped, pattern: ["QQQ", "QXQ", "GXG"], key: { G: gold_ingot, Q: quantum_chip, X: server_gpu_4 }, result: server_gpu_5 }
+  # the rest of what slots in
+  - { type: shaped, pattern: ["III", "KBK", "III"], key: { I: iron_ingot, K: copper_ingot, B: power_socket }, result: rack_power_strip }
+  - { type: shaped, pattern: ["IBI", "BCB", "IBI"], key: { I: iron_ingot, B: battery_cell, C: circuit_board }, result: rack_battery }
+  - { type: shaped, pattern: ["III"], key: { I: iron_ingot }, result: rack_blank, count: 4 }
+  # a computer in a desk, and the machine that runs a site
+  - { type: shaped, pattern: ["GOG", "CXC", "PPP"], key: { G: glass, O: monitor, C: circuit_board, X: computer, P: oak_planks }, result: workstation }
+  - { type: shaped, pattern: ["SOS", "CXC", "SLS"], key: { S: steel_ingot, O: advanced_monitor, C: circuit_board, X: computer, L: chunk_loader }, result: site_controller }
+  # cooling
+  - { type: shaped, pattern: ["III", "KEK", "ICI"], key: { I: iron_ingot, K: copper_ingot, E: electric_motor, C: circuit_board }, result: room_cooler }
+  - { type: shaped, pattern: ["SKS", "EPE", "SCS"], key: { S: steel_ingot, K: copper_ingot, E: electric_motor, P: water_pump, C: circuit_board }, result: chiller }
+  - { type: shaped, pattern: ["SES", "APA", "APA"], key: { S: steel_ingot, E: electric_motor, A: aluminium_ingot, P: pipe }, result: cooling_tower }
+  - { type: shaped, pattern: ["AAA", "KKK", "APA"], key: { A: aluminium_ingot, K: copper_ingot, P: pipe }, result: heat_radiator }
+  # chips are etched
+  - { type: shaped, pattern: ["SGS", "EXE", "SCS"], key: { S: steel_ingot, G: glow_crystal, E: electric_motor, X: computer, C: chem_reactor }, result: chip_etcher }

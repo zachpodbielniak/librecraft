@@ -88,6 +88,9 @@ is_tracked(
 
 	if (id == LRG_VOXEL_AIR)
 		return FALSE;
+	/* racks (0.83) are drawn by craft-client-racks.c, from the same list */
+	if (craft_client_racks_spec(self, id) != NULL)
+		return TRUE;
 	for (i = 0; i < CRAFT_CLIENT_N_MACHINES; i++)
 		if (self->machine_ids[i] == id)
 			return TRUE;
@@ -186,6 +189,9 @@ craft_client_machines_chunk_added(
 
 		any = id != 0 && lrg_voxel_chunk_count_id(chunk, id) > 0;
 	}
+	if (self->compute_table != NULL)
+		for (i = 1; i < lrg_voxel_block_registry_get_count(self->registry) && !any; i++)
+			any = craft_client_racks_spec(self, (guint16)i) != NULL && lrg_voxel_chunk_count_id(chunk, (guint16)i) > 0;
 	if (!any)
 		return;
 	for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
@@ -427,6 +433,7 @@ craft_client_draw_machines(
 
 	if (self->machines == NULL)
 		return;
+	craft_client_racks_draw(self);
 	craft_client_eye(self, eye, dir);
 	g_hash_table_iter_init(&iter, self->machines);
 	while (g_hash_table_iter_next(&iter, NULL, &v))

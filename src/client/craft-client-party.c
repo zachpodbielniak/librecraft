@@ -115,7 +115,7 @@ craft_client_party_mark(
 	guint i;
 
 	craft_client_eye(self, eye, dir);
-	if (lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_VISIBLE, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], MARK_REACH, &hit))
+	if (lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_ANY, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], MARK_REACH, &hit))
 	{
 		at[0] = hit.x + 0.5;
 		at[1] = hit.y + 1.0;

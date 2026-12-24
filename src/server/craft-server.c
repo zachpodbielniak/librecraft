@@ -1127,6 +1127,15 @@ open_world(
 	self->gear = craft_gear_table_load(NULL, self->items, error);
 	if (self->gear == NULL)
 		return FALSE;
+	/* racks, servers and coolers (0.83): before the service that adds them up */
+	{
+		g_autoptr(CraftComputeTable) racks = craft_compute_table_load(NULL, self->items, self->registry, error);
+
+		if (racks == NULL)
+			return FALSE;
+		craft_rack_set_table(racks);
+		craft_compute_init(self);
+	}
 	self->processing = craft_processing_table_load(NULL, self->items, error);
 	if (self->processing == NULL)
 		return FALSE;
@@ -1262,7 +1271,8 @@ open_world(
 	if (!craft_claims_load(self, error))
 		return FALSE;
 	/* (0.55) what is in containers not worn, and bodies */
-	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error) || !craft_party_load(self, error))
+	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error) || !craft_party_load(self, error) ||
+	    !craft_compute_load(self, error))
 		return FALSE;
 	/* (0.57) compounds cleared, and when */
 	craft_people_load_settlements(self, self->world_dir);
@@ -1361,6 +1371,7 @@ save_world(
 	craft_grid_store_save(self);
 	craft_bodies_save(self);
 	craft_party_save(self);
+	craft_compute_save(self);
 	if (self->world_dir != NULL)
 	{
 		craft_people_save(self, self->world_dir);
@@ -1554,6 +1565,8 @@ regroup(
 
 	/* ...and around every powered chunk loader (0.27) */
 	craft_net_loaders_wanted(self, self->section_seen, now);
+	/* ...and every powered datacenter (0.83) */
+	craft_compute_sites_wanted(self, self->section_seen, now);
 
 	/* 2. ...and stay wanted for the unload delay after the last look */
 	wanted = g_hash_table_new(g_int64_hash, g_int64_equal);
@@ -1907,6 +1920,21 @@ find_session_by_name(
 			return v;
 	}
 	return NULL;
+}
+
+/**
+ * craft_server_find_session: (skip)
+ * @self: the server (global tick)
+ * @name: a player's name
+ *
+ * Returns: (transfer none) (nullable): their session while they are on
+ */
+CraftSession *
+craft_server_find_session(
+	CraftServer *self,
+	const gchar *name
+){
+	return (name != NULL) ? find_session_by_name(self, name) : NULL;
 }
 
 static gboolean
@@ -3074,6 +3102,10 @@ run_command(
 		craft_server_mods_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "job") == 0)
 		craft_jobs_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "compute") == 0)
+		craft_compute_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "forecast") == 0 && from != NULL)
+		craft_weather_forecast(self, from);
 	else if (g_strcmp0(cmd, "rent") == 0)
 		craft_rent_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "reactor") == 0)
@@ -4354,6 +4386,7 @@ global_phase_begin(
 	craft_party_global_tick(self);
 	/* jobs, rents due and what is owed (0.78) */
 	craft_jobs_tick(self);
+	craft_compute_global_tick(self);
 	/* world modes (0.54): their signals, on this thread */
 	craft_server_mode_global_tick(self);
 	portal_tick(self);
@@ -5013,6 +5046,8 @@ craft_server_finalize(
 	g_clear_object(&self->gear);
 	craft_server_mode_free(self);
 	craft_rent_free(self);
+	craft_compute_free(self);
+	craft_rack_set_table(NULL);
 	craft_jobs_free(self);
 	craft_economy_free(self);
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)

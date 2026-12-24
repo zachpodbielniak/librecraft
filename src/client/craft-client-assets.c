@@ -234,6 +234,7 @@ craft_client_assets_load(
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
 		load_mob(&self->mobs[i], &mob_art[i]);
 	craft_client_machines_load_models(self);
+	craft_client_racks_hide_blocks(self);
 }
 
 /**

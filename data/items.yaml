@@ -483,3 +483,27 @@ items:
   - { name: mars_suit, kind: material, stack: 1, color: "#e67e22", icon: 426 }
   - { name: mars_rover, kind: material, stack: 1, color: "#e8873a", icon: 427 }
   - { name: mars_robot, kind: material, stack: 1, durability: 1000, color: "#c8cdd0", icon: 428 }
+  # what slots into a rack (0.83; data/compute.yaml): one to a stack, since
+  # a server's settings are in its stack
+  - { name: server_cpu_1, kind: material, stack: 1, color: "#c4b896", icon: 429 }
+  - { name: server_cpu_2, kind: material, stack: 1, color: "#282a2f", icon: 430 }
+  - { name: server_cpu_3, kind: material, stack: 1, color: "#929aa3", icon: 431 }
+  - { name: server_cpu_4, kind: material, stack: 1, color: "#c6743e", icon: 432 }
+  - { name: server_cpu_5, kind: material, stack: 1, color: "#e4e5eb", icon: 433 }
+  - { name: server_gpu_1, kind: material, stack: 1, color: "#c4b896", icon: 434 }
+  - { name: server_gpu_2, kind: material, stack: 1, color: "#282a2f", icon: 435 }
+  - { name: server_gpu_3, kind: material, stack: 1, color: "#929aa3", icon: 436 }
+  - { name: server_gpu_4, kind: material, stack: 1, color: "#c6743e", icon: 437 }
+  - { name: server_gpu_5, kind: material, stack: 1, color: "#e4e5eb", icon: 438 }
+  - { name: server_storage_1, kind: material, stack: 1, color: "#c4b896", icon: 439 }
+  - { name: server_storage_2, kind: material, stack: 1, color: "#282a2f", icon: 440 }
+  - { name: server_storage_4, kind: material, stack: 1, color: "#c6743e", icon: 441 }
+  - { name: rack_power_strip, kind: material, stack: 1, color: "#2c2f34", icon: 442 }
+  - { name: rack_battery, kind: material, stack: 1, color: "#2c2f34", icon: 443 }
+  - { name: rack_blank, kind: material, stack: 1, color: "#2c2f34", icon: 444 }
+  - { name: silicon, kind: material, color: "#5c6274", icon: 445 }
+  - { name: silicon_wafer, kind: material, color: "#8676b0", icon: 446 }
+  - { name: microchip, kind: material, color: "#285a3a", icon: 447 }
+  - { name: performance_chip, kind: material, color: "#34486c", icon: 448 }
+  - { name: accelerator_chip, kind: material, color: "#462c24", icon: 449 }
+  - { name: quantum_chip, kind: material, color: "#ecece2", icon: 450 }

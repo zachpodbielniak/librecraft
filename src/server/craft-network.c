@@ -858,6 +858,40 @@ craft_net_loaders_wanted(
 			g_array_append_val(at, *(gint64 *)k);
 	}
 	g_mutex_unlock(&self->net->lock);
+	craft_net_keep_loaded(self, at, "chunk_loader", wanted, now, ghosts);
+
+	/* drop the stale entries found */
+	if (ghosts->len > 0)
+	{
+		g_mutex_lock(&self->net->lock);
+		for (i = 0; i < ghosts->len; i++)
+			remove_block(self->net, g_array_index(ghosts, gint64, i));
+		g_mutex_unlock(&self->net->lock);
+	}
+}
+
+/**
+ * craft_net_keep_loaded: (skip)
+ * @self: the server (global tick)
+ * @at: (element-type gint64): block keys
+ * @block: the name of the block that should be at each
+ * @wanted: section key → monotonic time, as players' views mark them
+ * @now: the monotonic time
+ * @gone: (element-type gint64): gets the keys where there is no such block
+ *
+ * Marks the sections around each block as wanted, and asks for the chunks
+ * around it (3 x 3 x 3) to be loaded.
+ */
+void
+craft_net_keep_loaded(
+	CraftServer *self,
+	GArray      *at,
+	const gchar *block,
+	GHashTable  *wanted,
+	gint64       now,
+	GArray      *gone
+){
+	guint i;
 
 	for (i = 0; i < at->len; i++)
 	{
@@ -885,9 +919,9 @@ craft_net_loaders_wanted(
 
 			if (home != NULL && lrg_voxel_world_has_chunk(home->world, c.x, c.y, c.z) &&
 			    g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(home->world, x, y, z)),
-			              "chunk_loader") != 0)
+			              block) != 0)
 			{
-				g_array_append_val(ghosts, g_array_index(at, gint64, i));
+				g_array_append_val(gone, g_array_index(at, gint64, i));
 				continue;
 			}
 		}
@@ -910,15 +944,6 @@ craft_net_loaders_wanted(
 						craft_server_request_chunk(self, craft_chunk_pos_key(&cc));
 				}
 			}
-	}
-
-	/* drop the stale entries found above */
-	if (ghosts->len > 0)
-	{
-		g_mutex_lock(&self->net->lock);
-		for (i = 0; i < ghosts->len; i++)
-			remove_block(self->net, g_array_index(ghosts, gint64, i));
-		g_mutex_unlock(&self->net->lock);
 	}
 }
 

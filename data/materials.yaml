@@ -404,3 +404,27 @@ materials:
   reinforced_door_open_upper: { hardness: 8, tool: pickaxe, tier: 2, resistance: 30, drops: none }
   airlock_door_upper: { hardness: 5, tool: pickaxe, resistance: 12, drops: none }
   airlock_door_open_upper: { hardness: 5, tool: pickaxe, resistance: 12, drops: none }
+  rack_wall: { hardness: 3, tool: pickaxe, resistance: 6 }
+  rack_half: { hardness: 3, tool: pickaxe, resistance: 6 }
+  rack_full: { hardness: 3, tool: pickaxe, resistance: 6 }
+  rack_tall: { hardness: 3, tool: pickaxe, resistance: 6 }
+  rack_open: { hardness: 3, tool: pickaxe, resistance: 6 }
+  rack_liquid: { hardness: 3, tool: pickaxe, resistance: 6 }
+  workstation: { hardness: 3, tool: pickaxe, resistance: 6 }
+  site_controller: { hardness: 3, tool: pickaxe, resistance: 6 }
+  room_cooler: { hardness: 3, tool: pickaxe, resistance: 6 }
+  chiller: { hardness: 3, tool: pickaxe, resistance: 6 }
+  cooling_tower: { hardness: 3, tool: pickaxe, resistance: 6 }
+  heat_radiator: { hardness: 3, tool: pickaxe, resistance: 6 }
+  chip_etcher: { hardness: 3, tool: pickaxe, resistance: 6 }
+  rack_full_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  rack_tall_mid: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  rack_tall_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  rack_open_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  rack_liquid_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  workstation_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  site_controller_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  room_cooler_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  cooling_tower_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  heat_radiator_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
+  chip_etcher_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }

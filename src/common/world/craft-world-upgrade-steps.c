@@ -1357,6 +1357,20 @@ upgrade_45_to_46(
 	return TRUE;
 }
 
+/* 46 → 47 (0.83): racks and compute.yaml are new; a world without them has
+ * none */
+static gboolean
+upgrade_46_to_47(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1458,4 +1472,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_44_to_45, NULL, NULL);
 	craft_world_upgrader_add_step(self, 45, "a world's own mods: mods.yaml and worldgen/ (nothing to convert)",
 	                              upgrade_45_to_46, NULL, NULL);
+	craft_world_upgrader_add_step(self, 46, "racks and datacenters: compute.yaml (nothing to convert)",
+	                              upgrade_46_to_47, NULL, NULL);
 }

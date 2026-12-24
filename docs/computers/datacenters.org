@@ -1,0 +1,79 @@
+#+title: Datacenters
+#+description: Workstations, site controllers that keep a datacenter awake, compute projects with lasting rewards, commands and settings
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers datacenters
+#+created: 2026-12-24T15:00:00-0500
+#+updated: 2026-12-24T15:00:00-0500
+#+version: 0.83.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Datacenters
+
+[[file:../images/m76-hall.png]]
+
+What your [[file:racks.org][racks]] and workstations add up to, everywhere, is your compute. This page is about using and running it.
+
+* A workstation
+:PROPERTIES:
+:CUSTOM_ID: workstation
+:END:
+A desk with a computer built in: 10 TF of GPU and 4 TF of CPU compute for 1 kW at 100-250 V. No rack, no cooling. The way in.
+
+* Compute projects
+:PROPERTIES:
+:CUSTOM_ID: projects
+:END:
+Racks with nothing better to do can work on a /project/. Finishing one leaves something behind for good. Choose it in a site controller's window, or with =/compute project ID=:
+
+| Project | Needs | First level | Each level |
+|---------+-------+-------------+------------|
+| =research= | GPU | 20 TF-hours | your [[file:../gameplay/progression.org::#desk][research desks]] work 20 % faster |
+| =materials= | CPU | 10 | your workshop machines work 8 % faster |
+| =geology= | CPU | 8 | a prospector in your hand sees 25 % further |
+| =airflow= | GPU | 40 | your racks draw 4 % less |
+| =weather= | GPU | 15 | =/forecast= looks half a day further ahead |
+
+- Each can be done five times, every time at four times the cost.
+- Ten TF working for an hour is ten TF-hours. What is done is kept when you change to another project.
+- Servers kept /for/ something else than anything or projects do not take part.
+
+* Site controllers
+:PROPERTIES:
+:CUSTOM_ID: controller
+:END:
+A /site controller/ (1 kW, two blocks high) belongs in the middle of a datacenter:
+
+- while it has electricity, the 3 × 3 × 3 chunks around it stay loaded, so its racks work while you are away. You may have two (=server.compute.sites_per_player=);
+- its window sums up all your racks: servers running, compute, storage, electricity, the hottest;
+- its buttons start projects.
+
+Generators outside those chunks stop when you leave. Bring the electricity in by [[file:../gameplay/networks.org][transmission line]], with the substation inside.
+
+A computer beside it has it as =site_controller=: =getTotals()= returns ={ racks, servers, running, cpu, gpu, storage, watts, hottest }=, =startProject(id)= starts one.
+
+* Commands and settings
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Does |
+|---------+------|
+| =/compute= | what your racks come to (operators: =/compute PLAYER=) |
+| =/compute projects= | every project, its next level and cost |
+| =/compute project ID=, =none= | what spare compute works on |
+| =/forecast= | the weather where you stand, half a day ahead and more |
+| =/compute heat X Y Z DEGREES= | operators: sets a rack's temperature, to try alarms |
+
+| Option | Default | |
+|--------+---------+--|
+| =server.compute.sites_per_player= | 2 | site controllers a player may place |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: how
+:END:
+=src/server/craft-datacenter.c= keeps the sums for the whole server under one lock. Every loaded rack reports once a second and is told how busy to be; one that is silent for three seconds counts no more. =compute.yaml= in the world (format 47) holds the next serial number and everyone's projects.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+Networks between racks and buildings, AI, renting and mining come in the next versions; see the [[file:../development/roadmap.org][roadmap]].

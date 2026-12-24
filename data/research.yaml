@@ -100,6 +100,13 @@ nodes:
   # ── robotics ───────────────────────────────────────────────────────────
   - { id: computing, name: "Computing", era: robotics, requires: [electricity], samples: { circuit_board: 4 }, seconds: 90,
       unlocks: [computer, disk_drive, floppy_disk, monitor, advanced_monitor, radio, radio_relay, network_cable, pocket_computer] }
+  # 0.83: servers one can make from boards, then from chips of one's own
+  - { id: server_rooms, name: "Server rooms", era: robotics, requires: [computing], samples: { circuit_board: 8, copper_ingot: 8 }, seconds: 150,
+      unlocks: [workstation, rack_wall, rack_half, rack_full, rack_open, rack_blank, rack_power_strip, server_cpu_1, server_gpu_1, server_storage_1, room_cooler] }
+  - { id: chipmaking, name: "Chipmaking", era: robotics, requires: [server_rooms, industry], samples: { silicon: 4, gold_ingot: 2 }, seconds: 240,
+      unlocks: [chip_etcher, microchip, server_cpu_2, server_gpu_2, server_storage_2, rack_battery] }
+  - { id: datacenters, name: "Datacenters", era: robotics, requires: [chipmaking], samples: { microchip: 8, network_cable: 16 }, seconds: 300,
+      unlocks: [site_controller, rack_tall] }
   - { id: robotics, name: "Robotics", era: robotics, requires: [computing, machining], samples: { circuit_board: 8, electric_motor: 4 }, seconds: 240,
       unlocks: [servo_motor, robot_chassis, worker_robot, robot_dock, scanner_module, weapon_module, sentry_turret] }
   - { id: nuclear, name: "Nuclear power", era: robotics, requires: [industry, computing], samples: { raw_uranium: 4, lead_ingot: 8 }, seconds: 300,
@@ -111,6 +118,8 @@ nodes:
       unlocks: [portal_igniter, portal_frame, geothermal_generator] }
   - { id: carbide, name: "Tungsten carbide", era: deep, requires: [deep, industry], samples: { tungsten_concentrate: 4 }, seconds: 240,
       unlocks: [tungsten_carbide, ap_core, ap_bullet, anti_materiel_rifle] }
+  - { id: fine_chips, name: "Fine chips", era: deep, requires: [carbide, datacenters], samples: { microchip: 16, ember_crystal: 4 }, seconds: 400,
+      unlocks: [performance_chip, server_cpu_3, server_gpu_3, server_storage_4, rack_liquid, chiller, cooling_tower] }
   - { id: colossus, name: "The Cinder Colossus", era: deep, requires: [deep], samples: { ember_crystal: 8, magma: 4 }, seconds: 180,
       unlocks: [colossus_altar, cinder_effigy] }
 
@@ -127,6 +136,8 @@ nodes:
       unlocks: [space_suit, crew_capsule, life_support, return_capsule, habitat_panel, airlock_door] }
   - { id: lunar_industry, name: "Lunar industry", era: moon, requires: [spaceflight], samples: { regolith: 16, lunar_ice: 4 }, seconds: 400,
       unlocks: [electrolyser, oxygen_canister, lunar_rover] }
+  - { id: accelerators, name: "Accelerators", era: moon, requires: [lunar_industry, fine_chips], samples: { performance_chip: 8, helium3: 4 }, seconds: 700,
+      unlocks: [accelerator_chip, server_cpu_4, server_gpu_4, heat_radiator] }
   - { id: fusion, name: "Fusion power", era: moon, requires: [lunar_industry], samples: { helium3: 8, reinforced_concrete: 8 }, seconds: 900,
       unlocks: [fusion_reactor, helium3_cell] }
 
@@ -142,6 +153,8 @@ nodes:
       unlocks: [sabatier_reactor, mars_rover] }
   - { id: mars_metals, name: "Martian metals", era: mars, requires: [mars_living], samples: { rare_metal: 8, hematite_ore: 16 }, seconds: 1200,
       unlocks: [solid_state_battery, mars_suit] }
+  - { id: quantum_computing, name: "Quantum computing", era: mars, requires: [mars_metals, accelerators], samples: { accelerator_chip: 4, rare_metal: 8 }, seconds: 1500,
+      unlocks: [quantum_chip, server_cpu_5, server_gpu_5] }
   # what the spirals in the rock teach about building a machine that lasts there
   - { id: mars_life, name: "Life on Mars", era: mars, requires: [mars_metals], samples: { mars_fossil: 2, rare_metal: 4 }, seconds: 1200,
       unlocks: [mars_robot] }

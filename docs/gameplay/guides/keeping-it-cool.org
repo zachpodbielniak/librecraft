@@ -1,0 +1,51 @@
+#+title: Keeping it cool
+#+description: Cooling a server room step by step: when you need it, a closed room, a room cooler, then a chiller with a tower for the big machines
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T15:00:00-0500
+#+updated: 2026-12-24T15:00:00-0500
+#+version: 0.83.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Keeping it cool
+
+* Do I need cooling?
+:PROPERTIES:
+:CUSTOM_ID: need
+:END:
+Open the rack and look at /Heat/ after ten minutes of work. Under 60 degrees: no. As a rule a full rack bears about 1.5 kW by itself in mild weather, an open frame nearly 3 kW.
+
+* A room cooler
+:PROPERTIES:
+:CUSTOM_ID: room
+:END:
+1. Build a room around your racks: walls, a roof, a door. Glass is fine. Not larger than 1500 blocks of air.
+2. Put a room cooler inside, within 10 blocks of the racks, and give it 240 V. At full work it draws 5 kW, more than half of what a cable carries: use a cable of its own, or industrial cable.
+3. Use it: it should say /a closed room/. If it says half its cold is lost, there is a hole.
+4. Fill the gaps in the racks with blank panels.
+
+One cooler is good for 20 kW of servers: eight performance GPU servers, or a hall of standard ones. Add more side by side.
+
+* The big ones: a chiller
+:PROPERTIES:
+:CUSTOM_ID: chiller
+:END:
+[[file:../../images/m76-cooling.png]]
+
+Level 4 and 5 servers go into liquid cooled racks, and those need a /chiller/ within 16 blocks and 480 V.
+
+1. Place the chiller near the racks and run industrial cable to it.
+2. Place a /cooling tower/ within 32 blocks, outdoors if you like the look, with electricity too.
+3. Pipe water to the tower: a water pump on a lake or a well. It drinks 100 mB a second at full work.
+4. Use the chiller. /Its heat has nowhere to go/ means the tower is too far, dry or dark.
+
+* When it went wrong
+:PROPERTIES:
+:CUSTOM_ID: wrong
+:END:
+The alarm sounded and the rack is dark: its emergency shutoff opened at 90 degrees. Find out why (cooler without power, hole in the wall, dry tower), wait until it is below 75 degrees, open the window and press /Reset/. Do not bridge the shutoff to get going again: at 120 degrees servers burn.
+
+* On the Moon and Mars
+:PROPERTIES:
+:CUSTOM_ID: space
+:END:
+There is no air to blow the heat into. Put /heat radiators/ outside, within 32 blocks of your coolers: one for every room cooler, five for a busy chiller. They work better at night.

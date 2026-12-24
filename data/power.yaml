@@ -162,6 +162,20 @@ devices:
   - { block: electric_stove, label: "Electric stove", kind: machine, current: ac, min: 200, max: 250, watts: 2000 }
   # 0.44: research and the endgame
   - { block: research_desk, label: "Research desk", kind: machine, current: ac, min: 100, max: 250, watts: 500 }
+  # racks and coolers (0.83): a rack asks for what its servers draw
+  - { block: rack_wall, label: "Wall cabinet", kind: machine, current: ac, min: 100, max: 520, watts: 2000 }
+  - { block: rack_half, label: "Half rack", kind: machine, current: ac, min: 100, max: 520, watts: 6000 }
+  - { block: rack_full, label: "Full rack", kind: machine, current: ac, min: 100, max: 520, watts: 12000 }
+  - { block: rack_tall, label: "Tall rack", kind: machine, current: ac, min: 100, max: 520, watts: 16000 }
+  - { block: rack_open, label: "Open frame", kind: machine, current: ac, min: 100, max: 520, watts: 10000 }
+  - { block: rack_liquid, label: "Liquid cooled rack", kind: machine, current: ac, min: 100, max: 520, watts: 30000 }
+  - { block: workstation, label: "Workstation", kind: machine, current: ac, min: 100, max: 250, watts: 1000 }
+  - { block: site_controller, label: "Site controller", kind: machine, current: ac, min: 100, max: 520, watts: 1000 }
+  - { block: room_cooler, label: "Room cooler", kind: machine, current: ac, min: 200, max: 520, watts: 5000 }
+  - { block: chiller, label: "Chiller", kind: machine, current: ac, min: 440, max: 520, watts: 40000 }
+  - { block: cooling_tower, label: "Cooling tower", kind: machine, current: ac, min: 200, max: 520, watts: 2000 }
+  - { block: heat_radiator, label: "Heat radiator", kind: machine, current: ac, min: 100, max: 520, watts: 200 }
+  - { block: chip_etcher, label: "Chip etcher", kind: machine, current: ac, min: 440, max: 520, watts: 30000 }
   - { block: air_separator, label: "Air separation unit", kind: machine, current: ac, min: 440, max: 520, watts: 20000 }
   - { block: launch_pad, label: "Launch pad", kind: machine, current: ac, min: 200, max: 250, watts: 2000 }
   # 0.47: a smoke scrubber takes most of the pollution out of what burns beside it (data/pollution.yaml)

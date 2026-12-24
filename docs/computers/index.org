@@ -6,6 +6,8 @@
 #+updated: 2026-12-21T18:30:00-0500
 #+version: 0.39.0
 
+Since 0.83 computers grow into [[file:racks.org][racks of servers]], with [[file:cooling.org][cooling]] and [[file:datacenters.org][datacenters]] that work on projects.
+
 Since 0.40 a computer can be a robot: see [[file:robots.org][robots]] (programs, modes, docks, radio commands).
 
 Since 0.39 computers have peripherals of their own: disk drives and floppies, monitor walls, speakers, radios with antenna masts and gps, cable networks and pocket computers; see [[file:peripherals.org][peripherals]].

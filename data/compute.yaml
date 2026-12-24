@@ -1,0 +1,80 @@
+# Racks, servers and cooling (0.83; docs/computers/racks.org, cooling.org).
+#
+# Compute is counted in TF (teraflops of the game's making), storage in GB,
+# electricity and heat in watts: every watt a server draws becomes heat.
+#
+# racks: a rack is a block one builds, empty.
+#   block      its lowest cell; NAME_mid and NAME_top make it taller
+#   units      height units (U) for gear, at most 64
+#   max-watts  what it may draw by itself; each power strip adds its watts
+#   passive    watts it gives off for every degree above the air
+#   mass       joules that warm it by a degree (small: it heats fast)
+#   liquid     cooled by a chiller through pipes instead of by the air, and
+#              the only kind that takes liquid gear
+#   open       a frame without doors
+#   base       blocks from its bottom to its lowest unit (0.08)
+#   front      blocks its front is set back (0)
+#   cpu, gpu, watts   a machine built in (a workstation has no units)
+racks:
+  - { block: rack_wall, label: "Wall cabinet", units: 12, base: 0.2375, front: 0.375, max-watts: 2000, passive: 14, mass: 6000 }
+  - { block: rack_half, label: "Half rack", units: 21, max-watts: 6000, passive: 22, mass: 14000 }
+  - { block: rack_full, label: "Full rack", units: 42, max-watts: 12000, passive: 34, mass: 26000 }
+  - { block: rack_tall, label: "Tall rack", units: 64, max-watts: 16000, passive: 44, mass: 36000 }
+  - { block: rack_open, label: "Open frame", units: 42, max-watts: 10000, passive: 60, mass: 20000, open: true }
+  # a machine built into a desk: the way in
+  - { block: workstation, label: "Workstation", units: 0, max-watts: 1000, passive: 60, mass: 20000, cpu: 4, gpu: 10, watts: 1000 }
+  - { block: rack_liquid, label: "Liquid cooled rack", units: 42, max-watts: 30000, passive: 34, mass: 60000, liquid: true }
+
+# gear: what slots into racks.  The order is that of the pictures in
+# data/textures/racks.png (tools/craft-rack-textures.py): append only.
+#   item     data/items.yaml, stack: 1
+#   kind     cpu, gpu, storage (servers), power (a strip: watts it lets the
+#            rack draw more), battery (watts it can give, Wh it holds), blank
+#   level    1 salvaged, 2 standard, 3 performance, 4 accelerator, 5 quantum
+#   units    its height
+#   cpu, gpu, storage, watts   at full load
+#   liquid   it needs a liquid cooled rack
+gear:
+  - { item: server_cpu_1, label: "Salvaged server", kind: cpu, level: 1, units: 2, cpu: 4, storage: 0.5, watts: 250 }
+  - { item: server_cpu_2, label: "Standard server", kind: cpu, level: 2, units: 1, cpu: 16, storage: 1, watts: 350 }
+  - { item: server_cpu_3, label: "Performance server", kind: cpu, level: 3, units: 1, cpu: 80, storage: 2, watts: 700 }
+  - { item: server_cpu_4, label: "Accelerated server", kind: cpu, level: 4, units: 2, cpu: 500, storage: 8, watts: 2000, liquid: true }
+  - { item: server_cpu_5, label: "Quantum server", kind: cpu, level: 5, units: 2, cpu: 3000, storage: 32, watts: 4000, liquid: true }
+  - { item: server_gpu_1, label: "Salvaged GPU server", kind: gpu, level: 1, units: 4, cpu: 1, gpu: 5, watts: 400 }
+  - { item: server_gpu_2, label: "Standard GPU server", kind: gpu, level: 2, units: 4, cpu: 4, gpu: 40, watts: 800 }
+  - { item: server_gpu_3, label: "Performance GPU server", kind: gpu, level: 3, units: 4, cpu: 16, gpu: 250, watts: 2000 }
+  - { item: server_gpu_4, label: "Accelerator", kind: gpu, level: 4, units: 8, cpu: 60, gpu: 1500, watts: 6000, liquid: true }
+  - { item: server_gpu_5, label: "Quantum accelerator", kind: gpu, level: 5, units: 8, cpu: 300, gpu: 10000, watts: 15000, liquid: true }
+  - { item: server_storage_1, label: "Salvaged disk shelf", kind: storage, level: 1, units: 2, storage: 20, watts: 150 }
+  - { item: server_storage_2, label: "Disk shelf", kind: storage, level: 2, units: 2, storage: 200, watts: 250 }
+  - { item: server_storage_4, label: "Flash array", kind: storage, level: 4, units: 4, storage: 4000, watts: 600 }
+  - { item: rack_power_strip, label: "Power strip", kind: power, units: 1, watts: 30000 }
+  - { item: rack_battery, label: "Rack battery", kind: battery, units: 3, watts: 20000, battery: 1000 }
+  - { item: rack_blank, label: "Blank panel", kind: blank, units: 1 }
+
+# coolers: machines that move heat.
+#   watts    heat it takes away at full work (rejects: heat it lets out)
+#   draws    electricity for that
+#   water    mB of water a second for that, from pipes
+#   reach    blocks to the racks (rejects: to the coolers) it serves
+#   chills   it serves liquid cooled racks, not the air of a room
+#   rejects  it lets out the heat of chillers and, where there is no air to
+#            carry it off, of room coolers
+#   airless  it works without an atmosphere
+coolers:
+  - { block: room_cooler, label: "Room cooler", watts: 20000, draws: 5000, reach: 10, airless: true }
+  - { block: chiller, label: "Chiller", watts: 200000, draws: 40000, reach: 16, chills: true, airless: true }
+  - { block: cooling_tower, label: "Cooling tower", watts: 250000, draws: 2000, water: 100, reach: 32, rejects: true }
+  - { block: heat_radiator, label: "Heat radiator", watts: 40000, draws: 200, reach: 32, rejects: true, airless: true }
+
+# projects: things to compute that leave something behind for good, with AI
+# or without.  Done with spare compute; each can be done five times, every
+# time at four times the cost (TF-hours).
+#   gpu     it needs GPU compute, else CPU
+#   bonus   what each level adds
+projects:
+  - { id: research, label: "Research models", what: "research desks work faster", gpu: true, cost: 20, bonus: 0.2 }
+  - { id: materials, label: "Materials simulation", what: "workshop machines work faster", gpu: false, cost: 10, bonus: 0.08 }
+  - { id: geology, label: "Geology survey", what: "prospectors see further", gpu: false, cost: 8, bonus: 0.25 }
+  - { id: airflow, label: "Airflow model", what: "racks draw less electricity", gpu: true, cost: 40, bonus: 0.04 }
+  - { id: weather, label: "Weather model", what: "/forecast looks further ahead", gpu: true, cost: 15, bonus: 1 }

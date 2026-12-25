@@ -1267,18 +1267,21 @@ static gboolean
 crew_waits(
 	CraftAi           *ai,
 	const gchar       *player,
-	const CraftAiTool *tool
+	const CraftAiTool *tool,
+	const gchar       *robot
 ){
 	GList *l;
 	guint stops = 0;
+	gboolean stop = g_strcmp0(tool->name, "stop_robot") == 0;
 
 	for (l = ai->crew.head; l != NULL; l = l->next)
 	{
 		const CrewCall *c = l->data;
 
-		if (g_strcmp0(c->player, player) != 0)
+		if (g_strcmp0(c->player, player) != 0 || (g_strcmp0(c->tool->name, "stop_robot") == 0) != stop)
 			continue;
-		if (g_strcmp0(tool->name, "stop_robot") != 0 || ++stops >= 8)
+		/* a stop for each of eight robots, else one */
+		if (!stop || g_strcmp0(c->robot, robot) == 0 || ++stops >= 8)
 			return TRUE;
 	}
 	return FALSE;
@@ -1362,7 +1365,7 @@ craft_ai_call(
 		if (tool == NULL)
 			why = g_strdup("robots: list, screen, start or stop");
 		/* Fix: CWE-770 - a list walks every region: so many wait at most */
-		else if (ai->crew.length >= CREW_WAITING || crew_waits(ai, owner, tool))
+		else if (ai->crew.length >= CREW_WAITING || crew_waits(ai, owner, tool, robot))
 			why = g_strdup("busy: try again");
 		else
 		{
@@ -1374,11 +1377,7 @@ craft_ai_call(
 			c->tool = tool;
 			c->robot = g_steal_pointer(&robot);
 			c->mode = (mode != NULL) ? (gint)CLAMP(g_ascii_strtoll(mode, NULL, 10), 0, 99) : 0;
-			/* (to stop one does not wait behind lists) */
-			if (g_strcmp0(text, "stop") == 0)
-				g_queue_push_head(&ai->crew, c);
-			else
-				g_queue_push_tail(&ai->crew, c);
+			g_queue_push_tail(&ai->crew, c);
 			out = g_variant_new_double(c->id);
 		}
 		g_mutex_unlock(&ai->lock);
@@ -1833,10 +1832,12 @@ still_theirs(
 }
 #endif
 
-/* what programs asked about their owner's robots: one a tick */
+/* what programs asked about their owner's robots: the oldest stop and the
+ * oldest of the rest each tick, so that neither waits for the other */
 static void
 do_crew(
-	CraftServer *self
+	CraftServer *self,
+	gboolean     stops
 ){
 #ifdef CRAFT_HAVE_AI
 	CraftAi *ai = self->ai;
@@ -1844,13 +1845,18 @@ do_crew(
 	g_autoptr(JsonObject) args = NULL;
 	GVariantBuilder b;
 	CraftAiAsker who;
-	CrewCall *c;
+	CrewCall *c = NULL;
 	Find f;
 	Job as;
+	GList *l;
 	gboolean ok;
 
 	g_mutex_lock(&ai->lock);
-	c = g_queue_pop_head(&ai->crew);
+	for (l = ai->crew.head; l != NULL && c == NULL; l = l->next)
+		if ((g_strcmp0(((CrewCall *)l->data)->tool->name, "stop_robot") == 0) == stops)
+			c = l->data;
+	if (c != NULL)
+		g_queue_remove(&ai->crew, c);
 	g_mutex_unlock(&ai->lock);
 	if (c == NULL)
 		return;
@@ -1887,6 +1893,7 @@ do_crew(
 	crew_call_free(c);
 #else
 	(void)self;
+	(void)stops;
 #endif
 }
 
@@ -1963,7 +1970,8 @@ craft_ai_global_tick(
 	if (ai == NULL)
 		return;
 	do_tools(self);
-	do_crew(self);
+	do_crew(self, TRUE);
+	do_crew(self, FALSE);
 	craft_ai_build_tick(self);
 	if (self->ticks % 5 != 0)
 		return;

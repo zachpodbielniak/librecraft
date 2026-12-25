@@ -1098,4 +1098,14 @@ craft_ai_chests(
 ){
 	return chests_of(self, player, in);
 }
+#else
+
+/* (built without AI: there are none) */
+const CraftAiTool *
+craft_ai_tools(
+	guint *n
+){
+	*n = 0;
+	return NULL;
+}
 #endif /* CRAFT_HAVE_AI */

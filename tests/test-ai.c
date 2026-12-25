@@ -981,6 +981,8 @@ test_talk(
 	command(w, "/talk SAY good day");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "The trader: [good day Answer as yourself.]"));
 	/* the second time it is told what was said the first */
+	/* (a line a second is taken) */
+	bot_pump(w->bot, 1200);
 	command(w, "/talk and how are you");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Now the player says: and how are you Answer as yourself.]"));
 	g_assert_false(bot_chat_contains(w->bot, "0 chests"));

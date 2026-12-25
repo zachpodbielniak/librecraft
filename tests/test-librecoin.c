@@ -673,6 +673,13 @@ test_level(
 	/* it went off the edge, but by far not the hundred blocks it was told */
 	g_assert_cmpfloat(at[2], <, w->z - 4.0);
 	g_assert_cmpfloat(at[2], >, w->z - 60.0);
+	/* and it was put down on the ground, not a little lower in the air */
+	for (i = 0; i < 40 && craft_server_find_session(w->server, "Hero")->pos[1] > 67.0; i++)
+	{
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", w->bot->mount_id, at[0], at[1], at[2], 0.0, 0.0));
+		bot_pump(w->bot, 100);
+	}
+	g_assert_cmpfloat(craft_server_find_session(w->server, "Hero")->pos[1], <, 67.0);
 }
 
 /* a portable reactor burns uranium and nothing else */

@@ -381,6 +381,31 @@ over_water(
 	return FALSE;
 }
 
+/* standing_level: how far down a vehicle at @from comes to stand on something
+ * with its own box; @otherwise when that is nowhere in the world that is loaded */
+static gdouble
+standing_level(
+	CraftServer            *self,
+	CraftTickRegion        *region,
+	const CraftVehicleSpec *spec,
+	const gdouble          *from,
+	gdouble                 otherwise
+){
+	gdouble p[3] = { from[0], floor(from[1]), from[2] };
+
+	for (; p[1] > self->level->min_y; p[1] -= 1.0)
+	{
+		gdouble below[3] = { p[0], p[1] - 0.15, p[2] };
+
+		if (!lrg_voxel_world_has_chunk(region->world, (gint)floor(p[0]) >> CRAFT_CHUNK_SHIFT, (gint)floor(below[1]) >> CRAFT_CHUNK_SHIFT,
+		                               (gint)floor(p[2]) >> CRAFT_CHUNK_SHIFT))
+			break;
+		if (!box_clear(self, region, spec, below, 0.05, 0.05) || over_water(self, region, spec, p))
+			return p[1];
+	}
+	return otherwise;
+}
+
 /* leg_clear: the boxes along the straight line @a to @b are free */
 static gboolean
 leg_clear(
@@ -1821,10 +1846,10 @@ craft_vehicles_move(
 			{
 				p[0] = st.pos[0];
 				p[2] = st.pos[2];
-				p[1] = MIN(landing_level(self, region, p), st.pos[1]);
+				p[1] = MIN(st.pos[1], standing_level(self, region, spec, st.pos, s->vehicle_air_from - due));
 				h = 0.0;
 				dy = p[1] - st.pos[1];
-				s->vehicle_air = 0.0;
+				/* (its time in the air ends when it stands: the next move finds that) */
 				s->vehicle_credit[2] = MAX(s->vehicle_credit[2], -dy);
 				fell = TRUE;
 			}

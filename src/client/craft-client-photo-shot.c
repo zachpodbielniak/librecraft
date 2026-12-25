@@ -272,7 +272,10 @@ craft_client_photo_files_poll(
 			continue;
 		}
 		if (f->error != NULL)
+		{
 			text = g_strdup_printf("No picture: %s", f->error->message);
+			g_message("photo: %s", f->error->message);
+		}
 		else
 		{
 			name = g_path_get_basename(f->path);
@@ -294,6 +297,17 @@ void
 craft_client_photo_files_wait(
 	CraftClient *self
 ){
+	guint i;
+
+	for (i = 0; self->photo_files != NULL && i < self->photo_files->len; i++)
+	{
+		File *f = g_ptr_array_index(self->photo_files, i);
+
+		if (f->thread != NULL)
+			g_thread_join(g_steal_pointer(&f->thread));
+	}
+	/* the log still says which there are, and which not */
+	craft_client_photo_files_poll(self);
 	g_clear_pointer(&self->photo_files, g_ptr_array_unref);
 }
 

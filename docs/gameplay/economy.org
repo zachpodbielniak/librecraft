@@ -42,6 +42,8 @@ Anyone using it sees what it sells, how many and the price, with *Buy one* and *
 :END:
 Every deposit, withdrawal, payment, sale and grant is a line in =economy.yaml=: when, from whom, to whom, how much and why (=@bank= is where deposited coins come from and withdrawn ones go; =@held= holds job rewards and deposits, 0.78).  On loading, the ledger is replayed: balances are what it adds up to, whatever the file's balances say (a difference is logged), and a line spending coins that were never there is dropped.  The most recent 200 000 lines are kept; what older lines did is kept as each account's opening balance (=opening:=), from which the replay starts.
 
+From 0.91 the ledger has a second currency, [[file:librecoin.org][librecoin]], by the same rules.
+
 Operators: =/economy freeze NAME= stops an account paying or being paid (=thaw= undoes it); =/economy grant NAME COINS= creates coins (a ledger line "granted").
 
 * The portal

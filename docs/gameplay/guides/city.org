@@ -77,7 +77,7 @@ Highways join towns to the villages and crossroads around them, smooth enough to
 
 [[file:../../images/m49-farm.png]]
 
-*Railways* cross the country east-west, tunnelling through hills and running on trestles over valleys. The track is laid as you come near (=/track info= counts it). Trains run on it like any other line ([[file:../railways.org][Railways]]).
+*Railways* cross the country east-west, tunnelling through hills and running on trestles over valleys. The track is laid as you come near (=/track info= counts it). Trains run on it like any other line ([[file:../trains.org][Railways]]).
 
 [[file:../../images/m49-rail.png]]
 

@@ -82,7 +82,7 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =towns= | =classes=, =resident=, =guard=, =active= | who lives in the settlements: [[file:towns.org::#settings][Living towns]] (0.77) |
 | =territory= | =classes=, =home=, =holders=, =days=, =share=, =squad= | who holds the districts and how often they are fought over (0.77) |
 | =bases= | =none=, =claims=, =hideout=, =train= | how ground is held: no claims, [[file:claims.org][land claims]], a hideout (0.59), a [[file:zombie-train.org][train]] (0.76) |
-| =train= | =pursuit=, =craft_stock=, =hints=, =start=, =start_fuel= | with =bases: train=: [[file:zombie-train.org#file][what it starts with and what follows it]] (0.76) |
+| =train= | =pursuit=, =craft_stock=, =hints=, =start=, =start_fuel= | with =bases: train=: [[file:zombie-train.org::#file][what it starts with and what follows it]] (0.76) |
 | =loot= | =table: other_table= | loot tables swapped in this mode |
 | =custom= | anything | a mod's own keys, passed to its code untouched |
 

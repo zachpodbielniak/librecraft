@@ -20,6 +20,7 @@ A robot is a computer on treads. It runs the same programs as any computer (Lua 
 | robot chassis | steel around, rubber below |
 | worker robot | servo motors, a computer, battery cells, a robot chassis, a radio |
 | Mars robot (0.80) | a worker robot, servo motors, solar cells, rare metal, a [[file:../gameplay/mars.org][Martian]] fossil |
+| Cargo drone (0.91) | nobody makes it: [[file:../gameplay/librecoin.org::#goods][dealers]] have it. 27 slots, ten blocks a second, digs badly |
 | scanner module | glass, circuit boards, copper, iron |
 | weapon module | steel, a circuit board, a servo motor, gunpowder |
 | robot dock | gold, copper, a circuit board, iron |

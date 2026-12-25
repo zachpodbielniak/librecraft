@@ -17,6 +17,7 @@
 | Vehicle | Top speed (asphalt) | Fuel | Tank | Burns | Seats | Cargo | Health | Climbs |
 |-+-+-+-+-+-+-+-+-|
 | Off-road motorcycle | 22 b/s, 79 km/h (99) | gasoline | 6000 mB | 3 mB a block | 1 | — | 30 | one-block steps |
+| Hover bike (0.91, from [[file:librecoin.org::#goods][dealers]]) | 34 b/s, 122 km/h, on water too | kerosene | 10000 mB | 2.5 mB a block | 2 | 9 | 70 | one-block steps |
 | ATV | 16 b/s, 58 km/h (72) | gasoline | 12000 mB | 4 mB a block | 1 | 9 slots | 50 | one-block steps |
 | Pickup truck | 20 b/s, 72 km/h (90) | diesel | 40000 mB | 6 mB a block | 2 | 27 slots | 120 | one-block steps |
 | Rowing boat | 6 b/s on water (1 on land) | rowed | — | — | 2 | — | 20 | — |

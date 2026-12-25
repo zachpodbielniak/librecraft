@@ -62,7 +62,7 @@ static const struct
 	/* the lander (0.79) */
 	{ "mars_lander",     "mars_lander.glb",     5.0f, 180.0f, "lander_loop" },
 	/* (0.91) hovers: a turbine's whine */
-	{ "hover_bike",      "hover_bike.glb",      2.4f, 180.0f, "airship_loop" },
+	{ "hover_bike",      "hover_bike.glb",      2.4f, 0.0f, "airship_loop" },
 };
 
 /* engines of the vehicles drawn only as grids (0.66): no model, a sound */

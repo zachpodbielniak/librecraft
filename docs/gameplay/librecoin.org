@@ -1,0 +1,116 @@
+#+title: Librecoin
+#+description: Mining with spare compute, the pool and its halving, the exchange and its prices, dealers who take nothing else, drops, and what only they sell
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay economy compute
+#+created: 2026-12-24T23:10:00-0500
+#+updated: 2026-12-24T23:10:00-0500
+#+version: 0.91.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Librecoin
+
+What your racks have left over can mine librecoin. An exchange swaps it for coins, and a few people sell the rarest things in the world for nothing else. *Nothing is really mined*: it is arithmetic once a second and costs your computer nothing.
+
+[[file:../images/m84-exchange.png]]
+
+/An exchange terminal between a bank terminal and a vending machine./
+
+* Mining
+:PROPERTIES:
+:CUSTOM_ID: mining
+:END:
+- Only /graphics/ compute mines. In a rack's window, give servers the [[file:../computers/racks.org::#filling][job]] /mining/: they do nothing else.
+- =/librecoin mine on= also lets servers for /anything/ mine while nobody needs them. AI, tenants and compute projects always come first. It is off at first, because servers that mine run at full power and heat.
+- The world pays 480 librecoin a game day, a part of it every hour, shared by who mined how much. Everybody else in the world mines too: 2 000 TF on the first day, two in a hundred more every day.
+- Your part goes into the pool, and at the end of each day whole librecoin go to your account.
+- The reward halves every 60 days that were paid out, down to 48. Sleeping and =/time= do not hurry it.
+- Racks have to be loaded: a [[file:../computers/datacenters.org::#controller][site controller]] keeps them so while you are away.
+
+| Your graphics compute | On the first day, about |
+|-----------------------+-------------------------|
+| 10 TF, a workstation | 2 librecoin a day |
+| 400 TF, a rack of level 2 | 80 |
+| 2 000 TF | 240 |
+| 20 000 TF | 436 |
+
+* The exchange
+:PROPERTIES:
+:CUSTOM_ID: exchange
+:END:
+Use an exchange terminal (steel, glass, two microchips, a computer and a network cable). It works with your *account*, so bring coins to a [[file:economy.org::#accounts][bank]] first.
+
+- One librecoin is 5 coins at first. Every one bought makes the next dearer, every one sold cheaper: 2 000 of them move the price 2.7 times. A quarter of that is forgotten each day.
+- One large trade costs what many small ones do. The exchange keeps 3 % each way, so buying and selling back never pays.
+- The price stays between 1 and 500. Past that it neither buys nor sells.
+
+* Dealers
+:PROPERTIES:
+:CUSTOM_ID: dealers
+:END:
+=/librecoin dealers= says who is where, and for how long:
+
+| Who | Where | Stays |
+|-----+-------+-------|
+| The broker | in the settlement nearest the spawn, if there is one | 5 days |
+| Somebody in a long coat | somewhere wild, 400 to 1 400 blocks out; you are told only roughly | 3 days |
+| The orbital trader | on the Moon | 8 days |
+
+[[file:../images/m84-dealer.png]]
+
+- They have a few of their goods each time, and all players share what there is.
+- *You pay at once, and it waits at a drop*, 60 to 160 blocks away. The place is in your list of contracts. Walk there: nobody else can take it, and it waits for ever. 32 things can wait for one player.
+- They cannot be hurt.
+
+* What only they have
+:PROPERTIES:
+:CUSTOM_ID: goods
+:END:
+| Thing | What it does |
+|-------+--------------|
+| Coil rifle | quiet (heard 20 blocks away, not 100), flat, through almost any armour. Its slugs come from the reloading press |
+| Powered armour | better than any plate; its legs take twenty blocks of a fall; lets a quarter of radiation through |
+| Stealth suit | whoever hunts by sight sees you at half the distance. They still hear shots |
+| Hover bike | 34 blocks a second, and water is as good as ground. Kerosene |
+| Cargo drone | a [[file:../computers/robots.org][robot]] with 27 slots that moves ten blocks a second and digs badly |
+| Overclock module | a robot's upgrade: twice as quick, and half as much battery again |
+| Portable reactor | 40 kW anywhere, without water or shielding. One enriched uranium lasts 25 minutes at full load |
+
+They also have relay satellites, the best chips and servers, a fusion drive, vehicles and secure containers.
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Who | Does |
+|---------+-----+------|
+| =/librecoin= | everyone | your balance, the pool, your share, the price |
+| =/librecoin mine on= or =off= | everyone | servers for anything mine when idle |
+| =/librecoin dealers= | everyone | where they are |
+| =/librecoin send PLAYER N= | everyone | pays somebody |
+| =/librecoin buy N=, =sell N= | near a terminal | trades |
+| =/librecoin grant PLAYER N= | operators | makes some |
+
+[[file:compute-rent.org][Compute]] can be let for librecoin: =/compute let 60 5lc=.
+
+* Settings and data
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+- =server.librecoin.enabled= (true), =server.librecoin.hour_seconds= (50).
+- =data/librecoin.yaml=: the reward, the halving, the others' compute, the exchange's prices.
+- =data/dealers.yaml=: who there is, where, what they sell and for how much. Mods may bring their own copy.
+
+* How it works inside
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- The [[file:economy.org::#ledger][ledger]] has a second currency: a line ends in =lc=, an account's key in =#lc=. Replay, freezing and history are the same. A price is paid, and what is for it recorded, under one lock and saved in one write of =economy.yaml=.
+- =craft-librecoin-rules.c= is the arithmetic, pure and tested alone. =craft-librecoin.c= has the pool and the exchange. Racks tell it once a second what they had left (=craft_compute_report()=).
+- =craft-dealers.c= works out places and goods from the world's seed and the day, so only what was sold and what waits is saved.
+
+* Not done yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Dealers buy nothing.
+- The exchange's history is not drawn anywhere.
+- Computers cannot trade.

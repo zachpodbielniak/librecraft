@@ -10,7 +10,7 @@
 
 [[file:../../images/m69-door-shut.png]]
 
-This page gives no solutions away.  They are in [[file:../train-sites.org#spoilers][Hidden cars and engines]].
+This page gives no solutions away.  They are in [[file:../train-sites.org::#spoilers][Hidden cars and engines]].
 
 * What to bring
 - a pickaxe, an axe and a shovel

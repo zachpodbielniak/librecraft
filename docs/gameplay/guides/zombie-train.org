@@ -47,4 +47,4 @@ If it is a *workshop car*, you can start fitting parts.  More on this in [[file:
 - Afterwards mend it with a wrench and steel.
 
 * When the tank is dry
-Build a [[file:../zombie-train.org#trolley][hand trolley]], set it on the track ahead and pump to the next stop for a canister.  Lock the train behind you.
+Build a [[file:../zombie-train.org::#trolley][hand trolley]], set it on the track ahead and pump to the next stop for a canister.  Lock the train behind you.

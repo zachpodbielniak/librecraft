@@ -231,6 +231,7 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/put X Y Z ITEM [COUNT] [SLOT]= | operators | puts items into a container (into SLOT, replacing it, or wherever they fit) |
 | =/own X Y Z [PLAYER]= | operators | gives a machine or chest to a player (what =/fill= places belongs to nobody; 0.87) |
 | =/compute= | everyone | your racks; =let=, =share=, =unlet=, =offers=, =lease=, =leases= and =end= for [[file:compute-rent.org][compute of others]] (0.90) |
+| =/librecoin= | everyone | [[file:librecoin.org][librecoin]] (0.91): balance; =mine on/off=, =dealers=, =send PLAYER N=, =buy N=, =sell N=; =grant= for operators |
 | =/ai= | everyone | what you asked the [[file:../computers/ai.org][AI]] today; =accept=, =reject= and =undo= for what it wants to build; for operators =usage=, =on= and =off= (0.87) |
 | =/kill= | operators | kills the sender |
 | =/kick PLAYER [REASON]= | operators | disconnects a player with the reason |

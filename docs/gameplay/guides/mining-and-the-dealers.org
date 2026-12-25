@@ -1,0 +1,48 @@
+#+title: Mining and the dealers
+#+description: From an idle rack to a coil rifle: mining, the pool, the exchange, finding a dealer and fetching the drop
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T23:10:00-0500
+#+updated: 2026-12-24T23:10:00-0500
+#+version: 0.91.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Mining and the dealers
+
+* 1. Let the rack mine
+:PROPERTIES:
+:CUSTOM_ID: mine
+:END:
+You need a rack with a GPU server that runs: [[file:first-rack.org][Your first rack]]. Then:
+
+#+begin_example
+/librecoin mine on
+Servers for anything mine when nothing else needs them. They run at full power then.
+#+end_example
+
+Watch the rack's temperature for a few minutes. Mining is full load, all day: [[file:keeping-it-cool.org][Keeping it cool]].
+
+* 2. See what it brings
+:PROPERTIES:
+:CUSTOM_ID: see
+:END:
+#+begin_example
+/librecoin
+You have 0 librecoin, and 1.63 in the pool until the day's end.
+Mining: 400 TF of yours, 2400 TF in all: 80.0 of the 480 a day. The reward halves in 60 days.
+One is 5.00 coins now. Servers for anything mine when nothing needs them (/librecoin mine on or off).
+#+end_example
+
+If the power costs you more than that brings, sell compute instead: [[file:rent-out-your-racks.org][Rent out your racks]].
+
+* 3. Find a dealer
+:PROPERTIES:
+:CUSTOM_ID: find
+:END:
+=/librecoin dealers= says where. The broker is easy to find. For the one in the long coat go to the place you are told and look around: they are within 100 blocks or so of it. They will be gone in three days.
+
+* 4. Buy, and fetch it
+:PROPERTIES:
+:CUSTOM_ID: buy
+:END:
+Use them, and click what you want. The price is in librecoin, from your account. Then look at your contracts: the drop is there, with the way to it. Bring space in your pack.
+

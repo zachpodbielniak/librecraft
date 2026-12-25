@@ -70,9 +70,9 @@ Laying a second piece from a track end that already has one going the same way m
 
 A locomotive pulls with its throttle's share of the lesser of its tractive effort and its power over the speed: strongly at a standstill, less as it goes faster.  What it pulls with burns its fuel (in proportion to the power used, plus a little while the engine is worked) and dirties the air ([[file:pollution.org][pollution]]).  A parked train is shut down and burns nothing.
 
-- *Hand trolley* (0.76): pumped by whoever stands on it; no fuel, no cargo. See [[file:zombie-train.org#trolley][Zombie train]].
+- *Hand trolley* (0.76): pumped by whoever stands on it; no fuel, no cargo. See [[file:zombie-train.org::#trolley][Zombie train]].
 - *Armoured locomotive* (0.76): 2600 kW, 400 kN, any liquid fuel, plated.
-- *Parts* (0.76): any engine can be [[file:zombie-train.org#parts][fitted]] for power, pull, speed, economy, range and quiet, with a workshop car in the train.
+- *Parts* (0.76): any engine can be [[file:zombie-train.org::#parts][fitted]] for power, pull, speed, economy, range and quiet, with a workshop car in the train.
 
 ** Fuel, fire and water
 :PROPERTIES:

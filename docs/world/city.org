@@ -211,7 +211,7 @@ On some rows of cells (=railways.chance=, half), a railway runs east-west halfwa
 - through hills a *tunnel*: stone brick walls and roof wherever the ground is higher;
 - over valleys a *trestle*: a deck under the bed, legs down to the ground every eight blocks.
 
-The generator only draws the bed. The server lays the *track*: every two seconds, wherever a player is within 128 blocks of a line, it lays the 64-block pieces around them whose ends have no track yet (as =/track lay= would, free), so the line is real track (trains, signals, stations; [[file:../gameplay/railways.org][Railways]]) as far as anyone has been. A piece that cannot be laid (something built in the way) is not tried again until the server restarts; one in ground not loaded yet is tried later. Where a highway crosses a railway the railway's way is cleared through it: a level crossing when their heights are close, a cutting or a bridge-like gap otherwise (proper bridges are for a later release).
+The generator only draws the bed. The server lays the *track*: every two seconds, wherever a player is within 128 blocks of a line, it lays the 64-block pieces around them whose ends have no track yet (as =/track lay= would, free), so the line is real track (trains, signals, stations; [[file:../gameplay/trains.org][Railways]]) as far as anyone has been. A piece that cannot be laid (something built in the way) is not tried again until the server restarts; one in ground not loaded yet is tried later. Where a highway crosses a railway the railway's way is cleared through it: a level crossing when their heights are close, a cutting or a bridge-like gap otherwise (proper bridges are for a later release).
 
 * The recipe
 :PROPERTIES:

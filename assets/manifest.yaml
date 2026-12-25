@@ -1361,8 +1361,21 @@ derived:
     cost: none
     shipped: data/models/{satellite_uplink,deep_space_dish}.glb, .far.glb and icons, assets/src/items/frame_454.png, packed into data/textures/items.png
 
+  - name: librecoin-goods-icons-0.91
+    tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack, per-item descriptions)
+    id: c48b497c-6d3f-41f3-b1d8-aff0dde64920
+    date: 2026-12-24
+    cost: 10 generations
+    shipped: assets/src/items/frame_456.png to frame_462.png (coil rifle, coil slugs, powered armour, stealth suit, overclock module, cargo drone, hover bike; candidates 1, 2, 4, 6, 8, 10 and 13, stray lettering removed), packed into data/textures/items.png
+
+  - name: librecoin-models-0.91
+    tool: tools/craft-bake-models.c, and Pillow for one icon
+    date: 2026-12-24
+    cost: none
+    shipped: data/models/{exchange_terminal,portable_reactor,hover_bike,cargo_drone}.glb and what goes with them, assets/src/items/frame_455.png (librecoin)
+
 totals:
-  pixellab: 665 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects; 0.80: 10 for the tiles of the lost base)
+  pixellab: 675 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects; 0.80: 10 for the tiles of the lost base; 0.91: 10 for the icons of what dealers sell)
   meshy: 550 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley, 15 the Mars lander, 30 the sentinel)
   derived: 0 (124 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

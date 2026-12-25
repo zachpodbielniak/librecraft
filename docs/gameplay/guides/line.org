@@ -16,7 +16,7 @@ Choose /The endless line/ as the world generator when you make a world.  You sta
 [[file:../../images/m68-viaduct.png]]
 
 1. Find the track: it runs east and west through the settlement nearest the start.
-2. Get a train on it.  In ordinary survival you [[file:../trains.org#recipes][build one]]; a [[file:train.org][living car]] behind it makes the best home for this world.
+2. Get a train on it.  In ordinary survival you [[file:../trains.org::#recipes][build one]]; a [[file:train.org][living car]] behind it makes the best home for this world.
 3. Pick a direction.  Both get richer, and more dangerous, the further you go.
 4. Slow down when buildings come into sight.  The line is level and straight for 256 blocks either side of every stop, so there is room to brake.
 

@@ -151,7 +151,7 @@ Places are written from the middle of the line in the cell: x runs east along th
 | =gap: [x0, x1]= | the line itself is blocked there |
 | =tracks= | =from=, =to= along the line, =at= blocks beside it, =join: both= (or =west=, =east=), =gap= |
 | =stock= | =x=, =at=: where rolling stock stands, =kinds=: which (0.76) |
-| =lock= | what keeps it in (0.76): see [[file:../gameplay/train-sites.org#inside][Hidden cars and engines]] |
+| =lock= | what keeps it in (0.76): see [[file:../gameplay/train-sites.org::#inside][Hidden cars and engines]] |
 | =board: [x, y, z]= | the station block |
 | =draw=, =after= | drawing steps, before and after the beds are made |
 

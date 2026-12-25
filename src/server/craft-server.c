@@ -1136,6 +1136,8 @@ open_world(
 		craft_rack_set_table(racks);
 		craft_compute_init(self);
 		craft_internet_init(self);
+		if (!craft_ai_init(self, error))
+			return FALSE;
 	}
 	self->processing = craft_processing_table_load(NULL, self->items, error);
 	if (self->processing == NULL)
@@ -1273,7 +1275,8 @@ open_world(
 		return FALSE;
 	/* (0.55) what is in containers not worn, and bodies */
 	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error) || !craft_party_load(self, error) ||
-	    !craft_compute_load(self, error) || !craft_internet_load(self, error))
+	    !craft_compute_load(self, error) || !craft_internet_load(self, error) ||
+	    !craft_ai_load(self, error))
 		return FALSE;
 	/* (0.57) compounds cleared, and when */
 	craft_people_load_settlements(self, self->world_dir);
@@ -1374,6 +1377,7 @@ save_world(
 	craft_party_save(self);
 	craft_compute_save(self);
 	craft_internet_save(self);
+	craft_ai_save(self);
 	if (self->world_dir != NULL)
 	{
 		craft_people_save(self, self->world_dir);
@@ -3109,6 +3113,8 @@ run_command(
 		craft_compute_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "net") == 0)
 		craft_internet_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "ai") == 0)
+		craft_ai_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "forecast") == 0 && from != NULL)
 		craft_weather_forecast(self, from);
 	else if (g_strcmp0(cmd, "rent") == 0)
@@ -3878,6 +3884,7 @@ run_command(
 				text++;
 			/* typed as a paste, then Enter, so it reaches read() whole */
 			craft_computer_turn_on(CRAFT_COMPUTER(be));
+			craft_internet_typed(self, CRAFT_NET_COMPUTER_ID(craft_computer_get_id(CRAFT_COMPUTER(be))), from->name);
 			craft_computer_input(CRAFT_COMPUTER(be), "paste", text);
 			craft_computer_input(CRAFT_COMPUTER(be), "key", "enter");
 		}
@@ -4393,6 +4400,7 @@ global_phase_begin(
 	craft_jobs_tick(self);
 	craft_compute_global_tick(self);
 	craft_internet_global_tick(self);
+	craft_ai_global_tick(self);
 	/* world modes (0.54): their signals, on this thread */
 	craft_server_mode_global_tick(self);
 	portal_tick(self);
@@ -5052,6 +5060,7 @@ craft_server_finalize(
 	g_clear_object(&self->gear);
 	craft_server_mode_free(self);
 	craft_rent_free(self);
+	craft_ai_free(self);
 	craft_compute_free(self);
 	craft_internet_free(self);
 	craft_rack_set_table(NULL);
@@ -5377,6 +5386,7 @@ craft_server_stop(
 		self->stop_reason = g_strdup(reason);
 	g_atomic_int_set(&self->running, 0);
 	g_thread_join(g_steal_pointer(&self->tick_thread));
+	craft_ai_stop(self);
 
 	if (self->service != NULL)
 	{

@@ -404,6 +404,7 @@ struct _CraftClient
 	gdouble                 feels;           /* what the air feels like, °C */
 	guint                   needs_flags;     /* 1 thirst, 2 warmth, 4 sick */
 	gdouble                 rad_click;       /* seconds to the next click */
+	GArray                 *plan;            /* (owned) (nullable) craft-client-plan.c (0.87) */
 	struct _CraftClientRacks *racks;         /* (owned) (nullable) craft-client-racks.c (0.83) */
 	CraftComputeTable      *compute_table;   /* (owned) (nullable) data/compute.yaml (0.83) */
 	GHashTable             *monitors;        /* (nullable) monitor walls by their corner (craft-client-monitors.c, 0.39) */
@@ -1107,6 +1108,9 @@ void     craft_client_claims_packet     (CraftClient *self,
                                          GVariant    *body);
 void     craft_client_claims_free       (CraftClient *self);
 void     craft_client_claims_draw       (CraftClient *self);
+void     craft_client_plan_packet       (CraftClient *self,
+                                         GVariant    *body);
+void     craft_client_plan_draw         (CraftClient *self);
 void     craft_client_claims_hud        (CraftClient *self,
                                          gint         scale);
 void     craft_client_combat_load       (CraftClient *self);

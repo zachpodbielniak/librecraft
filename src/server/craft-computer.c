@@ -2868,7 +2868,9 @@ craft_computer_net_call(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "not now");
 		return NULL;
 	}
-	out = craft_internet_call(self->ctx->server, CRAFT_NET_COMPUTER_ID(self->id), op, args, error);
+	/* (0.87) the ai table of every runtime comes this way too */
+	out = (g_strcmp0(op, "ai") == 0) ? craft_ai_call(self->ctx->server, self->id, args, error)
+	                                 : craft_internet_call(self->ctx->server, CRAFT_NET_COMPUTER_ID(self->id), op, args, error);
 	return (out != NULL) ? g_variant_ref_sink(out) : NULL;
 }
 

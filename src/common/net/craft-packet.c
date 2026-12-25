@@ -106,6 +106,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SHIP, "ship"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RACK, "rack"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_RACK_USE, "rack-use"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_BUILD_PLAN, "build-plan"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 /* The body signature of every packet type, indexed by type. */
@@ -197,7 +198,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(bxa(uyyssssx)a(ussssxuxxs)a(su))",  /* BOARD */
 	"(ddddddddu)",                        /* SHIP */
 	"(iiiya(yqy))",                      /* RACK */
-	"(iiiyb)"                            /* RACK_USE */
+	"(iiiyb)",                           /* RACK_USE */
+	"(a(iiiq))"                          /* BUILD_PLAN */
 };
 
 #define FLAG_ZLIB (1u << 0)

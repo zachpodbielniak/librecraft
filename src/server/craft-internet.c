@@ -136,6 +136,8 @@ typedef struct
 	Place             place;
 	gint64            heard;
 	guint64           day;        /* the game day it was last heard */
+	gboolean          visited;    /* (0.87) somebody else typed on it since its owner last trusted it */
+	gboolean          stranger;   /* ... and was the last who did */
 	gboolean          trusted;    /* its programs may act for its owner on others: not when it was somebody else's before */
 	gint64            second;     /* the second it sent in, and how often */
 	guint             sent;
@@ -1711,6 +1713,7 @@ craft_internet_host(
 		h->fixed = 0;
 		h->vlan = 0;
 		h->trusted = FALSE;
+		h->visited = h->stranger = FALSE;
 		g_ptr_array_set_size(h->shared, 0);
 		g_array_set_size(h->ports, 0);
 		n->moved = TRUE;
@@ -2731,6 +2734,158 @@ craft_internet_reaches(
 	return ok;
 }
 
+/**
+ * craft_internet_typed: (skip)
+ * @self: the server
+ * @id: a computer
+ * @who: who has just typed on it, there or over the net
+ *
+ * Fix: CWE-441 - what somebody else typed may have left a program behind:
+ * from then on the AI does no more for it than look after that computer,
+ * until its owner trusts it again (/net trust NAME).
+ */
+void
+craft_internet_typed(
+	CraftServer *self,
+	guint64      id,
+	const gchar *who
+){
+	CraftInternet *n = self->internet;
+	g_autofree gchar *name = g_utf8_strdown(who != NULL ? who : "", -1);
+	Host *h;
+
+	if (n == NULL)
+		return;
+	g_mutex_lock(&n->lock);
+	h = g_hash_table_lookup(n->hosts, &id);
+	if (h != NULL)
+	{
+		h->stranger = g_strcmp0(h->owner, name) != 0;
+		if (h->stranger && !h->visited)
+			n->changed = TRUE;
+		h->visited = h->visited || h->stranger;
+	}
+	g_mutex_unlock(&n->lock);
+}
+
+/**
+ * craft_internet_own_computer: (skip)
+ * @self: the server
+ * @from: a computer
+ * @name: the name of another one of the same owner's
+ * @why: (out) (transfer full): why not
+ *
+ * Returns: its id, when @from can reach it; 0 otherwise
+ */
+guint32
+craft_internet_own_computer(
+	CraftServer  *self,
+	guint64       from,
+	const gchar  *name,
+	gchar       **why
+){
+	CraftInternet *n = self->internet;
+	g_autofree gchar *low = g_utf8_strdown(name, -1);
+	GArray *way = NULL;
+	guint32 id = 0;
+	Host *a;
+	Host *b;
+
+	if (n == NULL)
+		return 0;
+	g_mutex_lock(&n->lock);
+	a = g_hash_table_lookup(n->hosts, &from);
+	b = (a != NULL && *a->owner != '\0') ? host_named(n, a->owner, low) : NULL;
+	if (b == NULL || b->computer == 0)
+		*why = g_strdup("the player has no computer of that name on the network");
+	else if (may_pass(self, n, a, b, NULL, 0, 0, 0, &way, why))
+		id = b->computer;
+	g_mutex_unlock(&n->lock);
+	return id;
+}
+
+/**
+ * craft_internet_list_computers: (skip)
+ * @self: the server
+ * @from: a computer
+ * @out: a line for every computer of the same owner's is added
+ */
+void
+craft_internet_list_computers(
+	CraftServer *self,
+	guint64      from,
+	GString     *out
+){
+	static const gchar *const kinds[] = { "computer", "pocket computer", "robot", "rack", "controller" };
+	CraftInternet *n = self->internet;
+	GHashTableIter iter;
+	const Host *a;
+	gpointer v;
+	guint count = 0;
+
+	if (n == NULL)
+		return;
+	g_mutex_lock(&n->lock);
+	a = g_hash_table_lookup(n->hosts, &from);
+	g_hash_table_iter_init(&iter, n->hosts);
+	while (a != NULL && *a->owner != '\0' && count < 60 && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const Host *h = v;
+
+		if (h->computer == 0 || g_strcmp0(h->owner, a->owner) != 0)
+			continue;
+		g_string_append_printf(out, "%s: %s at %d %d %d%s%s\n", h->name, kinds[MIN((guint)h->kind, 4u)], h->at[0], h->at[1], h->at[2],
+		                       h == a ? " (this one)" : "", h->place == PLACE_NONE ? ", not on a network" : "");
+		count++;
+	}
+	g_mutex_unlock(&n->lock);
+}
+
+/**
+ * craft_internet_asker: (skip)
+ * @self: the server
+ * @id: a computer
+ * @owner: (out) (transfer full): whom its programs ask for, lower case
+ * @local: (out): it may hold somebody else's programs
+ * @why: (out) (transfer full): why nobody is to be asked for
+ *
+ * Returns: whether its programs may ask the AI at all
+ */
+gboolean
+craft_internet_asker(
+	CraftServer  *self,
+	guint64       id,
+	gchar       **owner,
+	gboolean     *local,
+	gchar       **why
+){
+	CraftInternet *n = self->internet;
+	const Host *h;
+
+	*owner = NULL;
+	*local = TRUE;
+	if (n == NULL)
+	{
+		*why = g_strdup("there is no network");
+		return FALSE;
+	}
+	g_mutex_lock(&n->lock);
+	h = g_hash_table_lookup(n->hosts, &id);
+	if (h == NULL)
+		*why = g_strdup("it is just starting: try again in a second");
+	else if (*h->owner == '\0')
+		*why = g_strdup("this computer belongs to nobody");
+	else if (h->stranger)
+		*why = g_strdup_printf("only %s may ask the AI here", h->owner);
+	else
+	{
+		*owner = g_strdup(h->owner);
+		*local = !h->trusted || h->visited;
+	}
+	g_mutex_unlock(&n->lock);
+	return *owner != NULL;
+}
+
 /* ── the global tick ─────────────────────────────────────────────────── */
 
 static void
@@ -2780,6 +2935,7 @@ run_errand(
 		text = craft_computer_get_screen(c);
 	else if (g_strcmp0(e->what, "key") == 0 || g_strcmp0(e->what, "char") == 0 || g_strcmp0(e->what, "paste") == 0)
 	{
+		craft_internet_typed(self, e->to, craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(asker)));
 		craft_computer_input(c, e->what, e->a);
 		text = g_strdup("");
 	}
@@ -3575,6 +3731,8 @@ craft_internet_command(
 		else
 		{
 			h->trusted = *sub == 't';
+			if (h->trusted)
+				h->visited = FALSE;
 			n->changed = TRUE;
 			say(from, h->trusted ? "Programs on %s may use your other computers and change your routers." :
 			    "Programs on %s may no longer use your other computers or change your routers.", h->name);
@@ -4108,9 +4266,9 @@ craft_internet_save(
 		gchar a[CRAFT_IP_TEXT];
 		gchar f[CRAFT_IP_TEXT];
 
-		g_string_append_printf(out, "  - { id: \"%" G_GINT64_MODIFIER "x\", kind: %u, computer: %u, wireless: %s, at: [%d, %d, %d], owner: %s, name: %s, address: \"%s\", fixed: \"%s\", vlan: %u, trusted: %s, day: %" G_GUINT64_FORMAT ", shared: [",
+		g_string_append_printf(out, "  - { id: \"%" G_GINT64_MODIFIER "x\", kind: %u, computer: %u, wireless: %s, at: [%d, %d, %d], owner: %s, name: %s, address: \"%s\", fixed: \"%s\", vlan: %u, trusted: %s, visited: %s, day: %" G_GUINT64_FORMAT ", shared: [",
 		                       h->id, (guint)h->kind, h->computer, h->wireless ? "true" : "false", h->at[0], h->at[1], h->at[2], owner, name,
-		                       craft_ip_format(h->address, a), craft_ip_format(h->fixed, f), h->vlan, h->trusted ? "true" : "false", h->day);
+		                       craft_ip_format(h->address, a), craft_ip_format(h->fixed, f), h->vlan, h->trusted ? "true" : "false", h->visited ? "true" : "false", h->day);
 		for (i = 0; i < h->shared->len; i++)
 		{
 			g_autofree gchar *with = craft_net_yaml_quote(g_ptr_array_index(h->shared, i));
@@ -4297,6 +4455,7 @@ craft_internet_load(
 		craft_ip_parse(text_of(m, "fixed"), &h->fixed);
 		h->vlan = (guint)CLAMP(yaml_mapping_get_int_member(m, "vlan"), 0, MAX_VLAN);
 		h->trusted = truth(m, "trusted");
+		h->visited = truth(m, "visited");
 		h->day = (guint64)MAX(yaml_mapping_get_int_member(m, "day"), 0);
 		shared = yaml_mapping_get_sequence_member(m, "shared");
 		for (k = 0; shared != NULL && k < yaml_sequence_get_length(shared) && k < 32; k++)

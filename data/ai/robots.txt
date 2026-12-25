@@ -1,0 +1,32 @@
+ROBOTS
+On a robot the global table robot drives it. A robot has 16 cargo slots, a tool slot, a battery, and four modes (buttons on its panel); a mode is a program bound to it.
+Moves return true, or false and why ("blocked", "a player is in the way", "not loaded", "battery empty", "nothing to dig", "unbreakable"). Always check: while not robot.forward() do robot.dig() end is right, a bare robot.forward() loses count.
+
+forward() back() up() down()          one block; robots hover, they never fall
+turnLeft() turnRight()
+dig() digUp() digDown()               breaks a block with its tool; what drops goes to its cargo
+detect() detectUp() detectDown()      whether something solid is there
+inspect() inspectUp() inspectDown()   {name, state} or nil
+place() placeUp() placeDown()         the selected slot's block
+drop([n]) dropUp dropDown             puts items into the chest or machine there, or on the ground
+suck([n]) suckUp suckDown             takes items from there
+select(1-16) getSelectedSlot() getItemCount([slot]) getItemDetail([slot])->{name,count,damage}
+equip() attack() till() tillDown() plant() plantDown() harvest() harvestDown() fire([pitch])
+getBattery()->now,most (Wh)  refuel()  getPosition()->x,y,z  getFacing()  getId()  getPairingCode()
+scan([radius 1-8]) -> {{name,x,y,z},...} offsets from it; needs a scanner module
+bindMode(n, path) setModeLabel(n, text) getMode()
+
+Costs: a move 0.25 Wh, a dug block 0.5 Wh. A full worker robot has 200 Wh; it charges on a robot dock.
+Keep count of moves so that it can come back, come back while the battery lasts, and stop when the cargo is full (robot.getItemCount(16) > 0).
+
+Example, a tunnel two high and n long, and back:
+local n = tonumber((...)) or 16
+local went = 0
+for i = 1, n do
+  while robot.detect() do if not robot.dig() then break end end
+  if not robot.forward() then break end
+  went = went + 1
+  if robot.detectUp() then robot.digUp() end
+end
+robot.turnLeft(); robot.turnLeft()
+for i = 1, went do while not robot.forward() do robot.dig() end end

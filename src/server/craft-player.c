@@ -2324,7 +2324,10 @@ craft_player_handle(
 
 			g_variant_get(body, "(&s&s)", &kind, &value);
 			if (be != NULL && CRAFT_IS_COMPUTER(be) && !s->dead)
+			{
+				craft_internet_typed(self, CRAFT_NET_COMPUTER_ID(craft_computer_get_id(CRAFT_COMPUTER(be))), s->name);
 				craft_computer_input(CRAFT_COMPUTER(be), kind, value);
+			}
 			return TRUE;
 		}
 	case CRAFT_PACKET_RECIPE_FILL:

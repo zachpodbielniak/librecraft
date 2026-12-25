@@ -1,4 +1,4 @@
-/* craft-ai.h - AI in the game's computers: the server's side (0.86)
+/* craft-ai.h - AI in the game's computers: the server's side (0.87)
  *
  * Copyright (C) 2026 Zach Podbielniak
  * SPDX-License-Identifier: AGPL-3.0-or-later
@@ -20,6 +20,13 @@ gboolean
 craft_ai_check_provider(
 	const gchar  *provider,
 	GError      **error
+);
+
+gboolean
+craft_ai_bridge(
+	gint    argc,
+	gchar **argv,
+	gint   *status
 );
 
 G_END_DECLS

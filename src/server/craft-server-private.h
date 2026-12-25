@@ -825,6 +825,8 @@ struct _CraftServer
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
+	struct _CraftAiBuilds  *ai_builds;      /* (owned) what it wants to build: craft-ai-build.c (0.87) */
+	struct _CraftAi        *ai;             /* (owned) AI in computers: craft-ai.c (0.87) */
 	struct _CraftInternet  *internet;       /* (owned) the game's own internet: craft-internet.c (0.84) */
 	struct _CraftCompute   *compute;        /* (owned) racks and sites: craft-datacenter.c (0.83) */
 	CraftQuests            *quests;         /* (owned) data/quests.yaml: contract templates (0.64) */
@@ -2703,5 +2705,6 @@ G_END_DECLS
 
 #include "craft-rack.h"
 #include "craft-internet.h"
+#include "craft-ai-private.h"
 
 #endif /* CRAFT_SERVER_PRIVATE_H */

@@ -1,0 +1,20 @@
+PROGRAMS (Lua, LuaJIT in interpreter mode: Lua 5.1 with the bit library)
+A program is a text file on a computer. NAME.lua runs by typing NAME. startup.lua runs at boot. Arguments come as ... ; read them with local a, b = ...
+There is no io, require, package, debug or ffi, and os is the game's own.
+A long loop must wait now and then (sleep(0), sleep(s) or os.pullEvent), or it is stopped: "too long without yielding".
+The screen is 51 x 19 characters.
+
+print(...), write(text), read() -> a typed line, sleep(seconds), printError(text), dofile(path), loadfile(path)
+term: write clear clearLine setCursorPos(x,y) getCursorPos getSize scroll(n)
+fs: list(path) exists isDir read(path)->text write(path,text,append) delete makeDir getFreeSpace; a floppy is disk/
+os: getComputerID clock() startTimer(s)->id pullEvent([name])->name,... queueEvent(name,...) shutdown reboot epoch("ingame")
+Events: timer(id) char(c) key(name) paste(text) terminate modem_message(channel,reply,text,distance) monitor_touch(side,x,y) net_message(from,port,text,from_port)
+modem: open(channel) transmit(channel,reply,text) receive([channel[,timeout]])->text,reply,distance
+net: see the topic "net".   ai: ask(text)->answer | nil,why
+Functions that can fail return nil (or false) and the reason: check it.
+
+Example, a clock in the corner:
+while true do
+  term.setCursorPos(1, 1); term.clearLine(); write("up " .. math.floor(os.clock()) .. " s")
+  sleep(1)
+end

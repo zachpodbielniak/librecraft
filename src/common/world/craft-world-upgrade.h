@@ -148,8 +148,14 @@ G_BEGIN_DECLS
  *    and worldgen/buildings/ and worldgen/sites/ hold the buildings and
  *    places of the mods it was made with, which its generator reads; no
  *    older world has any: nothing to convert
+ * 47. racks (0.83): compute.yaml (serial numbers, projects, sites): nothing
+ *    to convert
+ * 48. the game's own internet (0.84): internet.yaml: nothing to convert
+ * 49. AI in computers (0.87): ai.yaml (what it cost today), and a machine in
+ *    internet.yaml may say `visited:` (somebody else typed on it): nothing
+ *    to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (48)
+#define CRAFT_WORLD_FORMAT_VERSION (49)
 
 /**
  * CraftWorldUpgradeContext:

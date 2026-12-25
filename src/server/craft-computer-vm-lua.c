@@ -173,6 +173,36 @@ safe_loadstring(
 	return 1;
 }
 
+/**
+ * craft_computer_vm_lua_check:
+ * @text: a program
+ * @name: what to call it in the message
+ *
+ * Whether a program would compile, without running any of it.
+ *
+ * Returns: (transfer full) (nullable): what is wrong, %NULL when nothing is
+ */
+gchar *
+craft_computer_vm_lua_check(
+	const gchar *text,
+	const gchar *name
+){
+	g_autofree gchar *chunk = g_strdup_printf("=%.60s", name);
+	gchar *wrong = NULL;
+	lua_State *L;
+
+	/* bytecode would go past every check a computer makes */
+	if (text[0] == LUA_SIGNATURE[0])
+		return g_strdup("that is no text");
+	L = luaL_newstate();
+	if (L == NULL)
+		return g_strdup("no memory");
+	if (luaL_loadbuffer(L, text, strlen(text), chunk) != 0)
+		wrong = g_strdup(lua_tostring(L, -1) != NULL ? lua_tostring(L, -1) : "it does not compile");
+	lua_close(L);
+	return wrong;
+}
+
 /* string.rep, capped so one call cannot allocate past the memory limit */
 static int
 safe_rep(

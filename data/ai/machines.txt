@@ -1,0 +1,20 @@
+MACHINES (peripherals)
+A computer reaches the six blocks that touch it (north south east west top bottom; on a robot front back left right top bottom) and everything on its network cable, named by kind and place.
+peripheral.getNames(), getType(name), find(kind)->name, wrap(name)->table of methods, call(name, method, ...)
+
+Every machine: getInfo()->{kind, enabled, bars={label=0..1}}  isEnabled()  setEnabled(true|false)  getItems()->{{name,count},...}  countItems(name)
+Power devices: getPower()->{device, voltage, input, output, rated, fault, ...}; setEnabled(true) also resets a tripped breaker.
+pushItems(to_side[, name[, count]]) moves up to 64 items between two inventories the computer touches.
+Sorters and inserters: setFilter(name) or setFilter()
+Monitors: write clear clearLine setCursorPos getSize setTextColor(0-15) setBackgroundColor setTextScale(0.5-5) setPixel(x,y,colour); event monitor_touch(side,x,y) on advanced ones
+Speakers: playNote("bell", volume, 0-24)   Disk drives: isDiskPresent getDiskLabel ejectDisk
+Robot docks: getRobot upload(from,to[,mode[,label]]) setMode start stop getTerminal
+Site controllers and racks: getInfo tells compute, temperature and alarms.
+
+Example, keep a boiler between two marks:
+local boiler = peripheral.wrap(peripheral.find("boiler"))
+while true do
+  local steam = boiler.getInfo().bars.steam or 0
+  if steam > 0.9 then boiler.setEnabled(false) elseif steam < 0.4 then boiler.setEnabled(true) end
+  sleep(2)
+end

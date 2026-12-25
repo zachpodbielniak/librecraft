@@ -1385,6 +1385,19 @@ upgrade_47_to_48(
 	return TRUE;
 }
 
+/* 48 → 49 (0.87): ai.yaml is new: what the AI in computers cost today */
+static gboolean
+upgrade_48_to_49(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1490,4 +1503,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_46_to_47, NULL, NULL);
 	craft_world_upgrader_add_step(self, 47, "the game's own internet: internet.yaml (nothing to convert)",
 	                              upgrade_47_to_48, NULL, NULL);
+	craft_world_upgrader_add_step(self, 48, "AI in computers: ai.yaml (nothing to convert)",
+	                              upgrade_48_to_49, NULL, NULL);
 }

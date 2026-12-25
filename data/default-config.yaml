@@ -1072,6 +1072,18 @@ server:
     # Range 10 to 3600. Default: 300.
     timeout_seconds: 300
 
+    # A folder with an ai.yaml of your own: which model how much compute buys. Empty: the game's own.
+    # Default: "".
+    tiers_directory: ""
+
+    # Blocks an AI may place or remove in one plan, after its player accepted it; 0: it never builds.
+    # Range 0 to 8192. Default: 512. SECURITY: read the description before changing.
+    build_blocks: 512
+
+    # A folder of its own for grok-build, logged in there (GROK_HOME=FOLDER grok). Needed for it: with your own configuration it would start your own tool servers for players.
+    # Default: "".
+    grok_home: ""
+
   # Fighting (0.41; docs/gameplay/combat/): weapons, armour, bows and guns.
   combat:
 

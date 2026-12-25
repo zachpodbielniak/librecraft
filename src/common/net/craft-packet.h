@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (36)
+#define CRAFT_PROTOCOL_VERSION (37)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -280,6 +280,9 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_RACK_USE: client → server `(iiiyb)`: a rack, the unit the
  *   player points at, and whether to take out what is there (else what they
  *   hold goes in)
+ * @CRAFT_PACKET_BUILD_PLAN: server → client `(a(iiiq))`: the blocks an AI
+ *   would place (block 0: remove) for the player (0.87), shown as a ghost;
+ *   none when it is over
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -372,6 +375,7 @@ typedef enum
 	CRAFT_PACKET_SHIP,
 	CRAFT_PACKET_RACK,
 	CRAFT_PACKET_RACK_USE,
+	CRAFT_PACKET_BUILD_PLAN,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

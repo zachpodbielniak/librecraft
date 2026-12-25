@@ -197,6 +197,7 @@ craft_client_finalize(
 	g_clear_pointer(&self->container_props, g_variant_unref);
 	g_clear_object(&self->combat);
 	craft_client_claims_free(self);
+	g_clear_pointer(&self->plan, g_array_unref);
 	craft_client_research_free(self);
 	craft_client_recipes_shutdown(self);
 	g_clear_pointer(&self->pending_book_item, g_free);
@@ -1848,6 +1849,9 @@ pump_packets(
 		case CRAFT_PACKET_RACK:
 			craft_client_racks_packet(self, body);
 			break;
+		case CRAFT_PACKET_BUILD_PLAN:
+			craft_client_plan_packet(self, body);
+			break;
 		case CRAFT_PACKET_MONITOR:
 			craft_client_monitors_packet(self, body);
 			break;
@@ -2486,6 +2490,7 @@ draw_world(
 	craft_client_monitors_draw(self);
 	/* where a server in hand would go (0.83) */
 	craft_client_racks_draw_ghost(self);
+	craft_client_plan_draw(self);
 	/* claim borders with a stake in hand (0.43) */
 	craft_client_claims_draw(self);
 	/* spray and rings last: blended over the water, depth not written */

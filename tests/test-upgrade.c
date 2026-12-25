@@ -2046,6 +2046,38 @@ test_real_v47_world_internet(void)
 	rm_rf(root);
 }
 
+/* format 48 (0.84) → 49: machines on the net, and no AI yet */
+static void
+test_real_v48_world_ai(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v48a", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *net = g_build_filename(world, "internet.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *saved = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 48\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-24T00:00:00Z\"\nversion: \"0.86.0\"\n");
+	write_file(world, "internet.yaml",
+	           "day: 1\nhosts:\n  - { id: \"4000000000000007\", kind: 0, computer: 7, wireless: false, at: [1, 65, 2], owner: \"hero\", name: \"desk\", "
+	           "address: \"\", fixed: \"\", vlan: 0, trusted: true, day: 1, shared: [] }\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	/* the machine is kept, and nobody else has typed on it */
+	g_assert_true(g_file_get_contents(net, &saved, NULL, NULL));
+	g_assert_nonnull(strstr(saved, "desk"));
+	g_assert_nonnull(strstr(saved, "trusted: true, visited: false"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2668,6 +2700,7 @@ main(
 	g_test_add_func("/upgrade/real-v45-world-mods", test_real_v45_world_mods);
 	g_test_add_func("/upgrade/real-v46-racks", test_real_v46_world_racks);
 	g_test_add_func("/upgrade/real-v47-internet", test_real_v47_world_internet);
+	g_test_add_func("/upgrade/real-v48-ai", test_real_v48_world_ai);
 	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);

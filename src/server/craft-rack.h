@@ -86,6 +86,10 @@ guint32  craft_compute_new_serial    (CraftServer           *self);
 void     craft_compute_report        (CraftServer           *self,
                                       const CraftRackReport *report,
                                       CraftRackLoads        *loads);
+gdouble  craft_compute_reach         (CraftServer           *self,
+                                      guint64                from,
+                                      const gchar           *owner,
+                                      GArray                *racks);
 void     craft_compute_forget        (CraftServer           *self,
                                       gint64                 key);
 void     craft_compute_controller    (CraftServer           *self,

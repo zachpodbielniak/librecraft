@@ -494,7 +494,9 @@ settle(
 	/* 2. is there the electricity for it: the network's, else the batteries' */
 	live = draw > 0.0;
 	self->battery = MIN(self->battery, battery_size);
-	if (live && (asked <= 0.0 || got < asked * 0.9 || got < draw * 0.5))
+	/* (against what was asked for: a load that has just risen is asked for now
+	 * and comes with the next second, it is no failure) */
+	if (live && (asked <= 0.0 || got < asked * 0.9))
 	{
 		if (battery_watts >= draw && self->battery >= draw * dt / 3600.0)
 		{

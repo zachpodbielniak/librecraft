@@ -405,6 +405,38 @@ function net.remote(what, host, ...)
   end
 end
 
+-- ── the AI ────────────────────────────────────────────────────────────
+-- What your racks can run answers here (docs/computers/ai.org).
+ai = {}
+-- ai.start(text): asks; its number, or nil and why not.  Then come the events
+-- ai_text (number, piece), and ai_done (number, cut short) or ai_failed (number, why)
+function ai.start(text) return net.call("ai", "ask", text) end
+function ai.stop(id) return net.call("ai", "stop", id) end
+-- ai.info(): enabled, compute, racks, tier, next, nextCompute, trusted, requests, tokens, questions
+function ai.info() return net.call("ai", "info") end
+
+-- ai.ask(text [, on_text]): asks and waits: the whole answer, or nil and why
+-- not.  on_text(piece) is called with each piece as it comes
+function ai.ask(text, on_text)
+  local id, err = ai.start(text)
+  if not id then return nil, err end
+  local all = {}
+  while true do
+    local e, a, b = os.pullEventRaw()
+    if e == "terminate" then ai.stop(id); return nil, "stopped" end
+    if a == id then
+      if e == "ai_text" then
+        all[#all + 1] = b
+        if on_text then on_text(b) end
+      elseif e == "ai_done" then
+        return table.concat(all), b
+      elseif e == "ai_failed" then
+        return nil, b
+      end
+    end
+  end
+end
+
 -- modem.receive(channel [, timeout]): the next message on a channel
 function modem.receive(channel, timeout)
   local timer = timeout and os.startTimer(timeout)

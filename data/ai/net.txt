@@ -1,0 +1,15 @@
+THE GAME'S OWN NETWORK
+Computers on network cable or near a wireless point have a name and an address (10.x.y.z). Another player's things are behind their firewall. Nothing here touches the real internet.
+net.info()->{name,address,...}  net.hosts()->your machines  net.lookup(name)->address
+net.listen(port)  net.unlisten(port)  net.send(host, port, text[, from_port])->true | nil,why
+net.receive([port[, timeout]])->text, from, from_port, port
+net.request(host, port, text[, timeout])->answer | nil,why
+net.remote("screen", host), net.remote("get", host, file), net.remote("put", host, file, text): your own computers
+Programs: ip ping traceroute netmap dns firewall remote get put serve browse
+
+Example, a server that answers with its tank's level:
+net.listen(80)
+while true do
+  local text, from, port = net.receive(80)
+  net.send(from, port, tostring(peripheral.wrap("top").getInfo().bars.oil or 0))
+end

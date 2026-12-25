@@ -111,6 +111,12 @@ craft_computer_vm_lua_new(
 	gsize max_memory
 );
 
+gchar *
+craft_computer_vm_lua_check(
+	const gchar *text,
+	const gchar *name
+);
+
 #define CRAFT_TYPE_COMPUTER_VM_TALLOW (craft_computer_vm_tallow_get_type())
 G_DECLARE_FINAL_TYPE(CraftComputerVmTallow, craft_computer_vm_tallow, CRAFT, COMPUTER_VM_TALLOW, GObject)
 

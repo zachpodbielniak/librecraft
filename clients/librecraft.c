@@ -232,8 +232,12 @@ main(
 	g_autoptr(CraftConfig) config = NULL;
 	g_autoptr(CraftClient) client = NULL;
 	GPtrArray *warnings;
+	gint bridge;
 	guint i;
 
+	/* (0.87) started by the AI program, to talk to a running game */
+	if (craft_ai_bridge(argc, argv, &bridge))
+		return bridge;
 	ctx = g_option_context_new("- play librecraft");
 	g_option_context_add_main_entries(ctx, entries, NULL);
 	g_option_context_set_description(ctx,

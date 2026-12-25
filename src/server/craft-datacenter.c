@@ -31,6 +31,8 @@
 /* a rack or controller silent this long is not there */
 #define SILENT_US     (3 * G_USEC_PER_SEC)
 #define MAX_RACKS     (100000)
+#define REACH_RACKS   (64)       /* of one owner's that one computer's AI uses */
+#define TF_A_MBIT     (100.0)    /* compute a megabit a second carries: 5 PF by wireless, 10 PF by cable, 1 EF by fibre */
 
 typedef struct
 {
@@ -201,7 +203,8 @@ static void
 credit(
 	CraftCompute          *c,
 	OwnerRow              *o,
-	const CraftRackReport *report
+	const CraftRackReport *report,
+	gdouble                gpu_any      /* what the AI left of the graphics work */
 ){
 	const CraftComputeProject *p = (o->project >= 0) ? craft_compute_table_get_project(c->table, (guint)o->project) : NULL;
 	const gdouble *done;
@@ -210,7 +213,7 @@ credit(
 	if (p == NULL)
 		return;
 	done = p->gpu ? report->gpu_done : report->cpu_done;
-	o->done[o->project] += (done[CRAFT_RACK_JOB_ANY] + done[CRAFT_RACK_JOB_PROJECT]) / 3600.0;
+	o->done[o->project] += ((p->gpu ? gpu_any : done[CRAFT_RACK_JOB_ANY]) + done[CRAFT_RACK_JOB_PROJECT]) / 3600.0;
 	cost = craft_compute_project_cost(p, o->level[o->project]);
 	if (o->done[o->project] < cost)
 		return;
@@ -238,10 +241,21 @@ craft_compute_report(
 ){
 	CraftCompute *c = self->compute;
 	RackRow *r;
+	gboolean ai;
+	gdouble left;
 
 	memset(loads, 0, sizeof(*loads));
 	if (c == NULL)
 		return;
+	/* (0.87) questions to the AI come first: what is kept for them, and what is
+	 * kept for nothing special */
+	left = craft_ai_credit(self, report->key, report->gpu_done[CRAFT_RACK_JOB_ANY] + report->gpu_done[CRAFT_RACK_JOB_AI], &ai);
+	left = MIN(left, report->gpu_done[CRAFT_RACK_JOB_ANY]);
+	if (ai)
+	{
+		loads->gpu[CRAFT_RACK_JOB_ANY] = 1.0;
+		loads->gpu[CRAFT_RACK_JOB_AI] = 1.0;
+	}
 	g_mutex_lock(&c->lock);
 	r = g_hash_table_lookup(c->racks, &report->key);
 	if (r == NULL)
@@ -270,7 +284,7 @@ craft_compute_report(
 		OwnerRow *o = owner_row(c, report->owner);
 		const CraftComputeProject *p;
 
-		credit(c, o, report);
+		credit(c, o, report, left);
 		p = (o->project >= 0) ? craft_compute_table_get_project(c->table, (guint)o->project) : NULL;
 		if (p != NULL)
 		{
@@ -281,6 +295,66 @@ craft_compute_report(
 		}
 	}
 	g_mutex_unlock(&c->lock);
+}
+
+/**
+ * craft_compute_reach: (skip)
+ * @self: the server
+ * @from: a host's id: the computer that wants to compute
+ * @owner: whose racks, lower case
+ * @racks: (element-type CraftAiRack): those it reaches are added
+ *
+ * What a computer has for its AI: the graphics compute of its owner's
+ * racks that it can talk to, no more of each than the slowest line on the
+ * way carries.  Global tick or a region's thread, no lock held.
+ *
+ * Returns: TF in all
+ */
+gdouble
+craft_compute_reach(
+	CraftServer *self,
+	guint64      from,
+	const gchar *owner,
+	GArray      *racks
+){
+	CraftCompute *c = self->compute;
+	gint64 now = g_get_monotonic_time();
+	gdouble sum = 0.0;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint i;
+
+	if (c == NULL || owner == NULL || *owner == '\0')
+		return 0.0;
+	/* noted first: the net has a lock of its own */
+	g_mutex_lock(&c->lock);
+	g_hash_table_iter_init(&iter, c->racks);
+	while (g_hash_table_iter_next(&iter, &k, &v) && racks->len < REACH_RACKS)
+	{
+		const RackRow *r = v;
+		CraftAiRack a;
+
+		a.key = *(gint64 *)k;
+		a.tf = r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[CRAFT_RACK_JOB_AI];
+		if (a.tf > 0.0 && now - r->heard <= SILENT_US && g_strcmp0(r->owner, owner) == 0)
+			g_array_append_val(racks, a);
+	}
+	g_mutex_unlock(&c->lock);
+	for (i = 0; i < racks->len; i++)
+	{
+		CraftAiRack *a = &g_array_index(racks, CraftAiRack, i);
+		gdouble mbit = 0.0;
+
+		if (!craft_internet_reaches(self, from, (guint64)a->key, NULL, &mbit, NULL))
+		{
+			g_array_remove_index_fast(racks, i--);
+			continue;
+		}
+		a->tf = MIN(a->tf, mbit * TF_A_MBIT);
+		sum += a->tf;
+	}
+	return sum;
 }
 
 /**

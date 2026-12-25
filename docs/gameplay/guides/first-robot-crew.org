@@ -36,6 +36,8 @@ Look at the ids: are these the robots you meant? If something is off, say so ins
 :PROPERTIES:
 :CUSTOM_ID: watch
 :END:
+[[file:../../images/m85-crew.png]]
+
 A program that is wrong is wrong soon. Press Q if one goes where it should not. Then =ai fix= and the robot's screen tell you more ([[file:ai-robot.org][Let the AI program a robot]]).
 
 * 5. When it stops

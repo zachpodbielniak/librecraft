@@ -27,6 +27,10 @@ Somebody who takes all of it pays 60 coins an hour: 1 440 a game day. Look at =/
 
 For friends: =/compute share 50 party=.
 
+Somebody has servers of their own? Let them a few empty units of a rack. Look at it and type =/bay offer 21 30 5=: units 21 to 30 at 5 coins an hour ([[file:../compute-rent.org::#bays][Units of a rack]]).
+
+[[file:../../images/m86-rack-bays.png]]
+
 * 3. Be reachable
 :PROPERTIES:
 :CUSTOM_ID: reach
@@ -37,6 +41,8 @@ Tenants need a way to you. For strangers that is the [[file:../../computers/inte
 :PROPERTIES:
 :CUSTOM_ID: up
 :END:
+[[file:../../images/m76-hall.png]]
+
 You are paid for the seconds your racks run.
 
 - A site controller, so that they run while you are away.

@@ -28,6 +28,10 @@ Being peers is a permission; there must be a line as well.
 - /Neighbours/: fibre from your gateway to hers.
 - /Far apart/: both gateways near a town, each =/net public join NAME=. Five coins a day.
 
+A gateway between a cable network (left) and a fibre line (yellow), its window open:
+
+[[file:../../images/m77-gateway.png]]
+
 Then she types =browse pantry.zach=.
 
 * What she cannot do

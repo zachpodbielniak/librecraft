@@ -34,11 +34,17 @@ One is 5.00 coins now. Servers for anything mine when nothing needs them (/libre
 
 If the power costs you more than that brings, sell compute instead: [[file:rent-out-your-racks.org][Rent out your racks]].
 
+Swap it for coins, or coins for it, at an exchange terminal:
+
+[[file:../../images/m84-exchange.png]]
+
 * 3. Find a dealer
 :PROPERTIES:
 :CUSTOM_ID: find
 :END:
 =/librecoin dealers= says where. The broker is easy to find. For the one in the long coat go to the place you are told and look around: they are within 100 blocks or so of it. They will be gone in three days.
+
+[[file:../../images/m84-dealer.png]]
 
 * 4. Buy, and fetch it
 :PROPERTIES:

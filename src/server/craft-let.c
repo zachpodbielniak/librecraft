@@ -204,6 +204,34 @@ craft_let_bay_settle(
 }
 
 /**
+ * craft_let_bay_wanted: (skip)
+ * @self: the server
+ * @key: a bay's key
+ *
+ * Any thread.  Its rack is there and somebody has the units: what is held
+ * for them does not get old.
+ */
+void
+craft_let_bay_wanted(
+	CraftServer *self,
+	gint64       key
+){
+	guint i;
+
+	if (self->lets == NULL)
+		return;
+	g_mutex_lock(&self->lets->lock);
+	for (i = 0; i < self->lets->bays->len; i++)
+	{
+		BayHeld *b = g_ptr_array_index(self->lets->bays, i);
+
+		if (b->key == key)
+			b->starts = 0;
+	}
+	g_mutex_unlock(&self->lets->lock);
+}
+
+/**
  * craft_let_bay_pay: (skip)
  * @self: the server
  * @key: a bay's key

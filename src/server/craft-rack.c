@@ -899,6 +899,9 @@ craft_rack_bay_command(
 	gint z;
 	guint i;
 
+	/* (a workstation is a rack without units) */
+	if (self->spec->units == 0)
+		return g_strdup("Nothing of this can be let.");
 	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
 	if (g_strcmp0(sub, "list") == 0)
 	{
@@ -1127,8 +1130,12 @@ settle(
 	/* after a crash an hour may be held for units nobody has: the rack and the
 	 * ledger are two files */
 	for (i = 0; !self->looked && i < MAX_BAYS; i++)
+	{
 		if (self->bays[i].tenant == NULL)
 			craft_let_bay_settle(server, bay_key(self, &self->bays[i]), NULL, 0.0);
+		else
+			craft_let_bay_wanted(server, bay_key(self, &self->bays[i]));
+	}
 	self->looked = TRUE;
 	for (i = 0; i < MAX_BAYS; i++)
 		self->bays[i].locked = self->bays[i].tenant != NULL && craft_outages_locked(server, self->bays[i].tenant);

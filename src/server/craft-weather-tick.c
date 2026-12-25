@@ -169,6 +169,98 @@ craft_weather_force(
 	self->weather.forced_until = self->level->time + (guint64)seconds * self->tick_rate;
 }
 
+#define BIOME_CELLS (1u << 18)   /* places kept, 2 MiB */
+
+/*
+ * biome_corner:
+ *
+ * The biome of a column whose x and z are multiples of 8, kept once worked
+ * out: biomes never change.
+ *
+ * Any thread: a cell is one 64-bit word that says where it is of (24 bits
+ * each way) and which biome (16 bits, 0: empty), so it is right or not there
+ * at all.  Two threads that work out the same place write the same.
+ *
+ * Returns: the number of its name in biome_names, + 1
+ */
+static guint
+biome_corner(
+	CraftServer *self,
+	guint64     *cells,
+	gint         x,
+	gint         z
+){
+	guint cx = (guint)(x >> 3) & 0xffffffu;
+	guint cz = (guint)(z >> 3) & 0xffffffu;
+	guint64 place = ((guint64)cx << 40) | ((guint64)cz << 16);
+	guint at = (cx * 73856093u ^ cz * 19349663u) & (BIOME_CELLS - 1);
+	guint64 have = __atomic_load_n(&cells[at], __ATOMIC_RELAXED);
+	const gchar *name;
+	guint id;
+
+	if ((have & 0xffffu) != 0 && (have & ~(guint64)0xffffu) == place)
+		return (guint)(have & 0xffffu);
+	name = craft_world_generator_biome_at(self->generator, x, z);
+	/* (the names are the generator's own, there as long as it is) */
+	g_mutex_lock(&self->level_lock);
+	if (self->biome_names == NULL)
+		self->biome_names = g_ptr_array_new();
+	for (id = 0; id < self->biome_names->len && g_ptr_array_index(self->biome_names, id) != (gpointer)name; id++)
+		;
+	if (id == self->biome_names->len)
+		g_ptr_array_add(self->biome_names, (gpointer)name);
+	g_mutex_unlock(&self->level_lock);
+	if (id < 0xffffu)
+		__atomic_store_n(&cells[at], place | (id + 1), __ATOMIC_RELAXED);
+	return id + 1;
+}
+
+/**
+ * craft_server_biome_at: (skip)
+ * @self: the server
+ * @x: block X
+ * @z: block Z, in the overworld
+ *
+ * The biome of a column.  The weather asks for it at thousands of columns a
+ * second, and working one out takes a dozen layers of noise: a third of a
+ * busy server's tick went into this (0.93).  Where the four corners of the
+ * 8x8 blocks around a column agree, so does it; near a border it is worked
+ * out exactly, as the ground there was made by it (ice must not melt because
+ * the desert is seven blocks away).  Any thread.
+ *
+ * Returns: (transfer none) (nullable): its name
+ */
+const gchar *
+craft_server_biome_at(
+	CraftServer *self,
+	gint         x,
+	gint         z
+){
+	guint64 *cells = g_atomic_pointer_get(&self->biome_cells);
+	gint x0 = x & ~7;
+	gint z0 = z & ~7;
+	const gchar *name;
+	guint id;
+
+	if (cells == NULL)
+	{
+		cells = g_new0(guint64, BIOME_CELLS);
+		if (!g_atomic_pointer_compare_and_exchange(&self->biome_cells, NULL, cells))
+		{
+			g_free(cells);
+			cells = g_atomic_pointer_get(&self->biome_cells);
+		}
+	}
+	id = biome_corner(self, cells, x0, z0);
+	if (biome_corner(self, cells, x0 + 8, z0) != id || biome_corner(self, cells, x0, z0 + 8) != id ||
+	    biome_corner(self, cells, x0 + 8, z0 + 8) != id)
+		return craft_world_generator_biome_at(self->generator, x, z);
+	g_mutex_lock(&self->level_lock);
+	name = g_ptr_array_index(self->biome_names, id - 1);
+	g_mutex_unlock(&self->level_lock);
+	return name;
+}
+
 /**
  * craft_server_weather_at: (skip)
  * @self: the server
@@ -220,7 +312,7 @@ craft_server_weather_at(
 		return;
 	}
 	if (self->generator != NULL)
-		biome = craft_world_generator_biome_at(self->generator, x, z);
+		biome = craft_server_biome_at(self, x, z);
 	craft_weather_at(self->level->seed, x, z, time, MAX(self->weather.season_days, 1u), biome, out);
 	if (self->weather.forced && time < self->weather.forced_until)
 	{

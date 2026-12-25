@@ -5208,6 +5208,8 @@ craft_server_finalize(
 	g_clear_pointer(&self->computer_shared_dir, g_free);
 	g_clear_pointer(&self->computer_native_cache, g_free);
 	g_mutex_clear(&self->level_lock);
+	g_clear_pointer(&self->biome_cells, g_free);
+	g_clear_pointer(&self->biome_names, g_ptr_array_unref);
 	g_mutex_clear(&self->pending_lock);
 	g_mutex_clear(&self->save_lock);
 	g_cond_clear(&self->save_cond);

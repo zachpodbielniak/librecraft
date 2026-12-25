@@ -99,6 +99,9 @@ craft_tick_region_free(
 		return;
 	g_hash_table_unref(region->chunk_packets);
 	g_clear_pointer(&region->coords, g_array_unref);
+	g_clear_pointer(&region->growing, g_ptr_array_unref);
+	g_clear_pointer(&region->growing_at, g_array_unref);
+	g_clear_pointer(&region->grows, g_free);
 	g_object_unref(region->world);
 	g_hash_table_unref(region->sections);
 	g_ptr_array_unref(region->sessions);

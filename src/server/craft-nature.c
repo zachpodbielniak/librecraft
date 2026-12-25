@@ -29,6 +29,8 @@
 #include <string.h>
 
 #define RANDOM_TICKS_PER_CHUNK (3)
+#define GROWING_TICKS          (10)    /* ticks between two looks for chunks with something that grows */
+#define GROWING_LOOKS          (64u)   /* chunks looked through in one */
 #define NIGHT_START            (13000)
 #define NIGHT_END              (23000)
 #define MORNING                (24000 + 0)
@@ -756,6 +758,108 @@ random_tick(
 	}
 }
 
+/* what a block is to random ticks, by its id: a table, as names are slow to
+ * compare thousands of times a tick */
+static guint8 *
+growing_table(
+	CraftServer *self
+){
+	guint8 *table = g_new0(guint8, G_MAXUINT16 + 1);
+	guint n = lrg_voxel_block_registry_get_count(self->registry);
+	guint id;
+
+	/* Fix: CWE-843 — a block this registry lacks has id 0 (air): it must not match "air" cells */
+	for (id = 1; id < n && id <= G_MAXUINT16; id++)
+	{
+		const gchar *name = lrg_voxel_block_registry_get_name(self->registry, (guint16)id);
+
+		if (id == self->nature.sapling || id == self->nature.sugar_cane || id == self->nature.farmland ||
+		    (self->crops != NULL && craft_crop_table_for_block(self->crops, (guint16)id) != NULL))
+			table[id] |= 1u;
+		if (craft_nature_is_grass(self, (guint16)id) || (name != NULL && g_str_has_suffix(name, "_leaves")))
+			table[id] |= 2u;
+	}
+	return table;
+}
+
+/* whether anything in a chunk is in @table */
+static gboolean
+has_growing(
+	LrgVoxelChunk *chunk,
+	const guint8  *table
+){
+	guint16 ids[LRG_VOXEL_CHUNK_VOLUME];
+	guint16 id = LRG_VOXEL_AIR;
+	guint any = 0;
+	guint i;
+
+	if (lrg_voxel_chunk_is_uniform(chunk, &id))
+		return table[id] != 0;
+	lrg_voxel_chunk_copy_ids(chunk, ids);
+	for (i = 0; i < LRG_VOXEL_CHUNK_VOLUME; i++)
+		any |= table[ids[i]];
+	return any != 0;
+}
+
+/*
+ * find_growing:
+ *
+ * The region's chunks with something for random ticks.  Most of a world is
+ * rock and air, and visiting all of it took half of a busy region's tick
+ * (0.93).  What was found is noted on the chunk itself with its revision, so
+ * a chunk is looked through again only when it changed.  Only so many are
+ * looked through at a time; until its turn comes a chunk counts as one that
+ * has something, which costs a little and misses nothing.
+ */
+static void
+find_growing(
+	CraftServer     *self,
+	CraftTickRegion *region
+){
+	static gsize once = 0;
+	GQuark quark;
+	GArray *coords = craft_region_chunk_coords(region);
+	guint looks = GROWING_LOOKS;
+	guint i;
+
+	if (g_once_init_enter(&once))
+		g_once_init_leave(&once, (gsize)g_quark_from_static_string("craft-growing"));
+	quark = (GQuark)once;
+	if (region->grows == NULL)
+		region->grows = growing_table(self);
+	if (region->growing == NULL)
+	{
+		region->growing = g_ptr_array_new_with_free_func(g_object_unref);
+		region->growing_at = g_array_new(FALSE, FALSE, sizeof(gint));
+	}
+	g_ptr_array_set_size(region->growing, 0);
+	g_array_set_size(region->growing_at, 0);
+	region->growing_when = region->ticks;
+	for (i = 0; i + 2 < coords->len; i += 3)
+	{
+		const gint *at = &g_array_index(coords, gint, i);
+		LrgVoxelChunk *chunk = lrg_voxel_world_get_chunk(region->world, at[0], at[1], at[2]);
+		guintptr now;
+		guintptr noted;
+
+		if (chunk == NULL || lrg_voxel_chunk_is_empty(chunk))
+			continue;
+		/* the note: the revision, and whether there was something (never 0, that is no note) */
+		now = ((guintptr)lrg_voxel_chunk_get_revision(chunk) + 1) << 1;
+		noted = (guintptr)g_object_get_qdata(G_OBJECT(chunk), quark);
+		if ((noted & ~(guintptr)1) != now && looks > 0)
+		{
+			looks--;
+			noted = now | (has_growing(chunk, region->grows) ? 1u : 0u);
+			g_object_set_qdata(G_OBJECT(chunk), quark, (gpointer)noted);
+		}
+		if ((noted & ~(guintptr)1) == now && (noted & 1u) == 0)
+			continue;
+		g_ptr_array_add(region->growing, g_object_ref(chunk));
+		g_array_append_vals(region->growing_at, at, 3);
+	}
+}
+
 /**
  * craft_nature_random_ticks: (skip)
  * @self: the server
@@ -769,22 +873,24 @@ craft_nature_random_ticks(
 	CraftServer     *self,
 	CraftTickRegion *region
 ){
-	GArray *coords;
 	guint i;
 
 	if (self->nature.sapling == LRG_VOXEL_AIR && self->nature.farmland == LRG_VOXEL_AIR &&
 	    (self->crops == NULL || craft_crop_table_get_count(self->crops) == 0))
 		return;
-	coords = craft_region_chunk_coords(region);
-	for (i = 0; i + 2 < coords->len; i += 3)
+	if (region->growing == NULL || region->ticks - region->growing_when >= GROWING_TICKS)
+		find_growing(self, region);
+	for (i = 0; i < region->growing->len; i++)
 	{
-		gint cx = g_array_index(coords, gint, i);
-		gint cy = g_array_index(coords, gint, i + 1);
-		gint cz = g_array_index(coords, gint, i + 2);
-		LrgVoxelChunk *chunk = lrg_voxel_world_get_chunk(region->world, cx, cy, cz);
+		LrgVoxelChunk *chunk = g_ptr_array_index(region->growing, i);
+		gint cx = g_array_index(region->growing_at, gint, i * 3);
+		gint cy = g_array_index(region->growing_at, gint, i * 3 + 1);
+		gint cz = g_array_index(region->growing_at, gint, i * 3 + 2);
 		guint n;
 
-		if (chunk == NULL || lrg_voxel_chunk_is_empty(chunk))
+		/* gone, or another now: the list is a few ticks old.  A growing thing
+		 * could unload nothing, but a player who left may have */
+		if (lrg_voxel_world_get_chunk(region->world, cx, cy, cz) != chunk)
 			continue;
 		for (n = 0; n < RANDOM_TICKS_PER_CHUNK; n++)
 		{
@@ -793,15 +899,14 @@ craft_nature_random_ticks(
 			guint ly = (r >> 5) & 31u;
 			guint lz = (r >> 10) & 31u;
 			guint16 id = lrg_voxel_chunk_get(chunk, lx, ly, lz);
+			guint8 what = region->grows[id];
 
+			if (what == 0)
+				continue;
 			/* leaves and grass clean the air of their column a little (0.47) */
-			if (id != LRG_VOXEL_AIR && self->pollution != NULL &&
-			    (craft_nature_is_grass(self, id) || g_str_has_suffix(lrg_voxel_block_registry_get_name(self->registry, id), "_leaves")))
+			if ((what & 2u) != 0 && self->pollution != NULL)
 				craft_pollution_absorb(self, cx * CRAFT_CHUNK_SIZE + (gint)lx, cz * CRAFT_CHUNK_SIZE + (gint)lz);
-
-			/* Fix: CWE-843 — a block this registry lacks has id 0 (air): it must not match "air" cells */
-			if (id != LRG_VOXEL_AIR && (id == self->nature.sapling || id == self->nature.sugar_cane ||
-			    id == self->nature.farmland || (self->crops != NULL && craft_crop_table_for_block(self->crops, id) != NULL)))
+			if ((what & 1u) != 0)
 			{
 				gint x = cx * CRAFT_CHUNK_SIZE + (gint)lx;
 				gint y = cy * CRAFT_CHUNK_SIZE + (gint)ly;

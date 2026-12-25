@@ -324,6 +324,10 @@ struct _CraftTickRegion
 	GHashTable    *chunk_packets; /* (owned) chunk key → ChunkPacket: CHUNKs lately sent (0.72) */
 	GArray        *coords;        /* (owned) (nullable) see craft_region_chunk_coords() (0.72) */
 	guint64        coords_at;     /* the tick it was made in */
+	GPtrArray      *growing;      /* (element-type LrgVoxelChunk) (owned) (nullable) chunks random ticks have work in (craft-nature.c) */
+	GArray         *growing_at;   /* (element-type gint) (owned) (nullable) x, y, z of each */
+	guint64         growing_when; /* the tick that was looked at */
+	guint8         *grows;        /* (owned) (nullable) by block id: 1 it grows, 2 it cleans the air */
 	guint          view_first;    /* whose view is looked after first this tick */
 	GPtrArray     *entities;      /* (element-type CraftEntity) owned */
 	GHashTable    *block_entities;/* block key → CraftBlockEntity (owned) */
@@ -933,6 +937,8 @@ struct _CraftServer
 	/* owned by the global tick thread */
 	CraftLevelInfo            *level;        /* (owned) guarded by level_lock for readers */
 	GMutex                  level_lock;
+	guint64                *biome_cells;  /* (owned) (nullable) biomes already worked out (craft-weather-tick.c, craft_server_biome_at()) */
+	GPtrArray              *biome_names;  /* (element-type utf8) (nullable) what they are called; under level_lock */
 	GPtrArray              *regions;      /* (element-type CraftTickRegion) owned */
 	GHashTable             *section_owner;/* section key → CraftTickRegion */
 	GHashTable             *section_seen; /* section key → monotonic us last wanted */
@@ -2564,6 +2570,9 @@ void         craft_weather_flood             (CraftServer       *self,
                                               gint               x,
                                               gint               y,
                                               gint               z);
+const gchar *craft_server_biome_at           (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
 void         craft_server_weather_at         (CraftServer       *self,
                                               gint               x,
                                               gint               z,
@@ -2995,6 +3004,8 @@ void         craft_let_bay_settle            (CraftServer         *self,
                                               gint64               key,
                                               const gchar         *owner,
                                               gdouble              share);
+void         craft_let_bay_wanted            (CraftServer         *self,
+                                              gint64               key);
 gboolean     craft_let_bay_pay               (CraftServer         *self,
                                               gint64               key,
                                               const gchar         *tenant,

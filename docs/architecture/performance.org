@@ -53,6 +53,8 @@ make loadtest LOAD_ARGS="-p 20 -t 15 -r 0 -m zombie-survival -g city2"
 
 The 0.71 column was measured with 0.72's profiler before the changes below.
 
+With ten datacenters beside the 50 players (=-c 10=): 21.8 ms in 0.92, 13.6 ms in 0.93.1, none skipped.
+
 * What was slow
 :PROPERTIES:
 :CUSTOM_ID: findings
@@ -62,3 +64,5 @@ The 0.71 column was measured with 0.72's profiler before the changes below.
 - *Every view was gone through each tick.* A player's list of wanted chunks is now walked on from where it stopped, with 10 ms a tick for all players of a region, who take turns at being first.
 - *Listing and sorting all chunks* each tick, for the random ticks and the weather, happens every tenth tick (=craft_region_chunk_coords()=).
 - *The weather* asked what the weather is before asking whether the block minds.
+- *Biomes were worked out from noise at every look at the weather* (0.93.1): a third of a busy region's tick. They are remembered at every eighth block now, and used where the four corners round a column agree; near a border the column is worked out as before (=craft_server_biome_at()=).
+- *Random ticks went to every chunk,* most of them rock and air (0.93.1): nearly half of the tick. Each chunk has a note of whether anything in it grows, made anew when its revision changes, at most 64 chunks every ten ticks (=find_growing()=, =src/server/craft-nature.c=). =test-ticks= checks that both leave the world as it was.

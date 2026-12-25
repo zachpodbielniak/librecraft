@@ -310,7 +310,9 @@ craft_client_cutscene_allows(
 	                                (at[1] - open[1]) / far, (at[2] - open[2]) / far, far, &hit);
 }
 
-/* the point in the open for this turn of the scene; FALSE: there is none */
+/* the point in the open for this turn of the scene; FALSE: there is none.  It
+ * is no further from the anchor than a wall between lets it be: with the anchor
+ * itself in a block (a rack, a door) it is right in front of that */
 static gboolean
 find_open(
 	CraftClient          *self,
@@ -324,12 +326,20 @@ find_open(
 
 	for (up = 0; up < 3; up++)
 	{
+		gdouble over[3] = { c->at[0], c->at[1] + s->open[1] + up - 0.1, c->at[2] };
 		gdouble feet[3];
+		gdouble far;
+		LrgVoxelRayHit hit;
 
 		place(c->at, c->yaw + turn, mirrored, s->open[0], s->open[1] + up, s->open[2], out);
 		memcpy(feet, out, sizeof(feet));
 		feet[1] -= 0.1;
-		if (lrg_voxel_world_box_is_clear_d(self->world, feet, 0.1, 0.2))
+		if (!lrg_voxel_world_box_is_clear_d(self->world, feet, 0.1, 0.2))
+			continue;
+		far = distance(over, feet);
+		if (far < 0.1 || !lrg_voxel_world_box_is_clear_d(self->world, over, 0.05, 0.1) ||
+		    !lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, over[0], over[1], over[2], (feet[0] - over[0]) / far,
+		                             (feet[1] - over[1]) / far, (feet[2] - over[2]) / far, far, &hit))
 			return TRUE;
 	}
 	return FALSE;

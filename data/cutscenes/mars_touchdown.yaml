@@ -4,7 +4,7 @@
 title: Down on Mars
 about: entity
 player: false
-open: [0, 1.2, 4]
+open: [0, 1.2, 0]
 turns: [35, -35, 0, 80, -80, 125, -125, 180]
 nearer: [1, 0.75]
 fade: [0.4, 0.4]

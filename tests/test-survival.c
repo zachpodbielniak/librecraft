@@ -3895,9 +3895,15 @@ test_colossus(
 	BOT_WAIT(b, bot_block(b, X, 100, Z) == (gint)ITEM("colossus_altar"));
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", X + 0.5, 100.0, Z - 1.5, 0.0, 0.0, TRUE));
 	bot_pump(b, 200);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CUTSCENE_STATE, "(u)", (guint)CRAFT_CUTSCENE_STATE_ON));
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", X, 100, Z));
 	BOT_WAIT(b, bot_chat_contains(b, "Hero woke the Cinder Colossus!"));
 	BOT_WAIT(b, bot_count_kind(b, "cinder_colossus") == 1);
+	/* (0.89) it rises first, and whoever watches is told to look */
+	BOT_WAIT(b, b->scenes == 1);
+	g_assert_cmpstr(b->scene, ==, "colossus");
+	g_assert_cmpstr(g_hash_table_lookup(b->entities, GUINT_TO_POINTER(b->scene_entity)), ==, "cinder_colossus");
+	g_assert_true(bot_entity_has(b, b->scene_entity, "wakes"));
 	BOT_WAIT(b, bot_count(b, ITEM("cinder_effigy")) == 1);
 	{
 		GHashTableIter iter;
@@ -4001,6 +4007,8 @@ test_launch(
 
 		command(w, put);
 	}
+	/* (0.89) somebody who watches cutscenes is told of it, about the rocket */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CUTSCENE_STATE, "(u)", (guint)CRAFT_CUTSCENE_STATE_ON));
 	open_container(b, x, 65, z, "launch_pad");
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "launch", ""));
 	bot_pump(b, 1000);
@@ -4010,6 +4018,13 @@ test_launch(
 		g_test_message("counting: %s", props);
 	}
 	BOT_WAIT(b, bot_count_kind(b, "rocket") == 1);
+	g_assert_cmpuint(b->scenes, ==, 1);
+	g_assert_cmpstr(b->scene, ==, "rocket_launch");
+	g_assert_cmpstr(g_hash_table_lookup(b->entities, GUINT_TO_POINTER(b->scene_entity)), ==, "rocket");
+	g_assert_cmpfloat(fabs(b->scene_at[0] - (x + 0.5)) + fabs(b->scene_at[1] - 65.0) + fabs(b->scene_at[2] - (z + 0.5)), <, 0.01);
+	g_assert_false(b->scene_wait);
+	/* the pad's window is out of the way */
+	g_assert_null(b->container_kind);
 	BOT_WAIT(b, bot_chat_contains(b, "Hero put the world's first satellite in orbit!"));
 	BOT_WAIT(b, bot_count_kind(b, "rocket") == 0);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
@@ -4119,8 +4134,20 @@ test_crew_launch(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot, (guint)CRAFT_CLICK_SHIFT));
 	BOT_WAIT(b, b->armour[CRAFT_ARMOUR_CHEST].item == ITEM("space_suit"));
 	before = b->teleports;
+	/* (0.89) who watches cutscenes sees the rocket go first: hidden in its
+	 * capsule, and as safe as if they were gone.  They say when it is over */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CUTSCENE_STATE, "(u)", (guint)CRAFT_CUTSCENE_STATE_ON));
 	open_container(b, x, 65, z, "launch_pad");
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "launch", ""));
+	for (n = 0; n < 120 && b->scenes == 0; n++)
+		bot_pump(b, 200);
+	g_assert_cmpuint(b->scenes, ==, 1);
+	g_assert_cmpstr(b->scene, ==, "crew_launch");
+	g_assert_true(b->scene_wait);
+	/* (12 seconds at the most; the server runs five times as fast here) */
+	bot_pump(b, 600);
+	g_assert_cmpuint(b->teleports, ==, before);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CUTSCENE_STATE, "(u)", (guint)CRAFT_CUTSCENE_STATE_OVER));
 	for (n = 0; n < 120 && b->teleports == before; n++)
 		bot_pump(b, 200);
 	g_assert_cmpuint(b->teleports, >, before);

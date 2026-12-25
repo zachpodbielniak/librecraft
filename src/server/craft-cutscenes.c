@@ -185,6 +185,41 @@ craft_cutscenes_send(
 }
 
 /**
+ * craft_server_play_cutscene:
+ * @self: the server
+ * @player: a player's name
+ * @name: a scene, the game's or a mod's (data/cutscenes/)
+ * @entity: the entity it is about, 0: none
+ * @at: (array fixed-size=3): the place it is about: its foot
+ * @yaw: the way that faces, degrees (0: -Z); NAN: towards the player
+ *
+ * For mods (0.89), from the global tick: commands and the server's signals.
+ * The player's client plays it when it has the scene, finds room for its
+ * camera, and the player wants cutscenes.
+ *
+ * Returns: whether the player was told: they are there, near, in no danger,
+ *   and watch cutscenes
+ */
+gboolean
+craft_server_play_cutscene(
+	CraftServer   *self,
+	const gchar   *player,
+	const gchar   *name,
+	guint          entity,
+	const gdouble *at,
+	gdouble        yaw
+){
+	CraftSession *s;
+
+	g_return_val_if_fail(CRAFT_IS_SERVER(self), FALSE);
+	g_return_val_if_fail(player != NULL && name != NULL && *name != '\0' && at != NULL, FALSE);
+	g_return_val_if_fail(isfinite(at[0]) && isfinite(at[1]) && isfinite(at[2]), FALSE);
+
+	s = craft_server_find_session(self, player);
+	return s != NULL && s->region != NULL && craft_cutscenes_send(self, s->region, s, name, entity, at, yaw, 0);
+}
+
+/**
  * craft_cutscenes_tell: (skip)
  * @self: the server
  * @region: the region it happens in (its thread)

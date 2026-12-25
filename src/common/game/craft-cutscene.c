@@ -566,10 +566,12 @@ read_scene(
 	self->open[1] = 1.5;
 	if (!flag(r, m, "once", &self->once) || !flag(r, m, "player", &self->player) || !flag(r, m, "mirror", &self->mirror) ||
 	    !some(r, m, "letterbox", 1, 0.0, 4.0, &self->letterbox) || !some(r, m, "fade", 2, 0.0, 5.0, self->fade) ||
-	    !some(r, m, "open", 3, -16.0, 16.0, self->open) || !some(r, m, "lights", 2, 0.0, CRAFT_CUTSCENE_LONGEST, self->lights))
+	    !some(r, m, "open", 3, -4.0, 4.0, self->open) || !some(r, m, "lights", 2, 0.0, CRAFT_CUTSCENE_LONGEST, self->lights))
 		return FALSE;
 	if (self->letterbox > 0.0 && self->letterbox < 1.0)
 		return bad(r, "letterbox: %g is higher than wide; 0 is none", self->letterbox);
+	if (hypot(self->open[0], self->open[2]) > 2.0)
+		return bad(r, "open is more than 2 blocks beside the anchor");
 	if (self->lights[1] < self->lights[0])
 		return bad(r, "lights: they end before they begin");
 	if (!numbers(r, m, "turns", 1, MAX_NUMBERS, -360.0, 360.0, v, &n))

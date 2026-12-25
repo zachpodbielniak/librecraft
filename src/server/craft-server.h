@@ -283,6 +283,16 @@ craft_server_broadcast(
 	const gchar *text
 );
 
+gboolean
+craft_server_play_cutscene(
+	CraftServer   *self,
+	const gchar   *player,
+	const gchar   *name,
+	guint          entity,
+	const gdouble *at,
+	gdouble        yaw
+);
+
 GPtrArray *
 craft_server_get_mods(
 	CraftServer *self

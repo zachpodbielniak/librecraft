@@ -103,8 +103,8 @@ typedef struct
  * @player: the player is in the picture
  * @letterbox: the picture's width over its height between the bars; 0: none
  * @fade: seconds from black at the start, and to black at the end
- * @open: a point beside the anchor that is in the open: the camera always has
- *   a clear line to it
+ * @open: a point beside the anchor (2 blocks at most) that is in the open: the
+ *   camera always has a clear line to it
  * @turns: (array length=n_turns): degrees the whole scene may be turned round
  *   its anchor, tried in this order
  * @n_turns: how many

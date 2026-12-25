@@ -1398,6 +1398,23 @@ gboolean     craft_economy_load              (CraftServer       *self,
 void         craft_economy_save              (CraftServer       *self);
 gint64       craft_economy_balance           (CraftServer       *self,
                                               const gchar       *name);
+/* (0.91) what an account holds is of one of these */
+typedef enum
+{
+	CRAFT_CURRENCY_COIN,
+	CRAFT_CURRENCY_LIBRECOIN
+} CraftCurrency;
+
+gint64       craft_economy_balance_in        (CraftServer       *self,
+                                              CraftCurrency      currency,
+                                              const gchar       *name);
+gboolean     craft_economy_transfer_in       (CraftServer       *self,
+                                              CraftCurrency      currency,
+                                              const gchar       *from,
+                                              const gchar       *to,
+                                              gint64             amount,
+                                              const gchar       *why,
+                                              gchar            **error);
 gboolean     craft_economy_transfer          (CraftServer       *self,
                                               const gchar       *from,
                                               const gchar       *to,

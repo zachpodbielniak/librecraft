@@ -36,6 +36,7 @@
 #define VEND_REACH       (5.0)
 #define VEND_SLOTS       (9)
 #define BANK             "@bank"
+#define LIBRE            "#lc"      /* (0.91) after the name: no name has a '#' */
 #define HELD             CRAFT_ECONOMY_HELD   /* (0.78) rewards and deposits held for jobs and rent */
 
 typedef struct
@@ -45,6 +46,7 @@ typedef struct
 	gchar  *to;
 	gint64  amount;
 	gchar  *why;
+	CraftCurrency currency;   /* (0.91) */
 } Entry;
 
 typedef struct
@@ -60,7 +62,7 @@ typedef struct
 struct _CraftEconomy
 {
 	GMutex      lock;
-	GHashTable *accounts;   /* name (as written) → gint64* balance */
+	GHashTable *accounts;   /* name key → gint64* balance; librecoin's keys end in LIBRE */
 	GHashTable *frozen;     /* name set */
 	GPtrArray  *ledger;     /* (element-type Entry) */
 	GHashTable *opening;    /* name key → gint64*: balances before the oldest kept line */
@@ -117,22 +119,47 @@ account_key(
 	return g_ascii_strdown(name, -1);
 }
 
-static gint64 *
-balance_of(
-	CraftEconomy *e,
-	const gchar  *name
+/* the key of what an account holds of one currency */
+static gchar *
+purse_key(
+	CraftCurrency  currency,
+	const gchar   *name
 ){
 	g_autofree gchar *key = account_key(name);
+
+	return (currency == CRAFT_CURRENCY_LIBRECOIN) ? g_strconcat(key, LIBRE, NULL) : g_steal_pointer(&key);
+}
+
+/* back again, from a file: the name, and which currency */
+static gchar *
+purse_name(
+	const gchar   *key,
+	CraftCurrency *currency
+){
+	*currency = (key != NULL && g_str_has_suffix(key, LIBRE)) ? CRAFT_CURRENCY_LIBRECOIN : CRAFT_CURRENCY_COIN;
+	if (key == NULL)
+		return NULL;
+	return (*currency == CRAFT_CURRENCY_LIBRECOIN) ? g_strndup(key, strlen(key) - strlen(LIBRE)) : g_strdup(key);
+}
+
+static gint64 *
+balance_of(
+	CraftEconomy  *e,
+	CraftCurrency  currency,
+	const gchar   *name
+){
+	g_autofree gchar *key = purse_key(currency, name);
 
 	return g_hash_table_lookup(e->accounts, key);
 }
 
 static gint64 *
 balance_make(
-	CraftEconomy *e,
-	const gchar  *name
+	CraftEconomy  *e,
+	CraftCurrency  currency,
+	const gchar   *name
 ){
-	g_autofree gchar *key = account_key(name);
+	g_autofree gchar *key = purse_key(currency, name);
 	gint64 *b = g_hash_table_lookup(e->accounts, key);
 
 	if (b == NULL)
@@ -186,10 +213,11 @@ craft_economy_free(
 
 static gint64 *
 opening_make(
-	CraftEconomy *e,
-	const gchar  *name
+	CraftEconomy  *e,
+	CraftCurrency  currency,
+	const gchar   *name
 ){
-	g_autofree gchar *key = account_key(name);
+	g_autofree gchar *key = purse_key(currency, name);
 	gint64 *b = g_hash_table_lookup(e->opening, key);
 
 	if (b == NULL)
@@ -203,24 +231,26 @@ opening_make(
 /* a ledger line, the balances with it (the lock held; the caller checked it is allowed) */
 static void
 record(
-	CraftEconomy *e,
-	gint64        when,
-	const gchar  *from,
-	const gchar  *to,
-	gint64        amount,
-	const gchar  *why
+	CraftEconomy  *e,
+	CraftCurrency  currency,
+	gint64         when,
+	const gchar   *from,
+	const gchar   *to,
+	gint64         amount,
+	const gchar   *why
 ){
 	Entry *en = g_new0(Entry, 1);
 
 	en->when = when;
+	en->currency = currency;
 	en->from = g_strdup(from);
 	en->to = g_strdup(to);
 	en->amount = amount;
 	en->why = g_utf8_make_valid(why != NULL ? why : "", (gssize)MIN(strlen(why != NULL ? why : ""), 64));
 	if (g_strcmp0(from, BANK) != 0)
-		*balance_make(e, from) -= amount;
+		*balance_make(e, currency, from) -= amount;
 	if (g_strcmp0(to, BANK) != 0)
-		*balance_make(e, to) += amount;
+		*balance_make(e, currency, to) += amount;
 	g_ptr_array_add(e->ledger, en);
 	/* the oldest lines go past the cap (the balances stay: they hold them) */
 	if (e->ledger->len > MAX_LEDGER)
@@ -235,9 +265,9 @@ record(
 			Entry *old = g_ptr_array_index(e->ledger, k);
 
 			if (g_strcmp0(old->from, BANK) != 0)
-				*opening_make(e, old->from) -= old->amount;
+				*opening_make(e, old->currency, old->from) -= old->amount;
 			if (g_strcmp0(old->to, BANK) != 0)
-				*opening_make(e, old->to) += old->amount;
+				*opening_make(e, old->currency, old->to) += old->amount;
 		}
 		g_ptr_array_remove_range(e->ledger, 0, drop);
 	}
@@ -245,16 +275,18 @@ record(
 }
 
 /**
- * craft_economy_balance: (skip)
+ * craft_economy_balance_in: (skip)
  * @self: the server
+ * @currency: of what
  * @name: an account
  *
- * Returns: its coins (0 for one never used)
+ * Returns: how many it holds (0 for one never used)
  */
 gint64
-craft_economy_balance(
-	CraftServer *self,
-	const gchar *name
+craft_economy_balance_in(
+	CraftServer   *self,
+	CraftCurrency  currency,
+	const gchar   *name
 ){
 	CraftEconomy *e = self->economy;
 	gint64 *b;
@@ -263,15 +295,16 @@ craft_economy_balance(
 	if (e == NULL || name == NULL)
 		return 0;
 	g_mutex_lock(&e->lock);
-	b = balance_of(e, name);
+	b = balance_of(e, currency, name);
 	v = (b != NULL) ? *b : 0;
 	g_mutex_unlock(&e->lock);
 	return v;
 }
 
 /**
- * craft_economy_transfer: (skip)
+ * craft_economy_transfer_in: (skip)
  * @self: the server
+ * @currency: of what
  * @from: who pays ("@bank" for coins deposited)
  * @to: who is paid ("@bank" for coins withdrawn)
  * @amount: coins, at least one
@@ -286,8 +319,9 @@ craft_economy_balance(
  * Returns: whether it was done
  */
 gboolean
-craft_economy_transfer(
+craft_economy_transfer_in(
 	CraftServer  *self,
+	CraftCurrency currency,
 	const gchar  *from,
 	const gchar  *to,
 	gint64        amount,
@@ -333,13 +367,13 @@ craft_economy_transfer(
 			*error = g_strdup("That account is frozen.");
 		return FALSE;
 	}
-	fb = balance_of(e, from);
-	tb = balance_of(e, to);
+	fb = balance_of(e, currency, from);
+	tb = balance_of(e, currency, to);
 	if (g_strcmp0(from, BANK) != 0 && (fb == NULL || *fb < amount))
 	{
 		g_mutex_unlock(&e->lock);
 		if (error != NULL)
-			*error = g_strdup_printf("Not enough coins (%" G_GINT64_FORMAT ").", fb != NULL ? *fb : 0);
+			*error = g_strdup_printf("Not enough %s (%" G_GINT64_FORMAT ").", currency == CRAFT_CURRENCY_LIBRECOIN ? "librecoin" : "coins", fb != NULL ? *fb : 0);
 		return FALSE;
 	}
 	if (g_strcmp0(to, BANK) != 0 && tb != NULL && *tb > MAX_COINS - amount)
@@ -349,9 +383,49 @@ craft_economy_transfer(
 			*error = g_strdup("That account is full.");
 		return FALSE;
 	}
-	record(e, g_get_real_time() / G_USEC_PER_SEC, from, to, amount, why);
+	record(e, currency, g_get_real_time() / G_USEC_PER_SEC, from, to, amount, why);
 	g_mutex_unlock(&e->lock);
 	return TRUE;
+}
+
+/**
+ * craft_economy_balance: (skip)
+ * @self: the server
+ * @name: an account
+ *
+ * Returns: its coins (0 for one never used)
+ */
+gint64
+craft_economy_balance(
+	CraftServer *self,
+	const gchar *name
+){
+	return craft_economy_balance_in(self, CRAFT_CURRENCY_COIN, name);
+}
+
+/**
+ * craft_economy_transfer: (skip)
+ * @self: the server
+ * @from: who pays
+ * @to: who is paid
+ * @amount: coins
+ * @why: a few words for the ledger
+ * @error: (out) (optional) (transfer full): why not, for the player
+ *
+ * craft_economy_transfer_in() with coins.
+ *
+ * Returns: whether it was done
+ */
+gboolean
+craft_economy_transfer(
+	CraftServer  *self,
+	const gchar  *from,
+	const gchar  *to,
+	gint64        amount,
+	const gchar  *why,
+	gchar       **error
+){
+	return craft_economy_transfer_in(self, CRAFT_CURRENCY_COIN, from, to, amount, why, error);
 }
 
 /* ── saving ──────────────────────────────────────────────────────────── */
@@ -441,7 +515,8 @@ craft_economy_save(
 		quoted(out, en->to);
 		g_string_append_printf(out, ", %" G_GINT64_FORMAT ", ", en->amount);
 		quoted(out, en->why);
-		g_string_append(out, "]\n");
+		/* (coins have no sixth: as before 0.91) */
+		g_string_append(out, en->currency == CRAFT_CURRENCY_LIBRECOIN ? ", lc]\n" : "]\n");
 	}
 	e->dirty = FALSE;
 	g_mutex_unlock(&e->lock);
@@ -518,15 +593,16 @@ craft_economy_load(
 	claimed = yaml_mapping_get_mapping_member(top, "opening");
 	for (i = 0; claimed != NULL && i < yaml_mapping_get_size(claimed) && i < 1000000; i++)
 	{
-		const gchar *name = yaml_mapping_get_key(claimed, i);
+		CraftCurrency currency;
+		g_autofree gchar *name = purse_name(yaml_mapping_get_key(claimed, i), &currency);
 		YamlNode *v = yaml_mapping_get_value(claimed, i);
 		const gchar *t = (v != NULL && yaml_node_get_node_type(v) == YAML_NODE_SCALAR) ? yaml_node_get_scalar(v) : NULL;
 		gint64 amount = (t != NULL) ? g_ascii_strtoll(t, NULL, 10) : 0;
 
 		if (!valid_account(name) || g_strcmp0(name, BANK) == 0 || amount < 0 || amount > MAX_COINS)
 			continue;
-		*opening_make(e, name) = amount;
-		*balance_make(e, name) = amount;
+		*opening_make(e, currency, name) = amount;
+		*balance_make(e, currency, name) = amount;
 	}
 	list = yaml_mapping_get_sequence_member(top, "ledger");
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < MAX_LEDGER; i++)
@@ -538,6 +614,7 @@ craft_economy_load(
 		gint64 amount;
 		gint64 when;
 		gint64 *fb;
+		CraftCurrency currency;
 
 		if (r == NULL || yaml_sequence_get_length(r) < 5)
 		{
@@ -549,23 +626,26 @@ craft_economy_load(
 		to = yaml_sequence_get_string_element(r, 2);
 		amount = yaml_sequence_get_int_element(r, 3);
 		why = yaml_sequence_get_string_element(r, 4);
-		fb = (from != NULL && g_strcmp0(from, BANK) != 0) ? balance_of(e, from) : NULL;
+		currency = (yaml_sequence_get_length(r) > 5 && g_strcmp0(yaml_sequence_get_string_element(r, 5), "lc") == 0)
+		           ? CRAFT_CURRENCY_LIBRECOIN : CRAFT_CURRENCY_COIN;
+		fb = (from != NULL && g_strcmp0(from, BANK) != 0) ? balance_of(e, currency, from) : NULL;
 		if (!valid_account(from) || !valid_account(to) || g_strcmp0(from, to) == 0 || amount < 1 || amount > MAX_COINS ||
 		    (g_strcmp0(from, BANK) != 0 && (fb == NULL || *fb < amount)))
 		{
 			dropped++;
 			continue;
 		}
-		record(e, when, from, to, amount, why);
+		record(e, currency, when, from, to, amount, why);
 	}
 	/* the file's balances, compared with the replay */
 	claimed = yaml_mapping_get_mapping_member(top, "accounts");
 	for (i = 0; claimed != NULL && i < yaml_mapping_get_size(claimed); i++)
 	{
-		const gchar *name = yaml_mapping_get_key(claimed, i);
+		CraftCurrency currency;
+		g_autofree gchar *name = purse_name(yaml_mapping_get_key(claimed, i), &currency);
 		YamlNode *v = yaml_mapping_get_value(claimed, i);
 		const gchar *t = (v != NULL && yaml_node_get_node_type(v) == YAML_NODE_SCALAR) ? yaml_node_get_scalar(v) : NULL;
-		gint64 *b = valid_account(name) ? balance_of(e, name) : NULL;
+		gint64 *b = valid_account(name) ? balance_of(e, currency, name) : NULL;
 		gint64 said = (t != NULL) ? g_ascii_strtoll(t, NULL, 10) : 0;
 
 		if ((b != NULL ? *b : 0) != said)
@@ -1403,29 +1483,35 @@ craft_economy_account_html(
 	g_mutex_lock(&e->lock);
 	if (name != NULL)
 	{
-		gint64 *b = balance_of(e, name);
+		gint64 *b = balance_of(e, CRAFT_CURRENCY_COIN, name);
+		gint64 *lc = balance_of(e, CRAFT_CURRENCY_LIBRECOIN, name);
 		g_autofree gchar *n = esc(name);
 
 		g_string_append_printf(out, "<h2>%s</h2>\n<p class=\"balance\">%" G_GINT64_FORMAT " coins%s</p>\n", n, b != NULL ? *b : 0,
 		                       g_hash_table_contains(e->frozen, key) ? " (frozen)" : "");
+		if (lc != NULL && *lc != 0)
+			g_string_append_printf(out, "<p class=\"balance\">%" G_GINT64_FORMAT " librecoin</p>\n", *lc);
 	}
 	else
 	{
 		g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(e->accounts), (GCompareFunc)g_strcmp0);
 		GList *l;
 
-		g_string_append(out, "<h2>Accounts</h2>\n<table class=\"table\"><tr><th>Account</th><th>Coins</th></tr>\n");
+		g_string_append(out, "<h2>Accounts</h2>\n<table class=\"table\"><tr><th>Account</th><th>Holds</th></tr>\n");
 		for (l = names; l != NULL; l = l->next)
 		{
-			g_autofree gchar *n = esc(l->data);
+			CraftCurrency currency;
+			g_autofree gchar *whose = purse_name(l->data, &currency);
+			g_autofree gchar *n = esc(whose);
 
-			g_string_append_printf(out, "<tr><td>%s%s</td><td>%" G_GINT64_FORMAT "</td></tr>\n", n,
-			                       g_hash_table_contains(e->frozen, l->data) ? " (frozen)" : "",
-			                       *(gint64 *)g_hash_table_lookup(e->accounts, l->data));
+			g_string_append_printf(out, "<tr><td>%s%s</td><td>%" G_GINT64_FORMAT "%s</td></tr>\n", n,
+			                       g_hash_table_contains(e->frozen, whose) ? " (frozen)" : "",
+			                       *(gint64 *)g_hash_table_lookup(e->accounts, l->data),
+			                       currency == CRAFT_CURRENCY_LIBRECOIN ? " librecoin" : "");
 		}
 		g_string_append(out, "</table>\n");
 	}
-	g_string_append(out, "<h2>Ledger</h2>\n<table class=\"table\"><tr><th>When</th><th>From</th><th>To</th><th>Coins</th><th>For</th></tr>\n");
+	g_string_append(out, "<h2>Ledger</h2>\n<table class=\"table\"><tr><th>When</th><th>From</th><th>To</th><th>Amount</th><th>For</th></tr>\n");
 	for (i = e->ledger->len; i-- > 0 && shown < (name != NULL ? 50u : 100u);)
 	{
 		Entry *en = g_ptr_array_index(e->ledger, i);
@@ -1442,8 +1528,8 @@ craft_economy_account_html(
 		f = esc(en->from);
 		to = esc(en->to);
 		why = esc(en->why);
-		g_string_append_printf(out, "<tr><td>%s</td><td>%s</td><td>%s</td><td>%" G_GINT64_FORMAT "</td><td>%s</td></tr>\n",
-		                       when, f, to, en->amount, why);
+		g_string_append_printf(out, "<tr><td>%s</td><td>%s</td><td>%s</td><td>%" G_GINT64_FORMAT "%s</td><td>%s</td></tr>\n",
+		                       when, f, to, en->amount, en->currency == CRAFT_CURRENCY_LIBRECOIN ? " librecoin" : "", why);
 		shown++;
 	}
 	g_string_append(out, "</table>\n");

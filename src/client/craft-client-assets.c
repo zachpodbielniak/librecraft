@@ -391,7 +391,7 @@ craft_client_draw_mob(
 
 	/* the pose: 30 frames a second while walking, held while standing (a
 	 * shadow pass draws the pose the colour pass will) */
-	if (moving && !self->shadow_pass)
+	if (moving && !self->shadow_pass && !self->drawn_before)
 		e->anim += dt * 30.0f;
 	lift = mob->lift;
 	if (mob->anim_count > 0 && !self->shadow_pass)
@@ -411,7 +411,6 @@ craft_client_draw_mob(
 	{
 		guint8 l = (guint8)(255.0f * craft_client_light_at(self, e->pos[0], e->pos[1] + art->height * 0.5,
 		                                                   e->pos[2], self->model_shader == NULL));
-		Color tint = { l, l, l, 255 };
 
 		/* a crawler (0.58) is the walker's model laid face down, its head
 		 * forward: rlgl's matrix turns it (raymath is not gnu89) */
@@ -422,14 +421,14 @@ craft_client_draw_mob(
 			rlRotatef((gfloat)e->yaw + 180.0f, 0.0f, 1.0f, 0.0f);
 			rlTranslatef(0.0f, 0.0f, -0.9f);
 			rlRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-			DrawModelEx(mob->model, (Vector3){ 0.0f, 0.0f, 0.0f }, (Vector3){ 0.0f, 1.0f, 0.0f }, 0.0f,
-			            (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, tint);
+			craft_client_draw_model(self, &mob->model, (Vector3){ 0.0f, 0.0f, 0.0f }, 0.0f,
+			                        (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, WHITE, (gfloat)l / 255.0f);
 			rlPopMatrix();
 			return TRUE;
 		}
 		/* models face +Z; a yaw of 0 looks toward -Z, so turn half a circle more */
-		DrawModelEx(mob->model, (Vector3){ feet.x, feet.y + lift * size, feet.z }, (Vector3){ 0.0f, 1.0f, 0.0f },
-		            (gfloat)e->yaw + 180.0f, (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, tint);
+		craft_client_draw_model(self, &mob->model, (Vector3){ feet.x, feet.y + lift * size, feet.z }, (gfloat)e->yaw + 180.0f,
+		                        (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, WHITE, (gfloat)l / 255.0f);
 	}
 	return TRUE;
 }
@@ -486,6 +485,61 @@ craft_client_shade(
 ){
 	f = CLAMP(f, 0.0f, 1.0f);
 	return (Color){ (guint8)(c.r * f), (guint8)(c.g * f), (guint8)(c.b * f), c.a };
+}
+
+/**
+ * craft_client_draw_cube: (skip)
+ * @self: a client in its 3D pass
+ * @centre: its middle, render space
+ * @width: along X
+ * @height: along Y
+ * @length: along Z
+ * @color: its own colour
+ * @light: the light on it, 0 .. 1 (craft_client_light_at())
+ *
+ * A box in the world.  The picture being traced, if there is one, takes the
+ * box as well: with its colour, without the light, which it works out.
+ */
+void
+craft_client_draw_cube(
+	CraftClient *self,
+	Vector3      centre,
+	gfloat       width,
+	gfloat       height,
+	gfloat       length,
+	Color        color,
+	gfloat       light
+){
+	if (self->trace != NULL)
+		craft_client_trace_add_cube(self, centre, width, height, length, color);
+	DrawCube(centre, width, height, length, craft_client_shade(color, light));
+}
+
+/**
+ * craft_client_draw_model: (skip)
+ * @self: a client in a shadow pass or its 3D pass
+ * @model: the model, its shader set
+ * @at: where its origin goes, render space
+ * @degrees: how far it is turned about Y
+ * @scale: its size along its own axes
+ * @color: what its colours are multiplied with
+ * @light: the light on it, 0 .. 1
+ *
+ * DrawModelEx(), for the traced picture too, like craft_client_draw_cube().
+ */
+void
+craft_client_draw_model(
+	CraftClient *self,
+	const Model *model,
+	Vector3      at,
+	gfloat       degrees,
+	Vector3      scale,
+	Color        color,
+	gfloat       light
+){
+	if (self->trace != NULL && !self->shadow_pass)
+		craft_client_trace_add_model(self, model, at, degrees, scale, color);
+	DrawModelEx(*model, at, (Vector3){ 0.0f, 1.0f, 0.0f }, degrees, scale, craft_client_shade(color, light));
 }
 
 /**

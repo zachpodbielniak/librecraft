@@ -231,6 +231,7 @@ craft_client_finalize(
 	g_clear_pointer(&self->auth_nonce, g_bytes_unref);
 	g_free(self->auth_context);
 	g_free(self->shot_path);
+	g_free(self->photo_script);
 	g_free(self->mesh_signature);
 	g_free(self->shadow_signature);
 	g_free(self->pending_world);
@@ -673,6 +674,9 @@ reset_session(
 ){
 	CraftDecodedChunk *d;
 
+	/* (0.87) the camera and the picture being traced are of that world */
+	craft_client_photo_leave(self, NULL);
+	craft_client_trace_cancel(self);
 	/* the recipe book's index and goals belong to the world being left
 	 * (the goals were saved as they changed) */
 	craft_client_recipes_free(self);
@@ -1016,6 +1020,26 @@ craft_client_set_drive_lift(
 ){
 	g_return_if_fail(CRAFT_IS_CLIENT(self));
 	self->drive_lift = CLAMP(lift, -1.0, 1.0);
+}
+
+/**
+ * craft_client_set_photo:
+ * @self: a client
+ * @script: (nullable): what is done in it, as `/photo` takes it: words with
+ *   commas between them, e.g. "at=0 70 12,look=180 -10,lens=1.4,focus=6"
+ *
+ * Opens photo mode once the world is joined and the queued commands are
+ * done, and sets its camera (scripted screenshots use it, 0.87).
+ * docs/gameplay/photo-mode.org lists the words.
+ */
+void
+craft_client_set_photo(
+	CraftClient *self,
+	const gchar *script
+){
+	g_return_if_fail(CRAFT_IS_CLIENT(self));
+	g_free(self->photo_script);
+	self->photo_script = g_strdup(script);
 }
 
 /*
@@ -1401,6 +1425,12 @@ flush_pending_commands(
 		if (g_strcmp0(line, "/respawn") == 0)
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+			continue;
+		}
+		/* (0.87) /photo WORDS: photo mode, for scripted runs */
+		if (g_strcmp0(line, "/photo") == 0 || g_str_has_prefix(line, "/photo "))
+		{
+			craft_client_photo_run(self, line + strlen("/photo"));
 			continue;
 		}
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
@@ -2197,7 +2227,7 @@ apply_sky(
 	gfloat   *out_day
 ){
 	gfloat dust = 0.0f;
-	gfloat hours = (gfloat)fmod(self->world_time / 1000.0 + 6.0, 24.0);
+	gfloat hours = (gfloat)craft_client_photo_hour(self, fmod(self->world_time / 1000.0 + 6.0, 24.0));
 	GrlVector3 sun;
 	GrlColor sun_color;
 	GrlColor zenith;
@@ -2297,10 +2327,12 @@ apply_sky(
 		lit.b = (guint8)(sun_color.b * day);
 		lit.a = 255;
 		lrg_light_set_set_directional(self->lights, &dir, &lit);
+		craft_client_trace_set_light(self, &sun, &lit, &amb, &horizon, 0.045f * dust * dust);
 	}
 	else
 	{
 		lrg_light_set_set_directional(self->lights, NULL, NULL);
+		craft_client_trace_set_light(self, &sun, NULL, &amb, &horizon, 0.045f * dust * dust);
 	}
 	*out_day = day;
 	self->daylight = day;
@@ -2313,14 +2345,15 @@ draw_shadows(
 	const gfloat *eye,
 	const gfloat *fwd
 ){
-	gfloat up[3] = { 0.0f, 1.0f, 0.0f };
+	gfloat up[3];
+	gfloat fov;
+	gfloat aspect;
 	GrlShader *caster;
 	guint n;
 	guint p;
 
-	n = lrg_shadow_renderer_update(self->shadows, self->lights, eye, fwd, up,
-	                               (gfloat)craft_config_get_int(self->config, "client.graphics.fov"),
-	                               (gfloat)self->width / (gfloat)MAX(self->height, 1), 0.1f);
+	craft_client_photo_lens(self, up, &fov, &aspect);
+	n = lrg_shadow_renderer_update(self->shadows, self->lights, eye, fwd, up, fov, aspect, 0.1f);
 	caster = lrg_shadow_renderer_get_caster_shader(self->shadows);
 	if (n == 0 || caster == NULL)
 		return;
@@ -2335,20 +2368,34 @@ draw_shadows(
 	}
 }
 
+static void draw_scene(CraftClient *self, gpointer data);
+
+/* what draw_world() has worked out for draw_scene() */
+typedef struct
+{
+	gfloat   eye[3];    /* render space */
+	GrlColor horizon;
+} Scene;
+
+/*
+ * draw_world:
+ *
+ * Everything that is worked out once a frame, then the scene: into the window
+ * or the target of client.graphics.quality, or as often as photo mode wants
+ * it (0.87: a picture larger than the window is the same frame once more).
+ */
 static void
 draw_world(
 	CraftClient *self
 ){
-	gboolean indoors;
+	Scene scene;
 	gdouble eye[3];
 	gdouble dir[3];
 	gfloat feye[3];
 	gfloat ffwd[3];
 	gfloat day;
-	GrlColor horizon;
-	GrlVector3 cam;
-	GHashTableIter iter;
-	gpointer v;
+	gfloat up[3];
+	gfloat fov;
 
 	craft_client_eye(self, eye, dir);
 	/*
@@ -2369,9 +2416,10 @@ draw_world(
 	ffwd[2] = (gfloat)dir[2];
 	lrg_camera3d_set_position_xyz(self->camera, feye[0], feye[1], feye[2]);
 	lrg_camera3d_set_target_xyz(self->camera, feye[0] + ffwd[0], feye[1] + ffwd[1], feye[2] + ffwd[2]);
-	/* a scope narrows the view (0.41) */
-	lrg_camera3d_set_fovy(self->camera, (gfloat)(craft_config_get_int(self->config, "client.graphics.fov") /
-	                                             MAX(self->zoom, 1.0)));
+	/* a scope narrows the view (0.41); a camera rolls and has a lens (0.87) */
+	craft_client_photo_lens(self, up, &fov, NULL);
+	lrg_camera3d_set_up_xyz(self->camera, up[0], up[1], up[2]);
+	lrg_camera3d_set_fovy(self->camera, (self->photo != NULL) ? fov : (gfloat)(fov / MAX(self->zoom, 1.0)));
 
 	lrg_voxel_renderer_set_origin(self->renderer, self->origin[0], self->origin[1], self->origin[2]);
 	/* flowing fluid's texture runs on a clock of its own: it stops while a
@@ -2392,7 +2440,7 @@ draw_world(
 	CRAFT_PROF_BEGIN(self, CRAFT_PROF_MESHING);
 	lrg_voxel_renderer_update_d(self->renderer, eye[0], eye[1], eye[2]);
 	CRAFT_PROF_END(self, CRAFT_PROF_MESHING);
-	horizon = apply_sky(self, &day);
+	scene.horizon = apply_sky(self, &day);
 	/* spray and rings move with the frame (and hold still while paused) */
 	craft_client_splash_frame(self, eye, day);
 	craft_client_weather_frame(self, eye, day);
@@ -2422,14 +2470,61 @@ draw_world(
 	craft_client_monitors_update(self);
 	/* from here to craft_client_picture_end() the world goes into the target
 	 * of client.graphics.quality, or straight to the window with it off */
+	memcpy(scene.eye, feye, sizeof scene.eye);
+	if (self->photo != NULL)
+	{
+		craft_client_photo_draw(self, draw_scene, &scene);
+		return;
+	}
 	craft_client_picture_begin(self, eye);
-	ClearBackground((Color){ horizon.r, horizon.g, horizon.b, 255 });
+	draw_scene(self, &scene);
+	craft_client_picture_end(self);
+}
+
+/* a player: a body and a head */
+static void
+draw_player(
+	CraftClient   *self,
+	const gdouble *feet,
+	gboolean       seated
+){
+	/* sitting one is a legs' length lower */
+	gfloat high = seated ? 0.75f : 1.5f;
+	Vector3 body = { (gfloat)(feet[0] - self->origin[0]), (gfloat)(feet[1] + high * 0.5 - self->origin[1]),
+	                 (gfloat)(feet[2] - self->origin[2]) };
+	Vector3 head = { body.x, (gfloat)(feet[1] + high + 0.1 - self->origin[1]), body.z };
+	gfloat lf = craft_client_light_at(self, feet[0], feet[1] + 1.0, feet[2], TRUE);
+
+	craft_client_draw_cube(self, body, 0.6f, high, 0.35f, (Color){ 60, 110, 190, 255 }, lf);
+	craft_client_draw_cube(self, head, 0.5f, 0.5f, 0.5f, (Color){ 225, 180, 140, 255 }, lf);
+	DrawCubeWires(body, 0.6f, high, 0.35f, (Color){ 20, 30, 60, 255 });
+}
+
+/*
+ * draw_scene:
+ *
+ * The world into whatever target is bound, through self->camera.  Drawn again
+ * in the same frame (self->drawn_before) nothing in it moves on.
+ */
+static void
+draw_scene(
+	CraftClient *self,
+	gpointer     data
+){
+	const Scene *scene = data;
+	gboolean indoors;
+	GrlVector3 cam;
+	GHashTableIter iter;
+	gpointer v;
+
+	ClearBackground((Color){ scene->horizon.r, scene->horizon.g, scene->horizon.b, 255 });
 	lrg_camera_begin(LRG_CAMERA(self->camera));
-	cam.x = feye[0];
-	cam.y = feye[1];
-	cam.z = feye[2];
+	craft_client_photo_projection(self);
+	cam.x = scene->eye[0];
+	cam.y = scene->eye[1];
+	cam.z = scene->eye[2];
 	lrg_sky_dome_draw(self->sky, &cam);
-	craft_client_picture_draw_sun(self, feye);
+	craft_client_picture_draw_sun(self, scene->eye);
 	/* the Earth over the Moon (0.52) */
 	craft_client_moon_draw_earth(self);
 	craft_client_ship_draw_sky(self);
@@ -2459,16 +2554,12 @@ draw_world(
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		CraftRemotePlayer *p = v;
-		Vector3 body = { (gfloat)(p->pos[0] - self->origin[0]), (gfloat)(p->pos[1] + 0.75 - self->origin[1]),
-		                 (gfloat)(p->pos[2] - self->origin[2]) };
-		Vector3 head = { body.x, (gfloat)(p->pos[1] + 1.6 - self->origin[1]), body.z };
 
-		gfloat lf = craft_client_light_at(self, p->pos[0], p->pos[1] + 1.0, p->pos[2], TRUE);
-
-		DrawCube(body, 0.6f, 1.5f, 0.35f, craft_client_shade((Color){ 60, 110, 190, 255 }, lf));
-		DrawCube(head, 0.5f, 0.5f, 0.5f, craft_client_shade((Color){ 225, 180, 140, 255 }, lf));
-		DrawCubeWires(body, 0.6f, 1.5f, 0.35f, (Color){ 20, 30, 60, 255 });
+		draw_player(self, p->pos, FALSE);
 	}
+	/* (0.87) and the one whose camera it is */
+	if (craft_client_photo_sees_player(self))
+		draw_player(self, self->pos, self->vehicle != 0 || self->train != 0);
 
 	/* models draw lit (the light set's shader) in the colour pass */
 	craft_client_draw_entities(self);
@@ -2533,7 +2624,6 @@ draw_world(
 		}
 	}
 	lrg_camera_end(LRG_CAMERA(self->camera));
-	craft_client_picture_end(self);
 }
 
 /* ── the frame loop ──────────────────────────────────────────────────── */
@@ -2620,6 +2710,26 @@ run_pad_script(
 	self->pad_script_done = TRUE;
 }
 
+/**
+ * craft_client_screenshots_dir: (skip)
+ * @self: a client
+ *
+ * Returns: (transfer full): where screenshots and photos go
+ *   (client.screenshots.directory); it may not exist yet
+ */
+gchar *
+craft_client_screenshots_dir(
+	CraftClient *self
+){
+	g_autofree gchar *dir = craft_config_get_string(self->config, "client.screenshots.directory");
+	const gchar *pics;
+
+	if (*dir != '\0')
+		return (gchar *)g_steal_pointer(&dir);
+	pics = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES);
+	return g_build_filename(pics != NULL ? pics : g_get_home_dir(), "librecraft", NULL);
+}
+
 static void
 handle_global_keys(
 	CraftClient *self
@@ -2680,6 +2790,9 @@ handle_global_keys(
 		}
 		return;
 	}
+	/* (0.87) photo mode reads its own (craft_client_photo_update()) */
+	if (self->photo != NULL)
+		return;
 	/* paused, the pause menu takes the keys (Escape goes back a screen) */
 	if (self->paused)
 		return;
@@ -2712,25 +2825,24 @@ handle_global_keys(
 		self->tracker_hud = !self->tracker_hud;
 		craft_config_set_boolean(self->config, "client.recipes.hud_tracker", self->tracker_hud, NULL);
 	}
+	if (craft_client_key_pressed(self, CRAFT_KEY_PHOTO) && !self->dead && !self->inventory_open && !self->research_open &&
+	    !self->book_open && !self->chat_open)
+	{
+		craft_client_photo_enter(self);
+		return;
+	}
 	if (craft_client_key_pressed(self, CRAFT_KEY_DEBUG))
 		self->debug = !self->debug;
 	if (craft_client_key_pressed(self, CRAFT_KEY_FULLSCREEN))
 		ToggleFullscreen();
 	if (craft_client_key_pressed(self, CRAFT_KEY_SCREENSHOT))
 	{
-		g_autofree gchar *dir = craft_config_get_string(self->config, "client.screenshots.directory");
+		g_autofree gchar *dir = craft_client_screenshots_dir(self);
 		g_autoptr(GDateTime) now = g_date_time_new_now_local();
 		g_autofree gchar *stamp = g_date_time_format(now, "%Y-%m-%d_%H-%M-%S");
 		g_autofree gchar *file = g_strdup_printf("librecraft_%s.png", stamp);
 		g_autofree gchar *path = NULL;
 
-		if (*dir == '\0')
-		{
-			const gchar *pics = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES);
-
-			g_free(dir);
-			dir = g_build_filename(pics != NULL ? pics : g_get_home_dir(), "librecraft", NULL);
-		}
 		g_mkdir_with_parents(dir, 0755);
 		path = g_build_filename(dir, file, NULL);
 		TakeScreenshot(path);
@@ -2748,7 +2860,8 @@ update_cursor(
 	CraftClient *self
 ){
 	gboolean want = (self->state == CRAFT_CLIENT_PLAYING && !self->paused && !self->chat_open && !self->view_forced &&
-	                 !self->inventory_open && !self->research_open && !self->board_open && !self->book_open && !self->dead);
+	                 !self->inventory_open && !self->research_open && !self->board_open && !self->book_open && !self->dead &&
+	                 !craft_client_photo_wants_pointer(self));
 
 	if (want && !self->cursor_locked)
 	{
@@ -2785,6 +2898,14 @@ take_scripted_screenshot(
 	/* (0.70) not before the pretend pad has pressed everything */
 	if (self->pad_script != NULL && !self->pad_script_done)
 		return FALSE;
+	/* (0.87) nor before the pictures --photo asked for are written */
+	if (self->state == CRAFT_CLIENT_PLAYING && self->pending_commands->len == 0 && craft_client_photo_busy(self))
+	{
+		/* (while --photo waits for its own turn the frames go on counting) */
+		if (self->photo_script == NULL)
+			self->shot_from = self->frames_playing;
+		return FALSE;
+	}
 	/* a menu (--menu) settles in a few frames: nothing streams in */
 	if (self->state == CRAFT_CLIENT_MENU)
 	{
@@ -3196,7 +3317,8 @@ craft_client_run(
 		/* single player: the pause menu pauses the world (the server
 		 * decides whether it can: not with a second player online) */
 		if (self->integrated != NULL)
-			craft_server_set_paused(self->integrated, self->state == CRAFT_CLIENT_PLAYING && self->paused);
+			craft_server_set_paused(self->integrated, self->state == CRAFT_CLIENT_PLAYING &&
+			                        (self->paused || craft_client_photo_pauses(self)));
 		if (self->state == CRAFT_CLIENT_PLAYING)
 		{
 			CRAFT_PROF_BEGIN(self, CRAFT_PROF_PLAYER);
@@ -3207,6 +3329,8 @@ craft_client_run(
 			if (self->pending_commands->len > 0)
 				flush_pending_commands(self);
 		}
+		/* (0.87) after the player has moved: the camera follows */
+		craft_client_photo_update(self, dt);
 		craft_client_audio_update(self, dt);
 		self->shake = MAX(0.0, self->shake - dt);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_LIGHTING);
@@ -3262,6 +3386,10 @@ craft_client_run(
 		if (!craft_config_save(self->config, &error))
 			g_message("settings not saved: %s", error->message);
 	}
+	/* (0.87) a traced picture is given up, one being written is finished */
+	craft_client_photo_leave(self, NULL);
+	craft_client_trace_finish(self);
+	craft_client_photo_files_wait(self);
 	lrg_light_set_set_shadow_renderer(self->lights, NULL);
 	lrg_voxel_renderer_release_gpu(self->renderer);
 	craft_client_picture_shutdown(self);

@@ -164,7 +164,7 @@ craft_client_claims_draw(
 	gdouble y = self->pos[1];
 	guint i;
 
-	if (self->claims == NULL || self->claims->len == 0 || !holding_stake(self))
+	if (self->photo != NULL || self->claims == NULL || self->claims->len == 0 || !holding_stake(self))
 		return;
 	for (i = 0; i < self->claims->len; i++)
 	{

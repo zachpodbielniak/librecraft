@@ -216,5 +216,7 @@ craft_client_floodlights_frame(
 		lrg_light_set_set_spot_light(self->lights, id, &b->dir, b->inner, b->outer);
 		lrg_light_set_set_point_light_intensity(self->lights, id, b->intensity);
 		g_array_append_val(self->spot_ids, id);
+		if (self->trace != NULL)
+			craft_client_trace_add_beam(self, b->pos, &b->dir, b->radius, b->inner, b->outer, b->intensity);
 	}
 }

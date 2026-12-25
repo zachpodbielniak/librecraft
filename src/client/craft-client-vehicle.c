@@ -559,12 +559,11 @@ craft_client_draw_vehicle(
 	}
 	/* a closed cab (the eye inside its box) is not drawn around its own
 	 * rider: its windows are painted, and the road matters more */
-	if (e->id == self->vehicle && spec->seat_height + CRAFT_CLIENT_SEATED_EYE < spec->height)
+	if (!craft_client_photo_sees_player(self) && e->id == self->vehicle && spec->seat_height + CRAFT_CLIENT_SEATED_EYE < spec->height)
 		return TRUE;
 	art = art_of(spec->name);
 	{
 		guint8 l = (guint8)(255.0f * craft_client_light_at(self, at[0], at[1] + 0.5, at[2], self->model_shader == NULL));
-		Color tint = { l, l, l, 255 };
 
 		if (art < CRAFT_CLIENT_N_VEHICLES && self->vehicle_models[art].loaded)
 		{
@@ -575,10 +574,10 @@ craft_client_draw_vehicle(
 			gfloat cz = -mm->centre[0] * sinf(rad) + mm->centre[1] * cosf(rad);
 
 			craft_client_model_shader(self, &mm->model);
-			DrawModelEx(mm->model,
+			craft_client_draw_model(self, &mm->model,
 			            (Vector3){ (gfloat)(at[0] - self->origin[0]) - cx, (gfloat)(at[1] - self->origin[1]) + mm->lift + (gfloat)spec->model_y,
 			                       (gfloat)(at[2] - self->origin[2]) - cz },
-			            (Vector3){ 0.0f, 1.0f, 0.0f }, ry, (Vector3){ mm->scale, mm->scale, mm->scale }, tint);
+			            ry, (Vector3){ mm->scale, mm->scale, mm->scale }, WHITE, (gfloat)l / 255.0f);
 		}
 		else
 		{
@@ -589,8 +588,8 @@ craft_client_draw_vehicle(
 			Vector3 c = { (gfloat)(at[0] - self->origin[0]), (gfloat)(at[1] - self->origin[1] + spec->height * 0.5),
 			              (gfloat)(at[2] - self->origin[2]) };
 
-			DrawCube(c, along_x ? len : (gfloat)spec->half_width * 2.0f, (gfloat)spec->height,
-			         along_x ? (gfloat)spec->half_width * 2.0f : len, craft_client_shade((Color){ 120, 120, 130, 255 }, l / 255.0f));
+			craft_client_draw_cube(self, c, along_x ? len : (gfloat)spec->half_width * 2.0f, (gfloat)spec->height,
+			         along_x ? (gfloat)spec->half_width * 2.0f : len, (Color){ 120, 120, 130, 255 }, l / 255.0f);
 			DrawCubeWires(c, along_x ? len : (gfloat)spec->half_width * 2.0f, (gfloat)spec->height,
 			              along_x ? (gfloat)spec->half_width * 2.0f : len, (Color){ 20, 20, 20, 200 });
 		}

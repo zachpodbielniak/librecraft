@@ -61,6 +61,8 @@ typedef enum
 
 typedef struct _CraftClientMenu CraftClientMenu;
 typedef struct _CraftClientPicture CraftClientPicture;  /* craft-client-picture.c */
+typedef struct _CraftClientPhoto CraftClientPhoto;      /* craft-client-photo.h (0.87) */
+typedef struct _CraftClientTrace CraftClientTrace;      /* craft-client-photo-trace.c (0.87) */
 
 /* an overhead wire span: two utility poles (craft-client-wires.c) */
 typedef struct
@@ -97,6 +99,7 @@ typedef enum
 	CRAFT_KEY_TRAIN_REVERSE,
 	CRAFT_KEY_HORN,
 	CRAFT_KEY_PARTY_MARK,
+	CRAFT_KEY_PHOTO,
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -340,6 +343,11 @@ struct _CraftClient
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
 	CraftClientPicture     *picture;      /* (owned) (nullable) glow and film curve (craft-client-picture.c) */
+	CraftClientPhoto       *photo;        /* (owned) (nullable) photo mode, while it is open (0.87) */
+	gchar                  *photo_script; /* (owned) (nullable) --photo: how it opens once the --exec lines went */
+	GPtrArray              *photo_files;  /* (owned) (nullable) pictures being written (craft-client-photo-shot.c) */
+	CraftClientTrace       *trace;        /* (owned) (nullable) the picture being traced */
+	gboolean                drawn_before; /* this frame's world is drawn once more (a picture): nothing moves on */
 	LrgVoxelWetness        *wet;          /* (owned) (nullable) wet ground (craft-client-wet.c) */
 	CraftDimension          wet_where;    /* the world whose rain it is */
 	gfloat                  wet_forced[2]; /* --wetness: how wet, how full the puddles are */
@@ -634,7 +642,32 @@ void     craft_client_draw_model_casters  (CraftClient     *self,
 	((self)->prof_sum[(phase)] += (gdouble)(g_get_monotonic_time() - (self)->prof_start[(phase)]))
 gchar   *craft_client_profile_line        (CraftClient     *self);
 
+/* craft-client-assets.c: things in the world that are not blocks go through
+ * these, so that a traced picture has them too (0.87) */
+void     craft_client_draw_cube           (CraftClient     *self,
+                                           Vector3          centre,
+                                           gfloat           width,
+                                           gfloat           height,
+                                           gfloat           length,
+                                           Color            color,
+                                           gfloat           light);
+void     craft_client_draw_model          (CraftClient     *self,
+                                           const Model     *model,
+                                           Vector3          at,
+                                           gfloat           degrees,
+                                           Vector3          scale,
+                                           Color            color,
+                                           gfloat           light);
+
 /* craft-client-models.c (what everybody may call is in craft-client-models.h) */
+typedef void (*CraftClientModelsFunc)     (CraftClient     *self,
+                                           const Model     *model,
+                                           const Matrix    *place,
+                                           const guint8    *glow,
+                                           gpointer         data);
+void     craft_client_models_foreach      (CraftClient     *self,
+                                           CraftClientModelsFunc func,
+                                           gpointer         data);
 void     craft_client_models_load         (CraftClient     *self);
 void     craft_client_models_unload       (CraftClient     *self);
 void     craft_client_models_begin        (CraftClient     *self);
@@ -751,6 +784,15 @@ void     craft_client_rv_set_block        (CraftClient     *self,
                                            gint             z,
                                            guint16          block,
                                            guint16          state);
+gboolean craft_client_rv_blocks           (CraftClient     *self,
+                                           const gdouble   *from,
+                                           const gdouble   *dir,
+                                           gdouble          distance);
+void     craft_client_rv_foreach          (CraftClient     *self,
+                                           void           (*func) (CraftClient  *self,
+                                                                   LrgVoxelGrid *grid,
+                                                                   gpointer      data),
+                                           gpointer         data);
 void     craft_client_rv_gather           (CraftClient     *self);
 void     craft_client_rv_draw             (CraftClient     *self,
                                            gboolean         transparent);
@@ -819,6 +861,10 @@ void     craft_client_picture_draw_sun    (CraftClient     *self,
                                            const gfloat    *eye);
 gchar   *craft_client_picture_describe    (CraftClient     *self);
 void     craft_client_picture_shutdown    (CraftClient     *self);
+gboolean craft_client_picture_ready       (CraftClient     *self);
+LrgPostProcessor *craft_client_picture_new_chain (CraftClient *self);
+void     craft_client_picture_set_glows   (CraftClient     *self,
+                                           gboolean         glows);
 void     craft_client_wet_configure       (CraftClient     *self,
                                            gboolean         on,
                                            gboolean         ripples,
@@ -861,11 +907,75 @@ void     craft_client_splash_player       (CraftClient               *self,
 void     craft_client_splash_entity       (CraftClient       *self,
                                            CraftClientEntity *e);
 
+/* craft-client-photo.c (0.87): what the other files ask of photo mode.  Each
+ * has an answer while it is closed as well */
+typedef void (*CraftClientSceneFunc)   (CraftClient     *self,
+                                        gpointer         data);
+void     craft_client_photo_enter      (CraftClient     *self);
+void     craft_client_photo_leave      (CraftClient     *self,
+                                        const gchar     *why);
+void     craft_client_photo_update     (CraftClient     *self,
+                                        gdouble          dt);
+void     craft_client_photo_run        (CraftClient     *self,
+                                        const gchar     *words);
+gboolean craft_client_photo_eye        (CraftClient     *self,
+                                        gdouble         *eye,
+                                        gdouble         *dir);
+void     craft_client_photo_lens       (CraftClient     *self,
+                                        gfloat          *up,
+                                        gfloat          *fov,
+                                        gfloat          *aspect);
+gdouble  craft_client_photo_zoom       (CraftClient     *self);
+gdouble  craft_client_photo_hour       (CraftClient     *self,
+                                        gdouble          hour);
+gboolean craft_client_photo_sees_player (CraftClient    *self);
+gboolean craft_client_photo_wants_pointer (CraftClient  *self);
+gboolean craft_client_photo_pauses     (CraftClient     *self);
+gboolean craft_client_photo_busy       (CraftClient     *self);
+void     craft_client_photo_forget_target (CraftClient  *self);
+void     craft_client_photo_draw_panel (CraftClient     *self,
+                                        gint             scale);
+/* craft-client-photo-shot.c */
+void     craft_client_photo_draw       (CraftClient     *self,
+                                        CraftClientSceneFunc scene,
+                                        gpointer         data);
+void     craft_client_photo_projection (CraftClient     *self);
+void     craft_client_photo_files_wait (CraftClient     *self);
+/* craft-client-photo-trace.c */
+void     craft_client_trace_cancel     (CraftClient     *self);
+void     craft_client_trace_finish     (CraftClient     *self);
+void     craft_client_trace_set_light  (CraftClient     *self,
+                                        const GrlVector3 *to_sun,
+                                        const GrlColor  *sun,
+                                        const GrlColor  *ambient,
+                                        const GrlColor  *horizon,
+                                        gfloat           fog);
+void     craft_client_trace_add_cube   (CraftClient     *self,
+                                        Vector3          centre,
+                                        gfloat           width,
+                                        gfloat           height,
+                                        gfloat           length,
+                                        Color            color);
+void     craft_client_trace_add_model  (CraftClient     *self,
+                                        const Model     *model,
+                                        Vector3          at,
+                                        gfloat           degrees,
+                                        Vector3          scale,
+                                        Color            color);
+void     craft_client_trace_add_beam   (CraftClient     *self,
+                                        const gdouble   *pos,
+                                        const GrlVector3 *dir,
+                                        gfloat           radius,
+                                        gfloat           inner,
+                                        gfloat           outer,
+                                        gfloat           intensity);
+
 /* craft-client.c */
 void     craft_client_send             (CraftClient     *self,
                                      CraftPacket     *packet);
 gchar   *craft_client_saves_dir        (CraftClient     *self);
 gboolean craft_client_world_paused     (CraftClient     *self);
+gchar   *craft_client_screenshots_dir  (CraftClient     *self);
 void     craft_client_request_world    (CraftClient          *self,
                                         const gchar          *folder,
                                         const CraftLevelInfo *new_level);
@@ -891,6 +1001,13 @@ gboolean craft_client_key_down         (CraftClient     *self,
                                      CraftKey         key);
 gboolean craft_client_key_pressed      (CraftClient     *self,
                                      CraftKey         key);
+gboolean craft_client_key_held         (CraftClient     *self,
+                                     CraftKey         key);
+gboolean craft_client_key_hit          (CraftClient     *self,
+                                     CraftKey         key);
+void     craft_client_player_eye       (CraftClient     *self,
+                                     gdouble      *eye,
+                                     gdouble      *dir);
 void     craft_client_update_player    (CraftClient     *self,
                                      gdouble       dt);
 void     craft_client_eye              (CraftClient     *self,
@@ -962,6 +1079,8 @@ void     craft_client_recipes_save_tracked (CraftClient *self);
 void     craft_client_recipes_load_tracked (CraftClient *self);
 /* craft-client-weather.c: smog (0.47) */
 /* craft-client-pad.c (0.51): gamepads */
+gboolean     craft_ui_pad_edge             (CraftPadNav  nav);
+gboolean     craft_ui_pad_fired            (CraftPadNav  nav);
 CraftPad    *craft_pad_new                 (LrgInput    *input,
                                             CraftConfig *config);
 void         craft_pad_free                (CraftPad    *self);

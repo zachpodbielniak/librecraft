@@ -282,6 +282,10 @@ client:
       # Default: "H".
       horn: "H"
 
+      # Photo mode: a camera that flies free of you, and pictures without the HUD (0.87).
+      # Default: "P".
+      photo: "P"
+
     # Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; on Valve's pads also back-left-upper, back-right-upper, back-left-lower, back-right-lower (the grips: L4 R4 L5 R5), quick-access, left-trackpad-click and right-trackpad-click (0.53); empty: none). See docs/gameplay/controllers.org.
     pad:
 
@@ -409,6 +413,10 @@ client:
       # Default: "stick-left-click".
       horn: "stick-left-click"
 
+      # Photo mode (0.87); on a pad without back buttons it is in the pause menu.
+      # Default: "back-left-lower".
+      photo: "back-left-lower"
+
   # The recipe book (B) and the recipe tracker (0.45).
   recipes:
 
@@ -478,6 +486,49 @@ client:
     # Where screenshots go; empty uses the XDG pictures directory's librecraft folder.
     # Default: "".
     directory: ""
+
+  # Photo mode (0.87): the photo key, or Photo Mode in the pause menu.
+  photo:
+
+    # How far the camera may fly from its player, in blocks. It needs a clear line to the player as well.
+    # Range 4 to 64. Default: 32.
+    distance: 32
+
+    # Stop the world while photo mode is open, where a world can be paused: alone in single player.
+    # true or false. Default: true.
+    pause: true
+
+    # Show yourself in the picture. Photo mode's own switch changes this.
+    # true or false. Default: true.
+    show_player: true
+
+    # How fast the camera flies, blocks a second; sprint is three times that, Alt a quarter.
+    # Range 0.5 to 30. Default: 6.
+    speed: 6
+
+    # How large pictures are: as the window, 1920 x 1080, 2560 x 1440 or 3840 x 2160.
+    # One of: window|1080p|1440p|4k. Default: window.
+    size: window
+
+    # Ray traced pictures: light paths for each pixel. Four times as many halve the noise.
+    # Range 1 to 4096. Default: 128.
+    trace_samples: 128
+
+    # Ray traced pictures: the longest one may take; it is then finished with the paths it has.
+    # Range 5 to 3600. Default: 180.
+    trace_seconds: 180
+
+    # Ray traced pictures: processor threads to use; 0 takes half of them and leaves the rest to the game.
+    # Range 0 to 256. Default: 0.
+    trace_threads: 0
+
+    # Ray traced pictures: how many blocks around the camera are in them.
+    # Range 32 to 512. Default: 96.
+    trace_distance: 96
+
+    # Ray traced pictures: about how many MB one may use. The picture gets smaller, then what is far is left out, to stay within it.
+    # Range 256 to 16384. Default: 1536.
+    trace_memory: 1536
 
   # The server single-player worlds run on inside the client. Its gameplay settings are in the `server` section of this file.
   integrated_server:

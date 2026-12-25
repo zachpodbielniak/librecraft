@@ -50,7 +50,7 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research",
 	"client.controls.keys.recipe_book", "client.controls.keys.tracker",
 	"client.controls.keys.train_reverse", "client.controls.keys.horn",
-	"client.controls.keys.party_mark"
+	"client.controls.keys.party_mark", "client.controls.keys.photo"
 };
 
 /*
@@ -192,6 +192,26 @@ craft_client_key_down(
 	CraftClient *self,
 	CraftKey     key
 ){
+	/* (0.87) the camera is flown with them, the player stands still */
+	if (self->photo != NULL)
+		return FALSE;
+	return craft_client_key_held(self, key);
+}
+
+/**
+ * craft_client_key_held: (skip)
+ * @self: the client
+ * @key: an action
+ *
+ * craft_client_key_down() for what works in photo mode too.
+ *
+ * Returns: whether its key or button is held
+ */
+gboolean
+craft_client_key_held(
+	CraftClient *self,
+	CraftKey     key
+){
 	gint code = self->keys[key];
 
 	/* (0.51) or its gamepad button */
@@ -214,6 +234,25 @@ craft_client_key_pressed(
 	CraftClient *self,
 	CraftKey     key
 ){
+	if (self->photo != NULL)
+		return FALSE;
+	return craft_client_key_hit(self, key);
+}
+
+/**
+ * craft_client_key_hit: (skip)
+ * @self: the client
+ * @key: an action
+ *
+ * craft_client_key_pressed() for what works in photo mode too.
+ *
+ * Returns: whether its key or button went down this frame
+ */
+gboolean
+craft_client_key_hit(
+	CraftClient *self,
+	CraftKey     key
+){
 	gint code = self->keys[key];
 
 	if (!craft_ui_takes_pad() && craft_pad_pressed(self->pad, key))
@@ -230,9 +269,29 @@ craft_client_key_pressed(
  * @self: the client
  * @eye: (out) (array fixed-size=3): the eye position
  * @dir: (out) (array fixed-size=3): the unit view direction
+ *
+ * What the picture is seen from: the player's eye, or photo mode's camera.
  */
 void
 craft_client_eye(
+	CraftClient *self,
+	gdouble  *eye,
+	gdouble  *dir
+){
+	if (!craft_client_photo_eye(self, eye, dir))
+		craft_client_player_eye(self, eye, dir);
+}
+
+/**
+ * craft_client_player_eye: (skip)
+ * @self: the client
+ * @eye: (out) (array fixed-size=3): the eye position
+ * @dir: (out) (array fixed-size=3): the unit view direction
+ *
+ * The player's own eye, wherever photo mode's camera is.
+ */
+void
+craft_client_player_eye(
 	CraftClient *self,
 	gdouble  *eye,
 	gdouble  *dir
@@ -305,7 +364,7 @@ move_player(
 	gdouble wz = 0.0;
 	gdouble len;
 	gdouble speed;
-	gboolean can_input = !self->chat_open && !self->paused && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open;
+	gboolean can_input = self->photo == NULL && !self->chat_open && !self->paused && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open;
 	gboolean spectator = (self->mode == CRAFT_GAME_MODE_SPECTATOR);
 	LrgVoxelFluidSample wet;
 	gboolean swimming = FALSE;
@@ -881,13 +940,19 @@ interact(
 	    lrg_voxel_block_registry_get_render_mode(self->registry, self->target.id) == LRG_VOXEL_RENDER_LIQUID)
 		self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
 		                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
+	/* (0.87) nothing is aimed at from a camera: no outline in the picture */
+	if (self->photo != NULL)
+	{
+		craft_client_photo_forget_target(self);
+		return;
+	}
 	/* 0.60: a camper's block nearer than the world's is what is aimed at */
 	/* (0.77) whose name is shown */
 	self->looking_at = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 5.0) : 0;
 	self->rv_has_target = self->vehicle == 0 &&
 	                      craft_client_rv_aim(self, eye, dir, self->has_target ? self->target.distance : CRAFT_REACH,
 	                                          &self->rv_target, &self->rv_target_id);
-	if (self->chat_open || self->paused || self->inventory_open || self->book_open || self->research_open || self->board_open)
+	if (self->photo != NULL || self->chat_open || self->paused || self->inventory_open || self->book_open || self->research_open || self->board_open)
 	{
 		self->digging = FALSE;
 		return;
@@ -1120,7 +1185,7 @@ craft_client_update_player(
 		self->look_settle--;
 		(void)GetMouseDelta();
 	}
-	else if (self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open && !self->view_forced)
+	else if (self->photo == NULL && self->cursor_locked && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open && !self->view_forced)
 	{
 		Vector2 md = GetMouseDelta();
 
@@ -1131,9 +1196,12 @@ craft_client_update_player(
 	}
 	/* (0.53) what a Valve pad's gyro and right trackpad turned since the last
 	 * frame: taken every frame, so a menu left open does not store up a jump */
-	craft_pad_look(self->pad, &pad_turn[0], &pad_turn[1]);
+	if (self->photo != NULL)
+		pad_turn[0] = pad_turn[1] = 0.0;    /* (0.87) the camera's */
+	else
+		craft_pad_look(self->pad, &pad_turn[0], &pad_turn[1]);
 	/* (0.51) the right stick looks, faster the further it is pushed */
-	if (craft_pad_connected(self->pad) && !craft_ui_takes_pad() && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open &&
+	if (self->photo == NULL && craft_pad_connected(self->pad) && !craft_ui_takes_pad() && !self->paused && !self->chat_open && !self->inventory_open && !self->book_open && !self->research_open && !self->board_open &&
 	    !self->view_forced)
 	{
 		gdouble rx;

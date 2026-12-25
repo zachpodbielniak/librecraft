@@ -109,6 +109,7 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.tracker= (string, default =J=) :: Show or hide the recipe tracker's sidebar while playing (0.45).
 - =client.controls.keys.train_reverse= (string, default =X=) :: Driving a train: change direction (standing still) (0.48).
 - =client.controls.keys.horn= (string, default =H=) :: Driving a train: sound the horn (or whistle) while held (0.48).
+- =client.controls.keys.photo= (string, default =P=) :: Photo mode: a camera that flies free of you, and pictures without the HUD (0.87).
 
 *** =client.controls.pad=
 
@@ -145,6 +146,7 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 - =client.controls.pad.quick= (string, default =quick-access=) :: Valve's pads: the quick access (...) button opens the recipe book too (0.53).
 - =client.controls.pad.train_reverse= (string, default =face-west=) :: Driving a train: change direction.
 - =client.controls.pad.horn= (string, default =stick-left-click=) :: Driving a train: the horn.
+- =client.controls.pad.photo= (string, default =back-left-lower=) :: Photo mode (0.87); on a pad without back buttons it is in the pause menu.
 
 ** =client.recipes=
 
@@ -187,6 +189,21 @@ Client-side mods (side `client` or `both`).
 Screenshots.
 
 - =client.screenshots.directory= (string, default =""=) :: Where screenshots go; empty uses the XDG pictures directory's librecraft folder.
+
+** =client.photo=
+
+Photo mode (0.87): the photo key, or Photo Mode in the pause menu.
+
+- =client.photo.distance= (number, 4 to 64, default =32=) :: How far the camera may fly from its player, in blocks. It needs a clear line to the player as well.
+- =client.photo.pause= (boolean, default =true=) :: Stop the world while photo mode is open, where a world can be paused: alone in single player.
+- =client.photo.show_player= (boolean, default =true=) :: Show yourself in the picture. Photo mode's own switch changes this.
+- =client.photo.speed= (number, 0.5 to 30, default =6=) :: How fast the camera flies, blocks a second; sprint is three times that, Alt a quarter.
+- =client.photo.size= (choice: window|1080p|1440p|4k, default =window=) :: How large pictures are: as the window, 1920 x 1080, 2560 x 1440 or 3840 x 2160.
+- =client.photo.trace_samples= (integer, 1 to 4096, default =128=) :: Ray traced pictures: light paths for each pixel. Four times as many halve the noise.
+- =client.photo.trace_seconds= (integer, 5 to 3600, default =180=) :: Ray traced pictures: the longest one may take; it is then finished with the paths it has.
+- =client.photo.trace_threads= (integer, 0 to 256, default =0=) :: Ray traced pictures: processor threads to use; 0 takes half of them and leaves the rest to the game.
+- =client.photo.trace_distance= (integer, 32 to 512, default =96=) :: Ray traced pictures: how many blocks around the camera are in them.
+- =client.photo.trace_memory= (integer, 256 to 16384, default =1536=) :: Ray traced pictures: about how many MB one may use. The picture gets smaller, then what is far is left out, to stay within it.
 
 ** =client.integrated_server=
 

@@ -836,17 +836,18 @@ void
 craft_client_trains_draw_track(
 	CraftClient *self
 ){
-	gdouble cam[3] = { self->pos[0], self->pos[1], self->pos[2] };
+	gdouble cam[3];
+	gdouble dir[3];
 	guint i;
 
 	if (self->rail_segs == NULL)
 		return;
+	craft_client_eye(self, cam, dir);
 	for (i = 0; i < self->rail_segs->len; i++)
 	{
 		RailSeg *s = g_ptr_array_index(self->rail_segs, i);
 		gdouble mid[3];
 		gfloat l;
-		Color tint;
 
 		craft_rail_geom_at(&s->geom, s->geom.length * 0.5, mid, NULL);
 		if (fabs(mid[0] - cam[0]) > DRAW_RANGE + s->geom.length || fabs(mid[2] - cam[2]) > DRAW_RANGE + s->geom.length)
@@ -856,9 +857,9 @@ craft_client_trains_draw_track(
 		if (!s->built)
 			continue;
 		l = craft_client_light_at(self, mid[0], mid[1] + 0.5, mid[2], TRUE);
-		tint = craft_client_shade((Color){ 255, 255, 255, 255 }, l);
-		DrawModel(s->model, (Vector3){ (gfloat)(s->mid[0] - self->origin[0]), (gfloat)(s->mid[1] - self->origin[1]),
-		                               (gfloat)(s->mid[2] - self->origin[2]) }, 1.0f, tint);
+		craft_client_draw_model(self, &s->model, (Vector3){ (gfloat)(s->mid[0] - self->origin[0]), (gfloat)(s->mid[1] - self->origin[1]),
+		                                                   (gfloat)(s->mid[2] - self->origin[2]) },
+		                        0.0f, (Vector3){ 1.0f, 1.0f, 1.0f }, WHITE, l);
 		/* the contact wire, and the catenary wire sagging above it */
 		if (s->electrified)
 		{
@@ -919,7 +920,7 @@ craft_client_trains_draw_track(
 			Vector3 pole = { (gfloat)(base[0] - self->origin[0]), (gfloat)((base[1] + top) * 0.5 - self->origin[1]),
 			                 (gfloat)(base[2] - self->origin[2]) };
 
-			DrawCube(pole, 0.3f, (gfloat)MAX(0.1, top - base[1]), 0.3f, (Color){ 46, 94, 58, 255 });
+			craft_client_draw_cube(self, pole, 0.3f, (gfloat)MAX(0.1, top - base[1]), 0.3f, (Color){ 46, 94, 58, 255 }, 1.0f);
 			DrawCubeWires(pole, 0.3f, (gfloat)MAX(0.1, top - base[1]), 0.3f, (Color){ 30, 60, 38, 255 });
 			DrawLine3D((Vector3){ (gfloat)(base[0] - self->origin[0]), (gfloat)(top - 0.2 - self->origin[1]), (gfloat)(base[2] - self->origin[2]) },
 			           (Vector3){ (gfloat)(over[0] - self->origin[0]), (gfloat)(over[1] + WIRE_HEIGHT + 0.9 - self->origin[1]),
@@ -963,9 +964,9 @@ draw_fittings(
 	gfloat hl = (gfloat)rs->length * 0.5f;
 	gfloat hw = (gfloat)rs->width * 0.5f;
 	gfloat h = (gfloat)rs->height;
-	Color steel = craft_client_shade((Color){ 96, 104, 112, 255 }, l);
-	Color dark = craft_client_shade((Color){ 58, 64, 70, 255 }, l);
-	Color red = craft_client_shade((Color){ 150, 44, 36, 255 }, l);
+	Color steel = (Color){ 96, 104, 112, 255 };
+	Color dark = (Color){ 58, 64, 70, 255 };
+	Color red = (Color){ 150, 44, 36, 255 };
 	guint n[CRAFT_TRAIN_FITS];
 	/* a kind's height is its tallest dome: its roof is lower, and how much differs.
 	 * What stands on it reaches down into it */
@@ -985,8 +986,8 @@ draw_fittings(
 		gfloat deep = 0.35f + 0.1f * (gfloat)n[CRAFT_TRAIN_FIT_PLOUGH];
 		gfloat high = 0.7f + 0.35f * (gfloat)n[CRAFT_TRAIN_FIT_PLOUGH];
 
-		DrawCube((Vector3){ 0.0f, 0.1f + high * 0.5f * (1.0f - 0.18f * (gfloat)i), -hl - deep * ((gfloat)i + 0.5f) },
-		         hw * 2.0f * (1.0f - 0.24f * (gfloat)i), high * (1.0f - 0.18f * (gfloat)i), deep, (i & 1) ? dark : steel);
+		craft_client_draw_cube(self, (Vector3){ 0.0f, 0.1f + high * 0.5f * (1.0f - 0.18f * (gfloat)i), -hl - deep * ((gfloat)i + 0.5f) },
+		         hw * 2.0f * (1.0f - 0.24f * (gfloat)i), high * (1.0f - 0.18f * (gfloat)i), deep, (i & 1) ? dark : steel, l);
 	}
 	for (side = -1; side <= 1; side += 2)
 	{
@@ -996,8 +997,8 @@ draw_fittings(
 			gint k;
 
 			for (k = -2; k <= 2; k++)
-				DrawCube((Vector3){ (gfloat)side * (hw + 0.05f), (rs->room ? 1.4f : 0.75f) + 0.95f * (gfloat)i, (gfloat)k * hl * 0.38f },
-				         0.1f, 0.85f, hl * 0.34f, ((k + (gint)i) & 1) ? dark : steel);
+				craft_client_draw_cube(self, (Vector3){ (gfloat)side * (hw + 0.05f), (rs->room ? 1.4f : 0.75f) + 0.95f * (gfloat)i, (gfloat)k * hl * 0.38f },
+				         0.1f, 0.85f, hl * 0.34f, ((k + (gint)i) & 1) ? dark : steel, l);
 		}
 		/* shutters over the windows */
 		if (n[CRAFT_TRAIN_FIT_SHUTTERS] > 0)
@@ -1005,8 +1006,8 @@ draw_fittings(
 			gint k;
 
 			for (k = 0; k < 4; k++)
-				DrawCube((Vector3){ (gfloat)side * (hw + 0.04f), h * 0.6f + 0.22f * (gfloat)k, 0.0f }, 0.07f, 0.13f,
-				         hl * (0.9f + 0.3f * (gfloat)n[CRAFT_TRAIN_FIT_SHUTTERS]), steel);
+				craft_client_draw_cube(self, (Vector3){ (gfloat)side * (hw + 0.04f), h * 0.6f + 0.22f * (gfloat)k, 0.0f }, 0.07f, 0.13f,
+				         hl * (0.9f + 0.3f * (gfloat)n[CRAFT_TRAIN_FIT_SHUTTERS]), steel, l);
 		}
 		/* spikes */
 		for (i = 0; n[CRAFT_TRAIN_FIT_SPIKES] > 0 && i < 4 + 3 * n[CRAFT_TRAIN_FIT_SPIKES]; i++)
@@ -1020,16 +1021,17 @@ draw_fittings(
 	{
 		gfloat r = 0.22f + 0.08f * (gfloat)n[CRAFT_TRAIN_FIT_TANK];
 
-		DrawCylinderEx((Vector3){ hw * 0.4f, roof + r, hl * 0.2f }, (Vector3){ hw * 0.4f, roof + r, hl * 0.75f }, r, r, 10, red);
+		DrawCylinderEx((Vector3){ hw * 0.4f, roof + r, hl * 0.2f }, (Vector3){ hw * 0.4f, roof + r, hl * 0.75f }, r, r, 10,
+		               craft_client_shade(red, l));
 		for (i = 0; i < 2; i++)
-			DrawCube((Vector3){ hw * 0.4f, roof - 0.1f, hl * (0.3f + 0.35f * (gfloat)i) }, r * 1.6f, 0.6f, 0.15f, dark);
+			craft_client_draw_cube(self, (Vector3){ hw * 0.4f, roof - 0.1f, hl * (0.3f + 0.35f * (gfloat)i) }, r * 1.6f, 0.6f, 0.15f, dark, l);
 	}
 	if (n[CRAFT_TRAIN_FIT_QUIET] > 0)
 		DrawCylinderEx((Vector3){ -hw * 0.4f, roof + 0.1f, 0.0f }, (Vector3){ -hw * 0.4f, roof + 0.1f, 0.6f + 0.5f * (gfloat)n[CRAFT_TRAIN_FIT_QUIET] },
-		               0.2f, 0.2f, 8, dark);
+		               0.2f, 0.2f, 8, craft_client_shade(dark, l));
 	/* the engine's own: louvres on its roof for each step up */
 	for (i = 0; i < n[CRAFT_TRAIN_FIT_POWER] + n[CRAFT_TRAIN_FIT_SPEED]; i++)
-		DrawCube((Vector3){ 0.0f, roof, -hl * 0.55f + 0.7f * (gfloat)i }, hw * 0.8f, 0.4f, 0.4f, (i & 1) ? dark : steel);
+		craft_client_draw_cube(self, (Vector3){ 0.0f, roof, -hl * 0.55f + 0.7f * (gfloat)i }, hw * 0.8f, 0.4f, 0.4f, (i & 1) ? dark : steel, l);
 	rlPopMatrix();
 }
 
@@ -1072,15 +1074,14 @@ craft_client_trains_draw(
 			if (rs->room && craft_client_rv_has_car(self, t->id, i, &inside) && inside)
 				continue;
 			car_now(t, i, pos, &yaw);
-			/* a closed cab is not drawn around its own driver */
-			if (t->id == self->train && i == self->train_car && rs->traction != CRAFT_TRACTION_NONE &&
+			/* a closed cab is not drawn around its own driver (a camera sees it) */
+			if (!craft_client_photo_sees_player(self) && t->id == self->train && i == self->train_car && rs->traction != CRAFT_TRACTION_NONE &&
 			    rs->traction != CRAFT_TRACTION_HAND && self->train_seat == 0)
 				continue;
 			if (c->fit != 0)
 				draw_fittings(self, rs, c, pos, yaw);
 			l = craft_client_light_at(self, pos[0], pos[1] + 1.5, pos[2], self->model_shader == NULL);
-			tint = (Color){ (guchar)(((rs->paint >> 16) & 0xff) * l), (guchar)(((rs->paint >> 8) & 0xff) * l),
-			                (guchar)((rs->paint & 0xff) * l), 255 };
+			tint = (Color){ (guchar)(rs->paint >> 16), (guchar)(rs->paint >> 8), (guchar)rs->paint, 255 };
 			if (art != NULL)
 			{
 				/* the model is long along x: fitted to the car, its front turned to the car's heading */
@@ -1098,11 +1099,11 @@ craft_client_trains_draw(
 				if ((t->flags & 2) != 0)
 					art->model.transform = rotate_x(14.0f * (gfloat)G_PI / 180.0f);
 				craft_client_model_shader(self, &art->model);
-				DrawModelEx(art->model,
+				craft_client_draw_model(self, &art->model,
 				            (Vector3){ (gfloat)(pos[0] - self->origin[0]) - ox,
 				                       (gfloat)(pos[1] + RAIL_LIFT - self->origin[1]) - art->minimum_y * sy,
 				                       (gfloat)(pos[2] - self->origin[2]) - oz },
-				            (Vector3){ 0.0f, 1.0f, 0.0f }, rot, (Vector3){ sx, sy, sz }, tint);
+				            rot, (Vector3){ sx, sy, sz }, tint, l);
 				art->model.transform = keep;
 			}
 			else
@@ -1113,8 +1114,8 @@ craft_client_trains_draw(
 				Vector3 cbox = { (gfloat)(pos[0] - self->origin[0]), (gfloat)(pos[1] + RAIL_LIFT + rs->height * 0.5 - self->origin[1]),
 				                 (gfloat)(pos[2] - self->origin[2]) };
 
-				DrawCube(cbox, along_x ? (gfloat)rs->length : (gfloat)rs->width, (gfloat)rs->height,
-				         along_x ? (gfloat)rs->width : (gfloat)rs->length, craft_client_shade((Color){ 120, 90, 70, 255 }, l));
+				craft_client_draw_cube(self, cbox, along_x ? (gfloat)rs->length : (gfloat)rs->width, (gfloat)rs->height,
+				         along_x ? (gfloat)rs->width : (gfloat)rs->length, (Color){ 120, 90, 70, 255 }, l);
 			}
 		}
 	}

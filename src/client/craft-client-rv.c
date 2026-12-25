@@ -466,6 +466,79 @@ craft_client_rv_aim(
 }
 
 /**
+ * craft_client_rv_blocks: (skip)
+ * @self: a client
+ * @from: (array fixed-size=3): where the line starts
+ * @dir: (array fixed-size=3): its direction, unit length
+ * @distance: how long it is
+ *
+ * Whether a camper or a car's room stands in a line.  The one @from is in
+ * does not count: whoever sits in it looks out of its windows, and photo
+ * mode's camera may show it from outside (0.87).
+ *
+ * Returns: whether one does
+ */
+gboolean
+craft_client_rv_blocks(
+	CraftClient   *self,
+	const gdouble *from,
+	const gdouble *dir,
+	gdouble        distance
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		LrgVoxelRayHit hit;
+
+		if (rv->posed && lrg_voxel_grid_contains_point(rv->grid, from, distance + 1.0) &&
+		    !lrg_voxel_grid_contains_point(rv->grid, from, 0.1) &&
+		    lrg_voxel_grid_raycast(rv->grid, LRG_VOXEL_RAY_VISIBLE, from, dir, distance, &hit))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/**
+ * craft_client_rv_foreach: (skip)
+ * @self: a client
+ * @func: called with each interior drawn this frame, at its place
+ * @data: for @func
+ */
+void
+craft_client_rv_foreach(
+	CraftClient  *self,
+	void        (*func) (CraftClient  *self,
+	                     LrgVoxelGrid *grid,
+	                     gpointer      data),
+	gpointer      data
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+
+		if (!rv->posed)
+			continue;
+		/* as craft_client_rv_draw() has it */
+		if (rv->train == 0 || rv->bare || rv->inside)
+			func(self, rv->grid, data);
+		else if (rv->outside != NULL)
+			func(self, rv->outside, data);
+	}
+}
+
+/**
  * craft_client_rv_set_block: (skip)
  * @self: a client
  * @id: a camper

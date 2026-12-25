@@ -21,6 +21,7 @@ static gint      opt_sequence_step = 4;
 static gchar    *opt_view = NULL;
 static gchar    *opt_wetness = NULL;
 static gchar    *opt_drive = NULL;
+static gchar    *opt_photo = NULL;
 static gchar   **opt_exec = NULL;
 static gboolean  opt_show_inventory = FALSE;
 static gboolean  opt_show_research = FALSE;
@@ -67,6 +68,7 @@ static GOptionEntry entries[] = {
 	{ "view", 0, 0, G_OPTION_ARG_STRING, &opt_view, "Fix the view direction (for screenshots)", "YAW,PITCH" },
 	{ "wetness", 0, 0, G_OPTION_ARG_STRING, &opt_wetness, "Fix how wet the ground is and how full its puddles, 0 to 1 (for screenshots)", "WET,PUDDLES" },
 	{ "drive", 0, 0, G_OPTION_ARG_STRING, &opt_drive, "Hold the throttle, steering and (an airship) climb of what is driven (for screenshots)", "THROTTLE,STEER[,LIFT]" },
+	{ "photo", 0, 0, G_OPTION_ARG_STRING, &opt_photo, "Open photo mode after the --exec lines and do WORDS there, e.g. \"at=0 70 12,look=180 -10,lens=1.4,hour=19,take\" (for screenshots)", "WORDS" },
 	{ "show-inventory", 0, 0, G_OPTION_ARG_NONE, &opt_show_inventory, "Open the inventory screen once joined (for screenshots)", NULL },
 	{ "show-research", 0, 0, G_OPTION_ARG_NONE, &opt_show_research, "Open the tech tree once joined (for screenshots)", NULL },
 	{ "show-recipes", 0, 0, G_OPTION_ARG_STRING, &opt_show_recipes, "Open the recipe book on ITEM once joined (for screenshots)", "ITEM" },
@@ -249,12 +251,13 @@ main(
 		"  librecraft --list-keys\n"
 		"  librecraft --install-mod ~/Downloads/my_mod.tar.gz   # or the Mods screen\n"
 		"  librecraft --screenshot shot.png --frames 300 --view 30,-12 --exec \"/gamemode creative\"\n"
+		"  librecraft --world castle --photo \"fov=40,hour=19,size=4k,take=castle.png\" --screenshot panel.png\n"
 		"  librecraft --world castle --show-recipes bolt_rifle --track bolt_rifle   # the recipe book and tracker\n"
 		"  librecraft --exec \"/spill 4000\" --exec \"/sleep 3\" --exec \"/time add 72000\"   # /sleep: a pause between lines\n"
 		"\n"
 		"In game: WASD move, Space jump (double tap to fly in creative), mouse to look,\n"
 		"left click break, right click place, 1-9 or wheel pick a block, T chat,\n"
-		"/ command, F3 debug, F2 screenshot, Esc the game menu.\n"
+		"/ command, F3 debug, F2 screenshot, P photo mode, Esc the game menu.\n"
 		"\n"
 		"License: AGPL-3.0-or-later (see --license)\n");
 	if (!g_option_context_parse(ctx, &argc, &argv, &error))
@@ -335,6 +338,8 @@ main(
 		if (g_strv_length(parts) == 3)
 			craft_client_set_drive_lift(client, g_ascii_strtod(parts[2], NULL));
 	}
+	if (opt_photo != NULL)
+		craft_client_set_photo(client, opt_photo);
 	if (opt_wetness != NULL)
 	{
 		g_auto(GStrv) parts = g_strsplit(opt_wetness, ",", 2);

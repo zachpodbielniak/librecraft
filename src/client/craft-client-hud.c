@@ -1220,7 +1220,7 @@ craft_client_draw_entities(
 			Vector3 c = { p.x, p.y + 0.25f + 0.08f * sinf(age * 3.0f), p.z };
 			Color col = item_color(self, e->item);
 
-			DrawCube(c, 0.25f, 0.25f, 0.25f, craft_client_shade(col, lf));
+			craft_client_draw_cube(self, c, 0.25f, 0.25f, 0.25f, col, lf);
 			DrawCubeWires(c, 0.25f, 0.25f, 0.25f, (Color){ 0, 0, 0, 120 });
 		}
 		else if (g_strcmp0(e->kind, "tnt") == 0)
@@ -1228,7 +1228,7 @@ craft_client_draw_entities(
 			Vector3 c = { p.x, p.y + 0.5f, p.z };
 			gboolean flash = ((gint)(age * 4.0f)) % 2 == 1;
 
-			DrawCube(c, 0.98f, 0.98f, 0.98f, craft_client_shade(flash ? (Color){ 250, 250, 250, 255 } : (Color){ 200, 64, 46, 255 }, lf));
+			craft_client_draw_cube(self, c, 0.98f, 0.98f, 0.98f, flash ? (Color){ 250, 250, 250, 255 } : (Color){ 200, 64, 46, 255 }, lf);
 		}
 		else if (craft_client_draw_vehicle(self, e, p))
 		{
@@ -1281,12 +1281,12 @@ craft_client_draw_entities(
 				g_variant_lookup(e->extra, "yaw", "d", &byaw);
 			dx = -sinf((gfloat)(byaw * G_PI / 180.0));
 			dz = -cosf((gfloat)(byaw * G_PI / 180.0));
-			DrawCube((Vector3){ p.x - dx * 0.35f, p.y + 0.15f, p.z - dz * 0.35f }, fabsf(dx) > 0.7f ? 0.8f : 0.5f, 0.28f,
-			         fabsf(dx) > 0.7f ? 0.5f : 0.8f, craft_client_shade((Color){ 50, 60, 110, 255 }, lf));
-			DrawCube((Vector3){ p.x + dx * 0.4f, p.y + 0.18f, p.z + dz * 0.4f }, fabsf(dx) > 0.7f ? 0.7f : 0.6f, 0.32f,
-			         fabsf(dx) > 0.7f ? 0.6f : 0.7f, craft_client_shade((Color){ 60, 110, 190, 255 }, lf));
-			DrawCube((Vector3){ p.x + dx * 0.95f, p.y + 0.22f, p.z + dz * 0.95f }, 0.42f, 0.42f, 0.42f,
-			         craft_client_shade((Color){ 205, 165, 130, 255 }, lf));
+			craft_client_draw_cube(self, (Vector3){ p.x - dx * 0.35f, p.y + 0.15f, p.z - dz * 0.35f }, fabsf(dx) > 0.7f ? 0.8f : 0.5f, 0.28f,
+			         fabsf(dx) > 0.7f ? 0.5f : 0.8f, (Color){ 50, 60, 110, 255 }, lf);
+			craft_client_draw_cube(self, (Vector3){ p.x + dx * 0.4f, p.y + 0.18f, p.z + dz * 0.4f }, fabsf(dx) > 0.7f ? 0.7f : 0.6f, 0.32f,
+			         fabsf(dx) > 0.7f ? 0.6f : 0.7f, (Color){ 60, 110, 190, 255 }, lf);
+			craft_client_draw_cube(self, (Vector3){ p.x + dx * 0.95f, p.y + 0.22f, p.z + dz * 0.95f }, 0.42f, 0.42f, 0.42f,
+			         (Color){ 205, 165, 130, 255 }, lf);
 		}
 		else if (g_strcmp0(e->kind, "zombie") == 0)
 		{
@@ -1295,10 +1295,10 @@ craft_client_draw_entities(
 			Vector3 head = { p.x + fwd.x * 0.05f, p.y + 1.7f, p.z + fwd.z * 0.05f };
 			Vector3 arms = { p.x + fwd.x * 0.35f, p.y + 1.3f, p.z + fwd.z * 0.35f };
 
-			DrawCube(legs, 0.5f, 0.8f, 0.3f, craft_client_shade((Color){ 50, 60, 120, 255 }, lf));
-			DrawCube(body, 0.55f, 0.65f, 0.32f, craft_client_shade((Color){ 60, 140, 140, 255 }, lf));
-			DrawCube(head, 0.5f, 0.5f, 0.5f, craft_client_shade((Color){ 90, 150, 70, 255 }, lf));
-			DrawCube(arms, 0.6f, 0.2f, 0.25f, craft_client_shade((Color){ 90, 150, 70, 255 }, lf));
+			craft_client_draw_cube(self, legs, 0.5f, 0.8f, 0.3f, (Color){ 50, 60, 120, 255 }, lf);
+			craft_client_draw_cube(self, body, 0.55f, 0.65f, 0.32f, (Color){ 60, 140, 140, 255 }, lf);
+			craft_client_draw_cube(self, head, 0.5f, 0.5f, 0.5f, (Color){ 90, 150, 70, 255 }, lf);
+			craft_client_draw_cube(self, arms, 0.6f, 0.2f, 0.25f, (Color){ 90, 150, 70, 255 }, lf);
 		}
 		else if (g_strcmp0(e->kind, "spider") == 0)
 		{
@@ -1306,21 +1306,21 @@ craft_client_draw_entities(
 			Vector3 head = { p.x + fwd.x * 0.6f, p.y + 0.5f, p.z + fwd.z * 0.6f };
 			gint leg;
 
-			DrawCube(body, 0.9f, 0.5f, 0.9f, craft_client_shade((Color){ 40, 34, 30, 255 }, lf));
-			DrawCube(head, 0.5f, 0.45f, 0.5f, craft_client_shade((Color){ 55, 45, 40, 255 }, lf));
+			craft_client_draw_cube(self, body, 0.9f, 0.5f, 0.9f, (Color){ 40, 34, 30, 255 }, lf);
+			craft_client_draw_cube(self, head, 0.5f, 0.45f, 0.5f, (Color){ 55, 45, 40, 255 }, lf);
 			for (leg = -1; leg <= 1; leg += 2)
-				DrawCube((Vector3){ p.x, p.y + 0.35f, p.z }, leg < 0 ? 1.6f : 0.2f, 0.1f, leg < 0 ? 0.2f : 1.6f,
-				         (Color){ 25, 20, 18, 255 });
+				craft_client_draw_cube(self, (Vector3){ p.x, p.y + 0.35f, p.z }, leg < 0 ? 1.6f : 0.2f, 0.1f, leg < 0 ? 0.2f : 1.6f,
+				         (Color){ 25, 20, 18, 255 }, 1.0f);
 		}
 		else if (g_strcmp0(e->kind, "cow") == 0)
 		{
 			Vector3 body = { p.x, p.y + 0.9f, p.z };
 			Vector3 head = { p.x + fwd.x * 0.65f, p.y + 1.15f, p.z + fwd.z * 0.65f };
 
-			DrawCube(body, fabsf(fwd.x) > 0.7f ? 1.2f : 0.7f, 0.7f, fabsf(fwd.x) > 0.7f ? 0.7f : 1.2f, craft_client_shade((Color){ 90, 62, 40, 255 }, lf));
-			DrawCube((Vector3){ body.x, body.y + 0.2f, body.z }, 0.4f, 0.3f, 0.4f, craft_client_shade((Color){ 235, 235, 230, 255 }, lf));
-			DrawCube(head, 0.45f, 0.45f, 0.45f, craft_client_shade((Color){ 70, 48, 32, 255 }, lf));
-			DrawCube((Vector3){ p.x, p.y + 0.3f, p.z }, 0.6f, 0.6f, 0.6f, craft_client_shade((Color){ 70, 48, 32, 255 }, lf));
+			craft_client_draw_cube(self, body, fabsf(fwd.x) > 0.7f ? 1.2f : 0.7f, 0.7f, fabsf(fwd.x) > 0.7f ? 0.7f : 1.2f, (Color){ 90, 62, 40, 255 }, lf);
+			craft_client_draw_cube(self, (Vector3){ body.x, body.y + 0.2f, body.z }, 0.4f, 0.3f, 0.4f, (Color){ 235, 235, 230, 255 }, lf);
+			craft_client_draw_cube(self, head, 0.45f, 0.45f, 0.45f, (Color){ 70, 48, 32, 255 }, lf);
+			craft_client_draw_cube(self, (Vector3){ p.x, p.y + 0.3f, p.z }, 0.6f, 0.6f, 0.6f, (Color){ 70, 48, 32, 255 }, lf);
 		}
 	}
 }
@@ -1513,6 +1513,12 @@ craft_client_draw_hud(
 	if (self->state != CRAFT_CLIENT_PLAYING)
 		return;
 
+	/* (0.87) a picture has nothing over it but photo mode's own bar */
+	if (self->photo != NULL)
+	{
+		craft_client_photo_draw_panel(self, scale);
+		return;
+	}
 	draw_fluid_view(self);
 	draw_name_tags(self, scale);
 	draw_resident_tag(self, scale);

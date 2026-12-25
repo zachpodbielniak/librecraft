@@ -37,10 +37,25 @@ craft_launch_pad_new(
 #define CRAFT_TYPE_ROCKET (craft_rocket_get_type())
 G_DECLARE_FINAL_TYPE(CraftRocket, craft_rocket, CRAFT, ROCKET, CraftEntity)
 
+/**
+ * CraftRocketPayload:
+ * @CRAFT_ROCKET_EMPTY: nothing, or a crew that left it on the way
+ * @CRAFT_ROCKET_SATELLITE: a satellite
+ * @CRAFT_ROCKET_RELAY: a relay satellite, for the net between worlds (0.90)
+ *
+ * What a rocket takes into orbit.
+ */
+typedef enum
+{
+	CRAFT_ROCKET_EMPTY,
+	CRAFT_ROCKET_SATELLITE,
+	CRAFT_ROCKET_RELAY
+} CraftRocketPayload;
+
 CraftEntity *
 craft_rocket_new(
-	const gchar *owner,
-	gboolean     payload
+	const gchar        *owner,
+	CraftRocketPayload  payload
 );
 
 #define CRAFT_TYPE_CINDER_COLOSSUS (craft_cinder_colossus_get_type())

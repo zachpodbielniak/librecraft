@@ -431,5 +431,8 @@ materials:
   network_switch: { hardness: 1, resistance: 3 }
   network_router: { hardness: 1, resistance: 3 }
   network_gateway: { hardness: 1, resistance: 3 }
+  satellite_uplink: { hardness: 1.5, resistance: 3 }
+  deep_space_dish: { hardness: 3, tool: pickaxe, resistance: 6 }
+  deep_space_dish_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
   wireless_point: { hardness: 1, resistance: 3 }
   fibre_line: { hardness: 1, resistance: 3 }

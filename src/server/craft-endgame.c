@@ -674,6 +674,14 @@ pad_whole(
 	return TRUE;
 }
 
+/* what a rocket can take up */
+static gboolean
+is_payload(
+	const gchar *item
+){
+	return g_strcmp0(item, "satellite") == 0 || g_strcmp0(item, "relay_satellite") == 0 || g_strcmp0(item, "crew_capsule") == 0;
+}
+
 /* what is missing, or NULL: ready (the pad's shape is checked at launch) */
 static const gchar *
 missing(
@@ -687,8 +695,8 @@ missing(
 		return "three rocket hull sections";
 	if (g_strcmp0(slot_item(self, PAD_GUIDANCE, NULL), "guidance_unit") != 0)
 		return "a guidance unit";
-	if (g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "satellite") != 0 && g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "crew_capsule") != 0)
-		return "a payload: a satellite or a crew capsule";
+	if (!is_payload(slot_item(self, PAD_PAYLOAD, NULL)))
+		return "a payload: a satellite, a relay satellite or a crew capsule";
 	if (self->kerosene < PAD_TANK)
 		return "kerosene (16000 mB)";
 	if (self->oxygen < PAD_TANK)
@@ -797,7 +805,8 @@ craft_launch_pad_tick(
 	{
 		CraftInventory *inv = craft_block_entity_get_inventory(entity);
 		gboolean crewed = (g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "crew_capsule") == 0);
-		g_autoptr(CraftEntity) rocket = craft_rocket_new(craft_block_entity_get_owner(entity), !crewed);
+		g_autoptr(CraftEntity) rocket = craft_rocket_new(craft_block_entity_get_owner(entity), crewed ? CRAFT_ROCKET_EMPTY
+		                                                 : g_strcmp0(slot_item(self, PAD_PAYLOAD, NULL), "relay_satellite") == 0 ? CRAFT_ROCKET_RELAY : CRAFT_ROCKET_SATELLITE);
 		CraftItemStack hull = *craft_inventory_get(inv, PAD_HULL);
 
 		if (missing(self) != NULL)
@@ -846,7 +855,7 @@ craft_launch_pad_accepts(
 	case PAD_GUIDANCE:
 		return g_strcmp0(name, "guidance_unit") == 0;
 	case PAD_PAYLOAD:
-		return g_strcmp0(name, "satellite") == 0 || g_strcmp0(name, "crew_capsule") == 0;
+		return is_payload(name);
 	case PAD_FUEL_IN:
 		return g_strcmp0(name, "kerosene_canister") == 0 || g_strcmp0(name, "liquid_oxygen_canister") == 0;
 	default:
@@ -1037,7 +1046,7 @@ struct _CraftRocket
 	CraftEntity parent_instance;
 
 	gchar      *owner;   /* (owned) (nullable) */
-	gboolean    payload; /* it carries a satellite (a pad's); a summoned one is empty */
+	CraftRocketPayload payload; /* what a pad's carries; a summoned one is empty */
 	guint       ticks;
 	gdouble     speed;
 };
@@ -1062,8 +1071,10 @@ craft_rocket_tick(
 	if (self->ticks >= ROCKET_LIFE || pos[1] > ctx->server->level->max_y + 400)
 	{
 		/* an empty rocket (summoned) only burns out up there */
-		if (self->payload)
+		if (self->payload == CRAFT_ROCKET_SATELLITE)
 			craft_progression_orbit(ctx->server, self->owner);
+		else if (self->payload == CRAFT_ROCKET_RELAY)
+			craft_progression_relay(ctx->server, self->owner);
 		craft_entity_remove(entity);
 	}
 }
@@ -1111,20 +1122,20 @@ craft_rocket_init(
 /**
  * craft_rocket_new:
  * @owner: (nullable): whose launch it is
- * @payload: it carries a satellite into orbit (a launch pad's rocket);
- *   %FALSE for an empty one (`/summon rocket`) that counts for nothing
+ * @payload: what it carries into orbit (a launch pad's rocket);
+ *   %CRAFT_ROCKET_EMPTY for one (`/summon rocket`) that counts for nothing
  *
  * Returns: (transfer full): a rocket on its way up
  */
 CraftEntity *
 craft_rocket_new(
-	const gchar *owner,
-	gboolean     payload
+	const gchar        *owner,
+	CraftRocketPayload  payload
 ){
 	CraftRocket *self = g_object_new(CRAFT_TYPE_ROCKET, NULL);
 
 	self->owner = g_strdup(owner);
-	self->payload = payload ? TRUE : FALSE;
+	self->payload = payload;
 	return CRAFT_ENTITY(self);
 }
 

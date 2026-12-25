@@ -1278,6 +1278,9 @@ void         craft_progression_stat          (CraftServer       *self,
 void         craft_progression_orbit         (CraftServer       *self,
                                               const gchar       *player);
 guint        craft_progression_satellites    (CraftServer       *self);
+void         craft_progression_relay         (CraftServer       *self,
+                                              const gchar       *player);
+guint        craft_progression_relays        (CraftServer       *self);
 gchar       *craft_progression_record        (CraftServer       *self,
                                               guint64           *time);
 GPtrArray   *craft_progression_leaderboard   (CraftServer       *self);

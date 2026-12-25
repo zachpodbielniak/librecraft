@@ -1,0 +1,27 @@
+# Lines of the game's internet through the sky and between worlds (0.90;
+# docs/computers/links.org).  A device joins the network it is wired to with
+# every line of its kind that has its world in `worlds`.
+#
+#   name       what traceroute calls it
+#   kind       uplink (satellite_uplink) or dish (deep_space_dish)
+#   worlds     overworld, moon, mars, transit; one: from anywhere in it to
+#              anywhere in it
+#   ms         how long a message takes, one way
+#   mbit       megabits a second; every 100 TF of far compute an AI uses
+#              takes one
+#   satellites satellites in orbit it needs (a launch pad's payload)
+#   relays     relay satellites it needs
+#   share      what each relay satellite more than that adds, in megabits
+#   blocked    the sun is in the way: every so many game days, for so many;
+#              with `around` relay satellites the line goes around it
+#
+# A world added by a mod or later needs only its lines here.
+links:
+  - { name: "satellite", kind: uplink, worlds: [overworld], ms: 300, mbit: 20, satellites: 1, relays: 0, share: 20 }
+  - { name: "the Moon's orbit", kind: uplink, worlds: [moon], ms: 200, mbit: 20, satellites: 0, relays: 1, share: 20 }
+  - { name: "Earth to Moon", kind: dish, worlds: [overworld, moon], ms: 1300, mbit: 40, satellites: 0, relays: 0, share: 40 }
+  - { name: "Earth to Mars", kind: dish, worlds: [overworld, mars], ms: 3500, mbit: 5, satellites: 0, relays: 1, share: 5,
+      blocked: { every: 12, for: 2, around: 2 } }
+  - { name: "Moon to Mars", kind: dish, worlds: [moon, mars], ms: 3500, mbit: 5, satellites: 0, relays: 1, share: 5,
+      blocked: { every: 12, for: 2, around: 2 } }
+  - { name: "the ship", kind: dish, worlds: [overworld, transit], ms: 2000, mbit: 5, satellites: 0, relays: 0, share: 0 }

@@ -113,6 +113,10 @@ typedef guint32 Place;
 #define PLACE_NONE      (0u)
 #define PLACE_PUBLIC    (0xffffffffu)
 #define PLACE_FIBRE     (0x80000000u)
+/* a line of data/links.yaml: like fibre no segment, with a number of its own */
+#define PLACE_LINK(i)   (0xc0000000u | (Place)(i))
+#define IS_LINK(p)      ((p) != PLACE_PUBLIC && ((p) >> 30) == 3u)
+#define LINK_OF(p)      ((p) & 0xffffu)
 #define SEGMENT(comp, vlan) (((Place)(comp) << 6) | (Place)(vlan))
 #define MAX_VLAN        (63)
 
@@ -180,8 +184,10 @@ typedef struct
 {
 	gint64       key;
 	gchar       *owner;           /* (owned) lower case */
-	gboolean     gateway;
+	CraftNetRouterKind kind;
+	gboolean     gateway;         /* its kind is that */
 	gboolean     powered;
+	gboolean     covered;         /* a dish under a roof */
 	gint64       heard;
 	gboolean     transit;         /* others' messages may pass */
 	CraftIpRule  rules[CRAFT_IP_MAX_RULES];
@@ -258,6 +264,8 @@ struct _CraftInternet
 	GHashTable *addresses;        /* "owner address" → Host, as last settled */
 	GArray     *joined;           /* (element-type Hop): a way over the public net, put together */
 	guint64     day;
+	CraftLinkTable *links;        /* (owned) (nullable) */
+	gdouble     link_mbit[CRAFT_LINKS_MAX];  /* what each carries now, 0: down */
 	GArray     *points;           /* (element-type gint64): wireless points */
 	GHashTable *paths;            /* "place place owner owner" → GArray of gint64 router keys (nullable value: none) */
 	GArray     *loans;            /* (element-type Loan) */
@@ -448,6 +456,9 @@ cell_kind(
 		return CELL_ROUTER;
 	if (g_strcmp0(name, "network_gateway") == 0)
 		return CELL_GATEWAY;
+	/* (0.90) they join cables as a router does */
+	if (g_strcmp0(name, "satellite_uplink") == 0 || g_strcmp0(name, "deep_space_dish") == 0)
+		return CELL_ROUTER;
 	return CELL_NONE;
 }
 
@@ -622,6 +633,14 @@ craft_internet_init(
 	n->letters = g_sequence_new(letter_free);
 	n->errands = g_sequence_new(errand_free);
 	n->next_errand = 1;
+	/* (0.90) without its lines the net goes no further than fibre does */
+	{
+		g_autoptr(GError) error = NULL;
+
+		n->links = craft_link_table_load(craft_get_data_dir(), &error);
+		if (n->links == NULL)
+			g_warning("%s", error->message);
+	}
 	self->internet = n;
 }
 
@@ -664,6 +683,7 @@ craft_internet_free(
 	g_hash_table_unref(n->hosts);
 	g_hash_table_unref(n->routers);
 	g_hash_table_unref(n->owners);
+	g_clear_object(&n->links);
 	g_ptr_array_unref(n->peers);
 	g_array_unref(n->points);
 	g_array_unref(n->loans);
@@ -968,6 +988,23 @@ settle_places(
 		}
 		if (r->gateway && r->address != 0)
 			r->places[r->n_places++] = PLACE_PUBLIC;
+		/* (0.90) through the sky: every line of its kind that is up here */
+		if (n->links != NULL && r->kind >= CRAFT_NET_UPLINK)
+		{
+			gint x;
+			gint y;
+			gint z;
+			guint l;
+
+			craft_block_key_to_pos(r->key, &x, &y, &z);
+			for (l = 0; l < craft_link_table_get_count(n->links) && r->n_places < G_N_ELEMENTS(r->places) - 1; l++)
+			{
+				const CraftLinkSpec *spec = craft_link_table_get(n->links, l);
+
+				if (spec->dish == (r->kind == CRAFT_NET_DISH) && (spec->worlds & (1u << craft_dimension_at(x, z))) != 0 && n->link_mbit[l] > 0.0)
+					r->places[r->n_places++] = PLACE_LINK(l);
+			}
+		}
 	}
 
 	/* 2. hosts, in a fixed order, so that the same world gives the same addresses */
@@ -1079,10 +1116,16 @@ typedef struct
 	gboolean done;
 } Stop;
 
+static const gchar *const kind_names[] = { "router", "gateway", "uplink", "dish" };
+static const gchar *const titles[] = { "Router", "Gateway", "Satellite uplink", "Deep space dish" };
+
 static gdouble
 place_ms(
-	Place p
+	const CraftInternet *n,
+	Place                p
 ){
+	if (IS_LINK(p))
+		return craft_link_table_get(n->links, LINK_OF(p))->ms;
 	return (p == PLACE_PUBLIC) ? MS_PUBLIC : (p & PLACE_FIBRE) != 0 ? MS_FIBRE : MS_SEGMENT;
 }
 
@@ -1096,6 +1139,8 @@ place_mbit(
 
 	if (p == PLACE_PUBLIC)
 		return MBIT_PUBLIC;
+	if (IS_LINK(p))
+		return MAX(n->link_mbit[LINK_OF(p)], 1.0);
 	s = GPOINTER_TO_UINT(g_hash_table_lookup(n->speed, GUINT_TO_POINTER(c)));
 	return s > 0 ? (gdouble)s : MBIT_CABLE;
 }
@@ -1182,7 +1227,7 @@ search_way(
 
 				if (next == here.place || (p == r->n_places && !router_joins(r, to)))
 					continue;
-				cost = here.cost + MS_ROUTER + r->cost + place_ms(next);
+				cost = here.cost + MS_ROUTER + r->cost + place_ms(n, next);
 				k = GPOINTER_TO_UINT(g_hash_table_lookup(known_places, GUINT_TO_POINTER(next)));
 				if (k > 0)
 				{
@@ -1541,7 +1586,7 @@ time_over(
 					r->bytes += (guint64)bytes;
 			}
 		}
-		t += takes + place_ms(p) + (i > 0 ? MS_ROUTER : 0.0);
+		t += takes + place_ms(n, p) + (i > 0 ? MS_ROUTER : 0.0);
 		slow = MIN(slow, mbit);
 	}
 	if (from->wireless || to->wireless)
@@ -1743,7 +1788,7 @@ craft_internet_host(
 		if (h->router)
 		{
 			g_mutex_unlock(&n->lock);
-			craft_internet_router(self, key, report->owner, TRUE, report->powered);
+			craft_internet_router(self, key, report->owner, CRAFT_NET_GATEWAY, report->powered, FALSE);
 			return;
 		}
 		if (r != NULL && h->kind == CRAFT_NET_HOST_RACK)
@@ -1768,10 +1813,11 @@ craft_internet_host(
 void
 craft_internet_router(
 	CraftServer *self,
-	gint64       key,
-	const gchar *owner,
-	gboolean     gateway,
-	gboolean     powered
+	gint64             key,
+	const gchar       *owner,
+	CraftNetRouterKind kind,
+	gboolean           powered,
+	gboolean           covered
 ){
 	CraftInternet *n = self->internet;
 	g_autofree gchar *who = g_utf8_strdown(owner != NULL ? owner : "", -1);
@@ -1802,12 +1848,14 @@ craft_internet_router(
 				owner_row(n, owner);
 			n->moved = TRUE;
 		}
-		if (r->gateway != gateway || r->powered != powered)
+		if (r->kind != kind || r->powered != powered)
 		{
-			r->gateway = gateway;
+			r->kind = kind;
+			r->gateway = kind == CRAFT_NET_GATEWAY;
 			r->powered = powered;
 			n->moved = TRUE;
 		}
+		r->covered = covered;
 		r->heard = g_get_monotonic_time();
 	}
 	g_mutex_unlock(&n->lock);
@@ -2286,11 +2334,11 @@ do_trace(
 
 		if (r == NULL)
 			continue;
-		ms += MS_ROUTER + place_ms(hop->after);
+		ms += MS_ROUTER + place_ms(n, hop->after);
 		craft_block_key_to_pos(r->key, &x, &y, &z);
-		line = g_strdup_printf("%s%s%s at %d %d %d", owner_row(n, r->owner)->shown, *r->owner != '\0' ? "'s " : "", r->gateway ? "gateway" : "router", x, y, z);
+		line = g_strdup_printf("%s%s%s at %d %d %d", owner_row(n, r->owner)->shown, *r->owner != '\0' ? "'s " : "", kind_names[r->kind], x, y, z);
 		g_variant_builder_add(&b, "(sds)", line, ms,
-		                      hop->after == PLACE_PUBLIC ? "public net" : (hop->after & PLACE_FIBRE) != 0 ? "fibre" : "cable");
+		                      IS_LINK(hop->after) ? craft_link_table_get(n->links, LINK_OF(hop->after))->name : hop->after == PLACE_PUBLIC ? "public net" : (hop->after & PLACE_FIBRE) != 0 ? "fibre" : "cable");
 	}
 	if (target != NULL)
 		g_variant_builder_add(&b, "(sds)", target->name, ms, craft_ip_format(t.address, a));
@@ -2481,7 +2529,7 @@ do_routers(
 			g_variant_builder_add(&rules, "s", line);
 		}
 		g_variant_builder_open(&b, G_VARIANT_TYPE("a{sv}"));
-		g_variant_builder_add(&b, "{sv}", "kind", g_variant_new_string(r->gateway ? "gateway" : "router"));
+		g_variant_builder_add(&b, "{sv}", "kind", g_variant_new_string(kind_names[r->kind]));
 		g_variant_builder_add(&b, "{sv}", "x", g_variant_new_double(x));
 		g_variant_builder_add(&b, "{sv}", "y", g_variant_new_double(y));
 		g_variant_builder_add(&b, "{sv}", "z", g_variant_new_double(z));
@@ -3059,6 +3107,27 @@ collect(
 	}
 }
 
+/* what the lines through the sky carry now; under the lock */
+static void
+look_up(
+	CraftServer   *self,
+	CraftInternet *n
+){
+	guint satellites = craft_progression_satellites(self);
+	guint relays = craft_progression_relays(self);
+	guint i;
+
+	for (i = 0; n->links != NULL && i < craft_link_table_get_count(n->links); i++)
+	{
+		gdouble mbit = craft_link_spec_speed(craft_link_table_get(n->links, i), satellites, relays, self->level->time / 24000, NULL);
+
+		/* (a place that comes or goes changes every way there is) */
+		if (mbit != n->link_mbit[i])
+			n->moved = TRUE;
+		n->link_mbit[i] = mbit;
+	}
+}
+
 /**
  * craft_internet_global_tick: (skip)
  * @self: the server (its global tick: the regions rest)
@@ -3099,7 +3168,10 @@ craft_internet_global_tick(
 		}
 	}
 	if (self->ticks % 100 == 0)
+	{
 		collect(self, n);
+		look_up(self, n);
+	}
 	letters = g_ptr_array_new_with_free_func(letter_free);
 	while (g_sequence_get_length(n->letters) > 0 && letters->len < 1024)
 	{
@@ -3856,7 +3928,7 @@ craft_internet_window(
 	guint i;
 
 	g_variant_dict_init(&d, NULL);
-	g_variant_dict_insert(&d, "title", "s", "Router");
+	g_variant_dict_insert(&d, "title", "s", titles[CRAFT_NET_ROUTER]);
 	for (i = 0; lines[i] != NULL; i++)
 		if (*lines[i] != '\0')
 		{
@@ -3866,8 +3938,8 @@ craft_internet_window(
 		}
 	g_mutex_lock(&n->lock);
 	r = g_hash_table_lookup(n->routers, &key);
-	if (r != NULL && r->gateway)
-		g_variant_dict_insert(&d, "title", "s", "Gateway");
+	if (r != NULL)
+		g_variant_dict_insert(&d, "title", "s", titles[r->kind]);
 	if (r != NULL && (op || (g_strcmp0(r->owner, me) == 0 && *me != '\0')))
 	{
 		for (i = 0; i < r->n_rules && i < 8; i++)
@@ -4040,11 +4112,36 @@ craft_internet_describe(
 	if (r != NULL)
 	{
 		for (i = 0; i < r->n_places; i++)
-			if (r->places[i] != PLACE_PUBLIC)
+			if (r->places[i] != PLACE_PUBLIC && !IS_LINK(r->places[i]))
 				*((r->places[i] & PLACE_FIBRE) != 0 ? &fibres : &cables) += 1;
-		g_string_append_printf(out, "%s\njoins %u cable network%s%s\n", r->powered ? "running" : "no electricity", cables, cables == 1 ? "" : "s",
+		g_string_append_printf(out, "%s\njoins %u cable network%s%s\n", r->powered ? "running" : r->covered ? "something is above it: it needs the open sky" : "no electricity", cables, cables == 1 ? "" : "s",
 		                       fibres > 0 ? " and fibre" : "");
-		if (cables + fibres < 2 && r->address == 0)
+		/* (0.90) each line through the sky, and why one is down */
+		if (n->links != NULL && r->kind >= CRAFT_NET_UPLINK)
+		{
+			guint satellites = craft_progression_satellites(self);
+			guint relays = craft_progression_relays(self);
+			gint x;
+			gint y;
+			gint z;
+
+			craft_block_key_to_pos(r->key, &x, &y, &z);
+			for (i = 0; i < craft_link_table_get_count(n->links); i++)
+			{
+				const CraftLinkSpec *l = craft_link_table_get(n->links, i);
+				const gchar *why = NULL;
+				gdouble mbit;
+
+				if (l->dish != (r->kind == CRAFT_NET_DISH) || (l->worlds & (1u << craft_dimension_at(x, z))) == 0)
+					continue;
+				mbit = craft_link_spec_speed(l, satellites, relays, self->level->time / 24000, &why);
+				if (mbit > 0.0)
+					g_string_append_printf(out, "%s: up, %.0f megabits, %.1f s there\n", l->name, mbit, l->ms / 1000.0);
+				else
+					g_string_append_printf(out, "%s: down, %s\n", l->name, why);
+			}
+		}
+		else if (cables + fibres < 2 && r->address == 0)
 			g_string_append(out, "it has nothing to join yet: lay a second cable or fibre to it\n");
 		if (r->address != 0)
 			g_string_append_printf(out, "%s.net, %s, %u ports open\n", r->public_name, craft_ip_format(r->address, a), r->forwards->len);
@@ -4052,6 +4149,18 @@ craft_internet_describe(
 	}
 	g_mutex_unlock(&n->lock);
 	return g_string_free(g_steal_pointer(&out), FALSE);
+}
+
+/* where a place is drawn: worlds lie side by side, 400 blocks apart, not the
+ * millions they are */
+static void
+map_at(
+	gint     x,
+	gint     z,
+	gdouble *out
+){
+	out[0] = craft_dimension_local_x(x, z) + 400.0 * (gint)craft_dimension_at(x, z);
+	out[1] = craft_dimension_local_z(x, z);
 }
 
 /* a drawing from above: machines as dots, routers as squares, lines between those that share a cable or fibre */
@@ -4068,6 +4177,8 @@ draw_map(
 	gdouble lo[2] = { G_MAXDOUBLE, G_MAXDOUBLE };
 	gdouble hi[2] = { -G_MAXDOUBLE, -G_MAXDOUBLE };
 	gdouble scale;
+	gdouble at[2];
+	gdouble to[2];
 	guint i;
 	guint k;
 	guint lines = 0;
@@ -4081,27 +4192,29 @@ draw_map(
 			gint z;
 
 			craft_block_key_to_pos(((Router *)v)->key, &x, &y, &z);
-			lo[0] = MIN(lo[0], x);
-			lo[1] = MIN(lo[1], z);
-			hi[0] = MAX(hi[0], x);
-			hi[1] = MAX(hi[1], z);
+			map_at(x, z, at);
+			lo[0] = MIN(lo[0], at[0]);
+			lo[1] = MIN(lo[1], at[1]);
+			hi[0] = MAX(hi[0], at[0]);
+			hi[1] = MAX(hi[1], at[1]);
 			g_ptr_array_add(routers, v);
 		}
 	for (i = 0; i < hosts->len && i < 500; i++)
 	{
 		const Host *h = g_ptr_array_index(hosts, i);
 
-		lo[0] = MIN(lo[0], h->at[0]);
-		lo[1] = MIN(lo[1], h->at[2]);
-		hi[0] = MAX(hi[0], h->at[0]);
-		hi[1] = MAX(hi[1], h->at[2]);
+		map_at(h->at[0], h->at[2], at);
+		lo[0] = MIN(lo[0], at[0]);
+		lo[1] = MIN(lo[1], at[1]);
+		hi[0] = MAX(hi[0], at[0]);
+		hi[1] = MAX(hi[1], at[1]);
 	}
 	if (hosts->len + routers->len == 0)
 		return;
 	scale = 560.0 / MAX(MAX(hi[0] - lo[0], hi[1] - lo[1]), 8.0);
 	g_string_append(out, "<svg viewBox=\"0 0 640 640\" width=\"640\" height=\"640\" style=\"max-width:100%;background:#14181d\" role=\"img\" aria-label=\"Map of the network\">");
-#define SX(x) (30.0 + ((x) - lo[0]) * scale)
-#define SY(z) (40.0 + ((z) - lo[1]) * scale)
+#define SX(p) (30.0 + ((p)[0] - lo[0]) * scale)
+#define SY(p) (40.0 + ((p)[1] - lo[1]) * scale)
 	for (i = 0; i < routers->len; i++)
 	{
 		const Router *r = g_ptr_array_index(routers, i);
@@ -4110,12 +4223,16 @@ draw_map(
 		gint z;
 
 		craft_block_key_to_pos(r->key, &x, &y, &z);
+		map_at(x, z, at);
 		for (k = 0; k < hosts->len && k < 500; k++)
 		{
 			const Host *h = g_ptr_array_index(hosts, k);
 
 			if (h->place != PLACE_NONE && lines < 1500 && router_joins(r, h->place) && lines++ < 1500)
-				g_string_append_printf(out, "<line x1=\"%.0f\" y1=\"%.0f\" x2=\"%.0f\" y2=\"%.0f\" stroke=\"#5b6673\"/>", SX(x), SY(z), SX(h->at[0]), SY(h->at[2]));
+			{
+				map_at(h->at[0], h->at[2], to);
+				g_string_append_printf(out, "<line x1=\"%.0f\" y1=\"%.0f\" x2=\"%.0f\" y2=\"%.0f\" stroke=\"#5b6673\"/>", SX(at), SY(at), SX(to), SY(to));
+			}
 		}
 		for (k = i + 1; k < routers->len; k++)
 		{
@@ -4128,25 +4245,27 @@ draw_map(
 
 			for (p = 0; p < r->n_places; p++)
 				if (router_joins(o, r->places[p]))
-					color = (r->places[p] == PLACE_PUBLIC) ? "#4aa3df" : (r->places[p] & PLACE_FIBRE) != 0 ? "#e0a030" : "#5b6673";
+					color = (r->places[p] == PLACE_PUBLIC) ? "#4aa3df" : IS_LINK(r->places[p]) ? "#b48ce0" : (r->places[p] & PLACE_FIBRE) != 0 ? "#e0a030" : "#5b6673";
 			if (color == NULL || lines++ >= 3000)
 				continue;
 			craft_block_key_to_pos(o->key, &ox, &oy, &oz);
-			g_string_append_printf(out, "<line x1=\"%.0f\" y1=\"%.0f\" x2=\"%.0f\" y2=\"%.0f\" stroke=\"%s\" stroke-width=\"3\"/>", SX(x), SY(z), SX(ox), SY(oz), color);
+			map_at(ox, oz, to);
+			g_string_append_printf(out, "<line x1=\"%.0f\" y1=\"%.0f\" x2=\"%.0f\" y2=\"%.0f\" stroke=\"%s\" stroke-width=\"3\"/>", SX(at), SY(at), SX(to), SY(to), color);
 		}
-		g_string_append_printf(out, "<rect x=\"%.0f\" y=\"%.0f\" width=\"14\" height=\"14\" fill=\"%s\"/>", SX(x) - 7, SY(z) - 7, r->powered ? "#6fbf73" : "#c0392b");
+		g_string_append_printf(out, "<rect x=\"%.0f\" y=\"%.0f\" width=\"14\" height=\"14\" fill=\"%s\"/>", SX(at) - 7, SY(at) - 7, r->powered ? "#6fbf73" : "#c0392b");
 	}
 	for (i = 0; i < hosts->len && i < 500; i++)
 	{
 		const Host *h = g_ptr_array_index(hosts, i);
 		g_autofree gchar *name = g_markup_escape_text(h->name, -1);
 
+		map_at(h->at[0], h->at[2], at);
 		g_string_append_printf(out, "<circle cx=\"%.0f\" cy=\"%.0f\" r=\"5\" fill=\"%s\"/><text x=\"%.0f\" y=\"%.0f\" fill=\"#cfd6dd\" font-size=\"11\">%s</text>",
-		                       SX(h->at[0]), SY(h->at[2]), h->place != PLACE_NONE ? "#7ec8e3" : "#c0392b", SX(h->at[0]) + 8, SY(h->at[2]) + 4, name);
+		                       SX(at), SY(at), h->place != PLACE_NONE ? "#7ec8e3" : "#c0392b", SX(at) + 8, SY(at) + 4, name);
 	}
 #undef SX
 #undef SY
-	g_string_append(out, "</svg><p>Green squares are routers and gateways; orange lines fibre, blue ones the public net, grey ones cable. Red does not work.</p>");
+	g_string_append(out, "</svg><p>Green squares are routers and gateways; orange lines fibre, violet ones through the sky, blue ones the public net, grey ones cable. Worlds are drawn side by side. Red does not work.</p>");
 }
 
 /**
@@ -4328,8 +4447,8 @@ craft_internet_save(
 		gint z;
 
 		craft_block_key_to_pos(r->key, &x, &y, &z);
-		g_string_append_printf(out, "  - at: [%d, %d, %d]\n    owner: %s\n    gateway: %s\n    powered: %s\n    transit: %s\n    cost: %u\n    limit: %u\n    public: \"%s\"\n    name: %s\n    paid: %" G_GUINT64_FORMAT "\n    open:\n",
-		                       x, y, z, owner, r->gateway ? "true" : "false", r->powered ? "true" : "false", r->transit ? "true" : "false", r->cost, r->limit,
+		g_string_append_printf(out, "  - at: [%d, %d, %d]\n    owner: %s\n    gateway: %s\n    kind: %u\n    powered: %s\n    transit: %s\n    cost: %u\n    limit: %u\n    public: \"%s\"\n    name: %s\n    paid: %" G_GUINT64_FORMAT "\n    open:\n",
+		                       x, y, z, owner, r->gateway ? "true" : "false", (guint)r->kind, r->powered ? "true" : "false", r->transit ? "true" : "false", r->cost, r->limit,
 		                       craft_ip_format(r->address, a), name, r->paid);
 		for (i = 0; i < r->forwards->len; i++)
 		{
@@ -4514,6 +4633,7 @@ craft_internet_load(
 		r->key = craft_block_key(at[0], at[1], at[2]);
 		r->owner = g_utf8_strdown(text_of(m, "owner") != NULL ? text_of(m, "owner") : "", -1);
 		r->gateway = truth(m, "gateway");
+		r->kind = r->gateway ? CRAFT_NET_GATEWAY : (CraftNetRouterKind)CLAMP(yaml_mapping_has_member(m, "kind") ? yaml_mapping_get_int_member(m, "kind") : 0, 0, CRAFT_NET_DISH);
 		r->powered = truth(m, "powered");
 		r->transit = truth(m, "transit");
 		r->cost = (guint)CLAMP(yaml_mapping_get_int_member(m, "cost"), 0, 10000);
@@ -4582,6 +4702,7 @@ struct _CraftNetDevice
 	gchar            *block;     /* (owned) */
 	CraftPowerFlow    power;
 	gboolean          running;
+	gboolean          covered;   /* something is between it and the sky */
 	guint             age;
 };
 
@@ -4651,6 +4772,40 @@ craft_net_device_power_init(
 	iface->settle = device_settle;
 }
 
+static CraftNetRouterKind
+kind_of(
+	const gchar *block
+){
+	return g_strcmp0(block, "network_gateway") == 0 ? CRAFT_NET_GATEWAY : g_strcmp0(block, "satellite_uplink") == 0 ? CRAFT_NET_UPLINK
+	       : g_strcmp0(block, "deep_space_dish") == 0 ? CRAFT_NET_DISH : CRAFT_NET_ROUTER;
+}
+
+/* whether a block is above it, within 64 in what is loaded */
+static gboolean
+is_covered(
+	CraftBlockEntity       *entity,
+	struct _CraftTickRegion *region,
+	gint                    high
+){
+	gint x;
+	gint y;
+	gint z;
+	gint i;
+
+	craft_block_entity_get_position(entity, &x, &y, &z);
+	for (i = high; i < 64; i++)
+	{
+		CraftChunkPos c;
+
+		craft_chunk_pos_from_block(x, y + i, z, &c);
+		if (!lrg_voxel_world_has_chunk(region->world, c.x, c.y, c.z))
+			return FALSE;
+		if (lrg_voxel_world_get_voxel(region->world, x, y + i, z) != LRG_VOXEL_AIR)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 static void
 craft_net_device_tick(
 	CraftBlockEntity *entity,
@@ -4659,16 +4814,24 @@ craft_net_device_tick(
 	CraftNetDevice *self = CRAFT_NET_DEVICE(entity);
 	const CraftPowerSpec *spec = device_spec(self);
 	gboolean on = spec == NULL || self->power.given >= spec->watts * 0.9;
+	CraftNetRouterKind kind = kind_of(self->block);
 	gint x;
 	gint y;
 	gint z;
 
 	memset(&self->power, 0, sizeof(self->power));
+	/* (0.90) a dish under a roof hears nothing */
+	if (kind >= CRAFT_NET_UPLINK)
+	{
+		if (self->age % 20 == 0)
+			self->covered = is_covered(entity, ctx->region, kind == CRAFT_NET_DISH ? 2 : 1);
+		on = on && !self->covered;
+	}
 	if (on == self->running && self->age++ % 20 != 0)
 		return;
 	self->running = on;
 	craft_block_entity_get_position(entity, &x, &y, &z);
-	craft_internet_router(ctx->server, craft_block_key(x, y, z), craft_block_entity_get_owner(entity), g_strcmp0(self->block, "network_gateway") == 0, on);
+	craft_internet_router(ctx->server, craft_block_key(x, y, z), craft_block_entity_get_owner(entity), kind, on, self->covered);
 	/* an open window follows it */
 	{
 		guint i;
@@ -4698,7 +4861,7 @@ craft_net_device_describe(
 	guint i;
 
 	craft_block_entity_get_position(entity, &x, &y, &z);
-	g_variant_dict_insert(props, "title", "s", g_strcmp0(self->block, "network_gateway") == 0 ? "Gateway" : "Router");
+	g_variant_dict_insert(props, "title", "s", titles[kind_of(self->block)]);
 	if (server == NULL)
 		return;
 	text = craft_internet_describe(server, craft_block_key(x, y, z));
@@ -4752,7 +4915,7 @@ craft_net_device_new_for_block(
 ){
 	CraftNetDevice *d;
 
-	if (g_strcmp0(block, "network_router") != 0 && g_strcmp0(block, "network_gateway") != 0)
+	if (g_strcmp0(block, "network_router") != 0 && kind_of(block) == CRAFT_NET_ROUTER)
 		return NULL;
 	d = g_object_new(CRAFT_TYPE_NET_DEVICE, NULL);
 	d->block = g_strdup(block);

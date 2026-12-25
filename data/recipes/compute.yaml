@@ -45,3 +45,7 @@ recipes:
   - { type: shaped, pattern: ["III", "NXN", "III"], key: { I: iron_ingot, N: network_cable, X: network_switch }, result: rack_switch }
   - { type: shaped, pattern: ["III", "NXN", "III"], key: { I: iron_ingot, N: network_cable, X: network_gateway }, result: rack_router }
   - { type: shaped, pattern: ["III", "CXC", "III"], key: { I: iron_ingot, C: circuit_board, X: network_router }, result: rack_firewall }
+  # through the sky (0.90)
+  - { type: shaped, pattern: ["AAA", " MC", "SRS"], key: { A: aluminium_ingot, M: antenna_mast, C: circuit_board, S: steel_ingot, R: network_router }, result: satellite_uplink }
+  - { type: shaped, pattern: ["LLL", "LUL", "SGS"], key: { L: aluminium_alloy, U: satellite_uplink, G: guidance_unit, S: steel_ingot }, result: deep_space_dish }
+  - { type: shaped, pattern: ["PRP", "CSC", "PRP"], key: { P: solar_cell, R: radio_relay, C: microchip, S: satellite }, result: relay_satellite }

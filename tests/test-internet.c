@@ -146,7 +146,7 @@ router(
 	gboolean     gateway,
 	gboolean     powered
 ){
-	craft_internet_router(w->server, (gint64)KEY(dx, dz), owner, gateway, powered);
+	craft_internet_router(w->server, (gint64)KEY(dx, dz), owner, gateway ? CRAFT_NET_GATEWAY : CRAFT_NET_ROUTER, powered, FALSE);
 }
 
 /* blocks from (dx, dz) to (ex, ez) as the net sees them */

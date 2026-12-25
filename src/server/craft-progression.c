@@ -55,6 +55,7 @@ struct _CraftProgress
 	GHashTable *invites;   /* lower-case player name → team name */
 	GHashTable *stats;     /* player name → Stats */
 	guint       satellites;
+	guint       relays;      /* (0.90) relay satellites: they carry the net between worlds */
 	gchar      *first_orbit_by;
 	guint64     first_orbit_time;
 	gchar      *first_mars_by;    /* (nullable) who first breathed in a room of their own on Mars (0.80) */
@@ -390,6 +391,54 @@ craft_progression_orbit(
 	announce(self, first ? g_strdup_printf("%s put the world's first satellite in orbit! GPS now works everywhere and radios reach any distance.",
 	                                       player != NULL ? player : "Someone")
 	                     : g_strdup_printf("%s put a satellite in orbit.", player != NULL ? player : "Someone"));
+}
+
+/**
+ * craft_progression_relay: (skip)
+ * @self: the server
+ * @player: (nullable): whose rocket it was
+ *
+ * Any thread: a relay satellite has reached its place (0.90).
+ */
+void
+craft_progression_relay(
+	CraftServer *self,
+	const gchar *player
+){
+	CraftProgress *p = self->progress;
+	guint n;
+
+	if (p == NULL)
+		return;
+	g_mutex_lock(&p->lock);
+	n = ++p->relays;
+	p->rev++;
+	g_mutex_unlock(&p->lock);
+	if (player != NULL)
+		craft_progression_stat(self, player, "launches", 1);
+	announce(self, g_strdup_printf("%s sent up a relay satellite: %u of them carry the net between worlds.", player != NULL ? player : "Someone", n));
+}
+
+/**
+ * craft_progression_relays: (skip)
+ * @self: the server
+ *
+ * Any thread.
+ *
+ * Returns: relay satellites in orbit
+ */
+guint
+craft_progression_relays(
+	CraftServer *self
+){
+	guint n;
+
+	if (self->progress == NULL)
+		return 0;
+	g_mutex_lock(&self->progress->lock);
+	n = self->progress->relays;
+	g_mutex_unlock(&self->progress->lock);
+	return n;
 }
 
 /**
@@ -921,7 +970,7 @@ craft_progression_save(
 	path = g_build_filename(self->world_dir, PROGRESSION_YAML, NULL);
 	text = g_string_new("# Progression (docs/gameplay/progression.org): written by the server.\n");
 	g_mutex_lock(&p->lock);
-	g_string_append_printf(text, "mode: %s\nsatellites: %u\n", mode_names[p->mode], p->satellites);
+	g_string_append_printf(text, "mode: %s\nsatellites: %u\nrelays: %u\n", mode_names[p->mode], p->satellites, p->relays);
 	if (p->first_orbit_by != NULL)
 		/* Fix: CWE-74 -- written unquoted: anything but a valid player name is
 		 * saved as "someone" so it cannot add keys to progression.yaml */
@@ -1056,6 +1105,7 @@ craft_progression_load(
 		if (g_strcmp0(scalar(top, "mode"), mode_names[i]) == 0)
 			p->mode = (CraftProgressionMode)i;
 	p->satellites = (guint)MIN(number(scalar(top, "satellites")), (guint64)1000000);
+	p->relays = (guint)MIN(number(scalar(top, "relays")), (guint64)1000000);
 	map = (top != NULL) ? yaml_mapping_get_mapping_member(top, "first-orbit") : NULL;
 	if (map != NULL && craft_claim_name_is_valid(scalar(map, "by")))
 	{

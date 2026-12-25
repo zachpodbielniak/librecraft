@@ -131,6 +131,9 @@ nodes:
       unlocks: [aluminium_alloy, rocket_hull, air_separator, launch_pad] }
   - { id: guidance, name: "Guidance", era: orbit, requires: [rocketry, robotics], samples: { circuit_board: 16, plastic: 8 }, seconds: 300,
       unlocks: [guidance_unit, satellite] }
+  # 0.90: the net through the sky
+  - { id: uplinks, name: "Uplinks", era: orbit, requires: [guidance, networking], samples: { network_cable: 16, aluminium_ingot: 16 }, seconds: 300,
+      unlocks: [satellite_uplink, deep_space_dish, relay_satellite] }
   - { id: propulsion, name: "Propulsion", era: orbit, requires: [rocketry, colossus], samples: { ember_heart: 1, steel_ingot: 16 }, seconds: 600,
       unlocks: [turbopump, rocket_engine] }
 

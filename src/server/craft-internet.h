@@ -38,6 +38,15 @@ typedef struct
 	guint             firewall;  /* firewalls in it (0.89: break-ins) */
 } CraftNetHostReport;
 
+/* what joins networks */
+typedef enum
+{
+	CRAFT_NET_ROUTER,
+	CRAFT_NET_GATEWAY,
+	CRAFT_NET_UPLINK,       /* (0.90) to a satellite */
+	CRAFT_NET_DISH          /* (0.90) to other worlds */
+} CraftNetRouterKind;
+
 #define CRAFT_NET_COMPUTER_ID(cid) (((guint64)1 << 62) | (guint64)(cid))
 
 /* the longest message, and how many a computer may have open */
@@ -65,8 +74,9 @@ void       craft_internet_host          (CraftServer               *self,
 void       craft_internet_router        (CraftServer               *self,
                                          gint64                     key,
                                          const gchar               *owner,
-                                         gboolean                   gateway,
-                                         gboolean                   powered);
+                                         CraftNetRouterKind         kind,
+                                         gboolean                   powered,
+                                         gboolean                   covered);
 void       craft_internet_stopped       (CraftServer               *self,
                                          guint64                    id);
 GVariant  *craft_internet_call          (CraftServer               *self,

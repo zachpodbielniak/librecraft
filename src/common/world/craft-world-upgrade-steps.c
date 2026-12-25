@@ -1398,6 +1398,19 @@ upgrade_48_to_49(
 	return TRUE;
 }
 
+/* 49 → 50 (0.90): relay satellites, uplinks and dishes, compute let to others */
+static gboolean
+upgrade_49_to_50(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1505,4 +1518,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_47_to_48, NULL, NULL);
 	craft_world_upgrader_add_step(self, 48, "AI in computers: ai.yaml (nothing to convert)",
 	                              upgrade_48_to_49, NULL, NULL);
+	craft_world_upgrader_add_step(self, 49, "links between worlds and compute to let: more in internet.yaml, compute.yaml and progression.yaml (nothing to convert)",
+	                              upgrade_49_to_50, NULL, NULL);
 }

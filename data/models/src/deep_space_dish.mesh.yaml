@@ -1,0 +1,27 @@
+# A deep space dish, two blocks high: a big bowl on a fork over a round
+# concrete foot, three struts to the feed, a red lamp on top.
+version: 1
+colors:
+  white: "#eef1f3"
+  steel: "#9aa4ad"
+  dark: "#454d56"
+  stone: "#a7a9a6"
+icon: {angle: 32, pitch: 12}
+parts:
+  - {cylinder: [8, 0, 8, 8, 2.4, 8], radius: 7.6, sides: 12, color: stone}
+  - {cylinder: [8, 2.4, 8, 8, 8, 8], radius: 4.4, radius2: 3.4, sides: 12, color: steel}
+  - {box: [5.6, 3.4, 3.2, 10.4, 7, 4.4], color: dark, detail: true}
+  - {box: [6.4, 4.6, 3.1, 9.6, 5, 3.3], color: "#62b8ff", glow: 1, detail: true}
+  # the fork
+  - {box: [3, 8, 6.4, 13, 9.6, 9.6], color: dark}
+  - {box: [2.4, 8, 6.6, 3.8, 16.4, 9.4], color: steel, also: [180]}
+  - {cylinder: [2, 15, 8, 14, 15, 8], radius: 1, sides: 8, color: dark}
+  # the bowl, tipped back
+  - {cylinder: [8, 14.4, 10.4, 8, 17, 9.2], radius: 2, radius2: 4.4, sides: 16, color: "#d5dade"}
+  - {cylinder: [8, 17, 9.2, 8, 20.4, 7.6], radius: 4.4, radius2: 7.2, sides: 16, color: white, bevel: 0.05}
+  - {cylinder: [8, 20.4, 7.6, 8, 20.8, 7.4], radius: 7.4, sides: 16, color: steel, faces: {end: {color: "#fafbfc"}}}
+  - {tube: [[2.4, 18.4, 4.6], [8, 27, 4.4]], radius: 0.3, sides: 4, color: steel, detail: true}
+  - {tube: [[13.6, 18.4, 4.6], [8, 27, 4.4]], radius: 0.3, sides: 4, color: steel, detail: true}
+  - {tube: [[8, 23, 13.6], [8, 27, 4.4]], radius: 0.3, sides: 4, color: steel, detail: true}
+  - {cylinder: [8, 26.4, 4.8, 8, 28, 4], radius: 1.2, sides: 8, color: dark}
+  - {cylinder: [8, 23.4, 13.6, 8, 24.4, 13.6], radius: 0.7, sides: 8, color: "#ff5a4a", glow: 1, detail: true}

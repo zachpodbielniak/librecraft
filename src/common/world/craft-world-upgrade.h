@@ -154,8 +154,11 @@ G_BEGIN_DECLS
  * 49. AI in computers (0.87): ai.yaml (what it cost today), and a machine in
  *    internet.yaml may say `visited:` (somebody else typed on it): nothing
  *    to convert
+ * 50. links and rented compute (0.90): progression.yaml may count `relays:`,
+ *    a router in internet.yaml may say `kind:`, and compute.yaml holds
+ *    offers and leases: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (49)
+#define CRAFT_WORLD_FORMAT_VERSION (50)
 
 /**
  * CraftWorldUpgradeContext:

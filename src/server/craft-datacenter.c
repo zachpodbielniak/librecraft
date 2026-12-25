@@ -399,35 +399,45 @@ craft_compute_reach(
  *
  * No lock of the net or the racks held.
  *
- * Returns: whether any machine of @renter's reaches a rack of @owner's
- *   that may work for others
+ * Returns: TF of @owner's racks for others that a computer of @renter's
+ *   reaches
  */
-gboolean
+gdouble
 craft_compute_serves(
 	CraftServer *self,
 	const gchar *renter,
 	const gchar *owner
 ){
 	CraftCompute *c = self->compute;
-	g_autoptr(GArray) keys = g_array_new(FALSE, FALSE, sizeof(guint64));
+	guint64 keys[REACH_RACKS];
+	gdouble tf[REACH_RACKS];
+	gboolean reached[REACH_RACKS];
+	gint64 now = g_get_monotonic_time();
+	gdouble sum = 0.0;
+	guint n = 0;
+	guint i;
 	GHashTableIter iter;
 	gpointer k;
 	gpointer v;
 
 	if (c == NULL)
-		return FALSE;
+		return 0.0;
+	/* noted first: the net has a lock of its own */
 	g_mutex_lock(&c->lock);
 	g_hash_table_iter_init(&iter, c->racks);
-	while (g_hash_table_iter_next(&iter, &k, &v) && keys->len < REACH_RACKS)
+	while (n < REACH_RACKS && g_hash_table_iter_next(&iter, &k, &v))
 	{
 		const RackRow *r = v;
-		guint64 id = (guint64)*(gint64 *)k;
 
-		if (g_strcmp0(r->owner, owner) == 0 && r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[CRAFT_RACK_JOB_RENT] > 0.0)
-			g_array_append_val(keys, id);
+		tf[n] = r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[CRAFT_RACK_JOB_RENT];
+		if (tf[n] > 0.0 && now - r->heard <= SILENT_US && g_strcmp0(r->owner, owner) == 0)
+			keys[n++] = (guint64)*(gint64 *)k;
 	}
 	g_mutex_unlock(&c->lock);
-	return craft_internet_any_reaches(self, renter, (const guint64 *)(gconstpointer)keys->data, keys->len);
+	craft_internet_leased_reach(self, renter, keys, n, reached);
+	for (i = 0; i < n; i++)
+		sum += reached[i] ? tf[i] : 0.0;
+	return sum;
 }
 
 /**

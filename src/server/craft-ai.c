@@ -1706,7 +1706,7 @@ craft_ai_global_tick(
 		share_leases(ai, j, racks);
 		/* Fix: CWE-613 - a model that runs without waiting has to keep the
 		 * compute it was chosen for: a lease of one second buys no answer */
-		j->under = (tier->free && !j->written && tf < tier->gpu) ? j->under + 1 : 0;
+		j->under = (tier->free && !j->written && tf < tier->gpu) ? j->under + 1 : (j->under > 0) ? j->under - 1 : 0;
 		if (j->under > 10 && !j->stop)
 		{
 			if (j->error == NULL)

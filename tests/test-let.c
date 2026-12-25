@@ -98,7 +98,8 @@ machine(
 	CraftNetHostReport r;
 
 	memset(&r, 0, sizeof(r));
-	r.kind = CRAFT_NET_HOST_RACK;
+	r.kind = (g_strcmp0(name, "desk") == 0) ? CRAFT_NET_HOST_COMPUTER : CRAFT_NET_HOST_RACK;
+	r.computer = (r.kind == CRAFT_NET_HOST_COMPUTER) ? (guint32)(dx + 1) : 0;
 	r.id = KEY(dx, dz);
 	r.at[0] = w->x + dx;
 	r.at[1] = 65;
@@ -389,15 +390,22 @@ test_tricks(
 	lay(w, 3, 0, 3, 0, NULL);
 	bot_pump(w->bot, 1500);
 	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
-	says(w, ann, "/compute lease 2 10", "None of your machines reaches Hero's racks");
+	says(w, ann, "/compute lease 2 10", "No computer of yours reaches that much of Hero's racks");
 	lay(w, 3, 0, 3, 0, "network_cable");
 	bot_pump(w->bot, 1500);
+	/* a small rack on the cable does not sell a big one that is not */
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	rack(w, 8, "Hero", 900.0, CRAFT_RACK_JOB_ANY);
+	says(w, w->bot, "/compute let 500 1 Ann", "Offer 3");
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	rack(w, 8, "Hero", 900.0, CRAFT_RACK_JOB_ANY);
+	says(w, ann, "/compute lease 3 500", "No computer of yours reaches that much of Hero's racks");
 	/* one coin an hour: ended after a second or two it is still a coin */
 	before = craft_economy_balance(w->server, "Hero");
 	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
 	says(w, ann, "/compute lease 2 10", "for 1 coins an hour");
 	seconds(w, 2, 100.0);
-	says(w, ann, "/compute end 3", "The lease is over");
+	says(w, ann, "/compute end 4", "The lease is over");
 	bot_pump(w->bot, 300);
 	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, before + 1);
 	bot_free(ann);
@@ -419,6 +427,8 @@ test_cut(
 	lay(w, 3, 0, 3, 0, NULL);
 	/* the hour it was cut in, and one more */
 	seconds(w, 12, 100.0);
+	/* what is not paid for is not had either */
+	g_assert_cmpfloat(reach(w, 2, "ann"), ==, 0.0);
 	hero = craft_economy_balance(w->server, "Hero");
 	seconds(w, 8, 100.0);
 	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, hero);

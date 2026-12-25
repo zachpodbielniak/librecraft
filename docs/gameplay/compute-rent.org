@@ -46,7 +46,7 @@ Racks that wait for work can work for others. You name a price, they pay by the 
 :CUSTOM_ID: money
 :END:
 - An hour is 50 seconds, an hour of the game's day (=server.compute.lease_hour_seconds=). It is paid *ahead*, and held.
-- When it is over, the owner gets the part their racks were really there for. For the rest, the money goes back. Racks without power earn nothing, nor do racks your network does not reach (that is looked at every five seconds). A coin begun is a coin earned: ending early is rounded up.
+- When it is over, the owner gets the part their racks were really there for. For the rest, the money goes back. Racks without power earn nothing, nor do racks your network does not reach (that is looked at every five seconds, and has to be true of all you leased from one owner; until it is, you neither pay nor compute). A coin begun is a coin earned: ending early is rounded up.
 - Whoever cannot pay the next hour has no lease any more. Nobody can owe anything.
 - =/compute leases= and the portal show how much of the time an owner's racks were there.
 

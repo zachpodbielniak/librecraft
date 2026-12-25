@@ -32,7 +32,7 @@ packages_for () {
 				"libyaml-devel libarchive-devel zlib-ng-compat-devel openssl-devel libpq-devel sqlite-devel readline-devel" \
 				"libsoup3-devel fribidi-devel luajit-devel libffi-devel gobject-introspection-devel" \
 				"mesa-libGL-devel libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel" \
-				"libXi-devel wayland-devel libxkbcommon-devel alsa-lib-devel openxr-devel" \
+				"libXi-devel wayland-devel wayland-protocols-devel harfbuzz-devel libxkbcommon-devel alsa-lib-devel openxr-devel" \
 				"glib-networking libxml2-devel gstreamer1-devel gstreamer1-plugins-base-devel"
 			;;
 		debian)
@@ -40,13 +40,13 @@ packages_for () {
 				"libyaml-dev libarchive-dev zlib1g-dev libssl-dev libpq-dev libsqlite3-dev libreadline-dev" \
 				"libsoup-3.0-dev libfribidi-dev libluajit-5.1-dev libffi-dev gobject-introspection" \
 				"libgirepository-2.0-dev libgl-dev libx11-dev libxrandr-dev libxinerama-dev" \
-				"libxcursor-dev libxi-dev libwayland-dev wayland-protocols libxkbcommon-dev libasound2-dev" \
+				"libxcursor-dev libxi-dev libwayland-dev wayland-protocols libharfbuzz-dev libxkbcommon-dev libasound2-dev" \
 				"glib-networking libxml2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev"
 			;;
 		arch)
 			echo "base-devel pkgconf git shellcheck glib2 libdex json-glib libyaml libarchive zlib openssl" \
 				"postgresql-libs sqlite readline libsoup3 fribidi luajit libffi gobject-introspection" \
-				"mesa libx11 libxrandr libxinerama libxcursor libxi wayland libxkbcommon alsa-lib glib-networking libxml2 gstreamer gst-plugins-base-libs"
+				"mesa libx11 libxrandr libxinerama libxcursor libxi wayland wayland-protocols harfbuzz libxkbcommon alsa-lib glib-networking libxml2 gstreamer gst-plugins-base-libs"
 			;;
 		*)
 			return 1

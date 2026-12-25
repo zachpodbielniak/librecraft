@@ -90,7 +90,7 @@ gdouble  craft_compute_reach         (CraftServer           *self,
                                       guint64                from,
                                       const gchar           *owner,
                                       GArray                *racks);
-gboolean craft_compute_serves        (CraftServer           *self,
+gdouble  craft_compute_serves        (CraftServer           *self,
                                       const gchar           *renter,
                                       const gchar           *owner);
 void     craft_compute_forget        (CraftServer           *self,

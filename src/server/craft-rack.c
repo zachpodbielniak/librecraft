@@ -572,7 +572,8 @@ settle(
 		if (tenant != NULL)
 			owner = tenant;
 		else if (owner != NULL && !craft_claims_allows(server, owner, FALSE, x, z, CRAFT_CLAIM_ACTION_USE, &claim))
-			owner = (claim != NULL) ? claim->owner : NULL;
+			/* (a server claim is nobody's: what stands there stays its builder's) */
+			owner = (claim != NULL && claim->owner != NULL) ? claim->owner : owner;
 		/* Fix: CWE-1188 - a landlord leaves no rack that burns behind */
 		if (tenant != NULL && !self->let)
 			self->bridged = FALSE;
@@ -957,6 +958,8 @@ craft_rack_save(
 	g_variant_dict_insert(state, "battery", "d", self->battery);
 	g_variant_dict_insert(state, "tripped", "b", self->tripped);
 	g_variant_dict_insert(state, "bridged", "b", self->bridged);
+	if (self->let)
+		g_variant_dict_insert(state, "let", "b", TRUE);
 	if (self->name != NULL)
 		g_variant_dict_insert(state, "name", "s", self->name);
 }
@@ -974,6 +977,7 @@ craft_rack_load(
 	g_variant_lookup(state, "battery", "d", &self->battery);
 	g_variant_lookup(state, "tripped", "b", &self->tripped);
 	g_variant_lookup(state, "bridged", "b", &self->bridged);
+	g_variant_lookup(state, "let", "b", &self->let);
 	if (!isfinite(self->temperature))
 		self->temperature = 20.0;
 	self->temperature = CLAMP(self->temperature, -150.0, 2000.0);

@@ -168,7 +168,8 @@ craft_let_of(
 
 		guint k;
 
-		if (g_strcmp0(l->renter, renter) != 0)
+		/* Fix: CWE-841 - what cannot be reached is not paid for, and so not had */
+		if (g_strcmp0(l->renter, renter) != 0 || !l->reached)
 			continue;
 		/* several leases of one owner's are one share: each rack counts once */
 		for (k = 0; k < out->len; k++)
@@ -295,6 +296,47 @@ pay_ahead(
 static Offer *offer_of (CraftLets *t, guint id);
 static gboolean open_to (CraftServer *self, const Offer *o, const gchar *who);
 
+/* TF @owner has for others; asked of the racks once for each owner */
+static gdouble
+lettable(
+	CraftServer *self,
+	GHashTable  *known,
+	const gchar *owner
+){
+	gdouble *tf = g_hash_table_lookup(known, owner);
+
+	if (tf == NULL)
+	{
+		CraftComputeTotals have;
+
+		craft_compute_totals(self, owner, &have);
+		tf = g_new(gdouble, 1);
+		*tf = have.lettable;
+		g_hash_table_insert(known, g_strdup(owner), tf);
+	}
+	return *tf;
+}
+
+/* TF @renter has of @owner's */
+static gdouble
+leased_of(
+	const CraftLets *t,
+	const gchar     *renter,
+	const gchar     *owner
+){
+	gdouble sum = 0.0;
+	guint i;
+
+	for (i = 0; i < t->leases->len; i++)
+	{
+		const Lease *l = g_ptr_array_index(t->leases, i);
+
+		if (g_strcmp0(l->renter, renter) == 0 && g_strcmp0(l->owner, owner) == 0)
+			sum += l->tf;
+	}
+	return sum;
+}
+
 /**
  * craft_let_tick: (skip)
  * @self: the server (its global tick)
@@ -306,30 +348,31 @@ craft_let_tick(
 	CraftServer *self
 ){
 	CraftLets *t = self->lets;
+	g_autoptr(GHashTable) known = NULL;
 	guint i;
 
 	if (t == NULL || self->ticks % MAX(self->tick_rate, 1u) != 0)
 		return;
+	known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	g_mutex_lock(&t->lock);
 	for (i = t->leases->len; i-- > 0;)
 	{
 		Lease *l = g_ptr_array_index(t->leases, i);
-		CraftComputeTotals have;
+		gdouble have = lettable(self, known, l->owner);
 		g_autofree gchar *why = NULL;
 
-		craft_compute_totals(self, l->owner, &have);
 		/* Fix: CWE-841 - racks nobody can get to are no service */
 		if (l->age++ % LOOK_EVERY == 0)
-			l->reached = craft_compute_serves(self, l->renter, l->owner);
+			l->reached = craft_compute_serves(self, l->renter, l->owner) + 0.01 >= leased_of(t, l->renter, l->owner);
 		/* all that was let has to be there, or whose share is missing? */
-		if (l->reached && have.lettable + 0.01 >= let_out(t, l->owner))
+		if (l->reached && have + 0.01 >= let_out(t, l->owner))
 			l->served++;
 		else
 			l->missed++;
 		if (l->served + l->missed < t->hour)
 			continue;
 		/* one who never uses it, and so never pays, does not keep it from others */
-		if (l->served == 0 && !l->reached && have.lettable > 0.0)
+		if (l->served == 0 && !l->reached && have > 0.0)
 			l->ending = TRUE;
 		settle_hour(self, l);
 		/* Fix: CWE-863 - whom it is for is asked again: parties change */
@@ -482,17 +525,16 @@ craft_let_command(
 		guint page = (argc > 1) ? (guint)CLAMP(g_ascii_strtoull(argv[1], NULL, 10), 1u, 1000u) : 1u;
 		guint shown = 0;
 		guint skip = (page - 1) * PAGE;
+		g_autoptr(GHashTable) known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 
 		for (i = 0; i < t->offers->len; i++)
 		{
 			const Offer *o = g_ptr_array_index(t->offers, i);
-			CraftComputeTotals have;
 
 			if (g_strcmp0(o->owner, who) != 0 && !open_to(self, o, who))
 				continue;
 			/* what is not running now is no offer */
-			craft_compute_totals(self, o->owner, &have);
-			if (g_strcmp0(o->owner, who) != 0 && have.lettable <= 0.0)
+			if (g_strcmp0(o->owner, who) != 0 && lettable(self, known, o->owner) <= 0.0)
 				continue;
 			if (skip > 0)
 			{
@@ -530,8 +572,8 @@ craft_let_command(
 			say(self, who, "Of that offer %.0f TF are left.", MAX(o->tf - taken, 0.0));
 		else if (mine >= RENTER_LEASES || t->leases->len >= MAX_LETS)
 			say(self, who, mine >= RENTER_LEASES ? "You have eight leases already." : "No more leases fit into this world.");
-		else if (!craft_compute_serves(self, who, o->owner))
-			say(self, who, "None of your machines reaches %s's racks: a cable, the public net or dishes at both ends.", o->shown);
+		else if (craft_compute_serves(self, who, o->owner) + 0.01 < leased_of(t, who, o->owner) + tf)
+			say(self, who, "No computer of yours reaches that much of %s's racks: a cable, the public net or dishes at both ends.", o->shown);
 		else
 		{
 			g_autofree gchar *why = NULL;
@@ -630,12 +672,14 @@ craft_let_html(
 ){
 	CraftLets *t = self->lets;
 	g_autoptr(GString) out = g_string_new(NULL);
+	g_autoptr(GHashTable) known = NULL;
 	guint i;
 	guint k;
 	guint n = 0;
 
 	if (t == NULL)
 		return g_strdup("");
+	known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	g_mutex_lock(&t->lock);
 	g_string_append(out, "<table><tr><th>Offer</th><th>From</th><th>Compute</th><th>Left</th><th>Coins an hour for 10 TF</th><th>Record</th></tr>");
 	for (i = 0; i < t->offers->len && n < 200; i++)
@@ -646,13 +690,10 @@ craft_let_html(
 		guint64 good = 0;
 		guint64 bad = 0;
 
-		CraftComputeTotals have;
-
 		/* (what is for one player or a party is nobody else's business) */
 		if (o->to != NULL)
 			continue;
-		craft_compute_totals(self, o->owner, &have);
-		if (have.lettable <= 0.0)
+		if (lettable(self, known, o->owner) <= 0.0)
 			continue;
 		for (k = 0; k < t->leases->len; k++)
 		{

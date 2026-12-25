@@ -110,6 +110,7 @@ typedef enum
 
 /* a place in the graph: a segment, a fibre component, or the public net */
 typedef guint32 Place;
+#define LEASE_PLACES  (16u)   /* pieces of network looked at on either side of a lease */
 #define PLACE_NONE      (0u)
 #define PLACE_PUBLIC    (0xffffffffu)
 #define PLACE_FIBRE     (0x80000000u)
@@ -2847,51 +2848,82 @@ craft_internet_reaches(
 }
 
 /**
- * craft_internet_any_reaches: (skip)
+ * craft_internet_leased_reach: (skip)
  * @self: the server
  * @owner: a player, lower case
  * @to: (array length=n_to): hosts let to them
  * @n_to: how many
+ * @reached: (out caller-allocates) (array length=n_to): which of them a
+ *   computer of @owner's can use
  *
- * Returns: whether a machine of @owner's can use one of them
+ * Machines on the same piece of network are the same here, so that a hundred
+ * computers beside each other are one question.
+ *
+ * Fix: CWE-400 - at most LEASE_PLACES pieces on either side are looked at.
  */
-gboolean
-craft_internet_any_reaches(
+void
+craft_internet_leased_reach(
 	CraftServer   *self,
 	const gchar   *owner,
 	const guint64 *to,
-	guint          n_to
+	guint          n_to,
+	gboolean      *reached
 ){
 	CraftInternet *n = self->internet;
+	Host *mine[LEASE_PLACES];
+	guint n_mine = 0;
+	guint asked = 0;
 	GHashTableIter iter;
 	gpointer v;
-	gboolean ok = FALSE;
-	guint tries = 0;
 	guint i;
+	guint k;
 
+	memset(reached, 0, n_to * sizeof(*reached));
 	if (n == NULL)
-		return FALSE;
+		return;
 	g_mutex_lock(&n->lock);
 	g_hash_table_iter_init(&iter, n->hosts);
-	/* (ways are remembered, so that asking again is cheap; still, an end) */
-	while (!ok && tries < 512 && g_hash_table_iter_next(&iter, NULL, &v))
+	while (n_mine < LEASE_PLACES && g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		Host *h = v;
 
-		if (h->place == PLACE_NONE || g_strcmp0(h->owner, owner) != 0)
+		if (h->computer == 0 || h->place == PLACE_NONE || g_strcmp0(h->owner, owner) != 0)
 			continue;
-		for (i = 0; i < n_to && !ok && tries < 512; i++)
+		for (k = 0; k < n_mine && (mine[k]->place != h->place || mine[k]->vlan != h->vlan); k++)
+			;
+		if (k == n_mine)
+			mine[n_mine++] = h;
+	}
+	for (i = 0; i < n_to; i++)
+	{
+		Host *b = g_hash_table_lookup(n->hosts, &to[i]);
+
+		if (b == NULL || b->place == PLACE_NONE)
+			continue;
+		/* one beside it was asked about already */
+		for (k = 0; k < i; k++)
+		{
+			const Host *other = g_hash_table_lookup(n->hosts, &to[k]);
+
+			if (other != NULL && other->place == b->place && other->vlan == b->vlan)
+				break;
+		}
+		if (k < i)
+		{
+			reached[i] = reached[k];
+			continue;
+		}
+		if (asked++ >= LEASE_PLACES)
+			break;
+		for (k = 0; k < n_mine && !reached[i]; k++)
 		{
 			g_autofree gchar *why = NULL;
-			Host *b = g_hash_table_lookup(n->hosts, &to[i]);
 			GArray *way = NULL;
 
-			tries++;
-			ok = b != NULL && may_pass(self, n, h, b, NULL, 0, 0, 0, TRUE, &way, &why);
+			reached[i] = may_pass(self, n, mine[k], b, NULL, 0, 0, 0, TRUE, &way, &why);
 		}
 	}
 	g_mutex_unlock(&n->lock);
-	return ok;
 }
 
 /**

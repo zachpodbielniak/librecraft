@@ -114,6 +114,15 @@ craft_ai_ledger_reserve(
 	gint64               day
 );
 
+gboolean
+craft_ai_ledger_reserve_more(
+	CraftAiLedger       *self,
+	const CraftAiLimits *limits,
+	const gchar         *player,
+	guint64              tokens,
+	gint64               day
+);
+
 void
 craft_ai_ledger_settle(
 	CraftAiLedger *self,

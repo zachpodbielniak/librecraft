@@ -64,7 +64,6 @@ local function info()
     print("No AI: this computer reaches " .. compute(i.compute) .. " of graphics compute.")
   end
   if i.next then print("Next: " .. i.next .. " with " .. compute(i.nextCompute)) end
-  if not i.trusted then print("It may hold somebody else's programs: the AI can only use this computer's files until you say /net trust NAME.") end
   return i.tier ~= ""
 end
 

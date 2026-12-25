@@ -83,7 +83,6 @@ void       craft_internet_command       (CraftServer               *self,
 gboolean   craft_internet_asker         (CraftServer               *self,
                                          guint64                    id,
                                          gchar                    **owner,
-                                         gboolean                  *local,
                                          gchar                    **why);
 guint32    craft_internet_own_computer  (CraftServer               *self,
                                          guint64                    from,
@@ -95,6 +94,12 @@ void       craft_internet_list_computers (CraftServer              *self,
 void       craft_internet_typed         (CraftServer               *self,
                                          guint64                    id,
                                          const gchar               *who);
+void       craft_computer_typed_by      (CraftComputer             *self,
+                                         CraftServer               *server,
+                                         const gchar               *who);
+void       craft_internet_touched       (CraftServer               *self,
+                                         guint64                    from,
+                                         guint64                    id);
 gchar     *craft_internet_describe      (CraftServer               *self,
                                          gint64                     key);
 GVariant  *craft_internet_window        (CraftServer               *self,

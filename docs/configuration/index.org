@@ -46,3 +46,9 @@ The schema already lists the settings of planned systems so the file format is s
 :CUSTOM_ID: graphics
 :END:
 [[file:graphics.org][Graphics]]: =client.graphics.quality= (off, low, medium, high) with pictures of each, wet streets, every graphics option and what it costs, and what to use on a Steam Deck.
+
+* AI
+:PROPERTIES:
+:CUSTOM_ID: ai
+:END:
+[[file:ai.org][Running AI on your server]]: switching it on, whose account answers, what it can cost and the daily limits, other models, and what the program can reach on your machine.

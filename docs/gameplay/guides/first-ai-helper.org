@@ -1,0 +1,62 @@
+#+title: Your first AI helper
+#+description: A workstation, a cable and a computer: asking your first question, having a program written, and mending it
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T19:30:00-0500
+#+updated: 2026-12-24T19:30:00-0500
+#+version: 0.87.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first AI helper
+
+You need electricity, a computer and a workstation. The server must have AI switched on; in your own worlds that is [[file:../../configuration/ai.org::#on][three lines in a file]].
+
+* 1. Build the desk
+:PROPERTIES:
+:CUSTOM_ID: desk
+:END:
+[[file:../../images/m79-desk.png]]
+
+1. Place a *workstation* and give it power: a small generator will do, it draws up to 1 kW.
+2. Place a *computer* near it.
+3. Lay *network cable* from one to the other. That is all the network you need.
+
+* 2. Ask
+:PROPERTIES:
+:CUSTOM_ID: ask
+:END:
+Open the computer and type =ai info=. It should say /Small model, on 10 TF from 1 machine/. When it says 0 TF, the workstation has no power or the cable has a gap.
+
+#+begin_example
+> ai what can I do with a robot?
+#+end_example
+
+The words come slowly: that is your one workstation thinking. Ctrl+T stops it.
+
+Type =ai= alone to talk back and forth.
+
+* 3. Have a program written
+:PROPERTIES:
+:CUSTOM_ID: write
+:END:
+#+begin_example
+> ai write clock show the time since start in big letters
+Saved: clock.lua
+> clock
+#+end_example
+
+[[file:../../images/m79-ask.png]]
+
+It reads the game's pages about Lua first, then writes the file. Say exactly what you want: which side the monitor is on, what the machine is called.
+
+* 4. Mend one
+:PROPERTIES:
+:CUSTOM_ID: fix
+:END:
+A program that stops with an error: =ai fix clock= runs it, sees the error and mends it. One that runs but does the wrong thing: =ai fix clock the hours are missing=.
+
+* 5. More
+:PROPERTIES:
+:CUSTOM_ID: more
+:END:
+- 400 TF make it a better one that can also switch your machines and start [[file:ai-robot.org][your robots]]. That is a rack of level 2 servers: [[file:first-rack.org][Your first rack]].
+- Everything it can do, and what the bigger models take: [[file:../../computers/ai.org][AI in computers]].

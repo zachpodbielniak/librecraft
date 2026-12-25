@@ -21,15 +21,13 @@ typedef struct
 	gdouble tf;
 } CraftAiRack;
 
-/* who asked, as every tool sees them.  Fix: CWE-441 - @local: the computer
- * may hold somebody else's programs, so its questions act on it alone */
+/* who asked, as every tool sees them */
 typedef struct
 {
 	CraftServer  *server;
 	const gchar  *player;      /* lower case */
 	guint32       computer;
 	guint32       job;
-	gboolean      local;
 	CraftAiTools  level;
 } CraftAiAsker;
 
@@ -40,7 +38,6 @@ typedef struct
 	const gchar  *description;
 	const gchar  *schema;      /* JSON schema of its arguments */
 	CraftAiTools  level;
-	gboolean      local;       /* also for a computer that is not trusted */
 	gboolean    (*run) (const CraftAiAsker *who,
 	                    struct _JsonObject *args,
 	                    GString            *out);

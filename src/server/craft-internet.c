@@ -2741,8 +2741,8 @@ craft_internet_reaches(
  * @who: who has just typed on it, there or over the net
  *
  * Fix: CWE-441 - what somebody else typed may have left a program behind:
- * from then on the AI does no more for it than look after that computer,
- * until its owner trusts it again (/net trust NAME).
+ * from then on the AI answers nobody there, until its owner trusts it again
+ * (/net trust NAME).
  */
 void
 craft_internet_typed(
@@ -2842,11 +2842,44 @@ craft_internet_list_computers(
 }
 
 /**
+ * craft_internet_touched: (skip)
+ * @self: the server
+ * @from: the computer that wrote to or typed on another one over the net
+ * @id: that other one
+ *
+ * Fix: CWE-441 - what may hold somebody else's programs passes that on: a
+ * file or a line it sends may be one of theirs, though it comes from a
+ * computer of the same owner's.  So does what a player with a share puts
+ * there.
+ */
+void
+craft_internet_touched(
+	CraftServer *self,
+	guint64      from,
+	guint64      id
+){
+	CraftInternet *n = self->internet;
+	const Host *a;
+	Host *b;
+
+	if (n == NULL)
+		return;
+	g_mutex_lock(&n->lock);
+	a = g_hash_table_lookup(n->hosts, &from);
+	b = g_hash_table_lookup(n->hosts, &id);
+	if (b != NULL && !b->visited && (a == NULL || !a->trusted || a->visited || g_strcmp0(a->owner, b->owner) != 0))
+	{
+		b->visited = TRUE;
+		n->changed = TRUE;
+	}
+	g_mutex_unlock(&n->lock);
+}
+
+/**
  * craft_internet_asker: (skip)
  * @self: the server
  * @id: a computer
  * @owner: (out) (transfer full): whom its programs ask for, lower case
- * @local: (out): it may hold somebody else's programs
  * @why: (out) (transfer full): why nobody is to be asked for
  *
  * Returns: whether its programs may ask the AI at all
@@ -2856,14 +2889,12 @@ craft_internet_asker(
 	CraftServer  *self,
 	guint64       id,
 	gchar       **owner,
-	gboolean     *local,
 	gchar       **why
 ){
 	CraftInternet *n = self->internet;
 	const Host *h;
 
 	*owner = NULL;
-	*local = TRUE;
 	if (n == NULL)
 	{
 		*why = g_strdup("there is no network");
@@ -2877,11 +2908,12 @@ craft_internet_asker(
 		*why = g_strdup("this computer belongs to nobody");
 	else if (h->stranger)
 		*why = g_strdup_printf("only %s may ask the AI here", h->owner);
+	/* Fix: CWE-441 - every program on it asks in its owner's name and out of
+	 * their share of the day */
+	else if (!h->trusted || h->visited)
+		*why = g_strdup_printf("somebody else may have left a program on it. /net trust %s says you have looked, and lets it ask the AI in your name", h->name);
 	else
-	{
 		*owner = g_strdup(h->owner);
-		*local = !h->trusted || h->visited;
-	}
 	g_mutex_unlock(&n->lock);
 	return *owner != NULL;
 }
@@ -2935,7 +2967,8 @@ run_errand(
 		text = craft_computer_get_screen(c);
 	else if (g_strcmp0(e->what, "key") == 0 || g_strcmp0(e->what, "char") == 0 || g_strcmp0(e->what, "paste") == 0)
 	{
-		craft_internet_typed(self, e->to, craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(asker)));
+		craft_computer_typed_by(c, self, craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(asker)));
+		craft_internet_touched(self, CRAFT_NET_COMPUTER_ID(e->from), CRAFT_NET_COMPUTER_ID(e->to));
 		craft_computer_input(c, e->what, e->a);
 		text = g_strdup("");
 	}
@@ -2952,7 +2985,10 @@ run_errand(
 	{
 		if (craft_computer_fs_write(c, e->a != NULL ? e->a : "", (const guint8 *)(e->b != NULL ? e->b : ""),
 		                            e->b != NULL ? strlen(e->b) : 0, FALSE, &error))
+		{
+			craft_internet_touched(self, CRAFT_NET_COMPUTER_ID(e->from), CRAFT_NET_COMPUTER_ID(e->to));
 			text = g_strdup("");
+		}
 	}
 	else if (g_strcmp0(e->what, "list") == 0)
 	{

@@ -1,4 +1,4 @@
-/* test-ai-table.c - what compute buys of AI, and the owner's daily limits (0.86)
+/* test-ai-table.c - what compute buys of AI, and the owner's daily limits (0.87)
  *
  * Copyright (C) 2026 Zach Podbielniak
  * SPDX-License-Identifier: AGPL-3.0-or-later

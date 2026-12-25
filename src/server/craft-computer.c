@@ -1491,6 +1491,32 @@ craft_computer_queue_event(
 }
 
 /**
+ * craft_computer_typed_by: (skip)
+ * @self: a computer
+ * @server: the server
+ * @who: (nullable): the player about to type on it
+ *
+ * Notes who is at the keyboard, before craft_computer_input().
+ *
+ * Fix: CWE-441 - also when it is not on the net yet: a computer somebody
+ * else was the first to use is not one only its owner has touched.
+ */
+void
+craft_computer_typed_by(
+	CraftComputer *self,
+	CraftServer   *server,
+	const gchar   *who
+){
+	const gchar *owner;
+
+	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	owner = craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self));
+	if (owner == NULL || who == NULL || g_ascii_strcasecmp(owner, who) != 0)
+		self->untouched = FALSE;
+	craft_internet_typed(server, CRAFT_NET_COMPUTER_ID(self->id), who);
+}
+
+/**
  * craft_computer_input:
  * @self: a computer
  * @kind: "char" (@value is one character), "key" (a key name), "paste"

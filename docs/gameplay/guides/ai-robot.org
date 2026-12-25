@@ -1,0 +1,46 @@
+#+title: Let the AI program a robot
+#+description: From an order in plain words to a robot at work: what to say, how the AI loads and starts it, watching it, and what to do when it goes wrong
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T19:30:00-0500
+#+updated: 2026-12-24T19:30:00-0500
+#+version: 0.87.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Let the AI program a robot
+
+You need [[file:first-ai-helper.org][an AI helper]] and a [[file:../../computers/robots.org][worker robot]] with a tool, standing within 128 blocks of the computer.
+
+* 1. Tell it what is there
+:PROPERTIES:
+:CUSTOM_ID: say
+:END:
+The AI knows where your robot is and what it can do. It does not know what you have in mind. Say where, how much, and what to do with the result:
+
+#+begin_example
+> ai program my robot to dig a tunnel two high and 20 long the way it faces, come back and drop everything into the chest behind it
+#+end_example
+
+[[file:../../images/m79-robot.png]]
+
+It reads the page about robots, writes the program, checks that it compiles and puts it into one of the robot's four modes.
+
+* 2. Start it
+:PROPERTIES:
+:CUSTOM_ID: start
+:END:
+- With 400 TF or more, say =ai start my robot in mode 1=.
+- With a workstation the AI may write but not operate: use the robot and press the mode's button yourself.
+
+* 3. When it goes wrong
+:PROPERTIES:
+:CUSTOM_ID: wrong
+:END:
+Say what you saw: =ai my robot stopped after five blocks, look at its screen and mend the program=. The AI can read the screen.
+
+Try a new program where it can do no harm first. The AI is often right, and sometimes sure and wrong.
+
+* 4. Your own part
+:PROPERTIES:
+:CUSTOM_ID: own
+:END:
+The program is an ordinary file in the robot: =cat NAME.lua= in its own shell shows it, and you can change it like any other.

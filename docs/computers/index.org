@@ -6,6 +6,8 @@
 #+updated: 2026-12-21T18:30:00-0500
 #+version: 0.39.0
 
+Since 0.87 they can ask an AI that your own racks run: [[file:ai.org][AI in computers]] (off until the server's owner switches it on).
+
 Since 0.84 computers talk over [[file:internet.org][an internet of the game's own]], with addresses, routers and other players' networks; [[file:net-api.org][the net table]] is for your programs.
 
 Since 0.83 computers grow into [[file:racks.org][racks of servers]], with [[file:cooling.org][cooling]] and [[file:datacenters.org][datacenters]] that work on projects.

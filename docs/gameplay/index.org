@@ -227,6 +227,8 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/use X Y Z= | operators | uses the block as a right click would (opens a chest or furnace from anywhere loaded) |
 | =/type X Y Z TEXT= | operators | types a line at a computer (turning it on) |
 | =/put X Y Z ITEM [COUNT] [SLOT]= | operators | puts items into a container (into SLOT, replacing it, or wherever they fit) |
+| =/own X Y Z [PLAYER]= | operators | gives a machine or chest to a player (what =/fill= places belongs to nobody; 0.87) |
+| =/ai= | everyone | what you asked the [[file:../computers/ai.org][AI]] today; =accept=, =reject= and =undo= for what it wants to build; for operators =usage=, =on= and =off= (0.87) |
 | =/kill= | operators | kills the sender |
 | =/kick PLAYER [REASON]= | operators | disconnects a player with the reason |
 | =/auth=, =/auth keys=, =/auth add NAME KEY=, =/auth reload= | operators | who may join and with which keys ([[file:../networking/auth.org][authentication]]) |

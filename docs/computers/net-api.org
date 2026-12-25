@@ -29,7 +29,7 @@ What a program on a computer, pocket computer or robot can do on [[file:internet
 | =net.name(n)=, =net.address(a)=, =net.vlan(n)=, =net.share(player)=, =net.unshare(player)= | this computer's settings |
 | =net.routers()= | your routers and their rules; =net.routers(1, "add", "deny any to any")=, =net.routers(1, "del", 2)= |
 
-A message is an event: =net_message= with the sender's address, the port, the text and their port. =net.call(op, ...)= is what they are all made of; =net.call("remote", ...)= returns a number at once and =net_reply= (number, ok, text) follows.
+A message is an event: =net_message= with the sender's address, the port, the text and their port. =net.call(op, ...)= is what they are all made of (and the [[file:ai.org::#programs][ai table]]: =net.call("ai", "ask", text)=); =net.call("remote", ...)= returns a number at once and =net_reply= (number, ok, text) follows.
 
 A computer may ask 200 things a second, 20 of the dear ones (hosts, lookup, ping, trace, routers and the settings), and send 64 messages.
 
@@ -39,7 +39,7 @@ A computer may ask 200 things a second, 20 of the dear ones (hosts, lookup, ping
 :END:
 #+begin_src lua
 -- on the computer beside a rack: answers with its temperature
-local rack = peripheral.find("rack")
+local rack = peripheral.wrap(peripheral.find("rack"))
 net.listen(70)
 while true do
 	local text, from, back = net.receive(70)

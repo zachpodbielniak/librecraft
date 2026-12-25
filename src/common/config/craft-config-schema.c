@@ -593,6 +593,8 @@ static const CraftConfigOption schema[] = {
 	  "A folder with an ai.yaml of your own: which model how much compute buys. Empty: the game's own." },
 	{ "server.ai.build_blocks", I, SC, "512", NULL, 0, 8192, NULL,
 	  "Blocks an AI may place or remove in one plan, after its player accepted it; 0: it never builds." },
+	{ "server.ai.claude_home", T, NF, "", NULL, 0, 0, NULL,
+	  "A folder of its own for Claude Code (a full path), with a file named token in it from `claude setup-token`. Without one it uses your own login, and then answers only you: a personal login tells the model your e-mail address." },
 	{ "server.ai.grok_home", T, NF, "", NULL, 0, 0, NULL,
 	  "A folder of its own for grok-build, logged in there (GROK_HOME=FOLDER grok). Needed for it: with your own configuration it would start your own tool servers for players." },
 	{ "server.combat", S, NF, NULL, NULL, 0, 0, NULL,

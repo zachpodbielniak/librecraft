@@ -279,6 +279,7 @@ typedef struct
 	const gchar *tools;       /* what the tier may */
 	gint         requests;    /* a player's day; 0: no limit */
 	gboolean     off;
+	gint         tokens;      /* a player's day; 0: no limit */
 } Setup;
 
 static void
@@ -295,9 +296,13 @@ world_setup(
 
 	g_setenv("CLAUDE_CODE_PATH", self, TRUE);
 	g_setenv("CRAFT_SECRET", "the owner's", TRUE);
+	g_unsetenv("ANTHROPIC_API_KEY");
+	g_unsetenv("ANTHROPIC_AUTH_TOKEN");
 	w->dir = bot_tmp_dir();
 	tiers = g_strconcat(w->dir, "-tiers", NULL);
 	file = g_build_filename(tiers, "ai.yaml", NULL);
+	/* (nothing here looks at the login of whoever runs the tests) */
+	g_setenv("CLAUDE_CONFIG_DIR", tiers, TRUE);
 	g_mkdir_with_parents(tiers, 0700);
 	g_assert_true(g_file_set_contents(file, text, -1, NULL));
 	w->config = craft_config_new();
@@ -315,6 +320,7 @@ world_setup(
 	craft_config_set_boolean(w->config, "server.ai.enabled", !how->off, NULL);
 	craft_config_set_string(w->config, "server.ai.tiers_directory", tiers, NULL);
 	craft_config_set_int(w->config, "server.ai.player_requests_per_day", how->requests, NULL);
+	craft_config_set_int(w->config, "server.ai.player_tokens_per_day", how->tokens, NULL);
 	w->server = craft_server_new(w->config, w->dir);
 	craft_server_set_owner(w->server, "Hero");
 	g_assert_true(craft_server_start(w->server, FALSE, &error));
@@ -612,7 +618,7 @@ test_tools(
 ){
 	(void)data;
 	office(w);
-	ask(w, "LIST", "docs list_files load_robot look my_computers my_land my_machines my_robots my_storage read_file read_screen recipe robot_screen run_program write_file");
+	ask(w, "LIST", "docs list_files load_robot look my_computers my_land my_machines my_robots my_storage read_file read_screen recipe robot_screen write_file");
 	ask(w, "TWICE", "second: []");
 	/* what is not on the list is refused too */
 	ask(w, "CALL switch_machine {\"x\":0,\"y\":0,\"z\":0,\"on\":true}", "refused:");
@@ -638,7 +644,12 @@ test_code(
 	ask(w, "CALL read_file {\"path\":\"../../level.yaml\"}", "outside the computer");
 	ask(w, "CALL docs {\"topic\":\"../ai\"}", "topics: lua");
 	ask(w, "CALL docs {\"topic\":\"net\"}", "net.request(");
-	ask(w, "CALL recipe {\"item\":\"stick\"}", "stick");
+	ask(w, "CALL recipe {\"item\":\"stick\"}", "4 stick");
+	/* a box so large that its size is no number any more */
+	ask(w, "CALL look {\"x0\":-30000000,\"y0\":-4096,\"z0\":-30000000,\"x1\":30000000,\"y1\":4096,\"z1\":30000000}", "at most 4096 blocks");
+	/* a file of the server's is no file here */
+	ask(w, "SAY @/etc/passwd", "/etc/passwd]");
+	g_assert_false(shows(w, "[@"));
 	/* the ai program knows whether there is a new file */
 	ask(w, "write tool.lua SAY nothing", "Nothing was saved.");
 }
@@ -687,15 +698,81 @@ test_stranger(
 	g_assert_true(answers(w, "only hero may ask the AI here"));
 	prompt(w);
 	/* the owner again: but Ann may have left something there */
-	ask(w, "SAY hello again", "[hello again]");
-	ask(w, "LIST", "LIST docs list_files read_file read_screen recipe write_file");
-	ask(w, "CALL my_storage {}", "refused:");
+	ask(w, "SAY hello again", "/net trust computer says you have looked");
 	command(w, "/ai usage");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "hero:"));
 	g_assert_false(bot_chat_contains(w->bot, "ann:"));
 	command(w, "/net trust computer");
 	ask(w, "CALL my_storage {}", "0 chests");
 	bot_free(ann);
+}
+
+/* what a computer with somebody else's programs sends another one is theirs too */
+static void
+test_passed_on(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *ann;
+
+	(void)data;
+	office(w);
+	own(w, 3, 1, "computer");
+	bot_pump(w->bot, 1500);
+	commandf(w, "/use %d 65 %d", w->x + 3, w->z + 1);
+	commandf(w, "/type %d 65 %d ip name lab", w->x + 3, w->z + 1);
+	bot_pump(w->bot, 500);
+	ask(w, "CALL my_storage {}", "0 chests");
+	ann = bot_join(w->server, "Ann");
+	BOT_WAIT(ann, ann->id != 0);
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->bot->spawn[0], 65.0, w->bot->spawn[2] + 1.0, 0.0, 0.0, TRUE));
+	bot_pump(ann, 200);
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", w->x + 3, 65, w->z + 1));
+	BOT_WAIT(ann, g_strcmp0(ann->container_kind, "computer") == 0);
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "paste", "= net.remote(\"put\", \"computer\", \"x.lua\", \"ai.start('mine')\")"));
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", "enter"));
+	bot_pump(ann, 2500);
+	typed(w, 2, "clear");
+	prompt(w);
+	typed(w, 2, "ls");
+	expect(w, "x.lua");
+	ask(w, "SAY hello", "/net trust computer says you have looked");
+	bot_free(ann);
+}
+
+/* a personal login answers the server's owner alone */
+static void
+test_personal(
+	World         *w,
+	gconstpointer  data
+){
+	g_autofree gchar *path = g_build_filename(g_getenv("CLAUDE_CONFIG_DIR"), ".claude.json", NULL);
+
+	(void)data;
+	office(w);
+	g_assert_true(g_file_set_contents(path, "{\"oauthAccount\":{\"emailAddress\":\"somebody@example.invalid\"}}", -1, NULL));
+	ask(w, "SAY mine", "[mine]");
+	craft_server_set_owner(w->server, "Somebody");
+	ask(w, "SAY yours", "set up for its owner alone");
+	/* with a key there is no account to tell of */
+	g_setenv("ANTHROPIC_API_KEY", "none", TRUE);
+	ask(w, "SAY anyone", "[anyone]");
+	g_unsetenv("ANTHROPIC_API_KEY");
+	craft_server_set_owner(w->server, "Hero");
+}
+
+/* what the tools read counts, also when the question is stopped before its end */
+static void
+test_dear(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	office(w);
+	typed(w, 2, "= fs.write(\"big.txt\", (\"0123456789\"):rep(2400), false)");
+	bot_pump(w->bot, 300);
+	/* 6 000 to begin with, 400 set aside for the answer, 6 000 for the file: over 12 000 */
+	ask(w, "CALL read_file {\"path\":\"big.txt\"}", "the network is congested today");
 }
 
 /* a program that never stops, one that never starts, and Ctrl+T */
@@ -798,6 +875,67 @@ test_operate(
 	ask(w, "CALL stop_robot {\"robot\":\"00000000000000aa\"}", "the player has no such robot");
 }
 
+/* a robot: loaded, started, read, stopped; its program is checked first */
+static void
+test_robot(
+	World         *w,
+	gconstpointer  data
+){
+	guint16 item = ITEM("worker_robot");
+	g_autofree gchar *uid = NULL;
+	g_autofree gchar *line = NULL;
+	guint i;
+
+	(void)data;
+	office(w);
+	ask(w, "CALL my_robots {}", "the player has no robot");
+	command(w, "/give Hero worker_robot 1");
+	BOT_WAIT(w->bot, bot_count(w->bot, item) == 1);
+	for (i = 0; i < 9 && w->bot->inv[i].item != item; i++)
+		;
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->bot->spawn[0], 65.0, w->bot->spawn[2], 0.0, -40.0, TRUE));
+	bot_pump(w->bot, 100);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(w->bot, bot_count_kind(w->bot, "robot") == 1);
+	/* its id, as its own panel's program would tell it */
+	{
+		guint r;
+
+		bot_pump(w->bot, 300);
+		for (r = 0; r < w->server->regions->len && uid == NULL; r++)
+		{
+			CraftTickRegion *region = g_ptr_array_index(w->server->regions, r);
+			guint k;
+
+			for (k = 0; k < region->entities->len; k++)
+				if (CRAFT_IS_ROBOT(g_ptr_array_index(region->entities, k)))
+					uid = g_strdup_printf("%016" G_GINT64_MODIFIER "x", craft_robot_get_uid(g_ptr_array_index(region->entities, k)));
+		}
+	}
+	g_assert_nonnull(uid);
+	ask(w, "CALL my_robots {}", uid);
+	line = g_strdup_printf("CALL load_robot {\"robot\":\"%s\",\"name\":\"job.lua\",\"text\":\"print(\",\"mode\":2}", uid);
+	ask(w, line, "not loaded, it does not compile");
+	g_free(line);
+	line = g_strdup_printf("CALL load_robot {\"robot\":\"%s\",\"name\":\"job.lua\",\"text\":\"print(11*11) sleep(60)\",\"mode\":2,\"label\":\"Sum\"}", uid);
+	ask(w, line, "done");
+	ask(w, "CALL my_robots {}", "2=job.lua");
+	g_free(line);
+	line = g_strdup_printf("CALL start_robot {\"robot\":\"%s\",\"mode\":2}", uid);
+	ask(w, line, "done");
+	g_free(line);
+	line = g_strdup_printf("CALL robot_screen {\"robot\":\"%s\"}", uid);
+	ask(w, line, "121");
+	g_free(line);
+	line = g_strdup_printf("CALL stop_robot {\"robot\":\"%s\"}", uid);
+	ask(w, line, "done");
+	/* the program that would start by itself is the player's to write */
+	g_free(line);
+	line = g_strdup_printf("CALL load_robot {\"robot\":\"%s\",\"name\":\"startup.lua\",\"text\":\"x=1\",\"mode\":1}", uid);
+	ask(w, line, "not startup");
+}
+
 /* a plan is only a plan until the player says so; then out of their chest, and back */
 static void
 test_build(
@@ -819,12 +957,18 @@ test_build(
 	own(w, -2, 0, "chest");
 	ask(w, plan, "still lack: 6 bricks");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "/ai accept or /ai reject"));
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "6 blocks to place and 0 to remove"));
 	/* nothing stands there yet, whatever a computer says */
 	typed(w, 2, "ai accept");
 	bot_pump(w->bot, 800);
 	g_assert_cmpuint(bot_block(w->bot, w->x - 4, 65, w->z + 3), ==, LRG_VOXEL_AIR);
 	commandf(w, "/put %d 65 %d bricks 6", w->x - 2, w->z);
 	bot_pump(w->bot, 300);
+	/* another one in its place: the word may have been meant for the first */
+	ask(w, plan, "planned: 6 blocks");
+	command(w, "/ai accept");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "has just changed its plan"));
+	bot_pump(w->bot, 2000);
 	command(w, "/ai accept");
 	for (i = -4; i <= -2; i++)
 	{
@@ -833,6 +977,13 @@ test_build(
 	}
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "\"a wall\" is done"));
 	ask(w, "CALL my_storage {\"item\":\"bricks\"}", "1 chests");
+	/* the next plan does not take the last one's undo away */
+	{
+		g_autofree gchar *next = g_strdup_printf("CALL propose_build {\"title\":\"next\",\"boxes\":[{\"x0\":%d,\"y0\":65,\"z0\":%d,\"x1\":%d,\"y1\":65,\"z1\":%d,\"block\":\"bricks\"}]}",
+		                                          w->x - 4, w->z + 5, w->x - 4, w->z + 5);
+
+		ask(w, next, "planned: 1 blocks");
+	}
 	command(w, "/ai undo");
 	for (i = -4; i <= -2; i++)
 		BOT_WAIT(w->bot, bot_block(w->bot, w->x + i, 65, w->z + 3) == LRG_VOXEL_AIR);
@@ -844,7 +995,7 @@ test_build(
 	ask(w, far, "Nothing was planned.");
 	chest = g_strdup_printf("CALL propose_build {\"title\":\"chest\",\"boxes\":[{\"x0\":%d,\"y0\":65,\"z0\":%d,\"x1\":%d,\"y1\":65,\"z1\":%d,\"block\":\"air\"}]}",
 	                        w->x - 2, w->z, w->x - 2, w->z);
-	ask(w, chest, "a machine or chest stands there");
+	ask(w, chest, "that is for the player");
 	/* what lies buried stays unknown */
 	{
 		g_autofree gchar *look = g_strdup_printf("CALL look {\"x0\":%d,\"y0\":60,\"z0\":%d,\"x1\":%d,\"y1\":60,\"z1\":%d}", w->x, w->z, w->x + 1, w->z);
@@ -858,11 +1009,12 @@ main(
 	int    argc,
 	char **argv
 ){
-	static const Setup code = { "code", 0, FALSE };
-	static const Setup operate = { "operate", 0, FALSE };
-	static const Setup build = { "build", 0, FALSE };
-	static const Setup two = { "code", 2, FALSE };
-	static const Setup off = { "code", 0, TRUE };
+	static const Setup code = { "code", 0, FALSE, 0 };
+	static const Setup operate = { "operate", 0, FALSE, 0 };
+	static const Setup build = { "build", 0, FALSE, 0 };
+	static const Setup two = { "code", 2, FALSE, 0 };
+	static const Setup off = { "code", 0, TRUE, 0 };
+	static const Setup dear = { "code", 0, FALSE, 12000 };
 	gint status;
 	gint i;
 
@@ -883,13 +1035,17 @@ main(
 	ADD("confined", code, test_confined);
 	ADD("tools", code, test_tools);
 	ADD("code", code, test_code);
-	ADD("other-computer", code, test_other_computer);
+	ADD("other-computer", operate, test_other_computer);
+	ADD("passed-on", code, test_passed_on);
+	ADD("personal", code, test_personal);
+	ADD("dear", dear, test_dear);
 	ADD("stranger", code, test_stranger);
 	ADD("wild", code, test_wild);
 	ADD("compute", code, test_compute);
 	ADD("limit", two, test_limit);
 	ADD("off", off, test_off);
 	ADD("operate", operate, test_operate);
+	ADD("robot", operate, test_robot);
 	ADD("build", build, test_build);
 	return g_test_run();
 }

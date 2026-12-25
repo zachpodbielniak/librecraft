@@ -289,14 +289,15 @@ craft_ai_ledger_new(void)
 	return g_object_new(CRAFT_TYPE_AI_LEDGER, NULL);
 }
 
-/* a new day begins at nothing.  A clock set back does not: that would hand
- * out the same day twice */
+/* a new day begins at nothing.  A clock set back a day does not: that would
+ * hand out the same day twice.  One set back further was wrong before, and
+ * waiting for its date would shut everybody out */
 static void
 turn_to(
 	CraftAiLedger *self,
 	gint64         day
 ){
-	if (day <= self->day)
+	if (day <= self->day && day >= self->day - 1)
 		return;
 	self->day = day;
 	memset(&self->all, 0, sizeof(self->all));
@@ -361,6 +362,40 @@ craft_ai_ledger_reserve(
 	self->all.requests++;
 	self->all.tokens += tokens;
 	s->requests++;
+	s->tokens += tokens;
+	return TRUE;
+}
+
+/**
+ * craft_ai_ledger_reserve_more: (skip)
+ * @self: the ledger
+ * @limits: what a day may cost
+ * @player: who asked
+ * @tokens: how many more the answer turns out to take
+ * @day: today
+ *
+ * For an answer under way that grows.
+ *
+ * Returns: whether there was room; if not, nothing is taken
+ */
+gboolean
+craft_ai_ledger_reserve_more(
+	CraftAiLedger       *self,
+	const CraftAiLimits *limits,
+	const gchar         *player,
+	guint64              tokens,
+	gint64               day
+){
+	Spent *s;
+
+	g_return_val_if_fail(CRAFT_IS_AI_LEDGER(self), FALSE);
+	g_return_val_if_fail(limits != NULL && player != NULL, FALSE);
+
+	turn_to(self, day);
+	s = spent_of(self, player);
+	if (!within(self->all.tokens, tokens, limits->tokens) || !within(s->tokens, tokens, limits->player_tokens))
+		return FALSE;
+	self->all.tokens += tokens;
 	s->tokens += tokens;
 	return TRUE;
 }

@@ -158,7 +158,6 @@ typedef struct
 	guint32    computer;
 	gchar     *player;          /* (owned) lower case */
 	gchar     *prompt;          /* (owned) */
-	gboolean   local;           /* see CraftAiAsker */
 	JobState   state;
 	guint      tier;            /* its index */
 	GArray    *racks;           /* (element-type CraftAiRack) within reach */
@@ -170,6 +169,8 @@ typedef struct
 	GString   *text;            /* all there is of the answer */
 	gsize      shown;           /* bytes of it handed out */
 	guint      calls;           /* tools used */
+	guint64    context;         /* bytes the model reads again at every step */
+	guint64    estimate;        /* tokens it must have cost so far */
 	gboolean   written;         /* the program is done */
 	gboolean   cut;             /* it was stopped at its longest */
 	gboolean   stop;            /* nobody wants it any more */
@@ -208,6 +209,7 @@ struct _CraftAi
 	gboolean       enabled;
 	guint          timeout;
 	gchar         *grok_home;   /* (owned) */
+	gchar         *claude_home; /* (owned) */
 	GPtrArray     *jobs;        /* (element-type Job) (owned) in the order asked */
 	GQueue         calls;       /* (element-type ToolCall) */
 	guint32        next_id;
@@ -371,6 +373,26 @@ tool_call_unref(
 	g_free(c);
 }
 
+/* takes what @bytes more of text cost off the day, and with @step tokens the
+ * whole conversation again (from the provider's cache, a tenth of the
+ * price); under the lock */
+static gboolean
+count_more(
+	CraftAi *ai,
+	Job     *j,
+	guint    step,
+	gsize    bytes
+){
+	guint64 more = (guint64)((gdouble)bytes / CHARS_A_TOKEN) + ((step > 0) ? step + (guint64)((gdouble)j->context / CHARS_A_TOKEN / 10.0) : 0);
+
+	j->context += bytes;
+	j->estimate += more;
+	if (!craft_ai_ledger_reserve_more(ai->ledger, &ai->limits, j->player, more, j->day))
+		return FALSE;
+	j->reserved += more;
+	return TRUE;
+}
+
 /*
  * on_tool:
  *
@@ -393,10 +415,18 @@ on_tool(
 	const CraftAiTier *tier;
 	gint64 until = g_get_monotonic_time() + TOOL_WAIT_US;
 	ToolCall *c;
+	gsize asked = 0;
 	guint n;
 	guint i;
 
 	(void)server;
+	if (args != NULL)
+	{
+		g_autoptr(JsonNode) node = json_node_init_object(json_node_alloc(), args);
+		g_autofree gchar *text = json_to_string(node, FALSE);
+
+		asked = strlen(text);
+	}
 	tools = craft_ai_tools(&n);
 	for (i = 0; i < n; i++)
 		if (g_strcmp0(tools[i].name, name) == 0)
@@ -408,15 +438,22 @@ on_tool(
 	g_mutex_lock(&ai->lock);
 	tier = craft_ai_table_get_tier(ai->table, j->tier);
 	/* Fix: CWE-863 - asked again at every call, not only when the list was made */
-	if (tool == NULL || tool->level > tier->tools || (j->local && !tool->local))
+	if (tool == NULL || tool->level > tier->tools)
 		g_string_assign(c->out, "there is no such tool");
 	else if (j->stop || ai->stopping)
 		g_string_assign(c->out, "the player left");
 	else if (j->calls >= TOOL_CALLS)
 		g_string_assign(c->out, "that was the last tool call of this answer: finish with what you have");
+	/* Fix: CWE-770 - every call sends what was said so far again, and what the
+	 * tool answers on top: it comes off the day as it happens, so that a
+	 * question stopped halfway, or one of many tools, has cost what it cost */
+	else if (!count_more(ai, j, j->calls++ == 0 ? 500 : 200, asked))
+	{
+		j->calls = TOOL_CALLS;
+		g_string_assign(c->out, "the network is congested today: finish with what you have");
+	}
 	else
 	{
-		j->calls++;
 		c->tool = tool;
 		c->args = args;
 		g_atomic_int_inc(&c->refs);
@@ -439,6 +476,11 @@ on_tool(
 
 		g_string_truncate(c->out, end != NULL ? (gsize)(end - c->out->str) : 0);
 		g_string_append(c->out, "\n(cut: there is more)");
+	}
+	if (c->tool != NULL && !count_more(ai, j, 0, c->out->len))
+	{
+		j->calls = TOOL_CALLS;
+		g_string_assign(c->out, "the network is congested today: finish with what you have");
 	}
 	mcp_tool_result_add_text(result, c->out->str);
 	g_mutex_unlock(&ai->lock);
@@ -472,7 +514,7 @@ on_guest(
 		g_autoptr(McpTool) tool = NULL;
 		g_autoptr(JsonNode) schema = NULL;
 
-		if (tools[i].level > level || (j->local && !tools[i].local))
+		if (tools[i].level > level)
 			continue;
 		tool = mcp_tool_new(tools[i].name, tools[i].description);
 		schema = json_from_string(tools[i].schema, NULL);
@@ -480,6 +522,33 @@ on_guest(
 			mcp_tool_set_input_schema(tool, schema);
 		mcp_server_add_tool(server, tool, on_tool, job_ref(j), job_unref);
 	}
+}
+
+/*
+ * personal_login:
+ *
+ * Fix: CWE-359 - with a personal login Claude Code tells its model the
+ * e-mail address of the account, whatever instructions it is given: seen in
+ * its requests, with an invented one.  A player would only have to ask.
+ * With an API key, or a token in a folder that holds no account, it knows
+ * none.
+ */
+static gboolean
+personal_login(
+	const gchar *home
+){
+	const gchar *keys[] = { g_getenv("ANTHROPIC_API_KEY"), g_getenv("ANTHROPIC_AUTH_TOKEN") };
+	const gchar *set = g_getenv("CLAUDE_CONFIG_DIR");
+	g_autofree gchar *path = NULL;
+	g_autofree gchar *text = NULL;
+
+	if ((keys[0] != NULL && *keys[0] != '\0') || (keys[1] != NULL && *keys[1] != '\0'))
+		return FALSE;
+	path = g_build_filename((home != NULL && *home != '\0') ? home : (set != NULL && *set != '\0') ? set : g_get_home_dir(), ".claude.json", NULL);
+	/* what cannot be read is taken for one */
+	if (!g_file_get_contents(path, &text, NULL, NULL))
+		return g_file_test(path, G_FILE_TEST_EXISTS);
+	return strstr(text, "\"emailAddress\"") != NULL;
 }
 
 /*
@@ -494,6 +563,7 @@ write_runner(
 	const gchar  *path,
 	const gchar  *program,
 	const gchar  *home,
+	gboolean      grok,
 	GError      **error
 ){
 	static const gchar *const keep[] = {
@@ -503,12 +573,23 @@ write_runner(
 	static const gchar *const keep_all[] = {
 		"LC_", "XDG_", "ANTHROPIC_", "CLAUDE_", "GROK_", "XAI_", "AWS_", "GOOGLE_", "CLOUD_ML_", "CRAFT_AI_TEST", NULL
 	};
-	g_autoptr(GString) out = g_string_new("#!/bin/sh\nexec env");
+	g_autoptr(GString) out = g_string_new("#!/bin/sh\n");
 	g_autofree gchar *quoted = g_shell_quote(program);
 	g_auto(GStrv) names = g_listenv();
 	guint i;
 	guint k;
 
+	/* a token kept in the folder goes from there into the environment: it is
+	 * not written here */
+	if (home != NULL && !grok)
+	{
+		g_autofree gchar *token = g_build_filename(home, "token", NULL);
+		g_autofree gchar *t = g_shell_quote(token);
+
+		if (g_file_test(token, G_FILE_TEST_IS_REGULAR))
+			g_string_append_printf(out, "CLAUDE_CODE_OAUTH_TOKEN=$(cat %s); export CLAUDE_CODE_OAUTH_TOKEN\n", t);
+	}
+	g_string_append(out, "exec env");
 	for (i = 0; names[i] != NULL; i++)
 	{
 		gboolean wanted = g_strv_contains(keep, names[i]);
@@ -516,6 +597,9 @@ write_runner(
 
 		for (k = 0; keep_all[k] != NULL; k++)
 			wanted = wanted || g_str_has_prefix(names[i], keep_all[k]);
+		/* (with a home of its own, the owner's folders are none of its business) */
+		if (grok && g_str_has_prefix(names[i], "XDG_"))
+			wanted = FALSE;
 		/* (a name with anything odd in it cannot be written here safely, nor used) */
 		for (c = names[i]; *c != '\0'; c++)
 			if (!g_ascii_isalnum(*c) && *c != '_')
@@ -527,7 +611,10 @@ write_runner(
 	{
 		g_autofree gchar *h = g_shell_quote(home);
 
-		g_string_append_printf(out, " HOME=%s GROK_HOME=%s", h, h);
+		if (grok)
+			g_string_append_printf(out, " HOME=%s GROK_HOME=%s", h, h);
+		else
+			g_string_append_printf(out, " CLAUDE_CONFIG_DIR=%s", h);
 	}
 	g_string_append_printf(out, " %s \"$@\"\n", quoted);
 	return g_file_set_contents_full(path, out->str, -1, G_FILE_SET_CONTENTS_NONE, 0700, error);
@@ -605,6 +692,18 @@ remove_folder(
 	g_rmdir(path);
 }
 
+/* Fix: CWE-117 - one line for the owner's log, whatever the program printed */
+static void
+log_failure(
+	const Job   *j,
+	const gchar *what,
+	const gchar *why
+){
+	g_autofree gchar *line = g_strescape(why, NULL);
+
+	g_warning("AI question %u of %s %s: %.500s", j->id, j->player, what, line);
+}
+
 /* the program is through, with an answer or without; the AI thread */
 static void
 job_written(
@@ -622,7 +721,7 @@ job_written(
 	g_mutex_lock(&ai->lock);
 	/* not told what it cost (it was stopped, or failed): what it surely read and wrote */
 	if (used == 0)
-		used = MIN(j->reserved, OVERHEAD_TOKENS + (guint64)((gdouble)(strlen(j->prompt) + j->text->len) / CHARS_A_TOKEN));
+		used = j->estimate + (guint64)((gdouble)j->text->len / CHARS_A_TOKEN);
 	craft_ai_ledger_settle(ai->ledger, j->player, j->reserved, used, j->day);
 	j->reserved = 0;
 	j->written = TRUE;
@@ -687,7 +786,8 @@ on_answer(
 		g_autofree gchar *all = ai_response_get_text(response);
 
 		if (usage != NULL)
-			used = (guint64)MAX(ai_usage_get_total_tokens(usage), 0) + (guint64)MAX(ai_usage_get_cache_write_tokens(usage), 0);
+			used = (guint64)MAX(ai_usage_get_total_tokens(usage), 0) + (guint64)MAX(ai_usage_get_cache_write_tokens(usage), 0) +
+			       (guint64)MAX(ai_usage_get_cache_read_tokens(usage), 0) / 10;
 		g_mutex_lock(&j->ai->lock);
 		/* a program that streamed nothing said it all at the end */
 		if (j->text->len == 0 && all != NULL)
@@ -700,7 +800,7 @@ on_answer(
 	}
 	/* (details go to the owner's log: they may name files and accounts) */
 	if (error != NULL && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) && !j->cut)
-		g_warning("AI question %u of %s failed: %s", j->id, j->player, error->message);
+		log_failure(j, "failed", error->message);
 	job_written(j, used, error == NULL ? NULL
 	                     : g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) ? "it was stopped"
 	                                                                                : "the model gave no answer; the server's log says why");
@@ -723,6 +823,7 @@ start_job(
 	g_autoptr(GError) error = NULL;
 	g_autoptr(AiMessage) message = NULL;
 	const gchar *wanted;
+	const gchar *home;
 	GList *messages;
 	gboolean grok;
 	gboolean stop;
@@ -769,8 +870,20 @@ start_job(
 	if (error == NULL && grok && (ai->grok_home == NULL || !g_path_is_absolute(ai->grok_home)))
 		g_set_error_literal(&error, G_FILE_ERROR, G_FILE_ERROR_ACCES, "grok-build needs server.ai.grok_home, a folder of its own");
 
+	home = grok ? ai->grok_home : (ai->claude_home != NULL && *ai->claude_home != '\0') ? ai->claude_home : NULL;
+	if (error == NULL && home != NULL && !g_path_is_absolute(home))
+		g_set_error_literal(&error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "server.ai.claude_home is a full path");
+	if (error == NULL && !grok && personal_login(home) &&
+	    (ai->server->owner == NULL || g_ascii_strcasecmp(ai->server->owner, j->player) != 0))
+	{
+		g_message("AI question %u of %s was not asked: Claude Code is logged in with a personal account here, whose e-mail address it would tell. "
+		          "For other players give it a token or key and a folder of its own: docs/configuration/ai.org", j->id, j->player);
+		job_written(j, 1, "this server's AI is set up for its owner alone");
+		return G_SOURCE_REMOVE;
+	}
+
 	/* 3. the door to the game */
-	if (error == NULL && write_runner(runner, program, grok ? ai->grok_home : NULL, &error) && write_servers(servers, socket_path, &error))
+	if (error == NULL && write_runner(runner, program, home, grok, &error) && write_servers(servers, socket_path, &error))
 	{
 		j->door = mcp_unix_socket_server_new("game", CRAFT_VERSION_STRING, socket_path);
 		g_signal_connect(j->door, "session-created", G_CALLBACK(on_guest), j);
@@ -779,7 +892,7 @@ start_job(
 	}
 	if (error != NULL)
 	{
-		g_warning("AI question %u of %s could not start: %s", j->id, j->player, error->message);
+		log_failure(j, "could not start", error->message);
 		job_written(j, 1, "the server cannot start its AI; its log says why");
 		return G_SOURCE_REMOVE;
 	}
@@ -811,6 +924,7 @@ start_job(
 		/* the only configuration file there is: the working directory's */
 		g_autofree gchar *here = g_build_filename(work, ".mcp.json", NULL);
 
+		g_object_set(j->client, "disable-web-search", TRUE, NULL);
 		if (!write_servers(here, socket_path, NULL))
 			g_warning("could not tell grok of the game's tools");
 	}
@@ -937,6 +1051,20 @@ word(
 	return NULL;
 }
 
+/* turns every @ into the wide one: it reads the same and means nothing */
+static void
+disarm(
+	gchar **text
+){
+	g_auto(GStrv) parts = NULL;
+
+	if (strchr(*text, '@') == NULL)
+		return;
+	parts = g_strsplit(*text, "@", -1);
+	g_free(*text);
+	*text = g_strjoinv("\357\274\240", parts);
+}
+
 /* what the computer @id has within reach, best tier or %NULL; no lock held */
 static const CraftAiTier *
 reach(
@@ -964,8 +1092,7 @@ static GVariant *
 do_info(
 	CraftServer *self,
 	guint32      computer,
-	const gchar *owner,
-	gboolean     local
+	const gchar *owner
 ){
 	CraftAi *ai = self->ai;
 	g_autoptr(GArray) racks = g_array_new(FALSE, FALSE, sizeof(CraftAiRack));
@@ -981,7 +1108,6 @@ do_info(
 	g_variant_builder_add(&b, "{sv}", "enabled", g_variant_new_boolean(ai->enabled));
 	g_variant_builder_add(&b, "{sv}", "compute", g_variant_new_double(tf));
 	g_variant_builder_add(&b, "{sv}", "racks", g_variant_new_double(racks->len));
-	g_variant_builder_add(&b, "{sv}", "trusted", g_variant_new_boolean(!local));
 	g_variant_builder_add(&b, "{sv}", "tier", g_variant_new_string(tier != NULL ? tier->name : ""));
 	for (i = 0; i < craft_ai_table_get_n_tiers(ai->table); i++)
 	{
@@ -1033,16 +1159,15 @@ craft_ai_call(
 	g_autofree gchar *text = word(args, 1);
 	g_autofree gchar *owner = NULL;
 	g_autofree gchar *why = NULL;
-	gboolean local = TRUE;
 	GVariant *out = NULL;
 	guint i;
 
 	if (ai == NULL || !craft_ai_is_built_in())
 		why = g_strdup("this server has no AI");
-	else if (!craft_internet_asker(self, CRAFT_NET_COMPUTER_ID(computer), &owner, &local, &why))
+	else if (!craft_internet_asker(self, CRAFT_NET_COMPUTER_ID(computer), &owner, &why))
 		;
 	else if (g_strcmp0(op, "info") == 0)
-		return do_info(self, computer, owner, local);
+		return do_info(self, computer, owner);
 	else if (!ai->enabled)
 		why = g_strdup("AI is switched off on this server (server.ai.enabled)");
 	else if (g_strcmp0(op, "stop") == 0)
@@ -1096,7 +1221,10 @@ craft_ai_call(
 				j->computer = computer;
 				j->player = g_steal_pointer(&owner);
 				j->prompt = g_steal_pointer(&text);
-				j->local = local;
+				/* Fix: CWE-73 - a command line AI may read "@/some/path" in a
+				 * question as a file to fetch.  Its deny rules stop that; this
+				 * keeps it from even trying */
+				disarm(&j->prompt);
 				j->racks = g_array_new(FALSE, FALSE, sizeof(CraftAiRack));
 				j->text = g_string_new(NULL);
 				j->moved = j->seen = g_get_monotonic_time();
@@ -1223,7 +1351,11 @@ start_waiting(
 			if (!craft_ai_ledger_reserve(ai->ledger, &ai->limits, j->player, most, j->day))
 				why = g_strdup("the network is congested today: try again tomorrow");
 			else
+			{
 				j->reserved = most;
+				j->estimate = OVERHEAD_TOKENS + (guint64)((gdouble)strlen(j->prompt) / CHARS_A_TOKEN);
+				j->context = (guint64)(OVERHEAD_TOKENS * CHARS_A_TOKEN) + strlen(j->prompt);
+			}
 		}
 		if (why != NULL)
 		{
@@ -1292,8 +1424,10 @@ hand_out(
 			j->shown = ready;
 		}
 	}
-	over = j->written && j->shown >= j->text->len;
+	over = j->stop || (j->written && j->shown >= j->text->len);
 	cut = j->cut;
+	if (j->stop && j->error == NULL)
+		j->error = g_strdup("it was stopped");
 	if (over && j->error != NULL)
 		why = g_strdup(j->error);
 	else if (!over && j->state == JOB_RUNNING && !tier->free && now - j->moved > IDLE_US)
@@ -1318,10 +1452,23 @@ hand_out(
 	else if (over)
 		tell(self, j, "ai_done", g_variant_new_boolean(cut));
 	g_mutex_lock(&ai->lock);
-	if (over || j->stop)
+	if (over)
 		j->state = JOB_OVER;
 	g_mutex_unlock(&ai->lock);
 }
+
+#ifdef CRAFT_HAVE_AI
+static gboolean
+still_theirs(
+	CraftServer *self,
+	const Job   *j
+){
+	g_autofree gchar *owner = NULL;
+	g_autofree gchar *why = NULL;
+
+	return craft_internet_asker(self, CRAFT_NET_COMPUTER_ID(j->computer), &owner, &why) && g_strcmp0(owner, j->player) == 0;
+}
+#endif
 
 /* does what the AI asked of the game: a few a tick */
 static void
@@ -1344,7 +1491,14 @@ do_tools(
 			g_mutex_unlock(&ai->lock);
 			return;
 		}
-		if (!c->gone && !c->job->stop)
+		/* Fix: CWE-613 - whose computer it is, and whether it is still to be
+		 * trusted, is asked again: an answer takes minutes */
+		if (!c->gone && !c->job->stop && !still_theirs(self, c->job))
+		{
+			g_string_assign(c->out, "the computer is no longer the player's");
+			job_stop(ai, c->job);
+		}
+		else if (!c->gone && !c->job->stop)
 		{
 			g_autoptr(GString) out = g_string_new(NULL);
 
@@ -1352,7 +1506,6 @@ do_tools(
 			who.player = c->job->player;
 			who.computer = c->job->computer;
 			who.job = c->job->id;
-			who.local = c->job->local;
 			who.level = craft_ai_table_get_tier(ai->table, c->job->tier)->tools;
 			/* the lock stays: its asker must not leave with the arguments.  No
 			 * tool may call back into this service */
@@ -1401,9 +1554,9 @@ craft_ai_global_tick(
 
 		/* a stopped one whose program still runs is kept until that has ended:
 		 * it holds its place, so that asking and stopping starts no crowd */
-		if ((j->state == JOB_OVER || (j->state == JOB_WAITING && j->stop)) && (j->state == JOB_WAITING || j->written))
+		if (j->state == JOB_OVER && (j->written || j->day == 0))
 			g_ptr_array_remove_index(ai->jobs, i--);
-		else if (j->state == JOB_RUNNING)
+		else if (j->state == JOB_RUNNING || (j->state == JOB_WAITING && j->stop))
 			g_ptr_array_add(running, job_ref(j));
 	}
 	g_mutex_unlock(&ai->lock);
@@ -1469,6 +1622,7 @@ craft_ai_init(
 	ai->limits.player_tokens = (guint64)craft_config_get_int(self->config, "server.ai.player_tokens_per_day");
 	ai->timeout = (guint)craft_config_get_int(self->config, "server.ai.timeout_seconds");
 	ai->grok_home = craft_config_get_string(self->config, "server.ai.grok_home");
+	ai->claude_home = craft_config_get_string(self->config, "server.ai.claude_home");
 	self->ai = ai;
 	return TRUE;
 }
@@ -1533,6 +1687,7 @@ craft_ai_free(
 	g_object_unref(ai->table);
 	g_object_unref(ai->ledger);
 	g_free(ai->grok_home);
+	g_free(ai->claude_home);
 	g_cond_clear(&ai->tools_done);
 	g_mutex_clear(&ai->lock);
 	g_free(ai);
@@ -1718,7 +1873,13 @@ craft_ai_command(
 			g_mutex_lock(&ai->lock);
 			ai->enabled = g_strcmp0(sub, "on") == 0;
 			for (i = 0; !ai->enabled && i < ai->jobs->len; i++)
-				job_stop(ai, g_ptr_array_index(ai->jobs, i));
+			{
+				Job *j = g_ptr_array_index(ai->jobs, i);
+
+				if (j->error == NULL)
+					j->error = g_strdup("AI was switched off on this server");
+				job_stop(ai, j);
+			}
 			g_mutex_unlock(&ai->lock);
 			say(from, ai->enabled ? "AI is on until the server stops (server.ai.enabled keeps it)." : "AI is off; what was being answered was stopped.");
 			return;

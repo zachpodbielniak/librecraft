@@ -28,6 +28,7 @@
 
 #define BLOCKS_A_TICK  (4)
 #define PLAN_LIVES_US  (600 * G_USEC_PER_SEC)   /* a plan nobody answers */
+#define PLAN_LOOK_US   (2 * G_USEC_PER_SEC)     /* one that took another's place is looked at so long */
 
 typedef struct
 {
@@ -54,16 +55,17 @@ typedef struct
 	GArray    *cells;       /* (element-type Cell) */
 	PlanState  state;
 	guint      next;        /* the cell to do next */
-	guint      laid;
 	guint      left_out;
 	gint64     asked;
+	gboolean   instead;     /* it took the place of one the player had not answered */
 } Plan;
 
 typedef struct _CraftAiBuilds CraftAiBuilds;
 
 struct _CraftAiBuilds
 {
-	GHashTable *plans;      /* player, lower case → Plan (owned) */
+	GHashTable *plans;      /* player, lower case → Plan (owned): asked for, or going up */
+	GHashTable *built;      /* player, lower case → Plan (owned): the last one built, for undo */
 };
 
 static void
@@ -88,6 +90,7 @@ craft_ai_build_free(
 	if (self->ai_builds == NULL)
 		return;
 	g_hash_table_unref(self->ai_builds->plans);
+	g_hash_table_unref(self->ai_builds->built);
 	g_free(self->ai_builds);
 	self->ai_builds = NULL;
 }
@@ -177,6 +180,21 @@ player_stands_in(
 	return FALSE;
 }
 
+/* whether a block of that kind has something of its own in it: also one of a
+ * generated house, which has no record until somebody opens it */
+static gboolean
+holds_something(
+	CraftServer *self,
+	guint16      id
+){
+	g_autoptr(CraftBlockEntity) e = NULL;
+
+	if (id == LRG_VOXEL_AIR)
+		return FALSE;
+	e = craft_block_entity_new_for_block(lrg_voxel_block_registry_get_name(self->registry, id), self->items, self->smelting);
+	return e != NULL;
+}
+
 /*
  * may_change:
  *
@@ -209,11 +227,20 @@ may_change(
 		return "the player is not here";
 	/* (the hideout's and the world mode's own rules) */
 	if (!craft_hideout_may_use(self, s, at[0], at[2]) || (id != LRG_VOXEL_AIR && !craft_hideout_may_place(self, s, at[0], at[1], at[2], id)) ||
-	    !craft_server_mode_can_build(self, *region, s, at[0], at[1], at[2], id, id != LRG_VOXEL_AIR))
-		return "this world does not let anybody build there";
+	    s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return "the player could not build there themself";
 	old = lrg_voxel_world_get_voxel((*region)->world, at[0], at[1], at[2]);
 	if (old == id)
 		return NULL;
+	/* (the mode is asked about what goes as well as about what comes) */
+	if ((old != LRG_VOXEL_AIR && !craft_server_mode_can_build(self, *region, s, at[0], at[1], at[2], old, FALSE)) ||
+	    (id != LRG_VOXEL_AIR && !craft_server_mode_can_build(self, *region, s, at[0], at[1], at[2], id, TRUE)))
+		return "this world does not let anybody build there";
+	/* what gives something else than itself when it is dug by hand would be
+	 * lost: a harvest, what is in a chest nobody has opened yet */
+	if ((self->crops != NULL && craft_crop_table_for_block(self->crops, old) != NULL) ||
+	    g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, old), "loot_chest") == 0 || holds_something(self, old))
+		return "a crop, a chest or a machine stands there: that is for the player";
 	if (craft_region_block_entity_at(*region, at[0], at[1], at[2]) != NULL)
 		return "a machine or chest stands there";
 	if (old != LRG_VOXEL_AIR && (craft_material_table_break_time(self->materials, old, NULL) < 0.0 || lrg_voxel_block_registry_is_fluid(self->registry, old)))
@@ -229,14 +256,11 @@ may_lay(
 	CraftServer *self,
 	guint16      id
 ){
-	g_autoptr(CraftBlockEntity) e = NULL;
-
 	if (craft_item_registry_for_block(self->items, id) == CRAFT_ITEM_NONE || lrg_voxel_block_registry_is_fluid(self->registry, id))
 		return "nobody can place that";
 	if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR || craft_parts_laid(self->parts, id) != id)
 		return "only things of one block can be built";
-	e = craft_block_entity_new_for_block(lrg_voxel_block_registry_get_name(self->registry, id), self->items, self->smelting);
-	return (e != NULL) ? "machines and chests are for the player to place" : NULL;
+	return holds_something(self, id) ? "machines and chests are for the player to place" : NULL;
 }
 
 /* takes one @item out of the player's chests in the claim at @at */
@@ -570,6 +594,7 @@ craft_ai_build_propose(
 	gpointer v;
 	Plan *p;
 	Plan *old;
+	guint gone = 0;
 	guint i;
 
 	if (most == 0 || s == NULL || title == NULL || list == NULL || !JSON_NODE_HOLDS_ARRAY(list) || json_array_get_length(json_node_get_array(list)) == 0 ||
@@ -582,9 +607,11 @@ craft_ai_build_propose(
 	{
 		self->ai_builds = g_new0(CraftAiBuilds, 1);
 		self->ai_builds->plans = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, plan_free);
+		self->ai_builds->built = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, plan_free);
 	}
 	old = g_hash_table_lookup(self->ai_builds->plans, who->player);
-	if (old != NULL && (old->state == PLAN_BUILDING || old->state == PLAN_UNDOING))
+	if ((old != NULL && old->state == PLAN_BUILDING) ||
+	    ((p = g_hash_table_lookup(self->ai_builds->built, who->player)) != NULL && p->state == PLAN_UNDOING))
 	{
 		g_string_append(out, "the last plan is still going up");
 		return FALSE;
@@ -594,6 +621,7 @@ craft_ai_build_propose(
 	p->title = g_utf8_make_valid(title, (gssize)MIN(strlen(title), 60u));
 	g_strdelimit(p->title, "\n\r\t", ' ');
 	p->asked = g_get_monotonic_time();
+	p->instead = old != NULL;
 	for (i = 0; i < json_array_get_length(json_node_get_array(list)); i++)
 	{
 		JsonNode *n = json_array_get_element(json_node_get_array(list), i);
@@ -611,6 +639,7 @@ craft_ai_build_propose(
 	{
 		guint16 id = g_array_index(p->cells, Cell, i).id;
 
+		gone += (id == LRG_VOXEL_AIR) ? 1 : 0;
 		if (id != LRG_VOXEL_AIR)
 			g_hash_table_replace(needs, GUINT_TO_POINTER((guint)id), GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(needs, GUINT_TO_POINTER((guint)id))) + 1));
 	}
@@ -634,7 +663,8 @@ craft_ai_build_propose(
 	}
 	g_hash_table_replace(self->ai_builds->plans, g_strdup(who->player), p);
 	show(self, who->player, p);
-	tell(self, who->player, "The AI would like to build \"%s\": %u blocks, shown where they would go. /ai accept or /ai reject.%s%s", p->title, p->cells->len,
+	tell(self, who->player, "The AI would like to build \"%s\": %u blocks to place and %u to remove, shown where they are (from %d %d %d). /ai accept or /ai reject.%s%s",
+	     p->title, p->cells->len - gone, gone, g_array_index(p->cells, Cell, 0).at[0], g_array_index(p->cells, Cell, 0).at[1], g_array_index(p->cells, Cell, 0).at[2],
 	     missing->len > 0 ? " Your chests there still lack: " : "", missing->str);
 	g_string_append_printf(out, "planned: %u blocks. The player sees it and has to say /ai accept. ", p->cells->len);
 	if (missing->len > 0)
@@ -649,6 +679,22 @@ craft_ai_build_propose(
 }
 
 /* ── the player's side ───────────────────────────────────────────────── */
+
+/* a plan is over: the player's last one built, in the place of the one before */
+static void
+finish(
+	CraftServer *self,
+	const gchar *player
+){
+	gpointer key = NULL;
+	gpointer p = NULL;
+
+	if (!g_hash_table_steal_extended(self->ai_builds->plans, player, &key, &p))
+		return;
+	((Plan *)p)->state = PLAN_BUILT;
+	g_hash_table_replace(self->ai_builds->built, key, p);
+	show(self, player, NULL);
+}
 
 /**
  * craft_ai_build_command: (skip)
@@ -675,7 +721,11 @@ craft_ai_build_command(
 	p = (self->ai_builds != NULL) ? g_hash_table_lookup(self->ai_builds->plans, who) : NULL;
 	if (undo)
 	{
-		if (p == NULL || p->state == PLAN_ASKED || p->state == PLAN_UNDOING)
+		/* one still going up stops there, and is the last one built */
+		if (p != NULL && p->state == PLAN_BUILDING)
+			finish(self, who);
+		p = (self->ai_builds != NULL) ? g_hash_table_lookup(self->ai_builds->built, who) : NULL;
+		if (p == NULL || p->state == PLAN_UNDOING)
 			tell(self, who, "There is nothing to take back.");
 		else
 		{
@@ -688,6 +738,9 @@ craft_ai_build_command(
 	}
 	else if (p == NULL || p->state != PLAN_ASKED)
 		tell(self, who, "The AI has no plan for you to look at.");
+	/* Fix: CWE-367 - the word was meant for the plan the player looked at */
+	else if (accept && p->instead && g_get_monotonic_time() - p->asked < PLAN_LOOK_US)
+		tell(self, who, "The AI has just changed its plan: look at \"%s\" first, then say it again.", p->title);
 	else if (accept)
 	{
 		p->state = PLAN_BUILDING;
@@ -713,19 +766,21 @@ void
 craft_ai_build_tick(
 	CraftServer *self
 ){
+	g_autoptr(GPtrArray) over = NULL;
 	GHashTableIter iter;
 	gpointer k;
 	gpointer v;
+	guint i;
 
 	if (self->ai_builds == NULL)
 		return;
+	over = g_ptr_array_new_with_free_func(g_free);
+	/* 1. what goes up */
 	g_hash_table_iter_init(&iter, self->ai_builds->plans);
 	while (g_hash_table_iter_next(&iter, &k, &v))
 	{
 		CraftSession *s = craft_server_find_session(self, k);
-		gboolean free_of_charge = s != NULL && s->mode == CRAFT_GAME_MODE_CREATIVE;
 		Plan *p = v;
-		guint i;
 
 		if (p->state == PLAN_ASKED && g_get_monotonic_time() - p->asked > PLAN_LIVES_US)
 		{
@@ -733,8 +788,8 @@ craft_ai_build_tick(
 			g_hash_table_iter_remove(&iter);
 			continue;
 		}
-		/* it waits for a player who left */
-		if (s == NULL)
+		/* it waits for a player who left, or is dead */
+		if (s == NULL || s->dead)
 			continue;
 		for (i = 0; i < BLOCKS_A_TICK && p->state == PLAN_BUILDING; i++)
 		{
@@ -743,27 +798,39 @@ craft_ai_build_tick(
 			if (p->next >= p->cells->len)
 			{
 				p->state = PLAN_BUILT;
-				show(self, k, NULL);
-				tell(self, k, "\"%s\" is done%s", p->title, p->left_out > 0 ? "" : ".");
+				tell(self, k, "\"%s\" is done.", p->title);
 				if (p->left_out > 0)
 					tell(self, k, "%u blocks were left out: something was in the way.", p->left_out);
 				break;
 			}
-			why = lay(self, k, &g_array_index(p->cells, Cell, p->next), free_of_charge);
+			why = lay(self, k, &g_array_index(p->cells, Cell, p->next), s->mode == CRAFT_GAME_MODE_CREATIVE);
 			if (why != NULL && g_str_has_prefix(why, "the chests"))
 			{
 				/* no use going on without it */
 				p->state = PLAN_BUILT;
-				show(self, k, NULL);
 				tell(self, k, "\"%s\" stopped at block %u of %u: %s. /ai undo takes it back.", p->title, p->next + 1, p->cells->len, why);
 				break;
 			}
 			p->left_out += (why != NULL) ? 1 : 0;
-			p->laid += (why == NULL) ? 1 : 0;
 			p->next++;
 			if (p->next % 32 == 0)
 				show(self, k, p);
 		}
+		if (p->state == PLAN_BUILT)
+			g_ptr_array_add(over, g_strdup(k));
+	}
+	for (i = 0; i < over->len; i++)
+		finish(self, g_ptr_array_index(over, i));
+
+	/* 2. what is taken back */
+	g_hash_table_iter_init(&iter, self->ai_builds->built);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		CraftSession *s = craft_server_find_session(self, k);
+		Plan *p = v;
+
+		if (s == NULL || s->dead)
+			continue;
 		for (i = 0; i < BLOCKS_A_TICK && p->state == PLAN_UNDOING; i++)
 		{
 			if (p->next == 0)

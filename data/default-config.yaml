@@ -1080,6 +1080,10 @@ server:
     # Range 0 to 8192. Default: 512. SECURITY: read the description before changing.
     build_blocks: 512
 
+    # A folder of its own for Claude Code (a full path), with a file named token in it from `claude setup-token`. Without one it uses your own login, and then answers only you: a personal login tells the model your e-mail address.
+    # Default: "".
+    claude_home: ""
+
     # A folder of its own for grok-build, logged in there (GROK_HOME=FOLDER grok). Needed for it: with your own configuration it would start your own tool servers for players.
     # Default: "".
     grok_home: ""

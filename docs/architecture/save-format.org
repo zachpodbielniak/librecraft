@@ -79,6 +79,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 46 | 0.81.0 | =mods.yaml= (=on=, =off=, =drop_missing_cars=, used once and then taken out): which mods the world uses where it differs from the configuration ([[file:../modding/index.org::#worlds][mods of a world]]); =worldgen/buildings/= and =worldgen/sites/=: the mods' [[file:../modding/buildings.org::#finding][buildings and places]] it was made with. Nothing to convert: an older world was made with none |
 | 47 | 0.83.0 | =compute.yaml=: the next serial number of a server, and every player's compute project and finished levels. Racks are block entities (=blockdata/=): an inventory slot for each height unit, temperature, battery, name. Nothing to convert |
 | 48 | 0.84.0 | =internet.yaml=: cells of cable and fibre in runs, players' ranges, machines with their names and addresses, routers with rules and open ports, peers. =compute.yaml= gains =sites:=, so that datacenters wake with the server. Nothing to convert |
+| 49 | 0.87.0 | =ai.yaml=: what the [[file:../computers/ai.org][AI in computers]] cost on one day, for the server and each player. A machine in =internet.yaml= may say =visited: true= (somebody else typed on it). Nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

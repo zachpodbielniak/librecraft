@@ -3884,7 +3884,7 @@ run_command(
 				text++;
 			/* typed as a paste, then Enter, so it reaches read() whole */
 			craft_computer_turn_on(CRAFT_COMPUTER(be));
-			craft_internet_typed(self, CRAFT_NET_COMPUTER_ID(craft_computer_get_id(CRAFT_COMPUTER(be))), from->name);
+			craft_computer_typed_by(CRAFT_COMPUTER(be), self, from->name);
 			craft_computer_input(CRAFT_COMPUTER(be), "paste", text);
 			craft_computer_input(CRAFT_COMPUTER(be), "key", "enter");
 		}
@@ -3936,6 +3936,37 @@ run_command(
 				reply(self, from, "runtime: %s", error->message);
 			else
 				reply(self, from, "runtime: now %s (it boots again)", argv[4]);
+		}
+	}
+	else if (g_strcmp0(cmd, "own") == 0 && (argc == 4 || argc == 5) && from != NULL)
+	{
+		/* /own X Y Z [PLAYER]: whose a machine or chest is (0.87); what an
+		 * operator filled in belongs to nobody */
+		const gchar *who = (argc == 5) ? argv[4] : from->name;
+		CraftBlockEntity *be = NULL;
+		CraftTickRegion *r;
+		CraftChunkPos c;
+		gint64 skey;
+		gint p[3];
+		gint k;
+
+		for (k = 0; k < 3; k++)
+			p[k] = (gint)floor(coordinate(argv[1 + k], from->pos[k]));
+		craft_chunk_pos_from_block(p[0], p[1], p[2], &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		r = g_hash_table_lookup(self->section_owner, &skey);
+		if (r != NULL && lrg_voxel_world_has_chunk(r->world, c.x, c.y, c.z))
+			be = craft_region_ensure_block_entity(self, r, p[0], p[1], p[2]);
+		if (be == NULL)
+			reply(self, from, "own: nothing at %d %d %d belongs to anybody", p[0], p[1], p[2]);
+		else if (!craft_claim_name_is_valid(who))
+			reply(self, from, "own: that is no player's name");
+		else
+		{
+			craft_block_entity_set_owner(be, who);
+			if (CRAFT_IS_ROBOT_DOCK(be))
+				craft_robot_dock_set_owner(CRAFT_ROBOT_DOCK(be), who);
+			reply(self, from, "it is %s's now", who);
 		}
 	}
 	else if (g_strcmp0(cmd, "put") == 0 && (argc >= 5 && argc <= 7) && from != NULL)
@@ -5387,6 +5418,8 @@ craft_server_stop(
 	g_atomic_int_set(&self->running, 0);
 	g_thread_join(g_steal_pointer(&self->tick_thread));
 	craft_ai_stop(self);
+	/* (what the last answers really cost is known only now) */
+	craft_ai_save(self);
 
 	if (self->service != NULL)
 	{

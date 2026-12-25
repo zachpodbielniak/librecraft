@@ -115,12 +115,6 @@ computer_arg(
 	{
 		g_autofree gchar *why = NULL;
 
-		if (who->local)
-		{
-			g_string_append(out, "this computer may hold somebody else's programs, so only its own files can be used "
-			                     "(its owner can say /net trust NAME)");
-			return NULL;
-		}
 		f.id = craft_internet_own_computer(who->server, CRAFT_NET_COMPUTER_ID(who->computer), name, &why);
 		if (f.id == 0)
 		{
@@ -132,6 +126,19 @@ computer_arg(
 	if (f.found == NULL)
 		g_string_append(out, "that computer is not running, or nobody is near it");
 	return f.found;
+}
+
+/* Fix: CWE-250 - native programs run with the server's own rights: the AI
+ * neither writes nor starts any, whoever asks */
+static gboolean
+native(
+	CraftComputer *c,
+	GString       *out
+){
+	if (craft_computer_get_runtime(c) != CRAFT_COMPUTER_RUNTIME_CRISPY)
+		return FALSE;
+	g_string_append(out, "that computer runs native programs: those the player writes alone");
+	return TRUE;
 }
 
 /* whether @e is the asker's */
@@ -663,7 +670,10 @@ tool_look(
 			a[k] = b[k];
 			b[k] = t;
 		}
-	if ((gint64)(b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > LOOK_CELLS)
+	/* Fix: CWE-190 / CWE-835 - each side first: the product of three such
+	 * numbers wraps, and the loops below would never end */
+	if ((gint64)b[0] - a[0] >= LOOK_CELLS || (gint64)b[1] - a[1] >= LOOK_CELLS || (gint64)b[2] - a[2] >= LOOK_CELLS ||
+	    (gint64)(b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1) > LOOK_CELLS)
 	{
 		g_string_append(out, "at most 4096 blocks at a time");
 		return FALSE;
@@ -733,6 +743,8 @@ tool_write_file(
 
 	if (c == NULL)
 		return FALSE;
+	if (native(c, out))
+		return FALSE;
 	if (path == NULL || text == NULL)
 	{
 		g_string_append(out, "path and text?");
@@ -782,6 +794,8 @@ tool_run_program(
 	const gchar *p;
 
 	if (c == NULL)
+		return FALSE;
+	if (native(c, out))
 		return FALSE;
 	if (craft_computer_get_id(c) == who->computer)
 	{
@@ -878,7 +892,7 @@ tool_load_robot(
 	GVariantBuilder b;
 	gint mode;
 
-	if (r == NULL)
+	if (r == NULL || native(craft_robot_get_computer(r), out))
 		return FALSE;
 	if (name == NULL || text == NULL || !g_str_has_suffix(name, ".lua") || g_ascii_strncasecmp(name, "startup.", 8) == 0 || strchr(name, '/') != NULL ||
 	    name[0] == '.' || strlen(text) > FILE_MOST || !number_arg(args, "mode", 1, craft_robot_get_spec(r)->modes, &mode))
@@ -994,53 +1008,53 @@ tool_switch_machine(
 static const CraftAiTool tools[] = {
 	{ "docs", "The game's documentation for programs. Read the page before writing a program.",
 	  "{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"enum\":[\"lua\",\"robots\",\"machines\",\"net\"]}},\"required\":[\"topic\"]}",
-	  CRAFT_AI_TOOLS_READ, TRUE, tool_docs },
+	  CRAFT_AI_TOOLS_READ, tool_docs },
 	{ "list_files", "The files in a folder of a computer.",
-	  "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}," COMPUTER "}}", CRAFT_AI_TOOLS_READ, TRUE, tool_list_files },
+	  "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}," COMPUTER "}}", CRAFT_AI_TOOLS_READ, tool_list_files },
 	{ "read_file", "A file of a computer.",
-	  "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}," COMPUTER "},\"required\":[\"path\"]}", CRAFT_AI_TOOLS_READ, TRUE, tool_read_file },
+	  "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}," COMPUTER "},\"required\":[\"path\"]}", CRAFT_AI_TOOLS_READ, tool_read_file },
 	{ "read_screen", "What a computer's screen shows now.",
-	  "{\"type\":\"object\",\"properties\":{" COMPUTER "}}", CRAFT_AI_TOOLS_READ, TRUE, tool_read_screen },
+	  "{\"type\":\"object\",\"properties\":{" COMPUTER "}}", CRAFT_AI_TOOLS_READ, tool_read_screen },
 	{ "recipe", "How an item is made.",
 	  "{\"type\":\"object\",\"properties\":{\"item\":{\"type\":\"string\",\"description\":\"such as iron_ingot\"}},\"required\":[\"item\"]}",
-	  CRAFT_AI_TOOLS_READ, TRUE, tool_recipe },
-	{ "my_computers", "The player's computers on the network, by name.", NOTHING, CRAFT_AI_TOOLS_READ, FALSE, tool_my_computers },
-	{ "my_robots", "The player's robots: id, place, battery, programs.", NOTHING, CRAFT_AI_TOOLS_READ, FALSE, tool_my_robots },
+	  CRAFT_AI_TOOLS_READ, tool_recipe },
+	{ "my_computers", "The player's computers on the network, by name.", NOTHING, CRAFT_AI_TOOLS_READ, tool_my_computers },
+	{ "my_robots", "The player's robots: id, place, battery, programs.", NOTHING, CRAFT_AI_TOOLS_READ, tool_my_robots },
 	{ "my_machines", "The player's machines, generators and racks: place, on or off, how full.",
 	  "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"description\":\"part of a kind's name, such as battery\"}}}",
-	  CRAFT_AI_TOOLS_READ, FALSE, tool_my_machines },
+	  CRAFT_AI_TOOLS_READ, tool_my_machines },
 	{ "my_storage", "What the player's chests hold, together.",
-	  "{\"type\":\"object\",\"properties\":{\"item\":{\"type\":\"string\",\"description\":\"part of an item's name\"}}}", CRAFT_AI_TOOLS_READ, FALSE, tool_my_storage },
-	{ "my_land", "The land the player has claimed, and where this computer stands.", NOTHING, CRAFT_AI_TOOLS_READ, FALSE, tool_my_land },
+	  "{\"type\":\"object\",\"properties\":{\"item\":{\"type\":\"string\",\"description\":\"part of an item's name\"}}}", CRAFT_AI_TOOLS_READ, tool_my_storage },
+	{ "my_land", "The land the player has claimed, and where this computer stands.", NOTHING, CRAFT_AI_TOOLS_READ, tool_my_land },
 	{ "look", "The blocks in a box on the player's own land, at most 4096.",
 	  "{\"type\":\"object\",\"properties\":{\"x0\":{\"type\":\"integer\"},\"y0\":{\"type\":\"integer\"},\"z0\":{\"type\":\"integer\"},"
 	  "\"x1\":{\"type\":\"integer\"},\"y1\":{\"type\":\"integer\"},\"z1\":{\"type\":\"integer\"}},\"required\":[\"x0\",\"y0\",\"z0\",\"x1\",\"y1\",\"z1\"]}",
-	  CRAFT_AI_TOOLS_READ, FALSE, tool_look },
+	  CRAFT_AI_TOOLS_READ, tool_look },
 	{ "write_file", "Writes a file on a computer (all of it). A .lua file is checked at once.",
 	  "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"text\":{\"type\":\"string\"}," COMPUTER "},\"required\":[\"path\",\"text\"]}",
-	  CRAFT_AI_TOOLS_CODE, TRUE, tool_write_file },
+	  CRAFT_AI_TOOLS_CODE, tool_write_file },
 	{ "run_program", "Types a line at the prompt of another computer of the player's.",
 	  "{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"}," COMPUTER "},\"required\":[\"command\",\"computer\"]}",
-	  CRAFT_AI_TOOLS_CODE, FALSE, tool_run_program },
+	  CRAFT_AI_TOOLS_OPERATE, tool_run_program },
 	{ "load_robot", "Puts a program into a robot and binds it to a mode; it does not start it.",
 	  "{\"type\":\"object\",\"properties\":{" ROBOT ",\"name\":{\"type\":\"string\",\"description\":\"NAME.lua\"},\"text\":{\"type\":\"string\"}," MODE
-	  ",\"label\":{\"type\":\"string\"}},\"required\":[\"robot\",\"name\",\"text\",\"mode\"]}", CRAFT_AI_TOOLS_CODE, FALSE, tool_load_robot },
+	  ",\"label\":{\"type\":\"string\"}},\"required\":[\"robot\",\"name\",\"text\",\"mode\"]}", CRAFT_AI_TOOLS_CODE, tool_load_robot },
 	{ "robot_screen", "What a robot's screen shows now.",
-	  "{\"type\":\"object\",\"properties\":{" ROBOT "},\"required\":[\"robot\"]}", CRAFT_AI_TOOLS_CODE, FALSE, tool_robot_screen },
+	  "{\"type\":\"object\",\"properties\":{" ROBOT "},\"required\":[\"robot\"]}", CRAFT_AI_TOOLS_CODE, tool_robot_screen },
 	{ "start_robot", "Starts a robot in a mode: the program bound to it runs.",
-	  "{\"type\":\"object\",\"properties\":{" ROBOT "," MODE "},\"required\":[\"robot\",\"mode\"]}", CRAFT_AI_TOOLS_OPERATE, FALSE, tool_start_robot },
+	  "{\"type\":\"object\",\"properties\":{" ROBOT "," MODE "},\"required\":[\"robot\",\"mode\"]}", CRAFT_AI_TOOLS_OPERATE, tool_start_robot },
 	{ "stop_robot", "Stops a robot.",
-	  "{\"type\":\"object\",\"properties\":{" ROBOT "},\"required\":[\"robot\"]}", CRAFT_AI_TOOLS_OPERATE, FALSE, tool_stop_robot },
+	  "{\"type\":\"object\",\"properties\":{" ROBOT "},\"required\":[\"robot\"]}", CRAFT_AI_TOOLS_OPERATE, tool_stop_robot },
 	{ "switch_machine", "Switches one of the player's machines on or off.",
 	  "{\"type\":\"object\",\"properties\":{" XYZ ",\"on\":{\"type\":\"boolean\"}},\"required\":[\"x\",\"y\",\"z\",\"on\"]}",
-	  CRAFT_AI_TOOLS_OPERATE, FALSE, tool_switch_machine },
+	  CRAFT_AI_TOOLS_OPERATE, tool_switch_machine },
 	{ "propose_build", "Plans blocks to place or remove on the player's own land, out of their chests there. Nothing is built until the player accepts it. "
 	  "Look at the place first. Boxes are done in order; block \"air\" removes.",
 	  "{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\",\"description\":\"a few words for the player\"},"
 	  "\"boxes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"x0\":{\"type\":\"integer\"},\"y0\":{\"type\":\"integer\"},\"z0\":{\"type\":\"integer\"},"
 	  "\"x1\":{\"type\":\"integer\"},\"y1\":{\"type\":\"integer\"},\"z1\":{\"type\":\"integer\"},\"block\":{\"type\":\"string\"},"
 	  "\"facing\":{\"type\":\"string\",\"enum\":[\"north\",\"east\",\"south\",\"west\"]}},\"required\":[\"x0\",\"y0\",\"z0\",\"x1\",\"y1\",\"z1\",\"block\"]}}},"
-	  "\"required\":[\"title\",\"boxes\"]}", CRAFT_AI_TOOLS_BUILD, FALSE, craft_ai_build_propose }
+	  "\"required\":[\"title\",\"boxes\"]}", CRAFT_AI_TOOLS_BUILD, craft_ai_build_propose }
 };
 
 /**

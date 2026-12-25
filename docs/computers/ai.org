@@ -1,0 +1,152 @@
+#+title: AI in computers
+#+description: Asking an AI on your computers: the ai program and table, what compute buys, what the AI may do, building with it, how it is kept away from the server's machine, and how it works inside
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers ai
+#+created: 2026-12-24T19:30:00-0500
+#+updated: 2026-12-24T19:30:00-0500
+#+version: 0.87.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > AI in computers
+
+Your racks can run a language model, and any of your computers that reaches them over [[file:internet.org][the network]] can ask it things: write a program, mend one, load a robot, look after machines, plan a building. How good the model is and how fast it answers depends on how much graphics compute you have built.
+
+The answers are real: they come from a command line AI on the server's machine. So the server's owner has to switch it on first: [[file:../configuration/ai.org][Running AI on your server]].
+
+New to it? [[file:../gameplay/guides/first-ai-helper.org][Your first AI helper]] and [[file:../gameplay/guides/ai-robot.org][Let the AI program a robot]].
+
+[[file:../images/m79-ask.png]]
+
+* The ai program
+:PROPERTIES:
+:CUSTOM_ID: program
+:END:
+| Type | It |
+|------+-----|
+| =ai= | talks with you; an empty line ends it. It remembers the last 9000 letters of the conversation |
+| =ai QUESTION...= | answers one question |
+| =ai write FILE WHAT...= | writes a program and saves it on this computer |
+| =ai fix FILE= | runs the program, and mends it when it fails |
+| =ai fix FILE WHAT IS WRONG...= | mends it without running it |
+| =ai explain FILE= | says what a program does |
+| =ai info= | your model, the compute behind it, and what the next one takes |
+
+Ctrl+T stops an answer. It works on computers, pocket computers and in a robot's own shell.
+
+* What compute buys
+:PROPERTIES:
+:CUSTOM_ID: tiers
+:END:
+What counts is graphics compute (TF) that is running, that belongs to you, that this computer reaches over the network, and that is kept for AI or for anything (a server's [[file:racks.org::#filling][job]]). A line carries only so much: 100 TF for every megabit a second, so 5 000 TF by wireless, 10 000 by cable, 100 000 by a cable with a switch, a million by fibre.
+
+| Model | From | Default | Answers at once | Longest answer | May |
+|-------+------+---------+-----------------+----------------+-----|
+| Small model | 10 TF, a workstation | Haiku, low effort | 1 | 1 000 tokens | look, write programs |
+| Useful model | 400 TF | Haiku, high | 1 | 4 000 | and operate |
+| Good model | 4 000 TF | Sonnet, medium | 2 | 8 000 | and operate |
+| Large model | 40 000 TF | Opus, medium | 4 | 16 000 | and build |
+| Hyperscale | 400 000 TF | Opus, high | 8 | 32 000 | and build; no waiting |
+
+Words appear as fast as your racks work them off. On one workstation a short answer takes half a minute. While it answers, its servers run at full load: they draw full power and get hot. AI goes before [[file:datacenters.org::#projects][projects]].
+
+When all answers that fit at once are taken, up to three more of your questions wait. When no compute has answered for two minutes, the question is given up. The table is =data/ai.yaml=; a server can have its own.
+
+* What it may do
+:PROPERTIES:
+:CUSTOM_ID: tools
+:END:
+It has these tools, and no others. Each checks whose the thing is.
+
+| May | Tool | Does |
+|-----+------+------|
+| look | =docs= | reads the game's own pages on Lua, robots, machines and the net |
+| | =list_files=, =read_file=, =read_screen= | on this computer, or another of yours that it reaches |
+| | =recipe= | how an item is made |
+| | =my_computers=, =my_robots=, =my_machines=, =my_storage=, =my_land= | what you have, where somebody is near it |
+| | =look= | the blocks in a box on your own land; what lies buried is only called buried |
+| write programs | =write_file= | writes a file; a Lua program is checked at once |
+| | =load_robot=, =robot_screen= | puts a program into a robot, and reads its screen |
+| operate | =start_robot=, =stop_robot= | a robot within 128 blocks or on your network |
+| | =run_program= | types a line at the prompt of another computer of yours |
+| | =switch_machine= | switches one of your machines on or off |
+| build | =propose_build= | plans blocks on your own land: see [[#build][below]] |
+
+- Its tools do not write =startup.lua= or hidden files: what runs by itself is yours to decide. (From 400 TF up it can type at the prompt of your other computers, and a line typed there can do anything you could.)
+- It cannot use operator commands or anything of another player's, not even where you are trusted, and leaves computers that run native programs alone.
+- One answer may use tools 60 times.
+
+* Who may ask
+:PROPERTIES:
+:CUSTOM_ID: who
+:END:
+Only the computer's owner. What a program on it asks is asked for the owner, with the owner's compute and share of the day.
+
+- When somebody else types on your computer, or puts a file on it over the network, the AI answers nobody there any more: they may have left a program behind that asks in your name. The same goes for a computer that was given to you, or stood there before 0.84, and for one that such a computer wrote to.
+- =/net trust NAME= says you have looked, and it answers again.
+- When the computer changes hands while an answer is under way, the AI can touch nothing more.
+
+* Building
+:PROPERTIES:
+:CUSTOM_ID: build
+:END:
+With the Large model you can say "build a wall of bricks around my generator". The AI looks at the place and makes a plan. Nothing is built yet: you see it standing there, green for what comes and red for what goes, and a line in the chat.
+
+[[file:../images/m79-plan.png]]
+
+| Say | It |
+|-----+-----|
+| =/ai accept= | builds it, 80 blocks a second. When the AI has changed its plan in the last two seconds, it asks you to look again |
+| =/ai reject= | forgets it (so do ten minutes) |
+| =/ai undo= | takes the last one built back; one going up stops and is taken back |
+
+- Only you can say it, in the chat. No program on any computer can.
+- Only on land *you* have claimed yourself. Being trusted on somebody else's is not enough.
+- The blocks come out of your chests on that land. What is removed goes into them, as if dug with an iron pickaxe.
+- Machines, chests, doors and beds are for you to place, and it never touches one that stands there, nor crops.
+- A plan has at most 512 blocks (=server.ai.build_blocks=).
+- =/ai undo= puts back what stood there if your chests hold it: stone comes out as cobblestone, so dug stone stays dug. A restart forgets what could be undone.
+
+* The ai table
+:PROPERTIES:
+:CUSTOM_ID: programs
+:END:
+| Function | Does |
+|----------+------|
+| =ai.ask(text [, on_text])= | asks and waits: the whole answer, or =nil= and why not. =on_text(piece)= gets each piece as it comes |
+| =ai.start(text)= | asks and returns a number at once |
+| =ai.stop(number)= | ends it |
+| =ai.info()= | ={ enabled, compute, racks, tier, next, nextCompute, requests, tokens, questions }= |
+
+After =ai.start= come the events =ai_text= (number, piece), and at the end =ai_done= (number, whether it was cut short) or =ai_failed= (number, why). A question holds 16 KiB at most. Nothing is remembered from one question to the next.
+
+#+begin_src lua
+-- a foreman's log: every ten minutes, what needs looking after
+while true do
+	local text, why = ai.ask("Look at my machines and tell me in two lines what needs looking after.")
+	local mon = peripheral.wrap("top")
+	mon.clear()
+	mon.setCursorPos(1, 1)
+	mon.write((text or why):sub(1, 200))
+	sleep(600)
+end
+#+end_src
+
+In tallow: =craft.net("ai", "ask", "...")=, then =craft.pull_event("ai_text")=.
+
+* How it works inside
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- =src/server/craft-ai.c=: the questions, one lock over three kinds of thread. Region threads take questions and credit compute; the global tick starts them, hands out text and runs tools; the AI thread runs the programs through [[https://gitlab.com/zachpodbielniak/ai-glib][ai-glib]].
+- =src/server/craft-ai-tools.c=: the tools, served over MCP (mcp-glib). A call waits on the AI thread until the global tick, when every region rests, has done it. =craft-ai-build.c=: plans.
+- *The program* is started with ai-glib's =confine-tools=: its own shell, files, web and helpers are taken away, and no tool server but the game's is loaded. One that cannot do that is refused (Codex).
+- It starts in an empty folder of its own under the user's runtime directory, which only the server's user may enter, and which is gone with the answer. It does not see the server's environment except what an AI program needs to log in and reach its service. The game's instructions replace its own, so nothing of the owner's notes and settings is in a player's question.
+- *The door* to the game is a socket in that folder with a random name, for one caller and one question. The program starts =librecraft-server --ai-bridge SOCKET= to get to it.
+- Compute: racks report what they did each second; it is split among the questions that reach them, at most what the line carries.
+- The day's use is kept in the world (=ai.yaml=), so a restart is no new day.
+
+* Not done yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Compute of other players: renting comes with [[file:../development/roadmap.org][the next version]].
+- The AI does not see pictures, and reads no signs.

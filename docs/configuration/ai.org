@@ -1,0 +1,123 @@
+#+title: Running AI on your server: cost and safety
+#+description: Switching the AI on, which program and account answers, what it can cost and the daily limits, your own table of models, what the program can and cannot reach, and what to do on a public server
+#+authors: Zach Podbielniak
+#+categories: librecraft docs configuration ai
+#+created: 2026-12-24T19:30:00-0500
+#+updated: 2026-12-24T19:30:00-0500
+#+version: 0.87.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Configuration]]* > AI
+
+The AI in [[file:../computers/ai.org][players' computers]] is off until you switch it on. On, its answers come from a command line program on *your* machine, under *your* account with its provider.
+
+* Switching it on
+:PROPERTIES:
+:CUSTOM_ID: on
+:END:
+1. Install Claude Code on the server's machine and see that =claude -p "say hello"= answers for the user the server runs as.
+2. In =server.yaml= (or =config.yaml= for your own worlds):
+   #+begin_src yaml
+server:
+  ai:
+    enabled: true
+   #+end_src
+3. Restart the server, or say =/ai on= as an operator (until it stops). =/ai off= ends it at once, answers under way too.
+
+With your ordinary login it answers *only you*, the owner of the world or server. For other players, give it [[#others][a login of its own]].
+
+The player who asks needs a computer and [[file:../computers/ai.org::#tiers][compute]] in the game as well.
+
+* For other players
+:PROPERTIES:
+:CUSTOM_ID: others
+:END:
+Claude Code tells its model the e-mail address of a personal login, whatever instructions the game gives it. A player would only have to ask. So the game refuses to answer anybody but the owner that way, and on a server without an owner it answers nobody: the log says so. There are two ways out:
+
+- *An API key:* =ANTHROPIC_API_KEY= in the server's environment. Best for a public server.
+- *A token in a folder of its own:*
+  #+begin_src bash
+mkdir -m 700 -p ~/.local/share/librecraft/ai/claude
+claude setup-token
+  #+end_src
+  Put the token it prints into a file called =token= in that folder (=chmod 600=), and set =server.ai.claude_home= to the folder's full path. No account is in it, so there is no address to tell.
+
+* What it can cost
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+Compute in the game decides who gets how much. These limits are real and hold whatever anybody builds. When one is reached, the game says the network is congested until midnight (the server's clock).
+
+| Setting | Default | |
+|---------+---------+---|
+| =server.ai.requests_per_day= | 500 | questions, everybody together |
+| =server.ai.tokens_per_day= | 2 000 000 | tokens, everybody together |
+| =server.ai.player_requests_per_day= | 100 | questions of one player |
+| =server.ai.player_tokens_per_day= | 500 000 | tokens of one player |
+| =server.ai.timeout_seconds= | 300 | an answer that takes longer is given up |
+| =server.ai.build_blocks= | 512 | blocks in one plan; 0: it never builds |
+
+0 is no limit for the four daily ones.
+
+- Before a question starts, the most it may cost is set aside; afterwards what it really was takes its place. Everything its tools read comes off the day as it happens, so a question stopped halfway has cost what it cost. Tokens read back from the provider's cache count a tenth, as they are priced. For a question that never ended the game goes by its own estimate.
+- =/ai usage= shows today's numbers and who asked how much. Your provider's own page has the last word on money.
+- Every tool the AI uses is another round to the provider. A program written and mended costs more than the words you see.
+
+* Which model for whom
+:PROPERTIES:
+:CUSTOM_ID: models
+:END:
+=data/ai.yaml= says how much compute buys which model. To change it, copy the file into a folder of your own, edit it there, and set =server.ai.tiers_directory= to that folder. Every line has a comment in the file.
+
+#+begin_src yaml
+tiers:
+  - { name: "Small model", gpu: 10, provider: claude-code, model: haiku, effort: low, jobs: 1, words: 1000, cost: 300, tools: code }
+  - { name: "Everything", gpu: 2000, provider: claude-code, model: sonnet, effort: medium, jobs: 2, words: 8000, cost: 20000, tools: build }
+#+end_src
+
+| Provider | |
+|----------+---|
+| =claude-code= | Claude Code. =CLAUDE_CODE_PATH= names it when it is not on the =PATH= |
+| =grok-build= | Grok Build. It starts every tool server its own configuration names, also for players, so it needs a home of its own: =mkdir FOLDER; GROK_HOME=FOLDER HOME=FOLDER grok= and log in there, then set =server.ai.grok_home= to the folder. Not tried with a real account yet |
+| Codex | refused: it cannot be kept from reading and changing files on your machine |
+
+*A model on your own machine:* Claude Code talks to any server that speaks its protocol. Ollama does: start the game's server with =ANTHROPIC_BASE_URL=http://localhost:11434=, =ANTHROPIC_AUTH_TOKEN=ollama= in its environment, and name the model in your own =ai.yaml=. Then nothing leaves your machine and nothing costs money. Not tried with the game yet.
+
+* A public server
+:PROPERTIES:
+:CUSTOM_ID: public
+:END:
+- *Use an [[#others][API key]]* or a local model. A personal subscription is for you; letting strangers use it may be against your provider's terms. Look there before you open the server.
+- Set the player limits low, and give your key a spending limit at the provider.
+- What players type is sent to the provider, and so is what the AI reads for them: files on their computers, names of their machines, their coordinates in the game. Tell them.
+
+* What the program can reach
+:PROPERTIES:
+:CUSTOM_ID: safety
+:END:
+The program that answers runs on your machine, so the game takes everything away from it that is not the game:
+
+- no shell, no files, no web, no helpers of its own: ai-glib's =confine-tools=. The game refuses a program that has no such switch
+- none of your tool servers, plugins, hooks and skills
+- none of your instructions: the game's replace them. Your =CLAUDE.md= is not sent
+- none of your account's details, or it does not answer others: see [[#others][above]]
+- an empty folder to start in, and only the environment it needs to log in (=ANTHROPIC_*=, =CLAUDE_*=, =AWS_*=, =GOOGLE_*=, proxies, =PATH=, =HOME=)
+- a time limit and a length limit, enforced by the game
+
+What it does learn of your machine: Claude Code tells its model the kernel's version and the path of that empty folder. A player could ask for them.
+
+In the game it can do what the player who asked could do, and [[file:../computers/ai.org::#tools][no more]]. Text it reads (files, names, screens) may try to talk it into something; the tools do not care what it was talked into. Building always waits for =/ai accept=.
+
+*A game without any of it:* =make AI=0= builds librecraft without the AI and its libraries.
+
+* When it does not work
+:PROPERTIES:
+:CUSTOM_ID: trouble
+:END:
+| It says | Look at |
+|---------+---------|
+| the server cannot start its AI; its log says why | the server's log: is the program installed for the user the server runs as? |
+| this server's AI is set up for its owner alone | [[#others][a login for other players]] |
+| the model gave no answer | the log: usually the login has run out, or the provider's own limit is reached |
+| AI is switched off on this server | =server.ai.enabled= |
+| the network is congested today | =/ai usage=, and the limits above |
+| an AI needs 10 TF of graphics compute | the player's racks: running, and joined to that computer |

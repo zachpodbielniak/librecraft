@@ -412,7 +412,7 @@ ai = {}
 -- ai_text (number, piece), and ai_done (number, cut short) or ai_failed (number, why)
 function ai.start(text) return net.call("ai", "ask", text) end
 function ai.stop(id) return net.call("ai", "stop", id) end
--- ai.info(): enabled, compute, racks, tier, next, nextCompute, trusted, requests, tokens, questions
+-- ai.info(): enabled, compute, racks, tier, next, nextCompute, requests, tokens, questions
 function ai.info() return net.call("ai", "info") end
 
 -- ai.ask(text [, on_text]): asks and waits: the whole answer, or nil and why

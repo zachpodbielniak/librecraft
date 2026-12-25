@@ -1135,7 +1135,8 @@ open_world(
 			return FALSE;
 		craft_rack_set_table(racks);
 		craft_let_init(self);
-		craft_librecoin_init(self);
+		if (!craft_librecoin_init(self, error))
+			return FALSE;
 		if (!craft_dealers_init(self, error))
 			return FALSE;
 		craft_compute_init(self);

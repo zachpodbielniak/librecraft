@@ -121,7 +121,7 @@ test_table(
 
 	/* (0.63) a sailing boat, a barge and the airship; (0.74) the rooms of six livable train cars */
 	/* (0.79) the lander */
-	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 23);
+	g_assert_cmpuint(craft_vehicle_table_get_count(t), ==, 24);
 	g_assert_cmpint(craft_vehicle_table_lookup(t, "airship")->mode, ==, CRAFT_VEHICLE_AIR);
 	g_assert_true(craft_vehicle_table_lookup(t, "airship")->model_over);
 	s = craft_vehicle_table_lookup(t, "travel_trailer");
@@ -164,7 +164,7 @@ test_table(
 	g_assert_null(craft_vehicle_table_lookup(t, "hovercraft"));
 	g_assert_null(craft_vehicle_table_lookup(t, NULL));
 	g_assert_nonnull(craft_vehicle_table_get(t, 14));
-	g_assert_null(craft_vehicle_table_get(t, 23));
+	g_assert_null(craft_vehicle_table_get(t, 24));
 	g_assert_cmpfloat(craft_vehicle_top_speed(s), ==, s->max_speed * 1.25);
 }
 

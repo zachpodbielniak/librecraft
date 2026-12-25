@@ -42,6 +42,7 @@ typedef struct
 struct _CraftLibrecoin
 {
 	GMutex               lock;
+	gboolean             on;         /* else only kept: nothing is mined or traded */
 	CraftLibrecoinRules  rules;
 	GHashTable          *miners;     /* name, lower case → Miner */
 	gdouble              moved;      /* bought less sold: the price */
@@ -78,33 +79,61 @@ miner_of(
 	return m;
 }
 
+/* the same without making one */
+static Miner *
+miner_find(
+	CraftLibrecoin *l,
+	const gchar    *name
+){
+	g_autofree gchar *key = g_utf8_strdown(name, -1);
+
+	return g_hash_table_lookup(l->miners, key);
+}
+
 /**
  * craft_librecoin_init: (skip)
  * @self: the server
  *
- * Reads the rules.  With server.librecoin.enabled off, or rules that make no
- * sense (that is logged), there is no librecoin.
+ * @error: return location for a #GError
+ *
+ * Reads the rules.  With server.librecoin.enabled off nothing is mined or
+ * traded, but what players have in the pool is kept (and saved again).
+ *
+ * Fix: CWE-404 - it used to be forgotten with the next save.
+ *
+ * Returns: %FALSE when data/librecoin.yaml makes no sense
  */
-void
+gboolean
 craft_librecoin_init(
-	CraftServer *self
+	CraftServer  *self,
+	GError      **error
 ){
-	g_autoptr(GError) error = NULL;
-	CraftLibrecoin *l;
+	CraftLibrecoin *l = g_new0(CraftLibrecoin, 1);
 
-	if (!craft_config_get_boolean(self->config, "server.librecoin.enabled"))
-		return;
-	l = g_new0(CraftLibrecoin, 1);
-	if (!craft_librecoin_rules_load(&l->rules, craft_get_data_dir(), &error))
+	if (!craft_librecoin_rules_load(&l->rules, craft_get_data_dir(), error))
 	{
-		g_message("librecraft: no librecoin: %s", error->message);
 		g_free(l);
-		return;
+		return FALSE;
 	}
+	l->on = craft_config_get_boolean(self->config, "server.librecoin.enabled");
 	g_mutex_init(&l->lock);
 	l->miners = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, miner_free);
 	l->length = (guint)craft_config_get_int(self->config, "server.librecoin.hour_seconds");
 	self->librecoin = l;
+	return TRUE;
+}
+
+/**
+ * craft_librecoin_is_on: (skip)
+ * @self: the server
+ *
+ * Returns: whether there is librecoin in this world
+ */
+gboolean
+craft_librecoin_is_on(
+	CraftServer *self
+){
+	return self->librecoin != NULL && self->librecoin->on;
 }
 
 /**
@@ -147,7 +176,7 @@ craft_librecoin_work(
 	Miner *m;
 
 	*any = FALSE;
-	if (l == NULL || owner == NULL)
+	if (l == NULL || !l->on || owner == NULL)
 		return FALSE;
 	g_mutex_lock(&l->lock);
 	m = miner_of(l, owner);
@@ -188,6 +217,11 @@ share_out(
 
 		if (all > 0.0)
 			m->pending += reward * m->work / all;
+		if (day && m->work <= 0.0 && m->pending <= 0.0 && !m->spare)
+		{
+			g_hash_table_iter_remove(&iter);
+			continue;
+		}
 		m->work = 0.0;
 		whole = (gint64)floor(m->pending);
 		/* (a frozen account's stays in the pool) */
@@ -217,7 +251,7 @@ craft_librecoin_tick(
 ){
 	CraftLibrecoin *l = self->librecoin;
 
-	if (l == NULL || self->ticks % MAX(self->tick_rate, 1u) != 0)
+	if (l == NULL || !l->on || self->ticks % MAX(self->tick_rate, 1u) != 0)
 		return;
 	g_mutex_lock(&l->lock);
 	if (++l->seconds >= l->length)
@@ -252,7 +286,7 @@ craft_librecoin_trade(
 	gint64 coins;
 	gchar *why = NULL;
 
-	if (l == NULL)
+	if (l == NULL || !l->on)
 		return g_strdup("There is no librecoin in this world.");
 	if (n < 1 || n > MOST_TRADE)
 		return g_strdup_printf("One to %d librecoin at once.", MOST_TRADE);
@@ -309,7 +343,7 @@ craft_exchange_terminal_describe(
 
 	(void)entity;
 	g_variant_dict_insert(props, "title", "s", "Librecoin exchange");
-	if (l == NULL)
+	if (l == NULL || !l->on)
 	{
 		g_variant_dict_insert(props, "text:closed in this world", "s", "");
 		return;
@@ -366,6 +400,19 @@ craft_exchange_terminal_new(void)
 }
 
 /**
+ * craft_librecoin_is_exchange: (skip)
+ * @entity: (nullable): a block's entity
+ *
+ * Returns: whether it is an exchange terminal: open to everybody
+ */
+gboolean
+craft_librecoin_is_exchange(
+	CraftBlockEntity *entity
+){
+	return entity != NULL && CRAFT_IS_EXCHANGE_TERMINAL(entity);
+}
+
+/**
  * craft_librecoin_window_action: (skip)
  * @self: the server
  * @s: who pressed it
@@ -395,6 +442,10 @@ craft_librecoin_window_action(
 
 		if (g_strcmp0(id + (sign > 0 ? 3 : 4), n) != 0)
 			continue;
+		/* Fix: CWE-770 - at a hand's pace: every trade is lines in the ledger */
+		if (g_get_monotonic_time() - s->traded_at < G_USEC_PER_SEC / 4)
+			break;
+		s->traded_at = g_get_monotonic_time();
 		line = craft_librecoin_trade(self, s->name, (gint64)sign * amounts[i]);
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 		s->container_dirty = TRUE;
@@ -457,7 +508,7 @@ craft_librecoin_command(
 	g_autofree gchar *why = NULL;
 	gint64 n = 0;
 
-	if (l == NULL)
+	if (l == NULL || !l->on)
 		say(from, "There is no librecoin in this world.");
 	else if (g_strcmp0(sub, "grant") == 0 && op && argc == 3 && argv[1][0] != '@' && whole(argv[2], &n))
 	{
@@ -480,7 +531,7 @@ craft_librecoin_command(
 
 		g_mutex_lock(&l->lock);
 		{
-			const Miner *m = miner_of(l, from->name);
+			const Miner *m = miner_find(l, from->name);
 
 			mine = (m != NULL) ? m->work / MAX(l->seconds, 1u) : 0.0;
 			pending = (m != NULL) ? m->pending : 0.0;
@@ -508,7 +559,7 @@ craft_librecoin_command(
 		Miner *m;
 
 		g_mutex_lock(&l->lock);
-		m = miner_of(l, from->name);
+		m = on ? miner_of(l, from->name) : miner_find(l, from->name);
 		if (m != NULL)
 			m->spare = on;
 		g_mutex_unlock(&l->lock);

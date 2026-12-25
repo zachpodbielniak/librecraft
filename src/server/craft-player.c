@@ -2703,7 +2703,8 @@ craft_player_tick(
 	 * COMPUTER_INPUT: close it once the claim says no (entity windows follow their entity) */
 	if (s->container_open && s->container_vehicle == 0 &&
 	    ((!craft_claims_allows(self, s->name, s->op, s->container[0], s->container[2], CRAFT_CLAIM_ACTION_USE, NULL) &&
-	      craft_economy_vending_stock(craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2])) == NULL) ||
+	      craft_economy_vending_stock(craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2])) == NULL &&
+	      !craft_librecoin_is_exchange(craft_region_block_entity_at(region, s->container[0], s->container[1], s->container[2]))) ||
 	     /* Fix: CWE-863 / CWE-367 — the same for a hideout: untrusted, or its zone changed, closes the window */
 	     !craft_hideout_may_use(self, s, s->container[0], s->container[2])))
 	{

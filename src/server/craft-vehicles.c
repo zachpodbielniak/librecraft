@@ -358,6 +358,29 @@ box_clear(
 	return TRUE;
 }
 
+/* over_water: a hovering vehicle at @p has water under it, which it rides on (0.91) */
+static gboolean
+over_water(
+	CraftServer            *self,
+	CraftTickRegion        *region,
+	const CraftVehicleSpec *spec,
+	const gdouble          *p
+){
+	CraftVehicleProbeData pd = { self->vehicle_ground, region->world };
+	gint k;
+
+	for (k = 0; spec->hover && k < 9; k++)
+	{
+		CraftVehicleCell c;
+
+		craft_vehicle_ground_probe((gint)floor(p[0] + (k % 3 - 1) * spec->half_width), (gint)floor(p[1] - 0.15),
+		                           (gint)floor(p[2] + (k / 3 - 1) * spec->half_width), &c, &pd);
+		if (c.water)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /* leg_clear: the boxes along the straight line @a to @b are free */
 static gboolean
 leg_clear(
@@ -1338,6 +1361,7 @@ craft_vehicles_mount(
 	s->vehicle_tick = region->ticks;
 	s->vehicle_credit[0] = MOVE_JITTER;
 	s->vehicle_credit[1] = CLIMB_START;
+	s->vehicle_air = 0.0;
 	s->vehicle_credit[2] = CLIMB_START;
 	s->vehicle_coast = (spec->tank == 0 || craft_vehicle_get_fuel(v) > 0.0) ? craft_vehicle_coast_distance(spec) : 0.0;
 	s->vehicle_rejects = 0;
@@ -1767,7 +1791,38 @@ craft_vehicles_move(
 		below[0] = p[0];
 		below[1] = p[1] - 0.15;
 		below[2] = p[2];
-		ok = !box_clear(self, region, spec, below, 0.05, 0.05);
+		ok = !box_clear(self, region, spec, below, 0.05, 0.05) || over_water(self, region, spec, p);
+	}
+	/* Fix: CWE-840 (flying level) - a land vehicle with nothing under it falls:
+	 * a client that sends the same height over and over is not believed for
+	 * longer than a hop takes */
+	if (ok && spec->mode == CRAFT_VEHICLE_LAND)
+	{
+		gdouble below[3];
+
+		below[0] = p[0];
+		below[1] = p[1] - 0.15;
+		below[2] = p[2];
+		if (!box_clear(self, region, spec, below, 0.05, 0.05) || over_water(self, region, spec, p))
+			s->vehicle_air = 0.0;
+		else
+		{
+			gdouble fell;
+
+			if (s->vehicle_air <= 0.0)
+				s->vehicle_air_from = MAX(st.pos[1], p[1]);
+			s->vehicle_air += MAX(seconds, 0.001);
+			/* half of what gravity makes of it, and a second and a half for bad lines */
+			fell = MAX(s->vehicle_air - 1.5, 0.0);
+			fell = MIN(6.0 * craft_dimension_gravity(craft_dimension_at(p[0], p[2])) * fell * fell, 15.0 * fell);
+			ok = s->vehicle_air_from - p[1] >= fell;
+			/* put back, it has to fall from there at once */
+			if (!ok)
+			{
+				s->vehicle_air = 1.5;
+				s->vehicle_air_from = st.pos[1];
+			}
+		}
 	}
 
 	/* 4. an empty tank coasts, but only as far as an engine that cut out at top

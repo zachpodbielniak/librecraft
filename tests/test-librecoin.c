@@ -263,6 +263,7 @@ test_exchange(
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "buy10", ""));
 	BOT_WAIT(w->bot, LIBRE("Hero") == 10);
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "buy-10", ""));
+	bot_pump(w->bot, 400);
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "sell1", ""));
 	BOT_WAIT(w->bot, LIBRE("Hero") == 9);
 	/* to somebody else */
@@ -357,6 +358,42 @@ go(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	bot_pump(w->bot, 300);
 	bot_pump(b, 300);
+}
+
+/* switched off for a while: nothing is mined or traded, nothing is forgotten */
+static void
+test_off(
+	World         *w,
+	gconstpointer  data
+){
+	guint n;
+
+	(void)data;
+	says(w, w->bot, "/librecoin grant Hero 77", "Granted Hero 77 librecoin");
+	says(w, w->bot, "/librecoin mine on", "mine when nothing else needs them");
+	seconds(w, 3, 2000.0, CRAFT_RACK_JOB_MINE);
+	for (n = 0; n < 2; n++)
+	{
+		g_autoptr(GError) error = NULL;
+
+		bot_free(w->bot);
+		craft_server_stop(w->server, NULL);
+		g_object_unref(w->server);
+		craft_config_set_boolean(w->config, "server.librecoin.enabled", n == 1, NULL);
+		w->server = craft_server_new(w->config, w->dir);
+		craft_server_set_owner(w->server, "Hero");
+		g_assert_true(craft_server_start(w->server, FALSE, &error));
+		g_assert_no_error(error);
+		w->bot = bot_join(w->server, "Hero");
+		BOT_WAIT(w->bot, w->bot->id != 0);
+		if (n == 0)
+		{
+			says(w, w->bot, "/librecoin", "There is no librecoin in this world");
+			g_assert_cmpint(LIBRE("Hero"), ==, 77);
+		}
+	}
+	says(w, w->bot, "/librecoin", "Servers for anything mine when nothing needs them");
+	g_assert_false(bot_chat_contains(w->bot, "and 0.00 in the pool"));
 }
 
 /* up to a dealer, a trade, a restart, and the drop */
@@ -605,6 +642,39 @@ test_powered(
 	g_assert_cmpfloat(w->bot->health, >=, hurt);
 }
 
+/* off a cliff at the same height for ever: not believed */
+static void
+test_level(
+	World         *w,
+	gconstpointer  data
+){
+	g_autofree gchar *top = g_strdup_printf("/fill %d 90 %d %d 90 %d stone", w->x - 3, w->z - 3, w->x + 3, w->z + 3);
+	g_autofree gchar *up = g_strdup_printf("/tp %d.5 91 %d.5", w->x, w->z);
+	g_autofree gchar *bike = g_strdup_printf("/summon hover_bike %d.5 91 %d.5", w->x, w->z - 1);
+	const gdouble *at;
+	guint i;
+
+	(void)data;
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", top));
+	BOT_WAIT(w->bot, bot_block(w->bot, w->x, 90, w->z) > 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", up));
+	bot_pump(w->bot, 200);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", bike));
+	bot_pump(w->bot, 400);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/ride hover_bike"));
+	BOT_WAIT(w->bot, w->bot->mount_id != 0);
+	bot_pump(w->bot, 200);
+	for (i = 1; i <= 200; i++)
+	{
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", w->bot->mount_id, w->x + 0.5, 91.0, w->z - 0.5 - i * 0.5, 0.0, 0.0));
+		bot_pump(w->bot, 25);
+	}
+	at = craft_server_find_session(w->server, "Hero")->pos;
+	/* it went off the edge, but by far not the hundred blocks it was told */
+	g_assert_cmpfloat(at[2], <, w->z - 4.0);
+	g_assert_cmpfloat(at[2], >, w->z - 60.0);
+}
+
 /* a portable reactor burns uranium and nothing else */
 static void
 test_reactor(
@@ -728,7 +798,9 @@ main(
 	ADD("exchange", test_exchange);
 	ADD("restart", test_restart);
 	ADD("dealers", test_dealers);
+	ADD("off", test_off);
 	g_test_add_func("/librecoin/hover", test_hover);
+	ADD("level", test_level);
 	ADD("stealth", test_stealth);
 	ADD("powered", test_powered);
 	ADD("overclock", test_overclock);

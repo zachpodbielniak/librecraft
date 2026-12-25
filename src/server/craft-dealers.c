@@ -201,8 +201,8 @@ parse(
  * @self: the server, its items and librecoin ready
  * @error: return location for a #GError
  *
- * Returns: %FALSE when data/dealers.yaml is broken; a missing file, or a
- *   world without librecoin, has no dealers
+ * Returns: %FALSE when data/dealers.yaml is broken; without it there are no
+ *   dealers
  */
 gboolean
 craft_dealers_init(
@@ -219,10 +219,9 @@ craft_dealers_init(
 	YamlSequence *list;
 	guint i;
 
-	if (self->librecoin == NULL || !g_file_test(path, G_FILE_TEST_EXISTS))
-		return TRUE;
+	/* (without the file there are no dealers, but drops still wait) */
 	parser = yaml_parser_new();
-	if (!yaml_parser_load_from_file(parser, path, error))
+	if (g_file_test(path, G_FILE_TEST_EXISTS) && !yaml_parser_load_from_file(parser, path, error))
 		return FALSE;
 	root = yaml_parser_get_root(parser);
 	top = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(root) : NULL;
@@ -278,9 +277,10 @@ roll(
 	return h ^ (h >> 16);
 }
 
-/* a point between two distances of (x, z) */
+/* a point between two distances of (x, z), inside the world's border */
 static void
 around(
+	CraftServer   *self,
 	guint32        h,
 	gdouble        x,
 	gdouble        z,
@@ -290,6 +290,9 @@ around(
 	gdouble a = (h % 6283u) / 1000.0;
 	gdouble far_ = ring[0] + (ring[1] - ring[0]) * ((h >> 13) % 1000u) / 1000.0;
 
+	/* (nearer and nearer to where one started, which is inside) */
+	for (; far_ > 1.0 && !craft_dimension_in_border(self->level->border - 8, x + cos(a) * far_, z + sin(a) * far_); far_ *= 0.7)
+		a += 1.0;
 	out[0] = (gint)floor(x + cos(a) * far_);
 	out[1] = (gint)floor(z + sin(a) * far_);
 }
@@ -325,7 +328,7 @@ today(
 		x = 0.0;
 		z = CRAFT_MARS_ORIGIN_Z;
 	}
-	around(roll(self, d, period, 1), x, z, d->ring, d->at);
+	around(self, roll(self, d, period, 1), x, z, d->ring, d->at);
 	if (d->town && craft_quests_nearest_place(self, d->at[0], d->at[1], towns, town))
 	{
 		d->at[0] = (gint)floor(town[0]);
@@ -360,6 +363,19 @@ struct _CraftLibreDealer
 };
 
 G_DEFINE_FINAL_TYPE(CraftLibreDealer, craft_libre_dealer, CRAFT_TYPE_TRADER)
+
+/**
+ * craft_dealers_is_one: (skip)
+ * @entity: an entity
+ *
+ * Returns: whether they take librecoin (and have no contracts)
+ */
+gboolean
+craft_dealers_is_one(
+	CraftEntity *entity
+){
+	return CRAFT_IS_LIBRE_DEALER(entity);
+}
 
 /* stands and looks at whoever is near; goes when their time is up */
 static void
@@ -484,6 +500,9 @@ collect(
 		craft_trade_give(self, region, s, item, count);
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 		s->contracts_dirty = TRUE;
+		/* Fix: CWE-662 - when they leave, all is saved: not the thing in their
+		 * pack without the drop being gone */
+		s->board_moved = TRUE;
 	}
 }
 
@@ -512,7 +531,7 @@ craft_dealers_region_tick(
 		if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
 			continue;
 		collect(self, region, s);
-		for (k = 0; k < t->n_dealers; k++)
+		for (k = 0; k < t->n_dealers && craft_librecoin_is_on(self); k++)
 		{
 			Dealer *d = &t->dealers[k];
 			g_autoptr(CraftEntity) e = NULL;
@@ -681,7 +700,7 @@ craft_dealers_buy(
 	guint i;
 	Good *g = NULL;
 
-	if (t == NULL || index >= t->n_dealers)
+	if (t == NULL || index >= t->n_dealers || !craft_librecoin_is_on(self))
 		return;
 	g_mutex_lock(&t->lock);
 	today(self, &t->dealers[index]);
@@ -707,7 +726,7 @@ craft_dealers_buy(
 		d.who = g_steal_pointer(&who);
 		d.name = g_strdup(g->name);
 		d.count = g->count;
-		around(g_random_int(), t->dealers[index].at[0], t->dealers[index].at[1], t->drop, d.at);
+		around(self, g_random_int(), t->dealers[index].at[0], t->dealers[index].at[1], t->drop, d.at);
 		g_array_append_val(t->drops, d);
 		line = g_strdup_printf("Done. It waits for you at %d %d.", d.at[0], d.at[1]);
 		s->contracts_dirty = TRUE;

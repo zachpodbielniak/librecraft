@@ -95,6 +95,9 @@ struct _CraftSession
 	gboolean       board_open;        /* (0.78) send BOARD and open its window */
 	gboolean       board_dirty;       /* send BOARD again */
 	guint64        board_sent;        /* the tick it was sent last */
+	gint64         traded_at;         /* (0.91) at an exchange, monotonic */
+	gdouble        vehicle_air;       /* (0.91) seconds a land vehicle has had nothing under it, and from what height */
+	gdouble        vehicle_air_from;
 	gboolean       board_moved;       /* things or coins went to or from the board or bank: all is saved when they leave */
 	gboolean       claim_admin;       /* an operator's next stake makes an admin claim */
 	gboolean       claims_dirty;      /* send it the claims around it */
@@ -2821,6 +2824,7 @@ gboolean     craft_dealers_init              (CraftServer         *self,
 void         craft_dealers_free              (CraftServer         *self);
 void         craft_dealers_region_tick       (CraftServer         *self,
                                               CraftTickRegion     *region);
+gboolean     craft_dealers_is_one            (CraftEntity         *entity);
 gboolean     craft_dealers_interact          (CraftServer         *self,
                                               CraftTickRegion     *region,
                                               CraftSession        *s,
@@ -2857,7 +2861,9 @@ CraftBlockEntity *craft_trade_stall_new_dealer (guint              index,
                                               const gchar         *label);
 
 /* craft-librecoin.c (0.91): mining and the exchange */
-void         craft_librecoin_init            (CraftServer         *self);
+gboolean     craft_librecoin_init            (CraftServer         *self,
+                                              GError             **error);
+gboolean     craft_librecoin_is_on           (CraftServer         *self);
 void         craft_librecoin_free            (CraftServer         *self);
 gboolean     craft_librecoin_work            (CraftServer         *self,
                                               const gchar         *owner,
@@ -2868,6 +2874,7 @@ void         craft_librecoin_tick            (CraftServer         *self);
 gchar       *craft_librecoin_trade           (CraftServer         *self,
                                               const gchar         *name,
                                               gint64               count);
+gboolean     craft_librecoin_is_exchange     (CraftBlockEntity    *entity);
 gboolean     craft_librecoin_window_action   (CraftServer         *self,
                                               CraftSession        *s,
                                               CraftBlockEntity    *entity,

@@ -938,7 +938,7 @@ craft_quests_command(
 			gdouble p[3];
 			gdouble d;
 
-			if (!CRAFT_IS_TRADER(e) || craft_entity_is_removed(e))
+			if (!CRAFT_IS_TRADER(e) || craft_entity_is_removed(e) || craft_dealers_is_one(e))
 				continue;
 			craft_entity_get_position(e, p);
 			d = dist2(p, from->pos) + (p[1] - from->pos[1]) * (p[1] - from->pos[1]);

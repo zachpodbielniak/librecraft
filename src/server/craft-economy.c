@@ -32,6 +32,7 @@
 
 #define MAX_COINS        (G_GINT64_CONSTANT(1000000000000))  /* the most an account holds */
 #define MAX_LEDGER       (200000u)
+#define LEDGER_LOT       (2000u)    /* the oldest go so many at a time: moving the rest costs */
 #define BANK_REACH       (5)
 #define VEND_REACH       (5.0)
 #define VEND_SLOTS       (9)
@@ -253,7 +254,7 @@ record(
 		*balance_make(e, currency, to) += amount;
 	g_ptr_array_add(e->ledger, en);
 	/* the oldest lines go past the cap (the balances stay: they hold them) */
-	if (e->ledger->len > MAX_LEDGER)
+	if (e->ledger->len > MAX_LEDGER + LEDGER_LOT)
 	{
 		guint drop = e->ledger->len - MAX_LEDGER;
 		guint k;
@@ -607,7 +608,7 @@ craft_economy_load(
 		*balance_make(e, currency, name) = amount;
 	}
 	list = yaml_mapping_get_sequence_member(top, "ledger");
-	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < MAX_LEDGER; i++)
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < MAX_LEDGER + LEDGER_LOT; i++)
 	{
 		YamlSequence *r = yaml_sequence_get_sequence_element(list, i);
 		const gchar *from;

@@ -279,6 +279,8 @@ craft_compute_report(
 		OwnerRow *o = owner_row(c, report->owner);
 		const CraftComputeProject *p;
 
+		p = (o->project >= 0) ? craft_compute_table_get_project(c->table, (guint)o->project) : NULL;
+		busy = p != NULL && p->gpu;
 		credit(c, o, report, left);
 		p = (o->project >= 0) ? craft_compute_table_get_project(c->table, (guint)o->project) : NULL;
 		if (p != NULL)
@@ -287,7 +289,7 @@ craft_compute_report(
 
 			want[CRAFT_RACK_JOB_ANY] = 1.0;
 			want[CRAFT_RACK_JOB_PROJECT] = 1.0;
-			busy = p->gpu;
+			busy = busy || p->gpu;
 		}
 	}
 	g_mutex_unlock(&c->lock);

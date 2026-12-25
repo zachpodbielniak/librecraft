@@ -1,0 +1,41 @@
+# The crew's own launch.  They are aboard, so nobody is in the picture; when
+# it is over (or skipped) the server takes them to the Moon.  The rocket is
+# where rocket_launch.yaml says.
+# See docs/modding/cutscenes.org.  Places are [right, up, ahead] of the anchor, in blocks.
+title: To the Moon
+about: entity
+player: false
+open: [0, 1.5, 0]
+turns: [0, 40, -40, 80, -80, 125, -125, 180]
+nearer: [1, 0.75]
+fade: [0.3, 1.0]
+shots:
+  # the capsule goes past
+  - seconds: 2.8
+    ease: linear
+    look_entity: [[0, 6.6, 0], [0, 4.6, 0]]
+    fov: [44, 56]
+    shake: [0.2, 0.7]
+    ways:
+      - { path: [[4.6, 6.2, 5.2], [5.0, 6.0, 5.6]] }
+      - { path: [[4.0, 3.0, 7.0], [4.0, 2.6, 8.0]] }
+      - { path: [4.0, 1.6, 7.0] }
+  - seconds: 3.0
+    ease: linear
+    look_entity: [0, 2, 0]
+    fov: [48, 36]
+    shake: [0.4, 0.1]
+    ways:
+      - { path: [[14, 1.6, 20], [13, 2.4, 22]] }
+      - { path: [[10, 5, 15], [10, 6, 17]] }
+      - { path: [6, 7, 11] }
+  - seconds: 3.2
+    ease: linear
+    look_entity: [0, 0, 0]
+    fov: [40, 14]
+    ways:
+      - { path: [[-7, 1.8, 12], [-7, 2.2, 13]] }
+      - { path: [[-5, 5, 9], [-5, 5.4, 10]] }
+      - { path: [4, 9, 5] }
+subtitles:
+  - { at: 5.4, for: 3.2, text: "Next stop: the Moon." }

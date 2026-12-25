@@ -1206,6 +1206,7 @@ craft_client_draw_entities(
 		gfloat age = (gfloat)((now - e->born) / 1e6);
 		gfloat yaw = (gfloat)(e->yaw * G_PI / 180.0);
 		Vector3 fwd = { -sinf(yaw), 0.0f, -cosf(yaw) };
+		gdouble wakes = 0.0;
 		/* boxes draw unlit: shade them by the voxel light and the hour */
 		gfloat lf = craft_client_light_at(self, e->pos[0], e->pos[1] + 0.5, e->pos[2], TRUE);
 
@@ -1232,13 +1233,24 @@ craft_client_draw_entities(
 		}
 		else if (craft_client_draw_vehicle(self, e, p))
 		{
-			/* a vehicle: its model, or a box its size */
+			/* a vehicle: its model, or a box its size; a lander's engine (0.89) */
+			if (craft_client_vehicle_spec(self, e) != NULL && craft_client_vehicle_spec(self, e)->mode == CRAFT_VEHICLE_LANDER)
+				craft_client_draw_lander_flame(self, e, p, age);
 		}
 		else if (g_strcmp0(e->kind, "rocket") == 0)
 		{
 			/* (0.44) its model and its flame and smoke */
 			craft_client_draw_mob(self, e, p);
 			craft_client_draw_rocket_exhaust(self, p, age);
+		}
+		/* (0.89) the Colossus rises out of the ground it was called from */
+		else if (e->extra != NULL && g_variant_lookup(e->extra, "wakes", "d", &wakes) && (wakes -= age) > 0.0)
+		{
+			/* a moment of nothing, then up, and still before it moves */
+			gdouble up = CLAMP((4.0 - wakes) / 3.0, 0.0, 1.0);
+
+			p.y -= (gfloat)(5.4 * (1.0 - up * up * (3.0 - 2.0 * up)));
+			craft_client_draw_mob(self, e, p);
 		}
 		else if (craft_client_draw_mob(self, e, p))
 		{
@@ -1516,7 +1528,10 @@ craft_client_draw_hud(
 	/* (0.88) a picture has nothing over it but photo mode's own bar */
 	if (self->photo != NULL)
 	{
-		craft_client_photo_draw_panel(self, scale);
+		if (craft_client_cutscene_playing(self))
+			craft_client_cutscene_draw(self, scale);
+		else
+			craft_client_photo_draw_panel(self, scale);
 		return;
 	}
 	draw_fluid_view(self);

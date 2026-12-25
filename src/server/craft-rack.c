@@ -1664,6 +1664,7 @@ struct _CraftSiteController
 	CraftPowerFlow    power;
 	gboolean          running;
 	guint             age;
+	gboolean          seen;     /* its first start was told (0.89; not saved: the clients remember) */
 };
 
 static void craft_site_controller_power_init (CraftPowerDeviceInterface *iface);
@@ -1712,6 +1713,99 @@ craft_site_controller_power_init(
 	iface->settle = controller_settle;
 }
 
+/* the racks a site's first start is about, and how many servers have to run */
+#define SITE_VIEW    (24.0)
+#define SITE_SERVERS (3)
+
+/**
+ * craft_site_controller_view: (skip)
+ * @region: the controller's region
+ * @controller: a site controller
+ * @at: (out) (array fixed-size=3): the foot of the racks' fronts, in their middle
+ * @yaw: (out): the way they face
+ *
+ * What there is to see of a datacenter (0.89): of the racks of its owner near
+ * the controller with something running, those that face as the most do.
+ *
+ * Returns: how many servers run in all of them; with none, @at and @yaw are
+ *   the controller's
+ */
+guint
+craft_site_controller_view(
+	CraftTickRegion  *region,
+	CraftBlockEntity *controller,
+	gdouble          *at,
+	gdouble          *yaw
+){
+	static const gint front[4][2] = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
+	gdouble sum[4][3] = { { 0.0 } };
+	gint n[4] = { 0, 0, 0, 0 };
+	guint running = 0;
+	guint most = 0;
+	gint base[3];
+	GHashTableIter iter;
+	gpointer k;
+	guint i;
+
+	craft_block_entity_get_position(controller, &base[0], &base[1], &base[2]);
+	g_hash_table_iter_init(&iter, region->ticking);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+	{
+		CraftBlockEntity *e = g_hash_table_lookup(region->block_entities, k);
+		guint here = 0;
+		gint p[3];
+		guint f;
+
+		if (e == NULL || !CRAFT_IS_RACK(e) || apart(e, controller) > SITE_VIEW ||
+		    g_strcmp0(craft_block_entity_get_owner(e), craft_block_entity_get_owner(controller)) != 0)
+			continue;
+		for (i = 0; i < CRAFT_RACK_MAX_UNITS; i++)
+			here += CRAFT_RACK(e)->now[i].state == CRAFT_SERVER_STATE_IDLE || CRAFT_RACK(e)->now[i].state == CRAFT_SERVER_STATE_BUSY;
+		if (here == 0)
+			continue;
+		craft_block_entity_get_position(e, &p[0], &p[1], &p[2]);
+		f = (guint)lrg_voxel_block_registry_facing_of(region->server->registry, lrg_voxel_world_get_voxel(region->world, p[0], p[1], p[2]),
+		                                              lrg_voxel_world_get_state(region->world, p[0], p[1], p[2])) & 3u;
+		running += here;
+		n[f]++;
+		for (i = 0; i < 3; i++)
+			sum[f][i] += p[i];
+	}
+	for (i = 1; i < 4; i++)
+		if (n[i] > n[most])
+			most = i;
+	if (n[most] == 0)
+	{
+		most = (guint)lrg_voxel_block_registry_facing_of(region->server->registry, lrg_voxel_world_get_voxel(region->world, base[0], base[1], base[2]),
+		                                                 lrg_voxel_world_get_state(region->world, base[0], base[1], base[2])) & 3u;
+		n[most] = 1;
+		for (i = 0; i < 3; i++)
+			sum[most][i] = base[i];
+	}
+	at[0] = sum[most][0] / n[most] + 0.5 + front[most][0] * 0.55;
+	at[1] = floor(sum[most][1] / n[most]);
+	at[2] = sum[most][2] / n[most] + 0.5 + front[most][1] * 0.55;
+	*yaw = atan2(-front[most][0], -front[most][1]) * 180.0 / G_PI;
+	return running;
+}
+
+/* the first time a site runs, somebody of it may watch.  Asked again each
+ * second until one has: they may be busy, or not there */
+static void
+tell_start(
+	CraftSiteController *self,
+	CraftEntityTick     *ctx
+){
+	gdouble at[3];
+	gdouble yaw;
+
+	if (self->seen || craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self)) == NULL ||
+	    craft_site_controller_view(ctx->region, CRAFT_BLOCK_ENTITY(self), at, &yaw) < SITE_SERVERS)
+		return;
+	self->seen = craft_cutscenes_tell(ctx->server, ctx->region, "datacenter", 0, at, yaw,
+	                                  craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self)), NULL) > 0;
+}
+
 static void
 craft_site_controller_tick(
 	CraftBlockEntity *entity,
@@ -1728,6 +1822,9 @@ craft_site_controller_tick(
 	{
 		craft_block_entity_get_position(entity, &x, &y, &z);
 		self->running = on;
+		/* (0.89) */
+		if (on)
+			tell_start(self, ctx);
 		craft_compute_controller(ctx->server, craft_block_key(x, y, z), craft_block_entity_get_owner(entity), self->name, on);
 		{
 			CraftNetHostReport net;

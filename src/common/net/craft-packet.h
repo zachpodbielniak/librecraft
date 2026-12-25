@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (37)
+#define CRAFT_PROTOCOL_VERSION (38)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -283,6 +283,13 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_BUILD_PLAN: server → client `(a(iiiq))`: the blocks an AI
  *   would place (block 0: remove) for the player (0.87), shown as a ghost;
  *   none when it is over
+ * @CRAFT_PACKET_CUTSCENE: server → client `(sudddda{sv})`: something worth
+ *   watching happens (0.89): the scene's name (empty: whatever plays has to
+ *   stop, there is danger), the entity it is about (0: none), the place it is
+ *   about and the way that faces (degrees, as a player's yaw), and more:
+ *   `wait` b, the server waits for CUTSCENE_STATE before it goes on; `asked`
+ *   b, an operator asked for it
+ * @CRAFT_PACKET_CUTSCENE_STATE: client → server `(u)`: a #CraftCutsceneState
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -376,8 +383,32 @@ typedef enum
 	CRAFT_PACKET_RACK,
 	CRAFT_PACKET_RACK_USE,
 	CRAFT_PACKET_BUILD_PLAN,
+	CRAFT_PACKET_CUTSCENE,
+	CRAFT_PACKET_CUTSCENE_STATE,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
+
+/**
+ * CraftCutsceneState:
+ * @CRAFT_CUTSCENE_STATE_OFF: this player watches no cutscenes (until told
+ *   otherwise nobody does)
+ * @CRAFT_CUTSCENE_STATE_ON: they do
+ * @CRAFT_CUTSCENE_STATE_OVER: the last one they were sent is over, or was
+ *   never begun
+ *
+ * What a client says in CRAFT_PACKET_CUTSCENE_STATE (0.89).  A number that is
+ * none of these is ignored.
+ */
+typedef enum
+{
+	CRAFT_CUTSCENE_STATE_OFF,
+	CRAFT_CUTSCENE_STATE_ON,
+	CRAFT_CUTSCENE_STATE_OVER
+} CraftCutsceneState;
+
+GType
+craft_cutscene_state_get_type(void) G_GNUC_CONST;
+#define CRAFT_TYPE_CUTSCENE_STATE (craft_cutscene_state_get_type())
 
 GType
 craft_packet_type_get_type(void) G_GNUC_CONST;

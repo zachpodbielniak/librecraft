@@ -536,6 +536,8 @@ craft_client_racks_draw(
 	gpointer v;
 	gdouble eye[3];
 	gdouble dir[3];
+	gdouble round[3];
+	gdouble lit = craft_client_cutscene_lights(self, round);   /* (0.89) */
 	guint i;
 	typedef struct { Seen *r; Matrix m; gfloat far; gint x; gint z; } Glow;
 
@@ -593,6 +595,8 @@ craft_client_racks_draw(
 		                                            self->model_shader == NULL));
 		racks->material.maps[MATERIAL_MAP_DIFFUSE].color = (Color){ l, l, l, 255 };
 		DrawMesh(r->body, racks->material, at);
+		if (lit >= 0.0 && sqrt((m->x + 0.5 - round[0]) * (m->x + 0.5 - round[0]) + (m->z + 0.5 - round[2]) * (m->z + 0.5 - round[2])) > lit)
+			continue;
 		if (r->has_glow && !self->shadow_pass && dx * dx + dz * dz < GLOW_RANGE * GLOW_RANGE)
 		{
 			Glow g = { r, at, 0.0f, m->x, m->z };
@@ -604,7 +608,7 @@ craft_client_racks_draw(
 		return;
 	/* the lights, unshaded, over the fronts; no brighter than keeps their
 	 * colour, which says how a server does */
-	if (!craft_client_glow_shader(self, 1.5f, &racks->material.shader))
+	if (!craft_client_glow_shader(self, 1.5f * craft_client_cutscene_gain(self), &racks->material.shader))
 	{
 		racks->material.shader.id = rlGetShaderIdDefault();
 		racks->material.shader.locs = rlGetShaderLocsDefault();

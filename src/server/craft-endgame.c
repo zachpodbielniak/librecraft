@@ -40,6 +40,8 @@
 #define CANISTER_MB       (1000)
 #define COUNTDOWN_TICKS   (200)
 #define ROCKET_LIFE       (500)      /* ticks to orbit */
+#define CREW_WAIT_SECONDS (12)       /* the longest a crew watches its own launch (0.89) */
+#define COLOSSUS_WAKES    (4.5)      /* seconds it takes to rise from the ground (0.89) */
 
 /* ── power, shared by both ───────────────────────────────────────────── */
 
@@ -545,6 +547,7 @@ struct _CraftLaunchPad
 	guint             countdown;  /* ticks left, 0: not counting */
 	CraftPowerFlow    power;
 	gchar            *problem;    /* (owned) (nullable) why it cannot go now */
+	gchar            *by;         /* (owned) (nullable) who pressed its button last (0.89) */
 };
 
 static void craft_launch_pad_power_init (CraftPowerDeviceInterface *iface);
@@ -762,6 +765,50 @@ pad_start(
 	return TRUE;
 }
 
+/*
+ * tell_launch:
+ *
+ * What there is to watch at a lift-off (0.89): for the crew their own rocket
+ * from outside, while it carries them; for whoever launched it, and their
+ * party, the launch.  The pad's window is closed for them: there is nothing in
+ * it any more, and it would hide the rocket.
+ */
+static void
+tell_launch(
+	CraftLaunchPad  *self,
+	CraftEntityTick *ctx,
+	guint            rocket
+){
+	CraftServer *server = ctx->server;
+	gint p[3];
+	gdouble at[3];
+	guint i;
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &p[0], &p[1], &p[2]);
+	at[0] = p[0] + 0.5;
+	at[1] = p[1];
+	at[2] = p[2] + 0.5;
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+		if (!s->container_open || s->container_vehicle != 0 || memcmp(s->container, p, sizeof(p)) != 0 || !s->watches)
+			continue;
+		s->container_open = FALSE;
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqqu)@a{sv})", "", NULL,
+		                                              g_variant_new_array(G_VARIANT_TYPE("{sv}"), NULL, 0)));
+	}
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+		if (s->crew_wait > 0)
+			(void)craft_cutscenes_send(server, ctx->region, s, "crew_launch", rocket, at, NAN, CREW_WAIT_SECONDS);
+	}
+	(void)craft_cutscenes_tell(server, ctx->region, "rocket_launch", rocket, at, NAN, craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self)),
+	                           self->by);
+}
+
 static void
 craft_launch_pad_tick(
 	CraftBlockEntity *entity,
@@ -823,7 +870,24 @@ craft_launch_pad_tick(
 		craft_region_spawn(ctx->server, ctx->region, rocket);
 		craft_region_sound(ctx->server, ctx->region, "rocket_launch", x + 0.5, y + 2.0, z + 0.5);
 		craft_block_entity_changed(entity);
+		tell_launch(self, ctx, craft_entity_get_id(rocket));
 	}
+}
+
+/**
+ * craft_launch_pad_set_by: (skip)
+ * @self: a launch pad
+ * @name: a player at its window
+ *
+ * Who presses its button takes part in the launch as its owner does (0.89).
+ */
+void
+craft_launch_pad_set_by(
+	CraftLaunchPad *self,
+	const gchar    *name
+){
+	g_free(self->by);
+	self->by = g_strdup(name);
 }
 
 static gboolean
@@ -981,6 +1045,7 @@ craft_launch_pad_finalize(
 	GObject *object
 ){
 	g_free(CRAFT_LAUNCH_PAD(object)->problem);
+	g_free(CRAFT_LAUNCH_PAD(object)->by);
 	G_OBJECT_CLASS(craft_launch_pad_parent_class)->finalize(object);
 }
 
@@ -1143,8 +1208,11 @@ craft_rocket_new(
  *   below      it calls cinder crawlers, two every ten seconds, at most
  *              six near it.
  *
+ * Called at an altar it rises from the ground first (0.89, COLOSSUS_WAKES):
+ * until it stands it neither moves nor strikes, and nothing hurts it.
+ *
  * Its data carries `boss` (its name) and `hp` (0..1): the clients' boss
- * bar.  It drops an ember heart (the rocket's turbopump needs one).
+ * bar, and `wakes`, the seconds of its rising that are left.  It drops an ember heart (the rocket's turbopump needs one).
  */
 
 #define COLOSSUS_HEALTH  (800.0)
@@ -1156,6 +1224,7 @@ struct _CraftCinderColossus
 
 	guint    ticks;
 	gdouble  shown;   /* the health last sent */
+	gdouble  waking;  /* seconds until it has risen; 0: awake (0.89, not saved) */
 };
 
 G_DEFINE_FINAL_TYPE(CraftCinderColossus, craft_cinder_colossus, CRAFT_TYPE_MOB)
@@ -1180,6 +1249,16 @@ craft_cinder_colossus_tick(
 	gdouble pos[3];
 	guint i;
 
+	if (self->waking > 0.0)
+	{
+		craft_entity_get_position(entity, pos);
+		self->waking = MAX(0.0, self->waking - ctx->dt);
+		craft_entity_set_velocity(entity, 0.0, 0.0, 0.0);
+		craft_entity_physics(entity, ctx, 32.0, 1.0);
+		if (self->waking <= 0.0)
+			craft_region_sound(server, ctx->region, "colossus", pos[0], pos[1] + 3.0, pos[2]);
+		return;
+	}
 	/* it walks and strikes as any monster */
 	CRAFT_ENTITY_CLASS(craft_cinder_colossus_parent_class)->tick(entity, ctx);
 	if (craft_entity_is_removed(entity))
@@ -1251,6 +1330,18 @@ craft_cinder_colossus_tick(
 	}
 }
 
+/* nothing hurts it while it rises */
+static void
+craft_cinder_colossus_hurt(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx,
+	gdouble          amount,
+	guint            attacker
+){
+	if (CRAFT_CINDER_COLOSSUS(entity)->waking <= 0.0)
+		CRAFT_ENTITY_CLASS(craft_cinder_colossus_parent_class)->hurt(entity, ctx, amount, attacker);
+}
+
 static void
 craft_cinder_colossus_describe(
 	CraftEntity     *entity,
@@ -1258,6 +1349,8 @@ craft_cinder_colossus_describe(
 ){
 	g_variant_builder_add(extra, "{sv}", "boss", g_variant_new_string("The Cinder Colossus"));
 	g_variant_builder_add(extra, "{sv}", "hp", g_variant_new_double(CLAMP(craft_entity_get_health(entity) / COLOSSUS_HEALTH, 0.0, 1.0)));
+	if (CRAFT_CINDER_COLOSSUS(entity)->waking > 0.0)
+		g_variant_builder_add(extra, "{sv}", "wakes", g_variant_new_double(CRAFT_CINDER_COLOSSUS(entity)->waking));
 }
 
 static void
@@ -1303,6 +1396,7 @@ craft_cinder_colossus_class_init(
 
 	CRAFT_ENTITY_CLASS(klass)->kind = "cinder_colossus";
 	CRAFT_ENTITY_CLASS(klass)->tick = craft_cinder_colossus_tick;
+	CRAFT_ENTITY_CLASS(klass)->hurt = craft_cinder_colossus_hurt;
 	CRAFT_ENTITY_CLASS(klass)->describe = craft_cinder_colossus_describe;
 	CRAFT_ENTITY_CLASS(klass)->die = craft_cinder_colossus_die;
 	m->hostile = TRUE;
@@ -1374,7 +1468,12 @@ craft_endgame_use_altar(
 		g_autoptr(CraftEntity) boss = craft_mob_new(CRAFT_TYPE_CINDER_COLOSSUS);
 		CraftItemStack less = *held;
 
-		craft_entity_set_position(boss, x + 0.5, y + 1.0, z + 3.5);
+		gdouble at[3] = { x + 0.5, y + 1.0, z + 3.5 };
+
+		craft_entity_set_position(boss, at[0], at[1], at[2]);
+		/* (0.89) it rises, looking at who called it */
+		craft_entity_set_yaw(boss, atan2(-(s->pos[0] - at[0]), -(s->pos[2] - at[2])) * 180.0 / G_PI);
+		CRAFT_CINDER_COLOSSUS(boss)->waking = COLOSSUS_WAKES;
 		craft_region_spawn(self, region, boss);
 		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 		{
@@ -1390,6 +1489,7 @@ craft_endgame_use_altar(
 			line->announce = TRUE;
 			g_async_queue_push(self->chat, line);
 		}
+		(void)craft_cutscenes_tell(self, region, "colossus", craft_entity_get_id(boss), at, craft_entity_get_yaw(boss), s->name, NULL);
 	}
 	return TRUE;
 }

@@ -741,6 +741,18 @@ is_usable_block(
 	if (g_strcmp0(name, "disk_drive") == 0 || g_strcmp0(name, "monitor") == 0 || g_strcmp0(name, "advanced_monitor") == 0 ||
 	    g_strcmp0(name, "radio") == 0 || g_strcmp0(name, "radio_relay") == 0 || g_strcmp0(name, "robot_dock") == 0)
 		return TRUE;
+	/* (0.89) what wants something in the hand: the Colossus's altar its effigy,
+	 * a hidden stop's generator and pumps fuel, its levers a weight.  The hand
+	 * was used instead, and none of them could be worked */
+	{
+		static const gchar *const wanting[] = {
+			"colossus_altar", "emergency_generator", "pump_panel", "blast_lever", "card_reader", "shed_lock", "code_dial", "door_crank",
+			"breaker_red", "breaker_yellow", "breaker_green", "breaker_blue", "key_cabinet", "turntable_control", "vent_cover", NULL
+		};
+
+		if (name != NULL && g_strv_contains(wanting, name))
+			return TRUE;
+	}
 	/* tools used on blocks: a hoe tills, seeds plant (the server decides) */
 	if (held != NULL && held->tool == CRAFT_TOOL_HOE &&
 	    (g_strcmp0(name, "dirt") == 0 || g_strcmp0(name, "grass") == 0 || g_strcmp0(name, "meadow_grass") == 0 ||

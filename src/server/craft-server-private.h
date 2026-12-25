@@ -261,6 +261,15 @@ struct _CraftSession
 	guint             guide_place_age;  /* looks since the place was looked up */
 	gboolean          guide_has_place;
 	gdouble           guide_place[3];   /* the settlement a `reach` step leads to */
+	/* cutscenes (0.89, craft-cutscenes.c) */
+	gboolean          watches;          /* their client plays them */
+	guint             watching;         /* ticks the one they were sent may still run, 0: none does */
+	guint             watching_entity;  /* what it is about: that is no danger to them */
+	gint64            hurt_at;          /* when they were last hurt, monotonic; 0: never */
+	gdouble           lander_high;      /* how high the lander they are in has been since it last stood */
+	gboolean          lander_told;      /* its landing was told already */
+	guint             crew_wait;        /* ticks till the rocket they are in has gone, 0: in none */
+	gint              crew_to[3];       /* where it takes them */
 };
 
 /*
@@ -2700,6 +2709,55 @@ void         craft_computer_net_each         (CraftServer       *self,
 gchar       *craft_economy_market_text       (CraftServer       *self);
 void         craft_weather_forecast          (CraftServer       *self,
                                               CraftSession      *s);
+
+/* craft-cutscenes.c (0.89): tells players' clients what there is to watch */
+#define CRAFT_CUTSCENES_REACH (48.0)
+gboolean     craft_cutscenes_send            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gchar       *name,
+                                              guint              entity,
+                                              const gdouble     *at,
+                                              gdouble            yaw,
+                                              guint              wait);
+guint        craft_cutscenes_tell            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gchar       *name,
+                                              guint              entity,
+                                              const gdouble     *at,
+                                              gdouble            yaw,
+                                              const gchar       *who,
+                                              const gchar       *also);
+gboolean     craft_cutscenes_in_danger       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint              except);
+void         craft_cutscenes_state           (CraftServer       *self,
+                                              CraftSession      *s,
+                                              guint              state);
+void         craft_cutscenes_session_tick    (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+void         craft_cutscenes_lander          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              CraftVehicle      *v,
+                                              gint               ground);
+gchar       *craft_cutscenes_command         (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *name);
+gdouble      craft_cutscenes_door_place      (const gint        *door,
+                                              const gint        *guard,
+                                              gdouble           *at);
+void         craft_space_crew_go             (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_human_fights              (CraftHuman        *self,
+                                              CraftServer       *server,
+                                              CraftSession      *s);
+guint        craft_site_controller_view      (CraftTickRegion   *region,
+                                              CraftBlockEntity  *controller,
+                                              gdouble           *at,
+                                              gdouble           *yaw);
 
 G_END_DECLS
 

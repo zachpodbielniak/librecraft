@@ -78,6 +78,7 @@ struct _CraftClientPhoto
 	gdouble           flash;        /* seconds of the shutter's blink left */
 	gdouble           held;         /* seconds an arrow key has been down */
 	gboolean          fresh;        /* opened this frame: its key is still down */
+	gboolean          directed;     /* a cutscene has the camera: no panel, no controls (0.89) */
 
 	/* what must not change under it */
 	gdouble           health;

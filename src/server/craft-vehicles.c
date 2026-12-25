@@ -1350,6 +1350,8 @@ craft_vehicles_mount(
 		s->lander_top = at.pos[1];
 		s->lander_ticks = 0;
 		s->lander_down = at.on_ground;
+		s->lander_high = at.pos[1];
+		s->lander_told = FALSE;
 	}
 	seat_riders(region, v);
 	send_mount(s, v);
@@ -1933,6 +1935,15 @@ craft_vehicles_session_tick(
 	seat_riders(region, v);
 	if ((region->ticks + s->id) % MAX(self->tick_rate, 1u) == 0)
 		send_state(s, v);
+	/* (0.89) coming down on Mars is worth watching; the ground is looked for
+	 * now and then, and only on the way there */
+	if (craft_vehicle_get_spec(v)->mode == CRAFT_VEHICLE_LANDER && region->ticks % 4 == 0)
+	{
+		gdouble at[3];
+
+		craft_entity_get_position(CRAFT_ENTITY(v), at);
+		craft_cutscenes_lander(self, region, s, v, s->lander_told ? 0 : landing_level(self, region, at));
+	}
 }
 
 #define LANDER_WAY_DOWN (50.0)  /* mB a lander burns for each block down */

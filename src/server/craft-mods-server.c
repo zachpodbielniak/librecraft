@@ -674,7 +674,14 @@ craft_server_check_mod(
 			g_clear_error(&error);
 		}
 	}
-	/* 6. buildings and places along the line */
+	/* 7. cutscenes, which only clients play (0.89) */
+	{
+		g_autofree gchar *own = g_build_filename(dir, "cutscenes", NULL);
+		g_autoptr(GHashTable) scenes = craft_cutscene_table_new();
+
+		(void)craft_cutscene_load_dir(scenes, own, problems);
+	}
+	/* 8. buildings and places along the line */
 	for (i = 0; i < 2; i++)
 	{
 		g_autofree gchar *path = g_build_filename(dir, i == 0 ? "buildings" : "sites", NULL);

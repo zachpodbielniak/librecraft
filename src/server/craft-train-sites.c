@@ -385,13 +385,15 @@ has_power(
 	return TRUE;
 }
 
-/* it opens: everybody near is told, and a bunker's alarm goes off */
+/* it opens: everybody near is told, and a bunker's alarm goes off.  @who opened
+ * it, or NULL: an explosion did */
 static void
 solve(
 	CraftServer         *self,
 	CraftTickRegion     *region,
 	const CraftLineLock *lock,
 	SiteState           *st,
+	const gchar         *who,
 	const gchar         *line
 ){
 	guint i;
@@ -412,6 +414,12 @@ solve(
 		gdouble at[3] = { lock->door[0], lock->door[1], lock->door[2] };
 
 		craft_train_horde_noise(self, at, 2000.0);
+		/* (0.89) and its door is worth seeing go */
+		{
+			gdouble yaw = craft_cutscenes_door_place(lock->door, lock->guard, at);
+
+			(void)craft_cutscenes_tell(self, region, "blast_door", 0, at, yaw, who, NULL);
+		}
 	}
 	craft_region_sound(self, region, lock->guarded ? "alarm" : "door_open", lock->door[0], lock->door[1] + 1.0, lock->door[2]);
 }
@@ -439,7 +447,7 @@ craft_train_sites_open(
 	region = craft_rail_cell_region(self, NULL, lock.door[0], lock.door[1], lock.door[2]);
 	if (region == NULL)
 		return FALSE;
-	solve(self, region, &lock, site_of(self->railway, &lock, TRUE), "An operator opened it.");
+	solve(self, region, &lock, site_of(self->railway, &lock, TRUE), s->name, "An operator opened it.");
 	return TRUE;
 }
 
@@ -590,7 +598,7 @@ craft_train_sites_use(
 	else if (g_strcmp0(name, "shed_lock") == 0)
 	{
 		if (carries(self, s, "yard_key") > 0)
-			solve(self, region, &lock, st, "The padlock opens and the shed's door rolls up.");
+			solve(self, region, &lock, st, s->name, "The padlock opens and the shed's door rolls up.");
 		else
 			craft_rail_tell(s, "Locked. The yard master will have had a key. The door itself is only tin, but breaking it is loud.");
 	}
@@ -606,7 +614,7 @@ craft_train_sites_use(
 				if (g_str_has_suffix(def->name, "_canister"))
 					give(self, region, s, "canister");
 			}
-			solve(self, region, &lock, st, "The pumps catch. The water in the cutting starts to fall.");
+			solve(self, region, &lock, st, s->name, "The pumps catch. The water in the cutting starts to fall.");
 		}
 	}
 	else if (g_strcmp0(name, "turntable_control") == 0)
@@ -617,7 +625,7 @@ craft_train_sites_use(
 			st->layer = 0;
 			craft_region_sound(self, region, "turret_servo", x + 0.5, y + 0.5, z + 0.5);
 			if (st->turn == 2)
-				solve(self, region, &lock, st, "The bridge swings round and its bolts drop in: the track is joined.");
+				solve(self, region, &lock, st, s->name, "The bridge swings round and its bolts drop in: the track is joined.");
 			else
 				craft_rail_tell(s, "The bridge grinds round an eighth of a turn.");
 		}
@@ -627,7 +635,7 @@ craft_train_sites_use(
 		if (has_power(s, &lock, st))
 		{
 			if (carries(self, s, "keycard") > 0)
-				solve(self, region, &lock, st, "The reader turns green. The blast door moves, and an alarm starts.");
+				solve(self, region, &lock, st, s->name, "The reader turns green. The blast door moves, and an alarm starts.");
 			else
 				craft_rail_tell(s, "It wants a keycard. Somebody on duty here had one.");
 		}
@@ -643,7 +651,7 @@ craft_train_sites_use(
 			for (i = 0; i < 4 && st->dials[i] == code_digit(lock.secret, i); i++)
 				;
 			if (i == 4)
-				solve(self, region, &lock, st, "The last dial clicks home. The blast door moves, and an alarm starts.");
+				solve(self, region, &lock, st, s->name, "The last dial clicks home. The blast door moves, and an alarm starts.");
 			else
 				craft_rail_tell(s, "The dials read %u %u %u %u.", st->dials[0], st->dials[1], st->dials[2], st->dials[3]);
 		}
@@ -673,7 +681,7 @@ craft_train_sites_use(
 			craft_region_sound(self, region, "breaker", x + 0.5, y + 0.5, z + 0.5);
 			if (st->lever[0] != 0 && st->lever[1] != 0 && (st->lever[0] == G_MAXINT64 || now - st->lever[0] < LEVER_US) &&
 			    (st->lever[1] == G_MAXINT64 || now - st->lever[1] < LEVER_US))
-				solve(self, region, &lock, st, "Both levers are down. The blast door moves, and an alarm starts.");
+				solve(self, region, &lock, st, s->name, "Both levers are down. The blast door moves, and an alarm starts.");
 		}
 	}
 	else if (g_strcmp0(name, "vent_cover") == 0)
@@ -693,7 +701,7 @@ craft_train_sites_use(
 		craft_rail_tell(s, "The grille comes away. It is dark in there.");
 	}
 	else if (g_strcmp0(name, "door_crank") == 0)
-		solve(self, region, &lock, st, "The crank turns. The blast door moves, and an alarm starts.");
+		solve(self, region, &lock, st, s->name, "The crank turns. The blast door moves, and an alarm starts.");
 	g_rec_mutex_unlock(&rail->lock);
 	return TRUE;
 }
@@ -728,7 +736,7 @@ craft_train_sites_exploded(
 	g_rec_mutex_lock(&self->railway->lock);
 	st = site_of(self->railway, &lock, TRUE);
 	if (++st->blasts >= BLASTS)
-		solve(self, region, &lock, st, "The blast door buckles and falls in. Everything for miles has heard it.");
+		solve(self, region, &lock, st, NULL, "The blast door buckles and falls in. Everything for miles has heard it.");
 	g_rec_mutex_unlock(&self->railway->lock);
 }
 

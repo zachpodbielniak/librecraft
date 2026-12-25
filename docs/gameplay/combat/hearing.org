@@ -28,6 +28,7 @@ The mark at the lower right says how long yet.
 | any gun in a small room, one shot | 5 to 7 minutes | nothing |
 | the same with a muzzle brake | 11 minutes | nothing |
 | five rifle shots in a small room | 20 minutes | nothing |
+| the same in a larger room with its door open | 2 to 4 minutes | nothing |
 | a rifle in a large hall, one shot | a few seconds | nothing |
 | TNT nine blocks off | 5 minutes | nothing |
 | TNT twenty blocks off | half a minute | nothing |

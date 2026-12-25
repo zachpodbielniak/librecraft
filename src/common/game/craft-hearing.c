@@ -29,6 +29,7 @@
 #define NEAREST     (0.3)    /* metres: no ear is nearer to a muzzle */
 #define ROOM_REACH  (24.0)   /* metres walls are looked for */
 #define BARE        (0.045)  /* what a wall keeps of the sound that meets it */
+#define WAYS        (26.0)   /* that are looked */
 #define THROUGH_DB  (45.0)   /* what a block of wall takes */
 #define CORNER_DB   (10.0)   /* what the first corner takes */
 #define WAY_CELLS   (16384u) /* looked at for one way round */
@@ -479,7 +480,9 @@ cast(
  * @out_radius: (out): how far that goes, metres
  *
  * Looks 26 ways.  The sound that is thrown back is as strong as the walls are
- * near, bare and closed (16 pi over what they take).
+ * near, bare and closed (16 pi over what they take).  A way that meets nothing
+ * is a hole in the wall, as large as that way's part of the wall is: a doorway
+ * lets a little out, and the more ways are open the less of a room it is.
  */
 void
 craft_hearing_room(
@@ -489,8 +492,10 @@ craft_hearing_room(
 	gdouble         *out_gain,
 	gdouble         *out_radius
 ){
-	gdouble area = 0.0;
-	gdouble takes = 0.0;
+	gdouble square = 0.0;   /* of the distances to walls, added up */
+	gdouble area;
+	gdouble takes;
+	guint walls = 0;
 	gint x;
 	gint y;
 	gint z;
@@ -510,12 +515,21 @@ craft_hearing_room(
 				dir[1] = y / len;
 				dir[2] = z / len;
 				d = MAX(cast(pos, dir, ROOM_REACH, probe, user_data, &hit), 0.5);
-				/* (each way has a 26th of the ball around it) */
-				d = 4.0 * G_PI * d * d / 26.0;
-				area += d;
-				takes += d * (hit ? BARE : 1.0);
+				if (!hit)
+					continue;
+				square += d * d;
+				walls++;
 			}
-	*out_gain = 10.0 * log10(16.0 * G_PI / MAX(takes, 1.0));
+	if (walls == 0)
+	{
+		*out_gain = -120.0;
+		*out_radius = ROOM_REACH;
+		return;
+	}
+	/* (each way has a 26th of the ball around it) */
+	area = 4.0 * G_PI * square / walls;
+	takes = area * (BARE * walls + (WAYS - walls)) / WAYS;
+	*out_gain = 10.0 * log10(16.0 * G_PI / MAX(takes, 1.0)) + 60.0 * log10((gdouble)walls / WAYS);
 	*out_radius = sqrt(area / (4.0 * G_PI));
 }
 

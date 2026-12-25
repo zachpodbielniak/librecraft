@@ -160,6 +160,25 @@ test_indoors(void)
 	g_assert_cmpfloat(ringing(HALL, "bolt_rifle", 1, 0, 0, 0, NULL, FALSE, FALSE), >, 1.0);
 	g_assert_cmpfloat(ringing(HALL, "bolt_rifle", 1, 0, 0, 0, NULL, FALSE, FALSE), <, bare * 0.6);
 	g_assert_cmpfloat(ringing(ROOM, "bolt_rifle", 5, 1.2, 0, 0, NULL, FALSE, FALSE), >, bare * 1.5);
+	/* an open door in line with the shooter lets a little out, and it is a room
+	 * all the same; a field is none */
+	{
+		const gdouble at[3] = { 0.5, 1.5, 0.5 };
+		gdouble shut;
+		gdouble open;
+		gdouble field;
+		gdouble radius;
+
+		craft_hearing_room(at, wall, GINT_TO_POINTER(ROOM), &shut, &radius);
+		craft_hearing_room(at, wall, GINT_TO_POINTER(DOOR), &open, &radius);
+		g_assert_cmpfloat(radius, <, 5.0);
+		craft_hearing_room(at, wall, GINT_TO_POINTER(FIELD), &field, &radius);
+		g_test_message("a room adds %.1f dB, with its door open %.1f, a field %.1f", shut, open, field);
+		g_assert_cmpfloat(shut, >, 6.0);
+		g_assert_cmpfloat(open, <, shut - 0.5);
+		g_assert_cmpfloat(open, >, shut - 6.0);
+		g_assert_cmpfloat(field, <, -15.0);
+	}
 	/* whoever waits outside, round the corner of the door, is spared */
 	g_assert_cmpfloat(ringing(DOOR, "pistol", 1, 0, 5.0, 4.0, NULL, FALSE, FALSE), <, ringing(ROOM, "pistol", 1, 0, 0, 0, NULL, FALSE, FALSE) * 0.2);
 }

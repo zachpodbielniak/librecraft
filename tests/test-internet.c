@@ -33,10 +33,11 @@ world_setup(
 ){
 	g_autoptr(GError) error = NULL;
 
-	(void)data;
 	w->dir = bot_tmp_dir();
 	w->config = craft_config_new();
 	craft_config_set_string(w->config, "server.world.generator", "flat", NULL);
+	if (data != NULL)
+		craft_config_set_string(w->config, "server.world.seed", data, NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
 	craft_config_set_int(w->config, "server.performance.chunk_sends_per_tick", 64, NULL);
@@ -1048,6 +1049,8 @@ main(
 	ADD("restart", test_restart);
 	ADD("computers", test_computers);
 	ADD("public", test_public);
+	/* in this world a dealer stands where the computer goes: it is the computer that opens */
+	g_test_add("/internet/public-dealer", World, "2650481428", world_setup, test_public, world_teardown);
 	ADD("flood", test_flood);
 	ADD("range-thief", test_range_thief);
 	ADD("given-away", test_given_away);

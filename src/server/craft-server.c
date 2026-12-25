@@ -3884,7 +3884,9 @@ run_command(
 					gdouble at[3];
 
 					craft_entity_get_position(e, at);
-					robot = (gint)floor(at[0]) == p[0] && (gint)floor(at[2]) == p[2] && craft_dealers_interact(self, from->region, from, e);
+					/* (0.93.1: but where a block was set in their place, that block is meant) */
+					robot = (gint)floor(at[0]) == p[0] && (gint)floor(at[2]) == p[2] &&
+					        lrg_voxel_world_get_voxel(from->region->world, p[0], p[1], p[2]) == LRG_VOXEL_AIR && craft_dealers_interact(self, from->region, from, e);
 					continue;
 				}
 				craft_robot_get_block(CRAFT_ROBOT(e), b);

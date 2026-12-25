@@ -120,6 +120,15 @@ on_hud(
 	last_frame = g_get_monotonic_time();
 	if (client->shot_path != NULL && client->pending_commands->len == 0 && !weather_seen)
 	{
+		/* the rain may be a moment on its way, on a machine with much to do */
+		if (g_strcmp0(g_getenv("CRAFT_PICTURE_WEATHER"), "rain") == 0 && client->wet != NULL)
+		{
+			gfloat wet = 0.0f;
+
+			lrg_voxel_wetness_get_state(client->wet, &wet, NULL, NULL);
+			if (wet <= 0.0f)
+				return;
+		}
 		weather_seen = TRUE;
 		check_weather(client);
 	}
@@ -211,7 +220,7 @@ scene(void)
 	craft_client_queue_command(client, weather);
 	/* the server says once a second what falls and what time it is, and the
 	 * light follows: without this some pictures are of the hour before */
-	craft_client_queue_command(client, "/sleep 3");
+	craft_client_queue_command(client, g_strcmp0(g_getenv("CRAFT_PICTURE_WEATHER"), "rain") == 0 ? "/sleep 8" : "/sleep 3");
 	craft_client_set_view(client, 0.0, g_ascii_strtod(g_getenv("CRAFT_PICTURE_PITCH"), NULL));
 	craft_client_set_screenshot(client, out, FRAMES);
 	if (wet != NULL)
@@ -227,6 +236,7 @@ scene(void)
 	g_assert_no_error(error);
 	g_assert_cmpint(craft_client_run(client), ==, 0);
 	g_assert_cmpuint(frames_seen, >, 10);
+	g_assert_true(weather_seen);
 	cost = g_strdup_printf("%.3f", (gdouble)(last_frame - first_frame) / 1000.0 / (gdouble)(frames_seen - 1));
 	g_assert_true(g_file_set_contents(file, cost, -1, &error));
 	g_assert_no_error(error);

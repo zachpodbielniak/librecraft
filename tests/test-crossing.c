@@ -865,13 +865,20 @@ test_waits(
 	gdouble before;
 	gdouble after;
 	gint at[3];
+	guint i;
 
 	(void)data;
 	board(w);
 	command(w, "/ship skip 30");
 	command(w, "/ship fault leak");
 	WAIT_FOR(w, 10, bot_chat_contains(w->bot, "HULL BREACH"));
+	/* (a breach may come by itself before the skip was done, and the first report be of then) */
 	before = seconds_done(w);
+	for (i = 0; i < 40 && before < 30.0; i++)
+	{
+		bot_pump(w->bot, 250);
+		before = seconds_done(w);
+	}
 	g_assert_cmpfloat(before, >=, 30.0);
 	again(w);
 	WAIT_FOR(w, 20, bot_block(w->bot, SHIP_X + 3, SHIP_Y, SHIP_Z + 9) == (gint)ITEM("ship_floor"));

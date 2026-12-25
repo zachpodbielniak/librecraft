@@ -782,8 +782,9 @@ growing_table(
 	return table;
 }
 
-/* whether anything in a chunk is in @table */
-static gboolean
+/* whether anything in a chunk is in @table.  Never part of its caller: the 64
+ * KiB are only to be on the stack while it looks */
+static G_NO_INLINE gboolean
 has_growing(
 	LrgVoxelChunk *chunk,
 	const guint8  *table

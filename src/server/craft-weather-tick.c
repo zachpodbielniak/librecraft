@@ -224,7 +224,8 @@ biome_corner(
  * The biome of a column.  The weather asks for it at thousands of columns a
  * second, and working one out takes a dozen layers of noise: a third of a
  * busy server's tick went into this (0.93).  Where the four corners of the
- * 8x8 blocks around a column agree, so does it; near a border it is worked
+ * 8x8 blocks around a column agree, it is taken for the same (a spot smaller
+ * than that, away from the corners, has its neighbours' weather); near a border it is worked
  * out exactly, as the ground there was made by it (ice must not melt because
  * the desert is seven blocks away).  Any thread.
  *

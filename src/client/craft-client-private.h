@@ -929,9 +929,11 @@ gdouble  craft_client_photo_zoom       (CraftClient     *self);
 gdouble  craft_client_photo_hour       (CraftClient     *self,
                                         gdouble          hour);
 gboolean craft_client_photo_sees_player (CraftClient    *self);
+gboolean craft_client_photo_outside    (CraftClient     *self);
 gboolean craft_client_photo_wants_pointer (CraftClient  *self);
 gboolean craft_client_photo_pauses     (CraftClient     *self);
 gboolean craft_client_photo_busy       (CraftClient     *self);
+gboolean craft_client_photo_taking     (CraftClient     *self);
 void     craft_client_photo_forget_target (CraftClient  *self);
 void     craft_client_photo_draw_panel (CraftClient     *self,
                                         gint             scale);

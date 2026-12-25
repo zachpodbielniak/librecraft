@@ -559,7 +559,7 @@ craft_client_draw_vehicle(
 	}
 	/* a closed cab (the eye inside its box) is not drawn around its own
 	 * rider: its windows are painted, and the road matters more */
-	if (!craft_client_photo_sees_player(self) && e->id == self->vehicle && spec->seat_height + CRAFT_CLIENT_SEATED_EYE < spec->height)
+	if (!craft_client_photo_outside(self) && e->id == self->vehicle && spec->seat_height + CRAFT_CLIENT_SEATED_EYE < spec->height)
 		return TRUE;
 	art = art_of(spec->name);
 	{

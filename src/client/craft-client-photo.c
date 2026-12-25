@@ -35,8 +35,6 @@
 #define MAX_FOCUS   (500.0)
 /* a jump of the player's eye in one frame that is no walk and no ride */
 #define JUMP        (16.0)
-/* the camera sees its player from this far on: closer it is in his head */
-#define SEES_FROM   (0.9)
 #define NOTICE_TIME (6.0)
 #define FLASH_TIME  (0.18)
 
@@ -578,21 +576,33 @@ craft_client_photo_hour(
  * craft_client_photo_sees_player: (skip)
  * @self: a client
  *
- * Returns: whether the player is drawn: seen from a camera that is not in
- *   their head
+ * Returns: whether the player is drawn: wanted in the picture, and seen from
+ *   a camera that is outside of them
  */
 gboolean
 craft_client_photo_sees_player(
 	CraftClient *self
 ){
-	gdouble eye[3];
-	gdouble dir[3];
+	return self->photo != NULL && self->photo->show_player && craft_client_photo_outside(self);
+}
+
+/**
+ * craft_client_photo_outside: (skip)
+ * @self: a client
+ *
+ * Returns: whether the picture is seen from outside the player: then the cab
+ *   round them is drawn as well
+ */
+gboolean
+craft_client_photo_outside(
+	CraftClient *self
+){
 	const CraftClientPhoto *p = self->photo;
 
-	if (p == NULL || !p->show_player)
+	if (p == NULL)
 		return FALSE;
-	craft_client_player_eye(self, eye, dir);
-	return fabs(p->pos[0] - eye[0]) + fabs(p->pos[1] - eye[1]) + fabs(p->pos[2] - eye[2]) > SEES_FROM;
+	return fabs(p->pos[0] - self->pos[0]) > 0.55 || fabs(p->pos[2] - self->pos[2]) > 0.55 ||
+	       p->pos[1] < self->pos[1] - 0.2 || p->pos[1] > self->pos[1] + 2.1;
 }
 
 /**
@@ -633,7 +643,21 @@ craft_client_photo_busy(
 	CraftClient *self
 ){
 	return self->photo_script != NULL || self->trace != NULL || (self->photo_files != NULL && self->photo_files->len > 0) ||
-	       (self->photo != NULL && (self->photo->wanted || self->photo->taken != 0));
+	       craft_client_photo_taking(self);
+}
+
+/**
+ * craft_client_photo_taking: (skip)
+ * @self: a client
+ *
+ * Returns: whether a picture was asked for that the graphics card has not
+ *   given back yet: until then no other can be taken
+ */
+gboolean
+craft_client_photo_taking(
+	CraftClient *self
+){
+	return self->photo != NULL && (self->photo->wanted || self->photo->taken != 0);
 }
 
 /**
@@ -1131,7 +1155,7 @@ craft_client_photo_update(
 	else
 	{
 		if (IsKeyPressed(KEY_ESCAPE) || craft_client_key_hit(self, CRAFT_KEY_PHOTO) || craft_ui_pad_edge(CRAFT_PAD_NAV_BACK) ||
-		    (!craft_ui_takes_pad() && craft_pad_menu_pressed(self->pad)))
+		    craft_ui_pad_edge(CRAFT_PAD_NAV_MENU))
 		{
 			craft_client_photo_leave(self, NULL);
 			return;

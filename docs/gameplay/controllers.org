@@ -39,6 +39,7 @@ Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2)
 | upper left grip | pick block (creative) | L4 on Valve's pads | |
 | upper right grip (held) | hold the gyro still while you re-centre the pad | R4 on Valve's pads | |
 | quick access (...) | the recipe book | on the Deck and the 2026 pad | |
+| lower left grip | [[file:photo-mode.org][photo mode]]; on every pad it is in the pause menu | L5 on Valve's pads | 0.87 |
 | none until bound (=client.controls.pad.party_mark=) | mark a place for your [[file:parties.org][party]] | | 0.72 |
 | right trackpad | look, like a mouse | the Deck and the 2026 pad | |
 | gyro | look, by turning the pad | the Deck and the 2026 pad | |
@@ -71,6 +72,24 @@ Every menu, the inventory (both kinds), chests and machines, traders, the recipe
 - *The tech tree*: the d-pad goes from node to node; hold the bottom face button and push the stick to drag the whole tree.
 - *When you die*, the bottom face button respawns.
 - These buttons are fixed, whatever the game's actions are bound to, so a binding can never lock you out of the screen that undoes it.  A button that closes a window does nothing in the game until you let go of it.
+
+* Photo mode
+:PROPERTIES:
+:CUSTOM_ID: photo
+:END:
+There is no pointer in [[file:photo-mode.org][photo mode]] (0.87): the sticks fly and turn the camera, and the d-pad works its panel.
+
+| Control | Does | Xbox | PlayStation |
+|---------+------+------+-------------|
+| left stick, right stick | fly, turn | | |
+| triggers | down, up | LT, RT | L2, R2 |
+| bumpers | roll | LB, RB | L1, R1 |
+| d-pad | up and down: the row; left and right: change it | | |
+| bottom face | do what the row says | A | Cross |
+| top face | take the picture | Y | Triangle |
+| left face | hide the panel | X | Square |
+| right face, or menu | leave | B | Circle |
+| left stick click, right stick click | faster, focus on the middle (what sprint and the scope are bound to) | LS, RS | L3, R3 |
 
 * The on-screen keyboard
 :PROPERTIES:

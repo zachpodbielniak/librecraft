@@ -114,6 +114,7 @@ Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ru
 - *Thirst and warmth* (0.54): drops of thirst, bottles, dirty water and boiling; body temperature from the weather, night, rain, shelter, wetness, fires and clothes; the campfire. See [[file:needs.org][Thirst and warmth]].
 - *The grid inventory* (0.55): Tarkov-like gear and grids (pockets, rig, backpack, secure container), items by size and turned, quick slots, cases; bodies that keep what you lost. See [[file:inventory-grid.org][The grid inventory]].
 - *Extreme weather* (0.65): blizzards, heat waves, storm winds that tear leaves and glass off, and floods; frost and drought for crops. See [[file:weather.org::#extremes][The extremes]].
+- *Photo mode* (0.87): P, or the pause menu: a camera that flies free of you, a lens, another hour, looks, pictures up to 4K and ray traced ones. See [[file:photo-mode.org][Photo mode]].
 - *The guide* (0.71): new players are shown one step at a time, each world mode its own. See [[file:guide.org][The guide]].
 - *Airtight rooms* (0.73): on the Moon, closed rooms hold air; leaks, airlocks and doors that shut themselves. See [[file:moon.org::#rooms][Airtight rooms]].
 - *Parties* (0.72): ask players in, see where they are, share markers, talk among yourselves, no friendly fire; =/party=, =/p=. See [[file:parties.org][Parties]].
@@ -204,7 +205,7 @@ The game opens on a title menu: worlds (create with a name, seed, type, mode and
 :PROPERTIES:
 :CUSTOM_ID: controls
 :END:
-Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click attack or break (held in survival: a crack overlay shows progress), right click use (crafting table, TNT with flint and steel, eat food) or place, middle click pick block (creative), 1-9 and the wheel select a hotbar slot, E inventory, K the tech tree (0.44), B the recipe book and J the tracker's sidebar (0.45), Q drop one (Ctrl+Q the stack), R respawn when dead, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), F11 fullscreen, Escape the game menu (back to the game, settings, save and quit to the title; see [[file:menus.org][menus]]).
+Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click attack or break (held in survival: a crack overlay shows progress), right click use (crafting table, TNT with flint and steel, eat food) or place, middle click pick block (creative), 1-9 and the wheel select a hotbar slot, E inventory, K the tech tree (0.44), B the recipe book and J the tracker's sidebar (0.45), Q drop one (Ctrl+Q the stack), R respawn when dead, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), P [[file:photo-mode.org][photo mode]] (0.87), F11 fullscreen, Escape the game menu (back to the game, settings, save and quit to the title; see [[file:menus.org][menus]]).
 
 * Commands
 :PROPERTIES:

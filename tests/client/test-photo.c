@@ -54,11 +54,19 @@ on_tick(
 	gpointer data
 ){
 	CraftClient *client = data;
+	static gboolean opened;
 
+	/* (what run_case() looks for) */
+	if (!opened)
+	{
+		g_autofree gchar *path = g_build_filename(g_getenv("CRAFT_PHOTO_DIR"), "opened", NULL);
+
+		opened = g_file_set_contents(path, "", 0, NULL);
+	}
 	/* a world is there and has settled */
 	if (step_at == 0 && step_frames == 0 &&
 	    (client->state != CRAFT_CLIENT_PLAYING || client->pending_commands->len > 0 || GetTime() < client->pending_resume ||
-	     !client->on_ground || !lrg_voxel_renderer_is_meshing_idle(client->renderer) || client->frames_playing < 20))
+	     !client->on_ground || !lrg_voxel_renderer_is_meshing_idle(client->renderer) || !client->pad_script_done))
 		return G_SOURCE_CONTINUE;
 	if (client->state == CRAFT_CLIENT_PLAYING && client->frames_playing == last_frame)
 		return G_SOURCE_CONTINUE;
@@ -158,15 +166,18 @@ run_case(
 	{
 		/* a try starts with nothing the one before left */
 		g_autofree gchar *own = g_strdup_printf("%s/%u", dir, i);
+		g_autofree gchar *opened = NULL;
 
 		g_assert_cmpint(g_mkdir(own, 0755), ==, 0);
 		g_setenv("CRAFT_PHOTO_DIR", own, TRUE);
-		g_test_trap_subprocess(child, 900 * G_USEC_PER_SEC, i == 0 ? G_TEST_SUBPROCESS_DEFAULT : G_TEST_SUBPROCESS_INHERIT_STDERR);
+		g_test_trap_subprocess(child, 900 * G_USEC_PER_SEC, G_TEST_SUBPROCESS_INHERIT_STDERR);
 		if (g_test_trap_has_passed())
 			break;
 		/* the private X server may still be starting (as in test-client.c):
 		 * only a window that never opened is forgiven */
-		g_test_trap_assert_stderr("*GLFW*");
+		opened = g_strdup_printf("%s/opened", own);
+		if (g_file_test(opened, G_FILE_TEST_EXISTS))
+			break;
 		g_test_message("%s: no display yet; again", child);
 		g_usleep(2 * G_USEC_PER_SEC);
 	}
@@ -1209,10 +1220,34 @@ own_names(
 		return FALSE;
 	}
 	g_assert_cmpuint(count_pictures(), ==, 4);
-	/* one is asked for and photo mode closed: that is no picture, and no
-	 * file; one that was already taken is still written */
+	/* one is asked for and photo mode closed before a frame has seen it: that
+	 * is no picture, and no file */
 	craft_client_photo_take(c, NULL);
 	craft_client_photo_leave(c, NULL);
+	return TRUE;
+}
+
+/* the shutter and then, before the pixels are back, out: it is written */
+static gboolean
+kept(
+	CraftClient *c
+){
+	static gboolean left;
+
+	if (step_frames == 1)
+	{
+		craft_client_photo_enter(c);
+		craft_client_photo_take(c, NULL);
+		return FALSE;
+	}
+	if (!left && c->photo->taken != 0)
+	{
+		craft_client_photo_leave(c, NULL);
+		left = TRUE;
+	}
+	if (!left || craft_client_photo_busy(c))
+		return FALSE;
+	g_assert_cmpuint(count_pictures(), ==, 5);
 	return TRUE;
 }
 
@@ -1225,7 +1260,6 @@ with_a_lens(
 		g_autofree gchar *file = file_in("lens.png");
 		g_autofree gchar *words = g_strdup_printf("size=1080p,at=0.5 66.5 6.5,face=0.5 66.5 0.5,lens=1,fov=40,focus=2,player=off,style=noir,take=%s", file);
 
-		g_assert_cmpuint(count_pictures(), ==, 4);
 		craft_client_photo_run(c, words);
 		return FALSE;
 	}
@@ -1251,7 +1285,7 @@ with_a_lens(
 static void
 case_still(void)
 {
-	static const Step todo[] = { window_picture, in_4k, in_parts, no_room, own_names, with_a_lens, NULL };
+	static const Step todo[] = { window_picture, in_4k, in_parts, no_room, own_names, kept, with_a_lens, NULL };
 	static const gchar *const commands[] = {
 		"/time set 6000", "/fill 3 65 -3 3 67 -3 bricks", "/fill -3 65 -3 -3 65 -3 fuel_pump", "/fill -2 65 2 -2 65 2 lamp", NULL
 	};

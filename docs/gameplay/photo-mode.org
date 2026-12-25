@@ -1,0 +1,211 @@
+#+title: Photo mode
+#+description: A camera that flies free of you, a lens, another hour of the day, looks, pictures up to 4K and ray traced ones; every key and setting, where the camera may go, scripts, how it works inside, what is not done
+#+categories: librecraft docs gameplay graphics
+#+authors: Zach Podbielniak
+#+created: 2026-12-24T19:40:00-0500
+#+updated: 2026-12-24T19:40:00-0500
+#+version: 0.87.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Photo mode
+
+Press *P*, or choose /Photo Mode/ in the pause menu. The camera leaves your head, you stand still, and what you see is what goes into the file. [[file:guides/taking-good-pictures.org][Taking good pictures]] is the way in; this page has everything.
+
+[[file:../images/m81-panel.png]]
+
+* Keys
+:PROPERTIES:
+:CUSTOM_ID: keys
+:END:
+| Keyboard, mouse | Gamepad | Does |
+|-----------------+---------+------|
+| P (=client.controls.keys.photo=) | lower left grip, L5 (=client.controls.pad.photo=); any pad: the pause menu | opens it, and closes it |
+| the walking keys | left stick | fly along where the camera looks |
+| Space, Left Shift (jump, sneak) | RT, LT | up, down |
+| Left Control (sprint) | left stick click | three times as fast |
+| Alt | push the stick less | a quarter as fast |
+| mouse | right stick, right trackpad, gyro | turn; the closer the zoom, the finer |
+| Q, E | LB, RB | roll |
+| wheel | the /Zoom/ row | zoom |
+| F | right stick click | focus on what is in the middle and keep that distance; again: follow the middle |
+| G | the /Lines/ row | lines: thirds, golden ratio, centre, diagonals, none |
+| up, down | d-pad | the row of the panel |
+| left, right | d-pad | change it; held, it goes on |
+| Enter | A | do what the row says |
+| Tab | - | the mouse as a pointer on the panel, and back. A click beside a value steps it, one on its name does what Enter does |
+| H | X | hide the panel. Then Enter and A take the picture |
+| F2 (the screenshot key) | Y | take the picture, whatever the row |
+| Escape | B, menu | leave |
+
+The buttons of the panel are the ones of all windows and cannot be bound to something else; the two that open photo mode can, in Settings > Controls.
+
+* The panel
+:PROPERTIES:
+:CUSTOM_ID: panel
+:END:
+| Row | |
+|-----+-|
+| Take the picture | with the next frame |
+| Size | the window's, 1920 x 1080, 2560 x 1440 or 3840 x 2160. Another shape than the window's gets black bars: what is between them is the picture. Remembered |
+| Zoom | the focal length of a full-frame camera with this view, 8 to 170 mm. It starts with your own field of view |
+| Roll | 180 degrees either way |
+| Lens | /all sharp/, or f/16 to f/1: the smaller the number, the less is in focus |
+| Focus | how far away what is sharp is. /middle/: it follows what the middle of the picture shows |
+| Time of day | in steps of a quarter of an hour. Enter: as it is |
+| Look | vivid, noir, sepia, faded, warm, cool, dramatic |
+| Brightness | three stops either way |
+| Lines | over the picture, never in it |
+| Yourself | in the picture or not. Remembered |
+| World | whether it stands still: only alone in single player |
+| Ray traced picture | [[#trace][below]]. While one is made: how far it is; Enter calls it off |
+| Reset | the camera back to your eye, and all of the above but size and yourself as it was |
+| Leave | |
+
+* What it does not change
+:PROPERTIES:
+:CUSTOM_ID: safe
+:END:
+- /The world goes on/ on a server, and you stand in it: a zombie gets you as it would otherwise. Alone in single player the world stands still while photo mode is open (=client.photo.pause=, or the /World/ row).
+- /The time of day/ is another sky over the same world. The server does not hear of it, crops do not grow, monsters do not come.
+- /You/ do not move, dig, or use what is in your hand. A train you drive keeps the throttle it has; a car rolls out.
+- Leaving gives back your view exactly as it was: the camera, zoom, sky and look were never yours.
+
+It ends by itself, and says why in the chat, when you are hurt or die, when a window opens, when you get in or out of a seat, when you are put somewhere else (=/tp=, a portal, another world), and when the connection or the world goes.
+
+* Where the camera may go
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+Photo mode must not show what you could not see by leaning round the corner. The camera is always
+
+- within 32 blocks of your eye (=client.photo.distance=, 4 to 64). At the end of that line it slides round you;
+- 0.15 blocks from anything solid, and not inside oil or lava. Water is fine;
+- in a straight clear line from your eye. Everything you cannot walk through is in the way: walls, closed doors, leaves, windows too. Going round a corner it stops where you would lose sight of it;
+- where the world has arrived.
+
+Along a wall it slides. When it is somewhere it may no longer be (a door closed, your train went round a bend) it comes back along the line to you, up to what is in the way.
+
+The camper, the car or the cab you are in does not count, so it can be shown from outside. Other people's do.
+
+A script (=--photo=) has the same limits.
+
+/What this is not:/ a guard against changed clients. The server sends the chunks round you whatever the camera does, as it does for every player. What the rule keeps honest is the game as it is.
+
+* Pictures
+:PROPERTIES:
+:CUSTOM_ID: pictures
+:END:
+They go where screenshots go: =client.screenshots.directory=, or the folder =librecraft= in your pictures folder. The name is =librecraft_photo_2026-12-24_18-30-05.png=; more in the same second get =_2=, =_3=. Nothing is ever written over, and a file shows up only when it is complete.
+
+[[file:../images/m81-4k-small.png]]
+/A city in the evening, taken in 4K and scaled down./
+
+A picture is the same frame once more in its own size, not the window's enlarged. Drawing it costs what a frame of that size costs; turning it into a file happens beside the game. Where the graphics card has no room for a target so large, it is drawn in parts of 2048, 1024 or 512 pixels; when that fails too, a message says so and there is no file. Up to four pictures wait for their files at once. Quitting waits for them.
+
+* Ray traced pictures
+:PROPERTIES:
+:CUSTOM_ID: trace
+:END:
+This follows the light: from the sun and the sky, off walls and floors, through windows, from lamps. Shadows get soft, corners dark, and water mirrors the shore.
+
+[[file:../images/m81-traced.png]]
+/The ordinary picture above, the ray traced one below: 1920 x 1080, 80 paths a pixel, 1.3 million triangles./
+
+- It starts from the picture you see. After that one frame you can go on, change the world, or leave photo mode; it comes into the same folder when it is done.
+- Expect minutes, not seconds, for a large one.
+- One at a time. Leaving the world or quitting calls it off.
+
+What it may use is set in =client.photo=:
+
+| Option | Default | |
+|--------+---------+-|
+| =trace_samples= | 128 | light paths for each pixel; four times as many halve the noise |
+| =trace_seconds= | 180 | the longest it follows light; then it is finished with what it has |
+| =trace_threads= | 0 | processor threads; 0 takes half of them. They run behind the game's (nice 10) |
+| =trace_distance= | 96 | blocks round the camera that are in it |
+| =trace_memory= | 1536 | about how many MB. Half is for the picture: if the size you chose needs more, it gets smaller (4K needs 3960, 1440p 1760). Half is for the world: what is farthest is left out |
+
+What is in it and what is not:
+
+| | |
+|-+-|
+| blocks | all, with their pictures, metal, glass, leaves the sun shines through |
+| water | clear, flat, a mirror at a low angle. No waves, no foam, no colour of the deep |
+| lamps, fire, lava | light what is round them: the 128 nearest, and the beams of floodlights |
+| blocks with a model, campers and their rooms, trains, cars, animals, people | yes, in the pose they had |
+| the servers in a rack, monitors' pictures, wires, overhead lines, a leash | no |
+| rain, snow, spray, wet ground, the Earth over the Moon, the disc of the sun | no |
+| the lens, zoom, look, brightness, hour | as set |
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+Besides the ones above: =client.photo.show_player=, =client.photo.speed= (6 blocks a second), =client.photo.size=. [[file:../configuration/options.org][options.org]] has them all.
+
+* Scripts
+:PROPERTIES:
+:CUSTOM_ID: scripts
+:END:
+=--photo WORDS= opens photo mode after the =--exec= lines are done and the world is drawn; =--exec "/photo WORDS"= does the same in between. The words have commas between them and are done in order:
+
+#+begin_src sh
+librecraft --no-audio --world castle --exec "/tp 0.5 66 0.5" --exec "/sleep 5" \
+    --photo "at=6 70 9,face=0.5 66 0.5,lens=1.4,hour=19,size=4k,take=castle.png" --screenshot panel.png
+#+end_src
+
+| Word | |
+|------+-|
+| =at=X Y Z= | the camera, as near to it as it may be |
+| =look=YAW PITCH=, =face=X Y Z= | where it looks |
+| =roll==, =fov== (degrees from top to bottom), =lens== (f-number, 0: all sharp), =focus== (blocks, or =auto=) | |
+| =hour== (0 to 24, or =world=), =style== (a look), =brightness==, =lines== | |
+| =size==, =player=on=, =panel=off=, =freeze=on= | |
+| =take=, =take=FILE= | a picture; into a named file it is written over what is there |
+| =trace=, =trace=FILE= | a ray traced one |
+| =leave= | |
+
+=--screenshot= waits until all of them are written, and shows the window with the panel.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+| File | |
+|------+-|
+| =src/client/craft-client-photo.c= | the camera and its limits, controls, panel, what ends it |
+| =src/client/craft-client-photo-shot.c= | the lens and look, targets, files |
+| =src/client/craft-client-photo-trace.c= | the ray traced picture |
+
+- =self->photo= is photo mode. It exists while it is open and holds everything it changes, so closing it is freeing it. No setting, no field of the player and no part of the ordinary picture is touched.
+- =craft_client_eye()= answers with the camera, so what is drawn, culled and lit by distance follows; =craft_client_player_eye()= is always the player's. =craft_client_key_down()= and =_pressed()= answer no while it is open: nothing in the game has to know.
+- =draw_world()= works out the frame once and =draw_scene()= draws it, into the window's target and once more into a picture's (=self->drawn_before=: nothing moves on the second time).
+- The chain is the one of =client.graphics.quality= made anew, with libregnum's =LrgDepthOfField= before it and =LrgColorGrade= after it. A picture is put through the same chain with no time passed, so it has the window's exposure. The lens needs a depth it can read, which rules out several samples a pixel: =LrgFxaa= smooths the edges then.
+- Drawn in parts, each part has 160 pixels more on every side for the lens and the glow; vignette and grain are laid over the whole in the thread that writes.
+- The ray traced picture is libregnum's =LrgPathTracer=. A world there has one owner, the main thread, so its thread never sees it: it gets references to the chunks' meshes, which the renderer replaces and never changes, and copies of the models drawn in that frame (=craft_client_draw_model()= and =craft_client_draw_cube()= take them down). New things that are drawn with a model should go through those two or through =craft_client_models_add()=.
+
+/Tests:/ =tests/client/test-photo.c=.
+
+* What it costs
+:PROPERTIES:
+:CUSTOM_ID: cost
+:END:
+Closed: nothing. Open: a frame costs what it does otherwise. A city street at 1280 x 720 with =quality: medium=, drawn by the processor (Mesa's llvmpipe) on a machine with other work, milliseconds a frame:
+
+| photo mode closed | open | open, with a lens |
+|-+-+-|
+| 234 to 263 | 228 to 291 | 154 to 208 |
+
+/This is not a graphics card, and nobody has timed one yet./ The lens is cheaper there because its picture has one sample a pixel rather than four, which counts most for a processor; on a card the lens is extra passes over the screen. The first frame with a lens, and the first picture in a new size, may take a moment longer: the driver prepares its shaders.
+
+A 4K picture is one frame with nine times the pixels of 1280 x 720. The ray traced picture above took 7 minutes with 12 threads on that busy machine; the client's memory stood at 2.1 GB meanwhile, all of the game included.
+
+* Not done
+:PROPERTIES:
+:CUSTOM_ID: not-done
+:END:
+- Players have the plain figure other players see, and cast no shadow in the ordinary picture. There are no poses.
+- Under water the picture is not tinted, and the veil of dust and smog that lies over the ordinary window is not in pictures.
+- What you hear stays loudest where the camera is.
+- Glass and water have no depth of their own for the lens: they are as sharp, or as blurred, as what is behind them. (Ray traced ones are right.)
+- No video, no camera paths.
+- The ordinary picture and the ray traced one differ a little in brightness: the ray traced one has no slow exposure.

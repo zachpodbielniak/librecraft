@@ -1415,6 +1415,9 @@ flush_pending_commands(
 	{
 		const gchar *line = g_ptr_array_index(self->pending_commands, sent);
 
+		/* (0.87) a /photo waits until the picture before it is taken */
+		if (g_str_has_prefix(line, "/photo") && craft_client_photo_taking(self))
+			break;
 		sent++;
 		if (g_str_has_prefix(line, "/sleep "))
 		{

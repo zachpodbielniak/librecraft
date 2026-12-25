@@ -1075,7 +1075,7 @@ craft_client_trains_draw(
 				continue;
 			car_now(t, i, pos, &yaw);
 			/* a closed cab is not drawn around its own driver (a camera sees it) */
-			if (!craft_client_photo_sees_player(self) && t->id == self->train && i == self->train_car && rs->traction != CRAFT_TRACTION_NONE &&
+			if (!craft_client_photo_outside(self) && t->id == self->train && i == self->train_car && rs->traction != CRAFT_TRACTION_NONE &&
 			    rs->traction != CRAFT_TRACTION_HAND && self->train_seat == 0)
 				continue;
 			if (c->fit != 0)

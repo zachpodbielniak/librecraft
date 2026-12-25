@@ -28,5 +28,6 @@ The reference pages say what everything does. These guides walk you through play
 - [[file:networking-from-zero.org][Networking from zero]] (0.84): two computers and a cable, names, ports, a switch, a router.
 - [[file:join-two-buildings.org][Join two buildings]] (0.84): gateways and fibre, a second line, finding what is broken.
 - [[file:peer-with-a-friend.org][Peer with a friend]] (0.84): sharing one port and no more, and a page for everyone.
+- [[file:taking-good-pictures.org][Taking good pictures]] (0.87): photo mode, the thirds, light, a lens, looks, 4K and ray tracing.
 - [[file:first-mod.org][Your first mod]] (0.81): a recipe, a house drawn in lrgeditor and a command, tried without a restart.
 - [[file:city.org][Finding things in a city]] (0.56): how towns are laid out, which buildings hold food, medicine, guns and tools, and the roads, farms and railways between them.

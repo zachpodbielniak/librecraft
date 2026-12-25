@@ -421,6 +421,27 @@ craft_client_photo_configure(
 	lrg_post_effect_set_enabled(LRG_POST_EFFECT(p->smooth), p->aperture > 0.0f);
 }
 
+/* the pixels of a picture taken a moment ago */
+static void
+read_taken(
+	CraftClient *self
+){
+	CraftClientPhoto *p = self->photo;
+	guint8 *px;
+
+	if (p->taken == 0 || ++p->taken_age < READ_AFTER)
+		return;
+	rlDrawRenderBatchActive();
+	px = rlReadTexturePixels(p->taken, p->taken_size[0], p->taken_size[1], RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+	rlUnloadTexture(p->taken);
+	p->taken = 0;
+	if (px == NULL)
+		craft_client_photo_say(self, "No picture: the graphics card does not give it back");
+	else
+		craft_client_photo_write(self, px, p->taken_size[0], p->taken_size[1], TRUE, g_steal_pointer(&p->taken_finish), p->taken_file);
+	g_clear_pointer(&p->taken_file, g_free);
+}
+
 static void
 drop_target(
 	CraftClientPhoto *p
@@ -438,7 +459,8 @@ drop_target(
  * craft_client_photo_release: (skip)
  * @self: a client in photo mode, its window open
  *
- * Frees what photo mode has on the graphics card.
+ * Frees what photo mode has on the graphics card.  A picture that is still
+ * there goes to its file.
  */
 void
 craft_client_photo_release(
@@ -446,10 +468,10 @@ craft_client_photo_release(
 ){
 	CraftClientPhoto *p = self->photo;
 
+	/* whoever presses the shutter and Escape still has a picture */
+	p->taken_age = READ_AFTER;
+	read_taken(self);
 	drop_target(p);
-	if (p->taken != 0)
-		rlUnloadTexture(p->taken);
-	p->taken = 0;
 	g_clear_object(&p->taken_finish);
 	g_clear_object(&p->post);
 	p->dof = NULL;
@@ -859,27 +881,6 @@ take(
 	p->flash = 0.18;
 }
 
-/* the pixels of a picture taken a moment ago */
-static void
-read_taken(
-	CraftClient *self
-){
-	CraftClientPhoto *p = self->photo;
-	guint8 *px;
-
-	if (p->taken == 0 || ++p->taken_age < READ_AFTER)
-		return;
-	rlDrawRenderBatchActive();
-	px = rlReadTexturePixels(p->taken, p->taken_size[0], p->taken_size[1], RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
-	rlUnloadTexture(p->taken);
-	p->taken = 0;
-	if (px == NULL)
-		craft_client_photo_say(self, "No picture: the graphics card does not give it back");
-	else
-		craft_client_photo_write(self, px, p->taken_size[0], p->taken_size[1], TRUE, g_steal_pointer(&p->taken_finish), p->taken_file);
-	g_clear_pointer(&p->taken_file, g_free);
-}
-
 /**
  * craft_client_photo_draw: (skip)
  * @self: a client in photo mode, everything of this frame worked out
@@ -904,10 +905,19 @@ craft_client_photo_draw(
 	read_taken(self);
 	craft_client_photo_frame(self, &x, &y, &w, &h);
 	got = draw_through(self, scene, data, w, h, h, GetFrameTime());
+	if (got == 0 && p->aperture > 0.0f)
+	{
+		/* a card that cannot give the lens what it needs: without it, then */
+		p->aperture = 0.0f;
+		craft_client_photo_configure(self);
+		craft_client_photo_say(self, "This graphics card cannot draw through a lens");
+		got = draw_through(self, scene, data, w, h, h, GetFrameTime());
+	}
 	if (got != 0)
 		show(self, got, x, y, w, h);
 	else
-		ClearBackground(BLACK);
+		/* no targets at all: straight to the window */
+		scene(self, data);
 	if (self->trace != NULL)
 		craft_client_trace_collect(self);
 	if (p->wanted)

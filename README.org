@@ -112,6 +112,7 @@ Version 0.38.0 covers milestones M0 to M31 of [[file:docs/development/roadmap.or
 #+begin_src sh
 git submodule update --init --recursive
 make list-deps          # the build packages for this distribution
+make distrobox          # or: build it all in a distrobox ("games"), nothing on the host
 make                    # libregnum, the libraries, the game, the server, the editor module
 make tests              # the hermetic test suite
 make install-local      # ~/bin/librecraft, ~/bin/librecraft-server, data in ~/.local/share/librecraft

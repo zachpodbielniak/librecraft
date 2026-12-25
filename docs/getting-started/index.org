@@ -3,7 +3,7 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs getting-started
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-18T07:45:00-0500
+#+updated: 2026-12-25T14:30:00-0500
 #+version: 0.1.0
 
 * Packages
@@ -16,7 +16,8 @@
 gcc make pkgconf-pkg-config git ShellCheck glib2-devel libdex-devel json-glib-devel libyaml-devel
 libarchive-devel zlib-ng-compat-devel openssl-devel libpq-devel sqlite-devel readline-devel libsoup3-devel fribidi-devel libxml2-devel gstreamer1-devel gstreamer1-plugins-base-devel
 luajit-devel libffi-devel gobject-introspection-devel mesa-libGL-devel libX11-devel libXrandr-devel
-libXinerama-devel libXcursor-devel libXi-devel wayland-devel libxkbcommon-devel alsa-lib-devel openxr-devel
+libXinerama-devel libXcursor-devel libXi-devel wayland-devel wayland-protocols-devel harfbuzz-devel libxkbcommon-devel
+alsa-lib-devel openxr-devel glib-networking
 #+end_example
 
 =make install-deps= installs them with the distribution's package manager, except on an ostree/bootc system (Silverblue, Immutablue, Hyacinth Macaw), where it refuses: there the packages belong in the image build. Most of the list is what libregnum needs (graylib/raylib, its database and scripting backends); libffi and gobject-introspection are for tallow's suet VM (computers, M5) libsoup3 for the computers' opt-in http API, and libarchive for world backups.
@@ -40,6 +41,34 @@ The build is GNU Make in three files (=config.mk= options and flags, =rules.mk= 
 | =ASAN=1= / =UBSAN=1= | sanitizers (with =DEBUG=1=) |
 | =CLIENT=0= | server-only build: no client library or game binary |
 | =EDITOR_MODULE=0= | skip the lrgeditor module |
+
+* In a distrobox
+:PROPERTIES:
+:CUSTOM_ID: distrobox
+:END:
+=make distrobox= builds librecraft without putting any package on the host. It uses the distrobox =games=. If you have none of that name it makes one from =registry.fedoraproject.org/fedora:45=, installs the build packages in it, and builds.
+
+#+begin_src sh
+make distrobox                                  # the box "games"
+make distrobox BOX=dev                          # a box you have, or a new one of that name
+make distrobox BOX=play IMAGE=registry.fedoraproject.org/fedora:44
+make distrobox DISTROBOX_ARGS="--install"       # also into the box's own /usr
+make distrobox DISTROBOX_ARGS="-- AI=0"         # what follows -- goes to make
+distrobox enter games -- build/distrobox/games/build/release/librecraft
+#+end_src
+
+| Variable | |
+|----------+-|
+| =BOX= | the distrobox (=games=) |
+| =IMAGE= | what a new box is made from; a box that exists keeps its own |
+| =JOBS= | how many compilers at once (every core) |
+| =DISTROBOX_ARGS= | further options of =tools/librecraft-distrobox.sh=: =--install=, =--force-packages=, =--dry-run=; =--help= tells them all |
+
+- *Your own build is left alone.* The box builds a copy of the sources in =build/distrobox/BOX/=, because objects linked against another distribution's libraries would take the place of the host's. Changes you have not committed are in the copy too.
+- *Run it again to update.* Only changed files are copied, the packages are skipped while their list is the same, and make does the rest.
+- The box may be Fedora, Debian, Ubuntu or Arch: it takes the packages of its own distribution. Fedora 45 is what has been tried.
+- The host needs =distrobox=, =rsync= and =git=.
+- =make clean-all= takes the copies with it, =make clean= does not. A box goes with =distrobox rm games=.
 
 * Installing
 :PROPERTIES:

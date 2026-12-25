@@ -6,8 +6,8 @@
 # `make` builds libregnum and librecraft; `make tests` builds and runs the
 # hermetic suite; `make help` lists every target.
 
-ifneq ($(filter install-deps list-deps,$(MAKECMDGOALS)),)
-# install-deps and list-deps run before the rest of the build is read: they
+ifneq ($(filter install-deps list-deps distrobox,$(MAKECMDGOALS)),)
+# install-deps, list-deps and distrobox run before the rest of the build is read: they
 # exist precisely for a machine that cannot build yet.
 .PHONY: install-deps  ## Install build packages (fedora/debian/arch; refuses on ostree hosts)
 install-deps:
@@ -15,6 +15,9 @@ install-deps:
 .PHONY: list-deps  ## Print the build packages for this (or DISTRO=) distribution
 list-deps:
 	bash tools/librecraft-install-deps.sh list $(DISTRO)
+.PHONY: distrobox  ## Build in a distrobox (BOX=games, made from IMAGE= if missing: Fedora 45; JOBS=, DISTROBOX_ARGS=)
+distrobox:
+	@bash tools/librecraft-distrobox.sh $(if $(BOX),--box "$(BOX)") $(if $(IMAGE),--image "$(IMAGE)") $(if $(JOBS),--jobs "$(JOBS)") $(DISTROBOX_ARGS)
 else
 
 include config.mk

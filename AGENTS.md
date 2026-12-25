@@ -24,6 +24,7 @@ src/client/                 CraftClient (window, player, HUD), integrated server
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods, drawing buildings for mods)
 tools/                      craft-genconfig (renders config files), librecraft-install-deps.sh,
+                            librecraft-distrobox.sh (`make distrobox`),
                             craft-pack-atlas.sh (packs generated tiles/icons into data/textures),
                             craft-derive-textures.py (derives tiles/icons from existing art, free),
                             craft-worldmap.c (`make worldmap`: a biome map of a seed, for tuning),
@@ -54,7 +55,7 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 - `make` builds libregnum (with our yaml-glib and crispy), tallow's libtallow-suet (`make -C deps/tallow suet`) and everything here. `make tests` builds and runs the suite. `make help` lists every target.
 - Never `make -j clean all`: run `make clean` then `make`.
 - Zero warnings, always (`-Wall -Wextra -Werror` and more in `config.mk`). Fix warnings in the code; never add `-Wno-*`.
-- `make list-deps` prints the build packages; `make install-deps` refuses on ostree/bootc hosts (Immutablue): packages go into the image build.
+- `make list-deps` prints the build packages; `make install-deps` refuses on ostree/bootc hosts (Immutablue): packages go into the image build. `make distrobox [BOX=games] [IMAGE=…]` builds a copy of the sources in a distrobox (`tools/librecraft-distrobox.sh`).
 - Screenshots and anything opening a window go through `deps/libregnum/build-aux/xrun.sh` (a private Xvfb), never the user's session.
 - Options: `DEBUG=1`, `ASAN=1`, `UBSAN=1`, `CLIENT=0` (server-only), `EDITOR_MODULE=0`. The editor option is deliberately not called `EDITOR` (that is the user's editor command in the environment).
 

@@ -11,6 +11,10 @@
 
 #include "librecraft.h"
 #include "../tests/craft-load.h"
+#include "../tests/craft-test-bot.h"
+
+#include "../src/server/craft-server-private.h"
+#include "../src/server/craft-rack.h"
 
 #include <glib/gstdio.h>
 #include <stdio.h>
@@ -24,6 +28,7 @@ static gchar   *opt_generator = NULL;
 static gchar   *opt_mode = NULL;
 static gchar   *opt_seed = NULL;
 static gint     opt_threads = 0;
+static gint     opt_datacenters = 0;
 static gboolean opt_idle = FALSE;
 static gboolean opt_license = FALSE;
 
@@ -37,6 +42,7 @@ static const GOptionEntry entries[] = {
 	{ "mode", 'm', 0, G_OPTION_ARG_STRING, &opt_mode, "World mode (default survival)", "MODE" },
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (default load)", "SEED" },
 	{ "tick-threads", 'j', 0, G_OPTION_ARG_INT, &opt_threads, "Threads ticking regions (default 0: one per core)", "N" },
+	{ "datacenters", 'c', 0, G_OPTION_ARG_INT, &opt_datacenters, "Datacenters of four racks that run beside the players (default 0)", "N" },
 	{ "idle", 'i', 0, G_OPTION_ARG_NONE, &opt_idle, "The players stand still and touch nothing", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license and exit", NULL },
 	{ NULL }
@@ -60,6 +66,90 @@ remove_tree(
 			g_remove(c);
 	}
 	g_rmdir(path);
+}
+
+/* a command from the builder, and time for it */
+static void
+order(
+	Bot         *b,
+	const gchar *format,
+	...
+) G_GNUC_PRINTF(2, 3);
+
+static void
+order(
+	Bot         *b,
+	const gchar *format,
+	...
+){
+	g_autofree gchar *line = NULL;
+	va_list args;
+
+	va_start(args, format);
+	line = g_strdup_vprintf(format, args);
+	va_end(args);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	bot_pump(b, 60);
+}
+
+/*
+ * build_datacenters:
+ *
+ * An operator called Builder puts up @n of them in a row high over the
+ * ground: four racks with five GPU servers each, three reactors, a gateway,
+ * and a controller that keeps it awake when the builder has left.  They
+ * mine, so that every rack is busy.
+ *
+ * Returns: the TF of graphics compute that runs
+ */
+static gdouble
+build_datacenters(
+	CraftServer *server,
+	guint        n
+){
+	Bot *b = bot_join(server, "Builder");
+	CraftComputeTotals have;
+	guint i;
+	guint k;
+	guint u;
+
+	BOT_WAIT(b, b->id != 0);
+	order(b, "/gamemode creative");
+	order(b, "/librecoin mine on");
+	for (i = 0; i < n; i++)
+	{
+		gint x = (gint)i * 96;
+		gint z = 40;
+
+		order(b, "/tp %d.5 201 %d.5", x, z);
+		bot_pump(b, 2500);
+		order(b, "/fill %d 199 %d %d 199 %d concrete", x - 2, z - 3, x + 14, z + 3);
+		order(b, "/fill %d 200 %d %d 200 %d industrial_cable", x, z - 1, x + 12, z - 1);
+		for (k = 0; k < 3; k++)
+		{
+			order(b, "/fill %d 200 %d %d 200 %d portable_reactor", x + 1 + (gint)k * 4, z - 2, x + 1 + (gint)k * 4, z - 2);
+			order(b, "/put %d 200 %d enriched_uranium 8 0", x + 1 + (gint)k * 4, z - 2);
+		}
+		for (k = 0; k < 4; k++)
+		{
+			order(b, "/fill %d 200 %d %d 200 %d rack_full", x + (gint)k * 2, z, x + (gint)k * 2, z);
+			order(b, "/fill %d 200 %d %d 200 %d network_cable", x + (gint)k * 2 + 1, z, x + (gint)k * 2 + 1, z);
+			order(b, "/own %d 200 %d", x + (gint)k * 2, z);
+			for (u = 0; u < 5; u++)
+				order(b, "/put %d 200 %d server_gpu_3 1 %u", x + (gint)k * 2, z, u * 8);
+		}
+		order(b, "/fill %d 200 %d %d 200 %d network_gateway", x + 8, z, x + 8, z);
+		order(b, "/own %d 200 %d", x + 8, z);
+		order(b, "/fill %d 200 %d %d 200 %d site_controller", x + 9, z, x + 9, z);
+		order(b, "/own %d 200 %d", x + 9, z);
+	}
+	bot_pump(b, 4000);
+	craft_compute_totals(server, "builder", &have);
+	if (have.gpu <= 0.0)
+		for (i = (b->chat->len > 12) ? b->chat->len - 12 : 0; i < b->chat->len; i++)
+			g_printerr("Builder was told: %s\n", (const gchar *)g_ptr_array_index(b->chat, i));
+	bot_free(b);
+	return have.gpu;
 }
 
 int
@@ -88,6 +178,7 @@ main(
 		"Examples:\n"
 		"  craft-loadtest                          50 players for 30 seconds\n"
 		"  craft-loadtest -p 20 -r 0               20 players in one place\n"
+		"  craft-loadtest -p 50 -c 10              50 players and ten datacenters\n"
 		"  craft-loadtest -m zombie-survival -g city2 -p 30\n");
 	if (!g_option_context_parse(context, &argc, &argv, &error))
 	{
@@ -111,7 +202,13 @@ main(
 	craft_config_set_string(config, "server.world.generator", opt_generator != NULL ? opt_generator : "overworld3", NULL);
 	craft_config_set_string(config, "server.world.seed", opt_seed != NULL ? opt_seed : "load", NULL);
 	craft_config_set_string(config, "server.gameplay.default_gamemode", "creative", NULL);
-	craft_config_set_int(config, "server.network.max_players", opt_players, NULL);
+	craft_config_set_int(config, "server.network.max_players", opt_players + 1, NULL);
+	if (opt_datacenters > 0)
+	{
+		static const gchar *const ops[] = { "Builder", NULL };
+
+		craft_config_set_string_list(config, "server.access.operators", (const gchar *const *)ops, NULL);
+	}
 	craft_config_set_int(config, "server.performance.view_distance", CLAMP(opt_view, 2, 48), NULL);
 	craft_config_set_int(config, "server.performance.tick_threads", MAX(opt_threads, 0), NULL);
 	server = craft_server_new(config, world);
@@ -121,6 +218,8 @@ main(
 		remove_tree(dir);
 		return 1;
 	}
+	if (opt_datacenters > 0)
+		g_print("%d datacenters: %.0f TF run\n", opt_datacenters, build_datacenters(server, (guint)MIN(opt_datacenters, 50)));
 	reg = craft_blocks_load(NULL, NULL);
 	load = load_start(server, (guint)opt_players, opt_spread, (guint16)lrg_voxel_block_registry_lookup(reg, "dirt"), opt_idle);
 	g_usleep((gulong)MAX(opt_warmup, 0) * G_USEC_PER_SEC);

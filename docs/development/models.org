@@ -231,6 +231,8 @@ craft_client_racks_gather(
 - =scale= and =nod= (degrees about its own X axis) are per copy too. Per copy, =glow= colours the glowing parts; all 0 is off. Its fourth number is how far beyond white they shine, 255 for a lamp that lights a street.
 - Everything here belongs to the main thread.
 
+In the client's own code, a model that is no block (a creature, a vehicle, a car) is drawn with =craft_client_draw_model()= and a plain box with =craft_client_draw_cube()= (0.87), not with raylib's =DrawModelEx()= and =DrawCube()=: they take its own colour and the light on it apart, and [[file:../gameplay/photo-mode.org::#trace][ray traced pictures]] get the thing without being told of it.
+
 * What it costs
 :PROPERTIES:
 :CUSTOM_ID: cost

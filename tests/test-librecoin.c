@@ -35,7 +35,6 @@ world_setup(
 ){
 	g_autoptr(GError) error = NULL;
 
-	(void)data;
 	w->dir = bot_tmp_dir();
 	w->config = craft_config_new();
 	craft_config_set_string(w->config, "server.world.generator", "flat", NULL);
@@ -49,7 +48,7 @@ world_setup(
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
 	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
 	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
-	craft_config_set_boolean(w->config, "server.power.enabled", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.power.enabled", data != NULL, NULL);
 	/* an hour of one second: a day of twenty-four */
 	craft_config_set_int(w->config, "server.librecoin.hour_seconds", 1, NULL);
 	w->server = craft_server_new(w->config, w->dir);
@@ -448,6 +447,274 @@ test_dealers(
 	bot_free(ann);
 }
 
+/* ── what only dealers have ──────────────────────────────────────────── */
+
+/* a sea to 64, land from X 100 on */
+static void
+sea(
+	gint              x,
+	gint              y,
+	gint              z,
+	CraftVehicleCell *out,
+	gpointer          data
+){
+	(void)z;
+	(void)data;
+	memset(out, 0, sizeof(*out));
+	out->grip = 0.8;
+	out->speed = 1.0;
+	out->solid = y < ((x >= 100) ? 64 : 40);
+	out->water = !out->solid && y < 64;
+	out->surface = out->water ? 1.0 : 0.0;
+}
+
+/* the bike rides over water at full speed, where an ATV sinks */
+static void
+test_hover(void)
+{
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftVehicleTable) table = craft_vehicle_table_load(NULL, &error);
+	static const gchar *const names[] = { "hover_bike", "atv" };
+	guint i;
+
+	g_assert_no_error(error);
+	for (i = 0; i < G_N_ELEMENTS(names); i++)
+	{
+		const CraftVehicleSpec *spec = craft_vehicle_table_lookup(table, names[i]);
+		CraftVehicleState st;
+		CraftVehicleInput in;
+		guint n;
+
+		memset(&st, 0, sizeof(st));
+		memset(&in, 0, sizeof(in));
+		st.pos[0] = 104.0;
+		st.pos[1] = 64.0;
+		st.yaw = 90.0;       /* towards -X */
+		st.fuel = spec->tank;
+		in.throttle = 1.0;
+		for (n = 0; n < 120; n++)
+			craft_vehicle_step(spec, &st, &in, sea, NULL, 0.05);
+		g_assert_cmpfloat(st.pos[0], <, 100.0);
+		if (i == 0)
+		{
+			g_assert_cmpfloat(fabs(st.pos[1] - 64.0), <, 0.01);
+			g_assert_cmpfloat(st.speed, >, 20.0);
+		}
+		else
+			g_assert_cmpfloat(st.pos[1], <, 63.0);
+	}
+}
+
+static gboolean
+screen_has(
+	Bot         *b,
+	const gchar *text
+){
+	g_autoptr(GVariant) term = (b->container_props != NULL) ? g_variant_lookup_value(b->container_props, "term", G_VARIANT_TYPE("as")) : NULL;
+	gsize i;
+
+	for (i = 0; term != NULL && i < g_variant_n_children(term); i++)
+	{
+		const gchar *line;
+
+		g_variant_get_child(term, i, "&s", &line);
+		if (strstr(line, text) != NULL)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* @item into the first hotbar slot, that slot in hand */
+static void
+hold(
+	World       *w,
+	const gchar *item
+){
+	g_autofree gchar *give = g_strdup_printf("/give Hero %s 1", item);
+	guint i;
+
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", give));
+	BOT_WAIT(w->bot, bot_count(w->bot, ITEM(item)) > 0);
+	for (i = 0; i < 9 && w->bot->inv[i].item != ITEM(item); i++)
+		;
+	g_assert_cmpuint(i, <, 9);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	bot_pump(w->bot, 100);
+}
+
+static void
+wear(
+	World       *w,
+	const gchar *item
+){
+	guint i;
+
+	hold(w, item);
+	for (i = 0; i < 9 && w->bot->inv[i].item != ITEM(item); i++)
+		;
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(w->bot, w->bot->armour[CRAFT_ARMOUR_CHEST].item == ITEM(item));
+}
+
+/* a suit that is hard to see */
+static void
+test_stealth(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	g_assert_false(craft_server_find_session(w->server, "Hero")->hidden);
+	wear(w, "stealth_suit");
+	BOT_WAIT(w->bot, craft_server_find_session(w->server, "Hero")->hidden);
+}
+
+/* eighteen blocks down; TRUE: it hurt */
+static gboolean
+falls(
+	World *w
+){
+	g_autofree gchar *up = g_strdup_printf("/tp %d.5 83 %d.5", w->x, w->z);
+	gdouble y;
+
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", up));
+	bot_pump(w->bot, 150);
+	for (y = 82.5; y > 65.0; y -= 0.5)
+	{
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, y, w->z + 0.5, 0.0, 0.0, FALSE));
+		bot_pump(w->bot, 15);
+	}
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, 0.0, 0.0, TRUE));
+	bot_pump(w->bot, 400);
+	return w->bot->health < 15.0;
+}
+
+/* armour that lands on its own legs */
+static void
+test_powered(
+	World         *w,
+	gconstpointer  data
+){
+	gdouble hurt;
+
+	(void)data;
+	/* without it that hurts */
+	g_assert_true(falls(w));
+	hurt = w->bot->health;
+	wear(w, "powered_armour");
+	(void)falls(w);
+	g_assert_cmpfloat(w->bot->health, >=, hurt);
+}
+
+/* a portable reactor burns uranium and nothing else */
+static void
+test_reactor(
+	World         *w,
+	gconstpointer  data
+){
+	static const gchar *const blocks[] = { "portable_reactor", "cable", "workstation" };
+	CraftComputeTotals have;
+	guint i;
+
+	(void)data;
+	for (i = 0; i < G_N_ELEMENTS(blocks); i++)
+	{
+		g_autofree gchar *fill = g_strdup_printf("/fill %d 65 %d %d 65 %d %s", w->x + 2 + (gint)i, w->z, w->x + 2 + (gint)i, w->z, blocks[i]);
+
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", fill));
+		BOT_WAIT(w->bot, AT(2 + (gint)i, 65) == BLOCK(blocks[i]));
+	}
+	{
+		g_autofree gchar *own = g_strdup_printf("/own %d 65 %d", w->x + 4, w->z);
+		g_autofree gchar *coal = g_strdup_printf("/put %d 65 %d coal 8 0", w->x + 2, w->z);
+		g_autofree gchar *fuel = g_strdup_printf("/put %d 65 %d enriched_uranium 1 0", w->x + 2, w->z);
+
+		says(w, w->bot, own, "");
+		/* an operator can put coal there; it does not burn */
+		says(w, w->bot, coal, "into slot 0");
+		bot_pump(w->bot, 3000);
+		craft_compute_totals(w->server, "hero", &have);
+		g_assert_cmpfloat(have.gpu, ==, 0.0);
+		says(w, w->bot, fuel, "into slot 0");
+		for (i = 0; i < 40; i++)
+		{
+			bot_pump(w->bot, 250);
+			craft_compute_totals(w->server, "hero", &have);
+			if (have.gpu > 0.0)
+				break;
+		}
+		g_assert_cmpfloat(have.gpu, >, 0.0);
+	}
+}
+
+/* ticks a robot takes for thirty moves, never out of reach */
+static guint64
+climb(
+	World       *w,
+	const gchar *mark
+){
+	g_autofree gchar *line = g_strdup_printf("=(function() for i=1,15 do robot.up() robot.down() end return '%s' .. 'over' end)()", mark);
+	g_autofree gchar *done = g_strconcat(mark, "over", NULL);
+	guint64 from = w->server->ticks;
+	guint i;
+
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "paste", line));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", "enter"));
+	for (i = 0; i < 1200 && !screen_has(w->bot, done); i++)
+		bot_pump(w->bot, 10);
+	if (!screen_has(w->bot, done) && w->bot->container_props != NULL)
+	{
+		g_autoptr(GVariant) term = g_variant_lookup_value(w->bot->container_props, "term", NULL);
+		g_autofree gchar *all = (term != NULL) ? g_variant_print(term, FALSE) : NULL;
+
+		g_printerr("%s\n", all != NULL ? all : "no screen");
+	}
+	g_assert_true(screen_has(w->bot, done));
+	return w->server->ticks - from;
+}
+
+/* the module: twice as quick */
+static void
+test_overclock(
+	World         *w,
+	gconstpointer  data
+){
+	guint id = 0;
+	guint slot;
+	guint64 before;
+	guint64 after;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	(void)data;
+	hold(w, "worker_robot");
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->bot->spawn[0], 65.0, w->bot->spawn[2], 0.0, -40.0, TRUE));
+	bot_pump(w->bot, 100);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(w->bot, bot_count(w->bot, ITEM("worker_robot")) == 0);
+	bot_pump(w->bot, 300);
+	g_hash_table_iter_init(&iter, w->bot->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "robot") == 0)
+			id = GPOINTER_TO_UINT(k);
+	g_assert_cmpuint(id, !=, 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(w->bot, g_strcmp0(w->bot->container_kind, "computer") == 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "start", ""));
+	BOT_WAIT(w->bot, screen_has(w->bot, "Type 'help'"));
+	before = climb(w, "one");
+	hold(w, "overclock_module");
+	for (slot = 0; slot < 9 && w->bot->inv[slot].item != ITEM("overclock_module"); slot++)
+		;
+	/* its cargo is 16, its tool the 17th, its upgrades after that */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", slot, (guint)CRAFT_CLICK_LEFT));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + 17u, (guint)CRAFT_CLICK_LEFT));
+	BOT_WAIT(w->bot, w->bot->container[17].item == ITEM("overclock_module"));
+	after = climb(w, "two");
+	g_test_message("%" G_GUINT64_FORMAT " ticks, then %" G_GUINT64_FORMAT, before, after);
+	g_assert_cmpuint(after, <, before * 3 / 4);
+}
+
 int
 main(
 	int    argc,
@@ -461,5 +728,11 @@ main(
 	ADD("exchange", test_exchange);
 	ADD("restart", test_restart);
 	ADD("dealers", test_dealers);
+	g_test_add_func("/librecoin/hover", test_hover);
+	ADD("stealth", test_stealth);
+	ADD("powered", test_powered);
+	ADD("overclock", test_overclock);
+	/* (with electricity) */
+	g_test_add("/librecoin/reactor", World, "power", world_setup, test_reactor, world_teardown);
 	return g_test_run();
 }

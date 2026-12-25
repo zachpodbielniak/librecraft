@@ -932,6 +932,9 @@ craft_player_moved(
 		gdouble fell = (s->fall_peak - s->pos[1]) * craft_dimension_gravity(craft_dimension_at(s->pos[0], s->pos[2]));
 
 		s->airborne = FALSE;
+		/* (0.91) powered armour lands on its own legs: twenty blocks more */
+		if (craft_session_wears(self, s, "powered_armour"))
+			fell -= 20.0;
 		if (fell > 3.5)
 			craft_player_hurt_by(self, region, s, floor(fell - 3.0), "fall");
 	}
@@ -2648,6 +2651,8 @@ craft_player_tick(
 	craft_railway_session_tick(self, region, s);
 	/* radiation (0.49): the dose, sickness, the Geiger counter */
 	craft_nuclear_session_tick(self, region, s);
+	if ((region->ticks + s->id) % MAX(self->tick_rate, 1u) == 0)
+		s->hidden = craft_session_wears(self, s, "stealth_suit");
 	/* the Moon (0.52): air, the suit's oxygen */
 	craft_space_session_tick(self, region, s);
 	/* thirst and warmth, where the world mode has them (0.54) */

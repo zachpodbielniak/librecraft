@@ -51,6 +51,7 @@ static const MobArt mob_art[CRAFT_CLIENT_N_MOBS] = {
 	{ "trader_deep",     "trader_deep.glb",     "trader_deep.glb",     1.8f, 0.9f, 0.0f },
 	/* robots (0.40): one model for now (a kind of robot is a spec, not a class) */
 	{ "robot",           "worker_robot.glb",    NULL,                  0.95f, 0.95f, 0.0f },
+	{ "cargo_drone",     "cargo_drone.glb",     NULL,                  0.6f,  1.3f,  0.03f },
 	/* 0.41: the armoured two (the golem rigged; the crawler bobs as it scuttles) */
 	{ "scrap_golem",     "scrap_golem.glb",     "scrap_golem.glb",     2.4f, 1.3f, 0.0f },
 	{ "sentinel",        "sentinel.glb",        NULL,                  1.3f, 1.2f, 0.09f },
@@ -372,11 +373,15 @@ craft_client_draw_mob(
 	gfloat lift;
 	gfloat size = 1.0f;
 	gboolean baby = FALSE;
+	const gchar *robot;
 	guint i;
 
 	/* a person (0.57) is drawn by the model the server names */
 	if (g_strcmp0(kind, "human") == 0 && e->extra != NULL)
 		g_variant_lookup(e->extra, "model", "&s", &kind);
+	/* (0.91) and a robot that has a model of its own */
+	if (g_strcmp0(kind, "robot") == 0 && e->extra != NULL && g_variant_lookup(e->extra, "model", "&s", &robot) && g_strcmp0(robot, "cargo_drone") == 0)
+		kind = robot;
 	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
 		if (g_strcmp0(kind, mob_art[i].kind) == 0)
 		{

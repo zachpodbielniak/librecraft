@@ -14,6 +14,8 @@
 # grid (the interior layout in data/campers.yaml, a moving voxel grid
 # players walk around in), battery (Wh), water (mB), generator (mB of
 # fuel a second while it runs; 0: none), climate (a heater and AC).
+# 0.91: hover (it rides over water as over ground, and grips the same
+# everywhere).
 # 0.80: airtight (its cabin holds air while its doors are shut and its
 # battery lasts), solar (W its panels give at noon, in the open).
 vehicles:
@@ -41,6 +43,10 @@ vehicles:
       max-speed: 13, reverse: 4, accel: 3, brake: 8, turn: 60, mass: 2600,
       climb: 1, seats: 2, cargo: 27, health: 200, half-width: 2.0, height: 3.8, seat-height: 2.0,
       seat-forward: 2.0, seat-side: 1.0, battery: 12000, water: 100000, climate: true, airtight: true, solar: 20000 }
+  # 0.91: from dealers: water is as good as ground to it
+  - { name: hover_bike, label: "Hover bike", mode: land, hover: true, fuel: kerosene_canister, fluid: kerosene,
+      tank: 10000, burn: 2.5, idle-burn: 0.2, max-speed: 34, reverse: 4, accel: 14, brake: 20, turn: 130, mass: 180,
+      climb: 1, seats: 2, cargo: 9, health: 70, half-width: 0.45, height: 1.2, seat-height: 0.6 }
   # 0.79: the lander: "lift" is its thrust, blocks a second squared (the Earth
   # pulls 24, Mars 9, the Moon 4: it cannot leave the Earth); "burn" is mB of
   # methane a second of full thrust; its legs take 4 blocks a second

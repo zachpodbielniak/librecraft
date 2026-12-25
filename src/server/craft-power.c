@@ -456,6 +456,8 @@ read_spec(
 	s->efficiency = num(m, "efficiency", 1.0, 0.01, 1.0);
 	s->capacity = num(m, "capacity", 0.0, 0.0, 1e9) * 3600.0;  /* Wh → J */
 	s->solid_fuel = yaml_mapping_has_member(m, "solid-fuel") && yaml_mapping_get_boolean_member(m, "solid-fuel");
+	s->fuel_item = yaml_mapping_has_member(m, "fuel-item") ? g_strdup(yaml_mapping_get_string_member(m, "fuel-item")) : NULL;
+	s->fuel_heat = num(m, "fuel-mj", 1.0, 0.001, 1e6) * 1e6;
 	s->rated_wind = num(m, "rated-wind", 12.0, 1.0, 100.0);
 	s->cut_in = num(m, "cut-in", 3.0, 0.0, 50.0);
 	s->min_tower = (guint)num(m, "min-tower", 0.0, 0.0, 256.0);

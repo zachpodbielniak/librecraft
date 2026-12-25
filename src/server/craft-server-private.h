@@ -197,6 +197,7 @@ struct _CraftSession
 	gboolean          train_driving;
 	gdouble           rad_dose;      /* mSv taken in (0.49, craft-nuclear.c) */
 	gdouble           rad_rate;      /* mSv a minute, the last second */
+	gboolean          hidden;            /* (0.91) wears a stealth suit: seen at half the distance */
 	guint             rad_ticks;
 	gboolean          rad_told;
 	gboolean          digging;
@@ -1994,6 +1995,9 @@ void         craft_portals_send              (CraftServer       *self,
 void         craft_nuclear_init              (CraftServer       *self);
 void         craft_nuclear_free              (CraftServer       *self);
 void         craft_nuclear_global_tick       (CraftServer       *self);
+gboolean     craft_session_wears             (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *name);
 void         craft_nuclear_session_tick      (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

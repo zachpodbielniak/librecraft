@@ -3831,8 +3831,17 @@ run_command(
 				CraftEntity *e = g_ptr_array_index(from->region->entities, ei);
 				gint b[3];
 
-				if (!CRAFT_IS_ROBOT(e) || craft_entity_is_removed(e))
+				if (craft_entity_is_removed(e))
 					continue;
+				/* or somebody who takes librecoin (0.91) */
+				if (!CRAFT_IS_ROBOT(e))
+				{
+					gdouble at[3];
+
+					craft_entity_get_position(e, at);
+					robot = (gint)floor(at[0]) == p[0] && (gint)floor(at[2]) == p[2] && craft_dealers_interact(self, from->region, from, e);
+					continue;
+				}
 				craft_robot_get_block(CRAFT_ROBOT(e), b);
 				if (b[0] == p[0] && b[1] == p[1] && b[2] == p[2])
 					robot = craft_robots_interact(self, from->region, from, craft_entity_get_id(e), FALSE);

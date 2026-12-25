@@ -109,6 +109,9 @@ armour:
   - { item: space_suit, slot: chest, slash: 1, blunt: 1, pierce: 1, ballistic: 1, fire: 3, blast: 2 }
   # 0.80: twenty minutes, warm by night, and woven with rare metal
   - { item: mars_suit, slot: chest, slash: 6, blunt: 6, pierce: 5, ballistic: 8, fire: 6, blast: 4 }
+  # 0.91: from dealers: carries its own weight, takes falls and most radiation; and a suit that is hard to see
+  - { item: powered_armour, slot: chest, slash: 18, blunt: 16, pierce: 16, ballistic: 22, fire: 14, blast: 16 }
+  - { item: stealth_suit, slot: chest, slash: 2, blunt: 2, pierce: 2, ballistic: 3, fire: 1, blast: 1 }
   - { item: wooden_shield, slot: offhand, block: 0.6 }
   - { item: iron_shield, slot: offhand, block: 0.75 }
   - { item: steel_shield, slot: offhand, block: 0.85, ballistic: 4 }
@@ -126,6 +129,8 @@ guns:
   - { item: bolt_rifle, calibre: "30", magazine: 5, fire-ticks: 24, reload-ticks: 50, spread: 0.3, recoil: 9, noise: 96, zoom: 4, damage-scale: 1.2 }
   - { item: shotgun, calibre: 12g, magazine: 6, fire-ticks: 16, reload-ticks: 70, spread: 1.5, recoil: 10, noise: 80 }
   - { item: anti_materiel_rifle, calibre: "50", magazine: 5, fire-ticks: 30, reload-ticks: 80, spread: 0.4, recoil: 16, noise: 160, zoom: 8 }
+  # 0.91: no powder: quiet, flat and through almost anything
+  - { item: coil_rifle, calibre: coil, magazine: 10, fire-ticks: 12, reload-ticks: 50, spread: 0.15, recoil: 3, noise: 20, zoom: 6 }
 ammo:
   # arrows and bolts (velocity at full draw)
   - { item: flint_arrow, calibre: arrow, damage: 5, penetration: 1, type: pierce, velocity: 60, fouling: 0 }
@@ -166,6 +171,7 @@ ammo:
   - { item: round_50_ap, calibre: "50", damage: 28, penetration: 30, velocity: 320, fouling: 2, casing: heavy_case }
   - { item: round_50_hei, calibre: "50", damage: 26, penetration: 12, velocity: 290, fouling: 3, effect: explode, radius: 2.5, casing: heavy_case }
   - { item: round_50_incendiary, calibre: "50", damage: 26, penetration: 14, velocity: 300, fouling: 3, effect: fire, casing: heavy_case }
+  - { item: coil_slug, calibre: coil, damage: 24, penetration: 28, type: pierce, velocity: 320, fouling: 0 }
 mobs:
   - { kind: zombie }
   - { kind: spider, pierce: 2 }

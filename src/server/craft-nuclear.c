@@ -347,8 +347,16 @@ holding(
 	return def != NULL && g_strcmp0(def->name, name) == 0;
 }
 
-static gboolean
-wearing(
+/**
+ * craft_session_wears: (skip)
+ * @self: the server
+ * @s: a player
+ * @name: an item
+ *
+ * Returns: whether they have it on
+ */
+gboolean
+craft_session_wears(
 	CraftServer  *self,
 	CraftSession *s,
 	const gchar  *name
@@ -392,8 +400,10 @@ craft_nuclear_session_tick(
 	at[1] = s->pos[1] + 1.0;
 	at[2] = s->pos[2];
 	rate = (s->dead || s->mode != CRAFT_GAME_MODE_SURVIVAL) ? 0.0 : craft_nuclear_dose_rate(self, region, at);
-	if (rate > 0.0 && wearing(self, s, "hazmat_suit"))
+	if (rate > 0.0 && craft_session_wears(self, s, "hazmat_suit"))
 		rate *= 0.1;
+	else if (rate > 0.0 && craft_session_wears(self, s, "powered_armour"))
+		rate *= 0.25;
 	s->rad_rate = rate;
 	/* a second's dose; a minute's fading (half a mSv) */
 	s->rad_dose = MAX(0.0, s->rad_dose + rate / 60.0 - 0.5 / 60.0);

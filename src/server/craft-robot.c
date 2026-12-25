@@ -623,10 +623,21 @@ spend(
 ){
 	CraftRobotPrivate *p = PRIV(self);
 
+	/* (0.91) quicker work takes more of it */
+	if (craft_robot_has_upgrade(self, "overclock_module"))
+		wh *= 1.5;
 	if (p->battery < wh)
 		return FALSE;
 	p->battery -= wh;
 	return TRUE;
+}
+
+/* how much quicker it moves and digs (0.91) */
+static gdouble
+haste(
+	CraftRobot *self
+){
+	return craft_robot_has_upgrade(self, "overclock_module") ? 2.0 : 1.0;
 }
 
 /* the tool it holds as an item, or %NULL */
@@ -886,6 +897,8 @@ craft_robot_describe(
 ){
 	CraftRobotPrivate *p = PRIV(CRAFT_ROBOT(entity));
 
+	/* (0.91) which kind: they are not all drawn alike */
+	g_variant_builder_add(extra, "{sv}", "model", g_variant_new_string(p->spec->name));
 	g_variant_builder_add(extra, "{sv}", "busy", g_variant_new_boolean(p->action != CRAFT_ROBOT_ACTION_NONE));
 }
 
@@ -1840,7 +1853,7 @@ craft_robot_call(
 			p->action = CRAFT_ROBOT_ACTION_DIG;
 			memcpy(p->to, at, sizeof(at));
 			p->ticks_total = p->ticks_left =
-				MAX(1u, (guint)ceil(seconds / p->spec->dig_speed * server->tick_rate));
+				MAX(1u, (guint)ceil(seconds / p->spec->dig_speed * server->tick_rate / haste(self)));
 			return ok_task(p);
 		}
 		/* a move */
@@ -1861,7 +1874,7 @@ craft_robot_call(
 		p->action = CRAFT_ROBOT_ACTION_MOVE;
 		memcpy(p->to, at, sizeof(at));
 		craft_entity_get_position(CRAFT_ENTITY(self), p->from);
-		p->ticks_total = p->ticks_left = p->spec->move_ticks;
+		p->ticks_total = p->ticks_left = MAX(1u, (guint)(p->spec->move_ticks / haste(self)));
 		return ok_task(p);
 	}
 

@@ -1230,6 +1230,9 @@ craft_entity_tick_find_player(
 		gdouble dz = s->pos[2] - pos[2];
 		gdouble d = dx * dx + dy * dy + dz * dz;
 
+		/* (0.91) a stealth suit: seen at half the distance */
+		if (s->hidden)
+			d *= 4.0;
 		if (s->dead || s->kick != NULL || s->mode == CRAFT_GAME_MODE_SPECTATOR || d > best_d)
 			continue;
 		/* nobody attacks a player in a hideout (0.59) */

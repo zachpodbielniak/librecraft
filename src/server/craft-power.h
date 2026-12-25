@@ -393,6 +393,8 @@ typedef struct
 	GArray            *in_settings;
 	GPtrArray         *fuels;
 	gboolean           solid_fuel;
+	gchar             *fuel_item;    /* (owned) (nullable) (0.91) the only solid it burns */
+	gdouble            fuel_heat;    /* joules in one of those */
 	gdouble            rated_wind;
 	gdouble            cut_in;
 	const gchar       *tower;

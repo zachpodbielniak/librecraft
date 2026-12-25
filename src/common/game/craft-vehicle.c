@@ -179,6 +179,7 @@ fill_spec(
 	s->generator = num(m, "generator", 0.0, 0.0, 100.0);
 	s->climate = flag(m, "climate");
 	s->airtight = s->grid != NULL && flag(m, "airtight");
+	s->hover = flag(m, "hover");
 	s->solar = num(m, "solar", 0.0, 0.0, 100000.0);
 	s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);
 	s->seat_side = num(m, "seat-side", 0.0, 0.0, 3.0);
@@ -540,7 +541,15 @@ hits(
 	gint x;
 	gint y;
 	gint z;
+	gboolean sunk = FALSE;
 
+	if (spec->hover)
+	{
+		CraftVehicleCell over;
+
+		cell(probe, data, (gint)floor(p[0]), y0 + 1, (gint)floor(p[2]), &over);
+		sunk = over.water;
+	}
 	for (y = y0; y <= y1; y++)
 		for (z = z0; z <= z1; z++)
 			for (x = x0; x <= x1; x++)
@@ -548,7 +557,8 @@ hits(
 				CraftVehicleCell c;
 
 				cell(probe, data, x, y, z, &c);
-				if (c.solid)
+				/* (0.91) a hovering one stands on water too, unless it is in it already */
+				if (c.solid || (spec->hover && c.water && y < y0 + 1 && !sunk))
 					return TRUE;
 			}
 	return FALSE;
@@ -702,6 +712,11 @@ step_land(
 	ground(probe, data, st->pos, &under);
 	grip = st->on_ground ? (under.water ? 0.3 : under.grip) : 0.0;
 	top = spec->max_speed * (under.water ? 0.25 : under.speed);
+	if (spec->hover)
+	{
+		grip = st->on_ground ? 0.8 : 0.0;
+		top = spec->max_speed;
+	}
 	if (boat_on_land)
 	{
 		grip = st->on_ground ? 0.3 : 0.0;

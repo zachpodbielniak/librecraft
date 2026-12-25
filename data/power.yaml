@@ -25,7 +25,9 @@
 #   block, label, kind (below), and per kind:
 #   generator    current, voltage, watts, efficiency (fuel energy to
 #                electricity), fuels (fluids it burns, from pipes or
-#                canisters), solid-fuel (burns furnace fuels: true/false)
+#                canisters), solid-fuel (burns furnace fuels: true/false),
+#                fuel-item and fuel-mj (0.91: burns that one item, so many
+#                megajoules in each)
 #   solar        current dc, min/max (the voltages it works at: it follows
 #                its network's, which a charge controller's input holds at
 #                its maximum power point), watts (in full sun)
@@ -197,6 +199,9 @@ devices:
   - { block: sabatier_reactor, label: "Sabatier reactor", kind: machine, current: ac, min: 200, max: 250, watts: 6000 }
   - { block: fusion_reactor, label: "Fusion reactor", kind: generator, current: ac, voltage: 480, watts: 2000000,
       efficiency: 0.95, fuels: [], solid-fuel: true }
+  # 0.91: from dealers: sealed, no water, no shielding to build; one enriched uranium lasts 25 minutes at full load
+  - { block: portable_reactor, label: "Portable reactor", kind: generator, current: ac, voltage: 240, watts: 40000,
+      efficiency: 0.3, fuels: [], solid-fuel: false, fuel-item: enriched_uranium, fuel-mj: 200 }
   # 0.48: an overhead line mast feeds the electric (and charging battery) locomotives on the
   # track within reach; it asks its network for what they draw (data/rolling-stock.yaml `draw`)
   - { block: catenary_mast, label: "Overhead line mast", kind: machine, current: ac, min: 200, max: 11000, watts: 400000 }

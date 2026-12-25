@@ -137,6 +137,8 @@ recipes:
   - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, ap_bullet: 8 }, out: round_50_ap, count: 2, seconds: 8 }
   - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, hei_projectile: 2 }, out: round_50_hei, count: 2, seconds: 8 }
   - { machine: reloading_press, tool: die_50, in: { heavy_case: 2, primer: 2, smokeless_powder: 4, incendiary_bullet: 8 }, out: round_50_incendiary, count: 2, seconds: 8 }
+  # 0.91: the coil rifle's slugs: no case, no powder
+  - { machine: reloading_press, in: { steel_ingot: 1, copper_ingot: 1 }, out: coil_slug, count: 8, seconds: 4 }
 
   # ── 0.42: manure rots into saltpetre fastest ───────────────────────────
   - { machine: nitre_bed, in: { manure: 4, wheat: 2 }, out: saltpetre, count: 4, seconds: 90 }

@@ -515,3 +515,11 @@ items:
   - { name: relay_satellite, kind: material, stack: 1, color: "#9b7fd4", icon: 454 }
   # 0.91: the picture of a price in a dealer's window; as a thing it is worth nothing
   - { name: librecoin, kind: material, color: "#c98b2b", icon: 455 }
+  # what only dealers sell (docs/gameplay/librecoin.org#goods)
+  - { name: coil_rifle, kind: material, stack: 1, durability: 900, color: "#3a4c66", icon: 456 }
+  - { name: coil_slug, kind: material, color: "#9fb4c8", icon: 457 }
+  - { name: powered_armour, kind: material, stack: 1, durability: 2400, color: "#4a4e58", icon: 458 }
+  - { name: stealth_suit, kind: material, stack: 1, durability: 600, color: "#23202e", icon: 459 }
+  - { name: overclock_module, kind: material, stack: 1, color: "#c0572b", icon: 460 }
+  - { name: cargo_drone, kind: material, stack: 1, durability: 1000, color: "#8b939c", icon: 461 }
+  - { name: hover_bike, kind: material, stack: 1, color: "#27507a", icon: 462 }

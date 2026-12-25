@@ -1,0 +1,30 @@
+# A hover bike (drawn as a vehicle, not a block): a long blue body, a
+# seat for two, a screen, and three lit pads underneath instead of wheels.
+version: 1
+colors:
+  body: "#27507a"
+  light: "#3f78ad"
+  dark: "#1b2026"
+  metal: "#9aa6b2"
+  glow: "#5fe9ff"
+icon: {angle: 60, pitch: 14, colors: 32}
+parts:
+  - {box: [5.4, 4, -8, 10.6, 8, 20], top: [5.8, -4, 10.2, 18], color: body}
+  - {box: [6, 8, -4, 10, 10, 5], top: [6.6, -1, 9.4, 5], color: light}
+  - {box: [6.2, 8, 5, 9.8, 9.6, 17], color: dark}
+  - {box: [6.6, 9.6, 14, 9.4, 11.6, 17], color: dark}
+  # nose and tail
+  - {box: [6, 4.6, -11, 10, 7, -8], color: light}
+  - {box: [6.6, 5.2, -11.4, 9.4, 6.2, -11], color: "#fff4d0", glow: 1}
+  - {box: [6.2, 6, 20, 9.8, 7, 20.4], color: "#ff5040", glow: 1}
+  # the bars and the screen
+  - {tube: [[2.6, 12, 2.4], [6, 11.4, 1], [10, 11.4, 1], [13.4, 12, 2.4]], radius: 0.45, sides: 5, color: metal}
+  - {box: [6.2, 10, -1.4, 9.8, 13.6, -0.8], color: "#a9d8ea"}
+  # the pads
+  - {box: [3, 2, -8, 13, 4, -1], color: dark}
+  - {box: [3.6, 1.4, -7.4, 12.4, 2, -1.6], color: glow, glow: 1}
+  - {box: [3, 2, 11, 13, 4, 19], color: dark}
+  - {box: [3.6, 1.4, 11.6, 12.4, 2, 18.4], color: glow, glow: 1}
+  # foot rests and side tanks
+  - {box: [3.4, 4, 4, 5.4, 6.4, 11], color: metal}
+  - {box: [10.6, 4, 4, 12.6, 6.4, 11], color: metal}

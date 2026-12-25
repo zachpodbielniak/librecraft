@@ -167,7 +167,7 @@ typedef struct
 } CraftClientEntity;
 
 /* a mob's model, loaded once (craft-client-assets.c) */
-#define CRAFT_CLIENT_N_MOBS (33)
+#define CRAFT_CLIENT_N_MOBS (34)
 
 typedef struct
 {
@@ -195,7 +195,7 @@ typedef struct
 #define CRAFT_CLIENT_SEATED_EYE (0.95)
 
 /* vehicles drawn with models (craft-client-vehicle.c) */
-#define CRAFT_CLIENT_N_VEHICLES (10)
+#define CRAFT_CLIENT_N_VEHICLES (11)
 #define CRAFT_CLIENT_INV_SLOTS  (96)  /* the most inventory slots the server sends (a grid player's, 0.55) */
 
 /* a block the client keeps an eye on: machines with models or sounds */

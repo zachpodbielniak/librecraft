@@ -3762,3 +3762,13 @@ blocks:
     facing-shift: 8
     boxes:
       - [1, 0, 8, 15, 15, 12]
+  - name: portable_reactor
+    fluid-passable: false
+    connects: [0, 5]
+    tiles: {front: 694, side: 694, back: 694, top: 697, bottom: 694}
+    color: "#3b4652"
+    metallic: 0.4
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [2, 0, 2, 14, 15, 14]

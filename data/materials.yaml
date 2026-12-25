@@ -433,6 +433,7 @@ materials:
   network_gateway: { hardness: 1, resistance: 3 }
   satellite_uplink: { hardness: 1.5, resistance: 3 }
   deep_space_dish: { hardness: 3, tool: pickaxe, resistance: 6 }
+  portable_reactor: { hardness: 5, tool: pickaxe, resistance: 60 }
   exchange_terminal: { hardness: 6, tool: pickaxe, tier: 2, resistance: 30 }
   exchange_terminal_top: { hardness: 6, tool: pickaxe, tier: 2, resistance: 30, drops: none }
   deep_space_dish_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }

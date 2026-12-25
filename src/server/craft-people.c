@@ -1228,6 +1228,9 @@ look_around(
 		gdouble at[3] = { s->pos[0], s->pos[1] + 1.5, s->pos[2] };
 		gdouble d = (at[0] - eye[0]) * (at[0] - eye[0]) + (at[1] - eye[1]) * (at[1] - eye[1]) + (at[2] - eye[2]) * (at[2] - eye[2]);
 
+		/* (0.91) a stealth suit: seen at half the distance */
+		if (s->hidden)
+			d *= 4.0;
 		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d >= best ||
 		    !foe_player(self, server, s) || craft_hideout_safe(server, s->pos) || !can_see(ctx, eye, at))
 			continue;

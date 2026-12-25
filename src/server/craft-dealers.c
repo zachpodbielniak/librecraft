@@ -32,7 +32,7 @@
 #define OWN_DROPS    (32u)       /* one player's, waiting */
 #define DAY          (24000u)
 #define COME_NEAR    (48.0)      /* a player this near: the dealer is there */
-#define GO_AWAY      (96.0)
+#define GO_AWAY      (128.0)     /* (and twice as near for who is hard to see) */
 #define PICK_UP      (4.0)
 
 typedef struct

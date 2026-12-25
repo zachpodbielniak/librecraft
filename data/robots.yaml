@@ -6,7 +6,8 @@
 #   name        the kind (and its item); 1-32 of a-z, 0-9 and _
 #   modes       buttons on its panel, each a program and a label (1-8)
 #   cargo       inventory slots for what it carries (1-27)
-#   upgrades    slots for upgrade modules: a scanner, a weapon (0-4)
+#   upgrades    slots for upgrade modules: a scanner, a weapon, an overclock
+#               module (0.91: twice as quick, half as much battery again) (0-4)
 #   battery-wh  watt-hours its battery holds
 #   move-ticks  ticks a block of movement takes (20 ticks a second)
 #   turn-ticks  ticks a quarter turn takes
@@ -21,3 +22,6 @@ robots:
   # 0.80: built on Mars, of what is there: twice the battery and the arms, quicker, tougher
   - { name: mars_robot, modes: 4, cargo: 27, upgrades: 4, battery-wh: 600, move-ticks: 5, turn-ticks: 3,
       dig-speed: 1.6, move-wh: 0.25, dig-wh: 0.4, idle-w: 12, health: 90 }
+  # 0.91: sold by dealers: carries much and is quick, digs badly
+  - { name: cargo_drone, modes: 4, cargo: 27, upgrades: 2, battery-wh: 900, move-ticks: 2, turn-ticks: 1,
+      dig-speed: 0.3, move-wh: 0.3, dig-wh: 2.0, idle-w: 15, health: 30 }

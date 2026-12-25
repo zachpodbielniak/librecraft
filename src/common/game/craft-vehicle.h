@@ -121,6 +121,7 @@ typedef struct
 	guint             water;      /* mB its fresh water tank holds */
 	gdouble           generator;  /* mB of fuel a second while its generator runs; 0: none */
 	gboolean          climate;    /* has a heater and air conditioner */
+	gboolean          hover;      /* rides over water as over ground (0.91) */
 	gboolean          airtight;   /* its cabin holds air, its doors shut (0.80) */
 	gdouble           solar;      /* W its panels give at noon under an open sky (0.80) */
 	gdouble           seat_forward; /* a cab's seats this far ahead of the middle (0.60) */

@@ -288,6 +288,23 @@ wind_watts(
 	return s->watts * CLAMP(f, 0.0, 1.0);
 }
 
+/* joules in one @item burnt here, 0 when it does not burn (0.91: some burn only one thing) */
+static gdouble
+solid_heat(
+	CraftPowerUnit *self,
+	guint16         item
+){
+	if (self->spec->fuel_item != NULL)
+	{
+		const CraftItemDef *def = (self->items != NULL) ? craft_item_registry_get(self->items, item) : NULL;
+
+		return (def != NULL && g_strcmp0(def->name, self->spec->fuel_item) == 0) ? self->spec->fuel_heat : 0.0;
+	}
+	if (!self->spec->solid_fuel || self->smelting == NULL)
+		return 0.0;
+	return craft_smelting_table_get_fuel(self->smelting, item) * SOLID_FUEL_J_PER_TICK;
+}
+
 /* fuel heat in joules on hand right now (tank, the heat already burnt, a solid fuel in slot 0) */
 static gboolean
 has_fuel(
@@ -297,11 +314,11 @@ has_fuel(
 
 	if (self->heat_j > 0.0 || self->fuel_mb > 0)
 		return TRUE;
-	if (inv != NULL && self->spec->solid_fuel && self->smelting != NULL)
+	if (inv != NULL)
 	{
 		const CraftItemStack *st = craft_inventory_get(inv, 0);
 
-		if (!craft_item_stack_is_empty(st) && craft_smelting_table_get_fuel(self->smelting, st->item) > 0)
+		if (!craft_item_stack_is_empty(st) && solid_heat(self, st->item) > 0.0)
 			return TRUE;
 	}
 	return FALSE;
@@ -334,20 +351,24 @@ burn_for(
 				self->fuel = NULL;
 			continue;
 		}
-		if (inv != NULL && self->spec->solid_fuel && self->smelting != NULL)
+		if (inv != NULL)
 		{
 			CraftItemStack st = *craft_inventory_get(inv, 0);
-			guint ticks = craft_item_stack_is_empty(&st) ? 0 : craft_smelting_table_get_fuel(self->smelting, st.item);
+			gdouble heat_in = craft_item_stack_is_empty(&st) ? 0.0 : solid_heat(self, st.item);
 
-			if (ticks > 0)
+			if (heat_in > 0.0)
 			{
-				if (self->smoke_item != st.item)
-					self->smoke_items = 0;
-				self->smoke_item = st.item;
-				self->smoke_items++;
+				/* (what splits does not smoke) */
+				if (self->spec->fuel_item == NULL)
+				{
+					if (self->smoke_item != st.item)
+						self->smoke_items = 0;
+					self->smoke_item = st.item;
+					self->smoke_items++;
+				}
 				st.count--;
 				craft_inventory_set(inv, 0, st.count > 0 ? &st : NULL);
-				self->heat_j += ticks * SOLID_FUEL_J_PER_TICK;
+				self->heat_j += heat_in;
 				continue;
 			}
 		}
@@ -1114,7 +1135,7 @@ craft_power_unit_accepts(
 	case CRAFT_POWER_KIND_GENERATOR:
 		if (slot != 0 || def == NULL)
 			return FALSE;
-		if (self->spec->solid_fuel && self->smelting != NULL && craft_smelting_table_get_fuel(self->smelting, item) > 0)
+		if (solid_heat(self, item) > 0.0)
 			return TRUE;
 		{
 			guint i;

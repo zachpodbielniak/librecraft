@@ -1,0 +1,27 @@
+# A cargo drone (drawn as a robot): four rotors on arms, a crate below.
+version: 1
+colors:
+  grey: "#a2abb5"
+  dark: "#2b3138"
+  crate: "#d8a22c"
+icon: {angle: 30, pitch: 20, colors: 32}
+parts:
+  - {box: [5, 9, 5, 11, 12, 11], top: [5.8, 5.8, 10.2, 10.2], color: grey}
+  - {box: [6.4, 9.6, 4.4, 9.6, 11, 5], color: "#5fe9ff", glow: 1}
+  - {box: [-1, 10.6, 7.4, 17, 11.2, 8.6], color: dark, simple: true}
+  - {tube: [[6, 10.8, 6], [0, 11.4, 0]], radius: 0.6, sides: 4, color: dark}
+  - {tube: [[10, 10.8, 6], [16, 11.4, 0]], radius: 0.6, sides: 4, color: dark}
+  - {tube: [[6, 10.8, 10], [0, 11.4, 16]], radius: 0.6, sides: 4, color: dark}
+  - {tube: [[10, 10.8, 10], [16, 11.4, 16]], radius: 0.6, sides: 4, color: dark}
+  - {cylinder: [0, 11.4, 0, 0, 12.4, 0], radius: 0.8, color: grey}
+  - {cylinder: [16, 11.4, 0, 16, 12.4, 0], radius: 0.8, color: grey}
+  - {cylinder: [0, 11.4, 16, 0, 12.4, 16], radius: 0.8, color: grey}
+  - {cylinder: [16, 11.4, 16, 16, 12.4, 16], radius: 0.8, color: grey}
+  - {cylinder: [0, 12.4, 0, 0, 12.7, 0], radius: 4, color: "#c9d2da"}
+  - {cylinder: [16, 12.4, 0, 16, 12.7, 0], radius: 4, color: "#c9d2da"}
+  - {cylinder: [0, 12.4, 16, 0, 12.7, 16], radius: 4, color: "#c9d2da"}
+  - {cylinder: [16, 12.4, 16, 16, 12.7, 16], radius: 4, color: "#c9d2da"}
+  # the crate and what holds it
+  - {box: [4.6, 1, 4.6, 11.4, 8, 11.4], color: crate}
+  - {box: [4.4, 4, 4.4, 11.6, 5, 11.6], color: dark, detail: true}
+  - {box: [7.4, 1, 4.4, 8.6, 9, 11.6], color: dark, detail: true}

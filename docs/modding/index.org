@@ -13,6 +13,7 @@ A mod is a directory. It may hold data (YAML) that the server joins to the game'
 - [[file:reload.org][Switching and reloading mods]]: =/mods=, what takes effect at once and what waits for a restart.
 - [[file:buildings.org][Buildings, places and train cars]]: drawing a house in lrgeditor, hiding a car along the endless line.
 - [[file:modes.org][Making world modes]].
+- [[file:cutscenes.org][Cutscenes in mods]] (0.89).
 
 [[file:../images/m74-mods.png]]
 
@@ -54,6 +55,7 @@ source: example_command.c   # optional: a .c file inside the mod
 | =jobs.yaml= | what townspeople ask for on job boards | =data/jobs.yaml= | at =/mods reload= |
 | =modes/NAME.yaml= | [[file:modes.org][world modes]] | =data/modes/= | at =/mods reload= |
 | =guides/NAME.yaml= | the in-game guide of a mode | =data/guides/= | at =/mods reload= |
+| =cutscenes/NAME.yaml= | [[file:cutscenes.org][cutscenes]], or the game's your way (0.89) | =data/cutscenes/= | when the client starts |
 | =source:= in =mod.yaml= | anything, in C | [[#api][the C API]] | at =/mods reload= |
 | =factions.yaml= | kinds of people (names: a-z, 0-9 and =_=, and none that a mob has) | =data/factions.yaml= | when the server starts |
 | =loadouts.yaml= | what they carry | =data/loadouts.yaml= | when the server starts |
@@ -167,6 +169,7 @@ G_MODULE_EXPORT void     craft_mod_shutdown (CraftMod *mod);                /* o
 | =craft_mod_get_id=, =_get_version=, =_get_name=, =_get_directory=, =_get_side=, =_get_running_side= | the manifest and where it runs |
 | =craft_server_add_command(server, name, help, func, data, destroy)= | a chat command; =func= gets the player's name (=NULL= for the console) and the words after the command, and returns the reply. It runs on the global tick, with no region ticking. Built-in commands win over added ones of the same name; =/help= lists added ones. Call it in =craft_mod_init=: a command added later belongs to nobody and stays after the mod is reloaded or switched off |
 | =craft_server_broadcast(server, text)= | a chat line to everyone (from the global tick: commands and the signals below) |
+| =craft_server_play_cutscene(server, player, name, entity, at, yaw)= | plays a [[file:cutscenes.org::#play][cutscene]] for a player (0.89) |
 | =craft_server_get_mods(server)= | the server's running mods |
 | =CraftServer::player-joined=, =::player-left=, =::stopped= | signals, on the global tick |
 | =CraftClient::draw-hud= (width, height, scale) | emitted on the main thread after the game's HUD: draw with raylib |

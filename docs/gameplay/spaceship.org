@@ -119,7 +119,7 @@ With an empty tank it falls. A tank is enough to come down and go up again, but 
 *What is in the chest in engineering goes down with the first lander* (27 stacks at most) and is in its cargo box: sneak and use the lander. Pack that chest before you go down. The helium-3 for a third crossing has to be in it when you set course, so do not leave cells there when you land.
 
 ** The autopilot
-Craft a *lander autopilot*, hold it and press *Fit a lander autopilot* at the helm. From then on the window also offers *Land on autopilot*. It serves all the ship's landers for good.
+Craft a *lander autopilot*, hold it and press *Fit a lander autopilot* at the helm. From then on the window also offers *Land on autopilot*. It serves all the ship's landers for good. Nobody has the stick then, so you can [[file:cutscenes.org][watch the landing]] (0.89).
 
 ** Back up
 Get in, hold jump and climb: some 180 blocks over the ground (or near the top of the world, in a low one) the ship picks the lander up. What it carried is put into the ship's chests, the cargo modules first. Only the ship's own crew is picked up, and only in the place their ship is. *Crew is whoever has been aboard*, also as a passenger of a lander: they may use the helm and the chests like you, so mind whom you give a lift. A ship cannot be claimed.

@@ -1020,7 +1020,8 @@ craft_client_racks_window_panel(
 	gint         scale
 ){
 	static const gchar *const alarm_text[] = { "not enough electricity", "too hot: it runs slower", "the emergency shutoff is open",
-	                                           "add power strips: it may draw no more", "on battery" };
+	                                           "add power strips: it may draw no more", "on battery",
+	                                           "a server is worn out", "somebody broke in: it stands still" };
 	static const gchar *const limit_text[] = { "100 %", "75 %", "50 %", "25 %" };
 	const Color grey = { 84, 88, 96, 255 };
 	struct _CraftClientRacks *racks = racks_of(self);
@@ -1122,8 +1123,11 @@ craft_client_racks_window_panel(
 		if (unit != racks->selected || unit >= G_N_ELEMENTS(self->container) ||
 		    (g = craft_compute_table_get_gear(self->compute_table, self->container[unit].item)) == NULL)
 			continue;
-		DrawText(TextFormat("U%u no. %u: %.0f %%, %.0f W", unit + 1, serial, load * 100.0, draw), x, y, 7 * scale, (Color){ 40, 42, 48, 255 });
+		DrawText(TextFormat("U%u no. %u: %.0f %%, %.0f W, %u %% worn", unit + 1, serial, load * 100.0, draw, (guint)self->container[unit].damage / 10u), x, y, 7 * scale, (Color){ 40, 42, 48, 255 });
 		arg = g_strdup_printf("%u", unit);
+		/* (0.92) worth a circuit board from half on */
+		if (self->container[unit].damage >= 500 && button(self, "Mend (a circuit board)", x, y + 41 * scale, 2 * bw + 3 * scale, bh, scale, (Color){ 200, 130, 40, 255 }))
+			act(self, "server:mend", arg);
 		for (k = 0; k < 4; k++)
 		{
 			const gchar *label = (k == 0) ? (off ? "Off" : "On") : (k == 1) ? TextFormat("For: %s", craft_rack_job_to_string((CraftRackJob)job))

@@ -342,6 +342,35 @@ set_block(
 	craft_region_apply_edits(self, region, edits, 0.0);
 }
 
+/**
+ * craft_weather_put_out: (skip)
+ * @self: the server
+ * @region: a region (its thread)
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Returns: whether there was a fire, which is out now
+ */
+gboolean
+craft_weather_put_out(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint64 key = craft_block_key(x, y, z);
+
+	if (self->weather.fire == LRG_VOXEL_AIR || !lrg_voxel_world_has_chunk(region->world, x >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT) ||
+	    lrg_voxel_world_get_voxel(region->world, x, y, z) != self->weather.fire)
+		return FALSE;
+	set_block(self, region, x, y, z, LRG_VOXEL_AIR, 0);
+	if (region->fires != NULL)
+		g_hash_table_remove(region->fires, &key);
+	return TRUE;
+}
+
 static gboolean
 flammable(
 	CraftServer *self,

@@ -418,7 +418,16 @@ Electricity (data/power.yaml; docs/gameplay/power): generators, solar panels, wi
 Racks of servers and datacenters (docs/computers/datacenters.org).
 
 - =server.compute.sites_per_player= (integer, 0 to 64, default =2=) :: Site controllers a player may place (operators any number). A powered one keeps the 3 x 3 x 3 chunks around it loaded with nobody near, as a chunk loader does; 0 lets only operators place them.
+- =server.compute.customers= (boolean, default =true=) :: Whether towns and companies ask for compute too (0.92; data/customers.yaml, docs/gameplay/customers.org).
 - =server.compute.lease_hour_seconds= (integer, 1 to 86400, default =50=) :: Real seconds an hour of leased compute lasts, paid ahead (50: an hour of the game's day).
+
+** =server.outages=
+
+What can go wrong with a datacenter (0.92); see docs/gameplay/outages.org.
+
+- =server.outages.wear= (boolean, default =true=) :: Servers wear out, the hotter the sooner; a circuit board mends one.
+- =server.outages.thieves= (boolean, default =true=) :: In worlds with raiders or bandits, some come for the racks of somebody who is near them.
+- =server.outages.breakins= (boolean, default =true=) :: Who has a gateway on the public in-game net is tried now and then; firewalls hold it off. An event of the game: nobody sees or changes anything of anybody's.
 
 ** =server.network=
 

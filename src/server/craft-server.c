@@ -1135,6 +1135,9 @@ open_world(
 			return FALSE;
 		craft_rack_set_table(racks);
 		craft_let_init(self);
+		craft_outages_init(self);
+		if (!craft_customers_init(self, error))
+			return FALSE;
 		if (!craft_librecoin_init(self, error))
 			return FALSE;
 		if (!craft_dealers_init(self, error))
@@ -4462,6 +4465,8 @@ global_phase_begin(
 	craft_jobs_tick(self);
 	craft_compute_global_tick(self);
 	craft_let_tick(self);
+	craft_customers_tick(self);
+	craft_outages_tick(self);
 	craft_librecoin_tick(self);
 	craft_internet_global_tick(self);
 	craft_ai_global_tick(self);
@@ -5127,6 +5132,8 @@ craft_server_finalize(
 	craft_ai_free(self);
 	craft_compute_free(self);
 	craft_let_free(self);
+	craft_customers_free(self);
+	craft_outages_free(self);
 	craft_dealers_free(self);
 	craft_librecoin_free(self);
 	craft_internet_free(self);

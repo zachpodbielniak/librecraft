@@ -838,6 +838,8 @@ struct _CraftServer
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
+	struct _CraftCustomers *customers;      /* (owned) (nullable) who else rents compute: craft-customers.c (0.92) */
+	struct _CraftOutages   *outages;        /* (owned) what goes wrong: craft-outages.c (0.92) */
 	struct _CraftLets      *lets;           /* (owned) compute let to others: craft-let.c (0.90) */
 	struct _CraftDealers   *dealers;        /* (owned) (nullable) who takes only librecoin: craft-dealers.c (0.91) */
 	struct _CraftLibrecoin *librecoin;   /* (0.91) craft-librecoin.c; %NULL: none in this world */
@@ -2732,6 +2734,11 @@ void         craft_net_keep_loaded           (CraftServer       *self,
                                               GHashTable        *wanted,
                                               gint64             now,
                                               GArray            *gone);
+gboolean     craft_weather_put_out           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 gboolean     craft_weather_light             (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               gint               x,
@@ -2808,6 +2815,8 @@ G_END_DECLS
 typedef struct _CraftLets CraftLets;
 typedef struct _CraftLibrecoin CraftLibrecoin;
 typedef struct _CraftDealers CraftDealers;
+typedef struct _CraftCustomers CraftCustomers;
+typedef struct _CraftOutages CraftOutages;
 
 /* what a player has leased of another's */
 typedef struct
@@ -2817,6 +2826,65 @@ typedef struct
 } CraftLetShare;
 
 struct _YamlMapping;
+
+/* craft-customers.c (0.92): towns and companies that rent compute */
+gboolean     craft_customers_init            (CraftServer         *self,
+                                              GError             **error);
+void         craft_customers_free            (CraftServer         *self);
+gdouble      craft_customers_out             (CraftServer         *self,
+                                              const gchar         *owner);
+void         craft_customers_take            (CraftServer         *self,
+                                              const gchar         *owner,
+                                              gdouble             *left,
+                                              gdouble             *want);
+void         craft_customers_tick            (CraftServer         *self);
+gboolean     craft_customers_command         (CraftServer         *self,
+                                              CraftSession        *from,
+                                              gint                 argc,
+                                              gchar              **argv);
+void         craft_customers_save            (CraftServer         *self,
+                                              GString             *out);
+void         craft_customers_load            (CraftServer         *self,
+                                              YamlMapping         *top);
+
+/* craft-outages.c (0.92): wear, fires, thieves, break-ins */
+/* the "district" of raiders who came for a rack */
+#define CRAFT_THIEF_DISTRICT (G_MININT64 + 1)
+void         craft_outages_init              (CraftServer         *self);
+void         craft_outages_free              (CraftServer         *self);
+guint        craft_outages_wear              (CraftServer         *self,
+                                              gdouble              load,
+                                              gdouble              temperature,
+                                              gdouble              dt);
+gboolean     craft_outages_locked            (CraftServer         *self,
+                                              const gchar         *owner);
+gboolean     craft_outages_break_in          (CraftServer         *self,
+                                              CraftSession        *s,
+                                              guint                strength);
+void         craft_outages_tick              (CraftServer         *self);
+gboolean     craft_outages_use_item          (CraftServer         *self,
+                                              CraftTickRegion     *region,
+                                              CraftSession        *s);
+gboolean     craft_outages_mend              (CraftServer         *self,
+                                              CraftSession        *s,
+                                              CraftBlockEntity    *entity,
+                                              const gchar         *id,
+                                              const gchar         *arg);
+guint        craft_outages_rob               (CraftServer         *self,
+                                              CraftTickRegion     *region,
+                                              CraftBlockEntity    *rack,
+                                              guint                count);
+void         craft_outages_rack_tick         (CraftServer         *self,
+                                              CraftTickRegion     *region,
+                                              CraftBlockEntity    *rack,
+                                              const gchar         *owner,
+                                              gdouble              tf,
+                                              guint               *thief,
+                                              guint64             *came);
+gboolean     craft_people_present_kind       (CraftServer         *self,
+                                              const gchar         *kind);
+gboolean     craft_human_carry               (CraftHuman          *self,
+                                              const CraftItemStack *what);
 
 /* craft-dealers.c (0.91): who takes only librecoin, and drops */
 gboolean     craft_dealers_init              (CraftServer         *self,

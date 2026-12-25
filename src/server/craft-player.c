@@ -2259,7 +2259,8 @@ craft_player_handle(
 			g_variant_get(body, "(u)", &flags);
 			s->use_sneak = (flags & 1u) != 0;
 			if (craft_railway_use_item(self, region, s) || craft_vehicles_use_item(self, region, s) || craft_robots_use_item(self, region, s) ||
-			    use_bucket(self, region, s) || use_prospector(self, region, s) || craft_spills_use_item(self, region, s))
+			    use_bucket(self, region, s) || use_prospector(self, region, s) || craft_spills_use_item(self, region, s) ||
+			    craft_outages_use_item(self, region, s))
 				return TRUE;
 			/* a cleaning kit cleans the guns in the hotbar (0.41) */
 			if (def != NULL && g_strcmp0(def->name, "cleaning_kit") == 0 && craft_combat_clean(self, s))
@@ -2374,6 +2375,9 @@ craft_player_handle(
 				return TRUE;
 			/* a vending machine's buttons sell to this player (0.50) */
 			if (be != NULL && craft_economy_vending_action(self, region, s, be, id))
+				;
+			/* (0.92) a worn server */
+			else if (be != NULL && craft_outages_mend(self, s, be, id, arg))
 				;
 			/* (0.91) and an exchange's */
 			else if (be != NULL && craft_librecoin_window_action(self, s, be, id))

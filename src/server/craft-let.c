@@ -604,7 +604,7 @@ craft_let_command(
 			Lease *l = NULL;
 
 			craft_compute_totals(self, o->owner, &have);
-			if (have.lettable < let_out(t, o->owner) + tf)
+			if (have.lettable - craft_customers_out(self, o->owner) < let_out(t, o->owner) + tf)
 				say(self, who, "%s's racks do not have that much running now.", o->shown);
 			else
 			{

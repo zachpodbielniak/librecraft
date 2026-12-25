@@ -485,19 +485,19 @@ items:
   - { name: mars_robot, kind: material, stack: 1, durability: 1000, color: "#c8cdd0", icon: 428 }
   # what slots into a rack (0.83; data/compute.yaml): one to a stack, since
   # a server's settings are in its stack
-  - { name: server_cpu_1, kind: material, stack: 1, color: "#c4b896", icon: 429 }
-  - { name: server_cpu_2, kind: material, stack: 1, color: "#282a2f", icon: 430 }
-  - { name: server_cpu_3, kind: material, stack: 1, color: "#929aa3", icon: 431 }
-  - { name: server_cpu_4, kind: material, stack: 1, color: "#c6743e", icon: 432 }
-  - { name: server_cpu_5, kind: material, stack: 1, color: "#e4e5eb", icon: 433 }
-  - { name: server_gpu_1, kind: material, stack: 1, color: "#c4b896", icon: 434 }
-  - { name: server_gpu_2, kind: material, stack: 1, color: "#282a2f", icon: 435 }
-  - { name: server_gpu_3, kind: material, stack: 1, color: "#929aa3", icon: 436 }
-  - { name: server_gpu_4, kind: material, stack: 1, color: "#c6743e", icon: 437 }
-  - { name: server_gpu_5, kind: material, stack: 1, color: "#e4e5eb", icon: 438 }
-  - { name: server_storage_1, kind: material, stack: 1, color: "#c4b896", icon: 439 }
-  - { name: server_storage_2, kind: material, stack: 1, color: "#282a2f", icon: 440 }
-  - { name: server_storage_4, kind: material, stack: 1, color: "#c6743e", icon: 441 }
+  - { name: server_cpu_1, kind: material, stack: 1, durability: 1000, color: "#c4b896", icon: 429 }
+  - { name: server_cpu_2, kind: material, stack: 1, durability: 1000, color: "#282a2f", icon: 430 }
+  - { name: server_cpu_3, kind: material, stack: 1, durability: 1000, color: "#929aa3", icon: 431 }
+  - { name: server_cpu_4, kind: material, stack: 1, durability: 1000, color: "#c6743e", icon: 432 }
+  - { name: server_cpu_5, kind: material, stack: 1, durability: 1000, color: "#e4e5eb", icon: 433 }
+  - { name: server_gpu_1, kind: material, stack: 1, durability: 1000, color: "#c4b896", icon: 434 }
+  - { name: server_gpu_2, kind: material, stack: 1, durability: 1000, color: "#282a2f", icon: 435 }
+  - { name: server_gpu_3, kind: material, stack: 1, durability: 1000, color: "#929aa3", icon: 436 }
+  - { name: server_gpu_4, kind: material, stack: 1, durability: 1000, color: "#c6743e", icon: 437 }
+  - { name: server_gpu_5, kind: material, stack: 1, durability: 1000, color: "#e4e5eb", icon: 438 }
+  - { name: server_storage_1, kind: material, stack: 1, durability: 1000, color: "#c4b896", icon: 439 }
+  - { name: server_storage_2, kind: material, stack: 1, durability: 1000, color: "#282a2f", icon: 440 }
+  - { name: server_storage_4, kind: material, stack: 1, durability: 1000, color: "#c6743e", icon: 441 }
   - { name: rack_power_strip, kind: material, stack: 1, color: "#2c2f34", icon: 442 }
   - { name: rack_battery, kind: material, stack: 1, color: "#2c2f34", icon: 443 }
   - { name: rack_blank, kind: material, stack: 1, color: "#2c2f34", icon: 444 }
@@ -523,3 +523,5 @@ items:
   - { name: overclock_module, kind: material, stack: 1, color: "#c0572b", icon: 460 }
   - { name: cargo_drone, kind: material, stack: 1, durability: 1000, color: "#8b939c", icon: 461 }
   - { name: hover_bike, kind: material, stack: 1, color: "#27507a", icon: 462 }
+  # 0.92 (docs/gameplay/outages.org)
+  - { name: fire_extinguisher, kind: material, stack: 1, durability: 20, color: "#c0392b", icon: 463 }

@@ -1086,6 +1086,16 @@ interact(
 			return;
 		}
 
+		/* (0.92) an extinguisher is for whatever burns there, a rack too */
+		{
+			const CraftItemDef *held = craft_client_held(self);
+
+			if (held != NULL && g_strcmp0(held->name, "fire_extinguisher") == 0)
+			{
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+				return;
+			}
+		}
 		/* a server into the rack, or out of it (0.83) */
 		if (craft_client_racks_use(self))
 			return;

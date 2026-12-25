@@ -251,6 +251,8 @@ craft_compute_report(
 	/* (0.87) questions to the AI come first: what is kept for them, and what is
 	 * kept for nothing special */
 	left = craft_ai_credit(self, report->key, report->gpu, report->gpu_done, loads->gpu);
+	/* (0.92) then the customers who are no players */
+	craft_customers_take(self, report->owner, &left, loads->gpu);
 	g_mutex_lock(&c->lock);
 	r = g_hash_table_lookup(c->racks, &report->key);
 	if (r == NULL)
@@ -391,7 +393,7 @@ craft_compute_reach(
 	/* servers kept for rent serve what is let first, then those for anything */
 	craft_compute_totals(self, owner, &have);
 	sum = reach_of(self, from, owner, FALSE,
-	               MAX(have.lettable - have.for_rent - MAX(craft_let_out(self, owner) - have.for_rent, 0.0), 0.0) + have.for_ai, racks);
+	               MAX(have.lettable - have.for_rent - MAX(craft_let_out(self, owner) + craft_customers_out(self, owner) - have.for_rent, 0.0), 0.0) + have.for_ai, racks);
 	shares = g_array_new(FALSE, FALSE, sizeof(CraftLetShare));
 	craft_let_of(self, owner, shares);
 	for (i = 0; i < shares->len; i++)
@@ -451,6 +453,24 @@ craft_compute_serves(
 	for (i = 0; i < n; i++)
 		sum += reached[i] ? tf[i] : 0.0;
 	return sum;
+}
+
+/**
+ * craft_compute_storage: (skip)
+ * @self: the server
+ * @owner: a player
+ *
+ * Returns: GB of storage their racks have running
+ */
+gdouble
+craft_compute_storage(
+	CraftServer *self,
+	const gchar *owner
+){
+	CraftComputeTotals have;
+
+	craft_compute_totals(self, owner, &have);
+	return have.storage;
 }
 
 /**
@@ -975,7 +995,7 @@ craft_compute_command(
 		return;
 	}
 	/* (0.90) letting it to others, and leasing theirs */
-	if (craft_let_command(self, from, argc, argv))
+	if (craft_let_command(self, from, argc, argv) || craft_customers_command(self, from, argc, argv))
 		return;
 	if (g_strcmp0(sub, "project") == 0 && argc == 2 && who != NULL)
 	{

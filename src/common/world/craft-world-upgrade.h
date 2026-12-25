@@ -158,7 +158,7 @@ G_BEGIN_DECLS
  *    a router in internet.yaml may say `kind:`, and compute.yaml holds
  *    offers and leases: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (51)
+#define CRAFT_WORLD_FORMAT_VERSION (52)
 
 /**
  * CraftWorldUpgradeContext:

@@ -174,6 +174,8 @@ struct _CraftRack
 	gboolean             bridged;      /* its emergency shutoff is off */
 	gboolean             tripped;
 	gboolean             let;          /* in a rented cage, last second */
+	guint                thief;        /* seconds one has been at it (0.92) */
+	guint64              thieves_day;  /* the game day some last came */
 	guint                alarms;
 	guint                burning;      /* seconds over CRAFT_COMPUTE_FIRE */
 	ServerNow            now[CRAFT_RACK_MAX_UNITS];
@@ -286,7 +288,7 @@ choose(
 	gint priority;
 	guint i;
 
-	self->alarms &= ~CRAFT_RACK_ALARM_LIMIT;
+	self->alarms &= ~(CRAFT_RACK_ALARM_LIMIT | CRAFT_RACK_ALARM_WORN);
 	for (i = 0; i < CRAFT_RACK_MAX_UNITS; i++)
 	{
 		self->now[i].watts = 0.0;
@@ -307,6 +309,13 @@ choose(
 			craft_server_settings_unpack(slots[i].data, &set);
 			if ((gint)set.priority != priority || set.off)
 				continue;
+			/* (0.92) worn out: it waits for somebody with a circuit board */
+			if (slots[i].damage >= CRAFT_SERVER_WORN)
+			{
+				self->now[i].state = CRAFT_SERVER_STATE_TROUBLE;
+				self->alarms |= CRAFT_RACK_ALARM_WORN;
+				continue;
+			}
 			/* 0, 1, 2, 3: full power down to a quarter */
 			cap = 1.0 - 0.25 * set.limit;
 			load = (g->kind != CRAFT_RACK_KIND_CPU && g->kind != CRAFT_RACK_KIND_GPU) ? 0.5
@@ -444,6 +453,142 @@ burn(
 		}
 }
 
+/* a second's wear of the servers that run (0.92) */
+static void
+wear(
+	CraftRack   *self,
+	CraftServer *server,
+	gdouble      dt
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	guint i;
+
+	for (i = 0; inv != NULL && i < self->spec->units; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(inv, i);
+		const CraftGearSpec *g = (st.count > 0) ? craft_compute_table_get_gear(default_table, st.item) : NULL;
+		guint steps;
+
+		if (g == NULL || (g->kind != CRAFT_RACK_KIND_CPU && g->kind != CRAFT_RACK_KIND_GPU && g->kind != CRAFT_RACK_KIND_STORAGE) ||
+		    (self->now[i].state != CRAFT_SERVER_STATE_IDLE && self->now[i].state != CRAFT_SERVER_STATE_BUSY))
+			continue;
+		steps = craft_outages_wear(server, self->now[i].load, self->temperature, dt);
+		if (steps == 0)
+			continue;
+		st.damage = (guint16)MIN(st.damage + steps, CRAFT_SERVER_WORN);
+		craft_inventory_set(inv, i, &st);
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	}
+}
+
+/**
+ * craft_rack_put_out: (skip)
+ * @self: a rack (its region's thread)
+ *
+ * An extinguisher: it cools down, and stays off until it is reset.
+ *
+ * Returns: whether it was burning
+ */
+gboolean
+craft_rack_put_out(
+	CraftRack *self
+){
+	gboolean burnt = self->temperature >= CRAFT_COMPUTE_FIRE;
+
+	if (self->temperature > 60.0)
+	{
+		self->temperature = 60.0;
+		self->tripped = self->tripped || burnt;
+		self->burning = 0;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	}
+	return burnt;
+}
+
+/**
+ * craft_rack_mend: (skip)
+ * @self: a rack (its region's thread)
+ * @unit: where a server is
+ *
+ * Returns: whether there was a worn one, now half its wear younger
+ */
+gboolean
+craft_rack_mend(
+	CraftRack *self,
+	guint      unit
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	CraftItemStack st;
+
+	if (inv == NULL || unit >= self->spec->units)
+		return FALSE;
+	st = *craft_inventory_get(inv, unit);
+	if (st.count == 0 || st.damage == 0 || !craft_compute_gear_runs(craft_compute_table_get_gear(default_table, st.item)))
+		return FALSE;
+	st.damage = (st.damage > CRAFT_SERVER_WORN / 2) ? (guint16)(st.damage - CRAFT_SERVER_WORN / 2) : 0;
+	craft_inventory_set(inv, unit, &st);
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	return TRUE;
+}
+
+/**
+ * craft_rack_steal: (skip)
+ * @self: a rack (its region's thread)
+ * @out: (out): what was taken
+ *
+ * Takes the best server out.
+ *
+ * Returns: whether there was one
+ */
+gboolean
+craft_rack_steal(
+	CraftRack      *self,
+	CraftItemStack *out
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	gdouble best = 0.0;
+	gint at = -1;
+	guint i;
+
+	for (i = 0; inv != NULL && i < self->spec->units; i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(inv, i);
+		const CraftGearSpec *g = (st->count > 0) ? craft_compute_table_get_gear(default_table, st->item) : NULL;
+
+		if (g != NULL && g->gpu + g->cpu > best)
+		{
+			best = g->gpu + g->cpu;
+			at = (gint)i;
+		}
+	}
+	if (at < 0)
+		return FALSE;
+	*out = *craft_inventory_get(inv, (guint)at);
+	craft_inventory_set(inv, (guint)at, NULL);
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+	return TRUE;
+}
+
+/**
+ * craft_rack_give_back: (skip)
+ * @self: a rack craft_rack_steal() was just asked for
+ * @what: what it gave
+ */
+void
+craft_rack_give_back(
+	CraftRack            *self,
+	const CraftItemStack *what
+){
+	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+	gint at;
+
+	slots_of(self, slots);
+	at = craft_compute_rack_find(default_table, self->spec, slots, 0, what->item);
+	if (inv != NULL && at >= 0)
+		craft_inventory_set(inv, (guint)at, what);
+}
+
 /* one second of a rack: power, heat, work */
 static void
 settle(
@@ -479,6 +624,12 @@ settle(
 	slots_of(self, slots);
 	limits(self, slots, &max_watts, &battery_watts, &battery_size);
 	self->alarms &= CRAFT_RACK_ALARM_LIMIT;
+	/* (0.92) somebody broke into the owner's network */
+	if (craft_outages_locked(server, owner))
+	{
+		self->alarms |= CRAFT_RACK_ALARM_LOCKED;
+		on = FALSE;
+	}
 
 	/* 1. who runs, and what that takes */
 	draw = choose(self, slots, max_watts, thrift);
@@ -631,6 +782,17 @@ settle(
 		}
 	}
 	craft_compute_report(server, &report, &self->loads);
+	/* (0.92) what running does to them, and who comes for them */
+	if (live)
+		wear(self, server, dt);
+	{
+		gdouble tf = 0.0;
+
+		for (i = 0; i < CRAFT_RACK_N_JOBS; i++)
+			tf += report.gpu[i];
+		if (self->spec->units > 0)
+			craft_outages_rack_tick(server, ctx->region, entity, owner, tf, &self->thief, &self->thieves_day);
+	}
 	net.kind = CRAFT_NET_HOST_RACK;
 	net.id = (guint64)report.key;
 	net.at[0] = x;

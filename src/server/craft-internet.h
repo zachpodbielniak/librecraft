@@ -101,6 +101,10 @@ gboolean   craft_internet_reaches_for   (CraftServer               *self,
                                          gdouble                   *ms,
                                          gdouble                   *mbit,
                                          gchar                    **why);
+guint      craft_internet_firewalls     (CraftServer               *self,
+                                         const gchar               *owner);
+gboolean   craft_internet_is_public     (CraftServer               *self,
+                                         const gchar               *owner);
 void       craft_internet_leased_reach  (CraftServer               *self,
                                          const gchar               *owner,
                                          const guint64             *to,

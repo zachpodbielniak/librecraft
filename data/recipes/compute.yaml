@@ -49,3 +49,5 @@ recipes:
   - { type: shaped, pattern: ["AAA", " MC", "SRS"], key: { A: aluminium_ingot, M: antenna_mast, C: circuit_board, S: steel_ingot, R: network_router }, result: satellite_uplink }
   - { type: shaped, pattern: ["LLL", "LUL", "SGS"], key: { L: aluminium_alloy, U: satellite_uplink, G: guidance_unit, S: steel_ingot }, result: deep_space_dish }
   - { type: shaped, pattern: ["PRP", "CSC", "PRP"], key: { P: solar_cell, R: radio_relay, C: microchip, S: satellite }, result: relay_satellite }
+  # 0.92
+  - { type: shaped, pattern: [" F ", "ILI", " I "], key: { F: flint_and_steel, I: iron_ingot, L: lime }, result: fire_extinguisher }

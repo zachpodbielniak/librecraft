@@ -998,9 +998,28 @@ server:
     # Range 0 to 64. Default: 2.
     sites_per_player: 2
 
+    # Whether towns and companies ask for compute too (0.92; data/customers.yaml, docs/gameplay/customers.org).
+    # true or false. Default: true.
+    customers: true
+
     # Real seconds an hour of leased compute lasts, paid ahead (50: an hour of the game's day).
     # Range 1 to 86400. Default: 50.
     lease_hour_seconds: 50
+
+  # What can go wrong with a datacenter (0.92); see docs/gameplay/outages.org.
+  outages:
+
+    # Servers wear out, the hotter the sooner; a circuit board mends one.
+    # true or false. Default: true.
+    wear: true
+
+    # In worlds with raiders or bandits, some come for the racks of somebody who is near them.
+    # true or false. Default: true.
+    thieves: true
+
+    # Who has a gateway on the public in-game net is tried now and then; firewalls hold it off. An event of the game: nobody sees or changes anything of anybody's.
+    # true or false. Default: true.
+    breakins: true
 
   # The game's own internet (docs/computers/internet.org). All of it is simulated: nothing here opens a connection outside the game.
   network:

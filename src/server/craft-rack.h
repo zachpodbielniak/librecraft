@@ -40,6 +40,11 @@ typedef struct
 #define CRAFT_RACK_ALARM_TRIPPED (1u << 2)   /* its emergency shutoff opened */
 #define CRAFT_RACK_ALARM_LIMIT   (1u << 3)   /* its servers would draw more than it may */
 #define CRAFT_RACK_ALARM_BATTERY (1u << 4)   /* on battery */
+#define CRAFT_RACK_ALARM_WORN    (1u << 5)   /* a server is worn out (0.92) */
+#define CRAFT_RACK_ALARM_LOCKED  (1u << 6)   /* somebody broke in: it stands still (0.92) */
+
+/* how worn a server can get: its stack's damage */
+#define CRAFT_SERVER_WORN        (1000u)
 
 #define CRAFT_TYPE_RACK (craft_rack_get_type())
 G_DECLARE_FINAL_TYPE(CraftRack, craft_rack, CRAFT, RACK, CraftBlockEntity)
@@ -90,6 +95,15 @@ gdouble  craft_compute_reach         (CraftServer           *self,
                                       guint64                from,
                                       const gchar           *owner,
                                       GArray                *racks);
+gboolean craft_rack_put_out          (CraftRack             *self);
+gboolean craft_rack_mend             (CraftRack             *self,
+                                      guint                  unit);
+gboolean craft_rack_steal            (CraftRack             *self,
+                                      CraftItemStack        *out);
+void     craft_rack_give_back        (CraftRack             *self,
+                                      const CraftItemStack  *what);
+gdouble  craft_compute_storage       (CraftServer           *self,
+                                      const gchar           *owner);
 gdouble  craft_compute_serves        (CraftServer           *self,
                                       const gchar           *renter,
                                       const gchar           *owner);

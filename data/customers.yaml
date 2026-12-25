@@ -1,0 +1,27 @@
+# Who rents compute without being a player (0.92; docs/gameplay/customers.org).
+#
+# Every game day whoever has racks that others may use is asked by a few of
+# these.  A contract is so much compute for so many hours of the game's day,
+# and a promise: how much of that time it has to be there.  A deposit is held
+# until it is over; it is lost when the promise is broken.
+#
+#   id       letters, digits and _
+#   label    who they are
+#   what     what they want it for
+#   part     of the compute one has for others: from, to (0 to 1)
+#   hours    from, to
+#   uptime   percent of the time it must be there
+#   pay      coins an hour for every 10 TF
+#   record   good contracts less bad ones it takes before they ask (from 0)
+#   librecoin  true: they pay in librecoin
+offers: 3
+deposit: 0.25
+customers:
+  - { id: clinic, label: "The town clinic", what: "reading X-rays", part: [0.1, 0.3], hours: [6, 24], uptime: 90, pay: 2.0, record: 0 }
+  - { id: school, label: "The school", what: "marking a mountain of homework", part: [0.05, 0.2], hours: [6, 12], uptime: 70, pay: 1.5, record: 0 }
+  - { id: weather, label: "The weather office", what: "next week's storms", part: [0.2, 0.5], hours: [12, 36], uptime: 85, pay: 2.2, record: 0 }
+  - { id: railway, label: "The railway", what: "a timetable that works", part: [0.2, 0.5], hours: [24, 48], uptime: 90, pay: 2.6, record: 2 }
+  - { id: studio, label: "A film studio", what: "drawing ten thousand frames", part: [0.4, 0.9], hours: [12, 24], uptime: 80, pay: 3.0, record: 3 }
+  - { id: refinery, label: "Petrol & Sons", what: "finding the next oil field", part: [0.3, 0.7], hours: [24, 72], uptime: 92, pay: 3.5, record: 5 }
+  - { id: bank, label: "The bank", what: "closing the year's books", part: [0.3, 0.6], hours: [24, 48], uptime: 98, pay: 5.0, record: 8 }
+  - { id: nobody, label: "Somebody who gives no name", what: "none of your business", part: [0.5, 1.0], hours: [6, 24], uptime: 95, pay: 1.2, record: 10, librecoin: true }

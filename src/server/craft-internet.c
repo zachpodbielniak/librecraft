@@ -2927,6 +2927,61 @@ craft_internet_leased_reach(
 }
 
 /**
+ * craft_internet_firewalls: (skip)
+ * @self: the server
+ * @owner: a player, lower case
+ *
+ * Returns: the levels of all firewalls in their racks that run, together
+ */
+guint
+craft_internet_firewalls(
+	CraftServer *self,
+	const gchar *owner
+){
+	CraftInternet *n = self->internet;
+	GHashTableIter iter;
+	gpointer v;
+	guint sum = 0;
+
+	if (n == NULL)
+		return 0;
+	g_mutex_lock(&n->lock);
+	g_hash_table_iter_init(&iter, n->hosts);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		if (((const Host *)v)->place != PLACE_NONE && g_strcmp0(((const Host *)v)->owner, owner) == 0)
+			sum += ((const Host *)v)->firewall;
+	g_mutex_unlock(&n->lock);
+	return sum;
+}
+
+/**
+ * craft_internet_is_public: (skip)
+ * @self: the server
+ * @owner: a player, lower case
+ *
+ * Returns: whether a gateway of theirs is on the public net
+ */
+gboolean
+craft_internet_is_public(
+	CraftServer *self,
+	const gchar *owner
+){
+	CraftInternet *n = self->internet;
+	GHashTableIter iter;
+	gpointer v;
+	gboolean is = FALSE;
+
+	if (n == NULL)
+		return FALSE;
+	g_mutex_lock(&n->lock);
+	g_hash_table_iter_init(&iter, n->routers);
+	while (!is && g_hash_table_iter_next(&iter, NULL, &v))
+		is = ((const Router *)v)->address != 0 && g_strcmp0(((const Router *)v)->owner, owner) == 0;
+	g_mutex_unlock(&n->lock);
+	return is;
+}
+
+/**
  * craft_internet_own_computer: (skip)
  * @self: the server
  * @from: a computer

@@ -1610,7 +1610,7 @@ craft_human_tick(
 	    !craft_entity_tick_anyone_near(ctx, pos, self->life != NULL ? 96.0 : DESPAWN_RANGE))
 	{
 		leave_settlement(self, ctx->server);
-		if (self->district != 0)
+		if (self->district != 0 && self->district != CRAFT_THIEF_DISTRICT)
 			craft_territory_lost(ctx->server, ctx->region, self->district, self->faction_name, FALSE, NULL);
 		self->district = 0;
 		craft_entity_remove(entity);
@@ -1876,7 +1876,7 @@ craft_human_die(
 	}
 	leave_settlement(self, server);
 	/* (0.77) its ground, and whoever lives there and saw one of their enemies fall */
-	if (self->district != 0)
+	if (self->district != 0 && self->district != CRAFT_THIEF_DISTRICT)
 		craft_territory_lost(server, ctx->region, self->district, self->faction_name, TRUE, killer);
 	self->district = 0;
 	if (killer != NULL && self->life == NULL && p != NULL && self->faction >= 0 && p->factions[self->faction].hostile)
@@ -2017,6 +2017,39 @@ first_present(
 			return k->name;
 	}
 	return NULL;
+}
+
+/**
+ * craft_people_present_kind: (skip)
+ * @self: the server
+ * @kind: a kind of people
+ *
+ * Returns: whether this world has them
+ */
+gboolean
+craft_people_present_kind(
+	CraftServer *self,
+	const gchar *kind
+){
+	const PeopleKind *k = (self->people != NULL) ? kind_named(self->people, kind) : NULL;
+
+	return k != NULL && present(self, k->faction);
+}
+
+/**
+ * craft_human_carry: (skip)
+ * @self: a person
+ * @what: something
+ *
+ * Returns: whether there was room for all of it in their pack: it is on
+ *   their body when they die
+ */
+gboolean
+craft_human_carry(
+	CraftHuman           *self,
+	const CraftItemStack *what
+){
+	return self->pack != NULL && craft_inventory_add(self->pack, what) == 0;
 }
 
 /* lockers and racks back to full: a compound's fixtures, restocked when it resets */

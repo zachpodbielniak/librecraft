@@ -826,6 +826,7 @@ struct _CraftServer
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
 	struct _CraftLets      *lets;           /* (owned) compute let to others: craft-let.c (0.90) */
+	struct _CraftLibrecoin *librecoin;   /* (0.91) craft-librecoin.c; %NULL: none in this world */
 	struct _CraftAiBuilds  *ai_builds;      /* (owned) what it wants to build: craft-ai-build.c (0.87) */
 	struct _CraftAi        *ai;             /* (owned) AI in computers: craft-ai.c (0.87) */
 	struct _CraftInternet  *internet;       /* (owned) the game's own internet: craft-internet.c (0.84) */
@@ -2734,6 +2735,7 @@ G_END_DECLS
 /* ── compute let to others (craft-let.c, 0.90) ───────────────────────── */
 
 typedef struct _CraftLets CraftLets;
+typedef struct _CraftLibrecoin CraftLibrecoin;
 
 /* what a player has leased of another's */
 typedef struct
@@ -2743,6 +2745,32 @@ typedef struct
 } CraftLetShare;
 
 struct _YamlMapping;
+
+/* craft-librecoin.c (0.91): mining and the exchange */
+void         craft_librecoin_init            (CraftServer         *self);
+void         craft_librecoin_free            (CraftServer         *self);
+gboolean     craft_librecoin_work            (CraftServer         *self,
+                                              const gchar         *owner,
+                                              gdouble              kept,
+                                              gdouble              spare,
+                                              gboolean            *any);
+void         craft_librecoin_tick            (CraftServer         *self);
+gchar       *craft_librecoin_trade           (CraftServer         *self,
+                                              const gchar         *name,
+                                              gint64               count);
+gboolean     craft_librecoin_window_action   (CraftServer         *self,
+                                              CraftSession        *s,
+                                              CraftBlockEntity    *entity,
+                                              const gchar         *id);
+void         craft_librecoin_command         (CraftServer         *self,
+                                              CraftSession        *from,
+                                              gboolean             op,
+                                              gint                 argc,
+                                              gchar              **argv);
+void         craft_librecoin_save            (CraftServer         *self,
+                                              GString             *out);
+void         craft_librecoin_load            (CraftServer         *self,
+                                              YamlMapping         *top);
 
 void         craft_let_init                  (CraftServer         *self);
 void         craft_let_free                  (CraftServer         *self);

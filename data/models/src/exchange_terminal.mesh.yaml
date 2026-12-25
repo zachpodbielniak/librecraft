@@ -1,0 +1,29 @@
+# An exchange terminal, almost two blocks high: a slim dark column, a big
+# screen leaning back with the price as candles, and a lit coin on top.
+version: 1
+colors:
+  case: "#2c2f3a"
+  deep: "#1b1d25"
+  trim: "#c98b2b"
+  up: "#5fd38a"
+  down: "#e0605a"
+icon: {angle: 20, pitch: 12, colors: 32}
+parts:
+  - {box: [1.4, 0, 3, 14.6, 1.4, 15], color: deep}
+  - {box: [4, 1.4, 6, 12, 14, 13], color: case}
+  - {box: [3.6, 6, 5.6, 12.4, 6.8, 13.4], color: trim, detail: true}
+  # the desk with its reader
+  - {box: [2, 13, 3, 14, 15, 13], color: deep}
+  - {box: [3.4, 15, 4, 8.6, 15.4, 7], color: "#8a90a0"}
+  - {box: [10, 15, 4, 12.6, 15.6, 6.6], color: trim, glow: 0.5}
+  # the screen and its frame
+  - {box: [1, 15.6, 9, 15, 27, 12], color: case}
+  - {box: [1.8, 16.4, 8.6, 14.2, 26.2, 9], color: "#0c1018", bevel: 0}
+  - {box: [3, 18, 8.4, 4, 20.4, 8.6], color: down, glow: 1, bevel: 0}
+  - {box: [5, 17.4, 8.4, 6, 19.6, 8.6], color: down, glow: 1, bevel: 0}
+  - {box: [7, 18.4, 8.4, 8, 21.4, 8.6], color: up, glow: 1, bevel: 0}
+  - {box: [9, 20.4, 8.4, 10, 23, 8.6], color: up, glow: 1, bevel: 0}
+  - {box: [11, 22, 8.4, 12, 25.2, 8.6], color: up, glow: 1, bevel: 0}
+  # the coin
+  - {box: [5.6, 27, 9.6, 10.4, 31, 11.4], color: trim, glow: 0.7}
+  - {box: [6.8, 28, 9.3, 9.2, 30, 9.6], color: "#fff2cf", glow: 1, bevel: 0}

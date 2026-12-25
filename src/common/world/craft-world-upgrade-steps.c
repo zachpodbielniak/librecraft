@@ -1411,6 +1411,19 @@ upgrade_49_to_50(
 	return TRUE;
 }
 
+/* 50 → 51 (0.91): librecoin in the ledger, the pool and the exchange */
+static gboolean
+upgrade_50_to_51(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1520,4 +1533,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_48_to_49, NULL, NULL);
 	craft_world_upgrader_add_step(self, 49, "links between worlds and compute to let: more in internet.yaml, compute.yaml and progression.yaml (nothing to convert)",
 	                              upgrade_49_to_50, NULL, NULL);
+	craft_world_upgrader_add_step(self, 50, "librecoin: a second currency in economy.yaml (nothing to convert)",
+	                              upgrade_50_to_51, NULL, NULL);
 }

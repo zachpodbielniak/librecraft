@@ -1322,7 +1322,7 @@ handle_use_block(
 		s->board_open = TRUE;
 		return;
 	}
-	if (g_strcmp0(name, "vending_machine") != 0 &&
+	if (g_strcmp0(name, "vending_machine") != 0 && g_strcmp0(name, "exchange_terminal") != 0 &&
 	    !craft_claims_check(self, s, x, y, z,
 	                        craft_region_block_entity_at(region, x, y, z) != NULL ? CRAFT_CLAIM_ACTION_USE : CRAFT_CLAIM_ACTION_BUILD))
 		return;
@@ -2355,6 +2355,9 @@ craft_player_handle(
 				return TRUE;
 			/* a vending machine's buttons sell to this player (0.50) */
 			if (be != NULL && craft_economy_vending_action(self, region, s, be, id))
+				;
+			/* (0.91) and an exchange's */
+			else if (be != NULL && craft_librecoin_window_action(self, s, be, id))
 				;
 			/* (0.59) a hideout station's Upgrade and Send */
 			else if (be != NULL && craft_hideout_action(self, region, s, be, id))

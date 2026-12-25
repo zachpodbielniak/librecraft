@@ -1,0 +1,326 @@
+/* test-librecoin.c - mining and the exchange (0.91)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+#include "librecraft.h"
+#include "../src/server/craft-server-private.h"
+#include "../src/server/craft-economy.h"
+#include "craft-test-bot.h"
+
+#include <math.h>
+#include <string.h>
+
+typedef struct
+{
+	gchar                 *dir;
+	CraftConfig           *config;
+	CraftServer           *server;
+	CraftItemRegistry     *items;
+	LrgVoxelBlockRegistry *blocks;
+	Bot                   *bot;
+	gint                   x;
+	gint                   z;
+} World;
+
+#define BLOCK(name) lrg_voxel_block_registry_lookup(w->blocks, (name))
+#define ITEM(name)  craft_item_registry_lookup(w->items, (name))
+#define AT(dx, y)   bot_block(w->bot, w->x + (dx), (y), w->z)
+
+static void
+world_setup(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+
+	(void)data;
+	w->dir = bot_tmp_dir();
+	w->config = craft_config_new();
+	craft_config_set_string(w->config, "server.world.generator", "flat", NULL);
+	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
+	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
+	craft_config_set_int(w->config, "server.performance.chunk_sends_per_tick", 64, NULL);
+	craft_config_set_int(w->config, "server.world.spawn_radius", 0, NULL);
+	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);
+	craft_config_set_string(w->config, "server.gameplay.default_gamemode", "survival", NULL);
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
+	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
+	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.power.enabled", FALSE, NULL);
+	/* an hour of one second: a day of twenty-four */
+	craft_config_set_int(w->config, "server.librecoin.hour_seconds", 1, NULL);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	w->blocks = craft_blocks_load(NULL, NULL);
+	w->items = craft_item_registry_load(w->blocks, NULL, NULL);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, w->bot->id != 0 && w->bot->inv_updates > 0);
+	w->x = (gint)floor(w->bot->spawn[0]);
+	w->z = (gint)floor(w->bot->spawn[2]);
+	BOT_WAIT(w->bot, AT(1, 64) > 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->bot->spawn[0], 65.0, w->bot->spawn[2],
+	                                         0.0, 0.0, TRUE));
+	bot_pump(w->bot, 100);
+}
+
+static void
+world_teardown(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	bot_free(w->bot);
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	g_object_unref(w->config);
+	g_object_unref(w->items);
+	g_object_unref(w->blocks);
+	bot_rm_rf(w->dir);
+	g_free(w->dir);
+}
+
+
+/* the net is simulated apart from the blocks: a machine that says where it is */
+#define KEY(dx, dz)  ((guint64)craft_block_key(w->x + (dx), 65, w->z + (dz)))
+
+/* seconds go by, @tf TF working at @job */
+static void
+seconds(
+	World        *w,
+	guint         n,
+	gdouble       tf,
+	CraftRackJob  job
+){
+	CraftRackReport r;
+	CraftRackLoads loads;
+	guint i;
+
+	for (i = 0; i < n; i++)
+	{
+		memset(&r, 0, sizeof(r));
+		r.key = (gint64)KEY(4, 0);
+		r.owner = "Hero";
+		r.name = "rack";
+		r.gpu[job] = r.gpu_done[job] = tf;
+		r.servers = r.running = 1;
+		craft_compute_report(w->server, &r, &loads);
+		bot_pump(w->bot, 1000);
+	}
+}
+
+#define LIBRE(name) craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, (name))
+
+static void
+says(
+	World       *w,
+	Bot         *b,
+	const gchar *line,
+	const gchar *answer
+){
+	g_ptr_array_set_size(b->chat, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	bot_pump(w->bot, 150);
+	{
+		guint i;
+
+		for (i = 0; i < 200 && !bot_chat_contains(b, answer); i++)
+			bot_pump(b, 25);
+		/* what was said instead */
+		if (!bot_chat_contains(b, answer))
+			for (i = 0; i < b->chat->len; i++)
+				g_printerr("%s: %s\n", line, (const gchar *)g_ptr_array_index(b->chat, i));
+	}
+	g_assert_true(bot_chat_contains(b, answer));
+}
+
+/* the arithmetic alone */
+static void
+test_rules(void)
+{
+	g_autoptr(GError) error = NULL;
+	CraftLibrecoinRules r;
+	gint64 one;
+	gint64 many = 0;
+	gdouble moved = 0.0;
+	gint i;
+
+	g_assert_true(craft_librecoin_rules_load(&r, craft_get_data_dir(), &error));
+	g_assert_no_error(error);
+	g_assert_cmpfloat_with_epsilon(craft_librecoin_rules_reward(&r, 0) * r.hours, 480.0, 1e-6);
+	g_assert_cmpfloat_with_epsilon(craft_librecoin_rules_reward(&r, 60 * 24 - 1) * r.hours, 480.0, 1e-6);
+	g_assert_cmpfloat_with_epsilon(craft_librecoin_rules_reward(&r, 60 * 24) * r.hours, 240.0, 1e-6);
+	/* it never dies */
+	g_assert_cmpfloat_with_epsilon(craft_librecoin_rules_reward(&r, G_MAXUINT64) * r.hours, 48.0, 1e-6);
+	g_assert_cmpfloat_with_epsilon(craft_librecoin_rules_network(&r, 24), 2040.0, 1e-6);
+	g_assert_cmpfloat(craft_librecoin_rules_network(&r, G_MAXUINT64), ==, 2000000.0);
+	/* a big trade costs what many small ones do, but for their rounding */
+	one = craft_librecoin_rules_cost(&r, 0.0, 1000);
+	for (i = 0; i < 10; i++, moved += 100.0)
+		many += craft_librecoin_rules_cost(&r, moved, 100);
+	g_assert_cmpint(many, >=, one);
+	g_assert_cmpint(many, <=, one + 10);
+	/* and there and back is never a gain, whatever the price */
+	for (i = -3000; i <= 9000; i += 97)
+		for (many = 1; many < 5000; many = many * 3 + 1)
+		{
+			gint64 cost = craft_librecoin_rules_cost(&r, (gdouble)i, many);
+
+			if (cost > 0)
+				g_assert_cmpint(craft_librecoin_rules_worth(&r, (gdouble)i + (gdouble)many, many), <=, cost);
+		}
+	/* the price stays in its bounds: past them there is no trade */
+	g_assert_cmpint(craft_librecoin_rules_cost(&r, 0.0, 50000), ==, 0);
+	g_assert_cmpint(craft_librecoin_rules_worth(&r, 0.0, 50000), ==, 0);
+	g_assert_cmpint(craft_librecoin_rules_cost(&r, 0.0, -5), ==, 0);
+	g_assert_cmpint(craft_librecoin_rules_worth(&r, 0.0, 0), ==, 0);
+	/* what was moved is forgotten: a quarter in a day */
+	for (i = 0, moved = 1000.0; i < 24; i++)
+		moved = craft_librecoin_rules_settle(&r, moved);
+	g_assert_cmpfloat_with_epsilon(moved, 750.0, 1e-6);
+}
+
+/* files that make no sense are refused */
+static void
+test_bad_rules(void)
+{
+	static const gchar *const bad[] = {
+		"", "mining: {}", "[1, 2]",
+		"mining: { reward: 480, hours: 0, halving: 60, least: 48 }\nnetwork: { tf: 1, growth: 0, most: 1 }\nexchange: { start: 5, depth: 1, back: 0, spread: 0, least: 1, most: 9 }",
+		"mining: { reward: .inf, hours: 24, halving: 60, least: 48 }\nnetwork: { tf: 1, growth: 0, most: 1 }\nexchange: { start: 5, depth: 1, back: 0, spread: 0, least: 1, most: 9 }",
+		"mining: { reward: 480, hours: 24, halving: 60, least: 48 }\nnetwork: { tf: 1, growth: 0, most: 1 }\nexchange: { start: 5, depth: 1, back: 0, spread: 0, least: 6, most: 9 }"
+	};
+	g_autofree gchar *dir = bot_tmp_dir();
+	g_autofree gchar *file = g_build_filename(dir, "librecoin.yaml", NULL);
+	guint i;
+
+	g_mkdir_with_parents(dir, 0700);
+	for (i = 0; i < G_N_ELEMENTS(bad); i++)
+	{
+		g_autoptr(GError) error = NULL;
+		CraftLibrecoinRules r;
+
+		g_assert_true(g_file_set_contents(file, bad[i], -1, NULL));
+		g_assert_false(craft_librecoin_rules_load(&r, dir, &error));
+		g_assert_nonnull(error);
+	}
+	bot_rm_rf(dir);
+}
+
+/* racks kept for mining earn; those for anything only when told; the day's pay */
+static void
+test_mining(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	/* 2000 TF beside the network's 2000: half of 20 an hour */
+	says(w, w->bot, "/librecoin", "You have 0 librecoin");
+	seconds(w, 4, 2000.0, CRAFT_RACK_JOB_ANY);
+	says(w, w->bot, "/librecoin", "and 0.00 in the pool");
+	says(w, w->bot, "/librecoin mine on", "mine when nothing else needs them");
+	seconds(w, 26, 2000.0, CRAFT_RACK_JOB_ANY);
+	/* the day is over: about 220 of it, no more than half of 480 */
+	g_assert_cmpint(LIBRE("Hero"), >=, 120);
+	g_assert_cmpint(LIBRE("Hero"), <=, 245);
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, 0);
+	g_assert_true(bot_chat_contains(w->bot, "librecoin today"));
+}
+
+/* the exchange, sending, what is refused */
+static void
+test_exchange(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *ann = bot_join(w->server, "Ann");
+	g_autofree gchar *fill = g_strdup_printf("/fill %d 65 %d %d 65 %d exchange_terminal", w->x + 2, w->z, w->x + 2, w->z);
+	g_autofree gchar *line = NULL;
+	gint64 coins;
+
+	(void)data;
+	BOT_WAIT(ann, ann->id != 0);
+	g_assert_true(craft_economy_transfer(w->server, "@bank", "Hero", 1000, "granted", NULL));
+	says(w, w->bot, "/librecoin buy 10", "within five blocks of an exchange terminal");
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", fill));
+	BOT_WAIT(w->bot, AT(2, 65) == BLOCK("exchange_terminal"));
+	says(w, w->bot, "/librecoin buy 100", "Bought 100 librecoin");
+	g_assert_cmpint(LIBRE("Hero"), ==, 100);
+	coins = craft_economy_balance(w->server, "Hero");
+	g_assert_cmpint(coins, <, 500);
+	says(w, w->bot, "/librecoin buy 1000", "Not enough coins");
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, coins);
+	says(w, w->bot, "/librecoin sell 101", "Not enough librecoin");
+	says(w, w->bot, "/librecoin sell 100", "Sold 100 librecoin");
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), <, 1000);
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), >, 900);
+	/* its window */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", w->x + 2, 65, w->z));
+	BOT_WAIT(w->bot, w->bot->container_kind != NULL && w->bot->container_props != NULL);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "buy10", ""));
+	BOT_WAIT(w->bot, LIBRE("Hero") == 10);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "buy-10", ""));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "sell1", ""));
+	BOT_WAIT(w->bot, LIBRE("Hero") == 9);
+	/* to somebody else */
+	says(w, w->bot, "/librecoin send Ann 4", "Sent Ann 4 librecoin");
+	g_assert_cmpint(LIBRE("Ann"), ==, 4);
+	says(w, w->bot, "/librecoin send Ann -4", "/librecoin, mine on|off");
+	says(w, w->bot, "/librecoin send @bank 4", "/librecoin, mine on|off");
+	says(w, w->bot, "/librecoin send Hero 4", "You cannot pay yourself");
+	says(w, ann, "/librecoin grant Ann 1000", "/librecoin, mine on|off");
+	/* frozen is frozen in both */
+	says(w, w->bot, "/economy freeze Ann", "frozen");
+	says(w, ann, "/librecoin send Hero 1", "That account is frozen");
+	g_assert_cmpint(LIBRE("Ann"), ==, 4);
+	line = craft_librecoin_trade(w->server, "Hero", G_MININT64);
+	g_assert_nonnull(line);
+	g_assert_cmpint(LIBRE("Hero"), ==, 5);
+	bot_free(ann);
+}
+
+/* a restart: balances from the ledger, the pool, the setting */
+static void
+test_restart(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+
+	(void)data;
+	says(w, w->bot, "/librecoin grant Hero 77", "Granted Hero 77 librecoin");
+	g_assert_true(craft_economy_transfer(w->server, "@bank", "Hero", 5, "granted", NULL));
+	says(w, w->bot, "/librecoin mine on", "mine when nothing else needs them");
+	seconds(w, 3, 2000.0, CRAFT_RACK_JOB_MINE);
+	bot_free(w->bot);
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	g_assert_cmpint(LIBRE("Hero"), ==, 77);
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, 5);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, w->bot->id != 0);
+	says(w, w->bot, "/librecoin", "Servers for anything mine when nothing needs them");
+	g_assert_false(bot_chat_contains(w->bot, "and 0.00 in the pool"));
+}
+
+int
+main(
+	int    argc,
+	char **argv
+){
+	g_test_init(&argc, &argv, NULL);
+#define ADD(name, func) g_test_add("/librecoin/" name, World, NULL, world_setup, func, world_teardown)
+	g_test_add_func("/librecoin/rules", test_rules);
+	g_test_add_func("/librecoin/bad-rules", test_bad_rules);
+	ADD("mining", test_mining);
+	ADD("exchange", test_exchange);
+	ADD("restart", test_restart);
+	return g_test_run();
+}

@@ -242,6 +242,8 @@ craft_compute_report(
 	CraftCompute *c = self->compute;
 	RackRow *r;
 	gdouble left;
+	gboolean busy = FALSE;     /* a project takes the graphics work left over */
+	gboolean any;
 
 	memset(loads, 0, sizeof(*loads));
 	if (c == NULL)
@@ -285,9 +287,18 @@ craft_compute_report(
 
 			want[CRAFT_RACK_JOB_ANY] = 1.0;
 			want[CRAFT_RACK_JOB_PROJECT] = 1.0;
+			busy = p->gpu;
 		}
 	}
 	g_mutex_unlock(&c->lock);
+	/* (0.91) what nothing else needs mines; what a tenant has leased and does
+	 * not use too, until they do */
+	if (craft_librecoin_work(self, report->owner, report->gpu_done[CRAFT_RACK_JOB_MINE], busy ? 0.0 : left, &any))
+	{
+		loads->gpu[CRAFT_RACK_JOB_MINE] = 1.0;
+		if (any && !busy)
+			loads->gpu[CRAFT_RACK_JOB_ANY] = 1.0;
+	}
 }
 
 /* adds @owner's racks that @from can talk to, at most @most TF of them: the TF added */

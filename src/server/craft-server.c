@@ -1135,6 +1135,7 @@ open_world(
 			return FALSE;
 		craft_rack_set_table(racks);
 		craft_let_init(self);
+		craft_librecoin_init(self);
 		craft_compute_init(self);
 		craft_internet_init(self);
 		if (!craft_ai_init(self, error))
@@ -3110,6 +3111,8 @@ run_command(
 		craft_server_mods_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "job") == 0)
 		craft_jobs_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "librecoin") == 0)
+		craft_librecoin_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "compute") == 0)
 		craft_compute_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "net") == 0)
@@ -4435,6 +4438,7 @@ global_phase_begin(
 	craft_jobs_tick(self);
 	craft_compute_global_tick(self);
 	craft_let_tick(self);
+	craft_librecoin_tick(self);
 	craft_internet_global_tick(self);
 	craft_ai_global_tick(self);
 	/* world modes (0.54): their signals, on this thread */
@@ -5099,6 +5103,7 @@ craft_server_finalize(
 	craft_ai_free(self);
 	craft_compute_free(self);
 	craft_let_free(self);
+	craft_librecoin_free(self);
 	craft_internet_free(self);
 	craft_rack_set_table(NULL);
 	craft_jobs_free(self);

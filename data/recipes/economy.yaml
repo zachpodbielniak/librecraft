@@ -4,3 +4,5 @@ recipes:
   - { type: shaped, pattern: ["SGS", "SCS", "SGS"], key: { S: steel_ingot, G: glass, C: circuit_board }, result: bank_terminal }
   - { type: shaped, pattern: ["WWW"], key: { W: wool }, result: market_awning, count: 3 }
   - { type: shaped, pattern: ["PPP", "PNP", "S S"], key: { P: "#planks", N: paper, S: stick }, result: job_board }
+  # librecoin (0.91)
+  - { type: shaped, pattern: ["SGS", "MCM", "SNS"], key: { S: steel_ingot, G: glass, M: microchip, C: computer, N: network_cable }, result: exchange_terminal }

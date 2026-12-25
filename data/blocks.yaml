@@ -3746,3 +3746,19 @@ blocks:
     facing-shift: 8
     boxes:
       - [1, 0, 0, 15, 12, 12]
+  # 0.91: librecoin for coins and back (docs/gameplay/librecoin.org); a model
+  - name: exchange_terminal
+    fluid-passable: false
+    tiles: {front: 665, side: 408, back: 408, top: 408, bottom: 408}
+    color: "#2c2f3a"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 3, 15, 16, 15]
+  - name: exchange_terminal_top
+    tiles: {front: 664, side: 408, back: 408, top: 408, bottom: 408}
+    color: "#2c2f3a"
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 8, 15, 15, 12]

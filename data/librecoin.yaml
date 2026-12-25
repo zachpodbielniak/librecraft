@@ -1,0 +1,21 @@
+# Librecoin (0.91; docs/gameplay/librecoin.org): what mining pays and what the
+# exchange asks.  Nothing is really mined: it is arithmetic, once a second.
+#
+# mining:
+#   reward     librecoin the world pays out in a game day, whoever mines
+#   hours      parts of a day it is shared out in
+#   halving    game days after which the reward is half
+#   least      it never falls below this, a day
+# network: everybody else in the world mines too
+#   tf         what they have on the first day
+#   growth     how much more every day (0.02: two in a hundred)
+#   most       and no more than this
+# exchange: librecoin for coins and back
+#   start      coins for one when nobody trades
+#   depth      librecoin bought or sold that move the price by e (2.7 times)
+#   back       how much of that is forgotten in a game day
+#   spread     what the exchange keeps of every trade, each way
+#   least, most  the price stays between these
+mining: { reward: 480, hours: 24, halving: 60, least: 48 }
+network: { tf: 2000, growth: 0.02, most: 2000000 }
+exchange: { start: 5, depth: 2000, back: 0.25, spread: 0.03, least: 1, most: 500 }

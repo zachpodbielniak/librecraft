@@ -21,6 +21,13 @@ G_BEGIN_DECLS
 #define CRAFT_TYPE_VENDING_MACHINE (craft_vending_machine_get_type())
 G_DECLARE_FINAL_TYPE(CraftVendingMachine, craft_vending_machine, CRAFT, VENDING_MACHINE, CraftBlockEntity)
 
+/* (0.91) craft-librecoin.c */
+#define CRAFT_TYPE_EXCHANGE_TERMINAL (craft_exchange_terminal_get_type())
+G_DECLARE_FINAL_TYPE(CraftExchangeTerminal, craft_exchange_terminal, CRAFT, EXCHANGE_TERMINAL, CraftBlockEntity)
+
+CraftBlockEntity *
+craft_exchange_terminal_new(void);
+
 CraftBlockEntity *
 craft_vending_machine_new(
 	CraftItemRegistry *items

@@ -132,6 +132,7 @@ models:
   - {block: emergency_generator, file: emergency_generator.glb, far: emergency_generator.far.glb, icon: emergency_generator.png}
   - {block: satellite_uplink, file: satellite_uplink.glb, far: satellite_uplink.far.glb, icon: satellite_uplink.png, glow: always}
   - {block: deep_space_dish, file: deep_space_dish.glb, far: deep_space_dish.far.glb, icon: deep_space_dish.png, height: 2, glow: always}
+  - {block: exchange_terminal, file: exchange_terminal.glb, far: exchange_terminal.far.glb, icon: exchange_terminal.png, height: 2, glow: always}
   - {block: radio, file: radio.glb, far: radio.far.glb, icon: radio.png, glow: always}
   - {block: radio_relay, file: radio_relay.glb, far: radio_relay.far.glb, icon: radio_relay.png, glow: always}
   - {block: intel_desk, file: intel_desk.glb, far: intel_desk.far.glb, icon: intel_desk.png}

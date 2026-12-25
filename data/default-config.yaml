@@ -839,6 +839,17 @@ server:
     # Range 0 to 1000000000. Default: 100000.
     transfer_cap: 100000
 
+  # Librecoin (0.91): spare compute mines it, an exchange swaps it for coins. All simulated; see docs/gameplay/librecoin.org.
+  librecoin:
+
+    # Whether there is any. Off: racks kept for mining rest, the exchange is closed; what players have stays theirs.
+    # true or false. Default: true.
+    enabled: true
+
+    # Real seconds until the next share of the day's reward (50: an hour of the game's day). data/librecoin.yaml has the reward and the prices.
+    # Range 1 to 86400. Default: 50.
+    hour_seconds: 50
+
   # Nuclear power (0.49): reactors, meltdowns and radiation; see docs/gameplay/nuclear.org.
   nuclear:
 

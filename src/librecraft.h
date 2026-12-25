@@ -69,6 +69,7 @@
 #include "common/game/craft-compute.h"
 #include "common/game/craft-ai-table.h"
 #include "common/game/craft-link-table.h"
+#include "common/game/craft-librecoin-rules.h"
 #include "common/world/craft-block-data-store.h"
 #include "common/world/craft-world-edit.h"
 #include "common/world/craft-building.h"

@@ -26,7 +26,7 @@ Go ahead? (yes, no, or what to change)
 #+end_example
 
 - Answer /yes/, /no/, or say what to change: then it thinks again.
-- Each robot in the plan gets a program, bound to its fourth mode. *That mode's old program is replaced.*
+- Each robot in the plan gets a program, bound to its fourth mode. *That mode's old program is replaced.* A robot the plan only speaks of stays out of it.
 - Every three minutes it looks at the robots' screens, says how it goes, and mends a program that is broken.
 - *Q* stops it, and everybody.
 
@@ -42,6 +42,7 @@ Go ahead? (yes, no, or what to change)
 :END:
 - A computer with an AI within reach, as for =ai=. The smallest model writes programs too, but /Useful/ and better plan better.
 - Robots near a player or a chunk loader, within 128 blocks of the computer or near a [[file:internet.org::#parts][wireless point]] of your network.
+- The right tool. A robot without a pickaxe breaks stone and ores, but nothing drops. From 0.93.2 the AI sees what each robot holds and carries, and the plan's last line says when a tool is missing: put one into the robot's panel first.
 - Charged batteries. A crew does not charge itself unless you ask for that.
 
 * What keeps it safe

@@ -2667,6 +2667,8 @@ void         craft_player_use_block          (CraftServer       *self,
 gboolean     craft_trade_init                (CraftServer       *self,
                                               GError           **error);
 void         craft_trade_clear               (CraftServer       *self);
+gchar       *craft_trade_goods               (CraftServer       *self,
+                                              CraftTrader       *trader);
 void         craft_trade_region_tick         (CraftServer       *self,
                                               CraftTickRegion   *region);
 void         craft_trade_prepare             (CraftServer       *self,

@@ -256,6 +256,14 @@ person(
 		*shown = g_strdup(dealer ? "The dealer" : "The trader");
 		*key = g_strdup_printf("%s|%s", player, dealer ? "dealer" : kind);
 		g_string_append_printf(who, "You are %s. ", is);
+		/* (a dealer's stock is their own, not the stall's list) */
+		if (!dealer)
+		{
+			g_autofree gchar *goods = craft_trade_goods(self, CRAFT_TRADER(e));
+
+			if (goods != NULL)
+				g_string_append(who, goods);
+		}
 		return TRUE;
 	}
 	return FALSE;

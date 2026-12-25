@@ -219,6 +219,7 @@ people:
 From 0.92 =/talk WORDS= says something to whoever stands next to you: a townsperson, a trader, a [[file:librecoin.org::#dealers][dealer]].
 
 - With [[file:../computers/ai.org][AI]] on the server and compute of yours, they answer in their own words. They know who they are, their trade, what they are doing, what they think of you, and the last few things you two said, also the next day. One of your computers has to be running.
+- Traders know what they sell and buy, and for how much (0.93.2). What others tell you about goods or places may be talk.
 - *They can only talk.* They give nothing, change no price and open no door, whatever you tell them.
 - Without AI they say what they always said.
 - It costs one small question of the day's limits. =server.ai.townspeople: false= switches it off.

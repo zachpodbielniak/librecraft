@@ -247,6 +247,49 @@ trader_of(
 	return &self->trade->traders[kind];
 }
 
+/**
+ * craft_trade_goods: (skip)
+ * @self: the server
+ * @trader: a trader
+ *
+ * What @trader deals in, in words (0.93.2): somebody who speaks for them has
+ * to know it, or makes goods up.  The table does not change while the server
+ * runs, so any thread may ask.
+ *
+ * Returns: (transfer full) (nullable): "You sell ruby, 1 for 40 coins; ... You
+ *   buy ...", or %NULL for a trader without a list
+ */
+gchar *
+craft_trade_goods(
+	CraftServer *self,
+	CraftTrader *trader
+){
+	const Trader *t = trader_of(self, CRAFT_TRADER_GET_CLASS(trader)->trader);
+	GString *out;
+	guint side;
+	guint i;
+
+	if (t == NULL || t->n_sells + t->n_buys == 0)
+		return NULL;
+	out = g_string_new(NULL);
+	for (side = 0; side < 2; side++)
+	{
+		const Offer *offers = (side == 0) ? t->sells : t->buys;
+		guint n = (side == 0) ? t->n_sells : t->n_buys;
+
+		for (i = 0; i < n; i++)
+		{
+			g_autofree gchar *name = g_strdelimit(g_strdup(offers[i].name), "_", ' ');
+
+			g_string_append_printf(out, "%s%s, %u for %u coin%s", i > 0 ? "; " : (side == 0) ? "You sell: " : "You buy: ",
+			                       name, offers[i].count, offers[i].price, offers[i].price == 1 ? "" : "s");
+		}
+		if (n > 0)
+			g_string_append(out, ". ");
+	}
+	return g_string_free(out, FALSE);
+}
+
 /* ── the stall ───────────────────────────────────────────────────────── */
 
 struct _CraftTradeStall

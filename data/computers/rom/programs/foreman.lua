@@ -43,7 +43,8 @@ local change = ""
 while true do
   plan = ask(rules .. (plan and ("Your plan was:\n" .. plan .. "\nChange it: " .. change .. "\n") or "")
     .. "Look at my_robots, my_land and my_storage. Then answer with the plan only: one line for each robot you want, "
-    .. "its 16 digit id first, then what it does; and a last line with what may go wrong. Use as few robots as it takes. Load and start nothing yet.", "look")
+    .. "beginning with its 16 digit id, then what it does; and a last line with what may go wrong. Leave out the robots you do not need. Use as few as it takes. "
+    .. "If the goal needs a tool a robot does not hold (a pickaxe for stone and ores, or nothing drops), say so in the last line. Load and start nothing yet.", "look")
   if not plan then return end
   print(plan)
   write("Go ahead? (yes, no, or what to change) ")
@@ -54,8 +55,12 @@ while true do
 end
 local crew, known, was_off = {}, {}, {}
 for _, r in ipairs(robots) do known[r.id] = r; was_off[r.id] = not r.on end
-for id in plan:lower():gmatch("%x+") do
-  if known[id] then crew[#crew + 1] = known[id]; known[id] = nil end
+-- (a robot is in the crew when a line begins with it, a "1." or a "Robot" before it or not; not when it is only spoken of)
+for line in plan:lower():gmatch("[^\n]+") do
+  for at, id in line:gmatch("()(%x+)") do
+    if at > 12 then break end
+    if known[id] then crew[#crew + 1] = known[id]; known[id] = nil; break end
+  end
 end
 if #crew == 0 then printError("The plan names none of your robots."); return end
 

@@ -192,6 +192,7 @@ stand_in(
 		g_autofree gchar *robots = NULL;
 		g_autofree gchar *answer = NULL;
 		gchar id[17] = "";
+		gchar other[17] = "none";
 
 		memset(&d, 0, sizeof(d));
 		if (config != NULL && door_open(&d, config) && door_hello(&d))
@@ -204,9 +205,16 @@ stand_in(
 			for (c = robots; *c != '\0' && *id == '\0'; c++)
 				if (strspn(c, "0123456789abcdef") >= 16)
 					g_strlcpy(id, c, sizeof(id));
+			/* and another robot's, if there is one: it is not wanted */
+			for (c = strchr(robots, '\n'); c != NULL && *c != '\0'; c++)
+				if (strspn(c, "0123456789abcdef") >= 16)
+				{
+					g_strlcpy(other, c, sizeof(other));
+					break;
+				}
 		}
 		if (strstr(said->str, "Load and start nothing yet") != NULL)
-			answer = g_strdup_printf("%s goes up and down.\nIt may run out of battery.", id);
+			answer = g_strdup_printf("1. %s goes up and down.\nIt may run out of battery. Robot %s stays off.", id, other);
 		else if (strstr(said->str, "load it with load_robot") != NULL)
 		{
 			g_autofree gchar *args = g_strdup_printf("{\"robot\":\"%s\",\"name\":\"crew.lua\",\"text\":\"while true do robot.up() robot.down() end\","
@@ -986,6 +994,30 @@ test_talk(
 	command(w, "/talk and how are you");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Now the player says: and how are you Answer as yourself.]"));
 	g_assert_false(bot_chat_contains(w->bot, "0 chests"));
+	/* they are told what they deal in, and make nothing up (0.93.2) */
+	{
+		gboolean met = FALSE;
+		guint i;
+		guint k;
+
+		for (i = 0; i < w->server->regions->len; i++)
+		{
+			CraftTickRegion *region = g_ptr_array_index(w->server->regions, i);
+
+			for (k = 0; k < region->entities->len; k++)
+			{
+				CraftEntity *e = g_ptr_array_index(region->entities, k);
+				g_autofree gchar *goods = CRAFT_IS_MERCHANT(e) ? craft_trade_goods(w->server, CRAFT_TRADER(e)) : NULL;
+
+				if (goods == NULL)
+					continue;
+				met = TRUE;
+				g_assert_nonnull(strstr(goods, "You sell: ruby, 1 for 40 coins; "));
+				g_assert_nonnull(strstr(goods, "You buy: "));
+			}
+		}
+		g_assert_true(met);
+	}
 }
 
 /* nobody who only talks gets at a tool */
@@ -1041,6 +1073,11 @@ test_foreman(
 	g_assert_true(shows(w, "goes up and down"));
 	commandf(w, "/type %d 65 %d no", w->x + 2, w->z);
 	expect(w, "Nothing was done.");
+	/* a second robot the plan only speaks of is not in the crew (0.93.2) */
+	commandf(w, "/summon worker_robot %d 65 %d 0", w->x - 3, w->z - 3);
+	bot_pump(w->bot, 400);
+	typed(w, 2, "= #ai.robots() .. ' robots now'");
+	expect(w, "2 robots now");
 	typed(w, 2, "clear");
 	prompt(w);
 	typed(w, 2, "foreman -b 3 go up and down");
@@ -1399,12 +1436,18 @@ test_robot(
 	}
 	g_assert_nonnull(uid);
 	ask(w, "CALL my_robots {}", uid);
+	/* what it holds: a plan needs to know (0.93.2) */
+	ask(w, "CALL my_robots {}", "tool: none; cargo: empty");
 	line = g_strdup_printf("CALL load_robot {\"robot\":\"%s\",\"name\":\"job.lua\",\"text\":\"print(\",\"mode\":2}", uid);
 	ask(w, line, "not loaded, it does not compile");
 	g_free(line);
 	line = g_strdup_printf("CALL load_robot {\"robot\":\"%s\",\"name\":\"job.lua\",\"text\":\"print(11*11) sleep(60)\",\"mode\":2,\"label\":\"Sum\"}", uid);
 	ask(w, line, "done");
 	ask(w, "CALL my_robots {}", "2=job.lua");
+	g_free(line);
+	/* a mode without a program does not count as work */
+	line = g_strdup_printf("CALL start_robot {\"robot\":\"%s\",\"mode\":3}", uid);
+	ask(w, line, "mode 3 has no program");
 	g_free(line);
 	line = g_strdup_printf("CALL start_robot {\"robot\":\"%s\",\"mode\":2}", uid);
 	ask(w, line, "done");

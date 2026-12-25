@@ -380,6 +380,37 @@ tool_my_computers(
 	return TRUE;
 }
 
+/* (0.93.2) what it holds and carries: without the right tool a block it digs
+ * leaves nothing, and a program cannot be planned without knowing */
+static void
+robot_hands(
+	const CraftAiAsker *who,
+	CraftRobot         *robot,
+	GString            *out
+){
+	CraftInventory *inv = craft_robot_get_inventory(robot);
+	guint tool = craft_robot_slot_tool(robot);
+	const CraftItemStack *held = craft_inventory_get(inv, tool);
+	const CraftItemDef *def = (held != NULL && held->count > 0) ? craft_item_registry_get(who->server->items, held->item) : NULL;
+	gboolean any = FALSE;
+	guint i;
+
+	g_string_append_printf(out, "; tool: %s; cargo:", def != NULL ? def->name : "none");
+	/* (the cargo is the slots before the tool's) */
+	for (i = 0; i < tool; i++)
+	{
+		const CraftItemStack *s = craft_inventory_get(inv, i);
+
+		def = (s != NULL && s->count > 0) ? craft_item_registry_get(who->server->items, s->item) : NULL;
+		if (def == NULL)
+			continue;
+		g_string_append_printf(out, "%s %u %s", any ? "," : "", (guint)s->count, def->name);
+		any = TRUE;
+	}
+	if (!any)
+		g_string_append(out, " empty");
+}
+
 static gboolean
 tool_my_robots(
 	const CraftAiAsker *who,
@@ -416,6 +447,7 @@ tool_my_robots(
 				if (path != NULL && *path != '\0')
 					g_string_append_printf(out, " %u=%s", m, path);
 			}
+			robot_hands(who, robot, out);
 			g_string_append_c(out, '\n');
 			n++;
 		}
@@ -959,6 +991,12 @@ tool_start_robot(
 		g_string_append(out, "mode?");
 		return FALSE;
 	}
+	/* (0.93.2) it would switch on, do nothing and count as at work */
+	if (craft_robot_get_mode_program(r, (guint)mode) == NULL)
+	{
+		g_string_append_printf(out, "mode %d has no program", mode);
+		return FALSE;
+	}
 	g_variant_builder_init(&b, G_VARIANT_TYPE("av"));
 	g_variant_builder_add(&b, "v", g_variant_new_double(mode));
 	if (!robot_do(r, "setMode", g_variant_builder_end(&b), out))
@@ -1029,7 +1067,7 @@ static const CraftAiTool tools[] = {
 	  "{\"type\":\"object\",\"properties\":{\"item\":{\"type\":\"string\",\"description\":\"such as iron_ingot\"}},\"required\":[\"item\"]}",
 	  CRAFT_AI_TOOLS_READ, tool_recipe },
 	{ "my_computers", "The player's computers on the network, by name.", NOTHING, CRAFT_AI_TOOLS_READ, tool_my_computers },
-	{ "my_robots", "The player's robots: id, place, battery, programs.", NOTHING, CRAFT_AI_TOOLS_READ, tool_my_robots },
+	{ "my_robots", "The player's robots: id, place, battery, programs, the tool it holds and what it carries.", NOTHING, CRAFT_AI_TOOLS_READ, tool_my_robots },
 	{ "my_machines", "The player's machines, generators and racks: place, on or off, how full.",
 	  "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"description\":\"part of a kind's name, such as battery\"}}}",
 	  CRAFT_AI_TOOLS_READ, tool_my_machines },

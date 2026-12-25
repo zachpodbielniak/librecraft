@@ -16,6 +16,9 @@ getBattery()->now,most (Wh)  refuel()  getPosition()->x,y,z  getFacing()  getId(
 scan([radius 1-8]) -> {{name,x,y,z},...} offsets from it; needs a scanner module
 bindMode(n, path) setModeLabel(n, text) getMode()
 
+Tools: a robot digs with what is in its tool slot (my_robots shows it). Without a pickaxe stone, cobblestone, ores, bricks, concrete and metal still break, but NOTHING drops: they are lost. Dirt, sand, gravel, wood and crops need no tool. If the work needs a tool the robot does not hold, say so to the player instead of digging; the player puts one into the robot's panel, or the program takes it from a chest (suck, select, equip).
+A program that brings something should check that it has it: robot.getItemCount(slot) before it says "delivered".
+
 Costs: a move 0.25 Wh, a dug block 0.5 Wh. A full worker robot has 200 Wh; it charges on a robot dock.
 Keep count of moves so that it can come back, come back while the battery lasts, and stop when the cargo is full (robot.getItemCount(16) > 0).
 

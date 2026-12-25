@@ -169,6 +169,7 @@ typedef struct
 	GString   *text;            /* all there is of the answer */
 	gsize      shown;           /* bytes of it handed out */
 	guint      calls;           /* tools used */
+	guint      under;           /* seconds with less compute than its model takes */
 	guint64    context;         /* bytes the model reads again at every step */
 	guint64    estimate;        /* tokens it must have cost so far */
 	gboolean   written;         /* the program is done */
@@ -285,81 +286,121 @@ wants_work(
 	return !tier->free && (!j->written || j->paid < work_for(tier, j->text->len, j->calls));
 }
 
+/* what a question can still use of the work of one second */
+static gdouble
+need_of(
+	const CraftAi *ai,
+	const Job     *j
+){
+	/* what still writes is never full; what is written has an end */
+	return j->written ? MAX(work_for(craft_ai_table_get_tier(ai->table, j->tier), j->text->len, j->calls) - j->paid, 0.0) : G_MAXDOUBLE;
+}
+
 /**
  * craft_ai_credit: (skip)
  * @self: the server
  * @rack: a rack's block
- * @done: (array fixed-size=6): TF-seconds of graphics work it has just
- *   done, by the job its servers are kept for
- * @wanted: (array fixed-size=6): set to 1 for each job there is more for
+ * @running: (array fixed-size=6): TF of graphics compute it has, by the job
+ *   its servers are kept for
+ * @done: (array fixed-size=6): TF-seconds they have just done
+ * @wanted: (array fixed-size=6): how busy each kind is to be, 0 to 1
  *
- * Once a second from every loaded rack, on its region's thread.  The AI
- * comes before projects and mining.
+ * Once a second from every loaded rack, on its region's thread.  First
+ * what is leased, no more than was leased, from servers kept for rent and
+ * then from those kept for anything; then the owner's own questions.
  *
- * Returns: what is left for them of the work of servers kept for anything
+ * Fix: CWE-400 / CWE-841 - a small lease must not take a large share, nor
+ * keep servers busy that nobody pays for.
+ *
+ * Returns: what is left for projects and mining of the work of servers
+ *   kept for anything
  */
 gdouble
 craft_ai_credit(
-	CraftServer *self,
-	gint64       rack,
+	CraftServer   *self,
+	gint64         rack,
+	const gdouble *running,
 	const gdouble *done,
-	gdouble     *wanted
+	gdouble       *wanted
 ){
 	CraftAi *ai = self->ai;
 	gdouble any = done[CRAFT_RACK_JOB_ANY];
-	guint n = 0;
-	guint lent = 0;
+	gdouble rent = done[CRAFT_RACK_JOB_RENT];
+	gdouble own = done[CRAFT_RACK_JOB_AI];
+	gdouble leased = 0.0;
+	guint mine = 0;
+	guint pass;
 	guint i;
 	guint k;
 
 	if (ai == NULL)
 		return any;
 	g_mutex_lock(&ai->lock);
-	for (i = 0; i < ai->jobs->len; i++)
+	for (pass = 0; pass < 2; pass++)
 	{
-		const Job *j = g_ptr_array_index(ai->jobs, i);
+		guint left = mine;
 
-		if (wants_work(ai, j))
-			for (k = 0; k < j->racks->len; k++)
-				if (g_array_index(j->racks, CraftAiRack, k).key == rack)
-				{
-					n++;
-					lent += g_array_index(j->racks, CraftAiRack, k).leased ? 1 : 0;
-				}
-	}
-	if (n > 0)
-	{
-		/* servers kept for AI answer their owner, those kept for rent who
-		 * leases them, and those kept for anything everybody alike */
-		gdouble own = any / n + ((n > lent) ? done[CRAFT_RACK_JOB_AI] / (n - lent) : 0.0);
-		gdouble let = any / n + ((lent > 0) ? done[CRAFT_RACK_JOB_RENT] / lent : 0.0);
-
-		wanted[CRAFT_RACK_JOB_ANY] = 1.0;
-		if (n > lent)
-			wanted[CRAFT_RACK_JOB_AI] = 1.0;
-		if (lent > 0)
-			wanted[CRAFT_RACK_JOB_RENT] = 1.0;
 		for (i = 0; i < ai->jobs->len; i++)
 		{
 			Job *j = g_ptr_array_index(ai->jobs, i);
 
-			if (wants_work(ai, j))
-				for (k = 0; k < j->racks->len; k++)
+			if (!wants_work(ai, j))
+				continue;
+			for (k = 0; k < j->racks->len; k++)
+			{
+				const CraftAiRack *r = &g_array_index(j->racks, CraftAiRack, k);
+				gdouble most;
+				gdouble got = 0.0;
+
+				if (r->key != rack)
+					continue;
+				most = MIN(r->tf, need_of(ai, j));
+				if (r->leased && pass == 0)
 				{
-					const CraftAiRack *r = &g_array_index(j->racks, CraftAiRack, k);
+					gdouble from_rent = MIN(most, rent);
+					gdouble from_any = MIN(most - from_rent, any);
 
-					gdouble share = r->leased ? let : own;
+					rent -= from_rent;
+					any -= from_any;
+					got = from_rent + from_any;
+					leased += r->tf;
+				}
+				else if (!r->leased && pass == 0)
+					mine++;
+				else if (!r->leased && left > 0)
+				{
+					/* evenly among the owner's own; what one leaves the next may have */
+					gdouble from_own = MIN(most, own / left);
+					gdouble from_any = MIN(most - from_own, any / left);
 
-					if (r->key != rack || share <= 0.0)
-						continue;
-					/* no faster than the line to it carries */
-					j->paid += MIN(share, r->tf);
+					own -= from_own;
+					any -= from_any;
+					got = from_own + from_any;
+					left--;
+				}
+				if (got > 0.0)
+				{
+					j->paid += got;
 					j->moved = g_get_monotonic_time();
 				}
+			}
 		}
-		any = 0.0;
 	}
 	g_mutex_unlock(&ai->lock);
+	if (leased > 0.0)
+	{
+		gdouble rest = MAX(leased - running[CRAFT_RACK_JOB_RENT], 0.0);
+
+		if (running[CRAFT_RACK_JOB_RENT] > 0.0)
+			wanted[CRAFT_RACK_JOB_RENT] = MIN(leased / running[CRAFT_RACK_JOB_RENT], 1.0);
+		if (running[CRAFT_RACK_JOB_ANY] > 0.0)
+			wanted[CRAFT_RACK_JOB_ANY] = MIN(rest / running[CRAFT_RACK_JOB_ANY], 1.0);
+	}
+	if (mine > 0)
+	{
+		wanted[CRAFT_RACK_JOB_ANY] = 1.0;
+		wanted[CRAFT_RACK_JOB_AI] = 1.0;
+	}
 	return any;
 }
 
@@ -1350,6 +1391,28 @@ busy(
 	return j->state == JOB_RUNNING || (j->state == JOB_OVER && j->day != 0 && !j->written);
 }
 
+/* Fix: CWE-841 - what is leased is leased once: questions asked at the same
+ * time divide it.  Under the lock; @j counts, whatever its state */
+static void
+share_leases(
+	CraftAi   *ai,
+	const Job *j,
+	GArray    *racks
+){
+	guint n = 1;
+	guint i;
+
+	for (i = 0; i < ai->jobs->len; i++)
+	{
+		const Job *other = g_ptr_array_index(ai->jobs, i);
+
+		n += (other != j && other->state == JOB_RUNNING && g_strcmp0(other->player, j->player) == 0) ? 1 : 0;
+	}
+	for (i = 0; i < racks->len; i++)
+		if (g_array_index(racks, CraftAiRack, i).leased)
+			g_array_index(racks, CraftAiRack, i).tf /= n;
+}
+
 /* starts what can start.  No lock held but where it says so: reaching looks
  * at the network and the racks, which have locks of their own. */
 static void
@@ -1435,6 +1498,7 @@ start_waiting(
 		j->moved = g_get_monotonic_time();
 		g_array_unref(j->racks);
 		j->racks = g_array_ref(racks);
+		share_leases(ai, j, j->racks);
 #ifdef CRAFT_HAVE_AI
 		if (j->error == NULL)
 		{
@@ -1635,9 +1699,20 @@ craft_ai_global_tick(
 	{
 		Job *j = g_ptr_array_index(running, i);
 		GArray *racks = g_array_new(FALSE, FALSE, sizeof(CraftAiRack));
+		gdouble tf = craft_compute_reach(self, CRAFT_NET_COMPUTER_ID(j->computer), j->player, racks);
+		const CraftAiTier *tier = craft_ai_table_get_tier(ai->table, j->tier);
 
-		craft_compute_reach(self, CRAFT_NET_COMPUTER_ID(j->computer), j->player, racks);
 		g_mutex_lock(&ai->lock);
+		share_leases(ai, j, racks);
+		/* Fix: CWE-613 - a model that runs without waiting has to keep the
+		 * compute it was chosen for: a lease of one second buys no answer */
+		j->under = (tier->free && !j->written && tf < tier->gpu) ? j->under + 1 : 0;
+		if (j->under > 10 && !j->stop)
+		{
+			if (j->error == NULL)
+				j->error = g_strdup("the compute for this model is gone");
+			job_stop(ai, j);
+		}
 		/* none at all may be a moment without power: they are waited for, until
 		 * the question is given up (IDLE_US) */
 		if (racks->len > 0)
@@ -1646,7 +1721,15 @@ craft_ai_global_tick(
 			j->racks = racks;
 		}
 		else
+		{
+			guint k;
+
+			/* Fix: CWE-613 - but only one's own: a lease that is over is over */
+			for (k = 0; k < j->racks->len; k++)
+				if (g_array_index(j->racks, CraftAiRack, k).leased)
+					g_array_remove_index_fast(j->racks, k--);
 			g_array_unref(racks);
+		}
 		g_mutex_unlock(&ai->lock);
 	}
 	start_waiting(self);

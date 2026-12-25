@@ -34,13 +34,18 @@
 #define RENTER_LEASES (8u)
 #define MOST_TF       (1e9)
 #define MOST_PRICE    (1000000)
+#define MOST_COINS    (G_GINT64_CONSTANT(1000000000000))
+#define PAGE          (12u)
+/* Fix: CWE-843 - no player can be called this: "party" one can */
+#define PARTY         "@party"
+#define LOOK_EVERY    (5u)       /* seconds between looks at whether the renter reaches the racks */
 
 typedef struct
 {
 	guint    id;
 	gchar   *owner;        /* (owned) lower case */
 	gchar   *shown;        /* (owned) */
-	gchar   *to;           /* (owned) (nullable): one player, "party", or everybody */
+	gchar   *to;           /* (owned) (nullable): one player, PARTY, or everybody */
 	gdouble  tf;           /* all there is of it */
 	gint64   price;        /* coins a game hour for each 10 TF */
 } Offer;
@@ -61,6 +66,8 @@ typedef struct
 	guint64  good;         /* seconds served in all, and missed: the owner's record */
 	guint64  bad;
 	gboolean ending;       /* not renewed when this hour is over */
+	gboolean reached;      /* a machine of the renter's could use it, last time that was looked at */
+	guint    age;          /* seconds, for that */
 } Lease;
 
 struct _CraftLets
@@ -159,8 +166,19 @@ craft_let_of(
 		const Lease *l = g_ptr_array_index(t->leases, i);
 		CraftLetShare s;
 
+		guint k;
+
 		if (g_strcmp0(l->renter, renter) != 0)
 			continue;
+		/* several leases of one owner's are one share: each rack counts once */
+		for (k = 0; k < out->len; k++)
+			if (g_strcmp0(g_array_index(out, CraftLetShare, k).owner, l->owner) == 0)
+				break;
+		if (k < out->len)
+		{
+			g_array_index(out, CraftLetShare, k).tf += l->tf;
+			continue;
+		}
 		s.owner = g_strdup(l->owner);
 		s.tf = l->tf;
 		g_array_append_val(out, s);
@@ -247,8 +265,8 @@ settle_hour(
 	CraftServer *self,
 	Lease       *l
 ){
-	guint all = l->served + l->missed;
-	gint64 due = (all > 0) ? l->held * l->served / self->lets->hour : 0;
+	/* (a coin begun is a coin earned) */
+	gint64 due = (l->served > 0) ? (l->held * l->served + self->lets->hour - 1) / self->lets->hour : 0;
 
 	/* (what is left of an hour that ends early goes back as well) */
 	due = CLAMP(due, 0, l->held);
@@ -274,6 +292,9 @@ pay_ahead(
 	return TRUE;
 }
 
+static Offer *offer_of (CraftLets *t, guint id);
+static gboolean open_to (CraftServer *self, const Offer *o, const gchar *who);
+
 /**
  * craft_let_tick: (skip)
  * @self: the server (its global tick)
@@ -297,14 +318,23 @@ craft_let_tick(
 		g_autofree gchar *why = NULL;
 
 		craft_compute_totals(self, l->owner, &have);
+		/* Fix: CWE-841 - racks nobody can get to are no service */
+		if (l->age++ % LOOK_EVERY == 0)
+			l->reached = craft_compute_serves(self, l->renter, l->owner);
 		/* all that was let has to be there, or whose share is missing? */
-		if (have.lettable + 0.01 >= let_out(t, l->owner))
+		if (l->reached && have.lettable + 0.01 >= let_out(t, l->owner))
 			l->served++;
 		else
 			l->missed++;
 		if (l->served + l->missed < t->hour)
 			continue;
+		/* one who never uses it, and so never pays, does not keep it from others */
+		if (l->served == 0 && !l->reached && have.lettable > 0.0)
+			l->ending = TRUE;
 		settle_hour(self, l);
+		/* Fix: CWE-863 - whom it is for is asked again: parties change */
+		if (!l->ending && (offer_of(t, l->offer) == NULL || !open_to(self, offer_of(t, l->offer), l->renter)))
+			l->ending = TRUE;
 		if (!l->ending && pay_ahead(self, l, &why))
 			continue;
 		say(self, l->renter, l->ending ? "Your lease of %s's compute is over.%s" : "You cannot pay for %s's compute any longer (%s): the lease is over.",
@@ -339,9 +369,9 @@ open_to(
 ){
 	if (g_strcmp0(o->owner, who) == 0)
 		return FALSE;
-	if (o->to == NULL || g_strcmp0(o->to, who) == 0)
-		return TRUE;
-	return g_strcmp0(o->to, "party") == 0 && craft_party_id_of(self, who) != 0 && craft_party_id_of(self, who) == craft_party_id_of(self, o->owner);
+	if (g_strcmp0(o->to, PARTY) != 0)
+		return o->to == NULL || g_strcmp0(o->to, who) == 0;
+	return craft_party_id_of(self, who) != 0 && craft_party_id_of(self, who) == craft_party_id_of(self, o->owner);
 }
 
 /* a number in words of a command, within bounds; FALSE when it is none */
@@ -400,6 +430,7 @@ craft_let_command(
 	if ((g_strcmp0(sub, "let") == 0 && (argc == 3 || argc == 4)) || (g_strcmp0(sub, "share") == 0 && argc == 3))
 	{
 		gboolean shared = *sub == 's';
+		CraftComputeTotals have;
 		const gchar *to = shared ? argv[2] : (argc == 4) ? argv[3] : NULL;
 
 		for (i = 0; i < t->offers->len; i++)
@@ -408,6 +439,8 @@ craft_let_command(
 			say(self, who, "/compute let TF PRICE [PLAYER|party]: whole coins a game hour for every 10 TF. /compute share TF PLAYER|party costs them nothing.");
 		else if (to != NULL && g_strcmp0(to, "party") != 0 && !craft_claim_name_is_valid(to))
 			say(self, who, "That is no player's name.");
+		else if ((craft_compute_totals(self, who, &have), have.lettable) < tf)
+			say(self, who, "You have %.0f TF running that others may use (servers kept for rent or for anything).", have.lettable);
 		else if (mine >= OWNER_OFFERS || t->offers->len >= MAX_LETS)
 			say(self, who, "You have %u offers already: /compute unlet N takes one back.", mine);
 		else
@@ -417,7 +450,7 @@ craft_let_command(
 			o->id = t->next_id++;
 			o->owner = g_strdup(who);
 			o->shown = g_strdup(from->name);
-			o->to = (to != NULL) ? g_utf8_strdown(to, -1) : NULL;
+			o->to = (to == NULL) ? NULL : (g_strcmp0(to, "party") == 0) ? g_strdup(PARTY) : g_utf8_strdown(to, -1);
 			o->tf = tf;
 			o->price = (gint64)price;
 			g_ptr_array_add(t->offers, o);
@@ -446,16 +479,33 @@ craft_let_command(
 	}
 	else if (g_strcmp0(sub, "offers") == 0)
 	{
+		guint page = (argc > 1) ? (guint)CLAMP(g_ascii_strtoull(argv[1], NULL, 10), 1u, 1000u) : 1u;
 		guint shown = 0;
+		guint skip = (page - 1) * PAGE;
 
-		for (i = 0; i < t->offers->len && shown < 20; i++)
+		for (i = 0; i < t->offers->len; i++)
 		{
 			const Offer *o = g_ptr_array_index(t->offers, i);
+			CraftComputeTotals have;
 
 			if (g_strcmp0(o->owner, who) != 0 && !open_to(self, o, who))
 				continue;
+			/* what is not running now is no offer */
+			craft_compute_totals(self, o->owner, &have);
+			if (g_strcmp0(o->owner, who) != 0 && have.lettable <= 0.0)
+				continue;
+			if (skip > 0)
+			{
+				skip--;
+				continue;
+			}
+			if (shown == PAGE)
+			{
+				say(self, who, "More: /compute offers %u", page + 1);
+				break;
+			}
 			say(self, who, "%u: %s, %.0f TF, %" G_GINT64_FORMAT " coins an hour for 10 TF%s%s", o->id, o->shown, o->tf, o->price, o->to != NULL ? ", for " : "",
-			    o->to != NULL ? o->to : "");
+			    o->to == NULL ? "" : g_strcmp0(o->to, PARTY) == 0 ? "the party" : o->to);
 			shown++;
 		}
 		if (shown == 0)
@@ -478,8 +528,10 @@ craft_let_command(
 			say(self, who, "There is no such offer for you.");
 		else if (!number(argv[2], 1.0, MOST_TF, &tf) || tf > o->tf - taken)
 			say(self, who, "Of that offer %.0f TF are left.", MAX(o->tf - taken, 0.0));
-		else if (mine >= RENTER_LEASES)
-			say(self, who, "You have eight leases already.");
+		else if (mine >= RENTER_LEASES || t->leases->len >= MAX_LETS)
+			say(self, who, mine >= RENTER_LEASES ? "You have eight leases already." : "No more leases fit into this world.");
+		else if (!craft_compute_serves(self, who, o->owner))
+			say(self, who, "None of your machines reaches %s's racks: a cable, the public net or dishes at both ends.", o->shown);
 		else
 		{
 			g_autofree gchar *why = NULL;
@@ -496,6 +548,7 @@ craft_let_command(
 				l->renter = g_strdup(who);
 				l->shown = g_strdup(from->name);
 				l->tf = tf;
+				l->reached = TRUE;
 				l->price = hourly(o, tf);
 				if (!pay_ahead(self, l, &why))
 				{
@@ -593,8 +646,13 @@ craft_let_html(
 		guint64 good = 0;
 		guint64 bad = 0;
 
+		CraftComputeTotals have;
+
 		/* (what is for one player or a party is nobody else's business) */
 		if (o->to != NULL)
+			continue;
+		craft_compute_totals(self, o->owner, &have);
+		if (have.lettable <= 0.0)
 			continue;
 		for (k = 0; k < t->leases->len; k++)
 		{
@@ -621,12 +679,15 @@ craft_let_html(
 	return g_string_free(g_steal_pointer(&out), FALSE);
 }
 
-/* ── compute.yaml ────────────────────────────────────────────────────── */
+/* ── economy.yaml ────────────────────────────────────────────────────── */
 
 /**
  * craft_let_save: (skip)
  * @self: the server
- * @out: compute.yaml so far
+ * @out: economy.yaml so far
+ *
+ * Fix: CWE-662 - in the file with the ledger, so that a lease and the coins
+ * held for it are never of two different moments.
  */
 void
 craft_let_save(
@@ -639,7 +700,7 @@ craft_let_save(
 	if (t == NULL)
 		return;
 	g_mutex_lock(&t->lock);
-	g_string_append_printf(out, "next_let: %u\noffers:\n", t->next_id);
+	g_string_append_printf(out, "next_let: %u\nlease_hour: %u\ncompute_offers:\n", t->next_id, t->hour);
 	for (i = 0; i < t->offers->len; i++)
 	{
 		const Offer *o = g_ptr_array_index(t->offers, i);
@@ -652,7 +713,7 @@ craft_let_save(
 	}
 	if (t->offers->len == 0)
 		g_string_append(out, "  []\n");
-	g_string_append(out, "leases:\n");
+	g_string_append(out, "compute_leases:\n");
 	for (i = 0; i < t->leases->len; i++)
 	{
 		const Lease *l = g_ptr_array_index(t->leases, i);
@@ -682,7 +743,7 @@ whole(
 /**
  * craft_let_load: (skip)
  * @self: the server
- * @top: compute.yaml
+ * @top: economy.yaml
  *
  * A damaged entry is left out.
  */
@@ -693,12 +754,14 @@ craft_let_load(
 ){
 	CraftLets *t = self->lets;
 	YamlSequence *list;
+	gint64 was;
 	guint i;
 
 	if (t == NULL)
 		return;
+	was = MAX(whole(top, "lease_hour", 86400), 1);
 	t->next_id = (guint)MAX(whole(top, "next_let", G_MAXINT32), 1);
-	list = yaml_mapping_get_sequence_member(top, "offers");
+	list = yaml_mapping_get_sequence_member(top, "compute_offers");
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && t->offers->len < MAX_LETS; i++)
 	{
 		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
@@ -719,8 +782,8 @@ craft_let_load(
 		t->next_id = MAX(t->next_id, o->id + 1);
 		g_ptr_array_add(t->offers, o);
 	}
-	list = yaml_mapping_get_sequence_member(top, "leases");
-	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && t->leases->len < MAX_LETS; i++)
+	list = yaml_mapping_get_sequence_member(top, "compute_leases");
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
 	{
 		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
 		const gchar *owner = (m != NULL && yaml_mapping_has_member(m, "owner")) ? yaml_mapping_get_string_member(m, "owner") : NULL;
@@ -728,8 +791,14 @@ craft_let_load(
 		gdouble tf = (m != NULL && yaml_mapping_has_member(m, "tf")) ? yaml_mapping_get_double_member(m, "tf") : 0.0;
 		Lease *l;
 
-		if (owner == NULL || renter == NULL || !craft_claim_name_is_valid(owner) || !craft_claim_name_is_valid(renter) || !isfinite(tf) || tf <= 0.0 || tf > MOST_TF)
+		if (owner == NULL || renter == NULL || !craft_claim_name_is_valid(owner) || !craft_claim_name_is_valid(renter) || !isfinite(tf) || tf <= 0.0 || tf > MOST_TF ||
+		    t->leases->len >= MAX_LETS)
+		{
+			/* what was paid for it goes back all the same */
+			if (renter != NULL && craft_claim_name_is_valid(renter))
+				craft_held_pay(self, renter, whole(m, "held", MOST_COINS), "compute not used");
 			continue;
+		}
 		l = g_new0(Lease, 1);
 		l->id = (guint)whole(m, "id", G_MAXINT32);
 		l->offer = (guint)whole(m, "offer", G_MAXINT32);
@@ -737,10 +806,11 @@ craft_let_load(
 		l->renter = g_utf8_strdown(renter, -1);
 		l->shown = g_strdup(renter);
 		l->tf = tf;
-		l->price = whole(m, "price", G_MAXINT64 / 1000);
+		l->price = whole(m, "price", MOST_COINS);
 		l->held = whole(m, "held", l->price);
-		l->served = (guint)whole(m, "served", t->hour);
-		l->missed = (guint)whole(m, "missed", t->hour - l->served);
+		/* (an hour may have been longer when it was saved) */
+		l->served = (guint)(whole(m, "served", was) * t->hour / was);
+		l->missed = (guint)MIN(whole(m, "missed", was) * t->hour / was, t->hour - l->served);
 		l->hours = (guint64)whole(m, "hours", G_MAXINT64);
 		l->good = (guint64)whole(m, "good", G_MAXINT64 / 2);
 		l->bad = (guint64)whole(m, "bad", G_MAXINT64 / 2);

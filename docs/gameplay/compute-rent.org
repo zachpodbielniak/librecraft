@@ -24,7 +24,7 @@ Racks that wait for work can work for others. You name a price, they pay by the 
 
 - Servers kept for /rent/ or for /anything/ (their [[file:../computers/racks.org::#filling][job]]) work for tenants. Those kept for AI never do.
 - What is let is not yours meanwhile: your own AI has that much less.
-- You may have 16 offers.
+- You can offer no more than runs now, and you may have 16 offers.
 
 * Leasing from others
 :PROPERTIES:
@@ -32,20 +32,21 @@ Racks that wait for work can work for others. You name a price, they pay by the 
 :END:
 | Say | It |
 |-----+-----|
-| =/compute offers= | what you can have |
+| =/compute offers [PAGE]= | what you can have and what is running now |
 | =/compute lease N TF= | takes so much of an offer; the first hour is paid at once |
 | =/compute end N= | ends it now: what is left of the hour comes back |
 
 - *Your network has to reach theirs:* a cable or fibre between you, both on the [[file:../computers/internet.org::#public][public net]] with a gateway, or both with dishes. No peering is needed: the lease is the permission, and only for the racks. Their firewalls still count.
 - The slowest line on the way counts here too.
-- You may have eight leases.
+- You may have eight leases. Questions asked at the same time share what is leased.
+- A question that runs on leased compute stops getting any the moment the lease ends.
 
 * The money
 :PROPERTIES:
 :CUSTOM_ID: money
 :END:
 - An hour is 50 seconds, an hour of the game's day (=server.compute.lease_hour_seconds=). It is paid *ahead*, and held.
-- When it is over, the owner gets the part their racks were really there for. For the rest, the money goes back. Racks without power earn nothing.
+- When it is over, the owner gets the part their racks were really there for. For the rest, the money goes back. Racks without power earn nothing, nor do racks your network does not reach (that is looked at every five seconds). A coin begun is a coin earned: ending early is rounded up.
 - Whoever cannot pay the next hour has no lease any more. Nobody can owe anything.
 - =/compute leases= and the portal show how much of the time an owner's racks were there.
 
@@ -58,7 +59,9 @@ To put *your own* servers into somebody's datacenter, rent the place around a ra
 - The landlord marks it with =/rent corner= and offers it with =/rent offer=. *Empty the rack first:* what is in it when the lease ends goes to the tenant.
 - From then on the racks in it compute for the tenant. Only the tenant and their guests can open them, whoever set them up.
 - Power and cables come from outside, so the landlord can cut them, but never take a server.
-- Cables do not cross the edge of a rented place. Give the tenant a [[file:../computers/internet.org::#parts][wireless point]] or an uplink inside, or a gateway of their own.
+- Your network cable may touch the rack, but the tenant's servers are not your machines: your routers let their traffic through only with /Transit/ on. Or the tenant brings a gateway or an uplink of their own.
+- A rack with its heat cut-off bridged gets it back when a tenant moves in.
+- When the lease is over, the rack computes for whose land it stands on again.
 - When it ends, every server waits for the tenant at a job board: =/job collect=.
 
 * On the portal
@@ -71,4 +74,4 @@ To put *your own* servers into somebody's datacenter, rent the place around a ra
 :PROPERTIES:
 :CUSTOM_ID: inside
 :END:
-=src/server/craft-let.c= keeps offers and leases (in =compute.yaml=) and settles them on the global tick. =craft_compute_reach()= adds leased racks to what a computer reaches, through =craft_internet_reaches_for()=, which leaves out only the question whose they are. The coins go through the [[file:economy.org][ledger]]'s held money, as for jobs and rent.
+=src/server/craft-let.c= keeps offers and leases (in =economy.yaml=, in one write with the ledger, so that a lease and its held coins are always of the same moment) and settles them on the global tick. =craft_compute_reach()= adds leased racks to what a computer reaches, through =craft_internet_reaches_for()=, which leaves out only the question whose they are. The coins go through the [[file:economy.org][ledger]]'s held money, as for jobs and rent.

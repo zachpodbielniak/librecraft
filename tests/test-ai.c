@@ -190,6 +190,15 @@ stand_in(
 
 		stand_in_says(back);
 	}
+	else if (strstr(said->str, "LONG") != NULL)
+	{
+		g_autoptr(GString) out = g_string_new(NULL);
+
+		while (out->len < 1200)
+			g_string_append(out, "on and on ");
+		g_string_append(out, "FINIS");
+		stand_in_says(out->str);
+	}
 	else if (strstr(said->str, "HANG") != NULL)
 		sleep(600);
 	else if (strstr(said->str, "FLOOD") != NULL)
@@ -278,7 +287,7 @@ typedef struct
 /* tiers a workstation's 10 TF reaches, and nothing to wait for */
 static const gchar tiers_yaml[] =
 	"tiers:\n"
-	"  - { name: \"Tiny\", gpu: 1, provider: claude-code, model: haiku, effort: low, jobs: 1, words: 400, cost: 5, tools: %s }\n"
+	"  - { name: \"Tiny\", gpu: 1, provider: claude-code, model: haiku, effort: low, jobs: 1, words: 400, cost: %d, tools: %s }\n"
 	"  - { name: \"Huge\", gpu: 5000, provider: claude-code, model: opus, effort: high, jobs: 8, words: 4000, cost: 0, tools: build, free: true }\n";
 
 typedef struct
@@ -288,6 +297,7 @@ typedef struct
 	gboolean     off;
 	gint         tokens;      /* a player's day; 0: no limit */
 	gboolean     token;       /* a folder of its own, with a token */
+	gint         cost;        /* TF-seconds for 1000 tokens; 0: 5 */
 } Setup;
 
 static void
@@ -300,7 +310,7 @@ world_setup(
 	g_autofree gchar *self = g_file_read_link("/proc/self/exe", NULL);
 	g_autofree gchar *tiers = NULL;
 	g_autofree gchar *file = NULL;
-	g_autofree gchar *text = g_strdup_printf(tiers_yaml, how->tools);
+	g_autofree gchar *text = g_strdup_printf(tiers_yaml, how->cost > 0 ? how->cost : 5, how->tools);
 
 	g_setenv("CLAUDE_CODE_PATH", self, TRUE);
 	g_setenv("CRAFT_SECRET", "the owner's", TRUE);
@@ -849,6 +859,44 @@ test_compute(
 	ask(w, "SAY hello", "[hello]");
 }
 
+/* (0.90) somebody else's workstation, leased: it answers while the lease
+ * lasts, and a question begun under it gets nothing once it is over */
+static void
+test_leased(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *bob;
+
+	(void)data;
+	office(w);
+	bob = bot_join(w->server, "Bob");
+	BOT_WAIT(bob, bob->id != 0);
+	commandf(w, "/own %d 65 %d Bob", w->x + 4, w->z);
+	bot_pump(w->bot, 2500);
+	ask(w, "SAY hello", "reaches 0 TF of yours");
+	bot_send(bob, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/compute let 10 1"));
+	BOT_WAIT(bob, bot_chat_contains(bob, "Offer 1: 10 TF"));
+	g_assert_true(craft_economy_transfer(w->server, "@bank", "Hero", 100, "granted", NULL));
+	command(w, "/compute lease 1 10");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "10 TF of Bob's"));
+	bot_pump(w->bot, 1500);
+	ask(w, "info", "Tiny, on 10 TF from 1 machine");
+	ask(w, "SAY hello", "[hello]");
+	/* 300 tokens are 15 seconds of 10 TF here */
+	typed(w, 2, "clear");
+	prompt(w);
+	typed(w, 2, "ai LONG");
+	bot_pump(w->bot, 4000);
+	g_assert_true(shows(w, "on and on"));
+	g_assert_false(shows(w, "FINIS"));
+	command(w, "/compute end 2");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "The lease is over"));
+	bot_pump(w->bot, 20000);
+	g_assert_false(shows(w, "FINIS"));
+	bot_free(bob);
+}
+
 /* the owner's daily limit, which a restart does not lift */
 static void
 test_limit(
@@ -1042,13 +1090,14 @@ main(
 	int    argc,
 	char **argv
 ){
-	static const Setup code = { "code", 0, FALSE, 0, FALSE };
-	static const Setup operate = { "operate", 0, FALSE, 0, FALSE };
-	static const Setup build = { "build", 0, FALSE, 0, FALSE };
-	static const Setup two = { "code", 2, FALSE, 0, FALSE };
-	static const Setup off = { "code", 0, TRUE, 0, FALSE };
-	static const Setup token = { "code", 0, FALSE, 0, TRUE };
-	static const Setup dear = { "code", 0, FALSE, 12000, FALSE };
+	static const Setup code = { "code", 0, FALSE, 0, FALSE, 0 };
+	static const Setup operate = { "operate", 0, FALSE, 0, FALSE, 0 };
+	static const Setup build = { "build", 0, FALSE, 0, FALSE, 0 };
+	static const Setup two = { "code", 2, FALSE, 0, FALSE, 0 };
+	static const Setup off = { "code", 0, TRUE, 0, FALSE, 0 };
+	static const Setup token = { "code", 0, FALSE, 0, TRUE, 0 };
+	static const Setup dear = { "code", 0, FALSE, 12000, FALSE, 0 };
+	static const Setup slow = { "code", 0, FALSE, 0, FALSE, 500 };
 	gint status;
 	gint i;
 
@@ -1077,6 +1126,7 @@ main(
 	ADD("stranger", code, test_stranger);
 	ADD("wild", code, test_wild);
 	ADD("compute", code, test_compute);
+	ADD("leased", slow, test_leased);
 	ADD("limit", two, test_limit);
 	ADD("off", off, test_off);
 	ADD("operate", operate, test_operate);

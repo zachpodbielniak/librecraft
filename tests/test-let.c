@@ -108,7 +108,7 @@ machine(
 	craft_internet_host(w->server, &r);
 }
 
-/* blocks from (dx, dz) to (ex, ez) as the net sees them */
+/* blocks from (dx, dz) to (ex, ez) as the net sees them; NULL takes cable away */
 static void
 lay(
 	World       *w,
@@ -123,7 +123,8 @@ lay(
 
 	for (x = dx; x <= ex; x++)
 		for (z = dz; z <= ez; z++)
-			craft_internet_block_changed(w->server, w->x + x, 65, w->z + z, LRG_VOXEL_AIR, block != NULL ? BLOCK(block) : LRG_VOXEL_AIR);
+			craft_internet_block_changed(w->server, w->x + x, 65, w->z + z, block != NULL ? LRG_VOXEL_AIR : BLOCK("network_cable"),
+			                             block != NULL ? BLOCK(block) : LRG_VOXEL_AIR);
 }
 
 /* a rack that says it runs @tf for @job, as one would once a second */
@@ -186,7 +187,17 @@ says(
 	g_ptr_array_set_size(b->chat, 0);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	bot_pump(w->bot, 150);
-	BOT_WAIT(b, bot_chat_contains(b, answer));
+	{
+		guint i;
+
+		for (i = 0; i < 200 && !bot_chat_contains(b, answer); i++)
+			bot_pump(b, 25);
+		/* what was said instead */
+		if (!bot_chat_contains(b, answer))
+			for (i = 0; i < b->chat->len; i++)
+				g_printerr("%s: %s\n", line, (const gchar *)g_ptr_array_index(b->chat, i));
+	}
+	g_assert_true(bot_chat_contains(b, answer));
 }
 
 /* Hero's rack of 100 TF at 4, their computer at 0, Ann's at 2, one cable */
@@ -351,6 +362,72 @@ test_restart(
 	bot_free(ann);
 }
 
+/* what the review found: a name that means a party, racks nobody gets to,
+ * more than there is, and a coin for an hour that was begun */
+static void
+test_tricks(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *ann = street(w);
+	Bot *party;
+	gint64 before;
+
+	(void)data;
+	says(w, w->bot, "/compute let 500 1", "You have 100 TF running that others may use");
+	/* somebody who calls themself so is not one */
+	party = bot_join(w->server, "party");
+	BOT_WAIT(party, party->id != 0);
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, w->bot, "/compute share 30 party", "30 TF for nothing");
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, party, "/compute lease 1 10", "no such offer for you");
+	bot_free(party);
+	/* no way to the racks, no lease */
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, w->bot, "/compute let 40 1", "Offer 2");
+	lay(w, 3, 0, 3, 0, NULL);
+	bot_pump(w->bot, 1500);
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, ann, "/compute lease 2 10", "None of your machines reaches Hero's racks");
+	lay(w, 3, 0, 3, 0, "network_cable");
+	bot_pump(w->bot, 1500);
+	/* one coin an hour: ended after a second or two it is still a coin */
+	before = craft_economy_balance(w->server, "Hero");
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, ann, "/compute lease 2 10", "for 1 coins an hour");
+	seconds(w, 2, 100.0);
+	says(w, ann, "/compute end 3", "The lease is over");
+	bot_pump(w->bot, 300);
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, before + 1);
+	bot_free(ann);
+}
+
+/* the cable is cut: the renter does not pay for what they cannot reach */
+static void
+test_cut(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *ann = street(w);
+	gint64 hero;
+
+	(void)data;
+	says(w, w->bot, "/compute let 100 10", "Offer 1");
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, ann, "/compute lease 1 100", "for 100 coins an hour");
+	lay(w, 3, 0, 3, 0, NULL);
+	/* the hour it was cut in, and one more */
+	seconds(w, 12, 100.0);
+	hero = craft_economy_balance(w->server, "Hero");
+	seconds(w, 8, 100.0);
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, hero);
+	/* and it is not kept from others for ever */
+	says(w, ann, "/compute leases", "You lease nothing");
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero") + craft_economy_balance(w->server, "Ann"), ==, 1000);
+	bot_free(ann);
+}
+
 int
 main(
 	int    argc,
@@ -362,5 +439,7 @@ main(
 	ADD("money", test_money);
 	ADD("broke", test_broke);
 	ADD("restart", test_restart);
+	ADD("tricks", test_tricks);
+	ADD("cut", test_cut);
 	return g_test_run();
 }

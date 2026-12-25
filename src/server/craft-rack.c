@@ -173,6 +173,7 @@ struct _CraftRack
 	gdouble              battery;      /* Wh in its battery units */
 	gboolean             bridged;      /* its emergency shutoff is off */
 	gboolean             tripped;
+	gboolean             let;          /* in a rented cage, last second */
 	guint                alarms;
 	guint                burning;      /* seconds over CRAFT_COMPUTE_FIRE */
 	ServerNow            now[CRAFT_RACK_MAX_UNITS];
@@ -562,8 +563,21 @@ settle(
 	memset(&net, 0, sizeof(net));
 	memset(&report, 0, sizeof(report));
 	report.key = craft_block_key(x, y, z);
-	/* (0.90) in a rented cage it computes for the tenant */
-	owner = (craft_rent_tenant_at(server, x, z) != NULL) ? craft_rent_tenant_at(server, x, z) : owner;
+	/* (0.90) in a rented cage it computes for the tenant; and what a tenant
+	 * left behind, for whose land it is */
+	{
+		const gchar *tenant = craft_rent_tenant_at(server, x, z);
+		const CraftClaim *claim = NULL;
+
+		if (tenant != NULL)
+			owner = tenant;
+		else if (owner != NULL && !craft_claims_allows(server, owner, FALSE, x, z, CRAFT_CLAIM_ACTION_USE, &claim))
+			owner = (claim != NULL) ? claim->owner : NULL;
+		/* Fix: CWE-1188 - a landlord leaves no rack that burns behind */
+		if (tenant != NULL && !self->let)
+			self->bridged = FALSE;
+		self->let = tenant != NULL;
+	}
 	report.owner = owner;
 	report.name = self->name;
 	report.watts = live ? draw : 0.0;

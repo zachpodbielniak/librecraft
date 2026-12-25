@@ -331,11 +331,26 @@ craft_held_pay(
 
 	if (amount < 1 || craft_economy_transfer(self, CRAFT_ECONOMY_HELD, to, amount, why, NULL))
 		return;
+	g_mutex_lock(&self->jobs->lock);
+	/* (one line a payee and reason: a frozen landlord's rent comes in for weeks) */
+	{
+		guint i;
+
+		for (i = 0; i < self->jobs->owed->len; i++)
+		{
+			o = g_ptr_array_index(self->jobs->owed, i);
+			if (g_ascii_strcasecmp(o->to, to) == 0 && g_strcmp0(o->why, why) == 0 && o->amount <= G_MAXINT64 / 2 - amount)
+			{
+				o->amount += amount;
+				g_mutex_unlock(&self->jobs->lock);
+				return;
+			}
+		}
+	}
 	o = g_new0(Owed, 1);
 	o->to = g_strdup(to);
 	o->amount = amount;
 	o->why = g_strdup(why);
-	g_mutex_lock(&self->jobs->lock);
 	g_ptr_array_add(self->jobs->owed, o);
 	g_mutex_unlock(&self->jobs->lock);
 }

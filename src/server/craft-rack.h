@@ -90,6 +90,9 @@ gdouble  craft_compute_reach         (CraftServer           *self,
                                       guint64                from,
                                       const gchar           *owner,
                                       GArray                *racks);
+gboolean craft_compute_serves        (CraftServer           *self,
+                                      const gchar           *renter,
+                                      const gchar           *owner);
 void     craft_compute_forget        (CraftServer           *self,
                                       gint64                 key);
 void     craft_compute_controller    (CraftServer           *self,
@@ -134,6 +137,8 @@ typedef struct
 	guint   running;
 	guint   alarms;
 	gdouble lettable;     /* TF of GPU that may work for others (0.90) */
+	gdouble for_rent;     /* of those, kept for them alone */
+	gdouble for_ai;       /* kept for the owner's own AI */
 	gdouble cpu;
 	gdouble gpu;
 	gdouble storage;

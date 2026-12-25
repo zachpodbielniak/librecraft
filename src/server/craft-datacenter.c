@@ -248,7 +248,7 @@ craft_compute_report(
 		return;
 	/* (0.87) questions to the AI come first: what is kept for them, and what is
 	 * kept for nothing special */
-	left = craft_ai_credit(self, report->key, report->gpu_done, loads->gpu);
+	left = craft_ai_credit(self, report->key, report->gpu, report->gpu_done, loads->gpu);
 	g_mutex_lock(&c->lock);
 	r = g_hash_table_lookup(c->racks, &report->key);
 	if (r == NULL)
@@ -312,7 +312,7 @@ reach_of(
 	/* noted first: the net has a lock of its own */
 	g_mutex_lock(&c->lock);
 	g_hash_table_iter_init(&iter, c->racks);
-	while (g_hash_table_iter_next(&iter, &k, &v) && racks->len < REACH_RACKS)
+	while (g_hash_table_iter_next(&iter, &k, &v) && racks->len - first < REACH_RACKS)
 	{
 		const RackRow *r = v;
 		CraftAiRack a;
@@ -375,9 +375,10 @@ craft_compute_reach(
 
 	if (self->compute == NULL || owner == NULL || *owner == '\0')
 		return 0.0;
-	/* servers kept for rent serve what is let first */
+	/* servers kept for rent serve what is let first, then those for anything */
 	craft_compute_totals(self, owner, &have);
-	sum = reach_of(self, from, owner, FALSE, MAX(have.gpu - craft_let_out(self, owner), 0.0), racks);
+	sum = reach_of(self, from, owner, FALSE,
+	               MAX(have.lettable - have.for_rent - MAX(craft_let_out(self, owner) - have.for_rent, 0.0), 0.0) + have.for_ai, racks);
 	shares = g_array_new(FALSE, FALSE, sizeof(CraftLetShare));
 	craft_let_of(self, owner, shares);
 	for (i = 0; i < shares->len; i++)
@@ -388,6 +389,45 @@ craft_compute_reach(
 		g_free(s->owner);
 	}
 	return sum;
+}
+
+/**
+ * craft_compute_serves: (skip)
+ * @self: the server
+ * @renter: a player, lower case
+ * @owner: another, lower case
+ *
+ * No lock of the net or the racks held.
+ *
+ * Returns: whether any machine of @renter's reaches a rack of @owner's
+ *   that may work for others
+ */
+gboolean
+craft_compute_serves(
+	CraftServer *self,
+	const gchar *renter,
+	const gchar *owner
+){
+	CraftCompute *c = self->compute;
+	g_autoptr(GArray) keys = g_array_new(FALSE, FALSE, sizeof(guint64));
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	if (c == NULL)
+		return FALSE;
+	g_mutex_lock(&c->lock);
+	g_hash_table_iter_init(&iter, c->racks);
+	while (g_hash_table_iter_next(&iter, &k, &v) && keys->len < REACH_RACKS)
+	{
+		const RackRow *r = v;
+		guint64 id = (guint64)*(gint64 *)k;
+
+		if (g_strcmp0(r->owner, owner) == 0 && r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[CRAFT_RACK_JOB_RENT] > 0.0)
+			g_array_append_val(keys, id);
+	}
+	g_mutex_unlock(&c->lock);
+	return craft_internet_any_reaches(self, renter, (const guint64 *)(gconstpointer)keys->data, keys->len);
 }
 
 /**
@@ -744,6 +784,8 @@ craft_compute_totals(
 			out->gpu += r->last.gpu[j];
 		}
 		out->lettable += r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[CRAFT_RACK_JOB_RENT];
+		out->for_rent += r->last.gpu[CRAFT_RACK_JOB_RENT];
+		out->for_ai += r->last.gpu[CRAFT_RACK_JOB_AI];
 	}
 	g_mutex_unlock(&c->lock);
 }
@@ -1030,7 +1072,6 @@ craft_compute_save(
 	if (g_hash_table_size(c->owners) == 0)
 		g_string_append(out, "  []\n");
 	g_mutex_unlock(&c->lock);
-	craft_let_save(self, out);
 	if (!g_file_set_contents_full(path, out->str, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))
 		g_warning("could not save " COMPUTE_YAML ": %s", error->message);
 }
@@ -1069,7 +1110,6 @@ craft_compute_load(
 		return TRUE;
 	if (yaml_mapping_has_member(top, "next_serial"))
 		c->next_serial = (guint32)CLAMP(yaml_mapping_get_int_member(top, "next_serial"), 1, CRAFT_SERVER_MAX_SERIAL);
-	craft_let_load(self, top);
 	list = yaml_mapping_get_sequence_member(top, "sites");
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < 10000; i++)
 	{

@@ -2847,6 +2847,54 @@ craft_internet_reaches(
 }
 
 /**
+ * craft_internet_any_reaches: (skip)
+ * @self: the server
+ * @owner: a player, lower case
+ * @to: (array length=n_to): hosts let to them
+ * @n_to: how many
+ *
+ * Returns: whether a machine of @owner's can use one of them
+ */
+gboolean
+craft_internet_any_reaches(
+	CraftServer   *self,
+	const gchar   *owner,
+	const guint64 *to,
+	guint          n_to
+){
+	CraftInternet *n = self->internet;
+	GHashTableIter iter;
+	gpointer v;
+	gboolean ok = FALSE;
+	guint tries = 0;
+	guint i;
+
+	if (n == NULL)
+		return FALSE;
+	g_mutex_lock(&n->lock);
+	g_hash_table_iter_init(&iter, n->hosts);
+	/* (ways are remembered, so that asking again is cheap; still, an end) */
+	while (!ok && tries < 512 && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Host *h = v;
+
+		if (h->place == PLACE_NONE || g_strcmp0(h->owner, owner) != 0)
+			continue;
+		for (i = 0; i < n_to && !ok && tries < 512; i++)
+		{
+			g_autofree gchar *why = NULL;
+			Host *b = g_hash_table_lookup(n->hosts, &to[i]);
+			GArray *way = NULL;
+
+			tries++;
+			ok = b != NULL && may_pass(self, n, h, b, NULL, 0, 0, 0, TRUE, &way, &why);
+		}
+	}
+	g_mutex_unlock(&n->lock);
+	return ok;
+}
+
+/**
  * craft_internet_own_computer: (skip)
  * @self: the server
  * @from: a computer

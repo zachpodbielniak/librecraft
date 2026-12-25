@@ -58,6 +58,7 @@ GVariant          *craft_ai_call         (CraftServer          *self,
                                           GError              **error);
 gdouble            craft_ai_credit       (CraftServer          *self,
                                           gint64                rack,
+                                          const gdouble        *running,
                                           const gdouble        *done,
                                           gdouble              *wanted);
 void               craft_ai_command      (CraftServer          *self,

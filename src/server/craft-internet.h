@@ -101,6 +101,10 @@ gboolean   craft_internet_reaches_for   (CraftServer               *self,
                                          gdouble                   *ms,
                                          gdouble                   *mbit,
                                          gchar                    **why);
+gboolean   craft_internet_any_reaches   (CraftServer               *self,
+                                         const gchar               *owner,
+                                         const guint64             *to,
+                                         guint                      n_to);
 guint32    craft_internet_own_computer  (CraftServer               *self,
                                          guint64                    from,
                                          const gchar               *name,

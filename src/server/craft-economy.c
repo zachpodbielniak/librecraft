@@ -449,6 +449,8 @@ craft_economy_save(
 	 * goes before this one, so not inside it) */
 	craft_jobs_save(self, out);
 	craft_rent_save(self, out);
+	/* (0.90) and what is paid ahead for compute */
+	craft_let_save(self, out);
 	if (!g_file_set_contents(path, out->str, (gssize)out->len, &error))
 		g_message("librecraft: cannot save %s: %s", path, error->message);
 }
@@ -576,6 +578,7 @@ craft_economy_load(
 	g_mutex_unlock(&e->lock);
 	craft_jobs_load(self, top);
 	craft_rent_load(self, top);
+	craft_let_load(self, top);
 	return TRUE;
 }
 

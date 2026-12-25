@@ -426,7 +426,7 @@ craft_client_weather_frame(
 		                            kind == LRG_VOXEL_PRECIPITATION_SNOW))
 		              ? intensity * (0.35f + 0.65f * exposure) * (self->weather.kind == CRAFT_WEATHER_SNOW ? 0.5f : 1.0f)
 		              : 0.0f;
-		gdouble hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);
+		gdouble hour = fmod(self->world_time / 1000.0 + 6.0, 24.0);   /* (what is heard: never photo mode's hour) */
 		gfloat heat = (self->weather.kind == CRAFT_WEATHER_HEAT_WAVE && hour >= 8.0 && hour < 19.0)
 		              ? 0.6f * (0.2f + 0.8f * exposure) : 0.0f;
 

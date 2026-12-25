@@ -30,5 +30,6 @@ The reference pages say what everything does. These guides walk you through play
 - [[file:peer-with-a-friend.org][Peer with a friend]] (0.84): sharing one port and no more, and a page for everyone.
 - [[file:first-ai-helper.org][Your first AI helper]] (0.87): a workstation, a cable and a computer; asking, having programs written and mended.
 - [[file:ai-robot.org][Let the AI program a robot]] (0.87): from an order in plain words to a robot at work.
+- [[file:taking-good-pictures.org][Taking good pictures]] (0.88): photo mode, the thirds, light, a lens, looks, 4K and ray tracing.
 - [[file:first-mod.org][Your first mod]] (0.81): a recipe, a house drawn in lrgeditor and a command, tried without a restart.
 - [[file:city.org][Finding things in a city]] (0.56): how towns are laid out, which buildings hold food, medicine, guns and tools, and the roads, farms and railways between them.

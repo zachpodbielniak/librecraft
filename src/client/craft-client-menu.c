@@ -165,7 +165,7 @@ static const gchar *const key_labels[] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
 	"Use / place", "Pick block", "Inventory", "Drop item", "Chat", "Command", "Debug overlay", "Screenshot",
 	"Fullscreen", "Reload", "Zoom (scope)", "Tech tree", "Recipe book", "Recipe tracker", "Train: reverse",
-	"Train: horn", "Party marker"
+	"Train: horn", "Party marker", "Photo mode"
 };
 G_STATIC_ASSERT(G_N_ELEMENTS(key_labels) == CRAFT_N_KEYS);
 
@@ -2969,6 +2969,14 @@ screen_pause(
 	y += 24 * u;
 	if (button(self, row_rect(self, y, w, 1, 0), "Settings...", TRUE))
 		craft_client_menu_open(self, CRAFT_MENU_SETTINGS);
+	/* (0.88) here for the pads that have no button left for it */
+	y += 24 * u;
+	if (button(self, row_rect(self, y, w, 1, 0), "Photo Mode", !self->dead))
+	{
+		self->paused = FALSE;
+		craft_client_photo_enter(self);
+		return;
+	}
 	/* the guide (0.71), without typing /guide */
 	if (craft_client_guide_active(self))
 	{

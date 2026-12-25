@@ -101,6 +101,12 @@ craft_client_set_drive_lift(
 );
 
 void
+craft_client_set_photo(
+	CraftClient *self,
+	const gchar *script
+);
+
+void
 craft_client_set_inventory_open(
 	CraftClient *self,
 	gboolean     open

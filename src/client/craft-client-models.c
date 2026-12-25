@@ -646,7 +646,7 @@ craft_client_models_add(
 		models->stats.too_far++;
 		return;
 	}
-	simple = SIMPLE_DISTANCE * MAX(self->zoom, 1.0);
+	simple = SIMPLE_DISTANCE * craft_client_photo_zoom(self);
 	form = (entry->far.loaded && d2 + dy * dy > simple * simple) ? &entry->far : &entry->near;
 	if (form == &entry->far)
 		models->stats.simple++;
@@ -875,6 +875,65 @@ draw_one_by_one(
 		            atan2f(copy->turn[1], copy->turn[0]) * 180.0f / (gfloat)G_PI, (Vector3){ s, s, s }, tint);
 		form->model.transform = keep;
 		self->models->stats.draw_calls += (guint)form->model.meshCount;
+	}
+}
+
+/**
+ * craft_client_models_foreach: (skip)
+ * @self: a client, this frame's copies added
+ * @func: called for each
+ * @data: for @func
+ *
+ * Every copy of this frame, in view or not, with its place in render space
+ * (raylib's Matrix) and the colour its glowing parts shine in: for a picture
+ * that is not drawn by the graphics card.
+ */
+void
+craft_client_models_foreach(
+	CraftClient          *self,
+	CraftClientModelsFunc func,
+	gpointer              data
+){
+	CraftClientModels *models = self->models;
+	guint i;
+	guint k;
+	guint n;
+
+	for (i = 0; models != NULL && i < models->entries->len; i++)
+	{
+		Entry *entry = g_ptr_array_index(models->entries, i);
+
+		for (k = 0; k < 2; k++)
+		{
+			Form *form = (k == 0) ? &entry->near : &entry->far;
+
+			for (n = 0; form->loaded && n < form->copies->len; n++)
+			{
+				const Copy *copy = &g_array_index(form->copies, Copy, n);
+				gfloat s = copy->place[3];
+				gfloat cy = copy->turn[0];
+				gfloat sy = copy->turn[1];
+				gfloat cx = copy->turn[2];
+				gfloat sx = copy->turn[3];
+				Matrix m;
+
+				/* what turned() in PLACE_GLSL does, as columns */
+				memset(&m, 0, sizeof m);
+				m.m0 = cy * s;
+				m.m2 = -sy * s;
+				m.m4 = sy * sx * s;
+				m.m5 = cx * s;
+				m.m6 = cy * sx * s;
+				m.m8 = sy * cx * s;
+				m.m9 = -sx * s;
+				m.m10 = cy * cx * s;
+				m.m12 = copy->place[0];
+				m.m13 = copy->place[1];
+				m.m14 = copy->place[2];
+				m.m15 = 1.0f;
+				func(self, &form->model, &m, copy->glow, data);
+			}
+		}
 	}
 }
 

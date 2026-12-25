@@ -91,6 +91,86 @@ level_of(
 	return NULL;
 }
 
+/* the level's chain, from its file */
+static LrgPostProcessor *
+chain_of(
+	const Level *level,
+	GError     **error
+){
+	g_autofree gchar *file = g_strdup_printf("%s.rpost", level->name);
+	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "looks", file, NULL);
+	g_autoptr(LrgPostStack) stack = lrg_post_stack_new_from_file(path, error);
+	g_autoptr(LrgPostProcessor) post = NULL;
+
+	if (stack == NULL)
+		return NULL;
+	post = lrg_post_processor_new(1, 1);
+	if (!lrg_post_stack_build(stack, post, error))
+	{
+		g_prefix_error(error, "%s: ", path);
+		return NULL;
+	}
+	lrg_post_processor_set_samples(post, level->samples);
+	return (LrgPostProcessor *)g_steal_pointer(&post);
+}
+
+/**
+ * craft_client_picture_ready: (skip)
+ * @self: a client
+ *
+ * Returns: whether the picture goes through a chain: not with the level off
+ */
+gboolean
+craft_client_picture_ready(
+	CraftClient *self
+){
+	return self->picture != NULL && self->picture->post != NULL;
+}
+
+/**
+ * craft_client_picture_new_chain: (skip)
+ * @self: a client
+ *
+ * A chain of its own for a picture beside the window's, which goes on
+ * undisturbed: the level's, or one that does nothing where the picture is
+ * plain (0.88).
+ *
+ * Returns: (transfer full): the chain, not resized to anything
+ */
+LrgPostProcessor *
+craft_client_picture_new_chain(
+	CraftClient *self
+){
+	const Level *level = craft_client_picture_ready(self) ? level_of(self->picture->quality) : NULL;
+	LrgPostProcessor *post = (level != NULL) ? chain_of(level, NULL) : NULL;
+
+	if (post == NULL)
+	{
+		post = lrg_post_processor_new(1, 1);
+		/* the plain picture holds nothing brighter than white */
+		lrg_post_processor_set_hdr(post, FALSE);
+		lrg_post_processor_set_samples(post, 4);
+	}
+	return post;
+}
+
+/**
+ * craft_client_picture_set_glows: (skip)
+ * @self: a client about to draw its world into a chain of its own, or done
+ * @glows: whether that chain holds more than white
+ *
+ * What craft_client_picture_begin() and _end() say of the window's: lamps
+ * may be brighter than white.
+ */
+void
+craft_client_picture_set_glows(
+	CraftClient *self,
+	gboolean     glows
+){
+	if (craft_client_picture_ready(self))
+		self->picture->capturing = glows;
+}
+
 /* the plain picture from now on: no chain, no lamps brighter than white */
 static void
 turn_off(
@@ -118,11 +198,8 @@ craft_client_picture_configure(
 	g_autofree gchar *quality = craft_config_get_string(self->config, "client.graphics.quality");
 	const Level *level = level_of(quality);
 	CraftClientPicture *p;
-	g_autoptr(LrgPostStack) stack = NULL;
 	g_autoptr(LrgPostProcessor) post = NULL;
 	g_autoptr(GError) error = NULL;
-	g_autofree gchar *file = NULL;
-	g_autofree gchar *path = NULL;
 
 	if (self->picture == NULL)
 		self->picture = g_new0(CraftClientPicture, 1);
@@ -137,19 +214,15 @@ craft_client_picture_configure(
 		return;
 	}
 
-	file = g_strdup_printf("%s.rpost", level->name);
-	path = g_build_filename(craft_get_data_dir(), "looks", file, NULL);
-	stack = lrg_post_stack_new_from_file(path, &error);
-	post = lrg_post_processor_new(1, 1);
-	if (stack == NULL || !lrg_post_stack_build(stack, post, &error))
+	post = chain_of(level, &error);
+	if (post == NULL)
 	{
-		g_warning("librecraft: %s: %s; the plain picture is drawn", path, error != NULL ? error->message : "cannot be read");
+		g_warning("librecraft: %s; the plain picture is drawn", error != NULL ? error->message : "the look cannot be read");
 		turn_off(self);
 		return;
 	}
 	/* follows the window's size by itself */
 	lrg_post_processor_set_auto_resize(post, TRUE);
-	lrg_post_processor_set_samples(post, level->samples);
 	g_clear_object(&p->post);
 	p->post = g_steal_pointer(&post);
 	{

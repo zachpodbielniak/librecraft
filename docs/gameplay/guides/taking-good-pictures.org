@@ -1,0 +1,67 @@
+#+title: Taking good pictures
+#+description: Photo mode step by step: getting in, finding a place to stand, the thirds, the light, the lens, looks, a print in 4K and a ray traced one
+#+categories: librecraft docs gameplay guides
+#+authors: Zach Podbielniak
+#+created: 2026-12-24T19:50:00-0500
+#+updated: 2026-12-24T19:50:00-0500
+#+version: 0.88.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Taking good pictures
+
+[[file:../../images/m81-traced.png]]
+
+Every key and every limit is in [[file:../photo-mode.org][Photo mode]]. This is how to get something you want to keep.
+
+* Your first one
+1. Stand still somewhere safe. Alone in single player the world stops for you; on a server it does not.
+2. Press *P* (on a pad: the menu button, then /Photo Mode/).
+3. Fly backwards: S and the mouse, or the sticks. There you are.
+4. Press *Enter* (A). The window blinks, and the name of the file shows at the bottom.
+5. *Escape* (B) puts you back into your own head.
+
+* Find the place
+- *Get lower.* From knee height a camper is a big thing; from above it is a toy.
+- *Go back and zoom in* (the wheel). Hills behind your house grow, and its corners stay straight.
+- *Something near, something far.* A flower, a lamp or your own shoulder at the edge gives a wide view its depth.
+- The camera stays within 32 blocks and in sight of you. Want it farther up the hill? Climb the hill first.
+
+* The thirds
+Press *G*. Put the horizon on one of the lines and what it is about where two of them cross, not into the middle.
+
+[[file:../../images/m81-panel.png]]
+
+* The light
+Go to /Time of day/ and hold right. The world's own clock does not move.
+
+[[file:../../images/m81-hours.png]]
+
+- Early and late the shadows are long and everything has a shape. At noon it is flat.
+- After dark, look for lamps: they are what lights a town.
+- The sun behind you shows colours. The sun in front of you shows outlines.
+- Rain leaves the streets wet for minutes. That is the time to go out.
+
+* The lens
+By default all is sharp. Turn /Lens/ down to f/2.8 or lower, and only what is as far away as the middle of the picture stays so.
+
+[[file:../../images/m81-lens.png]]
+/All sharp; f/2 with the focus on the flower; f/1.4 with the focus far away./
+
+1. Look at what matters and press *F*: that distance is kept.
+2. Turn the camera until it sits right.
+3. Zoomed in, a lens blurs far more than wide open space does. If nothing gets soft, zoom.
+
+* A look
+Take the picture first, then try a look: most need none. /Noir/ is for streets at night, /warm/ for evenings, /faded/ for old places.
+
+[[file:../../images/m81-looks.png]]
+/Vivid, noir, sepia, faded, cool, dramatic./
+
+* On the Moon
+[[file:../../images/m81-moon.png]]
+
+There is no air, so nothing gets softer with distance and shadows are hard. Get low and let the black sky fill half of the picture. The Earth stands in the south-east.
+
+* For the wall
+- /Size/: 3840 x 2160. The game stops for a moment, the file is written while you go on.
+- /Ray traced picture/ for the one that is worth waiting for. It shines where light is bent or bounced: water, windows, a lamp in a room, a street under trees. Keep playing; it lands in the same folder.
+- Still grainy? Set =client.photo.trace_samples= and =client.photo.trace_seconds= higher.

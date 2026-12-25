@@ -834,6 +834,36 @@ craft_ui_nav_pressed(
 }
 
 /**
+ * craft_ui_pad_edge: (skip)
+ * @nav: a button of the pad
+ *
+ * For photo mode (0.88), which is no window: the pad flies its camera, and
+ * the buttons the windows are worked with work its panel.
+ *
+ * Returns: whether it went down this frame, and was not still held from a
+ *   window that closed
+ */
+gboolean
+craft_ui_pad_edge(
+	CraftPadNav nav
+){
+	return !ui.active && !ui.swallow && ui.edge[nav];
+}
+
+/**
+ * craft_ui_pad_fired: (skip)
+ * @nav: a button of the pad
+ *
+ * Returns: craft_ui_pad_edge(), and again and again while it is held
+ */
+gboolean
+craft_ui_pad_fired(
+	CraftPadNav nav
+){
+	return !ui.active && !ui.swallow && ui.fired[nav];
+}
+
+/**
  * craft_ui_key_pressed: (skip)
  * @key: a raylib key
  *

@@ -167,6 +167,8 @@ scene(void)
 		/* a lamp to the right, before a wall */
 		"/fill 3 65 -7 9 69 -7 bricks", "/fill 6 66 -5 6 66 -5 lamp", NULL
 	};
+	/* (0.93.3) and a torch on the ground in front, for the shine it must not lay there */
+	const gchar *torch = g_getenv("CRAFT_PICTURE_TORCH");
 	const gchar *dir = g_getenv("CRAFT_PICTURE_DIR");
 	const gchar *wet = g_getenv("CRAFT_PICTURE_WET");
 	g_autofree gchar *path = NULL;
@@ -213,6 +215,8 @@ scene(void)
 	craft_client_set_audio_enabled(client, FALSE);
 	for (i = 0; yard[i] != NULL; i++)
 		craft_client_queue_command(client, yard[i]);
+	if (torch != NULL)
+		craft_client_queue_command(client, torch);
 	/* the weather last: a time that jumps ends what was said before */
 	time = g_strdup_printf("/time set %s", g_getenv("CRAFT_PICTURE_TIME"));
 	craft_client_queue_command(client, time);
@@ -555,6 +559,26 @@ test_wet(void)
 	UnloadImage(b);
 }
 
+/* (0.93.3) dry ground is no mirror: under a torch it is lit about as much
+ * towards the viewer, where a shine would lie, as to the side of it */
+static void
+test_dry(void)
+{
+	static const Scene still = { "dry-torch", "medium", "6000", NULL, NULL, FALSE, NULL, NULL };
+	Image a;
+	gdouble toward;
+	gdouble beside;
+
+	g_setenv("CRAFT_PICTURE_TORCH", "/fill 0 65 1 0 65 1 torch", TRUE);
+	a = render(&still);
+	g_unsetenv("CRAFT_PICTURE_TORCH");
+	toward = mean(a, 0.487f, 0.46f, 0.513f, 0.53f);
+	beside = 0.5 * (mean(a, 0.42f, 0.46f, 0.446f, 0.53f) + mean(a, 0.554f, 0.46f, 0.58f, 0.53f));
+	g_test_message("ground before the torch %.1f, beside it %.1f", toward, beside);
+	g_assert_cmpfloat(toward, <, beside * 1.18);
+	UnloadImage(a);
+}
+
 static void
 test_weather(void)
 {
@@ -655,6 +679,7 @@ main(
 	g_test_add_func("/picture/hud", test_hud);
 	g_test_add_func("/picture/resize", test_resize);
 	g_test_add_func("/picture/wet", test_wet);
+	g_test_add_func("/picture/dry", test_dry);
 	g_test_add_func("/picture/weather", test_weather);
 	g_test_add_func("/picture/budget", test_budget);
 	ret = g_test_run();

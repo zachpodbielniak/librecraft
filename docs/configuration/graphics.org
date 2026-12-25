@@ -191,6 +191,12 @@ A threshold alone cannot tell a lamp from a white wall in the sun. So what gives
 :END:
 libregnum's =LrgVoxelWetness= keeps the height rain falls down to for 256 x 256 columns around you, and the shader compares each pixel with it. The rain comes from the =WEATHER= packets; the server has no part in it. Its page (=docs/modules/voxel/wetness.org= there) explains the map and the mirror.
 
+** How rough things are
+:PROPERTIES:
+:CUSTOM_ID: inside-roughness
+:END:
+Blocks are drawn with a roughness of 0.75 (=BLOCK_ROUGHNESS= in =craft-client.c=, 0.93.3), models with 0.5. Before that blocks had the models' 0.5, half polished, and every torch and screen laid a white shine on dry ground. Rougher still takes the colour out of far grass at noon. Rain makes ground smoother than this by itself, and glass and water have a program of their own, so both shine as before. The roughness is one for all blocks: the engine's lit shader does not know what =blocks.yaml= says about each.
+
 * Limits
 :PROPERTIES:
 :CUSTOM_ID: limits

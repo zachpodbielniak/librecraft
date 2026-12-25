@@ -92,6 +92,7 @@ decode_worker(
 /* chunk packets decoded per frame: keeps frames even while the world streams in */
 #define CHUNKS_PER_FRAME (48)
 #define PACKETS_PER_FRAME (2000)
+#define BLOCK_ROUGHNESS   (0.75f) /* rougher takes the colour out of far grass at noon */
 #define PAD_HOLD          (3)     /* frames --pad holds a button, and lets it go */
 #define PAD_SETTLE        (40)    /* frames in a world before --pad starts */
 
@@ -2504,6 +2505,25 @@ draw_world(
 	craft_client_picture_end(self);
 }
 
+/* How rough the lit shader takes what it draws to be, until told again.  The
+ * engine keeps a roughness for every kind of block, but the shader never
+ * hears of it: blocks were drawn with what a
+ * model without a material gets, half polished, and each torch laid a white
+ * shine on dry ground.  Rain makes the ground smoother than this by itself,
+ * and glass and water have a program of their own. */
+static void
+surface_roughness(
+	CraftClient *self,
+	gfloat       roughness
+){
+	gfloat pbr[4] = { LRG_LIGHT_SET_DEFAULT_METALLIC, 0.0f, 1.0f, 1.0f };
+
+	if (self->model_shader == NULL)
+		return;
+	pbr[1] = roughness;
+	SetShaderValue(*self->model_shader, GetShaderLocation(*self->model_shader, "pbrParams"), pbr, SHADER_UNIFORM_VEC4);
+}
+
 /* a player: a body and a head */
 static void
 draw_player(
@@ -2560,6 +2580,7 @@ draw_scene(
 	                     ? (Shader *)grl_shader_get_handle(lrg_light_set_get_shader(self->lights)) : NULL;
 	if (!indoors)
 		craft_client_models_draw(self);
+	surface_roughness(self, BLOCK_ROUGHNESS);
 	lrg_voxel_renderer_draw(self->renderer);
 	/* (0.74) under a camper's or a car's roof the rain goes first, so that
 	 * the walls cover it and it is only seen through the windows */
@@ -2571,6 +2592,7 @@ draw_scene(
 	/* campers' interiors (0.60), with the world's material */
 	craft_client_rv_draw(self, FALSE);
 	craft_client_rv_draw(self, TRUE);
+	surface_roughness(self, LRG_LIGHT_SET_DEFAULT_ROUGHNESS);
 
 	/* other players: a body and a head, facing where they look */
 	g_hash_table_iter_init(&iter, self->players);

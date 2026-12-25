@@ -71,7 +71,8 @@ It has these tools, and no others. Each checks whose the thing is.
 | build | =propose_build= | plans blocks on your own land: see [[#build][below]] |
 
 - Its tools do not write =startup.lua= or hidden files: what runs by itself is yours to decide. (From 400 TF up it can type at the prompt of your other computers, and a line typed there can do anything you could.)
-- It cannot use operator commands or anything of another player's, not even where you are trusted, and leaves computers that run native programs alone.
+- It cannot use operator commands or anything of another player's, not even where you are trusted. It writes nothing into =shared/=.
+- On a server that allows [[file:index.org::#runtimes][native programs]] it may only look: a file it writes could end up as one.
 - One answer may use tools 60 times.
 
 * Who may ask
@@ -80,7 +81,7 @@ It has these tools, and no others. Each checks whose the thing is.
 :END:
 Only the computer's owner. What a program on it asks is asked for the owner, with the owner's compute and share of the day.
 
-- When somebody else types on your computer, or puts a file on it over the network, the AI answers nobody there any more: they may have left a program behind that asks in your name. The same goes for a computer that was given to you, or stood there before 0.84, and for one that such a computer wrote to.
+- When somebody else types on your computer, puts a file on it over the network, or loads a program into your robot, the AI answers nobody there any more: they may have left a program behind that asks in your name. The same goes for a computer that was given to you, or stood there before 0.84, and for one that such a computer wrote to.
 - =/net trust NAME= says you have looked, and it answers again.
 - When the computer changes hands while an answer is under way, the AI can touch nothing more.
 

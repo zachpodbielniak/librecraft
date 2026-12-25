@@ -761,6 +761,16 @@ tool_write_file(
 			return FALSE;
 		}
 	}
+	/* Fix: CWE-200 - what everybody can read is written by people */
+	{
+		g_autofree gchar *real = craft_computer_fs_resolve(c, path, TRUE, NULL);
+
+		if (real != NULL && who->server->computer_shared_dir != NULL && g_str_has_prefix(real, who->server->computer_shared_dir))
+		{
+			g_string_append(out, "shared/ is everybody's: write it on this computer, and the player can copy it there");
+			return FALSE;
+		}
+	}
 	if (strlen(text) > FILE_MOST)
 	{
 		g_string_append(out, "at most 64 KB in a file");

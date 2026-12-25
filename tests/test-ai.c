@@ -11,6 +11,7 @@
  *   CALL TOOL {JSON}  calls a tool of the game's and answers what it said
  *   LIST              answers the names of the tools it has
  *   LOOK              answers what it can see of the server's machine
+ *   TOKEN             answers the token it was given
  *   FLOOD             never stops writing
  *   HANG              says nothing, for ever
  *   TWICE             goes through the game's door a second time
@@ -194,8 +195,14 @@ stand_in(
 	else if (strstr(said->str, "FLOOD") != NULL)
 	{
 		for (;;)
-			g_print("{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":"
-			        "\"all work and no play \"}},\"session_id\":\"s\"}\n");
+			g_print("{\"type\":\"assistant\",\"message\":{\"id\":\"m\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"stub\",\"content\":"
+			        "[{\"type\":\"text\",\"text\":\"all work and no play \"}],\"stop_reason\":null},\"session_id\":\"s\"}\n");
+	}
+	else if (strstr(said->str, "TOKEN") != NULL)
+	{
+		g_autofree gchar *back = g_strdup_printf("token %s", g_getenv("CLAUDE_CODE_OAUTH_TOKEN") != NULL ? g_getenv("CLAUDE_CODE_OAUTH_TOKEN") : "none");
+
+		stand_in_says(back);
 	}
 	else if (strstr(said->str, "LOOK") != NULL)
 	{
@@ -280,6 +287,7 @@ typedef struct
 	gint         requests;    /* a player's day; 0: no limit */
 	gboolean     off;
 	gint         tokens;      /* a player's day; 0: no limit */
+	gboolean     token;       /* a folder of its own, with a token */
 } Setup;
 
 static void
@@ -306,6 +314,13 @@ world_setup(
 	g_mkdir_with_parents(tiers, 0700);
 	g_assert_true(g_file_set_contents(file, text, -1, NULL));
 	w->config = craft_config_new();
+	if (how->token)
+	{
+		g_autofree gchar *secret = g_build_filename(tiers, "token", NULL);
+
+		g_assert_true(g_file_set_contents(secret, "abc123\n", -1, NULL));
+		craft_config_set_string(w->config, "server.ai.claude_home", tiers, NULL);
+	}
 	craft_config_set_string(w->config, "server.world.generator", "flat", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
@@ -754,10 +769,28 @@ test_personal(
 	ask(w, "SAY mine", "[mine]");
 	craft_server_set_owner(w->server, "Somebody");
 	ask(w, "SAY yours", "set up for its owner alone");
+	/* no file that says so is no proof that there is no account */
+	g_assert_cmpint(g_unlink(path), ==, 0);
+	ask(w, "SAY yours", "set up for its owner alone");
+	command(w, "/ai usage");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "hero: 1 requests"));
 	/* with a key there is no account to tell of */
 	g_setenv("ANTHROPIC_API_KEY", "none", TRUE);
 	ask(w, "SAY anyone", "[anyone]");
 	g_unsetenv("ANTHROPIC_API_KEY");
+	craft_server_set_owner(w->server, "Hero");
+}
+
+/* a folder of its own with a token in it answers everybody */
+static void
+test_token(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	office(w);
+	craft_server_set_owner(w->server, "Somebody");
+	ask(w, "TOKEN", "token abc123");
 	craft_server_set_owner(w->server, "Hero");
 }
 
@@ -1009,12 +1042,13 @@ main(
 	int    argc,
 	char **argv
 ){
-	static const Setup code = { "code", 0, FALSE, 0 };
-	static const Setup operate = { "operate", 0, FALSE, 0 };
-	static const Setup build = { "build", 0, FALSE, 0 };
-	static const Setup two = { "code", 2, FALSE, 0 };
-	static const Setup off = { "code", 0, TRUE, 0 };
-	static const Setup dear = { "code", 0, FALSE, 12000 };
+	static const Setup code = { "code", 0, FALSE, 0, FALSE };
+	static const Setup operate = { "operate", 0, FALSE, 0, FALSE };
+	static const Setup build = { "build", 0, FALSE, 0, FALSE };
+	static const Setup two = { "code", 2, FALSE, 0, FALSE };
+	static const Setup off = { "code", 0, TRUE, 0, FALSE };
+	static const Setup token = { "code", 0, FALSE, 0, TRUE };
+	static const Setup dear = { "code", 0, FALSE, 12000, FALSE };
 	gint status;
 	gint i;
 
@@ -1038,6 +1072,7 @@ main(
 	ADD("other-computer", operate, test_other_computer);
 	ADD("passed-on", code, test_passed_on);
 	ADD("personal", code, test_personal);
+	ADD("token", token, test_token);
 	ADD("dear", dear, test_dear);
 	ADD("stranger", code, test_stranger);
 	ADD("wild", code, test_wild);

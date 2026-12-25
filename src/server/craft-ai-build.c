@@ -713,6 +713,7 @@ craft_ai_build_command(
 	gboolean accept = g_strcmp0(what, "accept") == 0;
 	gboolean undo = g_strcmp0(what, "undo") == 0;
 	g_autofree gchar *who = NULL;
+	const Plan *last;
 	Plan *p;
 
 	if (from == NULL || (!accept && !undo && g_strcmp0(what, "reject") != 0))
@@ -741,6 +742,8 @@ craft_ai_build_command(
 	/* Fix: CWE-367 - the word was meant for the plan the player looked at */
 	else if (accept && p->instead && g_get_monotonic_time() - p->asked < PLAN_LOOK_US)
 		tell(self, who, "The AI has just changed its plan: look at \"%s\" first, then say it again.", p->title);
+	else if (accept && self->ai_builds != NULL && (last = g_hash_table_lookup(self->ai_builds->built, who)) != NULL && last->state == PLAN_UNDOING)
+		tell(self, who, "\"%s\" is still being taken back: wait for that.", last->title);
 	else if (accept)
 	{
 		p->state = PLAN_BUILDING;
@@ -754,6 +757,14 @@ craft_ai_build_command(
 		tell(self, who, "The plan is gone.");
 	}
 	return TRUE;
+}
+
+/* whether the player could not build now themself */
+static gboolean
+away(
+	const CraftSession *s
+){
+	return s == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR;
 }
 
 /**
@@ -788,8 +799,8 @@ craft_ai_build_tick(
 			g_hash_table_iter_remove(&iter);
 			continue;
 		}
-		/* it waits for a player who left, or is dead */
-		if (s == NULL || s->dead)
+		/* it waits for a player who left, is dead or only looks on */
+		if (away(s))
 			continue;
 		for (i = 0; i < BLOCKS_A_TICK && p->state == PLAN_BUILDING; i++)
 		{
@@ -803,6 +814,9 @@ craft_ai_build_tick(
 					tell(self, k, "%u blocks were left out: something was in the way.", p->left_out);
 				break;
 			}
+			/* and for somebody to be near it */
+			if (region_of(self, g_array_index(p->cells, Cell, p->next).at) == NULL)
+				break;
 			why = lay(self, k, &g_array_index(p->cells, Cell, p->next), s->mode == CRAFT_GAME_MODE_CREATIVE);
 			if (why != NULL && g_str_has_prefix(why, "the chests"))
 			{
@@ -829,7 +843,7 @@ craft_ai_build_tick(
 		CraftSession *s = craft_server_find_session(self, k);
 		Plan *p = v;
 
-		if (s == NULL || s->dead)
+		if (away(s))
 			continue;
 		for (i = 0; i < BLOCKS_A_TICK && p->state == PLAN_UNDOING; i++)
 		{
@@ -839,9 +853,13 @@ craft_ai_build_tick(
 					tell(self, k, "It is gone, but for %u blocks that could not be put back.", p->left_out);
 				else
 					tell(self, k, "It is gone, and all is as it was.");
+				/* (what waits for an answer is shown again) */
+				show(self, k, g_hash_table_lookup(self->ai_builds->plans, k));
 				g_hash_table_iter_remove(&iter);
 				break;
 			}
+			if (region_of(self, g_array_index(p->cells, Cell, p->next - 1).at) == NULL)
+				break;
 			p->next--;
 			if (!unlay(self, k, &g_array_index(p->cells, Cell, p->next)))
 				p->left_out++;

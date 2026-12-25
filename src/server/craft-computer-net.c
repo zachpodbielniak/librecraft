@@ -763,6 +763,9 @@ deliver_robot(
 			ok = (error == NULL);
 			if (!ok)
 				why = error->message;
+			/* Fix: CWE-441 - a program that came by radio may be anybody's (0.87) */
+			else if (g_strcmp0(m->command, "deploy") == 0)
+				craft_internet_touched(self, CRAFT_NET_COMPUTER_ID(m->sender), CRAFT_NET_COMPUTER_ID(craft_computer_get_id(craft_robot_get_computer(r))));
 		}
 	}
 	g_variant_builder_init(&args, G_VARIANT_TYPE("av"));

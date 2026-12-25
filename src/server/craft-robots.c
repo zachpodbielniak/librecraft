@@ -709,7 +709,16 @@ craft_robot_dock_call(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "no robot on the dock");
 		return NULL;
 	}
-	return craft_robots_command(r, CRAFT_COMPUTER(computer), method, args, error);
+	{
+		GVariant *answer = craft_robots_command(r, CRAFT_COMPUTER(computer), method, args, error);
+
+		/* Fix: CWE-441 - a program from a computer that may hold somebody
+		 * else's may be one of those (0.87) */
+		if (answer != NULL && g_strcmp0(method, "upload") == 0 && craft_server_get_default() != NULL)
+			craft_internet_touched(craft_server_get_default(), CRAFT_NET_COMPUTER_ID(craft_computer_get_id(CRAFT_COMPUTER(computer))),
+			                       CRAFT_NET_COMPUTER_ID(craft_computer_get_id(craft_robot_get_computer(r))));
+		return answer;
+	}
 }
 
 static void

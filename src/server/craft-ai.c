@@ -373,6 +373,22 @@ tool_call_unref(
 	g_free(c);
 }
 
+/*
+ * may:
+ *
+ * What the answer may do.  Fix: CWE-250 - where native programs are allowed,
+ * a file written or a line typed can end up as one, over the net or on a
+ * floppy: there the AI only looks.
+ */
+static CraftAiTools
+may(
+	const Job *j
+){
+	if (j->ai->server->crispy_computers)
+		return CRAFT_AI_TOOLS_READ;
+	return craft_ai_table_get_tier(j->ai->table, j->tier)->tools;
+}
+
 /* takes what @bytes more of text cost off the day, and with @step tokens the
  * whole conversation again (from the provider's cache, a tenth of the
  * price); under the lock */
@@ -412,7 +428,6 @@ on_tool(
 	McpToolResult *result;
 	const CraftAiTool *tools;
 	const CraftAiTool *tool = NULL;
-	const CraftAiTier *tier;
 	gint64 until = g_get_monotonic_time() + TOOL_WAIT_US;
 	ToolCall *c;
 	gsize asked = 0;
@@ -436,9 +451,8 @@ on_tool(
 	c->job = job_ref(j);
 	c->out = g_string_new(NULL);
 	g_mutex_lock(&ai->lock);
-	tier = craft_ai_table_get_tier(ai->table, j->tier);
 	/* Fix: CWE-863 - asked again at every call, not only when the list was made */
-	if (tool == NULL || tool->level > tier->tools)
+	if (tool == NULL || tool->level > may(j))
 		g_string_assign(c->out, "there is no such tool");
 	else if (j->stop || ai->stopping)
 		g_string_assign(c->out, "the player left");
@@ -479,8 +493,12 @@ on_tool(
 	}
 	if (c->tool != NULL && !count_more(ai, j, 0, c->out->len))
 	{
+		const gchar *end = strchr(c->out->str, '\n');
+
+		/* (it is done all the same: that much is said) */
 		j->calls = TOOL_CALLS;
-		g_string_assign(c->out, "the network is congested today: finish with what you have");
+		g_string_truncate(c->out, MIN(end != NULL ? (gsize)(end - c->out->str) : c->out->len, 200));
+		g_string_append(c->out, " ... (the network is congested today: finish with what you have)");
 	}
 	mcp_tool_result_add_text(result, c->out->str);
 	g_mutex_unlock(&ai->lock);
@@ -506,7 +524,7 @@ on_guest(
 	if (++j->guests > 1)
 		return;
 	g_mutex_lock(&j->ai->lock);
-	level = craft_ai_table_get_tier(j->ai->table, j->tier)->tools;
+	level = may(j);
 	g_mutex_unlock(&j->ai->lock);
 	tools = craft_ai_tools(&n);
 	for (i = 0; i < n; i++)
@@ -524,32 +542,56 @@ on_guest(
 	}
 }
 
+#endif
+
+/* whether an environment variable says something */
+static gboolean
+is_set(
+	const gchar *name
+){
+	const gchar *value = g_getenv(name);
+
+	return value != NULL && *value != '\0';
+}
+
 /*
  * personal_login:
  *
  * Fix: CWE-359 - with a personal login Claude Code tells its model the
  * e-mail address of the account, whatever instructions it is given: seen in
  * its requests, with an invented one.  A player would only have to ask.
- * With an API key, or a token in a folder that holds no account, it knows
- * none.
+ * With an API key, a cloud provider, or a token in a folder that holds no
+ * account, it knows none.  Everything else is taken for a personal one, and
+ * so is Grok Build, which nobody has looked at yet.
  */
 static gboolean
 personal_login(
+	const gchar *provider,
 	const gchar *home
 ){
-	const gchar *keys[] = { g_getenv("ANTHROPIC_API_KEY"), g_getenv("ANTHROPIC_AUTH_TOKEN") };
-	const gchar *set = g_getenv("CLAUDE_CONFIG_DIR");
 	g_autofree gchar *path = NULL;
+	g_autofree gchar *token = NULL;
 	g_autofree gchar *text = NULL;
+	g_autofree gchar *secret = NULL;
 
-	if ((keys[0] != NULL && *keys[0] != '\0') || (keys[1] != NULL && *keys[1] != '\0'))
+	if (g_strcmp0(provider, "claude-code") != 0)
+		return TRUE;
+	if (is_set("ANTHROPIC_API_KEY") || is_set("ANTHROPIC_AUTH_TOKEN") || is_set("CLAUDE_CODE_USE_BEDROCK") || is_set("CLAUDE_CODE_USE_VERTEX") ||
+	    is_set("CLAUDE_CODE_USE_FOUNDRY"))
 		return FALSE;
-	path = g_build_filename((home != NULL && *home != '\0') ? home : (set != NULL && *set != '\0') ? set : g_get_home_dir(), ".claude.json", NULL);
-	/* what cannot be read is taken for one */
+	if (home == NULL || *home == '\0')
+		return TRUE;
+	token = g_build_filename(home, "token", NULL);
+	if (!g_file_get_contents(token, &secret, NULL, NULL) || *g_strstrip(secret) == '\0')
+		return TRUE;
+	path = g_build_filename(home, ".claude.json", NULL);
+	/* no such file: no account.  One that cannot be read may name one */
 	if (!g_file_get_contents(path, &text, NULL, NULL))
 		return g_file_test(path, G_FILE_TEST_EXISTS);
 	return strstr(text, "\"emailAddress\"") != NULL;
 }
+
+#ifdef CRAFT_HAVE_AI
 
 /*
  * write_runner:
@@ -568,10 +610,12 @@ write_runner(
 ){
 	static const gchar *const keep[] = {
 		"PATH", "HOME", "USER", "LOGNAME", "LANG", "TZ", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
-		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy", NULL
+		"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
+		/* (by name: other CLAUDE_ variables may tell whose account it is) */
+		"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", NULL
 	};
 	static const gchar *const keep_all[] = {
-		"LC_", "XDG_", "ANTHROPIC_", "CLAUDE_", "GROK_", "XAI_", "AWS_", "GOOGLE_", "CLOUD_ML_", "CRAFT_AI_TEST", NULL
+		"LC_", "XDG_", "ANTHROPIC_", "GROK_", "XAI_", "AWS_", "GOOGLE_", "CLOUD_ML_", "CRAFT_AI_TEST", NULL
 	};
 	g_autoptr(GString) out = g_string_new("#!/bin/sh\n");
 	g_autofree gchar *quoted = g_shell_quote(program);
@@ -719,9 +763,10 @@ job_written(
 	if (j->dir != NULL)
 		remove_folder(j->dir, 0);
 	g_mutex_lock(&ai->lock);
-	/* not told what it cost (it was stopped, or failed): what it surely read and wrote */
+	/* not told what it cost (it was stopped, or failed): the most it may have,
+	 * for what it only thought is never seen */
 	if (used == 0)
-		used = j->estimate + (guint64)((gdouble)j->text->len / CHARS_A_TOKEN);
+		used = MAX(j->reserved, j->estimate + (guint64)((gdouble)j->text->len / CHARS_A_TOKEN));
 	craft_ai_ledger_settle(ai->ledger, j->player, j->reserved, used, j->day);
 	j->reserved = 0;
 	j->written = TRUE;
@@ -873,14 +918,6 @@ start_job(
 	home = grok ? ai->grok_home : (ai->claude_home != NULL && *ai->claude_home != '\0') ? ai->claude_home : NULL;
 	if (error == NULL && home != NULL && !g_path_is_absolute(home))
 		g_set_error_literal(&error, G_FILE_ERROR, G_FILE_ERROR_INVAL, "server.ai.claude_home is a full path");
-	if (error == NULL && !grok && personal_login(home) &&
-	    (ai->server->owner == NULL || g_ascii_strcasecmp(ai->server->owner, j->player) != 0))
-	{
-		g_message("AI question %u of %s was not asked: Claude Code is logged in with a personal account here, whose e-mail address it would tell. "
-		          "For other players give it a token or key and a folder of its own: docs/configuration/ai.org", j->id, j->player);
-		job_written(j, 1, "this server's AI is set up for its owner alone");
-		return G_SOURCE_REMOVE;
-	}
 
 	/* 3. the door to the game */
 	if (error == NULL && write_runner(runner, program, home, grok, &error) && write_servers(servers, socket_path, &error))
@@ -916,8 +953,7 @@ start_job(
 		ai_claude_code_client_set_skip_permissions(AI_CLAUDE_CODE_CLIENT(j->client), TRUE);
 		/* Fix: CWE-200 - none of the owner's own instructions, notes and skills
 		 * reach a player's question */
-		g_object_set(j->client, "setting-sources", "local", "disable-slash-commands", TRUE,
-		             "include-partial-messages", TRUE, NULL);
+		g_object_set(j->client, "setting-sources", "local", "disable-slash-commands", TRUE, NULL);
 	}
 	else
 	{
@@ -1291,6 +1327,14 @@ tell(
 	return TRUE;
 }
 
+/* whether it takes up a place: also a stopped one, until its program has ended */
+static gboolean
+busy(
+	const Job *j
+){
+	return j->state == JOB_RUNNING || (j->state == JOB_OVER && j->day != 0 && !j->written);
+}
+
 /* starts what can start.  No lock held but where it says so: reaching looks
  * at the network and the racks, which have locks of their own. */
 static void
@@ -1308,7 +1352,7 @@ start_waiting(
 	{
 		Job *j = g_ptr_array_index(ai->jobs, i);
 
-		running += (j->state == JOB_RUNNING) ? 1 : 0;
+		running += busy(j) ? 1 : 0;
 		if (j->state == JOB_WAITING && !j->stop)
 			g_ptr_array_add(waiting, job_ref(j));
 	}
@@ -1330,12 +1374,19 @@ start_waiting(
 			                      craft_ai_table_get_tier(ai->table, 0)->gpu, tf);
 		else if (!craft_ai_check_provider(tier->provider, &error))
 			why = g_strdup(error->message);
+		/* (before it counts as asked: others must not use up the owner's day) */
+		else if ((self->owner == NULL || g_ascii_strcasecmp(self->owner, j->player) != 0) && personal_login(tier->provider, ai->claude_home))
+		{
+			why = g_strdup("this server's AI is set up for its owner alone");
+			g_message("AI question %u of %s was not asked: the AI is logged in with a personal account here, whose e-mail address it would tell. "
+			          "For other players give it a key or a token of its own: docs/configuration/ai.org", j->id, j->player);
+		}
 		g_mutex_lock(&ai->lock);
 		for (k = 0; k < ai->jobs->len; k++)
 		{
 			const Job *other = g_ptr_array_index(ai->jobs, k);
 
-			mine += (other->state == JOB_RUNNING && g_strcmp0(other->player, j->player) == 0) ? 1 : 0;
+			mine += (busy(other) && g_strcmp0(other->player, j->player) == 0) ? 1 : 0;
 		}
 		if (why == NULL && (mine >= tier->jobs || running >= RUNNING_IN_ALL))
 		{

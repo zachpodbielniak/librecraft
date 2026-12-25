@@ -31,7 +31,7 @@ The player who asks needs a computer and [[file:../computers/ai.org::#tiers][com
 :PROPERTIES:
 :CUSTOM_ID: others
 :END:
-Claude Code tells its model the e-mail address of a personal login, whatever instructions the game gives it. A player would only have to ask. So the game refuses to answer anybody but the owner that way, and on a server without an owner it answers nobody: the log says so. There are two ways out:
+Claude Code tells its model the e-mail address of a personal login, whatever instructions the game gives it. A player would only have to ask. So the game refuses to answer anybody but the owner that way, and on a server without an owner it answers nobody: the log says so. The ways out:
 
 - *An API key:* =ANTHROPIC_API_KEY= in the server's environment. Best for a public server.
 - *A token in a folder of its own:*
@@ -39,7 +39,8 @@ Claude Code tells its model the e-mail address of a personal login, whatever ins
 mkdir -m 700 -p ~/.local/share/librecraft/ai/claude
 claude setup-token
   #+end_src
-  Put the token it prints into a file called =token= in that folder (=chmod 600=), and set =server.ai.claude_home= to the folder's full path. No account is in it, so there is no address to tell.
+  Put the token it prints into a file called =token= in that folder (=chmod 600=), and set =server.ai.claude_home= to the folder's full path. No account is in it, so there is no address to tell. Do not log in with that folder: then there is one, and it answers only you again.
+- *A cloud provider:* =CLAUDE_CODE_USE_BEDROCK=, =CLAUDE_CODE_USE_VERTEX= or =CLAUDE_CODE_USE_FOUNDRY=, set up as Claude Code's own pages say. Not tried with the game.
 
 * What it can cost
 :PROPERTIES:
@@ -58,7 +59,7 @@ Compute in the game decides who gets how much. These limits are real and hold wh
 
 0 is no limit for the four daily ones.
 
-- Before a question starts, the most it may cost is set aside; afterwards what it really was takes its place. Everything its tools read comes off the day as it happens, so a question stopped halfway has cost what it cost. Tokens read back from the provider's cache count a tenth, as they are priced. For a question that never ended the game goes by its own estimate.
+- Before a question starts, the most it may cost is set aside; afterwards what it really was takes its place. Everything its tools read comes off the day as it happens, so a question stopped halfway has cost what it cost. Tokens read back from the provider's cache count a tenth, as they are priced. A question that never ended counts as the most it may have cost.
 - =/ai usage= shows today's numbers and who asked how much. Your provider's own page has the last word on money.
 - Every tool the AI uses is another round to the provider. A program written and mended costs more than the words you see.
 
@@ -77,7 +78,7 @@ tiers:
 | Provider | |
 |----------+---|
 | =claude-code= | Claude Code. =CLAUDE_CODE_PATH= names it when it is not on the =PATH= |
-| =grok-build= | Grok Build. It starts every tool server its own configuration names, also for players, so it needs a home of its own: =mkdir FOLDER; GROK_HOME=FOLDER HOME=FOLDER grok= and log in there, then set =server.ai.grok_home= to the folder. Not tried with a real account yet |
+| =grok-build= | Grok Build. It starts every tool server its own configuration names, also for players, so it needs a home of its own: =mkdir FOLDER; GROK_HOME=FOLDER HOME=FOLDER grok= and log in there, then set =server.ai.grok_home= to the folder. Not tried with a real account yet, so it answers only the owner |
 | Codex | refused: it cannot be kept from reading and changing files on your machine |
 
 *A model on your own machine:* Claude Code talks to any server that speaks its protocol. Ollama does: start the game's server with =ANTHROPIC_BASE_URL=http://localhost:11434=, =ANTHROPIC_AUTH_TOKEN=ollama= in its environment, and name the model in your own =ai.yaml=. Then nothing leaves your machine and nothing costs money. Not tried with the game yet.
@@ -100,7 +101,7 @@ The program that answers runs on your machine, so the game takes everything away
 - none of your tool servers, plugins, hooks and skills
 - none of your instructions: the game's replace them. Your =CLAUDE.md= is not sent
 - none of your account's details, or it does not answer others: see [[#others][above]]
-- an empty folder to start in, and only the environment it needs to log in (=ANTHROPIC_*=, =CLAUDE_*=, =AWS_*=, =GOOGLE_*=, proxies, =PATH=, =HOME=)
+- an empty folder to start in, and only the environment it needs to log in (=ANTHROPIC_*=, =AWS_*=, =GOOGLE_*=, proxies, =PATH=, =HOME=)
 - a time limit and a length limit, enforced by the game
 
 What it does learn of your machine: Claude Code tells its model the kernel's version and the path of that empty folder. A player could ask for them.

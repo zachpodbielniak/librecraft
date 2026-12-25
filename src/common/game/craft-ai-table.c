@@ -372,9 +372,10 @@ craft_ai_ledger_reserve(
  * @limits: what a day may cost
  * @player: who asked
  * @tokens: how many more the answer turns out to take
- * @day: today
+ * @day: the day it was reserved
  *
- * For an answer under way that grows.
+ * For an answer under way that grows.  One that began before midnight
+ * belongs to a day that is over, and counts no more.
  *
  * Returns: whether there was room; if not, nothing is taken
  */
@@ -391,7 +392,8 @@ craft_ai_ledger_reserve_more(
 	g_return_val_if_fail(CRAFT_IS_AI_LEDGER(self), FALSE);
 	g_return_val_if_fail(limits != NULL && player != NULL, FALSE);
 
-	turn_to(self, day);
+	if (day != self->day)
+		return TRUE;
 	s = spent_of(self, player);
 	if (!within(self->all.tokens, tokens, limits->tokens) || !within(s->tokens, tokens, limits->player_tokens))
 		return FALSE;

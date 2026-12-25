@@ -341,11 +341,11 @@ test_reload_code(void)
 	Bot *late;
 	guint i;
 
-	write_code_mod(root, "1", "one", "talk", "return TRUE;");
+	write_code_mod(root, "1", "one", "chatter", "return TRUE;");
 	server = serve(root, world);
 	b = bot_join(server, "Hero");
 	other = bot_join(server, "Other");
-	type(b, "/talk");
+	type(b, "/chatter");
 	BOT_WAIT(b, bot_chat_contains(b, "one"));
 
 	/* 1. new code under another command: the old command is gone */
@@ -355,7 +355,7 @@ test_reload_code(void)
 	BOT_WAIT(b, bot_chat_contains(b, "mod talker 2: reloaded"));
 	type(b, "/chat2");
 	BOT_WAIT(b, bot_chat_contains(b, "two"));
-	type(b, "/talk");
+	type(b, "/chatter");
 	BOT_WAIT(b, bot_chat_contains(b, "nknown command"));
 
 	/* 2. its handler ran once, not once for every version */
@@ -388,25 +388,25 @@ test_reload_code(void)
 		g_autofree gchar *word = g_strdup_printf("round%u", i);
 		guint k;
 
-		write_code_mod(root, word, word, "talk", "return TRUE;");
+		write_code_mod(root, word, word, "chatter", "return TRUE;");
 		type(b, "/mods reload talker");
 		for (k = 0; k < 20; k++)
 		{
 			bot_send(other, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", other->spawn[0] + (gdouble)(k % 5) * 0.2,
 			                                        other->spawn[1], other->spawn[2], 0.0, 0.0, TRUE));
-			type(other, "/talk");
+			type(other, "/chatter");
 			bot_pump(other, 10);
 			bot_pump(late, 1);
 		}
 		BOT_WAIT(b, bot_chat_contains(b, ": reloaded"));
-		type(b, "/talk");
+		type(b, "/chatter");
 		BOT_WAIT(b, bot_chat_contains(b, word));
 	}
 
 	/* 6. nobody but an operator changes mods, or sees what is broken */
 	type(other, "/mods off talker");
 	BOT_WAIT(other, bot_chat_contains(other, "you need to be an operator to change mods"));
-	type(b, "/talk");
+	type(b, "/chatter");
 	BOT_WAIT(b, bot_chat_contains(b, "round3"));
 	type(b, "/mods reload nothing");
 	BOT_WAIT(b, bot_chat_contains(b, "there is no mod called nothing"));
@@ -414,7 +414,7 @@ test_reload_code(void)
 	/* 7. off, and on again; the world remembers */
 	type(b, "/mods off talker");
 	BOT_WAIT(b, bot_chat_contains(b, "mod talker: off"));
-	type(b, "/talk");
+	type(b, "/chatter");
 	BOT_WAIT(b, bot_chat_contains(b, "nknown command"));
 	bot_free(late);
 	bot_free(other);
@@ -431,7 +431,7 @@ test_reload_code(void)
 	b = bot_join(server, "Hero");
 	type(b, "/mods on talker");
 	BOT_WAIT(b, bot_chat_contains(b, ": on"));
-	type(b, "/talk");
+	type(b, "/chatter");
 	BOT_WAIT(b, bot_chat_contains(b, "round3"));
 	bot_free(b);
 	craft_server_stop(server, NULL);
@@ -1017,7 +1017,7 @@ test_reload_fails(void)
 	g_autoptr(CraftServer) server = NULL;
 	Bot *b;
 
-	write_code_mod(root, "1", "one", "talk", body);
+	write_code_mod(root, "1", "one", "chatter", body);
 	write_file(root, "moder/mod.yaml", "id: moder\nside: server\n");
 	write_file(root, "moder/factions.yaml", "factions:\n  oddfolk: { label: Odd folk }\n");
 	write_file(root, "moder/modes/survival.yaml", "label: Survival\ndescription: Ours\n");
@@ -1027,17 +1027,17 @@ test_reload_fails(void)
 	write_file(root, "moder/modes/survival.yaml", "label: Survival\nclass: nobody-has-this\n");
 	type(b, "/mods reload moder");
 	BOT_WAIT(b, bot_chat_contains(b, "nobody-has-this"));
-	type(b, "/talk");
+	type(b, "/chatter");
 	BOT_WAIT(b, bot_chat_contains(b, "one"));
 	write_file(root, "moder/modes/survival.yaml", "label: Survival\n");
 	/* 2. neither the new code nor the old starts: that is what is said */
 	write_file(root, "stop", "");
-	write_code_mod(root, "2", "two", "talk", body);
+	write_code_mod(root, "2", "two", "chatter", body);
 	type(b, "/mods reload talker");
 	BOT_WAIT(b, bot_chat_contains(b, "(it has stopped)"));
 	g_assert_false(bot_chat_contains(b, "goes on running"));
 	g_ptr_array_set_size(b->chat, 0);
-	type(b, "/talk");
+	type(b, "/chatter");
 	BOT_WAIT(b, bot_chat_contains(b, "nknown command"));
 	bot_free(b);
 	craft_server_stop(server, NULL);

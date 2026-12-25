@@ -95,6 +95,8 @@ struct _CraftSession
 	gboolean       board_open;        /* (0.78) send BOARD and open its window */
 	gboolean       board_dirty;       /* send BOARD again */
 	guint64        board_sent;        /* the tick it was sent last */
+	gint64         sprayed_at;        /* (0.92) an extinguisher; monotonic */
+	gint64         talked_at;         /* (0.92) */
 	gint64         traded_at;         /* (0.91) at an exchange, monotonic */
 	gdouble        vehicle_air;       /* (0.91) seconds a land vehicle has had nothing under it, and from what height */
 	gdouble        vehicle_air_from;
@@ -2890,8 +2892,7 @@ void         craft_outages_rack_tick         (CraftServer         *self,
                                               CraftBlockEntity    *rack,
                                               const gchar         *owner,
                                               gdouble              tf,
-                                              guint               *thief,
-                                              guint64             *came);
+                                              guint               *thief);
 gboolean     craft_people_present_kind       (CraftServer         *self,
                                               const gchar         *kind);
 gboolean     craft_human_carry               (CraftHuman          *self,
@@ -2943,6 +2944,7 @@ CraftBlockEntity *craft_trade_stall_new_dealer (guint              index,
 gboolean     craft_librecoin_init            (CraftServer         *self,
                                               GError             **error);
 gboolean     craft_librecoin_is_on           (CraftServer         *self);
+gdouble      craft_librecoin_day_reward      (CraftServer         *self);
 void         craft_librecoin_free            (CraftServer         *self);
 gboolean     craft_librecoin_work            (CraftServer         *self,
                                               const gchar         *owner,

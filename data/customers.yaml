@@ -13,7 +13,8 @@
 #   uptime   percent of the time it must be there
 #   pay      coins an hour for every 10 TF
 #   record   good contracts less bad ones it takes before they ask (from 0)
-#   librecoin  true: they pay in librecoin
+#   librecoin  true: they pay in librecoin: a tenth of what the world mines
+#              in that time, at most
 offers: 3
 deposit: 0.25
 customers:
@@ -24,4 +25,4 @@ customers:
   - { id: studio, label: "A film studio", what: "drawing ten thousand frames", part: [0.4, 0.9], hours: [12, 24], uptime: 80, pay: 3.0, record: 3 }
   - { id: refinery, label: "Petrol & Sons", what: "finding the next oil field", part: [0.3, 0.7], hours: [24, 72], uptime: 92, pay: 3.5, record: 5 }
   - { id: bank, label: "The bank", what: "closing the year's books", part: [0.3, 0.6], hours: [24, 48], uptime: 98, pay: 5.0, record: 8 }
-  - { id: nobody, label: "Somebody who gives no name", what: "none of your business", part: [0.5, 1.0], hours: [6, 24], uptime: 95, pay: 1.2, record: 10, librecoin: true }
+  - { id: nobody, label: "Somebody who gives no name", what: "none of your business", part: [0.5, 1.0], hours: [6, 24], uptime: 95, pay: 0.02, record: 10, librecoin: true }

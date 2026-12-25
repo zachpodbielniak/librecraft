@@ -15,8 +15,8 @@
  * and before projects and mining, so power and heat are real.
  *
  * Threads: one lock.  Everything but craft_customers_take() and
- * craft_customers_out() is on the global tick.  Under it the locks of the
- * lets, the compute and the economy are taken, never the other way round.
+ * craft_customers_out() is on the global tick.  Under it only the locks of
+ * librecoin and the economy are taken.
  *
  * Saved in economy.yaml with the ledger, in one write.
  */
@@ -76,6 +76,7 @@ typedef struct
 struct _CraftCustomers
 {
 	GMutex      lock;
+	gboolean    on;        /* else nobody new asks; what is agreed goes on */
 	Customer    customers[MAX_CUSTOMERS];
 	guint       n_customers;
 	guint       offers;
@@ -95,6 +96,17 @@ provider_free(
 	g_array_unref(p->offers);
 	g_array_unref(p->taken);
 	g_free(p);
+}
+
+/* the same without making one */
+static Provider *
+provider_find(
+	CraftCustomers *c,
+	const gchar    *name
+){
+	g_autofree gchar *key = g_utf8_strdown(name, -1);
+
+	return g_hash_table_lookup(c->providers, key);
 }
 
 /* under the lock; NULL only when the world has too many */
@@ -191,8 +203,11 @@ range_of(
  * @self: the server
  * @error: return location for a #GError
  *
- * Returns: %FALSE when data/customers.yaml is broken; with
- *   server.compute.customers off, or no file, nobody asks
+ * With server.compute.customers off, or no file, nobody new asks.
+ *
+ * Fix: CWE-404 - records and contracts are kept all the same, and saved.
+ *
+ * Returns: %FALSE when data/customers.yaml is broken
  */
 gboolean
 craft_customers_init(
@@ -207,10 +222,8 @@ craft_customers_init(
 	YamlSequence *list;
 	guint i;
 
-	if (!craft_config_get_boolean(self->config, "server.compute.customers") || !g_file_test(path, G_FILE_TEST_EXISTS))
-		return TRUE;
 	parser = yaml_parser_new();
-	if (!yaml_parser_load_from_file(parser, path, error))
+	if (g_file_test(path, G_FILE_TEST_EXISTS) && !yaml_parser_load_from_file(parser, path, error))
 		return FALSE;
 	root = yaml_parser_get_root(parser);
 	top = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(root) : NULL;
@@ -219,6 +232,7 @@ craft_customers_init(
 	g_mutex_init(&c->lock);
 	c->providers = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, provider_free);
 	c->next_id = 1;
+	c->on = craft_config_get_boolean(self->config, "server.compute.customers");
 	c->hour = (guint)craft_config_get_int(self->config, "server.compute.lease_hour_seconds");
 	c->offers = (guint)number_of(top, "offers", 0.0, MAX_OFFERS, 3.0);
 	c->deposit = number_of(top, "deposit", 0.0, 1.0, 0.25);
@@ -376,6 +390,7 @@ ask(
 	guint64         day,
 	gdouble         tf
 ){
+	gint64 most = craft_config_get_int(self->config, "server.economy.transfer_cap");
 	guint i;
 	guint tries;
 
@@ -393,11 +408,17 @@ ask(
 		memset(&w, 0, sizeof(w));
 		w.tf = floor(tf * between(roll(self, p->shown, day, tries * 7 + 2), k->part));
 		/* (who asks for no record asks everybody: a bad one can be mended) */
-		if (twice || (k->record > 0 && p->record < k->record) || w.tf < LEAST_TF || (k->currency == CRAFT_CURRENCY_LIBRECOIN && self->librecoin == NULL))
+		if (twice || (k->record > 0 && p->record < k->record) || w.tf < LEAST_TF || (k->currency == CRAFT_CURRENCY_LIBRECOIN && !craft_librecoin_is_on(self)))
 			continue;
 		w.customer = who;
 		w.hours = (guint)between(roll(self, p->shown, day, tries * 7 + 3), k->hours);
 		w.reward = MAX((gint64)floor(w.tf / 10.0 * k->pay * w.hours), 1);
+		/* Fix: CWE-840 - no customer makes up for the scarcity of the thing: a
+		 * tenth of what the world mines in that time, at most */
+		if (k->currency == CRAFT_CURRENCY_LIBRECOIN)
+			w.reward = CLAMP((gint64)floor(craft_librecoin_day_reward(self) * 0.1 * w.hours / 24.0), 1, w.reward);
+		else if (most > 0)
+			w.reward = MIN(w.reward, most);
 		w.deposit = (gint64)ceil((gdouble)w.reward * c->deposit);
 		w.id = c->next_id++;
 		g_array_append_val(p->offers, w);
@@ -446,26 +467,40 @@ craft_customers_tick(
 	CraftServer *self
 ){
 	CraftCustomers *c = self->customers;
+	g_autoptr(GPtrArray) names = NULL;
 	GHashTableIter iter;
 	gpointer k;
 	gpointer v;
+	guint n;
 
 	if (c == NULL || self->ticks % MAX(self->tick_rate, 1u) != 0)
 		return;
+	/* whose turn it is first: the lets and the racks have locks of their own,
+	 * and a lease asks this one under the lets' */
+	names = g_ptr_array_new_with_free_func(g_free);
 	g_mutex_lock(&c->lock);
 	g_hash_table_iter_init(&iter, c->providers);
 	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (((Provider *)v)->taken->len > 0)
+			g_ptr_array_add(names, g_strdup(k));
+	g_mutex_unlock(&c->lock);
+	for (n = 0; n < names->len; n++)
 	{
-		Provider *p = v;
+		const gchar *name = g_ptr_array_index(names, n);
 		CraftComputeTotals have;
-		gdouble tenants;
+		gdouble tenants = craft_let_out(self, name);
+		Provider *p;
 		gboolean there;
 		guint i;
 
-		if (p->taken->len == 0)
+		craft_compute_totals(self, name, &have);
+		g_mutex_lock(&c->lock);
+		p = g_hash_table_lookup(c->providers, name);
+		if (p == NULL)
+		{
+			g_mutex_unlock(&c->lock);
 			continue;
-		craft_compute_totals(self, k, &have);
-		tenants = craft_let_out(self, k);
+		}
 		p->out = 0.0;
 		for (i = 0; i < p->taken->len; i++)
 			p->out += g_array_index(p->taken, Work, i).tf;
@@ -488,8 +523,8 @@ craft_customers_tick(
 		}
 		if (p->taken->len == 0)
 			p->out = p->part = 0.0;
+		g_mutex_unlock(&c->lock);
 	}
-	g_mutex_unlock(&c->lock);
 }
 
 /* ── /compute customers, serve, contracts, giveup ────────────────────── */
@@ -534,10 +569,14 @@ craft_customers_command(
 	id = (argc > 1) ? (guint)g_ascii_strtoull(argv[1], NULL, 10) : 0;
 	free_tf = have.lettable - craft_let_out(self, key);
 	g_mutex_lock(&c->lock);
-	p = provider_of(c, from->name);
+	/* (a row only for who has something to offer) */
+	p = provider_find(c, from->name);
+	if (p == NULL && free_tf >= LEAST_TF && c->on)
+		p = provider_of(c, from->name);
 	if (p == NULL)
 	{
 		g_mutex_unlock(&c->lock);
+		say(self, from->name, "Nobody asks today. Customers want graphics compute kept for rent or for anything. Your record is 0.");
 		return TRUE;
 	}
 	free_tf -= p->out;
@@ -546,7 +585,7 @@ craft_customers_command(
 		guint64 day = craft_server_get_level_time(self) / DAY;
 
 		/* asked once a day, by what there is when one first looks */
-		if (p->day != day && free_tf >= LEAST_TF)
+		if (p->day != day && free_tf >= LEAST_TF && c->on)
 			ask(self, c, p, day, free_tf);
 		if (p->day != day || p->offers->len == 0)
 			say(self, from->name, "Nobody asks today. Customers want graphics compute kept for rent or for anything.");

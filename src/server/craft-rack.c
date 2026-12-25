@@ -175,7 +175,6 @@ struct _CraftRack
 	gboolean             tripped;
 	gboolean             let;          /* in a rented cage, last second */
 	guint                thief;        /* seconds one has been at it (0.92) */
-	guint64              thieves_day;  /* the game day some last came */
 	guint                alarms;
 	guint                burning;      /* seconds over CRAFT_COMPUTE_FIRE */
 	ServerNow            now[CRAFT_RACK_MAX_UNITS];
@@ -624,6 +623,22 @@ settle(
 	slots_of(self, slots);
 	limits(self, slots, &max_watts, &battery_watts, &battery_size);
 	self->alarms &= CRAFT_RACK_ALARM_LIMIT;
+	/* (0.90) in a rented cage it computes for the tenant; and what a tenant
+	 * left behind, for whose land it is */
+	{
+		const gchar *tenant = craft_rent_tenant_at(server, x, z);
+		const CraftClaim *claim = NULL;
+
+		if (tenant != NULL)
+			owner = tenant;
+		else if (owner != NULL && !craft_claims_allows(server, owner, FALSE, x, z, CRAFT_CLAIM_ACTION_USE, &claim))
+			/* (a server claim is nobody's: what stands there stays its builder's) */
+			owner = (claim != NULL && claim->owner != NULL) ? claim->owner : owner;
+		/* Fix: CWE-1188 - a landlord leaves no rack that burns behind */
+		if (tenant != NULL && !self->let)
+			self->bridged = FALSE;
+		self->let = tenant != NULL;
+	}
 	/* (0.92) somebody broke into the owner's network */
 	if (craft_outages_locked(server, owner))
 	{
@@ -714,22 +729,6 @@ settle(
 	memset(&net, 0, sizeof(net));
 	memset(&report, 0, sizeof(report));
 	report.key = craft_block_key(x, y, z);
-	/* (0.90) in a rented cage it computes for the tenant; and what a tenant
-	 * left behind, for whose land it is */
-	{
-		const gchar *tenant = craft_rent_tenant_at(server, x, z);
-		const CraftClaim *claim = NULL;
-
-		if (tenant != NULL)
-			owner = tenant;
-		else if (owner != NULL && !craft_claims_allows(server, owner, FALSE, x, z, CRAFT_CLAIM_ACTION_USE, &claim))
-			/* (a server claim is nobody's: what stands there stays its builder's) */
-			owner = (claim != NULL && claim->owner != NULL) ? claim->owner : owner;
-		/* Fix: CWE-1188 - a landlord leaves no rack that burns behind */
-		if (tenant != NULL && !self->let)
-			self->bridged = FALSE;
-		self->let = tenant != NULL;
-	}
 	report.owner = owner;
 	report.name = self->name;
 	report.watts = live ? draw : 0.0;
@@ -791,7 +790,7 @@ settle(
 		for (i = 0; i < CRAFT_RACK_N_JOBS; i++)
 			tf += report.gpu[i];
 		if (self->spec->units > 0)
-			craft_outages_rack_tick(server, ctx->region, entity, owner, tf, &self->thief, &self->thieves_day);
+			craft_outages_rack_tick(server, ctx->region, entity, owner, tf, &self->thief);
 	}
 	net.kind = CRAFT_NET_HOST_RACK;
 	net.id = (guint64)report.key;

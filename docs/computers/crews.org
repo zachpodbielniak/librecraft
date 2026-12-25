@@ -49,7 +49,9 @@ Go ahead? (yes, no, or what to change)
 :CUSTOM_ID: safe
 :END:
 - Time and battery are counted by the program on your computer. When either is over the robots are stopped, whatever the AI says.
-- It never starts anything before you say yes.
+- While it plans, the AI may only look. Nothing starts before you say yes.
+- At the end every robot that was off before is stopped, and you are told which one would not.
+- If you switch the computer off, nobody watches the crew any more: stop it with Q.
 - A robot digs and builds only where you may.
 - Every question counts towards the server's [[file:../configuration/ai.org][daily limits]].
 

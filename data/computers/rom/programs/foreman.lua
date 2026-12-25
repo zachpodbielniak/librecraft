@@ -28,9 +28,9 @@ robots, err = ai.robots()
 if not robots then printError(err); return end
 if #robots == 0 then printError("You have no robots near a player."); return end
 
-local function ask(text)
+local function ask(text, how)
   print("(thinking...)")
-  local answer, why = ai.ask(text)
+  local answer, why = ai.ask(text, nil, how)
   if not answer then printError(why) end
   return answer
 end
@@ -43,7 +43,7 @@ local change = ""
 while true do
   plan = ask(rules .. (plan and ("Your plan was:\n" .. plan .. "\nChange it: " .. change .. "\n") or "")
     .. "Look at my_robots, my_land and my_storage. Then answer with the plan only: one line for each robot you want, "
-    .. "its 16 digit id first, then what it does; and a last line with what may go wrong. Use as few robots as it takes. Load and start nothing yet.")
+    .. "its 16 digit id first, then what it does; and a last line with what may go wrong. Use as few robots as it takes. Load and start nothing yet.", "look")
   if not plan then return end
   print(plan)
   write("Go ahead? (yes, no, or what to change) ")
@@ -52,8 +52,8 @@ while true do
   if said:lower():match("^y") then break end
   change = said
 end
-local crew, known = {}, {}
-for _, r in ipairs(robots) do known[r.id] = r end
+local crew, known, was_off = {}, {}, {}
+for _, r in ipairs(robots) do known[r.id] = r; was_off[r.id] = not r.on end
 for id in plan:lower():gmatch("%x+") do
   if known[id] then crew[#crew + 1] = known[id]; known[id] = nil end
 end
@@ -67,8 +67,23 @@ if not told then return end
 print(told)
 
 -- 3. work
+-- the crew, and whoever was off before and is not now; those that would not
 local function halt()
-  for _, r in ipairs(crew) do ai.crew("stop", r.id) end
+  local stop, left = {}, {}
+  for _, r in ipairs(crew) do stop[r.id] = true end
+  for _, r in ipairs(ai.robots() or {}) do
+    if r.on and was_off[r.id] then stop[r.id] = true end
+  end
+  for id in pairs(stop) do
+    local ok
+    for _ = 1, 5 do
+      ok = ai.crew("stop", id)
+      if ok then break end
+      sleep(1)
+    end
+    if not ok then left[#left + 1] = id end
+  end
+  return left
 end
 local working = 0
 for _, r in ipairs(crew) do
@@ -110,5 +125,7 @@ while not over do
     end
   end
 end
-halt()
-print(over .. " " .. math.floor(used) .. " Wh, " .. math.ceil((os.clock() - began) / 60) .. " minutes. Everybody has been told to stop.")
+local left = halt()
+print(over .. " " .. math.floor(used) .. " Wh, " .. math.ceil((os.clock() - began) / 60) .. " minutes.")
+if #left == 0 then print("Everybody has stopped.")
+else printError("Still at work, go and look: " .. table.concat(left, " ")) end

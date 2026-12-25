@@ -48,6 +48,7 @@ struct _CraftOutages
 {
 	GMutex      lock;
 	GHashTable *locked;     /* player, lower case → gint64*: monotonic time it is over */
+	GHashTable *raided;     /* player, lower case → guint64*: the night thieves were rolled for */
 	guint64     day;        /* break-ins of it are done */
 	gboolean    wear;
 	gboolean    thieves;
@@ -66,6 +67,7 @@ craft_outages_init(
 
 	g_mutex_init(&o->lock);
 	o->locked = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	o->raided = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	o->day = G_MAXUINT64;
 	o->wear = craft_config_get_boolean(self->config, "server.outages.wear");
 	o->thieves = craft_config_get_boolean(self->config, "server.outages.thieves");
@@ -84,6 +86,7 @@ craft_outages_free(
 	if (self->outages == NULL)
 		return;
 	g_hash_table_unref(self->outages->locked);
+	g_hash_table_unref(self->outages->raided);
 	g_mutex_clear(&self->outages->lock);
 	g_clear_pointer(&self->outages, g_free);
 }
@@ -200,7 +203,8 @@ craft_outages_break_in(
 		say(s, "Somebody tried to get into your network (strength %u). Your firewalls (%u) held.", strength, wall);
 		return FALSE;
 	}
-	seconds = LOCKED_HOURS * craft_config_get_int(self->config, "server.compute.lease_hour_seconds") / (backup > 0.0 ? 3.0 : 1.0);
+	/* (however long an hour is made: ten minutes at most) */
+	seconds = MIN(LOCKED_HOURS * craft_config_get_int(self->config, "server.compute.lease_hour_seconds"), 600.0) / (backup > 0.0 ? 3.0 : 1.0);
 	until = g_new(gint64, 1);
 	*until = g_get_monotonic_time() + (gint64)(seconds * G_USEC_PER_SEC);
 	g_mutex_lock(&o->lock);
@@ -278,8 +282,10 @@ craft_outages_use_item(
 
 	if (def == NULL || g_strcmp0(def->name, "fire_extinguisher") != 0)
 		return FALSE;
-	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+	/* Fix: CWE-770 - a burst takes its time */
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || g_get_monotonic_time() - s->sprayed_at < G_USEC_PER_SEC / 2)
 		return TRUE;
+	s->sprayed_at = g_get_monotonic_time();
 	for (t = 0.5; t <= SPRAY_REACH; t += 0.5)
 	{
 		gint c[3] = { (gint)floor(s->pos[0] + dir[0] * t), (gint)floor(s->pos[1] + CRAFT_PLAYER_EYE_HEIGHT + dir[1] * t), (gint)floor(s->pos[2] + dir[2] * t) };
@@ -300,6 +306,9 @@ craft_outages_use_item(
 			out += craft_rack_put_out(CRAFT_RACK(be)) ? 1 : 0;
 			break;
 		}
+		/* not through a wall */
+		if (lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2])))
+			break;
 	}
 	craft_region_sound(self, region, "fizz", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 	if (s->mode != CRAFT_GAME_MODE_CREATIVE)
@@ -419,6 +428,26 @@ craft_outages_rob(
 	return n;
 }
 
+/* whether this is the first time tonight that thieves think of @owner */
+static gboolean
+first_tonight(
+	CraftOutages *o,
+	const gchar  *owner,
+	guint64       day
+){
+	g_autofree gchar *key = g_utf8_strdown(owner, -1);
+	guint64 *was;
+	gboolean first;
+
+	g_mutex_lock(&o->lock);
+	was = g_hash_table_lookup(o->raided, key);
+	first = was == NULL || *was != day;
+	if (first)
+		g_hash_table_replace(o->raided, g_steal_pointer(&key), g_memdup2(&day, sizeof(day)));
+	g_mutex_unlock(&o->lock);
+	return first;
+}
+
 /**
  * craft_outages_rack_tick: (skip)
  * @self: the server
@@ -427,7 +456,6 @@ craft_outages_rob(
  * @owner: (nullable): whose
  * @tf: graphics compute it has
  * @thief: (inout): seconds a thief has been at it
- * @came: (inout): the game day somebody last came
  */
 void
 craft_outages_rack_tick(
@@ -436,8 +464,7 @@ craft_outages_rack_tick(
 	CraftBlockEntity *rack,
 	const gchar      *owner,
 	gdouble           tf,
-	guint            *thief,
-	guint64          *came
+	guint            *thief
 ){
 	CraftOutages *o = self->outages;
 	guint64 now = craft_server_get_level_time(self);
@@ -473,25 +500,30 @@ craft_outages_rack_tick(
 			break;
 		*thief = 0;
 		/* (a pack that is full takes nothing: it stays in the rack) */
-		if (craft_rack_steal(CRAFT_RACK(rack), &st) && !craft_human_carry(CRAFT_HUMAN(e), &st))
-			craft_rack_give_back(CRAFT_RACK(rack), &st);
-		else if (craft_server_find_session(self, owner) != NULL)
+		if (!craft_rack_steal(CRAFT_RACK(rack), &st))
+			break;
+		if (craft_human_carry(CRAFT_HUMAN(e), &st))
 			say(craft_server_find_session(self, owner), "Somebody is stealing servers out of your rack at %d %d %d!", x, y, z);
+		else
+			craft_rack_give_back(CRAFT_RACK(rack), &st);
 		break;
 	}
 	if (!at_it)
 		*thief = 0;
-	/* 2. once a day, by night, when the owner is about */
-	if (*came == now / DAY + 1 || now % DAY < 13000 || now % DAY > 20000 || tf < THIEF_LEAST_TF)
+	/* 2. by night, when the owner is about */
+	if (now % DAY < 13000 || now % DAY > 20000 || tf < THIEF_LEAST_TF)
 		return;
-	*came = now / DAY + 1;
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
 
 		if (g_ascii_strcasecmp(s->name, owner) != 0 || s->dead || s->mode != CRAFT_GAME_MODE_SURVIVAL ||
-		    hypot(s->pos[0] - at[0], s->pos[2] - at[2]) > 64.0 || g_random_int_range(0, 6) != 0)
+		    hypot(s->pos[0] - at[0], s->pos[2] - at[2]) > 64.0)
 			continue;
+		/* Fix: CWE-799 - one roll a night for each player, not for each rack
+		 * and not again for one who comes back */
+		if (!first_tonight(o, s->name, now / DAY) || g_random_int_range(0, 6) != 0)
+			break;
 		if (craft_outages_rob(self, region, rack, 3) > 0)
 			say(s, "Somebody has heard about your racks. Raiders are on their way!");
 		break;

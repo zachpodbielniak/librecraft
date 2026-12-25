@@ -40,7 +40,7 @@ A promise kept adds one, one broken takes two. The better customers ask only who
 | a film studio | 3 | 3 | 80 % |
 | Petrol & Sons | 5 | 3.5 | 92 % |
 | the bank | 8 | 5 | 98 % |
-| somebody who gives no name | 10 | 1.2 [[file:librecoin.org][librecoin]] | 95 % |
+| somebody who gives no name | 10 | [[file:librecoin.org][librecoin]], a tenth of what the world mines in that time at most | 95 % |
 
 * Commands
 :PROPERTIES:
@@ -57,5 +57,7 @@ A promise kept adds one, one broken takes two. The better customers ask only who
 :PROPERTIES:
 :CUSTOM_ID: inside
 :END:
-- =server.compute.customers= (true). =data/customers.yaml= has who they are, what they pay and want; mods may change it.
+- =server.compute.customers= (true). Off: nobody new asks; contracts you have go on.
+- No contract pays more than =server.economy.transfer_cap= coins.
+- =data/customers.yaml= has who they are, what they pay and want; mods may change it.
 - =src/server/craft-customers.c=. Every rack gives the same part of its work (=craft_customers_take()=), after AI and tenants, before projects and mining. Deposits are held money of the [[file:economy.org::#ledger][ledger]]; contracts are saved with it.

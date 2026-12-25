@@ -33,7 +33,8 @@ A datacenter is worth something, and so it can lose something. There are four da
 :END:
 - Only in worlds with raiders or bandits, only at night, and only while you are within 64 blocks of the rack.
 - About one night in six, three of them make for a rack with 100 TF or more. One who stands at it for eight seconds has the best server out of it.
-- What they carry is on their body when you stop them. Walls, doors and turrets help.
+- What they carry is on their body when you stop them. If you leave them to it, they get away with it.
+- Walls, doors and turrets help.
 - They do not come near a [[file:haul-or-nothing.org][hideout]].
 
 * Break-ins

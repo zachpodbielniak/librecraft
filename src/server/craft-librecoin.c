@@ -192,6 +192,27 @@ craft_librecoin_work(
 	return m != NULL;
 }
 
+/**
+ * craft_librecoin_day_reward: (skip)
+ * @self: the server
+ *
+ * Returns: librecoin the world pays out in a day now
+ */
+gdouble
+craft_librecoin_day_reward(
+	CraftServer *self
+){
+	CraftLibrecoin *l = self->librecoin;
+	gdouble r = 0.0;
+
+	if (l == NULL || !l->on)
+		return 0.0;
+	g_mutex_lock(&l->lock);
+	r = craft_librecoin_rules_reward(&l->rules, l->hour) * l->rules.hours;
+	g_mutex_unlock(&l->lock);
+	return r;
+}
+
 /* the end of an hour; under the lock */
 static void
 share_out(

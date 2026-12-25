@@ -1807,20 +1807,26 @@ craft_vehicles_move(
 			s->vehicle_air = 0.0;
 		else
 		{
-			gdouble fell;
+			gdouble due;
 
 			if (s->vehicle_air <= 0.0)
 				s->vehicle_air_from = MAX(st.pos[1], p[1]);
 			s->vehicle_air += MAX(seconds, 0.001);
 			/* half of what gravity makes of it, and a second and a half for bad lines */
-			fell = MAX(s->vehicle_air - 1.5, 0.0);
-			fell = MIN(6.0 * craft_dimension_gravity(craft_dimension_at(p[0], p[2])) * fell * fell, 15.0 * fell);
-			ok = s->vehicle_air_from - p[1] >= fell;
-			/* put back, it has to fall from there at once */
-			if (!ok)
+			due = MAX(s->vehicle_air - 1.5, 0.0);
+			due = MIN(6.0 * craft_dimension_gravity(craft_dimension_at(p[0], p[2])) * due * due, 15.0 * due);
+			/* one that stays up is put down where it should have come to by now;
+			 * the way there is looked at below */
+			if (s->vehicle_air_from - p[1] < due)
 			{
-				s->vehicle_air = 1.5;
-				s->vehicle_air_from = st.pos[1];
+				p[0] = st.pos[0];
+				p[2] = st.pos[2];
+				p[1] = MIN(landing_level(self, region, p), st.pos[1]);
+				h = 0.0;
+				dy = p[1] - st.pos[1];
+				s->vehicle_air = 0.0;
+				s->vehicle_credit[2] = MAX(s->vehicle_credit[2], -dy);
+				fell = TRUE;
 			}
 		}
 	}

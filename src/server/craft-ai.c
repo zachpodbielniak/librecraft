@@ -178,6 +178,7 @@ typedef struct
 	gboolean   cut;             /* it was stopped at its longest */
 	gboolean   stop;            /* nobody wants it any more */
 	gchar     *error;           /* (owned) (nullable) why there is no answer */
+	gboolean        looks;       /* (0.92) it may only read */
 	/* (0.92) a person speaks: the smallest model, no tools, and not to a computer */
 	CraftAiSpoken   spoken;
 	gpointer        spoken_data;
@@ -478,7 +479,7 @@ static CraftAiTools
 may(
 	const Job *j
 ){
-	if (j->ai->server->crispy_computers)
+	if (j->ai->server->crispy_computers || j->looks)
 		return CRAFT_AI_TOOLS_READ;
 	return craft_ai_table_get_tier(j->ai->table, j->tier)->tools;
 }
@@ -1261,6 +1262,28 @@ do_info(
 	return g_variant_builder_end(&b);
 }
 
+/* Fix: CWE-770 - one request of a kind for each player at a time; under the lock */
+static gboolean
+crew_waits(
+	CraftAi           *ai,
+	const gchar       *player,
+	const CraftAiTool *tool
+){
+	GList *l;
+	guint stops = 0;
+
+	for (l = ai->crew.head; l != NULL; l = l->next)
+	{
+		const CrewCall *c = l->data;
+
+		if (g_strcmp0(c->player, player) != 0)
+			continue;
+		if (g_strcmp0(tool->name, "stop_robot") != 0 || ++stops >= 8)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /**
  * craft_ai_call: (skip)
  * @self: the server
@@ -1339,7 +1362,7 @@ craft_ai_call(
 		if (tool == NULL)
 			why = g_strdup("robots: list, screen, start or stop");
 		/* Fix: CWE-770 - a list walks every region: so many wait at most */
-		else if (ai->crew.length >= CREW_WAITING)
+		else if (ai->crew.length >= CREW_WAITING || crew_waits(ai, owner, tool))
 			why = g_strdup("busy: try again");
 		else
 		{
@@ -1351,7 +1374,11 @@ craft_ai_call(
 			c->tool = tool;
 			c->robot = g_steal_pointer(&robot);
 			c->mode = (mode != NULL) ? (gint)CLAMP(g_ascii_strtoll(mode, NULL, 10), 0, 99) : 0;
-			g_queue_push_tail(&ai->crew, c);
+			/* (to stop one does not wait behind lists) */
+			if (g_strcmp0(text, "stop") == 0)
+				g_queue_push_head(&ai->crew, c);
+			else
+				g_queue_push_tail(&ai->crew, c);
 			out = g_variant_new_double(c->id);
 		}
 		g_mutex_unlock(&ai->lock);
@@ -1392,6 +1419,11 @@ craft_ai_call(
 				j->computer = computer;
 				j->player = g_steal_pointer(&owner);
 				j->prompt = g_steal_pointer(&text);
+				{
+					g_autofree gchar *how = word(args, 2);
+
+					j->looks = g_strcmp0(how, "look") == 0;
+				}
 				/* Fix: CWE-73 - a command line AI may read "@/some/path" in a
 				 * question as a file to fetch.  Its deny rules stop that; this
 				 * keeps it from even trying */
@@ -1448,7 +1480,24 @@ craft_ai_speak(
 
 	if (ai == NULL || !ai->enabled || !craft_config_get_boolean(self->config, "server.ai.townspeople"))
 		*why = g_strdup("off");
+	/* (as for every question: a personal login answers its owner alone) */
+	else if ((self->owner == NULL || g_ascii_strcasecmp(self->owner, owner) != 0) && personal_login(craft_ai_table_get_tier(ai->table, 0)->provider, ai->claude_home))
+		*why = g_strdup("for the owner alone");
 	else
+	{
+		/* one at a time: asked before the dear part */
+		g_mutex_lock(&ai->lock);
+		for (i = 0; i < ai->jobs->len; i++)
+		{
+			const Job *o = g_ptr_array_index(ai->jobs, i);
+
+			waits = waits || (o->spoken != NULL && o->state != JOB_OVER && g_strcmp0(o->player, owner) == 0);
+		}
+		g_mutex_unlock(&ai->lock);
+		if (waits)
+			*why = g_strdup("busy");
+	}
+	if (*why == NULL)
 	{
 		/* any computer of theirs that has compute will do */
 		n = craft_internet_computers_of(self, owner, theirs, G_N_ELEMENTS(theirs));
@@ -1466,13 +1515,7 @@ craft_ai_speak(
 	if (*why == NULL)
 	{
 		g_mutex_lock(&ai->lock);
-		for (i = 0; i < ai->jobs->len; i++)
-		{
-			const Job *o = g_ptr_array_index(ai->jobs, i);
-
-			waits = waits || (o->spoken != NULL && o->state != JOB_OVER && g_strcmp0(o->player, owner) == 0);
-		}
-		if (waits || ai->jobs->len >= WAITING_IN_ALL)
+		if (ai->jobs->len >= WAITING_IN_ALL)
 			*why = g_strdup("busy");
 		else
 		{
@@ -1883,7 +1926,7 @@ do_tools(
 			who.player = c->job->player;
 			who.computer = c->job->computer;
 			who.job = c->job->id;
-			who.level = craft_ai_table_get_tier(ai->table, c->job->tier)->tools;
+			who.level = may(c->job);
 			/* the lock stays: its asker must not leave with the arguments.  No
 			 * tool may call back into this service */
 			c->ok = c->tool->run(&who, c->args, out);

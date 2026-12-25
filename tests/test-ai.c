@@ -24,6 +24,7 @@
 #include <glib/gstdio.h>
 #include <json-glib/json-glib.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -331,6 +332,7 @@ typedef struct
 	gint         tokens;      /* a player's day; 0: no limit */
 	gboolean     token;       /* a folder of its own, with a token */
 	gint         cost;        /* TF-seconds for 1000 tokens; 0: 5 */
+	gboolean     quick;       /* hours of a second, for mining and leases */
 } Setup;
 
 static void
@@ -379,6 +381,14 @@ world_setup(
 	craft_config_set_string(w->config, "server.ai.tiers_directory", tiers, NULL);
 	craft_config_set_int(w->config, "server.ai.player_requests_per_day", how->requests, NULL);
 	craft_config_set_int(w->config, "server.ai.player_tokens_per_day", how->tokens, NULL);
+	if (how->quick)
+	{
+		static const gchar *const ops[] = { "Ann", NULL };
+
+		craft_config_set_int(w->config, "server.librecoin.hour_seconds", 1, NULL);
+		/* (she builds on Mars by command) */
+		craft_config_set_string_list(w->config, "server.access.operators", (const gchar *const *)ops, NULL);
+	}
 	w->server = craft_server_new(w->config, w->dir);
 	craft_server_set_owner(w->server, "Hero");
 	g_assert_true(craft_server_start(w->server, FALSE, &error));
@@ -554,7 +564,7 @@ answers(
 	guint tries;
 
 	want = g_strjoinv("", words);
-	for (tries = 0; tries < 600; tries++)
+	for (tries = 0; tries < 1600; tries++)
 	{
 		g_autoptr(GVariant) term = (w->bot->container_props != NULL) ? g_variant_lookup_value(w->bot->container_props, "term", G_VARIANT_TYPE("as")) : NULL;
 		g_autoptr(GString) all = g_string_new(NULL);
@@ -572,7 +582,7 @@ answers(
 		}
 		if (strstr(all->str, want) != NULL)
 			return TRUE;
-		if (tries == 599)
+		if (tries == 1599)
 			g_printerr("waited for \"%s\": %s\n", want, all->str);
 		bot_pump(w->bot, 25);
 	}
@@ -1043,6 +1053,251 @@ test_foreman(
 	expect(w, "it stands still");
 }
 
+/* ── all of it, once ─────────────────────────────────────────────────── */
+
+/* a block at (dx, dz) of the player's place, whose it is then */
+static void
+put(
+	World       *w,
+	gint         dx,
+	gint         dz,
+	gint         ex,
+	const gchar *block,
+	gboolean     own_it
+){
+	commandf(w, "/fill %d 65 %d %d 65 %d %s", w->x + dx, w->z + dz, w->x + ex, w->z + dz, block);
+	if (own_it)
+		commandf(w, "/own %d 65 %d", w->x + dx, w->z + dz);
+}
+
+/* a reactor at (dx, dz) with something to burn */
+static void
+reactor(
+	World *w,
+	gint   dx,
+	gint   dz
+){
+	put(w, dx, dz, dx, "portable_reactor", FALSE);
+	commandf(w, "/put %d 65 %d enriched_uranium 4 0", w->x + dx, w->z + dz);
+}
+
+static void
+says_so(
+	World       *w,
+	Bot         *b,
+	const gchar *line,
+	const gchar *answer
+){
+	guint i;
+
+	g_ptr_array_set_size(b->chat, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	bot_pump(w->bot, 150);
+	for (i = 0; i < 200 && !bot_chat_contains(b, answer); i++)
+		bot_pump(b, 25);
+	if (!bot_chat_contains(b, answer))
+		for (i = 0; i < b->chat->len; i++)
+			g_printerr("%s: %s\n", line, (const gchar *)g_ptr_array_index(b->chat, i));
+	g_assert_true(bot_chat_contains(b, answer));
+}
+
+/* waits until the player's racks have more (or, @more FALSE, none) */
+static void
+has_compute(
+	World    *w,
+	gboolean  more
+){
+	CraftComputeTotals have;
+	guint i;
+
+	for (i = 0; i < 400; i++)
+	{
+		craft_compute_totals(w->server, "hero", &have);
+		if ((have.gpu > 0.0) == more)
+			return;
+		bot_pump(w->bot, 25);
+	}
+	g_assert_not_reached();
+}
+
+/*
+ * The plan's play-through: a rack built and filled, overheated and reset;
+ * two buildings joined by two fibres, one cut, then the other; a peer; the
+ * AI; compute leased to a player on Mars; mining; a dealer.
+ */
+static void
+test_everything(
+	World         *w,
+	gconstpointer  data
+){
+	static const struct { const gchar *item; guint unit; } gear[] = { { "server_cpu_1", 0 }, { "server_gpu_2", 5 }, { "server_gpu_3", 12 } };
+	Bot *ann;
+	guint i;
+
+	(void)data;
+	/* 1. a rack, its electricity, and three levels of servers put in by hand */
+	put(w, 3, 0, 3, "rack_full", TRUE);
+	put(w, 3, -1, 17, "cable", FALSE);
+	reactor(w, 2, -1);
+	for (i = 0; i < G_N_ELEMENTS(gear); i++)
+	{
+		guint slot;
+
+		commandf(w, "/give Hero %s 1", gear[i].item);
+		BOT_WAIT(w->bot, bot_count(w->bot, ITEM(gear[i].item)) == 1);
+		for (slot = 0; slot < 9 && w->bot->inv[slot].item != ITEM(gear[i].item); slot++)
+			;
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", slot));
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", w->x + 3, 65, w->z, (guchar)gear[i].unit, FALSE));
+		BOT_WAIT(w->bot, bot_count(w->bot, ITEM(gear[i].item)) == 0);
+	}
+	has_compute(w, TRUE);
+	/* 2. too hot: it switches itself off, and stays off until it is told */
+	commandf(w, "/compute heat %d 65 %d 95", w->x + 3, w->z);
+	has_compute(w, FALSE);
+	commandf(w, "/compute heat %d 65 %d 25", w->x + 3, w->z);
+	bot_pump(w->bot, 1500);
+	has_compute(w, FALSE);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", w->x + 3, 65, w->z));
+	BOT_WAIT(w->bot, g_strcmp0(w->bot->container_kind, "rack") == 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "reset", ""));
+	has_compute(w, TRUE);
+	/* 3. another building, two fibres to it */
+	put(w, 2, 0, 2, "computer", TRUE);
+	put(w, 4, 0, 5, "network_cable", FALSE);
+	put(w, 6, 0, 6, "network_gateway", TRUE);
+	put(w, 7, 0, 16, "fibre_line", FALSE);
+	put(w, 17, 0, 17, "network_gateway", TRUE);
+	put(w, 18, 0, 18, "network_cable", FALSE);
+	put(w, 19, 0, 19, "computer", TRUE);
+	put(w, 5, 1, 5, "network_gateway", TRUE);
+	put(w, 4, 1, 4, "cable", FALSE);
+	reactor(w, 3, 1);
+	put(w, 5, 2, 18, "fibre_line", FALSE);
+	put(w, 18, 1, 18, "network_gateway", TRUE);
+	put(w, 19, 1, 19, "cable", FALSE);
+	reactor(w, 20, 1);
+	/* (a window closes when one stands too far from it) */
+	commandf(w, "/tp %d.5 65 %d.5", w->x + 19, w->z + 3);
+	bot_pump(w->bot, 500);
+	typed(w, 19, "ip name far");
+	bot_pump(w->bot, 2500);
+	commandf(w, "/tp %d.5 65 %d.5", w->x, w->z + 3);
+	bot_pump(w->bot, 500);
+	typed(w, 2, "ping far");
+	expect(w, "answer from far");
+	put(w, 10, 0, 10, "air", FALSE);
+	bot_pump(w->bot, 1500);
+	typed(w, 2, "clear");
+	prompt(w);
+	typed(w, 2, "ping far");
+	expect(w, "answer from far");
+	prompt(w);
+	put(w, 10, 2, 10, "air", FALSE);
+	bot_pump(w->bot, 1500);
+	typed(w, 2, "clear");
+	prompt(w);
+	typed(w, 2, "ping far");
+	bot_pump(w->bot, 3000);
+	g_assert_false(shows(w, "answer from far"));
+	put(w, 10, 0, 10, "fibre_line", FALSE);
+	/* 4. a friend, who peers */
+	ann = bot_join(w->server, "Ann");
+	BOT_WAIT(ann, ann->id != 0 && ann->inv_updates > 0);
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/net peer ask Hero"));
+	bot_pump(w->bot, 300);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/net peer accept Ann"));
+	bot_pump(w->bot, 300);
+	/* 5. the AI writes a program */
+	typed(w, 2, "clear");
+	bot_pump(w->bot, 1500);
+	ask(w, "CALL write_file {\"path\":\"hi.lua\",\"text\":\"print(6*7)\"}", "hi.lua");
+	typed(w, 2, "hi");
+	expect(w, "42");
+	/* 6. a dish here, one on Mars, and compute leased across */
+	put(w, 18, -1, 18, "network_cable", FALSE);
+	put(w, 17, -2, 17, "cable", FALSE);
+	put(w, 18, -2, 18, "deep_space_dish", TRUE);
+	command(w, "/summon relay_rocket");
+	g_assert_true(craft_economy_transfer(w->server, "@bank", "Ann", 500, "granted", NULL));
+	{
+		static const gchar *const there[] = {
+			"/gamemode creative", "/tp 0.5 200 1600004.5", "", "", "/fill -6 149 1599996 6 149 1600006 concrete", "/fill -6 150 1599996 6 156 1600006 air",
+			"/tp 0.5 151 1600004.5", "/fill -2 150 1600000 -2 150 1600000 deep_space_dish", "/fill -1 150 1600000 0 150 1600000 network_cable",
+			"/fill 1 150 1600000 1 150 1600000 computer", "/fill -3 150 1600000 -3 150 1600000 cable", "/fill -4 150 1600000 -4 150 1600000 portable_reactor",
+			"/put -4 150 1600000 enriched_uranium 4 0", "/own -2 150 1600000", "/own 1 150 1600000", "/use 1 150 1600000"
+		};
+		g_autoptr(GArray) racks = g_array_new(FALSE, FALSE, sizeof(CraftAiRack));
+		guint32 id = 0;
+		gdouble tf = 0.0;
+
+		for (i = 0; i < G_N_ELEMENTS(there); i++)
+		{
+			if (*there[i] != '\0')
+				bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", there[i]));
+			bot_pump(ann, *there[i] != '\0' ? 400 : 3000);
+			bot_pump(w->bot, 50);
+		}
+		for (i = 0; i < 400 && craft_internet_computers_of(w->server, "ann", &id, 1) == 0; i++)
+			bot_pump(ann, 50);
+		g_assert_cmpuint(id, !=, 0);
+		says_so(w, w->bot, "/compute let 100 1", "Offer 1");
+		/* (the sky is looked at every five seconds) */
+		for (i = 0; i < 20; i++)
+		{
+			bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/compute lease 1 50"));
+			bot_pump(ann, 1000);
+			bot_pump(w->bot, 50);
+			if (bot_chat_contains(ann, "50 TF of Hero's"))
+				break;
+		}
+		g_assert_true(bot_chat_contains(ann, "50 TF of Hero's"));
+		tf = craft_compute_reach(w->server, CRAFT_NET_COMPUTER_ID(id), "ann", racks);
+		g_assert_cmpfloat_with_epsilon(tf, 50.0, 0.5);
+	}
+	/* 7. what is left mines */
+	says_so(w, w->bot, "/librecoin mine on", "mine when nothing else needs them");
+	for (i = 0; i < 60 && craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Hero") == 0; i++)
+		bot_pump(w->bot, 1000);
+	g_assert_cmpint(craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Hero"), >, 0);
+	/* 8. and buys something, with a little help */
+	{
+		gint at[2] = { 0, 0 };
+		guint dealer = 0;
+		gint64 before;
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+
+		g_assert_true(craft_economy_transfer_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "@bank", "Hero", 5000, "granted", NULL));
+		says_so(w, w->bot, "/librecoin dealers", "The broker: at ");
+		for (i = 0; i < w->bot->chat->len; i++)
+		{
+			const gchar *line = strstr(g_ptr_array_index(w->bot->chat, i), "The broker: at ");
+
+			if (line != NULL)
+				g_assert_cmpint(sscanf(line, "The broker: at %d %d", &at[0], &at[1]), ==, 2);
+		}
+		commandf(w, "/tp %d.5 66 %d.5", at[0] + 2, at[1]);
+		for (i = 0; i < 400 && dealer == 0; i++)
+		{
+			bot_pump(w->bot, 25);
+			g_hash_table_iter_init(&iter, w->bot->entities);
+			while (g_hash_table_iter_next(&iter, &k, &v))
+				if (g_strcmp0(v, "trader_deep") == 0)
+					dealer = GPOINTER_TO_UINT(k);
+		}
+		g_assert_cmpuint(dealer, !=, 0);
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", dealer, FALSE));
+		BOT_WAIT(w->bot, g_strcmp0(w->bot->container_kind, "trade_stall") == 0);
+		before = craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Hero");
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 201u, (guint)CRAFT_CLICK_LEFT));
+		BOT_WAIT(w->bot, bot_chat_contains(w->bot, "It waits for you at "));
+		g_assert_cmpint(craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Hero"), <, before);
+	}
+	bot_free(ann);
+}
+
 /* the owner's daily limit, which a restart does not lift */
 static void
 test_limit(
@@ -1236,14 +1491,15 @@ main(
 	int    argc,
 	char **argv
 ){
-	static const Setup code = { "code", 0, FALSE, 0, FALSE, 0 };
-	static const Setup operate = { "operate", 0, FALSE, 0, FALSE, 0 };
-	static const Setup build = { "build", 0, FALSE, 0, FALSE, 0 };
-	static const Setup two = { "code", 2, FALSE, 0, FALSE, 0 };
-	static const Setup off = { "code", 0, TRUE, 0, FALSE, 0 };
-	static const Setup token = { "code", 0, FALSE, 0, TRUE, 0 };
-	static const Setup dear = { "code", 0, FALSE, 12000, FALSE, 0 };
-	static const Setup slow = { "code", 0, FALSE, 0, FALSE, 500 };
+	static const Setup code = { "code", 0, FALSE, 0, FALSE, 0, FALSE };
+	static const Setup operate = { "operate", 0, FALSE, 0, FALSE, 0, FALSE };
+	static const Setup build = { "build", 0, FALSE, 0, FALSE, 0, FALSE };
+	static const Setup two = { "code", 2, FALSE, 0, FALSE, 0, FALSE };
+	static const Setup off = { "code", 0, TRUE, 0, FALSE, 0, FALSE };
+	static const Setup token = { "code", 0, FALSE, 0, TRUE, 0, FALSE };
+	static const Setup dear = { "code", 0, FALSE, 12000, FALSE, 0, FALSE };
+	static const Setup slow = { "code", 0, FALSE, 0, FALSE, 500, FALSE };
+	static const Setup quick = { "code", 0, FALSE, 0, FALSE, 0, TRUE };
 	gint status;
 	gint i;
 
@@ -1276,6 +1532,7 @@ main(
 	ADD("talk", code, test_talk);
 	ADD("talk-tools", code, test_talk_tools);
 	ADD("foreman", code, test_foreman);
+	ADD("everything", quick, test_everything);
 	ADD("limit", two, test_limit);
 	ADD("off", off, test_off);
 	ADD("operate", operate, test_operate);

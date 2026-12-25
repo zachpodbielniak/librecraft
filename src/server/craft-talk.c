@@ -40,6 +40,7 @@ typedef struct
 
 struct _CraftTalks
 {
+	gboolean    dirty;           /* since the last save */
 	GHashTable *talks;           /* "player|person" → Talk */
 };
 
@@ -204,6 +205,7 @@ answered(
 	tell(s, a->speaker, line);
 	t = talk_of(self, a->key, TRUE);
 	t->day = craft_server_get_level_time(self) / 24000;
+	self->talks->dirty = TRUE;
 	note(t, "The player", a->said);
 	note(t, "You", line);
 }
@@ -284,8 +286,10 @@ craft_talk_command(
 	Answer *a;
 	guint i;
 
-	if (s->region == NULL || s->dead)
+	/* Fix: CWE-770 - it looks at racks, leases and lines: not many times a second */
+	if (s->region == NULL || s->dead || g_get_monotonic_time() - s->talked_at < G_USEC_PER_SEC)
 		return;
+	s->talked_at = g_get_monotonic_time();
 	if (*said == '\0')
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/talk WORDS, to whoever stands next to you"));
@@ -356,7 +360,7 @@ craft_talk_save(
 	gpointer v;
 	guint i;
 
-	if (self->talks == NULL || self->world_dir == NULL || g_hash_table_size(self->talks->talks) == 0)
+	if (self->talks == NULL || self->world_dir == NULL || !self->talks->dirty)
 		return;
 	path = g_build_filename(self->world_dir, "talks.yaml", NULL);
 	out = g_string_new("# What was said between players and the people they met (0.92).  Written by the server.\ntalks:\n");
@@ -376,6 +380,8 @@ craft_talk_save(
 	}
 	if (!g_file_set_contents_full(path, out->str, (gssize)out->len, G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error))
 		g_message("librecraft: cannot save %s: %s", path, error->message);
+	else
+		self->talks->dirty = FALSE;
 }
 
 /**

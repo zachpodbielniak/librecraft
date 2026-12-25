@@ -410,7 +410,8 @@ end
 ai = {}
 -- ai.start(text): asks; its number, or nil and why not.  Then come the events
 -- ai_text (number, piece), and ai_done (number, cut short) or ai_failed (number, why)
-function ai.start(text) return net.call("ai", "ask", text) end
+-- (how: "look": it may only read)
+function ai.start(text, how) return net.call("ai", "ask", text, how) end
 function ai.stop(id) return net.call("ai", "stop", id) end
 -- ai.info(): enabled, compute, racks, tier, next, nextCompute, requests, tokens, questions
 function ai.info() return net.call("ai", "info") end
@@ -449,8 +450,8 @@ function ai.robots()
 end
 -- ai.ask(text [, on_text]): asks and waits: the whole answer, or nil and why
 -- not.  on_text(piece) is called with each piece as it comes
-function ai.ask(text, on_text)
-  local id, err = ai.start(text)
+function ai.ask(text, on_text, how)
+  local id, err = ai.start(text, how)
   if not id then return nil, err end
   local all = {}
   while true do

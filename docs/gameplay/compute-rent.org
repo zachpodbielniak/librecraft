@@ -17,6 +17,7 @@ Racks that wait for work can work for others. You name a price, they pay by the 
 | Say | It |
 |-----+-----|
 | =/compute let TF PRICE= | offers so much to everybody, at so many coins a game hour *for every 10 TF* |
+| =/compute let TF 5lc= | the same in [[file:librecoin.org][librecoin]] (0.91) |
 | =/compute let TF PRICE NAME= | only to one player; =party= for your [[file:parties.org][party]] |
 | =/compute share TF NAME= | for nothing; =party= works here too |
 | =/compute unlet N= | takes an offer back; leases of it end with the hour that is paid |

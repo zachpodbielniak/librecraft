@@ -261,6 +261,7 @@ struct _CraftTradeStall
 	GVariant   *slots;     /* the window's slots, as last worked out */
 	GPtrArray  *rows;      /* (element-type utf8) "row:N=text" lines for the window */
 	gchar      *label;
+	gint        dealer;    /* (0.91) one of craft-dealers.c's, whose offers are not in the table; -1: none */
 	gdouble     markup;    /* what it asks over its price, and pays under it (0.77: a resident's opinion) */
 };
 
@@ -395,6 +396,7 @@ craft_trade_stall_init(
 	CraftTradeStall *self
 ){
 	self->markup = 1.0;
+	self->dealer = -1;
 	self->kind = G_MAXUINT;
 	self->glut = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	self->stock = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
@@ -523,6 +525,25 @@ craft_trade_stall_new_named(
 }
 
 /**
+ * craft_trade_stall_new_dealer: (skip)
+ * @index: one of data/dealers.yaml
+ * @label: what the window is called
+ *
+ * Returns: (transfer full): a stall that is no block, for librecoin (0.91)
+ */
+CraftBlockEntity *
+craft_trade_stall_new_dealer(
+	guint        index,
+	const gchar *label
+){
+	CraftBlockEntity *be = craft_trade_stall_new();
+
+	CRAFT_TRADE_STALL(be)->dealer = (gint)index;
+	CRAFT_TRADE_STALL(be)->label = g_strdup(label);
+	return be;
+}
+
+/**
  * craft_trade_stall_set_markup: (skip)
  * @self: a stall
  * @markup: 1.0 for its prices as they are
@@ -604,6 +625,35 @@ catch_up(
 	}
 }
 
+/* the same window for a dealer: what they have, for librecoin (0.91) */
+static void
+refresh_dealer(
+	CraftServer     *self,
+	CraftTradeStall *stall
+){
+	guint16 token = craft_item_registry_lookup(self->items, "librecoin");
+	GVariantBuilder b;
+	guint i;
+
+	g_ptr_array_set_size(stall->rows, 0);
+	g_variant_builder_init(&b, G_VARIANT_TYPE(CRAFT_ITEM_STACKS_VARIANT));
+	for (i = 0; i < 2 * CRAFT_TRADE_ROWS; i++)
+	{
+		guint16 item = 0;
+		guint count = 0;
+		guint price = 0;
+		guint left = 0;
+		gboolean there = i < CRAFT_TRADE_ROWS && craft_dealers_offer(self, (guint)stall->dealer, i, &item, &count, &price, &left);
+
+		g_variant_builder_add(&b, "(qqqu)", there ? token : 0, (guint16)price, 0, (guint32)0);
+		g_variant_builder_add(&b, "(qqqu)", there ? item : 0, (guint16)(left > 0 ? count : 0), 0, (guint32)0);
+		if (there)
+			g_ptr_array_add(stall->rows, left > 0 ? g_strdup_printf("row:%u=%u left", i, left) : g_strdup_printf("row:%u=sold out", i));
+	}
+	g_clear_pointer(&stall->slots, g_variant_unref);
+	stall->slots = g_variant_ref_sink(g_variant_builder_end(&b));
+}
+
 /*
  * refresh:
  *
@@ -622,6 +672,11 @@ refresh(
 	GVariantBuilder b;
 	guint i;
 
+	if (stall->dealer >= 0)
+	{
+		refresh_dealer(self, stall);
+		return;
+	}
 	catch_up(self, region, stall);
 	tr = trader_of(self, stall->kind);
 	g_ptr_array_set_size(stall->rows, 0);
@@ -689,9 +744,18 @@ take_from(
 	s->inv_dirty = TRUE;
 }
 
-/* give_to: into the inventory, the rest at the player's feet */
-static void
-give_to(
+/**
+ * craft_trade_give: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @item: what
+ * @count: how many
+ *
+ * Into the inventory, the rest at the player's feet.
+ */
+void
+craft_trade_give(
 	CraftServer     *self,
 	CraftTickRegion *region,
 	CraftSession    *s,
@@ -750,7 +814,7 @@ trade_once(
 		if (left == 0 || craft_inventory_count(s->inventory, self->trade->coin) < ask_price(stall, o))
 			return FALSE;
 		take_from(s, self->trade->coin, ask_price(stall, o));
-		give_to(self, region, s, o->item, o->count);
+		craft_trade_give(self, region, s, o->item, o->count);
 		g_hash_table_insert(stall->stock, g_strdup(o->name), GUINT_TO_POINTER(left - 1));
 	}
 	else
@@ -762,7 +826,7 @@ trade_once(
 			return FALSE;
 		price = buy_price(stall, o);
 		take_from(s, o->item, o->count);
-		give_to(self, region, s, self->trade->coin, price);
+		craft_trade_give(self, region, s, self->trade->coin, price);
 		*glut_of(stall, o->name) += 1.0;
 	}
 	return TRUE;
@@ -815,6 +879,20 @@ craft_trade_click(
 
 	if (slot >= CRAFT_TRADE_SLOTS || s->dead)
 		return;
+	/* (0.91) a dealer: one at a time, and only what the window showed */
+	if (stall->dealer >= 0)
+	{
+		guint16 shows = CRAFT_ITEM_NONE;
+		guint row = slot / 2;
+
+		if (stall->slots != NULL && 2 * row + 1 < g_variant_n_children(stall->slots))
+			g_variant_get_child(stall->slots, 2 * row + 1, "(qqqu)", &shows, NULL, NULL, NULL);
+		if (shows != CRAFT_ITEM_NONE)
+			craft_dealers_buy(self, s, (guint)stall->dealer, row, shows);
+		refresh(self, region, stall);
+		s->container_dirty = TRUE;
+		return;
+	}
 	refresh(self, region, stall);
 	for (n = 0; n < (shift ? SHIFT_TRADES : 1u); n++)
 	{

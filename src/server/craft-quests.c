@@ -1033,6 +1033,8 @@ craft_quests_send(
 	}
 	/* and the hidden cars their party has heard of (0.76) */
 	craft_train_leads_append(self, s, &b);
+	/* and what waits for them (0.91) */
+	craft_dealers_append(self, s, &b);
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_QUESTS, g_variant_new("(a(ssddb))", &b)));
 	s->contracts_dirty = FALSE;
 }

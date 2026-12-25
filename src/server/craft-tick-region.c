@@ -1832,6 +1832,7 @@ craft_tick_region_tick(
 		spawn_mobs(self, region);
 	/* traders at the stalls near players (0.37) */
 	craft_trade_region_tick(self, region);
+	craft_dealers_region_tick(self, region);
 	phase_done(region, CRAFT_TICK_PHASE_SPAWNING, &mark);
 	for (i = 0; i < region->sessions->len; i++)
 	{

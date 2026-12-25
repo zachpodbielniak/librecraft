@@ -2414,6 +2414,9 @@ craft_player_handle(
 					/* (0.77) one of a town: served or spoken to */
 					if (craft_entity_get_id(e) == u && (done = craft_residents_interact(self, region, s, e, sneak)))
 						break;
+					/* (0.91) one who takes librecoin */
+					if (craft_entity_get_id(e) == u && (done = craft_dealers_interact(self, region, s, e)))
+						break;
 					/* (0.64) sneaking at a trader: its contracts, and what is due */
 					if (craft_entity_get_id(e) == u && CRAFT_IS_TRADER(e) &&
 					    (done = sneak ? craft_quests_trader(self, region, s, e) : craft_trade_interact(self, region, s, e)))

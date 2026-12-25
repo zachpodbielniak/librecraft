@@ -527,6 +527,7 @@ craft_economy_save(
 	/* (0.90) and what is paid ahead for compute */
 	craft_let_save(self, out);
 	craft_librecoin_save(self, out);
+	craft_dealers_save(self, out);
 	if (!g_file_set_contents(path, out->str, (gssize)out->len, &error))
 		g_message("librecraft: cannot save %s: %s", path, error->message);
 }
@@ -661,6 +662,7 @@ craft_economy_load(
 	craft_rent_load(self, top);
 	craft_let_load(self, top);
 	craft_librecoin_load(self, top);
+	craft_dealers_load(self, top);
 	return TRUE;
 }
 

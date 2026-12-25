@@ -1136,6 +1136,8 @@ open_world(
 		craft_rack_set_table(racks);
 		craft_let_init(self);
 		craft_librecoin_init(self);
+		if (!craft_dealers_init(self, error))
+			return FALSE;
 		craft_compute_init(self);
 		craft_internet_init(self);
 		if (!craft_ai_init(self, error))
@@ -5103,6 +5105,7 @@ craft_server_finalize(
 	craft_ai_free(self);
 	craft_compute_free(self);
 	craft_let_free(self);
+	craft_dealers_free(self);
 	craft_librecoin_free(self);
 	craft_internet_free(self);
 	craft_rack_set_table(NULL);

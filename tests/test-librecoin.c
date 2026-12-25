@@ -9,6 +9,7 @@
 #include "craft-test-bot.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef struct
@@ -310,6 +311,143 @@ test_restart(
 	g_assert_false(bot_chat_contains(w->bot, "and 0.00 in the pool"));
 }
 
+/* the two numbers after @before in what @b was last told; FALSE when it was not */
+static gboolean
+told_place(
+	Bot         *b,
+	const gchar *before,
+	gint        *x,
+	gint        *z
+){
+	guint i;
+
+	for (i = b->chat->len; i-- > 0;)
+	{
+		const gchar *at = strstr(g_ptr_array_index(b->chat, i), before);
+
+		if (at != NULL && sscanf(at + strlen(before), "%d %d", x, z) == 2)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static guint
+somebody(
+	Bot *b
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "trader_deep") == 0)
+			return GPOINTER_TO_UINT(k);
+	return 0;
+}
+
+static void
+go(
+	World *w,
+	Bot   *b,
+	gint   x,
+	gint   z
+){
+	g_autofree gchar *line = g_strdup_printf("/tp %d.5 66 %d.5", x, z);
+
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	bot_pump(w->bot, 300);
+	bot_pump(b, 300);
+}
+
+/* up to a dealer, a trade, a restart, and the drop */
+static void
+test_dealers(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	Bot *ann;
+	gint at[2];
+	gint drop[2];
+	guint id;
+	guint16 item;
+	guint count;
+	guint price;
+	guint had;
+	guint left;
+	guint left_now;
+	guint16 same;
+
+	(void)data;
+	/* what they have is the same for whoever asks, and ends */
+	g_assert_true(craft_dealers_offer(w->server, 0, 0, &item, &count, &price, &left));
+	g_assert_cmpuint(price, >, 0);
+	g_assert_false(craft_dealers_offer(w->server, 0, 9, &same, &count, &price, &left));
+	g_assert_false(craft_dealers_offer(w->server, 99, 0, &same, &count, &price, &left));
+	g_assert_true(craft_dealers_offer(w->server, 0, 0, &item, &count, &price, &left));
+	says(w, w->bot, "/librecoin dealers", "on the Moon");
+	g_assert_true(told_place(w->bot, "The broker: at ", &at[0], &at[1]));
+	go(w, w->bot, at[0] + 2, at[1]);
+	BOT_WAIT(w->bot, (id = somebody(w->bot)) != 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(w->bot, g_strcmp0(w->bot->container_kind, "trade_stall") == 0);
+	g_assert_cmpuint(w->bot->container[0].item, ==, ITEM("librecoin"));
+	g_assert_cmpuint(w->bot->container[0].count, ==, price);
+	g_assert_cmpuint(w->bot->container[1].item, ==, item);
+	/* nothing for nothing, and coins do not count */
+	g_assert_true(craft_economy_transfer(w->server, "@bank", "Hero", 100000, "granted", NULL));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 201u, (guint)CRAFT_CLICK_LEFT));
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Not enough librecoin"));
+	g_assert_true(craft_economy_transfer_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "@bank", "Hero", 5000, "granted", NULL));
+	/* an empty row, and one past the end */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + 17u, (guint)CRAFT_CLICK_LEFT));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + 9999u, (guint)CRAFT_CLICK_LEFT));
+	bot_pump(w->bot, 200);
+	g_assert_cmpint(LIBRE("Hero"), ==, 5000);
+	/* a shift click is one trade too: these are dear */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 201u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(w->bot, told_place(w->bot, "It waits for you at ", &drop[0], &drop[1]));
+	g_assert_cmpint(LIBRE("Hero"), ==, 5000 - (gint64)price);
+	g_assert_true(craft_dealers_offer(w->server, 0, 0, &same, &count, &price, &left_now));
+	g_assert_cmpuint(left_now, ==, left - 1);
+	g_assert_cmpfloat(hypot(drop[0] - at[0], drop[1] - at[1]), >=, 58.0);
+	/* it is in their list of places */
+	BOT_WAIT(w->bot, w->bot->quests_count > 0);
+	/* a restart: paid, sold and waiting */
+	bot_free(w->bot);
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, w->bot->id != 0 && w->bot->inv_updates > 0);
+	g_assert_cmpint(LIBRE("Hero"), ==, 5000 - (gint64)price);
+	g_assert_true(craft_dealers_offer(w->server, 0, 0, &same, &count, &price, &left_now));
+	g_assert_cmpuint(same, ==, item);
+	g_assert_cmpuint(left_now, ==, left - 1);
+	had = bot_count(w->bot, item);
+	/* somebody else at the drop finds nothing */
+	ann = bot_join(w->server, "Ann");
+	BOT_WAIT(ann, ann->id != 0 && ann->inv_updates > 0);
+	{
+		g_autofree gchar *line = g_strdup_printf("/tp Ann %d.5 66 %d.5", drop[0], drop[1]);
+
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	}
+	bot_pump(w->bot, 1500);
+	bot_pump(ann, 1500);
+	g_assert_cmpuint(bot_count(ann, item), ==, 0);
+	g_assert_false(bot_chat_contains(ann, "Your drop"));
+	go(w, w->bot, drop[0], drop[1]);
+	BOT_WAIT(w->bot, bot_count(w->bot, item) == had + count);
+	bot_pump(w->bot, 1500);
+	g_assert_cmpuint(bot_count(w->bot, item), ==, had + count);
+	bot_free(ann);
+}
+
 int
 main(
 	int    argc,
@@ -322,5 +460,6 @@ main(
 	ADD("mining", test_mining);
 	ADD("exchange", test_exchange);
 	ADD("restart", test_restart);
+	ADD("dealers", test_dealers);
 	return g_test_run();
 }

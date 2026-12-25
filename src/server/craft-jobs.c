@@ -106,6 +106,7 @@ typedef struct
 	gchar  *to;
 	gint64  amount;
 	gchar  *why;
+	CraftCurrency currency;   /* (0.91) */
 } Owed;
 
 /* what townspeople ask for and bring (data/jobs.yaml) */
@@ -311,25 +312,27 @@ collect(
 }
 
 /**
- * craft_held_pay: (skip)
+ * craft_held_pay_in: (skip)
  * @self: the server
+ * @currency: of what
  * @to: a player, or "@bank"
- * @amount: coins that are held
+ * @amount: how much of what is held
  * @why: for the ledger
  *
  * The global tick: pays coins out of what is held.  A payee who cannot be
  * paid now (frozen, full) is owed it and it is tried again.
  */
 void
-craft_held_pay(
-	CraftServer *self,
-	const gchar *to,
-	gint64       amount,
-	const gchar *why
+craft_held_pay_in(
+	CraftServer   *self,
+	CraftCurrency  currency,
+	const gchar   *to,
+	gint64         amount,
+	const gchar   *why
 ){
 	Owed *o;
 
-	if (amount < 1 || craft_economy_transfer(self, CRAFT_ECONOMY_HELD, to, amount, why, NULL))
+	if (amount < 1 || craft_economy_transfer_in(self, currency, CRAFT_ECONOMY_HELD, to, amount, why, NULL))
 		return;
 	g_mutex_lock(&self->jobs->lock);
 	/* (one line a payee and reason: a frozen landlord's rent comes in for weeks;
@@ -340,7 +343,7 @@ craft_held_pay(
 		for (i = 0; i < self->jobs->owed->len; i++)
 		{
 			o = g_ptr_array_index(self->jobs->owed, i);
-			if (g_ascii_strcasecmp(o->to, to) == 0 && g_strcmp0(o->why, why) == 0 && o->amount + amount <= G_GINT64_CONSTANT(1000000000000))
+			if (o->currency == currency && g_ascii_strcasecmp(o->to, to) == 0 && g_strcmp0(o->why, why) == 0 && o->amount + amount <= G_GINT64_CONSTANT(1000000000000))
 			{
 				o->amount += amount;
 				g_mutex_unlock(&self->jobs->lock);
@@ -352,8 +355,28 @@ craft_held_pay(
 	o->to = g_strdup(to);
 	o->amount = amount;
 	o->why = g_strdup(why);
+	o->currency = currency;
 	g_ptr_array_add(self->jobs->owed, o);
 	g_mutex_unlock(&self->jobs->lock);
+}
+
+/**
+ * craft_held_pay: (skip)
+ * @self: the server
+ * @to: a player, or "@bank"
+ * @amount: coins that are held
+ * @why: for the ledger
+ *
+ * craft_held_pay_in() with coins.
+ */
+void
+craft_held_pay(
+	CraftServer *self,
+	const gchar *to,
+	gint64       amount,
+	const gchar *why
+){
+	craft_held_pay_in(self, CRAFT_CURRENCY_COIN, to, amount, why);
 }
 
 /* tries again what could not be paid */
@@ -369,7 +392,7 @@ pay_owed(
 	{
 		Owed *o = g_ptr_array_index(b->owed, i);
 
-		if (craft_economy_transfer(self, CRAFT_ECONOMY_HELD, o->to, o->amount, o->why, NULL))
+		if (craft_economy_transfer_in(self, o->currency, CRAFT_ECONOMY_HELD, o->to, o->amount, o->why, NULL))
 			g_ptr_array_remove_index(b->owed, i);
 	}
 	g_mutex_unlock(&b->lock);
@@ -1492,7 +1515,7 @@ craft_jobs_save(
 		put_text(out, o->to);
 		g_string_append_printf(out, "\n    coins: %" G_GINT64_FORMAT "\n    why: ", o->amount);
 		put_text(out, o->why);
-		g_string_append_c(out, '\n');
+		g_string_append(out, o->currency == CRAFT_CURRENCY_LIBRECOIN ? "\n    currency: librecoin\n" : "\n");
 	}
 	g_string_append(out, "storage:\n");
 	g_hash_table_iter_init(&iter, b->storage);
@@ -1612,7 +1635,8 @@ craft_jobs_load(
 		const gchar *to = (m != NULL) ? get_text(m, "to") : NULL;
 
 		if (to != NULL && (g_strcmp0(to, "@bank") == 0 || craft_claim_name_is_valid(to)))
-			craft_held_pay(self, to, get_number(m, "coins", 0, G_GINT64_CONSTANT(1000000000000)), get_text(m, "why"));
+			craft_held_pay_in(self, g_strcmp0(get_text(m, "currency"), "librecoin") == 0 ? CRAFT_CURRENCY_LIBRECOIN : CRAFT_CURRENCY_COIN, to,
+			                  get_number(m, "coins", 0, G_GINT64_CONSTANT(1000000000000)), get_text(m, "why"));
 	}
 	for (i = 0; storage != NULL && i < yaml_mapping_get_size(storage); i++)
 	{

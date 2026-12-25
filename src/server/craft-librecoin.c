@@ -316,7 +316,7 @@ craft_exchange_terminal_describe(
 	}
 	g_mutex_lock(&l->lock);
 	{
-		g_autofree gchar *rate = g_strdup_printf("text:1 librecoin is %.2f coins now", craft_librecoin_rules_rate(&l->rules, l->moved));
+		g_autofree gchar *rate = g_strdup_printf("text:A librecoin is %.2f coins now", craft_librecoin_rules_rate(&l->rules, l->moved));
 
 		g_variant_dict_insert(props, rate, "s", "");
 	}
@@ -324,7 +324,7 @@ craft_exchange_terminal_describe(
 	{
 		gint64 cost = craft_librecoin_rules_cost(&l->rules, l->moved, amounts[i]);
 		gint64 worth = craft_librecoin_rules_worth(&l->rules, l->moved, amounts[i]);
-		g_autofree gchar *line = g_strdup_printf("text:%4d: buy for %" G_GINT64_FORMAT ", sell for %" G_GINT64_FORMAT, amounts[i], cost, worth);
+		g_autofree gchar *line = g_strdup_printf("text:x%4d   buy %" G_GINT64_FORMAT "   sell %" G_GINT64_FORMAT, amounts[i], cost, worth);
 		g_autofree gchar *buy = g_strdup_printf("button:%u:buy%d", i, amounts[i]);
 		g_autofree gchar *sell = g_strdup_printf("button:%u:sell%d", i + 4, amounts[i]);
 		g_autofree gchar *buys = g_strdup_printf("Buy %d", amounts[i]);
@@ -500,6 +500,8 @@ craft_librecoin_command(
 		    craft_librecoin_rules_rate(&l->rules, l->moved), spare ? "mine when nothing needs them" : "do not mine");
 		g_mutex_unlock(&l->lock);
 	}
+	else if (g_strcmp0(sub, "dealers") == 0 && argc == 1)
+		craft_dealers_tell(self, from);
 	else if (g_strcmp0(sub, "mine") == 0 && argc == 2 && (g_strcmp0(argv[1], "on") == 0 || g_strcmp0(argv[1], "off") == 0))
 	{
 		gboolean on = g_strcmp0(argv[1], "on") == 0;
@@ -539,7 +541,7 @@ craft_librecoin_command(
 		}
 	}
 	else
-		say(from, "/librecoin, mine on|off, send PLAYER N, buy N, sell N%s", op ? ", grant PLAYER N" : "");
+		say(from, "/librecoin, mine on|off, dealers, send PLAYER N, buy N, sell N%s", op ? ", grant PLAYER N" : "");
 }
 
 /* ── economy.yaml ────────────────────────────────────────────────────── */

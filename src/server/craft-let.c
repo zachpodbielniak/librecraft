@@ -47,7 +47,8 @@ typedef struct
 	gchar   *shown;        /* (owned) */
 	gchar   *to;           /* (owned) (nullable): one player, PARTY, or everybody */
 	gdouble  tf;           /* all there is of it */
-	gint64   price;        /* coins a game hour for each 10 TF */
+	gint64   price;        /* a game hour for each 10 TF */
+	CraftCurrency currency;  /* (0.91) */
 } Offer;
 
 typedef struct
@@ -58,7 +59,8 @@ typedef struct
 	gchar   *renter;       /* (owned) lower case */
 	gchar   *shown;        /* (owned) the renter's name */
 	gdouble  tf;
-	gint64   price;        /* coins an hour, for all of it */
+	gint64   price;        /* an hour, for all of it */
+	CraftCurrency currency;  /* (0.91) */
 	gint64   held;         /* paid ahead for this hour */
 	guint    served;       /* seconds of this hour the racks were there */
 	guint    missed;
@@ -271,8 +273,8 @@ settle_hour(
 
 	/* (what is left of an hour that ends early goes back as well) */
 	due = CLAMP(due, 0, l->held);
-	craft_held_pay(self, l->owner, due, "compute let");
-	craft_held_pay(self, l->renter, l->held - due, "compute not used");
+	craft_held_pay_in(self, l->currency, l->owner, due, "compute let");
+	craft_held_pay_in(self, l->currency, l->renter, l->held - due, "compute not used");
 	l->held = 0;
 	l->hours++;
 	l->good += l->served;
@@ -287,7 +289,7 @@ pay_ahead(
 	Lease        *l,
 	gchar       **why
 ){
-	if (l->price > 0 && !craft_economy_transfer(self, l->renter, CRAFT_ECONOMY_HELD, l->price, "compute", why))
+	if (l->price > 0 && !craft_economy_transfer_in(self, l->currency, l->renter, CRAFT_ECONOMY_HELD, l->price, "compute", why))
 		return FALSE;
 	l->held = l->price;
 	return TRUE;
@@ -431,6 +433,26 @@ number(
 	return end != text && *end == '\0' && isfinite(*out) && *out >= least && *out <= most;
 }
 
+/* (0.91) a price: whole, and in librecoin when "lc" is after it */
+static gboolean
+priced(
+	const gchar   *text,
+	gdouble       *out,
+	CraftCurrency *currency
+){
+	g_autofree gchar *digits = g_str_has_suffix(text, "lc") ? g_strndup(text, strlen(text) - 2) : g_strdup(text);
+
+	*currency = (strlen(digits) < strlen(text)) ? CRAFT_CURRENCY_LIBRECOIN : CRAFT_CURRENCY_COIN;
+	return number(digits, 1.0, MOST_PRICE, out) && *out == floor(*out);
+}
+
+static const gchar *
+money(
+	CraftCurrency currency
+){
+	return (currency == CRAFT_CURRENCY_LIBRECOIN) ? "librecoin" : "coins";
+}
+
 static gint64
 hourly(
 	const Offer *o,
@@ -473,13 +495,14 @@ craft_let_command(
 	if ((g_strcmp0(sub, "let") == 0 && (argc == 3 || argc == 4)) || (g_strcmp0(sub, "share") == 0 && argc == 3))
 	{
 		gboolean shared = *sub == 's';
+		CraftCurrency currency = CRAFT_CURRENCY_COIN;
 		CraftComputeTotals have;
 		const gchar *to = shared ? argv[2] : (argc == 4) ? argv[3] : NULL;
 
 		for (i = 0; i < t->offers->len; i++)
 			mine += g_strcmp0(((Offer *)g_ptr_array_index(t->offers, i))->owner, who) == 0 ? 1 : 0;
-		if (!number(argv[1], 1.0, MOST_TF, &tf) || (!shared && !number(argv[2], 1.0, MOST_PRICE, &price)) || price != floor(price))
-			say(self, who, "/compute let TF PRICE [PLAYER|party]: whole coins a game hour for every 10 TF. /compute share TF PLAYER|party costs them nothing.");
+		if (!number(argv[1], 1.0, MOST_TF, &tf) || (!shared && !priced(argv[2], &price, &currency)))
+			say(self, who, "/compute let TF PRICE [PLAYER|party]: whole coins (5) or librecoin (5lc) a game hour for every 10 TF. /compute share TF PLAYER|party costs them nothing.");
 		else if (to != NULL && g_strcmp0(to, "party") != 0 && !craft_claim_name_is_valid(to))
 			say(self, who, "That is no player's name.");
 		else if ((craft_compute_totals(self, who, &have), have.lettable) < tf)
@@ -496,12 +519,13 @@ craft_let_command(
 			o->to = (to == NULL) ? NULL : (g_strcmp0(to, "party") == 0) ? g_strdup(PARTY) : g_utf8_strdown(to, -1);
 			o->tf = tf;
 			o->price = (gint64)price;
+			o->currency = currency;
 			g_ptr_array_add(t->offers, o);
 			if (shared)
 				say(self, who, "Offer %u: %.0f TF for nothing, for %s.", o->id, tf, to);
 			else
-				say(self, who, "Offer %u: %.0f TF at %" G_GINT64_FORMAT " coins an hour for 10 TF, for %s. Racks kept for rent or for anything serve it.", o->id, tf,
-				    o->price, to != NULL ? to : "everybody");
+				say(self, who, "Offer %u: %.0f TF at %" G_GINT64_FORMAT " %s an hour for 10 TF, for %s. Racks kept for rent or for anything serve it.", o->id, tf,
+				    o->price, money(currency), to != NULL ? to : "everybody");
 		}
 	}
 	else if (g_strcmp0(sub, "unlet") == 0 && argc == 2)
@@ -546,7 +570,7 @@ craft_let_command(
 				say(self, who, "More: /compute offers %u", page + 1);
 				break;
 			}
-			say(self, who, "%u: %s, %.0f TF, %" G_GINT64_FORMAT " coins an hour for 10 TF%s%s", o->id, o->shown, o->tf, o->price, o->to != NULL ? ", for " : "",
+			say(self, who, "%u: %s, %.0f TF, %" G_GINT64_FORMAT " %s an hour for 10 TF%s%s", o->id, o->shown, o->tf, o->price, money(o->currency), o->to != NULL ? ", for " : "",
 			    o->to == NULL ? "" : g_strcmp0(o->to, PARTY) == 0 ? "the party" : o->to);
 			shown++;
 		}
@@ -592,18 +616,19 @@ craft_let_command(
 				l->tf = tf;
 				l->reached = TRUE;
 				l->price = hourly(o, tf);
+				l->currency = o->currency;
 				if (!pay_ahead(self, l, &why))
 				{
-					say(self, who, "The first hour costs %" G_GINT64_FORMAT " coins: %s.", l->price, why != NULL ? why : "you cannot pay that");
+					say(self, who, "The first hour costs %" G_GINT64_FORMAT " %s: %s.", l->price, money(l->currency), why != NULL ? why : "you cannot pay that");
 					lease_free(l);
 				}
 				else
 				{
 					l->id = t->next_id++;
 					g_ptr_array_add(t->leases, l);
-					say(self, who, "Lease %u: %.0f TF of %s's for %" G_GINT64_FORMAT " coins an hour, while your network reaches theirs. /compute end %u ends it.",
-					    l->id, tf, o->shown, l->price, l->id);
-					say(self, o->owner, "%s leases %.0f TF of your compute for %" G_GINT64_FORMAT " coins an hour.", from->name, tf, l->price);
+					say(self, who, "Lease %u: %.0f TF of %s's for %" G_GINT64_FORMAT " %s an hour, while your network reaches theirs. /compute end %u ends it.",
+					    l->id, tf, o->shown, l->price, money(l->currency), l->id);
+					say(self, o->owner, "%s leases %.0f TF of your compute for %" G_GINT64_FORMAT " %s an hour.", from->name, tf, l->price, money(l->currency));
 				}
 			}
 		}
@@ -618,7 +643,7 @@ craft_let_command(
 			if (g_strcmp0(l->renter, who) != 0 && g_strcmp0(l->owner, who) != 0)
 				continue;
 			mine++;
-			say(self, who, "%u: %s from %s, %.0f TF, %" G_GINT64_FORMAT " coins an hour, there %.0f %% of the time%s", l->id, l->shown, l->owner, l->tf, l->price,
+			say(self, who, "%u: %s from %s, %.0f TF, %" G_GINT64_FORMAT " %s an hour, there %.0f %% of the time%s", l->id, l->shown, l->owner, l->tf, l->price, money(l->currency),
 			    all > 0 ? 100.0 * (gdouble)(l->good + l->served) / (gdouble)all : 100.0, l->ending ? ", ends with this hour" : "");
 		}
 		if (mine == 0)
@@ -681,7 +706,7 @@ craft_let_html(
 		return g_strdup("");
 	known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	g_mutex_lock(&t->lock);
-	g_string_append(out, "<table><tr><th>Offer</th><th>From</th><th>Compute</th><th>Left</th><th>Coins an hour for 10 TF</th><th>Record</th></tr>");
+	g_string_append(out, "<table><tr><th>Offer</th><th>From</th><th>Compute</th><th>Left</th><th>An hour for 10 TF</th><th>Record</th></tr>");
 	for (i = 0; i < t->offers->len && n < 200; i++)
 	{
 		const Offer *o = g_ptr_array_index(t->offers, i);
@@ -706,7 +731,7 @@ craft_let_html(
 				bad += l->bad + l->missed;
 			}
 		}
-		g_string_append_printf(out, "<tr><td>%u</td><td>%s</td><td>%.0f TF</td><td>%.0f TF</td><td>%" G_GINT64_FORMAT "</td><td>", o->id, name, o->tf, MAX(left, 0.0), o->price);
+		g_string_append_printf(out, "<tr><td>%u</td><td>%s</td><td>%.0f TF</td><td>%.0f TF</td><td>%" G_GINT64_FORMAT " %s</td><td>", o->id, name, o->tf, MAX(left, 0.0), o->price, money(o->currency));
 		if (good + bad > 0)
 			g_string_append_printf(out, "there %.0f %% of the time</td></tr>", 100.0 * (gdouble)good / (gdouble)(good + bad));
 		else
@@ -750,7 +775,7 @@ craft_let_save(
 		gchar tf[G_ASCII_DTOSTR_BUF_SIZE];
 
 		g_ascii_formatd(tf, sizeof(tf), "%.2f", o->tf);
-		g_string_append_printf(out, "  - { id: %u, owner: %s, to: %s, tf: %s, price: %" G_GINT64_FORMAT " }\n", o->id, shown, to, tf, o->price);
+		g_string_append_printf(out, "  - { id: %u, owner: %s, to: %s, tf: %s, price: %" G_GINT64_FORMAT ", currency: %s }\n", o->id, shown, to, tf, o->price, money(o->currency));
 	}
 	if (t->offers->len == 0)
 		g_string_append(out, "  []\n");
@@ -764,8 +789,8 @@ craft_let_save(
 
 		g_ascii_formatd(tf, sizeof(tf), "%.2f", l->tf);
 		g_string_append_printf(out, "  - { id: %u, offer: %u, owner: %s, renter: %s, tf: %s, price: %" G_GINT64_FORMAT ", held: %" G_GINT64_FORMAT
-		                       ", served: %u, missed: %u, hours: %" G_GUINT64_FORMAT ", good: %" G_GUINT64_FORMAT ", bad: %" G_GUINT64_FORMAT ", ending: %s }\n", l->id,
-		                       l->offer, owner, renter, tf, l->price, l->held, l->served, l->missed, l->hours, l->good, l->bad, l->ending ? "true" : "false");
+		                       ", served: %u, missed: %u, hours: %" G_GUINT64_FORMAT ", good: %" G_GUINT64_FORMAT ", bad: %" G_GUINT64_FORMAT ", currency: %s, ending: %s }\n", l->id,
+		                       l->offer, owner, renter, tf, l->price, l->held, l->served, l->missed, l->hours, l->good, l->bad, money(l->currency), l->ending ? "true" : "false");
 	}
 	if (t->leases->len == 0)
 		g_string_append(out, "  []\n");
@@ -779,6 +804,14 @@ whole(
 	gint64       most
 ){
 	return yaml_mapping_has_member(m, key) ? CLAMP(yaml_mapping_get_int_member(m, key), 0, most) : 0;
+}
+
+static CraftCurrency
+currency_of(
+	YamlMapping *m
+){
+	return (yaml_mapping_has_member(m, "currency") && g_strcmp0(yaml_mapping_get_string_member(m, "currency"), "librecoin") == 0)
+	       ? CRAFT_CURRENCY_LIBRECOIN : CRAFT_CURRENCY_COIN;
 }
 
 /**
@@ -820,6 +853,7 @@ craft_let_load(
 		o->to = (to != NULL && *to != '\0') ? g_utf8_strdown(to, -1) : NULL;
 		o->tf = tf;
 		o->price = whole(m, "price", MOST_PRICE);
+		o->currency = currency_of(m);
 		t->next_id = MAX(t->next_id, o->id + 1);
 		g_ptr_array_add(t->offers, o);
 	}
@@ -837,7 +871,7 @@ craft_let_load(
 		{
 			/* what was paid for it goes back all the same */
 			if (renter != NULL && craft_claim_name_is_valid(renter))
-				craft_held_pay(self, renter, whole(m, "held", MOST_COINS), "compute not used");
+				craft_held_pay_in(self, currency_of(m), renter, whole(m, "held", MOST_COINS), "compute not used");
 			continue;
 		}
 		l = g_new0(Lease, 1);
@@ -848,6 +882,7 @@ craft_let_load(
 		l->shown = g_strdup(renter);
 		l->tf = tf;
 		l->price = whole(m, "price", MOST_COINS);
+		l->currency = currency_of(m);
 		l->held = whole(m, "held", l->price);
 		/* (an hour may have been longer when it was saved) */
 		l->served = (guint)(whole(m, "served", was) * t->hour / was);

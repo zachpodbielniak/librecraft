@@ -826,6 +826,7 @@ struct _CraftServer
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
 	struct _CraftLets      *lets;           /* (owned) compute let to others: craft-let.c (0.90) */
+	struct _CraftDealers   *dealers;        /* (owned) (nullable) who takes only librecoin: craft-dealers.c (0.91) */
 	struct _CraftLibrecoin *librecoin;   /* (0.91) craft-librecoin.c; %NULL: none in this world */
 	struct _CraftAiBuilds  *ai_builds;      /* (owned) what it wants to build: craft-ai-build.c (0.87) */
 	struct _CraftAi        *ai;             /* (owned) AI in computers: craft-ai.c (0.87) */
@@ -1294,6 +1295,13 @@ void         craft_progression_command       (CraftServer       *self,
                                               gint               argc,
                                               gchar            **argv);
 void         craft_progression_save          (CraftServer       *self);
+/* (0.91) what an account holds is of one of these */
+typedef enum
+{
+	CRAFT_CURRENCY_COIN,
+	CRAFT_CURRENCY_LIBRECOIN
+} CraftCurrency;
+
 /* craft-jobs.c (0.78): the job board, storage, coins held */
 void         craft_jobs_init                 (CraftServer          *self);
 void         craft_jobs_free                 (CraftServer          *self);
@@ -1319,6 +1327,11 @@ void         craft_storage_add               (CraftServer          *self,
                                               const CraftItemStack *stack);
 guint        craft_storage_count             (CraftServer          *self,
                                               const gchar          *who);
+void         craft_held_pay_in               (CraftServer          *self,
+                                              CraftCurrency         currency,
+                                              const gchar          *to,
+                                              gint64                amount,
+                                              const gchar          *why);
 void         craft_held_pay                  (CraftServer          *self,
                                               const gchar          *to,
                                               gint64                amount,
@@ -1399,13 +1412,6 @@ gboolean     craft_economy_load              (CraftServer       *self,
 void         craft_economy_save              (CraftServer       *self);
 gint64       craft_economy_balance           (CraftServer       *self,
                                               const gchar       *name);
-/* (0.91) what an account holds is of one of these */
-typedef enum
-{
-	CRAFT_CURRENCY_COIN,
-	CRAFT_CURRENCY_LIBRECOIN
-} CraftCurrency;
-
 gint64       craft_economy_balance_in        (CraftServer       *self,
                                               CraftCurrency      currency,
                                               const gchar       *name);
@@ -2736,6 +2742,7 @@ G_END_DECLS
 
 typedef struct _CraftLets CraftLets;
 typedef struct _CraftLibrecoin CraftLibrecoin;
+typedef struct _CraftDealers CraftDealers;
 
 /* what a player has leased of another's */
 typedef struct
@@ -2745,6 +2752,47 @@ typedef struct
 } CraftLetShare;
 
 struct _YamlMapping;
+
+/* craft-dealers.c (0.91): who takes only librecoin, and drops */
+gboolean     craft_dealers_init              (CraftServer         *self,
+                                              GError             **error);
+void         craft_dealers_free              (CraftServer         *self);
+void         craft_dealers_region_tick       (CraftServer         *self,
+                                              CraftTickRegion     *region);
+gboolean     craft_dealers_interact          (CraftServer         *self,
+                                              CraftTickRegion     *region,
+                                              CraftSession        *s,
+                                              CraftEntity         *entity);
+CraftBlockEntity *craft_dealers_container    (CraftTickRegion     *region,
+                                              CraftSession        *s);
+gboolean     craft_dealers_offer             (CraftServer         *self,
+                                              guint                index,
+                                              guint                row,
+                                              guint16             *item,
+                                              guint               *count,
+                                              guint               *price,
+                                              guint               *left);
+void         craft_dealers_buy               (CraftServer         *self,
+                                              CraftSession        *s,
+                                              guint                index,
+                                              guint                row,
+                                              guint16              expects);
+void         craft_dealers_append            (CraftServer         *self,
+                                              CraftSession        *s,
+                                              GVariantBuilder     *b);
+void         craft_dealers_tell              (CraftServer         *self,
+                                              CraftSession        *s);
+void         craft_dealers_save              (CraftServer         *self,
+                                              GString             *out);
+void         craft_dealers_load              (CraftServer         *self,
+                                              YamlMapping         *top);
+void         craft_trade_give                (CraftServer         *self,
+                                              CraftTickRegion     *region,
+                                              CraftSession        *s,
+                                              guint16              item,
+                                              guint                count);
+CraftBlockEntity *craft_trade_stall_new_dealer (guint              index,
+                                              const gchar         *label);
 
 /* craft-librecoin.c (0.91): mining and the exchange */
 void         craft_librecoin_init            (CraftServer         *self);

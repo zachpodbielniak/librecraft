@@ -513,3 +513,5 @@ items:
   - { name: rack_firewall, kind: material, stack: 1, color: "#7a2f2a", icon: 453 }
   # 0.90
   - { name: relay_satellite, kind: material, stack: 1, color: "#9b7fd4", icon: 454 }
+  # 0.91: the picture of a price in a dealer's window; as a thing it is worth nothing
+  - { name: librecoin, kind: material, color: "#c98b2b", icon: 455 }

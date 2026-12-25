@@ -1,0 +1,72 @@
+# Who takes only librecoin (0.91; docs/gameplay/librecoin.org#dealers).
+#
+# A dealer stands somewhere for `stays` game days with some of their goods,
+# then moves on with others.  All players share what there is.  What is
+# bought waits at a drop, `near` to `far` blocks from where it was bought,
+# for whoever bought it.
+#
+# dealers:
+#   id       letters, digits and _ (saves know them by it)
+#   label    what players read
+#   world    overworld, moon or mars
+#   near     town: in the middle of the settlement nearest to their place, if
+#            the world has any; wild: wherever that is
+#   ring     how far from the world's spawn (or landing ground), blocks
+#   stays    game days
+#   offers   how many of the goods they have with them at once (1 to 9)
+#   known    how exactly /librecoin dealers says where they are, in blocks
+#   goods    item, count, price (librecoin), stock (of each, for everybody)
+drop: { near: 60, far: 160 }
+dealers:
+  - id: broker
+    label: "The broker"
+    world: overworld
+    near: town
+    ring: [0, 200]
+    stays: 5
+    offers: 6
+    known: 1
+    goods:
+      - { item: microchip, count: 16, price: 40, stock: 6 }
+      - { item: performance_chip, count: 4, price: 60, stock: 6 }
+      - { item: server_gpu_2, count: 1, price: 90, stock: 4 }
+      - { item: server_gpu_3, count: 1, price: 420, stock: 2 }
+      - { item: server_storage_2, count: 1, price: 80, stock: 3 }
+      - { item: anti_materiel_rifle, count: 1, price: 380, stock: 1 }
+      - { item: round_50_hei, count: 16, price: 60, stock: 6 }
+      - { item: plate_carrier, count: 1, price: 120, stock: 3 }
+      - { item: enriched_uranium, count: 4, price: 160, stock: 4 }
+      - { item: guidance_unit, count: 1, price: 140, stock: 2 }
+  - id: hidden
+    label: "Somebody in a long coat"
+    world: overworld
+    near: wild
+    ring: [400, 1400]
+    stays: 3
+    offers: 5
+    known: 200
+    goods:
+      - { item: kappa_container, count: 1, price: 1200, stock: 1 }
+      - { item: gamma_container, count: 1, price: 600, stock: 1 }
+      - { item: accelerator_chip, count: 2, price: 260, stock: 4 }
+      - { item: server_gpu_4, count: 1, price: 1900, stock: 1 }
+      - { item: ember_heart, count: 1, price: 500, stock: 2 }
+      - { item: armoured_locomotive, count: 1, price: 1500, stock: 1 }
+      - { item: motorhome, count: 1, price: 1100, stock: 1 }
+      - { item: airship, count: 1, price: 1300, stock: 1 }
+  - id: offworld
+    label: "The orbital trader"
+    world: moon
+    near: wild
+    ring: [80, 300]
+    stays: 8
+    offers: 5
+    known: 10
+    goods:
+      - { item: quantum_chip, count: 1, price: 900, stock: 2 }
+      - { item: rare_metal, count: 4, price: 300, stock: 4 }
+      - { item: helium3_cell, count: 4, price: 200, stock: 6 }
+      - { item: relay_satellite, count: 1, price: 700, stock: 2 }
+      - { item: fusion_drive, count: 1, price: 2500, stock: 1 }
+      - { item: server_gpu_5, count: 1, price: 6000, stock: 1 }
+      - { item: mars_suit, count: 1, price: 450, stock: 2 }

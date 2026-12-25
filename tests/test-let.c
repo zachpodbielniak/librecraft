@@ -408,6 +408,21 @@ test_tricks(
 	says(w, ann, "/compute end 4", "The lease is over");
 	bot_pump(w->bot, 300);
 	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, before + 1);
+	/* (0.91) and in librecoin */
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, w->bot, "/compute let 20 5lc", "20 TF at 5 librecoin an hour");
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, ann, "/compute lease 5 20", "Not enough librecoin");
+	g_assert_true(craft_economy_transfer_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "@bank", "Ann", 30, "granted", NULL));
+	rack(w, 4, "Hero", 100.0, CRAFT_RACK_JOB_ANY);
+	says(w, ann, "/compute lease 5 20", "for 10 librecoin an hour");
+	g_assert_cmpint(craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Ann"), ==, 20);
+	seconds(w, 2, 100.0);
+	says(w, ann, "/compute end 6", "The lease is over");
+	bot_pump(w->bot, 300);
+	g_assert_cmpint(craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Ann") +
+	                craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Hero"), ==, 30);
+	g_assert_cmpint(craft_economy_balance_in(w->server, CRAFT_CURRENCY_LIBRECOIN, "Hero"), >, 0);
 	bot_free(ann);
 }
 

@@ -3033,7 +3033,7 @@ run_command(
 		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
 		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
 		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z> [radius], lightning [x z], "
-		                  "claim help, pay <player> <coins>, balance, bank [deposit|withdraw], vend [price|stock|take], economy [freeze|thaw|grant], reactor <x y z> [rods N|water N|auto on|off], track [info|lay|remove|points], train [list|spawn|schedule|auto|go|stop|reverse|rerail|remove], station [list|name|mode], research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY]");
+		                  "claim help, pay <player> <coins>, balance, bank [deposit|withdraw], vend [price|stock|take], economy [freeze|thaw|grant], reactor <x y z> [rods N|water N|auto on|off], track [info|lay|remove|points], train [list|spawn|schedule|auto|go|stop|reverse|rerail|remove], station [list|name|mode], research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY], cutscene <name>");
 		if (g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
@@ -3198,6 +3198,18 @@ run_command(
 		g_autofree gchar *line = craft_ships_command(self, from, argc - 1, argv + 1);
 
 		reply(self, from, "%s", line);
+	}
+	else if (g_strcmp0(cmd, "cutscene") == 0 && from != NULL && from->region != NULL)
+	{
+		/* (0.89, operators) a scene about what they look at, for its author and for pictures */
+		if (argc != 2)
+			reply(self, from, "usage: /cutscene NAME (rocket_launch, crew_launch, mars_landing, mars_touchdown, blast_door, colossus, datacenter, or a mod's), looking at what it is about");
+		else
+		{
+			g_autofree gchar *line = craft_cutscenes_command(self, from, argv[1]);
+
+			reply(self, from, "%s", line);
+		}
 	}
 	else if (g_strcmp0(cmd, "autodrive") == 0 && argc >= 3 && from != NULL && from->region != NULL)
 	{

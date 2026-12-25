@@ -515,7 +515,7 @@ handle_move(
 	}
 	/* a rider sits where the vehicle puts them, and a traveller waits where
 	 * the portal put them for the ground to load: they only look around */
-	if (s->vehicle != 0 || s->train != 0 || s->portal_pending)
+	if (s->vehicle != 0 || s->train != 0 || s->portal_pending || s->crew_wait > 0)
 	{
 		s->yaw = fmod(yaw, 360.0);
 		s->pitch = CLAMP(pitch, -90.0, 90.0);
@@ -949,7 +949,8 @@ update_players(
 			gdouble dx;
 			gdouble dz;
 
-			if (other == viewer || other->kick != NULL)
+			/* (0.89) nor whoever is in a rocket already */
+			if (other == viewer || other->kick != NULL || other->crew_wait > 0)
 				continue;
 			dx = other->pos[0] - viewer->pos[0];
 			dz = other->pos[2] - viewer->pos[2];

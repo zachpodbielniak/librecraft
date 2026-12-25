@@ -1185,6 +1185,23 @@ foe_player(
 	       (self->life != NULL && self->guards && craft_town_life_standing(self->life, server, s->name) <= -40);
 }
 
+/**
+ * craft_human_fights: (skip)
+ * @self: a person
+ * @server: the server
+ * @s: a player
+ *
+ * Returns: whether they go for @s where they see them (0.89)
+ */
+gboolean
+craft_human_fights(
+	CraftHuman   *self,
+	CraftServer  *server,
+	CraftSession *s
+){
+	return foe_player(self, server, s);
+}
+
 /* is entity @e something this person fights? */
 static gboolean
 foe_entity(

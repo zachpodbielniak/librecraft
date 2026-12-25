@@ -320,9 +320,10 @@ craft_session_save(
 	guint i;
 
 	g_mkdir_with_parents(dir, 0755);
-	g_ascii_dtostr(v[0], sizeof(v[0]), session->pos[0]);
-	g_ascii_dtostr(v[1], sizeof(v[1]), session->pos[1]);
-	g_ascii_dtostr(v[2], sizeof(v[2]), session->pos[2]);
+	/* (0.89) whoever is in a rocket has as good as arrived */
+	g_ascii_dtostr(v[0], sizeof(v[0]), session->crew_wait > 0 ? session->crew_to[0] + 0.5 : session->pos[0]);
+	g_ascii_dtostr(v[1], sizeof(v[1]), session->crew_wait > 0 ? session->crew_to[1] + 0.5 : session->pos[1]);
+	g_ascii_dtostr(v[2], sizeof(v[2]), session->crew_wait > 0 ? session->crew_to[2] + 0.5 : session->pos[2]);
 	g_ascii_dtostr(v[3], sizeof(v[3]), session->yaw);
 	g_ascii_dtostr(v[4], sizeof(v[4]), session->pitch);
 	g_ascii_dtostr(v[5], sizeof(v[5]), session->health);

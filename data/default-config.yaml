@@ -530,6 +530,30 @@ client:
     # Range 256 to 16384. Default: 1536.
     trace_memory: 1536
 
+  # Cutscenes (0.89): a few seconds of film when something worth watching happens. The world goes on meanwhile; any movement key ends one.
+  cutscenes:
+
+    # Play cutscenes at all.
+    # true or false. Default: true.
+    enabled: true
+
+    # Black bars above and below, as in a cinema.
+    # true or false. Default: true.
+    letterbox: true
+
+    # Show a scene's lines of text.
+    # true or false. Default: true.
+    subtitles: true
+
+    # Seen once is enough: no scene plays a second time.
+    # true or false. Default: false.
+    once: false
+
+    # Scenes that never play, by name: rocket_launch, crew_launch, mars_landing, mars_touchdown, blast_door, colossus, datacenter, or a mod's.
+    # A list of strings. Default: empty.
+    # disabled:
+      # - "blast_door"
+
   # The server single-player worlds run on inside the client. Its gameplay settings are in the `server` section of this file.
   integrated_server:
 

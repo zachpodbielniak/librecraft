@@ -96,7 +96,7 @@ craft_client_photo_say(
 ){
 	CraftClientPhoto *p = self->photo;
 
-	if (p == NULL)
+	if (p == NULL || p->directed)
 	{
 		if (self->state == CRAFT_CLIENT_PLAYING)
 			craft_client_add_chat(self, text);
@@ -148,16 +148,10 @@ craft_client_photo_forget_target(
 	self->digging = FALSE;
 }
 
-/**
- * craft_client_photo_enter: (skip)
- * @self: a client
- *
- * Opens photo mode, the camera where the player's eye is.  Does nothing out
- * of a world, for the dead, or with a window open.
- */
-void
-craft_client_photo_enter(
-	CraftClient *self
+static void
+open_camera(
+	CraftClient *self,
+	gboolean     directed
 ){
 	CraftClientPhoto *p;
 
@@ -170,7 +164,8 @@ craft_client_photo_enter(
 	p->speed = craft_config_get_double(self->config, "client.photo.speed");
 	p->show_player = craft_config_get_boolean(self->config, "client.photo.show_player");
 	p->freeze = craft_config_get_boolean(self->config, "client.photo.pause");
-	p->panel = TRUE;
+	p->panel = !directed;
+	p->directed = directed;
 	p->row = CRAFT_PHOTO_ROW_TAKE;
 	p->fresh = TRUE;
 	p->health = self->health;
@@ -182,6 +177,42 @@ craft_client_photo_enter(
 	self->chat_open = FALSE;
 	craft_client_photo_forget_target(self);
 	reset(self);
+}
+
+/**
+ * craft_client_photo_enter: (skip)
+ * @self: a client
+ *
+ * Opens photo mode, the camera where the player's eye is.  Does nothing out
+ * of a world, for the dead, or with a window open.
+ */
+void
+craft_client_photo_enter(
+	CraftClient *self
+){
+	open_camera(self, FALSE);
+}
+
+/**
+ * craft_client_photo_lend: (skip)
+ * @self: a client
+ * @show_player: whether the player is in the picture
+ *
+ * The same camera for a cutscene (0.89): it moves @self->photo itself, every
+ * frame, by rules of its own.  There is no panel, no key does anything, the
+ * picture has the window's shape and the world goes on.
+ * craft_client_photo_leave() closes it as it does the other.
+ */
+void
+craft_client_photo_lend(
+	CraftClient *self,
+	gboolean     show_player
+){
+	open_camera(self, TRUE);
+	if (self->photo == NULL || !self->photo->directed)
+		return;
+	self->photo->freeze = FALSE;
+	self->photo->show_player = show_player;
 }
 
 /**
@@ -211,17 +242,18 @@ craft_client_photo_leave(
 		craft_client_add_chat(self, why);
 }
 
-/*
- * ended:
+/**
+ * craft_client_photo_broken: (skip)
+ * @self: a client whose camera is away from its player
  *
- * What closes photo mode without being asked: being hurt or dying, a window
- * the server opened, getting into or out of a seat, being put somewhere else,
- * and the world going away.
+ * What brings it back without being asked: being hurt or dying, a window the
+ * server opened, getting into or out of a seat, being put somewhere else.
+ * To be asked once a frame.
  *
- * Returns: whether it is closed now
+ * Returns: (nullable): why it has to end now, for the chat
  */
-static gboolean
-ended(
+const gchar *
+craft_client_photo_broken(
 	CraftClient *self
 ){
 	CraftClientPhoto *p = self->photo;
@@ -229,11 +261,6 @@ ended(
 	gdouble dir[3];
 	const gchar *why = NULL;
 
-	if (self->state != CRAFT_CLIENT_PLAYING)
-	{
-		craft_client_photo_leave(self, NULL);
-		return TRUE;
-	}
 	craft_client_player_eye(self, eye, dir);
 	if (self->dead)
 		why = "Photo mode ended: you died";
@@ -247,6 +274,25 @@ ended(
 	         fabs(eye[0] - p->anchor[0]) + fabs(eye[1] - p->anchor[1]) + fabs(eye[2] - p->anchor[2]) > JUMP)
 		why = "Photo mode ended: you are somewhere else";
 	p->health = MAX(p->health, self->health);
+	/* (a cutscene's camera does not ride along: the player does) */
+	if (p->directed)
+		memcpy(p->anchor, eye, sizeof p->anchor);
+	return why;
+}
+
+/* whether photo mode is closed now, by the above or because the world is gone */
+static gboolean
+ended(
+	CraftClient *self
+){
+	const gchar *why;
+
+	if (self->state != CRAFT_CLIENT_PLAYING)
+	{
+		craft_client_photo_leave(self, NULL);
+		return TRUE;
+	}
+	why = craft_client_photo_broken(self);
 	if (why == NULL)
 		return FALSE;
 	craft_client_photo_leave(self, why);
@@ -672,7 +718,8 @@ craft_client_photo_aspect(
 	gint        *width,
 	gint        *height
 ){
-	guint i = size_index(self);
+	/* a film is as large as the screen */
+	guint i = (self->photo != NULL && self->photo->directed) ? 0 : size_index(self);
 
 	*width = (sizes[i].width > 0) ? sizes[i].width : MAX(self->width, 1);
 	*height = (sizes[i].height > 0) ? sizes[i].height : MAX(self->height, 1);
@@ -1131,7 +1178,8 @@ craft_client_photo_update(
 		self->shot_from = self->frames_playing;
 	}
 	p = self->photo;
-	if (p == NULL || ended(self))
+	/* (0.89) a cutscene has its own way of all this */
+	if (p == NULL || p->directed || ended(self))
 		return;
 	dt = MIN(dt, 0.1);
 
@@ -1317,6 +1365,7 @@ craft_client_photo_run(
 	g_auto(GStrv) list = g_strsplit(words, ",", -1);
 	guint i;
 
+	craft_client_cutscene_stop(self);
 	craft_client_photo_enter(self);
 	for (i = 0; list[i] != NULL; i++)
 	{

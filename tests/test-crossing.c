@@ -1262,7 +1262,7 @@ in_window(
 		{ \
 			CraftVehicleInput in_; \
 			memset(&in_, 0, sizeof(in_)); \
-			if (i_ < (up) * 20) \
+			if (i_ < (guint)(up) * 20u) \
 				in_.lift = 1.0; \
 			else \
 				craft_vehicle_lander_guide(spec, &st_, site_probe, w, &in_); \
@@ -1395,6 +1395,67 @@ test_landing(
 	}
 }
 
+/* (0.89) what there is to watch: whoever flies by hand sees the lander once it
+ * stands, whoever has the autopilot fly sees it come down; not a hop, and not
+ * a landing that hurt */
+static void
+test_watched(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(CraftVehicleTable) table = craft_vehicle_table_load(NULL, NULL);
+	const CraftVehicleSpec *spec = craft_vehicle_table_lookup(table, "mars_lander");
+	Bot *b;
+	gint x;
+	gint y;
+	gint z;
+	guint up = 0;
+
+	(void)data;
+	board(w);
+	b = w->bot;
+	command(w, "/gamemode creative Hero");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CUTSCENE_STATE, "(u)", (guint)CRAFT_CUTSCENE_STATE_ON));
+	command(w, "/ship skip 9999");
+	WAIT_FOR(w, 20, bot_chat_contains(b, "In orbit of Mars!"));
+	command(w, "/ship land");
+	WAIT_FOR(w, 30, b->mount_id != 0 && b->mount_driver);
+	bot_pump(b, 500);
+	x = (gint)floor(b->mount_pos[0]);
+	z = (gint)floor(b->mount_pos[2]);
+	y = craft_world_generator_surface_height(w->server->generator, x, z);
+	/* nothing in the air: a pilot needs their eyes */
+	g_test_message("down from %.1f to %d", b->mount_pos[1], y);
+	FLY(w, up, 40, b->scenes > 0 || st_.on_ground);
+	WAIT_FOR(w, 5, b->scenes == 1);
+	g_assert_cmpstr(b->scene, ==, "mars_touchdown");
+	g_assert_cmpuint(b->scene_entity, ==, b->mount_id);
+	g_assert_cmpfloat(fabs(b->scene_at[1] - y), <, 6.0);
+	/* a hop is no landing */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+	WAIT_FOR(w, 10, b->mount_id == 0);
+	command(w, "/tp %d %d %d", x + 20, y + 14, z);
+	command(w, "/summon mars_lander %d %d %d", x + 20, y + 12, z);
+	command(w, "/ride mars_lander 1");
+	WAIT_FOR(w, 10, b->mount_id != 0);
+	bot_pump(b, 6000);
+	g_assert_cmpuint(b->scenes, ==, 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+	WAIT_FOR(w, 10, b->mount_id == 0);
+	/* from high up, with nobody at the stick */
+	command(w, "/tp %d %d %d", x + 40, y + 62, z);
+	command(w, "/summon mars_lander %d %d %d", x + 40, y + 60, z);
+	command(w, "/ride mars_lander 1");
+	WAIT_FOR(w, 10, b->mount_id != 0 && !b->mount_driver);
+	WAIT_FOR(w, 20, b->scenes == 2);
+	g_assert_cmpstr(b->scene, ==, "mars_landing");
+	/* the place is the ground, told while it is still high over it */
+	g_assert_cmpfloat(fabs(b->scene_at[1] - craft_world_generator_surface_height(w->server->generator, x + 40, z) - 1.0), <, 3.0);
+	/* and not once more when it stands */
+	bot_pump(b, 12000);
+	g_assert_cmpuint(b->scenes, ==, 2);
+}
+
 /* a lander dropped like a stone: its pilot is hurt whatever the client says */
 static void
 test_hard(
@@ -1413,6 +1474,7 @@ test_hard(
 	memset(&in, 0, sizeof(in));
 	board(w);
 	b = w->bot;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CUTSCENE_STATE, "(u)", (guint)CRAFT_CUTSCENE_STATE_ON));
 	command(w, "/ship skip 9999");
 	WAIT_FOR(w, 20, bot_chat_contains(b, "In orbit of Mars!"));
 	command(w, "/ship land");
@@ -1429,6 +1491,8 @@ test_hard(
 	}
 	WAIT_FOR(w, 5, bot_chat_contains(b, "That was no landing."));
 	g_assert_true(b->dead || b->health < 10.0);
+	/* (0.89) nor one to look at */
+	g_assert_cmpuint(b->scenes, ==, 0);
 }
 
 /* a client that stops dead just over the ground for a moment has not braked:
@@ -1595,6 +1659,7 @@ main(
 	g_test_add("/crossing/waits", World, NULL, world_setup, test_waits, world_teardown);
 	g_test_add("/crossing/launch", World, NULL, world_setup, test_launch, world_teardown);
 	g_test_add("/crossing/landing", World, NULL, world_setup, test_landing, world_teardown);
+	g_test_add("/crossing/watched", World, NULL, world_setup, test_watched, world_teardown);
 	g_test_add("/crossing/hard", World, NULL, world_setup, test_hard, world_teardown);
 	g_test_add("/crossing/hover", World, NULL, world_setup, test_hover, world_teardown);
 	g_test_add("/crossing/empty", World, NULL, world_setup, test_empty, world_teardown);

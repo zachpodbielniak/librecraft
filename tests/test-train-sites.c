@@ -471,6 +471,8 @@ test_lock(
 	see_door(w, &lock);
 	bot_pump(w->bot, 3000);
 	g_assert_false(is_open(w, &lock, &st));
+	/* (0.89) whoever watches cutscenes is told of a blast door, and only of that */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CUTSCENE_STATE, "(u)", (guint)CRAFT_CUTSCENE_STATE_ON));
 
 	if (g_strcmp0(kind, "key") == 0)
 	{
@@ -578,6 +580,14 @@ test_lock(
 				}
 			}
 		}
+	}
+	g_assert_cmpuint(w->bot->scenes, ==, lock.guarded ? 1 : 0);
+	if (lock.guarded)
+	{
+		g_assert_cmpstr(w->bot->scene, ==, "blast_door");
+		/* the foot of its outer side */
+		g_assert_cmpfloat(fabs(w->bot->scene_at[0] - lock.door[0]) + fabs(w->bot->scene_at[1] - lock.door[1]) +
+		                  fabs(w->bot->scene_at[2] - (lock.door[2] + lock.door[5] + 1) * 0.5), <, 0.01);
 	}
 	/* halfway through opening, a restart */
 	stop(w);

@@ -2448,6 +2448,10 @@ tab_game(
 	set_int_slider(self, grid_cell(self, top, i++), "Connect Timeout", "client.multiplayer.connect_timeout", 1, 60, " s");
 	set_toggle(self, grid_cell(self, top, i++), "Client Mods", "client.mods.enabled", TRUE);
 	set_toggle(self, grid_cell(self, top, i++), "Show the Guide", "client.guide.show", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Cutscenes", "client.cutscenes.enabled", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Cutscene Bars", "client.cutscenes.letterbox", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Cutscene Text", "client.cutscenes.subtitles", FALSE);
+	set_toggle(self, grid_cell(self, top, i++), "Each Scene Once", "client.cutscenes.once", FALSE);
 	return (i + 1) / 2 * 24 * u;
 }
 

@@ -731,6 +731,10 @@ craft_player_hurt(
 ){
 	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || s->dead || amount <= 0.0 || s->hurt_cooldown > 0)
 		return;
+	/* (0.89) in the capsule of a rocket that climbs already */
+	if (s->crew_wait > 0)
+		return;
+	s->hurt_at = g_get_monotonic_time();
 	s->health = MAX(0.0, s->health - amount);
 	s->hurt_cooldown = INVULNERABLE_TICKS;
 	/* pain wakes a sleeper */
@@ -2179,8 +2183,20 @@ craft_player_handle(
 	guint u;
 	guint v;
 
+	/* (0.89) in the capsule of a rocket on its way up nobody digs or trades:
+	 * whoever wants to do something is flown off at once */
+	if (s->crew_wait > 0 && craft_packet_get_packet_type(packet) != CRAFT_PACKET_CUTSCENE_STATE &&
+	    craft_packet_get_packet_type(packet) != CRAFT_PACKET_CLOSE_WINDOW && craft_packet_get_packet_type(packet) != CRAFT_PACKET_VIEW_DISTANCE)
+	{
+		craft_space_crew_go(self, s);
+		return TRUE;
+	}
 	switch (craft_packet_get_packet_type(packet))
 	{
+	case CRAFT_PACKET_CUTSCENE_STATE:
+		g_variant_get(body, "(u)", &u);
+		craft_cutscenes_state(self, s, u);
+		return TRUE;
 	case CRAFT_PACKET_DIG_START:
 		g_variant_get(body, "(iii)", &x, &y, &z);
 		y = craft_parts_main_y(self, region, x, y, z);
@@ -2381,7 +2397,12 @@ craft_player_handle(
 			         g_ascii_strcasecmp(craft_block_entity_get_owner(be), s->name) != 0)
 				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That is for its owner to change."));
 			else if (be != NULL)
+			{
+				/* (0.89) whose launch it is: a cutscene is theirs */
+				if (CRAFT_IS_LAUNCH_PAD(be))
+					craft_launch_pad_set_by(CRAFT_LAUNCH_PAD(be), s->name);
 				craft_block_entity_action(be, id, arg);
+			}
 			else if (s->container_open && s->container_vehicle != 0)
 			{
 				/* an entity's window (a robot's panel): the entity in this region with that id */
@@ -2667,6 +2688,8 @@ craft_player_tick(
 	craft_guide_session_tick(self, s);
 	/* standing in a portal, or arriving through one */
 	craft_portals_session_tick(self, region, s);
+	/* (0.89) */
+	craft_cutscenes_session_tick(self, region, s);
 	/* the dig's clock; a finish the client sent early lands when it is due */
 	if (s->digging)
 	{

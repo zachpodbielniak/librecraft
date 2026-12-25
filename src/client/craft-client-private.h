@@ -62,6 +62,7 @@ typedef enum
 typedef struct _CraftClientMenu CraftClientMenu;
 typedef struct _CraftClientPicture CraftClientPicture;  /* craft-client-picture.c */
 typedef struct _CraftClientPhoto CraftClientPhoto;      /* craft-client-photo.h (0.88) */
+typedef struct _CraftClientCutscenes CraftClientCutscenes; /* craft-client-cutscene.h (0.89) */
 typedef struct _CraftClientTrace CraftClientTrace;      /* craft-client-photo-trace.c (0.88) */
 
 /* an overhead wire span: two utility poles (craft-client-wires.c) */
@@ -346,6 +347,7 @@ struct _CraftClient
 	CraftClientPhoto       *photo;        /* (owned) (nullable) photo mode, while it is open (0.88) */
 	gchar                  *photo_script; /* (owned) (nullable) --photo: how it opens once the --exec lines went */
 	GPtrArray              *photo_files;  /* (owned) (nullable) pictures being written (craft-client-photo-shot.c) */
+	CraftClientCutscenes   *cutscenes;    /* (owned) (nullable) the scenes, and the one that plays (0.89) */
 	CraftClientTrace       *trace;        /* (owned) (nullable) the picture being traced */
 	gboolean                drawn_before; /* this frame's world is drawn once more (a picture): nothing moves on */
 	LrgVoxelWetness        *wet;          /* (owned) (nullable) wet ground (craft-client-wet.c) */
@@ -556,6 +558,7 @@ struct _CraftClient
 	CraftItemStack          output;
 	guint                   grid_size;
 	gdouble                 health;
+	gint64                  hurt_at;        /* when it last fell, monotonic; 0: never (0.89) */
 	gdouble                 food;
 	gdouble                 air;            /* breath left, 0..1 */
 	gboolean                dead;
@@ -938,6 +941,29 @@ gboolean craft_client_photo_taking     (CraftClient     *self);
 void     craft_client_photo_forget_target (CraftClient  *self);
 void     craft_client_photo_draw_panel (CraftClient     *self,
                                         gint             scale);
+void     craft_client_photo_lend       (CraftClient     *self,
+                                        gboolean         show_player);
+const gchar *craft_client_photo_broken (CraftClient     *self);
+/* craft-client-cutscene.c (0.89) */
+void     craft_client_cutscene_packet  (CraftClient     *self,
+                                        GVariant        *body);
+void     craft_client_cutscene_configure (CraftClient   *self);
+void     craft_client_cutscene_input   (CraftClient     *self);
+gboolean craft_client_cutscene_skipped (CraftClient     *self);
+void     craft_client_cutscene_update  (CraftClient     *self);
+void     craft_client_cutscene_stop    (CraftClient     *self);
+void     craft_client_cutscene_reset   (CraftClient     *self);
+void     craft_client_cutscene_free    (CraftClient     *self);
+gboolean craft_client_cutscene_playing (CraftClient     *self);
+gdouble  craft_client_cutscene_lights  (CraftClient     *self,
+                                        gdouble         *at);
+gfloat   craft_client_cutscene_gain    (CraftClient     *self);
+void     craft_client_cutscene_draw    (CraftClient     *self,
+                                        gint             scale);
+guint    craft_client_cutscene_shot    (CraftClient     *self);
+guint    craft_client_claims_at        (CraftClient     *self,
+                                        gint             x,
+                                        gint             z);
 /* craft-client-photo-shot.c */
 void     craft_client_photo_draw       (CraftClient     *self,
                                         CraftClientSceneFunc scene,
@@ -1059,6 +1085,10 @@ void     craft_client_research_packet   (CraftClient *self,
 void     craft_client_research_free     (CraftClient *self);
 void     craft_client_boss_bar          (CraftClient *self,
                                          gint         scale);
+void     craft_client_draw_lander_flame (CraftClient      *self,
+                                         CraftClientEntity *e,
+                                         Vector3           p,
+                                         gfloat            age);
 void     craft_client_draw_rocket_exhaust (CraftClient *self,
                                            Vector3      p,
                                            gfloat       age);

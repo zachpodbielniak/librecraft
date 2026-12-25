@@ -62,6 +62,7 @@
 #include "common/world/craft-town.h"
 #include "common/game/craft-town-life.h"
 #include "common/game/craft-world-mode-table.h"
+#include "common/game/craft-cutscene.h"
 #include "common/game/craft-guide.h"
 #include "common/game/craft-needs.h"
 #include "common/game/craft-model-table.h"

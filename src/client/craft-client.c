@@ -233,6 +233,7 @@ craft_client_finalize(
 	g_free(self->auth_context);
 	g_free(self->shot_path);
 	g_free(self->photo_script);
+	craft_client_cutscene_free(self);
 	g_free(self->mesh_signature);
 	g_free(self->shadow_signature);
 	g_free(self->pending_world);
@@ -675,7 +676,9 @@ reset_session(
 ){
 	CraftDecodedChunk *d;
 
-	/* (0.88) the camera and the picture being traced are of that world */
+	/* (0.88) the camera and the picture being traced are of that world, and
+	 * so is a cutscene (0.89) */
+	craft_client_cutscene_reset(self);
 	craft_client_photo_leave(self, NULL);
 	craft_client_trace_cancel(self);
 	/* the recipe book's index and goals belong to the world being left
@@ -1391,6 +1394,8 @@ handle_welcome(
 	                                                (guint)craft_config_get_int(self->config,
 	                                                                            "client.graphics.vertical_view_distance")));
 	set_status(self, CRAFT_CLIENT_PLAYING, "");
+	/* (0.89) before any --exec line can bring one about */
+	craft_client_cutscene_configure(self);
 	if (motd != NULL && self->integrated == NULL)
 		craft_client_add_chat(self, motd);
 	flush_pending_commands(self);
@@ -1885,6 +1890,9 @@ pump_packets(
 		case CRAFT_PACKET_BUILD_PLAN:
 			craft_client_plan_packet(self, body);
 			break;
+		case CRAFT_PACKET_CUTSCENE:
+			craft_client_cutscene_packet(self, body);
+			break;
 		case CRAFT_PACKET_MONITOR:
 			craft_client_monitors_packet(self, body);
 			break;
@@ -2040,6 +2048,8 @@ pump_packets(
 				gdouble was = self->health;
 
 				g_variant_get(body, "(ddbd)", &self->health, &self->food, &self->dead, &self->air);
+				if (self->health < was)
+					self->hurt_at = g_get_monotonic_time();
 				/* (0.51) a hit shakes the pad, by how hard */
 				if (self->health < was && craft_config_get_boolean(self->config, "client.controls.pad.rumble"))
 					craft_pad_rumble(self->pad, MIN(1.0, (was - self->health) / 8.0), 0.4, 200);
@@ -2718,6 +2728,23 @@ run_pad_script(
 	self->pad_script_done = TRUE;
 }
 
+/* the window as it is, into the screenshots' folder */
+static void
+save_screenshot(
+	CraftClient *self
+){
+	g_autofree gchar *dir = craft_client_screenshots_dir(self);
+	g_autoptr(GDateTime) now = g_date_time_new_now_local();
+	g_autofree gchar *stamp = g_date_time_format(now, "%Y-%m-%d_%H-%M-%S");
+	g_autofree gchar *file = g_strdup_printf("librecraft_%s.png", stamp);
+	g_autofree gchar *path = NULL;
+
+	g_mkdir_with_parents(dir, 0755);
+	path = g_build_filename(dir, file, NULL);
+	TakeScreenshot(path);
+	craft_client_add_chat(self, "Screenshot saved");
+}
+
 /**
  * craft_client_screenshots_dir: (skip)
  * @self: a client
@@ -2800,6 +2827,13 @@ handle_global_keys(
 	}
 	/* (0.88) photo mode reads its own (craft_client_photo_update()) */
 	if (self->photo != NULL)
+	{
+		if (craft_client_cutscene_playing(self) && craft_client_key_hit(self, CRAFT_KEY_SCREENSHOT))
+			save_screenshot(self);
+		return;
+	}
+	/* (0.89) the Escape that skipped a cutscene does no more than that */
+	if (craft_client_cutscene_skipped(self))
 		return;
 	/* paused, the pause menu takes the keys (Escape goes back a screen) */
 	if (self->paused)
@@ -2844,18 +2878,7 @@ handle_global_keys(
 	if (craft_client_key_pressed(self, CRAFT_KEY_FULLSCREEN))
 		ToggleFullscreen();
 	if (craft_client_key_pressed(self, CRAFT_KEY_SCREENSHOT))
-	{
-		g_autofree gchar *dir = craft_client_screenshots_dir(self);
-		g_autoptr(GDateTime) now = g_date_time_new_now_local();
-		g_autofree gchar *stamp = g_date_time_format(now, "%Y-%m-%d_%H-%M-%S");
-		g_autofree gchar *file = g_strdup_printf("librecraft_%s.png", stamp);
-		g_autofree gchar *path = NULL;
-
-		g_mkdir_with_parents(dir, 0755);
-		path = g_build_filename(dir, file, NULL);
-		TakeScreenshot(path);
-		craft_client_add_chat(self, "Screenshot saved");
-	}
+		save_screenshot(self);
 }
 
 /*
@@ -2900,14 +2923,29 @@ take_scripted_screenshot(
 	CraftClient *self
 ){
 	Image image;
+	gboolean now = FALSE;
 
 	if (self->shot_path == NULL)
 		return FALSE;
 	/* (0.70) not before the pretend pad has pressed everything */
 	if (self->pad_script != NULL && !self->pad_script_done)
 		return FALSE;
+	/* (0.89) --cutscene says when: the moment itself, settled or not */
+	{
+		guint when = craft_client_cutscene_shot(self);
+
+		if (when == 1)
+			return FALSE;
+		if (when == 3)
+		{
+			g_printerr("librecraft: the cutscene did not come, or was over too soon\n");
+			self->exit_status = 1;
+			return TRUE;
+		}
+		now = when == 2;
+	}
 	/* (0.88) nor before the pictures --photo asked for are written */
-	if (self->state == CRAFT_CLIENT_PLAYING && self->pending_commands->len == 0 && craft_client_photo_busy(self))
+	if (!now && self->state == CRAFT_CLIENT_PLAYING && self->pending_commands->len == 0 && craft_client_photo_busy(self))
 	{
 		/* (while --photo waits for its own turn the frames go on counting) */
 		if (self->photo_script == NULL)
@@ -2922,6 +2960,8 @@ take_scripted_screenshot(
 	}
 	else if (self->state != CRAFT_CLIENT_PLAYING)
 		return FALSE;
+	else if (now)
+		;
 	/* (0.74) the frames count from the last --exec line, however long its /sleeps */
 	else if (self->pending_commands->len > 0)
 	{
@@ -3180,6 +3220,7 @@ craft_client_apply_settings(
 	configure_renderer(self);
 	configure_shadows(self);
 	craft_client_picture_configure(self);
+	craft_client_cutscene_configure(self);
 	if (self->state == CRAFT_CLIENT_PLAYING && self->conn != NULL)
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)",
 		                                                (guint)craft_config_get_int(self->config,
@@ -3320,6 +3361,8 @@ craft_client_run(
 		if (craft_pad_poll(self->pad))
 			self->pad_news = TRUE;
 		craft_ui_begin(self->pad, ui_open(self), self->width, self->height, dt);
+		/* (0.89) a key that ends a cutscene does what it does at once */
+		craft_client_cutscene_input(self);
 		handle_global_keys(self);
 		update_cursor(self);
 		/* single player: the pause menu pauses the world (the server
@@ -3339,6 +3382,7 @@ craft_client_run(
 		}
 		/* (0.88) after the player has moved: the camera follows */
 		craft_client_photo_update(self, dt);
+		craft_client_cutscene_update(self);
 		craft_client_audio_update(self, dt);
 		self->shake = MAX(0.0, self->shake - dt);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_LIGHTING);
@@ -3395,6 +3439,7 @@ craft_client_run(
 			g_message("settings not saved: %s", error->message);
 	}
 	/* (0.88) a traced picture is given up, one being written is finished */
+	craft_client_cutscene_stop(self);
 	craft_client_photo_leave(self, NULL);
 	craft_client_trace_finish(self);
 	craft_client_photo_files_wait(self);

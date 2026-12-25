@@ -106,6 +106,12 @@ craft_client_set_photo(
 	const gchar *script
 );
 
+gboolean
+craft_client_set_cutscene(
+	CraftClient *self,
+	const gchar *script
+);
+
 void
 craft_client_set_inventory_open(
 	CraftClient *self,

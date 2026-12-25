@@ -51,7 +51,7 @@ Nothing lives there: no animals, no monsters, no weather.
 :END:
 The launch pad of [[file:progression.org][the endgame]] takes a *crew capsule* in its payload slot instead of a satellite.  Everything else is the same: a 3 × 3 pad, power, a rocket engine, three hull sections, a guidance unit, 16 000 mB each of kerosene and liquid oxygen.
 
-When the countdown ends, every player within five blocks of the pad (and four above or below) who is *wearing a space suit* flies with it.  Each lands on the Moon's surface a few blocks from its origin, held in place until the ground around them has loaded.  With nobody suited up beside the pad the launch is scrubbed ("no crew") and nothing is used.
+When the countdown ends, every player within five blocks of the pad (and four above or below) who is *wearing a space suit* flies with it.  They [[file:cutscenes.org][see their rocket go]] from outside first (0.89); Escape takes you to the Moon at once.  Each lands on the Moon's surface a few blocks from its origin, held in place until the ground around them has loaded.  With nobody suited up beside the pad the launch is scrubbed ("no crew") and nothing is used.
 
 Build a *return capsule* before you go, and carry it: placed and used on the Moon, it takes its user home to the world's spawn.  Used anywhere else it says so and does nothing.
 

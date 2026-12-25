@@ -419,3 +419,56 @@ craft_client_draw_rocket_exhaust(
 	}
 	EndBlendMode();
 }
+
+/**
+ * craft_client_draw_lander_flame: (skip)
+ * @self: a client
+ * @e: a lander
+ * @p: its base in render space
+ * @age: seconds since it appeared
+ *
+ * (0.89) The engine a lander comes down on, and the dust it blows about
+ * close to the ground.  One's own burns as hard as it is told to; of another
+ * the server only says how it moves.
+ */
+void
+craft_client_draw_lander_flame(
+	CraftClient       *self,
+	CraftClientEntity *e,
+	Vector3            p,
+	gfloat             age
+){
+	gfloat flick = 0.18f * sinf(age * 43.0f) + 0.10f * sinf(age * 71.0f);
+	gboolean own = e->id == self->vehicle && self->driving;
+	gfloat push = own ? self->vlift : 0.7f;
+	const gdouble *at = own ? self->vstate.pos : e->pos;
+	LrgVoxelRayHit hit;
+	gint i;
+
+	if (own ? push < 0.05f : (e->prev[1] == e->pos[1] || g_get_monotonic_time() - e->moved_at > 300000))
+		return;
+	if (own)
+		p = (Vector3){ (gfloat)(at[0] - self->origin[0]), (gfloat)(at[1] - self->origin[1]), (gfloat)(at[2] - self->origin[2]) };
+	BeginBlendMode(BLEND_ALPHA);
+	/* the nozzle is a block over its feet */
+	p.y += 0.7f;
+	DrawCylinderEx(p, (Vector3){ p.x, p.y - (2.6f * push + flick), p.z }, 0.42f, 0.05f, 10, (Color){ 240, 130, 40, 190 });
+	DrawCylinderEx(p, (Vector3){ p.x, p.y - (1.5f * push + flick * 0.5f), p.z }, 0.24f, 0.02f, 10, (Color){ 255, 240, 180, 230 });
+	if (lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, at[0], at[1] + 0.2, at[2], 0.0, -1.0, 0.0, 9.0, &hit))
+	{
+		gfloat near = 1.0f - (gfloat)(hit.distance / 9.0);
+		gfloat ground = p.y - 0.5f - (gfloat)hit.distance;
+
+		for (i = 0; i < 18; i++)
+		{
+			/* each puff runs outwards, thins, and begins again */
+			gfloat turn = (gfloat)i * 2.399f;
+			gfloat t = fmodf(age * 0.9f + (gfloat)i * 0.37f, 1.0f);
+			gfloat out = 1.2f + t * 6.0f;
+
+			DrawSphereEx((Vector3){ p.x + cosf(turn) * out, ground + 0.25f + t * 0.5f, p.z + sinf(turn) * out }, 0.35f + t * 0.9f, 6, 8,
+			             (Color){ 196, 128, 88, (guint8)(64.0f * near * (1.0f - t)) });
+		}
+	}
+	EndBlendMode();
+}

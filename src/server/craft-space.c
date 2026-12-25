@@ -669,8 +669,9 @@ craft_space_session_tick(
  * @y: its Y
  * @z: its Z
  *
- * Sends every player within five blocks of the pad wearing a space suit
- * to the Moon.
+ * Puts every player within five blocks of the pad wearing a space suit
+ * into the capsule.  The Moon has them with the next tick, or (0.89) once
+ * they have watched their rocket go (craft-cutscenes.c).
  *
  * Returns: how many went
  */
@@ -694,7 +695,7 @@ craft_space_launch_crew(
 		gint tz;
 		gint ty;
 
-		if (s->dead || s->vehicle != 0 || s->train != 0 || dx * dx + dz * dz > CREW_REACH * CREW_REACH ||
+		if (s->dead || s->crew_wait > 0 || s->vehicle != 0 || s->train != 0 || dx * dx + dz * dz > CREW_REACH * CREW_REACH ||
 		    fabs(s->pos[1] - y) > 4.0 || suit_slot(self, s) < 0)
 			continue;
 		/* each a few blocks from the Moon's origin, on its surface */
@@ -702,12 +703,33 @@ craft_space_launch_crew(
 		tz = (gint)(went / 4) * 3 - 4;
 		ty = craft_world_generator_surface_height(self->generator, tx, tz) + 1;
 		g_message("%s flies to the Moon (%d %d %d)", s->name, tx, ty, tz);
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
-		                                              "Lift-off... and the Moon. Mind your oxygen: build life support."));
-		craft_portals_send(self, s, tx, ty, tz);
+		s->crew_to[0] = tx;
+		s->crew_to[1] = ty;
+		s->crew_to[2] = tz;
+		s->crew_wait = 1;
 		went++;
 	}
 	return went;
+}
+
+/**
+ * craft_space_crew_go: (skip)
+ * @self: the server
+ * @s: one of a rocket's crew
+ *
+ * Their rocket has gone, or they do not wait for it (0.89): the Moon.
+ */
+void
+craft_space_crew_go(
+	CraftServer  *self,
+	CraftSession *s
+){
+	if (s->crew_wait == 0)
+		return;
+	s->crew_wait = 0;
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+	                                              "Lift-off... and the Moon. Mind your oxygen: build life support."));
+	craft_portals_send(self, s, s->crew_to[0], s->crew_to[1], s->crew_to[2]);
 }
 
 /**

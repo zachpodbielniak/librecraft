@@ -142,6 +142,8 @@ The boss of the Deep, and the only source of *ember hearts*. The rocket's turbop
 2. Build a *colossus altar* (obsidian, an ember crystal, basalt bricks and magma) and a *cinder effigy* (eight ember crystals round a gold ingot).
 3. In the Deep, use the effigy on the altar. Up in the overworld the altar is cold. One Colossus is awake at a time near an altar.
 
+It rises out of the ground for four and a half seconds (0.89). Until it stands it does not strike, and nothing hurts it: use the time to get away from it. Whoever woke it sees that as a [[file:cutscenes.org][cutscene]].
+
 It has 800 health and a boss bar at the top of the screen for everyone within 96 blocks; its theme plays while you are near it. It fights in three phases by its health:
 
 | Health | Phase |

@@ -136,6 +136,13 @@ typedef struct
 	guint8           rack_state[64];
 	guint            sounds;          /* SOUND packets (0.39) */
 	gchar           *last_sound;
+	guint            scenes;          /* CUTSCENE packets with a name (0.89); the last one: */
+	gchar           *scene;
+	guint            scene_entity;
+	gdouble          scene_at[4];     /* x, y, z, yaw */
+	gboolean         scene_wait;
+	gboolean         scene_asked;
+	guint            scene_stops;     /* those without one */
 } Bot;
 
 static G_GNUC_UNUSED gchar *
@@ -211,6 +218,7 @@ bot_free(
 	g_free(b->container_kind);
 	g_free(b->monitor_row);
 	g_free(b->last_sound);
+	g_free(b->scene);
 	g_clear_pointer(&b->container_props, g_variant_unref);
 	g_clear_pointer(&b->party_members, g_variant_unref);
 	g_clear_pointer(&b->party_markers, g_variant_unref);
@@ -674,6 +682,29 @@ bot_pump(
 				g_clear_pointer(&b->container_props, g_variant_unref);
 				b->container_props = g_variant_ref(props);
 				b->container_updates++;
+				break;
+			}
+		case CRAFT_PACKET_CUTSCENE:
+			{
+				g_autoptr(GVariant) more = NULL;
+				const gchar *name;
+				guint entity;
+				gdouble at[4];
+
+				g_variant_get(body, "(&sudddd@a{sv})", &name, &entity, &at[0], &at[1], &at[2], &at[3], &more);
+				if (*name == '\0')
+				{
+					b->scene_stops++;
+					break;
+				}
+				g_free(b->scene);
+				b->scene = g_strdup(name);
+				b->scene_entity = entity;
+				memcpy(b->scene_at, at, sizeof(at));
+				b->scene_wait = b->scene_asked = FALSE;
+				g_variant_lookup(more, "wait", "b", &b->scene_wait);
+				g_variant_lookup(more, "asked", "b", &b->scene_asked);
+				b->scenes++;
 				break;
 			}
 		case CRAFT_PACKET_RACK:

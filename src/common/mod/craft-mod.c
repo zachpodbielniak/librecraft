@@ -390,6 +390,7 @@ static const struct
 	{ "jobs.yaml", "town jobs", FALSE, FALSE },
 	{ "modes", "world modes", TRUE, FALSE },
 	{ "guides", "guides", TRUE, FALSE },
+	{ "cutscenes", "cutscenes", TRUE, FALSE },
 	{ "factions.yaml", "factions", FALSE, TRUE },
 	{ "loadouts.yaml", "loadouts", FALSE, TRUE },
 	{ "rolling-stock.yaml", "train cars", FALSE, TRUE },

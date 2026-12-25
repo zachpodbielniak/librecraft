@@ -1,0 +1,142 @@
+#+title: Cutscenes
+#+description: A few seconds of film when a rocket goes up, a lander comes down, a blast door opens, the Colossus wakes or a datacenter starts: when each comes, how to skip one, settings, what they never do, scripts, how it works, what is not done
+#+categories: librecraft docs gameplay graphics
+#+authors: Zach Podbielniak
+#+created: 2026-12-24T22:00:00-0500
+#+updated: 2026-12-24T22:00:00-0500
+#+version: 0.89.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Cutscenes
+
+Now and then something happens that is worth stepping back for. Then the camera leaves your head for a few seconds and shows it to you.
+
+*To skip one, press Escape (B on a gamepad), or just walk.* You have your hands back at once.
+
+[[file:../images/m83-launch.png]]
+
+* The scenes
+:PROPERTIES:
+:CUSTOM_ID: scenes
+:END:
+| Scene | Comes when | Who sees it | Seconds |
+|-------+------------+-------------+---------|
+| =rocket_launch= | a rocket lifts off a [[file:progression.org::#rocket][launch pad]] | whoever pressed Launch, and the pad's owner | 9 |
+| =crew_launch= | the rocket you fly in lifts off | its crew. The Moon comes afterwards | 9 |
+| =mars_landing= | a [[file:spaceship.org::#landing][lander]] on autopilot is 34 blocks over Mars | whoever is in it | 13 |
+| =mars_touchdown= | a lander you flew by hand stands on Mars | whoever is in it | 7 |
+| =blast_door= | a [[file:train-sites.org][bunker]]'s door starts to open | whoever opened it. If explosives did, everybody near | 7 |
+| =colossus= | the [[file:progression.org::#colossus][Cinder Colossus]] is woken | whoever woke it | 4 |
+| =datacenter= | a site controller of yours has power, and three servers near it run, for the first time | its owner | 7 |
+
+- Your [[file:parties.org][party]] sees what you see, when it is near: within 48 blocks.
+- A launch or a landing comes every time. A door and a datacenter come once each.
+- A hard landing is not shown. Neither is a short hop.
+
+** A launch
+[[file:../images/m83-launch-sheet.png]]
+
+The pad's window closes at lift-off, so that you see the rocket. The crew sees the same from outside, and is set down on the Moon when the film is over, or as soon as you skip it.
+
+[[file:../images/m83-crew-sheet.png]]
+
+** Mars
+[[file:../images/m83-mars.png]]
+
+[[file:../images/m83-mars-sheet.png]]
+
+A pilot needs their eyes until the lander stands. Then the camera steps outside for a moment. With the autopilot nobody has the stick, so you can watch it come down.
+
+[[file:../images/m83-touchdown-sheet.png]]
+
+** The blast door
+[[file:../images/m83-door.png]]
+
+[[file:../images/m83-door-sheet.png]]
+
+** The Colossus
+[[file:../images/m83-colossus.png]]
+
+[[file:../images/m83-colossus-sheet.png]]
+
+Since 0.89 it rises out of the ground for four and a half seconds, for everybody, whether they watch or not. Until it stands it does not move or strike, and nothing hurts it. The film is over before that.
+
+** A datacenter
+[[file:../images/m83-datacenter.png]]
+
+[[file:../images/m83-datacenter-sheet.png]]
+
+* What it never does
+:PROPERTIES:
+:CUSTOM_ID: safe
+:END:
+A film must not cost you anything.
+
+- It does not begin while you are *in danger*: hurt in the last five seconds, on fire, bleeding, falling, short of air, or with something close by that hunts you. Nor while you drive.
+- It does not begin while your *hands are busy*. If you hold a key when it happens, it waits two seconds for you to let go. Then it is forgotten.
+- It does not begin over a window, or over photo mode.
+- It *ends at once* when you are hurt, when a monster comes near, when you die, are taken somewhere else, or when a window opens.
+- The *world goes on*. You stand still while you watch, as when you read a chest's window.
+- The time of day, your place, where you look and what you hold are the same afterwards.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+The first four are in Settings > Game too.
+
+| Setting | Default | |
+|---------+---------+--|
+| =client.cutscenes.enabled= | true | play them at all |
+| =client.cutscenes.letterbox= | true | black bars above and below |
+| =client.cutscenes.subtitles= | true | the lines of text |
+| =client.cutscenes.once= | false | seen once is enough: no scene plays a second time |
+| =client.cutscenes.disabled= | none | scenes that never play, by name: =[blast_door, colossus]= |
+
+What you have seen is kept in =~/.local/state/librecraft/cutscenes-seen=. Delete the file to see everything again, or one line of it.
+
+* For operators and scripts
+:PROPERTIES:
+:CUSTOM_ID: scripts
+:END:
+=/cutscene NAME= plays a scene for you, about what you look at: a creature or a vehicle, or else a block. Of a blast door it takes the whole door, of a site controller its racks. The settings above do not hold it back, and it does not count as seen. If it cannot play, the chat says why.
+
+For screenshots:
+
+#+begin_src sh
+# the picture is taken 2.5 seconds into the scene
+librecraft --world castle --cutscene datacenter@2.5 --screenshot power.png
+# no name: whichever scene the --exec lines bring about
+librecraft --world line --exec "/track open" --cutscene @3 --screenshot door.png
+# thirty pictures, every second frame
+librecraft --world line --exec "/track open" --cutscene @0 --screenshot door.png --sequence 30 --sequence-step 2
+#+end_src
+
+Writing scenes of your own: [[file:../modding/cutscenes.org][Cutscenes in mods]].
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- *The server tells.* =src/server/craft-cutscenes.c= sends CUTSCENE (protocol 38) to those who take part: the scene's name, what it is about, where, and which way that faces. It never waits for an answer, except for a rocket's crew, and for them twelve seconds at most. The crew is out of everybody's sight and cannot be hurt until then; whoever does anything else than watch is flown off at once. A client says beforehand whether it watches cutscenes. One that does not is sent none, and its crew flies with the next tick, as before.
+- *The client plays.* =src/client/craft-client-cutscene.c= uses the camera of [[file:photo-mode.org][photo mode]]. While it is away from the player nothing they press does anything, and closing it gives everything back. There is no second free camera.
+- *Finding room.* A scene does not know where it will happen. So each shot has several ways to be filmed, and each may be turned round what it is about, mirrored and brought nearer. The first whose whole path is free is taken. A shot without one is left out. When no shot has any, the scene does not play.
+- *What is free* for a camera: a chunk that is loaded, nothing solid within a quarter of a block, no water and no plant, within 64 blocks of its player, and a clear line to a point right beside what the scene is about. That line keeps it out of the ground and from behind walls. It does not stand over somebody else's claim, unless its player or the event is in that claim. This is looked at again in every frame: when a wall goes up in its way, the next shot begins.
+- *Dark rooms.* A scene may be darker or brighter than the world (=exposure=), and can have the lights of racks come on one after another. Both are only in the picture.
+
+** Why not the engine's director
+libregnum has a cutscene director (=LrgCutsceneDirector=). librecraft uses its camera paths and easings, and not the director itself:
+
+- It directs an =LrgWorld3D=. librecraft has none. An adapter would be a small second world, with its camera and its entities copied back every frame, to use none of the rest.
+- Its places are single precision numbers in the world. The endless line and Mars are more than a million blocks out, where those are an eighth of a block apart.
+- Its shots are fixed. Here most of the work is to find a place for the camera, and that needs our own blocks.
+
+* What is not done
+:PROPERTIES:
+:CUSTOM_ID: not-done
+:END:
+- Landing on the Moon has no scene, by capsule or by lander. The ship's own departure has none.
+- The door's film is for bunkers. Sheds, bridges and flooded cuttings have none.
+- A scene cannot move anybody: people and creatures do what they do anyway.
+- Its sounds are the game's own. A mod cannot bring new ones.
+- Other players see you standing still while you watch. Nothing tells them why.
+- If you watched a datacenter start, and play the same world on another computer, that one shows it to you again.

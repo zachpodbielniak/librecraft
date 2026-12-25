@@ -34,6 +34,12 @@ craft_launch_pad_new(
 	CraftItemRegistry *items
 );
 
+void
+craft_launch_pad_set_by(
+	CraftLaunchPad *self,
+	const gchar    *name
+);
+
 #define CRAFT_TYPE_ROCKET (craft_rocket_get_type())
 G_DECLARE_FINAL_TYPE(CraftRocket, craft_rocket, CRAFT, ROCKET, CraftEntity)
 

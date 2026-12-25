@@ -1,0 +1,45 @@
+# A satellite goes up.  The anchor is the foot of the launch pad's middle and
+# faces the player; the entity is the rocket.  It is 8 blocks high and is 1
+# block up after a second, 10 after three, 34 after five, 112 after eight.
+# See docs/modding/cutscenes.org.  Places are [right, up, ahead] of the anchor, in blocks.
+title: Lift-off
+about: entity
+open: [0, 1.5, 0]
+turns: [0, 40, -40, 80, -80, 125, -125, 180]
+nearer: [1, 0.75]
+fade: [0.3, 0.6]
+shots:
+  # at the foot of it
+  - seconds: 3.2
+    ease: linear
+    look_entity: [[0, 3.6, 0], [0, 3.0, 0]]
+    follow: [1, 0.6]
+    fov: [58, 70]
+    shake: [0.15, 0.7]
+    ways:
+      - { path: [[4.4, 0.9, 9.4], [4.0, 0.8, 10.6]] }
+      - { path: [[4.0, 2.4, 8.0], [3.6, 2.4, 9.0]] }
+      - { path: [4.0, 4.0, 7.0] }
+  # from across the field
+  - seconds: 3.0
+    ease: linear
+    look_entity: [0, 1, 0]
+    follow: [0.7, 0.55]
+    fov: [52, 60]
+    shake: [0.3, 0.1]
+    ways:
+      - { path: [[18, 2.0, 28], [18, 3.0, 30]] }
+      - { path: [[15, 6, 24], [14, 7, 26]] }
+      - { path: [[11, 5, 17], [11, 6, 19]] }
+      - { path: [6, 7, 11] }
+  # until it is a spark over the land
+  - seconds: 2.8
+    ease: linear
+    look_entity: [0, 0, 0]
+    follow: [0.6, 0.62]
+    fov: [70, 56]
+    ways:
+      - { path: [[-16, 1.8, 34], [-15, 1.8, 32]] }
+      - { path: [[-12, 5, 26], [-11, 5, 24]] }
+      - { path: [[-7, 5, 13], [-7, 5.4, 14]] }
+      - { path: [4, 9, 5] }

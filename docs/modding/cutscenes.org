@@ -1,0 +1,127 @@
+#+title: Cutscenes in mods
+#+description: Writing a cutscene: the file, places told from an anchor, shots and the ways to film them, light, subtitles and sounds, playing it from C, trying it out, what goes wrong
+#+categories: librecraft docs modding
+#+authors: Zach Podbielniak
+#+created: 2026-12-24T22:00:00-0500
+#+updated: 2026-12-24T22:00:00-0500
+#+version: 0.89.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Modding]]* > Cutscenes in mods
+
+A [[file:../gameplay/cutscenes.org][cutscene]] is one file, =cutscenes/NAME.yaml= in your mod. NAME is made of =a-z=, =0-9= and =_=. The game's own are in =data/cutscenes/=. A scene with the name of one of the game's takes its place: that is how you film a launch your way.
+
+Scenes are the client's. The mod's =side= is =client= or =both=, and a change takes effect when the client starts.
+
+* The smallest one
+:PROPERTIES:
+:CUSTOM_ID: first
+:END:
+#+begin_src yaml
+title: Tea time
+shots:
+  - seconds: 4
+    path: [[3, 1.5, 6], [1, 1.5, 4]]
+    look: [0, 1, 0]
+#+end_src
+
+Look at a block and type =/cutscene tea_time=.
+
+* Places
+:PROPERTIES:
+:CUSTOM_ID: places
+:END:
+Every place is =[right, up, ahead]=, in blocks, from the *anchor*: the foot of what the scene is about. /Ahead/ is the way the anchor faces. So =[0, 1.5, 6]= is six blocks in front of it, at eye height, looking at its front. The camera may be 40 blocks away at most.
+
+| Scene | The anchor | It faces |
+|-------+------------+----------|
+| =rocket_launch=, =crew_launch= | the middle of the pad | whoever watches |
+| =mars_landing= | the ground under the lander | as the lander does |
+| =mars_touchdown= | the lander's foot | as it does |
+| =blast_door= | the foot of the door's outer side, in its middle | outside |
+| =colossus= | its feet | whoever woke it |
+| =datacenter= | the foot of the racks' fronts, in their middle | the aisle |
+
+* The whole scene
+:PROPERTIES:
+:CUSTOM_ID: scene
+:END:
+| Key | Default | |
+|-----+---------+--|
+| =title= | the name | for people |
+| =about= | =place= | =entity=: it does not play without the entity it is about |
+| =once= | false | true: once for each place |
+| =player= | true | whether you are in the picture |
+| =letterbox= | 2.35 | width over height between the bars; 0: none |
+| =fade= | 0.4 | seconds from black, and to black: one number or two |
+| =open= | =[0, 1.5, 0]= | a point beside the anchor that is in the open, no more than 2 blocks to the side. The camera always has a clear line to it |
+| =turns= | =[0]= | degrees the scene may be turned round the anchor, the best first |
+| =mirror= | true | right and left may change places |
+| =nearer= | =[1]= | how much nearer the camera may come: =[1, 0.75, 0.5]= |
+| =lights= | none | =[from, to]=: seconds in which the lights of racks come on, the nearest first |
+| =shots= | | the shots, in their order; 30 seconds together at most |
+| =subtitles= | none | =- { at: 1, for: 3, text: "You are on Mars." }= |
+| =sounds= | none | =- { at: 0.5, name: alarm, pitch: 1 }=: files of =data/sounds=, without =.ogg= |
+
+* A shot
+:PROPERTIES:
+:CUSTOM_ID: shots
+:END:
+| Key | Default | |
+|-----+---------+--|
+| =seconds= | | how long it is |
+| =ease= | =in-out-sine= | how the camera moves off and stops: =linear=, =in-quad=, =out-cubic=, ... |
+| =path= | | one place, or several: a curve through all of them |
+| =ways= | | instead of =path=: several ways to film it, see below |
+| =look= | =[0, 1, 0]= | what it looks at, from the anchor: one place, or two (from, to) |
+| =look_entity= | | the same, from the entity: it follows it |
+| =follow= | 1 | with =look_entity=: how far it goes along, 0 to 1. At 0.5 the ground stays in the picture while a rocket climbs |
+| =fov= | 55 | degrees from top to bottom |
+| =roll= | 0 | degrees |
+| =exposure= | 0 | stops: -1 is half as bright |
+| =shake= | 0 | degrees |
+| =lens= | 0 | an f-number, for a blurred background; 0: all sharp |
+
+=fov=, =roll=, =follow=, =exposure= and =shake= take one number, or two: first and last.
+
+* Ways
+:PROPERTIES:
+:CUSTOM_ID: ways
+:END:
+*You do not know where your scene will play.* There may be a tree, a hill or a wall where you want the camera. Give each shot two or three ways, the best first and a plain one last:
+
+#+begin_src yaml
+  - seconds: 3
+    look: [0, 3, 0]
+    fov: [50, 42]
+    ways:
+      - { path: [[8, 1, 12], [6, 1, 10]] }            # low and wide
+      - { path: [[6, 5, 9], [5, 5, 8]], fov: 55 }     # over the bushes
+      - { path: [3, 6, 4] }                           # close, from above
+#+end_src
+
+The game tries the first way at its full size, then nearer, each at every turn and mirrored. Then the next way. What a way says goes before what the shot says. A shot without room is left out, and a scene without any does not play.
+
+* Playing it
+:PROPERTIES:
+:CUSTOM_ID: play
+:END:
+From a server mod in C, on the global tick (a command, or one of the server's signals):
+
+#+begin_src c
+const gdouble at[3] = { 100.5, 65.0, -20.5 };
+
+/* NAN: it faces the player */
+if (!craft_server_play_cutscene(server, player, "tea_time", 0, at, NAN))
+	/* they are too far away, in danger, or watch no cutscenes */
+	return g_strdup("Another time.");
+#+end_src
+
+The player's client needs the scene as well, so such a mod's =side= is =both=.
+
+* When it does not play
+:PROPERTIES:
+:CUSTOM_ID: wrong
+:END:
+- =librecraft-server --check-mod DIR= says what is wrong with a file and where: =cutscene tea_time: shot 2, way 1: path: place 3 is not [right, up, ahead]=. A word it does not know is an error too, so a slip of the pen does not go unnoticed.
+- =/cutscene NAME= says in the chat why a scene does not begin: there is no room for its camera, or what it is about is not there.
+- =--cutscene NAME@SECONDS --screenshot FILE= takes a picture of a moment, see [[file:../gameplay/cutscenes.org::#scripts][For operators and scripts]].

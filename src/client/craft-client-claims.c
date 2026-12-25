@@ -99,6 +99,32 @@ craft_client_claims_free(
 	g_clear_pointer(&self->claim_toast, g_free);
 }
 
+/**
+ * craft_client_claims_at: (skip)
+ * @self: a client
+ * @x: block X
+ * @z: block Z
+ *
+ * Returns: the claim that column is in, as far as the server told; 0: none
+ */
+guint
+craft_client_claims_at(
+	CraftClient *self,
+	gint         x,
+	gint         z
+){
+	guint i;
+
+	for (i = 0; self->claims != NULL && i < self->claims->len; i++)
+	{
+		const ClientClaim *c = &g_array_index(self->claims, ClientClaim, i);
+
+		if (x >= c->x0 && x <= c->x1 && z >= c->z0 && z <= c->z1)
+			return c->id;
+	}
+	return 0;
+}
+
 static gboolean
 holding_stake(
 	CraftClient *self

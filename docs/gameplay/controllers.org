@@ -91,6 +91,12 @@ There is no pointer in [[file:photo-mode.org][photo mode]] (0.88): the sticks fl
 | right face, or menu | leave | B | Circle |
 | left stick click, right stick click | faster, focus on the middle (what sprint and the scope are bound to) | LS, RS | L3, R3 |
 
+* Cutscenes
+:PROPERTIES:
+:CUSTOM_ID: cutscenes
+:END:
+The right face button (B, Circle) or the menu button skips a [[file:cutscenes.org][cutscene]] (0.89) and does nothing else. The left stick, and every button that does something in the game, ends it too and does what it always does.
+
 * The on-screen keyboard
 :PROPERTIES:
 :CUSTOM_ID: keyboard

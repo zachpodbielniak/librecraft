@@ -163,6 +163,10 @@ chapters:
         title: Use a computer
         text: "Craft one, place it against a wire and open it with {use}. Type help, or lua, then print(1 + 1). Computers can run machines, robots and doors for you."
         goal: { use: [computer] }
+      - id: server_rooms
+        title: Research server rooms
+        text: "Eight circuit boards and eight copper. It teaches you workstations, racks and the first servers."
+        goal: { research: [server_rooms] }
       - id: workstation
         title: Set up a workstation
         text: "Ten TF of graphics compute, on plain wall power. It is where every datacenter begins."

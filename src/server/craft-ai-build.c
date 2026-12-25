@@ -24,7 +24,6 @@
 
 #ifdef CRAFT_HAVE_AI
 #include <json-glib/json-glib.h>
-#endif
 
 #define BLOCKS_A_TICK  (4)
 #define PLAN_LIVES_US  (600 * G_USEC_PER_SEC)   /* a plan nobody answers */
@@ -271,7 +270,6 @@ take(
 	const gint  *at,
 	guint16      item
 ){
-#ifdef CRAFT_HAVE_AI
 	g_autoptr(CraftClaimSet) set = craft_claims_get(self);
 	const CraftClaim *claim = craft_claim_set_at(set, at[0], at[2]);
 	g_autoptr(GPtrArray) chests = (claim != NULL) ? craft_ai_chests(self, player, claim) : NULL;
@@ -297,12 +295,6 @@ take(
 			return TRUE;
 		}
 	}
-#else
-	(void)self;
-	(void)player;
-	(void)at;
-	(void)item;
-#endif
 	return FALSE;
 }
 
@@ -317,7 +309,6 @@ give(
 ){
 	CraftItemStack rest = *what;
 	gdouble pos[3];
-#ifdef CRAFT_HAVE_AI
 	g_autoptr(CraftClaimSet) set = craft_claims_get(self);
 	const CraftClaim *claim = craft_claim_set_at(set, at[0], at[2]);
 	g_autoptr(GPtrArray) chests = (claim != NULL) ? craft_ai_chests(self, player, claim) : NULL;
@@ -332,9 +323,6 @@ give(
 			craft_block_entity_changed(e);
 		rest.count = (guint16)left;
 	}
-#else
-	(void)player;
-#endif
 	if (rest.count == 0)
 		return;
 	pos[0] = at[0] + 0.5;
@@ -462,7 +450,6 @@ unlay(
 
 /* ── the AI's side ───────────────────────────────────────────────────── */
 
-#ifdef CRAFT_HAVE_AI
 static gboolean
 whole(
 	JsonObject  *o,
@@ -563,7 +550,6 @@ add_box(
 			}
 	return NULL;
 }
-#endif
 
 /**
  * craft_ai_build_propose: (skip)
@@ -581,7 +567,6 @@ craft_ai_build_propose(
 	struct _JsonObject *args,
 	GString            *out
 ){
-#ifdef CRAFT_HAVE_AI
 	CraftServer *self = who->server;
 	guint most = (guint)craft_config_get_int(self->config, "server.ai.build_blocks");
 	const gchar *title = word(args, "title");
@@ -670,12 +655,6 @@ craft_ai_build_propose(
 	if (missing->len > 0)
 		g_string_append_printf(out, "Their chests on that land still lack: %s.", missing->str);
 	return TRUE;
-#else
-	(void)who;
-	(void)args;
-	(void)out;
-	return FALSE;
-#endif
 }
 
 /* ── the player's side ───────────────────────────────────────────────── */
@@ -866,3 +845,32 @@ craft_ai_build_tick(
 		}
 	}
 }
+
+#else /* no AI: nothing is ever proposed */
+
+void
+craft_ai_build_free(
+	CraftServer *self
+){
+	(void)self;
+}
+
+gboolean
+craft_ai_build_command(
+	CraftServer  *self,
+	CraftSession *from,
+	const gchar  *what
+){
+	(void)self;
+	(void)from;
+	(void)what;
+	return FALSE;
+}
+
+void
+craft_ai_build_tick(
+	CraftServer *self
+){
+	(void)self;
+}
+#endif

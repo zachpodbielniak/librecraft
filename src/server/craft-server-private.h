@@ -79,6 +79,9 @@ typedef struct
 	gboolean rotated;
 } CraftGridPlace;
 
+/* gases in rooms (0.94, craft-gases.c) */
+typedef struct _CraftGases CraftGases;
+
 struct _CraftSession
 {
 	guint          id;
@@ -153,6 +156,19 @@ struct _CraftSession
 	gdouble           fall_peak;
 	guint             air;           /* ticks of breath left (CRAFT_PLAYER_AIR_TICKS full) */
 	guint             drown_ticks;   /* since the last drowning hurt */
+	gboolean          thin_air;      /* (0.94) too little oxygen where they are (craft-gases.c) */
+	gboolean          fume_warned;   /* told of a headache */
+	guint             fume_seconds;  /* in fumes that harm */
+	gboolean          gases_told;    /* with a meter, last time */
+	gboolean          gases_shown;   /* GASES said there was something */
+	CraftEars         ears;          /* (0.94) what they had lately, how long they ring (craft-ears.c) */
+	guint             ears_ticks;    /* since they healed last */
+	guint             ears_told;     /* seconds since HEARING was sent */
+	gboolean          ears_dirty;
+	CraftSoundWay     way;           /* the way of the last shot to them, for half a second */
+	gint              way_key[6];    /* from where to where */
+	guint64           way_tick;
+	gboolean          way_known;
 	guint             burn_ticks;    /* ticks still burning after leaving lava (or fire, lightning) */
 	CraftWeather      weather;       /* what it was last told (craft-weather-tick.c) */
 	gboolean          weather_sent;
@@ -311,6 +327,9 @@ typedef struct _CraftEconomy CraftEconomy;       /* craft-economy.c (0.50) */
 
 struct _CraftTickRegion
 {
+	guint64        ways_tick;     /* (0.94) the tick after which ways were counted (craft-ears.c) */
+	guint          ways;          /* looked for in it */
+	guint64        windows_tick;  /* the same for windows in a blast */
 	guint          id;
 	CraftServer   *server;        /* (unowned) */
 	LrgVoxelWorld *world;         /* (owned) the shard */
@@ -891,6 +910,11 @@ struct _CraftServer
 	CraftProcessingTable   *processing;        /* (owned) data/processing.yaml (0.41) */
 	gboolean                firearms;          /* server.combat.firearms */
 	gdouble                 fouling;           /* server.combat.fouling */
+	CraftHearingTable      *hearing;           /* (owned) data/hearing.yaml (0.94) */
+	CraftGases             *gases;             /* (owned) craft-gases.c (0.94) */
+	gdouble                 tinnitus;          /* server.gameplay.tinnitus */
+	guint8                 *glass;             /* (owned) by block id: breaks in a blast */
+	guint                   n_glass;
 	GPtrArray              *parked_robots;     /* (owned) robots whose area is unloaded (craft-robots.c) */
 	CraftResearchTable     *research;          /* (owned) read-only: data/research.yaml (0.44) */
 	CraftProgress          *progress;          /* (owned) research, teams, stats (craft-progression.c) */
@@ -1200,6 +1224,80 @@ void         craft_combat_reload             (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
 gboolean     craft_combat_clean              (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_gases_init                (CraftServer       *self,
+                                              GError           **error);
+void         craft_gases_free                (CraftServer       *self);
+void         craft_gases_smoke               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gdouble            units);
+void         craft_gases_dug                 (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old,
+                                              CraftSession      *who);
+void         craft_gases_let                 (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gdouble            amount,
+                                              gboolean           gas);
+guint        craft_gases_get_n_rooms         (CraftServer       *self);
+void         craft_gases_spark               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *pos);
+gboolean     craft_gases_smothers            (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_gases_session_tick        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_diving_breathes           (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_diving_tick               (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gboolean           under);
+gboolean     craft_ears_init                 (CraftServer       *self,
+                                              GError           **error);
+void         craft_ears_clear                (CraftServer       *self);
+gdouble      craft_ears_worn                 (CraftServer       *self,
+                                              CraftSession      *s);
+void         craft_ears_shot                 (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              guint16            item,
+                                              const gdouble     *eye,
+                                              const gdouble     *dir,
+                                              gboolean           brake,
+                                              gboolean           suppressed);
+void         craft_ears_bang                 (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              guint16            item,
+                                              const gdouble     *eye,
+                                              const gdouble     *dir);
+gdouble      craft_ears_shelter              (CraftTickRegion   *region,
+                                              const gdouble     *from,
+                                              const gdouble     *to,
+                                              gdouble           *out_distance);
+void         craft_ears_blast                (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *pos,
+                                              gdouble            power);
+void         craft_ears_windows              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *pos,
+                                              gdouble            power,
+                                              GArray            *edits);
+void         craft_ears_session_tick         (CraftServer       *self,
+                                              CraftTickRegion   *region,
                                               CraftSession      *s);
 void         craft_combat_session_tick       (CraftServer       *self,
                                               CraftTickRegion   *region,

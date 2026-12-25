@@ -1,0 +1,49 @@
+# How loud things are and what that does to ears (0.94;
+# docs/gameplay/combat/hearing.org).
+#
+# Levels are peak sound pressure in decibels.  A gun's `level` is what it
+# makes a metre to the side of its muzzle, in the open.  From there:
+#
+#   direction   louder ahead of the muzzle, quieter behind it (`bare`); a
+#               muzzle brake sends the blast back and to the sides (`braked`)
+#   distance    22 dB less for ten times as far
+#   room        walls throw it back: the smaller and barer, the worse
+#   way         round corners and through walls it loses what they take
+#   ears        what is worn takes its share
+#
+# What is left counts as a dose, 1 at 150 dB and ten times as much every
+# 10 dB.  Doses add up and fade by half every `fade` seconds.  Over
+# `threshold` ears ring: `ring` seconds times (doublings over it) ^ 1.5, at
+# most `longest`; while they ring, each further bang adds a part (`pile`) of its
+# own on top.
+version: 1
+dose: { reference: 150, threshold: 5, fade: 25, ring: 42, pile: 0.35, longest: 1800 }
+# decibels at 0, 45, 90, 135 and 180 degrees off the barrel
+bare:   [4, 3, 0, -5, -9]
+braked: [2, 4, 6, 5, 3]
+# a suppressor takes this much, and what a brake sends back with it
+suppressor: 29
+# guns: item, level, barrel (metres from the shooter's ear to the muzzle),
+# brake: true for one that is built with a muzzle brake
+guns:
+  - { item: musket, level: 158, barrel: 1.3 }
+  - { item: revolver, level: 157, barrel: 0.7 }
+  - { item: pistol, level: 157, barrel: 0.7 }
+  - { item: smg, level: 156.5, barrel: 0.7 }
+  - { item: lever_rifle, level: 158, barrel: 0.95 }
+  - { item: bolt_rifle, level: 159, barrel: 1.0 }
+  - { item: shotgun, level: 158.5, barrel: 1.0 }
+  - { item: anti_materiel_rifle, level: 167, barrel: 1.3, brake: true }
+  - { item: coil_rifle, level: 138, barrel: 1.0 }
+# explosions: the pressure of `charge` kg of TNT for an explosion of power 4
+# (others by the cube), less `dull`: deep thuds do ears less harm than cracks
+blast: { charge: 1.0, dull: 10 }
+# what protects: item, protects (decibels), electronic: true lets quiet
+# sounds in, louder than they are
+ears:
+  - { item: ear_plugs, protects: 20 }
+  - { item: ear_muffs, protects: 27 }
+  - { item: electronic_ear_muffs, protects: 26, electronic: true }
+  - { item: space_suit, protects: 15 }
+  - { item: mars_suit, protects: 18 }
+  - { item: powered_armour, protects: 22 }

@@ -1053,6 +1053,8 @@ craft_region_explode(
 				g_array_append_val(kept, *e);
 			}
 		}
+		/* (0.94) windows go further off than walls */
+		craft_ears_windows(self, region, pos, power, kept);
 		craft_region_apply_edits(self, region, kept, 1.0 / MAX(power, 1.0));
 
 		/* structures that lost their support come down */
@@ -1098,7 +1100,17 @@ craft_region_explode(
 		d = sqrt((p[0] - pos[0]) * (p[0] - pos[0]) + (p[1] - pos[1]) * (p[1] - pos[1]) + (p[2] - pos[2]) * (p[2] - pos[2]));
 		if (d >= reach)
 			continue;
-		f = 1.0 - d / reach;
+		f = 1.0;
+		/* (0.94) what stands between takes its part, and a way round is longer */
+		if (!CRAFT_IS_ITEM_ENTITY(e) && !CRAFT_IS_PRIMED_TNT(e))
+		{
+			gdouble middle[3] = { p[0], p[1] + 0.6, p[2] };
+
+			f = craft_ears_shelter(region, pos, middle, &d);
+			if (d >= reach)
+				continue;
+		}
+		f *= 1.0 - d / reach;
 		if (CRAFT_IS_ITEM_ENTITY(e))
 			craft_entity_remove(e);
 		else if (CRAFT_IS_PRIMED_TNT(e))
@@ -1116,10 +1128,20 @@ craft_region_explode(
 		gdouble d = sqrt((s->pos[0] - pos[0]) * (s->pos[0] - pos[0]) + (s->pos[1] + 0.9 - pos[1]) * (s->pos[1] + 0.9 - pos[1]) +
 		                 (s->pos[2] - pos[2]) * (s->pos[2] - pos[2]));
 
-		if (d < reach && (party == 0 || s->party_id != party || s->party_fire || s->id == owner))
-			craft_player_hurt_by(self, region, s, (1.0 - d / reach) * 7.0 * power, "explosion");
+		gdouble f = 0.0;
+
+		if (d < reach)
+		{
+			gdouble middle[3] = { s->pos[0], s->pos[1] + 0.9, s->pos[2] };
+
+			f = craft_ears_shelter(region, pos, middle, &d);
+			f *= MAX(1.0 - d / reach, 0.0);
+		}
+		if (f > 0.0 && (party == 0 || s->party_id != party || s->party_fire || s->id == owner))
+			craft_player_hurt_by(self, region, s, f * 7.0 * power, "explosion");
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_EXPLOSION, "(dddd)", pos[0], pos[1], pos[2], power));
 	}
+	craft_ears_blast(self, region, pos, power);
 }
 
 /* ── the entity tick context ─────────────────────────────────────────── */

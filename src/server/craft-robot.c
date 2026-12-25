@@ -2252,6 +2252,7 @@ craft_robot_call(
 			                  gun->spread, gun->damage_scale);
 			craft_combat_noise(ctx, pos, gun->noise);
 			craft_train_horde_noise(ctx->server, pos, gun->noise);
+			craft_ears_bang(ctx->server, ctx->region, gun->item, pos, dir);
 			p->fire_ready = ctx->region->ticks + gun->fire_ticks;
 			wear_tool(self);
 			return g_variant_ref_sink(g_variant_new("(bs)", TRUE, ""));

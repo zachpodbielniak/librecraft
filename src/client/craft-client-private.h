@@ -391,6 +391,14 @@ struct _CraftClient
 	/* radiation (0.49, craft-client-weather.c) */
 	gdouble                 rad_rate;        /* mSv a minute where we stand */
 	gdouble                 rad_dose;        /* mSv taken */
+	gdouble                 ringing;         /* (0.94) seconds ears ring yet */
+	gdouble                 room_fumes;       /* (0.94) GASES: percent of the air around */
+	gdouble                 room_oxygen;
+	gdouble                 room_gas;
+	gboolean                room_meter;
+	gdouble                 room_bad;         /* 0 to 1 */
+	gdouble                 room_haze;        /* gliding there */
+	CraftHearingTable      *hearing;         /* (owned) (nullable) data/hearing.yaml (0.94) */
 	gboolean                rad_geiger;      /* a Geiger counter in hand */
 	guint8                  o2_room;         /* how full of air the room is, percent (0.73) */
 	gboolean                o2_leak;         /* and it is leaking out */
@@ -500,7 +508,7 @@ struct _CraftClient
 	CraftGearTable         *gear_table;        /* (owned) (nullable) data/gear.yaml */
 	GArray                 *body_marks;        /* (element-type gdouble) x, y, z of the player's bodies */
 	CraftItemStack          grid[9];
-	CraftItemStack          armour[5];       /* head, chest, legs, feet, off hand (0.41) */
+	CraftItemStack          armour[CRAFT_ARMOUR_N_SLOTS]; /* head, chest, legs, feet, off hand (0.41), ears, face, back (0.94) */
 	CraftCombatTable       *combat;          /* (owned) (nullable) data/combat.yaml (craft-client-combat.c) */
 	GArray                 *claims;          /* (owned) (nullable) the claims around the player (craft-client-claims.c, 0.43) */
 	CraftResearchTable     *research;        /* (owned) (nullable) data/research.yaml (craft-client-research.c, 0.44) */
@@ -710,6 +718,68 @@ const CraftClientMachine *
                                            gdouble         *out_distance);
 
 /* craft-client-audio.c */
+/* what ears let through (0.94, craft-client-ears.c) */
+typedef struct _CraftEarFilter CraftEarFilter;
+
+CraftEarFilter *craft_ear_filter_new      (guint            rate);
+void     craft_ear_filter_set             (CraftEarFilter  *self,
+                                           gdouble          ring,
+                                           gdouble          muffle,
+                                           gdouble          guard,
+                                           gboolean         electronic);
+void     craft_ear_filter_run             (CraftEarFilter  *self,
+                                           gfloat          *samples,
+                                           guint            frames);
+void     craft_client_ears_state          (CraftClient     *self,
+                                           gdouble          ringing);
+void     craft_client_ears_frame          (CraftClient     *self,
+                                           CraftEarFilter  *filter,
+                                           gdouble          dt);
+void     craft_client_air_hud             (CraftClient     *self,
+                                           gint             scale);
+gboolean craft_client_wears               (CraftClient     *self,
+                                           const gchar     *name);
+void     craft_client_ears_hud            (CraftClient     *self,
+                                           gint             scale);
+
+/* sounds in the place they are in (0.94, craft-client-rooms.c) */
+typedef struct _CraftSoundSpace CraftSoundSpace;
+
+CraftSoundSpace *craft_sound_space_new    (LrgVoxelWorld   *world,
+                                           guint            rate,
+                                           gboolean         offline);
+void     craft_sound_space_free           (CraftSoundSpace *self);
+void     craft_sound_space_block          (CraftSoundSpace *self,
+                                           gint             x,
+                                           gint             y,
+                                           gint             z);
+void     craft_sound_space_update         (CraftSoundSpace *self,
+                                           const gdouble   *eye,
+                                           gdouble          yaw,
+                                           gdouble          pitch,
+                                           gdouble          under);
+LrgVoxelWorld *craft_sound_space_get_world (CraftSoundSpace *self);
+gdouble  craft_sound_space_level          (const gchar     *name);
+guint    craft_sound_space_play           (CraftSoundSpace *self,
+                                           LrgWaveData     *wave,
+                                           gdouble          level,
+                                           const gdouble   *pos,
+                                           gboolean         loop);
+void     craft_sound_space_move           (CraftSoundSpace *self,
+                                           guint            id,
+                                           const gdouble   *pos,
+                                           gdouble          gain);
+void     craft_sound_space_stop           (CraftSoundSpace *self,
+                                           guint            id);
+gboolean craft_sound_space_plays          (CraftSoundSpace *self,
+                                           guint            id);
+void     craft_sound_space_reset          (CraftSoundSpace *self);
+gboolean craft_sound_space_ready          (CraftSoundSpace *self);
+void     craft_sound_space_render         (CraftSoundSpace *self,
+                                           gfloat          *out,
+                                           guint            frames,
+                                           guint            rate);
+
 void     craft_client_audio_init          (CraftClient     *self);
 void     craft_client_audio_shutdown      (CraftClient     *self);
 void     craft_client_audio_play          (CraftClient     *self,

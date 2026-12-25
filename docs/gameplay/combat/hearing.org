@@ -1,0 +1,110 @@
+#+title: Hearing
+#+description: How loud guns and explosions are, ringing ears, ear protection, muzzle brakes and suppressors, sound in rooms, and what walls keep off
+#+categories: librecraft docs gameplay combat sound
+#+authors: Zach Podbielniak
+#+created: 2026-12-25T16:30:00-0500
+#+updated: 2026-12-25T16:30:00-0500
+#+version: 0.94.0
+
+*[[file:../../index.org][Docs]]* > *[[file:index.org][Combat]]* > Hearing
+
+Guns and explosions are loud, and since 0.94 that has consequences. Too much of it and your ears ring. While they ring everything else is dull, and you miss the footsteps behind you. It goes away by itself, slowly. The more you had, the longer it takes.
+
+[[file:../../images/m87-hearing-ring.png]]
+
+The mark at the lower right says how long yet.
+
+* When ears ring
+:PROPERTIES:
+:CUSTOM_ID: when
+:END:
+| What | Bare ears | With ear muffs |
+|------+-----------+----------------|
+| a rifle, pistol or shotgun in the open, a few shots | nothing | nothing |
+| a magazine of the SMG in the open | some 3 minutes | nothing |
+| a rifle with a muzzle brake in the open, one shot | a minute and a half | nothing |
+| somebody fires a rifle a metre beside you, in the open | half a minute | nothing |
+| the same just ahead of the muzzle | a minute | nothing |
+| any gun in a small room, one shot | 5 to 7 minutes | nothing |
+| the same with a muzzle brake | 11 minutes | nothing |
+| five rifle shots in a small room | 20 minutes | nothing |
+| a rifle in a large hall, one shot | a few seconds | nothing |
+| TNT nine blocks off | 5 minutes | nothing |
+| TNT twenty blocks off | half a minute | nothing |
+| TNT a hundred blocks off | nothing | nothing |
+
+- *It adds up.* Shots close together count together; half of it is forgotten every 25 seconds. While ears ring, each further bang makes it longer.
+- *The most is half an hour.*
+- *It is kept* when you leave and come back. In creative nobody's ears ring.
+- *There is no sound without air*: outside on the Moon and Mars nothing rings.
+- *Walls help.* Round a corner a shot is much weaker, behind a wall it is harmless.
+
+* Protection
+:PROPERTIES:
+:CUSTOM_ID: protection
+:END:
+Put it into the *E* slot of the /Wear/ panel (shift-click does it), beside your armour.
+
+[[file:../../images/m87-hearing-wear.png]]
+
+| Item | Takes | What you hear with it |
+|------+-------+-----------------------|
+| ear plugs | 20 dB | everything duller. Enough outdoors, not for long indoors |
+| ear muffs | 27 dB | everything much quieter, the treble most: steps are easily missed |
+| electronic ear muffs | 26 dB | quiet things *louder* than with bare ears, and nothing loud gets through |
+| space suit, Mars suit, powered armour | 15, 18, 22 dB | as with plugs |
+
+- The best of what you wear counts; two do not add up.
+- Nothing helps against ringing you already have: it comes from inside.
+- Ear plugs and muffs are made of rubber, iron and plastic. Electronic ones are muffs with a circuit board and a battery cell. All are found in gun shops, police stations and hardware stores.
+
+* On the gun
+:PROPERTIES:
+:CUSTOM_ID: muzzle
+:END:
+Carry it in the hotbar, and it is on whichever gun you fire.
+
+- *Muzzle brake* (machining bench, two steel ingots): nearly half the recoil. The blast goes to the sides and back instead of ahead, so it is far louder for you and whoever stands beside you. The anti-materiel rifle has one built in.
+- *Suppressor*: 29 dB less. Then a pistol is safe even indoors without anything on. It goes over a brake: with both the brake does nothing.
+
+* Sound in rooms
+:PROPERTIES:
+:CUSTOM_ID: rooms
+:END:
+Sounds are in the place they are in. They come round corners and through doors from the side of the door. Behind a wall they are dull and faint, a room or a cave rings, and under water all is muffled. Shut a door and the zombie behind it gets quieter; its groan through a wooden door still tells you it is there.
+
+=client.audio.rooms= switches this off; then only distance and side count, as before 0.94.
+
+* Explosions and walls
+:PROPERTIES:
+:CUSTOM_ID: blasts
+:END:
+A blast hurts by how much of it gets to you. Around a corner it is about half, through a wall that stands less than a tenth. What the explosion breaks first is no cover. Windows in its sight break much further off than walls do; claims that forbid explosions keep their windows.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+| Setting | Default | |
+|---------+---------+-|
+| =server.gameplay.tinnitus= | 1.0 | how long it lasts; 0: never |
+| =client.audio.tinnitus_volume= | 0.5 | how loud the tone itself is played. *0 leaves only the dullness and the mark*: for whoever has it in real life, or does not like it |
+| =client.audio.rooms= | true | sound in rooms |
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- =data/hearing.yaml= has every number: how loud each gun is a metre to its side, how much louder ahead and quieter behind, what a brake and a suppressor do, what is worn, and how a dose becomes ringing. A gun that is not in it makes nobody's ears ring.
+- =craft-hearing.c= works it out and knows no world; =tests/test-hearing.c= tells it the table above. A dose is 1 at 150 dB and ten times as much every 10 dB; over 5 ears ring.
+- =craft-ears.c= asks the world: the way from the muzzle to each ear (straight, the shortest way round, or through the wall) and what the walls around the muzzle throw back. The server decides; the client is told how long (=HEARING=).
+- =craft-client-ears.c= is the last thing before the loudspeaker: what is worn, the dullness, the tone. =craft-client-rooms.c= gives sounds their place with libregnum's =LrgAirSound=, in a small copy of the blocks around you.
+- Explosions use published measurements for pressure (=LrgBlastWave=); one of power 4 counts as a kilogram of TNT.
+
+* Not done
+:PROPERTIES:
+:CUSTOM_ID: missing
+:END:
+- Music, weather, rivers and the engine you sit on do not go through rooms, only through your ears.
+- People, animals and monsters have no ears to harm.
+- Sitting in a car does not protect.

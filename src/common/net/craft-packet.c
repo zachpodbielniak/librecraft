@@ -109,6 +109,8 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_BUILD_PLAN, "build-plan"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CUTSCENE, "cutscene"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_CUTSCENE_STATE, "cutscene-state"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_HEARING, "hearing"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_GASES, "gases"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 G_DEFINE_ENUM_TYPE(CraftCutsceneState, craft_cutscene_state,
@@ -208,7 +210,9 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(iiiyb)",                           /* RACK_USE */
 	"(a(iiiq))",                         /* BUILD_PLAN */
 	"(sudddda{sv})",                     /* CUTSCENE */
-	"(u)"                                /* CUTSCENE_STATE */
+	"(u)",                               /* CUTSCENE_STATE */
+	"(d)",                               /* HEARING: seconds ears ring yet */
+	"(dddbd)"                            /* GASES: percent of fumes, oxygen, coal gas; a meter; how bad, 0 to 1 */
 };
 
 #define FLAG_ZLIB (1u << 0)

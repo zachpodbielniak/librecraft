@@ -292,6 +292,12 @@ slot_from_string(
 		return CRAFT_ARMOUR_LEGS;
 	if (g_strcmp0(name, "feet") == 0)
 		return CRAFT_ARMOUR_FEET;
+	if (g_strcmp0(name, "ears") == 0)
+		return CRAFT_ARMOUR_EARS;
+	if (g_strcmp0(name, "face") == 0)
+		return CRAFT_ARMOUR_FACE;
+	if (g_strcmp0(name, "back") == 0)
+		return CRAFT_ARMOUR_BACK;
 	return CRAFT_ARMOUR_OFFHAND;
 }
 

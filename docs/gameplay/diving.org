@@ -1,0 +1,33 @@
+#+title: Diving
+#+description: Mask, snorkel, tank, fins and wetsuit: long trips under water
+#+categories: librecraft docs gameplay water
+#+authors: Zach Podbielniak
+#+created: 2026-12-25T16:30:00-0500
+#+updated: 2026-12-25T16:30:00-0500
+#+version: 0.94.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Diving
+
+Bare, you have [[file:fluids.org::#fluids-breath][fifteen seconds]] under water. With the right things on it is a quarter of an hour (0.94).
+
+[[file:../images/m87-diving.png]]
+
+| Item | Slot | What it does |
+|------+------+--------------|
+| diving mask | M (face) | you see clearly. Its snorkel gives you air while the surface is no more than a block above your eyes |
+| scuba tank | B (back) | fifteen minutes of air. *Needs the mask* |
+| swim fins | F (feet) | half as fast again, once you swim |
+| wetsuit | C (chest) | keeps you warm where [[file:needs.org][warmth]] counts |
+
+- The bar over the hotbar shows what is left in the tank. You are told when it is down to a minute.
+- *It fills itself* above water, five seconds of air a second: three minutes for all of it. An empty tank stays a tank.
+- It is good against [[file:gases.org][fumes and thin air]] too.
+- They are made of rubber, plastic and glass, so chemistry comes first. Warehouses sometimes have one.
+
+There are no bends and no pressure: come up as fast as you like.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+=craft-diving.c=. The tank's wear is the air that is gone; the server counts it. How fast one swims is the client's, as with all walking.

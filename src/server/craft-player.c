@@ -22,7 +22,7 @@
 #define SLOT_OUTPUT        (45)
 #define SLOT_CURSOR        (100)
 #define SLOT_CONTAINER     (200)
-#define SLOT_ARMOUR        (46)    /* 46..50: head, chest, legs, feet, off hand (0.41) */
+#define SLOT_ARMOUR        (46)    /* 46..53: head, chest, legs, feet, off hand (0.41), ears, face, back (0.94) */
 #define EYE_HEIGHT         (1.62)
 #define BUCKET_REACH       (5.0)
 
@@ -855,18 +855,21 @@ fluid_effects(
 	                                          s->pos[2], NULL);
 	guint tps = MAX(self->tick_rate, 1u);
 	guint before = s->air;
+	gboolean own;
 
 	memset(&wet, 0, sizeof(wet));
 
-	/* breath */
-	if (at_eye != LRG_VOXEL_AIR && at_eye != self->fluid.lava)
+	/* breath: under water or oil, or where the air is too thin (0.94); a tank or
+	 * a snorkel helps */
+	own = craft_diving_tick(self, region, s, at_eye != LRG_VOXEL_AIR && at_eye != self->fluid.lava);
+	if (((at_eye != LRG_VOXEL_AIR && at_eye != self->fluid.lava) || s->thin_air) && !own)
 	{
 		if (s->air > 0)
 			s->air--;
 		else if (++s->drown_ticks >= tps)
 		{
 			s->drown_ticks = 0;
-			craft_player_hurt_by(self, region, s, 2.0, "drowning");
+			craft_player_hurt_by(self, region, s, 2.0, at_eye != LRG_VOXEL_AIR ? "drowning" : "suffocation");
 		}
 	}
 	else
@@ -1083,6 +1086,8 @@ edited:
 	e.new_id = LRG_VOXEL_AIR;
 	g_array_append_val(edits, e);
 	craft_region_apply_edits(self, region, edits, 0.0);
+	/* a coal seam's gas (0.94) */
+	craft_gases_dug(self, region, x, y, z, old, s);
 	return;
 
 refuse:
@@ -2698,6 +2703,8 @@ craft_player_tick(
 	craft_pocket_session_tick(self, region, s);
 	/* reloads and bleeding (0.41) */
 	craft_combat_session_tick(self, region, s);
+	craft_ears_session_tick(self, region, s);
+	craft_gases_session_tick(self, region, s);
 	/* the guide (0.71): what they carry, where they are, the night over */
 	craft_guide_session_tick(self, s);
 	/* standing in a portal, or arriving through one */

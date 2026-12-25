@@ -164,7 +164,7 @@ G_BEGIN_DECLS
  * 53. rack units to let (0.93): a rack in blockdata/ may have `bays`, with the
  *    servers of its tenants: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (53)
+#define CRAFT_WORLD_FORMAT_VERSION (54)
 
 /**
  * CraftWorldUpgradeContext:

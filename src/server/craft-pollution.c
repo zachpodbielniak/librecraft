@@ -306,6 +306,9 @@ craft_pollution_emit(
 	CraftPollution *p = self->pollution;
 	Column *c;
 
+	/* (0.94) indoors it stays in the room first, whether the world has pollution or not */
+	if (region != NULL && units > 0.0 && p != NULL)
+		craft_gases_smoke(self, region, x, y, z, scrubbed(self, region, x, y, z) ? units * (1.0 - p->scrubber) : units);
 	if (!enabled(self) || !(units > 0.0))
 		return;
 	/* no air to foul (0.79): what goes up from the Moon or Mars is gone */

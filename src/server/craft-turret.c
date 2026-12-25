@@ -271,6 +271,7 @@ craft_turret_tick(
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", sound, muzzle[0], muzzle[1], muzzle[2], 1.0));
 		}
 		self->last_shot = ctx->region->ticks;
+		craft_ears_shot(ctx->server, ctx->region, gun->item, muzzle, dir, FALSE, FALSE);
 		craft_combat_noise(ctx, muzzle, spec->noise);
 		craft_train_horde_noise(ctx->server, muzzle, spec->noise);
 		craft_block_entity_changed(entity);

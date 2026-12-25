@@ -1,0 +1,8 @@
+# Diving, and bad air (0.94; docs/gameplay/diving.org, docs/gameplay/gases.org).
+recipes:
+  - { type: shaped, pattern: ["RGR", " P "], key: { R: rubber, G: glass, P: plastic }, result: diving_mask }
+  - { type: shaped, pattern: [" PR", "SSR", "SS "], key: { P: pipe, R: rubber, S: steel_ingot }, result: scuba_tank }
+  - { type: shaped, pattern: ["R R", "RCR", "RCR"], key: { R: rubber, C: cloth }, result: wetsuit }
+  - { type: shaped, pattern: ["R R", "P P"], key: { R: rubber, P: plastic }, result: swim_fins }
+  - { type: shaped, pattern: ["RGR", "CCC", " P "], key: { R: rubber, G: glass, C: charcoal, P: plastic }, result: gas_mask }
+  - { type: shaped, pattern: ["PGP", "CBC", "PPP"], key: { P: plastic, G: glass, C: circuit_board, B: battery_cell }, result: gas_meter }

@@ -89,7 +89,9 @@ wear_armour(
 ){
 	guint i;
 
-	for (i = 0; i < CRAFT_ARMOUR_N_SLOTS - 1; i++)
+	/* (a shield wears by what it stops; a tank's and a mask's wear is what is
+	 * used of them) */
+	for (i = 0; i < CRAFT_ARMOUR_OFFHAND; i++)
 	{
 		CraftItemStack st = *craft_inventory_get(s->armour, i);
 		const CraftItemDef *def = craft_item_stack_is_empty(&st) ? NULL : craft_item_registry_get(self->items, st.item);
@@ -352,8 +354,19 @@ impact(
 	const gint      *block_before
 ){
 	if (self->ammo->effect == CRAFT_AMMO_EXPLODE)
-		craft_region_explode(ctx->server, ctx->region, at, MAX(self->ammo->radius, 0.5), self->party,
+	{
+		gdouble from[3] = { at[0], at[1], at[2] };
+
+		/* (0.94) in front of the wall it hit, not in it: the wall is cover */
+		if (block_before != NULL)
+		{
+			from[0] = block_before[0] + 0.5;
+			from[1] = block_before[1] + 0.5;
+			from[2] = block_before[2] + 0.5;
+		}
+		craft_region_explode(ctx->server, ctx->region, from, MAX(self->ammo->radius, 0.5), self->party,
 		                     self->owner_player ? self->owner : 0);
+	}
 	else if (self->ammo->effect == CRAFT_AMMO_FIRE && block_before != NULL)
 		light_fire(ctx, block_before[0], block_before[1], block_before[2]);
 	craft_entity_remove(CRAFT_ENTITY(self));
@@ -986,6 +999,9 @@ craft_combat_shoot(
 	{
 		g_autofree gchar *sound = g_strdup_printf("shot_%s", gdef != NULL ? gdef->name : "gun");
 		gboolean suppressed = FALSE;
+		gboolean brake = FALSE;
+		guint16 brake_item = craft_item_registry_lookup(self->items, "muzzle_brake");
+		gdouble eye[3] = { s->pos[0], s->pos[1] + CRAFT_PLAYER_EYE_HEIGHT, s->pos[2] };
 		guint i;
 
 		/* a suppressor anywhere in the hotbar (fitted) quiets it */
@@ -995,7 +1011,12 @@ craft_combat_shoot(
 
 			suppressed = suppressed || (!craft_item_stack_is_empty(st) &&
 			                            st->item == craft_item_registry_lookup(self->items, "suppressor"));
+			brake = brake || (!craft_item_stack_is_empty(st) && st->item == brake_item);
 		}
+		/* (0.94) and what it does to the ears around it */
+		craft_ears_shot(self, region, gun.item, eye, dir, brake, suppressed);
+		if (spec->magazine > 0)
+			craft_gases_spark(self, region, muzzle);
 		for (i = 0; i < region->sessions->len; i++)
 		{
 			CraftSession *o = g_ptr_array_index(region->sessions, i);

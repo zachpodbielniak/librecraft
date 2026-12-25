@@ -37,8 +37,18 @@ craft_client_combat_load(
 	g_autoptr(GError) error = NULL;
 
 	g_clear_object(&self->combat);
+	g_clear_object(&self->hearing);
+	self->ringing = 0.0;
+	self->room_fumes = self->room_gas = self->room_bad = self->room_haze = 0.0;
+	self->room_oxygen = 21.0;
+	self->room_meter = FALSE;
 	if (self->items == NULL)
 		return;
+	/* what is worn over the ears (0.94) */
+	self->hearing = craft_hearing_table_load(NULL, self->items, &error);
+	if (self->hearing == NULL)
+		g_message("librecraft: hearing data does not load (%s)", error->message);
+	g_clear_error(&error);
 	self->combat = craft_combat_table_load(NULL, self->items, &error);
 	if (self->combat == NULL)
 		g_message("librecraft: combat data does not load (%s); guns will not fire", error->message);
@@ -80,9 +90,26 @@ shoot(
 ){
 	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_SHOOT, "(ddd)", self->yaw, self->pitch, draw));
 	self->next_shot = g_get_monotonic_time() + (gint64)gun->fire_ticks * 50000;
-	/* recoil: up, and a little to a side */
-	self->pitch = MIN(89.0, self->pitch + gun->recoil * (0.7 + 0.3 * g_random_double()));
-	self->yaw += gun->recoil * 0.25 * (g_random_double() - 0.5);
+	/* recoil: up, and a little to a side.  A muzzle brake in the hotbar takes
+	 * nearly half of it, but not over a suppressor (0.94) */
+	{
+		guint16 brake = craft_item_registry_lookup(self->items, "muzzle_brake");
+		guint16 suppressor = craft_item_registry_lookup(self->items, "suppressor");
+		gdouble recoil = gun->recoil;
+		gboolean braked = FALSE;
+		gboolean suppressed = FALSE;
+		guint i;
+
+		for (i = 0; i < CRAFT_INVENTORY_HOTBAR; i++)
+		{
+			braked = braked || (brake != CRAFT_ITEM_NONE && self->inv[i].item == brake);
+			suppressed = suppressed || (suppressor != CRAFT_ITEM_NONE && self->inv[i].item == suppressor);
+		}
+		if (braked && !suppressed && gun->magazine > 0)
+			recoil *= 0.55;
+		self->pitch = MIN(89.0, self->pitch + recoil * (0.7 + 0.3 * g_random_double()));
+		self->yaw += recoil * 0.25 * (g_random_double() - 0.5);
+	}
 }
 
 /**

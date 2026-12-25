@@ -525,3 +525,14 @@ items:
   - { name: hover_bike, kind: material, stack: 1, color: "#27507a", icon: 462 }
   # 0.92 (docs/gameplay/outages.org)
   - { name: fire_extinguisher, kind: material, stack: 1, durability: 20, color: "#c0392b", icon: 463 }
+  # 0.94 (docs/gameplay/combat/hearing.org, docs/gameplay/diving.org, docs/gameplay/gases.org)
+  - { name: ear_plugs, kind: material, stack: 1, durability: 0, color: "#f2a03d", icon: 464 }
+  - { name: ear_muffs, kind: material, stack: 1, color: "#c23b2e", icon: 465 }
+  - { name: electronic_ear_muffs, kind: material, stack: 1, color: "#5c6b3c", icon: 466 }
+  - { name: muzzle_brake, kind: material, stack: 1, color: "#6d747a", icon: 467 }
+  - { name: diving_mask, kind: material, stack: 1, color: "#2f7fb5", icon: 468 }
+  - { name: scuba_tank, kind: material, stack: 1, durability: 900, color: "#e3b72f", icon: 469 }
+  - { name: wetsuit, kind: material, stack: 1, color: "#23262b", icon: 470 }
+  - { name: swim_fins, kind: material, stack: 1, color: "#2b6fb0", icon: 471 }
+  - { name: gas_mask, kind: material, stack: 1, durability: 600, color: "#3b4038", icon: 472 }
+  - { name: gas_meter, kind: material, stack: 1, color: "#e0a21b", icon: 473 }

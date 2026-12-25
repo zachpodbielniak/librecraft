@@ -35,7 +35,13 @@ typedef struct
 	guint16          last_state;    /* the state of the last block change */
 	CraftItemStack   inv[96];         /* 36, or a grid player's 96 (0.55) */
 	CraftItemStack   grid[9];
-	CraftItemStack   armour[5];
+	CraftItemStack   armour[CRAFT_ARMOUR_N_SLOTS];
+	gdouble          ringing;      /* HEARING (0.94) */
+	guint            hearings;
+	gdouble          room_fumes;   /* GASES (0.94) */
+	gdouble          room_oxygen;
+	gdouble          room_gas;
+	gboolean         room_meter;
 	CraftItemStack   cursor;
 	CraftItemStack   output;
 	guint            selected;
@@ -320,6 +326,13 @@ bot_pump(
 				g_hash_table_insert(b->chunks, g_memdup2(&key, sizeof(key)), lrg_voxel_chunk_new_from_bytes(bytes, NULL));
 				break;
 			}
+		case CRAFT_PACKET_GASES:
+			g_variant_get(body, "(dddbd)", &b->room_fumes, &b->room_oxygen, &b->room_gas, &b->room_meter, NULL);
+			break;
+		case CRAFT_PACKET_HEARING:
+			g_variant_get(body, "(d)", &b->ringing);
+			b->hearings++;
+			break;
 		case CRAFT_PACKET_BLOCK_CHANGE:
 			{
 				guint16 id;
@@ -504,7 +517,7 @@ bot_pump(
 				memset(b->inv, 0, sizeof(b->inv));
 				bot_read_stacks(inv, b->inv, G_N_ELEMENTS(b->inv));
 				bot_read_stacks(grid, b->grid, 9);
-				bot_read_stacks(armour, b->armour, 5);
+				bot_read_stacks(armour, b->armour, CRAFT_ARMOUR_N_SLOTS);
 				b->inv_updates++;
 				break;
 			}

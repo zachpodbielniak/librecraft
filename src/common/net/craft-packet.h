@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (38)
+#define CRAFT_PROTOCOL_VERSION (39)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -385,6 +385,8 @@ typedef enum
 	CRAFT_PACKET_BUILD_PLAN,
 	CRAFT_PACKET_CUTSCENE,
 	CRAFT_PACKET_CUTSCENE_STATE,
+	CRAFT_PACKET_HEARING,
+	CRAFT_PACKET_GASES,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

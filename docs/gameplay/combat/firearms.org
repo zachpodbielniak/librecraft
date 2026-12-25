@@ -55,7 +55,7 @@ A gun keeps what it has loaded in its stack: the round, how many and the barrel'
 :PROPERTIES:
 :CUSTOM_ID: recoil
 :END:
-Each shot kicks the view up by the gun's recoil, and lands within its spread (degrees) of the crosshair. Every shot alerts hostile mobs within its noise radius. A *suppressor* (machined) anywhere in the hotbar makes a gun quieter: its noise radius drops to a quarter and it sounds like a thump.
+Each shot kicks the view up by the gun's recoil, and lands within its spread (degrees) of the crosshair. Every shot alerts hostile mobs within its noise radius. A *suppressor* (machined) anywhere in the hotbar makes a gun quieter: its noise radius drops to a quarter and it sounds like a thump. A *muzzle brake* there takes nearly half the recoil and is much louder for whoever is beside or behind it (0.94). What all of it does to your ears: [[file:hearing.org][Hearing]].
 
 * Fouling and jams
 :PROPERTIES:

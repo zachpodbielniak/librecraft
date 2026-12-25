@@ -32,6 +32,12 @@
  * ambient for the machine loops, music), read each frame so the settings
  * apply at once.
  *
+ * In rooms (0.94, client.audio.rooms): what has a place in the world goes
+ * through craft-client-rooms.c instead, which knows walls, doors and caves; its
+ * mix is one stream of raylib's.  Music, menus, weather, fluids and the engine
+ * one sits on play as before.  And everything passes the player's ears last
+ * (craft-client-ears.c).
+ *
  * Without an audio device (a headless display, no sound server) or with
  * client.audio.master_volume at 0 at start, nothing is opened and every
  * function here returns at once; a missing file is silence.  raylib's
@@ -207,8 +213,23 @@ mode_track(
 	return TRACK_NONE;
 }
 
+#define ROOM_RATE   (48000u)
+#define PITCHES     (12.0)   /* steps an octave a sound is kept in */
+#define WAVES_MOST  (320)
+
 struct _CraftClientAudio
 {
+	/* 0.94: rooms and ears */
+	CraftSoundSpace *space;     /* (owned) (nullable) */
+	CraftEarFilter *ears;       /* (owned) */
+	GHashTable *waves;          /* "name@step" → LrgWaveData (owned); "name" → NULL: there is no such file */
+	GQueue      wave_keys;      /* (element-type utf8) (owned) the table's keys, the oldest first */
+	AudioStream stream;         /* the rooms' */
+	gboolean    streaming;
+	guint       loop_voice[N_LOOPS];
+	guint       ambient_voice[N_AMBIENT];
+	gdouble     ambient_at[N_AMBIENT][3];
+
 	GHashTable *named;   /* name → Sound* (owned), sounds the server names (SOUND, 0.39) */
 	Sound    sounds[CRAFT_N_SOUNDS][VOICES];
 	gboolean have[CRAFT_N_SOUNDS];
@@ -262,6 +283,165 @@ struct _CraftClientAudio
 	gdouble  last_health;
 	gdouble  last_food;
 };
+
+/* raylib's audio thread hands its callbacks nothing of ours: there is one
+ * client with sound in a program, and this is how they find it */
+static GMutex thread_lock;
+static CraftClientAudio *thread_audio;
+
+static void
+on_rooms(
+	void         *buffer,
+	unsigned int  frames
+){
+	gboolean played = FALSE;
+
+	/* (held by the game only while a world comes or goes: silence then) */
+	if (g_mutex_trylock(&thread_lock))
+	{
+		if (thread_audio != NULL && thread_audio->space != NULL)
+		{
+			craft_sound_space_render(thread_audio->space, buffer, frames, ROOM_RATE);
+			played = TRUE;
+		}
+		g_mutex_unlock(&thread_lock);
+	}
+	if (!played)
+		memset(buffer, 0, sizeof(gfloat) * 2u * frames);
+}
+
+static void
+on_mixed(
+	void         *buffer,
+	unsigned int  frames
+){
+	if (g_mutex_trylock(&thread_lock))
+	{
+		if (thread_audio != NULL)
+			craft_ear_filter_run(thread_audio->ears, buffer, frames);
+		g_mutex_unlock(&thread_lock);
+	}
+}
+
+/* a sound's samples at @pitch, kept: %NULL without a file */
+static LrgWaveData *
+wave_of(
+	CraftClientAudio *au,
+	const gchar      *name,
+	gdouble           pitch
+){
+	gint step = (gint)CLAMP(floor(log2(CLAMP(pitch, 0.25, 4.0)) * PITCHES + 0.5), -24.0, 24.0);
+	g_autofree gchar *key = g_strdup_printf("%s@%d", name, step);
+	g_autofree gchar *file = NULL;
+	g_autofree gchar *path = NULL;
+	g_autoptr(LrgWaveData) wave = NULL;
+	gpointer had;
+
+	if (g_hash_table_lookup_extended(au->waves, key, NULL, &had) || g_hash_table_lookup_extended(au->waves, name, NULL, &had))
+		return had;
+	/* Fix: CWE-770 - a server (or a player's tune on a loudspeaker) cannot make us
+	 * keep sounds without end, nor crowd out all others: the oldest goes */
+	while (g_hash_table_size(au->waves) >= WAVES_MOST)
+	{
+		g_autofree gchar *oldest = g_queue_pop_head(&au->wave_keys);
+
+		if (oldest == NULL)
+			return NULL;
+		g_hash_table_remove(au->waves, oldest);
+	}
+	file = g_strconcat(name, ".ogg", NULL);
+	path = g_build_filename(craft_get_data_dir(), "sounds", file, NULL);
+	if (g_file_test(path, G_FILE_TEST_IS_REGULAR))
+		wave = lrg_wave_data_new_from_file(path, NULL);
+	if (wave != NULL && step != 0)
+	{
+		/* the same samples, said to be of another rate: higher or lower */
+		gsize n = 0;
+		g_autofree gfloat *samples = lrg_wave_data_get_samples(wave, &n);
+		g_autoptr(LrgWaveData) other = NULL;
+
+		if (samples != NULL)
+			other = lrg_wave_data_new_from_samples((guint)(lrg_wave_data_get_sample_rate(wave) * pow(2.0, step / PITCHES)), 32,
+			                                       lrg_wave_data_get_channels(wave), (const guint8 *)samples, n * sizeof(gfloat));
+		g_clear_object(&wave);
+		wave = g_steal_pointer(&other);
+	}
+	had = g_steal_pointer(&wave);
+	if (had == NULL)
+	{
+		/* no such sound at any pitch: one entry */
+		g_free(key);
+		key = g_strdup(name);
+	}
+	g_queue_push_tail(&au->wave_keys, g_strdup(key));
+	g_hash_table_insert(au->waves, g_steal_pointer(&key), had);
+	return had;
+}
+
+static void
+wave_free(
+	gpointer data
+){
+	if (data != NULL)
+		g_object_unref(data);
+}
+
+/* decibels the player's volume takes; far below hearing for none */
+static gdouble
+volume_db(
+	gfloat volume
+){
+	return (volume > 0.001f) ? 20.0 * log10(volume) : -120.0;
+}
+
+/* a hum in its place: begun, moved and ended as wanted.  @pos %NULL: no more */
+static void
+room_loop(
+	CraftClientAudio *au,
+	guint            *voice,
+	const gchar      *name,
+	const gdouble    *pos,
+	gfloat            gain
+){
+	if (pos == NULL || gain <= 0.001f)
+	{
+		craft_sound_space_stop(au->space, *voice);
+		*voice = 0;
+		return;
+	}
+	if (*voice == 0 || !craft_sound_space_plays(au->space, *voice))
+		*voice = craft_sound_space_play(au->space, wave_of(au, name, 1.0), craft_sound_space_level(name), pos, TRUE);
+	craft_sound_space_move(au->space, *voice, pos, gain);
+}
+
+/* the space for the world there is now, or none */
+static void
+follow_world(
+	CraftClient *self
+){
+	CraftClientAudio *au = self->audio;
+	gboolean wanted = au->streaming && self->world != NULL && self->state == CRAFT_CLIENT_PLAYING &&
+	                  craft_config_get_boolean(self->config, "client.audio.rooms");
+	CraftSoundSpace *old = NULL;
+
+	if (au->space != NULL && (!wanted || craft_sound_space_get_world(au->space) != self->world))
+	{
+		g_mutex_lock(&thread_lock);
+		old = g_steal_pointer(&au->space);
+		g_mutex_unlock(&thread_lock);
+		craft_sound_space_free(old);
+		memset(au->loop_voice, 0, sizeof(au->loop_voice));
+		memset(au->ambient_voice, 0, sizeof(au->ambient_voice));
+	}
+	if (wanted && au->space == NULL)
+	{
+		CraftSoundSpace *space = craft_sound_space_new(self->world, ROOM_RATE, FALSE);
+
+		g_mutex_lock(&thread_lock);
+		au->space = space;
+		g_mutex_unlock(&thread_lock);
+	}
+}
 
 /*
  * volume_of:
@@ -458,6 +638,22 @@ craft_client_audio_init(
 	au->fade = 1.0f;
 	au->last_health = -1.0;
 	au->last_food = -1.0;
+	/* 0.94: the rooms' stream, and the ears behind everything */
+	au->waves = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, wave_free);
+	au->ears = craft_ear_filter_new(ROOM_RATE);
+	SetAudioStreamBufferSizeDefault(1024);
+	au->stream = LoadAudioStream(ROOM_RATE, 32, 2);
+	SetAudioStreamBufferSizeDefault(0);
+	au->streaming = IsAudioStreamValid(au->stream);
+	g_mutex_lock(&thread_lock);
+	thread_audio = au;
+	g_mutex_unlock(&thread_lock);
+	if (au->streaming)
+	{
+		SetAudioStreamCallback(au->stream, on_rooms);
+		PlayAudioStream(au->stream);
+	}
+	AttachAudioMixedProcessor(on_mixed);
 	self->audio = au;
 }
 
@@ -477,6 +673,19 @@ craft_client_audio_shutdown(
 
 	if (au == NULL)
 		return;
+	DetachAudioMixedProcessor(on_mixed);
+	if (au->streaming)
+	{
+		StopAudioStream(au->stream);
+		UnloadAudioStream(au->stream);
+	}
+	g_mutex_lock(&thread_lock);
+	thread_audio = NULL;
+	g_mutex_unlock(&thread_lock);
+	craft_sound_space_free(g_steal_pointer(&au->space));
+	g_clear_pointer(&au->ears, g_free);
+	g_clear_pointer(&au->waves, g_hash_table_unref);
+	g_queue_clear_full(&au->wave_keys, g_free);
 	g_clear_pointer(&au->named, g_hash_table_unref);
 	for (i = 0; i < CRAFT_N_SOUNDS; i++)
 	{
@@ -535,6 +744,13 @@ craft_client_audio_play(
 
 	if (au == NULL || (guint)sound >= CRAFT_N_SOUNDS || !au->have[sound])
 		return;
+	if (au->space != NULL && pos != NULL)
+	{
+		(void)craft_sound_space_play(au->space, wave_of(au, sound_files[sound], 0.92 + 0.16 * g_random_double()),
+		                             craft_sound_space_level(sound_files[sound]) + volume_db(volume_of(self, "client.audio.effects_volume")),
+		                             pos, FALSE);
+		return;
+	}
 	place(self, pos, EFFECT_RANGE, &gain, &pan);
 	gain *= volume_of(self, "client.audio.effects_volume");
 	if (gain <= 0.001f)
@@ -656,6 +872,13 @@ craft_client_audio_play_named(
 	for (p = name; *p != '\0'; p++)
 		if (!g_ascii_islower(*p) && !g_ascii_isdigit(*p) && *p != '_')
 			return;
+	/* 0.94: in rooms a shot carries as far as it does, and echoes where it does */
+	if (au->space != NULL && pos != NULL)
+	{
+		(void)craft_sound_space_play(au->space, wave_of(au, name, pitch),
+		                             craft_sound_space_level(name) + volume_db(volume_of(self, "client.audio.effects_volume")), pos, FALSE);
+		return;
+	}
 	/* 0.66: a gunshot further off than its crack carries is heard as its
 	 * echo off the buildings, to ECHO_RANGE */
 	if (pos != NULL && g_str_has_prefix(name, "shot_") && strcmp(name, "shot_suppressed") != 0)
@@ -1103,9 +1326,16 @@ update_loops(
 		{
 			gdouble pos[3] = { m->x + 0.5, m->y + 0.5, m->z + 0.5 };
 
+			if (au->space != NULL)
+			{
+				room_loop(au, &au->loop_voice[i], loop_art[i].file, pos, ambient);
+				continue;
+			}
 			place(self, pos, LOOP_RANGE, &gain, &pan);
 			gain *= ambient;
 		}
+		else if (au->space != NULL)
+			room_loop(au, &au->loop_voice[i], NULL, NULL, 0.0f);
 		if (gain > 0.001f)
 		{
 			if (!IsMusicStreamPlaying(au->loops[i]))
@@ -1172,6 +1402,8 @@ update_ambient(
 		{
 			if (IsMusicStreamPlaying(au->ambient[i]))
 				PauseMusicStream(au->ambient[i]);
+			if (au->space != NULL)
+				room_loop(au, &au->ambient_voice[i], NULL, NULL, 0.0f);
 			continue;
 		}
 		if (i == AMB_LIGHT_TOWER)
@@ -1291,16 +1523,26 @@ update_ambient(
 				found = TRUE;
 			}
 		}
-		if (found)
+		if (found && au->space == NULL)
 		{
 			place(self, where, (gfloat)ambient_art[i].range, &gain, &pan);
 			gain *= ambient;
 		}
+		else if (found)
+			gain = ambient;
 		/* glide toward it */
 		if (au->ambient_gain[i] < gain)
 			au->ambient_gain[i] = MIN(gain, au->ambient_gain[i] + step);
 		else
 			au->ambient_gain[i] = MAX(gain, au->ambient_gain[i] - step);
+		/* 0.94: in its place, among walls */
+		if (au->space != NULL)
+		{
+			if (found)
+				memcpy(au->ambient_at[i], where, sizeof(where));
+			room_loop(au, &au->ambient_voice[i], ambient_art[i].file, au->ambient_at[i], au->ambient_gain[i]);
+			continue;
+		}
 		if (au->ambient_gain[i] > 0.001f)
 		{
 			if (!IsMusicStreamPlaying(au->ambient[i]))
@@ -1344,7 +1586,11 @@ update_player_sounds(
 
 			au->stepped = 0.0;
 			if (below != LRG_VOXEL_AIR && !is_fluid(self, below))
-				craft_client_audio_play(self, material_sound(self, below, TRUE), NULL);
+			{
+				gdouble feet[3] = { self->pos[0], self->pos[1] + 0.1, self->pos[2] };
+
+				craft_client_audio_play(self, material_sound(self, below, TRUE), au->space != NULL ? feet : NULL);
+			}
 		}
 	}
 
@@ -1788,8 +2034,22 @@ craft_client_audio_update(
 	CraftClientAudio *au = self->audio;
 
 	if (au == NULL)
+	{
+		/* (without sound the mark on the screen still counts down) */
+		craft_client_ears_frame(self, NULL, dt);
 		return;
+	}
 	au->block_sounds = 0;
+	craft_client_ears_frame(self, au->ears, dt);
+	follow_world(self);
+	if (au->space != NULL)
+	{
+		gdouble eye[3];
+		gdouble dir[3];
+
+		craft_client_eye(self, eye, dir);
+		craft_sound_space_update(au->space, eye, self->yaw, self->pitch, self->eye_fluid != LRG_VOXEL_AIR ? 1.0 : 0.0);
+	}
 	if (self->state != CRAFT_CLIENT_PLAYING || craft_client_world_paused(self))
 	{
 		guint i;

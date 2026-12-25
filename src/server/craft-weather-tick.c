@@ -654,8 +654,14 @@ craft_weather_fire_tick(
 		}
 	}
 	lrg_voxel_world_set_state(region->world, x, y, z, (guint16)(age + 1));
-	/* its smoke (0.47) */
+	/* its smoke (0.47); in a room it stays, and thin air puts it out (0.94) */
 	craft_pollution_emit_fire(self, x, z);
+	craft_gases_smoke(self, region, x, y, z, 1.0);
+	if (craft_gases_smothers(self, region, x, y, z))
+	{
+		put_out(self, region, x, y, z);
+		return TRUE;
+	}
 	craft_region_schedule_tick(region, x, y, z, 20 + g_random_int_range(0, 20));
 	return TRUE;
 }

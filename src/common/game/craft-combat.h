@@ -57,6 +57,9 @@ craft_damage_type_from_string(
  * @CRAFT_ARMOUR_LEGS: leggings
  * @CRAFT_ARMOUR_FEET: boots
  * @CRAFT_ARMOUR_OFFHAND: the off hand: a shield
+ * @CRAFT_ARMOUR_EARS: over the ears (0.94)
+ * @CRAFT_ARMOUR_FACE: a mask (0.94)
+ * @CRAFT_ARMOUR_BACK: a tank (0.94)
  * @CRAFT_ARMOUR_N_SLOTS: how many there are
  *
  * Where a piece is worn: a player's armour slots, in this order.
@@ -68,6 +71,9 @@ typedef enum
 	CRAFT_ARMOUR_LEGS,
 	CRAFT_ARMOUR_FEET,
 	CRAFT_ARMOUR_OFFHAND,
+	CRAFT_ARMOUR_EARS,
+	CRAFT_ARMOUR_FACE,
+	CRAFT_ARMOUR_BACK,
 	CRAFT_ARMOUR_N_SLOTS
 } CraftArmourSlot;
 

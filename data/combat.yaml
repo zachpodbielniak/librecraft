@@ -100,6 +100,15 @@ armour:
   - { item: aramid_vest, slot: chest, slash: 2, blunt: 2, pierce: 5, ballistic: 12, fire: 1, blast: 4 }
   # ceramic plates stop rifle rounds, and crack after a few: little durability
   - { item: plate_carrier, slot: chest, slash: 3, blunt: 4, pierce: 6, ballistic: 20, fire: 1, blast: 6 }
+  # 0.94: no armour, but worn (data/hearing.yaml, docs/gameplay/diving.org, gases.org)
+  - { item: ear_plugs, slot: ears }
+  - { item: ear_muffs, slot: ears }
+  - { item: electronic_ear_muffs, slot: ears }
+  - { item: diving_mask, slot: face }
+  - { item: gas_mask, slot: face }
+  - { item: scuba_tank, slot: back }
+  - { item: wetsuit, slot: chest, slash: 0.5, blunt: 0.5, pierce: 0, ballistic: 0, fire: 0, blast: 0.5 }
+  - { item: swim_fins, slot: feet }
   # 0.49: a hazmat suit: little against blows, a tenth of radiation through (craft-nuclear.c)
   - { item: hazmat_suit, slot: chest, slash: 1, blunt: 1, pierce: 1, ballistic: 1, fire: 4, blast: 2 }
   # 0.54: warm clothing (insulation in data/needs.yaml), little protection

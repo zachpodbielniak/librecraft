@@ -1872,6 +1872,22 @@ pump_packets(
 		case CRAFT_PACKET_SHIP:
 			craft_client_ship_state(self, body);
 			break;
+		case CRAFT_PACKET_GASES:
+			g_variant_get(body, "(dddbd)", &self->room_fumes, &self->room_oxygen, &self->room_gas, &self->room_meter, &self->room_bad);
+			if (!isfinite(self->room_fumes) || !isfinite(self->room_oxygen) || !isfinite(self->room_gas) || !isfinite(self->room_bad))
+			{
+				self->room_fumes = self->room_gas = self->room_bad = 0.0;
+				self->room_oxygen = 21.0;
+			}
+			break;
+		case CRAFT_PACKET_HEARING:
+		{
+			gdouble ringing;
+
+			g_variant_get(body, "(d)", &ringing);
+			craft_client_ears_state(self, ringing);
+			break;
+		}
 		case CRAFT_PACKET_RADIATION:
 			g_variant_get(body, "(ddb)", &self->rad_rate, &self->rad_dose, &self->rad_geiger);
 			if (!isfinite(self->rad_rate) || !isfinite(self->rad_dose))
@@ -3477,6 +3493,7 @@ craft_client_run(
 	craft_client_wet_configure(self, FALSE, FALSE, FALSE);
 	craft_client_assets_unload(self);
 	craft_client_audio_shutdown(self);
+	g_clear_object(&self->hearing);
 	g_clear_object(&self->shadows);
 	/* its textures go with the window, so before it closes */
 	craft_client_weather_shutdown(self);

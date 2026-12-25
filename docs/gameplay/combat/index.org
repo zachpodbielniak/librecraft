@@ -20,6 +20,7 @@ Combat since 0.41 is built on *damage types*. Every hit has a type, an amount an
 |------+----------------|
 | [[file:melee.org][Melee and armour]] | charge, the five weapon classes and their abilities, armour slots, the armour formula, shields, bleeding |
 | [[file:firearms.org][Bows and firearms]] | bows and crossbows, the eight guns, reloading, recoil, zoom, fouling and jams, noise, suppressors, brass |
+| [[file:hearing.org][Hearing]] | how loud guns and blasts are, ringing ears, ear protection, muzzle brakes, sound in rooms, what walls keep off (0.94) |
 | [[file:ammunition.org][Ammunition]] | every round and what it does, the workshop machines and the production chains from lead ore to HEI |
 | [[file:turrets.org][Sentry turrets]] | the powered turret, its targets, its computer API, and the robot's =fire()= |
 

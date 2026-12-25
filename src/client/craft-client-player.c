@@ -447,17 +447,19 @@ move_player(
 		gdouble slow = 0.35 + 0.35 * wet.viscosity;   /* water 0.7, oil 0.5, lava 0.4 */
 		gdouble drag = (2.0 + 8.0 * (1.0 - wet.viscosity)) * f;
 		gdouble push = MIN(1.0, f * 1.5);
+		/* (0.94) fins: half as fast again, once one swims */
+		gdouble kick = (f > 0.6 && craft_client_wears(self, "swim_fins")) ? 1.5 : 1.0;
 
 		/* wading and swimming are slower; the current carries */
-		self->vel[0] = self->vel[0] * (1.0 - f * (1.0 - slow)) + wet.flow[0] * push;
-		self->vel[2] = self->vel[2] * (1.0 - f * (1.0 - slow)) + wet.flow[2] * push;
+		self->vel[0] = self->vel[0] * (1.0 - f * (1.0 - slow)) * kick + wet.flow[0] * push;
+		self->vel[2] = self->vel[2] * (1.0 - f * (1.0 - slow)) * kick + wet.flow[2] * push;
 
 		/* gravity against the lift of the displaced fluid, then strokes */
 		self->vel[1] += (GRAVITY * (wet.density / BODY_DENSITY) * f - GRAVITY) * dt + wet.flow[1] * push * dt;
 		if (can_input && craft_client_key_down(self, CRAFT_KEY_JUMP))
-			self->vel[1] = MIN(self->vel[1] + SWIM_ACCEL * dt, MAX(self->vel[1], SWIM_SPEED));
+			self->vel[1] = MIN(self->vel[1] + SWIM_ACCEL * kick * dt, MAX(self->vel[1], SWIM_SPEED * kick));
 		if (can_input && craft_client_key_down(self, CRAFT_KEY_SNEAK))
-			self->vel[1] = MAX(self->vel[1] - SWIM_ACCEL * dt, MIN(self->vel[1], -SWIM_SPEED));
+			self->vel[1] = MAX(self->vel[1] - SWIM_ACCEL * kick * dt, MIN(self->vel[1], -SWIM_SPEED * kick));
 		self->vel[1] *= exp(-drag * dt);
 		/* standing in shallow fluid still jumps */
 		if (can_input && self->on_ground && f < 0.5 && craft_client_key_down(self, CRAFT_KEY_JUMP))

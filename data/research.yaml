@@ -86,9 +86,10 @@ nodes:
 
   # ── chemistry ──────────────────────────────────────────────────────────
   - { id: chemistry, name: "Chemistry", era: chemistry, requires: [oil, electricity], samples: { natural_gas_canister: 2, sulfur: 4 }, seconds: 120,
-      unlocks: [distillation_column, distillation_tray, cracker, chemical_plant, chem_reactor, plastic, rubber, still, oil_press] }
+      unlocks: [distillation_column, distillation_tray, cracker, chemical_plant, chem_reactor, plastic, rubber, still, oil_press,
+                diving_mask, scuba_tank, wetsuit, swim_fins, gas_mask] }
   - { id: smokeless, name: "Smokeless powder", era: chemistry, requires: [chemistry, machining], samples: { cotton: 8, paper: 8 }, seconds: 120,
-      unlocks: [smg, bolt_rifle, rifle_scope, suppressor] }
+      unlocks: [smg, bolt_rifle, rifle_scope, suppressor, muzzle_brake] }
   - { id: industry, name: "Heavy industry", era: chemistry, requires: [chemistry], samples: { steel_ingot: 16, frac_sand: 8 }, seconds: 180,
       unlocks: [arc_furnace, ore_crusher, gas_turbine, frack_rig, disposal_well, substation, pump_station, lithium_battery,
                 chunk_loader] }

@@ -1125,6 +1125,11 @@ open_world(
 	self->combat = craft_combat_table_load(NULL, self->items, error);
 	if (self->combat == NULL)
 		return FALSE;
+	/* how loud it all is (0.94) */
+	if (!craft_ears_init(self, error))
+		return FALSE;
+	if (!craft_gases_init(self, error))
+		return FALSE;
 	/* the grid inventory's sizes and containers (0.55) */
 	self->gear = craft_gear_table_load(NULL, self->items, error);
 	if (self->gear == NULL)
@@ -3354,6 +3359,25 @@ run_command(
 
 		reply(self, from, "%s", line);
 	}
+	/* /gases smoke|gas X Y Z AMOUNT (0.94): as if so much had burnt, or come out
+	 * of a seam, there; for setting up a world and for trying out a room */
+	else if (g_strcmp0(cmd, "gases") == 0 && argc == 6 && from != NULL && from->region != NULL)
+	{
+		gdouble at[4];
+		guint k;
+
+		for (k = 0; k < 3; k++)
+			at[k] = coordinate(argv[2 + k], from->pos[k]);
+		at[3] = g_ascii_strtod(argv[5], NULL);
+		if (!isfinite(at[0]) || !isfinite(at[1]) || !isfinite(at[2]) || !isfinite(at[3]) || fabs(at[0]) > 3.0e7 || fabs(at[2]) > 3.0e7 ||
+		    at[1] < self->level->min_y || at[1] > self->level->max_y || at[3] < 0.0 || at[3] > 1.0e5)
+			reply(self, from, "gases smoke|gas X Y Z AMOUNT");
+		else
+		{
+			craft_gases_let(self, from->region, (gint)floor(at[0]), (gint)floor(at[1]), (gint)floor(at[2]), at[3], g_strcmp0(argv[1], "gas") == 0);
+			reply(self, from, "let out %.1f of %s", at[3], g_strcmp0(argv[1], "gas") == 0 ? "gas" : "smoke");
+		}
+	}
 	else if (g_strcmp0(cmd, "wear") == 0 && argc == 2 && from != NULL)
 	{
 		/* (0.55) gear straight onto the grid inventory */
@@ -5175,6 +5199,8 @@ craft_server_finalize(
 	if (self->combat != NULL && craft_combat_table_get_default() == self->combat)
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);
+	craft_ears_clear(self);
+	craft_gases_free(self);
 	if (self->processing != NULL && craft_processing_table_get_default() == self->processing)
 		craft_processing_table_set_default(NULL);
 	g_clear_object(&self->processing);

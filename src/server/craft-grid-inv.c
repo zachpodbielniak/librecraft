@@ -1433,8 +1433,23 @@ craft_grid_inv_wear(
 	const CraftGearContainer *c;
 	const CraftArmourSpec *a;
 
+	/* (0.94) without the grid: what has a place in the armour */
 	if (!grid_on(s))
-		return g_strdup("wear: the grid inventory is not on in this world");
+	{
+		CraftItemStack old;
+
+		st.item = craft_item_registry_lookup(self->items, name);
+		a = (st.item != CRAFT_ITEM_NONE && self->combat != NULL) ? craft_combat_table_armour(self->combat, st.item) : NULL;
+		if (a == NULL || s->armour == NULL)
+			return g_strdup_printf("wear: %s is not worn", name);
+		old = *craft_inventory_get(s->armour, (guint)a->slot);
+		/* (nothing falls here: what does not fit into the inventory stays on) */
+		if (!craft_item_stack_is_empty(&old) && craft_session_give_item(self, NULL, s, &old) > 0)
+			return g_strdup("wear: no room for what you have on");
+		craft_inventory_set(s->armour, (guint)a->slot, &st);
+		s->inv_dirty = TRUE;
+		return g_strdup_printf("%s put on %s", name, s->name);
+	}
 	st.item = craft_item_registry_lookup(self->items, name);
 	if (st.item == CRAFT_ITEM_NONE)
 		return g_strdup_printf("wear: no item called %s", name);

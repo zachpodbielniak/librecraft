@@ -1,0 +1,77 @@
+#+title: Gases in rooms
+#+description: Fumes in closed rooms, thin air, coal gas in deep mines; the gas meter, the gas mask, and how to air a room
+#+categories: librecraft docs gameplay environment
+#+authors: Zach Podbielniak
+#+created: 2026-12-25T16:30:00-0500
+#+updated: 2026-12-25T16:30:00-0500
+#+version: 0.94.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Gases in rooms
+
+What burns in a closed room fills it with fumes and uses up its oxygen (0.94). *A generator in a sealed cellar kills.* An open door, or a hole to the sky, is all it takes to be safe.
+
+[[file:../images/m87-gases-room.png]]
+
+* Fumes
+:PROPERTIES:
+:CUSTOM_ID: fumes
+:END:
+- Everything that makes [[file:pollution.org][smoke]] makes fumes indoors: generators, furnaces, smokers, casting pots, engines, fires.
+- First your head aches: the edges of the screen darken, and the chat says so. Nothing has happened to you yet.
+- With more of it you lose health, until you are out or air is in.
+- A furnace in an ordinary house gives a headache at most. In a hut of three by three with the door shut it is too much.
+
+| To air a room | |
+|---------------+-|
+| shut | over a minute |
+| a door to a large space | some 25 seconds |
+| open to the sky (a chimney hole over it will do) | seconds |
+
+A [[file:pollution.org][scrubber]] beside the machine takes most of its fumes. Batteries, solar cells and wires make none: put the generator outside.
+
+* Thin air
+:PROPERTIES:
+:CUSTOM_ID: oxygen
+:END:
+Air has 21 % oxygen. Below 15 % your breath runs out, as under water. Below 13.5 % fires go out: shutting the door on a fire works.
+
+* Coal gas
+:PROPERTIES:
+:CUSTOM_ID: coal-gas
+:END:
+- Coal seams deep down (below y 46) sometimes let gas out when you dig them. The chat says that it hisses.
+- With 5 to 15 % of it in the air, any flame sets it off: a torch, a furnace, a shot. Less does nothing, and more has no air to burn with, until you air it.
+- Do not place a torch. Leave, or open the tunnel up, and wait. Lamps are safe.
+
+* What helps
+:PROPERTIES:
+:CUSTOM_ID: gear
+:END:
+| Item | Where | |
+|------+-------+-|
+| gas meter | anywhere in your inventory | shows oxygen, fumes and coal gas; red when bad |
+| gas mask | the *M* slot | takes the fumes, ten minutes of them. It makes no oxygen |
+| [[file:diving.org][diving mask and tank]] | the *M* and *B* slots | air of your own: good against all of it |
+| space suit, Mars suit | chest | the same |
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+=server.gameplay.gases: false= switches all of it off. The numbers are in =data/gases.yaml=. Operators try a room with =/gases smoke X Y Z AMOUNT= and =/gases gas X Y Z AMOUNT=.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- A room is what one gets to from a block without passing a wall, a closed door or a pane, up to 260 blocks; what goes on beyond that counts as large and airs quicker. It is looked at again every two seconds, so doors count at once.
+- Rooms exist only while something is in their air (=craft-gases.c=), and are not saved.
+- The Moon and Mars have [[file:moon.org::#rooms][rules of their own]].
+
+* Not done
+:PROPERTIES:
+:CUSTOM_ID: missing
+:END:
+- Campers, cars and trains have no air of their own to foul.
+- Pipes and tanks of natural gas do not leak.
+- People and animals do not breathe it.

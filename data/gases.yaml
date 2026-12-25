@@ -1,0 +1,29 @@
+# Gases in closed rooms (0.94; docs/gameplay/gases.org).
+#
+# One block of air is one cubic metre.  A room is what one gets to from a
+# block without passing a wall, a closed door or a pane, up to `most` blocks;
+# beyond that, or where it opens to the sky, it airs itself.
+#
+#   fumes     cubic metres of them for each unit of smoke (data/pollution.yaml)
+#             that is made in a room; a scrubber takes its share before
+#   oxygen    cubic metres of oxygen each such unit uses up
+#   airing    seconds in which a room changes its air: shut, too big to know
+#             all of it, and open to the sky
+#   bad       percent of fumes from which heads ache, and from which they harm
+#   thin      percent of oxygen (of 21) below which breath runs out, and below
+#             which fires go out
+#   burns     percent of coal gas between which it goes off at a flame
+#   seam      coal below `below` lets gas out, so often of 1, so many cubic
+#             metres (from, to); the bang is `bang` strong for each of them, at
+#             most `most_bang`
+version: 1
+most: 260
+fumes: 0.003
+oxygen: 0.02
+airing: { shut: 75, big: 25, sky: 4 }
+bad: [0.12, 0.35]
+thin: [15, 13.5]
+burns: [5, 15]
+seam: { below: 46, chance: 0.05, gas: [3, 7], bang: 0.6, most_bang: 4 }
+# what sets it off (a gun fired there does too)
+flames: [torch, fire, campfire, lava, furnace, smoker, casting_pot, combustion_generator, small_generator, gas_turbine]

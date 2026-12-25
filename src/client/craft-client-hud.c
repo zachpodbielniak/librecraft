@@ -362,6 +362,15 @@ draw_fluid_view(
 	lrg_voxel_block_registry_get_color(self->registry, self->eye_fluid, rgba);
 	name = lrg_voxel_block_registry_get_name(self->registry, self->eye_fluid);
 	alpha = (g_strcmp0(name, "water") == 0) ? 90 : (g_strcmp0(name, "crude_oil") == 0) ? 235 : 200;
+	/* (0.94) a mask: one sees, through a frame */
+	if (craft_client_wears(self, "diving_mask"))
+	{
+		alpha = (guint8)(alpha * 0.32);
+		DrawRectangle(0, 0, self->width, self->height, (Color){ rgba[0], rgba[1], rgba[2], alpha });
+		DrawRectangleGradientH(0, 0, self->width / 7, self->height, (Color){ 8, 12, 16, 205 }, (Color){ 8, 12, 16, 0 });
+		DrawRectangleGradientH(self->width - self->width / 7, 0, self->width / 7, self->height, (Color){ 8, 12, 16, 0 }, (Color){ 8, 12, 16, 205 });
+		return;
+	}
 	DrawRectangle(0, 0, self->width, self->height, (Color){ rgba[0], rgba[1], rgba[2], alpha });
 }
 
@@ -1057,18 +1066,19 @@ craft_client_draw_inventory(
 	 * beside the main rows and the hotbar; slots 46..50.  An empty slot
 	 * shows the letter of what goes there. */
 	{
-		static const gchar *const hints[5] = { "H", "C", "L", "F", "S" };
-		gint pw = l.cell + 12 * scale;
+		/* (0.94) ears, mask and back beside them, in a column of their own */
+		static const gchar *const hints[CRAFT_ARMOUR_N_SLOTS] = { "H", "C", "L", "F", "S", "E", "M", "B" };
+		gint pw = 2 * step - l.gap + 12 * scale;
 		gint px = l.x0 - 6 * scale - pw - 4 * scale;
 		gint py = l.y0 - 6 * scale;
 		guint a;
 
 		DrawRectangle(px, py - 10 * scale, pw, 5 * step + 3 * l.gap + 12 * scale + 10 * scale, (Color){ 198, 198, 198, 235 });
 		draw_text_shadow("Wear", px + 3 * scale, py - 8 * scale, 7 * scale, RAYWHITE);
-		for (a = 0; a < 5; a++)
+		for (a = 0; a < CRAFT_ARMOUR_N_SLOTS; a++)
 		{
-			gint x = px + 6 * scale;
-			gint y = l.y0 + (gint)a * step + (a == 4 ? l.gap * 3 : 0);
+			gint x = px + 6 * scale + (a <= CRAFT_ARMOUR_OFFHAND ? step : 0);
+			gint y = l.y0 + (gint)(a <= CRAFT_ARMOUR_OFFHAND ? a : a - CRAFT_ARMOUR_EARS) * step + (a == CRAFT_ARMOUR_OFFHAND ? l.gap * 3 : 0);
 
 			if (draw_slot(self, &self->armour[a], x, y, l.cell, mouse, scale))
 				hover = SLOT_ARMOUR + (gint)a;
@@ -1148,7 +1158,7 @@ craft_client_draw_inventory(
 	if (hover >= 0)
 	{
 		const CraftItemStack *st = (hover >= SLOT_CONTAINER) ? &self->container[hover - SLOT_CONTAINER]
-		                           : (hover >= SLOT_ARMOUR && hover < SLOT_ARMOUR + 5) ? &self->armour[hover - SLOT_ARMOUR]
+		                           : (hover >= SLOT_ARMOUR && hover < SLOT_ARMOUR + CRAFT_ARMOUR_N_SLOTS) ? &self->armour[hover - SLOT_ARMOUR]
 		                           : (hover < 36) ? &self->inv[hover]
 		                           : (hover < SLOT_OUTPUT_ID) ? &self->grid[hover - 36] : &self->output;
 		guint button = craft_ui_shift() ? CRAFT_CLICK_SHIFT : CRAFT_CLICK_LEFT;
@@ -1550,6 +1560,8 @@ craft_client_draw_hud(
 	/* the air (0.47) */
 	craft_client_smog_hud(self, scale);
 	craft_client_radiation_hud(self, scale);
+	craft_client_ears_hud(self, scale);
+	craft_client_air_hud(self, scale);
 	craft_client_oxygen_hud(self, scale);
 	craft_client_ship_hud(self, scale);
 	/* what one points at in a rack (0.83) */

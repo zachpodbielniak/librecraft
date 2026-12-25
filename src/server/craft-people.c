@@ -1426,6 +1426,8 @@ attack(
 			craft_combat_fire(ctx, craft_entity_get_id(CRAFT_ENTITY(self)), FALSE, muzzle, dir, ammo,
 			                  gun->spread + (1.0 - self->accuracy) * 8.0, gun->damage_scale * scale);
 			craft_combat_noise(ctx, muzzle, gun->noise);
+			/* (0.94) and players hear it */
+			craft_ears_bang(ctx->server, ctx->region, gun->item, eye, dir);
 			self->loaded--;
 			/* a burst for automatics, then a breath */
 			self->fire_ready = now + MAX(gun->fire_ticks, 2u) + (gun->automatic ? 0u : (guint)(10.0 * (1.0 - self->accuracy)));

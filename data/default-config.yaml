@@ -164,6 +164,14 @@ client:
     # Range 0 to 1. Default: 1.0.
     effects_volume: 1.0
 
+    # How loud the ringing itself is played after a bang too many. 0 leaves only the dullness and the mark on the screen: for anybody whose own ears ring.
+    # Range 0 to 1. Default: 0.5.
+    tinnitus_volume: 0.5
+
+    # Sound goes round corners and through doors, is dull behind walls and rings in rooms and caves (0.94). Off, only distance and side count.
+    # true or false. Default: true.
+    rooms: true
+
     # Wind, water, caves and weather.
     # Range 0 to 1. Default: 0.8.
     ambient_volume: 0.8
@@ -840,6 +848,14 @@ server:
     # Explosions destroy terrain (structural collapse follows).
     # true or false. Default: true.
     explosions_break_blocks: true
+
+    # Fumes of what burns stay in closed rooms and use up their oxygen, and deep coal seams may let gas out that a flame sets off (docs/gameplay/gases.org).
+    # true or false. Default: true.
+    gases: true
+
+    # How long ears ring after loud shots and blasts without ear protection (docs/gameplay/combat/hearing.org): 1 as they would, 0 never.
+    # Range 0 to 5. Default: 1.0.
+    tinnitus: 1.0
 
     # Fire spreads to flammable blocks.
     # true or false. Default: true.

@@ -293,6 +293,14 @@ craft_session_load(
 	/* contracts (0.64) */
 	craft_quests_load(items, session, m);
 	craft_guide_read(session, m);
+	/* (0.94) how long their ears ring yet */
+	if (yaml_mapping_has_member(m, "ringing"))
+	{
+		gdouble rings = yaml_mapping_get_double_member(m, "ringing");
+
+		session->ears.ringing = isfinite(rings) ? CLAMP(rings, 0.0, 86400.0) : 0.0;
+		session->ears_dirty = session->ears.ringing > 0.0;
+	}
 	/* a zombie's infection (0.58) */
 	session->infected = yaml_mapping_has_member(m, "infected") && yaml_mapping_get_boolean_member(m, "infected");
 	return TRUE;
@@ -368,6 +376,8 @@ craft_session_save(
 	craft_guide_save_lines(session, armour);
 	if (session->infected)
 		g_string_append(armour, "infected: true\n");
+	if (session->ears.ringing >= 1.0)
+		g_string_append_printf(armour, "ringing: %d\n", (gint)session->ears.ringing);
 	if (session->has_spawn)
 	{
 		gchar sp[3][G_ASCII_DTOSTR_BUF_SIZE];

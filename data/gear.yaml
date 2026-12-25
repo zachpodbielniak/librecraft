@@ -79,6 +79,14 @@ patterns:
   - { match: "*_helmet", size: [2, 2] }
   - { match: "*_boots", size: [2, 2] }
   - { match: "*_suit", size: [3, 4] }
+  # 0.94
+  - { match: "wetsuit", size: [3, 4] }
+  - { match: "scuba_tank", size: [2, 4] }
+  - { match: "*ear_muffs", size: [2, 2] }
+  - { match: "diving_mask", size: [2, 1] }
+  - { match: "gas_mask", size: [2, 2] }
+  - { match: "swim_fins", size: [2, 3] }
+  - { match: "muzzle_brake", size: [2, 1] }
   - { match: "*_locomotive", size: [4, 4] }
   - { match: "*_bucket", size: [2, 2] }
   - { match: "bucket", size: [2, 2] }

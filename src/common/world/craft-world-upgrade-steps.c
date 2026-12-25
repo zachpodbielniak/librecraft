@@ -1450,6 +1450,19 @@ upgrade_52_to_53(
 	return TRUE;
 }
 
+/* 53 → 54 (0.94): players' ears, three more places to wear things */
+static gboolean
+upgrade_53_to_54(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1565,4 +1578,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_51_to_52, NULL, NULL);
 	craft_world_upgrader_add_step(self, 52, "units of racks to let, in blockdata/ (nothing to convert)",
 	                              upgrade_52_to_53, NULL, NULL);
+	craft_world_upgrader_add_step(self, 53, "ears that ring, ears, face and back to wear things on: more in players/ (nothing to convert)",
+	                              upgrade_53_to_54, NULL, NULL);
 }

@@ -88,7 +88,7 @@ In a mode with =death: { rule: body }=:
 :PROPERTIES:
 :CUSTOM_ID: commands
 :END:
-- =/wear ITEM= (operators): puts a fresh one straight on: a rig, backpack or secure container into its slot, a gun or melee weapon into its slot, armour where it is worn.
+- =/wear ITEM= (operators; since 0.94 also without the grid, for armour): puts a fresh one straight on: a rig, backpack or secure container into its slot, a gun or melee weapon into its slot, armour where it is worn.
 - =server.gameplay.inventory=: =mode= (the world mode's, the default), =classic= or =grid=. A world mode's =inventory.secure_container= is the one a grid player gets when they have none (=alpha_container= in survival-based modes).
 
 * How it is kept

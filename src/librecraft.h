@@ -67,6 +67,7 @@
 #include "common/game/craft-needs.h"
 #include "common/game/craft-model-table.h"
 #include "common/game/craft-gear.h"
+#include "common/game/craft-hearing.h"
 #include "common/game/craft-compute.h"
 #include "common/game/craft-ai-table.h"
 #include "common/game/craft-link-table.h"

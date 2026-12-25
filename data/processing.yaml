@@ -70,6 +70,8 @@ recipes:
   - { machine: machining_bench, in: { oak_planks: 2 }, out: gun_stock, count: 1, seconds: 10 }
   - { machine: machining_bench, in: { glass: 2, steel_ingot: 1, copper_ingot: 1 }, out: rifle_scope, count: 1, seconds: 25 }
   - { machine: machining_bench, in: { steel_ingot: 2, aluminium_ingot: 1 }, out: suppressor, count: 1, seconds: 25 }
+  # 0.94: less recoil, and louder for everybody beside and behind it
+  - { machine: machining_bench, in: { steel_ingot: 2 }, out: muzzle_brake, count: 1, seconds: 15 }
   - { machine: machining_bench, in: { circuit_board: 1, copper_sheet: 1, gun_spring: 1 }, out: impact_fuze, count: 4, seconds: 20 }
   - { machine: machining_bench, in: { iron_ingot: 4 }, out: flechettes, count: 32, seconds: 12 }
 

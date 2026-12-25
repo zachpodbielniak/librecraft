@@ -272,7 +272,7 @@ category_of(
 		{ "helmet", CAT_COMBAT }, { "chestplate", CAT_COMBAT }, { "leggings", CAT_COMBAT }, { "boots", CAT_COMBAT },
 		{ "shield", CAT_COMBAT }, { "gun_", CAT_COMBAT }, { "case", CAT_COMBAT }, { "primer", CAT_COMBAT },
 		{ "mould", CAT_COMBAT }, { "turret", CAT_COMBAT }, { "powder", CAT_COMBAT }, { "shot", CAT_COMBAT },
-		{ "aramid", CAT_COMBAT }, { "plate_carrier", CAT_COMBAT }, { "suppressor", CAT_COMBAT }, { "scope", CAT_COMBAT },
+		{ "aramid", CAT_COMBAT }, { "plate_carrier", CAT_COMBAT }, { "suppressor", CAT_COMBAT }, { "ear_", CAT_COMBAT }, { "muzzle_", CAT_COMBAT }, { "gas_m", CAT_COMBAT }, { "scope", CAT_COMBAT },
 		{ "canister", CAT_OIL }, { "oil", CAT_OIL }, { "plastic", CAT_OIL }, { "rubber", CAT_OIL }, { "bitumen", CAT_OIL },
 		{ "acid", CAT_OIL }, { "ammonia", CAT_OIL }, { "refinery", CAT_OIL }, { "pumpjack", CAT_OIL }, { "pipe", CAT_OIL },
 		{ "tank", CAT_OIL }, { "crude", CAT_OIL }, { "fiberglass", CAT_OIL }, { "distillation", CAT_OIL },

@@ -1136,6 +1136,7 @@ open_world(
 		craft_rack_set_table(racks);
 		craft_let_init(self);
 		craft_outages_init(self);
+		craft_talk_init(self);
 		if (!craft_customers_init(self, error))
 			return FALSE;
 		if (!craft_librecoin_init(self, error))
@@ -1286,6 +1287,7 @@ open_world(
 	    !craft_compute_load(self, error) || !craft_internet_load(self, error) ||
 	    !craft_ai_load(self, error))
 		return FALSE;
+	craft_talk_load(self);
 	/* (0.57) compounds cleared, and when */
 	craft_people_load_settlements(self, self->world_dir);
 	craft_residents_load(self);
@@ -1386,6 +1388,7 @@ save_world(
 	craft_compute_save(self);
 	craft_internet_save(self);
 	craft_ai_save(self);
+	craft_talk_save(self);
 	if (self->world_dir != NULL)
 	{
 		craft_people_save(self, self->world_dir);
@@ -3125,6 +3128,13 @@ run_command(
 		craft_internet_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "ai") == 0)
 		craft_ai_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "talk") == 0 && from != NULL)
+	{
+		/* (0.92) to a townsperson or a trader */
+		g_autofree gchar *said = g_strjoinv(" ", argv + 1);
+
+		craft_talk_command(self, from, said);
+	}
 	else if (g_strcmp0(cmd, "forecast") == 0 && from != NULL)
 		craft_weather_forecast(self, from);
 	else if (g_strcmp0(cmd, "rent") == 0)
@@ -5134,6 +5144,7 @@ craft_server_finalize(
 	craft_let_free(self);
 	craft_customers_free(self);
 	craft_outages_free(self);
+	craft_talk_free(self);
 	craft_dealers_free(self);
 	craft_librecoin_free(self);
 	craft_internet_free(self);
@@ -5463,6 +5474,7 @@ craft_server_stop(
 	craft_ai_stop(self);
 	/* (what the last answers really cost is known only now) */
 	craft_ai_save(self);
+	craft_talk_save(self);
 
 	if (self->service != NULL)
 	{

@@ -3018,6 +3018,42 @@ craft_internet_own_computer(
 }
 
 /**
+ * craft_internet_computers_of: (skip)
+ * @self: the server
+ * @owner: a player, lower case
+ * @out: (out caller-allocates) (array length=most): ids of their computers on a network
+ * @most: how many fit
+ *
+ * Returns: how many there are in @out
+ */
+guint
+craft_internet_computers_of(
+	CraftServer *self,
+	const gchar *owner,
+	guint32     *out,
+	guint        most
+){
+	CraftInternet *n = self->internet;
+	GHashTableIter iter;
+	gpointer v;
+	guint count = 0;
+
+	if (n == NULL)
+		return 0;
+	g_mutex_lock(&n->lock);
+	g_hash_table_iter_init(&iter, n->hosts);
+	while (count < most && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const Host *h = v;
+
+		if (h->computer != 0 && h->place != PLACE_NONE && g_strcmp0(h->owner, owner) == 0)
+			out[count++] = h->computer;
+	}
+	g_mutex_unlock(&n->lock);
+	return count;
+}
+
+/**
  * craft_internet_list_computers: (skip)
  * @self: the server
  * @from: a computer

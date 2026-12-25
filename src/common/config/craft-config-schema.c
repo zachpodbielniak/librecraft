@@ -646,6 +646,8 @@ static const CraftConfigOption schema[] = {
 	  "Requests a real day for one player; 0 is no limit." },
 	{ "server.ai.player_tokens_per_day", I, SC, "500000", NULL, 0, 1000000000000, NULL,
 	  "Tokens a real day for one player; 0 is no limit." },
+	{ "server.ai.townspeople", B, NF, "true", NULL, 0, 0, NULL,
+	  "Townspeople and traders answer /talk in their own words, by the smallest model and on the player's compute (0.92). They only talk." },
 	{ "server.ai.timeout_seconds", I, NF, "300", NULL, 10, 3600, NULL,
 	  "An answer that takes longer is given up." },
 	{ "server.ai.tiers_directory", T, NF, "", NULL, 0, 0, NULL,

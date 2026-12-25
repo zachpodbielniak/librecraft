@@ -415,6 +415,38 @@ function ai.stop(id) return net.call("ai", "stop", id) end
 -- ai.info(): enabled, compute, racks, tier, next, nextCompute, requests, tokens, questions
 function ai.info() return net.call("ai", "info") end
 
+-- ai.crew(verb [, robot [, mode]]): list, screen, start, stop your robots (0.92);
+-- the answer as text, or nil and why
+function ai.crew(verb, robot, mode)
+  local id, err = net.call("ai", "robots", verb, robot, mode)
+  if not id then return nil, err end
+  local timer = os.startTimer(10)
+  while true do
+    local e, a, ok, text = os.pullEventRaw()
+    if e == "terminate" then return nil, "stopped" end
+    if e == "timer" and a == timer then return nil, "no answer" end
+    if e == "ai_crew" and a == id then
+      if ok then return text end
+      return nil, text
+    end
+  end
+end
+-- ai.robots(): your robots: id, x, y, z, battery, capacity, on, mode
+function ai.robots()
+  local text, err = ai.crew("list")
+  if not text then return nil, err end
+  local out = {}
+  -- ID at X Y Z, battery B of C Wh, on, mode M; programs: ...
+  for line in text:gmatch("[^\n]+") do
+    local w = {}
+    for one in line:gmatch("%S+") do w[#w + 1] = one end
+    local function num(n) return tonumber(((w[n] or ""):gsub("[,;]", ""))) end
+    if #w[1] == 16 and w[2] == "at" then
+      out[#out + 1] = { id = w[1], x = num(3), y = num(4), z = num(5), battery = num(7), capacity = num(9), on = w[11] == "on,", mode = num(13) }
+    end
+  end
+  return out
+end
 -- ai.ask(text [, on_text]): asks and waits: the whole answer, or nil and why
 -- not.  on_text(piece) is called with each piece as it comes
 function ai.ask(text, on_text)

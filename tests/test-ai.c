@@ -184,7 +184,40 @@ stand_in(
 	if (said->len == 0)
 		g_string_append(said, argv[argc - 1]);
 	g_print("{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s\",\"model\":\"stub\",\"tools\":[]}\n");
-	if ((what = strstr(said->str, "SAY ")) != NULL)
+	/* what the foreman program asks (0.92), before anything a goal may say */
+	if (strstr(said->str, "You are the foreman of a crew") != NULL)
+	{
+		Door d;
+		g_autofree gchar *robots = NULL;
+		g_autofree gchar *answer = NULL;
+		gchar id[17] = "";
+
+		memset(&d, 0, sizeof(d));
+		if (config != NULL && door_open(&d, config) && door_hello(&d))
+			robots = door_call(&d, "my_robots", "{}");
+		if (robots != NULL && strlen(robots) > 16)
+		{
+			/* the first run of sixteen hex digits */
+			const gchar *c;
+
+			for (c = robots; *c != '\0' && *id == '\0'; c++)
+				if (strspn(c, "0123456789abcdef") >= 16)
+					g_strlcpy(id, c, sizeof(id));
+		}
+		if (strstr(said->str, "Load and start nothing yet") != NULL)
+			answer = g_strdup_printf("%s goes up and down.\nIt may run out of battery.", id);
+		else if (strstr(said->str, "load it with load_robot") != NULL)
+		{
+			g_autofree gchar *args = g_strdup_printf("{\"robot\":\"%s\",\"name\":\"crew.lua\",\"text\":\"while true do robot.up() robot.down() end\","
+			                                         "\"mode\":4,\"label\":\"crew\"}", id);
+
+			answer = door_call(&d, "load_robot", args);
+		}
+		else
+			answer = g_strdup("It goes up and down.");
+		stand_in_says(answer);
+	}
+	else if ((what = strstr(said->str, "SAY ")) != NULL)
 		{
 		g_autofree gchar *back = g_strdup_printf("[%s]", g_strchomp(what + 4));
 
@@ -897,6 +930,119 @@ test_leased(
 	bot_free(bob);
 }
 
+/* a merchant beside the player */
+static void
+stall(
+	World *w
+){
+	guint i;
+
+	commandf(w, "/fill %d 65 %d %d 65 %d trade_stall 513", w->x, w->z + 3, w->x, w->z + 3);
+	for (i = 0; i < 400; i++)
+	{
+		GHashTableIter iter;
+		gpointer v;
+		gboolean there = FALSE;
+
+		g_hash_table_iter_init(&iter, w->bot->entities);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			there = there || g_strcmp0(v, "trader_merchant") == 0;
+		if (there)
+			break;
+		bot_pump(w->bot, 25);
+	}
+}
+
+/* (0.92) a trader who answers, remembers, and can do nothing but talk */
+static void
+test_talk(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	stall(w);
+	/* no compute: what they always say */
+	command(w, "/talk SAY good day");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Are you buying?"));
+	office(w);
+	/* (one of their computers has to run: that is what reaches the racks) */
+	typed(w, 2, "clear");
+	bot_pump(w->bot, 1500);
+	command(w, "/talk SAY good day");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "The trader: [good day Answer as yourself.]"));
+	/* the second time it is told what was said the first */
+	command(w, "/talk and how are you");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Now the player says: and how are you Answer as yourself.]"));
+	g_assert_false(bot_chat_contains(w->bot, "0 chests"));
+}
+
+/* nobody who only talks gets at a tool */
+static void
+test_talk_tools(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	stall(w);
+	office(w);
+	typed(w, 2, "clear");
+	bot_pump(w->bot, 1500);
+	/* the stand-in says the names of the tools it has: none */
+	command(w, "/talk what can you do for me");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "The trader: "));
+	g_assert_true(bot_chat_contains(w->bot, "I lost my thread"));
+	g_assert_false(bot_chat_contains(w->bot, "my_storage"));
+	/* a computer's question does */
+	ask(w, "what can you do for me", "my_storage");
+}
+
+/* (0.92) a crew of one: planned, accepted, loaded, started, and stopped when
+ * its battery budget is gone, whatever the AI thinks of it */
+static void
+test_foreman(
+	World         *w,
+	gconstpointer  data
+){
+	guint16 item = ITEM("worker_robot");
+	guint i;
+
+	(void)data;
+	office(w);
+	command(w, "/give Hero worker_robot 1");
+	BOT_WAIT(w->bot, bot_count(w->bot, item) == 1);
+	for (i = 0; i < 9 && w->bot->inv[i].item != item; i++)
+		;
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->bot->spawn[0], 65.0, w->bot->spawn[2], 180.0, -40.0, TRUE));
+	bot_pump(w->bot, 100);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(w->bot, bot_count(w->bot, item) == 0);
+	typed(w, 2, "= #ai.robots() .. ' robots ' .. ai.robots()[1].capacity");
+	expect(w, "1 robots 200");
+	typed(w, 2, "= ai.crew('stop', 'ffffffffffffffff')");
+	expect(w, "no such robot");
+	/* no is no */
+	typed(w, 2, "clear");
+	prompt(w);
+	typed(w, 2, "foreman -b 3 go up and down");
+	expect(w, "Go ahead?");
+	g_assert_true(shows(w, "goes up and down"));
+	commandf(w, "/type %d 65 %d no", w->x + 2, w->z);
+	expect(w, "Nothing was done.");
+	typed(w, 2, "clear");
+	prompt(w);
+	typed(w, 2, "foreman -b 3 go up and down");
+	expect(w, "Go ahead?");
+	commandf(w, "/type %d 65 %d yes", w->x + 2, w->z);
+	expect(w, "1 at work");
+	for (i = 0; i < 1600 && !shows(w, "budget is used up"); i++)
+		bot_pump(w->bot, 25);
+	g_assert_true(shows(w, "budget is used up"));
+	prompt(w);
+	typed(w, 2, "= ai.robots()[1].on and 'still on' or 'it stands still'");
+	expect(w, "it stands still");
+}
+
 /* the owner's daily limit, which a restart does not lift */
 static void
 test_limit(
@@ -1127,6 +1273,9 @@ main(
 	ADD("wild", code, test_wild);
 	ADD("compute", code, test_compute);
 	ADD("leased", slow, test_leased);
+	ADD("talk", code, test_talk);
+	ADD("talk-tools", code, test_talk_tools);
+	ADD("foreman", code, test_foreman);
 	ADD("limit", two, test_limit);
 	ADD("off", off, test_off);
 	ADD("operate", operate, test_operate);

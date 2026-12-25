@@ -501,6 +501,7 @@ AI in the game's computers (docs/configuration/ai.org). Answers come from a comm
 - =server.ai.tokens_per_day= (integer, 0 to 1000000000000, default =2000000=, *security*) :: Tokens a real day for the whole server, questions and answers; 0 is no limit.
 - =server.ai.player_requests_per_day= (integer, 0 to 1000000, default =100=, *security*) :: Requests a real day for one player; 0 is no limit.
 - =server.ai.player_tokens_per_day= (integer, 0 to 1000000000000, default =500000=, *security*) :: Tokens a real day for one player; 0 is no limit.
+- =server.ai.townspeople= (boolean, default =true=) :: Townspeople and traders answer /talk in their own words, by the smallest model and on the player's compute (0.92). They only talk.
 - =server.ai.timeout_seconds= (integer, 10 to 3600, default =300=) :: An answer that takes longer is given up.
 - =server.ai.tiers_directory= (string, default =""=) :: A folder with an ai.yaml of your own: which model how much compute buys. Empty: the game's own.
 - =server.ai.build_blocks= (integer, 0 to 8192, default =512=, *security*) :: Blocks an AI may place or remove in one plan, after its player accepted it; 0: it never builds.

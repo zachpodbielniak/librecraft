@@ -1177,6 +1177,10 @@ server:
     # Range 0 to 1000000000000. Default: 500000. SECURITY: read the description before changing.
     player_tokens_per_day: 500000
 
+    # Townspeople and traders answer /talk in their own words, by the smallest model and on the player's compute (0.92). They only talk.
+    # true or false. Default: true.
+    townspeople: true
+
     # An answer that takes longer is given up.
     # Range 10 to 3600. Default: 300.
     timeout_seconds: 300

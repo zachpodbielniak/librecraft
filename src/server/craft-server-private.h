@@ -839,6 +839,7 @@ struct _CraftServer
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
 	struct _CraftCustomers *customers;      /* (owned) (nullable) who else rents compute: craft-customers.c (0.92) */
+	struct _CraftTalks     *talks;          /* (owned) what was said to townspeople: craft-talk.c (0.92) */
 	struct _CraftOutages   *outages;        /* (owned) what goes wrong: craft-outages.c (0.92) */
 	struct _CraftLets      *lets;           /* (owned) compute let to others: craft-let.c (0.90) */
 	struct _CraftDealers   *dealers;        /* (owned) (nullable) who takes only librecoin: craft-dealers.c (0.91) */
@@ -2817,6 +2818,7 @@ typedef struct _CraftLibrecoin CraftLibrecoin;
 typedef struct _CraftDealers CraftDealers;
 typedef struct _CraftCustomers CraftCustomers;
 typedef struct _CraftOutages CraftOutages;
+typedef struct _CraftTalks CraftTalks;
 
 /* what a player has leased of another's */
 typedef struct
@@ -2846,6 +2848,15 @@ void         craft_customers_save            (CraftServer         *self,
                                               GString             *out);
 void         craft_customers_load            (CraftServer         *self,
                                               YamlMapping         *top);
+
+/* craft-talk.c (0.92): townspeople who answer */
+void         craft_talk_init                 (CraftServer         *self);
+void         craft_talk_free                 (CraftServer         *self);
+void         craft_talk_command              (CraftServer         *self,
+                                              CraftSession        *s,
+                                              const gchar         *words);
+void         craft_talk_save                 (CraftServer         *self);
+void         craft_talk_load                 (CraftServer         *self);
 
 /* craft-outages.c (0.92): wear, fires, thieves, break-ins */
 /* the "district" of raiders who came for a rack */

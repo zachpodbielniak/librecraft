@@ -56,6 +56,18 @@ GVariant          *craft_ai_call         (CraftServer          *self,
                                           guint32               computer,
                                           GVariant             *args,
                                           GError              **error);
+/* a person's answer (0.92): @text is %NULL when there is none; the global tick */
+typedef void     (*CraftAiSpoken)        (CraftServer          *self,
+                                          const gchar          *player,
+                                          const gchar          *text,
+                                          gpointer              data);
+gboolean           craft_ai_speak        (CraftServer          *self,
+                                          const gchar          *player,
+                                          const gchar          *prompt,
+                                          CraftAiSpoken         spoken,
+                                          gpointer              data,
+                                          GDestroyNotify        destroy,
+                                          gchar               **why);
 gdouble            craft_ai_credit       (CraftServer          *self,
                                           gint64                rack,
                                           const gdouble        *running,

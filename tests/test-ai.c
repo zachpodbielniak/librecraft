@@ -199,10 +199,12 @@ stand_in(
 			robots = door_call(&d, "my_robots", "{}");
 		if (robots != NULL && strlen(robots) > 16)
 		{
-			/* the first run of sixteen hex digits */
+			/* the first run of sixteen hex digits: of the accepted plan once there
+			 * is one, as the list may come in another order the next time */
+			const gchar *accepted = strstr(said->str, "The plan, which I accepted:");
 			const gchar *c;
 
-			for (c = robots; *c != '\0' && *id == '\0'; c++)
+			for (c = (accepted != NULL) ? accepted : robots; *c != '\0' && *id == '\0'; c++)
 				if (strspn(c, "0123456789abcdef") >= 16)
 					g_strlcpy(id, c, sizeof(id));
 			/* and another robot's, if there is one: it is not wanted */

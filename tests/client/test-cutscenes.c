@@ -1193,7 +1193,18 @@ static gboolean
 by_script(
 	CraftClient *c
 ){
+	static gdouble looked;
+
+	/* at the floor before one's feet; the server hears of it a moment later */
 	if (step_frames == 1)
+	{
+		c->yaw = 0.0;
+		c->pitch = -35.0;
+		looked = GetTime();
+	}
+	if (GetTime() - looked < 1.0)
+		return FALSE;
+	if (c->cutscenes->script == NULL)
 	{
 		g_assert_false(craft_client_set_cutscene(c, ""));
 		g_assert_false(craft_client_set_cutscene(c, "x@"));
@@ -1201,9 +1212,6 @@ by_script(
 		g_assert_false(craft_client_set_cutscene(c, "x@-1"));
 		g_assert_false(craft_client_set_cutscene(c, "x@900"));
 		g_assert_true(craft_client_set_cutscene(c, "blast_door@0.5"));
-		/* at the floor before one's feet */
-		c->yaw = 0.0;
-		c->pitch = -35.0;
 	}
 	if (c->cutscenes->began == 0)
 	{

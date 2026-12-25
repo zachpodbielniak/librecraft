@@ -100,6 +100,7 @@ struct _CraftSession
 	gint64         traded_at;         /* (0.91) at an exchange, monotonic */
 	gdouble        vehicle_air;       /* (0.91) seconds a land vehicle has had nothing under it, and from what height */
 	gdouble        vehicle_air_from;
+	guint64        vehicle_put_tick;  /* the region tick the server last looked for ground under it */
 	gboolean       board_moved;       /* things or coins went to or from the board or bank: all is saved when they leave */
 	gboolean       claim_admin;       /* an operator's next stake makes an admin claim */
 	gboolean       claims_dirty;      /* send it the claims around it */
@@ -2012,6 +2013,13 @@ void         craft_portals_send              (CraftServer       *self,
 void         craft_nuclear_init              (CraftServer       *self);
 void         craft_nuclear_free              (CraftServer       *self);
 void         craft_nuclear_global_tick       (CraftServer       *self);
+gboolean     craft_player_aimed_block        (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gdouble            reach,
+                                              gint              *out);
+void         craft_session_sound             (CraftSession      *s,
+                                              const gchar       *name);
 gboolean     craft_session_wears             (CraftServer       *self,
                                               CraftSession      *s,
                                               const gchar       *name);
@@ -2983,6 +2991,15 @@ gboolean     craft_let_command               (CraftServer         *self,
                                               gint                 argc,
                                               gchar              **argv);
 gchar       *craft_let_html                  (CraftServer         *self);
+void         craft_let_bay_settle            (CraftServer         *self,
+                                              gint64               key,
+                                              const gchar         *owner,
+                                              gdouble              share);
+gboolean     craft_let_bay_pay               (CraftServer         *self,
+                                              gint64               key,
+                                              const gchar         *tenant,
+                                              gint64               amount,
+                                              gchar              **why);
 void         craft_let_save                  (CraftServer         *self,
                                               GString             *out);
 void         craft_let_load                  (CraftServer         *self,

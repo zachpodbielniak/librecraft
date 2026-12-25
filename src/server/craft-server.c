@@ -789,6 +789,8 @@ configure_computers(
 	                 craft_config_get_boolean(self->config, "server.power.enabled");
 	l->memory = (gsize)craft_config_get_int(self->config, "server.computers.max_memory");
 	l->disk = (gsize)craft_config_get_int(self->config, "server.computers.max_disk");
+	l->shelf = (gsize)craft_config_get_int(self->config, "server.computers.shelf_bytes_per_gb");
+	l->shelf_most = (gsize)craft_config_get_int(self->config, "server.computers.max_shelf");
 	l->floppy = (gsize)craft_config_get_int(self->config, "server.computers.floppy_size");
 
 	/* 1. runtimes */
@@ -3139,6 +3141,23 @@ run_command(
 		craft_weather_forecast(self, from);
 	else if (g_strcmp0(cmd, "rent") == 0)
 		craft_rent_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "bay") == 0 && from != NULL && from->region != NULL)
+	{
+		/* (0.93) units of the rack they look at, to let or to rent */
+		CraftBlockEntity *rack = NULL;
+		g_autofree gchar *line = NULL;
+		gint at[3];
+
+		if (craft_player_aimed_block(self, from->region, from, 6.5, at))
+			rack = craft_region_block_entity_at(from->region, at[0], craft_parts_main_y(self, from->region, at[0], at[1], at[2]), at[2]);
+		if (rack == NULL || !CRAFT_IS_RACK(rack))
+			reply(self, from, "Look at a rack first.");
+		else
+		{
+			line = craft_rack_bay_command(self, from, CRAFT_RACK(rack), argc - 1, argv + 1);
+			reply(self, from, "%s", line);
+		}
+	}
 	else if (g_strcmp0(cmd, "reactor") == 0)
 	{
 		/* nuclear power (0.49): anyone reads, operators change */

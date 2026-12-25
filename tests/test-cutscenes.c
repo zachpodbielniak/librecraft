@@ -16,6 +16,7 @@
  * tests/client/test-cutscenes.c plays them.
  */
 #include "librecraft.h"
+#include <glib/gstdio.h>
 #include "server/craft-server-private.h"
 #include "craft-test-bot.h"
 
@@ -135,6 +136,33 @@ test_refused(void)
 		g_test_message("  %s", why->message);
 		g_assert_true(g_str_has_prefix(why->message, "cutscene t: "));
 		g_assert_nonnull(strstr(why->message, bad[i].says));
+	}
+	/* (0.93) too many ways to try before it begins: 24 ways, 16 of nearer, 16 turns, both hands */
+	{
+		g_autoptr(GString) text = g_string_new("nearer: [");
+		g_autoptr(GError) why = NULL;
+
+		for (i = 0; i < 16; i++)
+			g_string_append(text, i > 0 ? ", 0.5" : "0.5");
+		g_string_append(text, "]\nturns: [");
+		for (i = 0; i < 16; i++)
+			g_string_append(text, i > 0 ? ", 5" : "5");
+		g_string_append(text, "]\nshots: [ { seconds: 2, ways: [ ");
+		for (i = 0; i < 12; i++)
+			g_string_append(text, i > 0 ? ", { path: [0, 1, 1] }" : "{ path: [0, 1, 1] }");
+		g_string_append(text, " ] } ]\n");
+		g_assert_null(craft_cutscene_parse("t", text->str, &why));
+		g_test_message("%s", why->message);
+		g_assert_nonnull(strstr(why->message, "ways to film it are too many"));
+	}
+	/* no file at all: a folder; one that could be read for ever is refused alike */
+	{
+		g_autoptr(GError) why = NULL;
+		g_autofree gchar *dir = g_dir_make_tmp("craft-scene-XXXXXX.yaml", NULL);
+
+		g_assert_null(craft_cutscene_load(dir, &why));
+		g_assert_nonnull(strstr(why->message, "it is no file"));
+		g_rmdir(dir);
 	}
 	for (i = 0; i < G_N_ELEMENTS(names); i++)
 	{

@@ -2091,9 +2091,18 @@ craft_train_station_new(void)
 
 /* ── the track layer and rolling stock in hand ───────────────────────── */
 
-/* the first solid block along the player's view, within @reach */
-static gboolean
-aimed_block(
+/**
+ * craft_player_aimed_block: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player
+ * @reach: blocks
+ * @out: (out) (array fixed-size=3): the first solid block along their view
+ *
+ * Returns: whether there is one
+ */
+gboolean
+craft_player_aimed_block(
 	CraftServer     *self,
 	CraftTickRegion *region,
 	CraftSession    *s,
@@ -2168,7 +2177,7 @@ craft_railway_use_item(
 		gdouble yaw = s->yaw * G_PI / 180.0;
 		gdouble look[2] = { -sin(yaw), -cos(yaw) };
 
-		if (!aimed_block(self, region, s, 8.0, c))
+		if (!craft_player_aimed_block(self, region, s, 8.0, c))
 		{
 			craft_rail_tell(s, "Aim at the track to set it down on.");
 			return TRUE;
@@ -2222,7 +2231,7 @@ craft_railway_use_item(
 			craft_rail_tell(s, "Track layer cleared.");
 			return TRUE;
 		}
-		if (aimed_block(self, region, s, LAYER_START_REACH, c))
+		if (craft_player_aimed_block(self, region, s, LAYER_START_REACH, c))
 		{
 			gdouble p[3] = { c[0] + 0.5, c[1] + 1.0, c[2] + 0.5 };
 			guint seg;
@@ -2294,7 +2303,7 @@ craft_railway_use_item(
 		gdouble p[3];
 		RailNode *n;
 
-		if (!aimed_block(self, region, s, LAYER_START_REACH, c))
+		if (!craft_player_aimed_block(self, region, s, LAYER_START_REACH, c))
 		{
 			craft_rail_tell(s, "Aim at the ground (or the end of a track) where the track should start.");
 			return TRUE;
@@ -2323,7 +2332,7 @@ craft_railway_use_item(
 		gdouble laid = 0.0;
 		guint end;
 
-		if (!aimed_block(self, region, s, LAYER_END_REACH, c))
+		if (!craft_player_aimed_block(self, region, s, LAYER_END_REACH, c))
 		{
 			craft_rail_tell(s, "Aim at the ground where the track should go.");
 			return TRUE;

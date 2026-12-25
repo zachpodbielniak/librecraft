@@ -2243,6 +2243,16 @@ craft_player_handle(
 			y = craft_parts_main_y(self, region, x, y, z);
 			/* someone else's: only who may open their containers */
 			/* Fix: CWE-862 - nor in somebody else's hideout, as with its window */
+			/* (0.93) a tenant reaches the units they rent, whoever's land it is */
+			{
+				CraftBlockEntity *rack = craft_region_block_entity_at(region, x, y, z);
+
+				if (rack != NULL && CRAFT_IS_RACK(rack) && craft_rack_is_tenant(CRAFT_RACK(rack), s->name, unit))
+				{
+					craft_rack_use(self, region, s, x, y, z, unit, pull);
+					return TRUE;
+				}
+			}
 			if (craft_claims_check(self, s, x, y, z, CRAFT_CLAIM_ACTION_USE) && craft_hideout_may_build(self, s, x, z))
 			{
 				craft_rent_note_box(self, x, y, z);

@@ -200,6 +200,7 @@ craft_outages_break_in(
 		return FALSE;
 	if (wall >= strength)
 	{
+		craft_session_sound(s, "firewall");
 		say(s, "Somebody tried to get into your network (strength %u). Your firewalls (%u) held.", strength, wall);
 		return FALSE;
 	}
@@ -210,6 +211,7 @@ craft_outages_break_in(
 	g_mutex_lock(&o->lock);
 	g_hash_table_replace(o->locked, g_steal_pointer(&who), until);
 	g_mutex_unlock(&o->lock);
+	craft_session_sound(s, "break_in");
 	say(s, "Somebody broke into your network (strength %u, your firewalls %u)! Your racks stand still for %.0f minutes%s.", strength, wall, ceil(seconds / 60.0),
 	    backup > 0.0 ? ", with a backup to go back to" : "; a disk shelf with a backup would make that a third");
 	return TRUE;
@@ -310,7 +312,7 @@ craft_outages_use_item(
 		if (lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2])))
 			break;
 	}
-	craft_region_sound(self, region, "fizz", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
+	craft_region_sound(self, region, "extinguisher", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 	if (s->mode != CRAFT_GAME_MODE_CREATIVE)
 	{
 		CraftItemStack st = *held;
@@ -362,6 +364,7 @@ craft_outages_mend(
 		craft_inventory_set(s->inventory, i, st.count > 0 ? &st : NULL);
 		s->inv_dirty = TRUE;
 		s->container_dirty = TRUE;
+		craft_session_sound(s, "mend");
 		return TRUE;
 	}
 	say(s, "Mending a server takes a circuit board.");

@@ -1380,8 +1380,49 @@ derived:
     cost: none
     shipped: assets/src/items/frame_463.png, packed into data/textures/items.png
 
+  - name: datacenter-sounds-0.93
+    tool: create_sound_effect
+    ids:
+      server_hum_loop: f1105f8b-316b-429d-98bf-fd76468a5b4c
+      workstation_loop: f3456e7a-a35d-468e-8c60-baf402a1433b
+      dish_loop: 2a3f380d-b27b-4e38-be85-e40ac902e0bb
+      hover_loop: 002c6c95-22e7-41df-875d-6b0e69b028ba
+      reactor_loop: c310ec81-d880-40ff-988f-3aec0205b97e
+      rack_open: b26a4e93-1f37-4312-a37a-a25a490f75af
+      rack_close: d740628f-f3f0-43ef-b2fd-29697f3dc69f
+      server_in: 0860635f-384d-46b8-9f61-76d14161c04f
+      server_out: 55c8b023-2d71-44ba-b842-aec15852de48
+      rack_alarm: 26ef72e3-92af-44ff-9bcd-7c260a4629c0
+      rack_trip: e1b204f7-3932-4870-a7ce-20229dcb623e
+      rack_start: 7839ef1b-0352-44f9-8237-17c5b5d13d0e
+      extinguisher: ad56dc86-5386-45a5-a3ef-6f4e0a4d89ef
+      mend: ac2ec20f-e9de-4c29-aeff-3524770ac4d1
+      librecoin: 2e35d993-e700-4592-ad86-6fd268c28156
+      exchange: e1f5457c-58fe-4330-9b25-3a0572c0bcbc
+      dealer: 57254ac5-241e-4e22-a929-34bbfc535f5c
+      drop_found: 389377cc-1c94-44cc-b4e4-836697627ed3
+      break_in: f569bd5f-9473-4519-8f2d-b06686986430
+      firewall: 8ec26a48-752c-4b18-94f0-e57d4a7741a6
+      shot_coil_rifle: 852c321f-f0bb-4b2a-8af0-caa93e61b1b4
+      ai_done: c9548b65-e973-4ed4-bd5d-b2b1dc2cc2f0
+      customer_paid: ea382246-8221-4b25-bb46-3595d7efd800
+      camera_shutter: 04f66747-1154-4a17-bd07-887383ec0bae
+      drone_loop: 75518570-1b95-493d-bc91-3fa78ddf8d9d
+    date: 2026-12-24
+    cost: about 45 generations
+    shipped: data/sounds/<name>.ogg (mono Vorbis q4 by ffmpeg, levelled and limited; the loops crossfaded by tools/craft-loop-crossfade.py)
+
+  - name: datacenter-and-mars-music-0.93
+    tool: create_music, make_music_loop
+    ids:
+      datacenter: 9709d9f4-5483-4f1c-b675-946cb39f4598
+      mars: 31fc77f9-5f18-4eb5-b30b-eb8b64d7fd33
+    date: 2026-12-24
+    cost: 28 generations
+    shipped: data/music/{datacenter,mars}_{intro,loop}.ogg (3 dB down)
+
 totals:
-  pixellab: 675 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects; 0.80: 10 for the tiles of the lost base; 0.91: 10 for the icons of what dealers sell)
+  pixellab: about 748 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects; 0.80: 10 for the tiles of the lost base; 0.91: 10 for the icons of what dealers sell; 0.93: about 73 for 25 sound effects and 2 tracks)
   meshy: 550 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley, 15 the Mars lander, 30 the sentinel)
   derived: 0 (124 block tiles and 44 icons made locally; the decor sheet, 208-223, since 0.33; the dies, 260-265, since 0.41; the crops, 256-279, since 0.42)
 

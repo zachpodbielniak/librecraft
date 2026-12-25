@@ -445,6 +445,7 @@ finish(
 		else
 			craft_held_pay_in(self, k->currency, p->shown, w->reward, k->id);
 		p->record = MIN(p->record + 1, RECORD_MOST);
+		craft_session_sound(craft_server_find_session(self, p->shown), "customer_paid");
 		say(self, p->shown, "%s is content (%.0f %%): %" G_GINT64_FORMAT " %s, and your deposit back.", k->label, there, w->reward, money(k));
 	}
 	else

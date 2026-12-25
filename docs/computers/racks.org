@@ -71,6 +71,10 @@ A /unit/ (U) is the height of the thinnest server. Every [[#gear][power strip]] 
 
 [[file:../images/m76-ghost.png]]
 
+*Doors.* A rack's front door swings aside while you point at it with something for it in hand, or sneak to take something out, and while anybody has its window open. An open frame has none.
+
+[[file:../images/m86-rack-door.png]]
+
 *In the window.* Use the rack with nothing in hand (or not pointing at its front).
 
 [[file:../images/m76-window.png]]
@@ -96,6 +100,19 @@ Wire goes to the rack once, at its lowest block; its own strip feeds all that is
 | dimmer | on, nothing to do |
 | dark | switched off |
 | a red lamp at the right | it should run and cannot: no electricity, or the rack may draw no more |
+
+* What disk shelves are for
+:PROPERTIES:
+:CUSTOM_ID: storage
+:END:
+- *Your computers' files.* Each of your computers may keep 64 KiB more for every GB running in your racks (a level 2 shelf: 12.5 MiB), at most 16 MiB more. =fs.getFreeSpace("/")= counts it. The files lie on the computer; when the shelves stop nothing is lost, but nothing more goes in until they run or something is deleted. The numbers: =server.computers.shelf_bytes_per_gb= and =server.computers.max_shelf=.
+- *Backups.* =put= copies a file to another of your computers ([[file:internet.org][the network]]), and shelves make room for it there. With enough storage running, a [[file:../gameplay/outages.org][break-in]] does less harm.
+
+* Letting out units
+:PROPERTIES:
+:CUSTOM_ID: bays
+:END:
+Up to three players may have servers of their own in one rack of yours: see [[file:../gameplay/compute-rent.org::#bays][Units of a rack]].
 
 * Making them
 :PROPERTIES:
@@ -164,5 +181,4 @@ end
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-- Racks have no doors to open and shut.
-- The storage of disk shelves is counted, but nothing is kept on it yet.
+- Doors are for the eye: a closed one keeps nobody out (a [[file:../gameplay/claims.org][claim]] does), and a rack cools the same either way.

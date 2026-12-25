@@ -70,6 +70,16 @@ gboolean          craft_rack_use                 (CraftServer        *self,
                                                   gint                z,
                                                   guint               unit,
                                                   gboolean            pull);
+void              craft_rack_vacate              (CraftServer        *server,
+                                                  CraftRack          *self);
+gboolean          craft_rack_is_tenant           (CraftRack          *self,
+                                                  const gchar        *who,
+                                                  guint               unit);
+gchar            *craft_rack_bay_command         (CraftServer        *server,
+                                                  struct _CraftSession *s,
+                                                  CraftRack          *self,
+                                                  gint                argc,
+                                                  gchar             **argv);
 void              craft_cooling_region_tick      (CraftServer        *self,
                                                   struct _CraftTickRegion *region);
 gboolean          craft_cooling_room_closed      (struct _CraftTickRegion *region,

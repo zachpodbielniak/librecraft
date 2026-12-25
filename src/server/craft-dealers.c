@@ -500,6 +500,7 @@ collect(
 		craft_trade_give(self, region, s, item, count);
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 		s->contracts_dirty = TRUE;
+		craft_session_sound(s, "drop_found");
 		/* Fix: CWE-662 - when they leave, all is saved: not the thing in their
 		 * pack without the drop being gone */
 		s->board_moved = TRUE;
@@ -602,6 +603,7 @@ craft_dealers_interact(
 		return FALSE;
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || craft_entity_is_removed(entity) || !in_reach(entity, s))
 		return TRUE;
+	craft_session_sound(s, "dealer");
 	craft_player_return_grid(self, region, s);
 	s->container_open = TRUE;
 	s->container_vehicle = craft_entity_get_id(entity);

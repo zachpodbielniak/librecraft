@@ -515,6 +515,16 @@ craft_vehicles_dismount(
 
 		craft_vehicle_set_rider(v, s->seat, 0);
 		craft_vehicle_get_state(v, &st);
+		if (s->seat == 0)
+		{
+			CraftVehicleFlight *f = craft_vehicle_flight(v);
+
+			f->known = TRUE;
+			f->air = s->vehicle_air;
+			f->from = s->vehicle_air_from;
+			f->left_at = g_get_monotonic_time();
+			memcpy(f->credit, s->vehicle_credit, sizeof(f->credit));
+		}
 		/* (0.78) parked in a rented place: its load is looked after there */
 		if (s->seat == 0 && craft_vehicle_get_camper(v) == NULL)
 			craft_rent_note_vehicle(self, s->name, craft_vehicle_get_uid(v), st.pos[0], st.pos[2]);
@@ -1386,8 +1396,26 @@ craft_vehicles_mount(
 	s->vehicle_tick = region->ticks;
 	s->vehicle_credit[0] = MOVE_JITTER;
 	s->vehicle_credit[1] = CLIMB_START;
-	s->vehicle_air = 0.0;
+	/* Fix: CWE-840 - getting out and in again is no second start in the air:
+	 * where it stands, the first move finds that */
+	{
+		const CraftVehicleFlight *f = craft_vehicle_flight(v);
+		CraftVehicleState now;
+
+		craft_vehicle_get_state(v, &now);
+		s->vehicle_air = f->known ? MAX(f->air, 1.5) : 1.5;
+		/* (where it began to fall counts only while it does) */
+		s->vehicle_air_from = (f->known && f->air > 0.0) ? MAX(f->from, now.pos[1]) : now.pos[1];
+	}
 	s->vehicle_credit[2] = CLIMB_START;
+	/* Fix: CWE-770 - out and in again at once is no new start: what was used up is */
+	{
+		const CraftVehicleFlight *f = craft_vehicle_flight(v);
+		guint i;
+
+		for (i = 0; seat == 0 && f->known && g_get_monotonic_time() - f->left_at < G_USEC_PER_SEC / 2 && i < 3; i++)
+			s->vehicle_credit[i] = MIN(s->vehicle_credit[i], f->credit[i]);
+	}
 	s->vehicle_coast = (spec->tank == 0 || craft_vehicle_get_fuel(v) > 0.0) ? craft_vehicle_coast_distance(spec) : 0.0;
 	s->vehicle_rejects = 0;
 	{
@@ -1846,7 +1874,10 @@ craft_vehicles_move(
 			{
 				p[0] = st.pos[0];
 				p[2] = st.pos[2];
-				p[1] = MIN(st.pos[1], standing_level(self, region, spec, st.pos, s->vehicle_air_from - due));
+				/* Fix: CWE-400 - looked for once a tick, however many moves came: the rest stand still */
+				p[1] = (s->vehicle_put_tick == region->ticks) ? st.pos[1]
+				       : MIN(st.pos[1], standing_level(self, region, spec, st.pos, s->vehicle_air_from - due));
+				s->vehicle_put_tick = region->ticks;
 				h = 0.0;
 				dy = p[1] - st.pos[1];
 				/* (its time in the air ends when it stands: the next move finds that) */

@@ -1,5 +1,5 @@
 #+title: Graphics
-#+description: Every graphics option and what it costs; the picture quality levels off, low, medium and high with pictures; glow, film curve, exposure, wet streets and puddles; how it works inside, and its limits
+#+description: Every graphics option and what it costs; the picture quality levels auto, off, low, medium and high with pictures; glow, film curve, exposure, wet streets and puddles; how it works inside, and its limits
 #+authors: Zach Podbielniak
 #+categories: librecraft docs configuration graphics
 #+created: 2026-12-24T17:30:00-0500
@@ -20,7 +20,9 @@ Settings > Video changes these while you play. In =config.yaml= they are under =
 :END:
 =client.graphics.quality= (Settings > Video > Picture) says how the finished picture is made. It takes effect at once.
 
-| | =off= | =low= | =medium= (default) | =high= |
+The default is =auto=: =low= on a *Steam Deck* or *Steam Frame*, =medium= on anything else.
+
+| | =off= | =low= | =medium= | =high= |
 |-+-+-+-+-|
 | Lamps, lava, fires, screens and the sun glow | no | a little | yes | widest |
 | Film curve, slow exposure | no | yes | yes | yes |
@@ -30,7 +32,7 @@ Settings > Video changes these while you play. In =config.yaml= they are under =
 | Rings where drops fall in | - | no | yes | yes |
 
 - =off= is the world drawn plainly, to the pixel as it was before there were levels.
-- =low= is the level for a *Steam Deck* and other small graphics chips. Nothing sets it by itself: the =deck= preset of [[file:options.org][client.controls.pad.preset]] is about buttons only. Pick it in the settings once, or write it into the file:
+- =low= is the level for a *Steam Deck* and other small graphics chips. =auto= picks it on a Deck or Frame by what machine it is, whatever [[file:options.org][client.controls.pad.preset]] says about buttons. For another small computer pick it in the settings once, or write it into the file:
 
 #+begin_src yaml
 client:
@@ -116,7 +118,7 @@ Milliseconds a frame of a street at 1280 x 720, view distance 4, shadows on, dra
 :END:
 | Option | Default | What it does | What it costs |
 |--------+---------+--------------+---------------|
-| =quality= | =medium= | [[#quality][above]] | graphics card, more with a larger window |
+| =quality= | =auto= | [[#quality][above]] | graphics card, more with a larger window |
 | =view_distance= | 10 | chunks of 32 blocks you see around you | the most of all: memory, network, processor and card, with its square |
 | =vertical_view_distance= | 4 | chunks above and below | the same, in proportion |
 | =fov= | 75 | how wide you see, degrees from top to bottom | a wider view draws more chunks |

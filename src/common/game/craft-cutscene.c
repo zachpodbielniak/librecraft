@@ -18,6 +18,9 @@
 
 #include "librecraft.h"
 
+#include <glib/gstdio.h>
+#include <sys/stat.h>
+
 #include <yaml-glib.h>
 #include <math.h>
 #include <stdarg.h>
@@ -25,6 +28,7 @@
 
 #define MAX_FILE    (256 * 1024)
 #define MAX_SHOTS   (32)
+#define MAX_WAYS    (4096u)
 #define MAX_TRIES   (16)
 #define MAX_POINTS  (32)
 #define MAX_NUMBERS (16)
@@ -545,6 +549,7 @@ read_scene(
 		"title", "about", "once", "player", "letterbox", "fade", "open", "turns", "mirror", "nearer", "lights", "shots", "subtitles",
 		"sounds", NULL
 	};
+	guint ways = 0;
 	gdouble v[MAX_NUMBERS];
 	YamlSequence *shots;
 	const gchar *text;
@@ -600,8 +605,12 @@ read_scene(
 		if (!read_shot(r, yaml_sequence_get_mapping_element(shots, i), &self->shots[i]))
 			return FALSE;
 		self->seconds += self->shots[i].seconds;
+		ways += self->shots[i].n_tries * self->n_shrink * self->n_turns * 2;
 	}
 	*r->where = '\0';
+	/* Fix: CWE-400 - every way is tried in the world before a scene begins */
+	if (ways > MAX_WAYS)
+		return bad(r, "%u ways to film it are too many (ways x nearer x turns x 2, at most %u)", ways, MAX_WAYS);
 	if (self->seconds > CRAFT_CUTSCENE_LONGEST)
 		return bad(r, "%g seconds are too long (at most %g)", self->seconds, CRAFT_CUTSCENE_LONGEST);
 
@@ -680,6 +689,17 @@ craft_cutscene_load(
 	base = g_path_get_basename(path);
 	if (g_str_has_suffix(base, ".yaml"))
 		base[strlen(base) - 5] = '\0';
+	/* Fix: CWE-400 - looked at before it is read: a mod's "scene" may be a
+	 * pipe or a device without end */
+	{
+		GStatBuf st;
+
+		if (g_stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > MAX_FILE)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_CONFIG, "cutscene %s: it is no file, or larger than %d KiB", base, MAX_FILE / 1024);
+			return NULL;
+		}
+	}
 	if (!g_file_get_contents(path, &text, &size, error))
 		return NULL;
 	if (size > MAX_FILE || strlen(text) != size)

@@ -93,6 +93,20 @@ craft_inventory_new(
 }
 
 /**
+ * craft_inventory_get_items:
+ * @self: an inventory
+ *
+ * Returns: (transfer none): the items it knows
+ */
+CraftItemRegistry *
+craft_inventory_get_items(
+	CraftInventory *self
+){
+	g_return_val_if_fail(CRAFT_IS_INVENTORY(self), NULL);
+	return self->items;
+}
+
+/**
  * craft_inventory_get_size:
  * @self: an inventory
  *

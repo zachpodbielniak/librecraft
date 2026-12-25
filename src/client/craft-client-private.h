@@ -853,6 +853,7 @@ void     craft_client_audio_set_engine    (CraftClient     *self,
                                            gfloat           gain,
                                            gfloat           pitch);
 void     craft_client_picture_configure   (CraftClient     *self);
+const gchar *craft_client_picture_preset (const gchar *quality, LrgControllerFamily host);
 void     craft_client_picture_begin       (CraftClient     *self,
                                            const gdouble   *eye);
 void     craft_client_picture_end         (CraftClient     *self);
@@ -945,6 +946,7 @@ void     craft_client_photo_lend       (CraftClient     *self,
                                         gboolean         show_player);
 const gchar *craft_client_photo_broken (CraftClient     *self);
 /* craft-client-cutscene.c (0.89) */
+void     craft_client_cutscene_asked   (CraftClient     *self);
 void     craft_client_cutscene_packet  (CraftClient     *self,
                                         GVariant        *body);
 void     craft_client_cutscene_configure (CraftClient   *self);
@@ -1279,6 +1281,7 @@ const CraftRackSpec *craft_client_racks_spec (CraftClient *self,
 void     craft_client_racks_hide_blocks      (CraftClient *self);
 void     craft_client_racks_packet           (CraftClient *self,
                                               GVariant    *body);
+guint craft_client_racks_busy (CraftClient *self, gdouble range, gdouble *where);
 void     craft_client_racks_draw             (CraftClient *self);
 const CraftRackSpec *craft_client_racks_aim  (CraftClient *self,
                                               gint        *base,

@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.92.0
+#+version: 0.93.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -53,7 +53,7 @@ Rendering quality and performance.
 - =client.graphics.particles= (choice: all|decreased|minimal|off, default =all=) :: Splash spray and ripples on water, lava and oil. all: waterfalls spray and ring and rivers ripple within 32 blocks; decreased: the same within 20 blocks, fewer at once; minimal: only splashes from something falling in and swimmers' wakes; off: none.
 - =client.graphics.shadow_quality= (choice: low|medium|high, default =medium=, restart) :: How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
-- =client.graphics.quality= (choice: off|low|medium|high, default =medium=) :: The picture. off: the world drawn plainly, without any of the following. low, medium and high draw it with more than white: lamps, lava, screens and the sun glow, a film curve keeps bright places from washing out, the exposure follows slowly between light and dark, and rain leaves wet streets and puddles. They differ in what they cost: smoother edges and a wider glow from medium up, rings in the puddles, and with high puddles that mirror the houses. low suits a Steam Deck. A graphics card that cannot do it draws the picture of off.
+- =client.graphics.quality= (choice: auto|off|low|medium|high, default =auto=) :: The picture. auto: low on a Steam Deck or Steam Frame, else medium. off: the world drawn plainly, without any of the following. low, medium and high draw it with more than white: lamps, lava, screens and the sun glow, a film curve keeps bright places from washing out, the exposure follows slowly between light and dark, and rain leaves wet streets and puddles. They differ in what they cost: smoother edges and a wider glow from medium up, rings in the puddles, and with high puddles that mirror the houses. low suits a Steam Deck. A graphics card that cannot do it draws the picture of off.
 - =client.graphics.mesh_workers= (integer, 0 to 256, default =0=, restart) :: Threads that build chunk meshes off the main thread; 0 uses one per CPU core minus two (at least one).
 - =client.graphics.chunk_uploads_per_frame= (integer, 1 to 256, default =8=) :: Chunk meshes sent to the GPU per frame. Higher fills the world in faster, lower keeps frame times even.
 - =client.graphics.lod_levels= (integer, 0 to 3, default =2=, restart) :: Levels of detail for far chunks: 0 draws every chunk at full detail; each level halves the resolution once more, so far terrain costs a quarter (then a sixteenth) of the triangles.
@@ -450,6 +450,8 @@ Programmable in-game computers. Programs run on the server in a sandbox with not
 - =server.computers.region_budget_ms= (integer, 0 to 1000, default =20=) :: Milliseconds of each tick (50 ms at 20 ticks a second) all the computers of one tick region may use together. Past it the rest wait for the next tick, starting one further along each tick so none waits for good; 0 for no limit (one busy region could then lag the server).
 - =server.computers.max_memory= (integer, 65536 to 1073741824, default =1048576=) :: Bytes of memory one computer may use.
 - =server.computers.max_disk= (integer, 0 to 1073741824, default =2097152=) :: Bytes of files one computer may store.
+- =server.computers.shelf_bytes_per_gb= (integer, 0 to 1048576, default =65536=) :: Bytes of files more that each of a player's computers may store for every GB of storage running in their racks (disk shelves, docs/computers/racks.org); 0 for none.
+- =server.computers.max_shelf= (integer, 0 to 1073741824, default =16777216=) :: The most bytes more a computer gets that way (real space on the server's disk).
 - =server.computers.max_per_player= (integer, 0 to 100000, default =0=) :: Running computers one player may own; 0 is unlimited.
 - =server.computers.modem_range= (integer, 0 to 100000, default =64=) :: How far, in blocks, a computer's modem message reaches other computers.
 - =server.computers.radio_mast_range= (integer, 0 to 100000, default =48=) :: Blocks each antenna mast stacked on a radio adds to its range (0.39). A radio also reaches 2 blocks further for every block its antenna's top is above sea level (y 64); storms halve the range, rain and snow take 15%.

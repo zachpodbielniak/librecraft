@@ -2151,8 +2151,8 @@ set_quality(
 	CraftClient *self,
 	Rectangle    r
 ){
-	static const gchar *const levels[] = { "off", "low", "medium", "high" };
-	static const gchar *const names[] = { "Off", "Low", "Medium", "High" };
+	static const gchar *const levels[] = { "auto", "off", "low", "medium", "high" };
+	static const gchar *const names[] = { "Auto", "Off", "Low", "Medium", "High" };
 	g_autofree gchar *v = craft_config_get_string(self->config, "client.graphics.quality");
 	g_autofree gchar *text = NULL;
 	guint at = 0;

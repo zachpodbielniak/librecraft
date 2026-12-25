@@ -103,6 +103,8 @@ craft_client_handle_chat_input(
 	}
 	if (craft_ui_key_pressed(KEY_ENTER))
 	{
+		if (g_str_has_prefix(self->chat_input->str, "/cutscene"))
+			craft_client_cutscene_asked(self);
 		if (self->chat_input->len > 0)
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", self->chat_input->str));
 		g_string_truncate(self->chat_input, 0);

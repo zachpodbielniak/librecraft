@@ -74,6 +74,8 @@ struct _CraftComputer
 	gchar             *shared_dir;     /* (nullable) the shared folder, when granted */
 	gchar             *native_cache;   /* (nullable) where crispy programs are compiled */
 	CraftComputerLimits limits;        /* its string fields are not used: see the copies above */
+	gint64                shelved_at;
+	gsize                 shelved;   /* bytes more, by its owner's disk shelves (0.93) */
 	guint64       deferred;            /* ticks its program waited for the region's budget */
 	CraftPowerFlow power;              /* what its power supply got last tick */
 	gboolean      unpowered;           /* waiting for power (said so on its screen) */
@@ -1996,10 +1998,22 @@ craft_computer_fs_free(
 	CraftComputer *self
 ){
 	gsize used;
+	gsize most;
 
 	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), 0);
 	used = craft_computer_fs_used(self);
-	return (used >= self->limits.disk) ? 0 : self->limits.disk - used;
+	/* (0.93) disk shelves that run in the owner's racks hold more; what is
+	 * there stays when they stop, only nothing more goes in */
+	if (self->ctx != NULL && self->limits.shelf > 0 && g_get_monotonic_time() - self->shelved_at >= G_USEC_PER_SEC)
+	{
+		const gchar *owner = craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self));
+
+		/* Fix: CWE-400 - it looks at every rack there is: once a second at most */
+		self->shelved_at = g_get_monotonic_time();
+		self->shelved = (owner != NULL) ? (gsize)MIN(craft_compute_storage(self->ctx->server, owner) * (gdouble)self->limits.shelf, (gdouble)self->limits.shelf_most) : 0;
+	}
+	most = self->limits.disk + self->shelved;
+	return (used >= most) ? 0 : most - used;
 }
 
 /*

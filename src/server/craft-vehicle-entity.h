@@ -26,6 +26,17 @@ G_BEGIN_DECLS
  */
 typedef struct _CraftVehicleGround CraftVehicleGround;
 
+/* its flight as the server judges it (craft-vehicles.c): the vehicle's and not
+ * its driver's, who may get out and in again (0.93) */
+typedef struct
+{
+	gboolean known;
+	gdouble  air;       /* seconds without ground under it */
+	gdouble  from;      /* where that began */
+	gint64   left_at;   /* when its driver got out (monotonic) */
+	gdouble  credit[3]; /* what the driver might still have moved then */
+} CraftVehicleFlight;
+
 CraftVehicleGround *
 craft_vehicle_ground_new(
 	LrgVoxelBlockRegistry *registry
@@ -165,6 +176,11 @@ void
 craft_vehicle_set_lights(
 	CraftVehicle *self,
 	gboolean      on
+);
+
+CraftVehicleFlight *
+craft_vehicle_flight(
+	CraftVehicle *self
 );
 
 guint64

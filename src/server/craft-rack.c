@@ -152,6 +152,25 @@ typedef struct
 	guint8  state;     /* CRAFT_SERVER_STATE_* */
 } ServerNow;
 
+/* units of the rack let to somebody for servers of their own (0.93).  Those
+ * are in an inventory apart from the rack's: whatever opens, empties or robs
+ * the rack finds only the landlord's. */
+#define MAX_BAYS (3u)
+
+typedef struct
+{
+	guint           from;
+	guint           units;     /* 0: no such bay */
+	gint64          price;     /* coins an hour */
+	gchar          *tenant;    /* (owned) (nullable): nobody yet */
+	gdouble         left;      /* of the hour paid for, 1 to 0; it passes only while it is served */
+	gboolean        off;       /* the landlord switched it off */
+	gboolean        locked;    /* somebody broke into the tenant's network: stands still */
+	gchar          *owner;     /* (owned) (nullable) who gets the rent: whose rack it was when it was taken */
+	CraftInventory *inv;       /* (owned) (nullable) as many slots as the rack has units */
+	CraftRackLoads  loads;
+} Bay;
+
 struct _CraftRack
 {
 	CraftBlockEntity     parent_instance;
@@ -174,13 +193,19 @@ struct _CraftRack
 	gboolean             bridged;      /* its emergency shutoff is off */
 	gboolean             tripped;
 	gboolean             let;          /* in a rented cage, last second */
+	gboolean             looked;       /* what was held for bays that have nobody went back */
+	gboolean             lively;       /* it ran last second */
 	guint                thief;        /* seconds one has been at it (0.92) */
 	guint                alarms;
 	guint                burning;      /* seconds over CRAFT_COMPUTE_FIRE */
 	ServerNow            now[CRAFT_RACK_MAX_UNITS];
 	CraftRackLoads       loads;        /* what the service last asked */
 	gdouble              builtin_load;
+	Bay                  bays[MAX_BAYS];
 };
+
+static gboolean set_server (CraftRack *self, guint unit, const gchar *what, const gchar *value);
+static void vacate (CraftServer *server, CraftRack *self, Bay *b, const gchar *why);
 
 static void craft_rack_power_init (CraftPowerDeviceInterface *iface);
 
@@ -239,6 +264,46 @@ slots_of(
 	memset(out, 0, sizeof(CraftItemStack) * CRAFT_RACK_MAX_UNITS);
 	for (i = 0; inv != NULL && i < self->spec->units && i < craft_inventory_get_size(inv); i++)
 		out[i] = *craft_inventory_get(inv, i);
+	/* (0.93) and the tenants' */
+	for (i = 0; i < MAX_BAYS; i++)
+	{
+		const Bay *b = &self->bays[i];
+		guint k;
+
+		for (k = b->from; b->tenant != NULL && k < b->from + b->units; k++)
+			if (craft_inventory_get(b->inv, k)->count > 0)
+				out[k] = *craft_inventory_get(b->inv, k);
+	}
+}
+
+/* the bay that has any of @units units from @from on, or %NULL */
+static Bay *
+bay_over(
+	CraftRack *self,
+	guint      from,
+	guint      units
+){
+	guint i;
+
+	for (i = 0; i < MAX_BAYS; i++)
+	{
+		Bay *b = &self->bays[i];
+
+		if (b->units > 0 && from < b->from + b->units && from + units > b->from)
+			return b;
+	}
+	return NULL;
+}
+
+/* where what is in a unit is kept: the rack's own inventory, or a tenant's */
+static CraftInventory *
+inventory_of(
+	CraftRack *self,
+	guint      unit
+){
+	Bay *b = bay_over(self, unit, 1);
+
+	return (b != NULL && b->tenant != NULL) ? b->inv : craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
 }
 
 /* what may be drawn, what the batteries give and hold, by the gear in it */
@@ -299,6 +364,8 @@ choose(
 		{
 			const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
 			CraftServerSettings set;
+			const CraftRackLoads *loads;
+			const Bay *bay;
 			gdouble cap;
 			gdouble load;
 			gdouble watts;
@@ -308,6 +375,10 @@ choose(
 			craft_server_settings_unpack(slots[i].data, &set);
 			if ((gint)set.priority != priority || set.off)
 				continue;
+			bay = bay_over(self, i, 1);
+			if (bay != NULL && bay->tenant != NULL && (bay->off || bay->locked))
+				continue;
+			loads = (bay != NULL && bay->tenant != NULL) ? &bay->loads : &self->loads;
 			/* (0.92) worn out: it waits for somebody with a circuit board */
 			if (slots[i].damage >= CRAFT_SERVER_WORN)
 			{
@@ -318,7 +389,7 @@ choose(
 			/* 0, 1, 2, 3: full power down to a quarter */
 			cap = 1.0 - 0.25 * set.limit;
 			load = (g->kind != CRAFT_RACK_KIND_CPU && g->kind != CRAFT_RACK_KIND_GPU) ? 0.5
-			       : MIN((g->kind == CRAFT_RACK_KIND_GPU) ? self->loads.gpu[set.job] : self->loads.cpu[set.job], cap);
+			       : MIN((g->kind == CRAFT_RACK_KIND_GPU) ? loads->gpu[set.job] : loads->cpu[set.job], cap);
 			watts = g->watts * (IDLE_DRAW + (1.0 - IDLE_DRAW) * load) * thrift;
 			if (sum + watts > max_watts)
 			{
@@ -379,14 +450,17 @@ number_servers(
 	CraftServer *server,
 	CraftRack   *self
 ){
-	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
 	guint i;
 
-	for (i = 0; inv != NULL && i < self->spec->units; i++)
+	for (i = 0; i < self->spec->units; i++)
 	{
-		CraftItemStack st = *craft_inventory_get(inv, i);
+		CraftInventory *inv = inventory_of(self, i);
+		CraftItemStack st;
 		CraftServerSettings set;
 
+		if (inv == NULL)
+			continue;
+		st = *craft_inventory_get(inv, i);
 		if (st.count == 0 || !craft_compute_gear_runs(craft_compute_table_get_gear(default_table, st.item)))
 			continue;
 		craft_server_settings_unpack(st.data, &set);
@@ -402,6 +476,7 @@ number_servers(
 static CraftPacket *
 rack_packet(
 	CraftRack            *self,
+	gboolean              opened,
 	const CraftItemStack *slots,
 	guint                *sum
 ){
@@ -411,7 +486,8 @@ rack_packet(
 	gint z;
 	guint i;
 	guint flags = (self->tripped ? 1u : 0u) | ((self->alarms & CRAFT_RACK_ALARM_HOT) != 0 ? 2u : 0u) |
-	              ((self->alarms & CRAFT_RACK_ALARM_POWER) != 0 ? 4u : 0u) | (self->builtin_load > 0.0 ? 8u : 0u);
+	              ((self->alarms & CRAFT_RACK_ALARM_POWER) != 0 ? 4u : 0u) | (self->builtin_load > 0.0 ? 8u : 0u) |
+	              (opened ? 16u : 0u);
 
 	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
 	g_variant_builder_init(&b, G_VARIANT_TYPE("a(yqy)"));
@@ -445,7 +521,7 @@ burn(
 		for (dz = -1; dz <= 1; dz++)
 			craft_weather_light(ctx->server, ctx->region, x + dx, y - 1, z + dz);
 	for (i = 0; inv != NULL && i < self->spec->units; i++)
-		if (self->now[i].state != CRAFT_SERVER_STATE_OFF)
+		if (self->now[i].state != CRAFT_SERVER_STATE_OFF && craft_inventory_get(inv, i)->count > 0)
 		{
 			craft_inventory_set(inv, i, NULL);
 			break;
@@ -459,12 +535,12 @@ wear(
 	CraftServer *server,
 	gdouble      dt
 ){
-	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
 	guint i;
 
-	for (i = 0; inv != NULL && i < self->spec->units; i++)
+	for (i = 0; i < self->spec->units; i++)
 	{
-		CraftItemStack st = *craft_inventory_get(inv, i);
+		CraftInventory *inv = inventory_of(self, i);
+		CraftItemStack st = (inv != NULL) ? *craft_inventory_get(inv, i) : (CraftItemStack){ 0 };
 		const CraftGearSpec *g = (st.count > 0) ? craft_compute_table_get_gear(default_table, st.item) : NULL;
 		guint steps;
 
@@ -516,7 +592,7 @@ craft_rack_mend(
 	CraftRack *self,
 	guint      unit
 ){
-	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	CraftInventory *inv = (unit < self->spec->units) ? inventory_of(self, unit) : NULL;
 	CraftItemStack st;
 
 	if (inv == NULL || unit >= self->spec->units)
@@ -584,8 +660,416 @@ craft_rack_give_back(
 
 	slots_of(self, slots);
 	at = craft_compute_rack_find(default_table, self->spec, slots, 0, what->item);
+	if (at >= 0 && bay_over(self, (guint)at, craft_compute_table_get_gear(default_table, what->item)->units) != NULL)
+		at = -1;
 	if (inv != NULL && at >= 0)
 		craft_inventory_set(inv, (guint)at, what);
+}
+
+/* who a rack computes for: its owner; in a rented cage its tenant (0.90); and
+ * what a tenant left behind, for whose land it is */
+static const gchar *
+whose(
+	CraftServer *server,
+	CraftRack   *self,
+	gboolean    *let
+){
+	const gchar *owner = craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self));
+	const CraftClaim *claim = NULL;
+	const gchar *tenant;
+	gint x;
+	gint y;
+	gint z;
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	tenant = craft_rent_tenant_at(server, x, z);
+	*let = tenant != NULL;
+	if (tenant != NULL)
+		return tenant;
+	/* (a server claim is nobody's: what stands there stays its builder's) */
+	if (!craft_claims_allows(server, owner != NULL ? owner : "@nobody", FALSE, x, z, CRAFT_CLAIM_ACTION_USE, &claim))
+		return (claim != NULL && claim->owner != NULL) ? claim->owner : owner;
+	return owner;
+}
+
+static void
+tell(
+	CraftServer *server,
+	const gchar *who,
+	const gchar *format,
+	...
+) G_GNUC_PRINTF(3, 4);
+
+static void
+tell(
+	CraftServer *server,
+	const gchar *who,
+	const gchar *format,
+	...
+){
+	CraftSession *s = (who != NULL) ? craft_server_find_session(server, who) : NULL;
+	g_autofree gchar *line = NULL;
+	va_list args;
+
+	if (s == NULL)
+		return;
+	va_start(args, format);
+	line = g_strdup_vprintf(format, args);
+	va_end(args);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+}
+
+/* what the service calls a bay: its rack's key, and which one it is in bits
+ * no block's key has */
+static gint64
+bay_key(
+	CraftRack *self,
+	const Bay *b
+){
+	gint x;
+	gint y;
+	gint z;
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	return craft_block_key(x, y, z) | ((gint64)(b - self->bays + 1) << 56);
+}
+
+/* seconds an hour of rent lasts */
+static gdouble
+bay_hour(
+	CraftServer *server
+){
+	return (gdouble)MAX(craft_config_get_int(server->config, "server.compute.lease_hour_seconds"), 1);
+}
+
+/* the tenant's time is over: what was not served is paid back, their servers
+ * wait at a job board, and the units are free for the next one */
+static void
+vacate(
+	CraftServer *server,
+	CraftRack   *self,
+	Bay         *b,
+	const gchar *why
+){
+	guint i;
+
+	if (b->tenant == NULL)
+		return;
+	craft_let_bay_settle(server, bay_key(self, b), b->owner, 1.0 - b->left);
+	for (i = b->from; i < b->from + b->units; i++)
+	{
+		CraftItemStack st = *craft_inventory_get(b->inv, i);
+
+		if (st.count == 0)
+			continue;
+		craft_inventory_set(b->inv, i, NULL);
+		craft_storage_add(server, b->tenant, &st);
+		/* the chunk and the board are two files: written soon, and together */
+		g_atomic_int_set(&server->save_soon, TRUE);
+	}
+	craft_compute_forget(server, bay_key(self, b));
+	craft_internet_host_gone(server, (guint64)bay_key(self, b));
+	tell(server, b->tenant, "Your units in a rack are given up (%s). Servers you had there wait at a job board: /job collect.", why);
+	g_clear_pointer(&b->tenant, g_free);
+	g_clear_pointer(&b->owner, g_free);
+	b->left = 0.0;
+	b->off = b->locked = FALSE;
+	memset(&b->loads, 0, sizeof(b->loads));
+	craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+}
+
+/* whether a bay gets what is paid for while the rack runs: not when all that is
+ * in it finds no electricity left by the owner's own.  A server its tenant
+ * switched off, or wore out, is the tenant's affair: the units are kept */
+static gboolean
+served(
+	CraftRack *self,
+	const Bay *b
+){
+	gboolean any = FALSE;
+	guint i;
+
+	for (i = b->from; i < b->from + b->units; i++)
+	{
+		if (craft_inventory_get(b->inv, i)->count == 0)
+			continue;
+		any = TRUE;
+		if (self->now[i].state != CRAFT_SERVER_STATE_TROUBLE || craft_inventory_get(b->inv, i)->damage >= CRAFT_SERVER_WORN)
+			return TRUE;
+	}
+	return !any;
+}
+
+/* a second of the bays: paid ahead by the hour, and only hours that are served count */
+static void
+bays_tick(
+	CraftServer *server,
+	CraftRack   *self,
+	gboolean     live,
+	gdouble      dt
+){
+	guint i;
+
+	for (i = 0; i < MAX_BAYS; i++)
+	{
+		Bay *b = &self->bays[i];
+		g_autofree gchar *why = NULL;
+
+		if (b->tenant == NULL || !live || b->off || b->locked || !served(self, b))
+			continue;
+		b->left -= dt / bay_hour(server);
+		if (b->left > 0.0)
+			continue;
+		b->left = 0.0;
+		craft_let_bay_settle(server, bay_key(self, b), b->owner, 1.0);
+		if (!craft_let_bay_pay(server, bay_key(self, b), b->tenant, b->price, &why))
+			vacate(server, self, b, why != NULL ? why : "it was not paid");
+		else
+		{
+			b->left = 1.0;
+			craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		}
+	}
+}
+
+/**
+ * craft_rack_vacate: (skip)
+ * @server: the server
+ * @self: a rack about to be broken
+ *
+ * Its tenants' servers go to their storage, not on the floor.
+ */
+void
+craft_rack_vacate(
+	CraftServer *server,
+	CraftRack   *self
+){
+	guint i;
+
+	for (i = 0; i < MAX_BAYS; i++)
+		vacate(server, self, &self->bays[i], "the rack is gone");
+}
+
+/**
+ * craft_rack_is_tenant: (skip)
+ * @self: a rack
+ * @who: a player
+ * @unit: one of its units
+ *
+ * Returns: whether that unit is let to them
+ */
+gboolean
+craft_rack_is_tenant(
+	CraftRack   *self,
+	const gchar *who,
+	guint        unit
+){
+	const Bay *b = bay_over(self, unit, 1);
+
+	return b != NULL && b->tenant != NULL && g_ascii_strcasecmp(b->tenant, who) == 0;
+}
+
+/**
+ * craft_rack_bay_command: (skip)
+ * @server: the server
+ * @s: who
+ * @self: the rack they look at
+ * @argc: number of arguments
+ * @argv: (array length=argc): "offer", "take", "end", "job", ...
+ *
+ * /bay, from the global tick: units of a rack to let.
+ *
+ * Returns: (transfer full): the answer
+ */
+gchar *
+craft_rack_bay_command(
+	CraftServer  *server,
+	CraftSession *s,
+	CraftRack    *self,
+	gint          argc,
+	gchar       **argv
+){
+	const gchar *sub = (argc >= 1) ? argv[0] : "list";
+	gboolean let;
+	const gchar *owner = whose(server, self, &let);
+	gboolean mine = owner != NULL && g_ascii_strcasecmp(owner, s->name) == 0;
+	Bay *b = NULL;
+	gint x;
+	gint y;
+	gint z;
+	guint i;
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	if (g_strcmp0(sub, "list") == 0)
+	{
+		GString *out = g_string_new(NULL);
+
+		for (i = 0; i < MAX_BAYS; i++)
+		{
+			b = &self->bays[i];
+			if (b->units == 0)
+				continue;
+			g_string_append_printf(out, "%sunits %u to %u: %" G_GINT64_FORMAT " coins an hour, ", out->len > 0 ? "; " : "", b->from + 1,
+			                       b->from + b->units, b->price);
+			if (b->tenant == NULL)
+				g_string_append(out, "free");
+			else
+				g_string_append_printf(out, "let to %s%s", b->tenant, b->off ? " (switched off)" : "");
+		}
+		if (out->len == 0)
+			g_string_append(out, "Nothing of this rack is to let. Its owner says /bay offer FROM TO PRICE.");
+		return g_string_free(out, FALSE);
+	}
+	if (g_strcmp0(sub, "offer") == 0)
+	{
+		CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
+		gint64 from = 0;
+		gint64 to = 0;
+		gint64 price = -1;
+
+		if (!mine)
+			return g_strdup("It is not your rack.");
+		if (argc != 4 || !g_ascii_string_to_signed(argv[1], 10, 1, self->spec->units, &from, NULL) || !g_ascii_string_to_signed(argv[2], 10, from, self->spec->units, &to, NULL) ||
+		    !g_ascii_string_to_signed(argv[3], 10, 0, 1000000, &price, NULL))
+			return g_strdup_printf("usage: /bay offer FROM TO PRICE (units 1 to %u from the bottom, coins an hour)", self->spec->units);
+		if (bay_over(self, (guint)from - 1, (guint)(to - from) + 1) != NULL)
+			return g_strdup("Some of those units are to let already: /bay withdraw UNIT first.");
+		slots_of(self, slots);
+		for (i = 0; i < self->spec->units; i++)
+		{
+			const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
+
+			if (g != NULL && (gint64)i < to && (gint64)(i + g->units) > from - 1)
+				return g_strdup("Take out what is in those units first.");
+		}
+		for (i = 0; i < MAX_BAYS && self->bays[i].units > 0; i++)
+			;
+		if (i == MAX_BAYS)
+			return g_strdup_printf("A rack has room for %u tenants.", MAX_BAYS);
+		b = &self->bays[i];
+		b->from = (guint)from - 1;
+		b->units = (guint)(to - from) + 1;
+		b->price = price;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		return g_strdup("Offered. Whoever looks at the rack and says /bay take has them.");
+	}
+	/* the rest is about one bay: with a unit, that one; else the first that fits */
+	{
+		gint64 unit = 0;
+		guint fits = 0;
+		gboolean owners = g_strcmp0(sub, "withdraw") == 0 || g_strcmp0(sub, "on") == 0 || g_strcmp0(sub, "off") == 0;
+
+		/* a unit that is none is no reason to take the first tenant there is */
+		if (argc >= 2 && g_strcmp0(sub, "job") != 0 && !g_ascii_string_to_signed(argv[1], 10, 1, self->spec->units, &unit, NULL))
+			return g_strdup_printf("A unit is a number from 1 to %u.", self->spec->units);
+		if (unit >= 1)
+			b = bay_over(self, (guint)unit - 1, 1);
+		else
+			for (i = 0; i < MAX_BAYS; i++)
+			{
+				Bay *it = &self->bays[i];
+
+				if (it->units > 0 && (owners || (g_strcmp0(sub, "take") == 0 ? it->tenant == NULL
+				                                 : it->tenant != NULL && g_ascii_strcasecmp(it->tenant, s->name) == 0)))
+				{
+					b = (b == NULL) ? it : b;
+					fits++;
+				}
+			}
+		if (b == NULL)
+			return g_strdup("There are no such units here: /bay list.");
+		if (owners && !mine)
+			return g_strdup("It is not your rack.");
+		/* not the wrong tenant's by accident */
+		if (owners && fits > 1)
+			return g_strdup("Say which: one of its units after the command (/bay list has them).");
+	}
+	if (g_strcmp0(sub, "take") == 0)
+	{
+		g_autofree gchar *why = NULL;
+
+		if (b->tenant != NULL)
+			return g_strdup("They are let already.");
+		if (mine || owner == NULL)
+			return g_strdup("It is your own rack, or nobody's.");
+		if (!craft_let_bay_pay(server, bay_key(self, b), s->name, b->price, &why))
+			return g_strdup(why != NULL ? why : "It could not be paid.");
+		if (b->inv == NULL)
+			b->inv = craft_inventory_new(CRAFT_RACK_MAX_UNITS, server->items);
+		b->tenant = g_strdup(s->name);
+		g_free(b->owner);
+		b->owner = g_strdup(owner);
+		b->off = FALSE;
+		b->left = 1.0;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		tell(server, owner, "%s took units %u to %u of your rack.", s->name, b->from + 1, b->from + b->units);
+		return g_strdup_printf("Units %u to %u are yours for %" G_GINT64_FORMAT " coins an hour it runs. Put servers in by hand; /bay job JOB says what for; /bay end gives them up.",
+		                       b->from + 1, b->from + b->units, b->price);
+	}
+	if (g_strcmp0(sub, "off") == 0 || g_strcmp0(sub, "on") == 0)
+	{
+		if (b->tenant == NULL)
+			return g_strdup("Nobody has those units.");
+		b->off = g_strcmp0(sub, "off") == 0;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		tell(server, b->tenant, b->off ? "Your servers in %s's rack were switched off. You pay nothing meanwhile." : "Your servers in %s's rack are on again.", owner);
+		return g_strdup(b->off ? "Switched off. No rent runs meanwhile." : "Switched on.");
+	}
+	if (g_strcmp0(sub, "withdraw") == 0)
+	{
+		vacate(server, self, b, "the owner ended it");
+		b->units = 0;
+		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
+		return g_strdup("Withdrawn.");
+	}
+	/* the tenant's own */
+	if (b->tenant == NULL || g_ascii_strcasecmp(b->tenant, s->name) != 0)
+		return g_strdup("Those units are not yours.");
+	if (g_strcmp0(sub, "end") == 0)
+	{
+		vacate(server, self, b, "you ended it");
+		return g_strdup("Given up.");
+	}
+	if (g_strcmp0(sub, "job") == 0)
+	{
+		const gchar *word = (argc >= 2) ? argv[argc - 1] : "";
+		CraftRackJob job;
+
+		if (!craft_rack_job_from_string(word, &job))
+			return g_strdup("usage: /bay job JOB (any, ai, mine, project, rent, host)");
+		for (i = b->from; i < b->from + b->units; i++)
+			(void)set_server(self, i, "job", word);
+		return g_strdup_printf("Your servers here are for: %s.", craft_rack_job_to_string(job));
+	}
+	if (g_strcmp0(sub, "mend") == 0)
+	{
+		guint16 board = craft_item_registry_lookup(server->items, "circuit_board");
+		guint mended = 0;
+
+		for (i = b->from; i < b->from + b->units; i++)
+		{
+			guint k;
+
+			if (craft_inventory_get(b->inv, i)->count == 0 || craft_inventory_get(b->inv, i)->damage < CRAFT_SERVER_WORN / 2)
+				continue;
+			for (k = 0; k < craft_inventory_get_size(s->inventory); k++)
+			{
+				CraftItemStack st = *craft_inventory_get(s->inventory, k);
+
+				if (st.item != board || st.count == 0 || board == CRAFT_ITEM_NONE || !craft_rack_mend(self, i))
+					continue;
+				st.count--;
+				craft_inventory_set(s->inventory, k, st.count > 0 ? &st : NULL);
+				s->inv_dirty = TRUE;
+				mended++;
+				break;
+			}
+		}
+		if (mended > 0)
+			craft_session_sound(s, "mend");
+		return g_strdup_printf("%u of your servers here mended (a circuit board each, from half worn on).", mended);
+	}
+	return g_strdup("usage: /bay list | take [UNIT] | job JOB | mend | end | offer FROM TO PRICE | off [UNIT] | on [UNIT] | withdraw [UNIT]");
 }
 
 /* one second of a rack: power, heat, work */
@@ -600,6 +1084,7 @@ settle(
 	const gchar *owner = craft_block_entity_get_owner(entity);
 	CraftItemStack slots[CRAFT_RACK_MAX_UNITS];
 	CraftRackReport report;
+	CraftRackReport theirs[MAX_BAYS];
 	CraftNetHostReport net;
 	gdouble got = self->energy / MAX(self->ticks, 1u);
 	gdouble asked = self->wanted;
@@ -623,22 +1108,30 @@ settle(
 	slots_of(self, slots);
 	limits(self, slots, &max_watts, &battery_watts, &battery_size);
 	self->alarms &= CRAFT_RACK_ALARM_LIMIT;
-	/* (0.90) in a rented cage it computes for the tenant; and what a tenant
-	 * left behind, for whose land it is */
 	{
-		const gchar *tenant = craft_rent_tenant_at(server, x, z);
-		const CraftClaim *claim = NULL;
+		gboolean let = FALSE;
 
-		if (tenant != NULL)
-			owner = tenant;
-		else if (owner != NULL && !craft_claims_allows(server, owner, FALSE, x, z, CRAFT_CLAIM_ACTION_USE, &claim))
-			/* (a server claim is nobody's: what stands there stays its builder's) */
-			owner = (claim != NULL && claim->owner != NULL) ? claim->owner : owner;
+		owner = whose(server, self, &let);
 		/* Fix: CWE-1188 - a landlord leaves no rack that burns behind */
-		if (tenant != NULL && !self->let)
+		if (let && !self->let)
 			self->bridged = FALSE;
-		self->let = tenant != NULL;
+		/* another has the whole rack now: who had units of it from the last one goes */
+		for (i = 0; let != self->let && i < MAX_BAYS; i++)
+			vacate(server, self, &self->bays[i], "the rack has changed hands");
+		for (i = 0; let != self->let && i < MAX_BAYS; i++)
+			self->bays[i].units = 0;
+		if (let != self->let)
+			slots_of(self, slots);
+		self->let = let;
 	}
+	/* after a crash an hour may be held for units nobody has: the rack and the
+	 * ledger are two files */
+	for (i = 0; !self->looked && i < MAX_BAYS; i++)
+		if (self->bays[i].tenant == NULL)
+			craft_let_bay_settle(server, bay_key(self, &self->bays[i]), NULL, 0.0);
+	self->looked = TRUE;
+	for (i = 0; i < MAX_BAYS; i++)
+		self->bays[i].locked = self->bays[i].tenant != NULL && craft_outages_locked(server, self->bays[i].tenant);
 	/* (0.92) somebody broke into the owner's network */
 	if (craft_outages_locked(server, owner))
 	{
@@ -705,11 +1198,12 @@ settle(
 	{
 		self->alarms |= CRAFT_RACK_ALARM_HOT;
 		if (self->age % 40 == 0)
-			craft_region_sound(server, ctx->region, "reactor_alarm", x + 0.5, y + 0.5, z + 0.5);
+			craft_region_sound(server, ctx->region, "rack_alarm", x + 0.5, y + 0.5, z + 0.5);
 	}
 	if (self->temperature >= CRAFT_COMPUTE_TRIP && !self->bridged && !self->tripped)
 	{
 		self->tripped = TRUE;
+		craft_region_sound(server, ctx->region, "rack_trip", x + 0.5, y + 0.5, z + 0.5);
 		craft_block_entity_changed(entity);
 	}
 	if (self->tripped)
@@ -734,8 +1228,11 @@ settle(
 	report.watts = live ? draw : 0.0;
 	report.temperature = self->temperature;
 	report.alarms = self->alarms;
+	memset(theirs, 0, sizeof(theirs));
 	for (i = 0; i < self->spec->units; i++)
 	{
+		const Bay *bay = bay_over(self, i, 1);
+		CraftRackReport *to = (bay != NULL && bay->tenant != NULL) ? &theirs[bay - self->bays] : &report;
 		const CraftGearSpec *g = (slots[i].count > 0) ? craft_compute_table_get_gear(default_table, slots[i].item) : NULL;
 		CraftServerSettings set;
 		gdouble cap;
@@ -753,19 +1250,19 @@ settle(
 			net.firewall += (g->kind == CRAFT_RACK_KIND_FIREWALL && runs) ? MAX(g->level, 1u) : 0u;
 			continue;
 		}
-		report.servers++;
+		to->servers++;
 		if (!live || self->now[i].state == CRAFT_SERVER_STATE_OFF || self->now[i].state == CRAFT_SERVER_STATE_TROUBLE)
 			continue;
 		craft_server_settings_unpack(slots[i].data, &set);
 		cap = (1.0 - 0.25 * set.limit) * speed;
-		report.running++;
-		report.storage += g->storage;
-		report.cpu[set.job] += g->cpu * cap;
-		report.gpu[set.job] += g->gpu * cap;
+		to->running++;
+		to->storage += g->storage;
+		to->cpu[set.job] += g->cpu * cap;
+		to->gpu[set.job] += g->gpu * cap;
 		if (g->kind != CRAFT_RACK_KIND_STORAGE)
 		{
-			report.cpu_done[set.job] += g->cpu * self->now[i].load * speed * dt;
-			report.gpu_done[set.job] += g->gpu * self->now[i].load * speed * dt;
+			to->cpu_done[set.job] += g->cpu * self->now[i].load * speed * dt;
+			to->gpu_done[set.job] += g->gpu * self->now[i].load * speed * dt;
 		}
 	}
 	if (self->spec->watts > 0.0)
@@ -781,6 +1278,36 @@ settle(
 		}
 	}
 	craft_compute_report(server, &report, &self->loads);
+	/* (0.93) and the tenants' servers, each for its own */
+	for (i = 0; i < MAX_BAYS; i++)
+	{
+		Bay *b = &self->bays[i];
+		CraftNetHostReport at;
+
+		if (b->tenant == NULL)
+			continue;
+		theirs[i].key = bay_key(self, b);
+		theirs[i].owner = b->tenant;
+		theirs[i].name = "bay";
+		theirs[i].temperature = self->temperature;
+		theirs[i].alarms = self->alarms;
+		craft_compute_report(server, &theirs[i], &b->loads);
+		memset(&at, 0, sizeof(at));
+		at.kind = CRAFT_NET_HOST_RACK;
+		at.id = (guint64)theirs[i].key;
+		at.at[0] = x;
+		at.at[1] = y;
+		at.at[2] = z;
+		at.owner = b->tenant;
+		at.name = "bay";
+		at.guest = TRUE;
+		craft_internet_host(server, &at);
+	}
+	/* (0.93) heard when it starts */
+	if (live && !self->lively && self->spec->units > 0)
+		craft_region_sound(server, ctx->region, "rack_start", x + 0.5, y + 0.5, z + 0.5);
+	self->lively = live;
+	bays_tick(server, self, live, dt);
 	/* (0.92) what running does to them, and who comes for them */
 	if (live)
 		wear(self, server, dt);
@@ -842,8 +1369,18 @@ craft_rack_tick(
 		g_autoptr(CraftPacket) packet = NULL;
 		guint sum;
 
+		gboolean opened = FALSE;
+		guint i;
+
+		/* (0.93) somebody has its window open: so is its door */
+		for (i = 0; i < ctx->region->sessions->len && !opened; i++)
+		{
+			const CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+			opened = s->container_open && s->container_vehicle == 0 && s->container[0] == x && s->container[1] == y && s->container[2] == z;
+		}
 		slots_of(self, slots);
-		packet = rack_packet(self, slots, &sum);
+		packet = rack_packet(self, opened, slots, &sum);
 		if (sum != self->sent_sum || self->age >= self->sent_at + RESEND_TICKS)
 		{
 			send_near(ctx->region, x, y, z, g_steal_pointer(&packet));
@@ -864,6 +1401,13 @@ craft_rack_accepts(
 
 	if (slot >= self->spec->units)
 		return FALSE;
+	/* (0.93) units that are let, or offered, are not for the rack's own */
+	{
+		const CraftGearSpec *g = craft_compute_table_get_gear(default_table, item);
+
+		if (g == NULL || bay_over(self, slot, g->units) != NULL)
+			return FALSE;
+	}
 	slots_of(self, slots);
 	return craft_compute_rack_fits(default_table, self->spec, slots, slot, item, NULL);
 }
@@ -900,6 +1444,12 @@ craft_rack_describe(
 		                      (guint8)set.limit, set.off, self->now[i].load, self->now[i].watts);
 	}
 	g_variant_dict_insert_value(props, "servers", g_variant_builder_end(&b));
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a(yyxsb)"));
+	for (i = 0; i < MAX_BAYS; i++)
+		if (self->bays[i].units > 0)
+			g_variant_builder_add(&b, "(yyxsb)", (guint8)self->bays[i].from, (guint8)self->bays[i].units, self->bays[i].price,
+			                      self->bays[i].tenant != NULL ? self->bays[i].tenant : "", self->bays[i].off);
+	g_variant_dict_insert_value(props, "bays", g_variant_builder_end(&b));
 }
 
 /* changes one server's settings; @what is the window's or a computer's word for it */
@@ -910,7 +1460,7 @@ set_server(
 	const gchar *what,
 	const gchar *value
 ){
-	CraftInventory *inv = craft_block_entity_get_inventory(CRAFT_BLOCK_ENTITY(self));
+	CraftInventory *inv = (unit < self->spec->units) ? inventory_of(self, unit) : NULL;
 	CraftItemStack st;
 	CraftServerSettings set;
 
@@ -966,7 +1516,16 @@ craft_rack_action(
 ){
 	CraftRack *self = CRAFT_RACK(entity);
 
-	if (g_str_has_prefix(id, "server:"))
+	if (g_strcmp0(id, "bay:power") == 0)
+	{
+		Bay *b = bay_over(self, (guint)MIN(g_ascii_strtoull(arg, NULL, 10), 1000u), 1);
+
+		if (b != NULL && b->tenant != NULL)
+			b->off = !b->off;
+		craft_block_entity_changed(entity);
+	}
+	/* Fix: CWE-639 - a tenant's servers are not the landlord's to set */
+	else if (g_str_has_prefix(id, "server:") && bay_over(self, (guint)MIN(g_ascii_strtoull(arg, NULL, 10), 1000u), 1) == NULL)
 		set_server(self, (guint)g_ascii_strtoull(arg, NULL, 10), id + strlen("server:"), NULL);
 	else if (g_strcmp0(id, "shutoff") == 0)
 	{
@@ -1090,7 +1649,8 @@ craft_rack_call(
 		g_autofree gchar *what = arg_text(args, 1);
 		g_autofree gchar *value = arg_text(args, 2);
 
-		if (unit == NULL || what == NULL || value == NULL || !set_server(self, (guint)g_ascii_strtoull(unit, NULL, 10), what, value))
+		/* Fix: CWE-639 - nor a tenant's by the landlord's computer */
+		if (unit == NULL || what == NULL || value == NULL || bay_over(self, (guint)MIN(g_ascii_strtoull(unit, NULL, 10), 1000u), 1) != NULL || !set_server(self, (guint)g_ascii_strtoull(unit, NULL, 10), what, value))
 		{
 			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT,
 			            "setServer(unit, \"power\"|\"job\"|\"priority\"|\"limit\", value): no server there, or no such value");
@@ -1121,6 +1681,27 @@ craft_rack_save(
 	g_variant_dict_insert(state, "bridged", "b", self->bridged);
 	if (self->let)
 		g_variant_dict_insert(state, "let", "b", TRUE);
+	{
+		GVariantBuilder b;
+		guint n = 0;
+		guint i;
+
+		g_variant_builder_init(&b, G_VARIANT_TYPE("a(uuxssdbv)"));
+		for (i = 0; i < MAX_BAYS; i++)
+		{
+			Bay *it = &self->bays[i];
+
+			if (it->units == 0)
+				continue;
+			g_variant_builder_add(&b, "(uuxssdbv)", it->from, it->units, it->price, it->tenant != NULL ? it->tenant : "", it->owner != NULL ? it->owner : "", it->left, it->off,
+			                      (it->inv != NULL) ? craft_inventory_to_variant(it->inv) : g_variant_new_boolean(FALSE));
+			n++;
+		}
+		if (n > 0)
+			g_variant_dict_insert_value(state, "bays", g_variant_builder_end(&b));
+		else
+			g_variant_builder_clear(&b);
+	}
 	if (self->name != NULL)
 		g_variant_dict_insert(state, "name", "s", self->name);
 }
@@ -1144,6 +1725,39 @@ craft_rack_load(
 	self->temperature = CLAMP(self->temperature, -150.0, 2000.0);
 	if (!isfinite(self->battery) || self->battery < 0.0)
 		self->battery = 0.0;
+	{
+		g_autoptr(GVariant) bays = g_variant_lookup_value(state, "bays", G_VARIANT_TYPE("a(uuxssdbv)"));
+		guint n = 0;
+		gsize i;
+
+		for (i = 0; bays != NULL && i < g_variant_n_children(bays) && n < MAX_BAYS; i++)
+		{
+			Bay *b = &self->bays[n];
+			g_autoptr(GVariant) items = NULL;
+			const gchar *tenant;
+			const gchar *landlord;
+			guint32 from;
+			guint32 units;
+
+			g_variant_get_child(bays, i, "(uux&s&sdbv)", &from, &units, &b->price, &tenant, &landlord, &b->left, &b->off, &items);
+			/* (a rack made smaller in data/compute.yaml keeps what a tenant has) */
+			if (from >= CRAFT_RACK_MAX_UNITS || units == 0 || units > CRAFT_RACK_MAX_UNITS - from || bay_over(self, from, units) != NULL)
+				continue;
+			b->from = from;
+			b->units = units;
+			b->price = CLAMP(b->price, 0, 1000000);
+			b->left = isfinite(b->left) ? CLAMP(b->left, 0.0, 1.0) : 0.0;
+			if (craft_claim_name_is_valid(tenant))
+			{
+				b->tenant = g_strdup(tenant);
+				b->owner = craft_claim_name_is_valid(landlord) ? g_strdup(landlord) : NULL;
+				b->inv = craft_inventory_new(CRAFT_RACK_MAX_UNITS, craft_inventory_get_items(craft_block_entity_get_inventory(entity)));
+				if (!g_variant_is_of_type(items, G_VARIANT_TYPE_BOOLEAN))
+					craft_inventory_set_from_variant(b->inv, items);
+			}
+			n++;
+		}
+	}
 	if (g_variant_lookup(state, "name", "&s", &name))
 	{
 		g_free(self->name);
@@ -1157,6 +1771,14 @@ craft_rack_finalize(
 ){
 	CraftRack *self = CRAFT_RACK(object);
 
+	guint i;
+
+	for (i = 0; i < MAX_BAYS; i++)
+	{
+		g_clear_pointer(&self->bays[i].tenant, g_free);
+		g_clear_pointer(&self->bays[i].owner, g_free);
+		g_clear_object(&self->bays[i].inv);
+	}
 	g_clear_pointer(&self->block, g_free);
 	g_clear_pointer(&self->name, g_free);
 	G_OBJECT_CLASS(craft_rack_parent_class)->finalize(object);
@@ -1265,6 +1887,13 @@ craft_rack_use(
 		at = craft_compute_rack_at(default_table, rack->spec, slots, unit);
 		if (at < 0)
 			return FALSE;
+		/* (0.93) a tenant's: theirs alone, and nothing else of the rack is */
+		if (bay_over(rack, (guint)at, 1) != NULL && !craft_rack_is_tenant(rack, s->name, (guint)at))
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That is a tenant's. You can switch it off: /bay off."));
+			return FALSE;
+		}
+		inv = inventory_of(rack, (guint)at);
 		st = *craft_inventory_get(inv, (guint)at);
 		/* only what fits in the pockets comes out: a server is not dropped on the floor */
 		if (craft_inventory_add(s->inventory, &st) > 0)
@@ -1287,6 +1916,27 @@ craft_rack_use(
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", why != NULL ? why : "There is no room for it in this rack."));
 			return FALSE;
 		}
+		{
+			const CraftGearSpec *g = craft_compute_table_get_gear(default_table, held.item);
+			const Bay *b = bay_over(rack, (guint)at, g->units);
+
+			if (b != NULL && b->tenant != NULL && craft_rack_is_tenant(rack, s->name, (guint)at) && (guint)at >= b->from &&
+			    (guint)at + g->units <= b->from + b->units)
+			{
+				/* the wiring is the landlord's */
+				if (g->kind > CRAFT_RACK_KIND_STORAGE)
+				{
+					craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Only servers and disk shelves go into rented units."));
+					return FALSE;
+				}
+				inv = b->inv;
+			}
+			else if (b != NULL || craft_rack_is_tenant(rack, s->name, unit))
+			{
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Those units are to let, or it reaches out of yours: /bay list."));
+				return FALSE;
+			}
+		}
 		st = held;
 		st.count = 1;
 		craft_inventory_set(inv, (guint)at, &st);
@@ -1308,7 +1958,7 @@ craft_rack_use(
 	}
 	s->inv_dirty = TRUE;
 	craft_block_entity_changed(be);
-	craft_region_sound(self, region, "place", x + 0.5, y + 0.5, z + 0.5);
+	craft_region_sound(self, region, pull ? "server_out" : "server_in", x + 0.5, y + 0.5, z + 0.5);
 	return TRUE;
 }
 
@@ -1963,9 +2613,37 @@ craft_site_controller_view(
 		for (i = 0; i < 3; i++)
 			sum[most][i] = base[i];
 	}
-	at[0] = sum[most][0] / n[most] + 0.5 + front[most][0] * 0.55;
-	at[1] = floor(sum[most][1] / n[most]);
-	at[2] = sum[most][2] / n[most] + 0.5 + front[most][1] * 0.55;
+	/* Fix: CWE-200 - the rack nearest to the middle of them, not the middle,
+	 * which may be in somebody else's house */
+	{
+		const gdouble mid[3] = { sum[most][0] / n[most], sum[most][1] / n[most], sum[most][2] / n[most] };
+		gdouble best = G_MAXDOUBLE;
+		gint p[3];
+
+		g_hash_table_iter_init(&iter, region->ticking);
+		while (g_hash_table_iter_next(&iter, &k, NULL))
+		{
+			CraftBlockEntity *e = g_hash_table_lookup(region->block_entities, k);
+			gdouble d;
+
+			if (e == NULL || !CRAFT_IS_RACK(e) || apart(e, controller) > SITE_VIEW ||
+			    g_strcmp0(craft_block_entity_get_owner(e), craft_block_entity_get_owner(controller)) != 0)
+				continue;
+			craft_block_entity_get_position(e, &p[0], &p[1], &p[2]);
+			if (((guint)lrg_voxel_block_registry_facing_of(region->server->registry, lrg_voxel_world_get_voxel(region->world, p[0], p[1], p[2]),
+			                                               lrg_voxel_world_get_state(region->world, p[0], p[1], p[2])) & 3u) != most)
+				continue;
+			d = (p[0] - mid[0]) * (p[0] - mid[0]) + (p[1] - mid[1]) * (p[1] - mid[1]) + (p[2] - mid[2]) * (p[2] - mid[2]);
+			if (d < best)
+			{
+				best = d;
+				memcpy(base, p, sizeof(base));
+			}
+		}
+	}
+	at[0] = base[0] + 0.5 + front[most][0] * 0.55;
+	at[1] = base[1];
+	at[2] = base[2] + 0.5 + front[most][1] * 0.55;
 	*yaw = atan2(-front[most][0], -front[most][1]) * 180.0 / G_PI;
 	return running;
 }
@@ -1980,7 +2658,13 @@ tell_start(
 	gdouble at[3];
 	gdouble yaw;
 
-	if (self->seen || craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self)) == NULL ||
+	guint i;
+	gboolean anybody = FALSE;
+
+	/* (nobody here to watch: nothing is counted) */
+	for (i = 0; i < ctx->region->sessions->len && !anybody && !self->seen; i++)
+		anybody = ((const CraftSession *)g_ptr_array_index(ctx->region->sessions, i))->watches;
+	if (self->seen || !anybody || craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(self)) == NULL ||
 	    craft_site_controller_view(ctx->region, CRAFT_BLOCK_ENTITY(self), at, &yaw) < SITE_SERVERS)
 		return;
 	self->seen = craft_cutscenes_tell(ctx->server, ctx->region, "datacenter", 0, at, yaw,

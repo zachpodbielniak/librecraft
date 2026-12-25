@@ -157,8 +157,14 @@ G_BEGIN_DECLS
  * 50. links and rented compute (0.90): progression.yaml may count `relays:`,
  *    a router in internet.yaml may say `kind:`, and compute.yaml holds
  *    offers and leases: nothing to convert
+ * 51. librecoin (0.91): economy.yaml has a second currency, the pool and the
+ *    dealers' drops: nothing to convert
+ * 52. the extras (0.92): customers in economy.yaml, talks.yaml, servers that
+ *    wear: nothing to convert
+ * 53. rack units to let (0.93): a rack in blockdata/ may have `bays`, with the
+ *    servers of its tenants: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (52)
+#define CRAFT_WORLD_FORMAT_VERSION (53)
 
 /**
  * CraftWorldUpgradeContext:

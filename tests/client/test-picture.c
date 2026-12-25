@@ -608,6 +608,18 @@ remove_tree(
 	g_rmdir(path);
 }
 
+/* (0.93) auto is low on Valve's own machines and medium anywhere else; what
+ * is chosen stays what it is */
+static void
+test_preset(void)
+{
+	g_assert_cmpstr(craft_client_picture_preset("auto", LRG_CONTROLLER_FAMILY_STEAM_DECK), ==, "low");
+	g_assert_cmpstr(craft_client_picture_preset("auto", LRG_CONTROLLER_FAMILY_STEAM_FRAME), ==, "low");
+	g_assert_cmpstr(craft_client_picture_preset("auto", LRG_CONTROLLER_FAMILY_UNKNOWN), ==, "medium");
+	g_assert_cmpstr(craft_client_picture_preset("high", LRG_CONTROLLER_FAMILY_STEAM_DECK), ==, "high");
+	g_assert_cmpstr(craft_client_picture_preset("off", LRG_CONTROLLER_FAMILY_UNKNOWN), ==, "off");
+}
+
 int
 main(
 	int    argc,
@@ -625,6 +637,7 @@ main(
 		g_assert_no_error(error);
 		g_setenv("CRAFT_PICTURE_DIR", dir, TRUE);
 	}
+	g_test_add_func("/picture/preset", test_preset);
 	g_test_add_func("/picture/scene", scene);
 	g_test_add_func("/picture/looks", test_looks);
 	g_test_add_func("/picture/off", test_off);

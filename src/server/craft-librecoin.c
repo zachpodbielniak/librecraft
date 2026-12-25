@@ -256,6 +256,7 @@ share_out(
 				g_autofree gchar *line = g_strdup_printf("Your racks mined %" G_GINT64_FORMAT " librecoin today.", whole);
 
 				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+				craft_session_sound(s, "librecoin");
 			}
 		}
 	}
@@ -469,6 +470,7 @@ craft_librecoin_window_action(
 		s->traded_at = g_get_monotonic_time();
 		line = craft_librecoin_trade(self, s->name, (gint64)sign * amounts[i]);
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+		craft_session_sound(s, "exchange");
 		s->container_dirty = TRUE;
 		break;
 	}

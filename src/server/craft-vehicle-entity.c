@@ -209,6 +209,7 @@ struct _CraftVehicle
 	const CraftVehicleSpec *spec;
 	CraftVehicleState       st;
 	guint                   riders[2];
+	CraftVehicleFlight      flight;
 	CraftBlockEntity       *cargo;      /* (owned) (nullable) a chest in no block */
 	gboolean                hit_by_player;
 	guint                   towing;     /* the trailer on its hitch, 0: none (0.33) */
@@ -698,6 +699,19 @@ craft_vehicle_set_lights(
 		return;
 	self->lights = on;
 	craft_entity_mark_data_changed(CRAFT_ENTITY(self));
+}
+
+/**
+ * craft_vehicle_flight: (skip)
+ * @self: a vehicle
+ *
+ * Returns: (transfer none): what the server knows of it in the air, to change
+ */
+CraftVehicleFlight *
+craft_vehicle_flight(
+	CraftVehicle *self
+){
+	return &self->flight;
 }
 
 /**

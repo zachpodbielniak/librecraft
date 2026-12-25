@@ -924,6 +924,7 @@ craft_client_photo_activate(
 	switch (row)
 	{
 	case CRAFT_PHOTO_ROW_TAKE:
+		craft_client_audio_play_named(self, "camera_shutter", self->photo->pos, 1.0);
 		craft_client_photo_take(self, NULL);
 		break;
 	case CRAFT_PHOTO_ROW_FOCUS:

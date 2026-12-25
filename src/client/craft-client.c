@@ -2062,6 +2062,12 @@ pump_packets(
 
 				g_variant_get(body, "(usdddd@a{sv})", &e->id, &e->kind, &e->pos[0], &e->pos[1], &e->pos[2],
 				              &e->yaw, &extra);
+				/* Fix: CWE-20 - no place that is no number: whatever looks for the nearest would trip over it */
+				if (!isfinite(e->pos[0]) || !isfinite(e->pos[1]) || !isfinite(e->pos[2]) || !isfinite(e->yaw))
+				{
+					e->pos[0] = e->pos[1] = e->pos[2] = 0.0;
+					e->yaw = 0.0;
+				}
 				memcpy(e->prev, e->pos, sizeof(e->pos));
 				g_variant_lookup(extra, "item", "q", &e->item);
 				g_variant_lookup(extra, "count", "q", &e->count);
@@ -2101,7 +2107,7 @@ pump_packets(
 
 				g_variant_get(body, "(udddd)", &id, &x, &y, &z, &yaw);
 				e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id));
-				if (e != NULL)
+				if (e != NULL && isfinite(x) && isfinite(y) && isfinite(z) && isfinite(yaw))
 				{
 					memcpy(e->prev, e->pos, sizeof(e->pos));
 					e->pos[0] = x;

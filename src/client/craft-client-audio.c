@@ -79,6 +79,10 @@ typedef enum
 	AMB_VILLAGE,
 	AMB_CLIMATE,    /* 0.66: a camper's heater/AC running */
 	AMB_HORDE,      /* 0.66: many zombies together */
+	AMB_RACKS,      /* 0.93: racks that run */
+	AMB_WORKSTATION,
+	AMB_DISH,
+	AMB_DRONE,
 	N_AMBIENT
 } Ambient;
 
@@ -92,8 +96,13 @@ static const struct
 	{ "village_loop",     32.0 },
 	{ "hvac_loop",        10.0 },
 	{ "horde_loop",       48.0 },
+	{ "server_hum_loop",  14.0 },
+	{ "workstation_loop",  6.0 },
+	{ "dish_loop",        12.0 },
+	{ "drone_loop",       16.0 },
 };
 
+#define DATACENTER_RACKS (4)   /* racks that run near one: a datacenter's music (0.93) */
 #define HORDE_SIZE (5)   /* zombies in earshot that make a horde's moan */
 
 /* the weather's loops (0.29): rain, and the wind of a storm; 0.66: the
@@ -104,13 +113,15 @@ static const gchar *const weather_files[N_WEATHER_LOOPS] = {
 };
 
 /* the engines of the vehicle being driven (0.30) */
-#define N_ENGINES (12)
+#define N_ENGINES (13)
 static const gchar *const engine_files[N_ENGINES] = {
 	"motorcycle_loop", "atv_loop", "truck_loop",
 	/* locomotives (0.48, data/rolling-stock.yaml `sound`) */
 	"steam_loop", "railcar_loop", "diesel_loop", "diesel_electric_loop", "turbine_loop", "electric_loop",
 	/* vessels (0.66): sails in the wind, a barge's diesel, the airship's props */
-	"sail_loop", "boat_engine_loop", "airship_loop"
+	"sail_loop", "boat_engine_loop", "airship_loop",
+	/* the hover bike (0.93) */
+	"hover_loop"
 };
 
 /* the fluid loops: what each plays from (the emitters the renderer finds)
@@ -140,7 +151,7 @@ static const struct
 };
 
 /* the machine loops: the block, its file and the state bit that means "on" */
-#define N_LOOPS (5)
+#define N_LOOPS (6)
 static const struct
 {
 	const gchar *block;
@@ -152,6 +163,8 @@ static const struct
 	{ "refinery",             "refinery_loop" },
 	/* 0.38: a running conveyor drive */
 	{ "conveyor_drive",       "conveyor_loop" },
+	/* 0.93 */
+	{ "portable_reactor",     "reactor_loop" },
 };
 
 typedef enum
@@ -168,11 +181,13 @@ typedef enum
 	TRACK_HAUL,       /* 0.66: haul-or-nothing's */
 	TRACK_ROAD,       /* 0.66: driving along a road (or sailing) */
 	TRACK_SKY,        /* 0.66: aboard an airship in the air */
+	TRACK_DATACENTER, /* 0.93: among racks that run */
+	TRACK_MARS,       /* 0.93 */
 	N_TRACKS
 } Track;
 
 static const gchar *const track_names[N_TRACKS] = {
-	"day", "caves", "industry", "deep", "village", "boss", "launch", "zombie", "haul", "road", "sky"
+	"day", "caves", "industry", "deep", "village", "boss", "launch", "zombie", "haul", "road", "sky", "datacenter", "mars"
 };
 
 #define ROAD_SPEED (5.0)   /* m/s: slower than this a vehicle is not a journey */
@@ -970,6 +985,14 @@ choose_track(
 	/* the Deep has its own theme wherever you are in it (0.38) */
 	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_DEEP)
 		return TRACK_DEEP;
+	{
+		gdouble rack[3];
+
+		if (craft_client_racks_busy(self, 14.0, rack) >= DATACENTER_RACKS)
+			return TRACK_DATACENTER;
+	}
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MARS)
+		return TRACK_MARS;
 	for (i = 1; i < N_LOOPS; i++)
 		if (craft_client_nearest_machine(self, au->loop_ids[i], CRAFT_MACHINE_STATE_RUNNING, MACHINE_MUSIC, NULL) != NULL)
 			return TRACK_INDUSTRY;
@@ -1201,6 +1224,43 @@ update_ambient(
 		}
 		else if (i == AMB_CLIMATE)
 			found = craft_client_rv_nearest_climate(self, ambient_art[i].range, where);
+		else if (i == AMB_RACKS)
+			found = craft_client_racks_busy(self, ambient_art[i].range, where) > 0;
+		else if (i == AMB_WORKSTATION || i == AMB_DISH)
+		{
+			guint16 id = lrg_voxel_block_registry_lookup(self->registry, (i == AMB_DISH) ? "deep_space_dish" : "workstation");
+			const CraftClientMachine *m = craft_client_nearest_machine(self, id, 0, ambient_art[i].range, NULL);
+
+			if (m != NULL)
+			{
+				where[0] = m->x + 0.5;
+				where[1] = m->y + 0.5;
+				where[2] = m->z + 0.5;
+				found = TRUE;
+			}
+		}
+		else if (i == AMB_DRONE)
+		{
+			GHashTableIter iter;
+			gpointer v;
+			gdouble best = ambient_art[i].range * ambient_art[i].range;
+
+			g_hash_table_iter_init(&iter, self->entities);
+			while (g_hash_table_iter_next(&iter, NULL, &v))
+			{
+				CraftClientEntity *e = v;
+				const gchar *model = NULL;
+				gdouble dx = e->pos[0] - self->pos[0];
+				gdouble dz = e->pos[2] - self->pos[2];
+
+				if (g_strcmp0(e->kind, "robot") != 0 || e->extra == NULL || !g_variant_lookup(e->extra, "model", "&s", &model) ||
+				    g_strcmp0(model, "cargo_drone") != 0 || dx * dx + dz * dz >= best)
+					continue;
+				best = dx * dx + dz * dz;
+				memcpy(where, e->pos, sizeof(where));
+				found = TRUE;
+			}
+		}
 		else if (i == AMB_HORDE)
 		{
 			/* the moan of a horde: from the middle of the zombies in earshot */

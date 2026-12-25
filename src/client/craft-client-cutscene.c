@@ -66,6 +66,8 @@ state_of(
 	{
 		c = self->cutscenes = g_new0(CraftClientCutscenes, 1);
 		c->script_at = -1.0;
+		c->asked_at = -1000.0;
+		c->try_until = G_MAXDOUBLE;
 	}
 	return c;
 }
@@ -300,9 +302,8 @@ craft_client_cutscene_allows(
 	if (lrg_voxel_world_get_voxel(self->world, (gint)floor(at[0]), (gint)floor(at[1]), (gint)floor(at[2])) != LRG_VOXEL_AIR ||
 	    !lrg_voxel_world_box_is_clear_d(self->world, feet, CAMERA, 2.0 * CAMERA))
 		return FALSE;
-	/* over somebody's land only with the player, or with what it is about */
-	if (claim != 0 && claim != craft_client_claims_at(self, (gint)floor(self->pos[0]), (gint)floor(self->pos[2])) &&
-	    claim != craft_client_claims_at(self, (gint)floor(open[0]), (gint)floor(open[2])))
+	/* Fix: CWE-200 - over somebody's land only when the player is on it too */
+	if (claim != 0 && claim != craft_client_claims_at(self, (gint)floor(self->pos[0]), (gint)floor(self->pos[2])))
 		return FALSE;
 	if (far < 1e-3)
 		return TRUE;
@@ -337,7 +338,7 @@ find_open(
 		if (!lrg_voxel_world_box_is_clear_d(self->world, feet, 0.1, 0.2))
 			continue;
 		far = distance(over, feet);
-		if (far < 0.1 || !lrg_voxel_world_box_is_clear_d(self->world, over, 0.05, 0.1) ||
+		if (far < 0.1 || (far < 1.0 && !lrg_voxel_world_box_is_clear_d(self->world, over, 0.05, 0.1)) ||
 		    !lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, over[0], over[1], over[2], (feet[0] - over[0]) / far,
 		                             (feet[1] - over[1]) / far, (feet[2] - over[2]) / far, far, &hit))
 			return TRUE;
@@ -412,8 +413,12 @@ plan(
 		for (n = 0; n < s->n_shrink; n++)
 		{
 			const CraftCutsceneTry *way = &shot->tries[t];
-			g_autoptr(LrgCameraPath) path = lrg_camera_path_new();
+			g_autoptr(LrgCameraPath) path = NULL;
 			guint i;
+
+			if (GetTime() > c->try_until)
+				return FALSE;
+			path = lrg_camera_path_new();
 
 			for (i = 0; i < way->n_points; i++)
 				lrg_camera_path_add_point(path, way->path[i * 3] * (gfloat)s->shrink[n],
@@ -625,6 +630,20 @@ craft_client_cutscene_playing(
 }
 
 /**
+ * craft_client_cutscene_asked: (skip)
+ * @self: a client whose player just sent /cutscene
+ *
+ * Only then does a scene that says it was asked for play whatever the
+ * settings say.
+ */
+void
+craft_client_cutscene_asked(
+	CraftClient *self
+){
+	state_of(self)->asked_at = GetTime();
+}
+
+/**
  * craft_client_cutscene_packet: (skip)
  * @self: a client
  * @body: a CUTSCENE body, `(sudddda{sv})`
@@ -660,6 +679,8 @@ craft_client_cutscene_packet(
 		return;
 	}
 	g_variant_lookup(more, "asked", "b", &asked);
+	/* Fix: CWE-345 - that the player asked is for this client to know */
+	asked = asked && GetTime() - c->asked_at < 10.0;
 	if (c->wanted != NULL && !asked)
 	{
 		g_debug("cutscene %s: another waits", name);
@@ -746,7 +767,10 @@ try_to_begin(
 		c->scene = craft_cutscene_ref(s);
 		c->plan.turn_at = 0;
 		c->plan.mirrored = FALSE;
+		/* Fix: CWE-400 - a frame is not held up for long, whatever a mod wrote */
+		c->try_until = GetTime() + 0.05;
 		shot = next_shot(self, c, 0);
+		c->try_until = G_MAXDOUBLE;
 		if (shot < s->n_shots)
 			craft_client_photo_lend(self, s->player);
 		if (shot >= s->n_shots || self->photo == NULL)
@@ -879,10 +903,17 @@ craft_client_cutscene_update(
 		c->script_sent = TRUE;
 		c->script_since = GetTime();
 		if (*c->script != '\0')
+		{
+			c->asked_at = GetTime();
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+		}
 	}
-	if (c->scene == NULL && c->wanted != NULL)
+	/* (four times a second: it looks for room in many ways) */
+	if (c->scene == NULL && c->wanted != NULL && GetTime() - c->tried_at >= 0.25)
+	{
+		c->tried_at = GetTime();
 		try_to_begin(self, c);
+	}
 	if (c->scene == NULL)
 		return;
 
@@ -913,7 +944,11 @@ craft_client_cutscene_update(
 	here = c->time < starts + s->shots[c->shot].seconds && aim(self, c, (c->time - starts) / s->shots[c->shot].seconds);
 	while (!here)
 	{
-		guint next = next_shot(self, c, c->shot + 1);
+		guint next;
+
+		c->try_until = GetTime() + 0.05;
+		next = next_shot(self, c, c->shot + 1);
+		c->try_until = G_MAXDOUBLE;
 
 		if (next >= s->n_shots)
 		{

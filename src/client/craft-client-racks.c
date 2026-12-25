@@ -54,6 +54,11 @@ typedef struct
 	Mesh      body;
 	Mesh      glow;
 	gboolean  has_glow;
+	Mesh      door;          /* (0.93) from its hinge to -X */
+	gboolean  has_door;
+	gfloat    hinge[2];      /* X and Z of that in the rack */
+	gfloat    open;          /* 0 shut to 1 wide open */
+	gboolean  opening;
 } Seen;
 
 struct _CraftClientRacks
@@ -81,17 +86,26 @@ rack_key(
 }
 
 static void
+unbuild(
+	Seen *r
+){
+	if (!r->built)
+		return;
+	UnloadMesh(r->body);
+	if (r->has_glow)
+		UnloadMesh(r->glow);
+	if (r->has_door)
+		UnloadMesh(r->door);
+	r->built = r->has_glow = r->has_door = FALSE;
+}
+
+static void
 seen_free(
 	gpointer data
 ){
 	Seen *r = data;
 
-	if (r->built)
-	{
-		UnloadMesh(r->body);
-		if (r->has_glow)
-			UnloadMesh(r->glow);
-	}
+	unbuild(r);
 	g_free(r);
 }
 
@@ -221,14 +235,7 @@ craft_client_racks_packet(
 		return;
 	memcpy(r->item, now.item, sizeof(now.item));
 	memcpy(r->state, now.state, sizeof(now.state));
-	if (r->built)
-	{
-		UnloadMesh(r->body);
-		if (r->has_glow)
-			UnloadMesh(r->glow);
-		r->built = FALSE;
-		r->has_glow = FALSE;
-	}
+	unbuild(r);
 }
 
 /* ── the mesh ────────────────────────────────────────────────────────── */
@@ -429,6 +436,35 @@ build_frame(
 		box(b, -w + post, y0, back - 0.02f, w - post, y1, back - 0.008f, SURFACE_SIDE, 200, FALSE);
 }
 
+/* a door of bars in a frame, so that the lights are seen through it; drawn
+ * from its hinge at the origin to -X */
+static gboolean
+build_door(
+	Build               *b,
+	const CraftRackSpec *spec
+){
+	const gfloat y0 = (gfloat)spec->base + 0.004f;
+	const gfloat y1 = (gfloat)spec->base + (gfloat)spec->units * UH - 0.004f;
+	const gfloat w = 0.93f;
+	const gfloat t = 0.014f;
+	gfloat y;
+	gint i;
+
+	if (spec->open)
+		return FALSE;
+	box(b, -0.03f, y0, -t, 0.0f, y1, 0.0f, SURFACE_FRAME, 235, FALSE);
+	box(b, -w, y0, -t, -w + 0.03f, y1, 0.0f, SURFACE_FRAME, 235, FALSE);
+	box(b, -w + 0.03f, y0, -t, -0.03f, y0 + 0.03f, 0.0f, SURFACE_FRAME, 225, FALSE);
+	box(b, -w + 0.03f, y1 - 0.03f, -t, -0.03f, y1, 0.0f, SURFACE_FRAME, 225, FALSE);
+	for (i = 1; i < 6; i++)
+		box(b, -w * i / 6.0f - 0.003f, y0 + 0.03f, -t * 0.7f, -w * i / 6.0f + 0.003f, y1 - 0.03f, -t * 0.3f, SURFACE_SIDE, 210, FALSE);
+	for (y = y0 + 0.44f; y < y1 - 0.2f; y += 0.44f)
+		box(b, -w + 0.03f, y, -t, -0.03f, y + 0.012f, 0.0f, SURFACE_FRAME, 215, FALSE);
+	/* the handle, on the far side from the hinge */
+	box(b, -w + 0.006f, (y0 + y1) * 0.5f - 0.06f, -t - 0.016f, -w + 0.02f, (y0 + y1) * 0.5f + 0.06f, -t, SURFACE_SIDE, 255, FALSE);
+	return TRUE;
+}
+
 static void
 build(
 	CraftClient         *self,
@@ -490,6 +526,15 @@ build(
 	}
 	build_end(&b, &r->body);
 	r->has_glow = build_end(&g, &r->glow);
+	{
+		Build d;
+
+		build_begin(&d);
+		(void)build_door(&d, spec);
+		r->has_door = build_end(&d, &r->door);
+		r->hinge[0] = 0.465f;
+		r->hinge[1] = z0 - (spec->liquid ? 0.026f : 0.004f);
+	}
 	r->built = TRUE;
 }
 
@@ -519,6 +564,120 @@ placed(
 	return m;
 }
 
+/* where a rack's door is: @at with the door's turn about its hinge before it */
+static Matrix
+swung(
+	const Matrix *at,
+	const Seen   *r
+){
+	const gfloat a = -1.95f * r->open * r->open * (3.0f - 2.0f * r->open);
+	const gfloat ca = cosf(a);
+	const gfloat sa = sinf(a);
+	Matrix m = *at;
+
+	m.m0 = at->m0 * ca - at->m8 * sa;
+	m.m10 = m.m0;
+	m.m8 = at->m8 * ca + at->m0 * sa;
+	m.m2 = -m.m8;
+	m.m12 = at->m12 + at->m0 * r->hinge[0] + at->m8 * r->hinge[1];
+	m.m14 = at->m14 + at->m2 * r->hinge[0] + at->m10 * r->hinge[1];
+	return m;
+}
+
+/* doors swing for whoever points at the rack with something for it (or to
+ * take something out), and for a window that is open, anybody's */
+static void
+swing_doors(
+	CraftClient *self
+){
+	const CraftItemDef *held = craft_client_held(self);
+	gboolean wants = (held != NULL && self->compute_table != NULL && craft_compute_table_get_gear(self->compute_table, held->id) != NULL) ||
+	                 craft_client_key_down(self, CRAFT_KEY_SNEAK);
+	gfloat step = GetFrameTime() * 3.2f;
+	gint base[3] = { 0, 0, 0 };
+	gint unit = -1;
+	gint64 aimed = 0;
+	gboolean has = wants && self->photo == NULL && craft_client_racks_aim(self, base, &unit) != NULL;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	if (has)
+		aimed = rack_key(base[0], base[1], base[2]);
+	g_hash_table_iter_init(&iter, self->racks->seen);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		Seen *r = v;
+		gboolean open = (r->flags & 16u) != 0 || (has && *(gint64 *)k == aimed);
+
+		if (!r->has_door)
+			continue;
+		if (open != r->opening)
+		{
+			gint64 key = *(gint64 *)k;
+			gdouble at[3];
+
+			at[0] = (gdouble)(gint)((guint64)key >> 38 & 0x3ffffffu) - (1 << 25) + 0.5;
+			at[1] = (gdouble)(gint)((guint64)key >> 26 & 0xfffu) - (1 << 11) + 0.8;
+			at[2] = (gdouble)(gint)((guint64)key & 0x3ffffffu) - (1 << 25) + 0.5;
+			craft_client_audio_play_named(self, open ? "rack_open" : "rack_close", at, 1.0);
+			r->opening = open;
+		}
+		r->open = open ? MIN(r->open + step, 1.0f) : MAX(r->open - step, 0.0f);
+	}
+}
+
+/**
+ * craft_client_racks_busy:
+ * @self: a client
+ * @range: blocks
+ * @where: (out) (array fixed-size=3): the nearest of them
+ *
+ * Returns: how many racks that run are that near the player
+ */
+guint
+craft_client_racks_busy(
+	CraftClient *self,
+	gdouble      range,
+	gdouble     *where
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	gdouble best = range * range;
+	guint n = 0;
+	guint i;
+
+	if (self->racks == NULL)
+		return 0;
+	g_hash_table_iter_init(&iter, self->racks->seen);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+	{
+		const Seen *r = v;
+		gint64 key = *(gint64 *)k;
+		gdouble at[3];
+		gdouble d;
+
+		for (i = 0; i < CRAFT_RACK_MAX_UNITS && r->state[i] != CRAFT_SERVER_STATE_IDLE && r->state[i] != CRAFT_SERVER_STATE_BUSY; i++)
+			;
+		if (i == CRAFT_RACK_MAX_UNITS)
+			continue;
+		at[0] = (gdouble)(gint)((guint64)key >> 38 & 0x3ffffffu) - (1 << 25) + 0.5;
+		at[1] = (gdouble)(gint)((guint64)key >> 26 & 0xfffu) - (1 << 11) + 0.8;
+		at[2] = (gdouble)(gint)((guint64)key & 0x3ffffffu) - (1 << 25) + 0.5;
+		d = (at[0] - self->pos[0]) * (at[0] - self->pos[0]) + (at[1] - self->pos[1]) * (at[1] - self->pos[1]) + (at[2] - self->pos[2]) * (at[2] - self->pos[2]);
+		if (d >= range * range)
+			continue;
+		n++;
+		if (d < best)
+		{
+			best = d;
+			memcpy(where, at, sizeof(at));
+		}
+	}
+	return n;
+}
+
 /**
  * craft_client_racks_draw:
  * @self: a client, drawing the world or its shadows
@@ -544,6 +703,8 @@ craft_client_racks_draw(
 	if (racks == NULL || !racks->has_material || self->machines == NULL)
 		return;
 	craft_client_eye(self, eye, dir);
+	if (!self->shadow_pass)
+		swing_doors(self);
 	glows = g_array_new(FALSE, FALSE, sizeof(Glow));
 	if (self->model_shader != NULL)
 		racks->material.shader = *self->model_shader;
@@ -576,13 +737,7 @@ craft_client_racks_draw(
 		}
 		/* another rack where one stood */
 		if (r->built && r->block != m->id)
-		{
-			UnloadMesh(r->body);
-			if (r->has_glow)
-				UnloadMesh(r->glow);
-			r->built = FALSE;
-			r->has_glow = FALSE;
-		}
+			unbuild(r);
 		if (!r->built)
 		{
 			r->block = m->id;
@@ -595,6 +750,8 @@ craft_client_racks_draw(
 		                                            self->model_shader == NULL));
 		racks->material.maps[MATERIAL_MAP_DIFFUSE].color = (Color){ l, l, l, 255 };
 		DrawMesh(r->body, racks->material, at);
+		if (r->has_door)
+			DrawMesh(r->door, racks->material, swung(&at, r));
 		if (lit >= 0.0 && sqrt((m->x + 0.5 - round[0]) * (m->x + 0.5 - round[0]) + (m->z + 0.5 - round[2]) * (m->z + 0.5 - round[2])) > lit)
 			continue;
 		if (r->has_glow && !self->shadow_pass && dx * dx + dz * dz < GLOW_RANGE * GLOW_RANGE)
@@ -978,6 +1135,35 @@ craft_client_racks_window_picture(
 			DrawRectangleLinesEx(knob, 1.0f, (Color){ 30, 30, 34, 255 });
 			if (CheckCollisionPointRec(mouse, knob) && craft_ui_pressed(MOUSE_BUTTON_LEFT))
 				racks->selected = on ? NO_UNIT : (guint)i;
+		}
+	}
+	/* (0.93) units that are to let or let: whose, and a click switches a tenant's off */
+	{
+		g_autoptr(GVariant) bays = (self->container_props != NULL) ? g_variant_lookup_value(self->container_props, "bays", G_VARIANT_TYPE("a(yyxsb)")) : NULL;
+		gsize k;
+
+		for (k = 0; bays != NULL && k < g_variant_n_children(bays); k++)
+		{
+			const gchar *tenant;
+			guint8 from;
+			guint8 units;
+			gint64 price;
+			gboolean off;
+			Rectangle to;
+
+			g_variant_get_child(bays, k, "(yyx&sb)", &from, &units, &price, &tenant, &off);
+			if (units == 0 || (guint)from + units > spec->units)
+				continue;
+			to = (Rectangle){ (gfloat)x, (gfloat)(top + h - (from + units) * unit_h), (gfloat)w, (gfloat)(units * unit_h) };
+			DrawRectangleRec(to, (*tenant == '\0') ? (Color){ 60, 110, 150, 255 } : off ? (Color){ 120, 60, 50, 255 } : (Color){ 60, 120, 80, 255 });
+			DrawRectangleLinesEx(to, 1.0f, (Color){ 16, 17, 20, 255 });
+			DrawText((*tenant == '\0') ? TextFormat("To let: %lld an hour", (long long)price) : TextFormat("%s%s", tenant, off ? " (off)" : ""),
+			         x + 4 * scale, (gint)(to.y + (to.height - MIN(7 * scale, (gint)to.height)) / 2), MIN(7 * scale, (gint)to.height), RAYWHITE);
+			if (*tenant == '\0')
+				continue;
+			craft_ui_target(to);
+			if (carried == NULL && CheckCollisionPointRec(mouse, to) && craft_ui_pressed(MOUSE_BUTTON_LEFT))
+				act(self, "bay:power", TextFormat("%u", from));
 		}
 	}
 	/* what is on the cursor would go here */

@@ -185,6 +185,24 @@ turn_off(
 }
 
 /**
+ * craft_client_picture_preset: (skip)
+ * @quality: client.graphics.quality
+ * @host: what the game runs on
+ *
+ * Returns: (transfer none): the level that is: auto is low on a Steam Deck
+ *   or Steam Frame, and medium anywhere else
+ */
+const gchar *
+craft_client_picture_preset(
+	const gchar         *quality,
+	LrgControllerFamily  host
+){
+	if (g_strcmp0(quality, "auto") != 0)
+		return quality;
+	return (host == LRG_CONTROLLER_FAMILY_STEAM_DECK || host == LRG_CONTROLLER_FAMILY_STEAM_FRAME) ? "low" : "medium";
+}
+
+/**
  * craft_client_picture_configure: (skip)
  * @self: a client with its window open and its renderer made
  *
@@ -195,7 +213,8 @@ void
 craft_client_picture_configure(
 	CraftClient *self
 ){
-	g_autofree gchar *quality = craft_config_get_string(self->config, "client.graphics.quality");
+	g_autofree gchar *asked = craft_config_get_string(self->config, "client.graphics.quality");
+	const gchar *quality = craft_client_picture_preset(asked, lrg_controller_host_family());
 	const Level *level = level_of(quality);
 	CraftClientPicture *p;
 	g_autoptr(LrgPostProcessor) post = NULL;

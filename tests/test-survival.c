@@ -1287,14 +1287,17 @@ window_text(
 	gint         z
 ){
 	Bot *b = w->bot;
-	guint before = b->container_updates;
+	guint before;
 	g_autofree gchar *tp = g_strdup_printf("/tp %d %d %d", x, y + 1, z - 2);
 
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
 	/* within reach of it first */
 	command(w, tp);
 	bot_pump(b, 200);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 0.5, (gdouble)y + 1.0, z - 1.5, 0.0, 0.0, TRUE));
 	bot_pump(b, 100);
+	/* the last word about the window before this one has come by now */
+	before = b->container_updates;
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, y, z));
 	BOT_WAIT(b, b->container_updates > before && b->container_props != NULL);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));

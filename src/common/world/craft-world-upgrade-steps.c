@@ -1437,6 +1437,19 @@ upgrade_51_to_52(
 	return TRUE;
 }
 
+/* 52 → 53 (0.93): units of a rack that are let, with the tenants' servers */
+static gboolean
+upgrade_52_to_53(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1550,4 +1563,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_50_to_51, NULL, NULL);
 	craft_world_upgrader_add_step(self, 51, "customers' contracts in economy.yaml, talks.yaml, worn servers (nothing to convert)",
 	                              upgrade_51_to_52, NULL, NULL);
+	craft_world_upgrader_add_step(self, 52, "units of racks to let, in blockdata/ (nothing to convert)",
+	                              upgrade_52_to_53, NULL, NULL);
 }

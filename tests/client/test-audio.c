@@ -76,7 +76,7 @@ test_server_names(void)
 	g_assert_nonnull(d);
 	/* a quoted plain word straight after the packet's format, as the
 	 * name argument of craft_region_sound(), or of a vehicle's hear() */
-	re = g_regex_new("(?:\"\\(sdddd\\)\",\\s*|craft_region_sound\\([^\";]*?\"|hear\\(s,\\s*\")\"?([a-z0-9_]+)\"",
+	re = g_regex_new("(?:\"\\(sdddd\\)\",\\s*|craft_region_sound\\([^\";]*?\"|craft_session_sound\\([^\";]*?\"|hear\\(s,\\s*\")\"?([a-z0-9_]+)\"",
 	                 G_REGEX_MULTILINE, 0, NULL);
 	g_assert_nonnull(re);
 	while ((entry = g_dir_read_name(d)) != NULL)
@@ -103,6 +103,17 @@ test_server_names(void)
 	g_assert_true(g_hash_table_contains(names, "door_open"));
 	g_assert_true(g_hash_table_contains(names, "siphon"));
 	g_assert_true(g_hash_table_contains(names, "contract_done"));
+	/* (0.93) */
+	g_assert_true(g_hash_table_contains(names, "break_in"));
+	g_assert_true(g_hash_table_contains(names, "rack_trip"));
+	/* those this scan cannot read: chosen on the way, or the client's own */
+	{
+		static const gchar *const more[] = { "server_in", "server_out", "shot_coil_rifle", "rack_open", "rack_close", "camera_shutter" };
+		guint i;
+
+		for (i = 0; i < G_N_ELEMENTS(more); i++)
+			g_hash_table_add(names, g_strdup(more[i]));
+	}
 	g_hash_table_iter_init(&iter, names);
 	while (g_hash_table_iter_next(&iter, &key, NULL))
 	{

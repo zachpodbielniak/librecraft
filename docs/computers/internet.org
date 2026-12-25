@@ -172,4 +172,4 @@ On the [[file:../portal/index.org][web portal]], /Network/ draws your machines, 
 :END:
 - Native (crispy) programs have no net functions.
 - Vehicles are not on the net; their computers would need a place in them.
-- Links between worlds come with the next version but one.
+- Links between worlds have [[file:links.org][a page of their own]].

@@ -802,6 +802,8 @@ tell_launch(
 
 		if (!s->container_open || s->container_vehicle != 0 || memcmp(s->container, p, sizeof(p)) != 0 || !s->watches)
 			continue;
+		/* what is on the cursor goes back into the pockets first */
+		craft_player_return_grid(server, ctx->region, s);
 		s->container_open = FALSE;
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CONTAINER, "(sa(qqqu)@a{sv})", "", NULL,
 		                                              g_variant_new_array(G_VARIANT_TYPE("{sv}"), NULL, 0)));

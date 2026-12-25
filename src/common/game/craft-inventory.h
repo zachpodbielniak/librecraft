@@ -62,6 +62,11 @@ craft_inventory_get_size(
 	CraftInventory *self
 );
 
+CraftItemRegistry *
+craft_inventory_get_items(
+	CraftInventory *self
+);
+
 const CraftItemStack *
 craft_inventory_get(
 	CraftInventory *self,

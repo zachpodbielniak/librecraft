@@ -39,6 +39,9 @@ struct _CraftClientCutscenes
 	gdouble              wanted_yaw;
 	gboolean             wanted_asked; /* /cutscene: whatever the settings say */
 	gdouble              wanted_since; /* GetTime() */
+	gdouble              try_until;    /* GetTime(): how long it may look for a way */
+	gdouble              tried_at;     /* GetTime(): when it last looked for room */
+	gdouble              asked_at;     /* GetTime(): when this player last asked for a scene */
 
 	/* the scene that plays */
 	CraftCutscene       *scene;        /* (owned) (nullable) */

@@ -72,11 +72,24 @@ typedef struct
 	guint    age;          /* seconds, for that */
 } Lease;
 
+#define MOST_STARTS (10)   /* starts of the server after which an hour nobody came for goes back */
+
+/* an hour of units in a rack, paid and not yet earned (0.93).  It is here and
+ * not with the rack, so that it is always of the same moment as the ledger */
+typedef struct
+{
+	gint64  key;           /* the bay's */
+	gchar  *tenant;        /* (owned) */
+	gint64  amount;
+	guint   starts;        /* of the server since it was paid: a rack that is gone does not come for it */
+} BayHeld;
+
 struct _CraftLets
 {
 	GMutex     lock;
 	GPtrArray *offers;     /* (element-type Offer) (owned) */
 	GPtrArray *leases;     /* (element-type Lease) (owned) */
+	GPtrArray *bays;       /* (element-type BayHeld) (owned) what tenants of rack units paid ahead (0.93) */
 	guint      next_id;
 	guint      hour;       /* seconds an hour that is paid for lasts */
 };
@@ -105,6 +118,16 @@ lease_free(
 	g_free(l);
 }
 
+static void
+bay_held_free(
+	gpointer data
+){
+	BayHeld *b = data;
+
+	g_free(b->tenant);
+	g_free(b);
+}
+
 /**
  * craft_let_init: (skip)
  * @self: the server
@@ -118,6 +141,7 @@ craft_let_init(
 	g_mutex_init(&t->lock);
 	t->offers = g_ptr_array_new_with_free_func(offer_free);
 	t->leases = g_ptr_array_new_with_free_func(lease_free);
+	t->bays = g_ptr_array_new_with_free_func(bay_held_free);
 	t->next_id = 1;
 	t->hour = (guint)craft_config_get_int(self->config, "server.compute.lease_hour_seconds");
 	self->lets = t;
@@ -135,9 +159,89 @@ craft_let_free(
 		return;
 	g_ptr_array_unref(self->lets->offers);
 	g_ptr_array_unref(self->lets->leases);
+	g_ptr_array_unref(self->lets->bays);
 	g_mutex_clear(&self->lets->lock);
 	g_free(self->lets);
 	self->lets = NULL;
+}
+
+/**
+ * craft_let_bay_settle: (skip)
+ * @self: the server
+ * @key: a bay's key
+ * @owner: (nullable): whose rack it is
+ * @share: how much of the hour was served, 0 to 1
+ *
+ * Any thread.  The rack's owner gets what was served of what is held for
+ * it, the tenant the rest; nothing, when nothing is held.
+ */
+void
+craft_let_bay_settle(
+	CraftServer *self,
+	gint64       key,
+	const gchar *owner,
+	gdouble      share
+){
+	CraftLets *t = self->lets;
+	BayHeld *b = NULL;
+	gint64 due;
+	guint i;
+
+	if (t == NULL)
+		return;
+	g_mutex_lock(&t->lock);
+	for (i = 0; i < t->bays->len && b == NULL; i++)
+		if (((const BayHeld *)g_ptr_array_index(t->bays, i))->key == key)
+			b = g_ptr_array_steal_index(t->bays, i);
+	g_mutex_unlock(&t->lock);
+	if (b == NULL)
+		return;
+	due = (owner != NULL) ? CLAMP((gint64)ceil((gdouble)b->amount * CLAMP(share, 0.0, 1.0)), 0, b->amount) : 0;
+	if (due > 0)
+		craft_held_pay(self, owner, due, "rack units");
+	craft_held_pay(self, b->tenant, b->amount - due, "rack units not used");
+	bay_held_free(b);
+}
+
+/**
+ * craft_let_bay_pay: (skip)
+ * @self: the server
+ * @key: a bay's key
+ * @tenant: who pays
+ * @amount: an hour's price
+ * @why: (out) (optional) (transfer full): why not
+ *
+ * Any thread.  Takes an hour ahead and holds it.
+ *
+ * Returns: whether it could be paid
+ */
+gboolean
+craft_let_bay_pay(
+	CraftServer  *self,
+	gint64        key,
+	const gchar  *tenant,
+	gint64        amount,
+	gchar       **why
+){
+	CraftLets *t = self->lets;
+	BayHeld *b;
+
+	if (t == NULL)
+		return FALSE;
+	/* what an older moment left goes back first */
+	craft_let_bay_settle(self, key, NULL, 0.0);
+	if (amount < 1)
+		return TRUE;
+	if (!craft_economy_transfer(self, tenant, CRAFT_ECONOMY_HELD, amount, "rack units", why))
+		return FALSE;
+	b = g_new0(BayHeld, 1);
+	b->key = key;
+	b->tenant = g_strdup(tenant);
+	b->amount = amount;
+	g_mutex_lock(&t->lock);
+	g_ptr_array_add(t->bays, b);
+	g_mutex_unlock(&t->lock);
+	return TRUE;
 }
 
 /* ── what others need to know ────────────────────────────────────────── */
@@ -794,6 +898,15 @@ craft_let_save(
 	}
 	if (t->leases->len == 0)
 		g_string_append(out, "  []\n");
+	if (t->bays->len > 0)
+		g_string_append(out, "rack_units:\n");
+	for (i = 0; i < t->bays->len; i++)
+	{
+		const BayHeld *b = g_ptr_array_index(t->bays, i);
+		g_autofree gchar *tenant = craft_net_yaml_quote(b->tenant);
+
+		g_string_append_printf(out, "  - { key: \"%" G_GINT64_FORMAT "\", tenant: %s, held: %" G_GINT64_FORMAT ", starts: %u }\n", b->key, tenant, b->amount, b->starts);
+	}
 	g_mutex_unlock(&t->lock);
 }
 
@@ -893,5 +1006,27 @@ craft_let_load(
 		l->ending = yaml_mapping_has_member(m, "ending") && yaml_mapping_get_boolean_member(m, "ending");
 		t->next_id = MAX(t->next_id, l->id + 1);
 		g_ptr_array_add(t->leases, l);
+	}
+	list = yaml_mapping_has_member(top, "rack_units") ? yaml_mapping_get_sequence_member(top, "rack_units") : NULL;
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+	{
+		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+		const gchar *key = (m != NULL && yaml_mapping_has_member(m, "key")) ? yaml_mapping_get_string_member(m, "key") : NULL;
+		const gchar *tenant = (m != NULL && yaml_mapping_has_member(m, "tenant")) ? yaml_mapping_get_string_member(m, "tenant") : NULL;
+		BayHeld *b;
+
+		if (key == NULL || tenant == NULL || !craft_claim_name_is_valid(tenant))
+			continue;
+		if (whole(m, "starts", 1000) >= MOST_STARTS)
+		{
+			craft_held_pay(self, tenant, whole(m, "held", MOST_COINS), "rack units not used");
+			continue;
+		}
+		b = g_new0(BayHeld, 1);
+		b->starts = (guint)whole(m, "starts", 1000) + 1;
+		b->key = g_ascii_strtoll(key, NULL, 10);
+		b->tenant = g_strdup(tenant);
+		b->amount = whole(m, "held", MOST_COINS);
+		g_ptr_array_add(t->bays, b);
 	}
 }

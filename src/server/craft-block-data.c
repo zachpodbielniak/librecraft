@@ -578,6 +578,8 @@ craft_region_block_changed(
 		g_signal_handlers_disconnect_by_data(entity, region);
 		if (CRAFT_IS_COMPUTER(entity))
 			release_computer_id(self, CRAFT_COMPUTER(entity), key);
+		if (CRAFT_IS_RACK(entity))
+			craft_rack_vacate(self, CRAFT_RACK(entity));
 		if (CRAFT_IS_RACK(entity) || CRAFT_IS_SITE_CONTROLLER(entity))
 			craft_compute_forget(self, key);
 		g_hash_table_remove(region->ticking, &key);

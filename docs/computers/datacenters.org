@@ -76,4 +76,4 @@ A computer beside it has it as =site_controller=: =getTotals()= returns ={ racks
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-Networks between racks and buildings, AI, renting and mining come in the next versions; see the [[file:../development/roadmap.org][roadmap]].
+More of it: [[file:internet.org][the network]], [[file:ai.org][AI]], [[file:links.org][links between worlds]], [[file:../gameplay/compute-rent.org][leasing]] and [[file:../gameplay/librecoin.org][librecoin]].

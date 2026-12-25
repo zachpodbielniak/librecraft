@@ -1245,7 +1245,7 @@ test_everything(
 		g_assert_cmpuint(id, !=, 0);
 		says_so(w, w->bot, "/compute let 100 1", "Offer 1");
 		/* (the sky is looked at every five seconds) */
-		for (i = 0; i < 20; i++)
+		for (i = 0; i < 90; i++)
 		{
 			bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/compute lease 1 50"));
 			bot_pump(ann, 1000);

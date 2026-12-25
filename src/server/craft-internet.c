@@ -1703,6 +1703,25 @@ make_room(
 }
 
 /**
+ * craft_internet_host_gone: (skip)
+ * @self: the server
+ * @id: a machine that is no more, and had no block of its own
+ *
+ * Any thread.
+ */
+void
+craft_internet_host_gone(
+	CraftServer *self,
+	guint64      id
+){
+	if (self->internet == NULL)
+		return;
+	g_mutex_lock(&self->internet->lock);
+	drop_host(self->internet, id);
+	g_mutex_unlock(&self->internet->lock);
+}
+
+/**
  * craft_internet_host: (skip)
  * @self: the server
  * @report: what a computer, rack or controller says of itself
@@ -1795,7 +1814,7 @@ craft_internet_host(
 			craft_internet_router(self, key, report->owner, CRAFT_NET_GATEWAY, report->powered, FALSE);
 			return;
 		}
-		if (r != NULL && h->kind == CRAFT_NET_HOST_RACK)
+		if (r != NULL && h->kind == CRAFT_NET_HOST_RACK && !report->guest)
 		{
 			g_hash_table_remove(n->routers, &key);
 			n->moved = TRUE;

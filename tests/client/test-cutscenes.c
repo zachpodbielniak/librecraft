@@ -285,6 +285,9 @@ happens(
 	g_autoptr(GVariant) body = NULL;
 
 	g_variant_builder_init(&more, G_VARIANT_TYPE_VARDICT);
+	/* the player typed /cutscene a moment ago */
+	if (asked)
+		craft_client_cutscene_asked(c);
 	if (asked)
 		g_variant_builder_add(&more, "{sv}", "asked", g_variant_new_boolean(TRUE));
 	body = g_variant_ref_sink(g_variant_new("(sudddda{sv})", name, entity, x, y, z, 180.0, &more));
@@ -1016,6 +1019,23 @@ the_settings(
 		g_assert_nonnull(strstr(text, "\nblast_door\n"));
 		g_assert_nonnull(strstr(text, "\ndatacenter 0,65,-6 yard"));
 		g_assert_null(strstr(text, "\nblast_door 0"));
+		/* (0.93) a server that says the player asked for it, when they did not:
+		 * switched off is switched off */
+		happens(c, "blast_door", 0, 0.5, 65.0, -5.5, TRUE);
+		g_assert_true(c->cutscenes->wanted_asked);
+		c->cutscenes->asked_at = -100.0;
+		{
+			GVariantBuilder more;
+			g_autoptr(GVariant) body = NULL;
+
+			g_clear_pointer(&c->cutscenes->wanted, g_free);
+			g_variant_builder_init(&more, G_VARIANT_TYPE_VARDICT);
+			g_variant_builder_add(&more, "{sv}", "asked", g_variant_new_boolean(TRUE));
+			body = g_variant_ref_sink(g_variant_new("(sudddda{sv})", "blast_door", 0, 0.5, 65.0, -5.5, 180.0, &more));
+			craft_client_cutscene_packet(c, body);
+			g_assert_false(c->cutscenes->wanted_asked);
+			g_clear_pointer(&c->cutscenes->wanted, g_free);
+		}
 		g_clear_pointer(&c->cutscenes->seen, g_ptr_array_unref);
 		g_assert_true(craft_config_set_boolean(c->config, "client.cutscenes.enabled", TRUE, NULL));
 	}

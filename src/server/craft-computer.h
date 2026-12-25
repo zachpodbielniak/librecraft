@@ -266,6 +266,8 @@ typedef struct
 	guint64      instructions;
 	gsize        memory;
 	gsize        disk;
+	gsize        shelf;       /* more of them for each GB on disk shelves their owner has running (0.93) */
+	gsize        shelf_most;  /* and no more than so many */
 	guint        runtimes;
 	guint        default_runtime;
 	gboolean     real_time_clock;

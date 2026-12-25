@@ -348,6 +348,22 @@ holding(
 }
 
 /**
+ * craft_session_sound: (skip)
+ * @s: (nullable): a player
+ * @name: a sound (data/sounds/)
+ *
+ * Something only they hear, where they are (0.93).
+ */
+void
+craft_session_sound(
+	CraftSession *s,
+	const gchar  *name
+){
+	if (s != NULL)
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", name, s->pos[0], s->pos[1] + 1.0, s->pos[2], 1.0));
+}
+
+/**
  * craft_session_wears: (skip)
  * @self: the server
  * @s: a player

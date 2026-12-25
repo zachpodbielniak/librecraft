@@ -36,6 +36,7 @@ typedef struct
 	gboolean          made;      /* a computer on for the first time: no program was ever on it */
 	gboolean          fast;      /* a rack with a switch in it */
 	guint             firewall;  /* firewalls in it (0.89: break-ins) */
+	gboolean          guest;     /* a tenant's servers in somebody's rack (0.93): that rack's router is not theirs */
 } CraftNetHostReport;
 
 /* what joins networks */
@@ -69,6 +70,7 @@ void       craft_internet_chunk_arrived (CraftServer               *self,
                                          gint                       cx,
                                          gint                       cy,
                                          gint                       cz);
+void craft_internet_host_gone (CraftServer *self, guint64 id);
 void       craft_internet_host          (CraftServer               *self,
                                          const CraftNetHostReport  *report);
 void       craft_internet_router        (CraftServer               *self,

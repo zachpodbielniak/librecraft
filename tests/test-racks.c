@@ -5,6 +5,8 @@
  */
 #include "librecraft.h"
 #include "craft-test-bot.h"
+#include "server/craft-server-private.h"
+#include "server/craft-economy.h"
 
 #include <math.h>
 #include <string.h>
@@ -45,6 +47,7 @@ world_setup(
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
 	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
+	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
 	w->server = craft_server_new(w->config, w->dir);
 	craft_server_set_owner(w->server, "Hero");
 	g_assert_true(craft_server_start(w->server, FALSE, &error));
@@ -843,6 +846,218 @@ test_stranger(
 	bot_free(ann);
 }
 
+static void
+says(
+	Bot         *b,
+	const gchar *line
+){
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	bot_pump(b, 250);
+}
+
+/* (0.93) units of a rack in somebody's claim, let to another: her servers are
+ * hers alone, the owner may only switch them off, and they come back to her */
+static void
+test_bays(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	Bot *b = w->bot;
+	Bot *ann;
+	gint64 paid;
+
+	(void)data;
+	commandf(w, "/claim create %d %d %d %d", w->x - 8, w->z - 8, w->x + 8, w->z + 8);
+	command(w, "/give Hero rack_full 1");
+	place(w, 2, 65, "rack_full");
+	hold(w, "server_gpu_1");
+	rack_use(w, 2, 0, FALSE);
+	BOT_WAIT(b, b->rack_item[0] == ITEM("server_gpu_1"));
+	ann = bot_join(w->server, "Ann");
+	BOT_WAIT(ann, ann->id != 0 && ann->inv_updates > 0);
+	command(w, "/give Ann server_cpu_1 2");
+	command(w, "/give Ann rack_battery 1");
+	BOT_WAIT(ann, bot_count(ann, ITEM("server_cpu_1")) == 2 && bot_count(ann, ITEM("rack_battery")) == 1);
+	g_assert_true(craft_economy_transfer(w->server, "@bank", "Ann", 100, "test", NULL));
+	/* both look at the rack: east, a little down */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, -90.0, -20.0, TRUE));
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, -90.0, -20.0, TRUE));
+	bot_pump(b, 200);
+	bot_pump(ann, 200);
+
+	/* 1. nothing to take yet, and only the owner offers; not where something is */
+	says(ann, "/bay take");
+	says(ann, "/bay offer 11 20 5");
+	says(b, "/bay offer 1 20 5");
+	says(ann, "/bay take");
+	g_assert_cmpint(craft_economy_balance(w->server, "Ann"), ==, 100);
+	/* a price that is no number is none */
+	says(b, "/bay offer 11 20 abc");
+	says(ann, "/bay take");
+	g_assert_cmpint(craft_economy_balance(w->server, "Ann"), ==, 100);
+	says(b, "/bay offer 11 20 5");
+	/* off while nobody has them is nothing the next one pays for */
+	says(b, "/bay off");
+	/* the owner's own servers do not go there any more */
+	hold(w, "server_cpu_1");
+	rack_use(w, 2, 12, FALSE);
+	bot_pump(b, 300);
+	g_assert_cmpuint(b->rack_item[12], ==, 0);
+
+	/* 2. taken and paid; hers go there and nowhere else, wiring does not */
+	says(ann, "/bay take");
+	g_assert_cmpint(craft_economy_balance(w->server, "Ann"), ==, 95);
+	/* held until it is served: the owner has nothing of it yet */
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, 0);
+	{
+		guint i;
+
+		for (i = 0; i < 9 && ann->inv[i].item != ITEM("server_cpu_1"); i++)
+			;
+		bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+		bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", w->x + 2, 65, w->z, (guchar)12, FALSE));
+		bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", w->x + 2, 65, w->z, (guchar)30, FALSE));
+		bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", w->x + 2, 65, w->z, (guchar)0, TRUE));
+		BOT_WAIT(ann, bot_count(ann, ITEM("server_cpu_1")) == 1);
+		for (i = 0; i < 9 && ann->inv[i].item != ITEM("rack_battery"); i++)
+			;
+		bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+		bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", w->x + 2, 65, w->z, (guchar)15, FALSE));
+		bot_pump(ann, 400);
+	}
+	BOT_WAIT(b, b->rack_item[12] == ITEM("server_cpu_1"));
+	g_assert_cmpuint(b->rack_item[30], ==, 0);
+	g_assert_cmpuint(b->rack_item[15], ==, 0);
+	g_assert_cmpuint(b->rack_item[0], ==, ITEM("server_gpu_1"));
+	g_assert_cmpuint(bot_count(ann, ITEM("rack_battery")), ==, 1);
+	says(ann, "/bay job mine");
+
+	/* 3. the owner does not get at them: not by hand, not in the window; that opens the door */
+	rack_use(w, 2, 12, TRUE);
+	use(w, 2, 65);
+	BOT_WAIT(b, window_says(w, "bays") && (b->rack_flags & 16u) != 0);
+	g_assert_cmpuint(b->container[0].item, ==, ITEM("server_gpu_1"));
+	g_assert_cmpuint(b->container[12].item, ==, 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "server:job", "12"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "bay:power", "10"));
+	bot_pump(b, 400);
+	{
+		g_autoptr(GVariant) servers = g_variant_lookup_value(b->container_props, "servers", G_VARIANT_TYPE("a(yyuyyybdd)"));
+		g_autoptr(GVariant) bays = g_variant_lookup_value(b->container_props, "bays", G_VARIANT_TYPE("a(yyxsb)"));
+		const gchar *tenant;
+		guint8 from;
+		guint8 units;
+		gint64 price;
+		gboolean off;
+		guint i;
+		gboolean seen = FALSE;
+
+		g_assert_cmpuint(g_variant_n_children(bays), ==, 1);
+		g_variant_get_child(bays, 0, "(yyx&sb)", &from, &units, &price, &tenant, &off);
+		g_assert_cmpuint(from, ==, 10);
+		g_assert_cmpuint(units, ==, 10);
+		g_assert_cmpstr(tenant, ==, "Ann");
+		g_assert_true(off);
+		for (i = 0; i < g_variant_n_children(servers); i++)
+		{
+			guint8 unit;
+			guint8 state;
+			guint8 job;
+			guint8 priority;
+			guint8 limit;
+			guint32 serial;
+			gboolean sleeps;
+			gdouble load;
+			gdouble watts;
+
+			g_variant_get_child(servers, i, "(yyuyyybdd)", &unit, &state, &serial, &job, &priority, &limit, &sleeps, &load, &watts);
+			if (unit != 12)
+				continue;
+			seen = TRUE;
+			g_assert_cmpuint(job, ==, CRAFT_RACK_JOB_MINE);
+			g_assert_cmpfloat(watts, ==, 0.0);
+		}
+		g_assert_true(seen);
+	}
+	g_assert_cmpuint(bot_count(b, ITEM("server_cpu_1")), ==, 1);
+	paid = craft_economy_balance(w->server, "Ann");
+
+	/* 4. all of it outlives the server */
+	bot_free(ann);
+	bot_free(w->bot);
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	b = w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(b, b->rack_item[12] == ITEM("server_cpu_1"));
+	g_assert_cmpint(craft_economy_balance(w->server, "Ann"), ==, paid);
+
+	/* 5. the rack is broken: hers wait for her, and are not on the floor */
+	command(w, "/give Hero iron_pickaxe 1");
+	hold(w, "iron_pickaxe");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", w->x + 2, 66, w->z));
+	bot_pump(b, 2500);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", w->x + 2, 66, w->z));
+	bot_pump(b, 300);
+	commandf(w, "/tp %d 65 %d", w->x + 2, w->z);
+	BOT_WAIT(b, carried(w, ITEM("rack_full")) == 1 && carried(w, ITEM("server_gpu_1")) == 1);
+	bot_pump(b, 500);
+	g_assert_cmpuint(carried(w, ITEM("server_cpu_1")), ==, 1);
+	g_assert_cmpuint(craft_storage_count(w->server, "Ann"), ==, 1);
+	/* it never ran: all of it back, and nothing for the owner */
+	g_assert_cmpint(craft_economy_balance(w->server, "Ann"), ==, 100);
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, 0);
+}
+
+/* an hour of a rack that runs is paid ahead; who cannot pay is out */
+static void
+test_bays_unpaid(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	Bot *ann;
+	guint i;
+
+	(void)data;
+	craft_config_set_int(w->config, "server.compute.lease_hour_seconds", 1, NULL);
+	command(w, "/give Hero rack_full 1");
+	place(w, 2, 65, "rack_full");
+	ann = bot_join(w->server, "Ann");
+	BOT_WAIT(ann, ann->id != 0 && ann->inv_updates > 0);
+	command(w, "/give Ann server_cpu_1 1");
+	BOT_WAIT(ann, bot_count(ann, ITEM("server_cpu_1")) == 1);
+	g_assert_true(craft_economy_transfer(w->server, "@bank", "Ann", 12, "test", NULL));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, -90.0, -20.0, TRUE));
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, -90.0, -20.0, TRUE));
+	bot_pump(b, 200);
+	bot_pump(ann, 200);
+	says(b, "/bay offer 1 10 5");
+	says(ann, "/bay take");
+	for (i = 0; i < 9 && ann->inv[i].item != ITEM("server_cpu_1"); i++)
+		;
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	bot_send(ann, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", w->x + 2, 65, w->z, (guchar)0, FALSE));
+	BOT_WAIT(b, b->rack_item[0] == ITEM("server_cpu_1"));
+	/* without electricity no time passes for her */
+	bot_pump(b, 4000);
+	g_assert_cmpint(craft_economy_balance(w->server, "Ann"), ==, 7);
+	/* with it, three hours of a second each cost more than she has */
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 3, w->z, w->x + 3, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 4, w->z, w->x + 4, w->z);
+	bot_pump(b, 300);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 4, w->z);
+	BOT_WAIT(b, craft_storage_count(w->server, "Ann") == 1);
+	g_assert_cmpint(craft_economy_balance(w->server, "Ann"), ==, 2);
+	g_assert_cmpint(craft_economy_balance(w->server, "Hero"), ==, 10);
+	BOT_WAIT(b, b->rack_item[0] == 0);
+	bot_free(ann);
+}
+
 /* what got into one place twice falls out, and nothing is lost */
 static void
 test_overlap(
@@ -861,6 +1076,38 @@ test_overlap(
 	commandf(w, "/tp %d 67 %d", w->x + 2, w->z);
 	BOT_WAIT(b, carried(w, ITEM("server_cpu_1")) == 1 && carried(w, ITEM("server_gpu_5")) == 1 && carried(w, ITEM("stick")) == 5);
 	BOT_WAIT(b, b->rack_item[0] == ITEM("server_gpu_1") && b->rack_item[2] == 0 && b->rack_item[20] == 0 && b->rack_item[30] == 0);
+}
+
+/* the free space a computer of Hero's says it has */
+static gint64
+free_space(
+	World *w
+){
+	Bot *b = w->bot;
+	const gchar *at;
+	g_autofree gchar *text = NULL;
+
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "paste", "= 'free=' .. fs.getFreeSpace('/')"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_COMPUTER_INPUT, "(ss)", "key", "enter"));
+	bot_pump(b, 600);
+	{
+		g_autoptr(GVariant) term = (b->container_props != NULL) ? g_variant_lookup_value(b->container_props, "term", G_VARIANT_TYPE("as")) : NULL;
+		g_autoptr(GString) all = g_string_new(NULL);
+		gsize i;
+
+		for (i = 0; term != NULL && i < g_variant_n_children(term); i++)
+		{
+			const gchar *line;
+
+			g_variant_get_child(term, i, "&s", &line);
+			g_string_append(all, line);
+			g_string_append_c(all, '\n');
+		}
+		text = g_string_free(g_steal_pointer(&all), FALSE);
+	}
+	g_test_message("%s", text);
+	at = g_strrstr(text, "free=");
+	return (at != NULL && g_ascii_isdigit(at[5])) ? g_ascii_strtoll(at + 5, NULL, 10) : -1;
 }
 
 /* everything about a rack outlives the server */
@@ -907,6 +1154,43 @@ test_restart(
 	hold(w, "server_cpu_1");
 	rack_use(w, 2, 20, FALSE);
 	BOT_WAIT(w->bot, (w->bot->container[20].data >> 10) > (word >> 10));
+}
+
+/* (0.93) disk shelves that run make room for their owner's computers' files */
+static void
+test_shelves(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint64 before = -1;
+	gint64 after = -1;
+	guint i;
+
+	(void)data;
+	command(w, "/give Hero rack_full 1");
+	place(w, 2, 65, "rack_full");
+	hold(w, "server_storage_1");
+	rack_use(w, 2, 0, FALSE);
+	BOT_WAIT(b, b->rack_item[0] == ITEM("server_storage_1"));
+	command(w, "/give Hero computer 1");
+	place(w, -2, 65, "computer");
+	use(w, -2, 65);
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0);
+	bot_pump(b, 1500);
+	for (i = 0; i < 20 && before < 0; i++)
+		before = free_space(w);
+	g_assert_cmpint(before, >, 0);
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 3, w->z, w->x + 3, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 4, w->z, w->x + 4, w->z);
+	bot_pump(b, 300);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 4, w->z);
+	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_IDLE || b->rack_state[0] == CRAFT_SERVER_STATE_BUSY);
+	/* 20 GB at 64 KiB each */
+	for (i = 0; i < 20 && after <= before; i++)
+		after = free_space(w);
+	g_assert_cmpint(after - before, >, 19 * 65536);
+	g_assert_cmpint(after - before, <=, 20 * 65536);
 }
 
 /* puts Ann beside Hero, a site controller in her hand, and has her place it at
@@ -1004,6 +1288,9 @@ main(
 	g_test_add("/racks/room", World, NULL, world_setup, test_room, world_teardown);
 	g_test_add("/racks/chilled", World, NULL, world_setup, test_chilled, world_teardown);
 	g_test_add("/racks/stranger", World, NULL, world_setup, test_stranger, world_teardown);
+	g_test_add("/racks/bays", World, NULL, world_setup, test_bays, world_teardown);
+	g_test_add("/racks/bays-unpaid", World, NULL, world_setup, test_bays_unpaid, world_teardown);
+	g_test_add("/racks/shelves", World, NULL, world_setup, test_shelves, world_teardown);
 	g_test_add("/racks/overlap", World, NULL, world_setup, test_overlap, world_teardown);
 	g_test_add("/racks/restart", World, NULL, world_setup, test_restart, world_teardown);
 	g_test_add("/racks/sites", World, NULL, world_setup, test_sites, world_teardown);

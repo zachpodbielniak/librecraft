@@ -1812,7 +1812,10 @@ hand_out(
 	if (over && why != NULL)
 		tell(self, j, "ai_failed", g_variant_new_string(why));
 	else if (over)
+	{
 		tell(self, j, "ai_done", g_variant_new_boolean(cut));
+		craft_session_sound(craft_server_find_session(self, j->player), "ai_done");
+	}
 	g_mutex_lock(&ai->lock);
 	if (over)
 		j->state = JOB_OVER;

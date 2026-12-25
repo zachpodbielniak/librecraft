@@ -1,5 +1,5 @@
 #+title: Leasing compute
-#+description: Letting your racks to other players by the hour, sharing with friends, leasing from others, who pays what when racks fail, and cages for servers of one's own
+#+description: Letting your racks to other players by the hour, sharing with friends, leasing from others, who pays what when racks fail, units of a rack and cages for servers of one's own
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay economy compute
 #+created: 2026-12-24T22:00:00-0500
@@ -51,11 +51,38 @@ Racks that wait for work can work for others. You name a price, they pay by the 
 - Whoever cannot pay the next hour has no lease any more. Nobody can owe anything.
 - =/compute leases= and the portal show how much of the time an owner's racks were there.
 
+* Units of a rack
+:PROPERTIES:
+:CUSTOM_ID: bays
+:END:
+A rack's owner can let out a few of its units, and the tenant puts *their own* servers there. Look at the rack and type:
+
+| Command | Who | Does |
+|---------+-----+------|
+| =/bay= or =/bay list= | anybody | which units are to let, for how much, and who has them |
+| =/bay offer FROM TO PRICE= | the owner | offers units FROM to TO (1 is the lowest), empty ones, at PRICE coins an hour of the game's day |
+| =/bay take [UNIT]= | another player | takes them and pays the first hour |
+| =/bay job JOB= | the tenant | what their servers there are for: =any=, =ai=, =project=, =rent=, =host=, =mine= |
+| =/bay mend= | the tenant | mends servers there that are half worn, a circuit board each |
+| =/bay end= | the tenant | gives them up |
+| =/bay off [UNIT]=, =/bay on [UNIT]= | the owner | switches a tenant's servers off and on; so does a click on them in the rack's window |
+| =/bay withdraw [UNIT]= | the owner | ends it |
+
+[[file:../images/m86-rack-bays.png]]
+
+- *Putting servers in:* by hand, as in any rack, even on somebody else's claim, but only in the units you rent. Sneak and use takes them out. You have to get to the rack: the owner should leave you a way in.
+- Only servers and disk shelves go in. Power strips, batteries and switches are the owner's.
+- *Money:* an hour is paid ahead and held; the owner gets it when it is served. Time passes only while the rack runs; servers you switched off yourself, or let wear out, still take up the units. An outage, being switched off or crowded out by the owner's servers costs you nothing. However it ends, what was not served of the hour comes back to you. Who cannot pay the next hour is out.
+- *Nobody but the tenant gets at the servers:* not the owner's hands, window, pipes or computers, not thieves, and not a fire.
+- When it ends, however it ends, and when the rack is broken or its cage is rented to somebody, the servers wait for the tenant at a job board: =/job collect=.
+- The owner pays for the electricity and the cooling: ask a price that covers it. A level 3 graphics server draws more than a level 1.
+- The servers compute for the tenant wherever their computers reach the rack. They hang on the owner's cable but are not the owner's machines, so the owner's router lets them through only with /Transit/ on.
+
 * A cage for your own servers
 :PROPERTIES:
 :CUSTOM_ID: cage
 :END:
-To put *your own* servers into somebody's datacenter, rent the place around a rack: [[file:rent.org][renting]] works from two blocks on, a rack and the floor before it.
+For whole racks, rent the place around them: [[file:rent.org][renting]] works from two blocks on, a rack and the floor before it.
 
 - The landlord marks it with =/rent corner= and offers it with =/rent offer=. *Empty the rack first:* what is in it when the lease ends goes to the tenant.
 - From then on the racks in it compute for the tenant. Only the tenant and their guests can open them, whoever set them up.
@@ -75,4 +102,6 @@ To put *your own* servers into somebody's datacenter, rent the place around a ra
 :PROPERTIES:
 :CUSTOM_ID: inside
 :END:
+Units of a rack (=/bay=) are kept in the rack itself (=src/server/craft-rack.c=): each tenant's servers in an inventory apart from the rack's own, so that nothing that opens, empties or robs the rack finds them. To the compute service and the net they are a rack of the tenant's.
+
 =src/server/craft-let.c= keeps offers and leases (in =economy.yaml=, in one write with the ledger, so that a lease and its held coins are always of the same moment) and settles them on the global tick. =craft_compute_reach()= adds leased racks to what a computer reaches, through =craft_internet_reaches_for()=, which leaves out only the question whose they are. The coins go through the [[file:economy.org][ledger]]'s held money, as for jobs and rent.

@@ -1428,6 +1428,7 @@ may_pass(
 	guint32         sender,
 	guint           outer,
 	guint           port,
+	gboolean        leased,
 	GArray        **way,
 	gchar         **why
 ){
@@ -1446,7 +1447,9 @@ may_pass(
 	}
 	/* 1. whose they are.  Fix: CWE-284 - on the same cable too: anyone can lay
 	 * one up to somebody's wall */
-	if (entry == NULL && g_strcmp0(from->owner, to->owner) != 0)
+	/* (0.90: a lease is the owner's word already; the way and every firewall
+	 * on it are still asked) */
+	if (entry == NULL && !leased && g_strcmp0(from->owner, to->owner) != 0)
 	{
 		guint side = 0;
 		const Peer *p = peering(n, to->owner, from->owner, &side);
@@ -2184,7 +2187,7 @@ do_send(
 		if (target == NULL)
 			return NULL;
 	}
-	if (!may_pass(self, n, h, target, entry, mine != NULL ? mine->address : 0, outer, port, &way, why))
+	if (!may_pass(self, n, h, target, entry, mine != NULL ? mine->address : 0, outer, port, FALSE, &way, why))
 		return NULL;
 	if (!listens(target, port) || target->computer == 0)
 	{
@@ -2309,7 +2312,7 @@ do_trace(
 	else
 	{
 		target = t.host;
-		if (!may_pass(self, n, h, target, NULL, 0, 0, 0, &way, why))
+		if (!may_pass(self, n, h, target, NULL, 0, 0, 0, FALSE, &way, why))
 			return NULL;
 		if (ping)
 		{
@@ -2393,7 +2396,7 @@ do_remote(
 		*why = g_strdup_printf("%s has not been shared with you", t.host->name);
 		return NULL;
 	}
-	if (!may_pass(self, n, h, t.host, NULL, 0, 22, 22, &way, why))
+	if (!may_pass(self, n, h, t.host, NULL, 0, 22, 22, FALSE, &way, why))
 		return NULL;
 	e = g_new0(Errand, 1);
 	e->what = g_steal_pointer(&what);
@@ -2730,10 +2733,11 @@ craft_internet_call(
 }
 
 /**
- * craft_internet_reaches: (skip)
+ * craft_internet_reaches_for: (skip)
  * @self: the server
  * @from: a host's id
  * @to: another's
+ * @leased: the other's owner has let it to the first's
  * @ms: (out) (optional): how long a message takes there
  * @mbit: (out) (optional): the slowest line on the way
  * @why: (out) (transfer full) (optional): why it does not
@@ -2743,10 +2747,11 @@ craft_internet_call(
  * Returns: whether they can talk
  */
 gboolean
-craft_internet_reaches(
+craft_internet_reaches_for(
 	CraftServer  *self,
 	guint64       from,
 	guint64       to,
+	gboolean      leased,
 	gdouble      *ms,
 	gdouble      *mbit,
 	gchar       **why
@@ -2765,7 +2770,7 @@ craft_internet_reaches(
 	b = g_hash_table_lookup(n->hosts, &to);
 	if (a == NULL || b == NULL)
 		reason = g_strdup("it is not on a network");
-	else if (may_pass(self, n, a, b, NULL, 0, 0, 0, &way, &reason))
+	else if (may_pass(self, n, a, b, NULL, 0, 0, 0, leased, &way, &reason))
 	{
 		gdouble slow;
 		gdouble t = time_over(n, a, b, way, 64.0, FALSE, &slow);
@@ -2817,6 +2822,31 @@ craft_internet_typed(
 }
 
 /**
+ * craft_internet_reaches: (skip)
+ * @self: the server
+ * @from: a host's id
+ * @to: another's
+ * @ms: (out) (optional): how long a message takes there
+ * @mbit: (out) (optional): the slowest line on the way
+ * @why: (out) (transfer full) (optional): why it does not
+ *
+ * Any thread.
+ *
+ * Returns: whether they can talk
+ */
+gboolean
+craft_internet_reaches(
+	CraftServer  *self,
+	guint64       from,
+	guint64       to,
+	gdouble      *ms,
+	gdouble      *mbit,
+	gchar       **why
+){
+	return craft_internet_reaches_for(self, from, to, FALSE, ms, mbit, why);
+}
+
+/**
  * craft_internet_own_computer: (skip)
  * @self: the server
  * @from: a computer
@@ -2846,7 +2876,7 @@ craft_internet_own_computer(
 	b = (a != NULL && *a->owner != '\0') ? host_named(n, a->owner, low) : NULL;
 	if (b == NULL || b->computer == 0)
 		*why = g_strdup("the player has no computer of that name on the network");
-	else if (may_pass(self, n, a, b, NULL, 0, 0, 0, &way, why))
+	else if (may_pass(self, n, a, b, NULL, 0, 0, 0, FALSE, &way, why))
 		id = b->computer;
 	g_mutex_unlock(&n->lock);
 	return id;

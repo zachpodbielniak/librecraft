@@ -825,6 +825,7 @@ struct _CraftServer
 	CraftVehicleTable      *vehicle_table;  /* (owned) data/vehicles.yaml (craft-vehicles.c) */
 	GHashTable             *car_rooms;      /* (owned) lasting id → CraftVehicle: livable cars' rooms (0.74) */
 	CraftCamperTable       *camper_table;   /* (owned) data/campers.yaml: camper interiors (0.60) */
+	struct _CraftLets      *lets;           /* (owned) compute let to others: craft-let.c (0.90) */
 	struct _CraftAiBuilds  *ai_builds;      /* (owned) what it wants to build: craft-ai-build.c (0.87) */
 	struct _CraftAi        *ai;             /* (owned) AI in computers: craft-ai.c (0.87) */
 	struct _CraftInternet  *internet;       /* (owned) the game's own internet: craft-internet.c (0.84) */
@@ -1339,6 +1340,9 @@ void         craft_rent_save                 (CraftServer       *self,
 void         craft_rent_second               (CraftServer       *self);
 void         craft_rent_region_tick          (CraftServer       *self,
                                               CraftTickRegion   *region);
+const gchar *craft_rent_tenant_at            (CraftServer       *self,
+                                              gint               x,
+                                              gint               z);
 CraftRentRights craft_rent_rights            (CraftServer       *self,
                                               const gchar       *player,
                                               gint               x,
@@ -2709,5 +2713,36 @@ G_END_DECLS
 #include "craft-rack.h"
 #include "craft-internet.h"
 #include "craft-ai-private.h"
+
+/* ── compute let to others (craft-let.c, 0.90) ───────────────────────── */
+
+typedef struct _CraftLets CraftLets;
+
+/* what a player has leased of another's */
+typedef struct
+{
+	gchar  *owner;      /* (owned) lower case */
+	gdouble tf;
+} CraftLetShare;
+
+struct _YamlMapping;
+
+void         craft_let_init                  (CraftServer         *self);
+void         craft_let_free                  (CraftServer         *self);
+void         craft_let_of                    (CraftServer         *self,
+                                              const gchar         *renter,
+                                              GArray              *out);
+gdouble      craft_let_out                   (CraftServer         *self,
+                                              const gchar         *owner);
+void         craft_let_tick                  (CraftServer         *self);
+gboolean     craft_let_command               (CraftServer         *self,
+                                              CraftSession        *from,
+                                              gint                 argc,
+                                              gchar              **argv);
+gchar       *craft_let_html                  (CraftServer         *self);
+void         craft_let_save                  (CraftServer         *self,
+                                              GString             *out);
+void         craft_let_load                  (CraftServer         *self,
+                                              struct _YamlMapping *top);
 
 #endif /* CRAFT_SERVER_PRIVATE_H */

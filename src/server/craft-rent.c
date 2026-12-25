@@ -35,7 +35,8 @@
 #define MAX_PLOTS    (1000u)
 #define MAX_RENTED   (5u)       /* places one player may rent */
 #define MAX_OFFERED  (20u)      /* and have to rent out */
-#define LEAST_SIDE   (2)        /* blocks */
+#define LEAST_SIDE   (1)        /* blocks (0.90: a rack and the floor before it is a place too) */
+#define LEAST_AREA   (2)
 #define MOST_SIDE    (128)
 #define MAX_WHEELS   (64u)      /* vehicles remembered in one place */
 #define MAX_GUESTS   (16u)
@@ -267,6 +268,28 @@ craft_rent_rights(
 		if (g_ascii_strcasecmp(g_ptr_array_index(p->guests, i), player) == 0)
 			return CRAFT_RENT_YES;
 	return CRAFT_RENT_NO;
+}
+
+/**
+ * craft_rent_tenant_at: (skip)
+ * @self: the server
+ * @x: block X
+ * @z: block Z
+ *
+ * Region threads or the global tick.
+ *
+ * Returns: (transfer none) (nullable): who rents the place there; what is
+ *   in it works for them, whoever put it up
+ */
+const gchar *
+craft_rent_tenant_at(
+	CraftServer *self,
+	gint         x,
+	gint         z
+){
+	const Plot *p = plot_at(self, x, z);
+
+	return (p != NULL && p->state == PLOT_LET) ? p->tenant : NULL;
 }
 
 /**
@@ -721,12 +744,13 @@ offer(
 		say(self, from, r->plots->len >= MAX_PLOTS ? "rent: this world has as many as it can hold" : "rent: that overlaps another place to rent");
 		return;
 	}
-	if (ABS(from->rent_corner[0][0] - from->rent_corner[1][0]) + 1 < LEAST_SIDE ||
+	if ((gint64)(ABS(from->rent_corner[0][0] - from->rent_corner[1][0]) + 1) * (ABS(from->rent_corner[0][1] - from->rent_corner[1][1]) + 1) < LEAST_AREA ||
+	    ABS(from->rent_corner[0][0] - from->rent_corner[1][0]) + 1 < LEAST_SIDE ||
 	    ABS(from->rent_corner[0][1] - from->rent_corner[1][1]) + 1 < LEAST_SIDE ||
 	    ABS(from->rent_corner[0][0] - from->rent_corner[1][0]) >= MOST_SIDE ||
 	    ABS(from->rent_corner[0][1] - from->rent_corner[1][1]) >= MOST_SIDE)
 	{
-		say(self, from, "rent: a place is %d to %d blocks each way", LEAST_SIDE, MOST_SIDE);
+		say(self, from, "rent: a place is %d to %d blocks each way, and more than one", LEAST_SIDE, MOST_SIDE);
 		return;
 	}
 	for (k = 0; k < r->plots->len; k++)

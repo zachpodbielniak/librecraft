@@ -17,8 +17,9 @@ typedef struct _CraftAi CraftAi;
 /* a rack within reach, and how much of it the way there lets through */
 typedef struct
 {
-	gint64  key;
-	gdouble tf;
+	gint64   key;
+	gdouble  tf;
+	gboolean leased;     /* another player's, let to who asks (0.90) */
 } CraftAiRack;
 
 /* who asked, as every tool sees them */
@@ -57,8 +58,8 @@ GVariant          *craft_ai_call         (CraftServer          *self,
                                           GError              **error);
 gdouble            craft_ai_credit       (CraftServer          *self,
                                           gint64                rack,
-                                          gdouble               done,
-                                          gboolean             *wanted);
+                                          const gdouble        *done,
+                                          gdouble              *wanted);
 void               craft_ai_command      (CraftServer          *self,
                                           struct _CraftSession *from,
                                           gboolean              op,

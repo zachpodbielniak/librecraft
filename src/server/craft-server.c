@@ -1134,6 +1134,7 @@ open_world(
 		if (racks == NULL)
 			return FALSE;
 		craft_rack_set_table(racks);
+		craft_let_init(self);
 		craft_compute_init(self);
 		craft_internet_init(self);
 		if (!craft_ai_init(self, error))
@@ -4430,6 +4431,7 @@ global_phase_begin(
 	/* jobs, rents due and what is owed (0.78) */
 	craft_jobs_tick(self);
 	craft_compute_global_tick(self);
+	craft_let_tick(self);
 	craft_internet_global_tick(self);
 	craft_ai_global_tick(self);
 	/* world modes (0.54): their signals, on this thread */
@@ -5093,6 +5095,7 @@ craft_server_finalize(
 	craft_rent_free(self);
 	craft_ai_free(self);
 	craft_compute_free(self);
+	craft_let_free(self);
 	craft_internet_free(self);
 	craft_rack_set_table(NULL);
 	craft_jobs_free(self);

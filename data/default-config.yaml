@@ -963,6 +963,10 @@ server:
     # Range 0 to 64. Default: 2.
     sites_per_player: 2
 
+    # Real seconds an hour of leased compute lasts, paid ahead (50: an hour of the game's day).
+    # Range 1 to 86400. Default: 50.
+    lease_hour_seconds: 50
+
   # The game's own internet (docs/computers/internet.org). All of it is simulated: nothing here opens a connection outside the game.
   network:
 

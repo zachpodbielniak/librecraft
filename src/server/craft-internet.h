@@ -94,6 +94,13 @@ gboolean   craft_internet_asker         (CraftServer               *self,
                                          guint64                    id,
                                          gchar                    **owner,
                                          gchar                    **why);
+gboolean   craft_internet_reaches_for   (CraftServer               *self,
+                                         guint64                    from,
+                                         guint64                    to,
+                                         gboolean                   leased,
+                                         gdouble                   *ms,
+                                         gdouble                   *mbit,
+                                         gchar                    **why);
 guint32    craft_internet_own_computer  (CraftServer               *self,
                                          guint64                    from,
                                          const gchar               *name,

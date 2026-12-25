@@ -241,7 +241,6 @@ craft_compute_report(
 ){
 	CraftCompute *c = self->compute;
 	RackRow *r;
-	gboolean ai;
 	gdouble left;
 
 	memset(loads, 0, sizeof(*loads));
@@ -249,13 +248,7 @@ craft_compute_report(
 		return;
 	/* (0.87) questions to the AI come first: what is kept for them, and what is
 	 * kept for nothing special */
-	left = craft_ai_credit(self, report->key, report->gpu_done[CRAFT_RACK_JOB_ANY] + report->gpu_done[CRAFT_RACK_JOB_AI], &ai);
-	left = MIN(left, report->gpu_done[CRAFT_RACK_JOB_ANY]);
-	if (ai)
-	{
-		loads->gpu[CRAFT_RACK_JOB_ANY] = 1.0;
-		loads->gpu[CRAFT_RACK_JOB_AI] = 1.0;
-	}
+	left = craft_ai_credit(self, report->key, report->gpu_done, loads->gpu);
 	g_mutex_lock(&c->lock);
 	r = g_hash_table_lookup(c->racks, &report->key);
 	if (r == NULL)
@@ -297,16 +290,74 @@ craft_compute_report(
 	g_mutex_unlock(&c->lock);
 }
 
+/* adds @owner's racks that @from can talk to, at most @most TF of them: the TF added */
+static gdouble
+reach_of(
+	CraftServer *self,
+	guint64      from,
+	const gchar *owner,
+	gboolean     leased,
+	gdouble      most,
+	GArray      *racks
+){
+	CraftCompute *c = self->compute;
+	gint64 now = g_get_monotonic_time();
+	guint first = racks->len;
+	gdouble sum = 0.0;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint i;
+
+	/* noted first: the net has a lock of its own */
+	g_mutex_lock(&c->lock);
+	g_hash_table_iter_init(&iter, c->racks);
+	while (g_hash_table_iter_next(&iter, &k, &v) && racks->len < REACH_RACKS)
+	{
+		const RackRow *r = v;
+		CraftAiRack a;
+
+		a.key = *(gint64 *)k;
+		a.leased = leased;
+		a.tf = r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[leased ? CRAFT_RACK_JOB_RENT : CRAFT_RACK_JOB_AI];
+		if (a.tf > 0.0 && now - r->heard <= SILENT_US && g_strcmp0(r->owner, owner) == 0)
+			g_array_append_val(racks, a);
+	}
+	g_mutex_unlock(&c->lock);
+	for (i = first; i < racks->len; i++)
+	{
+		CraftAiRack *a = &g_array_index(racks, CraftAiRack, i);
+		gdouble mbit = 0.0;
+
+		if (!craft_internet_reaches_for(self, from, (guint64)a->key, leased, NULL, &mbit, NULL))
+		{
+			g_array_remove_index_fast(racks, i--);
+			continue;
+		}
+		a->tf = MIN(a->tf, mbit * TF_A_MBIT);
+		sum += a->tf;
+	}
+	/* no more than there is to have: each gives its part */
+	if (sum > most)
+	{
+		for (i = first; i < racks->len; i++)
+			g_array_index(racks, CraftAiRack, i).tf *= most / sum;
+		sum = most;
+	}
+	return sum;
+}
+
 /**
  * craft_compute_reach: (skip)
  * @self: the server
  * @from: a host's id: the computer that wants to compute
- * @owner: whose racks, lower case
+ * @owner: for whom, lower case
  * @racks: (element-type CraftAiRack): those it reaches are added
  *
  * What a computer has for its AI: the graphics compute of its owner's
  * racks that it can talk to, no more of each than the slowest line on the
- * way carries.  Global tick or a region's thread, no lock held.
+ * way carries, less what they have let to others, and (0.90) what they
+ * have leased.  Global tick or a region's thread, no lock held.
  *
  * Returns: TF in all
  */
@@ -317,42 +368,24 @@ craft_compute_reach(
 	const gchar *owner,
 	GArray      *racks
 ){
-	CraftCompute *c = self->compute;
-	gint64 now = g_get_monotonic_time();
-	gdouble sum = 0.0;
-	GHashTableIter iter;
-	gpointer k;
-	gpointer v;
+	g_autoptr(GArray) shares = NULL;
+	CraftComputeTotals have;
+	gdouble sum;
 	guint i;
 
-	if (c == NULL || owner == NULL || *owner == '\0')
+	if (self->compute == NULL || owner == NULL || *owner == '\0')
 		return 0.0;
-	/* noted first: the net has a lock of its own */
-	g_mutex_lock(&c->lock);
-	g_hash_table_iter_init(&iter, c->racks);
-	while (g_hash_table_iter_next(&iter, &k, &v) && racks->len < REACH_RACKS)
+	/* servers kept for rent serve what is let first */
+	craft_compute_totals(self, owner, &have);
+	sum = reach_of(self, from, owner, FALSE, MAX(have.gpu - craft_let_out(self, owner), 0.0), racks);
+	shares = g_array_new(FALSE, FALSE, sizeof(CraftLetShare));
+	craft_let_of(self, owner, shares);
+	for (i = 0; i < shares->len; i++)
 	{
-		const RackRow *r = v;
-		CraftAiRack a;
+		CraftLetShare *s = &g_array_index(shares, CraftLetShare, i);
 
-		a.key = *(gint64 *)k;
-		a.tf = r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[CRAFT_RACK_JOB_AI];
-		if (a.tf > 0.0 && now - r->heard <= SILENT_US && g_strcmp0(r->owner, owner) == 0)
-			g_array_append_val(racks, a);
-	}
-	g_mutex_unlock(&c->lock);
-	for (i = 0; i < racks->len; i++)
-	{
-		CraftAiRack *a = &g_array_index(racks, CraftAiRack, i);
-		gdouble mbit = 0.0;
-
-		if (!craft_internet_reaches(self, from, (guint64)a->key, NULL, &mbit, NULL))
-		{
-			g_array_remove_index_fast(racks, i--);
-			continue;
-		}
-		a->tf = MIN(a->tf, mbit * TF_A_MBIT);
-		sum += a->tf;
+		sum += reach_of(self, from, s->owner, TRUE, s->tf, racks);
+		g_free(s->owner);
 	}
 	return sum;
 }
@@ -710,6 +743,7 @@ craft_compute_totals(
 			out->cpu += r->last.cpu[j];
 			out->gpu += r->last.gpu[j];
 		}
+		out->lettable += r->last.gpu[CRAFT_RACK_JOB_ANY] + r->last.gpu[CRAFT_RACK_JOB_RENT];
 	}
 	g_mutex_unlock(&c->lock);
 }
@@ -875,6 +909,9 @@ craft_compute_command(
 		}
 		return;
 	}
+	/* (0.90) letting it to others, and leasing theirs */
+	if (craft_let_command(self, from, argc, argv))
+		return;
 	if (g_strcmp0(sub, "project") == 0 && argc == 2 && who != NULL)
 	{
 		const gchar *why = NULL;
@@ -910,7 +947,7 @@ craft_compute_command(
 		who = sub;
 	else if (sub != NULL)
 	{
-		say(from, "/compute: what your racks come to. /compute projects, /compute project ID|none: what spare compute works on.");
+		say(from, "/compute: what your racks come to. /compute projects, /compute project ID|none: what spare compute works on. /compute let, share, unlet, offers, lease, leases, end: for and from others.");
 		return;
 	}
 	if (who == NULL)
@@ -993,6 +1030,7 @@ craft_compute_save(
 	if (g_hash_table_size(c->owners) == 0)
 		g_string_append(out, "  []\n");
 	g_mutex_unlock(&c->lock);
+	craft_let_save(self, out);
 	if (!g_file_set_contents_full(path, out->str, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))
 		g_warning("could not save " COMPUTE_YAML ": %s", error->message);
 }
@@ -1031,6 +1069,7 @@ craft_compute_load(
 		return TRUE;
 	if (yaml_mapping_has_member(top, "next_serial"))
 		c->next_serial = (guint32)CLAMP(yaml_mapping_get_int_member(top, "next_serial"), 1, CRAFT_SERVER_MAX_SERIAL);
+	craft_let_load(self, top);
 	list = yaml_mapping_get_sequence_member(top, "sites");
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && i < 10000; i++)
 	{

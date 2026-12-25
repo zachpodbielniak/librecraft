@@ -562,6 +562,8 @@ settle(
 	memset(&net, 0, sizeof(net));
 	memset(&report, 0, sizeof(report));
 	report.key = craft_block_key(x, y, z);
+	/* (0.90) in a rented cage it computes for the tenant */
+	owner = (craft_rent_tenant_at(server, x, z) != NULL) ? craft_rent_tenant_at(server, x, z) : owner;
 	report.owner = owner;
 	report.name = self->name;
 	report.watts = live ? draw : 0.0;

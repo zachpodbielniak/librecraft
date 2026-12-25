@@ -289,29 +289,31 @@ wants_work(
  * craft_ai_credit: (skip)
  * @self: the server
  * @rack: a rack's block
- * @done: TF-seconds of graphics work it has just done for whoever is first
- * @wanted: (out): whether there is more for it to do
+ * @done: (array fixed-size=6): TF-seconds of graphics work it has just
+ *   done, by the job its servers are kept for
+ * @wanted: (array fixed-size=6): set to 1 for each job there is more for
  *
  * Once a second from every loaded rack, on its region's thread.  The AI
  * comes before projects and mining.
  *
- * Returns: what is left of @done for them
+ * Returns: what is left for them of the work of servers kept for anything
  */
 gdouble
 craft_ai_credit(
 	CraftServer *self,
 	gint64       rack,
-	gdouble      done,
-	gboolean    *wanted
+	const gdouble *done,
+	gdouble     *wanted
 ){
 	CraftAi *ai = self->ai;
+	gdouble any = done[CRAFT_RACK_JOB_ANY];
 	guint n = 0;
+	guint lent = 0;
 	guint i;
 	guint k;
 
-	*wanted = FALSE;
 	if (ai == NULL)
-		return done;
+		return any;
 	g_mutex_lock(&ai->lock);
 	for (i = 0; i < ai->jobs->len; i++)
 	{
@@ -319,13 +321,24 @@ craft_ai_credit(
 
 		if (wants_work(ai, j))
 			for (k = 0; k < j->racks->len; k++)
-				n += g_array_index(j->racks, CraftAiRack, k).key == rack ? 1 : 0;
+				if (g_array_index(j->racks, CraftAiRack, k).key == rack)
+				{
+					n++;
+					lent += g_array_index(j->racks, CraftAiRack, k).leased ? 1 : 0;
+				}
 	}
 	if (n > 0)
 	{
-		gdouble share = done / n;
+		/* servers kept for AI answer their owner, those kept for rent who
+		 * leases them, and those kept for anything everybody alike */
+		gdouble own = any / n + ((n > lent) ? done[CRAFT_RACK_JOB_AI] / (n - lent) : 0.0);
+		gdouble let = any / n + ((lent > 0) ? done[CRAFT_RACK_JOB_RENT] / lent : 0.0);
 
-		*wanted = TRUE;
+		wanted[CRAFT_RACK_JOB_ANY] = 1.0;
+		if (n > lent)
+			wanted[CRAFT_RACK_JOB_AI] = 1.0;
+		if (lent > 0)
+			wanted[CRAFT_RACK_JOB_RENT] = 1.0;
 		for (i = 0; i < ai->jobs->len; i++)
 		{
 			Job *j = g_ptr_array_index(ai->jobs, i);
@@ -335,6 +348,8 @@ craft_ai_credit(
 				{
 					const CraftAiRack *r = &g_array_index(j->racks, CraftAiRack, k);
 
+					gdouble share = r->leased ? let : own;
+
 					if (r->key != rack || share <= 0.0)
 						continue;
 					/* no faster than the line to it carries */
@@ -342,10 +357,10 @@ craft_ai_credit(
 					j->moved = g_get_monotonic_time();
 				}
 		}
-		done = 0.0;
+		any = 0.0;
 	}
 	g_mutex_unlock(&ai->lock);
-	return done;
+	return any;
 }
 
 /* ── the AI thread ───────────────────────────────────────────────────── */

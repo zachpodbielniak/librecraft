@@ -3144,6 +3144,7 @@ route_jobs(
 	g_auto(Visitor) v = VISITOR_INIT;
 	g_autofree gchar *jobs = NULL;
 	g_autofree gchar *rent = NULL;
+	g_autofree gchar *lets = NULL;
 	g_autofree gchar *body = NULL;
 
 	(void)params;
@@ -3153,8 +3154,10 @@ route_jobs(
 	/* each under its own lock; everything in them escaped there */
 	jobs = craft_jobs_html(self->server);
 	rent = craft_rent_html(self->server);
+	lets = craft_let_html(self->server);
 	body = g_strdup_printf("<section class=\"card\"><h1>Jobs</h1>\n%s</section>"
-	                       "<section class=\"card\"><h1>To rent</h1>\n%s</section>", jobs, rent);
+	                       "<section class=\"card\"><h1>To rent</h1>\n%s</section>"
+	                       "<section class=\"card\"><h1>Compute to lease</h1>\n%s</section>", jobs, rent, lets);
 	return page(self, &v, "jobs", "Jobs and rent", body);
 }
 

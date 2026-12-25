@@ -530,6 +530,8 @@ static const CraftConfigOption schema[] = {
 	  "Racks of servers and datacenters (docs/computers/datacenters.org)." },
 	{ "server.compute.sites_per_player", I, NF, "2", NULL, 0, 64, NULL,
 	  "Site controllers a player may place (operators any number). A powered one keeps the 3 x 3 x 3 chunks around it loaded with nobody near, as a chunk loader does; 0 lets only operators place them." },
+	{ "server.compute.lease_hour_seconds", I, NF, "50", NULL, 1, 86400, NULL,
+	  "Real seconds an hour of leased compute lasts, paid ahead (50: an hour of the game's day)." },
 
 	{ "server.network", S, NF, NULL, NULL, 0, 0, NULL,
 	  "The game's own internet (docs/computers/internet.org). All of it is simulated: nothing here opens a connection outside the game." },

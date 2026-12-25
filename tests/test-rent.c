@@ -212,6 +212,40 @@ test_sealed(
 	g_assert_false(bot_chat_contains(w->hero, "Corner shop"));
 }
 
+/* (0.90) a cage with the landlord's rack: it computes for the tenant, whose
+ * servers nobody takes, and which are in their storage when it is over */
+static void
+test_cage(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bob;
+	gint x = w->x + 5;
+
+	(void)data;
+	offer(w);
+	typed(w, w->hero, "/fill %d 65 %d %d 65 %d rack_wall", x, w->z, x, w->z);
+	UNTIL(w, bot_block(b, x, 65, w->z) == (gint)ITEM("rack_wall"));
+	typed(w, w->hero, "/own %d 65 %d Hero", x, w->z);
+	g_assert_null(craft_rent_tenant_at(w->server, x, w->z));
+	typed(w, w->bob, "/rent take 1");
+	UNTIL(w, HELD == 100);
+	g_assert_cmpstr(craft_rent_tenant_at(w->server, x, w->z), ==, "Bob");
+	stand(w, b, w->x + 5.5, w->z + 2.5);
+	hold(w, b, "Bob", "server_cpu_1", 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", x, 65, w->z, (guchar)0, FALSE));
+	UNTIL(w, bot_count(b, ITEM("server_cpu_1")) == 0);
+	/* the landlord may not open it: rights are the place's, whoever set the rack up */
+	g_assert_false(may(w, "Hero", x));
+	typed(w, w->hero, "/rent end 1");
+	craft_jobs_skip(w->server, 4 * DAY);
+	UNTIL(w, craft_storage_count(w->server, "Bob") == 1);
+	g_assert_cmpuint(craft_storage_count(w->server, "Hero"), ==, 0);
+	typed(w, w->bob, "/job collect");
+	UNTIL(w, bot_count(b, ITEM("server_cpu_1")) == 1);
+	UNTIL(w, craft_rent_tenant_at(w->server, x, w->z) == NULL);
+}
+
 /* notice: what is paid for is lived out; moving out gives the deposit back */
 static void
 test_notice(
@@ -458,6 +492,7 @@ main(
 	g_test_add("/rent/offers", World, NULL, world_setup, test_offers, world_teardown);
 	g_test_add("/rent/evicted", World, NULL, world_setup, test_evicted, world_teardown);
 	g_test_add("/rent/sealed", World, NULL, world_setup, test_sealed, world_teardown);
+	g_test_add("/rent/cage", World, NULL, world_setup, test_cage, world_teardown);
 	g_test_add("/rent/notice", World, NULL, world_setup, test_notice, world_teardown);
 	g_test_add("/rent/shop", World, NULL, world_setup, test_shop, world_teardown);
 	g_test_add("/rent/furniture", World, NULL, world_setup, test_furniture, world_teardown);

@@ -133,6 +133,7 @@ typedef struct
 	guint   servers;
 	guint   running;
 	guint   alarms;
+	gdouble lettable;     /* TF of GPU that may work for others (0.90) */
 	gdouble cpu;
 	gdouble gpu;
 	gdouble storage;

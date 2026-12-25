@@ -298,6 +298,18 @@ add_def(
 	return def;
 }
 
+/* `glow:` and `beam:` (0.95): the light an item gives in either hand */
+static void
+held_light(
+	YamlMapping  *m,
+	CraftItemDef *def
+){
+	if (yaml_mapping_has_member(m, "glow"))
+		def->glow = (guint)CLAMP(yaml_mapping_get_int_member(m, "glow"), 0, 15);
+	if (yaml_mapping_has_member(m, "beam"))
+		def->beam = (guint)CLAMP(yaml_mapping_get_int_member(m, "beam"), 0, 64);
+}
+
 /*
  * parse_color:
  *
@@ -397,6 +409,7 @@ load_items(
 				def->durability = (guint)CLAMP(yaml_mapping_get_int_member(m, "durability"), 0, 65535);
 			if (yaml_mapping_has_member(m, "icon"))
 				def->icon = (gint)CLAMP(yaml_mapping_get_int_member(m, "icon"), -1, 4095);
+			held_light(m, def);
 			continue;
 		}
 		if (g_hash_table_contains(self->by_name, name))
@@ -439,6 +452,7 @@ load_items(
 		if (!isfinite(def->heal))
 			def->heal = 0.0;
 		def->heal = CLAMP(def->heal, 0.0, 20.0);
+		held_light(m, def);
 		parse_color(str_member(m, "color"), def->color);
 		/* icons are cosmetic: an out-of-range index just draws the colour */
 		if (yaml_mapping_has_member(m, "icon"))
@@ -476,6 +490,9 @@ craft_item_registry_load(
 
 		def->kind = CRAFT_ITEM_KIND_BLOCK;
 		def->block = (guint16)id;
+		/* (0.95) what shines as it is set down shines in the hand: a torch, a
+		 * lantern; a lamp that needs power or a furnace that needs fire do not */
+		def->glow = lrg_voxel_block_registry_emission_of(blocks, (guint16)id, 0);
 		lrg_voxel_block_registry_get_color(blocks, (guint16)id, def->color);
 		def->color[3] = 255;
 	}

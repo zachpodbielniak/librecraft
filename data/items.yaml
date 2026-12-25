@@ -19,6 +19,9 @@
 #   durability   uses before it breaks
 #   damage       attack damage (hand: 1)
 #   food         hunger restored (kind: food)
+#   glow         0..15: the light it gives all round in either hand (0.95; a
+#                block that shines when set down does without being told)
+#   beam         0..64: how many blocks its beam reaches in either hand (0.95)
 items:
   - { name: stick, kind: material, color: "#8a6a42", icon: 0 }
   - { name: coal, kind: material, color: "#2a2a2c", icon: 1 }
@@ -136,7 +139,7 @@ items:
   - { name: light_tower, kind: material, stack: 1, color: "#f1c40f", icon: 111 }
   # a block's own item refined (0.33): a work light carries its battery's
   # charge as its durability (the bar under its icon)
-  - { name: work_light, block-item: true, stack: 1, durability: 1000, icon: 112 }
+  - { name: work_light, block-item: true, stack: 1, durability: 1000, icon: 112, beam: 18 }
   # 0.36: copper wire on a spool, a span of overhead wire each
   - { name: wire_spool, kind: material, stack: 16, color: "#b87333", icon: 113 }
   # 0.37: traders' money (from trade only)
@@ -426,7 +429,7 @@ items:
   - { name: jerry_can, kind: material, stack: 1, color: "#c0392b", icon: 372 }
   - { name: duct_tape, kind: material, stack: 16, color: "#95a5a6", icon: 373 }
   - { name: lockpick, kind: material, stack: 16, color: "#7f8c8d", icon: 374 }
-  - { name: flashlight, kind: material, stack: 1, color: "#f4d03f", icon: 379 }
+  - { name: flashlight, kind: material, stack: 1, color: "#f4d03f", icon: 379, beam: 32 }
   - { name: handheld_radio, kind: material, stack: 1, color: "#2c3e50", icon: 380 }
   - { name: car_battery, kind: material, stack: 1, color: "#1c1c1c", icon: 381 }
   - { name: spark_plug, kind: material, stack: 16, color: "#bdc3c7", icon: 382 }
@@ -536,3 +539,8 @@ items:
   - { name: swim_fins, kind: material, stack: 1, color: "#2b6fb0", icon: 471 }
   - { name: gas_mask, kind: material, stack: 1, durability: 600, color: "#3b4038", icon: 472 }
   - { name: gas_meter, kind: material, stack: 1, color: "#e0a21b", icon: 473 }
+  # 0.95 (docs/gameplay/hands.org)
+  - { name: ballistic_shield, kind: material, stack: 1, durability: 900, color: "#23282e", icon: 474 }
+  # the two lights carried most: an icon that looks like them
+  - { name: torch, block-item: true, icon: 475 }
+  - { name: lamp, block-item: true, icon: 476 }

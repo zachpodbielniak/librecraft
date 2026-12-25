@@ -178,7 +178,8 @@ insulation_of(
 		const CraftItemStack *st = craft_inventory_get(s->armour, i);
 		gdouble *c = craft_item_stack_is_empty(st) ? NULL : g_hash_table_lookup(insulation_by_item, GUINT_TO_POINTER((guint)st->item));
 
-		if (c != NULL)
+		/* (0.95) what is carried in the off hand warms nobody */
+		if (c != NULL && i != CRAFT_ARMOUR_OFFHAND)
 			sum += *c;
 	}
 	return sum;

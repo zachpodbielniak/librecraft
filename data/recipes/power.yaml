@@ -11,6 +11,8 @@ recipes:
   - { type: shaped, pattern: ["CCC", "PGP"], key: { C: copper_ingot, P: paper, G: gold_ingot }, result: circuit_board, count: 2 }
   - { type: shaped, pattern: ["ICI", "CIC", "ICI"], key: { I: iron_ingot, C: copper_ingot }, result: electric_motor }
   - { type: shaped, pattern: ["L", "S", "L"], key: { L: lead_ingot, S: sulfur }, result: battery_cell }
+  # 0.95: a beam for either hand
+  - { type: shaped, pattern: ["G", "B", "I"], key: { G: glass_pane, B: battery_cell, I: iron_ingot }, result: flashlight }
   - { type: shaped, pattern: ["GGG", "SCS"], key: { G: glass, S: sand, C: copper_ingot }, result: solar_cell, count: 2 }
   - { type: shaped, pattern: [" A", "AA", "A "], key: { A: aluminium_ingot }, result: turbine_blade }
   - { type: shaped, pattern: [" I ", " II", "I  "], key: { I: iron_ingot }, result: wrench }

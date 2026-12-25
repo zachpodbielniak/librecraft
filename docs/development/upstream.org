@@ -42,6 +42,7 @@ Changes go to those repositories on feature branches, with tests and docs, and t
 | 17 | pictures on the +X and -Z sides of blocks no longer mirrored | fronts of doors, signs and vending machines read backwards from two sides | done (libregnum 0.35.0, librecraft 0.82) |
 | 18 | blocks that join networks: =connects:= and =reaches:=, box blocks drawn with an arm to each neighbour on the same network (=lrg_voxel_block_registry_set_connects()=) | cables and pipes that look like cables and pipes | done (libregnum 0.35.0, librecraft 0.82) |
 | 19 | wet voxel worlds and blocks that shine: =LrgVoxelWetness= (a map of what is under the open sky, puddles, mirrors), =lrg_voxel_renderer_set_glow()=, =LrgAutoExposure=, =LrgPostProcessor:samples= | a picture with glow, and wet streets | merged (libregnum 0.36.2) |
+| 20 | levels of detail that keep water: a coarse voxel is what tops its columns, fluids keep the height of their surface, see-through blocks go on across chunks, thin layers and roofs stay, far chunks have the light of near ones | far seas lost their water or stood in slabs, most of all while flying | done (libregnum 0.37.2, librecraft 0.95) |
 
 Moving chunks between tick-region shards turned out to need no change: =lrg_voxel_world_insert_chunk()= and =lrg_voxel_world_remove_chunk()= already do it.
 

@@ -1982,6 +1982,22 @@ pump_packets(
 				}
 				break;
 			}
+		case CRAFT_PACKET_HELD:
+			{
+				guint id;
+				guint16 hand;
+				guint16 off;
+				CraftRemotePlayer *rp;
+
+				g_variant_get(body, "(uqq)", &id, &hand, &off);
+				rp = g_hash_table_lookup(self->players, GUINT_TO_POINTER(id));
+				if (rp != NULL)
+				{
+					rp->held[0] = hand;
+					rp->held[1] = off;
+				}
+				break;
+			}
 		case CRAFT_PACKET_PLAYER_REMOVE:
 			{
 				guint id;
@@ -2483,6 +2499,8 @@ draw_world(
 	scene.horizon = apply_sky(self, &day);
 	/* spray and rings move with the frame (and hold still while paused) */
 	craft_client_splash_frame(self, eye, day);
+	if (!craft_client_world_paused(self))
+		craft_client_hands_update(self, GetFrameTime());
 	craft_client_weather_frame(self, eye, day);
 	craft_client_smog_frame(self, GetFrameTime());
 	craft_client_radiation_frame(self, GetFrameTime());
@@ -2608,6 +2626,8 @@ draw_scene(
 	/* campers' interiors (0.60), with the world's material */
 	craft_client_rv_draw(self, FALSE);
 	craft_client_rv_draw(self, TRUE);
+	/* (0.95) the player's hands, lit and drawn as the blocks are */
+	craft_client_hands_draw(self);
 	surface_roughness(self, LRG_LIGHT_SET_DEFAULT_ROUGHNESS);
 
 	/* other players: a body and a head, facing where they look */
@@ -2617,10 +2637,18 @@ draw_scene(
 		CraftRemotePlayer *p = v;
 
 		draw_player(self, p->pos, FALSE);
+		craft_client_hands_draw_player(self, p->pos, p->yaw, p->held);
 	}
 	/* (0.88) and the one whose camera it is */
 	if (craft_client_photo_sees_player(self))
+	{
+		guint16 held[2];
+
+		held[0] = self->inv[self->selected].item;
+		held[1] = self->armour[CRAFT_ARMOUR_OFFHAND].item;
 		draw_player(self, self->pos, self->vehicle != 0 || self->train != 0);
+		craft_client_hands_draw_player(self, self->pos, self->yaw, held);
+	}
 
 	/* models draw lit (the light set's shader) in the colour pass */
 	craft_client_draw_entities(self);
@@ -3491,6 +3519,7 @@ craft_client_run(
 	lrg_voxel_renderer_release_gpu(self->renderer);
 	craft_client_picture_shutdown(self);
 	craft_client_wet_configure(self, FALSE, FALSE, FALSE);
+	craft_client_hands_clear(self);
 	craft_client_assets_unload(self);
 	craft_client_audio_shutdown(self);
 	g_clear_object(&self->hearing);
@@ -3514,6 +3543,7 @@ craft_client_run(
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);
 	craft_client_floodlights_clear(self);
+	craft_client_hands_clear(self);
 	g_clear_pointer(&self->spot_ids, g_array_unref);
 	craft_client_wires_shutdown(self);
 	craft_client_monitors_shutdown(self);

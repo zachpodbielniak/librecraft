@@ -939,6 +939,18 @@ update_players(
 	guint i;
 	guint j;
 
+	/* (0.95) what everybody holds, for those who see them */
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+		guint16 now[2];
+
+		now[0] = (s->inventory != NULL && !s->dead) ? craft_inventory_get(s->inventory, s->selected)->item : CRAFT_ITEM_NONE;
+		now[1] = (s->armour != NULL && !s->dead) ? craft_inventory_get(s->armour, CRAFT_ARMOUR_OFFHAND)->item : CRAFT_ITEM_NONE;
+		s->held_changed = now[0] != s->held_told[0] || now[1] != s->held_told[1];
+		s->held_told[0] = now[0];
+		s->held_told[1] = now[1];
+	}
 	for (i = 0; i < region->sessions->len; i++)
 	{
 		CraftSession *viewer = g_ptr_array_index(region->sessions, i);
@@ -951,6 +963,7 @@ update_players(
 			CraftSession *other = g_ptr_array_index(region->sessions, j);
 			gdouble dx;
 			gdouble dz;
+			gboolean fresh;
 
 			/* (0.89) nor whoever is in a rocket already */
 			if (other == viewer || other->kick != NULL || other->crew_wait > 0)
@@ -960,7 +973,8 @@ update_players(
 			if (dx * dx + dz * dz > range * range)
 				continue;
 			g_hash_table_add(now_visible, GUINT_TO_POINTER(other->id));
-			if (!g_hash_table_contains(viewer->visible, GUINT_TO_POINTER(other->id)))
+			fresh = !g_hash_table_contains(viewer->visible, GUINT_TO_POINTER(other->id));
+			if (fresh)
 			{
 				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_PLAYER_ADD, "(usddddd)", other->id,
 				                                             other->name, other->pos[0], other->pos[1],
@@ -972,6 +986,9 @@ update_players(
 				                                             other->pos[0], other->pos[1], other->pos[2],
 				                                             other->yaw, other->pitch));
 			}
+			if (other->held_changed || (fresh && (other->held_told[0] != CRAFT_ITEM_NONE || other->held_told[1] != CRAFT_ITEM_NONE)))
+				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_HELD, "(uqq)", other->id, other->held_told[0],
+				                                                   other->held_told[1]));
 		}
 		/* players gone from view (or from the region) */
 		g_hash_table_iter_init(&iter, viewer->visible);

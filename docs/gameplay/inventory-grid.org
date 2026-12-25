@@ -26,7 +26,8 @@ In world modes with =inventory: { system: grid }= (=scavenger=, and later zombie
 | rig (worn) | its grids: a chest rig four 1×2, a tactical vest 2×2, 2×2, 1×2, 1×2, 1×1, 1×1, an armored rig four 1×2 and a 2×2 | |
 | backpack (worn) | one grid: daypack 4×4, tactical 5×5, hiking 5×7, raid 6×8 | |
 | secure container (worn) | alpha 2×2, beta 3×2, gamma 3×3, kappa 4×4 | *kept when you die*, with what is in it |
-| armour | head, chest, legs, feet, off hand | as in survival |
+| armour | head, chest, legs, feet | as in survival |
+| off hand | one stack of anything (0.95), slot O of the Wear panel | [[file:hands.org][F swaps it with your hand]] |
 | quick slots | hotbar keys 5-9 | items in your grids bound to a key |
 
 Sizes are in =data/gear.yaml=:

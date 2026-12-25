@@ -85,6 +85,10 @@ craft_tool_type_get_type(void) G_GNUC_CONST;
  *   saturation it gives, used up before food (defaults to half its food)
  * @heal: (0.56) health a use restores (medicine: bandages, first aid
  *   kits), 0 when it does not heal
+ * @glow: (0.95) the light it gives all round in either hand, as a block's
+ *   emission (0..15); a block that shines when set down has that
+ * @beam: (0.95) how many blocks its beam reaches in either hand (a
+ *   flashlight), 0 for none
  * @color: (array fixed-size=4): an RGBA colour for icons
  * @icon: index into the item icon atlas (`data/textures/items.png`), or -1
  *   for none (block items draw their block's tiles instead)
@@ -108,6 +112,8 @@ typedef struct
 	gint           icon;
 	gdouble        saturation;
 	gdouble        heal;        /* (0.56) health a use restores (medicine), 0 for none */
+	guint          glow;        /* (0.95) blocks it lights up all round while held, 0 for none */
+	guint          beam;        /* (0.95) blocks its beam reaches while held, 0 for none */
 
 	/*< private >*/
 	gint           ref_count;

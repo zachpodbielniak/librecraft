@@ -197,6 +197,9 @@ struct _CraftSession
 	gboolean          wire_started;  /* a wire spool was used on a pole (0.36): */
 	gint              wire_from[3];  /* that pole */
 	gboolean          use_sneak;     /* the last USE_ITEM was made sneaking (0.48) */
+	gboolean          use_offhand;   /* the next PLACE or USE_ITEM is the off hand's (0.95) */
+	guint16           held_told[2];  /* the items those who see them were told they hold (0.95) */
+	gboolean          held_changed;  /* and they changed this tick */
 	gboolean          oxygen_told;   /* an OXYGEN gauge is up on their screen (0.52) */
 	/* world modes (0.54) */
 	const gchar      *last_hurt_by;  /* (static) what hurt them last: "fall", "zombie", ... for player_died */
@@ -1692,6 +1695,9 @@ void         craft_grid_inv_give_secure      (CraftServer       *self,
 gboolean       craft_grid_inv_has_room       (CraftServer          *self,
                                               CraftSession         *s,
                                               const CraftItemStack *stack);
+gboolean     craft_grid_inv_place_hand       (CraftServer          *self,
+                                              CraftSession         *s,
+                                              const CraftItemStack *stack);
 gboolean     craft_grid_inv_reconcile        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
@@ -2796,6 +2802,8 @@ void         craft_player_send_container     (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
 void         craft_player_init               (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_player_swap_hands         (CraftServer       *self,
                                               CraftSession      *s);
 gboolean     craft_player_handle             (CraftServer       *self,
                                               CraftTickRegion   *region,

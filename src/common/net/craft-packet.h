@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (39)
+#define CRAFT_PROTOCOL_VERSION (40)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -290,6 +290,15 @@ G_BEGIN_DECLS
  *   `wait` b, the server waits for CUTSCENE_STATE before it goes on; `asked`
  *   b, an operator asked for it
  * @CRAFT_PACKET_CUTSCENE_STATE: client → server `(u)`: a #CraftCutsceneState
+ * @CRAFT_PACKET_HEARING: server → client `(d)`: seconds the player's ears ring yet (0.94)
+ * @CRAFT_PACKET_GASES: server → client `(dddbd)`: percent of fumes, oxygen and
+ *   coal gas around the player, whether they carry a meter, how bad it is (0.94)
+ * @CRAFT_PACKET_SWAP_HANDS: client → server `()`: what is in the hand goes
+ *   into the off hand, and the other way round (0.95)
+ * @CRAFT_PACKET_USE_OFFHAND: client → server `()`: the next PLACE or USE_ITEM
+ *   is made with the off hand (0.95)
+ * @CRAFT_PACKET_HELD: server → client `(uqq)`: what a player in view holds:
+ *   their id, the item in the hand and in the off hand (0: nothing) (0.95)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -387,6 +396,9 @@ typedef enum
 	CRAFT_PACKET_CUTSCENE_STATE,
 	CRAFT_PACKET_HEARING,
 	CRAFT_PACKET_GASES,
+	CRAFT_PACKET_SWAP_HANDS,
+	CRAFT_PACKET_USE_OFFHAND,
+	CRAFT_PACKET_HELD,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

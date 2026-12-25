@@ -1421,6 +1421,13 @@ derived:
     cost: 28 generations
     shipped: data/music/{datacenter,mars}_{intro,loop}.ogg (3 dB down)
 
+  - name: hands-icons-0.95
+    tool: drawn in code (PIL), no generation
+    what: icons of the ballistic shield, the torch and the lantern
+    date: 2026-12-25
+    cost: 0
+    shipped: assets/src/items/frame_{474,475,476}.png, data/textures/items.png
+
 totals:
   pixellab: about 748 generations (120 art, 88 sound effects, 42 music, 61 in 0.38 for 13 sound effects and 2 tracks, 20 in 0.39 for a tile sheet and icons, 59 in 0.41 for a tile sheet, 3 icon packs and 17 sound effects, 37 in 0.42 for 2 tile sheets, an icon pack and 7 sound effects, and 62 in 0.44 for a tile sheet, an icon pack, 4 sound effects and 2 tracks; 0.54-0.56: 20 for the camp tiles and survival icons, 30 for the city tiles; 0.66: 101 for 18 sound effects and 4 tracks; 0.74: 10 for the train car tiles; 0.76: 20 for the devices of hidden stops and the train part icons; 0.79: 35 for the ship and Mars tiles, the ship icons and 2 sound effects; 0.80: 10 for the tiles of the lost base; 0.91: 10 for the icons of what dealers sell; 0.93: about 73 for 25 sound effects and 2 tracks)
   meshy: 550 credits (90 mobs, 60 machines, 75 vehicles, 45 trailers and work light, 60 traders, 15 the worker robot, 50 the golem, crawler and turret, 45 the pig, chicken and sheep, 35 the Colossus and the rocket, 30 the armoured locomotive and the hand trolley, 15 the Mars lander, 30 the sentinel)

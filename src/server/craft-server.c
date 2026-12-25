@@ -3135,6 +3135,12 @@ run_command(
 		craft_internet_command(self, from, op, argc - 1, argv + 1);
 	else if (g_strcmp0(cmd, "ai") == 0)
 		craft_ai_command(self, from, op, argc - 1, argv + 1);
+	else if (g_strcmp0(cmd, "swap") == 0 && argc == 1 && from != NULL)
+	{
+		/* (0.95) the swap key, for a pad without a button for it: anyone's */
+		if (!craft_player_swap_hands(self, from))
+			reply(self, from, "swap: nothing changed hands");
+	}
 	else if (g_strcmp0(cmd, "talk") == 0 && from != NULL)
 	{
 		/* (0.92) to a townsperson or a trader */

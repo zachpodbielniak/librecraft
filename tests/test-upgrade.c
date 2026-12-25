@@ -2250,6 +2250,36 @@ test_real_v53_world_ears(void)
 	rm_rf(root);
 }
 
+/* format 54 (0.94) → 55: a shield from before the off hand held stacks is one shield */
+static void
+test_real_v54_world_offhand(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v54", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *player = g_build_filename(world, "players", "Hero.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *saved = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 54\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-25T00:00:00Z\"\nversion: \"0.94.1\"\n");
+	write_file(world, "players/Hero.yaml",
+	           "name: \"Hero\"\nposition: [0.5, 80, 0.5]\nyaw: 0\npitch: 0\ngame_mode: survival\nhealth: 11\nfood: 20\n"
+	           "saturation: 5\nselected: 0\narmour:\n  - { slot: 4, item: iron_shield, damage: 7 }\ninventory: []\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(player, &saved, NULL, NULL));
+	g_assert_nonnull(strstr(saved, "iron_shield"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2878,6 +2908,7 @@ main(
 	g_test_add_func("/upgrade/real-v51-extras", test_real_v51_world_extras);
 	g_test_add_func("/upgrade/real-v52-bays", test_real_v52_world_bays);
 	g_test_add_func("/upgrade/real-v53-world-ears", test_real_v53_world_ears);
+	g_test_add_func("/upgrade/real-v54-offhand", test_real_v54_world_offhand);
 	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);

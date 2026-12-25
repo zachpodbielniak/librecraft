@@ -165,7 +165,7 @@ static const gchar *const key_labels[] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
 	"Use / place", "Pick block", "Inventory", "Drop item", "Chat", "Command", "Debug overlay", "Screenshot",
 	"Fullscreen", "Reload", "Zoom (scope)", "Tech tree", "Recipe book", "Recipe tracker", "Train: reverse",
-	"Train: horn", "Party marker", "Photo mode"
+	"Train: horn", "Party marker", "Photo mode", "Swap hands"
 };
 G_STATIC_ASSERT(G_N_ELEMENTS(key_labels) == CRAFT_N_KEYS);
 

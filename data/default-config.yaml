@@ -145,6 +145,10 @@ client:
     # Range 4096 to 16777216. Default: 131072.
     light_updates_per_frame: 131072
 
+    # Draw your arm and what you hold at the lower corners of the view (0.95).
+    # true or false. Default: true.
+    show_hands: true
+
     # Show frames per second in the corner.
     # true or false. Default: false.
     show_fps: false
@@ -294,6 +298,10 @@ client:
       # Default: "P".
       photo: "P"
 
+      # Swap what is in your hand with your off hand (0.95).
+      # Default: "F".
+      swap_hands: "F"
+
     # Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; on Valve's pads also back-left-upper, back-right-upper, back-left-lower, back-right-lower (the grips: L4 R4 L5 R5), quick-access, left-trackpad-click and right-trackpad-click (0.53); empty: none). See docs/gameplay/controllers.org.
     pad:
 
@@ -424,6 +432,10 @@ client:
       # Photo mode (0.88); on a pad without back buttons it is in the pause menu.
       # Default: "back-left-lower".
       photo: "back-left-lower"
+
+      # Swap what is in your hand with your off hand (0.95); on a pad without back buttons bind it, or type /swap.
+      # Default: "back-right-lower".
+      swap_hands: "back-right-lower"
 
   # The recipe book (B) and the recipe tracker (0.45).
   recipes:

@@ -74,7 +74,8 @@ craft_combat_armour_of_player(
 		const CraftItemStack *st = craft_inventory_get(s->armour, i);
 		const CraftArmourSpec *a = craft_item_stack_is_empty(st) ? NULL : craft_combat_table_armour(self->combat, st->item);
 
-		if (a != NULL)
+		/* (a helmet carried in the off hand is not worn, 0.95) */
+		if (a != NULL && (guint)a->slot == i)
 			total += a->protect[type];
 	}
 	return total;
@@ -123,7 +124,7 @@ shield_blocks(
 	gdouble d;
 
 	/* raised unless its holder swung in the last half second */
-	if (a == NULL || a->block <= 0.0 || from == NULL || dmg->shield_break ||
+	if (a == NULL || a->slot != CRAFT_ARMOUR_OFFHAND || a->block <= 0.0 || from == NULL || dmg->shield_break ||
 	    (s->region != NULL && s->region->ticks >= s->last_swing && s->region->ticks < s->last_swing + 10))
 		return FALSE;
 	/* bullets go through all but a shield rated against them */

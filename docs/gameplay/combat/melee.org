@@ -33,7 +33,7 @@ Each class comes in the material tiers (wood, stone, copper, iron, bronze, steel
 :PROPERTIES:
 :CUSTOM_ID: armour
 :END:
-Five slots: head, chest, legs, feet and the off hand (a shield). They sit in a column left of the inventory; shift-click a piece to put it on. Armour is lost on death like the rest of the inventory, and it wears down with the damage it takes.
+Five slots: head, chest, legs, feet and the [[file:../hands.org::#off-hand][off hand]] (a shield, or since 0.95 anything). They sit in a column left of the inventory; shift-click a piece to put it on. Armour is lost on death like the rest of the inventory, and it wears down with the damage it takes.
 
 Chest pieces, per type (the other pieces of a set add about half as much again between them):
 
@@ -53,7 +53,7 @@ Metal stops blades; only aramid (from the chemical reactor) and ceramic plates (
 :PROPERTIES:
 :CUSTOM_ID: shields
 :END:
-A shield in the off hand may block a hit from the front (within 60° of where you look) while you have not swung for half a second; each shield has its own chance to block. Axe hits go through it, and bullets go through any shield not rated against them (the steel shield is).
+A shield in the off hand may block a hit from the front (within 60° of where you look) while you have not swung for half a second; each shield has its own chance to block. Axe hits go through it, and bullets go through any shield not rated against them. The steel shield is (it blocks 85 % of what it can), and the *ballistic shield* (0.95) better: 95 %. It is a steel shield with aramid fabric, ceramic plates and a glass pane.
 
 * Bleeding
 :PROPERTIES:

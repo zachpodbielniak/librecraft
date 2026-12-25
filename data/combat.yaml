@@ -124,6 +124,7 @@ armour:
   - { item: wooden_shield, slot: offhand, block: 0.6 }
   - { item: iron_shield, slot: offhand, block: 0.75 }
   - { item: steel_shield, slot: offhand, block: 0.85, ballistic: 4 }
+  - { item: ballistic_shield, slot: offhand, block: 0.95, ballistic: 12 }
 guns:
   # bows: drawn (hold use), loosed on release; arrows from the inventory
   - { item: shortbow, calibre: arrow, magazine: 0, fire-ticks: 4, draw-ticks: 14, spread: 0.8, recoil: 0, noise: 4 }

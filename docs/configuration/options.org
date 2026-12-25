@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.94.1
+#+version: 0.95.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -62,6 +62,7 @@ Rendering quality and performance.
 - =client.graphics.shadow_sky_culling= (boolean, default =true=, restart) :: Leave chunks no sunlight reaches (deep rock, dark caves) out of the sun's shadow maps: they cannot shadow anything sunlit.
 - =client.graphics.lighting_thread= (boolean, default =true=, restart) :: Compute block and sky light on a thread of its own instead of the main thread. Turn off only to debug lighting.
 - =client.graphics.light_updates_per_frame= (integer, 4096 to 16777216, default =131072=) :: With lighting_thread off: light cells the main thread may update per frame. Higher lights new terrain sooner, lower keeps frame times even.
+- =client.graphics.show_hands= (boolean, default =true=) :: Draw your arm and what you hold at the lower corners of the view (0.95).
 - =client.graphics.show_fps= (boolean, default =false=) :: Show frames per second in the corner.
 
 ** =client.audio=
@@ -112,6 +113,7 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.train_reverse= (string, default =X=) :: Driving a train: change direction (standing still) (0.48).
 - =client.controls.keys.horn= (string, default =H=) :: Driving a train: sound the horn (or whistle) while held (0.48).
 - =client.controls.keys.photo= (string, default =P=) :: Photo mode: a camera that flies free of you, and pictures without the HUD (0.88).
+- =client.controls.keys.swap_hands= (string, default =F=) :: Swap what is in your hand with your off hand (0.95).
 
 *** =client.controls.pad=
 
@@ -149,6 +151,7 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 - =client.controls.pad.train_reverse= (string, default =face-west=) :: Driving a train: change direction.
 - =client.controls.pad.horn= (string, default =stick-left-click=) :: Driving a train: the horn.
 - =client.controls.pad.photo= (string, default =back-left-lower=) :: Photo mode (0.88); on a pad without back buttons it is in the pause menu.
+- =client.controls.pad.swap_hands= (string, default =back-right-lower=) :: Swap what is in your hand with your off hand (0.95); on a pad without back buttons bind it, or type /swap.
 
 ** =client.recipes=
 

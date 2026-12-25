@@ -1,0 +1,127 @@
+/* test-hands.c - which hand the use key belongs to, and what shines in one
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#include <librecraft.h>
+#include <librecraft-client.h>
+#include "client/craft-client-private.h"
+
+/* puts @item (or nothing) into the client's hand or off hand */
+static void
+take(
+	CraftClient *self,
+	gboolean     offhand,
+	const gchar *item
+){
+	CraftItemStack *st = offhand ? &self->armour[CRAFT_ARMOUR_OFFHAND] : &self->inv[self->selected];
+
+	craft_item_stack_clear(st);
+	if (item == NULL)
+		return;
+	st->item = craft_item_registry_lookup(self->items, item);
+	st->count = 1;
+	g_assert_cmpuint(st->item, !=, CRAFT_ITEM_NONE);
+}
+
+static void
+test_whose_turn(void)
+{
+	static const struct { const gchar *hand; const gchar *off; gboolean offs; } turns[] = {
+		{ NULL, NULL, FALSE },
+		{ NULL, "torch", TRUE },
+		{ "iron_pickaxe", "torch", TRUE },
+		{ "iron_spear", "torch", TRUE },       /* a melee weapon has no use for the key */
+		{ "flashlight", "torch", TRUE },
+		{ "stone", "torch", FALSE },           /* the hand's own block first */
+		{ "bread", "torch", FALSE },
+		{ "bucket", "torch", FALSE },          /* it may have a use the server knows */
+		{ "iron_pickaxe", "bread", TRUE },
+		{ "iron_pickaxe", "bandage", TRUE },
+		{ "iron_pickaxe", "iron_shield", FALSE },
+		{ "iron_pickaxe", "flashlight", FALSE },
+		{ "iron_pickaxe", "iron_sword", FALSE },
+		{ NULL, "revolver", FALSE }
+	};
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) client = craft_client_new(config);
+	g_autoptr(GError) error = NULL;
+	guint i;
+
+	if (client->registry == NULL)
+		client->registry = craft_blocks_load(NULL, &error);
+	g_assert_no_error(error);
+	if (client->items == NULL)
+		client->items = craft_item_registry_load(client->registry, NULL, &error);
+	g_assert_no_error(error);
+	if (client->combat == NULL)
+		client->combat = craft_combat_table_load(NULL, client->items, &error);
+	g_assert_no_error(error);
+	for (i = 0; i < G_N_ELEMENTS(turns); i++)
+	{
+		take(client, FALSE, turns[i].hand);
+		take(client, TRUE, turns[i].off);
+		g_test_message("%s and %s", turns[i].hand != NULL ? turns[i].hand : "nothing", turns[i].off != NULL ? turns[i].off : "nothing");
+		g_assert_true(craft_client_offhand_acts(client) == turns[i].offs);
+	}
+}
+
+static void
+test_light(void)
+{
+	CraftItemDef def = { 0 };
+	guint glow = 9;
+	guint beam = 9;
+
+	g_assert_false(craft_client_hands_light(NULL, &glow, &beam));
+	g_assert_cmpuint(glow, ==, 0);
+	g_assert_cmpuint(beam, ==, 0);
+	g_assert_false(craft_client_hands_light(&def, &glow, &beam));
+	def.glow = 14;
+	g_assert_true(craft_client_hands_light(&def, &glow, &beam));
+	g_assert_cmpuint(glow, ==, 14);
+	/* what has a beam shines that way only */
+	def.beam = 18;
+	g_assert_true(craft_client_hands_light(&def, &glow, &beam));
+	g_assert_cmpuint(glow, ==, 0);
+	g_assert_cmpuint(beam, ==, 18);
+}
+
+/* the key and the button are free for it */
+static void
+test_keys(void)
+{
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autofree gchar *key = craft_config_get_string(config, "client.controls.keys.swap_hands");
+	g_autofree gchar *button = craft_config_get_string(config, "client.controls.pad.swap_hands");
+	guint k;
+
+	g_assert_cmpstr(key, ==, "F");
+	for (k = 0; k < CRAFT_N_KEYS; k++)
+	{
+		g_autofree gchar *other = craft_config_get_string(config, craft_client_key_option((CraftKey)k));
+
+		if (k == CRAFT_KEY_SWAP_HANDS)
+			continue;
+		g_assert_cmpstr(key, !=, other);
+		if (craft_pad_option((CraftKey)k) != NULL)
+		{
+			g_autofree gchar *its = craft_config_get_string(config, craft_pad_option((CraftKey)k));
+
+			g_assert_cmpstr(button, !=, its);
+		}
+	}
+}
+
+int
+main(
+	int   argc,
+	char *argv[]
+){
+	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/client/hands/whose-turn", test_whose_turn);
+	g_test_add_func("/client/hands/light", test_light);
+	g_test_add_func("/client/hands/keys", test_keys);
+	return g_test_run();
+}

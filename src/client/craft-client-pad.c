@@ -54,7 +54,7 @@ static const gchar *const pad_keys[CRAFT_N_KEYS] = {
 	"client.controls.pad.reload", "client.controls.pad.zoom", "client.controls.pad.research",
 	"client.controls.pad.recipe_book", "client.controls.pad.tracker",
 	"client.controls.pad.train_reverse", "client.controls.pad.horn",
-	"client.controls.pad.party_mark", "client.controls.pad.photo"
+	"client.controls.pad.party_mark", "client.controls.pad.photo", "client.controls.pad.swap_hands"
 };
 
 typedef struct

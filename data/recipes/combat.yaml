@@ -15,6 +15,7 @@ recipes:
   - { type: shaped, pattern: ["PIP", "PPP", " P "], key: { P: "#planks", I: iron_ingot }, result: wooden_shield }
   - { type: shaped, pattern: ["III", "III", " I "], key: { I: iron_ingot }, result: iron_shield }
   - { type: shaped, pattern: ["SGS", "SSS", " S "], key: { S: steel_ingot, G: glass }, result: steel_shield }
+  - { type: shaped, pattern: ["AGA", "CSC", "AAA"], key: { A: aramid_fabric, G: glass_pane, C: ceramic_plate, S: steel_shield }, result: ballistic_shield }
   - { type: shaped, pattern: ["MMM", "M M"], key: { M: leather }, result: leather_helmet }
   - { type: shaped, pattern: ["M M", "MMM", "MMM"], key: { M: leather }, result: leather_chestplate }
   - { type: shaped, pattern: ["MMM", "M M", "M M"], key: { M: leather }, result: leather_leggings }

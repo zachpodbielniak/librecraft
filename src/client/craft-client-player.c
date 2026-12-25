@@ -50,7 +50,7 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research",
 	"client.controls.keys.recipe_book", "client.controls.keys.tracker",
 	"client.controls.keys.train_reverse", "client.controls.keys.horn",
-	"client.controls.keys.party_mark", "client.controls.keys.photo"
+	"client.controls.keys.party_mark", "client.controls.keys.photo", "client.controls.keys.swap_hands"
 };
 
 /*
@@ -533,6 +533,45 @@ craft_client_held(
 	if (craft_item_stack_is_empty(st))
 		return NULL;
 	return craft_item_registry_get(self->items, st->item);
+}
+
+/**
+ * craft_client_offhand: (skip)
+ * @self: the client
+ *
+ * Returns: (transfer none) (nullable): what the off hand holds (0.95)
+ */
+const CraftItemDef *
+craft_client_offhand(
+	CraftClient *self
+){
+	const CraftItemStack *st = &self->armour[CRAFT_ARMOUR_OFFHAND];
+
+	return craft_item_stack_is_empty(st) ? NULL : craft_item_registry_get(self->items, st->item);
+}
+
+/**
+ * craft_client_offhand_acts: (skip)
+ * @self: the client
+ *
+ * The use key is the hand's.  When the hand has nothing to do with it (it is
+ * empty, or holds a tool, a weapon or a flashlight), it is the off hand's,
+ * if that holds a block to place, or food or medicine: torches in one hand
+ * and a pickaxe in the other.
+ *
+ * Returns: whether the use key is the off hand's now (0.95)
+ */
+gboolean
+craft_client_offhand_acts(
+	CraftClient *self
+){
+	const CraftItemDef *hand = craft_client_held(self);
+	const CraftItemDef *off = craft_client_offhand(self);
+
+	if (off == NULL || (off->kind != CRAFT_ITEM_KIND_BLOCK && off->kind != CRAFT_ITEM_KIND_FOOD && off->heal <= 0.0))
+		return FALSE;
+	return hand == NULL || hand->kind == CRAFT_ITEM_KIND_TOOL || (hand->kind == CRAFT_ITEM_KIND_MATERIAL && hand->beam > 0) ||
+	       (self->combat != NULL && craft_combat_table_weapon(self->combat, hand->id) != NULL);
 }
 
 /**
@@ -1053,6 +1092,7 @@ interact(
 		LrgVoxelRayHit *t = &self->target;
 		guint aimed = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 5.0) : 0;
 		CraftClientEntity *ae = (aimed != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(aimed)) : NULL;
+		gboolean offhand;
 
 		/* a vehicle under the crosshair: get in, fuel or repair it, or its cargo */
 		if (ae != NULL && craft_client_vehicle_spec(self, ae) != NULL)
@@ -1104,13 +1144,22 @@ interact(
 		if (self->has_target && is_usable_block(self, t->id) && !IsKeyDown(KEY_LEFT_SHIFT))
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", t->x, t->y, t->z));
+			craft_client_hands_swing(self, FALSE);
+			return;
 		}
-		else if (held != NULL && (held->kind == CRAFT_ITEM_KIND_FOOD ||
+		/* (0.95) from here on the other hand may be the one that acts */
+		offhand = craft_client_offhand_acts(self);
+		if (offhand)
+			held = craft_client_offhand(self);
+		if (held != NULL && (held->kind == CRAFT_ITEM_KIND_FOOD ||
 		                          (held->kind != CRAFT_ITEM_KIND_BLOCK && held->kind != CRAFT_ITEM_KIND_TOOL)))
 		{
 			/* food, and things that are used rather than placed: a pocket
 			 * computer, a robot or vehicle put down (the server decides) */
 			/* (0.48) bit 0: sneaking (the track layer's other use) */
+			if (offhand)
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_OFFHAND, "()"));
+			craft_client_hands_swing(self, offhand);
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)",
 			                                                craft_client_key_down(self, CRAFT_KEY_SNEAK) ? 1u : 0u));
 		}
@@ -1155,6 +1204,9 @@ interact(
 					                       (guint16)(state | ((upper == held->block) ? CRAFT_DOOR_STATE_UPPER : 0u)));
 					upper = craft_parts_upper(self->parts, upper);
 				}
+				if (offhand)
+					craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_OFFHAND, "()"));
+				craft_client_hands_swing(self, offhand);
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", px, py, pz, held->block));
 			}
 		}
@@ -1167,6 +1219,9 @@ interact(
 		if (item != CRAFT_ITEM_NONE)
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", self->selected, item, 64));
 	}
+	/* (0.95) the server exchanges them and sends the inventory */
+	if (craft_client_key_pressed(self, CRAFT_KEY_SWAP_HANDS))
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_SWAP_HANDS, "()"));
 	if (craft_client_key_pressed(self, CRAFT_KEY_DROP))
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DROP, "(b)", IsKeyDown(KEY_LEFT_CONTROL)));
 }

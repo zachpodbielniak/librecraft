@@ -40,6 +40,7 @@ Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2)
 | upper right grip (held) | hold the gyro still while you re-centre the pad | R4 on Valve's pads | |
 | quick access (...) | the recipe book | on the Deck and the 2026 pad | |
 | lower left grip | [[file:photo-mode.org][photo mode]]; on every pad it is in the pause menu | L5 on Valve's pads | 0.88 |
+| lower right grip | [[file:hands.org][swap your hands]]; on every pad =/swap= does it | R5 on Valve's pads | 0.95 |
 | none until bound (=client.controls.pad.party_mark=) | mark a place for your [[file:parties.org][party]] | | 0.72 |
 | right trackpad | look, like a mouse | the Deck and the 2026 pad | |
 | gyro | look, by turning the pad | the Deck and the 2026 pad | |

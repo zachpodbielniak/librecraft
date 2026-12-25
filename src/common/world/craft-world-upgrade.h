@@ -163,8 +163,12 @@ G_BEGIN_DECLS
  *    wear: nothing to convert
  * 53. rack units to let (0.93): a rack in blockdata/ may have `bays`, with the
  *    servers of its tenants: nothing to convert
+ * 54. ears that ring, and places to wear things on ears, face and back (0.94):
+ *    nothing to convert
+ * 55. the off hand holds stacks of anything (0.95): `armour` entries of a
+ *    player may have `count` and `data`: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (54)
+#define CRAFT_WORLD_FORMAT_VERSION (55)
 
 /**
  * CraftWorldUpgradeContext:

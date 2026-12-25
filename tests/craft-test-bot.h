@@ -36,6 +36,9 @@ typedef struct
 	CraftItemStack   inv[96];         /* 36, or a grid player's 96 (0.55) */
 	CraftItemStack   grid[9];
 	CraftItemStack   armour[CRAFT_ARMOUR_N_SLOTS];
+	guint            held_by;      /* the last HELD (0.95): whose hands, and what is in them */
+	guint16          held[2];
+	guint            helds;
 	gdouble          ringing;      /* HEARING (0.94) */
 	guint            hearings;
 	gdouble          room_fumes;   /* GASES (0.94) */
@@ -328,6 +331,10 @@ bot_pump(
 			}
 		case CRAFT_PACKET_GASES:
 			g_variant_get(body, "(dddbd)", &b->room_fumes, &b->room_oxygen, &b->room_gas, &b->room_meter, NULL);
+			break;
+		case CRAFT_PACKET_HELD:
+			g_variant_get(body, "(uqq)", &b->held_by, &b->held[0], &b->held[1]);
+			b->helds++;
 			break;
 		case CRAFT_PACKET_HEARING:
 			g_variant_get(body, "(d)", &b->ringing);

@@ -1463,6 +1463,19 @@ upgrade_53_to_54(
 	return TRUE;
 }
 
+/* 54 → 55 (0.95): stacks of anything in the off hand */
+static gboolean
+upgrade_54_to_55(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1580,4 +1593,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_52_to_53, NULL, NULL);
 	craft_world_upgrader_add_step(self, 53, "ears that ring, ears, face and back to wear things on: more in players/ (nothing to convert)",
 	                              upgrade_53_to_54, NULL, NULL);
+	craft_world_upgrader_add_step(self, 54, "whole stacks in the off hand: count and data in players/ (nothing to convert)",
+	                              upgrade_54_to_55, NULL, NULL);
 }

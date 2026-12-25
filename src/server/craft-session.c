@@ -280,7 +280,10 @@ craft_session_load(
 				continue;
 			slot = yaml_mapping_get_int_member(e, "slot");
 			st.item = craft_item_registry_lookup(items, yaml_mapping_get_string_member(e, "item"));
-			st.count = 1;
+			/* (0.95) the off hand holds whole stacks of anything */
+			st.count = (guint16)((slot == CRAFT_ARMOUR_OFFHAND && yaml_mapping_has_member(e, "count"))
+			                     ? CLAMP(yaml_mapping_get_int_member(e, "count"), 1, 64) : 1);
+			st.data = (guint32)(yaml_mapping_has_member(e, "data") ? CLAMP(yaml_mapping_get_int_member(e, "data"), 0, G_MAXUINT32) : 0);
 			st.damage = (guint16)(yaml_mapping_has_member(e, "damage") ? CLAMP(yaml_mapping_get_int_member(e, "damage"), 0, 65535) : 0);
 			if (st.item != CRAFT_ITEM_NONE && slot >= 0 && slot < CRAFT_ARMOUR_N_SLOTS)
 				craft_inventory_set(session->armour, (guint)slot, &st);
@@ -366,7 +369,8 @@ craft_session_save(
 			if (first)
 				g_string_append(armour, "armour:\n");
 			first = FALSE;
-			g_string_append_printf(armour, "  - { slot: %u, item: %s, damage: %u }\n", i, def->name, st->damage);
+			g_string_append_printf(armour, "  - { slot: %u, item: %s, count: %u, damage: %u, data: %u }\n", i, def->name, st->count,
+			                       st->damage, st->data);
 		}
 	}
 	/* the grid inventory's placements and gear (0.55) */

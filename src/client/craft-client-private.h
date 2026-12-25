@@ -63,6 +63,7 @@ typedef struct _CraftClientMenu CraftClientMenu;
 typedef struct _CraftClientPicture CraftClientPicture;  /* craft-client-picture.c */
 typedef struct _CraftClientPhoto CraftClientPhoto;      /* craft-client-photo.h (0.88) */
 typedef struct _CraftClientCutscenes CraftClientCutscenes; /* craft-client-cutscene.h (0.89) */
+typedef struct _CraftClientHands CraftClientHands; /* craft-client-hands.c (0.95) */
 typedef struct _CraftClientTrace CraftClientTrace;      /* craft-client-photo-trace.c (0.88) */
 
 /* an overhead wire span: two utility poles (craft-client-wires.c) */
@@ -101,6 +102,7 @@ typedef enum
 	CRAFT_KEY_HORN,
 	CRAFT_KEY_PARTY_MARK,
 	CRAFT_KEY_PHOTO,
+	CRAFT_KEY_SWAP_HANDS,
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -138,6 +140,7 @@ typedef struct
 	gdouble pos[3];
 	gdouble yaw;
 	gdouble pitch;
+	guint16 held[2];   /* the items in the hand and the off hand (0.95) */
 } CraftRemotePlayer;
 
 typedef struct
@@ -343,6 +346,7 @@ struct _CraftClient
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
+	CraftClientHands       *hands;        /* (owned) (nullable) what is held, as it is drawn (craft-client-hands.c) */
 	CraftClientPicture     *picture;      /* (owned) (nullable) glow and film curve (craft-client-picture.c) */
 	CraftClientPhoto       *photo;        /* (owned) (nullable) photo mode, while it is open (0.88) */
 	gchar                  *photo_script; /* (owned) (nullable) --photo: how it opens once the --exec lines went */
@@ -1015,6 +1019,23 @@ void     craft_client_photo_draw_panel (CraftClient     *self,
 void     craft_client_photo_lend       (CraftClient     *self,
                                         gboolean         show_player);
 const gchar *craft_client_photo_broken (CraftClient     *self);
+/* craft-client-hands.c (0.95) */
+void     craft_client_hands_clear      (CraftClient        *self);
+gboolean craft_client_hands_light      (const CraftItemDef *def,
+                                        guint              *glow,
+                                        guint              *beam);
+void     craft_client_hands_update     (CraftClient        *self,
+                                        gdouble             dt);
+void     craft_client_hands_swing      (CraftClient        *self,
+                                        gboolean            offhand);
+void     craft_client_hands_draw       (CraftClient        *self);
+void     craft_client_hands_draw_player(CraftClient        *self,
+                                        const gdouble      *feet,
+                                        gdouble             yaw,
+                                        const guint16      *held);
+const CraftItemDef *craft_client_offhand (CraftClient      *self);
+gboolean craft_client_offhand_acts     (CraftClient        *self);
+
 /* craft-client-cutscene.c (0.89) */
 void     craft_client_cutscene_asked   (CraftClient     *self);
 void     craft_client_cutscene_packet  (CraftClient     *self,

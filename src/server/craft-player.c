@@ -2073,6 +2073,12 @@ armour_click(
 		}
 		return;
 	}
+	/* (0.95) the off hand takes anything, and whole stacks */
+	if (slot == CRAFT_ARMOUR_OFFHAND)
+	{
+		craft_inventory_click(s->armour, slot, button, &s->cursor);
+		return;
+	}
 	if (!craft_item_stack_is_empty(&s->cursor) && armour_slot_of(self, &s->cursor) != (gint)slot)
 		return;
 	/* one piece a slot */
@@ -2165,6 +2171,103 @@ handle_click(
 	s->inv_dirty = TRUE;
 }
 
+/* the stacks in the two hands change places, and nothing else */
+static void
+exchange_hands(
+	CraftSession *s
+){
+	CraftItemStack main_hand = *craft_inventory_get(s->inventory, s->selected);
+	CraftItemStack off_hand = *craft_inventory_get(s->armour, CRAFT_ARMOUR_OFFHAND);
+
+	craft_inventory_set(s->inventory, s->selected, craft_item_stack_is_empty(&off_hand) ? NULL : &off_hand);
+	craft_inventory_set(s->armour, CRAFT_ARMOUR_OFFHAND, craft_item_stack_is_empty(&main_hand) ? NULL : &main_hand);
+	s->inv_dirty = TRUE;
+}
+
+/**
+ * craft_player_swap_hands: (skip)
+ * @self: the server
+ * @s: a player
+ *
+ * The swap key (0.95): what is in the hand goes into the off hand, and what
+ * was there comes into the hand.  With the grid inventory it has to fit
+ * somewhere; when it does not, nothing moves.
+ *
+ * Returns: whether anything changed hands
+ */
+gboolean
+craft_player_swap_hands(
+	CraftServer  *self,
+	CraftSession *s
+){
+	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || s->inventory == NULL || s->armour == NULL)
+		return FALSE;
+	if (craft_item_stack_is_empty(craft_inventory_get(s->inventory, s->selected)) &&
+	    craft_item_stack_is_empty(craft_inventory_get(s->armour, CRAFT_ARMOUR_OFFHAND)))
+		return FALSE;
+	if (s->grid_on)
+	{
+		CraftItemStack main_hand = *craft_inventory_get(s->inventory, s->selected);
+		CraftItemStack off_hand = *craft_inventory_get(s->armour, CRAFT_ARMOUR_OFFHAND);
+		gboolean room;
+
+		/* an open case in the hand is shut first */
+		if (s->open_case == (gint)s->selected)
+			s->open_case = -1;
+		craft_inventory_set(s->inventory, s->selected, NULL);
+		memset(&s->place[s->selected], 0, sizeof(s->place[s->selected]));
+		room = craft_item_stack_is_empty(&off_hand) || craft_grid_inv_place_hand(self, s, &off_hand);
+		if (!room)
+		{
+			craft_grid_inv_place_hand(self, s, &main_hand);
+			if (craft_item_stack_is_empty(craft_inventory_get(s->inventory, s->selected)))
+				craft_inventory_set(s->inventory, s->selected, craft_item_stack_is_empty(&main_hand) ? NULL : &main_hand);
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "No room for what is in your off hand."));
+			return FALSE;
+		}
+		craft_inventory_set(s->armour, CRAFT_ARMOUR_OFFHAND, craft_item_stack_is_empty(&main_hand) ? NULL : &main_hand);
+		s->inv_dirty = TRUE;
+	}
+	else
+		exchange_hands(s);
+	s->digging = FALSE;
+	return TRUE;
+}
+
+/*
+ * handle_offhand:
+ *
+ * A block placed, or food and medicine used, with the off hand (0.95): the
+ * stacks change places, the hand's own code runs, and they change back, so
+ * every rule of the hand (claims, reach, what is used up) holds for the
+ * other.  Nothing else is used that way: guns, tools, computers and vehicles
+ * remember the slot they were used from.
+ */
+static gboolean
+handle_offhand(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftPacket     *packet
+){
+	const CraftItemStack *st = craft_inventory_get(s->armour, CRAFT_ARMOUR_OFFHAND);
+	const CraftItemDef *def = craft_item_stack_is_empty(st) ? NULL : craft_item_registry_get(self->items, st->item);
+	guint selected = s->selected;
+	gboolean handled;
+
+	if (def == NULL || s->dead)
+		return TRUE;
+	if ((craft_packet_get_packet_type(packet) == CRAFT_PACKET_PLACE)
+	    ? def->kind != CRAFT_ITEM_KIND_BLOCK : (def->kind != CRAFT_ITEM_KIND_FOOD && def->heal <= 0.0))
+		return TRUE;
+	exchange_hands(s);
+	handled = craft_player_handle(self, region, s, packet);
+	/* (nothing handled here selects another slot; whoever died dropped both) */
+	if (s->selected == selected)
+		exchange_hands(s);
+	return handled;
+}
+
 /**
  * craft_player_handle: (skip)
  * @self: the server
@@ -2196,8 +2299,20 @@ craft_player_handle(
 		craft_space_crew_go(self, s);
 		return TRUE;
 	}
+	if (s->use_offhand)
+	{
+		s->use_offhand = FALSE;
+		if (craft_packet_get_packet_type(packet) == CRAFT_PACKET_PLACE || craft_packet_get_packet_type(packet) == CRAFT_PACKET_USE_ITEM)
+			return handle_offhand(self, region, s, packet);
+	}
 	switch (craft_packet_get_packet_type(packet))
 	{
+	case CRAFT_PACKET_USE_OFFHAND:
+		s->use_offhand = s->armour != NULL && s->inventory != NULL;
+		return TRUE;
+	case CRAFT_PACKET_SWAP_HANDS:
+		craft_player_swap_hands(self, s);
+		return TRUE;
 	case CRAFT_PACKET_CUTSCENE_STATE:
 		g_variant_get(body, "(u)", &u);
 		craft_cutscenes_state(self, s, u);

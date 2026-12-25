@@ -17,6 +17,10 @@
  *                  tilted down.
  *   work lights    a lit work light: a shorter, wider beam the same way.
  *
+ *   held things    (0.95) what a player holds in either hand, you or another:
+ *                  a flashlight's beam where they look, a torch's or a
+ *                  lantern's light all round.
+ *
  * Nearest first, MAX_BEAMS at most; the light set's own limits then pick
  * what reaches the screen.  Beams are client-side only: monsters keep
  * away from block light and from lit light towers (the server's rules).
@@ -42,6 +46,8 @@ typedef struct
 	gfloat     outer;
 	gfloat     intensity;
 	gdouble    distance;
+	gboolean   round;      /* it shines all round: no beam */
+	GrlColor   color;
 } Beam;
 
 static gint
@@ -81,6 +87,54 @@ facing_heading(
 	static const gdouble headings[4] = { 0.0, 270.0, 180.0, 90.0 };
 
 	return headings[facing & 3];
+}
+
+/*
+ * add_held:
+ *
+ * The light of an item in a hand (0.95).  It comes from the holder's head
+ * rather than the hand: next to the thing itself (and to the other hand's)
+ * it would only burn that out.
+ */
+static void
+add_held(
+	GArray             *beams,
+	const CraftItemDef *def,
+	const gdouble      *head,
+	gdouble             yaw,
+	gdouble             pitch,
+	const gdouble      *eye
+){
+	Beam b;
+	guint glow;
+	guint beam;
+
+	if (!craft_client_hands_light(def, &glow, &beam))
+		return;
+	memset(&b, 0, sizeof(b));
+	memcpy(b.pos, head, sizeof(b.pos));
+	b.distance = sqrt((head[0] - eye[0]) * (head[0] - eye[0]) + (head[2] - eye[2]) * (head[2] - eye[2]));
+	if (b.distance > EMITTER_RANGE)
+		return;
+	if (beam > 0)
+	{
+		b.dir = heading_dir(yaw, -pitch);
+		b.radius = (gfloat)beam;
+		b.inner = 13.0f;
+		b.outer = 25.0f;
+		b.intensity = 2.4f;
+		b.color = (GrlColor){ 235, 244, 255, 255 };
+	}
+	else
+	{
+		b.round = TRUE;
+		b.pos[1] += 0.3;
+		b.radius = (gfloat)glow + 1.0f;
+		b.intensity = 1.5f * (gfloat)glow / 15.0f;
+		/* its own colour, paler */
+		b.color = (GrlColor){ (guint8)(128 + def->color[0] / 2), (guint8)(128 + def->color[1] / 2), (guint8)(128 + def->color[2] / 2), 255 };
+	}
+	g_array_append_val(beams, b);
 }
 
 /**
@@ -168,6 +222,8 @@ craft_client_floodlights_frame(
 			b.outer = 40.0f;
 			b.intensity = 2.5f;   /* LED tower heads: far brighter than a lamp */
 			b.distance = d;
+			b.round = FALSE;
+			b.color = white;
 			g_array_append_val(beams, b);
 		}
 	}
@@ -202,21 +258,43 @@ craft_client_floodlights_frame(
 			b.outer = (em->id == flood) ? 30.0f : 50.0f;
 			b.intensity = (em->id == flood) ? 2.0f : 1.4f;
 			b.distance = em->distance;
+			b.round = FALSE;
+			b.color = white;
 			g_array_append_val(beams, b);
 		}
 	}
 
-	/* 3. the nearest MAX_BEAMS, into the light set */
+	/* 3. what players hold */
+	if (!self->dead)
+	{
+		gdouble head[3] = { self->pos[0], self->pos[1] + 1.6, self->pos[2] };
+
+		add_held(beams, craft_client_held(self), head, self->yaw, self->pitch, eye);
+		add_held(beams, craft_client_offhand(self), head, self->yaw, self->pitch, eye);
+	}
+	g_hash_table_iter_init(&iter, self->players);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftRemotePlayer *p = v;
+		gdouble head[3] = { p->pos[0], p->pos[1] + 1.6, p->pos[2] };
+
+		for (i = 0; i < 2; i++)
+			if (p->held[i] != CRAFT_ITEM_NONE)
+				add_held(beams, craft_item_registry_get(self->items, p->held[i]), head, p->yaw, p->pitch, eye);
+	}
+
+	/* 4. the nearest MAX_BEAMS, into the light set */
 	g_array_sort(beams, beam_nearer);
 	for (i = 0; i < beams->len && i < MAX_BEAMS; i++)
 	{
 		const Beam *b = &g_array_index(beams, Beam, i);
-		guint id = lrg_light_set_add_point_light(self->lights, b->pos[0], b->pos[1], b->pos[2], &white, b->radius);
+		guint id = lrg_light_set_add_point_light(self->lights, b->pos[0], b->pos[1], b->pos[2], &b->color, b->radius);
 
-		lrg_light_set_set_spot_light(self->lights, id, &b->dir, b->inner, b->outer);
+		if (!b->round)
+			lrg_light_set_set_spot_light(self->lights, id, &b->dir, b->inner, b->outer);
 		lrg_light_set_set_point_light_intensity(self->lights, id, b->intensity);
 		g_array_append_val(self->spot_ids, id);
-		if (self->trace != NULL)
+		if (self->trace != NULL && !b->round)
 			craft_client_trace_add_beam(self, b->pos, &b->dir, b->radius, b->inner, b->outer, b->intensity);
 	}
 }

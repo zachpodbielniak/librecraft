@@ -1,0 +1,78 @@
+#+title: Your hands
+#+description: What you hold and how it looks, the off hand, swapping, what each hand does, light from held torches and flashlights
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-25T20:00:00-0500
+#+updated: 2026-12-25T20:00:00-0500
+#+version: 0.95.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Your hands
+
+You see what you hold (0.95): the selected hotbar item at the lower right, the off hand's at the lower left. With nothing selected you see your arm. Other players see it at your sides.
+
+[[file:../images/m88-hands.png]]
+
+* The off hand
+:PROPERTIES:
+:CUSTOM_ID: off-hand
+:END:
+*F swaps your hands*: what you hold goes into the off hand, and what was there comes back. Whole stacks go, of anything. It is also the slot *O* in the =Wear= panel of either inventory. While there is something in it, it shows left of the hotbar.
+
+| In the off hand | What it does |
+|-----------------+--------------|
+| a shield | blocks hits from the front, see [[file:combat/melee.org::#shields][shields]]. The *ballistic shield* stops bullets best |
+| a torch, a lantern (=lamp=), other glowing blocks | lights your way, and can be set down |
+| a flashlight, a charged work light | a beam where you look |
+| any block | placed with the use key while the other hand is free for it |
+| food, medicine | eaten or used with the use key, the same way |
+| anything else | is carried there, nothing more |
+
+*Whose turn is it?* The use key belongs to the hand. It is the off hand's when the hand has no use for it: it is empty, or holds a tool, a melee weapon or a flashlight. So keep a pickaxe in the hand and torches in the off hand, and right-click sets a torch. A gun in the hand always takes the key.
+
+- *Guns do not fire* from the off hand, and tools do not dig there.
+- *Armour in it is not worn:* a helmet carried there protects and warms nobody.
+- *When you die* it falls with the rest.
+- *Grid inventory:* what comes back needs room there. Weapon slots take only their kind of weapon; when there is no place, nothing moves and you are told.
+
+* Light in your hands
+:PROPERTIES:
+:CUSTOM_ID: held-light
+:END:
+Whatever gives light where it stands gives it in either hand too, and everyone near sees it.
+
+[[file:../images/m88-held-lights.png]]
+
+- *Torches, lanterns and other glowing blocks* light everything round you, as far as they do on the ground.
+- *Flashlights* reach 32 blocks in a beam, *work lights* 18. A flashlight needs no charge. Craft one from a glass pane, a battery cell and an iron ingot, or find one in the city.
+- *Lamps that need power* are dark in your hand.
+- Held light is only seen. It keeps no monsters from appearing, as a torch on the ground does.
+
+* Keys and settings
+:PROPERTIES:
+:CUSTOM_ID: hands-settings
+:END:
+| Setting | Default | What it does |
+|---------+---------+--------------|
+| =client.controls.keys.swap_hands= | F | swaps the hands |
+| =client.controls.pad.swap_hands= | lower right grip (R5) | the same; on a pad without grips bind it, or type =/swap= |
+| =client.graphics.show_hands= | true | draws your arm and what you hold |
+
+Your hands are not drawn through a scope, at the wheel, in [[file:photo-mode.org][photo mode]] or in a [[file:cutscenes.org][cutscene]].
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: hands-inside
+:END:
+- *The slot* is =CRAFT_ARMOUR_OFFHAND=, where shields always were. =SWAP_HANDS= exchanges two stacks (=craft_player_swap_hands()=).
+- *Using it:* =USE_OFFHAND= before a =PLACE= or =USE_ITEM= says it is the off hand's. The server exchanges the stacks, runs the hand's own code and exchanges them back (=handle_offhand()=), so reach, claims and what is used up are the same rules. Only blocks, food and medicine go that way.
+- *What others see:* =HELD= carries the two items of a player in view, when they come into view and when it changes.
+- *Drawing* (=src/client/craft-client-hands.c=): a block is one voxel of an =LrgVoxelGrid=, with the world's tiles, shape and light. Everything else is its icon with a thickness, made into a mesh once. Both are drawn small and near the eye, so they never reach into a wall.
+- *Light* (=src/client/craft-client-floodlights.c=): point and spot lights of the light set, the twelve nearest. =glow:= and =beam:= in =data/items.yaml= give an item one, in a [[file:../modding/index.org][mod]] too; a block that shines when set down has it without being told.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: hands-limits
+:END:
+- The off hand does not build inside campers and train cars; swap first.
+- A flashlight cannot be switched off other than by putting it away.
+- Blocks that are models (a fridge) are their icon in the hand.

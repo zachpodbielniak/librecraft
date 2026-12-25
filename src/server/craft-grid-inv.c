@@ -355,6 +355,44 @@ move_slot(
 }
 
 /**
+ * craft_grid_inv_place_hand: (skip)
+ * @self: the server
+ * @s: a grid player whose selected slot is empty
+ * @stack: what goes into their hand
+ *
+ * Puts @stack into the selected slot, with a place of its own in the grids
+ * (or in the weapon slot, if it is a weapon of that kind).  Nothing changes
+ * when there is none.
+ *
+ * Returns: whether it has a place
+ */
+gboolean
+craft_grid_inv_place_hand(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftItemStack *stack
+){
+	guint slot = s->selected;
+
+	if (craft_item_stack_is_empty(stack))
+		return FALSE;
+	if (slot < CRAFT_GRID_WEAPON_SLOTS)
+	{
+		if (!suits_weapon_slot(self, stack->item, slot))
+			return FALSE;
+		craft_inventory_set(s->inventory, slot, stack);
+		s->place[slot].where = CRAFT_GRID_AT_WEAPON;
+		return TRUE;
+	}
+	craft_inventory_set(s->inventory, slot, stack);
+	if (find_room(self, s, slot))
+		return TRUE;
+	craft_inventory_set(s->inventory, slot, NULL);
+	memset(&s->place[slot], 0, sizeof(s->place[slot]));
+	return FALSE;
+}
+
+/**
  * craft_grid_inv_reconcile: (skip)
  * @self: the server
  * @region: (nullable): the player's region (its thread); without one,
@@ -982,7 +1020,9 @@ craft_grid_inv_put(
 	{
 		const CraftArmourSpec *a = (self->combat != NULL) ? craft_combat_table_armour(self->combat, cur->item) : NULL;
 
-		if (a != NULL && (guint)a->slot == grid && cur->count == 1 && craft_item_stack_is_empty(craft_inventory_get(s->armour, grid)))
+		/* (0.95) the off hand takes anything */
+		if ((grid == CRAFT_ARMOUR_OFFHAND || (a != NULL && (guint)a->slot == grid && cur->count == 1)) &&
+		    craft_item_stack_is_empty(craft_inventory_get(s->armour, grid)))
 		{
 			craft_inventory_set(s->armour, grid, cur);
 			craft_item_stack_clear(cur);

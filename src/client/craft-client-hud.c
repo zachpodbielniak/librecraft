@@ -243,6 +243,15 @@ draw_hotbar(
 			DrawRectangleLinesEx((Rectangle){ (gfloat)(x - scale), (gfloat)(y0 - scale), (gfloat)(cell + 2 * scale),
 			                                  (gfloat)(cell + 2 * scale) }, (gfloat)(2 * scale), RAYWHITE);
 	}
+	/* (0.95) the off hand, left of it, while there is something in it */
+	if (craft_client_offhand(self) != NULL)
+	{
+		gint x = x0 - cell - 10 * scale;
+
+		DrawRectangle(x - 3 * scale, y0 - 3 * scale, cell + 6 * scale, cell + 6 * scale, (Color){ 0, 0, 0, 110 });
+		DrawRectangle(x, y0, cell, cell, (Color){ 40, 40, 44, 200 });
+		draw_icon(self, &self->armour[CRAFT_ARMOUR_OFFHAND], x, y0, cell, scale);
+	}
 	def = craft_client_held(self);
 	if (def != NULL)
 	{
@@ -1062,12 +1071,12 @@ craft_client_draw_inventory(
 		}
 	}
 	/* what the player wears (0.41): its own small panel left of the
-	 * inventory, head to feet then the off hand (a shield), top to bottom
+	 * inventory, head to feet then the off hand (anything), top to bottom
 	 * beside the main rows and the hotbar; slots 46..50.  An empty slot
 	 * shows the letter of what goes there. */
 	{
 		/* (0.94) ears, mask and back beside them, in a column of their own */
-		static const gchar *const hints[CRAFT_ARMOUR_N_SLOTS] = { "H", "C", "L", "F", "S", "E", "M", "B" };
+		static const gchar *const hints[CRAFT_ARMOUR_N_SLOTS] = { "H", "C", "L", "F", "O", "E", "M", "B" };
 		gint pw = 2 * step - l.gap + 12 * scale;
 		gint px = l.x0 - 6 * scale - pw - 4 * scale;
 		gint py = l.y0 - 6 * scale;

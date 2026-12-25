@@ -96,7 +96,7 @@ nodes:
   - { id: rail_electric, name: "Electric railways", era: chemistry, requires: [rail_engines, industry], samples: { electric_motor: 4, copper_ingot: 16 }, seconds: 180,
       unlocks: [gas_turbine_locomotive, electric_locomotive, battery_locomotive, catenary_mast] }
   - { id: armour, name: "Ballistic armour", era: chemistry, requires: [industry], samples: { aramid_fabric: 2, ceramic_plate: 1 }, seconds: 180,
-      unlocks: [aramid_helmet, aramid_vest, plate_carrier] }
+      unlocks: [aramid_helmet, aramid_vest, plate_carrier, ballistic_shield] }
 
   # ── robotics ───────────────────────────────────────────────────────────
   - { id: computing, name: "Computing", era: robotics, requires: [electricity], samples: { circuit_board: 4 }, seconds: 90,

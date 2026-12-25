@@ -2146,6 +2146,42 @@ test_real_v50_world_librecoin(void)
 	rm_rf(root);
 }
 
+/* format 51 (0.91) → 52: librecoin, the pool and a drop are still there */
+static void
+test_real_v51_world_extras(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v51e", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *money = g_build_filename(world, "economy.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *saved = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 51\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: survival\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-24T00:00:00Z\"\nversion: \"0.91.0\"\n");
+	write_file(world, "economy.yaml",
+	           "accounts:\n  \"hero\": 70\n  \"@held\": 30\nopening:\nfrozen:\nledger:\n"
+	           "  - [1798000000, \"@bank\", \"Hero\", 100, \"deposit\"]\n  - [1798000001, \"Hero\", \"@held\", 30, \"compute\"]\n"
+	           "  - [1798000002, \"@bank\", \"Hero\", 12, \"mined\", lc]\n"
+	           "librecoin:\n  hour: 30\n  moved: 5.5\n  miners:\n    - { player: \"Hero\", pending: 3.25, spare: true }\n"
+	           "dealers_sold:\ndealers_drops:\n  - { player: \"hero\", item: \"coil_rifle\", count: 1, x: 40, z: -60 }\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(money, &saved, NULL, NULL));
+	g_assert_nonnull(strstr(saved, "\"hero\": 70"));
+	g_assert_nonnull(strstr(saved, "\"hero#lc\": 12"));
+	g_assert_nonnull(strstr(saved, "pending: 3.25"));
+	g_assert_nonnull(strstr(saved, "coil_rifle"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2771,6 +2807,7 @@ main(
 	g_test_add_func("/upgrade/real-v48-ai", test_real_v48_world_ai);
 	g_test_add_func("/upgrade/real-v49-links", test_real_v49_world_links);
 	g_test_add_func("/upgrade/real-v50-librecoin", test_real_v50_world_librecoin);
+	g_test_add_func("/upgrade/real-v51-extras", test_real_v51_world_extras);
 	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);

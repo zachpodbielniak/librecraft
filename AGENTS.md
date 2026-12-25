@@ -37,7 +37,7 @@ data/                       default-config.yaml (generated), blocks.yaml, items.
                             recipes/, smelting.yaml,
                             worldgen/overworld.yaml (the overworld generator), worldgen/mainline.yaml (the endless line and its stops), worldgen/*.rvgen (classic, flat),
                             compute.yaml (racks, servers, projects), ai.yaml + ai/ (AI tiers, what it is told), links.yaml (lines between worlds),
-                            librecoin.yaml, dealers.yaml, cutscenes/ (docs/modding/cutscenes.org),
+                            librecoin.yaml, dealers.yaml, customers.yaml, cutscenes/ (docs/modding/cutscenes.org),
                             models.yaml (which blocks are drawn as models, docs/development/models.org),
                             looks/ (the post chain of each client.graphics.quality level, .rpost), wetness.yaml (how blocks look in the rain),
                             textures/ (atlases), models/ (mob and machine .glb, src/ the text files some are baked from), sounds/, music/,

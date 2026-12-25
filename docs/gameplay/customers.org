@@ -1,0 +1,61 @@
+#+title: Customers for compute
+#+description: Towns and companies that rent your racks: offers of the day, a deposit, an uptime promise, what a good record brings
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay economy compute
+#+created: 2026-12-25T01:00:00-0500
+#+updated: 2026-12-25T01:00:00-0500
+#+version: 0.92.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Customers for compute
+
+Not only [[file:compute-rent.org][players]] need compute. A clinic, the railway, a bank: once a game day a few of them ask whoever has racks to spare. It works alone in a world too.
+
+* A contract
+:PROPERTIES:
+:CUSTOM_ID: contract
+:END:
+#+begin_example
+/compute customers
+12: The town clinic, reading X-rays. 80 TF for 14 hours, there 90 % of the time: 224 coins, deposit 56.
+13: The school, marking a mountain of homework. 40 TF for 8 hours, there 70 % of the time: 48 coins, deposit 12.
+Your record is 0. /compute serve N takes one.
+#+end_example
+
+- They want graphics compute of servers kept for /rent/ or for /anything/ ([[file:../computers/racks.org::#filling][jobs]]), beyond what you let to players.
+- You put a *deposit* down, a quarter of the pay.
+- From then on so much compute has to be there, for so many hours of the game's day (50 seconds each). It is real work: the racks draw the power and make the heat.
+- At the end the customer pays if it was there as much as promised, and the deposit comes back. Otherwise the deposit is gone. *It never costs more than that.*
+- You may have four contracts at once. Offers are for the day, and are made for what you have free when you first look.
+
+* Your record
+:PROPERTIES:
+:CUSTOM_ID: record
+:END:
+A promise kept adds one, one broken takes two. The better customers ask only who has a record:
+
+| Customer | Record | Coins an hour for 10 TF | There |
+|----------+--------+-------------------------+-------|
+| the clinic, the school, the weather office | none | 1.5 to 2.2 | 70 to 90 % |
+| the railway | 2 | 2.6 | 90 % |
+| a film studio | 3 | 3 | 80 % |
+| Petrol & Sons | 5 | 3.5 | 92 % |
+| the bank | 8 | 5 | 98 % |
+| somebody who gives no name | 10 | 1.2 [[file:librecoin.org][librecoin]] | 95 % |
+
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
+| Command | Does |
+|---------+------|
+| =/compute customers= | who asks today |
+| =/compute serve N= | takes a contract |
+| =/compute contracts= | how yours go |
+| =/compute giveup N= | ends one; the deposit is gone |
+
+* Settings and inside
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- =server.compute.customers= (true). =data/customers.yaml= has who they are, what they pay and want; mods may change it.
+- =src/server/craft-customers.c=. Every rack gives the same part of its work (=craft_customers_take()=), after AI and tenants, before projects and mining. Deposits are held money of the [[file:economy.org::#ledger][ledger]]; contracts are saved with it.

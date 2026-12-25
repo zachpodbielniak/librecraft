@@ -48,7 +48,7 @@ Trains, people and packets hold some things by number, so these are read once, w
 :END:
 - Connect with =craft_mod_connect()= and add commands with =craft_server_add_command()=, in =craft_mod_init=: both are removed for you. (A command added later is not known to be the mod's, and stays.) Remove in =craft_mod_shutdown()= whatever else you made: timers, threads, files.
 - The old code stays in memory, so nothing that still points at it crashes. A mod reloaded a hundred times has a hundred copies there until the server stops.
-- A mod that *registers a GObject type* (=G_DEFINE_TYPE=, as a [[file:modes.org::#code][mode's class]] does) cannot swap its code: GLib keeps the first class of a name. Its data reloads; its code needs a restart, and the reload says so.
+- A mod that *registers a GObject type* (=G_DEFINE_TYPE=, as a [[file:modes.org::#class][mode's class]] does) cannot swap its code: GLib keeps the first class of a name. Its data reloads; its code needs a restart, and the reload says so.
 - What C code adds to the game's recipes itself is gone when any mod's data reloads. Put recipes in =recipes/=.
 
 * Inside

@@ -211,3 +211,14 @@ people:
 - Drivers walk; they don't drive. Builders don't mend what was broken.
 - Nobody new moves in where someone was killed.
 - Residents don't post work. That comes with [[file:../development/roadmap.org][player jobs]] (0.78).
+
+* Talking
+:PROPERTIES:
+:CUSTOM_ID: talk
+:END:
+From 0.92 =/talk WORDS= says something to whoever stands next to you: a townsperson, a trader, a [[file:librecoin.org::#dealers][dealer]].
+
+- With [[file:../computers/ai.org][AI]] on the server and compute of yours, they answer in their own words. They know who they are, their trade, what they are doing, what they think of you, and the last few things you two said, also the next day. One of your computers has to be running.
+- *They can only talk.* They give nothing, change no price and open no door, whatever you tell them.
+- Without AI they say what they always said.
+- It costs one small question of the day's limits. =server.ai.townspeople: false= switches it off.

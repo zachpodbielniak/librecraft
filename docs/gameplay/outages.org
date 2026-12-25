@@ -1,0 +1,64 @@
+#+title: Outages
+#+description: What can go wrong with a datacenter: servers that wear out, fires and extinguishers, thieves, break-ins; what helps, and how to switch each off
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay compute
+#+created: 2026-12-25T01:00:00-0500
+#+updated: 2026-12-25T01:00:00-0500
+#+version: 0.92.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Outages
+
+A datacenter is worth something, and so it can lose something. There are four dangers, each with an answer, and each can be switched off.
+
+* Wear
+:PROPERTIES:
+:CUSTOM_ID: wear
+:END:
+- Servers wear out while they run. At 45 °C and full load one lasts about 125 game days, and half as long for every 12 °C more. An idle one wears a quarter as quickly.
+- A worn one works as well as a new one, until it is through. Then it stops, its light is red, and the rack's window says so.
+- Click its knob in the [[file:../computers/racks.org::#filling][rack's window]]: from half worn on there is a button to *mend* it for a circuit board out of your pack. That takes half of the wear off.
+
+* Fire
+:PROPERTIES:
+:CUSTOM_ID: fire
+:END:
+[[file:../images/m85-fire.png]]
+
+- A rack switches itself off at 90 °C. With that shutoff bridged it goes on, and at 120 °C it burns: a server is lost every five seconds, and wood around it catches fire.
+- A *fire extinguisher* (iron, lime, flint and steel) puts out what burns where you point, and cools a rack at once. It has 20 bursts. The rack stays off until you press /Reset/.
+
+* Thieves
+:PROPERTIES:
+:CUSTOM_ID: thieves
+:END:
+- Only in worlds with raiders or bandits, only at night, and only while you are within 64 blocks of the rack.
+- About one night in six, three of them make for a rack with 100 TF or more. One who stands at it for eight seconds has the best server out of it.
+- What they carry is on their body when you stop them. Walls, doors and turrets help.
+- They do not come near a [[file:haul-or-nothing.org][hideout]].
+
+* Break-ins
+:PROPERTIES:
+:CUSTOM_ID: breakins
+:END:
+- Whoever has a gateway on the [[file:../computers/internet.org::#public][public net]] and 100 TF or more is tried now and then, with a strength from 1 to 5: the more you have, the better who comes.
+- All *firewalls* in your racks add up. If they come to as much as the strength, nothing happens but a line in the chat.
+- Otherwise your racks stand still for three hours of the game's day (two and a half minutes). A *disk shelf* that runs has a backup and makes that a third.
+- *It is an event of the game and nothing else.* Nobody gets to see or change anything of yours, and no real network has a part in it.
+
+* Settings
+:PROPERTIES:
+:CUSTOM_ID: settings
+:END:
+| Setting | Off means |
+|---------+-----------|
+| =server.outages.wear= | servers last for ever |
+| =server.outages.thieves= | nobody comes for them |
+| =server.outages.breakins= | nobody tries your network |
+
+A rack burns only with its shutoff bridged, so there is no setting for that.
+
+* How it works inside
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+=src/server/craft-outages.c=. Wear is the damage of a server's stack (0 to 1000), so it stays with it wherever it goes. Thieves are people like the raiders of a [[file:towns.org::#territory][district]] whose post is the rack.

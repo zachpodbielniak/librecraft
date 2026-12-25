@@ -82,6 +82,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 49 | 0.87.0 | =ai.yaml=: what the [[file:../computers/ai.org][AI in computers]] cost on one day, for the server and each player. A machine in =internet.yaml= may say =visited: true= (somebody else typed on it). Nothing to convert |
 | 50 | 0.90.0 | [[file:../computers/links.org][Links]] and [[file:../gameplay/compute-rent.org][leases]]: =progression.yaml= counts =relays:=, a router in =internet.yaml= has a =kind:= (0 router, 1 gateway, 2 uplink, 3 dish), =economy.yaml= has =compute_offers:=, =compute_leases:= with the coins held for the hour, and =lease_hour:=, in one write with the ledger. Nothing to convert |
 | 51 | 0.91.0 | [[file:../gameplay/librecoin.org][Librecoin]], all in =economy.yaml=: a ledger line of it has a sixth part, =lc=, and an account's key ends in =#lc=; =librecoin:= (hours paid out, the price, each miner's part of the pool), =dealers_sold:=, =dealers_drops:=; leases and what is owed have a =currency:=. Nothing to convert |
+| 52 | 0.92.0 | =economy.yaml= has =providers:= (each player's record with [[file:../gameplay/customers.org][customers]], and contracts); =talks.yaml=, what was said to [[file:../gameplay/towns.org::#talk][townspeople]]; a server's stack has its [[file:../gameplay/outages.org::#wear][wear]] as damage. Nothing to convert |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

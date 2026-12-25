@@ -1,0 +1,49 @@
+#+title: Your first robot crew
+#+description: Two robots, one goal: charge them, tell the foreman, read the plan, and what to do when it goes wrong
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-25T01:00:00-0500
+#+updated: 2026-12-25T01:00:00-0500
+#+version: 0.92.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Your first robot crew
+
+You have a computer that answers =ai info= ([[file:first-ai-helper.org][Your first AI helper]]) and two worker robots.
+
+* 1. Get them ready
+:PROPERTIES:
+:CUSTOM_ID: ready
+:END:
+Charge both on a robot dock. Put a pickaxe into each one's tool slot. Set them down on your own land, near the computer, with a chest beside them.
+
+* 2. Say what you want
+:PROPERTIES:
+:CUSTOM_ID: say
+:END:
+Be plain about where and how much. The AI sees your land, chests and robots, but not what you mean.
+
+#+begin_example
+> foreman -t 10 -b 100 dig a cellar 6 by 6 and 3 deep under the block at 120 64 -30, and put the stone into the chest at 118 65 -30
+#+end_example
+
+* 3. Read the plan
+:PROPERTIES:
+:CUSTOM_ID: plan
+:END:
+Look at the ids: are these the robots you meant? If something is off, say so instead of yes: /use only one, and leave the wall standing/.
+
+* 4. Watch the first minutes
+:PROPERTIES:
+:CUSTOM_ID: watch
+:END:
+A program that is wrong is wrong soon. Press Q if one goes where it should not. Then =ai fix= and the robot's screen tell you more ([[file:ai-robot.org][Let the AI program a robot]]).
+
+* 5. When it stops
+:PROPERTIES:
+:CUSTOM_ID: stops
+:END:
+| It says | |
+|---------+-|
+| The goal is reached. | look whether you agree |
+| The battery budget is used up. | give it more with =-b=, or a nearer chest |
+| Everybody has stopped. | full, stuck or empty: look at their screens |

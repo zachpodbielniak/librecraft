@@ -1548,6 +1548,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_49_to_50, NULL, NULL);
 	craft_world_upgrader_add_step(self, 50, "librecoin: a second currency in economy.yaml (nothing to convert)",
 	                              upgrade_50_to_51, NULL, NULL);
-	craft_world_upgrader_add_step(self, 51, "customers' contracts in economy.yaml, talks in ai.yaml, worn servers (nothing to convert)",
+	craft_world_upgrader_add_step(self, 51, "customers' contracts in economy.yaml, talks.yaml, worn servers (nothing to convert)",
 	                              upgrade_51_to_52, NULL, NULL);
 }

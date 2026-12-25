@@ -8,7 +8,7 @@
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The economy
 
-Coins were what traders paid and asked ([[file:villages.org][settlements]]).  From 0.50 players trade with each other: everyone has an account, coins go in and out at a bank terminal, players pay each other, and vending machines sell what their owners stock them with to anyone, the money going from account to account.  Every change is written in a ledger, and the ledger is the truth.
+Coins were what traders paid and asked ([[file:trade.org][settlements]]).  From 0.50 players trade with each other: everyone has an account, coins go in and out at a bank terminal, players pay each other, and vending machines sell what their owners stock them with to anyone, the money going from account to account.  Every change is written in a ledger, and the ledger is the truth.
 
 [[file:../images/m43-shop.png]]
 

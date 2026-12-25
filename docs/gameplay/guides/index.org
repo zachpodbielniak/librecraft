@@ -32,6 +32,7 @@ The reference pages say what everything does. These guides walk you through play
 - [[file:ai-on-mars.org][AI on Mars]] (0.90): a dish at both ends and a relay satellite.
 - [[file:rent-out-your-racks.org][Rent out your racks]] (0.90): a price, a way to you, and staying up.
 - [[file:mining-and-the-dealers.org][Mining and the dealers]] (0.91): librecoin, the exchange, and a drop to fetch.
+- [[file:first-robot-crew.org][Your first robot crew]] (0.92): one goal, two robots, and a foreman.
 - [[file:ai-robot.org][Let the AI program a robot]] (0.87): from an order in plain words to a robot at work.
 - [[file:taking-good-pictures.org][Taking good pictures]] (0.88): photo mode, the thirds, light, a lens, looks, 4K and ray tracing.
 - [[file:first-mod.org][Your first mod]] (0.81): a recipe, a house drawn in lrgeditor and a command, tried without a restart.

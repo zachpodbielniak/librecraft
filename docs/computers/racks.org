@@ -164,6 +164,5 @@ end
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-- Servers do not wear out.
 - Racks have no doors to open and shut.
 - The storage of disk shelves is counted, but nothing is kept on it yet.

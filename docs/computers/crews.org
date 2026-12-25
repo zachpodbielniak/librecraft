@@ -1,0 +1,67 @@
+#+title: Robot crews
+#+description: The foreman program: a goal, a plan you accept, programs the AI writes, limits the program keeps, and the functions behind it
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers robots ai
+#+created: 2026-12-25T01:00:00-0500
+#+updated: 2026-12-25T01:00:00-0500
+#+version: 0.92.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Robot crews
+
+=foreman= gives several [[file:robots.org][robots]] one goal. The [[file:ai.org][AI]] makes the plan and writes the programs. You say yes or no, and the program keeps the limits.
+
+[[file:../images/m85-crew.png]]
+
+* Using it
+:PROPERTIES:
+:CUSTOM_ID: use
+:END:
+#+begin_example
+> foreman -t 30 -b 300 keep the coal chest by the furnace full
+(thinking...)
+03e04a29ff5f6e26 digs coal under the north field
+8c11be20aa31f0d4 carries it to the chest
+The seam may be empty before the chest is full.
+Go ahead? (yes, no, or what to change)
+#+end_example
+
+- Answer /yes/, /no/, or say what to change: then it thinks again.
+- Each robot in the plan gets a program, bound to its fourth mode. *That mode's old program is replaced.*
+- Every three minutes it looks at the robots' screens, says how it goes, and mends a program that is broken.
+- *Q* stops it, and everybody.
+
+| Option | |
+|--------+-|
+| =-t MINUTES= | how long at most (20) |
+| =-b WH= | battery they may use together (500) |
+| =-m MODE= | which of the four modes (4) |
+
+* What it needs
+:PROPERTIES:
+:CUSTOM_ID: needs
+:END:
+- A computer with an AI within reach, as for =ai=. The smallest model writes programs too, but /Useful/ and better plan better.
+- Robots near a player or a chunk loader, within 128 blocks of the computer or near a [[file:internet.org::#parts][wireless point]] of your network.
+- Charged batteries. A crew does not charge itself unless you ask for that.
+
+* What keeps it safe
+:PROPERTIES:
+:CUSTOM_ID: safe
+:END:
+- Time and battery are counted by the program on your computer. When either is over the robots are stopped, whatever the AI says.
+- It never starts anything before you say yes.
+- A robot digs and builds only where you may.
+- Every question counts towards the server's [[file:../configuration/ai.org][daily limits]].
+
+* For your own programs
+:PROPERTIES:
+:CUSTOM_ID: api
+:END:
+| Function | |
+|----------+-|
+| =ai.robots()= | a table of yours: =id, x, y, z, battery, capacity, on, mode= |
+| =ai.crew("start", id, mode)= | starts one in a mode |
+| =ai.crew("stop", id)= | stops one |
+| =ai.crew("screen", id)= | what its screen shows |
+
+They answer text, or =nil= and why. They follow the rules of the AI's own tools: only your robots, only while the computer is [[file:internet.org][trusted]].

@@ -8,6 +8,8 @@
 
 Since 0.90 the net goes on through the sky, to the Moon and Mars: [[file:links.org][links]]. Compute can be [[file:../gameplay/compute-rent.org][leased]].
 
+Since 0.92 a foreman program leads [[file:crews.org][crews of robots]].
+
 Since 0.87 they can ask an AI that your own racks run: [[file:ai.org][AI in computers]] (off until the server's owner switches it on).
 
 Since 0.84 computers talk over [[file:internet.org][an internet of the game's own]], with addresses, routers and other players' networks; [[file:net-api.org][the net table]] is for your programs.

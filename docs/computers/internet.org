@@ -24,6 +24,7 @@ Computers, [[file:racks.org][racks]] and [[file:datacenters.org][datacenters]] t
 | Router | joins the cable networks that touch it | | 60 W |
 | Gateway | a router that also joins fibre, and can join the [[#public][public net]] | | 200 W |
 | Fibre line | joins gateways, any distance, through land nobody is near | 10 Gbit/s | |
+| Satellite uplink, deep space dish | [[file:links.org][through the sky]], and to other worlds (0.90) | 5 to 320 Mbit/s | 800 W, 3 kW |
 
 - Machines side by side share a network, like racks in a row. A tall one counts with every block of it.
 - Computers have worked with [[file:peripherals.org::#cables][cables as peripherals]] since 0.39; the same cable does both.

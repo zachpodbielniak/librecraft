@@ -3598,6 +3598,9 @@ run_command(
 			e = craft_mob_new(CRAFT_TYPE_CINDER_COLOSSUS);
 		else if (g_strcmp0(argv[1], "rocket") == 0)
 			e = craft_rocket_new(NULL, CRAFT_ROCKET_EMPTY);   /* empty: it climbs and burns out, no satellite (0.44) */
+		/* (0.90) with something aboard: for operators who set up a world */
+		else if (g_strcmp0(argv[1], "relay_rocket") == 0 || g_strcmp0(argv[1], "satellite_rocket") == 0)
+			e = craft_rocket_new(from->name, argv[1][0] == 'r' ? CRAFT_ROCKET_RELAY : CRAFT_ROCKET_SATELLITE);
 		else if (g_strcmp0(argv[1], "tnt") == 0)
 			e = craft_primed_tnt_new(80);
 		/* (0.57) people, and any kind a mod registered */

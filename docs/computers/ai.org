@@ -36,7 +36,7 @@ Ctrl+T stops an answer. It works on computers, pocket computers and in a robot's
 :PROPERTIES:
 :CUSTOM_ID: tiers
 :END:
-What counts is graphics compute (TF) that is running, that belongs to you, that this computer reaches over the network, and that is kept for AI or for anything (a server's [[file:racks.org::#filling][job]]). A line carries only so much: 100 TF for every megabit a second, so 5 000 TF by wireless, 10 000 by cable, 100 000 by a cable with a switch, a million by fibre.
+What counts is graphics compute (TF) that is running, that belongs to you or that you [[file:../gameplay/compute-rent.org][lease]], that this computer reaches over the network, and that is kept for AI or for anything (a server's [[file:racks.org::#filling][job]]). A line carries only so much: 100 TF for every megabit a second, so 5 000 TF by wireless, 10 000 by cable, 100 000 by a cable with a switch, a million by fibre.
 
 | Model | From | Default | Answers at once | Longest answer | May |
 |-------+------+---------+-----------------+----------------+-----|
@@ -149,5 +149,4 @@ In tallow: =craft.net("ai", "ask", "...")=, then =craft.pull_event("ai_text")=.
 :PROPERTIES:
 :CUSTOM_ID: not-yet
 :END:
-- Compute of other players: renting comes with [[file:../development/roadmap.org][the next version]].
 - The AI does not see pictures, and reads no signs.

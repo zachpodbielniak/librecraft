@@ -1,0 +1,46 @@
+#+title: Rent out your racks
+#+description: From spare compute to coins: which servers to keep for it, a price, what tenants need from you, and staying up
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T22:00:00-0500
+#+updated: 2026-12-24T22:00:00-0500
+#+version: 0.90.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > Rent out your racks
+
+* 1. Decide what to let
+:PROPERTIES:
+:CUSTOM_ID: what
+:END:
+=/compute= shows what you have. In a rack's window, set the servers tenants may use to the job /rent/, and those for your own AI to /AI/. Servers for /anything/ do both.
+
+* 2. Offer it
+:PROPERTIES:
+:CUSTOM_ID: offer
+:END:
+#+begin_example
+/compute let 200 3
+Offer 1: 200 TF at 3 coins an hour for 10 TF, for everybody
+#+end_example
+
+Somebody who takes all of it pays 60 coins an hour: 1 440 a game day. Look at =/compute offers= for what others ask.
+
+For friends: =/compute share 50 party=.
+
+* 3. Be reachable
+:PROPERTIES:
+:CUSTOM_ID: reach
+:END:
+Tenants need a way to you. For strangers that is the [[file:../../computers/internet.org::#public][public net]]: a gateway near a town, =/net public join NAME=. They need nothing else from you: no peering, no open port.
+
+* 4. Stay up
+:PROPERTIES:
+:CUSTOM_ID: up
+:END:
+You are paid for the seconds your racks run.
+
+- A site controller, so that they run while you are away.
+- [[file:keeping-it-cool.org][Cooling]] for full load: tenants use what they pay for.
+- Battery units in the rack for a short outage, a second fibre for a cut one.
+
+=/compute leases= shows your record, and so does the portal. Tenants look at it.

@@ -1,0 +1,96 @@
+#+title: Links through the sky and between worlds
+#+description: Satellite uplinks, deep space dishes and relay satellites: what joins which worlds, how fast and how late, the sun, and how far compute gets through
+#+authors: Zach Podbielniak
+#+categories: librecraft docs computers internet space
+#+created: 2026-12-24T22:00:00-0500
+#+updated: 2026-12-24T22:00:00-0500
+#+version: 0.90.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Links
+
+[[file:internet.org][Cable and fibre]] end where the ground ends. From 0.90 the net goes on through the sky: anywhere on Earth without laying a line, and to the Moon and Mars. It is the same network with the same addresses, names, routes and firewalls. A datacenter on Earth has an address your base on Mars can ping.
+
+[[file:../images/m82-dishes.png]]
+
+* The parts
+:PROPERTIES:
+:CUSTOM_ID: parts
+:END:
+| Thing | What it does | Draws |
+|-------+--------------+-------|
+| Satellite uplink | joins the cable networks that touch it with every other uplink of yours in the same world | 800 W |
+| Deep space dish (two blocks high) | joins them with every dish of yours in other worlds | 3 kW |
+| Satellite | a payload for the [[file:../gameplay/progression.org::#rocket][launch pad]]; uplinks on Earth need one | |
+| Relay satellite | a payload too: carries the net to Mars and round the sun, and makes lines faster | |
+
+- All are researched with /Uplinks/, after Guidance and Networking.
+- An uplink or a dish needs *open sky*: nothing above it for 64 blocks. Its window says when something is in the way.
+- They work like routers. They have rules and a window, and =/net= commands work on them.
+- Satellites belong to nobody: one in orbit serves every player's uplinks. Your traffic still only goes over *your* uplinks and dishes, or a [[file:internet.org::#peers][peer's]].
+
+* The lines
+:PROPERTIES:
+:CUSTOM_ID: lines
+:END:
+| Line | Needs | One way | Speed | Each relay more |
+|------+-------+---------+-------+-----------------|
+| anywhere on Earth | uplinks, a satellite | 0.3 s | 20 Mbit/s | 20 more |
+| anywhere on the Moon | uplinks, a relay | 0.2 s | 20 | 20 more |
+| Earth to the Moon | dishes | 1.3 s | 40 | 40 more |
+| Earth to Mars | dishes, a relay | 3.5 s | 5 | 5 more |
+| Moon to Mars | dishes, a relay | 3.5 s | 5 | 5 more |
+| Earth to the ship under way | dishes | 2 s | 5 | |
+
+- A line gets at most eight times its first speed.
+- *The sun* is between Earth and Mars for 2 of every 12 days. With a second relay satellite the line goes round it.
+- An answer from Mars takes seven seconds. =net.request= gives up after five: give it a longer time, =net.request(host, port, text, 20)=.
+- Where there are two ways, the quicker one is taken. Fibre is always quicker than the sky.
+
+* Compute from afar
+:PROPERTIES:
+:CUSTOM_ID: compute
+:END:
+Your [[file:ai.org][AI]] can run on racks in another world. A line carries 100 TF for every megabit a second:
+
+| Way | Compute that gets through |
+|-----+---------------------------|
+| uplink on Earth | 2 000 TF, with seven more relays 16 000 |
+| Earth to the Moon | 4 000 TF |
+| Earth to Mars | 500 TF with one relay, 1 000 with two, 4 000 with eight |
+
+So one relay is enough for a useful model on Mars. For a large one, build racks there, or many relays.
+
+* What is wrong
+:PROPERTIES:
+:CUSTOM_ID: trouble
+:END:
+| The window says | Do |
+|-----------------+----|
+| something is above it | dig it free, or move it |
+| down, it needs a satellite in orbit | launch one |
+| down, it needs a relay satellite | launch one of those |
+| down, the sun is in the way | wait two days, or send up a second relay |
+| up, but =ping= finds nothing | the other end: its power, its sky, its cable |
+
+=traceroute NAME= shows every step with its line's name.
+
+* Data and mods
+:PROPERTIES:
+:CUSTOM_ID: data
+:END:
+=data/links.yaml= has one entry for each line: its kind (=uplink= or =dish=), the worlds it joins, delay, speed, what must be in orbit, and when the sun is in the way. A world added later needs only its lines there.
+
+* How it works inside
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- A line is one more place in the network's graph, like a run of fibre (=PLACE_LINK= in =craft-internet.c=). Uplinks and dishes are routers that join every place of their kind whose world they stand in and which is up. So routing, firewalls, VLANs, peering and the AI's reach needed nothing new.
+- =src/common/game/craft-link-table.c= reads the table and works out from the day and what orbits how fast a line is now. The net looks every five seconds.
+- On the portal's Network page worlds are drawn side by side, lines through the sky in violet.
+
+* Not done yet
+:PROPERTIES:
+:CUSTOM_ID: not-yet
+:END:
+- Dishes do not turn.
+- Radio messages (modems) still stay in one world.

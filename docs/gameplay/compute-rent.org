@@ -1,0 +1,74 @@
+#+title: Leasing compute
+#+description: Letting your racks to other players by the hour, sharing with friends, leasing from others, who pays what when racks fail, and cages for servers of one's own
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay economy compute
+#+created: 2026-12-24T22:00:00-0500
+#+updated: 2026-12-24T22:00:00-0500
+#+version: 0.90.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Leasing compute
+
+Racks that wait for work can work for others. You name a price, they pay by the hour, and their computers reach your racks as if they were their own. It works across worlds, as far as [[file:../computers/links.org][the net]] goes.
+
+* Letting yours
+:PROPERTIES:
+:CUSTOM_ID: let
+:END:
+| Say | It |
+|-----+-----|
+| =/compute let TF PRICE= | offers so much to everybody, at so many coins a game hour *for every 10 TF* |
+| =/compute let TF PRICE NAME= | only to one player; =party= for your [[file:parties.org][party]] |
+| =/compute share TF NAME= | for nothing; =party= works here too |
+| =/compute unlet N= | takes an offer back; leases of it end with the hour that is paid |
+| =/compute leases= | who leases from you, and from whom you do |
+
+- Servers kept for /rent/ or for /anything/ (their [[file:../computers/racks.org::#filling][job]]) work for tenants. Those kept for AI never do.
+- What is let is not yours meanwhile: your own AI has that much less.
+- You may have 16 offers.
+
+* Leasing from others
+:PROPERTIES:
+:CUSTOM_ID: lease
+:END:
+| Say | It |
+|-----+-----|
+| =/compute offers= | what you can have |
+| =/compute lease N TF= | takes so much of an offer; the first hour is paid at once |
+| =/compute end N= | ends it now: what is left of the hour comes back |
+
+- *Your network has to reach theirs:* a cable or fibre between you, both on the [[file:../computers/internet.org::#public][public net]] with a gateway, or both with dishes. No peering is needed: the lease is the permission, and only for the racks. Their firewalls still count.
+- The slowest line on the way counts here too.
+- You may have eight leases.
+
+* The money
+:PROPERTIES:
+:CUSTOM_ID: money
+:END:
+- An hour is 50 seconds, an hour of the game's day (=server.compute.lease_hour_seconds=). It is paid *ahead*, and held.
+- When it is over, the owner gets the part their racks were really there for. For the rest, the money goes back. Racks without power earn nothing.
+- Whoever cannot pay the next hour has no lease any more. Nobody can owe anything.
+- =/compute leases= and the portal show how much of the time an owner's racks were there.
+
+* A cage for your own servers
+:PROPERTIES:
+:CUSTOM_ID: cage
+:END:
+To put *your own* servers into somebody's datacenter, rent the place around a rack: [[file:rent.org][renting]] works from two blocks on, a rack and the floor before it.
+
+- The landlord marks it with =/rent corner= and offers it with =/rent offer=. *Empty the rack first:* what is in it when the lease ends goes to the tenant.
+- From then on the racks in it compute for the tenant. Only the tenant and their guests can open them, whoever set them up.
+- Power and cables come from outside, so the landlord can cut them, but never take a server.
+- Cables do not cross the edge of a rented place. Give the tenant a [[file:../computers/internet.org::#parts][wireless point]] or an uplink inside, or a gateway of their own.
+- When it ends, every server waits for the tenant at a job board: =/job collect=.
+
+* On the portal
+:PROPERTIES:
+:CUSTOM_ID: portal
+:END:
+/Jobs and rent/ lists what everybody may lease, how much is left, the price and the owner's record. Offers for one player or a party are not shown.
+
+* How it works inside
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+=src/server/craft-let.c= keeps offers and leases (in =compute.yaml=) and settles them on the global tick. =craft_compute_reach()= adds leased racks to what a computer reaches, through =craft_internet_reaches_for()=, which leaves out only the question whose they are. The coins go through the [[file:economy.org][ledger]]'s held money, as for jobs and rent.

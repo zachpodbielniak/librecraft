@@ -1,0 +1,50 @@
+#+title: AI on Mars
+#+description: Using a datacenter on Earth from a base on Mars: a dish at both ends, a relay satellite, and what to do when the sun is in the way
+#+authors: Zach Podbielniak
+#+categories: librecraft docs gameplay guides
+#+created: 2026-12-24T22:00:00-0500
+#+updated: 2026-12-24T22:00:00-0500
+#+version: 0.90.0
+
+*[[file:../../index.org][Docs]]* > *[[file:../index.org][Gameplay]]* > *[[file:index.org][Guides]]* > AI on Mars
+
+You have racks on Earth and [[file:first-base-on-mars.org][a base on Mars]]. This joins the two.
+
+* 1. Send up a relay
+:PROPERTIES:
+:CUSTOM_ID: relay
+:END:
+Research /Uplinks/. Make a relay satellite (a satellite, a radio relay, solar cells and microchips) and put it into the [[file:../progression.org::#rocket][launch pad]] as payload. The chat tells everybody when it is in its place.
+
+* 2. A dish on Earth
+:PROPERTIES:
+:CUSTOM_ID: earth
+:END:
+Place a deep space dish under open sky next to the network cable of your racks, and give it 3 kW. Its window should say /Earth to Mars: up/.
+
+A [[file:../../computers/datacenters.org::#controller][site controller]] keeps the racks awake while you are away. Without one they sleep, and nobody answers.
+
+* 3. A dish on Mars
+:PROPERTIES:
+:CUSTOM_ID: mars
+:END:
+The same there. Three kilowatts are not little on Mars: a field of solar panels with batteries, or a [[file:../nuclear.org][reactor]].
+
+[[file:../../images/m82-mars.png]]
+
+Cable from the dish to your computer, then:
+
+#+begin_example
+> ai info
+Small model, on 10 TF from 1 machine
+> ping workstation
+answer from workstation: 7008 ms
+#+end_example
+
+* 4. Make it better
+:PROPERTIES:
+:CUSTOM_ID: better
+:END:
+- One relay lets 500 TF through. Every relay more adds 500.
+- For two days of every twelve the sun is in the way. A second relay goes round it.
+- Words come slowly over a thin line. For a big model, build racks on Mars: the cold nights cool them for nothing.

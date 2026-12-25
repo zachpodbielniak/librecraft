@@ -20,7 +20,7 @@ Since 0.78 the owner of a [[file:claims.org][claim]] can rent out a part of it: 
 2. Type =/rent offer PRICE DAYS DEPOSIT [NAME]=, such as =/rent offer 30 3 100 Corner shop=.
 3. Take your own things out. *What is in containers the tenant opened or used is theirs when the lease ends.*
 
-A place is 2 to 128 blocks each way, from the bottom of the world to the top, inside one claim of yours, and overlaps no other. Operators rent out admin claims, whose rent goes to the bank.
+A place is up to 128 blocks each way and at least two blocks (since 0.90: a [[file:compute-rent.org::#cage][rack and the floor before it]]), from the bottom of the world to the top, inside one claim of yours, and overlaps no other. Operators rent out admin claims, whose rent goes to the bank.
 
 * Renting something
 :PROPERTIES:

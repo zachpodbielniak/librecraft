@@ -199,7 +199,7 @@ The first satellite changes the world for everyone:
 - *The portal map* widens to four times the world radius (at least 4096 blocks), with no need to explore first.
 - *The record*: the portal's Progress page names the player who put the first satellite up, and when. Since 0.80 it also names who built the first [[file:mars.org::#record][base on Mars]].
 
-More satellites add to the count on the Progress page.
+More satellites add to the count on the Progress page. A /relay satellite/ (0.90) is another payload: it carries [[file:../computers/links.org][the net between worlds]].
 
 * The leaderboard
 :PROPERTIES:

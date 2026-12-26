@@ -48,6 +48,8 @@ struct _CraftBrain
 	gint64           began;
 	gint64           next;        /* not before then */
 	gboolean         looting;
+	gint             study;       /* what it researches at the desk it has open: the node, -1 none (0.97) */
+	guint            put;         /* and how many of its samples it has put in */
 	guint            no_room;     /* something made did not fit and lies at its feet: so many things more are dropped for it */
 	guint64          heard;       /* the chat's lines read so far: "No room" is acted on */
 	gboolean         box_tried;   /* the act is about a box: this one */
@@ -1262,6 +1264,157 @@ under_ground(
 	return FALSE;
 }
 
+/* ── research ────────────────────────────────────────────────────────── */
+
+/* what a step's title asks to research: the open node it names, else the first
+ * one open ("Research something"); NULL when none is */
+static const CraftResearchNode *
+to_study(
+	CraftClient *c,
+	const gchar *title
+){
+	const CraftResearchNode *first = NULL;
+	g_autofree gchar *low = g_ascii_strdown(title, -1);
+	guint i;
+
+	if (c->research == NULL || c->research_done == NULL)
+		return NULL;
+	for (i = 0; i < craft_research_table_get_count(c->research); i++)
+	{
+		const CraftResearchNode *n = craft_research_table_get(c->research, i);
+
+		if (c->research_done[i] != 0 || !craft_research_node_available(n, c->research_done))
+			continue;
+		if (first == NULL)
+			first = n;
+		if (strstr(low, n->id) != NULL && strcmp(n->id, "research") != 0)
+			return n;
+	}
+	return first;
+}
+
+/* how many of a sample are carried, and one of them; its name, or its tag,
+ * when there are none */
+static guint
+sample_held(
+	CraftClient                *c,
+	const CraftResearchSample  *sample,
+	const gchar               **name
+){
+	guint n = 0;
+	guint i;
+
+	*name = (sample->any != NULL) ? "#logs" : craft_item_registry_get(c->items, sample->item)->name;
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		if (!craft_item_stack_is_empty(&c->inv[i]) && craft_research_sample_takes(sample, c->inv[i].item))
+		{
+			n += c->inv[i].count;
+			*name = craft_item_registry_get(c->items, c->inv[i].item)->name;
+		}
+	return n;
+}
+
+/*
+ * study:
+ *
+ * One act towards researching what the step says: its samples, a desk, and
+ * then to the desk with them.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+study(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *title
+){
+	CraftClient *c = b->control->client;
+	const CraftResearchNode *n = to_study(c, title);
+	gint cell[3];
+	guint i;
+
+	if (n == NULL)
+		return FALSE;
+	/* it is at work: near it is as good a place to wait as any */
+	if (resting(b, "studying"))
+	{
+		JsonObject *o = json_object_new();
+
+		json_object_set_double_member(o, "seconds", 10.0);
+		act(b, rule, NULL, "wait", o);
+		return TRUE;
+	}
+	for (i = 0; i < n->n_samples; i++)
+	{
+		const gchar *name;
+		guint held = sample_held(c, &n->samples[i], &name);
+
+		if (held < n->samples[i].count)
+			return obtain(b, rule, (n->samples[i].any != NULL) ? "#logs" : name, n->samples[i].count - (n->samples[i].any != NULL ? held : 0));
+	}
+	if (craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
+	{
+		b->study = (gint)n->index;
+		b->put = 0;
+		act(b, rule, "step", "use", with_string("block", "research_desk"));
+		return TRUE;
+	}
+	if (craft_control_count(b->control, "research_desk") > 0)
+	{
+		act(b, rule, "step", "place", with_string("with", "research_desk"));
+		return TRUE;
+	}
+	return obtain(b, rule, "research_desk", 1);
+}
+
+/* at the open desk: its node chosen, then its samples in; FALSE when it is
+ * done there */
+static gboolean
+at_the_desk(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	const CraftResearchNode *n = (c->research != NULL) ? craft_research_table_get(c->research, (guint)b->study) : NULL;
+	g_autofree gchar *button = (n != NULL) ? g_strdup_printf(":node:%s", n->id) : NULL;
+	gboolean choose = FALSE;
+	gboolean waits = FALSE;
+	GVariantIter it;
+	const gchar *key;
+	GVariant *v;
+
+	if (n == NULL || c->container_props == NULL)
+		return FALSE;
+	g_variant_iter_init(&it, c->container_props);
+	while (g_variant_iter_next(&it, "{&sv}", &key, &v))
+	{
+		choose |= g_str_has_suffix(key, button);
+		waits |= strstr(key, "put in its samples") != NULL;
+		g_variant_unref(v);
+	}
+	if (choose)
+	{
+		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", with_string("text", n->name));
+		return TRUE;
+	}
+	if (waits && b->put < n->n_samples)
+	{
+		const gchar *name;
+		JsonObject *o;
+
+		if (sample_held(c, &n->samples[b->put], &name) > 0)
+		{
+			b->put++;
+			o = with_string("item", name);
+			json_object_set_boolean_member(o, "shift", TRUE);
+			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+			return TRUE;
+		}
+	}
+	/* (by hand it takes twice what the table says) */
+	rest(b, "studying", waits ? 5 * G_USEC_PER_SEC : (gint64)(n->seconds * 2.2 + 5.0) * G_USEC_PER_SEC);
+	return FALSE;
+}
+
 /* somewhere else: on along the way it went, a little to the side */
 static void
 roam(
@@ -1405,7 +1558,13 @@ follow(
 	gint cell[3];
 	gdouble away;
 	guint id;
+	const gchar *title = "";
 
+	/* a step about research is the desk's, whatever verb it was read as */
+	if (c->guide != NULL)
+		g_variant_get_child(c->guide, 1, "&s", &title);
+	if (g_str_has_prefix(title, "Research ") && study(b, rule, title))
+		return;
 	switch (b->step)
 	{
 	case CRAFT_BRAIN_STEP_GATHER:
@@ -1698,6 +1857,13 @@ craft_brain_frame(
 				b->step = CRAFT_BRAIN_STEP_SEARCH;
 		}
 	}
+	/* the desk is worked before its window is shut */
+	if (b->study >= 0 && s.window && g_strcmp0(c->container_kind, "research_desk") == 0)
+	{
+		if (at_the_desk(b))
+			return;
+		b->study = -1;
+	}
 	/* a searched box is emptied before its window is shut */
 	if (b->looting && s.window && c->container_kind != NULL)
 	{
@@ -1903,6 +2069,7 @@ craft_brain_new(
 	LrgCommand *c;
 
 	b->control = control;
+	b->study = -1;
 	b->cancellable = g_cancellable_new();
 	b->known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, read_free);
 	b->rests = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);

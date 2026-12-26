@@ -18,6 +18,9 @@ recipes:
   - { type: shaped, pattern: ["WWW"], key: { W: wheat }, result: bread }
   - { type: shapeless, ingredients: [red_mushroom, brown_mushroom, bowl], result: mushroom_stew }
   - { type: shapeless, ingredients: [sugar_cane], result: sugar }
+  # (0.97) of any wood as well: the first desk of the tech tree wants six sheets,
+  # and there is one clump of cane to a hundred blocks of shore
+  - { type: shaped, pattern: ["LLL"], key: { L: "#logs" }, result: paper, count: 3 }
   - { type: shaped, pattern: ["CCC"], key: { C: sugar_cane }, result: paper, count: 3 }
   - { type: shapeless, ingredients: [paper, paper, paper], result: book }
   # gunpowder (TNT needs it now)

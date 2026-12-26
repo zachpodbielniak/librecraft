@@ -81,7 +81,7 @@ chapters:
         goal: { craft: [iron_pickaxe] }
       - id: desk
         title: Make a research desk
-        text: "Sugar cane by the water makes paper, paper makes books, and two books with six planks make the desk. Much of what follows can only be made once it is researched."
+        text: "Three logs in a row make three sheets of paper (sugar cane does as well), three sheets make a book, and two books with six planks make the desk. Much of what follows can only be made once it is researched."
         goal: { craft: [research_desk] }
       - id: research
         title: Research something

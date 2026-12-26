@@ -610,6 +610,9 @@ test_lock(
 			}
 		}
 	}
+	/* (it is told in a message of its own, which may take a moment) */
+	if (lock.guarded)
+		BOT_WAIT(w->bot, w->bot->scenes > 0);
 	g_assert_cmpuint(w->bot->scenes, ==, lock.guarded ? 1 : 0);
 	if (lock.guarded)
 	{

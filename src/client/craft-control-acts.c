@@ -1826,6 +1826,14 @@ step_craft(
 			if (on && job->timer < 0.5)
 				return CRAFT_JOB_GOES_ON;
 			job->timer = 0.0;
+			/* (pressed where one looks: the next place to look at came with it,
+			 * and the press went past the table) */
+			if (on && job->number[2] < 3.0)
+			{
+				job->number[2] += 1.0;
+				craft_control_action(c, CRAFT_KEY_USE, 0.0);
+				return CRAFT_JOB_GOES_ON;
+			}
 			if (++job->tries > AIM_POINTS)
 			{
 				/* in reach, and behind something: up to it, once */

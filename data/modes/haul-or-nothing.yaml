@@ -50,6 +50,10 @@ territory:
   days: 3
   squad: 4
 
+# (0.97) how many hostile people are about one player at most: eight, as of
+# zombies, was a firing squad, for every shot calls all of them
+zombies: { crowd: 4, crowd_night: 5 }
+
 # people, not monsters: scavs everywhere, PMCs where the money is
 spawns:
   - { mob: scav, weight: 10, group: 2, time: any, zone: street }

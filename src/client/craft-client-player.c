@@ -932,14 +932,13 @@ opens_instead(
 	}
 	if (!self->rv_has_target && !self->has_target)
 		return FALSE;
-	/* a door is aimed past from cover, a step away; a locker or a chest one
-	 * looks at is meant as far as the arm reaches: with a gun in the hand they
-	 * stayed shut from there, and nobody could know why */
+	/* a door is aimed past from cover, a step away; a locker, a workbench or
+	 * a machine one looks at is meant as far as the arm reaches: with a gun in
+	 * the hand they stayed shut from there, and nobody could know why */
 	{
-		const gchar *name = self->rv_has_target ? NULL : lrg_voxel_block_registry_get_name(self->registry, craft_parts_whole(self->parts, t->id));
-		gboolean holds = name != NULL && (craft_block_entity_is_storage(name) || g_strcmp0(name, "chest") == 0 || g_strcmp0(name, "loot_chest") == 0);
+		const gchar *name = self->rv_has_target ? "door" : lrg_voxel_block_registry_get_name(self->registry, craft_parts_whole(self->parts, t->id));
 
-		if (!holds && t->distance > 3.2)
+		if (t->distance > ((name == NULL || strstr(name, "door") != NULL) ? 3.2 : 4.5))
 			return FALSE;
 	}
 	/* (sneaking, with somebody it asks for work, opens a load or picks a robot

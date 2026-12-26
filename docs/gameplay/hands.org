@@ -36,7 +36,7 @@ You see what you hold (0.95): the selected hotbar item at the lower right, the o
 
 *What the use key does with something in the hand* (0.97). A right click on a door, a fridge, a machine or anything else that answers to it uses that, whatever you hold; sneak to set a block down against it instead. The server tells the client at login which blocks answer, and which items are used on what (seeds and fertiliser on soil, a wrench on devices, a wire spool on poles), so a mod's machine is among them too. Before 0.97 the client had a list of its own with a dozen names in it.
 
-*With a gun in the hand* the use key fires it, except right in front of a door or a machine (3 blocks), or at a shelf, a locker or a chest as far as the arm reaches, when no creature is aimed at and none has been fired within a second: then it opens that. Sneak to fire all the same.
+*With a gun in the hand* the use key fires it, except right in front of a door (3 blocks), or at a shelf, a locker, a workbench or a machine as far as the arm reaches, when no creature is aimed at and none has been fired within a second: then it opens that. Sneak to fire all the same.
 
 * Light in your hands
 :PROPERTIES:

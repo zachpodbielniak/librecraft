@@ -1344,6 +1344,22 @@ follow(
 				return;
 			}
 		}
+		/* it has enough of it, and the step still waits: it is what is smelted of
+		 * it that is wanted ("Smelt iron" names the raw kind as well) */
+		if (t != NULL && t[0] != '#' && craft_control_count(b->control, t) >= (gint)missing(progress))
+		{
+			GPtrArray *uses = (c->recipe_index != NULL) ? craft_recipe_index_using(c->recipe_index, t) : NULL;
+			guint u;
+
+			for (u = 0; uses != NULL && u < uses->len; u++)
+			{
+				const CraftRecipeEntry *e = g_ptr_array_index(uses, u);
+
+				if (e->kind == CRAFT_RECIPE_KIND_SMELT && e->outputs->len > 0 &&
+				    obtain(b, rule, ((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->name, missing(progress)))
+					return;
+			}
+		}
 		if (t != NULL && obtain(b, rule, t, (b->step == CRAFT_BRAIN_STEP_CRAFT ? craft_control_count(b->control, t[0] == '#' ? "" : t) : 0) + missing(progress)))
 			return;
 		if (box_near(b, cell))

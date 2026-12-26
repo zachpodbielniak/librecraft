@@ -634,7 +634,9 @@ read_packets(
 			break;
 		}
 	}
-	if (now - s->last_heard > self->timeout_us)
+	/* (0.97) never the host: a slow computer that was half a minute over its
+	 * first look at a city threw its own player out of its own world */
+	if (now - s->last_heard > self->timeout_us && !CRAFT_IS_LOCAL_CONNECTION(s->conn))
 		kick(s, "timed out");
 }
 

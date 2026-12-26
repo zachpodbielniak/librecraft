@@ -1497,9 +1497,12 @@ step_fight(
 	job->number[0] -= dt;
 	if (job->number[0] <= 0.0)
 	{
+		const CraftWeaponSpec *w = (held != NULL && c->combat != NULL) ? craft_combat_table_weapon(c->combat, held->id) : NULL;
+
 		craft_control_action(c, CRAFT_KEY_ATTACK, 0.0);
 		job->done++;
-		job->number[0] = 0.65;
+		/* (a swing before the last has recovered hits at a fraction) */
+		job->number[0] = (w != NULL) ? w->cooldown / 20.0 + 0.05 : 0.55;
 	}
 	return CRAFT_JOB_GOES_ON;
 }

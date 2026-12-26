@@ -710,6 +710,22 @@ test_disabled(
 	g_assert_cmpuint(w->bot->guide_packets, ==, 0);
 }
 
+/* the host is never timed out of their own world, however long their machine
+ * is busy (0.97) */
+static void
+test_slow_host(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	stop(w);
+	craft_config_set_int(w->config, "server.network.timeout", 5, NULL);
+	start(w);
+	g_usleep(7 * G_USEC_PER_SEC);
+	command(w, "/list");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "1 online: Hero"));
+}
+
 /* /help (0.97): topics, the commands of one, how one is written; and only
  * what the asker may use */
 static void
@@ -746,6 +762,7 @@ main(
 	g_test_add_func("/guide/modes", test_modes_have_guides);
 	g_test_add_func("/guide/reader", test_reader);
 	g_test_add("/guide/goals", World, NULL, setup, test_goals, teardown);
+	g_test_slow_host("/guide/slow-host", World, NULL, setup, test_goals, teardown);
 	g_test_add("/guide/commands", World, NULL, setup, test_commands, teardown);
 	g_test_add("/guide/no-research", World, "no-research", setup, test_no_research, teardown);
 	g_test_add("/guide/player-files", World, NULL, setup, test_player_files, teardown);

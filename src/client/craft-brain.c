@@ -408,10 +408,15 @@ on_completed(
 		if (strstr(why, "no room") != NULL)
 			b->no_room = 4;
 		/* a table one cannot get at any more: another is quicker than a way to it */
-		if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL || strstr(why, "does not open") != NULL))
+		if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL || strstr(why, "does not open") != NULL) &&
+		    !resting(b, "old table"))
 			rest(b, "old table", 3 * RESTS);
+		/* and a furnace */
+		else if (b->doing != NULL && strstr(b->doing, ": smelt ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL) &&
+		         !resting(b, "old furnace"))
+			rest(b, "old furnace", 3 * RESTS);
 		else if (b->key != NULL)
-			rest(b, b->key, RESTS);
+			rest(b, b->key, g_str_has_prefix(b->key, "place") ? RESTS / 6 : RESTS);   /* (a few steps on there is room) */
 		/* a box one cannot get to: the others about it are behind the same wall */
 		if (b->box_tried)
 		{
@@ -873,7 +878,7 @@ obtain(
 		{
 			gint furnace[3];
 
-			if (!craft_control_nearest(b->control, "furnace", 32, TRUE, furnace))
+			if (!craft_control_nearest(b->control, "furnace", resting(b, "old furnace") ? 3 : 32, TRUE, furnace))
 			{
 				json_object_unref(o);
 				/* (no room for it here a moment ago: somewhere else first) */
@@ -1563,8 +1568,15 @@ follow(
 	/* a step about research is the desk's, whatever verb it was read as */
 	if (c->guide != NULL)
 		g_variant_get_child(c->guide, 1, "&s", &title);
-	if (g_str_has_prefix(title, "Research ") && study(b, rule, title))
+	if (g_str_has_prefix(title, "Research ") && c->research != NULL)
+	{
+		if (study(b, rule, title))
+			return;
+		/* (nothing to be had here: elsewhere) */
+		rest(b, "step", RESTS / 9);
+		roam(b, CRAFT_BRAIN_RULE_ROAM);
 		return;
+	}
 	switch (b->step)
 	{
 	case CRAFT_BRAIN_STEP_GATHER:

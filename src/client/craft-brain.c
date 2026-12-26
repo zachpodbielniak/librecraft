@@ -48,7 +48,7 @@ struct _CraftBrain
 	gint64           began;
 	gint64           next;        /* not before then */
 	gboolean         looting;
-	gboolean         no_room;     /* something made did not fit: room is made first */
+	guint            no_room;     /* something made did not fit and lies at its feet: so many things more are dropped for it */
 	guint64          heard;       /* the chat's lines read so far: "No room" is acted on */
 	gboolean         box_tried;   /* the act is about a box: this one */
 	gint             box[3];
@@ -397,7 +397,8 @@ on_completed(
 	else
 	{
 		b->failed++;
-		b->no_room = strstr(why, "no room") != NULL;
+		if (strstr(why, "no room") != NULL)
+			b->no_room = 4;
 		if (b->key != NULL)
 			rest(b, b->key, RESTS);
 		/* a box one cannot get to: the others about it are behind the same wall */
@@ -1620,15 +1621,15 @@ craft_brain_frame(
 
 		for (i = said->len; i > 0 && b->control->said_n - (said->len - i) > b->heard; i--)
 			full |= g_str_has_prefix(g_ptr_array_index(said, i - 1), "No room");
-		full |= b->no_room;
-		b->no_room = b->no_room && (s.window || s.dead);
+		full |= b->no_room > 0;
 		if (!s.window && !s.dead)
 			b->heard = b->control->said_n;
-		if (full && !s.window && !s.dead && s.foe < 0.0 && !resting(b, "drop"))
+		if (full && !s.window && !s.dead && s.foe < 0.0 && (b->no_room > 0 || !resting(b, "drop")))
 		{
 			const CraftItemDef *out = surplus(c, b->target);
 
 			rest(b, "drop", 8 * G_USEC_PER_SEC);
+			b->no_room = (b->no_room > 0 && out != NULL) ? b->no_room - 1 : 0;
 			if (out != NULL)
 			{
 				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", with_string("with", out->name));

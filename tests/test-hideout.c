@@ -253,6 +253,22 @@ test_building(
 	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", w->x + 2, w->y, w->z + 2));
 	BOT_WAIT(o, bot_chat_contains(o, "someone else's hideout"));
 	g_assert_cmpint(bot_block(b, w->x + 2, w->y, w->z + 2), >, 0);
+	/* (0.97) what the guides tell every player to say is every player's; the rest stays the operators' */
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/hideout"));
+	BOT_WAIT(o, bot_chat_contains(o, "hideout: you have none"));
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/pollution"));
+	BOT_WAIT(o, bot_chat_contains(o, "the air here:"));
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/rep"));
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/town"));
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/pursuit"));
+	bot_pump(o, 300);
+	g_assert_false(bot_chat_contains(o, "operator for /rep"));
+	g_assert_false(bot_chat_contains(o, "operator for /town"));
+	g_assert_false(bot_chat_contains(o, "operator for /pursuit"));
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/pollution add 100"));
+	BOT_WAIT(o, bot_chat_contains(o, "operator for /pollution"));
+	bot_send(o, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/horde 5"));
+	BOT_WAIT(o, bot_chat_contains(o, "operator for /horde"));
 	bot_free(o);
 	bot_pump(b, 300);
 }

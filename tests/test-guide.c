@@ -14,6 +14,7 @@
 
 #include "librecraft.h"
 #include "craft-test-bot.h"
+#include "server/craft-server-private.h"
 
 #include <math.h>
 #include <string.h>
@@ -709,12 +710,38 @@ test_disabled(
 	g_assert_cmpuint(w->bot->guide_packets, ==, 0);
 }
 
+/* /help (0.97): topics, the commands of one, how one is written; and only
+ * what the asker may use */
+static void
+test_help(void)
+{
+	g_auto(GStrv) all = craft_help_lines(NULL, TRUE);
+	g_auto(GStrv) some = craft_help_lines(NULL, FALSE);
+	g_auto(GStrv) one = craft_help_lines("/give", TRUE);
+	g_auto(GStrv) hidden = craft_help_lines("give", FALSE);
+	g_auto(GStrv) topic = craft_help_lines("money", FALSE);
+	g_autofree gchar *shown = g_strjoinv("\n", some);
+	guint i;
+
+	g_assert_cmpuint(g_strv_length(all), ==, 10);
+	for (i = 0; all[i] != NULL; i++)
+		g_assert_cmpuint(strlen(all[i]), <, 120);
+	g_assert_null(strstr(shown, " give"));
+	g_assert_nonnull(strstr(shown, " pay"));
+	g_assert_cmpuint(g_strv_length(one), ==, 1);
+	g_assert_cmpstr(one[0], ==, "/give PLAYER ITEM [COUNT]: an item");
+	g_assert_cmpstr(hidden[0], ==, "There is no command or topic give.");
+	g_assert_cmpuint(g_strv_length(topic), >, 4);
+	g_assert_true(g_str_has_prefix(topic[0], "/balance: "));
+}
+
 gint
 main(
 	gint    argc,
 	gchar **argv
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/guide/help", test_help);
 	g_test_add_func("/guide/shipped", test_shipped);
 	g_test_add_func("/guide/modes", test_modes_have_guides);
 	g_test_add_func("/guide/reader", test_reader);

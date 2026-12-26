@@ -1570,6 +1570,9 @@ gboolean     craft_economy_transfer          (CraftServer       *self,
                                               gint64             amount,
                                               const gchar       *why,
                                               gchar            **error);
+/* craft-help.c (0.97) */
+gchar       **craft_help_lines                (const gchar       *what,
+                                              gboolean           op);
 /* craft-choices.c (0.97) */
 typedef struct _CraftChoices CraftChoices;
 CraftChoices *craft_choices_new              (void);

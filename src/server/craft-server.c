@@ -3044,14 +3044,12 @@ run_command(
 
 	if (g_strcmp0(cmd, "help") == 0)
 	{
-		reply(self, from, "commands: help, list, mods [on|off|reload <id>], seed, regions, say <text>, gamemode <mode> [player], "
-		                  "tp <x> <y> <z> | tp <player> (~ is relative), time set <day|noon|sunset|night|midnight|ticks>, "
-		                  "give <player> <item> [count], summon <zombie|spider|cow|ash_wraith|magma_brute|tnt|motorcycle|atv|truck|boat|minecart> [x y z [yaw]], fill <x1 y1 z1 x2 y2 z2 block> [facing|state], "
-		                  "wire <x1 y1 z1 x2 y2 z2>, use <x y z>, put <x y z item> [count] [slot], type <x y z text>, runtime <x y z> [lua|tallow|crispy], kill, "
-		                  "difficulty <level>, spawn, save, stop, locate <structure|biome> <name>, biome, grow <x y z>, "
-		                  "weather [clear|rain|storm|snow] [seconds] | weather tick <x z> [radius], lightning [x z], "
-		                  "claim help, pay <player> <coins>, balance, bank [deposit|withdraw], vend [price|stock|take], economy [freeze|thaw|grant], reactor <x y z> [rods N|water N|auto on|off], track [info|lay|remove|points], train [list|spawn|schedule|auto|go|stop|reverse|rerail|remove], station [list|name|mode], research [list|info <node>], team [create|invite|join|leave|list], kick <player> [reason], portal <code|password|users|add|role|remove|setup>, auth [keys|reload|add NAME KEY], cutscene <name>");
-		if (g_hash_table_size(self->commands) > 0)
+		g_auto(GStrv) lines = craft_help_lines((argc > 1) ? argv[1] : NULL, from == NULL || from->op);
+		guint k;
+
+		for (k = 0; lines[k] != NULL; k++)
+			reply(self, from, "%s", lines[k]);
+		if (argc == 1 && g_hash_table_size(self->commands) > 0)
 		{
 			g_autoptr(GList) names = g_list_sort(g_hash_table_get_keys(self->commands), (GCompareFunc)g_strcmp0);
 			GList *l;
@@ -3220,7 +3218,10 @@ run_command(
 
 		reply(self, from, "%s", line);
 	}
-	else if (!op)
+	/* (0.97) some below are anyone's, and see to what only operators may
+	 * themselves: they were out of every other player's reach */
+	else if (!op && g_strcmp0(cmd, "hideout") != 0 && g_strcmp0(cmd, "pursuit") != 0 && g_strcmp0(cmd, "town") != 0 &&
+	         g_strcmp0(cmd, "rep") != 0 && (g_strcmp0(cmd, "pollution") != 0 || argc != 1))
 	{
 		reply(self, from, "you need to be an operator for /%s", cmd);
 	}

@@ -221,14 +221,15 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 :END:
 | Command | Who | Does |
 |---------+-----+------|
-| =/help=, =/list=, =/seed=, =/regions= | everyone | |
+| =/help [TOPIC/COMMAND]= | everyone | the commands by topic; those of one topic; how one is written (0.97). Operators see theirs too |
+| =/list=, =/seed=, =/regions= | everyone | |
 | =/say TEXT= | operators | announces |
 | =/gamemode MODE [PLAYER]= | operators | survival, creative, spectator |
 | =/difficulty peaceful/easy/normal/hard= | operators | |
 | =/tp X Y Z=, =/tp PLAYER= | operators | =~= and =~N= are relative |
 | =/time set day/noon/sunset/night/midnight/TICKS= | operators | a day is 24000 ticks, tick 0 is 06:00 |
 | =/give PLAYER ITEM [COUNT]= | operators | |
-| =/summon zombie/spider/cow/tnt [X Y Z]= | operators | =satellite_rocket= and =relay_rocket= (0.90) really put one into orbit |
+| =/summon KIND [X Y Z [YAW]]= | operators | an animal, a monster, a person, a vehicle, a robot or a rocket by its name; =satellite_rocket= and =relay_rocket= (0.90) really put one into orbit |
 | =/fill X1 Y1 Z1 X2 Y2 Z2 BLOCK [FACING/STATE]= | operators | up to 32768 blocks, loaded chunks only (on the console and the web portal =~= is relative to the spawn); =air= clears; =FACING= (=north=, =east=, =south=, =west=) turns facing blocks; a number sets the raw block state (a crop's stage, a loot chest's table) |
 | =/locate structure NAME=, =/locate biome NAME= | operators | the nearest within 4000 blocks (overworld) |
 | =/biome= | operators | the biome you stand in |

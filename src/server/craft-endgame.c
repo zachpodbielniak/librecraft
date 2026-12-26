@@ -960,8 +960,14 @@ craft_launch_pad_describe(
 	else if (m != NULL)
 	{
 		g_autofree gchar *t = g_strdup_printf("text:needs %s", m);
+		CraftInventory *inv = craft_block_entity_get_inventory(entity);
+		const CraftItemStack *full = craft_inventory_get(inv, 4);
+		const CraftItemStack *empty = craft_inventory_get(inv, 5);
 
 		g_variant_dict_insert(props, t, "s", "");
+		/* (0.97) sixteen empties fill their slot, and the second fuel waited for nothing one could see */
+		if (!craft_item_stack_is_empty(full) && !craft_item_stack_is_empty(empty) && empty->count >= 16)
+			g_variant_dict_insert(props, "text:the empty canisters are in the way: take them out", "s", "");
 	}
 	else
 		g_variant_dict_insert(props, "button:00:launch", "s", "Launch");

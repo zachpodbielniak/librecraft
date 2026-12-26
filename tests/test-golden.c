@@ -166,6 +166,62 @@ test_noise(void)
 	g_assert_cmpstr(g_checksum_get_string(c), ==, "a3a316408c316aa80e32877ba5b0436f5c91d8ce66b787eb6c47abf6e253c606");
 }
 
+/* (0.97) a village of the newest cities has a merchant's stall beside the
+ * fuel buyer's; those of the older kinds, whose worlds there are, have not */
+static void
+test_village_stalls(
+	gconstpointer data
+){
+	const gchar *kind = data;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, &error);
+	g_autoptr(CraftWorldGenerator) gen = NULL;
+	guint16 stall = lrg_voxel_block_registry_lookup(reg, "trade_stall");
+	guint traders[3] = { 0, 0, 0 };
+	gboolean found = FALSE;
+	gint i;
+	gint j;
+
+	g_assert_no_error(error);
+	gen = craft_world_generator_new(reg, kind, craft_world_seed_from_string("77"), -256, 511, &error);
+	g_assert_no_error(error);
+	for (i = -6; i <= 6 && !found; i++)
+		for (j = -6; j <= 6 && !found; j++)
+		{
+			gint cx;
+			gint cz;
+			gint half;
+			gint ground;
+			gint x;
+			gint z;
+
+			if (g_strcmp0(craft_world_generator_settlement(gen, i * 1024 + 512, j * 1024 + 512, &cx, &cz, &half, &ground, NULL), "village") != 0)
+				continue;
+			found = TRUE;
+			g_test_message("%s: a village at %d %d %d", kind, cx, ground, cz);
+			/* the middle of it, whole chunks at a time */
+			for (x = (cx - 16) >> 5; x <= (cx + 16) >> 5; x++)
+				for (z = (cz - 16) >> 5; z <= (cz + 16) >> 5; z++)
+				{
+					g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), x, (ground + 1) >> 5, z);
+					guint k;
+
+					for (k = 0; k < 32 * 32 * 32; k++)
+						if (lrg_voxel_chunk_get(c, k % 32, (k / 32) % 32, k / 1024) == stall)
+						{
+							guint trader = lrg_voxel_chunk_get_state(c, k % 32, (k / 32) % 32, k / 1024) & 0xff;
+
+							g_test_message("trader %u at %d %d", trader, x * 32 + (gint)(k % 32), z * 32 + (gint)(k / 1024));
+							g_assert_cmpuint(trader, <, 3);
+							traders[trader]++;
+						}
+				}
+		}
+	g_assert_true(found);
+	g_assert_cmpuint(traders[0], ==, 1);
+	g_assert_cmpuint(traders[1], ==, g_strcmp0(kind, "city3") == 0 ? 1 : 0);
+}
+
 int
 main(
 	int    argc,
@@ -182,5 +238,7 @@ main(
 	}
 	g_test_add_func("/golden/mars", test_mars);
 	g_test_add_func("/golden/noise", test_noise);
+	g_test_add_data_func("/golden/stalls/city2", "city2", test_village_stalls);
+	g_test_add_data_func("/golden/stalls/city3", "city3", test_village_stalls);
 	return g_test_run();
 }

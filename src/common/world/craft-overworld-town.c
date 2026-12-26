@@ -1279,6 +1279,13 @@ town_draw(
 	/* 4. a village's market stall beside the first crossing (the server staffs it) */
 	if (cell->cls == CITY_VILLAGE && city->trade_stall != LRG_VOXEL_AIR)
 		ow_set_state(c, cell->cx + 5, y + 1, cell->cz + 5, city->trade_stall, city_faced(city, city->trade_stall, -1, 0, 0));
+	/* (0.97) and a merchant's three steps along the pavement, city3 and on:
+	 * food, bandages and steel, where there was only somebody to sell fuel */
+	if (cell->cls == CITY_VILLAGE && city->climbs && city->trade_stall != LRG_VOXEL_AIR)
+	{
+		ow_set_state(c, cell->cx + 5, y + 1, cell->cz + 8, city->trade_stall, city_faced(city, city->trade_stall, -1, 0, 1));
+		ow_set(c, cell->cx + 5, y + 2, cell->cz + 8, LRG_VOXEL_AIR);
+	}
 }
 
 /* town_describe: what is at a column inside the settlement; NULL when it is outside */

@@ -1668,6 +1668,12 @@ draw_chat(
 	gint shown = 0;
 	gint i;
 
+	/* and over a vehicle's dashboard: "TOO FAST" was written behind the last
+	 * message.  Where one needs a suit the armour line is up there too */
+	if (!self->chat_open && (self->vehicle != 0 || self->train != 0))
+		y -= 18 * scale;
+	else if (!self->chat_open && self->o2_shown && craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2])))
+		y -= 16 * scale;
 	/* above the on-screen keyboard when that is open (0.70) */
 	if (craft_ui_keyboard_height() > 0)
 		y = MIN(y, self->height - craft_ui_keyboard_height() - 28 * scale);

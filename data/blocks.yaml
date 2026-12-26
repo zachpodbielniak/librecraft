@@ -3201,7 +3201,7 @@ blocks:
   # need wires)
   - name: ship_lamp
     tiles: {all: 153}
-    emission: 14
+    emission: 10   # (14 burnt the white hull out to nothing)
     light-opacity: 0
     color: "#eaf2f8"
     boxes:

@@ -633,7 +633,7 @@ test_aboard(
 
 	/* 4. a hole: its section empties, the living quarters do not; a panel seals it */
 	command(w, "/ship fault leak");
-	WAIT_FOR(w, 10, bot_chat_contains(b, "HULL BREACH"));
+	WAIT_FOR(w, 10, bot_chat_contains(b, "HULL BREACH in "));
 	WAIT_FOR(w, 5, find_block(w, "ship_breach", at));
 	stand(w, SHIP_X + 3.5, SHIP_Y + 1.0, at[2] + 0.5);
 	WAIT_FOR(w, 15, !b->o2_air);

@@ -199,9 +199,10 @@ craft_client_ship_hud(
 	{
 		if (!craft_voyage_has(v, (CraftVoyageFault)i))
 			continue;
-		if ((g_get_monotonic_time() / (G_USEC_PER_SEC / 2)) % 2 == 0)
-			DrawText(troubles[i], x + 1, y + 1, 10 * scale, (Color){ 0, 0, 0, 200 });
-		DrawText(troubles[i], x, y, 10 * scale, (Color){ 255, 80, 60, 255 });
-		y += 12 * scale;
+		/* (0.97) on a ground of its own: red on the ship's white walls was not to be read */
+		DrawRectangle(x - 4 * scale, y - 2 * scale, w + 8 * scale, 13 * scale,
+		              (g_get_monotonic_time() / (G_USEC_PER_SEC / 2)) % 2 == 0 ? (Color){ 150, 24, 16, 230 } : (Color){ 0, 0, 0, 190 });
+		DrawText(troubles[i], x, y, 10 * scale, (Color){ 255, 226, 216, 255 });
+		y += 14 * scale;
 	}
 }

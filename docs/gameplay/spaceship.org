@@ -81,7 +81,7 @@ An alarm sounds and the chat says what it is. How often depends on the world's d
 
 | Trouble | What you see | What it does | What to do |
 |---------+--------------+--------------+------------|
-| hull breach | a torn wall somewhere | the section loses its air | use a *habitat panel* on it; there are eight in the lockers by the helm. Shut the doors meanwhile |
+| hull breach | a torn wall in engineering or the hold: the alarm says which | the section loses its air | use a *habitat panel* on it; there are eight in the lockers by the helm. Shut the doors meanwhile |
 | reactor tripped | the reactor is dark | the battery runs down in three minutes | use the reactor three times |
 | fire | flames, usually in engineering | eats air and hull | use every flame |
 | off course | the bar stands still | no way is made | use the helm three times |

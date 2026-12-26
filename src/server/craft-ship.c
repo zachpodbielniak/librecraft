@@ -118,7 +118,7 @@ struct _CraftShips
 
 /* what the crew hears when something begins, and what to do about it */
 static const gchar *const alarms[CRAFT_VOYAGE_N_FAULTS] = {
-	"HULL BREACH: a section is losing its air. Shut its door behind you and use a habitat panel on the hole.",
+	"HULL BREACH!",   /* (says where: see below) */
 	"REACTOR TRIPPED: the ship is on its battery. Restart it in engineering: use the reactor three times.",
 	"FIRE in engineering! Use the flames to put them out before they eat the hull.",
 	"OFF COURSE: we make half the way until it is corrected. Use the helm three times.",
@@ -745,7 +745,21 @@ second(
 		craft_region_sound(self, region, "alarm", at[0] + WIDTH / 2.0, at[1] + 2.0, at[2] + 10.0);
 		for (i = 0; i < CRAFT_VOYAGE_N_FAULTS; i++)
 			if ((began & (1u << i)) != 0)
-				tell(self, region, sh, alarms[i]);
+			{
+				g_autofree gchar *line = NULL;
+
+				/* (0.97) where to run: one looked for the hole in every room */
+				if (i == CRAFT_VOYAGE_FAULT_LEAK)
+				{
+					guint len = 0;
+					gint z = section_z(self, sh, CRAFT_SHIP_ENGINEERING, 0, &len);
+					gboolean aft = sh->breach[2] >= at[2] + z && sh->breach[2] < at[2] + z + (gint)len;
+
+					line = g_strdup_printf("HULL BREACH in %s: it is losing its air. Panels are in the lockers by the helm: use one on the hole.",
+					                       aft ? "engineering" : "the cargo hold");
+				}
+				tell(self, region, sh, line != NULL ? line : alarms[i]);
+			}
 	}
 	/* over by itself: the storm; a fire with nothing left to burn in */
 	for (i = 0; i < CRAFT_VOYAGE_N_FAULTS; i++)
@@ -2224,7 +2238,7 @@ craft_mission_control_describe(
 	open = craft_ships_window(server, &ticks);
 	when = g_strdup_printf("text:launch window to Mars: %s %.1f days", open ? "OPEN, shuts in" : "opens in", (gdouble)ticks / 24000.0);
 	g_variant_dict_insert(props, when, "s", "");
-	g_variant_dict_insert(props, "text:command, living, cargo, engineering, drive, lander; helium-3 and uranium", "s", "");
+	g_variant_dict_insert(props, "text:command, living, cargo, engineering, drive, lander; helium-3 cells and a fuel rod", "s", "");
 	if (m != NULL)
 	{
 		g_autofree gchar *t = g_strdup_printf("text:the ship needs %s", m);

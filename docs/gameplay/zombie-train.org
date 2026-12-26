@@ -69,6 +69,8 @@ Choose the pursuit when you make the world (/The Horde Follows/), or as an opera
 
 A lone zombie needs over half an hour for a car, a dozen a few minutes.
 
+*Clearing a siding* (0.97): the track wants its bed free three wide and six high. While you dig, the chat says how many blocks are left and how high the highest of them hangs; the moment the last is gone the track is laid.
+
 *Mending*: use a damaged car of yours with a wrench in hand and steel ingots on you.  Each ingot mends a quarter.  Use a car with an empty hand to see its damage and fittings.
 
 * Engine and car parts

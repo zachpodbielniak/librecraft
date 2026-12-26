@@ -33,7 +33,7 @@ static const Golden goldens[] = {
 	{ "city", "0ee39d4a177e62975d2ce63752469d791f1153a90611dde5d4aac2488f5576c4" },
 	{ "city2", "fc56dd01a03bf2898c64d45bcb8e207186f6c88d4509a8b121dc293d8ae7e77b" },
 	{ "city3", "c67e42e097622fbe6c02ca3cf92e22ee4e89ce92f26e1f172f5ea4ec32838ddb" },
-	{ "mainline2", "efd391c7fcc3ffe9e98f11c84bcc54a60febcec0c3e41dc870c896b10d3486ff" },
+	{ "mainline2", "9c8d6de183f59c3a70a3cb57b39a72cb6b1af06262a5cd7ed8da9bdef8f52f9a" },
 	{ "mainline", "04c48143af7f85ef65a12171717ba67eb9fc09e404b4209b80d294978e0276d2" },
 	{ "overworld3", "75cb002c4fa41b44d0483521517eaf32f835db09439081d0a1924de83c78fb78" },
 };

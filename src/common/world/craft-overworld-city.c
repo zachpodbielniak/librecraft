@@ -1695,7 +1695,10 @@ layout_house(
 					city_fixture(f, k, y + 1, 0, city->garage_door, 0, -1, 0);
 				}
 				city_fixture(f, 1, y, f->d - 2, city->locker, 0, -1, bp->loot[2]);
-				put(f, 3, y, f->d - 2, city->toolbox);
+				if (city->climbs)
+					city_fixture(f, 3, y, f->d - 2, city->toolbox, 0, -1, bp->loot[2]);
+				else
+					put(f, 3, y, f->d - 2, city->toolbox);
 			}
 		}
 		else
@@ -1926,7 +1929,10 @@ layout_garage(
 	}
 	for (u = 1; u <= f->w - 2; u += 2)
 		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, stocked(f, u, y, f->d - 2, 2, (u % 4) == 1, bp->loot[0]));
-	put(f, f->w - 2, y, f->d / 2, city->toolbox);
+	if (city->climbs)
+		city_fixture(f, f->w - 2, y, f->d / 2, city->toolbox, -1, 0, bp->loot[0]);
+	else
+		put(f, f->w - 2, y, f->d / 2, city->toolbox);
 	put(f, f->w - 3, y, f->d / 2, city->barrel);
 	city_fixture(f, 1, y, f->d / 2, city->cabinet, 1, 0, bp->loot[1]);
 }

@@ -198,6 +198,8 @@ struct _CraftRailway
 	gboolean                 dirty;     /* the track changed: everyone is told */
 	GHashTable              *city_refused;  /* (0.56) gint64 piece keys a city line could not be laid on (this run) */
 	/* the endless line (0.75, craft-railway-line.c) */
+	GHashTable              *way_left;      /* (owned) (nullable) gint64 piece key → blocks in its way and gaps in its bed when last looked at (0.97) */
+	guint64                  way_told;      /* the tick somebody was last told how many are left */
 	GHashTable              *line_laid;     /* (owned) (nullable) gint64 piece key → how many pieces of track carry it */
 	GHashTable              *line_opened;   /* (owned) (nullable) gint64 piece keys that were blocked and are clear now (saved) */
 	guint64       clear_told;  /* (0.97) the tick "the line is clear" was said: a gap may be two pieces */

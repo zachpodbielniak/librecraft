@@ -856,6 +856,10 @@ test_opened(
 		gint x0 = (gint)floor(g.pa[0]) - 1;
 		gint x1 = (gint)floor(g.pb[0]) + 1;
 
+		/* the lower half first: what hangs over the track is told (0.97) */
+		command(w, "/fill %d %d %d %d %d %d air", x0, st.y + 1, st.z + 8, x1, st.y + 3, st.z + 12);
+		WAIT_FOR(w, 15, bot_chat_contains(w->bot, "In the way of the track yet: "));
+		g_assert_cmpuint(track(w, key), ==, 0);
 		command(w, "/fill %d %d %d %d %d %d air", x0, st.y + 1, st.z + 8, x1, st.y + 7, st.z + 12);
 	}
 	WAIT_FOR(w, 30, track(w, key) == 1);
@@ -990,6 +994,37 @@ test_run(
 	g_assert_cmpfloat(craft_world_generator_line_distance(w->gen, (gint)floor(pos[0]), (gint)floor(pos[2])), <, 2.0);
 }
 
+/* whatever a site puts loot into can be opened (0.97): pallets, toolboxes and
+ * barrels could not, and the parts for the hidden cars were in them */
+static void
+test_loot_in_boxes(void)
+{
+	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "worldgen", "mainline.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_auto(GStrv) lines = NULL;
+	guint n = 0;
+	guint i;
+
+	g_assert_true(g_file_get_contents(path, &text, NULL, NULL));
+	lines = g_strsplit(text, "\n", -1);
+	for (i = 0; lines[i] != NULL; i++)
+	{
+		const gchar *block = strstr(lines[i], "block: ");
+		g_autofree gchar *name = NULL;
+
+		if (block == NULL || strstr(lines[i], "loot: ") == NULL)
+			continue;
+		name = g_strndup(block + 7, strcspn(block + 7, ", }"));
+		/* (a pump has fuel, whatever the table says) */
+		if (g_strcmp0(name, "fuel_pump") == 0)
+			continue;
+		g_test_message("%s", lines[i]);
+		g_assert_true(g_strcmp0(name, "loot_chest") == 0 || craft_block_entity_is_storage(name));
+		n++;
+	}
+	g_assert_cmpuint(n, >, 30);
+}
+
 int
 main(
 	int    argc,
@@ -1004,6 +1039,7 @@ main(
 	g_test_add("/mainline/deterministic", Fixture, NULL, setup, test_deterministic, teardown);
 	g_test_add("/mainline/zones", Fixture, NULL, setup, test_zones, teardown);
 	g_test_add_func("/mainline/others", test_others);
+	g_test_add_func("/mainline/loot-in-boxes", test_loot_in_boxes);
 	g_test_add("/mainline/laid", World, NULL, world_setup, test_laid, world_teardown);
 	g_test_add("/mainline/flat", World, NULL, world_setup, test_flat, world_teardown);
 	g_test_add("/mainline/opened", World, NULL, world_setup, test_opened, world_teardown);

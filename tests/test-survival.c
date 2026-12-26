@@ -4988,6 +4988,28 @@ test_nature(
 		g_assert_cmpuint(same, <=, 1);
 	}
 
+	/* 5c. a toolbox, a barrel and a pallet with something in them open too
+	 * (0.97): the generator had stocked them, and nobody could get at it */
+	{
+		static const gchar *const boxes[] = { "toolbox", "barrel", "pallet" };
+		guint k;
+
+		for (k = 0; k < G_N_ELEMENTS(boxes); k++)
+		{
+			g_clear_pointer(&line, g_free);
+			line = g_strdup_printf("/fill %d 65 %d %d 65 %d %s 1", x - 2 + (gint)k, z - 4, x - 2 + (gint)k, z - 4, boxes[k]);
+			command(w, line);
+			BOT_WAIT(b, bot_block(b, x - 2 + (gint)k, 65, z - 4) == lrg_voxel_block_registry_lookup(w->blocks, boxes[k]));
+			open_container(b, x - 2 + (gint)k, 65, z - 4, "chest");
+			any = FALSE;
+			for (i = 0; i < 27; i++)
+				any = any || (b->container[i].item != 0 && b->container[i].count > 0);
+			g_assert_true(any);
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+			bot_pump(b, 50);
+		}
+	}
+
 	/* 6. a bed at night: spawn set, and the night skipped */
 	g_clear_pointer(&line, g_free);
 	line = g_strdup_printf("/fill %d 65 %d %d 65 %d bed", x - 1, z + 2, x - 1, z + 2);

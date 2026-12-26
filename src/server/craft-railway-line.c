@@ -37,6 +37,7 @@
 #define LINE_DROP_TICKS (200)
 #define LINE_SAME       (0.3)       /* two ends this near are one node */
 #define LOOK_REACH      (128.0)     /* a blocked piece is looked at with a player this near */
+#define WAY_TOLD_TICKS (200)    /* and says how many blocks are left no oftener than this */
 #define WAY_CLEAR       (6)         /* open blocks over the bed */
 #define STOP_REACH      (128)       /* a stop's lineside blocks are looked for this near its middle */
 
@@ -65,6 +66,7 @@ craft_rail_line_clear(
 ){
 	g_clear_pointer(&rail->line_laid, g_hash_table_unref);
 	g_clear_pointer(&rail->line_opened, g_hash_table_unref);
+	g_clear_pointer(&rail->way_left, g_hash_table_unref);
 	g_clear_pointer(&rail->line_stops, g_hash_table_unref);
 	g_clear_pointer(&rail->touched, g_array_unref);
 }
@@ -206,7 +208,8 @@ look_at(
 	guint               *in_way,
 	guint               *missing,
 	gdouble             *first,
-	guint               *wet
+	guint               *wet,
+	guint               *over
 ){
 	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	gdouble t;
@@ -217,6 +220,8 @@ look_at(
 		first[0] = first[1] = -1.0;
 	if (wet != NULL)
 		*wet = 0;
+	if (over != NULL)
+		*over = 0;
 	for (t = 0.0; t <= geom->length + 1e-9; t += 0.5)
 	{
 		gdouble p[3];
@@ -258,7 +263,12 @@ look_at(
 					(*missing)++;
 				/* water over the rails is in the way as well (a flooded cutting) */
 				else if (k > 0 && (solid || (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(self->registry, id))))
+				{
 					(*in_way)++;
+					/* (the highest: the one that is overlooked) */
+					if (over != NULL)
+						*over = MAX(*over, (guint)k);
+				}
 			}
 		}
 	}
@@ -273,6 +283,52 @@ opened(
 	return rail->line_opened != NULL && g_hash_table_contains(rail->line_opened, &key);
 }
 
+/*
+ * tell_left:
+ *
+ * Whoever clears a piece on foot is told how it goes (0.97): how many blocks
+ * are left, and that those overhead count too.  A thicket was cut down to
+ * nine leaves four blocks up, and nothing said that these were what the
+ * track waited for.  Only when something went since the last look: a locked
+ * door is no digging matter.
+ */
+static void
+tell_left(
+	CraftServer          *self,
+	CraftRailway         *rail,
+	const CraftLinePiece *p,
+	const gdouble        *mid,
+	guint                 in_way,
+	guint                 missing,
+	guint                 over
+){
+	guint left = in_way + missing;
+	gpointer had = NULL;
+	gboolean known;
+	GHashTableIter iter;
+	gpointer v;
+	g_autofree gchar *line = NULL;
+
+	if (rail->way_left == NULL)
+		rail->way_left = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	known = g_hash_table_lookup_extended(rail->way_left, &p->key, NULL, &had);
+	/* (not at every leaf: every ten seconds, and the last few each time) */
+	if (known && left < GPOINTER_TO_UINT(had) && left > 6 && rail->ticks - rail->way_told < WAY_TOLD_TICKS)
+		return;
+	g_hash_table_replace(rail->way_left, key_dup(p->key), GUINT_TO_POINTER(left));
+	if (!known || left >= GPOINTER_TO_UINT(had))
+		return;
+	rail->way_told = rail->ticks;
+	if (in_way > 0)
+		line = g_strdup_printf("In the way of the track yet: %u block%s, up to %u high over its bed.", in_way, in_way == 1 ? "" : "s", over);
+	else
+		line = g_strdup_printf("Missing from the bed of the track yet: %u block%s.", missing, missing == 1 ? "" : "s");
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		if (fabs(((CraftSession *)v)->pos[0] - mid[0]) < LOOK_REACH && fabs(((CraftSession *)v)->pos[2] - mid[2]) < LOOK_REACH)
+			craft_rail_tell(v, "%s", line);
+}
+
 /* a blocked piece with a player near: is it clear yet? */
 static gboolean
 try_open(
@@ -284,6 +340,7 @@ try_open(
 	gpointer v;
 	guint in_way;
 	guint missing;
+	guint over;
 	gdouble mid[3];
 	gboolean near = FALSE;
 
@@ -291,8 +348,13 @@ try_open(
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (!near && g_hash_table_iter_next(&iter, NULL, &v))
 		near = fabs(((CraftSession *)v)->pos[0] - mid[0]) < LOOK_REACH && fabs(((CraftSession *)v)->pos[2] - mid[2]) < LOOK_REACH;
-	if (!near || !look_at(self, &p->geom, &in_way, &missing, NULL, NULL) || in_way > 0 || missing > 0)
+	if (!near || !look_at(self, &p->geom, &in_way, &missing, NULL, NULL, &over))
 		return FALSE;
+	if (in_way > 0 || missing > 0)
+	{
+		tell_left(self, rail, p, mid, in_way, missing, over);
+		return FALSE;
+	}
 	if (rail->line_opened == NULL)
 		rail->line_opened = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	g_hash_table_add(rail->line_opened, key_dup(p->key));
@@ -625,7 +687,7 @@ craft_rail_line_advice(
 	}
 	if (best == NULL)
 		return NULL;
-	if (!look_at(self, &best->geom, &in_way, &missing, trouble, &wet))
+	if (!look_at(self, &best->geom, &in_way, &missing, trouble, &wet, NULL))
 		return g_strdup("The line ahead is blocked. Go and see by what: once the way is clear, track is laid by itself.");
 	if (in_way == 0 && missing == 0)
 		return g_strdup("The way ahead is clear: track is being laid.");
@@ -682,7 +744,7 @@ craft_rail_line_blocked(
 	}
 	if (best == NULL)
 		return g_strdup("nothing is blocked near here");
-	if (!look_at(self, &best->geom, &in_way, &missing, NULL, NULL))
+	if (!look_at(self, &best->geom, &in_way, &missing, NULL, NULL, NULL))
 		return g_strdup_printf("blocked %.0f blocks from here: go nearer to see by what", best_d);
 	return g_strdup_printf("the %s is blocked %.0f blocks from here: %u blocks in the way, %u of its bed missing",
 	                       best->side ? "siding" : "line", best_d, in_way, missing);

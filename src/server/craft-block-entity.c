@@ -791,7 +791,10 @@ craft_block_entity_is_storage(
 ){
 	static const gchar *const storage[] = {
 		"fridge", "food_shelf", "snack_shelf", "checkout_counter", "kitchen_cabinet", "locker",
-		"gun_rack", "office_desk", "chest_freezer", "dumpster", "car_trunk", "supply_locker"
+		"gun_rack", "office_desk", "chest_freezer", "dumpster", "car_trunk", "supply_locker",
+		/* (0.97) the generator had put loot into these all along, and nobody
+		 * could open them: the parts for a hidden car lay beside it for good */
+		"toolbox", "barrel", "pallet"
 	};
 	guint i;
 

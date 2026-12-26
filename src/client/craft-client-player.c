@@ -1214,7 +1214,7 @@ interact(
 
 		for (i = 0; i < CRAFT_HOTBAR_SIZE; i++)
 		{
-			if (IsKeyPressed(KEY_ONE + (gint)i))
+			if (IsKeyPressed(KEY_ONE + (gint)i) && !self->digit_spent)
 				craft_client_set_selected(self, i);
 		}
 	}

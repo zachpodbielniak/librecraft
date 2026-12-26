@@ -2925,6 +2925,7 @@ handle_global_keys(
 		return;
 	}
 	/* the job board (0.78) */
+	self->digit_spent = FALSE;
 	if (self->board_open)
 	{
 		craft_client_board_input(self);

@@ -121,6 +121,11 @@ craft_train_base_party_changed(
 	s->has_spawn = FALSE;
 	s->spawn_vehicle = 0;
 	s->bed_only = !joined;
+	/* (0.97) they were put aboard without a word */
+	if (joined)
+		craft_rail_tell(s, "You are aboard your party's train. Everyone in the party may drive it, build in it and wake here.");
+	else
+		craft_rail_tell(s, "You stay here for now. You wake on a train of your own next time.");
 }
 
 /* the lowest row nobody has: 0, 1, -1, 2, ... */

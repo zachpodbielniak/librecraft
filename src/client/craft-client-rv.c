@@ -698,6 +698,43 @@ craft_client_rv_blocks(
 }
 
 /**
+ * craft_client_rv_hides: (skip)
+ * @self: a client
+ * @from: (array fixed-size=3): the start of a line
+ * @dir: (array fixed-size=3): its direction, unit length
+ * @distance: how long it is
+ *
+ * Whether anything solid of a camper or a car stands in a line, the one
+ * @from is in as well (0.97): its cupboards hide who sits behind them.
+ *
+ * Returns: whether something does
+ */
+gboolean
+craft_client_rv_hides(
+	CraftClient   *self,
+	const gdouble *from,
+	const gdouble *dir,
+	gdouble        distance
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		LrgVoxelRayHit hit;
+
+		if (rv->posed && lrg_voxel_grid_contains_point(rv->grid, from, distance + 1.0) &&
+		    lrg_voxel_grid_raycast(rv->grid, LRG_VOXEL_RAY_COLLIDABLE, from, dir, distance, &hit))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/**
  * craft_client_rv_foreach: (skip)
  * @self: a client
  * @func: called with each interior drawn this frame, at its place

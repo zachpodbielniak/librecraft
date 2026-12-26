@@ -819,6 +819,40 @@ test_two_feeds(
 	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_IDLE);
 }
 
+/* (0.97) a feed that is used up before its breaker is no better for standing
+ * behind one: the machine takes the wire that has something left */
+static void
+test_busy_feed(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+
+	(void)data;
+	command(w, "/give Hero rack_full 1");
+	place(w, 2, 65, "rack_full");
+	hold(w, "server_cpu_1");
+	rack_use(w, 2, 0, FALSE);
+	/* east, the side looked at first: two kilowatts, and lamps for more */
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 3, w->z, w->x + 3, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d breaker west", w->x + 4, w->z, w->x + 4, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 5, w->z, w->x + 6, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 7, w->z, w->x + 7, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d floodlight", w->x + 5, w->z - 1, w->x + 6, w->z - 1);
+	commandf(w, "/fill %d 65 %d %d 65 %d floodlight", w->x + 5, w->z + 1, w->x + 6, w->z + 1);
+	commandf(w, "/fill %d 66 %d %d 66 %d floodlight", w->x + 5, w->z, w->x + 6, w->z);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 7, w->z);
+	/* west: one with nothing else on it */
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 1, w->z, w->x + 1, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 1, w->z - 1, w->x + 1, w->z - 1);
+	bot_pump(b, 300);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 1, w->z - 1);
+	bot_pump(b, 4000);
+	hold(w, "multimeter");
+	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_IDLE);
+	g_assert_cmpuint(supply_at(w, 1), >, 20);
+}
+
 /* too hot: the shutoff opens, and holds until it is cool and reset; without it, it burns */
 static void
 test_overheat(
@@ -1382,6 +1416,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/racks/two-feeds", World, NULL, world_setup, test_two_feeds, world_teardown);
+	g_test_add("/racks/busy-feed", World, NULL, world_setup, test_busy_feed, world_teardown);
 	g_test_add("/racks/two-runs", World, NULL, world_setup, test_two_runs, world_teardown);
 	g_test_add("/racks/table", Rules, NULL, rules_setup, test_table, rules_teardown);
 	g_test_add("/racks/fits", Rules, NULL, rules_setup, test_fits, rules_teardown);

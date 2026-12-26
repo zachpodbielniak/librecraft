@@ -1830,7 +1830,14 @@ hidden(
 		gdouble n = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
 		LrgVoxelRayHit hit;
 
-		if (n < 1.0 || !lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2], d[0] / n, d[1] / n, d[2] / n, n, &hit))
+		if (n < 1.0)
+			return FALSE;
+		d[0] /= n;
+		d[1] /= n;
+		d[2] /= n;
+		/* (somebody seated is lower: the ray stops short of the seat's back) */
+		if (!lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2], d[0], d[1], d[2], n, &hit) &&
+		    !craft_client_rv_hides(self, eye, d, n - 0.6))
 			return FALSE;
 	}
 	return TRUE;

@@ -71,9 +71,8 @@ typedef struct
 	GArray               *nodes;       /* (element-type CraftPowerNode) */
 	GArray               *where;       /* (element-type gint64) each node's block key */
 	gdouble               volts;       /* what a source on it sets, 0 for none; and what they offer: found by rebuild() */
-	gdouble               own;         /* what stands on it could give; offer is that and what comes through breakers and converters */
-	gdouble               offer;
-	gdouble               load;        /* what the loads put on it so far want */
+	gdouble               own;         /* what stands on it could give, less what the loads put on it so far take */
+	gint                  links;       /* the first breaker or converter that feeds it, -1: none */
 	gboolean              spoilt;      /* two voltages on it, or more than its insulation bears: it gives nothing */
 	gdouble               heat;
 	guint                 id;
@@ -356,6 +355,7 @@ typedef struct
 	Network       *out;
 	CraftPowerPort need;   /* what it can take at its back */
 	gdouble        most;
+	gint           next;   /* the next one into the same run, -1: none */
 } Link;
 
 static void
@@ -422,6 +422,79 @@ choice_key(
 	return at->where ^ ((gint64)at->index << 62);
 }
 
+/* how many breakers and converters in a row are looked through, and how many
+ * in all for one load (a maze of them must not cost the tick its time) */
+#define LOOK_THROUGH (4)
+#define LOOKS        (64)
+
+/* whether what stands at the back of @l is of use to it: a converter shows
+ * its voltage whatever it is fed */
+static gboolean
+usable(
+	const Link *l
+){
+	return !l->in->spoilt && l->in->volts >= l->need.min_voltage * 0.9 &&
+	       (l->need.max_voltage <= 0.0 || l->in->volts <= l->need.max_voltage * 1.1) &&
+	       (l->need.current == CRAFT_POWER_ANY || l->need.current == l->in->wire->current);
+}
+
+/* what a run could give yet: what stands on it, and through a breaker or a
+ * converter what stands behind that and is not used already */
+static gdouble
+spare(
+	const Network *n,
+	const GArray  *links,
+	guint          deep,
+	guint         *looks
+){
+	gdouble sum = n->own;
+	gint i;
+
+	for (i = n->links; i >= 0 && deep > 0 && *looks > 0; i = g_array_index(links, Link, i).next)
+	{
+		const Link *l = &g_array_index(links, Link, i);
+
+		(*looks)--;
+		if (usable(l))
+			sum += MAX(0.0, MIN(l->most, spare(l->in, links, deep - 1, looks)));
+	}
+	return sum;
+}
+
+/* @watts of it are taken: of what stands on the run first, then through what
+ * feeds it, so that the next load sees what is left everywhere */
+static void
+take(
+	Network *n,
+	GArray  *links,
+	gdouble  watts,
+	guint    deep,
+	guint   *looks
+){
+	gdouble here = CLAMP(n->own, 0.0, watts);
+	gint i;
+
+	n->own -= here;
+	watts -= here;
+	for (i = n->links; i >= 0 && deep > 0 && watts > 0.0 && *looks > 0; i = g_array_index(links, Link, i).next)
+	{
+		Link *l = &g_array_index(links, Link, i);
+		gdouble through;
+
+		(*looks)--;
+		if (!usable(l))
+			continue;
+		through = MIN(watts, MAX(0.0, MIN(l->most, spare(l->in, links, deep - 1, looks))));
+		if (through <= 0.0)
+			continue;
+		take(l->in, links, through, deep - 1, looks);
+		l->most -= through;
+		watts -= through;
+	}
+	/* (more than there is: it runs short) */
+	n->own -= watts;
+}
+
 /*
  * best_run:
  *
@@ -438,6 +511,7 @@ static Network *
 best_run(
 	CraftPowerGrid *g,
 	const Reach    *at,
+	GArray         *links,
 	gdouble         dt
 ){
 	gint64 where = choice_key(at);
@@ -450,6 +524,8 @@ best_run(
 	for (i = 0; i < at->n_nets; i++)
 	{
 		Network *n = at->nets[i];
+		guint looks = LOOKS;
+		gdouble left = spare(n, links, LOOK_THROUGH, &looks);
 		gdouble score = 0.0;
 
 		if (at->port.current == CRAFT_POWER_ANY || at->port.current == n->wire->current)
@@ -459,9 +535,9 @@ best_run(
 				score = 2.0;
 			if (n->volts > 0.0 && !n->spoilt && n->volts >= at->port.min_voltage * 0.9 &&
 			    (at->port.max_voltage <= 0.0 || n->volts <= at->port.max_voltage * 1.1))
-				score = 3.0 + CLAMP((n->offer - n->load) / want, 0.0, 1.0);
+				score = 3.0 + CLAMP(left / want, 0.0, 1.0);
 			/* (no loyalty to a wire that has nothing) */
-			if (had != NULL && *had == n->key && n->offer > 0.0)
+			if (had != NULL && *had == n->key && left > 0.0)
 				score += 0.15;
 		}
 		if (score > most)
@@ -472,7 +548,9 @@ best_run(
 	}
 	if (best != NULL)
 	{
-		best->load += want;
+		guint looks = LOOKS;
+
+		take(best, links, want, LOOK_THROUGH, &looks);
 		if (had == NULL || *had != best->key)
 			g_hash_table_replace(g->chosen, g_memdup2(&where, sizeof(where)), g_memdup2(&best->key, sizeof(gint64)));
 	}
@@ -617,60 +695,37 @@ rebuild(
 		}
 	}
 
-	/* what each run could give: what stands on it, and through a breaker or a
-	 * converter what stands behind that (four in a row are looked through) */
+	/* what feeds each run through a breaker or a converter */
 	{
-		guint pass;
 		guint i;
 
 		for (i = 0; i < g->networks->len; i++)
+			((Network *)g_ptr_array_index(g->networks, i))->links = -1;
+		for (i = 0; i < links->len; i++)
 		{
-			Network *n = g_ptr_array_index(g->networks, i);
+			Link *l = &g_array_index(links, Link, i);
 
-			n->offer = n->own;
-		}
-		for (pass = 0; pass < 4 && links->len > 0; pass++)
-		{
-			for (i = 0; i < g->networks->len; i++)
-				((Network *)g_ptr_array_index(g->networks, i))->load = 0.0;
-			for (i = 0; i < links->len; i++)
-			{
-				const Link *l = &g_array_index(links, Link, i);
-
-				/* (one it can't take is none: a converter shows its voltage all the
-				 * same.  What is used before it already is not taken off: a load
-				 * that then runs short moves on when another wire has more) */
-				if (l->in->spoilt || l->in->volts < l->need.min_voltage * 0.9 ||
-				    (l->need.max_voltage > 0.0 && l->in->volts > l->need.max_voltage * 1.1) ||
-				    (l->need.current != CRAFT_POWER_ANY && l->need.current != l->in->wire->current))
-					continue;
-				l->out->load += MIN(l->most, l->in->offer);
-			}
-			for (i = 0; i < g->networks->len; i++)
-			{
-				Network *n = g_ptr_array_index(g->networks, i);
-
-				n->offer = n->own + n->load;
-				n->load = 0.0;
-			}
+			l->next = l->out->links;
+			l->out->links = (gint)i;
 		}
 	}
 
 	/* the loads, now that it is known which wire is live: those that set a
-	 * voltage of their own (a charge controller's input) before the rest */
+	 * voltage of their own (a charge controller's input) first, then those with
+	 * one wire, then whoever has a choice, of what the others leave */
 	{
 		guint pass;
 		guint i;
 
-		for (pass = 0; pass < 2; pass++)
+		for (pass = 0; pass < 3; pass++)
 			for (i = 0; i < loads->len; i++)
 			{
 				const Reach *at = &g_array_index(loads, Reach, i);
 				Network *n;
 
-				if ((at->port.voltage > 0.0) != (pass == 0))
+				if (pass != ((at->port.voltage > 0.0) ? 0u : (at->n_nets == 1) ? 1u : 2u))
 					continue;
-				n = best_run(g, at, dt);
+				n = best_run(g, at, links, dt);
 				if (n == NULL)
 					continue;
 				attach(n, at);

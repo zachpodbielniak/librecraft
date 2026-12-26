@@ -536,6 +536,7 @@ struct _CraftClient
 	CraftClientBoard       *board;           /* (owned) (nullable) the job board (0.78) */
 	gboolean                board_open;      /* its window is up */
 	GVariant               *choices;          /* (owned) (nullable) the MENU that is open: board_open with it (0.97) */
+	gboolean        digit_spent;     /* a number key chose a row of it this frame (0.97) */
 	gchar                  *board_said;      /* (owned) (nullable) the server's last chat line while it is */
 	gdouble                 research_pan[2];
 	gint                    research_longest; /* pixels its longest name takes, this frame (0.97) */
@@ -914,6 +915,10 @@ void     craft_client_rv_draw             (CraftClient     *self,
                                            gboolean         transparent);
 gboolean craft_client_rv_is_camper        (CraftClient     *self,
                                            guint            id);
+gboolean craft_client_rv_hides            (CraftClient     *self,
+                                           const gdouble   *from,
+                                           const gdouble   *dir,
+                                           gdouble          distance);
 gboolean craft_client_rv_indoors          (CraftClient     *self);
 gboolean craft_client_rv_car              (CraftClient     *self,
                                            guint            id,

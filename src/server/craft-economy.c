@@ -1079,13 +1079,23 @@ craft_economy_vending_action(
 	}
 	if (!craft_economy_transfer(self, s->name, owner, vm->price * (gint64)want, "vending", &why))
 	{
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", why));
+		/* (it spoke of the account alone: "(0)" to somebody with coins in hand) */
+		gint64 all = craft_economy_balance(self, s->name) +
+		             (gint64)craft_inventory_count(s->inventory, craft_item_registry_lookup(self->items, "coin"));
+
+		if (why != NULL && all < vm->price * (gint64)want)
+		{
+			g_free(why);
+			why = g_strdup_printf("Not enough coins: that is %" G_GINT64_FORMAT ", and you have %" G_GINT64_FORMAT ".", vm->price * (gint64)want, all);
+		}
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", why != NULL ? why : "The sale was refused."));
 		return TRUE;
 	}
 	take_item(vm->stock, item, want);
 	give_item(self, region, s, item, want);
 	line = g_strdup_printf("Bought %u for %" G_GINT64_FORMAT " coins (%" G_GINT64_FORMAT " left).", want,
-	                       vm->price * (gint64)want, craft_economy_balance(self, s->name));
+	                       vm->price * (gint64)want, craft_economy_balance(self, s->name) +
+	                       (gint64)craft_inventory_count(s->inventory, craft_item_registry_lookup(self->items, "coin")));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	craft_block_entity_changed(entity);
 	return TRUE;
@@ -1254,7 +1264,8 @@ vend_menu(
 	def = (item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->items, item) : NULL;
 	sells = (def != NULL) ? craft_recipe_humanize(def->name) : NULL;
 	words = (sells != NULL) ? g_strdup_printf("Yours. It sells %s, %u in stock, for %" G_GINT64_FORMAT " coins each.", sells, count, vm->price)
-	        : g_strdup_printf("Yours, and empty. The price is %" G_GINT64_FORMAT " coins each.", vm->price);
+	        : (vm->price > 0) ? g_strdup_printf("Yours, and empty. The price is %" G_GINT64_FORMAT " coins each.", vm->price)
+	                          : g_strdup("Yours, and empty. Put something in, and say what one costs.");
 	def = (held != NULL && !craft_item_stack_is_empty(held)) ? craft_item_registry_get(self->items, held->item) : NULL;
 	if (def != NULL)
 	{
@@ -1264,15 +1275,24 @@ vend_menu(
 	}
 	else
 		craft_choices_add(c, FALSE, "/vend stock menu", "Put in what you hold (nothing)");
-	prices[0] = MAX(vm->price - 1, 1);
-	prices[1] = vm->price + 1;
-	prices[2] = vm->price + 10;
-	prices[3] = MAX(vm->price / 2, 1);
+	prices[0] = (vm->price > 0) ? MAX(vm->price - 1, 1) : 1;
+	prices[1] = (vm->price > 0) ? vm->price + 1 : 5;
+	prices[2] = (vm->price > 0) ? vm->price + 10 : 10;
+	prices[3] = (vm->price > 0) ? MAX(vm->price / 2, 1) : 25;
 	for (i = 0; i < G_N_ELEMENTS(prices); i++)
 	{
-		g_autofree gchar *line = g_strdup_printf("/vend price %" G_GINT64_FORMAT " menu", prices[i]);
+		guint k;
 
-		craft_choices_add(c, prices[i] != vm->price, line, "Ask %" G_GINT64_FORMAT " each", prices[i]);
+		/* (each once, and not the one it has: "Ask 1 each" stood there three times) */
+		for (k = 0; k < i && prices[k] != prices[i]; k++)
+			;
+		if (k < i || prices[i] == vm->price)
+			continue;
+		{
+			g_autofree gchar *line = g_strdup_printf("/vend price %" G_GINT64_FORMAT " menu", prices[i]);
+
+			craft_choices_add(c, TRUE, line, "Ask %" G_GINT64_FORMAT " each", prices[i]);
+		}
 	}
 	craft_choices_add(c, item != CRAFT_ITEM_NONE, "/vend take menu", "Take everything out");
 	craft_choices_send(c, s, "Your vending machine", words);

@@ -99,7 +99,12 @@ craft_client_choices_input(
 	}
 	for (i = 0; i < 9 && self->choices != NULL; i++)
 		if (craft_ui_key_pressed(KEY_ONE + (gint)i))
+		{
+			/* (the key is spent: it closed the menu and then chose a slot, and
+			 * "put in what you hold" found an empty hand) */
+			self->digit_spent = TRUE;
 			choose(self, i);
+		}
 }
 
 /**

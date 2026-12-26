@@ -140,7 +140,11 @@ finish(
 	/* (what could not be made leaves no window open: every key after it went
 	 * there, and the player seemed to have stopped answering) */
 	if (!ok && c->inventory_open && g_strcmp0(job->name, "craft") == 0)
-		craft_input_hold(KEY_ESCAPE, 0.0);
+	{
+		c->inventory_open = FALSE;
+		g_clear_pointer(&c->container_kind, g_free);
+		craft_client_send(c, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	}
 	if (job->call != NULL && !lrg_command_call_is_done(job->call))
 	{
 		JsonObject *o = (job->extra != NULL) ? json_object_ref(job->extra) : json_object_new();

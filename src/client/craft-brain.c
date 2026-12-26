@@ -777,7 +777,9 @@ obtain(
 		}
 	}
 	/* water: out of a lake or a river into an empty bottle */
-	if (g_str_has_suffix(item, "water_bottle") && !resting(b, "fill") && craft_control_count(b->control, "empty_bottle") > 0)
+	/* (one is enough where it is to be boiled first) */
+	if (g_str_has_suffix(item, "water_bottle") && !resting(b, "fill") && craft_control_count(b->control, "empty_bottle") > 0 &&
+	    (strcmp(item, "dirty_water_bottle") == 0 || craft_control_count(b->control, "dirty_water_bottle") == 0))
 	{
 		gint lake[3];
 
@@ -1139,6 +1141,16 @@ think(
 
 /* ── what comes next ─────────────────────────────────────────────────── */
 
+/* what lies in the ground or grows on it: not the glass of somebody's window */
+static gboolean
+of_the_ground(
+	const gchar *item
+){
+	static const gchar *const things[] = { "stone", "cobblestone", "sand", "gravel", "clay", "dirt", "coal", "flint", "granite", "limestone", "ice", NULL };
+
+	return g_strv_contains(things, item) || g_str_has_suffix(item, "_log") || g_str_has_suffix(item, "_ore") || g_str_has_prefix(item, "raw_");
+}
+
 /* the nearest container not searched yet */
 static gboolean
 box_near(
@@ -1430,7 +1442,7 @@ follow(
 		}
 		/* ("Mine stone" is the rock there, not what a furnace makes of its rubble) */
 		if (b->step == CRAFT_BRAIN_STEP_GATHER && t != NULL && t[0] != '#' && b->read != NULL && strstr(b->read, "melt") == NULL &&
-		    strstr(b->read, "urnace") == NULL && dig_for(b, rule, "step", t, missing(progress)))
+		    strstr(b->read, "urnace") == NULL && of_the_ground(t) && dig_for(b, rule, "step", t, missing(progress)))
 			return;
 		if (t != NULL && obtain(b, rule, t, (b->step == CRAFT_BRAIN_STEP_CRAFT ? craft_control_count(b->control, t[0] == '#' ? "" : t) : 0) + missing(progress)))
 			return;

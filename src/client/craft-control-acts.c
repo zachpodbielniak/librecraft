@@ -1214,7 +1214,7 @@ step_use(
 
 				craft_client_eye(c, eye, dir);
 				on = lrg_voxel_world_raycast(c->world, LRG_VOXEL_RAY_ANY, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], 4.5, &hit) &&
-				     lrg_voxel_block_registry_is_fluid(c->registry, hit.id);
+				     hit.id == lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]);
 			}
 			if (on || ++job->tries >= AIM_POINTS)
 			{

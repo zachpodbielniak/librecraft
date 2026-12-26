@@ -144,6 +144,7 @@ struct _CraftSession
 	guint             grid_size;     /* 2, or 3 at a crafting table */
 	CraftItemStack    cursor;        /* held on the mouse in the inventory screen */
 	CraftItemStack    output;        /* what the grid crafts */
+	guint16           locked_told;   /* the last thing one was told has to be researched (0.97) */
 	guint             selected;      /* hotbar slot */
 	gdouble           health;
 	gdouble           food;

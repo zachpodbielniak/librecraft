@@ -3023,6 +3023,49 @@ test_robot_programs(
 	g_assert_cmpint((gint)floor(entity_pos(b, id)[0]), ==, bx);
 	g_assert_cmpint((gint)floor(entity_pos(b, id)[2]), ==, bz);
 	g_assert_cmpfloat(fabs(entity_pos(b, id)[1] - 65.0), <, 0.5);
+	/* 5. full in the middle of its second row: it empties itself into the chest
+	 * behind it and goes on where it was, not a row further out */
+	{
+		static const gchar *const junk[] = { "coal", "stick", "flint", "paper", "wheat", "iron_ingot", "gold_ingot", "copper_ingot",
+		                                     "tin_ingot", "lead_ingot", "sulfur", "glass", "wool", "bricks" };
+		g_autofree gchar *chest = g_strdup_printf("/fill %d 65 %d %d 65 %d chest", bx, bz + 1, bx, bz + 1);
+		g_autofree gchar *clay = g_strdup_printf("/fill %d 64 %d %d 64 %d clay", bx + 1, bz - 3, bx + 1, bz - 3);
+		guint k;
+
+		command(w, chest);
+		command(w, clay);
+		for (k = 0; k < G_N_ELEMENTS(junk); k++)
+		{
+			g_autofree gchar *give = g_strdup_printf("/give Hero %s 1", junk[k]);
+			guint16 one = ITEM(junk[k]);
+
+			command(w, give);
+			BOT_WAIT(b, bot_count(b, one) >= 1);
+			for (i = 0; i < 36 && b->inv[i].item != one; i++)
+				;
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_SHIFT));
+			BOT_WAIT(b, bot_count(b, one) == 0);
+		}
+	}
+	type_line(b, "clear");
+	bot_pump(b, 200);
+	type_line(b, "quarry 3 1");
+	for (i = 0; i < 1600 && !screen_has(b, "Done."); i++)
+		bot_pump(b, 25);
+	g_assert_true(screen_has(b, "Up from 1: that is the depth"));
+	for (i = 1; i <= 3; i++)
+	{
+		g_assert_cmpint(bot_block(b, bx + 2, 64, bz - (gint)i), ==, LRG_VOXEL_AIR);
+		g_assert_cmpint(bot_block(b, bx + 3, 64, bz - (gint)i), !=, LRG_VOXEL_AIR);
+	}
+	g_assert_cmpint(bot_block(b, bx, 64, bz - 4), !=, LRG_VOXEL_AIR);
+	/* 6. its own quarry.lua, once bound, is the one that runs */
+	type_line(b, "=(function() local f = fs.open('quarry.lua', 'w') f.write('print(7 * 191)') f.close() return 'kept' end)()");
+	BOT_WAIT(b, screen_has(b, "kept"));
+	type_line(b, "mode 3 quarry.lua Mine");
+	bot_pump(b, 300);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "mode3", ""));
+	BOT_WAIT(b, screen_has(b, "1337"));
 }
 
 /*
@@ -3826,6 +3869,8 @@ test_progression(
 	bronze_in_grid(w, hero);
 	bot_pump(hero, 300);
 	g_assert_cmpuint(hero->output.item, !=, bronze);
+	/* and it is said why (0.97) */
+	BOT_WAIT(hero, bot_chat_contains(hero, "Bronze ingot has to be researched first: Bronze working"));
 
 	/* 2. a research desk, Hero's, and what a new player has: no power (every
 	 * generator is researched), and the logs of whatever trees there are (0.97) */

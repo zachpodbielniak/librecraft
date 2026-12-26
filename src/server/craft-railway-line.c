@@ -204,13 +204,19 @@ look_at(
 	CraftServer         *self,
 	const CraftRailGeom *geom,
 	guint               *in_way,
-	guint               *missing
+	guint               *missing,
+	gdouble             *first,
+	guint               *wet
 ){
 	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	gdouble t;
 
 	*in_way = 0;
 	*missing = 0;
+	if (first != NULL)
+		first[0] = first[1] = -1.0;
+	if (wet != NULL)
+		*wet = 0;
 	for (t = 0.0; t <= geom->length + 1e-9; t += 0.5)
 	{
 		gdouble p[3];
@@ -240,6 +246,14 @@ look_at(
 				id = lrg_voxel_world_get_voxel(r->world, x, y + k, z);
 				solid = id != LRG_VOXEL_AIR && !lrg_voxel_block_registry_is_fluid(self->registry, id) &&
 				        lrg_voxel_block_registry_is_collidable(self->registry, id);
+				if (first != NULL && ((k == 0) != solid || (k > 0 && id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(self->registry, id))))
+				{
+					/* where it begins and where it ends */
+					first[0] = (first[0] < 0.0) ? t : first[0];
+					first[1] = t;
+				}
+				if (wet != NULL && k > 0 && !solid && id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(self->registry, id))
+					(*wet)++;
 				if (k == 0 && !solid)
 					(*missing)++;
 				/* water over the rails is in the way as well (a flooded cutting) */
@@ -277,7 +291,7 @@ try_open(
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (!near && g_hash_table_iter_next(&iter, NULL, &v))
 		near = fabs(((CraftSession *)v)->pos[0] - mid[0]) < LOOK_REACH && fabs(((CraftSession *)v)->pos[2] - mid[2]) < LOOK_REACH;
-	if (!near || !look_at(self, &p->geom, &in_way, &missing) || in_way > 0 || missing > 0)
+	if (!near || !look_at(self, &p->geom, &in_way, &missing, NULL, NULL) || in_way > 0 || missing > 0)
 		return FALSE;
 	if (rail->line_opened == NULL)
 		rail->line_opened = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
@@ -584,10 +598,12 @@ craft_rail_line_advice(
 	g_autoptr(GArray) pieces = NULL;
 	const CraftLinePiece *best = NULL;
 	gdouble best_d = 24.0;   /* a train stops at the piece's end */
-	gdouble near = G_MAXDOUBLE;
 	guint in_way = 0;
 	guint missing = 0;
-	gdouble t;
+	guint wet = 0;
+	gdouble trouble[2] = { 0.0, 0.0 };
+	gdouble at[3];
+	gdouble far_[3];
 	guint i;
 
 	if (!craft_rail_line_active(self))
@@ -609,32 +625,20 @@ craft_rail_line_advice(
 	}
 	if (best == NULL)
 		return NULL;
-	/* where along it the trouble begins: the piece is longer than that */
-	for (t = 0.0; t <= best->geom.length; t += 1.0)
-	{
-		gdouble p[3];
-		gdouble h[2];
-		gint k;
-
-		craft_rail_geom_at(&best->geom, t, p, h);
-		for (k = 0; k <= WAY_CLEAR; k++)
-		{
-			gint y = (gint)floor(p[1] + 1e-6) - 1 + k;
-			CraftTickRegion *r = craft_rail_cell_region(self, NULL, (gint)floor(p[0]), y, (gint)floor(p[2]));
-			guint16 id = (r != NULL) ? lrg_voxel_world_get_voxel(r->world, (gint)floor(p[0]), y, (gint)floor(p[2])) : LRG_VOXEL_AIR;
-			gboolean solid = id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_collidable(self->registry, id);
-
-			if (solid != (k == 0))
-				near = MIN(near, hypot(p[0] - pos[0], p[2] - pos[2]));
-		}
-	}
-	if (!look_at(self, &best->geom, &in_way, &missing))
+	if (!look_at(self, &best->geom, &in_way, &missing, trouble, &wet))
 		return g_strdup("The line ahead is blocked. Go and see by what: once the way is clear, track is laid by itself.");
-	if (near == G_MAXDOUBLE)
-		near = best_d;
-	return g_strdup_printf("The line is blocked %.0f blocks ahead. %s%s Then track is laid by itself.", MAX(near, 1.0),
+	if (in_way == 0 && missing == 0)
+		return g_strdup("The way ahead is clear: track is being laid.");
+	/* where along it the trouble begins, from where the train stands: the
+	 * piece is longer than that, and may be entered from either end */
+	craft_rail_geom_at(&best->geom, trouble[0], at, NULL);
+	craft_rail_geom_at(&best->geom, trouble[1], far_, NULL);
+	return g_strdup_printf("The line is blocked %.0f blocks ahead. %s%s%s Then track is laid by itself.",
+	                       MAX(MIN(hypot(at[0] - pos[0], at[2] - pos[2]), hypot(far_[0] - pos[0], far_[2] - pos[2])), 1.0),
 	                       missing > 0 ? "Part of its bed is gone: fill the gap with solid blocks, three wide and level with the gravel." : "",
-	                       in_way > 0 ? (missing > 0 ? " Dig away what stands on it." : "Dig away what stands on the bed, six blocks high and three wide.") : "");
+	                       (missing > 0 && in_way > 0) ? " " : "",
+	                       in_way == 0 ? "" : (wet * 2 > in_way) ? "Water stands over it: it has to be drained or filled in."
+	                       : "Dig away what stands on the bed, six blocks high and three wide.");
 }
 
 /**
@@ -678,7 +682,7 @@ craft_rail_line_blocked(
 	}
 	if (best == NULL)
 		return g_strdup("nothing is blocked near here");
-	if (!look_at(self, &best->geom, &in_way, &missing))
+	if (!look_at(self, &best->geom, &in_way, &missing, NULL, NULL))
 		return g_strdup_printf("blocked %.0f blocks from here: go nearer to see by what", best_d);
 	return g_strdup_printf("the %s is blocked %.0f blocks from here: %u blocks in the way, %u of its bed missing",
 	                       best->side ? "siding" : "line", best_d, in_way, missing);

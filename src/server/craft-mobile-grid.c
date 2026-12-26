@@ -581,6 +581,7 @@ craft_mobile_grid_stand(
 ){
 	CraftCamper *c = craft_vehicle_get_camper(v);
 	gint from[3] = { -1, -1, -1 };
+	gboolean right = FALSE;
 	guint size[3];
 	guint n;
 	guint i;
@@ -597,8 +598,12 @@ craft_mobile_grid_stand(
 		gint at[3] = { (gint)(i % size[0]), (gint)(i / size[0] % size[1]), (gint)(i / size[0] / size[1]) };
 
 		if (craft_camper_fixture_of(self->registry, lrg_voxel_grid_get_voxel(c->grid, at[0], at[1], at[2], NULL)) == CRAFT_CAMPER_FIXTURE_SEAT &&
-		    (from[0] < 0 || ((guint)at[0] < size[0] / 2) == (seat == 0)))
+		    (from[0] < 0 || (!right && ((guint)at[0] < size[0] / 2) == (seat == 0))))
+		{
+			/* (the foremost on that side: an owner may have put in more) */
 			memcpy(from, at, sizeof(from));
+			right = ((guint)at[0] < size[0] / 2) == (seat == 0);
+		}
 	}
 	if (from[0] < 0)
 		return FALSE;
@@ -969,6 +974,33 @@ below_floor(
 	return floor > 1 && l[1] < floor - 0.4;
 }
 
+/* in_sight: nothing of the world stands between a player's eye and a cell.
+ * Fix: CWE-863 — a client names any cell in reach: a camper's door through
+ * the wall of the garage it stands in would let a stranger into the garage */
+static gboolean
+in_sight(
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftCamper     *c,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gdouble eye[3] = { s->pos[0], s->pos[1] + 1.62, s->pos[2] };
+	gdouble to[3];
+	gdouble d[3];
+	gdouble far_;
+	LrgVoxelRayHit hit;
+
+	cell_world(c, x, y, z, to);
+	d[0] = to[0] - eye[0];
+	d[1] = to[1] - eye[1];
+	d[2] = to[2] - eye[2];
+	far_ = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+	return far_ < 0.6 || !lrg_voxel_world_raycast(region->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
+	                                              d[0] / far_, d[1] / far_, d[2] / far_, far_ - 0.5, &hit);
+}
+
 /* board: up the steps of a train car or a camper: a player on the ground
  * gets to stand in it, just inside the door (or on the deck's edge) at
  * @x, @z, on the floor at @y */
@@ -1073,6 +1105,8 @@ handle_use(
 	case CRAFT_CAMPER_FIXTURE_DOOR:
 		/* 0.74: from the ground beside a train car, a door is the way up into
 		 * it, and into a camper (0.97); sneaking only opens or shuts it */
+		if (!sneak && below_floor(s, v, door_foot(self, c, x, y, z)) && !in_sight(region, s, c, x, y, z))
+			break;
 		if (!sneak && below_floor(s, v, door_foot(self, c, x, y, z)))
 		{
 			guint16 open = LRG_VOXEL_AIR;

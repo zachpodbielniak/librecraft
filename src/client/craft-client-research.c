@@ -116,12 +116,7 @@ tree_unit(
 	CraftClient *self,
 	gint         scale
 ){
-	gint longest = 0;
-	guint i;
-
-	for (i = 0; i < craft_research_table_get_count(self->research); i++)
-		longest = MAX(longest, MeasureText(craft_research_table_get(self->research, i)->name, TEXT_SIZE * scale));
-	return (gfloat)self->research_zoom * (gfloat)(longest + 10 * scale) / NODE_W;
+	return (gfloat)self->research_zoom * (gfloat)(self->research_longest + 10 * scale) / NODE_W;
 }
 
 /* where the tree begins under the title and the legend */
@@ -249,6 +244,11 @@ craft_client_research_draw(
 		self->research_placed = FALSE;
 		return;
 	}
+
+	/* the longest name, once a frame: every box and link asks for it */
+	self->research_longest = 0;
+	for (i = 0; i < craft_research_table_get_count(self->research); i++)
+		self->research_longest = MAX(self->research_longest, MeasureText(craft_research_table_get(self->research, i)->name, TEXT_SIZE * scale));
 
 	/* pan and zoom */
 	if (craft_ui_down(MOUSE_BUTTON_LEFT))

@@ -223,6 +223,11 @@ craft_robot_get_mode(
 );
 
 gboolean
+craft_robot_keeps_modes(
+	CraftRobot *self
+);
+
+gboolean
 craft_robot_select_mode(
 	CraftRobot *self,
 	guint       mode

@@ -286,6 +286,7 @@ typedef struct
 	gchar                *labels[CRAFT_ROBOT_MAX_MODES];   /* (owned) (nullable) */
 	gchar                *programs[CRAFT_ROBOT_MAX_MODES]; /* (owned) (nullable) paths in its files */
 	gboolean              modes_loaded;   /* .modes was read from its files */
+	gboolean              modes_kept;     /* and there is one (0.97) */
 	gchar                 pairing[16];    /* ten letters and digits for remote commands */
 	guint                 failures;       /* wrong pairing codes in a row */
 	gint64                locked_until;   /* monotonic us: radio commands refused until then */
@@ -398,6 +399,7 @@ load_modes(
 		return;
 	p->modes_loaded = TRUE;
 	bytes = craft_computer_fs_read(p->computer, MODES_FILE, NULL);
+	p->modes_kept = bytes != NULL;
 	if (bytes == NULL)
 	{
 		/* (0.97) nothing bound yet: what its kind comes with */
@@ -443,7 +445,7 @@ save_modes(
 	for (i = 0; i < p->spec->modes; i++)
 		g_string_append_printf(out, "%u\t%s\t%s\n", i + 1, p->labels[i] != NULL ? p->labels[i] : "",
 		                       p->programs[i] != NULL ? p->programs[i] : "");
-	craft_computer_fs_write(p->computer, MODES_FILE, (const guint8 *)out->str, out->len, FALSE, NULL);
+	p->modes_kept = craft_computer_fs_write(p->computer, MODES_FILE, (const guint8 *)out->str, out->len, FALSE, NULL);
 	g_string_free(out, TRUE);
 }
 
@@ -1291,6 +1293,25 @@ craft_robot_get_mode(
 }
 
 /**
+ * craft_robot_keeps_modes: (skip)
+ * @self: a robot, attached
+ *
+ * Whether its modes are written down in its files.  One saved in a mode
+ * nobody bound anything to, before there were ready-made programs (0.97),
+ * has no such file: it must not start to dig because it now has one.
+ *
+ * Returns: whether they are
+ */
+gboolean
+craft_robot_keeps_modes(
+	CraftRobot *self
+){
+	g_return_val_if_fail(CRAFT_IS_ROBOT(self), FALSE);
+	load_modes(self);
+	return PRIV(self)->modes_kept;
+}
+
+/**
  * craft_robot_select_mode:
  * @self: a robot
  * @mode: 1 to its kind's mode count
@@ -1313,6 +1334,10 @@ craft_robot_select_mode(
 		return FALSE;
 	p->mode = mode;
 	p->stopped = FALSE;
+	/* what it is told to do it keeps (0.97: see craft_robot_keeps_modes()) */
+	load_modes(self);
+	if (!p->modes_kept)
+		save_modes(self);
 	/* what it was doing stops with the program that asked for it */
 	p->action = CRAFT_ROBOT_ACTION_NONE;
 	sync_entity(self);

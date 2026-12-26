@@ -914,6 +914,27 @@ test_advice(
 	g_test_message("%s", text);
 	g_assert_nonnull(strstr(text, "Part of its bed is gone"));
 	g_assert_null(strstr(text, "Dig away"));
+	/* from its other end it is as near as it is from there */
+	{
+		g_autofree gchar *west = NULL;
+		gdouble other[3] = { MAX(gap->geom.pa[0], gap->geom.pb[0]) + 3.0, pos[1], pos[2] };
+		guint i;
+
+		/* (the gap may be two pieces: the last of them ends it) */
+		for (i = 0; i < here->len; i++)
+		{
+			const CraftLinePiece *p = &g_array_index(here, CraftLinePiece, i);
+
+			if (p->blocked && !p->side)
+				other[0] = MAX(other[0], MAX(p->geom.pa[0], p->geom.pb[0]) + 3.0);
+		}
+		g_rec_mutex_lock(&rail->lock);
+		west = craft_rail_line_advice(w->server, rail, other);
+		g_rec_mutex_unlock(&rail->lock);
+		g_test_message("from the other end: %s", west);
+		g_assert_nonnull(strstr(west, "Part of its bed is gone"));
+		g_assert_null(strstr(west, " 1 blocks ahead"));
+	}
 	command(w, "/fill %d %d %d %d %d %d cobblestone", st.x - 9, st.y, (gint)floor(pos[2]) - 1, st.x + 9, st.y, (gint)floor(pos[2]) + 1);
 	WAIT_FOR(w, 30, track(w, gap->key) == 1);
 	g_assert_true(bot_chat_contains(w->bot, "The line is clear"));

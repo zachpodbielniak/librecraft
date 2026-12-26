@@ -286,6 +286,44 @@ test_long(
 	g_assert_cmpfloat(fabs(st.yaw), <, 12.0);
 	g_hash_table_unref(m.cells);
 
+	/* 2b. a single trunk, off to one side of its nose */
+	map_init(&m, 0.8, 1.0);
+	for (y = 0; y < 6; y++)
+		solid(&m, 1, y, -20);
+	memset(&st, 0, sizeof(st));
+	st.fuel = s->tank;
+	st.on_ground = TRUE;
+	run(s, &st, &go, &m, 12.0);
+	g_assert_cmpfloat(st.pos[2] - 6.0, >, -19.6);
+	g_hash_table_unref(m.cells);
+
+	/* 2c. walls in its nose and in its tail (parked there before it had
+	 * either): it can still be worked out of them */
+	map_init(&m, 0.8, 1.0);
+	for (x = -10; x <= 0; x++)
+		for (y = 0; y < 5; y++)
+		{
+			solid(&m, x, y, -5);
+			solid(&m, -x, y, 5);
+		}
+	memset(&st, 0, sizeof(st));
+	st.fuel = s->tank;
+	st.on_ground = TRUE;
+	{
+		guint k;
+
+		for (k = 0; k < 12; k++)
+		{
+			CraftVehicleInput fwd = { 1.0, 1.0, FALSE, 0.0 };
+			CraftVehicleInput rev = { -1.0, -1.0, FALSE, 0.0 };
+
+			run(s, &st, &fwd, &m, 1.0);
+			run(s, &st, &rev, &m, 1.0);
+		}
+	}
+	g_assert_cmpfloat(fabs(st.yaw), >, 20.0);
+	g_hash_table_unref(m.cells);
+
 	/* 3. a hill, a block up every three: climbed */
 	map_init(&m, 0.8, 1.0);
 	for (z = -60; z <= -8; z++)

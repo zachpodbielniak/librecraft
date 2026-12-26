@@ -534,6 +534,7 @@ struct _CraftClient
 	GVariant               *choices;          /* (owned) (nullable) the MENU that is open: board_open with it (0.97) */
 	gchar                  *board_said;      /* (owned) (nullable) the server's last chat line while it is */
 	gdouble                 research_pan[2];
+	gint                    research_longest; /* pixels its longest name takes, this frame (0.97) */
 	gboolean                research_placed;  /* it stands where it opened, or was dragged (0.97) */
 	gdouble                 research_zoom;
 	gchar                  *research_toast;  /* (owned) (nullable) */

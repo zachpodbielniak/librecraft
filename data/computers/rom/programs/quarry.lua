@@ -84,16 +84,24 @@ print("A pit " .. size .. " by " .. size .. ", " .. depth .. " deep.")
 local why = "that is the depth"
 local working = step()
 if not working then why = "something hard is in the way" end
+-- room and charge to go on: else it says why not
+local function fit()
+  if full() and not unload(true) then why = "I carry all I can"; return false end
+  if robot.getBattery() < (x + y + z) * 0.5 + 12 then why = "my battery runs low"; return false end
+  return true
+end
+
 while working and y < depth do
+  if not fit() then break end
   if not sink() then why = "it gets too hard down there"; break end
   local from_near = z == 1
   for row = 1, size do
     -- a row away from the start or back, whichever end it stands at
     local target = (z == 1) and size or 1
     while z ~= target do
+      -- (first: coming back from the chest it faces along its way there)
+      if not fit() then working = false; break end
       turn_to(z < target and 0 or 2)
-      if full() and not unload(true) then why = "I carry all I can"; working = false; break end
-      if robot.getBattery() < (x + y + z) * 0.5 + 12 then why = "my battery runs low"; working = false; break end
       if not step() then why = "it gets too hard down there"; working = false; break end
     end
     if not working then break end

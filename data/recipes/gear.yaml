@@ -12,5 +12,5 @@ recipes:
   - { type: shaped, pattern: ["SSS", "S S", "SSS"], key: { S: steel_ingot }, result: weapon_case }
   - { type: shaped, pattern: ["  I", " I ", "I  "], key: { I: iron_ingot }, result: crowbar }
   - { type: shaped, pattern: ["II ", "IS ", " S "], key: { I: iron_ingot, S: stick }, result: fire_axe }
-  - { type: shaped, pattern: ["  P", " P ", "P  "], key: { P: oak_planks }, result: baseball_bat }
+  - { type: shaped, pattern: ["  P", " P ", "P  "], key: { P: "#planks" }, result: baseball_bat }
   - { type: shaped, pattern: [" I", " I", "S "], key: { I: iron_ingot, S: stick }, result: machete }

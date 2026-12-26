@@ -195,8 +195,14 @@ if robot then
   if m and m > 0 then
     local prog = robot.getModeProgram(m)
     if prog then
-      print("Mode " .. m .. ": " .. prog)
-      run(prog:gsub("%.lua$", ""))
+      print("Mode " .. m .. ": " .. prog:gsub("^rom/programs/", ""))
+      -- the very file that is bound: its own quarry.lua, not the one every
+      -- robot comes with (that one is bound as rom/programs/quarry.lua)
+      local w = words(prog)
+      local path = table.remove(w, 1)
+      if path and not fs.exists(path) then path = path .. ".lua" end
+      if path and fs.exists(path) and not fs.isDir(path) then os.run({}, path, unpack(w))
+      else run((prog:gsub("%.lua$", ""))) end
     elseif not robot.getModeLabel(m) then
       print("Mode " .. m .. " has no program: mode " .. m .. " <file> [label]")
     end

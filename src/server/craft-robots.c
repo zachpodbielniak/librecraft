@@ -159,7 +159,7 @@ unpark(
 	}
 	attach(self, r);
 	if (p->mode >= 1 && p->mode <= spec->modes)
-		craft_robot_select_mode(r, p->mode);
+		craft_robot_select_mode(r, craft_robot_keeps_modes(r) ? p->mode : 1u);
 	if (!p->on)
 		craft_robot_stop(r);
 	return r;

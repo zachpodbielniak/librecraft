@@ -242,7 +242,20 @@ recompute_output(
 	/* not yet researched (0.44): nothing comes out */
 	if (!craft_item_stack_is_empty(&s->output) &&
 	    !craft_progression_allows(self, s->name, s->mode == CRAFT_GAME_MODE_CREATIVE, s->output.item))
+	{
+		const CraftResearchNode *n = craft_research_table_unlocked_by(self->research, s->output.item);
+
+		/* (0.97) and why, once for each thing: the grid stayed empty over the right pattern */
+		if (n != NULL && s->locked_told != s->output.item)
+		{
+			g_autofree gchar *what = craft_recipe_humanize(craft_item_registry_get(self->items, s->output.item)->name);
+			g_autofree gchar *line = g_strdup_printf("%s has to be researched first: %s, at a research desk.", what, n->name);
+
+			s->locked_told = s->output.item;
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+		}
 		craft_item_stack_clear(&s->output);
+	}
 }
 
 static void

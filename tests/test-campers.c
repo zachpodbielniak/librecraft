@@ -377,6 +377,19 @@ test_way_in(
 	/* on the ground at its right side, before the door (4, 2, 5) */
 	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] + 3.2, w->base[1], w->base[2] + 0.5);
 	bot_pump(b, 300);
+	/* from behind a wall (a garage's) its door is in reach and out of sight: no way in */
+	commandf(w, "/fill %d %d %d %d %d %d stone", (gint)floor(w->base[0]) + 4, (gint)floor(w->base[1]), (gint)floor(w->base[2]) - 4,
+	         (gint)floor(w->base[0]) + 4, (gint)floor(w->base[1]) + 6, (gint)floor(w->base[2]) + 5);
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] + 5.8, w->base[1], w->base[2] + 0.5);
+	bot_pump(b, 300);
+	before = b->teleports;
+	use(w, id, 4, 2, 5, FALSE);
+	bot_pump(b, 300);
+	g_assert_cmpuint(b->teleports, ==, before);
+	commandf(w, "/fill %d %d %d %d %d %d air", (gint)floor(w->base[0]) + 4, (gint)floor(w->base[1]), (gint)floor(w->base[2]) - 4,
+	         (gint)floor(w->base[0]) + 4, (gint)floor(w->base[1]) + 6, (gint)floor(w->base[2]) + 5);
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] + 3.2, w->base[1], w->base[2] + 0.5);
+	bot_pump(b, 300);
 	before = b->teleports;
 	/* sneaking: open, shut, and still outside */
 	use(w, id, 4, 2, 5, TRUE);

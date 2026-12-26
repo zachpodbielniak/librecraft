@@ -20,11 +20,11 @@
 # has bound anything (0.97): names of data/computers/rom/programs, "" for the
 # shell alone.  The first is what a robot starts in: keep it harmless.
 robots:
-  - { name: worker_robot, modes: 4, labels: [Shell, Tunnel, Quarry, Stairs], programs: ["", tunnel, quarry, stairs],
+  - { name: worker_robot, modes: 4, labels: [Shell, Tunnel, Quarry, Stairs], programs: ["", rom/programs/tunnel.lua, rom/programs/quarry.lua, rom/programs/stairs.lua],
       cargo: 16, upgrades: 2, battery-wh: 200, move-ticks: 8, turn-ticks: 4,
       dig-speed: 1.0, move-wh: 0.25, dig-wh: 0.5, idle-w: 12, health: 40 }
   # 0.80: built on Mars, of what is there: twice the battery and the arms, quicker, tougher
-  - { name: mars_robot, modes: 4, labels: [Shell, Tunnel, Quarry, Stairs], programs: ["", tunnel, quarry, stairs],
+  - { name: mars_robot, modes: 4, labels: [Shell, Tunnel, Quarry, Stairs], programs: ["", rom/programs/tunnel.lua, rom/programs/quarry.lua, rom/programs/stairs.lua],
       cargo: 27, upgrades: 4, battery-wh: 600, move-ticks: 5, turn-ticks: 3,
       dig-speed: 1.6, move-wh: 0.25, dig-wh: 0.4, idle-w: 12, health: 90 }
   # 0.91: sold by dealers: carries much and is quick, digs badly

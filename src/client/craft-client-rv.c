@@ -451,7 +451,17 @@ craft_client_rv_move(
 				gdouble on[3] = { m[0], 0.0, m[2] };
 				LrgVoxelMoveD lifted;
 
-				/* (the engine steps up from ground of the same grid only) */
+				/* (the engine steps up from ground of the same grid only; and not
+				 * under a roof too low for it) */
+				if (up > 0.0)
+				{
+					gdouble rise[3] = { 0.0, up, 0.0 };
+					LrgVoxelMoveD over;
+
+					lrg_voxel_world_move_aabb_d(self->world, self->pos, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT, rise, 0.0, &over);
+					if (over.hit_y)
+						up = 0.0;
+				}
 				if (up > 0.0)
 				{
 					lrg_voxel_grid_move_aabb_d(rv->grid, from, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT, on, 0.0, &lifted);

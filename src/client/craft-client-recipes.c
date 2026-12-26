@@ -1339,7 +1339,7 @@ draw_middle(
 	{
 		DrawText("Pick an item on the left to see how it is made.", x, y + 4 * scale, fs, (Color){ 190, 190, 200, 255 });
 		DrawText("Click any ingredient to open its recipe; Back returns.", x, y + 18 * scale, fs, (Color){ 150, 150, 160, 255 });
-		DrawText("Track pins a goal: the tracker lists what to gather and craft.", x, y + 32 * scale, fs,
+		DrawText("Track pins a goal: what to gather, then what to make.", x, y + 32 * scale, fs,
 		         (Color){ 150, 150, 160, 255 });
 		return;
 	}

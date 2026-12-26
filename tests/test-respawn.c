@@ -240,6 +240,23 @@ test_far(
 	BOT_WAIT(w->bot, w->bot->body_marks == 0);
 }
 
+/* what killed somebody is still there while they look at it (0.97): it was
+ * gone in the moment nobody alive was near */
+static void
+test_killer_stays(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	commandf(w, "/difficulty normal");
+	commandf(w, "/summon zombie ~3 ~ ~");
+	BOT_WAIT(w->bot, bot_count_kind(w->bot, "zombie") == 1);
+	commandf(w, "/kill");
+	BOT_WAIT(w->bot, w->bot->dead);
+	bot_pump(w->bot, 1500);
+	g_assert_cmpuint(bot_count_kind(w->bot, "zombie"), ==, 1);
+}
+
 /* somebody who dies in the air lies on the ground */
 static void
 test_falls(
@@ -434,6 +451,7 @@ main(
 		g_test_add(path, World, modes[i], world_setup, test_loot, world_teardown);
 	}
 	g_test_add("/respawn/body-falls", World, "scavenger", world_setup, test_falls, world_teardown);
+	g_test_add("/respawn/killer-stays", World, NULL, world_setup, test_killer_stays, world_teardown);
 	g_test_add("/respawn/far", World, NULL, world_setup, test_far, world_teardown);
 	g_test_add("/respawn/ailments", World, NULL, world_setup, test_ailments, world_teardown);
 	g_test_add("/respawn/protected", World, NULL, world_setup, test_protected, world_teardown);

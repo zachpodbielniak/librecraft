@@ -1443,7 +1443,9 @@ craft_entity_tick_anyone_near(
 		gdouble dy = s->pos[1] - pos[1];
 		gdouble dz = s->pos[2] - pos[2];
 
-		if (!s->dead && s->kick == NULL && dx * dx + dy * dy + dz * dz <= range * range)
+		/* (0.97) somebody who lies there dead and has not come back yet counts:
+		 * what killed them was gone in the same moment, and a camp with it */
+		if (s->kick == NULL && dx * dx + dy * dy + dz * dz <= range * range)
 			return TRUE;
 	}
 	return FALSE;

@@ -52,7 +52,7 @@ Nobody gets to kill you again while you are still looking round (0.96):
 
 *Landing* (0.97). A fall before your first step hurts nobody: the place you are set down at may be a mountain top.
 
-*Of what* (0.97). The chat and the death screen say what killed you: a fall, hunger, a zombie runner, a stranger's bullet, bad air in a closed room.
+*Of what* (0.97). The chat and the death screen say what killed you: a fall, hunger, a zombie runner, a stranger's bullet, bad air in a closed room, drowning. Whoever it was stays there while you look at the screen.
 
 * Where enemies appear
 :PROPERTIES:

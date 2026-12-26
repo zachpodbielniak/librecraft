@@ -784,7 +784,7 @@ died_of(
 ){
 	static const struct { const gchar *cause; const gchar *words; } known[] = {
 		{ "fall", "a fall" }, { "starvation", "hunger" }, { "thirst", "thirst" }, { "cold", "the cold" }, { "heat", "the heat" },
-		{ "suffocation", "no air to breathe" }, { "fumes", "bad air in a closed room" }, { "lava", "lava" }, { "fire", "fire" },
+		{ "drowning", "drowning" }, { "suffocation", "no air to breathe" }, { "fumes", "bad air in a closed room" }, { "lava", "lava" }, { "fire", "fire" },
 		{ "explosion", "an explosion" }, { "lightning", "lightning" }, { "radiation", "radiation" }, { "infection", "an infected bite" },
 		{ "bleeding", "bleeding" }, { "crash", "a crash" }, { "train", "a train" }, { "void", "the void" }
 	};

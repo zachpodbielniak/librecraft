@@ -46,6 +46,8 @@ G_BEGIN_DECLS
  * @dig_wh: watt-hours a dug block costs
  * @idle_w: watts its computer draws while it runs a program
  * @health: hit points
+ * @labels: (nullable) (array zero-terminated=1): what its modes are called at first (0.97)
+ * @programs: (nullable) (array zero-terminated=1): and what they run, "" for nothing
  *
  * A kind of robot, from data/robots.yaml.  The panel, the API and the
  * save all take the mode count from here, so robots with more or fewer
@@ -65,6 +67,8 @@ typedef struct
 	gdouble  dig_wh;
 	gdouble  idle_w;
 	gdouble  health;
+	gchar  **labels;
+	gchar  **programs;
 } CraftRobotSpec;
 
 #define CRAFT_TYPE_ROBOT_TABLE (craft_robot_table_get_type())

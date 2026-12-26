@@ -163,6 +163,14 @@ chapters:
         title: Use a computer
         text: "Craft one, place it against a wire and open it with {use}. Type help, or lua, then print(1 + 1). Computers can run machines, robots and doors for you."
         goal: { use: [computer] }
+      - id: robotics
+        title: Research robotics
+        text: "Eight circuit boards and four electric motors. A robot digs, builds and carries while you do something else."
+        goal: { research: [robotics] }
+      - id: robot
+        title: Put a robot to work
+        text: "Make a worker robot, set it down and press {use} on it. A pickaxe goes into the slot marked tool, a chest behind it, and Quarry does the rest."
+        goal: { have: [worker_robot] }
       - id: server_rooms
         title: Research server rooms
         text: "Eight circuit boards and eight copper. It teaches you workstations, racks and the first servers."

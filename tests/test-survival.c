@@ -2949,6 +2949,71 @@ test_pocket_computer(
 }
 
 /*
+ * what a new robot can do without a line of code (0.97): its buttons are
+ * labelled, a mode without a tool says what it wants, and the quarry digs its
+ * pit and comes home
+ */
+static void
+test_robot_programs(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 item = ITEM("worker_robot");
+	guint id = 0;
+	guint i;
+	gint bx;
+	gint bz;
+	const gchar *label = NULL;
+
+	(void)data;
+	command(w, "/give Hero worker_robot 1");
+	BOT_WAIT(b, bot_count(b, item) == 1);
+	for (i = 0; i < 9 && b->inv[i].item != item; i++)
+		;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 0.0, -40.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(b, count_kind(b, "robot", &id) == 1);
+	BOT_WAIT(b, entity_pos(b, id) != NULL);
+	bx = (gint)floor(entity_pos(b, id)[0]);
+	bz = (gint)floor(entity_pos(b, id)[2]);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0 && b->container_props != NULL);
+	g_assert_true(g_variant_lookup(b->container_props, "button:02:mode3", "&s", &label));
+	g_assert_cmpstr(label, ==, "3 Quarry");
+	/* 1. pressed at once: it has no tool, and says so */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "mode3", ""));
+	BOT_WAIT(b, screen_has(b, "I have no tool"));
+	/* 2. with one: a pit of two by two, one deep, and back */
+	command(w, "/give Hero iron_shovel 1");
+	BOT_WAIT(b, bot_count(b, ITEM("iron_shovel")) == 1);
+	for (i = 0; i < 36 && b->inv[i].item != ITEM("iron_shovel"); i++)
+		;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, ITEM("iron_shovel")) == 0);
+	type_line(b, "=robot.select(1) and robot.equip() and robot.getToolDetail().name");
+	BOT_WAIT(b, screen_has(b, "iron_shovel"));
+	type_line(b, "quarry 2 1");
+	for (i = 0; i < 1200 && !screen_has(b, "Done."); i++)
+		bot_pump(b, 25);
+	if (!screen_has(b, "Done."))
+		g_error("the quarry did not end: %s", screen_of(b));
+	g_assert_cmpint(bot_block(b, bx, 64, bz - 1), ==, LRG_VOXEL_AIR);
+	g_assert_cmpint(bot_block(b, bx + 1, 64, bz - 2), ==, LRG_VOXEL_AIR);
+	g_assert_cmpint(bot_block(b, bx, 64, bz), !=, LRG_VOXEL_AIR);
+	g_assert_cmpint(bot_block(b, bx + 2, 64, bz - 1), !=, LRG_VOXEL_AIR);
+	g_assert_cmpint((gint)floor(entity_pos(b, id)[0]), ==, bx);
+	g_assert_cmpint((gint)floor(entity_pos(b, id)[2]), ==, bz);
+	/* 3. the tunnel: three into the ground's side would need a hill; over flat land it walks there and back */
+	type_line(b, "tunnel 1");
+	for (i = 0; i < 400 && !screen_has(b, "Back after 1"); i++)
+		bot_pump(b, 25);
+	g_assert_true(screen_has(b, "Back after 1"));
+}
+
+/*
  * robots end to end (0.40): a worker robot put down from the hand (looking
  * at the ground ahead); its panel has four mode buttons; a program written
  * in its terminal and bound to mode 1 runs when the mode button is
@@ -4690,6 +4755,7 @@ main(
 	g_test_add("/survival/peripherals", World, NULL, world_setup, test_peripherals, world_teardown);
 	g_test_add("/survival/radio", World, NULL, world_setup, test_radio, world_teardown);
 	g_test_add("/survival/pocket-computer", World, NULL, world_setup, test_pocket_computer, world_teardown);
+	g_test_add("/survival/robot-programs", World, NULL, world_setup, test_robot_programs, world_teardown);
 	g_test_add("/survival/robot", World, NULL, world_setup, test_robot, world_teardown);
 	g_test_add("/survival/firearms", World, NULL, world_setup, test_firearms, world_teardown);
 	g_test_add("/survival/ammo-workshop", World, NULL, world_setup, test_ammo_workshop, world_teardown);

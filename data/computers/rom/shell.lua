@@ -197,7 +197,7 @@ if robot then
     if prog then
       print("Mode " .. m .. ": " .. prog)
       run(prog:gsub("%.lua$", ""))
-    else
+    elseif not robot.getModeLabel(m) then
       print("Mode " .. m .. " has no program: mode " .. m .. " <file> [label]")
     end
   end

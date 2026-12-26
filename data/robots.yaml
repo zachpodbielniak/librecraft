@@ -16,12 +16,18 @@
 #   dig-wh      watt-hours a dug block (or an attack) costs
 #   idle-w      watts its computer draws while it runs a program
 #   health      hit points
+# labels, programs: what its mode buttons are called and run before anybody
+# has bound anything (0.97): names of data/computers/rom/programs, "" for the
+# shell alone.  The first is what a robot starts in: keep it harmless.
 robots:
-  - { name: worker_robot, modes: 4, cargo: 16, upgrades: 2, battery-wh: 200, move-ticks: 8, turn-ticks: 4,
+  - { name: worker_robot, modes: 4, labels: [Shell, Tunnel, Quarry, Stairs], programs: ["", tunnel, quarry, stairs],
+      cargo: 16, upgrades: 2, battery-wh: 200, move-ticks: 8, turn-ticks: 4,
       dig-speed: 1.0, move-wh: 0.25, dig-wh: 0.5, idle-w: 12, health: 40 }
   # 0.80: built on Mars, of what is there: twice the battery and the arms, quicker, tougher
-  - { name: mars_robot, modes: 4, cargo: 27, upgrades: 4, battery-wh: 600, move-ticks: 5, turn-ticks: 3,
+  - { name: mars_robot, modes: 4, labels: [Shell, Tunnel, Quarry, Stairs], programs: ["", tunnel, quarry, stairs],
+      cargo: 27, upgrades: 4, battery-wh: 600, move-ticks: 5, turn-ticks: 3,
       dig-speed: 1.6, move-wh: 0.25, dig-wh: 0.4, idle-w: 12, health: 90 }
   # 0.91: sold by dealers: carries much and is quick, digs badly
-  - { name: cargo_drone, modes: 4, cargo: 27, upgrades: 2, battery-wh: 900, move-ticks: 2, turn-ticks: 1,
+  - { name: cargo_drone, modes: 4, labels: [Shell], programs: [""],
+      cargo: 27, upgrades: 2, battery-wh: 900, move-ticks: 2, turn-ticks: 1,
       dig-speed: 0.3, move-wh: 0.3, dig-wh: 2.0, idle-w: 15, health: 30 }

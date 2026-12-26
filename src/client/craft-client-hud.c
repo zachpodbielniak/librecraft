@@ -582,6 +582,25 @@ line_parts(
 	return broken(line, 10, 9 * (WINDOW_CELL + WINDOW_GAP) - WINDOW_GAP);
 }
 
+/* a robot's panel has its screen where the player's gear would be */
+static gboolean
+robot_layout(
+	CraftClient *self
+){
+	const gchar *layout = NULL;
+
+	return self->container_props != NULL && g_variant_lookup(self->container_props, "layout", "&s", &layout) && g_strcmp0(layout, "robot") == 0;
+}
+
+static gboolean
+terminal_on(
+	CraftClient *self
+){
+	gboolean on = FALSE;
+
+	return self->container_props != NULL && g_variant_lookup(self->container_props, "on", "b", &on) && on;
+}
+
 /*
  * machine_rows:
  *
@@ -1182,7 +1201,7 @@ craft_client_draw_inventory(
 		const gchar *key;
 
 		DrawRectangle(0, 0, self->width, self->height, (Color){ 0, 0, 0, 120 });
-		draw_terminal_box(self, left + 8 * scale, ty, size, "Esc leaves   type to use its shell");
+		draw_terminal_box(self, left + 8 * scale, ty, size, terminal_on(self) ? "Esc leaves   type to use its shell" : "Off: press a mode, Start or a key   Esc leaves");
 		/* its status lines (battery, position, pairing code) under its screen, one a line */
 		g_variant_iter_init(&iter, self->container_props);
 		while (g_variant_iter_next(&iter, "{&sv}", &key, NULL))
@@ -1244,6 +1263,7 @@ craft_client_draw_inventory(
 	 * inventory, head to feet then the off hand (anything), top to bottom
 	 * beside the main rows and the hotbar; slots 46..50.  An empty slot
 	 * shows what goes there, faintly, and says so under the mouse. */
+	if (robot_layout(self) == FALSE)
 	{
 		/* (0.94) ears, mask and back beside them, in a column of their own */
 		static const gchar *const hints[CRAFT_ARMOUR_N_SLOTS] = { "iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots", "torch",

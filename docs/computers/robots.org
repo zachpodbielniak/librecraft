@@ -49,6 +49,19 @@ Below the panel is your own inventory, to move things in and out.
 :END:
 A mode is a program and a label. Pressing a mode's button selects it: the robot's computer reboots and its shell runs the mode's program (and returns to the prompt when it ends). How many modes a robot has comes from its kind (=data/robots.yaml=): the worker robot has four, and kinds added later may have more or fewer; the panel shows as many buttons as the kind has.
 
+A new worker robot can work at once (0.97): its buttons are bound to programs every computer has in =rom/programs=. Put a pickaxe into the slot marked /tool/, a chest behind it if you like, and press one:
+
+[[file:../images/m91-robot-quarry.png]]
+
+| Button | Program | What it does |
+|--------+---------+--------------|
+| 1 Shell | none | only its shell |
+| 2 Tunnel | =tunnel [length]= | digs one wide and two high ahead, 32 blocks, and comes back |
+| 3 Quarry | =quarry [size] [depth]= | digs a square pit ahead, 5 across and 24 deep, a layer at a time; what it digs goes into a chest behind its start when it is full |
+| 4 Stairs | =stairs [depth]= | digs a stair down ahead that one can walk, 24 blocks, and comes back up |
+
+They turn back in time: when the battery runs low, when they carry all they can, or when something is too hard for the tool. In the shell you can give them other numbers (=quarry 9 40=). =labels:= and =programs:= in =data/robots.yaml= say what a kind begins with. Binding a mode replaces what was on it.
+
 Bind a program to a mode:
 
 - in the robot's own shell: =mode 1 quarry.lua Quarry= (=mode= alone lists them);

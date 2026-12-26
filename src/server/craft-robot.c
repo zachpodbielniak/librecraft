@@ -80,6 +80,8 @@ spec_free(
 	CraftRobotSpec *s = data;
 
 	g_free(s->name);
+	g_strfreev(s->labels);
+	g_strfreev(s->programs);
 	g_free(s);
 }
 
@@ -141,6 +143,30 @@ valid_name(
 		if (!g_ascii_islower(name[i]) && !g_ascii_isdigit(name[i]) && name[i] != '_')
 			return FALSE;
 	return TRUE;
+}
+
+/* a list of texts of a robot, at most @most of them; NULL without one */
+static gchar **
+words(
+	YamlMapping *m,
+	const gchar *key,
+	guint        most
+){
+	YamlSequence *q = yaml_mapping_has_member(m, key) ? yaml_mapping_get_sequence_member(m, key) : NULL;
+	GPtrArray *out;
+	guint i;
+
+	if (q == NULL)
+		return NULL;
+	out = g_ptr_array_new();
+	for (i = 0; i < yaml_sequence_get_length(q) && i < most; i++)
+	{
+		const gchar *t = yaml_sequence_get_string_element(q, i);
+
+		g_ptr_array_add(out, g_strdup(t != NULL && strlen(t) <= 24 ? t : ""));
+	}
+	g_ptr_array_add(out, NULL);
+	return (gchar **)g_ptr_array_free(out, FALSE);
 }
 
 /**
@@ -210,6 +236,8 @@ craft_robot_table_load(
 		s->dig_wh = num(m, "dig-wh", 0.5, 0.0, 1000.0);
 		s->idle_w = num(m, "idle-w", 10.0, 0.0, 100000.0);
 		s->health = num(m, "health", 40.0, 1.0, 100000.0);
+		s->labels = words(m, "labels", s->modes);
+		s->programs = words(m, "programs", s->modes);
 		g_ptr_array_add(self->specs, s);
 	}
 	return g_steal_pointer(&self);
@@ -371,7 +399,16 @@ load_modes(
 	p->modes_loaded = TRUE;
 	bytes = craft_computer_fs_read(p->computer, MODES_FILE, NULL);
 	if (bytes == NULL)
+	{
+		/* (0.97) nothing bound yet: what its kind comes with */
+		for (i = 0; p->spec->labels != NULL && p->spec->labels[i] != NULL; i++)
+			if (p->labels[i] == NULL && *p->spec->labels[i] != '\0')
+				p->labels[i] = g_strdup(p->spec->labels[i]);
+		for (i = 0; p->spec->programs != NULL && p->spec->programs[i] != NULL; i++)
+			if (p->programs[i] == NULL && *p->spec->programs[i] != '\0')
+				p->programs[i] = g_strdup(p->spec->programs[i]);
 		return;
+	}
 	data = g_bytes_get_data(bytes, &len);
 	text = g_strndup(data, MIN(len, (gsize)4096));
 	/* one line a mode: "<n>\t<label>\t<program>" */

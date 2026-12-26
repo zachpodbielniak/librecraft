@@ -689,6 +689,10 @@ gboolean       craft_mobile_grid_handle      (CraftServer       *self,
                                               CraftSession      *s,
                                               CraftPacketType    type,
                                               GVariant          *body);
+gboolean       craft_mobile_grid_stand       (CraftServer       *self,
+                                              CraftVehicle      *v,
+                                              guint              seat,
+                                              gdouble           *out);
 CraftVehicle  *craft_mobile_grid_aboard      (CraftTickRegion   *region,
                                               const gdouble     *feet);
 gboolean       craft_mobile_grid_comfort     (CraftServer       *self,

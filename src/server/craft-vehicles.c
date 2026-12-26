@@ -529,7 +529,8 @@ craft_vehicles_dismount(
 		if (s->seat == 0 && craft_vehicle_get_camper(v) == NULL)
 			craft_rent_note_vehicle(self, s->name, craft_vehicle_get_uid(v), st.pos[0], st.pos[2]);
 		yaw = st.yaw * G_PI / 180.0;
-		for (k = 0; k < 3; k++)
+		/* (0.97) in a room on wheels one gets up into the room */
+		for (k = craft_mobile_grid_stand(self, v, s->seat, s->pos) ? 3 : 0; k < 3; k++)
 		{
 			gdouble p[3];
 			gint bx;

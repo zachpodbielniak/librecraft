@@ -560,6 +560,70 @@ inside(
 }
 
 /**
+ * craft_mobile_grid_stand: (skip)
+ * @self: the server
+ * @v: a vehicle
+ * @seat: the seat one gets up from
+ * @out: (out) (array fixed-size=3): where to stand, in the world
+ *
+ * The free place in a camper's room nearest to a seat (0.97): getting up
+ * put the driver beside the middle of the vehicle, which in a motorhome is
+ * under its floor.
+ *
+ * Returns: whether it has a room with such a place
+ */
+gboolean
+craft_mobile_grid_stand(
+	CraftServer  *self,
+	CraftVehicle *v,
+	guint         seat,
+	gdouble      *out
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	gint from[3] = { -1, -1, -1 };
+	guint size[3];
+	guint n;
+	guint i;
+	gint best = G_MAXINT;
+
+	if (c == NULL)
+		return FALSE;
+	pose(v);
+	lrg_voxel_grid_get_size(c->grid, &size[0], &size[1], &size[2]);
+	n = size[0] * size[1] * size[2];
+	/* 1. the seat: the left half's drives (as handle_use() has it) */
+	for (i = 0; i < n; i++)
+	{
+		gint at[3] = { (gint)(i % size[0]), (gint)(i / size[0] % size[1]), (gint)(i / size[0] / size[1]) };
+
+		if (craft_camper_fixture_of(self->registry, lrg_voxel_grid_get_voxel(c->grid, at[0], at[1], at[2], NULL)) == CRAFT_CAMPER_FIXTURE_SEAT &&
+		    (from[0] < 0 || ((guint)at[0] < size[0] / 2) == (seat == 0)))
+			memcpy(from, at, sizeof(from));
+	}
+	if (from[0] < 0)
+		return FALSE;
+	/* 2. the nearest place with a floor, room for a head and walls about it */
+	for (i = 0; i < n; i++)
+	{
+		gint at[3] = { (gint)(i % size[0]), (gint)(i / size[0] % size[1]), (gint)(i / size[0] / size[1]) };
+		gint d = (at[0] - from[0]) * (at[0] - from[0]) + (at[2] - from[2]) * (at[2] - from[2]);
+		gdouble l[3];
+
+		if (d >= best || at[1] != from[1] || at[1] < 1 || (guint)at[1] + 1 >= size[1] ||
+		    lrg_voxel_grid_get_voxel(c->grid, at[0], at[1], at[2], NULL) != LRG_VOXEL_AIR ||
+		    lrg_voxel_grid_get_voxel(c->grid, at[0], at[1] + 1, at[2], NULL) != LRG_VOXEL_AIR ||
+		    !lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_grid_get_voxel(c->grid, at[0], at[1] - 1, at[2], NULL)))
+			continue;
+		best = d;
+		l[0] = at[0] + 0.5;
+		l[1] = at[1] + 0.02;
+		l[2] = at[2] + 0.5;
+		lrg_voxel_grid_to_world(c->grid, l, out);
+	}
+	return best != G_MAXINT;
+}
+
+/**
  * craft_mobile_grid_aboard: (skip)
  * @region: a region
  * @feet: a player's feet

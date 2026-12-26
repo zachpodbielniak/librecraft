@@ -1876,6 +1876,23 @@ craft_player_send_container(
 		                                                     craft_inventory_to_variant(inv), g_variant_dict_end(&props))));
 		return;
 	}
+	/* a vehicle's load is that vehicle's */
+	if (s->container_vehicle != 0 && inv != NULL)
+	{
+		CraftEntity *e = craft_region_find_entity(region, s->container_vehicle);
+		g_autofree gchar *title = (e != NULL && CRAFT_IS_VEHICLE(e)) ? g_strdup_printf("%s: cargo", craft_vehicle_get_spec(CRAFT_VEHICLE(e))->label) : NULL;
+		GVariantDict props;
+
+		if (title != NULL)
+		{
+			g_variant_dict_init(&props, NULL);
+			g_variant_dict_insert(&props, "title", "s", title);
+			craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
+			                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
+			                                                     craft_inventory_to_variant(inv), g_variant_dict_end(&props))));
+			return;
+		}
+	}
 	/* (0.97) a locker, a fridge or a shelf is called what it is, not a chest */
 	if (s->container_vehicle == 0 && inv != NULL && g_strcmp0(craft_block_entity_get_kind(be), "chest") == 0)
 	{

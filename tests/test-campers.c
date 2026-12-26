@@ -396,6 +396,33 @@ test_way_in(
 	g_assert_cmpuint(b->teleports, ==, before + 1);
 }
 
+/* up from the driver's seat (0.97): into the aisle, not under the floor */
+static void
+test_stand_up(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint id;
+	guint mounts;
+	guint teleports;
+
+	(void)data;
+	id = summon(w, "motorhome");
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] - 0.5, w->base[1] + 2.0, w->base[2] - 2.5);
+	bot_pump(b, 300);
+	mounts = b->mounts;
+	use(w, id, 1, 2, 2, FALSE);
+	BOT_WAIT(b, b->mounts > mounts);
+	teleports = b->teleports;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+	BOT_WAIT(b, b->teleports > teleports);
+	g_assert_cmpfloat(fabs(b->teleported[1] - (w->base[1] + 2.0)), <, 0.05);
+	/* the cell beside it: (2, 2, 2), the pivot (3, 0, 6) at the base */
+	g_assert_cmpfloat(fabs(b->teleported[0] - (w->base[0] - 0.5)), <, 0.05);
+	g_assert_cmpfloat(fabs(b->teleported[2] - (w->base[2] - 3.5)), <, 0.05);
+}
+
 /* the stove, the sink, the panel, the generator, the heater/AC */
 static void
 test_fittings(
@@ -813,6 +840,7 @@ main(
 	g_test_add_func("/campers/bad-layout", test_bad_layout);
 	g_test_add("/campers/interior", World, NULL, setup, test_interior, teardown);
 	g_test_add("/campers/way-in", World, NULL, setup, test_way_in, teardown);
+	g_test_add("/campers/stand-up", World, NULL, setup, test_stand_up, teardown);
 	g_test_add("/campers/fittings", World, NULL, setup, test_fittings, teardown);
 	g_test_add("/campers/building", World, NULL, setup, test_building, teardown);
 	g_test_add("/campers/bed-travels", World, NULL, setup, test_bed_travels, teardown);

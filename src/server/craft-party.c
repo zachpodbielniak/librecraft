@@ -272,10 +272,6 @@ remove_member(
 	refresh_name(self, low);
 	if (online(self, low) != NULL)
 		craft_train_base_party_changed(self, online(self, low), FALSE);
-	/* the leader's train was everyone's: they live on the next one's now */
-	for (i = 0; led && i < p->members->len; i++)
-		if (online(self, g_ptr_array_index(p->members, i)) != NULL)
-			craft_train_base_party_changed(self, online(self, g_ptr_array_index(p->members, i)), FALSE);
 	if (p->members->len == 1)
 	{
 		g_autofree gchar *last = g_ascii_strdown(g_ptr_array_index(p->members, 0), -1);
@@ -284,7 +280,14 @@ remove_member(
 		g_hash_table_remove(ps->of, last);
 		g_ptr_array_set_size(p->members, 0);
 		refresh_name(self, last);
+		/* (told once it is over: they wake on a train of their own) */
+		if (led && online(self, last) != NULL)
+			craft_train_base_party_changed(self, online(self, last), FALSE);
 	}
+	/* the leader's train was everyone's: they live on the next one's now */
+	for (i = 0; led && i < p->members->len; i++)
+		if (online(self, g_ptr_array_index(p->members, i)) != NULL)
+			craft_train_base_party_changed(self, online(self, g_ptr_array_index(p->members, i)), FALSE);
 	if (p->members->len == 0)
 		g_ptr_array_remove(ps->all, p);
 }

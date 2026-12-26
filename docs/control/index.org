@@ -95,6 +95,7 @@ The way is A* over the cells feet can be in (=plan()=): steps up of one, falls o
 - It does not climb, swim down, or aim ahead of a moving target. =drive= takes a train along its track, but a car straight at the place: it finds no way round a block of houses.
 - =find= looks at most 64 blocks away, and only at what the client has loaded.
 - Fighting with a gun aims at the body and does not lead.
+- Work (=dig=, =craft=, =smelt=, =place=, =surface=) is put down when the player has lost more than two hearts since it began (0.97): the answer says so, and what to do about it is up to the caller.
 - One controlled player a game. For many players at once there is =make loadtest=.
 
 * Tests

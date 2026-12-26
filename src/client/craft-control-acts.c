@@ -657,6 +657,26 @@ ready_tool(
 		craft_input_hold(KEY_ONE + best, 0.0);
 }
 
+/* whether stepping into a cell means falling further than one walks away from */
+static gboolean
+drops_off(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	gint down;
+
+	for (down = 0; down <= 4; down++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, x, y - down, z);
+
+		if (solid(c, x, y - down, z) || (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id)))
+			return FALSE;
+	}
+	return TRUE;
+}
+
 /*
  * tunnel:
  *
@@ -773,6 +793,11 @@ tunnel(
 	{
 		gdouble at[3] = { feet[0] + go[0] + 0.5, c->pos[1] + EYE, feet[2] + go[1] + 0.5 };
 
+		if (drops_off(c, feet[0] + go[0], feet[1], feet[2] + go[1]))
+		{
+			job->why = g_strdup_printf("there is a drop at %d %d %d", feet[0] + go[0], feet[1], feet[2] + go[1]);
+			return CRAFT_JOB_FAILED;
+		}
 		job->step_to[0] = feet[0] + go[0];
 		job->step_to[1] = feet[1] + step;
 		job->step_to[2] = feet[2] + go[1];
@@ -857,11 +882,28 @@ step_surface(
 		;
 	if (y <= feet[1] + 1 && c->on_ground && leads_out(c, feet))
 		return CRAFT_JOB_DONE;
-	/* a stair rises as far as it goes: along the way it began */
-	job->cell[0] = feet[0] + 48;
-	job->cell[1] = feet[1] + 48;
-	job->cell[2] = feet[2];
-	return tunnel(self, job, dt);
+	/* a stair rises as far as it goes: along the way it began, and another way
+	 * where that ends at a cliff, or in something that does not break */
+	{
+		static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+		CraftJobState s;
+
+		job->cell[0] = feet[0] + side[job->tries & 3u][0] * 48;
+		job->cell[1] = feet[1] + 48;
+		job->cell[2] = feet[2] + side[job->tries & 3u][1] * 48;
+		s = tunnel(self, job, dt);
+		if (s == CRAFT_JOB_FAILED && job->tries < 11)
+		{
+			g_clear_pointer(&job->why, g_free);
+			craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+			job->tries++;
+			job->number[2] = 0.0;
+			job->number[3] = 0.0;
+			job->stepping = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		return s;
+	}
 }
 
 static void
@@ -1421,11 +1463,15 @@ free_spot(
 				gdouble ahead = -sin(yaw) * x - cos(yaw) * z;
 				gdouble far_ = sqrt((gdouble)(x * x + z * z));
 
-				if ((ABS(x) < 2 && ABS(z) < 2) || !in_arm(c, at) || lrg_voxel_world_get_voxel(c->world, at[0], at[1], at[2]) != LRG_VOXEL_AIR ||
+				if ((x == 0 && z == 0) || !in_arm(c, at) || lrg_voxel_world_get_voxel(c->world, at[0], at[1], at[2]) != LRG_VOXEL_AIR ||
 				    lrg_voxel_world_get_voxel(c->world, at[0], at[1] + 1, at[2]) != LRG_VOXEL_AIR ||
 				    height_of(c, at[0], at[1] - 1, at[2]) < 0.95f)
 					continue;
 				at[3] = (gint)((ahead - fabs(far_ - 2.0) * 2.0 - ABS(y)) * 100.0);
+				/* right beside the player only where there is nothing else: in a
+				 * tunnel there is not */
+				if (ABS(x) < 2 && ABS(z) < 2)
+					at[3] -= 2000;
 				g_array_append_vals(found, at, 1);
 			}
 	/* the best of them, or the next best, and so on */

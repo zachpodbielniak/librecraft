@@ -109,7 +109,7 @@ chapters:
         goal: { research: [electricity] }
       - id: bitumen
         title: Find bitumen
-        text: "Black oil seeps show on the ground above some reservoirs; dig one up with a shovel. Four bitumen at the desk research oil, which brings the generators."
+        text: "Oil seeps out of the ground above some reservoirs: a single black block, and at every other one an abandoned derrick, a tower of steel, stands beside it. Dig the seep up with a shovel. Its four bitumen at the desk research oil, which brings the generators."
         goal: { have: [bitumen], count: 4 }
       - id: oil-research
         title: Research oil

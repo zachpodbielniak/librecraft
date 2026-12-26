@@ -271,6 +271,16 @@ craft_control_frame(
 		}
 		/* (what waits for a window to open waits for frames, however slow they are) */
 		s = job->step(self, job, MIN(dt, 0.1));
+		/* work is put down when something keeps hurting whoever does it: the
+		 * caller decides what to do about it (it swung on to its death) */
+		if (s == CRAFT_JOB_GOES_ON && self->client->health < job->health - 4.5 &&
+		    (g_strcmp0(job->name, "dig") == 0 || g_strcmp0(job->name, "smelt") == 0 || g_strcmp0(job->name, "craft") == 0 ||
+		     g_strcmp0(job->name, "place") == 0 || g_strcmp0(job->name, "surface") == 0))
+		{
+			g_free(job->why);
+			job->why = g_strdup("something hurts the player: see to that first (state says who is near)");
+			s = CRAFT_JOB_FAILED;
+		}
 		/* the item is in the hand: now what it is for */
 		if (s == CRAFT_JOB_DONE && job->then != NULL)
 		{

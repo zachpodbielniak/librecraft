@@ -61,7 +61,7 @@ materials:
   lava_flow_2: { hardness: -1, resistance: 100, drops: none }
   lava_flow_3: { hardness: -1, resistance: 100, drops: none }
   crude_oil: { hardness: -1, resistance: 100, drops: none }
-  oil_seep: { hardness: 0.8, tool: shovel, resistance: 0.8, drops: [{ item: bitumen, count: 2 }] }
+  oil_seep: { hardness: 0.8, tool: shovel, resistance: 0.8, drops: [{ item: bitumen, count: 4 }] }  # (0.97) one seep is what oil research asks for: a seep is a single block, and the next may be 300 blocks on
   cable: { hardness: 0.5, resistance: 1 }
   pipe: { hardness: 1, tool: pickaxe, resistance: 3 }
   combustion_generator: { hardness: 3.5, tool: pickaxe, tier: 2, resistance: 6 }

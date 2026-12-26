@@ -1665,7 +1665,9 @@ layout_house(
 		{
 			/* the living room at the front, the kitchen and a bedroom behind */
 			wall_v(f, yb, mid, gw + 1, f->w - 3, gw + (f->w - gw) / 2);
-			wall_u(f, yb, gw + split / 2 + split / 2, mid + 1, f->d - 2, mid + 2);
+			/* (0.97, city3) the way between the two is where one comes in: it was
+			 * a block further, and the wall ended in the living room's doorway */
+			wall_u(f, yb, gw + split / 2 + split / 2, mid + 1, f->d - 2, city->climbs ? mid + 1 : mid + 2);
 			city_fixture(f, gw + 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[1]);
 			city_fixture(f, gw + 2, y, f->d - 2, city->cabinet, 0, -1, 0);
 			city_fixture(f, gw + 3, y, f->d - 2, city->fridge, 0, -1, bp->loot[1]);
@@ -1673,8 +1675,13 @@ layout_house(
 			city_fixture(f, gw + 1, y, 1, city->bookshelf, 0, 1, 0);
 			put(f, gw + 2, y, 2, city->table);
 			city_fixture(f, gw + 3, y, 2, city->chair, -1, 0, 0);
-			city_fixture(f, f->w - 3, y, f->d - 2, city->bed, 0, -1, 0);
-			city_fixture(f, f->w - 3, y, mid + 1, city->desk, 0, 1, bp->loot[2]);
+			/* (0.97, city3) where the back room is a block wide beside the stairs
+			 * it is the way to them, and no place for a bed and a desk */
+			if (!city->climbs || f->w - 3 > gw + split / 2 + split / 2 + 1)
+			{
+				city_fixture(f, f->w - 3, y, f->d - 2, city->bed, 0, -1, 0);
+				city_fixture(f, f->w - 3, y, mid + 1, city->desk, 0, 1, bp->loot[2]);
+			}
 			city_fixture(f, gw + 2, y, 1, city->cabinet, 0, 1, bp->loot[0]);
 			/* the garage: its door on the street, a locker at the back, a car */
 			if (gw > 0)
@@ -1725,9 +1732,15 @@ layout_apartment(
 		{
 			gint a = 1 + (f->w - 2) * k / units;
 			gint b = 1 + (f->w - 2) * (k + 1) / units - 1;
+			gint way = -1;
 
+			/* (0.97, city3) a flat whose door was cut away with the corner of
+			 * the house is entered from the one beside it */
+			if (k > 0 && city->climbs && f->shaped && f->d >= 10 &&
+			    (!town_in_shape(f, fl, 1 + (f->w - 2) * (k - 1) / units + 1, 1) || !town_in_shape(f, fl, a + 1, 1)))
+				way = 6;
 			if (k > 0)
-				wall_u(f, yb, a - 1 < 1 ? 1 : a, 3, f->d - 2, -1);
+				wall_u(f, yb, a - 1 < 1 ? 1 : a, 3, f->d - 2, way);
 			/* the unit's door off the corridor */
 			put(f, a + 1, y, 2, LRG_VOXEL_AIR);
 			put(f, a + 1, y + 1, 2, LRG_VOXEL_AIR);

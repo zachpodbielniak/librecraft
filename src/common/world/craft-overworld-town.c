@@ -1540,6 +1540,10 @@ town_frame_shape(
 			continue;
 		if (i == SHAPE_U && f->w < 16)
 			continue;
+		/* (0.97, city3) flats have their access gallery along the front, and a
+		 * set-back went right through it: no doors from there on up */
+		if (i == SHAPE_STEPPED && f->city->climbs && f->bp->layout == LAYOUT_APARTMENT)
+			continue;
 		pick[n++] = i;
 	}
 	if (n > 0)

@@ -489,6 +489,164 @@ test_ways_in(
 	g_assert_cmpuint(shut, ==, 0);
 }
 
+#define REACH_W (288)
+#define REACH_H (40)
+#define REACH(X, Y, Z) (((gsize)(Y) * REACH_W + (gsize)(Z)) * REACH_W + (gsize)(X))
+
+/*
+ * on foot from the street one gets to whatever a city has to find (0.97):
+ * steps of one block up, falls of three, two blocks of headroom, doors.
+ * Kitchens lay behind walls without a way through, and storeys without one
+ * up.
+ */
+static void
+test_reach(
+	Fixture       *f,
+	gconstpointer  data
+){
+	static const gint side[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	g_autoptr(GError) error = NULL;
+	g_auto(GStrv) which = g_strsplit(data, " ", 2);
+	g_autoptr(CraftWorldGenerator) gen = craft_world_generator_new(f->reg, which[0], craft_world_seed_from_string(which[1]), -256, 511, &error);
+	g_autofree guint8 *solid = g_new0(guint8, REACH_W * REACH_W * REACH_H);
+	g_autofree guint8 *been = g_new0(guint8, REACH_W * REACH_W * REACH_H);
+	g_autofree guint8 *stock = g_new0(guint8, REACH_W * REACH_W * REACH_H);
+	g_autoptr(GArray) todo = g_array_new(FALSE, FALSE, sizeof(guint32));
+	g_autoptr(GHashTable) missed = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint shelves = 0;
+	guint lost = 0;
+	guint i;
+	gint base;
+	gint x0 = -REACH_W / 2;
+	gint y0;
+	gint cx;
+	gint cy;
+	gint cz;
+	gint x;
+	gint y;
+	gint z;
+
+	g_assert_no_error(error);
+	base = craft_world_generator_surface_height(gen, 0, 0);
+	y0 = base - 3;
+	for (cx = x0 >> 5; cx <= (x0 + REACH_W - 1) >> 5; cx++)
+		for (cz = x0 >> 5; cz <= (x0 + REACH_W - 1) >> 5; cz++)
+			for (cy = y0 >> 5; cy <= (y0 + REACH_H - 1) >> 5; cy++)
+			{
+				g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), cx, cy, cz);
+
+				for (x = MAX(cx * 32, x0); x < MIN(cx * 32 + 32, x0 + REACH_W); x++)
+					for (z = MAX(cz * 32, x0); z < MIN(cz * 32 + 32, x0 + REACH_W); z++)
+						for (y = MAX(cy * 32, y0); y < MIN(cy * 32 + 32, y0 + REACH_H); y++)
+						{
+							guint16 id = lrg_voxel_chunk_get(c, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31));
+							const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(f->reg, id) : NULL;
+							gsize at = REACH(x - x0, y - y0, z - x0);
+
+							if (id == LRG_VOXEL_AIR)
+								continue;
+							solid[at] = lrg_voxel_block_registry_is_collidable(f->reg, id) && strstr(name, "door") == NULL;
+							stock[at] = craft_block_entity_is_storage(name) &&
+							            (lrg_voxel_chunk_get_state(c, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31)) & 0xffu) != 0;
+						}
+			}
+	/* 1. from every place under the open sky at the edge of a road: the ground */
+	for (x = 1; x < REACH_W - 1; x++)
+		for (z = 1; z < REACH_W - 1; z++)
+			for (y = REACH_H - 3; y > 0; y--)
+				if (solid[REACH(x, y, z)])
+				{
+					if (ABS(y - 3) <= 1)
+					{
+						guint32 at = (guint32)REACH(x, y + 1, z);
+
+						been[at] = 1;
+						g_array_append_val(todo, at);
+					}
+					break;
+				}
+	/* 2. and on from there */
+	for (i = 0; i < todo->len; i++)
+	{
+		guint32 at = g_array_index(todo, guint32, i);
+		gint px = (gint)(at % REACH_W);
+		gint pz = (gint)(at / REACH_W % REACH_W);
+		gint py = (gint)(at / REACH_W / REACH_W);
+		guint d;
+
+		for (d = 0; d < 4; d++)
+		{
+			gint nx = px + side[d][0];
+			gint nz = pz + side[d][1];
+			gint up;
+
+			if (nx < 1 || nz < 1 || nx >= REACH_W - 1 || nz >= REACH_W - 1)
+				continue;
+			for (up = 1; up >= -3; up--)
+			{
+				gint ny = py + up;
+				guint32 to;
+
+				if (ny < 1 || ny + 2 >= REACH_H)
+					continue;
+				if (solid[REACH(nx, ny, nz)] || solid[REACH(nx, ny + 1, nz)] || !solid[REACH(nx, ny - 1, nz)] ||
+				    (up > 0 && solid[REACH(px, py + 2, pz)]) || (up < 0 && solid[REACH(nx, py + 1, nz)]))
+					continue;
+				to = (guint32)REACH(nx, ny, nz);
+				if (!been[to])
+				{
+					been[to] = 1;
+					g_array_append_val(todo, to);
+				}
+				break;
+			}
+		}
+	}
+	/* 3. what is nowhere near any of it */
+	for (y = 1; y < REACH_H - 3; y++)
+		/* (what stands at the edge may have its door beyond it) */
+		for (z = 36; z < REACH_W - 36; z++)
+			for (x = 36; x < REACH_W - 36; x++)
+			{
+				gboolean near = FALSE;
+				gint dx;
+				gint dy;
+				gint dz;
+
+				if (!stock[REACH(x, y, z)])
+					continue;
+				shelves++;
+				/* one stands before it, or a step off with nothing between */
+				for (dy = -1; dy <= 1 && !near; dy++)
+					for (i = 0; i < 4 && !near; i++)
+					{
+						dx = side[i][0];
+						dz = side[i][1];
+						near = been[REACH(x + dx, y + dy, z + dz)] ||
+						       (!solid[REACH(x + dx, y, z + dz)] && been[REACH(x + 2 * dx, y + dy, z + 2 * dz)]);
+					}
+				if (!near)
+				{
+					g_autofree gchar *what = craft_world_generator_city_at(gen, x + x0, z + x0);
+					gchar *key = g_strdup_printf("%s, storey %d", what, (y - 4) / 4);
+
+					lost++;
+					g_hash_table_insert(missed, key, GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(missed, key)) + 1));
+					if (lost <= 12)
+						g_test_message("out of reach at %d %d %d: %s", x + x0, y + y0, z + x0, what);
+				}
+			}
+	g_hash_table_iter_init(&iter, missed);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		g_test_message("  %u in %s", GPOINTER_TO_UINT(v), (const gchar *)k);
+	g_test_message("%u stocked, %u out of reach", shelves, lost);
+	g_assert_cmpuint(shelves, >, 60);
+	g_assert_cmpuint(lost, ==, 0);
+}
+
 /* every loot table a city names is in data/loot.yaml */
 static void
 test_loot_tables(
@@ -743,6 +901,9 @@ main(
 	g_test_add("/city/ways-in/town", Fixture, "city3 librecraft", fixture_setup, test_ways_in, fixture_teardown);
 	g_test_add("/city/ways-in/hospital", Fixture, "city3 777", fixture_setup, test_ways_in, fixture_teardown);
 	g_test_add("/city/ways-in/downtown", Fixture, "city3 4242", fixture_setup, test_ways_in, fixture_teardown);
+	g_test_add("/city/reach/town", Fixture, "city3 librecraft", fixture_setup, test_reach, fixture_teardown);
+	g_test_add("/city/reach/hospital", Fixture, "city3 777", fixture_setup, test_reach, fixture_teardown);
+	g_test_add("/city/reach/downtown", Fixture, "city3 4242", fixture_setup, test_reach, fixture_teardown);
 	g_test_add_func("/city/loot-tables", test_loot_tables);
 	g_test_add("/city/server", World, NULL, world_setup, test_server, world_teardown);
 	return g_test_run();

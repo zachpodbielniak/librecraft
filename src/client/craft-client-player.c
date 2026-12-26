@@ -913,7 +913,9 @@ opens_instead(
 ){
 	const LrgVoxelRayHit *t = self->rv_has_target ? &self->rv_target : &self->target;
 
-	if (!craft_client_key_pressed(self, CRAFT_KEY_USE) || craft_client_key_down(self, CRAFT_KEY_SNEAK) ||
+	gboolean sneak = craft_client_key_down(self, CRAFT_KEY_SNEAK);
+
+	if (!craft_client_key_pressed(self, CRAFT_KEY_USE) ||
 	    g_get_monotonic_time() < self->next_shot + G_USEC_PER_SEC)
 		return FALSE;
 	if (self->looking_at != 0)
@@ -929,6 +931,11 @@ opens_instead(
 	}
 	if ((!self->rv_has_target && !self->has_target) || t->distance > 3.2)
 		return FALSE;
+	/* (sneaking, with somebody it asks for work, opens a load or picks a robot
+	 * up, as above; with a block only a stall has more to say: one shoots
+	 * from cover sneaking) */
+	if (sneak)
+		return !self->rv_has_target && g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, craft_parts_whole(self->parts, t->id)), "trade_stall") == 0;
 	if (self->rv_has_target)
 		return craft_camper_fixture_of(self->registry, t->id) != CRAFT_CAMPER_FIXTURE_NONE;
 	return self->usable != NULL && g_hash_table_contains(self->usable, GUINT_TO_POINTER((guint)craft_parts_whole(self->parts, t->id)));

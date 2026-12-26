@@ -449,7 +449,11 @@ fill_title(
 		{
 			const CraftItemDef *d = craft_item_registry_get(self->items, c->item);
 
-			g_string_append(t, d != NULL ? d->name : "?");
+			{
+				g_autofree gchar *name = g_strdelimit(g_strdup(d != NULL ? d->name : "?"), "_", ' ');
+
+				g_string_append(t, name);
+			}
 			p += 5;
 		}
 		else if (g_str_has_prefix(p, "{target}"))

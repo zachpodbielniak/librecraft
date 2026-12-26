@@ -104,6 +104,14 @@ wear_armour(
 			wear = (guint)MAX(1.0, dmg->amount);
 		st.damage = (guint16)MIN(65535u, st.damage + wear);
 		craft_inventory_set(s->armour, i, st.damage >= def->durability ? NULL : &st);
+		/* (0.97) it was simply gone, in the middle of a fight */
+		if (st.damage >= def->durability)
+		{
+			g_autofree gchar *name = g_strdelimit(g_strdup(def->name), "_", ' ');
+			g_autofree gchar *line = g_strdup_printf("Your %s is in pieces.", name);
+
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+		}
 		s->inv_dirty = TRUE;
 	}
 }

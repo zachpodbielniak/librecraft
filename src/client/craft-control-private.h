@@ -77,6 +77,7 @@ struct _CraftJob
 	gchar          *what;     /* (owned) (nullable) */
 	guint           count;
 	guint           done;
+	guint           rv;       /* @cell is one of this camper's or car's, 0: the world's */
 	guint           entity;
 	guint           train;     /* a car of a train instead: 0 for none */
 	guint           car;

@@ -1083,6 +1083,23 @@ step_use(
 		}
 		at[1] += 1.6;
 	}
+	else if (job->rv != 0)
+	{
+		/* (it may be under way: where its cell is now) */
+		if (!craft_client_rv_middle(c, job->rv, job->cell, at))
+		{
+			job->why = g_strdup("it is gone");
+			return CRAFT_JOB_FAILED;
+		}
+		if (job->phase == 1)
+		{
+			static const gdouble off[3] = { 0.0, 0.3, -0.3 };
+
+			at[0] += off[job->tries % 3];
+			at[1] += off[job->tries / 3 % 3];
+			at[2] += off[job->tries / 9 % 3];
+		}
+	}
 	else
 		aim_point(job->cell, job->tries, at);
 	{
@@ -1144,7 +1161,7 @@ step_use(
 		if (job->timer > 0.0)
 		{
 			/* (somebody behind a shelf is not used, the shelf is: whom the game names is meant) */
-			gboolean on = (e != NULL) ? c->looking_at == e->id || !c->has_target || c->target.distance > 5.5 : c->has_target && c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2];
+			gboolean on = (job->rv != 0) ? c->rv_has_target && c->rv_target_id == job->rv && c->rv_target.x == job->cell[0] && c->rv_target.y == job->cell[1] && c->rv_target.z == job->cell[2] : (e != NULL) ? c->looking_at == e->id || !c->has_target || c->target.distance > 5.5 : c->has_target && c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2];
 
 			if (on || ++job->tries >= AIM_POINTS)
 			{
@@ -1155,6 +1172,8 @@ step_use(
 					job->phase = 0;
 					if (e != NULL)
 						craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], 1.1);
+					else if (job->rv != 0)
+						craft_control_walk_to(&job->walk, at[0], floor(at[1]), at[2], 1.5);
 					else
 						craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.5);
 					return CRAFT_JOB_GOES_ON;
@@ -1168,7 +1187,11 @@ step_use(
 				if (job->number[0] > 0.0)
 					craft_control_action(c, CRAFT_KEY_SNEAK, 1.5);
 				job->phase = 2;
+				return CRAFT_JOB_GOES_ON;
 			}
+			/* the crosshair is where the last frame looked: a frame for the next place,
+			 * or it is pressed a place too far */
+			job->timer = -dt;
 		}
 		job->timer += dt;
 		return CRAFT_JOB_GOES_ON;
@@ -2011,6 +2034,8 @@ on_use(
 	CraftJob *job;
 	gint cell[3] = { 0, 0, 0 };
 	guint id = 0;
+	guint rv = 0;
+	gdouble mid[3] = { 0.0, 0.0, 0.0 };
 
 	WORLD_OR_LEAVE;
 	/* nothing said: what is held, wherever the player looks */
@@ -2051,14 +2076,25 @@ on_use(
 		with_item(job, call);
 		return;
 	}
+	else if (lrg_command_call_get_string(call, "block") != NULL && !lrg_command_call_has_param(call, "x") &&
+	         !craft_control_nearest(self, lrg_command_call_get_string(call, "block"), 48, TRUE, cell) &&
+	         craft_client_rv_find(self->client, lrg_command_call_get_string(call, "block"), 48.0, &rv, cell) &&
+	         craft_client_rv_middle(self->client, rv, cell, mid))
+	{
+		/* a fitting of a camper or a train car */
+	}
 	else if (!cell_of(self, call, cell))
 		return;
 	job = craft_control_begin(self, "use", call, step_use, 90.0);
 	job->entity = id;
+	job->rv = rv;
 	memcpy(job->cell, cell, sizeof(cell));
 	job->number[0] = lrg_command_call_get_boolean(call, "sneak", FALSE) ? 1.0 : 0.0;
 	job->number[1] = lrg_command_call_get_double(call, "seconds", 0.0);
-	craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 1.4);
+	if (rv != 0)
+		craft_control_walk_to(&job->walk, mid[0], floor(mid[1]), mid[2], 1.4);
+	else
+		craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 1.4);
 	with_item(job, call);
 }
 

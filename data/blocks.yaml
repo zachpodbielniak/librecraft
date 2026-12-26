@@ -2788,8 +2788,12 @@ blocks:
   - name: camper_wheel
     tiles: {all: 543}
     color: "#1c1c1c"
+    # round, as near as boxes get (0.97): it rolls along z, a camper's length
     boxes:
-      - [3, 0, 0, 13, 16, 16]
+      - [3, 0, 5, 13, 16, 11]
+      - [3, 1, 3, 13, 15, 13]
+      - [3, 3, 1, 13, 13, 15]
+      - [3, 5, 0, 13, 11, 16]
   - name: camper_hitch
     tiles: {all: 209}
     color: "#566573"

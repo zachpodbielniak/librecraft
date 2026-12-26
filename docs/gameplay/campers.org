@@ -63,7 +63,7 @@ Unlocked, anyone may come in, sleep in its beds, cook, drink and use its workben
 :PROPERTIES:
 :CUSTOM_ID: inside
 :END:
-Walk in through the door on the right side (use it to open it; it is two blocks high). Inside, every block of the room is a block like any other (aim at it, use it), and the camper's walls, floor, windows and roof keep you in. While it moves you move with it, turning when it turns. The HUD shows the camper you stand in: its battery, its water, and whether the generator and the heater/AC run.
+Walk in through the door on the right side. It is two blocks high, and its sill is higher than a jump: using it from the ground opens it and takes you up, and an open door can simply be walked into (0.97). Sneak and use it to open or shut it from outside. Inside, every block of the room is a block like any other (aim at it, use it), and the camper's walls, floor, windows and roof keep you in. While it moves you move with it, turning when it turns. The HUD shows the camper you stand in: its battery, its water, and whether the generator and the heater/AC run.
 
 | Fitting | Use it to |
 |---------+-----------|

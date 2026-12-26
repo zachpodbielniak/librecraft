@@ -568,6 +568,24 @@ craft_control_find(
 		json_object_set_boolean_member(o, "open", open_side(c, h->at));
 		json_array_add_object_element(a, o);
 	}
+	/* and the nearest in a camper or a train car */
+	if (what != NULL && json_array_get_length(a) < most)
+	{
+		guint id = 0;
+		gint cell[3];
+		gdouble at[3];
+
+		if (craft_client_rv_find(c, what, radius, &id, cell) && craft_client_rv_middle(c, id, cell, at))
+		{
+			const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(id));
+			JsonObject *o = json_object_new();
+
+			json_object_set_string_member(o, "block", what);
+			json_object_set_string_member(o, "in", (e != NULL && e->vehicle != NULL) ? e->vehicle : "a train car");
+			json_object_set_array_member(o, "at", place(at));
+			json_array_add_object_element(a, o);
+		}
+	}
 	return a;
 }
 

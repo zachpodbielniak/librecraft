@@ -876,26 +876,44 @@ use_door(
 	return to == open;
 }
 
-/* below_floor: whether the player stands lower than the room's floor (a
- * train car's is over a block above the ground beside the track) */
+/* door_foot: the lowest cell of the door at a cell, @y itself when it is none */
+static gint
+door_foot(
+	CraftServer *self,
+	CraftCamper *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	while (y > 0 && craft_camper_door_of(self->registry, lrg_voxel_grid_get_voxel(c->grid, x, y - 1, z, NULL), NULL, NULL))
+		y--;
+	return y;
+}
+
+/* below_floor: whether the player stands lower than the room's floor at
+ * @floor: a train car's and a camper's are over a block above the ground,
+ * higher than anyone jumps (campers since 0.97) */
 static gboolean
 below_floor(
 	CraftSession *s,
-	CraftVehicle *v
+	CraftVehicle *v,
+	gint          floor
 ){
 	gdouble l[3];
 
 	lrg_voxel_grid_to_local(((CraftCamper *)craft_vehicle_get_camper(v))->grid, s->pos, l);
-	return craft_vehicle_get_spec(v)->car_room != CRAFT_CAR_ROOM_NONE && l[1] < 1.6;
+	return floor > 1 && l[1] < floor - 0.4;
 }
 
-/* board: up the steps of a train car: a player on the ground gets to stand
- * in it, just inside the door (or on the deck's edge) at @x, @z */
+/* board: up the steps of a train car or a camper: a player on the ground
+ * gets to stand in it, just inside the door (or on the deck's edge) at
+ * @x, @z, on the floor at @y */
 static void
 board(
 	CraftSession *s,
 	CraftVehicle *v,
 	gint          x,
+	gint          y,
 	gint          z
 ){
 	CraftCamper *c = craft_vehicle_get_camper(v);
@@ -905,11 +923,11 @@ board(
 
 	lrg_voxel_grid_get_size(c->grid, &sx, NULL, &sz);
 	l[0] = CLAMP(x, 1, (gint)sx - 2) + 0.5;
-	l[1] = 2.02;
+	l[1] = y + 0.02;
 	l[2] = CLAMP(z, 1, (gint)sz - 2) + 0.5;
 	/* something is built there: stay outside */
-	if (lrg_voxel_grid_get_voxel(c->grid, (gint)l[0], 2, (gint)l[2], NULL) != LRG_VOXEL_AIR ||
-	    lrg_voxel_grid_get_voxel(c->grid, (gint)l[0], 3, (gint)l[2], NULL) != LRG_VOXEL_AIR)
+	if (lrg_voxel_grid_get_voxel(c->grid, (gint)l[0], y, (gint)l[2], NULL) != LRG_VOXEL_AIR ||
+	    lrg_voxel_grid_get_voxel(c->grid, (gint)l[0], y + 1, (gint)l[2], NULL) != LRG_VOXEL_AIR)
 	{
 		say(s, "The way in is blocked.");
 		return;
@@ -989,8 +1007,9 @@ handle_use(
 			craft_car_room_plant(self, s, c, x, y, z);
 		break;
 	case CRAFT_CAMPER_FIXTURE_DOOR:
-		/* 0.74: from the ground beside a train car, a door is the way up into it */
-		if (below_floor(s, v))
+		/* 0.74: from the ground beside a train car, a door is the way up into
+		 * it, and into a camper (0.97); sneaking only opens or shuts it */
+		if (!sneak && below_floor(s, v, door_foot(self, c, x, y, z)))
 		{
 			guint16 open = LRG_VOXEL_AIR;
 
@@ -1000,7 +1019,7 @@ handle_use(
 				use_door(self, c, x, y, z);
 				craft_region_sound(self, region, "door_open", s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 			}
-			board(s, v, x, z);
+			board(s, v, x, door_foot(self, c, x, y, z), z);
 			break;
 		}
 		/* 0.66: heard by everyone near (the player stands at the door) */
@@ -1024,9 +1043,9 @@ handle_use(
 		 * operator's); hitching, pouring fuel in and getting in stay open */
 		if (sneak && !owner_may(s, c))
 			break;
-		if (spec->car_room == CRAFT_CAR_ROOM_OPEN && !sneak && below_floor(s, v))
+		if (spec->car_room == CRAFT_CAR_ROOM_OPEN && !sneak && below_floor(s, v, 2))
 		{
-			board(s, v, x, z);
+			board(s, v, x, 2, z);
 			break;
 		}
 		craft_vehicles_interact(self, region, s, craft_entity_get_id(CRAFT_ENTITY(v)), sneak);

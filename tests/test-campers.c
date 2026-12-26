@@ -359,6 +359,43 @@ test_interior(
 	g_assert_false(climate);
 }
 
+/* the way in from flat ground (0.97): the floor is two blocks up, higher than
+ * anyone jumps, so the door takes one up; sneaking only opens or shuts it */
+static void
+test_way_in(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 shut = lrg_voxel_block_registry_lookup(w->reg, "camper_door");
+	guint16 open = lrg_voxel_block_registry_lookup(w->reg, "camper_door_open");
+	guint id;
+	guint before;
+
+	(void)data;
+	id = summon(w, "travel_trailer");
+	/* on the ground at its right side, before the door (4, 2, 5) */
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] + 3.2, w->base[1], w->base[2] + 0.5);
+	bot_pump(b, 300);
+	before = b->teleports;
+	/* sneaking: open, shut, and still outside */
+	use(w, id, 4, 2, 5, TRUE);
+	BOT_WAIT(b, cell_at(w, id, 4, 2, 5) == open);
+	use(w, id, 4, 3, 5, TRUE);
+	BOT_WAIT(b, cell_at(w, id, 4, 2, 5) == shut);
+	g_assert_cmpuint(b->teleports, ==, before);
+	/* used: open, and one stands in the aisle behind it, on the floor */
+	use(w, id, 4, 3, 5, FALSE);
+	BOT_WAIT(b, b->teleports == before + 1);
+	g_assert_cmpuint(cell_at(w, id, 4, 2, 5), ==, open);
+	g_assert_cmpfloat(fabs(b->teleported[0] - (w->base[0] + 1.0)), <, 0.05);
+	g_assert_cmpfloat(fabs(b->teleported[1] - (w->base[1] + 2.0)), <, 0.05);
+	/* from within the same door shuts */
+	use(w, id, 4, 2, 5, FALSE);
+	BOT_WAIT(b, cell_at(w, id, 4, 2, 5) == shut);
+	g_assert_cmpuint(b->teleports, ==, before + 1);
+}
+
 /* the stove, the sink, the panel, the generator, the heater/AC */
 static void
 test_fittings(
@@ -775,6 +812,7 @@ main(
 	g_test_add_func("/campers/layouts", test_layouts);
 	g_test_add_func("/campers/bad-layout", test_bad_layout);
 	g_test_add("/campers/interior", World, NULL, setup, test_interior, teardown);
+	g_test_add("/campers/way-in", World, NULL, setup, test_way_in, teardown);
 	g_test_add("/campers/fittings", World, NULL, setup, test_fittings, teardown);
 	g_test_add("/campers/building", World, NULL, setup, test_building, teardown);
 	g_test_add("/campers/bed-travels", World, NULL, setup, test_bed_travels, teardown);

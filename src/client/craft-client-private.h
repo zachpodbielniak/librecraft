@@ -885,6 +885,15 @@ void     craft_client_rv_set_block        (CraftClient     *self,
                                            guint16          state);
 guint16  craft_client_rv_voxel            (CraftClient     *self,
                                            const gdouble   *at);
+gboolean craft_client_rv_find             (CraftClient     *self,
+                                           const gchar     *what,
+                                           gdouble          radius,
+                                           guint           *out_id,
+                                           gint            *cell);
+gboolean craft_client_rv_middle           (CraftClient     *self,
+                                           guint            id,
+                                           const gint      *cell,
+                                           gdouble         *at);
 gboolean craft_client_rv_blocks           (CraftClient     *self,
                                            const gdouble   *from,
                                            const gdouble   *dir,

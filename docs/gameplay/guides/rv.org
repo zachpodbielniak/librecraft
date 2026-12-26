@@ -30,7 +30,7 @@ All of them come from the *Campers* research, after Engines and Electricity.
 [[file:../../images/m53-teardrop.png]]
 
 * 3. Walk in
-The door is on the right side, two blocks high. Use it to open it, walk in, use it again to shut it. Inside:
+The door is on the right side, two blocks high. Use it from the ground and you stand inside; use it again to shut it. Open, it can be walked into; sneak and use it to shut it from outside. Inside:
 - The *panel* tells you how it stands: battery, water, fuel.
 - The HUD line over the hotbar shows the same while you are inside.
 

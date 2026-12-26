@@ -369,6 +369,47 @@ craft_client_rv_frame(
 	}
 }
 
+/*
+ * door_step:
+ *
+ * How far up the floor behind an open door just ahead is (0.97): higher than
+ * anyone jumps, so whoever walks at it is taken up.
+ *
+ * Returns: that height, 0 for no such door
+ */
+static gdouble
+door_step(
+	CraftClient   *self,
+	Rv            *rv,
+	const gdouble *motion
+){
+	gdouble ahead[3] = { self->pos[0], self->pos[1], self->pos[2] };
+	gdouble in[3];
+	gdouble len = sqrt(motion[0] * motion[0] + motion[2] * motion[2]);
+	gdouble feet;
+	gint y;
+
+	if (!self->on_ground || len < 1e-6)
+		return 0.0;
+	lrg_voxel_grid_to_local(rv->grid, self->pos, in);
+	feet = in[1];
+	/* the cells just ahead, from a jump's height to the floor of the highest of them */
+	ahead[0] += motion[0] / len * (CRAFT_PLAYER_HALF_WIDTH + 0.35);
+	ahead[2] += motion[2] / len * (CRAFT_PLAYER_HALF_WIDTH + 0.35);
+	lrg_voxel_grid_to_local(rv->grid, ahead, in);
+	for (y = (gint)floor(feet) + 1; y <= (gint)floor(feet) + 2; y++)
+	{
+		gint x = (gint)floor(in[0]);
+		gint z = (gint)floor(in[2]);
+		guint16 id = lrg_voxel_grid_contains(rv->grid, x, y, z) ? lrg_voxel_grid_get_voxel(rv->grid, x, y, z, NULL) : LRG_VOXEL_AIR;
+		guint16 open = LRG_VOXEL_AIR;
+
+		if (id != LRG_VOXEL_AIR && craft_camper_door_of(self->registry, id, NULL, &open) && id == open)
+			return y - feet + 0.02;
+	}
+	return 0.0;
+}
+
 /**
  * craft_client_rv_move: (skip)
  * @self: a client
@@ -403,6 +444,25 @@ craft_client_rv_move(
 			if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, self->pos, 2.0))
 				continue;
 			lrg_voxel_grid_move_aabb_d(rv->grid, self->pos, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT, m, 0.55, &g);
+			if (g.hit_x || g.hit_z)
+			{
+				gdouble up = door_step(self, rv, m);
+				gdouble from[3] = { self->pos[0], self->pos[1] + up, self->pos[2] };
+				gdouble on[3] = { m[0], 0.0, m[2] };
+				LrgVoxelMoveD lifted;
+
+				/* (the engine steps up from ground of the same grid only) */
+				if (up > 0.0)
+				{
+					lrg_voxel_grid_move_aabb_d(rv->grid, from, CRAFT_PLAYER_HALF_WIDTH, CRAFT_PLAYER_HEIGHT, on, 0.0, &lifted);
+					if (!lifted.hit_x && !lifted.hit_z)
+					{
+						g = lifted;
+						g.grounded = TRUE;
+						g.hit_y = TRUE;
+					}
+				}
+			}
 			/* what the camper let through is what the world gets to try */
 			for (k = 0; k < 3; k++)
 				m[k] = g.position[k] - self->pos[k];
@@ -499,6 +559,93 @@ craft_client_rv_voxel(
 			return lrg_voxel_grid_get_voxel(rv->grid, cell[0], cell[1], cell[2], NULL);
 	}
 	return LRG_VOXEL_AIR;
+}
+
+/**
+ * craft_client_rv_find: (skip)
+ * @self: a client
+ * @what: a block's name, * for anything
+ * @radius: how far
+ * @out_id: (out): the camper or car it is in
+ * @cell: (out) (array fixed-size=3): its cell there
+ *
+ * The nearest fitting of a kind in the campers and cars about (0.97): what
+ * is in them is in no chunk.
+ *
+ * Returns: whether there is one
+ */
+gboolean
+craft_client_rv_find(
+	CraftClient *self,
+	const gchar *what,
+	gdouble      radius,
+	guint       *out_id,
+	gint        *cell
+){
+	g_autoptr(GPatternSpec) spec = g_pattern_spec_new(what);
+	GHashTableIter iter;
+	gpointer value;
+	gdouble best = radius;
+	gboolean found = FALSE;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		guint size[3];
+		guint i;
+
+		if (!rv->posed)
+			continue;
+		lrg_voxel_grid_get_size(rv->grid, &size[0], &size[1], &size[2]);
+		for (i = 0; i < size[0] * size[1] * size[2]; i++)
+		{
+			gint at[3] = { (gint)(i % size[0]), (gint)(i / size[0] % size[1]), (gint)(i / size[0] / size[1]) };
+			guint16 id = lrg_voxel_grid_get_voxel(rv->grid, at[0], at[1], at[2], NULL);
+			const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(self->registry, id) : NULL;
+			gdouble mid[3];
+			gdouble d;
+
+			if (name == NULL || !g_pattern_spec_match_string(spec, name) || !craft_client_rv_middle(self, rv->id, at, mid))
+				continue;
+			d = sqrt((mid[0] - self->pos[0]) * (mid[0] - self->pos[0]) + (mid[1] - self->pos[1]) * (mid[1] - self->pos[1]) +
+			         (mid[2] - self->pos[2]) * (mid[2] - self->pos[2]));
+			if (d >= best)
+				continue;
+			best = d;
+			*out_id = rv->id;
+			memcpy(cell, at, sizeof(at));
+			found = TRUE;
+		}
+	}
+	return found;
+}
+
+/**
+ * craft_client_rv_middle: (skip)
+ * @self: a client
+ * @id: a camper or a car's room
+ * @cell: (array fixed-size=3): a cell of it
+ * @at: (out) (array fixed-size=3): where the cell's middle is in the world
+ *
+ * Returns: whether it is known here
+ */
+gboolean
+craft_client_rv_middle(
+	CraftClient *self,
+	guint        id,
+	const gint  *cell,
+	gdouble     *at
+){
+	Rv *rv = (self->rvs != NULL) ? g_hash_table_lookup(self->rvs, GUINT_TO_POINTER(id)) : NULL;
+	gdouble in[3] = { cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5 };
+
+	if (rv == NULL || !rv->posed)
+		return FALSE;
+	lrg_voxel_grid_to_world(rv->grid, in, at);
+	return TRUE;
 }
 
 /**

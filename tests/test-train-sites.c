@@ -524,10 +524,13 @@ test_lock(
 	{
 		if (g_strcmp0(kind, "vent") != 0)
 		{
+			/* (the kit has an empty one already, 0.97: one more comes back) */
+			guint empties = bot_count(w->bot, craft_item_registry_lookup(w->server->items, "canister"));
+
 			give(w, "gasoline_canister", 1);
 			hold(w, "gasoline_canister");
 			work(w, &lock, "emergency_generator", 0);
-			g_assert_cmpuint(bot_count(w->bot, craft_item_registry_lookup(w->server->items, "canister")), ==, 1);
+			g_assert_cmpuint(bot_count(w->bot, craft_item_registry_lookup(w->server->items, "canister")), ==, empties + 1);
 		}
 		if (g_strcmp0(kind, "turntable") == 0)
 		{

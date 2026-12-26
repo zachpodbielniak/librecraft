@@ -335,6 +335,9 @@ craft_bodies_create_at(
  * @pos: (array fixed-size=3): from where
  * @radius: how far
  *
+ * For people: a player's that is to be left alone yet does not count, and
+ * does not hide another (0.97).
+ *
  * Returns: (transfer none) (nullable): the nearest body with something
  *   left on it, within @radius
  */
@@ -344,6 +347,7 @@ craft_bodies_nearest(
 	const gdouble   *pos,
 	gdouble          radius
 ){
+	guint64 now = craft_server_get_level_time(region->server);
 	CraftEntity *best = NULL;
 	gdouble best_d = radius * radius;
 	guint i;
@@ -354,7 +358,7 @@ craft_bodies_nearest(
 		gdouble at[3];
 		gdouble d;
 
-		if (!CRAFT_IS_BODY(e) || craft_entity_is_removed(e) || cargo_empty(CRAFT_BODY(e)))
+		if (!CRAFT_IS_BODY(e) || craft_entity_is_removed(e) || cargo_empty(CRAFT_BODY(e)) || !craft_body_may_pick(CRAFT_BODY(e), now))
 			continue;
 		craft_entity_get_position(e, at);
 		d = (at[0] - pos[0]) * (at[0] - pos[0]) + (at[1] - pos[1]) * (at[1] - pos[1]) + (at[2] - pos[2]) * (at[2] - pos[2]);
@@ -569,7 +573,8 @@ craft_bodies_unpark(
 		}
 		b = body_new(self, p->uid, p->owner, p->yaw, p->expires, p->items);
 		b->players = p->players;
-		b->pick_after = craft_server_get_level_time(self) + PICK_EVERY;
+		/* (its owner is on their way to it, more likely than not) */
+		b->pick_after = craft_server_get_level_time(self) + LEFT_ALONE;
 		craft_entity_set_position(CRAFT_ENTITY(b), p->pos[0], p->pos[1], p->pos[2]);
 		craft_entity_set_id(CRAFT_ENTITY(b), craft_server_next_id(self));
 		b->aboard = p->aboard;

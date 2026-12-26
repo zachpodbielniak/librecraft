@@ -1473,7 +1473,7 @@ loot_body(
 	guint i;
 
 	/* (0.97) a player's is not stripped while they run back to it */
-	if (body == NULL || !craft_body_may_pick(CRAFT_BODY(body), craft_server_get_level_time(server)))
+	if (body == NULL)
 		return FALSE;
 	craft_entity_get_position(body, at);
 	if ((at[0] - pos[0]) * (at[0] - pos[0]) + (at[2] - pos[2]) * (at[2] - pos[2]) > 2.0 * 2.0)

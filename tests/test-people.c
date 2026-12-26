@@ -294,10 +294,14 @@ test_body_left_alone(
 	for (i = 0; i < 4; i++)
 		commandf(w, "/summon scav %.1f %.1f %.1f", b->spawn[0] + ((i & 1) ? 3.0 : -3.0), b->spawn[1], b->spawn[2] + ((i & 2) ? 3.0 : -3.0));
 	/* (a hundred ticks a second here: a stack every four seconds) */
-	bot_pump(b, 5000);
 	{
-		guint left = stacks_on_body(w);
+		guint left = G_N_ELEMENTS(things);
 
+		for (i = 0; i < 20 && left == G_N_ELEMENTS(things); i++)
+		{
+			bot_pump(b, 500);
+			left = stacks_on_body(w);
+		}
 		g_assert_cmpuint(left, <, G_N_ELEMENTS(things));
 		g_assert_cmpuint(left, >=, G_N_ELEMENTS(things) - 2);
 	}

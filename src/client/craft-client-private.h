@@ -598,8 +598,9 @@ struct _CraftClient
 	/* the inventory screen */
 	gboolean                inventory_open;
 	gchar                  *container_kind;   /* (owned) (nullable) the open chest/furnace window */
-	CraftItemStack          container[CRAFT_RACK_MAX_UNITS];
+	CraftItemStack          container[MAX(CRAFT_RACK_MAX_UNITS, 128)];   /* a rack, or a body */
 	guint                   container_size;
+	guint                   container_page;   /* a big one shows 27 slots at a time (a body, 0.96) */
 	gdouble                 container_burn;   /* furnace fire left, 0..1 */
 	gdouble                 container_cook;   /* furnace progress, 0..1 */
 	GVariant               *container_props;  /* (owned) (nullable) a{sv}: bars and text of a machine window */

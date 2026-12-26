@@ -1,0 +1,63 @@
+#+title: Dying and coming back
+#+description: What dying costs, bodies and how to loot them, what ails you ends, protection after a respawn, where enemies appear
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2026-12-25T23:00:00-0500
+#+updated: 2026-12-25T23:00:00-0500
+#+version: 0.96.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Dying and coming back
+
+* What you carried
+:PROPERTIES:
+:CUSTOM_ID: carried
+:END:
+The [[file:modes.org][world mode]] decides:
+
+| Mode | What you carried |
+|------+------------------|
+| survival, wilderness, living world | falls where you died |
+| scavenger, zombie survival, zombie train, haul or nothing | stays on your *body* |
+
+*To loot a body*, look at it and press the use key (right mouse, LT). It works whatever you hold. The window says whose body it is; shift-click takes a stack. More than 27 stacks go on further pages: turn them with the wheel, the shoulder buttons or a click on the page number. The dead of the city, scavs and bandits and the rest, are looted the same way.
+
+[[file:../images/m89-body.png]]
+
+- *A body lies on the ground,* also when its owner died in the air.
+- *Aboard a camper or a train car* it lies on the floor and goes where the car goes.
+- How long it lasts and what you keep: [[file:inventory-grid.org::#bodies][bodies]].
+
+* What ailed you
+:PROPERTIES:
+:CUSTOM_ID: ailments
+:END:
+Everything bad ends with your life (0.96): [[file:combat/hearing.org][ears that ring]], a zombie's infection, [[file:nuclear.org][radiation]], sickness, cold, thirst and hunger, [[file:gases.org][fumes]], burning and bleeding. You come back well.
+
+* The first moments
+:PROPERTIES:
+:CUSTOM_ID: protection
+:END:
+Nobody gets to kill you again while you are still looking round (0.96):
+
+- *Nobody attacks you for 15 seconds.* Enemies do not see you, and bullets, claws and blasts do nothing. Falls, fire and hunger hurt as ever.
+- *The clock starts with your first step,* at the latest after a minute, so a world that loads slowly costs you nothing. Joining a server gives the same protection, but sends nobody away.
+- *It ends at once when you attack.* The chat tells you.
+- *Whoever prowled within 48 blocks of a respawn is gone.* Those who belong there stay: a town's people, a garrison and its leader, patrols, sentinels, the Colossus, what hangs on your train, and whatever another player nearby is fighting.
+- *Nothing hostile appears within 72 blocks* for another minute, and no horde comes for you.
+
+=server.gameplay.spawn_protection= sets the seconds (15, 0 to 300). 0 turns all of this off.
+
+* Where enemies appear
+:PROPERTIES:
+:CUSTOM_ID: appearing
+:END:
+In the modes with their own spawns (0.96) they come 32 to 64 blocks away, and never in sight of a player nearer than 48. Before, a rifleman could appear 24 blocks from you and shoot at once.
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- =src/server/craft-player.c=: =clear_ailments()= at death and again at the respawn (a new ailment belongs there), =craft_player_shelter()= and its clock, =send_away()=, =craft_player_untouchable()=, which everything that picks a target asks, and =craft_player_quiet_near()=, which everything that spawns asks.
+- =src/server/craft-world-mode.c=: =craft_mode_context_find_spawn()= looks for a place out of sight; [[file:../modding/index.org][mods]] get that too.
+- =src/server/craft-body.c=: a body's =aboard= is the lasting id of its car, =at= the place in it.
+- Tests: =tests/test-respawn.c= loots a body in every mode, dies ill, and is attacked before and after the protection.

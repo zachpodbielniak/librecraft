@@ -181,6 +181,7 @@ setup(
 	craft_config_set_string(w->config, "server.world.generator", "flat", NULL);
 	craft_config_set_string(w->config, "server.world.seed", "5", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
+	craft_config_set_int(w->config, "server.gameplay.spawn_protection", 0, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
 	craft_config_set_int(w->config, "server.world.spawn_radius", 0, NULL);
 	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);

@@ -230,6 +230,12 @@ struct _CraftSession
 	guint             dig_ticks;     /* this player's ticks since the dig started */
 	gboolean          dig_done;      /* the client finished early: held until dig_ticks catch up */
 	guint             hurt_cooldown;
+	/* just come (back) into the world (0.96, craft-player.c) */
+	guint             shelter_ticks;  /* nobody attacks them, 0: over */
+	guint             shelter_wait;   /* ticks it may yet wait for them to move */
+	gdouble           shelter_at[3];  /* where they came in */
+	gboolean          shelter_clear;  /* who prowled there is sent away */
+	guint             quiet_ticks;    /* nothing hostile appears round them */
 	/* combat (0.41, craft-combat-server.c) */
 	CraftInventory   *armour;        /* (owned) head, chest, legs, feet, off hand */
 	gboolean          grid_on;       /* the grid inventory (0.55): inventory has CRAFT_GRID_PLAYER_SLOTS */
@@ -613,6 +619,7 @@ gboolean     craft_train_horde_zombie     (CraftEntity     *e,
                                            CraftTrainCling *c,
                                            gdouble          strength);
 void         craft_train_horde_global_tick (CraftServer    *self);
+gboolean     craft_zombies_of_train       (CraftEntity     *entity);
 void         craft_zombies_send           (CraftServer     *self,
                                            CraftTickRegion *region,
                                            gdouble          x,
@@ -1921,6 +1928,7 @@ gboolean     craft_hideout_in_area           (CraftServer       *self,
 const gchar *craft_people_faction_label      (CraftServer       *self,
                                               const gchar       *faction);
 gint64       craft_human_get_district        (CraftHuman        *self);
+gboolean     craft_human_belongs             (CraftHuman        *self);
 void         craft_human_set_district        (CraftHuman        *self,
                                               gint64             district,
                                               const gdouble     *post);
@@ -2816,6 +2824,14 @@ void         craft_player_hurt               (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               gdouble            amount);
+void         craft_player_shelter            (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gboolean           clear);
+void         craft_player_end_shelter        (CraftSession      *s);
+gboolean     craft_player_untouchable        (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean     craft_player_quiet_near         (CraftTickRegion   *region,
+                                              const gdouble     *pos);
 void         craft_player_hurt_by            (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,

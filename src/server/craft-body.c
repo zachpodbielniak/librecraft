@@ -34,6 +34,8 @@ struct _CraftBody
 	gchar            *owner;
 	guint64           expires;    /* world time (ticks) it is gone at */
 	gdouble           yaw;
+	guint64           aboard;     /* (0.96) the camper or car it lies in, 0: none */
+	gdouble           at[3];      /* where in it, in its grid */
 	CraftBlockEntity *cargo;      /* (owned) a chest of BODY_SLOTS */
 };
 
@@ -45,6 +47,8 @@ typedef struct
 	gchar          *owner;
 	gdouble         pos[3];
 	gdouble         yaw;
+	guint64         aboard;
+	gdouble         at[3];
 	guint64         expires;
 	GArray         *items;   /* CraftItemStack */
 } Parked;
@@ -85,6 +89,20 @@ craft_body_tick(
 	{
 		craft_entity_remove(entity);
 		return;
+	}
+	/* (0.96) it goes where the car or camper goes that it lies in */
+	if (self->aboard != 0)
+	{
+		CraftVehicle *v = craft_car_room_find(ctx->region, self->aboard);
+
+		if (v != NULL)
+		{
+			gdouble pos[3];
+
+			lrg_voxel_grid_to_world(((CraftCamper *)craft_vehicle_get_camper(v))->grid, self->at, pos);
+			if (isfinite(pos[0]) && isfinite(pos[1]) && isfinite(pos[2]))
+				craft_entity_set_position(entity, pos[0], pos[1], pos[2]);
+		}
 	}
 	/* bodies lie still: no gravity, no pushing */
 	craft_entity_set_velocity(entity, 0.0, 0.0, 0.0);
@@ -195,6 +213,34 @@ craft_bodies_free(
 	g_clear_pointer(&self->parked_bodies, g_ptr_array_unref);
 }
 
+/*
+ * ground_under:
+ *
+ * Where a body comes to rest (0.96): on what is under the place, for who
+ * dies in the air.  Without any ground within
+ * 64 blocks it stays where it is.
+ */
+static gdouble
+ground_under(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	const gdouble   *pos
+){
+	gint x = (gint)floor(pos[0]);
+	gint y = (gint)floor(pos[1] + 0.1);
+	gint z = (gint)floor(pos[2]);
+	gint k;
+
+	for (k = 0; k < 64; k++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(region->world, x, y - 1 - k, z);
+
+		if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_collidable(self->registry, id))
+			return (k == 0) ? pos[1] : (gdouble)(y - k);
+	}
+	return pos[1];
+}
+
 /**
  * craft_bodies_create: (skip)
  * @self: the server
@@ -218,7 +264,19 @@ craft_bodies_create(
 	if (items == NULL || items->len == 0)
 		return;
 	b = body_new(self, 0, s->name, s->yaw, craft_server_get_level_time(self) + (guint64)(MAX(days, 0.0) * 24000.0), items);
-	craft_entity_set_position(CRAFT_ENTITY(b), s->pos[0], s->pos[1], s->pos[2]);
+	{
+		CraftVehicle *v = craft_mobile_grid_aboard(region, s->pos);
+
+		/* in a car or a camper: on its floor, and along with it */
+		if (v != NULL)
+		{
+			b->aboard = craft_vehicle_get_uid(v);
+			lrg_voxel_grid_to_local(((CraftCamper *)craft_vehicle_get_camper(v))->grid, s->pos, b->at);
+			craft_entity_set_position(CRAFT_ENTITY(b), s->pos[0], s->pos[1], s->pos[2]);
+		}
+		else
+			craft_entity_set_position(CRAFT_ENTITY(b), s->pos[0], ground_under(self, region, s->pos), s->pos[2]);
+	}
 	craft_region_spawn(self, region, CRAFT_ENTITY(b));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
 	                                              "Your body lies where you fell, with what you carried. Get back to it before someone else does."));
@@ -253,7 +311,7 @@ craft_bodies_create_at(
 	if (items == NULL || items->len == 0)
 		return;
 	body = body_new(self, 0, owner, yaw, craft_server_get_level_time(self) + (guint64)(MAX(days, 0.0) * 24000.0), items);
-	craft_entity_set_position(CRAFT_ENTITY(body), pos[0], pos[1], pos[2]);
+	craft_entity_set_position(CRAFT_ENTITY(body), pos[0], ground_under(self, region, pos), pos[2]);
 	craft_region_spawn(self, region, CRAFT_ENTITY(body));
 }
 
@@ -386,6 +444,8 @@ park_record(
 	p->owner = g_strdup(b->owner);
 	craft_entity_get_position(CRAFT_ENTITY(b), p->pos);
 	p->yaw = b->yaw;
+	p->aboard = b->aboard;
+	memcpy(p->at, b->at, sizeof(p->at));
 	p->expires = b->expires;
 	p->items = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
 	for (i = 0; inv != NULL && i < craft_inventory_get_size(inv); i++)
@@ -441,6 +501,8 @@ craft_bodies_unpark(
 		b = body_new(self, p->uid, p->owner, p->yaw, p->expires, p->items);
 		craft_entity_set_position(CRAFT_ENTITY(b), p->pos[0], p->pos[1], p->pos[2]);
 		craft_entity_set_id(CRAFT_ENTITY(b), craft_server_next_id(self));
+		b->aboard = p->aboard;
+		memcpy(b->at, p->at, sizeof(b->at));
 		g_ptr_array_add(owner->entities, b);
 		g_ptr_array_remove_index_fast(self->parked_bodies, i);
 	}
@@ -555,8 +617,11 @@ craft_bodies_save(
 		guint j;
 
 		g_string_append_printf(out, "  - uid: %" G_GUINT64_FORMAT "\n    owner: \"%s\"\n    pos: [%.3f, %.3f, %.3f]\n    yaw: %.2f\n"
-		                       "    expires: %" G_GUINT64_FORMAT "\n    items:\n", p->uid, owner, p->pos[0], p->pos[1], p->pos[2],
+		                       "    expires: %" G_GUINT64_FORMAT "\n", p->uid, owner, p->pos[0], p->pos[1], p->pos[2],
 		                       p->yaw, p->expires);
+		if (p->aboard != 0)
+			g_string_append_printf(out, "    aboard: \"%" G_GUINT64_FORMAT "\"\n    at: [%.3f, %.3f, %.3f]\n", p->aboard, p->at[0], p->at[1], p->at[2]);
+		g_string_append(out, "    items:\n");
 		for (j = 0; j < p->items->len; j++)
 		{
 			CraftItemStack *st = &g_array_index(p->items, CraftItemStack, j);
@@ -621,6 +686,24 @@ craft_bodies_load(
 			p->pos[r] = yaml_sequence_get_double_element(pos, r);
 		p->yaw = yaml_mapping_get_double_member(e, "yaw");
 		p->expires = (guint64)yaml_mapping_get_int_member(e, "expires");
+		if (yaml_mapping_has_member(e, "aboard") && yaml_mapping_has_member(e, "at"))
+		{
+			YamlSequence *at = yaml_mapping_get_sequence_member(e, "at");
+			const gchar *uid = yaml_mapping_get_string_member(e, "aboard");
+
+			if (at != NULL && uid != NULL && yaml_sequence_get_length(at) == 3)
+			{
+				gboolean fine = TRUE;
+
+				/* Fix: CWE-1284 - no car is longer than this */
+				for (r = 0; r < 3; r++)
+				{
+					p->at[r] = yaml_sequence_get_double_element(at, r);
+					fine = fine && isfinite(p->at[r]) && fabs(p->at[r]) < 64.0;
+				}
+				p->aboard = fine ? g_ascii_strtoull(uid, NULL, 10) : 0;
+			}
+		}
 		p->items = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
 		/* Fix: CWE-1284 — a position that is not a number, or out of the world, parks nothing */
 		if (!isfinite(p->pos[0]) || !isfinite(p->pos[1]) || !isfinite(p->pos[2]) ||

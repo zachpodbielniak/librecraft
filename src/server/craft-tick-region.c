@@ -1278,8 +1278,8 @@ craft_entity_tick_find_player(
 			d *= 4.0;
 		if (s->dead || s->kick != NULL || s->mode == CRAFT_GAME_MODE_SPECTATOR || d > best_d)
 			continue;
-		/* nobody attacks a player in a hideout (0.59) */
-		if (craft_hideout_safe(ctx->server, s->pos))
+		/* nobody attacks a player in a hideout (0.59), or just back in the world (0.96) */
+		if (craft_player_untouchable(ctx->server, s))
 			continue;
 		best = s;
 		best_d = d;
@@ -1666,7 +1666,7 @@ spawn_mobs(
 				{
 					gdouble at[3] = { x + 0.5, y, z + 0.5 };
 
-					if (craft_hideout_safe(self, at))
+					if (craft_hideout_safe(self, at) || craft_player_quiet_near(region, at))
 						continue;
 				}
 				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||

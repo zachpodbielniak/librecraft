@@ -460,6 +460,8 @@ static const CraftConfigOption schema[] = {
 	  "The inventory players carry (0.55): mode (the world mode's: classic in survival, grid in zombie-survival and haul-or-nothing), classic (36 slots and armour) or grid (Tarkov-like: pockets, a rig, a backpack and a secure container, items by size). Applies to players as they join. See docs/gameplay/inventory-grid.org." },
 	{ "server.gameplay.keep_inventory", B, NF, "false", NULL, 0, 0, NULL,
 	  "Players keep their items when they die." },
+	{ "server.gameplay.spawn_protection", I, NF, "15", NULL, 0, 300, NULL,
+	  "Seconds nobody can attack a player who respawned or just joined (0.96). It starts when they move, at the latest after a minute, and ends at once when they attack. Whoever prowled near a respawn is sent away, and nothing hostile appears round it for another minute. 0 turns all of that off." },
 	{ "server.gameplay.spawn_monsters", B, NF, "true", NULL, 0, 0, NULL,
 	  "Monsters spawn in the dark (never on peaceful), and in the world modes the people and zombies of their spawn lists." },
 	{ "server.gameplay.spawn_animals", B, NF, "true", NULL, 0, 0, NULL,

@@ -77,6 +77,8 @@ G_DEFINE_FINAL_TYPE(CraftZombieBrute, craft_zombie_brute, CRAFT_TYPE_MOB)
 G_DEFINE_FINAL_TYPE(CraftZombieScreamer, craft_zombie_screamer, CRAFT_TYPE_MOB)
 G_DEFINE_FINAL_TYPE(CraftZombieCrawler, craft_zombie_crawler, CRAFT_TYPE_MOB)
 
+static ZombieMind *mind_of(CraftEntity *e);
+
 /**
  * craft_mob_is_zombie:
  * @entity: an entity
@@ -89,6 +91,19 @@ craft_mob_is_zombie(
 ){
 	return CRAFT_IS_ZOMBIE(entity) || CRAFT_IS_ZOMBIE_RUNNER(entity) || CRAFT_IS_ZOMBIE_BRUTE(entity) ||
 	       CRAFT_IS_ZOMBIE_SCREAMER(entity) || CRAFT_IS_ZOMBIE_CRAWLER(entity);
+}
+
+/**
+ * craft_zombies_of_train: (skip)
+ * @entity: an entity
+ *
+ * Returns: whether it is a zombie that hangs on a train (0.96)
+ */
+gboolean
+craft_zombies_of_train(
+	CraftEntity *entity
+){
+	return craft_mob_is_zombie(entity) && mind_of(entity)->train.on;
 }
 
 static ZombieMind *
@@ -134,7 +149,7 @@ nearest_player(
 		gdouble d = (s->pos[0] - pos[0]) * (s->pos[0] - pos[0]) + (s->pos[1] - pos[1]) * (s->pos[1] - pos[1]) +
 		            (s->pos[2] - pos[2]) * (s->pos[2] - pos[2]);
 
-		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d > best_d)
+		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d > best_d || craft_player_untouchable(ctx->server, s))
 			continue;
 		best = s;
 		best_d = d;
@@ -621,7 +636,8 @@ craft_zombies_region_tick(
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
 
-		if (s->dead || s->mode != CRAFT_GAME_MODE_SURVIVAL || g_random_int_range(0, 90) != 0)
+		/* (0.96: nor for one just back in the world) */
+		if (s->dead || s->mode != CRAFT_GAME_MODE_SURVIVAL || s->quiet_ticks > 0 || s->shelter_ticks > 0 || g_random_int_range(0, 90) != 0)
 			continue;
 		craft_zombies_horde(self, region, s, (guint)ms->horde_size);
 	}

@@ -660,7 +660,10 @@ static const struct { const gchar *kind; gdouble half; gdouble height; } creatur
 	{ "scrap_golem",     0.6,  2.4 },
 	{ "sentinel",        0.5,  1.3 },
 	{ "cinder_crawler",  0.7,  0.8 },
-	{ "cinder_colossus", 1.4,  5.0 }
+	{ "cinder_colossus", 1.4,  5.0 },
+	/* (0.96) missing as well: nobody could open one.  A little taller than it
+	 * looks: it lies on the ground, where the block behind it is close */
+	{ "body",            0.6,  0.5 }
 };
 
 /**
@@ -1040,6 +1043,26 @@ interact(
 		return;
 	self->attack_cooldown = MAX(0.0, self->attack_cooldown - dt);
 	held = craft_client_held(self);
+
+	/* (0.96) a body before anything it lies on or in: a car, a camper, a chest
+	 * behind it.  Whatever is in the hand, a use opens it */
+	if (self->vehicle == 0 && !self->train_driving && craft_client_key_pressed(self, CRAFT_KEY_USE))
+	{
+		gdouble reach = self->has_target ? self->target.distance + 0.3 : 5.0;
+		guint id;
+		CraftClientEntity *e;
+
+		if (self->rv_has_target)
+			reach = MIN(reach, self->rv_target.distance + 0.3);
+		id = aimed_entity(self, eye, dir, reach);
+		e = (id != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id)) : NULL;
+		if (e != NULL && g_strcmp0(e->kind, "body") == 0)
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+			craft_client_hands_swing(self, FALSE);
+			return;
+		}
+	}
 
 	/* a train's car (0.48): a hit picks it up (its owner), a use gets in,
 	 * fuels it or shows its load; sneaking, uncouples behind it */

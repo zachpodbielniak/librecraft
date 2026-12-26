@@ -1476,6 +1476,19 @@ upgrade_54_to_55(
 	return TRUE;
 }
 
+/* 55 → 56 (0.96): bodies that lie in a car or camper */
+static gboolean
+upgrade_55_to_56(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1595,4 +1608,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_53_to_54, NULL, NULL);
 	craft_world_upgrader_add_step(self, 54, "whole stacks in the off hand: count and data in players/ (nothing to convert)",
 	                              upgrade_54_to_55, NULL, NULL);
+	craft_world_upgrader_add_step(self, 55, "bodies that lie in a car or camper, in bodies.yaml (nothing to convert)",
+	                              upgrade_55_to_56, NULL, NULL);
 }

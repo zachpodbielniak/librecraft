@@ -74,6 +74,7 @@ setup(
 	craft_config_set_string(w->config, "server.world.mode", "zombie-train", NULL);
 	craft_config_set_string(w->config, "server.world.seed", "librecraft", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 4, NULL);
+	craft_config_set_int(w->config, "server.gameplay.spawn_protection", 0, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
 	craft_config_set_int(w->config, "server.performance.chunk_sends_per_tick", 64, NULL);
 	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);

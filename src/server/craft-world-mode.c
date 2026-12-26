@@ -219,7 +219,8 @@ default_spawn_tick(
 			roll -= sp->weight;
 			continue;
 		}
-		if (!craft_mode_context_find_spawn(ctx, 24.0, 48.0, &at[0], &at[1], &at[2]))
+		/* (0.96) further than they see: at 24 blocks a rifleman shot as he appeared */
+		if (!craft_mode_context_find_spawn(ctx, 32.0, 64.0, &at[0], &at[1], &at[2]))
 			return TRUE;
 		/* a line with a zone (0.57) spawns only where the city generator says
 		 * so: "street", "lot:downtown", "village", "wilderness" (any part of
@@ -658,6 +659,44 @@ standable(
 	       lrg_voxel_world_get_voxel(w, x, y, z) == LRG_VOXEL_AIR && lrg_voxel_world_get_voxel(w, x, y + 1, z) == LRG_VOXEL_AIR;
 }
 
+#define SEEN_WITHIN (48.0)   /* what appears nearer than this must be out of sight */
+
+/* whether a player near enough would see something appear at a place */
+static gboolean
+in_view(
+	CraftModeContext *ctx,
+	gdouble           x,
+	gdouble           y,
+	gdouble           z
+){
+	guint i;
+
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		const CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+		gdouble from[3] = { s->pos[0], s->pos[1] + 1.6, s->pos[2] };
+		gdouble to[3] = { x, y + 1.5, z };
+		gdouble d = sqrt((to[0] - from[0]) * (to[0] - from[0]) + (to[1] - from[1]) * (to[1] - from[1]) + (to[2] - from[2]) * (to[2] - from[2]));
+		gint steps = MAX(1, (gint)ceil(d));
+		gint k;
+
+		if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || d > SEEN_WITHIN)
+			continue;
+		for (k = 1; k < steps; k++)
+		{
+			gdouble f = (gdouble)k / steps;
+			guint16 id = lrg_voxel_world_get_voxel(ctx->region->world, (gint)floor(from[0] + (to[0] - from[0]) * f),
+			                                       (gint)floor(from[1] + (to[1] - from[1]) * f), (gint)floor(from[2] + (to[2] - from[2]) * f));
+
+			if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_opaque(ctx->server->registry, id))
+				break;
+		}
+		if (k >= steps)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /**
  * craft_mode_context_find_spawn:
  * @ctx: a spawn or player hook's context
@@ -684,7 +723,7 @@ craft_mode_context_find_spawn(
 ){
 	CraftSession *s;
 	guint attempt;
-	guint tries = 4;
+	guint tries = 12;
 	gint above = 16;
 	gint below = 24;
 
@@ -721,6 +760,9 @@ craft_mode_context_find_spawn(
 		for (cy = (gint)floor(s->pos[1]) + above; cy > (gint)floor(s->pos[1]) - below; cy--)
 			if (standable(ctx->server, ctx->region, cx, cy, cz))
 			{
+				/* (0.96) not before anybody's eyes, unless it is far off */
+				if (in_view(ctx, cx + 0.5, cy, cz + 0.5))
+					break;
 				*x = cx + 0.5;
 				*y = cy;
 				*z = cz + 0.5;
@@ -759,7 +801,7 @@ craft_mode_context_spawn(
 	    !lrg_voxel_world_has_chunk(ctx->region->world, (gint)floor(x) >> CRAFT_CHUNK_SHIFT, (gint)floor(y) >> CRAFT_CHUNK_SHIFT,
 	                               (gint)floor(z) >> CRAFT_CHUNK_SHIFT))
 		return FALSE;
-	/* nothing spawns in a hideout (0.59) */
+	/* nothing spawns in a hideout (0.59), and nothing hostile near one just back in the world (0.96) */
 	{
 		gdouble at[3] = { x, y, z };
 
@@ -769,6 +811,12 @@ craft_mode_context_spawn(
 	e = craft_mob_kind_new(kind);
 	if (e == NULL)
 		return FALSE;
+	{
+		gdouble at[3] = { x, y, z };
+
+		if (CRAFT_IS_MOB(e) && craft_mob_is_hostile(CRAFT_MOB(e)) && craft_player_quiet_near(ctx->region, at))
+			return FALSE;
+	}
 	craft_entity_set_position(e, x, y, z);
 	craft_region_spawn(ctx->server, ctx->region, e);
 	return TRUE;

@@ -114,6 +114,29 @@ test_keys(void)
 	}
 }
 
+/* whatever can be used or hit has a size to aim at: people, robots and then bodies were forgotten once (0.96) */
+static void
+test_aimed(void)
+{
+	static const gchar *const kinds[] = {
+		"body", "human", "robot", "trader_fuel", "trader_merchant", "trader_deep", "cow", "pig", "chicken", "sheep", "zombie",
+		"zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", "spider", "scrap_golem", "sentinel", "ash_wraith",
+		"magma_brute", "cinder_crawler", "cinder_colossus", "tnt"
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(kinds); i++)
+	{
+		gdouble half = 0.0;
+		gdouble height = 0.0;
+
+		craft_client_creature_size(kinds[i], &half, &height);
+		g_test_message("%s", kinds[i]);
+		g_assert_cmpfloat(half, >, 0.0);
+		g_assert_cmpfloat(height, >, 0.0);
+	}
+}
+
 int
 main(
 	int   argc,
@@ -123,5 +146,6 @@ main(
 	g_test_add_func("/client/hands/whose-turn", test_whose_turn);
 	g_test_add_func("/client/hands/light", test_light);
 	g_test_add_func("/client/hands/keys", test_keys);
+	g_test_add_func("/client/hands/aimed", test_aimed);
 	return g_test_run();
 }

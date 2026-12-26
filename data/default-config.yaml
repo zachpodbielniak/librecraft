@@ -841,6 +841,10 @@ server:
     # true or false. Default: false.
     keep_inventory: false
 
+    # Seconds nobody can attack a player who respawned or just joined (0.96). It starts when they move, at the latest after a minute, and ends at once when they attack. Whoever prowled near a respawn is sent away, and nothing hostile appears round it for another minute. 0 turns all of that off.
+    # Range 0 to 300. Default: 15.
+    spawn_protection: 15
+
     # Monsters spawn in the dark (never on peaceful), and in the world modes the people and zombies of their spawn lists.
     # true or false. Default: true.
     spawn_monsters: true

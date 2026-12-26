@@ -86,6 +86,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 53 | 0.93.0 | A rack in =blockdata/= may have =bays=: units [[file:../gameplay/compute-rent.org::#bays][to let]], from where, how many, the price, the tenant, the owner who gets the rent, the part of the hour that is left (0 to 1), whether they are switched off, and the tenant's servers. =economy.yaml= has =rack_units:=, the hours held for them. Nothing to convert |
 | 54 | 0.94.0 | A player's file may have =ringing=, the seconds their ears [[file:../gameplay/combat/hearing.org][ring yet]], and their =armour= the slots 5 to 7: ears, face, back. Nothing is converted. |
 | 55 | 0.95.0 | In a player's file the =armour= entries have =count= and =data=: the [[file:../gameplay/hands.org][off hand]] (slot 4) holds whole stacks of anything. Nothing is converted: an entry without them is one piece. |
+| 56 | 0.96.0 | A body in =bodies.yaml= may say =aboard:= (the lasting id of the camper or train car it lies in) and =at:= (where in it). Nothing is converted. |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

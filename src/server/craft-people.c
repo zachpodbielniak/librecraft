@@ -1249,7 +1249,7 @@ look_around(
 		if (s->hidden)
 			d *= 4.0;
 		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d >= best ||
-		    !foe_player(self, server, s) || craft_hideout_safe(server, s->pos) || !can_see(ctx, eye, at))
+		    !foe_player(self, server, s) || craft_player_untouchable(server, s) || !can_see(ctx, eye, at))
 			continue;
 		best = d;
 		self->target = s->id;
@@ -1295,7 +1295,7 @@ target_now(
 			CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
 
 			if (s->id == self->target && !s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL &&
-			    foe_player(self, ctx->server, s) && !craft_hideout_safe(ctx->server, s->pos))
+			    foe_player(self, ctx->server, s) && !craft_player_untouchable(ctx->server, s))
 			{
 				memcpy(self->target_pos, s->pos, sizeof(self->target_pos));
 				return TRUE;
@@ -2383,6 +2383,20 @@ craft_human_set_district(
 	self->district = district;
 	memcpy(self->home, post, sizeof self->home);
 	self->has_home = TRUE;
+}
+
+/**
+ * craft_human_belongs: (skip)
+ * @self: a person
+ *
+ * Returns: whether they are of the place (0.96): who lives there, a garrison
+ *   and its leader, who holds or attacks a district.  Else they prowl
+ */
+gboolean
+craft_human_belongs(
+	CraftHuman *self
+){
+	return self->life != NULL || self->settlement != 0 || self->district != 0 || self->boss;
 }
 
 /**

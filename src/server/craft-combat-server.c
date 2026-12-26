@@ -908,6 +908,7 @@ craft_combat_shoot(
 	if (spec == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || !isfinite(yaw) || !isfinite(pitch) ||
 	    !isfinite(draw))
 		return;
+	craft_player_end_shelter(s);
 	/* a server may do without firearms (server.combat.firearms): bows and crossbows still shoot */
 	if (!self->firearms && spec->magazine > 0 && g_strcmp0(spec->calibre, "bolt") != 0)
 		return;

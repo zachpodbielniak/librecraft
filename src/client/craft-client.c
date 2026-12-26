@@ -2217,6 +2217,8 @@ pump_packets(
 				/* a computer's screen opening chirps; a trader greets */
 				if (g_strcmp0(kind, "computer") == 0 && g_strcmp0(self->container_kind, "computer") != 0)
 					craft_client_audio_play(self, CRAFT_SOUND_COMPUTER_BEEP, NULL);
+				if (!self->inventory_open || self->container_kind == NULL)
+					self->container_page = 0;
 				if (g_strcmp0(kind, self->container_kind) != 0)
 					craft_client_audio_window_opened(self, kind);
 				g_free(self->container_kind);

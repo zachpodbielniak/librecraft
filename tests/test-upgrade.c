@@ -2280,6 +2280,37 @@ test_real_v54_world_offhand(void)
 	rm_rf(root);
 }
 
+/* format 55 (0.95) → 56: a body from before they could lie in a car */
+static void
+test_real_v55_world_bodies(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v55", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *bodies = g_build_filename(world, "bodies.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *saved = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 55\nname: \"w\"\nseed: 7\ngenerator: flat\nmode: scavenger\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-25T00:00:00Z\"\nversion: \"0.95.0\"\n");
+	write_file(world, "bodies.yaml",
+	           "bodies:\n  - uid: 77\n    owner: \"Hero\"\n    pos: [3.5, 65.0, 4.5]\n    yaw: 10.00\n    expires: 72000\n"
+	           "    items:\n      - [torch, 9, 0, 0]\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(bodies, &saved, NULL, NULL));
+	g_assert_nonnull(strstr(saved, "[torch, 9, 0, 0]"));
+	g_assert_null(strstr(saved, "aboard"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2909,6 +2940,7 @@ main(
 	g_test_add_func("/upgrade/real-v52-bays", test_real_v52_world_bays);
 	g_test_add_func("/upgrade/real-v53-world-ears", test_real_v53_world_ears);
 	g_test_add_func("/upgrade/real-v54-offhand", test_real_v54_world_offhand);
+	g_test_add_func("/upgrade/real-v55-bodies", test_real_v55_world_bodies);
 	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);

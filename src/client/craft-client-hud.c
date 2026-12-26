@@ -764,9 +764,37 @@ draw_container(
 		return draw_machine(self, l, top, mouse, scale);
 	if (g_strcmp0(self->container_kind, "chest") == 0)
 	{
-		for (i = 0; i < MIN(self->container_size, 27u); i++)
-			if (draw_slot(self, &self->container[i], l->x0 + (gint)(i % 9) * step, top + (gint)(i / 9) * step, l->cell, mouse,
-			              scale))
+		guint used = 0;
+		guint pages;
+		guint first;
+
+		/* (0.96) a body holds more than 27 stacks: as many pages as it takes,
+		 * turned by the wheel, the shoulder buttons or a click on the number */
+		for (i = 0; i < self->container_size; i++)
+			if (!craft_item_stack_is_empty(&self->container[i]))
+				used = i + 1;
+		pages = MAX(1u, (used + 26u) / 27u);
+		if (pages > 1)
+		{
+			const gchar *label = TextFormat("page %u of %u", MIN(self->container_page, pages - 1) + 1, pages);
+			gint w = MeasureText(label, 8 * scale);
+			Rectangle r = { (gfloat)(l->x0 + 9 * step - l->gap - w), (gfloat)(top + 3 * step), (gfloat)w, (gfloat)(9 * scale) };
+			gfloat wheel = craft_ui_wheel();
+			gint turn = (wheel < 0.0f ? 1 : wheel > 0.0f ? -1 : 0) + craft_ui_tab();
+
+			if (craft_ui_pressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, r))
+				self->container_page = (self->container_page + 1) % pages;
+			else if (turn > 0)
+				self->container_page++;
+			else if (turn < 0 && self->container_page > 0)
+				self->container_page--;
+			draw_text_shadow(label, (gint)r.x, (gint)r.y, 8 * scale, RAYWHITE);
+		}
+		self->container_page = MIN(self->container_page, pages - 1);
+		first = self->container_page * 27u;
+		for (i = first; i < MIN(self->container_size, first + 27u); i++)
+			if (draw_slot(self, &self->container[i], l->x0 + (gint)((i - first) % 9) * step, top + (gint)((i - first) / 9) * step, l->cell,
+			              mouse, scale))
 				hover = SLOT_CONTAINER + (gint)i;
 		return hover;
 	}

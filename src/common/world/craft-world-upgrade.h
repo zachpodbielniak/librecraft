@@ -167,8 +167,10 @@ G_BEGIN_DECLS
  *    nothing to convert
  * 55. the off hand holds stacks of anything (0.95): `armour` entries of a
  *    player may have `count` and `data`: nothing to convert
+ * 56. bodies aboard (0.96): one in bodies.yaml may say `aboard:` and `at:`:
+ *    nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (55)
+#define CRAFT_WORLD_FORMAT_VERSION (56)
 
 /**
  * CraftWorldUpgradeContext:

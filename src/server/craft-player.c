@@ -16,6 +16,10 @@
 #include <string.h>
 
 #define INVULNERABLE_TICKS (10)
+#define SHELTER_WAIT     (60)     /* seconds the protection of a respawn waits for a move */
+#define QUIET_AFTER      (60)     /* seconds after it in which nothing hostile appears */
+#define QUIET_RANGE      (72.0)   /* blocks round them */
+#define CLEAR_RANGE      (48.0)   /* who prowls this near a respawn is sent away */
 #define ATTACK_REACH       (4.5)
 #define PICKUP_RANGE       (2.0)
 #define SLOT_GRID          (36)
@@ -566,6 +570,197 @@ craft_player_send_state(
 
 /* ── damage, death, respawn ──────────────────────────────────────────── */
 
+/*
+ * clear_ailments:
+ *
+ * Whatever ails a player ends with their life (0.96): ears that ring, a
+ * zombie's infection, radiation, sickness, cold and thirst, fumes, burns,
+ * bleeding.  A new one belongs here.
+ */
+static void
+clear_ailments(
+	CraftServer  *self,
+	CraftSession *s
+){
+	memset(&s->ears, 0, sizeof(s->ears));
+	s->ears_dirty = TRUE;           /* told, so that their client stops it too */
+	s->infected = FALSE;
+	s->infection_seconds = 0;
+	s->rad_dose = 0.0;
+	s->rad_told = TRUE;             /* told once more: nothing */
+	s->bleed_ticks = 0;
+	s->bleed_rate = 0.0;
+	s->burn_ticks = 0;
+	s->air = CRAFT_PLAYER_AIR_TICKS;
+	s->drown_ticks = 0;
+	s->thin_air = FALSE;
+	s->fume_seconds = 0;
+	s->fume_warned = FALSE;
+	s->food_ticks = 0;
+	s->starve_ticks = 0;
+	s->regen_ticks = 0;
+	/* thirst, body warmth, wet clothes, sickness */
+	craft_needs_reset(self, s);
+}
+
+/* ── coming (back) into the world ────────────────────────────────────── */
+
+/**
+ * craft_player_shelter: (skip)
+ * @self: the server
+ * @s: a player who respawned or joined
+ * @clear: send away who prowls there
+ *
+ * Nobody attacks them for `server.gameplay.spawn_protection` seconds, which
+ * begin when they move (their world may still be loading), and nothing
+ * hostile appears round them for a minute more.
+ */
+void
+craft_player_shelter(
+	CraftServer  *self,
+	CraftSession *s,
+	gboolean      clear
+){
+	guint tps = MAX(self->tick_rate, 1u);
+	guint seconds = (guint)CLAMP(craft_config_get_int(self->config, "server.gameplay.spawn_protection"), 0, 300);
+
+	s->shelter_ticks = seconds * tps;
+	s->shelter_wait = (seconds > 0) ? SHELTER_WAIT * tps : 0;
+	s->quiet_ticks = (seconds > 0) ? QUIET_AFTER * tps : 0;
+	s->shelter_clear = clear && seconds > 0;
+	memcpy(s->shelter_at, s->pos, sizeof(s->shelter_at));
+	if (seconds > 0 && clear)
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHAT, g_variant_new("(s)",
+		                   "You are safe for a moment: nobody can attack you until you attack, or have been on your way for a while.")));
+}
+
+/**
+ * craft_player_end_shelter: (skip)
+ * @s: a player who attacks
+ *
+ * Who fights can be fought.
+ */
+void
+craft_player_end_shelter(
+	CraftSession *s
+){
+	if (s->shelter_ticks == 0)
+		return;
+	s->shelter_ticks = 0;
+	s->shelter_wait = 0;
+	craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHAT, g_variant_new("(s)", "You can be attacked again.")));
+}
+
+/**
+ * craft_player_untouchable: (skip)
+ * @self: the server
+ * @s: a living player
+ *
+ * Returns: whether nobody picks them as a target: they are in a hideout, or
+ *   just came into the world
+ */
+gboolean
+craft_player_untouchable(
+	CraftServer  *self,
+	CraftSession *s
+){
+	return s->shelter_ticks > 0 || craft_hideout_safe(self, s->pos);
+}
+
+/**
+ * craft_player_quiet_near: (skip)
+ * @region: a region
+ * @pos: (array fixed-size=3): where something hostile would appear
+ *
+ * Returns: whether somebody just back in the world is too near for that
+ */
+gboolean
+craft_player_quiet_near(
+	CraftTickRegion *region,
+	const gdouble   *pos
+){
+	guint i;
+
+	for (i = 0; region != NULL && i < region->sessions->len; i++)
+	{
+		const CraftSession *s = g_ptr_array_index(region->sessions, i);
+		gdouble dx = s->pos[0] - pos[0];
+		gdouble dz = s->pos[2] - pos[2];
+
+		if (!s->dead && (s->quiet_ticks > 0 || s->shelter_ticks > 0) && dx * dx + dz * dz < QUIET_RANGE * QUIET_RANGE)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/*
+ * send_away:
+ *
+ * Whoever prowls round a respawn goes, so that the one who killed them there
+ * does not do it again.  Those who belong there stay (a town's people, a
+ * garrison, a patrol, sentinels, a boss, what hangs on a train), and so does what somebody else
+ * nearby is fighting.
+ */
+static void
+send_away(
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	guint i;
+	guint k;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble at[3];
+		gboolean theirs = FALSE;
+
+		if (!CRAFT_IS_MOB(e) || craft_entity_is_removed(e) || !craft_mob_is_hostile(CRAFT_MOB(e)) || craft_zombies_of_train(e) ||
+		    CRAFT_IS_SENTINEL(e) || CRAFT_IS_CINDER_COLOSSUS(e) || (CRAFT_IS_HUMAN(e) && craft_human_belongs(CRAFT_HUMAN(e))))
+			continue;
+		craft_entity_get_position(e, at);
+		if ((at[0] - s->pos[0]) * (at[0] - s->pos[0]) + (at[2] - s->pos[2]) * (at[2] - s->pos[2]) > CLEAR_RANGE * CLEAR_RANGE)
+			continue;
+		for (k = 0; k < region->sessions->len && !theirs; k++)
+		{
+			const CraftSession *o = g_ptr_array_index(region->sessions, k);
+
+			theirs = o != s && !o->dead && o->shelter_ticks == 0 && o->mode == CRAFT_GAME_MODE_SURVIVAL &&
+			         (at[0] - o->pos[0]) * (at[0] - o->pos[0]) + (at[2] - o->pos[2]) * (at[2] - o->pos[2]) < 32.0 * 32.0;
+		}
+		if (!theirs)
+			craft_entity_remove(e);
+	}
+}
+
+/* the protection's clock: it waits for a first step, then runs; quiet follows */
+static void
+shelter_tick(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	if (s->dead)
+		return;
+	if (s->shelter_ticks == 0)
+	{
+		if (s->quiet_ticks > 0)
+			s->quiet_ticks--;
+		return;
+	}
+	/* (once a second: their region may only now be the one they came into) */
+	if (s->shelter_clear && region->ticks % MAX(self->tick_rate, 1u) == 0)
+		send_away(region, s);
+	if (s->shelter_wait > 0 && fabs(s->pos[0] - s->shelter_at[0]) < 0.5 && fabs(s->pos[2] - s->shelter_at[2]) < 0.5)
+	{
+		s->shelter_wait--;
+		return;
+	}
+	s->shelter_wait = 0;
+	if (--s->shelter_ticks == 0)
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHAT, g_variant_new("(s)", "You can be attacked again.")));
+}
+
 static void
 die(
 	CraftServer     *self,
@@ -645,7 +840,8 @@ die(
 			craft_inventory_clear(s->armour);
 	}
 	s->reload_ticks = 0;
-	s->bleed_ticks = 0;
+	clear_ailments(self, s);
+	s->shelter_ticks = 0;
 	s->inv_dirty = TRUE;
 	s->health_dirty = TRUE;
 	announce(self, g_strdup_printf("%s died", s->name));
@@ -670,6 +866,9 @@ craft_player_hurt_by(
 	gdouble          amount,
 	const gchar     *cause
 ){
+	/* (0.96) just back in the world: nobody's bullet, claw or bomb; a fall or a fire hurts as ever */
+	if (s->shelter_ticks > 0 && (g_strcmp0(cause, "weapon") == 0 || g_strcmp0(cause, "mob") == 0 || g_strcmp0(cause, "explosion") == 0))
+		return;
 	if (cause != NULL && s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead && amount > 0.0 && s->hurt_cooldown == 0)
 		s->last_hurt_by = cause;
 	craft_player_hurt(self, region, s, amount);
@@ -795,9 +994,10 @@ respawn(
 	s->sleeping = FALSE;
 	s->fall_peak = s->pos[1];
 	s->airborne = FALSE;
-	s->air = CRAFT_PLAYER_AIR_TICKS;
-	s->burn_ticks = 0;
+	/* (again: a corpse hears the shots that go on over it) */
+	clear_ailments(self, s);
 	s->moved = TRUE;
+	craft_player_shelter(self, s, TRUE);
 	if (self->level->hardcore)
 	{
 		s->mode = CRAFT_GAME_MODE_SPECTATOR;
@@ -806,8 +1006,7 @@ respawn(
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
 	                                              s->yaw, s->pitch));
 	s->health_dirty = TRUE;
-	/* (0.54) thirst and warmth start fresh; the mode's respawn kit */
-	craft_needs_reset(self, s);
+	/* (0.54) the mode's respawn kit */
 	craft_server_mode_player_respawned(self, s->region, s);
 }
 
@@ -1608,6 +1807,22 @@ craft_player_send_container(
 		return;
 	}
 	inv = craft_block_entity_get_inventory(be);
+	/* (0.96) a body says whose it was */
+	if (s->container_vehicle != 0 && be == craft_bodies_container(region, s->container_vehicle))
+	{
+		CraftBody *body = CRAFT_BODY(craft_region_find_entity(region, s->container_vehicle));
+		const gchar *owner = craft_body_get_owner(body);
+		g_autofree gchar *title = (g_strcmp0(owner, s->name) == 0) ? g_strdup("Your body")
+		                          : g_strdup_printf("%s (dead)", (owner != NULL && *owner != '\0') ? owner : "Somebody");
+		GVariantDict props;
+
+		g_variant_dict_init(&props, NULL);
+		g_variant_dict_insert(&props, "title", "s", title);
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
+		                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
+		                                                     craft_inventory_to_variant(inv), g_variant_dict_end(&props))));
+		return;
+	}
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
 	                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
 	                                                     inv != NULL ? craft_inventory_to_variant(inv)
@@ -1959,6 +2174,7 @@ handle_attack(
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return;
+	craft_player_end_shelter(s);
 	target = craft_region_find_entity(region, id);
 	if (target != NULL)
 	{
@@ -2800,6 +3016,7 @@ craft_player_tick(
 
 	if (s->hurt_cooldown > 0)
 		s->hurt_cooldown--;
+	shelter_tick(self, region, s);
 	/* a rider: out when the vehicle is gone or they died, seated otherwise */
 	craft_vehicles_session_tick(self, region, s);
 	/* trains (0.48): a rider in their seat, the trains near them, a train's way */

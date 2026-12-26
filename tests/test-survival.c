@@ -41,6 +41,7 @@ world_setup(
 	craft_config_set_string(w->config, "server.world.generator", "flat", NULL);
 	craft_config_set_string(w->config, "server.world.seed", "7", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
+	craft_config_set_int(w->config, "server.gameplay.spawn_protection", 0, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
 	craft_config_set_int(w->config, "server.performance.chunk_sends_per_tick", 64, NULL);
 	craft_config_set_int(w->config, "server.world.spawn_radius", 0, NULL);

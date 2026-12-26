@@ -2020,6 +2020,8 @@ accept_player(
 		s->pos[2] = z + 0.5;
 		s->mode = self->level->game_mode;
 	}
+	/* (0.96) their world is still loading: nobody shoots at them meanwhile */
+	craft_player_shelter(self, s, FALSE);
 	s->op = (self->owner != NULL && g_ascii_strcasecmp(self->owner, name) == 0) ||
 	        in_list(self->config, "server.access.operators", name);
 

@@ -166,8 +166,8 @@ finish(
 				json_object_set_double_member(o, "health", c->health);
 			if (c->dead)
 				json_object_set_boolean_member(o, "dead", TRUE);
-			if (c->container_kind != NULL)
-				json_object_set_string_member(o, "window", c->container_kind);
+			if (craft_control_window_kind(c) != NULL)
+				json_object_set_string_member(o, "window", craft_control_window_kind(c));
 			for (i = 0; i < 3; i++)
 				json_array_add_double_element(at, floor(c->pos[i] * 10.0 + 0.5) / 10.0);
 			json_object_set_array_member(o, "at", at);

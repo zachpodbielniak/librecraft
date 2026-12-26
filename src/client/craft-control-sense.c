@@ -90,6 +90,63 @@ craft_control_count(
 	return n;
 }
 
+/**
+ * craft_control_window_kind: (skip)
+ * @c: a client
+ *
+ * What is open over the world, whatever draws it: a menu of choices and the
+ * job board are no containers, and looked like nothing (0.97).
+ *
+ * Returns: (transfer none) (nullable): its kind, %NULL when nothing but the
+ *   player's own inventory may be
+ */
+const gchar *
+craft_control_window_kind(
+	CraftClient *c
+){
+	if (c->container_kind != NULL)
+		return c->container_kind;
+	if (c->board_open)
+		return (c->choices != NULL) ? "menu" : "job_board";
+	return c->research_open ? "research" : c->book_open ? "recipe_book" : NULL;
+}
+
+/* what a menu offers: its title, its words and its rows (click or press a row's number) */
+static JsonObject *
+menu(
+	CraftClient *c
+){
+	JsonObject *o = json_object_new();
+
+	json_object_set_string_member(o, "kind", craft_control_window_kind(c));
+	if (c->board_open && c->choices != NULL)
+	{
+		const gchar *title;
+		const gchar *words;
+		const gchar *row;
+		const gchar *command;
+		gboolean may;
+		GVariantIter *rows = NULL;
+		JsonArray *a = json_array_new();
+
+		g_variant_get(c->choices, "(&s&sa(ssb))", &title, &words, &rows);
+		json_object_set_string_member(o, "title", title);
+		json_object_set_string_member(o, "words", words);
+		while (g_variant_iter_next(rows, "(&s&sb)", &row, &command, &may))
+		{
+			JsonObject *r = json_object_new();
+
+			json_object_set_string_member(r, "row", row);
+			json_object_set_string_member(r, "command", command);
+			json_object_set_boolean_member(r, "may", may);
+			json_array_add_object_element(a, r);
+		}
+		g_variant_iter_free(rows);
+		json_object_set_array_member(o, "rows", a);
+	}
+	return o;
+}
+
 /* what the open window shows: its kind, its title, its stacks and its words */
 static JsonObject *
 window(
@@ -434,6 +491,8 @@ craft_control_state(
 	}
 	if (c->inventory_open)
 		json_object_set_object_member(o, "window", window(c));
+	else if (craft_control_window_kind(c) != NULL)
+		json_object_set_object_member(o, "window", menu(c));
 	if (c->guide != NULL)
 		json_object_set_object_member(o, "guide", guide(c));
 	if (c->body_marks != NULL && c->body_marks->len >= 3)

@@ -568,6 +568,12 @@ test_guide_text(
 	client = craft_client_new(config);
 	mouse = craft_client_guide_text(client, "Open {inventory}, {attack} a tree, {use} it");
 	g_assert_cmpstr(mouse, ==, "Open Tab, left mouse a tree, right mouse it");
+	/* a sentence begins with a capital, whatever key begins it (0.97) */
+	{
+		g_autofree gchar *begins = craft_client_guide_text(client, "{attack} it. {use} on it.");
+
+		g_assert_cmpstr(begins, ==, "Left mouse it. Right mouse on it.");
+	}
 	/* what is not a key's name stays; an open brace is only a brace */
 	other = craft_client_guide_text(client, "{nothing} {} { and {inventory");
 	g_assert_cmpstr(other, ==, "{nothing} {} { and {inventory");

@@ -110,6 +110,7 @@ craft_client_guide_text(
 	{
 		const gchar *end = (*p == '{') ? strchr(p, '}') : NULL;
 		g_autofree gchar *name = NULL;
+		gsize start = out->len;
 		guint i;
 
 		if (end == NULL)
@@ -137,6 +138,9 @@ craft_client_guide_text(
 				word = spoken(key != NULL ? key : "NONE");
 				g_string_append(out, word);
 			}
+			/* (0.97) "right mouse" may begin a sentence */
+			if (start < out->len && (start == 0 || (start >= 2 && out->str[start - 1] == ' ' && strchr(".!?", out->str[start - 2]) != NULL)))
+				out->str[start] = g_ascii_toupper(out->str[start]);
 		}
 		p = end + 1;
 	}

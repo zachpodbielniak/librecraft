@@ -190,6 +190,12 @@ craft_entity_get_age(
 );
 
 void
+craft_entity_set_age(
+	CraftEntity *self,
+	guint64      age
+);
+
+void
 craft_entity_mark_data_changed(
 	CraftEntity *self
 );

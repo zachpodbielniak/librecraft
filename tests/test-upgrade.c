@@ -2311,6 +2311,48 @@ test_real_v55_world_bodies(void)
 	rm_rf(root);
 }
 
+/* format 56 (0.96) → 57: nothing lay on the ground in one before; and a
+ * lying.yaml somebody spoiled keeps only its good lines */
+static void
+test_real_v56_world_lying(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v56", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *lying = g_build_filename(world, "lying.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *none = NULL;
+	g_autofree gchar *saved = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 56\nname: \"w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-26T00:00:00Z\"\nversion: \"0.96.0\"\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(lying, &none, NULL, NULL));
+	g_assert_nonnull(strstr(none, "[]"));
+	write_file(world, "lying.yaml",
+	           "lying:\n  - [900.5, 65.0, 4.5, 60, 72000, torch, 9, 0, 0]\n  - [900.5, .nan, 4.5, 60, 72000, torch, 8, 0, 0]\n"
+	           "  - [900.5, 65.0, 4.5, 60, 72000, no_such_thing, 7, 0, 0]\n  - [1, 2]\n  - nonsense\n"
+	           "  - [900.5, 65.0, 4.5, -5, 99999999999, torch, 60000, 0, 0]\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(lying, &saved, NULL, NULL));
+	g_assert_nonnull(strstr(saved, "torch, 9, 0, 0]"));
+	g_assert_null(strstr(saved, "torch, 8,"));
+	g_assert_null(strstr(saved, "no_such_thing"));
+	g_assert_null(strstr(saved, "60000"));
+	g_assert_null(strstr(saved, "99999999999"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -2941,6 +2983,7 @@ main(
 	g_test_add_func("/upgrade/real-v53-world-ears", test_real_v53_world_ears);
 	g_test_add_func("/upgrade/real-v54-offhand", test_real_v54_world_offhand);
 	g_test_add_func("/upgrade/real-v55-bodies", test_real_v55_world_bodies);
+	g_test_add_func("/upgrade/real-v56-lying", test_real_v56_world_lying);
 	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);

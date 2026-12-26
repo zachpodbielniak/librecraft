@@ -1,0 +1,237 @@
+/* craft-lying.c - what lies on the ground where nobody is (0.97)
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A thing on the ground lasts five minutes.  It used to be gone at once when
+ * its area had no player any more: who died far from their spawn point lost
+ * everything in the moment they came back, and so did everyone who left the
+ * game with things lying about.  Now it is parked like vehicles, animals and
+ * bodies: its five minutes stand still until somebody is near again, and
+ * lying.yaml keeps it over a restart.  After KEEP_DAYS game days it is
+ * forgotten.
+ *
+ * Only the global tick touches the list, with the regions idle.
+ */
+
+#include "craft-server-private.h"
+
+#include <math.h>
+
+#define MAX_LYING (4096)
+#define KEEP_DAYS CRAFT_LYING_DAYS
+
+typedef struct
+{
+	gdouble        pos[3];
+	guint          age;       /* ticks of its five minutes that are over */
+	guint64        expires;   /* world time (ticks) it is forgotten at */
+	CraftItemStack stack;
+} Lying;
+
+/* what a thing on the ground is, to be put down again */
+static void
+lying_record(
+	CraftServer     *self,
+	CraftItemEntity *item,
+	Lying           *out
+){
+	craft_entity_get_position(CRAFT_ENTITY(item), out->pos);
+	out->age = (guint)craft_entity_get_age(CRAFT_ENTITY(item));
+	out->expires = craft_server_get_level_time(self) + KEEP_DAYS * 24000;
+	out->stack = *craft_item_entity_get_stack(item);
+}
+
+/**
+ * craft_lying_park: (skip)
+ * @self: the server
+ * @item: a thing whose area is unloading (the global tick)
+ *
+ * Keeps it for later.  When there are too many, the oldest go.
+ */
+void
+craft_lying_park(
+	CraftServer     *self,
+	CraftItemEntity *item
+){
+	Lying l;
+
+	if (self->lying == NULL)
+		self->lying = g_array_new(FALSE, FALSE, sizeof(Lying));
+	lying_record(self, item, &l);
+	if (l.stack.item == CRAFT_ITEM_NONE || l.stack.count == 0)
+		return;
+	if (self->lying->len >= MAX_LYING)
+		g_array_remove_index(self->lying, 0);
+	g_array_append_val(self->lying, l);
+}
+
+/**
+ * craft_lying_unpark: (skip)
+ * @self: the server
+ *
+ * What lies where a region is again goes back into it; what was kept too
+ * long is forgotten (the global tick).
+ */
+void
+craft_lying_unpark(
+	CraftServer *self
+){
+	guint64 now = craft_server_get_level_time(self);
+	guint i;
+
+	for (i = 0; self->lying != NULL && i < self->lying->len;)
+	{
+		Lying *l = &g_array_index(self->lying, Lying, i);
+		CraftChunkPos c;
+		gint64 skey;
+		CraftTickRegion *owner;
+		CraftEntity *e;
+
+		if (now > l->expires)
+		{
+			g_array_remove_index(self->lying, i);
+			continue;
+		}
+		craft_chunk_pos_from_block((gint)floor(l->pos[0]), (gint)floor(l->pos[1]), (gint)floor(l->pos[2]), &c);
+		skey = craft_server_section_of_chunk(self, c.x, c.z);
+		owner = g_hash_table_lookup(self->section_owner, &skey);
+		/* (not before there is ground for it to lie on) */
+		if (owner == NULL || !lrg_voxel_world_has_chunk(owner->world, c.x, c.y, c.z))
+		{
+			i++;
+			continue;
+		}
+		e = craft_item_entity_new(&l->stack);
+		craft_entity_set_position(e, l->pos[0], l->pos[1], l->pos[2]);
+		craft_entity_set_age(e, l->age);
+		craft_entity_set_id(e, craft_server_next_id(self));
+		g_ptr_array_add(owner->entities, e);
+		g_array_remove_index(self->lying, i);
+	}
+}
+
+/* one line of lying.yaml */
+static void
+lying_write(
+	CraftServer *self,
+	GString     *out,
+	const Lying *l
+){
+	const CraftItemDef *def = craft_item_registry_get(self->items, l->stack.item);
+
+	if (def != NULL && l->stack.count > 0)
+		g_string_append_printf(out, "  - [%.3f, %.3f, %.3f, %u, %" G_GUINT64_FORMAT ", %s, %u, %u, %u]\n",
+		                       l->pos[0], l->pos[1], l->pos[2], l->age, l->expires, def->name,
+		                       l->stack.count, l->stack.damage, l->stack.data);
+}
+
+/**
+ * craft_lying_save: (skip)
+ * @self: the server
+ *
+ * Writes lying.yaml: everything on the ground, near somebody or not.
+ */
+void
+craft_lying_save(
+	CraftServer *self
+){
+	g_autofree gchar *path = NULL;
+	g_autoptr(GString) out = NULL;
+	g_autoptr(GError) error = NULL;
+	gsize empty;
+	guint n = 0;
+	guint i;
+	guint j;
+
+	if (self->world_dir == NULL)
+		return;
+	path = g_build_filename(self->world_dir, "lying.yaml", NULL);
+	out = g_string_new("# What lies on the ground (0.97), written by the server: [x, y, z, age, forgotten at, item, count, wear, data]\nlying:\n");
+	empty = out->len;
+	for (i = 0; self->lying != NULL && i < self->lying->len; i++, n++)
+		lying_write(self, out, &g_array_index(self->lying, Lying, i));
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		for (j = 0; j < r->entities->len && n < MAX_LYING; j++)
+		{
+			CraftEntity *e = g_ptr_array_index(r->entities, j);
+			Lying l;
+
+			if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e))
+				continue;
+			lying_record(self, CRAFT_ITEM_ENTITY(e), &l);
+			lying_write(self, out, &l);
+			n++;
+		}
+	}
+	if (out->len == empty)
+		g_string_append(out, "  []\n");
+	if (!g_file_set_contents_full(path, out->str, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0644, &error))
+		g_warning("could not save lying.yaml: %s", error->message);
+}
+
+/**
+ * craft_lying_load: (skip)
+ * @self: the server
+ * @error: return location for a #GError
+ *
+ * Reads lying.yaml.  A damaged line or an unknown item is skipped.
+ *
+ * Returns: whether the file (if any) could be read
+ */
+gboolean
+craft_lying_load(
+	CraftServer  *self,
+	GError      **error
+){
+	g_autofree gchar *path = g_build_filename(self->world_dir, "lying.yaml", NULL);
+	g_autoptr(YamlParser) parser = NULL;
+	guint64 last = craft_server_get_level_time(self) + KEEP_DAYS * 24000;
+	YamlNode *root;
+	YamlMapping *top;
+	YamlSequence *list;
+	guint i;
+
+	if (self->lying == NULL)
+		self->lying = g_array_new(FALSE, FALSE, sizeof(Lying));
+	if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		return TRUE;
+	parser = yaml_parser_new();
+	if (!yaml_parser_load_from_file(parser, path, error))
+		return FALSE;
+	root = yaml_parser_get_root(parser);
+	top = (root != NULL && yaml_node_get_node_type(root) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(root) : NULL;
+	list = (top != NULL) ? yaml_mapping_get_sequence_member(top, "lying") : NULL;
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && self->lying->len < MAX_LYING; i++)
+	{
+		YamlSequence *row = yaml_sequence_get_sequence_element(list, i);
+		const CraftItemDef *def;
+		const gchar *name;
+		Lying l = { { 0.0, 0.0, 0.0 }, 0, 0, { 0, 0, 0, 0 } };
+		guint k;
+
+		if (row == NULL || yaml_sequence_get_length(row) != 9)
+			continue;
+		for (k = 0; k < 3; k++)
+			l.pos[k] = yaml_sequence_get_double_element(row, k);
+		name = yaml_sequence_get_string_element(row, 5);
+		l.stack.item = (name != NULL) ? craft_item_registry_lookup(self->items, name) : CRAFT_ITEM_NONE;
+		/* Fix: CWE-1284 - a place that is no number or out of the world, or an
+		 * item nobody knows, is skipped; a count is never more than a stack */
+		if (l.stack.item == CRAFT_ITEM_NONE || !isfinite(l.pos[0]) || !isfinite(l.pos[1]) || !isfinite(l.pos[2]) ||
+		    !craft_dimension_in_border(self->level->border, l.pos[0], l.pos[2]) ||
+		    l.pos[1] < self->level->min_y || l.pos[1] > self->level->max_y + 1)
+			continue;
+		def = craft_item_registry_get(self->items, l.stack.item);
+		l.age = (guint)CLAMP(yaml_sequence_get_int_element(row, 3), 0, G_MAXINT32);
+		l.expires = MIN((guint64)MAX(yaml_sequence_get_int_element(row, 4), 0), last);
+		l.stack.count = (guint16)CLAMP(yaml_sequence_get_int_element(row, 6), 1, MAX(1, (gint)def->max_stack));
+		l.stack.damage = (guint16)CLAMP(yaml_sequence_get_int_element(row, 7), 0, G_MAXUINT16);
+		l.stack.data = (guint32)CLAMP(yaml_sequence_get_int_element(row, 8), 0, (gint64)G_MAXUINT32);
+		g_array_append_val(self->lying, l);
+	}
+	return TRUE;
+}

@@ -33,7 +33,10 @@ world_setup(
 	/* "fast": survival at 100 ticks a second, for long industrial runs */
 	gboolean fast = (g_strcmp0(mode, "fast") == 0);
 
-	if (fast)
+	/* "monsters": survival where the dark brings its own (0.97) */
+	gboolean monsters = (g_strcmp0(mode, "monsters") == 0);
+
+	if (fast || monsters)
 		mode = "survival";
 
 	w->dir = bot_tmp_dir();
@@ -48,7 +51,7 @@ world_setup(
 	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);
 	craft_config_set_string(w->config, "server.gameplay.default_gamemode", mode, NULL);
 	/* no surprise visitors: tests summon what they need */
-	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", monsters, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
 	/* the computer tests are about programs; powering a computer is test_power_grid's */
 	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
@@ -2050,6 +2053,51 @@ test_spectator_keeps_mobs(
 	g_assert_true(g_hash_table_contains(b->entities, GUINT_TO_POINTER(zombie)));
 	command(w, "/difficulty peaceful");
 	BOT_WAIT(b, !g_hash_table_contains(b->entities, GUINT_TO_POINTER(zombie)));
+}
+
+/*
+ * the night's monsters do not outlast it (0.97): what came by itself in the
+ * dark burns or leaves once the sun is up, though a player stands there;
+ * one that was summoned stays
+ */
+static void
+test_dawn(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint summoned = 0;
+	guint others = 0;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	gint i;
+
+	(void)data;
+	command(w, "/gamemode creative Hero");
+	command(w, "/difficulty normal");
+	command(w, "/time set 1000");
+	command(w, "/summon zombie ~6 ~ ~");
+	BOT_WAIT(b, bot_count_kind(b, "zombie") == 1);
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "zombie") == 0)
+			summoned = GPOINTER_TO_UINT(k);
+	command(w, "/time set 14000");
+	for (i = 0; i < 300 && bot_count_kind(b, "zombie") + bot_count_kind(b, "spider") < 4; i++)
+		bot_pump(b, 200);
+	g_assert_cmpuint(bot_count_kind(b, "zombie") + bot_count_kind(b, "spider"), >=, 4);
+	/* morning */
+	command(w, "/time set 1000");
+	for (i = 0; i < 150; i++)
+	{
+		others = bot_count_kind(b, "zombie") + bot_count_kind(b, "spider") + bot_count_kind(b, "scrap_golem");
+		if (others == 1)
+			break;
+		bot_pump(b, 200);
+	}
+	g_assert_cmpuint(others, ==, 1);
+	g_assert_true(g_hash_table_contains(b->entities, GUINT_TO_POINTER(summoned)));
 }
 
 /*
@@ -4974,6 +5022,7 @@ main(
 	g_test_add("/survival/vehicles", World, NULL, world_setup, test_vehicles, world_teardown);
 	g_test_add("/survival/deep", World, NULL, world_setup, test_deep, world_teardown);
 	g_test_add("/survival/towing", World, NULL, world_setup, test_towing, world_teardown);
+	g_test_add("/survival/dawn", World, "monsters", world_setup, test_dawn, world_teardown);
 	g_test_add("/survival/spectator-keeps-mobs", World, NULL, world_setup, test_spectator_keeps_mobs, world_teardown);
 	g_test_add("/survival/auto-crafter", World, NULL, world_setup, test_auto_crafter, world_teardown);
 	g_test_add("/survival/utility-poles", World, NULL, world_setup, test_utility_poles, world_teardown);

@@ -1397,6 +1397,7 @@ at_the_desk(
 	g_autofree gchar *button = (n != NULL) ? g_strdup_printf(":node:%s", n->id) : NULL;
 	gboolean choose = FALSE;
 	gboolean waits = FALSE;
+	gboolean others = FALSE;
 	GVariantIter it;
 	const gchar *key;
 	GVariant *v;
@@ -1408,12 +1409,25 @@ at_the_desk(
 	{
 		choose |= g_str_has_suffix(key, button);
 		/* (another's is not fed with these) */
-		waits |= strstr(key, "put in its samples") != NULL && strstr(key, n->name) != NULL;
+		if (strstr(key, "put in its samples") != NULL)
+		{
+			if (strstr(key, n->name) != NULL)
+				waits = TRUE;
+			else
+				others = TRUE;
+		}
 		g_variant_unref(v);
 	}
 	if (choose)
 	{
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", with_string("text", n->name));
+		return TRUE;
+	}
+	/* (it waits for the samples of something else: nothing is spent yet, so it
+	 * is let go, and the choice is there again) */
+	if (others)
+	{
+		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", with_string("text", "Stop"));
 		return TRUE;
 	}
 	if (waits && b->put < n->n_samples)

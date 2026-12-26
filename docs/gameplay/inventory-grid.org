@@ -82,7 +82,7 @@ The panel, its cells and the window beside it are as large as the screen allows 
 In a mode with =death: { rule: body }=:
 - *A body* lies where you fell, holding your rig and backpack (with what is in them), your weapons but the melee one, your pockets and your armour.
 - *You keep* only the secure container and what is in it, and your melee weapon. You get the mode's respawn kit too (scavenger's: a chest rig, a pocket knife, two empty bottles and bread).
-- *The HUD* tells you where your nearest body is ("Your body: 52 m ahead") until it is gone.
+- *The HUD* tells you where your nearest body is ("What you lost: 52 m ahead") until it is gone.
 - *Anyone* may open a body (look at it and press use) and take from it; see [[file:dying.org][dying and coming back]]. Shift-click its stacks back into your grids, or take your backpack and wear it again.
 - *A body goes* when it is empty, or after the mode's =body_days= game days with whatever is left.
 - *Bodies survive* their area unloading and the server restarting (=bodies.yaml=).

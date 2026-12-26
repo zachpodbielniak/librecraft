@@ -84,6 +84,8 @@ struct _CraftJob
 	guint           tries;
 	gboolean        closer;    /* has to be walked up to, near as it is */
 	gdouble         number[4];
+	gint            step_to[3]; /* a tunnel's step under way: onto this cell */
+	gdouble         stepping;  /* seconds left for it, 0: none is under way */
 	CraftWalk       walk;
 	CraftJobStep    then;      /* (nullable): what it was asked for, once the item for it is in the hand */
 	guint           then_phase;

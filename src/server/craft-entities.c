@@ -257,6 +257,8 @@ craft_primed_tnt_new(
 /* ── mobs ────────────────────────────────────────────────────────────── */
 
 #define DESPAWN_RANGE   (128.0)
+#define SUN_DAMAGE     (3.0)    /* a second in the sun, to a zombie of the night (0.97) */
+#define SUN_LEAVES     (20.0)   /* and the others are gone when nobody is this near */
 #define ATTACK_REACH    (1.6)
 #define STAND_OFF       (0.95)   /* how near one comes to whom it hits */
 #define ATTACK_COOLDOWN (20)
@@ -269,6 +271,8 @@ typedef struct
 	guint   wander_ticks;
 	gdouble alert[3];    /* where a noise was heard (0.41) */
 	guint   alert_ticks; /* ticks it still goes to look */
+	gboolean nightly;    /* (0.97) one of the night's: daylight ends it */
+	gboolean calm;       /* and in the sun it lets people be, unless hurt */
 } CraftMobPrivate;
 
 G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(CraftMob, craft_mob, CRAFT_TYPE_ENTITY)
@@ -370,7 +374,8 @@ craft_mob_real_tick(
 			craft_entity_remove(entity);
 			return;
 		}
-		if (craft_entity_tick_find_player(ctx, pos, klass->sight, &player, target))
+		if (!(p->calm && craft_entity_get_health(entity) >= klass->max_health) &&
+		    craft_entity_tick_find_player(ctx, pos, klass->sight, &player, target))
 		{
 			gdouble dx = target[0] - pos[0];
 			gdouble dz = target[2] - pos[2];
@@ -429,6 +434,74 @@ craft_mob_real_tick(
 	craft_entity_tick_keep_out(ctx, pos, vel);
 	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
 	craft_entity_physics(entity, ctx, 32.0, 1.0);
+}
+
+/**
+ * craft_mob_set_nightly:
+ * @self: a mob
+ * @nightly: whether it is one of the night's own
+ *
+ * The monsters the dark brings by itself do not outlast it (0.97): see
+ * craft_mob_in_the_sun().  Summoned ones, bosses and a world mode's own are
+ * not of the night.
+ */
+void
+craft_mob_set_nightly(
+	CraftMob *self,
+	gboolean  nightly
+){
+	CraftMobPrivate *p = craft_mob_get_instance_private(self);
+
+	g_return_if_fail(CRAFT_IS_MOB(self));
+	p->nightly = nightly;
+}
+
+/**
+ * craft_mob_get_nightly:
+ * @self: a mob
+ *
+ * Returns: whether it is one of the night's own
+ */
+gboolean
+craft_mob_get_nightly(
+	CraftMob *self
+){
+	CraftMobPrivate *p = craft_mob_get_instance_private(self);
+
+	g_return_val_if_fail(CRAFT_IS_MOB(self), FALSE);
+	return p->nightly;
+}
+
+/**
+ * craft_mob_in_the_sun:
+ * @self: one of the night's
+ * @ctx: the tick
+ * @sun: whether the sun shines on it now
+ *
+ * Once a second.  A zombie burns in the sun; anything else becomes calm,
+ * bites only who hurt it, and is gone once nobody is close.
+ */
+void
+craft_mob_in_the_sun(
+	CraftMob        *self,
+	CraftEntityTick *ctx,
+	gboolean         sun
+){
+	CraftMobPrivate *p = craft_mob_get_instance_private(self);
+	gdouble pos[3];
+
+	g_return_if_fail(CRAFT_IS_MOB(self));
+	p->calm = sun && !CRAFT_IS_ZOMBIE(self);
+	if (!sun)
+		return;
+	if (!p->calm)
+	{
+		craft_entity_hurt(CRAFT_ENTITY(self), ctx, SUN_DAMAGE, 0);
+		return;
+	}
+	craft_entity_get_position(CRAFT_ENTITY(self), pos);
+	if (!craft_entity_tick_anyone_near(ctx, pos, SUN_LEAVES))
+		craft_entity_remove(CRAFT_ENTITY(self));
 }
 
 /**

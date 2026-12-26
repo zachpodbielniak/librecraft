@@ -188,6 +188,50 @@ test_loot(
 	BOT_WAIT(b, bot_count(b, ITEM("stone")) == 7);
 }
 
+/*
+ * who dies far from home finds their things where they fell (0.97): they
+ * were gone in the moment nobody was near them any more, which is when their
+ * owner came back at the spawn point; over a restart too
+ */
+static void
+test_far(
+	World         *w,
+	gconstpointer  data
+){
+	guint i;
+
+	(void)data;
+	commandf(w, "/give Hero stone 7");
+	BOT_WAIT(w->bot, bot_count(w->bot, ITEM("stone")) == 7);
+	commandf(w, "/gamemode creative");
+	commandf(w, "/tp %d 66 %d", w->x + 600, w->z);
+	BOT_WAIT(w->bot, bot_block(w->bot, w->x + 600, 64, w->z) > 0);
+	commandf(w, "/gamemode survival");
+	die_and_come_back(w);
+	g_assert_cmpuint(bot_count(w->bot, ITEM("stone")), ==, 0);
+	BOT_WAIT(w->bot, bot_block(w->bot, w->x, 64, w->z) > 0);
+	/* long enough for the place to be given up */
+	bot_pump(w->bot, 3000);
+	world_stop(w);
+	world_start(w);
+	/* and they are told the way there, until they are there */
+	BOT_WAIT(w->bot, w->bot->body_marks == 1 && w->bot->body_mark[0] > w->x + 590.0 && w->bot->body_mark[0] < w->x + 610.0);
+	commandf(w, "/gamemode creative");
+	commandf(w, "/tp %d 66 %d", w->x + 600, w->z);
+	BOT_WAIT(w->bot, bot_block(w->bot, w->x + 600, 64, w->z) > 0);
+	for (i = 0; i < 40 && bot_count(w->bot, ITEM("stone")) < 7; i++)
+	{
+		const gdouble *at = g_hash_table_lookup(w->bot->entity_pos, GUINT_TO_POINTER(the(w->bot, "item")));
+
+		/* (over to it: what a dead player drops scatters) */
+		if (at != NULL)
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", at[0], 65.0, at[2], 0.0, 0.0, TRUE));
+		bot_pump(w->bot, 250);
+	}
+	g_assert_cmpuint(bot_count(w->bot, ITEM("stone")), ==, 7);
+	BOT_WAIT(w->bot, w->bot->body_marks == 0);
+}
+
 /* somebody who dies in the air lies on the ground */
 static void
 test_falls(
@@ -382,6 +426,7 @@ main(
 		g_test_add(path, World, modes[i], world_setup, test_loot, world_teardown);
 	}
 	g_test_add("/respawn/body-falls", World, "scavenger", world_setup, test_falls, world_teardown);
+	g_test_add("/respawn/far", World, NULL, world_setup, test_far, world_teardown);
 	g_test_add("/respawn/ailments", World, NULL, world_setup, test_ailments, world_teardown);
 	g_test_add("/respawn/protected", World, NULL, world_setup, test_protected, world_teardown);
 	g_test_add("/respawn/runs-out", World, NULL, world_setup, test_runs_out, world_teardown);

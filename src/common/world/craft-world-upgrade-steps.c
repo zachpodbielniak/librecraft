@@ -1489,6 +1489,19 @@ upgrade_55_to_56(
 	return TRUE;
 }
 
+/* 56 → 57 (0.97): what lies on the ground */
+static gboolean
+upgrade_56_to_57(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1610,4 +1623,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_54_to_55, NULL, NULL);
 	craft_world_upgrader_add_step(self, 55, "bodies that lie in a car or camper, in bodies.yaml (nothing to convert)",
 	                              upgrade_55_to_56, NULL, NULL);
+	craft_world_upgrader_add_step(self, 56, "what lies on the ground: lying.yaml (nothing to convert)",
+	                              upgrade_56_to_57, NULL, NULL);
 }

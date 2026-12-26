@@ -1290,7 +1290,7 @@ open_world(
 	if (!craft_claims_load(self, error))
 		return FALSE;
 	/* (0.55) what is in containers not worn, and bodies */
-	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error) || !craft_party_load(self, error) ||
+	if (!craft_grid_store_load(self, error) || !craft_bodies_load(self, error) || !craft_lying_load(self, error) || !craft_party_load(self, error) ||
 	    !craft_compute_load(self, error) || !craft_internet_load(self, error) ||
 	    !craft_ai_load(self, error))
 		return FALSE;
@@ -1391,6 +1391,7 @@ save_world(
 	craft_animals_save(self);
 	craft_grid_store_save(self);
 	craft_bodies_save(self);
+	craft_lying_save(self);
 	craft_party_save(self);
 	craft_compute_save(self);
 	craft_internet_save(self);
@@ -1803,12 +1804,16 @@ regroup(
 			/* a body (0.55) too, until its area is back */
 			else if (CRAFT_IS_BODY(e))
 				craft_bodies_park(self, CRAFT_BODY(e));
+			/* what lies on the ground (0.97) too: its time stands still */
+			else if (CRAFT_IS_ITEM_ENTITY(e))
+				craft_lying_park(self, CRAFT_ITEM_ENTITY(e));
 		}
 		/* and parked vehicles and robots whose area is back return to it */
 		craft_vehicles_unpark(self);
 		craft_robots_unpark(self);
 		craft_animals_unpark(self);
 		craft_bodies_unpark(self);
+		craft_lying_unpark(self);
 		craft_robots_count(self);
 	}
 

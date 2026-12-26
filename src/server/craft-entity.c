@@ -443,6 +443,22 @@ craft_entity_get_age(
 }
 
 /**
+ * craft_entity_set_age:
+ * @self: an entity
+ * @age: ticks since it spawned
+ *
+ * For one that comes back from being parked or saved.
+ */
+void
+craft_entity_set_age(
+	CraftEntity *self,
+	guint64      age
+){
+	g_return_if_fail(CRAFT_IS_ENTITY(self));
+	PRIV(self)->age = age;
+}
+
+/**
  * craft_entity_mark_data_changed:
  * @self: an entity
  *

@@ -214,6 +214,7 @@ craft_bodies_free(
 	CraftServer *self
 ){
 	g_clear_pointer(&self->parked_bodies, g_ptr_array_unref);
+	g_clear_pointer(&self->lying, g_array_unref);
 }
 
 /*
@@ -574,7 +575,19 @@ craft_bodies_global_tick(
 		else
 			i++;
 	}
-	if (++self->bodies_ticks % TELL_EVERY != 0 || self->sessions == NULL)
+	if (self->sessions == NULL)
+		return;
+	/* (0.97) who stands by what they dropped when they died needs no way there */
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+
+		if (s->fell_until != 0 && !s->dead &&
+		    (now >= s->fell_until || (hypot(s->pos[0] - s->fell_at[0], s->pos[2] - s->fell_at[2]) < 3.0 && fabs(s->pos[1] - s->fell_at[1]) < 4.0)))
+			s->fell_until = 0;
+	}
+	if (++self->bodies_ticks % TELL_EVERY != 0)
 		return;
 	all = all_records(self);
 	g_hash_table_iter_init(&iter, self->sessions);
@@ -591,6 +604,8 @@ craft_bodies_global_tick(
 			if (g_strcmp0(p->owner, s->name) == 0)
 				g_variant_builder_add(&b, "(ddd)", p->pos[0], p->pos[1], p->pos[2]);
 		}
+		if (s->fell_until != 0)
+			g_variant_builder_add(&b, "(ddd)", s->fell_at[0], s->fell_at[1], s->fell_at[2]);
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BODIES, "(@a(ddd))", g_variant_builder_end(&b)));
 	}
 }

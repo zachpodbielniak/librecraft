@@ -226,6 +226,24 @@ craft_mob_new(
 G_DECLARE_FINAL_TYPE(CraftProjectile, craft_projectile, CRAFT, PROJECTILE, CraftEntity)
 
 void
+craft_mob_set_nightly(
+	CraftMob *self,
+	gboolean  nightly
+);
+
+gboolean
+craft_mob_get_nightly(
+	CraftMob *self
+);
+
+void
+craft_mob_in_the_sun(
+	CraftMob        *self,
+	CraftEntityTick *ctx,
+	gboolean         sun
+);
+
+void
 craft_mob_stagger(
 	CraftMob *self,
 	guint     ticks

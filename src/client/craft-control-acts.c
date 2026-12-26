@@ -694,6 +694,23 @@ tunnel(
 		craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
 		return CRAFT_JOB_GOES_ON;
 	}
+	/* a step begun is finished: on the edge between two cells the way is another
+	 * from each of them, and it went to and fro there for good */
+	if (job->stepping > 0.0)
+	{
+		gdouble at[3] = { job->step_to[0] + 0.5, c->pos[1] + EYE, job->step_to[2] + 0.5 };
+
+		job->stepping -= dt;
+		if (hypot(at[0] - c->pos[0], at[2] - c->pos[2]) > 0.3)
+		{
+			craft_control_look_at(c, at);
+			craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
+			if (job->step_to[1] > feet[1] || c->swim_fluid != 0)
+				craft_control_action(c, CRAFT_KEY_JUMP, 0.05);
+			return CRAFT_JOB_GOES_ON;
+		}
+		job->stepping = 0.0;
+	}
 	/* 1. which way: along the longer side; right over or under it, round in a spiral */
 	if (MAX(ABS(dx), ABS(dz)) >= 2)
 	{
@@ -756,6 +773,10 @@ tunnel(
 	{
 		gdouble at[3] = { feet[0] + go[0] + 0.5, c->pos[1] + EYE, feet[2] + go[1] + 0.5 };
 
+		job->step_to[0] = feet[0] + go[0];
+		job->step_to[1] = feet[1] + step;
+		job->step_to[2] = feet[2] + go[1];
+		job->stepping = 1.2;
 		craft_control_look_at(c, at);
 		craft_control_action(c, CRAFT_KEY_FORWARD, 0.1);
 		if (step > 0 || c->swim_fluid != 0)
@@ -870,10 +891,48 @@ no_room(
 }
 
 /*
+ * left_lying:
+ *
+ * What a dig brought down and did not get: the nearest thing lying within a
+ * few blocks that is worth a detour, 0 for none.  The one it went after last
+ * is not tried twice.
+ */
+static guint
+left_lying(
+	CraftClient *c,
+	CraftJob    *job
+){
+	static const gchar *const plenty[] = { "cobblestone", "dirt", "gravel", "sand", "stone", NULL };
+	GHashTableIter it;
+	gpointer v;
+	gdouble best = 4.5;
+	guint found = 0;
+
+	g_hash_table_iter_init(&it, c->entities);
+	while (g_hash_table_iter_next(&it, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d;
+
+		if (g_strcmp0(e->kind, "item") != 0 || e->item == 0 || e->id == job->entity ||
+		    g_strv_contains(plenty, craft_item_registry_get(c->items, e->item)->name))
+			continue;
+		d = sqrt((e->pos[0] - c->pos[0]) * (e->pos[0] - c->pos[0]) + (e->pos[1] - c->pos[1]) * (e->pos[1] - c->pos[1]) +
+		         (e->pos[2] - c->pos[2]) * (e->pos[2] - c->pos[2]));
+		if (d < best)
+		{
+			best = d;
+			found = e->id;
+		}
+	}
+	return found;
+}
+
+/*
  * step_dig:
  *
  * phase 0 picks the next one, 1 walks to it, 2 aims, 3 digs, 4 picks up what
- * fell; 5 digs a way to one no path leads to.
+ * fell; 5 digs a way to one no path leads to, 6 to what fell where none does.
  */
 static CraftJobState
 step_dig(
@@ -932,6 +991,7 @@ step_dig(
 				g_clear_pointer(&job->why, g_free);
 				job->phase = 5;
 				job->number[2] = 0.0;
+				job->stepping = 0.0;
 			}
 			return CRAFT_JOB_GOES_ON;
 		}
@@ -1015,6 +1075,26 @@ step_dig(
 		}
 		craft_control_action(c, CRAFT_KEY_ATTACK, 0.15);
 		return CRAFT_JOB_GOES_ON;
+	case 6:
+	{
+		const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(job->entity));
+		CraftJobState s = CRAFT_JOB_DONE;
+
+		job->timer += dt;
+		if (e != NULL && job->timer < 14.0)
+		{
+			job->cell[0] = (gint)floor(e->pos[0]);
+			job->cell[1] = (gint)floor(e->pos[1] + 0.05);
+			job->cell[2] = (gint)floor(e->pos[2]);
+			s = tunnel(self, job, dt);
+		}
+		if (s == CRAFT_JOB_GOES_ON)
+			return CRAFT_JOB_GOES_ON;
+		g_clear_pointer(&job->why, g_free);
+		craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+		job->phase = 0;
+		return job->any ? CRAFT_JOB_GOES_ON : CRAFT_JOB_DONE;
+	}
 	default:
 		/* what fell is picked up by walking over it; not for long */
 		job->timer += dt;
@@ -1024,7 +1104,22 @@ step_dig(
 			if (job->timer < 0.35)
 				return CRAFT_JOB_GOES_ON;
 			if (job->timer > 2.5 || craft_control_walk(self, &job->walk, dt, &why) != CRAFT_JOB_GOES_ON)
+			{
+				guint left = left_lying(c, job);
+
 				job->phase = 0;
+				/* (it fell down the hole, or behind a corner: a player goes after it) */
+				if (left != 0)
+				{
+					job->entity = left;
+					job->number[2] = 0.0;
+					job->number[3] = 0.0;
+					job->stepping = 0.0;
+					job->timer = 0.0;
+					job->phase = 6;
+					return CRAFT_JOB_GOES_ON;
+				}
+			}
 			if (job->phase == 0 && !job->any)
 				return CRAFT_JOB_DONE;
 		}

@@ -169,8 +169,9 @@ G_BEGIN_DECLS
  *    player may have `count` and `data`: nothing to convert
  * 56. bodies aboard (0.96): one in bodies.yaml may say `aboard:` and `at:`:
  *    nothing to convert
+ * 57. what lies on the ground (0.97): lying.yaml: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (56)
+#define CRAFT_WORLD_FORMAT_VERSION (57)
 
 /**
  * CraftWorldUpgradeContext:

@@ -23,6 +23,7 @@
 #include <math.h>
 #include <string.h>
 
+#define SUN_UP_UNTIL    (12500)   /* the sun is up from tick 0 of a day to here */
 #define CROWD           (0.8)     /* mobs nearer to each other than this edge apart */
 #define MAX_PACKETS_PER_TICK (256)
 #define BLOCK_STATES_MAX     (8192)   /* changes per BLOCK_STATES packet: 128 KiB */
@@ -1685,6 +1686,27 @@ spawn_mobs(
 	/* the lost base's sentinels (0.80) */
 	craft_mars_base_region_tick(self, region);
 	mode_spawned = craft_server_mode_spawn_tick(self, region);
+	/* the night's monsters do not outlast it (0.97): a pack that found a
+	 * player by night stood at the door all day before */
+	{
+		CraftEntityTick ctx;
+		guint n = region->entities->len;
+
+		memset(&ctx, 0, sizeof ctx);
+		ctx.server = self;
+		ctx.region = region;
+		for (i = 0; i < n; i++)
+		{
+			CraftEntity *e = g_ptr_array_index(region->entities, i);
+			gdouble at[3];
+
+			if (!CRAFT_IS_MOB(e) || !craft_mob_get_nightly(CRAFT_MOB(e)) || craft_entity_is_removed(e))
+				continue;
+			craft_entity_get_position(e, at);
+			craft_mob_in_the_sun(CRAFT_MOB(e), &ctx, day_tick < SUN_UP_UNTIL &&
+			                     open_to_sky(self, region, (gint)floor(at[0]), (gint)floor(at[1]), (gint)floor(at[2])));
+		}
+	}
 	for (i = 0; i < players; i++)
 	{
 		CraftSession *s = g_ptr_array_index(region->sessions, i);
@@ -1760,6 +1782,7 @@ spawn_mobs(
 					g_autoptr(CraftEntity) mob = craft_mob_new((roll == 0 && sky) ? CRAFT_TYPE_SCRAP_GOLEM
 					                                           : (roll % 3 == 0) ? CRAFT_TYPE_SPIDER : CRAFT_TYPE_ZOMBIE);
 
+					craft_mob_set_nightly(CRAFT_MOB(mob), TRUE);
 					craft_entity_set_position(mob, x + 0.5, y, z + 0.5);
 					craft_region_spawn(self, region, mob);
 				}

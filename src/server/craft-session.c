@@ -297,6 +297,24 @@ craft_session_load(
 	craft_quests_load(items, session, m);
 	craft_guide_read(session, m);
 	/* (0.94) how long their ears ring yet */
+	/* (0.97) the way back to what they dropped */
+	if (yaml_mapping_has_member(m, "fell"))
+	{
+		YamlSequence *fell = yaml_mapping_get_sequence_member(m, "fell");
+		guint k;
+
+		if (fell != NULL && yaml_sequence_get_length(fell) == 4)
+		{
+			gboolean fine = TRUE;
+
+			for (k = 0; k < 3; k++)
+			{
+				session->fell_at[k] = yaml_sequence_get_double_element(fell, k);
+				fine = fine && isfinite(session->fell_at[k]);
+			}
+			session->fell_until = fine ? (guint64)MAX(yaml_sequence_get_int_element(fell, 3), 0) : 0;
+		}
+	}
 	if (yaml_mapping_has_member(m, "ringing"))
 	{
 		gdouble rings = yaml_mapping_get_double_member(m, "ringing");
@@ -380,6 +398,9 @@ craft_session_save(
 	craft_guide_save_lines(session, armour);
 	if (session->infected)
 		g_string_append(armour, "infected: true\n");
+	if (session->fell_until != 0)
+		g_string_append_printf(armour, "fell: [%.2f, %.2f, %.2f, %" G_GUINT64_FORMAT "]\n", session->fell_at[0], session->fell_at[1],
+		                       session->fell_at[2], session->fell_until);
 	if (session->ears.ringing >= 1.0)
 		g_string_append_printf(armour, "ringing: %d\n", (gint)session->ears.ringing);
 	if (session->has_spawn)

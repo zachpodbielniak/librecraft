@@ -567,7 +567,8 @@ craft_client_grid_draw(
  * @self: the client
  * @scale: the HUD's scale
  *
- * Where the nearest of the player's bodies lies: how far and which way.
+ * Where the nearest of the player's bodies, or of what they dropped when
+ * they died (0.97), lies: how far and which way.
  */
 void
 craft_client_bodies_hud(
@@ -607,7 +608,7 @@ craft_client_bodies_hud(
 	while (ang < -G_PI)
 		ang += 2.0 * G_PI;
 	dir = (fabs(ang) < G_PI / 8) ? "ahead" : (fabs(ang) > 7 * G_PI / 8) ? "behind" : (ang > 0) ? "to your left" : "to your right";
-	line = TextFormat("Your body: %.0f m %s", best, dir);
+	line = TextFormat("What you lost: %.0f m %s", best, dir);
 	draw_text_shadow(line, (self->width - MeasureText(line, 9 * scale)) / 2, 26 * scale, 9 * scale, (Color){ 255, 200, 150, 255 });
 }
 

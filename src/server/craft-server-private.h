@@ -276,6 +276,8 @@ struct _CraftSession
 	 * in its grid, so the spawn travels with the camper (spawn[] is where it
 	 * was last, for when the camper is not around) */
 	guint64           spawn_vehicle;
+	gdouble           fell_at[3];   /* (0.97) where their things fell when they died */
+	guint64           fell_until;   /* and until when they are told the way there (world time), 0: nowhere */
 	gboolean          bed_only;     /* (0.76) their next bed on a train is given without bringing them there */
 	gint              spawn_cell[3];
 	/* contracts (0.64, craft-quests.c): the ones taken, and the last trader's offers */
@@ -824,6 +826,7 @@ struct _CraftServer
 	GHashTable             *grid_store;   /* (owned) container store id → GArray of CraftGridItem (0.55; grid_store_lock) */
 	GMutex                  grid_store_lock;
 	guint32                 grid_store_next;
+	GArray                 *lying;        /* (owned) (nullable) things on the ground where nobody is (0.97, craft-lying.c) */
 	GPtrArray              *parked_bodies;/* (owned) bodies whose area is unloaded (0.55, craft-body.c) */
 	guint64                 bodies_ticks;
 	CraftWorldModeTable    *mode_table;   /* (owned) every world mode known: data/modes and mods' (0.54) */
@@ -2030,6 +2033,14 @@ void         craft_bodies_unpark             (CraftServer       *self);
 void         craft_bodies_global_tick        (CraftServer       *self);
 void         craft_bodies_save               (CraftServer       *self);
 gboolean     craft_bodies_load               (CraftServer       *self,
+                                              GError           **error);
+/* craft-lying.c (0.97): what lies on the ground where nobody is */
+#define CRAFT_LYING_DAYS (7)    /* game days it is kept */
+void         craft_lying_park                (CraftServer       *self,
+                                              CraftItemEntity   *item);
+void         craft_lying_unpark              (CraftServer       *self);
+void         craft_lying_save                (CraftServer       *self);
+gboolean     craft_lying_load                (CraftServer       *self,
                                               GError           **error);
 /* craft-needs.c (0.54): thirst and body warmth */
 void         craft_needs_session_tick        (CraftServer       *self,

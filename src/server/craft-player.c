@@ -845,6 +845,19 @@ die(
 	}
 	else if (!self->keep_inventory && rule != CRAFT_DEATH_RULE_KEEP)
 	{
+		gboolean had = s->grid_on;
+
+		/* (0.97) the way back to it is shown, as to a body; with empty hands
+		 * there is nothing to go back for, and an older heap stays marked */
+		for (i = 0; !had && i < craft_inventory_get_size(s->inventory); i++)
+			had = !craft_item_stack_is_empty(craft_inventory_get(s->inventory, i));
+		for (i = 0; !had && s->armour != NULL && i < CRAFT_ARMOUR_N_SLOTS; i++)
+			had = !craft_item_stack_is_empty(craft_inventory_get(s->armour, i));
+		if (had)
+		{
+			memcpy(s->fell_at, s->pos, sizeof(s->fell_at));
+			s->fell_until = craft_server_get_level_time(self) + CRAFT_LYING_DAYS * 24000;
+		}
 		/* (0.55) a grid player's things fall, the rig and backpack packed with
 		 * what is in them; the secure container's and the melee weapon stay */
 		if (s->grid_on)

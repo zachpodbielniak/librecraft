@@ -1292,10 +1292,24 @@ to_study(
 			continue;
 		if (first == NULL)
 			first = n;
-		if (strstr(low, n->id) != NULL && strcmp(n->id, "research") != 0)
-			return n;
+		/* ("server rooms" is server_rooms) */
+		{
+			g_autofree gchar *said = g_strdelimit(g_strdup(n->id), "_", ' ');
+
+			if (strstr(low, said) != NULL && strcmp(n->id, "research") != 0)
+				return n;
+		}
 	}
 	return first;
+}
+
+/* the tag a sample of any kind is of: planks or logs */
+static const gchar *
+sample_tag(
+	CraftClient               *c,
+	const CraftResearchSample *sample
+){
+	return craft_research_sample_takes(sample, craft_item_registry_lookup(c->items, "oak_planks")) ? "#planks" : "#logs";
 }
 
 /* how many of a sample are carried, and one of them; its name, or its tag,
@@ -1309,7 +1323,7 @@ sample_held(
 	guint n = 0;
 	guint i;
 
-	*name = (sample->any != NULL) ? "#logs" : craft_item_registry_get(c->items, sample->item)->name;
+	*name = (sample->any != NULL) ? sample_tag(c, sample) : craft_item_registry_get(c->items, sample->item)->name;
 	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
 		if (!craft_item_stack_is_empty(&c->inv[i]) && craft_research_sample_takes(sample, c->inv[i].item))
 		{
@@ -1355,7 +1369,7 @@ study(
 		guint held = sample_held(c, &n->samples[i], &name);
 
 		if (held < n->samples[i].count)
-			return obtain(b, rule, (n->samples[i].any != NULL) ? "#logs" : name, n->samples[i].count - (n->samples[i].any != NULL ? held : 0));
+			return obtain(b, rule, (n->samples[i].any != NULL) ? sample_tag(c, &n->samples[i]) : name, n->samples[i].count - (n->samples[i].any != NULL ? held : 0));
 	}
 	if (craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
 	{
@@ -1393,7 +1407,8 @@ at_the_desk(
 	while (g_variant_iter_next(&it, "{&sv}", &key, &v))
 	{
 		choose |= g_str_has_suffix(key, button);
-		waits |= strstr(key, "put in its samples") != NULL;
+		/* (another's is not fed with these) */
+		waits |= strstr(key, "put in its samples") != NULL && strstr(key, n->name) != NULL;
 		g_variant_unref(v);
 	}
 	if (choose)

@@ -85,7 +85,7 @@ chapters:
         goal: { craft: [research_desk] }
       - id: research
         title: Research something
-        text: "Place the desk, open it with {use}, choose Research and put in four oak logs. {research} shows the whole tech tree and what each part of it needs."
+        text: "Place the desk, open it with {use}, choose Research and put in any four logs. It works by hand; with power it is twice as fast. {research} shows the whole tech tree and what each part of it needs."
         goal: { research: [research] }
       - id: bronze
         title: Research bronze

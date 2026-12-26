@@ -3827,14 +3827,12 @@ test_progression(
 	bot_pump(hero, 300);
 	g_assert_cmpuint(hero->output.item, !=, bronze);
 
-	/* 2. a research desk, Hero's, with a generator on a cable */
+	/* 2. a research desk, Hero's, and what a new player has: no power (every
+	 * generator is researched), and the logs of whatever trees there are (0.97) */
 	place_owned(w, "research_desk", x, 65, z);
 	{
 		gchar *lines[] = {
-			g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x + 1, z, x + 1, z),
-			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x + 2, z, x + 2, z),
-			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x + 2, z),
-			g_strdup_printf("/put %d 65 %d oak_log 4", x, z),
+			g_strdup_printf("/put %d 65 %d spruce_log 4", x, z),
 			NULL
 		};
 		guint n;
@@ -3856,6 +3854,14 @@ test_progression(
 	}
 	open_container(hero, x, 65, z, "research_desk");
 	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "node:research", ""));
+	{
+		g_autofree gchar *desk = NULL;
+
+		bot_pump(hero, 150);
+		desk = window_text(w, x, 65, z);
+		g_test_message("by hand: %s", desk);
+		g_assert_null(strstr(desk, "put in its samples"));
+	}
 	BOT_WAIT(hero, bot_chat_contains(hero, "Hero researched Research."));
 	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
 	{
@@ -3866,6 +3872,27 @@ test_progression(
 		g_assert_null(strstr(desk, "node:research"));
 	}
 	g_assert_cmpuint(hero->output.item, !=, bronze);
+	/* with a generator on a cable the next goes twice as fast */
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x + 1, z, x + 1, z),
+			g_strdup_printf("/fill %d 65 %d %d 65 %d small_generator", x + 2, z, x + 2, z),
+			g_strdup_printf("/put %d 65 %d gasoline_canister 16", x + 2, z),
+			g_strdup_printf("/put %d 65 %d wheat_seeds 8", x, z),
+			NULL
+		};
+		guint n;
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			g_free(lines[n]);
+		}
+	}
+	open_container(hero, x, 65, z, "research_desk");
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "node:farming", ""));
+	BOT_WAIT(hero, bot_chat_contains(hero, "Hero researched Farming."));
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
 
 	/* 3. granted: the grid makes bronze */
 	command(w, "/research grant Hero bronze");

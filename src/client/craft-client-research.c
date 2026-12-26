@@ -316,8 +316,12 @@ craft_client_research_draw(
 			const CraftItemDef *d = craft_item_registry_get(self->items, hover->samples[k].item);
 
 			g_string_append_printf(need, "%s%u ", k > 0 ? ", " : "", hover->samples[k].count);
-			append_item(need, d != NULL ? d->name : NULL);
+			if (hover->samples[k].label != NULL)
+				g_string_append(need, hover->samples[k].label);
+			else
+				append_item(need, d != NULL ? d->name : NULL);
 		}
+		g_string_append(need, hover->by_hand ? " (twice that without power)" : " and power");
 		g_string_append(gives, hover->unlocks->len > 0 ? "unlocks: " : "unlocks nothing: it opens the tree");
 		for (k = 0; k < hover->unlocks->len && k < 10; k++)
 		{

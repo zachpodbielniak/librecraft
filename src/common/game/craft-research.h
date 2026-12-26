@@ -20,13 +20,18 @@ G_BEGIN_DECLS
 
 /**
  * CraftResearchSample:
- * @item: an item the desk consumes
+ * @item: an item the desk consumes; the first of a tag's
  * @count: how many
+ * @any: (nullable) (element-type guint16): all that will do for it, where
+ *   the file names a tag ("#logs", 0.97)
+ * @label: (nullable): what to call such a one ("logs of any kind")
  */
 typedef struct
 {
-	guint16 item;
-	guint16 count;
+	guint16  item;
+	guint16  count;
+	GArray  *any;
+	gchar   *label;
 } CraftResearchSample;
 
 /**
@@ -40,6 +45,7 @@ typedef struct
  * @samples: what the desk consumes
  * @n_samples: how many lines of @samples
  * @seconds: analysis time with power
+ * @by_hand: it can be done without power, at half that speed (0.97)
  * @unlocks: (element-type guint16): item ids it lets one make
  *
  * One node of the tech tree.
@@ -55,8 +61,12 @@ typedef struct
 	CraftResearchSample  samples[CRAFT_RESEARCH_MAX_SAMPLES];
 	guint                n_samples;
 	gdouble              seconds;
+	gboolean             by_hand;
 	GArray              *unlocks;
 } CraftResearchNode;
+
+/* how much slower the desk is without power, where it works without (0.97) */
+#define CRAFT_RESEARCH_BY_HAND (0.5)
 
 #define CRAFT_TYPE_RESEARCH_TABLE (craft_research_table_get_type())
 G_DECLARE_FINAL_TYPE(CraftResearchTable, craft_research_table, CRAFT, RESEARCH_TABLE, GObject)
@@ -100,6 +110,12 @@ const gchar *
 craft_research_table_get_era(
 	CraftResearchTable *self,
 	guint               era
+);
+
+gboolean
+craft_research_sample_takes(
+	const CraftResearchSample *sample,
+	guint16                    item
 );
 
 gboolean

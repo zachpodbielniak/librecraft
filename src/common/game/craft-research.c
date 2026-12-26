@@ -38,6 +38,13 @@ node_free(
 ){
 	CraftResearchNode *n = data;
 
+	guint i;
+
+	for (i = 0; i < n->n_samples; i++)
+	{
+		g_clear_pointer(&n->samples[i].any, g_array_unref);
+		g_free(n->samples[i].label);
+	}
 	g_free(n->id);
 	g_free(n->name);
 	g_clear_pointer(&n->requires, g_array_unref);
@@ -121,6 +128,8 @@ craft_research_table_load(
 	YamlMapping *top;
 	YamlSequence *eras;
 	YamlSequence *list;
+	YamlSequence *hands;
+	g_autoptr(GHashTable) tags = NULL;
 	guint per_era[MAX_ERAS] = { 0 };
 	guint i;
 
@@ -137,6 +146,10 @@ craft_research_table_load(
 	eras = (top != NULL) ? yaml_mapping_get_sequence_member(top, "eras") : NULL;
 	for (i = 0; eras != NULL && i < yaml_sequence_get_length(eras) && i < MAX_ERAS; i++)
 		g_ptr_array_add(self->eras, g_strdup(element(eras, i) != NULL ? element(eras, i) : "?"));
+	/* (0.97) the eras a desk without power will do for: power itself is
+	 * something to research, and nobody could */
+	hands = (top != NULL && yaml_mapping_has_member(top, "by-hand")) ? yaml_mapping_get_sequence_member(top, "by-hand") : NULL;
+	tags = craft_item_tags_load(items, data_dir != NULL ? data_dir : craft_get_data_dir(), NULL);
 	list = (top != NULL) ? yaml_mapping_get_sequence_member(top, "nodes") : NULL;
 	for (i = 0; list != NULL && i < yaml_sequence_get_length(list) && self->nodes->len < MAX_NODES; i++)
 	{
@@ -176,7 +189,9 @@ craft_research_table_load(
 			return NULL;
 		}
 		node->era = k;
-		node->column = per_era[k]++;
+		for (k = 0; hands != NULL && k < yaml_sequence_get_length(hands); k++)
+			node->by_hand |= g_strcmp0(element(hands, k), era) == 0;
+		node->column = per_era[node->era]++;
 		for (k = 0; req != NULL && k < yaml_sequence_get_length(req); k++)
 		{
 			CraftResearchNode *r = g_hash_table_lookup(self->by_id, element(req, k) != NULL ? element(req, k) : "");
@@ -196,7 +211,9 @@ craft_research_table_load(
 
 			for (l = keys; l != NULL && node->n_samples < CRAFT_RESEARCH_MAX_SAMPLES; l = l->next)
 			{
-				guint16 item = craft_item_registry_lookup(items, l->data);
+				const gchar *key = l->data;
+				GPtrArray *of = (key[0] == '#' && tags != NULL) ? g_hash_table_lookup(tags, key + 1) : NULL;
+				guint16 item = craft_item_registry_lookup(items, (of != NULL && of->len > 0) ? g_ptr_array_index(of, 0) : key);
 				const gchar *count = scalar(samples, l->data);
 
 				if (item == CRAFT_ITEM_NONE)
@@ -206,6 +223,21 @@ craft_research_table_load(
 				}
 				node->samples[node->n_samples].item = item;
 				node->samples[node->n_samples].count = (guint16)CLAMP(count != NULL ? g_ascii_strtoll(count, NULL, 10) : 1, 1, 64);
+				if (of != NULL)
+				{
+					GArray *any = g_array_new(FALSE, FALSE, sizeof(guint16));
+					guint t;
+
+					for (t = 0; t < of->len; t++)
+					{
+						guint16 one = craft_item_registry_lookup(items, g_ptr_array_index(of, t));
+
+						if (one != CRAFT_ITEM_NONE)
+							g_array_append_val(any, one);
+					}
+					node->samples[node->n_samples].any = any;
+					node->samples[node->n_samples].label = g_strdup_printf("%s of any kind", key + 1);
+				}
 				node->n_samples++;
 			}
 		}
@@ -317,6 +349,26 @@ craft_research_table_get_era(
 ){
 	g_return_val_if_fail(CRAFT_IS_RESEARCH_TABLE(self), NULL);
 	return (era < self->eras->len) ? g_ptr_array_index(self->eras, era) : NULL;
+}
+
+/**
+ * craft_research_sample_takes:
+ * @sample: something a node asks for
+ * @item: an item
+ *
+ * Returns: whether @item will do for it: it is it, or one of its tag's
+ */
+gboolean
+craft_research_sample_takes(
+	const CraftResearchSample *sample,
+	guint16                    item
+){
+	guint i;
+
+	for (i = 0; sample->any != NULL && i < sample->any->len; i++)
+		if (g_array_index(sample->any, guint16, i) == item)
+			return TRUE;
+	return sample->item == item;
 }
 
 /**

@@ -37,7 +37,8 @@ With progression on, a world has a *tech tree*. What a node of the tree unlocks 
 
 - =requires=: the nodes that must be researched first;
 - =samples=: the items the desk consumes;
-- =seconds=: how long the analysis takes with power;
+- =seconds=: how long the analysis takes with power; the eras listed under =by-hand:= are worked out without any too, in twice the time (0.97);
+- a sample may be a tag (="#logs": 4=): any of its items will do;
 - =unlocks=: the items and blocks it lets one make.
 
 | Era | Nodes |
@@ -81,10 +82,10 @@ Craft a desk from two books and planks (=B P B / P . P / P P P=): a desktop on a
 
 [[file:../images/m37-desk.png]]
 
-1. Give it power: 500 W of AC at 100-250 V (a small generator on a cable will do).
+1. Up to the oil age it works by hand. Power, 500 W of AC at 100-250 V (a small generator on a cable will do), makes it twice as fast, and from chemistry on it is needed. Generators, panels and cables are themselves researched, by hand.
 2. Open it: it lists the nodes its owner can research now, one button each.
 3. Choose one, then put in its samples (four slots). The samples are taken once, when the analysis starts.
-4. With power the analysis runs for the node's time; without power it waits. *Stop* ends it, and samples already taken are lost.
+4. With power the analysis runs for the node's time; by hand it takes twice that, and what cannot be done by hand waits. The window says what it waits for. *Stop* ends it, and samples already taken are lost.
 5. When it finishes the node is researched; the desk chimes and is ready for the next.
 
 If a teammate researches the same node elsewhere first, the desk stops by itself.

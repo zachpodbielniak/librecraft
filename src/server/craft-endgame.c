@@ -94,6 +94,7 @@ struct _CraftResearchDesk
 	gdouble           progress;   /* seconds done */
 	CraftPowerFlow    power;
 	gboolean          working;
+	gboolean          power_seen; /* it had power, last tick */
 };
 
 static void craft_research_desk_power_init (CraftPowerDeviceInterface *iface);
@@ -159,7 +160,7 @@ has_samples(
 		guint have = 0;
 
 		for (k = 0; k < DESK_SLOTS; k++)
-			if (craft_inventory_get(inv, k)->item == n->samples[i].item)
+			if (craft_research_sample_takes(&n->samples[i], craft_inventory_get(inv, k)->item))
 				have += craft_inventory_get(inv, k)->count;
 		if (have < n->samples[i].count)
 			return FALSE;
@@ -184,7 +185,7 @@ take_samples(
 			CraftItemStack st = *craft_inventory_get(inv, k);
 			guint take;
 
-			if (st.item != n->samples[i].item)
+			if (craft_item_stack_is_empty(&st) || !craft_research_sample_takes(&n->samples[i], st.item))
 				continue;
 			take = MIN(need, (guint)st.count);
 			st.count = (guint16)(st.count - take);
@@ -224,6 +225,7 @@ craft_research_desk_tick(
 
 	memset(&self->power, 0, sizeof(self->power));
 	self->working = FALSE;
+	self->power_seen = on;
 	if (n == NULL)
 		goto done;
 	/* researched meanwhile (by a teammate): stop, samples back where unspent */
@@ -235,7 +237,8 @@ craft_research_desk_tick(
 		craft_block_entity_changed(entity);
 		goto done;
 	}
-	if (!on)
+	/* (0.97) early things are worked out by hand; it takes longer */
+	if (!on && !(n->by_hand && craft_block_entity_get_enabled(entity)))
 		goto done;
 	/* 1. the samples go in once */
 	if (!self->consumed)
@@ -248,7 +251,7 @@ craft_research_desk_tick(
 	}
 	/* 2. the analysis */
 	self->working = TRUE;
-	self->progress += ctx->dt * craft_config_get_double(server->config, "server.progression.research_speed") *
+	self->progress += ctx->dt * (on ? 1.0 : CRAFT_RESEARCH_BY_HAND) * craft_config_get_double(server->config, "server.progression.research_speed") *
 	                  (1.0 + craft_compute_bonus(server, craft_block_entity_get_owner(entity), "research"));
 	if (self->progress >= n->seconds)
 	{
@@ -315,15 +318,21 @@ craft_research_desk_describe(
 
 		if (n != NULL)
 		{
-			line = self->consumed
-			       ? g_strdup_printf("text:%s: %.0f %% %s", n->name, 100.0 * self->progress / n->seconds,
-			                         self->working ? "" : "(no power)")
-			       : g_strdup_printf("text:%s: put in its samples", n->name);
+			gboolean have = self->consumed || has_samples(craft_block_entity_get_inventory(entity), n);
+
+			/* what it waits for, and only that: it asked for samples that lay in it (0.97) */
+			line = self->consumed ? g_strdup_printf("text:%s: %.0f %%", n->name, 100.0 * self->progress / n->seconds)
+			                      : g_strdup_printf("text:%s: %s", n->name, have ? "its samples are in" : "put in its samples");
 			g_variant_dict_insert(props, line, "s", "");
+			if (have && !n->by_hand && !self->working)
+				g_variant_dict_insert(props, "text:no power: it takes 500 W of AC, 100 to 250 V", "s", "");
+			else if (n->by_hand && !self->power_seen)
+				g_variant_dict_insert(props, "text:by hand; with 500 W of AC twice as fast", "s", "");
 			for (i = 0; !self->consumed && i < n->n_samples; i++)
 			{
 				const CraftItemDef *d = craft_item_registry_get(server->items, n->samples[i].item);
-				g_autofree gchar *need = g_strdup_printf("text:  %u %s", n->samples[i].count, d != NULL ? d->name : "?");
+				g_autofree gchar *need = g_strdup_printf("text:  %u %s", n->samples[i].count,
+				                                         n->samples[i].label != NULL ? n->samples[i].label : d != NULL ? d->name : "?");
 
 				g_variant_dict_insert(props, need, "s", "");
 			}

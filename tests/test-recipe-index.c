@@ -830,6 +830,10 @@ close_over(
 			const CraftResearchNode *n = craft_research_table_get(research, i);
 			gboolean ok = !done[i] && craft_research_node_available(n, done);
 
+			/* a desk that takes power takes something that makes it, and a way to it */
+			ok = ok && (n->by_hand || (g_hash_table_contains(have, "cable") &&
+			                           ((g_hash_table_contains(have, "small_generator") && g_hash_table_contains(have, "gasoline_canister")) ||
+			                            g_hash_table_contains(have, "combustion_generator"))));
 			for (k = 0; k < n->n_samples && ok; k++)
 				ok = g_hash_table_contains(have, craft_item_registry_get(d->items, n->samples[k].item)->name);
 			if (ok)

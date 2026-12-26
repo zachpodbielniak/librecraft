@@ -18,15 +18,20 @@
 #     name      what players see
 #     era       one of eras
 #     requires  nodes that must be researched first
-#     samples   items the desk consumes: item -> count
-#     seconds   analysis time (with power)
+#     samples   items the desk consumes: item -> count ("#logs": any of a
+#               tag's, data/tags.yaml)
+#     seconds   analysis time (with power; twice that by hand)
 #     unlocks   items and blocks it lets one make
 
 eras: [primitive, bronze, iron, black_powder, oil_power, chemistry, robotics, deep, orbit, moon, mars]
 
+# the eras whose nodes a desk works out without power, at half the speed
+# (0.97): generators, panels and cables are researched before any can run
+by-hand: [primitive, bronze, iron, black_powder, oil_power]
+
 nodes:
   # ── primitive ──────────────────────────────────────────────────────────
-  - { id: research, name: "Research", era: primitive, requires: [], samples: { oak_log: 4 }, seconds: 10,
+  - { id: research, name: "Research", era: primitive, requires: [], samples: { "#logs": 4 }, seconds: 10,
       unlocks: [] }
   - { id: farming, name: "Farming", era: primitive, requires: [research], samples: { wheat_seeds: 8 }, seconds: 20,
       unlocks: [wooden_hoe, stone_hoe, compost_bin, feeding_trough, leash, shears] }

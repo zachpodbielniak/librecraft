@@ -880,7 +880,8 @@ craft_progression_command(
 		{
 			const CraftItemDef *d = craft_item_registry_get(self->items, n->samples[i].item);
 
-			g_string_append_printf(text, " %u %s", n->samples[i].count, d != NULL ? d->name : "?");
+			g_string_append_printf(text, " %u %s", n->samples[i].count,
+			                       n->samples[i].label != NULL ? n->samples[i].label : d != NULL ? d->name : "?");
 		}
 		g_string_append(text, "; unlocks");
 		for (i = 0; i < n->unlocks->len; i++)

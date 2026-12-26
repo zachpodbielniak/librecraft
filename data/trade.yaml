@@ -156,8 +156,9 @@ traders:
     buys:
       - { item: cloth, count: 4, price: 3 }
     sells:
-      - { item: bandage, count: 2, price: 5, stock: 12 }
-      - { item: splint, count: 1, price: 6, stock: 6 }
+      # (as dear as at a merchant: carried to whoever asks for them they were a living)
+      - { item: bandage, count: 1, price: 7, stock: 12 }
+      - { item: splint, count: 1, price: 8, stock: 6 }
       - { item: painkillers, count: 1, price: 8, stock: 6 }
       - { item: antibiotics, count: 1, price: 20, stock: 3 }
       - { item: first_aid_kit, count: 1, price: 24, stock: 3 }

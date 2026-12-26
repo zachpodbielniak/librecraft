@@ -71,6 +71,7 @@ typedef struct
 	GArray               *nodes;       /* (element-type CraftPowerNode) */
 	GArray               *where;       /* (element-type gint64) each node's block key */
 	gdouble               volts;       /* what a source on it sets, 0 for none; and what they offer: found by rebuild() */
+	gdouble               own;         /* what stands on it could give; offer is that and what comes through breakers and converters */
 	gdouble               offer;
 	gdouble               load;        /* what the loads put on it so far want */
 	gboolean              spoilt;      /* two voltages on it, or more than its insulation bears: it gives nothing */
@@ -348,6 +349,14 @@ typedef struct
 	guint             n_nets;
 } Reach;
 
+/* a breaker or a converter, from the run at its back to the one at its front */
+typedef struct
+{
+	Network *in;
+	Network *out;
+	gdouble  most;
+} Link;
+
 static void
 attach(
 	Network     *n,
@@ -367,6 +376,8 @@ static void
 powers(
 	Network     *n,
 	const Reach *at,
+	Network     *in,
+	GArray      *links,
 	gdouble      dt
 ){
 	if (at->port.current != CRAFT_POWER_ANY && at->port.current != n->wire->current)
@@ -380,7 +391,23 @@ powers(
 			n->spoilt = TRUE;
 	}
 	if (at->port.role != CRAFT_POWER_ROLE_LOAD)
-		n->offer += MAX(0.0, craft_power_device_offer(at->device, at->index, dt));
+	{
+		/* (its share: what stands on two runs can't give each of them all) */
+		gdouble could = craft_power_device_could(at->device, at->index, dt) / MAX(at->n_nets, 1u);
+
+		if (at->index == 1)
+		{
+			Link l;
+
+			l.in = in;
+			l.out = n;
+			l.most = could;
+			if (in != NULL && in != n)
+				g_array_append_val(links, l);
+		}
+		else
+			n->own += could;
+	}
 }
 
 /* where a load's choice is kept: its block, and which of its ports */
@@ -429,7 +456,8 @@ best_run(
 			if (n->volts > 0.0 && !n->spoilt && n->volts >= at->port.min_voltage * 0.9 &&
 			    (at->port.max_voltage <= 0.0 || n->volts <= at->port.max_voltage * 1.1))
 				score = 3.0 + CLAMP((n->offer - n->load) / want, 0.0, 1.0);
-			if (had != NULL && *had == n->key)
+			/* (no loyalty to a wire that has nothing) */
+			if (had != NULL && *had == n->key && n->offer > 0.0)
 				score += 0.15;
 		}
 		if (score > most)
@@ -459,12 +487,11 @@ rebuild(
 	gint64 tick_us = G_USEC_PER_SEC / MAX(self->tick_rate, 1u);
 	gdouble dt = 1.0 / MAX(self->tick_rate, 1u);
 	g_autoptr(GArray) loads = g_array_new(FALSE, FALSE, sizeof(Reach));
+	g_autoptr(GArray) links = g_array_new(FALSE, FALSE, sizeof(Link));
 
 	g_ptr_array_set_size(g->networks, 0);
 	g_hash_table_remove_all(g->shared);
 	/* (the choices of machines long gone: start afresh now and then) */
-	if (g_hash_table_size(g->chosen) > 4096)
-		g_hash_table_remove_all(g->chosen);
 	g_hash_table_remove_all(g->network_of);
 	g_ptr_array_set_size(g->devices, 0);
 	g_hash_table_remove_all(g->placed);
@@ -482,6 +509,7 @@ rebuild(
 		CraftPowerPort ports[2];
 		guint n_ports;
 		guint mask = 0;
+		Network *back;
 		guint p;
 		gint x;
 		gint y;
@@ -509,6 +537,7 @@ rebuild(
 		/* each port and the runs it touches; what gives power goes on all of its
 		 * own current (it shares its output between them, see the tick) */
 		n_ports = craft_power_device_get_ports(dev, ports);
+		back = NULL;
 		for (p = 0; p < n_ports; p++)
 		{
 			guint8 faces = resolve_faces(ports[p].faces, facing);
@@ -545,6 +574,8 @@ rebuild(
 			if (at.n_nets == 0)
 				continue;
 			mask |= 1u << p;
+			if (p == 0)
+				back = at.nets[0];
 			if (ports[p].role == CRAFT_POWER_ROLE_LOAD)
 			{
 				g_array_append_val(loads, at);
@@ -555,13 +586,16 @@ rebuild(
 				if (fits && ports[p].current != CRAFT_POWER_ANY && ports[p].current != at.nets[k]->wire->current)
 					continue;
 				attach(at.nets[k], &at);
-				powers(at.nets[k], &at, dt);
+				powers(at.nets[k], &at, back, links, dt);
 			}
 			if (at.n_nets > 1)
 				g_hash_table_add(g->shared, (gchar *)dev + p);
 		}
 		g_hash_table_insert(g->placed, dev, GUINT_TO_POINTER(mask));
 	}
+
+	if (g_hash_table_size(g->chosen) > 2 * loads->len + 64)
+		g_hash_table_remove_all(g->chosen);
 
 	/* what each run is known by: its lowest block (the first found depends on
 	 * which device was looked at first) */
@@ -576,6 +610,38 @@ rebuild(
 			n->key = g_array_index(n->conductors, gint64, 0);
 			for (k = 1; k < n->conductors->len; k++)
 				n->key = MIN(n->key, g_array_index(n->conductors, gint64, k));
+		}
+	}
+
+	/* what each run could give: what stands on it, and through a breaker or a
+	 * converter what stands behind that (four in a row are looked through) */
+	{
+		guint pass;
+		guint i;
+
+		for (i = 0; i < g->networks->len; i++)
+		{
+			Network *n = g_ptr_array_index(g->networks, i);
+
+			n->offer = n->own;
+		}
+		for (pass = 0; pass < 4 && links->len > 0; pass++)
+		{
+			for (i = 0; i < g->networks->len; i++)
+				((Network *)g_ptr_array_index(g->networks, i))->load = 0.0;
+			for (i = 0; i < links->len; i++)
+			{
+				const Link *l = &g_array_index(links, Link, i);
+
+				l->out->load += MIN(l->most, l->in->offer);
+			}
+			for (i = 0; i < g->networks->len; i++)
+			{
+				Network *n = g_ptr_array_index(g->networks, i);
+
+				n->offer = n->own + n->load;
+				n->load = 0.0;
+			}
 		}
 	}
 
@@ -597,11 +663,11 @@ rebuild(
 				if (n == NULL)
 					continue;
 				attach(n, at);
-				powers(n, at, dt);
+				powers(n, at, NULL, links, dt);
 			}
 	}
 
-	/* a network keeps its heat across a rebuild (keyed by its first block) */
+	/* a network keeps its heat across a rebuild (keyed by its lowest block) */
 	{
 		guint i;
 

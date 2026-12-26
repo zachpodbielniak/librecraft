@@ -201,6 +201,8 @@ struct _CraftSession
 	gboolean          use_offhand;   /* the next PLACE or USE_ITEM is the off hand's (0.95) */
 	guint16           held_told[2];  /* the items those who see them were told they hold (0.95) */
 	gboolean          held_changed;  /* and they changed this tick */
+	gboolean          sits;          /* in something (0.97), looked up once a tick for all who see them */
+	gdouble           seat_yaw;      /* and the way that faces; a train car sets it as it moves them */
 	gboolean          oxygen_told;   /* an OXYGEN gauge is up on their screen (0.52) */
 	/* world modes (0.54) */
 	const gchar      *last_hurt_kind; /* (static) the kind of creature that did it, NULL for none (0.97) */

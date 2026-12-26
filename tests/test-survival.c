@@ -1591,6 +1591,19 @@ test_transmission(
 	}
 	bot_pump(b, 4000);
 	g_assert_cmpuint(bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+
+	/* and a second load on one of them: the substation orders for both (the
+	 * one it saw first took all that came, and the other never got to ask) */
+	{
+		g_autofree gchar *second = g_strdup_printf("/fill %d %d %d %d %d %d chunk_loader", far, y, z0 + 2, far, y, z0 + 2);
+
+		command(w, second);
+	}
+	for (n = 0; n < 100 && (bot_state(b, far, y, z0 + 2) & CRAFT_MACHINE_STATE_RUNNING) == 0; n++)
+		bot_pump(b, 100);
+	g_assert_cmpuint(bot_state(b, far, y, z0 + 2) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+	bot_pump(b, 2000);
+	g_assert_cmpuint(bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
 }
 
 /*

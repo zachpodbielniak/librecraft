@@ -35,6 +35,7 @@
 
 #define ENDPOINT_MB        (4000)
 #define SUBSTATION_WATTS   (1.0e6)
+#define LET_DOWN (30)   /* looks, about a second each */
 #define LINE_OHMS_PER_BLOCK (0.01)
 
 /* ── the endpoint ────────────────────────────────────────────────────── */
@@ -553,6 +554,7 @@ struct _CraftNetUnit
 	gboolean          open;       /* a valve */
 	CraftPowerFlow    flow;
 	gdouble           wanted;
+	guint             let_down;   /* looks for which it counts as empty: its line did not bring what was asked (0.97) */
 };
 
 static void craft_net_unit_power_init (CraftPowerDeviceInterface *iface);
@@ -628,6 +630,43 @@ unit_offer(
 		/* a token watt when empty, so the solver tells it what its network needs */
 		return MIN(SUBSTATION_WATTS, MAX(self->endpoint->joules / dt, 0.001));
 	}
+}
+
+/*
+ * unit_could:
+ *
+ * An idle substation holds nothing, though its line may bring plenty: it is
+ * given the chance.  One that was asked and did not get it has let its
+ * network down, and is not asked again for a while.
+ */
+static gdouble
+unit_could(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
+){
+	CraftNetUnit *self = CRAFT_NET_UNIT(dev);
+	gdouble here = unit_offer(dev, port, dt);
+	gdouble demand;
+
+	if (here <= 0.0)
+		return 0.0;
+	{
+		LOCKED(self->endpoint);
+
+		demand = self->endpoint->demand;
+	}
+	if (demand > 10.0)
+	{
+		self->let_down = (here < demand * 0.5) ? LET_DOWN : 0;
+		return here;
+	}
+	if (self->let_down > 0)
+	{
+		self->let_down--;
+		return here;
+	}
+	return SUBSTATION_WATTS;
 }
 
 static gdouble
@@ -755,6 +794,7 @@ craft_net_unit_power_init(
 ){
 	iface->get_ports = unit_ports;
 	iface->offer = unit_offer;
+	iface->could = unit_could;
 	iface->want = unit_want;
 	iface->settle = unit_settle;
 	iface->configure = unit_configure;

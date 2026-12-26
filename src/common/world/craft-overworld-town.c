@@ -1284,7 +1284,9 @@ town_draw(
 	if (cell->cls == CITY_VILLAGE && city->climbs && city->trade_stall != LRG_VOXEL_AIR)
 	{
 		ow_set_state(c, cell->cx + 5, y + 1, cell->cz + 8, city->trade_stall, city_faced(city, city->trade_stall, -1, 0, 1));
+		/* (nothing is left hanging of a street light that stood there) */
 		ow_set(c, cell->cx + 5, y + 2, cell->cz + 8, LRG_VOXEL_AIR);
+		ow_set(c, cell->cx + 5, y + 3, cell->cz + 8, LRG_VOXEL_AIR);
 	}
 }
 

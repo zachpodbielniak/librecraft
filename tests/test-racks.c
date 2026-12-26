@@ -770,8 +770,10 @@ test_two_runs(
 	g_assert_cmpuint(west + east, <=, 2005);
 }
 
-/* (0.97) a machine between two feeds: it runs on one, and when that is gone on
- * the other; and one with two voltages on it counts as dead */
+/* (0.97) a machine between two feeds: it runs on one, and when that is out of
+ * fuel on the other, though that stands behind a breaker nothing goes through
+ * yet (an idle breaker offers next to nothing) and the first still shows its
+ * voltage */
 static void
 test_two_feeds(
 	World         *w,
@@ -784,17 +786,25 @@ test_two_feeds(
 	place(w, 2, 65, "rack_full");
 	hold(w, "server_cpu_1");
 	rack_use(w, 2, 0, FALSE);
-	/* east: a generator with fuel; west, the first side looked at next: one without */
-	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 3, w->z, w->x + 3, w->z);
-	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 4, w->z, w->x + 4, w->z);
+	/* west: a generator beside its cable */
 	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 1, w->z, w->x + 1, w->z);
 	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 1, w->z - 1, w->x + 1, w->z - 1);
 	bot_pump(b, 300);
 	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 1, w->z - 1);
 	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_IDLE);
-	/* that one taken away, and the other fuelled */
-	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 4, w->z);
+	/* an empty one in its place: 240 V, and nothing behind it */
 	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 1, w->z - 1, w->x + 1, w->z - 1);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 1, w->z - 1, w->x + 1, w->z - 1);
+	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_TROUBLE);
+	/* east: a good one, a cable, a breaker, a cable */
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 3, w->z, w->x + 3, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d breaker west", w->x + 4, w->z, w->x + 4, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 5, w->z, w->x + 5, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 6, w->z, w->x + 6, w->z);
+	bot_pump(b, 300);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 6, w->z);
+	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_IDLE);
+	/* and it stays there */
 	bot_pump(b, 4000);
 	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_IDLE);
 }

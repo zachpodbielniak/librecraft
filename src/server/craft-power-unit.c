@@ -587,6 +587,23 @@ unit_offer(
 	}
 }
 
+/* through a closed breaker or a converter goes what its rating lets; the grid
+ * knows what stands before it */
+static gdouble
+unit_could(
+	CraftPowerDevice *dev,
+	guint             port,
+	gdouble           dt
+){
+	CraftPowerUnit *self = CRAFT_POWER_UNIT(dev);
+
+	if (port != 1 || !is_two_port(self))
+		return unit_offer(dev, port, dt);
+	if (!craft_block_entity_get_enabled(CRAFT_BLOCK_ENTITY(dev)) || (is_passthrough(self) && !closed(self)))
+		return 0.0;
+	return is_passthrough(self) ? pass_rating(self) : self->spec->watts;
+}
+
 static gdouble
 unit_want(
 	CraftPowerDevice *dev,
@@ -828,6 +845,7 @@ craft_power_unit_device_init(
 ){
 	iface->get_ports = unit_get_ports;
 	iface->offer = unit_offer;
+	iface->could = unit_could;
 	iface->want = unit_want;
 	iface->settle = unit_settle;
 	iface->configure = unit_configure;

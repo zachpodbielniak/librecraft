@@ -66,8 +66,7 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_DIG: client → server `(iii)`: break the block
  * @CRAFT_PACKET_PLACE: client → server `(iiiq)`: place block id at x, y, z
  * @CRAFT_PACKET_PLAYER_ADD: server → client `(usdddddbd)`: id, name, x, y, z, yaw, pitch,
- *   whether they sit in something (0.97) and the way their seat faces (in a
- *   train, the way they look)
+ *   whether they sit in something (0.97) and the way their seat faces
  * @CRAFT_PACKET_PLAYER_MOVE: server → client `(udddddbd)`: id, x, y, z, yaw, pitch, seated, seat yaw
  * @CRAFT_PACKET_PLAYER_REMOVE: server → client `(u)`: id
  * @CRAFT_PACKET_CHAT: either way `(s)`: a message (client: what it typed;

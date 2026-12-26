@@ -2280,6 +2280,11 @@ craft_railway_session_tick(
 			send_ride(s);
 		}
 		seat_pos(rail, t, car, seat, s->pos);
+		{
+			gdouble at[3];
+
+			craft_train_car_pose(rail, t, car, at, &s->seat_yaw);
+		}
 		s->on_ground = TRUE;
 		s->fall_peak = s->pos[1];
 		s->moved = TRUE;

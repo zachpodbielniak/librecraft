@@ -126,6 +126,35 @@ craft_power_device_want(
 }
 
 /**
+ * craft_power_device_could:
+ * @self: a device
+ * @port: a source port of it
+ * @dt: seconds per tick
+ *
+ * What it could give if it were asked, for a load that chooses between its
+ * wires (0.97).  An idle breaker or converter offers the little in its
+ * store, and an idle substation nothing, whatever stands behind them.
+ *
+ * Returns: watts; what it offers where the device knows no better
+ */
+gdouble
+craft_power_device_could(
+	CraftPowerDevice *self,
+	guint             port,
+	gdouble           dt
+){
+	CraftPowerDeviceInterface *iface;
+	gdouble w;
+
+	g_return_val_if_fail(CRAFT_IS_POWER_DEVICE(self), 0.0);
+	iface = CRAFT_POWER_DEVICE_GET_IFACE(self);
+	if (iface->could == NULL)
+		return craft_power_device_offer(self, port, dt);
+	w = iface->could(self, port, dt);
+	return (isfinite(w) && w > 0.0) ? MIN(w, MAX_WATTS) : 0.0;
+}
+
+/**
  * craft_power_device_settle:
  * @self: a device
  * @port: the port
@@ -854,11 +883,19 @@ craft_power_solve(
 		switch (s->port.role)
 		{
 		case CRAFT_POWER_ROLE_SOURCE:
-			s->offer = MAX(0.0, craft_power_device_offer(nodes[i].device, nodes[i].port, dt) - nodes[i].used);
+			s->offer = craft_power_device_offer(nodes[i].device, nodes[i].port, dt);
+			/* (a token of a shared one that has given all it had: so that it hears
+			 * what this network wants as well, and can order it from its line) */
+			if (nodes[i].shared && s->offer > 0.0)
+				s->offer = MAX(0.001, s->offer - nodes[i].used);
 			sum_src += s->offer;
 			break;
 		case CRAFT_POWER_ROLE_STORAGE:
-			s->offer = MAX(0.0, craft_power_device_offer(nodes[i].device, nodes[i].port, dt) - nodes[i].used);
+			s->offer = craft_power_device_offer(nodes[i].device, nodes[i].port, dt);
+			/* (a token of a shared one that has given all it had: so that it hears
+			 * what this network wants as well, and can order it from its line) */
+			if (nodes[i].shared && s->offer > 0.0)
+				s->offer = MAX(0.001, s->offer - nodes[i].used);
 			s->want = MAX(0.0, craft_power_device_want(nodes[i].device, nodes[i].port, dt) - nodes[i].got);
 			sum_bat += s->offer;
 			sum_charge += s->want;

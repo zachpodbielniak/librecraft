@@ -2561,6 +2561,18 @@ teleport(
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", x, y, z, s->yaw, s->pitch));
 }
 
+/* out of whatever they ride, or it takes them back to it (0.97) */
+static void
+unseat(
+	CraftServer  *self,
+	CraftSession *s
+){
+	if (s->region != NULL && s->vehicle != 0)
+		craft_vehicles_dismount(self, s->region, s);
+	if (s->region != NULL && s->train != 0)
+		(void)craft_railway_dismount(self, s->region, s);
+}
+
 /**
  * craft_server_teleport: (skip)
  * @s: a player
@@ -3511,6 +3523,8 @@ run_command(
 	}
 	else if (g_strcmp0(cmd, "tp") == 0 && from != NULL && (argc == 4 || argc == 2))
 	{
+		if (argc == 4 || find_session_by_name(self, argv[1]) != NULL)
+			unseat(self, from);
 		if (argc == 4)
 			teleport(from, coordinate(argv[1], from->pos[0]), coordinate(argv[2], from->pos[1]),
 			         coordinate(argv[3], from->pos[2]));
@@ -3534,11 +3548,7 @@ run_command(
 			reply(self, from, "no such player");
 		else
 		{
-			/* (out of whatever they ride, or it takes them back) */
-			if (who->region != NULL && who->vehicle != 0)
-				craft_vehicles_dismount(self, who->region, who);
-			if (who->region != NULL && who->train != 0)
-				(void)craft_railway_dismount(self, who->region, who);
+			unseat(self, who);
 			if (to != NULL)
 				teleport(who, to->pos[0], to->pos[1], to->pos[2]);
 			else

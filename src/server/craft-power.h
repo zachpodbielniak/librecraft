@@ -221,12 +221,20 @@ struct _CraftPowerDeviceInterface
 	                       gdouble               dt);
 	gchar   *(*configure) (CraftPowerDevice     *self);
 	gchar   *(*toggle)    (CraftPowerDevice     *self);
+	gdouble (*could)        (CraftPowerDevice *self, guint port, gdouble dt);
 };
 
 guint
 craft_power_device_get_ports(
 	CraftPowerDevice *self,
 	CraftPowerPort   *ports
+);
+
+gdouble
+craft_power_device_could(
+	CraftPowerDevice *self,
+	guint             port,
+	gdouble           dt
 );
 
 gdouble

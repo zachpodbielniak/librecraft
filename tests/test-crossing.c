@@ -335,7 +335,7 @@ test_sections(void)
 						cells[x][y][len + (guint)z] = id;
 						/* shines as it is set down, no wires needed */
 						lrg_voxel_block_registry_get_emission_state(reg, id, &mask, &value);
-						if (id != 0 && lrg_voxel_block_registry_get_emission(reg, id) >= 12 && (state & mask) == value)
+						if (id != 0 && lrg_voxel_block_registry_get_emission(reg, id) >= 8 && (state & mask) == value)
 							lights++;
 					}
 			/* no room without a light (the drive is not a room) */

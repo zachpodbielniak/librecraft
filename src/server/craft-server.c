@@ -3749,8 +3749,7 @@ run_command(
 			e = CRAFT_ENTITY(v);
 		}
 		if (e == NULL)
-			reply(self, from, "summon: zombie, spider, cow, pig, chicken, sheep, ash_wraith, magma_brute, scrap_golem, sentinel, cinder_crawler, cinder_colossus, tnt, a person (scav, pmc, raider, villager_guard, ...: /mode info lists the mob kinds), worker_robot [x y z [facing 0-3]] or a vehicle (motorcycle, atv, truck, boat, "
-			      "minecart, utility_trailer, light_tower) [x y z [yaw]]");
+			reply(self, from, "summon: there is no %s. An animal, a monster, a person, a vehicle or a robot by its name (cow, zombie, raider, truck, worker_robot)", argv[1]);
 		else
 		{
 			gdouble x = (argc >= 5) ? coordinate(argv[2], from->pos[0]) : from->pos[0] + 3.0;

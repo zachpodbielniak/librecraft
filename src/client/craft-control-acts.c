@@ -1250,6 +1250,40 @@ step_use(
 }
 
 /*
+ * shows:
+ *
+ * Which part of somebody can be hit from here: the middle, the head over a
+ * wall or the legs under a table.  FALSE: all of them is behind something.
+ */
+static gboolean
+shows(
+	CraftClient             *c,
+	const CraftClientEntity *e,
+	gdouble                 *at
+){
+	static const gdouble parts[] = { 0.6, 0.9, 0.25 };
+	gdouble half;
+	gdouble height;
+	guint i;
+
+	craft_client_creature_size(e->kind, &half, &height);
+	for (i = 0; i < G_N_ELEMENTS(parts); i++)
+	{
+		gdouble to[3] = { e->pos[0], e->pos[1] + MAX(height, 0.6) * parts[i], e->pos[2] };
+		gdouble d[3] = { to[0] - c->pos[0], to[1] - (c->pos[1] + EYE), to[2] - c->pos[2] };
+		gdouble far_ = MAX(sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), 0.01);
+		LrgVoxelRayHit hit;
+
+		if (lrg_voxel_world_raycast(c->world, LRG_VOXEL_RAY_COLLIDABLE, c->pos[0], c->pos[1] + EYE, c->pos[2],
+		                            d[0] / far_, d[1] / far_, d[2] / far_, far_, &hit) && hit.distance < far_ - half)
+			continue;
+		memcpy(at, to, sizeof(to));
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/*
  * free_spot:
  *
  * A cell in reach to put something down in: on the ground, open above, and
@@ -1425,11 +1459,14 @@ step_fight(
 	d = away(e->pos, c->pos);
 	if (gun != NULL && d > 3.0)
 	{
+		gboolean seen = shows(c, e, at);
+
 		craft_control_look_at(c, at);
-		if (d > 28.0)
+		/* too far, or behind something: nearer, not into the wall before it */
+		if (d > 28.0 || !seen)
 		{
 			if (away(e->pos, job->walk.goal) > 3.0)
-				craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], 24.0);
+				craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], seen ? 24.0 : 2.0);
 			(void)craft_control_walk(self, &job->walk, dt, &job->why);
 			g_clear_pointer(&job->why, g_free);
 			return CRAFT_JOB_GOES_ON;
@@ -1437,9 +1474,11 @@ step_fight(
 		job->number[0] -= dt;
 		if (job->number[0] <= 0.0)
 		{
-			craft_control_action(c, (job->done > 0 && job->done % 5 == 0) ? CRAFT_KEY_RELOAD : CRAFT_KEY_USE, gun->automatic ? 0.3 : 0.0);
+			gboolean empty = gun->magazine > 0 && craft_gun_data_count(c->inv[c->selected].data) == 0;
+
+			craft_control_action(c, empty ? CRAFT_KEY_RELOAD : CRAFT_KEY_USE, gun->automatic ? 0.3 : 0.0);
 			job->done++;
-			job->number[0] = 0.45;
+			job->number[0] = empty ? 1.5 : 0.45;
 		}
 		return CRAFT_JOB_GOES_ON;
 	}

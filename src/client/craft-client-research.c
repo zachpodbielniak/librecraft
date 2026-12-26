@@ -102,19 +102,57 @@ craft_client_research_free(
 	g_clear_pointer(&self->research_toast, g_free);
 }
 
+/* a name's letters at zoom 1, the size of every window's */
+#define TEXT_SIZE (9)
+
 /*
- * The tree's unit: at zoom 1 its eras fill the window's width (less a
- * margin), so the tree is readable at any window size; the wheel zooms
- * from there.
+ * The tree's unit: at zoom 1 a box is as wide as the longest name in it
+ * needs (0.97: all eras were squeezed into the window, and the names ran
+ * into the next one's); what does not fit is dragged into view, and the
+ * wheel zooms.
  */
 static gfloat
 tree_unit(
-	CraftClient *self
+	CraftClient *self,
+	gint         scale
 ){
-	guint eras = MAX(craft_research_table_get_n_eras(self->research), 1u);
-	gfloat fit = (gfloat)(self->width - 48) / ((gfloat)eras * COLUMN_W - (COLUMN_W - NODE_W));
+	gint longest = 0;
+	guint i;
 
-	return (gfloat)self->research_zoom * MAX(fit, 0.3f);
+	for (i = 0; i < craft_research_table_get_count(self->research); i++)
+		longest = MAX(longest, MeasureText(craft_research_table_get(self->research, i)->name, TEXT_SIZE * scale));
+	return (gfloat)self->research_zoom * (gfloat)(longest + 10 * scale) / NODE_W;
+}
+
+/* where the tree begins under the title and the legend */
+#define TREE_TOP (62.0f)
+
+/*
+ * It opens on what can be researched now: the first such era at the left,
+ * with the one before it in view.
+ */
+static void
+place_tree(
+	CraftClient *self,
+	gint         scale
+){
+	guint era = G_MAXUINT;
+	gfloat whole = craft_research_table_get_n_eras(self->research) * COLUMN_W * tree_unit(self, scale);
+	guint i;
+
+	for (i = 0; i < craft_research_table_get_count(self->research); i++)
+	{
+		const CraftResearchNode *n = craft_research_table_get(self->research, i);
+
+		if (!self->research_done[i] && craft_research_node_available(n, self->research_done))
+			era = MIN(era, n->era);
+	}
+	if (era == G_MAXUINT)
+		era = 0;
+	self->research_pan[0] = -(gdouble)MAX(era, 1u) * COLUMN_W * tree_unit(self, scale) + COLUMN_W * tree_unit(self, scale);
+	/* (and no emptiness at the right) */
+	self->research_pan[0] = MIN(0.0, MAX(self->research_pan[0], self->width - 40.0 - whole));
+	self->research_pan[1] = 0.0;
 }
 
 /* an item's name as players read it: "wheat_seeds" → "wheat seeds" */
@@ -140,10 +178,10 @@ node_rect(
 	gint                     scale,
 	Rectangle               *r
 ){
-	gfloat z = tree_unit(self);
+	gfloat z = tree_unit(self, scale);
 
 	r->x = (gfloat)self->research_pan[0] + 24.0f + (gfloat)n->era * COLUMN_W * z;
-	r->y = (gfloat)self->research_pan[1] + 52.0f * scale + (gfloat)n->column * ROW_H * z;
+	r->y = (gfloat)self->research_pan[1] + TREE_TOP * scale + (gfloat)n->column * ROW_H * z;
 	r->width = NODE_W * z;
 	r->height = NODE_H * z;
 }
@@ -207,7 +245,10 @@ craft_client_research_draw(
 		DrawText(self->research_toast, (self->width - w) / 2, 69 * scale, size, (Color){ 240, 250, 230, (guint8)(255 * fade) });
 	}
 	if (!self->research_open || self->research == NULL)
+	{
+		self->research_placed = FALSE;
 		return;
+	}
 
 	/* pan and zoom */
 	if (craft_ui_down(MOUSE_BUTTON_LEFT))
@@ -219,8 +260,72 @@ craft_client_research_draw(
 	}
 	if (craft_ui_wheel() != 0.0f)
 		self->research_zoom = CLAMP(self->research_zoom * (craft_ui_wheel() > 0.0f ? 1.15 : 1.0 / 1.15), 0.4, 3.0);
+	if (!self->research_placed)
+	{
+		self->research_placed = TRUE;
+		place_tree(self, scale);
+	}
 
 	DrawRectangle(0, 0, self->width, self->height, (Color){ 12, 14, 20, 235 });
+	/* era headings */
+	for (i = 0; i < craft_research_table_get_n_eras(self->research); i++)
+	{
+		gfloat z = tree_unit(self, scale);
+		gint x = (gint)(self->research_pan[0] + 24.0f + i * COLUMN_W * z);
+		g_autofree gchar *name = g_strdup(craft_research_table_get_era(self->research, i));
+		gchar *p;
+
+		for (p = name; *p != '\0'; p++)
+			if (*p == '_')
+				*p = ' ';
+		if (name[0] != '\0')
+			name[0] = g_ascii_toupper(name[0]);
+		DrawText(name, x, (gint)(self->research_pan[1] + (TREE_TOP - 13.0f) * scale), 10 * scale,
+		         (Color){ 160, 170, 190, 255 });
+	}
+	/* links first, under the boxes */
+	for (i = 0; i < craft_research_table_get_count(self->research); i++)
+	{
+		const CraftResearchNode *n = craft_research_table_get(self->research, i);
+		Rectangle a;
+
+		node_rect(self, n, scale, &a);
+		for (k = 0; k < n->requires->len; k++)
+		{
+			const CraftResearchNode *r = craft_research_table_get(self->research, g_array_index(n->requires, guint, k));
+			Rectangle b;
+
+			node_rect(self, r, scale, &b);
+			draw_link(a, b, r->era == n->era, (COLUMN_W - NODE_W) * tree_unit(self, scale), MAX(1.0f, tree_unit(self, scale) * 1.5f),
+			          self->research_done[r->index] ? (Color){ 90, 180, 110, 255 } : (Color){ 80, 84, 96, 255 });
+		}
+	}
+	/* the nodes */
+	for (i = 0; i < craft_research_table_get_count(self->research); i++)
+	{
+		const CraftResearchNode *n = craft_research_table_get(self->research, i);
+		gboolean done = self->research_done[i] != 0;
+		gboolean ready = !done && craft_research_node_available(n, self->research_done);
+		Color fill = done ? (Color){ 46, 125, 70, 255 } : ready ? (Color){ 150, 120, 30, 255 } : (Color){ 55, 58, 66, 255 };
+		Rectangle r;
+
+		node_rect(self, n, scale, &r);
+		DrawRectangleRec(r, fill);
+		DrawRectangleLinesEx(r, MAX(1.0f, tree_unit(self, scale)), (Color){ 16, 16, 20, 255 });
+		/* the name, shrunk to fit its box */
+		{
+			gint size = (gint)MAX(4.0, TEXT_SIZE * scale * self->research_zoom);
+
+			while (size > 4 && MeasureText(n->name, size) > (gint)(r.width - r.height * 0.4f))
+				size--;
+			DrawText(n->name, (gint)(r.x + r.height * 0.2f), (gint)(r.y + (r.height - size) / 2), size, (Color){ 240, 240, 240, 255 });
+		}
+		craft_ui_target(r);
+		if (CheckCollisionPointRec(mouse, r))
+			hover = n;
+	}
+	/* the title and the legend, over whatever is dragged under them */
+	DrawRectangle(0, 0, self->width, 40 * scale, (Color){ 12, 14, 20, 255 });
 	DrawText(TextFormat("Tech tree (%s)   drag to move, wheel to zoom, K or Esc to close",
 	                    self->research_mode != NULL ? self->research_mode : "off"),
 	         12 * scale, 10 * scale, 10 * scale, (Color){ 230, 230, 230, 255 });
@@ -243,63 +348,6 @@ craft_client_research_draw(
 		DrawText("needs more first", lx + sz + 4, ly, sz, (Color){ 200, 200, 200, 255 });
 	}
 
-	/* era headings */
-	for (i = 0; i < craft_research_table_get_n_eras(self->research); i++)
-	{
-		gfloat z = tree_unit(self);
-		gint x = (gint)(self->research_pan[0] + 24.0f + i * COLUMN_W * z);
-		g_autofree gchar *name = g_strdup(craft_research_table_get_era(self->research, i));
-		gchar *p;
-
-		for (p = name; *p != '\0'; p++)
-			if (*p == '_')
-				*p = ' ';
-		if (name[0] != '\0')
-			name[0] = g_ascii_toupper(name[0]);
-		DrawText(name, x, (gint)(self->research_pan[1] + 52.0f * scale - 14.0f * z), (gint)MAX(8.0f, 11.0f * z),
-		         (Color){ 160, 170, 190, 255 });
-	}
-	/* links first, under the boxes */
-	for (i = 0; i < craft_research_table_get_count(self->research); i++)
-	{
-		const CraftResearchNode *n = craft_research_table_get(self->research, i);
-		Rectangle a;
-
-		node_rect(self, n, scale, &a);
-		for (k = 0; k < n->requires->len; k++)
-		{
-			const CraftResearchNode *r = craft_research_table_get(self->research, g_array_index(n->requires, guint, k));
-			Rectangle b;
-
-			node_rect(self, r, scale, &b);
-			draw_link(a, b, r->era == n->era, (COLUMN_W - NODE_W) * tree_unit(self), MAX(1.0f, tree_unit(self) * 1.5f),
-			          self->research_done[r->index] ? (Color){ 90, 180, 110, 255 } : (Color){ 80, 84, 96, 255 });
-		}
-	}
-	/* the nodes */
-	for (i = 0; i < craft_research_table_get_count(self->research); i++)
-	{
-		const CraftResearchNode *n = craft_research_table_get(self->research, i);
-		gboolean done = self->research_done[i] != 0;
-		gboolean ready = !done && craft_research_node_available(n, self->research_done);
-		Color fill = done ? (Color){ 46, 125, 70, 255 } : ready ? (Color){ 150, 120, 30, 255 } : (Color){ 55, 58, 66, 255 };
-		Rectangle r;
-
-		node_rect(self, n, scale, &r);
-		DrawRectangleRec(r, fill);
-		DrawRectangleLinesEx(r, MAX(1.0f, tree_unit(self)), (Color){ 16, 16, 20, 255 });
-		/* the name, shrunk to fit its box */
-		{
-			gint size = (gint)MAX(7.0f, r.height * 0.5f);
-
-			while (size > 7 && MeasureText(n->name, size) > (gint)(r.width - r.height * 0.4f))
-				size--;
-			DrawText(n->name, (gint)(r.x + r.height * 0.2f), (gint)(r.y + (r.height - size) / 2), size, (Color){ 240, 240, 240, 255 });
-		}
-		craft_ui_target(r);
-		if (CheckCollisionPointRec(mouse, r))
-			hover = n;
-	}
 	/* what the hovered node takes and gives: two lines in one box */
 	if (hover != NULL)
 	{

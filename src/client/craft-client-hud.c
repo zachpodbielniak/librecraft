@@ -537,8 +537,34 @@ machine_buttons(
 	return keys;
 }
 
-/* buttons go four to a row */
-#define BUTTONS_PER_ROW (4)
+/*
+ * buttons_per_row:
+ *
+ * Four, or as few as the longest label takes to fit its button (0.97): the
+ * names of what can be researched ran into each other.
+ */
+static guint
+buttons_per_row(
+	CraftClient     *self,
+	const GPtrArray *buttons
+){
+	gint longest = 0;
+	guint n = 4;
+	guint i;
+
+	for (i = 0; i < buttons->len; i++)
+	{
+		const gchar *label = "";
+
+		g_variant_lookup(self->container_props, g_ptr_array_index((GPtrArray *)buttons, i), "&s", &label);
+		/* (no letter is drawn smaller than 10, whatever is asked for) */
+		longest = MAX(longest, MeasureText(*label == '*' ? label + 1 : label, 10));
+	}
+	/* nine slots and their gaps are 196 wide at scale 1 */
+	while (n > 1 && 196 / (gint)n - 8 < longest)
+		n--;
+	return n;
+}
 
 /* the open window is an auto-crafter's (its describe() says layout: crafter) */
 static gboolean
@@ -616,7 +642,8 @@ machine_rows(
 ){
 	g_autoptr(GPtrArray) lines = machine_lines(self);
 	g_autoptr(GPtrArray) buttons = machine_buttons(self);
-	gint button_rows = (gint)((buttons->len + BUTTONS_PER_ROW - 1) / BUTTONS_PER_ROW);
+	guint per_row = buttons_per_row(self, buttons);
+	gint button_rows = (gint)((buttons->len + per_row - 1) / per_row);
 	guint n = 0;
 	guint i;
 
@@ -637,7 +664,7 @@ machine_rows(
 /*
  * draw_machine_buttons:
  *
- * The window's buttons, four to a row from @top; a click sends the
+ * The window's buttons, up to four to a row from @top; a click sends the
  * button's id (#CRAFT_PACKET_CONTAINER_ACTION).  A button whose label
  * starts with "*" is drawn pressed (the selected mode of a robot), the
  * star left out.
@@ -654,7 +681,8 @@ draw_machine_buttons(
 ){
 	g_autoptr(GPtrArray) buttons = machine_buttons(self);
 	gint step = l->cell + l->gap;
-	gint w = (9 * step - l->gap) / BUTTONS_PER_ROW - l->gap;
+	guint per_row = buttons_per_row(self, buttons);
+	gint w = (9 * step - l->gap) / (gint)per_row - l->gap;
 	gint h = step - l->gap * 2;
 	gint y = top;
 	guint i;
@@ -664,12 +692,12 @@ draw_machine_buttons(
 		const gchar *key = g_ptr_array_index(buttons, i);
 		const gchar *id = strchr(key + 7, ':') + 1;
 		const gchar *label = "";
-		gint x = l->x0 + (gint)(i % BUTTONS_PER_ROW) * (w + l->gap);
+		gint x = l->x0 + (gint)(i % per_row) * (w + l->gap);
 		Rectangle r;
 		gboolean on;
 		gboolean over;
 
-		if (i > 0 && i % BUTTONS_PER_ROW == 0)
+		if (i > 0 && i % per_row == 0)
 			y += step;
 		g_variant_lookup(self->container_props, key, "&s", &label);
 		on = (*label == '*');
@@ -1053,7 +1081,7 @@ robot_rows(
 	guint cargo = 16;
 
 	g_variant_lookup(self->container_props, "slots-cargo", "u", &cargo);
-	return (gint)((cargo + 7) / 8) + 2 + (gint)((buttons->len + BUTTONS_PER_ROW - 1) / BUTTONS_PER_ROW);
+	return (gint)((cargo + 7) / 8) + 2 + (gint)((buttons->len + buttons_per_row(self, buttons) - 1) / buttons_per_row(self, buttons));
 }
 
 /*

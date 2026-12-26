@@ -22,7 +22,7 @@ In a world with a tech tree, research /Computing/ and then /Server rooms/ (8 cir
 :END:
 | Make | From |
 |------+------|
-| a half rack | 7 steel ingots, 2 glass |
+| a half rack | 6 steel ingots, 2 glass |
 | 2 salvaged servers | each 5 iron, a battery cell, 2 circuit boards, copper |
 | a salvaged GPU server | 2 iron, gold, 5 circuit boards, copper |
 | blank panels | 2 iron with a gap between them for four |

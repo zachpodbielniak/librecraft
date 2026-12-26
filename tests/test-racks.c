@@ -702,6 +702,21 @@ test_running(
 	g_ptr_array_set_size(b->chat, 0);
 	command(w, "/compute");
 	BOT_WAIT(b, bot_chat_contains(b, "1 racks, 1 of 1 servers running"));
+	/*
+	 * (0.97) loose ends of cable on its other sides are no second network
+	 * whose nothing switches it off; and what the generator gives is one
+	 * network's, not its full power once for every side with a wire
+	 */
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 2, w->z + 1, w->x + 2, w->z + 1);
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 4, w->z - 1, w->x + 4, w->z - 1);
+	bot_pump(b, 3000);
+	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_BUSY);
+	hold(w, "multimeter");
+	g_ptr_array_set_size(b->chat, 0);
+	use(w, 4, 65);
+	BOT_WAIT(b, bot_chat_contains(b, "3 blocks, 2 ports"));
+	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 2, w->z + 1, w->x + 2, w->z + 1);
+	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 4, w->z - 1, w->x + 4, w->z - 1);
 	/* told to stop, it idles; an unknown project changes nothing */
 	command(w, "/compute project cheese");
 	BOT_WAIT(b, bot_chat_contains(b, "no project of that name"));

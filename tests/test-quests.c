@@ -320,9 +320,15 @@ test_fetch(
 		g_assert_nonnull(taken);
 		want = (guint)g_ascii_strtoull(taken + strlen("Taken: Bring "), NULL, 10);
 		for (i = 0; i < G_N_ELEMENTS(items); i++)
-			if (strstr(taken, items[i]) != NULL)
+		{
+			/* (as people say it: "copper wire", 0.97) */
+			g_autofree gchar *said = g_strdelimit(g_strdup(items[i]), "_", ' ');
+
+			if (strstr(taken, said) != NULL)
 				wanted = items[i];
+		}
 		g_assert_nonnull(wanted);
+		g_assert_null(strchr(taken, '_'));
 		commandf(w, "/give Hero %s %u", wanted, want);
 		BOT_WAIT(b, bot_count(b, ITEM(wanted)) == want);
 	}

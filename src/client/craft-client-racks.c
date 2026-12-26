@@ -1054,7 +1054,7 @@ bar(
 ){
 	gint lw = 44 * scale;
 
-	DrawText(label, x, y + 2 * scale, 7 * scale, (Color){ 40, 42, 48, 255 });
+	DrawText(label, x, y + 2 * scale, 7 * scale, (Color){ 190, 194, 204, 255 });
 	DrawRectangle(x + lw, y, w - lw, 11 * scale, (Color){ 60, 62, 68, 255 });
 	DrawRectangle(x + lw, y, (gint)((w - lw) * CLAMP(part, 0.0, 1.0)), 11 * scale, color);
 	DrawText(text, x + lw + 4 * scale, y + 2 * scale, 7 * scale, RAYWHITE);
@@ -1309,7 +1309,7 @@ craft_client_racks_window_panel(
 		if (unit != racks->selected || unit >= G_N_ELEMENTS(self->container) ||
 		    (g = craft_compute_table_get_gear(self->compute_table, self->container[unit].item)) == NULL)
 			continue;
-		DrawText(TextFormat("U%u no. %u: %.0f %%, %.0f W, %u %% worn", unit + 1, serial, load * 100.0, draw, (guint)self->container[unit].damage / 10u), x, y, 7 * scale, (Color){ 40, 42, 48, 255 });
+		DrawText(TextFormat("U%u no. %u: %.0f %%, %.0f W, %u %% worn", unit + 1, serial, load * 100.0, draw, (guint)self->container[unit].damage / 10u), x, y, 7 * scale, (Color){ 190, 194, 204, 255 });
 		arg = g_strdup_printf("%u", unit);
 		/* (0.92) worth a circuit board from half on */
 		if (self->container[unit].damage >= 500 && button(self, "Mend (a circuit board)", x, y + 41 * scale, 2 * bw + 3 * scale, bh, scale, (Color){ 200, 130, 40, 255 }))
@@ -1324,7 +1324,7 @@ craft_client_racks_window_panel(
 		}
 		return;
 	}
-	DrawText("Knobs show a server's settings.", x, y + 4 * scale, 7 * scale, (Color){ 70, 74, 82, 255 });
+	DrawText("Knobs show a server's settings.", x, y + 4 * scale, 7 * scale, (Color){ 160, 165, 176, 255 });
 }
 
 /**

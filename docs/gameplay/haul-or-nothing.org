@@ -71,7 +71,7 @@ Stations work only in your hideout or one of your outposts, and only while its *
 | medstation | heals you within six blocks: 0.2 / 0.4 / 0.7 health a second | 6 bandages, 2 painkillers, a first aid kit | 3 first aid kits, 4 antibiotics, 2 splints |
 | water collector | fills a bottle of water every 600 / 360 / 180 seconds | 6 empty bottles, 4 copper wire, 4 iron ingots | 16 glass, 6 steel ingots, 8 copper wire |
 | kitchen | cooks, like the workbench | 8 iron ingots, 4 canned beans, 4 bottles of water | 6 steel ingots, 6 copper wire, 6 canned soup |
-| stash | storage, 81 slots | 4 chests, 8 iron ingots, 2 duct tape | 14 steel ingots, 16 iron ingots, 4 duct tape |
+| stash | storage: 27 / 54 / 81 slots by level, 27 to a page (the wheel or a click on "page 1 of 3" turns it) | 4 chests, 8 iron ingots, 2 duct tape | 14 steel ingots, 16 iron ingots, 4 duct tape |
 | scav box | put things in and press *Send*: a scav takes them out and, after 1200 / 900 / 600 seconds, comes back with three rolls of loot (house, convenience, dumpster at level 1; gas station, garage, pharmacy at 2; gun shop, police, military at 3) | 120 cash, 4 canned beans, 4 bottles of water | 400 cash, 2 gold watches, 4 dog tags |
 | intelligence desk | lists the raider compounds within 2048 / 4096 / 8192 blocks | a handheld radio, 8 paper, 2 dog tags | 2 radios, 2 keycards, binoculars |
 

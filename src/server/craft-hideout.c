@@ -1216,6 +1216,25 @@ craft_hideout_station_describe(
 	g_variant_dict_insert(props, state, "s", "");
 	switch (self->kind)
 	{
+	case ST_STASH:
+		{
+			/* what its level opens; and whatever lies beyond that from before
+			 * (0.97) stays in sight, to be taken out */
+			CraftInventory *inv = craft_block_entity_get_inventory(entity);
+			guint open = (guint)spec->numbers[lv];
+			guint i;
+			g_autofree gchar *line = NULL;
+
+			line = (self->level < MAX_LEVELS)
+			       ? g_strdup_printf("text:%u slots; %.0f at level %u", open, spec->numbers[lv + 1], self->level + 1)
+			       : g_strdup_printf("text:%u slots", open);
+			g_variant_dict_insert(props, line, "s", "");
+			for (i = open; i < craft_inventory_get_size(inv); i++)
+				if (!craft_item_stack_is_empty(craft_inventory_get(inv, i)))
+					open = i + 1;
+			g_variant_dict_insert(props, "slots", "u", open);
+		}
+		break;
 	case ST_WORKBENCH:
 	case ST_KITCHEN:
 		if (self->recipe >= 0)
@@ -1274,6 +1293,21 @@ craft_hideout_station_describe(
 	}
 }
 
+/* a stash's slots open level by level */
+static gboolean
+craft_hideout_station_accepts(
+	CraftBlockEntity *entity,
+	guint             slot,
+	guint16           item
+){
+	CraftHideoutStation *self = CRAFT_HIDEOUT_STATION(entity);
+	CraftServer *server = craft_server_get_default();
+
+	(void)item;
+	return self->kind != ST_STASH || server == NULL || server->hideout == NULL ||
+	       slot < (guint)server->hideout->stations[ST_STASH].numbers[CLAMP(self->level, 1u, (guint)MAX_LEVELS) - 1];
+}
+
 static void
 craft_hideout_station_save(
 	CraftBlockEntity *entity,
@@ -1324,6 +1358,7 @@ craft_hideout_station_class_init(
 	b->kind = "hideout_station";
 	b->tick = craft_hideout_station_tick;
 	b->describe = craft_hideout_station_describe;
+	b->accepts = craft_hideout_station_accepts;
 	b->save = craft_hideout_station_save;
 	b->load = craft_hideout_station_load;
 }

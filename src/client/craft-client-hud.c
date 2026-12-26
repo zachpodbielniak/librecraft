@@ -633,6 +633,56 @@ terminal_on(
 	return self->container_props != NULL && g_variant_lookup(self->container_props, "on", "b", &on) && on;
 }
 
+/* how many of a machine's slots are its to use: a station's grow with its
+ * level (0.97, "slots") */
+static guint
+machine_slots(
+	CraftClient *self
+){
+	guint n = self->container_size;
+
+	if (self->container_props != NULL)
+		g_variant_lookup(self->container_props, "slots", "u", &n);
+	return MIN(n, self->container_size);
+}
+
+/*
+ * turn_pages:
+ *
+ * "page 1 of 3" under a window's slots, 27 to a page (0.96), turned by the
+ * wheel, the shoulder buttons or a click on it.  Leaves the page in
+ * container_page and returns its first slot.
+ */
+static guint
+turn_pages(
+	CraftClient *self,
+	Layout      *l,
+	gint         y,
+	guint        pages,
+	Vector2      mouse,
+	gint         scale
+){
+	if (pages > 1)
+	{
+		gint step = l->cell + l->gap;
+		const gchar *label = TextFormat("page %u of %u", MIN(self->container_page, pages - 1) + 1, pages);
+		gint w = MeasureText(label, 8 * scale);
+		Rectangle r = { (gfloat)(l->x0 + 9 * step - l->gap - w), (gfloat)y, (gfloat)w, (gfloat)(9 * scale) };
+		gfloat wheel = craft_ui_wheel();
+		gint turn = (wheel < 0.0f ? 1 : wheel > 0.0f ? -1 : 0) + craft_ui_tab();
+
+		if (craft_ui_pressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, r))
+			self->container_page = (self->container_page + 1) % pages;
+		else if (turn > 0)
+			self->container_page++;
+		else if (turn < 0 && self->container_page > 0)
+			self->container_page--;
+		draw_text_shadow(label, (gint)r.x, (gint)r.y, 8 * scale, RAYWHITE);
+	}
+	self->container_page = MIN(self->container_page, MAX(pages, 1u) - 1);
+	return self->container_page * 27u;
+}
+
 /*
  * machine_rows:
  *
@@ -661,7 +711,12 @@ machine_rows(
 	/* an auto-crafter (0.35): a 3 x 3 grid, then its bars */
 	if (is_crafter_window(self))
 		return 3 + (gint)(n + 1) / 2 + button_rows;
-	return MAX(2, (gint)((self->container_size > 0 ? 2u : 0u) + n + 1) / 2 + button_rows);
+	{
+		guint slots = machine_slots(self);
+
+		/* its slots, nine to a row and three rows to a page */
+		return MAX(2, (gint)(2u * MIN((slots + 8u) / 9u, 3u) + (slots > 27u ? 1u : 0u) + n + 1) / 2 + button_rows);
+	}
 }
 
 /*
@@ -758,11 +813,17 @@ draw_machine(
 	}
 	else
 	{
-		for (i = 0; i < self->container_size && i < 9; i++)
-			if (draw_slot(self, &self->container[i], l->x0 + (gint)i * step, y, l->cell, mouse, scale))
+		/* (0.97) all of them: only nine were ever drawn, and a stash has 81 */
+		guint slots = machine_slots(self);
+		guint rows = MIN((slots + 8u) / 9u, 3u);
+		guint first = turn_pages(self, l, y + (gint)rows * step, (slots + 26u) / 27u, mouse, scale);
+
+		for (i = first; i < MIN(slots, first + 27u); i++)
+			if (draw_slot(self, &self->container[i], l->x0 + (gint)((i - first) % 9) * step, y + (gint)((i - first) / 9) * step,
+			              l->cell, mouse, scale))
 				hover = SLOT_CONTAINER + (gint)i;
-		if (self->container_size > 0)
-			y += step + l->gap;
+		if (slots > 0)
+			y += (gint)rows * step + l->gap + (slots > 27u ? step / 2 : 0);
 	}
 	for (i = 0; i < lines->len; i++, y += step / 2)
 	{
@@ -901,24 +962,7 @@ draw_container(
 			if (!craft_item_stack_is_empty(&self->container[i]))
 				used = i + 1;
 		pages = MAX(1u, (used + 26u) / 27u);
-		if (pages > 1)
-		{
-			const gchar *label = TextFormat("page %u of %u", MIN(self->container_page, pages - 1) + 1, pages);
-			gint w = MeasureText(label, 8 * scale);
-			Rectangle r = { (gfloat)(l->x0 + 9 * step - l->gap - w), (gfloat)(top + 3 * step), (gfloat)w, (gfloat)(9 * scale) };
-			gfloat wheel = craft_ui_wheel();
-			gint turn = (wheel < 0.0f ? 1 : wheel > 0.0f ? -1 : 0) + craft_ui_tab();
-
-			if (craft_ui_pressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, r))
-				self->container_page = (self->container_page + 1) % pages;
-			else if (turn > 0)
-				self->container_page++;
-			else if (turn < 0 && self->container_page > 0)
-				self->container_page--;
-			draw_text_shadow(label, (gint)r.x, (gint)r.y, 8 * scale, RAYWHITE);
-		}
-		self->container_page = MIN(self->container_page, pages - 1);
-		first = self->container_page * 27u;
+		first = turn_pages(self, l, top + 3 * step, pages, mouse, scale);
 		for (i = first; i < MIN(self->container_size, first + 27u); i++)
 			if (draw_slot(self, &self->container[i], l->x0 + (gint)((i - first) % 9) * step, top + (gint)((i - first) / 9) * step, l->cell,
 			              mouse, scale))

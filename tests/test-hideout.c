@@ -332,6 +332,53 @@ test_stations(
 	}
 }
 
+/* a stash's slots open level by level, and its window says how many (0.97:
+ * it showed nine whatever its level, and an upgrade bought nothing) */
+static void
+test_stash(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint sx = w->x - 2;
+	guint16 pick = craft_item_registry_lookup(w->items, "iron_pickaxe");
+	guint slots = 0;
+	guint i;
+	guint k;
+
+	(void)data;
+	place(w, "hideout_stash", sx, w->y, w->z);
+	BOT_WAIT(b, bot_block(b, sx, w->y, w->z) == (gint)block_id(w, "hideout_stash"));
+	commandf(w, "/gamemode survival");
+	/* thirty things that do not stack */
+	commandf(w, "/give Hero iron_pickaxe 30");
+	BOT_WAIT(b, bot_count(b, pick) == 30);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", sx, w->y, w->z));
+	BOT_WAIT(b, b->container_props != NULL && g_variant_lookup(b->container_props, "slots", "u", &slots));
+	g_assert_cmpuint(slots, ==, 27);
+	for (i = 0; i < 36; i++)
+		if (b->inv[i].item == pick)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, pick) == 3);
+	bot_pump(b, 300);
+	g_assert_cmpuint(bot_count(b, pick), ==, 3);
+	/* the next level: twice the room */
+	commandf(w, "/give Hero chest 4");
+	commandf(w, "/give Hero iron_ingot 8");
+	commandf(w, "/give Hero duct_tape 2");
+	BOT_WAIT(b, bot_count(b, craft_item_registry_lookup(w->items, "duct_tape")) == 2);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "upgrade", ""));
+	BOT_WAIT(b, bot_chat_contains(b, "Stash: level 2."));
+	BOT_WAIT(b, g_variant_lookup(b->container_props, "slots", "u", &slots) && slots == 54);
+	for (i = 0; i < 36; i++)
+		if (b->inv[i].item == pick)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, pick) == 0);
+	for (i = 0, k = 0; i < 81; i++)
+		k += (b->container[i].item == pick) ? 1u : 0u;
+	g_assert_cmpuint(k, ==, 30);
+}
+
 /* the hideout outlives a restart */
 static void
 test_saved(
@@ -466,6 +513,7 @@ main(
 	g_test_add("/hideout/safety", World, NULL, setup, test_safety, teardown);
 	g_test_add("/hideout/building", World, NULL, setup, test_building, teardown);
 	g_test_add("/hideout/stations", World, NULL, setup, test_stations, teardown);
+	g_test_add("/hideout/stash", World, NULL, setup, test_stash, teardown);
 	g_test_add("/hideout/saved", World, NULL, setup, test_saved, teardown);
 	g_test_add("/hideout/cash", World, NULL, setup, test_cash, teardown);
 	g_test_add("/hideout/travel", World, NULL, setup, test_travel, teardown);

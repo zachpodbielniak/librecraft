@@ -346,6 +346,7 @@ typedef struct
 	gint64            where;
 	Network          *nets[6];
 	guint             n_nets;
+	gboolean          passes;    /* the back of a breaker or a converter: what it wants is what goes through it */
 } Reach;
 
 /* a breaker or a converter, from the run at its back to the one at its front */
@@ -550,7 +551,11 @@ best_run(
 	{
 		guint looks = LOOKS;
 
-		take(best, links, want, LOOK_THROUGH, &looks);
+		/* (not for a breaker or a converter: the loads behind it take it through
+		 * there, and counted twice a feed in use looked worse than an idle one:
+		 * a machine between two of them went to and fro) */
+		if (!at->passes)
+			take(best, links, want, LOOK_THROUGH, &looks);
 		if (had == NULL || *had != best->key)
 			g_hash_table_replace(g->chosen, g_memdup2(&where, sizeof(where)), g_memdup2(&best->key, sizeof(gint64)));
 	}
@@ -632,6 +637,7 @@ rebuild(
 			at.port = ports[p];
 			at.index = p;
 			at.where = craft_block_key(x, y, z);
+			at.passes = n_ports == 2 && p == 0;
 			for (d = 0; d < 6; d++)
 			{
 				const CraftPowerWire *wire;

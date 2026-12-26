@@ -727,9 +727,24 @@ craft_client_rv_hides(
 		Rv *rv = value;
 		LrgVoxelRayHit hit;
 
-		if (rv->posed && lrg_voxel_grid_contains_point(rv->grid, from, distance + 1.0) &&
-		    lrg_voxel_grid_raycast(rv->grid, LRG_VOXEL_RAY_COLLIDABLE, from, dir, distance, &hit))
-			return TRUE;
+		gdouble at[3] = { from[0], from[1], from[2] };
+		gdouble left = distance;
+		guint k;
+
+		if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, from, distance + 1.0))
+			continue;
+		/* (through its windows one sees: on from behind the pane) */
+		for (k = 0; k < 8 && left > 0.0 && lrg_voxel_grid_raycast(rv->grid, LRG_VOXEL_RAY_COLLIDABLE, at, dir, left, &hit); k++)
+		{
+			gdouble on = hit.distance + 0.5;
+
+			if (lrg_voxel_block_registry_get_light_opacity(self->registry, hit.id) != 0)
+				return TRUE;
+			at[0] += dir[0] * on;
+			at[1] += dir[1] * on;
+			at[2] += dir[2] * on;
+			left -= on;
+		}
 	}
 	return FALSE;
 }

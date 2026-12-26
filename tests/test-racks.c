@@ -853,6 +853,56 @@ test_busy_feed(
 	g_assert_cmpuint(supply_at(w, 1), >, 20);
 }
 
+/* (0.97) between two feeds that are as good, each behind a breaker, a heavy
+ * machine stays on the one it has: what it takes through the breaker was
+ * counted twice, so the other side always looked better, and it went to and
+ * fro every second */
+static void
+test_steady_choice(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint east = 0;
+	guint west = 0;
+	guint changes = 0;
+	gint last = 0;
+	guint i;
+	gint side;
+
+	(void)data;
+	commandf(w, "/fill %d 65 %d %d 65 %d greenhouse_heater", w->x + 2, w->z, w->x + 2, w->z);
+	for (side = -1; side <= 1; side += 2)
+	{
+		commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 2 + side, w->z, w->x + 2 + side, w->z);
+		commandf(w, "/fill %d 65 %d %d 65 %d breaker %s", w->x + 2 + 2 * side, w->z, w->x + 2 + 2 * side, w->z, side > 0 ? "west" : "east");
+		commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 2 + 3 * side, w->z, w->x + 2 + 3 * side, w->z);
+		commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 2 + 3 * side, w->z + 1, w->x + 2 + 3 * side, w->z + 1);
+	}
+	bot_pump(b, 400);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 5, w->z + 1);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x - 1, w->z + 1);
+	bot_pump(b, 2500);
+	hold(w, "multimeter");
+	/* six seconds of looking at both wires beside it */
+	for (i = 0; i < 12; i++)
+	{
+		guint e = supply_at(w, 3);
+		guint o = supply_at(w, 1);
+		gint now = (e > o) ? 1 : -1;
+
+		g_test_message("east %u W, west %u W", e, o);
+		east += e > 1000 ? 1 : 0;
+		west += o > 1000 ? 1 : 0;
+		changes += (last != 0 && now != last) ? 1 : 0;
+		last = now;
+		bot_pump(b, 130);
+	}
+	g_assert_cmpuint(changes, ==, 0);
+	g_assert_cmpuint(MAX(east, west), >=, 11);
+	g_assert_cmpuint(MIN(east, west), ==, 0);
+}
+
 /* too hot: the shutoff opens, and holds until it is cool and reset; without it, it burns */
 static void
 test_overheat(
@@ -1417,6 +1467,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/racks/two-feeds", World, NULL, world_setup, test_two_feeds, world_teardown);
 	g_test_add("/racks/busy-feed", World, NULL, world_setup, test_busy_feed, world_teardown);
+	g_test_add("/racks/steady-choice", World, NULL, world_setup, test_steady_choice, world_teardown);
 	g_test_add("/racks/two-runs", World, NULL, world_setup, test_two_runs, world_teardown);
 	g_test_add("/racks/table", Rules, NULL, rules_setup, test_table, rules_teardown);
 	g_test_add("/racks/fits", Rules, NULL, rules_setup, test_fits, rules_teardown);

@@ -121,9 +121,12 @@ craft_train_base_party_changed(
 	s->has_spawn = FALSE;
 	s->spawn_vehicle = 0;
 	s->bed_only = !joined;
-	/* (0.97) they were put aboard without a word */
+	/* (0.97) it happened without a word.  (Who stays when the leader goes is
+	 * still in a party, and lives on its next train.) */
 	if (joined)
-		craft_rail_tell(s, "You are aboard your party's train. Everyone in the party may drive it, build in it and wake here.");
+		craft_rail_tell(s, "You are brought aboard your party's train. Everyone in the party may drive it, build in it and wake there.");
+	else if (craft_party_id_of(self, s->name) != 0)
+		craft_rail_tell(s, "Your party lives on another train now. You wake there next time.");
 	else
 		craft_rail_tell(s, "You stay here for now. You wake on a train of your own next time.");
 }

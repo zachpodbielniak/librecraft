@@ -1895,12 +1895,12 @@ craft_train_station_describe(
 	{
 		t = standing_at(server->railway, st->key);
 		name = g_strdup_printf("text:%s%s", st->name, st->seg == 0 ? " (no track within five blocks)" : "");
-		mode = g_strdup_printf("button:0:mode:Mode: %s", mode_name(st->mode));
+		mode = g_strdup_printf("Mode: %s", mode_name(st->mode));
 		train = (t != NULL) ? g_strdup_printf("text:standing: %s", t->status != NULL ? t->status : "a train")
 		                    : g_strdup("text:no train standing");
 		g_variant_dict_insert(props, name, "s", "");
 		g_variant_dict_insert(props, train, "s", "");
-		g_variant_dict_insert(props, mode, "s", "");
+		g_variant_dict_insert(props, "button:0:mode", "s", mode);
 		if (t != NULL)
 			g_variant_dict_insert(props, "button:1:depart", "s", "Send it on");
 	}

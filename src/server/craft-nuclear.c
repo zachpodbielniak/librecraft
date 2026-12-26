@@ -648,7 +648,7 @@ craft_reactor_describe(
 	                                         self->temp >= SCRAM_C ? " (TOO HOT)" : self->temp >= 600.0 ? " (hot)" : "");
 	g_autofree gchar *rods = g_strdup_printf("text:control rods: %.0f %% in%s", self->rods, self->scrammed ? " (SCRAM)" : "");
 	g_autofree gchar *water = g_strdup_printf("text:water: %.0f mB, boiling %.0f mB/s", self->water, self->boiling);
-	g_autofree gchar *safety = g_strdup_printf("button:3:auto:Automatic SCRAM: %s", self->auto_scram ? "on" : "off");
+	g_autofree gchar *safety = g_strdup_printf("Automatic SCRAM: %s", self->auto_scram ? "on" : "off");
 
 	g_variant_dict_insert(props, "title", "s", "Nuclear reactor");
 	g_variant_dict_insert(props, core, "s", "");
@@ -657,7 +657,7 @@ craft_reactor_describe(
 	g_variant_dict_insert(props, "button:0:out", "s", "Rods out 10 %");
 	g_variant_dict_insert(props, "button:1:in", "s", "Rods in 10 %");
 	g_variant_dict_insert(props, "button:2:scram", "s", "SCRAM");
-	g_variant_dict_insert(props, safety, "s", "");
+	g_variant_dict_insert(props, "button:3:auto", "s", safety);
 }
 
 static void

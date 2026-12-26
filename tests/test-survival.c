@@ -3007,8 +3007,10 @@ test_robot_programs(
 	g_assert_cmpint((gint)floor(entity_pos(b, id)[0]), ==, bx);
 	g_assert_cmpint((gint)floor(entity_pos(b, id)[2]), ==, bz);
 	/* 3. the tunnel: three into the ground's side would need a hill; over flat land it walks there and back */
+	type_line(b, "clear");
+	bot_pump(b, 200);
 	type_line(b, "tunnel 1");
-	for (i = 0; i < 400 && !screen_has(b, "Back after 1"); i++)
+	for (i = 0; i < 400 && !screen_has(b, "Done."); i++)
 		bot_pump(b, 25);
 	g_assert_true(screen_has(b, "Back after 1"));
 	/* 4. a step down, into the quarry's pit, and up again */

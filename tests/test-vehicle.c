@@ -238,6 +238,68 @@ test_fuel(
 	g_hash_table_unref(m.cells);
 }
 
+/* test_long:
+ * (0.97) a motorhome's nose stops at a house's wall, not its middle; its
+ * tail does not swing into one; a hillside is still climbed. */
+static void
+test_long(
+	void
+){
+	g_autoptr(CraftVehicleTable) t = table();
+	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "motorhome");
+	CraftVehicleInput go = { 1.0, 0.0, FALSE, 0.0 };
+	CraftVehicleInput back = { -1.0, 0.0, FALSE, 0.0 };
+	CraftVehicleInput turn = { 1.0, 1.0, FALSE, 0.0 };
+	CraftVehicleState st;
+	Map m;
+	gint x;
+	gint y;
+	gint z;
+
+	g_assert_cmpfloat(s->half_length, ==, 6.0);
+	/* 1. a wall five high at z -20: the nose, six ahead, touches it and no more */
+	map_init(&m, 0.8, 1.0);
+	for (x = -10; x <= 10; x++)
+		for (y = 0; y < 5; y++)
+			solid(&m, x, y, -20);
+	memset(&st, 0, sizeof(st));
+	st.fuel = s->tank;
+	st.on_ground = TRUE;
+	run(s, &st, &go, &m, 12.0);
+	g_assert_cmpfloat(st.pos[2] - 6.0, >, -19.6);
+	g_assert_cmpfloat(st.pos[2] - 6.0, <, -16.0);
+	/* and it backs out again */
+	run(s, &st, &back, &m, 3.0);
+	g_assert_cmpfloat(st.pos[2], >, -11.0);
+	g_hash_table_unref(m.cells);
+
+	/* 2. a wall close along its side: it does not turn through it */
+	map_init(&m, 0.8, 1.0);
+	for (z = -60; z <= 20; z++)
+		for (y = 0; y < 5; y++)
+			solid(&m, 3, y, z);
+	memset(&st, 0, sizeof(st));
+	st.fuel = s->tank;
+	st.on_ground = TRUE;
+	st.speed = 5.0;
+	run(s, &st, &turn, &m, 2.0);
+	g_assert_cmpfloat(fabs(st.yaw), <, 12.0);
+	g_hash_table_unref(m.cells);
+
+	/* 3. a hill, a block up every three: climbed */
+	map_init(&m, 0.8, 1.0);
+	for (z = -60; z <= -8; z++)
+		for (x = -6; x <= 6; x++)
+			for (y = 0; y <= (-8 - z) / 3; y++)
+				solid(&m, x, y, z);
+	memset(&st, 0, sizeof(st));
+	st.fuel = s->tank;
+	st.on_ground = TRUE;
+	run(s, &st, &go, &m, 5.0);
+	g_assert_cmpfloat(st.pos[1], >, 3.0);
+	g_hash_table_unref(m.cells);
+}
+
 /* test_brake_steer:
  * Braking from speed stops a truck within a sensible distance; steering
  * right turns it clockwise (the yaw falls). */
@@ -733,6 +795,7 @@ main(
 	g_test_add_func("/vehicle/table", test_table);
 	g_test_add_func("/vehicle/accelerate", test_accelerate);
 	g_test_add_func("/vehicle/fuel", test_fuel);
+	g_test_add_func("/vehicle/long", test_long);
 	g_test_add_func("/vehicle/brake-steer", test_brake_steer);
 	g_test_add_func("/vehicle/climb-crash", test_climb_crash);
 	g_test_add_func("/vehicle/fall", test_fall);

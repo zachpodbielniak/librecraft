@@ -409,6 +409,17 @@ test_stand_up(
 
 	(void)data;
 	id = summon(w, "motorhome");
+	/* the seats look out of the windscreen */
+	{
+		g_autoptr(LrgVoxelGrid) g = grid_of(w, id);
+		guint16 state = 99;
+
+		lrg_voxel_grid_get_voxel(g, 1, 2, 2, &state);
+		g_assert_cmpuint(state, ==, 0);
+		state = 99;
+		lrg_voxel_grid_get_voxel(g, 4, 2, 2, &state);
+		g_assert_cmpuint(state, ==, 0);
+	}
 	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] - 0.5, w->base[1] + 2.0, w->base[2] - 2.5);
 	bot_pump(b, 300);
 	mounts = b->mounts;

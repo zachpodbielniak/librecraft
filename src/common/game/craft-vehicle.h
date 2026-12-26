@@ -124,6 +124,7 @@ typedef struct
 	gboolean          hover;      /* rides over water as over ground (0.91) */
 	gboolean          airtight;   /* its cabin holds air, its doors shut (0.80) */
 	gdouble           solar;      /* W its panels give at noon under an open sky (0.80) */
+	gdouble           half_length;  /* a long land vehicle's nose and tail stop at walls, 0: only its box does (0.97) */
 	gdouble           seat_forward; /* a cab's seats this far ahead of the middle (0.60) */
 	gdouble           seat_side;    /* and this far either side: the driver left, the passenger right */
 	gdouble           lift;         /* an aircraft's climb, blocks a second (0.63) */

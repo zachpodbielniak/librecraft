@@ -181,6 +181,7 @@ fill_spec(
 	s->airtight = s->grid != NULL && flag(m, "airtight");
 	s->hover = flag(m, "hover");
 	s->solar = num(m, "solar", 0.0, 0.0, 100000.0);
+	s->half_length = num(m, "half-length", 0.0, 0.0, 10.0);
 	s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);
 	s->seat_side = num(m, "seat-side", 0.0, 0.0, 3.0);
 	s->lift = num(m, "lift", 4.0, 0.5, 20.0);
@@ -564,6 +565,51 @@ hits(
 	return FALSE;
 }
 
+/*
+ * ends_in:
+ *
+ * How many of the points along the nose and the tail of a long vehicle are
+ * in something solid with its base at @p (0.97).  Its box is a square as
+ * wide as it is, so its ends went into cliffs and houses.  Only what stands
+ * over two blocks high counts, which is where a camper's floor is: what is
+ * lower goes under it, and a gentle hillside is climbed.
+ */
+static guint
+ends_in(
+	const CraftVehicleSpec *spec,
+	CraftVehicleProbe       probe,
+	gpointer                data,
+	const gdouble          *p,
+	gdouble                 yaw_deg
+){
+	gdouble yaw = yaw_deg * G_PI / 180.0;
+	gint y0 = (gint)floor(p[1] + EPS) + 2;
+	gint y1 = (gint)floor(p[1] + spec->height - EPS);
+	guint n = 0;
+	gdouble along;
+	gint side;
+	gint end;
+	gint y;
+
+	if (spec->half_length <= spec->half_width)
+		return 0;
+	for (end = -1; end <= 1; end += 2)
+		for (along = spec->half_width; along < spec->half_length; along += 0.9)
+			for (side = -1; side <= 1; side++)
+				for (y = y0; y <= y1; y++)
+				{
+					/* forward is (-sin, -cos), right is (cos, -sin) */
+					gdouble ahead = end * MIN(along + 0.9, spec->half_length - 0.1);
+					gdouble across = side * (spec->half_width - 0.1);
+					CraftVehicleCell c;
+
+					cell(probe, data, (gint)floor(p[0] - sin(yaw) * ahead + cos(yaw) * across), y,
+					     (gint)floor(p[2] - cos(yaw) * ahead - sin(yaw) * across), &c);
+					n += c.solid ? 1 : 0;
+				}
+	return n;
+}
+
 /* move_axis: moves along one axis; a one-block step is climbed when
  * @climb; blocked, it reports the impact */
 static gdouble
@@ -582,6 +628,9 @@ move_axis(
 		return 0.0;
 	memcpy(p, st->pos, sizeof(p));
 	p[axis] += d;
+	/* (one that is in something already may leave it) */
+	if (spec->half_length > spec->half_width && ends_in(spec, probe, data, p, st->yaw) > ends_in(spec, probe, data, st->pos, st->yaw))
+		return 0.0;
 	if (!hits(spec, probe, data, p))
 	{
 		st->pos[axis] = p[axis];
@@ -725,8 +774,15 @@ step_land(
 	drive(spec, st, in, grip, top, dt);
 	/* steering bites once moving, less on slippery ground */
 	if (fabs(st->speed) > 0.05)
-		st->yaw -= steer * spec->turn * CLAMP(fabs(st->speed) / 3.0, 0.0, 1.0) * ((st->speed < 0.0) ? -1.0 : 1.0) *
-		           (0.4 + 0.6 * grip) * dt;
+	{
+		gdouble to = st->yaw - steer * spec->turn * CLAMP(fabs(st->speed) / 3.0, 0.0, 1.0) * ((st->speed < 0.0) ? -1.0 : 1.0) *
+		             (0.4 + 0.6 * grip) * dt;
+
+		/* a long one's tail swings out: not into a wall */
+		if (steer == 0.0 || spec->half_length <= spec->half_width ||
+		    ends_in(spec, probe, data, st->pos, to) <= ends_in(spec, probe, data, st->pos, st->yaw))
+			st->yaw = to;
+	}
 	yaw = st->yaw * G_PI / 180.0;
 	dx = -sin(yaw) * st->speed * dt;
 	dz = -cos(yaw) * st->speed * dt;

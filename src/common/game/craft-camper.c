@@ -431,6 +431,24 @@ facing_toward(
 	return 0;
 }
 
+/* at_the_wheel: a seat with a dashboard before it (towards the front, -Z) */
+static gboolean
+at_the_wheel(
+	LrgVoxelBlockRegistry *registry,
+	const Layout          *l,
+	guint                  x,
+	guint                  y,
+	guint                  z,
+	guint16                id
+){
+	const gchar *before;
+
+	if (z == 0 || craft_camper_fixture_of(registry, id) != CRAFT_CAMPER_FIXTURE_SEAT)
+		return FALSE;
+	before = lrg_voxel_block_registry_get_name(registry, l->cells[cell(l, x, y, z - 1)]);
+	return before != NULL && g_str_has_suffix(before, "_dash");
+}
+
 /* faces_out: a door, or a wall painted on its outside */
 static gboolean
 faces_out(
@@ -489,7 +507,10 @@ craft_camper_table_build(
 
 				if (id == LRG_VOXEL_AIR)
 					continue;
-				if (lrg_voxel_block_registry_facing_of(self->registry, id, (guint16)(1u << FACING_SHIFT)) != 0)
+				/* (0.97) a seat at the wheel faces the way it drives, not the aisle */
+				if (at_the_wheel(self->registry, l, x, y, z, id))
+					state = 0;
+				else if (lrg_voxel_block_registry_facing_of(self->registry, id, (guint16)(1u << FACING_SHIFT)) != 0)
 					state = (guint16)(facing_toward(l, x, y, z, faces_out(self->registry, id)) << FACING_SHIFT);
 				lrg_voxel_grid_set_voxel(grid, (gint)x, (gint)y, (gint)z, id, state);
 			}

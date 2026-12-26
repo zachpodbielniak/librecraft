@@ -1050,6 +1050,46 @@ middle_of(
 }
 
 /*
+ * before_fitting:
+ *
+ * Where to stand to get at a camper's fitting that cannot be seen from here:
+ * two blocks before it, on whichever side is open.  Its door stands over the
+ * ground, back in its frame, and shows only from in front.
+ */
+static void
+before_fitting(
+	CraftClient *c,
+	CraftJob    *job,
+	gdouble     *at
+){
+	static const gint sides[4][2] = { { 2, 0 }, { -2, 0 }, { 0, 2 }, { 0, -2 } };
+	gdouble best = G_MAXDOUBLE;
+	gdouble out[3] = { at[0], floor(at[1]), at[2] };
+	guint i;
+
+	for (i = 0; i < 4; i++)
+	{
+		gint cell[3] = { job->cell[0] + sides[i][0], job->cell[1], job->cell[2] + sides[i][1] };
+		gint next[3] = { job->cell[0] + sides[i][0] / 2, job->cell[1], job->cell[2] + sides[i][1] / 2 };
+		gdouble p[3];
+		gdouble q[3];
+		gdouble d;
+
+		if (!craft_client_rv_middle(c, job->rv, cell, p) || !craft_client_rv_middle(c, job->rv, next, q) ||
+		    craft_client_rv_voxel(c, p) != LRG_VOXEL_AIR || craft_client_rv_voxel(c, q) != LRG_VOXEL_AIR)
+			continue;
+		d = hypot(p[0] - c->pos[0], p[2] - c->pos[2]);
+		if (d >= best)
+			continue;
+		best = d;
+		out[0] = p[0];
+		out[1] = (p[1] - c->pos[1] > 1.2 && p[1] - c->pos[1] < 4.0) ? floor(c->pos[1] + 0.01) : floor(p[1]);
+		out[2] = p[2];
+	}
+	memcpy(at, out, sizeof(out));
+}
+
+/*
  * step_use:
  *
  * phase 0 walks there, 1 aims, 2 presses, 3 sees what comes of it.
@@ -1173,7 +1213,10 @@ step_use(
 					if (e != NULL)
 						craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], 1.1);
 					else if (job->rv != 0)
-						craft_control_walk_to(&job->walk, at[0], floor(at[1]), at[2], 1.5);
+					{
+						before_fitting(c, job, at);
+						craft_control_walk_to(&job->walk, at[0], at[1], at[2], 1.0);
+					}
 					else
 						craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.5);
 					return CRAFT_JOB_GOES_ON;

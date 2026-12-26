@@ -18,6 +18,8 @@
 # everywhere).
 # 0.80: airtight (its cabin holds air while its doors are shut and its
 # battery lasts), solar (W its panels give at noon, in the open).
+# 0.97: half-length (a long land vehicle: its nose and tail, this far from
+# its middle, stop at what is over two blocks high).
 vehicles:
   - { name: motorcycle, label: "Off-road motorcycle", mode: land, fuel: gasoline_canister, fluid: gasoline,
       tank: 6000, burn: 3.0, idle-burn: 0.15, max-speed: 22, reverse: 2, accel: 9, brake: 16, turn: 150, mass: 110,
@@ -41,7 +43,7 @@ vehicles:
   # 0.80: the pressurised rover: a cabin to live in, on batteries and sun
   - { name: mars_rover, label: "Pressurised rover", mode: land, grid: mars_rover,
       max-speed: 13, reverse: 4, accel: 3, brake: 8, turn: 60, mass: 2600,
-      climb: 1, seats: 2, cargo: 27, health: 200, half-width: 2.0, height: 3.8, seat-height: 2.0,
+      climb: 1, seats: 2, cargo: 27, health: 200, half-width: 2.0, half-length: 4.5, height: 3.8, seat-height: 2.0,
       seat-forward: 2.0, seat-side: 1.0, battery: 12000, water: 100000, climate: true, airtight: true, solar: 20000 }
   # 0.91: from dealers: water is as good as ground to it
   - { name: hover_bike, label: "Hover bike", mode: land, hover: true, fuel: kerosene_canister, fluid: kerosene,
@@ -78,7 +80,7 @@ vehicles:
   # the motorhome: driven from its cab, everything a travel trailer has behind it
   - { name: motorhome, label: "Motorhome", mode: land, fuel: diesel_canister, fluid: diesel,
       tank: 80000, burn: 9.0, idle-burn: 0.6, max-speed: 17, reverse: 4, accel: 3, brake: 8, turn: 55, mass: 6500,
-      climb: 1, seats: 2, cargo: 27, health: 260, half-width: 2.4, height: 3.8, seat-height: 2.0,
+      climb: 1, seats: 2, cargo: 27, health: 260, half-width: 2.4, half-length: 6.0, height: 3.8, seat-height: 2.0,
       seat-forward: 3.5, seat-side: 1.5,
       grid: motorhome, battery: 4000, water: 160000, generator: 0.8, climate: true, tow: 6.6 }
   # ships and the airship (0.63, docs/gameplay/vessels.org): decks you walk

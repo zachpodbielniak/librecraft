@@ -328,8 +328,11 @@ draw_hotbar(
 		{
 			gint w = MeasureText(rv, 10 * scale);
 
-			DrawRectangle((self->width - w) / 2 - 4 * scale, y0 - 60 * scale, w + 8 * scale, 14 * scale, (Color){ 0, 0, 0, 130 });
-			draw_text_shadow(rv, (self->width - w) / 2, y0 - 58 * scale, 10 * scale, (Color){ 190, 230, 255, 255 });
+			/* over the dashboard's line, wherever that is (0.97) */
+			gint y = y0 - ((craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2])) ? 62 : 44) + 14) * scale;
+
+			DrawRectangle((self->width - w) / 2 - 4 * scale, y - 2 * scale, w + 8 * scale, 14 * scale, (Color){ 0, 0, 0, 130 });
+			draw_text_shadow(rv, (self->width - w) / 2, y, 10 * scale, (Color){ 190, 230, 255, 255 });
 		}
 	}
 

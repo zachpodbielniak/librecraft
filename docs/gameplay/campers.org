@@ -119,7 +119,7 @@ A player's camper bed is kept in their player file (=spawn-vehicle:=). This is w
 :PROPERTIES:
 :CUSTOM_ID: data
 :END:
-- *=data/vehicles.yaml=*: a vehicle with =grid: <layout>= is a camper. Its systems are =battery= (Wh), =water= (mB), =generator= (mB of its fuel a second, 0 for none) and =climate= (a heater/AC). A cab's seats are placed with =seat-forward= and =seat-side=. Since 0.80 =airtight: true= makes the cabin hold air while its doors are shut and its battery lasts, and =solar= is what its roof gives in watts under the Earth's noon sun ([[file:mars.org::#rover][the rover]] has both).
+- *=data/vehicles.yaml=*: a vehicle with =grid: <layout>= is a camper. =half-length= (0.97) is how far its nose and tail are from its middle: they stop at walls, cliffs and houses over two blocks high, and lower rises are climbed. Steep hillsides are not for a motorhome. Its systems are =battery= (Wh), =water= (mB), =generator= (mB of its fuel a second, 0 for none) and =climate= (a heater/AC). A cab's seats are placed with =seat-forward= and =seat-side=. Since 0.80 =airtight: true= makes the cabin hold air while its doors are shut and its battery lasts, and =solar= is what its roof gives in watts under the Earth's noon sun ([[file:mars.org::#rover][the rover]] has both).
 - *=data/campers.yaml=*: the layouts.
   - =legend= maps a character to a block; =.= is air.
   - Each camper has a =size= ([x, y, z]) and =layers= from the bottom up. A layer is rows from the front (z = 0, the hitch or the windscreen) back, and a row is one character per cell from the left side.

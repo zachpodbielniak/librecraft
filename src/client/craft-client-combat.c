@@ -200,7 +200,8 @@ craft_client_combat_hud(
 			ballistic += a->protect[CRAFT_DAMAGE_BALLISTIC];
 		}
 	}
-	if (armour > 0.0 || ballistic > 0.0)
+	/* (at the controls the dashboard is written there) */
+	if ((armour > 0.0 || ballistic > 0.0) && self->vehicle == 0 && self->train == 0)
 	{
 		g_autofree gchar *text = g_strdup_printf("Armour %.0f, against bullets %.0f", armour, ballistic);
 

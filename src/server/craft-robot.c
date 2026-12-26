@@ -2246,8 +2246,14 @@ craft_robot_call(
 			return g_variant_ref_sink(g_variant_new_boolean(FALSE));
 		if (target == NULL || CRAFT_IS_ROBOT(target) || !spend(self, p->spec->dig_wh))
 			return g_variant_ref_sink(g_variant_new_boolean(FALSE));
-		craft_entity_hurt(target, ctx, tool != NULL && tool->damage > 0.0 ? tool->damage : 1.0,
-		                  craft_entity_get_id(CRAFT_ENTITY(self)));
+		{
+			gdouble hurt = (tool != NULL && tool->damage > 0.0) ? tool->damage : 1.0;
+
+			/* (0.97) the weapon module: twice as hard, and never less than six */
+			if (craft_robot_has_upgrade(self, "weapon_module"))
+				hurt = MAX(6.0, hurt * 2.0);
+			craft_entity_hurt(target, ctx, hurt, craft_entity_get_id(CRAFT_ENTITY(self)));
+		}
 		wear_tool(self);
 		return g_variant_ref_sink(g_variant_new_boolean(TRUE));
 	}

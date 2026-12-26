@@ -102,7 +102,7 @@ All are workshop machines (=data/processing.yaml=): inputs on the left, the outp
 | compost bin | none (60 s) | compost from manure with wheat or corn, seeds, berries or potatoes |
 | smoker | fuel | cooked meats, baked potatoes, fried eggs, twice as fast as a furnace |
 | electric stove | 2 kW, 200-250 V AC | vegetable stew, pumpkin pie, corn bread, cheese (from milk; the bucket goes into it), cooked pork, fried eggs |
-| fermenter | none (60 s) | corn mash from 4 corn (or 6 potatoes) |
+| fermenter | none (60 s) | corn mash from 4 corn (or 6 potatoes, or 6 sugar) |
 | still | 1.5 kW | ethanol from 2 corn mash |
 | oil press | 1 kW | vegetable oil from 8 rapeseed (or 16 pumpkin seeds) |
 | chemical reactor | 5 kW | biodiesel (2 vegetable oil + methanol → 2), ammonium nitrate (ammonia + nitric acid → 8), nitrocellulose from cotton (2 cotton + nitric acid → 8) |

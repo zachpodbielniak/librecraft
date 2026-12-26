@@ -7,6 +7,8 @@
 # Names are item names (every block is an item of the same name).
 smelting:
   - { input: raw_iron, result: iron_ingot }
+  # (0.97) oil shale, cooked: poor stuff, but bitumen without a seep
+  - { input: shale_oil_residue, result: bitumen }
   - { input: raw_copper, result: copper_ingot }
   - { input: raw_tin, result: tin_ingot }
   - { input: raw_gold, result: gold_ingot }

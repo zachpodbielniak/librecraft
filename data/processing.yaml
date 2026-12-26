@@ -155,6 +155,7 @@ recipes:
   # ── biofuels: corn to ethanol, rapeseed to biodiesel ───────────────────
   - { machine: fermenter, in: { corn: 4 }, out: corn_mash, count: 2, seconds: 60 }
   - { machine: fermenter, in: { potato: 6 }, out: corn_mash, count: 2, seconds: 60 }
+  - { machine: fermenter, in: { sugar: 6 }, out: corn_mash, count: 2, seconds: 45 }   # (0.97)
   - { machine: still, in: { corn_mash: 2 }, out: ethanol_canister, count: 1, seconds: 20 }
   - { machine: oil_press, in: { rapeseed: 8 }, out: vegetable_oil_canister, count: 1, seconds: 15 }
   - { machine: oil_press, in: { pumpkin_seeds: 16 }, out: vegetable_oil_canister, count: 1, seconds: 15 }

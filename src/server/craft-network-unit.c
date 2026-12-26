@@ -35,7 +35,7 @@
 
 #define ENDPOINT_MB        (4000)
 #define SUBSTATION_WATTS   (1.0e6)
-#define LET_DOWN (30)   /* looks, about a second each */
+#define LET_DOWN (30 * G_USEC_PER_SEC)
 #define LINE_OHMS_PER_BLOCK (0.01)
 
 /* ── the endpoint ────────────────────────────────────────────────────── */
@@ -554,7 +554,8 @@ struct _CraftNetUnit
 	gboolean          open;       /* a valve */
 	CraftPowerFlow    flow;
 	gdouble           wanted;
-	guint             let_down;   /* looks for which it counts as empty: its line did not bring what was asked (0.97) */
+	gint64            short_since;     /* since when its line has not brought what was asked, 0: it does (0.97) */
+	gint64            let_down_until;  /* until when it counts as empty for that */
 };
 
 static void craft_net_unit_power_init (CraftPowerDeviceInterface *iface);
@@ -648,6 +649,7 @@ unit_could(
 	CraftNetUnit *self = CRAFT_NET_UNIT(dev);
 	gdouble here = unit_offer(dev, port, dt);
 	gdouble demand;
+	gint64 now = g_get_monotonic_time();
 
 	if (here <= 0.0)
 		return 0.0;
@@ -658,14 +660,18 @@ unit_could(
 	}
 	if (demand > 10.0)
 	{
-		self->let_down = (here < demand * 0.5) ? LET_DOWN : 0;
+		/* (the line takes a moment to bring the first of it) */
+		if (here >= demand * 0.5)
+			self->short_since = self->let_down_until = 0;
+		else if (self->short_since == 0)
+			self->short_since = now;
+		else if (now - self->short_since > 3 * G_USEC_PER_SEC / 2)
+			self->let_down_until = now + LET_DOWN;
 		return here;
 	}
-	if (self->let_down > 0)
-	{
-		self->let_down--;
+	self->short_since = 0;
+	if (now < self->let_down_until)
 		return here;
-	}
 	return SUBSTATION_WATTS;
 }
 

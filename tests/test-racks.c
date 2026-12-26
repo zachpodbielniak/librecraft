@@ -807,6 +807,16 @@ test_two_feeds(
 	/* and it stays there */
 	bot_pump(b, 4000);
 	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_IDLE);
+	/* a converter fed with what it can't take is no feed, whatever it shows: an
+	 * inverter with the wire of a generator at its back, in the west */
+	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 1, w->z - 1, w->x + 1, w->z - 1);
+	commandf(w, "/fill %d 65 %d %d 65 %d inverter east", w->x, w->z, w->x, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x - 1, w->z, w->x - 1, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x - 1, w->z - 1, w->x - 1, w->z - 1);
+	bot_pump(b, 300);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x - 1, w->z - 1);
+	bot_pump(b, 4000);
+	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_IDLE);
 }
 
 /* too hot: the shutoff opens, and holds until it is cool and reset; without it, it burns */

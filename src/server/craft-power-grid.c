@@ -352,9 +352,10 @@ typedef struct
 /* a breaker or a converter, from the run at its back to the one at its front */
 typedef struct
 {
-	Network *in;
-	Network *out;
-	gdouble  most;
+	Network       *in;
+	Network       *out;
+	CraftPowerPort need;   /* what it can take at its back */
+	gdouble        most;
 } Link;
 
 static void
@@ -376,7 +377,7 @@ static void
 powers(
 	Network     *n,
 	const Reach *at,
-	Network     *in,
+	const Reach *back,
 	GArray      *links,
 	gdouble      dt
 ){
@@ -399,11 +400,14 @@ powers(
 		{
 			Link l;
 
-			l.in = in;
-			l.out = n;
-			l.most = could;
-			if (in != NULL && in != n)
+			if (back->n_nets > 0 && back->nets[0] != n)
+			{
+				l.in = back->nets[0];
+				l.need = back->port;
+				l.out = n;
+				l.most = could;
 				g_array_append_val(links, l);
+			}
 		}
 		else
 			n->own += could;
@@ -491,7 +495,6 @@ rebuild(
 
 	g_ptr_array_set_size(g->networks, 0);
 	g_hash_table_remove_all(g->shared);
-	/* (the choices of machines long gone: start afresh now and then) */
 	g_hash_table_remove_all(g->network_of);
 	g_ptr_array_set_size(g->devices, 0);
 	g_hash_table_remove_all(g->placed);
@@ -509,7 +512,7 @@ rebuild(
 		CraftPowerPort ports[2];
 		guint n_ports;
 		guint mask = 0;
-		Network *back;
+		Reach back;
 		guint p;
 		gint x;
 		gint y;
@@ -537,7 +540,7 @@ rebuild(
 		/* each port and the runs it touches; what gives power goes on all of its
 		 * own current (it shares its output between them, see the tick) */
 		n_ports = craft_power_device_get_ports(dev, ports);
-		back = NULL;
+		memset(&back, 0, sizeof(back));
 		for (p = 0; p < n_ports; p++)
 		{
 			guint8 faces = resolve_faces(ports[p].faces, facing);
@@ -575,7 +578,7 @@ rebuild(
 				continue;
 			mask |= 1u << p;
 			if (p == 0)
-				back = at.nets[0];
+				back = at;
 			if (ports[p].role == CRAFT_POWER_ROLE_LOAD)
 			{
 				g_array_append_val(loads, at);
@@ -586,7 +589,7 @@ rebuild(
 				if (fits && ports[p].current != CRAFT_POWER_ANY && ports[p].current != at.nets[k]->wire->current)
 					continue;
 				attach(at.nets[k], &at);
-				powers(at.nets[k], &at, back, links, dt);
+				powers(at.nets[k], &at, &back, links, dt);
 			}
 			if (at.n_nets > 1)
 				g_hash_table_add(g->shared, (gchar *)dev + p);
@@ -594,6 +597,7 @@ rebuild(
 		g_hash_table_insert(g->placed, dev, GUINT_TO_POINTER(mask));
 	}
 
+	/* the choices of machines long gone: start afresh now and then */
 	if (g_hash_table_size(g->chosen) > 2 * loads->len + 64)
 		g_hash_table_remove_all(g->chosen);
 
@@ -633,6 +637,13 @@ rebuild(
 			{
 				const Link *l = &g_array_index(links, Link, i);
 
+				/* (one it can't take is none: a converter shows its voltage all the
+				 * same.  What is used before it already is not taken off: a load
+				 * that then runs short moves on when another wire has more) */
+				if (l->in->spoilt || l->in->volts < l->need.min_voltage * 0.9 ||
+				    (l->need.max_voltage > 0.0 && l->in->volts > l->need.max_voltage * 1.1) ||
+				    (l->need.current != CRAFT_POWER_ANY && l->need.current != l->in->wire->current))
+					continue;
 				l->out->load += MIN(l->most, l->in->offer);
 			}
 			for (i = 0; i < g->networks->len; i++)
@@ -663,7 +674,7 @@ rebuild(
 				if (n == NULL)
 					continue;
 				attach(n, at);
-				powers(n, at, NULL, links, dt);
+				powers(n, at, at, links, dt);
 			}
 	}
 

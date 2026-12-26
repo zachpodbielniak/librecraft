@@ -652,6 +652,11 @@ test_together(
 		WAIT(ANN->mates_gone == gone + 1);
 		bot_send(BOB, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
 		WAIT(BOB->health > 0.0);
+		/* and is seen again */
+		told(w, ANN, "/tp Bob Ann", "Bob is at");
+		ANN->mate_id = 0;
+		bot_send(BOB, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", ANN->spawn[0] + 1.0, 65.0, ANN->spawn[2], 0.0, 0.0, TRUE));
+		WAIT(ANN->mate_id == BOB->id);
 	}
 
 	/* Cat and Dan leave: the night is for two */

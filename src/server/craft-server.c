@@ -4194,7 +4194,9 @@ run_command(
 		{
 			who->hurt_cooldown = 0;
 			craft_player_hurt_by(self, who->region, who, 1000.0, "command");
-			if (who != from)
+			if (!who->dead)
+				reply(self, from, "%s can't be killed now", who->name);
+			else if (who != from)
 				reply(self, from, "killed %s", who->name);
 		}
 	}

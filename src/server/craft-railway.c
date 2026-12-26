@@ -1902,7 +1902,7 @@ craft_train_station_describe(
 		g_variant_dict_insert(props, train, "s", "");
 		g_variant_dict_insert(props, mode, "s", "");
 		if (t != NULL)
-			g_variant_dict_insert(props, "button:1:depart:Send it on", "s", "");
+			g_variant_dict_insert(props, "button:1:depart", "s", "Send it on");
 	}
 	g_rec_mutex_unlock(&server->railway->lock);
 }

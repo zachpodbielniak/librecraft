@@ -654,9 +654,9 @@ craft_reactor_describe(
 	g_variant_dict_insert(props, core, "s", "");
 	g_variant_dict_insert(props, rods, "s", "");
 	g_variant_dict_insert(props, water, "s", "");
-	g_variant_dict_insert(props, "button:0:out:Rods out 10 %", "s", "");
-	g_variant_dict_insert(props, "button:1:in:Rods in 10 %", "s", "");
-	g_variant_dict_insert(props, "button:2:scram:SCRAM", "s", "");
+	g_variant_dict_insert(props, "button:0:out", "s", "Rods out 10 %");
+	g_variant_dict_insert(props, "button:1:in", "s", "Rods in 10 %");
+	g_variant_dict_insert(props, "button:2:scram", "s", "SCRAM");
 	g_variant_dict_insert(props, safety, "s", "");
 }
 

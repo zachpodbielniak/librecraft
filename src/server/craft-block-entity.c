@@ -391,13 +391,28 @@ craft_block_entity_describe(
 ){
 	GVariantDict d;
 	CraftBlockEntityClass *klass;
+	GVariantIter iter;
+	GVariant *props;
+	const gchar *key;
+	GVariant *value;
 
 	g_return_val_if_fail(CRAFT_IS_BLOCK_ENTITY(self), NULL);
 	klass = CRAFT_BLOCK_ENTITY_GET_CLASS(self);
 	g_variant_dict_init(&d, NULL);
 	if (klass->describe != NULL)
 		klass->describe(self, &d);
-	return g_variant_dict_end(&d);
+	props = g_variant_dict_end(&d);
+	/* (0.97) a button without words is one nobody can read, and its name was
+	 * most likely put into its id, which nothing answers to: eight were */
+	g_variant_iter_init(&iter, props);
+	while (g_variant_iter_next(&iter, "{&sv}", &key, &value))
+	{
+		if (g_str_has_prefix(key, "button:") &&
+		    (!g_variant_is_of_type(value, G_VARIANT_TYPE_STRING) || *g_variant_get_string(value, NULL) == '\0'))
+			g_warning("%s: its button %s has no label", craft_block_entity_get_kind(self), key);
+		g_variant_unref(value);
+	}
+	return props;
 }
 
 /**

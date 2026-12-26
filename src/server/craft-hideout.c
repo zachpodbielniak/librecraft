@@ -1130,6 +1130,25 @@ craft_hideout_station_tick(
 	}
 }
 
+/* bag_words: "1 car battery, 8 copper wire" */
+static gchar *
+bag_words(
+	CraftServer *server,
+	const Bag   *b
+){
+	GString *out = g_string_new(NULL);
+	guint i;
+
+	for (i = 0; i < b->n; i++)
+	{
+		const CraftItemDef *d = craft_item_registry_get(server->items, b->terms[i].item);
+		g_autofree gchar *name = g_strdelimit(g_strdup(d != NULL ? d->name : "?"), "_", ' ');
+
+		g_string_append_printf(out, "%s%u %s", i > 0 ? ", " : "", b->terms[i].count, name);
+	}
+	return g_string_free(out, FALSE);
+}
+
 /* the compounds within the intelligence desk's range: lines for its window */
 static void
 intel_lines(
@@ -1191,9 +1210,9 @@ craft_hideout_station_describe(
 	lv = CLAMP(self->level, 1u, (guint)MAX_LEVELS) - 1;
 	title = g_strdup_printf("%s (level %u)", spec->label, self->level);
 	g_variant_dict_insert(props, "title", "s", title);
-	state = g_strdup_printf("text:a %s", self->kind == ST_GENERATOR ? (self->burn_left > 0.0 ? "running: fuel in it burns" : "stopped: put fuel in it")
-	                                     : (self->kind == ST_STASH ? "safe place for your things"
-	                                     : (self->powered ? "running" : "waiting for the generator")));
+	state = g_strdup_printf("text:%s", self->kind == ST_GENERATOR ? (self->burn_left > 0.0 ? "it runs, and burns the fuel in it" : "it stands still: put fuel in it")
+	                                   : (self->kind == ST_STASH ? "a safe place for your things"
+	                                   : (self->powered ? "it has power" : "no power: fuel the hideout's generator")));
 	g_variant_dict_insert(props, state, "s", "");
 	switch (self->kind)
 	{
@@ -1201,6 +1220,25 @@ craft_hideout_station_describe(
 	case ST_KITCHEN:
 		if (self->recipe >= 0)
 			g_variant_dict_insert(props, "bar:working", "d", CLAMP(self->progress / spec->recipes[self->recipe].seconds, 0.0, 1.0));
+		/* (0.97) what it makes of what: it was for the player to guess */
+		{
+			guint i;
+
+			for (i = 0; i < spec->n_recipes; i++)
+			{
+				const Recipe *r = &spec->recipes[i];
+				g_autofree gchar *gives = NULL;
+				g_autofree gchar *takes = NULL;
+				g_autofree gchar *line = NULL;
+
+				if (r->level > self->level)
+					continue;
+				gives = bag_words(server, &r->give);
+				takes = bag_words(server, &r->take);
+				line = g_strdup_printf("text:%s: %s", gives, takes);
+				g_variant_dict_insert(props, line, "s", "");
+			}
+		}
 		break;
 	case ST_WATER:
 		g_variant_dict_insert(props, "bar:next bottle", "d", CLAMP(self->progress / MAX(1.0, spec->numbers[lv]), 0.0, 1.0));
@@ -1209,7 +1247,7 @@ craft_hideout_station_describe(
 		if (self->away)
 			g_variant_dict_insert(props, "bar:the scav is out", "d", CLAMP(self->progress / MAX(1.0, spec->numbers[lv]), 0.0, 1.0));
 		else
-			g_variant_dict_insert(props, "button:0:send:Send a scav out", "s", "");
+			g_variant_dict_insert(props, "button:0:send", "s", "Send a scav out");
 		break;
 	case ST_INTEL:
 		{
@@ -1228,19 +1266,11 @@ craft_hideout_station_describe(
 	if (self->level < MAX_LEVELS)
 	{
 		const Bag *b = &spec->upgrades[self->level - 1];
-		GString *need = g_string_new("text:level ");
-		guint i;
+		g_autofree gchar *what = bag_words(server, b);
+		g_autofree gchar *need = g_strdup_printf("text:level %u needs %s", self->level + 1, what);
 
-		g_string_append_printf(need, "%u needs:", self->level + 1);
-		for (i = 0; i < b->n; i++)
-		{
-			const CraftItemDef *d = craft_item_registry_get(server->items, b->terms[i].item);
-
-			g_string_append_printf(need, " %u %s", b->terms[i].count, d != NULL ? d->name : "?");
-		}
-		g_variant_dict_insert(props, need->str, "s", "");
-		g_string_free(need, TRUE);
-		g_variant_dict_insert(props, "button:9:upgrade:Upgrade", "s", "");
+		g_variant_dict_insert(props, need, "s", "");
+		g_variant_dict_insert(props, "button:9:upgrade", "s", "Upgrade");
 	}
 }
 

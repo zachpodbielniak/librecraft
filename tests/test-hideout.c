@@ -290,6 +290,14 @@ test_stations(
 	/* the upgrade: refused without the price, taken with it */
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", bx, w->y, w->z));
 	BOT_WAIT(b, b->container_kind != NULL);
+	/* the button a player clicks is the one the station answers to (0.97: its
+	 * name was in its id, and a click did nothing) */
+	{
+		const gchar *label = NULL;
+
+		BOT_WAIT(b, b->container_props != NULL && g_variant_lookup(b->container_props, "button:9:upgrade", "&s", &label));
+		g_assert_cmpstr(label, ==, "Upgrade");
+	}
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "upgrade", ""));
 	BOT_WAIT(b, bot_chat_contains(b, "You do not have what the upgrade needs."));
 	commandf(w, "/gamemode survival");

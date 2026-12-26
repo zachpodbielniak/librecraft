@@ -931,8 +931,8 @@ craft_vending_machine_describe(
 	}
 	what = g_strdup_printf("text:%u %s at %" G_GINT64_FORMAT " coins each", count, def->name, self->price);
 	g_variant_dict_insert(props, what, "s", "");
-	g_variant_dict_insert(props, "button:0:buy:Buy one", "s", "");
-	g_variant_dict_insert(props, "button:1:buy10:Buy ten", "s", "");
+	g_variant_dict_insert(props, "button:0:buy", "s", "Buy one");
+	g_variant_dict_insert(props, "button:1:buy10", "s", "Buy ten");
 }
 
 static void

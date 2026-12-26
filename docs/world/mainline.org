@@ -82,6 +82,8 @@ Loot and danger rise with the distance from the start, in both directions.
 :END:
 Some of the line, and the way into every hidden siding, is blocked in a new world: a barricade, a fallen span, a wreck, rubble, a door, water, a thicket.  There is no track in such a gap.  Once the way is clear the server lays it, and says so to those nearby.  It stays open for good.
 
+A train that comes to such a gap stops where the track ends, up to 64 blocks before it. The cab says "the track ends ahead", and those aboard are told once how far the trouble is and what it takes: a bed to fill, or something to dig away (0.97).
+
 A gap counts as clear when, along all of it and one block either side:
 
 1. every block of the bed is there and solid;

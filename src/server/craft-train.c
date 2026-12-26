@@ -1179,6 +1179,7 @@ look_ahead(
 	guint guard = 0;
 
 	*curve = G_MAXDOUBLE;
+	t->at_signal = FALSE;
 	if (!lead(rail, t, &st, &u))
 		return 0.0;
 	dist = seg_len(rail, st.seg) - u;
@@ -1190,7 +1191,10 @@ look_ahead(
 		RailSegment *sg;
 
 		if (n != NULL && n->signal[1 - side] != 0 && n->aspect[1 - side] == 0)
+		{
+			t->at_signal = TRUE;
 			return MAX(0.0, dist - STOP_SHORT);
+		}
 		if (!craft_rail_next(rail, st.seg, st.dir, TRUE, &next))
 			return MAX(0.0, dist - 0.5);
 		sg = craft_rail_segment(rail, next.seg);
@@ -1722,10 +1726,31 @@ step_train(
 	}
 	if (t->speed > 0.0 && too_fast_for_curves(rail, t))
 		derail(self, rail, t);
+	/* (0.97) stopped where the track ends: those aboard are told what is wrong
+	 * with it, once; it was "a red signal", and nobody knew what to do */
+	if (t->speed > 2.0)
+		t->end_told = FALSE;
+	else if (t->held && !t->at_signal && t->speed < 0.05 && !t->end_told)
+	{
+		GHashTableIter iter;
+		gpointer k;
+
+		/* (nobody aboard yet: whoever gets in is told) */
+		g_hash_table_iter_init(&iter, self->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &k))
+		{
+			CraftSession *s = k;
+			g_autofree gchar *text = (s->train == t->id) ? craft_rail_line_advice(self, rail, s->pos) : NULL;
+
+			if (text != NULL)
+				craft_rail_tell(s, "%s", text);
+			t->end_told |= s->train == t->id;
+		}
+	}
 	if (!t->automatic && !t->derailed)
 	{
 		if (t->held)
-			set_status(t, "%s", "held at a red signal");
+			set_status(t, "%s", t->at_signal ? "held at a red signal" : "the track ends ahead");
 		else if (t->speed > 0.05)
 			set_status(t, "%.0f blocks/s", t->speed);
 		else

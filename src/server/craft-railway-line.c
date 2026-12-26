@@ -282,6 +282,9 @@ try_open(
 	if (rail->line_opened == NULL)
 		rail->line_opened = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	g_hash_table_add(rail->line_opened, key_dup(p->key));
+	if (rail->clear_told != 0 && rail->ticks - rail->clear_told < 100)
+		return TRUE;
+	rail->clear_told = rail->ticks;
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 		if (fabs(((CraftSession *)v)->pos[0] - mid[0]) < LOOK_REACH && fabs(((CraftSession *)v)->pos[2] - mid[2]) < LOOK_REACH)
@@ -558,6 +561,80 @@ craft_rail_line_tick(
 		anchor_stations(rail);
 	if (rail->ticks % LINE_DROP_TICKS == 1)
 		forget_far(rail, anchors);
+}
+
+/**
+ * craft_rail_line_advice: (skip)
+ * @self: the server
+ * @rail: the railway (locked)
+ * @pos: (array fixed-size=3): where the asker's train stands
+ *
+ * What stops a train on the endless line where the track ends (0.97): how
+ * far the gap is, and what has to be done about it.
+ *
+ * Returns: (transfer full) (nullable): it, %NULL when no blocked piece is
+ *   near
+ */
+gchar *
+craft_rail_line_advice(
+	CraftServer   *self,
+	CraftRailway  *rail,
+	const gdouble *pos
+){
+	g_autoptr(GArray) pieces = NULL;
+	const CraftLinePiece *best = NULL;
+	gdouble best_d = 24.0;   /* a train stops at the piece's end */
+	gdouble near = G_MAXDOUBLE;
+	guint in_way = 0;
+	guint missing = 0;
+	gdouble t;
+	guint i;
+
+	if (!craft_rail_line_active(self))
+		return NULL;
+	pieces = craft_world_generator_line_pieces(self->generator, (gint)floor(pos[0]), (gint)floor(pos[2]), LINE_REACH);
+	for (i = 0; i < pieces->len; i++)
+	{
+		const CraftLinePiece *p = &g_array_index(pieces, CraftLinePiece, i);
+		gdouble d;
+
+		if (!p->blocked || p->side || opened(rail, p->key))
+			continue;
+		craft_rail_geom_project(&p->geom, pos, &d);
+		if (d < best_d)
+		{
+			best = p;
+			best_d = d;
+		}
+	}
+	if (best == NULL)
+		return NULL;
+	/* where along it the trouble begins: the piece is longer than that */
+	for (t = 0.0; t <= best->geom.length; t += 1.0)
+	{
+		gdouble p[3];
+		gdouble h[2];
+		gint k;
+
+		craft_rail_geom_at(&best->geom, t, p, h);
+		for (k = 0; k <= WAY_CLEAR; k++)
+		{
+			gint y = (gint)floor(p[1] + 1e-6) - 1 + k;
+			CraftTickRegion *r = craft_rail_cell_region(self, NULL, (gint)floor(p[0]), y, (gint)floor(p[2]));
+			guint16 id = (r != NULL) ? lrg_voxel_world_get_voxel(r->world, (gint)floor(p[0]), y, (gint)floor(p[2])) : LRG_VOXEL_AIR;
+			gboolean solid = id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_collidable(self->registry, id);
+
+			if (solid != (k == 0))
+				near = MIN(near, hypot(p[0] - pos[0], p[2] - pos[2]));
+		}
+	}
+	if (!look_at(self, &best->geom, &in_way, &missing))
+		return g_strdup("The line ahead is blocked. Go and see by what: once the way is clear, track is laid by itself.");
+	if (near == G_MAXDOUBLE)
+		near = best_d;
+	return g_strdup_printf("The line is blocked %.0f blocks ahead. %s%s Then track is laid by itself.", MAX(near, 1.0),
+	                       missing > 0 ? "Part of its bed is gone: fill the gap with solid blocks, three wide and level with the gravel." : "",
+	                       in_way > 0 ? (missing > 0 ? " Dig away what stands on it." : "Dig away what stands on the bed, six blocks high and three wide.") : "");
 }
 
 /**

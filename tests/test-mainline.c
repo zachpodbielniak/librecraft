@@ -869,6 +869,60 @@ test_opened(
 	g_assert_cmpuint(track(w, key), ==, 1);
 }
 
+/* 10b. a bridge that is out on the line itself: those stopped before it are told
+ * how far it is and what to do (0.97), and doing just that opens the line */
+static void
+test_advice(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GArray) here = NULL;
+	CraftRailway *rail = w->server->railway;
+	CraftLineStop st;
+	const CraftLinePiece *gap = NULL;
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *after = NULL;
+	gdouble pos[3];
+	gint ci;
+	guint i;
+
+	(void)data;
+	for (ci = 1; ci <= 400; ci++)
+		if (craft_world_generator_line_stop(w->gen, ci * 1024, 0, 0, &st) && g_strcmp0(st.site, "broken_bridge") == 0)
+			break;
+	g_assert_cmpint(ci, <=, 400);
+	here = craft_world_generator_line_pieces(w->gen, st.x, st.z, 100);
+	for (i = 0; i < here->len; i++)
+	{
+		const CraftLinePiece *p = &g_array_index(here, CraftLinePiece, i);
+
+		if (p->blocked && !p->side && (gap == NULL || MIN(p->geom.pa[0], p->geom.pb[0]) < MIN(gap->geom.pa[0], gap->geom.pb[0])))
+			gap = p;
+	}
+	g_assert_nonnull(gap);
+	command(w, "/tp %d %d %d", st.x, st.y + 12, st.z);
+	BOT_WAIT(w->bot, bot_block(w->bot, st.x - 20, st.y, st.z) > 0);
+	bot_pump(w->bot, 2500);
+	g_assert_cmpuint(track(w, gap->key), ==, 0);
+	pos[0] = MIN(gap->geom.pa[0], gap->geom.pb[0]) - 3.0;
+	pos[1] = st.y + 1.0;
+	pos[2] = gap->geom.pa[2];
+	g_rec_mutex_lock(&rail->lock);
+	text = craft_rail_line_advice(w->server, rail, pos);
+	g_rec_mutex_unlock(&rail->lock);
+	g_assert_nonnull(text);
+	g_test_message("%s", text);
+	g_assert_nonnull(strstr(text, "Part of its bed is gone"));
+	g_assert_null(strstr(text, "Dig away"));
+	command(w, "/fill %d %d %d %d %d %d cobblestone", st.x - 9, st.y, (gint)floor(pos[2]) - 1, st.x + 9, st.y, (gint)floor(pos[2]) + 1);
+	WAIT_FOR(w, 30, track(w, gap->key) == 1);
+	g_assert_true(bot_chat_contains(w->bot, "The line is clear"));
+	g_rec_mutex_lock(&rail->lock);
+	after = craft_rail_line_advice(w->server, rail, pos);
+	g_rec_mutex_unlock(&rail->lock);
+	g_assert_null(after);
+}
+
 /* 11. a train runs the line: the track is there before it, over cell borders and
  * further than anyone loaded */
 static void
@@ -932,6 +986,7 @@ main(
 	g_test_add("/mainline/laid", World, NULL, world_setup, test_laid, world_teardown);
 	g_test_add("/mainline/flat", World, NULL, world_setup, test_flat, world_teardown);
 	g_test_add("/mainline/opened", World, NULL, world_setup, test_opened, world_teardown);
+	g_test_add("/mainline/advice", World, NULL, world_setup, test_advice, world_teardown);
 	g_test_add("/mainline/run", World, NULL, world_setup, test_run, world_teardown);
 	return g_test_run();
 }

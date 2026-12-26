@@ -165,6 +165,8 @@ typedef struct
 	gboolean   horn;
 	gboolean   derailed;
 	gboolean   held;        /* a red signal or a buffer holds it: emergency brake */
+	gboolean   at_signal;   /* (0.97) it is the signal, not the end of the track */
+	gboolean   end_told;    /* (0.97) its riders know what is wrong with the track ahead */
 	gdouble    power;       /* 0..1: the line's supply or the battery, last tick */
 	/* the schedule (automatic running) */
 	GPtrArray *stops;       /* (element-type RailStop) */
@@ -198,6 +200,7 @@ struct _CraftRailway
 	/* the endless line (0.75, craft-railway-line.c) */
 	GHashTable              *line_laid;     /* (owned) (nullable) gint64 piece key → how many pieces of track carry it */
 	GHashTable              *line_opened;   /* (owned) (nullable) gint64 piece keys that were blocked and are clear now (saved) */
+	guint64       clear_told;  /* (0.97) the tick "the line is clear" was said: a gap may be two pieces */
 	GHashTable              *line_stops;    /* (owned) (nullable) the stops whose lineside blocks are on record (this run) */
 	GArray                  *touched;       /* (owned) (nullable) (element-type CraftRailGeom) track laid or taken up since everyone was told */
 	gboolean                 signals_dirty;
@@ -368,6 +371,9 @@ void         craft_train_base_save        (CraftRailway   *rail,
                                            GString        *out);
 void         craft_train_base_load        (CraftRailway   *rail,
                                            YamlSequence   *list);
+gchar       *craft_rail_line_advice       (CraftServer    *self,
+                                           CraftRailway   *rail,
+                                           const gdouble  *pos);
 gchar       *craft_rail_line_blocked      (CraftServer    *self,
                                            CraftRailway   *rail,
                                            const gdouble  *pos);

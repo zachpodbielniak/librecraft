@@ -1503,6 +1503,12 @@ follow(
 		act(b, rule, "step", "walk", o);
 		return;
 	}
+	/* (nobody walks off from the wheel without getting up) */
+	if (c->train != 0 || c->vehicle != 0)
+	{
+		act(b, rule, NULL, "key", with_string("key", "sneak"));
+		return;
+	}
 	rest(b, "step", RESTS / 3);
 	roam(b, CRAFT_BRAIN_RULE_ROAM);
 }

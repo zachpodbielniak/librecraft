@@ -1210,8 +1210,12 @@ craft_server_mode_can_build(
 ){
 	CraftModeContext ctx = { self, region, s, NULL };
 
-	/* a bunker along the endless line that is still shut (0.76) */
-	if (s->mode != CRAFT_GAME_MODE_CREATIVE && craft_train_sites_guards(self, x, y, z))
+	/* a bunker along the endless line that is still shut (0.76).  The bricks
+	 * its tunnel is lined with may go: on the first lines they stand before
+	 * the reader, the dials and the levers, and lead nowhere else (0.97) */
+	if (s->mode != CRAFT_GAME_MODE_CREATIVE &&
+	    (placing || g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, block), "stone_bricks") != 0) &&
+	    craft_train_sites_guards(self, x, y, z))
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Too thick for that. There has to be a way to open the door."));
 		return FALSE;

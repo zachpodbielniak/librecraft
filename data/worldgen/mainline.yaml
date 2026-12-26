@@ -53,7 +53,7 @@ zones:
 #                  `when` draws a step with one lock only; `spots` puts a
 #                  block at one of several places; `since: 2` only on
 #                  lines of the kind mainline2 (what is new in a site: an
-#                  older line stays as it was)
+#                  older line stays as it was), `until: 1` only on older
 sites:
   # ── in settlements ─────────────────────────────────────────────────────
   - name: station
@@ -713,7 +713,9 @@ sites:
       - { put: [-124, 1, -4], block: points_lever, face: south }
       - { fill: [38, 1, 19, 39, 3, 29], block: stone_bricks }
       - { fill: [40, 1, 19, 117, 2, 29], block: water }
-      - { put: [70, 1, 36], block: pump_panel, face: south }
+      # (0.97) it was in the floor, with a pump on top of it
+      - { put: [70, 1, 36], block: pump_panel, face: south, until: 1 }
+      - { put: [73, 2, 40], block: pump_panel, face: west, since: 2 }
 
   - name: roundhouse
     label: Roundhouse

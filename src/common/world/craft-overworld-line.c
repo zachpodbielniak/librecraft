@@ -93,6 +93,7 @@ typedef struct
 	gint     spots[MAX_SPOTS][3];  /* (0.76) a put stands at one of these, by the seed */
 	guint    n_spots;
 	gint     since;       /* (0.97) only on lines from this version of the kind: 2 is mainline2 */
+	gint     until;       /* and up to this one */
 } LineOp;
 
 /* a track of a site: leaves the line at @from, runs @at beside it, comes back at @to */
@@ -322,6 +323,7 @@ load_op(
 	op->chance = (gfloat)double_or(m, "chance", 1.0, 0.0, 1.0);
 	op->n = int_or(m, "n", 1, 1, 128);
 	op->since = int_or(m, "since", 1, 1, 2);
+	op->until = int_or(m, "until", 2, 1, 2);
 	/* 2b. only with one of the locks; one of several places (0.76) */
 	op->when = -1;
 	if (yaml_mapping_has_member(m, "when"))
@@ -1492,7 +1494,9 @@ draw_op(
  *
  * One column of a track's bed: ballast, the space over it, a tunnel's
  * lining or a viaduct.  @off is the distance from its middle, @ground the
- * land there, @on whether the viaduct has a pier here.
+ * land there, @on whether the viaduct has a pier here.  With @rooms, what a
+ * site has dug out beside the track stays open: the lining went up before
+ * the readers, dials and levers of every bunker, and shut its racks in.
  */
 static void
 draw_bed(
@@ -1504,7 +1508,8 @@ draw_bed(
 	gint      bed,
 	gint      ground,
 	gboolean  pier,
-	gboolean  gap
+	gboolean  gap,
+	gboolean  rooms
 ){
 	gdouble a = fabs(off);
 	gint y;
@@ -1522,10 +1527,10 @@ draw_bed(
 	{
 		if (a <= 3.0)
 			ow_set(c, x, y, z, LRG_VOXEL_AIR);
-		else if (deep)
+		else if (deep && (!rooms || ow_get(c, x, y, z) != LRG_VOXEL_AIR))
 			ow_set(c, x, y, z, city->stone_bricks);
 	}
-	if (deep && a <= 4.0)
+	if (deep && a <= 4.0 && (!rooms || ow_get(c, x, bed + LINE_CLEAR + 1, z) != LRG_VOXEL_AIR))
 		ow_set(c, x, bed + LINE_CLEAR + 1, z, city->stone_bricks);
 	/* 3. over a valley or water: a deck, a parapet, piers */
 	if (ground < bed - 1 && a <= 3.0)
@@ -1558,6 +1563,7 @@ craft_overworld_line_build(
 ){
 	CraftOverworld *ow = c->ow;
 	OwCity *city = ow->city;
+	gint version;
 	CityCell cell;
 	const LineSite *site = NULL;
 	SiteDraw d;
@@ -1596,11 +1602,12 @@ craft_overworld_line_build(
 		d.z0 = cell.line_z;
 	}
 
+	version = city->climbs ? 2 : 1;
 	for (pass = 0; pass < 2; pass++)
 	{
 		/* 1. what stands beside it, and (the second time) in its way */
 		for (i = 0; site != NULL && i < site->n_ops; i++)
-			if (site->ops[i].after == (pass == 1) && (site->ops[i].since < 2 || city->climbs) &&
+			if (site->ops[i].after == (pass == 1) && site->ops[i].since <= version && site->ops[i].until >= version &&
 			    (site->ops[i].when < 0 || (guint)site->ops[i].when == site_lock(ow, cell.ci, cell.cj, site)))
 				draw_op(&d, &site->ops[i], i);
 		if (pass == 1)
@@ -1620,7 +1627,7 @@ craft_overworld_line_build(
 					gboolean gap = site != NULL && site->blocked && x - cell.cx >= site->gap[0] && x - cell.cx <= site->gap[1] &&
 					               ground < bed - 1;
 
-					draw_bed(c, city, x, z, off, bed, ground, ow_floor_div(x + z, 16) * 16 == x + z || ow_floor_div(x + z, 16) * 16 + 1 == x + z, gap);
+					draw_bed(c, city, x, z, off, bed, ground, ow_floor_div(x + z, 16) * 16 == x + z || ow_floor_div(x + z, 16) * 16 + 1 == x + z, gap, FALSE);
 				}
 				for (i = 0; site != NULL && i < site->n_tracks; i++)
 				{
@@ -1644,7 +1651,7 @@ craft_overworld_line_build(
 						/* never over the line it leaves */
 						if (fabs((gdouble)(z - cell.line_z)) <= 3.0)
 							top = cell.line_y;
-						draw_bed(c, city, x, z, off, cell.line_y, top, FALSE, FALSE);
+						draw_bed(c, city, x, z, off, cell.line_y, top, FALSE, FALSE, city->climbs);
 					}
 				}
 			}

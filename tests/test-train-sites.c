@@ -777,6 +777,118 @@ test_clues(
 	g_assert_cmpuint(g_hash_table_size(seen), >=, 6);
 }
 
+/* 4b. what opens a stop can be walked up to (0.97): the lining of the
+ * tunnel stood before the reader, the dials and the levers of every bunker,
+ * which these tests, that send packets, never noticed */
+#define RX (150)
+#define RY (14)
+#define RZ (110)
+
+static void
+test_within_reach(
+	void
+){
+	static const gchar *const devices[] = {
+		"key_cabinet", "shed_lock", "pump_panel", "turntable_control", "emergency_generator", "card_reader", "wall_note",
+		"code_note", "code_dial", "blast_lever", "breaker_red", "breaker_yellow", "breaker_green", "breaker_blue", "vent_cover"
+	};
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftWorldGenerator) gen = craft_world_generator_new(reg, "mainline2", craft_world_seed_from_string("librecraft"), -256, 511, NULL);
+	g_autofree guint16 *box = g_new(guint16, RX * RY * RZ);
+	g_autofree guint8 *seen = g_new(guint8, RX * RY * RZ);
+	guint stops = 0;
+	guint wrong = 0;
+	gint o;
+
+#define AT(X, Y, Z) (((Y) * RZ + (Z)) * RX + (X))
+	for (o = 1; o < 900 && stops < 25; o++)
+	{
+		CraftLineStop stop_at;
+		CraftLineLock lock;
+		g_autoptr(GArray) todo = g_array_new(FALSE, FALSE, sizeof(gint));
+		gint x0;
+		gint y0;
+		gint z0;
+		gint cx;
+		gint cy;
+		gint cz;
+		gint i;
+		guint k;
+		guint next;
+
+		if (!craft_world_generator_line_stop(gen, 0, 0, o, &stop_at) ||
+		    !craft_world_generator_line_lock(gen, stop_at.x, stop_at.z, &lock))
+			continue;
+		stops++;
+		x0 = lock.origin[0] - 60;
+		y0 = lock.origin[1];
+		z0 = lock.origin[2] - 10;
+		for (cx = x0 >> CRAFT_CHUNK_SHIFT; cx <= (x0 + RX - 1) >> CRAFT_CHUNK_SHIFT; cx++)
+			for (cy = y0 >> CRAFT_CHUNK_SHIFT; cy <= (y0 + RY - 1) >> CRAFT_CHUNK_SHIFT; cy++)
+				for (cz = z0 >> CRAFT_CHUNK_SHIFT; cz <= (z0 + RZ - 1) >> CRAFT_CHUNK_SHIFT; cz++)
+				{
+					g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), cx, cy, cz);
+					gint x;
+					gint y;
+					gint z;
+
+					for (y = 0; y < CRAFT_CHUNK_SIZE; y++)
+						for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
+							for (x = 0; x < CRAFT_CHUNK_SIZE; x++)
+							{
+								gint bx = cx * CRAFT_CHUNK_SIZE + x - x0;
+								gint by = cy * CRAFT_CHUNK_SIZE + y - y0;
+								gint bz = cz * CRAFT_CHUNK_SIZE + z - z0;
+
+								if (bx >= 0 && by >= 0 && bz >= 0 && bx < RX && by < RY && bz < RZ)
+									box[AT(bx, by, bz)] = lrg_voxel_chunk_get(c, x, y, z);
+							}
+				}
+		/* from the line itself, through whatever does not stop one, and doors */
+		memset(seen, 0, RX * RY * RZ);
+		i = AT(60, 2, 10);
+		seen[i] = 1;
+		g_array_append_val(todo, i);
+		for (next = 0; next < todo->len; next++)
+		{
+			static const gint side[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+			gint a = g_array_index(todo, gint, next);
+			gint x = a % RX;
+			gint z = a / RX % RZ;
+			gint y = a / RX / RZ;
+
+			for (k = 0; k < 6; k++)
+			{
+				gint nx = x + side[k][0];
+				gint ny = y + side[k][1];
+				gint nz = z + side[k][2];
+				const gchar *name;
+
+				if (nx < 0 || ny < 0 || nz < 0 || nx >= RX || ny >= RY || nz >= RZ || seen[AT(nx, ny, nz)] != 0)
+					continue;
+				i = AT(nx, ny, nz);
+				/* touched, whatever it is; and gone through if one can */
+				seen[i] = 1;
+				name = (box[i] != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(reg, box[i]) : "";
+				if (box[i] == LRG_VOXEL_AIR || !lrg_voxel_block_registry_is_collidable(reg, box[i]) ||
+				    (strstr(name, "door") != NULL && strcmp(name, "blast_door") != 0))
+					g_array_append_val(todo, i);
+			}
+		}
+		for (i = 0; i < RX * RY * RZ; i++)
+			for (k = 0; k < G_N_ELEMENTS(devices); k++)
+				if (seen[i] == 0 && box[i] == lrg_voxel_block_registry_lookup(reg, devices[k]))
+				{
+					g_test_message("stop %d (%s): the %s at %d %d %d is walled in", o, lock.kind, devices[k], x0 + i % RX, y0 + i / RX / RZ,
+					               z0 + i / RX % RZ);
+					wrong++;
+				}
+	}
+#undef AT
+	g_assert_cmpuint(stops, ==, 25);
+	g_assert_cmpuint(wrong, ==, 0);
+}
+
 /* 5. a bunker can't be dug or built into while it is shut, and explosives take three goes */
 static void
 test_guarded(
@@ -822,6 +934,7 @@ main(
 	g_test_add("/train-sites/first-kit", World, NULL, setup, test_first_kit, teardown);
 	g_test_add("/train-sites/mended", World, NULL, setup, test_mended, teardown);
 	g_test_add("/train-sites/clues", World, NULL, setup, test_clues, teardown);
+	g_test_add_func("/train-sites/within-reach", test_within_reach);
 	g_test_add("/train-sites/guarded", World, NULL, setup, test_guarded, teardown);
 	g_test_add("/train-sites/pick", World, NULL, setup, test_pick, teardown);
 	g_test_add("/train-sites/key", World, "key", setup, test_lock, teardown);

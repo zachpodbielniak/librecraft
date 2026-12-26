@@ -69,7 +69,7 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 
 ** Fuel
 - *A canister*: use a gasoline canister on a motorcycle or ATV (diesel on a truck) to put a bucket's worth in (1000 mB); you get the empty canister back. Canisters are filled at a tank (see [[file:oil/index.org][oil]]).
-- *A fuel pump*: a tank that pipes or canisters fill (16000 mB, one fuel at a time). The pumps of old towns still have 2 to 14 buckets of gasoline or diesel in them (0.97). Use one with an empty canister or a jerry can in hand to fill that. Use it with an empty hand: it fills your vehicle (or the nearest within five blocks that burns what it holds) as far as the tank goes.
+- *A fuel pump*: a tank that pipes or canisters fill (16000 mB, one fuel at a time). The pumps of old towns still have 2 to 14 buckets of gasoline or diesel in them (0.97), and of two side by side one has the one and one the other. Use one with an empty canister or a jerry can in hand to fill that. Use it with an empty hand: it fills your vehicle (or the nearest within five blocks that burns what it holds) as far as the tank goes.
 - Fuel burns by the distance driven; an empty tank coasts to a stop.
 - *Idling* (0.60): an engine burns a little while its driver sits in it, even standing still: the motorcycle 0.15 mB a second, the ATV 0.25, the truck 0.4, the motorhome 0.6.
 - *A jerry can* (0.60) carries 20 L of one fuel, kept in the can. Use it on a vehicle to pour it in (the right fuel only); sneak and use it to draw the vehicle's fuel out into the can: that is how fuel moves from one vehicle to another.

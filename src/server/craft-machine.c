@@ -700,6 +700,7 @@ craft_tank_tick(
  * craft_tank_leave_some: (skip)
  * @entity: a tank nobody filled
  * @roll: what decides how much
+ * @beside: (nullable): what the pump beside it holds
  *
  * What an old town's fuel pump still has: 2 to 14 buckets, gasoline three
  * times of five and else diesel (0.97).
@@ -707,7 +708,8 @@ craft_tank_tick(
 void
 craft_tank_leave_some(
 	CraftBlockEntity *entity,
-	guint64           roll
+	guint64           roll,
+	const gchar      *beside
 ){
 	CraftTank *self;
 
@@ -716,7 +718,11 @@ craft_tank_leave_some(
 	if (self->fluid != NULL)
 		return;
 	roll = (roll * G_GUINT64_CONSTANT(0x9E3779B97F4A7C15)) >> 24;
-	self->fluid = g_intern_static_string((roll % 5u < 3u) ? "gasoline" : "diesel");
+	/* (0.97) a forecourt has both: the second pump is not what the first is */
+	if (beside != NULL)
+		self->fluid = g_intern_static_string((g_strcmp0(beside, "gasoline") == 0) ? "diesel" : "gasoline");
+	else
+		self->fluid = g_intern_static_string((roll % 5u < 3u) ? "gasoline" : "diesel");
 	self->amount = (2u + (guint)((roll >> 8) % 13u)) * CANISTER_MB;
 }
 

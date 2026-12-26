@@ -185,7 +185,21 @@ craft_region_ensure_block_entity(
 	/* (0.97) one that somebody placed has its entity from then on: this one
 	 * stood here before anyone, and there is some fuel left in it */
 	if (id == lrg_voxel_block_registry_lookup(self->registry, "fuel_pump"))
-		craft_tank_leave_some(e, (guint64)(craft_block_key(x, y, z) ^ (gint64)self->level->seed));
+	{
+		static const gint along[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+		const gchar *beside = NULL;
+		gint i;
+
+		for (i = 0; i < 4 * 12 && beside == NULL; i++)
+		{
+			CraftBlockEntity *o = craft_region_block_entity_at(region, x + along[i & 3][0] * (i / 4 + 1), y, z + along[i & 3][1] * (i / 4 + 1));
+
+			if (o != NULL && CRAFT_IS_TANK(o) &&
+			    lrg_voxel_world_get_voxel(region->world, x + along[i & 3][0] * (i / 4 + 1), y, z + along[i & 3][1] * (i / 4 + 1)) == id)
+				beside = craft_tank_get_fluid(CRAFT_TANK(o));
+		}
+		craft_tank_leave_some(e, (guint64)(craft_block_key(x, y, z) ^ (gint64)self->level->seed), beside);
+	}
 	add_entity(self, region, e);
 	/* (0.78) a generated cupboard is a container from its first use */
 	craft_rent_note_box(self, x, y, z);

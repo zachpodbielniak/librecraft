@@ -22,7 +22,7 @@
 | | |
 |-+-|
 | world | the =mainline= generator |
-| you start with | a gasoline railcar, its tank 40 % full, and a living car, at a clear stop |
+| you start with | a gasoline railcar, its tank 40 % full, and a living car, at a clear stop; on you a rig with a knife, water, beans and an empty canister for the pumps (0.97) |
 | you wake | in a bed aboard, wherever the train is by then |
 | death | a body that keeps your things, as in zombie survival |
 | engines and cars | found, never crafted (only the [[#trolley][hand trolley]] can be built) |

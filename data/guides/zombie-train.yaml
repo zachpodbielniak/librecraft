@@ -13,7 +13,7 @@ chapters:
                       car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel, pallet] }
       - id: fuel
         title: Find fuel
-        text: "The railcar burns gasoline. The pumps of gas stations still have some: press {use} on one with an empty canister or a jerry can in hand. Garages have full canisters."
+        text: "The railcar burns gasoline. The pumps of gas stations still have some: open one with nothing in hand to see which fuel it has, then press {use} with your empty canister. The pump beside it has the other kind."
         goal: { have: [gasoline_canister, ethanol_canister, jerry_can] }
       - id: fill
         title: Fill the tank

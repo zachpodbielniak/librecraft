@@ -348,6 +348,38 @@ test_pump(
 	g_assert_cmpuint(bot_count(b, ITEM("canister")), ==, i);
 }
 
+/* of two pumps on one forecourt one has gasoline and the other diesel (0.97) */
+static void
+test_two_pumps(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	gint z = w->z;
+
+	(void)data;
+	commandf(w, "/fill %d 65 %d %d 65 %d fuel_pump", x, z - 2, x, z - 2);
+	commandf(w, "/fill %d 65 %d %d 65 %d fuel_pump", x, z + 3, x, z + 3);
+	world_stop(w);
+	{
+		g_autofree gchar *kept = g_build_filename(w->dir, "blockdata", NULL);
+
+		bot_rm_rf(kept);
+	}
+	world_start(w);
+	b = w->bot;
+	BOT_WAIT(b, bot_block(b, x, 65, z + 3) == (gint)ITEM("fuel_pump"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 150);
+	hold(w, "canister", 4);
+	use(w, x, 65, z - 2);
+	BOT_WAIT(b, bot_count(b, ITEM("canister")) == 3);
+	use(w, x, 65, z + 3);
+	BOT_WAIT(b, bot_count(b, ITEM("canister")) == 2);
+	BOT_WAIT(b, bot_count(b, ITEM("gasoline_canister")) == 1 && bot_count(b, ITEM("diesel_canister")) == 1);
+}
+
 /* a door does not shut on somebody who stands in it */
 static void
 test_doorway(
@@ -525,6 +557,7 @@ main(
 	ADD("garage", test_garage, NULL);
 	ADD("bank", test_bank, NULL);
 	ADD("pump", test_pump, NULL);
+	ADD("two-pumps", test_two_pumps, NULL);
 	ADD("doorway", test_doorway, NULL);
 	ADD("potato", test_potato, NULL);
 	ADD("fuel", test_fuel, NULL);

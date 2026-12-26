@@ -118,7 +118,8 @@ craft_refinery_drain(
 void
 craft_tank_leave_some(
 	CraftBlockEntity *entity,
-	guint64           roll
+	guint64           roll,
+	const gchar      *beside
 );
 
 guint

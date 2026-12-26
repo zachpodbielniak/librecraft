@@ -19,6 +19,12 @@ bases: train
 death:
   # you wake in your bed aboard, wherever the train is by then
   rule: body
+  respawn_kit:
+    chest_rig: 1
+    pocket_knife: 1
+    water_bottle: 1
+    canned_beans: 1
+    canister: 1                 # (0.97) empty: any pump fills it. A jerry can fits in no rig, and backpacks are found later
 
 train:
   # how hard the horde follows the train: off (only fuel and loot move you

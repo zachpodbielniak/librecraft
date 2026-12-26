@@ -143,6 +143,95 @@ standing_frame(
 	return best;
 }
 
+/* @t turned by @degrees about the axis across the body, through @pivot */
+static void
+bend(
+	Transform *t,
+	Vector3    pivot,
+	gfloat     degrees
+){
+	gfloat a = degrees * (gfloat)G_PI / 180.0f;
+	gfloat y = t->translation.y - pivot.y;
+	gfloat z = t->translation.z - pivot.z;
+	gfloat s = sinf(a * 0.5f);
+	gfloat c = cosf(a * 0.5f);
+	Quaternion q = t->rotation;
+
+	t->translation.y = pivot.y + y * cosf(a) - z * sinf(a);
+	t->translation.z = pivot.z + y * sinf(a) + z * cosf(a);
+	/* (s, 0, 0, c) * q */
+	t->rotation.x = c * q.x + s * q.w;
+	t->rotation.y = c * q.y - s * q.z;
+	t->rotation.z = c * q.z + s * q.y;
+	t->rotation.w = c * q.w - s * q.x;
+}
+
+/*
+ * sitting:
+ *
+ * The pose somebody sits in (0.97), made of the one they stand in: the
+ * thighs forward from the hips, the shins down from the knees.  The rigs
+ * have a walk and nothing else, and a driver stood through the roof.
+ *
+ * Returns: (transfer full) (nullable): a transform for each bone, or %NULL
+ *   for a rig without legs by these names
+ */
+static Transform *
+sitting(
+	const Model          *model,
+	const ModelAnimation *walk,
+	guint                 frame,
+	gfloat               *hips
+){
+	static const gchar *const thighs[2] = { "leftupleg", "rightupleg" };
+	static const gchar *const shins[2] = { "leftleg", "rightleg" };
+	gint n = (gint)MIN(model->skeleton.boneCount, walk->boneCount);
+	Transform *pose;
+	guint side;
+	gint joint[2][2] = { { -1, -1 }, { -1, -1 } };
+	gint i;
+
+	for (i = 0; i < n; i++)
+	{
+		g_autofree gchar *name = g_ascii_strdown(model->skeleton.bones[i].name, -1);
+
+		for (side = 0; side < 2; side++)
+		{
+			if (g_str_has_suffix(name, thighs[side]))
+				joint[side][0] = i;
+			else if (g_str_has_suffix(name, shins[side]))
+				joint[side][1] = i;
+		}
+	}
+	if (joint[0][0] < 0 || joint[0][1] < 0 || joint[1][0] < 0 || joint[1][1] < 0)
+		return NULL;
+	pose = g_new(Transform, walk->boneCount);
+	memcpy(pose, walk->keyframePoses[frame], sizeof(Transform) * walk->boneCount);
+	*hips = pose[joint[0][0]].translation.y;
+	for (side = 0; side < 2; side++)
+	{
+		guint k;
+
+		for (k = 0; k < 2; k++)
+		{
+			Vector3 pivot = pose[joint[side][k]].translation;
+
+			for (i = 0; i < n; i++)
+			{
+				gint up = i;
+				guint steps;
+
+				/* (the joint's own bone and all below it) */
+				for (steps = 0; up >= 0 && up != joint[side][k] && steps < 64; steps++)
+					up = model->skeleton.bones[up].parent;
+				if (up == joint[side][k])
+					bend(&pose[i], pivot, k == 0 ? -80.0f : 70.0f);
+			}
+		}
+	}
+	return pose;
+}
+
 /*
  * load_mob:
  *
@@ -231,6 +320,8 @@ load_mob(
 		{
 			mob->anim_count = count;
 			mob->idle = standing_frame(&mob->model, &mob->anims[0]);
+			mob->sit = sitting(&mob->model, &mob->anims[0], mob->idle, &mob->hips);
+			mob->hips = mob->hips * mob->scale + mob->lift;
 		}
 		else if (mob->anims != NULL)
 		{
@@ -305,6 +396,7 @@ craft_client_assets_unload(
 			UnloadModelAnimations(mob->anims, mob->anim_count);
 		if (mob->loaded)
 			UnloadModel(mob->model);
+		g_free(mob->sit);
 		memset(mob, 0, sizeof *mob);
 	}
 	craft_client_models_unload(self);
@@ -445,11 +537,24 @@ craft_client_draw_mob(
 	if (moving && !self->shadow_pass && !self->drawn_before)
 		e->anim += dt * 30.0f;
 	lift = mob->lift;
+	/* the hips on the seat, a little over what the rider's place is given as */
+	if (e->seated)
+		lift -= (mob->sit != NULL) ? mob->hips - 0.22f : 0.45f;
 	if (mob->anim_count > 0 && !self->shadow_pass)
 	{
 		ModelAnimation *walk = &mob->anims[0];
 
-		UpdateModelAnimation(mob->model, *walk, moving ? fmodf(e->anim, (gfloat)MAX(walk->keyframeCount, 1)) : (gfloat)mob->idle);
+		if (e->seated && mob->sit != NULL)
+		{
+			ModelAnimation sit = *walk;
+			ModelAnimPose one = mob->sit;
+
+			sit.keyframeCount = 1;
+			sit.keyframePoses = &one;
+			UpdateModelAnimation(mob->model, sit, 0.0f);
+		}
+		else
+			UpdateModelAnimation(mob->model, *walk, moving ? fmodf(e->anim, (gfloat)MAX(walk->keyframeCount, 1)) : (gfloat)mob->idle);
 	}
 	else if (moving)
 	{
@@ -622,9 +727,9 @@ craft_client_draw_person(
 	for (i = 0; i < 3; i++)
 		at[i] = body->prev[i] + (body->pos[i] - body->prev[i]) * f;
 	body->kind = (gchar *)look_of(name);
+	body->seated = seated;
 	feet.x = (gfloat)(at[0] - self->origin[0]);
-	/* (a seat is a leg's length lower) */
-	feet.y = (gfloat)(at[1] - (seated ? 0.45 : 0.0) - self->origin[1]);
+	feet.y = (gfloat)(at[1] - self->origin[1]);
 	feet.z = (gfloat)(at[2] - self->origin[2]);
 	if (!craft_client_draw_mob(self, body, feet) && !self->shadow_pass)
 		craft_client_draw_cube(self, (Vector3){ feet.x, feet.y + 0.9f, feet.z }, 0.6f, 1.8f, 0.35f, (Color){ 60, 110, 190, 255 },
@@ -810,7 +915,7 @@ craft_client_draw_model_casters(
 		CraftRemotePlayer *p = v;
 		gdouble at[3];
 
-		craft_client_draw_person(self, &p->body, p->name, FALSE, at);
+		craft_client_draw_person(self, &p->body, p->name, p->seated, at);
 	}
 	craft_client_models_draw(self);
 	craft_client_racks_draw(self);

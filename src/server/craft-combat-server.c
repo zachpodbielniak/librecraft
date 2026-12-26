@@ -108,7 +108,7 @@ wear_armour(
 		if (st.damage >= def->durability)
 		{
 			g_autofree gchar *name = g_strdelimit(g_strdup(def->name), "_", ' ');
-			g_autofree gchar *line = g_strdup_printf("Your %s is in pieces.", name);
+			g_autofree gchar *line = g_strdup_printf("Your %s %s in pieces.", name, g_str_has_suffix(name, "s") ? "are" : "is");
 
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 		}

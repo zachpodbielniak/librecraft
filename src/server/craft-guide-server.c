@@ -286,7 +286,7 @@ hamlet(
 	gint y;
 	gint z;
 
-	if (radius <= 0 || !g_strv_contains((const gchar *const *)step->names, "village") ||
+	if (radius <= 0 || !g_strv_contains((const gchar *const *)step->names, "hamlet") ||
 	    craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_OVERWORLD ||
 	    !craft_world_generator_locate(self->generator, "structure", "village", (gint)floor(s->pos[0]), (gint)floor(s->pos[2]), radius, &x, &y, &z) ||
 	    hypot(x - s->pos[0], z - s->pos[2]) > radius)

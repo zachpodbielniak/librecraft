@@ -472,7 +472,7 @@ resolve_node(
 /* the keys the schema knows, a level at a time ("" the top) */
 static const gchar *const known_top[] = {
 	"extends", "class", "label", "description", "world", "inventory", "death", "needs", "systems", "spawns",
-	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", "towns", "territory", NULL
+	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", "towns", "territory", "trade", NULL
 };
 static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", "crowd", "crowd_night", NULL };
 static const gchar *const known_territory[] = { "classes", "home", "holders", "days", "share", "squad", NULL };
@@ -868,6 +868,13 @@ parse_settings(
 	if (!choice_of(m, "bases", bases, 1, &choice, name, error))
 		goto fail;
 	s->bases = (CraftBaseRule)choice;
+	{
+		static const gchar *const trades[] = { "usual", "scavenging", NULL };
+
+		if (!choice_of(m, "trade", trades, 0, &choice, name, error))
+			return FALSE;
+		s->scavenging = choice == 1;
+	}
 	{
 		YamlMapping *loot = yaml_mapping_get_mapping_member(m, "loot");
 		guint i;

@@ -45,6 +45,7 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 
 ** Putting one down and getting in
 - Hold the vehicle and use it on the ground: it is put down on the block you look at, facing your way. A boat goes on water, a minecart on a rail. A new vehicle's tank is empty (in creative: full).
+- Other players see riders sitting, facing the way the seat does (0.97). In the truck driver and passenger sit side by side.
 - Use the vehicle (look at it, use key) to get in: the driver's seat first, then the passenger's of a two-seater (truck, boat). *Sneak* to get out: you step out beside it.
 - Operators can =/summon motorcycle|atv|truck|boat|minecart [x y z [yaw]]= one with a full tank.
 

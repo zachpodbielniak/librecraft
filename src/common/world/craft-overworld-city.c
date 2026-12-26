@@ -2736,6 +2736,10 @@ craft_overworld_city_build(
 			if (cell != NULL && cell->cls == CITY_VILLAGE && x == cell->cx + 6 && z == cell->cz + 6 && city->trade_stall != LRG_VOXEL_AIR)
 				ow_set_state(c, x, cell->base + 1, z, city->trade_stall, city_faced(city, city->trade_stall, -1, 0, 0));
 
+			/* (0.97) and one across from it, city3 and on: food, bandages and steel */
+			if (city->climbs && cell != NULL && cell->cls == CITY_VILLAGE && x == cell->cx - 6 && z == cell->cz + 6 && city->trade_stall != LRG_VOXEL_AIR)
+				ow_set_state(c, x, cell->base + 1, z, city->trade_stall, city_faced(city, city->trade_stall, 1, 0, 1));
+
 			/* a railway: a level bed; a tunnel through hills, a trestle over valleys */
 			if (rail_near(ow, z, &line, &bed) && ABS(z - line) <= 3 &&
 			    bed + 8 >= c->y0 && MIN(ground, bed) - 1 < c->y0 + CRAFT_CHUNK_SIZE)

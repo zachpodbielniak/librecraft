@@ -37,6 +37,7 @@ Until 0.81 a fridge, a vending machine and a solar panel were each one full cube
 [[file:../images/m75-furniture.png]]
 
 - A bed is two blocks long: its foot where you click, its head behind that, away from you. It needs both cells free, and in a claim or a rented plot the right to build in both.
+- The night passes when every living player is in bed; those still up are told who is waiting (0.97).
 - Sleep in either end; either end keeps your spawn point. Breaking either end takes the whole bed and gives one back.
 - A bed in a place with room for only one block, found in an older world or a small room, stays a narrow *cot*. It works like a bed. =/fill ... bed= gives cots, =/fill ... bed_foot south= whole beds.
 

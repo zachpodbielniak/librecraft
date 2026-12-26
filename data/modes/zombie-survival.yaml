@@ -10,6 +10,7 @@ label: Zombie survival
 description: Scavenge a city overrun by the dead. Barricade a base, find water and medicine, survive the hordes at night.
 intro: "Zombie survival: the dead are drawn by noise and light, and they break in. Scavenge, barricade, and don't get bitten."
 guide: zombie-survival
+trade: scavenging            # (0.97) traders buy cash and watches, and sell food, bandages and rounds
 
 world:
   generator: city3

@@ -854,11 +854,11 @@ craft_power_solve(
 		switch (s->port.role)
 		{
 		case CRAFT_POWER_ROLE_SOURCE:
-			s->offer = craft_power_device_offer(nodes[i].device, nodes[i].port, dt);
+			s->offer = MAX(0.0, craft_power_device_offer(nodes[i].device, nodes[i].port, dt) - nodes[i].used);
 			sum_src += s->offer;
 			break;
 		case CRAFT_POWER_ROLE_STORAGE:
-			s->offer = craft_power_device_offer(nodes[i].device, nodes[i].port, dt);
+			s->offer = MAX(0.0, craft_power_device_offer(nodes[i].device, nodes[i].port, dt) - nodes[i].used);
 			s->want = craft_power_device_want(nodes[i].device, nodes[i].port, dt);
 			sum_bat += s->offer;
 			sum_charge += s->want;

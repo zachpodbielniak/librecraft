@@ -205,6 +205,7 @@ typedef struct
 	GPtrArray             *spawns;
 	gchar                **factions;
 	CraftBaseRule          bases;
+	gboolean               scavenging;
 	GHashTable            *loot;
 	gchar                 *intro;
 	gchar                 *guide;

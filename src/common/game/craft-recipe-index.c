@@ -597,24 +597,34 @@ load_trade(
 	{
 		YamlNode *v = yaml_mapping_get_value(traders, t);
 		YamlMapping *tm = (v != NULL && yaml_node_get_node_type(v) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(v) : NULL;
-		YamlSequence *sells = (tm != NULL) ? yaml_mapping_get_sequence_member(tm, "sells") : NULL;
+		YamlMapping *alt = (tm != NULL && yaml_mapping_has_member(tm, "scavenging")) ? yaml_mapping_get_mapping_member(tm, "scavenging") : NULL;
+		YamlSequence *lists[2] = { (tm != NULL) ? yaml_mapping_get_sequence_member(tm, "sells") : NULL,
+		                           (alt != NULL) ? yaml_mapping_get_sequence_member(alt, "sells") : NULL };
 		const gchar *label = str_member(tm, "label");
-		guint i;
+		guint which;
 
-		for (i = 0; sells != NULL && i < yaml_sequence_get_length(sells); i++)
+		/* what they sell, and (0.97) what instead of it where people scavenge */
+		for (which = 0; which < 2; which++)
 		{
-			YamlMapping *m = yaml_sequence_get_mapping_element(sells, i);
-			CraftRecipeEntry *e;
+			YamlSequence *sells = lists[which];
+			guint i;
 
-			if (str_member(m, "item") == NULL)
-				continue;
-			e = entry_new(CRAFT_RECIPE_KIND_TRADE, yaml_mapping_get_key(traders, t),
-			              label != NULL ? label : yaml_mapping_get_key(traders, t));
-			add_part(e->inputs, "coin", (guint)num_member(m, "price", 1.0));
-			add_part(e->outputs, str_member(m, "item"), (guint)num_member(m, "count", 1.0));
-			g_free(e->note);
-			e->note = g_strdup_printf("sold by a %s at villages and outposts", label != NULL ? label : "trader");
-			index_add(self, e);
+			for (i = 0; sells != NULL && i < yaml_sequence_get_length(sells); i++)
+			{
+				YamlMapping *m = yaml_sequence_get_mapping_element(sells, i);
+				CraftRecipeEntry *e;
+
+				if (str_member(m, "item") == NULL)
+					continue;
+				e = entry_new(CRAFT_RECIPE_KIND_TRADE, yaml_mapping_get_key(traders, t),
+				              label != NULL ? label : yaml_mapping_get_key(traders, t));
+				add_part(e->inputs, "coin", (guint)num_member(m, "price", 1.0));
+				add_part(e->outputs, str_member(m, "item"), (guint)num_member(m, "count", 1.0));
+				g_free(e->note);
+				e->note = g_strdup_printf("sold by a %s at villages and outposts%s", label != NULL ? label : "trader",
+				                          (which == 1) ? ", in the scavenging modes" : (alt != NULL) ? ", but not in the scavenging modes" : "");
+				index_add(self, e);
+			}
 		}
 	}
 	return TRUE;

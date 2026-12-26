@@ -269,6 +269,7 @@ struct _CraftSession
 	gboolean          has_spawn;        /* a bed set this player's own spawn */
 	gdouble           spawn[3];
 	gboolean          sleeping;
+	gboolean          sleep_told;       /* the others know that they are in bed (0.97) */
 	/* 0.60: a camper's bed set it: the camper (lasting id) and the bed's cell
 	 * in its grid, so the spawn travels with the camper (spawn[] is where it
 	 * was last, for when the camper is not around) */

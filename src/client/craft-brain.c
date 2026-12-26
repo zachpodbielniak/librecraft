@@ -422,10 +422,15 @@ on_completed(
 
 				for (k = 0; k < json_array_get_length(a); k++)
 				{
-					JsonArray *at = json_object_get_array_member(json_array_get_object_element(a, k), "cell");
-					gint p[3] = { (gint)json_array_get_double_element(at, 0), (gint)json_array_get_double_element(at, 1), (gint)json_array_get_double_element(at, 2) };
+					JsonObject *found = json_array_get_object_element(a, k);
+					JsonArray *at = json_object_has_member(found, "cell") ? json_object_get_array_member(found, "cell") : NULL;
+					gint p[3] = { 0, 0, 0 };
+					guint q;
 
-					if (ABS(p[0] - b->box[0]) <= 12 && ABS(p[2] - b->box[2]) <= 12 && ABS(p[1] - b->box[1]) <= 2)
+					for (q = 0; at != NULL && q < 3; q++)
+						p[q] = (gint)json_array_get_double_element(at, q);
+
+					if (at != NULL && ABS(p[0] - b->box[0]) <= 12 && ABS(p[2] - b->box[2]) <= 12 && ABS(p[1] - b->box[1]) <= 2)
 						g_hash_table_add(b->searched, g_strdup_printf("%d %d %d", p[0], p[1], p[2]));
 				}
 				json_array_unref(a);
@@ -1149,15 +1154,22 @@ box_near(
 
 		for (k = 0; k < json_array_get_length(a); k++)
 		{
-			JsonArray *at = json_object_get_array_member(json_array_get_object_element(a, k), "cell");
-			gint p[3] = { (gint)json_array_get_double_element(at, 0), (gint)json_array_get_double_element(at, 1), (gint)json_array_get_double_element(at, 2) };
-			g_autofree gchar *key = g_strdup_printf("%d %d %d", p[0], p[1], p[2]);
-			gdouble d = hypot(hypot(p[0] - c->pos[0], p[2] - c->pos[2]), 3.0 * (p[1] - c->pos[1])) * (named ? 0.2 : 1.0);
+			JsonObject *found = json_array_get_object_element(a, k);
+			JsonArray *at = json_object_has_member(found, "cell") ? json_object_get_array_member(found, "cell") : NULL;
 
-			if (d < best && !g_hash_table_contains(b->searched, key))
+			/* (one aboard a camper or a car has no cell of the world) */
+			if (at == NULL)
+				continue;
 			{
-				best = d;
-				memcpy(cell, p, sizeof(p));
+				gint p[3] = { (gint)json_array_get_double_element(at, 0), (gint)json_array_get_double_element(at, 1), (gint)json_array_get_double_element(at, 2) };
+				g_autofree gchar *key = g_strdup_printf("%d %d %d", p[0], p[1], p[2]);
+				gdouble d = hypot(hypot(p[0] - c->pos[0], p[2] - c->pos[2]), 3.0 * (p[1] - c->pos[1])) * (named ? 0.2 : 1.0);
+
+				if (d < best && !g_hash_table_contains(b->searched, key))
+				{
+					best = d;
+					memcpy(cell, p, sizeof(p));
+				}
 			}
 		}
 		json_array_unref(a);

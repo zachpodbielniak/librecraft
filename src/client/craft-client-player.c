@@ -905,7 +905,8 @@ trader_at(
  *
  * With a gun or a bow in the hand the use key fires it.  Pointed from close
  * by at something that answers to use, it is a hand on a door: unless one
- * has just fired, or an enemy is in the way, or is sneaking.
+ * has just fired, or an enemy is in the way.  Sneaking, only what has more
+ * to say to somebody who does: a trader asked for work, a load, a robot.
  */
 static gboolean
 opens_instead(

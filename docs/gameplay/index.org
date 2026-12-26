@@ -226,7 +226,7 @@ Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Lef
 | =/say TEXT= | operators | announces |
 | =/gamemode MODE [PLAYER]= | operators | survival, creative, spectator |
 | =/difficulty peaceful/easy/normal/hard= | operators | |
-| =/tp X Y Z=, =/tp PLAYER= | operators | =~= and =~N= are relative |
+| =/tp X Y Z=, =/tp PLAYER=, =/tp WHO X Y Z=, =/tp WHO PLAYER= | operators | =~= and =~N= are relative; with a WHO it is they who go |
 | =/time set day/noon/sunset/night/midnight/TICKS= | operators | a day is 24000 ticks, tick 0 is 06:00 |
 | =/give PLAYER ITEM [COUNT]= | operators | |
 | =/summon KIND [X Y Z [YAW]]= | operators | an animal, a monster, a person, a vehicle, a robot or a rocket by its name; =satellite_rocket= and =relay_rocket= (0.90) really put one into orbit |

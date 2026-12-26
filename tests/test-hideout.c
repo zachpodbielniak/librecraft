@@ -134,7 +134,7 @@ setup(
 	write_file(w->mods, "hmode/mod.yaml", "id: hmode\nversion: \"1\"\nside: server\napi: 1\n");
 	write_file(w->mods, "hmode/modes/hideout-test.yaml",
 	           "extends: survival\nlabel: Hideout test\ndescription: hideouts\nworld: { generator: flat }\n"
-	           "factions: [scavs, villagers]\nbases: hideout\nsystems: { monsters: false }\n");
+	           "factions: [scavs, villagers]\ntrade: scavenging\nbases: hideout\nsystems: { monsters: false }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
@@ -404,6 +404,24 @@ test_mode_file(
 	g_assert_false(s->zombies_hordes);
 	g_assert_true(g_strv_contains((const gchar *const *)s->factions, "pmc"));
 	g_assert_cmpuint(s->spawns->len, >=, 4);
+	/* (0.97) where cash is worth something: these, and the train by its
+	 * parent; not in a living world, which has factions as well */
+	{
+		static const struct { const gchar *mode; gboolean scavenging; } trades[] = {
+			{ "haul-or-nothing", TRUE }, { "zombie-survival", TRUE }, { "zombie-train", TRUE },
+			{ "living-world", FALSE }, { "survival", FALSE },
+		};
+		guint i;
+
+		for (i = 0; i < G_N_ELEMENTS(trades); i++)
+		{
+			g_autoptr(CraftWorldModeSettings) m = craft_world_mode_table_resolve(t, trades[i].mode, &error);
+
+			g_assert_no_error(error);
+			g_assert_nonnull(m);
+			g_assert_cmpint(m->scavenging, ==, trades[i].scavenging);
+		}
+	}
 }
 
 /* (0.97) where people live by scavenging a merchant takes the cash of the

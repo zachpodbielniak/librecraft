@@ -627,6 +627,52 @@ test_tick_command(
 	told(w, BOB, "/tick", "perator");
 }
 
+/* (0.97) what only two notice: who rides sits, facing as the seat does; who
+ * is in bed waits for the rest; and an operator can send one to another */
+static void
+test_together(
+	World         *w,
+	gconstpointer  data
+){
+	guint i;
+
+	(void)data;
+	told(w, ANN, "/tp Bob 20 65 20", "Bob is at 20 65 20");
+	told(w, ANN, "/tp Bob Nobody", "no such player");
+	told(w, ANN, "/tp Bob Ann", "Bob is at");
+
+	/* Cat and Dan leave: the night is for two */
+	g_clear_pointer(&w->bots[2], bot_free);
+	g_clear_pointer(&w->bots[3], bot_free);
+	pump_all(w, 300);
+
+	say(ANN, "/summon atv");
+	pump_all(w, 400);
+	say(ANN, "/ride atv");
+	WAIT(ANN->mount_id != 0);
+	for (i = 0; i < 5; i++)
+		bot_send(ANN, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", ANN->mount_id, ANN->mount_pos[0], ANN->mount_pos[1],
+		                                      ANN->mount_pos[2] - 0.2 * (gdouble)(i + 1), 0.0, 0.0));
+	WAIT(BOB->mate_id == ANN->id && BOB->mate_seated);
+	bot_send(ANN, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+	WAIT(!BOB->mate_seated);
+
+	{
+		gint x = (gint)floor(BOB->spawn[0]);
+		gint z = (gint)floor(BOB->spawn[2]);
+		g_autofree gchar *bed = g_strdup_printf("/fill %d 65 %d %d 65 %d bed", x + 1, z + 1, x + 1, z + 1);
+		g_autofree gchar *go = g_strdup_printf("/tp Bob %d 65 %d", x, z);
+
+		say(ANN, bed);
+		say(ANN, go);
+		say(ANN, "/time set 15000");
+		pump_all(w, 400);
+		bot_send(BOB, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 1, 65, z + 1));
+		WAIT(bot_chat_contains(ANN, "Bob is in bed (1 of 2)."));
+		g_assert_false(bot_chat_contains(BOB, "Good morning"));
+	}
+}
+
 int
 main(
 	int    argc,
@@ -637,6 +683,7 @@ main(
 	g_test_add("/party/heard", World, NULL, setup, test_heard, teardown);
 	g_test_add("/party/markers", World, NULL, setup, test_markers, teardown);
 	g_test_add("/party/friends", World, NULL, setup, test_friends, teardown);
+	g_test_add("/party/together", World, NULL, setup, test_together, teardown);
 	g_test_add("/party/restart", World, NULL, setup, test_restart, teardown);
 	g_test_add("/party/spoilt", World, "spoilt", setup, test_spoilt, teardown);
 	g_test_add("/party/off", World, "off", setup, test_off, teardown);

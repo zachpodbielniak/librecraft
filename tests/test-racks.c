@@ -702,19 +702,12 @@ test_running(
 	g_ptr_array_set_size(b->chat, 0);
 	command(w, "/compute");
 	BOT_WAIT(b, bot_chat_contains(b, "1 racks, 1 of 1 servers running"));
-	/*
-	 * (0.97) loose ends of cable on its other sides are no second network
-	 * whose nothing switches it off; and what the generator gives is one
-	 * network's, not its full power once for every side with a wire
-	 */
+	/* (0.97) loose ends of cable on its other sides, and on the generator's,
+	 * do not switch it off */
 	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 2, w->z + 1, w->x + 2, w->z + 1);
 	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 4, w->z - 1, w->x + 4, w->z - 1);
 	bot_pump(b, 3000);
 	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_BUSY);
-	hold(w, "multimeter");
-	g_ptr_array_set_size(b->chat, 0);
-	use(w, 4, 65);
-	BOT_WAIT(b, bot_chat_contains(b, "3 blocks, 2 ports"));
 	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 2, w->z + 1, w->x + 2, w->z + 1);
 	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 4, w->z - 1, w->x + 4, w->z - 1);
 	/* told to stop, it idles; an unknown project changes nothing */
@@ -726,6 +719,55 @@ test_running(
 	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 3, w->z, w->x + 3, w->z);
 	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_TROUBLE);
 	g_assert_cmpuint(b->rack_flags & 4u, !=, 0);
+}
+
+/* what the multimeter says the wire at (+@dx, 65) is supplied with, in watts */
+static guint
+supply_at(
+	World *w,
+	gint   dx
+){
+	Bot *b = w->bot;
+	const gchar *at;
+
+	g_ptr_array_set_size(b->chat, 0);
+	use(w, dx, 65);
+	BOT_WAIT(b, bot_chat_contains(b, "supply "));
+	at = strstr(g_ptr_array_index(b->chat, b->chat->len - 1), "supply ");
+	g_assert_nonnull(at);
+	return (guint)g_ascii_strtoull(at + strlen("supply "), NULL, 10);
+}
+
+/* (0.97) a generator with a run of wire on two sides shares its two kilowatts
+ * between them: it gave each of them all of it */
+static void
+test_two_runs(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint side;
+	guint west;
+	guint east;
+
+	(void)data;
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 2, w->z, w->x + 2, w->z);
+	for (side = -1; side <= 1; side += 2)
+	{
+		commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 2 + side, w->z, w->x + 2 + side, w->z);
+		/* three floodlights on each: 1.5 kW */
+		commandf(w, "/fill %d 66 %d %d 66 %d floodlight", w->x + 2 + side, w->z, w->x + 2 + side, w->z);
+		commandf(w, "/fill %d 65 %d %d 65 %d floodlight", w->x + 2 + side, w->z + 1, w->x + 2 + side, w->z + 1);
+		commandf(w, "/fill %d 65 %d %d 65 %d floodlight", w->x + 2 + side, w->z - 1, w->x + 2 + side, w->z - 1);
+	}
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 2, w->z);
+	bot_pump(b, 2500);
+	hold(w, "multimeter");
+	west = supply_at(w, 1);
+	east = supply_at(w, 3);
+	g_test_message("west %u W, east %u W", west, east);
+	g_assert_cmpuint(west + east, >, 1500);
+	g_assert_cmpuint(west + east, <=, 2005);
 }
 
 /* too hot: the shutoff opens, and holds until it is cool and reset; without it, it burns */
@@ -1290,6 +1332,7 @@ main(
 	char **argv
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add("/racks/two-runs", World, NULL, world_setup, test_two_runs, world_teardown);
 	g_test_add("/racks/table", Rules, NULL, rules_setup, test_table, rules_teardown);
 	g_test_add("/racks/fits", Rules, NULL, rules_setup, test_fits, rules_teardown);
 	g_test_add("/racks/fill", Rules, NULL, rules_setup, test_fill, rules_teardown);

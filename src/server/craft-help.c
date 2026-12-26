@@ -56,7 +56,7 @@ static const Help helps[] = {
 	{ "travel", "station", FALSE, "list|name|mode", "where trains stop" },
 	{ "travel", "ship", TRUE, "", "a ship to Mars: without parts, trouble aboard, time skipped" },
 	{ "travel", "ride", TRUE, "KIND [SEAT]", "into the nearest vehicle of a kind" },
-	{ "travel", "tp", TRUE, "X Y Z | PLAYER", "there at once (~ is where you are)" },
+	{ "travel", "tp", TRUE, "[WHO] X Y Z | [WHO] PLAYER", "there at once (~ is where they are)" },
 	{ "world", "seed", FALSE, "", "the number this world is made of" },
 	{ "world", "mode", FALSE, "[list|info NAME]", "the ways to play a world" },
 	{ "world", "horde", TRUE, "[N]", "a horde comes for you now" },

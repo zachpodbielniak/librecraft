@@ -1261,6 +1261,33 @@ craft_nature_sleep_check(
 		if (s->sleeping)
 			sleepers++;
 	}
+	/* (0.97) those still up are told who waits for them: the night passes when
+	 * everybody is in bed, and nobody knew that anybody was */
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftSession *s = v;
+		GHashTableIter others;
+		gpointer o;
+
+		if (!s->sleeping)
+			s->sleep_told = FALSE;
+		if (!s->sleeping || s->sleep_told)
+			continue;
+		s->sleep_told = TRUE;
+		if (sleepers == players || !is_night(self))
+			continue;
+		g_hash_table_iter_init(&others, self->sessions);
+		while (g_hash_table_iter_next(&others, NULL, &o))
+		{
+			CraftSession *up = o;
+			g_autofree gchar *line = up->sleeping ? NULL
+			                         : g_strdup_printf("%s is in bed (%u of %u). The night passes when everybody is.", s->name, sleepers, players);
+
+			if (line != NULL)
+				craft_session_send(up, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+		}
+	}
 	if (sleepers == 0)
 		return;
 	if (is_night(self) && sleepers == players)

@@ -16,8 +16,8 @@
 #
 # A trader lists at most six of each.  Every item must exist.
 #
-#   scavenging:  (0.97) buys and sells of its own for the world modes with
-#           factions (zombie survival, the train, haul-or-nothing): there
+#   scavenging:  (0.97) buys and sells of its own for the world modes that
+#           say `trade: scavenging` (zombie survival, the train, haul-or-nothing): there
 #           cash and watches come off the dead, and people want food,
 #           bandages and rounds rather than rubies.
 
@@ -84,7 +84,7 @@ traders:
       sells:
         - { item: canned_beans, count: 1, price: 4, stock: 12 }
         - { item: water_bottle, count: 1, price: 2, stock: 16 }
-        - { item: bandage, count: 1, price: 4, stock: 8 }
+        - { item: bandage, count: 1, price: 6, stock: 8 }
         - { item: antibiotics, count: 1, price: 14, stock: 2 }
         - { item: round_9mm_fmj, count: 12, price: 12, stock: 8 }
         - { item: steel_ingot, count: 1, price: 6, stock: 8 }

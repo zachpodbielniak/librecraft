@@ -3524,6 +3524,23 @@ run_command(
 				teleport(from, to->pos[0], to->pos[1], to->pos[2]);
 		}
 	}
+	/* somebody else, to somebody or somewhere (0.97) */
+	else if (g_strcmp0(cmd, "tp") == 0 && (argc == 3 || argc == 5))
+	{
+		CraftSession *who = find_session_by_name(self, argv[1]);
+		CraftSession *to = (argc == 3) ? find_session_by_name(self, argv[2]) : NULL;
+
+		if (who == NULL || (argc == 3 && to == NULL))
+			reply(self, from, "no such player");
+		else
+		{
+			if (to != NULL)
+				teleport(who, to->pos[0], to->pos[1], to->pos[2]);
+			else
+				teleport(who, coordinate(argv[2], who->pos[0]), coordinate(argv[3], who->pos[1]), coordinate(argv[4], who->pos[2]));
+			reply(self, from, "%s is at %.0f %.0f %.0f", who->name, who->pos[0], who->pos[1], who->pos[2]);
+		}
+	}
 	else if (g_strcmp0(cmd, "grow") == 0 && argc == 4 && from != NULL)
 	{
 		gint p[3];
@@ -4190,7 +4207,14 @@ run_command(
 
 		if (c == NULL)
 		{
-			reply(self, from, "unknown command /%s (try /help)", cmd);
+			/* one there is, written wrongly: how it goes (0.97) */
+			g_auto(GStrv) how = craft_help_lines(cmd, TRUE);
+			g_autofree gchar *start = g_strdup_printf("/%s ", cmd);
+
+			if (how[0] != NULL && g_str_has_prefix(how[0], start))
+				reply(self, from, "That is written %s", how[0]);
+			else
+				reply(self, from, "unknown command /%s (try /help)", cmd);
 		}
 		else
 		{

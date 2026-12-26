@@ -927,6 +927,27 @@ update_view(
 	}
 }
 
+/* seat_of: whether @s sits in something, and which way that faces (0.97: a
+ * driver stood in the cab, through its roof) */
+static gboolean
+seat_of(
+	CraftTickRegion    *region,
+	const CraftSession *s,
+	gdouble            *yaw
+){
+	CraftEntity *e = (s->vehicle != 0) ? craft_region_find_entity(region, s->vehicle) : NULL;
+
+	*yaw = s->yaw;
+	if (e != NULL && CRAFT_IS_VEHICLE(e))
+	{
+		CraftVehicleState st;
+
+		craft_vehicle_get_state(CRAFT_VEHICLE(e), &st);
+		*yaw = st.yaw;
+	}
+	return s->vehicle != 0 || s->train != 0;
+}
+
 /*
  * update_players:
  *
@@ -966,6 +987,8 @@ update_players(
 			CraftSession *other = g_ptr_array_index(region->sessions, j);
 			gdouble dx;
 			gdouble dz;
+			gdouble seat_yaw = 0.0;
+			gboolean seated = FALSE;
 			gboolean fresh;
 
 			/* (0.89) nor whoever is in a rocket already */
@@ -977,17 +1000,19 @@ update_players(
 				continue;
 			g_hash_table_add(now_visible, GUINT_TO_POINTER(other->id));
 			fresh = !g_hash_table_contains(viewer->visible, GUINT_TO_POINTER(other->id));
+			if (fresh || other->moved)
+				seated = seat_of(region, other, &seat_yaw);
 			if (fresh)
 			{
-				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_PLAYER_ADD, "(usddddd)", other->id,
+				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_PLAYER_ADD, "(usdddddbd)", other->id,
 				                                             other->name, other->pos[0], other->pos[1],
-				                                             other->pos[2], other->yaw, other->pitch));
+				                                             other->pos[2], other->yaw, other->pitch, seated, seat_yaw));
 			}
 			else if (other->moved)
 			{
-				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_PLAYER_MOVE, "(uddddd)", other->id,
+				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_PLAYER_MOVE, "(udddddbd)", other->id,
 				                                             other->pos[0], other->pos[1], other->pos[2],
-				                                             other->yaw, other->pitch));
+				                                             other->yaw, other->pitch, seated, seat_yaw));
 			}
 			if (other->held_changed || (fresh && (other->held_told[0] != CRAFT_ITEM_NONE || other->held_told[1] != CRAFT_ITEM_NONE)))
 				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_HELD, "(uqq)", other->id, other->held_told[0],

@@ -136,8 +136,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(ddddd)",     /* TELEPORT */
 	"(iii)",       /* DIG */
 	"(iiiq)",      /* PLACE */
-	"(usddddd)",   /* PLAYER_ADD */
-	"(uddddd)",    /* PLAYER_MOVE */
+	"(usdddddbd)",  /* PLAYER_ADD */
+	"(udddddbd)",  /* PLAYER_MOVE */
 	"(u)",         /* PLAYER_REMOVE */
 	"(s)",         /* CHAT */
 	"(s)",         /* GAME_MODE */

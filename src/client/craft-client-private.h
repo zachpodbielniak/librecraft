@@ -158,6 +158,7 @@ typedef struct
 	gchar   *vehicle;  /* (nullable) a vehicle's name (craft-client-vehicle.c) */
 	guint    towing;   /* the trailer on its hitch, 0: none (0.33) */
 	guint    towed_by; /* a trailer's tug, 0: standing alone */
+	gboolean seated;   /* a person who sits (0.97) */
 	gboolean lights;   /* a light tower's lights are on */
 	GVariant *extra;   /* (owned) (nullable) what the server last said of it (0.41: a projectile's flight) */
 } CraftClientEntity;
@@ -171,6 +172,7 @@ typedef struct
 	gdouble yaw;
 	gdouble pitch;
 	guint16 held[2];   /* the items in the hand and the off hand (0.95) */
+	gboolean seated;   /* they ride something (0.97) */
 	CraftClientEntity body;   /* what is drawn of them (0.97): where they were, their stride */
 } CraftRemotePlayer;
 
@@ -184,6 +186,8 @@ typedef struct
 	ModelAnimation *anims;       /* (nullable) the walk cycle of a rigged model */
 	gint            anim_count;
 	guint           idle;         /* the frame of the walk one stands in: feet together (0.97) */
+	Transform      *sit;          /* (owned) (nullable) the pose one sits in, a bone each (0.97) */
+	gfloat          hips;         /* blocks from the feet up to the hips, standing */
 	gfloat          scale;       /* model units to blocks */
 	gfloat          lift;        /* blocks from the model origin up to its feet */
 } CraftClientMob;

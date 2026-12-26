@@ -524,6 +524,13 @@ craft_power_unit_get_flow(
 );
 
 void
+craft_power_unit_show_taken(
+	CraftPowerUnit *self,
+	guint           port,
+	gdouble         watts
+);
+
+void
 craft_power_unit_set_environment(
 	CraftPowerUnit              *self,
 	const CraftPowerEnvironment *env,
@@ -538,6 +545,8 @@ craft_power_unit_set_environment(
  * @device: (nullable): a device on the network (a port of it), or %NULL
  *   for a stretch of wire
  * @port: which of the device's ports
+ * @used: watts it has given other networks this tick already (a source with
+ *   wires of several networks on it), 0 for most
  *
  * One member of a network handed to craft_power_solve().
  */
@@ -545,6 +554,7 @@ typedef struct
 {
 	CraftPowerDevice *device;
 	guint             port;
+	gdouble           used;
 } CraftPowerNode;
 
 /**

@@ -1691,10 +1691,12 @@ handle_player_add(
 ){
 	CraftRemotePlayer *p = g_new0(CraftRemotePlayer, 1);
 
-	g_variant_get(body, "(usddddd)", &p->id, &p->name, &p->pos[0], &p->pos[1], &p->pos[2], &p->yaw, &p->pitch);
+	gdouble seat = 0.0;
+
+	g_variant_get(body, "(usdddddbd)", &p->id, &p->name, &p->pos[0], &p->pos[1], &p->pos[2], &p->yaw, &p->pitch, &p->seated, &seat);
 	memcpy(p->body.pos, p->pos, sizeof p->pos);
 	memcpy(p->body.prev, p->pos, sizeof p->pos);
-	p->body.yaw = p->yaw;
+	p->body.yaw = p->seated ? seat : p->yaw;
 	g_hash_table_replace(self->players, GUINT_TO_POINTER(p->id), p);
 }
 
@@ -2025,9 +2027,10 @@ pump_packets(
 			{
 				guint id;
 				CraftRemotePlayer *rp;
-				gdouble x, y, z, yaw, pitch;
+				gdouble x, y, z, yaw, pitch, seat;
+				gboolean seated;
 
-				g_variant_get(body, "(uddddd)", &id, &x, &y, &z, &yaw, &pitch);
+				g_variant_get(body, "(udddddbd)", &id, &x, &y, &z, &yaw, &pitch, &seated, &seat);
 				rp = g_hash_table_lookup(self->players, GUINT_TO_POINTER(id));
 				if (rp != NULL)
 				{
@@ -2036,7 +2039,9 @@ pump_packets(
 					rp->pos[2] = z;
 					rp->yaw = yaw;
 					rp->pitch = pitch;
-					craft_client_person_moved(&rp->body, rp->pos, yaw);
+					rp->seated = seated;
+					/* (who sits looks about with the head, not the whole body) */
+					craft_client_person_moved(&rp->body, rp->pos, seated ? seat : yaw);
 				}
 				break;
 			}
@@ -2681,8 +2686,9 @@ draw_scene(
 		CraftRemotePlayer *p = v;
 		gdouble at[3];
 
-		craft_client_draw_person(self, &p->body, p->name, FALSE, at);
-		craft_client_hands_draw_player(self, at, p->yaw, p->held);
+		craft_client_draw_person(self, &p->body, p->name, p->seated, at);
+		if (!p->seated)
+			craft_client_hands_draw_player(self, at, p->yaw, p->held);
 	}
 	/* (0.88) and the one whose camera it is */
 	if (craft_client_photo_sees_player(self))

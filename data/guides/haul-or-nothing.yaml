@@ -46,7 +46,7 @@ chapters:
       - id: village
         title: Find a friendly village
         text: "The marker points to the nearest village. They will not shoot first. Don't you, either: every hit costs you standing with them."
-        goal: { reach: [village] }
+        goal: { reach: [village, hamlet] }
       - id: trader
         title: Meet a trader
         text: "Press {use} on the trader at the stall to buy and sell. Hold {sneak} while you do it and they offer you work, for coins and standing."

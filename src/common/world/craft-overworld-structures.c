@@ -897,6 +897,11 @@ craft_overworld_locate_structure(
 
 			if (!craft_overworld_structure_at(self, i, gx, gz, &sx, &sy, &sz, NULL))
 				continue;
+			/* one that gave way to a street or a field was never built (0.97: the
+			 * guide's marker led to an empty road) */
+			if (self->structures[i].surface && self->city != NULL &&
+			    craft_overworld_city_claims(self, sx, sz, self->structures[i].radius + 2))
+				continue;
 			d = (gint64)(sx - x) * (sx - x) + (gint64)(sz - z) * (sz - z);
 			if (d < best && d <= (gint64)radius * radius)
 			{

@@ -90,7 +90,7 @@ The server builds one *recipe index* at start-up (=CraftRecipeIndex=, [[file:../
 | =refining.yaml= | the refinery, the distillation column and the cracker |
 | =chemistry.yaml= | the chemical plant |
 | every =*_canister= item | filling a canister with a fluid something makes or the world has |
-| =trade.yaml= | what traders sell, for coins |
+| =trade.yaml= | what traders sell, for coins; the note says when it is only in the scavenging modes, or only in the others |
 | =materials.yaml= | blocks that drop something else when dug (gravel gives flint) |
 | =crops.yaml= | what a ripe crop gives |
 | =sources.yaml= (0.97) | in words, where what nobody makes comes from: leather, logs, Moon dust, keys. =test-recipe-index= checks that all research and every recipe can be reached from these alone, world by world |

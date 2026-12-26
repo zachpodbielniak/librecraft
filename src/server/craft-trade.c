@@ -265,13 +265,13 @@ trader_of(
 ){
 	if (self->trade == NULL || kind >= self->trade->n_traders)
 		return NULL;
-	/* cash and gold watches come off the dead in the modes with people to fight,
+	/* cash and gold watches come off the dead in the modes that say `trade: scavenging`,
 	 * and nobody bought them (0.97) */
 	{
 		const Trader *alt = &self->trade->scavenging[kind];
 		const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
 
-		if (alt->n_buys + alt->n_sells > 0 && ms != NULL && ms->factions != NULL && ms->factions[0] != NULL)
+		if (alt->n_buys + alt->n_sells > 0 && ms != NULL && ms->scavenging)
 			return alt;
 	}
 	return &self->trade->traders[kind];

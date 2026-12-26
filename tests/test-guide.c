@@ -67,7 +67,7 @@ test_shipped(void)
 	static const gchar *const guides[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival", "zombie-train",
 	                                       "haul-or-nothing" };
 	static const gchar *const mobs[] = { "zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", NULL };
-	static const gchar *const places[] = { "metro", "town", "village", "compound", NULL };
+	static const gchar *const places[] = { "metro", "town", "village", "hamlet", "compound", NULL };
 	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
 	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(reg, NULL, NULL);
 	g_autoptr(CraftRecipeIndex) index = craft_recipe_index_new();
@@ -362,7 +362,7 @@ setup(
 	           "extends: guide-test\nlabel: Guide city\ndescription: a guide\nworld: { generator: city3 }\nguide: guide-city\n");
 	write_file(w->mods, "gmode/guides/guide-city.yaml",
 	           "chapters:\n  - id: out\n    title: Out\n    steps:\n"
-	           "      - { id: far, title: Find a village, text: X, goal: { reach: [village] } }\n"
+	           "      - { id: far, title: Find a village, text: X, goal: { reach: [hamlet] } }\n"
 	           "      - { id: dirt, title: Place dirt, text: X, goal: { place: [dirt] } }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
@@ -731,6 +731,13 @@ test_slow_host(
 	g_usleep(7 * G_USEC_PER_SEC);
 	command(w, "/list");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "1 online: Hero"));
+	/* a command there is, written wrongly, says how it goes */
+	command(w, "/tp 1 2 3 4 5 6");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "That is written /tp [WHO] X Y Z"));
+	command(w, "/nonsense");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "unknown command /nonsense"));
+	command(w, "/tp Hero 40 80 40");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Hero is at 40 80 40"));
 }
 
 /* /help (0.97): topics, the commands of one, how one is written; and only
@@ -786,6 +793,22 @@ test_hamlet(
 		command(w, go);
 	}
 	BOT_WAIT(b, AT("Place dirt"));
+	/* and it is there: some cells' villages gave way to a road or a town, and
+	 * were pointed to all the same */
+	{
+		guint16 stall = lrg_voxel_block_registry_lookup(w->reg, "trade_stall");
+		gboolean there = FALSE;
+		gint dx;
+		gint dy;
+		gint dz;
+
+		bot_pump(b, 2000);
+		for (dx = -28; dx <= 28; dx++)
+			for (dz = -28; dz <= 28; dz++)
+				for (dy = -10; dy <= 10; dy++)
+					there = there || bot_block(b, at[0] + dx, at[1] + dy, at[2] + dz) == stall;
+		g_assert_true(there);
+	}
 }
 
 gint

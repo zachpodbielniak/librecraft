@@ -70,8 +70,11 @@ typedef struct
 	GArray               *conductors;  /* (element-type gint64) block keys */
 	GArray               *nodes;       /* (element-type CraftPowerNode) */
 	GArray               *where;       /* (element-type gint64) each node's block key */
+	gdouble               volts;       /* what a source on it sets, 0 for none; and what they offer: found by rebuild() */
+	gdouble               offer;
 	gdouble               heat;
 	guint                 id;
+	gint64                key;         /* its lowest block: what its heat is kept by */
 	CraftPowerReport      report;
 } Network;
 
@@ -85,6 +88,7 @@ struct _CraftPowerGrid
 	GHashTable *network_of;   /* conductor key → Network (unowned) */
 	GPtrArray  *devices;      /* (element-type CraftPowerDevice) refs: every device, for orphans */
 	GHashTable *placed;       /* CraftPowerDevice → port mask on a network */
+	GHashTable *shared;       /* set of device + port: sources on several networks */
 	GHashTable *tower;        /* CraftPowerUnit → tower height */
 	GHashTable *sky;          /* CraftPowerUnit → open sky (1/2) */
 	GHashTable *heat;         /* first conductor key → heat, kept across rebuilds */
@@ -118,6 +122,7 @@ craft_power_grid_new(void)
 	g->network_of = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
 	g->devices = g_ptr_array_new_with_free_func(g_object_unref);
 	g->placed = g_hash_table_new(g_direct_hash, g_direct_equal);
+	g->shared = g_hash_table_new(g_direct_hash, g_direct_equal);
 	g->tower = g_hash_table_new(g_direct_hash, g_direct_equal);
 	g->sky = g_hash_table_new(g_direct_hash, g_direct_equal);
 	g->heat = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_free);
@@ -139,6 +144,7 @@ craft_power_grid_free(
 	g_hash_table_unref(g->network_of);
 	g_ptr_array_unref(g->devices);
 	g_hash_table_unref(g->placed);
+	g_hash_table_unref(g->shared);
 	g_hash_table_unref(g->tower);
 	g_hash_table_unref(g->sky);
 	g_hash_table_unref(g->heat);
@@ -326,55 +332,83 @@ open_sky(
 	return TRUE;
 }
 
+/* a port and the runs of wire it touches, until it is known which are live */
+typedef struct
+{
+	CraftPowerDevice *device;
+	CraftPowerPort    port;
+	guint             index;
+	gint64            where;
+	Network          *nets[6];
+	guint             n_nets;
+} Reach;
+
+static void
+attach(
+	Network     *n,
+	const Reach *at
+){
+	CraftPowerNode node;
+
+	memset(&node, 0, sizeof(node));
+	node.device = at->device;
+	node.port = at->index;
+	g_array_append_val(n->nodes, node);
+	g_array_append_val(n->where, at->where);
+}
+
+/* a source, a battery or a load that regulates says what its wire is at */
+static void
+powers(
+	Network     *n,
+	const Reach *at,
+	gdouble      dt
+){
+	if (at->port.current != CRAFT_POWER_ANY && at->port.current != n->wire->current)
+		return;
+	if (at->port.voltage > 0.0)
+		n->volts = at->port.voltage;
+	if (at->port.role != CRAFT_POWER_ROLE_LOAD)
+		n->offer += MAX(0.0, craft_power_device_offer(at->device, at->index, dt));
+}
+
 /*
- * join: two runs of wire on one connector are one network (0.97).
+ * best_run:
  *
- * They used to be solved apart: a generator gave its full power to each,
- * and a machine believed whichever came last, so a loose end of cable on
- * its other side switched it off.  The longer run takes the shorter in
- * (no block moves more than log n times); the emptied one stays in
- * g->networks until rebuild() sweeps it out.
- *
- * Returns: the network both are now
+ * The run of wire a load draws from (0.97): one that has power it can use,
+ * else one that would, else one of its current, else any (so that the
+ * machine can say what is wrong).  A machine used to be on all of them and
+ * to believe whichever was solved last, so a loose end of cable on its
+ * other side switched it off.  It is looked at again with every rebuild,
+ * once a second at least: when one feed fails the other takes over.
  */
 static Network *
-join(
-	CraftPowerGrid *g,
-	Network        *a,
-	Network        *b
+best_run(
+	const Reach *at
 ){
-	gdouble ohms;
+	Network *best = NULL;
+	guint most = 0;
 	guint i;
 
-	if (a == b)
-		return a;
-	if (a->conductors->len < b->conductors->len)
+	for (i = 0; i < at->n_nets; i++)
 	{
-		Network *t = a;
+		Network *n = at->nets[i];
+		guint score = 1;
 
-		a = b;
-		b = t;
-	}
-	ohms = a->mixed.resistance * a->conductors->len + b->mixed.resistance * b->conductors->len;
-	for (i = 0; i < b->conductors->len; i++)
-	{
-		gint64 key = g_array_index(b->conductors, gint64, i);
+		if (at->port.current == CRAFT_POWER_ANY || at->port.current == n->wire->current)
+		{
+			gboolean fits = n->volts >= at->port.min_voltage * 0.9 &&
+			                (at->port.max_voltage <= 0.0 || n->volts <= at->port.max_voltage * 1.1);
 
-		g_hash_table_insert(g->network_of, g_memdup2(&key, sizeof(key)), a);
+			score += 1 + (n->volts > 0.0 ? 2 : 0) + (n->volts > 0.0 && fits ? 4 : 0) + (n->volts > 0.0 && fits && n->offer > 0.0 ? 8 : 0);
+		}
+		if (score > most)
+		{
+			most = score;
+			best = n;
+		}
 	}
-	g_array_append_vals(a->conductors, b->conductors->data, b->conductors->len);
-	g_array_append_vals(a->nodes, b->nodes->data, b->nodes->len);
-	g_array_append_vals(a->where, b->where->data, b->where->len);
-	/* as with a splice: the weakest kind's limits */
-	a->mixed.max_voltage = MIN(a->mixed.max_voltage, b->mixed.max_voltage);
-	a->mixed.ampacity = MIN(a->mixed.ampacity, b->mixed.ampacity);
-	a->mixed.resistance = ohms / (gdouble)a->conductors->len;
-	if (a->wire != b->wire || b->mixed.label == NULL)
-		a->mixed.label = NULL;
-	g_array_set_size(b->conductors, 0);
-	g_array_set_size(b->nodes, 0);
-	g_array_set_size(b->where, 0);
-	return a;
+	return best;
 }
 
 static void
@@ -387,8 +421,11 @@ rebuild(
 	gpointer v;
 	gint64 started = g_get_monotonic_time();
 	gint64 tick_us = G_USEC_PER_SEC / MAX(self->tick_rate, 1u);
+	gdouble dt = 1.0 / MAX(self->tick_rate, 1u);
+	g_autoptr(GArray) loads = g_array_new(FALSE, FALSE, sizeof(Reach));
 
 	g_ptr_array_set_size(g->networks, 0);
+	g_hash_table_remove_all(g->shared);
 	g_hash_table_remove_all(g->network_of);
 	g_ptr_array_set_size(g->devices, 0);
 	g_hash_table_remove_all(g->placed);
@@ -430,71 +467,83 @@ rebuild(
 				g_hash_table_insert(g->sky, be, GUINT_TO_POINTER(open_sky(region, x, y, z) ? 2u : 1u));
 		}
 
-		/*
-		 * Each port onto the one network it is on: the wires it touches are
-		 * joined by it.  Wire of the other current can't be; it counts only
-		 * when there is no other (so that the machine says what is wrong).
-		 */
+		/* each port and the runs it touches; what gives power goes on all of its
+		 * own current (it shares its output between them, see the tick) */
 		n_ports = craft_power_device_get_ports(dev, ports);
 		for (p = 0; p < n_ports; p++)
 		{
 			guint8 faces = resolve_faces(ports[p].faces, facing);
-			Network *mine = NULL;
-			guint pass;
+			gboolean fits = FALSE;
+			Reach at;
 			guint d;
+			guint k;
 
-			for (pass = 0; pass < 2 && mine == NULL; pass++)
-				for (d = 0; d < 6; d++)
-				{
-					const CraftPowerWire *wire;
-					Network *net;
-					gint nx = x + dirs[d][0];
-					gint ny = y + dirs[d][1];
-					gint nz = z + dirs[d][2];
-					gint64 nk = craft_block_key(nx, ny, nz);
-
-					if ((faces & (1u << d)) == 0 || (wire = wire_at(self, region, nx, ny, nz)) == NULL)
-						continue;
-					if (pass == 0 && ports[p].current != CRAFT_POWER_ANY && ports[p].current != wire->current)
-						continue;
-					if (mine != NULL && mine->wire->current != wire->current)
-						continue;
-					net = g_hash_table_lookup(g->network_of, &nk);
-					if (net == NULL)
-						net = flood(self, region, g, wire, nx, ny, nz);
-					mine = (mine == NULL) ? net : join(g, mine, net);
-				}
-			if (mine != NULL)
+			memset(&at, 0, sizeof(at));
+			at.device = dev;
+			at.port = ports[p];
+			at.index = p;
+			at.where = craft_block_key(x, y, z);
+			for (d = 0; d < 6; d++)
 			{
-				CraftPowerNode node;
-				gint64 here = craft_block_key(x, y, z);
+				const CraftPowerWire *wire;
+				Network *net;
+				gint nx = x + dirs[d][0];
+				gint ny = y + dirs[d][1];
+				gint nz = z + dirs[d][2];
+				gint64 nk = craft_block_key(nx, ny, nz);
 
-				node.device = dev;
-				node.port = p;
-				g_array_append_val(mine->nodes, node);
-				g_array_append_val(mine->where, here);
-				mask |= 1u << p;
+				if ((faces & (1u << d)) == 0 || (wire = wire_at(self, region, nx, ny, nz)) == NULL)
+					continue;
+				net = g_hash_table_lookup(g->network_of, &nk);
+				if (net == NULL)
+					net = flood(self, region, g, wire, nx, ny, nz);
+				for (k = 0; k < at.n_nets && at.nets[k] != net; k++)
+					;
+				if (k == at.n_nets)
+					at.nets[at.n_nets++] = net;
+				fits = fits || ports[p].current == CRAFT_POWER_ANY || ports[p].current == wire->current;
 			}
+			if (at.n_nets == 0)
+				continue;
+			mask |= 1u << p;
+			if (ports[p].role == CRAFT_POWER_ROLE_LOAD)
+			{
+				g_array_append_val(loads, at);
+				continue;
+			}
+			for (k = 0; k < at.n_nets; k++)
+			{
+				if (fits && ports[p].current != CRAFT_POWER_ANY && ports[p].current != at.nets[k]->wire->current)
+					continue;
+				attach(at.nets[k], &at);
+				powers(at.nets[k], &at, dt);
+			}
+			if (at.n_nets > 1)
+				g_hash_table_add(g->shared, (gchar *)dev + p);
 		}
 		g_hash_table_insert(g->placed, dev, GUINT_TO_POINTER(mask));
 	}
 
-	/* the networks that were joined into others go, in one pass */
+	/* the loads, now that it is known which wire is live: those that set a
+	 * voltage of their own (a charge controller's input) before the rest */
 	{
-		g_autoptr(GPtrArray) all = g_steal_pointer(&g->networks);
+		guint pass;
 		guint i;
 
-		g->networks = g_ptr_array_new_with_free_func(network_free);
-		g_ptr_array_set_free_func(all, NULL);
-		for (i = 0; i < all->len; i++)
-		{
-			Network *n = g_ptr_array_index(all, i);
+		for (pass = 0; pass < 2; pass++)
+			for (i = 0; i < loads->len; i++)
+			{
+				const Reach *at = &g_array_index(loads, Reach, i);
+				Network *n;
 
-			if (n->conductors->len > 0)
-				g_ptr_array_add(g->networks, n);
-			else
-				network_free(n);
-		}
+				if ((at->port.voltage > 0.0) != (pass == 0))
+					continue;
+				n = best_run(at);
+				if (n == NULL)
+					continue;
+				attach(n, at);
+				powers(n, at, dt);
+			}
 	}
 
 	/* a network keeps its heat across a rebuild (keyed by its first block) */
@@ -504,7 +553,17 @@ rebuild(
 		for (i = 0; i < g->networks->len; i++)
 		{
 			Network *n = g_ptr_array_index(g->networks, i);
-			gdouble *h = g_hash_table_lookup(g->heat, &g_array_index(n->conductors, gint64, 0));
+			gdouble *h;
+
+			/* (by the lowest of its blocks: the first found depends on which device was looked at first) */
+			n->key = g_array_index(n->conductors, gint64, 0);
+			{
+				guint k;
+
+				for (k = 1; k < n->conductors->len; k++)
+					n->key = MIN(n->key, g_array_index(n->conductors, gint64, k));
+			}
+			h = g_hash_table_lookup(g->heat, &n->key);
 
 			n->heat = (h != NULL) ? *h : 0.0;
 		}
@@ -648,6 +707,7 @@ craft_power_region_tick(
 	g_autoptr(GArray) burn = NULL;     /* device keys that burn out */
 	g_autoptr(GArray) melt = NULL;     /* conductor keys that melt */
 	g_autoptr(GArray) bangs = NULL;    /* per entry of burn then melt: explode */
+	g_autoptr(GHashTable) used = NULL; /* device + port → watts given this tick: sources on several networks */
 	gdouble dt = 1.0 / self->tick_rate;
 	guint i;
 
@@ -669,6 +729,7 @@ craft_power_region_tick(
 	burn = g_array_new(FALSE, FALSE, sizeof(gint64));
 	melt = g_array_new(FALSE, FALSE, sizeof(gint64));
 	bangs = g_array_new(FALSE, FALSE, sizeof(gboolean));
+	used = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
 
 	/* 1. what the devices see */
 	for (i = 0; i < g->devices->len; i++)
@@ -726,8 +787,31 @@ craft_power_region_tick(
 
 		if (n->nodes->len == 0)
 			continue;
+		/* what a source on several networks has given the others this tick is
+		 * not there a second time (0.97: a generator gave its full power on
+		 * every side that had a wire) */
+		for (j = 0; g_hash_table_size(g->shared) > 0 && j < n->nodes->len; j++)
+		{
+			CraftPowerNode *node = &g_array_index(n->nodes, CraftPowerNode, j);
+			gdouble *had = g_hash_table_lookup(used, (gchar *)node->device + node->port);
+
+			node->used = (had != NULL) ? *had : 0.0;
+		}
 		craft_power_solve(&n->mixed, n->conductors->len, (const CraftPowerNode *)(gpointer)n->nodes->data, n->nodes->len,
 		                  dt, failures, n->id, flows, &n->report);
+		for (j = 0; g_hash_table_size(g->shared) > 0 && j < n->nodes->len; j++)
+		{
+			const CraftPowerNode *node = &g_array_index(n->nodes, CraftPowerNode, j);
+			gpointer key = (gchar *)node->device + node->port;
+			gdouble sum = node->used + flows[j].taken;
+
+			if (!g_hash_table_contains(g->shared, key))
+				continue;
+			g_hash_table_insert(used, key, g_memdup2(&sum, sizeof(sum)));
+			/* (its window shows what it gives in all, not to the last of them) */
+			if (CRAFT_IS_POWER_UNIT(node->device))
+				craft_power_unit_show_taken(CRAFT_POWER_UNIT(node->device), node->port, sum);
+		}
 		if (failures == CRAFT_POWER_FAILURES_FORGIVING)
 			continue;
 
@@ -778,8 +862,10 @@ craft_power_region_tick(
 		Network *n = g_ptr_array_index(g->networks, i);
 
 		if (n->heat > 0.0)
-			g_hash_table_insert(g->heat, g_memdup2(&g_array_index(n->conductors, gint64, 0), sizeof(gint64)),
-			                    g_memdup2(&n->heat, sizeof(gdouble)));
+			g_hash_table_insert(g->heat, g_memdup2(&n->key, sizeof(gint64)), g_memdup2(&n->heat, sizeof(gdouble)));
+		/* (it has just melted, or cooled: the next block takes its two seconds as well) */
+		else
+			g_hash_table_remove(g->heat, &n->key);
 	}
 
 	/* 4. break things (after solving: the grid is rebuilt next tick) */

@@ -50,8 +50,8 @@ chapters:
         goal: { have: [antibiotics, bandage, first_aid_kit] }
       - id: village
         title: Find the living
-        text: "The survivors have walled villages. The marker points to the nearest settlement of that kind. They trade, and their guards shoot the dead."
-        goal: { reach: [village] }
+        text: "People still live in the villages. The marker points to the nearest. They trade, and the walled ones have guards who shoot the dead."
+        goal: { reach: [village, hamlet] }
       - id: trader
         title: Meet a trader
         text: "Press {use} on the trader at the stall to buy and sell. Hold {sneak} while you do it and they offer you work."

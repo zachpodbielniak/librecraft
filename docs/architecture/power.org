@@ -31,7 +31,7 @@ A device has one port or two. A port has a role (=SOURCE=, =STORAGE=, =LOAD=), a
 ** Finding networks (per region, on its thread)
 =rebuild()= runs when a wire or a device block changes in the region (=craft_region_block_changed()= marks the grid dirty) and every 20 ticks anyway (covering chunks that moved between regions):
 1. Every block entity implementing =CraftPowerDevice= is visited; for each port and each face it connects on, a touching conductor starts (or joins) a network.
-   A port ends up on *one* network (0.97): =join()= merges the runs it touches, the shorter into the longer, and the emptied ones are swept out at the end. Wire of the other current counts only when a port touches no other, so that the machine can say what is wrong.
+   A load is on *one* network (0.97): =best_run()= picks, after every source is placed, a run that has power it can use, else one with a fitting voltage, else any. A source is on every run of its current it touches; =CraftPowerNode.used= takes what it has given the others this tick off its offer.
 2. =flood()= is a breadth-first walk over touching conductor blocks *carrying the same current*, in loaded chunks of the region, up to 4096 blocks. Different kinds of one current splice: the network's limits are the lowest insulation and ampacity met and the average resistance per block.
 3. Panels get "open sky" (no block within 48 above), turbines their tower height (the tower block straight below, up to 64): cached until the next rebuild.
 4. A network's heat (from overloads) is kept across rebuilds, keyed by its first conductor.

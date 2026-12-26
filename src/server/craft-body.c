@@ -217,15 +217,15 @@ craft_bodies_free(
 	g_clear_pointer(&self->lying, g_array_unref);
 }
 
-/*
- * ground_under:
+/**
+ * craft_bodies_ground_under: (skip)
  *
  * Where a body comes to rest (0.96): on what is under the place, for who
  * dies in the air.  Without any ground within
  * 64 blocks it stays where it is.
  */
-static gdouble
-ground_under(
+gdouble
+craft_bodies_ground_under(
 	CraftServer     *self,
 	CraftTickRegion *region,
 	const gdouble   *pos
@@ -279,7 +279,7 @@ craft_bodies_create(
 			craft_entity_set_position(CRAFT_ENTITY(b), s->pos[0], s->pos[1], s->pos[2]);
 		}
 		else
-			craft_entity_set_position(CRAFT_ENTITY(b), s->pos[0], ground_under(self, region, s->pos), s->pos[2]);
+			craft_entity_set_position(CRAFT_ENTITY(b), s->pos[0], craft_bodies_ground_under(self, region, s->pos), s->pos[2]);
 	}
 	craft_region_spawn(self, region, CRAFT_ENTITY(b));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
@@ -318,7 +318,7 @@ craft_bodies_create_at(
 		return;
 	body = body_new(self, 0, owner, yaw, craft_server_get_level_time(self) + (guint64)(MAX(days, 0.0) * 24000.0), items);
 	body->model = g_intern_string(model);
-	craft_entity_set_position(CRAFT_ENTITY(body), pos[0], ground_under(self, region, pos), pos[2]);
+	craft_entity_set_position(CRAFT_ENTITY(body), pos[0], craft_bodies_ground_under(self, region, pos), pos[2]);
 	craft_region_spawn(self, region, CRAFT_ENTITY(body));
 }
 

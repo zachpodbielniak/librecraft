@@ -17,6 +17,7 @@ struct _CraftItemEntity
 {
 	CraftEntity    parent_instance;
 	CraftItemStack stack;
+	gboolean       of_dead;   /* (0.97) somebody dropped it by dying */
 };
 
 G_DEFINE_FINAL_TYPE(CraftItemEntity, craft_item_entity, CRAFT_TYPE_ENTITY)
@@ -162,6 +163,37 @@ craft_item_entity_set_count(
 	self->stack.count = (guint16)count;
 	if (count == 0)
 		craft_entity_remove(CRAFT_ENTITY(self));
+}
+
+/**
+ * craft_item_entity_set_of_dead:
+ * @self: a dropped item
+ * @of_dead: whether somebody dropped it by dying
+ *
+ * What a player lost with their life is kept longest where nobody is (0.97,
+ * craft-lying.c).
+ */
+void
+craft_item_entity_set_of_dead(
+	CraftItemEntity *self,
+	gboolean         of_dead
+){
+	g_return_if_fail(CRAFT_IS_ITEM_ENTITY(self));
+	self->of_dead = of_dead;
+}
+
+/**
+ * craft_item_entity_get_of_dead:
+ * @self: a dropped item
+ *
+ * Returns: whether somebody dropped it by dying
+ */
+gboolean
+craft_item_entity_get_of_dead(
+	CraftItemEntity *self
+){
+	g_return_val_if_fail(CRAFT_IS_ITEM_ENTITY(self), FALSE);
+	return self->of_dead;
 }
 
 /**

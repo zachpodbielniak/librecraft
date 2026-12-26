@@ -2338,14 +2338,14 @@ test_real_v56_world_lying(void)
 	g_assert_true(g_file_get_contents(lying, &none, NULL, NULL));
 	g_assert_nonnull(strstr(none, "[]"));
 	write_file(world, "lying.yaml",
-	           "lying:\n  - [900.5, 65.0, 4.5, 60, 72000, torch, 9, 0, 0]\n  - [900.5, .nan, 4.5, 60, 72000, torch, 8, 0, 0]\n"
-	           "  - [900.5, 65.0, 4.5, 60, 72000, no_such_thing, 7, 0, 0]\n  - [1, 2]\n  - nonsense\n"
-	           "  - [900.5, 65.0, 4.5, -5, 99999999999, torch, 60000, 0, 0]\n");
+	           "lying:\n  - [900.5, 65.0, 4.5, 60, 72000, torch, 9, 0, 0, 1]\n  - [900.5, .nan, 4.5, 60, 72000, torch, 8, 0, 0, 1]\n"
+	           "  - [900.5, 65.0, 4.5, 60, 72000, no_such_thing, 7, 0, 0, 0]\n  - [1, 2]\n  - nonsense\n"
+	           "  - [900.5, 65.0, 4.5, -5, 99999999999, torch, 60000, 0, 0, 0]\n");
 	ok = open_once(world, &error);
 	g_assert_no_error(error);
 	g_assert_true(ok);
 	g_assert_true(g_file_get_contents(lying, &saved, NULL, NULL));
-	g_assert_nonnull(strstr(saved, "torch, 9, 0, 0]"));
+	g_assert_nonnull(strstr(saved, "torch, 9, 0, 0, 1]"));
 	g_assert_null(strstr(saved, "torch, 8,"));
 	g_assert_null(strstr(saved, "no_such_thing"));
 	g_assert_null(strstr(saved, "60000"));

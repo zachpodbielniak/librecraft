@@ -104,6 +104,7 @@ struct _CraftSession
 	gdouble        vehicle_air;       /* (0.91) seconds a land vehicle has had nothing under it, and from what height */
 	gdouble        vehicle_air_from;
 	guint64        vehicle_put_tick;  /* the region tick the server last looked for ground under it */
+	gboolean       ground_moved;      /* (0.97) they took or dropped things since the last save: all is saved when they leave */
 	gboolean       board_moved;       /* things or coins went to or from the board or bank: all is saved when they leave */
 	gboolean       claim_admin;       /* an operator's next stake makes an admin claim */
 	gboolean       claims_dirty;      /* send it the claims around it */
@@ -2019,6 +2020,9 @@ void         craft_bodies_create             (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               GArray            *items);
+gdouble      craft_bodies_ground_under       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *pos);
 gboolean     craft_bodies_interact           (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
@@ -2035,7 +2039,7 @@ void         craft_bodies_save               (CraftServer       *self);
 gboolean     craft_bodies_load               (CraftServer       *self,
                                               GError           **error);
 /* craft-lying.c (0.97): what lies on the ground where nobody is */
-#define CRAFT_LYING_DAYS (7)    /* game days it is kept */
+#define CRAFT_LYING_DAYS (7)    /* game days it is kept, when somebody lost it by dying; else one */
 void         craft_lying_park                (CraftServer       *self,
                                               CraftItemEntity   *item);
 void         craft_lying_unpark              (CraftServer       *self);

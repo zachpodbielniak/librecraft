@@ -671,8 +671,11 @@ drops_off(
 	{
 		guint16 id = lrg_voxel_world_get_voxel(c->world, x, y - down, z);
 
-		if (solid(c, x, y - down, z) || (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id)))
+		if (solid(c, x, y - down, z))
 			return FALSE;
+		/* (water catches; lava and oil do not) */
+		if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id))
+			return !g_str_has_prefix(lrg_voxel_block_registry_get_name(c->registry, id), "water");
 	}
 	return TRUE;
 }

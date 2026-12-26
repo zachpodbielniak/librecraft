@@ -8,8 +8,10 @@
  * everything in the moment they came back, and so did everyone who left the
  * game with things lying about.  Now it is parked like vehicles, animals and
  * bodies: its five minutes stand still until somebody is near again, and
- * lying.yaml keeps it over a restart.  After KEEP_DAYS game days it is
- * forgotten.
+ * lying.yaml keeps it over a restart.  What somebody lost by dying is kept
+ * for KEEP_DAYS game days, everything else for one; and when there is too
+ * much, what nobody died for goes first, so that no litter, dropped on
+ * purpose or not, pushes out anybody's belongings.
  *
  * Only the global tick touches the list, with the regions idle.
  */
@@ -26,6 +28,7 @@ typedef struct
 	gdouble        pos[3];
 	guint          age;       /* ticks of its five minutes that are over */
 	guint64        expires;   /* world time (ticks) it is forgotten at */
+	gboolean       of_dead;   /* somebody dropped it by dying */
 	CraftItemStack stack;
 } Lying;
 
@@ -38,7 +41,8 @@ lying_record(
 ){
 	craft_entity_get_position(CRAFT_ENTITY(item), out->pos);
 	out->age = (guint)craft_entity_get_age(CRAFT_ENTITY(item));
-	out->expires = craft_server_get_level_time(self) + KEEP_DAYS * 24000;
+	out->of_dead = craft_item_entity_get_of_dead(item);
+	out->expires = craft_server_get_level_time(self) + (out->of_dead ? KEEP_DAYS : 1) * 24000;
 	out->stack = *craft_item_entity_get_stack(item);
 }
 
@@ -47,7 +51,8 @@ lying_record(
  * @self: the server
  * @item: a thing whose area is unloading (the global tick)
  *
- * Keeps it for later.  When there are too many, the oldest go.
+ * Keeps it for later.  When there are too many, the oldest go, those first
+ * that nobody lost by dying.
  */
 void
 craft_lying_park(
@@ -61,8 +66,17 @@ craft_lying_park(
 	lying_record(self, item, &l);
 	if (l.stack.item == CRAFT_ITEM_NONE || l.stack.count == 0)
 		return;
+	/* Fix: CWE-770 - one player's litter must not push out what another died with */
 	if (self->lying->len >= MAX_LYING)
-		g_array_remove_index(self->lying, 0);
+	{
+		guint i;
+
+		for (i = 0; i < self->lying->len && g_array_index(self->lying, Lying, i).of_dead; i++)
+			;
+		if (i == self->lying->len && !l.of_dead)
+			return;
+		g_array_remove_index(self->lying, (i < self->lying->len) ? i : 0);
+	}
 	g_array_append_val(self->lying, l);
 }
 
@@ -78,37 +92,44 @@ craft_lying_unpark(
 	CraftServer *self
 ){
 	guint64 now = craft_server_get_level_time(self);
+	guint left = 0;
 	guint i;
 
-	for (i = 0; self->lying != NULL && i < self->lying->len;)
+	/* (what stays moves up as it goes: one pass, however many come back) */
+	for (i = 0; self->lying != NULL && i < self->lying->len; i++)
 	{
 		Lying *l = &g_array_index(self->lying, Lying, i);
 		CraftChunkPos c;
+		CraftChunkPos under;
 		gint64 skey;
 		CraftTickRegion *owner;
 		CraftEntity *e;
 
 		if (now > l->expires)
-		{
-			g_array_remove_index(self->lying, i);
 			continue;
-		}
 		craft_chunk_pos_from_block((gint)floor(l->pos[0]), (gint)floor(l->pos[1]), (gint)floor(l->pos[2]), &c);
 		skey = craft_server_section_of_chunk(self, c.x, c.z);
 		owner = g_hash_table_lookup(self->section_owner, &skey);
-		/* (not before there is ground for it to lie on) */
-		if (owner == NULL || !lrg_voxel_world_has_chunk(owner->world, c.x, c.y, c.z))
+		/* not before there is ground for it to lie on, which may be the chunk
+		 * below its own: it fell through before that had come */
+		craft_chunk_pos_from_block((gint)floor(l->pos[0]), (gint)floor(l->pos[1] - 0.5), (gint)floor(l->pos[2]), &under);
+		if (owner == NULL || !lrg_voxel_world_has_chunk(owner->world, c.x, c.y, c.z) ||
+		    !lrg_voxel_world_has_chunk(owner->world, under.x, under.y, under.z))
 		{
-			i++;
+			if (left != i)
+				g_array_index(self->lying, Lying, left) = *l;
+			left++;
 			continue;
 		}
 		e = craft_item_entity_new(&l->stack);
 		craft_entity_set_position(e, l->pos[0], l->pos[1], l->pos[2]);
 		craft_entity_set_age(e, l->age);
+		craft_item_entity_set_of_dead(CRAFT_ITEM_ENTITY(e), l->of_dead);
 		craft_entity_set_id(e, craft_server_next_id(self));
 		g_ptr_array_add(owner->entities, e);
-		g_array_remove_index(self->lying, i);
 	}
+	if (self->lying != NULL)
+		g_array_set_size(self->lying, left);
 }
 
 /* one line of lying.yaml */
@@ -121,9 +142,9 @@ lying_write(
 	const CraftItemDef *def = craft_item_registry_get(self->items, l->stack.item);
 
 	if (def != NULL && l->stack.count > 0)
-		g_string_append_printf(out, "  - [%.3f, %.3f, %.3f, %u, %" G_GUINT64_FORMAT ", %s, %u, %u, %u]\n",
+		g_string_append_printf(out, "  - [%.3f, %.3f, %.3f, %u, %" G_GUINT64_FORMAT ", %s, %u, %u, %u, %u]\n",
 		                       l->pos[0], l->pos[1], l->pos[2], l->age, l->expires, def->name,
-		                       l->stack.count, l->stack.damage, l->stack.data);
+		                       l->stack.count, l->stack.damage, l->stack.data, l->of_dead ? 1u : 0u);
 }
 
 /**
@@ -147,7 +168,7 @@ craft_lying_save(
 	if (self->world_dir == NULL)
 		return;
 	path = g_build_filename(self->world_dir, "lying.yaml", NULL);
-	out = g_string_new("# What lies on the ground (0.97), written by the server: [x, y, z, age, forgotten at, item, count, wear, data]\nlying:\n");
+	out = g_string_new("# What lies on the ground (0.97), written by the server: [x, y, z, age, forgotten at, item, count, wear, data, lost by dying]\nlying:\n");
 	empty = out->len;
 	for (i = 0; self->lying != NULL && i < self->lying->len; i++, n++)
 		lying_write(self, out, &g_array_index(self->lying, Lying, i));
@@ -210,10 +231,10 @@ craft_lying_load(
 		YamlSequence *row = yaml_sequence_get_sequence_element(list, i);
 		const CraftItemDef *def;
 		const gchar *name;
-		Lying l = { { 0.0, 0.0, 0.0 }, 0, 0, { 0, 0, 0, 0 } };
+		Lying l = { { 0.0, 0.0, 0.0 }, 0, 0, FALSE, { 0, 0, 0, 0 } };
 		guint k;
 
-		if (row == NULL || yaml_sequence_get_length(row) != 9)
+		if (row == NULL || yaml_sequence_get_length(row) != 10)
 			continue;
 		for (k = 0; k < 3; k++)
 			l.pos[k] = yaml_sequence_get_double_element(row, k);
@@ -231,6 +252,7 @@ craft_lying_load(
 		l.stack.count = (guint16)CLAMP(yaml_sequence_get_int_element(row, 6), 1, MAX(1, (gint)def->max_stack));
 		l.stack.damage = (guint16)CLAMP(yaml_sequence_get_int_element(row, 7), 0, G_MAXUINT16);
 		l.stack.data = (guint32)CLAMP(yaml_sequence_get_int_element(row, 8), 0, (gint64)G_MAXUINT32);
+		l.of_dead = yaml_sequence_get_int_element(row, 9) != 0;
 		g_array_append_val(self->lying, l);
 	}
 	return TRUE;

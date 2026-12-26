@@ -802,6 +802,27 @@ died_of(
 	return NULL;
 }
 
+/* a thing falls from somebody who died: one that is kept for them (0.97) */
+static void
+drop_of_dead(
+	CraftServer          *self,
+	CraftTickRegion      *region,
+	const gdouble        *pos,
+	const CraftItemStack *stack,
+	gdouble               spread,
+	gdouble               up
+){
+	g_autoptr(CraftEntity) e = NULL;
+
+	if (craft_item_stack_is_empty(stack))
+		return;
+	e = craft_item_entity_new(stack);
+	craft_item_entity_set_of_dead(CRAFT_ITEM_ENTITY(e), TRUE);
+	craft_entity_set_position(e, pos[0], pos[1], pos[2]);
+	craft_entity_set_velocity(e, g_random_double_range(-spread, spread), up, g_random_double_range(-spread, spread));
+	craft_region_spawn(self, region, e);
+}
+
 static void
 die(
 	CraftServer     *self,
@@ -856,6 +877,8 @@ die(
 		if (had)
 		{
 			memcpy(s->fell_at, s->pos, sizeof(s->fell_at));
+			s->ground_moved = TRUE;
+			s->fell_at[1] = craft_bodies_ground_under(self, region, s->pos);
 			s->fell_until = craft_server_get_level_time(self) + CRAFT_LYING_DAYS * 24000;
 		}
 		/* (0.55) a grid player's things fall, the rig and backpack packed with
@@ -867,18 +890,13 @@ die(
 
 			craft_grid_inv_die(self, region, s, lost);
 			for (k = 0; k < lost->len; k++)
-				craft_region_spawn_item(self, region, pos, &g_array_index(lost, CraftItemStack, k), NULL);
+				drop_of_dead(self, region, pos, &g_array_index(lost, CraftItemStack, k), 1.0, 2.5);
 		}
 		for (i = 0; !s->grid_on && i < craft_inventory_get_size(s->inventory); i++)
 		{
 			const CraftItemStack *st = craft_inventory_get(s->inventory, i);
 
-			if (!craft_item_stack_is_empty(st))
-			{
-				gdouble vel[3] = { g_random_double_range(-2.0, 2.0), 4.0, g_random_double_range(-2.0, 2.0) };
-
-				craft_region_spawn_item(self, region, pos, st, vel);
-			}
+			drop_of_dead(self, region, pos, st, 2.0, 4.0);
 		}
 		if (!s->grid_on)
 			craft_inventory_clear(s->inventory);
@@ -887,8 +905,7 @@ die(
 		{
 			const CraftItemStack *st = craft_inventory_get(s->armour, i);
 
-			if (!craft_item_stack_is_empty(st))
-				craft_region_spawn_item(self, region, pos, st, NULL);
+			drop_of_dead(self, region, pos, st, 1.0, 2.5);
 		}
 		if (s->armour != NULL)
 			craft_inventory_clear(s->armour);
@@ -3075,6 +3092,7 @@ craft_player_handle(
 			gboolean all;
 
 			g_variant_get(body, "(b)", &all);
+			s->ground_moved = TRUE;
 			handle_drop(self, region, s, all);
 			return TRUE;
 		}
@@ -3144,6 +3162,7 @@ pick_up(
 		if (craft_item_entity_get_stack(item)->count == 1 && craft_grid_inv_put_on_stack(self, s, craft_item_entity_get_stack(item)))
 		{
 			craft_item_entity_set_count(item, 0);
+			s->ground_moved = TRUE;
 			continue;
 		}
 		/* (0.71) what fits in no grid stays where it lies */
@@ -3155,8 +3174,12 @@ pick_up(
 		left = craft_inventory_add(s->inventory, craft_item_entity_get_stack(item));
 		if (left != craft_item_entity_get_stack(item)->count)
 		{
+			/* (0.97) they are back at what they lost, wherever it rolled to */
+			if (craft_item_entity_get_of_dead(item) && s->fell_until != 0 && hypot(pos[0] - s->fell_at[0], pos[2] - s->fell_at[2]) < 12.0)
+				s->fell_until = 0;
 			craft_item_entity_set_count(item, left);
 			s->inv_dirty = TRUE;
+			s->ground_moved = TRUE;
 		}
 		else
 			stays = craft_item_registry_get(self->items, craft_item_entity_get_stack(item)->item);

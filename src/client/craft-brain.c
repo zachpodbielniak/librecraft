@@ -1425,8 +1425,9 @@ at_the_desk(
 	}
 	/* (it waits for the samples of something else: nothing is spent yet, so it
 	 * is let go, and the choice is there again) */
-	if (others)
+	if (others && !resting(b, "let go"))
 	{
+		rest(b, "let go", RESTS);
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", with_string("text", "Stop"));
 		return TRUE;
 	}

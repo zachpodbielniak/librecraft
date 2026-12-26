@@ -206,6 +206,10 @@ test_far(
 	commandf(w, "/gamemode creative");
 	commandf(w, "/tp %d 66 %d", w->x + 600, w->z);
 	BOT_WAIT(w->bot, bot_block(w->bot, w->x + 600, 64, w->z) > 0);
+	/* on ground whose top is where two chunks meet (y 64): what lies there
+	 * is in the upper one, and must not come back before the lower one */
+	commandf(w, "/fill %d 64 %d %d 64 %d air", w->x + 594, w->z - 6, w->x + 606, w->z + 6);
+	commandf(w, "/tp %d 64 %d", w->x + 600, w->z);
 	commandf(w, "/gamemode survival");
 	die_and_come_back(w);
 	g_assert_cmpuint(bot_count(w->bot, ITEM("stone")), ==, 0);
@@ -218,14 +222,18 @@ test_far(
 	BOT_WAIT(w->bot, w->bot->body_marks == 1 && w->bot->body_mark[0] > w->x + 590.0 && w->bot->body_mark[0] < w->x + 610.0);
 	commandf(w, "/gamemode creative");
 	commandf(w, "/tp %d 66 %d", w->x + 600, w->z);
-	BOT_WAIT(w->bot, bot_block(w->bot, w->x + 600, 64, w->z) > 0);
+	BOT_WAIT(w->bot, bot_block(w->bot, w->x + 600, 63, w->z) > 0);
+	/* long enough for all of it to have fallen through */
+	bot_pump(w->bot, 1500);
 	for (i = 0; i < 40 && bot_count(w->bot, ITEM("stone")) < 7; i++)
 	{
 		const gdouble *at = g_hash_table_lookup(w->bot->entity_pos, GUINT_TO_POINTER(the(w->bot, "item")));
 
+		if (at != NULL)
+			g_assert_cmpfloat(at[1], >=, 63.9);
 		/* (over to it: what a dead player drops scatters) */
 		if (at != NULL)
-			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", at[0], 65.0, at[2], 0.0, 0.0, TRUE));
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", at[0], 64.0, at[2], 0.0, 0.0, TRUE));
 		bot_pump(w->bot, 250);
 	}
 	g_assert_cmpuint(bot_count(w->bot, ITEM("stone")), ==, 7);

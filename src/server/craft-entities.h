@@ -35,6 +35,17 @@ craft_item_entity_set_count(
 	guint            count
 );
 
+void
+craft_item_entity_set_of_dead(
+	CraftItemEntity *self,
+	gboolean         of_dead
+);
+
+gboolean
+craft_item_entity_get_of_dead(
+	CraftItemEntity *self
+);
+
 gboolean
 craft_item_entity_can_pick_up(
 	CraftItemEntity *self

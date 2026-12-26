@@ -482,6 +482,29 @@ seat_riders(
 }
 
 /**
+ * craft_vehicles_cab: (skip)
+ * @region: the player's region
+ * @s: a player
+ * @out_warm: (out): whether its engine keeps it warm
+ *
+ * Returns: whether they sit in a vehicle's closed cab (0.97)
+ */
+gboolean
+craft_vehicles_cab(
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gboolean        *out_warm
+){
+	CraftVehicle *v = (s->vehicle != 0) ? vehicle_in(region, s->vehicle) : NULL;
+
+	*out_warm = FALSE;
+	if (v == NULL || !craft_vehicle_get_spec(v)->heated)
+		return FALSE;
+	*out_warm = craft_vehicle_get_fuel(v) > 0.0;
+	return TRUE;
+}
+
+/**
  * craft_vehicles_dismount: (skip)
  * @self: the server
  * @region: the rider's region

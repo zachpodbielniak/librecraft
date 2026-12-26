@@ -563,6 +563,31 @@ slot_with(
 	return -1;
 }
 
+static CraftSession *
+the_session(
+	World *w
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, w->server->sessions);
+	g_assert_true(g_hash_table_iter_next(&iter, NULL, &v));
+	return v;
+}
+
+/* the fuel of what the player sits in */
+static void
+set_fuel(
+	World   *w,
+	gdouble  fuel
+){
+	CraftSession *s = the_session(w);
+	CraftEntity *e = craft_region_find_entity(s->region, s->vehicle);
+
+	g_assert_nonnull(e);
+	craft_vehicle_add_fuel(CRAFT_VEHICLE(e), fuel - craft_vehicle_get_fuel(CRAFT_VEHICLE(e)));
+}
+
 /*
  * quick-wild: the mode is named in WELCOME and level.yaml; a first-timer
  * hears the intro and gets the kit; NEEDS comes with thirst and warmth;
@@ -602,6 +627,28 @@ test_server_quick_wild(
 	WAIT_FOR(w, 5, b->thirst < before - 1.0);
 	g_assert_cmpfloat(b->body_temp, >, 30.0);
 	g_assert_cmpfloat(b->body_temp, <, 42.0);
+
+	/* 2b. a closed cab is a roof, and warm while its engine has fuel (0.97):
+	 * one froze to death at the wheel of a running engine */
+	command(w, "/time set midnight");
+	WAIT_FOR(w, 5, b->feels < 19.0);
+	{
+		g_autofree gchar *line = g_strdup_printf("/summon truck %d 65 %d", (gint)floor(b->spawn[0]) + 3, (gint)floor(b->spawn[2]));
+
+		command(w, line);
+	}
+	WAIT_FOR(w, 5, bot_count_kind(b, "vehicle") == 1);
+	command(w, "/ride truck");
+	WAIT_FOR(w, 5, the_session(w)->vehicle != 0);
+	set_fuel(w, 0.0);
+	bot_pump(b, 1500);
+	/* (dry tank: the roof only) */
+	g_assert_cmpfloat(b->feels, <, 20.0);
+	set_fuel(w, 5000.0);
+	WAIT_FOR(w, 5, b->feels >= 20.0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+	WAIT_FOR(w, 5, b->feels < 19.0);
+	command(w, "/time set noon");
 
 	/* 3. drinking: up again, the empty bottle back */
 	command(w, "/give Hero water_bottle 1");

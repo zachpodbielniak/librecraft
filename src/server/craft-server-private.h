@@ -2758,6 +2758,12 @@ gboolean     craft_vehicles_light_tower_near (CraftTickRegion   *region,
                                               gint               x,
                                               gint               y,
                                               gint               z);
+gboolean     craft_vehicles_cab              (CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gboolean          *out_warm);
+gboolean     craft_railway_cab               (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gboolean          *out_warm);
 void         craft_vehicles_dismount         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

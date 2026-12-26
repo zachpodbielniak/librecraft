@@ -2591,6 +2591,48 @@ pick_up(
 	}
 }
 
+/**
+ * craft_railway_cab: (skip)
+ * @self: the server
+ * @s: a player
+ * @out_warm: (out): whether an engine keeps it warm
+ *
+ * Returns: whether they sit in a train's closed car or engine (0.97)
+ */
+gboolean
+craft_railway_cab(
+	CraftServer  *self,
+	CraftSession *s,
+	gboolean     *out_warm
+){
+	CraftRailway *rail = self->railway;
+	gboolean in = FALSE;
+	Train *t;
+	guint i;
+
+	*out_warm = FALSE;
+	if (rail == NULL || s->train == 0)
+		return FALSE;
+	g_rec_mutex_lock(&rail->lock);
+	t = g_hash_table_lookup(rail->trains, GUINT_TO_POINTER(s->train));
+	if (t != NULL && s->train_car < t->cars->len)
+	{
+		const CraftRollingStock *rs = stock_of(rail, &g_array_index(t->cars, TrainCar, s->train_car));
+
+		in = rs != NULL && rs->heated;
+	}
+	for (i = 0; in && !*out_warm && i < t->cars->len; i++)
+	{
+		const TrainCar *car = &g_array_index(t->cars, TrainCar, i);
+		const CraftRollingStock *rs = stock_of(rail, car);
+
+		*out_warm = rs != NULL && rs->heated && car->broken == 0 &&
+		            (rs->traction == CRAFT_TRACTION_ELECTRIC || (rs->traction != CRAFT_TRACTION_NONE && car->fuel > 0.0));
+	}
+	g_rec_mutex_unlock(&rail->lock);
+	return in;
+}
+
 static void
 use_car(
 	CraftServer     *self,

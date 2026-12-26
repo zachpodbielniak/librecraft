@@ -181,6 +181,7 @@ typedef struct
 	gboolean       flip;
 	gchar         *sound;
 	gboolean       room;
+	gboolean       heated;       /* one sits indoors, warm while an engine of the train works (0.97) */
 	guint32        paint;
 } CraftRollingStock;
 

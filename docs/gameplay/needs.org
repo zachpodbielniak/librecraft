@@ -48,6 +48,7 @@ What the air feels like:
 | night | −6 °C |
 | rain or snow reaching you | −3 °C |
 | a roof over you (anything solid within 24 blocks above) | +5 °C |
+| a closed cab (0.97): a truck, motorhome, barge, airship, an engine, a coach | a roof; and while its engine has fuel it is 20 °C in there at least |
 | wetness (soaked in water, wetter in rain, drying slowly; faster by a fire) | up to −8 °C |
 | fires and heaters nearby (=heat:= in =data/needs.yaml=) | up to +25 °C |
 | what you wear (=insulation:= in =data/needs.yaml=) | + its insulation |
@@ -70,6 +71,8 @@ Your body heads for 37 °C plus 0.12 °C for every degree the air feels above 18
 | magma | 3 | 10 °C |
 | furnace (lit) | 3 | 10 °C |
 | torch | 2 | 3 °C |
+
+They warm in the room of a camper, a ship or a train car as well (0.97).
 
 Heat falls off to nothing at the radius. All the heat you stand in is added up, at most 25 °C.
 

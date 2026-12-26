@@ -925,6 +925,11 @@ gboolean craft_client_rv_car              (CraftClient     *self,
                                            guint           *train,
                                            guint           *car,
                                            gboolean        *below);
+gboolean        craft_client_rv_car_side       (CraftClient        *self,
+                                                guint               train,
+                                                guint               car,
+                                                const gdouble      *from,
+                                                gdouble            *at);
 gboolean craft_client_rv_has_car          (CraftClient     *self,
                                            guint            train,
                                            guint            car,

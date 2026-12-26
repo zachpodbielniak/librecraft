@@ -2743,7 +2743,7 @@ draw_scene(
 
 	/* the targeted block's outline: its boxes for a box-shaped block
 	 * (0.33, libregnum's turned boxes), else the cell */
-	if (self->has_target && self->state == CRAFT_CLIENT_PLAYING)
+	if (self->has_target && !self->rv_has_target && self->state == CRAFT_CLIENT_PLAYING)
 	{
 		guint16 id = lrg_voxel_world_get_voxel(self->world, self->target.x, self->target.y, self->target.z);
 		guint16 state = lrg_voxel_world_get_state(self->world, self->target.x, self->target.y, self->target.z);

@@ -122,6 +122,7 @@ typedef struct
 	gdouble           generator;  /* mB of fuel a second while its generator runs; 0: none */
 	gboolean          climate;    /* has a heater and air conditioner */
 	gboolean          hover;      /* rides over water as over ground (0.91) */
+	gboolean          heated;     /* a closed cab, warm while the engine has fuel (0.97) */
 	gboolean          airtight;   /* its cabin holds air, its doors shut (0.80) */
 	gdouble           solar;      /* W its panels give at noon under an open sky (0.80) */
 	gdouble           half_length;  /* a long land vehicle's nose and tail stop at walls, 0: only its box does (0.97) */

@@ -21,6 +21,9 @@
 #   hand      (0.76) whoever rides it pumps, and gets hungry
 #   (none)    a car: `cargo` item slots, `fluid-tank` mB, `seats` riders
 #
+# heated: (0.97) who sits in it sits indoors, and warm while an engine of
+# the train has fuel, fire or current.
+#
 # cab: where the driver sits, from the middle towards the front as a share
 # of the length (a steam engine's cab is at the back).  flip: the model
 # faces -x.
@@ -43,6 +46,7 @@ railway:
 stock:
   # ── locomotives ──────────────────────────────────────────────────────
   - name: steam_locomotive
+    heated: true
     label: Steam locomotive
     model: steam_locomotive.glb
     traction: steam
@@ -61,6 +65,7 @@ stock:
     cab: -0.22
     sound: steam_loop
   - name: gasoline_railcar
+    heated: true
     label: Gasoline railcar
     model: gasoline_railcar.glb
     traction: fuel
@@ -78,6 +83,7 @@ stock:
     seats: 2
     sound: railcar_loop
   - name: diesel_locomotive
+    heated: true
     label: Diesel locomotive
     model: diesel_locomotive.glb
     traction: fuel
@@ -95,6 +101,7 @@ stock:
     seats: 2
     sound: diesel_loop
   - name: heavy_oil_locomotive
+    heated: true
     label: Fuel oil locomotive
     model: heavy_oil_locomotive.glb
     traction: fuel
@@ -112,6 +119,7 @@ stock:
     seats: 2
     sound: diesel_loop
   - name: diesel_electric_locomotive
+    heated: true
     label: Diesel-electric locomotive
     model: diesel_electric_locomotive.glb
     traction: fuel
@@ -129,6 +137,7 @@ stock:
     seats: 2
     sound: diesel_electric_loop
   - name: gas_turbine_locomotive
+    heated: true
     label: Gas turbine locomotive
     model: gas_turbine_locomotive.glb
     traction: fuel
@@ -146,6 +155,7 @@ stock:
     seats: 2
     sound: turbine_loop
   - name: electric_locomotive
+    heated: true
     label: Electric locomotive
     model: electric_locomotive.glb
     traction: electric
@@ -160,6 +170,7 @@ stock:
     seats: 2
     sound: electric_loop
   - name: battery_locomotive
+    heated: true
     label: Battery locomotive
     model: battery_locomotive.glb
     traction: battery
@@ -212,6 +223,7 @@ stock:
     max-speed: 28
     cargo: 9
   - name: passenger_coach
+    heated: true
     label: Passenger coach
     model: passenger_coach.glb
     length: 16
@@ -221,6 +233,7 @@ stock:
     max-speed: 28
     seats: 6
   - name: caboose
+    heated: true
     label: Caboose
     model: caboose.glb
     length: 9
@@ -295,6 +308,7 @@ stock:
   # ── along the endless line (0.76) ────────────────────────────────────
   # the rare one, behind blast doors: heavy, thirsty for anything, and armoured
   - name: armoured_locomotive
+    heated: true
     label: Armoured locomotive
     model: armoured_locomotive.glb
     traction: fuel

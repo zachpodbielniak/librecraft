@@ -489,6 +489,75 @@ craft_client_rv_move(
 	out->hit_z = out->hit_z || hit[2];
 }
 
+/* The parts of a train's car below its floor: the frame, the wheels (0.97).
+ * They are its model's, not blocks, and a use went through them, although a
+ * broken car says it is its wheels: they are the floor over them.  From just
+ * over the rails, so that the track under a car is reached as before. */
+#define UNDER_LOW  (0.8)
+#define UNDER_HIGH (2.0)
+
+static gboolean
+aim_under(
+	Rv             *rv,
+	const gdouble  *eye,
+	const gdouble  *dir,
+	gdouble         best,
+	LrgVoxelRayHit *hit
+){
+	gdouble far_[3] = { eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2] };
+	gdouble o[3];
+	gdouble d[3];
+	gdouble hi[3];
+	gdouble lo[3] = { 0.0, UNDER_LOW, 0.0 };
+	gdouble from = 0.0;
+	gdouble to = best;
+	guint sx;
+	guint sy;
+	guint sz;
+	gint a;
+
+	if (rv->train == 0)
+		return FALSE;
+	lrg_voxel_grid_get_size(rv->grid, &sx, &sy, &sz);
+	lrg_voxel_grid_to_local(rv->grid, eye, o);
+	lrg_voxel_grid_to_local(rv->grid, far_, d);
+	hi[0] = sx;
+	hi[1] = UNDER_HIGH;
+	hi[2] = sz;
+	/* from inside or above, the floor itself is what one looks at */
+	if (o[1] >= UNDER_HIGH && o[0] > 0.0 && o[0] < hi[0] && o[2] > 0.0 && o[2] < hi[2])
+		return FALSE;
+	for (a = 0; a < 3; a++)
+	{
+		gdouble t1;
+		gdouble t2;
+
+		d[a] -= o[a];
+		if (fabs(d[a]) < 1e-9)
+		{
+			if (o[a] < lo[a] || o[a] > hi[a])
+				return FALSE;
+			continue;
+		}
+		t1 = (lo[a] - o[a]) / d[a];
+		t2 = (hi[a] - o[a]) / d[a];
+		from = MAX(from, MIN(t1, t2));
+		to = MIN(to, MAX(t1, t2));
+	}
+	if (from > to || from >= best)
+		return FALSE;
+	memset(hit, 0, sizeof *hit);
+	hit->x = CLAMP((gint)floor(o[0] + d[0] * from), 0, (gint)sx - 1);
+	hit->y = 1;
+	hit->z = CLAMP((gint)floor(o[2] + d[2] * from), 0, (gint)sz - 1);
+	hit->id = lrg_voxel_grid_get_voxel(rv->grid, hit->x, hit->y, hit->z, NULL);
+	hit->prev_x = hit->x;
+	hit->prev_y = 0;
+	hit->prev_z = hit->z;
+	hit->distance = from;
+	return hit->id != LRG_VOXEL_AIR;
+}
+
 /**
  * craft_client_rv_aim: (skip)
  * @self: a client
@@ -513,6 +582,9 @@ craft_client_rv_aim(
 	gpointer value;
 	gboolean found = FALSE;
 	gdouble best = max_distance;
+	const CraftItemDef *held = craft_client_held(self);
+	/* what one builds or digs under a car is the ground there */
+	gboolean under = !craft_client_key_down(self, CRAFT_KEY_ATTACK) && (held == NULL || held->kind != CRAFT_ITEM_KIND_BLOCK);
 
 	if (self->rvs == NULL)
 		return FALSE;
@@ -525,6 +597,13 @@ craft_client_rv_aim(
 		if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, eye, max_distance + 1.0))
 			continue;
 		if (lrg_voxel_grid_raycast(rv->grid, LRG_VOXEL_RAY_VISIBLE, eye, dir, best, &hit) && hit.distance < best)
+		{
+			best = hit.distance;
+			*out_hit = hit;
+			*out_id = rv->id;
+			found = TRUE;
+		}
+		if (under && aim_under(rv, eye, dir, best, &hit))
 		{
 			best = hit.distance;
 			*out_hit = hit;
@@ -985,6 +1064,50 @@ craft_client_rv_car(
 	*car = rv->car;
 	*below = l[1] < 1.6;
 	return TRUE;
+}
+
+/**
+ * craft_client_rv_car_side: (skip)
+ * @self: a client
+ * @train: a train
+ * @car: a livable car of it
+ * @from: (array fixed-size=3): somebody
+ * @at: (out) (array fixed-size=3): the place on its floor's edge nearest to them
+ *
+ * Returns: whether its room is known here (0.97)
+ */
+gboolean
+craft_client_rv_car_side(
+	CraftClient   *self,
+	guint          train,
+	guint          car,
+	const gdouble *from,
+	gdouble       *at
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		gdouble l[3];
+		guint sx;
+		guint sz;
+
+		if (!rv->posed || rv->train != train || rv->car != car)
+			continue;
+		lrg_voxel_grid_get_size(rv->grid, &sx, NULL, &sz);
+		lrg_voxel_grid_to_local(rv->grid, from, l);
+		l[0] = CLAMP(l[0], 0.4, sx - 0.4);
+		l[1] = 1.7;
+		l[2] = CLAMP(l[2], 0.4, sz - 0.4);
+		lrg_voxel_grid_to_world(rv->grid, l, at);
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /**

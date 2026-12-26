@@ -16,6 +16,8 @@
 # fuel a second while it runs; 0: none), climate (a heater and AC).
 # 0.91: hover (it rides over water as over ground, and grips the same
 # everywhere).
+# 0.97: heated (a closed cab: whoever sits in it is out of the rain, and
+# warm while there is fuel for its engine).
 # 0.80: airtight (its cabin holds air while its doors are shut and its
 # battery lasts), solar (W its panels give at noon, in the open).
 # 0.97: half-length (a long land vehicle: its nose and tail, this far from
@@ -27,7 +29,7 @@ vehicles:
   - { name: atv, label: "ATV", mode: land, fuel: gasoline_canister, fluid: gasoline,
       tank: 12000, burn: 4.0, idle-burn: 0.25, max-speed: 16, reverse: 4, accel: 6, brake: 12, turn: 110, mass: 300,
       climb: 1, seats: 1, cargo: 9, health: 50, half-width: 0.6, height: 1.2, seat-height: 0.6, tow: 1.3 }
-  - { name: truck, label: "Pickup truck", mode: land, fuel: diesel_canister, fluid: diesel,
+  - { name: truck, label: "Pickup truck", heated: true, mode: land, fuel: diesel_canister, fluid: diesel,
       tank: 40000, burn: 6.0, idle-burn: 0.4, max-speed: 20, reverse: 5, accel: 4.5, brake: 10, turn: 70, mass: 2000,
       climb: 1, seats: 2, cargo: 27, health: 120, half-width: 0.95, height: 1.9, seat-height: 0.8, seat-side: 0.38, tow: 2.6 }
   - { name: boat, label: "Rowing boat", mode: water,
@@ -78,7 +80,7 @@ vehicles:
       grid: fifth_wheel, battery: 5000, water: 200000, generator: 0.8, climate: true,
       mass: 3600, cargo: 27, health: 220, half-width: 2.4, height: 3.8 }
   # the motorhome: driven from its cab, everything a travel trailer has behind it
-  - { name: motorhome, label: "Motorhome", mode: land, fuel: diesel_canister, fluid: diesel,
+  - { name: motorhome, label: "Motorhome", heated: true, mode: land, fuel: diesel_canister, fluid: diesel,
       tank: 80000, burn: 9.0, idle-burn: 0.6, max-speed: 17, reverse: 4, accel: 3, brake: 8, turn: 55, mass: 6500,
       climb: 1, seats: 2, cargo: 27, health: 260, half-width: 2.4, half-length: 6.0, height: 3.8, seat-height: 2.0,
       seat-forward: 3.5, seat-side: 1.5,
@@ -89,11 +91,11 @@ vehicles:
       max-speed: 9, reverse: 2, accel: 2, brake: 3, turn: 55, mass: 900,
       climb: 0, seats: 1, cargo: 18, health: 120, half-width: 2.4, height: 3.0, seat-height: 1.2,
       seat-forward: -3.0, grid-y: -0.8, battery: 600, water: 60000 }
-  - { name: barge, label: "River barge", mode: water, grid: barge, fuel: diesel_canister, fluid: diesel,
+  - { name: barge, label: "River barge", heated: true, mode: water, grid: barge, fuel: diesel_canister, fluid: diesel,
       tank: 60000, burn: 8.0, idle-burn: 0.5, max-speed: 7, reverse: 3, accel: 1.5, brake: 2, turn: 35, mass: 12000,
       climb: 0, seats: 2, cargo: 27, health: 300, half-width: 3.0, height: 3.0, seat-height: 1.2,
       seat-forward: -4.5, grid-y: -0.8, seat-side: 2.0, battery: 2000, water: 80000, generator: 0.6, climate: true }
-  - { name: airship, label: "Airship", mode: air, grid: airship, fuel: diesel_canister, fluid: diesel,
+  - { name: airship, label: "Airship", heated: true, mode: air, grid: airship, fuel: diesel_canister, fluid: diesel,
       tank: 80000, burn: 3.0, idle-burn: 1.0, max-speed: 14, reverse: 4, accel: 2, brake: 3, turn: 40, mass: 3000,
       climb: 0, seats: 2, cargo: 18, health: 200, half-width: 2.4, height: 3.8, seat-height: 1.0,
       seat-forward: 2.5, seat-side: 1.0, lift: 5, model-over: true, model-y: 4.2,

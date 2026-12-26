@@ -497,6 +497,11 @@ craft_rolling_stock_table_add_dir(
 			s->room = g_strcmp0(room, "true") == 0;
 		}
 		{
+			g_autofree gchar *heated = str(m, "heated");
+
+			s->heated = g_strcmp0(heated, "true") == 0;
+		}
+		{
 			g_autofree gchar *paint = str(m, "paint");
 			guint64 rgb = 0xffffff;
 

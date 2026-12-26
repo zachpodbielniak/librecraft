@@ -228,6 +228,36 @@ heat_near(
 					continue;
 				sum += h->heat * (1.0 - d / h->radius);
 			}
+	/* (0.97) and those in the room of the car or camper they are in: a
+	 * campfire on a deck car warmed nobody */
+	{
+		CraftVehicle *v = craft_mobile_grid_aboard(region, s->pos);
+		CraftCamper *c = (v != NULL) ? craft_vehicle_get_camper(v) : NULL;
+		gdouble l[3];
+		guint sx;
+		guint sy;
+		guint sz;
+
+		if (c != NULL)
+		{
+			lrg_voxel_grid_to_local(c->grid, s->pos, l);
+			lrg_voxel_grid_get_size(c->grid, &sx, &sy, &sz);
+			for (y = 0; y < (gint)sy; y++)
+				for (z = MAX(0, (gint)floor(l[2]) - r); z <= MIN((gint)sz - 1, (gint)floor(l[2]) + r); z++)
+					for (x = 0; x < (gint)sx; x++)
+					{
+						guint16 id = lrg_voxel_grid_get_voxel(c->grid, x, y, z, NULL);
+						HeatSource *h = (id != LRG_VOXEL_AIR) ? g_hash_table_lookup(heat_by_block, GUINT_TO_POINTER((guint)id)) : NULL;
+						gdouble d;
+
+						if (h == NULL || h->lit)
+							continue;
+						d = sqrt((x + 0.5 - l[0]) * (x + 0.5 - l[0]) + (y - 0.5 - l[1]) * (y - 0.5 - l[1]) + (z + 0.5 - l[2]) * (z + 0.5 - l[2]));
+						if (d <= h->radius)
+							sum += h->heat * (1.0 - d / h->radius);
+					}
+		}
+	}
 	(void)self;
 	return MIN(sum, 25.0);
 }
@@ -278,6 +308,7 @@ craft_needs_session_tick(
 	gdouble feels = 18.0;
 	guint flags = 0;
 	gboolean comfort = FALSE;
+	gboolean cab_warm = FALSE;
 
 	if (ms == NULL || (!ms->need_water && !ms->need_warmth))
 		return;
@@ -297,6 +328,10 @@ craft_needs_session_tick(
 
 		comfort = craft_mobile_grid_comfort(self, region, s, &in_camper);
 		air.sheltered = air.sheltered || in_camper;
+		/* (0.97) in a closed cab too: a driver froze to death, and got soaked,
+		 * at the wheel of a running engine */
+		if (craft_vehicles_cab(region, s, &cab_warm) || craft_railway_cab(self, s, &cab_warm))
+			air.sheltered = TRUE;
 	}
 	air.raining = (weather.kind == CRAFT_WEATHER_RAIN || weather.kind == CRAFT_WEATHER_STORM) && !air.sheltered;
 	air.heat = heat_near(self, region, s);
@@ -317,7 +352,7 @@ craft_needs_session_tick(
 		air.wetness = s->wetness;
 		air.insulation = insulation_of(s);
 		feels = craft_needs_feels(&air);
-		if (comfort)
+		if (comfort || (cab_warm && feels < 20.0))
 			feels = 20.0;
 		if (survival)
 			s->body_temp = craft_needs_body_step(s->body_temp, craft_needs_body_target(feels), ms->warmth_rate, 1.0);

@@ -180,6 +180,7 @@ fill_spec(
 	s->climate = flag(m, "climate");
 	s->airtight = s->grid != NULL && flag(m, "airtight");
 	s->hover = flag(m, "hover");
+	s->heated = flag(m, "heated");
 	s->solar = num(m, "solar", 0.0, 0.0, 100000.0);
 	s->half_length = num(m, "half-length", 0.0, 0.0, 10.0);
 	s->seat_forward = num(m, "seat-forward", 0.0, -10.0, 10.0);

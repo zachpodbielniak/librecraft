@@ -1262,6 +1262,8 @@ step_use(
 			return CRAFT_JOB_FAILED;
 		}
 		at[1] += 1.6;
+		/* (0.97) one with a room is its floor and walls, and long: its near side */
+		craft_client_rv_car_side(c, job->train, job->car, c->pos, at);
 	}
 	else if (job->rv != 0)
 	{
@@ -1292,6 +1294,7 @@ step_use(
 		/* its side fills the view: looked at is aimed at, if nothing is before it */
 		guint train = 0;
 		guint car = 0;
+		gboolean below = FALSE;
 		gdouble eye[3];
 		gdouble dir[3];
 
@@ -1299,7 +1302,10 @@ step_use(
 		if ((job->timer += dt) < 0.15)
 			return CRAFT_JOB_GOES_ON;
 		craft_client_eye(c, eye, dir);
-		if (!craft_client_trains_aim(c, eye, dir, 6.0, &train, &car) || train != job->train || car != job->car)
+		if (!(c->rv_has_target && craft_client_rv_car(c, c->rv_target_id, &train, &car, &below)) &&
+		    !craft_client_trains_aim(c, eye, dir, 6.0, &train, &car))
+			train = 0;
+		if (train != job->train || car != job->car)
 		{
 			job->why = g_strdup("cannot get the crosshair on that car: something is before it");
 			return CRAFT_JOB_FAILED;

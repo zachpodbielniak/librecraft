@@ -1170,11 +1170,57 @@ car_interact(
 	return TRUE;
 }
 
+/*
+ * sight_ends:
+ *
+ * How far one sees past tall grass, ferns and dead bushes, up to CRAFT_REACH
+ * (0.97): the block they stand before, or nothing.  They give way to whatever
+ * is behind them: a tuft took the blow meant for a zombie in it, and the use
+ * of a car it grew beside.  They are cut when nothing is behind them.
+ */
+static gdouble
+sight_ends(
+	CraftClient   *self,
+	const gdouble *eye,
+	const gdouble *dir
+){
+	gdouble from = 0.0;
+	guint i;
+
+	for (i = 0; i < 12 && from < CRAFT_REACH; i++)
+	{
+		LrgVoxelRayHit hit;
+		gdouble at[3];
+		gint cell[3];
+
+		if (!lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_ANY, eye[0] + dir[0] * from, eye[1] + dir[1] * from,
+		                             eye[2] + dir[2] * from, dir[0], dir[1], dir[2], CRAFT_REACH - from, &hit))
+			return CRAFT_REACH;
+		if (!craft_blocks_is_replaceable(self->registry, hit.id))
+			return from + hit.distance;
+		/* on, until it is behind */
+		from += hit.distance;
+		do
+		{
+			from += 0.05;
+			at[0] = eye[0] + dir[0] * from;
+			at[1] = eye[1] + dir[1] * from;
+			at[2] = eye[2] + dir[2] * from;
+			cell[0] = (gint)floor(at[0]);
+			cell[1] = (gint)floor(at[1]);
+			cell[2] = (gint)floor(at[2]);
+		}
+		while (cell[0] == hit.x && cell[1] == hit.y && cell[2] == hit.z);
+	}
+	return CRAFT_REACH;
+}
+
 static void
 interact(
 	CraftClient *self,
 	gdouble   dt
 ){
+	gdouble clear;
 	gdouble eye[3];
 	gdouble dir[3];
 	gfloat wheel;
@@ -1196,11 +1242,14 @@ interact(
 		craft_client_photo_forget_target(self);
 		return;
 	}
+	clear = (self->has_target && craft_blocks_is_replaceable(self->registry, self->target.id)) ? sight_ends(self, eye, dir)
+	        : self->has_target ? self->target.distance : CRAFT_REACH;
 	/* 0.60: a camper's block nearer than the world's is what is aimed at */
 	/* (0.77) whose name is shown */
-	self->looking_at = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 5.0) : 0;
+	self->looking_at = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? clear : 5.0) : 0;
 	self->rv_has_target = self->vehicle == 0 &&
-	                      craft_client_rv_aim(self, eye, dir, self->has_target ? self->target.distance : CRAFT_REACH,
+	                      craft_client_rv_aim(self, eye, dir, (self->has_target && craft_client_key_down(self, CRAFT_KEY_ATTACK)) ?
+	                                                              self->target.distance : clear,
 	                                          &self->rv_target, &self->rv_target_id);
 	if (self->photo != NULL || self->chat_open || self->paused || self->inventory_open || self->book_open || self->research_open || self->board_open)
 	{
@@ -1259,7 +1308,7 @@ interact(
 	 * behind it.  Whatever is in the hand, a use opens it */
 	if (self->vehicle == 0 && !self->train_driving && craft_client_key_pressed(self, CRAFT_KEY_USE))
 	{
-		gdouble reach = self->has_target ? self->target.distance + 0.3 : 5.0;
+		gdouble reach = self->has_target ? clear + 0.3 : 5.0;
 		guint id;
 		CraftClientEntity *e;
 
@@ -1281,7 +1330,7 @@ interact(
 	if (self->rv_has_target && craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
 	{
 		gdouble reach = MIN(craft_client_combat_reach(self), self->rv_target.distance);
-		guint id = aimed_entity(self, eye, dir, self->has_target ? MIN(self->target.distance, reach) : reach);
+		guint id = aimed_entity(self, eye, dir, MIN(clear, reach));
 		const CraftClientEntity *e = (id != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id)) : NULL;
 
 		if (e != NULL && g_strcmp0(e->kind, "vehicle") != 0)
@@ -1310,7 +1359,7 @@ interact(
 		guint tid = 0;
 		guint car = 0;
 
-		gdouble reach = self->has_target ? MIN(self->target.distance, 6.0) : 6.0;
+		gdouble reach = self->has_target ? MIN(clear, 6.0) : 6.0;
 
 		/* (0.97) a swing at somebody before the car is at them, sneaking or not */
 		gboolean at_someone = craft_client_key_pressed(self, CRAFT_KEY_ATTACK) &&
@@ -1343,7 +1392,7 @@ interact(
 	if (craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
 	{
 		gdouble reach = craft_client_combat_reach(self);
-		guint id = aimed_entity(self, eye, dir, self->has_target ? MIN(self->target.distance, reach) : reach);
+		guint id = aimed_entity(self, eye, dir, MIN(clear, reach));
 
 		if (id != 0)
 		{
@@ -1362,7 +1411,7 @@ interact(
 	if (craft_client_key_pressed(self, CRAFT_KEY_USE))
 	{
 		LrgVoxelRayHit *t = &self->target;
-		guint aimed = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? self->target.distance : 5.0) : 0;
+		guint aimed = (self->vehicle == 0) ? aimed_entity(self, eye, dir, self->has_target ? clear : 5.0) : 0;
 		CraftClientEntity *ae = (aimed != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(aimed)) : NULL;
 		gboolean offhand;
 

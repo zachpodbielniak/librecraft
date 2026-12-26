@@ -1148,6 +1148,59 @@ craft_grid_inv_open_case(
 }
 
 /**
+ * craft_grid_inv_lay_out: (skip)
+ * @self: the server
+ * @s: who opened it
+ * @inv: what a body has on it
+ *
+ * What is in a rig or backpack on a body is laid out beside it, when the
+ * player wears one already and could not put this one on (0.97): who comes
+ * back from the dead wears the respawn kit's rig, and all they had lost was
+ * in the other one, where they neither saw nor got it.  What does not find
+ * room stays inside.
+ *
+ * Returns: whether anything was laid out
+ */
+gboolean
+craft_grid_inv_lay_out(
+	CraftServer    *self,
+	CraftSession   *s,
+	CraftInventory *inv
+){
+	gboolean any = FALSE;
+	guint i;
+
+	for (i = 0; self->gear != NULL && i < craft_inventory_get_size(inv); i++)
+	{
+		CraftItemStack st = *craft_inventory_get(inv, i);
+		const CraftGearContainer *c = craft_item_stack_is_empty(&st) ? NULL : craft_gear_table_container(self->gear, st.item);
+		GArray *items;
+		guint k;
+		guint to = 0;
+
+		if (c == NULL || st.data == 0 || (c->kind != CRAFT_GEAR_KIND_RIG && c->kind != CRAFT_GEAR_KIND_BACKPACK))
+			continue;
+		k = (c->kind == CRAFT_GEAR_KIND_RIG) ? CRAFT_GRID_GEAR_RIG : CRAFT_GRID_GEAR_BACKPACK;
+		if (grid_on(s) && craft_item_stack_is_empty(craft_inventory_get(s->gear, k)))
+			continue;
+		items = store_take(self, st.data);
+		while (items->len > 0)
+		{
+			while (to < craft_inventory_get_size(inv) && !craft_item_stack_is_empty(craft_inventory_get(inv, to)))
+				to++;
+			if (to == craft_inventory_get_size(inv))
+				break;
+			craft_inventory_set(inv, to, &g_array_index(items, CraftGridItem, 0).stack);
+			g_array_remove_index(items, 0);
+			any = TRUE;
+		}
+		/* (an empty list leaves no entry behind) */
+		store_put(self, st.data, items);
+	}
+	return any;
+}
+
+/**
  * craft_grid_inv_die: (skip)
  * @self: the server
  * @region: the player's region
@@ -1448,6 +1501,13 @@ craft_grid_inv_put_on_stack(
 	if (!craft_item_stack_is_empty(craft_inventory_get(s->gear, k)))
 		return FALSE;
 	craft_inventory_set(s->gear, k, stack);
+	/* what is in it comes with it, as when it is put on by hand; it stayed
+	 * in the store, unseen, and was gone when the bag was packed again */
+	if (!unpack(self, s, k))
+	{
+		craft_inventory_set(s->gear, k, NULL);
+		return FALSE;
+	}
 	s->inv_dirty = TRUE;
 	return TRUE;
 }

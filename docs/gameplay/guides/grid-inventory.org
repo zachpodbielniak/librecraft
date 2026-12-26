@@ -40,7 +40,7 @@ Only what is in your secure container comes back with you when you die (along wi
 Your body stays where you fell, with everything else on it.
 1. Respawn. The HUD says where your body lies ("What you lost: 52 m ahead").
 2. Go back and use the body to open it.
-3. Take your backpack and click it onto your back: everything that was in it comes back with it. Shift-click the rest into your grids.
+3. Take your backpack and click it onto your back: everything that was in it comes back with it. Shift-click the rest into your grids. If you already wear one, its things lie beside it.
 
 Be quick: anyone may loot your body, people will pick at it (0.57), and after three days it is gone.
 

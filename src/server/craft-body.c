@@ -386,6 +386,13 @@ craft_bodies_interact(
 	craft_entity_get_position(e, pos);
 	if (fabs(pos[0] - s->pos[0]) > 6.0 || fabs(pos[1] - s->pos[1]) > 6.0 || fabs(pos[2] - s->pos[2]) > 6.0)
 		return TRUE;
+	/* what is in a bag they cannot put on is laid out for them (0.97) */
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(craft_body_get_cargo(CRAFT_BODY(e)));
+
+		if (inv != NULL)
+			(void)craft_grid_inv_lay_out(self, s, inv);
+	}
 	s->container_open = TRUE;
 	s->container_vehicle = id;
 	s->container[0] = (gint)floor(pos[0]);

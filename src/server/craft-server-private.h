@@ -1787,6 +1787,9 @@ gchar       *craft_grid_inv_wear             (CraftServer       *self,
 void         craft_grid_inv_open_case        (CraftServer       *self,
                                               CraftSession      *s,
                                               gint               slot);
+gboolean     craft_grid_inv_lay_out          (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftInventory    *inv);
 void         craft_grid_inv_die              (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,

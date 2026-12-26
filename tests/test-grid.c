@@ -589,6 +589,108 @@ test_body(
 	BOT_WAIT(b, bot_count_kind(b, "body") == 0);
 }
 
+/*
+ * a backpack that goes straight onto the back, out of a body with a
+ * shift-click and from the ground, brings what is in it (0.97)
+ */
+static void
+test_bag_brings_contents(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint id = 0;
+
+	(void)data;
+	BOT_WAIT(b, b->grid_gear[2].item == ITEM("gamma_container"));
+	on_cursor(w, "daypack", 1);
+	put(b, PUT_GEAR, 1, 0, 0, FALSE);
+	command(w, "/give Hero bread 6");
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 6);
+	take(b, (guint)slot_with(b, ITEM("bread")), 0);
+	put(b, AT_BACKPACK, 0, 0, 0, FALSE);
+	command(w, "/kill");
+	BOT_WAIT(b, b->dead);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	BOT_WAIT(b, !b->dead);
+	BOT_WAIT(b, bot_count_kind(b, "body") == 1);
+	g_assert_cmpuint(bot_count(b, ITEM("bread")), ==, 0);
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "body") == 0)
+			id = GPOINTER_TO_UINT(k);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, b->container[0].item == ITEM("daypack"));
+	/* 1. out of the body */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 6);
+	g_assert_cmpuint(b->grid_where[slot_with(b, ITEM("bread"))], ==, AT_BACKPACK);
+	/* 2. off, onto the ground, and picked up again */
+	take(b, 101u, 0);
+	BOT_WAIT(b, b->cursor.item == ITEM("daypack"));
+	g_assert_cmpuint(bot_count(b, ITEM("bread")), ==, 0);
+	put(b, PUT_DROP, 0, 0, 0, FALSE);
+	BOT_WAIT(b, b->cursor.item == 0);
+	command(w, "/tp ~ ~ ~-1");
+	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 6);
+}
+
+/*
+ * who comes back with a rig on (a respawn kit's) finds what was in the one
+ * they died with laid out on their body (0.97): it was hidden in there, and
+ * could not be had
+ */
+static void
+test_body_laid_out(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint id = 0;
+	guint i;
+
+	(void)data;
+	BOT_WAIT(b, b->grid_gear[2].item == ITEM("gamma_container"));
+	on_cursor(w, "daypack", 1);
+	put(b, PUT_GEAR, 1, 0, 0, FALSE);
+	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
+	command(w, "/give Hero bread 6");
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 6);
+	i = (guint)slot_with(b, ITEM("bread"));
+	take(b, i, 0);
+	put(b, AT_BACKPACK, 0, 0, 0, FALSE);
+	command(w, "/kill");
+	BOT_WAIT(b, b->dead);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	BOT_WAIT(b, !b->dead);
+	on_cursor(w, "daypack", 1);
+	put(b, PUT_GEAR, 1, 0, 0, FALSE);
+	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
+	BOT_WAIT(b, bot_count_kind(b, "body") == 1);
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "body") == 0)
+			id = GPOINTER_TO_UINT(k);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, b->container[0].item == ITEM("daypack") && b->container[1].item == ITEM("bread"));
+	g_assert_cmpuint(b->container[1].count, ==, 6);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 201u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 6);
+	/* and there is no more in the old one: it is not doubled */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	bot_pump(b, 300);
+	g_assert_cmpuint(b->container[1].item, ==, 0);
+	g_assert_cmpuint(bot_count(b, ITEM("bread")), ==, 6);
+}
+
 int
 main(
 	int    argc,
@@ -599,5 +701,7 @@ main(
 	g_test_add_func("/grid/placing", test_placing);
 	g_test_add("/grid/carrying", World, NULL, world_setup, test_carrying, world_teardown);
 	g_test_add("/grid/body", World, NULL, world_setup, test_body, world_teardown);
+	g_test_add("/grid/bag-brings-contents", World, NULL, world_setup, test_bag_brings_contents, world_teardown);
+	g_test_add("/grid/body-laid-out", World, NULL, world_setup, test_body_laid_out, world_teardown);
 	return g_test_run();
 }

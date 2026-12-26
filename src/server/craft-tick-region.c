@@ -23,6 +23,7 @@
 #include <math.h>
 #include <string.h>
 
+#define CROWD           (0.8)     /* mobs nearer to each other than this edge apart */
 #define MAX_PACKETS_PER_TICK (256)
 #define BLOCK_STATES_MAX     (8192)   /* changes per BLOCK_STATES packet: 128 KiB */
 
@@ -1330,6 +1331,60 @@ craft_entity_tick_keep_out(
 	gdouble         *vel
 ){
 	craft_hideout_keep_out(ctx->server, pos, vel, ctx->dt);
+}
+
+/**
+ * craft_entity_tick_crowd:
+ * @ctx: the region's tick context
+ * @entity: a mob
+ * @pos: (array fixed-size=3): its position
+ * @vel: (array fixed-size=3) (inout): its velocity
+ *
+ * Mobs that stand in one another edge apart (0.97): a horde is a crowd, not
+ * a stack.
+ */
+void
+craft_entity_tick_crowd(
+	CraftEntityTick *ctx,
+	CraftEntity     *entity,
+	const gdouble   *pos,
+	gdouble         *vel
+){
+	guint i;
+
+	for (i = 0; i < ctx->region->entities->len; i++)
+	{
+		CraftEntity *o = g_ptr_array_index(ctx->region->entities, i);
+		gdouble at[3];
+		gdouble dx;
+		gdouble dz;
+		gdouble d;
+
+		if (o == entity || !CRAFT_IS_MOB(o) || craft_entity_is_removed(o))
+			continue;
+		craft_entity_get_position(o, at);
+		dx = pos[0] - at[0];
+		dz = pos[2] - at[2];
+		if (fabs(dx) >= CROWD || fabs(dz) >= CROWD || fabs(pos[1] - at[1]) >= 1.5)
+			continue;
+		d = sqrt(dx * dx + dz * dz);
+		if (d >= CROWD)
+			continue;
+		/* in the very same place: each its own way, by its number */
+		if (d < 0.01)
+		{
+			gdouble a = (craft_entity_get_id(entity) * 2.399963);
+
+			dx = cos(a);
+			dz = sin(a);
+			d = 1.0;
+			vel[0] += dx * 1.6;
+			vel[2] += dz * 1.6;
+			continue;
+		}
+		vel[0] += dx / d * (CROWD - d) * 2.2;
+		vel[2] += dz / d * (CROWD - d) * 2.2;
+	}
 }
 
 /**

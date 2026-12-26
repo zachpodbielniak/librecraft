@@ -1,0 +1,145 @@
+/*
+ * craft-brain.h: an agent that plays by itself (0.97)
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+#ifndef CRAFT_BRAIN_H
+#define CRAFT_BRAIN_H
+
+#if !defined(LIBRECRAFT_CLIENT_INSIDE) && !defined(LIBRECRAFT_COMPILATION)
+#error "Only <librecraft-client.h> can be included directly."
+#endif
+
+#include <glib-object.h>
+
+G_BEGIN_DECLS
+
+/**
+ * CraftBrainStep:
+ * @CRAFT_BRAIN_STEP_NONE: nothing to do for the guide
+ * @CRAFT_BRAIN_STEP_GATHER: have so many of something
+ * @CRAFT_BRAIN_STEP_CRAFT: make something
+ * @CRAFT_BRAIN_STEP_PLACE: set something down
+ * @CRAFT_BRAIN_STEP_USE: use a block that stands somewhere
+ * @CRAFT_BRAIN_STEP_SEARCH: look through containers
+ * @CRAFT_BRAIN_STEP_CONSUME: eat or drink
+ * @CRAFT_BRAIN_STEP_FIGHT: kill something
+ * @CRAFT_BRAIN_STEP_GO: get to a place
+ * @CRAFT_BRAIN_STEP_DRIVE: fuel a train or a vehicle, or drive it
+ * @CRAFT_BRAIN_STEP_WAIT: let time pass
+ * @CRAFT_BRAIN_STEP_STOW: put something into the secure container
+ *
+ * What a step of the guide asks for.
+ */
+typedef enum
+{
+	CRAFT_BRAIN_STEP_NONE,
+	CRAFT_BRAIN_STEP_GATHER,
+	CRAFT_BRAIN_STEP_CRAFT,
+	CRAFT_BRAIN_STEP_PLACE,
+	CRAFT_BRAIN_STEP_USE,
+	CRAFT_BRAIN_STEP_SEARCH,
+	CRAFT_BRAIN_STEP_CONSUME,
+	CRAFT_BRAIN_STEP_FIGHT,
+	CRAFT_BRAIN_STEP_GO,
+	CRAFT_BRAIN_STEP_DRIVE,
+	CRAFT_BRAIN_STEP_WAIT,
+	CRAFT_BRAIN_STEP_STOW
+} CraftBrainStep;
+
+/**
+ * CraftBrainRule:
+ * @CRAFT_BRAIN_RULE_RESPAWN: dead
+ * @CRAFT_BRAIN_RULE_FLEE: something is near and the player is nearly dead
+ * @CRAFT_BRAIN_RULE_FIGHT: something is near
+ * @CRAFT_BRAIN_RULE_CLOSE: a window is open that nobody needs
+ * @CRAFT_BRAIN_RULE_HEAL: medicine is carried and wanted
+ * @CRAFT_BRAIN_RULE_DRINK: thirsty, with something to drink
+ * @CRAFT_BRAIN_RULE_EAT: hungry, with something to eat
+ * @CRAFT_BRAIN_RULE_FIND_FOOD: hungry, with nothing
+ * @CRAFT_BRAIN_RULE_THINK: the guide's step is not understood yet
+ * @CRAFT_BRAIN_RULE_STEP: what the guide says
+ * @CRAFT_BRAIN_RULE_LOOT: a container nobody searched is near
+ * @CRAFT_BRAIN_RULE_ROAM: see something else
+ *
+ * What the brain does next, the first that holds.
+ */
+typedef enum
+{
+	CRAFT_BRAIN_RULE_RESPAWN,
+	CRAFT_BRAIN_RULE_FLEE,
+	CRAFT_BRAIN_RULE_FIGHT,
+	CRAFT_BRAIN_RULE_CLOSE,
+	CRAFT_BRAIN_RULE_HEAL,
+	CRAFT_BRAIN_RULE_DRINK,
+	CRAFT_BRAIN_RULE_EAT,
+	CRAFT_BRAIN_RULE_FIND_FOOD,
+	CRAFT_BRAIN_RULE_THINK,
+	CRAFT_BRAIN_RULE_STEP,
+	CRAFT_BRAIN_RULE_LOOT,
+	CRAFT_BRAIN_RULE_ROAM
+} CraftBrainRule;
+
+/**
+ * CraftBrainSense:
+ * @dead: the player is dead
+ * @window: a window is open
+ * @health: 0 to 20
+ * @food: 0 to 20
+ * @water: 0 to 20 (20 in a mode without thirst)
+ * @foe: how far the nearest enemy is, below 0 for none
+ * @medicine: some is carried
+ * @drink: something to drink is carried
+ * @meal: something to eat is carried
+ * @step: what the guide asks for
+ * @understood: whether @step is known
+ * @step_rests: it failed a moment ago
+ * @loot: a container nobody searched is near
+ * @food_rests: food was looked for in vain a moment ago
+ *
+ * What the table decides by.
+ */
+typedef struct
+{
+	gboolean       dead;
+	gboolean       window;
+	gdouble        health;
+	gdouble        food;
+	gdouble        water;
+	gdouble        foe;
+	gboolean       medicine;
+	gboolean       drink;
+	gboolean       meal;
+	CraftBrainStep step;
+	gboolean       understood;
+	gboolean       step_rests;
+	gboolean       loot;
+	gboolean       food_rests;
+} CraftBrainSense;
+
+CraftBrainRule
+craft_brain_decide(
+	const CraftBrainSense *sense
+);
+
+const gchar *
+craft_brain_rule_to_string(
+	CraftBrainRule rule
+);
+
+CraftBrainStep
+craft_brain_read_step(
+	const gchar *title,
+	const gchar *text
+);
+
+GPtrArray *
+craft_brain_named_in(
+	const gchar         *text,
+	const gchar * const *names,
+	guint                most
+);
+
+G_END_DECLS
+
+#endif /* CRAFT_BRAIN_H */

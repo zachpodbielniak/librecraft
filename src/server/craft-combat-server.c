@@ -190,6 +190,13 @@ craft_combat_hurt_player(
 	}
 	if (dmg->burn > 0.0)
 		s->burn_ticks = MAX(s->burn_ticks, (guint)(dmg->burn * self->tick_rate));
+	/* (0.97) by whom, for the word of their death */
+	{
+		CraftEntity *by = (dmg->attacker != 0) ? craft_region_find_entity(region, dmg->attacker) : NULL;
+		const gchar *kind = (by != NULL) ? craft_entity_get_kind(by) : NULL;
+
+		s->last_hurt_kind = (kind == NULL) ? NULL : (g_strcmp0(kind, "human") == 0) ? (dmg->type == CRAFT_DAMAGE_BALLISTIC ? "stranger's bullet" : "stranger") : kind;
+	}
 	craft_player_hurt_by(self, region, s, amount, "weapon");
 }
 

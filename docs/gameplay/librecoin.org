@@ -50,7 +50,7 @@ Use an exchange terminal (steel, glass, two microchips, a computer and a network
 
 | Who | Where | Stays |
 |-----+-------+-------|
-| The broker | in the settlement nearest the spawn, if there is one | 5 days |
+| The broker | in a settlement 500 to 1,500 blocks from the spawn (0.97; it was the nearest, which in the city modes is where you begin) | 5 days |
 | Somebody in a long coat | somewhere wild, 400 to 1 400 blocks out; you are told only roughly | 3 days |
 | The orbital trader | on the Moon | 8 days |
 

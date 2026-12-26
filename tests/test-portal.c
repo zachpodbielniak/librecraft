@@ -1882,7 +1882,7 @@ test_recipes_portal(void)
 		g_autofree gchar *page = get(&b, "/recipes?q=9mm", &status, NULL);
 
 		g_assert_cmpuint(status, ==, 200);
-		g_assert_nonnull(strstr(page, ">Round 9mm fmj</a>"));
+		g_assert_nonnull(strstr(page, ">9mm FMJ round</a>"));
 		g_assert_null(strstr(page, ">Bolt rifle</a>"));
 	}
 	{

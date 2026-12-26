@@ -161,6 +161,24 @@ is_doorstep(
 	       fabs(self->level->spawn[2] - d->centre[1]) - d->half < NEWCOMERS;
 }
 
+/**
+ * craft_territory_by_the_door: (skip)
+ * @self: the server
+ * @x: block X
+ * @z: block Z
+ *
+ * Returns: whether a place is by the world's spawn, where nobody armed is
+ *   to appear (0.97)
+ */
+gboolean
+craft_territory_by_the_door(
+	CraftServer *self,
+	gdouble      x,
+	gdouble      z
+){
+	return fabs(self->level->spawn[0] - x) < NEWCOMERS && fabs(self->level->spawn[2] - z) < NEWCOMERS;
+}
+
 /* has a player made any of it their own? */
 static gboolean
 is_owned(
@@ -599,7 +617,7 @@ craft_territory_region_tick(
 				if (MAX(dx, dz) > NEAR)
 					continue;
 				district_tick(self, region, ms, d, people);
-				if (dx <= 0.0 && dz <= 0.0)
+				if (dx <= 0.0 && dz <= 0.0 && !is_doorstep(self, d))
 				{
 					g_mutex_lock(&self->territory->lock);
 					ground_of = d->holder;

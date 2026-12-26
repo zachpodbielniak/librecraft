@@ -226,6 +226,12 @@ craft_mob_new(
 G_DECLARE_FINAL_TYPE(CraftProjectile, craft_projectile, CRAFT, PROJECTILE, CraftEntity)
 
 void
+craft_mob_stagger(
+	CraftMob *self,
+	guint     ticks
+);
+
+void
 craft_mob_alert(
 	CraftMob      *self,
 	const gdouble *pos

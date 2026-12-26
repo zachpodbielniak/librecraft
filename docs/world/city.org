@@ -10,12 +10,25 @@
 
 There are two city kinds. Both put people's works on the land: cities, towns and villages of streets and buildings, farms, highways between them and railways through the country.
 
-- *=city2=* (0.67) is what new worlds of the zombie-survival and haul-or-nothing modes use, and "Cities" in the new-world screen. It stands on overworld3's land (biomes that blend; [[file:generation.org][The overworld generator]]) and plans irregular settlements. [[#city2][What is different]] comes first below.
+- *=city3=* (0.97) is what new worlds of the living-world, zombie-survival and haul-or-nothing modes use, and "Cities" in the new-world screen: =city2= with the faults that playing found taken out ([[#city3][below]]).
+- *=city2=* (0.67) is what they used before. It stands on overworld3's land (biomes that blend; [[file:generation.org][The overworld generator]]) and plans irregular settlements. [[#city2][What is different]] comes first below.
 - *=city=* (0.56) stands on overworld2's land, and every settlement is a square grid. Worlds made with it keep it: their terrain never changes. =tests/test-golden.c= pins both land and buildings of the released kinds by checksum.
 
 From [[#cells][Cells]] on, this page describes what the two share, and says so where =city2= differs.
 
 [[file:../images/m60-metro.png]]
+
+* city3: city2, lived in (0.97)
+:PROPERTIES:
+:CUSTOM_ID: city3
+:END:
+Terrain that has been generated never changes, so what was wrong with =city2='s buildings is right in a kind of its own. Streets, lots and shapes are the same; =mainline2= is the endless line with the same changes.
+
+- *Stairs can be climbed.* Every flight has headroom, and nothing stands before its foot. In =city2= half the steps could not be walked up.
+- *Upstairs doorways are free.* A bed used to stand in the gap between two bedrooms, and whoever lived behind it never came out.
+- *Towns have fuel.* A gas station fits on smaller lots and comes eight times as often: about half of all towns have one, where one of seven had.
+
+Worlds made before keep their kind.
 
 * city2: settlements that are not squares (0.67)
 :PROPERTIES:
@@ -200,6 +213,8 @@ The new items found there: canned beans and soup and energy bars (food), soda (a
 :CUSTOM_ID: doors
 :END:
 =door= and =door_open= are the two states of a door: using either turns it into the other, with the half above or below. A shut door is a thin panel at the back of its block and collides; an open one swings to the side and does not. Doors keep their facing.
+
+*Garage doors* (0.97) roll up and down as one, with the use key on any part of them. The rolled-up door is =garage_door_open= under the lintel; the low byte of its state is how many cells hung below. Coming down it stops at whatever stands in the way.
 
 * Railways
 :PROPERTIES:

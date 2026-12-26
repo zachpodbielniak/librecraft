@@ -21,6 +21,7 @@
 
 #include "common/core/craft-error.h"
 #include "common/core/craft-info.h"
+#include "common/core/craft-judge.h"
 #include "common/core/craft-types.h"
 #include "common/net/craft-packet.h"
 #include "common/net/craft-ip.h"

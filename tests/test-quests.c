@@ -113,13 +113,14 @@ setup(
 	const gchar *disabled[] = { NULL };
 	guint n;
 
-	(void)data;
 	w->dir = bot_tmp_dir();
 	w->mods = g_build_filename(w->dir, "mods", NULL);
 	write_file(w->mods, "qmode/mod.yaml", "id: qmode\nversion: \"1\"\nside: server\napi: 1\n");
 	write_file(w->mods, "qmode/modes/quest-test.yaml",
-	           "extends: survival\nlabel: Quest test\ndescription: contracts\nworld: { generator: flat }\n"
-	           "factions: [villagers, scavs]\nsystems: { monsters: false }\n");
+	           (data == NULL) ? "extends: survival\nlabel: Quest test\ndescription: contracts\nworld: { generator: flat }\n"
+	                            "factions: [villagers, scavs]\nsystems: { monsters: false }\n"
+	                          : "extends: survival\nlabel: Quest test\ndescription: contracts\nworld: { generator: flat }\n"
+	                            "systems: { monsters: false }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
@@ -231,6 +232,19 @@ test_offers(
 	commandf(w, "/tp ~40 ~ ~");
 	commandf(w, "/contract accept 1");
 	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "go back to the trader"));
+}
+
+/* a world without factions has work too (0.97): jobs that are nobody's */
+static void
+test_open(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	ask(w);
+	g_assert_nonnull(strstr(offers_text(w->bot), "2. "));
+	commandf(w, "/contract accept 1");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Taken:"));
 }
 
 /* 0.68: each offer once a day: dropped, over a restart, not offered again;
@@ -540,6 +554,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/quests/offers", World, NULL, setup, test_offers, teardown);
+	g_test_add("/quests/open", World, "no factions", setup, test_open, teardown);
 	g_test_add("/quests/once", World, NULL, setup, test_once, teardown);
 	g_test_add("/quests/fetch", World, NULL, setup, test_fetch, teardown);
 	g_test_add("/quests/clear", World, NULL, setup, test_clear, teardown);

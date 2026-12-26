@@ -805,6 +805,26 @@ drive_to(
 	halt(w);
 }
 
+/* whether the guide's step is done for the player (0.97: driving, fuelling and cars count) */
+static gboolean
+guide_did(
+	World       *w,
+	const gchar *step
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, w->server->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftSession *s = v;
+
+		if (g_strcmp0(s->name, "Hero") == 0 && s->guide_have != NULL)
+			return GPOINTER_TO_UINT(g_hash_table_lookup(s->guide_have, step)) == G_MAXUINT;
+	}
+	return FALSE;
+}
+
 static void
 test_two_stops(
 	World         *w,
@@ -839,6 +859,8 @@ test_two_stops(
 	set_chase(w, 70.0);
 	cab(w);
 	drive_to(w, a.x - 100.0, 18.0);
+	g_assert_true(guide_did(w, "fill"));
+	g_assert_true(guide_did(w, "drive"));
 	look_at(w, &l);
 	g_assert_cmpfloat(fabs(l.x - (a.x - 100.0)), <, 25.0);
 	chased = chase_of(w);

@@ -195,7 +195,7 @@ default_spawn_tick(
 		craft_world_generator_zone_at(ctx->server->generator, (gint)floor(one->pos[0]), (gint)floor(one->pos[2]), NULL, &danger);
 	}
 	/* (the server may keep monsters off whatever the mode says: ignored here until 0.78) */
-	if (!s->monsters || !ctx->server->spawn_monsters || craft_mode_context_count_mobs(ctx, TRUE) >= 8.0 * danger * MAX(1u, ctx->region->sessions->len))
+	if (!s->monsters || !ctx->server->spawn_monsters || craft_mode_context_count_mobs(ctx, TRUE) >= (night ? s->crowd_night : s->crowd) * danger * MAX(1u, ctx->region->sessions->len))
 		return TRUE;
 	for (i = 0; i < s->spawns->len; i++)
 	{
@@ -814,7 +814,9 @@ craft_mode_context_spawn(
 	{
 		gdouble at[3] = { x, y, z };
 
-		if (CRAFT_IS_MOB(e) && craft_mob_is_hostile(CRAFT_MOB(e)) && craft_player_quiet_near(ctx->region, at))
+		/* (0.97) nobody armed by the door everyone comes in by, however long one stands there */
+		if (CRAFT_IS_MOB(e) && craft_mob_is_hostile(CRAFT_MOB(e)) &&
+		    (craft_player_quiet_near(ctx->region, at) || (CRAFT_IS_HUMAN(e) && craft_territory_by_the_door(ctx->server, at[0], at[2]))))
 			return FALSE;
 	}
 	craft_entity_set_position(e, x, y, z);

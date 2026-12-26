@@ -23,7 +23,7 @@ typedef struct
 } KeyName;
 
 /* mouse buttons share the code space, offset so they never clash */
-#define MOUSE_BASE (1000)
+#define MOUSE_BASE CRAFT_INPUT_MOUSE_BASE
 
 static const KeyName key_names[] = {
 	{ "SPACE", KEY_SPACE }, { "ESCAPE", KEY_ESCAPE }, { "ENTER", KEY_ENTER }, { "TAB", KEY_TAB },
@@ -52,6 +52,22 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.train_reverse", "client.controls.keys.horn",
 	"client.controls.keys.party_mark", "client.controls.keys.photo", "client.controls.keys.swap_hands"
 };
+
+static gint key_code(const gchar *name);
+
+/**
+ * craft_client_key_code: (skip)
+ * @name: a key as the configuration names it ("E", "LEFT_SHIFT", "MOUSE_LEFT")
+ *
+ * Returns: its code, a mouse button's from %CRAFT_INPUT_MOUSE_BASE on; -1
+ *   for a name nobody knows (0.97)
+ */
+gint
+craft_client_key_code(
+	const gchar *name
+){
+	return key_code(name);
+}
 
 /*
  * key_code:
@@ -341,6 +357,87 @@ ground_ready(
 	       (c.y <= (self->min_y >> CRAFT_CHUNK_SHIFT) || lrg_voxel_world_has_chunk(self->world, c.x, c.y - 1, c.z));
 }
 
+#define SHOULDER       (0.31)   /* how far off a doorway one may be and still go in */
+
+/*
+ * into_the_doorway:
+ *
+ * Somebody walking at a doorway who catches its frame by less than a
+ * shoulder is let in: a step to the side, no more than @most this frame.
+ * Doors of trains and campers stand anywhere between the world's blocks, so
+ * one walked at their middle and stuck (0.97).
+ */
+static void
+into_the_doorway(
+	CraftClient *self,
+	gdouble      ux,
+	gdouble      uz,
+	gdouble      most
+){
+	gdouble from[3] = { self->pos[0], self->pos[1], self->pos[2] };
+	guint i;
+
+	for (i = 0; i < 6; i++)
+	{
+		gdouble side = (i % 2 == 0 ? 1.0 : -1.0) * SHOULDER * (i / 2 + 1) / 3.0;
+		gdouble over[3] = { -uz * side, 0.0, ux * side };
+		gdouble on[3] = { ux * 0.4, 0.0, uz * 0.4 };
+		LrgVoxelMoveD mv;
+		gboolean opens;
+
+		craft_client_rv_move(self, over, &mv);
+		memcpy(self->pos, mv.position, sizeof from);
+		craft_client_rv_move(self, on, &mv);
+		opens = (mv.position[0] - self->pos[0]) * ux + (mv.position[2] - self->pos[2]) * uz > 0.35;
+		memcpy(self->pos, from, sizeof from);
+		if (!opens)
+			continue;
+		side = CLAMP(side, -most, most);
+		over[0] = -uz * side;
+		over[2] = ux * side;
+		craft_client_rv_move(self, over, &mv);
+		self->pos[0] = mv.position[0];
+		self->pos[2] = mv.position[2];
+		return;
+	}
+}
+
+/*
+ * open_view:
+ *
+ * Which way one sees furthest from here: a game that begins (0.97) with
+ * one's nose against a wall begins badly.  A little to either side counts
+ * as well, so it is not through a crack.
+ */
+static gdouble
+open_view(
+	CraftClient *self
+){
+	gdouble far[16];
+	gdouble eye[3] = { self->pos[0], self->pos[1] + CRAFT_PLAYER_EYE_HEIGHT, self->pos[2] };
+	guint best = 0;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(far); i++)
+	{
+		gdouble a = i * 2.0 * G_PI / G_N_ELEMENTS(far);
+		gdouble dir[3] = { -sin(a), 0.0, -cos(a) };
+		LrgVoxelRayHit hit;
+		guint id;
+
+		far[i] = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], 40.0, &hit)
+		         ? hit.distance : 40.0;
+		if (craft_client_rv_aim(self, eye, dir, far[i], &hit, &id))
+			far[i] = hit.distance;
+	}
+#define SEEN(I) (2.0 * far[I] + far[((I) + 1) % G_N_ELEMENTS(far)] + far[((I) + G_N_ELEMENTS(far) - 1) % G_N_ELEMENTS(far)])
+	for (i = 1; i < G_N_ELEMENTS(far); i++)
+		if (SEEN(i) > SEEN(best) + 1.0)
+			best = i;
+#undef SEEN
+	return best * 360.0 / G_N_ELEMENTS(far);
+}
+
 /*
  * move_player:
  *
@@ -493,6 +590,7 @@ move_player(
 	{
 		gdouble motion[3];
 		LrgVoxelMoveD mv;
+		gboolean wanted;
 
 		/* in double: exact however far from the origin the player walks */
 		motion[0] = self->vel[0] * dt;
@@ -500,10 +598,16 @@ move_player(
 		motion[2] = self->vel[2] * dt;
 		/* 0.60: a camper's floor and walls first, then the world */
 		craft_client_rv_move(self, motion, &mv);
+		/* hardly any of the way they wanted to go: past a door's frame? */
+		wanted = len > 0.0 && mv.grounded && !swimming && !self->flying && !craft_client_key_down(self, CRAFT_KEY_SNEAK) &&
+		         (mv.hit_x || mv.hit_z) &&
+		         (mv.position[0] - self->pos[0]) * wx + (mv.position[2] - self->pos[2]) * wz < 0.25 * speed * dt;
 		self->pos[0] = mv.position[0];
 		self->pos[1] = mv.position[1];
 		self->pos[2] = mv.position[2];
 		self->on_ground = mv.grounded;
+		if (wanted)
+			into_the_doorway(self, wx, wz, 0.6 * speed * dt);
 		if (mv.hit_y)
 			self->vel[1] = 0.0;
 		/* swimming into a ledge with jump held: climb out */
@@ -759,50 +863,123 @@ aimed_entity(
 	return best;
 }
 
+/* something for oneself, whatever one looks at */
+static gboolean
+taken_in(
+	const CraftItemDef *held
+){
+	return held != NULL && (held->food > 0 || held->heal > 0.0 || g_strcmp0(held->name, "water_bottle") == 0 || g_strcmp0(held->name, "soda") == 0 ||
+	                        g_strcmp0(held->name, "pocket_computer") == 0 || g_strcmp0(held->name, "cleaning_kit") == 0);
+}
+
+/* the trader of a stall: the nearest within a few blocks of it, 0 for none */
+static guint
+trader_at(
+	CraftClient *self,
+	gdouble      x,
+	gdouble      y,
+	gdouble      z
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+	gdouble least = 4.0;
+
+	g_hash_table_iter_init(&iter, self->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = hypot(hypot(e->pos[0] - x, e->pos[2] - z), e->pos[1] - y);
+
+		if (g_str_has_prefix(e->kind, "trader_") && d < least)
+		{
+			least = d;
+			best = e->id;
+		}
+	}
+	return best;
+}
+
+/*
+ * opens_instead:
+ *
+ * With a gun or a bow in the hand the use key fires it.  Pointed from close
+ * by at something that answers to use, it is a hand on a door: unless one
+ * has just fired, or an enemy is in the way, or is sneaking.
+ */
+static gboolean
+opens_instead(
+	CraftClient *self
+){
+	const LrgVoxelRayHit *t = self->rv_has_target ? &self->rv_target : &self->target;
+
+	if (!craft_client_key_pressed(self, CRAFT_KEY_USE) || craft_client_key_down(self, CRAFT_KEY_SNEAK) ||
+	    g_get_monotonic_time() < self->next_shot + G_USEC_PER_SEC)
+		return FALSE;
+	if (self->looking_at != 0)
+	{
+		/* one gets into a truck and talks to a shopkeeper with it in the hand as
+		 * well: nobody means to shoot them from an arm's length */
+		const CraftClientEntity *e = g_hash_table_lookup(self->entities, GUINT_TO_POINTER(self->looking_at));
+
+		return e != NULL && hypot(e->pos[0] - self->pos[0], e->pos[2] - self->pos[2]) < 4.0 &&
+		       (craft_client_vehicle_spec(self, (CraftClientEntity *)e) != NULL || g_strcmp0(e->kind, "robot") == 0 ||
+		        g_str_has_prefix(e->kind, "trader_") ||
+		        (g_strcmp0(e->kind, "human") == 0 && e->extra != NULL && g_variant_lookup(e->extra, "job", "&s", NULL)));
+	}
+	if ((!self->rv_has_target && !self->has_target) || t->distance > 3.2)
+		return FALSE;
+	if (self->rv_has_target)
+		return craft_camper_fixture_of(self->registry, t->id) != CRAFT_CAMPER_FIXTURE_NONE;
+	return self->usable != NULL && g_hash_table_contains(self->usable, GUINT_TO_POINTER((guint)craft_parts_whole(self->parts, t->id)));
+}
+
+/* what one lays from machine to machine: held at a machine it is to be laid
+ * there, not to open its window (0.97) */
+static gboolean
+is_line(
+	const CraftItemDef *held
+){
+	static const gchar *const lines[] = {
+		"cable", "dc_wire", "industrial_cable", "hv_line", "pipe", "item_pipe", "network_cable", "fibre_line", "conveyor_belt", "fast_conveyor",
+		"express_conveyor", NULL
+	};
+
+	return held != NULL && g_strv_contains(lines, held->name);
+}
+
 static gboolean
 is_usable_block(
 	CraftClient *self,
 	guint16      id
 ){
 	/* a fridge's top is the fridge, half a bed the bed */
-	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, craft_parts_whole(self->parts, id));
-
+	guint16 whole = craft_parts_whole(self->parts, id);
 	const CraftItemDef *held = craft_client_held(self);
+	GVariant *on;
 
-	/* an empty hand, or a tool meant for blocks (a wrench sets a device, a
-	 * multimeter reads a network, an igniter lights a portal frame): the
-	 * server decides what using the block does (machines, power devices,
-	 * logistics, fuel pumps, switches and breakers open or flip) */
-	if (held == NULL || g_strcmp0(held->name, "wrench") == 0 || g_strcmp0(held->name, "multimeter") == 0 ||
-	    g_strcmp0(held->name, "portal_igniter") == 0)
-		return TRUE;
-	if (g_strcmp0(name, "crafting_table") == 0 || g_strcmp0(name, "tnt") == 0 || g_strcmp0(name, "furnace") == 0 ||
-	    g_strcmp0(name, "chest") == 0 || g_strcmp0(name, "combustion_generator") == 0 || g_strcmp0(name, "pumpjack") == 0 ||
-	    g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0 || g_strcmp0(name, "computer") == 0 ||
-	    g_strcmp0(name, "loot_chest") == 0 || g_strcmp0(name, "bed") == 0 || g_strcmp0(name, "trade_stall") == 0)
-		return TRUE;
-	/* peripherals (0.39): a drive's slot, a monitor's touch, a radio's range; a robot dock (0.40) */
-	if (g_strcmp0(name, "disk_drive") == 0 || g_strcmp0(name, "monitor") == 0 || g_strcmp0(name, "advanced_monitor") == 0 ||
-	    g_strcmp0(name, "radio") == 0 || g_strcmp0(name, "radio_relay") == 0 || g_strcmp0(name, "robot_dock") == 0)
-		return TRUE;
-	/* (0.89) what wants something in the hand: the Colossus's altar its effigy,
-	 * a hidden stop's generator and pumps fuel, its levers a weight.  The hand
-	 * was used instead, and none of them could be worked */
+	if (is_line(held) && lrg_voxel_block_registry_get_connects(self->registry, whole) != 0)
+		return FALSE;
+	/* an empty hand uses whatever it touches, and the server decides what that
+	 * does; with something in the other hand only what answers (0.97) */
+	if (self->usable == NULL || g_hash_table_contains(self->usable, GUINT_TO_POINTER((guint)whole)))
+		return self->usable != NULL || held == NULL;
+	if (held == NULL)
+		return craft_client_offhand(self) == NULL;
+	/* a wrench on a device, a seed on its soil: the server said what goes on what */
+	on = g_hash_table_lookup(self->used_on, GUINT_TO_POINTER((guint)held->id));
+	if (on == NULL)
+		return FALSE;
 	{
-		static const gchar *const wanting[] = {
-			"colossus_altar", "emergency_generator", "pump_panel", "blast_lever", "card_reader", "shed_lock", "code_dial", "door_crank",
-			"breaker_red", "breaker_yellow", "breaker_green", "breaker_blue", "key_cabinet", "turntable_control", "vent_cover", NULL
-		};
+		gsize n = 0;
+		const guint16 *blocks = g_variant_get_fixed_array(on, &n, sizeof(guint16));
+		gsize i;
 
-		if (name != NULL && g_strv_contains(wanting, name))
-			return TRUE;
+		for (i = 0; i < n; i++)
+			if (blocks[i] == id)
+				return TRUE;
+		return n == 0;
 	}
-	/* tools used on blocks: a hoe tills, seeds plant (the server decides) */
-	if (held != NULL && held->tool == CRAFT_TOOL_HOE &&
-	    (g_strcmp0(name, "dirt") == 0 || g_strcmp0(name, "grass") == 0 || g_strcmp0(name, "meadow_grass") == 0 ||
-	     g_strcmp0(name, "dry_grass") == 0 || g_strcmp0(name, "tundra_grass") == 0 || g_strcmp0(name, "marsh_grass") == 0))
-		return TRUE;
-	return held != NULL && g_strcmp0(held->name, "wheat_seeds") == 0 && g_strcmp0(name, "farmland") == 0;
 }
 
 /*
@@ -1016,7 +1193,10 @@ interact(
 	if (self->dead)
 	{
 		if (IsKeyPressed(KEY_R) || craft_ui_nav_pressed(CRAFT_PAD_NAV_ACCEPT))
+		{
+			self->weapon_pick = TRUE;
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0));
+		}
 		return;
 	}
 
@@ -1042,6 +1222,20 @@ interact(
 	if (self->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return;
 	self->attack_cooldown = MAX(0.0, self->attack_cooldown - dt);
+	/* (0.97) one does not wake with empty hands and a pistol at the belt */
+	if (self->weapon_pick && self->grid_on)
+	{
+		guint i;
+
+		for (i = 0; i < 4; i++)
+			if (!craft_item_stack_is_empty(&self->inv[i]))
+			{
+				if (craft_item_stack_is_empty(&self->inv[self->selected]))
+					craft_client_set_selected(self, i);
+				self->weapon_pick = FALSE;
+				break;
+			}
+	}
 	held = craft_client_held(self);
 
 	/* (0.96) a body before anything it lies on or in: a car, a camper, a chest
@@ -1062,6 +1256,33 @@ interact(
 			craft_client_hands_swing(self, FALSE);
 			return;
 		}
+	}
+
+	/* (0.97) inside a car or a camper every wall is within reach, and took the
+	 * keys from whatever one was really doing: a creature before it is hit, a
+	 * gun is fired, and what is eaten or drunk is eaten and drunk */
+	if (self->rv_has_target && craft_client_key_pressed(self, CRAFT_KEY_ATTACK))
+	{
+		gdouble reach = MIN(craft_client_combat_reach(self), self->rv_target.distance);
+		guint id = aimed_entity(self, eye, dir, self->has_target ? MIN(self->target.distance, reach) : reach);
+		const CraftClientEntity *e = (id != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(id)) : NULL;
+
+		if (e != NULL && g_strcmp0(e->kind, "vehicle") != 0)
+		{
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", id));
+			craft_client_hands_swing(self, FALSE);
+			self->attack_cooldown = 0.4;
+			return;
+		}
+	}
+	if (self->rv_has_target && !craft_client_key_down(self, CRAFT_KEY_ATTACK) && !opens_instead(self) && craft_client_combat_update(self, dt))
+		return;
+	if (self->rv_has_target && craft_client_key_pressed(self, CRAFT_KEY_USE) && !craft_client_key_down(self, CRAFT_KEY_SNEAK) &&
+	    craft_camper_fixture_of(self->registry, self->rv_target.id) == CRAFT_CAMPER_FIXTURE_NONE && taken_in(held))
+	{
+		craft_client_hands_swing(self, FALSE);
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+		return;
 	}
 
 	/* a train's car (0.48): a hit picks it up (its owner), a use gets in,
@@ -1106,8 +1327,9 @@ interact(
 	}
 	dig(self, dt);
 
-	/* a gun or bow in hand takes the use key (0.41) */
-	if (craft_client_combat_update(self, dt))
+	/* a gun or bow in hand takes the use key (0.41); not from a door or a
+	 * shelf right before one, when nobody is being shot at (0.97) */
+	if (!opens_instead(self) && craft_client_combat_update(self, dt))
 		return;
 
 	if (craft_client_key_pressed(self, CRAFT_KEY_USE))
@@ -1117,6 +1339,12 @@ interact(
 		CraftClientEntity *ae = (aimed != 0) ? g_hash_table_lookup(self->entities, GUINT_TO_POINTER(aimed)) : NULL;
 		gboolean offhand;
 
+		/* (0.97) at the wheel with a canister in the hand: into its own tank */
+		if (self->vehicle != 0 && held != NULL && g_str_has_suffix(held->name, "canister") && g_strcmp0(held->name, "canister") != 0)
+		{
+			craft_client_vehicles_interact(self, self->vehicle);
+			return;
+		}
 		/* a vehicle under the crosshair: get in, fuel or repair it, or its cargo */
 		if (ae != NULL && craft_client_vehicle_spec(self, ae) != NULL)
 		{
@@ -1144,10 +1372,11 @@ interact(
 			                                                craft_client_key_down(self, CRAFT_KEY_SNEAK)));
 			return;
 		}
-		/* a trader (0.37): its stall's trade window */
+		/* a trader (0.37): its stall's trade window; sneaking, its work (0.64; never sent until 0.97) */
 		if (ae != NULL && g_str_has_prefix(ae->kind, "trader_"))
 		{
-			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", aimed, FALSE));
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", aimed,
+			                                                craft_client_key_down(self, CRAFT_KEY_SNEAK)));
 			return;
 		}
 
@@ -1164,7 +1393,19 @@ interact(
 		/* a server into the rack, or out of it (0.83) */
 		if (craft_client_racks_use(self))
 			return;
-		if (self->has_target && is_usable_block(self, t->id) && !IsKeyDown(KEY_LEFT_SHIFT))
+		/* (0.97) sneaking at a stall is asking who stands behind it for work */
+		if (self->has_target && craft_client_key_down(self, CRAFT_KEY_SNEAK) &&
+		    g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, craft_parts_whole(self->parts, t->id)), "trade_stall") == 0)
+		{
+			guint trader = trader_at(self, t->x + 0.5, t->y, t->z + 0.5);
+
+			if (trader != 0)
+			{
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", trader, TRUE));
+				return;
+			}
+		}
+		if (self->has_target && is_usable_block(self, t->id) && !craft_client_key_down(self, CRAFT_KEY_SNEAK))
 		{
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", t->x, t->y, t->z));
 			craft_client_hands_swing(self, FALSE);
@@ -1330,6 +1571,17 @@ craft_client_update_player(
 		craft_client_rv_frame(self, !riding);
 		if (!riding && !self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
 			move_player(self, dt);
+	}
+	if (self->look_about > 0.0)
+	{
+		/* they looked for themselves, or stand on something and it is time */
+		if (self->yaw != 0.0 || self->pitch != 0.0)
+			self->look_about = 0.0;
+		else if (self->on_ground && ground_ready(self) && (self->look_about -= dt) <= 0.0)
+		{
+			self->yaw = open_view(self);
+			self->look_about = 0.0;
+		}
 	}
 	interact(self, dt);
 

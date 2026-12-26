@@ -424,6 +424,35 @@ draw_item(
 	}
 }
 
+/**
+ * craft_client_hands_draw_item: (skip)
+ * @self: a client in its 3D pass
+ * @def: an item
+ * @at: (array fixed-size=3): where its middle is
+ * @turn: degrees about the vertical
+ * @size: how large, in blocks
+ *
+ * An item lying in the world, as it looks in a hand (0.97).
+ */
+void
+craft_client_hands_draw_item(
+	CraftClient        *self,
+	const CraftItemDef *def,
+	const gdouble      *at,
+	gfloat              turn,
+	gfloat              size
+){
+	rlDrawRenderBatchActive();
+	rlDisableBackfaceCulling();
+	rlPushMatrix();
+	rlTranslatef((gfloat)(at[0] - self->origin[0]), (gfloat)(at[1] - self->origin[1]), (gfloat)(at[2] - self->origin[2]));
+	rlRotatef(turn, 0.0f, 1.0f, 0.0f);
+	draw_item(self, def, at, as_block(self, def) ? size * 0.7f : size);
+	rlDrawRenderBatchActive();
+	rlPopMatrix();
+	rlEnableBackfaceCulling();
+}
+
 /* whether a picture is of something long that points along itself: a gun */
 static gboolean
 is_gun(
@@ -589,7 +618,7 @@ draw_hand(
 		/* a shield: its face ahead, beside the view */
 		rlTranslatef(side * 0.02f, 0.02f, 0.0f);
 		rlRotatef(-side * 14.0f, 0.0f, 1.0f, 0.0f);
-		draw_item(self, def, eye, 0.80f);
+		draw_item(self, def, eye, g_strcmp0(def->name, "pocket_knife") == 0 ? 0.42f : 0.80f);
 	}
 	else
 	{
@@ -599,7 +628,8 @@ draw_hand(
 		rlRotatef(side * 12.0f, 0.0f, 0.0f, 1.0f);
 		if (side < 0.0f)
 			rlScalef(-1.0f, 1.0f, 1.0f);
-		draw_item(self, def, eye, 0.62f);
+		/* (0.97) a knife or a bottle is no spade: it filled a third of the view */
+		draw_item(self, def, eye, (def->kind == CRAFT_ITEM_KIND_TOOL && g_strcmp0(def->name, "pocket_knife") != 0) ? 0.62f : 0.40f);
 	}
 	rlDrawRenderBatchActive();
 	rlPopMatrix();
@@ -700,15 +730,17 @@ craft_client_hands_draw_player(
 		rlDrawRenderBatchActive();
 		rlDisableBackfaceCulling();
 		rlPushMatrix();
-		rlTranslatef((gfloat)(feet[0] - self->origin[0]), (gfloat)(feet[1] + 0.95 - self->origin[1]), (gfloat)(feet[2] - self->origin[2]));
+		rlTranslatef((gfloat)(feet[0] - self->origin[0]), (gfloat)(feet[1] + 0.86 - self->origin[1]), (gfloat)(feet[2] - self->origin[2]));
 		rlRotatef((gfloat)yaw, 0.0f, 1.0f, 0.0f);
-		rlTranslatef(side * 0.42f, 0.0f, -0.32f);
+		rlTranslatef(side * 0.34f, 0.0f, -0.14f);
 		if (as_block(self, def))
 			draw_item(self, def, at, 0.35f);
 		else
 		{
 			rlRotatef(90.0f, 0.0f, 1.0f, 0.0f);
-			draw_item(self, def, at, 0.65f);
+			/* (as in one's own hand: a knife is no sword) */
+			draw_item(self, def, at, (def->kind == CRAFT_ITEM_KIND_TOOL || (self->combat != NULL && craft_combat_table_weapon(self->combat, def->id) != NULL &&
+			                                                                g_strcmp0(def->name, "pocket_knife") != 0)) ? 0.65f : 0.36f);
 		}
 		rlDrawRenderBatchActive();
 		rlPopMatrix();

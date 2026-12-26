@@ -17,7 +17,7 @@ Some [[file:modes.org][world modes]] (=wilderness=, and later zombie-survival an
 :CUSTOM_ID: thirst
 :END:
 Ten drops over the food bar: 20 points, like food.
-- One point goes every 40 seconds, so a full bar lasts about thirteen minutes (two thirds of a day). It goes twice as fast when you are hot, three times while you are sick, and times the mode's =water_rate=.
+- One point goes every 75 seconds, so a full bar lasts about 25 minutes (a day and a quarter; 40 seconds before 0.97). It goes twice as fast when you are hot, three times while you are sick, and times the mode's =water_rate=.
 - At nothing, you lose a point of health every four seconds.
 - Peaceful worlds never get thirsty (as they never starve).
 

@@ -110,7 +110,7 @@ setup(
 	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
 	w->reg = craft_blocks_load(NULL, &error);
 	g_assert_no_error(error);
-	w->gen = craft_world_generator_new(w->reg, "city2", craft_world_seed_from_string("librecraft"), -256, 511, &error);
+	w->gen = craft_world_generator_new(w->reg, "city3", craft_world_seed_from_string("librecraft"), -256, 511, &error);
 	g_assert_no_error(error);
 	cell = craft_world_generator_city_cell(w->gen);
 	for (i = -5; i <= 5 && !found; i++)
@@ -628,7 +628,6 @@ test_fight(
 	WAIT_LONG(w->bot, bot_chat_contains(w->bot, "have been driven off") || bot_chat_contains(w->bot, "have taken this ground"), 100);
 }
 
-/* 8. a year of fights nobody saw: some ground changes hands, a player's never */
 /* where everyone first sets foot is left in peace, whoever holds it: a
  * patrol there killed people within seconds of joining */
 static void
@@ -656,14 +655,16 @@ test_doorstep(
 	g_assert_no_error(error);
 	start(w);
 	hold(w, "bandits", &x, &z);
-	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "held by the Bandits"));
 	for (i = 0; i < 12; i++)
 	{
 		bot_pump(w->bot, 1000);
 		g_assert_cmpuint(one_of(w, "bandit"), ==, 0);
 	}
+	/* (0.97) nor is anybody welcomed with whose ground it would be */
+	g_assert_false(bot_chat_contains(w->bot, "held by the Bandits"));
 }
 
+/* 8. a year of fights nobody saw: some ground changes hands, a player's never */
 static void
 test_owned(
 	World         *w,

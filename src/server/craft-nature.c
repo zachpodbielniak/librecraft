@@ -28,6 +28,9 @@
 #include <yaml-glib.h>
 #include <string.h>
 
+#define GARAGE_WIDTH  (12)   /* columns to either side that move with a garage door */
+#define GARAGE_HEIGHT (8)
+
 #define RANDOM_TICKS_PER_CHUNK (3)
 #define GROWING_TICKS          (10)    /* ticks between two looks for chunks with something that grows */
 #define GROWING_LOOKS          (64u)   /* chunks looked through in one */
@@ -601,6 +604,42 @@ craft_nature_dig(
 	return FALSE;
 }
 
+/* whether somebody's body is in a cell, feet or head */
+static gboolean
+stood_in(
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint i;
+
+#define IN(AT, W, H) ((AT)[0] + (W) > x && (AT)[0] - (W) < x + 1 && (AT)[2] + (W) > z && (AT)[2] - (W) < z + 1 && (AT)[1] < y + 1 && (AT)[1] + (H) > y)
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		const CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (!s->dead && s->mode != CRAFT_GAME_MODE_SPECTATOR && IN(s->pos, 0.25, 1.75))
+			return TRUE;
+	}
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble at[3];
+		gdouble w;
+		gdouble h;
+
+		if (!CRAFT_IS_MOB(e) || craft_entity_is_removed(e))
+			continue;
+		craft_entity_get_position(e, at);
+		craft_entity_get_size(e, &w, &h);
+		if (IN(at, w - 0.05, h - 0.05))
+			return TRUE;
+	}
+#undef IN
+	return FALSE;
+}
+
 /**
  * craft_nature_toggle_door: (skip)
  * @self: the server
@@ -630,11 +669,77 @@ craft_nature_toggle_door(
 	/* its own other half only, not a door standing on it */
 	gint dy = craft_parts_other_half(self->parts, region->world, x, y, z, id);
 
+	/* (0.97) not onto whoever stands in it: they were stuck in it for good
+	 * when a townsman shut his door behind him */
+	if (to == shut && (stood_in(region, x, y, z) || (dy != 0 && stood_in(region, x, y + dy, z))))
+		return;
 	set_block(self, region, x, y, z, to, lrg_voxel_world_get_state(region->world, x, y, z));
 	if (dy != 0 && loaded(region, x, y + dy, z))
 		set_block(self, region, x, y + dy, z, to, lrg_voxel_world_get_state(region->world, x, y + dy, z));
 	if (lock && to == open)
 		craft_space_door_opened(self, x, y, z);
+}
+
+/*
+ * toggle_garage_door:
+ *
+ * A garage door (0.97) moves as one: every column of it beside the one used
+ * rolls up into its topmost cell, which remembers how many hung below, or
+ * comes down again as far as nothing stands in the way.
+ */
+static void
+toggle_garage_door(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 shut = block(self, "garage_door");
+	guint16 rolled = block(self, "garage_door_open");
+	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	guint16 facing = lrg_voxel_world_get_state(region->world, x, y, z) & 0xFF00u;
+	gint dir;
+	gint along;
+
+	/* the way it runs: where more of it is */
+	along = (lrg_voxel_world_get_voxel(region->world, x + 1, y, z) == id || lrg_voxel_world_get_voxel(region->world, x - 1, y, z) == id) ? 0 : 1;
+	for (dir = -1; dir <= 1; dir += 2)
+	{
+		gint i;
+
+		for (i = (dir < 0) ? 0 : 1; i < GARAGE_WIDTH; i++)
+		{
+			gint cx = x + ((along == 0) ? i * dir : 0);
+			gint cz = z + ((along == 1) ? i * dir : 0);
+			gint top = y;
+			gint n;
+
+			if (!loaded(region, cx, y, cz) || lrg_voxel_world_get_voxel(region->world, cx, y, cz) != id)
+				break;
+			if (id == shut)
+			{
+				while (top - y < GARAGE_HEIGHT && loaded(region, cx, top + 1, cz) && lrg_voxel_world_get_voxel(region->world, cx, top + 1, cz) == shut)
+					top++;
+				for (n = 0; n < GARAGE_HEIGHT && loaded(region, cx, top - n - 1, cz) &&
+				     lrg_voxel_world_get_voxel(region->world, cx, top - n - 1, cz) == shut; n++)
+					set_block(self, region, cx, top - n - 1, cz, LRG_VOXEL_AIR, 0);
+				set_block(self, region, cx, top, cz, rolled, (guint16)(facing | (guint)n));
+			}
+			else
+			{
+				guint below = lrg_voxel_world_get_state(region->world, cx, top, cz) & 0xFFu;
+
+				/* (in a low doorway the roll is where a head is) */
+				if (stood_in(region, cx, top, cz))
+					continue;
+				for (n = 1; n <= (gint)MIN(below, (guint)GARAGE_HEIGHT) && loaded(region, cx, top - n, cz) &&
+				     lrg_voxel_world_get_voxel(region->world, cx, top - n, cz) == LRG_VOXEL_AIR && !stood_in(region, cx, top - n, cz); n++)
+					set_block(self, region, cx, top - n, cz, shut, facing);
+				set_block(self, region, cx, top, cz, shut, facing);
+			}
+		}
+	}
 }
 
 /* ── trees from saplings ─────────────────────────────────────────────── */
@@ -1029,6 +1134,16 @@ craft_nature_use_block(
 	    id == block(self, "airlock_door") || id == block(self, "airlock_door_open"))
 	{
 		craft_nature_toggle_door(self, region, x, y, z);
+		return TRUE;
+	}
+
+	/* a garage door, all of it (0.97) */
+	if (id == block(self, "garage_door") || id == block(self, "garage_door_open"))
+	{
+		gboolean up = id == block(self, "garage_door");
+
+		toggle_garage_door(self, region, x, y, z);
+		craft_region_sound(self, region, up ? "door_open" : "door_close", x + 0.5, y + 0.5, z + 0.5);
 		return TRUE;
 	}
 

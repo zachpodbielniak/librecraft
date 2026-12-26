@@ -1,0 +1,2972 @@
+/* craft-control-acts.c - what a controller can do, with the player's own keys and mouse
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Every act here turns the head, holds keys and clicks (craft-client-
+ * input.c) and then looks at what came of it.  Two things only are not a
+ * hand's: the head turns at once, and filling the crafting grid goes
+ * through the recipe book's own button (craft_client_recipes_fill()).
+ *
+ * Walking finds a path through the loaded blocks (libregnum's
+ * its own search: a step up is a jump, three down is a drop) and
+ * follows it cell by cell; when it gets no nearer it jumps, opens the door
+ * in the way or looks for another path.
+ */
+
+#include "craft-control-private.h"
+
+#include <math.h>
+#include <string.h>
+
+#define REACH      (4.4)    /* blocks the arm reaches (the client's own is 5) */
+#define EYE        (1.62)
+
+/* ── hand and head ───────────────────────────────────────────────────── */
+
+/**
+ * craft_control_action: (skip)
+ * @c: the client
+ * @key: what a key is for
+ * @seconds: how long; 0 for a tap
+ *
+ * Presses whatever is bound to it.
+ */
+void
+craft_control_action(
+	CraftClient *c,
+	CraftKey     key,
+	gdouble      seconds
+){
+	craft_input_hold(c->keys[key], seconds);
+}
+
+/**
+ * craft_control_look_at: (skip)
+ * @c: the client
+ * @at: (array fixed-size=3): a place
+ */
+void
+craft_control_look_at(
+	CraftClient   *c,
+	const gdouble *at
+){
+	gdouble eye[3];
+	gdouble dir[3];
+	gdouble dx;
+	gdouble dy;
+	gdouble dz;
+
+	craft_client_eye(c, eye, dir);
+	dx = at[0] - eye[0];
+	dy = at[1] - eye[1];
+	dz = at[2] - eye[2];
+	if (hypot(dx, dz) > 1e-6)
+		c->yaw = atan2(-dx, -dz) * 180.0 / G_PI;
+	c->pitch = CLAMP(atan2(dy, hypot(dx, dz)) * 180.0 / G_PI, -89.0, 89.0);
+}
+
+static gdouble
+away(
+	const gdouble *a,
+	const gdouble *b
+){
+	return hypot(hypot(a[0] - b[0], a[1] - b[1]), a[2] - b[2]);
+}
+
+/* the next of the places on a cell worth aiming at: its middle, then its sides */
+static void
+aim_point(
+	const gint *cell,
+	guint       n,
+	gdouble    *at
+){
+	static const gdouble where[][3] = {
+		{ 0.5, 0.5, 0.5 }, { 0.5, 0.95, 0.5 }, { 0.5, 0.05, 0.5 }, { 0.05, 0.5, 0.5 }, { 0.95, 0.5, 0.5 }, { 0.5, 0.5, 0.05 }, { 0.5, 0.5, 0.95 },
+		{ 0.2, 0.8, 0.2 }, { 0.8, 0.8, 0.8 }, { 0.2, 0.2, 0.8 }, { 0.8, 0.2, 0.2 }
+	};
+	guint i;
+
+	for (i = 0; i < 3; i++)
+		at[i] = cell[i] + where[n % G_N_ELEMENTS(where)][i];
+}
+
+#define AIM_POINTS (11u)
+
+#define WORLD_OR_LEAVE G_STMT_START { (void)command; if (!craft_control_playing(self, call)) return; go_on(self->client); } G_STMT_END
+
+/* the pause menu is left before anything is done in the world: a stray Escape
+ * opened it, and a paused world answers nothing */
+static void
+go_on(
+	CraftClient *c
+){
+	if (c->paused)
+		craft_client_set_paused(c, FALSE);
+}
+
+/* ── walking ─────────────────────────────────────────────────────────── */
+
+/**
+ * craft_control_walk_clear: (skip)
+ * @w: a walk
+ */
+void
+craft_control_walk_clear(
+	CraftWalk *w
+){
+	g_clear_pointer(&w->path, g_array_unref);
+}
+
+/**
+ * craft_control_walk_to: (skip)
+ * @w: a walk
+ * @x: where to
+ * @y: where to
+ * @z: where to
+ * @within: how near is there
+ */
+void
+craft_control_walk_to(
+	CraftWalk *w,
+	gdouble    x,
+	gdouble    y,
+	gdouble    z,
+	gdouble    within
+){
+	craft_control_walk_clear(w);
+	memset(w, 0, sizeof(*w));
+	w->goal[0] = x;
+	w->goal[1] = y;
+	w->goal[2] = z;
+	w->within = MAX(within, 0.4);
+	w->best = G_MAXDOUBLE;
+}
+
+/* one cell the search has been to */
+typedef struct
+{
+	gint    at[3];
+	guint   from;      /* the one before it in the list, itself for the first */
+	gfloat  cost;
+	gfloat  whole;     /* the cost, and what is left as the crow flies */
+	gboolean done;
+} Node;
+
+#define MOST_NODES (30000u)
+
+/* the block in a cell: the world's, or that of a train car or camper standing there */
+static guint16
+block_in(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	guint16 id = lrg_voxel_world_get_voxel(c->world, x, y, z);
+	gdouble mid[3] = { x + 0.5, y + 0.5, z + 0.5 };
+
+	return (id != LRG_VOXEL_AIR) ? id : craft_client_rv_voxel(c, mid);
+}
+
+/* a door, gate or hatch: a player opens it on the way */
+static gboolean
+is_door(
+	CraftClient *c,
+	guint16      id
+){
+	const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(c->registry, id) : NULL;
+
+	return name != NULL && strstr(name, "_open") == NULL && strstr(name, "doorway") == NULL && (strstr(name, "door") != NULL || strstr(name, "gate") != NULL) && strstr(name, "blast") == NULL &&
+	       strstr(name, "reinforced") == NULL && strstr(name, "crank") == NULL && strstr(name, "gateway") == NULL;
+}
+
+/* how high a block fills its cell: 0 when nothing stops a body */
+static gfloat
+height_of(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	guint16 id = block_in(c, x, y, z);
+	const LrgVoxelBox *boxes;
+	const gchar *name;
+	gfloat top = 0.0f;
+	guint n = 0;
+	guint i;
+
+	if (id == LRG_VOXEL_AIR || !lrg_voxel_block_registry_is_collidable(c->registry, id))
+		return 0.0f;
+	/* (an open door stands aside) */
+	name = lrg_voxel_block_registry_get_name(c->registry, id);
+	if (name != NULL && (strstr(name, "door_open") != NULL || strstr(name, "doorway") != NULL))
+		return 0.0f;
+	boxes = lrg_voxel_block_registry_get_collision_boxes(c->registry, id, &n);
+	if (boxes == NULL || n == 0)
+		return 1.0f;
+	for (i = 0; i < n; i++)
+		top = MAX(top, boxes[i].max[1]);
+	return top;
+}
+
+/* what it costs to have the feet in a cell; below 0: they cannot be there */
+static gfloat
+foothold(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	guint16 id = block_in(c, x, y, z);
+	gfloat cost = 1.0f;
+
+	if (height_of(c, x, y, z) > 0.6f)
+	{
+		if (!is_door(c, id))
+			return -1.0f;
+		cost += 2.0f;
+	}
+	if (height_of(c, x, y + 1, z) > 0.0f && !is_door(c, block_in(c, x, y + 1, z)))
+		return -1.0f;
+	if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id))
+	{
+		const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
+
+		/* swum through, but for lava */
+		return (name != NULL && strstr(name, "lava") != NULL) ? -1.0f : 4.0f;
+	}
+	if (height_of(c, x, y, z) > 0.0f || height_of(c, x, y - 1, z) > 0.55f)
+		return cost;
+	id = block_in(c, x, y - 1, z);
+	return (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id)) ? 4.0f : -1.0f;
+}
+
+/* the open list: a heap of node numbers, the cheapest first */
+static void
+heap_push(
+	GArray      *heap,
+	const Node  *nodes,
+	guint        n
+){
+	guint i = heap->len;
+
+	g_array_append_val(heap, n);
+	while (i > 0)
+	{
+		guint up = (i - 1) / 2;
+		guint *h = (guint *)heap->data;
+
+		if (nodes[h[up]].whole <= nodes[h[i]].whole)
+			break;
+		n = h[up];
+		h[up] = h[i];
+		h[i] = n;
+		i = up;
+	}
+}
+
+static guint
+heap_pop(
+	GArray     *heap,
+	const Node *nodes
+){
+	guint *h = (guint *)heap->data;
+	guint best = h[0];
+	guint i = 0;
+
+	h[0] = h[heap->len - 1];
+	g_array_set_size(heap, heap->len - 1);
+	for (;;)
+	{
+		guint k = 2 * i + 1;
+		guint t;
+
+		if (k >= heap->len)
+			break;
+		if (k + 1 < heap->len && nodes[h[k + 1]].whole < nodes[h[k]].whole)
+			k++;
+		if (nodes[h[i]].whole <= nodes[h[k]].whole)
+			break;
+		t = h[i];
+		h[i] = h[k];
+		h[k] = t;
+		i = k;
+	}
+	return best;
+}
+
+/*
+ * plan:
+ *
+ * A* over the cells feet can be in: steps up one, falls of three, through
+ * doors and water.  Ends within the walk's `within` of its goal; if that is
+ * not reached, at the nearest place there is to it.
+ */
+static gboolean
+plan(
+	CraftControl *self,
+	CraftWalk    *w
+){
+	static const gint ways[8][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } };
+	CraftClient *c = self->client;
+	g_autoptr(GArray) nodes = g_array_new(FALSE, TRUE, sizeof(Node));
+	g_autoptr(GArray) heap = g_array_new(FALSE, FALSE, sizeof(guint));
+	g_autoptr(GHashTable) seen = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
+	Node first;
+	guint best = 0;
+	gdouble best_d;
+	guint reached = G_MAXUINT;
+	gint k;
+
+	craft_control_walk_clear(w);
+	w->at = 0;
+	w->best = G_MAXDOUBLE;
+	w->stuck = 0.0;
+	/* 1. where the feet are: here, or on the edge of the block beside */
+	memset(&first, 0, sizeof(first));
+	first.at[0] = (gint)floor(c->pos[0]);
+	first.at[1] = (gint)floor(c->pos[1] + 0.2);
+	first.at[2] = (gint)floor(c->pos[2]);
+	for (k = 0; k < 4 && foothold(c, first.at[0], first.at[1], first.at[2]) < 0.0f; k++)
+		first.at[1]--;
+	if (k == 4)
+		first.at[1] += 4;
+#define LEFT(N) (hypot(hypot((N)->at[0] + 0.5 - w->goal[0], (N)->at[2] + 0.5 - w->goal[2]), w->level ? 0.0 : (N)->at[1] - w->goal[1]))
+	first.whole = (gfloat)LEFT(&first);
+	best_d = first.whole;
+	g_array_append_val(nodes, first);
+	heap_push(heap, (const Node *)nodes->data, 0);
+	/* 2. the search */
+	while (heap->len > 0 && nodes->len < MOST_NODES)
+	{
+		guint at = heap_pop(heap, (const Node *)nodes->data);
+		Node here = g_array_index(nodes, Node, at);
+		gdouble left = LEFT(&here);
+
+		if (here.done)
+			continue;
+		g_array_index(nodes, Node, at).done = TRUE;
+		if (left < best_d - 0.01)
+		{
+			best = at;
+			best_d = left;
+		}
+		if (hypot(here.at[0] + 0.5 - w->goal[0], here.at[2] + 0.5 - w->goal[2]) <= w->within && (w->level || fabs(here.at[1] - w->goal[1]) <= MAX(w->within, 1.6)))
+		{
+			reached = at;
+			break;
+		}
+		for (k = 0; k < 8; k++)
+		{
+			Node next = { { here.at[0] + ways[k][0], here.at[1], here.at[2] + ways[k][1] }, at, 0.0f, 0.0f, FALSE };
+			gfloat cost = foothold(c, next.at[0], next.at[1], next.at[2]);
+			gfloat far_ = (k < 4) ? 1.0f : 1.42f;
+			gint64 key;
+			gint64 *kept;
+			gpointer was;
+
+			/* (round a corner only where both sides of it are open) */
+			if (k >= 4 && (cost < 0.0f || foothold(c, here.at[0] + ways[k][0], here.at[1], here.at[2]) < 0.0f ||
+			               foothold(c, here.at[0], here.at[1], here.at[2] + ways[k][1]) < 0.0f))
+				continue;
+			if (cost < 0.0f && height_of(c, next.at[0], next.at[1], next.at[2]) > 0.55f)
+			{
+				/* a step up, with room to jump */
+				if (height_of(c, here.at[0], here.at[1] + 2, here.at[2]) > 0.0f)
+					continue;
+				next.at[1]++;
+				cost = foothold(c, next.at[0], next.at[1], next.at[2]) + 0.6f;
+				if (cost < 0.6f)
+					continue;
+			}
+			else if (cost < 0.0f)
+			{
+				gint fall;
+
+				/* over an edge: at most three down */
+				if (height_of(c, next.at[0], next.at[1] + 1, next.at[2]) > 0.0f)
+					continue;
+				for (fall = 1; fall <= 3 && height_of(c, next.at[0], next.at[1] - fall, next.at[2]) <= 0.55f; fall++)
+					if ((cost = foothold(c, next.at[0], next.at[1] - fall, next.at[2])) >= 0.0f)
+						break;
+				if (fall > 3 || cost < 0.0f)
+					continue;
+				next.at[1] -= fall;
+				cost += 0.3f * (gfloat)fall;
+			}
+			next.cost = here.cost + cost * far_;
+			next.whole = next.cost + (gfloat)LEFT(&next);
+			key = lrg_voxel_chunk_key(next.at[0], next.at[1], next.at[2]);
+			if (g_hash_table_lookup_extended(seen, &key, NULL, &was) && g_array_index(nodes, Node, GPOINTER_TO_UINT(was)).cost <= next.cost)
+				continue;
+			kept = g_new(gint64, 1);
+			*kept = key;
+			g_hash_table_replace(seen, kept, GUINT_TO_POINTER(nodes->len));
+			g_array_append_val(nodes, next);
+			heap_push(heap, (const Node *)nodes->data, nodes->len - 1);
+		}
+	}
+#undef LEFT
+	/* 3. back along it */
+	w->partial = reached == G_MAXUINT;
+	if (w->partial)
+	{
+		reached = best;
+		/* (as near as one gets, and that is here, or no better than here) */
+		if (best == 0 || best_d > g_array_index(nodes, Node, 0).whole - 1.0)
+			return FALSE;
+	}
+	{
+		guint n = 0;
+		guint at;
+
+		for (at = reached; at != 0; at = g_array_index(nodes, Node, at).from)
+			n++;
+		w->path = g_array_new(FALSE, FALSE, sizeof(gint));
+		g_array_set_size(w->path, n * 3);
+		for (at = reached; at != 0; at = g_array_index(nodes, Node, at).from)
+		{
+			n--;
+			memcpy(&g_array_index(w->path, gint, n * 3), g_array_index(nodes, Node, at).at, 3 * sizeof(gint));
+		}
+		if (w->path->len == 0)
+		{
+			g_array_append_vals(w->path, first.at, 3);
+		}
+	}
+	return TRUE;
+}
+
+/* a shut door right ahead: a player opens it */
+static gboolean
+door_ahead(
+	CraftClient *c,
+	gint        *cell
+){
+	gdouble r = c->yaw * G_PI / 180.0;
+	gint k;
+
+	for (k = 0; k < 2; k++)
+	{
+		gint at[3] = { (gint)floor(c->pos[0] - sin(r) * 0.8), (gint)floor(c->pos[1] + 0.2) + k, (gint)floor(c->pos[2] - cos(r) * 0.8) };
+		guint16 id = block_in(c, at[0], at[1], at[2]);
+
+		if (is_door(c, id) && lrg_voxel_block_registry_is_collidable(c->registry, id))
+		{
+			memcpy(cell, at, sizeof(at));
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/**
+ * craft_control_walk: (skip)
+ * @self: the control surface
+ * @w: a walk
+ * @dt: seconds since the last frame
+ * @why: (out) (transfer full): what stopped it
+ *
+ * One frame of walking.
+ *
+ * Returns: whether it goes on, is there or cannot get there
+ */
+CraftJobState
+craft_control_walk(
+	CraftControl  *self,
+	CraftWalk     *w,
+	gdouble        dt,
+	gchar        **why
+){
+	CraftClient *c = self->client;
+	const gint *cell;
+	gdouble to[3];
+	gdouble d;
+	gint k;
+
+	if (c->dead)
+	{
+		*why = g_strdup("the player died");
+		return CRAFT_JOB_FAILED;
+	}
+	if (hypot(w->goal[0] - c->pos[0], w->goal[2] - c->pos[2]) <= w->within && (w->level || fabs(w->goal[1] - c->pos[1]) <= MAX(w->within, 1.6)))
+		return CRAFT_JOB_DONE;
+	if (w->path == NULL || w->at >= w->path->len / 3)
+	{
+		if (w->path != NULL && !w->partial)
+			return CRAFT_JOB_DONE;
+		if (++w->replans > 24 || !plan(self, w))
+		{
+			/* in water, or in the air for a moment: straight on, and try again */
+			if (w->replans <= 24 && (c->swim_fluid != 0 || (!c->on_ground && w->replans < 20) || w->replans < 3))
+			{
+				craft_control_look_at(c, w->goal);
+				c->pitch = 0.0;
+				craft_control_action(c, CRAFT_KEY_FORWARD, 0.2);
+				if (c->swim_fluid != 0 || (w->replans % 3) == 0)
+					craft_control_action(c, CRAFT_KEY_JUMP, 0.2);
+				return CRAFT_JOB_GOES_ON;
+			}
+			*why = g_strdup_printf("no way there from %.0f %.0f %.0f", c->pos[0], c->pos[1], c->pos[2]);
+			return CRAFT_JOB_FAILED;
+		}
+	}
+	cell = &g_array_index(w->path, gint, w->at * 3);
+	to[0] = cell[0] + 0.5;
+	to[1] = cell[1];
+	to[2] = cell[2] + 0.5;
+	d = hypot(to[0] - c->pos[0], to[2] - c->pos[2]);
+	if (d < 0.45 && fabs(to[1] - c->pos[1]) < 1.1)
+	{
+		w->at++;
+		w->best = G_MAXDOUBLE;
+		w->stuck = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	}
+	c->yaw = atan2(-(to[0] - c->pos[0]), -(to[2] - c->pos[2])) * 180.0 / G_PI;
+	c->pitch = -8.0;
+	craft_control_action(c, CRAFT_KEY_FORWARD, 0.12);
+	/* a shut door is opened, not walked against */
+	if (d < 1.6 && w->knock <= 0.0)
+		for (k = 0; k < 2; k++)
+			if (is_door(c, block_in(c, cell[0], cell[1] + k, cell[2])) && height_of(c, cell[0], cell[1] + k, cell[2]) > 0.0f)
+			{
+				gdouble at[3] = { cell[0] + 0.5, cell[1] + k + 0.5, cell[2] + 0.5 };
+
+				craft_control_look_at(c, at);
+				craft_control_action(c, CRAFT_KEY_USE, 0.0);
+				w->knock = 0.8;
+				return CRAFT_JOB_GOES_ON;
+			}
+	w->knock -= dt;
+	/* a long straight way is run */
+	if (w->path->len / 3 - w->at > 6 && c->food > 6.0)
+		craft_control_action(c, CRAFT_KEY_SPRINT, 0.12);
+	if ((to[1] > c->pos[1] + 0.6 && d < 1.4) || c->swim_fluid != 0)
+		craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
+	if (d < w->best - 0.05)
+	{
+		w->best = d;
+		w->stuck = 0.0;
+	}
+	else
+		w->stuck += dt;
+	if (w->stuck > 0.7)
+	{
+		gint door[3];
+
+		if (w->stuck < 1.1 && door_ahead(c, door))
+		{
+			gdouble at[3] = { door[0] + 0.5, door[1] + 0.5, door[2] + 0.5 };
+
+			craft_control_look_at(c, at);
+			craft_control_action(c, CRAFT_KEY_USE, 0.0);
+			w->stuck = 1.2;
+		}
+		else if (w->stuck > 1.0)
+			craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
+		if (w->stuck > 2.4)
+		{
+			/* another way, if there is one */
+			w->partial = TRUE;
+			craft_control_walk_clear(w);
+			if (++w->replans > 6)
+			{
+				*why = g_strdup_printf("stuck at %.0f %.0f %.0f", c->pos[0], c->pos[1], c->pos[2]);
+				return CRAFT_JOB_FAILED;
+			}
+		}
+	}
+	return CRAFT_JOB_GOES_ON;
+}
+
+static CraftJobState
+step_walk(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	/* after somebody who moves */
+	if (job->entity != 0)
+	{
+		const CraftClientEntity *e = g_hash_table_lookup(self->client->entities, GUINT_TO_POINTER(job->entity));
+
+		if (e == NULL)
+		{
+			job->why = g_strdup("it is gone");
+			return CRAFT_JOB_FAILED;
+		}
+		if (away(e->pos, job->walk.goal) > 1.5)
+			craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], job->walk.within);
+	}
+	return craft_control_walk(self, &job->walk, dt, &job->why);
+}
+
+/* ── digging ─────────────────────────────────────────────────────────── */
+
+/* near enough to a cell's middle for the arm */
+static gboolean
+in_arm(
+	CraftClient *c,
+	const gint  *cell
+){
+	gdouble eye[3] = { c->pos[0], c->pos[1] + EYE, c->pos[2] };
+	gdouble mid[3] = { cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5 };
+
+	return away(eye, mid) <= REACH;
+}
+
+/* whether a body cannot be in a cell */
+static gboolean
+solid(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	return lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z));
+}
+
+/* the quickest of what is on the hotbar goes into the hand, as a player
+ * would do before digging; nothing there digs faster: what is held stays */
+static void
+ready_tool(
+	CraftClient *c,
+	guint16      block
+){
+	gdouble now = craft_material_table_break_time(c->materials, block, craft_client_held(c));
+	gint best = -1;
+	guint i;
+
+	for (i = 0; i < 9; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+		gdouble t;
+
+		if (def == NULL || def->tool == CRAFT_TOOL_NONE)
+			continue;
+		t = craft_material_table_break_time(c->materials, block, def);
+		if (t >= 0.0 && (now < 0.0 || t < now * 0.95))
+		{
+			now = t;
+			best = (gint)i;
+		}
+	}
+	if (best >= 0 && (guint)best != c->selected)
+		craft_input_hold(KEY_ONE + best, 0.0);
+}
+
+/*
+ * tunnel:
+ *
+ * One frame of digging a way to a cell no path leads to: a stair a block
+ * wide and high enough to walk, down or up as it needs to be.  It never
+ * digs straight down, and stops before water, oil and lava.
+ */
+static CraftJobState
+tunnel(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	gint feet[3] = { (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 0.05), (gint)floor(c->pos[2]) };
+	gint dx = job->cell[0] - feet[0];
+	gint dy = job->cell[1] - feet[1];
+	gint dz = job->cell[2] - feet[2];
+	gint go[2] = { 0, 0 };
+	gint step;
+	gint todo[4][3];
+	guint n = 0;
+	guint i;
+
+	job->number[2] += dt;
+	if (job->number[2] > 9.0)
+	{
+		job->why = g_strdup_printf("the way there cannot be dug from %d %d %d", feet[0], feet[1], feet[2]);
+		return CRAFT_JOB_FAILED;
+	}
+	/* in the middle of a hop onto the step: on, and no looking for the next one
+	 * from up there */
+	if (!c->on_ground && c->swim_fluid == 0 && job->number[3] <= 0.0)
+	{
+		craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
+		return CRAFT_JOB_GOES_ON;
+	}
+	/* 1. which way: along the longer side; right over or under it, round in a spiral */
+	if (MAX(ABS(dx), ABS(dz)) >= 2)
+	{
+		if (ABS(dx) >= ABS(dz))
+			go[0] = (dx > 0) ? 1 : -1;
+		else
+			go[1] = (dz > 0) ? 1 : -1;
+	}
+	else
+	{
+		static const gint round[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+
+		go[0] = round[(guint)feet[1] & 3u][0];
+		go[1] = round[(guint)feet[1] & 3u][1];
+	}
+	step = (dy < 0) ? -1 : (dy > 1) ? 1 : 0;
+	/* 2. what has to go for a body to take that step, from the top */
+#define TODO(X, Y, Z) G_STMT_START { todo[n][0] = (X); todo[n][1] = (Y); todo[n][2] = (Z); n++; } G_STMT_END
+	if (step > 0)
+		TODO(feet[0], feet[1] + 2, feet[2]);
+	if (step > 0)
+		TODO(feet[0] + go[0], feet[1] + 2, feet[2] + go[1]);
+	TODO(feet[0] + go[0], feet[1] + 1, feet[2] + go[1]);
+	if (step <= 0)
+		TODO(feet[0] + go[0], feet[1], feet[2] + go[1]);
+	if (step < 0)
+		TODO(feet[0] + go[0], feet[1] - 1, feet[2] + go[1]);
+#undef TODO
+	for (i = 0; i < n; i++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, todo[i][0], todo[i][1], todo[i][2]);
+
+		if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id))
+		{
+			job->why = g_strdup_printf("%s is in the way at %d %d %d", lrg_voxel_block_registry_get_name(c->registry, id), todo[i][0], todo[i][1], todo[i][2]);
+			return CRAFT_JOB_FAILED;
+		}
+	}
+	for (i = 0; i < n; i++)
+		if (solid(c, todo[i][0], todo[i][1], todo[i][2]))
+		{
+			gdouble at[3] = { todo[i][0] + 0.5, todo[i][1] + 0.5, todo[i][2] + 0.5 };
+
+			craft_control_look_at(c, at);
+			ready_tool(c, lrg_voxel_world_get_voxel(c->world, todo[i][0], todo[i][1], todo[i][2]));
+			craft_control_action(c, CRAFT_KEY_ATTACK, 0.15);
+			/* (what is hard takes its time) */
+			if (c->has_target)
+				job->number[2] = MAX(0.0, job->number[2] - dt * 0.8);
+			job->number[3] = 1.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+	/* 3. the step itself */
+	if (job->number[3] > 0.0)
+	{
+		craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+		job->number[3] = 0.0;
+		job->number[2] = 0.0;
+	}
+	{
+		gdouble at[3] = { feet[0] + go[0] + 0.5, c->pos[1] + EYE, feet[2] + go[1] + 0.5 };
+
+		craft_control_look_at(c, at);
+		craft_control_action(c, CRAFT_KEY_FORWARD, 0.1);
+		if (step > 0 || c->swim_fluid != 0)
+			craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
+	}
+	return CRAFT_JOB_GOES_ON;
+}
+
+/* whether one can walk away from a cell, not only about in a pit */
+static gboolean
+leads_out(
+	CraftClient *c,
+	const gint  *feet
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	static const gint rise[5] = { 1, 0, -1, -2, -3 };
+	gint been[48][3];
+	guint n = 1;
+	guint i;
+	guint j;
+
+	memcpy(been[0], feet, sizeof been[0]);
+	for (i = 0; i < n; i++)
+		for (j = 0; j < G_N_ELEMENTS(side); j++)
+		{
+			guint k;
+
+			for (k = 0; k < G_N_ELEMENTS(rise); k++)
+			{
+				gint x = been[i][0] + side[j][0];
+				gint y = been[i][1] + rise[k];
+				gint z = been[i][2] + side[j][1];
+				guint had = 0;
+
+				if (solid(c, x, y, z) || solid(c, x, y + 1, z) || !solid(c, x, y - 1, z) ||
+				    (rise[k] > 0 && solid(c, been[i][0], been[i][1] + 2, been[i][2])) ||
+				    (rise[k] < 0 && solid(c, x, been[i][1] + 1, z)))
+					continue;
+				while (had < n && (been[had][0] != x || been[had][1] != y || been[had][2] != z))
+					had++;
+				if (had == n)
+				{
+					been[n][0] = x;
+					been[n][1] = y;
+					been[n][2] = z;
+					if (++n == G_N_ELEMENTS(been))
+						return TRUE;
+				}
+				break;
+			}
+		}
+	return FALSE;
+}
+
+/*
+ * step_surface:
+ *
+ * Up a stair of one's own to where nothing is overhead and one can walk
+ * away: out of a mine, and out of an open pit.
+ */
+static CraftJobState
+step_surface(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	gint feet[3] = { (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 0.05), (gint)floor(c->pos[2]) };
+	gint y;
+
+	if (c->dead)
+	{
+		job->why = g_strdup("the player died");
+		return CRAFT_JOB_FAILED;
+	}
+	/* how far up the last block over the head is */
+	for (y = MIN(c->max_y, feet[1] + 96); y > feet[1] + 1 && !solid(c, feet[0], y, feet[2]); y--)
+		;
+	if (y <= feet[1] + 1 && c->on_ground && leads_out(c, feet))
+		return CRAFT_JOB_DONE;
+	/* a stair rises as far as it goes: along the way it began */
+	job->cell[0] = feet[0] + 48;
+	job->cell[1] = feet[1] + 48;
+	job->cell[2] = feet[2];
+	return tunnel(self, job, dt);
+}
+
+static void
+on_surface(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+
+	WORLD_OR_LEAVE;
+	(void)craft_control_begin(self, "surface", call, step_surface, 120.0);
+}
+
+/* whether the server said since the job began that what lies here does not fit */
+static gboolean
+no_room(
+	CraftControl *self,
+	CraftJob     *job
+){
+	guint i;
+
+	for (i = self->said->len; i > 0 && self->said_n - (self->said->len - i) > job->said_from; i--)
+		if (g_str_has_prefix(g_ptr_array_index(self->said, i - 1), "No room for:"))
+			return TRUE;
+	return FALSE;
+}
+
+/*
+ * step_dig:
+ *
+ * phase 0 picks the next one, 1 walks to it, 2 aims, 3 digs, 4 picks up what
+ * fell; 5 digs a way to one no path leads to.
+ */
+static CraftJobState
+step_dig(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	gdouble at[3];
+
+	if (c->dead)
+	{
+		job->why = g_strdup("the player died");
+		return CRAFT_JOB_FAILED;
+	}
+	switch (job->phase)
+	{
+	case 0:
+		json_object_set_int_member(job->extra, "dug", job->done);
+		if (job->done > 0 && no_room(self, job))
+		{
+			job->why = g_strdup("it lies at the feet: there is no room for it in the inventory");
+			return CRAFT_JOB_FAILED;
+		}
+		if (job->done >= job->count)
+			return CRAFT_JOB_DONE;
+		if (job->any && !craft_control_nearest(self, job->what, 32, FALSE, job->cell))
+		{
+			job->why = g_strdup_printf("no %s within 32 blocks", job->what);
+			return (job->done > 0) ? CRAFT_JOB_DONE : CRAFT_JOB_FAILED;
+		}
+		job->block = lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]);
+		if (job->block == LRG_VOXEL_AIR)
+		{
+			job->why = g_strdup("nothing is there");
+			return CRAFT_JOB_FAILED;
+		}
+		craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.0);
+		job->phase = 1;
+		job->tries = 0;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 1:
+		if (in_arm(c, job->cell))
+		{
+			job->phase = 2;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		{
+			CraftJobState s = craft_control_walk(self, &job->walk, dt, &job->why);
+
+			/* (no path in there: a way is dug) */
+			if (s != CRAFT_JOB_GOES_ON && !c->dead)
+			{
+				g_clear_pointer(&job->why, g_free);
+				job->phase = 5;
+				job->number[2] = 0.0;
+			}
+			return CRAFT_JOB_GOES_ON;
+		}
+	case 5:
+		if (in_arm(c, job->cell))
+		{
+			craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+			job->phase = 2;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		return tunnel(self, job, dt);
+	case 2:
+		/* turn until the crosshair is on it: a frame a place */
+		if (job->timer > 0.0 && c->has_target && c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2])
+		{
+			ready_tool(c, job->block);
+			job->phase = 3;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (job->tries >= AIM_POINTS)
+		{
+			/* what is in front of it goes first, as a player would */
+			if (job->tries < 100 && c->has_target && in_arm(c, (gint[3]){ c->target.x, c->target.y, c->target.z }))
+			{
+				memcpy(job->wanted, job->cell, sizeof(job->wanted));
+				job->cell[0] = c->target.x;
+				job->cell[1] = c->target.y;
+				job->cell[2] = c->target.z;
+				job->block = c->target.id;
+				job->tries = 100;
+				job->number[0] = 1.0;    /* not the one that was wanted */
+				job->phase = 3;
+				job->timer = 0.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+			job->why = g_strdup_printf("cannot get the crosshair on it%s%s", c->has_target ? ": in the way is " : "",
+			                           c->has_target ? lrg_voxel_block_registry_get_name(c->registry, c->target.id) : "");
+			return CRAFT_JOB_FAILED;
+		}
+		aim_point(job->cell, job->tries++, at);
+		craft_control_look_at(c, at);
+		job->timer = 1.0;
+		return CRAFT_JOB_GOES_ON;
+	case 3:
+		if (lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]) != job->block)
+		{
+			craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+			if (job->number[0] > 0.0)
+			{
+				job->number[0] = 0.0;
+				if (!job->any && ++job->number[1] < 12.0)
+				{
+					job->cell[0] = job->wanted[0];
+					job->cell[1] = job->wanted[1];
+					job->cell[2] = job->wanted[2];
+					job->phase = 0;
+					return CRAFT_JOB_GOES_ON;
+				}
+			}
+			else
+				job->done++;
+			job->phase = 4;
+			job->timer = 0.0;
+			craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 0.9);
+			return CRAFT_JOB_GOES_ON;
+		}
+		job->timer += dt;
+		if (job->timer > 25.0)
+		{
+			job->why = g_strdup_printf("%s does not break with %s", lrg_voxel_block_registry_get_name(c->registry, job->block),
+			                           craft_client_held(c) != NULL ? craft_client_held(c)->name : "a bare hand");
+			return CRAFT_JOB_FAILED;
+		}
+		/* (pushed, or slid off a ledge: the crosshair goes back onto it) */
+		if (!c->has_target || c->target.x != job->cell[0] || c->target.y != job->cell[1] || c->target.z != job->cell[2])
+		{
+			aim_point(job->cell, job->tries++, at);
+			craft_control_look_at(c, at);
+		}
+		craft_control_action(c, CRAFT_KEY_ATTACK, 0.15);
+		return CRAFT_JOB_GOES_ON;
+	default:
+		/* what fell is picked up by walking over it; not for long */
+		job->timer += dt;
+		{
+			g_autofree gchar *why = NULL;
+
+			if (job->timer < 0.35)
+				return CRAFT_JOB_GOES_ON;
+			if (job->timer > 2.5 || craft_control_walk(self, &job->walk, dt, &why) != CRAFT_JOB_GOES_ON)
+				job->phase = 0;
+			if (job->phase == 0 && !job->any)
+				return CRAFT_JOB_DONE;
+		}
+		return CRAFT_JOB_GOES_ON;
+	}
+}
+
+/* ── using, placing, fighting ────────────────────────────────────────── */
+
+/* the place on an entity to aim at */
+static void
+middle_of(
+	const CraftClientEntity *e,
+	gdouble                 *at
+){
+	gdouble half;
+	gdouble height;
+
+	craft_client_creature_size(e->kind, &half, &height);
+	at[0] = e->pos[0];
+	at[1] = e->pos[1] + MAX(height, 0.6) * 0.6;
+	at[2] = e->pos[2];
+}
+
+/*
+ * step_use:
+ *
+ * phase 0 walks there, 1 aims, 2 presses, 3 sees what comes of it.
+ */
+static CraftJobState
+step_use(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	const CraftClientEntity *e = (job->entity != 0) ? g_hash_table_lookup(c->entities, GUINT_TO_POINTER(job->entity)) : NULL;
+	gdouble at[3];
+	gboolean near;
+
+	if (job->entity != 0 && e == NULL && job->phase < 3)
+	{
+		job->why = g_strdup("it is gone");
+		return CRAFT_JOB_FAILED;
+	}
+	if (e != NULL)
+		middle_of(e, at);
+	else if (job->train != 0)
+	{
+		gdouble yaw;
+
+		if (!craft_client_trains_car_pose(c, job->train, job->car, at, &yaw))
+		{
+			job->why = g_strdup("no such car is known here");
+			return CRAFT_JOB_FAILED;
+		}
+		at[1] += 1.6;
+	}
+	else
+		aim_point(job->cell, job->tries, at);
+	{
+		gdouble eye[3] = { c->pos[0], c->pos[1] + EYE, c->pos[2] };
+
+		near = away(eye, at) < ((e != NULL) ? 3.4 : (job->train != 0) ? 5.0 : REACH);
+	}
+	if (job->train != 0 && job->phase == 1)
+	{
+		/* its side fills the view: looked at is aimed at, if nothing is before it */
+		guint train = 0;
+		guint car = 0;
+		gdouble eye[3];
+		gdouble dir[3];
+
+		craft_control_look_at(c, at);
+		if ((job->timer += dt) < 0.15)
+			return CRAFT_JOB_GOES_ON;
+		craft_client_eye(c, eye, dir);
+		if (!craft_client_trains_aim(c, eye, dir, 6.0, &train, &car) || train != job->train || car != job->car)
+		{
+			job->why = g_strdup("cannot get the crosshair on that car: something is before it");
+			return CRAFT_JOB_FAILED;
+		}
+		if (job->number[0] > 0.0)
+			craft_control_action(c, CRAFT_KEY_SNEAK, 1.5);
+		job->phase = 2;
+		return CRAFT_JOB_GOES_ON;
+	}
+	switch (job->phase)
+	{
+	case 0:
+		if (near && !job->closer)
+		{
+			job->phase = 1;
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (e != NULL && away(e->pos, job->walk.goal) > 1.0)
+			craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], job->closer ? 1.1 : 1.8);
+		{
+			CraftJobState s = craft_control_walk(self, &job->walk, dt, &job->why);
+
+			if (s == CRAFT_JOB_DONE && near)
+			{
+				job->phase = 1;
+				job->tries = 0;
+				job->timer = 0.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+			if (s == CRAFT_JOB_DONE)
+			{
+				job->why = g_strdup("it is out of reach");
+				return CRAFT_JOB_FAILED;
+			}
+			return s;
+		}
+	case 1:
+		craft_control_look_at(c, at);
+		if (job->timer > 0.0)
+		{
+			/* (somebody behind a shelf is not used, the shelf is: whom the game names is meant) */
+			gboolean on = (e != NULL) ? c->looking_at == e->id || !c->has_target || c->target.distance > 5.5 : c->has_target && c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2];
+
+			if (on || ++job->tries >= AIM_POINTS)
+			{
+				/* (near, but behind something, or a floor above: up to it) */
+				if (!on && !job->closer)
+				{
+					job->closer = TRUE;
+					job->phase = 0;
+					if (e != NULL)
+						craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], 1.1);
+					else
+						craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.5);
+					return CRAFT_JOB_GOES_ON;
+				}
+				if (!on)
+				{
+					job->why = g_strdup_printf("cannot get the crosshair on it%s%s", c->has_target ? ": in the way is " : "",
+					                           c->has_target ? lrg_voxel_block_registry_get_name(c->registry, c->target.id) : "");
+					return CRAFT_JOB_FAILED;
+				}
+				if (job->number[0] > 0.0)
+					craft_control_action(c, CRAFT_KEY_SNEAK, 1.5);
+				job->phase = 2;
+			}
+		}
+		job->timer += dt;
+		return CRAFT_JOB_GOES_ON;
+	case 2:
+		craft_control_action(c, CRAFT_KEY_USE, job->number[1]);
+		job->phase = 3;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	default:
+		job->timer += dt;
+		return (job->timer > 0.6 + job->number[1]) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	}
+}
+
+/*
+ * free_spot:
+ *
+ * A cell in reach to put something down in: on the ground, open above, and
+ * not where the player stands; before them rather than behind.
+ */
+static gboolean
+free_spot(
+	CraftClient *c,
+	guint        nth,
+	gint        *cell
+){
+	GArray *found = g_array_new(FALSE, FALSE, 4 * sizeof(gint));
+	gint base[3] = { (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 0.01), (gint)floor(c->pos[2]) };
+	gdouble yaw = c->yaw * G_PI / 180.0;
+	gint x;
+	gint y;
+	gint z;
+	guint i;
+	gboolean ok;
+
+	for (y = -1; y <= 1; y++)
+		for (z = -3; z <= 3; z++)
+			for (x = -3; x <= 3; x++)
+			{
+				/* (the last: how good a place it is, in hundredths) */
+				gint at[4] = { base[0] + x, base[1] + y, base[2] + z, 0 };
+				gdouble ahead = -sin(yaw) * x - cos(yaw) * z;
+				gdouble far_ = sqrt((gdouble)(x * x + z * z));
+
+				if ((ABS(x) < 2 && ABS(z) < 2) || !in_arm(c, at) || lrg_voxel_world_get_voxel(c->world, at[0], at[1], at[2]) != LRG_VOXEL_AIR ||
+				    lrg_voxel_world_get_voxel(c->world, at[0], at[1] + 1, at[2]) != LRG_VOXEL_AIR ||
+				    height_of(c, at[0], at[1] - 1, at[2]) < 0.95f)
+					continue;
+				at[3] = (gint)((ahead - fabs(far_ - 2.0) * 2.0 - ABS(y)) * 100.0);
+				g_array_append_vals(found, at, 1);
+			}
+	/* the best of them, or the next best, and so on */
+	for (i = 0; i < nth && found->len > 0; i++)
+	{
+		guint k;
+		guint best = 0;
+
+		for (k = 1; k < found->len; k++)
+			if (((gint *)found->data)[4 * k + 3] > ((gint *)found->data)[4 * best + 3])
+				best = k;
+		if (i + 1 == nth)
+			memcpy(cell, &((gint *)found->data)[4 * best], 3 * sizeof(gint));
+		g_array_remove_index(found, best);
+	}
+	ok = i == nth;
+	g_array_unref(found);
+	return ok;
+}
+
+/* puts what is held into a cell: finds a side of a neighbour to click */
+static CraftJobState
+step_place(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	static const gint sides[6][3] = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 } };
+	CraftClient *c = self->client;
+
+	/* standing where it is to go: out of there first */
+	if (job->phase < 2 && c->on_ground && fabs(c->pos[0] - job->cell[0] - 0.5) < 0.85 && fabs(c->pos[2] - job->cell[2] - 0.5) < 0.85 &&
+	    job->cell[1] + 1 > c->pos[1] + 0.01 && job->cell[1] < c->pos[1] + 1.8 && job->number[2] < 2.5)
+	{
+		job->number[2] += dt;
+		/* (another way when the first one is walled off) */
+		craft_control_action(c, job->number[2] < 0.8 ? CRAFT_KEY_BACK : job->number[2] < 1.6 ? CRAFT_KEY_LEFT : CRAFT_KEY_RIGHT, 0.05);
+		return CRAFT_JOB_GOES_ON;
+	}
+	switch (job->phase)
+	{
+	case 0:
+		if (in_arm(c, job->cell))
+		{
+			job->phase = 1;
+			job->tries = 0;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		{
+			CraftJobState s = craft_control_walk(self, &job->walk, dt, &job->why);
+
+			if (s == CRAFT_JOB_DONE)
+			{
+				job->why = g_strdup("it is out of reach");
+				return CRAFT_JOB_FAILED;
+			}
+			return s;
+		}
+	case 1:
+		if (job->timer > 0.0 && c->has_target && c->target.prev_x == job->cell[0] && c->target.prev_y == job->cell[1] && c->target.prev_z == job->cell[2])
+		{
+			job->block = lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]);
+			/* (against a machine or a door one sneaks, or its window opens) */
+			if (job->number[3] == 0.0 && c->usable != NULL &&
+			    g_hash_table_contains(c->usable, GUINT_TO_POINTER((guint)craft_parts_whole(c->parts, c->target.id))))
+			{
+				craft_control_action(c, CRAFT_KEY_SNEAK, 1.2);
+				job->number[3] = 1.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+			craft_control_action(c, CRAFT_KEY_USE, 0.0);
+			job->phase = 2;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		while (job->tries < 6)
+		{
+			const gint *s = sides[job->tries++];
+			gint n[3] = { job->cell[0] + s[0], job->cell[1] + s[1], job->cell[2] + s[2] };
+			gdouble at[3];
+			guint i;
+
+			if (!lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, n[0], n[1], n[2])))
+				continue;
+			/* the side of that neighbour that looks into the cell */
+			for (i = 0; i < 3; i++)
+				at[i] = n[i] + 0.5 - s[i] * 0.49;
+			craft_control_look_at(c, at);
+			job->timer = 1.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		/* (behind a branch: another place will do, when none was named) */
+		if (job->any && job->done < 8 && free_spot(c, ++job->done, job->cell))
+		{
+			job->tries = 0;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		job->why = g_strdup("no side to put it against can be seen from here");
+		return CRAFT_JOB_FAILED;
+	default:
+		job->timer += dt;
+		if (lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]) != job->block && job->timer > 0.5)
+			return CRAFT_JOB_DONE;
+		if (job->timer < 1.2)
+			return CRAFT_JOB_GOES_ON;
+		job->why = g_strdup("it was not put there (see said)");
+		return CRAFT_JOB_FAILED;
+	}
+}
+
+/* until it is dead: after it, facing it, a blow whenever the arm is ready, or shots */
+static CraftJobState
+step_fight(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(job->entity));
+	const CraftItemDef *held = craft_client_held(c);
+	const CraftGunSpec *gun = (held != NULL && c->combat != NULL) ? craft_combat_table_gun(c->combat, held->id) : NULL;
+	gdouble at[3];
+	gdouble d;
+
+	if (c->dead)
+	{
+		job->why = g_strdup("the player died");
+		return CRAFT_JOB_FAILED;
+	}
+	if (e == NULL)
+	{
+		/* (gone out of sight is gone too: whoever asked sees the chat and the loot) */
+		job->timer += dt;
+		return (job->timer > 0.5) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	}
+	middle_of(e, at);
+	d = away(e->pos, c->pos);
+	if (gun != NULL && d > 3.0)
+	{
+		craft_control_look_at(c, at);
+		if (d > 28.0)
+		{
+			if (away(e->pos, job->walk.goal) > 3.0)
+				craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], 24.0);
+			(void)craft_control_walk(self, &job->walk, dt, &job->why);
+			g_clear_pointer(&job->why, g_free);
+			return CRAFT_JOB_GOES_ON;
+		}
+		job->number[0] -= dt;
+		if (job->number[0] <= 0.0)
+		{
+			craft_control_action(c, (job->done > 0 && job->done % 5 == 0) ? CRAFT_KEY_RELOAD : CRAFT_KEY_USE, gun->automatic ? 0.3 : 0.0);
+			job->done++;
+			job->number[0] = 0.45;
+		}
+		return CRAFT_JOB_GOES_ON;
+	}
+	if (d > 2.6)
+	{
+		CraftJobState s;
+
+		if (away(e->pos, job->walk.goal) > 1.2)
+			craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], 1.6);
+		s = craft_control_walk(self, &job->walk, dt, &job->why);
+		if (s == CRAFT_JOB_FAILED)
+			return s;
+		return CRAFT_JOB_GOES_ON;
+	}
+	craft_control_look_at(c, at);
+	job->number[0] -= dt;
+	if (job->number[0] <= 0.0)
+	{
+		craft_control_action(c, CRAFT_KEY_ATTACK, 0.0);
+		job->done++;
+		job->number[0] = 0.65;
+	}
+	return CRAFT_JOB_GOES_ON;
+}
+
+/* ── windows ─────────────────────────────────────────────────────────── */
+
+/* the pointer there, then a press: two frames, as a hand does it */
+static CraftJobState
+step_click(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+
+	(void)c;
+	switch (job->phase)
+	{
+	case 0:
+		craft_input_point((gfloat)job->cell[0], (gfloat)job->cell[1]);
+		if (job->number[0] > 0.0)
+			craft_input_hold(KEY_LEFT_SHIFT, 20.0);
+		job->phase = 1;
+		return CRAFT_JOB_GOES_ON;
+	case 1:
+		job->phase = 2;
+		return CRAFT_JOB_GOES_ON;
+	case 2:
+		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + (gint)job->entity, 0.0);
+		if (--job->count == 0)
+		{
+			job->phase = 3;
+			job->timer = 0.0;
+		}
+		else
+			job->phase = 1;
+		return CRAFT_JOB_GOES_ON;
+	default:
+		job->timer += dt;
+		/* (held until the click was seen, however slow the frames are) */
+		if (job->number[0] > 0.0 && job->timer > dt * 1.5)
+		{
+			craft_input_release(KEY_LEFT_SHIFT);
+			job->number[0] = 0.0;
+		}
+		return (job->timer > 0.6 && job->number[0] <= 0.0) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	}
+}
+
+static CraftJobState
+step_wait(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+
+	(void)dt;
+	if (job->what != NULL)
+	{
+		guint i;
+
+		for (i = self->said->len; i > 0 && self->said_n - (self->said->len - i) > job->said_from; i--)
+			if (strstr(g_ptr_array_index(self->said, i - 1), job->what) != NULL)
+				return CRAFT_JOB_DONE;
+	}
+	if (c->dead)
+	{
+		job->why = g_strdup("the player died");
+		return CRAFT_JOB_DONE;
+	}
+	/* (a few frames at least: a key pressed for this has to be seen) */
+	if (job->took < job->number[0] || job->tries++ < 3)
+		return CRAFT_JOB_GOES_ON;
+	if (job->what != NULL)
+		job->why = g_strdup_printf("the chat did not say \"%s\"", job->what);
+	return (job->what != NULL) ? CRAFT_JOB_FAILED : CRAFT_JOB_DONE;
+}
+
+/* the grid is filled by the recipe book's button; the output is clicked */
+static CraftJobState
+step_craft(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	const CraftRecipeEntry *e = craft_recipe_index_get(c->recipe_index, job->block);
+	gint have = craft_control_count(self, job->what);
+
+	job->timer += dt;
+	switch (job->phase)
+	{
+	case 0:
+		/* a table's recipe wants a table */
+		if (e->width > 2 || e->height > 2 || g_strcmp0(e->station, "crafting_table") == 0)
+		{
+			if (c->inventory_open && c->grid_size == 3)
+			{
+				job->phase = 2;
+				job->timer = 0.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+			if (!craft_control_nearest(self, "crafting_table", 24, TRUE, job->cell))
+			{
+				job->why = g_strdup("it takes a crafting table, and none is within 24 blocks");
+				return CRAFT_JOB_FAILED;
+			}
+			craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.2);
+			job->phase = 1;
+			job->tries = 0;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (!c->inventory_open)
+		{
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+			job->timer = 0.0;
+			job->phase = 5;
+			return CRAFT_JOB_GOES_ON;
+		}
+		job->phase = 2;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 1:
+	{
+		gdouble at[3];
+
+		if (c->inventory_open && c->grid_size == 3)
+		{
+			job->phase = 2;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (!in_arm(c, job->cell))
+		{
+			CraftJobState s = craft_control_walk(self, &job->walk, dt, &job->why);
+
+			return (s == CRAFT_JOB_FAILED) ? s : CRAFT_JOB_GOES_ON;
+		}
+		aim_point(job->cell, job->tries, at);
+		craft_control_look_at(c, at);
+		if (job->timer > 0.5)
+		{
+			job->timer = 0.0;
+			if (++job->tries > AIM_POINTS)
+			{
+				job->why = g_strdup("the crafting table does not open");
+				return CRAFT_JOB_FAILED;
+			}
+			craft_control_action(c, CRAFT_KEY_USE, 0.0);
+		}
+		return CRAFT_JOB_GOES_ON;
+	}
+	case 5:
+		if (c->inventory_open || job->timer > 1.0)
+			job->phase = 0;
+		return CRAFT_JOB_GOES_ON;
+	case 2:
+		if (job->timer < 0.15)
+			return CRAFT_JOB_GOES_ON;
+		job->number[0] = have;
+		craft_client_recipes_fill(c, e, FALSE);
+		job->phase = 3;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 3:
+		if (!craft_item_stack_is_empty(&c->output))
+		{
+			/* the output's slot is the last one the window draws with that item */
+			const GArray *slots = craft_input_slots();
+			gint i;
+
+			for (i = (slots != NULL) ? (gint)slots->len - 1 : -1; i >= 0; i--)
+			{
+				const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, (guint)i);
+
+				if (s->item == c->output.item && s->count == c->output.count)
+				{
+					craft_input_point(s->x + s->size / 2.0f, s->y + s->size / 2.0f);
+					craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+					job->phase = 4;
+					job->timer = 0.0;
+					return CRAFT_JOB_GOES_ON;
+				}
+			}
+		}
+		if (job->timer > 1.5)
+		{
+			job->why = g_strdup("the grid makes nothing (see recipe: what is missing, or not researched)");
+			return CRAFT_JOB_FAILED;
+		}
+		return CRAFT_JOB_GOES_ON;
+	default:
+		if (job->phase == 4 && job->timer > 0.05)
+		{
+			craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
+			job->phase = 6;
+			job->timer = 0.0;
+		}
+		if (job->phase == 6 && have > (gint)job->number[0])
+		{
+			craft_input_release(KEY_LEFT_SHIFT);
+			job->done += (guint)(have - (gint)job->number[0]);
+			json_object_set_int_member(job->extra, "made", job->done);
+			if (job->done >= job->count)
+			{
+				craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+				job->phase = 7;
+				job->timer = 0.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+			job->phase = 2;
+			job->timer = 0.0;
+		}
+		if (job->phase == 7)
+			return (job->timer > 0.3) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+		if (job->phase == 6 && job->timer > 1.5)
+		{
+			job->why = g_strdup("it was made and did not arrive (no room?)");
+			return CRAFT_JOB_FAILED;
+		}
+		return CRAFT_JOB_GOES_ON;
+	}
+}
+
+/*
+ * step_hold:
+ *
+ * Gets an item into the hand: its hotbar key, or through the inventory with
+ * the mouse, as a player would.
+ */
+static CraftJobState
+step_hold(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	guint16 item = craft_item_registry_lookup(c->items, job->what);
+	guint i;
+
+	job->timer += dt;
+	switch (job->phase)
+	{
+	case 0:
+		for (i = 0; i < CRAFT_HOTBAR_SIZE; i++)
+			if (c->inv[i].item == item && c->inv[i].count > 0)
+			{
+				craft_input_hold(KEY_ONE + (gint)i, 0.0);
+				job->phase = 5;
+				job->timer = 0.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+		if (item == CRAFT_ITEM_NONE || craft_control_count(self, job->what) == 0)
+		{
+			job->why = g_strdup_printf("the player carries no %s", job->what);
+			return CRAFT_JOB_FAILED;
+		}
+		if (!c->inventory_open)
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+		job->phase = 1;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 1:
+		if (job->timer < 0.25)
+			return CRAFT_JOB_GOES_ON;
+		{
+			const GArray *slots = craft_input_slots();
+
+			for (i = 0; slots != NULL && i < slots->len; i++)
+			{
+				const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
+
+				if (s->item == item)
+				{
+					craft_input_point(s->x + s->size / 2.0f, s->y + s->size / 2.0f);
+					job->phase = 2;
+					job->timer = 0.0;
+					return CRAFT_JOB_GOES_ON;
+				}
+			}
+		}
+		job->why = g_strdup("the inventory does not show it");
+		return CRAFT_JOB_FAILED;
+	case 2:
+		if (job->timer < 0.05)
+			return CRAFT_JOB_GOES_ON;
+		if (c->grid_on)
+			/* over an item a digit binds it to that quick slot */
+			craft_input_hold(KEY_FIVE, 0.0);
+		else
+			craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
+		job->phase = 3;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 3:
+		if (job->timer < 0.35)
+			return CRAFT_JOB_GOES_ON;
+		if (!c->grid_on)
+		{
+			/* down into the selected hotbar slot; what was there comes along and goes where this was */
+			craft_input_point((gfloat)c->hotbar_at[c->selected][0], (gfloat)c->hotbar_at[c->selected][1]);
+			job->phase = 4;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		job->phase = 6;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 4:
+		if (job->timer < 0.05)
+			return CRAFT_JOB_GOES_ON;
+		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
+		job->phase = 6;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 6:
+		if (job->timer < 0.35)
+			return CRAFT_JOB_GOES_ON;
+		if (c->inventory_open)
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+		job->phase = 7;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 7:
+		if (job->timer < 0.3)
+			return CRAFT_JOB_GOES_ON;
+		if (++job->tries > 2)
+		{
+			job->why = g_strdup("it did not get into the hand");
+			return CRAFT_JOB_FAILED;
+		}
+		job->phase = 0;
+		return CRAFT_JOB_GOES_ON;
+	default:
+		return (job->timer > 0.15) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	}
+}
+
+static CraftJobState
+step_respawn(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	job->timer += dt;
+	if (!self->client->dead)
+		return (job->timer > 1.0) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	if (job->number[0] <= 0.0)
+	{
+		craft_input_hold(KEY_R, 0.0);
+		job->number[0] = 1.0;
+		job->timer = 0.0;
+	}
+	job->number[0] -= dt;
+	return CRAFT_JOB_GOES_ON;
+}
+
+/* ── the tools ───────────────────────────────────────────────────────── */
+
+/* a cell from x, y and z, or the nearest block that fits `block` */
+static gboolean
+cell_of(
+	CraftControl   *self,
+	LrgCommandCall *call,
+	gint           *cell
+){
+	const gchar *what = lrg_command_call_get_string(call, "block");
+
+	if (lrg_command_call_has_param(call, "x") && lrg_command_call_has_param(call, "y") && lrg_command_call_has_param(call, "z"))
+	{
+		cell[0] = (gint)floor(lrg_command_call_get_double(call, "x", 0.0));
+		cell[1] = (gint)floor(lrg_command_call_get_double(call, "y", 0.0));
+		cell[2] = (gint)floor(lrg_command_call_get_double(call, "z", 0.0));
+		return TRUE;
+	}
+	if (what != NULL)
+	{
+		if (craft_control_nearest(self, what, 48, TRUE, cell))
+			return TRUE;
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "no %s within 48 blocks", what);
+		return FALSE;
+	}
+	lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_INVALID_PARAMS, "say x, y and z, or block");
+	return FALSE;
+}
+
+/* the entity `entity` names: an id, or the nearest of a kind or a name */
+static guint
+entity_of(
+	CraftControl   *self,
+	LrgCommandCall *call
+){
+	CraftClient *c = self->client;
+	const gchar *what = lrg_command_call_get_string(call, "entity");
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+	gdouble best_d = G_MAXDOUBLE;
+
+	if (what == NULL)
+		return 0;
+	if (g_ascii_isdigit(*what))
+		best = g_hash_table_contains(c->entities, GUINT_TO_POINTER((guint)g_ascii_strtoull(what, NULL, 10)))
+		       ? (guint)g_ascii_strtoull(what, NULL, 10) : 0;
+	else
+	{
+		g_hash_table_iter_init(&iter, c->entities);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+		{
+			const CraftClientEntity *e = v;
+			gdouble d = away(e->pos, c->pos);
+			const gchar *item = (g_strcmp0(e->kind, "item") == 0) ? craft_item_registry_get(c->items, e->item)->name : NULL;
+
+			if (d < best_d && (g_pattern_match_simple(what, e->kind) || (e->vehicle != NULL && g_pattern_match_simple(what, e->vehicle)) ||
+			                   (item != NULL && g_pattern_match_simple(what, item))))
+			{
+				best = e->id;
+				best_d = d;
+			}
+		}
+	}
+	if (best == 0)
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "nobody and nothing here is %s", what);
+	return best;
+}
+
+static void
+answer_ok(
+	LrgCommandCall *call
+){
+	JsonObject *o = json_object_new();
+
+	json_object_set_boolean_member(o, "ok", TRUE);
+	lrg_command_call_return_object(call, o);
+}
+
+static void
+on_look(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftClient *c = self->client;
+
+	WORLD_OR_LEAVE;
+	if (lrg_command_call_get_string(call, "entity") != NULL)
+	{
+		guint id = entity_of(self, call);
+		gdouble at[3];
+
+		if (id == 0)
+			return;
+		middle_of(g_hash_table_lookup(c->entities, GUINT_TO_POINTER(id)), at);
+		craft_control_look_at(c, at);
+	}
+	else if (lrg_command_call_has_param(call, "x"))
+	{
+		gdouble at[3] = { lrg_command_call_get_double(call, "x", 0.0), lrg_command_call_get_double(call, "y", 0.0), lrg_command_call_get_double(call, "z", 0.0) };
+
+		craft_control_look_at(c, at);
+	}
+	else
+	{
+		c->yaw = lrg_command_call_get_double(call, "yaw", c->yaw);
+		c->pitch = CLAMP(lrg_command_call_get_double(call, "pitch", c->pitch), -89.0, 89.0);
+	}
+	/* (answered two frames on, when the crosshair has caught up) */
+	(void)craft_control_begin(self, "look", call, step_wait, 5.0);
+	self->job->number[0] = 0.08;
+}
+
+static void
+on_walk(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftJob *job;
+	gdouble within = lrg_command_call_get_double(call, "within", 1.0);
+	gint cell[3];
+	guint id = 0;
+	const CraftClientEntity *e;
+
+	WORLD_OR_LEAVE;
+	if (lrg_command_call_get_string(call, "entity") != NULL && (id = entity_of(self, call)) == 0)
+		return;
+	/* (without y: the ground there, as far as it is loaded) */
+	if (id == 0 && lrg_command_call_has_param(call, "x") && lrg_command_call_has_param(call, "z") && !lrg_command_call_has_param(call, "y"))
+	{
+		gint y;
+
+		cell[0] = (gint)floor(lrg_command_call_get_double(call, "x", 0.0));
+		cell[2] = (gint)floor(lrg_command_call_get_double(call, "z", 0.0));
+		for (y = MIN((gint)self->client->pos[1] + 48, self->client->max_y); y > self->client->min_y; y--)
+			if (lrg_voxel_block_registry_is_collidable(self->client->registry, lrg_voxel_world_get_voxel(self->client->world, cell[0], y, cell[2])))
+				break;
+		cell[1] = (y > self->client->min_y) ? y + 1 : (gint)floor(self->client->pos[1]);
+	}
+	else if (id == 0 && !cell_of(self, call, cell))
+		return;
+	job = craft_control_begin(self, "walk", call, step_walk, lrg_command_call_get_double(call, "seconds", 90.0));
+	job->entity = id;
+	e = (id != 0) ? g_hash_table_lookup(self->client->entities, GUINT_TO_POINTER(id)) : NULL;
+	if (e != NULL)
+		craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], MAX(within, 1.5));
+	else
+		craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, within);
+	/* (no height given: any will do, on the ground or on the water over it) */
+	job->walk.level = id == 0 && lrg_command_call_has_param(call, "x") && !lrg_command_call_has_param(call, "y");
+}
+
+/*
+ * with_item:
+ *
+ * A call's `with`: that item goes into the hand before @job begins.
+ */
+static void
+with_item(
+	CraftJob       *job,
+	LrgCommandCall *call
+){
+	const gchar *with = lrg_command_call_get_string(call, "with");
+
+	if (with == NULL || *with == '\0')
+		return;
+	job->then = job->step;
+	job->then_what = g_steal_pointer(&job->what);
+	job->then_phase = job->phase;
+	job->phase = 0;
+	job->step = step_hold;
+	job->what = g_strdup(with);
+}
+
+/* throws away what is in the hand: one, or with ctrl all of it */
+static CraftJobState
+step_drop(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+
+	if (job->phase == 0)
+	{
+		if (craft_client_held(c) == NULL)
+		{
+			job->why = g_strdup("nothing is held");
+			return CRAFT_JOB_FAILED;
+		}
+		/* (away from the feet, or it is picked up again) */
+		if (!job->any)
+			craft_input_hold(KEY_LEFT_CONTROL, 0.4);
+		job->phase = 1;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	}
+	job->timer += dt;
+	if (job->phase == 1 && job->timer > 0.15)
+	{
+		craft_control_action(c, CRAFT_KEY_DROP, 0.0);
+		job->phase = 2;
+	}
+	return (job->timer > 0.8) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+}
+
+static void
+on_drop(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftJob *job;
+
+	WORLD_OR_LEAVE;
+	job = craft_control_begin(self, "drop", call, step_drop, 20.0);
+	job->any = lrg_command_call_get_boolean(call, "one", FALSE);
+	with_item(job, call);
+}
+
+static void
+on_dig(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	const gchar *what = lrg_command_call_get_string(call, "block");
+	CraftJob *job;
+	gint cell[3];
+
+	WORLD_OR_LEAVE;
+	if (!cell_of(self, call, cell))
+		return;
+	job = craft_control_begin(self, "dig", call, step_dig, lrg_command_call_get_double(call, "seconds", 120.0));
+	memcpy(job->cell, cell, sizeof(cell));
+	job->any = !lrg_command_call_has_param(call, "x");
+	job->what = g_strdup(what);
+	job->count = (guint)CLAMP(lrg_command_call_get_int(call, "count", 1), 1, 256);
+	with_item(job, call);
+}
+
+static void
+on_use(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftJob *job;
+	gint cell[3] = { 0, 0, 0 };
+	guint id = 0;
+
+	WORLD_OR_LEAVE;
+	/* nothing said: what is held, wherever the player looks */
+	if (!lrg_command_call_has_param(call, "x") && lrg_command_call_get_string(call, "block") == NULL &&
+	    lrg_command_call_get_string(call, "entity") == NULL && !lrg_command_call_has_param(call, "train"))
+	{
+		job = craft_control_begin(self, "use", call, step_use, 30.0);
+		job->phase = 2;
+		job->number[1] = lrg_command_call_get_double(call, "seconds", 0.0);
+		/* eaten or drunk with the head up: at a shelf the shelf would be used */
+		if (lrg_command_call_get_boolean(call, "up", FALSE))
+			self->client->pitch = 80.0;
+		with_item(job, call);
+		return;
+	}
+	if (lrg_command_call_get_string(call, "entity") != NULL)
+	{
+		if ((id = entity_of(self, call)) == 0)
+			return;
+	}
+	else if (lrg_command_call_has_param(call, "train"))
+	{
+		gdouble yaw;
+		guint train = (guint)MAX(lrg_command_call_get_int(call, "train", 0), 0);
+		guint car = (guint)MAX(lrg_command_call_get_int(call, "car", 0), 0);
+		gdouble at[3];
+
+		if (!craft_client_trains_car_pose(self->client, train, car, at, &yaw))
+		{
+			lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "no such car is known here: see train_cars in the state");
+			return;
+		}
+		job = craft_control_begin(self, "use", call, step_use, 90.0);
+		job->train = train;
+		job->car = car;
+		job->number[0] = lrg_command_call_get_boolean(call, "sneak", FALSE) ? 1.0 : 0.0;
+		craft_control_walk_to(&job->walk, at[0], at[1], at[2], 3.6);
+		with_item(job, call);
+		return;
+	}
+	else if (!cell_of(self, call, cell))
+		return;
+	job = craft_control_begin(self, "use", call, step_use, 90.0);
+	job->entity = id;
+	memcpy(job->cell, cell, sizeof(cell));
+	job->number[0] = lrg_command_call_get_boolean(call, "sneak", FALSE) ? 1.0 : 0.0;
+	job->number[1] = lrg_command_call_get_double(call, "seconds", 0.0);
+	craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 1.4);
+	with_item(job, call);
+}
+
+/*
+ * step_drive:
+ *
+ * At the wheel or the throttle, with the keys a player has.  A train keeps
+ * its track; a vehicle is steered straight at the place and backs off when
+ * it gets no further.
+ */
+static CraftJobState
+step_drive(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	gboolean train = c->train != 0 && c->train_driving;
+	gdouble at[3] = { c->pos[0], c->pos[1], c->pos[2] };
+	gdouble left;
+	gdouble speed;
+	gdouble most = job->number[2];
+	gboolean stop;
+
+	if (c->dead || (!train && (c->vehicle == 0 || !c->driving)))
+	{
+		job->why = g_strdup(c->dead ? "the player died" : "the player is not at the controls any more");
+		return CRAFT_JOB_FAILED;
+	}
+	speed = fabs(train ? c->train_dash[0] : c->vstate.speed);
+	/* how far it went, and how far is left */
+	job->number[3] += hypot(at[0] - job->walk.goal[0], at[2] - job->walk.goal[2]);
+	job->walk.goal[0] = at[0];
+	job->walk.goal[2] = at[2];
+	left = job->any ? hypot(job->number[0] - at[0], job->number[1] - at[2]) : job->number[0] - job->number[3];
+	json_object_set_double_member(job->extra, "went", floor(job->number[3]));
+	json_object_set_double_member(job->extra, "left", floor(MAX(left, 0.0)));
+	/* it has been nearer: gone past (a track bends, a vehicle may turn yet) */
+	if (job->any && train && left > job->walk.best + 25.0)
+		left = 0.0;
+	job->walk.best = MIN(job->walk.best, left);
+	if (train)
+	{
+		/* a train takes long to stop */
+		stop = job->phase == 9 || left <= speed * speed / 2.4 + 2.0;
+		if (stop)
+		{
+			job->phase = 9;
+			craft_control_action(c, CRAFT_KEY_BACK, 0.1);
+			craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
+			return (speed < 0.1) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+		}
+		if (c->train_backwards != job->closer)
+		{
+			if (speed > 0.15)
+				craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
+			else if ((job->timer += dt) > 0.5)
+			{
+				craft_control_action(c, CRAFT_KEY_TRAIN_REVERSE, 0.0);
+				job->timer = 0.0;
+			}
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (speed < most * 0.92)
+			craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
+		else if (speed > most)
+			craft_control_action(c, CRAFT_KEY_BACK, 0.05);
+	}
+	else
+	{
+		gdouble want = atan2(-(job->number[0] - at[0]), -(job->number[1] - at[2])) * 180.0 / G_PI;
+		gdouble off = job->any ? fmod(want - c->vstate.yaw + 900.0, 360.0) - 180.0 : 0.0;
+
+		/* backing off from what it ran into, the wheel the other way */
+		if (job->phase == 1)
+		{
+			craft_control_action(c, CRAFT_KEY_BACK, 0.05);
+			craft_control_action(c, (job->tries % 2 == 0) ? CRAFT_KEY_LEFT : CRAFT_KEY_RIGHT, 0.05);
+			if ((job->timer += dt) > 1.6)
+			{
+				job->phase = 0;
+				job->timer = 0.0;
+			}
+			return CRAFT_JOB_GOES_ON;
+		}
+		stop = job->phase == 9 || left <= 3.0;
+		if (stop)
+		{
+			job->phase = 9;
+			craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
+			return (speed < 0.3) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+		}
+		if (fabs(off) > 5.0)
+			craft_control_action(c, off > 0.0 ? CRAFT_KEY_LEFT : CRAFT_KEY_RIGHT, 0.04);
+		/* slower into a bend and near the place */
+		most = MIN(most, MAX(3.0, MIN(left * 0.8, 24.0 - fabs(off) * 0.25)));
+		if (speed < most)
+			craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
+		else if (speed > most + 2.0)
+			craft_control_action(c, CRAFT_KEY_JUMP, 0.05);
+	}
+	/* no further? */
+	job->walk.stuck = (speed < 0.4) ? job->walk.stuck + dt : 0.0;
+	if (job->walk.stuck > (train ? 12.0 : 2.5))
+	{
+		job->walk.stuck = 0.0;
+		if (train || ++job->tries > 7)
+		{
+			gdouble fuel = train ? c->train_dash[3] : c->vfuel;
+
+			job->why = g_strdup_printf("it does not go on from %.0f %.0f%s", at[0], at[2], fuel <= 0.0 && (train || c->vtank > 0.0) ? ": no fuel" : "");
+			return CRAFT_JOB_FAILED;
+		}
+		job->phase = 1;
+		job->timer = 0.0;
+	}
+	return CRAFT_JOB_GOES_ON;
+}
+
+static void
+on_drive(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftClient *c = self->client;
+	CraftJob *job;
+	gboolean place = lrg_command_call_has_param(call, "x") && lrg_command_call_has_param(call, "z");
+	gdouble x = lrg_command_call_get_double(call, "x", 0.0);
+	gdouble z = lrg_command_call_get_double(call, "z", 0.0);
+	gdouble blocks = lrg_command_call_get_double(call, "blocks", 0.0);
+	gboolean back = blocks < 0.0;
+
+	WORLD_OR_LEAVE;
+	if (!(c->train != 0 && c->train_driving) && !(c->vehicle != 0 && c->driving))
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "the player is at no controls: use a vehicle or a locomotive first");
+		return;
+	}
+	if (!place && blocks == 0.0)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "say where to (x and z), or how many blocks");
+		return;
+	}
+	if (place && c->train != 0)
+	{
+		/* which end of the train it is at */
+		gdouble pos[3];
+		gdouble yaw;
+
+		if (craft_client_trains_car_pose(c, c->train, 0, pos, &yaw))
+			back = -sin(yaw * G_PI / 180.0) * (x - pos[0]) - cos(yaw * G_PI / 180.0) * (z - pos[2]) < 0.0;
+	}
+	job = craft_control_begin(self, "drive", call, step_drive, lrg_command_call_get_double(call, "seconds", 180.0));
+	job->any = place;
+	job->closer = back;
+	job->number[0] = place ? x : fabs(blocks);
+	job->number[1] = z;
+	job->number[2] = CLAMP(lrg_command_call_get_double(call, "speed", 14.0), 1.0, 60.0);
+	job->walk.goal[0] = c->pos[0];
+	job->walk.goal[2] = c->pos[2];
+	job->walk.best = G_MAXDOUBLE;
+}
+
+static void
+on_place(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftJob *job;
+	gint cell[3];
+
+	WORLD_OR_LEAVE;
+	if (!lrg_command_call_has_param(call, "x"))
+	{
+		if (!free_spot(self->client, 1, cell))
+		{
+			lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "no free ground within reach: say x, y and z");
+			return;
+		}
+	}
+	else if (!cell_of(self, call, cell))
+		return;
+	job = craft_control_begin(self, "place", call, step_place, 60.0);
+	{
+		JsonArray *at = json_array_new();
+		guint i;
+
+		for (i = 0; i < 3; i++)
+			json_array_add_int_element(at, cell[i]);
+		json_object_set_array_member(job->extra, "cell", at);
+	}
+	job->any = !lrg_command_call_has_param(call, "x");
+	job->done = 1;
+	with_item(job, call);
+	memcpy(job->cell, cell, sizeof(cell));
+	craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 2.4);
+}
+
+static void
+on_fight(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftJob *job;
+	guint id;
+
+	WORLD_OR_LEAVE;
+	id = entity_of(self, call);
+	if (id == 0)
+		return;
+	job = craft_control_begin(self, "fight", call, step_fight, lrg_command_call_get_double(call, "seconds", 60.0));
+	job->entity = id;
+	with_item(job, call);
+}
+
+/* where the screen shows a stack of @item, from slot @from on; FALSE when it does not */
+static gboolean
+shown(
+	guint16  item,
+	guint    from,
+	gfloat  *x,
+	gfloat  *y
+){
+	const GArray *slots = craft_input_slots();
+	guint i;
+
+	for (i = from; slots != NULL && i < slots->len; i++)
+	{
+		const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
+
+		if (s->item == item)
+		{
+			*x = s->x + s->size / 2.0f;
+			*y = s->y + s->size / 2.0f;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/*
+ * step_stow:
+ *
+ * With the grid inventory: takes a stack and puts it into the first cell of
+ * a part of it that has room for it, by its caption.
+ */
+static CraftJobState
+step_stow(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	gfloat x = 0.0f;
+	gfloat y = 0.0f;
+
+	job->timer += dt;
+	switch (job->phase)
+	{
+	case 0:
+		if (!c->inventory_open)
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+		job->phase = 1;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 1:
+		if (job->timer < 0.3)
+			return CRAFT_JOB_GOES_ON;
+		if (!shown(job->block, 0, &x, &y))
+		{
+			job->why = g_strdup("the inventory does not show it");
+			return CRAFT_JOB_FAILED;
+		}
+		craft_input_point(x, y);
+		job->phase = 2;
+		return CRAFT_JOB_GOES_ON;
+	case 2:
+		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
+		job->phase = 3;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 3:
+	{
+		const GArray *texts = craft_input_texts();
+		gint cell = 0;
+		gint scale = craft_client_grid_scale(c, &cell);
+		guint i;
+
+		if (job->timer < 0.6)
+			return CRAFT_JOB_GOES_ON;
+		/* the cells begin under the caption: one after another is tried */
+		for (i = 0; texts != NULL && i < texts->len; i++)
+		{
+			const CraftScreenText *t = &g_array_index(texts, CraftScreenText, i);
+
+			if (g_ascii_strncasecmp(t->text, job->what, strlen(job->what)) == 0)
+			{
+				craft_input_point(t->x + (gfloat)((job->tries % 3u) * (guint)cell) + cell / 2.0f,
+				                  t->y + 10.0f * scale + (gfloat)((job->tries / 3u) * (guint)cell) + cell / 2.0f);
+				job->phase = 4;
+				job->timer = 0.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+		}
+		job->why = g_strdup_printf("the inventory has no \"%s\"", job->what);
+		return CRAFT_JOB_FAILED;
+	}
+	case 4:
+		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
+		job->phase = 5;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 5:
+		if (job->timer < 0.6)
+			return CRAFT_JOB_GOES_ON;
+		if (!craft_item_stack_is_empty(&c->cursor) && ++job->tries < 9)
+		{
+			job->phase = 3;
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (!craft_item_stack_is_empty(&c->cursor))
+			job->why = g_strdup("there is no room for it");
+		craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+		job->phase = 6;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	default:
+		if (job->timer < 0.4)
+			return CRAFT_JOB_GOES_ON;
+		return (job->why == NULL) ? CRAFT_JOB_DONE : CRAFT_JOB_FAILED;
+	}
+}
+
+static void
+on_stow(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	const gchar *item = lrg_command_call_get_string(call, "item");
+	const gchar *into = lrg_command_call_get_string(call, "into");
+	CraftJob *job;
+
+	WORLD_OR_LEAVE;
+	if (!self->client->grid_on)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_REFUSED, "this mode's inventory has no parts to put things in");
+		return;
+	}
+	if (craft_control_count(self, item) == 0)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "the player carries no %s", item);
+		return;
+	}
+	job = craft_control_begin(self, "stow", call, step_stow, 30.0);
+	job->block = craft_item_registry_lookup(self->client->items, item);
+	job->what = g_strdup((into != NULL) ? into : "Secure container");
+}
+
+/* the first thing carried that burns */
+static guint16
+fuel_carried(
+	CraftControl *self
+){
+	static const gchar *const burns[] = { "coal", "charcoal", "*_planks", "stick", "*_log", NULL };
+	CraftClient *c = self->client;
+	guint k;
+	guint i;
+
+	for (k = 0; burns[k] != NULL; k++)
+		for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+			if (!craft_item_stack_is_empty(&c->inv[i]) &&
+			    g_pattern_match_simple(burns[k], craft_item_registry_get(c->items, c->inv[i].item)->name))
+				return c->inv[i].item;
+	return CRAFT_ITEM_NONE;
+}
+
+/*
+ * step_smelt:
+ *
+ * The furnace's window is open: what is to be smelted goes in with a shift
+ * click, then fuel, and what came of it is taken out the same way.
+ */
+static CraftJobState
+step_smelt(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	guint16 fuel;
+	gfloat x = 0.0f;
+	gfloat y = 0.0f;
+
+	job->timer += dt;
+	if (job->phase == 10)
+		return (job->timer > 0.4) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	if (job->phase > 0 && g_strcmp0(c->container_kind, "furnace") != 0)
+	{
+		job->why = g_strdup("the furnace's window is shut");
+		return CRAFT_JOB_FAILED;
+	}
+	switch (job->phase)
+	{
+	case 0:
+		if (g_strcmp0(c->container_kind, "furnace") == 0)
+			job->phase = 1;
+		else if (job->timer > 2.0)
+		{
+			job->why = g_strdup("the furnace does not open");
+			return CRAFT_JOB_FAILED;
+		}
+		job->timer = (job->phase == 1) ? 0.0 : job->timer;
+		return CRAFT_JOB_GOES_ON;
+	case 1:
+		/* what it is made of (the furnace's own three slots come first) */
+		if (job->timer < 0.3)
+			return CRAFT_JOB_GOES_ON;
+		if (shown(job->block, 3, &x, &y))
+		{
+			craft_input_point(x, y);
+			craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+			job->phase = 2;
+		}
+		else
+			job->phase = 4;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 2:
+	case 5:
+	case 8:
+		/* (the mouse is there since the last frame) */
+		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
+		job->phase++;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 3:
+	case 6:
+	case 9:
+		if (job->timer < 0.5)
+			return CRAFT_JOB_GOES_ON;
+		craft_input_release(KEY_LEFT_SHIFT);
+		job->phase = (job->phase == 3) ? 4 : 7;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 4:
+		/* fuel, when there is none in it */
+		fuel = fuel_carried(self);
+		if (!craft_item_stack_is_empty(&c->container[1]) || c->container_burn > 0.0)
+			job->phase = 7;
+		else if (fuel != CRAFT_ITEM_NONE && shown(fuel, 3, &x, &y))
+		{
+			craft_input_point(x, y);
+			craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+			job->phase = 5;
+		}
+		else
+		{
+			job->why = g_strdup("nothing carried burns: it wants coal, charcoal or wood");
+			return CRAFT_JOB_FAILED;
+		}
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	default:
+		/* until enough is done, or all of it */
+		if ((gint)job->number[0] < 0)
+			job->number[0] = craft_control_count(self, job->what);
+		if (craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count))
+		{
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+			job->phase = 10;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (!craft_item_stack_is_empty(&c->container[2]) &&
+		    (c->container[2].count + craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count) || craft_item_stack_is_empty(&c->container[0])))
+		{
+			const GArray *slots = craft_input_slots();
+
+			if (slots != NULL && slots->len > 2)
+			{
+				const CraftScreenSlot *o = &g_array_index(slots, CraftScreenSlot, 2);
+
+				craft_input_point(o->x + o->size / 2.0f, o->y + o->size / 2.0f);
+				craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+				job->phase = 8;
+				job->timer = 0.0;
+			}
+			return CRAFT_JOB_GOES_ON;
+		}
+		if (craft_item_stack_is_empty(&c->container[0]) && craft_item_stack_is_empty(&c->container[2]) && job->timer > 3.0)
+		{
+			job->why = g_strdup("nothing is left in it to smelt");
+			return CRAFT_JOB_FAILED;
+		}
+		if (c->container_burn <= 0.0 && craft_item_stack_is_empty(&c->container[1]) && job->timer > 3.0)
+			job->phase = 4;
+		return CRAFT_JOB_GOES_ON;
+	}
+}
+
+static void
+on_smelt(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftClient *c = self->client;
+	const gchar *item = lrg_command_call_get_string(call, "item");
+	GPtrArray *ways;
+	guint16 from = CRAFT_ITEM_NONE;
+	CraftJob *job;
+	gint cell[3];
+	guint i;
+
+	WORLD_OR_LEAVE;
+	ways = (c->recipe_index != NULL) ? craft_recipe_index_making(c->recipe_index, item) : NULL;
+	/* what is carried that becomes it */
+	for (i = 0; ways != NULL && from == CRAFT_ITEM_NONE && i < ways->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+		const CraftRecipePart *part = (e->inputs->len > 0) ? g_ptr_array_index(e->inputs, 0) : NULL;
+		guint k;
+
+		if (e->kind != CRAFT_RECIPE_KIND_SMELT || part == NULL)
+			continue;
+		for (k = 0; k < CRAFT_CLIENT_INV_SLOTS; k++)
+		{
+			const gchar *name = craft_item_stack_is_empty(&c->inv[k]) ? NULL : craft_item_registry_get(c->items, c->inv[k].item)->name;
+			const GPtrArray *m = (part->name[0] == '#') ? craft_recipe_index_tag_members(c->recipe_index, part->name + 1) : NULL;
+			guint j;
+
+			if (name == NULL)
+				continue;
+			if (g_strcmp0(name, part->name) == 0)
+				from = c->inv[k].item;
+			for (j = 0; m != NULL && j < m->len; j++)
+				if (g_strcmp0(name, g_ptr_array_index((GPtrArray *)m, j)) == 0)
+					from = c->inv[k].item;
+		}
+	}
+	if (from == CRAFT_ITEM_NONE)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "nothing carried smelts into %s (see recipe)", item);
+		return;
+	}
+	if (!craft_control_nearest(self, "furnace", 32, TRUE, cell))
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "no furnace within 32 blocks");
+		return;
+	}
+	i = (guint)CLAMP(lrg_command_call_get_int(call, "count", 1), 1, 64);
+	job = craft_control_begin(self, "smelt", call, step_use, 60.0 + 12.0 * i);
+	memcpy(job->cell, cell, sizeof(cell));
+	craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 1.4);
+	job->then = step_smelt;
+	job->then_what = g_strdup(item);
+	job->block_then = from;
+	job->count = i;
+}
+
+static void
+on_craft(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftClient *c = self->client;
+	const gchar *item = lrg_command_call_get_string(call, "item");
+	GPtrArray *ways;
+	const CraftRecipeEntry *best = NULL;
+	guint best_lacks = G_MAXUINT;
+	CraftJob *job;
+	guint i;
+
+	WORLD_OR_LEAVE;
+	ways = (c->recipe_index != NULL) ? craft_recipe_index_making(c->recipe_index, item) : NULL;
+	/* the way the player lacks least for */
+	for (i = 0; ways != NULL && i < ways->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+		guint lacks = 0;
+		guint k;
+
+		if (e->kind != CRAFT_RECIPE_KIND_SHAPED && e->kind != CRAFT_RECIPE_KIND_SHAPELESS)
+			continue;
+		for (k = 0; k < e->inputs->len; k++)
+		{
+			const CraftRecipePart *part = g_ptr_array_index(e->inputs, k);
+			gint have = 0;
+
+			if (part->name[0] == '#')
+			{
+				const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, part->name + 1);
+				guint j;
+
+				for (j = 0; m != NULL && j < m->len; j++)
+					have += craft_control_count(self, g_ptr_array_index((GPtrArray *)m, j));
+			}
+			else
+				have = craft_control_count(self, part->name);
+			lacks += (have < (gint)part->count) ? part->count - (guint)have : 0;
+		}
+		if (lacks < best_lacks)
+		{
+			best = e;
+			best_lacks = lacks;
+		}
+	}
+	if (best == NULL)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "%s is not made in a crafting grid (see recipe)", item);
+		return;
+	}
+	job = craft_control_begin(self, "craft", call, step_craft, 60.0);
+	job->what = g_strdup(item);
+	job->block = (guint16)best->index;
+	job->count = (guint)CLAMP(lrg_command_call_get_int(call, "count", 1), 1, 640);
+}
+
+static void
+on_hold(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+
+	WORLD_OR_LEAVE;
+	craft_control_begin(self, "hold", call, step_hold, 12.0)->what = g_strdup(lrg_command_call_get_string(call, "item"));
+}
+
+static void
+on_key(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	const gchar *name = lrg_command_call_get_string(call, "key");
+	gdouble seconds = CLAMP(lrg_command_call_get_double(call, "seconds", 0.0), 0.0, 120.0);
+	gint code = -1;
+	guint k;
+
+	(void)command;
+	/* what a key is for ("jump", "use"), or the key itself ("ESCAPE") */
+	for (k = 0; k < CRAFT_N_KEYS && code < 0; k++)
+		if (g_strcmp0(craft_client_key_option((CraftKey)k) + strlen("client.controls.keys."), name) == 0)
+			code = self->client->keys[k];
+	if (code < 0)
+		code = craft_client_key_code(name);
+	if (code <= 0)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "no key and no action is called %s", name);
+		return;
+	}
+	(void)craft_control_begin(self, "key", call, step_wait, seconds + 5.0);
+	self->job->number[0] = seconds + 0.25;
+	craft_input_hold(code, seconds);
+}
+
+static void
+on_click(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	const gchar *text = lrg_command_call_get_string(call, "text");
+	const gchar *item = lrg_command_call_get_string(call, "item");
+	const gchar *button = lrg_command_call_get_string(call, "button");
+	gint nth = (gint)lrg_command_call_get_int(call, "nth", 1);
+	gint x = (gint)lrg_command_call_get_double(call, "x", -1.0);
+	gint y = (gint)lrg_command_call_get_double(call, "y", -1.0);
+	CraftJob *job;
+	guint i;
+
+	(void)command;
+	if (text != NULL)
+	{
+		const GArray *texts = craft_input_texts();
+		gint pass;
+
+		/* the very words first, then words that hold them */
+		for (pass = 0; pass < 2 && x < 0; pass++)
+			for (i = 0; texts != NULL && i < texts->len && x < 0; i++)
+			{
+				const CraftScreenText *t = &g_array_index(texts, CraftScreenText, i);
+
+				if ((pass == 0) ? g_ascii_strcasecmp(t->text, text) == 0 : strstr(t->text, text) != NULL)
+					if (--nth == 0)
+					{
+						x = t->x + t->w / 2;
+						y = t->y + t->size / 2;
+					}
+			}
+	}
+	else if (item != NULL)
+	{
+		const GArray *slots = craft_input_slots();
+
+		for (i = 0; slots != NULL && i < slots->len && x < 0; i++)
+		{
+			const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
+			const CraftItemDef *def = (s->item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->client->items, s->item) : NULL;
+
+			if (def != NULL && g_strcmp0(def->name, item) == 0 && --nth == 0)
+			{
+				x = s->x + s->size / 2;
+				y = s->y + s->size / 2;
+			}
+		}
+	}
+	if (x < 0 || y < 0)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "the screen does not show %s", text != NULL ? text : item != NULL ? item : "that");
+		return;
+	}
+	job = craft_control_begin(self, "click", call, step_click, 10.0);
+	job->cell[0] = x;
+	job->cell[1] = y;
+	job->entity = (g_strcmp0(button, "right") == 0) ? MOUSE_BUTTON_RIGHT : (g_strcmp0(button, "middle") == 0) ? MOUSE_BUTTON_MIDDLE : MOUSE_BUTTON_LEFT;
+	job->number[0] = lrg_command_call_get_boolean(call, "shift", FALSE) ? 1.0 : 0.0;
+	job->count = (guint)CLAMP(lrg_command_call_get_int(call, "times", 1), 1, 64);
+}
+
+static void
+on_type(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	(void)command;
+	(void)user_data;
+	craft_input_type(lrg_command_call_get_string(call, "text"));
+	answer_ok(call);
+}
+
+static void
+on_scroll(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+
+	(void)command;
+	craft_input_turn_wheel((gfloat)lrg_command_call_get_double(call, "by", -1.0));
+	self->wheel = 2;
+	answer_ok(call);
+}
+
+static void
+on_say(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+
+	WORLD_OR_LEAVE;
+	craft_client_send(self->client, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", lrg_command_call_get_string(call, "text")));
+	(void)craft_control_begin(self, "say", call, step_wait, 10.0);
+	self->job->number[0] = lrg_command_call_get_double(call, "seconds", 0.5);
+}
+
+static void
+on_wait(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	gdouble seconds = CLAMP(lrg_command_call_get_double(call, "seconds", 1.0), 0.0, 600.0);
+	CraftJob *job;
+
+	WORLD_OR_LEAVE;
+	job = craft_control_begin(self, "wait", call, step_wait, seconds + 10.0);
+	job->number[0] = seconds;
+	job->what = g_strdup(lrg_command_call_get_string(call, "said"));
+}
+
+static void
+on_respawn(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+
+	WORLD_OR_LEAVE;
+	(void)craft_control_begin(self, "respawn", call, step_respawn, 20.0);
+}
+
+/**
+ * craft_control_add_acts: (skip)
+ * @self: the control surface
+ *
+ * Registers everything that can be done.
+ */
+void
+craft_control_add_acts(
+	CraftControl *self
+){
+	static const gchar *const buttons[] = { "left", "right", "middle", NULL };
+	const LrgCommandFlags late = LRG_COMMAND_FLAG_ASYNC;
+	const LrgCommandParamFlags must = LRG_COMMAND_PARAM_FLAG_REQUIRED;
+	const LrgCommandParamFlags may = LRG_COMMAND_PARAM_FLAG_NONE;
+	const LrgCommandParamType number = LRG_COMMAND_PARAM_NUMBER;
+	const LrgCommandParamType string = LRG_COMMAND_PARAM_STRING;
+	LrgCommand *c;
+
+#define CELL(C) G_STMT_START { \
+		lrg_command_add_param_full((C), "x", number, may, "the cell's x"); \
+		lrg_command_add_param_full((C), "y", number, may, "its y"); \
+		lrg_command_add_param_full((C), "z", number, may, "its z"); \
+		lrg_command_add_param_full((C), "block", string, may, "or the nearest block with this name (* for anything)"); \
+	} G_STMT_END
+#define WITH(C) lrg_command_add_param_full((C), "with", string, may, "the item to do it with, taken into the hand first")
+#define SOMEBODY(C, F) lrg_command_add_param_full((C), "entity", string, (F), "an id from state, or the nearest of this kind, vehicle or lying item")
+	c = craft_control_tool(self, "look", "Turns the head: to yaw and pitch (degrees; yaw 0 is north, -z; pitch up is positive), to a place or to a creature.", late, on_look);
+	lrg_command_add_param_full(c, "yaw", number, may, "degrees");
+	lrg_command_add_param_full(c, "pitch", number, may, "degrees, -89 to 89");
+	lrg_command_add_param_full(c, "x", number, may, "or a place: x");
+	lrg_command_add_param_full(c, "y", number, may, "y");
+	lrg_command_add_param_full(c, "z", number, may, "z");
+	SOMEBODY(c, may);
+	c = craft_control_tool(self, "walk", "Walks to a cell, a block or a creature, round what is in the way; answers on arrival, or says why not. Without y: the ground at x and z.", late, on_walk);
+	CELL(c);
+	SOMEBODY(c, may);
+	lrg_command_add_param_full(c, "within", number, may, "how near is there (1)");
+	lrg_command_add_param_full(c, "seconds", number, may, "give up after (90)");
+	c = craft_control_tool(self, "dig", "Walks to a block, breaks it with what is held and picks up what falls; with `block` and `count` one after another.", late, on_dig);
+	CELL(c);
+	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "how many (1)");
+	lrg_command_add_param_full(c, "seconds", number, may, "give up after (120)");
+	WITH(c);
+	(void)craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on.", late, on_surface);
+	c = craft_control_tool(self, "use", "Walks to a block or a creature and presses use on it (opens a window, a door, a body; talks, trades, gets in). Without any: uses what is held.", late, on_use);
+	CELL(c);
+	SOMEBODY(c, may);
+	lrg_command_add_param_full(c, "train", LRG_COMMAND_PARAM_INT, may, "a railway car instead: its train (state, train_cars)");
+	lrg_command_add_param_full(c, "car", LRG_COMMAND_PARAM_INT, may, "which car of it (0, the front)");
+	lrg_command_add_param_full(c, "sneak", LRG_COMMAND_PARAM_BOOLEAN, may, "while sneaking");
+	lrg_command_add_param_full(c, "up", LRG_COMMAND_PARAM_BOOLEAN, may, "with nothing else: look up first, away from what could be used instead (to eat, drink or take medicine)");
+	lrg_command_add_param_full(c, "seconds", number, may, "hold the key this long");
+	WITH(c);
+	c = craft_control_tool(self, "drive", "Drives what the player sits in, a vehicle or a train: to a place (x and z), or so many blocks on; and stops there.", late, on_drive);
+	lrg_command_add_param_full(c, "x", number, may, "where to: its x (a train: as near as its track comes)");
+	lrg_command_add_param_full(c, "z", number, may, "its z");
+	lrg_command_add_param_full(c, "blocks", number, may, "or how far (a train: backwards when negative)");
+	lrg_command_add_param_full(c, "speed", number, may, "at most, blocks a second");
+	lrg_command_add_param_full(c, "seconds", number, may, "give up after (180)");
+	c = craft_control_tool(self, "place", "Puts a block or a machine into a cell, against a neighbour; without a cell on the ground before the player.", late, on_place);
+	lrg_command_add_param_full(c, "with", string, may, "what to put there (what is held)");
+	lrg_command_add_param_full(c, "x", number, may, "the cell's x");
+	lrg_command_add_param_full(c, "y", number, may, "its y");
+	lrg_command_add_param_full(c, "z", number, may, "its z");
+	c = craft_control_tool(self, "fight", "Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead.", late, on_fight);
+	SOMEBODY(c, must);
+	lrg_command_add_param_full(c, "seconds", number, may, "give up after (60)");
+	WITH(c);
+	c = craft_control_tool(self, "craft", "Crafts an item in the inventory's grid, or at the nearest crafting table.", late, on_craft);
+	lrg_command_add_param_full(c, "item", string, must, "the item");
+	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "at least this many (1)");
+	c = craft_control_tool(self, "smelt", "Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out.", late, on_smelt);
+	lrg_command_add_param_full(c, "item", string, must, "what it becomes");
+	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "at least this many (1)");
+	c = craft_control_tool(self, "drop", "Throws away what is held (the whole stack), to make room.", late, on_drop);
+	WITH(c);
+	lrg_command_add_param_full(c, "one", LRG_COMMAND_PARAM_BOOLEAN, may, "only one of it");
+	c = craft_control_tool(self, "stow", "Puts a stack into a part of the grid inventory (zombie and haul modes): the secure container, the backpack, the rig, the pockets.", late, on_stow);
+	lrg_command_add_param_full(c, "item", string, must, "what");
+	lrg_command_add_param_full(c, "into", string, may, "Secure container (as without), Backpack, Rig or Pockets");
+	c = craft_control_tool(self, "hold", "Gets an item into the hand, out of the inventory if need be.", late, on_hold);
+	lrg_command_add_param_full(c, "item", string, must, "the item");
+	c = craft_control_tool(self, "key", "Presses a key: what it is for (jump, sneak, use, attack, inventory, swap_hands, drop...) or itself (ESCAPE, E, 1).", late, on_key);
+	lrg_command_add_param_full(c, "key", string, must, "the action or the key");
+	lrg_command_add_param_full(c, "seconds", number, may, "hold it this long (a tap)");
+	c = craft_control_tool(self, "click", "Clicks in a window or a menu: on words it shows, on a stack, or at a place (see screen).", late, on_click);
+	lrg_command_add_param_full(c, "text", string, may, "words the screen shows");
+	lrg_command_add_param_full(c, "item", string, may, "or a stack of this item");
+	lrg_command_add_param_full(c, "nth", LRG_COMMAND_PARAM_INT, may, "which of several (1)");
+	lrg_command_add_param_full(c, "x", number, may, "or pixels from the left");
+	lrg_command_add_param_full(c, "y", number, may, "and from the top");
+	lrg_command_param_set_choices(lrg_command_add_param_full(c, "button", string, may, "which button (left)"), buttons);
+	lrg_command_add_param_full(c, "shift", LRG_COMMAND_PARAM_BOOLEAN, may, "with shift: a stack moves over at once");
+	lrg_command_add_param_full(c, "times", LRG_COMMAND_PARAM_INT, may, "how often (1)");
+	c = craft_control_tool(self, "type", "Types text into the field that has the keyboard.", LRG_COMMAND_FLAG_NONE, on_type);
+	lrg_command_add_param_full(c, "text", string, must, "the text");
+	c = craft_control_tool(self, "scroll", "Turns the mouse wheel.", LRG_COMMAND_FLAG_NONE, on_scroll);
+	lrg_command_add_param_full(c, "by", number, may, "notches, up is positive (-1)");
+	c = craft_control_tool(self, "say", "Says something in the chat, or runs a /command; answers with what the chat said then.", late, on_say);
+	lrg_command_add_param_full(c, "text", string, must, "the line");
+	lrg_command_add_param_full(c, "seconds", number, may, "listen this long (0.5)");
+	c = craft_control_tool(self, "wait", "Waits; with `said`, until the chat says that.", late, on_wait);
+	lrg_command_add_param_full(c, "seconds", number, may, "how long (1)");
+	lrg_command_add_param_full(c, "said", string, may, "words to wait for");
+	(void)craft_control_tool(self, "respawn", "Comes back after dying.", late, on_respawn);
+#undef CELL
+#undef SOMEBODY
+}

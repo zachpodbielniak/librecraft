@@ -32,6 +32,7 @@ struct _CraftBody
 
 	guint64           uid;
 	gchar            *owner;
+	const gchar      *model;      /* (nullable) (interned): who it was drawn as, while the server runs (0.97) */
 	guint64           expires;    /* world time (ticks) it is gone at */
 	gdouble           yaw;
 	guint64           aboard;     /* (0.96) the camper or car it lies in, 0: none */
@@ -131,6 +132,8 @@ craft_body_describe(
 
 	g_variant_builder_add(extra, "{sv}", "owner", g_variant_new_string(self->owner != NULL ? self->owner : ""));
 	g_variant_builder_add(extra, "{sv}", "yaw", g_variant_new_double(self->yaw));
+	if (self->model != NULL)
+		g_variant_builder_add(extra, "{sv}", "model", g_variant_new_string(self->model));
 }
 
 static void
@@ -288,6 +291,7 @@ craft_bodies_create(
  * @self: the server
  * @region: the region
  * @owner: whose body ("Scav", a faction's label)
+ * @model: (nullable): what they were drawn as
  * @pos: (array fixed-size=3): where
  * @yaw: which way it lies
  * @items: (element-type CraftItemStack): what it carries
@@ -300,6 +304,7 @@ craft_bodies_create_at(
 	CraftServer     *self,
 	CraftTickRegion *region,
 	const gchar     *owner,
+	const gchar     *model,
 	const gdouble   *pos,
 	gdouble          yaw,
 	GArray          *items
@@ -311,6 +316,7 @@ craft_bodies_create_at(
 	if (items == NULL || items->len == 0)
 		return;
 	body = body_new(self, 0, owner, yaw, craft_server_get_level_time(self) + (guint64)(MAX(days, 0.0) * 24000.0), items);
+	body->model = g_intern_string(model);
 	craft_entity_set_position(CRAFT_ENTITY(body), pos[0], ground_under(self, region, pos), pos[2]);
 	craft_region_spawn(self, region, CRAFT_ENTITY(body));
 }

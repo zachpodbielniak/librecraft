@@ -14,6 +14,8 @@
 :END:
 Every weapon has a cooldown in ticks (20 a second). An attack does its damage scaled by how far the cooldown has recovered since the last swing: a fifth at once, rising with the square of the charge to the full damage when charged, so clicking as fast as you can does little. Abilities need a full charge (90 % or more).
 
+*Blows move what they hit* (0.97). A monster that is struck is thrown back and needs four tenths of a second to find its feet; the big ones, which keep their distance, stand like rocks. Monsters stop an arm's length from you instead of standing in you, and edge apart from each other. Those that see nobody wander about.
+
 * Weapon classes
 :PROPERTIES:
 :CUSTOM_ID: classes

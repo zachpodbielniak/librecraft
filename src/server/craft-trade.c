@@ -854,9 +854,8 @@ trade_once(
 		if (o == NULL)
 			return FALSE;
 		left = stock_of(stall, o);
-		if (left == 0 || craft_inventory_count(s->inventory, self->trade->coin) < ask_price(stall, o))
+		if (left == 0 || !craft_economy_charge(self, s, self->trade->coin, ask_price(stall, o), "a trader"))
 			return FALSE;
-		take_from(s, self->trade->coin, ask_price(stall, o));
 		craft_trade_give(self, region, s, o->item, o->count);
 		g_hash_table_insert(stall->stock, g_strdup(o->name), GUINT_TO_POINTER(left - 1));
 	}
@@ -889,11 +888,9 @@ craft_trade_take_coins(
 	CraftSession *s,
 	guint         count
 ){
-	if (self->trade == NULL || self->trade->coin == CRAFT_ITEM_NONE ||
-	    craft_inventory_count(s->inventory, self->trade->coin) < count)
+	if (self->trade == NULL || self->trade->coin == CRAFT_ITEM_NONE)
 		return FALSE;
-	take_from(s, self->trade->coin, count);
-	return TRUE;
+	return count == 0 || craft_economy_charge(self, s, self->trade->coin, count, "a service");
 }
 
 /**
@@ -919,6 +916,7 @@ craft_trade_click(
 ){
 	guint n;
 	guint done = 0;
+	gint64 had;
 
 	if (slot >= CRAFT_TRADE_SLOTS || s->dead)
 		return;
@@ -937,6 +935,7 @@ craft_trade_click(
 		return;
 	}
 	refresh(self, region, stall);
+	had = craft_economy_balance(self, s->name);
 	for (n = 0; n < (shift ? SHIFT_TRADES : 1u); n++)
 	{
 		if (!trade_once(self, region, s, stall, slot))
@@ -946,15 +945,27 @@ craft_trade_click(
 	if (done == 0)
 	{
 		guint row = slot / 2;
+		const Trader *tr = trader_of(self, stall->kind);
+		const gchar *line = "You do not have enough of that.";
 
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
-		                                              row < CRAFT_TRADE_ROWS ? "Not enough coins, or sold out."
-		                                                                     : "You do not have enough of that."));
+		/* (0.97) which of the two it is */
+		if (row < CRAFT_TRADE_ROWS)
+			line = (tr != NULL && row < tr->n_sells && stock_of(stall, &tr->sells[row]) == 0)
+			       ? "Sold out for today." : "Not enough coins, on you or in your account.";
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	}
 	else
 	{
 		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(stall));
 		craft_residents_traded(self, region, s);
+		/* what came out of the account is said: nobody sees it go */
+		if (craft_economy_balance(self, s->name) < had)
+		{
+			g_autofree gchar *line = g_strdup_printf("%" G_GINT64_FORMAT " coins from your account (%" G_GINT64_FORMAT " left).",
+			                                         had - craft_economy_balance(self, s->name), craft_economy_balance(self, s->name));
+
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+		}
 	}
 	refresh(self, region, stall);
 	s->container_dirty = TRUE;

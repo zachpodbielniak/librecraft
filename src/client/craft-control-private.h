@@ -1,0 +1,169 @@
+/* craft-control-private.h - what the parts of the control surface share
+ *
+ * Copyright (C) 2026 Zach Podbielniak
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+#ifndef CRAFT_CONTROL_PRIVATE_H
+#define CRAFT_CONTROL_PRIVATE_H
+
+#include "craft-client-private.h"
+
+#include <json-glib/json-glib.h>
+#include <libregnum.h>
+
+G_BEGIN_DECLS
+
+/* what a job's step says */
+typedef enum
+{
+	CRAFT_JOB_GOES_ON,
+	CRAFT_JOB_DONE,
+	CRAFT_JOB_FAILED       /* @why says why */
+} CraftJobState;
+
+typedef struct _CraftJob CraftJob;
+
+typedef CraftJobState (*CraftJobStep)(CraftControl *self,
+                                      CraftJob     *job,
+                                      gdouble       dt);
+
+/*
+ * CraftWalk:
+ *
+ * On the way somewhere: the path through the blocks, and what stands in it.
+ */
+typedef struct
+{
+	gdouble  goal[3];
+	gdouble  within;
+	GArray  *path;         /* (nullable) gint triples: the cells still ahead */
+	guint    at;
+	gdouble  best;         /* the nearest it has been to the cell ahead */
+	gdouble  stuck;        /* seconds without getting nearer */
+	guint    replans;
+	gboolean partial;      /* the path ends short of the goal */
+	gboolean level;        /* the goal is a place on the map: its height does not matter */
+	gdouble  knock;        /* seconds until a door is tried again */
+} CraftWalk;
+
+/*
+ * CraftJob:
+ *
+ * Something that takes more than a frame.  One runs at a time: there is one
+ * body.
+ */
+struct _CraftJob
+{
+	gchar          *name;
+	LrgCommandCall *call;     /* (owned) (nullable): who waits for it */
+	CraftJobStep    step;
+	gdouble         limit;    /* seconds */
+	gdouble         took;
+	gchar          *why;      /* (owned) (nullable) */
+	JsonObject     *extra;    /* (owned): what the job itself has to say */
+	/* what was when it began, for what it changed */
+	GHashTable     *had;      /* item id → count */
+	guint64         said_from;
+	gdouble         health;
+	gdouble         from[3];
+	/* the kinds' own */
+	guint           phase;
+	gdouble         timer;
+	gint            cell[3];
+	gint            wanted[3]; /* the cell meant, while another in front of it is dug */
+	guint16         block;
+	gboolean        any;      /* any block of @what will do */
+	gchar          *what;     /* (owned) (nullable) */
+	guint           count;
+	guint           done;
+	guint           entity;
+	guint           train;     /* a car of a train instead: 0 for none */
+	guint           car;
+	guint           tries;
+	gboolean        closer;    /* has to be walked up to, near as it is */
+	gdouble         number[4];
+	CraftWalk       walk;
+	CraftJobStep    then;      /* (nullable): what it was asked for, once the item for it is in the hand */
+	guint           then_phase;
+	guint16         block_then;
+	gchar          *then_what; /* (owned) (nullable) */
+};
+
+struct _CraftControl
+{
+	CraftClient        *client;    /* (unowned) */
+	LrgCommandRegistry *registry;
+	LrgControlServer   *server;
+	CraftJob           *job;       /* (owned) (nullable) */
+	GPtrArray          *said;      /* (element-type utf8): the chat, newest last */
+	guint64             said_n;    /* how many lines ever */
+	gchar              *shot;      /* (owned) (nullable): a picture to take when this frame is drawn */
+	LrgCommandCall     *shot_call;
+	gboolean            blind;     /* the world is not drawn, but for a picture */
+	guint               looks;     /* frames it is drawn before the picture is taken */
+	guint               wheel;     /* frames the wheel's turn still has */
+	guint64             frames;
+	struct _CraftBrain *brain;     /* (owned) (nullable): plays by itself (craft-brain.c) */
+};
+
+/* craft-control-sense.c */
+JsonObject *craft_control_state        (CraftControl  *self,
+                                        gdouble        radius);
+JsonObject *craft_control_screen       (CraftControl  *self);
+gint        craft_control_count        (CraftControl  *self,
+                                        const gchar   *item);
+JsonArray  *craft_control_find         (CraftControl  *self,
+                                        const gchar   *what,
+                                        gint           radius,
+                                        guint          most);
+JsonObject *craft_control_recipes      (CraftControl  *self,
+                                        const gchar   *item);
+gboolean    craft_control_nearest      (CraftControl  *self,
+                                        const gchar   *what,
+                                        gint           radius,
+                                        gboolean       open,
+                                        gint          *cell);
+/* craft-control-acts.c */
+void        craft_control_look_at      (CraftClient   *c,
+                                        const gdouble *at);
+void        craft_control_action       (CraftClient   *c,
+                                        CraftKey       key,
+                                        gdouble        seconds);
+CraftJobState craft_control_walk       (CraftControl  *self,
+                                        CraftWalk     *w,
+                                        gdouble        dt,
+                                        gchar        **why);
+void        craft_control_walk_to      (CraftWalk     *w,
+                                        gdouble        x,
+                                        gdouble        y,
+                                        gdouble        z,
+                                        gdouble        within);
+void        craft_control_walk_clear   (CraftWalk     *w);
+void        craft_control_add_acts     (CraftControl  *self);
+/* craft-brain.c */
+typedef struct _CraftBrain CraftBrain;
+CraftBrain *craft_brain_new            (CraftControl  *control);
+void        craft_brain_free           (CraftBrain    *b);
+void        craft_brain_frame          (CraftBrain    *b);
+void        craft_brain_set_judge      (CraftBrain    *b,
+                                        CraftJudge    *judge);
+/* craft-control.c */
+CraftJob   *craft_control_begin        (CraftControl   *self,
+                                        const gchar    *name,
+                                        LrgCommandCall *call,
+                                        CraftJobStep    step,
+                                        gdouble         limit);
+void        craft_control_drop         (CraftControl   *self,
+                                        const gchar    *why);
+LrgCommand *craft_control_tool         (CraftControl    *self,
+                                        const gchar     *name,
+                                        const gchar     *description,
+                                        LrgCommandFlags  flags,
+                                        LrgCommandHandler func);
+gboolean    craft_control_playing      (CraftControl   *self,
+                                        LrgCommandCall *call);
+
+G_END_DECLS
+
+#endif /* CRAFT_CONTROL_PRIVATE_H */

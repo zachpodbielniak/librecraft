@@ -5,7 +5,7 @@ chapters:
     steps:
       - id: fly
         title: Take off and pick a block
-        text: "Press {jump} twice to fly, {jump} and {sneak} for up and down. {inventory} opens every block in the game; the wheel turns its pages. Place one."
+        text: "Press {jump} twice to fly, {jump} and {sneak} for up and down. {inventory} opens everything in the game, with pages and a search. Place one."
         goal: { place: [stone, dirt, grass, oak_planks, bricks, concrete, glass, cobblestone, stone_bricks, sand, oak_log, granite, marble,
                         basalt, steel_block, white_terracotta, spruce_planks, birch_planks] }
       - id: pick

@@ -130,6 +130,11 @@ test_shipped(void)
 					g_assert_true(g_strv_contains(places, n));
 					any = TRUE;
 					break;
+				case CRAFT_GUIDE_GOAL_DRIVE:
+				case CRAFT_GUIDE_GOAL_FUEL:
+					g_assert_cmpstr(n, ==, "train");
+					any = TRUE;
+					break;
 				case CRAFT_GUIDE_GOAL_RESEARCH:
 					g_hash_table_add(done, (gpointer)n);
 					any = TRUE;
@@ -224,6 +229,8 @@ test_reader(void)
 		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, goal: { have: [\"#nothing\"] } }\n",
 		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, goal: { have: [dirt], count: 0 } }\n",
 		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, goal: { nights: 99999 } }\n",
+		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, goal: { cars: 0 } }\n",
+		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, goal: { drive: 300 } }\n",
 		"chapters:\n" CHAPTER("a") "    steps:\n" STEP("x") STEP("x"),
 		"chapters:\n" CHAPTER("a") "    after: nowhere\n    steps:\n" STEP("x"),
 		"extends: wrong\nchapters:\n" CHAPTER("a") "    steps:\n" STEP("x"),

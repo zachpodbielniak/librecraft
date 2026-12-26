@@ -156,6 +156,7 @@ struct _OwCity
 
 	/* city2 (0.67): settlements planned street by street (craft-overworld-town.c) */
 	gboolean       organic;
+	gboolean       climbs;    /* city3 and mainline2 (0.97): stairs one can walk up, nothing before their foot */
 	guint          serial;     /* tells this recipe and seed's cells from any other's in a thread's cache */
 	OwLine        *line;       /* (owned) (nullable): the endless railway (0.75, craft-overworld-line.c) */
 	GPtrArray     *plans;      /* (owned): every TownPlan made; they live as long as the seed */

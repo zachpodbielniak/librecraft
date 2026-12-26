@@ -114,6 +114,7 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_SWAP_HANDS, "swap-hands"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_USE_OFFHAND, "use-offhand"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_HELD, "held"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_MENU, "menu"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 G_DEFINE_ENUM_TYPE(CraftCutsceneState, craft_cutscene_state,
@@ -218,7 +219,8 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(dddbd)",                           /* GASES: percent of fumes, oxygen, coal gas; a meter; how bad, 0 to 1 */
 	"()",                                /* SWAP_HANDS */
 	"()",                                /* USE_OFFHAND */
-	"(uqq)"                              /* HELD: player, item in the hand, item in the off hand */
+	"(uqq)",                             /* HELD: player, item in the hand, item in the off hand */
+	"(ssa(ssb))"                         /* MENU: title, words, rows of label, command, may */
 };
 
 #define FLAG_ZLIB (1u << 0)

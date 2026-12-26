@@ -138,6 +138,13 @@ craft_client_set_pad_script(
 	const gchar *script
 );
 
+gboolean
+craft_client_serve_control(
+	CraftClient  *self,
+	const gchar  *name,
+	GError      **error
+);
+
 void
 craft_client_set_audio_enabled(
 	CraftClient *self,

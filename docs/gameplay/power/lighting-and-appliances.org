@@ -14,7 +14,7 @@
 
 | Device | Takes | Power | Light | Notes |
 |-+-+-+-+-|
-| Incandescent lamp | 100-130 V AC | 60 W | 13 | the cheapest light; burns out on 240 V (outside forgiving): put it on a 120 V inverter or transformer |
+| Incandescent lamp | 100-250 V AC | 60 W | 13 | the cheapest light; a generator's 240 V suits it, a gas turbine's 480 V burns it (outside forgiving) |
 | LED lamp | 12-250 V, AC or DC | 12 W | 14 | runs on anything: batteries directly, or the house |
 | Floodlight | 200-250 V AC | 400 W | 15 | |
 | Street light | 100-277 V AC | 150 W | 15 | with a daylight switch, on at night only |

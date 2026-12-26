@@ -325,9 +325,30 @@ look(
 		}
 	case CRAFT_GUIDE_GOAL_REACH:
 		return in_settlement(self, s, step) ? step->count : 0;
+	case CRAFT_GUIDE_GOAL_CARS:
+		return craft_railway_longest(self, s);
 	default:
 		return progress_of(s, step);
 	}
+}
+
+/* what they drive now, NULL for nothing: a passenger drives nothing */
+static const gchar *
+drives(
+	const CraftSession *s
+){
+	guint i;
+
+	if (s->train != 0 && s->train_driving)
+		return "train";
+	for (i = 0; s->vehicle != 0 && s->seat == 0 && s->region != NULL && i < s->region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(s->region->entities, i);
+
+		if (craft_entity_get_id(e) == s->vehicle && CRAFT_IS_VEHICLE(e))
+			return craft_vehicle_get_spec(CRAFT_VEHICLE(e))->name;
+	}
+	return NULL;
 }
 
 /**
@@ -350,6 +371,21 @@ craft_guide_session_tick(
 	if (self->guide == NULL || !s->guide_on || ++s->guide_ticks < self->tick_rate)
 		return;
 	s->guide_ticks = 0;
+	/* blocks driven since the last look, however they wind */
+	{
+		const gchar *in = s->dead ? NULL : drives(s);
+		gdouble went = hypot(s->pos[0] - s->guide_was[0], s->pos[2] - s->guide_was[1]);
+
+		/* (farther in a second than anything drives: they were put elsewhere) */
+		if (in != NULL && s->guide_drove && went >= 1.0 && went < 100.0)
+			craft_guide_event(self, s, CRAFT_GUIDE_GOAL_DRIVE, in, (guint)went);
+		if (in == NULL || !s->guide_drove || went >= 1.0)
+		{
+			s->guide_was[0] = s->pos[0];
+			s->guide_was[1] = s->pos[2];
+		}
+		s->guide_drove = in != NULL;
+	}
 	/* a night lived through: at dusk it begins, dying ends it, at dawn it counts */
 	t = craft_server_get_level_time(self) % DAY_TICKS;
 	if (s->dead)

@@ -508,6 +508,8 @@ craft_grid_inv_reconcile(
 			craft_inventory_set(s->inventory, i, NULL);
 			craft_region_spawn_item(self, region, at, &drop, NULL);
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "No room: it fell at your feet."));
+			/* (said once: that it lies there comes later, when they stand on it again) */
+			s->full_told = MAX(region->ticks, 1u);
 		}
 	}
 	if (moved)
@@ -1419,6 +1421,36 @@ craft_grid_store_load(
 }
 
 /**
+ * craft_grid_inv_put_on_stack: (skip)
+ * @self: the server
+ * @s: a player
+ * @stack: a rig or backpack, with what it is worn from and what is in it
+ *
+ * Puts a rig or backpack on a grid player who wears none.
+ *
+ * Returns: whether it was put on; %FALSE for anything else, or with the
+ *   place taken
+ */
+gboolean
+craft_grid_inv_put_on_stack(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftItemStack *stack
+){
+	const CraftGearContainer *c = grid_on(s) ? craft_gear_table_container(self->gear, stack->item) : NULL;
+	guint k;
+
+	if (c == NULL || (c->kind != CRAFT_GEAR_KIND_RIG && c->kind != CRAFT_GEAR_KIND_BACKPACK))
+		return FALSE;
+	k = (c->kind == CRAFT_GEAR_KIND_RIG) ? CRAFT_GRID_GEAR_RIG : CRAFT_GRID_GEAR_BACKPACK;
+	if (!craft_item_stack_is_empty(craft_inventory_get(s->gear, k)))
+		return FALSE;
+	craft_inventory_set(s->gear, k, stack);
+	s->inv_dirty = TRUE;
+	return TRUE;
+}
+
+/**
  * craft_grid_inv_put_on: (skip)
  * @self: the server
  * @s: a player
@@ -1436,18 +1468,9 @@ craft_grid_inv_put_on(
 	CraftSession *s,
 	guint16       item
 ){
-	const CraftGearContainer *c = grid_on(s) ? craft_gear_table_container(self->gear, item) : NULL;
 	CraftItemStack st = { item, 1, 0, 0 };
-	guint k;
 
-	if (c == NULL || (c->kind != CRAFT_GEAR_KIND_RIG && c->kind != CRAFT_GEAR_KIND_BACKPACK))
-		return FALSE;
-	k = (c->kind == CRAFT_GEAR_KIND_RIG) ? CRAFT_GRID_GEAR_RIG : CRAFT_GRID_GEAR_BACKPACK;
-	if (!craft_item_stack_is_empty(craft_inventory_get(s->gear, k)))
-		return FALSE;
-	craft_inventory_set(s->gear, k, &st);
-	s->inv_dirty = TRUE;
-	return TRUE;
+	return craft_grid_inv_put_on_stack(self, s, &st);
 }
 
 /**

@@ -10,6 +10,8 @@
 
 [[file:../images/m68-map.png]]
 
+(New worlds of the zombie train use =mainline2= since 0.97: the same line, with [[file:city.org::#city3][city3]]'s buildings.)
+
 The =mainline= generator (0.75) makes the world of [[file:city.org][=city2=]] with a railway that never ends.  It runs east and west through every settlement of its row, turns round in a half circle near the world's edge and comes back as the next line.  Choose /The endless line/ as the world generator on the New World screen, or set =server.world.generator: mainline=.  What stands beside the track is told, with pictures, in [[file:../gameplay/guides/line.org][What's along the line]].
 
 * The line

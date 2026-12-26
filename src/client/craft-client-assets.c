@@ -106,6 +106,43 @@ load_texture(
 	return tex;
 }
 
+/* the frame of a walk with the feet nearest each other: how one stands (0.97;
+ * the first frame is a stride, and a guard at his post was frozen in it) */
+static guint
+standing_frame(
+	const Model          *model,
+	const ModelAnimation *walk
+){
+	gint feet[2] = { -1, -1 };
+	guint best = 0;
+	gfloat least = G_MAXFLOAT;
+	gint i;
+
+	for (i = 0; i < (gint)MIN(model->skeleton.boneCount, walk->boneCount); i++)
+	{
+		g_autofree gchar *name = g_ascii_strdown(model->skeleton.bones[i].name, -1);
+
+		if (strstr(name, "foot") != NULL && feet[strstr(name, "right") != NULL] < 0)
+			feet[strstr(name, "right") != NULL] = i;
+	}
+	if (feet[0] < 0 || feet[1] < 0)
+		return 0;
+	for (i = 0; i < walk->keyframeCount; i++)
+	{
+		Vector3 a = walk->keyframePoses[i][feet[0]].translation;
+		Vector3 b = walk->keyframePoses[i][feet[1]].translation;
+		/* (one behind the other or one lifted; apart sideways is how one stands) */
+		gfloat d = fabsf(a.z - b.z) + fabsf(a.y - b.y);
+
+		if (d < least)
+		{
+			least = d;
+			best = (guint)i;
+		}
+	}
+	return best;
+}
+
 /*
  * load_mob:
  *
@@ -191,7 +228,10 @@ load_mob(
 		if (g_file_test(walk, G_FILE_TEST_IS_REGULAR))
 			mob->anims = LoadModelAnimations(walk, &count);
 		if (mob->anims != NULL && count > 0 && IsModelAnimationValid(mob->model, mob->anims[0]))
+		{
 			mob->anim_count = count;
+			mob->idle = standing_frame(&mob->model, &mob->anims[0]);
+		}
 		else if (mob->anims != NULL)
 		{
 			g_message("librecraft: %s does not fit %s; the mob slides", walk, path);
@@ -325,7 +365,9 @@ craft_client_draw_item_art(
 		}
 	}
 
-	/* a block: the face the player sees from the side */
+	/* (0.97) a block as it stands, seen from a corner; a plant as its picture */
+	if (def->block != 0 && craft_look_block(self, def->block, x, y, size))
+		return TRUE;
 	if (def->block == 0 || !IsTextureValid(self->block_atlas))
 		return FALSE;
 	tile = lrg_voxel_block_registry_get_tile(self->registry, def->block, LRG_VOXEL_FACE_NEG_Z);
@@ -373,6 +415,7 @@ craft_client_draw_mob(
 	gfloat lift;
 	gfloat size = 1.0f;
 	gboolean baby = FALSE;
+	gboolean sheared = FALSE;
 	const gchar *robot;
 	guint i;
 
@@ -393,6 +436,9 @@ craft_client_draw_mob(
 	/* a baby animal (0.42) is half size */
 	if (e->extra != NULL && g_variant_lookup(e->extra, "baby", "b", &baby) && baby)
 		size = 0.5f;
+	/* a sheep without its wool is thin and pink (0.97: it looked as before) */
+	if (e->extra != NULL)
+		g_variant_lookup(e->extra, "sheared", "b", &sheared);
 
 	/* the pose: 30 frames a second while walking, held while standing (a
 	 * shadow pass draws the pose the colour pass will) */
@@ -403,7 +449,7 @@ craft_client_draw_mob(
 	{
 		ModelAnimation *walk = &mob->anims[0];
 
-		UpdateModelAnimation(mob->model, *walk, moving ? fmodf(e->anim, (gfloat)MAX(walk->keyframeCount, 1)) : 0.0f);
+		UpdateModelAnimation(mob->model, *walk, moving ? fmodf(e->anim, (gfloat)MAX(walk->keyframeCount, 1)) : (gfloat)mob->idle);
 	}
 	else if (moving)
 	{
@@ -433,9 +479,156 @@ craft_client_draw_mob(
 		}
 		/* models face +Z; a yaw of 0 looks toward -Z, so turn half a circle more */
 		craft_client_draw_model(self, &mob->model, (Vector3){ feet.x, feet.y + lift * size, feet.z }, (gfloat)e->yaw + 180.0f,
-		                        (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, WHITE, (gfloat)l / 255.0f);
+		                        (Vector3){ mob->scale * size * (sheared ? 0.78f : 1.0f), mob->scale * size, mob->scale * size },
+		                        sheared ? (Color){ 255, 205, 190, 255 } : WHITE, (gfloat)l / 255.0f);
 	}
 	return TRUE;
+}
+
+/**
+ * craft_client_person_moved: (skip)
+ * @body: what is drawn of a player
+ * @pos: (array fixed-size=3): where they are now
+ * @yaw: which way they look, degrees
+ *
+ * They are drawn from where they were to there (0.97): twenty places a
+ * second are a stutter.
+ */
+void
+craft_client_person_moved(
+	CraftClientEntity *body,
+	const gdouble     *pos,
+	gdouble            yaw
+){
+	gint64 now = g_get_monotonic_time();
+	gdouble f = MIN(1.0, (now - body->moved_at) / 60000.0);
+	guint i;
+
+	/* (from where they are drawn: a place that comes early does not jump) */
+	for (i = 0; i < 3; i++)
+		body->prev[i] += (body->pos[i] - body->prev[i]) * f;
+	/* put elsewhere, not walked */
+	if (hypot(pos[0] - body->pos[0], pos[2] - body->pos[2]) > 6.0 || fabs(pos[1] - body->pos[1]) > 8.0)
+		memcpy(body->prev, pos, sizeof body->prev);
+	memcpy(body->pos, pos, sizeof body->pos);
+	body->yaw = yaw;
+	body->moved_at = now;
+}
+
+/* who a player looks like: nobody who is an enemy anywhere */
+static const gchar *
+look_of(
+	const gchar *name
+){
+	static const gchar *const looks[] = { "survivor", "town_worker", "town_woman", "town_farmer", "town_keeper" };
+
+	return looks[g_str_hash(name != NULL ? name : "") % G_N_ELEMENTS(looks)];
+}
+
+/* and a body whose model is not known any more (the world was saved since):
+ * its owner is then a faction's label, or a player's name */
+static const gchar *
+look_of_dead(
+	const gchar *owner
+){
+	static const gchar *const known[][2] = {
+		{ "scav", "scav_a" }, { "pmc", "pmc" }, { "raider", "raider" }, { "bandit", "scav_b" }, { "villager", "village_guard" },
+		{ "survivor", "survivor" }
+	};
+	g_autofree gchar *low = g_ascii_strdown(owner != NULL ? owner : "", -1);
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(known); i++)
+		if (g_str_has_prefix(low, known[i][0]) && strlen(low) <= strlen(known[i][0]) + 1)
+			return known[i][1];
+	return look_of(owner);
+}
+
+/**
+ * craft_client_draw_lying: (skip)
+ * @self: a client in its 3D pass, or a shadow pass
+ * @e: a body
+ * @feet: where it lies, in this frame's render space
+ *
+ * Somebody dead, on their back, as they looked alive (0.97).
+ *
+ * Returns: %FALSE when there is no model for them
+ */
+gboolean
+craft_client_draw_lying(
+	CraftClient       *self,
+	CraftClientEntity *e,
+	Vector3            feet
+){
+	const gchar *model = NULL;
+	const gchar *owner = NULL;
+	gdouble yaw = 0.0;
+	CraftClientMob *mob = NULL;
+	gfloat light;
+	guint i;
+
+	if (e->extra != NULL)
+	{
+		g_variant_lookup(e->extra, "model", "&s", &model);
+		g_variant_lookup(e->extra, "owner", "&s", &owner);
+		g_variant_lookup(e->extra, "yaw", "d", &yaw);
+	}
+	model = (model != NULL) ? model : look_of_dead(owner);
+	for (i = 0; i < CRAFT_CLIENT_N_MOBS; i++)
+		if (g_strcmp0(model, mob_art[i].kind) == 0)
+			mob = &self->mobs[i];
+	if (mob == NULL || !mob->loaded)
+		return FALSE;
+	if (mob->anim_count > 0 && !self->shadow_pass)
+		UpdateModelAnimation(mob->model, mob->anims[0], (gfloat)mob->idle);
+	craft_client_model_shader(self, &mob->model);
+	light = craft_client_light_at(self, e->pos[0], e->pos[1] + 0.5, e->pos[2], self->model_shader == NULL);
+	rlPushMatrix();
+	rlTranslatef(feet.x, feet.y + 0.16f, feet.z);
+	rlRotatef((gfloat)yaw + 180.0f, 0.0f, 1.0f, 0.0f);
+	rlTranslatef(0.0f, 0.0f, 0.9f);
+	rlRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
+	craft_client_draw_model(self, &mob->model, (Vector3){ 0.0f, 0.0f, 0.0f }, 0.0f, (Vector3){ mob->scale, mob->scale, mob->scale }, WHITE, light);
+	rlPopMatrix();
+	return TRUE;
+}
+
+/**
+ * craft_client_draw_person: (skip)
+ * @self: a client in its 3D pass, or a shadow pass
+ * @body: a player's body
+ * @name: their name, which picks who they look like
+ * @seated: they sit
+ * @at: (out caller-allocates) (array fixed-size=3): where they are drawn
+ *
+ * A player, as one of the game's people (0.97; they were two boxes).
+ */
+void
+craft_client_draw_person(
+	CraftClient       *self,
+	CraftClientEntity *body,
+	const gchar       *name,
+	gboolean           seated,
+	gdouble           *at
+){
+	gint64 now = g_get_monotonic_time();
+	gdouble f = MIN(1.0, (now - body->moved_at) / 60000.0);
+	Vector3 feet;
+	guint i;
+
+	/* standing still: nothing comes any more */
+	if (now - body->moved_at > 160000)
+		memcpy(body->prev, body->pos, sizeof body->prev);
+	for (i = 0; i < 3; i++)
+		at[i] = body->prev[i] + (body->pos[i] - body->prev[i]) * f;
+	body->kind = (gchar *)look_of(name);
+	feet.x = (gfloat)(at[0] - self->origin[0]);
+	/* (a seat is a leg's length lower) */
+	feet.y = (gfloat)(at[1] - (seated ? 0.45 : 0.0) - self->origin[1]);
+	feet.z = (gfloat)(at[2] - self->origin[2]);
+	if (!craft_client_draw_mob(self, body, feet) && !self->shadow_pass)
+		craft_client_draw_cube(self, (Vector3){ feet.x, feet.y + 0.9f, feet.z }, 0.6f, 1.8f, 0.35f, (Color){ 60, 110, 190, 255 },
+		                       craft_client_light_at(self, at[0], at[1] + 1.0, at[2], TRUE));
 }
 
 /* ── lighting of models and boxes ─────────────────────────────────────── */
@@ -606,7 +799,18 @@ craft_client_draw_model_casters(
 		              (gfloat)(e->prev[1] + (e->pos[1] - e->prev[1]) * f - self->origin[1]),
 		              (gfloat)(e->prev[2] + (e->pos[2] - e->prev[2]) * f - self->origin[2]) };
 
-		craft_client_draw_mob(self, e, p);
+		if (g_strcmp0(e->kind, "body") == 0)
+			craft_client_draw_lying(self, e, p);
+		else
+			craft_client_draw_mob(self, e, p);
+	}
+	g_hash_table_iter_init(&iter, self->players);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftRemotePlayer *p = v;
+		gdouble at[3];
+
+		craft_client_draw_person(self, &p->body, p->name, FALSE, at);
 	}
 	craft_client_models_draw(self);
 	craft_client_racks_draw(self);

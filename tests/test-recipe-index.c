@@ -521,7 +521,7 @@ test_search(void)
 	g_autofree gchar *h = craft_recipe_humanize("round_9mm_fmj");
 	g_autofree gchar *t = craft_recipe_humanize("#planks");
 
-	g_assert_cmpstr(h, ==, "Round 9mm fmj");
+	g_assert_cmpstr(h, ==, "9mm FMJ round");
 	g_assert_cmpstr(t, ==, "Any planks");
 	/* empty matches all; exact beats prefix beats substring beats letters */
 	g_assert_cmpint(craft_recipe_search_score("", "stone", "Stone"), ==, 0);
@@ -532,10 +532,10 @@ test_search(void)
 	g_assert_cmpint(craft_recipe_search_score("stone", "cobblestone", "Cobblestone"), >,
 	                craft_recipe_search_score("stne", "cobblestone", "Cobblestone"));
 	/* punctuation and case blind: "9mm" and "9 MM" find round_9mm_fmj */
-	g_assert_cmpint(craft_recipe_search_score("9mm", "round_9mm_fmj", "Round 9mm fmj"), >, 0);
-	g_assert_cmpint(craft_recipe_search_score("9 MM", "round_9mm_fmj", "Round 9mm fmj"), >, 0);
+	g_assert_cmpint(craft_recipe_search_score("9mm", "round_9mm_fmj", "9mm FMJ round"), >, 0);
+	g_assert_cmpint(craft_recipe_search_score("9 MM", "round_9mm_fmj", "9mm FMJ round"), >, 0);
 	/* several words, in any order */
-	g_assert_cmpint(craft_recipe_search_score("fmj 9mm", "round_9mm_fmj", "Round 9mm fmj"), >=, 500);
+	g_assert_cmpint(craft_recipe_search_score("fmj 9mm", "round_9mm_fmj", "9mm FMJ round"), >=, 500);
 	/* one typo in a longer word */
 	g_assert_cmpint(craft_recipe_search_score("pickaxw", "iron_pickaxe", "Iron pickaxe"), >, 0);
 	g_assert_cmpint(craft_recipe_search_score("zzzz", "iron_pickaxe", "Iron pickaxe"), ==, -1);

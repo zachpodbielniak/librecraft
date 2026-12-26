@@ -20,7 +20,7 @@ The walkthrough: [[file:guides/zombie-survival.org][Your first night in zombie-s
 :END:
 | | |
 |-+-|
-| world | the =city2= generator (0.67; [[file:../world/city.org][cities, towns and villages]]) |
+| world | the =city3= generator (0.97; [[file:../world/city.org][cities, towns and villages]]) |
 | inventory | the grid; an alpha secure container |
 | death | a body that lasts three days; you come back with a chest rig (0.71), a pocket knife, a bottle of water and a can of beans |
 | needs | food, water, warmth |
@@ -102,6 +102,8 @@ See [[file:people.org][People and factions]].
 | =infection= | 0 | a bite's chance of infecting (0..1) |
 | =hordes= | false | hordes come at night |
 | =horde_size= | 10 | zombies a horde |
+| =crowd= | 8 | the most monsters about a player by day (0.97; 16 in zombie survival) |
+| =crowd_night= | as =crowd= | and by night (26) |
 
 A mode of your own can =extends: zombie-survival= and change only what differs, for example a hardcore one:
 

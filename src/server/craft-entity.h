@@ -271,6 +271,14 @@ craft_entity_tick_walled(
 );
 
 void
+craft_entity_tick_crowd(
+	CraftEntityTick *ctx,
+	CraftEntity     *entity,
+	const gdouble   *pos,
+	gdouble         *vel
+);
+
+void
 craft_entity_tick_keep_out(
 	CraftEntityTick *ctx,
 	const gdouble   *pos,

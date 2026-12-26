@@ -134,15 +134,17 @@ struct _CraftClientMenu
 	gint64           notice_until;
 };
 
-static const gchar *const generators[] = { "mode", "overworld3", "city2", "mainline", "overworld2", "city", "overworld", "classic", "flat", "void" };
+static const gchar *const generators[] = { "mode", "overworld3", "city3", "mainline2", "city2", "mainline", "overworld2", "city", "overworld", "classic", "flat", "void" };
 static const gchar *const generator_names[] = {
-	"The mode's own", "Overworld", "Cities", "The endless line", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
+	"The mode's own", "Overworld", "Cities", "The endless line", "Cities (0.67)", "The endless line (0.75)", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
 };
 static const gchar *const generator_help[] = {
 	"Whatever the world mode makes its worlds with",
 	"Continents, many biomes that blend into each other, vast caves and open oil pools",
 	"The overworld with cities, towns, villages, farms, highways and railways",
 	"The cities, with a railway through all of them that never ends",
+	"The cities before 0.97: no way up to the higher floors of their houses",
+	"The endless line before 0.97: likewise",
 	"The overworld before 0.67: biomes with hard edges",
 	"The cities before 0.67: square grids of streets on a lattice",
 	"The overworld before 0.46: one grass everywhere, oil only as seeps",
@@ -3034,6 +3036,16 @@ screen_status(
 		text_centered(self->integrated != NULL ? "The world stopped" : "Disconnected", self->width / 2, y, 10 * u,
 		              (Color){ 255, 200, 120, 255 });
 		y += 20 * u + text_wrapped(status, self->width / 2, y + 20 * u, self->width - 40 * u, 10 * u, RAYWHITE);
+		/* (0.97) most of the time one wants back in */
+		if (self->integrated == NULL && self->address != NULL)
+		{
+			if (button(self, row_rect(self, y + 20 * u, w, 1, 0), "Join Again", TRUE))
+			{
+				craft_client_request_rejoin(self);
+				return;
+			}
+			y += 24 * u;
+		}
 		if (button(self, row_rect(self, y + 20 * u, w, 1, 0), "Back to Title Screen", TRUE) || esc ||
 		    craft_ui_key_pressed(KEY_ENTER))
 			craft_client_request_leave(self);

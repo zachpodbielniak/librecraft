@@ -31,7 +31,8 @@
 #define MAX_COUNT (9999)
 
 static const gchar *const goal_names[CRAFT_GUIDE_N_GOALS] = {
-	"have", "craft", "place", "break", "use", "consume", "wear", "secure", "kill", "meet", "reach", "research", "nights"
+	"have", "craft", "place", "break", "use", "consume", "wear", "secure", "kill", "meet", "reach", "research", "nights",
+	"drive", "fuel", "cars"
 };
 
 static void
@@ -167,7 +168,7 @@ bad(
 	return FALSE;
 }
 
-/* read_goal: `{ have: [...], count: N }` (or `nights: N`, `secure: N`) */
+/* read_goal: `{ have: [...], count: N }` (or `nights: N`, `secure: N`, `cars: N`) */
 static gboolean
 read_goal(
 	const gchar     *guide,
@@ -192,7 +193,7 @@ read_goal(
 		}
 	if (goal < 0)
 		return bad(error, guide, s->id, "an unknown goal");
-	if (goal == CRAFT_GUIDE_GOAL_NIGHTS || goal == CRAFT_GUIDE_GOAL_SECURE)
+	if (goal == CRAFT_GUIDE_GOAL_NIGHTS || goal == CRAFT_GUIDE_GOAL_SECURE || goal == CRAFT_GUIDE_GOAL_CARS)
 		count = yaml_mapping_get_int_member(m, goal_names[goal]);
 	else
 	{

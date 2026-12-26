@@ -13,9 +13,25 @@ chapters:
                       car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel, pallet] }
       - id: fuel
         title: Find fuel
-        text: "The railcar burns gasoline. Gas stations and fuel depots have canisters. Hold one and press {use} on the railcar to fill its tank."
-        goal: { have: [gasoline_canister, ethanol_canister] }
+        text: "The railcar burns gasoline. The pumps of gas stations still have some: press {use} on one with an empty canister or a jerry can in hand. Garages have full canisters."
+        goal: { have: [gasoline_canister, ethanol_canister, jerry_can] }
+      - id: fill
+        title: Fill the tank
+        text: "Hold the fuel and press {use} on the green railcar at the front. The bar at the top is the horde: it comes closer while you stand."
+        goal: { fuel: [train] }
+      - id: drive
+        title: Leave the station
+        text: "Press {use} on the railcar to climb into its cab. {forward} opens the throttle, {back} closes it, hold {jump} to brake. Go east: driving shakes the horde off."
+        goal: { drive: [train], count: 300 }
       - id: tools
         title: Pack for the line
         text: "Hidden cars stand behind rubble, wrecks and locked doors. A pickaxe or a crowbar opens most of the ways in. Leave what you don't carry in the train's cabinets."
         goal: { have: [stone_pickaxe, iron_pickaxe, crowbar, wooden_pickaxe] }
+
+  - id: cars
+    title: More cars
+    steps:
+      - id: first-car
+        title: Bring home a car
+        text: "About a thousand blocks east an old siding leaves the line. Stop short of it, cut its track free, mend the car there, throw the points and back up to it gently. {use} on a station's board names the next one."
+        goal: { cars: 3 }

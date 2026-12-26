@@ -102,6 +102,25 @@ G_DECLARE_FINAL_TYPE(CraftPumpjack, craft_pumpjack, CRAFT, PUMPJACK, CraftBlockE
 #define CRAFT_TYPE_TANK (craft_tank_get_type())
 G_DECLARE_FINAL_TYPE(CraftTank, craft_tank, CRAFT, TANK, CraftBlockEntity)
 
+const gchar *
+craft_refinery_most(
+	CraftBlockEntity *entity,
+	guint             least
+);
+
+guint
+craft_refinery_drain(
+	CraftBlockEntity *entity,
+	const gchar      *fluid,
+	guint             want
+);
+
+void
+craft_tank_leave_some(
+	CraftBlockEntity *entity,
+	guint64           roll
+);
+
 guint
 craft_tank_drain(
 	CraftTank   *self,

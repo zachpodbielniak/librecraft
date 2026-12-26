@@ -298,6 +298,68 @@ test_none(void)
 	g_assert_null(craft_world_generator_town_route(gen, 0, 0, 20, 20));
 }
 
+/* a flight's steps in a chunk's column: over each one two cells for a body, and a third where one jumps to the next */
+static void
+test_stairs(
+	Fixture       *f,
+	gconstpointer  data
+){
+	guint k;
+	guint steps = 0;
+	guint blocked = 0;
+
+	for (k = 0; k < G_N_ELEMENTS(classes); k++)
+	{
+		g_autoptr(GArray) lots = NULL;
+		gint x;
+		gint z;
+		guint i;
+		guint houses = 0;
+
+		if (!nearest(f, classes[k], &x, &z))
+			continue;
+		lots = craft_world_generator_town_lots(f->gen, x, z);
+		for (i = 0; i < lots->len && houses < 14; i++)
+		{
+			const CraftTownLot *l = &g_array_index(lots, CraftTownLot, i);
+			gint sx;
+			gint sz;
+			gint y;
+			gint ground;
+
+			if (l->floors < 3)
+				continue;
+			houses++;
+			ground = l->ground;
+			for (sx = MIN(l->x0, l->x1); sx <= MAX(l->x0, l->x1); sx++)
+				for (sz = MIN(l->z0, l->z1); sz <= MAX(l->z0, l->z1); sz++)
+					for (y = ground; y < ground + l->floor_height * MIN(l->floors, 5); y++)
+					{
+						gint up;
+						gboolean clear = TRUE;
+
+						if (g_strcmp0(block(f, sx, y, sz), "planks_stairs") != 0)
+							continue;
+						steps++;
+						for (up = 1; up <= 3; up++)
+						{
+							const gchar *over = block(f, sx, y + up, sz);
+
+							/* (the next flight's own step may be the fourth) */
+							clear = clear && (g_str_equal(over, "air") || g_str_equal(over, "ceiling_light"));
+						}
+						blocked += clear ? 0 : 1;
+					}
+		}
+	}
+	g_test_message("%s: %u steps, %u without room over them", (const gchar *)data, steps, blocked);
+	g_assert_cmpuint(steps, >, 100);
+	if (g_str_equal(data, "city3"))
+		g_assert_cmpuint(blocked, ==, 0);
+	else
+		g_assert_cmpuint(blocked, >, 0);    /* what city3 is for */
+}
+
 int
 main(
 	int    argc,
@@ -310,6 +372,8 @@ main(
 	g_test_add("/town/mainline-routes", Fixture, "mainline", setup, test_routes, teardown);
 	g_test_add("/town/people", Fixture, "city2", setup, test_people, teardown);
 	g_test_add("/town/mainline-people", Fixture, "mainline", setup, test_people, teardown);
+	g_test_add("/town/stairs", Fixture, "city3", setup, test_stairs, teardown);
+	g_test_add("/town/stairs-before", Fixture, "city2", setup, test_stairs, teardown);
 	g_test_add_func("/town/none", test_none);
 	return g_test_run();
 }

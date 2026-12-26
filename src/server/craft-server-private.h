@@ -202,6 +202,7 @@ struct _CraftSession
 	gboolean          held_changed;  /* and they changed this tick */
 	gboolean          oxygen_told;   /* an OXYGEN gauge is up on their screen (0.52) */
 	/* world modes (0.54) */
+	const gchar      *last_hurt_kind; /* (static) the kind of creature that did it, NULL for none (0.97) */
 	const gchar      *last_hurt_by;  /* (static) what hurt them last: "fall", "zombie", ... for player_died */
 	gdouble           thirst;        /* 0 (parched) .. 20 (quenched), when the mode has water */
 	GHashTable       *reputation;    /* (0.57) (nullable) faction name → standing (GINT_TO_POINTER) */
@@ -230,6 +231,7 @@ struct _CraftSession
 	guint             dig_ticks;     /* this player's ticks since the dig started */
 	gboolean          dig_done;      /* the client finished early: held until dig_ticks catch up */
 	guint             hurt_cooldown;
+	guint64           full_told;     /* (0.97) when they were last told of no room for what lies here */
 	/* just come (back) into the world (0.96, craft-player.c) */
 	guint             shelter_ticks;  /* nobody attacks them, 0: over */
 	guint             shelter_wait;   /* ticks it may yet wait for them to move */
@@ -260,6 +262,7 @@ struct _CraftSession
 	gboolean          container_open;
 	gint              container[3];
 	gboolean          container_dirty;  /* send it at the end of the region tick */
+	guint64           no_room_said;     /* region tick until which "no room" is not said again (0.97) */
 
 	/* beds (craft-nature.c) */
 	gboolean          has_spawn;        /* a bed set this player's own spawn */
@@ -290,6 +293,8 @@ struct _CraftSession
 	gboolean          guide_cheer;      /* a step was done since the last GUIDE */
 	gboolean          guide_night;      /* they have lived since dusk */
 	guint             guide_ticks;      /* ticks to the next look at what they carry */
+	gboolean          guide_drove;      /* (0.97) they were driving at the last look, and where */
+	gdouble           guide_was[2];
 	guint             guide_place_age;  /* looks since the place was looked up */
 	gboolean          guide_has_place;
 	gdouble           guide_place[3];   /* the settlement a `reach` step leads to */
@@ -1561,6 +1566,30 @@ gboolean     craft_economy_transfer          (CraftServer       *self,
                                               gint64             amount,
                                               const gchar       *why,
                                               gchar            **error);
+/* craft-choices.c (0.97) */
+typedef struct _CraftChoices CraftChoices;
+CraftChoices *craft_choices_new              (void);
+void         craft_choices_add               (CraftChoices      *c,
+                                              gboolean           may,
+                                              const gchar       *command,
+                                              const gchar       *format,
+                                              ...) G_GNUC_PRINTF(4, 5);
+void         craft_choices_send              (CraftChoices      *c,
+                                              CraftSession      *s,
+                                              const gchar       *title,
+                                              const gchar       *words);
+gboolean     craft_economy_vending_own       (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftBlockEntity  *entity);
+void         craft_economy_bank_menu         (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean craft_economy_charge(
+	CraftServer  *self,
+	CraftSession *s,
+	guint16       coin,
+	guint         amount,
+	const gchar  *why
+);
 gboolean     craft_economy_vending_action    (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
@@ -1730,6 +1759,9 @@ void         craft_grid_inv_quick            (CraftServer       *self,
 void         craft_player_insert_into        (CraftServer       *self,
                                               CraftBlockEntity  *be,
                                               CraftItemStack    *st);
+gboolean       craft_grid_inv_put_on_stack   (CraftServer       *self,
+                                               CraftSession      *s,
+                                               const CraftItemStack *stack);
 gboolean       craft_grid_inv_put_on         (CraftServer       *self,
                                               CraftSession      *s,
                                               guint16            item);
@@ -1912,6 +1944,9 @@ void         craft_territory_lost            (CraftServer       *self,
                                               const gchar       *faction,
                                               gboolean           killed,
                                               CraftSession      *killer);
+gboolean     craft_territory_by_the_door     (CraftServer       *self,
+                                              gdouble            x,
+                                              gdouble            z);
 gboolean     craft_territory_is_occupied     (CraftServer       *self,
                                               gint               x,
                                               gint               z);
@@ -1958,6 +1993,7 @@ void         craft_people_load_settlements   (CraftServer       *self,
 void         craft_bodies_create_at          (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               const gchar       *owner,
+                                              const gchar       *model,
                                               const gdouble     *pos,
                                               gdouble            yaw,
                                               GArray            *items);
@@ -2168,6 +2204,8 @@ void         craft_railway_save              (CraftServer       *self);
 void         craft_railway_global_tick       (CraftServer       *self);
 void         craft_railway_session_joined    (CraftServer       *self,
                                               CraftSession      *s);
+guint        craft_railway_longest           (CraftServer       *self,
+                                              const CraftSession *s);
 void         craft_railway_session_tick      (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
@@ -2488,6 +2526,9 @@ gboolean     craft_farming_fertilise         (CraftServer       *self,
                                               gint               y,
                                               gint               z,
                                               const gchar       *item);
+/* craft-usable.c (0.97) */
+void         craft_usable_describe           (CraftServer       *self,
+                                              GVariantBuilder   *b);
 gboolean     craft_farming_use_block         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
@@ -2642,6 +2683,16 @@ void         craft_vehicles_interact         (CraftServer       *self,
                                               CraftSession      *s,
                                               guint              id,
                                               gboolean           sneak);
+const gchar *craft_jerry_can_look            (guint32            data,
+                                              guint             *mb);
+guint32      craft_jerry_can_pack            (guint              mb,
+                                              const gchar       *fluid);
+gboolean     craft_vehicles_fill_can         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 gboolean     craft_vehicles_use_pump         (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,

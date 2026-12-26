@@ -13,7 +13,7 @@ intro: "Haul or nothing: everyone out there wants your gear. Bring it home to yo
 guide: haul-or-nothing
 
 world:
-  generator: city2
+  generator: city3
 
 inventory:
   system: grid

@@ -27,20 +27,20 @@ chapters:
         text: "Four planks, one in each square of the small grid. The recipe book ({recipe_book}) shows how anything is made, and can fill the grid for you."
         goal: { craft: [crafting_table] }
       - id: table-placed
-        title: Place it and use it
-        text: "Hold the table and press {use} on the ground, then {use} on the table: its grid is three by three, which most things need."
+        title: Place the crafting table
+        text: "Hold the crafting table and press {use} on the ground, then {use} on it: its grid is three by three, which most things need."
         goal: { use: [crafting_table] }
       - id: pickaxe
-        title: Make a pickaxe
+        title: Make a wooden pickaxe
         text: "Two planks make sticks. Three planks in a row over two sticks is a pickaxe: without one, stone breaks into nothing."
         goal: { craft: [wooden_pickaxe] }
       - id: stone
         title: Mine stone
-        text: "Dig down or into a hillside and mine a dozen stone with the pickaxe. Never dig straight down: you can't see what is under you."
+        text: "Dig down or into a hillside and mine eleven stone with the pickaxe. Never dig straight down: you can't see what is under you."
         goal: { have: ["#stone_like"], count: 11 }
       - id: stone-tools
-        title: Better tools
-        text: "Make a stone pickaxe the same way, with cobblestone in place of the planks. Copper, tin and iron need at least this one."
+        title: Make a stone pickaxe
+        text: "The same way as the wooden one, with cobblestone in place of the planks. Copper, tin and iron need at least this one."
         goal: { craft: [stone_pickaxe] }
       - id: furnace
         title: Make a furnace
@@ -145,7 +145,7 @@ chapters:
         goal: { place: [tank] }
       - id: refinery
         title: Place a refinery
-        text: "Pipe crude into it and give it 5 kW: out come gasoline, kerosene, diesel, lubricant and heavy oil. Canisters carry them. Spills poison the ground, so mind the pipes."
+        text: "Pipe crude into it and give it 5 kW. With the pumpjack that is more than AC wire carries, and it would melt: use industrial cable, or a second generator. Press {use} on it with an empty canister to take fuel out."
         goal: { place: [refinery] }
 
   - id: computers

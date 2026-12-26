@@ -19,7 +19,7 @@ The [[file:modes.org][world mode]] decides:
 | survival, wilderness, living world | falls where you died |
 | scavenger, zombie survival, zombie train, haul or nothing | stays on your *body* |
 
-*To loot a body*, look at it and press the use key (right mouse, LT). It works whatever you hold. The window says whose body it is; shift-click takes a stack. More than 27 stacks go on further pages: turn them with the wheel, the shoulder buttons or a click on the page number. The dead of the city, scavs and bandits and the rest, are looted the same way.
+*To loot a body*, look at it and press the use key (right mouse, LT). It works whatever you hold. The window says whose body it is; shift-click takes a stack. More than 27 stacks go on further pages: turn them with the wheel, the shoulder buttons or a click on the page number. The dead of the city, scavs and bandits and the rest, are looted the same way. A body looks like whoever it was (0.97).
 
 [[file:../images/m89-body.png]]
 
@@ -44,8 +44,13 @@ Nobody gets to kill you again while you are still looking round (0.96):
 - *It ends at once when you attack.* The chat tells you.
 - *Whoever prowled within 48 blocks of a respawn is gone.* Those who belong there stay: a town's people, a garrison and its leader, patrols, sentinels, the Colossus, what hangs on your train, and whatever another player nearby is fighting.
 - *Nothing hostile appears within 72 blocks* for another minute, and no horde comes for you.
+- *By the world's spawn nobody armed appears at all* (0.97): 96 blocks each way, however long you stand there. They may still walk in.
 
 =server.gameplay.spawn_protection= sets the seconds (15, 0 to 300). 0 turns all of this off.
+
+*Landing* (0.97). A fall before your first step hurts nobody: the place you are set down at may be a mountain top.
+
+*Of what* (0.97). The chat and the death screen say what killed you: a fall, hunger, a zombie runner, a stranger's bullet, bad air in a closed room.
 
 * Where enemies appear
 :PROPERTIES:

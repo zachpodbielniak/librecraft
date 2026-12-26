@@ -1808,8 +1808,11 @@ craft_residents_region_tick(
 		switch_lamps(self, region, t, s->pos);
 		/* from another one each second, so none is always last */
 		start = (guint)g_random_int_range(0, (gint)t->people->len);
-		for (k = 0, n = 0; k < t->people->len && n < PER_SECOND && about < (guint)ms->town_active; k++)
+		/* (0.97) first who is at work, a third more than there is room for if
+		 * need be: a street full of idlers left the shops without keepers */
+		for (k = 0, n = 0; k < 2 * t->people->len && n < PER_SECOND; k++)
 		{
+			gboolean workers = k < t->people->len;
 			guint who = (start + k) % t->people->len;
 			const CraftTownResident *r = &g_array_index(t->people, CraftTownResident, who);
 			CraftTownDoing doing;
@@ -1821,9 +1824,11 @@ craft_residents_region_tick(
 			g_mutex_lock(&self->residents->lock);
 			gone = t->out[who] || is_missing(self, t, who);
 			g_mutex_unlock(&self->residents->lock);
-			if (gone)
+			if (gone || about >= (guint)ms->town_active + (workers ? (guint)ms->town_active / 3 : 0u))
 				continue;
 			plan_now(self, t, r, &doing, &place);
+			if (workers && doing != CRAFT_TOWN_DOING_WORK)
+				continue;
 			x = (place >= 0) ? g_array_index(t->lots, CraftTownLot, place).door[0] : t->cx;
 			z = (place >= 0) ? g_array_index(t->lots, CraftTownLot, place).door[1] : t->cz;
 			if (hypot(s->pos[0] - x, s->pos[2] - z) > APPEAR_RANGE)

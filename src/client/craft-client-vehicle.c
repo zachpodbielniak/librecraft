@@ -32,6 +32,7 @@
 
 #include "craft-client-private.h"
 
+#include <rlgl.h>
 #include <math.h>
 #include <string.h>
 
@@ -267,6 +268,9 @@ craft_client_vehicles_packet(
 		memset(&self->vstate, 0, sizeof(self->vstate));
 		memcpy(self->vstate.pos, p, sizeof(p));
 		self->vstate.yaw = fmod(yaw, 360.0);
+		/* (0.97) one gets in looking where it goes */
+		self->yaw = fmod(yaw + 360.0, 360.0);
+		self->pitch = -4.0;
 		self->vstate.on_ground = TRUE;
 		self->vstate.fuel = self->vfuel;
 		self->vcrash = 0.0;
@@ -457,7 +461,15 @@ craft_client_vehicles_update(
 				eff.accel *= share;
 				eff.max_speed *= MIN(1.0, share + 0.35);
 			}
-			craft_vehicle_step(&eff, &self->vstate, &in, craft_vehicle_ground_probe, &pd, dt);
+			{
+				gdouble was = self->vstate.yaw;
+				gdouble turned;
+
+				craft_vehicle_step(&eff, &self->vstate, &in, craft_vehicle_ground_probe, &pd, dt);
+				/* (0.97) the head goes round with what one sits in */
+				turned = fmod(self->vstate.yaw - was + 540.0, 360.0) - 180.0;
+				self->yaw = fmod(self->yaw + turned + 360.0, 360.0);
+			}
 			self->vcrash = MAX(self->vcrash, self->vstate.crash);
 			/* 0.79: how high a lander is over the ground, as far down as blocks are known */
 			self->vheight = -1.0;
@@ -518,6 +530,79 @@ craft_client_vehicles_update(
 
 /* ── drawing ─────────────────────────────────────────────────────────── */
 
+/*
+ * draw_cab:
+ *
+ * A closed cab from its driver's seat (0.97), out of plain boxes: the
+ * dashboard and the wheel, which turns, the doors' sills, the pillars and
+ * the roof's edge about the windscreen, and the bonnet in the vehicle's own
+ * colour.  It turns with the vehicle, not with the head.
+ */
+static void
+draw_cab(
+	CraftClient            *self,
+	const CraftVehicleSpec *spec,
+	const gdouble          *at,
+	gdouble                 yaw
+){
+	guint16 item = craft_item_registry_lookup(self->items, spec->name);
+	const CraftItemDef *def = (item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->items, item) : NULL;
+	gfloat light = CLAMP(craft_client_light_at(self, at[0], at[1] + 1.0, at[2], TRUE), 0.12f, 1.0f);
+	gfloat w = (gfloat)spec->half_width;
+	gfloat want = craft_client_key_down(self, CRAFT_KEY_LEFT) ? 95.0f : craft_client_key_down(self, CRAFT_KEY_RIGHT) ? -95.0f : 0.0f;
+	Color paint = (def != NULL) ? (Color){ def->color[0], def->color[1], def->color[2], 255 } : (Color){ 110, 116, 126, 255 };
+	Color trim = craft_client_shade((Color){ 44, 46, 52, 255 }, light);
+	Color dark = craft_client_shade((Color){ 26, 27, 31, 255 }, light);
+	Color lit = craft_client_shade((Color){ 66, 70, 78, 255 }, light);
+	Color body = craft_client_shade(paint, light);
+	Color edge = craft_client_shade(paint, light * 0.72f);
+	gfloat f;
+	guint i;
+
+	/* the wheel follows the hands, and comes back */
+	self->cab_wheel += (want - self->cab_wheel) * MIN(1.0f, GetFrameTime() * 7.0f);
+
+	rlPushMatrix();
+	rlTranslatef((gfloat)(at[0] - self->origin[0]), (gfloat)(at[1] - self->origin[1] + spec->seat_height + CRAFT_CLIENT_SEATED_EYE),
+	             (gfloat)(at[2] - self->origin[2]));
+	rlRotatef((gfloat)yaw, 0.0f, 1.0f, 0.0f);
+	/* 1. outside: the bonnet, its middle raised a little */
+	DrawCube((Vector3){ 0.0f, -0.62f, -1.75f }, w * 1.9f, 0.3f, 1.5f, body);
+	DrawCube((Vector3){ 0.0f, -0.46f, -1.75f }, w * 0.9f, 0.06f, 1.4f, edge);
+	/* 2. inside: the dashboard with its cowl, dials and a line of light */
+	DrawCube((Vector3){ 0.0f, -0.5f, -0.86f }, w * 2.0f, 0.24f, 0.34f, trim);
+	DrawCube((Vector3){ 0.0f, -0.37f, -0.95f }, w * 2.0f, 0.03f, 0.3f, dark);
+	DrawCube((Vector3){ 0.0f, -0.36f, -0.78f }, 0.46f, 0.08f, 0.14f, lit);
+	DrawCube((Vector3){ -0.1f, -0.36f, -0.705f }, 0.1f, 0.05f, 0.01f, (Color){ 120, 200, 255, 255 });
+	DrawCube((Vector3){ 0.1f, -0.36f, -0.705f }, 0.1f, 0.05f, 0.01f, (Color){ 255, 190, 90, 255 });
+	/* the foot well and the floor */
+	DrawCube((Vector3){ 0.0f, -0.95f, -0.98f }, w * 2.0f, 0.75f, 0.06f, dark);
+	DrawCube((Vector3){ 0.0f, -1.22f, 0.1f }, w * 2.0f, 0.06f, 2.3f, trim);
+	/* 3. the doors' sills, the pillars, the roof's edge */
+	for (i = 0; i < 2; i++)
+	{
+		f = (i == 0) ? -1.0f : 1.0f;
+		DrawCube((Vector3){ f * w, -0.8f, 0.05f }, 0.07f, 0.8f, 2.2f, trim);
+		DrawCube((Vector3){ f * (w - 0.05f), -0.5f, 0.05f }, 0.1f, 0.05f, 1.6f, lit);
+		DrawCube((Vector3){ f * w, 0.06f, -1.0f }, 0.07f, 1.0f, 0.07f, dark);
+	}
+	DrawCube((Vector3){ 0.0f, 0.56f, -1.0f }, w * 2.0f, 0.08f, 0.12f, dark);
+	/* 4. the wheel: a ring of short pieces about a tilted hub, and two spokes */
+	rlTranslatef(0.0f, -0.42f, -0.62f);
+	rlRotatef(-28.0f, 1.0f, 0.0f, 0.0f);
+	rlRotatef(self->cab_wheel, 0.0f, 0.0f, 1.0f);
+	for (i = 0; i < 16; i++)
+	{
+		rlPushMatrix();
+		rlRotatef((gfloat)i * 22.5f, 0.0f, 0.0f, 1.0f);
+		DrawCube((Vector3){ 0.0f, 0.19f, 0.0f }, 0.08f, 0.03f, 0.03f, dark);
+		rlPopMatrix();
+	}
+	DrawCube((Vector3){ 0.0f, 0.0f, -0.01f }, 0.36f, 0.035f, 0.02f, lit);
+	DrawCube((Vector3){ 0.0f, 0.0f, 0.0f }, 0.09f, 0.09f, 0.03f, trim);
+	rlPopMatrix();
+}
+
 /**
  * craft_client_draw_vehicle:
  * @self: a client
@@ -560,9 +645,14 @@ craft_client_draw_vehicle(
 		yaw = self->tstate.yaw;
 	}
 	/* a closed cab (the eye inside its box) is not drawn around its own
-	 * rider: its windows are painted, and the road matters more */
+	 * rider: its windows are painted, and the road matters more.  (0.97) What
+	 * one sees of it from the seat is: its dashboard, wheel and bonnet */
 	if (!craft_client_photo_outside(self) && e->id == self->vehicle && spec->seat_height + CRAFT_CLIENT_SEATED_EYE < spec->height)
+	{
+		if (spec->mode == CRAFT_VEHICLE_LAND)
+			draw_cab(self, spec, at, yaw);
 		return TRUE;
+	}
 	art = art_of(spec->name);
 	{
 		guint8 l = (guint8)(255.0f * craft_client_light_at(self, at[0], at[1] + 0.5, at[2], self->model_shader == NULL));

@@ -64,13 +64,17 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 - *The dashboard* above the hotbar shows the speed, the fuel and the health.
 - In first person the rider's eye is a seated player's; a closed cab (the truck's) is not drawn around its own rider.
 
+*From the seat* (0.97): in a closed cab you see its dashboard, the wheel as it turns, the pillars and the bonnet. You get in looking the way it points, and your view turns with it.
+
 ** Fuel
 - *A canister*: use a gasoline canister on a motorcycle or ATV (diesel on a truck) to put a bucket's worth in (1000 mB); you get the empty canister back. Canisters are filled at a tank (see [[file:oil/index.org][oil]]).
-- *A fuel pump*: a tank that pipes or canisters fill (16000 mB, one fuel at a time). Use it with an empty hand: it fills your vehicle (or the nearest within five blocks that burns what it holds) as far as the tank goes.
+- *A fuel pump*: a tank that pipes or canisters fill (16000 mB, one fuel at a time). The pumps of old towns still have 2 to 14 buckets of gasoline or diesel in them (0.97). Use one with an empty canister or a jerry can in hand to fill that. Use it with an empty hand: it fills your vehicle (or the nearest within five blocks that burns what it holds) as far as the tank goes.
 - Fuel burns by the distance driven; an empty tank coasts to a stop.
 - *Idling* (0.60): an engine burns a little while its driver sits in it, even standing still: the motorcycle 0.15 mB a second, the ATV 0.25, the truck 0.4, the motorhome 0.6.
 - *A jerry can* (0.60) carries 20 L of one fuel, kept in the can. Use it on a vehicle to pour it in (the right fuel only); sneak and use it to draw the vehicle's fuel out into the can: that is how fuel moves from one vehicle to another.
 - *Siphoning* (0.60): hold a siphon hose, carry a jerry can with room, and use the hose at a wrecked car's body or trunk (the [[file:../world/city.org][city]]'s streets are full of them): up to 6 L of gasoline comes out, once a block. Some tanks are already empty.
+
+*At the wheel* (0.97) the use key pours a canister you hold into the tank. The wrong fuel is said ("it runs on diesel, not on gasoline") and stays in the canister, and an empty tank is mentioned when you get in.
 
 ** Cargo, repairs, wrecks
 - Sneak and use a motorcycle (its saddlebags, 4 slots, 0.60), an ATV or a truck: its cargo box opens like a chest. Cargo stays with the vehicle (and in the save).

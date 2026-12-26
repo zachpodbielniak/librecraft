@@ -153,6 +153,8 @@ typedef struct
  * @zombies_infection: (0.58) the chance a zombie's bite infects (0: never)
  * @zombies_hordes: (0.58) hordes come at night
  * @horde_size: (0.58) zombies in a horde (at least)
+ * @crowd: (0.97) how many monsters are about a player by day at most
+ * @crowd_night: (0.97) and by night
  * @pursuit: (0.76) how hard a horde follows the party's train
  * @craft_stock: (0.76) whether locomotives and cars can be crafted (or must be found)
  * @train_hints: (0.76) whether who is stuck at a hidden stop is helped after ten minutes
@@ -211,6 +213,8 @@ typedef struct
 	gdouble                zombies_infection;
 	gboolean               zombies_hordes;
 	gdouble                horde_size;
+	gdouble                crowd;
+	gdouble                crowd_night;
 	CraftPursuit           pursuit;
 	gboolean               craft_stock;
 	gboolean               train_hints;

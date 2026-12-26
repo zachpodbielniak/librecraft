@@ -93,6 +93,7 @@ craft_client_board_packet(
 	g_clear_pointer(&b->body, g_variant_unref);
 	b->body = g_variant_ref(body);
 	g_variant_get_child(body, 0, "b", &open);
+	craft_client_choices_close(self);
 	if (open && !self->board_open)
 	{
 		self->board_open = TRUE;
@@ -113,6 +114,7 @@ craft_client_board_reset(
 	CraftClientBoard *b = self->board;
 	guint i;
 
+	craft_client_choices_close(self);
 	self->board_open = FALSE;
 	if (b == NULL)
 		return;
@@ -175,6 +177,11 @@ craft_client_board_input(
 	CraftClientBoard *b = self->board;
 	gint c;
 
+	if (self->choices != NULL)
+	{
+		craft_client_choices_input(self);
+		return;
+	}
 	if (b == NULL || craft_ui_key_pressed(KEY_ESCAPE) || self->dead)
 	{
 		self->board_open = FALSE;
@@ -511,6 +518,11 @@ craft_client_board_draw(
 	g_autoptr(GVariant) list = NULL;
 	g_autofree gchar *purse = NULL;
 
+	if (self->board_open && self->choices != NULL)
+	{
+		craft_client_choices_draw(self, scale);
+		return;
+	}
 	if (!self->board_open || b == NULL || b->body == NULL)
 		return;
 	/* a page of text: as large as the window lets it be, whatever the HUD's scale */

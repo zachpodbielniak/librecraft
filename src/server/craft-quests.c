@@ -170,13 +170,13 @@ read_template(
 		if (id != CRAFT_ITEM_NONE)
 			g_array_append_val(t->items, id);
 	}
-	if (t->id == NULL || t->label == NULL || t->faction == NULL || t->kind < 0 ||
+	if (t->id == NULL || t->label == NULL || t->kind < 0 ||
 	    (t->kind == CRAFT_CONTRACT_FETCH && t->items->len == 0) || (t->kind == CRAFT_CONTRACT_CLEAR && t->target == NULL) ||
 	    /* Fix: CWE-116 / CWE-74 — the id, faction and target are written unescaped into the
 	     * player's YAML file (craft_quests_save_lines) and craft_quests_load() drops a contract
 	     * whose names are not plain words: a template with a quote or a dash in them would
 	     * corrupt that file, or silently lose every contract taken from it. Refuse it here */
-	    !name_ok(t->id) || !name_ok(t->faction) || (t->target != NULL && !name_ok(t->target)))
+	    !name_ok(t->id) || (t->faction != NULL && !name_ok(t->faction)) || (t->target != NULL && !name_ok(t->target)))
 	{
 		template_free(t);
 		return NULL;
@@ -314,6 +314,16 @@ craft_quests_free(
 }
 
 /* ── the world around ────────────────────────────────────────────────── */
+
+/* whether the world mode has any factions at all */
+static gboolean
+has_factions(
+	CraftServer *self
+){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+
+	return ms != NULL && ms->factions != NULL && ms->factions[0] != NULL;
+}
 
 /* present: the world mode has @faction (or "zombies", which zombie worlds have) */
 static gboolean
@@ -555,7 +565,9 @@ offers(
 	{
 		Template *t = g_ptr_array_index(self->quests->templates, i);
 
-		if (present(self, t->faction) && present(self, t->needs))
+		/* (0.97) one that is nobody's is for worlds without factions, whose
+		 * merchants had "nothing for you today" for ever */
+		if ((t->faction != NULL ? present(self, t->faction) : !has_factions(self)) && present(self, t->needs))
 		{
 			g_ptr_array_add(open, t);
 			total += t->weight;
@@ -787,13 +799,17 @@ craft_quests_trader(
 			say(s, had ? "\"That was all I had. Come back tomorrow.\"" : "\"Nothing for you today.\"");
 		return TRUE;
 	}
-	say(s, "\"Work, if you want it\" (/contract accept N):");
-	for (i = 0; i < s->contract_offers->len; i++)
 	{
-		CraftContract *c = g_ptr_array_index(s->contract_offers, i);
-		g_autofree gchar *line = g_strdup_printf("  %u. %s: %u coins", i + 1, c->title, c->coins);
+		CraftChoices *menu = craft_choices_new();
 
-		say(s, line);
+		for (i = 0; i < s->contract_offers->len; i++)
+		{
+			CraftContract *c = g_ptr_array_index(s->contract_offers, i);
+			g_autofree gchar *take_it = g_strdup_printf("/contract accept %u", i + 1);
+
+			craft_choices_add(menu, TRUE, take_it, "%s: %u coins", c->title, c->coins);
+		}
+		craft_choices_send(menu, s, "Work for today", "\"Work, if you want it.\" Take a job here; come back for the pay.");
 	}
 	return TRUE;
 }

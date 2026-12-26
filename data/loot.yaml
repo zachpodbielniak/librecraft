@@ -100,13 +100,13 @@ tables:
       - { item: house_key, weight: 2, min: 1, max: 1 }
       - { item: gold_watch, weight: 1, min: 1, max: 1 }
       - { item: handheld_radio, weight: 1, min: 1, max: 1 }
-      - { item: baseball_bat, weight: 1, min: 1, max: 1 }
-      - { item: daypack, weight: 1, min: 1, max: 1 }
+      - { item: baseball_bat, weight: 2, min: 1, max: 1 }
+      - { item: daypack, weight: 4, min: 1, max: 1 }
   kitchen:
     rolls: [1, 4]
     entries:
-      - { item: canned_beans, weight: 10, min: 1, max: 3 }
-      - { item: canned_soup, weight: 10, min: 1, max: 3 }
+      - { item: canned_beans, weight: 7, min: 1, max: 2 }
+      - { item: canned_soup, weight: 7, min: 1, max: 2 }
       - { item: water_bottle, weight: 8, min: 1, max: 2 }
       - { item: soda, weight: 6, min: 1, max: 3 }
       - { item: bread, weight: 6, min: 1, max: 2 }
@@ -121,14 +121,15 @@ tables:
       - { item: painkillers, weight: 5, min: 1, max: 2 }
       - { item: wool_hat, weight: 3, min: 1, max: 1 }
       - { item: winter_coat, weight: 2, min: 1, max: 1 }
+      - { item: daypack, weight: 2, min: 1, max: 1 }
       - { item: wool, weight: 4, min: 1, max: 3 }
       - { item: revolver, weight: 1, min: 1, max: 1 }
       - { item: round_38_fmj, weight: 2, min: 4, max: 12 }
   grocery:
     rolls: [3, 7]
     entries:
-      - { item: canned_beans, weight: 10, min: 1, max: 4 }
-      - { item: canned_soup, weight: 10, min: 1, max: 4 }
+      - { item: canned_beans, weight: 9, min: 1, max: 2 }
+      - { item: canned_soup, weight: 9, min: 1, max: 2 }
       - { item: bread, weight: 8, min: 1, max: 3 }
       - { item: apple, weight: 8, min: 2, max: 6 }
       - { item: water_bottle, weight: 8, min: 1, max: 4 }
@@ -251,6 +252,9 @@ tables:
   gas_station:
     rolls: [2, 5]
     entries:
+      - { item: gasoline_canister, weight: 7, min: 1, max: 2 }   # (0.97: the guides said so, and there were none)
+      - { item: diesel_canister, weight: 4, min: 1, max: 2 }
+      - { item: canister, weight: 5, min: 1, max: 2 }
       - { item: energy_bar, weight: 8, min: 1, max: 3 }
       - { item: soda, weight: 8, min: 1, max: 3 }
       - { item: water_bottle, weight: 6, min: 1, max: 2 }
@@ -262,6 +266,8 @@ tables:
   garage:
     rolls: [1, 4]
     entries:
+      - { item: gasoline_canister, weight: 4, min: 1, max: 1 }
+      - { item: canister, weight: 4, min: 1, max: 2 }
       - { item: ear_muffs, weight: 2, min: 1, max: 1 }
       - { item: car_battery, weight: 6, min: 1, max: 1 }
       - { item: spark_plug, weight: 8, min: 1, max: 4 }
@@ -276,9 +282,10 @@ tables:
   wreck:
     rolls: [0, 3]
     entries:
+      - { item: canister, weight: 2, min: 1, max: 1 }
       - { item: spark_plug, weight: 8, min: 1, max: 2 }
       - { item: copper_wire, weight: 6, min: 1, max: 4 }
-      - { item: car_battery, weight: 3, min: 1, max: 1 }
+      - { item: car_battery, weight: 8, min: 1, max: 1 }
       - { item: water_bottle, weight: 4, min: 1, max: 1 }
       - { item: energy_bar, weight: 3, min: 1, max: 1 }
       - { item: cash, weight: 4, min: 1, max: 10 }
@@ -345,6 +352,7 @@ tables:
   farm:
     rolls: [1, 4]
     entries:
+      - { item: diesel_canister, weight: 3, min: 1, max: 2 }
       - { item: wheat_seeds, weight: 8, min: 2, max: 8 }
       - { item: potato, weight: 6, min: 2, max: 6 }
       - { item: wheat, weight: 6, min: 2, max: 8 }

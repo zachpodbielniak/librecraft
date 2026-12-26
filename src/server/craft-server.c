@@ -2056,6 +2056,7 @@ accept_player(
 	g_variant_builder_add(&b, "{sv}", "mod-stock", craft_server_mods_describe_stock(self));
 	g_variant_builder_add(&b, "{sv}", "mods-required",
 	                      g_variant_new_boolean(craft_config_get_boolean(self->config, "server.mods.require_matching_client_mods")));
+	craft_usable_describe(self, &b);
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_WELCOME, g_variant_builder_end(&b)));
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TIME, "(t)", self->level->time));
 	/* the recipe book (0.45): the whole index, serialized once and shared

@@ -12,6 +12,7 @@
 #include <librecraft.h>
 #include "client/craft-client.h"
 #include "client/craft-client-models.h"
+#include "client/craft-brain.h"
 
 #undef LIBRECRAFT_CLIENT_INSIDE
 

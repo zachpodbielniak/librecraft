@@ -12,7 +12,7 @@ intro: "Zombie train: this train is your home. Fuel it, loot the stops, find mor
 guide: zombie-train
 
 world:
-  generator: mainline
+  generator: mainline2
 
 bases: train
 

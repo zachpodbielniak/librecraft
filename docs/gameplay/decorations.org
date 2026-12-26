@@ -24,7 +24,7 @@ Blocks marked "faces" below turn when they are set down: their front looks at yo
 |-+-+-+-+-|
 | Torch | none | 14 | a stick with a flame | |
 | Lamp (lantern) | none | 15 | a glass body between steel caps, a handle | |
-| Incandescent lamp | 100-130 V AC, 60 W | 13 | a bulb on its socket | |
+| Incandescent lamp | 100-250 V AC, 60 W | 13 | a bulb on its socket | |
 | LED lamp | 12-250 V, 12 W | 14 | a panel flush with the top of its block (a ceiling light) | |
 | Table lamp | 12-250 V, 10 W | 13 | a shade on a stand | |
 | Wall light | 12-250 V, 12 W | 13 | a sconce on the wall | faces |

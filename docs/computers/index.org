@@ -32,6 +32,8 @@ The shell (=rom/shell.lua=) knows =help=, =ls=, =cat=, =write FILE= (lines until
 
 A computer broken in survival drops as an item that remembers its id; placed again, it has its files back (0.39).
 
+*Without power* its screen says so (0.97): a computer takes 120 W of AC, and starts by itself when it gets them.
+
 * The host API
 :PROPERTIES:
 :CUSTOM_ID: api

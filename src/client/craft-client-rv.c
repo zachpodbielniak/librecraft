@@ -466,6 +466,42 @@ craft_client_rv_aim(
 }
 
 /**
+ * craft_client_rv_voxel: (skip)
+ * @self: a client
+ * @at: (array fixed-size=3): a place in the world
+ *
+ * Returns: the block of a camper's or a car's room there, air for none (0.97)
+ */
+guint16
+craft_client_rv_voxel(
+	CraftClient   *self,
+	const gdouble *at
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return LRG_VOXEL_AIR;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		gdouble in[3];
+		gint cell[3];
+
+		if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, at, 0.0))
+			continue;
+		lrg_voxel_grid_to_local(rv->grid, at, in);
+		cell[0] = (gint)floor(in[0]);
+		cell[1] = (gint)floor(in[1]);
+		cell[2] = (gint)floor(in[2]);
+		if (lrg_voxel_grid_contains(rv->grid, cell[0], cell[1], cell[2]))
+			return lrg_voxel_grid_get_voxel(rv->grid, cell[0], cell[1], cell[2], NULL);
+	}
+	return LRG_VOXEL_AIR;
+}
+
+/**
  * craft_client_rv_blocks: (skip)
  * @self: a client
  * @from: (array fixed-size=3): where the line starts

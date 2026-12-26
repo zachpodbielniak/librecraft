@@ -104,6 +104,17 @@ pixellab:
                   prompt: "a weathered survivor in a red plaid flannel shirt over a white t-shirt, a canvas utility vest, khaki trousers, a bandana" }
     shipped: data/models/{scav_a,scav_b,pmc,raider,raider_boss,village_guard,survivor}.glb (the rig's walking animation with skin, textures shrunk to 512 px by tools/craft-glb-texture.py)
 
+  - name: village-guard-model-again
+    tool: tools/craft-glb-recolour.py
+    date: 2026-12-25
+    cost: 0
+    source: data/models/survivor.glb (people-models above)
+    note: >-
+      the model Meshy made for village_guard was two figures side by side (a front and a back view) on one
+      skeleton: every guard was drawn as a bent pair. This one is the survivor with the red of the shirt turned blue
+      (--hue 0 --spread 16 --to 216).
+    shipped: data/models/village_guard.glb
+
   - name: town-people-models
     tool: text-to-3d (smart topology, 3000 faces) -> refine -> rig
     model: meshy-t2.5, t-pose

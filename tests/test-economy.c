@@ -234,11 +234,25 @@ test_vending(
 	bot_send(bob, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "buy10", ""));
 	BOT_WAIT(bob, bot_count(bob, iron) == 20);
 	g_assert_cmpint(BAL("Bob"), ==, 0);
+	/* (0.97) coins in the pocket do as well */
+	command(w, "/give Bob coin 7");
+	BOT_WAIT(bob, bot_count(bob, ITEM("coin")) == 7);
+	command(w, "/give Hero iron_ingot 1");
+	BOT_WAIT(b, bot_count(b, iron) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, iron)));
+	bot_pump(b, 50);
+	command(w, "/vend stock");
+	BOT_WAIT(b, bot_count(b, iron) == 0);
+	bot_send(bob, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "buy", ""));
+	BOT_WAIT(bob, bot_count(bob, iron) == 21);
+	g_assert_cmpuint(bot_count(bob, ITEM("coin")), ==, 2);
+	g_assert_cmpint(BAL("Bob"), ==, 0);
+	g_assert_cmpint(BAL("Hero"), ==, 105);
 	/* nothing left to sell, and no coins: nothing changes hands */
 	bot_send(bob, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "buy", ""));
 	bot_pump(bob, 300);
-	g_assert_cmpuint(bot_count(bob, iron), ==, 20);
-	g_assert_cmpint(BAL("Hero"), ==, 100);
+	g_assert_cmpuint(bot_count(bob, iron), ==, 21);
+	g_assert_cmpint(BAL("Hero"), ==, 105);
 	bot_free(bob);
 }
 

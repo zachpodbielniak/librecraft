@@ -17,6 +17,7 @@
 #include "librecraft-client.h"
 
 #include <raylib.h>
+#include "craft-client-input.h"
 
 G_BEGIN_DECLS
 
@@ -63,6 +64,7 @@ typedef struct _CraftClientMenu CraftClientMenu;
 typedef struct _CraftClientPicture CraftClientPicture;  /* craft-client-picture.c */
 typedef struct _CraftClientPhoto CraftClientPhoto;      /* craft-client-photo.h (0.88) */
 typedef struct _CraftClientCutscenes CraftClientCutscenes; /* craft-client-cutscene.h (0.89) */
+typedef struct _CraftControl CraftControl;         /* craft-control-private.h (0.97) */
 typedef struct _CraftClientHands CraftClientHands; /* craft-client-hands.c (0.95) */
 typedef struct _CraftClientTrace CraftClientTrace;      /* craft-client-photo-trace.c (0.88) */
 
@@ -135,16 +137,6 @@ typedef enum
 
 typedef struct
 {
-	guint   id;
-	gchar  *name;
-	gdouble pos[3];
-	gdouble yaw;
-	gdouble pitch;
-	guint16 held[2];   /* the items in the hand and the off hand (0.95) */
-} CraftRemotePlayer;
-
-typedef struct
-{
 	gchar  *text;
 	gint64  when;   /* monotonic us it arrived */
 } CraftChatLine;
@@ -170,6 +162,18 @@ typedef struct
 	GVariant *extra;   /* (owned) (nullable) what the server last said of it (0.41: a projectile's flight) */
 } CraftClientEntity;
 
+/* another player */
+typedef struct
+{
+	guint   id;
+	gchar  *name;
+	gdouble pos[3];
+	gdouble yaw;
+	gdouble pitch;
+	guint16 held[2];   /* the items in the hand and the off hand (0.95) */
+	CraftClientEntity body;   /* what is drawn of them (0.97): where they were, their stride */
+} CraftRemotePlayer;
+
 /* a mob's model, loaded once (craft-client-assets.c) */
 #define CRAFT_CLIENT_N_MOBS (34)
 
@@ -179,6 +183,7 @@ typedef struct
 	Model           model;
 	ModelAnimation *anims;       /* (nullable) the walk cycle of a rigged model */
 	gint            anim_count;
+	guint           idle;         /* the frame of the walk one stands in: feet together (0.97) */
 	gfloat          scale;       /* model units to blocks */
 	gfloat          lift;        /* blocks from the model origin up to its feet */
 } CraftClientMob;
@@ -292,6 +297,7 @@ struct _CraftClient
 	CraftClientState           state;
 	gchar                  *status;       /* (owned) what the screen says while not playing */
 	gchar                  *address;      /* (owned) (nullable) remote address */
+	gchar                  *rejoin;        /* (owned) (nullable) the server to join again once this one is left (0.97) */
 
 	/* key authentication (protocol 7): the keys offered to a server that
 	 * asks, in order, and where the offering stands */
@@ -315,6 +321,8 @@ struct _CraftClient
 	/* the world as the server describes it */
 	LrgVoxelBlockRegistry  *registry;     /* (owned) */
 	CraftParts             *parts;        /* (owned) blocks two cells high */
+	GHashTable             *usable;       /* (owned) (nullable) block ids that answer to use whatever is held, as the server says (0.97) */
+	GHashTable             *used_on;      /* (owned) (nullable) item id → GVariant aq: the blocks it is used on, none for any */
 	LrgVoxelWorld          *world;        /* (owned) */
 	LrgVoxelLighting       *lighting;     /* (owned) */
 	gint                    min_y;
@@ -346,6 +354,7 @@ struct _CraftClient
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
+	CraftControl           *control;      /* (owned) (nullable) librecraftctl, agents, the brain (craft-control.c) */
 	CraftClientHands       *hands;        /* (owned) (nullable) what is held, as it is drawn (craft-client-hands.c) */
 	CraftClientPicture     *picture;      /* (owned) (nullable) glow and film curve (craft-client-picture.c) */
 	CraftClientPhoto       *photo;        /* (owned) (nullable) photo mode, while it is open (0.88) */
@@ -522,6 +531,7 @@ struct _CraftClient
 	gchar                  *player_name;     /* (owned) (nullable) who this client joined as */
 	CraftClientBoard       *board;           /* (owned) (nullable) the job board (0.78) */
 	gboolean                board_open;      /* its window is up */
+	GVariant               *choices;          /* (owned) (nullable) the MENU that is open: board_open with it (0.97) */
 	gchar                  *board_said;      /* (owned) (nullable) the server's last chat line while it is */
 	gdouble                 research_pan[2];
 	gdouble                 research_zoom;
@@ -600,11 +610,19 @@ struct _CraftClient
 	gchar                  *container_kind;   /* (owned) (nullable) the open chest/furnace window */
 	CraftItemStack          container[MAX(CRAFT_RACK_MAX_UNITS, 128)];   /* a rack, or a body */
 	guint                   container_size;
+	gfloat                  cab_wheel;        /* degrees the wheel in front of the driver is turned (0.97) */
+	gchar                  *died_of;          /* (owned) (nullable) what the last death was of (0.97) */
+	gboolean                weapon_pick;      /* a grid player just came into the world: a weapon into the hand (0.97) */
+	CraftItemStack          tip;              /* what the box beside the mouse tells of this frame (0.97) */
+	gchar                  *tip_more;
+	gint                    hotbar_at[9][2];  /* the middles of the hotbar's slots in the window drawn last (0.97) */
 	guint                   container_page;   /* a big one shows 27 slots at a time (a body, 0.96) */
 	gdouble                 container_burn;   /* furnace fire left, 0..1 */
 	gdouble                 container_cook;   /* furnace progress, 0..1 */
 	GVariant               *container_props;  /* (owned) (nullable) a{sv}: bars and text of a machine window */
 	guint                   palette_page;
+	gchar                   palette_query[32]; /* (0.97) what the creative palette is searched for */
+	gboolean                palette_typing;    /* its field has the keyboard */
 	gboolean                has_target;
 	guint                   looking_at;    /* the creature under the crosshair, 0 for none (0.77) */
 	LrgVoxelRayHit          target;
@@ -631,6 +649,8 @@ struct _CraftClient
 	guint                   shot_index;     /* written so far */
 	guint64                 shot_next;      /* frames_playing of the next one */
 	guint                   frames_playing;
+	CraftClientEntity       own_body;      /* (0.97) the player as a camera outside sees them */
+	gdouble                 look_about;    /* (0.97) seconds until one who is new here turns to where there is something to see; 0: no */
 	gboolean                view_forced;
 	gboolean                drive_forced;   /* --drive (0.60): the throttle and steering held */
 	gdouble                 drive_throttle;
@@ -863,6 +883,8 @@ void     craft_client_rv_set_block        (CraftClient     *self,
                                            gint             z,
                                            guint16          block,
                                            guint16          state);
+guint16  craft_client_rv_voxel            (CraftClient     *self,
+                                           const gdouble   *at);
 gboolean craft_client_rv_blocks           (CraftClient     *self,
                                            const gdouble   *from,
                                            const gdouble   *dir,
@@ -899,6 +921,13 @@ void     craft_client_guide_packet (CraftClient *self,
 void     craft_client_guide_reset  (CraftClient *self);
 
 /* craft-client-board.c: the job board's window (0.78) */
+gint     craft_look_wrapped         (CraftClient *self, const gchar *text, gint x, gint y, gint w, gint size, Color color);
+void     craft_client_choices_packet (CraftClient *self,
+                                      GVariant    *body);
+void     craft_client_choices_close (CraftClient *self);
+void     craft_client_choices_input (CraftClient *self);
+void     craft_client_choices_draw  (CraftClient *self,
+                                     gint         scale);
 void     craft_client_board_packet (CraftClient *self,
                                     GVariant    *body);
 void     craft_client_board_reset  (CraftClient *self);
@@ -1020,6 +1049,20 @@ void     craft_client_photo_draw_panel (CraftClient     *self,
 void     craft_client_photo_lend       (CraftClient     *self,
                                         gboolean         show_player);
 const gchar *craft_client_photo_broken (CraftClient     *self);
+/* driving the client from outside (0.97, craft-control*.c) */
+gint     craft_client_key_code         (const gchar        *name);
+CraftControl *craft_control_new        (CraftClient        *client);
+void     craft_control_free            (CraftControl       *self);
+gboolean craft_control_listen          (CraftControl       *self,
+                                        const gchar        *name,
+                                        GError            **error);
+void     craft_control_frame           (CraftControl       *self,
+                                        gdouble             dt);
+void     craft_control_said            (CraftControl       *self,
+                                        const gchar        *text);
+gboolean craft_control_blind        (CraftControl    *self);
+void     craft_control_drawn           (CraftControl       *self);
+
 /* craft-client-hands.c (0.95) */
 void     craft_client_hands_clear      (CraftClient        *self);
 gboolean craft_client_hands_light      (const CraftItemDef *def,
@@ -1103,6 +1146,7 @@ void     craft_client_request_world    (CraftClient          *self,
                                         const gchar          *folder,
                                         const CraftLevelInfo *new_level);
 void     craft_client_request_leave    (CraftClient     *self);
+void     craft_client_request_rejoin   (CraftClient     *self);
 void     craft_client_apply_settings   (CraftClient     *self);
 void     craft_client_save_settings    (CraftClient     *self);
 
@@ -1140,6 +1184,29 @@ void     craft_client_set_selected     (CraftClient     *self,
                                      guint         slot);
 const CraftItemDef *craft_client_held  (CraftClient     *self);
 
+/* craft-client-look.c (0.97) */
+typedef enum
+{
+	CRAFT_LOOK_HEART,
+	CRAFT_LOOK_FOOD,
+	CRAFT_LOOK_DROP,
+	CRAFT_LOOK_BUBBLE,
+	CRAFT_LOOK_N_SYMBOLS
+} CraftLookSymbol;
+
+const gchar *craft_client_item_label (CraftClient *self, guint16 item);
+gchar   *craft_client_pretty        (CraftClient *self, const gchar *text);
+gint     craft_client_window_scale  (CraftClient *self, gint w, gint h);
+void     craft_look_panel           (gint x, gint y, gint w, gint h, gint scale);
+void     craft_look_slot            (gint x, gint y, gint w, gint h, gint scale);
+void     craft_look_ghost           (CraftClient *self, const gchar *name, gint x, gint y, gint size);
+void     craft_look_symbol          (CraftLookSymbol symbol, gint x, gint y, gint scale, gdouble full, Color color);
+gboolean craft_look_block           (CraftClient *self, guint16 block, gint x, gint y, gint size);
+void     craft_client_tooltip       (CraftClient *self, const CraftItemStack *st, const gchar *more);
+void     craft_client_tooltip_draw  (CraftClient *self, gint scale);
+gint     craft_client_grid_scale    (CraftClient *self, gint *cell);
+void     craft_client_hands_draw_item (CraftClient *self, const CraftItemDef *def, const gdouble *at, gfloat turn, gfloat size);
+
 /* craft-client-hud.c */
 void     craft_client_computer_input (CraftClient     *self);
 void     craft_client_emit_draw_hud (CraftClient     *self,
@@ -1161,6 +1228,17 @@ gboolean craft_client_draw_item_art  (CraftClient        *self,
 void     craft_client_creature_size  (const gchar       *kind,
                                       gdouble           *hw,
                                       gdouble           *h);
+gboolean craft_client_draw_lying     (CraftClient       *self,
+                                      CraftClientEntity *e,
+                                      Vector3            feet);
+void     craft_client_person_moved   (CraftClientEntity *body,
+                                      const gdouble     *pos,
+                                      gdouble            yaw);
+void     craft_client_draw_person    (CraftClient       *self,
+                                      CraftClientEntity *body,
+                                      const gchar       *name,
+                                      gboolean           seated,
+                                      gdouble           *at);
 gboolean craft_client_draw_mob       (CraftClient       *self,
                                       CraftClientEntity *e,
                                       Vector3            feet);
@@ -1309,6 +1387,16 @@ gboolean craft_client_trains_aim        (CraftClient *self,
                                          gdouble      reach,
                                          guint       *train,
                                          guint       *car);
+typedef void (*CraftClientCarFunc)(guint                    train,
+                                   guint                    car,
+                                   const CraftRollingStock *kind,
+                                   const gdouble           *pos,
+                                   gdouble                  yaw,
+                                   gdouble                  speed,
+                                   gpointer                 user_data);
+void     craft_client_trains_foreach      (CraftClient        *self,
+                                           CraftClientCarFunc  func,
+                                           gpointer            user_data);
 gboolean craft_client_trains_car_pose   (CraftClient *self,
                                          guint        train,
                                          guint        car,

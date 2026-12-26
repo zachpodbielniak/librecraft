@@ -1842,7 +1842,7 @@ craft_human_die(
 		if (!craft_item_stack_is_empty(craft_inventory_get(self->pack, i)))
 			g_array_append_val(items, *craft_inventory_get(self->pack, i));
 	if (p != NULL && self->faction >= 0)
-		craft_bodies_create_at(server, ctx->region, p->factions[self->faction].label, pos, craft_entity_get_yaw(entity), items);
+		craft_bodies_create_at(server, ctx->region, p->factions[self->faction].label, self->model, pos, craft_entity_get_yaw(entity), items);
 
 	/* 2. standing: a killer loses it with the faction and its friends, gains it with its enemies */
 	if (killer != NULL && p != NULL && self->faction >= 0)

@@ -731,9 +731,7 @@ craft_client_needs_hud(
 			gint dx = x0 + total - (i + 1) * 9 * scale;
 			gdouble t = self->thirst - i * 2.0;
 
-			DrawRectangle(dx, row, 8 * scale, 8 * scale, (Color){ 0, 20, 40, 200 });
-			if (t > 0.0)
-				DrawRectangle(dx + scale, row + scale, (gint)(6 * scale * MIN(t, 2.0) / 2.0), 6 * scale, drop);
+			craft_look_symbol(CRAFT_LOOK_DROP, dx, row, scale, CLAMP(t / 2.0, 0.0, 1.0), drop);
 		}
 	}
 	if (self->needs_flags & 2u)

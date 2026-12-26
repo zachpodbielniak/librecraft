@@ -1,0 +1,101 @@
+#+title: Driving the game: librecraftctl and MCP
+#+description: How a script or an AI agent plays librecraft: --control, librecraftctl, the MCP server, every tool, and how it is built
+#+authors: Zach Podbielniak
+#+categories: librecraft control mcp automation
+#+created: 2026-12-25T21:30:00-0500
+#+updated: 2026-12-25T21:30:00-0500
+#+version: 0.1.0
+
+* What it is
+Since 0.97 a program can play librecraft: a shell script, a test, or an AI agent. It sees what a player sees, and it acts with the same keys and the same mouse:
+
+- [[file:../../tools/librecraftctl.c][=librecraftctl=]] calls the tools from a shell, one at a time.
+- =librecraftctl mcp= offers the same tools to an AI agent over MCP (Model Context Protocol).
+- The =brain= tool lets the game play itself. It has a page of its own: [[file:brain.org][The brain]].
+
+A game listens only when it was started with =--control=. Nothing can reach one that was not.
+
+* A first try
+Start a game that listens, then ask it things from another shell:
+
+#+begin_src sh
+librecraft --control
+librecraftctl tools                                     # what there is
+librecraftctl help dig                                  # one of them
+librecraftctl world name=trial mode=survival seed=7     # answers when the player stands in it
+librecraftctl state
+librecraftctl dig block='*_log' count=4
+librecraftctl craft item=oak_planks count=8
+librecraftctl screenshot /tmp/trial.png
+#+end_src
+
+- A tool that takes time answers when it is over, with what changed: =gained= and =lost= items, =health=, what the chat =said=, and =why= when it did not work.
+- The program ends with 0 when the tool worked, 1 when it did not, 2 for a wrong call, and 3 when no game answers.
+
+* Several games, other sockets
+=--control= without a name listens on =$XDG_RUNTIME_DIR/librecraft/control.sock=. With a name or a path, it listens there:
+
+#+begin_src sh
+librecraft --control second &
+librecraftctl games                 # those that answer
+librecraftctl -s second state
+LIBRECRAFT_CONTROL=second librecraftctl state
+#+end_src
+
+The socket is a file only its owner may open, in a folder only its owner may enter. There is no network port. Whoever can open it can play as you, run commands you may run, and write PNG files where you may, so do not hand it to others.
+
+* For an AI agent: MCP
+=librecraftctl mcp= is an MCP server on its standard input and output. Every tool of the game is a tool there, with the game's own description and schema, and =screenshot= answers with the picture.
+
+#+begin_src sh
+claude mcp add librecraft -- librecraftctl mcp --start
+#+end_src
+
+- =--start= starts a game when none answers.
+- Without it, the server waits for a game and says so when it is called too early.
+- It speaks MCP with mcp-glib, which comes with the AI libraries: a build with =AI=0= has =librecraftctl= without =mcp=.
+
+What to tell an agent:
+
+- Begin with =state=. It has the player, what is carried and worn, what is near, the guide's step, and the open window.
+- =screen= says what words the window shows and where, and what is wrong with it: words that run into each other or off the edge.
+- =find= finds blocks by name, with =*= for anything: =find block='*_ore'=.
+- =recipe item=…= says how a thing is made and what is missing.
+
+* The tools
+
+Every one of them, with its arguments, is in [[file:tools.org][tools.org]], as =librecraftctl help= prints them. =tools/craft-control-docs.sh= writes that page from a running game.
+
+* What they are good for
+- *Finding gaps.* The tests of the server talk to it directly, so they cannot see what the client never sends. The first evening of playing through the tools found that no door, fridge or machine opened with something in the hand, that only wheat could be planted, and that nobody could eat or shoot in a train car ([[file:../development/roadmap.org][M90]]).
+- *Pictures and bug reports.* A few lines of shell set up a scene, and =screenshot= takes it.
+- *Practice for agents.* The game is a world with goals, materials and consequences, and every tool says what came of it.
+
+* How it is built
+| Part | File | What it does |
+|------+------+--------------|
+| Input | =src/client/craft-client-input.c= | stands before raylib's keys, mouse and text for the whole client: it adds what a controller holds, and notes what is drawn |
+| Surface | =src/client/craft-control.c= | the registry of tools, the job that runs, the chat's record, pictures, the socket |
+| Senses | =src/client/craft-control-sense.c= | =state=, =screen=, =find=, =recipe= |
+| Acts | =src/client/craft-control-acts.c= | walking, digging, using, placing, fighting, crafting, windows |
+| Brain | =src/client/craft-brain.c= | [[file:brain.org][plays by itself]] |
+| Socket | libregnum's =LrgControlServer= and =LrgCommandRegistry= | JSON-RPC, one line a message; =rpc.describe= gives each tool's schema |
+
+Rules that keep it honest:
+
+- *Everything goes through the keys.* A tool turns the head and presses =use=; it never sends a packet of its own. What a tool cannot do a player cannot do either, and that is a bug in the game.
+- *One job at a time.* There is one body. A new job ends the one that runs, whose caller is told "something else came".
+- *Frames, not only seconds.* A job's clock advances at most a tenth of a second a frame, and a key lasts at least a frame, so a slow machine loses no key.
+- *A real gamepad or mouse stays out of it* while a game is controlled.
+
+** Walking
+The way is A* over the cells feet can be in (=plan()=): steps up of one, falls of three, through water, through doors (which it opens), and through the rooms of train cars and campers. It ends where the arm reaches. A block no way leads to is dug towards with a stair, never straight down, and never into water, oil or lava. =surface= digs one's way up again.
+
+* Limits
+- It does not climb, swim down, or aim ahead of a moving target. =drive= takes a train along its track, but a car straight at the place: it finds no way round a block of houses.
+- =find= looks at most 64 blocks away, and only at what the client has loaded.
+- Fighting with a gun aims at the body and does not lead.
+- One controlled player a game. For many players at once there is =make loadtest=.
+
+* Tests
+=tests/client/test-control.c=: keys that last a frame, every tool by name, refusals with a reason, names shown as words, and the brain's table. =tests/test-usable.c= holds what playing found on the server's side.

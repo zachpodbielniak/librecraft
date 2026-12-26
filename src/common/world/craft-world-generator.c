@@ -575,6 +575,14 @@ yaml_files(
 	return out;
 }
 
+/* a kind with a railway that never ends */
+static gboolean
+is_line(
+	const gchar *kind
+){
+	return strcmp(kind, "mainline") == 0 || strcmp(kind, "mainline2") == 0;
+}
+
 /* a kind's own cities, and the line of `mainline` */
 static OwCity *
 make_city(
@@ -592,12 +600,23 @@ make_city(
 	if (city == NULL)
 		return NULL;
 	n_own = city->n_bp;
+	/* city3 and mainline2 (0.97): city2 and mainline with stairs that can be climbed */
+	city->climbs = strcmp(kind, "city3") == 0 || strcmp(kind, "mainline2") == 0;
+	/* and (0.97) fuel: one town of seven had a gas station, and two modes run
+	 * on it; a smaller one goes on the lots a town has */
+	for (i = 0; city->climbs && i < city->n_bp; i++)
+		if (city->bp[i].layout == LAYOUT_GAS_STATION)
+		{
+			city->bp[i].weight *= 8.0f;
+			city->bp[i].min_w = MIN(city->bp[i].min_w, 14);
+			city->bp[i].min_d = MIN(city->bp[i].min_d, 12);
+		}
 	/* the world's own buildings (0.81), before the line, whose places name them */
 	for (pass = 0; pass < 2; pass++)
 	{
 		g_autoptr(GPtrArray) files = NULL;
 
-		if (pass == 1 && strcmp(kind, "mainline") == 0)
+		if (pass == 1 && is_line(kind))
 		{
 			/* mainline (0.75): city2 with a railway that never ends */
 			g_autofree gchar *line_path = g_build_filename(craft_get_data_dir(), "worldgen", "mainline.yaml", NULL);
@@ -659,7 +678,7 @@ craft_world_generator_collect_extras(
 	guint k;
 
 	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry) && kind != NULL && world_dir != NULL, -1);
-	if (mods == NULL || (strcmp(kind, "city2") != 0 && strcmp(kind, "mainline") != 0))
+	if (mods == NULL || (strcmp(kind, "city2") != 0 && strcmp(kind, "city3") != 0 && !is_line(kind)))
 		return 0;
 	city = make_city(registry, kind, NULL, error);
 	if (city == NULL)
@@ -829,8 +848,8 @@ craft_world_generator_new_for_world(
 		 * that are not squares.  Every kind keeps its own recipe, so a world's
 		 * terrain never changes under it (tests/test-golden.c) */
 		gboolean two = craft_world_generator_kind_has_pools(kind);
-		gboolean three = strcmp(kind, "overworld3") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "mainline") == 0;
-		gboolean city_kind = strcmp(kind, "city") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "mainline") == 0;
+		gboolean three = strcmp(kind, "overworld3") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "city3") == 0 || is_line(kind);
+		gboolean city_kind = strcmp(kind, "city") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "city3") == 0 || is_line(kind);
 
 		/* overworld2 (0.46): its own recipe (grass by climate) and oil pools */
 		self->pools = two;
@@ -862,7 +881,7 @@ craft_world_generator_new_for_world(
 	}
 	else if (strcmp(kind, "void") != 0)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld3, city2, mainline, overworld2, city, overworld, classic, flat or void)", kind);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld3, city3, mainline2, city2, mainline, overworld2, city, overworld, classic, flat or void)", kind);
 		return NULL;
 	}
 	lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self), seed);
@@ -1011,7 +1030,7 @@ gboolean
 craft_world_generator_kind_has_pools(
 	const gchar *kind
 ){
-	static const gchar *const kinds[] = { "overworld2", "overworld3", "city", "city2", "mainline", NULL };
+	static const gchar *const kinds[] = { "overworld2", "overworld3", "city", "city2", "city3", "mainline", "mainline2", NULL };
 
 	return kind != NULL && g_strv_contains(kinds, kind);
 }

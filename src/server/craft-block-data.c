@@ -182,6 +182,10 @@ craft_region_ensure_block_entity(
 	if (e == NULL)
 		return NULL;
 	craft_block_entity_set_position(e, x, y, z);
+	/* (0.97) one that somebody placed has its entity from then on: this one
+	 * stood here before anyone, and there is some fuel left in it */
+	if (id == lrg_voxel_block_registry_lookup(self->registry, "fuel_pump"))
+		craft_tank_leave_some(e, (guint64)(craft_block_key(x, y, z) ^ (gint64)self->level->seed));
 	add_entity(self, region, e);
 	/* (0.78) a generated cupboard is a container from its first use */
 	craft_rent_note_box(self, x, y, z);

@@ -865,6 +865,39 @@ fluid_code(
 static GMutex      siphoned_lock;
 static GHashTable *siphoned = NULL;   /* (owned) gint64 keys (block key ^ seed) */
 
+/**
+ * craft_jerry_can_look: (skip)
+ * @data: a jerry can's data
+ * @mb: (out): how much is in it
+ *
+ * Returns: (transfer none) (nullable): the fluid, %NULL for an empty can (0.97)
+ */
+const gchar *
+craft_jerry_can_look(
+	guint32  data,
+	guint   *mb
+){
+	guint fluid = jerry_fluid(data);
+
+	*mb = jerry_mb(data);
+	return (fluid == JERRY_GASOLINE) ? "gasoline" : (fluid == JERRY_DIESEL) ? "diesel" : NULL;
+}
+
+/**
+ * craft_jerry_can_pack: (skip)
+ * @mb: how much
+ * @fluid: (nullable): of what
+ *
+ * Returns: the data of a can with that in it (0.97)
+ */
+guint32
+craft_jerry_can_pack(
+	guint        mb,
+	const gchar *fluid
+){
+	return jerry_pack(mb, fluid_code(fluid));
+}
+
 /* hear: a sound (0.66) for the one player doing something to a vehicle */
 static void
 hear(
@@ -1170,6 +1203,23 @@ craft_vehicles_use_item(
 
 /* ── using one ───────────────────────────────────────────────────────── */
 
+/* "diesel_canister": diesel */
+static const gchar *
+fuel_word(
+	const gchar *canister
+){
+	static const struct { const gchar *item; const gchar *word; } fuels[] = {
+		{ "gasoline_canister", "gasoline" }, { "diesel_canister", "diesel" }, { "ethanol_canister", "ethanol" }, { "biodiesel_canister", "biodiesel" },
+		{ "kerosene_canister", "kerosene" }
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(fuels); i++)
+		if (g_strcmp0(fuels[i].item, canister) == 0)
+			return fuels[i].word;
+	return "that";
+}
+
 /**
  * craft_vehicles_interact: (skip)
  * @self: the server
@@ -1196,8 +1246,17 @@ craft_vehicles_interact(
 	gdouble pos[3];
 	gdouble d;
 
-	if (v == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || s->vehicle != 0)
+	/* (0.97: at its own wheel one may pour fuel in, and no more) */
+	if (v == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || (s->vehicle != 0 && (s->vehicle != id || s->seat != 0 || sneak)))
 		return;
+	if (s->vehicle != 0)
+	{
+		const CraftItemStack *in_hand = craft_inventory_get(s->inventory, s->selected);
+		const CraftItemDef *what = craft_item_stack_is_empty(in_hand) ? NULL : craft_item_registry_get(self->items, in_hand->item);
+
+		if (what == NULL || !g_str_has_suffix(what->name, "_canister"))
+			return;
+	}
 	spec = craft_vehicle_get_spec(v);
 	craft_entity_get_position(CRAFT_ENTITY(v), pos);
 	d = sqrt((pos[0] - s->pos[0]) * (pos[0] - s->pos[0]) + (pos[1] - s->pos[1]) * (pos[1] - s->pos[1]) +
@@ -1266,6 +1325,7 @@ craft_vehicles_interact(
 			return;
 		}
 		craft_vehicle_add_fuel(v, FILL_MB);
+		craft_guide_event(self, s, CRAFT_GUIDE_GOAL_FUEL, spec->name, 1);
 		hear(s, "fuel_pour");
 		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
 		{
@@ -1278,6 +1338,12 @@ craft_vehicles_interact(
 			s->inv_dirty = TRUE;
 		}
 		send_state(s, v);
+		return;
+	}
+	/* (0.97) the wrong fuel is said, not answered by getting in */
+	if (def != NULL && spec->fuel != NULL && g_str_has_suffix(def->name, "_canister"))
+	{
+		sayf(s, "%s: it runs on %s, not on %s.", spec->label, fuel_word(spec->fuel), fuel_word(def->name));
 		return;
 	}
 	/* 0.74: a train car: the rest (seats, couplings) is the railway's */
@@ -1316,6 +1382,8 @@ craft_vehicles_interact(
 		return;
 	}
 	craft_vehicles_mount(self, region, s, v, s->seat);
+	if (s->vehicle != 0 && s->seat == 0 && spec->fuel != NULL && spec->tank > 0.0 && craft_vehicle_get_fuel(v) <= 0.0)
+		sayf(s, "The tank is empty. It runs on %s: hold a canister of it and press use.", fuel_word(spec->fuel));
 }
 
 
@@ -1436,6 +1504,103 @@ craft_vehicles_mount(
 }
 
 /**
+ * craft_vehicles_fill_can: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player using a fuel pump, a tank or a refinery with a canister or a jerry can in hand
+ * @x: the pump's block X
+ * @y: its Y
+ * @z: its Z
+ *
+ * Fills what they hold from the pump (0.97): what anybody tries first.
+ *
+ * Returns: whether they hold something to fill (the use is consumed)
+ */
+gboolean
+craft_vehicles_fill_can(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+	CraftBlockEntity *be;
+	CraftItemStack st;
+	const gchar *fluid;
+	gboolean tank;
+
+	if (held == NULL || craft_item_stack_is_empty(held))
+		return FALSE;
+	st = *held;
+	if (st.item != craft_item_registry_lookup(self->items, "canister") && st.item != craft_item_registry_lookup(self->items, "jerry_can"))
+		return FALSE;
+	be = craft_region_ensure_block_entity(self, region, x, y, z);
+	if (be == NULL)
+		return FALSE;
+	/* (a refinery gives what it has most of: once that is out, the next) */
+	tank = CRAFT_IS_TANK(be);
+	if (tank)
+		fluid = (craft_tank_get_amount(CRAFT_TANK(be)) >= FILL_MB) ? craft_tank_get_fluid(CRAFT_TANK(be)) : NULL;
+	else
+		fluid = craft_refinery_most(be, FILL_MB);
+	if (fluid == NULL)
+	{
+		say(s, tank ? "It is dry: a canister takes a bucket's worth." : "Not a canister of anything in it yet.");
+		return TRUE;
+	}
+#define DRAIN(WANT) (tank ? craft_tank_drain(CRAFT_TANK(be), fluid, (WANT)) : craft_refinery_drain(be, fluid, (WANT)))
+	if (st.item == craft_item_registry_lookup(self->items, "jerry_can"))
+	{
+		guint mb = jerry_mb(st.data);
+		guint took;
+
+		if (fluid_code(fluid) == 0 || (mb > 0 && jerry_fluid(st.data) != fluid_code(fluid)))
+		{
+			sayf(s, "It has %s: not what is in the can.", fluid);
+			return TRUE;
+		}
+		took = DRAIN(JERRY_MB - mb);
+		if (took == 0)
+		{
+			say(s, "The can is full.");
+			return TRUE;
+		}
+		st.data = jerry_pack(mb + took, fluid_code(fluid));
+		craft_inventory_set(s->inventory, s->selected, &st);
+		sayf(s, "%.1f L of %s: the can holds %.1f L.", took / 1000.0, fluid, (mb + took) / 1000.0);
+	}
+	else
+	{
+		g_autofree gchar *name = g_strdup_printf("%s_canister", fluid);
+		CraftItemStack full = { craft_item_registry_lookup(self->items, name), 1, 0, 0 };
+
+		if (full.item == CRAFT_ITEM_NONE)
+		{
+			sayf(s, "No canister holds %s: pipe it.", fluid);
+			return TRUE;
+		}
+		if (DRAIN(FILL_MB) < FILL_MB)
+			return TRUE;
+		st.count--;
+		craft_inventory_set(s->inventory, s->selected, st.count > 0 ? &st : NULL);
+		/* (what does not fit falls at their feet) */
+		(void)craft_session_give_item(self, region, s, &full);
+		{
+			g_autofree gchar *words = craft_recipe_humanize(name);
+
+			sayf(s, "Filled: %s.", words);
+		}
+	}
+	craft_block_entity_changed(be);
+	hear(s, "fuel_pour");
+	s->inv_dirty = TRUE;
+#undef DRAIN
+	return TRUE;
+}
+
+/**
  * craft_vehicles_use_pump: (skip)
  * @self: the server
  * @region: the player's region
@@ -1458,13 +1623,13 @@ craft_vehicles_use_pump(
 	gint             y,
 	gint             z
 ){
-	CraftBlockEntity *be = craft_region_block_entity_at(region, x, y, z);
+	CraftBlockEntity *be;
 	const gchar *fluid;
 	CraftVehicle *best = NULL;
 	gdouble best_d = 25.0;
 	guint i;
 
-	(void)self;
+	be = craft_region_ensure_block_entity(self, region, x, y, z);
 	if (be == NULL || !CRAFT_IS_TANK(be))
 		return FALSE;
 	fluid = craft_tank_get_fluid(CRAFT_TANK(be));
@@ -1501,6 +1666,8 @@ craft_vehicles_use_pump(
 		g_autofree gchar *line = NULL;
 
 		craft_vehicle_add_fuel(best, took);
+		if (took > 0)
+			craft_guide_event(self, s, CRAFT_GUIDE_GOAL_FUEL, spec->name, 1);
 		line = g_strdup_printf("Pumped %u mB of %s into the %s.", took, fluid, spec->label);
 		say(s, line);
 		if (s->vehicle == craft_entity_get_id(CRAFT_ENTITY(best)))

@@ -22,7 +22,7 @@ dealers:
     label: "The broker"
     world: overworld
     near: town
-    ring: [0, 200]
+    ring: [500, 1500]
     stays: 5
     offers: 6
     known: 1

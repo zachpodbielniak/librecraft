@@ -12,7 +12,7 @@ intro: "Zombie survival: the dead are drawn by noise and light, and they break i
 guide: zombie-survival
 
 world:
-  generator: city2
+  generator: city3
 
 inventory:
   system: grid
@@ -53,6 +53,8 @@ zombies:
   infection: 0.15           # a bite's chance of infecting (antibiotics cure it)
   hordes: true              # crowds come for you at night
   horde_size: 12
+  crowd: 16                 # (0.97) at most this many about a player by day (8 in other modes)
+  crowd_night: 26           # and by night
 
 # fewer by day, many more at night, thickest downtown
 spawns:

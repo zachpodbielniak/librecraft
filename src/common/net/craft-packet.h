@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (40)
+#define CRAFT_PROTOCOL_VERSION (41)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -299,6 +299,9 @@ G_BEGIN_DECLS
  *   is made with the off hand (0.95)
  * @CRAFT_PACKET_HELD: server → client `(uqq)`: what a player in view holds:
  *   their id, the item in the hand and in the off hand (0: nothing) (0.95)
+ * @CRAFT_PACKET_MENU: server → client `(ssa(ssb))`: a window of things to
+ *   choose: its title, a line or two, and for each row what is on its button,
+ *   the command it says and whether it can be chosen (0.97)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -399,6 +402,7 @@ typedef enum
 	CRAFT_PACKET_SWAP_HANDS,
 	CRAFT_PACKET_USE_OFFHAND,
 	CRAFT_PACKET_HELD,
+	CRAFT_PACKET_MENU,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

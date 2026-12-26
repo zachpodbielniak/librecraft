@@ -744,6 +744,44 @@ craft_client_trains_car_pose(
 	return TRUE;
 }
 
+/**
+ * craft_client_trains_foreach: (skip)
+ * @self: a client
+ * @func: (scope call): called for every car known here
+ * @user_data: for @func
+ *
+ * Every car of every train the server told of (0.97).
+ */
+void
+craft_client_trains_foreach(
+	CraftClient        *self,
+	CraftClientCarFunc  func,
+	gpointer            user_data
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	if (self->trains == NULL)
+		return;
+	g_hash_table_iter_init(&iter, self->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		ClientTrain *t = v;
+		guint i;
+
+		for (i = 0; i < t->cars->len; i++)
+		{
+			const CraftRollingStock *rs = (self->rolling_stock != NULL)
+			                              ? craft_rolling_stock_table_get(self->rolling_stock, g_array_index(t->cars, Car, i).kind) : NULL;
+			gdouble pos[3];
+			gdouble yaw;
+
+			car_now(t, i, pos, &yaw);
+			func(t->id, i, rs, pos, yaw, t->speed, user_data);
+		}
+	}
+}
+
 static TrainArt *
 art_for(
 	CraftClient *self,

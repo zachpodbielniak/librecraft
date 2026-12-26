@@ -223,11 +223,16 @@ craft_client_finalize(
 	g_clear_pointer(&self->parts, craft_parts_free);
 	g_clear_object(&self->registry);
 	g_clear_pointer(&self->players, g_hash_table_unref);
+	g_clear_pointer(&self->rejoin, g_free);
 	g_clear_pointer(&self->chat, g_ptr_array_unref);
 	g_clear_pointer(&self->pending_commands, g_ptr_array_unref);
 	if (self->chat_input != NULL)
 		g_string_free(self->chat_input, TRUE);
 	g_free(self->status);
+	g_free(self->tip_more);
+	g_free(self->died_of);
+	g_clear_pointer(&self->usable, g_hash_table_unref);
+	g_clear_pointer(&self->used_on, g_hash_table_unref);
 	g_free(self->address);
 	g_clear_object(&self->keyring);
 	g_clear_pointer(&self->auth_nonce, g_bytes_unref);
@@ -859,6 +864,21 @@ craft_client_request_leave(
 	set_status(self, CRAFT_CLIENT_LEAVING, self->integrated != NULL ? "Saving the world..." : "Disconnecting...");
 }
 
+/**
+ * craft_client_request_rejoin: (skip)
+ * @self: the client
+ *
+ * Leaves, and joins the server it was on again (0.97).
+ */
+void
+craft_client_request_rejoin(
+	CraftClient *self
+){
+	g_free(self->rejoin);
+	self->rejoin = g_strdup(self->address);
+	craft_client_request_leave(self);
+}
+
 /*
  * run_pending:
  *
@@ -876,6 +896,12 @@ run_pending(
 		reset_session(self);
 		set_status(self, CRAFT_CLIENT_MENU, "");
 		craft_client_menu_open(self, CRAFT_MENU_TITLE);
+		if (self->rejoin != NULL)
+		{
+			g_autofree gchar *to = g_steal_pointer(&self->rejoin);
+
+			craft_client_connect(self, to);
+		}
 		return;
 	}
 	if (self->pending_world != NULL)
@@ -1284,6 +1310,29 @@ handle_welcome(
 	g_variant_lookup(body, "crispy-computers", "b", &crispy);
 	if (mode != NULL)
 		craft_game_mode_from_string(mode, &self->mode);
+	/* (0.97) which blocks answer to the use key, and what is used on them */
+	g_clear_pointer(&self->usable, g_hash_table_unref);
+	g_clear_pointer(&self->used_on, g_hash_table_unref);
+	{
+		g_autoptr(GVariant) usable = g_variant_lookup_value(body, "usable", G_VARIANT_TYPE("aq"));
+		g_autoptr(GVariant) used_on = g_variant_lookup_value(body, "used-on", G_VARIANT_TYPE("a(qaq)"));
+
+		if (usable != NULL && used_on != NULL)
+		{
+			GVariantIter iter;
+			GVariant *on;
+			guint16 id;
+
+			self->usable = g_hash_table_new(NULL, NULL);
+			g_variant_iter_init(&iter, usable);
+			while (g_variant_iter_next(&iter, "q", &id))
+				g_hash_table_add(self->usable, GUINT_TO_POINTER((guint)id));
+			self->used_on = g_hash_table_new_full(NULL, NULL, NULL, (GDestroyNotify)g_variant_unref);
+			g_variant_iter_init(&iter, used_on);
+			while (g_variant_iter_next(&iter, "(q@aq)", &id, &on))
+				g_hash_table_replace(self->used_on, GUINT_TO_POINTER((guint)id), on);
+		}
+	}
 	/* (0.54) the world mode; NEEDS turns its bars on */
 	g_clear_pointer(&self->world_mode, g_free);
 	g_clear_pointer(&self->world_mode_label, g_free);
@@ -1643,6 +1692,9 @@ handle_player_add(
 	CraftRemotePlayer *p = g_new0(CraftRemotePlayer, 1);
 
 	g_variant_get(body, "(usddddd)", &p->id, &p->name, &p->pos[0], &p->pos[1], &p->pos[2], &p->yaw, &p->pitch);
+	memcpy(p->body.pos, p->pos, sizeof p->pos);
+	memcpy(p->body.prev, p->pos, sizeof p->pos);
+	p->body.yaw = p->yaw;
 	g_hash_table_replace(self->players, GUINT_TO_POINTER(p->id), p);
 }
 
@@ -1827,6 +1879,9 @@ pump_packets(
 		case CRAFT_PACKET_GUIDE:
 			craft_client_guide_packet(self, body);
 			break;
+		case CRAFT_PACKET_MENU:
+			craft_client_choices_packet(self, body);
+			break;
 		case CRAFT_PACKET_BOARD:
 			craft_client_board_packet(self, body);
 			break;
@@ -1957,6 +2012,8 @@ pump_packets(
 				{
 					self->yaw = t[3];
 					self->pitch = t[4];
+					/* one who never looked anywhere is new here */
+					self->look_about = (t[3] == 0.0 && t[4] == 0.0) ? 0.4 : 0.0;
 				}
 				self->vel[0] = self->vel[1] = self->vel[2] = 0.0;
 				break;
@@ -1979,6 +2036,7 @@ pump_packets(
 					rp->pos[2] = z;
 					rp->yaw = yaw;
 					rp->pitch = pitch;
+					craft_client_person_moved(&rp->body, rp->pos, yaw);
 				}
 				break;
 			}
@@ -2252,7 +2310,10 @@ pump_packets(
 				g_autofree gchar *msg = NULL;
 
 				g_variant_get(body, "(&s)", &reason);
-				msg = g_strdup_printf("Disconnected: %s", reason);
+				/* (the screen's title says "Disconnected" already) */
+				msg = g_strdup(reason);
+				if (*msg != '\0')
+					msg[0] = g_ascii_toupper(msg[0]);
 				set_status(self, CRAFT_CLIENT_DISCONNECTED, msg);
 				break;
 			}
@@ -2560,25 +2621,6 @@ surface_roughness(
 	SetShaderValue(*self->model_shader, GetShaderLocation(*self->model_shader, "pbrParams"), pbr, SHADER_UNIFORM_VEC4);
 }
 
-/* a player: a body and a head */
-static void
-draw_player(
-	CraftClient   *self,
-	const gdouble *feet,
-	gboolean       seated
-){
-	/* sitting one is a legs' length lower */
-	gfloat high = seated ? 0.75f : 1.5f;
-	Vector3 body = { (gfloat)(feet[0] - self->origin[0]), (gfloat)(feet[1] + high * 0.5 - self->origin[1]),
-	                 (gfloat)(feet[2] - self->origin[2]) };
-	Vector3 head = { body.x, (gfloat)(feet[1] + high + 0.1 - self->origin[1]), body.z };
-	gfloat lf = craft_client_light_at(self, feet[0], feet[1] + 1.0, feet[2], TRUE);
-
-	craft_client_draw_cube(self, body, 0.6f, high, 0.35f, (Color){ 60, 110, 190, 255 }, lf);
-	craft_client_draw_cube(self, head, 0.5f, 0.5f, 0.5f, (Color){ 225, 180, 140, 255 }, lf);
-	DrawCubeWires(body, 0.6f, high, 0.35f, (Color){ 20, 30, 60, 255 });
-}
-
 /*
  * draw_scene:
  *
@@ -2632,24 +2674,29 @@ draw_scene(
 	craft_client_hands_draw(self);
 	surface_roughness(self, LRG_LIGHT_SET_DEFAULT_ROUGHNESS);
 
-	/* other players: a body and a head, facing where they look */
+	/* other players */
 	g_hash_table_iter_init(&iter, self->players);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		CraftRemotePlayer *p = v;
+		gdouble at[3];
 
-		draw_player(self, p->pos, FALSE);
-		craft_client_hands_draw_player(self, p->pos, p->yaw, p->held);
+		craft_client_draw_person(self, &p->body, p->name, FALSE, at);
+		craft_client_hands_draw_player(self, at, p->yaw, p->held);
 	}
 	/* (0.88) and the one whose camera it is */
 	if (craft_client_photo_sees_player(self))
 	{
 		guint16 held[2];
+		gdouble at[3];
 
 		held[0] = self->inv[self->selected].item;
 		held[1] = self->armour[CRAFT_ARMOUR_OFFHAND].item;
-		draw_player(self, self->pos, self->vehicle != 0 || self->train != 0);
-		craft_client_hands_draw_player(self, self->pos, self->yaw, held);
+		if (!self->drawn_before && !self->shadow_pass)
+			craft_client_person_moved(&self->own_body, self->pos, self->yaw);
+		craft_client_draw_person(self, &self->own_body, craft_config_get_string(self->config, "client.player.name"),
+		                         self->vehicle != 0 || self->train != 0, at);
+		craft_client_hands_draw_player(self, at, self->yaw, held);
 	}
 
 	/* models draw lit (the light set's shader) in the colour pass */
@@ -2883,6 +2930,30 @@ handle_global_keys(
 			self->research_open = FALSE;
 		return;
 	}
+	/* (0.97) the creative palette's search field has the keyboard */
+	if (self->inventory_open && self->palette_typing && !self->dead)
+	{
+		gsize n = strlen(self->palette_query);
+		gint ch;
+
+		craft_ui_text(self->palette_query, TRUE);
+		while ((ch = craft_ui_char()) > 0)
+			if (ch >= 32 && ch < 127 && n + 1 < sizeof self->palette_query)
+			{
+				self->palette_query[n++] = (gchar)ch;
+				self->palette_query[n] = '\0';
+				self->palette_page = 0;
+			}
+		if ((craft_ui_key_pressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && n > 0)
+		{
+			self->palette_query[n - 1] = '\0';
+			self->palette_page = 0;
+		}
+		if (craft_ui_key_pressed(KEY_ESCAPE) || craft_ui_key_pressed(KEY_ENTER) || craft_ui_key_pressed(KEY_KP_ENTER))
+			self->palette_typing = FALSE;
+		return;
+	}
+	self->palette_typing = FALSE;
 	if (self->inventory_open)
 	{
 		/* the book over the player's own grid or a crafting table */
@@ -3337,6 +3408,35 @@ craft_client_save_settings(
 }
 
 /**
+ * craft_client_serve_control:
+ * @self: a client
+ * @name: a socket's path, or a bare name for one in the private runtime
+ *   directory (`$XDG_RUNTIME_DIR/librecraft/NAME.sock`)
+ * @error: return location for a #GError
+ *
+ * Lets librecraftctl and the agents behind its MCP server drive this client
+ * (0.97; docs/control/index.org).
+ *
+ * Returns: whether it listens
+ */
+gboolean
+craft_client_serve_control(
+	CraftClient  *self,
+	const gchar  *name,
+	GError      **error
+){
+	g_return_val_if_fail(CRAFT_IS_CLIENT(self), FALSE);
+	g_return_val_if_fail(name != NULL, FALSE);
+
+	if (self->control == NULL)
+		self->control = craft_control_new(self);
+	if (craft_control_listen(self->control, name, error))
+		return TRUE;
+	g_clear_pointer(&self->control, craft_control_free);
+	return FALSE;
+}
+
+/**
  * craft_client_run:
  * @self: a client that was started or connected
  *
@@ -3389,7 +3489,8 @@ craft_client_run(
 		lrg_input_mock_set_gamepad_ids(self->pad_mock, 0, 0x045e, 0x0b12);
 		self->pad = craft_pad_new(LRG_INPUT(g_object_ref(self->pad_mock)), self->config);
 	}
-	else if (craft_config_get_boolean(self->config, "client.controls.pad.enabled"))
+	/* (0.97) a pad lying about must not play along with an agent */
+	else if (craft_config_get_boolean(self->config, "client.controls.pad.enabled") && self->control == NULL)
 	{
 		if (craft_config_get_boolean(self->config, "client.controls.pad.steam"))
 		{
@@ -3425,6 +3526,9 @@ craft_client_run(
 			;
 		self->width = GetScreenWidth();
 		self->height = GetScreenHeight();
+		/* (0.97) what librecraftctl or an agent presses this frame */
+		if (self->control != NULL)
+			craft_control_frame(self->control, dt);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_FRAME);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_PACKETS);
 		pump_packets(self);
@@ -3466,7 +3570,13 @@ craft_client_run(
 			set_status(self, CRAFT_CLIENT_DISCONNECTED, "The world was stopped");
 
 		grl_window_begin_drawing(self->window);
-		if (self->state == CRAFT_CLIENT_PLAYING)
+		/* (0.97) an agent that reads the state needs no picture of it */
+		if (self->state == CRAFT_CLIENT_PLAYING && self->control != NULL && craft_control_blind(self->control))
+		{
+			craft_client_eye(self, self->origin, (gdouble[3]){ 0.0, 0.0, 0.0 });
+			ClearBackground((Color){ 24, 26, 32, 255 });
+		}
+		else if (self->state == CRAFT_CLIENT_PLAYING)
 			draw_world(self);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_HUD);
 		craft_client_draw_hud(self);
@@ -3479,6 +3589,8 @@ craft_client_run(
 		if (self->state == CRAFT_CLIENT_MENU)
 			self->frames_in_menu++;
 		shot = take_scripted_screenshot(self);
+		if (self->control != NULL)
+			craft_control_drawn(self->control);
 		CRAFT_PROF_BEGIN(self, CRAFT_PROF_PRESENT);
 		grl_window_end_drawing(self->window);
 		CRAFT_PROF_END(self, CRAFT_PROF_PRESENT);
@@ -3496,6 +3608,7 @@ craft_client_run(
 		}
 	}
 
+	g_clear_pointer(&self->control, craft_control_free);
 	/* leave cleanly: the server (ours or remote) saves us, then GPU, then window */
 	if (self->conn != NULL && !craft_connection_is_closed(self->conn))
 		craft_connection_close(self->conn, "quit");

@@ -529,6 +529,25 @@ destroy_block(
 	pos[1] = y + 0.5;
 	pos[2] = z + 0.5;
 	g_message("power: %s at %d %d %d %s", lrg_voxel_block_registry_get_name(self->registry, e.old_id), x, y, z, why);
+	/* (0.97) whoever stands by sees what happened, and why: it was said to the
+	 * server's log only, and a lamp just turned into scrap */
+	{
+		const CraftPowerSpec *spec = craft_power_table_get_spec(craft_power_table_get_default(), lrg_voxel_block_registry_get_name(self->registry, e.old_id));
+		g_autofree gchar *what = craft_recipe_humanize(lrg_voxel_block_registry_get_name(self->registry, e.old_id));
+		g_autofree gchar *line = (scrap && spec != NULL && spec->max_voltage > 0.0)
+		                         ? g_strdup_printf("The %s burnt out: it takes at most %.0f V, and this wire carries more. A transformer lowers it.", what,
+		                                           spec->max_voltage)
+		                         : g_strdup_printf("The %s %s.", what, scrap ? "burnt out: too high a voltage" : "melted: more was drawn through it than it carries");
+		guint i;
+
+		for (i = 0; i < region->sessions->len; i++)
+		{
+			CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+			if (fabs(s->pos[0] - pos[0]) < 24.0 && fabs(s->pos[1] - pos[1]) < 24.0 && fabs(s->pos[2] - pos[2]) < 24.0)
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+		}
+	}
 	lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
 	g_array_append_val(edits, e);
 	craft_region_apply_edits(self, region, edits, 0.0);

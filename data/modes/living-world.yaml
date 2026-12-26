@@ -10,7 +10,7 @@ guide: living-world
 intro: "Living world: people live in these towns. Shops open by day; be good to them and they will be good to you."
 
 world:
-  generator: city2
+  generator: city3
 
 factions: [villagers, bandits]
 bases: claims

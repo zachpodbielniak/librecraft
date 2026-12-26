@@ -384,10 +384,10 @@ test_needs_math(void)
 	g_assert_cmpint(craft_needs_state(39.0), ==, CRAFT_NEEDS_STATE_HOT);
 	g_assert_cmpint(craft_needs_state(40.5), ==, CRAFT_NEEDS_STATE_HEATSTROKE);
 	g_assert_cmpstr(craft_needs_state_to_string(CRAFT_NEEDS_STATE_COLD), ==, "Cold");
-	/* thirst: 1/40 a second; twice hot, three times sick, times the rate */
-	g_assert_cmpfloat_with_epsilon(craft_needs_thirst_per_second(37.0, FALSE, 1.0), 0.025, 1e-12);
-	g_assert_cmpfloat_with_epsilon(craft_needs_thirst_per_second(39.0, FALSE, 1.0), 0.05, 1e-12);
-	g_assert_cmpfloat_with_epsilon(craft_needs_thirst_per_second(37.0, TRUE, 2.0), 0.15, 1e-12);
+	/* thirst: 1/75 a second (0.97, 1/40 before); twice hot, three times sick, times the rate */
+	g_assert_cmpfloat_with_epsilon(craft_needs_thirst_per_second(37.0, FALSE, 1.0), 1.0 / 75.0, 1e-12);
+	g_assert_cmpfloat_with_epsilon(craft_needs_thirst_per_second(39.0, FALSE, 1.0), 2.0 / 75.0, 1e-12);
+	g_assert_cmpfloat_with_epsilon(craft_needs_thirst_per_second(37.0, TRUE, 2.0), 6.0 / 75.0, 1e-12);
 }
 
 /* ── a server running modes ──────────────────────────────────────────── */

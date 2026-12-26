@@ -1,0 +1,82 @@
+#+title: The brain: the game playing itself
+#+description: The brain tool: its decision table, what TypeSafe's Jev judges and what code decides, settings, privacy, journal, limits
+#+authors: Zach Podbielniak
+#+categories: librecraft control ai jev
+#+created: 2026-12-25T21:30:00-0500
+#+updated: 2026-12-25T21:30:00-0500
+#+version: 0.1.0
+
+* What it does
+In a game started with =--control=, =librecraftctl brain do=start= lets the player play by itself, in any mode. It:
+
+- follows the guide's steps, whatever they ask for: gather, craft, place, use, search, eat, fight, wait;
+- works out what a thing is made of, down to its raw materials, and gets those first;
+- puts down a crafting table or a furnace when it needs one;
+- searches lockers, shelves and fridges, and takes what is in them;
+- eats, drinks and takes medicine when it has to, and hunts when it has nothing to eat;
+- fights what comes near, and runs when it is nearly dead;
+- digs itself out of holes, and comes back after dying.
+
+=librecraftctl brain= says what it does and shows its journal; =do=stop= gives the player back.
+
+#+begin_example
+$ librecraftctl brain do=start
+$ librecraftctl brain lines=4
+{"on":true,"judge":"a decision model","asked":2,"done":15,"failed":1,"journal":[
+ "08:50 the guide's step means craft stone_pickaxe (judged)",
+ "08:51 step: dig {\"block\":\"stone\",\"count\":3}: done{\"cobblestone\":3}",
+ "08:52 step: craft {\"item\":\"stone_pickaxe\"}: done{\"stone_pickaxe\":1}"]}
+#+end_example
+
+* Who decides
+*Code decides.* =craft_brain_decide()= is a table, and the first row that holds is what happens next:
+
+| Row | When | What |
+|-----+------+------|
+| respawn | dead | comes back |
+| flee | an enemy within 9 blocks, health 5 or less | runs away from it |
+| fight | an enemy within 9 blocks | with the best weapon carried; a gun only with rounds for it |
+| close | a window is open | shuts it (a searched box is emptied first) |
+| heal | health 12 or less, medicine carried | takes it |
+| drink | water 12 or less, a drink carried | drinks |
+| eat | food 12 or less (18 when hurt), a meal carried | eats |
+| find-food | food 6 or less, no meal | hunts, or searches for some |
+| think | the guide's step is not understood yet | asks what it means |
+| step | the guide wants something | one act towards it |
+| loot | a container nobody searched is near | searches it |
+| loot | "No room" was said | throws away what it carries too much of |
+| roam | nothing else | goes somewhere else |
+| roam | four ways in a row led nowhere | digs a stair up and out |
+
+*A decision model only judges.* What a step of the guide asks for is written for people, and takes a reader: "Keep the best safe" means putting something into the secure container. TypeSafe's Jev answers three small questions about a step, once for each text:
+
+| Question | Kind | Answers |
+|----------+------+---------|
+| What does this step ask the player to do? | choice | gather, craft, place, use, search, consume, keep safe, fight, drive, go, wait |
+| Which of these things does it have to end with? | choice | the items and blocks its text names |
+| Is that thing named in the text at all? | yes or no | below one half, the choice is not used |
+
+The wording of all of them is in one place, at the top of =src/client/craft-brain.c= and in =think()=.
+
+* Without a model
+With no key, or =client.brain.provider: none=, a list of words does the reading: the first verb of the title, and the first thing it names. It gets the plain steps right and the roundabout ones wrong. A call that fails is an error and never an answer: the journal says "no judgment", and the words decide.
+
+* Settings
+| Option | Default | What |
+|--------+---------+------|
+| =client.brain.provider= | =auto= | =typesafe= (Jev), =ollama= (a model on this machine), =none=; =auto= is Jev when =TYPESAFE_API_KEY= is set, else =none= |
+| =client.brain.model= | empty | the provider's model; empty is its own choice |
+
+** What is sent
+To TypeSafe goes the text of the guide's step, the text of the step before, and the names of items it mentions, once for each step. Nothing of the player, the world, the chat or the machine is sent. The key is read from the environment and is neither logged nor saved. With =ollama= nothing leaves the machine.
+
+* When something fails
+What fails rests for a minute and a half, and something else is tried meanwhile. The journal has every act and how it went, so it is also a list of what is rough in the game: that is how much of [[file:../development/roadmap.org][M90]] was found.
+
+* Limits
+- It follows the guide and lives off what it finds. It does not plan a factory or a base of its own.
+- It knows enemies by their kind; it does not tell a friendly stranger from a hostile one, and leaves people alone.
+- It does not drive, ride or fly.
+
+* Tests
+=/client/control/decide= goes through the table row by row, =/client/control/words= reads steps without a model, and =/client/control/judge= uses a stand-in. No test asks a real model.

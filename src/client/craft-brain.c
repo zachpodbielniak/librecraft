@@ -1,0 +1,1803 @@
+/*
+ * craft-brain.c: an agent that plays by itself (0.97)
+ *
+ * The decisions are code: a table of priorities (craft_brain_decide()) says
+ * what comes next, and craft_recipe_index_plan() what a thing is made of.  A
+ * decision model (CraftJudge: TypeSafe's Jev, or one on a local Ollama)
+ * gives only the judgments that need a reader: what a step of the guide asks
+ * for, and which of the things it names is meant.  Without a model a list of
+ * words does that, less well.
+ *
+ * It acts through the control surface's own tools (craft-control.c), so it
+ * plays with the keys and the mouse like anyone, and what it cannot do a
+ * player cannot either.  Everything it does and how it went is in its
+ * journal.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+#include "librecraft-client.h"
+#include "craft-client-private.h"
+#include "craft-control-private.h"
+
+#include <math.h>
+#include <string.h>
+
+#define KEPT_LINES   (400)
+#define RESTS        (90 * G_USEC_PER_SEC)   /* what failed is left alone this long */
+#define MOST_NAMES   (24u)                   /* things a step may be about, as asked */
+#define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
+
+struct _CraftBrain
+{
+	CraftControl    *control;     /* (unowned) */
+	gboolean         on;
+	CraftJudge      *judge;       /* (owned) (nullable) */
+	GCancellable    *cancellable; /* (owned) */
+	gchar           *no_judge;    /* (owned) (nullable): why there is none */
+	/* the guide's step as last understood */
+	gchar           *read;        /* (owned) (nullable): its title and text */
+	CraftBrainStep   step;
+	gchar           *target;      /* (owned) (nullable): an item's or block's name */
+	guint            count;
+	gboolean         asking;
+	GHashTable      *known;       /* text → Read: every step asked about once */
+	/* what it is doing */
+	LrgCommandCall  *call;        /* (owned) (nullable) */
+	gchar           *doing;       /* (owned) (nullable): the journal's line, half written */
+	gchar           *key;         /* (owned) (nullable): what rests when it fails */
+	gint64           began;
+	gint64           next;        /* not before then */
+	gboolean         looting;
+	guint64          heard;       /* the chat's lines read so far: "No room" is acted on */
+	gboolean         box_tried;   /* the act is about a box: this one */
+	gint             box[3];
+	/* what it remembers */
+	GHashTable      *rests;       /* key → gint64 until when */
+	GHashTable      *searched;    /* "x y z" */
+	GPtrArray       *journal;
+	guint            done;
+	guint            failed;
+	gdouble          roam;        /* which way it wanders, degrees */
+	guint            rolls;
+	guint            lost;        /* wanders in a row that led nowhere */
+};
+
+/* a step, understood */
+typedef struct
+{
+	CraftBrainStep  step;
+	gchar          *target;
+} Read;
+
+static const struct { CraftBrainStep step; const gchar *label; const gchar *means; const gchar *words; } steps[] = {
+	{ CRAFT_BRAIN_STEP_GATHER, "gather", "The player has to collect or find a material, an item or fuel and have it: mine it, chop it, fill it, pick it up.",
+	  "gather mine find get collect smelt pack" },
+	{ CRAFT_BRAIN_STEP_CRAFT, "craft", "The player has to make an item from others in a grid or a machine.", "make craft build better tools" },
+	{ CRAFT_BRAIN_STEP_PLACE, "place", "The player has to set a block or a machine down in the world.", "place put barricade light run leave" },
+	{ CRAFT_BRAIN_STEP_USE, "use", "The player has to press the use key on a block that stands in the world, to open or work it.", "use open research" },
+	{ CRAFT_BRAIN_STEP_SEARCH, "search", "The player has to look through shelves, lockers, fridges or crates in buildings.", "search loot scavenge" },
+	{ CRAFT_BRAIN_STEP_CONSUME, "consume", "The player has to eat or drink something.", "eat drink" },
+	{ CRAFT_BRAIN_STEP_STOW, "keep_safe", "The player has to put something carried into the secure container.", "keep secure safe" },
+	{ CRAFT_BRAIN_STEP_FIGHT, "fight", "The player has to kill a creature.", "kill fight down hunt" },
+	{ CRAFT_BRAIN_STEP_DRIVE, "drive", "The player has to sit at the controls and drive, or pour the fuel they carry into the tank of a train or a vehicle.", "drive throttle cab tank" },
+	{ CRAFT_BRAIN_STEP_GO, "go", "The player has to get to a place or to a person.", "reach meet go travel living village trader" },
+	{ CRAFT_BRAIN_STEP_WAIT, "wait", "The player has to stay alive until a time of day comes.", "see live wait survive night morning" },
+};
+
+static const gchar *
+step_label(
+	CraftBrainStep step
+){
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(steps); i++)
+		if (steps[i].step == step)
+			return steps[i].label;
+	return "nothing";
+}
+
+/* what one looks through, as the guides have it */
+static const gchar *const boxes[] = {
+	"loot_chest", "fridge", "food_shelf", "snack_shelf", "kitchen_cabinet", "locker", "office_desk", "chest_freezer", "gun_rack", "dumpster",
+	"car_trunk", "supply_locker", "checkout_counter", NULL
+};
+
+static const gchar *const foes[] = {
+	"zombie*", "spider", "ash_wraith", "magma_brute", "scrap_golem", "sentinel", "cinder_crawler", NULL
+};
+
+static const gchar *const rules[] = {
+	"respawn", "flee", "fight", "close", "heal", "drink", "eat", "find-food", "think", "step", "loot", "roam"
+};
+
+/* ── what can be told without a world ────────────────────────────────── */
+
+/**
+ * craft_brain_decide:
+ * @sense: how things stand
+ *
+ * The decision table: the first rule that holds.
+ *
+ * Returns: what to do next
+ */
+CraftBrainRule
+craft_brain_decide(
+	const CraftBrainSense *sense
+){
+	g_return_val_if_fail(sense != NULL, CRAFT_BRAIN_RULE_ROAM);
+
+	if (sense->dead)
+		return CRAFT_BRAIN_RULE_RESPAWN;
+	if (sense->foe >= 0.0 && sense->foe < 9.0)
+		return (sense->health <= 5.0) ? CRAFT_BRAIN_RULE_FLEE : CRAFT_BRAIN_RULE_FIGHT;
+	if (sense->window)
+		return CRAFT_BRAIN_RULE_CLOSE;
+	if (sense->health <= 12.0 && sense->medicine)
+		return CRAFT_BRAIN_RULE_HEAL;
+	if (sense->water <= 12.0 && sense->drink)
+		return CRAFT_BRAIN_RULE_DRINK;
+	/* (a full stomach heals: a hurt player eats sooner) */
+	if (sense->meal && (sense->food <= 12.0 || (sense->health < 14.0 && sense->food < 18.0)))
+		return CRAFT_BRAIN_RULE_EAT;
+	if (sense->food <= 6.0 && !sense->meal && !sense->food_rests)
+		return CRAFT_BRAIN_RULE_FIND_FOOD;
+	if (sense->step != CRAFT_BRAIN_STEP_NONE && !sense->understood)
+		return CRAFT_BRAIN_RULE_THINK;
+	if (sense->step != CRAFT_BRAIN_STEP_NONE && !sense->step_rests)
+		return CRAFT_BRAIN_RULE_STEP;
+	return sense->loot ? CRAFT_BRAIN_RULE_LOOT : CRAFT_BRAIN_RULE_ROAM;
+}
+
+/**
+ * craft_brain_rule_to_string:
+ * @rule: a rule
+ *
+ * Returns: (transfer none): its name in the journal
+ */
+const gchar *
+craft_brain_rule_to_string(
+	CraftBrainRule rule
+){
+	g_return_val_if_fail((guint)rule < G_N_ELEMENTS(rules), "?");
+	return rules[rule];
+}
+
+/* lower case, everything else than letters and digits a single space, one before and one after */
+static gchar *
+plain_words(
+	const gchar *text
+){
+	GString *s = g_string_new(" ");
+	const gchar *p;
+
+	for (p = text; *p != '\0'; p++)
+	{
+		if (g_ascii_isalnum(*p))
+			g_string_append_c(s, g_ascii_tolower(*p));
+		else if (s->str[s->len - 1] != ' ')
+			g_string_append_c(s, ' ');
+	}
+	if (s->str[s->len - 1] != ' ')
+		g_string_append_c(s, ' ');
+	return g_string_free(s, FALSE);
+}
+
+/**
+ * craft_brain_read_step:
+ * @title: a guide step's title
+ * @text: what it says
+ *
+ * What a step asks for by its words alone, for when there is no model to
+ * ask: the title's verb first, then the text's.
+ *
+ * Returns: the kind of step
+ */
+CraftBrainStep
+craft_brain_read_step(
+	const gchar *title,
+	const gchar *text
+){
+	g_autofree gchar *t = plain_words(title != NULL ? title : "");
+	g_autofree gchar *x = plain_words(text != NULL ? text : "");
+	guint pass;
+	guint i;
+
+	for (pass = 0; pass < 2; pass++)
+	{
+		const gchar *in = (pass == 0) ? t : x;
+		const gchar *first = NULL;
+		CraftBrainStep best = CRAFT_BRAIN_STEP_NONE;
+
+		/* the word that comes first */
+		for (i = 0; i < G_N_ELEMENTS(steps); i++)
+		{
+			g_auto(GStrv) words = g_strsplit(steps[i].words, " ", -1);
+			guint k;
+
+			for (k = 0; words[k] != NULL; k++)
+			{
+				g_autofree gchar *w = g_strdup_printf(" %s ", words[k]);
+				const gchar *at = strstr(in, w);
+
+				if (at != NULL && (first == NULL || at < first))
+				{
+					first = at;
+					best = steps[i].step;
+				}
+			}
+		}
+		if (best != CRAFT_BRAIN_STEP_NONE)
+			return best;
+	}
+	return CRAFT_BRAIN_STEP_WAIT;
+}
+
+/**
+ * craft_brain_named_in:
+ * @text: what is said
+ * @names: (array zero-terminated=1): items and blocks ("stone_pickaxe"),
+ *   tags with a # ("#planks")
+ * @most: at most this many
+ *
+ * Which of @names the text speaks of, as people write them: a name counts
+ * when its words stand there one after another, in one or in many, and not
+ * where a longer name does ("stone pickaxe" is no "stone").
+ *
+ * Returns: (transfer full) (element-type utf8): the names, in the order the
+ *   text has them
+ */
+GPtrArray *
+craft_brain_named_in(
+	const gchar         *text,
+	const gchar * const *names,
+	guint                most
+){
+	g_autofree gchar *in = plain_words(text);
+	GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
+	gsize len = strlen(in);
+	g_autofree guint *taken = g_new0(guint, len + 1);   /* a letter → the length of the longest name over it */
+	guint pass;
+	guint i;
+
+	/* first how long the longest name over each letter is, then who that is */
+	for (pass = 0; pass < 2; pass++)
+	{
+		g_autoptr(GArray) at = g_array_new(FALSE, FALSE, 2 * sizeof(guint));
+
+		for (i = 0; names[i] != NULL; i++)
+		{
+			g_autofree gchar *label = plain_words(names[i]);
+			gsize n = strlen(label) - 1;     /* " stone pickaxe", without the last blank */
+			const gchar *p = in;
+
+			if (n < 4)
+				continue;
+			/* ("logs" and "log" are the same word: a tag's plural goes) */
+			if (names[i][0] == '#' && label[n - 1] == 's')
+				n--;
+			for (p = strstr(in, label); ; )
+			{
+				g_autofree gchar *stem = g_strndup(label, n);
+
+				p = strstr((p == NULL || p < in) ? in : p, stem);
+				while (p != NULL && !(p[n] == ' ' || (p[n] == 's' && p[n + 1] == ' ') || (p[n] == 'e' && p[n + 1] == 's' && p[n + 2] == ' ')))
+					p = strstr(p + 1, stem);
+				break;
+			}
+			if (p == NULL)
+				continue;
+			if (pass == 0)
+			{
+				gsize k;
+
+				for (k = 1; k < n; k++)
+					taken[p - in + k] = MAX(taken[p - in + k], (guint)n);
+			}
+			else if (taken[p - in + 1] == n)
+			{
+				guint pair[2];
+
+				pair[0] = (guint)(p - in);
+				pair[1] = i;
+				g_array_append_vals(at, pair, 1);
+			}
+		}
+		if (pass == 1)
+			while (at->len > 0 && out->len < most)
+			{
+				guint best = 0;
+				guint k;
+
+				for (k = 1; k < at->len; k++)
+					if (((guint *)at->data)[2 * k] < ((guint *)at->data)[2 * best])
+						best = k;
+				g_ptr_array_add(out, g_strdup(names[((guint *)at->data)[2 * best + 1]]));
+				g_array_remove_index(at, best);
+			}
+	}
+	return out;
+}
+
+/* ── the journal ─────────────────────────────────────────────────────── */
+
+G_GNUC_PRINTF(2, 3)
+static void
+note(
+	CraftBrain  *b,
+	const gchar *format,
+	...
+){
+	CraftClient *c = b->control->client;
+	g_autofree gchar *what = NULL;
+	guint t = (guint)(c->world_time % 24000);
+	guint of_day = ((t / 1000u + 6u) % 24u) * 60u + t % 1000u * 60u / 1000u;
+	va_list args;
+
+	va_start(args, format);
+	what = g_strdup_vprintf(format, args);
+	va_end(args);
+	g_ptr_array_add(b->journal, g_strdup_printf("%02u:%02u %s", of_day / 60u, of_day % 60u, what));
+	if (b->journal->len > KEPT_LINES)
+		g_ptr_array_remove_index(b->journal, 0);
+	g_message("brain: %s", what);
+}
+
+static gboolean
+resting(
+	CraftBrain  *b,
+	const gchar *key
+){
+	const gint64 *until = g_hash_table_lookup(b->rests, key);
+
+	return until != NULL && *until > g_get_monotonic_time();
+}
+
+static void
+rest(
+	CraftBrain  *b,
+	const gchar *key,
+	gint64       for_
+){
+	gint64 *until = g_new(gint64, 1);
+
+	*until = g_get_monotonic_time() + for_;
+	g_hash_table_replace(b->rests, g_strdup(key), until);
+}
+
+/* ── acting ──────────────────────────────────────────────────────────── */
+
+static void
+on_completed(
+	LrgCommandCall *call,
+	gpointer        data
+){
+	CraftBrain *b = data;
+	JsonNode *result = lrg_command_call_get_result(call);
+	const GError *error = lrg_command_call_get_error(call);
+	JsonObject *o = (result != NULL && JSON_NODE_HOLDS_OBJECT(result)) ? json_node_get_object(result) : NULL;
+	gboolean ok = error == NULL && (o == NULL || !json_object_has_member(o, "ok") || json_object_get_boolean_member(o, "ok"));
+	const gchar *why = (error != NULL) ? error->message : (o != NULL && json_object_has_member(o, "why")) ? json_object_get_string_member(o, "why") : "";
+	g_autofree gchar *got = NULL;
+
+	if (b->call != call)
+		return;
+	if (o != NULL && json_object_has_member(o, "gained"))
+	{
+		g_autoptr(JsonNode) n = json_node_new(JSON_NODE_OBJECT);
+
+		json_node_set_object(n, json_object_get_object_member(o, "gained"));
+		got = json_to_string(n, FALSE);
+	}
+	note(b, "%s: %s%s%s%s", b->doing, ok ? "done" : "FAILED", *why != '\0' ? ", " : "", why, got != NULL ? got : "");
+	if (b->key != NULL && g_strcmp0(b->key, "roam") == 0)
+		b->lost = ok ? 0 : b->lost + 1;
+	if (ok)
+		b->done++;
+	else
+	{
+		b->failed++;
+		if (b->key != NULL)
+			rest(b, b->key, RESTS);
+		/* a box one cannot get to: the others about it are behind the same wall */
+		if (b->box_tried)
+		{
+			guint i;
+
+			for (i = 0; boxes[i] != NULL; i++)
+			{
+				JsonArray *a = craft_control_find(b->control, boxes[i], 40, 40);
+				guint k;
+
+				for (k = 0; k < json_array_get_length(a); k++)
+				{
+					JsonArray *at = json_object_get_array_member(json_array_get_object_element(a, k), "cell");
+					gint p[3] = { (gint)json_array_get_double_element(at, 0), (gint)json_array_get_double_element(at, 1), (gint)json_array_get_double_element(at, 2) };
+
+					if (ABS(p[0] - b->box[0]) <= 12 && ABS(p[2] - b->box[2]) <= 12 && ABS(p[1] - b->box[1]) <= 2)
+						g_hash_table_add(b->searched, g_strdup_printf("%d %d %d", p[0], p[1], p[2]));
+				}
+				json_array_unref(a);
+			}
+		}
+	}
+	b->box_tried = FALSE;
+	g_clear_pointer(&b->doing, g_free);
+	g_clear_pointer(&b->key, g_free);
+	g_clear_object(&b->call);
+	b->next = g_get_monotonic_time() + (ok ? 150000 : 600000);
+}
+
+/* does one thing with a tool of the control surface; @params is taken */
+static void
+act(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *key,
+	const gchar    *tool,
+	JsonObject     *params
+){
+	g_autoptr(JsonNode) n = json_node_new(JSON_NODE_OBJECT);
+	g_autofree gchar *args = NULL;
+	LrgCommandCall *call;
+
+	json_node_take_object(n, (params != NULL) ? params : json_object_new());
+	args = json_to_string(n, FALSE);
+	g_free(b->doing);
+	g_free(b->key);
+	b->doing = g_strdup_printf("%s: %s %s", craft_brain_rule_to_string(rule), tool, args);
+	b->key = g_strdup(key);
+	b->began = g_get_monotonic_time();
+	call = lrg_command_registry_invoke(b->control->registry, tool, json_node_get_object(n), "brain");
+	b->call = call;
+	/* (a tool that answers at once has done so already) */
+	if (lrg_command_call_is_done(call))
+		on_completed(call, b);
+	else
+		g_signal_connect(call, "completed", G_CALLBACK(on_completed), b);
+}
+
+static JsonObject *
+with_string(
+	const gchar *name,
+	const gchar *value
+){
+	JsonObject *o = json_object_new();
+
+	json_object_set_string_member(o, name, value);
+	return o;
+}
+
+/* eats, drinks or takes something carried */
+static void
+take_in(
+	CraftBrain         *b,
+	CraftBrainRule      rule,
+	const gchar        *key,
+	const CraftItemDef *def
+){
+	JsonObject *o = with_string("with", def->name);
+
+	json_object_set_boolean_member(o, "up", TRUE);
+	act(b, rule, key, "use", o);
+}
+
+/* ── what is carried ─────────────────────────────────────────────────── */
+
+typedef gboolean (*Wanted)(const CraftItemDef *def);
+
+static gboolean
+is_meal(
+	const CraftItemDef *def
+){
+	return def->food > 0 && strstr(def->name, "rotten") == NULL && g_strcmp0(def->name, "soda") != 0;
+}
+
+static gboolean
+is_drink(
+	const CraftItemDef *def
+){
+	return g_strcmp0(def->name, "water_bottle") == 0 || g_strcmp0(def->name, "soda") == 0;
+}
+
+static gboolean
+is_medicine(
+	const CraftItemDef *def
+){
+	return def->heal > 0.0;
+}
+
+static const CraftItemDef *
+carried_one(
+	CraftClient *c,
+	Wanted       wanted
+){
+	const CraftItemDef *best = NULL;
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def != NULL && wanted(def) && (best == NULL || def->food > best->food))
+			best = def;
+	}
+	return best;
+}
+
+/* what is carried for nothing when the pockets are full; NULL: nothing is */
+static const CraftItemDef *
+surplus(
+	CraftClient *c,
+	const gchar *wanted
+){
+	static const gchar *const junk[] = { "paper", "empty_bottle", "spark_plug", "wetsuit", "scuba_tank", "swim_fins", "bone", "rotten_flesh", "gravel", "granite", NULL };
+	const CraftItemDef *drink = NULL;
+	const CraftItemDef *meal = NULL;
+	guint drinks = 0;
+	guint meals = 0;
+	guint i;
+	guint k;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def == NULL || g_strcmp0(def->name, wanted) == 0)
+			continue;
+		if (g_strv_contains(junk, def->name))
+			return def;
+		/* the second pistol */
+		for (k = 0; def->max_stack == 1 && k < i; k++)
+			if (c->inv[k].item == c->inv[i].item)
+				return def;
+		/* (what there is most of) */
+		if (is_drink(def))
+		{
+			drinks += c->inv[i].count;
+			if (drink == NULL || craft_item_registry_lookup(c->items, drink->name) != c->inv[i].item)
+				drink = def;
+		}
+		else if (is_meal(def))
+		{
+			meals += c->inv[i].count;
+			meal = def;
+		}
+	}
+	return (drinks > 12) ? drink : (meals > 16) ? meal : NULL;
+}
+
+/* the best weapon carried (a gun only with rounds is the game's to say: melee) */
+static const CraftItemDef *
+weapon(
+	CraftClient *c
+){
+	const CraftItemDef *best = NULL;
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		/* a gun is a weapon with a round in it or for it */
+		if (def != NULL && c->combat != NULL && craft_combat_table_gun(c->combat, def->id) != NULL)
+		{
+			const CraftGunSpec *gun = craft_combat_table_gun(c->combat, def->id);
+			gboolean loaded = craft_gun_data_count(c->inv[i].data) > 0;
+			guint k;
+
+			for (k = 0; k < CRAFT_CLIENT_INV_SLOTS && !loaded; k++)
+			{
+				const CraftAmmoSpec *a = craft_item_stack_is_empty(&c->inv[k]) ? NULL : craft_combat_table_ammo(c->combat, c->inv[k].item);
+
+				loaded = a != NULL && g_strcmp0(a->calibre, gun->calibre) == 0;
+			}
+			if (loaded)
+				return def;
+			continue;
+		}
+		if (def != NULL && def->damage > 1.5 && (best == NULL || def->damage > best->damage))
+			best = def;
+	}
+	return best;
+}
+
+/* whether a block gives something only to a pickaxe */
+static gboolean
+hard(
+	const gchar *block
+){
+	return strstr(block, "stone") != NULL || g_str_has_suffix(block, "_ore") || strstr(block, "basalt") != NULL || strstr(block, "deepslate") != NULL ||
+	       strstr(block, "granite") != NULL || strstr(block, "brick") != NULL;
+}
+
+/* the best tool carried for a block, by its name; NULL: the hand */
+static const CraftItemDef *
+tool_for(
+	CraftClient *c,
+	const gchar *block
+){
+	static const gchar *const wood[] = { "log", "plank", "wood", "crate", "chest", "shelf", "door", "fence", NULL };
+	static const gchar *const soft[] = { "dirt", "sand", "grass", "gravel", "clay", "snow", "mud", "farmland", "bitumen", NULL };
+	CraftToolType type = CRAFT_TOOL_PICKAXE;
+	const CraftItemDef *best = NULL;
+	guint i;
+
+	for (i = 0; wood[i] != NULL; i++)
+		if (strstr(block, wood[i]) != NULL)
+			type = CRAFT_TOOL_AXE;
+	for (i = 0; soft[i] != NULL; i++)
+		if (strstr(block, soft[i]) != NULL && strstr(block, "stone") == NULL)
+			type = CRAFT_TOOL_SHOVEL;
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def != NULL && def->tool == type && (best == NULL || def->tier > best->tier))
+			best = def;
+	}
+	return best;
+}
+
+/* ── getting hold of things ──────────────────────────────────────────── */
+
+static gboolean obtain (CraftBrain *b, CraftBrainRule rule, const gchar *item, guint count);
+
+/* digs @count of the nearest block that gives @item; FALSE when none is about */
+static gboolean
+dig_for(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *key,
+	const gchar    *item,
+	guint           count
+){
+	CraftClient *c = b->control->client;
+	GPtrArray *ways = craft_recipe_index_making(c->recipe_index, item);
+	const gchar *best = NULL;
+	gdouble best_away = G_MAXDOUBLE;
+	gint cell[3];
+	guint i;
+
+	/* any of a tag's things will do */
+	if (item[0] == '#')
+	{
+		const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, item + 1);
+
+		for (i = 0; m != NULL && i < m->len; i++)
+			if (dig_for(b, rule, key, g_ptr_array_index((GPtrArray *)m, i), count))
+				return TRUE;
+		return FALSE;
+	}
+	for (i = 0; i <= ((ways != NULL) ? ways->len : 0u); i++)
+	{
+		const CraftRecipeEntry *e = (ways != NULL && i < ways->len) ? g_ptr_array_index(ways, i) : NULL;
+		const gchar *block = item;     /* (a block gives itself when nothing says otherwise) */
+		g_autofree gchar *k = NULL;
+		gdouble away;
+
+		if (e != NULL && e->kind != CRAFT_RECIPE_KIND_DROP)
+			continue;
+		if (e != NULL && e->inputs->len > 0)
+			block = ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name;
+		k = g_strdup_printf("dig %s", block);
+		if (resting(b, k) || !craft_control_nearest(b->control, block, 40, FALSE, cell))
+			continue;
+		away = hypot(hypot(cell[0] - c->pos[0], cell[2] - c->pos[2]), 2.0 * (cell[1] - c->pos[1]));
+		if (away < best_away)
+		{
+			best = block;
+			best_away = away;
+		}
+	}
+	(void)key;
+	if (best == NULL)
+		return FALSE;
+	/* what is hard gives nothing to a bare hand: a pickaxe first */
+	if (hard(best) && tool_for(c, best) == NULL && g_strcmp0(item, "wooden_pickaxe") != 0)
+		return !resting(b, "make wooden_pickaxe") && obtain(b, rule, "wooden_pickaxe", 1);
+	{
+		JsonObject *o = with_string("block", best);
+		const CraftItemDef *with = tool_for(c, best);
+		g_autofree gchar *k = g_strdup_printf("dig %s", best);
+
+		/* (nobody fells a tree for one log) */
+		json_object_set_int_member(o, "count", CLAMP(count, (strstr(best, "_log") != NULL) ? 4 : 1, 8));
+		json_object_set_int_member(o, "seconds", 90);
+		if (with != NULL)
+			json_object_set_string_member(o, "with", with->name);
+		act(b, rule, k, "dig", o);
+	}
+	return TRUE;
+}
+
+/*
+ * obtain:
+ *
+ * One act towards having @count more of @item: what is missing of its raw
+ * materials is dug, then whatever step of its making is ready is done.
+ */
+static gboolean
+obtain(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *item,
+	guint           count
+){
+	CraftClient *c = b->control->client;
+	g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autoptr(CraftRecipePlan) plan = NULL;
+	guint i;
+
+	if (c->recipe_index == NULL)
+		return FALSE;
+	/* fuel: out of an old pump, when one is about and something to put it in */
+	if (g_str_has_suffix(item, "_canister") && !resting(b, "pump") && craft_control_count(b->control, "canister") > 0)
+	{
+		gint pump[3];
+
+		if (craft_control_nearest(b->control, "fuel_pump", 48, TRUE, pump))
+		{
+			JsonObject *o = with_string("block", "fuel_pump");
+
+			json_object_set_string_member(o, "with", "canister");
+			rest(b, "pump", 20 * G_USEC_PER_SEC);
+			act(b, rule, "pump", "use", o);
+			return TRUE;
+		}
+	}
+	/* a tag is any of its members: the one that is about, or can be made */
+	if (item[0] == '#')
+	{
+		const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, item + 1);
+
+		/* (planks of the logs one has, whatever wood they are) */
+		for (i = 0; m != NULL && i < m->len; i++)
+		{
+			const gchar *name = g_ptr_array_index((GPtrArray *)m, i);
+			GPtrArray *ways = craft_recipe_index_making(c->recipe_index, name);
+			guint k;
+
+			for (k = 0; ways != NULL && k < ways->len; k++)
+			{
+				const CraftRecipeEntry *e = g_ptr_array_index(ways, k);
+				const CraftRecipePart *part = (e->inputs->len == 1) ? g_ptr_array_index(e->inputs, 0) : NULL;
+
+				if (e->kind == CRAFT_RECIPE_KIND_SHAPELESS && part != NULL && part->name[0] != '#' &&
+				    craft_control_count(b->control, part->name) >= (gint)part->count)
+					return obtain(b, rule, name, MIN(count, 8u));
+			}
+		}
+		for (i = 0; m != NULL && i < m->len; i++)
+			if (craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i)) > 0 &&
+			    dig_for(b, rule, item, g_ptr_array_index((GPtrArray *)m, i), count))
+				return TRUE;
+		for (i = 0; m != NULL && i < m->len; i++)
+			if (dig_for(b, rule, item, g_ptr_array_index((GPtrArray *)m, i), count))
+				return TRUE;
+		return m != NULL && m->len > 0 && obtain(b, rule, g_ptr_array_index((GPtrArray *)m, 0), count);
+	}
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		if (!craft_item_stack_is_empty(&c->inv[i]))
+		{
+			const gchar *name = craft_item_registry_get(c->items, c->inv[i].item)->name;
+
+			g_hash_table_replace(have, (gpointer)name, GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(have, name)) + c->inv[i].count));
+		}
+	plan = craft_recipe_index_plan(c->recipe_index, item, count, have, NULL, NULL);
+	if (plan == NULL)
+		return FALSE;
+	/* 1. what can be made now */
+	for (i = 0; i < plan->steps->len; i++)
+	{
+		const CraftRecipePlanStep *s = g_ptr_array_index(plan->steps, i);
+		JsonObject *o;
+		g_autofree gchar *k = g_strdup_printf("make %s", s->name);
+
+		if (!s->ready || resting(b, k))
+			continue;
+		o = with_string("item", s->name);
+		if (s->entry->kind == CRAFT_RECIPE_KIND_SHAPED || s->entry->kind == CRAFT_RECIPE_KIND_SHAPELESS)
+		{
+			gint table[3];
+
+			/* it takes a table: put one down, or make one first */
+			if ((s->entry->width > 2 || s->entry->height > 2) && !craft_control_nearest(b->control, "crafting_table", 24, TRUE, table))
+			{
+				json_object_unref(o);
+				/* (no room for it here a moment ago: somewhere else first) */
+				if (resting(b, "place crafting_table"))
+					return FALSE;
+				if (craft_control_count(b->control, "crafting_table") > 0)
+				{
+					act(b, rule, "place crafting_table", "place", with_string("with", "crafting_table"));
+					return TRUE;
+				}
+				return g_strcmp0(item, "crafting_table") != 0 && obtain(b, rule, "crafting_table", 1);
+			}
+			json_object_set_int_member(o, "count", s->runs * MAX(1u, s->makes / MAX(1u, s->runs)));
+			act(b, rule, k, "craft", o);
+			return TRUE;
+		}
+		if (s->entry->kind == CRAFT_RECIPE_KIND_SMELT)
+		{
+			gint furnace[3];
+
+			if (!craft_control_nearest(b->control, "furnace", 32, TRUE, furnace))
+			{
+				json_object_unref(o);
+				/* (no room for it here a moment ago: somewhere else first) */
+				if (resting(b, "place furnace"))
+					return FALSE;
+				if (craft_control_count(b->control, "furnace") > 0)
+				{
+					act(b, rule, "place furnace", "place", with_string("with", "furnace"));
+					return TRUE;
+				}
+				return g_strcmp0(item, "furnace") != 0 && obtain(b, rule, "furnace", 1);
+			}
+			json_object_set_int_member(o, "count", CLAMP(s->makes, 1u, 8u));
+			act(b, rule, k, "smelt", o);
+			return TRUE;
+		}
+		json_object_unref(o);
+	}
+	/* 2. what is missing for that */
+	for (i = 0; i < plan->raw->len; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+
+		if (r->need > r->have && dig_for(b, rule, item, r->name, r->need - r->have))
+			return TRUE;
+	}
+	/* 3. the thing itself may lie about */
+	return dig_for(b, rule, item, item, count);
+}
+
+/* ── the guide ───────────────────────────────────────────────────────── */
+
+static void
+read_free(
+	gpointer data
+){
+	Read *r = data;
+
+	g_free(r->target);
+	g_free(r);
+}
+
+/* every name a step might speak of: tags first, they are what a guide says */
+static GStrv
+all_names(
+	CraftClient *c
+){
+	static const gchar *const tags[] = { "#logs", "#planks", NULL };
+	GPtrArray *a = g_ptr_array_new();
+	guint i;
+
+	for (i = 0; tags[i] != NULL; i++)
+		g_ptr_array_add(a, g_strdup(tags[i]));
+	for (i = 1; i < craft_item_registry_get_count(c->items); i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(c->items, (guint16)i);
+
+		if (def != NULL)
+			g_ptr_array_add(a, g_strdup(def->name));
+	}
+	g_ptr_array_add(a, NULL);
+	return (GStrv)g_ptr_array_free(a, FALSE);
+}
+
+/* a step is understood: keep it, and use it if it is still the one shown */
+static void
+understood(
+	CraftBrain     *b,
+	const gchar    *text,
+	CraftBrainStep  step,
+	const gchar    *target,
+	const gchar    *by
+){
+	Read *r = g_new0(Read, 1);
+
+	r->step = step;
+	r->target = g_strdup(target);
+	g_hash_table_replace(b->known, g_strdup(text), r);
+	g_free(b->read);
+	b->read = g_strdup(text);
+	note(b, "the guide's step means %s %s (%s)", step_label(step), target != NULL ? target : "", by);
+}
+
+/* "0/8": how many are still missing */
+static guint
+missing(
+	const gchar *progress
+){
+	const gchar *slash = (progress != NULL) ? strchr(progress, '/') : NULL;
+	gint64 had = (slash != NULL) ? g_ascii_strtoll(progress, NULL, 10) : 0;
+	gint64 of = (slash != NULL) ? g_ascii_strtoll(slash + 1, NULL, 10) : 1;
+
+	return (guint)CLAMP(of - had, 1, 64);
+}
+
+typedef struct
+{
+	CraftBrain *brain;
+	gchar      *text;
+	gchar      *title;
+	GPtrArray  *names;
+} Asked;
+
+static void
+on_judged(
+	GObject      *source,
+	GAsyncResult *result,
+	gpointer      data
+){
+	Asked *a = data;
+	CraftJudge *judge = CRAFT_JUDGE(source);
+	g_autoptr(GError) error = NULL;
+	gboolean ok = craft_judge_ask_finish(judge, result, &error);
+
+	/* (cancelled: the brain is gone) */
+	if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+	{
+		CraftBrain *b = a->brain;
+		const gchar *kind = ok ? craft_judge_get_choice(judge, "kind") : NULL;
+		const gchar *target = ok ? craft_judge_get_choice(judge, "thing") : NULL;
+		CraftBrainStep step = CRAFT_BRAIN_STEP_NONE;
+		guint i;
+
+		b->asking = FALSE;
+		for (i = 0; kind != NULL && i < G_N_ELEMENTS(steps); i++)
+			if (g_strcmp0(steps[i].label, kind) == 0)
+				step = steps[i].step;
+		if (step == CRAFT_BRAIN_STEP_NONE)
+		{
+			/* no answer is no answer: the words decide, and the journal says so */
+			note(b, "no judgment (%s): by its words", (error != NULL) ? error->message : "nothing chosen");
+			understood(b, a->text, craft_brain_read_step(a->title, a->text), a->names->len > 0 ? g_ptr_array_index(a->names, 0) : NULL, "words");
+		}
+		else
+		{
+			if (craft_judge_get_probability(judge, "named") < 0.5)
+				target = NULL;
+			understood(b, a->text, step, target, "judged");
+		}
+	}
+	g_ptr_array_unref(a->names);
+	g_free(a->text);
+	g_free(a->title);
+	g_free(a);
+}
+
+/* finds out what the step asks for: from the model, or from its words */
+static void
+think(
+	CraftBrain  *b,
+	const gchar *title,
+	const gchar *text
+){
+	CraftClient *c = b->control->client;
+	g_autofree gchar *both = g_strdup_printf("%s. %s", title, text);
+	g_auto(GStrv) names = all_names(c);
+	GPtrArray *said = craft_brain_named_in(both, (const gchar * const *)names, MOST_NAMES);
+
+	/* "make a pickaxe" names none of them: all that end so may be meant */
+	{
+		g_autofree gchar *words = plain_words(title);
+		g_auto(GStrv) each = g_strsplit(words, " ", -1);
+		guint w;
+		guint i;
+
+		for (w = 0; each[w] != NULL; w++)
+		{
+			g_autofree gchar *end = g_strdup_printf("_%s", each[w]);
+
+			for (i = 0; strlen(each[w]) > 3 && names[i] != NULL && said->len < MOST_NAMES; i++)
+				if (g_str_has_suffix(names[i], end) && !g_ptr_array_find_with_equal_func(said, names[i], g_str_equal, NULL))
+					g_ptr_array_add(said, g_strdup(names[i]));
+		}
+	}
+	/* and what the step before was about ("place it") */
+	if (b->target != NULL && said->len < MOST_NAMES && !g_ptr_array_find_with_equal_func(said, b->target, g_str_equal, NULL))
+		g_ptr_array_add(said, g_strdup(b->target));
+
+	if (b->judge != NULL)
+	{
+		g_autoptr(GPtrArray) labels = g_ptr_array_new();
+		g_autoptr(GPtrArray) means = g_ptr_array_new();
+		g_autoptr(GError) error = NULL;
+		guint i;
+		gboolean ok;
+		Asked *a;
+
+		for (i = 0; i < G_N_ELEMENTS(steps); i++)
+		{
+			g_ptr_array_add(labels, (gpointer)steps[i].label);
+			g_ptr_array_add(means, (gpointer)steps[i].means);
+		}
+		g_ptr_array_add(labels, NULL);
+		g_ptr_array_add(means, NULL);
+		/* (only the game's own words go out: nothing of the player or the world) */
+		if (b->read != NULL)
+		{
+			g_autofree gchar *state = g_strdup_printf("The step before, which is done: %s\nThis step: %s", b->read, both);
+
+			craft_judge_begin(b->judge, state);
+		}
+		else
+			craft_judge_begin(b->judge, both);
+		ok = craft_judge_add_choice(b->judge, "kind", "What does this step of a game's guide ask the player to do to complete it?",
+		                            (const gchar * const *)labels->pdata, (const gchar * const *)means->pdata, &error);
+		if (ok && said->len > 0)
+		{
+			g_autoptr(GPtrArray) things = g_ptr_array_new();
+			g_autoptr(GPtrArray) called = g_ptr_array_new_with_free_func(g_free);
+
+			for (i = 0; i < said->len; i++)
+			{
+				g_ptr_array_add(things, g_ptr_array_index(said, i));
+				g_ptr_array_add(called, craft_recipe_humanize(g_ptr_array_index(said, i)));
+			}
+			g_ptr_array_add(things, NULL);
+			g_ptr_array_add(called, NULL);
+			ok = craft_judge_add_choice(b->judge, "thing", "Which of these things does the player have to end up with, set down, use or consume to complete the step?",
+			                            (const gchar * const *)things->pdata, (const gchar * const *)called->pdata, &error) &&
+			     craft_judge_add_noul(b->judge, "named", "Is the thing that completes the step named in its text?",
+			                          "The text names the very item or block that the player has to get, make, place, use or consume.",
+			                          "The text only describes what to do or where to go, and the items it mentions are examples or hints.", &error);
+		}
+		if (ok)
+		{
+			a = g_new0(Asked, 1);
+			a->brain = b;
+			a->text = g_strdup(text);
+			a->title = g_strdup(title);
+			a->names = said;
+			b->asking = TRUE;
+			craft_judge_ask_async(b->judge, b->cancellable, on_judged, a);
+			return;
+		}
+		note(b, "the step cannot be asked about: %s", error != NULL ? error->message : "?");
+	}
+	understood(b, text, craft_brain_read_step(title, text), said->len > 0 ? g_ptr_array_index(said, 0) : NULL, "words");
+	g_ptr_array_unref(said);
+}
+
+/* ── what comes next ─────────────────────────────────────────────────── */
+
+/* the nearest container not searched yet */
+static gboolean
+box_near(
+	CraftBrain *b,
+	gint       *cell
+){
+	CraftClient *c = b->control->client;
+	gdouble best = G_MAXDOUBLE;
+	const gchar *words = NULL;
+	g_autofree gchar *low = NULL;
+	guint i;
+
+	/* the boxes the guide speaks of are worth a longer way ("look in the trunks of wrecked cars") */
+	if (c->guide != NULL)
+		g_variant_get_child(c->guide, 2, "&s", &words);
+	low = g_ascii_strdown(words != NULL ? words : "", -1);
+	for (i = 0; boxes[i] != NULL; i++)
+	{
+		const gchar *last = strrchr(boxes[i], '_');
+		gboolean named = strstr(low, (last != NULL) ? last + 1 : boxes[i]) != NULL;
+		JsonArray *a = craft_control_find(b->control, boxes[i], 40, 6);
+		guint k;
+
+		for (k = 0; k < json_array_get_length(a); k++)
+		{
+			JsonArray *at = json_object_get_array_member(json_array_get_object_element(a, k), "cell");
+			gint p[3] = { (gint)json_array_get_double_element(at, 0), (gint)json_array_get_double_element(at, 1), (gint)json_array_get_double_element(at, 2) };
+			g_autofree gchar *key = g_strdup_printf("%d %d %d", p[0], p[1], p[2]);
+			gdouble d = hypot(hypot(p[0] - c->pos[0], p[2] - c->pos[2]), 3.0 * (p[1] - c->pos[1])) * (named ? 0.2 : 1.0);
+
+			if (d < best && !g_hash_table_contains(b->searched, key))
+			{
+				best = d;
+				memcpy(cell, p, sizeof(p));
+			}
+		}
+		json_array_unref(a);
+	}
+	return best < G_MAXDOUBLE;
+}
+
+static void
+loot(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gint     *cell
+){
+	JsonObject *o = json_object_new();
+
+	json_object_set_double_member(o, "x", cell[0]);
+	json_object_set_double_member(o, "y", cell[1]);
+	json_object_set_double_member(o, "z", cell[2]);
+	g_hash_table_add(b->searched, g_strdup_printf("%d %d %d", cell[0], cell[1], cell[2]));
+	b->looting = TRUE;
+	act(b, rule, NULL, "use", o);
+	b->box_tried = b->call != NULL;
+	memcpy(b->box, cell, sizeof(b->box));
+}
+
+/* whether there is water where a wander in that direction leads */
+static gboolean
+at_sea(
+	CraftClient *c,
+	gdouble      degrees
+){
+	gdouble a = degrees * G_PI / 180.0;
+	gint x = (gint)floor(c->pos[0] - sin(a) * FAR_ENOUGH);
+	gint z = (gint)floor(c->pos[2] - cos(a) * FAR_ENOUGH);
+	gint y;
+
+	for (y = MIN((gint)c->pos[1] + 40, c->max_y); y > (gint)c->pos[1] - 40 && y > c->min_y; y--)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, x, y, z);
+
+		if (id != LRG_VOXEL_AIR)
+			return lrg_voxel_block_registry_is_fluid(c->registry, id);
+	}
+	return FALSE;
+}
+
+/* whether what is over the head is the ground, not a roof */
+static gboolean
+under_ground(
+	CraftClient *c
+){
+	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", NULL };
+	gint y;
+
+	for (y = (gint)floor(c->pos[1]) + 2; y < (gint)c->pos[1] + 24 && y < c->max_y; y++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, (gint)floor(c->pos[0]), y, (gint)floor(c->pos[2]));
+		const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
+
+		if (lrg_voxel_block_registry_is_collidable(c->registry, id))
+			return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "grass"));
+	}
+	return FALSE;
+}
+
+/* somewhere else: on along the way it went, a little to the side */
+static void
+roam(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	JsonObject *o;
+	gdouble a;
+
+	guint sky = lrg_voxel_world_get_light(c->world, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 1.0), (gint)floor(c->pos[2])) >> 4;
+
+	/* in a hole with no way out of it, a mine or an open pit: a stair up (not
+	 * through somebody's house, which is neither) */
+	if (resting(b, "roam") && !resting(b, "surface") && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
+	{
+		act(b, rule, "surface", "surface", NULL);
+		/* (once: if that is no way out either, another direction is) */
+		rest(b, "surface", RESTS / 2);
+		return;
+	}
+	o = json_object_new();
+	/* (turned more after a way that led nowhere) */
+	b->rolls = b->rolls * 1103515245u + 12345u;
+	b->roam += ((b->rolls >> 16) % 61u) - 30.0 + (resting(b, "roam") ? 110.0 : 0.0);
+	g_hash_table_remove(b->rests, "roam");
+	/* (over land rather than out to sea, as far as one can see it) */
+	{
+		guint k;
+
+		for (k = 0; k < 9 && at_sea(c, b->roam); k++)
+			b->roam += 40.0;
+	}
+	a = b->roam * G_PI / 180.0;
+	json_object_set_double_member(o, "x", floor(c->pos[0] - sin(a) * FAR_ENOUGH));
+	json_object_set_double_member(o, "z", floor(c->pos[2] - cos(a) * FAR_ENOUGH));
+	json_object_set_double_member(o, "within", 6.0);
+	json_object_set_double_member(o, "seconds", 40.0);
+	act(b, rule, "roam", "walk", o);
+}
+
+/* the nearest creature of @kinds; its number, 0 for none */
+static guint
+nearest_of(
+	CraftClient         *c,
+	const gchar * const *kinds,
+	gdouble              within,
+	gdouble             *away
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+
+	*away = within;
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 2.0 * (e->pos[1] - c->pos[1]));
+		guint i;
+
+		for (i = 0; kinds[i] != NULL && d < *away; i++)
+			if (g_pattern_match_simple(kinds[i], e->kind))
+			{
+				best = e->id;
+				*away = d;
+			}
+	}
+	return best;
+}
+
+static void
+fight(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	guint           id,
+	const gchar    *key
+){
+	g_autofree gchar *who = g_strdup_printf("%u", id);
+	JsonObject *o = with_string("entity", who);
+	const CraftItemDef *with = weapon(b->control->client);
+
+	if (with != NULL)
+		json_object_set_string_member(o, "with", with->name);
+	json_object_set_double_member(o, "seconds", 25.0);
+	act(b, rule, key, "fight", o);
+}
+
+static gboolean
+is_fuel(
+	const CraftItemDef *def
+){
+	return g_strcmp0(def->name, "gasoline_canister") == 0 || g_strcmp0(def->name, "ethanol_canister") == 0;
+}
+
+typedef struct
+{
+	CraftClient *c;
+	guint        train;
+	gdouble      away;
+	guint        car;
+} Ride;
+
+/* the nearest car that pulls */
+static void
+nearest_engine(
+	guint                    train,
+	guint                    car,
+	const CraftRollingStock *kind,
+	const gdouble           *pos,
+	gdouble                  yaw,
+	gdouble                  speed,
+	gpointer                 user_data
+){
+	Ride *r = user_data;
+	gdouble d = hypot(pos[0] - r->c->pos[0], pos[2] - r->c->pos[2]);
+
+	(void)yaw;
+	(void)speed;
+	if (kind == NULL || kind->traction == CRAFT_TRACTION_NONE || d >= r->away || d > 200.0)
+		return;
+	r->away = d;
+	r->train = train;
+	r->car = car;
+}
+
+/* one act for the guide's step */
+static void
+follow(
+	CraftBrain  *b,
+	const gchar *progress,
+	gboolean     there,
+	gdouble      x,
+	gdouble      z
+){
+	static const gchar *const game[] = { "cow", "pig", "sheep", "chicken", NULL };
+	CraftClient *c = b->control->client;
+	const CraftBrainRule rule = CRAFT_BRAIN_RULE_STEP;
+	const gchar *t = b->target;
+	const CraftItemDef *def;
+	gint cell[3];
+	gdouble away;
+	guint id;
+
+	switch (b->step)
+	{
+	case CRAFT_BRAIN_STEP_GATHER:
+	case CRAFT_BRAIN_STEP_CRAFT:
+		if (t != NULL && obtain(b, rule, t, (b->step == CRAFT_BRAIN_STEP_CRAFT ? craft_control_count(b->control, t[0] == '#' ? "" : t) : 0) + missing(progress)))
+			return;
+		if (box_near(b, cell))
+		{
+			loot(b, rule, cell);
+			return;
+		}
+		break;
+	case CRAFT_BRAIN_STEP_PLACE:
+		/* it stands there already, and the step still waits: it is to be used */
+		if (t != NULL && !resting(b, "used") && craft_control_nearest(b->control, t, 6, TRUE, cell))
+		{
+			rest(b, "used", 20 * G_USEC_PER_SEC);
+			act(b, rule, NULL, "use", with_string("block", t));
+			return;
+		}
+		if (t != NULL && craft_control_count(b->control, t) > 0)
+		{
+			act(b, rule, "step", "place", with_string("with", t));
+			return;
+		}
+		if (t != NULL && obtain(b, rule, t, missing(progress)))
+			return;
+		break;
+	case CRAFT_BRAIN_STEP_USE:
+		if (t != NULL && craft_control_nearest(b->control, t, 40, TRUE, cell))
+		{
+			act(b, rule, "step", "use", with_string("block", t));
+			return;
+		}
+		if (t != NULL && craft_control_count(b->control, t) > 0)
+		{
+			act(b, rule, "step", "place", with_string("with", t));
+			return;
+		}
+		if (t != NULL && obtain(b, rule, t, 1))
+			return;
+		break;
+	case CRAFT_BRAIN_STEP_SEARCH:
+		if (box_near(b, cell))
+		{
+			loot(b, rule, cell);
+			return;
+		}
+		break;
+	case CRAFT_BRAIN_STEP_CONSUME:
+		/* (nobody can on a full stomach: later) */
+		def = ((c->needs_flags & 1u) != 0 && c->thirst < 19.4) ? carried_one(c, is_drink) : NULL;
+		def = (def == NULL && c->food < 19.5) ? carried_one(c, is_meal) : def;
+		if (def == NULL && carried_one(c, is_drink) != NULL)
+		{
+			rest(b, "step", 30 * G_USEC_PER_SEC);
+			break;
+		}
+		if (def != NULL)
+		{
+			take_in(b, rule, "step", def);
+			return;
+		}
+		if ((id = nearest_of(c, game, 40.0, &away)) != 0)
+		{
+			fight(b, rule, id, "step");
+			return;
+		}
+		break;
+	case CRAFT_BRAIN_STEP_FIGHT:
+		if ((id = nearest_of(c, foes, 48.0, &away)) != 0)
+		{
+			fight(b, rule, id, "step");
+			return;
+		}
+		break;
+	case CRAFT_BRAIN_STEP_STOW:
+	{
+		guint i;
+
+		/* what the step names, else medicine, else anything small */
+		def = carried_one(c, is_medicine);
+		for (i = 4; def == NULL && i < CRAFT_CLIENT_INV_SLOTS; i++)
+			if (!craft_item_stack_is_empty(&c->inv[i]))
+				def = craft_item_registry_get(c->items, c->inv[i].item);
+		if (def != NULL)
+		{
+			act(b, rule, "step", "stow", with_string("item", (t != NULL && craft_control_count(b->control, t) > 0) ? t : def->name));
+			return;
+		}
+		break;
+	}
+	case CRAFT_BRAIN_STEP_DRIVE:
+	{
+		Ride ride = { c, 0, G_MAXDOUBLE, 0 };
+		const CraftItemDef *fuel = carried_one(c, is_fuel);
+		JsonObject *o;
+
+		/* at the controls: on, a good way */
+		if ((c->train != 0 && c->train_driving && c->train_dash[3] > 0.02) || (c->vehicle != 0 && c->driving && c->vfuel > 0.0))
+		{
+			o = json_object_new();
+			json_object_set_double_member(o, "blocks", 350.0);
+			json_object_set_double_member(o, "speed", 16.0);
+			act(b, rule, "step", "drive", o);
+			return;
+		}
+		craft_client_trains_foreach(c, nearest_engine, &ride);
+		if (ride.train != 0 && c->train == 0)
+		{
+			o = json_object_new();
+			json_object_set_int_member(o, "train", ride.train);
+			json_object_set_int_member(o, "car", ride.car);
+			/* what it holds goes into the tank; then in, with nothing that would */
+			if (fuel != NULL && !resting(b, "fuel"))
+			{
+				rest(b, "fuel", 60 * G_USEC_PER_SEC);
+				json_object_set_string_member(o, "with", fuel->name);
+			}
+			else if (weapon(c) != NULL)
+				json_object_set_string_member(o, "with", weapon(c)->name);
+			act(b, rule, "step", "use", o);
+			return;
+		}
+		if (fuel == NULL && obtain(b, rule, "gasoline_canister", 1))
+			return;
+		break;
+	}
+	case CRAFT_BRAIN_STEP_WAIT:
+	{
+		JsonObject *o = json_object_new();
+
+		json_object_set_double_member(o, "seconds", 15.0);
+		act(b, rule, NULL, "wait", o);
+		return;
+	}
+	default:
+		break;
+	}
+	/* the guide knows the way */
+	if (there && hypot(x - c->pos[0], z - c->pos[2]) > 6.0)
+	{
+		JsonObject *o = json_object_new();
+
+		json_object_set_double_member(o, "x", x);
+		json_object_set_double_member(o, "z", z);
+		json_object_set_double_member(o, "within", 5.0);
+		act(b, rule, "step", "walk", o);
+		return;
+	}
+	rest(b, "step", RESTS / 3);
+	roam(b, CRAFT_BRAIN_RULE_ROAM);
+}
+
+/**
+ * craft_brain_frame: (skip)
+ * @b: a brain
+ *
+ * A frame: when nothing is going on, the next thing is decided and begun.
+ */
+void
+craft_brain_frame(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	CraftBrainSense s;
+	const gchar *chapter = "";
+	const gchar *title = "";
+	const gchar *text = "";
+	const gchar *progress = "";
+	guint number = 0;
+	guint of = 0;
+	guint state = 0;
+	gboolean cheer = FALSE;
+	gboolean there = FALSE;
+	gdouble x = 0.0;
+	gdouble z = 0.0;
+	gint cell[3] = { 0, 0, 0 };
+	guint foe;
+	const Read *r;
+	g_autofree gchar *say = NULL;
+
+	if (!b->on || c->state != CRAFT_CLIENT_PLAYING || c->items == NULL)
+		return;
+	/* an enemy breaks off everything but a fight and a flight */
+	if (b->call != NULL)
+	{
+		gdouble away;
+
+		if (!resting(b, "fight") && nearest_of(c, foes, 6.0, &away) != 0 && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
+		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
+			craft_control_drop(b->control, "an enemy is near");
+		return;
+	}
+	if (g_get_monotonic_time() < b->next || b->asking || b->control->job != NULL)
+		return;
+
+	/* 1. how things stand */
+	memset(&s, 0, sizeof(s));
+	s.dead = c->dead;
+	s.window = c->inventory_open || c->container_kind != NULL || c->book_open || c->research_open || c->board_open;
+	s.health = c->health;
+	s.food = c->food;
+	s.water = (c->needs_flags & 1u) ? c->thirst : 20.0;
+	foe = nearest_of(c, foes, 14.0, &s.foe);
+	s.foe = (foe != 0 && !resting(b, "fight")) ? s.foe : -1.0;
+	/* no way to flee: cornered it fights, and what is not that near cannot get here either */
+	if (s.foe >= 0.0 && s.health <= 5.0 && resting(b, "flee") && !s.dead)
+	{
+		if (s.foe < 3.0)
+		{
+			fight(b, CRAFT_BRAIN_RULE_FIGHT, foe, "fight");
+			return;
+		}
+		s.foe = -1.0;
+	}
+	s.medicine = !resting(b, "heal") && carried_one(c, is_medicine) != NULL;
+	s.drink = !resting(b, "drink") && carried_one(c, is_drink) != NULL;
+	s.meal = !resting(b, "eat") && carried_one(c, is_meal) != NULL;
+	s.food_rests = resting(b, "food");
+	if (c->guide != NULL)
+		g_variant_get(c->guide, "(&s&s&s&suuubddb)", &chapter, &title, &text, &progress, &number, &of, &state, &cheer, &x, &z, &there);
+	if (*title != '\0' && state == 1)
+	{
+		say = craft_client_guide_text(c, text);
+		r = g_hash_table_lookup(b->known, say);
+		s.step = (r != NULL) ? r->step : CRAFT_BRAIN_STEP_WAIT;
+		s.understood = r != NULL;
+		s.step_rests = resting(b, "step");
+		if (r != NULL)
+		{
+			b->step = r->step;
+			g_free(b->target);
+			b->target = g_strdup(r->target);
+			/* (to use what has no name is to look what there is) */
+			if (b->step == CRAFT_BRAIN_STEP_USE && b->target == NULL)
+				b->step = CRAFT_BRAIN_STEP_SEARCH;
+		}
+	}
+	/* a searched box is emptied before its window is shut */
+	if (b->looting && s.window && c->container_kind != NULL)
+	{
+		guint i;
+
+		b->looting = FALSE;
+		for (i = 0; i < c->container_size; i++)
+			if (!craft_item_stack_is_empty(&c->container[i]))
+			{
+				act(b, CRAFT_BRAIN_RULE_LOOT, NULL, "click", with_string("text", "Take all"));
+				return;
+			}
+	}
+	s.loot = !s.window && box_near(b, cell);
+	/* the drive is over: out of the cab, or walking would work the throttle */
+	if ((c->train != 0 || c->vehicle != 0) && b->step != CRAFT_BRAIN_STEP_DRIVE && !s.dead && !s.window && !resting(b, "out"))
+	{
+		rest(b, "out", 3 * G_USEC_PER_SEC);
+		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "key", with_string("key", "sneak"));
+		return;
+	}
+	/* full pockets: out with what it has too much of */
+	{
+		GPtrArray *said = b->control->said;
+		gboolean full = FALSE;
+		guint i;
+
+		for (i = said->len; i > 0 && b->control->said_n - (said->len - i) > b->heard; i--)
+			full |= g_str_has_prefix(g_ptr_array_index(said, i - 1), "No room");
+		if (!s.window && !s.dead)
+			b->heard = b->control->said_n;
+		if (full && !s.window && !s.dead && s.foe < 0.0 && !resting(b, "drop"))
+		{
+			const CraftItemDef *out = surplus(c, b->target);
+
+			rest(b, "drop", 8 * G_USEC_PER_SEC);
+			if (out != NULL)
+			{
+				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", with_string("with", out->name));
+				return;
+			}
+		}
+	}
+
+	/* 2. what comes first */
+	switch (craft_brain_decide(&s))
+	{
+	case CRAFT_BRAIN_RULE_RESPAWN:
+		act(b, CRAFT_BRAIN_RULE_RESPAWN, NULL, "respawn", NULL);
+		break;
+	case CRAFT_BRAIN_RULE_FLEE:
+	{
+		const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(foe));
+		JsonObject *o = json_object_new();
+		gdouble dx = c->pos[0] - ((e != NULL) ? e->pos[0] : 0.0);
+		gdouble dz = c->pos[2] - ((e != NULL) ? e->pos[2] : 0.0);
+		gdouble d = MAX(hypot(dx, dz), 0.1);
+
+		json_object_set_double_member(o, "x", floor(c->pos[0] + dx / d * 24.0));
+		json_object_set_double_member(o, "z", floor(c->pos[2] + dz / d * 24.0));
+		json_object_set_double_member(o, "within", 5.0);
+		json_object_set_double_member(o, "seconds", 12.0);
+		act(b, CRAFT_BRAIN_RULE_FLEE, "flee", "walk", o);
+		break;
+	}
+	case CRAFT_BRAIN_RULE_FIGHT:
+		fight(b, CRAFT_BRAIN_RULE_FIGHT, foe, "fight");
+		break;
+	case CRAFT_BRAIN_RULE_CLOSE:
+		act(b, CRAFT_BRAIN_RULE_CLOSE, NULL, "key", with_string("key", "ESCAPE"));
+		break;
+	case CRAFT_BRAIN_RULE_HEAL:
+		take_in(b, CRAFT_BRAIN_RULE_HEAL, "heal", carried_one(c, is_medicine));
+		break;
+	case CRAFT_BRAIN_RULE_DRINK:
+		take_in(b, CRAFT_BRAIN_RULE_DRINK, "drink", carried_one(c, is_drink));
+		break;
+	case CRAFT_BRAIN_RULE_EAT:
+		take_in(b, CRAFT_BRAIN_RULE_EAT, "eat", carried_one(c, is_meal));
+		break;
+	case CRAFT_BRAIN_RULE_FIND_FOOD:
+	{
+		static const gchar *const game[] = { "cow", "pig", "sheep", "chicken", NULL };
+		gdouble away;
+		guint id = nearest_of(c, game, 48.0, &away);
+
+		if (id != 0)
+			fight(b, CRAFT_BRAIN_RULE_FIND_FOOD, id, "food");
+		else if (s.loot)
+			loot(b, CRAFT_BRAIN_RULE_FIND_FOOD, cell);
+		else
+		{
+			rest(b, "food", RESTS / 2);
+			roam(b, CRAFT_BRAIN_RULE_FIND_FOOD);
+		}
+		break;
+	}
+	case CRAFT_BRAIN_RULE_THINK:
+		think(b, title, say);
+		break;
+	case CRAFT_BRAIN_RULE_STEP:
+		follow(b, progress, there, x, z);
+		break;
+	case CRAFT_BRAIN_RULE_LOOT:
+		loot(b, CRAFT_BRAIN_RULE_LOOT, cell);
+		break;
+	default:
+		roam(b, CRAFT_BRAIN_RULE_ROAM);
+		break;
+	}
+}
+
+/* ── the tool ────────────────────────────────────────────────────────── */
+
+static void
+start(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+
+	if (b->on)
+		return;
+	b->on = TRUE;
+	b->next = 0;
+	if (b->judge == NULL)
+	{
+		g_autofree gchar *provider = craft_config_get_string(c->config, "client.brain.provider");
+		g_autofree gchar *model = craft_config_get_string(c->config, "client.brain.model");
+		g_autoptr(GError) error = NULL;
+
+		g_clear_pointer(&b->no_judge, g_free);
+		/* auto: Jev when there is a key for it, else the words alone */
+		if (g_strcmp0(provider, "auto") == 0)
+		{
+			g_free(provider);
+			provider = g_strdup((g_getenv("TYPESAFE_API_KEY") != NULL && *g_getenv("TYPESAFE_API_KEY") != '\0') ? "typesafe" : "none");
+		}
+		if (g_strcmp0(provider, "none") != 0)
+			b->judge = craft_judge_new(provider, model, &error);
+		if (b->judge == NULL)
+			b->no_judge = g_strdup((error != NULL) ? error->message : "no decision model is set up (client.brain.provider)");
+	}
+	note(b, "on: %s", (b->judge != NULL) ? "a decision model reads the guide" : b->no_judge);
+}
+
+static void
+stop(
+	CraftBrain *b
+){
+	if (!b->on)
+		return;
+	b->on = FALSE;
+	if (b->call != NULL)
+		craft_control_drop(b->control, "the brain was stopped");
+	note(b, "off");
+}
+
+static void
+on_brain(
+	LrgCommand     *command,
+	LrgCommandCall *call,
+	gpointer        user_data
+){
+	CraftControl *self = user_data;
+	CraftBrain *b = self->brain;
+	const gchar *what = lrg_command_call_get_string(call, "do");
+	guint lines = (guint)CLAMP(lrg_command_call_get_int(call, "lines", 12), 0, KEPT_LINES);
+	JsonObject *o = json_object_new();
+	JsonArray *a = json_array_new();
+	guint i;
+
+	(void)command;
+	if (g_strcmp0(what, "start") == 0)
+		start(b);
+	else if (g_strcmp0(what, "stop") == 0)
+		stop(b);
+	json_object_set_boolean_member(o, "on", b->on);
+	json_object_set_string_member(o, "judge", (b->judge != NULL) ? "a decision model" : "its own words");
+	json_object_set_int_member(o, "asked", (b->judge != NULL) ? craft_judge_get_asked(b->judge) : 0);
+	if (b->doing != NULL)
+		json_object_set_string_member(o, "doing", b->doing);
+	json_object_set_int_member(o, "done", b->done);
+	json_object_set_int_member(o, "failed", b->failed);
+	for (i = (b->journal->len > lines) ? b->journal->len - lines : 0; i < b->journal->len; i++)
+		json_array_add_string_element(a, g_ptr_array_index(b->journal, i));
+	json_object_set_array_member(o, "journal", a);
+	lrg_command_call_return_object(call, o);
+}
+
+/**
+ * craft_brain_new: (skip)
+ * @control: the control surface it acts through
+ *
+ * Returns: (transfer full): a brain, off; its tool `brain` is added
+ */
+CraftBrain *
+craft_brain_new(
+	CraftControl *control
+){
+	CraftBrain *b = g_new0(CraftBrain, 1);
+	LrgCommand *c;
+
+	b->control = control;
+	b->cancellable = g_cancellable_new();
+	b->known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, read_free);
+	b->rests = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	b->searched = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+	b->journal = g_ptr_array_new_with_free_func(g_free);
+	b->rolls = 97u;
+	c = craft_control_tool(control, "brain", "Lets the game play itself (do=start), stops it (do=stop), or says what it does; its journal is what it did and how that went.",
+	                       0, on_brain);
+	lrg_command_add_param_full(c, "do", LRG_COMMAND_PARAM_STRING, 0, "start or stop; without: only tell");
+	lrg_command_add_param_full(c, "lines", LRG_COMMAND_PARAM_INT, 0, "how much of the journal (12)");
+	return b;
+}
+
+/**
+ * craft_brain_set_judge: (skip)
+ * @b: a brain
+ * @judge: (transfer none): who it asks, for tests
+ */
+void
+craft_brain_set_judge(
+	CraftBrain *b,
+	CraftJudge *judge
+){
+	g_set_object(&b->judge, judge);
+}
+
+/**
+ * craft_brain_free: (skip)
+ * @b: (transfer full): a brain
+ */
+void
+craft_brain_free(
+	CraftBrain *b
+){
+	g_cancellable_cancel(b->cancellable);
+	if (b->call != NULL)
+		g_signal_handlers_disconnect_by_data(b->call, b);
+	g_clear_object(&b->call);
+	g_clear_object(&b->judge);
+	g_object_unref(b->cancellable);
+	g_hash_table_unref(b->known);
+	g_hash_table_unref(b->rests);
+	g_hash_table_unref(b->searched);
+	g_ptr_array_unref(b->journal);
+	g_free(b->no_judge);
+	g_free(b->read);
+	g_free(b->target);
+	g_free(b->doing);
+	g_free(b->key);
+	g_free(b);
+}

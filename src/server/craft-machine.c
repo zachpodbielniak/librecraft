@@ -513,7 +513,7 @@ craft_pumpjack_describe(
 		g_autofree gchar *key = NULL;
 
 		craft_block_entity_get_position(entity, NULL, &y, NULL);
-		key = g_strdup_printf("bar:Reservoir (%s crude, %d blocks down)", craft_oil_grade_to_string(self->reservoir.grade),
+		key = g_strdup_printf("bar:Reservoir: %s crude, %d down", craft_oil_grade_to_string(self->reservoir.grade),
 		                      y - self->reservoir.center[1]);
 
 		g_variant_dict_insert(props, key, "d", self->remaining);
@@ -694,6 +694,30 @@ craft_tank_tick(
 	}
 	if (changed)
 		craft_block_entity_changed(entity);
+}
+
+/**
+ * craft_tank_leave_some: (skip)
+ * @entity: a tank nobody filled
+ * @roll: what decides how much
+ *
+ * What an old town's fuel pump still has: 2 to 14 buckets, gasoline three
+ * times of five and else diesel (0.97).
+ */
+void
+craft_tank_leave_some(
+	CraftBlockEntity *entity,
+	guint64           roll
+){
+	CraftTank *self;
+
+	g_return_if_fail(CRAFT_IS_TANK(entity));
+	self = CRAFT_TANK(entity);
+	if (self->fluid != NULL)
+		return;
+	roll = (roll * G_GUINT64_CONSTANT(0x9E3779B97F4A7C15)) >> 24;
+	self->fluid = g_intern_static_string((roll % 5u < 3u) ? "gasoline" : "diesel");
+	self->amount = (2u + (guint)((roll >> 8) % 13u)) * CANISTER_MB;
 }
 
 /**
@@ -1066,6 +1090,67 @@ craft_refinery_describe(
 	keys = g_list_sort(keys, (GCompareFunc)g_strcmp0);
 	for (l = keys; l != NULL; l = l->next)
 		add_bar(props, l->data, GPOINTER_TO_UINT(g_hash_table_lookup(self->products, l->data)), REFINERY_PRODUCT);
+}
+
+/**
+ * craft_refinery_most: (skip)
+ * @entity: a block entity
+ * @least: how much there has to be
+ *
+ * Returns: (transfer none) (nullable): the product a refinery has most of,
+ *   %NULL with less than @least of each, or for anything else (0.97)
+ */
+const gchar *
+craft_refinery_most(
+	CraftBlockEntity *entity,
+	guint             least
+){
+	const gchar *best = NULL;
+	guint most = 0;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	if (!CRAFT_IS_REFINERY(entity))
+		return NULL;
+	g_hash_table_iter_init(&iter, CRAFT_REFINERY(entity)->products);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (GPOINTER_TO_UINT(v) >= MAX(least, 1u) && GPOINTER_TO_UINT(v) > most)
+		{
+			most = GPOINTER_TO_UINT(v);
+			best = k;
+		}
+	return best;
+}
+
+/**
+ * craft_refinery_drain: (skip)
+ * @entity: a refinery
+ * @fluid: (transfer none): a product, as craft_refinery_most() gives it
+ * @want: mB wanted
+ *
+ * Returns: mB taken out (0.97)
+ */
+guint
+craft_refinery_drain(
+	CraftBlockEntity *entity,
+	const gchar      *fluid,
+	guint             want
+){
+	CraftRefinery *self;
+	guint have;
+	guint took;
+
+	g_return_val_if_fail(CRAFT_IS_REFINERY(entity), 0);
+	self = CRAFT_REFINERY(entity);
+	have = GPOINTER_TO_UINT(g_hash_table_lookup(self->products, fluid));
+	took = MIN(have, want);
+	if (took > 0)
+	{
+		g_hash_table_insert(self->products, (gpointer)fluid, GUINT_TO_POINTER(have - took));
+		craft_block_entity_changed(entity);
+	}
+	return took;
 }
 
 static void

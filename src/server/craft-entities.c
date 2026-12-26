@@ -258,11 +258,13 @@ craft_primed_tnt_new(
 
 #define DESPAWN_RANGE   (128.0)
 #define ATTACK_REACH    (1.6)
+#define STAND_OFF       (0.95)   /* how near one comes to whom it hits */
 #define ATTACK_COOLDOWN (20)
 
 typedef struct
 {
 	guint   attack_cooldown;
+	guint   stagger;         /* ticks it still goes where a blow threw it (0.97) */
 	gdouble wander[2];   /* passive mobs: current direction */
 	guint   wander_ticks;
 	gdouble alert[3];    /* where a noise was heard (0.41) */
@@ -291,6 +293,39 @@ difficulty_scale(
 }
 
 /*
+ * wander:
+ *
+ * About a while in one direction, then stands a while, then in another:
+ * what beasts do all day, and what a monster does that sees nobody (0.97; it
+ * stood like a post before).
+ */
+static void
+wander(
+	CraftMob *self,
+	gdouble  *vel,
+	gdouble   pace
+){
+	CraftEntity *entity = CRAFT_ENTITY(self);
+	CraftMobPrivate *p = craft_mob_get_instance_private(self);
+
+	if (p->wander_ticks == 0)
+	{
+		guint32 h = (guint32)(craft_entity_get_id(entity) * 2654435761u) ^ (guint32)craft_entity_get_age(entity);
+		gdouble a = (h % 628) / 100.0;
+
+		/* stand still a third of the time */
+		p->wander[0] = (h % 3 == 0) ? 0.0 : cos(a);
+		p->wander[1] = (h % 3 == 0) ? 0.0 : sin(a);
+		p->wander_ticks = 40 + h % 80;
+		if (p->wander[0] != 0.0 || p->wander[1] != 0.0)
+			craft_entity_set_yaw(entity, atan2(-p->wander[0], -p->wander[1]) * 180.0 / G_PI);
+	}
+	p->wander_ticks--;
+	vel[0] = p->wander[0] * CRAFT_MOB_GET_CLASS(self)->speed * pace;
+	vel[2] = p->wander[1] * CRAFT_MOB_GET_CLASS(self)->speed * pace;
+}
+
+/*
  * craft_mob_real_tick:
  *
  * Hostile mobs walk at the nearest player in sight and hit it when close;
@@ -316,6 +351,16 @@ craft_mob_real_tick(
 	if (p->attack_cooldown > 0)
 		p->attack_cooldown--;
 
+	/* (0.97) thrown back by a blow: its feet are not its own for a moment.
+	 * It walked on in the next tick before, so that no blow ever moved it */
+	if (p->stagger > 0)
+	{
+		p->stagger--;
+		craft_entity_tick_keep_out(ctx, pos, vel);
+		craft_entity_set_velocity(entity, vel[0] * 0.86, vel[1], vel[2] * 0.86);
+		craft_entity_physics(entity, ctx, 32.0, 1.0);
+		return;
+	}
 	if (klass->hostile)
 	{
 		/* despawn with nobody near: spectators count as somebody (0.34) */
@@ -336,7 +381,8 @@ craft_mob_real_tick(
 
 			if (d > 0.01)
 			{
-				gboolean close = (klass->reach > 0.0 && d < reach * 0.8);
+				/* (0.97) face to face, not in the same place */
+				gboolean close = d < ((klass->reach > 0.0) ? reach * 0.8 : STAND_OFF);
 
 				vel[0] = close ? 0.0 : dx / d * klass->speed;
 				vel[2] = close ? 0.0 : dz / d * klass->speed;
@@ -374,32 +420,37 @@ craft_mob_real_tick(
 			}
 		}
 		else
-		{
-			vel[0] = vel[2] = 0.0;
-		}
+			wander(self, vel, 0.45);
 	}
 	else
-	{
-		if (p->wander_ticks == 0)
-		{
-			guint32 h = (guint32)(craft_entity_get_id(entity) * 2654435761u) ^ (guint32)craft_entity_get_age(entity);
-			gdouble a = (h % 628) / 100.0;
-
-			/* stand still a third of the time */
-			p->wander[0] = (h % 3 == 0) ? 0.0 : cos(a);
-			p->wander[1] = (h % 3 == 0) ? 0.0 : sin(a);
-			p->wander_ticks = 40 + h % 80;
-			if (p->wander[0] != 0.0 || p->wander[1] != 0.0)
-				craft_entity_set_yaw(entity, atan2(-p->wander[0], -p->wander[1]) * 180.0 / G_PI);
-		}
-		p->wander_ticks--;
-		vel[0] = p->wander[0] * klass->speed;
-		vel[2] = p->wander[1] * klass->speed;
-	}
+		wander(self, vel, 1.0);
+	craft_entity_tick_crowd(ctx, entity, pos, vel);
 	/* (0.59) not into a hideout */
 	craft_entity_tick_keep_out(ctx, pos, vel);
 	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
 	craft_entity_physics(entity, ctx, 32.0, 1.0);
+}
+
+/**
+ * craft_mob_stagger:
+ * @self: a mob
+ * @ticks: for how long
+ *
+ * A blow took its balance: until it has it back it goes where the blow
+ * throws it.  The big ones, which keep their distance, stand like rocks.
+ */
+void
+craft_mob_stagger(
+	CraftMob *self,
+	guint     ticks
+){
+	CraftMobPrivate *p;
+
+	g_return_if_fail(CRAFT_IS_MOB(self));
+	if (CRAFT_MOB_GET_CLASS(self)->reach > 0.0)
+		return;
+	p = craft_mob_get_instance_private(self);
+	p->stagger = MAX(p->stagger, ticks);
 }
 
 /**

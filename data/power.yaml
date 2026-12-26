@@ -112,7 +112,7 @@ devices:
   - { block: power_meter, label: "Power meter", kind: meter }
 
   # ── loads ────────────────────────────────────────────────────────────
-  - { block: incandescent_lamp, label: "Incandescent lamp", kind: lamp, current: ac, min: 100, max: 130, watts: 60 }
+  - { block: incandescent_lamp, label: "Incandescent lamp", kind: lamp, current: ac, min: 100, max: 250, watts: 60 }
   - { block: led_lamp, label: "LED lamp", kind: lamp, current: any, min: 12, max: 250, watts: 12 }
   # a powered rail (0.30) runs like a lamp: while it has power its RUNNING bit is set and it pushes minecarts
   - { block: powered_rail, label: "Powered rail", kind: lamp, current: any, min: 12, max: 250, watts: 50 }

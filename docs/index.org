@@ -24,6 +24,7 @@ librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. The
 | [[file:gameplay/menus.org][Menus]] | the title menu: worlds (create, rename, back up, delete), servers, settings, the pause menu |
 | [[file:gameplay/cutscenes.org][Cutscenes]] | which there are and when, skipping, settings, =/cutscene= and =--cutscene= |
 | [[file:gameplay/photo-mode.org][Photo mode]] | the free camera, its limits, large and ray traced pictures, =--photo= for scripts |
+| [[file:control/index.org][Driving the game]] | =librecraftctl= and MCP: how scripts and AI agents play, the tools, and [[file:control/brain.org][the brain]], which plays by itself |
 | [[file:computers/index.org][Computers]] | the design of programmable in-game computers and their sandboxes |
 | [[file:modding/index.org][Modding]] | what a mod can add, installing and reloading them, buildings and train cars, world modes, the C API |
 | [[file:editor/index.org][Editor]] | opening worlds in lrgeditor, bulk operations over IPC, drawing buildings for mods |

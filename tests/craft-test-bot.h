@@ -88,6 +88,7 @@ typedef struct
 	guint            needs_flags;
 	guint            needs_packets;
 	gchar           *world_mode;      /* WELCOME's world-mode (0.54) */
+	GVariant        *welcome;         /* all of it (0.97) */
 	gboolean         grid_on;         /* GRID_STATE (0.55) */
 	CraftItemStack   grid_gear[3];
 	guint8           grid_where[96];
@@ -211,6 +212,7 @@ bot_free(
 	if (!craft_connection_is_closed(b->conn))
 		craft_connection_close(b->conn, "bye");
 	g_object_unref(b->conn);
+	g_clear_pointer(&b->welcome, g_variant_unref);
 	g_free(b->world_mode);
 	g_free(b->guide_chapter);
 	g_free(b->guide_title);
@@ -305,6 +307,8 @@ bot_pump(
 		switch (craft_packet_get_packet_type(p))
 		{
 		case CRAFT_PACKET_WELCOME:
+			g_clear_pointer(&b->welcome, g_variant_unref);
+			b->welcome = g_variant_ref(body);
 			g_variant_lookup(body, "player-id", "u", &b->id);
 			g_variant_lookup(body, "spawn", "(ddd)", &b->spawn[0], &b->spawn[1], &b->spawn[2]);
 			g_clear_pointer(&b->world_mode, g_free);
@@ -327,6 +331,24 @@ bot_pump(
 				cp.z = z;
 				key = craft_chunk_pos_key(&cp);
 				g_hash_table_insert(b->chunks, g_memdup2(&key, sizeof(key)), lrg_voxel_chunk_new_from_bytes(bytes, NULL));
+				break;
+			}
+		/* (0.97) a window to choose from: read as lines, the rows numbered */
+		case CRAFT_PACKET_MENU:
+			{
+				const gchar *title;
+				const gchar *words;
+				g_autoptr(GVariantIter) rows = NULL;
+				const gchar *label;
+				const gchar *line;
+				gboolean may;
+				guint n = 0;
+
+				g_variant_get(body, "(&s&sa(ssb))", &title, &words, &rows);
+				g_ptr_array_add(b->chat, g_strdup(title));
+				g_ptr_array_add(b->chat, g_strdup(words));
+				while (g_variant_iter_next(rows, "(&s&sb)", &label, &line, &may))
+					g_ptr_array_add(b->chat, g_strdup_printf("  %u. %s", ++n, label));
 				break;
 			}
 		case CRAFT_PACKET_GASES:

@@ -400,7 +400,7 @@ test_mode_file(
 	s = craft_world_mode_table_resolve(t, "zombie-survival", &error);
 	g_assert_no_error(error);
 	g_assert_nonnull(s);
-	g_assert_cmpstr(s->generator, ==, "city2");
+	g_assert_cmpstr(s->generator, ==, "city3");
 	g_assert_cmpint(s->inventory, ==, CRAFT_INVENTORY_SYSTEM_GRID);
 	g_assert_cmpint(s->death, ==, CRAFT_DEATH_RULE_BODY);
 	g_assert_true(s->need_water);

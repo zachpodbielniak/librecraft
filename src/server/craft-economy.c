@@ -701,6 +701,44 @@ take_item(
 	}
 }
 
+/**
+ * craft_economy_charge: (skip)
+ * @self: the server
+ * @s: who buys something from the world's own people
+ * @coin: the coin item
+ * @amount: coins, at least one
+ * @why: a few words for the ledger
+ *
+ * Takes the coins a player carries first and the rest from their account
+ * (0.97: traders knew only pockets and vending machines only accounts, so
+ * a rich player was turned away by one or the other).  Nothing is taken
+ * unless all of it can be.
+ *
+ * Returns: whether it was paid
+ */
+gboolean
+craft_economy_charge(
+	CraftServer  *self,
+	CraftSession *s,
+	guint16       coin,
+	guint         amount,
+	const gchar  *why
+){
+	guint cash = MIN(craft_inventory_count(s->inventory, coin), amount);
+
+	if (amount < 1)
+		return FALSE;
+	/* the account first: it can refuse, a pocket cannot */
+	if (amount > cash && !craft_economy_transfer(self, s->name, BANK, (gint64)amount - cash, why, NULL))
+		return FALSE;
+	if (cash > 0)
+	{
+		take_item(s->inventory, coin, cash);
+		s->inv_dirty = TRUE;
+	}
+	return TRUE;
+}
+
 /* gives @n of @item; what does not fit is dropped at the player's feet */
 static void
 give_item(
@@ -1026,6 +1064,19 @@ craft_economy_vending_action(
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "It is yours: /vend take empties it."));
 		return TRUE;
 	}
+	/* (0.97) what the account lacks and the pockets have goes in first; should
+	 * the sale then be refused it is in the account, not lost */
+	{
+		guint16 coin = craft_item_registry_lookup(self->items, "coin");
+		gint64 lacks = vm->price * (gint64)want - craft_economy_balance(self, s->name);
+
+		if (lacks > 0 && (gint64)craft_inventory_count(s->inventory, coin) >= lacks &&
+		    craft_economy_transfer(self, BANK, s->name, lacks, "deposit", NULL))
+		{
+			take_item(s->inventory, coin, (guint)lacks);
+			s->inv_dirty = TRUE;
+		}
+	}
 	if (!craft_economy_transfer(self, s->name, owner, vm->price * (gint64)want, "vending", &why))
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", why));
@@ -1148,6 +1199,111 @@ own_machine(
 }
 
 /**
+ * craft_economy_bank_menu: (skip)
+ * @self: the server
+ * @s: a player at a bank terminal
+ *
+ * The terminal's window (0.97): using one did nothing, and nothing said that
+ * one had to type.
+ */
+void
+craft_economy_bank_menu(
+	CraftServer  *self,
+	CraftSession *s
+){
+	static const guint sums[] = { 10, 50, 200 };
+	CraftChoices *c = craft_choices_new();
+	guint have = count_item(s->inventory, craft_item_registry_lookup(self->items, "coin"));
+	gint64 account = craft_economy_balance(self, s->name);
+	g_autofree gchar *words = g_strdup_printf("Your account: %" G_GINT64_FORMAT " coins. You carry %u.", account, have);
+	guint i;
+
+	craft_choices_add(c, have > 0, "/bank deposit menu", "Put in all you carry (%u)", have);
+	for (i = 0; i < G_N_ELEMENTS(sums); i++)
+	{
+		g_autofree gchar *line = g_strdup_printf("/bank withdraw %u menu", sums[i]);
+
+		craft_choices_add(c, account >= sums[i], line, "Take out %u", sums[i]);
+	}
+	{
+		gint64 all = CLAMP(account, 0, 36 * 64);
+		g_autofree gchar *line = g_strdup_printf("/bank withdraw %" G_GINT64_FORMAT " menu", MAX(all, 1));
+
+		craft_choices_add(c, all > 0, line, all < account ? "Take out as much as you can carry (%" G_GINT64_FORMAT ")" : "Take out all (%" G_GINT64_FORMAT ")", all);
+	}
+	craft_choices_send(c, s, "Bank terminal", words);
+}
+
+/* one's own vending machine: what it sells, for how much */
+static void
+vend_menu(
+	CraftServer         *self,
+	CraftSession        *s,
+	CraftVendingMachine *vm
+){
+	CraftChoices *c = craft_choices_new();
+	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+	const CraftItemDef *def;
+	guint count;
+	guint16 item = vend_item(vm, &count);
+	gint64 prices[4];
+	g_autofree gchar *sells = NULL;
+	g_autofree gchar *words = NULL;
+	guint i;
+
+	def = (item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->items, item) : NULL;
+	sells = (def != NULL) ? craft_recipe_humanize(def->name) : NULL;
+	words = (sells != NULL) ? g_strdup_printf("Yours. It sells %s, %u in stock, for %" G_GINT64_FORMAT " coins each.", sells, count, vm->price)
+	        : g_strdup_printf("Yours, and empty. The price is %" G_GINT64_FORMAT " coins each.", vm->price);
+	def = (held != NULL && !craft_item_stack_is_empty(held)) ? craft_item_registry_get(self->items, held->item) : NULL;
+	if (def != NULL)
+	{
+		g_autofree gchar *name = craft_recipe_humanize(def->name);
+
+		craft_choices_add(c, item == CRAFT_ITEM_NONE || item == held->item, "/vend stock menu", "Put in what you hold (%u %s)", held->count, name);
+	}
+	else
+		craft_choices_add(c, FALSE, "/vend stock menu", "Put in what you hold (nothing)");
+	prices[0] = MAX(vm->price - 1, 1);
+	prices[1] = vm->price + 1;
+	prices[2] = vm->price + 10;
+	prices[3] = MAX(vm->price / 2, 1);
+	for (i = 0; i < G_N_ELEMENTS(prices); i++)
+	{
+		g_autofree gchar *line = g_strdup_printf("/vend price %" G_GINT64_FORMAT " menu", prices[i]);
+
+		craft_choices_add(c, prices[i] != vm->price, line, "Ask %" G_GINT64_FORMAT " each", prices[i]);
+	}
+	craft_choices_add(c, item != CRAFT_ITEM_NONE, "/vend take menu", "Take everything out");
+	craft_choices_send(c, s, "Your vending machine", words);
+}
+
+/**
+ * craft_economy_vending_own: (skip)
+ * @self: the server
+ * @s: a player using a vending machine
+ * @entity: (nullable): what stands there
+ *
+ * Returns: whether it is theirs: its owner gets a window to run it with (0.97)
+ */
+gboolean
+craft_economy_vending_own(
+	CraftServer      *self,
+	CraftSession     *s,
+	CraftBlockEntity *entity
+){
+	const gchar *owner;
+
+	if (entity == NULL || !CRAFT_IS_VENDING_MACHINE(entity))
+		return FALSE;
+	owner = craft_block_entity_get_owner(entity);
+	if (owner == NULL || g_ascii_strcasecmp(owner, s->name) != 0)
+		return FALSE;
+	vend_menu(self, s, CRAFT_VENDING_MACHINE(entity));
+	return TRUE;
+}
+
+/**
  * craft_economy_command: (skip)
  * @self: the server
  * @from: (nullable): the player
@@ -1209,6 +1365,10 @@ craft_economy_command(
 	else if (g_strcmp0(cmd, "bank") == 0)
 	{
 		const gchar *sub = (argc > 0) ? argv[0] : "";
+		/* (0.97) from the terminal's window, which then shows how things stand */
+		gboolean menu = argc > 1 && g_strcmp0(argv[argc - 1], "menu") == 0;
+
+		argc -= menu ? 1 : 0;
 
 		if (from == NULL)
 			say(self, from, "bank: players only");
@@ -1254,12 +1414,16 @@ craft_economy_command(
 		else
 			say(self, from, "bank: deposit [COINS], withdraw COINS (your account: %" G_GINT64_FORMAT ")",
 			    craft_economy_balance(self, from->name));
+		if (menu && from != NULL && near_block(self, from, "bank_terminal", BANK_REACH, NULL))
+			craft_economy_bank_menu(self, from);
 	}
 	else if (g_strcmp0(cmd, "vend") == 0)
 	{
 		const gchar *sub = (argc > 0) ? argv[0] : "";
 		CraftVendingMachine *vm = (from != NULL) ? own_machine(self, from, op) : NULL;
+		gboolean menu = argc > 1 && g_strcmp0(argv[argc - 1], "menu") == 0;
 
+		argc -= menu ? 1 : 0;
 		if (vm == NULL)
 			say(self, from, "vend: stand within five blocks of your vending machine");
 		else if (g_strcmp0(sub, "price") == 0 && argc >= 2 && parse_amount(argv[1], &amount))
@@ -1314,6 +1478,8 @@ craft_economy_command(
 		}
 		else
 			say(self, from, "vend: price COINS, stock (what you hold), take");
+		if (menu && vm != NULL)
+			vend_menu(self, from, vm);
 	}
 	else if (g_strcmp0(cmd, "economy") == 0)
 	{

@@ -47,6 +47,8 @@ world_setup(
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
 	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
+	/* (a bolt out of the blue burnt the generator of a shelf now and then) */
+	craft_config_set_boolean(w->config, "server.weather.lightning", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
 	w->server = craft_server_new(w->config, w->dir);
 	craft_server_set_owner(w->server, "Hero");

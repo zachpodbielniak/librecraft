@@ -393,7 +393,7 @@ test_faults(
 	gconstpointer  data
 ){
 	g_autoptr(CraftBlockEntity) gen = unit(f, "combustion_generator");
-	g_autoptr(CraftBlockEntity) bulb = unit(f, "incandescent_lamp");     /* AC 100-130 V */
+	g_autoptr(CraftBlockEntity) bulb = unit(f, "incandescent_lamp");     /* AC 100-250 V */
 	g_autoptr(CraftBlockEntity) flood = unit(f, "floodlight");           /* AC 200-250 V */
 	g_autoptr(CraftBlockEntity) b12 = unit(f, "lead_acid_battery");
 	g_autoptr(CraftBlockEntity) b24 = unit(f, "lead_acid_battery");
@@ -411,11 +411,20 @@ test_faults(
 	g_assert_cmpint(flows[1].fault, ==, CRAFT_POWER_FAULT_WRONG_CURRENT);
 	g_assert_cmpfloat(flows[1].given, ==, 0.0);
 
-	/* a 120 V bulb on the generator's 240 V: over 110 %, it burns (the grid destroys it) */
+	/* a bulb on the generator's 240 V, as the guide has it, shines (0.97; it burnt before) */
 	solve(wire(f, "cable"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, gen, 0u, bulb, 0u, flood, 0u, NULL);
-	g_assert_cmpint(flows[1].fault, ==, CRAFT_POWER_FAULT_OVERVOLTAGE);
+	g_assert_cmpint(flows[1].fault, ==, CRAFT_POWER_FAULT_NONE);
 	g_assert_cmpint(flows[2].fault, ==, CRAFT_POWER_FAULT_NONE);
 	g_assert_cmpfloat_with_epsilon(flows[2].given, 400.0, 1e-9);
+
+	/* a gas turbine's 480 V is over 110 % of what it takes: it burns (the grid destroys it) */
+	{
+		g_autoptr(CraftBlockEntity) turbine = unit(f, "gas_turbine");
+
+		g_assert_cmpuint(craft_fluid_handler_fill(CRAFT_FLUID_HANDLER(turbine), g_intern_static_string("natural_gas"), 1000, FALSE), ==, 1000);
+		solve(wire(f, "industrial_cable"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, turbine, 0u, bulb, 0u, NULL);
+		g_assert_cmpint(flows[1].fault, ==, CRAFT_POWER_FAULT_OVERVOLTAGE);
+	}
 
 	/* a 240 V floodlight on 120 V (an inverter's second setting): too low, it does not run */
 	{

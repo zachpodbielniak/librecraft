@@ -1840,6 +1840,39 @@ craft_train_tick_all(
 	meetings(self, rail, before);
 }
 
+/**
+ * craft_railway_longest: (skip)
+ * @self: the server
+ * @s: a player
+ *
+ * Returns: how many cars, engines among them, the longest train of theirs
+ *   (or of their party's) has (0.97)
+ */
+guint
+craft_railway_longest(
+	CraftServer        *self,
+	const CraftSession *s
+){
+	CraftRailway *rail = self->railway;
+	GHashTableIter iter;
+	gpointer v;
+	guint n = 0;
+
+	if (rail == NULL)
+		return 0;
+	g_rec_mutex_lock(&rail->lock);
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const Train *t = v;
+
+		if ((t->owner != NULL && g_ascii_strcasecmp(t->owner, s->name) == 0) || (t->party != 0 && t->party == s->party_id))
+			n = MAX(n, t->cars->len);
+	}
+	g_rec_mutex_unlock(&rail->lock);
+	return n;
+}
+
 /* ── riders ──────────────────────────────────────────────────────────── */
 
 /* where seat @seat of car @index is */
@@ -2290,6 +2323,31 @@ refuel(
 		car->water += FILL_MB;
 		empty = "bucket";
 	}
+	/* a jerry can (0.97): as much of what is in it as goes in */
+	else if (g_strcmp0(def->name, "jerry_can") == 0)
+	{
+		guint mb;
+		const gchar *fluid = craft_jerry_can_look(held->data, &mb);
+		g_autofree gchar *name = (fluid != NULL) ? g_strdup_printf("%s_canister", fluid) : NULL;
+		guint put = (guint)MIN((gdouble)mb, MAX(0.0, floor(rs->tank - car->fuel)));
+
+		if (rs->traction == CRAFT_TRACTION_STEAM || rs->tank == 0)
+			return FALSE;
+		if (fluid == NULL || craft_rolling_stock_fuel_value(rs, name) <= 0.0 || put == 0)
+		{
+			craft_rail_tell(s, "%s", fluid == NULL ? "The can is empty." : put == 0 ? "The tank is full." : "It does not burn that.");
+			return TRUE;
+		}
+		car->fuel += put;
+		g_free(car->fuel_name);
+		car->fuel_name = g_strdup(fluid);
+		left.data = craft_jerry_can_pack(mb - put, fluid);
+		craft_inventory_set(s->inventory, s->selected, &left);
+		s->inv_dirty = TRUE;
+		craft_guide_event(self, s, CRAFT_GUIDE_GOAL_FUEL, "train", 1);
+		craft_rail_tell(s, "%s: fuel %.0f mB.", rs->label, car->fuel);
+		return TRUE;
+	}
 	else
 	{
 		value = craft_rolling_stock_fuel_value(rs, def->name);
@@ -2332,6 +2390,7 @@ refuel(
 		}
 		s->inv_dirty = TRUE;
 	}
+	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_FUEL, "train", 1);
 	craft_rail_tell(s, "%s: %s %.0f %s.", rs->label,
 	                rs->traction == CRAFT_TRACTION_STEAM ? (empty != NULL ? "water" : "fire") : "fuel",
 	                rs->traction == CRAFT_TRACTION_STEAM ? (empty != NULL ? car->water : car->fuel) : car->fuel,

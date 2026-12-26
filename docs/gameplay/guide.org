@@ -90,6 +90,9 @@ chapters:
 | =reach: [village, town, metro, compound]= | they stand in one |
 | =research: [nodes]= | =count= of these nodes of =data/research.yaml= are researched |
 | =nights: N= | they lived from dusk to dawn, N times |
+| =drive: [train, truck, ...]= | they drove it =count= blocks (0.97; =train= is any locomotive, the others names of =data/vehicles.yaml=) |
+| =fuel: [train, truck, ...]= | they put fuel in one (0.97) |
+| =cars: N= | they, or their party, have a train of N cars, engines counted (0.97) |
 
 - A name with =#= in front is a tag of =data/tags.yaml= (=#logs=, =#planks=).
 - ={inventory}=, ={use}=, ={attack}=, ={recipe_book}= and the other names of =client.controls.keys= become the player's key or button.

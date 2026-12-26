@@ -1628,6 +1628,15 @@ town_may_furnish(
 		return town_in_shape(f, 0, CLAMP(u, 0, f->w - 1), CLAMP(v, 0, f->d - 1));
 	if (!town_in_shape(f, fl, u, v) || (fl == 0 && town_cellar_keeps(f, u, v)))
 		return FALSE;
+	/* (0.97) the stairs, the cells before their foot, and where they arrive stay
+	 * clear: a cabinet stood on the first step, a bed before it */
+	if (f->city->climbs && f->floors > 1 && f->d > f->fh + 3 && v > 0)
+	{
+		if (u == f->w - 2 && v >= f->d - 2 - f->fh && v <= f->d - 2)
+			return FALSE;
+		if (u == f->w - 3 && (v >= f->d - 3 || (fl > 0 && v == f->d - 2 - f->fh)))
+			return FALSE;
+	}
 	return v == 0 || !on_wall(f, fl, u, v);
 }
 
@@ -1825,14 +1834,21 @@ town_shell(
 	{
 		gint yb = f->gy + fl * f->fh;
 		gint k;
+		Frame bare = *f;
 
+		/* (the stairs are no furniture: they go where none may) */
+		if (city->climbs)
+			bare.shaped = FALSE;
 		for (k = 0; k < f->fh; k++)
 		{
 			gint sv = f->d - 2 - k;
 
+			/* solid under them; but not where the flight below runs, whose
+			 * climbers need the room for their heads (0.97: nobody got past
+			 * the second floor) */
 			for (y = yb + 1; y < yb + 1 + k; y++)
-				town_raw(f, f->w - 2, y, sv, bp->floor);
-			city_fixture(f, f->w - 2, yb + 1 + k, sv, city->planks_stairs, 0, 1, 0);
+				town_raw(f, f->w - 2, y, sv, (city->climbs && fl > 0) ? LRG_VOXEL_AIR : bp->floor);
+			city_fixture(&bare, f->w - 2, yb + 1 + k, sv, city->planks_stairs, 0, 1, 0);
 			town_raw(f, f->w - 2, yb + 2 + k, sv, LRG_VOXEL_AIR);
 			town_raw(f, f->w - 2, yb + f->fh, sv, LRG_VOXEL_AIR);
 		}

@@ -42,6 +42,8 @@ CLIENT_BIN_OBJECTS := $(OBJDIR)/bin/librecraft.o
 SERVER_BIN_OBJECTS := $(OBJDIR)/bin/librecraft-server.o
 WORLDMAP_OBJECTS   := $(OBJDIR)/bin/tools/craft-worldmap.o
 WORLDMAP           := $(OUTDIR)/craft-worldmap
+CTL_OBJECTS        := $(OBJDIR)/bin/tools/librecraftctl.o
+CTL_BIN            := $(OUTDIR)/librecraftctl
 LOADTEST_OBJECTS   := $(OBJDIR)/bin/tools/craft-loadtest.o
 LOADTEST           := $(OUTDIR)/craft-loadtest
 BAKEMODELS_OBJECTS := $(OBJDIR)/bin/tools/craft-bake-models.o
@@ -78,7 +80,7 @@ MOD_CFLAGS := $(CSTD) -fPIC -O2 -g -D_GNU_SOURCE $(CFLAGS_INC) $(LRG_CFLAGS) $(L
 PUBLIC_HEADERS := src/librecraft.h $(sort $(shell find src/common src/server -name '*.h' ! -name '*-private.h' 2>/dev/null))
 CLIENT_PUBLIC_HEADERS := $(sort $(shell find src/client -name '*.h' ! -name '*-private.h' 2>/dev/null))
 
-BINS := $(SERVER_BIN)
+BINS := $(SERVER_BIN) $(CTL_BIN)
 ifeq ($(CLIENT),1)
 BINS += $(CLIENT_BIN)
 endif
@@ -219,6 +221,10 @@ $(WORLDMAP): $(WORLDMAP_OBJECTS) $(LIB_SHARED)
 	$(CC) $(EXE_LDFLAGS) -o $@ $(WORLDMAP_OBJECTS) $(RPATH_FLAGS) \
 		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
 
+$(CTL_BIN): $(CTL_OBJECTS) $(LIB_SHARED)
+	$(CC) $(EXE_LDFLAGS) -o $@ $(CTL_OBJECTS) $(RPATH_FLAGS) \
+		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
+
 $(LOADTEST): $(LOADTEST_OBJECTS) $(LIB_SHARED)
 	$(CC) $(EXE_LDFLAGS) -o $@ $(LOADTEST_OBJECTS) $(RPATH_FLAGS) \
 		-L$(OUTDIR) -llibrecraft $(LIB_LIBS)
@@ -297,6 +303,8 @@ endif
 	@# binaries live beside the libraries (their rpath is $$ORIGIN); bin gets wrappers
 	install -m 0755 $(SERVER_BIN) "$(LOCAL_LIBDIR)/librecraft-server"
 	$(call craft_wrapper,$(LOCAL_LIBDIR)/librecraft-server,$(LOCAL_BINDIR)/librecraft-server,$(LOCAL_GAME_DIR))
+	install -m 0755 $(CTL_BIN) "$(LOCAL_LIBDIR)/librecraftctl"
+	$(call craft_wrapper,$(LOCAL_LIBDIR)/librecraftctl,$(LOCAL_BINDIR)/librecraftctl,$(LOCAL_GAME_DIR))
 ifeq ($(CLIENT),1)
 	install -m 0755 $(CLIENT_BIN) "$(LOCAL_LIBDIR)/librecraft"
 	$(call craft_wrapper,$(LOCAL_LIBDIR)/librecraft,$(LOCAL_BINDIR)/librecraft,$(LOCAL_GAME_DIR))
@@ -321,7 +329,7 @@ install-mods-local:
 
 .PHONY: uninstall-local  ## Remove what install-local put in LOCAL_BINDIR and LOCAL_DATADIR
 uninstall-local:
-	rm -f "$(LOCAL_BINDIR)/librecraft" "$(LOCAL_BINDIR)/librecraft-server" "$(LOCAL_BINDIR)/lrgeditor-librecraft" \
+	rm -f "$(LOCAL_BINDIR)/librecraft" "$(LOCAL_BINDIR)/librecraft-server" "$(LOCAL_BINDIR)/librecraftctl" "$(LOCAL_BINDIR)/lrgeditor-librecraft" \
 		"$(LOCAL_DATADIR)/applications/org.librecraft.Librecraft.desktop" \
 		"$(LOCAL_DATADIR)/icons/hicolor/256x256/apps/org.librecraft.Librecraft.png"
 	@# the game directory minus saves and mods, which are the user's own
@@ -352,7 +360,7 @@ endef
 install: all
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBDIR) $(DESTDIR)$(PKGCONFIGDIR) \
 		$(DESTDIR)$(INCLUDEDIR)/librecraft-$(API_VERSION) $(DESTDIR)$(DATADIR)/librecraft
-	install -m 0755 $(SERVER_BIN) $(DESTDIR)$(BINDIR)/
+	install -m 0755 $(SERVER_BIN) $(CTL_BIN) $(DESTDIR)$(BINDIR)/
 	install -m 0755 $(LIB_SHARED) $(DESTDIR)$(LIBDIR)/
 	ln -sf $(notdir $(LIB_SHARED)) $(DESTDIR)$(LIBDIR)/$(LIB_SONAME)
 	ln -sf $(LIB_SONAME) $(DESTDIR)$(LIBDIR)/$(LIB_DEVLINK)
@@ -379,7 +387,7 @@ endif
 
 .PHONY: uninstall  ## Remove what install put under PREFIX
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/librecraft $(DESTDIR)$(BINDIR)/librecraft-server \
+	rm -f $(DESTDIR)$(BINDIR)/librecraft $(DESTDIR)$(BINDIR)/librecraft-server $(DESTDIR)$(BINDIR)/librecraftctl \
 		$(DESTDIR)$(LIBDIR)/$(LIB_NAME).so* $(DESTDIR)$(LIBDIR)/$(CLIENT_LIB_NAME).so* \
 		$(DESTDIR)$(PKGCONFIGDIR)/$(notdir $(PC_FILE)) \
 		$(DESTDIR)$(DATADIR)/applications/org.librecraft.Librecraft.desktop \

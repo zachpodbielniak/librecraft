@@ -73,3 +73,17 @@ A party lasts while two are in it, also when they log off or the server restarts
 - *PARTY* (protocol 30) goes to each member twice a second and when something changes; an empty one says they are in none.
 - *Saved* in =parties.yaml= ([[file:../architecture/save-format.org][world format]] 37). Invitations are not saved.
 - *Tests*: =tests/test-party.c=, and =/portal/party= in =tests/test-portal.c=.
+
+* How players look to each other
+:PROPERTIES:
+:CUSTOM_ID: looks
+:END:
+[[file:../images/m90-player.png]]
+
+- *A player is a person* (0.97), not a box: one of five townspeople's models, picked by the name, so the same player looks the same to everyone. They walk with a stride, and what is in their hands is in their hands.
+- *Movement is smooth.* A client gets twenty places a second and draws the way between them.
+- *Names.* A name is over whoever can be seen, up to 64 blocks away. Walls hide the names of others; your party's show through them.
+- In photo mode and cutscenes you look like that yourself.
+- *When the server goes away,* the screen says why, and *Join Again* takes you back.
+
+=craft_client_draw_person()= in =src/client/craft-client-assets.c= draws them.

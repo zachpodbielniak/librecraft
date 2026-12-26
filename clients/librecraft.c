@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+static gchar   *opt_control = NULL;
 static gchar    *opt_config = NULL;
 static gchar    *opt_world = NULL;
 static gchar    *opt_connect = NULL;
@@ -82,6 +83,8 @@ static GOptionEntry entries[] = {
 	{ "pad", 0, 0, G_OPTION_ARG_STRING, &opt_pad,
 	  "Play with a pretend gamepad that presses BUTTONS, e.g. \"down*2,a,wait,b\" (for screenshots)", "BUTTONS" },
 	{ "show-pause", 0, 0, G_OPTION_ARG_NONE, &opt_show_pause, "Open the pause menu once joined (for screenshots)", NULL },
+	{ "control", 0, 0, G_OPTION_ARG_STRING, &opt_control,
+	  "Let librecraftctl and agents drive this game through a socket: a path, or a NAME under $XDG_RUNTIME_DIR/librecraft (see librecraftctl --help)", "NAME" },
 	{ "no-audio", 0, 0, G_OPTION_ARG_NONE, &opt_no_audio, "Open no audio device: play silently (tests, screenshots); the settings are untouched", NULL },
 	{ "generate-key", 0, G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, (gpointer)take_key_name,
 	  "Make a key (in ~/.config/librecraft/keys; NAME defaults to id_ed25519), print its public line and exit", "NAME" },
@@ -373,6 +376,12 @@ main(
 			return EXIT_FAILURE;
 		}
 		craft_client_set_view(client, g_ascii_strtod(parts[0], NULL), g_ascii_strtod(parts[1], NULL));
+	}
+
+	if (opt_control != NULL && !craft_client_serve_control(client, opt_control, &error))
+	{
+		g_printerr("librecraft: --control: %s\n", error->message);
+		return EXIT_FAILURE;
 	}
 
 	/* a world or a server named on the command line skips the menu */

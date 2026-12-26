@@ -26,7 +26,7 @@ The walkthrough: [[file:guides/haul-or-nothing.org][Your first raid in haul-or-n
 :END:
 | | |
 |-+-|
-| world | the =city2= generator (0.67; [[file:../world/city.org][cities, towns and villages]]) |
+| world | the =city3= generator (0.97; [[file:../world/city.org][cities, towns and villages]]) |
 | inventory | the [[file:inventory-grid.org][grid]]; an alpha secure container |
 | death | a body that lasts two days; you come back wearing a chest rig, with a pocket knife, a pistol, 24 rounds and a bandage |
 | needs | food and water |

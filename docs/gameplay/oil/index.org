@@ -28,6 +28,9 @@
 
 Every machine here is an electrical load: it works a tick only with 90 % of its watts (see [[file:../power/index.org][electricity]]); its window shows the power it got and what it is waiting for. Fluids move through pipes to anything that takes them: tanks (one fluid each; a tank fills empty canisters with 1000 mB of a fluid that has a canister), machines, generators.
 
+- *Fuel into canisters.* Use a refinery, a tank or a fuel pump with an empty canister or a jerry can in the hand (0.97): it is filled. A refinery gives what it has most of, then the next.
+- *Wire.* A pumpjack (3 kW) and a refinery (5 kW) draw 33 A at 240 V together. AC wire carries 30 and melts: lay [[file:../power/wiring.org][industrial cable]], or give each its own generator.
+
 ** Finding oil
 - *Reservoirs* (since 0.5): pockets of crude 64-220 blocks below sea level in about 40 % of 128-block cells, sweet, sour or heavy, with a pressure that falls as they are pumped. Some seep to the surface.
 - *Shale plays* (0.26): in about a third of cells, a thin wide layer (4-9 blocks thick, 40-60 blocks across, 90-230 below sea) of tight rock holding 2-6 mB of oil and 0.5-2 mB of gas per mB of oil in every block. A pumpjack gets nothing from it; a fracking rig does. A cell may have both.

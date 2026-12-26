@@ -184,6 +184,7 @@ draw_item_over(
 ){
 	gint side = MIN(w, h);
 
+	craft_input_note_slot(st->item, st->count, x + (w - side) / 2, y + (h - side) / 2, side);
 	DrawRectangle(x + scale, y + scale, w - 2 * scale, h - 2 * scale, (Color){ 70, 76, 86, 235 });
 	DrawRectangleLines(x + scale, y + scale, w - 2 * scale, h - 2 * scale, (Color){ 150, 160, 175, 255 });
 	/* the icon square in the middle, as big as the narrow side */
@@ -320,8 +321,7 @@ draw_box(
 	Hover                *hv,
 	gint                  scale
 ){
-	DrawRectangle(x, y, w, h, (Color){ 40, 44, 52, 235 });
-	DrawRectangleLines(x, y, w, h, (Color){ 120, 125, 135, 255 });
+	craft_look_slot(x, y, w, h, scale);
 	craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)w, (gfloat)h });
 	if (!craft_item_stack_is_empty(st))
 		draw_item_over(self, st, x, y, w, h, scale);
@@ -381,6 +381,51 @@ draw_container_grids(
 }
 
 /**
+ * craft_client_grid_scale: (skip)
+ * @self: a client with the grid inventory
+ * @cell: (out) (optional): how large its cells are
+ *
+ * What is worn decides how many rows there are: the largest scale at which
+ * all of them fit beside the crafting window (0.97).
+ *
+ * Returns: the scale of both
+ */
+gint
+craft_client_grid_scale(
+	CraftClient *self,
+	gint        *cell
+){
+	static const guint worn[4] = { AT_POCKETS, AT_RIG, AT_BACKPACK, AT_SECURE };
+	gint scale = craft_client_gui_scale(self);
+	gint across = (self->grid_open_case >= 0) ? 24 : 17;
+	gint rows = 5;       /* weapons and gear */
+	gint captions = 80;  /* theirs, the top's button and the bottom's line */
+	gint size = 0;
+	guint i;
+	guint g;
+
+	for (i = 0; i < G_N_ELEMENTS(worn); i++)
+	{
+		const CraftGearContainer *c = container_of(self, worn[i]);
+		guint tallest = 0;
+
+		for (g = 0; c != NULL && g < c->n_grids; g++)
+			tallest = MAX(tallest, c->grids[g].h);
+		rows += (gint)tallest;
+		captions += (tallest > 0) ? 16 : 0;
+	}
+	for (; scale >= 1; scale--)
+	{
+		size = MIN((self->height - captions * scale) / rows, (self->width - 306 * scale) / across);
+		if (size >= 13 * scale || scale == 1)
+			break;
+	}
+	if (cell != NULL)
+		*cell = CLAMP(size, 10, 24 * MAX(scale, 1));
+	return MAX(scale, 1);
+}
+
+/**
  * craft_client_grid_draw: (skip)
  * @self: the client
  * @right: (out): the panel's right edge, where the classic window may start
@@ -395,13 +440,11 @@ craft_client_grid_draw(
 ){
 	static const gchar *const weapon_names[4] = { "Primary", "Secondary", "Holster", "Melee" };
 	static const gchar *const gear_names[3] = { "Rig", "Backpack", "Secure" };
-	gint scale = craft_client_gui_scale(self);
-	/* cells as big as the screen's height allows: about twenty rows of them (weapons,
-	 * gear, pockets, a rig, a big backpack, the secure container) and their captions */
-	gint cell = CLAMP((self->height - 150 * scale) / 20, 14 * scale, 30 * scale);
+	gint cell = 0;
+	gint scale = craft_client_grid_scale(self, &cell);
 	gint x0 = 10 * scale;
 	gint y = 30 * scale;   /* under the recipe book's button */
-	gint panel_w = MIN(self->width / 2 - 20 * scale, (self->grid_open_case >= 0 ? 24 : 17) * cell);
+	gint panel_w = (self->grid_open_case >= 0 ? 24 : 17) * cell;
 	Vector2 mouse = craft_ui_mouse();
 	Hover hv;
 	guint i;
@@ -410,7 +453,7 @@ craft_client_grid_draw(
 	hv.take = -1;
 	hv.put_where = -1;
 	hv.item_slot = -1;
-	DrawRectangle(x0 - 6 * scale, y - 6 * scale, panel_w + 12 * scale, self->height - y, (Color){ 25, 28, 34, 230 });
+	craft_look_panel(x0 - 6 * scale, y - 6 * scale, panel_w + 12 * scale, self->height - y, scale);
 
 	/* 1. weapons: long slots for guns, short for the holster and melee */
 	draw_text_shadow("Weapons (keys 1-4)", x0, y, 8 * scale, RAYWHITE);
@@ -444,11 +487,16 @@ craft_client_grid_draw(
 	if (self->grid_open_case >= 0)
 		draw_container_grids(self, "Open case (right-click it to close)", PUT_CASE, x0 + 17 * cell, 30 * scale + 5 * cell + 36 * scale,
 		                     cell, mouse, &hv, scale);
-	draw_text_shadow(craft_ui_pad_mode() ? TextFormat("%s: turn   %s: quick slot   (on a case, half opens it)",
-	                                                  craft_pad_role_label(self->pad, "trigger-left"),
-	                                                  craft_pad_role_label(self->pad, "trigger-right"))
-	                 : "click: take / put   right: half   R: turn   5-9: quick slot   right-click a case: open",
-	                 x0, self->height - 14 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+	/* (two lines: one ran out of the panel, into the hotbar) */
+	if (craft_ui_pad_mode())
+		draw_text_shadow(TextFormat("%s: turn   %s: quick slot   (on a case, half opens it)", craft_pad_role_label(self->pad, "trigger-left"),
+		                            craft_pad_role_label(self->pad, "trigger-right")),
+		                 x0, self->height - 12 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+	else
+	{
+		draw_text_shadow("click: take / put   right: half   R: turn", x0, self->height - 24 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+		draw_text_shadow("5-9: quick slot   right-click a case: open", x0, self->height - 15 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+	}
 	*right = x0 + panel_w + 10 * scale;
 
 	/* 4. the stack under the mouse: its name and size */
@@ -458,8 +506,7 @@ craft_client_grid_draw(
 		CraftGridSize sz = craft_gear_table_size_of(self->gear_table, hv.tip->item);
 
 		if (def != NULL)
-			draw_text_shadow(TextFormat("%s  (%ux%u)", def->name, sz.w, sz.h), (gint)mouse.x + 12, (gint)mouse.y - 4, 8 * scale,
-			                 RAYWHITE);
+			craft_client_tooltip(self, hv.tip, TextFormat("%u x %u cells", sz.w, sz.h));
 	}
 
 	/* 5. keys and clicks */
@@ -574,6 +621,7 @@ void
 craft_client_grid_reset(
 	CraftClient *self
 ){
+	self->weapon_pick = TRUE;
 	self->grid_on = FALSE;
 	self->grid_open_case = -1;
 	self->grid_rot = FALSE;

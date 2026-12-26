@@ -108,6 +108,8 @@ Every change applies at once and is written to the configuration file (=~/.confi
 
 Mesh settings (ambient occlusion, smooth lighting, distant terrain) remesh the loaded chunks once; the view distance is sent to the server so it streams that much.
 
+*GUI scale* (0.97): 0 picks one from the window's height for everything (720 lines: 2, 1080: 3), and a window that would not fit takes the next smaller one. Before, windows and the HUD had half the size of the menus.
+
 * Pause menu
 :PROPERTIES:
 :CUSTOM_ID: pause

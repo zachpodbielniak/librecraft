@@ -216,7 +216,7 @@ craft_client_combat_hud(
 		guint16 round = craft_gun_data_round(data);
 		const CraftItemDef *def = (round != 0) ? craft_item_registry_get(self->items, round) : NULL;
 		g_autofree gchar *text = g_strdup_printf("%u / %u  %s%s", craft_gun_data_count(data), gun->magazine,
-		                                         def != NULL ? def->name : "empty",
+		                                         def != NULL ? craft_client_item_label(self, def->id) : "empty",
 		                                         craft_gun_data_fouling(data) > 120 ? "  (fouled)" : "");
 
 		DrawText(text, cx + 40 * scale, y - 10 * scale, 8 * scale, RAYWHITE);

@@ -59,6 +59,7 @@ Open the inventory (E). Your grid panel is on the left. On the right are the cra
 | turn it | R before you click (the stack on the cursor shows how it will lie) |
 | add to a stack | click the same item: it stacks up to its full stack |
 | wear | click the rig, backpack or secure slot with one on the cursor; what was in it comes back out into its grid |
+| take from a chest or the ground | a rig or backpack goes straight on when you wear none (0.97) |
 | take off | click a worn rig or backpack: it comes off with what is in it inside |
 | a weapon in its slot | click the slot with the weapon on the cursor (a gun in a melee slot is refused) |
 | bind to a quick slot | hover over a stack and press 5-9 |
@@ -67,6 +68,10 @@ Open the inventory (E). Your grid panel is on the left. On the right are the cra
 | open or close a case | right-click it |
 
 When anything puts something into your inventory (picking up, a trade, a machine, a respawn kit), it is placed where it fits: weapons to an empty slot that suits them, the rest to the pockets, then the rig, then the backpack. With no room, it falls at your feet, and the chat says so. What lies on the ground and fits nowhere stays there (0.71) until you have room for it.
+
+*Looting* (0.97). A container's window has a *Take all* button, and is called what it is: a locker, a fridge, a gun rack. A shift click or /Take all/ takes what there is room for; armour goes on when its place is free; the rest stays where it is ("No room for the rest") and no longer falls at your feet.
+
+The panel, its cells and the window beside it are as large as the screen allows for what you wear.
 
 * Death and bodies
 :PROPERTIES:

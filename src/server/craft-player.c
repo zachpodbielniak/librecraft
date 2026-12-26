@@ -761,6 +761,32 @@ shelter_tick(
 		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHAT, g_variant_new("(s)", "You can be attacked again.")));
 }
 
+/* what killed them, as one would say it; %NULL when nobody knows */
+static gchar *
+died_of(
+	CraftSession *s
+){
+	static const struct { const gchar *cause; const gchar *words; } known[] = {
+		{ "fall", "a fall" }, { "starvation", "hunger" }, { "thirst", "thirst" }, { "cold", "the cold" }, { "heat", "the heat" },
+		{ "suffocation", "no air to breathe" }, { "fumes", "bad air in a closed room" }, { "lava", "lava" }, { "fire", "fire" },
+		{ "explosion", "an explosion" }, { "lightning", "lightning" }, { "radiation", "radiation" }, { "infection", "an infected bite" },
+		{ "bleeding", "bleeding" }, { "crash", "a crash" }, { "train", "a train" }, { "void", "the void" }
+	};
+	guint i;
+
+	if ((g_strcmp0(s->last_hurt_by, "mob") == 0 || g_strcmp0(s->last_hurt_by, "weapon") == 0) && s->last_hurt_kind != NULL)
+	{
+		g_autofree gchar *who = craft_recipe_humanize(s->last_hurt_kind);
+
+		who[0] = g_ascii_tolower(who[0]);
+		return g_strdup_printf("%s %s", strchr("aeiou", who[0]) != NULL ? "an" : "a", who);
+	}
+	for (i = 0; i < G_N_ELEMENTS(known); i++)
+		if (g_strcmp0(known[i].cause, s->last_hurt_by) == 0)
+			return g_strdup(known[i].words);
+	return NULL;
+}
+
 static void
 die(
 	CraftServer     *self,
@@ -844,7 +870,12 @@ die(
 	s->shelter_ticks = 0;
 	s->inv_dirty = TRUE;
 	s->health_dirty = TRUE;
-	announce(self, g_strdup_printf("%s died", s->name));
+	{
+		g_autofree gchar *of = died_of(s);
+
+		announce(self, (of != NULL) ? g_strdup_printf("%s died: %s", s->name, of) : g_strdup_printf("%s died", s->name));
+	}
+	s->last_hurt_kind = NULL;
 	s->last_hurt_by = NULL;
 }
 
@@ -867,6 +898,9 @@ craft_player_hurt_by(
 	const gchar     *cause
 ){
 	/* (0.96) just back in the world: nobody's bullet, claw or bomb; a fall or a fire hurts as ever */
+	/* (0.97) set down on a mountain top or over an edge: arriving hurts nobody */
+	if (s->shelter_wait > 0 && g_strcmp0(cause, "fall") == 0)
+		return;
 	if (s->shelter_ticks > 0 && (g_strcmp0(cause, "weapon") == 0 || g_strcmp0(cause, "mob") == 0 || g_strcmp0(cause, "explosion") == 0))
 		return;
 	if (cause != NULL && s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead && amount > 0.0 && s->hurt_cooldown == 0)
@@ -1605,6 +1639,21 @@ handle_use_block(
 		return;
 	}
 
+	/* (0.97) the core tells what it guards */
+	if (g_strcmp0(name, "base_core") == 0)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+		                                              "A hideout's core: nothing attacks or appears around it. A hideout expansion beside it makes that larger."));
+		return;
+	}
+	/* (0.97) a bank terminal, and one's own vending machine */
+	if (g_strcmp0(name, "bank_terminal") == 0)
+	{
+		craft_economy_bank_menu(self, s);
+		return;
+	}
+	if (g_strcmp0(name, "vending_machine") == 0 && craft_economy_vending_own(self, s, craft_region_block_entity_at(region, x, y, z)))
+		return;
 	/* a points lever (0.48) */
 	if (craft_railway_use_block(self, region, s, name, x, y, z))
 		return;
@@ -1616,6 +1665,9 @@ handle_use_block(
 		return;
 	/* the ship to Mars (0.79) */
 	if (craft_ships_use_block(self, region, s, name, x, y, z))
+		return;
+	/* a canister or a jerry can is filled at a fuel pump, a tank or a refinery (0.97) */
+	if ((g_strcmp0(name, "fuel_pump") == 0 || g_strcmp0(name, "tank") == 0 || g_strcmp0(name, "refinery") == 0) && craft_vehicles_fill_can(self, region, s, x, y, z))
 		return;
 	/* a fuel pump fills the player's vehicle (or one near the pump) when it can */
 	if (g_strcmp0(name, "fuel_pump") == 0 && held == NULL && craft_vehicles_use_pump(self, region, s, x, y, z))
@@ -1645,7 +1697,8 @@ handle_use_block(
 					if (line == NULL)
 						line = g_strdup("Nothing to set on this.");
 				}
-				else if (held == NULL)
+				/* (0.97) a switch flips and a breaker resets whatever one holds */
+				else if (held == NULL || g_strcmp0(name, "power_switch") == 0 || g_strcmp0(name, "breaker") == 0)
 					line = craft_power_device_toggle(CRAFT_POWER_DEVICE(pbe));
 			}
 		}
@@ -1823,6 +1876,20 @@ craft_player_send_container(
 		                                                     craft_inventory_to_variant(inv), g_variant_dict_end(&props))));
 		return;
 	}
+	/* (0.97) a locker, a fridge or a shelf is called what it is, not a chest */
+	if (s->container_vehicle == 0 && inv != NULL && g_strcmp0(craft_block_entity_get_kind(be), "chest") == 0)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(region->world, s->container[0], s->container[1], s->container[2]);
+		g_autofree gchar *title = craft_recipe_humanize(lrg_voxel_block_registry_get_name(self->registry, id));
+		GVariantDict props;
+
+		g_variant_dict_init(&props, NULL);
+		g_variant_dict_insert(&props, "title", "s", *title != '\0' ? title : "Chest");
+		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
+		                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
+		                                                     craft_inventory_to_variant(inv), g_variant_dict_end(&props))));
+		return;
+	}
 	craft_session_send(s, craft_packet_new(CRAFT_PACKET_CONTAINER,
 	                                       g_variant_new("(s@a(qqqu)@a{sv})", craft_block_entity_get_kind(be),
 	                                                     inv != NULL ? craft_inventory_to_variant(inv)
@@ -1881,6 +1948,8 @@ craft_player_insert_into(
 		craft_item_stack_clear(st);
 }
 
+static gint armour_slot_of (CraftServer *self, const CraftItemStack *st);
+
 /*
  * container_click:
  *
@@ -1919,7 +1988,38 @@ container_click(
 
 		if (craft_item_stack_is_empty(&st))
 			return;
+		/* (0.97) a bag goes on the back that has none: it is the room for the rest */
+		if (st.count == 1 && craft_grid_inv_put_on_stack(self, s, &st))
+		{
+			craft_inventory_set(inv, slot, NULL);
+			s->container_dirty = TRUE;
+			return;
+		}
+		/* (0.97) what a grid player has no room for is put on if it can be
+		 * worn, and else stays where it is: it used to fall at their feet */
+		if (!craft_grid_inv_has_room(self, s, &st))
+		{
+			gint where = armour_slot_of(self, &st);
+
+			if (where >= 0 && st.count == 1 && craft_item_stack_is_empty(craft_inventory_get(s->armour, (guint)where)))
+			{
+				craft_inventory_set(s->armour, (guint)where, &st);
+				craft_inventory_set(inv, slot, NULL);
+				s->inv_dirty = TRUE;
+				s->container_dirty = TRUE;
+				return;
+			}
+			if (region->ticks >= s->no_room_said)
+			{
+				s->no_room_said = region->ticks + 40;
+				craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHAT, g_variant_new("(s)", "No room for the rest.")));
+			}
+			return;
+		}
 		left = craft_inventory_add(s->inventory, &st);
+		/* (each of several has its place before the next one looks for one) */
+		if (s->grid_on)
+			craft_grid_inv_reconcile(self, region, s);
 		st.count = (guint16)left;
 		if (left == 0)
 			craft_item_stack_clear(&st);
@@ -2205,6 +2305,8 @@ handle_attack(
 			gdouble d = MAX(sqrt(dx * dx + dz * dz), 0.01);
 
 			craft_entity_set_velocity(target, dx / d * 6.0, 5.0, dz / d * 6.0);
+			if (CRAFT_IS_MOB(target))
+				craft_mob_stagger(CRAFT_MOB(target), 8);
 		}
 		wear_held(self, s);
 		return;
@@ -2961,6 +3063,7 @@ pick_up(
 	CraftTickRegion *region,
 	CraftSession    *s
 ){
+	const CraftItemDef *stays = NULL;
 	guint i;
 
 	if (s->mode == CRAFT_GAME_MODE_SPECTATOR)
@@ -2984,15 +3087,35 @@ pick_up(
 		dz = pos[2] - s->pos[2];
 		if (dx * dx + dy * dy + dz * dz > PICKUP_RANGE * PICKUP_RANGE)
 			continue;
+		/* (0.97) a bag from the ground goes on the back that has none */
+		if (craft_item_entity_get_stack(item)->count == 1 && craft_grid_inv_put_on_stack(self, s, craft_item_entity_get_stack(item)))
+		{
+			craft_item_entity_set_count(item, 0);
+			continue;
+		}
 		/* (0.71) what fits in no grid stays where it lies */
 		if (!craft_grid_inv_has_room(self, s, craft_item_entity_get_stack(item)))
+		{
+			stays = craft_item_registry_get(self->items, craft_item_entity_get_stack(item)->item);
 			continue;
+		}
 		left = craft_inventory_add(s->inventory, craft_item_entity_get_stack(item));
 		if (left != craft_item_entity_get_stack(item)->count)
 		{
 			craft_item_entity_set_count(item, left);
 			s->inv_dirty = TRUE;
 		}
+		else
+			stays = craft_item_registry_get(self->items, craft_item_entity_get_stack(item)->item);
+	}
+	/* (0.97) why it stays there is said, now and then: it looked broken */
+	if (stays != NULL && (s->full_told == 0 || region->ticks - s->full_told > 15u * MAX(self->tick_rate, 1u)))
+	{
+		g_autofree gchar *name = craft_recipe_humanize(stays->name);
+		g_autofree gchar *line = g_strdup_printf("No room for: %s", name);
+
+		s->full_told = MAX(region->ticks, 1u);
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	}
 }
 

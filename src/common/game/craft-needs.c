@@ -144,7 +144,8 @@ craft_needs_thirst_per_second(
 	gboolean sick,
 	gdouble  rate
 ){
-	gdouble r = 1.0 / 40.0;
+	/* (0.97: 40 before; a full player is dry in some 25 minutes) */
+	gdouble r = 1.0 / 75.0;
 
 	if (craft_needs_state(body) >= CRAFT_NEEDS_STATE_HOT)
 		r *= 2.0;

@@ -67,3 +67,6 @@ A network stays within one region of the server (about 128 blocks around where p
 | =server.computers.need_power= | true | computers run only while powered |
 
 The numbers (every device's voltage, watts, ratings) are data: =data/power.yaml=. A mod may add devices there.
+
+*When something burns out or melts* (0.97), everyone within 24 blocks is told what and why: "The Floodlight burnt out: it takes at most 250 V, and this wire carries more."
+

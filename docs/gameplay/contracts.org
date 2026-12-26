@@ -8,7 +8,7 @@
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Contracts
 
-Traders have work. Sneak and use one: it offers three jobs for the day. Take one with =/contract accept N=, do it, and come back for your pay: coins, and standing with the people who asked ([[file:people.org][People and factions]]).
+Traders have work. Sneak and use one (or their stall): a window offers three jobs for the day. Take one with a click or its number, do it, and come back for your pay: coins, and standing with the people who asked ([[file:people.org][People and factions]]).
 
 [[file:../images/m57-contracts.png]]
 
@@ -24,6 +24,7 @@ Traders have work. Sneak and use one: it offers three jobs for the day. Take one
 | *hunt* | bring down the leader of the nearest raider compound | paid when the leader falls (within 128 blocks of the compound) |
 
 - A contract pays its coins into your pockets (at your feet if they are full) and adds its standing to the faction whose job it was.
+- *Worlds without factions* (survival, wilderness) have work of their own since 0.97: food, goods and metal to bring, parcels, and zombies to put down. It pays coins and no standing.
 - *What is offered* depends on the world: a job is offered only where the [[file:modes.org][world mode]] has its faction (and, for clear and hunt jobs, its targets). Deliveries and hunts need settlements and compounds, so a [[file:../world/city.org][city]] world.
 - *Each trader* offers its three for the whole day, the same to everyone at its stall, and new ones the next day. Each can be taken once a day (0.68): done or dropped, it is gone until tomorrow.
 - *Five* contracts at a time at most. =/contract abandon N= drops one (a delivery's parcel stays in your pocket, worth nothing).
@@ -58,6 +59,7 @@ A template with a missing part is left out, with a warning at start-up.
 | Command | What |
 |---------+------|
 | =/contracts= | your contracts and their progress |
+| (the window) | what sneaking and using a trader opens; each row says =/contract accept N= |
 | =/contract offers= | the offers of the nearest trader within eight blocks (as sneaking and using it) |
 
 A trader only deals with a living player who is playing (not spectating) and standing within 8.5 blocks of it: offers, hand-ins and pay all need you there in person (0.66).

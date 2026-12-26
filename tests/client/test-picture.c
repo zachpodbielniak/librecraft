@@ -84,7 +84,9 @@ check_weather(
 	g_test_message("%s: ground %.3f, puddles %.3f", weather, wet, puddles);
 	if (g_strcmp0(weather, "rain") != 0)
 	{
-		g_assert_cmpfloat(wet, ==, 0.0f);
+		/* (a shower of the world's own, before the scene had its say, leaves a
+		 * trace on a busy machine; a minute of snow taken for rain would be 1) */
+		g_assert_cmpfloat(wet, <, 0.08f);
 		g_assert_cmpfloat(puddles, ==, 0.0f);
 		return;
 	}

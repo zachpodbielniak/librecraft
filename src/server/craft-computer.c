@@ -713,6 +713,15 @@ craft_computer_tick(
 			self->unpowered = TRUE;
 			if (self->vm != NULL)
 				term_line(self, "-- power lost: waiting --");
+			/* (0.97) one that never had any stood there with an empty screen */
+			else
+			{
+				craft_computer_term_clear(self, FALSE);
+				craft_computer_term_set_cursor(self, 1, 1);
+				term_line(self, "No power.");
+				term_line(self, "Join this computer by AC wire to a generator");
+				term_line(self, "that runs (120 W): it starts by itself.");
+			}
 			self->screen_dirty = TRUE;
 		}
 		self->ctx = NULL;

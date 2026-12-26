@@ -1669,8 +1669,9 @@ layout_house(
 			wall_u(f, yb, split, 1, f->d - 2, 2);
 			city_fixture(f, 1, y, f->d - 2, city->bed, 0, -1, 0);
 			city_fixture(f, split - 1, y, f->d - 2, city->desk, 0, -1, bp->loot[2]);
-			city_fixture(f, split + 1, y, 1, city->bed, 0, 1, 0);
-			city_fixture(f, split + 2, y, 1, city->cabinet, 0, 1, bp->loot[0]);
+			/* (a bed is two long: beside the gap it stood in it, city3 has it one further) */
+			city_fixture(f, split + (city->climbs ? 2 : 1), y, 1, city->bed, 0, 1, 0);
+			city_fixture(f, split + (city->climbs ? 1 : 2), y, 1, city->cabinet, 0, 1, bp->loot[0]);
 		}
 	}
 }

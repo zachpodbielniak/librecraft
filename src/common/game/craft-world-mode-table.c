@@ -474,7 +474,7 @@ static const gchar *const known_top[] = {
 	"extends", "class", "label", "description", "world", "inventory", "death", "needs", "systems", "spawns",
 	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", "towns", "territory", NULL
 };
-static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", NULL };
+static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", "crowd", "crowd_night", NULL };
 static const gchar *const known_territory[] = { "classes", "home", "holders", "days", "share", "squad", NULL };
 static const gchar *const known_towns[] = { "classes", "resident", "guard", "active", NULL };
 static const gchar *const known_train[] = { "pursuit", "craft_stock", "hints", "start", "start_fuel", NULL };
@@ -777,7 +777,9 @@ parse_settings(
 	if (!bool_of(zombies, "break_blocks", FALSE, &s->zombies_break, name, error) ||
 	    !number_of(zombies, "infection", 0, 0, 1, &s->zombies_infection, name, error) ||
 	    !bool_of(zombies, "hordes", FALSE, &s->zombies_hordes, name, error) ||
-	    !number_of(zombies, "horde_size", 10, 1, 64, &s->horde_size, name, error))
+	    !number_of(zombies, "horde_size", 10, 1, 64, &s->horde_size, name, error) ||
+	    !number_of(zombies, "crowd", 8, 0, 64, &s->crowd, name, error) ||
+	    !number_of(zombies, "crowd_night", MAX(s->crowd, 8.0), 0, 64, &s->crowd_night, name, error))
 		goto fail;
 
 	/* 7. spawns, factions, bases, loot */

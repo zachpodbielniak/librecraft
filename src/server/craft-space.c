@@ -438,6 +438,12 @@ shut_doors(
 		if (lrg_voxel_world_get_voxel(region->world, d->x, d->y, d->z) != sp->door_open)
 			continue;
 		craft_nature_toggle_door(self, region, d->x, d->y, d->z);
+		/* (0.97: somebody stands in it) again in a while */
+		if (lrg_voxel_world_get_voxel(region->world, d->x, d->y, d->z) == sp->door_open)
+		{
+			craft_space_door_opened(self, d->x, d->y, d->z);
+			continue;
+		}
 		craft_region_sound(self, region, "door_close", d->x + 0.5, d->y + 0.5, d->z + 0.5);
 	}
 }

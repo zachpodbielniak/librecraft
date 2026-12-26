@@ -1,0 +1,385 @@
+#+title: The tools of the control surface
+#+description: Every tool librecraftctl and the MCP server offer, with its arguments: looking, moving, digging, building, fighting, crafting, driving, windows and worlds
+#+authors: Zach Podbielniak
+#+categories: librecraft control mcp reference
+#+created: 2026-12-26T00:10:00-0500
+#+updated: 2026-12-26T00:10:00-0500
+#+version: 0.1.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Driving the game]]* > The tools
+
+This page is printed by the game: =tools/craft-control-docs.sh= writes it from a running one. How to call them is in [[file:index.org][Driving the game]]. An argument in square brackets may be left out.
+
+* brain
+#+begin_example
+brain [do] [lines]
+#+end_example
+Lets the game play itself (do=start), stops it (do=stop), or says what it does; its journal is what it did and how that went.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =do= | string | start or stop; without: only tell |
+| =lines= | int | how much of the journal (12) |
+
+* click
+#+begin_example
+click [text] [item] [nth] [x] [y] [button] [shift] [times]
+#+end_example
+Clicks in a window or a menu: on words it shows, on a stack, or at a place (see screen).
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =text= | string | words the screen shows |
+| =item= | string | or a stack of this item |
+| =nth= | int | which of several (1) |
+| =x= | number | or pixels from the left |
+| =y= | number | and from the top |
+| =button= | string | which button (left) |
+| =shift= | boolean | with shift: a stack moves over at once |
+| =times= | int | how often (1) |
+
+* config
+#+begin_example
+config key [value]
+#+end_example
+Reads a setting, or sets it for this run.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =key= | string | the setting (client.graphics.fov) |
+| =value= | string | its new value |
+
+* connect
+#+begin_example
+connect address
+#+end_example
+Joins a server; answers when the player stands in its world.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =address= | string | host, host:port or a ws:// URL |
+
+* craft
+#+begin_example
+craft item [count]
+#+end_example
+Crafts an item in the inventory's grid, or at the nearest crafting table.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =item= | string | the item |
+| =count= | int | at least this many (1) |
+
+* dig
+#+begin_example
+dig [x] [y] [z] [block] [count] [seconds] [with]
+#+end_example
+Walks to a block, breaks it with what is held and picks up what falls; with `block` and `count` one after another.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =x= | number | the cell's x |
+| =y= | number | its y |
+| =z= | number | its z |
+| =block= | string | or the nearest block with this name (* for anything) |
+| =count= | int | how many (1) |
+| =seconds= | number | give up after (120) |
+| =with= | string | the item to do it with, taken into the hand first |
+
+* drive
+#+begin_example
+drive [x] [z] [blocks] [speed] [seconds]
+#+end_example
+Drives what the player sits in, a vehicle or a train: to a place (x and z), or so many blocks on; and stops there.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =x= | number | where to: its x (a train: as near as its track comes) |
+| =z= | number | its z |
+| =blocks= | number | or how far (a train: backwards when negative) |
+| =speed= | number | at most, blocks a second |
+| =seconds= | number | give up after (180) |
+
+* drop
+#+begin_example
+drop [with] [one]
+#+end_example
+Throws away what is held (the whole stack), to make room.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =with= | string | the item to do it with, taken into the hand first |
+| =one= | boolean | only one of it |
+
+* fight
+#+begin_example
+fight entity [seconds] [with]
+#+end_example
+Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =entity= | string | an id from state, or the nearest of this kind, vehicle or lying item |
+| =seconds= | number | give up after (60) |
+| =with= | string | the item to do it with, taken into the hand first |
+
+* find
+#+begin_example
+find block [radius] [most]
+#+end_example
+The nearest blocks of a kind that the client has loaded.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =block= | string | a block's name; * stands for anything ("*_log") |
+| =radius= | int | blocks to look (24, at most 64) |
+| =most= | int | how many (8) |
+
+* hold
+#+begin_example
+hold item
+#+end_example
+Gets an item into the hand, out of the inventory if need be.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =item= | string | the item |
+
+* key
+#+begin_example
+key key [seconds]
+#+end_example
+Presses a key: what it is for (jump, sneak, use, attack, inventory, swap_hands, drop...) or itself (ESCAPE, E, 1).
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =key= | string | the action or the key |
+| =seconds= | number | hold it this long (a tap) |
+
+* look
+#+begin_example
+look [yaw] [pitch] [x] [y] [z] [entity]
+#+end_example
+Turns the head: to yaw and pitch (degrees; yaw 0 is north, -z; pitch up is positive), to a place or to a creature.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =yaw= | number | degrees |
+| =pitch= | number | degrees, -89 to 89 |
+| =x= | number | or a place: x |
+| =y= | number | y |
+| =z= | number | z |
+| =entity= | string | an id from state, or the nearest of this kind, vehicle or lying item |
+
+* messages
+#+begin_example
+messages [last] [since]
+#+end_example
+The chat.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =last= | int | how many lines from the end (20) |
+| =since= | int | from this line on: an earlier answer's `next` |
+
+* place
+#+begin_example
+place [with] [x] [y] [z]
+#+end_example
+Puts a block or a machine into a cell, against a neighbour; without a cell on the ground before the player.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =with= | string | what to put there (what is held) |
+| =x= | number | the cell's x |
+| =y= | number | its y |
+| =z= | number | its z |
+
+* quit
+#+begin_example
+quit
+#+end_example
+Saves and closes the game.
+
+* recipe
+#+begin_example
+recipe item
+#+end_example
+Every way to make an item, and what it is missing.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =item= | string | the item |
+
+* respawn
+#+begin_example
+respawn
+#+end_example
+Comes back after dying.
+
+* say
+#+begin_example
+say text [seconds]
+#+end_example
+Says something in the chat, or runs a /command; answers with what the chat said then.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =text= | string | the line |
+| =seconds= | number | listen this long (0.5) |
+
+* screen
+#+begin_example
+screen
+#+end_example
+What the last frame shows: every line of text and every slot with its place in pixels, and text that runs into other text or off the screen.
+
+* screenshot
+#+begin_example
+screenshot path
+#+end_example
+Writes the next frame as a PNG.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =path= | string | an absolute path that ends in .png |
+
+* scroll
+#+begin_example
+scroll [by]
+#+end_example
+Turns the mouse wheel.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =by= | number | notches, up is positive (-1) |
+
+* sight
+#+begin_example
+sight on
+#+end_example
+Whether the world is drawn. on=false: only windows, words and the pictures asked for with screenshot; much faster where a processor draws.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =on= | boolean | false: not drawn |
+
+* smelt
+#+begin_example
+smelt item [count]
+#+end_example
+Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =item= | string | what it becomes |
+| =count= | int | at least this many (1) |
+
+* state
+#+begin_example
+state [radius]
+#+end_example
+What is there now: the player (place, health, food, what ails them, what they carry), what the crosshair is on, creatures and people around, the guide's step, the open window, the time and the world.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =radius= | number | blocks around the player to list creatures in (24) |
+
+* stop
+#+begin_example
+stop
+#+end_example
+Lets go of every key and ends what is being done.
+
+* stow
+#+begin_example
+stow item [into]
+#+end_example
+Puts a stack into a part of the grid inventory (zombie and haul modes): the secure container, the backpack, the rig, the pockets.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =item= | string | what |
+| =into= | string | Secure container (as without), Backpack, Rig or Pockets |
+
+* surface
+#+begin_example
+surface
+#+end_example
+Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on.
+
+* type
+#+begin_example
+type text
+#+end_example
+Types text into the field that has the keyboard.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =text= | string | the text |
+
+* use
+#+begin_example
+use [x] [y] [z] [block] [entity] [train] [car] [sneak] [up] [seconds] [with]
+#+end_example
+Walks to a block or a creature and presses use on it (opens a window, a door, a body; talks, trades, gets in). Without any: uses what is held.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =x= | number | the cell's x |
+| =y= | number | its y |
+| =z= | number | its z |
+| =block= | string | or the nearest block with this name (* for anything) |
+| =entity= | string | an id from state, or the nearest of this kind, vehicle or lying item |
+| =train= | int | a railway car instead: its train (state, train_cars) |
+| =car= | int | which car of it (0, the front) |
+| =sneak= | boolean | while sneaking |
+| =up= | boolean | with nothing else: look up first, away from what could be used instead (to eat, drink or take medicine) |
+| =seconds= | number | hold the key this long |
+| =with= | string | the item to do it with, taken into the hand first |
+
+* version
+#+begin_example
+version
+#+end_example
+The program, its version and its protocol.
+
+* wait
+#+begin_example
+wait [seconds] [said]
+#+end_example
+Waits; with `said`, until the chat says that.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =seconds= | number | how long (1) |
+| =said= | string | words to wait for |
+
+* walk
+#+begin_example
+walk [x] [y] [z] [block] [entity] [within] [seconds]
+#+end_example
+Walks to a cell, a block or a creature, round what is in the way; answers on arrival, or says why not. Without y: the ground at x and z.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =x= | number | the cell's x |
+| =y= | number | its y |
+| =z= | number | its z |
+| =block= | string | or the nearest block with this name (* for anything) |
+| =entity= | string | an id from state, or the nearest of this kind, vehicle or lying item |
+| =within= | number | how near is there (1) |
+| =seconds= | number | give up after (90) |
+
+* world
+#+begin_example
+world name [mode] [seed]
+#+end_example
+Starts a single-player world, new or not; answers when the player stands in it.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =name= | string | the world's name |
+| =mode= | string | a new world's mode (survival, zombie-survival, haul-or-nothing, zombie-train...) |
+| =seed= | string | a new world's seed |
+

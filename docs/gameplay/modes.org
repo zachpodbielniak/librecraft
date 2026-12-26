@@ -77,7 +77,7 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =systems.research= | =true= | the tech tree for new worlds ([[file:progression.org][Progression]]) |
 | =systems.pollution= | =true= | [[file:pollution.org][pollution]] |
 | =spawns= | a list | the mode's own spawn table (below) |
-| =zombies= | =break_blocks=, =infection=, =hordes=, =horde_size= | what zombies do (0.58): [[file:zombie-survival.org::#file][the zombies section]] |
+| =zombies= | =break_blocks=, =infection=, =hordes=, =horde_size=, =crowd=, =crowd_night= | what zombies do (0.58): [[file:zombie-survival.org::#file][the zombies section]] |
 | =factions= | a list of names | the factions in the world: [[file:people.org][People and factions]] (their settlements fill, =/rep= lists them) |
 | =towns= | =classes=, =resident=, =guard=, =active= | who lives in the settlements: [[file:towns.org::#settings][Living towns]] (0.77) |
 | =territory= | =classes=, =home=, =holders=, =days=, =share=, =squad= | who holds the districts and how often they are fought over (0.77) |

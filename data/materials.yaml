@@ -309,6 +309,8 @@ materials:
   # doors (0.56): an open door is the same door
   door: { hardness: 2, tool: axe, resistance: 3 }
   door_open: { hardness: 2, tool: axe, resistance: 3, drops: [{ item: door }] }
+  garage_door: { hardness: 4, tool: pickaxe, resistance: 6 }
+  garage_door_open: { hardness: 4, tool: pickaxe, resistance: 6, drops: [{ item: garage_door }] }
   # haul-or-nothing (0.59): the hideout's blocks
   base_core: { hardness: 4, tool: pickaxe, resistance: 1200 }
   hideout_expansion: { hardness: 3, tool: pickaxe, resistance: 600 }

@@ -17,8 +17,10 @@ Coins were what traders paid and asked ([[file:trade.org][settlements]]).  From 
 :CUSTOM_ID: accounts
 :END:
 - =/balance= shows your coins (an operator: =/balance NAME=).
-- Standing within five blocks of a *bank terminal* (steel, glass and a circuit board): =/bank deposit [COINS]= puts the coins you carry (or that many) in your account; =/bank withdraw COINS= takes them out (at most what your inventory holds; what does not fit drops at your feet).
+- Standing within five blocks of a *bank terminal* (steel, glass and a circuit board): =/bank deposit [COINS]= puts the coins you carry (or that many) in your account; (use the terminal for a window that does it, 0.97); =/bank withdraw COINS= takes them out (at most what your inventory holds; what does not fit drops at your feet).
 - =/pay PLAYER COINS= pays another player, online or not.  They are told if they are on.
+
+*Either kind pays* (0.97): traders and shopkeepers take the coins you carry first and the rest from your account; a vending machine takes your account first and then your pockets. The chat says when an account was used.
 
 Coins are whole numbers.  A payment is at least one coin and at most =server.economy.transfer_cap= (100 000; deposits and withdrawals are not capped); you cannot pay yourself or pay more than you have.
 

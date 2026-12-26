@@ -21,6 +21,8 @@ src/server/                 CraftServer (global tick), tick regions, sessions, b
                             CraftWeb (the web listener on htmx-glib: WebSockets behind an HTTPS proxy, /api/status),
                             the web portal (CraftPortal: live map via CraftMap, chat, admin; CraftPortalAccounts)
 src/client/                 CraftClient (window, player, HUD), integrated server hookup
+                            craft-control*.c, craft-client-input.c: driving the game from outside (`--control`, librecraftctl, MCP), through
+                            the real keys and mouse; craft-brain.c: the game playing itself (docs/control/)
 clients/                    librecraft (client) and librecraft-server (dedicated) entry points
 editor/                     librecraft-editor.so, the lrgeditor module (bulk world IPC methods, drawing buildings for mods)
 tools/                      craft-genconfig (renders config files), librecraft-install-deps.sh,
@@ -30,6 +32,7 @@ tools/                      craft-genconfig (renders config files), librecraft-i
                             craft-worldmap.c (`make worldmap`: a biome map of a seed, for tuning),
                             craft-loadtest.c (`make loadtest`: many scripted players and where the ticks' time goes),
                             craft-bake-models.c (`make models`: data/models/src/*.mesh.yaml to .glb and icons),
+                            librecraftctl.c (calls a running game's tools, and is their MCP server),
                             craft-newmod.sh (starts a mod; `make check-mod MOD=…` checks one),
                             craft-loop-crossfade.py, craft-glb-texture.py (audio loops, model textures)
 data/                       default-config.yaml (generated), blocks.yaml, items.yaml, materials.yaml,
@@ -57,6 +60,7 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 - Never `make -j clean all`: run `make clean` then `make`.
 - Zero warnings, always (`-Wall -Wextra -Werror` and more in `config.mk`). Fix warnings in the code; never add `-Wno-*`.
 - `make list-deps` prints the build packages; `make install-deps` refuses on ostree/bootc hosts (Immutablue): packages go into the image build. `make distrobox [BOX=games] [IMAGE=…]` builds a copy of the sources in a distrobox (`tools/librecraft-distrobox.sh`).
+- To see a change as a player does: start a game with `--control NAME --no-audio` on the private display and drive it with `librecraftctl -s NAME` (docs/control/index.org). Server tests send packets themselves and never notice what the client does not send.
 - Screenshots and anything opening a window go through `deps/libregnum/build-aux/xrun.sh` (a private Xvfb), never the user's session.
 - Options: `DEBUG=1`, `ASAN=1`, `UBSAN=1`, `CLIENT=0` (server-only), `EDITOR_MODULE=0`. The editor option is deliberately not called `EDITOR` (that is the user's editor command in the environment).
 
@@ -97,6 +101,7 @@ deps/                       git submodules: libregnum, yaml-glib, crispy, tallow
 ## World data
 
 - `data/blocks.yaml`: only append blocks (ids are positions; saves store ids). The server sends names at login and clients refuse a mismatch. A block and an item may not share a name (every block is also an item).
+- What the use key does with something in the hand comes from the server (`src/server/craft-usable.c`): a block with a block entity is there by itself, one handled in `handle_use_block()` by name has to be added to its list.
 - Not every block is a full cube. A block should take the shape of the thing it is: lamps, posts, floodlights, tables, rails, fences, shelves and most decorations are `shape: boxes` (a few boxes in 1/16ths, which also set where it collides and let light through), plants are `shape: cross`, and machines that need more draw a model (`data/models/`). Use a full cube only for things that really fill the cell (terrain, building materials, crates). Anything you can carry and set down again (work lights) is a block whose item keeps its state when picked up; anything that moves on its own or is towed is a vehicle, not a block.
 - Things are as big as they are: what is taller than a metre gets a second block, `NAME` + `NAME_top` (the pair is found by name; `src/common/world/craft-parts.c`), a bed is `bed_foot` + `bed_head`. Generators only place the lower one. Pipes and cables have `connects:` and `reaches: true`, machines on their networks `connects:`. A former cube that players may have built into a Moon wall belongs in `data/tags.yaml: airtight`. See docs/gameplay/big-blocks.org.
 - World generation (`src/common/world/craft-overworld*.c`) must stay pure: every random choice is a hash of a position and the seed, never `g_random_*`; noise comes from `craft_noise_fbm*()`, never the engine's `lrg_noise_fbm*()` (its values may change); and decorations crossing chunk borders are drawn by every chunk they touch. Retune `data/worldgen/overworld.yaml` and check with `make worldmap`. A change that alters already generated terrain for existing worlds needs a new generator kind, not an edit (old worlds keep their kind).

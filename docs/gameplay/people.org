@@ -149,7 +149,7 @@ A mod adds factions, people and loadouts by shipping its own copies of these fil
 :CUSTOM_ID: internals
 :END:
 - *=src/server/craft-people.c=*: the tables (read once at start, then read-only), reputation (the session's =reputation= table, saved as =reputation:= in the player file), =CraftHuman= and the settlements.
-- *=CraftHuman=* is a =CraftMob= of kind =human=: its kind, faction and loadout are applied on its first tick. Clients draw the model its data names (=model=: =scav_a=, =scav_b=, =pmc=, =raider=, =raider_boss=, =village_guard=, =survivor=, and the towns' =town_keeper=, =town_woman=, =town_farmer=, =town_doctor= and =town_worker=; rigged Meshy models in =data/models/=).
+- *=CraftHuman=* is a =CraftMob= of kind =human=: its kind, faction and loadout are applied on its first tick. Clients draw the model its data names (=model=: =scav_a=, =scav_b=, =pmc=, =raider=, =raider_boss=, =village_guard=, =survivor=, and the towns' =town_keeper=, =town_woman=, =town_farmer=, =town_doctor= and =town_worker=; rigged Meshy models in =data/models/=). What they fight with is in their hand (0.97), and they stand with their feet together: the client takes the frame of the walk where the feet are nearest. The guard is the survivor in blue (=tools/craft-glb-recolour.py=): the model that was made for him held two figures.
 - *Shooting* goes through =craft_combat_fire()= with the person as the owner, so bullets, armour and hits are the players' own.
 - *Settlements* are filled by =craft_people_region_tick()= (every five seconds, on the region's thread). The records of which settlements have people live under a lock shared by every region; =settlements.yaml= keeps the cleared compounds (world format 29).
 - *Tests:* =tests/test-people.c=, on a real server:

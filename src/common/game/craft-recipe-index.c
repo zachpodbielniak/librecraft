@@ -1455,8 +1455,9 @@ gchar *
 craft_recipe_humanize(
 	const gchar *name
 ){
+	g_auto(GStrv) words = NULL;
 	GString *s;
-	const gchar *p;
+	guint i;
 
 	if (name == NULL || name[0] == '\0')
 		return g_strdup("");
@@ -1466,8 +1467,34 @@ craft_recipe_humanize(
 		g_string_append(s, "Any ");
 		name++;
 	}
-	for (p = name; *p != '\0'; p++)
-		g_string_append_c(s, *p == '_' ? ' ' : *p);
+	/* (0.97) word by word: calibres and abbreviations as they are written,
+	 * and a cartridge named after what it is ("9mm FMJ round") */
+	words = g_strsplit(g_str_has_prefix(name, "round_") ? name + 6 : name, "_", -1);
+	for (i = 0; words[i] != NULL; i++)
+	{
+		static const gchar *const upper[] = { "ac", "ap", "atv", "cpu", "dc", "ew", "fmj", "gpu", "hei", "hv", "jhp", "led", "ns", "rdx", "rn", "rv",
+		                                      "smg", "swc", "tnt", "wc" };
+		guint k;
+
+		if (i > 0)
+			g_string_append_c(s, ' ');
+		for (k = 0; k < G_N_ELEMENTS(upper) && g_strcmp0(words[i], upper[k]) != 0; k++)
+			;
+		if (k < G_N_ELEMENTS(upper))
+		{
+			g_autofree gchar *up = g_ascii_strup(words[i], -1);
+
+			g_string_append(s, up);
+		}
+		else
+		{
+			if (i == 0 && g_str_has_prefix(name, "round_") && words[i][0] >= '3' && words[i][0] <= '5')
+				g_string_append_c(s, '.');
+			g_string_append(s, words[i]);
+		}
+	}
+	if (g_str_has_prefix(name, "round_"))
+		g_string_append(s, " round");
 	/* "Any planks" keeps its own capital; a plain name gets one */
 	if (!g_str_has_prefix(s->str, "Any "))
 		s->str[0] = g_ascii_toupper(s->str[0]);

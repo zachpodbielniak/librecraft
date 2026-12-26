@@ -90,8 +90,8 @@ patterns:
   - { match: "*_locomotive", size: [4, 4] }
   - { match: "*_bucket", size: [2, 2] }
   - { match: "bucket", size: [2, 2] }
-  - { match: "*_canister", size: [2, 2] }
-  - { match: "canister", size: [2, 2] }
+  - { match: "*_canister", size: [1, 2] }   # (0.97: 2x2 fitted nothing one starts with)
+  - { match: "canister", size: [1, 2] }
 
 pockets: [[1, 1], [1, 1], [1, 1], [1, 1]]
 

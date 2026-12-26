@@ -328,6 +328,44 @@ test_first_kit(
 	g_assert_cmpstr(f.owner, ==, "Hero");
 }
 
+/* 1c. never a long way without something to find (0.97): the second car was
+ * up to 21 cells from the first, a quarter of an hour at full speed */
+static void
+test_spacing(
+	void
+){
+	static const gchar *const seeds[] = { "librecraft", "4", "6", "7", "99", "777" };
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(seeds); i++)
+	{
+		g_autoptr(CraftWorldGenerator) gen = craft_world_generator_new(reg, "mainline2", craft_world_seed_from_string(seeds[i]), -256, 511, NULL);
+		gint side;
+
+		g_assert_nonnull(gen);
+		for (side = -1; side <= 1; side += 2)
+		{
+			CraftLineStock st;
+			gint last = 0;
+			guint n = 0;
+			gint o;
+
+			for (o = 1; o <= 120; o++)
+				if (craft_world_generator_line_stock(gen, 0, 0, side * o, 0, &st))
+				{
+					g_test_message("%s: %d", seeds[i], side * o);
+					g_assert_cmpint(o - last, <=, 10);
+					last = o;
+					n++;
+				}
+			/* and still something to look forward to */
+			g_assert_cmpint(120 - last, <=, 10);
+			g_assert_cmpuint(n, <, 45);
+		}
+	}
+}
+
 /* 2. mended step by step with parts, then the mender's */
 static void
 test_mended(
@@ -780,6 +818,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/train-sites/there", World, NULL, setup, test_there, teardown);
+	g_test_add_func("/train-sites/spacing", test_spacing);
 	g_test_add("/train-sites/first-kit", World, NULL, setup, test_first_kit, teardown);
 	g_test_add("/train-sites/mended", World, NULL, setup, test_mended, teardown);
 	g_test_add("/train-sites/clues", World, NULL, setup, test_clues, teardown);

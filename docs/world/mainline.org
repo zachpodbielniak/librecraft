@@ -21,6 +21,7 @@ The =mainline= generator (0.75) makes the world of [[file:city.org][=city2=]] wi
 - *Rows.* The land is cut into cells of 1024 blocks, as in =city2=.  Every fourth row of cells has a line, so lines are 4096 blocks apart.
 - *Course.* In each cell the line is straight and level for 256 blocks either side of the cell's middle, where the stop is.  Between two cells it is two wide arcs and one even grade.
 - *Heights.* The line follows the land, but never climbs more than 14 blocks from one cell to the next (at most 1 in 36, inside the track's 1 in 25).  Land well above it gets a tunnel, land a little above a cutting, land a little below a bank, and valleys and water a viaduct.  Seven blocks above the bed are always open.
+- *Finds.* On a =mainline2= (0.97) every stretch of five cells has one that hides a car or an engine, chosen by the seed, and a few others do besides: the next is 2 to 5 km on, never more than 10.  The first is always the Old Siding, one cell east of the start.
 - *Ends.* 960 cells out (983 040 blocks) the line turns round and becomes the next row's: all lines are one railway.
 - *Points.* Sidings and spurs leave the line by points, which are always set for the line until someone throws them.
 

@@ -858,6 +858,24 @@ gap_in(
 	return 20;
 }
 
+/* (0.97) of every so many cells of a mainline2 one hides a car or an engine.
+ * By weight alone the second was 1 to 21 cells on, up to a quarter of an hour
+ * at full speed; now there is one in each stretch, and a few strays besides */
+#define FIND_EVERY  (5)
+#define STRAY_FINDS (0.3f)
+
+static gboolean
+find_here(
+	CraftOverworld *ow,
+	const CityCell *cell
+){
+	gint n = ABS(cell->ci) - 2;   /* past the start and the first find */
+	gint stretch = n / FIND_EVERY;
+
+	return ow->city->climbs && n >= 0 && ABS(cell->ci) < ow->city->line->length - 1 &&
+	       (guint)(n % FIND_EVERY) == ow_hash(cell->ci < 0 ? -1 - stretch : stretch, 0xf14d, cell->cj, ow->seed ^ 0xf14d0u) % FIND_EVERY;
+}
+
 /*
  * craft_overworld_line_cell:
  *
@@ -894,7 +912,7 @@ craft_overworld_line_class(
 	/* a town to start in, and next door the first thing to find */
 	if (cell->ci == 0)
 		cell->cls = CITY_TOWN;
-	else if (cell->ci == 1 && line->first >= 0)
+	else if ((cell->ci == 1 && line->first >= 0) || find_here(ow, cell))
 		cell->cls = CITY_RURAL;
 }
 
@@ -945,20 +963,32 @@ craft_overworld_line_place(
 	}
 	{
 		gint zone = (gint)craft_overworld_line_zone(ow->city, cell->ci);
+		gfloat weight[MAX_SITES];
 		gfloat total = 0.0f;
 		gfloat pick;
+		gint find = find_here(ow, cell) ? 1 : 0;
 		guint i;
 
-		for (i = 0; i < line->n_sites; i++)
-			if (!line->sites[i].station && zone >= line->sites[i].zone[0] && zone <= line->sites[i].zone[1] && (!sea || line->sites[i].sea))
-				total += line->sites[i].weight;
+		/* where there is to be something to find, only what hides it; if
+		 * nothing of the kind stands here (out at sea), anything */
+		for (; find >= 0 && total <= 0.0f; find--)
+			for (i = 0; i < line->n_sites; i++)
+			{
+				const LineSite *site = &line->sites[i];
+
+				weight[i] = 0.0f;
+				if (site->station || zone < site->zone[0] || zone > site->zone[1] || (sea && !site->sea) || (find == 1 && !site->hidden))
+					continue;
+				weight[i] = site->weight * ((ow->city->climbs && site->hidden && find == 0) ? STRAY_FINDS : 1.0f);
+				total += weight[i];
+			}
 		pick = ow_unit(ow_hash(cell->ci, 0x517e, cell->cj, ow->seed ^ 0x517e0u)) * total;
 		for (i = 0; i < line->n_sites; i++)
 		{
-			if (line->sites[i].station || (sea && !line->sites[i].sea) || zone < line->sites[i].zone[0] || zone > line->sites[i].zone[1] || line->sites[i].weight <= 0.0f)
+			if (weight[i] <= 0.0f)
 				continue;
 			cell->site = (gint)i;
-			pick -= line->sites[i].weight;
+			pick -= weight[i];
 			if (pick < 0.0f)
 				break;
 		}

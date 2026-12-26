@@ -1285,8 +1285,8 @@ interact(
 		return;
 	}
 
-	/* a train's car (0.48): a hit picks it up (its owner), a use gets in,
-	 * fuels it or shows its load; sneaking, uncouples behind it */
+	/* a train's car (0.48): a use gets in, fuels it or shows its load;
+	 * sneaking, a use uncouples behind it and a hit picks it up (its owner) */
 	if (self->vehicle == 0 && self->train == 0 &&
 	    (craft_client_key_pressed(self, CRAFT_KEY_ATTACK) || craft_client_key_pressed(self, CRAFT_KEY_USE)))
 	{
@@ -1303,10 +1303,16 @@ interact(
 		}
 		if (craft_client_trains_aim(self, eye, dir, reach, &tid, &car))
 		{
-			guchar how = craft_client_key_pressed(self, CRAFT_KEY_ATTACK) ? 2 : craft_client_key_down(self, CRAFT_KEY_SNEAK) ? 1 : 0;
+			gboolean hit = craft_client_key_pressed(self, CRAFT_KEY_ATTACK);
+			gboolean sneak = craft_client_key_down(self, CRAFT_KEY_SNEAK);
 
-			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", tid, car, how));
-			return;
+			/* (0.97) a swing at a zombie beside it put the engine into one's
+			 * pocket: a car is picked up on purpose, sneaking */
+			if (!hit || sneak)
+			{
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", tid, car, (guchar)(hit ? 2 : sneak ? 1 : 0)));
+				return;
+			}
 		}
 	}
 	/* 0.60: inside a camper (or at its walls) */

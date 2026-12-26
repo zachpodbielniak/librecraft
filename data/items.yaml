@@ -410,11 +410,11 @@ items:
   - { name: med_case, kind: material, stack: 1, color: "#ecf0f1", icon: 360 }
   - { name: weapon_case, kind: material, stack: 1, color: "#1c1c1c", icon: 361 }
   # melee weapons kept through death in the grid inventory's melee slot (0.55)
-  - { name: crowbar, kind: material, stack: 1, durability: 400, color: "#c0392b", icon: 375 }
-  - { name: fire_axe, kind: material, stack: 1, durability: 350, color: "#c0392b", icon: 376 }
-  - { name: baseball_bat, kind: material, stack: 1, durability: 200, color: "#c8a165", icon: 377 }
-  - { name: machete, kind: material, stack: 1, durability: 300, color: "#bdc3c7", icon: 378 }
-  - { name: pocket_knife, kind: material, stack: 1, durability: 250, color: "#c0392b", icon: 389 }
+  - { name: crowbar, kind: material, stack: 1, durability: 400, damage: 5, color: "#c0392b", icon: 375 }
+  - { name: fire_axe, kind: tool, tool: axe, tier: 3, speed: 5.0, durability: 350, damage: 8, color: "#c0392b", icon: 376 }
+  - { name: baseball_bat, kind: material, stack: 1, durability: 200, damage: 5, color: "#c8a165", icon: 377 }
+  - { name: machete, kind: material, stack: 1, durability: 300, damage: 6, color: "#bdc3c7", icon: 378 }
+  - { name: pocket_knife, kind: material, stack: 1, durability: 250, damage: 3, color: "#c0392b", icon: 389 }
   # cities (0.56): what is found in houses, shops and wrecks (data/loot.yaml)
   - { name: canned_beans, kind: food, food: 6, saturation: 6, color: "#a04000", icon: 362 }
   - { name: canned_soup, kind: food, food: 6, saturation: 5, color: "#c0392b", icon: 363 }

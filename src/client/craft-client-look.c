@@ -453,7 +453,7 @@ craft_client_tooltip_draw(
 	if (def != NULL)
 	{
 		g_strlcpy(lines[n++], craft_client_item_label(self, def->id), sizeof(lines[0]));
-		if (def->kind == CRAFT_ITEM_KIND_TOOL && def->damage > 1.0)
+		if (def->damage > 1.0)
 			g_snprintf(lines[n++], sizeof(lines[0]), "%g damage", def->damage);
 		if (def->kind == CRAFT_ITEM_KIND_TOOL && def->speed > 1.0)
 			g_snprintf(lines[n++], sizeof(lines[0]), "digs %g times as fast", def->speed);

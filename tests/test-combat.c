@@ -178,6 +178,35 @@ test_gun_data(void)
 	g_assert_cmpuint(craft_gun_data_count(craft_gun_data_make(7, 0, 0)), ==, 0);
 }
 
+/* what is listed as a weapon hits harder than a fist (0.97: the bat, the
+ * crowbar, the fire axe, the machete and the pocket knife did not) */
+static void
+test_weapons_hurt(
+	Fixture       *f,
+	gconstpointer  data
+){
+	guint weapons = 0;
+	guint bad = 0;
+	guint i;
+
+	(void)data;
+	for (i = 1; i < craft_item_registry_get_count(f->items); i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(f->items, (guint16)i);
+
+		if (def == NULL)
+			continue;
+		if (craft_combat_table_weapon(f->combat, (guint16)i) != NULL)
+		{
+			weapons++;
+			if (def->damage < 2.0 && bad++ < 20)
+				g_printerr("%s hits like a fist\n", def->name);
+		}
+	}
+	g_assert_cmpuint(weapons, >, 40);
+	g_assert_cmpuint(bad, ==, 0);
+}
+
 int
 main(
 	int   argc,
@@ -186,6 +215,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/combat/armour-maths", test_armour_maths);
 	g_test_add("/combat/tables", Fixture, NULL, fixture_setup, test_tables, fixture_teardown);
+	g_test_add("/combat/weapons-hurt", Fixture, NULL, fixture_setup, test_weapons_hurt, fixture_teardown);
 	g_test_add("/combat/every-round-is-made", Fixture, NULL, fixture_setup, test_every_round_is_made, fixture_teardown);
 	g_test_add_func("/combat/gun-data", test_gun_data);
 	return g_test_run();

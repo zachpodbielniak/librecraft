@@ -1482,7 +1482,9 @@ step_fight(
 		}
 		return CRAFT_JOB_GOES_ON;
 	}
-	if (d > 2.6)
+	/* (no nearer than the weapon needs: who stands close is bitten) */
+	if (d > ((held != NULL && c->combat != NULL && craft_combat_table_weapon(c->combat, held->id) != NULL)
+	         ? craft_combat_table_weapon(c->combat, held->id)->reach - 0.9 : 2.6))
 	{
 		CraftJobState s;
 

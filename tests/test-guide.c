@@ -762,7 +762,7 @@ main(
 	g_test_add_func("/guide/modes", test_modes_have_guides);
 	g_test_add_func("/guide/reader", test_reader);
 	g_test_add("/guide/goals", World, NULL, setup, test_goals, teardown);
-	g_test_slow_host("/guide/slow-host", World, NULL, setup, test_goals, teardown);
+	g_test_add("/guide/slow-host", World, NULL, setup, test_slow_host, teardown);
 	g_test_add("/guide/commands", World, NULL, setup, test_commands, teardown);
 	g_test_add("/guide/no-research", World, "no-research", setup, test_no_research, teardown);
 	g_test_add("/guide/player-files", World, NULL, setup, test_player_files, teardown);

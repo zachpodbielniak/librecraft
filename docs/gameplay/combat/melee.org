@@ -31,7 +31,7 @@ Every weapon has a cooldown in ticks (20 a second). An attack does its damage sc
 
 Each class comes in the material tiers (wood, stone, copper, iron, bronze, steel, and rarer). Damage comes from the item.
 
-What one finds in a city hits like what it is: pocket knife 3, crowbar and baseball bat 5, machete 6, fire axe 8 (which also fells trees). A walker has 20 health. Until 0.97 all five hit for 1, no more than a fist.
+What one finds in a city hits like what it is: pocket knife 3 and quick, machete 6, crowbar and baseball bat 8 and slow, fire axe 10 (which also fells trees). A walker has 20 health. Until 0.97 all five hit for 1, no more than a fist.
 
 * Armour
 :PROPERTIES:

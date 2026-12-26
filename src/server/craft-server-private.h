@@ -999,6 +999,7 @@ struct _CraftServer
 	guint                   next_session_id;
 	guint                   next_region_id;
 	gint64                  last_autosave;
+	gboolean                save_later;   /* someone left who had taken things from the ground or left some (0.97) */
 	gboolean                save_soon;    /* someone left with things from the board or bank */
 	guint64                 ticks;
 	gboolean                daylight_cycle;  /* server.world.daylight_cycle, read once a second */

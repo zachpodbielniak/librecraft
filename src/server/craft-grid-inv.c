@@ -507,6 +507,7 @@ craft_grid_inv_reconcile(
 
 			craft_inventory_set(s->inventory, i, NULL);
 			craft_region_spawn_item(self, region, at, &drop, NULL);
+			s->ground_moved = TRUE;
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "No room: it fell at your feet."));
 			/* (said once: that it lies there comes later, when they stand on it again) */
 			s->full_told = MAX(region->ticks, 1u);
@@ -1071,6 +1072,7 @@ craft_grid_inv_put(
 		gdouble vel[3] = { -sin(yaw) * 4.0, 2.0, -cos(yaw) * 4.0 };
 
 		craft_region_spawn_item(self, region, at, cur, vel);
+		s->ground_moved = TRUE;
 		craft_item_stack_clear(cur);
 	}
 done:

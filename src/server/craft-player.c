@@ -209,6 +209,7 @@ give_or_drop(
 
 		rest.count = (guint16)left;
 		craft_region_spawn_item(self, region, pos, &rest, NULL);
+		s->ground_moved = TRUE;
 	}
 	craft_item_stack_clear(st);
 	s->inv_dirty = TRUE;
@@ -837,6 +838,7 @@ die(
 	s->dead = TRUE;
 	s->health = 0.0;
 	s->digging = FALSE;
+	s->ground_moved = TRUE;
 	craft_player_return_grid(self, region, s);
 	/* (0.54) the world mode says what happens to what they carried: keep it,
 	 * or drop it (a body, from 0.55, until then drops); the server's
@@ -877,7 +879,6 @@ die(
 		if (had)
 		{
 			memcpy(s->fell_at, s->pos, sizeof(s->fell_at));
-			s->ground_moved = TRUE;
 			s->fell_at[1] = craft_bodies_ground_under(self, region, s->pos);
 			s->fell_until = craft_server_get_level_time(self) + CRAFT_LYING_DAYS * 24000;
 		}
@@ -985,6 +986,7 @@ craft_session_give_item(
 
 		rest.count = (guint16)left;
 		craft_region_spawn_item(self, region, s->pos, &rest, NULL);
+		s->ground_moved = TRUE;
 	}
 	s->inv_dirty = TRUE;
 	return left;
@@ -3123,6 +3125,18 @@ craft_player_handle(
 
 /* ── the per-tick rules ──────────────────────────────────────────────── */
 
+/* (0.97) who takes up what they died with needs no way there any more,
+ * wherever it rolled to */
+static void
+back_at_what_fell(
+	CraftSession    *s,
+	CraftItemEntity *item,
+	const gdouble   *pos
+){
+	if (craft_item_entity_get_of_dead(item) && s->fell_until != 0 && hypot(pos[0] - s->fell_at[0], pos[2] - s->fell_at[2]) < 12.0)
+		s->fell_until = 0;
+}
+
 /*
  * pick_up:
  *
@@ -3161,6 +3175,7 @@ pick_up(
 		/* (0.97) a bag from the ground goes on the back that has none */
 		if (craft_item_entity_get_stack(item)->count == 1 && craft_grid_inv_put_on_stack(self, s, craft_item_entity_get_stack(item)))
 		{
+			back_at_what_fell(s, item, pos);
 			craft_item_entity_set_count(item, 0);
 			s->ground_moved = TRUE;
 			continue;
@@ -3174,9 +3189,7 @@ pick_up(
 		left = craft_inventory_add(s->inventory, craft_item_entity_get_stack(item));
 		if (left != craft_item_entity_get_stack(item)->count)
 		{
-			/* (0.97) they are back at what they lost, wherever it rolled to */
-			if (craft_item_entity_get_of_dead(item) && s->fell_until != 0 && hypot(pos[0] - s->fell_at[0], pos[2] - s->fell_at[2]) < 12.0)
-				s->fell_until = 0;
+			back_at_what_fell(s, item, pos);
 			craft_item_entity_set_count(item, left);
 			s->inv_dirty = TRUE;
 			s->ground_moved = TRUE;

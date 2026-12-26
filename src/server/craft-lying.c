@@ -161,6 +161,7 @@ craft_lying_save(
 	g_autoptr(GString) out = NULL;
 	g_autoptr(GError) error = NULL;
 	gsize empty;
+	guint pass;
 	guint n = 0;
 	guint i;
 	guint j;
@@ -170,22 +171,35 @@ craft_lying_save(
 	path = g_build_filename(self->world_dir, "lying.yaml", NULL);
 	out = g_string_new("# What lies on the ground (0.97), written by the server: [x, y, z, age, forgotten at, item, count, wear, data, lost by dying]\nlying:\n");
 	empty = out->len;
-	for (i = 0; self->lying != NULL && i < self->lying->len; i++, n++)
-		lying_write(self, out, &g_array_index(self->lying, Lying, i));
-	for (i = 0; i < self->regions->len; i++)
+	/* what somebody lost by dying first, near a player or not: when there is
+	 * more than fits, it is the litter that is left out */
+	for (pass = 0; pass < 2; pass++)
 	{
-		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
-
-		for (j = 0; j < r->entities->len && n < MAX_LYING; j++)
+		for (i = 0; self->lying != NULL && i < self->lying->len && n < MAX_LYING; i++)
 		{
-			CraftEntity *e = g_ptr_array_index(r->entities, j);
-			Lying l;
+			const Lying *l = &g_array_index(self->lying, Lying, i);
 
-			if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e))
+			if (l->of_dead != (pass == 0))
 				continue;
-			lying_record(self, CRAFT_ITEM_ENTITY(e), &l);
-			lying_write(self, out, &l);
+			lying_write(self, out, l);
 			n++;
+		}
+		for (i = 0; i < self->regions->len; i++)
+		{
+			CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+			for (j = 0; j < r->entities->len && n < MAX_LYING; j++)
+			{
+				CraftEntity *e = g_ptr_array_index(r->entities, j);
+				Lying l;
+
+				if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e) ||
+				    craft_item_entity_get_of_dead(CRAFT_ITEM_ENTITY(e)) != (pass == 0))
+					continue;
+				lying_record(self, CRAFT_ITEM_ENTITY(e), &l);
+				lying_write(self, out, &l);
+				n++;
+			}
 		}
 	}
 	if (out->len == empty)

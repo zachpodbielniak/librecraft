@@ -2518,8 +2518,12 @@ drop_players(
 		craft_session_save(s, self->world_dir, self->items);
 		/* (0.78) what they took from the board or gave it must not be in both
 		 * files, or in neither, if the server dies before the next save */
-		if (s->board_moved || s->ground_moved)
+		if (s->board_moved)
 			self->save_soon = TRUE;
+		/* (nor what they took from the ground or left on it; but nearly
+		 * everybody did, so that one waits longer) */
+		else if (s->ground_moved)
+			self->save_later = TRUE;
 		g_message("%s left (%s)", s->name, s->kick != NULL ? s->kick : "disconnected");
 		/* anyone who could see it is told it is gone */
 		g_hash_table_iter_init(&vi, self->sessions);
@@ -4672,7 +4676,8 @@ global_phase_end(
 	/* save_soon: everything at once, so that no two files disagree, but not
 	 * for every player who comes and goes */
 	if (((autosave > 0 && now - self->last_autosave >= autosave) ||
-	     (self->save_soon && now - self->last_autosave >= 10 * G_USEC_PER_SEC)) && all_idle(self))
+	     (self->save_soon && now - self->last_autosave >= 10 * G_USEC_PER_SEC) ||
+	     (self->save_later && now - self->last_autosave >= 60 * G_USEC_PER_SEC)) && all_idle(self))
 	{
 		GHashTableIter si;
 		gpointer sv;
@@ -4681,6 +4686,7 @@ global_phase_end(
 		while (g_hash_table_iter_next(&si, NULL, &sv))
 			((CraftSession *)sv)->ground_moved = FALSE;
 		self->save_soon = FALSE;
+		self->save_later = FALSE;
 		self->last_autosave = now;
 		save_world(self, FALSE);
 	}

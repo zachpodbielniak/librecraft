@@ -298,6 +298,17 @@ test_materials(
 	g_assert_cmpfloat(craft_material_table_break_time(g->materials, ID("torch"), NULL), ==, 0.0);
 	g_assert_true(craft_material_table_get(g->materials, ID("sand"))->falls);
 	g_assert_cmpfloat(craft_material_table_get(g->materials, ID("obsidian"))->resistance, >, 1000.0);
+	/* (0.97) the least tool a block gives anything to: what a player is told */
+	{
+		LrgVoxelBlockRegistry *blocks = g->blocks;
+		guint16 copper = lrg_voxel_block_registry_lookup(blocks, "copper_ore");
+		const CraftItemDef *least = craft_material_table_needs(g->materials, copper, g->items);
+
+		g_assert_nonnull(least);
+		g_assert_cmpstr(least->name, ==, "stone_pickaxe");
+		g_assert_true(craft_material_table_harvests(g->materials, copper, least));
+		g_assert_null(craft_material_table_needs(g->materials, lrg_voxel_block_registry_lookup(blocks, "dirt"), g->items));
+	}
 }
 
 /* adding merges stacks up to their limit, hotbar first */

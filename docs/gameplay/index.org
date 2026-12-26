@@ -42,6 +42,7 @@ Health and food are 20 points each (ten hearts, ten drumsticks on the HUD). Fall
 - *Woods*: oak, spruce, birch, acacia and jungle logs, each with its own planks; any planks work in recipes that take planks (see [[#tags][tags]]).
 - *Stone*: granite, marble and basalt in the ground; mossy cobblestone, mossy and cracked stone bricks (moss from lush caves); dripstone, terracotta in five colours (badlands), packed ice, red sand, mud, moss, podzol.
 - *Metals*: copper, tin and iron as before; *bronze* (three copper and a tin, shapeless, make four ingots); *steel* (an iron ingot smelted for 30 s); *lead* (from lead ore); *aluminium* (bauxite smelted for 20 s; it also makes cable). Bronze and steel make blocks of nine.
+- *The right tool*: ore and stone give nothing to a lesser tool than they need. While you dig at such a block the crosshair says so ("Needs a stone pickaxe or better", 0.97).
 - *Gems*: ruby and sapphire, deep or in their biomes, need a steel pickaxe: a ruby sword (damage 9) and a sapphire pickaxe (tier 6) with a steel handle.
 - *Full tool sets*: copper, iron, bronze and steel pickaxes, axes, shovels and swords; gold pickaxe and sword (fast, fragile); wooden, stone and iron hoes.
 - *Gunpowder*: sulfur with two charcoal (or coal) makes two; TNT now takes gunpowder and sand.

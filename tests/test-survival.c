@@ -3011,6 +3011,16 @@ test_robot_programs(
 	for (i = 0; i < 400 && !screen_has(b, "Back after 1"); i++)
 		bot_pump(b, 25);
 	g_assert_true(screen_has(b, "Back after 1"));
+	/* 4. a step down, into the quarry's pit, and up again */
+	type_line(b, "clear");
+	bot_pump(b, 200);
+	type_line(b, "stairs 1");
+	for (i = 0; i < 400 && !screen_has(b, "Done."); i++)
+		bot_pump(b, 25);
+	g_assert_true(screen_has(b, "Up from 1"));
+	g_assert_cmpint((gint)floor(entity_pos(b, id)[0]), ==, bx);
+	g_assert_cmpint((gint)floor(entity_pos(b, id)[2]), ==, bz);
+	g_assert_cmpfloat(fabs(entity_pos(b, id)[1] - 65.0), <, 0.5);
 }
 
 /*

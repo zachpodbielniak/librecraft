@@ -1867,6 +1867,20 @@ craft_client_draw_hud(
 	/* crosshair */
 	DrawRectangle(cx - 7 * scale, cy - scale / 2, 14 * scale, MAX(1, scale), (Color){ 255, 255, 255, 220 });
 	DrawRectangle(cx - scale / 2, cy - 7 * scale, MAX(1, scale), 14 * scale, (Color){ 255, 255, 255, 220 });
+	/* (0.97) while one digs at what this tool gets nothing out of: said before it is gone */
+	if (self->digging && self->has_target && self->mode == CRAFT_GAME_MODE_SURVIVAL && !self->inventory_open &&
+	    !craft_material_table_harvests(self->materials, self->target.id, craft_client_held(self)))
+	{
+		const CraftItemDef *least = craft_material_table_needs(self->materials, self->target.id, self->items);
+
+		if (least != NULL)
+		{
+			g_autofree gchar *what = g_ascii_strdown(craft_client_item_label(self, least->id), -1);
+			g_autofree gchar *line = g_strdup_printf("Needs %s %s or better", strchr("aeiou", what[0]) != NULL ? "an" : "a", what);
+
+			draw_text_shadow(line, cx - MeasureText(line, 10 * scale) / 2, cy + 14 * scale, 10 * scale, (Color){ 255, 200, 120, 255 });
+		}
+	}
 	draw_hotbar(self, scale);
 	/* the held gun's rounds, a bow's draw, armour, a scope (0.41) */
 	craft_client_combat_hud(self, scale);

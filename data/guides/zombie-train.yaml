@@ -25,7 +25,7 @@ chapters:
         goal: { drive: [train], count: 300 }
       - id: tools
         title: Pack for the line
-        text: "Hidden cars stand behind rubble, wrecks and locked doors. A pickaxe or a crowbar opens most of the ways in. Leave what you don't carry in the train's cabinets."
+        text: "Take a pickaxe or a crowbar along: hidden cars stand behind rubble, wrecks and locked doors, and either opens most of the ways in. What you don't carry can wait in the train's cabinets."
         goal: { have: [stone_pickaxe, iron_pickaxe, crowbar, wooden_pickaxe] }
 
   - id: cars

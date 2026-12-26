@@ -85,6 +85,13 @@ craft_material_table_harvests(
 	const CraftItemDef  *tool
 );
 
+const CraftItemDef *
+craft_material_table_needs(
+	CraftMaterialTable *self,
+	guint16             block,
+	CraftItemRegistry  *items
+);
+
 GArray *
 craft_material_table_roll_drops(
 	CraftMaterialTable  *self,

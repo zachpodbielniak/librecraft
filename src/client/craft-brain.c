@@ -697,6 +697,20 @@ dig_for(
 	/* what is hard gives nothing to a bare hand: a pickaxe first */
 	if (hard(best) && tool_for(c, best) == NULL && g_strcmp0(item, "wooden_pickaxe") != 0)
 		return !resting(b, "make wooden_pickaxe") && obtain(b, rule, "wooden_pickaxe", 1);
+	/* and some of it only to a better one than that */
+	{
+		guint16 id = lrg_voxel_block_registry_lookup(c->registry, best);
+		const CraftItemDef *with = tool_for(c, best);
+		const CraftItemDef *least = (id != LRG_VOXEL_AIR && !craft_material_table_harvests(c->materials, id, with))
+		                            ? craft_material_table_needs(c->materials, id, c->items) : NULL;
+
+		if (least != NULL && g_strcmp0(item, least->name) != 0)
+		{
+			g_autofree gchar *k = g_strdup_printf("make %s", least->name);
+
+			return !resting(b, k) && obtain(b, rule, least->name, 1);
+		}
+	}
 	{
 		JsonObject *o = with_string("block", best);
 		const CraftItemDef *with = tool_for(c, best);
@@ -1405,6 +1419,19 @@ follow(
 	{
 		guint i;
 
+		/* done a moment ago, and the step still waits: it means something else */
+		if (resting(b, "stowed"))
+		{
+			if (box_near(b, cell))
+			{
+				loot(b, rule, cell);
+				return;
+			}
+			if (!resting(b, "make wooden_pickaxe") && obtain(b, rule, "wooden_pickaxe", 1))
+				return;
+			break;
+		}
+		rest(b, "stowed", RESTS * 4);
 		/* what the step names, else medicine, else anything small */
 		def = carried_one(c, is_medicine);
 		for (i = 4; def == NULL && i < CRAFT_CLIENT_INV_SLOTS; i++)

@@ -253,6 +253,40 @@ craft_material_table_harvests(
 }
 
 /**
+ * craft_material_table_needs:
+ * @self: a table
+ * @block: a block id
+ * @items: the items
+ *
+ * The least tool a block gives anything to (0.97): what a player with a
+ * lesser one, or none, is told.
+ *
+ * Returns: (transfer none) (nullable): it, %NULL when the hand will do or
+ *   nothing does
+ */
+const CraftItemDef *
+craft_material_table_needs(
+	CraftMaterialTable *self,
+	guint16             block,
+	CraftItemRegistry  *items
+){
+	const CraftMaterial *mat = craft_material_table_get(self, block);
+	const CraftItemDef *least = NULL;
+	guint i;
+
+	if (mat->tier == 0 || mat->drops_nothing || mat->hardness < 0.0)
+		return NULL;
+	for (i = 1; i < craft_item_registry_get_count(items); i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(items, (guint16)i);
+
+		if (def != NULL && tool_suits(mat, def) && (least == NULL || def->tier < least->tier))
+			least = def;
+	}
+	return least;
+}
+
+/**
  * craft_material_table_break_time:
  * @self: a table
  * @block: a block id

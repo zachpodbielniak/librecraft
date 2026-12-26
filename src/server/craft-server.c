@@ -2083,6 +2083,8 @@ accept_player(
 	}
 	/* the railway (0.48): every piece of track and every signal */
 	craft_railway_session_joined(self, s);
+	memcpy(s->joined_at, s->pos, sizeof s->joined_at);
+	s->joined_ticks = 60;
 	/* the inventory and health go out on the player's first region tick */
 	s->inv_dirty = TRUE;
 	s->health_dirty = TRUE;

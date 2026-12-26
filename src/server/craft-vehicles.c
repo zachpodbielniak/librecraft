@@ -2207,6 +2207,49 @@ craft_vehicles_move(
 	}
 }
 
+/* 0.97: who left the game in a vehicle's seat is found in it again, when it
+ * still stands there (it comes with its place, a little after them).  A
+ * camper's or a ship's only by its owner: others may have been locked out */
+static void
+sit_again(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	guint i;
+	guint seat;
+
+	if (s->joined_ticks == 0 || s->dead || s->train != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return;
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		const CraftVehicleSpec *spec;
+		CraftVehicleState st;
+		CraftCamper *c;
+
+		if (!CRAFT_IS_VEHICLE(e) || craft_entity_is_removed(e))
+			continue;
+		spec = craft_vehicle_get_spec(CRAFT_VEHICLE(e));
+		c = craft_vehicle_get_camper(CRAFT_VEHICLE(e));
+		if (spec->trailer || spec->car_room != CRAFT_CAR_ROOM_NONE || (c != NULL && g_strcmp0(c->owner, s->name) != 0))
+			continue;
+		craft_vehicle_get_state(CRAFT_VEHICLE(e), &st);
+		for (seat = 0; seat < MAX(spec->seats, 1u); seat++)
+		{
+			gdouble at[3];
+
+			craft_vehicle_seat(spec, &st, seat, at);
+			if (fabs(at[0] - s->joined_at[0]) + fabs(at[1] - s->joined_at[1]) + fabs(at[2] - s->joined_at[2]) > 0.3 ||
+			    craft_vehicle_get_rider(CRAFT_VEHICLE(e), seat) != 0)
+				continue;
+			s->joined_ticks = 0;
+			craft_vehicles_mount(self, region, s, CRAFT_VEHICLE(e), seat);
+			return;
+		}
+	}
+}
+
 /**
  * craft_vehicles_session_tick: (skip)
  * @self: the server
@@ -2224,6 +2267,10 @@ craft_vehicles_session_tick(
 ){
 	CraftVehicle *v;
 
+	if (s->vehicle == 0)
+		sit_again(self, region, s);
+	if (s->joined_ticks > 0)
+		s->joined_ticks--;
 	if (s->vehicle == 0)
 		return;
 	v = vehicle_in(region, s->vehicle);

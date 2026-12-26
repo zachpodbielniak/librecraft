@@ -1929,6 +1929,8 @@ craft_railway_longest(
 
 /* ── riders ──────────────────────────────────────────────────────────── */
 
+static gboolean owns(CraftSession *s, Train *t);
+
 /* where seat @seat of car @index is */
 static void
 seat_pos(
@@ -2225,6 +2227,51 @@ hit_by_trains(
 	}
 }
 
+/* 0.97: who left the game in a seat is found in it again, when the train
+ * still stands there: they woke on the track under it, in the cold and among
+ * whatever waited there.  Only in a seat they could take */
+static void
+sit_again(
+	CraftRailway    *rail,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint i;
+	guint k;
+
+	if (s->joined_ticks == 0 || s->dead || s->vehicle != 0 || s->train != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return;
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+
+		for (i = 0; !t->derailed && i < t->cars->len; i++)
+		{
+			TrainCar *car = &g_array_index(t->cars, TrainCar, i);
+			const CraftRollingStock *rs = stock_of(rail, car);
+
+			for (k = 0; rs != NULL && car->broken == 0 && k < rs->seats && k < RAIL_MAX_SEATS; k++)
+			{
+				gdouble at[3];
+
+				seat_pos(rail, t, i, k, at);
+				if (car->riders[k] != 0 || fabs(at[0] - s->joined_at[0]) + fabs(at[1] - s->joined_at[1]) +
+				    fabs(at[2] - s->joined_at[2]) > 0.3)
+					continue;
+				if ((k == 0 && rs->traction != CRAFT_TRACTION_NONE && !owns(s, t)) ||
+				    (rs->room && !craft_car_room_seats(region, s, car->room)))
+					continue;
+				car->riders[k] = s->id;
+				s->joined_ticks = 0;
+				return;
+			}
+		}
+	}
+}
+
 /**
  * craft_railway_session_tick: (skip)
  * @self: the server
@@ -2251,6 +2298,7 @@ craft_railway_session_tick(
 	if (rail == NULL)
 		return;
 	g_rec_mutex_lock(&rail->lock);
+	sit_again(rail, region, s);
 	riding = find_rider(rail, s->id, &t, &car, &seat);
 	if (riding && t->derailed)
 	{

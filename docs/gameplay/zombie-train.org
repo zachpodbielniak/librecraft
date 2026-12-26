@@ -71,6 +71,8 @@ A lone zombie needs over half an hour for a car, a dozen a few minutes.
 
 *Clearing a siding* (0.97): the track wants its bed free three wide and six high. While you dig, the chat says how many blocks are left and how high the highest of them hangs; the moment the last is gone the track is laid.
 
+Who leaves the game in a seat, of a train or any vehicle, sits in it again when they come back, if it still stands there (0.97).
+
 *A car as you found it* is broken: walk up to it and use it, from the ground or standing on it, and it says which part is broken and what mends it (from the ground without a wrench in hand you also climb aboard).  With a wrench in hand and those parts on you, each use mends one part.  Its wheels and frame count as the car.  The first car of a line, at the Old Siding, has a toolbox beside it with all that takes; for later ones, parts are in toolboxes, garages and hardware pallets along the way.
 
 *Mending*: use a damaged car of yours with a wrench in hand and steel ingots on you.  Each ingot mends a quarter.  Use a car with an empty hand to see its damage and fittings.

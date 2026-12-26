@@ -1082,12 +1082,39 @@ test_coupling(
 	}
 }
 
+/* who left the game at the controls is found there again (0.97), not on the
+ * track under the train */
+static void
+test_seat_kept(
+	World         *w,
+	gconstpointer  data
+){
+	(void)data;
+	WAIT_FOR(w->bot, 20, session(w, "Hero") != NULL && session(w, "Hero")->has_spawn);
+	bot_pump(w->bot, 500);
+	cab(w);
+	stop(w);
+	start(w);
+	WAIT_FOR(w->bot, 10, session(w, "Hero") != NULL && session(w, "Hero")->train != 0);
+	g_assert_true(session(w, "Hero")->train_driving);
+	/* who got out stays out */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
+	WAIT_FOR(w->bot, 5, session(w, "Hero")->train == 0);
+	bot_pump(w->bot, 4000);
+	g_assert_cmpuint(session(w, "Hero")->train, ==, 0);
+	stop(w);
+	start(w);
+	bot_pump(w->bot, 4000);
+	g_assert_cmpuint(session(w, "Hero")->train, ==, 0);
+}
+
 int
 main(
 	int    argc,
 	char **argv
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add("/train-horde/seat-kept", World, NULL, setup, test_seat_kept, teardown);
 	g_test_add("/train-horde/pace", World, NULL, setup, test_pace, teardown);
 	g_test_add("/train-horde/waits", World, NULL, setup, test_waits, teardown);
 	g_test_add("/train-horde/arrives", World, NULL, setup, test_arrives, teardown);

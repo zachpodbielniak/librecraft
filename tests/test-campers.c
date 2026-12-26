@@ -854,6 +854,27 @@ test_airship_flight(
 	g_assert_cmpfloat(p[1], >, w->base[1] + 10.0);
 }
 
+/* the driver who left the game sits at the wheel again (0.97) */
+static void
+test_seat_kept(
+	World         *w,
+	gconstpointer  data
+){
+	guint id;
+	guint mounts;
+
+	(void)data;
+	id = summon(w, "motorhome");
+	commandf(w, "/tp %.2f %.2f %.2f", w->base[0] - 0.5, w->base[1] + 2.0, w->base[2] - 2.5);
+	bot_pump(w->bot, 300);
+	mounts = w->bot->mounts;
+	use(w, id, 1, 2, 2, FALSE);
+	BOT_WAIT(w->bot, w->bot->mounts > mounts);
+	stop(w);
+	start(w);
+	BOT_WAIT(w->bot, w->bot->mounts > 0);
+}
+
 int
 main(
 	int    argc,
@@ -869,6 +890,7 @@ main(
 	g_test_add("/campers/building", World, NULL, setup, test_building, teardown);
 	g_test_add("/campers/bed-travels", World, NULL, setup, test_bed_travels, teardown);
 	g_test_add("/campers/saved", World, NULL, setup, test_saved, teardown);
+	g_test_add("/campers/seat-kept", World, NULL, setup, test_seat_kept, teardown);
 	g_test_add("/campers/idle", World, NULL, setup, test_idle, teardown);
 	g_test_add("/campers/siphon", World, NULL, setup, test_siphon, teardown);
 	g_test_add("/campers/locks", World, NULL, setup, test_locks, teardown);

@@ -2045,6 +2045,10 @@ CraftBlockEntity *craft_bodies_container     (CraftTickRegion   *region,
                                               guint              id);
 const gchar *craft_body_get_owner            (CraftBody         *self);
 CraftBlockEntity *craft_body_get_cargo       (CraftBody         *self);
+gboolean     craft_body_may_pick             (CraftBody         *self,
+                                              guint64            now);
+void         craft_body_picked               (CraftBody         *self,
+                                              guint64            now);
 void         craft_bodies_park               (CraftServer       *self,
                                               CraftBody         *body);
 void         craft_bodies_unpark             (CraftServer       *self);

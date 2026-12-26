@@ -24,6 +24,8 @@
 
 #define BODY_SLOTS   (128)
 #define MAX_PARKED   (4096)
+#define LEFT_ALONE   (2400)     /* ticks before anybody but a player touches a player's body: two minutes */
+#define PICK_EVERY   (400)      /* and then a stack in so many, however many stand round it */
 #define TELL_EVERY   (100)      /* global ticks between BODIES updates */
 
 struct _CraftBody
@@ -37,6 +39,8 @@ struct _CraftBody
 	gdouble           yaw;
 	guint64           aboard;     /* (0.96) the camper or car it lies in, 0: none */
 	gdouble           at[3];      /* where in it, in its grid */
+	gboolean          players;    /* (0.97) a player's: people pick at it slowly */
+	guint64           pick_after; /* and not before then (world time) */
 	CraftBlockEntity *cargo;      /* (owned) a chest of BODY_SLOTS */
 };
 
@@ -51,6 +55,7 @@ typedef struct
 	guint64         aboard;
 	gdouble         at[3];
 	guint64         expires;
+	gboolean        players;
 	GArray         *items;   /* CraftItemStack */
 } Parked;
 
@@ -268,6 +273,8 @@ craft_bodies_create(
 	if (items == NULL || items->len == 0)
 		return;
 	b = body_new(self, 0, s->name, s->yaw, craft_server_get_level_time(self) + (guint64)(MAX(days, 0.0) * 24000.0), items);
+	b->players = TRUE;
+	b->pick_after = craft_server_get_level_time(self) + LEFT_ALONE;
 	{
 		CraftVehicle *v = craft_mobile_grid_aboard(region, s->pos);
 
@@ -444,6 +451,42 @@ craft_body_get_owner(
 }
 
 /**
+ * craft_body_may_pick: (skip)
+ * @self: a body
+ * @now: the world's time
+ *
+ * Whether somebody who is no player may take a stack off it now (0.97).  A
+ * gang emptied a player's body in five seconds, a stack every second and a
+ * half each: now it is left alone for two minutes, enough to run back, and
+ * then loses a stack every twenty seconds in all.  The dead of the city are
+ * anybody's.
+ *
+ * Returns: whether they may
+ */
+gboolean
+craft_body_may_pick(
+	CraftBody *self,
+	guint64    now
+){
+	return !self->players || now >= self->pick_after;
+}
+
+/**
+ * craft_body_picked: (skip)
+ * @self: a body
+ * @now: the world's time
+ *
+ * Somebody who is no player took a stack off it.
+ */
+void
+craft_body_picked(
+	CraftBody *self,
+	guint64    now
+){
+	self->pick_after = now + PICK_EVERY;
+}
+
+/**
  * craft_body_get_cargo: (skip)
  * @self: a body
  *
@@ -472,6 +515,7 @@ park_record(
 	p->aboard = b->aboard;
 	memcpy(p->at, b->at, sizeof(p->at));
 	p->expires = b->expires;
+	p->players = b->players;
 	p->items = g_array_new(FALSE, TRUE, sizeof(CraftItemStack));
 	for (i = 0; inv != NULL && i < craft_inventory_get_size(inv); i++)
 		if (!craft_item_stack_is_empty(craft_inventory_get(inv, i)))
@@ -524,6 +568,8 @@ craft_bodies_unpark(
 			continue;
 		}
 		b = body_new(self, p->uid, p->owner, p->yaw, p->expires, p->items);
+		b->players = p->players;
+		b->pick_after = craft_server_get_level_time(self) + PICK_EVERY;
 		craft_entity_set_position(CRAFT_ENTITY(b), p->pos[0], p->pos[1], p->pos[2]);
 		craft_entity_set_id(CRAFT_ENTITY(b), craft_server_next_id(self));
 		b->aboard = p->aboard;
@@ -658,6 +704,8 @@ craft_bodies_save(
 		g_string_append_printf(out, "  - uid: %" G_GUINT64_FORMAT "\n    owner: \"%s\"\n    pos: [%.3f, %.3f, %.3f]\n    yaw: %.2f\n"
 		                       "    expires: %" G_GUINT64_FORMAT "\n", p->uid, owner, p->pos[0], p->pos[1], p->pos[2],
 		                       p->yaw, p->expires);
+		if (p->players)
+			g_string_append(out, "    player: true\n");
 		if (p->aboard != 0)
 			g_string_append_printf(out, "    aboard: \"%" G_GUINT64_FORMAT "\"\n    at: [%.3f, %.3f, %.3f]\n", p->aboard, p->at[0], p->at[1], p->at[2]);
 		g_string_append(out, "    items:\n");
@@ -725,6 +773,7 @@ craft_bodies_load(
 			p->pos[r] = yaml_sequence_get_double_element(pos, r);
 		p->yaw = yaml_mapping_get_double_member(e, "yaw");
 		p->expires = (guint64)yaml_mapping_get_int_member(e, "expires");
+		p->players = yaml_mapping_has_member(e, "player") && yaml_mapping_get_boolean_member(e, "player");
 		if (yaml_mapping_has_member(e, "aboard") && yaml_mapping_has_member(e, "at"))
 		{
 			YamlSequence *at = yaml_mapping_get_sequence_member(e, "at");

@@ -87,7 +87,7 @@ In a mode with =death: { rule: body }=:
 - *Anyone* may open a body (look at it and press use) and take from it; see [[file:dying.org][dying and coming back]]. Shift-click its stacks back into your grids, or take your backpack and wear it again. When you already wear a rig or backpack (the respawn kit's), what was in the one on the body is laid out beside it (0.97): take it from there.
 - *A body goes* when it is empty, or after the mode's =body_days= game days with whatever is left.
 - *Bodies survive* their area unloading and the server restarting (=bodies.yaml=).
-- Scavengers and other people will loot bodies they find, a little at a time (0.57).
+- Scavengers and other people will loot bodies they find, a little at a time (0.57): nothing for the first two minutes, then a stack every twenty seconds (0.97).
 
 =death: { rule: drop }= in a grid mode drops the same things on the ground, keeping the same two. =keep= keeps everything.
 

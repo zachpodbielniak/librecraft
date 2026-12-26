@@ -79,7 +79,7 @@ Each is a mob kind, for spawn tables and =/summon=.
 - *Fighting without one.* With no gun or no rounds left, it closes in with its melee weapon.
 - *Fleeing.* Badly hurt (under 6 health), it runs for four seconds before coming back. A boss never runs.
 - *Hearing.* A gunshot heard while it has nothing to fight sends it to look.
-- *Looting.* Scavs, PMCs, survivors and bandits walk to a body they come across (within 16 blocks) and take what is worth most first, a stack every second and a half: guns and armour, then rounds, then the rest. A player who dies in their sight comes back to a body picked over.
+- *Looting.* Scavs, PMCs, survivors and bandits walk to a body they come across (within 16 blocks) and take what is worth most first, a stack every second and a half: guns and armour, then rounds, then the rest. A /player's/ body they leave alone for two minutes (0.97), enough to run back to it, and then take a stack every twenty seconds in all, however many they are. A gang emptied one in five seconds before.
 - *Holding posts.* Guards and garrisons stay within 8 blocks of where they were put; others roam 24.
 - *Coming and going.* With no player within 160 blocks, a person is gone (as monsters are), and peaceful difficulty clears them all.
 - *Their hits.* Their damage follows the difficulty: a third on easy, a half on normal, three quarters on hard.

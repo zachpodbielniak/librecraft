@@ -1397,8 +1397,15 @@ step_use(
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
 	default:
+	{
+		/* (what has a window gets longer to show it: a busy server answered
+		 * after this had gone on, and it was taken for shut) */
+		guint16 id = (e == NULL && job->rv == 0 && job->train == 0) ? lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]) : LRG_VOXEL_AIR;
+		gboolean slow = id != LRG_VOXEL_AIR && c->container_kind == NULL && craft_block_entity_is_storage(lrg_voxel_block_registry_get_name(c->registry, id));
+
 		job->timer += dt;
-		return (job->timer > 0.6 + job->number[1]) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+		return (job->timer > (slow ? 3.0 : 0.6) + job->number[1]) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	}
 	}
 }
 

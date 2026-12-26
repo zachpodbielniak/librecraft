@@ -85,7 +85,7 @@ setup(
 	           city ? "extends: survival\nlabel: People test\ndescription: people\nworld: { generator: city }\n"
 	                  "factions: [scavs, villagers, pmc, raiders]\nsystems: { monsters: false }\n"
 	                : "extends: survival\nlabel: People test\ndescription: people\nworld: { generator: flat }\n"
-	                  "factions: [scavs, villagers, pmc, raiders]\nsystems: { monsters: false }\n");
+	                  "factions: [scavs, villagers, pmc, raiders]\nsystems: { monsters: false }\ndeath: { rule: body, body_days: 3 }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
@@ -239,6 +239,68 @@ test_guard(
 	WAIT_LONG(b, bot_count_kind(b, "body") >= 1, 60);
 	/* one of them is down: the other still stands */
 	g_assert_cmpuint(bot_count_kind(b, "human"), ==, 1);
+}
+
+/* how many stacks lie on the one body */
+static guint
+stacks_on_body(
+	World *w
+){
+	Bot *b = w->bot;
+	guint n = 0;
+	guint i;
+
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	bot_pump(b, 100);
+	memset(b->container, 0, sizeof(b->container));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", entity_of(b, "body"), FALSE));
+	bot_pump(b, 500);
+	for (i = 0; i < G_N_ELEMENTS(b->container); i++)
+		n += b->container[i].count > 0;
+	return n;
+}
+
+/*
+ * a gang does not strip a player's body before they can run back (0.97):
+ * nothing for two minutes, then a stack every twenty seconds in all
+ */
+static void
+test_body_left_alone(
+	World         *w,
+	gconstpointer  data
+){
+	static const gchar *const things[] = { "bread", "coal", "stick", "iron_ingot", "torch", "leather" };
+	Bot *b = w->bot;
+	guint i;
+
+	(void)data;
+	command(w, "/gamemode creative");
+	for (i = 0; i < G_N_ELEMENTS(things); i++)
+		commandf(w, "/give Hero %s 3", things[i]);
+	for (i = 0; i < 4; i++)
+		commandf(w, "/summon scav %.1f %.1f %.1f", b->spawn[0] + ((i & 1) ? 3.0 : -3.0), b->spawn[1], b->spawn[2] + ((i & 2) ? 3.0 : -3.0));
+	BOT_WAIT(b, bot_count_kind(b, "human") == 4);
+	command(w, "/gamemode survival");
+	command(w, "/kill");
+	BOT_WAIT(b, b->dead);
+	BOT_WAIT(b, bot_count_kind(b, "body") == 1);
+	bot_pump(b, 8000);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	BOT_WAIT(b, !b->dead);
+	command(w, "/gamemode creative");
+	g_assert_cmpuint(stacks_on_body(w), ==, G_N_ELEMENTS(things));
+	/* the two minutes are over, and the four of them are back */
+	command(w, "/time add 2400");
+	for (i = 0; i < 4; i++)
+		commandf(w, "/summon scav %.1f %.1f %.1f", b->spawn[0] + ((i & 1) ? 3.0 : -3.0), b->spawn[1], b->spawn[2] + ((i & 2) ? 3.0 : -3.0));
+	/* (a hundred ticks a second here: a stack every four seconds) */
+	bot_pump(b, 5000);
+	{
+		guint left = stacks_on_body(w);
+
+		g_assert_cmpuint(left, <, G_N_ELEMENTS(things));
+		g_assert_cmpuint(left, >=, G_N_ELEMENTS(things) - 2);
+	}
 }
 
 /* hurting guards costs standing; enough and they turn; it outlives a restart */
@@ -444,6 +506,7 @@ main(
 	g_test_add("/people/kinds", World, NULL, flat_setup, test_kinds, teardown);
 	g_test_add("/people/scav-attacks", World, NULL, flat_setup, test_scav_attacks, teardown);
 	g_test_add("/people/guard", World, NULL, flat_setup, test_guard, teardown);
+	g_test_add("/people/body-left-alone", World, NULL, flat_setup, test_body_left_alone, teardown);
 	g_test_add("/people/reputation", World, NULL, flat_setup, test_reputation, teardown);
 	g_test_add("/people/sight", World, NULL, flat_setup, test_sight, teardown);
 	g_test_add("/people/apart", World, NULL, flat_setup, test_apart, teardown);

@@ -4964,6 +4964,30 @@ test_nature(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
 	bot_pump(b, 50);
 
+	/* 5b. and a row of them is not the same one over again (0.97): the place
+	 * along x did not count */
+	{
+		guint32 seen[6];
+		guint k;
+		guint same = 0;
+
+		g_clear_pointer(&line, g_free);
+		line = g_strdup_printf("/fill %d 65 %d %d 65 %d loot_chest 1", x - 5, z - 2, x, z - 2);
+		command(w, line);
+		BOT_WAIT(b, bot_block(b, x, 65, z - 2) == lrg_voxel_block_registry_lookup(w->blocks, "loot_chest"));
+		for (k = 0; k < 6; k++)
+		{
+			open_container(b, x - 5 + (gint)k, 65, z - 2, "chest");
+			seen[k] = 0;
+			for (i = 0; i < 27; i++)
+				seen[k] = seen[k] * 31u + b->container[i].item * 7u + b->container[i].count;
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+			bot_pump(b, 50);
+			same += k > 0 && seen[k] == seen[k - 1];
+		}
+		g_assert_cmpuint(same, <=, 1);
+	}
+
 	/* 6. a bed at night: spawn set, and the night skipped */
 	g_clear_pointer(&line, g_free);
 	line = g_strdup_printf("/fill %d 65 %d %d 65 %d bed", x - 1, z + 2, x - 1, z + 2);

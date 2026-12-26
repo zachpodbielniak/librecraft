@@ -2526,6 +2526,7 @@ handle_click(
 				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "There is no place for that in there."));
 			}
 			craft_inventory_set(s->inventory, slot, craft_item_stack_is_empty(&st) ? NULL : &st);
+			s->ground_moved |= s->container_vehicle != 0;
 		}
 	}
 	else if (slot < CRAFT_INVENTORY_PLAYER_SIZE && button == CRAFT_CLICK_SHIFT && equip(self, s, slot))

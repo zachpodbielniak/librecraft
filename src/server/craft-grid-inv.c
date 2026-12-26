@@ -822,6 +822,8 @@ craft_grid_inv_take(
 			/* 0.62: a vehicle's cargo is in no block, so nothing else tells the
 			 * window it changed: send it again (the bread shows in the cargo) */
 			s->container_dirty = TRUE;
+			/* (0.97) and a body or a car's cargo is saved in another file than they are */
+			s->ground_moved |= s->container_vehicle != 0;
 		}
 		else
 		{

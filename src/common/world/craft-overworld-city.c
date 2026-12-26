@@ -1415,6 +1415,34 @@ city_fixture(
 	                                           (f->dirx != 0) ? du : dv * f->dirz, loot));
 }
 
+/*
+ * stocked:
+ *
+ * The loot table of one of a row of shelves, or 0 for one that is picked
+ * bare.  One in @every has something: which was the same count along every
+ * wall (@counted: every second locker, every third shelf), and one learned
+ * to pass over the others; from city3 on it is anybody's guess (0.97).
+ */
+static guint8
+stocked(
+	const Frame *f,
+	gint         u,
+	gint         y,
+	gint         v,
+	guint        every,
+	gboolean     counted,
+	guint8       loot
+){
+	gint x;
+	gint z;
+
+	if (!f->city->climbs)
+		return counted ? loot : 0;
+	city_at(f, u, v, &x, &z);
+	/* (by its size, not its last bit: that one goes to and fro with x) */
+	return (ow_unit(ow_hash(x, y, z, f->c->ow->seed ^ 0x5709cedu)) * (gfloat)every < 1.0f) ? loot : 0;
+}
+
 /* does the building reach into the chunk? */
 static gboolean
 frame_touches(
@@ -1709,7 +1737,7 @@ layout_apartment(
 			{
 				city_fixture(f, a + 1, y, f->d - 2, city->bed, 0, -1, 0);
 				city_fixture(f, b, y, f->d - 2, city->cabinet, 0, -1, bp->loot[1]);
-				city_fixture(f, b, y, 4, city->fridge, -1, 0, ((k + fl) & 1) ? bp->loot[1] : 0);
+				city_fixture(f, b, y, 4, city->fridge, -1, 0, stocked(f, b, y, 4, 2, ((k + fl) & 1) != 0, bp->loot[1]));
 				city_fixture(f, a + 1, y, 4, city->desk, 1, 0, bp->loot[0]);
 			}
 		}
@@ -1735,13 +1763,13 @@ layout_store(
 
 			if (u == f->w / 2)
 				continue;   /* a gap down the middle */
-			city_fixture(f, u, y, v, shelf, 0, -1, ((n++ % 3) == 0) ? bp->loot[0] : 0);
+			city_fixture(f, u, y, v, shelf, 0, -1, stocked(f, u, y, v, 3, (n++ % 3) == 0, bp->loot[0]));
 			if (f->fh >= 4 && bp->shelves == LRG_VOXEL_AIR)
 				city_fixture(f, u, y + 1, v, shelf, 0, -1, 0);
 		}
 	/* 2. fridges along the back wall */
 	for (u = 1; u <= f->w - 2; u++)
-		city_fixture(f, u, y, f->d - 2, city->fridge, 0, -1, ((u % 3) == 1) ? bp->loot[1] : 0);
+		city_fixture(f, u, y, f->d - 2, city->fridge, 0, -1, stocked(f, u, y, f->d - 2, 3, (u % 3) == 1, bp->loot[1]));
 	/* 3. the checkout by the door, a freezer, a dumpster out the back */
 	city_fixture(f, 2, y, 2, city->checkout, 1, 0, bp->loot[0]);
 	if (f->w >= 12)
@@ -1768,14 +1796,14 @@ layout_gun_shop(
 	/* racks down both side walls, a counter across, lockers behind it */
 	for (v = 2; v <= f->d - 5; v++)
 	{
-		city_fixture(f, 1, y, v, city->gun_rack, 1, 0, (v & 1) ? bp->loot[0] : 0);
-		city_fixture(f, f->w - 2, y, v, city->gun_rack, -1, 0, (v & 1) ? 0 : bp->loot[0]);
+		city_fixture(f, 1, y, v, city->gun_rack, 1, 0, stocked(f, 1, y, v, 2, (v & 1) != 0, bp->loot[0]));
+		city_fixture(f, f->w - 2, y, v, city->gun_rack, -1, 0, stocked(f, f->w - 2, y, v, 2, (v & 1) == 0, bp->loot[0]));
 	}
 	for (u = 2; u <= f->w - 3; u++)
 		if (u != f->w / 2)
 			city_fixture(f, u, y, f->d - 4, city->checkout, 0, -1, 0);
 	for (u = 1; u <= f->w - 2; u++)
-		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u & 1) != 0) ? bp->loot[1] : 0);
+		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, stocked(f, u, y, f->d - 2, 2, (u & 1) != 0, bp->loot[1]));
 	city_fixture(f, f->w / 2 + 1, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
 }
 
@@ -1806,11 +1834,11 @@ layout_office(
 		for (u = 2; u <= f->w - 4; u += 3)
 			for (v = 2; v <= f->d - 4; v += 3)
 			{
-				city_fixture(f, u, y, v, city->desk, 0, -1, (((u + v + fl) % 4) == 0) ? bp->loot[0] : 0);
+				city_fixture(f, u, y, v, city->desk, 0, -1, stocked(f, u, y, v, 4, ((u + v + fl) % 4) == 0, bp->loot[0]));
 				city_fixture(f, u, y, v + 1, city->chair, 0, -1, 0);
 			}
 		for (u = 1; u <= f->w - 4; u += 2)
-			city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u + fl) % 3 == 0) ? bp->loot[1] : 0);
+			city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, stocked(f, u, y, f->d - 2, 3, (u + fl) % 3 == 0, bp->loot[1]));
 	}
 }
 
@@ -1878,7 +1906,7 @@ layout_garage(
 			city_draw_car(f->c, city, x, y, (f->dirz > 0) ? z : z - 1, FALSE, f->hash);
 	}
 	for (u = 1; u <= f->w - 2; u += 2)
-		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, ((u % 4) == 1) ? bp->loot[0] : 0);
+		city_fixture(f, u, y, f->d - 2, city->locker, 0, -1, stocked(f, u, y, f->d - 2, 2, (u % 4) == 1, bp->loot[0]));
 	put(f, f->w - 2, y, f->d / 2, city->toolbox);
 	put(f, f->w - 3, y, f->d / 2, city->barrel);
 	city_fixture(f, 1, y, f->d / 2, city->cabinet, 1, 0, bp->loot[1]);
@@ -1910,10 +1938,10 @@ layout_warehouse(
 				continue;
 			put(f, u, y, v, ((u + v) % 5 == 0) ? city->barrel : city->pallet);
 			if ((u + v) % 3 == 0)
-				city_fixture(f, u, y + 1, v, city->locker, 0, -1, ((u + v) % 6 == 0) ? bp->loot[0] : 0);
+				city_fixture(f, u, y + 1, v, city->locker, 0, -1, stocked(f, u, y + 1, v, 2, (u + v) % 6 == 0, bp->loot[0]));
 		}
 	for (v = 2; v <= f->d - 3; v += 3)
-		city_fixture(f, f->w - 2, y, v, city->locker, -1, 0, (v % 2) ? bp->loot[1] : 0);
+		city_fixture(f, f->w - 2, y, v, city->locker, -1, 0, stocked(f, f->w - 2, y, v, 2, (v % 2) != 0, bp->loot[1]));
 	city_fixture(f, 1, y, f->d - 2, city->cabinet, 0, -1, bp->loot[2]);
 }
 
@@ -1987,7 +2015,7 @@ layout_police(
 	layout_office(f);
 	/* the armoury and the cells on the ground floor */
 	for (v = 2; v < f->d - 3; v += 2)
-		city_fixture(f, 1, y, v, city->gun_rack, 1, 0, (v % 4 == 2) ? bp->loot[0] : 0);
+		city_fixture(f, 1, y, v, city->gun_rack, 1, 0, stocked(f, 1, y, v, 2, v % 4 == 2, bp->loot[0]));
 	for (u = f->w - 6; u <= f->w - 2; u++)
 		put(f, u, y, f->d - 5, city->steel_railing);
 	put(f, f->w - 4, y, f->d - 5, LRG_VOXEL_AIR);
@@ -2019,10 +2047,10 @@ layout_hospital(
 		for (u = 1; u <= f->w - 4; u += 3)
 		{
 			city_fixture(f, u, y, f->d - 2, city->bed, 0, -1, 0);
-			city_fixture(f, u + 1, y, f->d - 2, city->locker, 0, -1, ((u + fl) % 2) ? bp->loot[0] : 0);
+			city_fixture(f, u + 1, y, f->d - 2, city->locker, 0, -1, stocked(f, u + 1, y, f->d - 2, 2, ((u + fl) % 2) != 0, bp->loot[0]));
 		}
 		for (u = 2; u <= f->w - 4; u += 4)
-			city_fixture(f, u, y, 1 + (fl > 0), city->cabinet, 0, 1, ((u + fl) % 3 == 0) ? bp->loot[1] : 0);
+			city_fixture(f, u, y, 1 + (fl > 0), city->cabinet, 0, 1, stocked(f, u, y, 1 + (fl > 0), 3, (u + fl) % 3 == 0, bp->loot[1]));
 	}
 }
 
@@ -2049,7 +2077,7 @@ layout_restaurant(
 		if (u != 2)
 			city_fixture(f, u, y, mid, city->checkout, 0, -1, (u == f->w / 2) ? bp->loot[0] : 0);
 	for (u = 1; u <= f->w - 2; u++)
-		city_fixture(f, u, y, f->d - 2, ((u % 3) == 0) ? city->fridge : city->cabinet, 0, -1, ((u % 2) == 0) ? bp->loot[1] : 0);
+		city_fixture(f, u, y, f->d - 2, ((u % 3) == 0) ? city->fridge : city->cabinet, 0, -1, stocked(f, u, y, f->d - 2, 2, (u % 2) == 0, bp->loot[1]));
 	put(f, f->w - 2, y, mid + 2, city->freezer);
 	city_fixture(f, f->w / 2, y, f->d, city->dumpster, 0, 1, bp->loot[2]);
 	for (u = 0; u < f->w; u++)
@@ -2130,9 +2158,9 @@ layout_strip_mall(
 			for (u = a + 2; u <= b - 2; u++)
 				if (u != mid)
 					city_fixture(f, u, y, v, (kind == 0) ? city->locker : (kind == 1) ? city->food_shelf : (kind == 2) ? city->desk
-					             : city->snack_shelf, 0, -1, ((u + v) % 3 == 0) ? bp->loot[kind % 3u] : 0);
+					             : city->snack_shelf, 0, -1, stocked(f, u, y, v, 3, (u + v) % 3 == 0, bp->loot[kind % 3u]));
 		for (u = a + 2; u <= b - 2; u += 2)
-			city_fixture(f, u, y, f->d - 2, (kind & 1u) ? city->fridge : city->cabinet, 0, -1, (u % 4 == 0) ? bp->loot[1] : 0);
+			city_fixture(f, u, y, f->d - 2, (kind & 1u) ? city->fridge : city->cabinet, 0, -1, stocked(f, u, y, f->d - 2, 2, u % 4 == 0, bp->loot[1]));
 		for (v = -1; v >= -3; v--)
 			put(f, mid, f->gy, v, city->concrete);
 	}

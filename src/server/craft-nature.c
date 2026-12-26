@@ -329,7 +329,9 @@ craft_nature_fill_loot(
 }
 
 /* the same for a container the generator put at (@x, @y, @z): by its table's
- * number, and richer where the place is (0.75) */
+ * number, and richer where the place is (0.75).  All three coordinates count
+ * (0.97): the lower half of a block's key has no x in it, and a wall of
+ * lockers held seven times the same */
 static void
 fill_found(
 	CraftServer    *self,
@@ -344,7 +346,7 @@ fill_found(
 	if (self->generator != NULL)
 		craft_world_generator_zone_at(self->generator, x, z, &rich, NULL);
 	fill_loot(self, inv, (table < G_N_ELEMENTS(loot_names)) ? loot_names[table] : NULL,
-	          (guint32)craft_block_key(x, y, z) ^ self->level->seed, rich);
+	          lrg_voxel_hash3(x, y, z, (guint32)self->level->seed ^ 0x10075eedu), rich);
 }
 /* ── helpers ─────────────────────────────────────────────────────────── */
 

@@ -33,5 +33,5 @@ chapters:
     steps:
       - id: first-car
         title: Bring home a car
-        text: "About a thousand blocks east an old siding leaves the line. Stop before its points, cut its track free, mend the car there, throw the points by their lever and creep up to it. {use} on a station's board names the next one."
+        text: "About a thousand blocks east an old siding leaves the line. Stop before its points and cut its track free. The toolbox by the car has all to mend it. Throw the points' lever and creep up. A station's board names the next."
         goal: { cars: 3 }

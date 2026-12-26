@@ -260,6 +260,74 @@ test_there(
 	g_assert_cmpuint(f.n, ==, 1);
 }
 
+/* 1b. the first one can be mended with what lies by it (0.97): the pallets
+ * there hold all of it 8 times in 100, and it is where the guide sends one */
+static void
+test_first_kit(
+	World         *w,
+	gconstpointer  data
+){
+	guint16 box = lrg_voxel_block_registry_lookup(w->server->registry, "toolbox");
+	CraftLineStock st;
+	Found f;
+	guint before;
+	guint i;
+	gint at[3] = { 0, 0, 0 };
+	gint x;
+	gint y;
+	gint z;
+	guint n = 0;
+
+	(void)data;
+	g_assert_true(first_stock(w, &st));
+	go_to(w, &st);
+	WAIT_FOR(w->bot, 40, look(w, &st, &f));
+	say(w->bot, "/gamemode survival");
+	before = f.broken;
+	g_assert_cmpuint(before, !=, 0);
+	/* the toolbox beside the car */
+	WAIT_FOR(w->bot, 20, bot_block(w->bot, st.x - 4, st.y, st.z + 4) >= 0);
+	for (x = st.x - 8; x <= st.x + 8; x++)
+		for (y = st.y - 2; y <= st.y + 2; y++)
+			for (z = st.z - 6; z <= st.z + 6; z++)
+				if (bot_block(w->bot, x, y, z) == (gint)box)
+				{
+					at[0] = x;
+					at[1] = y;
+					at[2] = z;
+					n++;
+				}
+	g_assert_cmpuint(n, ==, 1);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
+	WAIT_FOR(w->bot, 5, g_strcmp0(w->bot->container_kind, "chest") == 0);
+	bot_pump(w->bot, 200);
+	/* all of it into the pockets, and nothing else is needed */
+	for (i = 0; i < 27; i++)
+		if (w->bot->container[i].item != 0)
+		{
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + i, (guint)CRAFT_CLICK_SHIFT));
+			bot_pump(w->bot, 80);
+		}
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	bot_pump(w->bot, 200);
+	/* (they may land in the backpack: swapped with the first in the hotbar) */
+	for (i = 9; i < 36; i++)
+		if (w->bot->inv[i].item == craft_item_registry_lookup(w->server->items, "wrench"))
+		{
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_LEFT));
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 0u, (guint)CRAFT_CLICK_LEFT));
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_LEFT));
+			bot_pump(w->bot, 200);
+			break;
+		}
+	hold(w, "wrench");
+	for (i = 0; i < 3; i++)
+		use(w, f.id, 0);
+	look(w, &st, &f);
+	g_assert_cmpuint(f.broken, ==, 0);
+	g_assert_cmpstr(f.owner, ==, "Hero");
+}
+
 /* 2. mended step by step with parts, then the mender's */
 static void
 test_mended(
@@ -712,6 +780,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/train-sites/there", World, NULL, setup, test_there, teardown);
+	g_test_add("/train-sites/first-kit", World, NULL, setup, test_first_kit, teardown);
 	g_test_add("/train-sites/mended", World, NULL, setup, test_mended, teardown);
 	g_test_add("/train-sites/clues", World, NULL, setup, test_clues, teardown);
 	g_test_add("/train-sites/guarded", World, NULL, setup, test_guarded, teardown);

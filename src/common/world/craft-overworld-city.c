@@ -70,7 +70,9 @@ static const gchar *const loot_table_names[] = {
 	"police", "hospital", "office", "warehouse", "gas_station", "garage", "wreck", "dumpster",
 	"military", "restaurant", "farm", "rail_parts",
 	/* Mars (0.80, craft-mars-site.h) */
-	"mars_base", "mars_lander"
+	"mars_base", "mars_lander",
+	/* the line (0.97) */
+	"car_repair"
 };
 
 /* ========================================================================

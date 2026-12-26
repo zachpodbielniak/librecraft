@@ -1,6 +1,7 @@
 # Loot tables for the chests in generated structures.  A table rolls
 # `rolls` times (a [min, max] range); each roll picks one entry by
 # weight and gives min..max of it.  Names are items (blocks too).
+# What stands under `always` (0.97) is in every one, besides the rolls.
 #
 # The generator marks each loot chest with its table; the server fills
 # a real chest from here the first time a player opens or breaks it.
@@ -387,3 +388,14 @@ tables:
       - { item: natural_gas_canister, weight: 6, min: 1, max: 2 }
       - { item: circuit_board, weight: 6, min: 1, max: 2 }
       - { item: rare_metal, weight: 3, min: 1, max: 2 }
+  # (0.97) by the first hidden car of a line: all it takes to mend one
+  # without an engine.  Three pallets of hardware held it 8 times in 100
+  car_repair:
+    rolls: [0, 1]
+    always:
+      - { item: wrench, min: 1, max: 1 }
+      - { item: steel_ingot, min: 2, max: 2 }
+      - { item: duct_tape, min: 1, max: 1 }
+      - { item: iron_ingot, min: 2, max: 2 }
+    entries:
+      - { item: torch, weight: 1, min: 2, max: 6 }

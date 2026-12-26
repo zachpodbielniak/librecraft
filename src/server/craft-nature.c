@@ -67,6 +67,7 @@ typedef struct
 	guint   rolls_max;
 	GArray *entries;     /* LootEntry */
 	guint   total;
+	GArray *always;      /* LootEntry: in every one, besides what is rolled (0.97) */
 } LootTable;
 
 /* the tables a loot chest's state names (OwLoot, craft-overworld-private.h) */
@@ -79,7 +80,9 @@ static const gchar *const loot_names[] = {
 	"police", "hospital", "office", "warehouse", "gas_station", "garage", "wreck", "dumpster",
 	"military", "restaurant", "farm", "rail_parts",
 	/* Mars (0.80, craft-mars-site.h) */
-	"mars_base", "mars_lander"
+	"mars_base", "mars_lander",
+	/* the line (0.97) */
+	"car_repair"
 };
 
 
@@ -90,6 +93,7 @@ loot_table_free(
 	LootTable *t = data;
 
 	g_array_unref(t->entries);
+	g_array_unref(t->always);
 	g_free(t);
 }
 
@@ -103,36 +107,48 @@ read_table(
 	GError      **error
 ){
 	YamlSequence *rolls = (m != NULL && yaml_mapping_has_member(m, "rolls")) ? yaml_mapping_get_sequence_member(m, "rolls") : NULL;
-	YamlSequence *entries = (m != NULL) ? yaml_mapping_get_sequence_member(m, "entries") : NULL;
+	static const gchar *const lists[] = { "entries", "always" };
 	LootTable *t = g_new0(LootTable, 1);
+	guint which;
 	guint k;
 
 	t->entries = g_array_new(FALSE, FALSE, sizeof(LootEntry));
+	t->always = g_array_new(FALSE, FALSE, sizeof(LootEntry));
 	/* Fix: CWE-190 — negative rolls wrapped to ~4 billion iterations (a hang when a chest opens) */
 	t->rolls_min = (rolls != NULL && yaml_sequence_get_length(rolls) == 2)
 	               ? (guint)CLAMP(yaml_sequence_get_int_element(rolls, 0), 0, MAX_LOOT_ROLLS) : 2;
 	t->rolls_max = (rolls != NULL && yaml_sequence_get_length(rolls) == 2)
 	               ? (guint)CLAMP(yaml_sequence_get_int_element(rolls, 1), 0, MAX_LOOT_ROLLS) : 4;
 	t->rolls_max = MAX(t->rolls_max, t->rolls_min);
-	for (k = 0; entries != NULL && k < yaml_sequence_get_length(entries) && k < MAX_LOOT_ENTRIES; k++)
+	for (which = 0; which < G_N_ELEMENTS(lists); which++)
 	{
-		YamlMapping *e = yaml_sequence_get_mapping_element(entries, k);
-		LootEntry le;
-		const gchar *name = (e != NULL) ? yaml_mapping_get_string_member(e, "item") : NULL;
+		YamlSequence *entries = (m != NULL && yaml_mapping_has_member(m, lists[which])) ? yaml_mapping_get_sequence_member(m, lists[which]) : NULL;
 
-		le.item = (name != NULL) ? craft_item_registry_lookup(self->items, name) : CRAFT_ITEM_NONE;
-		if (le.item == CRAFT_ITEM_NONE)
+		for (k = 0; entries != NULL && k < yaml_sequence_get_length(entries) && k < MAX_LOOT_ENTRIES; k++)
 		{
-			loot_table_free(t);
-			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s: unknown item \"%s\"", path,
-			            name_of_table, name != NULL ? name : "");
-			return NULL;
+			YamlMapping *e = yaml_sequence_get_mapping_element(entries, k);
+			LootEntry le;
+			const gchar *name = (e != NULL) ? yaml_mapping_get_string_member(e, "item") : NULL;
+
+			le.item = (name != NULL) ? craft_item_registry_lookup(self->items, name) : CRAFT_ITEM_NONE;
+			if (le.item == CRAFT_ITEM_NONE)
+			{
+				loot_table_free(t);
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: %s: unknown item \"%s\"", path,
+				            name_of_table, name != NULL ? name : "");
+				return NULL;
+			}
+			le.weight = yaml_mapping_has_member(e, "weight") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "weight"), 1, MAX_LOOT_WEIGHT) : 1;
+			le.min = yaml_mapping_has_member(e, "min") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "min"), 1, G_MAXUINT16) : 1;
+			le.max = yaml_mapping_has_member(e, "max") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "max"), (gint64)le.min, G_MAXUINT16) : le.min;
+			if (which == 1)
+			{
+				g_array_append_val(t->always, le);
+				continue;
+			}
+			t->total += le.weight;
+			g_array_append_val(t->entries, le);
 		}
-		le.weight = yaml_mapping_has_member(e, "weight") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "weight"), 1, MAX_LOOT_WEIGHT) : 1;
-		le.min = yaml_mapping_has_member(e, "min") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "min"), 1, G_MAXUINT16) : 1;
-		le.max = yaml_mapping_has_member(e, "max") ? (guint)CLAMP(yaml_mapping_get_int_member(e, "max"), (gint64)le.min, G_MAXUINT16) : le.min;
-		t->total += le.weight;
-		g_array_append_val(t->entries, le);
 	}
 	return t;
 }
@@ -217,6 +233,8 @@ craft_nature_loot_add(
 				g_array_append_vals(have->entries, t->entries->data, t->entries->len);
 				have->total += t->total;
 			}
+			if (have->always->len + t->always->len <= MAX_LOOT_ENTRIES)
+				g_array_append_vals(have->always, t->always->data, t->always->len);
 			continue;
 		}
 		g_hash_table_iter_steal(&iter);
@@ -245,6 +263,35 @@ craft_nature_init(
 	return !g_file_test(path, G_FILE_TEST_EXISTS) || craft_nature_loot_add(self, self->loot, path, error);
 }
 
+/* puts one entry in a random empty slot: chests look rummaged, not packed */
+static void
+put_entry(
+	CraftServer     *self,
+	CraftInventory  *inv,
+	const LootEntry *e,
+	GRand           *rand
+){
+	const CraftItemDef *def = craft_item_registry_get(self->items, e->item);
+	guint size = craft_inventory_get_size(inv);
+	CraftItemStack st = { 0, 0, 0, 0 };
+	guint tries;
+
+	st.item = e->item;
+	st.count = (guint16)g_rand_int_range(rand, (gint32)e->min, (gint32)e->max + 1);
+	st.count = (guint16)MIN(st.count, (def != NULL) ? def->max_stack : 64);
+	st.damage = 0;
+	for (tries = 0; tries < size; tries++)
+	{
+		guint slot = (guint)g_rand_int_range(rand, 0, (gint32)size);
+
+		if (craft_item_stack_is_empty(craft_inventory_get(inv, slot)))
+		{
+			craft_inventory_set(inv, slot, &st);
+			break;
+		}
+	}
+}
+
 /* fills random slots of @inv from a loot table, @rich times as many as it says */
 static void
 fill_loot(
@@ -260,7 +307,12 @@ fill_loot(
 	guint rolls;
 	guint r;
 
-	if (t == NULL || t->total == 0 || size == 0)
+	if (t == NULL || size == 0)
+		return;
+	/* what is in every one goes in first, while there is room for sure */
+	for (r = 0; r < t->always->len; r++)
+		put_entry(self, inv, &g_array_index(t->always, LootEntry, r), rand);
+	if (t->total == 0)
 		return;
 	rolls = (guint)g_rand_int_range(rand, (gint32)t->rolls_min, (gint32)t->rolls_max + 1);
 	/* further along an endless line there is more to find (0.75) */
@@ -276,7 +328,6 @@ fill_loot(
 	{
 		guint pick = (guint)g_rand_int_range(rand, 0, (gint32)t->total);
 		guint k;
-		guint tries;
 
 		for (k = 0; k < t->entries->len; k++)
 		{
@@ -284,24 +335,7 @@ fill_loot(
 
 			if (pick < e->weight)
 			{
-				const CraftItemDef *def = craft_item_registry_get(self->items, e->item);
-				CraftItemStack st = { 0, 0, 0, 0 };
-
-				st.item = e->item;
-				st.count = (guint16)g_rand_int_range(rand, (gint32)e->min, (gint32)e->max + 1);
-				st.count = (guint16)MIN(st.count, (def != NULL) ? def->max_stack : 64);
-				st.damage = 0;
-				/* a random empty slot (chests look rummaged, not packed) */
-				for (tries = 0; tries < size; tries++)
-				{
-					guint slot = (guint)g_rand_int_range(rand, 0, (gint32)size);
-
-					if (craft_item_stack_is_empty(craft_inventory_get(inv, slot)))
-					{
-						craft_inventory_set(inv, slot, &st);
-						break;
-					}
-				}
+				put_entry(self, inv, e, rand);
 				break;
 			}
 			pick -= e->weight;

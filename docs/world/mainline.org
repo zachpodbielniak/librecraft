@@ -165,7 +165,7 @@ A track meets the line at a multiple of 64.  A =gap= must lie past the curve tha
 :PROPERTIES:
 :CUSTOM_ID: steps
 :END:
-They are drawn in order, and the later wins.  Each may have =when= (a lock's kind: drawn only with it), =spots= (a =put= in one of these places), =block=, =chance= (0 to 1, a block at a time), =face= (=north= is towards the line for what stands south of it), =step: [x, y, z]= with =n= to repeat a =put=, and =loot= (a table of =data/loot.yaml=) for things that hold something.
+They are drawn in order, and the later wins.  Each may have =when= (a lock's kind: drawn only with it), =since: 2= (only on lines of the kind =mainline2=: a step added to a site leaves older lines as they were), =spots= (a =put= in one of these places), =block=, =chance= (0 to 1, a block at a time), =face= (=north= is towards the line for what stands south of it), =step: [x, y, z]= with =n= to repeat a =put=, and =loot= (a table of =data/loot.yaml=) for things that hold something.
 
 | Step | Numbers | Draws |
 |------+---------+-------|

@@ -655,7 +655,7 @@ test_loot_tables(
 	static const gchar *const city_tables[] = {
 		"house", "kitchen", "bedroom", "grocery", "convenience", "pharmacy", "gun_shop", "hardware",
 		"police", "hospital", "office", "warehouse", "gas_station", "garage", "wreck", "dumpster",
-		"military", "restaurant", "farm", "rail_parts"
+		"military", "restaurant", "farm", "rail_parts", "car_repair"
 	};
 	g_autoptr(YamlParser) parser = yaml_parser_new();
 	g_autoptr(GError) error = NULL;

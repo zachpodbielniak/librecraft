@@ -92,6 +92,7 @@ typedef struct
 	gint     when;        /* (0.76) only with this one of the site's locks; -1: always */
 	gint     spots[MAX_SPOTS][3];  /* (0.76) a put stands at one of these, by the seed */
 	guint    n_spots;
+	gint     since;       /* (0.97) only on lines from this version of the kind: 2 is mainline2 */
 } LineOp;
 
 /* a track of a site: leaves the line at @from, runs @at beside it, comes back at @to */
@@ -320,6 +321,7 @@ load_op(
 	op->height = int_or(m, "height", 4, 1, 40);
 	op->chance = (gfloat)double_or(m, "chance", 1.0, 0.0, 1.0);
 	op->n = int_or(m, "n", 1, 1, 128);
+	op->since = int_or(m, "since", 1, 1, 2);
 	/* 2b. only with one of the locks; one of several places (0.76) */
 	op->when = -1;
 	if (yaml_mapping_has_member(m, "when"))
@@ -1568,7 +1570,7 @@ craft_overworld_line_build(
 	{
 		/* 1. what stands beside it, and (the second time) in its way */
 		for (i = 0; site != NULL && i < site->n_ops; i++)
-			if (site->ops[i].after == (pass == 1) &&
+			if (site->ops[i].after == (pass == 1) && (site->ops[i].since < 2 || city->climbs) &&
 			    (site->ops[i].when < 0 || (guint)site->ops[i].when == site_lock(ow, cell.ci, cell.cj, site)))
 				draw_op(&d, &site->ops[i], i);
 		if (pass == 1)

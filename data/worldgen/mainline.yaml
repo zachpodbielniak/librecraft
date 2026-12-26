@@ -51,7 +51,9 @@ zones:
 #                  made.  ground, fill, room, building, scatter, put, door,
 #                  mound, pile and car: see docs/world/mainline.org
 #                  `when` draws a step with one lock only; `spots` puts a
-#                  block at one of several places
+#                  block at one of several places; `since: 2` only on
+#                  lines of the kind mainline2 (what is new in a site: an
+#                  older line stays as it was)
 sites:
   # ── in settlements ─────────────────────────────────────────────────────
   - name: station
@@ -569,6 +571,9 @@ sites:
       - { put: [18, 1, 9], block: oak_log, step: [0, 1, 0], n: 4 }
       - { fill: [6, 4, 8, 10, 6, 12], block: oak_leaves, chance: 0.8 }
       - { fill: [16, 4, 7, 20, 5, 11], block: oak_leaves, chance: 0.8 }
+      # (0.97) whoever was at work on the car left the tools and parts by it:
+      # it is the first one a player comes to
+      - { put: [66, 1, 14], block: toolbox, loot: car_repair, face: north, since: 2 }
 
   - name: collapsed_tunnel
     label: Lost Tunnel

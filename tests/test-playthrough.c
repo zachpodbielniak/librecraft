@@ -78,7 +78,7 @@ setup(
 	BOT_WAIT(w->bot, w->bot->id != 0 && w->bot->grid_states > 0);
 	w->reg = craft_blocks_load(NULL, NULL);
 	w->items = craft_item_registry_load(w->reg, NULL, NULL);
-	w->gen = craft_world_generator_new(w->reg, "city2", craft_world_seed_from_string(SEED_TEXT), -256, 511, &error);
+	w->gen = craft_world_generator_new(w->reg, "city3", craft_world_seed_from_string(SEED_TEXT), -256, 511, &error);
 	g_assert_no_error(error);
 }
 

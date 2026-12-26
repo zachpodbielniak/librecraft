@@ -904,6 +904,8 @@ main(
 	g_test_add("/city/reach/town", Fixture, "city3 librecraft", fixture_setup, test_reach, fixture_teardown);
 	g_test_add("/city/reach/hospital", Fixture, "city3 777", fixture_setup, test_reach, fixture_teardown);
 	g_test_add("/city/reach/downtown", Fixture, "city3 4242", fixture_setup, test_reach, fixture_teardown);
+	g_test_add("/city/reach/line", Fixture, "mainline2 777", fixture_setup, test_reach, fixture_teardown);
+	g_test_add("/city/ways-in/line", Fixture, "mainline2 777", fixture_setup, test_ways_in, fixture_teardown);
 	g_test_add_func("/city/loot-tables", test_loot_tables);
 	g_test_add("/city/server", World, NULL, world_setup, test_server, world_teardown);
 	return g_test_run();

@@ -41,6 +41,17 @@ craft_item_entity_set_of_dead(
 	gboolean         of_dead
 );
 
+void
+craft_item_entity_set_thrown_by(
+	CraftItemEntity *self,
+	guint            player
+);
+
+guint
+craft_item_entity_get_thrown_by(
+	CraftItemEntity *self
+);
+
 gboolean
 craft_item_entity_get_of_dead(
 	CraftItemEntity *self

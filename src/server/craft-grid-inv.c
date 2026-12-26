@@ -1073,8 +1073,7 @@ craft_grid_inv_put(
 		gdouble yaw = s->yaw * G_PI / 180.0;
 		gdouble vel[3] = { -sin(yaw) * 4.0, 2.0, -cos(yaw) * 4.0 };
 
-		craft_region_spawn_item(self, region, at, cur, vel);
-		s->ground_moved = TRUE;
+		craft_player_throw(self, region, s, at, cur, vel);
 		craft_item_stack_clear(cur);
 	}
 done:
@@ -1147,6 +1146,54 @@ craft_grid_inv_open_case(
 	    c->kind == CRAFT_GEAR_KIND_CASE)
 		s->open_case = slot;
 	s->inv_dirty = TRUE;
+}
+
+/**
+ * craft_grid_inv_swap_melee: (skip)
+ * @self: the server
+ * @s: a player
+ * @inv: an open container's
+ * @slot: one of its slots
+ *
+ * A melee weapon that hits harder than the one the player has changes
+ * places with it (0.97).  A crowbar fits into no pocket, and the respawn
+ * kit's pocket knife lay where it would have gone: one stood before a shelf
+ * of them and got none.
+ *
+ * Returns: whether they changed places
+ */
+gboolean
+craft_grid_inv_swap_melee(
+	CraftServer    *self,
+	CraftSession   *s,
+	CraftInventory *inv,
+	guint           slot
+){
+	CraftItemStack found = *craft_inventory_get(inv, slot);
+	CraftItemStack had;
+	const CraftItemDef *better;
+	const CraftItemDef *worse;
+	g_autofree gchar *line = NULL;
+	g_autofree gchar *new_name = NULL;
+	g_autofree gchar *old_name = NULL;
+
+	if (!grid_on(s) || craft_item_stack_is_empty(&found) || found.count != 1 || !suits_weapon_slot(self, found.item, CRAFT_GRID_WEAPON_MELEE) ||
+	    suits_weapon_slot(self, found.item, 0))
+		return FALSE;
+	had = *craft_inventory_get(s->inventory, CRAFT_GRID_WEAPON_MELEE);
+	better = craft_item_registry_get(self->items, found.item);
+	worse = craft_item_stack_is_empty(&had) ? NULL : craft_item_registry_get(self->items, had.item);
+	if (better == NULL || (worse != NULL && better->damage <= worse->damage))
+		return FALSE;
+	craft_inventory_set(s->inventory, CRAFT_GRID_WEAPON_MELEE, &found);
+	s->place[CRAFT_GRID_WEAPON_MELEE].where = CRAFT_GRID_AT_WEAPON;
+	craft_inventory_set(inv, slot, (worse != NULL) ? &had : NULL);
+	s->inv_dirty = TRUE;
+	new_name = craft_recipe_humanize(better->name);
+	old_name = (worse != NULL) ? craft_recipe_humanize(worse->name) : NULL;
+	line = (worse != NULL) ? g_strdup_printf("%s taken, %s left in its place.", new_name, old_name) : g_strdup_printf("%s taken.", new_name);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	return TRUE;
 }
 
 /**

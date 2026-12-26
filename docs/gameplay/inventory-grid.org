@@ -61,6 +61,7 @@ Open the inventory (E). Your grid panel is on the left. On the right are the cra
 | wear | click the rig, backpack or secure slot with one on the cursor; what was in it comes back out into its grid |
 | take from a chest or the ground | a rig or backpack goes straight on when you wear none (0.97) |
 | take off | click a worn rig or backpack: it comes off with what is in it inside |
+| a better melee weapon than yours, out of a chest or shelf | shift-click it, or /Take all/: with no room for it, it changes places with the one you have (0.97) |
 | a weapon in its slot | click the slot with the weapon on the cursor (a gun in a melee slot is refused) |
 | bind to a quick slot | hover over a stack and press 5-9 |
 | into the open chest or body | shift-click a stack |

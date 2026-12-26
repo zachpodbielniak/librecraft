@@ -18,6 +18,7 @@ struct _CraftItemEntity
 	CraftEntity    parent_instance;
 	CraftItemStack stack;
 	gboolean       of_dead;   /* (0.97) somebody dropped it by dying */
+	guint          thrown_by; /* (0.97) the player who threw it away and stands by it yet, 0: nobody */
 };
 
 G_DEFINE_FINAL_TYPE(CraftItemEntity, craft_item_entity, CRAFT_TYPE_ENTITY)
@@ -180,6 +181,38 @@ craft_item_entity_set_of_dead(
 ){
 	g_return_if_fail(CRAFT_IS_ITEM_ENTITY(self));
 	self->of_dead = of_dead;
+}
+
+/**
+ * craft_item_entity_set_thrown_by:
+ * @self: a dropped item
+ * @player: who threw it away, 0 for nobody
+ *
+ * Whoever throws something away does not pick it up again before they have
+ * stepped back from it (0.97): off a wall it came back into their pockets.
+ */
+void
+craft_item_entity_set_thrown_by(
+	CraftItemEntity *self,
+	guint            player
+){
+	g_return_if_fail(CRAFT_IS_ITEM_ENTITY(self));
+	self->thrown_by = player;
+}
+
+/**
+ * craft_item_entity_get_thrown_by:
+ * @self: a dropped item
+ *
+ * Returns: the player who threw it away and has not stepped back from it, 0
+ *   for nobody
+ */
+guint
+craft_item_entity_get_thrown_by(
+	CraftItemEntity *self
+){
+	g_return_val_if_fail(CRAFT_IS_ITEM_ENTITY(self), 0);
+	return self->thrown_by;
 }
 
 /**

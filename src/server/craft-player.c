@@ -2076,6 +2076,13 @@ container_click(
 				s->container_dirty = TRUE;
 				return;
 			}
+			/* (and a better weapon than the one at hand is swapped for it) */
+			if ((s->container_vehicle != 0 || g_strcmp0(craft_block_entity_get_kind(be), "chest") == 0) &&
+			    craft_grid_inv_swap_melee(self, s, inv, slot))
+			{
+				s->container_dirty = TRUE;
+				return;
+			}
 			if (region->ticks >= s->no_room_said)
 			{
 				s->no_room_said = region->ticks + 40;
@@ -2400,6 +2407,39 @@ handle_attack(
 	}
 }
 
+/**
+ * craft_player_throw: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: who throws it away
+ * @pos: from where
+ * @stack: what
+ * @vel: how
+ *
+ * Something thrown away on purpose: its thrower does not get it back before
+ * they have stepped away from it (0.97).
+ */
+void
+craft_player_throw(
+	CraftServer          *self,
+	CraftTickRegion      *region,
+	CraftSession         *s,
+	const gdouble        *pos,
+	const CraftItemStack *stack,
+	const gdouble        *vel
+){
+	g_autoptr(CraftEntity) e = NULL;
+
+	if (craft_item_stack_is_empty(stack))
+		return;
+	e = craft_item_entity_new(stack);
+	craft_item_entity_set_thrown_by(CRAFT_ITEM_ENTITY(e), s->id);
+	craft_entity_set_position(e, pos[0], pos[1], pos[2]);
+	craft_entity_set_velocity(e, vel[0], vel[1], vel[2]);
+	craft_region_spawn(self, region, e);
+	s->ground_moved = TRUE;
+}
+
 static void
 handle_drop(
 	CraftServer     *self,
@@ -2418,7 +2458,7 @@ handle_drop(
 	if (!all)
 		st.count = 1;
 	take_held(s, st.count);
-	craft_region_spawn_item(self, region, pos, &st, vel);
+	craft_player_throw(self, region, s, pos, &st, vel);
 }
 
 /* the armour slot a stack is worn in, or -1 */
@@ -3175,6 +3215,13 @@ pick_up(
 		dy = pos[1] - (s->pos[1] + 0.5);
 		dz = pos[2] - s->pos[2];
 		if (dx * dx + dy * dy + dz * dz > PICKUP_RANGE * PICKUP_RANGE)
+		{
+			/* (stepped back from what they threw away: now it is as any other) */
+			if (craft_item_entity_get_thrown_by(item) == s->id)
+				craft_item_entity_set_thrown_by(item, 0);
+			continue;
+		}
+		if (craft_item_entity_get_thrown_by(item) == s->id)
 			continue;
 		/* (0.97) a bag from the ground goes on the back that has none */
 		if (craft_item_entity_get_stack(item)->count == 1 && craft_grid_inv_put_on_stack(self, s, craft_item_entity_get_stack(item)))

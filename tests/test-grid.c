@@ -635,9 +635,85 @@ test_bag_brings_contents(
 	g_assert_cmpuint(bot_count(b, ITEM("bread")), ==, 0);
 	put(b, PUT_DROP, 0, 0, 0, FALSE);
 	BOT_WAIT(b, b->cursor.item == 0);
-	command(w, "/tp ~ ~ ~-1");
+	/* (not while they stand by it: what one throws away does not come back,
+	 * until one has stepped away from it) */
+	{
+		const gdouble *at = NULL;
+
+		bot_pump(b, 800);
+		g_hash_table_iter_init(&iter, b->entities);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+			if (g_strcmp0(v, "item") == 0)
+				at = g_hash_table_lookup(b->entity_pos, k);
+		g_assert_nonnull(at);
+		{
+			g_autofree gchar *there = g_strdup_printf("/tp %.2f 65 %.2f", at[0] + 0.5, at[2]);
+			g_autofree gchar *away = g_strdup_printf("/tp %.2f 65 %.2f", at[0] + 6.0, at[2]);
+
+			command(w, away);
+			bot_pump(b, 300);
+			g_assert_cmpuint(b->grid_gear[1].item, ==, 0);
+			command(w, there);
+		}
+	}
 	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
 	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 6);
+}
+
+/* a crowbar fits into no pocket: it changes places with the knife one has;
+ * and the knife does not with the crowbar (0.97) */
+static void
+test_better_weapon(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = (gint)floor(b->spawn[0]) + 2;
+	gint z = (gint)floor(b->spawn[2]);
+	g_autofree gchar *fill = g_strdup_printf("/fill %d 65 %d %d 65 %d chest", x, z, x, z);
+	g_autofree gchar *put_crowbar = g_strdup_printf("/put %d 65 %d crowbar 1", x, z);
+
+	(void)data;
+	on_cursor(w, "pocket_knife", 1);
+	put(b, AT_WEAPON, 3, 0, 0, FALSE);
+	BOT_WAIT(b, b->inv[3].item == ITEM("pocket_knife"));
+	command(w, fill);
+	BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)ITEM("chest"));
+	command(w, put_crowbar);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 65, z));
+	BOT_WAIT(b, b->container[0].item == ITEM("crowbar"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, b->inv[3].item == ITEM("crowbar") && b->container[0].item == ITEM("pocket_knife"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u, (guint)CRAFT_CLICK_SHIFT));
+	bot_pump(b, 300);
+	g_assert_cmpuint(b->inv[3].item, ==, ITEM("crowbar"));
+	g_assert_cmpuint(bot_count(b, ITEM("crowbar")), ==, 1);
+}
+
+/* what one throws away at one's feet stays there (0.97): beside a wall it
+ * came back into the pockets half a second later */
+static void
+test_thrown_stays(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	g_autofree gchar *walls = g_strdup_printf("/fill %d 65 %d %d 67 %d stone", (gint)floor(b->spawn[0]) - 1, (gint)floor(b->spawn[2]) - 1,
+	                                          (gint)floor(b->spawn[0]) + 1, (gint)floor(b->spawn[2]) + 1);
+	g_autofree gchar *inside = g_strdup_printf("/fill %d 65 %d %d 66 %d air", (gint)floor(b->spawn[0]), (gint)floor(b->spawn[2]),
+	                                           (gint)floor(b->spawn[0]), (gint)floor(b->spawn[2]));
+
+	(void)data;
+	command(w, "/give Hero bread 6");
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 6);
+	command(w, walls);
+	command(w, inside);
+	take(b, (guint)slot_with(b, ITEM("bread")), 0);
+	BOT_WAIT(b, b->cursor.item == ITEM("bread"));
+	put(b, PUT_DROP, 0, 0, 0, FALSE);
+	BOT_WAIT(b, b->cursor.item == 0);
+	bot_pump(b, 2500);
+	g_assert_cmpuint(bot_count(b, ITEM("bread")), ==, 0);
 }
 
 /*
@@ -702,6 +778,8 @@ main(
 	g_test_add("/grid/carrying", World, NULL, world_setup, test_carrying, world_teardown);
 	g_test_add("/grid/body", World, NULL, world_setup, test_body, world_teardown);
 	g_test_add("/grid/bag-brings-contents", World, NULL, world_setup, test_bag_brings_contents, world_teardown);
+	g_test_add("/grid/better-weapon", World, NULL, world_setup, test_better_weapon, world_teardown);
+	g_test_add("/grid/thrown-stays", World, NULL, world_setup, test_thrown_stays, world_teardown);
 	g_test_add("/grid/body-laid-out", World, NULL, world_setup, test_body_laid_out, world_teardown);
 	return g_test_run();
 }

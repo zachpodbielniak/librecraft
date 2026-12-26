@@ -33,6 +33,7 @@ classes:
 weapons:
   # 0.55: the grid inventory's melee slot
   - { item: crowbar, class: hammer }
+  - { item: wrench, class: hammer }
   - { item: fire_axe, class: axe }
   - { item: baseball_bat, class: hammer }
   - { item: machete, class: sword }

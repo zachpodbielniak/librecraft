@@ -109,7 +109,7 @@ items:
   # ── added in 0.25 (electricity) ───────────────────────────────────────
   # a wrench sets a device (a battery's or converter's voltage, a breaker's
   # rating); a multimeter reads the network at a wire or device
-  - { name: wrench, kind: material, stack: 1, color: "#7b7d7d", icon: 78 }
+  - { name: wrench, kind: material, stack: 1, damage: 6, color: "#7b7d7d", icon: 78 }   # (0.97) heavy enough to hit with
   - { name: multimeter, kind: material, stack: 1, color: "#f4d03f", icon: 79 }
   - { name: turbine_blade, kind: material, stack: 3, color: "#f2f3f4", icon: 80 }
   - { name: circuit_board, kind: material, color: "#1e8449", icon: 81 }

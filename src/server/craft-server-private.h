@@ -1787,6 +1787,16 @@ gchar       *craft_grid_inv_wear             (CraftServer       *self,
 void         craft_grid_inv_open_case        (CraftServer       *self,
                                               CraftSession      *s,
                                               gint               slot);
+void         craft_player_throw              (CraftServer          *self,
+                                              CraftTickRegion      *region,
+                                              CraftSession         *s,
+                                              const gdouble        *pos,
+                                              const CraftItemStack *stack,
+                                              const gdouble        *vel);
+gboolean     craft_grid_inv_swap_melee       (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftInventory    *inv,
+                                              guint              slot);
 gboolean     craft_grid_inv_lay_out          (CraftServer       *self,
                                               CraftSession      *s,
                                               CraftInventory    *inv);

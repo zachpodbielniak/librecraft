@@ -1212,6 +1212,22 @@ craft_power_unit_describe(
 			                                         self->fuel != NULL ? self->fuel : "");
 
 			add_bar(props, fuel, (gdouble)self->fuel_mb / FUEL_TANK_MB);
+			/* (0.97) which it takes: a small one refused diesel without a word */
+			{
+				g_autoptr(GString) burns = g_string_new("text:Burns ");
+				guint i;
+
+				for (i = 0; s->fuels != NULL && i < s->fuels->len; i++)
+				{
+					g_string_append(burns, i > 0 ? ", " : "");
+					g_string_append(burns, (const gchar *)g_ptr_array_index(s->fuels, i));
+				}
+				/* ("heavy_oil") */
+				g_strdelimit(burns->str, "_", ' ');
+				if (s->solid_fuel)
+					g_string_append(burns, ", coal and wood");
+				g_variant_dict_insert(props, burns->str, "s", "");
+			}
 		}
 		else if (s->kind == CRAFT_POWER_KIND_GEOTHERMAL)
 			add_bar(props, self->env.vent ? "On a geothermal vent" : "NO VENT: put it on a geothermal vent (the Deep)",

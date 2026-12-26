@@ -2449,7 +2449,15 @@ handle_click(
 
 		if (!craft_item_stack_is_empty(&st))
 		{
+			guint had = st.count;
+
 			craft_player_insert_into(self, craft_session_container(region, s), &st);
+			/* (0.97) a click that did nothing looked like one that was not heard */
+			if (st.count == had && region->ticks >= s->no_room_said)
+			{
+				s->no_room_said = region->ticks + 40;
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "There is no place for that in there."));
+			}
 			craft_inventory_set(s->inventory, slot, craft_item_stack_is_empty(&st) ? NULL : &st);
 		}
 	}

@@ -202,9 +202,15 @@ craft_client_combat_hud(
 	}
 	if (armour > 0.0 || ballistic > 0.0)
 	{
-		g_autofree gchar *text = g_strdup_printf("armour %.0f  vs bullets %.0f", armour, ballistic);
+		g_autofree gchar *text = g_strdup_printf("Armour %.0f, against bullets %.0f", armour, ballistic);
 
+		/* (0.97) over the line that says how warm one is and the bar of a suit's air */
+		if ((self->needs_flags & 2u) != 0)
+			y -= 4 * scale;
+		if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MOON || craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MARS)
+			y -= 16 * scale;
 		DrawText(text, cx - 91 * scale, y - 10 * scale, 7 * scale, (Color){ 200, 210, 220, 255 });
+		y = self->height - 58 * scale;
 	}
 	if (gun == NULL)
 		return;

@@ -1203,6 +1203,19 @@ step_use(
 			/* (somebody behind a shelf is not used, the shelf is: whom the game names is meant) */
 			gboolean on = (job->rv != 0) ? c->rv_has_target && c->rv_target_id == job->rv && c->rv_target.x == job->cell[0] && c->rv_target.y == job->cell[1] && c->rv_target.z == job->cell[2] : (e != NULL) ? c->looking_at == e->id || !c->has_target || c->target.distance > 5.5 : c->has_target && c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2];
 
+			/* (water stops no crosshair, but a bottle is filled at the first of it
+			 * one looks at) */
+			if (!on && e == NULL && job->rv == 0 && job->train == 0 &&
+			    lrg_voxel_block_registry_is_fluid(c->registry, lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2])))
+			{
+				gdouble eye[3];
+				gdouble dir[3];
+				LrgVoxelRayHit hit;
+
+				craft_client_eye(c, eye, dir);
+				on = lrg_voxel_world_raycast(c->world, LRG_VOXEL_RAY_ANY, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], 4.5, &hit) &&
+				     lrg_voxel_block_registry_is_fluid(c->registry, hit.id);
+			}
 			if (on || ++job->tries >= AIM_POINTS)
 			{
 				/* (near, but behind something, or a floor above: up to it) */

@@ -776,6 +776,21 @@ obtain(
 			return TRUE;
 		}
 	}
+	/* water: out of a lake or a river into an empty bottle */
+	if (g_str_has_suffix(item, "water_bottle") && !resting(b, "fill") && craft_control_count(b->control, "empty_bottle") > 0)
+	{
+		gint lake[3];
+
+		if (craft_control_nearest(b->control, "water", 48, TRUE, lake))
+		{
+			JsonObject *o = with_string("block", "water");
+
+			json_object_set_string_member(o, "with", "empty_bottle");
+			rest(b, "fill", 5 * G_USEC_PER_SEC);
+			act(b, rule, "fill", "use", o);
+			return TRUE;
+		}
+	}
 	/* a tag is any of its members: the one that is about, or can be made */
 	if (item[0] == '#')
 	{
@@ -1413,6 +1428,10 @@ follow(
 					return;
 			}
 		}
+		/* ("Mine stone" is the rock there, not what a furnace makes of its rubble) */
+		if (b->step == CRAFT_BRAIN_STEP_GATHER && t != NULL && t[0] != '#' && b->read != NULL && strstr(b->read, "melt") == NULL &&
+		    strstr(b->read, "urnace") == NULL && dig_for(b, rule, "step", t, missing(progress)))
+			return;
 		if (t != NULL && obtain(b, rule, t, (b->step == CRAFT_BRAIN_STEP_CRAFT ? craft_control_count(b->control, t[0] == '#' ? "" : t) : 0) + missing(progress)))
 			return;
 		if (box_near(b, cell))

@@ -86,7 +86,7 @@ chapters:
 | =wear: [items]= | they wear one |
 | =secure: N= | N things are in the secure container |
 | =kill: [mobs]= | they killed =count= |
-| =meet: [trader]= | they dealt with a trader |
+| =meet: [trader]= | they dealt with a trader, a =resident= or somebody of a job (=shopkeeper=); the marker leads to the nearest one about (0.97) |
 | =reach: [village, town, metro, compound, hamlet]= | they stand in one; a =hamlet= (0.97) is one of the old trading villages, which stand outside the grid of cities |
 | =research: [nodes]= | =count= of these nodes of =data/research.yaml= are researched |
 | =nights: N= | they lived from dusk to dawn, N times |

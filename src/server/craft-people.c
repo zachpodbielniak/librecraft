@@ -1887,6 +1887,24 @@ craft_human_die(
 		craft_town_life_died(self->life, server, killer != NULL ? killer->name : NULL);
 }
 
+/**
+ * craft_human_job: (skip)
+ * @entity: somebody
+ *
+ * Returns: (transfer none) (nullable): what they do in their town, %NULL for
+ *   one who lives in none
+ */
+const gchar *
+craft_human_job(
+	CraftEntity *entity
+){
+	CraftHuman *self;
+
+	g_return_val_if_fail(CRAFT_IS_HUMAN(entity), NULL);
+	self = CRAFT_HUMAN(entity);
+	return (self->life != NULL) ? craft_town_job_to_string(craft_town_life_get_resident(self->life)->job) : NULL;
+}
+
 static void
 craft_human_describe(
 	CraftEntity     *entity,

@@ -14,5 +14,5 @@ chapters:
         goal: { meet: [resident] }
       - id: shop
         title: Go shopping
-        text: "Shops are open from eight in the morning to six. Press {use} on the shopkeeper behind the counter. They pay for wheat, eggs and leather, and sell food."
+        text: "Shops are open from eight in the morning to six. The marker leads to a shopkeeper: press {use} on them behind the counter. They pay for wheat, eggs and leather, and sell food."
         goal: { meet: [shopkeeper] }

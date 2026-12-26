@@ -363,6 +363,7 @@ setup(
 	write_file(w->mods, "gmode/guides/guide-city.yaml",
 	           "chapters:\n  - id: out\n    title: Out\n    steps:\n"
 	           "      - { id: far, title: Find a village, text: X, goal: { reach: [hamlet] } }\n"
+	           "      - { id: who, title: Meet a trader, text: X, goal: { meet: [trader] } }\n"
 	           "      - { id: dirt, title: Place dirt, text: X, goal: { place: [dirt] } }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
@@ -792,7 +793,11 @@ test_hamlet(
 
 		command(w, go);
 	}
-	BOT_WAIT(b, AT("Place dirt"));
+	BOT_WAIT(b, AT("Meet a trader"));
+	/* and the marker leads to one, once they have come to their stall */
+	BOT_WAIT(b, b->guide_place);
+	command(w, "/guide skip");
+	BOT_WAIT(b, AT("Place dirt") && !b->guide_place);
 	/* and it is there: some cells' villages gave way to a road or a town, and
 	 * were pointed to all the same */
 	{

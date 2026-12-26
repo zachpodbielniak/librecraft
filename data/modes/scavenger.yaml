@@ -17,4 +17,5 @@ death:
   rule: body
   body_days: 3
   respawn_kit:
+    chest_rig: 1                # (0.97) its pouches hold the bottles; they fell out of the pockets
     pocket_knife: 1

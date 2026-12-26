@@ -1247,9 +1247,9 @@ words(
 	static const gchar *const work[] = { "Busy day.", "Can not stop long, there is work to do.", "It is honest work." };
 	static const gchar *const eat[] = { "Best meal in town.", "Pull up a chair.", "I could eat a horse." };
 	static const gchar *const shop[] = { "Just picking up a few things.", "Prices these days!", "Have you seen the bread?" };
-	static const gchar *const square[] = { "Nice to stretch the legs.", "Lovely day for it.", "The shops open at eight and shut at six, you know.",
+	static const gchar *const square[] = { "Nice to stretch the legs.", "Always somebody to talk to out here.", "The shops open at eight and shut at six, you know.",
 	                                       "The restaurant pours until midnight." };
-	static const gchar *const home[] = { "Come in, mind the floor.", "Make yourself at home. Not too much.", "Quiet evening." };
+	static const gchar *const home[] = { "Come in, mind the floor.", "Make yourself at home. Not too much.", "Nothing beats one's own roof." };
 
 	if (score <= -40)
 		return hate[roll % G_N_ELEMENTS(hate)];

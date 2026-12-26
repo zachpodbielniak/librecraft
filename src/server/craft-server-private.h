@@ -1991,6 +1991,7 @@ void         craft_trade_stall_set_markup    (CraftTradeStall   *self,
 gboolean     craft_trade_take_coins          (CraftServer       *self,
                                               CraftSession      *s,
                                               guint              count);
+const gchar *craft_human_job (CraftEntity *entity);
 const CraftTownResident *craft_town_life_get_resident (CraftTownLife *life);
 CraftTownDoing craft_town_life_get_doing     (CraftTownLife     *life,
                                               gboolean          *settled);

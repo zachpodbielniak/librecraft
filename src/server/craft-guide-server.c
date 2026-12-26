@@ -29,6 +29,7 @@
 #define MAX_KEPT   (256)      /* steps a player's file may name */
 #define HAMLET      (28)      /* blocks from an old village's middle that are still in it */
 #define HAMLET_FAR  (2000.0)  /* how far one is looked for */
+#define MEET_LOOKS  (2)       /* and between two for somebody to meet */
 #define PLACE_LOOKS (10)      /* looks (seconds) between two searches for a settlement */
 #define DUSK       (13000)
 #define DAY_TICKS  (24000)
@@ -268,6 +269,44 @@ count_in(
 }
 
 /*
+ * somebody:
+ *
+ * The nearest person a `meet` step asks for, among those about (0.97): "go
+ * shopping" said when the shops are open and not where one is.
+ */
+static gboolean
+somebody(
+	const CraftSession   *s,
+	const CraftGuideStep *step,
+	gdouble              *at
+){
+	const gchar *const *names = (const gchar *const *)step->names;
+	gdouble best = G_MAXDOUBLE;
+	guint i;
+
+	for (i = 0; s->region != NULL && i < s->region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(s->region->entities, i);
+		const gchar *job = CRAFT_IS_HUMAN(e) ? craft_human_job(e) : NULL;
+		gdouble p[3];
+		gdouble d;
+
+		if (craft_entity_is_removed(e) ||
+		    !((job != NULL && (g_strv_contains(names, "resident") || g_strv_contains(names, job))) ||
+		      (g_str_has_prefix(craft_entity_get_kind(e), "trader_") && g_strv_contains(names, "trader"))))
+			continue;
+		craft_entity_get_position(e, p);
+		d = hypot(p[0] - s->pos[0], p[2] - s->pos[2]);
+		if (d < best)
+		{
+			best = d;
+			memcpy(at, p, sizeof(p));
+		}
+	}
+	return best < G_MAXDOUBLE;
+}
+
+/*
  * hamlet:
  *
  * The nearest of the old trading villages (a structure, not a settlement of
@@ -460,6 +499,16 @@ craft_guide_session_tick(
 		set_progress(s, step, n);
 		s->guide_dirty = TRUE;
 	}
+	/* where the one to meet is: they walk about as well */
+	if (step->goal == CRAFT_GUIDE_GOAL_MEET && s->guide_place_age++ % MEET_LOOKS == 0)
+	{
+		gdouble was[2] = { s->guide_place[0], s->guide_place[2] };
+		gboolean had = s->guide_has_place;
+
+		s->guide_has_place = somebody(s, step, s->guide_place);
+		if (had != s->guide_has_place || (s->guide_has_place && hypot(was[0] - s->guide_place[0], was[1] - s->guide_place[2]) > 2.0))
+			s->guide_dirty = TRUE;
+	}
 	/* where a settlement is: again every few looks, as they walk */
 	if (step->goal == CRAFT_GUIDE_GOAL_REACH && s->guide_place_age++ % PLACE_LOOKS == 0)
 	{
@@ -499,7 +548,7 @@ craft_guide_send(
 	const CraftGuideStep *step = s->guide_on ? current(self, s) : NULL;
 	g_autofree gchar *progress = NULL;
 	guint state = (step != NULL) ? 1 : (s->guide_on && self->guide != NULL) ? 2 : 0;
-	gboolean where = step != NULL && step->goal == CRAFT_GUIDE_GOAL_REACH && s->guide_has_place;
+	gboolean where = step != NULL && (step->goal == CRAFT_GUIDE_GOAL_REACH || step->goal == CRAFT_GUIDE_GOAL_MEET) && s->guide_has_place;
 
 	s->guide_dirty = FALSE;
 	progress = (step != NULL && step->count > 1) ? g_strdup_printf("%u/%u", MIN(progress_of(s, step), step->count), step->count)

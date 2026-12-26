@@ -100,7 +100,13 @@ step_label(
 /* what one looks through, as the guides have it */
 static const gchar *const boxes[] = {
 	"loot_chest", "fridge", "food_shelf", "snack_shelf", "kitchen_cabinet", "locker", "office_desk", "chest_freezer", "gun_rack", "dumpster",
-	"car_trunk", "supply_locker", "checkout_counter", NULL
+	"car_trunk", "supply_locker", "checkout_counter", "toolbox", NULL
+};
+
+/* what the guides call the places some of them stand in */
+static const struct { const gchar *word; const gchar *box; } places[] = {
+	{ "garage", "toolbox" }, { "hardware", "toolbox" }, { "wreck", "car_trunk" }, { "police", "gun_rack" }, { "gun shop", "gun_rack" },
+	{ "kitchen", "kitchen_cabinet" }, { "home", "kitchen_cabinet" },
 };
 
 static const gchar *const foes[] = {
@@ -867,8 +873,23 @@ obtain(
 	{
 		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
 
-		if (r->need > r->have && dig_for(b, rule, item, r->name, r->need - r->have))
+		if (r->need <= r->have)
+			continue;
+		if (dig_for(b, rule, item, r->name, r->need - r->have))
 			return TRUE;
+		/* no oak about: any tree will do, the recipes take every wood */
+		if (g_str_has_suffix(r->name, "_log"))
+		{
+			const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, "logs");
+			gint held = 0;
+			guint k;
+
+			for (k = 0; m != NULL && k < m->len; k++)
+				held += craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, k));
+			/* (those it has already count, whatever the plan calls them) */
+			if (held < (gint)r->need ? dig_for(b, rule, item, "#logs", r->need - (guint)held) : obtain(b, rule, "#planks", 4))
+				return TRUE;
+		}
 	}
 	/* 3. the thing itself may lie about */
 	return dig_for(b, rule, item, item, count);
@@ -1118,8 +1139,13 @@ box_near(
 	{
 		const gchar *last = strrchr(boxes[i], '_');
 		gboolean named = strstr(low, (last != NULL) ? last + 1 : boxes[i]) != NULL;
-		JsonArray *a = craft_control_find(b->control, boxes[i], 40, 6);
+		JsonArray *a;
 		guint k;
+
+		for (k = 0; k < G_N_ELEMENTS(places) && !named; k++)
+			named = strcmp(places[k].box, boxes[i]) == 0 && strstr(low, places[k].word) != NULL;
+		/* (and one sees a car from further off than a cupboard) */
+		a = craft_control_find(b->control, boxes[i], named ? 64 : 40, named ? 24 : 6);
 
 		for (k = 0; k < json_array_get_length(a); k++)
 		{

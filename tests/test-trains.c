@@ -587,7 +587,12 @@ test_couple_and_ride(
 	WAIT_FOR(w, 5, snap(w, id2).cars == 1);
 	BOT_WAIT(b, bot_count(b, ITEM("boxcar")) == 1);
 
-	/* 4. the locomotive backs gently into the car: they couple again */
+	/* 4. the locomotive backs gently into the car: they couple again, and
+	 * whoever is aboard hears it (0.97) */
+	s = snap(w, id);
+	command(w, "/tp %.1f 65 %.1f", s.front[0] + 3.0, s.front[2]);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", id, 0u, (guchar)0));
+	BOT_WAIT(b, b->train_ride == id);
 	command(w, "/train reverse %u", id);
 	{
 		Train *t;
@@ -601,6 +606,9 @@ test_couple_and_ride(
 	g_assert_cmpuint(snap(w, first_train(w)).cars, ==, 2);
 	id = first_train(w);
 	command(w, "/train stop %u", id);
+	BOT_WAIT(b, bot_chat_contains(b, "Coupled: the train is 2 cars long now."));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+	BOT_WAIT(b, b->train_ride == 0);
 
 	/* 5. the owner climbs into the cab and drives */
 	s = snap(w, id);

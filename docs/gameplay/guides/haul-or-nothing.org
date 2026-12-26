@@ -13,7 +13,7 @@ You start in a town with a pistol, 24 rounds, a knife and a bandage. Everyone ou
 * 1. A hideout first
 The street is not safe for a minute. Find a quiet building at the edge of town.
 
-1. Craft a *base core*: steel, copper wire, iron ingots and a car battery (wrecked cars' trunks and garages have batteries).
+1. Craft a *base core*: 5 steel ingots, 2 iron ingots, a copper wire and a car battery (wrecked cars' trunks and garages have batteries).
 2. Place it. "Your hideout: 12 blocks each way. Nothing attacks you here."
 3. Inside that square, scavs and PMCs leave you alone and do not come in, and nothing spawns. Nobody but you can break your walls.
 

@@ -79,6 +79,7 @@ typedef struct
 struct _CraftTradeTable
 {
 	Trader  traders[MAX_TRADERS];
+	Trader  scavenging[MAX_TRADERS];   /* (0.97) what one deals in where people live by scavenging; empty: the same */
 	guint   n_traders;
 	guint16 coin;
 	guint16 stall;
@@ -87,22 +88,31 @@ struct _CraftTradeTable
 };
 
 static void
+trader_clear(
+	Trader *tr
+){
+	guint k;
+
+	g_free(tr->name);
+	g_free(tr->label);
+	for (k = 0; k < tr->n_buys; k++)
+		g_free(tr->buys[k].name);
+	for (k = 0; k < tr->n_sells; k++)
+		g_free(tr->sells[k].name);
+}
+
+static void
 table_free(
 	CraftTradeTable *t
 ){
 	guint i;
-	guint k;
 
 	if (t == NULL)
 		return;
 	for (i = 0; i < t->n_traders; i++)
 	{
-		g_free(t->traders[i].name);
-		g_free(t->traders[i].label);
-		for (k = 0; k < t->traders[i].n_buys; k++)
-			g_free(t->traders[i].buys[k].name);
-		for (k = 0; k < t->traders[i].n_sells; k++)
-			g_free(t->traders[i].sells[k].name);
+		trader_clear(&t->traders[i]);
+		trader_clear(&t->scavenging[i]);
 	}
 	g_free(t);
 }
@@ -216,6 +226,17 @@ craft_trade_init(
 		if (!parse_offers(self, path, name, m, "buys", FALSE, tr->buys, &tr->n_buys, error) ||
 		    !parse_offers(self, path, name, m, "sells", TRUE, tr->sells, &tr->n_sells, error))
 			return FALSE;
+		if (yaml_mapping_has_member(m, "scavenging"))
+		{
+			Trader *alt = &t->scavenging[t->n_traders - 1];
+			YamlMapping *sm = yaml_mapping_get_mapping_member(m, "scavenging");
+
+			alt->name = g_strdup(tr->name);
+			alt->label = g_strdup(tr->label);
+			if (sm != NULL && (!parse_offers(self, path, name, sm, "buys", FALSE, alt->buys, &alt->n_buys, error) ||
+			                   !parse_offers(self, path, name, sm, "sells", TRUE, alt->sells, &alt->n_sells, error)))
+				return FALSE;
+		}
 	}
 	if (t->n_traders > 0 && t->coin == CRAFT_ITEM_NONE)
 	{
@@ -244,6 +265,15 @@ trader_of(
 ){
 	if (self->trade == NULL || kind >= self->trade->n_traders)
 		return NULL;
+	/* cash and gold watches come off the dead in the modes with people to fight,
+	 * and nobody bought them (0.97) */
+	{
+		const Trader *alt = &self->trade->scavenging[kind];
+		const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+
+		if (alt->n_buys + alt->n_sells > 0 && ms != NULL && ms->factions != NULL && ms->factions[0] != NULL)
+			return alt;
+	}
 	return &self->trade->traders[kind];
 }
 

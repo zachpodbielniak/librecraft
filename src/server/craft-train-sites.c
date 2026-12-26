@@ -940,7 +940,7 @@ craft_train_repair(
 	t->site = 0;
 	g_free(t->status);
 	t->status = g_strdup("standing");
-	craft_rail_tell(s, "The %s is yours. Back your train up to it slowly to couple it on.", rs->label);
+	craft_rail_tell(s, "The %s is yours. Drive your train up to it slowly, under 3 blocks a second, to couple it on.", rs->label);
 }
 
 /**

@@ -1758,6 +1758,27 @@ step_train(
 	}
 }
 
+/* (0.97) whoever is aboard hears that it held: the moment one has worked for
+ * went by without a word */
+static void
+tell_coupled(
+	CraftServer *self,
+	const Train *t,
+	guint        gone
+){
+	GHashTableIter iter;
+	gpointer k;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &k))
+	{
+		CraftSession *s = k;
+
+		if (s->train != 0 && (s->train == t->id || s->train == gone))
+			craft_rail_tell(s, "Coupled: the train is %u cars long now.", t->cars->len);
+	}
+}
+
 /* trains that ran into each other: couple, stop, or derail */
 static void
 meetings(
@@ -1813,10 +1834,18 @@ meetings(
 			b->speed = 0.0;
 			if (closing < COUPLE_SPEED)
 			{
+				guint gone = MAX(a->id, b->id);   /* (its riders are the other's when it has joined) */
+
 				if (a->id < b->id && couple(rail, a, b))
+				{
 					g_ptr_array_index(list, j) = NULL;
+					tell_coupled(self, a, gone);
+				}
 				else if (a->id > b->id && couple(rail, b, a))
+				{
 					g_ptr_array_index(list, i) = NULL;
+					tell_coupled(self, b, gone);
+				}
 			}
 		}
 	}

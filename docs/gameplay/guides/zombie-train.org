@@ -23,7 +23,7 @@ The facts and figures are in [[file:../zombie-train.org][Zombie train]].
 1. The first stop east has an old siding, a thousand blocks on.  Stop short of its points.
 2. Cut the growth off the track.  =/track blocked= says when it is enough.
 3. Mend the car's wheels, brakes and coupling: 2 steel ingots, duct tape and 2 iron ingots, with a wrench in hand.
-4. Throw the points, back in and couple.  Set the points back and leave.
+4. Stop before the points, throw them by the lever beside them, and creep in until the train says it has coupled.  Back out, set the points back and leave.
 
 If it is a *workshop car*, you can start fitting parts.  More on this in [[file:hidden-cars.org][Finding cars and engines]].
 

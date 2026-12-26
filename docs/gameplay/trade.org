@@ -39,6 +39,19 @@ Settlements are generated like every structure: only in chunks generated since 0
 
 Traders cannot be hurt, and their stalls cannot be broken in survival. A trader stays by its stall, wanders a few blocks and turns to face a player near it. Traders are not saved: one appears at any stall within 48 blocks of a player that has none (the server looks every five seconds), and goes when its stall does.
 
+** Where people scavenge
+:PROPERTIES:
+:CUSTOM_ID: scavenging
+:END:
+In the modes with factions (zombie survival, the zombie train, haul-or-nothing) the same two traders deal in other things since 0.97 (=scavenging:= in =data/trade.yaml=):
+
+| Trader | Buys | Sells |
+|--------+------+-------|
+| merchant | 10 cash (2), a gold watch (6), dog tags (8), a circuit board (9), 8 wool (4), 8 copper wire (4) | canned beans (4), a bottle of water (2), a bandage (4), antibiotics (14), 12 rounds of 9 mm (12), a steel ingot (6) |
+| fuel buyer | 10 cash (2), a diesel (9) or gasoline (8) canister, a car battery (10), a spark plug (3), a tire (6) | a gasoline (14) or diesel (15) canister, a jerry can (12), a car battery (26), a tire (12), 2 empty canisters (2) |
+
+So the cash and watches on the dead are worth something, and a village is where a base core's steel and battery can be bought when none turn up.
+
 ** Prices, glut and stock
 - *Buying from you*: each trader pays its listed price for a lot, less as you flood it. Every lot you sell adds one to that item's /glut/; the price is the listed price ÷ (1 + glut ÷ 6), rounded, never under one coin; the glut halves every half day (=recovery=, 12 000 ticks). Selling eight diesel canisters in a row to a fuel buyer pays 9, 8, 8, 7, 6, 6, 6, 5... Spread your sales over traders and days.
 - *Selling to you*: each offer has a stock of lots; one lot comes back every quarter day (=restock=, 6000 ticks) up to the full stock.

@@ -46,7 +46,7 @@ The walkthrough: [[file:guides/haul-or-nothing.org][Your first raid in haul-or-n
 :PROPERTIES:
 :CUSTOM_ID: hideout
 :END:
-Craft a *base core* (steel, copper wire, iron, a car battery) and place it: that is your hideout, a square reaching 12 blocks each way from the core. A player has one.
+Craft a *base core* (5 steel ingots, 2 iron ingots, copper wire, a car battery) and place it: that is your hideout, a square reaching 12 blocks each way from the core. A player has one.
 
 - *Nobody attacks you in it.* People and zombies do not pick a player in a hideout as a target, and lose interest in one who walks in. Mobs do not walk into it. Nothing spawns in it.
 - *Nobody breaks it.* Zombies do not break its blocks. Only you (and the players you =/hideout trust=) may build or break in it; others are told "This is someone else's hideout."
@@ -66,19 +66,19 @@ Stations work only in your hideout or one of your outposts, and only while its *
 
 | Station | What it does | Level 2 needs | Level 3 needs |
 |---------+--------------+---------------+---------------|
-| generator | burns what is in it (coal, charcoal, a gasoline or diesel canister, a jerry can): one every 300 / 450 / 600 seconds by level, and runs the rest while it burns | car battery, 8 copper wire, 2 spark plugs | 2 car batteries, 16 copper wire, 2 steel blocks |
-| workbench | makes what its recipes say from what is put in it (below) | 12 iron ingots, 2 duct tape, a toolbox | 4 steel blocks, 12 copper wire, 4 spark plugs |
+| generator | burns what is in it (coal, charcoal, a gasoline or diesel canister, a jerry can): one every 300 / 450 / 600 seconds by level, and runs the rest while it burns | car battery, 8 copper wire, 2 spark plugs | 2 car batteries, 16 copper wire, 6 steel ingots |
+| workbench | makes what its recipes say from what is put in it (below) | 12 iron ingots, 2 duct tape, a toolbox | 10 steel ingots, 12 copper wire, 4 spark plugs |
 | medstation | heals you within six blocks: 0.2 / 0.4 / 0.7 health a second | 6 bandages, 2 painkillers, a first aid kit | 3 first aid kits, 4 antibiotics, 2 splints |
-| water collector | fills a bottle of water every 600 / 360 / 180 seconds | 6 empty bottles, 4 copper wire, 4 iron ingots | 16 glass, 2 steel blocks, 8 copper wire |
-| kitchen | cooks, like the workbench | 8 iron ingots, 4 canned beans, 4 bottles of water | 2 steel blocks, 6 copper wire, 6 canned soup |
-| stash | storage, 81 slots | (planks, iron, duct tape) | (steel, iron, duct tape) |
+| water collector | fills a bottle of water every 600 / 360 / 180 seconds | 6 empty bottles, 4 copper wire, 4 iron ingots | 16 glass, 6 steel ingots, 8 copper wire |
+| kitchen | cooks, like the workbench | 8 iron ingots, 4 canned beans, 4 bottles of water | 6 steel ingots, 6 copper wire, 6 canned soup |
+| stash | storage, 81 slots | 4 chests, 8 iron ingots, 2 duct tape | 14 steel ingots, 16 iron ingots, 4 duct tape |
 | scav box | put things in and press *Send*: a scav takes them out and, after 1200 / 900 / 600 seconds, comes back with three rolls of loot (house, convenience, dumpster at level 1; gas station, garage, pharmacy at 2; gun shop, police, military at 3) | 120 cash, 4 canned beans, 4 bottles of water | 400 cash, 2 gold watches, 4 dog tags |
 | intelligence desk | lists the raider compounds within 2048 / 4096 / 8192 blocks | a handheld radio, 8 paper, 2 dog tags | 2 radios, 2 keycards, binoculars |
 
 Workbench recipes:
 - level 1: 20 rounds of 9 mm FMJ from a copper sheet, gunpowder and a primer (60 s); a crowbar from 2 iron ingots and duct tape (45 s).
 - level 2: 20 rounds of .30 FMJ (90 s); a daypack from 4 leather and 2 wool (60 s).
-- level 3: 30 rounds of .30 AP from 2 steel blocks and tungsten carbide (180 s); a plate carrier from an aramid vest and 4 steel blocks (240 s).
+- level 3: 30 rounds of .30 AP from 4 steel ingots and tungsten carbide (180 s); a plate carrier from an aramid vest and 8 steel ingots (240 s).
 
 The kitchen cooks beef, makes canned soup from potatoes and a bottle, bread from wheat (level 2), and energy bars (level 3).
 

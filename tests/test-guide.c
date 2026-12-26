@@ -357,11 +357,18 @@ setup(
 	           "extends: survival\nlabel: Guide test\ndescription: a guide\nworld: { generator: flat }\n"
 	           "guide: guide-test\nsystems: { monsters: false }\nneeds: { water: true, water_rate: 10 }\ninventory: { system: grid, secure_container: alpha_container }\n");
 	write_file(w->mods, "gmode/guides/guide-test.yaml", guide_text);
+	/* a world of cities, with the old trading villages between them */
+	write_file(w->mods, "gmode/modes/guide-city.yaml",
+	           "extends: guide-test\nlabel: Guide city\ndescription: a guide\nworld: { generator: city3 }\nguide: guide-city\n");
+	write_file(w->mods, "gmode/guides/guide-city.yaml",
+	           "chapters:\n  - id: out\n    title: Out\n    steps:\n"
+	           "      - { id: far, title: Find a village, text: X, goal: { reach: [village] } }\n"
+	           "      - { id: dirt, title: Place dirt, text: X, goal: { place: [dirt] } }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
-	craft_config_set_string(w->config, "server.world.mode", "guide-test", NULL);
-	craft_config_set_string(w->config, "server.world.seed", "5", NULL);
+	craft_config_set_string(w->config, "server.world.mode", g_strcmp0(data, "city") == 0 ? "guide-city" : "guide-test", NULL);
+	craft_config_set_string(w->config, "server.world.seed", g_strcmp0(data, "city") == 0 ? "12" : "5", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
 	craft_config_set_int(w->config, "server.world.spawn_radius", 0, NULL);
@@ -751,6 +758,36 @@ test_help(void)
 	g_assert_true(g_str_has_prefix(topic[0], "/balance: "));
 }
 
+/* (0.97) the old trading villages are villages as well: a player stood at a
+ * trader's stall and was told to go and find one */
+static void
+test_hamlet(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	const gchar *line = NULL;
+	gint at[3];
+	guint i;
+
+	(void)data;
+	BOT_WAIT(b, AT("Find a village"));
+	command(w, "/gamemode creative");
+	command(w, "/locate structure village");
+	BOT_WAIT(b, bot_chat_contains(b, "structure village at "));
+	for (i = 0; i < b->chat->len; i++)
+		if (strstr(g_ptr_array_index(b->chat, i), "structure village at ") != NULL)
+			line = strstr(g_ptr_array_index(b->chat, i), " at ");
+	g_assert_nonnull(line);
+	g_assert_cmpint(sscanf(line, " at %d %d %d", &at[0], &at[1], &at[2]), ==, 3);
+	{
+		g_autofree gchar *go = g_strdup_printf("/tp %d %d %d", at[0], at[1] + 2, at[2]);
+
+		command(w, go);
+	}
+	BOT_WAIT(b, AT("Place dirt"));
+}
+
 gint
 main(
 	gint    argc,
@@ -764,6 +801,7 @@ main(
 	g_test_add("/guide/goals", World, NULL, setup, test_goals, teardown);
 	g_test_add("/guide/slow-host", World, NULL, setup, test_slow_host, teardown);
 	g_test_add("/guide/commands", World, NULL, setup, test_commands, teardown);
+	g_test_add("/guide/hamlet", World, "city", setup, test_hamlet, teardown);
 	g_test_add("/guide/no-research", World, "no-research", setup, test_no_research, teardown);
 	g_test_add("/guide/player-files", World, NULL, setup, test_player_files, teardown);
 	g_test_add("/guide/disabled", World, NULL, setup, test_disabled, teardown);

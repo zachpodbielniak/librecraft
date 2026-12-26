@@ -406,6 +406,38 @@ test_mode_file(
 	g_assert_cmpuint(s->spawns->len, >=, 4);
 }
 
+/* (0.97) where people live by scavenging a merchant takes the cash of the
+ * dead, and has food and bandages rather than rubies */
+static void
+test_cash(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x + 2;
+	guint i;
+	gboolean beans = FALSE;
+
+	(void)data;
+	commandf(w, "/gamemode survival Hero");
+	commandf(w, "/give Hero cash 20");
+	commandf(w, "/fill %d %d %d %d %d %d trade_stall 513", x, w->y, w->z, x, w->y, w->z);
+	BOT_WAIT(b, bot_block(b, x, w->y, w->z) != 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 8u));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, w->y, w->z));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "trade_stall") == 0);
+	for (i = 0; i < 12; i++)
+	{
+		g_assert_cmpuint(b->container[i].item, !=, craft_item_registry_lookup(w->items, "ruby"));
+		beans = beans || b->container[i].item == craft_item_registry_lookup(w->items, "canned_beans");
+	}
+	g_assert_true(beans);
+	/* the first thing it buys: ten cash for two coins */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + 13u, (guint)CRAFT_CLICK_LEFT));
+	BOT_WAIT(b, bot_count(b, craft_item_registry_lookup(w->items, "coin")) == 2);
+	g_assert_cmpuint(bot_count(b, craft_item_registry_lookup(w->items, "cash")), ==, 10);
+}
+
 int
 main(
 	int    argc,
@@ -417,6 +449,7 @@ main(
 	g_test_add("/hideout/building", World, NULL, setup, test_building, teardown);
 	g_test_add("/hideout/stations", World, NULL, setup, test_stations, teardown);
 	g_test_add("/hideout/saved", World, NULL, setup, test_saved, teardown);
+	g_test_add("/hideout/cash", World, NULL, setup, test_cash, teardown);
 	g_test_add("/hideout/travel", World, NULL, setup, test_travel, teardown);
 	g_test_add_func("/hideout/mode-file", test_mode_file);
 	return g_test_run();

@@ -15,6 +15,11 @@
 #           lots at most; one lot comes back every `restock` ticks.
 #
 # A trader lists at most six of each.  Every item must exist.
+#
+#   scavenging:  (0.97) buys and sells of its own for the world modes with
+#           factions (zombie survival, the train, haul-or-nothing): there
+#           cash and watches come off the dead, and people want food,
+#           bandages and rounds rather than rubies.
 
 recovery: 12000
 restock: 6000
@@ -36,6 +41,21 @@ traders:
       - { item: engine, count: 1, price: 60, stock: 2 }
       - { item: battery_cell, count: 1, price: 10, stock: 6 }
       - { item: frac_sand, count: 8, price: 6, stock: 8 }
+    scavenging:
+      buys:
+        - { item: cash, count: 10, price: 2 }
+        - { item: diesel_canister, count: 1, price: 9 }
+        - { item: gasoline_canister, count: 1, price: 8 }
+        - { item: car_battery, count: 1, price: 10 }
+        - { item: spark_plug, count: 1, price: 3 }
+        - { item: tire, count: 1, price: 6 }
+      sells:
+        - { item: gasoline_canister, count: 1, price: 14, stock: 6 }
+        - { item: diesel_canister, count: 1, price: 15, stock: 6 }
+        - { item: jerry_can, count: 1, price: 12, stock: 2 }
+        - { item: car_battery, count: 1, price: 26, stock: 2 }
+        - { item: tire, count: 1, price: 12, stock: 4 }
+        - { item: canister, count: 2, price: 2, stock: 16 }
   merchant:
     label: "Merchant"
     entity: trader_merchant
@@ -53,6 +73,21 @@ traders:
       - { item: glow_crystal, count: 1, price: 25, stock: 3 }
       - { item: circuit_board, count: 1, price: 18, stock: 4 }
       - { item: wheat_seeds, count: 8, price: 2, stock: 10 }
+    scavenging:
+      buys:
+        - { item: cash, count: 10, price: 2 }
+        - { item: gold_watch, count: 1, price: 6 }
+        - { item: dog_tags, count: 1, price: 8 }
+        - { item: circuit_board, count: 1, price: 9 }
+        - { item: wool, count: 8, price: 4 }
+        - { item: copper_wire, count: 8, price: 4 }
+      sells:
+        - { item: canned_beans, count: 1, price: 4, stock: 12 }
+        - { item: water_bottle, count: 1, price: 2, stock: 16 }
+        - { item: bandage, count: 1, price: 4, stock: 8 }
+        - { item: antibiotics, count: 1, price: 14, stock: 2 }
+        - { item: round_9mm_fmj, count: 12, price: 12, stock: 8 }
+        - { item: steel_ingot, count: 1, price: 6, stock: 8 }
   deep_dealer:
     label: "Deep dealer"
     entity: trader_deep

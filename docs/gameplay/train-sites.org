@@ -35,7 +35,7 @@ What your party has heard of is in its list of jobs, with its place on the map, 
    | coupling | 2 iron ingots |
    | motor (engines) | 2 spark plugs and a car battery |
 
-3. Throw the points with the lever that stands beside them (use it), back your train in, and [[file:trains.org][couple]].  It is yours from then on.
+3. Throw the points with the lever that stands beside them (use it), drive in slowly (under 3 blocks a second at the end), and it [[file:trains.org][couples]] to whichever end of your train meets it.  It is yours from then on.
 
 * Every kind (spoilers)
 :PROPERTIES:

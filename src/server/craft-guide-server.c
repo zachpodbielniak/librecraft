@@ -27,6 +27,8 @@
 
 #define DONE       (G_MAXUINT)
 #define MAX_KEPT   (256)      /* steps a player's file may name */
+#define HAMLET      (28)      /* blocks from an old village's middle that are still in it */
+#define HAMLET_FAR  (2000.0)  /* how far one is looked for */
 #define PLACE_LOOKS (10)      /* looks (seconds) between two searches for a settlement */
 #define DUSK       (13000)
 #define DAY_TICKS  (24000)
@@ -265,6 +267,36 @@ count_in(
 	return n;
 }
 
+/*
+ * hamlet:
+ *
+ * The nearest of the old trading villages (a structure, not a settlement of
+ * the city grid; 0.97).  A player who walked into one and spoke to its
+ * trader was told to go and find a village: to them it is one.
+ */
+static gboolean
+hamlet(
+	CraftServer          *self,
+	const CraftSession   *s,
+	const CraftGuideStep *step,
+	gint                  radius,
+	gdouble              *at
+){
+	gint x;
+	gint y;
+	gint z;
+
+	if (radius <= 0 || !g_strv_contains((const gchar *const *)step->names, "village") ||
+	    craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_OVERWORLD ||
+	    !craft_world_generator_locate(self->generator, "structure", "village", (gint)floor(s->pos[0]), (gint)floor(s->pos[2]), radius, &x, &y, &z) ||
+	    hypot(x - s->pos[0], z - s->pos[2]) > radius)
+		return FALSE;
+	at[0] = x + 0.5;
+	at[1] = y;
+	at[2] = z + 0.5;
+	return TRUE;
+}
+
 /* in_settlement: @s stands in a settlement of @step's kinds */
 static gboolean
 in_settlement(
@@ -280,8 +312,10 @@ in_settlement(
 	const gchar *kind = craft_world_generator_settlement(self->generator, (gint)floor(s->pos[0]), (gint)floor(s->pos[2]),
 	                                                     &cx, &cz, &half, &ground, &pitch);
 
-	return kind != NULL && g_strv_contains((const gchar *const *)step->names, kind) &&
-	       fabs(s->pos[0] - cx) <= half && fabs(s->pos[2] - cz) <= half;
+	gdouble at[3];
+
+	return (kind != NULL && g_strv_contains((const gchar *const *)step->names, kind) &&
+	        fabs(s->pos[0] - cx) <= half && fabs(s->pos[2] - cz) <= half) || hamlet(self, s, step, HAMLET, at);
 }
 
 /* look: how far @s is with @step now, for the goals no event tells of */
@@ -434,6 +468,17 @@ craft_guide_session_tick(
 
 		s->guide_has_place = craft_quests_nearest_place(self, s->pos[0], s->pos[2], (const gchar *const *)step->names,
 		                                                s->guide_place);
+		/* the marker leads to whichever is nearer */
+		{
+			gdouble at[3];
+			gdouble far = s->guide_has_place ? hypot(s->guide_place[0] - s->pos[0], s->guide_place[2] - s->pos[2]) : HAMLET_FAR;
+
+			if (hamlet(self, s, step, (gint)MIN(far, HAMLET_FAR), at))
+			{
+				memcpy(s->guide_place, at, sizeof(at));
+				s->guide_has_place = TRUE;
+			}
+		}
 		if (had != s->guide_has_place || was[0] != s->guide_place[0] || was[1] != s->guide_place[2])
 			s->guide_dirty = TRUE;
 	}

@@ -299,6 +299,8 @@ draw_hotbar(
 			{
 				gint w = MeasureText(lines[k], 10 * scale);
 
+				/* (a dark strip, as a vehicle's has: they were lost on gravel) */
+				DrawRectangle((self->width - w) / 2 - 4 * scale, y0 - (60 - 14 * (gint)k) * scale, w + 8 * scale, 14 * scale, (Color){ 0, 0, 0, 130 });
 				draw_text_shadow(lines[k], (self->width - w) / 2, y0 - (58 - 14 * (gint)k) * scale, 10 * scale,
 				                 k == 0 ? (Color){ 255, 230, 150, 255 } : (Color){ 220, 220, 220, 255 });
 			}
@@ -1670,7 +1672,7 @@ draw_chat(
 
 	/* and over a vehicle's dashboard: "TOO FAST" was written behind the last
 	 * message.  Where one needs a suit the armour line is up there too */
-	if (!self->chat_open && (self->vehicle != 0 || self->train != 0))
+	if (!self->chat_open && (self->vehicle != 0 || self->train != 0 || craft_client_rv_indoors(self)))
 		y -= 18 * scale;
 	else if (!self->chat_open && self->o2_shown && craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2])))
 		y -= 16 * scale;

@@ -31,7 +31,7 @@ stations:
     fuels: [coal, charcoal, gasoline_canister, diesel_canister, jerry_can]
     upgrades:
       - { car_battery: 1, copper_wire: 8, spark_plug: 2 }
-      - { car_battery: 2, copper_wire: 16, steel_block: 2 }
+      - { car_battery: 2, copper_wire: 16, steel_ingot: 6 }
 
   # makes things from what is put in it, one at a time
   hideout_workbench:
@@ -41,11 +41,11 @@ stations:
       - { level: 1, seconds: 45, take: { iron_ingot: 2, duct_tape: 1 }, give: { crowbar: 1 } }
       - { level: 2, seconds: 90, take: { copper_sheet: 2, gunpowder: 2, primer: 2 }, give: { round_30_fmj: 20 } }
       - { level: 2, seconds: 60, take: { leather: 4, wool: 2 }, give: { daypack: 1 } }
-      - { level: 3, seconds: 180, take: { steel_block: 2, tungsten_carbide: 1 }, give: { round_30_ap: 30 } }
-      - { level: 3, seconds: 240, take: { aramid_vest: 1, steel_block: 4 }, give: { plate_carrier: 1 } }
+      - { level: 3, seconds: 180, take: { steel_ingot: 4, tungsten_carbide: 1 }, give: { round_30_ap: 30 } }
+      - { level: 3, seconds: 240, take: { aramid_vest: 1, steel_ingot: 8 }, give: { plate_carrier: 1 } }
     upgrades:
       - { iron_ingot: 12, duct_tape: 2, toolbox: 1 }
-      - { steel_block: 4, copper_wire: 12, spark_plug: 4 }
+      - { steel_ingot: 10, copper_wire: 12, spark_plug: 4 }
 
   # heals its owner standing within six blocks: health a second, by level
   medstation:
@@ -61,7 +61,7 @@ stations:
     every: [600, 360, 180]
     upgrades:
       - { empty_bottle: 6, copper_wire: 4, iron_ingot: 4 }
-      - { glass: 16, steel_block: 2, copper_wire: 8 }
+      - { glass: 16, steel_ingot: 6, copper_wire: 8 }
 
   # cooks, like the workbench
   hideout_kitchen:
@@ -73,15 +73,15 @@ stations:
       - { level: 3, seconds: 60, take: { canned_beans: 2, cooked_beef: 1 }, give: { energy_bar: 3 } }
     upgrades:
       - { iron_ingot: 8, canned_beans: 4, water_bottle: 4 }
-      - { steel_block: 2, copper_wire: 6, canned_soup: 6 }
+      - { steel_ingot: 6, copper_wire: 6, canned_soup: 6 }
 
   # storage that keeps whatever happens: slots by level
   hideout_stash:
     label: Stash
     slots: [27, 54, 81]
     upgrades:
-      - { oak_planks: 32, iron_ingot: 8, duct_tape: 2 }
-      - { steel_block: 6, iron_ingot: 16, duct_tape: 4 }
+      - { chest: 4, iron_ingot: 8, duct_tape: 2 }
+      - { steel_ingot: 14, iron_ingot: 16, duct_tape: 4 }
 
   # send what is in it out with a scav: after `seconds` (by level) it comes
   # back as loot rolled from these tables (better tables at higher levels)

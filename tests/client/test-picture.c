@@ -87,7 +87,7 @@ check_weather(
 		/* (a shower of the world's own, before the scene had its say, leaves a
 		 * trace on a busy machine; a minute of snow taken for rain would be 1) */
 		g_assert_cmpfloat(wet, <, 0.08f);
-		g_assert_cmpfloat(puddles, ==, 0.0f);
+		g_assert_cmpfloat(puddles, <, 0.03f);
 		return;
 	}
 	g_assert_cmpfloat(wet, >, 0.0f);

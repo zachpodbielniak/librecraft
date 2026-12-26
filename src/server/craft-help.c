@@ -77,7 +77,7 @@ static const Help helps[] = {
 	{ "building", "use", TRUE, "X Y Z", "as a right click there" },
 	{ "building", "type", TRUE, "X Y Z TEXT", "a line at a computer" },
 	{ "building", "grow", TRUE, "X Y Z", "a crop or a sapling at once" },
-	{ "building", "kill", TRUE, "[mobs|people [RADIUS]]", "you, or everyone of those about" },
+	{ "building", "kill", TRUE, "[PLAYER | mobs|people [RADIUS]]", "you, somebody else, or everyone of those about" },
 	{ "server", "portal", FALSE, "code|password NEW", "signs you in to the web portal" },
 	{ "server", "mods", FALSE, "[list|on|off|reload ID]", "the mods of this world" },
 	{ "server", "say", TRUE, "TEXT", "to everyone" },

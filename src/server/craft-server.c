@@ -4181,11 +4181,22 @@ run_command(
 		}
 		reply(self, from, mobs ? "killed %u mobs" : "killed %u people", n);
 	}
-	else if (g_strcmp0(cmd, "kill") == 0 && from != NULL && from->region != NULL)
+	else if (g_strcmp0(cmd, "kill") == 0 && (argc == 2 || (argc == 1 && from != NULL)))
 	{
-		from->hurt_cooldown = 0;
-		if (from->mode == CRAFT_GAME_MODE_SURVIVAL)
-			craft_player_hurt_by(self, from->region, from, 1000.0, "command");
+		/* (0.97: `/kill Bob` took no notice of the name, and killed who typed it) */
+		CraftSession *who = (argc == 2) ? find_session_by_name(self, argv[1]) : from;
+
+		if (who == NULL)
+			reply(self, from, "no such player");
+		else if (who->mode != CRAFT_GAME_MODE_SURVIVAL || who->dead || who->region == NULL)
+			reply(self, from, "%s can't be killed now", who->name);
+		else
+		{
+			who->hurt_cooldown = 0;
+			craft_player_hurt_by(self, who->region, who, 1000.0, "command");
+			if (who != from)
+				reply(self, from, "killed %s", who->name);
+		}
 	}
 	else if (g_strcmp0(cmd, "difficulty") == 0 && argc >= 2)
 	{

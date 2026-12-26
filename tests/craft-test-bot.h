@@ -116,6 +116,7 @@ typedef struct
 	guint            mount_id;        /* the vehicle ridden, 0: on foot */
 	guint            mate_id;         /* the other player heard of last: whether they sit, and where to (0.97) */
 	gboolean         mate_seated;
+	guint            mates_gone;      /* how often one was gone from sight */
 	gdouble          mate_seat_yaw;
 	gboolean         mount_driver;
 	gdouble          mount_pos[4];    /* where the server keeps it: x, y, z, yaw */
@@ -356,6 +357,9 @@ bot_pump(
 			}
 		case CRAFT_PACKET_GASES:
 			g_variant_get(body, "(dddbd)", &b->room_fumes, &b->room_oxygen, &b->room_gas, &b->room_meter, NULL);
+			break;
+		case CRAFT_PACKET_PLAYER_REMOVE:
+			b->mates_gone++;
 			break;
 		case CRAFT_PACKET_PLAYER_MOVE:
 			g_variant_get(body, "(udddddbd)", &b->mate_id, NULL, NULL, NULL, NULL, NULL, &b->mate_seated, &b->mate_seat_yaw);

@@ -991,6 +991,10 @@ update_players(
 			/* (0.89) nor whoever is in a rocket already */
 			if (other == viewer || other->kick != NULL || other->crew_wait > 0)
 				continue;
+			/* (0.97) nor the dead: they stood over their own bodies until they came
+			 * back, in the way of whoever looked for what they carried */
+			if (other->dead)
+				continue;
 			dx = other->pos[0] - viewer->pos[0];
 			dz = other->pos[2] - viewer->pos[2];
 			if (dx * dx + dz * dz > range * range)

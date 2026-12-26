@@ -641,6 +641,19 @@ test_together(
 	told(w, ANN, "/tp Bob Nobody", "no such player");
 	told(w, ANN, "/tp Bob Ann", "Bob is at");
 
+	/* the dead are not seen standing over what they left (0.97) */
+	pump_all(w, 300);
+	{
+		guint gone = ANN->mates_gone;
+
+		told(w, ANN, "/kill Nobody", "no such player");
+		told(w, ANN, "/kill Bob", "killed Bob");
+		g_assert_cmpfloat(ANN->health, >, 0.0);
+		WAIT(ANN->mates_gone == gone + 1);
+		bot_send(BOB, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+		WAIT(BOB->health > 0.0);
+	}
+
 	/* Cat and Dan leave: the night is for two */
 	g_clear_pointer(&w->bots[2], bot_free);
 	g_clear_pointer(&w->bots[3], bot_free);

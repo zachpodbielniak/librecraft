@@ -1768,11 +1768,17 @@ layout_store(
 	gint v;
 	gint n = 0;
 
+	/* (0.97, city3) what is not food stands in lockers and cupboards: a
+	 * department store had its coats in fridges */
+	guint16 cold = (city->climbs && bp->loot[1] != city_loot_index("grocery") && bp->loot[1] != city_loot_index("convenience") &&
+	                bp->loot[1] != city_loot_index("pharmacy") && bp->loot[1] != city_loot_index("kitchen")) ? city->locker : city->fridge;
+	gboolean goods = city->climbs && bp->loot[0] == city_loot_index("house");
+
 	/* 1. aisles of shelves across the store, every third row */
 	for (v = 4; v <= f->d - 4; v += 3)
 		for (u = 2; u <= f->w - 3; u++)
 		{
-			guint16 shelf = (bp->shelves != LRG_VOXEL_AIR) ? bp->shelves : ((v / 3) & 1) ? city->food_shelf : city->snack_shelf;
+			guint16 shelf = (bp->shelves != LRG_VOXEL_AIR) ? bp->shelves : goods ? city->cabinet : ((v / 3) & 1) ? city->food_shelf : city->snack_shelf;
 
 			if (u == f->w / 2)
 				continue;   /* a gap down the middle */
@@ -1782,7 +1788,7 @@ layout_store(
 		}
 	/* 2. fridges along the back wall */
 	for (u = 1; u <= f->w - 2; u++)
-		city_fixture(f, u, y, f->d - 2, city->fridge, 0, -1, stocked(f, u, y, f->d - 2, 3, (u % 3) == 1, bp->loot[1]));
+		city_fixture(f, u, y, f->d - 2, cold, 0, -1, stocked(f, u, y, f->d - 2, 3, (u % 3) == 1, bp->loot[1]));
 	/* 3. the checkout by the door, a freezer, a dumpster out the back */
 	city_fixture(f, 2, y, 2, city->checkout, 1, 0, bp->loot[0]);
 	if (f->w >= 12)
@@ -2167,6 +2173,10 @@ layout_strip_mall(
 		gint b = (f->w - 1) * (k + 1) / units;
 		gint mid = (a + b) / 2;
 		guint kind = (guint)((f->hash >> (k * 3)) % 4u);
+		/* (0.97, city3) tools in the lockers and cupboards, food on the food
+		 * shelves and in the fridges: it was all mixed up */
+		guint shelved = city->climbs ? ((kind == 0) ? 1u : 0u) : kind % 3u;
+		guint back = city->climbs ? ((kind & 1u) ? 0u : 1u) : 1u;
 
 		if (k > 0)
 			wall_u(f, f->gy, a, 1, f->d - 2, f->d - 3);
@@ -2177,9 +2187,9 @@ layout_strip_mall(
 			for (u = a + 2; u <= b - 2; u++)
 				if (u != mid)
 					city_fixture(f, u, y, v, (kind == 0) ? city->locker : (kind == 1) ? city->food_shelf : (kind == 2) ? city->desk
-					             : city->snack_shelf, 0, -1, stocked(f, u, y, v, 3, (u + v) % 3 == 0, bp->loot[kind % 3u]));
+					             : city->snack_shelf, 0, -1, stocked(f, u, y, v, 3, (u + v) % 3 == 0, bp->loot[shelved]));
 		for (u = a + 2; u <= b - 2; u += 2)
-			city_fixture(f, u, y, f->d - 2, (kind & 1u) ? city->fridge : city->cabinet, 0, -1, stocked(f, u, y, f->d - 2, 2, u % 4 == 0, bp->loot[1]));
+			city_fixture(f, u, y, f->d - 2, (kind & 1u) ? city->fridge : city->cabinet, 0, -1, stocked(f, u, y, f->d - 2, 2, u % 4 == 0, bp->loot[back]));
 		for (v = -1; v >= -3; v--)
 			put(f, mid, f->gy, v, city->concrete);
 	}

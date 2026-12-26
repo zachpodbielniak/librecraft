@@ -298,8 +298,8 @@ test_playthrough(
 		bot_pump(b, 60);
 	}
 
-	/* 3. a grocery's shelf looted (creative to get there, survival to open it) */
-	g_assert_true(find_place(w, ":grocery", 160, &gx, &gz));
+	/* 3. a shop's shelf looted (creative to get there, survival to open it) */
+	g_assert_true(find_place(w, ":convenience_store", 160, &gx, &gz));
 	g_assert_true(find_shelf(w, gx, gz, &sx, &sy, &sz));
 	command(w, "/gamemode creative");
 	command(w, "/tp %d %d %d", sx, sy, sz + 1);

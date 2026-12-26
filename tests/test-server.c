@@ -272,7 +272,7 @@ bot_pump(
 			{
 				guint id;
 
-				g_variant_get(body, "(u&sddddd)", &id, NULL, NULL, NULL, NULL, NULL, NULL);
+				g_variant_get(body, "(u&sdddddbd)", &id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
 				g_hash_table_add(b->players, GUINT_TO_POINTER(id));
 				break;
 			}

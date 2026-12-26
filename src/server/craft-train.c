@@ -2289,6 +2289,7 @@ craft_railway_session_tick(
 	else if (s->train != 0)
 	{
 		s->train = 0;
+		s->moved = TRUE;   /* (the others hear that they no longer sit) */
 		s->train_driving = FALSE;
 		send_ride(s);
 	}

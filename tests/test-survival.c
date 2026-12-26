@@ -1572,6 +1572,25 @@ test_transmission(
 		g_assert_nonnull(strstr(sub, "Receiving"));
 	}
 	g_assert_cmpuint(bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
+
+	/* (0.97) loose ends of cable on the substation's other sides: it heard of
+	 * each run in turn and ordered what the last of them wanted, nothing */
+	{
+		gchar *ends[] = {
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", far, y, z0 - 1, far, y, z0 - 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", far, y, z0 + 1, far, y, z0 + 1),
+			g_strdup_printf("/fill %d %d %d %d %d %d industrial_cable", far, y + 1, z0, far, y + 1, z0),
+			NULL
+		};
+
+		for (n = 0; ends[n] != NULL; n++)
+		{
+			command(w, ends[n]);
+			g_free(ends[n]);
+		}
+	}
+	bot_pump(b, 4000);
+	g_assert_cmpuint(bot_state(b, far + 2, y, z0) & CRAFT_MACHINE_STATE_RUNNING, !=, 0);
 }
 
 /*
@@ -4836,7 +4855,8 @@ test_nature(
 	bot_pump(b, 50);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 64, z));
 	BOT_WAIT(b, bot_block(b, x, 65, z) == crop);
-	g_assert_cmpuint(bot_count(b, seeds), ==, 3);
+	/* (the pocket is told in a message of its own) */
+	BOT_WAIT(b, bot_count(b, seeds) == 3);
 
 	/* 2. three growths ripen it; breaking it gives wheat and seeds */
 	line = g_strdup_printf("/grow %d 65 %d", x, z);

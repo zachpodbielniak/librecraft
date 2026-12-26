@@ -685,13 +685,15 @@ test_hostile_table(
 }
 
 /* test_seat:
- * The driver sits over the middle, a passenger behind. */
+ * In a boat the driver sits over the middle, a passenger behind; in the
+ * truck side by side, the driver on the left (0.97). */
 static void
 test_seat(
 	void
 ){
 	g_autoptr(CraftVehicleTable) t = table();
-	const CraftVehicleSpec *s = craft_vehicle_table_lookup(t, "truck");
+	const CraftVehicleSpec *boat = craft_vehicle_table_lookup(t, "boat");
+	const CraftVehicleSpec *truck = craft_vehicle_table_lookup(t, "truck");
 	CraftVehicleState st;
 	gdouble p[3];
 
@@ -699,12 +701,20 @@ test_seat(
 	st.pos[0] = 10.0;
 	st.pos[1] = 64.0;
 	st.pos[2] = 10.0;
-	craft_vehicle_seat(s, &st, 0, p);
+	craft_vehicle_seat(boat, &st, 0, p);
 	g_assert_cmpfloat(p[0], ==, 10.0);
-	g_assert_cmpfloat(p[1], ==, 64.0 + s->seat_height);
-	craft_vehicle_seat(s, &st, 1, p);
+	g_assert_cmpfloat(p[1], ==, 64.0 + boat->seat_height);
+	craft_vehicle_seat(boat, &st, 1, p);
 	/* facing north (-z), behind is +z */
 	g_assert_cmpfloat(p[2], >, 10.5);
+
+	/* west is left of north */
+	craft_vehicle_seat(truck, &st, 0, p);
+	g_assert_cmpfloat(p[0], <, 9.8);
+	g_assert_cmpfloat(p[2], ==, 10.0);
+	craft_vehicle_seat(truck, &st, 1, p);
+	g_assert_cmpfloat(p[0], >, 10.2);
+	g_assert_cmpfloat(p[2], ==, 10.0);
 }
 
 /* test_tow:

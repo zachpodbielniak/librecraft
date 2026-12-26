@@ -872,7 +872,7 @@ parse_settings(
 		static const gchar *const trades[] = { "usual", "scavenging", NULL };
 
 		if (!choice_of(m, "trade", trades, 0, &choice, name, error))
-			return FALSE;
+			goto fail;
 		s->scavenging = choice == 1;
 	}
 	{

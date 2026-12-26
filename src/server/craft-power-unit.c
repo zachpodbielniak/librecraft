@@ -1595,28 +1595,6 @@ craft_power_unit_get_metered(
 }
 
 /**
- * craft_power_unit_show_taken: (skip)
- * @self: a device
- * @port: 0, or 1 for a converter's output
- * @watts: what it gave in all this tick
- *
- * For a source on several networks (0.97): each settles it for its own
- * share; its window and its readings show the sum.
- */
-void
-craft_power_unit_show_taken(
-	CraftPowerUnit *self,
-	guint           port,
-	gdouble         watts
-){
-	g_return_if_fail(CRAFT_IS_POWER_UNIT(self));
-
-	self->flow[MIN(port, 1u)].taken = watts;
-	if (watts > 0.0)
-		self->flow[MIN(port, 1u)].fault = CRAFT_POWER_FAULT_NONE;
-}
-
-/**
  * craft_power_unit_set_environment:
  * @self: a device
  * @env: the daylight and wind

@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (41)
+#define CRAFT_PROTOCOL_VERSION (42)
 
 /**
  * CRAFT_PACKET_HEADER_SIZE:
@@ -66,7 +66,8 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_DIG: client → server `(iii)`: break the block
  * @CRAFT_PACKET_PLACE: client → server `(iiiq)`: place block id at x, y, z
  * @CRAFT_PACKET_PLAYER_ADD: server → client `(usdddddbd)`: id, name, x, y, z, yaw, pitch,
- *   whether they sit in something (0.97) and the way their seat faces
+ *   whether they sit in something (0.97) and the way their seat faces (in a
+ *   train, the way they look)
  * @CRAFT_PACKET_PLAYER_MOVE: server → client `(udddddbd)`: id, x, y, z, yaw, pitch, seated, seat yaw
  * @CRAFT_PACKET_PLAYER_REMOVE: server → client `(u)`: id
  * @CRAFT_PACKET_CHAT: either way `(s)`: a message (client: what it typed;

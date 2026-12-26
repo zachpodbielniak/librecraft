@@ -2699,10 +2699,11 @@ draw_scene(
 		held[0] = self->inv[self->selected].item;
 		held[1] = self->armour[CRAFT_ARMOUR_OFFHAND].item;
 		if (!self->drawn_before && !self->shadow_pass)
-			craft_client_person_moved(&self->own_body, self->pos, self->yaw);
+			craft_client_person_moved(&self->own_body, self->pos, self->vehicle != 0 ? self->vstate.yaw : self->yaw);
 		craft_client_draw_person(self, &self->own_body, craft_config_get_string(self->config, "client.player.name"),
 		                         self->vehicle != 0 || self->train != 0, at);
-		craft_client_hands_draw_player(self, at, self->yaw, held);
+		if (self->vehicle == 0 && self->train == 0)
+			craft_client_hands_draw_player(self, at, self->yaw, held);
 	}
 
 	/* models draw lit (the light set's shader) in the colour pass */

@@ -98,7 +98,7 @@ solve(
 	va_start(args, report);
 	while ((dev = va_arg(args, gpointer)) != NULL)
 	{
-		CraftPowerNode n = { NULL, 0, 0.0 };
+		CraftPowerNode n = { NULL, 0, FALSE, 0.0, 0.0 };
 
 		n.device = CRAFT_POWER_DEVICE(dev);
 		n.port = va_arg(args, guint);
@@ -300,7 +300,7 @@ test_brownout(
 	g_autoptr(GArray) nodes = g_array_new(FALSE, FALSE, sizeof(CraftPowerNode));
 	CraftPowerFlow flows[11];
 	CraftPowerReport r;
-	CraftPowerNode n = { NULL, 0, 0.0 };
+	CraftPowerNode n = { NULL, 0, FALSE, 0.0, 0.0 };
 	guint i;
 
 	(void)data;
@@ -473,7 +473,7 @@ test_overload_and_loss(
 	CraftPowerReport r;
 	CraftPowerReport near;
 	CraftPowerReport far;
-	CraftPowerNode n = { NULL, 0, 0.0 };
+	CraftPowerNode n = { NULL, 0, FALSE, 0.0, 0.0 };
 	guint i;
 
 	(void)data;
@@ -549,7 +549,7 @@ test_generator_fuel_and_charging(
 	{
 		g_autoptr(GPtrArray) lamps = g_ptr_array_new_with_free_func(g_object_unref);
 		g_autoptr(GArray) nodes = g_array_new(FALSE, FALSE, sizeof(CraftPowerNode));
-		CraftPowerNode n = { CRAFT_POWER_DEVICE(gen), 0, 0.0 };
+		CraftPowerNode n = { CRAFT_POWER_DEVICE(gen), 0, FALSE, 0.0, 0.0 };
 		g_autofree CraftPowerFlow *fl = g_new0(CraftPowerFlow, 4);
 
 		g_array_append_val(nodes, n);
@@ -689,7 +689,7 @@ test_protection(
 	g_autofree CraftPowerFlow *fl = g_new0(CraftPowerFlow, 16);
 	CraftPowerFlow in[2];
 	CraftPowerReport r;
-	CraftPowerNode n = { CRAFT_POWER_DEVICE(brk), 1, 0.0 };
+	CraftPowerNode n = { CRAFT_POWER_DEVICE(brk), 1, FALSE, 0.0, 0.0 };
 	gchar *msg;
 	guint i;
 
@@ -1029,8 +1029,8 @@ test_hostile_device(
 		g_autoptr(CraftBlockEntity) bat = unit(f, "lead_acid_battery");
 		g_autoptr(CraftBlockEntity) dc_lamp = unit(f, "led_lamp");
 
-		craft_power_solve(wire(f, "dc_wire"), 1, (const CraftPowerNode []){ { CRAFT_POWER_DEVICE(bat), 0, 0.0 },
-		                  { CRAFT_POWER_DEVICE(dc_lamp), 0, 0.0 } }, 2, NAN, CRAFT_POWER_FAILURES_DAMAGE, 1, flows, &r);
+		craft_power_solve(wire(f, "dc_wire"), 1, (const CraftPowerNode []){ { CRAFT_POWER_DEVICE(bat), 0, FALSE, 0.0, 0.0 },
+		                  { CRAFT_POWER_DEVICE(dc_lamp), 0, FALSE, 0.0, 0.0 } }, 2, NAN, CRAFT_POWER_FAILURES_DAMAGE, 1, flows, &r);
 		g_assert_true(isfinite(craft_power_unit_get_charge(CRAFT_POWER_UNIT(bat))));
 	}
 

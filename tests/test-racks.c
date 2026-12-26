@@ -770,6 +770,35 @@ test_two_runs(
 	g_assert_cmpuint(west + east, <=, 2005);
 }
 
+/* (0.97) a machine between two feeds: it runs on one, and when that is gone on
+ * the other; and one with two voltages on it counts as dead */
+static void
+test_two_feeds(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+
+	(void)data;
+	command(w, "/give Hero rack_full 1");
+	place(w, 2, 65, "rack_full");
+	hold(w, "server_cpu_1");
+	rack_use(w, 2, 0, FALSE);
+	/* east: a generator with fuel; west, the first side looked at next: one without */
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 3, w->z, w->x + 3, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 4, w->z, w->x + 4, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 1, w->z, w->x + 1, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d small_generator", w->x + 1, w->z - 1, w->x + 1, w->z - 1);
+	bot_pump(b, 300);
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 1, w->z - 1);
+	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_IDLE);
+	/* that one taken away, and the other fuelled */
+	commandf(w, "/put %d 65 %d gasoline_canister 4", w->x + 4, w->z);
+	commandf(w, "/fill %d 65 %d %d 65 %d air", w->x + 1, w->z - 1, w->x + 1, w->z - 1);
+	bot_pump(b, 4000);
+	g_assert_cmpint(b->rack_state[0], ==, CRAFT_SERVER_STATE_IDLE);
+}
+
 /* too hot: the shutoff opens, and holds until it is cool and reset; without it, it burns */
 static void
 test_overheat(
@@ -1332,6 +1361,7 @@ main(
 	char **argv
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add("/racks/two-feeds", World, NULL, world_setup, test_two_feeds, world_teardown);
 	g_test_add("/racks/two-runs", World, NULL, world_setup, test_two_runs, world_teardown);
 	g_test_add("/racks/table", Rules, NULL, rules_setup, test_table, rules_teardown);
 	g_test_add("/racks/fits", Rules, NULL, rules_setup, test_fits, rules_teardown);

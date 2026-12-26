@@ -2210,6 +2210,7 @@ craft_vehicles_session_tick(
 			craft_vehicle_set_rider(v, s->seat, 0);
 		s->vehicle = 0;
 		s->seat = 0;
+		s->moved = TRUE;   /* (the others hear that they no longer sit) */
 		send_mount(s, NULL);
 		return;
 	}
@@ -2384,6 +2385,7 @@ craft_vehicles_reconcile(
 			continue;
 		s->vehicle = 0;
 		s->seat = 0;
+		s->moved = TRUE;
 		s->fall_peak = s->pos[1];
 		s->airborne = FALSE;
 		send_mount(s, NULL);

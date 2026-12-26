@@ -3534,6 +3534,11 @@ run_command(
 			reply(self, from, "no such player");
 		else
 		{
+			/* (out of whatever they ride, or it takes them back) */
+			if (who->region != NULL && who->vehicle != 0)
+				craft_vehicles_dismount(self, who->region, who);
+			if (who->region != NULL && who->train != 0)
+				(void)craft_railway_dismount(self, who->region, who);
 			if (to != NULL)
 				teleport(who, to->pos[0], to->pos[1], to->pos[2]);
 			else

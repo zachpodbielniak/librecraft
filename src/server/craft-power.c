@@ -859,7 +859,7 @@ craft_power_solve(
 			break;
 		case CRAFT_POWER_ROLE_STORAGE:
 			s->offer = MAX(0.0, craft_power_device_offer(nodes[i].device, nodes[i].port, dt) - nodes[i].used);
-			s->want = craft_power_device_want(nodes[i].device, nodes[i].port, dt);
+			s->want = MAX(0.0, craft_power_device_want(nodes[i].device, nodes[i].port, dt) - nodes[i].got);
 			sum_bat += s->offer;
 			sum_charge += s->want;
 			break;
@@ -934,6 +934,7 @@ craft_power_solve(
 		if (flows != NULL)
 			flows[i] = slots[i].flow;
 		/* an overload still delivers (the wire is heating, not cut) */
-		craft_power_device_settle(nodes[i].device, nodes[i].port, &slots[i].flow, dt);
+		if (!nodes[i].shared)
+			craft_power_device_settle(nodes[i].device, nodes[i].port, &slots[i].flow, dt);
 	}
 }

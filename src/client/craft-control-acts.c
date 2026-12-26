@@ -1641,23 +1641,43 @@ step_craft(
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}
-		if (!in_arm(c, job->cell))
+		if (!in_arm(c, job->cell) || job->closer)
 		{
 			CraftJobState s = craft_control_walk(self, &job->walk, dt, &job->why);
 
-			return (s == CRAFT_JOB_FAILED) ? s : CRAFT_JOB_GOES_ON;
+			job->timer = 0.0;
+			if (s == CRAFT_JOB_FAILED)
+				return s;
+			if (s == CRAFT_JOB_DONE)
+				job->closer = FALSE;
+			return CRAFT_JOB_GOES_ON;
 		}
 		aim_point(job->cell, job->tries, at);
 		craft_control_look_at(c, at);
-		if (job->timer > 0.5)
+		if (job->timer > 0.12)
 		{
+			gboolean on = c->has_target && c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2];
+
+			/* (a press at what is before the table would set down what is held) */
+			if (on && job->timer < 0.5)
+				return CRAFT_JOB_GOES_ON;
 			job->timer = 0.0;
 			if (++job->tries > AIM_POINTS)
 			{
-				job->why = g_strdup("the crafting table does not open");
-				return CRAFT_JOB_FAILED;
+				/* in reach, and behind something: up to it, once */
+				if (job->number[3] > 0.0)
+				{
+					job->why = g_strdup("the crafting table does not open");
+					return CRAFT_JOB_FAILED;
+				}
+				job->number[3] = 1.0;
+				job->tries = 0;
+				job->closer = TRUE;
+				craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.3);
+				return CRAFT_JOB_GOES_ON;
 			}
-			craft_control_action(c, CRAFT_KEY_USE, 0.0);
+			if (on)
+				craft_control_action(c, CRAFT_KEY_USE, 0.0);
 		}
 		return CRAFT_JOB_GOES_ON;
 	}

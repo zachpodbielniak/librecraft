@@ -207,7 +207,7 @@ craft_client_combat_hud(
 
 		/* (0.97) over the line that says how warm one is and the bar of a suit's air */
 		if ((self->needs_flags & 2u) != 0)
-			y -= 4 * scale;
+			y -= 14 * scale;   /* (and over the name of what is held, which is higher there) */
 		if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MOON || craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_MARS)
 			y -= 16 * scale;
 		DrawText(text, cx - 91 * scale, y - 10 * scale, 7 * scale, (Color){ 200, 210, 220, 255 });

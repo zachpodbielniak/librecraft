@@ -399,7 +399,10 @@ on_completed(
 		b->failed++;
 		if (strstr(why, "no room") != NULL)
 			b->no_room = 4;
-		if (b->key != NULL)
+		/* a table one cannot get at any more: another is quicker than a way to it */
+		if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL || strstr(why, "does not open") != NULL))
+			rest(b, "old table", 3 * RESTS);
+		else if (b->key != NULL)
 			rest(b, b->key, RESTS);
 		/* a box one cannot get to: the others about it are behind the same wall */
 		if (b->box_tried)
@@ -818,7 +821,8 @@ obtain(
 			gint table[3];
 
 			/* it takes a table: put one down, or make one first */
-			if ((s->entry->width > 2 || s->entry->height > 2) && !craft_control_nearest(b->control, "crafting_table", 24, TRUE, table))
+			if ((s->entry->width > 2 || s->entry->height > 2) &&
+			    !craft_control_nearest(b->control, "crafting_table", resting(b, "old table") ? 3 : 24, TRUE, table))
 			{
 				json_object_unref(o);
 				/* (no room for it here a moment ago: somewhere else first) */

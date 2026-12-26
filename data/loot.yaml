@@ -97,7 +97,7 @@ tables:
       - { item: flashlight, weight: 3, min: 1, max: 1 }
       - { item: torch, weight: 5, min: 2, max: 6 }
       - { item: bandage, weight: 4, min: 1, max: 2 }
-      - { item: house_key, weight: 2, min: 1, max: 1 }
+      - { item: lockpick, weight: 2, min: 1, max: 1 }
       - { item: gold_watch, weight: 1, min: 1, max: 1 }
       - { item: handheld_radio, weight: 1, min: 1, max: 1 }
       - { item: baseball_bat, weight: 2, min: 1, max: 1 }
@@ -179,6 +179,7 @@ tables:
   hardware:
     rolls: [2, 5]
     entries:
+      - { item: lockpick, weight: 4, min: 1, max: 3 }
       - { item: ear_plugs, weight: 4, min: 1, max: 1 }
       - { item: ear_muffs, weight: 3, min: 1, max: 1 }
       - { item: gas_mask, weight: 1, min: 1, max: 1 }
@@ -266,6 +267,7 @@ tables:
   garage:
     rolls: [1, 4]
     entries:
+      - { item: lockpick, weight: 3, min: 1, max: 3 }
       - { item: gasoline_canister, weight: 4, min: 1, max: 1 }
       - { item: canister, weight: 4, min: 1, max: 2 }
       - { item: ear_muffs, weight: 2, min: 1, max: 1 }

@@ -64,3 +64,8 @@ recipes:
   - { type: shaped, pattern: ["LLL", " L ", " L "], key: { L: "#planks" }, result: utility_pole, count: 2 }
   - { type: shaped, pattern: ["L", "L", "L"], key: { L: "#logs" }, result: pole_post, count: 3 }
   - { type: shaped, pattern: ["W", "C"], key: { W: white_terracotta, C: cable }, result: power_socket, count: 2 }
+  # (0.97) a camper, a base core and an alarm take these, and only city worlds had them to loot
+  - { type: shapeless, ingredients: [dc_wire, dc_wire], result: copper_wire, count: 2 }
+  - { type: shaped, pattern: ["LBL", "BBB"], key: { L: lead_ingot, B: battery_cell }, result: car_battery }
+  - { type: shaped, pattern: ["W", "I", "G"], key: { W: copper_wire, I: iron_ingot, G: glass }, result: spark_plug, count: 2 }
+  - { type: shapeless, ingredients: [radio, copper_wire], result: handheld_radio }

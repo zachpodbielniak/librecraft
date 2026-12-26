@@ -1448,8 +1448,8 @@ test_robot(
 	ask(w, "CALL my_robots {}", "2=job.lua");
 	g_free(line);
 	/* a mode without a program does not count as work */
-	line = g_strdup_printf("CALL start_robot {\"robot\":\"%s\",\"mode\":3}", uid);
-	ask(w, line, "mode 3 has no program");
+	line = g_strdup_printf("CALL start_robot {\"robot\":\"%s\",\"mode\":1}", uid);
+	ask(w, line, "mode 1 has no program");
 	g_free(line);
 	line = g_strdup_printf("CALL start_robot {\"robot\":\"%s\",\"mode\":2}", uid);
 	ask(w, line, "done");

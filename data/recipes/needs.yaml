@@ -4,3 +4,7 @@ recipes:
   - { type: shaped, pattern: [" S ", "SCS", "LLL"], key: { S: stick, C: coal, L: oak_log }, result: campfire }
   - { type: shaped, pattern: ["WWW", "W W"], key: { W: wool }, result: wool_hat }
   - { type: shaped, pattern: ["L L", "WLW", "WWW"], key: { L: leather, W: wool }, result: winter_coat }
+  # (0.97) what was only ever looted, and the wilderness has nobody to loot it from
+  - { type: shapeless, ingredients: [cloth, cloth], result: bandage }
+  - { type: shapeless, ingredients: [stick, stick, cloth], result: splint }
+  - { type: shapeless, ingredients: [bandage, bandage, bandage, bandage], result: first_aid_kit }

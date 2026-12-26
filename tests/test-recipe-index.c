@@ -760,6 +760,173 @@ test_packets(
 	g_assert_cmpint(CRAFT_PROTOCOL_VERSION, >=, 19);
 }
 
+/* ── what can be reached (0.97) ───────────────────────────────────────── */
+
+static gboolean
+part_have(
+	Data        *d,
+	GHashTable  *have,
+	const gchar *name
+){
+	GPtrArray *m = (name[0] == '#') ? craft_recipe_index_tag_members(d->index, name + 1) : NULL;
+	guint i;
+
+	if (name[0] != '#')
+		return g_hash_table_contains(have, name);
+	for (i = 0; m != NULL && i < m->len; i++)
+		if (g_hash_table_contains(have, g_ptr_array_index(m, i)))
+			return TRUE;
+	return FALSE;
+}
+
+/* makes and researches all that can be made and researched of @have, until
+ * nothing new comes of it; no trader and no chest helps.  @deep: the Deep's
+ * ores are to be had */
+static void
+close_over(
+	Data               *d,
+	CraftResearchTable *research,
+	GHashTable         *have,
+	guint8             *done,
+	gboolean            deep
+){
+	gboolean more = TRUE;
+	guint i;
+	guint k;
+
+	while (more)
+	{
+		more = FALSE;
+		for (i = 0; i < craft_recipe_index_get_count(d->index); i++)
+		{
+			const CraftRecipeEntry *e = craft_recipe_index_get(d->index, i);
+			gboolean ok = e->kind != CRAFT_RECIPE_KIND_TRADE &&
+			              (e->kind != CRAFT_RECIPE_KIND_FOUND || g_str_has_prefix(e->note, "overworld:") || (deep && g_str_has_prefix(e->note, "the Deep: in its rock")) || g_str_has_prefix(e->note, "pumped by") ||
+			               g_str_has_prefix(e->note, "from a fracking") || g_str_has_prefix(e->note, "any water"));
+
+			for (k = 0; k < e->inputs->len && ok; k++)
+				ok = part_have(d, have, ((CraftRecipePart *)g_ptr_array_index(e->inputs, k))->name);
+			/* the machine it is made in, and the mould or die it takes */
+			if (ok && !craft_recipe_kind_is_source(e->kind) && craft_item_registry_lookup(d->items, e->station) != 0)
+				ok = g_hash_table_contains(have, e->station);
+			if (ok && *e->tool != '\0' && craft_item_registry_lookup(d->items, e->tool) != 0)
+				ok = g_hash_table_contains(have, e->tool);
+			for (k = 0; k < e->outputs->len && ok; k++)
+			{
+				const gchar *name = ((CraftRecipePart *)g_ptr_array_index(e->outputs, k))->name;
+				const gchar *id = NULL;
+
+				if (g_hash_table_contains(have, name))
+					continue;
+				if ((e->kind == CRAFT_RECIPE_KIND_SHAPED || e->kind == CRAFT_RECIPE_KIND_SHAPELESS || e->kind == CRAFT_RECIPE_KIND_MACHINE) &&
+				    craft_recipe_index_locked_by(d->index, name, &id, NULL) && !done[craft_research_table_lookup(research, id)->index])
+					continue;
+				g_hash_table_add(have, (gpointer)name);
+				more = TRUE;
+			}
+		}
+		for (i = 0; g_hash_table_contains(have, "research_desk") && i < craft_research_table_get_count(research); i++)
+		{
+			const CraftResearchNode *n = craft_research_table_get(research, i);
+			gboolean ok = !done[i] && craft_research_node_available(n, done);
+
+			for (k = 0; k < n->n_samples && ok; k++)
+				ok = g_hash_table_contains(have, craft_item_registry_get(d->items, n->samples[k].item)->name);
+			if (ok)
+			{
+				done[i] = 1;
+				more = TRUE;
+			}
+		}
+	}
+}
+
+/* From bare hands to Mars: with what data/sources.yaml says each world has,
+ * all research can be done and every recipe made, and each world only takes
+ * things from those before it.  A nitre bed once took the saltpetre that
+ * only a nitre bed gives, and everything after black powder was closed. */
+static void
+test_reachable(
+	Data          *d,
+	gconstpointer  unused
+){
+	static const struct { const gchar *world; const gchar *opens; } stages[] = {
+		{ "overworld", "portal_igniter" },   /* the way to the Deep */
+		{ "deep",      "crew_capsule" },     /* the way to the Moon */
+		{ "moon",      "mars_lander" },      /* the way to Mars */
+		{ "mars",      "quantum_chip" }
+	};
+	/* placed by the game as it is used, not got */
+	static const gchar *const not_got[] = { "door", "garage_door", "camper_door", "contaminated_soil", NULL };
+	/* in no hand's reach on purpose: ids are for good, and these are no more */
+	static const gchar *const retired[] = { "house_key", NULL };
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftResearchTable) research = craft_research_table_load(NULL, d->items, &error);
+	g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "sources.yaml", NULL);
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autofree guint8 *done = NULL;
+	YamlSequence *list;
+	guint bad = 0;
+	guint s;
+	guint i;
+	guint k;
+
+	(void)unused;
+	g_assert_no_error(error);
+	g_assert_true(yaml_parser_load_from_file(parser, path, &error));
+	list = yaml_mapping_get_sequence_member(yaml_node_get_mapping(yaml_parser_get_root(parser)), "sources");
+	done = g_new0(guint8, craft_research_table_get_count(research));
+	for (s = 0; s < G_N_ELEMENTS(stages); s++)
+	{
+		for (i = 0; i < yaml_sequence_get_length(list); i++)
+		{
+			YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+			const gchar *world = yaml_mapping_has_member(m, "world") ? yaml_mapping_get_string_member(m, "world") : "overworld";
+			YamlSequence *items = yaml_mapping_get_sequence_member(m, "items");
+
+			for (k = 0; k < yaml_sequence_get_length(items); k++)
+			{
+				const gchar *name = yaml_sequence_get_string_element(items, k);
+
+				if (craft_item_registry_lookup(d->items, name) == 0)
+					g_error("sources.yaml: there is no %s", name);
+				if (g_strcmp0(world, stages[s].world) == 0)
+					g_hash_table_add(have, (gpointer)name);
+			}
+		}
+		close_over(d, research, have, done, s > 0);
+		if (!g_hash_table_contains(have, stages[s].opens))
+		{
+			for (i = 0; i < craft_research_table_get_count(research); i++)
+			{
+				const CraftResearchNode *n = craft_research_table_get(research, i);
+
+				for (k = 0; k < n->n_samples && !done[i] && craft_research_node_available(n, done); k++)
+					if (!g_hash_table_contains(have, craft_item_registry_get(d->items, n->samples[k].item)->name))
+						g_printerr("%s wants %s\n", n->id, craft_item_registry_get(d->items, n->samples[k].item)->name);
+			}
+			g_error("%s cannot be made of what there is up to %s", stages[s].opens, stages[s].world);
+		}
+	}
+	for (i = 0; i < craft_research_table_get_count(research); i++)
+		if (!done[i] && bad++ < 20)
+			g_printerr("research out of reach: %s\n", craft_research_table_get(research, i)->id);
+	for (i = 1; i < craft_item_registry_get_count(d->items); i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(d->items, (guint16)i);
+		GPtrArray *ways;
+
+		if (def == NULL || g_hash_table_contains(have, def->name) || g_strv_contains(not_got, def->name) || g_strv_contains(retired, def->name))
+			continue;
+		ways = craft_recipe_index_making(d->index, def->name);
+		/* (a block nobody makes is the world's: scenery) */
+		if ((def->kind != CRAFT_ITEM_KIND_BLOCK || (ways != NULL && ways->len > 0)) && bad++ < 40)
+			g_printerr("out of reach: %s\n", def->name);
+	}
+	g_assert_cmpuint(bad, ==, 0);
+}
+
 int
 main(
 	int    argc,
@@ -769,6 +936,7 @@ main(
 	g_test_add("/recipe-index/data/names", Data, NULL, data_setup, test_data_names, data_teardown);
 	g_test_add("/recipe-index/data/kinds", Data, NULL, data_setup, test_data_kinds, data_teardown);
 	g_test_add("/recipe-index/data/uses", Data, NULL, data_setup, test_data_uses, data_teardown);
+	g_test_add("/recipe-index/data/reachable", Data, NULL, data_setup, test_reachable, data_teardown);
 	g_test_add("/recipe-index/data/plan", Data, NULL, data_setup, test_data_plan, data_teardown);
 	g_test_add_func("/recipe-index/plan/merge", test_plan_merge);
 	g_test_add_func("/recipe-index/plan/have", test_plan_have);

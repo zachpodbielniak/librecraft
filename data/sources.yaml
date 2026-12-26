@@ -1,0 +1,74 @@
+# Where things come from that nobody makes (0.97; docs/gameplay/recipe-book.org)
+#
+# The recipe book shows a page for each: "Found in the world" and these
+# words.  Ores (data/worldgen), what blocks drop (materials.yaml), crops
+# and traders have pages of their own already.
+#
+#   items  what is found
+#   from   where, as a player would say it
+#   world  overworld (default), deep, moon or mars: tests/test-recipe-index.c
+#          checks that all research can be reached from these alone, each
+#          world's only once one can get there
+sources:
+  # ── the ground and what grows on it ────────────────────────────────────
+  - { items: [dirt, grass], from: "the ground nearly everywhere" }
+  - { items: [stone, deepslate], from: "under the ground everywhere, deepslate far down" }
+  - { items: [granite, marble, basalt], from: "bands in the rock and bare mountainsides" }
+  - { items: [sand, sandstone], from: "beaches, deserts and river banks" }
+  - { items: [gravel, clay], from: "river and lake beds, and patches underground" }
+  - { items: [snow, ice], from: "cold country and high mountains" }
+  - { items: [white_terracotta], from: "the bands of the badlands" }
+  - { items: [obsidian], from: "where water meets lava, deep down" }
+  - { items: [magma], from: "volcanic country, around its lava pools" }
+  - { items: [moss_block], from: "jungle floors and lush caves" }
+  - { items: [glow_crystal], from: "the ceilings of deep caves; it shines" }
+  - { items: [oak_log, birch_log, spruce_log, jungle_log, acacia_log], from: "trees: oak and birch in woods, spruce in the cold, jungle and acacia in the heat" }
+  - { items: [oak_leaves, birch_leaves, spruce_leaves, jungle_leaves, acacia_leaves], from: "trees" }
+  - { items: [tall_grass, fern], from: "meadows and forest floors; they hide seeds" }
+  - { items: [poppy, dandelion, bluebell], from: "meadows" }
+  - { items: [red_mushroom, brown_mushroom], from: "swamps and dark forest floors" }
+  - { items: [sugar_cane], from: "the water's edge" }
+  - { items: [cactus], from: "deserts" }
+  - { items: [oil_seep], from: "natural seeps: black pools where oil comes up by itself" }
+  # ── animals and people ─────────────────────────────────────────────────
+  - { items: [raw_beef, leather], from: "cows" }
+  - { items: [milk_bucket], from: "a cow, with an empty bucket in your hand" }
+  - { items: [raw_pork], from: "pigs" }
+  - { items: [raw_mutton, wool], from: "sheep; shears take the wool and leave the sheep" }
+  - { items: [raw_chicken, feather, egg], from: "chickens; they lay eggs by themselves" }
+  - { items: [manure], from: "animals you keep" }
+  - { items: [coin], from: "selling to traders, work on job boards and contracts" }
+  - { items: [dirty_water_bottle], from: "an empty bottle filled at a river or a lake; boil it" }
+  - { items: [oil_bucket], from: "an empty bucket used on oil" }
+  - { items: [lava_bucket], from: "an empty bucket used on lava" }
+  - { items: [oily_sawdust], from: "sawdust spread on spilled oil and swept up" }
+  - { items: [spent_fuel_rod], from: "a reactor whose fuel rod is used up" }
+  # ── cities ─────────────────────────────────────────────────────────────
+  - { items: [canned_beans, canned_soup, energy_bar, soda], from: "shelves, fridges and kitchens in towns" }
+  - { items: [painkillers, antibiotics], from: "pharmacies, clinics and bathroom cabinets" }
+  - { items: [siphon_hose, jerry_can, duct_tape], from: "garages, gas stations and car trunks" }
+  - { items: [binoculars], from: "gun shops and military stores" }
+  - { items: [pocket_knife], from: "your own: city worlds begin with one, and you keep it when you die" }
+  - { items: [cash, gold_watch, dog_tags], from: "homes, offices and the dead" }
+  - { items: [keycard, yard_key], from: "near what they open: desks, lockers, key cabinets and guards" }
+  - { items: [lockpick], from: "garages, hardware stores and drawers; it opens a shed's padlock, or snaps" }
+  - { items: [parcel], from: "a delivery contract" }
+  - { items: [armored_rig, raid_backpack], from: "military compounds and the raiders who hold them" }
+  - { items: [alpha_container], from: "your own, in the modes that have one: what is in it stays yours when you die" }
+  - { items: [beta_container], from: "the best guarded crates of raider compounds" }
+  - { items: [gamma_container, kappa_container], from: "dealers who take librecoin (/librecoin dealers)" }
+  - { items: [librecoin], from: "spare compute that mines (/librecoin)" }
+  - { items: [coil_rifle, powered_armour, stealth_suit, overclock_module, cargo_drone, hover_bike], from: "dealers who take librecoin (/librecoin dealers)" }
+  # ── other worlds ───────────────────────────────────────────────────────
+  - { items: [deep_rock], from: "the Deep", world: deep }
+  # (a trader has the first ones: they open the way to the Deep)
+  - { items: [ember_crystal], from: "the Deep: its rock and its magma brutes. Until you can go there, a village's Deep dealer sells a few" }
+  - { items: [ember_heart], from: "the Cinder Colossus, which an altar in the Deep calls", world: deep }
+  - { items: [regolith, lunar_rock, lunar_basalt], from: "the Moon's ground", world: moon }
+  - { items: [lunar_ice], from: "the floors of the Moon's deep craters", world: moon }
+  - { items: [helium3_regolith], from: "the Moon's dust: violet specks near the surface", world: moon }
+  - { items: [mars_dust, mars_rock, mars_sand, mars_clay, mars_basalt, mars_strata], from: "the ground of Mars", world: mars }
+  - { items: [hematite_ore, mars_rare_ore], from: "veins in the rock of Mars", world: mars }
+  - { items: [mars_ice, mars_deep_ice], from: "the ice caps of Mars, and pockets 8 to 21 blocks under its ground", world: mars }
+  - { items: [mars_fossil], from: "the walls of lava tubes on Mars, seldom in canyon walls", world: mars }
+  - { items: [dead_terminal], from: "the lost base on Mars", world: mars }

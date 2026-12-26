@@ -56,6 +56,7 @@ struct _CraftRecipeIndex
 	GHashTable *lock_id;   /* item → research node id */
 	GHashTable *lock_name; /* item → research node name */
 	GHashTable *labels;    /* machine block → its label (processing.yaml) */
+	GHashTable *canisters; /* the items called <fluid>_canister (items.yaml, 0.97) */
 	gboolean    finished;
 };
 
@@ -178,6 +179,7 @@ craft_recipe_index_finalize(
 	g_clear_pointer(&self->lock_id, g_hash_table_unref);
 	g_clear_pointer(&self->lock_name, g_hash_table_unref);
 	g_clear_pointer(&self->labels, g_hash_table_unref);
+	g_clear_pointer(&self->canisters, g_hash_table_unref);
 	G_OBJECT_CLASS(craft_recipe_index_parent_class)->finalize(object);
 }
 
@@ -199,6 +201,7 @@ craft_recipe_index_init(
 	self->lock_id = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	self->lock_name = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	self->labels = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	self->canisters = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 }
 
 /**
@@ -924,6 +927,10 @@ add_fills(
 				g_hash_table_add(items, p->name);
 		}
 	}
+	/* and those no recipe takes: kerosene for a rocket had no page (0.97) */
+	g_hash_table_iter_init(&it, self->canisters);
+	while (g_hash_table_iter_next(&it, &key, NULL))
+		g_hash_table_add(items, key);
 	g_hash_table_iter_init(&it, items);
 	while (g_hash_table_iter_next(&it, &key, NULL))
 	{
@@ -940,6 +947,70 @@ add_fills(
 		e->note = g_strdup("put an empty canister in a tank's (or a fuel pump's) slot while it holds the fluid");
 		index_add(self, e);
 	}
+}
+
+/* data/sources.yaml (0.97): where what nobody makes comes from, in words */
+static gboolean
+load_sources(
+	CraftRecipeIndex  *self,
+	const gchar       *data_dir,
+	GError           **error
+){
+	g_autofree gchar *path = g_build_filename(data_dir, "sources.yaml", NULL);
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	YamlMapping *top = load_root(parser, path, error);
+	YamlSequence *list;
+	guint i;
+
+	if (top == NULL)
+		return error == NULL || *error == NULL;
+	list = yaml_mapping_get_sequence_member(top, "sources");
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+	{
+		YamlMapping *m = yaml_sequence_get_mapping_element(list, i);
+		YamlSequence *items = (m != NULL) ? yaml_mapping_get_sequence_member(m, "items") : NULL;
+		guint k;
+
+		for (k = 0; items != NULL && k < yaml_sequence_get_length(items); k++)
+		{
+			CraftRecipeEntry *e;
+
+			if (str_element(items, k) == NULL)
+				continue;
+			e = entry_new(CRAFT_RECIPE_KIND_FOUND, "world", "Found in the world");
+			add_part(e->outputs, str_element(items, k), 1);
+			g_free(e->note);
+			e->note = g_strdup(str_member(m, "from") != NULL ? str_member(m, "from") : "");
+			index_add(self, e);
+		}
+	}
+	return TRUE;
+}
+
+/* data/items.yaml: which canisters there are */
+static gboolean
+load_canisters(
+	CraftRecipeIndex  *self,
+	const gchar       *data_dir,
+	GError           **error
+){
+	g_autofree gchar *path = g_build_filename(data_dir, "items.yaml", NULL);
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	YamlMapping *top = load_root(parser, path, error);
+	YamlSequence *list;
+	guint i;
+
+	if (top == NULL)
+		return error == NULL || *error == NULL;
+	list = yaml_mapping_get_sequence_member(top, "items");
+	for (i = 0; list != NULL && i < yaml_sequence_get_length(list); i++)
+	{
+		const gchar *name = str_member(yaml_sequence_get_mapping_element(list, i), "name");
+
+		if (name != NULL && g_str_has_suffix(name, "_canister"))
+			g_hash_table_add(self->canisters, g_strdup(name));
+	}
+	return TRUE;
 }
 
 /**
@@ -973,7 +1044,8 @@ craft_recipe_index_load_dir(
 		return TRUE;
 	return load_processing(self, dir, error) && load_refining(self, dir, error) && load_chemistry(self, dir, error) &&
 	       load_trade(self, dir, error) && load_drops(self, dir, error) && load_crops(self, dir, error) &&
-	       load_finds(self, dir, error) && load_locks(self, dir, error);
+	       load_finds(self, dir, error) && load_locks(self, dir, error) && load_sources(self, dir, error) &&
+	       load_canisters(self, dir, error);
 }
 
 /* appends @e to @table's list for @name (once) */

@@ -57,7 +57,7 @@ Everything a lock needs is at the stop itself.  Notes and keys are in one of a f
 ** The engine shed
 [[file:../images/m69-shed.png]]
 
-The key hangs in a cabinet, in the yard master's office or the yard.  Use the padlock with the key on you.  Or break the tin door, which is loud.  Inside: a diesel or steam locomotive.
+The key hangs in a cabinet, in the yard master's office or the yard.  Use the padlock with the key on you.  A lockpick (garages, hardware stores, drawers) does it one time in three, and snaps the others (0.97).  Or break the tin door, which is loud.  Inside: a diesel or steam locomotive.
 
 ** The flooded cutting
 [[file:../images/m69-pumps.png]]

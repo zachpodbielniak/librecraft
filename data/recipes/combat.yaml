@@ -74,7 +74,8 @@ recipes:
   - { type: shapeless, ingredients: [saltpetre, sulfur, charcoal], result: black_powder, count: 3 }
   - { type: shapeless, ingredients: [saltpetre, sulfur, coal], result: black_powder, count: 3 }
   - { type: shapeless, ingredients: [paper, black_powder, lead_ball], result: paper_cartridge, count: 2 }
-  - { type: shaped, pattern: ["DDD", "DSD", "PPP"], key: { D: dirt, S: saltpetre, P: "#planks" }, result: nitre_bed }
+  # (0.97: it took saltpetre, which only a nitre bed gives)
+  - { type: shaped, pattern: ["DWD", "DDD", "PPP"], key: { D: dirt, W: wheat, P: "#planks" }, result: nitre_bed }
   - { type: shaped, pattern: ["I I", "IFI", "III"], key: { I: iron_ingot, F: furnace }, result: casting_pot }
   - { type: shaped, pattern: ["SMS", "IBI", "III"], key: { S: steel_ingot, M: electric_motor, I: iron_ingot, B: circuit_board }, result: machining_bench }
   - { type: shaped, pattern: ["SSS", "MCM", "III"], key: { S: steel_ingot, M: electric_motor, C: copper_ingot, I: iron_ingot }, result: rolling_mill }

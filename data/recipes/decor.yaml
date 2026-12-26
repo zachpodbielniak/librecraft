@@ -28,3 +28,5 @@ recipes:
   - { type: shaped, pattern: [" R ", "RRR"], key: { R: rubber }, result: traffic_cone, count: 4 }
   - { type: shaped, pattern: ["PPP", "S S"], key: { P: "#planks", S: steel_ingot }, result: barricade, count: 2 }
   - { type: shaped, pattern: [" C ", "CCC"], key: { C: concrete }, result: jersey_barrier, count: 2 }
+  # (0.97: it stood in cities only, and a reactor's walls take it)
+  - { type: shaped, pattern: ["SGS", "GCG", "SGS"], key: { S: sand, G: gravel, C: clay }, result: concrete, count: 8 }

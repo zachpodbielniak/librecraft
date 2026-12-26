@@ -599,8 +599,20 @@ craft_train_sites_use(
 	{
 		if (carries(self, s, "yard_key") > 0)
 			solve(self, region, &lock, st, s->name, "The padlock opens and the shed's door rolls up.");
+		/* (0.97) a pick does it too, one time in three; the others it snaps */
+		else if (carries(self, s, "lockpick") > 0)
+		{
+			if (g_random_int_range(0, 3) == 0)
+				solve(self, region, &lock, st, s->name, "The pick catches, the padlock drops, and the shed's door rolls up.");
+			else
+			{
+				take(self, s, "lockpick", 1);
+				craft_region_sound(self, region, "gun_click", x + 0.5, y + 0.5, z + 0.5);
+				craft_rail_tell(s, "The pick snaps in the lock.");
+			}
+		}
 		else
-			craft_rail_tell(s, "Locked. The yard master will have had a key. The door itself is only tin, but breaking it is loud.");
+			craft_rail_tell(s, "Locked. The yard master will have had a key, and a lockpick may do. The door itself is only tin, but breaking it is loud.");
 	}
 	else if (g_strcmp0(name, "pump_panel") == 0)
 	{

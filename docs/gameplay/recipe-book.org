@@ -93,6 +93,7 @@ The server builds one *recipe index* at start-up (=CraftRecipeIndex=, [[file:../
 | =trade.yaml= | what traders sell, for coins |
 | =materials.yaml= | blocks that drop something else when dug (gravel gives flint) |
 | =crops.yaml= | what a ripe crop gives |
+| =sources.yaml= (0.97) | in words, where what nobody makes comes from: leather, logs, Moon dust, keys. =test-recipe-index= checks that all research and every recipe can be reached from these alone, world by world |
 | =worldgen/overworld.yaml=, =worldgen/deep.yaml= | where each ore is found (heights, biomes) |
 | =research.yaml= | which research node unlocks what |
 | =tags.yaml= | what an "Any ..." ingredient may be |

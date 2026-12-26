@@ -452,6 +452,35 @@ stock_of_lock(
 	g_assert_true(craft_world_generator_line_stock(w->server->generator, lock->origin[0], lock->origin[2], 0, 0, st));
 }
 
+static void work (World *w, const CraftLineLock *lock, const gchar *block, guint nth);
+
+/* 2b. the shed's padlock without its key (0.97): a pick opens it one time in
+ * three, and snaps the others */
+static void
+test_pick(
+	World         *w,
+	gconstpointer  data
+){
+	guint16 pick = craft_item_registry_lookup(w->server->items, "lockpick");
+	CraftLineLock lock;
+	CraftLineStock st;
+	guint i;
+	guint left;
+
+	(void)data;
+	g_assert_true(first_lock(w, "key", &lock));
+	stock_of_lock(w, &lock, &st);
+	arrive(w, &lock);
+	see_door(w, &lock);
+	give(w, "lockpick", 48);
+	for (i = 0; i < 48 && !bot_chat_contains(w->bot, "The pick catches"); i++)
+		work(w, &lock, "shed_lock", 0);
+	g_assert_true(bot_chat_contains(w->bot, "The pick catches"));
+	/* every try but the last took one */
+	left = bot_count(w->bot, pick);
+	g_assert_cmpuint(left, ==, 48 - (i - 1));
+}
+
 /* 3. every kind of lock, with what is at the stop: the test knows nothing a
  * player could not read there */
 static void
@@ -680,6 +709,7 @@ main(
 	g_test_add("/train-sites/mended", World, NULL, setup, test_mended, teardown);
 	g_test_add("/train-sites/clues", World, NULL, setup, test_clues, teardown);
 	g_test_add("/train-sites/guarded", World, NULL, setup, test_guarded, teardown);
+	g_test_add("/train-sites/pick", World, NULL, setup, test_pick, teardown);
 	g_test_add("/train-sites/key", World, "key", setup, test_lock, teardown);
 	g_test_add("/train-sites/pumps", World, "pumps", setup, test_lock, teardown);
 	g_test_add("/train-sites/turntable", World, "turntable", setup, test_lock, teardown);

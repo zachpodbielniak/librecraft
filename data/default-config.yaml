@@ -813,7 +813,7 @@ server:
     # Default: "".
     backup_directory: ""
 
-    # Seconds between saves of changed chunks; 0 saves only on shutdown and shortly after a player who used a job board or bank terminal leaves.
+    # Seconds between saves of changed chunks; 0 saves only on shutdown and after players leave: shortly after one who used a job board or bank terminal, at most once a minute for others.
     # Range 0 to 86400. Default: 300.
     autosave_interval: 300
 

@@ -325,7 +325,7 @@ The world a dedicated server plays, and defaults for new worlds. Height limits a
 - =server.world.border= (integer, 1024 to 1048576, default =1000000=) :: Distance from 0,0 to the world border along X and Z, in blocks.
 - =server.world.spawn_radius= (integer, 0 to 1024, default =16=) :: New players appear within this many blocks of the spawn point.
 - =server.world.backup_directory= (string, default =""=) :: Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world.
-- =server.world.autosave_interval= (integer, 0 to 86400, default =300=) :: Seconds between saves of changed chunks; 0 saves only on shutdown and shortly after a player who used a job board or bank terminal leaves.
+- =server.world.autosave_interval= (integer, 0 to 86400, default =300=) :: Seconds between saves of changed chunks; 0 saves only on shutdown and after players leave: shortly after one who used a job board or bank terminal, at most once a minute for others.
 
 ** =server.gameplay=
 

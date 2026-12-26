@@ -2043,6 +2043,9 @@ container_click(
 	if (inv == NULL || slot >= craft_inventory_get_size(inv))
 		return;
 	st = *craft_inventory_get(inv, slot);
+	/* (0.97) a body and who loots it are in two files */
+	if (s->container_vehicle != 0)
+		s->ground_moved = TRUE;
 	/* (0.77) out of a townsman's cupboard: someone may be looking */
 	if (s->container_vehicle == 0 && !craft_item_stack_is_empty(&st) && (button == CRAFT_CLICK_SHIFT || craft_item_stack_is_empty(&s->cursor)))
 		craft_residents_took(self, region, s, s->container[0], s->container[1], s->container[2]);

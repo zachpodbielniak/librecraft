@@ -447,7 +447,7 @@ static const CraftConfigOption schema[] = {
 	{ "server.world.backup_directory", T, NF, "", NULL, 0, 0, NULL,
 	  "Where a world is backed up (as a .tar.zst archive) before an upgrade to a newer save format. Empty uses a `backups` directory beside the world." },
 	{ "server.world.autosave_interval", I, NF, "300", NULL, 0, 86400, NULL,
-	  "Seconds between saves of changed chunks; 0 saves only on shutdown and shortly after a player who used a job board or bank terminal leaves." },
+	  "Seconds between saves of changed chunks; 0 saves only on shutdown and after players leave: shortly after one who used a job board or bank terminal, at most once a minute for others." },
 
 	{ "server.gameplay", S, NF, NULL, NULL, 0, 0, NULL,
 	  "Rules of play. Worlds keep their own values once created; these are the defaults." },

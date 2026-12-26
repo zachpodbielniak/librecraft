@@ -390,8 +390,19 @@ craft_bodies_interact(
 	{
 		CraftInventory *inv = craft_block_entity_get_inventory(craft_body_get_cargo(CRAFT_BODY(e)));
 
-		if (inv != NULL)
-			(void)craft_grid_inv_lay_out(self, s, inv);
+		if (inv != NULL && craft_grid_inv_lay_out(self, s, inv))
+		{
+			guint i;
+
+			/* (who has it open too sees it) */
+			for (i = 0; i < region->sessions->len; i++)
+			{
+				CraftSession *o = g_ptr_array_index(region->sessions, i);
+
+				if (o->container_open && o->container_vehicle == id)
+					o->container_dirty = TRUE;
+			}
+		}
 	}
 	s->container_open = TRUE;
 	s->container_vehicle = id;

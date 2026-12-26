@@ -324,6 +324,22 @@ test_long(
 	g_assert_cmpfloat(fabs(st.yaw), >, 20.0);
 	g_hash_table_unref(m.cells);
 
+	/* 2d. only its tail in something: its nose still stops at a wall beside it */
+	map_init(&m, 0.8, 1.0);
+	for (y = 0; y < 5; y++)
+	{
+		solid(&m, 0, y, 5);
+		for (z = -30; z <= 0; z++)
+			solid(&m, 4, y, z);
+	}
+	memset(&st, 0, sizeof(st));
+	st.fuel = s->tank;
+	st.on_ground = TRUE;
+	st.speed = 4.0;
+	run(s, &st, &turn, &m, 0.8);
+	g_assert_cmpfloat(fabs(st.yaw), <, 25.0);
+	g_hash_table_unref(m.cells);
+
 	/* 3. a hill, a block up every three: climbed */
 	map_init(&m, 0.8, 1.0);
 	for (z = -60; z <= -8; z++)

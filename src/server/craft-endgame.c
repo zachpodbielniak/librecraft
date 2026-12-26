@@ -961,12 +961,16 @@ craft_launch_pad_describe(
 	{
 		g_autofree gchar *t = g_strdup_printf("text:needs %s", m);
 		CraftInventory *inv = craft_block_entity_get_inventory(entity);
-		const CraftItemStack *full = craft_inventory_get(inv, 4);
-		const CraftItemStack *empty = craft_inventory_get(inv, 5);
+		const gchar *fuel_in = slot_item(self, PAD_FUEL_IN, NULL);
+		const CraftItemStack *empty = craft_inventory_get(inv, PAD_FUEL_OUT);
+		gboolean kerosene = g_strcmp0(fuel_in, "kerosene_canister") == 0;
+		gboolean oxygen = g_strcmp0(fuel_in, "liquid_oxygen_canister") == 0;
 
 		g_variant_dict_insert(props, t, "s", "");
 		/* (0.97) sixteen empties fill their slot, and the second fuel waited for nothing one could see */
-		if (!craft_item_stack_is_empty(full) && !craft_item_stack_is_empty(empty) && empty->count >= 16)
+		if ((kerosene && self->kerosene + CANISTER_MB > PAD_TANK) || (oxygen && self->oxygen + CANISTER_MB > PAD_TANK))
+			g_variant_dict_insert(props, kerosene ? "text:the kerosene tank is full: take its canisters out" : "text:the oxygen tank is full: take its canisters out", "s", "");
+		else if ((kerosene || oxygen) && !craft_item_stack_is_empty(empty) && empty->count >= 16)
 			g_variant_dict_insert(props, "text:the empty canisters are in the way: take them out", "s", "");
 	}
 	else

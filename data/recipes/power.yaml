@@ -19,7 +19,7 @@ recipes:
   - { type: shaped, pattern: ["CBC", "G G"], key: { C: copper_ingot, B: circuit_board, G: glass }, result: multimeter }
 
   # wires (the old copper cable is the 240 V AC wire)
-  - { type: shaped, pattern: ["CCC"], key: { C: copper_ingot }, result: dc_wire, count: 8 }
+  - { type: shaped, pattern: ["CC"], key: { C: copper_ingot }, result: dc_wire, count: 5 }
   - { type: shaped, pattern: ["BCB"], key: { B: bitumen, C: copper_ingot }, result: industrial_cable, count: 4 }
   - { type: shaped, pattern: ["A", "S", "A"], key: { A: aluminium_ingot, S: steel_ingot }, result: hv_line, count: 4 }
   - { type: shaped, pattern: ["S S", "SCS", "S S"], key: { S: steel_ingot, C: copper_ingot }, result: wind_tower, count: 2 }

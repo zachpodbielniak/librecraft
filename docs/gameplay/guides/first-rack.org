@@ -25,7 +25,7 @@ In a world with a tech tree, research /Computing/ and then /Server rooms/ (8 cir
 | a half rack | 7 steel ingots, 2 glass |
 | 2 salvaged servers | each 5 iron, a battery cell, 2 circuit boards, copper |
 | a salvaged GPU server | 2 iron, gold, 5 circuit boards, copper |
-| blank panels | 3 iron for four |
+| blank panels | 2 iron with a gap between them for four |
 
 Search the recipe book (=B=) for "server" and track what is missing.
 

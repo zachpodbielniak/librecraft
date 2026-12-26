@@ -760,6 +760,76 @@ test_packets(
 	g_assert_cmpint(CRAFT_PROTOCOL_VERSION, >=, 19);
 }
 
+/* every recipe, laid out as it says, gives what it says (0.97): fourteen gave
+ * something else, whose pattern was the same and came first (an iron axe was
+ * a fire axe, a boat a feeding trough) */
+static void
+test_yields(
+	Data          *d,
+	gconstpointer  unused
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(CraftRecipeBook) book = craft_recipe_book_load(d->items, NULL, &error);
+	guint tried = 0;
+	guint bad = 0;
+	guint i;
+
+	(void)unused;
+	g_assert_no_error(error);
+	for (i = 0; i < craft_recipe_index_get_count(d->index); i++)
+	{
+		const CraftRecipeEntry *e = craft_recipe_index_get(d->index, i);
+		const gchar *want;
+		CraftItemStack grid[9];
+		CraftItemStack out;
+		CraftRecipe *r;
+		guint k;
+
+		if (e->kind != CRAFT_RECIPE_KIND_SHAPED && e->kind != CRAFT_RECIPE_KIND_SHAPELESS)
+			continue;
+		want = ((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->name;
+		memset(grid, 0, sizeof(grid));
+		for (k = 0; k < 9; k++)
+		{
+			const gchar *name = e->cells[k];
+			GPtrArray *m = (name != NULL && name[0] == '#') ? craft_recipe_index_tag_members(d->index, name + 1) : NULL;
+
+			if (name == NULL || *name == '\0')
+				continue;
+			grid[k].item = craft_item_registry_lookup(d->items, m != NULL ? g_ptr_array_index(m, m->len - 1) : name);
+			grid[k].count = 1;
+			g_assert_cmpuint(grid[k].item, !=, 0);
+		}
+		/* (one that takes them anyhow has no cells: its things, one after another) */
+		if (e->kind == CRAFT_RECIPE_KIND_SHAPELESS)
+		{
+			guint at = 0;
+			guint n;
+
+			for (k = 0; k < e->inputs->len; k++)
+			{
+				const CraftRecipePart *p = g_ptr_array_index(e->inputs, k);
+				GPtrArray *m = (p->name[0] == '#') ? craft_recipe_index_tag_members(d->index, p->name + 1) : NULL;
+
+				for (n = 0; n < p->count && at < 9; n++, at++)
+				{
+					grid[at].item = craft_item_registry_lookup(d->items, m != NULL ? g_ptr_array_index(m, m->len - 1) : p->name);
+					grid[at].count = 1;
+				}
+			}
+		}
+		tried++;
+		r = craft_recipe_book_find(book, grid, 3);
+		craft_item_stack_clear(&out);
+		if (r != NULL)
+			craft_recipe_get_result(r, &out);
+		if (out.item != craft_item_registry_lookup(d->items, want) && bad++ < 30)
+			g_printerr("%s comes out as %s\n", want, out.item != 0 ? craft_item_registry_get(d->items, out.item)->name : "nothing");
+	}
+	g_assert_cmpuint(tried, >, 400);
+	g_assert_cmpuint(bad, ==, 0);
+}
+
 /* ── what can be reached (0.97) ───────────────────────────────────────── */
 
 static gboolean
@@ -940,6 +1010,7 @@ main(
 	g_test_add("/recipe-index/data/names", Data, NULL, data_setup, test_data_names, data_teardown);
 	g_test_add("/recipe-index/data/kinds", Data, NULL, data_setup, test_data_kinds, data_teardown);
 	g_test_add("/recipe-index/data/uses", Data, NULL, data_setup, test_data_uses, data_teardown);
+	g_test_add("/recipe-index/data/yields", Data, NULL, data_setup, test_yields, data_teardown);
 	g_test_add("/recipe-index/data/reachable", Data, NULL, data_setup, test_reachable, data_teardown);
 	g_test_add("/recipe-index/data/plan", Data, NULL, data_setup, test_data_plan, data_teardown);
 	g_test_add_func("/recipe-index/plan/merge", test_plan_merge);

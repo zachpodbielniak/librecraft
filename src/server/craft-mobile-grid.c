@@ -1106,7 +1106,10 @@ handle_use(
 		/* 0.74: from the ground beside a train car, a door is the way up into
 		 * it, and into a camper (0.97); sneaking only opens or shuts it */
 		if (!sneak && below_floor(s, v, door_foot(self, c, x, y, z)) && !in_sight(region, s, c, x, y, z))
+		{
+			say(s, "Something is in the way.");
 			break;
+		}
 		if (!sneak && below_floor(s, v, door_foot(self, c, x, y, z)))
 		{
 			guint16 open = LRG_VOXEL_AIR;
@@ -1125,7 +1128,7 @@ handle_use(
 		                   s->pos[0], s->pos[1] + 1.0, s->pos[2]);
 		break;
 	case CRAFT_CAMPER_FIXTURE_SEAT:
-		if (spec->seats == 0)
+		if (spec->seats == 0 || !in_sight(region, s, c, x, y, z))
 			break;
 		lrg_voxel_grid_get_size(c->grid, &sx, NULL, NULL);
 		/* the left seat drives, the right one rides */
@@ -1141,7 +1144,7 @@ handle_use(
 		 * operator's); hitching, pouring fuel in and getting in stay open */
 		if (sneak && !owner_may(s, c))
 			break;
-		if (spec->car_room == CRAFT_CAR_ROOM_OPEN && !sneak && below_floor(s, v, 2))
+		if (spec->car_room == CRAFT_CAR_ROOM_OPEN && !sneak && below_floor(s, v, 2) && in_sight(region, s, c, x, y, z))
 		{
 			board(s, v, x, 2, z);
 			break;

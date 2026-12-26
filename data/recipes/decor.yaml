@@ -13,7 +13,7 @@ recipes:
   - { type: shaped, pattern: ["PPP", "PPP", "I I"], key: { P: "#planks", I: iron_ingot }, result: bench }
   - { type: shaped, pattern: ["PPP", "   ", "PPP"], key: { P: "#planks" }, result: shelf, count: 2 }
   - { type: shaped, pattern: ["PSP", "PSP"], key: { P: "#planks", S: stick }, result: wood_fence, count: 3 }
-  - { type: shaped, pattern: ["SSS", "S S"], key: { S: steel_ingot }, result: steel_railing, count: 6 }
+  - { type: shaped, pattern: ["S S", "SSS", "S S"], key: { S: steel_ingot }, result: steel_railing, count: 6 }
   - { type: shaped, pattern: ["PPP"], key: { P: "#planks" }, result: planks_slab, count: 6 }
   - { type: shaped, pattern: ["SSS"], key: { S: stone_bricks }, result: stone_slab, count: 6 }
   - { type: shaped, pattern: ["CCC"], key: { C: concrete }, result: concrete_slab, count: 6 }

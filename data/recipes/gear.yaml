@@ -7,10 +7,10 @@ recipes:
   - { type: shaped, pattern: ["LSL", "CDC", "LCL"], key: { L: leather, S: iron_ingot, C: cloth, D: tactical_backpack }, result: hiking_backpack }
   - { type: shaped, pattern: ["C C", "LCL", "CLC"], key: { L: leather, C: cloth }, result: chest_rig }
   - { type: shaped, pattern: ["LRL", "CLC", "CLC"], key: { L: leather, R: chest_rig, C: cloth }, result: tactical_vest }
-  - { type: shaped, pattern: ["III", "I I", "III"], key: { I: iron_ingot }, result: ammo_case }
+  - { type: shaped, pattern: ["III", "ILI", "III"], key: { I: iron_ingot, L: leather }, result: ammo_case }
   - { type: shaped, pattern: ["III", "IWI", "III"], key: { I: iron_ingot, W: wool }, result: med_case }
   - { type: shaped, pattern: ["SSS", "S S", "SSS"], key: { S: steel_ingot }, result: weapon_case }
   - { type: shaped, pattern: ["  I", " I ", "I  "], key: { I: iron_ingot }, result: crowbar }
-  - { type: shaped, pattern: ["II ", "IS ", " S "], key: { I: iron_ingot, S: stick }, result: fire_axe }
+  - { type: shaped, pattern: ["III", " SI", " S "], key: { I: iron_ingot, S: stick }, result: fire_axe }
   - { type: shaped, pattern: ["  P", " P ", "P  "], key: { P: "#planks" }, result: baseball_bat }
   - { type: shaped, pattern: [" I", " I", "S "], key: { I: iron_ingot, S: stick }, result: machete }

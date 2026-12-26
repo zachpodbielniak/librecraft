@@ -935,6 +935,16 @@ missing(
 	return (guint)CLAMP(of - had, 1, 64);
 }
 
+/* "2/8": how many it is about in all */
+static guint
+whole(
+	const gchar *progress
+){
+	const gchar *slash = (progress != NULL) ? strchr(progress, '/') : NULL;
+
+	return (guint)CLAMP((slash != NULL) ? g_ascii_strtoll(slash + 1, NULL, 10) : 1, 1, 64);
+}
+
 typedef struct
 {
 	CraftBrain *brain;
@@ -1346,7 +1356,8 @@ follow(
 		}
 		/* it has enough of it, and the step still waits: it is what is smelted of
 		 * it that is wanted ("Smelt iron" names the raw kind as well) */
-		if (t != NULL && t[0] != '#' && craft_control_count(b->control, t) >= (gint)missing(progress))
+		if (t != NULL && t[0] != '#' && b->read != NULL && (strstr(b->read, "urnace") != NULL || strstr(b->read, "melt") != NULL) &&
+		    !g_str_has_suffix(t, "_ingot") && craft_control_count(b->control, t) >= (gint)whole(progress))
 		{
 			GPtrArray *uses = (c->recipe_index != NULL) ? craft_recipe_index_using(c->recipe_index, t) : NULL;
 			guint u;

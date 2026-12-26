@@ -1295,13 +1295,17 @@ interact(
 
 		gdouble reach = self->has_target ? MIN(self->target.distance, 6.0) : 6.0;
 
+		/* (0.97) a swing at somebody before the car is at them, sneaking or not */
+		gboolean at_someone = craft_client_key_pressed(self, CRAFT_KEY_ATTACK) &&
+		                      aimed_entity(self, eye, dir, MIN(reach, craft_client_combat_reach(self))) != 0;
+
 		if (self->rv_has_target)
 		{
 			reach = MIN(reach, self->rv_target.distance);
-			if (car_interact(self))
+			if (!at_someone && car_interact(self))
 				return;
 		}
-		if (craft_client_trains_aim(self, eye, dir, reach, &tid, &car))
+		if (!at_someone && craft_client_trains_aim(self, eye, dir, reach, &tid, &car))
 		{
 			gboolean hit = craft_client_key_pressed(self, CRAFT_KEY_ATTACK);
 			gboolean sneak = craft_client_key_down(self, CRAFT_KEY_SNEAK);

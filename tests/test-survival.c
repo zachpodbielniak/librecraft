@@ -3068,6 +3068,117 @@ test_robot_programs(
 	BOT_WAIT(b, screen_has(b, "1337"));
 }
 
+/* stops the server and starts it again on the same world, Hero with it */
+static void
+start_over(
+	World *w
+){
+	g_autoptr(GError) error = NULL;
+
+	bot_pump(w->bot, 200);
+	bot_free(w->bot);
+	w->bot = NULL;
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, w->bot->id != 0 && w->bot->inv_updates > 0);
+}
+
+/* opens the only robot's panel and reads a button's words */
+static const gchar *
+robot_button(
+	World       *w,
+	const gchar *key
+){
+	Bot *b = w->bot;
+	const gchar *label = NULL;
+	guint id = 0;
+
+	BOT_WAIT(b, count_kind(b, "robot", &id) == 1 && entity_pos(b, id) != NULL);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", entity_pos(b, id)[0] + 1.5, 65.0, entity_pos(b, id)[2], 0.0, 0.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, g_strcmp0(b->container_kind, "computer") == 0 && b->container_props != NULL);
+	g_assert_true(g_variant_lookup(b->container_props, key, "&s", &label));
+	return label;
+}
+
+/*
+ * a robot keeps the mode it was told over a restart (0.97), but one that was
+ * left in a mode nobody had bound anything to, before modes came with
+ * programs, does not begin to dig because this one has
+ */
+static void
+test_robot_memory(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint i;
+
+	(void)data;
+	command(w, "/give Hero worker_robot 1");
+	BOT_WAIT(b, bot_count(b, ITEM("worker_robot")) == 1);
+	for (i = 0; i < 9 && b->inv[i].item != ITEM("worker_robot"); i++)
+		;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 0.0, -40.0, TRUE));
+	bot_pump(b, 100);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	g_assert_cmpstr(robot_button(w, "button:02:mode3"), ==, "3 Quarry");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "mode3", ""));
+	BOT_WAIT(b, screen_has(b, "I have no tool"));
+	start_over(w);
+	b = w->bot;
+	g_assert_cmpstr(robot_button(w, "button:02:mode3"), ==, "*3 Quarry");
+	/* as it was saved before: the mode, and no note of what it means */
+	BOT_WAIT(b, screen_has(b, "I have no tool"));
+	type_line(b, "=fs.delete('.modes')");
+	bot_pump(b, 300);
+	start_over(w);
+	g_assert_cmpstr(robot_button(w, "button:02:mode3"), ==, "3 Quarry");
+	g_assert_cmpstr(robot_button(w, "button:00:mode1"), ==, "*1 Shell");
+}
+
+/* a bat is no tool, and wears all the same; and it takes three good swings */
+static void
+test_bat(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint cow = 0;
+	guint swings = 0;
+	guint i;
+
+	(void)data;
+	command(w, "/give Hero baseball_bat 1");
+	BOT_WAIT(b, bot_count(b, ITEM("baseball_bat")) == 1);
+	for (i = 0; i < 9 && b->inv[i].item != ITEM("baseball_bat"); i++)
+		;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	command(w, "/summon cow ~2 ~ ~");
+	BOT_WAIT(b, count_kind(b, "cow", &cow) == 1);
+	while (swings < 6 && count_kind(b, "cow", &cow) > 0)
+	{
+		const gdouble *at = entity_pos(b, cow);
+
+		if (at != NULL)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", at[0] - 1.5, 65.0, at[2], 0.0, 0.0, TRUE));
+		bot_pump(b, 1500);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_ATTACK, "(u)", cow));
+		swings++;
+		bot_pump(b, 200);
+	}
+	g_assert_cmpuint(swings, <=, 4);
+	g_assert_cmpuint(b->inv[i].item, ==, ITEM("baseball_bat"));
+	g_assert_cmpuint(b->inv[i].damage, >=, 1);
+}
+
 /*
  * robots end to end (0.40): a worker robot put down from the hand (looking
  * at the ground ahead); its panel has four mode buttons; a program written
@@ -4839,6 +4950,8 @@ main(
 	g_test_add("/survival/peripherals", World, NULL, world_setup, test_peripherals, world_teardown);
 	g_test_add("/survival/radio", World, NULL, world_setup, test_radio, world_teardown);
 	g_test_add("/survival/pocket-computer", World, NULL, world_setup, test_pocket_computer, world_teardown);
+	g_test_add("/survival/robot-memory", World, NULL, world_setup, test_robot_memory, world_teardown);
+	g_test_add("/survival/bat", World, NULL, world_setup, test_bat, world_teardown);
 	g_test_add("/survival/robot-programs", World, NULL, world_setup, test_robot_programs, world_teardown);
 	g_test_add("/survival/robot", World, NULL, world_setup, test_robot, world_teardown);
 	g_test_add("/survival/firearms", World, NULL, world_setup, test_firearms, world_teardown);

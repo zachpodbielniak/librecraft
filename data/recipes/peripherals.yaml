@@ -9,7 +9,7 @@ recipes:
   - { type: shaped, pattern: ["PPP", "PCP", "PRP"], key: { P: "#planks", C: circuit_board, R: copper_ingot }, result: speaker }
   - { type: shaped, pattern: ["III", "ICI", "IBI"], key: { I: iron_ingot, C: circuit_board, B: battery_cell }, result: radio }
   - { type: shaped, pattern: ["CRC"], key: { C: circuit_board, R: radio }, result: radio_relay }
-  - { type: shaped, pattern: ["I", "I", "I"], key: { I: steel_ingot }, result: antenna_mast, count: 4 }
+  - { type: shaped, pattern: ["C", "I", "I"], key: { C: copper_ingot, I: steel_ingot }, result: antenna_mast, count: 4 }
   - { type: shaped, pattern: ["PCP"], key: { P: plastic, C: copper_ingot }, result: network_cable, count: 8 }
   - { type: shaped, pattern: ["PCP", "PNP"], key: { P: plastic, C: circuit_board, N: network_cable }, result: network_adapter }
   - { type: shaped, pattern: ["GCG", "IBI", "IRI"], key: { G: glass, C: computer, I: iron_ingot, B: battery_cell, R: radio }, result: pocket_computer }

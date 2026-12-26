@@ -395,17 +395,24 @@ craft_recipe_book_find(
 	const CraftItemStack *grid,
 	guint                 width
 ){
+	CraftRecipe *loose = NULL;
 	guint i;
 
 	g_return_val_if_fail(CRAFT_IS_RECIPE_BOOK(self), NULL);
+	/* (0.97) a pattern somebody laid out is meant before one that takes the
+	 * same things anyhow: three copper in a row are a DC wire, not a cable */
 	for (i = 0; i < self->recipes->len; i++)
 	{
 		CraftRecipe *r = g_ptr_array_index(self->recipes, i);
 
-		if (craft_recipe_matches(r, grid, width))
+		if (!craft_recipe_matches(r, grid, width))
+			continue;
+		if (!CRAFT_IS_SHAPELESS_RECIPE(r))
 			return r;
+		if (loose == NULL)
+			loose = r;
 	}
-	return NULL;
+	return loose;
 }
 
 /*

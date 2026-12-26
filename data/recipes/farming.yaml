@@ -2,7 +2,7 @@
 # tools, cloth and seeds.  The farm's processing (compost, biofuels, the
 # kitchen) is data/processing.yaml; the furnace's is data/smelting.yaml.
 recipes:
-  - { type: shaped, pattern: ["I I", " I "], key: { I: iron_ingot }, result: shears }
+  - { type: shaped, pattern: [" I", "I "], key: { I: iron_ingot }, result: shears }
   - { type: shaped, pattern: ["CC ", "CC ", "  C"], key: { C: cloth }, result: leash }
   - { type: shapeless, ingredients: [cotton, cotton, cotton], result: cloth }
   - { type: shapeless, ingredients: [wool], result: cloth, count: 2 }
@@ -10,7 +10,7 @@ recipes:
   - { type: shapeless, ingredients: [pumpkin], result: pumpkin_seeds, count: 4 }
   - { type: shapeless, ingredients: [cotton], result: cotton_seeds, count: 2 }
   - { type: shaped, pattern: ["P P", "P P", "PPP"], key: { P: "#planks" }, result: compost_bin }
-  - { type: shaped, pattern: ["P P", "PPP"], key: { P: "#planks" }, result: feeding_trough }
+  - { type: shaped, pattern: ["P P", "PPP", "S S"], key: { P: "#planks", S: stick }, result: feeding_trough }
   - { type: shaped, pattern: [" I ", " P ", " I "], key: { I: iron_ingot, P: pipe }, result: sprinkler }
   - { type: shaped, pattern: ["III", "ICI", "IBI"], key: { I: iron_ingot, C: circuit_board, B: bricks }, result: greenhouse_heater }
   - { type: shaped, pattern: ["P P", "P P", "PIP"], key: { P: "#planks", I: iron_ingot }, result: fermenter }

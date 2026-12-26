@@ -789,13 +789,16 @@ step_land(
 		gdouble to = st->yaw - steer * spec->turn * CLAMP(fabs(st->speed) / 3.0, 0.0, 1.0) * ((st->speed < 0.0) ? -1.0 : 1.0) *
 		             (0.4 + 0.6 * grip) * dt;
 
-		/* a long one's tail swings out: not into a wall.  One that is in
+		gint end;
+
+		/* a long one's tail swings out: not into a wall.  An end that is in
 		 * something already (it was parked there before 0.97, or fell there)
-		 * turns freely, or it might never come out */
-		if (steer == 0.0 || spec->half_length <= spec->half_width ||
-		    end_in(spec, probe, data, st->pos, to, 1) + end_in(spec, probe, data, st->pos, to, -1) == 0 ||
-		    end_in(spec, probe, data, st->pos, st->yaw, 1) + end_in(spec, probe, data, st->pos, st->yaw, -1) > 0)
-			st->yaw = to;
+		 * turns freely, or it might never come out; the other still may not
+		 * go into anything */
+		for (end = -1; end <= 1 && steer != 0.0 && spec->half_length > spec->half_width; end += 2)
+			if (end_in(spec, probe, data, st->pos, st->yaw, end) == 0 && end_in(spec, probe, data, st->pos, to, end) > 0)
+				to = st->yaw;
+		st->yaw = to;
 	}
 	yaw = st->yaw * G_PI / 180.0;
 	dx = -sin(yaw) * st->speed * dt;

@@ -25,7 +25,7 @@ recipes:
   # the rest of what slots in
   - { type: shaped, pattern: ["III", "KBK", "III"], key: { I: iron_ingot, K: copper_ingot, B: power_socket }, result: rack_power_strip }
   - { type: shaped, pattern: ["IBI", "BCB", "IBI"], key: { I: iron_ingot, B: battery_cell, C: circuit_board }, result: rack_battery }
-  - { type: shaped, pattern: ["III"], key: { I: iron_ingot }, result: rack_blank, count: 4 }
+  - { type: shaped, pattern: ["I I"], key: { I: iron_ingot }, result: rack_blank, count: 4 }
   # a computer in a desk, and the machine that runs a site
   - { type: shaped, pattern: ["GOG", "CXC", "PPP"], key: { G: glass, O: monitor, C: circuit_board, X: computer, P: "#planks" }, result: workstation }
   - { type: shaped, pattern: ["SOS", "CXC", "SLS"], key: { S: steel_ingot, O: advanced_monitor, C: circuit_board, X: computer, L: chunk_loader }, result: site_controller }

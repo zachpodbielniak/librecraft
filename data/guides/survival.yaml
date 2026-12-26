@@ -165,7 +165,7 @@ chapters:
         goal: { use: [computer] }
       - id: robotics
         title: Research robotics
-        text: "Eight circuit boards and four electric motors. A robot digs, builds and carries while you do something else."
+        text: "Machining first; then eight circuit boards and four electric motors. A robot digs, builds and carries while you do something else."
         goal: { research: [robotics] }
       - id: robot
         title: Put a robot to work

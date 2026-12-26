@@ -1482,8 +1482,10 @@ step_fight(
 		}
 		return CRAFT_JOB_GOES_ON;
 	}
-	/* (no nearer than the weapon needs: who stands close is bitten) */
-	if (d > ((held != NULL && c->combat != NULL && craft_combat_table_weapon(c->combat, held->id) != NULL)
+	/* (no nearer than the weapon needs: who stands close is bitten; but not
+	 * from behind a corner, where every swing hits the wall) */
+	if ((d > 1.6 && !shows(c, e, at)) ||
+	    d > ((held != NULL && c->combat != NULL && craft_combat_table_weapon(c->combat, held->id) != NULL)
 	         ? craft_combat_table_weapon(c->combat, held->id)->reach - 0.9 : 2.6))
 	{
 		CraftJobState s;

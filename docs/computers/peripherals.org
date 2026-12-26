@@ -183,7 +183,7 @@ A computer broken in survival drops as an item that remembers its id; placed aga
 | speaker | planks around a circuit board, copper below |
 | radio | iron ingots around a circuit board, a battery cell below |
 | radio relay | a radio between two circuit boards |
-| antenna mast ×4 | three steel ingots in a column |
+| antenna mast ×4 | a copper ingot over two steel ones |
 | network cable ×8 | plastic, copper, plastic |
 | network adapter | plastic, a circuit board and a network cable |
 | pocket computer | glass, a computer, iron, a battery cell, a radio |

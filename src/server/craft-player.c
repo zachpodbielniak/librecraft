@@ -133,8 +133,10 @@ wear_held(
 	const CraftItemDef *def = held_def(self, s);
 	CraftItemStack st = { 0, 0, 0, 0 };
 
-	/* only tools wear by use (a work light's durability is its charge) */
-	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || def == NULL || def->durability == 0 || def->kind != CRAFT_ITEM_KIND_TOOL)
+	/* only tools and weapons wear by use (a work light's durability is its
+	 * charge); a crowbar and a bat are weapons, not tools (0.97) */
+	if (s->mode != CRAFT_GAME_MODE_SURVIVAL || def == NULL || def->durability == 0 ||
+	    (def->kind != CRAFT_ITEM_KIND_TOOL && (self->combat == NULL || craft_combat_table_weapon(self->combat, def->id) == NULL)))
 		return;
 	st = *craft_inventory_get(s->inventory, s->selected);
 	st.damage++;

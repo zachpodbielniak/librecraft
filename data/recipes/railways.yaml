@@ -25,7 +25,7 @@ recipes:
   - { type: shaped, pattern: ["PPP", "PCP", "SSS"], key: { P: "#planks", C: chest, S: steel_ingot }, result: boxcar }
   - { type: shaped, pattern: ["S S", "SCS", "S S"], key: { S: steel_ingot, C: chest }, result: hopper_car }
   - { type: shaped, pattern: [" T ", "SSS"], key: { T: tank, S: steel_ingot }, result: tank_car }
-  - { type: shaped, pattern: ["PPP", "S S"], key: { P: "#planks", S: steel_ingot }, result: flatcar }
+  - { type: shaped, pattern: ["PPP", "SSS", "S S"], key: { P: "#planks", S: steel_ingot }, result: flatcar }
   - { type: shaped, pattern: ["GGG", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: passenger_coach }
   - { type: shaped, pattern: [" G ", "PCP", "S S"], key: { G: glass, P: "#planks", C: chair, S: steel_ingot }, result: caboose }
   # (0.76) moved by hand; and the armoured engine, from the biggest diesel
@@ -38,7 +38,7 @@ recipes:
   - { type: shaped, pattern: ["C", "P", "S"], key: { C: circuit_board, P: pipe, S: steel_ingot }, result: lean_injector }
   - { type: shaped, pattern: ["STS"], key: { S: steel_ingot, T: tank }, result: long_range_tank }
   - { type: shaped, pattern: ["PSP"], key: { P: pipe, S: steel_ingot }, result: engine_muffler }
-  - { type: shaped, pattern: ["SS", "SS"], key: { S: steel_ingot }, result: hull_plate }
+  - { type: shaped, pattern: ["SSS", "SSS"], key: { S: steel_ingot }, result: hull_plate }
   - { type: shaped, pattern: ["  S", " SS", "SSS"], key: { S: steel_ingot }, result: plough_blade }
   - { type: shaped, pattern: ["III", "III"], key: { I: iron_ingot }, result: window_shutter }
   - { type: shaped, pattern: ["I I", "SSS"], key: { I: iron_ingot, S: steel_ingot }, result: spike_rail }

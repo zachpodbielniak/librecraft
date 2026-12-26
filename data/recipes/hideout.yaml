@@ -9,5 +9,5 @@ recipes:
   - { type: shaped, pattern: ["G G", "GBG", "III"], key: { G: glass, B: empty_bottle, I: iron_ingot }, result: water_collector }
   - { type: shaped, pattern: ["III", "IFI", "III"], key: { I: iron_ingot, F: furnace }, result: hideout_kitchen }
   - { type: shaped, pattern: ["PPP", "PCP", "PPP"], key: { P: "#planks", C: chest }, result: hideout_stash }
-  - { type: shaped, pattern: ["PPP", "P P", "PPP"], key: { P: spruce_planks }, result: scav_box }
+  - { type: shaped, pattern: ["PRP", "PCP", "PPP"], key: { P: "#planks", R: handheld_radio, C: chest }, result: scav_box }
   - { type: shaped, pattern: ["XXX", "P P"], key: { X: paper, P: "#planks" }, result: intel_desk }

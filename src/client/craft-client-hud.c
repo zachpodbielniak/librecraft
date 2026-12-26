@@ -201,7 +201,8 @@ draw_icon(
 		         (gfloat)w / 2.0f, 0.0f, c);
 	}
 	/* a worn tool's wear, over either picture */
-	if (def != NULL && def->kind == CRAFT_ITEM_KIND_TOOL && def->durability > 0 && st->damage > 0)
+	if (def != NULL && def->durability > 0 && st->damage > 0 &&
+	    (def->kind == CRAFT_ITEM_KIND_TOOL || (self->combat != NULL && craft_combat_table_weapon(self->combat, def->id) != NULL)))
 	{
 		gfloat left = 1.0f - (gfloat)st->damage / (gfloat)def->durability;
 

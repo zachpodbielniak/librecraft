@@ -2142,6 +2142,12 @@ layout_strip_mall(
 	gint u;
 	gint v;
 
+	/* (0.97, city3) the house's own front door, in the middle, is shop window
+	 * here: the wall between two shops may end right behind it */
+	if (city->climbs)
+		for (u = f->w / 2 - 1; u <= f->w / 2; u++)
+			for (v = 0; v < 2; v++)
+				put(f, u, y + v, 0, bp->window);
 	for (k = 0; k < units; k++)
 	{
 		gint a = (f->w - 1) * k / units;
@@ -2464,6 +2470,18 @@ city_draw_lot(
 	case LAYOUT_CHURCH:      layout_church(&f); break;
 	case LAYOUT_STRIP_MALL:  layout_strip_mall(&f); break;
 	default:                 break;
+	}
+	/* (0.97, city3) nothing stands right behind the front door, whatever the
+	 * layout put there: one does not jump under a lintel, and a hospital with
+	 * a cabinet in its door was shut */
+	if (city->climbs && bp->layout != LAYOUT_GAS_STATION && bp->layout != LAYOUT_STRIP_MALL)
+	{
+		gint u;
+		gint y;
+
+		for (u = f.w / 2 - ((bp->storefront && f.w >= 12) ? 1 : 0); u <= f.w / 2; u++)
+			for (y = f.gy + 1; y <= f.gy + 2; y++)
+				put(&f, u, y, 1, LRG_VOXEL_AIR);
 	}
 	if (f.cellar)
 		town_cellar(&f);

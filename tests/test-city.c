@@ -400,6 +400,95 @@ test_buildings(
 	}
 }
 
+/* the block at a place, from chunks made once */
+static guint16
+made_at(
+	CraftWorldGenerator *gen,
+	GHashTable          *chunks,
+	gint                 x,
+	gint                 y,
+	gint                 z
+){
+	g_autofree gchar *key = g_strdup_printf("%d %d %d", x >> 5, y >> 5, z >> 5);
+	LrgVoxelChunk *c = g_hash_table_lookup(chunks, key);
+
+	if (c == NULL)
+	{
+		c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(gen), x >> 5, y >> 5, z >> 5);
+		g_hash_table_insert(chunks, g_steal_pointer(&key), c);
+	}
+	return lrg_voxel_chunk_get(c, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31));
+}
+
+/*
+ * every door of a city leads somewhere (0.97): a body gets up to it, through
+ * it and on from it.  A cabinet stood right behind a hospital's, and one
+ * does not jump under a lintel.
+ */
+static void
+test_ways_in(
+	Fixture       *f,
+	gconstpointer  data
+){
+	static const gint along[2][2] = { { 1, 0 }, { 0, 1 } };
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GHashTable) chunks = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_object_unref);
+	g_auto(GStrv) which = g_strsplit(data, " ", 2);
+	g_autoptr(CraftWorldGenerator) gen = craft_world_generator_new(f->reg, which[0], craft_world_seed_from_string(which[1]), -256, 511, &error);
+	guint16 door = id_of(f, "door");
+	guint doors = 0;
+	guint shut = 0;
+	gint base;
+	gint x;
+	gint y;
+	gint z;
+
+	g_assert_no_error(error);
+	base = craft_world_generator_surface_height(gen, 0, 0);
+	for (x = -256; x < 256; x++)
+		for (z = -256; z < 256; z++)
+			for (y = base - 2; y <= base + 8; y++)
+			{
+				gboolean open = FALSE;
+				guint a;
+
+				if (made_at(gen, chunks, x, y, z) != door || made_at(gen, chunks, x, y + 1, z) != door || made_at(gen, chunks, x, y - 1, z) == door)
+					continue;
+				doors++;
+				for (a = 0; a < 2 && !open; a++)
+				{
+					gint k;
+
+					open = TRUE;
+					for (k = -1; k <= 1 && open; k += 2)
+					{
+						gint h;
+
+						for (h = 0; h < 2 && open; h++)
+						{
+							guint16 id = made_at(gen, chunks, x + along[a][0] * k, y + h, z + along[a][1] * k);
+
+							open = id == LRG_VOXEL_AIR || id == door || !lrg_voxel_block_registry_is_collidable(f->reg, id);
+						}
+					}
+				}
+				if (!open)
+				{
+					g_autofree gchar *what = craft_world_generator_city_at(gen, x, z);
+
+					shut++;
+					g_test_message("door at %d %d %d leads nowhere: %s (%s %s | %s %s)", x, y, z, what,
+					               lrg_voxel_block_registry_get_name(f->reg, made_at(gen, chunks, x + 1, y, z)),
+					               lrg_voxel_block_registry_get_name(f->reg, made_at(gen, chunks, x - 1, y, z)),
+					               lrg_voxel_block_registry_get_name(f->reg, made_at(gen, chunks, x, y, z + 1)),
+					               lrg_voxel_block_registry_get_name(f->reg, made_at(gen, chunks, x, y, z - 1)));
+				}
+			}
+	g_test_message("%u doors, %u lead nowhere", doors, shut);
+	g_assert_cmpuint(doors, >, 60);
+	g_assert_cmpuint(shut, ==, 0);
+}
+
 /* every loot table a city names is in data/loot.yaml */
 static void
 test_loot_tables(
@@ -651,6 +740,9 @@ main(
 	g_test_add("/city/highways", Fixture, NULL, fixture_setup, test_highways, fixture_teardown);
 	g_test_add("/city/railways", Fixture, NULL, fixture_setup, test_railways, fixture_teardown);
 	g_test_add("/city/buildings", Fixture, NULL, fixture_setup, test_buildings, fixture_teardown);
+	g_test_add("/city/ways-in/town", Fixture, "city3 librecraft", fixture_setup, test_ways_in, fixture_teardown);
+	g_test_add("/city/ways-in/hospital", Fixture, "city3 777", fixture_setup, test_ways_in, fixture_teardown);
+	g_test_add("/city/ways-in/downtown", Fixture, "city3 4242", fixture_setup, test_ways_in, fixture_teardown);
 	g_test_add_func("/city/loot-tables", test_loot_tables);
 	g_test_add("/city/server", World, NULL, world_setup, test_server, world_teardown);
 	return g_test_run();

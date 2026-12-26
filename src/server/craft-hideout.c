@@ -1149,6 +1149,18 @@ bag_words(
 	return g_string_free(out, FALSE);
 }
 
+/* where (dx, dz) lies: north is -z */
+static const gchar *
+compass(
+	gint dx,
+	gint dz
+){
+	static const gchar *const names[] = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+	gdouble a = atan2((gdouble)dx, (gdouble)-dz) / (G_PI / 4.0);
+
+	return names[((gint)floor(a + 0.5) + 8) % 8];
+}
+
 /* the compounds within the intelligence desk's range: lines for its window */
 static void
 intel_lines(
@@ -1166,7 +1178,7 @@ intel_lines(
 
 	if (cell <= 0)
 	{
-		g_variant_dict_insert(props, "text:no compounds in this world", "s", "");
+		g_variant_dict_insert(props, "text:1|no compounds in this world", "s", "");
 		return;
 	}
 	r = (gint)(range / cell);
@@ -1182,15 +1194,21 @@ intel_lines(
 			                                                     &ground, &pitch);
 			g_autofree gchar *line = NULL;
 
-			if (g_strcmp0(kind, "compound") != 0)
+			gdouble away = sqrt((gdouble)(cx - x) * (cx - x) + (gdouble)(cz - z) * (cz - z));
+
+			/* (cells are looked through in a square: the range is a circle) */
+			if (g_strcmp0(kind, "compound") != 0 || away > range)
 				continue;
-			line = g_strdup_printf("text:%02u compound at %d %d, %.0f blocks", found, cx, cz,
-			                       sqrt((gdouble)(cx - x) * (cx - x) + (gdouble)(cz - z) * (cz - z)));
+			line = g_strdup_printf("text:1|%.0f blocks %s: at %d %d", away, compass(cx - x, cz - z), cx, cz);
 			g_variant_dict_insert(props, line, "s", "");
 			found++;
 		}
 	if (found == 0)
-		g_variant_dict_insert(props, "text:no compounds within range", "s", "");
+	{
+		g_autofree gchar *none = g_strdup_printf("text:1|none within %.0f blocks", range);
+
+		g_variant_dict_insert(props, none, "s", "");
+	}
 }
 
 static void
@@ -1210,8 +1228,10 @@ craft_hideout_station_describe(
 	lv = CLAMP(self->level, 1u, (guint)MAX_LEVELS) - 1;
 	title = g_strdup_printf("%s (level %u)", spec->label, self->level);
 	g_variant_dict_insert(props, "title", "s", title);
-	state = g_strdup_printf("text:%s", self->kind == ST_GENERATOR ? (self->burn_left > 0.0 ? "it runs, and burns the fuel in it" : "it stands still: put fuel in it")
+	/* how it is, then what it does, then the next level */
+	state = g_strdup_printf("text:0|%s", self->kind == ST_GENERATOR ? (self->burn_left > 0.0 ? "it runs, and burns the fuel in it" : "it stands still: put fuel in it")
 	                                   : (self->kind == ST_STASH ? "a safe place for your things"
+	                                   : self->kind == ST_INTEL ? "compounds with the best loot, and a boss each"
 	                                   : (self->powered ? "it has power" : "no power: fuel the hideout's generator")));
 	g_variant_dict_insert(props, state, "s", "");
 	switch (self->kind)
@@ -1226,8 +1246,8 @@ craft_hideout_station_describe(
 			g_autofree gchar *line = NULL;
 
 			line = (self->level < MAX_LEVELS)
-			       ? g_strdup_printf("text:%u slots; %.0f at level %u", open, spec->numbers[lv + 1], self->level + 1)
-			       : g_strdup_printf("text:%u slots", open);
+			       ? g_strdup_printf("text:1|%u slots; %.0f at level %u", open, spec->numbers[lv + 1], self->level + 1)
+			       : g_strdup_printf("text:1|%u slots", open);
 			g_variant_dict_insert(props, line, "s", "");
 			for (i = open; i < craft_inventory_get_size(inv); i++)
 				if (!craft_item_stack_is_empty(craft_inventory_get(inv, i)))
@@ -1254,15 +1274,51 @@ craft_hideout_station_describe(
 					continue;
 				gives = bag_words(server, &r->give);
 				takes = bag_words(server, &r->take);
-				line = g_strdup_printf("text:%s: %s", gives, takes);
+				line = g_strdup_printf("text:2|%s: %s", gives, takes);
 				g_variant_dict_insert(props, line, "s", "");
 			}
 		}
 		break;
+	case ST_GENERATOR:
+		{
+			g_autoptr(GString) line = g_string_new("text:1|burns ");
+			guint i;
+
+			for (i = 0; i < spec->n_fuels; i++)
+			{
+				const CraftItemDef *d = craft_item_registry_get(server->items, spec->fuels[i]);
+				g_autofree gchar *name = g_strdelimit(g_strdup(d != NULL ? d->name : "?"), "_", ' ');
+
+				g_string_append_printf(line, "%s%s", i == 0 ? "" : i + 1 == spec->n_fuels ? " or " : ", ", name);
+			}
+			g_string_append_printf(line, ": one lasts %.0f minutes", spec->numbers[lv] / 60.0);
+			g_variant_dict_insert(props, line->str, "s", "");
+			if (self->burn_left > 0.0)
+				g_variant_dict_insert(props, "bar:left of the last one", "d", CLAMP(self->burn_left / MAX(1.0, spec->numbers[lv]), 0.0, 1.0));
+		}
+		break;
+	case ST_MEDSTATION:
+		{
+			g_autofree gchar *line = g_strdup_printf("text:1|heals you within six blocks: a heart in %.0f seconds", 2.0 / MAX(0.01, spec->numbers[lv]));
+
+			g_variant_dict_insert(props, line, "s", "");
+		}
+		break;
 	case ST_WATER:
+		{
+			g_autofree gchar *line = g_strdup_printf("text:1|a bottle of water every %.0f minutes", spec->numbers[lv] / 60.0);
+
+			g_variant_dict_insert(props, line, "s", "");
+		}
 		g_variant_dict_insert(props, "bar:next bottle", "d", CLAMP(self->progress / MAX(1.0, spec->numbers[lv]), 0.0, 1.0));
 		break;
 	case ST_SCAV_BOX:
+		{
+			g_autofree gchar *line = g_strdup_printf("text:1|put something in for the scav's trouble and send them out: back in %.0f minutes with loot",
+			                                         spec->numbers[lv] / 60.0);
+
+			g_variant_dict_insert(props, line, "s", "");
+		}
 		if (self->away)
 			g_variant_dict_insert(props, "bar:the scav is out", "d", CLAMP(self->progress / MAX(1.0, spec->numbers[lv]), 0.0, 1.0));
 		else
@@ -1286,7 +1342,7 @@ craft_hideout_station_describe(
 	{
 		const Bag *b = &spec->upgrades[self->level - 1];
 		g_autofree gchar *what = bag_words(server, b);
-		g_autofree gchar *need = g_strdup_printf("text:level %u needs %s", self->level + 1, what);
+		g_autofree gchar *need = g_strdup_printf("text:5|level %u needs %s", self->level + 1, what);
 
 		g_variant_dict_insert(props, need, "s", "");
 		g_variant_dict_insert(props, "button:9:upgrade", "s", "Upgrade");

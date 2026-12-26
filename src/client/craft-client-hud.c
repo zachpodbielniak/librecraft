@@ -607,7 +607,9 @@ line_parts(
 	CraftClient *self,
 	const gchar *key
 ){
-	g_autofree gchar *line = window_line(self, key + strlen("text:"));
+	/* ("text:2|what it says": its place among the others, 0.97) */
+	const gchar *text = key + strlen("text:");
+	g_autofree gchar *line = window_line(self, (g_ascii_isdigit(text[0]) && text[1] == '|') ? text + 2 : text);
 
 	/* (as at the smallest scale, where letters are as wide as they get for
 	 * their window: ten pixels is the least the font is drawn at) */

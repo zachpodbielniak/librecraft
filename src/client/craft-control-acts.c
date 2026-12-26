@@ -1592,7 +1592,16 @@ step_place(
 	default:
 		job->timer += dt;
 		if (lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]) != job->block && job->timer > 0.5)
+		{
+			/* (another than the first thought of, when nobody named one) */
+			JsonArray *used = json_array_new();
+			guint i;
+
+			for (i = 0; i < 3; i++)
+				json_array_add_int_element(used, job->cell[i]);
+			json_object_set_array_member(job->extra, "cell", used);
 			return CRAFT_JOB_DONE;
+		}
 		if (job->timer < 1.2)
 			return CRAFT_JOB_GOES_ON;
 		job->why = g_strdup("it was not put there (see said)");

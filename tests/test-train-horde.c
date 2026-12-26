@@ -1097,6 +1097,17 @@ test_seat_kept(
 	start(w);
 	WAIT_FOR(w->bot, 10, session(w, "Hero") != NULL && session(w, "Hero")->train != 0);
 	g_assert_true(session(w, "Hero")->train_driving);
+	/* who died in it is not put back into it when they wake */
+	say(w->bot, "/kill");
+	WAIT_FOR(w->bot, 5, session(w, "Hero")->dead);
+	stop(w);
+	start(w);
+	WAIT_FOR(w->bot, 10, session(w, "Hero") != NULL && session(w, "Hero")->dead);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0));
+	WAIT_FOR(w->bot, 5, !session(w, "Hero")->dead);
+	bot_pump(w->bot, 1500);
+	g_assert_cmpuint(session(w, "Hero")->train, ==, 0);
+	cab(w);
 	/* who got out stays out */
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
 	WAIT_FOR(w->bot, 5, session(w, "Hero")->train == 0);

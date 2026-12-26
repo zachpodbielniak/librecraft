@@ -458,6 +458,31 @@ test_compound(
 	commandf(w, "/tp %d %d %d", cx + 2, ground + 2, cz + 2);
 	bot_pump(b, 8000);
 	g_assert_cmpuint(bot_count_kind(b, "human"), ==, 0);
+	/* after the three days it is back, its lockers full again; what a player
+	 * made of planks and set down there is not (0.97) */
+	commandf(w, "/fill %d %d %d %d %d %d locker", cx + 4, ground + 30, cz, cx + 4, ground + 30, cz);
+	commandf(w, "/fill %d %d %d %d %d %d pallet", cx + 6, ground + 30, cz, cx + 6, ground + 30, cz);
+	command(w, "/time add 80000");
+	commandf(w, "/tp %d %d %d", cx + 600, ground + 40, cz);
+	bot_pump(b, 3000);
+	commandf(w, "/tp %d %d %d", cx + 5, ground + 32, cz + 1);
+	WAIT_LONG(b, bot_count_kind(b, "human") >= 5, 60);
+	for (i = 0; i < 2; i++)
+	{
+		guint before = b->container_updates;
+		guint k;
+		guint n = 0;
+
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", cx + 4 + 2 * i, ground + 30, cz));
+		BOT_WAIT(b, b->container_updates > before && g_strcmp0(b->container_kind, "chest") == 0);
+		bot_pump(b, 200);
+		for (k = 0; k < 27; k++)
+			n += (b->container[k].count > 0) ? 1u : 0u;
+		g_test_message("%s: %u", i == 0 ? "locker" : "pallet", n);
+		g_assert_true((n > 0) == (i == 0));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+		bot_pump(b, 200);
+	}
 }
 
 /* people put on one spot do not stay inside each other (0.77) */

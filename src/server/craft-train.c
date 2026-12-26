@@ -2243,6 +2243,12 @@ sit_again(
 
 	if (s->joined_ticks == 0 || s->dead || s->vehicle != 0 || s->train != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return;
+	/* sent elsewhere since (they may have fallen a little: the seat's height) */
+	if (fabs(s->pos[0] - s->joined_at[0]) > 1.5 || fabs(s->pos[2] - s->joined_at[2]) > 1.5 || fabs(s->pos[1] - s->joined_at[1]) > 3.0)
+	{
+		s->joined_ticks = 0;
+		return;
+	}
 	g_hash_table_iter_init(&iter, rail->trains);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
@@ -2261,9 +2267,21 @@ sit_again(
 				if (car->riders[k] != 0 || fabs(at[0] - s->joined_at[0]) + fabs(at[1] - s->joined_at[1]) +
 				    fabs(at[2] - s->joined_at[2]) > 0.3)
 					continue;
-				if ((k == 0 && rs->traction != CRAFT_TRACTION_NONE && !owns(s, t)) ||
-				    (rs->room && !craft_car_room_seats(region, s, car->room)))
+				if (k == 0 && rs->traction != CRAFT_TRACTION_NONE && !owns(s, t))
 					continue;
+				/* (without a word: this is asked every tick, till the room is here) */
+				if (rs->room)
+				{
+					CraftVehicle *room = craft_car_room_find(region, car->room);
+
+					if (room == NULL)
+						continue;
+					if (!craft_mobile_grid_may_touch(room, s))
+					{
+						s->joined_ticks = 0;
+						return;
+					}
+				}
 				car->riders[k] = s->id;
 				s->joined_ticks = 0;
 				return;

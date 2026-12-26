@@ -1032,6 +1032,8 @@ respawn(
 	if (!s->dead)
 		return;
 	s->dead = FALSE;
+	/* (they are not to be put back in the seat they died in) */
+	s->joined_ticks = 0;
 	s->health = 20.0;
 	s->food = 20.0;
 	s->saturation = 5.0;

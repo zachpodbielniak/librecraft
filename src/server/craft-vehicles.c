@@ -2221,6 +2221,12 @@ sit_again(
 
 	if (s->joined_ticks == 0 || s->dead || s->train != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR)
 		return;
+	/* sent elsewhere since (they may have fallen a little: the seat's height) */
+	if (fabs(s->pos[0] - s->joined_at[0]) > 1.5 || fabs(s->pos[2] - s->joined_at[2]) > 1.5 || fabs(s->pos[1] - s->joined_at[1]) > 3.0)
+	{
+		s->joined_ticks = 0;
+		return;
+	}
 	for (i = 0; i < region->entities->len; i++)
 	{
 		CraftEntity *e = g_ptr_array_index(region->entities, i);

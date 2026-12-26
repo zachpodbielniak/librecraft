@@ -2094,13 +2094,16 @@ restock(
 		gint y;
 		gint z;
 		CraftInventory *inv = craft_block_entity_get_inventory(be);
-		guint16 id;
+		const gchar *name;
 
 		craft_block_entity_get_position(be, &x, &y, &z);
 		if (inv == NULL || ABS(x - cx) > reach || ABS(z - cz) > reach)
 			continue;
-		id = lrg_voxel_world_get_voxel(region->world, x, y, z);
-		if (!craft_block_entity_is_storage(lrg_voxel_block_registry_get_name(self->registry, id)) || !inv_empty(inv))
+		name = lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(region->world, x, y, z));
+		/* Fix: CWE-840 - not what anybody can make of planks and sticks: a
+		 * hundred pallets set down here would come back full of guns */
+		if (!craft_block_entity_is_storage(name) || g_strcmp0(name, "pallet") == 0 || g_strcmp0(name, "barrel") == 0 ||
+		    g_strcmp0(name, "toolbox") == 0 || !inv_empty(inv))
 			continue;
 		craft_nature_fill_loot(self, inv, "military", (guint32)g_random_int());
 		craft_block_entity_changed(be);

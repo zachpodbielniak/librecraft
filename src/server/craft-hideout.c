@@ -271,6 +271,9 @@ load_data(
 			read_bag(items, yaml_sequence_get_mapping_element(up, k), &s->upgrades[k], station_blocks[i]);
 		read_numbers(m, i == ST_GENERATOR ? "burn" : i == ST_MEDSTATION ? "heal" : i == ST_WATER ? "every"
 		                : i == ST_STASH ? "slots" : i == ST_SCAV_BOX ? "seconds" : "range", s->numbers);
+		/* a stash has what its window can show, and never less a level up */
+		for (k = 0; i == ST_STASH && k < MAX_LEVELS; k++)
+			s->numbers[k] = floor(CLAMP(s->numbers[k], (k > 0) ? s->numbers[k - 1] : 9.0, 128.0));
 		seq = (m != NULL) ? yaml_mapping_get_sequence_member(m, "fuels") : NULL;
 		for (k = 0; seq != NULL && k < yaml_sequence_get_length(seq) && s->n_fuels < G_N_ELEMENTS(s->fuels); k++)
 		{

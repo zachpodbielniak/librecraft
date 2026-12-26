@@ -48,7 +48,7 @@ What the air feels like:
 | night | −6 °C |
 | rain or snow reaching you | −3 °C |
 | a roof over you (anything solid within 24 blocks above) | +5 °C |
-| a closed cab (0.97): a truck, motorhome, barge, airship, an engine, a coach | a roof; and while its engine has fuel it is 20 °C in there at least |
+| a closed cab (0.97): a truck, motorhome, barge, airship, an engine, a coach | a roof; and while its engine has fuel (an electric one: always) it is 20 °C in there at least |
 | wetness (soaked in water, wetter in rain, drying slowly; faster by a fire) | up to −8 °C |
 | fires and heaters nearby (=heat:= in =data/needs.yaml=) | up to +25 °C |
 | what you wear (=insulation:= in =data/needs.yaml=) | + its insulation |

@@ -71,6 +71,8 @@ A lone zombie needs over half an hour for a car, a dozen a few minutes.
 
 *Clearing a siding* (0.97): the track wants its bed free three wide and six high. While you dig, the chat says how many blocks are left and how high the highest of them hangs; the moment the last is gone the track is laid.
 
+*A car as you found it* is broken: walk up to it and use it, from the ground or standing on it, and it says which part is broken and what mends it (from the ground without a wrench in hand you also climb aboard).  With a wrench in hand and those parts on you, each use mends one part.
+
 *Mending*: use a damaged car of yours with a wrench in hand and steel ingots on you.  Each ingot mends a quarter.  Use a car with an empty hand to see its damage and fittings.
 
 * Engine and car parts

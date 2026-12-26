@@ -541,6 +541,82 @@ test_board(
 	BOT_WAIT(b, b->teleports > teleports);
 }
 
+/* sets what is broken on a car, as one found on a siding has it */
+static void
+set_broken(
+	World *w,
+	guint  id,
+	guint  car,
+	guint  broken
+){
+	Train *t;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	t = g_hash_table_lookup(RAIL(w)->trains, GUINT_TO_POINTER(id));
+	g_assert_nonnull(t);
+	g_array_index(t->cars, TrainCar, car).broken = broken;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+}
+
+static guint
+get_broken(
+	World *w,
+	guint  id,
+	guint  car
+){
+	Train *t;
+	guint broken;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	t = g_hash_table_lookup(RAIL(w)->trains, GUINT_TO_POINTER(id));
+	g_assert_nonnull(t);
+	broken = g_array_index(t->cars, TrainCar, car).broken;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	return broken;
+}
+
+/* a broken car says what it takes to one who walks up to it, and is mended
+ * from the ground (0.97): only one who stood on it had been told */
+static void
+test_broken_from_below(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint id;
+	guint deck;
+	guint teleports;
+	gdouble p[3];
+
+	(void)data;
+	id = line_and_train(w, 60, "living_car,deck_car");
+	WAIT_FOR(w, 5, room_of(w, b, id, 0) != 0 && (deck = room_of(w, b, id, 1)) != 0);
+	command(w, "/gamemode survival");
+	set_broken(w, id, 1, RAIL_BROKEN_WHEELS | RAIL_BROKEN_COUPLING);
+	in_car(w, id, 1, 6.5, 0.6, 6.5, p);
+	command(w, "/tp %.2f 65 %.2f", p[0], p[2]);
+	/* 1. without a wrench: told, and up onto it as ever */
+	teleports = b->teleports;
+	use(b, deck, 4, 1, 6, FALSE);
+	BOT_WAIT(b, b->teleports > teleports);
+	BOT_WAIT(b, bot_chat_contains(b, "wheels are broken"));
+	g_assert_cmpuint(get_broken(w, id, 1), ==, RAIL_BROKEN_WHEELS | RAIL_BROKEN_COUPLING);
+	/* 2. with a wrench and the parts: mended from the ground, one part a use */
+	command(w, "/give Hero wrench 1");
+	command(w, "/give Hero steel_ingot 2");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 0));
+	command(w, "/tp %.2f 65 %.2f", p[0], p[2]);
+	BOT_WAIT(b, bot_count(b, ITEM("steel_ingot")) == 2);
+	teleports = b->teleports;
+	use(b, deck, 4, 1, 6, FALSE);
+	BOT_WAIT(b, get_broken(w, id, 1) == RAIL_BROKEN_COUPLING);
+	g_assert_cmpuint(b->teleports, ==, teleports);
+	/* 3. a whole car says nothing of the kind, wrench or not */
+	set_broken(w, id, 1, 0);
+	use(b, deck, 4, 1, 6, FALSE);
+	BOT_WAIT(b, b->teleports > teleports);
+}
+
 /* building in a standing car: what may go in, what may not */
 static void
 test_building(
@@ -1257,6 +1333,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/train-rooms/layouts", test_layouts);
 	g_test_add("/train-rooms/board", World, NULL, setup, test_board, teardown);
+	g_test_add("/train-rooms/broken-from-below", World, NULL, setup, test_broken_from_below, teardown);
 	g_test_add("/train-rooms/building", World, NULL, setup, test_building, teardown);
 	g_test_add("/train-rooms/moving", World, NULL, setup, test_moving, teardown);
 	g_test_add("/train-rooms/planters", World, NULL, setup, test_planters, teardown);

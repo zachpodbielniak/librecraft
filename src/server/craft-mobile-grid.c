@@ -1114,6 +1114,9 @@ handle_use(
 		{
 			guint16 open = LRG_VOXEL_AIR;
 
+			if (craft_train_room_broken(self, region, s, craft_vehicle_get_uid(v)))
+				break;
+
 			craft_camper_door_of(self->registry, id, NULL, &open);
 			if (id != open)
 			{
@@ -1143,6 +1146,9 @@ handle_use(
 		 * empty a camper from outside. Sneaking is the owner's (or an
 		 * operator's); hitching, pouring fuel in and getting in stay open */
 		if (sneak && !owner_may(s, c))
+			break;
+		if (spec->car_room != CRAFT_CAR_ROOM_NONE && !sneak && below_floor(s, v, 2) && in_sight(region, s, c, x, y, z) &&
+		    craft_train_room_broken(self, region, s, craft_vehicle_get_uid(v)))
 			break;
 		if (spec->car_room == CRAFT_CAR_ROOM_OPEN && !sneak && below_floor(s, v, 2) && in_sight(region, s, c, x, y, z))
 		{

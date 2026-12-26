@@ -1654,6 +1654,10 @@ void         craft_server_mods_command       (CraftServer       *self,
                                               gchar            **argv);
 void         craft_server_mods_free          (CraftServer       *self);
 void         craft_server_mods_forget_drop   (CraftServer       *self);
+gboolean     craft_train_room_broken         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              guint64            room);
 gchar       *craft_railway_dup_car_of        (CraftServer       *self,
                                               GHashTable        *names);
 gboolean     craft_mob_kind_is_taken         (const gchar       *kind,

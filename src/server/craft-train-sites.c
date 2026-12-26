@@ -1056,3 +1056,56 @@ craft_train_sites_load_locks(
 		g_hash_table_insert(rail->sites, &st->key, st);
 	}
 }
+
+/**
+ * craft_train_room_broken: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player using a car from the ground beside it
+ * @room: the car's room, by its lasting id
+ *
+ * A car as it was found says what it takes also to somebody who walks up to
+ * it, and is mended from there (0.97): only one who stood on it was told,
+ * and from the ground a use climbed aboard without a word.
+ *
+ * Returns: whether the use was for the repair (a wrench in hand, or in
+ *   creative), so that they do not climb aboard as well
+ */
+gboolean
+craft_train_room_broken(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	guint64          room
+){
+	CraftRailway *rail = self->railway;
+	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+	const CraftItemDef *def = (held != NULL && !craft_item_stack_is_empty(held)) ? craft_item_registry_get(self->items, held->item) : NULL;
+	gboolean wrench = def != NULL && g_strcmp0(def->name, "wrench") == 0;
+	gboolean broken = FALSE;
+	GHashTableIter iter;
+	gpointer v;
+	guint i;
+
+	if (rail == NULL || room == 0 || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+		return FALSE;
+	g_rec_mutex_lock(&rail->lock);
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (!broken && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+
+		for (i = 0; !broken && i < t->cars->len; i++)
+		{
+			TrainCar *car = &g_array_index(t->cars, TrainCar, i);
+			const CraftRollingStock *rs = craft_rolling_stock_table_get(rail->stock, car->kind);
+
+			if (car->room != room || car->broken == 0 || rs == NULL)
+				continue;
+			broken = TRUE;
+			craft_train_repair(self, region, s, t, car, rs, wrench);
+		}
+	}
+	g_rec_mutex_unlock(&rail->lock);
+	return broken && (wrench || s->mode == CRAFT_GAME_MODE_CREATIVE);
+}

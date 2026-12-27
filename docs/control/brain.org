@@ -40,11 +40,12 @@ $ librecraftctl brain lines=4
 | heal | health 12 or less, medicine carried | takes it |
 | drink | water 12 or less, a drink carried | drinks |
 | eat | food 12 or less (18 when hurt), a meal carried | eats |
-| night | dark, on foot in the overworld with no roof over it, in a mode without the grid inventory | digs three blocks down, puts one over its head and waits; at dawn it digs out |
+| night | dark, on foot in the overworld with no roof over it and not deep in a mine, in a mode without the grid inventory | digs three blocks down, puts one over its head and waits; at dawn it digs out |
 | find-food | food 6 or less, no meal | hunts, or searches for some |
 | fetch | what it lost when it died lies within 600 blocks | goes there, up to 14 legs of the way; not after dying twice in the same place |
 | think | the guide's step is not understood yet | asks what it means |
 | step | the guide wants something | one act towards it |
+| step | an ore it needs is nowhere to be seen | digs a stair down to the height the recipe book gives for it, and a tunnel on from there |
 | loot | a container nobody searched is near | searches it |
 | loot | "No room" was said | throws away what it carries too much of |
 | roam | nothing else | goes somewhere else |

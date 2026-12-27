@@ -736,7 +736,8 @@ dig_for(
 		if (e != NULL && e->inputs->len > 0)
 			block = ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name;
 		k = g_strdup_printf("dig %s", block);
-		if (resting(b, k) || !craft_control_nearest(b->control, block, 40, FALSE, cell))
+		/* (what lies open: nobody sees ore through the rock) */
+		if (resting(b, k) || !craft_control_nearest(b->control, block, 40, TRUE, cell))
 			continue;
 		away = hypot(hypot(cell[0] - c->pos[0], cell[2] - c->pos[2]), 2.0 * (cell[1] - c->pos[1]));
 		if (away < best_away)
@@ -1606,6 +1607,22 @@ dig_in(
 	return FALSE;
 }
 
+/* whether it is far under the surface: day and night are one there, and a mine
+ * is worked on through both */
+static gboolean
+deep_down(
+	CraftClient *c
+){
+	gint x = (gint)floor(c->pos[0]);
+	gint z = (gint)floor(c->pos[2]);
+	gint y;
+	guint rock = 0;
+
+	for (y = (gint)floor(c->pos[1]) + 2; y < c->max_y && rock < 12; y++)
+		rock += blocked(c, x, y, z) ? 1 : 0;
+	return rock >= 12;
+}
+
 /* whether a roof that is not the ground is over it: a house, a tent, a base */
 static gboolean
 under_roof(
@@ -2425,7 +2442,7 @@ craft_brain_frame(
 
 		/* (the other worlds have no such night; a floor under a roof is
 		 * somebody's, and that of a camper or a car is no block of the world) */
-		s.night = dark && afoot && !out_to_fight && !resting(b, "night") &&
+		s.night = dark && afoot && !deep_down(c) && !out_to_fight && !resting(b, "night") &&
 		          craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD &&
 		          (b->hid || b->hole != G_MININT || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
 		if (!dark)

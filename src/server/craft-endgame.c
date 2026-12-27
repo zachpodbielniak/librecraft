@@ -325,7 +325,7 @@ craft_research_desk_describe(
 			                      : g_strdup_printf("text:%s: %s", n->name, have ? "its samples are in" : "put in its samples");
 			g_variant_dict_insert(props, line, "s", "");
 			if (have && !n->by_hand && !self->working)
-				g_variant_dict_insert(props, "text:no power: it takes 500 W of AC, 100 to 250 V", "s", "");
+				g_variant_dict_insert(props, "text:no power: it takes 500 W of AC, 100 to 250 V, by wire from a generator", "s", "");
 			else if (n->by_hand && !self->power_seen)
 				g_variant_dict_insert(props, "text:by hand; with 500 W of AC twice as fast", "s", "");
 			for (i = 0; !self->consumed && i < n->n_samples; i++)

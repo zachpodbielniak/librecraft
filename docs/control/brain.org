@@ -45,6 +45,7 @@ $ librecraftctl brain lines=4
 | fetch | what it lost when it died lies within 600 blocks | goes there, up to 14 legs of the way; not after dying twice in the same place |
 | think | the guide's step is not understood yet | asks what it means |
 | step | the guide wants something | one act towards it |
+| step | the research desk has its samples and no power | puts a generator two blocks beside it, a wire between, and coal in |
 | step | an ore it needs is nowhere to be seen | digs a stair down to the height the recipe book gives for it, and a tunnel on from there |
 | loot | a container nobody searched is near | searches it |
 | loot | "No room" was said | throws away what it carries too much of |

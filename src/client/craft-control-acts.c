@@ -1068,9 +1068,12 @@ step_dig(
 		}
 		if (job->done >= job->count)
 			return CRAFT_JOB_DONE;
-		if (job->any && !craft_control_nearest(self, job->what, 32, FALSE, job->cell))
+		/* (0.97) what lies open; only stone, earth and the like, which one knows
+		 * to be under one's feet, is dug for as well.  Ore was seen through rock */
+		if (job->any && !craft_control_nearest(self, job->what, 40, TRUE, job->cell) &&
+		    (strstr(job->what, "_ore") != NULL || !craft_control_nearest(self, job->what, 32, FALSE, job->cell)))
 		{
-			job->why = g_strdup_printf("no %s within 32 blocks", job->what);
+			job->why = g_strdup_printf("no %s in sight within 40 blocks", job->what);
 			return (job->done > 0) ? CRAFT_JOB_DONE : CRAFT_JOB_FAILED;
 		}
 		job->block = lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]);

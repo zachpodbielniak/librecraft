@@ -66,6 +66,8 @@ struct _CraftBrain
 	guint            lost;        /* wanders in a row that led nowhere */
 	gboolean         hid;         /* it dug in for the night, and is still down there */
 	gboolean         led;         /* the guide leads somewhere */
+	gboolean         dark;        /* the desk it works at has no power */
+	gboolean         stoking;     /* it opened a generator to put coal in */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	gboolean         far_to_go;   /* the guide leads somewhere far off: it does not stop for what is not near */
 	gint             hole;        /* how high it stood when it began to dig in, G_MININT: it has not */
@@ -431,7 +433,13 @@ on_completed(
 		         !resting(b, "old furnace"))
 			rest(b, "old furnace", 3 * RESTS);
 		else if (b->key != NULL)
-			rest(b, b->key, (g_str_has_prefix(b->key, "place") || strcmp(b->key, "night") == 0) ? RESTS / 6 : RESTS);   /* (a few steps on there is room) */
+		{
+			/* (a cave, water or a drop in the way: another way at once) */
+			if (strcmp(b->key, "mine") == 0)
+				b->mined += 6u - b->mined % 6u;
+			rest(b, b->key, (g_str_has_prefix(b->key, "place") || strcmp(b->key, "night") == 0 || strcmp(b->key, "wire up") == 0) ? RESTS / 6 :
+			                (strcmp(b->key, "mine") == 0) ? RESTS / 18 : RESTS);   /* (a few steps on there is room) */
+		}
 		/* a box one cannot get to: the others about it are behind the same wall */
 		if (b->box_tried)
 		{
@@ -699,6 +707,7 @@ static gboolean obtain (CraftBrain *b, CraftBrainRule rule, const gchar *item, g
 static gboolean box_near (CraftBrain *b, gint *cell);
 static gboolean deep_down (CraftClient *c);
 static gboolean under_ground (CraftClient *c);
+static gboolean under_roof (CraftClient *c);
 
 /* digs @count of the nearest block that gives @item; FALSE when none is about */
 static gboolean
@@ -738,8 +747,10 @@ dig_for(
 		if (e != NULL && e->inputs->len > 0)
 			block = ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name;
 		k = g_strdup_printf("dig %s", block);
-		/* (what lies open: nobody sees ore through the rock) */
-		if (resting(b, k) || !craft_control_nearest(b->control, block, 40, TRUE, cell))
+		/* (what lies open: nobody sees ore through the rock, but that there is
+		 * stone below) */
+		if (resting(b, k) || (!craft_control_nearest(b->control, block, 40, TRUE, cell) &&
+		                      (strstr(block, "_ore") != NULL || !craft_control_nearest(b->control, block, 32, FALSE, cell))))
 			continue;
 		away = hypot(hypot(cell[0] - c->pos[0], cell[2] - c->pos[2]), 2.0 * (cell[1] - c->pos[1]));
 		if (away < best_away)
@@ -846,6 +857,19 @@ burns_for(
 	return all;
 }
 
+/* whether it stands under the open sky on ground that nobody laid */
+static gboolean
+on_the_land(
+	CraftClient *c
+){
+	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", "deepslate", "granite", "marble", "snow",
+	                                       "red_sand", "moss_block", NULL };
+	guint16 id = lrg_voxel_world_get_voxel(c->world, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.2), (gint)floor(c->pos[2]));
+	const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
+
+	return !under_roof(c) && name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "grass") || g_str_has_suffix(name, "_ore"));
+}
+
 /*
  * mine_towards:
  *
@@ -900,8 +924,14 @@ mine_towards(
 				return least != NULL && g_strcmp0(least->name, item) != 0 && !resting(b, made) && craft_control_count(b->control, least->name) == 0 &&
 				       obtain(b, rule, least->name, 1);
 			}
-			/* some way into its layer, where there is more of it than at its rim */
+			/* a stair begins on open, natural ground: not in somebody's kitchen */
+			if (!deep_down(c) && !under_ground(c) && !on_the_land(c))
+				return FALSE;
+			/* some way into its layer, where there is more of it than at its rim;
+			 * and where that reaches above the ground, into the rock at least */
 			aim = high - MIN(24, (high - low) / 3);
+			if (!deep_down(c))
+				aim = MAX(MIN(aim, y - 12), low);
 			way = side[b->mined / 6u % 4u];
 			b->mined++;
 			o = json_object_new();
@@ -1744,6 +1774,91 @@ sample_held(
 }
 
 /*
+ * wire_up:
+ *
+ * One act towards power for the nearest @what (0.97): a wire at its side, a
+ * generator behind that, and coal in it.  It goes by what stands there.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+wire_up(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *what
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	CraftClient *c = b->control->client;
+	guint16 wire = lrg_voxel_block_registry_lookup(c->registry, "cable");
+	guint16 engine = lrg_voxel_block_registry_lookup(c->registry, "combustion_generator");
+	gint at[3];
+	gint best = -1;
+	gint best_score = -1;
+	gint i;
+
+	if (resting(b, "wire up") || !craft_control_nearest(b->control, what, 32, TRUE, at))
+		return FALSE;
+	/* the side where most of it is there, or there is room for it */
+	for (i = 0; i < 4; i++)
+	{
+		guint16 one = lrg_voxel_world_get_voxel(c->world, at[0] + side[i][0], at[1], at[2] + side[i][1]);
+		guint16 two = lrg_voxel_world_get_voxel(c->world, at[0] + side[i][0] * 2, at[1], at[2] + side[i][1] * 2);
+		gint score = (one == wire ? 2 : 0) + (two == engine ? 4 : 0);
+
+		if ((one != wire && one != LRG_VOXEL_AIR) || (two != engine && two != LRG_VOXEL_AIR) ||
+		    !blocked(c, at[0] + side[i][0], at[1] - 1, at[2] + side[i][1]) || !blocked(c, at[0] + side[i][0] * 2, at[1] - 1, at[2] + side[i][1] * 2))
+			continue;
+		if (score > best_score)
+		{
+			best = i;
+			best_score = score;
+		}
+	}
+	if (best < 0)
+	{
+		rest(b, "wire up", RESTS);
+		return FALSE;
+	}
+	for (i = 2; i >= 1; i--)
+	{
+		const gchar *part = (i == 2) ? "combustion_generator" : "cable";
+		JsonObject *o;
+
+		if (lrg_voxel_world_get_voxel(c->world, at[0] + side[best][0] * i, at[1], at[2] + side[best][1] * i) != LRG_VOXEL_AIR)
+			continue;
+		if (craft_control_count(b->control, part) == 0)
+			return obtain(b, rule, part, 1);
+		o = with_string("with", part);
+		json_object_set_double_member(o, "x", at[0] + side[best][0] * i);
+		json_object_set_double_member(o, "y", at[1]);
+		json_object_set_double_member(o, "z", at[2] + side[best][1] * i);
+		act(b, rule, "wire up", "place", o);
+		return TRUE;
+	}
+	/* both stand: something to burn, into its window */
+	if (craft_control_count(b->control, "coal") == 0)
+		return dig_for(b, rule, "firing", "coal", 4) || mine_towards(b, rule, "coal");
+	if (!resting(b, "stoke"))
+	{
+		JsonObject *o = json_object_new();
+
+		rest(b, "stoke", 5 * 60 * G_USEC_PER_SEC);
+		b->stoking = TRUE;
+		b->dark = FALSE;
+		/* (what is in the desk is studied now: no second set of samples) */
+		rest(b, "studying", 4 * 60 * G_USEC_PER_SEC);
+		json_object_set_double_member(o, "x", at[0] + side[best][0] * 2);
+		json_object_set_double_member(o, "y", at[1]);
+		json_object_set_double_member(o, "z", at[2] + side[best][1] * 2);
+		/* (with wire in hand one lays it, and no window opens) */
+		json_object_set_string_member(o, "with", "coal");
+		act(b, rule, "wire up", "use", o);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/*
  * study:
  *
  * One act towards researching what the step says: its samples, a desk, and
@@ -1771,6 +1886,21 @@ study(
 
 		json_object_set_double_member(o, "seconds", 10.0);
 		act(b, rule, NULL, "wait", o);
+		return TRUE;
+	}
+	/* the desk has what it wants and stands still for want of power */
+	if (b->dark && wire_up(b, rule, "research_desk"))
+		return TRUE;
+	/* (not the samples a second time while it only stands in its own way) */
+	if (b->dark && resting(b, "wire up"))
+		return FALSE;
+	/* (what it holds is seen by opening it: before more is gathered for it) */
+	if (!resting(b, "look at the desk") && craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
+	{
+		rest(b, "look at the desk", 5 * 60 * G_USEC_PER_SEC);
+		b->study = (gint)n->index;
+		b->put = 0;
+		act(b, rule, NULL, "use", with_string("block", "research_desk"));
 		return TRUE;
 	}
 	for (i = 0; i < n->n_samples; i++)
@@ -1806,6 +1936,7 @@ at_the_desk(
 	const CraftResearchNode *n = (c->research != NULL) ? craft_research_table_get(c->research, (guint)b->study) : NULL;
 	g_autofree gchar *button = (n != NULL) ? g_strdup_printf(":node:%s", n->id) : NULL;
 	gboolean choose = FALSE;
+	gboolean dark = FALSE;
 	gboolean waits = FALSE;
 	gboolean others = FALSE;
 	GVariantIter it;
@@ -1818,6 +1949,7 @@ at_the_desk(
 	while (g_variant_iter_next(&it, "{&sv}", &key, &v))
 	{
 		choose |= g_str_has_suffix(key, button);
+		dark |= g_str_has_prefix(key, "bar:Power: ") || g_str_has_prefix(key, "text:no power");
 		/* (another's is not fed with these) */
 		if (strstr(key, "put in its samples") != NULL)
 		{
@@ -1855,6 +1987,10 @@ at_the_desk(
 			return TRUE;
 		}
 	}
+	/* (what it says of its power, "not connected" or "no power": none) */
+	b->dark = dark;
+	if (dark)
+		return FALSE;
 	/* (by hand it takes twice what the table says) */
 	rest(b, "studying", waits ? 5 * G_USEC_PER_SEC : (gint64)(n->seconds * 2.2 + 5.0) * G_USEC_PER_SEC);
 	return FALSE;
@@ -2513,6 +2649,16 @@ craft_brain_frame(
 	}
 	b->led = there;
 	b->far_to_go = there && s.step != CRAFT_BRAIN_STEP_NONE && hypot(x - c->pos[0], z - c->pos[2]) > 60.0;
+	/* coal into the generator whose window is open */
+	if (b->stoking && s.window)
+	{
+		JsonObject *o = with_string("item", "coal");
+
+		b->stoking = FALSE;
+		json_object_set_boolean_member(o, "shift", TRUE);
+		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+		return;
+	}
 	/* the desk is worked before its window is shut */
 	if (b->study >= 0 && s.window && g_strcmp0(c->container_kind, "research_desk") == 0)
 	{

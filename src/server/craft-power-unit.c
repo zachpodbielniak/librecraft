@@ -1381,6 +1381,9 @@ craft_power_unit_describe(
 			g_autofree gchar *line = g_strdup_printf("Fault: %s", craft_power_fault_to_string(fault));
 
 			add_bar(props, line, 0.0);
+			/* (0.97) standing side by side is not enough, and nothing said so */
+			if (fault == CRAFT_POWER_FAULT_UNCONNECTED)
+				g_variant_dict_insert(props, "text:Lay wire from it to what it is for", "s", "");
 		}
 	}
 }

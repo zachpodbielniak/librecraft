@@ -428,6 +428,8 @@ craft_control_state(
 		g_autoptr(GPtrArray) near = g_ptr_array_new();
 		GHashTableIter iter;
 		gpointer v;
+		gint alive = 0;
+		gint things;
 
 		a = json_array_new();
 		g_hash_table_iter_init(&iter, c->entities);
@@ -439,10 +441,17 @@ craft_control_state(
 				g_ptr_array_add(near, v);
 		}
 		g_ptr_array_sort_with_data(near, nearer_first, c->pos);
-		for (i = 0; i < near->len && i < 40; i++)
+		/* (0.97) forty at most, but what lies about never crowds out what lives:
+		 * a boss was not seen for the things somebody had dropped */
+		for (i = 0; i < near->len; i++)
+			alive += (g_strcmp0(((const CraftClientEntity *)g_ptr_array_index(near, i))->kind, "item") != 0) ? 1 : 0;
+		things = (alive < 30) ? 40 - alive : 10;
+		for (i = 0; i < near->len && json_array_get_length(a) < 50; i++)
 		{
 			const CraftClientEntity *e = g_ptr_array_index(near, i);
 
+			if (g_strcmp0(e->kind, "item") == 0 && things-- <= 0)
+				continue;
 			json_array_add_object_element(a, entity(c, e, hypot(hypot(e->pos[0] - c->pos[0], e->pos[1] - c->pos[1]), e->pos[2] - c->pos[2])));
 		}
 		json_object_set_array_member(o, "around", a);

@@ -1936,6 +1936,8 @@ void         craft_town_life_alarm           (CraftTownLife     *life,
                                               CraftServer       *self,
                                               CraftTickRegion   *region,
                                               const gdouble     *at);
+gboolean     craft_town_life_alarm_near      (CraftTownLife     *life,
+                                              const gdouble     *at);
 gboolean     craft_town_life_other_house     (CraftTownLife     *life,
                                               const gdouble     *from,
                                               const gdouble     *at);

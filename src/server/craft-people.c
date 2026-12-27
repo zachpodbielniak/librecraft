@@ -1262,6 +1262,14 @@ foe_entity(
 	return craft_mob_is_hostile(CRAFT_MOB(e)) && self->faction >= 0 && p->hostile[self->faction][MONSTERS];
 }
 
+/* a town's guard with nothing to shoot */
+static gboolean
+unarmed_guard(
+	CraftHuman *self
+){
+	return self->life != NULL && self->guards && self->loaded <= 0 && spare_rounds(self) == 0;
+}
+
 /* the nearest foe it can see (a player by reputation, a person, a monster) */
 static gboolean
 look_around(
@@ -1306,6 +1314,14 @@ look_around(
 		d = (at[0] - eye[0]) * (at[0] - eye[0]) + (at[1] - eye[1]) * (at[1] - eye[1]) + (at[2] - eye[2]) * (at[2] - eye[2]);
 		if (d >= best || !can_see(ctx, eye, at))
 			continue;
+		/* (one behind glass is less of a matter than one in the open, 0.97) */
+		if (unarmed_guard(self))
+		{
+			gdouble feet[3] = { at[0], at[1] - 1.2, at[2] };
+
+			if (walled_off(ctx, pos, feet, TRUE) && (d *= 4.0) >= best)
+				continue;
+		}
 		best = d;
 		self->target = craft_entity_get_id(e);
 		self->target_player = FALSE;
@@ -1352,10 +1368,12 @@ target_now(
 /*
  * call_the_guards:
  *
- * A townsperson has seen what guards fight and runs, shouting: the guards of
- * their town who are not busy come to where it is (0.97).  They only knew
- * what they saw themselves, and the dead walked about the stalls while both
- * stood a street away.
+ * A townsperson has seen what guards fight and runs, shouting: a guard of
+ * their town comes to where it is (0.97).  They only knew what they saw
+ * themselves, and the dead walked about the stalls while both stood a street
+ * away.  The nearest one who is free; a second one when it is still there at
+ * the next call.  Those on their way elsewhere are not called off: two calls
+ * from two ends of a village would have kept them all running between.
  */
 static void
 call_the_guards(
@@ -1363,6 +1381,9 @@ call_the_guards(
 	CraftEntityTick *ctx,
 	const gdouble   *pos
 ){
+	CraftHuman *next = NULL;
+	gdouble best = G_MAXDOUBLE;
+	guint coming = 0;
 	guint i;
 
 	craft_region_sound(ctx->server, ctx->region, "person_shout", pos[0], pos[1] + 1.6, pos[2]);
@@ -1370,14 +1391,36 @@ call_the_guards(
 	{
 		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);
 		CraftHuman *o;
+		gdouble at[3];
+		gdouble d;
 
 		if (!CRAFT_IS_HUMAN(e) || craft_entity_is_removed(e))
 			continue;
 		o = CRAFT_HUMAN(e);
-		if (o->guards && o->life != NULL && o->mind != MIND_FIGHT && o->mind != MIND_FLEE &&
-		    craft_town_life_same_town(o->life, self->life))
-			craft_town_life_alarm(o->life, ctx->server, ctx->region, self->target_pos);
+		if (!o->guards || o->life == NULL || !craft_town_life_same_town(o->life, self->life))
+			continue;
+		if (craft_town_life_alarmed(o->life, ctx->region))
+		{
+			/* theirs already: it goes on, and where it is now */
+			if (craft_town_life_alarm_near(o->life, self->target_pos))
+			{
+				craft_town_life_alarm(o->life, ctx->server, ctx->region, self->target_pos);
+				coming++;
+			}
+			continue;
+		}
+		if (o->mind == MIND_FIGHT || o->mind == MIND_FLEE)
+			continue;
+		craft_entity_get_position(e, at);
+		d = hypot(at[0] - self->target_pos[0], at[2] - self->target_pos[2]);
+		if (d < best)
+		{
+			best = d;
+			next = o;
+		}
 	}
+	if (next != NULL && coming < 2)
+		craft_town_life_alarm(next->life, ctx->server, ctx->region, self->target_pos);
 }
 
 /* walk toward (or, @away, from) a point; stop within @near */
@@ -1493,6 +1536,8 @@ attack(
 			craft_combat_fire(ctx, craft_entity_get_id(CRAFT_ENTITY(self)), FALSE, muzzle, dir, ammo,
 			                  gun->spread + (1.0 - self->accuracy) * 8.0, gun->damage_scale * scale);
 			craft_combat_noise(ctx, muzzle, gun->noise);
+			/* (0.97) its own shot is no news to it: guards ran to where they stood */
+			(void)craft_mob_take_alert(CRAFT_MOB(self), muzzle);
 			/* (0.94) and players hear it */
 			craft_ears_bang(ctx->server, ctx->region, gun->item, eye, dir);
 			self->loaded--;
@@ -1702,7 +1747,9 @@ craft_human_tick(
 			 * round by the street and in by the door, not at the wall; and
 			 * once on that way, on to the end of it, whatever is seen of a
 			 * foe in a house from the garden */
-			if (self->life != NULL && self->guards && self->loaded <= 0 && spare_rounds(self) == 0 &&
+			if (unarmed_guard(self) &&
+			    /* (within arm's reach and nothing between: there is no way round to take) */
+			    (hypot(self->target_pos[0] - pos[0], self->target_pos[2] - pos[2]) > 2.0 || walled_off(ctx, pos, self->target_pos, FALSE)) &&
 			    (walled_off(ctx, pos, self->target_pos, TRUE) ||
 			     (craft_town_life_alarmed(self->life, ctx->region) && craft_town_life_other_house(self->life, pos, self->target_pos))))
 			{
@@ -1747,7 +1794,11 @@ craft_human_tick(
 	{
 		/* (0.97) a town's guard goes there by the streets, not at the houses */
 		if (self->life != NULL)
-			craft_town_life_alarm(self->life, ctx->server, ctx->region, heard);
+		{
+			/* (one who was called goes where they were called to) */
+			if (!craft_town_life_alarmed(self->life, ctx->region))
+				craft_town_life_alarm(self->life, ctx->server, ctx->region, heard);
+		}
 		else
 		{
 			memcpy(self->goal, heard, sizeof(self->goal));
@@ -1790,6 +1841,20 @@ craft_human_tick(
 			break;
 		}
 		self->mind = MIND_IDLE;
+		/* (0.97) a town's guard gets two magazines again when all is quiet: they
+		 * shot what they had, and were left with their fists for good */
+		if (unarmed_guard(self) && self->ammo != CRAFT_ITEM_NONE && !craft_town_life_alarmed(self->life, ctx->region) &&
+		    (now + craft_entity_get_id(entity)) % (30u * MAX(ctx->server->tick_rate, 1u)) == 0)
+		{
+			const CraftGunSpec *gun = (self->gun != CRAFT_ITEM_NONE && ctx->server->combat != NULL)
+			                          ? craft_combat_table_gun(ctx->server->combat, self->gun) : NULL;
+			CraftItemStack st = { 0, 0, 0, 0 };
+
+			st.item = self->ammo;
+			st.count = (gun != NULL) ? (guint16)CLAMP(gun->magazine * 2, 2, 60) : 0;
+			if (st.count > 0)
+				craft_inventory_add(self->pack, &st);
+		}
 		/* (0.77) a resident goes about their day */
 		if (self->life != NULL)
 		{

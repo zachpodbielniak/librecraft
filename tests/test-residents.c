@@ -696,6 +696,60 @@ test_alarm(
 	}
 }
 
+/* 7c. two of the dead at two ends of the village at once: both are seen to
+ * (0.97): the guards are not called back and forth between them */
+static void
+test_two_alarms(
+	World         *w,
+	gconstpointer  data
+){
+	gdouble ends[2][3];
+	guint round;
+
+	(void)data;
+	commandf(w, "/gamemode creative");
+	commandf(w, "/time set 5000");
+	commandf(w, "/tp %d %d %d", w->cx, w->ground + 25, w->cz);
+	WAIT_LONG(w->bot, one_of(w, "villager_guard") != 0 && bot_count_kind(w->bot, "human") >= 8, 60);
+	bot_pump(w->bot, 2000);
+	/* the two residents farthest from each other */
+	{
+		GHashTableIter iter;
+		GHashTableIter other;
+		gpointer k;
+		gpointer v;
+		gpointer k2;
+		gpointer v2;
+		gdouble best = -1.0;
+
+		g_hash_table_iter_init(&iter, w->bot->entity_pos);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+		{
+			if (g_strcmp0(g_hash_table_lookup(w->bot->entities, k), "human") != 0)
+				continue;
+			g_hash_table_iter_init(&other, w->bot->entity_pos);
+			while (g_hash_table_iter_next(&other, &k2, &v2))
+			{
+				gdouble *a = v;
+				gdouble *b = v2;
+				gdouble d = hypot(a[0] - b[0], a[2] - b[2]);
+
+				if (g_strcmp0(g_hash_table_lookup(w->bot->entities, k2), "human") != 0 || d <= best)
+					continue;
+				best = d;
+				memcpy(ends[0], a, sizeof ends[0]);
+				memcpy(ends[1], b, sizeof ends[1]);
+			}
+		}
+		g_test_message("%.0f blocks apart", best);
+		g_assert_cmpfloat(best, >, 20.0);
+	}
+	for (round = 0; round < 2; round++)
+		commandf(w, "/summon zombie %.1f %.1f %.1f", ends[round][0] + 1.5, ends[round][1] + 0.2, ends[round][2]);
+	BOT_WAIT(w->bot, bot_count_kind(w->bot, "zombie") == 2);
+	WAIT_LONG(w->bot, bot_count_kind(w->bot, "zombie") == 0, 140);
+}
+
 /* where everyone first sets foot is left in peace, whoever holds it: a
  * patrol there killed people within seconds of joining */
 static void
@@ -821,6 +875,7 @@ main(
 	g_test_add("/residents/freed", World, "town", setup, test_freed, teardown);
 	g_test_add("/residents/fight", World, "town", setup, test_fight, teardown);
 	g_test_add("/residents/alarm", World, "village", setup, test_alarm, teardown);
+	g_test_add("/residents/two-alarms", World, "village", setup, test_two_alarms, teardown);
 	g_test_add("/residents/owned", World, "town", setup, test_owned, teardown);
 	g_test_add("/residents/lamps", World, NULL, setup, test_lamps, teardown);
 	return g_test_run();

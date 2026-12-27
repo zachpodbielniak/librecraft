@@ -126,8 +126,9 @@ Each resident has an opinion of you, from -100 to 100, starting at 0. What you d
 Every town, down to the smallest village, has at least two guards, one by day and one by night; an alarm gets the other out of bed.
 
 - *They fight what they see*: the dead, and people of a hostile side. Townspeople run from both.
-- *They are called* (0.97). Whoever runs shouts, and the guards of the town come: by the streets to the nearest house and from there to the spot, in through the door if it is inside. In a village that takes ten to forty seconds.
+- *They are called* (0.97). Whoever runs shouts, and the nearest guard who is free comes, and a second one if it is still there a few seconds later: by the streets to the nearest house and from there to the spot, in through the door if it is inside. In a village that takes ten to forty seconds.
 - *A gunshot* in the town brings them as well.
+- Out of rounds, they strike; when all is quiet again they get two new magazines.
 - An alarm lasts half a minute, unless somebody calls again.
 
 * Who holds the ground

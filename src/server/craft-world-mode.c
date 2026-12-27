@@ -1214,7 +1214,8 @@ craft_server_mode_can_build(
 	 * its tunnel is lined with may go: on the first lines they stand before
 	 * the reader, the dials and the levers, and lead nowhere else (0.97) */
 	if (s->mode != CRAFT_GAME_MODE_CREATIVE &&
-	    (placing || g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, block), "stone_bricks") != 0) &&
+	    (placing || g_strcmp0(self->level->generator, "mainline") != 0 ||
+	     g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, block), "stone_bricks") != 0) &&
 	    craft_train_sites_guards(self, x, y, z))
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Too thick for that. There has to be a way to open the door."));

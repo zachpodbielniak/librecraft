@@ -94,6 +94,8 @@ struct _CraftTownLife
 	gint            alarm_at[3]; /* the spot */
 	guint64         alarm_until; /* region tick; 0: nothing is */
 	guint           alarm_ticks; /* how long one lasts */
+	guint64         alarm_plan;  /* no new way before this region tick */
+	gdouble         alarm_from[2]; /* where it was when the way was planned */
 	CraftBlockEntity *stall;    /* (owned) (nullable) what they trade, once asked */
 };
 
@@ -765,11 +767,20 @@ craft_town_life_alarm(
 	/* (too far out: no matter of the town's) */
 	if (place < 0 || best > 48.0)
 		return;
-	/* (there already, and it has moved on: after it) */
-	if (!craft_town_life_alarmed(life, region) || life->alarm_place != place || life->settled)
+	/* there already, and it has moved on: after it.  Not for a step, nor more
+	 * than once a second: a foe in sight that cannot be got at would be
+	 * looked for a way to on every tick */
+	if (!craft_town_life_alarmed(life, region) ||
+	    ((life->alarm_place != place ||
+	      (life->settled && hypot(life->alarm_from[0] - at[0], life->alarm_from[1] - at[2]) > 2.0)) &&
+	     /* (another region counts its own ticks) */
+	     (region->ticks >= life->alarm_plan || life->alarm_plan > region->ticks + MAX(self->tick_rate, 1u))))
 	{
 		life->think_at = 0;
 		life->place = -2;   /* (none: the way is planned anew) */
+		life->alarm_plan = region->ticks + MAX(self->tick_rate, 1u);
+		life->alarm_from[0] = at[0];
+		life->alarm_from[1] = at[2];
 	}
 	life->alarm_place = place;
 	life->alarm_at[0] = (gint)floor(at[0]);
@@ -796,6 +807,21 @@ craft_town_life_other_house(
 	gint there = lot_of(life->town, (gint)floor(at[0]), (gint)floor(at[2]));
 
 	return there >= 0 && lot_of(life->town, (gint)floor(from[0]), (gint)floor(from[2])) != there;
+}
+
+/**
+ * craft_town_life_alarm_near: (skip)
+ * @life: a guard's life, alarmed
+ * @at: (array fixed-size=3): a place
+ *
+ * Returns: whether what they are called to is about there
+ */
+gboolean
+craft_town_life_alarm_near(
+	CraftTownLife *life,
+	const gdouble *at
+){
+	return hypot(life->alarm_at[0] + 0.5 - at[0], life->alarm_at[2] + 0.5 - at[2]) < 12.0;
 }
 
 /**
@@ -879,7 +905,7 @@ craft_town_life_tick(
 
 		if (!last)
 			memcpy(to, &g_array_index(life->way, gint, 0) + 3 * life->way_at, sizeof to);
-		else if (craft_town_life_alarmed(life, region) && stands(self, region, life->alarm_at[0], life->alarm_at[1], life->alarm_at[2]))
+		else if (craft_town_life_alarmed(life, region))
 			memcpy(to, life->alarm_at, sizeof to);
 		else if (!find_spot(self, region, t, who, life->place, life->doing, (guint32)g_random_int() >> 1, to))
 		{
@@ -890,23 +916,28 @@ craft_town_life_tick(
 		/* what is not loaded is waited for */
 		if (!cell_loaded(region, to[0], to[1], to[2]))
 			return FALSE;
-		leg = find_way(self, region, at, to, last ? 0 : 1);
-		/* an alarm between a table and a wall: beside it will do, but in the
-		 * same house, not at the other side of its wall; or anywhere in it */
-		if (leg == NULL && last && craft_town_life_alarmed(life, region))
+		if (last && craft_town_life_alarmed(life, region))
 		{
-			gint near;
+			/* an alarm between a table and a wall: beside it will do, but in
+			 * the same house, not at the other side of its wall; or anywhere
+			 * in it.  One search a tick: the next try is the next one's */
+			guint near = MIN(life->fails, 3u);
 
-			for (near = 1; leg == NULL && near <= 2; near++)
+			/* (in the air, or in something: beside it from the start) */
+			if (near == 0 && !stands(self, region, to[0], to[1], to[2]))
+				near = life->fails = 1;
+			if (near == 3 && !find_spot(self, region, t, who, life->place, life->doing, (guint32)g_random_int() >> 1, to))
 			{
-				leg = find_way(self, region, at, to, near);
-				if (leg != NULL && leg->len > 0 &&
-				    lot_of(t, g_array_index(leg, gint, leg->len * 3 - 3), g_array_index(leg, gint, leg->len * 3 - 1)) != lot_of(t, to[0], to[2]))
-					g_clear_pointer(&leg, g_array_unref);
+				life->settled = TRUE;
+				return FALSE;
 			}
-			if (leg == NULL && find_spot(self, region, t, who, life->place, life->doing, (guint32)g_random_int() >> 1, to))
-				leg = find_way(self, region, at, to, 0);
+			leg = find_way(self, region, at, to, (near == 3) ? 0 : (gint)near);
+			if (leg != NULL && leg->len > 0 && near < 3 &&
+			    lot_of(t, g_array_index(leg, gint, leg->len * 3 - 3), g_array_index(leg, gint, leg->len * 3 - 1)) != lot_of(t, to[0], to[2]))
+				g_clear_pointer(&leg, g_array_unref);
 		}
+		else
+			leg = find_way(self, region, at, to, last ? 0 : 1);
 		life->leg_at = 0;
 		g_array_set_size(life->leg, 0);
 		if (leg != NULL)

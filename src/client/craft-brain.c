@@ -82,6 +82,7 @@ struct _CraftBrain
 	gint             gate_theirs[3]; /* a whole one that did not count */
 	guint            gate_lit;    /* how often it held the igniter to it */
 	guint            foe;         /* whom it went for last */
+	guint            kit;         /* tries to get what a mine wants */
 	guint            uses;        /* how often what the step names was used, and it still waits */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
@@ -749,6 +750,7 @@ static gboolean box_near (CraftBrain *b, gint *cell);
 static gboolean deep_down (CraftClient *c);
 static gboolean under_ground (CraftClient *c);
 static gboolean under_roof (CraftClient *c);
+static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
 
 /* digs @count of the nearest block that gives @item; FALSE when none is about */
 static gboolean
@@ -977,6 +979,27 @@ mine_towards(
 			/* a stair begins on open, natural ground: not in somebody's kitchen */
 			if (!deep_down(c) && !under_ground(c) && !on_the_land(c))
 				return FALSE;
+			/* no wood grows below: handles for two more pickaxes and a bench to
+			 * make them at go down as well.  One wore its last out and scratched
+			 * its way up through the rock with a cable in its hand (0.97) */
+			if (!deep_down(c) && !under_ground(c) && !resting(b, "kit for below"))
+			{
+				const gchar *lacks = (craft_control_count(b->control, "stick") < 4) ? "stick" :
+				                     (craft_control_count(b->control, "crafting_table") == 0) ? "crafting_table" : NULL;
+
+				if (lacks != NULL)
+				{
+					if (++b->kit > 8)
+					{
+						b->kit = 0;
+						rest(b, "kit for below", 5 * 60 * G_USEC_PER_SEC);
+					}
+					else if (obtain(b, rule, lacks, strcmp(lacks, "stick") == 0 ? 4 : 1))
+						return TRUE;
+				}
+				else
+					b->kit = 0;
+			}
 			/* some way into its layer, where there is more of it than at its rim;
 			 * and where that reaches above the ground, into the rock at least */
 			aim = high - MIN(24, (high - low) / 3);
@@ -1244,7 +1267,7 @@ obtain(
 		if (g_str_has_suffix(r->name, "_log") && !resting(b, "up for wood") && (deep_down(c) || under_ground(c)))
 		{
 			rest(b, "up for wood", RESTS);
-			act(b, rule, "surface", "surface", NULL);
+			climb(b, rule, "surface");
 			return TRUE;
 		}
 	}
@@ -2255,6 +2278,27 @@ at_the_desk(
 	return FALSE;
 }
 
+/* up and out: with a pickaxe, if one can be made of what is carried */
+static void
+climb(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *key
+){
+	CraftClient *c = b->control->client;
+	gint cell[3];
+
+	if (tool_for(c, "stone") == NULL && !resting(b, "pickaxe to climb") && craft_control_count(b->control, "cobblestone") >= 3 &&
+	    craft_control_count(b->control, "stick") >= 2 &&
+	    (craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, cell)))
+	{
+		rest(b, "pickaxe to climb", RESTS / 3);
+		if (obtain(b, rule, "stone_pickaxe", 1))
+			return;
+	}
+	act(b, rule, key, "surface", NULL);
+}
+
 /* somewhere else: on along the way it went, a little to the side */
 static void
 roam(
@@ -2271,7 +2315,7 @@ roam(
 	 * through somebody's house, which is neither) */
 	if (resting(b, "roam") && !resting(b, "surface") && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
 	{
-		act(b, rule, "surface", "surface", NULL);
+		climb(b, rule, "surface");
 		/* (once: if that is no way out either, another direction is) */
 		rest(b, "surface", RESTS / 2);
 		return;
@@ -3282,7 +3326,7 @@ craft_brain_frame(
 			b->hid = FALSE;
 			b->hole = G_MININT;
 			b->night_since = 0;
-			act(b, CRAFT_BRAIN_RULE_NIGHT, NULL, "surface", NULL);
+			climb(b, CRAFT_BRAIN_RULE_NIGHT, NULL);
 			return;
 		}
 		/* (twice dead in the same place: what lies there may lie) */

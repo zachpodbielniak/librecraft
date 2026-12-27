@@ -244,7 +244,7 @@ chapters:
         goal: { place: [portal_frame], count: 10 }
       - id: ember
         title: Bring home ember crystals
-        text: "Press {use} on the frame with a portal igniter in hand, then stand in the portal for two seconds. Down there ember ore glows in the rock. Take a weapon and food: what lives there hits hard."
+        text: "Press {use} on the frame with a portal igniter in hand, then stand in the portal for two seconds. Ember ore glows in the rock down there. Wear armour, take a sword and food: what lives there hits hard."
         goal: { have: [ember_crystal], count: 8 }
       - id: carbide
         title: Research tungsten carbide

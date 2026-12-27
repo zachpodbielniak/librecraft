@@ -982,7 +982,8 @@ on_surface(
 	CraftControl *self = user_data;
 
 	WORLD_OR_LEAVE;
-	(void)craft_control_begin(self, "surface", call, step_surface, 120.0);
+	/* (from the bottom of the world with a stone pickaxe, or a few steps by hand) */
+	(void)craft_control_begin(self, "surface", call, step_surface, 240.0);
 }
 
 /* whether the server said since the job began that what lies here does not fit */

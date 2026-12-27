@@ -3686,6 +3686,33 @@ test_turret(
 		bot_pump(b, 50);
 	bot_pump(b, 3000);
 	g_assert_cmpuint(count_kind(b, "zombie", NULL), ==, 1);
+
+	/* (0.97) its wire cut it says so, and so does a bench that never had one:
+	 * "making 4 silicon wafer" was all there was to read */
+	{
+		g_autofree gchar *cut = g_strdup_printf("/fill %d 65 %d %d 65 %d air", x - 1, z, x - 1, z);
+		g_autofree gchar *bench = g_strdup_printf("/fill %d 65 %d %d 65 %d machining_bench", x + 3, z, x + 3, z);
+		g_autofree gchar *silicon = g_strdup_printf("/put %d 65 %d silicon 8", x + 3, z);
+		g_autofree gchar *turret = NULL;
+		g_autofree gchar *machine = NULL;
+
+		command(w, cut);
+		command(w, bench);
+		command(w, silicon);
+		bot_pump(b, 1000);
+		open_near(w, x, 65, z);
+		/* (what an earlier window said is still there until this one speaks) */
+		bot_pump(b, 600);
+		turret = g_variant_print(b->container_props, FALSE);
+		g_assert_nonnull(strstr(turret, "no power: it takes"));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+		open_near(w, x + 3, 65, z);
+		bot_pump(b, 600);
+		machine = g_variant_print(b->container_props, FALSE);
+		g_assert_nonnull(strstr(machine, "making"));
+		g_assert_nonnull(strstr(machine, "no power: it takes 1.5 kW"));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+	}
 }
 
 /* select the hotbar slot holding @item (it must be in the hotbar) */

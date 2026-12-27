@@ -82,6 +82,16 @@ struct _CraftBrain
 	gint             gate_theirs[3]; /* a whole one that did not count */
 	guint            gate_lit;    /* how often it held the igniter to it */
 	guint            foe;         /* whom it went for last */
+	/* a machine that works for it (0.97) */
+	guint            work_phase;
+	gchar           *work;        /* (owned) (nullable) its block */
+	gchar           *work_out;    /* (owned) (nullable) what it makes */
+	GPtrArray       *work_in;     /* (owned) (nullable) (element-type utf8) */
+	guint            work_put;
+	guint            work_tries;
+	guint            work_taken;
+	gdouble          work_seconds;
+	gboolean         work_dark;
 	guint            kit;         /* tries to get what a mine wants */
 	guint            uses;        /* how often what the step names was used, and it still waits */
 	guint            mined;       /* legs dug towards an ore out of sight */
@@ -753,6 +763,7 @@ static gboolean deep_down (CraftClient *c);
 static gboolean under_ground (CraftClient *c);
 static gboolean under_roof (CraftClient *c);
 static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
+static gboolean work (CraftBrain *b, CraftBrainRule rule, const CraftRecipeEntry *e, guint runs, const gchar *out);
 
 /* digs @count of the nearest block that gives @item; FALSE when none is about */
 static gboolean
@@ -1236,6 +1247,8 @@ obtain(
 			return TRUE;
 		}
 		json_object_unref(o);
+		if (s->entry->kind == CRAFT_RECIPE_KIND_MACHINE && work(b, rule, s->entry, s->runs, s->name))
+			return TRUE;
 	}
 	/* 2. what is missing for that */
 	for (i = 0; i < plan->raw->len; i++)
@@ -2120,6 +2133,217 @@ wire_up(
 	return stoke(b, rule, far);
 }
 
+/* ── the machines ────────────────────────────────────────────────────── */
+
+enum { WORK_NONE, WORK_LOAD, WORK_RUN, WORK_COLLECT };
+
+static void
+work_over(
+	CraftBrain *b
+){
+	b->work_phase = WORK_NONE;
+	b->work_dark = FALSE;
+	g_clear_pointer(&b->work, g_free);
+	g_clear_pointer(&b->work_out, g_free);
+	g_clear_pointer(&b->work_in, g_ptr_array_unref);
+}
+
+/*
+ * work:
+ *
+ * Something a workshop machine makes (0.97): the machine set up if none is
+ * about, and opened with what it takes in the bag.  What follows is
+ * work_window() and work_on(): in with it, power if it says it has none, a
+ * wait, and out with what it made.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+work(
+	CraftBrain             *b,
+	CraftBrainRule          rule,
+	const CraftRecipeEntry *e,
+	guint                   runs,
+	const gchar            *out
+){
+	CraftClient *c = b->control->client;
+	gint cell[3];
+	guint i;
+
+	if (e->station == NULL || lrg_voxel_block_registry_lookup(c->registry, e->station) == LRG_VOXEL_AIR)
+		return FALSE;
+	if (!craft_control_nearest(b->control, e->station, 32, TRUE, cell))
+	{
+		if (resting(b, "place machine"))
+			return FALSE;
+		if (craft_control_count(b->control, e->station) > 0)
+		{
+			act(b, rule, "place machine", "place", with_string("with", e->station));
+			return TRUE;
+		}
+		return strcmp(e->station, out) != 0 && obtain(b, rule, e->station, 1);
+	}
+	work_over(b);
+	/* (what was tried at the desk says nothing about this one) */
+	b->bad_sides = 0;
+	g_hash_table_remove(b->rests, "stoke");
+	g_hash_table_remove(b->rests, "wire up");
+	b->work = g_strdup(e->station);
+	b->work_out = g_strdup(out);
+	b->work_in = g_ptr_array_new_with_free_func(g_free);
+	for (i = 0; i < e->inputs->len; i++)
+	{
+		const gchar *name = ((CraftRecipePart *)g_ptr_array_index(e->inputs, i))->name;
+
+		if (name[0] != '#')
+			g_ptr_array_add(b->work_in, g_strdup(name));
+	}
+	b->work_seconds = CLAMP(e->seconds * MAX(runs, 1u), 5.0, 240.0);
+	b->work_put = 0;
+	b->work_tries = 0;
+	b->work_phase = WORK_LOAD;
+	act(b, rule, NULL, "use", with_string("block", e->station));
+	return TRUE;
+}
+
+/* the machine's window is open: FALSE when there is nothing more to do in it */
+static gboolean
+work_window(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	guint16 out = craft_item_registry_lookup(c->items, b->work_out);
+	gboolean dark = FALSE;
+	gboolean making = FALSE;
+	gboolean stuck = FALSE;
+	GVariantIter it;
+	const gchar *key;
+	GVariant *v;
+	guint i;
+
+	if (c->container_props == NULL)
+		return FALSE;
+	/* in with what it takes, one kind after the other */
+	while (b->work_phase == WORK_LOAD && b->work_put < b->work_in->len)
+	{
+		const gchar *name = g_ptr_array_index(b->work_in, b->work_put++);
+
+		if (craft_control_count(b->control, name) > 0)
+		{
+			JsonObject *o = with_string("item", name);
+
+			json_object_set_boolean_member(o, "shift", TRUE);
+			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+			return TRUE;
+		}
+	}
+	/* out with what it made: the slot of it that is highest on the screen, as
+	 * the bag is below */
+	for (i = 0; i < c->container_size; i++)
+		if (!craft_item_stack_is_empty(&c->container[i]) && c->container[i].item == out && !resting(b, "take out"))
+		{
+			const GArray *slots = craft_input_slots();
+			const CraftScreenSlot *top = NULL;
+			JsonObject *o;
+			guint k;
+
+			for (k = 0; slots != NULL && k < slots->len; k++)
+			{
+				const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, k);
+
+				if (s->item == out && (top == NULL || s->y < top->y))
+					top = s;
+			}
+			if (top == NULL)
+				break;
+			/* (no room for it: not for ever) */
+			if (++b->work_taken > 4)
+			{
+				b->work_taken = 0;
+				rest(b, "take out", 30 * G_USEC_PER_SEC);
+			}
+			o = json_object_new();
+			json_object_set_double_member(o, "x", top->x + top->size / 2);
+			json_object_set_double_member(o, "y", top->y + top->size / 2);
+			json_object_set_boolean_member(o, "shift", TRUE);
+			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+			return TRUE;
+		}
+	b->work_taken = 0;
+	g_variant_iter_init(&it, c->container_props);
+	while (g_variant_iter_next(&it, "{&sv}", &key, &v))
+	{
+		dark |= g_str_has_prefix(key, "text:no power");
+		making |= g_str_has_prefix(key, "text:making");
+		stuck |= g_str_has_prefix(key, "text:voltage") || strstr(key, "clean, closed room") != NULL;
+		g_variant_unref(v);
+	}
+	/* (what this one cannot see to: another way, or later) */
+	if (stuck || (!making && b->work_phase == WORK_COLLECT) || ++b->work_tries > 10)
+	{
+		g_autofree gchar *k = g_strdup_printf("make %s", b->work_out);
+
+		if (stuck || b->work_tries > 10)
+		{
+			note(b, "%s: it does not work here", b->work);
+			rest(b, k, RESTS * 4);
+		}
+		work_over(b);
+		return FALSE;
+	}
+	b->work_dark = dark;
+	b->work_phase = WORK_RUN;
+	rest(b, "working", dark ? 0 : (gint64)(b->work_seconds * G_USEC_PER_SEC));
+	b->work_seconds = 15.0;
+	return FALSE;
+}
+
+/* a machine is at work for one: power for it, a wait, and then back to it */
+static gboolean
+work_on(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	JsonObject *o;
+	gint cell[3];
+
+	if (b->work_phase == WORK_LOAD)
+	{
+		/* (its window did not come up) */
+		work_over(b);
+		return FALSE;
+	}
+	if (b->work_dark)
+	{
+		b->work_dark = FALSE;
+		if (wire_up(b, rule, b->work))
+		{
+			/* (until it is wired and fed: that takes several goes) */
+			b->work_dark = b->key == NULL || strcmp(b->key, "stoke") != 0;
+			if (++b->work_tries > 40)
+				work_over(b);
+			return TRUE;
+		}
+		rest(b, "working", 15 * G_USEC_PER_SEC);
+	}
+	if (resting(b, "working"))
+	{
+		o = json_object_new();
+		json_object_set_double_member(o, "seconds", 8.0);
+		act(b, rule, NULL, "wait", o);
+		return TRUE;
+	}
+	/* (gone, or far off after a death: let it be) */
+	if (!craft_control_nearest(b->control, b->work, 48, TRUE, cell) || ++b->work_tries > 40)
+	{
+		work_over(b);
+		return FALSE;
+	}
+	b->work_phase = WORK_COLLECT;
+	act(b, rule, NULL, "use", with_string("block", b->work));
+	return TRUE;
+}
+
 /*
  * study:
  *
@@ -2869,6 +3093,9 @@ follow(
 	guint id;
 	const gchar *title = "";
 
+	/* what a machine makes is waited for, and fetched out of it */
+	if (b->work_phase != WORK_NONE && work_on(b, rule))
+		return;
 	/* what the desk had too much of is wanted for the next thing: a portal stood
 	 * for want of the obsidian that lay in it */
 	/* (what is known needs no power any more: the desk was still held to be dark
@@ -3406,6 +3633,9 @@ craft_brain_frame(
 		b->emptying = FALSE;
 		b->taken = 0;
 	}
+	/* and a machine */
+	if ((b->work_phase == WORK_LOAD || b->work_phase == WORK_COLLECT) && s.window && g_strcmp0(c->container_kind, "processor") == 0 && work_window(b))
+		return;
 	/* the desk is worked before its window is shut */
 	if (b->study >= 0 && s.window && g_strcmp0(c->container_kind, "research_desk") == 0)
 	{
@@ -3701,6 +3931,9 @@ craft_brain_free(
 	g_hash_table_unref(b->rests);
 	g_hash_table_unref(b->searched);
 	g_ptr_array_unref(b->journal);
+	g_free(b->work);
+	g_free(b->work_out);
+	g_clear_pointer(&b->work_in, g_ptr_array_unref);
 	g_free(b->no_judge);
 	g_free(b->read);
 	g_free(b->target);

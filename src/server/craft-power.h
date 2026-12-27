@@ -603,6 +603,13 @@ craft_power_solve(
 CraftPowerTable *
 craft_power_table_get_default(void);
 
+gchar *
+craft_power_trouble(
+	const CraftPowerSpec *spec,
+	CraftPowerFault       fault,
+	gdouble               volts
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_POWER_H */

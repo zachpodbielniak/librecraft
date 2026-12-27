@@ -38,6 +38,12 @@ struct _CraftTurret
 	gdouble           aim[2];    /* a computer's aim: yaw, pitch (degrees) */
 	gboolean          fire_now;  /* a computer asked for one shot */
 	CraftPowerFlow    power;
+	/* why it does nothing, for its window (0.97): it was silent about it */
+	CraftPowerFault   fault;
+	gdouble           volts;
+	gboolean          starved;   /* less power than it takes */
+	gboolean          armed;     /* a gun is in it that fires here */
+	gboolean          loaded;    /* and rounds for it */
 	gboolean          firing;
 };
 
@@ -176,6 +182,19 @@ craft_turret_tick(
 	gint slot;
 
 	self->firing = FALSE;
+	{
+		gboolean starved = ps != NULL && self->power.given < ps->watts * 0.9;
+		gboolean armed = spec != NULL && spec->magazine > 0 && (ctx->server->firearms || g_strcmp0(spec->calibre, "bolt") == 0);
+		gboolean loaded = armed && round_slot(self, ctx, spec->calibre) >= 0;
+
+		if (starved != self->starved || armed != self->armed || loaded != self->loaded || self->fault != self->power.fault)
+			craft_block_entity_changed(entity);
+		self->starved = starved;
+		self->armed = armed;
+		self->loaded = loaded;
+		self->fault = self->power.fault;
+		self->volts = self->power.voltage;
+	}
 	/* without power, a gun, or its rounds, or before its rate allows: nothing */
 	if ((ps != NULL && self->power.given < ps->watts * 0.9) || spec == NULL || spec->magazine == 0 ||
 	    ctx->region->ticks < self->ready || (slot = round_slot(self, ctx, spec->calibre)) < 0 ||
@@ -304,6 +323,17 @@ craft_turret_describe(
 
 	g_variant_dict_insert(props, "title", "s", "Sentry turret");
 	g_variant_dict_insert(props, mode, "s", "");
+	if (self->starved && turret_spec() != NULL)
+	{
+		g_autofree gchar *what = craft_power_trouble(turret_spec(), (self->fault == CRAFT_POWER_FAULT_NONE) ? CRAFT_POWER_FAULT_NO_VOLTAGE : self->fault, self->volts);
+		g_autofree gchar *line = g_strdup_printf("text:%s", what);
+
+		g_variant_dict_insert(props, line, "s", "");
+	}
+	if (!self->armed)
+		g_variant_dict_insert(props, "text:it has no gun: one that holds more than one round goes in the first slot", "s", "");
+	else if (!self->loaded)
+		g_variant_dict_insert(props, "text:it has no rounds for its gun", "s", "");
 	g_variant_dict_insert(props, "button:0:hostile", "s", g_strcmp0(self->mode, "hostile") == 0 ? "*Hostile" : "Hostile");
 	g_variant_dict_insert(props, "button:1:all", "s", g_strcmp0(self->mode, "all") == 0 ? "*All mobs" : "All mobs");
 	g_variant_dict_insert(props, "button:2:none", "s", g_strcmp0(self->mode, "none") == 0 ? "*Hold fire" : "Hold fire");

@@ -990,6 +990,26 @@ test_says_how_to_wire(
 	}
 }
 
+/* what a machine that stands still says of its power (0.97) */
+static void
+test_trouble(
+	Fixture       *f,
+	gconstpointer  data
+){
+	const CraftPowerSpec *bench = craft_power_table_get_spec(f->table, "machining_bench");
+	const CraftPowerSpec *etcher = craft_power_table_get_spec(f->table, "chip_etcher");
+	g_autofree gchar *fine = craft_power_trouble(bench, CRAFT_POWER_FAULT_NONE, 240.0);
+	g_autofree gchar *alone = craft_power_trouble(bench, CRAFT_POWER_FAULT_UNCONNECTED, 0.0);
+	g_autofree gchar *weak = craft_power_trouble(etcher, CRAFT_POWER_FAULT_UNDERVOLTAGE, 240.0);
+	g_autofree gchar *burnt = craft_power_trouble(bench, CRAFT_POWER_FAULT_BURNT, 240.0);
+
+	(void)data;
+	g_assert_null(fine);
+	g_assert_cmpstr(alone, ==, "no power: it takes 1.5 kW of AC, 200 to 250 V, by wire from a generator");
+	g_assert_cmpstr(weak, ==, "voltage too low: 240 V, and it takes 440 to 520; a transformer goes between");
+	g_assert_cmpstr(burnt, ==, "no power: burnt out");
+}
+
 /* ── hostile devices, saves and tables ───────────────────────────────── */
 
 typedef struct _HostileDevice
@@ -1251,6 +1271,7 @@ main(
 	g_test_add("/power/geothermal", Fixture, NULL, setup, test_geothermal, teardown);
 	g_test_add("/power/save-load", Fixture, NULL, setup, test_save_load, teardown);
 	g_test_add("/power/says-how-to-wire", Fixture, NULL, setup, test_says_how_to_wire, teardown);
+	g_test_add("/power/trouble", Fixture, NULL, setup, test_trouble, teardown);
 	g_test_add("/power/hostile-device", Fixture, NULL, setup, test_hostile_device, teardown);
 	g_test_add("/power/furnace-output", Fixture, NULL, setup, test_furnace_output, teardown);
 	g_test_add("/power/legacy-burn-bounded", Fixture, NULL, setup, test_legacy_burn_bounded, teardown);

@@ -247,6 +247,43 @@ craft_power_fault_to_string(
 }
 
 /**
+ * craft_power_trouble: (skip)
+ * @spec: what the device takes
+ * @fault: what is wrong at its port
+ * @volts: the voltage there
+ *
+ * What a player reads in the window of a machine that stands still, and what
+ * to do about it (0.97): "Making 4 silicon wafers" was all an unconnected
+ * bench had to say.
+ *
+ * Returns: (transfer full) (nullable): a line, %NULL when nothing is wrong
+ */
+gchar *
+craft_power_trouble(
+	const CraftPowerSpec *spec,
+	CraftPowerFault       fault,
+	gdouble               volts
+){
+	const gchar *kind = (spec->current == CRAFT_POWER_DC) ? "DC" : "AC";
+	g_autofree gchar *watts = (spec->watts >= 1000.0) ? g_strdup_printf("%g kW", spec->watts / 1000.0) : g_strdup_printf("%g W", spec->watts);
+
+	switch (fault)
+	{
+	case CRAFT_POWER_FAULT_NONE:
+		return NULL;
+	case CRAFT_POWER_FAULT_UNCONNECTED:
+	case CRAFT_POWER_FAULT_NO_VOLTAGE:
+		return g_strdup_printf("no power: it takes %s of %s, %.0f to %.0f V, by wire from a generator", watts, kind, spec->min_voltage, spec->max_voltage);
+	case CRAFT_POWER_FAULT_UNDERVOLTAGE:
+	case CRAFT_POWER_FAULT_OVERVOLTAGE:
+		return g_strdup_printf("%s: %.0f V, and it takes %.0f to %.0f; a transformer goes between", craft_power_fault_to_string(fault), volts,
+		                       spec->min_voltage, spec->max_voltage);
+	default:
+		return g_strdup_printf("no power: %s", craft_power_fault_to_string(fault));
+	}
+}
+
+/**
  * craft_power_failures_from_string:
  * @text: forgiving, damage or harsh
  * @out: (out): the mode

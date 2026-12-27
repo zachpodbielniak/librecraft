@@ -361,6 +361,9 @@ struct _CraftProcessor
 	guint               burn_full; /* the last fuel's ticks */
 	gint                drop;      /* the fall below to water, as of its last look (-1: none) */
 	CraftPowerFlow      power;
+	CraftPowerFault     fault;       /* what was wrong with it at the last tick (0.97) */
+	gdouble             volts;
+	gdouble             share;       /* how much of what it wants it got */
 	gboolean            running;
 	gboolean              on_mars;   /* seen as it ticks (0.80) */
 	gboolean              dusty;     /* it needs a closed room and is in none (0.83) */
@@ -738,6 +741,18 @@ craft_processor_tick(
 	}
 	if (self->burn > 0)
 		self->burn--;
+	if (self->machine->power == CRAFT_PROCESSOR_ELECTRIC)
+	{
+		const CraftPowerSpec *spec = power_spec(self);
+		gdouble share = (spec != NULL && spec->watts > 0.0) ? CLAMP(self->power.given / spec->watts, 0.0, 1.0) : 1.0;
+
+		/* its window says so when that changes */
+		if (self->fault != self->power.fault || fabs(share - self->share) > 0.02)
+			craft_block_entity_changed(entity);
+		self->fault = self->power.fault;
+		self->volts = self->power.voltage;
+		self->share = share;
+	}
 	memset(&self->power, 0, sizeof(self->power));
 	self->running = (step > 0.0);
 	if (self->running != was || self->running)
@@ -799,6 +814,18 @@ craft_processor_describe(
 		line = g_strdup(self->dusty ? "text:idle: it needs a clean, closed room" : needs_mars(self) ? "text:idle: it takes carbon dioxide from the air of Mars"
 		                                 : "text:idle: put in what a recipe needs");
 	g_variant_dict_insert(props, line, "s", "");
+	/* why nothing moves, or not as fast as it might */
+	if (self->machine->power == CRAFT_PROCESSOR_ELECTRIC && power_spec(self) != NULL)
+	{
+		const CraftPowerSpec *spec = power_spec(self);
+		g_autofree gchar *what = craft_power_trouble(spec, (self->fault == CRAFT_POWER_FAULT_NONE && self->working != NULL && self->share < 0.05)
+		                                                   ? CRAFT_POWER_FAULT_NO_VOLTAGE : self->fault, self->volts);
+		g_autofree gchar *said = (what != NULL) ? g_strdup_printf("text:%s", what)
+		                         : (self->working != NULL && self->share < 0.95) ? g_strdup_printf("text:slow: it gets %.0f %% of the power it wants", 100.0 * self->share) : NULL;
+
+		if (said != NULL)
+			g_variant_dict_insert(props, said, "s", "");
+	}
 	if (self->dusty && self->working != NULL)
 		g_variant_dict_insert(props, "text:it stands still: it needs a clean, closed room", "s", "");
 	if (self->machine->tool && self->drop >= 0)

@@ -72,6 +72,9 @@ struct _CraftBrain
 	guint            wire_side;   /* which side of it is being wired */
 	guint            bad_sides;   /* bits: where that did not go */
 	gboolean         stoking;     /* it opened a generator to put coal in */
+	gboolean         leftover;    /* a whole stack went into the desk, and only some of it is used */
+	gboolean         emptying;    /* it opened the desk to take that back */
+	guint            taken;       /* clicks spent on that */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
 	gboolean         far_to_go;   /* the guide leads somewhere far off: it does not stop for what is not near */
@@ -2186,6 +2189,7 @@ at_the_desk(
 
 		if (sample_held(c, &n->samples[b->put], &name) > 0)
 		{
+			b->leftover |= sample_held(c, &n->samples[b->put], &name) > n->samples[b->put].count;
 			b->put++;
 			o = with_string("item", name);
 			json_object_set_boolean_member(o, "shift", TRUE);
@@ -2436,6 +2440,16 @@ follow(
 	guint id;
 	const gchar *title = "";
 
+	/* what the desk had too much of is wanted for the next thing: a portal stood
+	 * for want of the obsidian that lay in it */
+	if (b->leftover && !b->dark && !resting(b, "studying") && craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
+	{
+		b->leftover = FALSE;
+		b->emptying = TRUE;
+		b->taken = 0;
+		act(b, rule, NULL, "use", with_string("block", "research_desk"));
+		return;
+	}
 	/* a step about research is the desk's, whatever verb it was read as */
 	if (c->guide != NULL)
 		g_variant_get_child(c->guide, 1, "&s", &title);
@@ -2864,6 +2878,26 @@ craft_brain_frame(
 		json_object_set_boolean_member(o, "shift", TRUE);
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
 		return;
+	}
+	/* what the desk did not use comes out again, stack by stack */
+	if (b->emptying && s.window && g_strcmp0(c->container_kind, "research_desk") == 0)
+	{
+		guint i;
+
+		for (i = 0; i < c->container_size && i < 9; i++)
+			if (!craft_item_stack_is_empty(&c->container[i]) && !resting(b, "take back"))
+			{
+				JsonObject *o = with_string("item", craft_item_registry_get(c->items, c->container[i].item)->name);
+
+				/* (once for each slot: what does not come stays) */
+				if (++b->taken > c->container_size)
+					rest(b, "take back", RESTS);
+				json_object_set_boolean_member(o, "shift", TRUE);
+				act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+				return;
+			}
+		b->emptying = FALSE;
+		b->taken = 0;
 	}
 	/* the desk is worked before its window is shut */
 	if (b->study >= 0 && s.window && g_strcmp0(c->container_kind, "research_desk") == 0)

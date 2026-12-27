@@ -506,8 +506,12 @@ test_goals(
 	g_assert_cmpstr(b->guide_chapter, ==, "Second things");
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
 
-	/* research */
+	/* research; a meal is passed over while one is full (0.97), but not in a
+	 * chapter one has asked for */
 	command(w, "/research grant Hero research");
+	BOT_WAIT(b, !AT("Research"));
+	g_assert_false(AT("Eat"));
+	command(w, "/guide chapter second");
 	BOT_WAIT(b, AT("Eat"));
 
 	/* consume: with a full stomach nothing is eaten and nothing counts */
@@ -603,6 +607,7 @@ test_commands(
 	g_assert_cmpuint(b->guide_packets, ==, packets);
 	/* on: where it was; what is true already is seen at the next look */
 	command(w, "/guide on");
+	command(w, "/guide chapter second");
 	BOT_WAIT(b, AT("Eat"));
 	command(w, "/guide restart");
 	BOT_WAIT(b, AT("Get logs"));

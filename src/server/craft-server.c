@@ -1008,7 +1008,8 @@ static gboolean
 kind_biome(
 	const gchar *name
 ){
-	static const gchar *const kind[] = { "plains", "forest", "birch_forest", "deep_forest", "flower_field", "savanna", NULL };
+	/* (not the deep forest: under its roof no animal lives) */
+	static const gchar *const kind[] = { "plains", "forest", "birch_forest", "flower_field", "savanna", NULL };
 
 	return name != NULL && g_strv_contains(kind, name);
 }
@@ -1030,6 +1031,7 @@ kind_ground(
 	gint h = craft_world_generator_surface_height(self->generator, x, z);
 	gint k;
 	guint woods = 0;
+	guint grass = 0;
 
 	if (!kind_biome(craft_world_generator_biome_at(self->generator, x, z)) || h < sea_level + 2 || h > sea_level + 50)
 		return FALSE;
@@ -1046,15 +1048,17 @@ kind_ground(
 			return FALSE;
 		woods += (biome != NULL && strstr(biome, "forest") != NULL) ? 1 : 0;
 	}
-	/* (plains have a tree here and there: a wood within a minute's walk will do) */
-	for (k = 0; k < 16 && woods == 0; k++)
+	/* (plains have a tree here and there: a wood within a minute's walk will do;
+	 * and open grass within that, where animals graze) */
+	for (k = 0; k < 16; k++)
 	{
 		gdouble a = k * G_PI / 8.0;
 		const gchar *biome = craft_world_generator_biome_at(self->generator, x + (gint)(cos(a) * 110.0), z + (gint)(sin(a) * 110.0));
 
 		woods += (biome != NULL && (strstr(biome, "forest") != NULL || strcmp(biome, "savanna") == 0)) ? 1 : 0;
+		grass += (biome != NULL && (strcmp(biome, "plains") == 0 || strcmp(biome, "flower_field") == 0 || strcmp(biome, "savanna") == 0)) ? 1 : 0;
 	}
-	return woods > 0;
+	return woods > 0 && grass > 1;
 }
 
 /*
@@ -1071,9 +1075,12 @@ find_spawn(
 	gint      sea_level
 ){
 	gint r;
+	/* well inside the border: whoever stands outside it cannot take a step */
+	gint most = MIN(1600, (gint)MIN(self->level->border, 100000) - 128 -
+	                      (gint)craft_config_get_int(self->config, "server.world.spawn_radius"));
 
 	if (craft_world_generator_city_cell(self->generator) == 0 && g_str_has_prefix(craft_world_generator_get_kind(self->generator), "overworld"))
-		for (r = 0; r <= 1600; r += 40)
+		for (r = 0; r <= most; r += 40)
 		{
 			gint n = MAX(1, r / 8);
 			gint k;

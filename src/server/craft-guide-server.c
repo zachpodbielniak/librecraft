@@ -134,9 +134,37 @@ applies(
 	return TRUE;
 }
 
+/* sated: a step that asks to eat or drink cannot be done now, for there is no
+ * room (0.97: "eat something" was what a full player read for half a day) */
+static gboolean
+sated(
+	CraftServer          *self,
+	const CraftSession   *s,
+	const CraftGuideStep *step
+){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+	guint i;
+
+	if (step->goal != CRAFT_GUIDE_GOAL_CONSUME)
+		return FALSE;
+	for (i = 0; step->names[i] != NULL; i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(self->items, craft_item_registry_lookup(self->items, step->names[i]));
+
+		if (def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 18.0)
+			return FALSE;
+		if (strstr(step->names[i], "water") != NULL && (ms == NULL || !ms->need_water || s->thirst < 18.0))
+			return FALSE;
+		/* (medicine and the like: always) */
+		if (def != NULL && def->kind != CRAFT_ITEM_KIND_FOOD && strstr(step->names[i], "water") == NULL)
+			return FALSE;
+	}
+	return TRUE;
+}
+
 /* current: the step @s is at: the first not done of the chapter they asked
  * for, else of the guide; NULL when all are.  A night to live through is
- * passed over while it is far off (0.97): "see the morning" at midday had one
+ * passed over while it is far off, a meal while there is no room for it (0.97): "see the morning" at midday had one
  * stand about for most of a day */
 static const CraftGuideStep *
 current(
@@ -157,7 +185,7 @@ current(
 
 		if (progress_of(s, step) == DONE || !applies(self, step))
 			continue;
-		if (step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING &&
+		if (((step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING) || sated(self, s, step)) &&
 		    g_strcmp0(step->chapter, s->guide_chapter) != 0)
 		{
 			if (later == NULL)

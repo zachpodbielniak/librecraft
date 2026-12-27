@@ -1045,7 +1045,8 @@ craft_power_unit_tick(
 				/* what the pipes would not take goes back where it came from */
 				if (given < got)
 					craft_entity_tick_pour_fluid(ctx, x, y - 1, z, "water", got - given);
-				self->running = RUN_HOLD;
+				if (given > 0)
+					self->running = RUN_HOLD;
 			}
 		}
 		break;
@@ -1360,7 +1361,7 @@ craft_power_unit_describe(
 			if (s->kind == CRAFT_POWER_KIND_FURNACE)
 				add_bar(props, "Smelting", self->progress);
 			/* (0.97) a pump beside a lake, or on a dry one, had power and did nothing */
-			if (s->kind == CRAFT_POWER_KIND_PUMP)
+			if (s->kind == CRAFT_POWER_KIND_PUMP && f0->given >= s->watts * 0.9)
 				g_variant_dict_insert(props, self->running > 0 ? "text:It pumps the water under it" :
 				                      "text:No water under it, or no room in the pipes", "s", "");
 		}

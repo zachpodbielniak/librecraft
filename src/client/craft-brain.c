@@ -1664,7 +1664,27 @@ follow(
 		roam(b, CRAFT_BRAIN_RULE_ROAM);
 		return;
 	}
-	switch (b->step)
+	/* a place is shown only by a step that is about getting there, or about
+	 * somebody who is there (0.97): "go shopping" was read as a search, and it
+	 * emptied the cupboards of a whole town */
+	if (there && c->train == 0 && c->vehicle == 0)
+	{
+		static const gchar *const people[] = { "human", "trader_*", NULL };
+		gdouble far = 0.0;
+		guint who = (hypot(x - c->pos[0], z - c->pos[2]) < 8.0) ? nearest_of(c, people, 9.0, &far) : 0;
+
+		if (who != 0 && !resting(b, "meet"))
+		{
+			g_autofree gchar *id = g_strdup_printf("%u", who);
+			JsonObject *o = with_string("entity", id);
+
+			json_object_set_boolean_member(o, "sneak", b->read != NULL && strstr(b->read, "to talk") != NULL);
+			rest(b, "meet", 6 * G_USEC_PER_SEC);
+			act(b, rule, "step", "use", o);
+			return;
+		}
+	}
+	switch ((there && hypot(x - c->pos[0], z - c->pos[2]) > 6.0) ? CRAFT_BRAIN_STEP_GO : b->step)
 	{
 	case CRAFT_BRAIN_STEP_GATHER:
 	case CRAFT_BRAIN_STEP_CRAFT:

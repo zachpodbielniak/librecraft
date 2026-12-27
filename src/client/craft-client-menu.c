@@ -136,7 +136,7 @@ struct _CraftClientMenu
 
 static const gchar *const generators[] = { "mode", "overworld4", "city4", "mainline3", "overworld3", "city3", "mainline2", "city2", "mainline", "overworld2", "city", "overworld", "classic", "flat", "void" };
 static const gchar *const generator_names[] = {
-	"The mode's own", "Overworld", "Cities", "The endless line", "Overworld (0.67)", "Cities (0.96)", "The endless line (0.96)", "Cities (0.67)", "The endless line (0.75)", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
+	"The mode's own", "Overworld", "Cities", "The endless line", "Overworld (0.67)", "Cities (0.97, first)", "The endless line (0.97, first)", "Cities (0.67)", "The endless line (0.75)", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
 };
 static const gchar *const generator_help[] = {
 	"Whatever the world mode makes its worlds with",

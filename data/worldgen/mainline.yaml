@@ -52,7 +52,7 @@ zones:
 #                  mound, pile and car: see docs/world/mainline.org
 #                  `when` draws a step with one lock only; `spots` puts a
 #                  block at one of several places; `since: 2` only on
-#                  lines of the kind mainline2 (what is new in a site: an
+#                  lines of the kinds mainline2 and 3 (what is new in a site: an
 #                  older line stays as it was), `until: 1` only on older
 sites:
   # ── in settlements ─────────────────────────────────────────────────────

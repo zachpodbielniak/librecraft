@@ -1075,6 +1075,26 @@ craft_rack_bay_command(
 	return g_strdup("usage: /bay list | take [UNIT] | job JOB | mend | end | offer FROM TO PRICE | off [UNIT] | on [UNIT] | withdraw [UNIT]");
 }
 
+/* a line in the chat of one player, wherever they are (from any thread) */
+static void
+tell_one(
+	CraftServer *server,
+	const gchar *who,
+	const gchar *format,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	ChatLine *line = g_new0(ChatLine, 1);
+	g_autofree gchar *at = g_strdup_printf("%d %d %d", x, y, z);
+	g_auto(GStrv) parts = g_strsplit(format, "@", 2);
+
+	line->announce = TRUE;
+	line->only = g_strdup(who);
+	line->text = g_strjoinv(at, parts);
+	g_async_queue_push(server->chat, line);
+}
+
 /* one second of a rack: power, heat, work */
 static void
 settle(
@@ -1212,16 +1232,21 @@ settle(
 		self->tripped = TRUE;
 		craft_region_sound(server, ctx->region, "rack_trip", x + 0.5, y + 0.5, z + 0.5);
 		/* (0.97) its owner hears of it wherever they are: it went dark, and who
-		 * was not beside it found out by the compute that was missing */
+		 * was not beside it found out by the compute that was missing.  So do
+		 * those who rent units in it, though the button is not theirs */
 		if (craft_block_entity_get_owner(entity) != NULL)
+			tell_one(server, craft_block_entity_get_owner(entity),
+			         "Your rack at @ was too hot: its emergency shutoff has opened. Let it cool, find out why, and press Reset in its window.",
+			         x, y, z);
+		for (i = 0; i < MAX_BAYS; i++)
 		{
-			ChatLine *line = g_new0(ChatLine, 1);
+			guint k;
 
-			line->announce = TRUE;
-			line->only = g_strdup(craft_block_entity_get_owner(entity));
-			line->text = g_strdup_printf("Your rack at %d %d %d was too hot: its emergency shutoff has opened. Let it cool, find out why, and press Reset in its window.",
-			                             x, y, z);
-			g_async_queue_push(server->chat, line);
+			for (k = 0; k < i && g_strcmp0(self->bays[k].tenant, self->bays[i].tenant) != 0; k++)
+				;
+			if (k == i && self->bays[i].tenant != NULL && g_strcmp0(self->bays[i].tenant, craft_block_entity_get_owner(entity)) != 0)
+				tell_one(server, self->bays[i].tenant,
+				         "The rack at @, where you rent, was too hot and has shut off. Its owner has been told.", x, y, z);
 		}
 		craft_block_entity_changed(entity);
 	}

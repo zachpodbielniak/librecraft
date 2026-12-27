@@ -209,6 +209,23 @@ chapters:
         title: Research heavy industry
         text: "Sixteen steel ingots and eight frac sand, which is sand and gravel. It unlocks the arc furnace and the ore crusher."
         goal: { research: [industry] }
+  # (0.97) a third of the tree had nobody lead there: what drives, and the
+  # datacenters at the end
+  - id: road
+    title: On the road
+    steps:
+      - id: engines
+        title: Research engines
+        text: "Eight steel and eight copper ingots. Engines, tyres, and all that runs on them."
+        goal: { research: [vehicles] }
+      - id: vehicle
+        title: Build something to drive
+        text: "An engine takes steel, iron and a canister of lubricant, which every refinery makes; tyres take rubber. The motorcycle is the cheapest, the truck carries most and tows."
+        goal: { have: [motorcycle, atv, truck] }
+      - id: camper
+        title: Research campers
+        text: "Sixteen steel ingots and eight glass panes. A camper has a bed, a stove and power, and you walk about in it while the truck pulls it."
+        goal: { research: [campers] }
   - id: deep
     title: The Deep
     steps:
@@ -317,3 +334,59 @@ chapters:
         title: Set foot on Mars
         text: "Ten minutes of flight: keep the ship whole, then take a lander down at the helm. Hold the engine whenever it says TOO FAST, from about seventy blocks up. Red dust in your hand means you made it."
         goal: { have: [mars_dust] }
+      - id: farming
+        title: Research farming
+        text: "Eight wheat seeds, if you never did. Living on Mars needs compost, and that needs a farm at home."
+        goal: { research: [farming] }
+      - id: mars-living
+        title: Research living on Mars
+        text: "Sixteen lunar ice and four compost, which a compost bin makes of what plants leave."
+        goal: { research: [mars_living] }
+      - id: mars-metals
+        title: Research Martian metals
+        text: "Eight rare metal and sixteen hematite ore, both dug on Mars. The last generation of chips is made of them."
+        goal: { research: [mars_metals] }
+  # the endgame: it is never finished
+  - id: datacenter
+    title: Datacenters
+    steps:
+      - id: rack
+        title: Put up a rack
+        text: "A wall cabinet is eight iron ingots. Lay AC wire to it: power goes into a rack once and serves all that is in it. Bigger ones are made of steel."
+        goal: { place: [rack_wall, rack_half, rack_full, rack_open, rack_tall, rack_liquid] }
+      - id: server
+        title: Make a server
+        text: "A CPU server works on projects, a GPU server on AI and on mining librecoin. With one in hand aim at a free space in the rack: a ghost shows where it goes."
+        goal: { have: [server_cpu_1, server_gpu_1, server_cpu_2, server_gpu_2] }
+      - id: cooling
+        title: Keep it cool
+        text: "Every watt in a rack becomes heat. At 75 degrees it slows down, at 90 it shuts off. A room cooler cools the air of a closed room."
+        goal: { place: [room_cooler, chiller, heat_radiator] }
+      - id: networking
+        title: Research networking
+        text: "Sixteen network cable and four circuit boards. Switches, routers and gateways join racks, buildings and other players."
+        goal: { research: [networking] }
+      - id: chipmaking
+        title: Research chipmaking
+        text: "Four silicon, which the arc furnace makes of sand and charcoal, and two gold ingots. From here on your servers are made of chips of your own."
+        goal: { research: [chipmaking] }
+      - id: datacenters
+        title: Research datacenters
+        text: "Eight microchips and sixteen network cable. The chip etcher makes four microchips of a silicon wafer and a copper ingot."
+        goal: { research: [datacenters] }
+      - id: site
+        title: Name your datacenter
+        text: "A site controller joins the racks of a building into one, and keeps it running while you are away."
+        goal: { place: [site_controller] }
+      - id: fine-chips
+        title: Research fine chips
+        text: "Sixteen microchips and four ember crystals. Racks cooled with water, and chillers with towers for them."
+        goal: { research: [fine_chips] }
+      - id: accelerators
+        title: Research accelerators
+        text: "Eight performance chips and four helium-3. One such server computes more than a hall of the first."
+        goal: { research: [accelerators] }
+      - id: quantum
+        title: Research quantum computing
+        text: "Four accelerator chips and eight rare metal. After this there is only more: more racks, more sites, more worlds joined."
+        goal: { research: [quantum_computing] }

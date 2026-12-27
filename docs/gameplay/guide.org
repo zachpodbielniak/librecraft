@@ -45,6 +45,8 @@ A new player sees one thing to do at a time, at the top right: what, how, and ho
 | =/guide off= | stops it; =/guide on= goes on from where you were |
 | =/guide restart= | begins again |
 
+Two chapters are worth asking for by name before their turn (0.97): =/guide chapter road= (engines, something to drive, a camper; it comes after Industry) and =/guide chapter datacenter= (the first rack, servers, cooling, a network, chips of your own, up to quantum computing; it comes last, as there is no end to it).
+
 - The pause menu has *Skip This Step* and *Guide Off*.
 - Settings → Game → *Show the Guide* (=client.guide.show=) hides the panel in every world.
 - Whoever has already played in a world made before 0.71 is not shown it until =/guide on=.

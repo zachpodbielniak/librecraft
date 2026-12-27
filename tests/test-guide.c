@@ -529,6 +529,10 @@ test_goals(
 	/* a night: day alone is not one, and by day what comes after it is shown
 	 * (0.97); from the afternoon it is next; dusk, then the morning */
 	command(w, "/time set 1000");
+	/* (whoever asked for its chapter by name sees it by day as well) */
+	bot_pump(b, 1200);
+	g_assert_true(AT("A night"));
+	command(w, "/guide chapter first");
 	BOT_WAIT(b, AT("Fight"));
 	bot_pump(b, 1200);
 	g_assert_true(AT("Fight"));

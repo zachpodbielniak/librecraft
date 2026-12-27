@@ -53,7 +53,7 @@ A network stays within one region of the server (about 128 blocks around where p
 - Every device's window (use it) shows what it does now: output, charge, voltage in and out, faults.
 
 ** Where to start
-1. Craft a *small generator* (2 kW) and fill it with gasoline canisters from a refinery, or a *combustion generator* (10 kW, which also burns coal and charcoal).
+1. Craft a *small generator* (2 kW) and fill it with gasoline canisters from a refinery, or a *combustion generator* (10 kW: diesel, biodiesel, kerosene, heavy oil, coal and wood, but no gasoline).
 2. Run *AC wire* (copper; the old =cable=) from it and put *incandescent lamps* or *LED lamps* on the wire. They light at once.
 3. Add a *breaker* between the generator and anything big, rated for the wire (30 A on AC wire).
 4. For free power: *solar panels* on DC wire into a *charge controller*, then *batteries* at the controller's voltage, then an *inverter* to 240 V AC for everything else: [[file:builds.org::#cabin][the off-grid cabin]].

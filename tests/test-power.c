@@ -575,6 +575,12 @@ test_generator_fuel_and_charging(
 	{
 		g_autoptr(CraftBlockEntity) coal_gen = unit(f, "combustion_generator");
 		g_autoptr(CraftBlockEntity) lamp = unit(f, "floodlight");
+		/* (0.97) coal is a solid fuel; a canister of what it does not run on is
+		 * none: gasoline was burned whole, can and all */
+		g_assert_true(craft_block_entity_accepts(coal_gen, 0, craft_item_registry_lookup(f->items, "coal")));
+		g_assert_true(craft_block_entity_accepts(coal_gen, 0, craft_item_registry_lookup(f->items, "diesel_canister")));
+		g_assert_false(craft_block_entity_accepts(coal_gen, 0, craft_item_registry_lookup(f->items, "gasoline_canister")));
+		g_assert_false(craft_block_entity_accepts(coal_gen, 0, craft_item_registry_lookup(f->items, "helium3_cell")));
 
 		give(f, coal_gen, 0, "coal", 2);
 		g_assert_true(craft_block_entity_accepts(coal_gen, 0, craft_item_registry_lookup(f->items, "coal")));

@@ -302,6 +302,14 @@ solid_heat(
 	}
 	if (!self->spec->solid_fuel || self->smelting == NULL)
 		return 0.0;
+	/* a liquid is no log (0.97): canisters of what it runs on are poured into its
+	 * tank; any other was burned whole here, gasoline in a diesel, can and all */
+	{
+		const CraftItemDef *def = (self->items != NULL) ? craft_item_registry_get(self->items, item) : NULL;
+
+		if (def != NULL && (g_str_has_suffix(def->name, "_canister") || g_strcmp0(def->name, "helium3_cell") == 0))
+			return 0.0;
+	}
 	return craft_smelting_table_get_fuel(self->smelting, item) * SOLID_FUEL_J_PER_TICK;
 }
 

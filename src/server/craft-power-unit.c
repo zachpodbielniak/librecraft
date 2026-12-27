@@ -1132,7 +1132,9 @@ craft_power_unit_load(
 	self->fuel_mb = MIN(self->fuel_mb, (guint)FUEL_TANK_MB);
 	if (!isfinite(self->heat_j) || self->heat_j < 0.0)
 		self->heat_j = 0.0;
-	self->heat_j = MIN(self->heat_j, 1e9);
+	/* (0.97: a helium-3 cell is twelve times that, and lost the rest of it
+	 * whenever its reactor was unloaded) */
+	self->heat_j = MIN(self->heat_j, MAX(1e9, self->spec->fuel_heat));
 	if (!isfinite(self->charge_j))
 		self->charge_j = 0.0;
 	self->charge_j = CLAMP(self->charge_j, 0.0, self->spec->capacity);
@@ -1232,7 +1234,17 @@ craft_power_unit_describe(
 		                                         s->current == CRAFT_POWER_DC ? "DC" : "AC");
 
 		add_bar(props, line, s->watts > 0.0 ? f0->taken / s->watts : 0.0);
-		if (s->kind == CRAFT_POWER_KIND_GENERATOR)
+		if (s->kind == CRAFT_POWER_KIND_GENERATOR && s->fuel_item != NULL)
+		{
+			/* one thing only, and no tank (0.97) */
+			g_autofree gchar *what = craft_recipe_humanize(s->fuel_item);
+			g_autofree gchar *left = g_strdup_printf("%.0f %% of the last one left", CLAMP(self->heat_j / s->fuel_heat, 0.0, 1.0) * 100.0);
+			g_autofree gchar *burns = g_strdup_printf("text:Burns only: %s", what);
+
+			add_bar(props, left, CLAMP(self->heat_j / s->fuel_heat, 0.0, 1.0));
+			g_variant_dict_insert(props, burns, "s", "");
+		}
+		else if (s->kind == CRAFT_POWER_KIND_GENERATOR)
 		{
 			g_autofree gchar *fuel = g_strdup_printf("Fuel %u / %u mB %s", self->fuel_mb, FUEL_TANK_MB,
 			                                         self->fuel != NULL ? self->fuel : "");

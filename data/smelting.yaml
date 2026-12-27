@@ -43,7 +43,7 @@ smelting:
 fuels:
   - { item: coal, seconds: 80 }
   - { item: ember_crystal, seconds: 160 }   # the Deep (0.31): twice coal
-  - { item: helium3_cell, seconds: 40000 }  # the Moon (0.52): a fusion reactor's fuel
+  - { item: helium3_cell, seconds: 40000 }  # the Moon (0.52); a fusion reactor's own is in power.yaml
   - { item: charcoal, seconds: 80 }
   - { item: oak_log, seconds: 15 }
   - { item: spruce_log, seconds: 15 }

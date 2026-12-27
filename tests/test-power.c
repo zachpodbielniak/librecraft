@@ -607,6 +607,22 @@ test_generator_fuel_and_charging(
 		g_assert_cmpfloat(flows[1].given, >, 30000.0);
 		g_assert_cmpuint(craft_inventory_get(craft_block_entity_get_inventory(sun), 0)->count, ==, 1);
 		g_assert_cmpfloat(craft_power_device_offer(CRAFT_POWER_DEVICE(sun), 0, 0.05), >, 1e6);
+		/* unloaded and loaded again it has all that is left of the cell it lit:
+		 * eleven twelfths of it were cut off */
+		{
+			g_autoptr(GVariant) was = g_variant_ref_sink(craft_block_entity_save(sun));
+			g_autoptr(CraftBlockEntity) back = unit(f, "fusion_reactor");
+			g_autoptr(GVariant) now = NULL;
+			gdouble a = 0.0;
+			gdouble b = 0.0;
+
+			craft_block_entity_load(back, was);
+			now = g_variant_ref_sink(craft_block_entity_save(back));
+			g_assert_true(g_variant_lookup(was, "heat-j", "d", &a));
+			g_assert_true(g_variant_lookup(now, "heat-j", "d", &b));
+			g_assert_cmpfloat(a, >, 1.1e10);
+			g_assert_cmpfloat_with_epsilon(a, b, 1.0);
+		}
 	}
 
 	/* a canister in slot 0 empties into the tank, the can to slot 1 */

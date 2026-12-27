@@ -133,7 +133,7 @@ Two seats, nine cargo slots, 14 blocks a second, no fuel (solar cells and a lith
 :PROPERTIES:
 :CUSTOM_ID: fusion
 :END:
-Crush helium-3 regolith in an ore crusher: four make one helium-3 (10 s).  Five helium-3 in a steel case make a *helium-3 cell*.  The *fusion reactor* is a 2 MW generator (480 V AC, 95 % efficient) that burns helium-3 cells from its fuel slot, each for 40 000 seconds' worth of furnace heat.  It burns nothing else, gives no smoke and no radiation, and is not on the pollution list.
+Crush helium-3 regolith in an ore crusher: four make one helium-3 (10 s).  Five helium-3 in a steel case make a *helium-3 cell*.  The *fusion reactor* is a 2 MW generator (480 V AC, 95 % efficient) that burns helium-3 cells from its fuel slot, each for 40 000 seconds' worth of furnace heat.  It burns nothing else (0.97: coal or logs left in one from before block its slot: take them out by hand), gives no smoke and no radiation, and is not on the pollution list.
 
 A helium-3 cell is a furnace fuel too (it has to be, for the fuel slot); burning one in a furnace is a waste.
 

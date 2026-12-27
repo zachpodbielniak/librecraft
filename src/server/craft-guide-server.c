@@ -493,6 +493,16 @@ look_for_building(
 	gint ring;
 	gint k;
 
+	/* another step with buildings of its own begins afresh; a meal or a night in
+	 * between does not make this one begin again */
+	if (s->guide_near_step != step)
+	{
+		s->guide_near_step = step;
+		s->guide_has_place = FALSE;
+		s->guide_near_ring = 0;
+		s->guide_near_for = 0;
+		s->guide_been_n = 0;
+	}
 	/* (the other worlds have no towns, and no way leads there from them) */
 	if (craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
 	{
@@ -509,6 +519,7 @@ look_for_building(
 
 		s->guide_been[slot][0] = (gint)floor(s->guide_place[0]);
 		s->guide_been[slot][1] = (gint)floor(s->guide_place[2]);
+		s->guide_been_kind[slot] = s->guide_near_kind;
 		s->guide_has_place = FALSE;
 		s->guide_near_for = 0;
 		s->guide_near_ring = 0;
@@ -546,11 +557,17 @@ look_for_building(
 		if (kind == NULL || !g_strv_contains((const gchar *const *)step->near, kind + 1))
 			continue;
 		for (i = 0; i < MIN(s->guide_been_n, G_N_ELEMENTS(s->guide_been)); i++)
-			been |= hypot(s->guide_been[i][0] - x, s->guide_been[i][1] - z) < NEAR_THERE * 1.5;
+			/* (the clinic two doors on is another matter) */
+			been |= s->guide_been_kind[i] == g_str_hash(kind + 1) &&
+			        hypot(s->guide_been[i][0] - x, s->guide_been[i][1] - z) < NEAR_THERE * 1.5;
 		if (been)
 			continue;
 		if (!s->guide_has_place || s->guide_place[0] != x + 0.5 || s->guide_place[2] != z + 0.5)
 			s->guide_dirty = TRUE;
+		/* (another building: the time spent at the last does not count here) */
+		if (s->guide_near_kind != g_str_hash(kind + 1) || hypot(s->guide_place[0] - x, s->guide_place[2] - z) > NEAR_THERE * 1.5)
+			s->guide_near_for = 0;
+		s->guide_near_kind = g_str_hash(kind + 1);
 		s->guide_place[0] = x + 0.5;
 		s->guide_place[1] = s->pos[1];
 		s->guide_place[2] = z + 0.5;

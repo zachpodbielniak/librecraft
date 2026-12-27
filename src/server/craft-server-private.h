@@ -316,6 +316,9 @@ struct _CraftSession
 	guint             guide_near_ring;  /* (0.97) how far out a building was looked for, in rings */
 	gint              guide_near_from[2]; /* and from where */
 	gint              guide_been[8][2];   /* buildings they have looked through for this step */
+	guint             guide_been_kind[8]; /* and of what kind each is (g_str_hash()) */
+	guint             guide_near_kind;    /* that of the one the marker leads to */
+	const CraftGuideStep *guide_near_step; /* (unowned) (nullable): the step all this is for, only compared */
 	guint             guide_been_n;
 	guint             guide_near_for;     /* looks they have been at the one it leads to */
 	gdouble           guide_place[3];   /* the settlement a `reach` step leads to */

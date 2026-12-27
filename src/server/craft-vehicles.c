@@ -1816,6 +1816,28 @@ craft_vehicles_in_cabin(
 }
 
 /**
+ * craft_vehicles_flies_lander: (skip)
+ * @region: the player's region
+ * @s: a player
+ *
+ * Returns: whether they sit in a lander that is not down yet: the ground
+ *   under it is what they need to see (0.97)
+ */
+gboolean
+craft_vehicles_flies_lander(
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v = (s->vehicle != 0) ? vehicle_in(region, s->vehicle) : NULL;
+	CraftVehicleState st;
+
+	if (v == NULL || craft_vehicle_get_spec(v)->mode != CRAFT_VEHICLE_LANDER)
+		return FALSE;
+	craft_vehicle_get_state(v, &st);
+	return !st.on_ground;
+}
+
+/**
  * craft_vehicles_may_leave: (skip)
  * @region: the rider's region
  * @s: a rider

@@ -126,6 +126,7 @@ struct _CraftSession
 	gboolean       wanted_valid;
 	guint             wanted_next;   /* 0.72: every chunk of @wanted before this one is sent */
 	gboolean          wanted_fresh;  /* @wanted changed: what left it is still to be unloaded */
+	gint              wanted_down;   /* (0.97) chunks downwards @wanted has under a lander that is flown, 0: none */
 	CraftChunkPos     wanted_lead;   /* 0.61: the chunk ahead (where it will be in LEAD seconds) @wanted leans to */
 	gdouble           stream_prev[3]; /* its position at the last view update, and its speed since */
 	gdouble           stream_vel[3];
@@ -2195,6 +2196,8 @@ void         craft_vehicles_hard_landing     (CraftEntityTick   *ctx,
                                               gdouble            speed);
 gboolean     craft_vehicles_in_cabin         (CraftServer       *self,
                                               CraftTickRegion   *region,
+                                              CraftSession      *s);
+gboolean     craft_vehicles_flies_lander     (CraftTickRegion   *region,
                                               CraftSession      *s);
 gboolean     craft_vehicles_may_leave        (CraftTickRegion   *region,
                                               CraftSession      *s);

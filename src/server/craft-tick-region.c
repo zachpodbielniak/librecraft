@@ -676,6 +676,8 @@ compare_wanted(
  * drives off the edge of the loaded world.
  */
 #define LEAD_SECONDS (3.0)
+#define LANDER_DOWN  (4)       /* chunks a lander's crew is always sent downwards, and how far around */
+#define LANDER_WIDE  (1)
 
 static void
 add_wanted(
@@ -699,8 +701,9 @@ add_wanted(
 
 static void
 refresh_wanted(
-	CraftServer  *self,
-	CraftSession *s
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
 ){
 	CraftChunkPos c;
 	CraftChunkPos lead;
@@ -714,6 +717,9 @@ refresh_wanted(
 	gdouble len;
 	guint a;
 	guint i;
+	/* whoever lands a lander must know its height, however little they have
+	 * chosen to see: the warning to fire comes at seventy blocks (0.97) */
+	gint down = craft_vehicles_flies_lander(region, s) ? LANDER_DOWN : 0;
 
 	craft_chunk_pos_from_block((gint)floor(s->pos[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2]), &c);
 	/* the point ahead: where its speed takes it, no further than half the view */
@@ -726,11 +732,12 @@ refresh_wanted(
 		for (a = 0; a < 3; a++)
 			ahead[a] *= reach / len;
 	craft_chunk_pos_from_block((gint)floor(s->pos[0] + ahead[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2] + ahead[2]), &lead);
-	if (s->wanted_valid && c.x == s->wanted_center.x && c.y == s->wanted_center.y && c.z == s->wanted_center.z &&
+	if (s->wanted_valid && s->wanted_down == down && c.x == s->wanted_center.x && c.y == s->wanted_center.y && c.z == s->wanted_center.z &&
 	    lead.x == s->wanted_lead.x && lead.z == s->wanted_lead.z)
 		return;
 	s->wanted_center = c;
 	s->wanted_lead = lead;
+	s->wanted_down = down;
 	s->wanted_valid = TRUE;
 
 	min_cy = self->level->min_y >> CRAFT_CHUNK_SHIFT;
@@ -763,6 +770,17 @@ refresh_wanted(
 				}
 			}
 	}
+	for (dy = s->view_v + 1; dy <= down && c.y - dy >= min_cy; dy++)
+		for (dz = -LANDER_WIDE; dz <= LANDER_WIDE; dz++)
+			for (dx = -LANDER_WIDE; dx <= LANDER_WIDE; dx++)
+			{
+				CraftChunkPos p;
+
+				p.x = c.x + dx;
+				p.y = c.y - dy;
+				p.z = c.z + dz;
+				add_wanted(list, seen, &p, &lead);
+			}
 	g_array_sort(list, compare_wanted);
 	g_array_set_size(s->wanted, 0);
 	for (i = 0; i < list->len; i++)
@@ -891,7 +909,7 @@ update_view(
 	guint i;
 
 	estimate_speed(self, s);
-	refresh_wanted(self, s);
+	refresh_wanted(self, region, s);
 	/* a request is renewed while it is waited for, four times a second */
 	ask = s->wanted_fresh || region->ticks % MAX(self->tick_rate / 4, 1u) == 0;
 	if (s->wanted_fresh)

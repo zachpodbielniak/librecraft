@@ -888,8 +888,9 @@ taken_in(
 	CraftClient        *self,
 	const CraftItemDef *held
 ){
-	/* (0.97) what one wears as well: it goes on by the use key */
-	const CraftArmourSpec *worn = (held != NULL && self->combat != NULL) ? craft_combat_table_armour(self->combat, held->id) : NULL;
+	/* (0.97) what one wears as well: it goes on by the use key.  Only inside,
+	 * where every wall is in reach: from outside one means the car */
+	const CraftArmourSpec *worn = (held != NULL && self->combat != NULL && craft_client_rv_indoors(self)) ? craft_combat_table_armour(self->combat, held->id) : NULL;
 
 	return held != NULL && ((worn != NULL && (gint)worn->slot != CRAFT_ARMOUR_OFFHAND) || held->food > 0 || held->heal > 0.0 || g_strcmp0(held->name, "water_bottle") == 0 || g_strcmp0(held->name, "soda") == 0 ||
 	                        g_strcmp0(held->name, "pocket_computer") == 0 || g_strcmp0(held->name, "cleaning_kit") == 0);

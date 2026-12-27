@@ -1354,9 +1354,14 @@ test_landing(
 	WAIT_FOR(w, 20, bot_chat_contains(b, "In orbit of Mars!"));
 	engineering_chest(w, chest);
 	command(w, "/put %d %d %d steel_ingot 37 0", chest[0], chest[1], chest[2]);
+	/* (0.97) one who has chosen to see one chunk up and down still gets the
+	 * ground far below: without it their display cannot tell the height */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)", 2u, 1u));
 	command(w, "/ship land");
 	WAIT_FOR(w, 30, bot_chat_contains(b, "with 1 loads aboard"));
 	WAIT_FOR(w, 30, b->mount_id != 0 && b->mount_driver);
+	WAIT_FOR(w, 10, bot_block(b, (gint)floor(b->mount_pos[0]), (gint)floor(b->mount_pos[1]) - 90, (gint)floor(b->mount_pos[2])) >= 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)", 8u, 4u));
 	g_assert_cmpint(craft_dimension_at(b->mount_pos[0], b->mount_pos[2]), ==, CRAFT_DIMENSION_MARS);
 
 	/* stepping out in the air: no */

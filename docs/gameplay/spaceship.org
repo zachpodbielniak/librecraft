@@ -110,7 +110,7 @@ Nobody is lost with it. The crew comes down at the pad they left from. What was 
 In orbit, use the helm: *Take a lander down*. Each of the crew takes one of their own; there are six.
 
 - It starts 110 blocks over the ground, falling. *Jump* fires the engine, forward and back tilt it, left and right turn it.
-- The line over the hotbar shows the height, how fast you sink and the fuel. It says *TOO FAST: fire!* a good half second before you would not stop in time (0.97: it was a third of one).
+- The line over the hotbar shows the height, how fast you sink and the fuel. It says *TOO FAST: fire!* a good half second before you would not stop in time (0.97: it was a third of one). The ground below a lander is always sent to its crew, also with the smallest vertical view distance.
 - *Touch down slower than four blocks a second.* Faster hurts whoever is aboard and the lander, and spills part of its load. Much faster wrecks it.
 - Nobody gets out in the air.
 - The cabin has air of its own. Outside you need your suit.
